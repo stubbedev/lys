@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/shell/service/udisks"
 )
@@ -16,7 +16,7 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 
 func loaderFor(t *testing.T, locale string) *i18n.Loader {
 	t.Helper()
-	l, err := i18n.Select(i18n.NewAssets(shelllocales.FS), []i18n.LangID{i18n.MustLangID(locale)})
+	l, err := i18n.Select(shelllocale.Assets(), []i18n.LangID{i18n.MustLangID(locale)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -89,11 +90,11 @@ func (s *Snippets) Actions(e Entry) []Action {
 		return nil
 	}
 	return []Action{
-		{Title: i18n.T("launcher-action-paste"), Icon: symbolic.Clipboard, Run: func(context.Context) Outcome {
-			return s.use(sn, i18n.T("launcher-action-paste"), func(t Type) Outcome { return t })
+		{Title: shelllocale.T("launcher-action-paste"), Icon: symbolic.Clipboard, Run: func(context.Context) Outcome {
+			return s.use(sn, shelllocale.T("launcher-action-paste"), func(t Type) Outcome { return t })
 		}},
-		{Title: i18n.T("launcher-action-copy"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
-			return s.use(sn, i18n.T("launcher-action-copy"), func(t Type) Outcome { return Copy{Text: t.Text} })
+		{Title: shelllocale.T("launcher-action-copy"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
+			return s.use(sn, shelllocale.T("launcher-action-copy"), func(t Type) Outcome { return Copy{Text: t.Text} })
 		}},
 	}
 }
@@ -115,7 +116,7 @@ func (s *Snippets) use(sn *readSnippet, title string, done func(Type) Outcome) O
 func (s *Snippets) argumentLevel(sn *readSnippet, title string, values map[string]string, done func(Type) Outcome) *Level {
 	name := sn.template.args[len(values)]
 	last := len(values) == len(sn.template.args)-1
-	submitTitle := i18n.T("launcher-snippet-next")
+	submitTitle := shelllocale.T("launcher-snippet-next")
 	if last {
 		submitTitle = title
 	}
@@ -143,5 +144,5 @@ func (s *Snippets) fill(sn *readSnippet, args map[string]string, done func(Type)
 
 // failed says why sn cannot be used.
 func (*Snippets) failed(sn *readSnippet, err error) Outcome {
-	return Failed{Summary: i18n.T("launcher-snippet-unusable", i18n.Str("name", sn.Name)), Err: err}
+	return Failed{Summary: shelllocale.T("launcher-snippet-unusable", i18n.Str("name", sn.Name)), Err: err}
 }

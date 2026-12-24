@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/eaptext"
@@ -88,7 +88,7 @@ type netEnterpriseForm struct {
 
 func newNetEnterpriseForm(v *networkView) *netEnterpriseForm {
 	f := &netEnterpriseForm{v: v}
-	f.formCard = newFormCard(v.font, v.px, signalStrengthIcon(0), cardAction{label: i18n.T("dropdown-network-cancel"), run: f.cancel}, "network-password-card", "network-enterprise-card")
+	f.formCard = newFormCard(v.font, v.px, signalStrengthIcon(0), cardAction{label: shelllocale.T("dropdown-network-cancel"), run: f.cancel}, "network-password-card", "network-enterprise-card")
 	methods := make([]widget.DropdownItem[network.EAPMethod], len(network.EAPMethods))
 	for i, m := range network.EAPMethods {
 		methods[i] = widget.DropdownItem[network.EAPMethod]{Label: m.String(), Value: m}
@@ -96,7 +96,7 @@ func newNetEnterpriseForm(v *networkView) *netEnterpriseForm {
 	f.method = widget.NewDropdownOf(widget.TextFace{Font: v.font, Px: v.px}, methods, 0)
 	f.method.AddClass("network-enterprise-method")
 	f.method.OnSelect = func(int, network.EAPMethod) { f.syncMethod() }
-	f.body.Append(widget.NewField(v.font, i18n.T("dropdown-network-enterprise-method"), f.method), false)
+	f.body.Append(widget.NewField(v.font, shelllocale.T("dropdown-network-enterprise-method"), f.method), false)
 	for _, m := range network.EAPMethods {
 		if !m.UsesPassword() {
 			continue
@@ -107,40 +107,40 @@ func newNetEnterpriseForm(v *networkView) *netEnterpriseForm {
 		}
 		dd := widget.NewDropdownOf(widget.TextFace{Font: v.font, Px: v.px}, items, 0)
 		dd.AddClass("network-enterprise-phase2")
-		field := widget.NewField(v.font, i18n.T("dropdown-network-enterprise-phase2"), dd)
+		field := widget.NewField(v.font, shelllocale.T("dropdown-network-enterprise-phase2"), dd)
 		f.body.Append(field, false)
 		f.phase2s = append(f.phase2s, netPhase2Choice{method: m, dropdown: dd, field: field})
 	}
 	f.identity = f.textEntry("network-enterprise-identity")
-	f.body.Append(widget.NewField(v.font, i18n.T("dropdown-network-enterprise-identity"), f.identity), false)
+	f.body.Append(widget.NewField(v.font, shelllocale.T("dropdown-network-enterprise-identity"), f.identity), false)
 	f.anonymous = f.textEntry("network-enterprise-anonymous-identity")
-	f.anonymous.SetPlaceholder(i18n.T("dropdown-network-enterprise-optional"))
-	f.anonymousField = widget.NewField(v.font, i18n.T("dropdown-network-enterprise-anonymous-identity"), f.anonymous)
+	f.anonymous.SetPlaceholder(shelllocale.T("dropdown-network-enterprise-optional"))
+	f.anonymousField = widget.NewField(v.font, shelllocale.T("dropdown-network-enterprise-anonymous-identity"), f.anonymous)
 	f.body.Append(f.anonymousField, false)
 	f.password = f.secret("network-password-input")
-	f.passwordField = widget.NewField(v.font, i18n.T("dropdown-network-enterprise-password"), f.password.entry)
+	f.passwordField = widget.NewField(v.font, shelllocale.T("dropdown-network-enterprise-password"), f.password.entry)
 	f.body.Append(f.passwordField, false)
 	var certField, keyField *widget.Field
-	f.clientCert, certField = f.pathField(i18n.T("dropdown-network-enterprise-client-cert"), "network-enterprise-client-cert")
-	f.privateKey, keyField = f.pathField(i18n.T("dropdown-network-enterprise-private-key"), "network-enterprise-private-key")
+	f.clientCert, certField = f.pathField(shelllocale.T("dropdown-network-enterprise-client-cert"), "network-enterprise-client-cert")
+	f.privateKey, keyField = f.pathField(shelllocale.T("dropdown-network-enterprise-private-key"), "network-enterprise-private-key")
 	f.keyPassword = f.secret("network-enterprise-private-key-password")
-	f.keyPassword.entry.SetPlaceholder(i18n.T("dropdown-network-enterprise-optional"))
-	f.tlsFields = []*widget.Field{certField, keyField, widget.NewField(v.font, i18n.T("dropdown-network-enterprise-private-key-password"), f.keyPassword.entry)}
+	f.keyPassword.entry.SetPlaceholder(shelllocale.T("dropdown-network-enterprise-optional"))
+	f.tlsFields = []*widget.Field{certField, keyField, widget.NewField(v.font, shelllocale.T("dropdown-network-enterprise-private-key-password"), f.keyPassword.entry)}
 	for _, field := range f.tlsFields {
 		f.body.Append(field, false)
 	}
 	var caField *widget.Field
-	f.caCert, caField = f.pathField(i18n.T("dropdown-network-enterprise-ca-cert"), "network-enterprise-ca-cert")
+	f.caCert, caField = f.pathField(shelllocale.T("dropdown-network-enterprise-ca-cert"), "network-enterprise-ca-cert")
 	f.body.Append(caField, false)
 	f.domain = f.textEntry("network-enterprise-domain")
-	f.body.Append(widget.NewField(v.font, i18n.T("dropdown-network-enterprise-domain"), f.domain), false)
+	f.body.Append(widget.NewField(v.font, shelllocale.T("dropdown-network-enterprise-domain"), f.domain), false)
 	f.errLabel = v.errorLabel()
 	f.body.Append(f.errLabel, false)
 	f.browseFailed = writeAlert(v.font, "network-enterprise-browse-failed")
 	f.body.Append(f.browseFailed, false)
 	f.body.Append(formActions(
-		v.outlineText(i18n.T("dropdown-network-cancel"), "network-enterprise-cancel", f.cancel),
-		v.primaryText(i18n.T("dropdown-network-connect"), "network-enterprise-connect", f.connect),
+		v.outlineText(shelllocale.T("dropdown-network-cancel"), "network-enterprise-cancel", f.cancel),
+		v.primaryText(shelllocale.T("dropdown-network-connect"), "network-enterprise-connect", f.connect),
 	), false)
 	f.SetVisible(false)
 	return f
@@ -169,7 +169,7 @@ func (f *netEnterpriseForm) pathField(label, class string) (*widget.Entry, *widg
 	}
 	row := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	row.Append(e, true)
-	row.Append(ghostIconButton(widget.NewThemeIcon(symbolic.FolderOpen, int(f.v.px)), i18n.T("dropdown-network-enterprise-browse"), func() { f.browse(e, label) }, class+"-browse"), false)
+	row.Append(ghostIconButton(widget.NewThemeIcon(symbolic.FolderOpen, int(f.v.px)), shelllocale.T("dropdown-network-enterprise-browse"), func() { f.browse(e, label) }, class+"-browse"), false)
 	return e, widget.NewField(f.v.font, label, row)
 }
 
@@ -265,7 +265,7 @@ func (f *netEnterpriseForm) cancel() {
 func (f *netEnterpriseForm) browse(target *widget.Entry, title string) {
 	open, life := f.v.openFile, f.v.life
 	f.v.ctx.Go(func() {
-		path, err := open(life, title, portal.FileFilter{Name: i18n.T("dropdown-network-enterprise-browse-filter"), Patterns: certificatePatterns})
+		path, err := open(life, title, portal.FileFilter{Name: shelllocale.T("dropdown-network-enterprise-browse-filter"), Patterns: certificatePatterns})
 		f.v.ctx.Invoke(func() { f.browsed(target, path, err) })
 	})
 }
@@ -274,7 +274,7 @@ func (f *netEnterpriseForm) browsed(target *widget.Entry, path string, err error
 	if errors.Is(err, portalrequest.ErrCancelled) {
 		return
 	}
-	reportWrite(f.browseFailed, "network", i18n.T("dropdown-network-enterprise-error-browse"), err)
+	reportWrite(f.browseFailed, "network", shelllocale.T("dropdown-network-enterprise-error-browse"), err)
 	if err == nil {
 		target.SetText(path)
 	}
@@ -302,7 +302,7 @@ func (v *networkView) askSignIn(target eapTarget, errMessage string) {
 // again.
 func authFailureMessage(security network.SecurityType) string {
 	if security == network.SecurityEnterprise {
-		return i18n.T("dropdown-network-enterprise-error-auth")
+		return shelllocale.T("dropdown-network-enterprise-error-auth")
 	}
-	return i18n.T("dropdown-network-error-wrong-password")
+	return shelllocale.T("dropdown-network-error-wrong-password")
 }

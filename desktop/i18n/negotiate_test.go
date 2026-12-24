@@ -124,28 +124,22 @@ func TestSystemLocalesResolveToTheirCatalogue(t *testing.T) {
 		{map[string]string{}, "en-US"},
 		{map[string]string{"LANGUAGE": "ja:es_MX:it", posixlocale.LangEnv: "de_DE.UTF-8"}, "es,it,de,en-US"},
 	}
-	english, err := Select(domains["shell"], nil)
+	assets := shippedAssets(1, 1)
+	english, err := Select(assets, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range cases {
-		requested := requestedLanguages(func(k string) string { return c.env[k] })
-		for name, assets := range domains {
-			l, err := Select(assets, requested)
-			if err != nil {
-				t.Fatalf("%s %v: %v", name, c.env, err)
-			}
-			if got := langs(l.Languages()); got != c.want {
-				t.Errorf("%s %v -> %q, want %q", name, c.env, got, c.want)
-			}
-		}
-		shell, err := Select(domains["shell"], requested)
+		l, err := Select(assets, requestedLanguages(func(k string) string { return c.env[k] }))
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("%v: %v", c.env, err)
 		}
-		translated := shell.Get("osd-brightness") != english.Get("osd-brightness")
+		if got := langs(l.Languages()); got != c.want {
+			t.Errorf("%v -> %q, want %q", c.env, got, c.want)
+		}
+		translated := l.Get("message-0-0") != english.Get("message-0-0")
 		if wantTranslated := !strings.HasPrefix(c.want, "en-US"); translated != wantTranslated {
-			t.Errorf("%v: osd-brightness = %q", c.env, shell.Get("osd-brightness"))
+			t.Errorf("%v: message-0-0 = %q", c.env, l.Get("message-0-0"))
 		}
 	}
 }

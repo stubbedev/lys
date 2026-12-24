@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/daytime"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher/answer"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -278,7 +279,7 @@ func (w *Web) search(query string) (title, target string, ok bool) {
 	if !ok {
 		return "", "", false
 	}
-	return i18n.T("launcher-web-search", i18n.Str("engine", w.name), i18n.Str("query", q)), target, true
+	return shelllocale.T("launcher-web-search", i18n.Str("engine", w.name), i18n.Str("query", q)), target, true
 }
 
 // webSearch is a search on the web: its URL.
@@ -287,10 +288,10 @@ type webSearch struct{ target string }
 // webActions are a web search's: Open, through env, and Copy URL.
 func webActions(env Env, target string) []Action {
 	return []Action{
-		{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
-			return env.open(i18n.T("launcher-action-open"), target)
+		{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
+			return env.open(shelllocale.T("launcher-action-open"), target)
 		}},
-		copyAction(i18n.T("launcher-action-copy-url"), target),
+		copyAction(shelllocale.T("launcher-action-copy-url"), target),
 	}
 }
 
@@ -312,7 +313,7 @@ func (*Shell) Answer(query string) []Entry {
 	if !ok || cmd == "" {
 		return nil
 	}
-	return []Entry{{ID: "shell", Title: cmd, Subtitle: i18n.T("launcher-shell-subtitle"), Icon: iconTerminal, Data: cmd}}
+	return []Entry{{ID: "shell", Title: cmd, Subtitle: shelllocale.T("launcher-shell-subtitle"), Icon: iconTerminal, Data: cmd}}
 }
 
 // Actions implements Provider.
@@ -322,13 +323,13 @@ func (s *Shell) Actions(e Entry) []Action {
 		return nil
 	}
 	return []Action{
-		{Title: i18n.T("launcher-action-run"), Icon: symbolic.Play, Run: func(context.Context) Outcome {
+		{Title: shelllocale.T("launcher-action-run"), Icon: symbolic.Play, Run: func(context.Context) Outcome {
 			s.env.SpawnShell(cmd)
 			return Close{}
 		}},
-		{Title: i18n.T("launcher-action-run-in-terminal"), Icon: symbolic.Terminal, Run: func(context.Context) Outcome {
+		{Title: shelllocale.T("launcher-action-run-in-terminal"), Icon: symbolic.Terminal, Run: func(context.Context) Outcome {
 			return s.env.inTerminal(cmd, "sh", "-c", cmd)
 		}},
-		copyAction(i18n.T("launcher-action-copy-command"), cmd),
+		copyAction(shelllocale.T("launcher-action-copy-command"), cmd),
 	}
 }

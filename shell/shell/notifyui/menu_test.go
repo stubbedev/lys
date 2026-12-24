@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -19,7 +19,7 @@ func TestMenuOffersWhatTheSurfaceRuns(t *testing.T) {
 	}
 	looking := cmd
 	looking.Look = func() { ran = append(ran, "look") }
-	open, look := i18n.T("notification-open"), i18n.T("notification-look")
+	open, look := shelllocale.T("notification-open"), shelllocale.T("notification-look")
 	for _, tc := range []struct {
 		name    string
 		actions []string

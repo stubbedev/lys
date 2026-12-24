@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
@@ -149,7 +150,7 @@ func TestMarkedFilesAreSentByMailInOneMessage(t *testing.T) {
 
 	h.key("Control+k")
 	h.until("the marked files' actions", func() bool {
-		return p.frame.Title == i18n.T("launcher-marked-title", i18n.Int("count", 2)) && slices.Equal(p.rowTitles(), []string{i18n.T("launcher-action-send-by-mail")})
+		return p.frame.Title == shelllocale.T("launcher-marked-title", i18n.Int("count", 2)) && slices.Equal(p.rowTitles(), []string{shelllocale.T("launcher-action-send-by-mail")})
 	})
 	h.key("Return")
 	h.frame(reply)
@@ -164,7 +165,7 @@ func TestMarkedFilesAreSentByMailInOneMessage(t *testing.T) {
 
 // footerSaysMark reports the footer offering Shift+Enter for does.
 func footerSaysMark(p *panel, does string) bool {
-	return strings.Contains(p.v.Hints.Markup(), "<b>Shift+Enter</b> "+i18n.T(does))
+	return strings.Contains(p.v.Hints.Markup(), "<b>Shift+Enter</b> "+shelllocale.T(does))
 }
 
 // The footer offers Shift+Enter on a row it marks, as Mark or as Unmark
@@ -239,14 +240,14 @@ func TestTheFileBufferTakesFilesAndActsOnThemTogether(t *testing.T) {
 	if len(p.marks) != 2 || p.selectedTitle() != "report-b.txt" {
 		t.Fatalf("the buffer holds %d files and the selection moved to %q, want both files and the selection kept", len(p.marks), p.selectedTitle())
 	}
-	if !strings.Contains(p.v.Hints.Markup(), "<b>Alt+Right</b> "+i18n.T("launcher-footer-buffer", i18n.Int("count", 2))) {
+	if !strings.Contains(p.v.Hints.Markup(), "<b>Alt+Right</b> "+shelllocale.T("launcher-footer-buffer", i18n.Int("count", 2))) {
 		t.Errorf("the footer %q does not offer the buffer", p.v.Hints.Markup())
 	}
 	if !h.key("Alt+Right") {
 		t.Fatal("Alt+Right with files in the buffer was not taken")
 	}
 	h.until("the buffer's actions", func() bool {
-		return p.frame.Title == i18n.T("launcher-marked-title", i18n.Int("count", 2))
+		return p.frame.Title == shelllocale.T("launcher-marked-title", i18n.Int("count", 2))
 	})
 }
 
@@ -270,12 +271,12 @@ func TestTheBufferStripListsTheFilesAndAnActionThatStaysClearsIt(t *testing.T) {
 		t.Fatal("Alt+Right with files in the buffer was not taken")
 	}
 	h.until("the buffer's actions", func() bool {
-		return p.frame.Title == i18n.T("launcher-marked-title", i18n.Int("count", 2))
+		return p.frame.Title == shelllocale.T("launcher-marked-title", i18n.Int("count", 2))
 	})
 	if len(p.marks) != 2 || !p.v.Buffer.Visible() {
 		t.Fatalf("opening the actions panel cleared %d buffered files", len(p.marks))
 	}
-	i := slices.Index(p.rowTitles(), i18n.T("launcher-files-move-to"))
+	i := slices.Index(p.rowTitles(), shelllocale.T("launcher-files-move-to"))
 	if i < 0 {
 		t.Fatalf("no Move To… action among %q", p.rowTitles())
 	}
@@ -284,7 +285,7 @@ func TestTheBufferStripListsTheFilesAndAnActionThatStaysClearsIt(t *testing.T) {
 	}
 	h.key("Return")
 	h.until("the folder prompt", func() bool {
-		return p.depth == 2 && p.frame.Placeholder == i18n.T("launcher-files-folder-placeholder")
+		return p.depth == 2 && p.frame.Placeholder == shelllocale.T("launcher-files-folder-placeholder")
 	})
 	if len(p.marks) != 0 || p.v.Buffer.Visible() {
 		t.Errorf("an action that kept the panel open left %d buffered files and strip visible", len(p.marks))

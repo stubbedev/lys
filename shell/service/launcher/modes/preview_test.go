@@ -11,7 +11,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/urischeme"
@@ -36,7 +36,7 @@ func TestAWindowRowPreviewsItsPictureTitleAppAndWorkspace(t *testing.T) {
 	}
 	got := factValues(p)
 	want := map[string]string{
-		i18n.T("launcher-preview-title"): "notes.md", i18n.T("launcher-preview-app"): "foot", i18n.T("launcher-preview-workspace"): "3",
+		shelllocale.T("launcher-preview-title"): "notes.md", shelllocale.T("launcher-preview-app"): "foot", shelllocale.T("launcher-preview-workspace"): "3",
 	}
 	if len(got) != len(want) {
 		t.Errorf("facts %v, want %v", got, want)
@@ -105,7 +105,7 @@ func TestClipboardRowsPreviewEachKindInFull(t *testing.T) {
 	if err != nil || c.Image == nil || c.Image.Bounds().Dx() != 3 {
 		t.Errorf("image: %v %v", c.Image, err)
 	}
-	if got := factValues(p); got[i18n.T("launcher-preview-type")] != mediatype.PNG || got[i18n.T("launcher-preview-size")] != i18n.Shell().ByteSize(uint64(len(pngData))) {
+	if got := factValues(p); got[shelllocale.T("launcher-preview-type")] != mediatype.PNG || got[shelllocale.T("launcher-preview-size")] != shelllocale.Desktop().ByteSize(uint64(len(pngData))) {
 		t.Errorf("image facts %v", got)
 	}
 	if p, _, err := load(2); p.Path != file || !errors.Is(err, launcher.ErrNoPreview) {
@@ -118,7 +118,7 @@ func TestClipboardRowsPreviewEachKindInFull(t *testing.T) {
 	if !errors.Is(err, launcher.ErrNoPreview) {
 		t.Errorf("other: loading gave %v, want nothing to load", err)
 	}
-	if got := factValues(p); got[i18n.T("launcher-preview-type")] != mediatype.PDF || got[i18n.T("launcher-preview-size")] != "8 B" {
+	if got := factValues(p); got[shelllocale.T("launcher-preview-type")] != mediatype.PDF || got[shelllocale.T("launcher-preview-size")] != "8 B" {
 		t.Errorf("other facts %v", got)
 	}
 }

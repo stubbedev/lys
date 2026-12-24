@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/atomicfile"
@@ -152,7 +152,7 @@ type Calculations struct{ history CalculatorHistory }
 // CalculationsLevel is the Calculator History level over history.
 func CalculationsLevel(history CalculatorHistory) *Level {
 	return &Level{
-		Title: i18n.T("launcher-picker-calculator-history"), Placeholder: i18n.T("launcher-placeholder-filter"),
+		Title: shelllocale.T("launcher-picker-calculator-history"), Placeholder: shelllocale.T("launcher-placeholder-filter"),
 		Providers: []Provider{&Calculations{history: history}},
 	}
 }
@@ -185,8 +185,8 @@ func (c *Calculations) Actions(e Entry) []Action {
 		return nil
 	}
 	return []Action{
-		recordedCopy(c.history, i18n.T("launcher-action-copy"), calc.Shown, calc),
-		{Title: i18n.T("launcher-action-use-in-calculation"), Icon: symbolic.CornerDownLeft, Run: func(context.Context) Outcome {
+		recordedCopy(c.history, shelllocale.T("launcher-action-copy"), calc.Shown, calc),
+		{Title: shelllocale.T("launcher-action-use-in-calculation"), Icon: symbolic.CornerDownLeft, Run: func(context.Context) Outcome {
 			return RootQuery{Text: calc.Value}
 		}},
 	}

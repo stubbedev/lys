@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/settingslocale"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 )
 
@@ -26,7 +27,7 @@ func itemKeys[T any](t *testing.T, loader *i18n.Loader) int {
 }
 
 func TestEveryEditedItemFieldHasItsFTLKey(t *testing.T) {
-	loader := i18n.Settings()
+	loader := settingslocale.Desktop()
 	n := itemKeys[LauncherQuicklink](t, loader) + itemKeys[LauncherSnippet](t, loader) + itemKeys[CustomModuleDefinition](t, loader)
 	if n < 30 {
 		t.Errorf("only %d item fields; the walk missed the structs", n)
@@ -64,7 +65,7 @@ func TestItemFieldDescribesAFieldOfAListItem(t *testing.T) {
 	if !ok || url.Kind != FieldText || len(url.Placeholders) != 1 || url.Placeholders[0].Token != "{query}" {
 		t.Fatalf("quicklink url = %+v %v, want text with the {query} placeholder", url, ok)
 	}
-	if key := url.Placeholders[0].Key; key != "settings-launcher-quicklink-url-placeholder-query" || !i18n.Settings().Has(key) {
+	if key := url.Placeholders[0].Key; key != "settings-launcher-quicklink-url-placeholder-query" || !settingslocale.Desktop().Has(key) {
 		t.Errorf("the query placeholder's message is %q", key)
 	}
 	mode, ok := ItemField[CustomModuleDefinition]("mode")

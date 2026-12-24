@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -63,7 +64,7 @@ func (f *scriptForm) complete() bool {
 // level is the form: Run once it is complete, then a row per argument
 // with its value, each opening the field its kind takes.
 func (f *scriptForm) level() *Level {
-	return &Level{Title: f.sc.Title, Placeholder: i18n.T("launcher-placeholder-filter"), Providers: []Provider{&formRows{f: f}}}
+	return &Level{Title: f.sc.Title, Placeholder: shelllocale.T("launcher-placeholder-filter"), Providers: []Provider{&formRows{f: f}}}
 }
 
 // formRows are a form's rows, read again each time a field returns.
@@ -84,20 +85,20 @@ func (r *formRows) Load(_ context.Context, publish func([]Entry)) {
 	entries := make([]Entry, 0, len(f.sc.Args)+1)
 	if f.complete() {
 		entries = append(entries, Entry{
-			ID: "form-run", Title: i18n.T("launcher-action-run"), Subtitle: f.sc.Title, Icon: launcher.IconName(symbolic.Play), Data: formRun{},
+			ID: "form-run", Title: shelllocale.T("launcher-action-run"), Subtitle: f.sc.Title, Icon: launcher.IconName(symbolic.Play), Data: formRun{},
 		})
 	}
 	for i, a := range f.sc.Args {
 		field := argFields[a.Kind]
-		subtitle := i18n.T("launcher-script-field-required")
+		subtitle := shelllocale.T("launcher-script-field-required")
 		switch {
 		case f.values[i] != "":
 			subtitle = field.show(f.values[i])
 		case a.Optional:
-			subtitle = i18n.T("launcher-script-field-optional")
+			subtitle = shelllocale.T("launcher-script-field-optional")
 		}
 		entries = append(entries, Entry{
-			ID: "form-field:" + a.Name, Title: a.Name, Subtitle: subtitle, Hint: i18n.T(field.kindKey),
+			ID: "form-field:" + a.Name, Title: a.Name, Subtitle: subtitle, Hint: shelllocale.T(field.kindKey),
 			Icon: launcher.IconName(field.icon), Data: formField{index: i},
 		})
 	}
@@ -108,15 +109,15 @@ func (r *formRows) Actions(e Entry) []Action {
 	f := r.f
 	switch d := e.Data.(type) {
 	case formRun:
-		return []Action{{Title: i18n.T("launcher-action-run"), Icon: symbolic.Play, Run: func(ctx context.Context) Outcome {
+		return []Action{{Title: shelllocale.T("launcher-action-run"), Icon: symbolic.Play, Run: func(ctx context.Context) Outcome {
 			if a, missing := f.missing(); missing {
-				return Stay{Message: i18n.T("launcher-script-argument-required", i18n.Str("name", a.Name))}
+				return Stay{Message: shelllocale.T("launcher-script-argument-required", i18n.Str("name", a.Name))}
 			}
 			return f.s.run(ctx, f.sc, f.values)
 		}}}
 	case formField:
 		field := argFields[f.sc.Args[d.index].Kind]
-		return []Action{{Title: i18n.T(field.actionKey), Icon: field.icon, Run: func(context.Context) Outcome {
+		return []Action{{Title: shelllocale.T(field.actionKey), Icon: field.icon, Run: func(context.Context) Outcome {
 			return field.edit(f, d.index)
 		}}}
 	}
@@ -154,7 +155,7 @@ var argFields = [...]argField{
 	}},
 	ArgDate: {show: shownAsIs, kindKey: "launcher-script-kind-date", icon: symbolic.Calendar, actionKey: "launcher-action-choose", edit: func(f *scriptForm, i int) Outcome {
 		level := f.choices(i, func(context.Context) ([]string, error) { return nextDays(f.s.d.Now(), formDateDays), nil }, shownAsDay)
-		level.Placeholder, level.SubmitTitle = time.DateOnly, i18n.T("launcher-action-set")
+		level.Placeholder, level.SubmitTitle = time.DateOnly, shelllocale.T("launcher-action-set")
 		level.Submit = func(_ context.Context, text string) Outcome { return f.setDate(i, text) }
 		return Push{Level: level}
 	}},
@@ -168,9 +169,9 @@ func shownAsIs(v string) string { return v }
 func shownMasked(string) string { return strings.Repeat("•", 8) }
 func shownChecked(v string) string {
 	if v == checkboxOn {
-		return i18n.T("launcher-tray-on")
+		return shelllocale.T("launcher-tray-on")
 	}
-	return i18n.T("launcher-tray-off")
+	return shelllocale.T("launcher-tray-off")
 }
 
 // checkboxValue is the value a checkbox passes when on is its state.
@@ -187,7 +188,7 @@ func shownAsDay(v string) string {
 	if err != nil {
 		return v
 	}
-	return i18n.Shell().Date(day)
+	return shelllocale.Desktop().Date(day)
 }
 
 // nextDays are the dates of from's day and the days after it, n in all.
@@ -204,7 +205,7 @@ func nextDays(from time.Time, n int) []string {
 func (f *scriptForm) typed(i int, mask bool, text string, set func(i int, text string) Outcome) *Level {
 	a := f.sc.Args[i]
 	return &Level{
-		Title: f.sc.Title, Placeholder: a.Name, Mask: mask, Query: text, SubmitTitle: i18n.T("launcher-action-set"),
+		Title: f.sc.Title, Placeholder: a.Name, Mask: mask, Query: text, SubmitTitle: shelllocale.T("launcher-action-set"),
 		Submit: func(_ context.Context, text string) Outcome { return set(i, text) },
 	}
 }
@@ -218,12 +219,12 @@ func (f *scriptForm) choices(i int, list func(context.Context) ([]string, error)
 		entry: func(v string) (Entry, bool) {
 			e := Entry{ID: "choice:" + v, Title: name(v)}
 			if v == f.values[i] {
-				e.Subtitle = i18n.T("launcher-script-field-current")
+				e.Subtitle = shelllocale.T("launcher-script-field-current")
 			}
 			return e, true
 		},
 		act: func(v string) Action {
-			return Action{Title: i18n.T("launcher-action-choose"), Icon: symbolic.Check, Run: func(context.Context) Outcome { return f.set(i, v) }}
+			return Action{Title: shelllocale.T("launcher-action-choose"), Icon: symbolic.Check, Run: func(context.Context) Outcome { return f.set(i, v) }}
 		},
 	}}}
 }
@@ -232,7 +233,7 @@ func (f *scriptForm) choices(i int, list func(context.Context) ([]string, error)
 // have, and goes back to the form.
 func (f *scriptForm) set(i int, text string) Outcome {
 	if text == "" && !f.sc.Args[i].Optional {
-		return Stay{Message: i18n.T("launcher-script-argument-required", i18n.Str("name", f.sc.Args[i].Name))}
+		return Stay{Message: shelllocale.T("launcher-script-argument-required", i18n.Str("name", f.sc.Args[i].Name))}
 	}
 	f.values[i] = text
 	return Return{}
@@ -246,10 +247,10 @@ func (f *scriptForm) setFile(i int, text string) Outcome {
 	}
 	path, err := filepath.Abs(xdg.ExpandHome(text, f.s.d.Home))
 	if err != nil {
-		return Stay{Message: i18n.T("launcher-path-gone", i18n.Str("path", text))}
+		return Stay{Message: shelllocale.T("launcher-path-gone", i18n.Str("path", text))}
 	}
 	if _, err := os.Stat(path); err != nil {
-		return Stay{Message: i18n.T("launcher-path-gone", i18n.Str("path", path))}
+		return Stay{Message: shelllocale.T("launcher-path-gone", i18n.Str("path", path))}
 	}
 	return f.set(i, path)
 }
@@ -261,7 +262,7 @@ func (f *scriptForm) setDate(i int, text string) Outcome {
 	}
 	day, err := time.Parse(time.DateOnly, strings.TrimSpace(text))
 	if err != nil {
-		return Stay{Message: i18n.T("launcher-script-date-expected", i18n.Str("format", time.DateOnly))}
+		return Stay{Message: shelllocale.T("launcher-script-date-expected", i18n.Str("format", time.DateOnly))}
 	}
 	return f.set(i, day.Format(time.DateOnly))
 }

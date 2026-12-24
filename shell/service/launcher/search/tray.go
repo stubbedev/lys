@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/sni"
@@ -176,9 +177,9 @@ func appendTrayRows(out []Entry, it sni.Item, path string, nodes []sni.MenuItem)
 // trayToggleState says a checkbox or radio entry's state.
 func trayToggleState(s sni.ToggleState) string {
 	if s == sni.ToggleChecked {
-		return i18n.T("launcher-tray-on")
+		return shelllocale.T("launcher-tray-on")
 	}
-	return i18n.T("launcher-tray-off")
+	return shelllocale.T("launcher-tray-off")
 }
 
 // The targets gone since they were listed.
@@ -194,11 +195,11 @@ func (t *Tray) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case trayItemRow:
 		activate := func(titleKey, icon string, do func(context.Context, sni.Item) error) Action {
-			title := i18n.T(titleKey)
+			title := shelllocale.T(titleKey)
 			return Action{Title: title, Icon: icon, Run: func(ctx context.Context) Outcome {
 				it, ok := t.tray.Item(d.key)
 				if !ok {
-					return Failed{Summary: i18n.T("launcher-tray-item-gone", i18n.Str("app", d.title)), Err: errTrayItemGone}
+					return Failed{Summary: shelllocale.T("launcher-tray-item-gone", i18n.Str("app", d.title)), Err: errTrayItemGone}
 				}
 				if err := do(ctx, it); err != nil {
 					return failed(title, err)
@@ -215,7 +216,7 @@ func (t *Tray) Actions(e Entry) []Action {
 		if d.toggle != sni.ToggleNone {
 			titleKey = "launcher-action-toggle"
 		}
-		return []Action{{Title: i18n.T(titleKey), Icon: symbolic.Check, Run: func(ctx context.Context) Outcome {
+		return []Action{{Title: shelllocale.T(titleKey), Icon: symbolic.Check, Run: func(ctx context.Context) Outcome {
 			return t.click(ctx, e.Title, d)
 		}}}
 	}
@@ -228,14 +229,14 @@ func (t *Tray) Actions(e Entry) []Action {
 func (t *Tray) click(ctx context.Context, title string, d trayEntryRow) Outcome {
 	it, ok := t.tray.Item(d.key)
 	if !ok {
-		return Failed{Summary: i18n.T("launcher-tray-item-gone", i18n.Str("app", d.app)), Err: errTrayItemGone}
+		return Failed{Summary: shelllocale.T("launcher-tray-item-gone", i18n.Str("app", d.app)), Err: errTrayItemGone}
 	}
 	root, err := t.tray.MenuLayout(ctx, it)
 	if err != nil {
 		return failed(title, err)
 	}
 	if !slices.ContainsFunc(root.Shown(), func(shown trayipc.Entry) bool { return shown.ID == d.id && shown.Enabled }) {
-		return Failed{Summary: i18n.T("launcher-tray-entry-gone", i18n.Str("entry", title)), Err: errTrayEntryGone}
+		return Failed{Summary: shelllocale.T("launcher-tray-entry-gone", i18n.Str("entry", title)), Err: errTrayEntryGone}
 	}
 	if err := t.tray.MenuClicked(ctx, it, d.id); err != nil {
 		return failed(title, err)

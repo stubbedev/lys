@@ -27,7 +27,7 @@ import (
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/atomicfile"
@@ -328,9 +328,9 @@ func (n Notice) Respond(a Action) {
 // savedNotice announces the screenshot saved at path, saying so when
 // it was not copied; the copy's error is the log's, not the body's.
 func savedNotice(path string, copied bool) Notice {
-	n := Notice{Summary: i18n.T("screenshot-saved"), Body: path, Icon: path}
+	n := Notice{Summary: shelllocale.T("screenshot-saved"), Body: path, Icon: path}
 	if !copied {
-		n.Body += "\n" + i18n.T("screenshot-not-copied")
+		n.Body += "\n" + shelllocale.T("screenshot-not-copied")
 	}
 	return n
 }
@@ -342,7 +342,7 @@ func (h *Host) announce(n Notice) {
 		h.Notify(n)
 		return
 	}
-	notice := desktopnotify.Notice{AppName: i18n.T("notification-source-screenshot"), Summary: n.Summary, Body: n.Body, Icon: n.Icon}
+	notice := desktopnotify.Notice{AppName: shelllocale.T("notification-source-screenshot"), Summary: n.Summary, Body: n.Body, Icon: n.Icon}
 	if len(n.Actions) == 0 && n.Default == "" {
 		desktopnotify.Notify(notice)
 		return
@@ -372,10 +372,10 @@ func ask(notice desktopnotify.Notice, n Notice) (Action, error) {
 func noticeButtons(n Notice) []desktopnotify.Action {
 	buttons := make([]desktopnotify.Action, 0, len(n.Actions)+1)
 	if n.Default != "" {
-		buttons = append(buttons, desktopnotify.Action{Key: notifymodel.DefaultActionID, Label: i18n.T(actionLabels[n.Default])})
+		buttons = append(buttons, desktopnotify.Action{Key: notifymodel.DefaultActionID, Label: shelllocale.T(actionLabels[n.Default])})
 	}
 	for _, a := range n.Actions {
-		buttons = append(buttons, desktopnotify.Action{Key: string(a), Label: i18n.T(actionLabels[a])})
+		buttons = append(buttons, desktopnotify.Action{Key: string(a), Label: shelllocale.T(actionLabels[a])})
 	}
 	return buttons
 }

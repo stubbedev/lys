@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
 )
 
@@ -104,21 +105,21 @@ func TestRowSecurityLabel(t *testing.T) {
 	if got := rowSecurityLabel(apSnapshot{security: network.SecurityWPA2}); got != wpa {
 		t.Errorf("plain = %q", got)
 	}
-	if got := rowSecurityLabel(apSnapshot{security: network.SecurityWPA2, known: true}); got != i18n.T("dropdown-network-security-saved", i18n.Str("security", wpa)) {
+	if got := rowSecurityLabel(apSnapshot{security: network.SecurityWPA2, known: true}); got != shelllocale.T("dropdown-network-security-saved", i18n.Str("security", wpa)) {
 		t.Errorf("saved = %q", got)
 	}
 	open := securityLabel(network.SecurityNone)
 	if got := rowSecurityLabel(apSnapshot{security: network.SecurityNone, known: true}); got != open {
 		t.Errorf("a known open network = %q, want no saved suffix", got)
 	}
-	if got := rowSecurityLabel(apSnapshot{security: network.SecurityWPA2, known: true, stale: true}); got != i18n.T("dropdown-network-security-stale", i18n.Str("security", wpa)) {
+	if got := rowSecurityLabel(apSnapshot{security: network.SecurityWPA2, known: true, stale: true}); got != shelllocale.T("dropdown-network-security-stale", i18n.Str("security", wpa)) {
 		t.Errorf("stale = %q", got)
 	}
 }
 
 func TestConnectionStepAndFailure(t *testing.T) {
-	if connectionStep(network.DevicePrepare) != i18n.T("dropdown-network-step-preparing") ||
-		connectionStep(network.DeviceSecondaries) != i18n.T("dropdown-network-step-verifying") ||
+	if connectionStep(network.DevicePrepare) != shelllocale.T("dropdown-network-step-preparing") ||
+		connectionStep(network.DeviceSecondaries) != shelllocale.T("dropdown-network-step-verifying") ||
 		connectionStep(network.DeviceActivated) != "" {
 		t.Error("connection steps")
 	}
@@ -127,7 +128,7 @@ func TestConnectionStepAndFailure(t *testing.T) {
 		network.FailureNotFound: "dropdown-network-error-not-found", network.FailureIPConfig: "dropdown-network-error-ip-config",
 		network.FailureGeneric: "dropdown-network-error-generic",
 	} {
-		if got := connectFailureMessage(f); got != i18n.T(id) {
+		if got := connectFailureMessage(f); got != shelllocale.T(id) {
 			t.Errorf("failure %d = %q", f, got)
 		}
 	}
@@ -147,7 +148,7 @@ func TestEnterpriseNetworksAreListedSavedOrNot(t *testing.T) {
 	if !got[1].known || got[1].security != network.SecurityEnterprise {
 		t.Errorf("eduroam = %+v, want a known enterprise entry", got[1])
 	}
-	if label := rowSecurityLabel(got[1]); label != i18n.T("dropdown-network-security-saved", i18n.Str("security", securityLabel(network.SecurityEnterprise))) {
+	if label := rowSecurityLabel(got[1]); label != shelllocale.T("dropdown-network-security-saved", i18n.Str("security", securityLabel(network.SecurityEnterprise))) {
 		t.Errorf("the saved enterprise row reads %q", label)
 	}
 }

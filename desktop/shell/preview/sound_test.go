@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/media/alac/alactest"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
@@ -38,7 +38,7 @@ func TestAFileOfSoundThatFailsAsItPlaysSaysItIsASound(t *testing.T) {
 		}
 		stream.Fail(errors.New("the decoder gave up"))
 		h.until("the failed "+c.name, func() bool { return v.Renderer() == Failed })
-		if want := i18n.T(c.say); v.message.Text() != want {
+		if want := shelllocale.T(c.say); v.message.Text() != want {
 			t.Errorf("%s failing as it plays says %q, want %q", c.name, v.message.Text(), want)
 		}
 	}
@@ -47,7 +47,7 @@ func TestAFileOfSoundThatFailsAsItPlaysSaysItIsASound(t *testing.T) {
 // Every catalogue says a sound that cannot be played in words of its
 // own, apart from those of a video that cannot be played.
 func TestEveryLanguageSaysASoundCannotBePlayed(t *testing.T) {
-	assets := i18n.NewAssets(shelllocales.FS)
+	assets := shelllocale.Assets()
 	english, err := i18n.Select(assets, []i18n.LangID{i18n.Fallback})
 	if err != nil {
 		t.Fatal(err)

@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -56,7 +56,7 @@ type Fingerprint struct {
 // NewFingerprint is the fingerprint prompt in the desktop locale, its
 // password choice running onPassword.
 func NewFingerprint(onPassword func()) *Fingerprint {
-	return &Fingerprint{Text: i18n.T("lock-fingerprint-touch"), OnPassword: onPassword}
+	return &Fingerprint{Text: shelllocale.T("lock-fingerprint-touch"), OnPassword: onPassword}
 }
 
 // FingerprintPrompt is the built fingerprint prompt. It takes keyboard

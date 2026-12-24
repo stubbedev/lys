@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
@@ -153,13 +154,13 @@ func contactEntry(c contacts.Contact) Entry {
 func contactFacts(c contacts.Contact) []launcher.PreviewFact {
 	facts := make([]launcher.PreviewFact, 0, len(c.Emails)+len(c.Phones)+1)
 	for _, addr := range c.Emails {
-		facts = append(facts, launcher.PreviewFact{Label: i18n.T("launcher-contact-email"), Value: addr})
+		facts = append(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-contact-email"), Value: addr})
 	}
 	for _, phone := range c.Phones {
-		facts = append(facts, launcher.PreviewFact{Label: i18n.T("launcher-contact-phone"), Value: phone})
+		facts = append(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-contact-phone"), Value: phone})
 	}
 	if c.Org != "" {
-		facts = append(facts, launcher.PreviewFact{Label: i18n.T("launcher-contact-organization"), Value: c.Org})
+		facts = append(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-contact-organization"), Value: c.Org})
 	}
 	return facts
 }
@@ -197,9 +198,9 @@ func (p *people) Actions(e Entry) []Action {
 // own while it is the only one, naming v among several.
 func eachTitle(values []string, v, one, several, arg string) string {
 	if len(values) == 1 {
-		return i18n.T(one)
+		return shelllocale.T(one)
 	}
-	return i18n.T(several, i18n.Str(arg, v))
+	return shelllocale.T(several, i18n.Str(arg, v))
 }
 
 // recipient is addr as lys-mail-client takes it, under c's name unless
@@ -222,7 +223,7 @@ func (p *people) held(c contacts.Contact, a Action) Action {
 			return failed(a.Title, err)
 		}
 		if !ok {
-			return Failed{Summary: i18n.T("launcher-contact-gone"), Err: errContactGone}
+			return Failed{Summary: shelllocale.T("launcher-contact-gone"), Err: errContactGone}
 		}
 		return run(ctx)
 	}
@@ -235,9 +236,9 @@ var errContactGone = errors.New("the contact is no longer in the address book")
 // mailFrom is Show Mail From…: a level of the messages lys-mail holds
 // from c's addresses, newest first, each with a message's actions.
 func (p *people) mailFrom(c contacts.Contact) Action {
-	return Action{Title: i18n.T("launcher-action-show-mail-from"), Icon: symbolic.Mail, Run: func(context.Context) Outcome {
+	return Action{Title: shelllocale.T("launcher-action-show-mail-from"), Icon: symbolic.Mail, Run: func(context.Context) Outcome {
 		return Push{Level: &Level{
-			Title: i18n.T("launcher-contact-mail-title", i18n.Str("name", c.Name)), Placeholder: i18n.T("launcher-placeholder-filter"),
+			Title: shelllocale.T("launcher-contact-mail-title", i18n.Str("name", c.Name)), Placeholder: shelllocale.T("launcher-placeholder-filter"),
 			Providers: []Provider{senderMail{messages: &messages{m: *p.mail, env: p.env}, from: c.Emails}},
 		}}
 	}}

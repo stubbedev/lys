@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/shell/screenshot"
 )
 
@@ -21,7 +21,7 @@ func TestAFailedReadingToastsWhatWentWrong(t *testing.T) {
 		{screenshot.ErrNoCode, "screenshot-read-no-code"},
 		{errors.New("cannot copy the text"), "screenshot-read-failed"},
 	} {
-		want := i18n.T(c.id)
+		want := shelllocale.T(c.id)
 		if strings.HasPrefix(want, "No localization") {
 			t.Fatalf("%s is not in the catalogue", c.id)
 		}

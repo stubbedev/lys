@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 )
 
 // fakeTrash is a trash of count files, counting what was asked.
@@ -40,10 +41,10 @@ func TestEmptyTrashAsksFirstAndEmptiesIt(t *testing.T) {
 	s := &sink{}
 	e := start(t, s, nil, p)
 	e.SetQuery("trash", 1)
-	title := i18n.T("launcher-trash-empty")
+	title := shelllocale.T("launcher-trash-empty")
 	untilHas(t, s, title)
 	row := *rowTitled(t, s.last(), title).Entry
-	if row.Subtitle != i18n.T("launcher-trash-items", i18n.Int("count", 3)) {
+	if row.Subtitle != shelllocale.T("launcher-trash-items", i18n.Int("count", 3)) {
 		t.Errorf("subtitle %q, want the count", row.Subtitle)
 	}
 	push, ok := p.Actions(row)[0].Run(context.Background()).(Push)
@@ -57,7 +58,7 @@ func TestEmptyTrashAsksFirstAndEmptiesIt(t *testing.T) {
 	if o := confirm.Run(context.Background()); o != (Close{}) || f.emptied != 1 {
 		t.Fatalf("confirm: %#v, emptied %d times", o, f.emptied)
 	}
-	if o, ok := confirm.Run(context.Background()).(Stay); !ok || o.Message != i18n.T("launcher-trash-already-empty") || f.emptied != 1 {
+	if o, ok := confirm.Run(context.Background()).(Stay); !ok || o.Message != shelllocale.T("launcher-trash-already-empty") || f.emptied != 1 {
 		t.Errorf("emptying an empty trash = %#v, emptied %d times, want it said and nothing done", o, f.emptied)
 	}
 }
@@ -77,15 +78,15 @@ func TestTheTrashOffersToOpenInFiles(t *testing.T) {
 	s := &sink{}
 	e := start(t, s, nil, p)
 	e.SetQuery("trash", 1)
-	openTitle := i18n.T("launcher-action-open-in-files")
-	openRowTitle := i18n.T("file-chooser-place-trash")
-	untilHas(t, s, openRowTitle, i18n.T("launcher-trash-empty"))
+	openTitle := shelllocale.T("launcher-action-open-in-files")
+	openRowTitle := shelllocale.T("file-chooser-place-trash")
+	untilHas(t, s, openRowTitle, shelllocale.T("launcher-trash-empty"))
 	openRow := *rowTitled(t, s.last(), openRowTitle).Entry
-	emptyRow := *rowTitled(t, s.last(), i18n.T("launcher-trash-empty")).Entry
+	emptyRow := *rowTitled(t, s.last(), shelllocale.T("launcher-trash-empty")).Entry
 	if got := actionTitles(p.Actions(openRow)); !slices.Equal(got, []string{openTitle}) {
 		t.Errorf("the trash row's actions %q, want %q", got, openTitle)
 	}
-	if got := actionTitles(p.Actions(emptyRow)); !slices.Equal(got, []string{i18n.T("launcher-trash-empty"), openTitle}) {
+	if got := actionTitles(p.Actions(emptyRow)); !slices.Equal(got, []string{shelllocale.T("launcher-trash-empty"), openTitle}) {
 		t.Errorf("Empty Trash's actions %q", got)
 	}
 	if o := p.Actions(openRow)[0].Run(context.Background()); o != (Close{}) {
@@ -109,7 +110,7 @@ func TestAnEmptyTrashStillOpensInFiles(t *testing.T) {
 	s := &sink{}
 	e := start(t, s, nil, p)
 	e.SetQuery("trash", 1)
-	title := i18n.T("file-chooser-place-trash")
+	title := shelllocale.T("file-chooser-place-trash")
 	untilHas(t, s, title)
 	row := *rowTitled(t, s.last(), title).Entry
 	if o := p.Actions(row)[0].Run(context.Background()); o != (Close{}) {

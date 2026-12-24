@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/ui/menutest"
@@ -26,7 +26,7 @@ func TestAPopupsContextMenuRunsItsButtons(t *testing.T) {
 	s.sync()
 	size := widget.Size{W: surfaceW, H: surfaceH}
 
-	open, look, closeLabel := i18n.T("notification-open"), i18n.T("notification-look"), i18n.T("notification-popup-close")
+	open, look, closeLabel := shelllocale.T("notification-open"), shelllocale.T("notification-look"), shelllocale.T("notification-popup-close")
 	items := menutest.RightClick(t, s.host, s.card(attached).Root, size)
 	if got, want := menutest.Labels(items), []string{open, "Reply", look, "", closeLabel}; !slices.Equal(got, want) {
 		t.Fatalf("the attached popup's menu = %q, want %q", got, want)

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/rfkill"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -124,7 +124,7 @@ func TestARefusedAirplaneSwitchSaysWhyAndShowsTheRealState(t *testing.T) {
 	onHeadlessLoop(v.ctx.loop, func() bool { airplane.OnClick(); return true })
 	waitHeadless(t, v.ctx.loop, "the failure shown", func() bool { return alert.Visible() })
 	onHeadlessLoop(v.ctx.loop, func() bool {
-		if alert.Title() != i18n.T("dropdown-dashboard-airplane-failed") || alert.Description() != radios.setErr.Error() {
+		if alert.Title() != shelllocale.T("dropdown-dashboard-airplane-failed") || alert.Description() != radios.setErr.Error() {
 			t.Errorf("the alert reads %q / %q", alert.Title(), alert.Description())
 		}
 		if airplane.HasClass("active") || !airplane.Enabled() {

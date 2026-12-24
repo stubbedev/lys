@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/settingslocale"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -38,7 +38,7 @@ func TestStartingTheShellRefreshesASchemaFromAnotherVersion(t *testing.T) {
 	if err := refreshingSchema(func(*dbus.Conn) error { return want })(nil); !errors.Is(err, want) {
 		t.Fatalf("the shell's own result was replaced: %v", err)
 	}
-	expected := config.GenerateSchema(i18n.EnglishSetting)
+	expected := config.GenerateSchema(settingslocale.English)
 	waittest.UntilSlow(t, func() bool {
 		got, err := os.ReadFile(path)
 		if err != nil {

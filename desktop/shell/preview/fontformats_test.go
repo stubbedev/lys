@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/docrender/specimentest"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	lysinter "github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render/fonttest"
@@ -70,7 +70,7 @@ func TestAType1FontAndACollectionTypedOtherwiseShowTheirSpecimens(t *testing.T) 
 		}
 	}
 	showFont(t, h, v, "cut.pfa", []byte("%!PS-AdobeFont-1.0: Cut 001.000\n/FontName /Cut def\n"))
-	if want := i18n.T("preview-font-damaged"); v.Renderer() != Icon || v.message.Text() != want {
+	if want := shelllocale.T("preview-font-damaged"); v.Renderer() != Icon || v.message.Text() != want {
 		t.Errorf("a cut.pfa shows as %v saying %q, want its icon saying %q", v.Renderer(), v.message.Text(), want)
 	}
 }

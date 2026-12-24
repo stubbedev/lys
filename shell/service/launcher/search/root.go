@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
@@ -211,7 +212,7 @@ func rootEnv(getenv func(string) string, home string) xdg.Env {
 func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, home string) *Level {
 	has := func(p config.LauncherSearchProvider) bool { return slices.Contains(cfg.Providers, p) }
 	env := rootEnv(d.Getenv, home)
-	r := &rootBuilder{level: &Level{Placeholder: i18n.T("launcher-placeholder-search")}, from: map[config.LauncherSearchProvider][]Provider{}}
+	r := &rootBuilder{level: &Level{Placeholder: shelllocale.T("launcher-placeholder-search")}, from: map[config.LauncherSearchProvider][]Provider{}}
 	add := func(p config.LauncherSearchProvider, make func() Provider) {
 		if has(p) {
 			r.add(p, make())
@@ -234,7 +235,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		}
 	}
 	add(config.SearchCalculator, func() Provider {
-		return NewCalculator(CalculatorDeps{Loader: i18n.Shell(), Rates: d.Rates, Currency: answer.NewCurrencyParser(SessionLanguage()), Zones: answer.NewZones(time.LoadLocation), Now: d.Now, History: d.Calculations})
+		return NewCalculator(CalculatorDeps{Loader: shelllocale.Desktop(), Rates: d.Rates, Currency: answer.NewCurrencyParser(SessionLanguage()), Zones: answer.NewZones(time.LoadLocation), Now: d.Now, History: d.Calculations})
 	})
 	if has(config.SearchWorldClock) && d.WorldZones != nil {
 		if zones := d.WorldZones(); len(zones) > 0 {
@@ -516,7 +517,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		levels.Characters = func() *Level { return CharactersLevel(charnames.Shared) }
 	}
 	if has(config.SearchVault) && d.Vault != nil {
-		levels.Vault = func() *Level { return ModeLevel(d.Vault(), i18n.T("launcher-picker-vault")) }
+		levels.Vault = func() *Level { return ModeLevel(d.Vault(), shelllocale.T("launcher-picker-vault")) }
 	}
 	if pickers := NewPickers(clipboard, levels); len(pickers.items) > 0 {
 		r.level.Providers = append(r.level.Providers, pickers)

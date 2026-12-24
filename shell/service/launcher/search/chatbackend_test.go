@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -175,7 +175,7 @@ func TestAIChatThroughAnExternalBackendKeepsItsSessionAndResumes(t *testing.T) {
 	if row.ID == "" {
 		t.Fatal("the saved chat is not listed")
 	}
-	opened, ok := actionTitled(t, reopened.Actions(row), i18n.T("launcher-action-open")).Run(context.Background()).(Push)
+	opened, ok := actionTitled(t, reopened.Actions(row), shelllocale.T("launcher-action-open")).Run(context.Background()).(Push)
 	if !ok || opened.Level == nil {
 		t.Fatalf("Open = %#v, want a chat level", opened)
 	}
@@ -227,7 +227,7 @@ func TestAIChatStopCancelsAnExternalBackendSession(t *testing.T) {
 		done <- row.Preview.Stream(context.Background(), func(launcher.PreviewContent) {})
 	}()
 	<-started
-	if _, ok := actionTitled(t, (&aiChatLevel{s: cs}).Actions(row), i18n.T("launcher-action-stop")).Run(context.Background()).(Return); !ok {
+	if _, ok := actionTitled(t, (&aiChatLevel{s: cs}).Actions(row), shelllocale.T("launcher-action-stop")).Run(context.Background()).(Return); !ok {
 		t.Fatal("Stop did not leave the actions panel")
 	}
 	if err := <-done; err != nil {
@@ -431,8 +431,8 @@ func TestExternalChatBackendDeniesAToolThroughThePolicy(t *testing.T) {
 		judge  AIToolJudge
 		reason string
 	}{
-		"denied":           {&fakeJudge{decision: dialogqueueipc.Deny}, i18n.T("launcher-ai-tool-denied")},
-		"nobody to decide": {nil, i18n.T("launcher-ai-tool-confirm-unavailable")},
+		"denied":           {&fakeJudge{decision: dialogqueueipc.Deny}, shelllocale.T("launcher-ai-tool-denied")},
+		"nobody to decide": {nil, shelllocale.T("launcher-ai-tool-confirm-unavailable")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := shortTempDir(t)

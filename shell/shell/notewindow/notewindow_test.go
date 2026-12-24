@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/service/notes"
@@ -254,7 +254,7 @@ func TestASaveThatFailsSaysSoAndMakesNoNoteAgain(t *testing.T) {
 	}
 	n.area.SetText("typed on")
 	h.timers.fire()
-	if !n.status.Visible() || n.status.Text() != i18n.T("note-window-gone") {
+	if !n.status.Visible() || n.status.Text() != shelllocale.T("note-window-gone") {
 		t.Errorf("the status says %q, shown %t; want that the note is gone", n.status.Text(), n.status.Visible())
 	}
 	if _, err := os.Stat(saved.Path); !errors.Is(err, os.ErrNotExist) {

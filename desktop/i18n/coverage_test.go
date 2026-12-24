@@ -1,54 +1,30 @@
 package i18n
 
 import (
-	"io/fs"
-	"maps"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
-
-	greeterlocales "github.com/stubbedev/lys/desktop/i18n/locales/greeter"
-	settingslocales "github.com/stubbedev/lys/desktop/i18n/locales/settings"
-	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
-	"github.com/stubbedev/lys/desktop/identity"
 )
-
-var trees = map[string]Assets{
-	"lys-shell-core": NewAssets(shelllocales.FS),
-	"lys-shell-i18n": NewAssets(settingslocales.FS),
-}
-
-var domains = map[string]Assets{
-	"shell":    NewAssets(shelllocales.FS),
-	"settings": NewAssets(settingslocales.FS),
-	"greeter":  NewFileAssets(greeterlocales.FS, "lys-greeter.ftl"),
-}
 
 var shipped = langs(Shipped())
 
-func TestEveryDomainShipsEveryLanguage(t *testing.T) {
-	for name, assets := range domains {
-		available, err := assets.Available()
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if got := langs(available); got != shipped {
-			t.Errorf("%s: catalogues %s, want %s", name, got, shipped)
-		}
-	}
-}
-
-func TestEveryCatalogueCarriesEveryEnglishMessage(t *testing.T) {
-	for name, assets := range domains {
-		gaps, err := assets.Gaps()
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		for _, gap := range gaps {
-			t.Errorf("%s: %s", name, gap)
+// shippedAssets is a catalogue in every shipped language, of files
+// partials holding messages messages each: message-<file>-<n>, which
+// reads the language's tag and n.
+func shippedAssets(files, messages int) Assets {
+	m := fstest.MapFS{}
+	for _, lang := range Shipped() {
+		for f := range files {
+			var b strings.Builder
+			for n := range messages {
+				fmt.Fprintf(&b, "message-%d-%d = %s %d\n", f, n, lang, n)
+			}
+			m[fmt.Sprintf("%s/_%d.ftl", lang, f)] = &fstest.MapFile{Data: []byte(b.String())}
 		}
 	}
+	return NewAssets(m)
 }
 
 func mapAssets(files map[string]string) Assets {
@@ -148,148 +124,19 @@ func TestGapsNameACountShownWithoutAPluralSelect(t *testing.T) {
 	}
 }
 
-func TestNoIDIsDefinedInTwoDomains(t *testing.T) {
-	names := slices.Sorted(maps.Keys(domains))
-	defined := map[string]string{}
-	for _, name := range names {
-		entries, err := domains[name].catalogueOf(Fallback)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		for _, id := range slices.Sorted(maps.Keys(entries)) {
-			if first, dup := defined[id]; dup {
-				t.Errorf("%s is defined in both the %s and the %s domain", id, first, name)
-				continue
-			}
-			defined[id] = name
-		}
-	}
-}
-
-func TestEmbeddedCountsFollowEachLanguagesPluralRules(t *testing.T) {
-	load := func(tree, lang string) *Loader {
-		l, err := Select(trees[tree], []LangID{MustLangID(lang)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return l
-	}
-	en, de, es, it := load("lys-shell-core", "en-US"), load("lys-shell-core", "de"), load("lys-shell-core", "es"), load("lys-shell-core", "it")
-	iso := func(n string) string { return "\u2068" + n + "\u2069" }
-	cases := []struct {
-		got, want string
-	}{
-		{en.Get("lock-failed-attempts", Int("count", 1)), "Incorrect password — " + iso("1") + " failed attempt"},
-		{en.Get("lock-failed-attempts", Int("count", 3)), "Incorrect password — " + iso("3") + " failed attempts"},
-		{de.Get("lock-failed-attempts", Int("count", 1)), "Falsches Passwort – " + iso("1") + " Fehlversuch"},
-		{es.Get("lock-failed-attempts", Int("count", 1000000)), "Contraseña incorrecta — " + iso("1000000") + " de intentos fallidos"},
-		{en.Get("dropdown-bitwarden-generator-passphrase-caption", Int("words", 1)), iso("1") + " word"},
-		{en.Get("dropdown-bitwarden-generator-password-caption", Int("length", 1), Str("charsets", "a-z")), iso("1") + " character: " + iso("a-z")},
-		{en.Get("dropdown-bitwarden-more", Int("shown", 50), Int("total", 51)), "Showing " + iso("50") + " of " + iso("51") + " items. Search to narrow them down."},
-		{en.Get("dropdown-bitwarden-send-accesses-of", Int("opened", 0), Int("max", 1)), "opened " + iso("0") + " of " + iso("1") + " time"},
-		{en.Get("dropdown-bluetooth-pairing-entering", Int("entered", 0), Int("total", 1)), iso("0") + " of " + iso("1") + " digit entered"},
-		{it.Get("notification-dropdown-group-more", Int("count", 1)), "Ancora " + iso("1")},
-		{it.Get("notification-dropdown-group-more", Int("count", 2)), "Altre " + iso("2")},
-		{de.Get("mail-notification-arrived", Int("new", 1), Int("count", 1)), iso(iso("1")+" neue Nachricht") + " (" + iso(iso("1")+" ungelesen") + ")"},
-		{load("lys-shell-i18n", "en-US").Get("settings-animations-share-picker"), "Share Picker"},
-	}
-	for _, c := range cases {
-		if c.got != c.want {
-			t.Errorf("got %q, want %q", c.got, c.want)
-		}
-	}
-	if got, other := en.Get("lock-failed-attempts", Str("count", "1")), en.Get("lock-failed-attempts", Int("count", 1)); got == other {
-		t.Errorf("a count passed as text %q selects like a number", got)
-	}
-}
-
-func TestEmbeddedPartialsParseCleanly(t *testing.T) {
-	for name, assets := range domains {
-		locales, err := assets.Available()
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		for _, loc := range locales {
-			files, err := assets.partials(loc.String())
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(files) == 0 {
-				t.Errorf("%s/%s: no partials", name, loc)
-			}
-			for _, f := range files {
-				data, err := fs.ReadFile(f.tree, f.path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				res := parseResource(foldNewlines(string(data)))
-				for _, j := range res.junk {
-					t.Errorf("%s/%s: junk (%v): %q", name, f.path, j.err, j.content)
-				}
-			}
-			if _, err := cardinalRulesFor(loc); err != nil {
-				t.Errorf("%s: %v", name, err)
-			}
-		}
-	}
-}
-
-func TestDomainsInitialize(t *testing.T) {
-	if Shell() == nil || Settings() == nil {
-		t.Fatal("domain loaders are nil")
-	}
-	if got := Settings().Get("app-name"); got != identity.Name && !strings.Contains(got, identity.Name) {
-		t.Errorf("app-name = %q", got)
-	}
-}
-
-func TestEmbeddedMessagesResolve(t *testing.T) {
-	load := func(tree string, want ...string) *Loader {
-		var req []LangID
-		for _, w := range want {
-			req = append(req, MustLangID(w))
-		}
-		l, err := Select(trees[tree], req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return l
-	}
-	shellEN := load("lys-shell-core", "en-US")
-	shellFR := load("lys-shell-core", "fr-FR")
-	settings := load("lys-shell-i18n")
-	cases := []struct {
-		got, want string
-	}{
-		{shellEN.Get("osd-brightness"), "Brightness"},
-		{shellEN.Get("bar-bluetooth-connected-count", Int("count", 3)), "\u20683\u2069 Connected"},
-		{shellEN.Get("osd-toggle-on", Str("label", "Caps Lock")), "\u2068Caps Lock\u2069 On"},
-		{shellFR.Get("osd-toggle-on", Str("label", "Verr. Maj")), "\u2068Verr. Maj\u2069 activé"},
-		{shellFR.Get("bar-bluetooth-disabled"), "Désactivé"},
-		{settings.Get("settings-bar-scale"), "Scale"},
-		{settings.Attr("settings-bar-scale", "description"), "Bar-specific scale multiplier for spacing, radius, and other elements"},
-	}
-	for _, c := range cases {
-		if c.got != c.want {
-			t.Errorf("got %q, want %q", c.got, c.want)
-		}
-	}
-}
-
-func TestTheFrenchLauncherSettingsResolve(t *testing.T) {
-	l, err := Select(trees["lys-shell-i18n"], []LangID{MustLangID("fr-FR")})
+func TestGapsNameASliceThatDoesNotParse(t *testing.T) {
+	got, err := mapAssets(map[string]string{
+		"en-US/_a.ftl": "fine = one\n",
+		"de/_a.ftl":    "fine = eins\nbroken = { $n\n",
+	}).Gaps()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := l.Attr("settings-launcher-search-web-url", "description"), `{query}`; !strings.Contains(got, want) {
-		t.Errorf("the web search URL's description %q lost its literal %s", got, want)
+	if len(got) != 1 || !strings.HasPrefix(got[0], `de: _a.ftl: does not parse (`) || !strings.Contains(got[0], `broken`) {
+		t.Fatalf("got %q, want the de slice that does not parse", got)
 	}
-	shell, err := Select(trees["lys-shell-core"], []LangID{MustLangID("fr-FR")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	failed := shell.Get("launcher-failed", Str("what", "Alacritty"))
-	if strings.Contains(failed, "de Alacritty") {
-		t.Errorf("launcher-failed does not elide before a vowel: %q", failed)
+	clean, err := mapAssets(map[string]string{"en-US/_a.ftl": "fine = one\n", "de/_a.ftl": "fine = eins\n"}).Gaps()
+	if err != nil || len(clean) != 0 {
+		t.Fatalf("clean catalogues: %q, %v", clean, err)
 	}
 }

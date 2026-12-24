@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/strftime"
@@ -23,7 +24,7 @@ import (
 var calendarWeekdayIDs = [7]string{"cal-weekday-sun", "cal-weekday-mon", "cal-weekday-tue", "cal-weekday-wed", "cal-weekday-thu", "cal-weekday-fri", "cal-weekday-sat"}
 
 // shellClockNames is barview.ClockNames in the desktop locale, built once.
-var shellClockNames = sync.OnceValue(func() strftime.Names { return barview.ClockNames(i18n.Shell()) })
+var shellClockNames = sync.OnceValue(func() strftime.Names { return barview.ClockNames(shelllocale.Desktop()) })
 
 // calendarNames gives widget.Calendar the shell's localized month and
 // weekday names and its configured week start.
@@ -31,12 +32,12 @@ type calendarNames struct{ weekStart time.Weekday }
 
 func (calendarNames) MonthName(m time.Month) string { return shellClockNames().Months[m-1] }
 
-func (calendarNames) WeekdayName(w time.Weekday) string { return i18n.T(calendarWeekdayIDs[w]) }
+func (calendarNames) WeekdayName(w time.Weekday) string { return shelllocale.T(calendarWeekdayIDs[w]) }
 
 func (n calendarNames) FirstWeekday() time.Weekday { return n.weekStart }
 
 func (calendarNames) FormatDate(d widget.Date) string {
-	return i18n.T("cal-clock-date-rest",
+	return shelllocale.T("cal-clock-date-rest",
 		i18n.Str("month", shellClockNames().Months[d.Month-1]),
 		i18n.Str("day", strconv.Itoa(d.Day)),
 		i18n.Str("year", strconv.Itoa(d.Year)))
@@ -115,7 +116,7 @@ func calendarDropdown(ctx ModuleContext) widget.Widget {
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "calendar-dropdown")
-	v.Append(dropdownHeader(font, symbolic.CalendarClock, i18n.T("dropdown-calendar-title")), false)
+	v.Append(dropdownHeader(font, symbolic.CalendarClock, shelllocale.T("dropdown-calendar-title")), false)
 	content := dropdownContent()
 	content.Append(v.hero(), false)
 	content.Append(widget.NewSeparator(widget.Horizontal), false)
@@ -178,7 +179,7 @@ func (v *calendarView) calendar() widget.Widget {
 	col.AddClass("cal-section")
 	header := widget.NewBox(widget.Row, 0, 0)
 	header.AddClass("cal-header")
-	today := dropdownButton(v.label(i18n.T("cal-today"), styling.Body), v.goToToday, css.Ghost, css.Small, "cal-today-btn")
+	today := dropdownButton(v.label(shelllocale.T("cal-today"), styling.Body), v.goToToday, css.Ghost, css.Small, "cal-today-btn")
 	header.Append(widget.NewSpacer(0, 0), true)
 	header.Append(today, false)
 	col.Append(header, false)
@@ -212,7 +213,7 @@ func (v *calendarView) tick() {
 	// show-seconds stops the separator blink.
 	setClass(v.timeRow, "show-seconds", clock.DropdownShowSeconds)
 	v.dayName.SetText(shellClockNames().Weekdays[now.Weekday()])
-	v.dateRest.SetText(i18n.T("cal-clock-date-rest",
+	v.dateRest.SetText(shelllocale.T("cal-clock-date-rest",
 		i18n.Str("month", shellClockNames().Months[now.Month()-1]),
 		i18n.Str("day", strconv.Itoa(now.Day())),
 		i18n.Str("year", strconv.Itoa(now.Year()))))
@@ -319,14 +320,14 @@ func (v *calendarView) run(c calendar.Command) {
 	switch c.Effect {
 	case calendar.CopyTarget:
 		if err := v.ctx.CopyText(c.Target); err != nil {
-			toastFailure(v.ctx.Toast, "calendar", i18n.T("dropdown-calendar-copy-failed"), err)
+			toastFailure(v.ctx.Toast, "calendar", shelllocale.T("dropdown-calendar-copy-failed"), err)
 		}
 	case calendar.OpenTarget:
 		v.popdown()
 		notifyui.WithActivationToken(notifyui.Minter(v.ctx.App), func(token string) {
 			mountOffLoop(v.ctx, func() {
 				if err := v.ctx.OpenTarget(c.Target, token); err != nil {
-					returnToLoop(v.ctx, func() { toastFailure(v.ctx.Toast, "calendar", i18n.T("dropdown-calendar-open-failed"), err) })
+					returnToLoop(v.ctx, func() { toastFailure(v.ctx.Toast, "calendar", shelllocale.T("dropdown-calendar-open-failed"), err) })
 				}
 			})
 		})

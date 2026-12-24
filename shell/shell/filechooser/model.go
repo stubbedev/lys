@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/glob"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/service/filechooseripc"
@@ -69,11 +69,11 @@ func (m Mode) selection() widget.SelectionMode {
 func (m Mode) confirmLabel() string {
 	switch {
 	case m == ModeSave:
-		return i18n.T("file-chooser-button-save")
+		return shelllocale.T("file-chooser-button-save")
 	case m.folders():
-		return i18n.T("file-chooser-button-select")
+		return shelllocale.T("file-chooser-button-select")
 	}
-	return i18n.T("file-chooser-button-open")
+	return shelllocale.T("file-chooser-button-open")
 }
 
 // FilterLabel is a filter's name. Apps that want the patterns seen put
@@ -228,7 +228,7 @@ func withExtension(name string, f filechooseripc.Filter) string {
 
 // allFiles is the escape hatch appended after a request's filters.
 func allFiles() filechooseripc.Filter {
-	return filechooseripc.Filter{Name: i18n.T("file-chooser-filter-all"), Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*"}}}
+	return filechooseripc.Filter{Name: shelllocale.T("file-chooser-filter-all"), Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*"}}}
 }
 
 // withAllFiles appends All Files to a non-empty filter list that has

@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/ui/widget"
@@ -22,15 +22,15 @@ func networkLinkStates() []networkLinkState {
 	return []networkLinkState{
 		{"wifi", network.Snapshot{Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnected, WifiSSID: "home", WifiStrength: 90}, "home"},
 		{"long ssid", network.Snapshot{Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnected, WifiSSID: "a network name far past fifteen", WifiStrength: 40}, "a network name far past fifteen"},
-		{"hidden ssid", network.Snapshot{Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnected}, i18n.T("bar-network-wifi-fallback")},
-		{"wifi connecting", network.Snapshot{Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnecting}, i18n.T("bar-network-connecting")},
-		{"wifi disconnected", network.Snapshot{Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true}, i18n.T("bar-network-disconnected")},
-		{"no wifi card", network.Snapshot{Primary: network.ConnectionWifi}, i18n.T("bar-network-no-wifi")},
-		{"wired", network.Snapshot{Primary: network.ConnectionWired, HasWired: true, Wired: network.StatusConnected}, i18n.T("bar-network-wired")},
-		{"wired connecting", network.Snapshot{Primary: network.ConnectionWired, HasWired: true, Wired: network.StatusConnecting}, i18n.T("bar-network-connecting")},
-		{"wired disconnected", network.Snapshot{Primary: network.ConnectionWired, HasWired: true}, i18n.T("bar-network-disconnected")},
-		{"no ethernet port", network.Snapshot{Primary: network.ConnectionWired}, i18n.T("bar-network-no-ethernet")},
-		{"offline", network.Snapshot{Primary: network.ConnectionNone}, i18n.T("bar-network-offline")},
+		{"hidden ssid", network.Snapshot{Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnected}, shelllocale.T("bar-network-wifi-fallback")},
+		{"wifi connecting", network.Snapshot{Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnecting}, shelllocale.T("bar-network-connecting")},
+		{"wifi disconnected", network.Snapshot{Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true}, shelllocale.T("bar-network-disconnected")},
+		{"no wifi card", network.Snapshot{Primary: network.ConnectionWifi}, shelllocale.T("bar-network-no-wifi")},
+		{"wired", network.Snapshot{Primary: network.ConnectionWired, HasWired: true, Wired: network.StatusConnected}, shelllocale.T("bar-network-wired")},
+		{"wired connecting", network.Snapshot{Primary: network.ConnectionWired, HasWired: true, Wired: network.StatusConnecting}, shelllocale.T("bar-network-connecting")},
+		{"wired disconnected", network.Snapshot{Primary: network.ConnectionWired, HasWired: true}, shelllocale.T("bar-network-disconnected")},
+		{"no ethernet port", network.Snapshot{Primary: network.ConnectionWired}, shelllocale.T("bar-network-no-ethernet")},
+		{"offline", network.Snapshot{Primary: network.ConnectionNone}, shelllocale.T("bar-network-offline")},
 	}
 }
 
@@ -60,7 +60,7 @@ func TestNetworkDefaultHidesTheLabelAndTheTooltipNamesTheConnection(t *testing.T
 		if got := m.btn.Label().Text(); got != tc.label || m.btn.LabelShown() {
 			t.Errorf("%s: default label %q shown %v, want %q held hidden at rest", tc.name, got, m.btn.LabelShown(), tc.label)
 		}
-		want := i18n.T("bar-module-network") + ", " + tc.label
+		want := shelllocale.T("bar-module-network") + ", " + tc.label
 		if got := m.btn.TooltipText(); got != want {
 			t.Errorf("%s: tooltip %q, want %q", tc.name, got, want)
 		}

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
@@ -62,31 +63,31 @@ func newVPNForm(p *networkPanel) *vpnForm {
 	f.AddClass("vpn-form")
 	f.row.SetVisible(false)
 	f.name = k.entry()
-	f.name.SetAccessibleName(i18n.T("dropdown-network-vpn-name"))
+	f.name.SetAccessibleName(shelllocale.T("dropdown-network-vpn-name"))
 	f.name.OnActivate = func(string) { f.save() }
 	f.name.OnChanged = func(string) { f.nameField.SetError("") }
-	f.nameField = widget.NewField(k.face, i18n.T("dropdown-network-vpn-name"), f.name)
+	f.nameField = widget.NewField(k.face, shelllocale.T("dropdown-network-vpn-name"), f.name)
 	f.Append(f.nameField, false)
 	f.kindSlot = widget.NewBox(widget.Column, 0, 0)
-	f.kindField = widget.NewField(k.face, i18n.T("dropdown-network-vpn-type"), f.kindSlot)
+	f.kindField = widget.NewField(k.face, shelllocale.T("dropdown-network-vpn-type"), f.kindSlot)
 	f.Append(f.kindField, false)
-	f.importBtn = k.secondaryButton(i18n.T("dropdown-network-vpn-import"), f.importFile)
+	f.importBtn = k.secondaryButton(shelllocale.T("dropdown-network-vpn-import"), f.importFile)
 	f.AppendAligned(f.importBtn, false, widget.AlignStart)
 	f.fields = gapBox(widget.Column)
 	f.Append(f.fields, false)
-	f.rawToggle = k.modeToggle(i18n.T("dropdown-network-vpn-advanced-show"), i18n.T("dropdown-network-vpn-advanced-hide"), func(bool) { f.syncRaw() })
+	f.rawToggle = k.modeToggle(shelllocale.T("dropdown-network-vpn-advanced-show"), shelllocale.T("dropdown-network-vpn-advanced-hide"), func(bool) { f.syncRaw() })
 	f.AppendAligned(f.rawToggle, false, widget.AlignStart)
 	f.rawHint = k.note("")
 	f.Append(f.rawHint, false)
 	f.raw = widget.NewTextArea(widget.TextFace{Font: k.mono, Px: k.textPx()}, 0)
 	f.raw.SetVariants(k.monoVariants)
-	f.raw.SetAccessibleName(i18n.T("dropdown-network-vpn-advanced-show"))
+	f.raw.SetAccessibleName(shelllocale.T("dropdown-network-vpn-advanced-show"))
 	f.raw.AddClass("vpn-raw")
 	f.Append(f.raw, false)
 	f.problem = k.inlineState()
 	f.Append(f.problem, false)
 	cancel := k.cancelButton(f.close)
-	f.saveButton = k.primaryButton(i18n.T("dropdown-network-vpn-save"), f.save)
+	f.saveButton = k.primaryButton(shelllocale.T("dropdown-network-vpn-save"), f.save)
 	actions := gapBox(widget.Row)
 	actions.Append(cancel, false)
 	actions.Append(f.saveButton, false)
@@ -106,7 +107,7 @@ func (f *vpnForm) open(uuid, name string, prof vpnProfile) {
 		labels[i] = k.Label
 	}
 	picker := widget.NewDropdown(widget.TextFace{Font: f.p.k.face, Px: f.p.k.textPx()}, labels, f.selected)
-	picker.SetAccessibleName(i18n.T("dropdown-network-vpn-type"))
+	picker.SetAccessibleName(shelllocale.T("dropdown-network-vpn-type"))
 	picker.OnSelect = f.kindSelected
 	f.kindSlot.Clear()
 	f.kindSlot.Append(picker, false)
@@ -259,7 +260,7 @@ func (f *vpnForm) save() {
 	problems := kind.Check(values)
 	f.markProblems(problems)
 	if name == "" {
-		f.nameField.SetError(i18n.T("dropdown-network-vpn-name-required"))
+		f.nameField.SetError(shelllocale.T("dropdown-network-vpn-name-required"))
 	}
 	if name == "" || len(problems) > 0 {
 		return
@@ -310,7 +311,7 @@ func (f *vpnForm) fill(r wgQuickRead) {
 	values, err := r.values, r.err
 	switch {
 	case errors.Is(err, network.ErrNotWgQuick):
-		f.problem.Error(i18n.T("dropdown-network-vpn-import-failed"), nil, nil)
+		f.problem.Error(shelllocale.T("dropdown-network-vpn-import-failed"), nil, nil)
 		return
 	case err != nil:
 		f.problem.Error(locale.T().Get("settings-network-vpn-import-unreadable"), err, nil)
@@ -347,7 +348,7 @@ func (p *networkPanel) showVPNs() {
 				return p.ctl.deactivate(ctx, v.profile.UUID)
 			})
 		}
-		edit := p.k.linkButton(i18n.T("dropdown-network-vpn-edit"), func() { p.editVPN(v.profile) })
+		edit := p.k.linkButton(shelllocale.T("dropdown-network-vpn-edit"), func() { p.editVPN(v.profile) })
 		remove := p.k.removeButton("settings-vpn-remove", func() {
 			p.run(func(ctx context.Context) error { return p.ctl.remove(ctx, v.profile.Path) })
 		})

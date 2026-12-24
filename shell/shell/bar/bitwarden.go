@@ -12,7 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
@@ -177,7 +177,7 @@ func newBitwardenHost(life context.Context, application *app.Application, curren
 	h := &bitwardenHost{
 		life: life, config: func() config.BitwardenConfig { return current().Bitwarden }, random: rand.Reader,
 		notify: func(summary, body string) {
-			desktopnotify.Notify(desktopnotify.Notice{AppName: i18n.T("dropdown-bitwarden-title"), Summary: summary, Body: body, Icon: symbolic.ShieldCheck})
+			desktopnotify.Notify(desktopnotify.Notice{AppName: shelllocale.T("dropdown-bitwarden-title"), Summary: summary, Body: body, Icon: symbolic.ShieldCheck})
 		},
 	}
 	h.copy = func(content transfer.Content, ttl time.Duration) error {
@@ -282,10 +282,10 @@ func (h *bitwardenHost) lock(ctx context.Context) error {
 func (h *bitwardenHost) reportSync(err error) {
 	log.Printf("bitwarden: periodic sync: %v", err)
 	if errors.Is(err, vault.ErrLoginRequired) {
-		h.notify(i18n.T("dropdown-bitwarden-notify-logged-out"), i18n.T("dropdown-bitwarden-notify-logged-out-body"))
+		h.notify(shelllocale.T("dropdown-bitwarden-notify-logged-out"), shelllocale.T("dropdown-bitwarden-notify-logged-out-body"))
 		return
 	}
-	h.notify(i18n.T("dropdown-bitwarden-notify-sync-failed"), vaultlogin.ErrorText(err))
+	h.notify(shelllocale.T("dropdown-bitwarden-notify-sync-failed"), vaultlogin.ErrorText(err))
 }
 
 // bitwardenLabel is the label: {{ count }} is the open vault's item
@@ -452,9 +452,9 @@ var errBitwardenNoNetworkFolder = errors.New("bitwarden: no network folder is co
 func bitwardenTooltip(s vault.State) string {
 	switch s {
 	case vault.StateUnlocked:
-		return i18n.T("dropdown-bitwarden-tooltip-unlocked")
+		return shelllocale.T("dropdown-bitwarden-tooltip-unlocked")
 	case vault.StateLocked:
-		return i18n.T("dropdown-bitwarden-tooltip-locked")
+		return shelllocale.T("dropdown-bitwarden-tooltip-locked")
 	}
-	return i18n.T("dropdown-bitwarden-tooltip-logged-out")
+	return shelllocale.T("dropdown-bitwarden-tooltip-logged-out")
 }

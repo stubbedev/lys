@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -103,12 +104,12 @@ func (t *TextTransforms) Answer(query string) []Entry {
 		if !ok {
 			continue
 		}
-		subtitle := i18n.T(tr.key)
+		subtitle := shelllocale.T(tr.key)
 		if text == "" {
 			if text, ok = t.clipboardText(); !ok {
 				return nil
 			}
-			subtitle = i18n.T("launcher-transform-of-clipboard", i18n.Str("transform", subtitle))
+			subtitle = shelllocale.T("launcher-transform-of-clipboard", i18n.Str("transform", subtitle))
 		}
 		out, ok := tr.apply(text)
 		if !ok || out == "" {

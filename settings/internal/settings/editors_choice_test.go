@@ -8,7 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/wmipc/wmschema"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -706,7 +706,7 @@ func TestEmptyFieldsSayWhatTheyTake(t *testing.T) {
 	tr := locale.T()
 	for path, want := range map[string]string{
 		"modules.screenshot.label": tr.Get("settings-screenshot-label-placeholder"),
-		"modules.bitwarden.email":  i18n.T("dropdown-bitwarden-email-placeholder"),
+		"modules.bitwarden.email":  shelllocale.T("dropdown-bitwarden-email-placeholder"),
 	} {
 		page := strings.Split(path, ".")[1]
 		c, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*text)

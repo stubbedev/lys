@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/shell/service/privacy"
@@ -27,7 +28,7 @@ func TestTheMicrophoneFaceShowsTheInputsLevelAndMute(t *testing.T) {
 	if !f.micShown || f.micIcon != cfg.MicIcon(true) || f.label != "80%" {
 		t.Errorf("muted microphone: %+v, want the muted icon", f)
 	}
-	if want := i18n.T("bar-audio-muted", i18n.Str("level", "80%")); f.description != want {
+	if want := shelllocale.T("bar-audio-muted", i18n.Str("level", "80%")); f.description != want {
 		t.Errorf("muted description %q, want %q", f.description, want)
 	}
 
@@ -82,12 +83,12 @@ func TestTheCaptureIndicatorLightsForEachCapture(t *testing.T) {
 		if f.micCapturing != tc.mic || f.micShown != tc.mic || f.cameraShown != tc.camera || f.screenShown != tc.screen {
 			t.Errorf("%s: %+v", tc.name, f)
 		}
-		hasDetail := tc.detail != "" && strings.Contains(f.description, i18n.T(tc.detail))
+		hasDetail := tc.detail != "" && strings.Contains(f.description, shelllocale.T(tc.detail))
 		if (tc.detail != "") != hasDetail || (tc.detail == "" && f.description != "80%") {
 			t.Errorf("%s: description %q", tc.name, f.description)
 		}
 	}
-	if f := microphoneFaceOf(cfg, microphoneRead{capture: captureState{cameras: []privacy.CameraUser{{PID: 7}}}}); !f.visible || !f.cameraShown || f.description != i18n.T("bar-microphone-capture-camera") {
+	if f := microphoneFaceOf(cfg, microphoneRead{capture: captureState{cameras: []privacy.CameraUser{{PID: 7}}}}); !f.visible || !f.cameraShown || f.description != shelllocale.T("bar-microphone-capture-camera") {
 		t.Errorf("a camera in use without a microphone: %+v, want the indicator shown", f)
 	}
 }
@@ -144,7 +145,7 @@ func TestTheMicrophoneModuleFollowsTheServerAndWhatCaptures(t *testing.T) {
 	}
 	waitHeadless(t, m.ctx.loop, "the microphone muted", func() bool {
 		return m.face.micIcon == cfg.MicIcon(true) && m.mic.Name() == cfg.MicIcon(true).Name && m.mic.Err() == nil &&
-			m.face.description == i18n.T("bar-audio-muted", i18n.Str("level", "100%"))
+			m.face.description == shelllocale.T("bar-audio-muted", i18n.Str("level", "100%"))
 	})
 
 	srv.RemoveSink(1)

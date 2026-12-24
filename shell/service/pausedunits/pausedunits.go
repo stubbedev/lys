@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/desktopnotify"
@@ -158,11 +159,11 @@ func (m *Monitor) ask(ctx context.Context, n Notifier, units []pause.Unit) {
 		names[i] = u.Name()
 	}
 	actions := []desktopnotify.Action{
-		{Key: ActionResume, Label: i18n.T("battery-paused-resume")},
-		{Key: ActionKeep, Label: i18n.T("battery-paused-keep")},
+		{Key: ActionResume, Label: shelllocale.T("battery-paused-resume")},
+		{Key: ActionKeep, Label: shelllocale.T("battery-paused-keep")},
 	}
 	answer, err := n.Ask(ctx, desktopnotify.Question{
-		AppName: identity.Name, Summary: i18n.T("battery-paused"), Body: i18n.T("battery-paused-body", i18n.Str("units", strings.Join(names, ", "))), Icon: icon,
+		AppName: identity.Name, Summary: shelllocale.T("battery-paused"), Body: shelllocale.T("battery-paused-body", i18n.Str("units", strings.Join(names, ", "))), Icon: icon,
 		Actions: actions,
 	})
 	if err != nil {

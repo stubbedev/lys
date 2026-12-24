@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
@@ -77,7 +77,7 @@ func (p *Projects) Actions(e Entry) []Action {
 	}
 	at := string(dir)
 	inProject := func(titleKey, icon string, do func(title string) Outcome) Action {
-		title := i18n.T(titleKey)
+		title := shelllocale.T(titleKey)
 		return Action{Title: title, Icon: icon, Run: func(context.Context) Outcome {
 			if gone := pathGone(at); gone != nil {
 				return gone
@@ -93,11 +93,11 @@ func (p *Projects) Actions(e Entry) []Action {
 				editor = p.getenv("EDITOR")
 			}
 			if editor == "" {
-				return Failed{Summary: i18n.T("launcher-no-editor"), Err: errNoEditor}
+				return Failed{Summary: shelllocale.T("launcher-no-editor"), Err: errNoEditor}
 			}
 			return p.env.inTerminal(title, "sh", "-c", `cd "$1" && exec `+editor+` .`, "sh", at)
 		}),
 		inProject("launcher-action-open-in-files", symbolic.FolderOpen, func(title string) Outcome { return p.env.open(title, at) }),
-		copyAction(i18n.T("launcher-action-copy-path"), at),
+		copyAction(shelllocale.T("launcher-action-copy-path"), at),
 	}
 }

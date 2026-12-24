@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/docrender"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	lysinter "github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/media/demux"
@@ -167,7 +168,7 @@ func TestAMarkdownHeadCutsOnABlock(t *testing.T) {
 func TestACutMarkdownFileSaysSo(t *testing.T) {
 	h := newHarness(t)
 	v := h.view(nil)
-	more := i18n.T("preview-text-more", i18n.Str("size", ByteSize(TextBytes)))
+	more := shelllocale.T("preview-text-more", i18n.Str("size", ByteSize(TextBytes)))
 	para := strings.Repeat("word ", 20)
 	long := []byte("# Notes\n\n" + strings.Repeat(para+"\n\n", TextBytes/len(para)) + "LAST")
 	showIn(t, h, v, "long.md", long)
@@ -227,7 +228,7 @@ func TestATableShowsItsRows(t *testing.T) {
 	if b := v.table.Bounds(); b.W != 320 || b.H != 200 {
 		t.Errorf("the table is %v, want the text box", b)
 	}
-	if want := i18n.T("preview-table-rows", i18n.Int("count", 2), i18n.Str("shown", "2")); !strings.Contains(v.info.Text(), want) {
+	if want := shelllocale.T("preview-table-rows", i18n.Int("count", 2), i18n.Str("shown", "2")); !strings.Contains(v.info.Text(), want) {
 		t.Errorf("the table's detail line is %q, want %q", v.info.Text(), want)
 	}
 	showIn(t, h, v, "people.tsv", []byte("name\tcity\nAda\tLondon, UK\n"))
@@ -371,7 +372,7 @@ func TestAnArchiveListsItsFiles(t *testing.T) {
 			continue
 		}
 		got := cells(t, v)
-		for _, want := range []string{i18n.T("preview-archive-name"), "readme.txt", "src/main.go", ByteSize(12), Modified(stamp)} {
+		for _, want := range []string{shelllocale.T("preview-archive-name"), "readme.txt", "src/main.go", ByteSize(12), Modified(stamp)} {
 			if !slices.Contains(got, want) {
 				t.Errorf("%s lists %q, missing %q", name, got, want)
 			}
@@ -488,7 +489,7 @@ func TestAFontShowsItsSpecimen(t *testing.T) {
 		t.Errorf("a fake.ttf that does not begin as a font shows as %v saying %q", v.Renderer(), v.message.Text())
 	}
 	showFont(t, h, v, "fake.woff2", []byte("wOF2 not a font either, though it starts like one"))
-	if want := i18n.T("preview-font-damaged"); v.Renderer() != Icon || v.Pages() != 0 || v.message.Text() != want {
+	if want := shelllocale.T("preview-font-damaged"); v.Renderer() != Icon || v.Pages() != 0 || v.message.Text() != want {
 		t.Errorf("a fake.woff2 shows as %v saying %q, want its icon saying %q", v.Renderer(), v.message.Text(), want)
 	}
 	h.src.Documents = nil
@@ -549,7 +550,7 @@ func TestAFontShowsEachOfItsStyles(t *testing.T) {
 	}
 	damaged := slices.Clone(ttc)
 	binary.BigEndian.PutUint32(damaged[12:], uint32(len(ttc)))
-	want := i18n.T("preview-font-damaged")
+	want := shelllocale.T("preview-font-damaged")
 	for name, data := range map[string][]byte{"damaged.ttc": damaged, "empty.ttc": []byte("ttcf\x00\x01\x00\x00\x00\x00\x00\x00")} {
 		showFont(t, h, v, name, data)
 		if v.Renderer() != Icon || v.Pages() != 0 || v.message.Text() != want {
@@ -626,7 +627,7 @@ func TestAFontThatCrashesOrHangsTheParserShowsItsIcon(t *testing.T) {
 		}
 		v := h.view(nil)
 		showFont(t, h, v, "Hostile.ttf", lysinter.Regular)
-		if want := i18n.T(tc.say); v.Renderer() != Icon || v.Pages() != 0 || v.message.Text() != want {
+		if want := shelllocale.T(tc.say); v.Renderer() != Icon || v.Pages() != 0 || v.message.Text() != want {
 			t.Errorf("a font whose parser meets %s shows as %v saying %q, want its icon saying %q", tc.fault, v.Renderer(), v.message.Text(), want)
 		}
 		h.src.Documents = sound
@@ -777,7 +778,7 @@ func TestADamagedSoundFileShowsItsIcon(t *testing.T) {
 	copy(ima4[bytes.Index(ima4, []byte("lpcm")):], "ima4")
 	for name, data := range map[string][]byte{"cut.wav": wav[:len(wav)/2], "ima4.caf": ima4} {
 		showIn(t, h, v, name, data)
-		if want := i18n.T("preview-failed-undecodable"); v.Renderer() != Failed || v.shown.failure != Undecodable || v.message.Text() != want {
+		if want := shelllocale.T("preview-failed-undecodable"); v.Renderer() != Failed || v.shown.failure != Undecodable || v.message.Text() != want {
 			t.Errorf("%s shows as %v (%v) saying %q, want its icon saying %q", name, v.Renderer(), v.shown.failure, v.message.Text(), want)
 		}
 	}

@@ -5,7 +5,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/dockview"
 	"github.com/stubbedev/lys/lib/evdev"
@@ -113,8 +113,8 @@ func (m *minimizedWindowsModule) newEntry(w taskWindow) *dockview.TaskButton {
 			w.Close()
 		case evdev.BTNRight:
 			openTaskMenu(m.ctx, m.host, e, []widget.MenuItem{
-				menuItem(i18n.T("bar-task-restore"), w.Activate),
-				menuItem(i18n.T("bar-task-close"), w.Close),
+				menuItem(shelllocale.T("bar-task-restore"), w.Activate),
+				menuItem(shelllocale.T("bar-task-close"), w.Close),
 			})
 		default:
 			return false
@@ -130,7 +130,7 @@ func (m *minimizedWindowsModule) emptyEntry() *dockview.TaskButton {
 		m.empty = newTaskButton(m.ctx, m.px, "task-item")
 		m.empty.AddClass("task-empty")
 		m.empty.SetIcon(m.cfg.Icon, m.cfg.Icon)
-		m.empty.SetTooltip(i18n.T("bar-task-none"))
+		m.empty.SetTooltip(shelllocale.T("bar-task-none"))
 	}
 	return m.empty
 }

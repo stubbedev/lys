@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 )
 
 // AgeUnit is the unit an Age counts in.
@@ -48,13 +49,13 @@ func TimeLabel(age Age, domain string) string {
 	count := strconv.FormatInt(age.Count, 10)
 	switch age.Unit {
 	case AgeJustNow:
-		return i18n.T(domain + "-time-just-now")
+		return shelllocale.T(domain + "-time-just-now")
 	case AgeMinutes:
-		return i18n.T(domain+"-time-minutes-ago", i18n.Str("minutes", count))
+		return shelllocale.T(domain+"-time-minutes-ago", i18n.Str("minutes", count))
 	case AgeHours:
-		return i18n.T(domain+"-time-hours-ago", i18n.Str("hours", count))
+		return shelllocale.T(domain+"-time-hours-ago", i18n.Str("hours", count))
 	case AgeDays:
-		return i18n.T(domain+"-time-days-ago", i18n.Str("days", count))
+		return shelllocale.T(domain+"-time-days-ago", i18n.Str("days", count))
 	}
 	panic(fmt.Sprintf("notifyui: age unit %d has no label", age.Unit))
 }

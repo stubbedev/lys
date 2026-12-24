@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -22,7 +23,7 @@ func TestBitwardenItemContextMenuCopiesItsFields(t *testing.T) {
 	})
 	want := make([]string, len(mail.Fields))
 	for i, f := range mail.Fields {
-		want[i] = i18n.T("dropdown-bitwarden-copy-field", i18n.Str("field", bwFieldName(f)))
+		want[i] = shelllocale.T("dropdown-bitwarden-copy-field", i18n.Str("field", bwFieldName(f)))
 	}
 	if got := menutest.Labels(items); !slices.Equal(got, want) {
 		t.Fatalf("Mail's menu = %q, want %q", got, want)

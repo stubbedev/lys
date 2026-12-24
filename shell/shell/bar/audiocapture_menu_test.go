@@ -5,7 +5,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -20,7 +20,7 @@ func TestACapturingAppsRowOpensAMenuOfItsButtons(t *testing.T) {
 			return menutest.RightClick(t, v, row, size)
 		})
 	}
-	end, cancel := i18n.T("dropdown-privacy-end"), i18n.T("dropdown-privacy-cancel")
+	end, cancel := shelllocale.T("dropdown-privacy-end"), shelllocale.T("dropdown-privacy-cancel")
 	items := menu()
 	if got := menutest.Labels(items); !slices.Equal(got, []string{end}) {
 		t.Fatalf("the camera row's menu is %q, want End", got)

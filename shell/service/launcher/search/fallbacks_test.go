@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -45,10 +46,10 @@ func TestFallbacksComeInTheConfiguredOrder(t *testing.T) {
 	f.Load(context.Background(), func(e []Entry) { loaded = e })
 	got := fallbackTitles(f.Fallbacks(" hola ", loaded, true))
 	want := []string{
-		i18n.T("launcher-fallback-script", i18n.Str("script", "Translate"), i18n.Str("query", "hola")),
-		i18n.T("launcher-fallback-files", i18n.Str("query", "hola")),
-		i18n.T("launcher-web-search", i18n.Str("engine", "Wiki"), i18n.Str("query", "hola")),
-		i18n.T("launcher-web-search", i18n.Str("engine", "Web"), i18n.Str("query", "hola")),
+		shelllocale.T("launcher-fallback-script", i18n.Str("script", "Translate"), i18n.Str("query", "hola")),
+		shelllocale.T("launcher-fallback-files", i18n.Str("query", "hola")),
+		shelllocale.T("launcher-web-search", i18n.Str("engine", "Wiki"), i18n.Str("query", "hola")),
+		shelllocale.T("launcher-web-search", i18n.Str("engine", "Web"), i18n.Str("query", "hola")),
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("fallbacks %q, want %q: a script with no argument, mail without a mail source and a link without {query} offer none", got, want)
@@ -67,9 +68,9 @@ func TestEveryFallbackShowsWhenNothingElseMatchesOrTheQueryIsLong(t *testing.T) 
 	e := start(t, s, nil, apps, fallbacksOver([]config.LauncherFallback{config.FallbackWeb, config.FallbackFiles}, t.TempDir()))
 	<-apps.published
 	web := func(q string) string {
-		return i18n.T("launcher-web-search", i18n.Str("engine", "Web"), i18n.Str("query", q))
+		return shelllocale.T("launcher-web-search", i18n.Str("engine", "Web"), i18n.Str("query", q))
 	}
-	files := func(q string) string { return i18n.T("launcher-fallback-files", i18n.Str("query", q)) }
+	files := func(q string) string { return shelllocale.T("launcher-fallback-files", i18n.Str("query", q)) }
 	e.SetQuery("fire", 1)
 	until(t, s, "#"+SectionApps.Title(), "Firefox", "#"+SectionFallbacks.Title(), web("fire"))
 	e.SetQuery("zzz", 2)
@@ -87,7 +88,7 @@ func TestTheFilesFallbackNarrowsTheRootToFiles(t *testing.T) {
 	s := &sink{}
 	e := startLevel(t, s, level, nil)
 	e.SetQuery("no", 1)
-	want := i18n.T("launcher-fallback-files", i18n.Str("query", "no"))
+	want := shelllocale.T("launcher-fallback-files", i18n.Str("query", "no"))
 	waittest.Until(t, func() bool { return slices.Contains(titles(s.last()), want) }, "the files fallback")
 	e.Activate("fallback:files", 0)
 	waittest.Until(t, func() bool {
@@ -128,7 +129,7 @@ func TestTabHandsAScriptCommandTheQueryAsItsFirstArgument(t *testing.T) {
 	if !ok {
 		t.Fatalf("PassQuery = %#v, want the form", push)
 	}
-	if got := formSubtitles(t, push.Level); !slices.Equal(got, []string{"first", i18n.T("launcher-script-field-required")}) {
+	if got := formSubtitles(t, push.Level); !slices.Equal(got, []string{"first", shelllocale.T("launcher-script-field-required")}) {
 		t.Fatalf("the form holds %q, want the query as the first argument and the second still to fill", got)
 	}
 	if o := p.PassQuery(context.Background(), byTitle("None"), "x"); o != nil {
@@ -147,8 +148,8 @@ func TestTheRootReadsTheScriptFallbacksWithoutTheScriptsSource(t *testing.T) {
 	e := startLevel(t, s, NewRoot(cfg, config.PowerConfig{}, Deps{Getenv: func(string) string { return "" }, Sources: NewSources(nil, time.Now)}, t.TempDir()), nil)
 	e.SetQuery("hola", 1)
 	until(t, s, "#"+SectionFallbacks.Title(),
-		i18n.T("launcher-fallback-script", i18n.Str("script", "Translate"), i18n.Str("query", "hola")),
-		i18n.T("launcher-web-search", i18n.Str("engine", cfg.WebEngine), i18n.Str("query", "hola")))
+		shelllocale.T("launcher-fallback-script", i18n.Str("script", "Translate"), i18n.Str("query", "hola")),
+		shelllocale.T("launcher-web-search", i18n.Str("engine", cfg.WebEngine), i18n.Str("query", "hola")))
 	cfg.Providers = nil
 	if root := NewRoot(cfg, config.PowerConfig{}, Deps{Getenv: func(string) string { return "" }}, t.TempDir()); len(root.Providers) != 0 {
 		t.Errorf("fallbacks without the web source: %d providers", len(root.Providers))

@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
@@ -250,7 +250,7 @@ func recorderDropdown(ctx ModuleContext) widget.Widget {
 	v.time.AddClass("recorder-status-time", css.Heading, css.Numeric)
 	v.status.AppendAligned(v.statusDot, false, widget.AlignCenter)
 	v.status.AppendAligned(v.time, false, widget.AlignCenter)
-	v.Append(dropdownHeader(font, symbolic.Video, i18n.T("dropdown-recorder-title"), v.status), false)
+	v.Append(dropdownHeader(font, symbolic.Video, shelllocale.T("dropdown-recorder-title"), v.status), false)
 
 	// The content: everything below the header; its class lets the
 	// stylesheet's `.recorder-dropdown-content` rules reach the rows,
@@ -264,41 +264,41 @@ func recorderDropdown(ctx ModuleContext) widget.Widget {
 	audioCard.AddClass("recorder-card")
 	v.mics = microphoneSources(nil, "")
 	v.mic = newCaptureDevicePicker(v.picker(v.mics, cfg.MicrophoneDevice, recorderPathMicDevice, func() []devicechoice.DeviceChoice { return v.mics }), cfg.Microphone)
-	audio.Append(v.switchRow(i18n.T("dropdown-recorder-microphone"), cfg.Microphone, recorderPathMic, v.mic.setOn))
-	micRow := v.row(i18n.T("dropdown-recorder-microphone-device"))
+	audio.Append(v.switchRow(shelllocale.T("dropdown-recorder-microphone"), cfg.Microphone, recorderPathMic, v.mic.setOn))
+	micRow := v.row(shelllocale.T("dropdown-recorder-microphone-device"))
 	micRow.AddAction(v.mic.slot)
 	audio.Append(micRow)
-	audio.Append(v.switchRow(i18n.T("dropdown-recorder-system-audio"), cfg.SystemAudio, recorderPathSystem, nil))
-	content.Append(dropdownGroup(v.sectionHeader(symbolic.Mic, i18n.T("dropdown-recorder-section-audio")), audioCard), false)
+	audio.Append(v.switchRow(shelllocale.T("dropdown-recorder-system-audio"), cfg.SystemAudio, recorderPathSystem, nil))
+	content.Append(dropdownGroup(v.sectionHeader(symbolic.Mic, shelllocale.T("dropdown-recorder-section-audio")), audioCard), false)
 
 	v.cams = devicechoice.NoCameras()
 	webcamCard, webcam := itemCard()
 	webcamCard.AddClass("recorder-card")
 	v.cam = newCaptureDevicePicker(v.picker(v.cams, cfg.WebcamDevice, recorderPathCamDevice, func() []devicechoice.DeviceChoice { return v.cams }), cfg.WebcamEnabled)
-	webcam.Append(v.switchRow(i18n.T("dropdown-recorder-webcam"), cfg.WebcamEnabled, recorderPathWebcam, v.cam.setOn))
-	camRow := v.row(i18n.T("dropdown-recorder-webcam-device"))
+	webcam.Append(v.switchRow(shelllocale.T("dropdown-recorder-webcam"), cfg.WebcamEnabled, recorderPathWebcam, v.cam.setOn))
+	camRow := v.row(shelllocale.T("dropdown-recorder-webcam-device"))
 	camRow.AddAction(v.cam.slot)
 	webcam.Append(camRow)
-	position := v.row(i18n.T("dropdown-recorder-position"))
+	position := v.row(shelllocale.T("dropdown-recorder-position"))
 	position.AddClass("recorder-position")
 	webcam.Append(position)
 	v.preview = newWebcamPreview(uint8(cfg.WebcamSize), uint8(cfg.WebcamX), uint8(cfg.WebcamY))
 	v.preview.onMove = v.webcamMoved
 	webcam.Append(v.positionPicker())
-	v.webcam = dropdownGroup(v.sectionHeader(symbolic.Camera, i18n.T("dropdown-recorder-section-webcam")), webcamCard)
+	v.webcam = dropdownGroup(v.sectionHeader(symbolic.Camera, shelllocale.T("dropdown-recorder-section-webcam")), webcamCard)
 	v.webcam.SetVisible(len(v.cams) > 1)
 	content.Append(v.webcam, false)
 
 	replayCard, replay := itemCard()
 	replayCard.AddClass("recorder-card")
-	replay.Append(v.switchRow(i18n.T("dropdown-recorder-replay"), cfg.Replay.Enable, recorderPathReplay, nil))
-	memory := v.row(i18n.T("dropdown-recorder-replay-memory"))
+	replay.Append(v.switchRow(shelllocale.T("dropdown-recorder-replay"), cfg.Replay.Enable, recorderPathReplay, nil))
+	memory := v.row(shelllocale.T("dropdown-recorder-replay-memory"))
 	v.replayMemory = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	v.replayMemory.AddClass("recorder-replay-memory", css.Numeric)
 	memory.AddAction(v.replayMemory)
 	replay.Append(memory)
-	content.Append(dropdownGroup(v.sectionHeader(symbolic.History, i18n.T("dropdown-recorder-section-replay")), replayCard), false)
-	v.replaySave = dropdownButton(widget.NewButtonContent(widget.TextFace{Font: font, Px: px}, symbolic.History, i18n.T("dropdown-recorder-replay-save")), v.saveReplay, "recorder-replay-save-button")
+	content.Append(dropdownGroup(v.sectionHeader(symbolic.History, shelllocale.T("dropdown-recorder-section-replay")), replayCard), false)
+	v.replaySave = dropdownButton(widget.NewButtonContent(widget.TextFace{Font: font, Px: px}, symbolic.History, shelllocale.T("dropdown-recorder-replay-save")), v.saveReplay, "recorder-replay-save-button")
 	content.Append(v.replaySave, false)
 	v.failure = writeAlert(font, "recorder-error")
 	content.Append(v.failure, false)
@@ -330,7 +330,7 @@ func (v *recorderView) controls() widget.Widget {
 	}, "recorder-record-button")
 	row.Append(v.record, true)
 	v.pauseIcon = widget.NewThemeIcon(symbolic.Pause, int(v.px))
-	v.pause = iconButton(v.pauseIcon, i18n.T("dropdown-recorder-pause"), func() {
+	v.pause = iconButton(v.pauseIcon, shelllocale.T("dropdown-recorder-pause"), func() {
 		if r := v.ctx.Recorder; r != nil {
 			togglePause(r)
 		}
@@ -454,7 +454,7 @@ func (v *recorderView) webcamMoved(x, y uint8) {
 // dropdown and revert puts the control back on the saved value.
 func (v *recorderView) writeConfig(path string, value any, revert func()) {
 	v.ctx.changeConfig(config.Set(path, value), func(err error) {
-		reportWrite(v.failure, "recorder", i18n.T("recorder-setting-not-saved"), err)
+		reportWrite(v.failure, "recorder", shelllocale.T("recorder-setting-not-saved"), err)
 		if err == nil {
 			return
 		}
@@ -486,26 +486,26 @@ func (v *recorderView) applyState(c recorder.Change) {
 	if c.Active {
 		v.record.AddClass(css.DestructiveAction)
 		v.recordFace.SetIconName(symbolic.Square)
-		v.recordFace.SetLabel(i18n.T("dropdown-recorder-stop"))
+		v.recordFace.SetLabel(shelllocale.T("dropdown-recorder-stop"))
 	} else {
 		v.record.AddClass(css.SuggestedAction)
 		v.recordFace.SetIconName(symbolic.CircleDot)
-		v.recordFace.SetLabel(i18n.T("dropdown-recorder-record"))
+		v.recordFace.SetLabel(shelllocale.T("dropdown-recorder-record"))
 	}
 	v.pause.SetEnabled(c.Active)
 	armed := c.Replay == recorder.ReplayArmed
 	v.replaySave.SetEnabled(armed && !c.ReplaySaving)
 	memory := "-"
 	if armed {
-		memory = i18n.Shell().ByteSize(c.ReplayBytes)
+		memory = shelllocale.Desktop().ByteSize(c.ReplayBytes)
 	}
 	v.replayMemory.SetText(memory)
 	if c.Paused {
 		v.pauseIcon.SetThemeName(symbolic.Play)
-		v.pause.SetTooltip(i18n.T("dropdown-recorder-resume"))
+		v.pause.SetTooltip(shelllocale.T("dropdown-recorder-resume"))
 	} else {
 		v.pauseIcon.SetThemeName(symbolic.Pause)
-		v.pause.SetTooltip(i18n.T("dropdown-recorder-pause"))
+		v.pause.SetTooltip(shelllocale.T("dropdown-recorder-pause"))
 	}
 }
 
@@ -532,7 +532,7 @@ type cameraList struct {
 func (v *recorderView) syncCams(l cameraList) {
 	if l.err != nil {
 		v.camsFailed = true
-		reportWrite(v.failure, "recorder", i18n.T("recorder-cameras-not-listed"), l.err)
+		reportWrite(v.failure, "recorder", shelllocale.T("recorder-cameras-not-listed"), l.err)
 		return
 	}
 	if v.camsFailed {

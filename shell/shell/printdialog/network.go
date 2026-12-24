@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/dnssd"
@@ -31,7 +32,7 @@ var driverlessFormats = []string{"image/pwg-raster", "image/urf", mediatype.PDF}
 
 // fileQueueRow is Print to File's row.
 func fileQueueRow() queue {
-	return queue{kind: queueFile, name: fileQueue, label: i18n.T("print-to-file"), caps: capabilitiesOf(nil)}
+	return queue{kind: queueFile, name: fileQueue, label: shelllocale.T("print-to-file"), caps: capabilitiesOf(nil)}
 }
 
 // browse looks for driverless printers on the network while the sheet
@@ -109,7 +110,7 @@ func networkQueue(svc dnssd.Service) (queue, bool) {
 		name = svc.Name
 	}
 	return queue{
-		kind: queueNetwork, name: name + networkSuffix, label: i18n.T("print-printer-network", i18n.Str("name", name)),
+		kind: queueNetwork, name: name + networkSuffix, label: shelllocale.T("print-printer-network", i18n.Str("name", name)),
 		detail: svc.TXT["note"], caps: capabilitiesOf(nil),
 		uuid: svc.TXT["UUID"], key: svc.Key(),
 		device: at(net.JoinHostPort(host, port)),
@@ -197,7 +198,7 @@ func (s *sheet) readCaps(q queue) {
 			if err != nil {
 				log.Printf("print: reading %s: %v", query, err)
 				if errors.Is(err, ipp.ErrCertificateChanged) {
-					s.showNetworkDetail(key, i18n.T("print-certificate-changed"))
+					s.showNetworkDetail(key, shelllocale.T("print-certificate-changed"))
 				}
 				return
 			}

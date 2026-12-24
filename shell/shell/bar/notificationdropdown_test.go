@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
@@ -39,16 +40,16 @@ import (
 )
 
 func TestNotifTimeLabel(t *testing.T) {
-	if got := notifTimeLabel(notifyview.Age{Unit: notifyview.AgeJustNow}); got != i18n.T("notification-dropdown-time-just-now") {
+	if got := notifTimeLabel(notifyview.Age{Unit: notifyview.AgeJustNow}); got != shelllocale.T("notification-dropdown-time-just-now") {
 		t.Errorf("just now = %q", got)
 	}
-	if got := notifTimeLabel(notifyview.Age{Unit: notifyview.AgeMinutes, Count: 5}); got != i18n.T("notification-dropdown-time-minutes-ago", i18n.Str("minutes", "5")) {
+	if got := notifTimeLabel(notifyview.Age{Unit: notifyview.AgeMinutes, Count: 5}); got != shelllocale.T("notification-dropdown-time-minutes-ago", i18n.Str("minutes", "5")) {
 		t.Errorf("minutes = %q", got)
 	}
-	if got := notifTimeLabel(notifyview.Age{Unit: notifyview.AgeHours, Count: 3}); got != i18n.T("notification-dropdown-time-hours-ago", i18n.Str("hours", "3")) {
+	if got := notifTimeLabel(notifyview.Age{Unit: notifyview.AgeHours, Count: 3}); got != shelllocale.T("notification-dropdown-time-hours-ago", i18n.Str("hours", "3")) {
 		t.Errorf("hours = %q", got)
 	}
-	if got := notifTimeLabel(notifyview.Age{Unit: notifyview.AgeDays, Count: 12}); got != i18n.T("notification-dropdown-time-days-ago", i18n.Str("days", "12")) {
+	if got := notifTimeLabel(notifyview.Age{Unit: notifyview.AgeDays, Count: 12}); got != shelllocale.T("notification-dropdown-time-days-ago", i18n.Str("days", "12")) {
 		t.Errorf("days = %q", got)
 	}
 }
@@ -114,7 +115,7 @@ func TestNotificationDropdownGroups(t *testing.T) {
 	if len(mail.items) != notifMaxVisibleItems || mail.overflow != 2 || !mail.moreRow.Visible() {
 		t.Errorf("mail: %d items, overflow %d", len(mail.items), mail.overflow)
 	}
-	if mail.moreLabel.Text() != i18n.T("notification-dropdown-group-more", i18n.Int("count", 2)) {
+	if mail.moreLabel.Text() != shelllocale.T("notification-dropdown-group-more", i18n.Int("count", 2)) {
 		t.Errorf("more = %q", mail.moreLabel.Text())
 	}
 
@@ -205,14 +206,14 @@ func TestNotificationItemBodyIconAndUrgency(t *testing.T) {
 	if icon.Name() != symbolic.LogoFirefox || icon.HasClass("file-icon") || len(treetest.WithClass(ff.main, "media")) != 1 {
 		t.Errorf("mapped icon = %q, want the themed glyph on the media tile", icon.Name())
 	}
-	if ff.time.Text() != i18n.T("notification-dropdown-time-just-now") {
+	if ff.time.Text() != shelllocale.T("notification-dropdown-time-just-now") {
 		t.Errorf("time = %q", ff.time.Text())
 	}
 	doOnLoopOf(ctx, func() {
 		v.ctx.Clock = fakeWallAt(time.Now().Add(2 * time.Hour))
 		v.refreshTimes()
 	})
-	if ff.time.Text() != i18n.T("notification-dropdown-time-hours-ago", i18n.Str("hours", "2")) {
+	if ff.time.Text() != shelllocale.T("notification-dropdown-time-hours-ago", i18n.Str("hours", "2")) {
 		t.Errorf("refreshed time = %q", ff.time.Text())
 	}
 }
@@ -891,7 +892,7 @@ func TestNotificationDropdownShowsAFailedRead(t *testing.T) {
 	if onHeadlessLoop(v.ctx.loop, func() bool { return v.empty.Visible() || v.scroll.Visible() || v.readAlert.Visible() }) {
 		t.Error("a failed read with nothing read shows the empty state, the list or the alert")
 	}
-	if got := itemText(v.failed, "title"); got != i18n.T("notification-dropdown-error-title") {
+	if got := itemText(v.failed, "title"); got != shelllocale.T("notification-dropdown-error-title") {
 		t.Errorf("the error page reads %q", got)
 	}
 
@@ -927,7 +928,7 @@ func TestNotificationDropdownKeepsWhatItReadOverAFailedPage(t *testing.T) {
 	}) {
 		t.Error("a failed later page hides what was read")
 	}
-	if got := v.readAlert.Title(); got != i18n.T("notification-dropdown-error-title") {
+	if got := v.readAlert.Title(); got != shelllocale.T("notification-dropdown-error-title") {
 		t.Errorf("alert = %q", got)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -37,7 +38,7 @@ func btText(key string, args ...any) string {
 			fluent = append(fluent, i18n.Str(name, fmt.Sprint(v)))
 		}
 	}
-	return i18n.T(key, fluent...)
+	return shelllocale.T(key, fluent...)
 }
 
 // deviceTypeKey is the Fluent key naming the device's

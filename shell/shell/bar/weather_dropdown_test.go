@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/strftime"
@@ -52,7 +53,7 @@ func TestWeatherNamesItsPlaceOrElseItsCoordinates(t *testing.T) {
 	if got := weatherLocationDisplay(geo.NewPlace("Oslo", at)); got != "Oslo" {
 		t.Errorf("a named place reads %q", got)
 	}
-	want := i18n.T("dropdown-weather-coordinates", i18n.Float("latitude", 59.91), i18n.Float("longitude", 10.75))
+	want := shelllocale.T("dropdown-weather-coordinates", i18n.Float("latitude", 59.91), i18n.Float("longitude", 10.75))
 	if got := weatherLocationDisplay(geo.NewPlace("", at)); got != want || got == "" || strings.Contains(got, "Oslo") {
 		t.Errorf("an unnamed place reads %q, want %q", got, want)
 	}
@@ -135,7 +136,7 @@ func TestWeatherBarOffsets(t *testing.T) {
 }
 
 func TestWeatherErrorTextNamesTheCause(t *testing.T) {
-	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrAPIKeyMissing, Provider: "weatherapi"}); got != i18n.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi")) {
+	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrAPIKeyMissing, Provider: "weatherapi"}); got != shelllocale.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi")) {
 		t.Errorf("api key = %q", got)
 	}
 	const variable = "LYS_SHELL_TEST_WEATHER_UNSET"
@@ -143,22 +144,22 @@ func TestWeatherErrorTextNamesTheCause(t *testing.T) {
 	if got := weatherErrorText(unset); !strings.Contains(got, variable) || !strings.Contains(got, unset.Provider) {
 		t.Errorf("a key whose variable is not set = %q", got)
 	}
-	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrKeyRefused, Provider: "weatherapi"}); got != i18n.T("dropdown-weather-error-key-refused", i18n.Str("provider", "weatherapi")) {
+	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrKeyRefused, Provider: "weatherapi"}); got != shelllocale.T("dropdown-weather-error-key-refused", i18n.Str("provider", "weatherapi")) {
 		t.Errorf("a refused key = %q", got)
 	}
-	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrQuotaUsed, Provider: "weatherapi"}); got != i18n.T("dropdown-weather-error-quota", i18n.Str("provider", "weatherapi")) {
+	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrQuotaUsed, Provider: "weatherapi"}); got != shelllocale.T("dropdown-weather-error-quota", i18n.Str("provider", "weatherapi")) {
 		t.Errorf("a quota used up = %q", got)
 	}
-	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrNetwork}); got != i18n.T("dropdown-weather-error-network") {
+	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrNetwork}); got != shelllocale.T("dropdown-weather-error-network") {
 		t.Errorf("network = %q", got)
 	}
-	if got := weatherErrorText(weather.Status{Kind: weather.Failed}); got != i18n.T("dropdown-weather-error-unknown") {
+	if got := weatherErrorText(weather.Status{Kind: weather.Failed}); got != shelllocale.T("dropdown-weather-error-unknown") {
 		t.Errorf("other = %q", got)
 	}
 	if weatherPage(weather.Status{Kind: weather.Loading}, nil) != "loading" || weatherPage(weather.Status{Kind: weather.Failed}, nil) != "error" {
 		t.Error("pages")
 	}
-	if got := weatherUpdatedAgo(time.Now().Add(time.Minute), time.Now()); got != i18n.T("dropdown-weather-updated-ago", i18n.Str("minutes", "0")) {
+	if got := weatherUpdatedAgo(time.Now().Add(time.Minute), time.Now()); got != shelllocale.T("dropdown-weather-updated-ago", i18n.Str("minutes", "0")) {
 		t.Errorf("future update = %q, want 0 minutes", got)
 	}
 }
@@ -271,7 +272,7 @@ func TestWeatherDropdownShowsTheStatusPage(t *testing.T) {
 	if got := v.pages.Visible(); got != "error" {
 		t.Errorf("page = %q, want error", got)
 	}
-	if got := v.errorText.Text(); got != i18n.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi")) {
+	if got := v.errorText.Text(); got != shelllocale.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi")) {
 		t.Errorf("error text = %q", got)
 	}
 
@@ -468,7 +469,7 @@ func TestWeatherHeaderAndDailyRows(t *testing.T) {
 		}
 		return true
 	})
-	if refresh == nil || refresh.TooltipText() != i18n.T("dropdown-weather-refresh") {
+	if refresh == nil || refresh.TooltipText() != shelllocale.T("dropdown-weather-refresh") {
 		t.Fatal("no refresh button with its tooltip")
 	}
 	header := classedBox(t, v, "weather-header")
@@ -558,7 +559,7 @@ func TestWeatherTodayIsTheLocations(t *testing.T) {
 	for i, d := range w.Daily {
 		got := itemText(days[i], "title")
 		isToday := d.Date.Equal(locToday)
-		if isToday != (got == i18n.T("dropdown-weather-today")) {
+		if isToday != (got == shelllocale.T("dropdown-weather-today")) {
 			t.Errorf("day %v reads %q (location today %v)", d.Date, got, locToday)
 		}
 	}
@@ -650,7 +651,7 @@ func TestWeatherFailedRefreshShowsTheDataUnderAnAlert(t *testing.T) {
 	if !ok {
 		t.Fatal("the stale alert is not lys-ui's Alert")
 	}
-	if alert.Title() != i18n.T("dropdown-weather-stale-title") || alert.Description() != i18n.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi")) {
+	if alert.Title() != shelllocale.T("dropdown-weather-stale-title") || alert.Description() != shelllocale.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi")) {
 		t.Errorf("alert = %q / %q", alert.Title(), alert.Description())
 	}
 	if got := len(v.loaded.Children()); got != 6 {
@@ -709,8 +710,8 @@ func TestWeatherModuleIsStaleOnlyWhileTheRefreshFails(t *testing.T) {
 
 	script.set(nil, &weather.Error{Kind: weather.ErrAPIKeyMissing, Provider: "weatherapi"})
 	svc.Refresh()
-	reason := i18n.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi"))
-	want := i18n.T("weather-stale", i18n.Str("reading", "11°C"), i18n.Str("reason", reason))
+	reason := shelllocale.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi"))
+	want := shelllocale.T("weather-stale", i18n.Str("reading", "11°C"), i18n.Str("reason", reason))
 	waitHeadless(t, wm.ctx.loop, "the stale class and its reason", func() bool { return stale() && wm.btn.Detail() == want })
 	if got := onHeadlessLoop(wm.ctx.loop, func() string { return wm.btn.Label().Text() }); got != "11°C" {
 		t.Errorf("the stale label = %q, want the held 11°C", got)
@@ -739,7 +740,7 @@ func TestWeatherModuleWithoutDataIsNotStale(t *testing.T) {
 	if onHeadlessLoop(ctx.loop, func() bool { return widget.HasClass(chrome, weatherStaleClass) }) {
 		t.Error("a module with no reading is marked stale")
 	}
-	if got := onHeadlessLoop(wm.ctx.loop, func() string { return wm.btn.Detail() }); got != i18n.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi")) {
+	if got := onHeadlessLoop(wm.ctx.loop, func() string { return wm.btn.Detail() }); got != shelllocale.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi")) {
 		t.Errorf("detail = %q, want the failure's reason", got)
 	}
 }

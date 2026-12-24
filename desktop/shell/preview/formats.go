@@ -17,7 +17,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/lib/archive"
@@ -227,7 +227,7 @@ func loadArchive(ctx context.Context, path string, info Info) Content {
 		}
 		return failed(info, Undecodable, fmt.Errorf("preview: listing %s: %w", path, err))
 	}
-	t := table{header: []string{i18n.T("preview-archive-name"), i18n.T("preview-archive-size"), i18n.T("preview-archive-modified")}, more: more}
+	t := table{header: []string{shelllocale.T("preview-archive-name"), shelllocale.T("preview-archive-size"), shelllocale.T("preview-archive-modified")}, more: more}
 	st := folderStats{items: len(entries), itemsMore: more, bytesMore: more}
 	t.rows = make([][]string, len(entries))
 	for i, e := range entries {

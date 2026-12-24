@@ -11,6 +11,7 @@ import (
 	"testing/iotest"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/shell/internal/ipp"
@@ -164,9 +165,9 @@ func TestTheLayoutReachesTheAppAndThePrinter(t *testing.T) {
 	checks := treetest.All[*widget.CheckButton](c.Root)
 	hs.do(func() {
 		dropdowns[dropNumberUp].SetSelected(slices.Index(dropdowns[dropNumberUp].Items(), "4"))
-		dropdowns[dropPageSet].SetSelected(slices.Index(dropdowns[dropPageSet].Items(), i18n.T("print-page-set-even")))
+		dropdowns[dropPageSet].SetSelected(slices.Index(dropdowns[dropPageSet].Items(), shelllocale.T("print-page-set-even")))
 		checks[checkReverse].SetChecked(true)
-		treetest.Button(t, c.Root, i18n.T("print-confirm")).OnClick()
+		treetest.Button(t, c.Root, shelllocale.T("print-confirm")).OnClick()
 	})
 	r := <-got
 	for _, want := range []printipc.Setting{{Key: "number-up", Value: "1"}, {Key: "page-set", Value: "all"}, {Key: "reverse", Value: "false"}, {Key: "lys-printer-number-up", Value: "4"}, {Key: "lys-printer-page-set", Value: "even"}, {Key: "lys-printer-reverse", Value: "true"}} {
@@ -207,10 +208,10 @@ func TestOptionalControlsFollowTheQueue(t *testing.T) {
 		t.Error("the trays of a queue reporting them are not offered alone")
 	}
 	hs.do(func() {
-		if items := dropdowns[dropSource].Items(); !slices.Equal(items, []string{i18n.T("print-automatic"), i18n.T("print-keyword-tray", i18n.Str("number", "1")), i18n.T("print-keyword-manual")}) {
+		if items := dropdowns[dropSource].Items(); !slices.Equal(items, []string{shelllocale.T("print-automatic"), shelllocale.T("print-keyword-tray", i18n.Str("number", "1")), shelllocale.T("print-keyword-manual")}) {
 			t.Errorf("trays %v", items)
 		}
-		if sel := dropdowns[dropOutputBin].Selection(); sel != i18n.T("print-keyword-face-down") {
+		if sel := dropdowns[dropOutputBin].Selection(); sel != shelllocale.T("print-keyword-face-down") {
 			t.Errorf("output tray %q, want the default", sel)
 		}
 		treetest.First[*widget.ListBox](t, c.Root).Select(2)
@@ -218,7 +219,7 @@ func TestOptionalControlsFollowTheQueue(t *testing.T) {
 	if visible(dropSource) || !visible(dropNumberUp) {
 		t.Error("Print to File offers trays or no pages per sheet")
 	}
-	hs.do(func() { treetest.Button(t, c.Root, i18n.T("print-cancel")).OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, shelllocale.T("print-cancel")).OnClick() })
 	<-got
 }
 
@@ -237,7 +238,7 @@ func TestTheLastFormIsKeptPerAppAndPrinter(t *testing.T) {
 		copies.SetValue(3)
 		dropdowns[dropNumberUp].SetSelected(2)
 		dropdowns[dropColor].SetSelected(1)
-		treetest.Button(t, c.Root, i18n.T("print-confirm")).OnClick()
+		treetest.Button(t, c.Root, shelllocale.T("print-confirm")).OnClick()
 	})
 	<-got
 	read := func(caller string) (float64, string, string) {
@@ -248,15 +249,15 @@ func TestTheLastFormIsKeptPerAppAndPrinter(t *testing.T) {
 		hs.do(func() {
 			n = treetest.All[*widget.SpinButton](c.Root)[0].Value()
 			up, color = dropdowns[dropNumberUp].Selection(), dropdowns[dropColor].Selection()
-			treetest.Button(t, c.Root, i18n.T("print-cancel")).OnClick()
+			treetest.Button(t, c.Root, shelllocale.T("print-cancel")).OnClick()
 		})
 		<-got
 		return n, up, color
 	}
-	if n, up, color := read(testCaller.AppID); n != 3 || up != "4" || color != i18n.T("print-color-monochrome") {
+	if n, up, color := read(testCaller.AppID); n != 3 || up != "4" || color != shelllocale.T("print-color-monochrome") {
 		t.Errorf("the same app opens on %v copies, %s up, %s; want its last 3, 4, Grayscale", n, up, color)
 	}
-	if n, up, color := read("org.other"); n != 1 || up != "1" || color != i18n.T("print-color-color") {
+	if n, up, color := read("org.other"); n != 1 || up != "1" || color != shelllocale.T("print-color-color") {
 		t.Errorf("another app opens on %v copies, %s up, %s; want the defaults", n, up, color)
 	}
 	hs.h.presets.file.Wait()
@@ -265,11 +266,11 @@ func TestTheLastFormIsKeptPerAppAndPrinter(t *testing.T) {
 	}
 	got, c = hs.prepare(t)
 	hs.do(func() {
-		treetest.Button(t, c.Root, i18n.T("print-reset")).OnClick()
+		treetest.Button(t, c.Root, shelllocale.T("print-reset")).OnClick()
 		if n := treetest.All[*widget.SpinButton](c.Root)[0].Value(); n != 1 || treetest.All[*widget.Dropdown](c.Root)[dropNumberUp].Selection() != "1" {
 			t.Errorf("after Reset %v copies, %s up", n, treetest.All[*widget.Dropdown](c.Root)[dropNumberUp].Selection())
 		}
-		treetest.Button(t, c.Root, i18n.T("print-cancel")).OnClick()
+		treetest.Button(t, c.Root, shelllocale.T("print-cancel")).OnClick()
 	})
 	<-got
 }

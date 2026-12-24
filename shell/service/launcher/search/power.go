@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -97,7 +98,7 @@ func (p *Power) profileEntries(ctx context.Context) []Entry {
 	for i, pr := range list {
 		key := "power-profile:" + pr.Name
 		entries[i] = Entry{
-			ID: key, Learn: key, Title: i18n.T("launcher-power-profile", i18n.Str("profile", pr.Title)),
+			ID: key, Learn: key, Title: shelllocale.T("launcher-power-profile", i18n.Str("profile", pr.Title)),
 			Subtitle: marked(pr.Name == active, "launcher-power-profile-subtitle"),
 			Keywords: powerKeywords + "profile mode " + pr.Name, Icon: launcher.IconName(pr.Icon), Data: powerProfileRow{profile: pr},
 		}
@@ -114,14 +115,14 @@ func (p *Power) chargeEntries() []Entry {
 	entries := make([]Entry, 0, len(limits)+1)
 	if !st.Reason.Full() {
 		entries = append(entries, Entry{
-			ID: "charge-full", Learn: "charge-full", Title: i18n.T("launcher-power-charge-full"), Subtitle: i18n.T("launcher-power-charge-full-subtitle"),
+			ID: "charge-full", Learn: "charge-full", Title: shelllocale.T("launcher-power-charge-full"), Subtitle: shelllocale.T("launcher-power-charge-full-subtitle"),
 			Keywords: powerKeywords + "charge full 100 trip travel", Icon: iconCharging, Data: chargeFullRow{},
 		})
 	}
 	for _, l := range limits {
 		key := "charge-limit:" + strconv.Itoa(l.Percent())
 		entries = append(entries, Entry{
-			ID: key, Learn: key, Title: i18n.T("launcher-power-charge-limit", i18n.Int("limit", int64(l.Percent()))),
+			ID: key, Learn: key, Title: shelllocale.T("launcher-power-charge-limit", i18n.Int("limit", int64(l.Percent()))),
 			Subtitle: marked(l == st.Limit, "launcher-power-charge-limit-subtitle"),
 			Keywords: powerKeywords + "charge limit policy hold", Icon: iconBattery, Data: chargeLimitRow{limit: l},
 		})
@@ -139,9 +140,9 @@ var (
 // key's message.
 func marked(current bool, key string) string {
 	if current {
-		return i18n.T("launcher-power-current")
+		return shelllocale.T("launcher-power-current")
 	}
-	return i18n.T(key)
+	return shelllocale.T(key)
 }
 
 // Actions implements Provider: switching to the profile or limit, or
@@ -149,7 +150,7 @@ func marked(current bool, key string) string {
 func (p *Power) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case powerProfileRow:
-		return []Action{{Title: i18n.T("launcher-power-switch"), Icon: d.profile.Icon, Run: func(ctx context.Context) Outcome {
+		return []Action{{Title: shelllocale.T("launcher-power-switch"), Icon: d.profile.Icon, Run: func(ctx context.Context) Outcome {
 			return p.switchProfile(ctx, e.Title, d.profile.Name)
 		}}}
 	case chargeFullRow:
@@ -157,7 +158,7 @@ func (p *Power) Actions(e Entry) []Action {
 			return p.whileManaged(ctx, e.Title, p.charge.ChargeFull)
 		}}}
 	case chargeLimitRow:
-		return []Action{{Title: i18n.T("launcher-power-switch"), Icon: symbolic.Battery, Run: func(ctx context.Context) Outcome {
+		return []Action{{Title: shelllocale.T("launcher-power-switch"), Icon: symbolic.Battery, Run: func(ctx context.Context) Outcome {
 			return p.whileManaged(ctx, e.Title, func(ctx context.Context) error { return p.charge.SetLimit(ctx, d.limit) })
 		}}}
 	}
@@ -174,7 +175,7 @@ func (p *Power) switchProfile(ctx context.Context, title, name string) Outcome {
 		return failed(title, err)
 	}
 	if !slices.ContainsFunc(list, func(pr PowerProfile) bool { return pr.Name == name }) {
-		return Failed{Summary: i18n.T("launcher-power-profile-gone"), Err: errProfileGone}
+		return Failed{Summary: shelllocale.T("launcher-power-profile-gone"), Err: errProfileGone}
 	}
 	if err := p.profiles.SetProfile(ctx, name); err != nil {
 		return failed(title, err)
@@ -186,7 +187,7 @@ func (p *Power) switchProfile(ctx context.Context, title, name string) Outcome {
 // charge; once it no longer does, it says so and leaves the panel open.
 func (p *Power) whileManaged(ctx context.Context, title string, do func(context.Context) error) Outcome {
 	if _, ok := p.charge.Policy(); !ok {
-		return Failed{Summary: i18n.T("launcher-power-charge-gone"), Err: errChargeGone}
+		return Failed{Summary: shelllocale.T("launcher-power-charge-gone"), Err: errChargeGone}
 	}
 	ctx, cancel := context.WithTimeout(ctx, controlTimeout)
 	defer cancel()

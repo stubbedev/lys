@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -215,7 +216,7 @@ func TestAnAttachmentOpensAndQuickLooksFromItsOwnCopy(t *testing.T) {
 	hs.pickMessage(t, "Re: Compilers")
 	var open, look *widget.Button
 	hs.run(func() {
-		open = treetest.Button(t, hs.c.reader.files, locale.T().Get("mail-attachment-open", i18n.Str("name", "notes.pdf"), i18n.Str("size", i18n.Shell().ByteSize(9))))
+		open = treetest.Button(t, hs.c.reader.files, locale.T().Get("mail-attachment-open", i18n.Str("name", "notes.pdf"), i18n.Str("size", shelllocale.Desktop().ByteSize(9))))
 		look = treetest.Button(t, hs.c.reader.files, locale.T().Get("mail-attachment-look", i18n.Str("name", "notes.pdf")))
 	})
 	hs.do(open.OnClick)

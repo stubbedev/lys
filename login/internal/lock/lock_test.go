@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
@@ -438,7 +439,7 @@ func TestFailedAttempts(t *testing.T) {
 	}
 	fail()
 	h.eachFace(t, func(f *face) {
-		if f.prompt.Error.Text() != i18n.T("lock-locked-out") || f.prompt.Entry.Enabled() {
+		if f.prompt.Error.Text() != shelllocale.T("lock-locked-out") || f.prompt.Entry.Enabled() {
 			t.Errorf("at the cap: message %q, entry enabled %v", f.prompt.Error.Text(), f.prompt.Entry.Enabled())
 		}
 	})
@@ -454,7 +455,7 @@ func TestFailedAttempts(t *testing.T) {
 	quiet.lock(t)
 	quiet.s.Submit("wrong")
 	quiet.conv(t).onEvent(auth.Event{Kind: auth.EventFailure, Refusal: auth.RefusalCredentials})
-	if got := quiet.s.faces[0].prompt.Error.Text(); got != i18n.T("lock-incorrect") {
+	if got := quiet.s.faces[0].prompt.Error.Text(); got != shelllocale.T("lock-incorrect") {
 		t.Errorf("show-failed-attempts = false: %q", got)
 	}
 }
@@ -824,15 +825,15 @@ func TestFailureTextIsLocalized(t *testing.T) {
 		t.Errorf("failed attempts = %q, want the message with the count", got)
 	}
 	for _, n := range []uint32{1, 3} {
-		if got, want := failedAttempts(n), i18n.T("lock-failed-attempts", i18n.Int("count", int64(n))); got != want {
+		if got, want := failedAttempts(n), shelllocale.T("lock-failed-attempts", i18n.Int("count", int64(n))); got != want {
 			t.Errorf("failed attempts(%d) = %q, want the plural form for the number, %q", n, got, want)
 		}
 	}
-	if failedAttempts(1) == i18n.T("lock-failed-attempts", i18n.Int("count", 2)) {
+	if failedAttempts(1) == shelllocale.T("lock-failed-attempts", i18n.Int("count", 2)) {
 		t.Errorf("one failed attempt reads as several: %q", failedAttempts(1))
 	}
 	for _, id := range []string{"lock-incorrect", "lock-locked-out", "lock-failed-attempts"} {
-		if got := i18n.T(id); strings.HasPrefix(got, "No localization") {
+		if got := shelllocale.T(id); strings.HasPrefix(got, "No localization") {
 			t.Errorf("%s has no message: %q", id, got)
 		}
 	}
@@ -891,7 +892,7 @@ func TestLockFollowsCapsLock(t *testing.T) {
 	}
 	report(true)
 	for _, f := range h.s.faces {
-		if !f.prompt.Caps.Visible() || f.prompt.Caps.Text() != i18n.T("lock-caps-lock") {
+		if !f.prompt.Caps.Visible() || f.prompt.Caps.Text() != shelllocale.T("lock-caps-lock") {
 			t.Error("a face does not warn of Caps Lock")
 		}
 	}
@@ -1151,7 +1152,7 @@ func TestEveryFaceShowsTheSessionAccount(t *testing.T) {
 		if !slices.Contains(treetest.Labels(f.account.Root), "Ada Lovelace") || f.account.Initials() != "AL" {
 			t.Errorf("a face shows %q, want Ada Lovelace", treetest.Labels(f.account.Root))
 		}
-		if f.prompt.Entry.Placeholder() != i18n.T("lock-password") {
+		if f.prompt.Entry.Placeholder() != shelllocale.T("lock-password") {
 			t.Errorf("password placeholder = %q", f.prompt.Entry.Placeholder())
 		}
 	}

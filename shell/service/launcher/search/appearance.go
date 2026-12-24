@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -67,7 +68,7 @@ func (a *Appearance) Load(_ context.Context, publish func([]Entry)) {
 		return
 	}
 	st := a.settings.Styling()
-	current := i18n.T("launcher-current")
+	current := shelllocale.T("launcher-current")
 	marked := func(e Entry, now bool) Entry {
 		if now {
 			e.Hint = current
@@ -78,7 +79,7 @@ func (a *Appearance) Load(_ context.Context, publish func([]Entry)) {
 	for _, m := range appearanceModes {
 		key := "appearance:" + string(m.mode)
 		entries = append(entries, marked(Entry{
-			ID: key, Learn: key, Title: i18n.T(m.title), Icon: launcher.IconName(m.icon),
+			ID: key, Learn: key, Title: shelllocale.T(m.title), Icon: launcher.IconName(m.icon),
 			Keywords: "appearance theme mode light dark color scheme", Data: appearanceMode{mode: m.mode},
 		}, st.Appearance == m.mode))
 	}
@@ -89,7 +90,7 @@ func (a *Appearance) Load(_ context.Context, publish func([]Entry)) {
 	for _, th := range a.settings.Themes() {
 		key := "theme:" + th.Name
 		entries = append(entries, marked(Entry{
-			ID: key, Learn: key, Title: i18n.T("launcher-theme", i18n.Str("theme", config.ThemeTitle(th.Name))), Icon: launcher.IconName(symbolic.Palette),
+			ID: key, Learn: key, Title: shelllocale.T("launcher-theme", i18n.Str("theme", config.ThemeTitle(th.Name))), Icon: launcher.IconName(symbolic.Palette),
 			Keywords: "theme palette colors preset", Data: appearanceTheme{name: th.Name},
 		}, st.PaletteBaseTheme == th.Name))
 	}
@@ -99,7 +100,7 @@ func (a *Appearance) Load(_ context.Context, publish func([]Entry)) {
 		hex := hexes[slices.Index(config.PaletteKeys[:], k)]
 		key := "accent:" + k
 		entries = append(entries, marked(Entry{
-			ID: key, Learn: key, Title: i18n.T("launcher-accent", i18n.Str("color", i18n.T("launcher-accent-"+k))), Subtitle: hex,
+			ID: key, Learn: key, Title: shelllocale.T("launcher-accent", i18n.Str("color", shelllocale.T("launcher-accent-"+k))), Subtitle: hex,
 			Icon: launcher.IconName(symbolic.Palette), Keywords: "accent color highlight primary", Data: appearanceAccent{key: k, hex: hex},
 		}, strings.EqualFold(primary, hex)))
 	}
@@ -128,21 +129,21 @@ func (a *Appearance) Actions(e Entry) []Action {
 			themes := a.settings.Themes()
 			at := slices.IndexFunc(themes, func(th config.ThemeEntry) bool { return th.Name == d.name })
 			if at < 0 {
-				return nil, Failed{Summary: i18n.T("launcher-theme-gone", i18n.Str("theme", config.ThemeTitle(d.name))), Err: errThemeGone}
+				return nil, Failed{Summary: shelllocale.T("launcher-theme-gone", i18n.Str("theme", config.ThemeTitle(d.name))), Err: errThemeGone}
 			}
 			return config.ThemeWrites(themes[at]), nil
 		}
 	case appearanceAccent:
 		writes = func() ([]config.Write, Outcome) {
 			if a.settings.Styling().ColorExtractor.ThemeProvider != config.ThemeProviderLysShell {
-				return nil, Failed{Summary: i18n.T("launcher-accent-gone"), Err: errAccentGone}
+				return nil, Failed{Summary: shelllocale.T("launcher-accent-gone"), Err: errAccentGone}
 			}
 			return []config.Write{{Path: config.PalettePath("primary"), Value: d.hex}}, nil
 		}
 	default:
 		return nil
 	}
-	return []Action{{Title: i18n.T("launcher-action-apply"), Icon: symbolic.Palette, Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: shelllocale.T("launcher-action-apply"), Icon: symbolic.Palette, Run: func(ctx context.Context) Outcome {
 		w, refused := writes()
 		if refused != nil {
 			return refused

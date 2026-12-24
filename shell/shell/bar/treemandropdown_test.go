@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
@@ -41,7 +42,7 @@ func TestTreemanBucketAndStateTerms(t *testing.T) {
 			t.Errorf("variant(%q) = %q, want %q", b, got, want)
 		}
 	}
-	if got := treemanTerm("bucket", treeman.BucketDown); got != i18n.T("dropdown-treeman-bucket-down") {
+	if got := treemanTerm("bucket", treeman.BucketDown); got != shelllocale.T("dropdown-treeman-bucket-down") {
 		t.Errorf("down reads %q", got)
 	}
 	names := map[string]bool{}
@@ -59,10 +60,10 @@ func TestTreemanBucketAndStateTerms(t *testing.T) {
 			t.Errorf("an unknown name reads %q, like a known one or no message", unknown)
 		}
 	}
-	if got, want := treemanTerm("state", treeman.State("frobnicating")), i18n.T("dropdown-treeman-state-unknown", i18n.Str("name", "frobnicating")); got != want || !strings.Contains(got, "frobnicating") {
+	if got, want := treemanTerm("state", treeman.State("frobnicating")), shelllocale.T("dropdown-treeman-state-unknown", i18n.Str("name", "frobnicating")); got != want || !strings.Contains(got, "frobnicating") {
 		t.Errorf("an unknown state reads %q, want %q naming it", got, want)
 	}
-	if got := treemanBranch(treeman.Worktree{}); got != i18n.T("dropdown-treeman-detached") {
+	if got := treemanBranch(treeman.Worktree{}); got != shelllocale.T("dropdown-treeman-detached") {
 		t.Errorf("a detached worktree is titled %q", got)
 	}
 }
@@ -212,8 +213,8 @@ func TestTreemanDropdownDetailAndActions(t *testing.T) {
 		v.confirmReset("/w/feat")
 	})
 	if len(alerts.specs) != 1 || alerts.specs[0].detail != "/w/feat" ||
-		alerts.specs[0].accept != i18n.T("dropdown-treeman-confirm-reset-accept") ||
-		alerts.specs[0].cancel != i18n.T("dropdown-treeman-confirm-cancel") {
+		alerts.specs[0].accept != shelllocale.T("dropdown-treeman-confirm-reset-accept") ||
+		alerts.specs[0].cancel != shelllocale.T("dropdown-treeman-confirm-cancel") {
 		t.Fatalf("alerts = %+v, want the reset question", alerts.specs)
 	}
 	doOnLoopOf(ctx, func() { alerts.answers[0](false) })
@@ -240,7 +241,7 @@ func TestTreemanDropdownDetailAndActions(t *testing.T) {
 		defer toastMu.Unlock()
 		return len(toasts) == 1
 	})
-	if toasts[0] != i18n.T("dropdown-treeman-action-failed") {
+	if toasts[0] != shelllocale.T("dropdown-treeman-action-failed") {
 		t.Errorf("toast = %q, want the summary alone", toasts[0])
 	}
 
@@ -250,7 +251,7 @@ func TestTreemanDropdownDetailAndActions(t *testing.T) {
 	src.setStatus(next)
 	src.ticks <- struct{}{}
 	waitHeadless(t, v.ctx.loop, "back to the list", func() bool { return v.pages.Visible() == "list" })
-	if itemText(v.title, "title") != i18n.T("dropdown-treeman-title") || v.back.Visible() {
+	if itemText(v.title, "title") != shelllocale.T("dropdown-treeman-title") || v.back.Visible() {
 		t.Error("the header kept the detail state")
 	}
 }
@@ -265,12 +266,12 @@ func TestTreemanTeardownRunsWithoutAsking(t *testing.T) {
 	row := treetest.WithClass(v.list, "treeman-wt")[0].(*revealItem)
 	slot := treetest.First[*widget.Stack](t, row)
 	path := row.TooltipText()
-	doOnLoopOf(ctx, treetest.Button(t, slot.Page("actions"), i18n.T("dropdown-treeman-action-teardown")).OnClick)
+	doOnLoopOf(ctx, treetest.Button(t, slot.Page("actions"), shelllocale.T("dropdown-treeman-action-teardown")).OnClick)
 	waitHeadless(t, ctx.loop, "the teardown", func() bool { return slices.Equal(src.ran(), []string{"worktree delete " + path + " --yes"}) })
 	if len(alerts.specs) != 0 {
 		t.Fatalf("the teardown asked %+v, want it to run without a question", alerts.specs)
 	}
-	doOnLoopOf(ctx, treetest.Button(t, slot.Page("actions"), i18n.T("dropdown-treeman-action-reset")).OnClick)
+	doOnLoopOf(ctx, treetest.Button(t, slot.Page("actions"), shelllocale.T("dropdown-treeman-action-reset")).OnClick)
 	if len(alerts.specs) != 1 || alerts.specs[0].detail != path {
 		t.Fatalf("alerts = %+v, want the reset still to ask about %s", alerts.specs, path)
 	}
@@ -298,8 +299,8 @@ func TestTreemanRowKeyboardReachesItsActions(t *testing.T) {
 	if slot.Visible() != "actions" {
 		t.Fatalf("Tab onto the row shows %q, want the actions", slot.Visible())
 	}
-	teardown := treetest.Button(t, slot.Page("actions"), i18n.T("dropdown-treeman-action-teardown"))
-	if got := widget.Describe(teardown).Name; got != i18n.T("dropdown-treeman-action-teardown") {
+	teardown := treetest.Button(t, slot.Page("actions"), shelllocale.T("dropdown-treeman-action-teardown"))
+	if got := widget.Describe(teardown).Name; got != shelllocale.T("dropdown-treeman-action-teardown") {
 		t.Errorf("the teardown button reads %q to assistive technology", got)
 	}
 	checkOnLoopOf(t, ctx, func() error {
@@ -343,8 +344,8 @@ func TestTreemanPrepareButtonFinalizesAFailedWorktree(t *testing.T) {
 	ctx.Treeman = src
 	v := openView(t, ctx, treemanDropdown).(*treemanView)
 	for _, tc := range []struct{ path, label, ran string }{
-		{"/w/feat", i18n.T("dropdown-treeman-action-finalize"), "worktree setup /w/feat"},
-		{"/w/acme-ui", i18n.T("dropdown-treeman-action-prepare"), "db prepare /w/acme-ui"},
+		{"/w/feat", shelllocale.T("dropdown-treeman-action-finalize"), "worktree setup /w/feat"},
+		{"/w/acme-ui", shelllocale.T("dropdown-treeman-action-prepare"), "db prepare /w/acme-ui"},
 	} {
 		before := len(src.ran())
 		doOnLoopOf(ctx, func() {
@@ -503,7 +504,7 @@ func TestTreemanSearchWithoutMatches(t *testing.T) {
 			title = l.Text()
 		}
 	}
-	if title != i18n.T("dropdown-treeman-no-match-title") {
+	if title != shelllocale.T("dropdown-treeman-no-match-title") {
 		t.Errorf("no-match title = %q", title)
 	}
 	searchTreeman(ctx, v, "feat")
@@ -582,7 +583,7 @@ func TestTreemanDropdownShowsTreeman3Names(t *testing.T) {
 		"1 " + treemanTerm("bucket", treeman.BucketUp),
 		"1 " + treemanTerm("bucket", treeman.BucketDown),
 		"1 " + treemanTerm("bucket", treeman.BucketFailed),
-		"1 " + i18n.T("dropdown-treeman-bucket-unknown", i18n.Str("name", "sideways")),
+		"1 " + shelllocale.T("dropdown-treeman-bucket-unknown", i18n.Str("name", "sideways")),
 	}
 	if !slices.Equal(chips, wantChips) {
 		t.Errorf("chips %q, want %q", chips, wantChips)
@@ -592,10 +593,10 @@ func TestTreemanDropdownShowsTreeman3Names(t *testing.T) {
 		badges[row.(*revealItem).Title()] = treetest.All[*widget.Badge](row)[0]
 	}
 	for title, want := range map[string]string{
-		"tm-lys-error":                      i18n.T("dropdown-treeman-state-error"),
-		"tm-lys-leaving":                    i18n.T("dropdown-treeman-state-queued"),
-		i18n.T("dropdown-treeman-detached"): i18n.T("dropdown-treeman-state-ready"),
-		"tm-lys-new-state":                  i18n.T("dropdown-treeman-state-unknown", i18n.Str("name", "frobnicating")),
+		"tm-lys-error":   shelllocale.T("dropdown-treeman-state-error"),
+		"tm-lys-leaving": shelllocale.T("dropdown-treeman-state-queued"),
+		shelllocale.T("dropdown-treeman-detached"): shelllocale.T("dropdown-treeman-state-ready"),
+		"tm-lys-new-state":                         shelllocale.T("dropdown-treeman-state-unknown", i18n.Str("name", "frobnicating")),
 	} {
 		b, ok := badges[title]
 		if !ok {

@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -339,7 +339,7 @@ func TestKeyboardLayoutHidesWithLabelShowOff(t *testing.T) {
 	if got := btn.Label().Text(); got != "" {
 		t.Errorf("label = %q, want none with label-show off", got)
 	}
-	if got, want := btn.AccessibleName(), i18n.T("bar-module-keyboard-input")+", German"; got != want {
+	if got, want := btn.AccessibleName(), shelllocale.T("bar-module-keyboard-input")+", German"; got != want {
 		t.Errorf("label-show off names the module %q, want %q", got, want)
 	}
 }

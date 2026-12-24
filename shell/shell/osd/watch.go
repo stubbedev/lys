@@ -5,7 +5,7 @@ import (
 	"log"
 	"math"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/osdview"
@@ -76,7 +76,7 @@ func (b *brightnessEvents) next(ctx context.Context, src brightness.Source) (osd
 	if !ok {
 		return osdview.Event{}, false
 	}
-	return osdview.Slider(i18n.T("osd-brightness"), osdview.BrightnessIcon, pct, false), true
+	return osdview.Slider(shelllocale.T("osd-brightness"), osdview.BrightnessIcon, pct, false), true
 }
 
 // Layouts is the compositor's keyboard layout: Layout reads the active

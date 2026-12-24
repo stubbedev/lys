@@ -15,7 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
@@ -384,7 +384,7 @@ func (p *Popups) newStack(key string) *stack {
 	// peeking ones narrower, and their Items would otherwise fill the
 	// output.
 	st.root.SetInlineStyle(styling.WidthStyle(notifyview.Width(float64(p.cfg.Styling.Scale))))
-	label := widget.NewLabel(widget.TextFace{Font: p.font, Px: widgets.TextPx(styling.Body, float64(p.cfg.Styling.Scale))}, i18n.T("notification-popup-clear-all"), 0)
+	label := widget.NewLabel(widget.TextFace{Font: p.font, Px: widgets.TextPx(styling.Body, float64(p.cfg.Styling.Scale))}, shelllocale.T("notification-popup-clear-all"), 0)
 	st.clear = widget.NewButton(label, 0, 0)
 	st.clear.AddClass("notification-popup-clear-all", css.BlurBehind, css.Small)
 	st.clear.SetHAlign(widget.AlignEnd)
@@ -561,7 +561,7 @@ func (p *Popups) newCard(n *notifications.Notification) *card {
 		Open:         func() { p.invokeDefault(id) },
 		Action:       func(key string) { p.invokeAction(id, key) },
 		Dismiss:      func() { p.closeCard(id) },
-		DismissLabel: i18n.T("notification-popup-close"),
+		DismissLabel: shelllocale.T("notification-popup-close"),
 	}
 	h := notifyview.Handlers{
 		Close:  cmd.Dismiss,

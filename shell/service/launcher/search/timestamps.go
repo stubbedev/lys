@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -107,11 +108,11 @@ func (t *Timestamps) rows(at time.Time, withUnix bool) []Entry {
 	local := at.In(t.now().Location())
 	out := make([]Entry, 0, 3)
 	if withUnix {
-		out = append(out, textAnswer("timestamp:unix", i18n.T("launcher-timestamp-unix"), iconTimestamp, strconv.FormatInt(at.Unix(), 10)))
+		out = append(out, textAnswer("timestamp:unix", shelllocale.T("launcher-timestamp-unix"), iconTimestamp, strconv.FormatInt(at.Unix(), 10)))
 	}
 	out = append(out, textAnswer("timestamp:utc", "UTC", iconTimestamp, at.UTC().Format(time.RFC3339)))
 	if local.Location() != time.UTC {
-		out = append(out, textAnswer("timestamp:local", i18n.T("launcher-timestamp-local", i18n.Str("zone", local.Format("MST"))), iconTimestamp, local.Format(time.RFC3339)))
+		out = append(out, textAnswer("timestamp:local", shelllocale.T("launcher-timestamp-local", i18n.Str("zone", local.Format("MST"))), iconTimestamp, local.Format(time.RFC3339)))
 	}
 	return out
 }

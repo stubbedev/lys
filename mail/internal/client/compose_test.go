@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
@@ -538,7 +539,7 @@ func TestAttachmentsUpToWhatAMessageCarriesAreTakenAndNoMore(t *testing.T) {
 		t.Fatalf("attachments of %d bytes in all: attached %q, toasts %q", compose.MaxAttached, got, hs.toasts)
 	}
 	hs.do(func() { hs.chose([]string{"/c.bin"}) })
-	tooLarge := locale.T().Get("mail-compose-too-large", i18n.Str("size", i18n.Shell().ByteSize(compose.MaxAttached)))
+	tooLarge := locale.T().Get("mail-compose-too-large", i18n.Str("size", shelllocale.Desktop().ByteSize(compose.MaxAttached)))
 	if got := hs.attachedNames(m); len(got) != 2 || hs.toasts[len(hs.toasts)-1] != tooLarge {
 		t.Fatalf("one byte past what a message carries: attached %q, toasts %q", got, hs.toasts)
 	}
@@ -552,7 +553,7 @@ func TestAMessageTheServiceFindsTooLargeSaysSo(t *testing.T) {
 	m := hs.composing(t)
 	hs.do(func() { m.to.input.SetText("grace@navy.example") })
 	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
-	tooLarge := locale.T().Get("mail-compose-too-large", i18n.Str("size", i18n.Shell().ByteSize(compose.MaxAttached)))
+	tooLarge := locale.T().Get("mail-compose-too-large", i18n.Str("size", shelllocale.Desktop().ByteSize(compose.MaxAttached)))
 	if hs.closed(m) || hs.toasts[len(hs.toasts)-1] != tooLarge {
 		t.Fatalf("closed %t, toasts %q", hs.closed(m), hs.toasts)
 	}

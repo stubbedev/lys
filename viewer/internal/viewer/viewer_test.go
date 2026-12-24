@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/argpaths"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -100,7 +101,7 @@ func TestAVideoNothingCanDecodeSaysSo(t *testing.T) {
 	h.open(v, h264Clip(t))
 	layOut(v)
 	h.until("the failed video", func() bool { return v.View().Renderer() == preview.Failed })
-	if !says(v, i18n.T("preview-failed-unsupported")) || v.View().Stream() != nil || v.loop.Visible() {
+	if !says(v, shelllocale.T("preview-failed-unsupported")) || v.View().Stream() != nil || v.loop.Visible() {
 		t.Errorf("a video with no GPU to decode it says %q, stream %v, loop shown %v", treetest.Labels(v.Root()), v.View().Stream(), v.loop.Visible())
 	}
 }
@@ -118,8 +119,8 @@ func TestAFileThatCannotBeShownSaysWhy(t *testing.T) {
 		v := h.viewer()
 		v.Open(Files(c.path))
 		h.landed(v)
-		if v.View().Renderer() != preview.Failed || !says(v, i18n.T(c.message)) {
-			t.Errorf("%s shows as %v saying %q, want %q", filepath.Base(c.path), v.View().Renderer(), treetest.Labels(v.Root()), i18n.T(c.message))
+		if v.View().Renderer() != preview.Failed || !says(v, shelllocale.T(c.message)) {
+			t.Errorf("%s shows as %v saying %q, want %q", filepath.Base(c.path), v.View().Renderer(), treetest.Labels(v.Root()), shelllocale.T(c.message))
 		}
 		if v.copy.Enabled() || v.loop.Visible() {
 			t.Errorf("%s can be copied (%v) or looped (%v)", filepath.Base(c.path), v.copy.Enabled(), v.loop.Visible())

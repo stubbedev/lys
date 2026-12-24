@@ -5,7 +5,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logutil"
@@ -62,12 +62,12 @@ func pausedUserUnits(src pausedUnitsSource) []string {
 func pausedUnitDetail(e pause.Entry) string {
 	switch e.Status {
 	case pause.StatusPauseFailed:
-		return i18n.T("dropdown-battery-paused-failed")
+		return shelllocale.T("dropdown-battery-paused-failed")
 	case pause.StatusResumeFailed:
-		return i18n.T("dropdown-battery-paused-resume-failed")
+		return shelllocale.T("dropdown-battery-paused-resume-failed")
 	case pause.StatusPaused:
 	}
-	return i18n.T("dropdown-battery-paused-now")
+	return shelllocale.T("dropdown-battery-paused-now")
 }
 
 type pausedSection struct {
@@ -82,7 +82,7 @@ func (v *batteryView) pausedSection() widget.Widget {
 	card, list := itemCard()
 	card.AddClass("battery-paused")
 	s.list = list
-	s.box = dropdownSection(sectionLabel(v.font, i18n.T("dropdown-battery-paused")), card)
+	s.box = dropdownSection(sectionLabel(v.font, shelllocale.T("dropdown-battery-paused")), card)
 	v.paused = s
 	s.apply()
 	return s.box

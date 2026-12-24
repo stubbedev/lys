@@ -1,7 +1,7 @@
 package screen
 
 import (
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/login/internal/fprint"
 )
 
@@ -24,7 +24,7 @@ func FingerprintMessage(r fprint.Result) string {
 	if words == "" {
 		return ""
 	}
-	return i18n.T(words)
+	return shelllocale.T(words)
 }
 
 type FingerprintReader struct {

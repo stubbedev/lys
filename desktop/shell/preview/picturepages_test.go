@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -64,7 +64,7 @@ func TestATIFFOfSeveralPagesTurnsThemOneByOne(t *testing.T) {
 		if v.Renderer() != Image || v.shown.picture.size != sizes[page] {
 			t.Fatalf("page %d shows as %v of %v, want a picture of %v", page+1, v.Renderer(), v.shown.picture.size, sizes[page])
 		}
-		if want := pageOf(i18n.Shell().Integer(int64(page+1)), 3); shownPage(v) != want {
+		if want := pageOf(shelllocale.Desktop().Integer(int64(page+1)), 3); shownPage(v) != want {
 			t.Fatalf("page %d says %q under it, want %q", page+1, shownPage(v), want)
 		}
 	}
@@ -105,7 +105,7 @@ func TestATIFFWhoseSecondPageIsLostShowsItsFirstAndSaysSo(t *testing.T) {
 	if v.Renderer() != Image || v.shown.picture.size != image.Pt(40, 30) {
 		t.Fatalf("the torn TIFF shows as %v of %v, want its 40x30 first page", v.Renderer(), v.shown.picture.size)
 	}
-	if want := i18n.T("preview-pages-damaged"); !showsBelow(v, v.message) || v.message.Text() != want {
+	if want := shelllocale.T("preview-pages-damaged"); !showsBelow(v, v.message) || v.message.Text() != want {
 		t.Errorf("the torn TIFF says %q, want %q", v.message.Text(), want)
 	}
 	if shownPage(v) != "" || h.turn(v, xkb.KeyPageDown) {

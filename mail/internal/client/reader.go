@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/htmlview/htmlwidget"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -440,7 +441,7 @@ func (r *reader) attach(id int64, list []mailapi.Attachment) {
 	cfg := r.c.cfg
 	for _, a := range list {
 		name := shelf.FileName(a.Name, a.Part)
-		size := i18n.Shell().ByteSize(uint64(max(a.Size, 0)))
+		size := shelllocale.Desktop().ByteSize(uint64(max(a.Size, 0)))
 		row := widget.NewBox(widget.Row, cfg.space(tokens.SpaceXS), 0)
 		label := widget.NewBox(widget.Row, cfg.space(tokens.SpaceXS), 0)
 		label.AppendAligned(cfg.icon(attachmentIcon), false, widget.AlignCenter)

@@ -11,7 +11,7 @@ import (
 
 	"github.com/rivo/uniseg"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/strftime"
 )
 
@@ -219,8 +219,8 @@ var placeholders = []placeholder{
 	bare("clipboard", clipboardPart{}),
 	bare("cursor", cursorPart{}),
 	bare("uuid", uuidPart{}),
-	moment("date", func(t time.Time) string { return i18n.Shell().Date(t) }),
-	moment("time", func(t time.Time) string { return i18n.Shell().Time(t) }),
+	moment("date", func(t time.Time) string { return shelllocale.Desktop().Date(t) }),
+	moment("time", func(t time.Time) string { return shelllocale.Desktop().Time(t) }),
 	{name: "argument", parse: func(rest string) (snippetPart, error) {
 		name, ok := strings.CutPrefix(rest, ":")
 		if !ok || strings.TrimSpace(name) == "" {

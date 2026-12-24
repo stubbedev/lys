@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -44,7 +44,7 @@ func TestAPreviewFollowsItsConfig(t *testing.T) {
 		t.Errorf("a shadowed card whose urgency reaches the bar previews as %v", card.Classes())
 	}
 	labels := treetest.Labels(preview)
-	for _, want := range []string{"mail", "Hello", i18n.T("notification-popup-time-just-now")} {
+	for _, want := range []string{"mail", "Hello", shelllocale.T("notification-popup-time-just-now")} {
 		if !slices.Contains(labels, want) {
 			t.Errorf("the preview shows %v, want %q", labels, want)
 		}
@@ -63,7 +63,7 @@ func TestAPreviewFollowsItsConfig(t *testing.T) {
 		t.Error("a preview takes clicks like a card with a default action")
 	}
 	k := NewCard(Env{Config: cfg, Font: treetest.Font(t), Now: cardNow}, sampleContent(), Handlers{Close: func() {}, Icons: widgets.NewFileIcons(func(fn func()) { fn() })})
-	if k.Close.TooltipText() != i18n.T("notification-popup-close") {
+	if k.Close.TooltipText() != shelllocale.T("notification-popup-close") {
 		t.Error("the close button is not named by its tooltip")
 	}
 }

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -53,8 +53,8 @@ func TestTheWarningPaintedIsTheLevelTheSourceReported(t *testing.T) {
 		dev := powersupply.Device{
 			Percentage: tc.percentage, State: powersupply.StateDischarging, WarningLevel: powersupply.Warning(tc.level),
 		}
-		if got := batteryStateLabel(dev); got != i18n.T(tc.label) {
-			t.Errorf("%s: state label = %q, want %q", tc.name, got, i18n.T(tc.label))
+		if got := batteryStateLabel(dev); got != shelllocale.T(tc.label) {
+			t.Errorf("%s: state label = %q, want %q", tc.name, got, shelllocale.T(tc.label))
 		}
 		if got := batteryLevelClass(dev, "good"); got != tc.class {
 			t.Errorf("%s: gauge class = %q, want %q", tc.name, got, tc.class)
@@ -95,7 +95,7 @@ func TestBatteryClasses(t *testing.T) {
 			t.Errorf("healthClass(%v) = %q, want %q", in, got, want)
 		}
 	}
-	if got := batteryStateLabel(powersupply.Device{State: powersupply.StateCharging, WarningLevel: powersupply.WarningLow}); got != i18n.T("dropdown-battery-critical") {
+	if got := batteryStateLabel(powersupply.Device{State: powersupply.StateCharging, WarningLevel: powersupply.WarningLow}); got != shelllocale.T("dropdown-battery-critical") {
 		t.Errorf("low while charging = %q, want critical", got)
 	}
 }
@@ -380,13 +380,13 @@ func TestBatteryDropdownSection(t *testing.T) {
 	if v.body.Visible() != "battery" {
 		t.Fatalf("page %q, want battery", v.body.Visible())
 	}
-	if v.heroPct.Text() != "64%" || v.heroState.Text() != i18n.T("dropdown-battery-on-battery") {
+	if v.heroPct.Text() != "64%" || v.heroState.Text() != shelllocale.T("dropdown-battery-on-battery") {
 		t.Errorf("hero = %q / %q", v.heroPct.Text(), v.heroState.Text())
 	}
 	if !v.heroTime.Visible() || v.heroInput.Visible() {
 		t.Errorf("discharging: time shown %v, input shown %v", v.heroTime.Visible(), v.heroInput.Visible())
 	}
-	if v.drawValue.Text() != "8.2W" || v.drawLabel.Text() != i18n.T("dropdown-battery-draw") {
+	if v.drawValue.Text() != "8.2W" || v.drawLabel.Text() != shelllocale.T("dropdown-battery-draw") {
 		t.Errorf("draw = %q %q", v.drawValue.Text(), v.drawLabel.Text())
 	}
 	if v.capacityValue.Text() != "55 Wh" || v.healthText.Text() != "91%" || !v.healthDot.HasClass("good") {
@@ -406,13 +406,13 @@ func TestBatteryDropdownSection(t *testing.T) {
 	})
 	dev := v.readDevice(t.Context())
 	doOnLoopOf(ctx, func() { v.applyDevice(dev) })
-	if v.heroState.Text() != i18n.T("dropdown-battery-critical") || !v.heroState.HasClass("crit") || !v.heroPct.HasClass("crit") {
+	if v.heroState.Text() != shelllocale.T("dropdown-battery-critical") || !v.heroState.HasClass("crit") || !v.heroPct.HasClass("crit") {
 		t.Errorf("critical hero = %q", v.heroState.Text())
 	}
 	if v.heroPct.HasClass("good") || !v.gauge.HasClass("crit") || v.gauge.HasClass("good") {
 		t.Error("variant classes did not swap")
 	}
-	if !v.heroInput.Visible() || v.drawLabel.Text() != i18n.T("dropdown-battery-input") {
+	if !v.heroInput.Visible() || v.drawLabel.Text() != shelllocale.T("dropdown-battery-input") {
 		t.Error("charging with a rate: want the input line and label")
 	}
 }
@@ -545,7 +545,7 @@ func TestBatteryDropdownListsPeripherals(t *testing.T) {
 		t.Error("peripherals listed but the section is hidden")
 	}
 	rows := v.devices.Children()
-	for i, want := range [][2]string{{"MX Master 3", "5%"}, {i18n.T("battery-device-controller"), "73%"}} {
+	for i, want := range [][2]string{{"MX Master 3", "5%"}, {shelllocale.T("battery-device-controller"), "73%"}} {
 		item, ok := rows[i].(*widget.Item)
 		if !ok {
 			t.Fatalf("row %d is %T, want an Item", i, rows[i])
@@ -557,7 +557,7 @@ func TestBatteryDropdownListsPeripherals(t *testing.T) {
 
 	src.setPeripherals(pad)
 	waitHeadless(t, v.ctx.loop, "the removed mouse gone", func() bool { return len(v.devices.Children()) == 1 })
-	if got := itemText(v.devices.Children()[0].(*widget.Item), "title"); got != i18n.T("battery-device-controller") {
+	if got := itemText(v.devices.Children()[0].(*widget.Item), "title"); got != shelllocale.T("battery-device-controller") {
 		t.Errorf("remaining row = %q, want the controller", got)
 	}
 	src.setPeripherals()
@@ -570,8 +570,8 @@ func TestABatteryHeldAtItsChargeLimitIsNotCharging(t *testing.T) {
 	held := presentBattery()
 	held.State, held.Percentage, held.EnergyRate = powersupply.StatePendingCharge, 80, 3
 	doOnLoopOf(ctx, func() { v.applyDevice(&held) })
-	if got := v.heroState.Text(); got != i18n.T("dropdown-battery-not-charging") || got == i18n.T("dropdown-battery-charging") {
-		t.Errorf("held at the limit the hero reads %q, want %q", got, i18n.T("dropdown-battery-not-charging"))
+	if got := v.heroState.Text(); got != shelllocale.T("dropdown-battery-not-charging") || got == shelllocale.T("dropdown-battery-charging") {
+		t.Errorf("held at the limit the hero reads %q, want %q", got, shelllocale.T("dropdown-battery-not-charging"))
 	}
 	if v.heroState.HasClass("good") {
 		t.Error("held at the limit the hero state carries good")
@@ -579,14 +579,14 @@ func TestABatteryHeldAtItsChargeLimitIsNotCharging(t *testing.T) {
 	if widget.IsVisible(v.heroInput) {
 		t.Error("held at the limit the hero shows a charging input")
 	}
-	if got := v.drawLabel.Text(); got != i18n.T("dropdown-battery-draw") {
+	if got := v.drawLabel.Text(); got != shelllocale.T("dropdown-battery-draw") {
 		t.Errorf("held at the limit the draw detail reads %q", got)
 	}
 
 	charging := presentBattery()
 	charging.State, charging.EnergyRate = powersupply.StateCharging, 30
 	doOnLoopOf(ctx, func() { v.applyDevice(&charging) })
-	if got := v.heroState.Text(); got != i18n.T("dropdown-battery-charging") {
+	if got := v.heroState.Text(); got != shelllocale.T("dropdown-battery-charging") {
 		t.Errorf("charging the hero reads %q", got)
 	}
 	if !v.heroState.HasClass("good") || !widget.IsVisible(v.heroInput) {
@@ -632,7 +632,7 @@ func TestAProfileWriteHoldsTheSegmentsThenAFailureBringsTheOldOneBack(t *testing
 		if !v.profileButtons[powerprofiles.ProfileBalanced].Enabled() || v.profileButtons[powerprofiles.ProfilePerformance].Enabled() {
 			t.Error("after the write the segments are not sensitive by what the daemon offers")
 		}
-		if v.profileFailed.Title() != i18n.T("power-profiles-switch-failed") || v.profileFailed.Description() != pp.setErr.Error() {
+		if v.profileFailed.Title() != shelllocale.T("power-profiles-switch-failed") || v.profileFailed.Description() != pp.setErr.Error() {
 			t.Errorf("the alert reads %q / %q", v.profileFailed.Title(), v.profileFailed.Description())
 		}
 		return true

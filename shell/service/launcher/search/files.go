@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
@@ -170,13 +171,13 @@ func (f *Files) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	open := f.env.openPathAction(i18n.T("launcher-action-open"), d.path)
+	open := f.env.openPathAction(shelllocale.T("launcher-action-open"), d.path)
 	terminalAt := filepath.Dir(d.path)
 	if d.dir {
 		terminalAt = d.path
 	}
-	terminal := Action{Title: i18n.T("launcher-action-open-terminal-here"), Icon: symbolic.Terminal, Run: func(context.Context) Outcome {
-		return f.env.terminalAt(i18n.T("launcher-action-open-terminal-here"), terminalAt)
+	terminal := Action{Title: shelllocale.T("launcher-action-open-terminal-here"), Icon: symbolic.Terminal, Run: func(context.Context) Outcome {
+		return f.env.terminalAt(shelllocale.T("launcher-action-open-terminal-here"), terminalAt)
 	}}
 	actions := append([]Action{open}, f.env.revealAction(d.path)...)
 	if f.env.FileApps != nil && !d.dir {
@@ -184,8 +185,8 @@ func (f *Files) Actions(e Entry) []Action {
 	}
 	actions = append(actions,
 		terminal,
-		copyAction(i18n.T("launcher-action-copy-path"), d.path),
-		copyAction(i18n.T("launcher-action-copy-name"), filepath.Base(d.path)),
+		copyAction(shelllocale.T("launcher-action-copy-path"), d.path),
+		copyAction(shelllocale.T("launcher-action-copy-name"), filepath.Base(d.path)),
 	)
 	if f.cfg.Hash != nil && !d.dir {
 		actions = append(actions, f.cfg.Hash(d.path)...)
@@ -202,7 +203,7 @@ func (f *Files) Actions(e Entry) []Action {
 // openWith is Open With…: a level of the apps that open path, read as
 // it opens.
 func (env Env) openWith(path string) Action {
-	title := i18n.T("launcher-action-open-with")
+	title := shelllocale.T("launcher-action-open-with")
 	there := func() Outcome { return pathGone(path) }
 	return Action{Title: title, Icon: symbolic.AppWindow, Run: func(context.Context) Outcome {
 		if gone := there(); gone != nil {
@@ -221,7 +222,7 @@ func (env Env) openWith(path string) Action {
 // started. No apps stays, saying so.
 func appsLevel(title, name string, apps []FileApp, gone func() Outcome) Outcome {
 	if len(apps) == 0 {
-		return Stay{Message: i18n.T("launcher-open-with-none", i18n.Str("name", name))}
+		return Stay{Message: shelllocale.T("launcher-open-with-none", i18n.Str("name", name))}
 	}
 	entries := make([]Entry, len(apps))
 	for i, app := range apps {

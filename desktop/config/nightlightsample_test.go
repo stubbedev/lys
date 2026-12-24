@@ -3,7 +3,7 @@ package config
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 )
 
 // The night light's bar sample read "On" beside its Icon Off, the icon a
@@ -19,7 +19,7 @@ func TestTheNightlightSampleIsTheFilterOffItsIconShows(t *testing.T) {
 	for _, p := range Placeholders("modules.nightlight.format") {
 		samples[p.Name] = p.Sample
 	}
-	if got, want := samples["status"], i18n.Shell().Get("bar-nightlight-off"); got != want {
+	if got, want := samples["status"], shelllocale.Desktop().Get("bar-nightlight-off"); got != want {
 		t.Errorf("the status sample reads %q, the bar's label off %q", got, want)
 	}
 	for _, live := range []string{"temp", "gamma"} {

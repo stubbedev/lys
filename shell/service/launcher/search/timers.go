@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/daytime"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -75,7 +76,7 @@ func (r startRun) end(now time.Time) time.Time {
 // Answer implements Answerer.
 func (a *TimerAnswer) Answer(query string) []Entry {
 	if label, ok := typedArg(query, stopwatchWord); ok {
-		return []Entry{a.entry(startRun{kind: timers.KindStopwatch, label: label}, i18n.T("launcher-timer-start-stopwatch"))}
+		return []Entry{a.entry(startRun{kind: timers.KindStopwatch, label: label}, shelllocale.T("launcher-timer-start-stopwatch"))}
 	}
 	if rest, ok := typedArg(query, timerWord); ok && rest != "" {
 		length, label, _ := strings.Cut(rest, " ")
@@ -84,7 +85,7 @@ func (a *TimerAnswer) Answer(query string) []Entry {
 			return nil
 		}
 		run := startRun{kind: timers.KindTimer, span: span{length: d, text: length}, label: strings.TrimSpace(label)}
-		return []Entry{a.entry(run, i18n.T("launcher-timer-start-timer", i18n.Str("span", length)))}
+		return []Entry{a.entry(run, shelllocale.T("launcher-timer-start-timer", i18n.Str("span", length)))}
 	}
 	if rest, ok := typedArg(query, remindWord); ok && rest != "" {
 		return a.reminder(rest)
@@ -107,7 +108,7 @@ func (a *TimerAnswer) reminder(rest string) []Entry {
 			return nil
 		}
 		run := startRun{kind: timers.KindReminder, at: at, label: strings.TrimSpace(dayLabel)}
-		return []Entry{a.entry(run, i18n.T("launcher-timer-remind-on", i18n.Str("time", i18n.Shell().DateTime(at))))}
+		return []Entry{a.entry(run, shelllocale.T("launcher-timer-remind-on", i18n.Str("time", shelllocale.Desktop().DateTime(at))))}
 	}
 	s, ok := reminderSpan(when)
 	if !ok {
@@ -235,20 +236,20 @@ func (r *RunningTimers) Load(_ context.Context, publish func([]Entry)) {
 		kind := timerKinds[run.Kind]
 		title := run.Label
 		if title == "" {
-			title = i18n.T(kind.name)
+			title = shelllocale.T(kind.name)
 		}
 		var subtitle string
 		switch run.Kind {
 		case timers.KindStopwatch:
-			subtitle = i18n.T("launcher-timer-running-for", i18n.Str("time", clock.FormatDuration(timers.Elapsed(run, now))))
+			subtitle = shelllocale.T("launcher-timer-running-for", i18n.Str("time", clock.FormatDuration(timers.Elapsed(run, now))))
 		case timers.KindReminder:
-			subtitle = i18n.T("launcher-timer-reminds-at", i18n.Str("time", reminderTime(run.Ends.In(now.Location()), now)))
+			subtitle = shelllocale.T("launcher-timer-reminds-at", i18n.Str("time", reminderTime(run.Ends.In(now.Location()), now)))
 		case timers.KindTimer:
-			subtitle = i18n.T("launcher-timer-left", i18n.Str("time", clock.FormatDuration(timers.Left(run, now))))
+			subtitle = shelllocale.T("launcher-timer-left", i18n.Str("time", clock.FormatDuration(timers.Left(run, now))))
 		}
 		out = append(out, Entry{
 			ID: "timer:" + strconv.FormatUint(uint64(run.ID), 10), Title: title, Subtitle: subtitle,
-			Keywords: i18n.T(kind.name) + " " + kind.keywords, Icon: iconTimer, Data: run,
+			Keywords: shelllocale.T(kind.name) + " " + kind.keywords, Icon: iconTimer, Data: run,
 		})
 	}
 	publish(out)
@@ -258,9 +259,9 @@ func (r *RunningTimers) Load(_ context.Context, publish func([]Entry)) {
 // of day today, else the day and time.
 func reminderTime(at, now time.Time) string {
 	if y, m, d := at.Date(); y == now.Year() && m == now.Month() && d == now.Day() {
-		return i18n.Shell().Time(at)
+		return shelllocale.Desktop().Time(at)
 	}
-	return i18n.Shell().DateTime(at)
+	return shelllocale.Desktop().DateTime(at)
 }
 
 // errRunGone is a run that ended or was cancelled since it was listed.
@@ -272,17 +273,17 @@ func (r *RunningTimers) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	gone := Failed{Summary: i18n.T("launcher-timer-gone"), Err: errRunGone}
+	gone := Failed{Summary: shelllocale.T("launcher-timer-gone"), Err: errRunGone}
 	var out []Action
 	if run.Kind == timers.KindStopwatch {
-		out = append(out, Action{Title: i18n.T("launcher-action-stop-stopwatch"), Icon: symbolic.Square, Run: func(context.Context) Outcome {
+		out = append(out, Action{Title: shelllocale.T("launcher-action-stop-stopwatch"), Icon: symbolic.Square, Run: func(context.Context) Outcome {
 			if !r.timers.Stop(run.ID) {
 				return gone
 			}
 			return Close{}
 		}})
 	}
-	return append(out, Action{Title: i18n.T("launcher-action-cancel-timer"), Icon: symbolic.Close, Key: ActionKeyDelete, Run: func(context.Context) Outcome {
+	return append(out, Action{Title: shelllocale.T("launcher-action-cancel-timer"), Icon: symbolic.Close, Key: ActionKeyDelete, Run: func(context.Context) Outcome {
 		if !r.timers.Cancel(run.ID) {
 			return gone
 		}

@@ -20,7 +20,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -398,7 +398,7 @@ func legend(font render.Font, items ...legendItem) *widget.Box {
 		for _, k := range it.keys {
 			entry.AppendAligned(keycap(font, k, px), false, widget.AlignCenter)
 		}
-		label := widget.NewLabel(widget.TextFace{Font: font, Px: px}, i18n.T(it.does), 0)
+		label := widget.NewLabel(widget.TextFace{Font: font, Px: px}, shelllocale.T(it.does), 0)
 		label.AddClass("region-overlay-legend-text")
 		entry.AppendAligned(label, false, widget.AlignCenter)
 		box.AppendAligned(entry, false, widget.AlignCenter)

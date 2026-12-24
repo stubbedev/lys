@@ -12,6 +12,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
@@ -276,7 +277,7 @@ func TestShowingATabFocusesTheWindowShowingItAndCopiesItsURL(t *testing.T) {
 	rows := tabRows(t, p)
 	docs := rows[slices.IndexFunc(rows, func(e Entry) bool { return e.Title == "Docs [draft]" })]
 	news := rows[slices.IndexFunc(rows, func(e Entry) bool { return e.Title == "News" })]
-	if got := actionTitles(p.Actions(docs)); !slices.Equal(got, []string{i18n.T("launcher-action-show-tab"), i18n.T("launcher-action-copy-url"), i18n.T("launcher-action-copy-markdown-link")}) {
+	if got := actionTitles(p.Actions(docs)); !slices.Equal(got, []string{shelllocale.T("launcher-action-show-tab"), shelllocale.T("launcher-action-copy-url"), shelllocale.T("launcher-action-copy-markdown-link")}) {
 		t.Errorf("actions %q", got)
 	}
 	if o := p.Actions(docs)[0].Run(context.Background()); o != (Copy{Text: "https://example.org/docs"}) || !slices.Equal(windows.focused, []string{"older"}) {
@@ -297,7 +298,7 @@ func TestATabClosedOrABrowserQuitSinceItWasListedSaysSo(t *testing.T) {
 	rows := tabRows(t, p)
 	windows.list = nil
 	o, ok := p.Actions(rows[0])[0].Run(context.Background()).(Failed)
-	if !ok || o.Summary != i18n.T("launcher-tab-browser-gone", i18n.Str("tab", "Docs [draft]")) {
+	if !ok || o.Summary != shelllocale.T("launcher-tab-browser-gone", i18n.Str("tab", "Docs [draft]")) {
 		t.Errorf("a browser without a window: %#v", o)
 	}
 	windows.list = []modes.WindowInfo{{ID: "ff", Class: "firefox"}}
@@ -310,7 +311,7 @@ func TestATabClosedOrABrowserQuitSinceItWasListedSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	o, ok = p.Actions(rows[0])[0].Run(context.Background()).(Failed)
-	if !ok || o.Summary != i18n.T("launcher-tab-gone", i18n.Str("tab", "Docs [draft]")) || len(windows.focused) != 0 {
+	if !ok || o.Summary != shelllocale.T("launcher-tab-gone", i18n.Str("tab", "Docs [draft]")) || len(windows.focused) != 0 {
 		t.Errorf("a tab closed since: %#v, focused %v", o, windows.focused)
 	}
 }
@@ -330,7 +331,7 @@ func TestOpenInAnotherBrowserOffersTheOthers(t *testing.T) {
 	p := NewBrowserTabs(env, index, windows)
 	rows := tabRows(t, p)
 	docs := rows[slices.IndexFunc(rows, func(e Entry) bool { return e.Title == "Docs [draft]" })]
-	push, ok := runAction(t, p.Actions(docs), i18n.T("launcher-action-open-other-browser")).(Push)
+	push, ok := runAction(t, p.Actions(docs), shelllocale.T("launcher-action-open-other-browser")).(Push)
 	if !ok || !slices.Equal(asked, []string{"https://example.org/docs", "firefox"}) {
 		t.Fatalf("open in another browser = %#v, asked %q", push, asked)
 	}
@@ -341,7 +342,7 @@ func TestOpenInAnotherBrowserOffersTheOthers(t *testing.T) {
 		t.Errorf("opened %q", opened)
 	}
 	chromium := rows[slices.IndexFunc(rows, func(e Entry) bool { return e.Title == "Chromium page" })]
-	if _, ok := runAction(t, p.Actions(chromium), i18n.T("launcher-action-open-other-browser")).(Failed); !ok {
+	if _, ok := runAction(t, p.Actions(chromium), shelllocale.T("launcher-action-open-other-browser")).(Failed); !ok {
 		t.Error("a list of apps that cannot be read did not say so")
 	}
 }

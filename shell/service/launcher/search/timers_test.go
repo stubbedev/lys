@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/timers"
 )
 
@@ -131,22 +132,22 @@ func TestTheRunningTimersAreListedWithCancel(t *testing.T) {
 	}}
 	r := NewRunningTimers(f, func() time.Time { return timerClock })
 	rows := loaded(t, r)
-	if got, want := answerTitles(rows), []string{i18n.T("launcher-timer-kind-stopwatch"), "tea", "call"}; !slices.Equal(got, want) {
+	if got, want := answerTitles(rows), []string{shelllocale.T("launcher-timer-kind-stopwatch"), "tea", "call"}; !slices.Equal(got, want) {
 		t.Fatalf("rows %q, want %q", got, want)
 	}
-	if want := i18n.T("launcher-timer-running-for", i18n.Str("time", "1:05")); rows[0].Subtitle != want {
+	if want := shelllocale.T("launcher-timer-running-for", i18n.Str("time", "1:05")); rows[0].Subtitle != want {
 		t.Errorf("stopwatch subtitle %q, want %q", rows[0].Subtitle, want)
 	}
-	if want := i18n.T("launcher-timer-left", i18n.Str("time", "4:00")); rows[1].Subtitle != want {
+	if want := shelllocale.T("launcher-timer-left", i18n.Str("time", "4:00")); rows[1].Subtitle != want {
 		t.Errorf("timer subtitle %q, want %q", rows[1].Subtitle, want)
 	}
 	watch := r.Actions(rows[0])
-	if got := actionTitles(watch); !slices.Equal(got, []string{i18n.T("launcher-action-stop-stopwatch"), i18n.T("launcher-action-cancel-timer")}) {
+	if got := actionTitles(watch); !slices.Equal(got, []string{shelllocale.T("launcher-action-stop-stopwatch"), shelllocale.T("launcher-action-cancel-timer")}) {
 		t.Errorf("stopwatch actions %q", got)
 	}
 	closes(t, watch[0].Run(context.Background()))
 	tea := r.Actions(rows[1])
-	if got := actionTitles(tea); !slices.Equal(got, []string{i18n.T("launcher-action-cancel-timer")}) {
+	if got := actionTitles(tea); !slices.Equal(got, []string{shelllocale.T("launcher-action-cancel-timer")}) {
 		t.Errorf("timer actions %q", got)
 	}
 	if _, ok := tea[0].Run(context.Background()).(Reload); !ok {
@@ -162,7 +163,7 @@ func TestARunEndedSinceItWasListedSaysSo(t *testing.T) {
 	r := NewRunningTimers(f, func() time.Time { return timerClock })
 	for _, a := range r.Actions(loaded(t, r)[0]) {
 		o, ok := a.Run(context.Background()).(Failed)
-		if !ok || o.Summary != i18n.T("launcher-timer-gone") {
+		if !ok || o.Summary != shelllocale.T("launcher-timer-gone") {
 			t.Errorf("%s on a gone run: %#v", a.Title, o)
 		}
 	}

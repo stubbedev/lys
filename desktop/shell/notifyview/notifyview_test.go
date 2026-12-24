@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -64,10 +65,10 @@ func TestTimeLabelReadsEveryUnit(t *testing.T) {
 			age  Age
 			want string
 		}{
-			{Age{Unit: AgeJustNow}, i18n.T(domain + "-time-just-now")},
-			{Age{Unit: AgeMinutes, Count: 5}, i18n.T(domain+"-time-minutes-ago", i18n.Str("minutes", "5"))},
-			{Age{Unit: AgeHours, Count: 3}, i18n.T(domain+"-time-hours-ago", i18n.Str("hours", "3"))},
-			{Age{Unit: AgeDays, Count: 12}, i18n.T(domain+"-time-days-ago", i18n.Str("days", "12"))},
+			{Age{Unit: AgeJustNow}, shelllocale.T(domain + "-time-just-now")},
+			{Age{Unit: AgeMinutes, Count: 5}, shelllocale.T(domain+"-time-minutes-ago", i18n.Str("minutes", "5"))},
+			{Age{Unit: AgeHours, Count: 3}, shelllocale.T(domain+"-time-hours-ago", i18n.Str("hours", "3"))},
+			{Age{Unit: AgeDays, Count: 12}, shelllocale.T(domain+"-time-days-ago", i18n.Str("days", "12"))},
 		} {
 			got := TimeLabel(c.age, domain)
 			if got != c.want {

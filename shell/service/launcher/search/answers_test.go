@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/launcher/answer"
 )
@@ -21,7 +21,7 @@ var answerClock = time.Date(2026, 11, 7, 10, 0, 0, 0, time.UTC)
 // test reads the same whatever the host's locale is.
 func loaderIn(t *testing.T, locale string) *i18n.Loader {
 	t.Helper()
-	l, err := i18n.Select(i18n.NewAssets(shelllocales.FS), []i18n.LangID{i18n.MustLangID(locale)})
+	l, err := i18n.Select(shelllocale.Assets(), []i18n.LangID{i18n.MustLangID(locale)})
 	if err != nil {
 		t.Fatal(err)
 	}

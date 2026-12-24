@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/ui/widget"
@@ -16,7 +16,7 @@ import (
 // those show as the system. Everything else is the app's own name.
 func AppLabel(appName string) string {
 	if appName == notifySendName || appName == identity.Name {
-		return i18n.T("notification-source-system")
+		return shelllocale.T("notification-source-system")
 	}
 	return appName
 }

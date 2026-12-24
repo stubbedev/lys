@@ -7,7 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/ui/widget"
@@ -44,7 +44,7 @@ func TestThePreviewDrawsEveryItemOfTheLayout(t *testing.T) {
 		t.Fatalf("zones hold %v items, want 2, 1 and 3", got)
 	}
 	clock := sampleButton(t, bar, "clock")
-	want := ClockLabel(cfg.Clock, SampleTime, ClockNames(i18n.Shell()), func() string { return "" })
+	want := ClockLabel(cfg.Clock, SampleTime, ClockNames(shelllocale.Desktop()), func() string { return "" })
 	if clock.Label().Text() != want || want == "" {
 		t.Errorf("the clock shows %q, want the sample time in its format, %q", clock.Label().Text(), want)
 	}
@@ -244,7 +244,7 @@ func TestAWorldClockFormatThatCannotRenderPreviewsAsTheFailedModule(t *testing.T
 	cfg.WorldClock.Format = "{{ tz('Mars/Olympus', '%H') }}"
 	layout := config.BarLayout{Monitor: AllMonitors, Show: true, Center: []config.BarItem{{Module: config.ModuleWorldClock}}}
 	clock := sampleButton(t, Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.LysWM}.Bar(layout), "world-clock")
-	if !clock.HasClass(FailedClass) || !strings.Contains(clock.TooltipText(), i18n.T("bar-world-clock-invalid-zone", i18n.Str("zone", "Mars/Olympus"))) {
+	if !clock.HasClass(FailedClass) || !strings.Contains(clock.TooltipText(), shelllocale.T("bar-world-clock-invalid-zone", i18n.Str("zone", "Mars/Olympus"))) {
 		t.Errorf("an unknown zone previews failed %v with tooltip %q", clock.HasClass(FailedClass), clock.TooltipText())
 	}
 }
@@ -281,7 +281,7 @@ func TestAStateShowsItsModulesRealStateInPlaceOfTheSamples(t *testing.T) {
 		t.Errorf("a press on the keyboard-input chip ran its state's press %d times, want once", pressed)
 	}
 	bar = Sampler{Config: cfg, Font: font, On: compositor.LysWM, States: []State{KeybindModeState(""), KeyboardInputState("French", map[string]string{"German": "DE"})}}.Bar(layout)
-	if got := sampleButton(t, bar, "keybind-mode").Label().Text(); got != "["+i18n.T("bar-keybind-mode-default")+"]" {
+	if got := sampleButton(t, bar, "keybind-mode").Label().Text(); got != "["+shelllocale.T("bar-keybind-mode-default")+"]" {
 		t.Errorf("keybind-mode in the default submap shows %q, want the default word", got)
 	}
 	if got := sampleButton(t, bar, "keyboard-input").Label().Text(); got != "French" {
@@ -292,7 +292,7 @@ func TestAStateShowsItsModulesRealStateInPlaceOfTheSamples(t *testing.T) {
 // Keybind Mode's format previews the mode the bar shows outside every
 // submap, so its format sample and its bar preview read the same word.
 func TestKeybindModesFormatSampleIsTheDefaultSubmapsWord(t *testing.T) {
-	en, err := i18n.Select(i18n.NewAssets(shelllocales.FS), []i18n.LangID{i18n.MustLangID("en-US")})
+	en, err := i18n.Select(shelllocale.Assets(), []i18n.LangID{i18n.MustLangID("en-US")})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/pulse"
@@ -126,11 +127,11 @@ func quickActionTile(icon *widget.Icon, label widget.Widget) *widget.Box {
 
 // header is the dropdown header with the open-settings action.
 func (v *dashboardView) header() widget.Widget {
-	settings := iconButton(widget.NewThemeIcon(symbolic.Settings, itemIconPx), i18n.T("dropdown-dashboard-open-settings"), func() {
+	settings := iconButton(widget.NewThemeIcon(symbolic.Settings, itemIconPx), shelllocale.T("dropdown-dashboard-open-settings"), func() {
 		v.ctx.RunShell(settingspage.Program)
 	}, css.Ghost, css.Icon)
 	settings.AddClass("dashboard-settings-btn")
-	return dropdownHeader(v.font, symbolic.LayoutDashboard, i18n.T("dropdown-dashboard-title"), settings)
+	return dropdownHeader(v.font, symbolic.LayoutDashboard, shelllocale.T("dropdown-dashboard-title"), settings)
 }
 
 // quickActions: wifi, bluetooth, airplane, do not
@@ -149,7 +150,7 @@ func (v *dashboardView) quickActions() widget.Widget {
 	icons := make([]*widget.Icon, len(switches))
 	for i, s := range switches {
 		icons[i] = widget.NewThemeIcon(s.glyph(), itemIconPx)
-		lbl := v.label(i18n.T(s.labelID))
+		lbl := v.label(shelllocale.T(s.labelID))
 		lbl.AddClass("quick-action-label", css.Caption)
 		lbl.SetEllipsize(widget.EllipsizeEnd)
 		s.btn = dropdownButton(quickActionTile(icons[i], lbl), func() { v.press(s, failed) }, "quick-action")
@@ -172,7 +173,7 @@ func (v *dashboardView) quickActions() widget.Widget {
 // debounced slider, and the output device's name with the switch to
 // the next output, inside the .dashboard-controls box.
 func (v *dashboardView) controls() widget.Widget {
-	card := v.card(symbolic.AudioLines, i18n.T("dropdown-dashboard-volume"))
+	card := v.card(symbolic.AudioLines, shelllocale.T("dropdown-dashboard-volume"))
 	th := widget.Current()
 	controls := widget.NewBox(widget.Column, th.Spacing/2, 0)
 	controls.AddClass("dashboard-controls")
@@ -183,9 +184,9 @@ func (v *dashboardView) controls() widget.Widget {
 	deviceRow := widget.NewBox(widget.Row, th.Spacing/2, 0)
 	deviceRow.AddClass("controls-device-row")
 	device := v.cappedLabel("controls-device", css.Caption, css.DimLabel)
-	device.SetText(i18n.T("dropdown-dashboard-no-device"))
+	device.SetText(shelllocale.T("dropdown-dashboard-no-device"))
 	deviceRow.AppendAligned(device, true, widget.AlignCenter)
-	switchOutput := iconButton(widget.NewThemeIcon(symbolic.ArrowLeftRight, itemIconPx), i18n.T("dropdown-dashboard-switch-output"), func() {
+	switchOutput := iconButton(widget.NewThemeIcon(symbolic.ArrowLeftRight, itemIconPx), shelllocale.T("dropdown-dashboard-switch-output"), func() {
 		src := v.ctx.Pulse
 		next, ok := nextAfter(outputs, func(d pulse.OutputDevice) bool { return d.Key == volume.device.Key })
 		if !ok {
@@ -204,7 +205,7 @@ func (v *dashboardView) controls() widget.Widget {
 		switchOutput.SetVisible(len(outputs) > 1)
 		volume.show(r.sink, r.sinkOK)
 		if !r.sinkOK {
-			device.SetText(i18n.T("dropdown-dashboard-no-device"))
+			device.SetText(shelllocale.T("dropdown-dashboard-no-device"))
 			return
 		}
 		device.SetText(r.sink.Description)
@@ -263,7 +264,7 @@ func dashboardChargeLimit(st charge.State, running bool) string {
 	if !running || st.Reason != charge.ReasonHolding {
 		return ""
 	}
-	return i18n.T("dropdown-battery-limit-to", i18n.Str("threshold", strconv.Itoa(st.Limit.Percent())))
+	return shelllocale.T("dropdown-battery-limit-to", i18n.Str("threshold", strconv.Itoa(st.Limit.Percent())))
 }
 
 // battery is the battery card: icon and percent, the gauge, then what
@@ -273,7 +274,7 @@ func dashboardChargeLimit(st charge.State, running bool) string {
 // desktop without one leaves the network
 // card the row.
 func (v *dashboardView) battery() *widget.Box {
-	card := v.card(symbolic.BatteryFull, i18n.T("dropdown-dashboard-battery"))
+	card := v.card(symbolic.BatteryFull, shelllocale.T("dropdown-dashboard-battery"))
 	card.SetVisible(false)
 	thresholds := v.ctx.Config.Thresholds.Battery
 	th := widget.Current()
@@ -338,7 +339,7 @@ func dashboardSpeed(bytesPerSec uint64) (value string, mega bool) {
 // value and unit on one line, "--" while disconnected, and the box
 // holding the two, a row until infoRow says otherwise.
 func (v *dashboardView) network() (widget.Widget, *widget.Box) {
-	card := v.card(symbolic.Wifi, i18n.T("dropdown-dashboard-network"))
+	card := v.card(symbolic.Wifi, shelllocale.T("dropdown-dashboard-network"))
 	th := widget.Current()
 	speeds := widget.NewBox(networkSpeedsAxis(false), th.Spacing/2, 0)
 	speeds.SetHomogeneous(true)
@@ -355,7 +356,7 @@ func (v *dashboardView) network() (widget.Widget, *widget.Box) {
 		s.box.AppendAligned(icon, false, widget.AlignCenter)
 		s.value = v.label("--")
 		s.value.AddClass("speed-value", css.LargeText, css.Numeric)
-		s.units = v.label(i18n.T("dropdown-dashboard-network-speed-kbs"))
+		s.units = v.label(shelllocale.T("dropdown-dashboard-network-speed-kbs"))
 		s.units.AddClass("speed-unit", css.Caption, css.DimLabel)
 		s.box.AppendAligned(s.value, false, widget.AlignBaseline)
 		s.box.AppendAligned(s.units, false, widget.AlignBaseline)
@@ -370,9 +371,9 @@ func (v *dashboardView) network() (widget.Widget, *widget.Box) {
 	var lastRx, lastTx uint64
 	unit := func(mega bool) string {
 		if mega {
-			return i18n.T("dropdown-dashboard-network-speed-mbs")
+			return shelllocale.T("dropdown-dashboard-network-speed-mbs")
 		}
-		return i18n.T("dropdown-dashboard-network-speed-kbs")
+		return shelllocale.T("dropdown-dashboard-network-speed-kbs")
 	}
 	show := func(rx, tx uint64) {
 		for _, s := range []struct {
@@ -452,7 +453,7 @@ func colorDecl(property string, color *config.ColorValue) string {
 // systemStats: CPU, RAM, root disk, and CPU temperature
 // rings.
 func (v *dashboardView) systemStats() widget.Widget {
-	card := v.card(symbolic.Activity, i18n.T("dropdown-dashboard-system"))
+	card := v.card(symbolic.Activity, shelllocale.T("dropdown-dashboard-system"))
 	cfg := v.ctx.Config.Dashboard
 	row := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	row.AddClass("system-stats-inline")
@@ -461,7 +462,7 @@ func (v *dashboardView) systemStats() widget.Widget {
 		col := widget.NewBox(widget.Column, widget.Current().Spacing/2, 0)
 		col.AddClass("stat-inline")
 		col.AppendAligned(r.ring, false, widget.AlignCenter)
-		lbl := v.label(i18n.T(labelID))
+		lbl := v.label(shelllocale.T(labelID))
 		lbl.AddClass("stat-label", css.Caption, css.DimLabel)
 		lbl.SetAlignment(render.AlignCenter)
 		col.Append(lbl, false)

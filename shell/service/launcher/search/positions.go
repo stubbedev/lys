@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -56,8 +56,8 @@ func (*WindowPositions) Immediate() {}
 func (w *WindowPositions) Load(_ context.Context, publish func([]Entry)) {
 	positions := w.placer.Positions()
 	entries := make([]Entry, 0, len(positions))
-	keywords := i18n.T("launcher-position-keywords")
-	subtitle := i18n.T("launcher-position-subtitle")
+	keywords := shelllocale.T("launcher-position-keywords")
+	subtitle := shelllocale.T("launcher-position-subtitle")
 	for _, p := range positions {
 		row, ok := positionRows[p]
 		if !ok {
@@ -65,7 +65,7 @@ func (w *WindowPositions) Load(_ context.Context, publish func([]Entry)) {
 		}
 		key := "position:" + row.title
 		entries = append(entries, Entry{
-			ID: key, Learn: key, Title: i18n.T(row.title), Subtitle: subtitle, Keywords: keywords,
+			ID: key, Learn: key, Title: shelllocale.T(row.title), Subtitle: subtitle, Keywords: keywords,
 			Icon: launcher.IconName(row.icon), Data: p,
 		})
 	}
@@ -79,10 +79,10 @@ func (w *WindowPositions) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	return []Action{{Title: i18n.T("launcher-action-move-window"), Icon: positionRows[p].icon, Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: shelllocale.T("launcher-action-move-window"), Icon: positionRows[p].icon, Run: func(ctx context.Context) Outcome {
 		err := w.placer.PlaceFocused(ctx, p)
 		if errors.Is(err, modes.ErrNoFocusedWindow) {
-			return Failed{Summary: i18n.T("launcher-position-no-window"), Err: err}
+			return Failed{Summary: shelllocale.T("launcher-position-no-window"), Err: err}
 		}
 		if err != nil {
 			return failed(e.Title, err)

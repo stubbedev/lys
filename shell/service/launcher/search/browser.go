@@ -21,7 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -612,10 +612,10 @@ func (b browserRows) actions(e Entry) []Action {
 		return nil
 	}
 	return []Action{
-		{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
-			return b.env.open(i18n.T("launcher-action-open"), p.url)
+		{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
+			return b.env.open(shelllocale.T("launcher-action-open"), p.url)
 		}},
-		copyAction(i18n.T("launcher-action-copy-url"), p.url),
+		copyAction(shelllocale.T("launcher-action-copy-url"), p.url),
 	}
 }
 
@@ -695,7 +695,7 @@ func (v *VisitedPages) Actions(e Entry) []Action { return v.actions(e) }
 // bookmarksLevel lists every bookmark.
 func bookmarksLevel(env Env, index *BrowserIndex) *Level {
 	return &Level{
-		Title: i18n.T("launcher-picker-bookmarks"), Placeholder: i18n.T("launcher-placeholder-filter"),
+		Title: shelllocale.T("launcher-picker-bookmarks"), Placeholder: shelllocale.T("launcher-placeholder-filter"),
 		Providers: []Provider{&Bookmarks{browserRows{env: env, index: index, flat: true}}},
 	}
 }
@@ -703,7 +703,7 @@ func bookmarksLevel(env Env, index *BrowserIndex) *Level {
 // visitedLevel lists the visited pages, most visited first.
 func visitedLevel(env Env, index *BrowserIndex) *Level {
 	return &Level{
-		Title: i18n.T("launcher-picker-visited"), Placeholder: i18n.T("launcher-placeholder-filter"),
+		Title: shelllocale.T("launcher-picker-visited"), Placeholder: shelllocale.T("launcher-placeholder-filter"),
 		Providers: []Provider{&VisitedPages{env: env, index: index, flat: true}},
 	}
 }

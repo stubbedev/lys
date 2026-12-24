@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/vfstest"
 	"github.com/stubbedev/lys/lib/fileuri"
@@ -101,7 +102,7 @@ func TestOpenOnANetworkLocationAnswersAFollowedCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	waittest.Until(t, func() bool { return len(r.tells()) == 1 }, "the conflict to be told")
-	want := i18n.T("file-chooser-changed-there", i18n.Str("name", "doc.txt"), i18n.Str("server", "sftp://bob@nas/")) + "\n" + i18n.T("file-chooser-kept-here", i18n.Str("path", local))
+	want := shelllocale.T("file-chooser-changed-there", i18n.Str("name", "doc.txt"), i18n.Str("server", "sftp://bob@nas/")) + "\n" + shelllocale.T("file-chooser-kept-here", i18n.Str("path", local))
 	if told := r.tells()[0]; told != want {
 		t.Errorf("told %q, want %q", told, want)
 	}
@@ -121,7 +122,7 @@ func TestARemoteFileNotFetchedKeepsTheDialog(t *testing.T) {
 	r.pick(t, "doc.txt")
 	r.click(t, "Open")
 	pending(t, got)
-	if text, shown := r.notice(t); !shown || text != i18n.T("file-chooser-fetch-failed", i18n.Str("name", "doc.txt")) {
+	if text, shown := r.notice(t); !shown || text != shelllocale.T("file-chooser-fetch-failed", i18n.Str("name", "doc.txt")) {
 		t.Errorf("the notice says %q, shown %v", text, shown)
 	}
 	r.click(t, "Cancel")
@@ -135,7 +136,7 @@ func TestARemoteFileNotFetchedKeepsTheDialog(t *testing.T) {
 	r.share()
 	r.click(t, r.c.mode.confirmLabel())
 	pending(t, got)
-	if text, _ := r.notice(t); text != i18n.T("file-chooser-remote-folder") {
+	if text, _ := r.notice(t); text != shelllocale.T("file-chooser-remote-folder") {
 		t.Errorf("picking a remote folder says %q", text)
 	}
 }

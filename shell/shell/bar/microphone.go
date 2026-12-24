@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -56,7 +56,7 @@ func microphoneFaceOf(cfg config.MicrophoneConfig, r microphoneRead) microphoneF
 		key string
 	}{{f.micCapturing, "bar-microphone-capture-mic"}, {f.cameraShown, "bar-microphone-capture-camera"}, {f.screenShown, "bar-microphone-capture-screen"}} {
 		if c.on {
-			state = append(state, i18n.T(c.key))
+			state = append(state, shelllocale.T(c.key))
 		}
 	}
 	f.description = strings.Join(state, ", ")

@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
@@ -419,7 +419,7 @@ func TestBitwardenLoginRefused(t *testing.T) {
 	typeText(view.ctx, view.password.entry, "nope")
 	onHeadlessLoop(view.ctx.loop, func() struct{} { view.loginForm.Submit(); return struct{}{} })
 	waitIdle(t, view)
-	if page(view) != bwPageLogin || view.errLabel.Text() != i18n.T("dropdown-bitwarden-error-credentials") || !view.errLabel.Visible() {
+	if page(view) != bwPageLogin || view.errLabel.Text() != shelllocale.T("dropdown-bitwarden-error-credentials") || !view.errLabel.Visible() {
 		t.Errorf("page %s, error %q", page(view), view.errLabel.Text())
 	}
 }
@@ -530,7 +530,7 @@ func TestBitwardenReprompt(t *testing.T) {
 	typeText(view.ctx, view.repromptPw.entry, "wrong")
 	onHeadlessLoop(view.ctx.loop, func() struct{} { view.confirmReprompt(); return struct{}{} })
 	waitIdle(t, view)
-	if len(*copies) != 1 || page(view) != bwPageReprompt || view.errLabel.Text() != i18n.T("dropdown-bitwarden-error-wrong-password") {
+	if len(*copies) != 1 || page(view) != bwPageReprompt || view.errLabel.Text() != shelllocale.T("dropdown-bitwarden-error-wrong-password") {
 		t.Fatalf("wrong password: %d copies, page %s, error %q", len(*copies), page(view), view.errLabel.Text())
 	}
 	typeText(view.ctx, view.repromptPw.entry, "hunter2")
@@ -892,11 +892,11 @@ func TestBitwardenSyncNotifies(t *testing.T) {
 	var notes []string
 	h.notify = func(summary, body string) { notes = append(notes, summary+": "+body) }
 	h.reportSync(vault.ErrUnreachable)
-	if len(notes) != 1 || notes[0] != i18n.T("dropdown-bitwarden-notify-sync-failed")+": "+i18n.T("dropdown-bitwarden-error-network") {
+	if len(notes) != 1 || notes[0] != shelllocale.T("dropdown-bitwarden-notify-sync-failed")+": "+shelllocale.T("dropdown-bitwarden-error-network") {
 		t.Fatalf("a failure notified %q", notes)
 	}
 	h.reportSync(fmt.Errorf("refresh: %w", vault.ErrLoginRequired))
-	if len(notes) != 2 || !strings.HasPrefix(notes[1], i18n.T("dropdown-bitwarden-notify-logged-out")) {
+	if len(notes) != 2 || !strings.HasPrefix(notes[1], shelllocale.T("dropdown-bitwarden-notify-logged-out")) {
 		t.Errorf("a forced logout = %q", notes)
 	}
 }
@@ -973,8 +973,8 @@ func TestBitwardenLogoutRunsOnlyWhenAccepted(t *testing.T) {
 	view, _ := bitwardenTestView(t, v, config.Defaults())
 	alerts := &fakeAlert{}
 	onHeadlessLoop(view.ctx.loop, func() struct{} { view.ctx.Alert = alerts.ask; view.logoutBtn.OnClick(); return struct{}{} })
-	if len(alerts.specs) != 1 || alerts.specs[0].message != i18n.T("dropdown-bitwarden-logout-confirm") ||
-		alerts.specs[0].accept != i18n.T("dropdown-bitwarden-logout") || alerts.specs[0].cancel != i18n.T("dropdown-bitwarden-cancel") {
+	if len(alerts.specs) != 1 || alerts.specs[0].message != shelllocale.T("dropdown-bitwarden-logout-confirm") ||
+		alerts.specs[0].accept != shelllocale.T("dropdown-bitwarden-logout") || alerts.specs[0].cancel != shelllocale.T("dropdown-bitwarden-cancel") {
 		t.Fatalf("alerts = %+v, want the logout question", alerts.specs)
 	}
 	onHeadlessLoop(view.ctx.loop, func() struct{} { alerts.answers[0](false); return struct{}{} })

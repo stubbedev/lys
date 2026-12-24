@@ -4,7 +4,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -88,7 +88,7 @@ func NewChrome(font render.Font, variants widget.VariantFunc, cfg *config.Config
 type FooterHint struct{ Key, Does string }
 
 // CloseHint is the footer's way out of a level.
-func CloseHint() FooterHint { return FooterHint{"Esc", i18n.T("launcher-footer-close")} }
+func CloseHint() FooterHint { return FooterHint{"Esc", shelllocale.T("launcher-footer-close")} }
 
 // ShowHints writes the footer's hints.
 func (c *Chrome) ShowHints(hints ...FooterHint) {

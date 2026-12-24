@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/settingslocale"
 )
 
 // scopeLead starts a query that names a scope: `/apps firefox`.
@@ -168,5 +168,5 @@ func (st *levelState) minQuery(c *corpus) int {
 
 // SourceTitle is a source's name as the settings list it.
 func SourceTitle(source config.LauncherSearchProvider) string {
-	return i18n.Settings().Get(config.EnumLabelKey(reflect.TypeFor[config.LauncherSearchProvider]().Name(), string(source)))
+	return settingslocale.Desktop().Get(config.EnumLabelKey(reflect.TypeFor[config.LauncherSearchProvider]().Name(), string(source)))
 }

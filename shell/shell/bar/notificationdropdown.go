@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
@@ -91,23 +92,23 @@ func notificationDropdown(ctx ModuleContext) widget.Widget {
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "notification-dropdown")
 
-	clearLabel := widget.NewLabel(widget.TextFace{Font: font, Px: px}, i18n.T("notification-dropdown-clear-all"), 0)
+	clearLabel := widget.NewLabel(widget.TextFace{Font: font, Px: px}, shelllocale.T("notification-dropdown-clear-all"), 0)
 	v.clearAll = dropdownButton(clearLabel, v.dismissAll, "notification-dropdown-clear-all", css.Ghost, css.Small)
-	header, headerIcon := dropdownHeaderIcon(font, symbolic.Bell, i18n.T("notification-dropdown-title"), v.clearAll)
+	header, headerIcon := dropdownHeaderIcon(font, symbolic.Bell, shelllocale.T("notification-dropdown-title"), v.clearAll)
 	v.headerIcon = headerIcon
 	v.Append(header, false)
 
 	dndCard, dndGroup := itemCard()
 	dndCard.AddClass("notification-dropdown-dnd-row")
-	dnd := widget.NewItem(font, i18n.T("notification-dropdown-dnd-label"), "")
+	dnd := widget.NewItem(font, shelllocale.T("notification-dropdown-dnd-label"), "")
 	v.dndItem = dnd
 	dnd.SetSmall(true)
-	v.dnd = namedSwitch(i18n.T("notification-dropdown-dnd-label"), false)
+	v.dnd = namedSwitch(shelllocale.T("notification-dropdown-dnd-label"), false)
 	v.dnd.OnChanged = v.dndToggled
 	dnd.AddAction(v.dnd)
 	dndGroup.Append(dnd)
 
-	empty, emptyIcon := widgets.EmptyStateIcon(widget.TextFace{Font: font, Px: px}, symbolic.Bell, i18n.T("notification-dropdown-empty-title"), i18n.T("notification-dropdown-empty-description"))
+	empty, emptyIcon := widgets.EmptyStateIcon(widget.TextFace{Font: font, Px: px}, symbolic.Bell, shelllocale.T("notification-dropdown-empty-title"), shelllocale.T("notification-dropdown-empty-description"))
 	v.emptyIcon = emptyIcon
 	v.empty = empty
 	v.list = widget.NewBox(widget.Column, widget.Current().Spacing, 0)
@@ -115,10 +116,10 @@ func notificationDropdown(ctx ModuleContext) widget.Widget {
 	scroll := dropdownScroll(v.list, "notification-dropdown-scroll")
 	v.scroll = scroll
 	scroll.WatchRange(v.scrolled)
-	v.failed = widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.Bell, i18n.T("notification-dropdown-error-title"), i18n.T("notification-dropdown-error-description"))
+	v.failed = widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.Bell, shelllocale.T("notification-dropdown-error-title"), shelllocale.T("notification-dropdown-error-description"))
 	v.failed.AddClass("notification-dropdown-error")
 	v.failed.SetVisible(false)
-	v.readAlert = widget.NewAlert(font, i18n.T("notification-dropdown-error-title"), "")
+	v.readAlert = widget.NewAlert(font, shelllocale.T("notification-dropdown-error-title"), "")
 	v.readAlert.SetIcon(widget.NewThemeIcon(symbolic.Info, itemIconPx))
 	v.readAlert.AddClass("notification-dropdown-read-alert")
 	v.readAlert.SetVisible(false)
@@ -416,7 +417,7 @@ func newNotifGroup(v *notificationView, data notifyui.Group) *notifGroup {
 
 	appName := data.Key
 	if appName == "" {
-		appName = i18n.T("notification-dropdown-unknown-app")
+		appName = shelllocale.T("notification-dropdown-unknown-app")
 	}
 	// The whole header is the click target; its actions (the clear
 	// button) keep their own clicks.
@@ -431,7 +432,7 @@ func newNotifGroup(v *notificationView, data notifyui.Group) *notifGroup {
 	g.count.SetVariant(widget.BadgeSecondary)
 	g.count.AddClass("notification-dropdown-group-count")
 	g.head.AddAction(g.count)
-	clear := widget.MenuItem{Label: i18n.T("notification-dropdown-group-clear"), OnClick: g.clear}
+	clear := widget.MenuItem{Label: shelllocale.T("notification-dropdown-group-clear"), OnClick: g.clear}
 	clearLabel := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, clear.Label, 0)
 	g.head.AddAction(dropdownButton(clearLabel, clear.OnClick, "notification-dropdown-group-clear", css.Ghost, css.Small))
 	g.chevron = widget.NewThemeIcon(symbolic.ChevronUp, itemIconPx)
@@ -509,7 +510,7 @@ func (g *notifGroup) sync() {
 	} else {
 		g.chevron.SetThemeName(symbolic.ChevronDown)
 	}
-	g.moreLabel.SetText(i18n.T("notification-dropdown-group-more", i18n.Int("count", int64(g.overflow))))
+	g.moreLabel.SetText(shelllocale.T("notification-dropdown-group-more", i18n.Int("count", int64(g.overflow))))
 	g.moreRow.SetVisible(g.overflow > 0)
 }
 
@@ -603,7 +604,7 @@ func newNotifItem(v *notificationView, n *notifications.Notification) *notifItem
 		it.look = look.OnClick
 	}
 	id := n.ID
-	commands := notifyui.Commands{Open: it.invokeDefault, Action: it.invoke, Look: it.look, Dismiss: func() { v.dismiss(id) }, DismissLabel: i18n.T("notification-dropdown-item-dismiss")}
+	commands := notifyui.Commands{Open: it.invokeDefault, Action: it.invoke, Look: it.look, Dismiss: func() { v.dismiss(id) }, DismissLabel: shelllocale.T("notification-dropdown-item-dismiss")}
 	it.main.AddAction(ghostIconButton(widget.NewThemeIcon(symbolic.Close, itemIconPx), commands.DismissLabel, commands.Dismiss, "notification-dropdown-item-dismiss"))
 	content := widget.NewBox(widget.Column, 0, 0)
 	it.Append(widget.NewContextMenuFunc(v.font, content, func() []widget.MenuItem { return notifyui.Menu(it.n, commands) }), false)

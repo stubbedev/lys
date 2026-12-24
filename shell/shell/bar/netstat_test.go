@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 )
 
@@ -51,7 +51,7 @@ func TestNetstatAutoRatesAreTheShellLocalesByteSizePerSecond(t *testing.T) {
 		if got != c.want+"|"+c.want {
 			t.Errorf("%d B/s = %q, want en-US's %q both ways", c.perSec, got, c.want)
 		}
-		if formatted := i18n.Shell().ByteSize(c.perSec) + "/s"; got != formatted+"|"+formatted {
+		if formatted := shelllocale.Desktop().ByteSize(c.perSec) + "/s"; got != formatted+"|"+formatted {
 			t.Errorf("%d B/s = %q, want the shell formatter's %q", c.perSec, got, formatted)
 		}
 	}

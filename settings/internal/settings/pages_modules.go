@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
@@ -225,7 +225,7 @@ func bitwardenPage(*config.Config) pageSpec {
 	return barItemPage(config.ModuleBitwarden, pageSpec{navKey: "settings-nav-bitwarden", icon: symbolic.ShieldCheck, header: "settings-page-bitwarden"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}},
-			{title: "settings-section-bitwarden-account", preview: newVaultAccount, rows: []rowSpec{field(m + ".server"), field(m+".email", hinted(func() string { return i18n.T("dropdown-bitwarden-email-placeholder") }))}},
+			{title: "settings-section-bitwarden-account", preview: newVaultAccount, rows: []rowSpec{field(m + ".server"), field(m+".email", hinted(func() string { return shelllocale.T("dropdown-bitwarden-email-placeholder") }))}},
 			{title: "settings-section-bitwarden-security", rows: []rowSpec{
 				field(m + ".lock-with-session"),
 				field(m + ".unlock-with-session"),

@@ -2,7 +2,7 @@ package settings
 
 import (
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/lib/fdnotify"
@@ -40,7 +40,7 @@ func mailNotificationContent(m config.MailConfig) notifyview.Content {
 		icon = m.Accounts[0].ResolvedIcon()
 	}
 	return notifyview.Content{
-		App:     i18n.Shell().Get("notification-source-mail"),
+		App:     shelllocale.Desktop().Get("notification-source-mail"),
 		Icon:    notifyview.Icon{Name: icon},
 		Urgency: fdnotify.UrgencyNormal,
 		Summary: jinja.ReplaceVars(m.NotifySummary, config.PlaceholderSamples(mailSummaryPath)),

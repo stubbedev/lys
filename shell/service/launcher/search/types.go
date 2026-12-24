@@ -11,7 +11,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -112,7 +112,7 @@ func (s Section) Title() string {
 	sectionTitlesOnce.Do(func() {
 		for i, key := range sectionKeys {
 			if key != "" {
-				sectionTitles[i] = i18n.T(key)
+				sectionTitles[i] = shelllocale.T(key)
 			}
 		}
 	})

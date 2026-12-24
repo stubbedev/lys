@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/lib/fdtest"
@@ -701,7 +702,7 @@ func TestScriptArgumentsStayData(t *testing.T) {
 	}, "the refusal")
 
 	e.Submit("; rm -rf $HOME")
-	waittest.Until(t, func() bool { return slices.Contains(titles(s.last()), i18n.T("launcher-action-run")) }, "the form, complete")
+	waittest.Until(t, func() bool { return slices.Contains(titles(s.last()), shelllocale.T("launcher-action-run")) }, "the form, complete")
 	e.Activate("form-run", 0)
 	waittest.Until(t, func() bool {
 		s.mu.Lock()
@@ -840,7 +841,7 @@ func TestSystemRunsTheBuiltinsInProcess(t *testing.T) {
 	}
 	refusal = errors.New("access denied")
 	out, ok := sys.Actions(entries[lock])[0].Run(context.Background()).(Failed)
-	if !ok || !errors.Is(out.Err, refusal) || out.Summary != i18n.T("launcher-failed", i18n.Str("what", entries[lock].Title)) {
+	if !ok || !errors.Is(out.Err, refusal) || out.Summary != shelllocale.T("launcher-failed", i18n.Str("what", entries[lock].Title)) {
 		t.Errorf("a refused lock answered %#v", out)
 	}
 	if len(spawned) != 0 {
@@ -933,7 +934,7 @@ func TestAModesPasteEndsThePanelWithAPaste(t *testing.T) {
 // What a panel level cannot do fails out loud instead of being dropped.
 func TestAModesAnswerAPanelLevelCannotDoFails(t *testing.T) {
 	o, ok := modeOutcome(&scriptedMode{}, "Vault", launcher.ActionSwitchMode{Name: "drun"}).(Failed)
-	if !ok || o.Summary != i18n.T("launcher-failed", i18n.Str("what", "Vault")) || o.Err == nil || !strings.Contains(o.Err.Error(), "ActionSwitchMode") {
+	if !ok || o.Summary != shelllocale.T("launcher-failed", i18n.Str("what", "Vault")) || o.Err == nil || !strings.Contains(o.Err.Error(), "ActionSwitchMode") {
 		t.Errorf("a switch of mode became %#v", o)
 	}
 }

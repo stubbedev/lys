@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -67,7 +68,9 @@ type clipboardRow struct {
 
 // NewClipboard builds the mode; a nil history is a compositor without
 // data-control, which the mode says rather than looking empty.
-func NewClipboard(history ClipboardHistory) *Clipboard { return newClipboardIn(i18n.Shell(), history) }
+func NewClipboard(history ClipboardHistory) *Clipboard {
+	return newClipboardIn(shelllocale.Desktop(), history)
+}
 
 // newClipboardIn builds the mode speaking l's language.
 func newClipboardIn(l *i18n.Loader, history ClipboardHistory) *Clipboard {
@@ -176,7 +179,7 @@ func (c *Clipboard) RowActions(index uint32) []launcher.RowAction {
 // gone says the row's entry left the history before it could be put
 // back.
 func (c *Clipboard) gone(row clipboardRow) launcher.Action {
-	return failed(c.state(), i18n.T("launcher-clipboard-gone"), fmt.Errorf("clipboard entry %d: %w", row.id, clipboard.ErrEntryGone))
+	return failed(c.state(), shelllocale.T("launcher-clipboard-gone"), fmt.Errorf("clipboard entry %d: %w", row.id, clipboard.ErrEntryGone))
 }
 
 // AllowsCustom is false.
@@ -330,8 +333,8 @@ func entryLoader(history ClipboardHistory, e clipboard.Entry) func() ([]byte, er
 // entryFacts are e's type and size.
 func entryFacts(e clipboard.Entry) []launcher.PreviewFact {
 	return []launcher.PreviewFact{
-		{Label: i18n.T("launcher-preview-type"), Value: e.Mime},
-		{Label: i18n.T("launcher-preview-size"), Value: i18n.Shell().ByteSize(intconv.Clamp[uint64](e.Size()))},
+		{Label: shelllocale.T("launcher-preview-type"), Value: e.Mime},
+		{Label: shelllocale.T("launcher-preview-size"), Value: shelllocale.Desktop().ByteSize(intconv.Clamp[uint64](e.Size()))},
 	}
 }
 
@@ -345,11 +348,11 @@ func UnpinFailure(err error) string { return pinFailure(err, "launcher-clipboard
 func pinFailure(err error, key string) string {
 	switch {
 	case errors.Is(err, clipboard.ErrPinnedFull):
-		return i18n.T("launcher-clipboard-pinned-full")
+		return shelllocale.T("launcher-clipboard-pinned-full")
 	case errors.Is(err, clipboard.ErrEntryGone):
-		return i18n.T("launcher-clipboard-gone")
+		return shelllocale.T("launcher-clipboard-gone")
 	}
-	return i18n.T(key)
+	return shelllocale.T(key)
 }
 
 // togglePin pins the row's entry, or unpins a pinned one; a refusal

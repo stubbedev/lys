@@ -16,7 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/lib/capture"
@@ -274,7 +274,7 @@ func TestHostRegionCapture(t *testing.T) {
 	if b := img.Bounds(); b.Dx() != 40 || b.Dy() != 20 {
 		t.Fatalf("saved %v, want the 2x-scaled 40x20 crop", b)
 	}
-	if *copies != 1 || len(*notified) != 1 || plain((*notified)[0]) != plain(Notice{Summary: i18n.T("screenshot-saved"), Body: path, Icon: path}) {
+	if *copies != 1 || len(*notified) != 1 || plain((*notified)[0]) != plain(Notice{Summary: shelllocale.T("screenshot-saved"), Body: path, Icon: path}) {
 		t.Fatalf("copies %d notified %v", *copies, *notified)
 	}
 }
@@ -290,8 +290,8 @@ func TestHostReportsAFailedCopyInTheNotification(t *testing.T) {
 		t.Fatalf("a failed copy lost the saved file: %v", err)
 	}
 	want := Notice{
-		Summary: i18n.T("screenshot-saved"),
-		Body:    path + "\n" + i18n.T("screenshot-not-copied"),
+		Summary: shelllocale.T("screenshot-saved"),
+		Body:    path + "\n" + shelllocale.T("screenshot-not-copied"),
 		Icon:    path,
 	}
 	if len(*notified) != 1 || plain((*notified)[0]) != plain(want) {

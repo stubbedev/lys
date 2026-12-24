@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -138,9 +139,9 @@ func headerLabel(ev Event) string {
 		return ev.label
 	}
 	if ev.active {
-		return i18n.T("osd-toggle-on", i18n.Str("label", ev.label))
+		return shelllocale.T("osd-toggle-on", i18n.Str("label", ev.label))
 	}
-	return i18n.T("osd-toggle-off", i18n.Str("label", ev.label))
+	return shelllocale.T("osd-toggle-off", i18n.Str("label", ev.label))
 }
 
 func valueText(ev Event) string {

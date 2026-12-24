@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/ui/menutest"
@@ -35,21 +35,21 @@ func TestNotificationDropdownItemContextMenu(t *testing.T) {
 		mailMenu = menutest.RightClick(t, v, mail.main, notifDropdownSize)
 		headerMenu = menutest.RightClick(t, v, findByClass(v, "dropdown-header").(widget.Boundser), notifDropdownSize)
 	})
-	dismiss := i18n.T("notification-dropdown-item-dismiss")
-	want := []string{i18n.T("notification-open"), "Reply", i18n.T("notification-look"), "", dismiss}
+	dismiss := shelllocale.T("notification-dropdown-item-dismiss")
+	want := []string{shelllocale.T("notification-open"), "Reply", shelllocale.T("notification-look"), "", dismiss}
 	if got := menutest.Labels(chatMenu); !slices.Equal(got, want) {
 		t.Fatalf("the chat menu = %q, want %q", got, want)
 	}
 	if got := menutest.Labels(chatKeyMenu); !slices.Equal(got, want) {
 		t.Errorf("the Menu key opened %q, want %q", got, want)
 	}
-	if menutest.Entry(t, chatMenu, i18n.T("notification-look")).Enabled() {
+	if menutest.Entry(t, chatMenu, shelllocale.T("notification-look")).Enabled() {
 		t.Error("Quick Look is enabled for a notification attaching nothing")
 	}
-	if !menutest.Entry(t, chatMenu, i18n.T("notification-open")).Enabled() {
+	if !menutest.Entry(t, chatMenu, shelllocale.T("notification-open")).Enabled() {
 		t.Error("Open is disabled for a notification with a default action")
 	}
-	if menutest.Entry(t, mailMenu, i18n.T("notification-open")).Enabled() {
+	if menutest.Entry(t, mailMenu, shelllocale.T("notification-open")).Enabled() {
 		t.Error("Open is enabled for a notification without a default action")
 	}
 	if headerMenu != nil {
@@ -78,7 +78,7 @@ func TestNotificationDropdownGroupContextMenu(t *testing.T) {
 	v := openView(t, ctx, notificationDropdown).(*notificationView)
 	var items []widget.MenuItem
 	doOnLoopOf(ctx, func() { items = menutest.RightClick(t, v, v.groups[0].head, notifDropdownSize) })
-	clear := i18n.T("notification-dropdown-group-clear")
+	clear := shelllocale.T("notification-dropdown-group-clear")
 	if got := menutest.Labels(items); !slices.Equal(got, []string{clear}) {
 		t.Fatalf("the group menu = %q", got)
 	}

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
 	"github.com/stubbedev/lys/ui/menutest"
@@ -41,11 +41,11 @@ func TestTheClipboardRowsMenuOffersItsActionsAndRunsThem(t *testing.T) {
 	h.pointAt(0)
 	h.key("Down")
 	items, _ := h.menuKey("Menu")
-	want := []string{i18n.T("launcher-action-paste"), i18n.T("launcher-action-copy"), i18n.T("launcher-action-pin"), i18n.T("launcher-action-forget"), i18n.T("launcher-action-clear-unpinned")}
+	want := []string{shelllocale.T("launcher-action-paste"), shelllocale.T("launcher-action-copy"), shelllocale.T("launcher-action-pin"), shelllocale.T("launcher-action-forget"), shelllocale.T("launcher-action-clear-unpinned")}
 	if got := menutest.Labels(items); !slices.Equal(got, want) {
 		t.Fatalf("the row's menu is %q, want %q", got, want)
 	}
-	menutest.Choose(t, items, i18n.T("launcher-action-copy"))
+	menutest.Choose(t, items, shelllocale.T("launcher-action-copy"))
 	h.frame(reply)
 	snap := clip.history.Entries()
 	defer snap.Release()
@@ -60,13 +60,13 @@ func TestARightClickedRowOpensItsMenuWhereItWasClicked(t *testing.T) {
 	h.until("the rows", func() bool { return h.s.model.len() == 3 })
 	r, p := h.pointAt(1)
 	items := h.rightClick(r, p)
-	if got := menutest.Labels(items); !slices.Equal(got, []string{i18n.T("launcher-action-choose")}) {
+	if got := menutest.Labels(items); !slices.Equal(got, []string{shelllocale.T("launcher-action-choose")}) {
 		t.Fatalf("the row's menu is %q, want Choose", got)
 	}
 	if h.s.sel != 1 {
 		t.Errorf("the right click left row %d selected, want the row it opened on", h.s.sel)
 	}
-	menutest.Choose(t, items, i18n.T("launcher-action-choose"))
+	menutest.Choose(t, items, shelllocale.T("launcher-action-choose"))
 	if f := h.frame(reply); len(f.Selected) != 1 || f.Selected[0].Text != "beta" {
 		t.Errorf("Choose answered %+v, want beta", f)
 	}
@@ -81,10 +81,10 @@ func TestTheMenuKeysOpenTheSelectedRowsMenu(t *testing.T) {
 			h.pointAt(0)
 			h.key("Down")
 			items, took := h.menuKey(key)
-			if !took || !slices.Equal(menutest.Labels(items), []string{i18n.T("launcher-action-choose")}) {
+			if !took || !slices.Equal(menutest.Labels(items), []string{shelllocale.T("launcher-action-choose")}) {
 				t.Fatalf("%s took the key %v and opened %q, want the selected row's Choose", key, took, menutest.Labels(items))
 			}
-			menutest.Choose(t, items, i18n.T("launcher-action-choose"))
+			menutest.Choose(t, items, shelllocale.T("launcher-action-choose"))
 			if f := h.frame(reply); len(f.Selected) != 1 || f.Selected[0].Text != "beta" {
 				t.Errorf("Choose answered %+v, want beta", f)
 			}
@@ -179,7 +179,7 @@ func TestARowChosenFromItsMenuFiresTheAcceptHookExactlyAsItsKeyDoes(t *testing.T
 			keyed.key(tc.key)
 			chosen, _ := session()
 			items, _ := chosen.menuKey("Menu")
-			menutest.Choose(t, items, i18n.T(tc.entry))
+			menutest.Choose(t, items, shelllocale.T(tc.entry))
 			var want []string
 			if tc.accepts {
 				want = []string{accepted + ":" + row}
@@ -188,7 +188,7 @@ func TestARowChosenFromItsMenuFiresTheAcceptHookExactlyAsItsKeyDoes(t *testing.T
 				t.Errorf("%s fired %q, want %q", tc.key, keyed.hooks, want)
 			}
 			if !slices.Equal(chosen.hooks, keyed.hooks) {
-				t.Errorf("choosing %s fired %q, want %q as %s does", i18n.T(tc.entry), chosen.hooks, keyed.hooks, tc.key)
+				t.Errorf("choosing %s fired %q, want %q as %s does", shelllocale.T(tc.entry), chosen.hooks, keyed.hooks, tc.key)
 			}
 		})
 	}

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/mpris"
@@ -122,7 +122,7 @@ func TestControlCenterShowsEverySectionWhileItsDeviceIsThere(t *testing.T) {
 	if got := controlCenterSections(v); !slices.Equal(got, want) {
 		t.Fatalf("sections = %v, want %v", got, want)
 	}
-	for _, title := range []string{i18n.T("dropdown-dashboard-bluetooth"), i18n.T("dropdown-dashboard-airplane"), i18n.T("dropdown-dashboard-dnd")} {
+	for _, title := range []string{shelllocale.T("dropdown-dashboard-bluetooth"), shelllocale.T("dropdown-dashboard-airplane"), shelllocale.T("dropdown-dashboard-dnd")} {
 		if controlTileTitled(v, title) == nil {
 			t.Errorf("no %s tile", title)
 		}
@@ -158,7 +158,7 @@ func TestControlCenterHidesWhatHasNoDevice(t *testing.T) {
 	if got, want := controlCenterSections(v), []string{"sound"}; !slices.Equal(got, want) {
 		t.Errorf("sections without devices = %v, want only %v", got, want)
 	}
-	for _, title := range []string{i18n.T("dropdown-dashboard-bluetooth"), i18n.T("dropdown-dashboard-airplane"), i18n.T("dropdown-dashboard-dnd")} {
+	for _, title := range []string{shelllocale.T("dropdown-dashboard-bluetooth"), shelllocale.T("dropdown-dashboard-airplane"), shelllocale.T("dropdown-dashboard-dnd")} {
 		if controlTileTitled(v, title) != nil {
 			t.Errorf("the %s tile shows without its device", title)
 		}
@@ -170,7 +170,7 @@ func TestControlCenterHidesWhatHasNoDevice(t *testing.T) {
 	}
 	if desc := onHeadlessLoop(v.ctx.loop, func() string {
 		return findByClass(findByClass(v.main, "control-center-sound"), "control-section-title").(*widget.Item).Description()
-	}); desc != i18n.T("dropdown-dashboard-no-device") {
+	}); desc != shelllocale.T("dropdown-dashboard-no-device") {
 		t.Errorf("sound without an output says %q, want the no-device text", desc)
 	}
 
@@ -178,7 +178,7 @@ func TestControlCenterHidesWhatHasNoDevice(t *testing.T) {
 	ctx.Bluetooth = newFakeBluetooth(bluetooth.State{Available: false})
 	ctx.Brightness = backlighttest.NewSource()
 	v = openControlCenter(t, ctx, laptopRadios())
-	if controlTileTitled(v, i18n.T("dropdown-dashboard-bluetooth")) != nil {
+	if controlTileTitled(v, shelllocale.T("dropdown-dashboard-bluetooth")) != nil {
 		t.Error("the Bluetooth tile shows while BlueZ has no adapter")
 	}
 	if slices.Contains(controlCenterSections(v), "brightness") {
@@ -192,7 +192,7 @@ func TestControlCenterTilesDriveTheirServices(t *testing.T) {
 	radios := laptopRadios()
 	v := openControlCenter(t, ctx, radios)
 
-	btTile := controlTileTitled(v, i18n.T("dropdown-dashboard-bluetooth"))
+	btTile := controlTileTitled(v, shelllocale.T("dropdown-dashboard-bluetooth"))
 	click(ctx.loop, tileButton(t, btTile, "control-tile-toggle"))
 	waitHeadless(t, ctx.loop, "Bluetooth switched on", func() bool { return slices.Equal(bt.Calls(), []string{"enable"}) })
 	waitHeadless(t, ctx.loop, "the Bluetooth toggle free after its write", tileButton(t, btTile, "control-tile-toggle").Enabled)
@@ -207,13 +207,13 @@ func TestControlCenterTilesDriveTheirServices(t *testing.T) {
 	click(ctx.loop, tileButton(t, btTile, "control-tile-toggle"))
 	waitHeadless(t, ctx.loop, "Bluetooth switched off", func() bool { return slices.Equal(bt.Calls(), []string{"enable", "disable"}) })
 
-	dnd := controlTileTitled(v, i18n.T("dropdown-dashboard-dnd"))
+	dnd := controlTileTitled(v, shelllocale.T("dropdown-dashboard-dnd"))
 	click(ctx.loop, tileButton(t, dnd, "control-tile-body"))
 	if !ctx.Notifications.DND() {
 		t.Error("the Do Not Disturb tile did not turn it on")
 	}
 
-	airplane := controlTileTitled(v, i18n.T("dropdown-dashboard-airplane"))
+	airplane := controlTileTitled(v, shelllocale.T("dropdown-dashboard-airplane"))
 	click(ctx.loop, tileButton(t, airplane, "control-tile-body"))
 	waitHeadless(t, ctx.loop, "airplane mode on", func() bool { return airplane.HasClass("active") })
 	if got := radios.writes(); !slices.Equal(got, []bool{true}) {
@@ -241,23 +241,23 @@ func TestTheNetworkTileShowsTheLinkInUse(t *testing.T) {
 	wifi := &panelSwitch{labelID: "dropdown-dashboard-wifi", offIcon: "off", onIcon: "on", has: true, on: true}
 	wifiUp := network.Snapshot{HasWifi: true, WifiEnabled: true, Wifi: network.StatusConnected, WifiSSID: "home", WifiStrength: 90, Primary: network.ConnectionWifi}
 	face := networkTileFace(cfg, panelReadings{network: wifiUp, networkOK: true}, wifi)
-	if !face.shown || !face.active || face.title != i18n.T("dropdown-dashboard-wifi") || face.state != "home" {
+	if !face.shown || !face.active || face.title != shelllocale.T("dropdown-dashboard-wifi") || face.state != "home" {
 		t.Errorf("wifi in use: %+v, want the active Wi-Fi tile naming home", face)
 	}
 	wired := wifiUp
 	wired.HasWired, wired.Wired, wired.Primary = true, network.StatusConnected, network.ConnectionWired
 	face = networkTileFace(cfg, panelReadings{network: wired, networkOK: true}, wifi)
-	if !face.shown || !face.active || face.title != i18n.T("dropdown-dashboard-network-ethernet") || face.state != i18n.T("bar-network-wired") {
+	if !face.shown || !face.active || face.title != shelllocale.T("dropdown-dashboard-network-ethernet") || face.state != shelllocale.T("bar-network-wired") {
 		t.Errorf("wired in use: %+v, want the Ethernet tile", face)
 	}
 	wifi.on = false
 	face = networkTileFace(cfg, panelReadings{network: network.Snapshot{HasWifi: true, HasWired: true, Primary: network.ConnectionWifi}, networkOK: true}, wifi)
-	if !face.shown || face.active || face.title != i18n.T("dropdown-dashboard-wifi") || face.state != i18n.T("dropdown-control-center-off") {
+	if !face.shown || face.active || face.title != shelllocale.T("dropdown-dashboard-wifi") || face.state != shelllocale.T("dropdown-control-center-off") {
 		t.Errorf("wifi off beside idle wired: %+v, want the inactive Wi-Fi tile saying off", face)
 	}
 	wifi.has = false
 	face = networkTileFace(cfg, panelReadings{network: network.Snapshot{HasWired: true, Wired: network.StatusDisconnected}, networkOK: true}, wifi)
-	if !face.shown || face.active || face.title != i18n.T("dropdown-dashboard-network-ethernet") {
+	if !face.shown || face.active || face.title != shelllocale.T("dropdown-dashboard-network-ethernet") {
 		t.Errorf("wired alone: %+v, want the inactive Ethernet tile", face)
 	}
 	face = networkTileFace(cfg, panelReadings{}, wifi)
@@ -292,7 +292,7 @@ func TestControlCenterOpensASectionInItsPlaceAndGoesBack(t *testing.T) {
 	v := openControlCenter(t, ctx, laptopRadios())
 	page := func() string { return onHeadlessLoop(v.ctx.loop, v.pages.Visible) }
 
-	btTile := controlTileTitled(v, i18n.T("dropdown-dashboard-bluetooth"))
+	btTile := controlTileTitled(v, shelllocale.T("dropdown-dashboard-bluetooth"))
 	click(ctx.loop, tileButton(t, btTile, "control-tile-body"))
 	if page() != "bluetooth" || v.shown == nil {
 		t.Fatalf("the Bluetooth tile opened page %q, want bluetooth", page())

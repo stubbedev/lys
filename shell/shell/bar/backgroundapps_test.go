@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -203,7 +204,7 @@ func TestABackgroundAppStopIsPendingToastsAndRetries(t *testing.T) {
 	f.set(t, backgroundApp("org.gnome.Fractal", "1234", "Syncing messages"))
 	v := openView(t, ctx, backgroundAppsDropdown).(*backgroundAppsView)
 	waitHeadless(t, v.ctx.loop, "the app listed", func() bool { return slices.Contains(treetest.Labels(v), "Fractal") })
-	failed := i18n.T("dropdown-background-apps-stop-failed", i18n.Str("app", "Fractal"))
+	failed := shelllocale.T("dropdown-background-apps-stop-failed", i18n.Str("app", "Fractal"))
 	checkStopButton(t, v.ctx.loop, v, v.rebuild, "background-apps-stop", gate, shown, failed, "Fractal")
 	if got := rec.recorded(); !slices.Equal(got, []string{"1234"}) {
 		t.Errorf("stopped %q, want instance 1234 once", got)

@@ -3,7 +3,7 @@ package bar
 import (
 	"context"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/ui/widget"
@@ -42,7 +42,7 @@ func (s *panelSwitch) glyph() string { return dashboardGlyph(s.on, s.onIcon, s.o
 // tile, checked while on, pressing it as its button does while that
 // takes a press.
 func (s *panelSwitch) menuItem() widget.MenuItem {
-	return widget.MenuItem{Label: i18n.T(s.labelID), Kind: widget.ItemCheck, Checked: s.on, OnClick: s.btn.OnClick, Disabled: !widget.IsEnabled(s.btn)}
+	return widget.MenuItem{Label: shelllocale.T(s.labelID), Kind: widget.ItemCheck, Checked: s.on, OnClick: s.btn.OnClick, Disabled: !widget.IsEnabled(s.btn)}
 }
 
 // refresh reads the switch from r, whether airplane mode holds it with
@@ -74,7 +74,7 @@ func (p *livePanel) press(s *panelSwitch, failed *widget.Alert) {
 	s.btn.SetEnabled(false)
 	serviceWrite(p.ctx, write, func(err error) {
 		s.busy = false
-		reportWrite(failed, p.name, i18n.T(s.failedID), err)
+		reportWrite(failed, p.name, shelllocale.T(s.failedID), err)
 		p.refreshAll()
 	})
 }

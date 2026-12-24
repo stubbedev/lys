@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -111,9 +111,9 @@ func TestBrightnessEmptyStateIconAndDescription(t *testing.T) {
 }
 
 func TestFriendlyDeviceName(t *testing.T) {
-	internal := i18n.T("dropdown-brightness-device-internal")
-	external := i18n.T("dropdown-brightness-device-external")
-	keyboard := i18n.T("dropdown-brightness-device-keyboard")
+	internal := shelllocale.T("dropdown-brightness-device-internal")
+	external := shelllocale.T("dropdown-brightness-device-external")
+	keyboard := shelllocale.T("dropdown-brightness-device-keyboard")
 	for _, tc := range []struct {
 		raw  string
 		kind brightness.Type
@@ -141,8 +141,8 @@ func TestFriendlyDeviceName(t *testing.T) {
 }
 
 func TestDisplaysNameNamesEachKindOnceInOrder(t *testing.T) {
-	internal := i18n.T("dropdown-brightness-device-internal")
-	external := i18n.T("dropdown-brightness-device-external")
+	internal := shelllocale.T("dropdown-brightness-device-internal")
+	external := shelllocale.T("dropdown-brightness-device-external")
 	if got := displaysName([]brightness.Device{{Name: "intel_backlight", Type: brightness.TypeFirmware}}); got != internal {
 		t.Errorf("one panel = %q, want %q", got, internal)
 	}
@@ -298,7 +298,7 @@ func TestBrightnessDropdownShowsAndResumesAutomaticBrightness(t *testing.T) {
 
 	auto.set(brightness.ControlFollowing)
 	waitHeadless(t, card.ctx.loop, "the following card", func() bool {
-		return card.card.Visible() && itemText(card.item, "description") == i18n.T("dropdown-brightness-auto-following")
+		return card.card.Visible() && itemText(card.item, "description") == shelllocale.T("dropdown-brightness-auto-following")
 	})
 	if onHeadlessLoop(card.ctx.loop, card.resume.Visible) {
 		t.Error("following automatic brightness offers to resume")
@@ -306,7 +306,7 @@ func TestBrightnessDropdownShowsAndResumesAutomaticBrightness(t *testing.T) {
 
 	auto.set(brightness.ControlPaused)
 	waitHeadless(t, card.ctx.loop, "the paused card", func() bool {
-		return card.resume.Visible() && itemText(card.item, "description") == i18n.T("dropdown-brightness-auto-paused")
+		return card.resume.Visible() && itemText(card.item, "description") == shelllocale.T("dropdown-brightness-auto-paused")
 	})
 	onHeadlessLoop(card.ctx.loop, func() bool { card.resume.OnClick(); return true })
 	waitHeadless(t, card.ctx.loop, "the resume call", func() bool { return auto.resumed() == 1 })

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -251,7 +251,7 @@ func TestTheControlCenterPicksTheDefaultDevices(t *testing.T) {
 			}))
 			pickRow(t, picker, tc.current)
 			waitHeadless(t, v.ctx.loop, "the failed pick shown", v.audio.failed.Visible)
-			if title, desc := onHeadlessLoop(v.ctx.loop, v.audio.failed.Title), onHeadlessLoop(v.ctx.loop, v.audio.failed.Description); title != i18n.T("dropdown-audio-write-failed") || !strings.HasPrefix(desc, "set default device: ") {
+			if title, desc := onHeadlessLoop(v.ctx.loop, v.audio.failed.Title), onHeadlessLoop(v.ctx.loop, v.audio.failed.Description); title != shelllocale.T("dropdown-audio-write-failed") || !strings.HasPrefix(desc, "set default device: ") {
 				t.Errorf("the failed pick reads %q / %q, want the audio write failure naming the pick", title, desc)
 			}
 			if key, ok := src.defaultOf(tc.kind); !ok || key != picked {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/shell/service/brightnessipc"
 	"github.com/stubbedev/lys/shell/service/kbdlight"
@@ -79,7 +80,7 @@ func TestBrightNSetsTheFocusedOutput(t *testing.T) {
 	b := brightnessAnswer(t, f)
 	for _, q := range []string{"bright 60", "Brightness 60%", "bright  60 "} {
 		rows := queried(b, q)
-		if len(rows) != 1 || rows[0].Title != i18n.T("launcher-brightness-set", i18n.Int("percent", 60)) {
+		if len(rows) != 1 || rows[0].Title != shelllocale.T("launcher-brightness-set", i18n.Int("percent", 60)) {
 			t.Fatalf("%q: rows %+v", q, rows)
 		}
 		closes(t, b.Actions(rows[0])[0].Run(context.Background()))
@@ -93,7 +94,7 @@ func TestBrightAloneShowsTheLevelWithASliderThatSetsIt(t *testing.T) {
 	f := &fakeBrightness{output: "eDP-1", level: 42}
 	b := brightnessAnswer(t, f)
 	rows := queried(b, "bright")
-	if len(rows) != 1 || rows[0].Title != i18n.T("launcher-brightness-level", i18n.Int("percent", 42)) || rows[0].Subtitle != "eDP-1" {
+	if len(rows) != 1 || rows[0].Title != shelllocale.T("launcher-brightness-level", i18n.Int("percent", 42)) || rows[0].Subtitle != "eDP-1" {
 		t.Fatalf("rows %+v", rows)
 	}
 	level := rows[0].Preview.Level
@@ -104,7 +105,7 @@ func TestBrightAloneShowsTheLevelWithASliderThatSetsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	actions := b.Actions(rows[0])
-	if len(actions) != 2 || actions[0].Title != i18n.T("launcher-action-brighter") || actions[1].Title != i18n.T("launcher-action-dimmer") {
+	if len(actions) != 2 || actions[0].Title != shelllocale.T("launcher-action-brighter") || actions[1].Title != shelllocale.T("launcher-action-dimmer") {
 		t.Fatalf("actions %+v", actions)
 	}
 	if _, ok := actions[0].Run(context.Background()).(Reload); !ok {
@@ -119,10 +120,10 @@ func TestABrightnessOutOfRangeSaysSoAndSetsNothing(t *testing.T) {
 	f := &fakeBrightness{output: "eDP-1", level: 42}
 	b := brightnessAnswer(t, f)
 	rows := queried(b, "bright 140")
-	if len(rows) != 1 || rows[0].Title != i18n.T("launcher-brightness-range") {
+	if len(rows) != 1 || rows[0].Title != shelllocale.T("launcher-brightness-range") {
 		t.Fatalf("rows %+v", rows)
 	}
-	if o, ok := b.Actions(rows[0])[0].Run(context.Background()).(Stay); !ok || o.Message != i18n.T("launcher-brightness-range") {
+	if o, ok := b.Actions(rows[0])[0].Run(context.Background()).(Stay); !ok || o.Message != shelllocale.T("launcher-brightness-range") {
 		t.Errorf("outcome %+v", o)
 	}
 	if n, _ := f.asked(); n != 0 {
@@ -137,7 +138,7 @@ func TestAnOutputGoneSinceItWasListedSaysSo(t *testing.T) {
 		rows := queried(b, "bright")
 		f.gone = why
 		out, ok := b.Actions(rows[0])[1].Run(context.Background()).(Failed)
-		if !ok || !errors.Is(out.Err, why) || out.Summary != i18n.T("launcher-brightness-gone", i18n.Str("output", "DP-2")) {
+		if !ok || !errors.Is(out.Err, why) || out.Summary != shelllocale.T("launcher-brightness-gone", i18n.Str("output", "DP-2")) {
 			t.Errorf("%v: outcome %+v", why, out)
 		}
 	}
@@ -219,11 +220,11 @@ func TestKeyboardBacklightLevelsAreRowsWithTheCurrentMarked(t *testing.T) {
 	for _, r := range rows {
 		titles, hints = append(titles, r.Title), append(hints, r.Hint)
 	}
-	level := func(l string) string { return i18n.T("launcher-keyboard-backlight", i18n.Str("level", l)) }
-	if want := []string{level(i18n.T("launcher-keyboard-backlight-off")), level("1"), level("2")}; !slices.Equal(titles, want) {
+	level := func(l string) string { return shelllocale.T("launcher-keyboard-backlight", i18n.Str("level", l)) }
+	if want := []string{level(shelllocale.T("launcher-keyboard-backlight-off")), level("1"), level("2")}; !slices.Equal(titles, want) {
 		t.Fatalf("titles %q, want %q", titles, want)
 	}
-	if want := []string{"", i18n.T("launcher-current"), ""}; !slices.Equal(hints, want) {
+	if want := []string{"", shelllocale.T("launcher-current"), ""}; !slices.Equal(hints, want) {
 		t.Errorf("hints %q, want the 1 marked", hints)
 	}
 	closes(t, k.Actions(rows[2])[0].Run(context.Background()))
@@ -257,7 +258,7 @@ func TestAKeyboardBacklightGoneSinceItWasListedSaysSo(t *testing.T) {
 	k, rows := keyboardRows(t, f)
 	f.levels = nil
 	out, ok := k.Actions(rows[0])[0].Run(context.Background()).(Failed)
-	if !ok || !errors.Is(out.Err, kbdlight.ErrNoBacklight) || out.Summary != i18n.T("launcher-keyboard-backlight-gone") {
+	if !ok || !errors.Is(out.Err, kbdlight.ErrNoBacklight) || out.Summary != shelllocale.T("launcher-keyboard-backlight-gone") {
 		t.Errorf("outcome %+v", out)
 	}
 }
@@ -306,12 +307,12 @@ func TestTheNightLightRowTurnsItOnOrOff(t *testing.T) {
 	f := &fakeNightLight{running: true, state: NightLightState{Kelvin: 4500}}
 	n := NewNightLight(f)
 	rows := loaded(t, n)
-	if len(rows) != 1 || rows[0].Title != i18n.T("launcher-nightlight-on") || rows[0].Subtitle != i18n.T("launcher-nightlight-temperature", i18n.Int("kelvin", 4500)) {
+	if len(rows) != 1 || rows[0].Title != shelllocale.T("launcher-nightlight-on") || rows[0].Subtitle != shelllocale.T("launcher-nightlight-temperature", i18n.Int("kelvin", 4500)) {
 		t.Fatalf("rows %+v", rows)
 	}
 	closes(t, n.Actions(rows[0])[0].Run(context.Background()))
 	rows = loaded(t, n)
-	if rows[0].Title != i18n.T("launcher-nightlight-off") {
+	if rows[0].Title != shelllocale.T("launcher-nightlight-off") {
 		t.Fatalf("rows %+v", rows)
 	}
 	closes(t, n.Actions(rows[0])[0].Run(context.Background()))
@@ -326,7 +327,7 @@ func TestNightKSetsTheTemperatureAndTurnsItOn(t *testing.T) {
 	loaded(t, n)
 	for _, q := range []string{"night 4000k", "Night 4000K", "night 4000"} {
 		rows := n.Answer(q)
-		if len(rows) != 1 || rows[0].Title != i18n.T("launcher-nightlight-set", i18n.Int("kelvin", 4000)) {
+		if len(rows) != 1 || rows[0].Title != shelllocale.T("launcher-nightlight-set", i18n.Int("kelvin", 4000)) {
 			t.Fatalf("%q: rows %+v", q, rows)
 		}
 	}
@@ -341,7 +342,7 @@ func TestANightTemperatureOutOfRangeSaysSo(t *testing.T) {
 	f := &fakeNightLight{running: true}
 	n := NewNightLight(f)
 	loaded(t, n)
-	says := i18n.T("launcher-nightlight-range", i18n.Int("lowest", nightlightipc.MinTemp), i18n.Int("highest", nightlightipc.MaxTemp))
+	says := shelllocale.T("launcher-nightlight-range", i18n.Int("lowest", nightlightipc.MinTemp), i18n.Int("highest", nightlightipc.MaxTemp))
 	rows := n.Answer("night 500k")
 	if len(rows) != 1 || rows[0].Title != says {
 		t.Fatalf("rows %+v", rows)
@@ -371,7 +372,7 @@ func TestANightLightStoppedSinceItWasListedSaysSo(t *testing.T) {
 	rows := loaded(t, n)
 	f.running = false
 	out, ok := n.Actions(rows[0])[0].Run(context.Background()).(Failed)
-	if !ok || !errors.Is(out.Err, errNightLightGone) || out.Summary != i18n.T("launcher-nightlight-gone") {
+	if !ok || !errors.Is(out.Err, errNightLightGone) || out.Summary != shelllocale.T("launcher-nightlight-gone") {
 		t.Errorf("outcome %+v", out)
 	}
 	if _, did := f.record(); len(did) != 0 {

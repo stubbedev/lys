@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/shell/internal/gvariant"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -316,5 +316,5 @@ func (m *EmojiMode) RowActions(index uint32) []launcher.RowAction {
 	if int(index) >= len(m.emojis) {
 		return nil
 	}
-	return []launcher.RowAction{{Label: i18n.T("launcher-action-type"), Verb: launcher.ActivateDefault{}}}
+	return []launcher.RowAction{{Label: shelllocale.T("launcher-action-type"), Verb: launcher.ActivateDefault{}}}
 }

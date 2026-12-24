@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/mtp/usb"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs/mtpfstest"
 )
@@ -54,7 +55,7 @@ func TestMTPDevicesAreLocationsToOpenAndEject(t *testing.T) {
 	if got := hs.shown(); !slices.Equal(got, []string{"Internal shared storage"}) {
 		t.Errorf("the phone lists %v", got)
 	}
-	eject := i18n.T("file-chooser-eject", i18n.Str("volume", "Google Pixel 7"))
+	eject := shelllocale.T("file-chooser-eject", i18n.Str("volume", "Google Pixel 7"))
 	hs.waitButton(t, eject, true)
 	hs.click(t, eject)
 	if hs.dir() != hs.root {
@@ -81,13 +82,13 @@ func TestMTPDeviceFailureOpensNothing(t *testing.T) {
 	hs.open(t, openFile)
 	hs.waitButton(t, "Google Pixel 8", true)
 	hs.click(t, "Google Pixel 8")
-	if want := i18n.T("file-chooser-device-failed", i18n.Str("device", "Google Pixel 8")); hs.notice() != want {
+	if want := shelllocale.T("file-chooser-device-failed", i18n.Str("device", "Google Pixel 8")); hs.notice() != want {
 		t.Errorf("a failed open says %q, want %q", hs.notice(), want)
 	}
 	if hs.dir() != hs.root {
 		t.Errorf("a failed open shows %s, want home", hs.dir())
 	}
-	hs.waitButton(t, i18n.T("file-chooser-eject", i18n.Str("volume", "Google Pixel 8")), false)
+	hs.waitButton(t, shelllocale.T("file-chooser-eject", i18n.Str("volume", "Google Pixel 8")), false)
 	hs.hide()
 }
 
@@ -105,7 +106,7 @@ func TestMTPLockedPhoneSaysToUnlockIt(t *testing.T) {
 	hs.open(t, openFile)
 	hs.waitButton(t, "SAMSUNG_Android", true)
 	hs.click(t, "SAMSUNG_Android")
-	if want := i18n.T("file-chooser-device-locked", i18n.Str("device", "SAMSUNG_Android")); hs.notice() != want {
+	if want := shelllocale.T("file-chooser-device-locked", i18n.Str("device", "SAMSUNG_Android")); hs.notice() != want {
 		t.Errorf("a locked phone says %q, want %q", hs.notice(), want)
 	}
 	if hs.dir() != hs.root {

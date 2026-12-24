@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
@@ -123,7 +123,7 @@ func (p *InlineScripts) rows(scripts []Script) []Entry {
 		if line, ok := p.lines.get(sc.Path); ok {
 			subtitle = line.text
 			if line.failed {
-				subtitle = i18n.T("launcher-script-inline-failed")
+				subtitle = shelllocale.T("launcher-script-inline-failed")
 			}
 		}
 		out[i] = scriptEntry(sc, subtitle)
@@ -138,7 +138,7 @@ func (p *InlineScripts) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	out := []Action{{Title: i18n.T("launcher-action-refresh"), Icon: symbolic.RefreshCw, Run: func(ctx context.Context) Outcome {
+	out := []Action{{Title: shelllocale.T("launcher-action-refresh"), Icon: symbolic.RefreshCw, Run: func(ctx context.Context) Outcome {
 		if gone := pathGone(sc.Path); gone != nil {
 			return gone
 		}
@@ -146,7 +146,7 @@ func (p *InlineScripts) Actions(e Entry) []Action {
 		return Reload{}
 	}}}
 	if line, ok := p.lines.get(sc.Path); ok && !line.failed && line.text != "" {
-		out = append(out, copyAction(i18n.T("launcher-action-copy-output"), line.text))
+		out = append(out, copyAction(shelllocale.T("launcher-action-copy-output"), line.text))
 	}
-	return append(append(out, p.s.d.Env.revealAction(sc.Path)...), copyAction(i18n.T("launcher-action-copy-path"), sc.Path))
+	return append(append(out, p.s.d.Env.revealAction(sc.Path)...), copyAction(shelllocale.T("launcher-action-copy-path"), sc.Path))
 }

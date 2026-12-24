@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/logtest"
@@ -146,10 +146,10 @@ func TestRecordPauseStopSaves(t *testing.T) {
 	}
 	waittest.Until(t, func() bool { return len(log.savedSnapshot()) == 1 }, "the saved notice")
 	toasts, notices := log.snapshot()
-	if !slices.Contains(toasts, i18n.T("recorder-toast-starting")) || !slices.Contains(toasts, i18n.T("recorder-toast-stopped")) {
+	if !slices.Contains(toasts, shelllocale.T("recorder-toast-starting")) || !slices.Contains(toasts, shelllocale.T("recorder-toast-stopped")) {
 		t.Errorf("toasts = %q", toasts)
 	}
-	if saved := log.savedSnapshot(); saved[0] != i18n.T("recorder-notification-saved")+": "+opts.OutputPath {
+	if saved := log.savedSnapshot(); saved[0] != shelllocale.T("recorder-notification-saved")+": "+opts.OutputPath {
 		t.Errorf("saved notice = %q", saved[0])
 	}
 	if len(notices) != 0 {
@@ -166,7 +166,7 @@ func TestStopWithoutOutputReportsFailure(t *testing.T) {
 	waittest.Until(t, func() bool { return s.Snapshot().Active }, "the state to be recording")
 	s.Stop()
 	waittest.Until(t, func() bool { _, n := log.snapshot(); return len(n) == 1 }, "the failure notice")
-	wantFailure(t, "a stop without output", log, logged, i18n.T("recorder-toast-failed"), "produced no output file")
+	wantFailure(t, "a stop without output", log, logged, shelllocale.T("recorder-toast-failed"), "produced no output file")
 }
 
 func TestStartClaimIsSynchronousAndStopCancelsTheStart(t *testing.T) {
@@ -214,19 +214,19 @@ func TestFailedStartsResetWithTheirReason(t *testing.T) {
 				t.Error("an encoder failure leaked the session")
 			}
 		}
-		if snap.Error != i18n.T("recorder-toast-failed") || strings.Contains(snap.Error, want) {
+		if snap.Error != shelllocale.T("recorder-toast-failed") || strings.Contains(snap.Error, want) {
 			t.Errorf("%s: error state %q, want the summary without %q", name, snap.Error, want)
 		}
 		if !strings.Contains(logged.String(), want) {
 			t.Errorf("%s: log %q, want %q", name, logged.String(), want)
 		}
-		if _, n := log.snapshot(); n[0] != i18n.T("recorder-toast-failed")+": " {
+		if _, n := log.snapshot(); n[0] != shelllocale.T("recorder-toast-failed")+": " {
 			t.Errorf("%s: notice %q, want the summary without %q", name, n[0], want)
 		}
 		log.mu.Lock()
 		app := log.apps[0]
 		log.mu.Unlock()
-		if want := i18n.T("notification-source-recorder"); app != want || app == identity.Name {
+		if want := shelllocale.T("notification-source-recorder"); app != want || app == identity.Name {
 			t.Errorf("%s: notified as %q, want %q", name, app, want)
 		}
 		engine.OpenErr, engine.StartErr = nil, nil
@@ -250,8 +250,8 @@ func TestStopFailureIsReported(t *testing.T) {
 	waittest.Until(t, func() bool { return s.Snapshot().Active }, "the state to be recording")
 	s.Stop()
 	waittest.Until(t, func() bool { _, n := log.snapshot(); return len(n) == 1 }, "the failure notice")
-	wantFailure(t, "a failed stop", log, logged, i18n.T("recorder-toast-failed"), "no space left")
-	if snap := s.Snapshot(); snap.Status != recorder.StatusIdle || snap.Error != i18n.T("recorder-toast-failed") {
+	wantFailure(t, "a failed stop", log, logged, shelllocale.T("recorder-toast-failed"), "no space left")
+	if snap := s.Snapshot(); snap.Status != recorder.StatusIdle || snap.Error != shelllocale.T("recorder-toast-failed") {
 		t.Errorf("after a failed stop = %+v", snap)
 	}
 }
@@ -267,7 +267,7 @@ func TestUnexpectedTerminationTearsDown(t *testing.T) {
 	if rec.Stops() != 1 {
 		t.Errorf("stops = %d", rec.Stops())
 	}
-	if _, n := log.snapshot(); len(n) != 1 || n[0] != i18n.T("recorder-toast-failed")+": " {
+	if _, n := log.snapshot(); len(n) != 1 || n[0] != shelllocale.T("recorder-toast-failed")+": " {
 		t.Errorf("notices = %q, want the summary without the reason", n)
 	}
 	// A stale report from a finished recording is ignored.
@@ -391,7 +391,7 @@ func TestARecordingWithNoOutputDirectoryFailsToStart(t *testing.T) {
 	s, log := newState(t, engine, func(c *config.RecorderConfig) { c.OutputDirectory = "" })
 	s.Start()
 	waittest.Until(t, func() bool { _, n := log.snapshot(); return len(n) == 1 }, "the failure notice")
-	if snap := s.Snapshot(); snap.Status != recorder.StatusIdle || snap.Active || snap.Error != i18n.T("recorder-toast-failed") {
+	if snap := s.Snapshot(); snap.Status != recorder.StatusIdle || snap.Active || snap.Error != shelllocale.T("recorder-toast-failed") {
 		t.Errorf("snapshot = %+v, want idle with the failure", snap)
 	}
 	if len(engine.Sessions()) != 0 {
@@ -421,11 +421,11 @@ func TestSessionCloseFailureFailsTheStoppedRecording(t *testing.T) {
 	s.Stop()
 	waittest.Until(t, func() bool { _, n := log.snapshot(); return len(n) == 1 }, "the failure notice")
 	toasts, _ := log.snapshot()
-	wantFailure(t, "a failed close", log, logged, i18n.T("recorder-toast-failed"), closeErr.Error())
-	if slices.Contains(toasts, i18n.T("recorder-toast-stopped")) {
+	wantFailure(t, "a failed close", log, logged, shelllocale.T("recorder-toast-failed"), closeErr.Error())
+	if slices.Contains(toasts, shelllocale.T("recorder-toast-stopped")) {
 		t.Errorf("toasts = %q: a recording whose session failed to close was reported saved", toasts)
 	}
-	if snap := s.Snapshot(); snap.Status != recorder.StatusIdle || snap.Error != i18n.T("recorder-toast-failed") {
+	if snap := s.Snapshot(); snap.Status != recorder.StatusIdle || snap.Error != shelllocale.T("recorder-toast-failed") {
 		t.Errorf("after the failed close = %+v", snap)
 	}
 	if got := engine.Sessions()[0].Closed(); got != 1 {
@@ -441,7 +441,7 @@ func TestSessionCloseFailureJoinsTheFailedStart(t *testing.T) {
 	s, log := newState(t, engine, nil)
 	s.Start()
 	waittest.Until(t, func() bool { _, n := log.snapshot(); return len(n) == 1 }, "the failure notice")
-	if snap := s.Snapshot(); snap.Status != recorder.StatusIdle || snap.Error != i18n.T("recorder-toast-failed") {
+	if snap := s.Snapshot(); snap.Status != recorder.StatusIdle || snap.Error != shelllocale.T("recorder-toast-failed") {
 		t.Errorf("after the failed start = %+v, want idle with the summary", snap)
 	}
 	if got := logged.String(); !strings.Contains(got, startErr.Error()) || !strings.Contains(got, closeErr.Error()) {
@@ -461,7 +461,7 @@ func TestSessionCloseFailureOfATerminatedRecordingIsLogged(t *testing.T) {
 	if got := logged.String(); !strings.Contains(got, "end the terminated recording: "+closeErr.Error()) {
 		t.Errorf("log = %q, want the close error of the terminated recording", got)
 	}
-	if got := s.Snapshot().Error; got != i18n.T("recorder-toast-failed") {
+	if got := s.Snapshot().Error; got != shelllocale.T("recorder-toast-failed") {
 		t.Errorf("error state %q, want the summary", got)
 	}
 	if got := logged.String(); !strings.Contains(got, "terminated unexpectedly: disk full") {

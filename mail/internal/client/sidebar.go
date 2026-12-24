@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -188,7 +189,7 @@ func (s *sidebar) row(row sideRow) widget.Widget {
 		name.AddClass(css.Heading)
 	}
 	if row.unread > 0 {
-		count := widget.NewLabel(cfg.face(styling.Caption), i18n.Shell().Integer(int64(row.unread)), 0)
+		count := widget.NewLabel(cfg.face(styling.Caption), shelllocale.Desktop().Integer(int64(row.unread)), 0)
 		count.SetWidthChars(countChars)
 		count.SetAlignment(render.AlignEnd)
 		count.AddClass("mail-unread-count", css.Caption, css.Numeric)

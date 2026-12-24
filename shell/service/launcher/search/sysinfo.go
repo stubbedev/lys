@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
@@ -69,7 +70,7 @@ func (s *SystemInfo) Answer(query string) []Entry {
 		return nil
 	}
 	return []Entry{{
-		ID: "sysinfo", Title: i18n.T("launcher-sysinfo-title"), Subtitle: i18n.T("launcher-sysinfo-subtitle"), Icon: iconSystemInfo,
+		ID: "sysinfo", Title: shelllocale.T("launcher-sysinfo-title"), Subtitle: shelllocale.T("launcher-sysinfo-subtitle"), Icon: iconSystemInfo,
 		Preview: launcher.Preview{LoadsText: true, Load: func() ([]byte, error) {
 			text, err := s.report()
 			return []byte(text), err
@@ -82,26 +83,26 @@ func (s *SystemInfo) Answer(query string) []Entry {
 // the disk, uptime, and the processes using the most memory. A counter
 // that cannot be read is left out, said in the log.
 func (s *SystemInfo) report() (string, error) {
-	loader := i18n.Shell()
+	loader := shelllocale.Desktop()
 	m := s.machine
 	var lines []string
 	if usage, err := cpuUsage(m); err == nil {
-		lines = append(lines, i18n.T("launcher-sysinfo-cpu", i18n.Str("percent", loader.Decimal(float64(usage), 0))))
+		lines = append(lines, shelllocale.T("launcher-sysinfo-cpu", i18n.Str("percent", loader.Decimal(float64(usage), 0))))
 	} else {
 		logRead(context.Background(), "the CPU counters", err)
 	}
 	mem := m.Kernel.MemoryReader()
 	defer mem.Close()
 	if memory, err := mem.Read(); err == nil {
-		lines = append(lines, i18n.T("launcher-sysinfo-memory", i18n.Str("used", loader.ByteSize(memory.Used())), i18n.Str("capacity", loader.ByteSize(memory.Total))))
+		lines = append(lines, shelllocale.T("launcher-sysinfo-memory", i18n.Str("used", loader.ByteSize(memory.Used())), i18n.Str("capacity", loader.ByteSize(memory.Total))))
 	} else {
 		logRead(context.Background(), "the memory counters", err)
 	}
 	if d, ok := m.Kernel.DiskOf(m.Disk); ok {
-		lines = append(lines, i18n.T("launcher-sysinfo-disk", i18n.Str("mount", d.MountPoint), i18n.Str("used", loader.ByteSize(d.UsedBytes)), i18n.Str("capacity", loader.ByteSize(d.TotalBytes))))
+		lines = append(lines, shelllocale.T("launcher-sysinfo-disk", i18n.Str("mount", d.MountPoint), i18n.Str("used", loader.ByteSize(d.UsedBytes)), i18n.Str("capacity", loader.ByteSize(d.TotalBytes))))
 	}
 	if up, err := m.Kernel.Uptime(); err == nil {
-		lines = append(lines, i18n.T("launcher-sysinfo-uptime", i18n.Str("time", uptimeText(up))))
+		lines = append(lines, shelllocale.T("launcher-sysinfo-uptime", i18n.Str("time", uptimeText(up))))
 	} else {
 		logRead(context.Background(), "the uptime", err)
 	}
@@ -112,9 +113,9 @@ func (s *SystemInfo) report() (string, error) {
 	if len(procs) > 0 {
 		names := make([]string, 0, topConsumers)
 		for _, p := range procs[:min(len(procs), topConsumers)] {
-			names = append(names, i18n.T("launcher-sysinfo-process", i18n.Str("name", p.name), i18n.Str("memory", loader.ByteSize(p.rss))))
+			names = append(names, shelllocale.T("launcher-sysinfo-process", i18n.Str("name", p.name), i18n.Str("memory", loader.ByteSize(p.rss))))
 		}
-		lines = append(lines, i18n.T("launcher-sysinfo-top", i18n.Str("processes", strings.Join(names, ", "))))
+		lines = append(lines, shelllocale.T("launcher-sysinfo-top", i18n.Str("processes", strings.Join(names, ", "))))
 	}
 	if len(lines) == 0 {
 		return "", errNoCounters
@@ -138,7 +139,7 @@ func cpuUsage(m Machine) (float32, error) {
 // uptimeText is d in days, hours and minutes.
 func uptimeText(d time.Duration) string {
 	minutes := int64(d / time.Minute)
-	return i18n.T("launcher-sysinfo-uptime-value", i18n.Int("days", minutes/(24*60)), i18n.Int("hours", minutes/60%24), i18n.Int("minutes", minutes%60))
+	return shelllocale.T("launcher-sysinfo-uptime-value", i18n.Int("days", minutes/(24*60)), i18n.Int("hours", minutes/60%24), i18n.Int("minutes", minutes%60))
 }
 
 // Actions implements Provider: Kill Process, the processes using the
@@ -147,7 +148,7 @@ func (s *SystemInfo) Actions(e Entry) []Action {
 	if _, ok := e.Data.(systemInfoRow); !ok {
 		return nil
 	}
-	return []Action{{Title: i18n.T("launcher-action-kill-process"), Icon: symbolic.Close, Run: func(context.Context) Outcome {
+	return []Action{{Title: shelllocale.T("launcher-action-kill-process"), Icon: symbolic.Close, Run: func(context.Context) Outcome {
 		return Push{Level: s.processes()}
 	}}}
 }

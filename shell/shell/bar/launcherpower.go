@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/power/charge"
@@ -36,7 +37,7 @@ func (p launcherProfiles) Profiles(ctx context.Context) ([]search.PowerProfile, 
 	out := make([]search.PowerProfile, 0, len(batteryProfiles))
 	for _, bp := range batteryProfiles {
 		if slices.Contains(snap.Profiles, bp.name) {
-			out = append(out, search.PowerProfile{Name: bp.name, Title: i18n.T(bp.label), Icon: p.icons[profileOf(bp.name)].Name})
+			out = append(out, search.PowerProfile{Name: bp.name, Title: shelllocale.T(bp.label), Icon: p.icons[profileOf(bp.name)].Name})
 		}
 	}
 	return out, snap.Active, nil
@@ -69,9 +70,9 @@ func (b launcherBattery) Battery(ctx context.Context) (search.BatteryDetails, bo
 		return search.BatteryDetails{}, false, err
 	}
 	percent := strconv.FormatFloat(dev.Percentage, 'f', 0, 64) + "%"
-	facts := []engine.PreviewFact{{Label: i18n.T("launcher-battery-charge"), Value: percent}}
+	facts := []engine.PreviewFact{{Label: shelllocale.T("launcher-battery-charge"), Value: percent}}
 	if t := batteryTimeDisplay(dev); t != "" {
-		facts = append(facts, engine.PreviewFact{Label: i18n.T("launcher-battery-time"), Value: t})
+		facts = append(facts, engine.PreviewFact{Label: shelllocale.T("launcher-battery-time"), Value: t})
 	}
 	if dev.Capacity > 0 {
 		facts = append(facts, engine.PreviewFact{Label: healthCaption(dev.ChargeCycles), Value: healthValue(dev.Capacity)})
@@ -81,7 +82,7 @@ func (b launcherBattery) Battery(ctx context.Context) (search.BatteryDetails, bo
 		return search.BatteryDetails{}, false, err
 	}
 	facts = append(facts, usage...)
-	summary := i18n.T("launcher-battery-summary", i18n.Str("percent", percent), i18n.Str("state", batteryStateLabel(dev)))
+	summary := shelllocale.T("launcher-battery-summary", i18n.Str("percent", percent), i18n.Str("state", batteryStateLabel(dev)))
 	return search.BatteryDetails{Summary: summary, Facts: facts}, true, nil
 }
 
@@ -95,13 +96,13 @@ func (b launcherBattery) energyFacts(ctx context.Context) ([]engine.PreviewFact,
 	if !running {
 		return nil, nil
 	}
-	heading := i18n.T("dropdown-battery-energy")
+	heading := shelllocale.T("dropdown-battery-energy")
 	if !r.Measured() {
-		return []engine.PreviewFact{{Label: heading, Value: i18n.T("dropdown-battery-energy-measuring")}}, nil
+		return []engine.PreviewFact{{Label: heading, Value: shelllocale.T("dropdown-battery-energy-measuring")}}, nil
 	}
 	apps := r.Significant(energy.SignificantApps)
 	if len(apps) == 0 {
-		return []engine.PreviewFact{{Label: heading, Value: i18n.T("dropdown-battery-energy-none")}}, nil
+		return []engine.PreviewFact{{Label: heading, Value: shelllocale.T("dropdown-battery-energy-none")}}, nil
 	}
 	names, err := onLoopWait(ctx, b.invoke, func() []string { return appEnergyNames(b.tasks, apps) })
 	if err != nil {
@@ -143,7 +144,7 @@ func (s launcherSleeps) LastSleep() (search.SleepReport, bool) {
 		return search.SleepReport{}, false
 	}
 	return search.SleepReport{
-		Woke:    i18n.T("launcher-sleep-woke", i18n.Str("time", s.when(r.Woke))),
+		Woke:    shelllocale.T("launcher-sleep-woke", i18n.Str("time", s.when(r.Woke))),
 		Summary: sleepreport.Title(r), Text: sleepreport.Describe(r),
 	}, true
 }

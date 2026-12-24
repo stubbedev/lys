@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -84,16 +85,16 @@ const shownBlockers = 3
 
 // Message is the notification on r, a sleep that drained the battery.
 func Message(r sleep.Report) (summary, body string) {
-	return i18n.T("battery-sleep-drained"), Describe(r)
+	return shelllocale.T("battery-sleep-drained"), Describe(r)
 }
 
 // Title is the heading of r's report: that it drained the battery, or
 // that it is the report of a sleep.
 func Title(r sleep.Report) string {
 	if _, ok := r.Drained(); ok {
-		return i18n.T("battery-sleep-drained")
+		return shelllocale.T("battery-sleep-drained")
 	}
-	return i18n.T("battery-sleep-report")
+	return shelllocale.T("battery-sleep-report")
 }
 
 // Describe is what is known of r, any sleep, a line each: what it drew
@@ -104,21 +105,21 @@ func Describe(r sleep.Report) string {
 	if blocked := keptFromDeepSleep(r); len(blocked) > 0 {
 		shown := blocked[:min(len(blocked), shownBlockers)]
 		if more := len(blocked) - len(shown); more > 0 {
-			lines = append(lines, i18n.T("battery-sleep-blocked-more",
+			lines = append(lines, shelllocale.T("battery-sleep-blocked-more",
 				i18n.Str("sources", strings.Join(shown, ", ")), i18n.Int("count", int64(more))))
 		} else {
-			lines = append(lines, i18n.T("battery-sleep-blocked", i18n.Str("sources", strings.Join(shown, ", "))))
+			lines = append(lines, shelllocale.T("battery-sleep-blocked", i18n.Str("sources", strings.Join(shown, ", "))))
 		}
 	}
 	if r.Hibernated > 0 {
-		lines = append(lines, i18n.T("battery-sleep-hibernated",
+		lines = append(lines, shelllocale.T("battery-sleep-hibernated",
 			i18n.Str("hours", strconv.FormatFloat(r.Hibernated.Hours(), 'f', 1, 64))))
 	}
 	switch r.Wake.Kind() {
 	case sleep.WakeNamed:
-		lines = append(lines, i18n.T("battery-sleep-woken", i18n.Str("sources", strings.Join(r.Wake.Sources(), ", "))))
+		lines = append(lines, shelllocale.T("battery-sleep-woken", i18n.Str("sources", strings.Join(r.Wake.Sources(), ", "))))
 	case sleep.WakeUnaccounted:
-		lines = append(lines, i18n.T("battery-sleep-woken-unaccounted"))
+		lines = append(lines, shelllocale.T("battery-sleep-woken-unaccounted"))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -132,9 +133,9 @@ func depthLine(r sleep.Report) string {
 	}
 	hours := i18n.Str("hours", strconv.FormatFloat(r.Asleep().Hours(), 'f', 1, 64))
 	if share, ok := r.Depth.Share(); ok {
-		return i18n.T("battery-sleep-slept-deep", hours, i18n.Str("percent", strconv.FormatFloat(share*100, 'f', 0, 64)))
+		return shelllocale.T("battery-sleep-slept-deep", hours, i18n.Str("percent", strconv.FormatFloat(share*100, 'f', 0, 64)))
 	}
-	return i18n.T("battery-sleep-slept", hours)
+	return shelllocale.T("battery-sleep-slept", hours)
 }
 
 // keptFromDeepSleep are the elements that kept r out of its deepest state,
@@ -158,11 +159,11 @@ func drained(r sleep.Report, milliwatts uint64) string {
 	share, _ := r.Depth.Share()
 	switch r.Depth.Kind() {
 	case sleep.DepthNeverDeep:
-		return i18n.T("battery-sleep-never-deep-body", args...)
+		return shelllocale.T("battery-sleep-never-deep-body", args...)
 	case sleep.DepthNoIdleDriver:
-		return i18n.T("battery-sleep-no-idle-body", args...)
+		return shelllocale.T("battery-sleep-no-idle-body", args...)
 	}
-	return i18n.T("battery-sleep-drained-body", append(args, i18n.Str("percent", strconv.FormatFloat(share*100, 'f', 0, 64)))...)
+	return shelllocale.T("battery-sleep-drained-body", append(args, i18n.Str("percent", strconv.FormatFloat(share*100, 'f', 0, 64)))...)
 }
 
 // Notifier posts a notification; desktopnotify's Sender is one.

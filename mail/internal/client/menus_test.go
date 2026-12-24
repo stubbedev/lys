@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -316,7 +317,7 @@ func TestTheReadersAddressesAndAttachmentsOpenMenusOfWhatCanBeDoneWithThem(t *te
 	hs.copyFails = nil
 
 	t9n := locale.T()
-	opening := t9n.Get("mail-attachment-open", i18n.Str("name", "notes.pdf"), i18n.Str("size", i18n.Shell().ByteSize(9)))
+	opening := t9n.Get("mail-attachment-open", i18n.Str("name", "notes.pdf"), i18n.Str("size", shelllocale.Desktop().ByteSize(9)))
 	looking := t9n.Get("mail-attachment-look", i18n.Str("name", "notes.pdf"))
 	copying := t9n.Get("mail-attachment-copy", i18n.Str("name", "notes.pdf"))
 	attached := m.rightClickAt(t, m.center(files[0]))

@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
@@ -104,17 +105,17 @@ func mergeWithCache(live, cached []apSnapshot, connected string, known map[strin
 func securityLabel(s network.SecurityType) string {
 	switch s {
 	case network.SecurityWEP:
-		return i18n.T("dropdown-network-security-wep")
+		return shelllocale.T("dropdown-network-security-wep")
 	case network.SecurityWPA:
-		return i18n.T("dropdown-network-security-wpa")
+		return shelllocale.T("dropdown-network-security-wpa")
 	case network.SecurityWPA2:
-		return i18n.T("dropdown-network-security-wpa2")
+		return shelllocale.T("dropdown-network-security-wpa2")
 	case network.SecurityWPA3:
-		return i18n.T("dropdown-network-security-wpa3")
+		return shelllocale.T("dropdown-network-security-wpa3")
 	case network.SecurityEnterprise:
-		return i18n.T("dropdown-network-security-enterprise")
+		return shelllocale.T("dropdown-network-security-enterprise")
 	}
-	return i18n.T("dropdown-network-security-open")
+	return shelllocale.T("dropdown-network-security-open")
 }
 
 // rowSecurityLabel is the row's second line:
@@ -123,9 +124,9 @@ func rowSecurityLabel(ap apSnapshot) string {
 	base := securityLabel(ap.security)
 	switch {
 	case ap.stale:
-		return i18n.T("dropdown-network-security-stale", i18n.Str("security", base))
+		return shelllocale.T("dropdown-network-security-stale", i18n.Str("security", base))
 	case ap.known && ap.security != network.SecurityNone:
-		return i18n.T("dropdown-network-security-saved", i18n.Str("security", base))
+		return shelllocale.T("dropdown-network-security-saved", i18n.Str("security", base))
 	}
 	return base
 }
@@ -134,15 +135,15 @@ func rowSecurityLabel(ap apSnapshot) string {
 func connectionStep(state network.DeviceState) string {
 	switch state {
 	case network.DevicePrepare:
-		return i18n.T("dropdown-network-step-preparing")
+		return shelllocale.T("dropdown-network-step-preparing")
 	case network.DeviceConfig:
-		return i18n.T("dropdown-network-step-configuring")
+		return shelllocale.T("dropdown-network-step-configuring")
 	case network.DeviceNeedAuth:
-		return i18n.T("dropdown-network-step-authenticating")
+		return shelllocale.T("dropdown-network-step-authenticating")
 	case network.DeviceIPConfig:
-		return i18n.T("dropdown-network-step-obtaining-ip")
+		return shelllocale.T("dropdown-network-step-obtaining-ip")
 	case network.DeviceIPCheck, network.DeviceSecondaries:
-		return i18n.T("dropdown-network-step-verifying")
+		return shelllocale.T("dropdown-network-step-verifying")
 	}
 	return ""
 }
@@ -152,13 +153,13 @@ func connectionStep(state network.DeviceState) string {
 func connectFailureMessage(f network.ConnectFailure) string {
 	switch f {
 	case network.FailureAuth:
-		return i18n.T("dropdown-network-error-wrong-password")
+		return shelllocale.T("dropdown-network-error-wrong-password")
 	case network.FailureTimeout:
-		return i18n.T("dropdown-network-error-timeout")
+		return shelllocale.T("dropdown-network-error-timeout")
 	case network.FailureNotFound:
-		return i18n.T("dropdown-network-error-not-found")
+		return shelllocale.T("dropdown-network-error-not-found")
 	case network.FailureIPConfig:
-		return i18n.T("dropdown-network-error-ip-config")
+		return shelllocale.T("dropdown-network-error-ip-config")
 	}
-	return i18n.T("dropdown-network-error-generic")
+	return shelllocale.T("dropdown-network-error-generic")
 }

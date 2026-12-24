@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 )
@@ -34,7 +34,7 @@ func TestWindowTitleLabel(t *testing.T) {
 		t.Errorf("= %q, want the combined render", got)
 	}
 	// A blank render (no window, empty format) falls back to Desktop.
-	if got := windowTitleLabel("{{ title }}", "", ""); got != i18n.T("bar-window-title-empty") {
+	if got := windowTitleLabel("{{ title }}", "", ""); got != shelllocale.T("bar-window-title-empty") {
 		t.Errorf("= %q, want Desktop", got)
 	}
 }
@@ -92,7 +92,7 @@ func TestWindowTitleModuleFollowsTheFocusedWindow(t *testing.T) {
 
 	f.set("j/activewindow", `{}`)
 	f.emit(t, "activewindow>>,")
-	waitForText(t, ctx.loop, label, i18n.T("bar-window-title-empty"))
+	waitForText(t, ctx.loop, label, shelllocale.T("bar-window-title-empty"))
 	if got := icon(); got != cfg.WindowTitle.IconName {
 		t.Errorf("nothing focused icon = %q, want icon-name", got)
 	}

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/translate"
 )
@@ -54,7 +55,7 @@ func (*TranslateAnswer) Answer(query string) []Entry {
 		return nil
 	}
 	return []Entry{{
-		ID: "translate", Title: i18n.T("launcher-translate-into", i18n.Str("language", string(target))), Subtitle: text,
+		ID: "translate", Title: shelllocale.T("launcher-translate-into", i18n.Str("language", string(target))), Subtitle: text,
 		Icon: iconWeb, Data: translateAsk{text: text, target: target},
 	}}
 }
@@ -70,15 +71,15 @@ func (a *TranslateAnswer) Actions(e Entry) []Action {
 
 // translateAction sends text to t on Enter and shows what comes back.
 func translateAction(t Translator, text string, target translate.Language) Action {
-	title := i18n.T("launcher-translate")
+	title := shelllocale.T("launcher-translate")
 	return Action{Title: title, Icon: symbolic.Globe, Run: func(ctx context.Context) Outcome {
 		got, err := t.Translate(ctx, text, target)
 		if err != nil {
 			return failed(title, err)
 		}
-		subtitle := i18n.T("launcher-translated", i18n.Str("language", string(target)))
+		subtitle := shelllocale.T("launcher-translated", i18n.Str("language", string(target)))
 		if got.Detected != "" {
-			subtitle = i18n.T("launcher-translated-from", i18n.Str("from", got.Detected), i18n.Str("language", string(target)))
+			subtitle = shelllocale.T("launcher-translated-from", i18n.Str("from", got.Detected), i18n.Str("language", string(target)))
 		}
 		return Push{Level: textLevel(title, []Entry{textAnswer("translation", subtitle, iconWeb, got.Text)})}
 	}}

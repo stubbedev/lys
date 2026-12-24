@@ -11,7 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/lyrics"
@@ -135,7 +135,7 @@ func TestMissingLyricsShowNoLyricsOnce(t *testing.T) {
 		v := lyricsDropdown(t, true, server, dir)
 		onHeadlessLoop(v.ctx.loop, func() bool { v.toggleLyrics(); return true })
 		waitLyricsPage(t, v, "status")
-		waitForText(t, v.ctx.loop, v.lyrics.status, i18n.T("dropdown-media-lyrics-none"))
+		waitForText(t, v.ctx.loop, v.lyrics.status, shelllocale.T("dropdown-media-lyrics-none"))
 		v.ctx.Lyrics.Close()
 	}
 	if n := requests.Load(); n != 1 {

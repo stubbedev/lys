@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -103,16 +104,16 @@ func (w *WeatherAnswer) Query(ctx context.Context, query string, publish func([]
 
 // waitingEntry is the row for place before its weather is asked for.
 func waitingEntry(place string) Entry {
-	title := i18n.T("launcher-weather-here")
+	title := shelllocale.T("launcher-weather-here")
 	if place != "" {
-		title = i18n.T("launcher-weather-at", i18n.Str("place", place))
+		title = shelllocale.T("launcher-weather-at", i18n.Str("place", place))
 	}
-	return Entry{ID: "weather", Title: title, Subtitle: i18n.T("launcher-weather-waiting"), Icon: iconWeather, Data: weatherAsk{place: place}}
+	return Entry{ID: "weather", Title: title, Subtitle: shelllocale.T("launcher-weather-waiting"), Icon: iconWeather, Data: weatherAsk{place: place}}
 }
 
 // unknownPlaceEntry says no place is called place.
 func unknownPlaceEntry(place string) Entry {
-	return Entry{ID: "weather", Title: i18n.T("launcher-weather-unknown-place", i18n.Str("place", place)), Icon: iconWeather}
+	return Entry{ID: "weather", Title: shelllocale.T("launcher-weather-unknown-place", i18n.Str("place", place)), Icon: iconWeather}
 }
 
 // forecastEntry is f's row, its facts in the preview pane.
@@ -128,11 +129,11 @@ func forecastEntry(f Forecast) Entry {
 func (w *WeatherAnswer) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case weatherAsk:
-		title := i18n.T("launcher-action-show-weather")
+		title := shelllocale.T("launcher-action-show-weather")
 		return []Action{{Title: title, Icon: weatherIconName, Run: func(ctx context.Context) Outcome {
 			f, err := w.d.Forecasts.Forecast(ctx, d.place)
 			if errors.Is(err, ErrPlaceUnknown) {
-				return Failed{Summary: i18n.T("launcher-weather-unknown-place", i18n.Str("place", d.place)), Err: err}
+				return Failed{Summary: shelllocale.T("launcher-weather-unknown-place", i18n.Str("place", d.place)), Err: err}
 			}
 			if err != nil {
 				return failed(title, err)
@@ -147,7 +148,7 @@ func (w *WeatherAnswer) Actions(e Entry) []Action {
 
 // forecastActions are a forecast's: Copy, the place and its weather.
 func forecastActions(f Forecast) []Action {
-	return []Action{copyAction(i18n.T("launcher-action-copy"), f.Place+": "+f.Summary)}
+	return []Action{copyAction(shelllocale.T("launcher-action-copy"), f.Place+": "+f.Summary)}
 }
 
 // forecastLevel is the forecast Show Weather fetched, with Copy.

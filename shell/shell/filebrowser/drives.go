@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -167,7 +168,7 @@ func (c *Browser) volumeRow(v udisks.Volume, p Place) widget.Widget {
 	if !v.Mounted() || !v.Removable {
 		return c.placeRow(p, open)
 	}
-	return c.placeRow(p, open, placeAction{icon: symbolic.Eject, item: widget.MenuItem{Label: i18n.T("file-chooser-eject", i18n.Str("volume", p.Label)), OnClick: func() { c.ejectVolume(v, p.Label) }}})
+	return c.placeRow(p, open, placeAction{icon: symbolic.Eject, item: widget.MenuItem{Label: shelllocale.T("file-chooser-eject", i18n.Str("volume", p.Label)), OnClick: func() { c.ejectVolume(v, p.Label) }}})
 }
 
 // mountVolume mounts the filesystem on object off the loop and opens
@@ -188,7 +189,7 @@ func (c *Browser) mountVolume(object dbus.ObjectPath, label string) {
 		return mounted{at, err}
 	}, func(m mounted) {
 		if m.err != nil {
-			c.failed(i18n.T("file-chooser-mount-failed", i18n.Str("volume", label)), m.err)
+			c.failed(shelllocale.T("file-chooser-mount-failed", i18n.Str("volume", label)), m.err)
 			return
 		}
 		c.ClearNotice()
@@ -210,9 +211,9 @@ func (c *Browser) ejectVolume(v udisks.Volume, label string) {
 	}, func(err error) {
 		switch {
 		case errors.Is(err, udisks.ErrBusy):
-			c.Warn(i18n.T("file-chooser-eject-busy", i18n.Str("volume", label)))
+			c.Warn(shelllocale.T("file-chooser-eject-busy", i18n.Str("volume", label)))
 		case err != nil:
-			c.failed(i18n.T("file-chooser-eject-failed", i18n.Str("volume", label)), err)
+			c.failed(shelllocale.T("file-chooser-eject-failed", i18n.Str("volume", label)), err)
 		default:
 			c.ClearNotice()
 			if slices.ContainsFunc(v.MountPoints, func(mp string) bool { return underRoot(c.s.dir, mp) }) {
@@ -246,13 +247,13 @@ func (c *Browser) newUnlockRow() *unlockRow {
 	u.entry = widget.NewEntry(widget.TextFace{Font: c.d.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 	u.entry.AddClass("file-chooser-passphrase")
 	u.entry.SetEcho(widget.EchoPassword)
-	u.entry.SetPlaceholder(i18n.T("file-chooser-placeholder-passphrase"))
+	u.entry.SetPlaceholder(shelllocale.T("file-chooser-placeholder-passphrase"))
 	u.entry.OnActivate = func(string) { c.unlockVolume() }
 	u.entry.OnEscape = func() bool { c.closeUnlock(); return true }
 	u.err = c.Label("", "file-chooser-unlock-error", css.Caption, css.Warning)
 	u.err.SetWrap(true)
 	u.err.SetVisible(false)
-	unlock, _ := c.TextButton(i18n.T("file-chooser-button-unlock"), "file-chooser-unlock-button", css.SuggestedAction, c.unlockVolume)
+	unlock, _ := c.TextButton(shelllocale.T("file-chooser-button-unlock"), "file-chooser-unlock-button", css.SuggestedAction, c.unlockVolume)
 	u.box.Append(u.title, false)
 	u.box.Append(u.entry, false)
 	u.box.Append(u.err, false)
@@ -265,7 +266,7 @@ func (c *Browser) newUnlockRow() *unlockRow {
 func (c *Browser) askPassphrase(v udisks.Volume) {
 	u := c.ui.unlock
 	u.volume = v
-	u.title.SetText(i18n.T("file-chooser-unlock-volume", i18n.Str("volume", v.Label)))
+	u.title.SetText(shelllocale.T("file-chooser-unlock-volume", i18n.Str("volume", v.Label)))
 	u.entry.SetText("")
 	u.err.SetVisible(false)
 	u.box.SetVisible(true)
@@ -302,7 +303,7 @@ func (c *Browser) unlockVolume() {
 	}, func(r unlocked) {
 		if r.err != nil {
 			log.Printf("file browser: unlock %s: %v", v.Label, r.err)
-			u.err.SetText(i18n.T("file-chooser-unlock-failed", i18n.Str("volume", v.Label)))
+			u.err.SetText(shelllocale.T("file-chooser-unlock-failed", i18n.Str("volume", v.Label)))
 			u.err.SetVisible(true)
 			c.Focus(u.entry)
 			return

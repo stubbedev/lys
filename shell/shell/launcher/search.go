@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -920,35 +921,35 @@ func hintFor(p *panel, hints []launcherview.FooterHint) []launcherview.FooterHin
 	case ok && len(p.actions) > 0:
 		hints = append(hints, launcherview.FooterHint{Key: "Enter", Does: p.actions[0].Title})
 		if len(p.actions) > 1 {
-			hints = append(hints, launcherview.FooterHint{Key: "Ctrl+Enter", Does: p.actions[1].Title}, launcherview.FooterHint{Key: "Ctrl+K", Does: i18n.T("launcher-footer-actions")})
+			hints = append(hints, launcherview.FooterHint{Key: "Ctrl+Enter", Does: p.actions[1].Title}, launcherview.FooterHint{Key: "Ctrl+K", Does: shelllocale.T("launcher-footer-actions")})
 		}
 		switch {
 		case row.Entry.Completion != "":
-			hints = append(hints, launcherview.FooterHint{Key: "Tab", Does: i18n.T("launcher-footer-complete")})
+			hints = append(hints, launcherview.FooterHint{Key: "Tab", Does: shelllocale.T("launcher-footer-complete")})
 		case row.TakesQuery():
-			hints = append(hints, launcherview.FooterHint{Key: "Tab", Does: i18n.T("launcher-footer-pass-query")})
+			hints = append(hints, launcherview.FooterHint{Key: "Tab", Does: shelllocale.T("launcher-footer-pass-query")})
 		case p.frame.QuickAI && strings.TrimSpace(p.v.Entry.Text()) != "":
-			hints = append(hints, launcherview.FooterHint{Key: "Tab", Does: i18n.T("launcher-footer-ask-ai")})
+			hints = append(hints, launcherview.FooterHint{Key: "Tab", Does: shelllocale.T("launcher-footer-ask-ai")})
 		}
 		if len(p.quickLook) > 0 && quickLookable(row.Entry.Preview) {
-			hints = append(hints, launcherview.FooterHint{Key: p.quickLook[0].String(), Does: i18n.T("launcher-footer-quick-look")})
+			hints = append(hints, launcherview.FooterHint{Key: p.quickLook[0].String(), Does: shelllocale.T("launcher-footer-quick-look")})
 		}
 		if _, ok := row.Mark(); ok {
-			hints = append(hints, launcherview.FooterHint{Key: "Shift+Enter", Does: i18n.T(markHintKey(p.marked(row)))})
+			hints = append(hints, launcherview.FooterHint{Key: "Shift+Enter", Does: shelllocale.T(markHintKey(p.marked(row)))})
 		} else if p.frame.Multiline {
-			hints = append(hints, launcherview.FooterHint{Key: "Shift+Enter", Does: i18n.T("launcher-footer-newline")})
+			hints = append(hints, launcherview.FooterHint{Key: "Shift+Enter", Does: shelllocale.T("launcher-footer-newline")})
 		}
 		if row.Entry.LargeType != "" {
-			hints = append(hints, launcherview.FooterHint{Key: "Ctrl+L", Does: i18n.T("launcher-footer-large-type")})
+			hints = append(hints, launcherview.FooterHint{Key: "Ctrl+L", Does: shelllocale.T("launcher-footer-large-type")})
 		}
 	case !ok && p.frame.CanSubmit && p.frame.SubmitTitle != "":
 		hints = append(hints, launcherview.FooterHint{Key: "Enter", Does: p.frame.SubmitTitle})
 	}
 	if len(p.marks) > 0 {
-		hints = append(hints, launcherview.FooterHint{Key: "Alt+Right", Does: i18n.T("launcher-footer-buffer", i18n.Int("count", int64(len(p.marks))))})
+		hints = append(hints, launcherview.FooterHint{Key: "Alt+Right", Does: shelllocale.T("launcher-footer-buffer", i18n.Int("count", int64(len(p.marks))))})
 	}
 	if p.depth > 0 {
-		return append(hints, launcherview.FooterHint{Key: "Esc", Does: i18n.T("launcher-footer-back")})
+		return append(hints, launcherview.FooterHint{Key: "Esc", Does: shelllocale.T("launcher-footer-back")})
 	}
 	return append(hints, launcherview.CloseHint())
 }

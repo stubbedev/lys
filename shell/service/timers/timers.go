@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/wallclock"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 )
@@ -270,11 +271,11 @@ func endedText(r Run, now time.Time) (summary, body string) {
 	label := r.Label
 	switch r.Kind {
 	case KindStopwatch:
-		return i18n.T("timers-stopwatch-stopped"), labelled(label, i18n.T("timers-ran-for", i18n.Str("time", timeclock.FormatDuration(Elapsed(r, now)))))
+		return shelllocale.T("timers-stopwatch-stopped"), labelled(label, shelllocale.T("timers-ran-for", i18n.Str("time", timeclock.FormatDuration(Elapsed(r, now)))))
 	case KindReminder:
-		return i18n.T("timers-reminder"), cmp.Or(label, i18n.T("timers-reminder-unlabelled"))
+		return shelllocale.T("timers-reminder"), cmp.Or(label, shelllocale.T("timers-reminder-unlabelled"))
 	}
-	return i18n.T("timers-timer-done"), labelled(label, i18n.T("timers-timer-length", i18n.Str("time", timeclock.FormatDuration(r.Ends.Sub(r.Started)))))
+	return shelllocale.T("timers-timer-done"), labelled(label, shelllocale.T("timers-timer-length", i18n.Str("time", timeclock.FormatDuration(r.Ends.Sub(r.Started)))))
 }
 
 // labelled is text under label, when there is one.

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/menutest"
@@ -29,7 +29,7 @@ func TestNetworkRowsContextMenus(t *testing.T) {
 		saved = menutest.RightClick(t, v.list, rows[0].(widget.Boundser), netDropdownSize)
 		cafe = menutest.RightClick(t, v.list, rows[1].(widget.Boundser), netDropdownSize)
 	})
-	connect, forget := i18n.T("dropdown-network-connect"), i18n.T("dropdown-network-forget")
+	connect, forget := shelllocale.T("dropdown-network-connect"), shelllocale.T("dropdown-network-forget")
 	if got := menutest.Labels(saved); !slices.Equal(got, []string{connect, forget}) {
 		t.Errorf("the saved network's menu = %q", got)
 	}
@@ -63,8 +63,8 @@ func TestNetworkActiveWifiContextMenu(t *testing.T) {
 		active = menutest.RightClick(t, v, v.active.wifi, netDropdownSize)
 		wired = menutest.RightClick(t, v, v.active.wired, netDropdownSize)
 	})
-	disconnect := i18n.T("dropdown-network-disconnect")
-	if got, want := menutest.Labels(active), []string{disconnect, i18n.T("dropdown-network-forget")}; !slices.Equal(got, want) {
+	disconnect := shelllocale.T("dropdown-network-disconnect")
+	if got, want := menutest.Labels(active), []string{disconnect, shelllocale.T("dropdown-network-forget")}; !slices.Equal(got, want) {
 		t.Fatalf("the connection's menu = %q, want %q", got, want)
 	}
 	if wired != nil {
@@ -88,11 +88,11 @@ func TestVPNRowsContextMenus(t *testing.T) {
 		home = menutest.RightClick(t, v, rows[1], netDropdownSize)
 		add = menutest.RightClick(t, v, v.vpns.add, netDropdownSize)
 	})
-	edit := i18n.T("dropdown-network-vpn-edit")
-	if got, want := menutest.Labels(work), []string{i18n.T("dropdown-network-disconnect"), edit}; !slices.Equal(got, want) {
+	edit := shelllocale.T("dropdown-network-vpn-edit")
+	if got, want := menutest.Labels(work), []string{shelllocale.T("dropdown-network-disconnect"), edit}; !slices.Equal(got, want) {
 		t.Errorf("the connected profile's menu = %q, want %q", got, want)
 	}
-	connect := i18n.T("dropdown-network-connect")
+	connect := shelllocale.T("dropdown-network-connect")
 	if got, want := menutest.Labels(home), []string{connect, edit}; !slices.Equal(got, want) {
 		t.Errorf("the failed profile's menu = %q, want %q", got, want)
 	}

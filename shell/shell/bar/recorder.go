@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
@@ -20,14 +20,14 @@ func recorderLabel(format string, snap recorder.Change) string {
 }
 
 func recorderVars(snap recorder.Change) map[string]any {
-	state := i18n.T("bar-recorder-idle")
+	state := shelllocale.T("bar-recorder-idle")
 	switch {
 	case snap.Active && snap.Paused:
-		state = i18n.T("bar-recorder-paused")
+		state = shelllocale.T("bar-recorder-paused")
 	case snap.Active:
-		state = i18n.T("bar-recorder-recording")
+		state = shelllocale.T("bar-recorder-recording")
 	case snap.Replay == recorder.ReplayArmed:
-		state = i18n.T("bar-recorder-replay")
+		state = shelllocale.T("bar-recorder-replay")
 	}
 	elapsed := "-"
 	if snap.Active {

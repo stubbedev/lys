@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -103,12 +104,12 @@ func (c *Captures) Load(ctx context.Context, publish func([]Entry)) {
 	}
 	slices.SortFunc(found, func(a, b capture) int { return cmp.Or(b.at.Compare(a.at), cmp.Compare(a.path, b.path)) })
 	found = found[:min(len(found), capturesMax)]
-	loader := i18n.Shell()
+	loader := shelllocale.Desktop()
 	entries := make([]Entry, len(found))
 	for i, f := range found {
 		entries[i] = Entry{
 			ID: "capture:" + f.path, Title: filepath.Base(f.path),
-			Subtitle: i18n.T("launcher-capture-subtitle", i18n.Str("kind", i18n.T(captureKindKeys[f.kind])), i18n.Str("when", loader.DateTime(f.at))),
+			Subtitle: shelllocale.T("launcher-capture-subtitle", i18n.Str("kind", shelllocale.T(captureKindKeys[f.kind])), i18n.Str("when", loader.DateTime(f.at))),
 			Keywords: "capture recent screenshot recording screen video picture", Icon: launcher.FileThumbnail(f.path),
 			Preview: launcher.Preview{Path: f.path}, Data: f,
 		}
@@ -133,8 +134,8 @@ func (c *Captures) Actions(e Entry) []Action {
 		}
 		return a
 	}
-	open := i18n.T("launcher-action-open")
-	copyTitle := i18n.T("launcher-action-copy")
+	open := shelllocale.T("launcher-action-open")
+	copyTitle := shelllocale.T("launcher-action-copy")
 	actions := []Action{
 		there(Action{Title: open, Icon: symbolic.Open, Run: func(context.Context) Outcome { return c.env.open(open, f.path) }}),
 		there(Action{Title: copyTitle, Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
@@ -148,7 +149,7 @@ func (c *Captures) Actions(e Entry) []Action {
 	if c.send != nil {
 		actions = append(actions, there(c.send([]string{f.path})))
 	}
-	trash := i18n.T("launcher-action-delete-capture")
+	trash := shelllocale.T("launcher-action-delete-capture")
 	del := confirmed(there(Action{Title: trash, Icon: symbolic.Delete, Run: func(ctx context.Context) Outcome {
 		if err := c.files.Trash(ctx, f.path); err != nil {
 			return failed(trash, err)

@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -358,7 +359,7 @@ func TestFolderPreviewCountsItems(t *testing.T) {
 	hs.paneOn(t, hs.root, "docs")
 	var info string
 	hs.run(func() { info = detailOf(hs.c.ui.pv.Root()) })
-	if !strings.HasPrefix(info, i18n.T("preview-kind-folder")+" · "+i18n.T("preview-folder-items", i18n.Int("count", 0), i18n.Str("shown", "0"))) {
+	if !strings.HasPrefix(info, shelllocale.T("preview-kind-folder")+" · "+shelllocale.T("preview-folder-items", i18n.Int("count", 0), i18n.Str("shown", "0"))) {
 		t.Errorf("an empty folder's detail line is %q", info)
 	}
 	hs.hide()

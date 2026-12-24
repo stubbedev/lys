@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/logtest"
@@ -60,7 +61,7 @@ func TestBrightnessDropdownTogglesTheNightLight(t *testing.T) {
 	if !fake.running || !d.svc.enabled || fake.applied.Temp() != 5000 {
 		t.Fatalf("switching on: running %v enabled %v at %dK, want the configured 5000K", fake.running, d.svc.enabled, fake.applied.Temp())
 	}
-	if got, want := itemText(d.card.item, "description"), i18n.T("dropdown-brightness-nightlight-on", i18n.Str("kelvin", "5000")); got != want {
+	if got, want := itemText(d.card.item, "description"), shelllocale.T("dropdown-brightness-nightlight-on", i18n.Str("kelvin", "5000")); got != want {
 		t.Errorf("description %q, want %q", got, want)
 	}
 	onHeadlessLoop(d.view.ctx.loop, func() bool { d.card.toggle.SetOn(false); return true })
@@ -70,7 +71,7 @@ func TestBrightnessDropdownTogglesTheNightLight(t *testing.T) {
 	if fake.starts != 1 || fake.stops != 1 {
 		t.Errorf("starts %d stops %d, want one of each", fake.starts, fake.stops)
 	}
-	if got := itemText(d.card.item, "description"); got != i18n.T("bar-nightlight-off") {
+	if got := itemText(d.card.item, "description"); got != shelllocale.T("bar-nightlight-off") {
 		t.Errorf("description %q, want off", got)
 	}
 }
@@ -115,7 +116,7 @@ func TestBrightnessDropdownRefusedTemperatureKeepsTheServiceValue(t *testing.T) 
 	if len(*d.writes) != 0 {
 		t.Errorf("a refused strength reached the config: %v", *d.writes)
 	}
-	wantFailure(t, "a refused strength", d.card.failure, i18n.T("dropdown-brightness-nightlight-invalid"), "300%")
+	wantFailure(t, "a refused strength", d.card.failure, shelllocale.T("dropdown-brightness-nightlight-invalid"), "300%")
 	if got := d.card.slider.Value(); got != 5000 {
 		t.Errorf("slider at %v, want it back at the service's 5000K", got)
 	}
@@ -165,7 +166,7 @@ func TestBrightnessDropdownFailedSaveRestoresTheSavedTemperature(t *testing.T) {
 	dragNightlightSlider(d, 3200)
 	waitHeadless(t, d.view.ctx.loop, "the failed save shown", func() bool { return d.failure() == full.Error() })
 	onHeadlessLoop(d.view.ctx.loop, func() bool {
-		wantFailure(t, "a failed save", d.card.failure, i18n.T("dropdown-brightness-nightlight-not-saved"), full.Error())
+		wantFailure(t, "a failed save", d.card.failure, shelllocale.T("dropdown-brightness-nightlight-not-saved"), full.Error())
 		return true
 	})
 	if got := onHeadlessLoop(d.view.ctx.loop, d.card.slider.Value); got != 5000 {
@@ -222,7 +223,7 @@ func TestBrightnessDropdownShowsAFailedNightLightWrite(t *testing.T) {
 	if d.card.toggle.On() {
 		t.Error("the switch stays on although the display refused the filter")
 	}
-	wantFailure(t, "a refused filter", d.card.failure, i18n.T("bar-nightlight-refused"), refusal.Error())
+	wantFailure(t, "a refused filter", d.card.failure, shelllocale.T("bar-nightlight-refused"), refusal.Error())
 	onHeadlessLoop(d.view.ctx.loop, func() bool { d.card.toggle.SetOn(true); return true })
 	if d.card.toggle.On() || d.failure() != refusal.Error() {
 		t.Error("a second attempt did not fail the same way")
@@ -240,7 +241,7 @@ func TestBrightnessDropdownFollowsTheNightLightModule(t *testing.T) {
 		t.Error("the module's toggle did not show in the dropdown")
 	}
 	onHeadlessLoop(d.view.ctx.loop, func() bool { d.card.toggle.SetOn(false); return true })
-	if m.icon.Name() != cfg.Nightlight.IconOff || m.btn.Label().Text() != i18n.T("bar-nightlight-off")+" 5000" {
+	if m.icon.Name() != cfg.Nightlight.IconOff || m.btn.Label().Text() != shelllocale.T("bar-nightlight-off")+" 5000" {
 		t.Errorf("the dropdown's switch left the module at icon %q label %q", m.icon.Name(), m.btn.Label().Text())
 	}
 	if fake.starts != 1 {
@@ -261,7 +262,7 @@ func TestBrightnessDropdownFollowsTheNightLightModule(t *testing.T) {
 	if fake.applied.Temp() != 2800 || d.card.slider.Value() != 2800 {
 		t.Errorf("a config change to 2800K shows %dK on the display and %v on the slider", fake.applied.Temp(), d.card.slider.Value())
 	}
-	if got := m.btn.Label().Text(); got != i18n.T("bar-nightlight-on")+" 2800" {
+	if got := m.btn.Label().Text(); got != shelllocale.T("bar-nightlight-on")+" 2800" {
 		t.Errorf("module label %q after the config change, want the new strength", got)
 	}
 }
@@ -289,7 +290,7 @@ func TestBrightnessDropdownSaysWhyTheNightLightIsUnavailable(t *testing.T) {
 	if d.card.toggle.Enabled() || d.card.slider.Enabled() {
 		t.Error("the night light's controls stay usable without a colour protocol")
 	}
-	want := i18n.T("dropdown-brightness-nightlight-unavailable")
+	want := shelllocale.T("dropdown-brightness-nightlight-unavailable")
 	if got := itemText(d.card.item, "description"); got != want {
 		t.Errorf("description %q, want %q", got, want)
 	}

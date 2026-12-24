@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/statusnotifier"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/sni"
@@ -152,7 +153,7 @@ func TestTheTrayMenusAreRowsByTheirPathLeavingOutHiddenAndDisabledEntries(t *tes
 			t.Errorf("row %q shown", title)
 		}
 	}
-	if got := rowTitled(t, s.last(), repeatRow).Entry.Hint; got != i18n.T("launcher-tray-off") {
+	if got := rowTitled(t, s.last(), repeatRow).Entry.Hint; got != shelllocale.T("launcher-tray-off") {
 		t.Errorf("the checkbox reads %q, want its state", got)
 	}
 	if got := rowTitled(t, s.last(), quitRow).Entry.Hint; got != "" {
@@ -181,7 +182,7 @@ func TestACheckboxTogglesInPlaceAndItsRowFollowsTheMenu(t *testing.T) {
 	}
 	f.setMenu(playerItem, playerMenu(sni.ToggleChecked))
 	f.feed(playerItem) <- struct{}{}
-	waitHint(t, s, repeatRow, i18n.T("launcher-tray-on"))
+	waitHint(t, s, repeatRow, shelllocale.T("launcher-tray-on"))
 }
 
 func waitHint(t *testing.T, s *sink, title, hint string) {
@@ -206,7 +207,7 @@ func TestAnEntryGoneFromItsMenuOrAnItemGoneFromTheTraySaysSo(t *testing.T) {
 		t.Errorf("an entry gone: %#v", o)
 	}
 	f.items = nil
-	if o, ok := tray.Actions(next)[0].Run(context.Background()).(Failed); !ok || !errors.Is(o.Err, errTrayItemGone) || o.Summary != i18n.T("launcher-tray-item-gone", i18n.Str("app", "Player")) {
+	if o, ok := tray.Actions(next)[0].Run(context.Background()).(Failed); !ok || !errors.Is(o.Err, errTrayItemGone) || o.Summary != shelllocale.T("launcher-tray-item-gone", i18n.Str("app", "Player")) {
 		t.Errorf("an item gone: %#v", o)
 	}
 	if o, ok := tray.Actions(item)[0].Run(context.Background()).(Failed); !ok || !errors.Is(o.Err, errTrayItemGone) {
@@ -222,7 +223,7 @@ func TestAnItemsRowActivatesAndSecondaryActivatesIt(t *testing.T) {
 	f := newFakeTray(plain)
 	tray, s := trayRows(t, f, "chat", "chat")
 	actions := tray.Actions(*rowTitled(t, s.last(), "chat").Entry)
-	if got := actionTitles(actions); !slices.Equal(got, []string{i18n.T("launcher-action-activate"), i18n.T("launcher-action-secondary-activate")}) {
+	if got := actionTitles(actions); !slices.Equal(got, []string{shelllocale.T("launcher-action-activate"), shelllocale.T("launcher-action-secondary-activate")}) {
 		t.Fatalf("actions %q", got)
 	}
 	for _, a := range actions {

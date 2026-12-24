@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/dockview"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/lib/evdev"
@@ -365,7 +366,7 @@ func (d *dock) activate(a dockApp) {
 		return
 	}
 	if !app.found {
-		toastFailure(d.ctx.Toast, "dock", i18n.T("dock-no-desktop-entry", i18n.Str("app", a.appID)), fmt.Errorf("no desktop entry for %s", a.appID))
+		toastFailure(d.ctx.Toast, "dock", shelllocale.T("dock-no-desktop-entry", i18n.Str("app", a.appID)), fmt.Errorf("no desktop entry for %s", a.appID))
 		return
 	}
 	d.start(app)
@@ -381,7 +382,7 @@ func (d *dock) start(app taskApp) {
 		return
 	}
 	d.launch(app, func(err error) {
-		toastFailure(d.ctx.Toast, "dock", i18n.T("dock-launch-failed", i18n.Str("app", app.name)), err)
+		toastFailure(d.ctx.Toast, "dock", shelllocale.T("dock-launch-failed", i18n.Str("app", app.name)), err)
 	})
 }
 
@@ -393,15 +394,15 @@ func (d *dock) menuItems(a dockApp) []widget.MenuItem {
 		items = append(items, menuItem(d.hub.windowTooltip(w), w.Activate))
 	}
 	if app, ok := d.hub.apps.get(a.appID); ok && app.found {
-		items = append(items, menuItem(i18n.T("bar-task-launch"), func() { d.start(app) }))
+		items = append(items, menuItem(shelllocale.T("bar-task-launch"), func() { d.start(app) }))
 	}
 	if a.pinned {
-		items = append(items, menuItem(i18n.T("dock-unpin"), func() { d.changePinned(dockUnpin(a.appID), "dock-unpin-failed", a.appID) }))
+		items = append(items, menuItem(shelllocale.T("dock-unpin"), func() { d.changePinned(dockUnpin(a.appID), "dock-unpin-failed", a.appID) }))
 	} else {
-		items = append(items, menuItem(i18n.T("dock-pin"), func() { d.changePinned(dockPin(a.appID), "dock-pin-failed", a.appID) }))
+		items = append(items, menuItem(shelllocale.T("dock-pin"), func() { d.changePinned(dockPin(a.appID), "dock-pin-failed", a.appID) }))
 	}
 	if a.running() {
-		items = append(items, menuItem(i18n.T("bar-task-close"), a.close))
+		items = append(items, menuItem(shelllocale.T("bar-task-close"), a.close))
 	}
 	return items
 }
@@ -411,7 +412,7 @@ func (d *dock) menuItems(a dockApp) []widget.MenuItem {
 func (d *dock) changePinned(change config.Change, failed, appID string) {
 	d.ctx.changeConfig(change, func(err error) {
 		if err != nil {
-			toastFailure(d.ctx.Toast, "dock", i18n.T(failed, i18n.Str("app", appID)), err)
+			toastFailure(d.ctx.Toast, "dock", shelllocale.T(failed, i18n.Str("app", appID)), err)
 		}
 	})
 }

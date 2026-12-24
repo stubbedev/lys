@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -89,14 +89,14 @@ func mailDropdown(ctx ModuleContext) widget.Widget {
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "mail-dropdown")
-	v.Append(dropdownHeader(font, symbolic.Mail, i18n.T("dropdown-mail-title")), false)
+	v.Append(dropdownHeader(font, symbolic.Mail, shelllocale.T("dropdown-mail-title")), false)
 	v.card = widget.NewBox(widget.Column, 0, 0)
 	v.card.AddClass(css.Card, "mail-dropdown-list")
 	v.card.SetPadding(render.Insets{Left: dropdownInset(), Right: dropdownInset()})
 	v.pages = pageStack()
 	v.pages.Add("accounts", growingScroll(scrolledCard(v.card, "")))
 	v.pages.Add("error", v.errorPage())
-	empty := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.Mail, i18n.T("dropdown-mail-empty-title"), i18n.T("dropdown-mail-empty-description"))
+	empty := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.Mail, shelllocale.T("dropdown-mail-empty-title"), shelllocale.T("dropdown-mail-empty-description"))
 	empty.AddClass("mail-dropdown-empty")
 	v.pages.Add("empty", empty)
 	content := dropdownContent()
@@ -106,7 +106,7 @@ func mailDropdown(ctx ModuleContext) widget.Widget {
 }
 
 func (v *mailView) errorPage() widget.Widget {
-	page := widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Mail, i18n.T("dropdown-mail-error-title"), "")
+	page := widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Mail, shelllocale.T("dropdown-mail-error-title"), "")
 	page.AddClass("mail-dropdown-error")
 	v.errorText = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
 	v.errorText.AddClass("error-text", css.DimLabel)
@@ -185,9 +185,9 @@ func (v *mailView) newSection(id string) *mailSection {
 	s.item.SetLeading(s.icon)
 	s.count = widget.NewBadge(v.font, "")
 	s.count.AddClass("mail-account-count")
-	s.state = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-mail-account-error"), 0)
+	s.state = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, shelllocale.T("dropdown-mail-account-error"), 0)
 	s.state.AddClass("error-text", css.Caption)
-	s.signIn = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-mail-sign-in"), 0)
+	s.signIn = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, shelllocale.T("dropdown-mail-sign-in"), 0)
 	s.signIn.AddClass("mail-sign-in", css.Caption, css.DimLabel)
 	s.status = widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	s.item.SetTrailing(s.status)
@@ -231,7 +231,7 @@ func (s *mailSection) show(v *mailView, a mail.AccountUnread) {
 	s.body.Clear()
 	switch {
 	case a.Err != nil:
-		s.body.Append(v.failure(i18n.T("dropdown-mail-error-title"), a.Err), false)
+		s.body.Append(v.failure(shelllocale.T("dropdown-mail-error-title"), a.Err), false)
 		return
 	case len(a.Peek) > 0:
 		rows := widget.NewItemGroup()
@@ -241,10 +241,10 @@ func (s *mailSection) show(v *mailView, a mail.AccountUnread) {
 		}
 		s.body.Append(rows, false)
 	case a.PeekErr == nil:
-		s.body.Append(v.note(i18n.T("dropdown-mail-no-unread"), "mail-section-empty"), false)
+		s.body.Append(v.note(shelllocale.T("dropdown-mail-no-unread"), "mail-section-empty"), false)
 	}
 	if a.PeekErr != nil {
-		s.body.Append(v.failure(i18n.T("dropdown-mail-peek-error"), a.PeekErr), false)
+		s.body.Append(v.failure(shelllocale.T("dropdown-mail-peek-error"), a.PeekErr), false)
 	}
 }
 
@@ -287,7 +287,7 @@ func (v *mailView) looker(peek []mailapi.Summary, at int) func() {
 // opens the message in lys-mail-client, and its context menu offers
 // that and its actions.
 func (v *mailView) messageRow(m mailapi.Summary, look func()) widget.Widget {
-	row := widget.NewItem(v.font, cmp.Or(m.FromName, m.FromAddr), cmp.Or(m.Subject, i18n.T("dropdown-mail-no-subject")))
+	row := widget.NewItem(v.font, cmp.Or(m.FromName, m.FromAddr), cmp.Or(m.Subject, shelllocale.T("dropdown-mail-no-subject")))
 	row.SetSmall(true)
 	row.SetEllipsize(true)
 	row.AddClass("mail-message")
@@ -302,7 +302,7 @@ func (v *mailView) messageRow(m mailapi.Summary, look func()) widget.Widget {
 	}
 	open := widget.NewAction("mail-open", func() { v.openMessage(m.ID) })
 	row.SetOnActivate(open.Activate)
-	menu := []widget.MenuItem{widget.ActionItem(i18n.T("mail-open"), open)}
+	menu := []widget.MenuItem{widget.ActionItem(shelllocale.T("mail-open"), open)}
 	actions := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	actions.AddClass("mail-message-actions")
 	for _, c := range v.messageCommands(m.ID, look) {
@@ -345,12 +345,12 @@ func (v *mailView) messageCommands(id int64, look func()) []messageCommand {
 			})
 		}
 	}
-	markRead = newMessageCommand(mailMarkReadIcon, i18n.T("mail-mark-read"), "mail-mark-read", act(v.ctx.Mail.MarkRead, i18n.T("dropdown-mail-mark-read-failed")))
-	archive = newMessageCommand(mailArchiveIcon, i18n.T("mail-archive"), "mail-archive", act(v.ctx.Mail.Archive, i18n.T("dropdown-mail-archive-failed")))
+	markRead = newMessageCommand(mailMarkReadIcon, shelllocale.T("mail-mark-read"), "mail-mark-read", act(v.ctx.Mail.MarkRead, shelllocale.T("dropdown-mail-mark-read-failed")))
+	archive = newMessageCommand(mailArchiveIcon, shelllocale.T("mail-archive"), "mail-archive", act(v.ctx.Mail.Archive, shelllocale.T("dropdown-mail-archive-failed")))
 	if look == nil {
 		return []messageCommand{markRead, archive}
 	}
-	return []messageCommand{newMessageCommand(mailLookIcon, i18n.T("mail-notification-look"), "mail-look", func() {
+	return []messageCommand{newMessageCommand(mailLookIcon, shelllocale.T("mail-notification-look"), "mail-look", func() {
 		v.dismissNotice(id)
 		look()
 	}), markRead, archive}
@@ -392,11 +392,11 @@ func (v *mailView) dismissNotice(id int64) {
 func openFailure(err error) string {
 	switch {
 	case errors.Is(err, mail.ErrMessageGone):
-		return i18n.T("dropdown-mail-message-gone")
+		return shelllocale.T("dropdown-mail-message-gone")
 	case errors.Is(err, mail.ErrNoClient):
-		return i18n.T("dropdown-mail-client-missing")
+		return shelllocale.T("dropdown-mail-client-missing")
 	}
-	return i18n.T("dropdown-mail-open-failed")
+	return shelllocale.T("dropdown-mail-open-failed")
 }
 
 // messageTime is when a message came: the time of day for one of
@@ -419,9 +419,9 @@ func mailTime(at, now time.Time, clock clockTimes) string {
 	case days == 0:
 		return clockText(at, clock, shellClockNames())
 	case days > 0 && days < mailWeek:
-		return i18n.Shell().Weekday(at)
+		return shelllocale.Desktop().Weekday(at)
 	default:
-		return i18n.Shell().Date(at)
+		return shelllocale.Desktop().Date(at)
 	}
 }
 

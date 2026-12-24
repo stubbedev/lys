@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/statusnotifier"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/sni"
@@ -52,9 +52,9 @@ func TestTheFocusedAppOffersItsDesktopActionsTrayMenuAndWindowActions(t *testing
 	})
 	got := entryTitles(rows)
 	want := []string{
-		"New Message", "Mute", "Chat › Set Away", i18n.T("launcher-action-move-to-workspace"), i18n.T("launcher-action-move-to-output"),
-		i18n.T("launcher-action-toggle-floating"), i18n.T("launcher-action-toggle-fullscreen"), i18n.T("launcher-action-minimize-window"),
-		i18n.T("launcher-action-close-window"), i18n.T("launcher-action-copy-title"),
+		"New Message", "Mute", "Chat › Set Away", shelllocale.T("launcher-action-move-to-workspace"), shelllocale.T("launcher-action-move-to-output"),
+		shelllocale.T("launcher-action-toggle-floating"), shelllocale.T("launcher-action-toggle-fullscreen"), shelllocale.T("launcher-action-minimize-window"),
+		shelllocale.T("launcher-action-close-window"), shelllocale.T("launcher-action-copy-title"),
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("rows %q, want %q", got, want)

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/mtp/usb"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -124,7 +125,7 @@ func TestTheWindowListsTheShellsDevices(t *testing.T) {
 	hs.open(hs.root)
 	waittest.Until(t, func() bool { return hs.location("Google Pixel 7") && hs.location("SAMSUNG_Android") }, "the devices in Locations")
 	hs.pressLocation(t, "SAMSUNG_Android")
-	if want := i18n.T("file-chooser-device-locked", i18n.Str("device", "SAMSUNG_Android")); !hs.shows(want) {
+	if want := shelllocale.T("file-chooser-device-locked", i18n.Str("device", "SAMSUNG_Android")); !hs.shows(want) {
 		t.Errorf("a locked phone does not say %q", want)
 	}
 	bus.Unplug("1-3")

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -52,7 +53,7 @@ func modeOutcome(mode launcher.Mode, title string, a launcher.Action) Outcome {
 		return Stay{}
 	}
 	return Failed{
-		Summary: i18n.T("launcher-failed", i18n.Str("what", title)),
+		Summary: shelllocale.T("launcher-failed", i18n.Str("what", title)),
 		Err:     fmt.Errorf("mode %s answered %T, which a search panel level cannot do", mode.Name(), a),
 	}
 }

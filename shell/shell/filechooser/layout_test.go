@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -228,7 +229,7 @@ func TestReplaceNoticeWrapsInsideThePanel(t *testing.T) {
 			})
 			hs.do(hs.c.confirm)
 			hs.run(func() {
-				want := i18n.T("file-chooser-save-exists", i18n.Str("name", name), i18n.Str("folder", filepath.Base(hs.root)))
+				want := shelllocale.T("file-chooser-save-exists", i18n.Str("name", name), i18n.Str("folder", filepath.Base(hs.root)))
 				msg := classed(t, hs.cfg.Root, "file-chooser-notice-label").(*widget.Label)
 				replace := classed(t, hs.cfg.Root, "file-chooser-replace")
 				if got := msg.Text(); got != want {
@@ -301,7 +302,7 @@ func TestSaveNameIsPaddedFromTheSeparator(t *testing.T) {
 // chooser picks several files: opening one file or saving, it holds
 // the view's items alone.
 func TestTheViewMenuOffersTheSelectionOnlyPickingSeveral(t *testing.T) {
-	selectAll := i18n.T("file-chooser-menu-select-all")
+	selectAll := shelllocale.T("file-chooser-menu-select-all")
 	for _, tc := range []struct {
 		name string
 		req  filechooseripc.OpenRequest
@@ -315,7 +316,7 @@ func TestTheViewMenuOffersTheSelectionOnlyPickingSeveral(t *testing.T) {
 				hs.laidOut(t)
 				widget.SetSurfaceHost(hs.cfg.Root, host)
 			})
-			hs.click(t, i18n.T("file-chooser-nav-menu"))
+			hs.click(t, shelllocale.T("file-chooser-nav-menu"))
 			if len(host.menus) != 1 {
 				t.Fatalf("the view menu button opened %d menus", len(host.menus))
 			}
@@ -326,7 +327,7 @@ func TestTheViewMenuOffersTheSelectionOnlyPickingSeveral(t *testing.T) {
 			if got := slices.Contains(labels, selectAll); got != tc.want {
 				t.Errorf("the view menu %v offers Select All: %v, want %v", labels, got, tc.want)
 			}
-			if !slices.Contains(labels, i18n.T("file-chooser-menu-grid")) {
+			if !slices.Contains(labels, shelllocale.T("file-chooser-menu-grid")) {
 				t.Errorf("the view menu %v offers no Grid", labels)
 			}
 		})

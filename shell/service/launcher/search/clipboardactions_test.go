@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 )
 
 func clipRows(t *testing.T, text string, ok bool, env Env, home string) (*ClipboardActions, []Entry) {
@@ -28,14 +29,14 @@ func TestTheNewestClipboardEntryOffersItsObviousAction(t *testing.T) {
 		t.Fatal(err)
 	}
 	for text, want := range map[string]string{
-		"https://example.org/a?b=c": i18n.T("launcher-clip-open-link"),
-		"ada@example.org":           i18n.T("launcher-clip-write-to", i18n.Str("address", "ada@example.org")),
-		"+45 12 34 56 78":           i18n.T("launcher-clip-call", i18n.Str("number", "+4512345678")),
-		"(555) 123-4567":            i18n.T("launcher-clip-call", i18n.Str("number", "5551234567")),
-		"~/report.pdf":              i18n.T("launcher-clip-open-path", i18n.Str("name", "report.pdf")),
-		"#ff8800":                   i18n.T("launcher-clip-convert"),
-		"1700000000":                i18n.T("launcher-clip-convert"),
-		"2026-12-24T10:00":          i18n.T("launcher-clip-convert"),
+		"https://example.org/a?b=c": shelllocale.T("launcher-clip-open-link"),
+		"ada@example.org":           shelllocale.T("launcher-clip-write-to", i18n.Str("address", "ada@example.org")),
+		"+45 12 34 56 78":           shelllocale.T("launcher-clip-call", i18n.Str("number", "+4512345678")),
+		"(555) 123-4567":            shelllocale.T("launcher-clip-call", i18n.Str("number", "5551234567")),
+		"~/report.pdf":              shelllocale.T("launcher-clip-open-path", i18n.Str("name", "report.pdf")),
+		"#ff8800":                   shelllocale.T("launcher-clip-convert"),
+		"1700000000":                shelllocale.T("launcher-clip-convert"),
+		"2026-12-24T10:00":          shelllocale.T("launcher-clip-convert"),
 	} {
 		c, rows := clipRows(t, "  "+text+"\n", true, Env{}, home)
 		if len(rows) != 1 || rows[0].Title != want || !c.Suggests(&rows[0]) {

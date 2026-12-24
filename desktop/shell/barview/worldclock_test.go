@@ -7,11 +7,12 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/strftime"
 )
 
 func renderWorldClock(format string, now time.Time) (string, error) {
-	return NewWorldClock(format, ClockNames(i18n.Shell()), time.LoadLocation).Render(now)
+	return NewWorldClock(format, ClockNames(shelllocale.Desktop()), time.LoadLocation).Render(now)
 }
 
 func TestWorldClockRender(t *testing.T) {
@@ -53,9 +54,9 @@ func TestWorldClockRender(t *testing.T) {
 func TestAWorldClockFailureSaysWhatIsWrong(t *testing.T) {
 	now := time.Date(2026, 9, 29, 14, 5, 0, 0, time.UTC)
 	for format, want := range map[string]string{
-		"{{ tz('Mars/Olympus', '%H') }}": i18n.T("bar-world-clock-invalid-zone", i18n.Str("zone", "Mars/Olympus")),
-		"{{ tz('', '%H') }}":             i18n.T("bar-world-clock-invalid-zone", i18n.Str("zone", "")),
-		"{{ tz('UTC', '%Q') }}":          i18n.T("bar-world-clock-invalid-layout", i18n.Str("layout", "%Q")),
+		"{{ tz('Mars/Olympus', '%H') }}": shelllocale.T("bar-world-clock-invalid-zone", i18n.Str("zone", "Mars/Olympus")),
+		"{{ tz('', '%H') }}":             shelllocale.T("bar-world-clock-invalid-zone", i18n.Str("zone", "")),
+		"{{ tz('UTC', '%Q') }}":          shelllocale.T("bar-world-clock-invalid-layout", i18n.Str("layout", "%Q")),
 	} {
 		_, err := renderWorldClock(format, now)
 		if got := WorldClockFailure(err); got != want {
@@ -63,7 +64,7 @@ func TestAWorldClockFailureSaysWhatIsWrong(t *testing.T) {
 		}
 	}
 	_, err := renderWorldClock("{{ tz('UTC') }}", now)
-	if got, want := WorldClockFailure(err), i18n.T("bar-world-clock-invalid-format", i18n.Str("error", errTZArguments.Error())); got != want {
+	if got, want := WorldClockFailure(err), shelllocale.T("bar-world-clock-invalid-format", i18n.Str("error", errTZArguments.Error())); got != want {
 		t.Errorf("wrong arguments fail as %q, want %q", got, want)
 	}
 }

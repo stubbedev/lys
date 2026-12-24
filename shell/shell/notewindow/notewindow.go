@@ -19,7 +19,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -126,7 +126,7 @@ func (w *Windows) newWindow(note notes.Note) (*noteWindow, error) {
 	n := &noteWindow{windows: w, path: note.Path, saved: note.Text}
 	n.area = widget.NewTextArea(widget.TextFace{Font: w.d.Font, Px: px}, 0)
 	n.area.SetWrap(true)
-	n.area.SetPlaceholder(i18n.T("launcher-note-placeholder"))
+	n.area.SetPlaceholder(shelllocale.T("launcher-note-placeholder"))
 	n.area.SetText(note.Text)
 	n.area.OnChanged = n.changed
 	scroll := widget.NewScroll(n.area)
@@ -159,7 +159,7 @@ func title(text string) string {
 	if t := notes.Title(text); t != "" {
 		return t
 	}
-	return i18n.T("launcher-note-untitled")
+	return shelllocale.T("launcher-note-untitled")
 }
 
 // raise asks for the window to come to the front with a token of its
@@ -192,9 +192,9 @@ func (n *noteWindow) save() {
 		return
 	}
 	if err := n.windows.d.Store.Write(n.path, text); err != nil {
-		summary := i18n.T("note-window-not-saved")
+		summary := shelllocale.T("note-window-not-saved")
 		if errors.Is(err, notes.ErrGone) {
-			summary = i18n.T("note-window-gone")
+			summary = shelllocale.T("note-window-gone")
 		}
 		log.Printf("note window: %s: %v", summary, err)
 		n.status.SetText(summary)

@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -193,27 +194,27 @@ func TestAIChatStreamsInPreviewIsSearchableAndIsDeletedWithItsRow(t *testing.T) 
 	if provider.callCount() != 1 {
 		t.Errorf("provider called %d times, want once", provider.callCount())
 	}
-	if got := actionTitled(t, push.Level.Providers[0].(*aiChatLevel).Actions(rows[0]), i18n.T("launcher-action-copy")).Run(context.Background()); got != (Copy{Text: "hello world"}) {
+	if got := actionTitled(t, push.Level.Providers[0].(*aiChatLevel).Actions(rows[0]), shelllocale.T("launcher-action-copy")).Run(context.Background()); got != (Copy{Text: "hello world"}) {
 		t.Errorf("Copy = %#v", got)
 	}
 
 	reopened := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: NewAIChatStore(path, aiNow)})
 	chatRows := loaded(t, reopened)
-	if len(chatRows) != 2 || chatRows[0].Title != i18n.T("launcher-ai-new-chat") || chatRows[1].Title != "hi there" || !strings.Contains(chatRows[1].Keywords, "hello world") {
+	if len(chatRows) != 2 || chatRows[0].Title != shelllocale.T("launcher-ai-new-chat") || chatRows[1].Title != "hi there" || !strings.Contains(chatRows[1].Keywords, "hello world") {
 		t.Fatalf("persisted chat rows %+v", chatRows)
 	}
 	chatRows = chatRows[1:]
 	if len(loaded(t, &aiChatLevel{s: push.Level.Providers[0].(*aiChatLevel).s})) != 1 {
 		t.Error("the level lost its answer row")
 	}
-	if _, ok := actionTitled(t, reopened.Actions(loaded(t, reopened)[0]), i18n.T("launcher-action-new-chat")).Run(context.Background()).(Push); !ok {
+	if _, ok := actionTitled(t, reopened.Actions(loaded(t, reopened)[0]), shelllocale.T("launcher-action-new-chat")).Run(context.Background()).(Push); !ok {
 		t.Error("New Chat did not enter a chat level")
 	}
-	open := actionTitled(t, reopened.Actions(chatRows[0]), i18n.T("launcher-action-open"))
+	open := actionTitled(t, reopened.Actions(chatRows[0]), shelllocale.T("launcher-action-open"))
 	if _, ok := open.Run(context.Background()).(Push); !ok {
 		t.Errorf("Open = %#v, want a chat level", open.Run(context.Background()))
 	}
-	del := actionTitled(t, reopened.Actions(chatRows[0]), i18n.T("launcher-action-delete-chat"))
+	del := actionTitled(t, reopened.Actions(chatRows[0]), shelllocale.T("launcher-action-delete-chat"))
 	if del.Key != ActionKeyDelete {
 		t.Error("Delete Chat is not on Ctrl+Backspace")
 	}
@@ -223,8 +224,8 @@ func TestAIChatStreamsInPreviewIsSearchableAndIsDeletedWithItsRow(t *testing.T) 
 	if rows := loaded(t, reopened); len(rows) != 1 || rows[0].ID != aiNewChatEntryID {
 		t.Errorf("rows after Delete Chat %+v", rows)
 	}
-	gone := actionTitled(t, reopened.Actions(chatRows[0]), i18n.T("launcher-action-open")).Run(context.Background())
-	if f, ok := gone.(Failed); !ok || f.Summary != i18n.T("launcher-ai-chat-gone", i18n.Str("title", "hi there")) || !errors.Is(f.Err, errAIChatGone) {
+	gone := actionTitled(t, reopened.Actions(chatRows[0]), shelllocale.T("launcher-action-open")).Run(context.Background())
+	if f, ok := gone.(Failed); !ok || f.Summary != shelllocale.T("launcher-ai-chat-gone", i18n.Str("title", "hi there")) || !errors.Is(f.Err, errAIChatGone) {
 		t.Errorf("Open on a deleted chat = %#v, want it said gone", gone)
 	}
 }
@@ -311,7 +312,7 @@ func TestAIProviderReadsAHeaderThatNamesAVariableForEachRequest(t *testing.T) {
 	if !ok || unset.Header != "Authorization" || unset.Variable != variable || len(got) != 0 {
 		t.Fatalf("an unset variable: got %v and %d requests, want none sent", unset, len(got))
 	}
-	want := i18n.T("launcher-ai-header-unset", i18n.Str("header", "Authorization"), i18n.Str("variable", variable))
+	want := shelllocale.T("launcher-ai-header-unset", i18n.Str("header", "Authorization"), i18n.Str("variable", variable))
 	if text := aiChatErrorText(fmt.Errorf("ask: %w", unset)); !strings.HasSuffix(text, want) || !strings.Contains(text, variable) {
 		t.Errorf("the chat says %q, want %q", text, want)
 	}
@@ -466,13 +467,13 @@ func TestAIProviderHTTPFakes(t *testing.T) {
 		push := ai.Ask("hello").(Push)
 		rows := loaded(t, push.Level.Providers[0].(*aiChatLevel))
 		updates := previewUpdates(t, rows[0])
-		if requests != 0 || len(updates) == 0 || !strings.Contains(updates[len(updates)-1], i18n.T("launcher-ai-request-failed")) {
+		if requests != 0 || len(updates) == 0 || !strings.Contains(updates[len(updates)-1], shelllocale.T("launcher-ai-request-failed")) {
 			t.Errorf("missing key: %d requests, preview %q", requests, updates)
 		}
 		ai = NewAI(cfg, AIDeps{Secrets: &fakeAIKeyring{keys: map[string][]byte{"claude": []byte("k")}}, Chats: NewAIChatStore("", aiNow), Now: aiNow})
 		push = ai.Ask("hello").(Push)
 		updates = previewUpdates(t, loaded(t, push.Level.Providers[0].(*aiChatLevel))[0])
-		if requests != 1 || len(updates) == 0 || !strings.Contains(updates[len(updates)-1], i18n.T("launcher-ai-request-failed")) {
+		if requests != 1 || len(updates) == 0 || !strings.Contains(updates[len(updates)-1], shelllocale.T("launcher-ai-request-failed")) {
 			t.Errorf("failed request: %d requests, preview %q", requests, updates)
 		}
 	})
@@ -528,7 +529,7 @@ func TestAICommandsFillPlaceholdersAndSayWhatTheySend(t *testing.T) {
 		t.Errorf("clipboard command subtitle %q", rows[1].Subtitle)
 	}
 
-	run := actionTitled(t, commands.Actions(rows[0]), i18n.T("launcher-action-run"))
+	run := actionTitled(t, commands.Actions(rows[0]), shelllocale.T("launcher-action-run"))
 	push, ok := run.Run(context.Background()).(Push)
 	if !ok || push.Level == nil {
 		t.Fatalf("Fix Spelling = %#v", run.Run(context.Background()))
@@ -545,20 +546,20 @@ func TestAICommandsFillPlaceholdersAndSayWhatTheySend(t *testing.T) {
 		t.Errorf("selection prompt %q", provider.calls[0].messages[0].Content)
 	}
 	actions := push.Level.Providers[0].(*aiCommandLevel).Actions(answerRow)
-	if got := actionTitled(t, actions, i18n.T("launcher-action-paste")).Run(context.Background()); got != (Type{Text: "fixed"}) {
+	if got := actionTitled(t, actions, shelllocale.T("launcher-action-paste")).Run(context.Background()); got != (Type{Text: "fixed"}) {
 		t.Errorf("Paste = %#v", got)
 	}
-	if got := actionTitled(t, actions, i18n.T("launcher-action-replace-selection")).Run(context.Background()); got != (Type{Text: "fixed"}) {
+	if got := actionTitled(t, actions, shelllocale.T("launcher-action-replace-selection")).Run(context.Background()); got != (Type{Text: "fixed"}) {
 		t.Errorf("Replace Selection = %#v", got)
 	}
-	if got := actionTitled(t, actions, i18n.T("launcher-action-copy")).Run(context.Background()); got != (Copy{Text: "fixed"}) {
+	if got := actionTitled(t, actions, shelllocale.T("launcher-action-copy")).Run(context.Background()); got != (Copy{Text: "fixed"}) {
 		t.Errorf("Copy = %#v", got)
 	}
 	if provider.callCount() != 1 {
 		t.Errorf("provider called %d times, want the answer reused", provider.callCount())
 	}
 
-	clipRun := actionTitled(t, commands.Actions(rows[1]), i18n.T("launcher-action-run")).Run(context.Background())
+	clipRun := actionTitled(t, commands.Actions(rows[1]), shelllocale.T("launcher-action-run")).Run(context.Background())
 	clipPush, ok := clipRun.(Push)
 	if !ok {
 		t.Fatalf("Summarise Clipboard = %#v", clipRun)
@@ -569,7 +570,7 @@ func TestAICommandsFillPlaceholdersAndSayWhatTheySend(t *testing.T) {
 		t.Errorf("clipboard reads %d, prompt %q", clipboardReads, provider.calls[1].messages[0].Content)
 	}
 
-	trRun := actionTitled(t, commands.Actions(rows[2]), i18n.T("launcher-action-run")).Run(context.Background())
+	trRun := actionTitled(t, commands.Actions(rows[2]), shelllocale.T("launcher-action-run")).Run(context.Background())
 	trPush, ok := trRun.(Push)
 	if !ok || trPush.Level.Submit == nil {
 		t.Fatalf("Translate = %#v, want its argument form", trRun)
@@ -584,8 +585,8 @@ func TestAICommandsFillPlaceholdersAndSayWhatTheySend(t *testing.T) {
 		t.Errorf("argument prompt %q", provider.calls[2].messages[0].Content)
 	}
 
-	bad := actionTitled(t, commands.Actions(rows[3]), i18n.T("launcher-action-run")).Run(context.Background())
-	if f, ok := bad.(Failed); !ok || f.Summary != i18n.T("launcher-ai-command-unusable", i18n.Str("name", "Bad")) {
+	bad := actionTitled(t, commands.Actions(rows[3]), shelllocale.T("launcher-action-run")).Run(context.Background())
+	if f, ok := bad.(Failed); !ok || f.Summary != shelllocale.T("launcher-ai-command-unusable", i18n.Str("name", "Bad")) {
 		t.Errorf("malformed command = %#v, want unusable", bad)
 	}
 }
@@ -602,7 +603,7 @@ func TestAICommandsWithMissingSelectionOrClipboardSendNothing(t *testing.T) {
 	}, ai)
 	rows := loaded(t, commands)
 	for i, row := range rows {
-		o := actionTitled(t, commands.Actions(row), i18n.T("launcher-action-run")).Run(context.Background())
+		o := actionTitled(t, commands.Actions(row), shelllocale.T("launcher-action-run")).Run(context.Background())
 		if f, ok := o.(Failed); !ok || !strings.Contains(f.Summary, row.Title) || f.Err == nil {
 			t.Errorf("row %d with nothing to read = %#v, want Failed naming it", i, o)
 		}
@@ -639,10 +640,10 @@ func TestAIAndItsCommandsAreOnlySourcesWhenAProviderIsConfigured(t *testing.T) {
 	cfg.Fallbacks = []config.LauncherFallback{config.FallbackAI}
 	fallbacks := NewFallbacks(FallbacksConfig{Order: cfg.Fallbacks, AskAI: func(context.Context, string) Outcome { return Close{} }})
 	rows := fallbacks.Fallbacks("explain this", nil, true)
-	if len(rows) != 1 || rows[0].Title != i18n.T("launcher-fallback-ai", i18n.Str("query", "explain this")) {
+	if len(rows) != 1 || rows[0].Title != shelllocale.T("launcher-fallback-ai", i18n.Str("query", "explain this")) {
 		t.Fatalf("Ask AI fallback rows %+v", rows)
 	}
-	if got := actionTitled(t, fallbacks.Actions(rows[0]), i18n.T("launcher-action-ask-ai")).Run(context.Background()); got != (Close{}) {
+	if got := actionTitled(t, fallbacks.Actions(rows[0]), shelllocale.T("launcher-action-ask-ai")).Run(context.Background()); got != (Close{}) {
 		t.Errorf("Ask AI fallback action = %#v", got)
 	}
 	noAI := NewFallbacks(FallbacksConfig{Order: []config.LauncherFallback{config.FallbackAI}})
@@ -657,10 +658,10 @@ func TestAINewChatEntersMultilineChatWithStableIDAndResumes(t *testing.T) {
 	provider := &fakeAIProvider{}
 	ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store})
 	rows := loaded(t, ai)
-	if len(rows) != 1 || rows[0].ID != aiNewChatEntryID || rows[0].Title != i18n.T("launcher-ai-new-chat") {
+	if len(rows) != 1 || rows[0].ID != aiNewChatEntryID || rows[0].Title != shelllocale.T("launcher-ai-new-chat") {
 		t.Fatalf("AI rows %+v, want New Chat", rows)
 	}
-	started, ok := actionTitled(t, ai.Actions(rows[0]), i18n.T("launcher-action-new-chat")).Run(context.Background()).(Push)
+	started, ok := actionTitled(t, ai.Actions(rows[0]), shelllocale.T("launcher-action-new-chat")).Run(context.Background()).(Push)
 	if !ok || started.Level == nil {
 		t.Fatalf("New Chat = %#v, want a chat level", started)
 	}
@@ -710,7 +711,7 @@ func TestAINewChatEntersMultilineChatWithStableIDAndResumes(t *testing.T) {
 	if saved.ID == "" {
 		t.Fatalf("saved chat %s not listed in %+v", id, chatRows)
 	}
-	open, ok := actionTitled(t, reopened.Actions(saved), i18n.T("launcher-action-open")).Run(context.Background()).(Push)
+	open, ok := actionTitled(t, reopened.Actions(saved), shelllocale.T("launcher-action-open")).Run(context.Background()).(Push)
 	if !ok || open.Level == nil {
 		t.Fatalf("Open = %#v, want a chat level", open)
 	}
@@ -761,7 +762,7 @@ func TestAIChatStopCancelsTurnAndKeepsThePartialAnswer(t *testing.T) {
 		})
 	}()
 	<-started
-	stop := actionTitled(t, (&aiChatLevel{s: session}).Actions(row), i18n.T("launcher-action-stop"))
+	stop := actionTitled(t, (&aiChatLevel{s: session}).Actions(row), shelllocale.T("launcher-action-stop"))
 	if _, ok := stop.Run(context.Background()).(Return); !ok {
 		t.Errorf("Stop = %#v, want it to leave the actions panel", stop.Run(context.Background()))
 	}
@@ -814,12 +815,12 @@ func TestAIChatErrorIsInlineAndLeavesTheInputUsable(t *testing.T) {
 	push := ai.Ask("bad").(Push)
 	session := push.Level.Providers[0].(*aiChatLevel).s
 	updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
-	wantError := i18n.T("launcher-ai-role-error") + ": " + i18n.T("launcher-ai-request-failed")
+	wantError := shelllocale.T("launcher-ai-role-error") + ": " + shelllocale.T("launcher-ai-request-failed")
 	if len(updates) == 0 || !strings.Contains(updates[len(updates)-1], wantError) {
 		t.Fatalf("failed preview %q, want %q", updates, wantError)
 	}
 	chat := session.snapshot()
-	if len(chat.Messages) != 2 || chat.Messages[1].Role != "error" || !strings.Contains(chat.Messages[1].Content, i18n.T("launcher-ai-request-failed")) {
+	if len(chat.Messages) != 2 || chat.Messages[1].Role != "error" || !strings.Contains(chat.Messages[1].Content, shelllocale.T("launcher-ai-request-failed")) {
 		t.Fatalf("stored failure %+v", chat.Messages)
 	}
 	next, ok := push.Level.Submit(context.Background(), "good").(Replace)
@@ -841,7 +842,7 @@ func TestAIChatMissingProviderIsSaidAndChangesNothing(t *testing.T) {
 	ai := &AI{chats: store, now: aiNow}
 	for _, got := range []Outcome{ai.Ask("hello"), ai.NewChat()} {
 		failed, ok := got.(Failed)
-		if !ok || failed.Summary != i18n.T("launcher-ai-no-provider") || !errors.Is(failed.Err, errAINoProvider) {
+		if !ok || failed.Summary != shelllocale.T("launcher-ai-no-provider") || !errors.Is(failed.Err, errAINoProvider) {
 			t.Errorf("missing provider = %#v, want it said", got)
 		}
 	}
@@ -852,7 +853,7 @@ func TestAIChatMissingProviderIsSaidAndChangesNothing(t *testing.T) {
 		{Role: "user", Content: "hi"}, {Role: "assistant", Content: "hello"},
 	}}}
 	got := session.ask("more")
-	if failed, ok := got.(Failed); !ok || failed.Summary != i18n.T("launcher-ai-no-provider") || !errors.Is(failed.Err, errAINoProvider) {
+	if failed, ok := got.(Failed); !ok || failed.Summary != shelllocale.T("launcher-ai-no-provider") || !errors.Is(failed.Err, errAINoProvider) {
 		t.Errorf("ask without a provider = %#v, want it said", got)
 	}
 	if chat := session.snapshot(); len(chat.Messages) != 2 || chat.Messages[1].Content != "hello" {
@@ -895,7 +896,7 @@ func TestAIChatShapeKeepsRolesToolCallsAndModel(t *testing.T) {
 		t.Errorf("provider messages %+v", providerMsgs)
 	}
 	transcript := renderTranscript(got)
-	if !strings.Contains(transcript, "→ mail_archive") || !strings.Contains(transcript, i18n.T("launcher-ai-role-tool-named", i18n.Str("name", "mail_archive"))) || !strings.Contains(transcript, i18n.T("launcher-ai-stopped")) {
+	if !strings.Contains(transcript, "→ mail_archive") || !strings.Contains(transcript, shelllocale.T("launcher-ai-role-tool-named", i18n.Str("name", "mail_archive"))) || !strings.Contains(transcript, shelllocale.T("launcher-ai-stopped")) {
 		t.Errorf("transcript %q", transcript)
 	}
 }
@@ -960,14 +961,14 @@ func TestAIChatRendersToolStepsBoundedAndSecretFree(t *testing.T) {
 	session := push.Level.Providers[0].(*aiChatLevel).s
 	updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
 	last := updates[len(updates)-1]
-	for _, want := range []string{"mail_send", `"body":"[redacted]"`, i18n.T("launcher-ai-tool-status-succeeded"), i18n.T("launcher-ai-tool-truncated"), "sent"} {
+	for _, want := range []string{"mail_send", `"body":"[redacted]"`, shelllocale.T("launcher-ai-tool-status-succeeded"), shelllocale.T("launcher-ai-tool-truncated"), "sent"} {
 		if !strings.Contains(last, want) {
 			t.Errorf("final transcript lacks %q:\n%s", want, last)
 		}
 	}
 	sawRunning := false
 	for _, update := range updates {
-		if strings.Contains(update, i18n.T("launcher-ai-tool-status-running")) {
+		if strings.Contains(update, shelllocale.T("launcher-ai-tool-status-running")) {
 			sawRunning = true
 		}
 	}
@@ -980,7 +981,7 @@ func TestAIChatRendersToolStepsBoundedAndSecretFree(t *testing.T) {
 		}
 	}
 	chat, _, _ := store.Get(session.snapshot().ID)
-	if len(chat.Messages) != 4 || chat.Messages[2].Status != aiToolStatusOK || !strings.Contains(chat.Messages[2].Content, i18n.T("launcher-ai-tool-truncated")) {
+	if len(chat.Messages) != 4 || chat.Messages[2].Status != aiToolStatusOK || !strings.Contains(chat.Messages[2].Content, shelllocale.T("launcher-ai-tool-truncated")) {
 		t.Fatalf("stored tool step %+v", chat.Messages)
 	}
 	if strings.Contains(renderTranscript(chat), "secret body text") {
@@ -1014,7 +1015,7 @@ func TestAIChatSecretToolResultNeverEntersTranscript(t *testing.T) {
 		}
 	}
 	chat, _, _ := store.Get(session.snapshot().ID)
-	if strings.Contains(renderTranscript(chat), "s3cr3t-value") || chat.Messages[2].Content != i18n.T("launcher-ai-tool-redacted") {
+	if strings.Contains(renderTranscript(chat), "s3cr3t-value") || chat.Messages[2].Content != shelllocale.T("launcher-ai-tool-redacted") {
 		t.Errorf("stored secret tool step %+v", chat.Messages[2])
 	}
 	if !strings.Contains(modelToolResult, "s3cr3t-value") {
@@ -1028,12 +1029,12 @@ func TestAIChatToolFailureKeepsReasonAndTimesOutPerTool(t *testing.T) {
 			failure  error
 			wantText string
 		}{
-			{refused(mcp.OutcomeDenied, "denied by user"), i18n.T("launcher-ai-tool-denied")},
-			{&mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Err: mcp.ErrPolicyDenied}, i18n.T("launcher-ai-tool-denied")},
-			{refused(mcp.OutcomeTimeout, "context deadline exceeded"), i18n.T("launcher-ai-tool-confirm-timed-out")},
-			{&mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Err: fmt.Errorf("%w: no shell dialog", mcp.ErrUnconfirmed)}, i18n.T("launcher-ai-tool-confirm-unavailable")},
-			{&mcp.ToolFailure{Outcome: mcp.OutcomeError, Err: fmt.Errorf("%w: mail_send", mcp.ErrUnknownTool)}, i18n.T("launcher-ai-tool-unknown")},
-			{refused(mcp.OutcomeError, "no such account"), i18n.T("launcher-ai-tool-failed")},
+			{refused(mcp.OutcomeDenied, "denied by user"), shelllocale.T("launcher-ai-tool-denied")},
+			{&mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Err: mcp.ErrPolicyDenied}, shelllocale.T("launcher-ai-tool-denied")},
+			{refused(mcp.OutcomeTimeout, "context deadline exceeded"), shelllocale.T("launcher-ai-tool-confirm-timed-out")},
+			{&mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Err: fmt.Errorf("%w: no shell dialog", mcp.ErrUnconfirmed)}, shelllocale.T("launcher-ai-tool-confirm-unavailable")},
+			{&mcp.ToolFailure{Outcome: mcp.OutcomeError, Err: fmt.Errorf("%w: mail_send", mcp.ErrUnknownTool)}, shelllocale.T("launcher-ai-tool-unknown")},
+			{refused(mcp.OutcomeError, "no such account"), shelllocale.T("launcher-ai-tool-failed")},
 		} {
 			store := NewAIChatStore("", aiNow)
 			tools := &fakeAITools{tools: []AITool{{Name: "mail_send"}}, err: c.failure}
@@ -1053,7 +1054,7 @@ func TestAIChatToolFailureKeepsReasonAndTimesOutPerTool(t *testing.T) {
 			session := push.Level.Providers[0].(*aiChatLevel).s
 			updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
 			last := updates[len(updates)-1]
-			if !strings.Contains(last, i18n.T("launcher-ai-tool-status-failed")) || !strings.Contains(last, c.wantText) || strings.Contains(last, c.failure.Error()) {
+			if !strings.Contains(last, shelllocale.T("launcher-ai-tool-status-failed")) || !strings.Contains(last, c.wantText) || strings.Contains(last, c.failure.Error()) {
 				t.Errorf("transcript for %q = %q", c.failure.Error(), last)
 			}
 			chat, _, _ := store.Get(session.snapshot().ID)
@@ -1091,11 +1092,11 @@ func TestAIChatToolFailureKeepsReasonAndTimesOutPerTool(t *testing.T) {
 			session := push.Level.Providers[0].(*aiChatLevel).s
 			updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
 			last := updates[len(updates)-1]
-			if !strings.Contains(last, i18n.T("launcher-ai-tool-timed-out")) || !strings.Contains(last, "plain") {
+			if !strings.Contains(last, shelllocale.T("launcher-ai-tool-timed-out")) || !strings.Contains(last, "plain") {
 				t.Errorf("timed out transcript = %q", last)
 			}
 			chat, _, _ := store.Get(session.snapshot().ID)
-			if chat.Messages[2].Status != aiToolStatusFail || chat.Messages[2].Content != i18n.T("launcher-ai-tool-timed-out") {
+			if chat.Messages[2].Status != aiToolStatusFail || chat.Messages[2].Content != shelllocale.T("launcher-ai-tool-timed-out") {
 				t.Errorf("stored timeout %+v", chat.Messages[2])
 			}
 		})
@@ -1123,7 +1124,7 @@ func TestAIChatWithoutToolsIsAPlainChatThatCallsNone(t *testing.T) {
 	session := push.Level.Providers[0].(*aiChatLevel).s
 	previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
 	chat, _, _ := store.Get(session.snapshot().ID)
-	if len(chat.Messages) != 4 || chat.Messages[2].Content != i18n.T("launcher-ai-tool-unknown") || chat.Messages[3].Content != "plain answer" {
+	if len(chat.Messages) != 4 || chat.Messages[2].Content != shelllocale.T("launcher-ai-tool-unknown") || chat.Messages[3].Content != "plain answer" {
 		t.Errorf("stored chat = %+v", chat.Messages)
 	}
 }

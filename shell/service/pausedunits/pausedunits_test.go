@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/desktopnotify"
@@ -194,7 +195,7 @@ func TestANewlyPausedUnitIsToldOfAndResumedForTheSessionOnRequest(t *testing.T) 
 	if !slices.Equal(a.keys, []string{pausedunits.ActionResume, pausedunits.ActionKeep}) {
 		t.Errorf("actions %q", a.keys)
 	}
-	if want := i18n.T("battery-paused-body", i18n.Str("units", "docker.service, syncthing.service")); a.body != want || a.summary != i18n.T("battery-paused") {
+	if want := shelllocale.T("battery-paused-body", i18n.Str("units", "docker.service, syncthing.service")); a.body != want || a.summary != shelllocale.T("battery-paused") {
 		t.Errorf("the body %q names more or less than what was newly paused of the system's and yours", a.body)
 	}
 	waittest.For(t, r.h.calls, "the resume")
@@ -213,7 +214,7 @@ func TestWhatWasPausedAfterFollowingStartedIsToldOfEvenBeforeAnnouncing(t *testi
 	r.publish(t, pause.State{Picks: picks, Entries: paused(docker, timer, mine)})
 	r.announce(t)
 	a := waittest.For(t, r.n.asks, "the notification")
-	if want := i18n.T("battery-paused-body", i18n.Str("units", "docker.service, syncthing.service")); a.body != want {
+	if want := shelllocale.T("battery-paused-body", i18n.Str("units", "docker.service, syncthing.service")); a.body != want {
 		t.Errorf("the body %q names more or less than what was paused since following started", a.body)
 	}
 	noAsk(t, r.n)
@@ -228,13 +229,13 @@ func TestWhatWasPausedAndResumedAgainBeforeAnnouncingIsNotToldOf(t *testing.T) {
 	r.publish(t, pause.State{Picks: picks, Entries: paused(timer, mine)})
 	r.announce(t)
 	a := waittest.For(t, r.n.asks, "the notification")
-	if want := i18n.T("battery-paused-body", i18n.Str("units", "syncthing.service")); a.body != want {
+	if want := shelllocale.T("battery-paused-body", i18n.Str("units", "syncthing.service")); a.body != want {
 		t.Errorf("the first notification reads %q, want only the unit still paused when announcing started", a.body)
 	}
 	r.publish(t, pause.State{Picks: picks, Entries: paused(timer)})
 	r.publish(t, pause.State{Picks: picks, Entries: paused(timer, docker)})
 	a = waittest.For(t, r.n.asks, "the second notification")
-	if want := i18n.T("battery-paused-body", i18n.Str("units", "docker.service")); a.body != want {
+	if want := shelllocale.T("battery-paused-body", i18n.Str("units", "docker.service")); a.body != want {
 		t.Errorf("the second notification reads %q, want only the unit paused again", a.body)
 	}
 	noAsk(t, r.n)
@@ -269,7 +270,7 @@ func TestNothingIsToldOfWhenNothingNewIsPausedOrLysPowerRestarts(t *testing.T) {
 	r.until(t, "lys-power back", func(_ pause.State, running bool) bool { return running })
 	r.publish(t, pause.State{Picks: picks, Entries: paused(docker, mine, timer)})
 	a := waittest.For(t, r.n.asks, "the one notification")
-	if want := i18n.T("battery-paused-body", i18n.Str("units", "nix-gc.timer")); a.body != want {
+	if want := shelllocale.T("battery-paused-body", i18n.Str("units", "nix-gc.timer")); a.body != want {
 		t.Errorf("the first notification reads %q, want only the timer paused last", a.body)
 	}
 	noAsk(t, r.n)

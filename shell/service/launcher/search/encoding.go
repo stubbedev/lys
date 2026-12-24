@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -88,9 +89,9 @@ func (*Encoding) Answer(query string) []Entry {
 		if !ok || text == "" {
 			continue
 		}
-		out := []Entry{textAnswer("encode:"+c.word, i18n.T("launcher-encoding-encoded", i18n.Str("encoding", c.name)), iconEncoding, c.encode(text))}
+		out := []Entry{textAnswer("encode:"+c.word, shelllocale.T("launcher-encoding-encoded", i18n.Str("encoding", c.name)), iconEncoding, c.encode(text))}
 		if decoded, ok := c.decode(text); ok {
-			out = append(out, textAnswer("decode:"+c.word, i18n.T("launcher-encoding-decoded", i18n.Str("encoding", c.name)), iconEncoding, decoded))
+			out = append(out, textAnswer("decode:"+c.word, shelllocale.T("launcher-encoding-decoded", i18n.Str("encoding", c.name)), iconEncoding, decoded))
 		}
 		return out
 	}
@@ -120,9 +121,9 @@ func jwtRows(token string) []Entry {
 	if !ok {
 		return nil
 	}
-	preview := launcher.Preview{Text: i18n.T("launcher-jwt-unverified") + "\n\n" + header + "\n\n" + claims}
-	head := textAnswer("jwt:header", i18n.T("launcher-jwt-header"), iconEncoding, header)
-	body := textAnswer("jwt:claims", i18n.T("launcher-jwt-claims"), iconEncoding, claims)
+	preview := launcher.Preview{Text: shelllocale.T("launcher-jwt-unverified") + "\n\n" + header + "\n\n" + claims}
+	head := textAnswer("jwt:header", shelllocale.T("launcher-jwt-header"), iconEncoding, header)
+	body := textAnswer("jwt:claims", shelllocale.T("launcher-jwt-claims"), iconEncoding, claims)
 	head.Preview, body.Preview = preview, preview
 	return []Entry{head, body}
 }

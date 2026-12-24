@@ -5,7 +5,7 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/shell/service/nightlight"
@@ -17,9 +17,9 @@ func nightlightLabel(format string, live *nightlight.Setting, temp, gamma uint32
 }
 
 func nightlightVars(live *nightlight.Setting, temp, gamma uint32) map[string]any {
-	status, tempText, gammaText := i18n.T("bar-nightlight-off"), "--", "--"
+	status, tempText, gammaText := shelllocale.T("bar-nightlight-off"), "--", "--"
 	if live != nil {
-		status, tempText, gammaText = i18n.T("bar-nightlight-on"), wholeNumber(live.Temp()), wholeNumber(live.Gamma())
+		status, tempText, gammaText = shelllocale.T("bar-nightlight-on"), wholeNumber(live.Temp()), wholeNumber(live.Gamma())
 	}
 	return map[string]any{
 		"status": status, "temp": tempText, "gamma": gammaText,
@@ -81,11 +81,11 @@ func (m *nightlightModule) render() {
 	refusal, noLocation := "", ""
 	switch {
 	case m.svc.unavailable != nil:
-		refusal = i18n.T("bar-nightlight-unavailable")
+		refusal = shelllocale.T("bar-nightlight-unavailable")
 	case m.svc.refused != nil:
 		refusal = m.svc.refusal()
 	case m.svc.noLocation() != nil:
-		noLocation = i18n.T("bar-nightlight-no-location")
+		noLocation = shelllocale.T("bar-nightlight-no-location")
 	}
 	setClass(m.chrome, "nightlight-refused", refusal != "")
 	setClass(m.chrome, "nightlight-no-location", noLocation != "")

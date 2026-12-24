@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -102,7 +103,7 @@ func newMailPanel(q *QuickLook) *mailPanel {
 	m.bar.SetVisible(false)
 	m.files = preview.NewAttachmentRow()
 	m.gone = widget.NewBox(widget.Column, 0, 0)
-	m.gone.Append(widgets.EmptyState(face, messageIcon, i18n.T("dropdown-mail-message-gone"), ""), true)
+	m.gone.Append(widgets.EmptyState(face, messageIcon, shelllocale.T("dropdown-mail-message-gone"), ""), true)
 	m.gone.SetVisible(false)
 	m.root = widget.NewBox(widget.Column, 0, 0)
 	m.root.Append(m.bar, false)
@@ -128,9 +129,9 @@ func (m *mailPanel) rows(width int) image.Point {
 
 // button is an action of the bar.
 func (m *mailPanel) button(key string, do func()) *widget.Button {
-	b := widget.NewButton(widget.NewLabel(widget.TextFace{Font: m.q.d.Font, Px: widgets.TextPx(styling.Body, 1)}, i18n.T(key), 0), 0, 0)
+	b := widget.NewButton(widget.NewLabel(widget.TextFace{Font: m.q.d.Font, Px: widgets.TextPx(styling.Body, 1)}, shelllocale.T(key), 0), 0, 0)
 	b.AddClass(css.Flat, "quick-look-mail-action")
-	b.SetAccessibleName(i18n.T(key))
+	b.SetAccessibleName(shelllocale.T(key))
 	b.OnClick = do
 	return b
 }
@@ -288,10 +289,10 @@ func (m *mailPanel) listAttachments() {
 	for _, a := range m.shown.Attachments {
 		m.files.AppendAligned(preview.AttachmentButton(m.q.d.Font, a.Name, a.Size, func() { m.fetch(a, m.showAttachment) }), false, widget.AlignCenter)
 		if open := m.q.d.OpenFile; open != nil {
-			m.files.AppendAligned(attachmentButton(symbolic.Open, i18n.T("quick-look-mail-attachment-open", i18n.Str("name", a.Name)), func() { m.fetch(a, open) }), false, widget.AlignCenter)
+			m.files.AppendAligned(attachmentButton(symbolic.Open, shelllocale.T("quick-look-mail-attachment-open", i18n.Str("name", a.Name)), func() { m.fetch(a, open) }), false, widget.AlignCenter)
 		}
 		if m.q.d.Mail.SaveAs != nil {
-			save := i18n.T("quick-look-mail-attachment-save", i18n.Str("name", a.Name))
+			save := shelllocale.T("quick-look-mail-attachment-save", i18n.Str("name", a.Name))
 			m.files.AppendAligned(attachmentButton(attachmentSaveIcon, save, func() { m.save(a, save) }), false, widget.AlignCenter)
 		}
 	}
@@ -320,7 +321,7 @@ func (m *mailPanel) save(a mailapi.Attachment, title string) {
 						m.failed("quick-look-mail-attachment-not-saved", err)
 						return
 					}
-					m.q.toast(i18n.T("quick-look-mail-attachment-saved", i18n.Str("name", filepath.Base(dest))), nil)
+					m.q.toast(shelllocale.T("quick-look-mail-attachment-saved", i18n.Str("name", filepath.Base(dest))), nil)
 				})
 			})
 		})
@@ -452,7 +453,7 @@ func failureKey(err error) string {
 
 func (m *mailPanel) failed(key string, err error) {
 	log.Printf("quick look: %v", err)
-	m.q.toast(i18n.T(key), nil)
+	m.q.toast(shelllocale.T(key), nil)
 }
 
 func (m *mailPanel) answer(how mailapi.Answer) { m.answerTo(how, m.message.ID) }
@@ -505,7 +506,7 @@ func (m *mailPanel) move(role mailapi.Role, said string) {
 				m.failed(failureKey(err), err)
 				return
 			}
-			m.q.toast(i18n.T(said), func() { m.restore(moved) })
+			m.q.toast(shelllocale.T(said), func() { m.restore(moved) })
 			m.q.step()
 		})
 	})

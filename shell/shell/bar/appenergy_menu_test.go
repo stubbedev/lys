@@ -3,7 +3,7 @@ package bar
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/ui/menutest"
@@ -21,7 +21,7 @@ func TestAnEnergyAppQuitsFromItsContextMenuWhenItCanBeQuit(t *testing.T) {
 		}
 		return out
 	})
-	quitLabel := i18n.T("dropdown-battery-energy-quit")
+	quitLabel := shelllocale.T("dropdown-battery-energy-quit")
 	var quittable [][]widget.MenuItem
 	for _, items := range menus {
 		if len(items) > 0 {

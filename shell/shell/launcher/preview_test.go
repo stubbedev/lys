@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -260,7 +260,7 @@ func TestTheClipboardModePreviewsItsEntries(t *testing.T) {
 	}
 	h.key("Down")
 	h.rest("the facts", func() bool { return v.pane.facts.Visible() && !v.pane.code.Visible() })
-	want := [][2]string{{i18n.T("launcher-preview-type"), "application/x-thing"}, {i18n.T("launcher-preview-size"), "5 B"}}
+	want := [][2]string{{shelllocale.T("launcher-preview-type"), "application/x-thing"}, {shelllocale.T("launcher-preview-size"), "5 B"}}
 	for i, w := range want {
 		if r := v.pane.rows[i]; r.label.Text() != w[0] || r.value.Text() != w[1] {
 			t.Errorf("fact %d is %q %q, want %q %q", i, r.label.Text(), r.value.Text(), w[0], w[1])

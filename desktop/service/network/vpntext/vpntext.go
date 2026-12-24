@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
 )
 
@@ -26,8 +27,8 @@ func slug(key string) string {
 }
 
 func translated(id, fallback string) string {
-	if i18n.Shell().Has(id) {
-		return i18n.T(id)
+	if shelllocale.Desktop().Has(id) {
+		return shelllocale.T(id)
 	}
 	return fallback
 }
@@ -58,16 +59,16 @@ func ChoiceLabel(c network.VPNChoice) string {
 	if c.NativeSignIn {
 		return c.Label
 	}
-	return c.Label + " — " + i18n.T("dropdown-network-vpn-no-native-sign-in")
+	return c.Label + " — " + shelllocale.T("dropdown-network-vpn-no-native-sign-in")
 }
 
 // Problem says why a field refuses a save.
 func Problem(p network.VPNProblem) string {
 	field := i18n.Str("field", FieldName(p.Field))
 	if p.Fault == network.FaultMissing {
-		return i18n.T("dropdown-network-vpn-field-required", field)
+		return shelllocale.T("dropdown-network-vpn-field-required", field)
 	}
-	return i18n.T(malformedID(p.Field.Format), field)
+	return shelllocale.T(malformedID(p.Field.Format), field)
 }
 
 func malformedID(format network.VPNFormat) string {
@@ -95,15 +96,15 @@ func malformedID(format network.VPNFormat) string {
 func RawHint(kind network.VPNKind) string {
 	switch {
 	case kind.ID == "":
-		return i18n.T("dropdown-network-vpn-raw-hint")
+		return shelllocale.T("dropdown-network-vpn-raw-hint")
 	case !kind.IsTyped():
-		return i18n.T("dropdown-network-vpn-raw-hint-unknown", i18n.Str("service", kind.ID))
+		return shelllocale.T("dropdown-network-vpn-raw-hint-unknown", i18n.Str("service", kind.ID))
 	}
 	keys := make([]string, len(kind.Fields))
 	for i, f := range kind.Fields {
 		keys[i] = f.Key
 	}
-	return i18n.T("dropdown-network-vpn-raw-hint-typed", i18n.Str("covered", strings.Join(keys, ", ")))
+	return shelllocale.T("dropdown-network-vpn-raw-hint-typed", i18n.Str("covered", strings.Join(keys, ", ")))
 }
 
 // PublicKey is the readout under a WireGuard private key: the public
@@ -111,7 +112,7 @@ func RawHint(kind network.VPNKind) string {
 // old public key would hand the other end a key that opens nothing.
 func PublicKey(private string) string {
 	if public, ok := network.PublicKeyFor(private); ok {
-		return i18n.T("dropdown-network-vpn-public-key", i18n.Str("key", public))
+		return shelllocale.T("dropdown-network-vpn-public-key", i18n.Str("key", public))
 	}
-	return i18n.T("dropdown-network-vpn-public-key-empty")
+	return shelllocale.T("dropdown-network-vpn-public-key-empty")
 }

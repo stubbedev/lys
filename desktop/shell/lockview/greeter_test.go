@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/greeterlocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/logind"
 )
@@ -51,7 +51,7 @@ func TestTheGreeterFooterHoldsThePowerButtonsTheConfigShows(t *testing.T) {
 	if power == nil || !treetest.Contains(footer, power) {
 		t.Fatal("show-power-buttons builds no power row in the footer")
 	}
-	g := i18n.Greeter()
+	g := greeterlocale.Desktop()
 	names := []string{g.Get("greeter-sleep"), g.Get("greeter-restart"), g.Get("greeter-shutdown")}
 	if got := treetest.Labels(power); !slices.Equal(got, names) {
 		t.Errorf("the power row reads %v, want %v", got, names)

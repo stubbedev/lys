@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -33,7 +34,7 @@ func TestBatteryLabel(t *testing.T) {
 	if got := batteryLabel("Bat: {{ percent }}", 0.4, true); got != "Bat: 0" {
 		t.Errorf("= %q, want rounding down to 0", got)
 	}
-	if got := batteryLabel("{{ percent }}%", 50.0, false); got != i18n.T("bar-battery-unavailable") {
+	if got := batteryLabel("{{ percent }}%", 50.0, false); got != shelllocale.T("bar-battery-unavailable") {
 		t.Errorf("absent battery = %q, want N/A", got)
 	}
 	if got := batteryLabel("{{percent}}%", 75.0, true); got != "75%" {
@@ -280,7 +281,7 @@ func TestBatteryAbsentBatteryShowsNA(t *testing.T) {
 	if err := readAndApply(m.source.Read, m.apply); err != nil {
 		t.Fatal(err)
 	}
-	if got := m.btn.Label().Text(); got != i18n.T("bar-battery-unavailable") {
+	if got := m.btn.Label().Text(); got != shelllocale.T("bar-battery-unavailable") {
 		t.Errorf("label = %q, want N/A", got)
 	}
 }
@@ -379,8 +380,8 @@ func TestABusWithoutUPowerShowsAnUnavailableBattery(t *testing.T) {
 	if err := readAndApply(m.source.Read, m.apply); err != nil {
 		t.Fatalf("reading without UPower: %v", err)
 	}
-	if got := m.btn.Label().Text(); got != i18n.T("bar-battery-unavailable") {
-		t.Errorf("label = %q, want %s", got, i18n.T("bar-battery-unavailable"))
+	if got := m.btn.Label().Text(); got != shelllocale.T("bar-battery-unavailable") {
+		t.Errorf("label = %q, want %s", got, shelllocale.T("bar-battery-unavailable"))
 	}
 }
 
@@ -392,18 +393,18 @@ func TestBatteryDropdownStateAndTime(t *testing.T) {
 		powersupply.StateDischarging:   "dropdown-battery-on-battery",
 		powersupply.StateUnknown:       "dropdown-battery-on-battery",
 	} {
-		if got := batteryStateLabel(powersupply.Device{State: state}); got != i18n.T(id) {
+		if got := batteryStateLabel(powersupply.Device{State: state}); got != shelllocale.T(id) {
 			t.Errorf("state %d = %q, want %s", state, got, id)
 		}
 	}
-	hm := i18n.T("dropdown-battery-duration-hm", i18n.Str("hours", "3"), i18n.Str("minutes", "04"))
+	hm := shelllocale.T("dropdown-battery-duration-hm", i18n.Str("hours", "3"), i18n.Str("minutes", "04"))
 	discharging := powersupply.Device{State: powersupply.StateDischarging, TimeToEmpty: 3*time.Hour + 4*time.Minute, TimeToFull: time.Hour}
-	if got := batteryTimeDisplay(discharging); got != i18n.T("dropdown-battery-time-remaining", i18n.Str("duration", hm)) {
+	if got := batteryTimeDisplay(discharging); got != shelllocale.T("dropdown-battery-time-remaining", i18n.Str("duration", hm)) {
 		t.Errorf("discharging = %q", got)
 	}
-	m := i18n.T("dropdown-battery-duration-m", i18n.Str("minutes", "18"))
+	m := shelllocale.T("dropdown-battery-duration-m", i18n.Str("minutes", "18"))
 	charging := powersupply.Device{State: powersupply.StateCharging, TimeToEmpty: 5 * time.Hour, TimeToFull: 18 * time.Minute}
-	if got := batteryTimeDisplay(charging); got != i18n.T("dropdown-battery-time-until-full", i18n.Str("duration", m)) {
+	if got := batteryTimeDisplay(charging); got != shelllocale.T("dropdown-battery-time-until-full", i18n.Str("duration", m)) {
 		t.Errorf("charging = %q", got)
 	}
 	// Unknown times (0) show nothing, whichever side the state reads.

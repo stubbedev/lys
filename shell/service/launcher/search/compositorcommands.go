@@ -3,7 +3,7 @@ package search
 import (
 	"context"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -53,9 +53,9 @@ func (c *CompositorCommands) Load(_ context.Context, publish func([]Entry)) {
 		if !ok {
 			continue
 		}
-		title := i18n.T(row.title)
+		title := shelllocale.T(row.title)
 		key := "compositor:" + row.title
-		entries = append(entries, Entry{ID: key, Learn: key, Title: title, Subtitle: i18n.T("launcher-command-subtitle"), Icon: launcher.IconName(row.icon), Data: cmd})
+		entries = append(entries, Entry{ID: key, Learn: key, Title: title, Subtitle: shelllocale.T("launcher-command-subtitle"), Icon: launcher.IconName(row.icon), Data: cmd})
 	}
 	publish(entries)
 }
@@ -66,7 +66,7 @@ func (c *CompositorCommands) Actions(e Entry) []Action {
 	if !ok || c.backend == nil {
 		return nil
 	}
-	return []Action{{Title: i18n.T("launcher-action-run"), Icon: compositorCommandRows[cmd].icon, Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: shelllocale.T("launcher-action-run"), Icon: compositorCommandRows[cmd].icon, Run: func(ctx context.Context) Outcome {
 		if err := c.backend.RunCommand(ctx, cmd); err != nil {
 			return failed(e.Title, err)
 		}

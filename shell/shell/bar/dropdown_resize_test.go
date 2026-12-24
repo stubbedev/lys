@@ -8,7 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/config/configtest"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -115,7 +115,7 @@ func TestAnUnsavedDropdownSizeToasts(t *testing.T) {
 	var toasts []string
 	ctx.Toast = func(label, _ string) { toasts = append(toasts, label) }
 	saveDropdownSize(ctx, config.DropdownAudio, widget.Size{W: 400, H: 300})
-	want := i18n.T("bar-dropdown-size-not-saved")
+	want := shelllocale.T("bar-dropdown-size-not-saved")
 	if !slices.Equal(toasts, []string{want}) {
 		t.Errorf("a failed save toasted %q, want %q", toasts, want)
 	}

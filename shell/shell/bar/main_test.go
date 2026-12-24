@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -33,10 +34,10 @@ func TestMain(m *testing.M) {
 func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 
 func TestTheTestsReadTheShellInEnglishWhateverTheHostSpeaks(t *testing.T) {
-	if langs := i18n.Shell().Languages(); len(langs) == 0 || !langs[0].Equal(i18n.Fallback) {
+	if langs := shelllocale.Desktop().Languages(); len(langs) == 0 || !langs[0].Equal(i18n.Fallback) {
 		t.Errorf("the shell reads %v, want %s first", langs, i18n.Fallback)
 	}
-	if got := i18n.Shell().ByteSize(1536); got != "1.5 KiB" {
+	if got := shelllocale.Desktop().ByteSize(1536); got != "1.5 KiB" {
 		t.Errorf("a byte size reads %q, want en-US's 1.5 KiB", got)
 	}
 }

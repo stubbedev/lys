@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -191,9 +191,9 @@ func (k audioKind) page() string {
 // device, and every button opening it.
 func (k audioKind) pickerTitle() string {
 	if k == audioInput {
-		return i18n.T("dropdown-audio-input-devices")
+		return shelllocale.T("dropdown-audio-input-devices")
 	}
-	return i18n.T("dropdown-audio-output-devices")
+	return shelllocale.T("dropdown-audio-output-devices")
 }
 
 // glyph is kind's mute button icon at level.
@@ -330,7 +330,7 @@ func newAudioView(ctx ModuleContext) *audioView {
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "audio-dropdown")
-	v.Append(dropdownHeader(font, symbolic.Volume2, i18n.T("dropdown-audio-title")), false)
+	v.Append(dropdownHeader(font, symbolic.Volume2, shelllocale.T("dropdown-audio-title")), false)
 
 	v.output = newVolumeSection(v, audioOutput)
 	v.input = newVolumeSection(v, audioInput)
@@ -341,12 +341,12 @@ func newAudioView(ctx ModuleContext) *audioView {
 	group.Append(v.output)
 	group.Append(v.input)
 	content.Append(devices, false)
-	apps := dropdownSection(sectionLabel(font, i18n.T("dropdown-audio-app-volume")))
+	apps := dropdownSection(sectionLabel(font, shelllocale.T("dropdown-audio-app-volume")))
 	apps.Append(v.apps, true)
 	content.Append(apps, true)
 	v.main = pageStack()
 	v.main.Add("devices", content)
-	v.main.Add("empty", widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.VolumeX, i18n.T("dropdown-audio-no-devices-title"), i18n.T("dropdown-audio-no-devices-description")))
+	v.main.Add("empty", widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.VolumeX, shelllocale.T("dropdown-audio-no-devices-title"), shelllocale.T("dropdown-audio-no-devices-description")))
 
 	v.pickers[audioOutput] = newDevicePicker(v, audioOutput)
 	v.pickers[audioInput] = newDevicePicker(v, audioInput)
@@ -427,7 +427,7 @@ func (v *audioView) call(what string, fn func(context.Context, pulse.Source) err
 			if seq != v.writes {
 				return
 			}
-			reportWrite(v.failed, "audio", i18n.T("dropdown-audio-write-failed"), err)
+			reportWrite(v.failed, "audio", shelllocale.T("dropdown-audio-write-failed"), err)
 		})
 	}
 }
@@ -466,9 +466,9 @@ type volumeSection struct {
 func newVolumeSection(v *audioView, kind audioKind) *volumeSection {
 	s := &volumeSection{view: v, kind: kind, Box: widget.NewBox(widget.Column, 0, 0)}
 	s.AddClass("audio-device")
-	title := i18n.T("dropdown-audio-output")
+	title := shelllocale.T("dropdown-audio-output")
 	if kind == audioInput {
-		title = i18n.T("dropdown-audio-input")
+		title = shelllocale.T("dropdown-audio-input")
 	}
 	s.item = widget.NewItem(v.font, "", title)
 	s.item.SetSmall(true)
@@ -496,7 +496,7 @@ func newVolumeSection(v *audioView, kind audioKind) *volumeSection {
 	s.sliderRow.Append(s.slider, false)
 	s.Append(s.sliderRow, false)
 
-	s.noDevice = widget.NewItem(v.font, i18n.T("dropdown-audio-no-device"), title)
+	s.noDevice = widget.NewItem(v.font, shelllocale.T("dropdown-audio-no-device"), title)
 	s.noDevice.SetSmall(true)
 	s.noDevice.AddClass("audio-no-device")
 	s.noDevice.SetMedia(widget.NewThemeIcon(symbolic.Failed, itemIconPx), widget.MediaTile)
@@ -535,9 +535,9 @@ func (s *volumeSection) setMuted(muted bool) {
 // audioMuteLabel names a mute button by what a click does.
 func audioMuteLabel(muted bool) string {
 	if muted {
-		return i18n.T("dropdown-audio-unmute")
+		return shelllocale.T("dropdown-audio-unmute")
 	}
-	return i18n.T("dropdown-audio-mute")
+	return shelllocale.T("dropdown-audio-mute")
 }
 
 func (s *volumeSection) syncMuteIcon() {
@@ -632,7 +632,7 @@ func newAppVolumes(v *audioView) *appVolumes {
 	card.AddClass("audio-app-list")
 	a.list = list
 	a.Add("apps", scrolledCard(card, "app-volumes-scroll"))
-	a.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.VolumeX, i18n.T("dropdown-audio-no-apps"), ""))
+	a.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.VolumeX, shelllocale.T("dropdown-audio-no-apps"), ""))
 	return a
 }
 
@@ -781,7 +781,7 @@ func newDevicePicker(v *audioView, kind audioKind) *devicePicker {
 	header := widget.NewBox(widget.Row, th.Spacing, 0)
 	header.AddClass("picker-header")
 	back := widget.NewThemeIcon(symbolic.ArrowLeft, int(v.px))
-	backBtn := iconButton(back, i18n.T("dropdown-audio-back"), func() { v.showPage("main") }, "picker-back", css.Ghost, css.Icon, css.Small)
+	backBtn := iconButton(back, shelllocale.T("dropdown-audio-back"), func() { v.showPage("main") }, "picker-back", css.Ghost, css.Icon, css.Small)
 	header.AppendAligned(backBtn, false, widget.AlignCenter)
 	titleLabel := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, kind.pickerTitle(), 0)
 	titleLabel.AddClass("picker-title", css.Heading)
@@ -843,7 +843,7 @@ func (p *devicePicker) row(d audioDevice, active bool) *widget.Item {
 func (p *devicePicker) option(d audioDevice, active bool) widget.Widget {
 	key := d.key
 	return widget.NewContextMenuFunc(p.view.font, p.row(d, active), func() []widget.MenuItem {
-		return []widget.MenuItem{{Label: i18n.T("dropdown-audio-set-default"), Disabled: active, OnClick: func() { p.choose(key) }}}
+		return []widget.MenuItem{{Label: shelllocale.T("dropdown-audio-set-default"), Disabled: active, OnClick: func() { p.choose(key) }}}
 	})
 }
 

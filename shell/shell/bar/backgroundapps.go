@@ -6,6 +6,7 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -78,13 +79,13 @@ func backgroundAppsDropdown(ctx ModuleContext) widget.Widget {
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "background-apps-dropdown")
 	icon := ctx.Config.BackgroundApps.Icon
-	v.Append(dropdownHeader(font, icon, i18n.T("dropdown-background-apps-title")), false)
+	v.Append(dropdownHeader(font, icon, shelllocale.T("dropdown-background-apps-title")), false)
 	card, list := itemCard()
 	card.AddClass("background-apps-dropdown-list")
 	v.list = list
 	v.pages = pageStack()
 	v.pages.Add("apps", growingScroll(scrolledCard(card, "")))
-	v.pages.Add("empty", widgets.EmptyState(widget.TextFace{Font: font, Px: px}, icon, i18n.T("dropdown-background-apps-empty"), ""))
+	v.pages.Add("empty", widgets.EmptyState(widget.TextFace{Font: font, Px: px}, icon, shelllocale.T("dropdown-background-apps-empty"), ""))
 	content := dropdownContent()
 	content.Append(v.pages, true)
 	v.Append(content, true)
@@ -120,8 +121,8 @@ func (v *backgroundAppsView) row(a backgroundapps.App) widget.Widget {
 	}
 	row.SetMedia(icon, widget.MediaTile)
 	instance, name := a.Instance, a.Name
-	stop := v.stops.button(i18n.T("dropdown-background-apps-stop"), instance,
-		i18n.T("dropdown-background-apps-stop-failed", i18n.Str("app", name)),
+	stop := v.stops.button(shelllocale.T("dropdown-background-apps-stop"), instance,
+		shelllocale.T("dropdown-background-apps-stop-failed", i18n.Str("app", name)),
 		func(ctx context.Context) error { return v.src.Stop(ctx, instance) })
 	row.AddAction(stop)
 	return widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(stop) })

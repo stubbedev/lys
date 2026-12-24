@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
@@ -83,30 +84,30 @@ func (s *Shortcuts) actions(id rowid.ID, title string) []Action {
 
 // favouriteActions are the alias's and favourites' actions of id.
 func (s *Shortcuts) favouriteActions(id rowid.ID, title string) []Action {
-	out := []Action{{Title: i18n.T("launcher-action-set-alias"), Icon: symbolic.Hash, Run: func(context.Context) Outcome {
+	out := []Action{{Title: shelllocale.T("launcher-action-set-alias"), Icon: symbolic.Hash, Run: func(context.Context) Outcome {
 		return Push{Level: s.aliasLevel(id, title)}
 	}}}
 	if alias := s.aliasOf(id); alias != "" {
-		out = append(out, Action{Title: i18n.T("launcher-action-remove-alias", i18n.Str("alias", alias)), Icon: symbolic.Close, Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: shelllocale.T("launcher-action-remove-alias", i18n.Str("alias", alias)), Icon: symbolic.Close, Run: func(ctx context.Context) Outcome {
 			return s.keepAliases(ctx, "", func(now []config.LauncherAlias) []config.LauncherAlias { return withoutAlias(now, id, "") })
 		}})
 	}
 	at := slices.Index(s.favourites, id)
 	if at < 0 {
-		return append(out, Action{Title: i18n.T("launcher-action-add-favourite"), Icon: symbolic.Bookmark, Run: func(ctx context.Context) Outcome {
+		return append(out, Action{Title: shelllocale.T("launcher-action-add-favourite"), Icon: symbolic.Bookmark, Run: func(ctx context.Context) Outcome {
 			return s.keepFavourites(ctx, func(now []string) []string { return with(now, id) })
 		}})
 	}
-	out = append(out, Action{Title: i18n.T("launcher-action-remove-favourite"), Icon: symbolic.Close, Run: func(ctx context.Context) Outcome {
+	out = append(out, Action{Title: shelllocale.T("launcher-action-remove-favourite"), Icon: symbolic.Close, Run: func(ctx context.Context) Outcome {
 		return s.keepFavourites(ctx, func(now []string) []string { return without(now, id) })
 	}})
 	if at > 0 {
-		out = append(out, Action{Title: i18n.T("launcher-action-favourite-up"), Icon: symbolic.ArrowUp, Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: shelllocale.T("launcher-action-favourite-up"), Icon: symbolic.ArrowUp, Run: func(ctx context.Context) Outcome {
 			return s.keepFavourites(ctx, func(now []string) []string { return moved(now, id, -1) })
 		}})
 	}
 	if at < len(s.favourites)-1 {
-		out = append(out, Action{Title: i18n.T("launcher-action-favourite-down"), Icon: symbolic.ArrowDown, Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: shelllocale.T("launcher-action-favourite-down"), Icon: symbolic.ArrowDown, Run: func(ctx context.Context) Outcome {
 			return s.keepFavourites(ctx, func(now []string) []string { return moved(now, id, 1) })
 		}})
 	}
@@ -117,12 +118,12 @@ func (s *Shortcuts) favouriteActions(id rowid.ID, title string) []Action {
 // it, in place of the one it had and of the row the alias named before.
 func (s *Shortcuts) aliasLevel(id rowid.ID, title string) *Level {
 	return &Level{
-		Title: i18n.T("launcher-alias-title", i18n.Str("row", title)), Placeholder: i18n.T("launcher-alias-placeholder"),
-		Query: s.aliasOf(id), SubmitTitle: i18n.T("launcher-action-set-alias"),
+		Title: shelllocale.T("launcher-alias-title", i18n.Str("row", title)), Placeholder: shelllocale.T("launcher-alias-placeholder"),
+		Query: s.aliasOf(id), SubmitTitle: shelllocale.T("launcher-action-set-alias"),
 		Submit: func(ctx context.Context, text string) Outcome {
 			alias := strings.TrimSpace(text)
 			if alias == "" {
-				return Stay{Message: i18n.T("launcher-alias-empty")}
+				return Stay{Message: shelllocale.T("launcher-alias-empty")}
 			}
 			return s.keepAliases(ctx, alias, func(now []config.LauncherAlias) []config.LauncherAlias {
 				return append(withoutAlias(now, id, alias), config.LauncherAlias{Alias: alias, Row: string(id)})
@@ -181,7 +182,7 @@ func keep[T any](ctx context.Context, w ConfigWriter, path string, in func(*conf
 func (s *Shortcuts) keepAliases(ctx context.Context, query string, next func(now []config.LauncherAlias) []config.LauncherAlias) Outcome {
 	kept, err := keep(ctx, s.config, aliasesPath, func(c *config.LauncherSearchConfig) []config.LauncherAlias { return c.Aliases }, next)
 	if err != nil {
-		return failed(i18n.T("launcher-action-set-alias"), err)
+		return failed(shelllocale.T("launcher-action-set-alias"), err)
 	}
 	s.aliases = kept
 	return RootQuery{Text: query}
@@ -192,7 +193,7 @@ func (s *Shortcuts) keepAliases(ctx context.Context, query string, next func(now
 func (s *Shortcuts) keepFavourites(ctx context.Context, next func(now []string) []string) Outcome {
 	kept, err := keep(ctx, s.config, favouritesPath, func(c *config.LauncherSearchConfig) []string { return c.Favourites }, next)
 	if err != nil {
-		return failed(i18n.T("launcher-favourites-save"), err)
+		return failed(shelllocale.T("launcher-favourites-save"), err)
 	}
 	s.favourites = rowIDs(kept)
 	return RootQuery{}
@@ -217,7 +218,7 @@ func (s *Shortcuts) hotkeyActions(id rowid.ID, title string) []Action {
 	if s.hasHotkey(id) {
 		key = "launcher-action-change-hotkey"
 	}
-	return []Action{{Title: i18n.T(key), Icon: symbolic.Keyboard, Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: shelllocale.T(key), Icon: symbolic.Keyboard, Run: func(ctx context.Context) Outcome {
 		return s.keepHotkey(ctx, id, title)
 	}}}
 }
@@ -240,7 +241,7 @@ func (s *Shortcuts) keepHotkey(ctx context.Context, id rowid.ID, title string) O
 			return append(slices.Clone(now), config.LauncherHotkey{Row: string(id), Title: title})
 		})
 		if err != nil {
-			return failed(i18n.T("launcher-hotkeys-save"), err)
+			return failed(shelllocale.T("launcher-hotkeys-save"), err)
 		}
 		s.hotkeys = kept
 	}

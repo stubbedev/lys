@@ -1,7 +1,7 @@
 package screen
 
 import (
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/greeterlocale"
 	"github.com/stubbedev/lys/login/internal/auth"
 )
 
@@ -19,5 +19,5 @@ func RefusalText(r auth.Refusal) string {
 		id = "greeter-login-denied"
 	case auth.RefusalUnknown:
 	}
-	return i18n.Greeter().Get(id)
+	return greeterlocale.Desktop().Get(id)
 }

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
@@ -278,7 +278,7 @@ func (b *Button) showLabel() {
 	}
 	shown := b.text
 	if strings.TrimSpace(shown) == "" && b.failure != "" {
-		shown = i18n.T("bar-module-failed")
+		shown = shelllocale.T("bar-module-failed")
 	}
 	if b.button.Label == config.LabelNever || strings.TrimSpace(shown) == "" {
 		shown = ""

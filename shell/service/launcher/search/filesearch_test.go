@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -111,7 +112,7 @@ func shownRows(f Frame) []string {
 // favourites make of them together.
 func TestTheFilesAQueryFindsAndTheirOrder(t *testing.T) {
 	quick := func(row, keys string) string {
-		return row + " [" + i18n.T("launcher-quick-key", i18n.Str("keys", keys)) + "]"
+		return row + " [" + shelllocale.T("launcher-quick-key", i18n.Str("keys", keys)) + "]"
 	}
 	files := "#" + SectionFiles.Title()
 	reporter, readme, bill := quick("~/code/reporter", "rep"), quick("~/readme.txt", "rea"), quick("~/documents/invoice.pdf", "b")

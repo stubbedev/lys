@@ -9,7 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -135,8 +135,8 @@ func TestQuicklookOnADocumentThatDoesNotOpenSaysWhy(t *testing.T) {
 		var shown preview.Renderer
 		var labels []string
 		hs.do(func() { shown, labels = hs.c.ui.ql.View().Renderer(), treetest.Labels(hs.c.ui.ql.View().Root()) })
-		if shown != preview.Icon || !slices.Contains(labels, i18n.T(id)) {
-			t.Errorf("%s shows as %v saying %q, want its icon and %q", name, shown, labels, i18n.T(id))
+		if shown != preview.Icon || !slices.Contains(labels, shelllocale.T(id)) {
+			t.Errorf("%s shows as %v saying %q, want its icon and %q", name, shown, labels, shelllocale.T(id))
 		}
 		hs.key(xkb.KeyEscape, 0, nil)
 	}

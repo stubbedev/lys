@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -167,7 +168,7 @@ func (w *fixedWatcher) Watch(_ time.Duration, idle, _ func()) (func(), error) {
 
 func TestIdleTooltipNamesTheNextStageAndWhoHoldsIdle(t *testing.T) {
 	state := idleinhibit.NewState(fakeclock.New(), inhibitduration.Duration{})
-	if got := idleTooltip(nil, state.Status()); got != i18n.T("bar-idle-policy-off") {
+	if got := idleTooltip(nil, state.Status()); got != shelllocale.T("bar-idle-policy-off") {
 		t.Errorf("no policy: %q", got)
 	}
 	w := &fixedWatcher{}
@@ -176,22 +177,22 @@ func TestIdleTooltipNamesTheNextStageAndWhoHoldsIdle(t *testing.T) {
 	if err := svc.Configure(p, false, idlepolicy.AC); err != nil {
 		t.Fatal(err)
 	}
-	if got := idleTooltip(svc, state.Status()); got != i18n.T("bar-idle-policy-off") {
+	if got := idleTooltip(svc, state.Status()); got != shelllocale.T("bar-idle-policy-off") {
 		t.Errorf("disabled policy: %q", got)
 	}
 	if err := svc.Configure(p, true, idlepolicy.AC); err != nil {
 		t.Fatal(err)
 	}
-	if got := idleTooltip(svc, state.Status()); got != i18n.T("bar-idle-next", i18n.Str("stage", "dim"), i18n.Str("after", "4m")) {
+	if got := idleTooltip(svc, state.Status()); got != shelllocale.T("bar-idle-next", i18n.Str("stage", "dim"), i18n.Str("after", "4m")) {
 		t.Errorf("armed: %q", got)
 	}
 	w.idle[0]()
-	if got := idleTooltip(svc, state.Status()); got != i18n.T("bar-idle-next", i18n.Str("stage", "lock"), i18n.Str("after", "5m")) {
+	if got := idleTooltip(svc, state.Status()); got != shelllocale.T("bar-idle-next", i18n.Str("stage", "lock"), i18n.Str("after", "5m")) {
 		t.Errorf("dimmed: %q", got)
 	}
 	state.Enable(inhibitduration.Duration{})
 	state.AddHold(idleinhibit.Hold{Owner: ":1.7", App: "chromium"})
-	if got := idleTooltip(svc, state.Status()); got != i18n.T("bar-idle-held-by", i18n.Str("holders", "you, chromium")) {
+	if got := idleTooltip(svc, state.Status()); got != shelllocale.T("bar-idle-held-by", i18n.Str("holders", "you, chromium")) {
 		t.Errorf("held: %q", got)
 	}
 }

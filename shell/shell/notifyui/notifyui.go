@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/lib/fileuri"
@@ -105,13 +105,13 @@ type Commands struct {
 // disabled when it does not apply to n.
 func Menu(n *notifications.Notification, c Commands) []widget.MenuItem {
 	_, opens := n.DefaultAction()
-	items := []widget.MenuItem{{Label: i18n.T("notification-open"), OnClick: c.Open, Disabled: !opens}}
+	items := []widget.MenuItem{{Label: shelllocale.T("notification-open"), OnClick: c.Open, Disabled: !opens}}
 	for _, a := range VisibleActions(n) {
 		id := a.ID
 		items = append(items, widget.MenuItem{Label: a.Label, OnClick: func() { c.Action(id) }})
 	}
 	return append(items,
-		widget.MenuItem{Label: i18n.T("notification-look"), OnClick: c.Look, Disabled: c.Look == nil},
+		widget.MenuItem{Label: shelllocale.T("notification-look"), OnClick: c.Look, Disabled: c.Look == nil},
 		widget.MenuSeparator(),
 		widget.MenuItem{Label: c.DismissLabel, OnClick: c.Dismiss},
 	)

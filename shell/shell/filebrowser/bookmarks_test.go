@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -111,7 +111,7 @@ func TestBookmarksAreEditable(t *testing.T) {
 		var out []widget.MenuItem
 		hs.run(func() {
 			for _, m := range treetest.All[*widget.ContextMenu](hs.c.ui.favorites) {
-				if i := slices.IndexFunc(m.Items(), func(it widget.MenuItem) bool { return it.Label == i18n.T("file-chooser-remove-bookmark") }); i >= 0 {
+				if i := slices.IndexFunc(m.Items(), func(it widget.MenuItem) bool { return it.Label == shelllocale.T("file-chooser-remove-bookmark") }); i >= 0 {
 					out = append(out, m.Items()[i])
 				}
 			}

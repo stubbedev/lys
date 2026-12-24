@@ -5,7 +5,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
@@ -221,7 +221,7 @@ func ModuleTitle(module config.BarModule, cfg *config.Config) string {
 			return def.Id
 		}
 	}
-	return i18n.T("bar-module-" + string(module))
+	return shelllocale.T("bar-module-" + string(module))
 }
 
 // GroupSpacing spaces the items of a bar zone, in pixels.

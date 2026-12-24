@@ -4,6 +4,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/portalrequest"
@@ -42,7 +43,7 @@ var backgroundAnswers = []struct {
 func backgroundActions() []fdnotify.Action {
 	actions := make([]fdnotify.Action, len(backgroundAnswers))
 	for i, a := range backgroundAnswers {
-		actions[i] = fdnotify.Action{Key: a.key, Label: i18n.T(a.message)}
+		actions[i] = fdnotify.Action{Key: a.key, Label: shelllocale.T(a.message)}
 	}
 	return actions
 }
@@ -128,8 +129,8 @@ func (b background) NotifyBackground(handle dbus.ObjectPath, appID, name string)
 		name = appID
 	}
 	key, err := b.notifier.ask(c.ctx, question{
-		appID: appID, title: i18n.T("portal-background-title", i18n.Str("app", name)),
-		body: i18n.T("portal-background-body"), actions: backgroundActions(),
+		appID: appID, title: shelllocale.T("portal-background-title", i18n.Str("app", name)),
+		body: shelllocale.T("portal-background-body"), actions: backgroundActions(),
 	})
 	if c.closed() {
 		return portalrequest.ResponseCancelled, Vardict{}, nil

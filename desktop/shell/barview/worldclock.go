@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/strftime"
 )
@@ -132,10 +133,10 @@ func (t *WorldClock) Finest() time.Duration { return t.finest }
 // render.
 func WorldClockFailure(err error) string {
 	if zone, ok := errors.AsType[unknownZoneError](err); ok {
-		return i18n.T("bar-world-clock-invalid-zone", i18n.Str("zone", zone.zone))
+		return shelllocale.T("bar-world-clock-invalid-zone", i18n.Str("zone", zone.zone))
 	}
 	if layout, ok := errors.AsType[badLayoutError](err); ok {
-		return i18n.T("bar-world-clock-invalid-layout", i18n.Str("layout", layout.layout))
+		return shelllocale.T("bar-world-clock-invalid-layout", i18n.Str("layout", layout.layout))
 	}
-	return i18n.T("bar-world-clock-invalid-format")
+	return shelllocale.T("bar-world-clock-invalid-format")
 }

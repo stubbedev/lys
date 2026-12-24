@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
@@ -47,7 +48,7 @@ func TestDashboardBatteryHelpers(t *testing.T) {
 		}
 	}
 	held := charge.State{Limit: charge.Limit85, Reason: charge.ReasonHolding, Dock: charge.DockUnknown}
-	if got, want := dashboardChargeLimit(held, true), i18n.T("dropdown-battery-limit-to", i18n.Str("threshold", "85")); got != want {
+	if got, want := dashboardChargeLimit(held, true), shelllocale.T("dropdown-battery-limit-to", i18n.Str("threshold", "85")); got != want {
 		t.Errorf("a limit in force reads %q, want %q", got, want)
 	}
 	for name, st := range map[string]struct {
@@ -295,7 +296,7 @@ func TestDashboardMediaAndBatterySections(t *testing.T) {
 		return true
 	})
 	dev := powersupply.Device{Percentage: 8, State: powersupply.StateDischarging, TimeToEmpty: 20 * time.Minute}
-	for _, want := range []string{"Song", "Band", "8%", batteryTimeDisplay(dev), batteryStateLabel(dev), i18n.T("dropdown-dashboard-now-playing")} {
+	for _, want := range []string{"Song", "Band", "8%", batteryTimeDisplay(dev), batteryStateLabel(dev), shelllocale.T("dropdown-dashboard-now-playing")} {
 		if !texts[want] {
 			t.Errorf("dashboard is missing %q", want)
 		}
@@ -304,7 +305,7 @@ func TestDashboardMediaAndBatterySections(t *testing.T) {
 
 func mediaCard(t *testing.T, v *dashboardView) *widget.Box {
 	t.Helper()
-	return dashboardCardHeaded(t, v, i18n.T("dropdown-dashboard-now-playing"))
+	return dashboardCardHeaded(t, v, shelllocale.T("dropdown-dashboard-now-playing"))
 }
 
 func dashboardCardHeaded(t *testing.T, v *dashboardView, heading string) *widget.Box {
@@ -411,9 +412,9 @@ func TestDashboardAlwaysHoldsTheVolumeAndMediaCards(t *testing.T) {
 			walkTree(b, func(c widget.Widget) bool {
 				if l, ok := c.(*widget.Label); ok {
 					switch l.Text() {
-					case i18n.T("dropdown-dashboard-volume"):
+					case shelllocale.T("dropdown-dashboard-volume"):
 						volume = true
-					case i18n.T("dropdown-dashboard-now-playing"):
+					case shelllocale.T("dropdown-dashboard-now-playing"):
 						media = true
 					}
 				}
@@ -694,7 +695,7 @@ func TestTheSaverToggleHoldsWhileItsWriteRunsAndSaysWhyItFailed(t *testing.T) {
 		if !saver.Enabled() || saver.HasClass("active") {
 			t.Errorf("after the failed write: enabled %v, active %v; want sensitive and the old value", saver.Enabled(), saver.HasClass("active"))
 		}
-		if alert.Title() != i18n.T("power-profiles-switch-failed") || alert.Description() != pp.setErr.Error() {
+		if alert.Title() != shelllocale.T("power-profiles-switch-failed") || alert.Description() != pp.setErr.Error() {
 			t.Errorf("the alert reads %q / %q", alert.Title(), alert.Description())
 		}
 		return true
@@ -711,7 +712,7 @@ func TestAQuickActionWriteThatGoesThroughClearsTheAlert(t *testing.T) {
 	alert := quickActionAlert(t, v)
 	onHeadlessLoop(ctx.loop, func() bool { btn.OnClick(); return true })
 	waitHeadless(t, ctx.loop, "the failure shown", func() bool { return alert.Visible() })
-	if got := onHeadlessLoop(ctx.loop, alert.Title); got != i18n.T("dropdown-dashboard-bluetooth-failed") {
+	if got := onHeadlessLoop(ctx.loop, alert.Title); got != shelllocale.T("dropdown-dashboard-bluetooth-failed") {
 		t.Errorf("the alert reads %q", got)
 	}
 	bt.mu.Lock()
@@ -820,7 +821,7 @@ func TestTheVolumeAndMediaCardsSayWhyAWriteFailed(t *testing.T) {
 		}
 		waitHeadless(t, ctx.loop, c.alert+" shown", alert.Visible)
 		onHeadlessLoop(ctx.loop, func() bool {
-			if alert.Title() != i18n.T(c.title) || alert.Description() != src.err.Error() {
+			if alert.Title() != shelllocale.T(c.title) || alert.Description() != src.err.Error() {
 				t.Errorf("%s reads %q / %q", c.alert, alert.Title(), alert.Description())
 			}
 			return true
@@ -861,7 +862,7 @@ func TestSwitchingThePlayerSaysWhyItFailed(t *testing.T) {
 			if alert.Visible() != c.failed {
 				t.Errorf("%s: alert visible %v, want %v", c.name, alert.Visible(), c.failed)
 			}
-			if c.failed && (alert.Title() != i18n.T("dropdown-dashboard-media-failed") || !strings.Contains(alert.Description(), mpris.ErrNoPlayer.Error())) {
+			if c.failed && (alert.Title() != shelllocale.T("dropdown-dashboard-media-failed") || !strings.Contains(alert.Description(), mpris.ErrNoPlayer.Error())) {
 				t.Errorf("%s: alert reads %q / %q", c.name, alert.Title(), alert.Description())
 			}
 			if active, _ := c.src.Active(); !c.failed && active.BusName != players[1].BusName {

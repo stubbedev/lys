@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
@@ -366,7 +366,7 @@ func TestAProfileWithoutANameIsTitledQuiet(t *testing.T) {
 	if got := (Profile{Name: "Deep Work"}).Title(); got != "Deep Work" {
 		t.Errorf("a named profile is titled %q", got)
 	}
-	if got, want := (Profile{}).Title(), i18n.T("focus-no-profile"); got != want || got == "" {
+	if got, want := (Profile{}).Title(), shelllocale.T("focus-no-profile"); got != want || got == "" {
 		t.Errorf("a profile without a name is titled %q, want %q", got, want)
 	}
 }

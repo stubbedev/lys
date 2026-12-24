@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -334,7 +334,7 @@ func TestAudioDropdownSectionsAndApps(t *testing.T) {
 	// The stream going away shows the no-apps state.
 	srv.RemoveSinkInput(40)
 	waitHeadless(t, v.ctx.loop, "the no-apps state", func() bool { return v.apps.Visible() == "empty" })
-	if i18n.T("dropdown-audio-no-apps") == "" {
+	if shelllocale.T("dropdown-audio-no-apps") == "" {
 		t.Error("no-apps string missing")
 	}
 }
@@ -545,7 +545,7 @@ func TestAudioSectionIsAnItem(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Pulse = svc
 	v := openView(t, ctx, audioDropdown).(*audioView)
-	if kind := itemText(v.input.item, "description"); kind != i18n.T("dropdown-audio-input") {
+	if kind := itemText(v.input.item, "description"); kind != shelllocale.T("dropdown-audio-input") {
 		t.Errorf("the input row's kind = %q", kind)
 	}
 	if page := onLoopOf(ctx, func() string { v.output.mute.OnClick(); return v.pages.Visible() }); page != "main" {
@@ -607,7 +607,7 @@ func TestAudioRefusedWriteShowsWhy(t *testing.T) {
 	if !onHeadlessLoop(v.ctx.loop, v.failed.Visible) {
 		t.Fatal("a refused write shows nothing")
 	}
-	if title, desc := onHeadlessLoop(v.ctx.loop, v.failed.Title), onHeadlessLoop(v.ctx.loop, v.failed.Description); title != i18n.T("dropdown-audio-write-failed") || desc != "set volume: sink gone" {
+	if title, desc := onHeadlessLoop(v.ctx.loop, v.failed.Title), onHeadlessLoop(v.ctx.loop, v.failed.Description); title != shelllocale.T("dropdown-audio-write-failed") || desc != "set volume: sink gone" {
 		t.Errorf("the alert reads %q / %q", title, desc)
 	}
 	v.call("set volume", func(context.Context, pulse.Source) error { return nil })()

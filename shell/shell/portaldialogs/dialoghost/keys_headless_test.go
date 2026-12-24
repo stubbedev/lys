@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -153,7 +153,7 @@ func TestHeadlessShortcutsEditorRecordsAKeyboardChord(t *testing.T) {
 	}
 	apptest.Until(t, a, "the chord recorded", func() bool { return !rec.Recording() && rec.Accel() == "Ctrl+Alt+L" })
 	apptest.Never(t, "the dialog answering on the chord", answers)
-	a.Invoke(func() { treetest.Button(t, root, i18n.T("portal-shortcuts-save")).OnClick() })
+	a.Invoke(func() { treetest.Button(t, root, shelllocale.T("portal-shortcuts-save")).OnClick() })
 	got := apptest.Answer(t, "the editor after Save", answers)
 	if want := []portaldialogs.ShortcutTrigger{{ID: "shot", Trigger: "Ctrl+Alt+L"}}; !got.ok || !slices.Equal(got.triggers, want) {
 		t.Errorf("saved %+v, want %+v", got, want)

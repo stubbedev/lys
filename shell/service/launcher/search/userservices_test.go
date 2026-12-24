@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/launchertest"
@@ -77,15 +78,15 @@ func TestFailedUserServicesComeFirstAndAreMarked(t *testing.T) {
 	until(t, s, "#"+SectionServices.Title(), "backup", "sync-backup")
 	p := NewUserServices(f, func() []string { return []string{"syncthing.service"} }, Env{})
 	backup := serviceRow(t, p, "backup")
-	if backup.Subtitle != i18n.T("launcher-service-failed")+" · Nightly backup" || backup.Icon != iconServiceFailed {
+	if backup.Subtitle != shelllocale.T("launcher-service-failed")+" · Nightly backup" || backup.Icon != iconServiceFailed {
 		t.Errorf("a failed service: %q, %v", backup.Subtitle, backup.Icon)
 	}
 	syncthing := serviceRow(t, p, "syncthing")
-	if syncthing.Subtitle != i18n.T("launcher-service-paused")+" · Syncthing" || syncthing.Icon != iconServicePaused {
+	if syncthing.Subtitle != shelllocale.T("launcher-service-paused")+" · Syncthing" || syncthing.Icon != iconServicePaused {
 		t.Errorf("a paused service: %q, %v", syncthing.Subtitle, syncthing.Icon)
 	}
 	running := serviceRow(t, NewUserServices(f, nil, Env{}), "syncthing")
-	if running.Subtitle != i18n.T("launcher-service-state", i18n.Str("active", "active"), i18n.Str("sub", "running"))+" · Syncthing" || running.Icon != iconService {
+	if running.Subtitle != shelllocale.T("launcher-service-state", i18n.Str("active", "active"), i18n.Str("sub", "running"))+" · Syncthing" || running.Icon != iconService {
 		t.Errorf("a running service: %q, %v", running.Subtitle, running.Icon)
 	}
 }
@@ -93,7 +94,7 @@ func TestFailedUserServicesComeFirstAndAreMarked(t *testing.T) {
 func TestAServicesActionsFollowItsState(t *testing.T) {
 	f := userUnitsFixture()
 	p := NewUserServices(f, nil, Env{})
-	restart, stop, startTitle, log := i18n.T("launcher-action-restart-service"), i18n.T("launcher-action-stop-service"), i18n.T("launcher-action-start-service"), i18n.T("launcher-action-show-log")
+	restart, stop, startTitle, log := shelllocale.T("launcher-action-restart-service"), shelllocale.T("launcher-action-stop-service"), shelllocale.T("launcher-action-start-service"), shelllocale.T("launcher-action-show-log")
 	for title, want := range map[string][]string{
 		"syncthing": {restart, stop, log},
 		"backup":    {restart, startTitle, log},
@@ -118,7 +119,7 @@ func TestAServiceGoneSinceItWasListedSaysSo(t *testing.T) {
 	row := serviceRow(t, p, "syncthing")
 	f.units = f.units[:2]
 	o, ok := p.Actions(row)[0].Run(context.Background()).(Failed)
-	if !ok || o.Summary != i18n.T("launcher-service-gone", i18n.Str("service", "syncthing.service")) || !errors.Is(o.Err, userunits.ErrUnitGone) {
+	if !ok || o.Summary != shelllocale.T("launcher-service-gone", i18n.Str("service", "syncthing.service")) || !errors.Is(o.Err, userunits.ErrUnitGone) {
 		t.Errorf("restart of a gone service: %#v", o)
 	}
 }
@@ -129,7 +130,7 @@ func TestShowLogFollowsTheUnitsJournalInTheTerminal(t *testing.T) {
 	env := ran.env()
 	env.Terminal = launcher.FindTerminal("term", os.Getenv)
 	p := NewUserServices(userUnitsFixture(), nil, env)
-	closes(t, runAction(t, p.Actions(serviceRow(t, p, "syncthing")), i18n.T("launcher-action-show-log")))
+	closes(t, runAction(t, p.Actions(serviceRow(t, p, "syncthing")), shelllocale.T("launcher-action-show-log")))
 	want := [][]string{{"term", "-e", "journalctl", "--user", "--unit=syncthing.service", "--lines=200", "--follow"}}
 	if !slices.EqualFunc(ran.argv, want, slices.Equal) {
 		t.Errorf("spawned %q, want %q", ran.argv, want)

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -403,7 +404,7 @@ func noTrigger(string) string { return "" }
 // the bind they give it in the compositor's config, with Hyprland's
 // `global` dispatcher.
 func triggerDescription(name, id string) string {
-	return i18n.Detail(i18n.T("portal-shortcuts-config-bind"), "global, "+name+":"+id)
+	return i18n.Detail(shelllocale.T("portal-shortcuts-config-bind"), "global, "+name+":"+id)
 }
 
 // configTriggers describes how name's shortcuts are triggered over a
@@ -449,14 +450,14 @@ func mergeShortcuts(existing, incoming []shortcut) []shortcut {
 func shortcutLines(name string, shortcuts []shortcut) string {
 	lines := make([]string, len(shortcuts))
 	for i, s := range shortcuts {
-		lines[i] = i18n.T("portal-shortcuts-line", i18n.Str("shortcut", stringOr(s.Props, "description", s.ID)), i18n.Str("keys", triggerDescription(name, s.ID)))
+		lines[i] = shelllocale.T("portal-shortcuts-line", i18n.Str("shortcut", stringOr(s.Props, "description", s.ID)), i18n.Str("keys", triggerDescription(name, s.ID)))
 	}
 	return strings.Join(lines, "\n")
 }
 
 // unidentifiedNote tells the user an unidentified app's shortcuts last
 // for this session only.
-func unidentifiedNote() string { return "\n\n" + i18n.T("portal-shortcuts-unidentified") }
+func unidentifiedNote() string { return "\n\n" + shelllocale.T("portal-shortcuts-unidentified") }
 
 // consentBody lists the shortcuts to allow, noting when they will not
 // be remembered.
@@ -544,8 +545,8 @@ func (b configBinding) bind(g *globalShortcuts, r bindRequest) (uint32, func(str
 	})
 	if len(fresh) > 0 {
 		allowed, _, err := r.dialogs.Access(r.c.onShell(), r.c.caller, portaldialogs.AccessRequest{
-			Title: i18n.T("portal-shortcuts-allow"), Subtitle: i18n.T("portal-shortcuts-in-background"),
-			Body: consentBody(r.owner, fresh), GrantLabel: i18n.T("portal-allow"), DenyLabel: i18n.T("portal-deny"), Icon: shortcutsIcon,
+			Title: shelllocale.T("portal-shortcuts-allow"), Subtitle: shelllocale.T("portal-shortcuts-in-background"),
+			Body: consentBody(r.owner, fresh), GrantLabel: shelllocale.T("portal-allow"), DenyLabel: shelllocale.T("portal-deny"), Icon: shortcutsIcon,
 		})
 		if code := r.c.response("global shortcuts", allowed, err); code != portalrequest.ResponseSuccess {
 			return code, nil
@@ -573,7 +574,7 @@ func (configBinding) keyEditor(*globalShortcuts, portaldialogs.Caller, *session,
 func (configBinding) keysNote() string { return configKeysNote() }
 
 // configKeysNote says the keys are the compositor config's binds.
-func configKeysNote() string { return i18n.T("portal-shortcuts-config-keys") }
+func configKeysNote() string { return shelllocale.T("portal-shortcuts-config-keys") }
 
 // ListShortcuts replies the session's shortcuts once it bound some,
 // else the ones the app bound in earlier sessions; an unknown session
@@ -626,7 +627,7 @@ func (o globalShortcutsObject) ConfigureShortcuts(session dbus.ObjectPath, paren
 		}
 		subtitle = binding.keysNote()
 	}
-	body := i18n.T("portal-shortcuts-none")
+	body := shelllocale.T("portal-shortcuts-none")
 	if len(list) > 0 {
 		body = shortcutLines(ownerOf(s).name, list)
 	}
@@ -634,8 +635,8 @@ func (o globalShortcutsObject) ConfigureShortcuts(session dbus.ObjectPath, paren
 		ctx, cancel := context.WithTimeout(o.g.life, configureDialogTimeout)
 		defer cancel()
 		_, _, err := portaldialogs.NewClient(o.g.conn).Access(ctx, caller, portaldialogs.AccessRequest{
-			Title: i18n.T("portal-shortcuts-title"), Subtitle: subtitle,
-			Body: body, GrantLabel: i18n.T("portal-shortcuts-done"), DenyLabel: i18n.T("portal-shortcuts-close"), Icon: shortcutsIcon,
+			Title: shelllocale.T("portal-shortcuts-title"), Subtitle: subtitle,
+			Body: body, GrantLabel: shelllocale.T("portal-shortcuts-done"), DenyLabel: shelllocale.T("portal-shortcuts-close"), Icon: shortcutsIcon,
 		})
 		if err != nil {
 			warnf("global shortcuts: configure dialog: %v", err)

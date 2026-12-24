@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/fdnotify/fdnotifytest"
@@ -37,7 +37,7 @@ func offeredRefs(d *fdnotifytest.Daemon) []string {
 
 // mailActions are the actions every new-mail notification offers.
 func mailActions() []string {
-	return []string{"default", i18n.T("mail-notification-open"), "mark-read", i18n.T("mail-mark-read"), "archive", i18n.T("mail-archive")}
+	return []string{"default", shelllocale.T("mail-notification-open"), "mark-read", shelllocale.T("mail-mark-read"), "archive", shelllocale.T("mail-archive")}
 }
 
 func TestOfferingPostsTheMailActionsAndTheMessageWithoutWaiting(t *testing.T) {

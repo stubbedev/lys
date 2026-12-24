@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -64,7 +65,7 @@ func NewMediaRow(font render.Font, onPlayPause, onNext func()) *MediaRow {
 	m.Artist.AddClass("lock-media-artist", css.DimLabel)
 	m.Play = mediaControl(m.playIcon, onPlayPause)
 	m.Next = mediaControl(widget.NewThemeIcon(nextIcon, mediaControlPx), onNext)
-	nameControl(m.Next, i18n.T("lock-media-next"))
+	nameControl(m.Next, shelllocale.T("lock-media-next"))
 	track := widget.NewBox(widget.Column, 0, 0)
 	track.Append(m.Title, false).Append(m.Artist, false)
 	m.Root = widget.NewBox(widget.Row, th.Spacing, 0)
@@ -104,9 +105,9 @@ func (m *MediaRow) Set(t Track, playing bool) {
 		m.art.SetFile(t.ArtPath)
 	}
 	m.art.SetVisible(t.ArtPath != "")
-	icon, name := playIcon, i18n.T("lock-media-play")
+	icon, name := playIcon, shelllocale.T("lock-media-play")
 	if t.Playing {
-		icon, name = pauseIcon, i18n.T("lock-media-pause")
+		icon, name = pauseIcon, shelllocale.T("lock-media-pause")
 	}
 	m.playIcon.SetThemeName(icon)
 	nameControl(m.Play, name)
@@ -137,7 +138,7 @@ func NewBatteryChip(font render.Font, chargingIcon string) *BatteryChip {
 		Label:    widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Body, 1)}, "", 0),
 	}
 	b.Charging.SetIconState(string(config.BatteryCharging))
-	b.Charging.SetAccessibleName(i18n.T("lock-battery-charging"))
+	b.Charging.SetAccessibleName(shelllocale.T("lock-battery-charging"))
 	b.Label.AddClass(css.Numeric)
 	b.Root = widget.NewBox(widget.Row, th.Spacing/2, 0)
 	b.Root.AddClass("lock-battery")
@@ -153,13 +154,13 @@ func (b *BatteryChip) Set(l BatteryLevel, present bool) {
 	if !present {
 		return
 	}
-	b.Label.SetText(i18n.T("lock-battery", i18n.Str("percent", strconv.Itoa(l.Percent))))
+	b.Label.SetText(shelllocale.T("lock-battery", i18n.Str("percent", strconv.Itoa(l.Percent))))
 	b.Charging.SetVisible(l.Charging)
 }
 
 // SwitchUserButton is the lock screen's footer offering another account.
 func SwitchUserButton(font render.Font, onClick func()) *widget.Button {
-	label := widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Body, 1)}, i18n.T("lock-switch-user"), 0)
+	label := widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Body, 1)}, shelllocale.T("lock-switch-user"), 0)
 	b := widget.NewButton(label, 0, 0)
 	b.AddClass("lock-switch-user", css.Pill, css.Ghost)
 	b.SetCursorName(xcursor.ShapePointer)

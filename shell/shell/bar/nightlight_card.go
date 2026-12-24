@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/nightlight"
@@ -33,10 +34,10 @@ func newNightlightCard(ctx ModuleContext, font render.Font, px float64, svc *nig
 	card.AddClass("brightness-nightlight")
 	c.card = card
 	row := widget.NewBox(widget.Column, 0, 0)
-	c.item = widget.NewItem(font, i18n.T("dropdown-brightness-nightlight-title"), "")
+	c.item = widget.NewItem(font, shelllocale.T("dropdown-brightness-nightlight-title"), "")
 	c.item.SetSmall(true)
 	c.item.SetMedia(widget.NewThemeIcon(ctx.Config.Nightlight.IconOn, itemIconPx), widget.MediaTile)
-	c.toggle = namedSwitch(i18n.T("dropdown-brightness-nightlight-title"), false)
+	c.toggle = namedSwitch(shelllocale.T("dropdown-brightness-nightlight-title"), false)
 	c.toggle.AddClass("brightness-nightlight-toggle")
 	c.toggle.OnChanged = c.switched
 	c.item.AddAction(c.toggle)
@@ -62,7 +63,7 @@ func nightlightTemperature(v float64) uint32 {
 }
 
 func kelvinText(kelvin uint32) string {
-	return i18n.T("dropdown-brightness-nightlight-kelvin", i18n.Str("kelvin", wholeNumber(kelvin)))
+	return shelllocale.T("dropdown-brightness-nightlight-kelvin", i18n.Str("kelvin", wholeNumber(kelvin)))
 }
 
 func (c *nightlightCard) follow(life context.Context) {
@@ -103,9 +104,9 @@ func (c *nightlightCard) problem() (string, error) {
 	s := c.svc
 	switch {
 	case c.writeErr != nil:
-		return i18n.T("dropdown-brightness-nightlight-invalid"), c.writeErr
+		return shelllocale.T("dropdown-brightness-nightlight-invalid"), c.writeErr
 	case s.saveErr != nil:
-		return i18n.T("dropdown-brightness-nightlight-not-saved"), s.saveErr
+		return shelllocale.T("dropdown-brightness-nightlight-not-saved"), s.saveErr
 	case s.refused != nil:
 		return s.refusal(), s.refused
 	}
@@ -116,13 +117,13 @@ func (c *nightlightCard) status() string {
 	s := c.svc
 	switch {
 	case s.unavailable != nil:
-		return i18n.T("dropdown-brightness-nightlight-unavailable")
+		return shelllocale.T("dropdown-brightness-nightlight-unavailable")
 	case s.noLocation() != nil:
-		return i18n.T("bar-nightlight-no-location")
+		return shelllocale.T("bar-nightlight-no-location")
 	case s.showing():
-		return i18n.T("dropdown-brightness-nightlight-on", i18n.Str("kelvin", wholeNumber(s.live.Temp())))
+		return shelllocale.T("dropdown-brightness-nightlight-on", i18n.Str("kelvin", wholeNumber(s.live.Temp())))
 	}
-	return i18n.T("bar-nightlight-off")
+	return shelllocale.T("bar-nightlight-off")
 }
 
 func (c *nightlightCard) switched(on bool) {

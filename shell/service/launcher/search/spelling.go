@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -76,7 +77,7 @@ func (s *Spelling) Query(ctx context.Context, query string, publish func([]Entry
 func spellRows(spellers []Speller, word string) []Entry {
 	for _, sp := range spellers {
 		if sp.Check(word) {
-			return []Entry{textAnswer("spell-right:"+word, i18n.T("launcher-spell-right", i18n.Str("dictionary", sp.Name())), iconSpell, word)}
+			return []Entry{textAnswer("spell-right:"+word, shelllocale.T("launcher-spell-right", i18n.Str("dictionary", sp.Name())), iconSpell, word)}
 		}
 	}
 	var rows []Entry
@@ -87,11 +88,11 @@ func spellRows(spellers []Speller, word string) []Entry {
 				continue
 			}
 			seen[s] = true
-			rows = append(rows, textAnswer("spell:"+word+":"+s, i18n.T("launcher-spell-correction", i18n.Str("word", word), i18n.Str("dictionary", sp.Name())), iconSpell, s))
+			rows = append(rows, textAnswer("spell:"+word+":"+s, shelllocale.T("launcher-spell-correction", i18n.Str("word", word), i18n.Str("dictionary", sp.Name())), iconSpell, s))
 		}
 	}
 	if len(rows) == 0 {
-		rows = append(rows, Entry{ID: "spell-unknown:" + word, Title: word, Subtitle: i18n.T("launcher-spell-unknown"), Icon: iconSpell})
+		rows = append(rows, Entry{ID: "spell-unknown:" + word, Title: word, Subtitle: shelllocale.T("launcher-spell-unknown"), Icon: iconSpell})
 	}
 	return rows
 }

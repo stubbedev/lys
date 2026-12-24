@@ -10,7 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/config/configtest"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
@@ -156,7 +156,7 @@ func recorderTestCtx(t *testing.T, cams []devicechoice.DeviceChoice) (ModuleCont
 func TestRecorderDropdownStateAndControls(t *testing.T) {
 	ctx, _, engine := recorderTestCtx(t, []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}})
 	v := openView(t, ctx, recorderDropdown).(*recorderView)
-	if v.status.Visible() || v.pause.Enabled() || !v.record.HasClass(css.SuggestedAction) || recordText(v) != i18n.T("dropdown-recorder-record") {
+	if v.status.Visible() || v.pause.Enabled() || !v.record.HasClass(css.SuggestedAction) || recordText(v) != shelllocale.T("dropdown-recorder-record") {
 		t.Error("idle: want the record button, no status, pause disabled")
 	}
 	if v.webcam.Visible() {
@@ -165,12 +165,12 @@ func TestRecorderDropdownStateAndControls(t *testing.T) {
 
 	doOnLoopOf(ctx, v.record.OnClick)
 	waitHeadless(t, v.ctx.loop, "recording", func() bool { return v.status.Visible() })
-	if !v.record.HasClass(css.DestructiveAction) || v.record.HasClass(css.SuggestedAction) || recordText(v) != i18n.T("dropdown-recorder-stop") || !v.pause.Enabled() {
+	if !v.record.HasClass(css.DestructiveAction) || v.record.HasClass(css.SuggestedAction) || recordText(v) != shelllocale.T("dropdown-recorder-stop") || !v.pause.Enabled() {
 		t.Error("recording: want stop, danger, pause enabled")
 	}
 	doOnLoopOf(ctx, v.pause.OnClick)
 	waitHeadless(t, v.ctx.loop, "paused", func() bool { return v.statusDot.HasClass("paused") })
-	if v.pauseIcon.Name() != symbolic.Play || v.pause.TooltipText() != i18n.T("dropdown-recorder-resume") {
+	if v.pauseIcon.Name() != symbolic.Play || v.pause.TooltipText() != shelllocale.T("dropdown-recorder-resume") {
 		t.Error("paused: want the resume button")
 	}
 	if got := engine.Recordings()[0].Paused(); len(got) != 1 || !got[0] {
@@ -247,7 +247,7 @@ func TestRecorderSettingsAreItemCards(t *testing.T) {
 	if n := len(treetest.WithClass(cards[0], "recorder-row")); n != 3 {
 		t.Errorf("audio rows = %d, want microphone, its device, and system audio", n)
 	}
-	if _, ok := any(v.recordFace).(*widget.ButtonContent); !ok || recordText(v) != i18n.T("dropdown-recorder-record") {
+	if _, ok := any(v.recordFace).(*widget.ButtonContent); !ok || recordText(v) != shelllocale.T("dropdown-recorder-record") {
 		t.Errorf("the record button reads %q", recordText(v))
 	}
 }
@@ -419,7 +419,7 @@ func TestRecorderDropdownShowsAFailedSaveWhoseWriteRemountedTheBars(t *testing.T
 	doOnLoopOf(ctx, func() { sw.SetOn(!was) })
 	waitHeadless(t, v.ctx.loop, "the failed save shown", v.failure.Visible)
 	onHeadlessLoop(v.ctx.loop, func() bool {
-		wantFailure(t, "a failed save", v.failure, i18n.T("recorder-setting-not-saved"), "config: save: no space left on device")
+		wantFailure(t, "a failed save", v.failure, shelllocale.T("recorder-setting-not-saved"), "config: save: no space left on device")
 		return true
 	})
 	if onHeadlessLoop(ctx.loop, sw.On) != was {
@@ -440,7 +440,7 @@ func TestRecorderDropdownShowsAFailedSaveAndRestoresTheControl(t *testing.T) {
 	doOnLoopOf(ctx, func() { sw.SetOn(was) })
 	waitHeadless(t, v.ctx.loop, "the failed save shown", v.failure.Visible)
 	onHeadlessLoop(v.ctx.loop, func() bool {
-		wantFailure(t, "a failed save", v.failure, i18n.T("recorder-setting-not-saved"), "config: save: no space left on device")
+		wantFailure(t, "a failed save", v.failure, shelllocale.T("recorder-setting-not-saved"), "config: save: no space left on device")
 		return true
 	})
 	if onHeadlessLoop(ctx.loop, sw.On) == was {
@@ -470,7 +470,7 @@ func TestRecorderDropdownInstantReplay(t *testing.T) {
 	waitHeadless(t, v.ctx.loop, "armed", func() bool { return v.replaySave.Enabled() })
 	rp := engine.Replays()[0]
 	rp.Keyframe(3 << 20)
-	waitHeadless(t, v.ctx.loop, "the ring's memory", func() bool { return v.replayMemory.Text() == i18n.Shell().ByteSize(3<<20) })
+	waitHeadless(t, v.ctx.loop, "the ring's memory", func() bool { return v.replayMemory.Text() == shelllocale.Desktop().ByteSize(3<<20) })
 	release := rp.HoldSave()
 	doOnLoopOf(ctx, v.replaySave.OnClick)
 	if v.replaySave.Enabled() {
@@ -478,7 +478,7 @@ func TestRecorderDropdownInstantReplay(t *testing.T) {
 	}
 	waitHeadless(t, ctx.loop, "the save writing", func() bool { return ctx.Recorder.Snapshot().ReplaySaving })
 	rp.Keyframe(4 << 20)
-	waitHeadless(t, v.ctx.loop, "the ring's memory while saving", func() bool { return v.replayMemory.Text() == i18n.Shell().ByteSize(4<<20) })
+	waitHeadless(t, v.ctx.loop, "the ring's memory while saving", func() bool { return v.replayMemory.Text() == shelllocale.Desktop().ByteSize(4<<20) })
 	if v.replaySave.Enabled() {
 		t.Error("a state change re-enabled Save while the save writes")
 	}
@@ -506,7 +506,7 @@ func TestRecorderCamerasThatCannotBeListedShowWhyUntilTheyCan(t *testing.T) {
 	v := openView(t, ctx, recorderDropdown).(*recorderView)
 	waitHeadless(t, v.ctx.loop, "the listing's failure in the alert", v.failure.Visible)
 	onHeadlessLoop(v.ctx.loop, func() bool {
-		wantFailure(t, "a failed camera listing", v.failure, i18n.T("recorder-cameras-not-listed"), "list the cameras: not a directory")
+		wantFailure(t, "a failed camera listing", v.failure, shelllocale.T("recorder-cameras-not-listed"), "list the cameras: not a directory")
 		if v.webcam.Visible() || len(v.cams) != 1 {
 			t.Errorf("a failed listing changed the picker: webcam %v, %d cameras", v.webcam.Visible(), len(v.cams))
 		}

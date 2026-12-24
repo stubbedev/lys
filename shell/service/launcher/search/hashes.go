@@ -15,6 +15,7 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -65,7 +66,7 @@ func (*Hashes) Answer(query string) []Entry {
 		}
 		h := d.new()
 		h.Write([]byte(text))
-		return []Entry{textAnswer("hash:"+d.word, i18n.T("launcher-hash-of-text", i18n.Str("hash", d.name)), iconHash, hex.EncodeToString(h.Sum(nil)))}
+		return []Entry{textAnswer("hash:"+d.word, shelllocale.T("launcher-hash-of-text", i18n.Str("hash", d.name)), iconHash, hex.EncodeToString(h.Sum(nil)))}
 	}
 	return nil
 }
@@ -79,7 +80,7 @@ func (*Hashes) Actions(e Entry) []Action { return textActions(e) }
 func FileHashActions(path string) []Action {
 	out := make([]Action, 0, len(fileDigests))
 	for _, d := range fileDigests {
-		title := i18n.T("launcher-action-copy-hash", i18n.Str("hash", d.name))
+		title := shelllocale.T("launcher-action-copy-hash", i18n.Str("hash", d.name))
 		out = append(out, Action{Title: title, Icon: symbolic.Hash, Run: func(ctx context.Context) Outcome {
 			sum, err := hashFile(ctx, path, d.new())
 			switch {

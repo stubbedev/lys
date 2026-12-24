@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -24,8 +25,8 @@ func TestControlCenterTilesOpenMenusOfTheirSwitchAndPage(t *testing.T) {
 	bt := ctx.Bluetooth.(*fakeBluetooth)
 	radios := laptopRadios()
 	v := openControlCenter(t, ctx, radios)
-	btName := i18n.T("dropdown-dashboard-bluetooth")
-	details := i18n.T("dropdown-control-center-details", i18n.Str("section", btName))
+	btName := shelllocale.T("dropdown-dashboard-bluetooth")
+	details := shelllocale.T("dropdown-control-center-details", i18n.Str("section", btName))
 	btTile := controlTileTitled(v, btName)
 
 	items := controlCenterMenu(t, v, btTile)
@@ -45,7 +46,7 @@ func TestControlCenterTilesOpenMenusOfTheirSwitchAndPage(t *testing.T) {
 	}
 	onHeadlessLoop(ctx.loop, func() bool { v.back(); return true })
 
-	airplaneName := i18n.T("dropdown-dashboard-airplane")
+	airplaneName := shelllocale.T("dropdown-dashboard-airplane")
 	airplane := controlTileTitled(v, airplaneName)
 	if got := menutest.Labels(controlCenterMenu(t, v, airplane)); !slices.Equal(got, []string{airplaneName}) {
 		t.Errorf("the airplane tile's menu is %q, want its switch alone: it has no page", got)
@@ -69,7 +70,7 @@ func TestControlCenterSliderCardsOfferTheirButtonsAndOpenNothingElsewhere(t *tes
 	if got, want := menutest.Labels(controlCenterMenu(t, v, titled("control-center-sound"))), []string{audioMuteLabel(false), audioOutput.pickerTitle()}; !slices.Equal(got, want) {
 		t.Errorf("the sound card's menu is %q, want %q", got, want)
 	}
-	if got, want := menutest.Labels(controlCenterMenu(t, v, titled("control-center-brightness"))), []string{i18n.T("dropdown-brightness-title")}; !slices.Equal(got, want) {
+	if got, want := menutest.Labels(controlCenterMenu(t, v, titled("control-center-brightness"))), []string{shelllocale.T("dropdown-brightness-title")}; !slices.Equal(got, want) {
 		t.Errorf("the display card's menu is %q, want %q", got, want)
 	}
 	header := onHeadlessLoop(ctx.loop, func() widget.Boundser { return findByClass(v.main, "dropdown-header").(widget.Boundser) })

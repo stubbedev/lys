@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 )
 
 func controlAction(t *testing.T, ctl Control) Action {
@@ -42,7 +43,7 @@ func TestAControlThatFailsSaysSoAndStays(t *testing.T) {
 		return errors.New("no permission")
 	})}).Run(context.Background())
 	f, ok := o.(Failed)
-	if !ok || f.Summary != i18n.T("launcher-failed", i18n.Str("what", "Turn Off Wi-Fi")) || strings.Contains(f.Summary, "no permission") || f.Err == nil || f.Err.Error() != "no permission" {
+	if !ok || f.Summary != shelllocale.T("launcher-failed", i18n.Str("what", "Turn Off Wi-Fi")) || strings.Contains(f.Summary, "no permission") || f.Err == nil || f.Err.Error() != "no permission" {
 		t.Errorf("outcome %+v, want the failure said with the error apart", o)
 	}
 }

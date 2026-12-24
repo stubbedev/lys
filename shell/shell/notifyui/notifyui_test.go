@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
@@ -130,7 +130,7 @@ func TestGroupBy(t *testing.T) {
 // Who delivered a notification is no heading: notify-send and the shell's
 // own name show as the system, under one group.
 func TestDeliverersShowAsTheSystem(t *testing.T) {
-	system := i18n.T("notification-source-system")
+	system := shelllocale.T("notification-source-system")
 	if system == "" || system == "notification-source-system" {
 		t.Fatalf("the system's name is not translated: %q", system)
 	}

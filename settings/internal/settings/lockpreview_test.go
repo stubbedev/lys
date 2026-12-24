@@ -12,6 +12,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/greeterlocale"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
@@ -264,7 +266,7 @@ func TestTheLockPreviewShowsTheRowsItsDraftTurnsOn(t *testing.T) {
 	p := buildPage(k, lockPage(nil))
 	preview, labels := previewedLock(t, p)
 	tr := locale.T()
-	for _, want := range []string{tr.Get("settings-lock-preview-track"), tr.Get("settings-lock-preview-artist"), i18n.T("lock-battery", i18n.Str("percent", "80")), i18n.T("lock-switch-user"), i18n.T("lock-fingerprint-touch")} {
+	for _, want := range []string{tr.Get("settings-lock-preview-track"), tr.Get("settings-lock-preview-artist"), shelllocale.T("lock-battery", i18n.Str("percent", "80")), shelllocale.T("lock-switch-user"), shelllocale.T("lock-fingerprint-touch")} {
 		if !slices.Contains(labels, want) {
 			t.Errorf("the default lock preview shows %v, want %q", labels, want)
 		}
@@ -303,7 +305,7 @@ func TestTheLockPreviewDrawsTheGreeterItsDraftDraws(t *testing.T) {
 		t.Errorf("switching the previewed screen wrote %q", got)
 	}
 	preview, labels := previewedLock(t, p)
-	greeter := i18n.Greeter()
+	greeter := greeterlocale.Desktop()
 	for _, want := range append(lockPreviewAccounts(), greeter.Get("greeter-sleep"), greeter.Get("greeter-restart"), greeter.Get("greeter-shutdown")) {
 		if !slices.Contains(labels, want) {
 			t.Errorf("the greeter preview shows %v, want %q", labels, want)

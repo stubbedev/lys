@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -36,7 +36,7 @@ func TestTheMailNotificationIsPreviewedWithSampleWording(t *testing.T) {
 	k := testKit(t, "modules:\n  mail:\n    notify: true\n    notify-summary: \"{{ new }} from {{ sender }}\"\n")
 	p := buildPage(k, mailPage(nil))
 	labels := previewTexts(mailPreview(t, p))
-	for _, want := range []string{"1 from Ada Lovelace", "Lunch on Friday?", i18n.Shell().Get("notification-source-mail")} {
+	for _, want := range []string{"1 from Ada Lovelace", "Lunch on Friday?", shelllocale.Desktop().Get("notification-source-mail")} {
 		if !slices.Contains(labels, want) {
 			t.Errorf("the preview shows %q, want %q", labels, want)
 		}

@@ -3,7 +3,7 @@ package screen
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/greeterlocale"
 	"github.com/stubbedev/lys/login/internal/auth"
 )
 
@@ -15,7 +15,7 @@ func TestRefusalTextWordsEachRefusal(t *testing.T) {
 		auth.RefusalDenied:          "greeter-login-denied",
 		auth.RefusalUnknown:         "greeter-login-failed",
 	} {
-		if got, want := RefusalText(r), i18n.Greeter().Get(id); got != want {
+		if got, want := RefusalText(r), greeterlocale.Desktop().Get(id); got != want {
 			t.Errorf("refusal %d = %q, want %q", r, got, want)
 		}
 	}

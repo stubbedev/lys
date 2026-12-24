@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
@@ -149,8 +150,8 @@ func TestVPNRowCaptionAndGlyph(t *testing.T) {
 		network.VPNDisconnected: "dropdown-network-vpn-disconnected",
 		network.VPNFailed:       "dropdown-network-vpn-failed",
 	} {
-		if got := vpnRowCaption(network.VPN{State: state}); got != i18n.T(id) {
-			t.Errorf("%v caption = %q, want %q", state, got, i18n.T(id))
+		if got := vpnRowCaption(network.VPN{State: state}); got != shelllocale.T(id) {
+			t.Errorf("%v caption = %q, want %q", state, got, shelllocale.T(id))
 		}
 	}
 	for state, want := range map[network.VPNState]string{
@@ -245,12 +246,12 @@ func TestVPNFormCreates(t *testing.T) {
 	if v.body.Visible() != netPageEdit || pop.focused != f.name {
 		t.Fatalf("page %q focus %v", v.body.Visible(), pop.focused)
 	}
-	if !f.kindField.Visible() || f.deleteBtn.Visible() || !f.importBtn.Visible() || itemText(f.head, "title") != i18n.T("dropdown-network-vpn-new") {
+	if !f.kindField.Visible() || f.deleteBtn.Visible() || !f.importBtn.Visible() || itemText(f.head, "title") != shelllocale.T("dropdown-network-vpn-new") {
 		t.Error("creating: want the type picker and import, no delete")
 	}
 	// No name: refused, nothing written.
 	doOnLoopOf(v.ctx, f.save)
-	if !f.errLabel.Visible() || f.errLabel.Text() != i18n.T("dropdown-network-vpn-name-required") || v.body.Visible() != netPageEdit {
+	if !f.errLabel.Visible() || f.errLabel.Text() != shelllocale.T("dropdown-network-vpn-name-required") || v.body.Visible() != netPageEdit {
 		t.Errorf("nameless save: %q", f.errLabel.Text())
 	}
 	// The typed plugin: a missing gateway is named and marked.
@@ -266,7 +267,7 @@ func TestVPNFormCreates(t *testing.T) {
 		f.save()
 	})
 	gateway := typedEntry(t, f, "gateway")
-	if f.errLabel.Text() != i18n.T("dropdown-network-vpn-field-required", i18n.Str("field", "Gateway")) || !gateway.HasClass("error") {
+	if f.errLabel.Text() != shelllocale.T("dropdown-network-vpn-field-required", i18n.Str("field", "Gateway")) || !gateway.HasClass("error") {
 		t.Errorf("missing gateway: %q marked %v", f.errLabel.Text(), gateway.HasClass("error"))
 	}
 	if typedEntry(t, f, "password").HasClass("error") {
@@ -290,7 +291,7 @@ func TestVPNFormCreates(t *testing.T) {
 		f.pickers[0].picker.SetSelected(1)
 		f.toggleAdvanced()
 	})
-	if !f.raw.Visible() || f.advLabel.Text() != i18n.T("dropdown-network-vpn-advanced-hide") {
+	if !f.raw.Visible() || f.advLabel.Text() != shelllocale.T("dropdown-network-vpn-advanced-hide") {
 		t.Error("the advanced toggle did not open the raw editor")
 	}
 	doOnLoopOf(v.ctx, func() {
@@ -341,7 +342,7 @@ func TestVPNFormEditsAndDeletes(t *testing.T) {
 	f := v.vpnForm
 	doOnLoopOf(v.ctx, func() { v.vpnEdit("u1") })
 	waitHeadless(t, v.ctx.loop, "the edit page", func() bool { return v.body.Visible() == netPageEdit })
-	if f.kindField.Visible() || !f.deleteBtn.Visible() || f.name.Text() != "Corp" || itemText(f.head, "title") != i18n.T("dropdown-network-vpn-new") {
+	if f.kindField.Visible() || !f.deleteBtn.Visible() || f.name.Text() != "Corp" || itemText(f.head, "title") != shelllocale.T("dropdown-network-vpn-new") {
 		t.Error("editing: want no type picker, delete, the name, the shared New VPN title")
 	}
 	if typedEntry(t, f, "gateway").Text() != "vpn.example.com" || f.pickers[0].picker.Selected() != 1 {
@@ -357,7 +358,7 @@ func TestVPNFormEditsAndDeletes(t *testing.T) {
 	doOnLoopOf(v.ctx, f.save)
 	waitHeadless(t, v.ctx.loop, "the refusal", func() bool { return v.body.Visible() == netPageEdit && f.failed.Visible() })
 	onHeadlessLoop(v.ctx.loop, func() bool {
-		wantFailure(t, "a refused save", f.failed, i18n.T("dropdown-network-vpn-error-save", i18n.Str("name", f.name.Text())), "permission denied")
+		wantFailure(t, "a refused save", f.failed, shelllocale.T("dropdown-network-vpn-error-save", i18n.Str("name", f.name.Text())), "permission denied")
 		return true
 	})
 	if f.errLabel.Visible() || typedEntry(t, f, "gateway").Text() != "vpn.example.com" {
@@ -380,7 +381,7 @@ func TestVPNFormEditsAndDeletes(t *testing.T) {
 		f.askDelete()
 	})
 	if len(alerts.specs) != 1 || !strings.Contains(alerts.specs[0].message, "Corp") ||
-		alerts.specs[0].accept != i18n.T("dropdown-network-vpn-delete") {
+		alerts.specs[0].accept != shelllocale.T("dropdown-network-vpn-delete") {
 		t.Fatalf("alerts = %+v, want one delete question", alerts.specs)
 	}
 	doOnLoopOf(v.ctx, func() { alerts.answers[0](false) })
@@ -454,7 +455,7 @@ func TestVPNFormWireGuard(t *testing.T) {
 	for _, w := range treetest.WithClass(f.fields, "network-vpn-public-key") {
 		pub, _ = w.(*widget.RichLabel)
 	}
-	if pub == nil || pub.Text() != i18n.T("dropdown-network-vpn-public-key-empty") {
+	if pub == nil || pub.Text() != shelllocale.T("dropdown-network-vpn-public-key-empty") {
 		t.Fatal("no empty public-key readout")
 	}
 	if !pub.Selectable() {
@@ -465,7 +466,7 @@ func TestVPNFormWireGuard(t *testing.T) {
 		t.Error("the readout does not follow the private key")
 	}
 	typeText(v.ctx, priv, "not a key")
-	if pub.Text() != i18n.T("dropdown-network-vpn-public-key-empty") {
+	if pub.Text() != shelllocale.T("dropdown-network-vpn-public-key-empty") {
 		t.Error("a broken key kept the old public key")
 	}
 
@@ -482,7 +483,7 @@ func TestVPNFormWireGuard(t *testing.T) {
 	mu.Unlock()
 	doOnLoopOf(v.ctx, f.importFile)
 	waitHeadless(t, v.ctx.loop, "the import failure", func() bool { return f.errLabel.Visible() })
-	if f.errLabel.Text() != i18n.T("dropdown-network-vpn-import-failed") || f.name.Text() != "Mine" {
+	if f.errLabel.Text() != shelllocale.T("dropdown-network-vpn-import-failed") || f.name.Text() != "Mine" {
 		t.Errorf("bad file: %q name %q", f.errLabel.Text(), f.name.Text())
 	}
 	// Dismissing the chooser is no failure; a chooser that cannot open
@@ -495,7 +496,7 @@ func TestVPNFormWireGuard(t *testing.T) {
 		t.Error("a dismissed chooser reported a failure")
 	}
 	doOnLoopOf(v.ctx, func() { f.importDone("", errors.New("no portal")) })
-	if !f.failed.Visible() || f.failed.Title() != i18n.T("dropdown-network-vpn-import-error") || f.failed.Description() != "no portal" || f.name.Text() != "Mine" {
+	if !f.failed.Visible() || f.failed.Title() != shelllocale.T("dropdown-network-vpn-import-error") || f.failed.Description() != "no portal" || f.name.Text() != "Mine" {
 		t.Errorf("a chooser that cannot open: alert %v %q / %q, name %q", f.failed.Visible(), f.failed.Title(), f.failed.Description(), f.name.Text())
 	}
 	if strings.Contains(f.failed.Title(), "no portal") || f.errLabel.Visible() {
@@ -544,7 +545,7 @@ func TestVPNRefusedToggleShowsWhy(t *testing.T) {
 	onHeadlessLoop(v.ctx.loop, func() bool { v.vpnToggle("u1"); return true })
 	waitHeadless(t, v.ctx.loop, "the refusal", v.actionFailed.Visible)
 	onHeadlessLoop(v.ctx.loop, func() bool {
-		wantFailure(t, "a refused toggle", v.actionFailed, i18n.T("dropdown-network-vpn-error-toggle", i18n.Str("name", "Work")), "no secrets")
+		wantFailure(t, "a refused toggle", v.actionFailed, shelllocale.T("dropdown-network-vpn-error-toggle", i18n.Str("name", "Work")), "no secrets")
 		return true
 	})
 	vpn.mu.Lock()

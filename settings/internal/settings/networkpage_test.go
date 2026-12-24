@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
@@ -214,7 +215,7 @@ func TestAnEnterpriseNetworkSignsInWithItsEAPSettings(t *testing.T) {
 		t.Errorf("the sign-in reads %q, want %q", p.eap.head.Text(), want)
 	}
 	p.eap.connect()
-	if len(f.eapJoins) != 0 || p.eap.problem.Text() != i18n.T("dropdown-network-enterprise-error-identity") {
+	if len(f.eapJoins) != 0 || p.eap.problem.Text() != shelllocale.T("dropdown-network-enterprise-error-identity") {
 		t.Fatalf("a sign-in without an identity joined %v, said %q", f.eapJoins, p.eap.problem.Text())
 	}
 	p.eap.identity.SetText("ada")

@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/strftime"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -35,7 +36,7 @@ func startCalendar(cfg config.ClockConfig, current func() *config.Config, clk ti
 	}
 	store.RunReminders(func(r calendar.Reminder) {
 		desktopnotify.Notify(desktopnotify.Notice{
-			AppName: i18n.T("dropdown-calendar-title"), Summary: r.Summary,
+			AppName: shelllocale.T("dropdown-calendar-title"), Summary: r.Summary,
 			Body: reminderBody(r.Occurrence, shellClock(current()), shellClockNames()), Icon: calendar.EventIcon,
 		})
 	})
@@ -81,7 +82,7 @@ func clockText(t time.Time, clock clockTimes, names strftime.Names) string {
 
 func eventTimeText(o calendar.Occurrence, clock clockTimes, names strftime.Names) string {
 	if o.AllDay {
-		return i18n.T("dropdown-calendar-all-day")
+		return shelllocale.T("dropdown-calendar-all-day")
 	}
 	if o.End.Equal(o.Start) {
 		return clockText(o.Start, clock, names)
@@ -138,7 +139,7 @@ func newCalendarAgenda(font render.Font, px float64, run func(calendar.Command))
 func (a *calendarAgenda) show(events []calendar.Occurrence, clock clockTimes, names strftime.Names) {
 	a.Clear()
 	if len(events) == 0 {
-		empty := widget.NewLabel(widget.TextFace{Font: a.font, Px: a.px}, i18n.T("dropdown-calendar-no-events"), 0)
+		empty := widget.NewLabel(widget.TextFace{Font: a.font, Px: a.px}, shelllocale.T("dropdown-calendar-no-events"), 0)
 		empty.AddClass("cal-agenda-empty", css.DimLabel)
 		a.Append(empty, false)
 		return

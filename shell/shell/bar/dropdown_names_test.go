@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -110,11 +110,11 @@ func TestMediaTransportButtonsAreNamedByTheirState(t *testing.T) {
 		t.Errorf("unnamed controls with a player: %v", got)
 	}
 	want := map[*widget.Button]string{
-		v.previous:  i18n.T("dropdown-media-previous"),
-		v.next:      i18n.T("dropdown-media-next"),
-		v.playPause: i18n.T("dropdown-media-play"),
-		v.shuffle:   i18n.T("dropdown-media-shuffle-off"),
-		v.loop:      i18n.T("dropdown-media-repeat-off"),
+		v.previous:  shelllocale.T("dropdown-media-previous"),
+		v.next:      shelllocale.T("dropdown-media-next"),
+		v.playPause: shelllocale.T("dropdown-media-play"),
+		v.shuffle:   shelllocale.T("dropdown-media-shuffle-off"),
+		v.loop:      shelllocale.T("dropdown-media-repeat-off"),
 	}
 	for b, w := range want {
 		if got := name(b); got != w {
@@ -126,9 +126,9 @@ func TestMediaTransportButtonsAreNamedByTheirState(t *testing.T) {
 	source.players[0].Loop = mpris.LoopTrack
 	refresh()
 	for b, w := range map[*widget.Button]string{
-		v.playPause: i18n.T("dropdown-media-pause"),
-		v.shuffle:   i18n.T("dropdown-media-shuffle-on"),
-		v.loop:      i18n.T("dropdown-media-repeat-track"),
+		v.playPause: shelllocale.T("dropdown-media-pause"),
+		v.shuffle:   shelllocale.T("dropdown-media-shuffle-on"),
+		v.loop:      shelllocale.T("dropdown-media-repeat-track"),
 	} {
 		if got := name(b); got != w {
 			t.Errorf("playing, shuffled, repeating the track: a button is named %q, want %q", got, w)
@@ -136,7 +136,7 @@ func TestMediaTransportButtonsAreNamedByTheirState(t *testing.T) {
 	}
 	source.players[0].Loop = mpris.LoopPlaylist
 	refresh()
-	if got := name(v.loop); got != i18n.T("dropdown-media-repeat-playlist") {
+	if got := name(v.loop); got != shelllocale.T("dropdown-media-repeat-playlist") {
 		t.Errorf("repeating the playlist: the repeat button is named %q", got)
 	}
 }
@@ -144,10 +144,10 @@ func TestMediaTransportButtonsAreNamedByTheirState(t *testing.T) {
 // A mute button says what a click does: mute while sound plays, unmute
 // while it is muted.
 func TestAudioMuteLabelSaysWhatAClickDoes(t *testing.T) {
-	if got, want := audioMuteLabel(false), i18n.T("dropdown-audio-mute"); got != want {
+	if got, want := audioMuteLabel(false), shelllocale.T("dropdown-audio-mute"); got != want {
 		t.Errorf("unmuted: %q, want %q", got, want)
 	}
-	if got, want := audioMuteLabel(true), i18n.T("dropdown-audio-unmute"); got != want {
+	if got, want := audioMuteLabel(true), shelllocale.T("dropdown-audio-unmute"); got != want {
 		t.Errorf("muted: %q, want %q", got, want)
 	}
 }
@@ -156,10 +156,10 @@ func TestAudioMuteLabelSaysWhatAClickDoes(t *testing.T) {
 // switches.
 func TestRadioHeadersNameTheirScanAndSwitch(t *testing.T) {
 	n := openView(t, newTestContext(t, config.Defaults()), netView(netDeps{}))
-	if got := onHeadlessLoop(n.ctx.loop, func() string { return widget.Describe(n.scanBtn).Name }); got != i18n.T("dropdown-network-scan") {
+	if got := onHeadlessLoop(n.ctx.loop, func() string { return widget.Describe(n.scanBtn).Name }); got != shelllocale.T("dropdown-network-scan") {
 		t.Errorf("network scan button named %q", got)
 	}
-	if got := onHeadlessLoop(n.ctx.loop, func() string { return widget.Describe(n.wifiSwitch).Name }); got != i18n.T("dropdown-network-wifi") {
+	if got := onHeadlessLoop(n.ctx.loop, func() string { return widget.Describe(n.wifiSwitch).Name }); got != shelllocale.T("dropdown-network-wifi") {
 		t.Errorf("WiFi switch named %q", got)
 	}
 	d, _ := newTestBtDropdown(t, btWorld())

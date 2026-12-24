@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 )
 
 // fakeCaptureFiles records what was copied and trashed; trashing removes
@@ -93,7 +94,7 @@ func TestRecentCapturesAreTheDirectoriesCapturesNewestFirst(t *testing.T) {
 	if shot.Preview.Path != shot.Data.(capture).path || shot.Icon.Thumbnail() != shot.Preview.Path {
 		t.Errorf("a capture's thumbnail and preview: icon %v, preview %+v", shot.Icon, shot.Preview)
 	}
-	if want := i18n.T("launcher-capture-subtitle", i18n.Str("kind", i18n.T("launcher-capture-recording")), i18n.Str("when", i18n.Shell().DateTime(rows[1].Data.(capture).at))); rows[1].Subtitle != want {
+	if want := shelllocale.T("launcher-capture-subtitle", i18n.Str("kind", shelllocale.T("launcher-capture-recording")), i18n.Str("when", shelllocale.Desktop().DateTime(rows[1].Data.(capture).at))); rows[1].Subtitle != want {
 		t.Errorf("subtitle %q, want %q", rows[1].Subtitle, want)
 	}
 }
@@ -121,7 +122,7 @@ func TestACapturesActionsOpenCopyRevealSendAndDeleteAfterAsking(t *testing.T) {
 	}
 	var sent [][]string
 	send := func(paths []string) Action {
-		return Action{Title: i18n.T("launcher-action-send-by-mail"), Run: func(context.Context) Outcome {
+		return Action{Title: shelllocale.T("launcher-action-send-by-mail"), Run: func(context.Context) Outcome {
 			sent = append(sent, paths)
 			return Close{}
 		}}
@@ -130,7 +131,7 @@ func TestACapturesActionsOpenCopyRevealSendAndDeleteAfterAsking(t *testing.T) {
 	row := captureRows(t, c)[0]
 	path := row.Data.(capture).path
 	actions := c.Actions(row)
-	want := []string{i18n.T("launcher-action-open"), i18n.T("launcher-action-copy"), i18n.T("launcher-action-reveal"), i18n.T("launcher-action-send-by-mail"), i18n.T("launcher-action-delete-capture")}
+	want := []string{shelllocale.T("launcher-action-open"), shelllocale.T("launcher-action-copy"), shelllocale.T("launcher-action-reveal"), shelllocale.T("launcher-action-send-by-mail"), shelllocale.T("launcher-action-delete-capture")}
 	if got := actionTitles(actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
@@ -167,7 +168,7 @@ func TestACaptureGoneSinceItWasListedSaysSo(t *testing.T) {
 	}
 	for _, a := range c.Actions(row)[:2] {
 		o, ok := a.Run(context.Background()).(Failed)
-		if !ok || o.Summary != i18n.T("launcher-path-gone", i18n.Str("path", path)) {
+		if !ok || o.Summary != shelllocale.T("launcher-path-gone", i18n.Str("path", path)) {
 			t.Errorf("%s on a capture gone: %#v", a.Title, o)
 		}
 	}

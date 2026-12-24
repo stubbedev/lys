@@ -8,6 +8,9 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/greeterlocale"
+	"github.com/stubbedev/lys/desktop/i18n/settingslocale"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/testhome"
@@ -53,7 +56,7 @@ func speakTheFallbackLanguage() {
 }
 
 func messageLoaders() []*i18n.Loader {
-	return []*i18n.Loader{locale.T(), i18n.Shell(), i18n.Settings(), i18n.Greeter()}
+	return []*i18n.Loader{locale.T(), shelllocale.Desktop(), settingslocale.Desktop(), greeterlocale.Desktop()}
 }
 
 func speaksOnlyTheFallback(l *i18n.Loader) bool {

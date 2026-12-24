@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/terminal"
@@ -32,7 +33,7 @@ func wantNoTerminalMessage(t *testing.T, a launcher.Action, what string) {
 	if !ok || reload.State.Message == nil {
 		t.Fatalf("action = %#v, want the panel kept open with a message", a)
 	}
-	if got, want := *reload.State.Message, pango.Escape(i18n.T("launcher-no-terminal", i18n.Str("what", what))); got != want || strings.Contains(got, pango.Escape(none.Error())) {
+	if got, want := *reload.State.Message, pango.Escape(shelllocale.T("launcher-no-terminal", i18n.Str("what", what))); got != want || strings.Contains(got, pango.Escape(none.Error())) {
 		t.Errorf("message %q, want %q without the error", got, want)
 	}
 }

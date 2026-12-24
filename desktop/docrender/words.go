@@ -7,7 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
-	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/third_party/folio/html"
 )
@@ -27,7 +27,7 @@ func Options(zone *time.Location, langs []i18n.LangID) (html.Options, error) {
 // wordsOf are the words of the first of langs the shell's catalogues
 // have, English without one.
 func wordsOf(langs []i18n.LangID) (words, error) {
-	l, err := i18n.Select(i18n.NewAssets(shelllocales.FS), langs)
+	l, err := i18n.Select(shelllocale.Assets(), langs)
 	if err != nil {
 		return words{}, fmt.Errorf("docrender: the languages %v: %w", langs, err)
 	}

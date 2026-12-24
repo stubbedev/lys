@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bitwarden/generator"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
@@ -64,7 +65,7 @@ func TestBitwardenGeneratorCopiesASecret(t *testing.T) {
 	if got := strings.Split(copiedText(t, phrase), "-"); len(got) != 6 {
 		t.Errorf("passphrase words %q", got)
 	}
-	want := i18n.T("dropdown-bitwarden-copied-clears", i18n.Str("field", i18n.T("dropdown-bitwarden-field-passphrase")), i18n.Str("seconds", "30"))
+	want := shelllocale.T("dropdown-bitwarden-copied-clears", i18n.Str("field", shelllocale.T("dropdown-bitwarden-field-passphrase")), i18n.Str("seconds", "30"))
 	if view.genStatus.Text() != want || view.genStatus.HasClass("error") {
 		t.Errorf("status %q, want %q", view.genStatus.Text(), want)
 	}
@@ -180,15 +181,15 @@ func TestBitwardenPresetRows(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("%d presets", len(got))
 	}
-	wantCaption := i18n.T("dropdown-bitwarden-generator-password-caption", i18n.Int("length", 20), i18n.Str("charsets", "A-Z 0-9"))
+	wantCaption := shelllocale.T("dropdown-bitwarden-generator-password-caption", i18n.Int("length", 20), i18n.Str("charsets", "A-Z 0-9"))
 	if got[1].name != "PIN-safe" || got[1].caption != wantCaption || got[1].rules != pin.Rules() {
 		t.Errorf("PIN-safe row %+v, want caption %q", got[1], wantCaption)
 	}
-	if !strings.Contains(got[0].caption, "a-z A-Z 0-9 !@#") || got[0].field != i18n.T("dropdown-bitwarden-field-password") {
+	if !strings.Contains(got[0].caption, "a-z A-Z 0-9 !@#") || got[0].field != shelllocale.T("dropdown-bitwarden-field-password") {
 		t.Errorf("password row %+v", got[0])
 	}
 	phrase, ok := got[2].rules.(generator.Passphrase)
-	if !ok || got[2].name != "Passphrase" || phrase.Words.Int() != 6 || got[2].field != i18n.T("dropdown-bitwarden-field-passphrase") {
+	if !ok || got[2].name != "Passphrase" || phrase.Words.Int() != 6 || got[2].field != shelllocale.T("dropdown-bitwarden-field-passphrase") {
 		t.Errorf("passphrase row %+v", got[2])
 	}
 	for c := range generator.Symbols + 1 {

@@ -5,7 +5,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/lyrics"
@@ -66,9 +66,9 @@ func (l *lyricsPanel) follow(p mpris.Player) {
 	l.track, l.asked = track, true
 	l.gen++
 	gen := l.gen
-	l.setStatus(i18n.T("dropdown-media-lyrics-loading"))
+	l.setStatus(shelllocale.T("dropdown-media-lyrics-loading"))
 	if l.ctx.Lyrics == nil {
-		l.setStatus(i18n.T("dropdown-media-lyrics-unavailable"))
+		l.setStatus(shelllocale.T("dropdown-media-lyrics-unavailable"))
 		return
 	}
 	svc := l.ctx.Lyrics
@@ -90,10 +90,10 @@ func (l *lyricsPanel) show(gen uint64, found lyrics.Lyrics, err error) {
 	}
 	switch {
 	case err != nil:
-		l.setStatus(i18n.T("dropdown-media-lyrics-unavailable"))
+		l.setStatus(shelllocale.T("dropdown-media-lyrics-unavailable"))
 		return
 	case !found.Found():
-		l.setStatus(i18n.T("dropdown-media-lyrics-none"))
+		l.setStatus(shelllocale.T("dropdown-media-lyrics-none"))
 		return
 	}
 	l.shown, l.current = found, -1

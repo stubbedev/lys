@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
@@ -148,7 +149,7 @@ func TestARowsActionsSetItsAliasAndFavourite(t *testing.T) {
 	e := startLevel(t, s, shortcutRoot(sc), nil)
 	got := actionsOf(t, s, e, "fire", "Firefox")
 	want := []string{
-		i18n.T("launcher-action-set-alias"), i18n.T("launcher-action-remove-alias", i18n.Str("alias", "ff")), i18n.T("launcher-action-add-favourite"),
+		shelllocale.T("launcher-action-set-alias"), shelllocale.T("launcher-action-remove-alias", i18n.Str("alias", "ff")), shelllocale.T("launcher-action-add-favourite"),
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
@@ -172,7 +173,7 @@ func TestFavouritesMoveAndLeaveThroughTheActions(t *testing.T) {
 	sc := NewShortcuts(cfg.search, cfg, nil)
 	e := startLevel(t, s, shortcutRoot(sc), nil)
 	got := actionsOf(t, s, e, "files", "Files")
-	want := []string{i18n.T("launcher-action-set-alias"), i18n.T("launcher-action-remove-favourite"), i18n.T("launcher-action-favourite-up")}
+	want := []string{shelllocale.T("launcher-action-set-alias"), shelllocale.T("launcher-action-remove-favourite"), shelllocale.T("launcher-action-favourite-up")}
 	if !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
@@ -240,7 +241,7 @@ func TestAShortcutTheConfigRefusesIsSaidAndKeptAsItWas(t *testing.T) {
 	e := startLevel(t, s, shortcutRoot(sc), nil)
 	actionsOf(t, s, e, "foot", "Foot")
 	e.Activate("1", 0)
-	want := modes.RanFailed(i18n.T("launcher-favourites-save"), cfg.err)
+	want := modes.RanFailed(shelllocale.T("launcher-favourites-save"), cfg.err)
 	waittest.Until(t, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -306,7 +307,7 @@ func TestSetHotkeyKeepsTheRowAndOpensTheHotkeysOnce(t *testing.T) {
 	sc := NewShortcuts(config.LauncherSearchConfig{}, cfg, func() { opened <- struct{}{} })
 	e := startLevel(t, s, shortcutRoot(sc), nil)
 	got := actionsOf(t, s, e, "foot", "Foot")
-	if last := got[len(got)-1]; last != i18n.T("launcher-action-set-hotkey") {
+	if last := got[len(got)-1]; last != shelllocale.T("launcher-action-set-hotkey") {
 		t.Fatalf("actions %q end with %q, want Set Hotkey…", got, last)
 	}
 	e.Activate("2", 0)
@@ -326,7 +327,7 @@ func TestSetHotkeyKeepsTheRowAndOpensTheHotkeysOnce(t *testing.T) {
 	if got := cfg.saved(); !equalWrites(got, want) {
 		t.Fatalf("saved %#v, want %#v", got, want)
 	}
-	if acts := sc.actions(rowid.New(config.SearchApps, "Foot"), "Foot"); acts[len(acts)-1].Title != i18n.T("launcher-action-change-hotkey") {
+	if acts := sc.actions(rowid.New(config.SearchApps, "Foot"), "Foot"); acts[len(acts)-1].Title != shelllocale.T("launcher-action-change-hotkey") {
 		t.Errorf("a row with a hotkey offers %q", acts[len(acts)-1].Title)
 	}
 	if o := sc.keepHotkey(t.Context(), rowid.New(config.SearchApps, "Foot"), "Foot"); o == nil {
@@ -342,7 +343,7 @@ func TestAHotkeyTheConfigRefusesIsSaidAndOpensNothing(t *testing.T) {
 	sc := NewShortcuts(config.LauncherSearchConfig{}, cfg, func() { t.Error("Settings opened for a refused hotkey") })
 	o := sc.keepHotkey(t.Context(), rowid.New(config.SearchApps, "Foot"), "Foot")
 	f, ok := o.(Failed)
-	if !ok || f.Summary != modes.RanFailed(i18n.T("launcher-hotkeys-save"), cfg.err) {
+	if !ok || f.Summary != modes.RanFailed(shelllocale.T("launcher-hotkeys-save"), cfg.err) {
 		t.Errorf("a refused hotkey: %#v", o)
 	}
 	if len(sc.hotkeys) != 0 {
@@ -353,7 +354,7 @@ func TestAHotkeyTheConfigRefusesIsSaidAndOpensNothing(t *testing.T) {
 func TestWithoutSettingsNoRowOffersAHotkey(t *testing.T) {
 	sc := NewShortcuts(config.LauncherSearchConfig{}, &fakeConfig{}, nil)
 	for _, a := range sc.actions(rowid.New(config.SearchApps, "Foot"), "Foot") {
-		if a.Title == i18n.T("launcher-action-set-hotkey") {
+		if a.Title == shelllocale.T("launcher-action-set-hotkey") {
 			t.Error("Set Hotkey… offered with no Settings to record it in")
 		}
 	}

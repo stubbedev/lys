@@ -8,6 +8,7 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/secrets/vault"
 )
 
@@ -16,19 +17,19 @@ import (
 func ErrorText(err error) string {
 	switch {
 	case errors.Is(err, vault.ErrWrongPassword):
-		return i18n.T("dropdown-bitwarden-error-wrong-password")
+		return shelllocale.T("dropdown-bitwarden-error-wrong-password")
 	case errors.Is(err, vault.ErrInvalidCredentials):
-		return i18n.T("dropdown-bitwarden-error-credentials")
+		return shelllocale.T("dropdown-bitwarden-error-credentials")
 	case errors.Is(err, vault.ErrLoginRequired):
-		return i18n.T("dropdown-bitwarden-error-login-required")
+		return shelllocale.T("dropdown-bitwarden-error-login-required")
 	case errors.Is(err, vault.ErrUnreachable):
-		return i18n.T("dropdown-bitwarden-error-network")
+		return shelllocale.T("dropdown-bitwarden-error-network")
 	}
 	if se, ok := errors.AsType[*vault.ServerError](err); ok {
 		if se.Retryable() {
-			return i18n.T("dropdown-bitwarden-error-unavailable")
+			return shelllocale.T("dropdown-bitwarden-error-unavailable")
 		}
-		return i18n.T("dropdown-bitwarden-error-server", i18n.Str("message", se.Message))
+		return shelllocale.T("dropdown-bitwarden-error-server", i18n.Str("message", se.Message))
 	}
 	return err.Error()
 }
@@ -75,20 +76,20 @@ func provider(ps []vault.TwoFactorProvider) vault.TwoFactorProvider {
 // Title heads the code step.
 func (c Challenge) Title() string {
 	if c.NewDevice {
-		return i18n.T("dropdown-bitwarden-new-device-title")
+		return shelllocale.T("dropdown-bitwarden-new-device-title")
 	}
-	return i18n.T("dropdown-bitwarden-two-factor-title")
+	return shelllocale.T("dropdown-bitwarden-two-factor-title")
 }
 
 // Description says where the code comes from.
 func (c Challenge) Description() string {
 	switch {
 	case c.NewDevice:
-		return i18n.T("dropdown-bitwarden-new-device-desc", i18n.Str("email", c.Request.Email))
+		return shelllocale.T("dropdown-bitwarden-new-device-desc", i18n.Str("email", c.Request.Email))
 	case c.Provider == vault.TwoFactorEmail:
-		return i18n.T("dropdown-bitwarden-two-factor-email", i18n.Str("email", c.Request.Email))
+		return shelllocale.T("dropdown-bitwarden-two-factor-email", i18n.Str("email", c.Request.Email))
 	}
-	return i18n.T("dropdown-bitwarden-two-factor-app")
+	return shelllocale.T("dropdown-bitwarden-two-factor-app")
 }
 
 // Emailed reports whether the code comes by an email the user may ask

@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -495,17 +496,17 @@ func TestBtPairingDisplayRequests(t *testing.T) {
 	st.Pairing = bluetooth.DisplayPasskey{Device: pathHeadset, Passkey: 7, Entered: 2}
 	d, src := newTestBtDropdown(t, st)
 	c := d.card
-	if visible(c.right) || c.leftLabel.Text() != i18n.T("dropdown-bluetooth-cancel") {
+	if visible(c.right) || c.leftLabel.Text() != shelllocale.T("dropdown-bluetooth-cancel") {
 		t.Error("a display request offers a confirm")
 	}
-	if c.progress.Text() != i18n.T("dropdown-bluetooth-pairing-entering", i18n.Int("entered", 2), i18n.Int("total", passkeyTotal)) || c.pinCode[2].Text() != "000007" {
+	if c.progress.Text() != shelllocale.T("dropdown-bluetooth-pairing-entering", i18n.Int("entered", 2), i18n.Int("total", passkeyTotal)) || c.pinCode[2].Text() != "000007" {
 		t.Errorf("progress %q code %q", c.progress.Text(), c.pinCode[2].Text())
 	}
 	// The typing progress updates in place.
 	st.Pairing = bluetooth.DisplayPasskey{Device: pathHeadset, Passkey: 7, Entered: 5}
 	src.setState(st)
 	d.sync()
-	if c.progress.Text() != i18n.T("dropdown-bluetooth-pairing-entering", i18n.Int("entered", 5), i18n.Int("total", passkeyTotal)) {
+	if c.progress.Text() != shelllocale.T("dropdown-bluetooth-pairing-entering", i18n.Int("entered", 5), i18n.Int("total", passkeyTotal)) {
 		t.Errorf("progress = %q", c.progress.Text())
 	}
 	// BlueZ withdrawing it clears the card.

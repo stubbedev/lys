@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/service/contacts"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -94,13 +95,13 @@ func TestAJWTShowsItsHeaderAndClaimsUnverified(t *testing.T) {
 		t.Fatalf("rows %q, want the header and the claims", answerTitles(rows))
 	}
 	header, claims := rows[0], rows[1]
-	if !strings.Contains(header.Title, `"alg": "HS256"`) || header.Subtitle != i18n.T("launcher-jwt-header") {
+	if !strings.Contains(header.Title, `"alg": "HS256"`) || header.Subtitle != shelllocale.T("launcher-jwt-header") {
 		t.Errorf("header row %q under %q", header.Title, header.Subtitle)
 	}
-	if !strings.Contains(claims.Title, `"name": "John Doe"`) || claims.Subtitle != i18n.T("launcher-jwt-claims") {
+	if !strings.Contains(claims.Title, `"name": "John Doe"`) || claims.Subtitle != shelllocale.T("launcher-jwt-claims") {
 		t.Errorf("claims row %q under %q", claims.Title, claims.Subtitle)
 	}
-	if !strings.HasPrefix(claims.Preview.Text, i18n.T("launcher-jwt-unverified")) {
+	if !strings.HasPrefix(claims.Preview.Text, shelllocale.T("launcher-jwt-unverified")) {
 		t.Errorf("the pane %q does not say the signature is unverified", claims.Preview.Text)
 	}
 }
@@ -147,8 +148,8 @@ func TestAFilesHashesAreCopiedFromItsActions(t *testing.T) {
 	}
 	actions := FileHashActions(path)
 	want := []string{
-		i18n.T("launcher-action-copy-hash", i18n.Str("hash", "SHA-256")),
-		i18n.T("launcher-action-copy-hash", i18n.Str("hash", "MD5")),
+		shelllocale.T("launcher-action-copy-hash", i18n.Str("hash", "SHA-256")),
+		shelllocale.T("launcher-action-copy-hash", i18n.Str("hash", "MD5")),
 	}
 	if got := actionTitles(actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
@@ -160,7 +161,7 @@ func TestAFilesHashesAreCopiedFromItsActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	o, ok := actions[1].Run(context.Background()).(Failed)
-	if !ok || o.Summary != i18n.T("launcher-path-gone", i18n.Str("path", path)) {
+	if !ok || o.Summary != shelllocale.T("launcher-path-gone", i18n.Str("path", path)) {
 		t.Errorf("a file gone since: %#v, want it said", o)
 	}
 }
@@ -168,7 +169,7 @@ func TestAFilesHashesAreCopiedFromItsActions(t *testing.T) {
 func TestAFileRowOffersItsHashesOnlyWithTheHashesSource(t *testing.T) {
 	data := &fileData{path: "/tmp/x.txt"}
 	row := Entry{Data: data}
-	title := i18n.T("launcher-action-copy-hash", i18n.Str("hash", "SHA-256"))
+	title := shelllocale.T("launcher-action-copy-hash", i18n.Str("hash", "SHA-256"))
 	with := NewFiles(Env{}, FilesConfig{Hash: FileHashActions}).Actions(row)
 	if !slices.Contains(actionTitles(with), title) {
 		t.Errorf("actions %q lack %q", actionTitles(with), title)
@@ -267,7 +268,7 @@ func TestAColorIsShownInTheOtherFormsWithItsContrast(t *testing.T) {
 		t.Fatalf("rows %q, want %q", got, want)
 	}
 	facts := rows[0].Preview.Facts
-	if !slices.Contains(facts, launcher.PreviewFact{Label: i18n.T("launcher-color-contrast"), Value: contrastText(colorformat.RGB{R: 255, G: 136}.Contrast(colorformat.RGB{R: 255, G: 255, B: 255}))}) {
+	if !slices.Contains(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-color-contrast"), Value: contrastText(colorformat.RGB{R: 255, G: 136}.Contrast(colorformat.RGB{R: 255, G: 255, B: 255}))}) {
 		t.Errorf("facts %+v lack the contrast", facts)
 	}
 	img, err := rows[0].Preview.Image(context.Background())
@@ -281,12 +282,12 @@ func TestAColorIsShownInTheOtherFormsWithItsContrast(t *testing.T) {
 		t.Errorf("rgb() rows %q, want hex first", got)
 	}
 	for _, f := range NewColors(nil).Answer("#ff8800")[0].Preview.Facts {
-		if f.Label == i18n.T("launcher-color-contrast") {
+		if f.Label == shelllocale.T("launcher-color-contrast") {
 			t.Error("a contrast shown without a background")
 		}
 	}
 	clipped := NewColors(nil).Answer("oklch(70% 0.4 150)")[0].Preview.Facts
-	if !slices.Contains(clipped, launcher.PreviewFact{Label: i18n.T("launcher-color-gamut"), Value: i18n.T("launcher-color-clipped")}) {
+	if !slices.Contains(clipped, launcher.PreviewFact{Label: shelllocale.T("launcher-color-gamut"), Value: shelllocale.T("launcher-color-clipped")}) {
 		t.Errorf("an out-of-gamut color's facts %+v do not say so", clipped)
 	}
 	for _, q := range []string{"#ff88", "rgb(300, 0, 0)", "red", "#"} {
@@ -309,7 +310,7 @@ func TestTheContrastNamesTheLevelItMeets(t *testing.T) {
 		{3, "launcher-color-contrast-aa-large", "3.00"},
 		{2.99, "launcher-color-contrast-fails", "2.99"},
 	} {
-		if got, want := contrastText(tc.ratio), i18n.T(tc.key, i18n.Str("ratio", tc.shown)); got != want {
+		if got, want := contrastText(tc.ratio), shelllocale.T(tc.key, i18n.Str("ratio", tc.shown)); got != want {
 			t.Errorf("%v: %q, want %q", tc.ratio, got, want)
 		}
 	}
@@ -348,7 +349,7 @@ func TestATransformWordAloneTakesTheClipboardsNewestText(t *testing.T) {
 	if got := answerTitles(rows); !slices.Equal(got, []string{"a\nb"}) {
 		t.Fatalf("rows %q", got)
 	}
-	if want := i18n.T("launcher-transform-of-clipboard", i18n.Str("transform", i18n.T("launcher-transform-sort"))); rows[0].Subtitle != want {
+	if want := shelllocale.T("launcher-transform-of-clipboard", i18n.Str("transform", shelllocale.T("launcher-transform-sort"))); rows[0].Subtitle != want {
 		t.Errorf("subtitle %q, want %q", rows[0].Subtitle, want)
 	}
 	if rows := NewTextTransforms(func() (string, bool) { return "", false }).Answer("upper"); rows != nil {
@@ -437,7 +438,7 @@ func TestLargeTypeIsTheTextARowStandsFor(t *testing.T) {
 func TestEnteringAJSONTransformCopiesIt(t *testing.T) {
 	rows := NewTextTransforms(nil).Answer(`minify {"a": 1}`)
 	actions := NewTextTransforms(nil).Actions(rows[0])
-	if got := actionTitles(actions); !slices.Equal(got, []string{i18n.T("launcher-action-copy"), i18n.T("launcher-action-type")}) {
+	if got := actionTitles(actions); !slices.Equal(got, []string{shelllocale.T("launcher-action-copy"), shelllocale.T("launcher-action-type")}) {
 		t.Fatalf("actions %q", got)
 	}
 	if o, ok := actions[1].Run(context.Background()).(Type); !ok || !bytes.Equal([]byte(o.Text), []byte(`{"a":1}`)) {

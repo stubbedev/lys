@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -46,23 +47,23 @@ func (s FileSet) Actions(paths []string) []Action {
 	}
 	if ops := s.Ops; ops != nil {
 		out = append(out,
-			s.intoFolder(i18n.T("launcher-files-move-to"), symbolic.MoveUpRight, paths, ops.Move),
-			s.intoFolder(i18n.T("launcher-files-copy-to"), symbolic.Copy, paths, ops.Copy),
-			Action{Title: i18n.T("launcher-files-trash"), Icon: symbolic.Delete, Run: func(ctx context.Context) Outcome {
+			s.intoFolder(shelllocale.T("launcher-files-move-to"), symbolic.MoveUpRight, paths, ops.Move),
+			s.intoFolder(shelllocale.T("launcher-files-copy-to"), symbolic.Copy, paths, ops.Copy),
+			Action{Title: shelllocale.T("launcher-files-trash"), Icon: symbolic.Delete, Run: func(ctx context.Context) Outcome {
 				if gone := anyGone(paths); gone != nil {
 					return gone
 				}
 				if err := ops.Trash(ctx, paths); err != nil {
-					return failed(i18n.T("launcher-files-trash"), err)
+					return failed(shelllocale.T("launcher-files-trash"), err)
 				}
 				return Close{}
 			}},
-			Action{Title: i18n.T("launcher-files-compress"), Icon: symbolic.FileArchive, Run: func(ctx context.Context) Outcome {
+			Action{Title: shelllocale.T("launcher-files-compress"), Icon: symbolic.FileArchive, Run: func(ctx context.Context) Outcome {
 				if gone := anyGone(paths); gone != nil {
 					return gone
 				}
 				if _, err := ops.Compress(ctx, paths); err != nil {
-					return failed(i18n.T("launcher-files-compress"), err)
+					return failed(shelllocale.T("launcher-files-compress"), err)
 				}
 				return Close{}
 			}},
@@ -85,11 +86,11 @@ func (s FileSet) intoFolder(title, icon string, paths []string, do func(context.
 			return gone
 		}
 		return Push{Level: &Level{
-			Title: title, Placeholder: i18n.T("launcher-files-folder-placeholder"), SubmitTitle: title,
+			Title: title, Placeholder: shelllocale.T("launcher-files-folder-placeholder"), SubmitTitle: title,
 			Submit: func(ctx context.Context, text string) Outcome {
 				dir := filepath.Clean(xdg.ExpandHome(strings.TrimSpace(text), s.Home))
 				if info, err := os.Stat(dir); err != nil || !info.IsDir() || !filepath.IsAbs(dir) {
-					return Stay{Message: i18n.T("launcher-files-no-folder", i18n.Str("path", text))}
+					return Stay{Message: shelllocale.T("launcher-files-no-folder", i18n.Str("path", text))}
 				}
 				if gone := anyGone(paths); gone != nil {
 					return gone

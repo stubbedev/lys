@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/power/energy"
@@ -121,7 +122,7 @@ func TestTheEnergySectionFollowsTheReport(t *testing.T) {
 
 	src.set(energy.Report{Covered: time.Minute, Source: energy.SourceNone, Apps: []energy.App{{Cgroup: "a", Command: "quiet", Impact: 0.01}}}, true)
 	waitHeadless(t, v.ctx.loop, "the empty list", func() bool { shown, page := energyPage(v); return shown && page == "none" })
-	if labels := onHeadlessLoop(v.ctx.loop, func() []string { return treetest.Labels(v) }); !slices.Contains(labels, i18n.T("dropdown-battery-energy-none")) || slices.Contains(labels, "quiet") {
+	if labels := onHeadlessLoop(v.ctx.loop, func() []string { return treetest.Labels(v) }); !slices.Contains(labels, shelllocale.T("dropdown-battery-energy-none")) || slices.Contains(labels, "quiet") {
 		t.Errorf("labels %q, want the empty note and no quiet app", labels)
 	}
 
@@ -217,10 +218,10 @@ func TestAppWindowMatchesAProcessOfTheApp(t *testing.T) {
 
 func TestEnergyUsageNamesWattsOnlyWhenMeasured(t *testing.T) {
 	a := energy.App{Impact: 0.474, Watts: 4.25}
-	if got, want := appEnergyUsage(energy.Report{Source: energy.SourceBattery}, a), i18n.T("dropdown-battery-energy-watts", i18n.Str("watts", "4.2W"), i18n.Str("percent", "47")); got != want {
+	if got, want := appEnergyUsage(energy.Report{Source: energy.SourceBattery}, a), shelllocale.T("dropdown-battery-energy-watts", i18n.Str("watts", "4.2W"), i18n.Str("percent", "47")); got != want {
 		t.Errorf("measured: %q, want %q", got, want)
 	}
-	if got, want := appEnergyUsage(energy.Report{Source: energy.SourceNone}, a), i18n.T("dropdown-battery-energy-cpu", i18n.Str("percent", "47")); got != want {
+	if got, want := appEnergyUsage(energy.Report{Source: energy.SourceNone}, a), shelllocale.T("dropdown-battery-energy-cpu", i18n.Str("percent", "47")); got != want {
 		t.Errorf("unmeasured: %q, want %q", got, want)
 	}
 }

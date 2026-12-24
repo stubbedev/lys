@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -32,7 +33,7 @@ func (hs *harness) decide(t *testing.T, r dialogqueueipc.Request, answer func(c 
 
 func TestAToolOutsideAChatIsAllowedOnceOrDenied(t *testing.T) {
 	hs := newHarness(t, nil)
-	allow, deny := i18n.T("portal-allow"), i18n.T("portal-deny")
+	allow, deny := shelllocale.T("portal-allow"), shelllocale.T("portal-deny")
 	request := dialogqueueipc.Request{Body: mailBody, Tool: "mail.send"}
 	for _, tc := range []struct {
 		name  string
@@ -44,7 +45,7 @@ func TestAToolOutsideAChatIsAllowedOnceOrDenied(t *testing.T) {
 	} {
 		got := hs.decide(t, request, func(c app.LayerConfig) {
 			labels := treetest.Labels(c.Root)
-			for _, want := range []string{i18n.T("portal-tool-title", i18n.Str("tool", "mail.send")), mailBody, "App claude-code", allow, deny} {
+			for _, want := range []string{shelllocale.T("portal-tool-title", i18n.Str("tool", "mail.send")), mailBody, "App claude-code", allow, deny} {
 				if !slices.Contains(labels, want) {
 					t.Errorf("%s: the dialog says %q, not %q", tc.name, labels, want)
 				}
@@ -66,7 +67,7 @@ func TestAToolInAChatIsAllowedOnceForTheChatOrDenied(t *testing.T) {
 		Body: mailBody,
 		Tool: "mail.send", ChatID: "chat-1",
 	}
-	allow, deny := i18n.T("portal-allow"), i18n.T("portal-deny")
+	allow, deny := shelllocale.T("portal-allow"), shelllocale.T("portal-deny")
 	const once, chat = 0, 1
 	for _, tc := range []struct {
 		name  string
@@ -81,7 +82,7 @@ func TestAToolInAChatIsAllowedOnceForTheChatOrDenied(t *testing.T) {
 	} {
 		got := hs.decide(t, request, func(c app.LayerConfig) {
 			drops := treetest.All[*widget.Dropdown](c.Root)
-			if len(drops) != 1 || drops[0].Selected() != once || !slices.Equal(drops[0].Items(), []string{i18n.T("portal-allow-once"), i18n.T("portal-allow-chat")}) {
+			if len(drops) != 1 || drops[0].Selected() != once || !slices.Equal(drops[0].Items(), []string{shelllocale.T("portal-allow-once"), shelllocale.T("portal-allow-chat")}) {
 				t.Fatalf("%s: %d choices, want one that starts at once", tc.name, len(drops))
 			}
 			drops[0].SetSelected(tc.pick)
@@ -101,7 +102,7 @@ func TestADialogOfAnUnknownAppSaysSo(t *testing.T) {
 		got <- ok
 	}()
 	c := hs.open(t)
-	if labels := treetest.Labels(c.Root); !slices.Contains(labels, i18n.T("portal-unnamed-app")) {
+	if labels := treetest.Labels(c.Root); !slices.Contains(labels, shelllocale.T("portal-unnamed-app")) {
 		t.Errorf("the dialog says %q, not that it cannot tell the app", labels)
 	}
 	hs.do(func() { c.OnKey(nil, treetest.Code(xkb.KeyEscape), 0) })
@@ -141,7 +142,7 @@ func TestAQuestionTakenBackLeavesTheScreenToTheNext(t *testing.T) {
 		t.Errorf("a question taken back = %q, want it denied", got)
 	}
 	c := hs.open(t)
-	if labels := treetest.Labels(c.Root); !slices.Contains(labels, i18n.T("portal-tool-title", i18n.Str("tool", secondTool))) {
+	if labels := treetest.Labels(c.Root); !slices.Contains(labels, shelllocale.T("portal-tool-title", i18n.Str("tool", secondTool))) {
 		t.Errorf("the dialog after it says %q, want the second question", labels)
 	}
 	if got := <-ask(ctx, ":1.7/c", "third.tool"); got != dialogqueueipc.Deny {

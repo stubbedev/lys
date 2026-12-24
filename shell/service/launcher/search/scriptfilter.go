@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -30,7 +31,7 @@ const (
 
 // filterLevel is a list script's level: its rows for each query.
 func (s *Scripts) filterLevel(sc Script) *Level {
-	return &Level{Title: sc.Title, Placeholder: i18n.T("launcher-script-search", i18n.Str("script", sc.Title)), Providers: []Provider{&scriptFilter{s: s, sc: sc}}}
+	return &Level{Title: sc.Title, Placeholder: shelllocale.T("launcher-script-search", i18n.Str("script", sc.Title)), Providers: []Provider{&scriptFilter{s: s, sc: sc}}}
 }
 
 // scriptFilter runs a list script with the query, once it has rested,
@@ -87,7 +88,7 @@ func scriptFailureEntry(sc Script, err error, stderr string) Entry {
 		text += "\n\n" + stderr
 	}
 	return Entry{
-		ID: "script-failure", Title: i18n.T("launcher-script-failed", i18n.Str("script", sc.Title)), Subtitle: summary,
+		ID: "script-failure", Title: shelllocale.T("launcher-script-failed", i18n.Str("script", sc.Title)), Subtitle: summary,
 		Icon: launcher.IconName(symbolic.Failed), Preview: launcher.Preview{Text: text}, Data: scriptFailure{text: text},
 	}
 }
@@ -97,15 +98,15 @@ func scriptFailureSummary(err error) string {
 	var exit *exec.ExitError
 	switch {
 	case errors.Is(err, errScriptRows):
-		return i18n.T("launcher-script-failed-rows")
+		return shelllocale.T("launcher-script-failed-rows")
 	case errors.Is(err, errScriptOutputTooLong):
-		return i18n.T("launcher-script-failed-too-long")
+		return shelllocale.T("launcher-script-failed-too-long")
 	case errors.Is(err, context.DeadlineExceeded):
-		return i18n.T("launcher-script-failed-timeout", i18n.Int("seconds", int64(scriptRunTimeout/time.Second)))
+		return shelllocale.T("launcher-script-failed-timeout", i18n.Int("seconds", int64(scriptRunTimeout/time.Second)))
 	case errors.As(err, &exit) && exit.ExitCode() >= 0:
-		return i18n.T("launcher-script-failed-status", i18n.Int("status", int64(exit.ExitCode())))
+		return shelllocale.T("launcher-script-failed-status", i18n.Int("status", int64(exit.ExitCode())))
 	}
-	return i18n.T("launcher-script-failed-run")
+	return shelllocale.T("launcher-script-failed-run")
 }
 
 // firstLine is text up to its first line break.
@@ -125,7 +126,7 @@ func (f *scriptFilter) Actions(e Entry) []Action {
 		}
 		return out
 	case scriptFailure:
-		return []Action{copyAction(i18n.T("launcher-action-copy-error"), d.text)}
+		return []Action{copyAction(shelllocale.T("launcher-action-copy-error"), d.text)}
 	}
 	return nil
 }
@@ -193,7 +194,7 @@ var rowActionKinds = []*rowActionKind{
 				return gone
 			}
 		}
-		return f.s.d.Env.open(i18n.T("launcher-action-open"), arg)
+		return f.s.d.Env.open(shelllocale.T("launcher-action-open"), arg)
 	}},
 	{word: "query", titleKey: "launcher-action-search", icon: symbolic.Search, run: func(_ context.Context, _ *scriptFilter, arg string) Outcome {
 		return SetQuery{Text: arg}
@@ -342,7 +343,7 @@ func scriptRowActions(item scriptItemJSON) ([]scriptRowAction, error) {
 			arg = item.Title
 		}
 		copyKind, _ := rowActionKindOf("copy")
-		return []scriptRowAction{{title: i18n.T(copyKind.titleKey), kind: copyKind, arg: arg}}, nil
+		return []scriptRowAction{{title: shelllocale.T(copyKind.titleKey), kind: copyKind, arg: arg}}, nil
 	}
 	out := make([]scriptRowAction, len(item.Actions))
 	for i, a := range item.Actions {
@@ -366,7 +367,7 @@ func scriptRowActions(item scriptItemJSON) ([]scriptRowAction, error) {
 		}
 		title := a.Title
 		if title == "" {
-			title = i18n.T(kind.titleKey)
+			title = shelllocale.T(kind.titleKey)
 		}
 		out[i] = scriptRowAction{title: title, kind: kind, arg: arg}
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -62,10 +63,10 @@ func windowTitle(win modes.WindowInfo) string {
 func windowSubtitle(win modes.WindowInfo) string {
 	where := win.Class
 	if win.Workspace != "" {
-		where = i18n.T("launcher-window-on-workspace", i18n.Str("class", win.Class), i18n.Str("workspace", win.Workspace))
+		where = shelllocale.T("launcher-window-on-workspace", i18n.Str("class", win.Class), i18n.Str("workspace", win.Workspace))
 	}
 	if win.Minimized {
-		return i18n.T("launcher-window-minimized", i18n.Str("where", where))
+		return shelllocale.T("launcher-window-minimized", i18n.Str("where", where))
 	}
 	return where
 }
@@ -106,19 +107,19 @@ func (w *Windows) offered(win modes.WindowInfo, offers []windowAction) []Action 
 }
 
 func (w *Windows) switchTo(win modes.WindowInfo) (Action, bool) {
-	return w.act(win, i18n.T("launcher-action-switch-window"), symbolic.AppWindow, func(ctx context.Context) error {
+	return w.act(win, shelllocale.T("launcher-action-switch-window"), symbolic.AppWindow, func(ctx context.Context) error {
 		return w.backend.Focus(ctx, win.ID)
 	}), true
 }
 
 func (w *Windows) close(win modes.WindowInfo) (Action, bool) {
-	return w.act(win, i18n.T("launcher-action-close-window"), symbolic.Close, func(ctx context.Context) error {
+	return w.act(win, shelllocale.T("launcher-action-close-window"), symbolic.Close, func(ctx context.Context) error {
 		return w.backend.Close(ctx, win.ID)
 	}), true
 }
 
 func (*Windows) copyTitle(win modes.WindowInfo) (Action, bool) {
-	return copyAction(i18n.T("launcher-action-copy-title"), win.Title), true
+	return copyAction(shelllocale.T("launcher-action-copy-title"), win.Title), true
 }
 
 func (w *Windows) toggleFloating(win modes.WindowInfo) (Action, bool) {
@@ -126,7 +127,7 @@ func (w *Windows) toggleFloating(win modes.WindowInfo) (Action, bool) {
 	if !ok {
 		return Action{}, false
 	}
-	return w.act(win, i18n.T("launcher-action-toggle-floating"), symbolic.Layers, func(ctx context.Context) error {
+	return w.act(win, shelllocale.T("launcher-action-toggle-floating"), symbolic.Layers, func(ctx context.Context) error {
 		return f.ToggleFloating(ctx, win.ID)
 	}), true
 }
@@ -136,7 +137,7 @@ func (w *Windows) toggleFullscreen(win modes.WindowInfo) (Action, bool) {
 	if !ok {
 		return Action{}, false
 	}
-	return w.act(win, i18n.T("launcher-action-toggle-fullscreen"), symbolic.Scale, func(ctx context.Context) error {
+	return w.act(win, shelllocale.T("launcher-action-toggle-fullscreen"), symbolic.Scale, func(ctx context.Context) error {
 		return f.ToggleFullscreen(ctx, win.ID)
 	}), true
 }
@@ -147,11 +148,11 @@ func (w *Windows) minimizeOrRestore(win modes.WindowInfo) (Action, bool) {
 		return Action{}, false
 	}
 	if win.Minimized {
-		return w.act(win, i18n.T("launcher-action-restore-window"), symbolic.AppWindow, func(ctx context.Context) error {
+		return w.act(win, shelllocale.T("launcher-action-restore-window"), symbolic.AppWindow, func(ctx context.Context) error {
 			return m.Restore(ctx, win.ID)
 		}), true
 	}
-	return w.act(win, i18n.T("launcher-action-minimize-window"), symbolic.Minus, func(ctx context.Context) error {
+	return w.act(win, shelllocale.T("launcher-action-minimize-window"), symbolic.Minus, func(ctx context.Context) error {
 		return m.Minimize(ctx, win.ID)
 	}), true
 }
@@ -161,31 +162,31 @@ func (w *Windows) moveToWorkspace(win modes.WindowInfo) (Action, bool) {
 	if !ok {
 		return Action{}, false
 	}
-	title := i18n.T("launcher-action-move-to-workspace")
+	title := shelllocale.T("launcher-action-move-to-workspace")
 	move := func(ctx context.Context, ws modes.WorkspaceInfo) Outcome {
 		return w.held(ctx, win, title, func(ctx context.Context) error { return m.MoveToWorkspace(ctx, win.ID, ws) })
 	}
 	level := func() *Level {
 		return &Level{
-			Title:       i18n.T("launcher-move-window-to-workspace", i18n.Str("window", windowTitle(win))),
-			Placeholder: i18n.T("launcher-placeholder-workspace"),
+			Title:       shelllocale.T("launcher-move-window-to-workspace", i18n.Str("window", windowTitle(win))),
+			Placeholder: shelllocale.T("launcher-placeholder-workspace"),
 			Providers: []Provider{&targets[modes.WorkspaceInfo]{
 				list: m.Workspaces,
 				entry: func(ws modes.WorkspaceInfo) (Entry, bool) {
 					return workspaceEntry(ws), ws.Label() != win.Workspace
 				},
 				act: func(ws modes.WorkspaceInfo) Action {
-					return Action{Title: i18n.T("launcher-action-move-here"), Icon: symbolic.LayoutGrid, Run: func(ctx context.Context) Outcome { return move(ctx, ws) }}
+					return Action{Title: shelllocale.T("launcher-action-move-here"), Icon: symbolic.LayoutGrid, Run: func(ctx context.Context) Outcome { return move(ctx, ws) }}
 				},
 			}},
 			Submit: func(ctx context.Context, text string) Outcome {
 				n, ok := workspaceNumber(text)
 				if !ok {
-					return Stay{Message: i18n.T("launcher-workspace-number-expected")}
+					return Stay{Message: shelllocale.T("launcher-workspace-number-expected")}
 				}
 				return move(ctx, modes.WorkspaceInfo{Number: n})
 			},
-			SubmitTitle: i18n.T("launcher-action-move-to-typed-workspace"),
+			SubmitTitle: shelllocale.T("launcher-action-move-to-typed-workspace"),
 		}
 	}
 	return pushAction(title, symbolic.LayoutGrid, level), true
@@ -196,18 +197,18 @@ func (w *Windows) moveToOutput(win modes.WindowInfo) (Action, bool) {
 	if !ok {
 		return Action{}, false
 	}
-	title := i18n.T("launcher-action-move-to-output")
+	title := shelllocale.T("launcher-action-move-to-output")
 	level := func() *Level {
 		return &Level{
-			Title:       i18n.T("launcher-move-window-to-output", i18n.Str("window", windowTitle(win))),
-			Placeholder: i18n.T("launcher-placeholder-filter"),
+			Title:       shelllocale.T("launcher-move-window-to-output", i18n.Str("window", windowTitle(win))),
+			Placeholder: shelllocale.T("launcher-placeholder-filter"),
 			Providers: []Provider{&targets[string]{
 				list: m.Outputs,
 				entry: func(output string) (Entry, bool) {
 					return Entry{ID: "output:" + output, Title: output, Icon: iconOutput}, true
 				},
 				act: func(output string) Action {
-					return Action{Title: i18n.T("launcher-action-move-here"), Icon: symbolic.Monitor, Run: func(ctx context.Context) Outcome {
+					return Action{Title: shelllocale.T("launcher-action-move-here"), Icon: symbolic.Monitor, Run: func(ctx context.Context) Outcome {
 						return w.held(ctx, win, title, func(ctx context.Context) error { return m.MoveToOutput(ctx, win.ID, output) })
 					}}
 				},
@@ -236,7 +237,7 @@ func (w *Windows) held(ctx context.Context, win modes.WindowInfo, title string, 
 		return failed(title, err)
 	}
 	if !slices.ContainsFunc(list, func(o modes.WindowInfo) bool { return o.ID == win.ID }) {
-		return Failed{Summary: i18n.T("launcher-window-gone", i18n.Str("window", windowTitle(win))), Err: errWindowGone}
+		return Failed{Summary: shelllocale.T("launcher-window-gone", i18n.Str("window", windowTitle(win))), Err: errWindowGone}
 	}
 	if err := do(ctx); err != nil {
 		return failed(title, err)

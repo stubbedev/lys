@@ -9,7 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -217,11 +217,11 @@ func putOnClipboard(application *app.Application, clip *clipboard.Clipboard, con
 func readFailure(err error) string {
 	switch {
 	case errors.Is(err, dochelper.ErrBlank):
-		return i18n.T("screenshot-read-blank")
+		return shelllocale.T("screenshot-read-blank")
 	case errors.Is(err, dochelper.ErrNotText):
-		return i18n.T("screenshot-read-no-text")
+		return shelllocale.T("screenshot-read-no-text")
 	case errors.Is(err, screenshot.ErrNoCode):
-		return i18n.T("screenshot-read-no-code")
+		return shelllocale.T("screenshot-read-no-code")
 	}
-	return i18n.T("screenshot-read-failed")
+	return shelllocale.T("screenshot-read-failed")
 }

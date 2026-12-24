@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/mail/answer"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -26,7 +27,9 @@ func withSignature(text richtext.Doc, old, sig string) richtext.Doc {
 	return out
 }
 
-func dateTime(at time.Time, zone *time.Location) string { return i18n.Shell().DateTime(at.In(zone)) }
+func dateTime(at time.Time, zone *time.Location) string {
+	return shelllocale.Desktop().DateTime(at.In(zone))
+}
 
 func sentAt(env mailapi.Envelope, zone *time.Location) string {
 	return dateTime(time.Unix(env.Date, 0), zone)

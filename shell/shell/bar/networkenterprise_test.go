@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/shell/internal/portal"
@@ -117,8 +117,8 @@ func TestNetworkEnterpriseFormRefusesWhatCannotSignIn(t *testing.T) {
 		refused := func(step, id string) {
 			t.Helper()
 			connect.OnClick()
-			if !f.errLabel.Visible() || f.errLabel.Text() != i18n.T(id) {
-				t.Errorf("%s: error %q, want %q", step, f.errLabel.Text(), i18n.T(id))
+			if !f.errLabel.Visible() || f.errLabel.Text() != shelllocale.T(id) {
+				t.Errorf("%s: error %q, want %q", step, f.errLabel.Text(), shelllocale.T(id))
 			}
 		}
 		refused("no identity", "dropdown-network-enterprise-error-identity")
@@ -173,7 +173,7 @@ func TestNetworkRefusedEnterpriseSignInAsksAgain(t *testing.T) {
 				if !f.Visible() || v.password.Visible() {
 					t.Errorf("after a refused sign-in: enterprise form %v, password form %v; want the enterprise form", f.Visible(), v.password.Visible())
 				}
-				if f.errLabel.Text() != i18n.T("dropdown-network-enterprise-error-auth") {
+				if f.errLabel.Text() != shelllocale.T("dropdown-network-enterprise-error-auth") {
 					t.Errorf("error %q", f.errLabel.Text())
 				}
 				if f.password.entry.Text() != "" {
@@ -208,7 +208,7 @@ func TestNetworkEnterpriseCertificateComesFromTheFileChooser(t *testing.T) {
 		t.Helper()
 		answers <- a
 		onHeadlessLoop(v.ctx.loop, func() bool { findButton(v.enterprise, "network-enterprise-ca-cert-browse").OnClick(); return true })
-		if title := <-opened; title != i18n.T("dropdown-network-enterprise-ca-cert") {
+		if title := <-opened; title != shelllocale.T("dropdown-network-enterprise-ca-cert") {
 			t.Errorf("chooser title %q", title)
 		}
 	}
@@ -222,7 +222,7 @@ func TestNetworkEnterpriseCertificateComesFromTheFileChooser(t *testing.T) {
 		if f.caCert.Text() != "/etc/ssl/campus-ca.pem" {
 			t.Errorf("a dismissed or failed chooser changed the path to %q", f.caCert.Text())
 		}
-		wantFailure(t, "a chooser that cannot open", f.browseFailed, i18n.T("dropdown-network-enterprise-error-browse"), "no portal")
+		wantFailure(t, "a chooser that cannot open", f.browseFailed, shelllocale.T("dropdown-network-enterprise-error-browse"), "no portal")
 		if f.errLabel.Visible() {
 			t.Errorf("the chooser's failure reached the form's line %q", f.errLabel.Text())
 		}
@@ -295,7 +295,7 @@ func TestNetworkHiddenEnterpriseWithoutANameOpensNoSignIn(t *testing.T) {
 		if v.enterprise.Visible() || !v.hidden.Visible() || v.state != netHiddenEntry {
 			t.Errorf("no name: enterprise form %v, hidden form %v, state %d; want the hidden form", v.enterprise.Visible(), v.hidden.Visible(), v.state)
 		}
-		if v.hidden.errLabel.Text() != i18n.T("dropdown-network-hidden-error-name-empty") {
+		if v.hidden.errLabel.Text() != shelllocale.T("dropdown-network-hidden-error-name-empty") {
 			t.Errorf("no name: error %q", v.hidden.errLabel.Text())
 		}
 		return true
@@ -333,7 +333,7 @@ func TestNetworkRefusedHiddenEnterpriseSignInAsksAgain(t *testing.T) {
 	waitHeadless(t, v.ctx.loop, "the form back", func() bool { return v.state == netEnterpriseEntry })
 	onHeadlessLoop(v.ctx.loop, func() bool {
 		f := v.enterprise
-		if !f.Visible() || f.target.ssid() != "corp" || f.errLabel.Text() != i18n.T("dropdown-network-enterprise-error-auth") {
+		if !f.Visible() || f.target.ssid() != "corp" || f.errLabel.Text() != shelllocale.T("dropdown-network-enterprise-error-auth") {
 			t.Errorf("after a refused sign-in: form %v for %q saying %q; want corp's sign-in saying it was refused", f.Visible(), f.target.ssid(), f.errLabel.Text())
 		}
 		if f.password.entry.Text() != "" || f.identity.Text() != "alice@example.edu" {

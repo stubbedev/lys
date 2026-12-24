@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/ui/widget"
@@ -62,13 +62,13 @@ func TestLinkDisplayFollowsThePrimaryConnection(t *testing.T) {
 		icon, label string
 	}{
 		{"wifi primary", network.ConnectionWifi, both, strongest, "home"},
-		{"wired primary over a live wifi", network.ConnectionWired, both, cfg.WiredConnectedIcon, i18n.T("bar-network-wired")},
-		{"wifi primary without a card", network.ConnectionWifi, wiredUp, cfg.WifiOfflineIcon, i18n.T("bar-network-no-wifi")},
-		{"wired primary without a port", network.ConnectionWired, wifiUp, cfg.WiredDisconnectedIcon, i18n.T("bar-network-no-ethernet")},
-		{"no primary", network.ConnectionNone, both, cfg.WifiOfflineIcon, i18n.T("bar-network-offline")},
+		{"wired primary over a live wifi", network.ConnectionWired, both, cfg.WiredConnectedIcon, shelllocale.T("bar-network-wired")},
+		{"wifi primary without a card", network.ConnectionWifi, wiredUp, cfg.WifiOfflineIcon, shelllocale.T("bar-network-no-wifi")},
+		{"wired primary without a port", network.ConnectionWired, wifiUp, cfg.WiredDisconnectedIcon, shelllocale.T("bar-network-no-ethernet")},
+		{"no primary", network.ConnectionNone, both, cfg.WifiOfflineIcon, shelllocale.T("bar-network-offline")},
 		{"vpn primary prefers wifi", network.ConnectionVPN, both, strongest, "home"},
-		{"vpn primary on wired only", network.ConnectionVPN, wiredUp, cfg.WiredConnectedIcon, i18n.T("bar-network-wired")},
-		{"other primary, no devices", network.ConnectionOther, network.Snapshot{}, cfg.WifiOfflineIcon, i18n.T("bar-network-offline")},
+		{"vpn primary on wired only", network.ConnectionVPN, wiredUp, cfg.WiredConnectedIcon, shelllocale.T("bar-network-wired")},
+		{"other primary, no devices", network.ConnectionOther, network.Snapshot{}, cfg.WifiOfflineIcon, shelllocale.T("bar-network-offline")},
 	} {
 		tc.snap.Primary = tc.primary
 		icon, label := linkDisplay(cfg, tc.snap)
@@ -87,10 +87,10 @@ func TestWifiStates(t *testing.T) {
 		snap        network.Snapshot
 		icon, label string
 	}{
-		{"radio off", network.Snapshot{HasWifi: true}, cfg.WifiDisabledIcon, i18n.T("bar-network-disconnected")},
-		{"disconnected", network.Snapshot{WifiEnabled: true, HasWifi: true}, cfg.WifiOfflineIcon, i18n.T("bar-network-disconnected")},
-		{"connecting", network.Snapshot{WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnecting}, cfg.WifiAcquiringIcon, i18n.T("bar-network-connecting")},
-		{"hidden ssid", network.Snapshot{WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnected}, cfg.WifiSignalIcons[0], i18n.T("bar-network-wifi-fallback")},
+		{"radio off", network.Snapshot{HasWifi: true}, cfg.WifiDisabledIcon, shelllocale.T("bar-network-disconnected")},
+		{"disconnected", network.Snapshot{WifiEnabled: true, HasWifi: true}, cfg.WifiOfflineIcon, shelllocale.T("bar-network-disconnected")},
+		{"connecting", network.Snapshot{WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnecting}, cfg.WifiAcquiringIcon, shelllocale.T("bar-network-connecting")},
+		{"hidden ssid", network.Snapshot{WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnected}, cfg.WifiSignalIcons[0], shelllocale.T("bar-network-wifi-fallback")},
 	} {
 		tc.snap.Primary = network.ConnectionWifi
 		icon, label := linkDisplay(cfg, tc.snap)
@@ -178,18 +178,18 @@ func TestAConnectedLinkPaintsWhatItCarries(t *testing.T) {
 		icon, label string
 		state       config.IconState
 	}{
-		{"wifi carrying nothing", withConnectivity(wifi, network.ConnectivityNone), "cloud-off", i18n.T("bar-network-no-internet"), ""},
-		{"wifi limited", withConnectivity(wifi, network.ConnectivityLimited), "cloud-off", i18n.T("bar-network-no-internet"), ""},
-		{"wifi portal", withConnectivity(wifi, network.ConnectivityPortal), "globe", i18n.T("bar-network-sign-in"), ""},
-		{"wired carrying nothing", withConnectivity(wired, network.ConnectivityNone), "cloud-off", i18n.T("bar-network-no-internet"), ""},
-		{"wired limited", withConnectivity(wired, network.ConnectivityLimited), "cloud-off", i18n.T("bar-network-no-internet"), ""},
-		{"wired portal", withConnectivity(wired, network.ConnectivityPortal), "globe", i18n.T("bar-network-sign-in"), ""},
+		{"wifi carrying nothing", withConnectivity(wifi, network.ConnectivityNone), "cloud-off", shelllocale.T("bar-network-no-internet"), ""},
+		{"wifi limited", withConnectivity(wifi, network.ConnectivityLimited), "cloud-off", shelllocale.T("bar-network-no-internet"), ""},
+		{"wifi portal", withConnectivity(wifi, network.ConnectivityPortal), "globe", shelllocale.T("bar-network-sign-in"), ""},
+		{"wired carrying nothing", withConnectivity(wired, network.ConnectivityNone), "cloud-off", shelllocale.T("bar-network-no-internet"), ""},
+		{"wired limited", withConnectivity(wired, network.ConnectivityLimited), "cloud-off", shelllocale.T("bar-network-no-internet"), ""},
+		{"wired portal", withConnectivity(wired, network.ConnectivityPortal), "globe", shelllocale.T("bar-network-sign-in"), ""},
 		{"wifi full", withConnectivity(wifi, network.ConnectivityFull), strongest, "home", config.WifiFull},
 		{"wifi site", withConnectivity(wifi, network.ConnectivitySite), strongest, "home", config.WifiFull},
 		{"wifi connectivity unknown", withConnectivity(wifi, network.ConnectivityUnknown), strongest, "home", config.WifiFull},
-		{"wired full", withConnectivity(wired, network.ConnectivityFull), "wired-connected", i18n.T("bar-network-wired"), config.WiredConnected},
-		{"connecting wifi at no connectivity", withConnectivity(connecting, network.ConnectivityNone), "wifi-acquiring", i18n.T("bar-network-connecting"), config.WifiAcquiring},
-		{"disconnected wifi at a portal", withConnectivity(network.Snapshot{Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true}, network.ConnectivityPortal), "wifi-offline", i18n.T("bar-network-disconnected"), config.WifiOffline},
+		{"wired full", withConnectivity(wired, network.ConnectivityFull), "wired-connected", shelllocale.T("bar-network-wired"), config.WiredConnected},
+		{"connecting wifi at no connectivity", withConnectivity(connecting, network.ConnectivityNone), "wifi-acquiring", shelllocale.T("bar-network-connecting"), config.WifiAcquiring},
+		{"disconnected wifi at a portal", withConnectivity(network.Snapshot{Primary: network.ConnectionWifi, WifiEnabled: true, HasWifi: true}, network.ConnectivityPortal), "wifi-offline", shelllocale.T("bar-network-disconnected"), config.WifiOffline},
 	} {
 		icon, label := linkDisplay(cfg.Network, tc.snap)
 		if icon.Name != tc.icon || icon.State != tc.state || label != tc.label {
@@ -229,13 +229,13 @@ func TestNetworkModuleRepaintsWhenConnectivityMoves(t *testing.T) {
 			return struct{}{}
 		})
 	}
-	painted("the first read at no connectivity", "cloud-off", i18n.T("bar-network-no-internet"))
+	painted("the first read at no connectivity", "cloud-off", shelllocale.T("bar-network-no-internet"))
 	snap = withConnectivity(snap, network.ConnectivityFull)
 	painted("the read after the link came up", strongest, "home")
 	snap = withConnectivity(snap, network.ConnectivityPortal)
-	painted("the read after the portal appeared", "globe", i18n.T("bar-network-sign-in"))
+	painted("the read after the portal appeared", "globe", shelllocale.T("bar-network-sign-in"))
 	snap = withConnectivity(snap, network.ConnectivityNone)
-	painted("the read after the link went local again", "cloud-off", i18n.T("bar-network-no-internet"))
+	painted("the read after the link went local again", "cloud-off", shelllocale.T("bar-network-no-internet"))
 }
 
 // iconsIn are the icons in a widget tree.

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -186,7 +187,7 @@ func TestHotkeysAConflictWaitsForAnotherKey(t *testing.T) {
 		t.Fatalf("showed %d editors, want the conflict shown once more", len(shown))
 	}
 	conflict := shown[1][0]
-	if conflict.Trigger != "Ctrl+Alt+P" || conflict.Refusal != i18n.T("portal-shortcuts-used", i18n.Str("keys", conflict.Trigger)) {
+	if conflict.Trigger != "Ctrl+Alt+P" || conflict.Refusal != shelllocale.T("portal-shortcuts-used", i18n.Str("keys", conflict.Trigger)) {
 		t.Errorf("the conflict's row is %+v", conflict)
 	}
 	if got := f.bound.Load(); !maps.Equal(got, map[string]string{shortcutKey("org.app", "screenshot"): "Super+F9"}) {
@@ -431,7 +432,7 @@ func TestHotkeysConfigureWithNoShortcutsSaysSoWithoutTheEditor(t *testing.T) {
 	}
 	waittest.Until(t, func() bool { return len(d.callers.Load()) == 1 }, "the configure dialog to be asked")
 	shown, ok := d.asked.Load()[0].(portaldialogs.AccessRequest)
-	if !ok || shown.Body != i18n.T("portal-shortcuts-none") || shown.Subtitle != "" {
+	if !ok || shown.Body != shelllocale.T("portal-shortcuts-none") || shown.Subtitle != "" {
 		t.Errorf("configure without shortcuts showed %+v, want the note with no subtitle", d.asked.Load()[0])
 	}
 	if shown := editors(d); len(shown) != 0 {

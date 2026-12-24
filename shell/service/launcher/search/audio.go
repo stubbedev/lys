@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -86,8 +87,8 @@ func (a *Audio) Load(ctx context.Context, publish func([]Entry)) {
 		}
 		key := "audio-input:" + d.Name
 		entries = append(entries, Entry{
-			ID: key, Learn: key, Title: i18n.T("launcher-audio-input", i18n.Str("device", deviceName(d.Device))),
-			Subtitle: i18n.T("launcher-audio-input-subtitle"), Keywords: "microphone mic input record sound device",
+			ID: key, Learn: key, Title: shelllocale.T("launcher-audio-input", i18n.Str("device", deviceName(d.Device))),
+			Subtitle: shelllocale.T("launcher-audio-input-subtitle"), Keywords: "microphone mic input record sound device",
 			Icon: launcher.IconName(iconMicrophone), Data: inputRow{name: d.Name, key: d.Key},
 		})
 	}
@@ -107,9 +108,9 @@ func deviceName(d pulse.Device) string { return cmp.Or(d.Description, d.Name) }
 
 func microphoneMuteEntry(d pulse.InputDevice) Entry {
 	const key = "audio-microphone-mute"
-	title, icon := i18n.T("launcher-audio-microphone-mute"), iconMicrophoneOff
+	title, icon := shelllocale.T("launcher-audio-microphone-mute"), iconMicrophoneOff
 	if d.Muted {
-		title, icon = i18n.T("launcher-audio-microphone-unmute"), iconMicrophone
+		title, icon = shelllocale.T("launcher-audio-microphone-unmute"), iconMicrophone
 	}
 	return Entry{
 		ID: key, Learn: key, Title: title, Subtitle: deviceName(d.Device), Keywords: "microphone mic mute unmute silence input",
@@ -125,9 +126,9 @@ func percentOf(v pulse.Volume) int { return int(v.AveragePercentage() + 0.5) }
 func (a *Audio) appEntry(s pulse.AudioStream) Entry {
 	key := "audio-app:" + strconv.FormatUint(uint64(s.Key.Index), 10)
 	name := cmp.Or(s.ApplicationName, s.Name, s.Binary)
-	subtitle := i18n.T("launcher-audio-app-volume", i18n.Int("percent", int64(percentOf(s.Volume))))
+	subtitle := shelllocale.T("launcher-audio-app-volume", i18n.Int("percent", int64(percentOf(s.Volume))))
 	if s.Muted {
-		subtitle = i18n.T("launcher-audio-app-muted")
+		subtitle = shelllocale.T("launcher-audio-app-muted")
 	}
 	stream := s.Key
 	channels := s.Volume.Channels()
@@ -135,7 +136,7 @@ func (a *Audio) appEntry(s pulse.AudioStream) Entry {
 		ID: key, Learn: "audio-app:" + name, Title: name, Subtitle: subtitle,
 		Keywords: "volume app sound mute " + s.Binary + " " + s.Name, Icon: launcher.IconName(iconVolume),
 		Preview: launcher.Preview{
-			Facts: []launcher.PreviewFact{{Label: i18n.T("launcher-audio-app"), Value: name}},
+			Facts: []launcher.PreviewFact{{Label: shelllocale.T("launcher-audio-app"), Value: name}},
 			Level: &launcher.PreviewLevel{Percent: s.Volume.AveragePercentage(), Set: func(ctx context.Context, percent float64) error {
 				return a.mixer.SetStreamVolume(ctx, stream, pulse.VolumeFromPercentage(percent, channels))
 			}},
@@ -148,7 +149,7 @@ func (a *Audio) appEntry(s pulse.AudioStream) Entry {
 func (a *Audio) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case inputRow:
-		title := i18n.T("launcher-action-use-microphone")
+		title := shelllocale.T("launcher-action-use-microphone")
 		return []Action{{Title: title, Icon: iconMicrophone, Run: func(ctx context.Context) Outcome { return a.useInput(ctx, title, d) }}}
 	case microphoneMute:
 		icon := iconMicrophoneOff
@@ -165,7 +166,7 @@ func (a *Audio) Actions(e Entry) []Action {
 // useInput switches to the microphone in, while it is still there.
 func (a *Audio) useInput(ctx context.Context, title string, in inputRow) Outcome {
 	if !slices.ContainsFunc(a.mixer.InputDevices(), func(d pulse.InputDevice) bool { return d.Key == in.key && d.Name == in.name }) {
-		return Failed{Summary: i18n.T("launcher-audio-input-gone"), Err: errAudioGone}
+		return Failed{Summary: shelllocale.T("launcher-audio-input-gone"), Err: errAudioGone}
 	}
 	if err := a.mixer.SetDefault(ctx, in.key); err != nil {
 		return failed(title, err)
@@ -175,7 +176,7 @@ func (a *Audio) useInput(ctx context.Context, title string, in inputRow) Outcome
 
 func (a *Audio) muteMicrophone(ctx context.Context, title string, muted bool) Outcome {
 	if _, err := a.mixer.DefaultSource(ctx); err != nil {
-		return Failed{Summary: i18n.T("launcher-audio-input-gone"), Err: errors.Join(errAudioGone, err)}
+		return Failed{Summary: shelllocale.T("launcher-audio-input-gone"), Err: errors.Join(errAudioGone, err)}
 	}
 	if err := a.mixer.SetSourceMuted(ctx, muted); err != nil {
 		return failed(title, err)
@@ -186,9 +187,9 @@ func (a *Audio) muteMicrophone(ctx context.Context, title string, muted bool) Ou
 // appActions mute or unmute an app and turn it up or down, each while
 // it still plays; the list then shows its new volume.
 func (a *Audio) appActions(s pulse.AudioStream) []Action {
-	muteTitle, muteIcon := i18n.T("launcher-action-mute"), iconVolumeOff
+	muteTitle, muteIcon := shelllocale.T("launcher-action-mute"), iconVolumeOff
 	if s.Muted {
-		muteTitle, muteIcon = i18n.T("launcher-action-unmute"), iconVolume
+		muteTitle, muteIcon = shelllocale.T("launcher-action-unmute"), iconVolume
 	}
 	step := func(delta int) func(ctx context.Context, live pulse.AudioStream) error {
 		return func(ctx context.Context, live pulse.AudioStream) error {
@@ -200,8 +201,8 @@ func (a *Audio) appActions(s pulse.AudioStream) []Action {
 		a.appAction(s, muteTitle, muteIcon, func(ctx context.Context, live pulse.AudioStream) error {
 			return a.mixer.SetStreamMute(ctx, live.Key, !live.Muted)
 		}),
-		a.appAction(s, i18n.T("launcher-action-louder"), iconLouder, step(streamStep)),
-		a.appAction(s, i18n.T("launcher-action-quieter"), iconQuieter, step(-streamStep)),
+		a.appAction(s, shelllocale.T("launcher-action-louder"), iconLouder, step(streamStep)),
+		a.appAction(s, shelllocale.T("launcher-action-quieter"), iconQuieter, step(-streamStep)),
 	}
 }
 
@@ -212,7 +213,7 @@ func (a *Audio) appAction(s pulse.AudioStream, title, icon string, do func(conte
 		streams := a.mixer.PlaybackStreams()
 		i := slices.IndexFunc(streams, func(live pulse.AudioStream) bool { return live.Key == s.Key })
 		if i < 0 {
-			return Failed{Summary: i18n.T("launcher-audio-app-gone", i18n.Str("app", cmp.Or(s.ApplicationName, s.Name))), Err: errAudioGone}
+			return Failed{Summary: shelllocale.T("launcher-audio-app-gone", i18n.Str("app", cmp.Or(s.ApplicationName, s.Name))), Err: errAudioGone}
 		}
 		if err := do(ctx, streams[i]); err != nil {
 			return failed(title, err)
@@ -258,9 +259,9 @@ func (v *VolumeAnswer) Answer(query string) []Entry {
 	}
 	if arg == "" {
 		percent := sink.Volume.AveragePercentage()
-		title := i18n.T("launcher-audio-volume", i18n.Int("percent", int64(percentOf(sink.Volume))))
+		title := shelllocale.T("launcher-audio-volume", i18n.Int("percent", int64(percentOf(sink.Volume))))
 		if sink.Muted {
-			title = i18n.T("launcher-audio-volume-muted", i18n.Int("percent", int64(percentOf(sink.Volume))))
+			title = shelllocale.T("launcher-audio-volume-muted", i18n.Int("percent", int64(percentOf(sink.Volume))))
 		}
 		return []Entry{{
 			ID: "audio-volume", Title: title, Subtitle: deviceName(sink.Device), Icon: launcher.IconName(iconVolume),
@@ -273,7 +274,7 @@ func (v *VolumeAnswer) Answer(query string) []Entry {
 		return nil
 	}
 	return []Entry{{
-		ID: "audio-volume-set", Title: i18n.T("launcher-audio-volume-set", i18n.Int("percent", int64(percent))),
+		ID: "audio-volume-set", Title: shelllocale.T("launcher-audio-volume-set", i18n.Int("percent", int64(percent))),
 		Subtitle: deviceName(sink.Device), Icon: launcher.IconName(iconVolume), Data: setVolume{percent: percent},
 	}}
 }
@@ -286,9 +287,9 @@ func (v *VolumeAnswer) Actions(e Entry) []Action {
 			return v.onOutput(ctx, e.Title, func(ctx context.Context) error { return v.mixer.SetVolume(ctx, float64(d.percent)) })
 		}}}
 	case outputVolume:
-		title, icon := i18n.T("launcher-action-mute"), iconVolumeOff
+		title, icon := shelllocale.T("launcher-action-mute"), iconVolumeOff
 		if d.muted {
-			title, icon = i18n.T("launcher-action-unmute"), iconVolume
+			title, icon = shelllocale.T("launcher-action-unmute"), iconVolume
 		}
 		return []Action{{Title: title, Icon: icon, Run: func(ctx context.Context) Outcome {
 			return v.onOutput(ctx, title, func(ctx context.Context) error { return v.mixer.SetMuted(ctx, !d.muted) })
@@ -300,7 +301,7 @@ func (v *VolumeAnswer) Actions(e Entry) []Action {
 // onOutput runs do while there is an output to do it on.
 func (v *VolumeAnswer) onOutput(ctx context.Context, title string, do func(context.Context) error) Outcome {
 	if _, err := v.mixer.DefaultSink(ctx); err != nil {
-		return Failed{Summary: i18n.T("launcher-audio-output-gone"), Err: errors.Join(errAudioGone, err)}
+		return Failed{Summary: shelllocale.T("launcher-audio-output-gone"), Err: errors.Join(errAudioGone, err)}
 	}
 	if err := do(ctx); err != nil {
 		return failed(title, err)

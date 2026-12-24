@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/render"
@@ -68,7 +68,7 @@ func (s State) OnPress(pressed func()) State {
 func KeybindModeVars(submap string) map[string]any {
 	mode := submap
 	if mode == "" {
-		mode = i18n.T("bar-keybind-mode-default")
+		mode = shelllocale.T("bar-keybind-mode-default")
 	}
 	return map[string]any{"mode": mode}
 }
@@ -240,9 +240,9 @@ func sampleLabel(cfg *config.Config, m config.BarModule, hasIcon bool) (label, f
 		if cfg.Clock.Format.Layout() == nil {
 			return "", ""
 		}
-		return ClockLabel(cfg.Clock, SampleTime, ClockNames(i18n.Shell()), func() string { return "" }), ""
+		return ClockLabel(cfg.Clock, SampleTime, ClockNames(shelllocale.Desktop()), func() string { return "" }), ""
 	case config.ModuleWorldClock:
-		text, err := NewWorldClock(cfg.WorldClock.Format, ClockNames(i18n.Shell()), time.LoadLocation).Render(SampleTime)
+		text, err := NewWorldClock(cfg.WorldClock.Format, ClockNames(shelllocale.Desktop()), time.LoadLocation).Render(SampleTime)
 		if err != nil {
 			return "", WorldClockFailure(err)
 		}

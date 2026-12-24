@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -105,7 +105,7 @@ func TestClipboardActionsRestoreForgetAndClear(t *testing.T) {
 	}
 	h.refuse = true
 	for _, a := range actions[:2] {
-		if s, ok := a.Run(ctx).(Stay); !ok || s.Message != i18n.T("launcher-clipboard-gone") {
+		if s, ok := a.Run(ctx).(Stay); !ok || s.Message != shelllocale.T("launcher-clipboard-gone") {
 			t.Errorf("%s of an entry that left the history must say so", a.Title)
 		}
 	}
@@ -144,7 +144,7 @@ func TestClipboardFileEntryPreviewsTheFileAndCopiesItsPath(t *testing.T) {
 	}
 	copied := ""
 	for _, a := range c.Actions(got[0]) {
-		if a.Title == i18n.T("launcher-action-copy-path") {
+		if a.Title == shelllocale.T("launcher-action-copy-path") {
 			if o, ok := a.Run(ctx).(Copy); ok {
 				copied = o.Text
 			}
@@ -311,23 +311,23 @@ func TestClipboardPinsListFirstAndSurviveClearUnpinned(t *testing.T) {
 	}
 	actions := c.Actions(got[1])
 	for _, a := range actions {
-		if a.Title == i18n.T("launcher-action-unpin") {
+		if a.Title == shelllocale.T("launcher-action-unpin") {
 			t.Error("an unpinned row offers Unpin")
 		}
 	}
-	if _, ok := actionTitled(t, actions, i18n.T("launcher-action-pin")).Run(ctx).(Reload); !ok {
+	if _, ok := actionTitled(t, actions, shelllocale.T("launcher-action-pin")).Run(ctx).(Reload); !ok {
 		t.Fatal("pin did not reload")
 	}
 	got = loaded(t, c)
-	if got[0].Title != "keep me" || got[0].Hint != i18n.T("launcher-clipboard-pinned") {
+	if got[0].Title != "keep me" || got[0].Hint != shelllocale.T("launcher-clipboard-pinned") {
 		t.Fatalf("rows %+v, want the pin first and marked", got)
 	}
 	actions = c.Actions(got[0])
-	actionTitled(t, actions, i18n.T("launcher-action-clear-unpinned")).Run(ctx)
+	actionTitled(t, actions, shelllocale.T("launcher-action-clear-unpinned")).Run(ctx)
 	if got = loaded(t, c); len(got) != 1 || got[0].Title != "keep me" {
 		t.Fatalf("clear unpinned left %+v", got)
 	}
-	actionTitled(t, c.Actions(got[0]), i18n.T("launcher-action-unpin")).Run(ctx)
+	actionTitled(t, c.Actions(got[0]), shelllocale.T("launcher-action-unpin")).Run(ctx)
 	if got = loaded(t, c); got[0].Hint != "" {
 		t.Error("unpinned row still marked")
 	}
@@ -343,7 +343,7 @@ func TestClipboardForgetIsCtrlBackspace(t *testing.T) {
 			keyed = append(keyed, a.Title)
 		}
 	}
-	if !slices.Equal(keyed, []string{i18n.T("launcher-action-forget")}) {
+	if !slices.Equal(keyed, []string{shelllocale.T("launcher-action-forget")}) {
 		t.Errorf("Ctrl+Backspace runs %v, want Forget alone", keyed)
 	}
 	if ActionKeyDelete.Label() != "Ctrl+Backspace" || ActionKeyNone.Label() != "" {
@@ -355,9 +355,9 @@ func TestARefusedPinIsSaidInTheFooter(t *testing.T) {
 	h := newFakeHistory(t, [2]string{mediatype.Text, "x"})
 	c := NewClipboard(h, false)
 	row := loaded(t, c)[0]
-	pin := actionTitled(t, c.Actions(row), i18n.T("launcher-action-pin"))
+	pin := actionTitled(t, c.Actions(row), shelllocale.T("launcher-action-pin"))
 	h.history.Remove(row.Data.(clipboardData).id)
-	if f, ok := pin.Run(ctx).(Failed); !ok || f.Summary != i18n.T("launcher-clipboard-gone") || f.Err == nil {
+	if f, ok := pin.Run(ctx).(Failed); !ok || f.Summary != shelllocale.T("launcher-clipboard-gone") || f.Err == nil {
 		t.Errorf("a pin of an entry gone = %#v, want it said in the launcher's words, the error apart", pin.Run(ctx))
 	}
 }
@@ -366,7 +366,7 @@ func TestNoPinActionWithoutAStore(t *testing.T) {
 	h := &noPinHistory{newFakeHistory(t, [2]string{mediatype.Text, "x"})}
 	c := NewClipboard(h, false)
 	for _, a := range c.Actions(loaded(t, c)[0]) {
-		if a.Title == i18n.T("launcher-action-pin") {
+		if a.Title == shelllocale.T("launcher-action-pin") {
 			t.Error("Pin offered where nothing can keep it")
 		}
 	}

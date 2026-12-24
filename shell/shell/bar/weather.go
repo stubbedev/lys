@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -53,7 +54,7 @@ func weatherLookOf(c weather.Condition) weatherLook {
 }
 
 // weatherConditionLabel is c's localized name.
-func weatherConditionLabel(c weather.Condition) string { return i18n.T(weatherLookOf(c).label) }
+func weatherConditionLabel(c weather.Condition) string { return shelllocale.T(weatherLookOf(c).label) }
 
 // glyph is the look's glyph by day or by night.
 func (l weatherLook) glyph(isDay bool) string {
@@ -187,7 +188,7 @@ func (m *weatherModule) render() {
 	m.setIcon(weatherLookOf(w.Current.Condition).glyph(w.Current.IsDay))
 	detail := ""
 	if stale {
-		detail = i18n.T("weather-stale", i18n.Str("reading", label), i18n.Str("reason", weatherErrorText(st)))
+		detail = shelllocale.T("weather-stale", i18n.Str("reading", label), i18n.Str("reason", weatherErrorText(st)))
 	}
 	m.btn.SetDescription(detail)
 }

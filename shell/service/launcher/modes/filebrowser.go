@@ -13,7 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shlex"
@@ -323,5 +323,5 @@ func (f *FileBrowser) RowActions(index uint32) []launcher.RowAction {
 	if int(index) >= len(f.entries) {
 		return nil
 	}
-	return []launcher.RowAction{{Label: i18n.T("launcher-action-open"), Verb: launcher.ActivateDefault{}}}
+	return []launcher.RowAction{{Label: shelllocale.T("launcher-action-open"), Verb: launcher.ActivateDefault{}}}
 }

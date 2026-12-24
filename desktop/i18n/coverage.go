@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 )
@@ -14,24 +15,27 @@ import (
 // a variant key naming a plural category its language does not have,
 // a count shown without a plural select on it, a message or term a
 // catalogue cannot look up because a line of it begins in the first
-// column, where an entry begins, and a catalogue without a plural rule
-// set. Each names the locale, the file and the id.
+// column, where an entry begins, a source slice that does not parse,
+// an entry the catalogue reads otherwise than the parser, and a
+// catalogue without a plural rule set. Each names the locale, the
+// file and the id or the slice.
 func (a Assets) Gaps() ([]string, error) {
 	available, err := a.Available()
 	if err != nil {
 		return nil, fmt.Errorf("i18n: listing the catalogues: %w", err)
 	}
-	reference, err := a.catalogueOf(Fallback)
+	reference, problems, err := a.catalogueOf(Fallback)
 	if err != nil {
 		return nil, err
 	}
-	var problems []string
 	for _, locale := range available {
 		entries := reference
 		if !locale.Equal(Fallback) {
-			if entries, err = a.catalogueOf(locale); err != nil {
+			var junk []string
+			if entries, junk, err = a.catalogueOf(locale); err != nil {
 				return nil, err
 			}
+			problems = append(problems, junk...)
 			problems = append(problems, compareCatalogues(locale, reference, entries)...)
 		}
 		problems = append(problems, countGaps(locale, entries)...)
@@ -119,27 +123,35 @@ func pluralGaps(locale LangID, rules pluralRules, entries map[string]catalogued)
 }
 
 // catalogueOf reads a locale's entries, the first definition of an id
-// winning as in a bundle.
-func (a Assets) catalogueOf(locale LangID) (map[string]catalogued, error) {
+// winning as in a bundle, and names each source slice that does not
+// parse and each entry the catalogue reads otherwise than the parser.
+func (a Assets) catalogueOf(locale LangID) (entries map[string]catalogued, junk []string, err error) {
 	files, err := a.partials(locale.String())
 	if err != nil {
-		return nil, fmt.Errorf("i18n: listing the files of %s: %w", locale, err)
+		return nil, nil, fmt.Errorf("i18n: listing the files of %s: %w", locale, err)
 	}
 	c, err := openCatalogue(files)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	entries := map[string]catalogued{}
+	entries = map[string]catalogued{}
 	for _, f := range files {
 		data, err := fs.ReadFile(f.tree, f.path)
 		if err != nil {
-			return nil, fmt.Errorf("i18n: reading %s: %w", f.path, err)
+			return nil, nil, fmt.Errorf("i18n: reading %s: %w", f.path, err)
 		}
 		file := strings.TrimPrefix(f.path, locale.String()+"/")
 		res := parseResource(foldNewlines(string(data)))
+		for _, j := range res.junk {
+			junk = append(junk, fmt.Sprintf("%s: %s: does not parse (%v): %q", locale, file, j.err, j.content))
+		}
 		for _, e := range res.entries {
 			id := e.key()
-			split := c.entry(id) == nil
+			read := c.entry(id)
+			split := read == nil
+			if _, dup := entries[id]; !dup && !split && !reflect.DeepEqual(*read, e) {
+				junk = append(junk, fmt.Sprintf("%s: %s: %s: the catalogue reads it otherwise than the parser", locale, file, id))
+			}
 			fields := map[string]*pattern{id: e.value}
 			for _, attr := range e.attrs {
 				fields[id+"."+attr.id] = attr.value
@@ -158,7 +170,7 @@ func (a Assets) catalogueOf(locale LangID) (map[string]catalogued, error) {
 			}
 		}
 	}
-	return entries, nil
+	return entries, junk, nil
 }
 
 // walkPattern visits every expression in a pattern, nested ones and

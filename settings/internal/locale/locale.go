@@ -7,6 +7,7 @@ import (
 	"io/fs"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/settingslocale"
 )
 
 //go:embed all:locales
@@ -18,7 +19,7 @@ func Assets() i18n.Assets {
 	if err != nil {
 		panic(err)
 	}
-	return i18n.ConfigAssets().With(own)
+	return settingslocale.Assets().With(own)
 }
 
 // T is the loader for the desktop's language.

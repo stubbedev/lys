@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/mpris"
@@ -101,9 +102,9 @@ type toggleFace struct {
 // title is the toggle's title and icon while on is its state.
 func (f toggleFace) title(on bool) (string, string) {
 	if on {
-		return i18n.T(f.offKey), f.offIcon
+		return shelllocale.T(f.offKey), f.offIcon
 	}
-	return i18n.T(f.onKey), f.onIcon
+	return shelllocale.T(f.onKey), f.onIcon
 }
 
 // toggles are the quick toggles, each saying what choosing it does now.
@@ -111,7 +112,7 @@ func (s controlSources) toggles(ctx context.Context) []search.Control {
 	var out []search.Control
 	if s.wallpaper != nil {
 		out = append(out, search.Control{
-			ID: "wallpaper", Title: i18n.T("launcher-control-wallpaper"), Keywords: "wallpaper background desktop picture theme", Icon: symbolic.Image,
+			ID: "wallpaper", Title: shelllocale.T("launcher-control-wallpaper"), Keywords: "wallpaper background desktop picture theme", Icon: symbolic.Image,
 			Effect: search.RunOnceClosed(s.wallpaper),
 		})
 	}
@@ -190,8 +191,8 @@ func (s controlSources) audioOutputs(ctx context.Context) []search.Control {
 		}
 		key := d.Key
 		out = append(out, search.Control{
-			ID: "audio-output:" + d.Name, Title: i18n.T("launcher-control-audio", i18n.Str("device", name)),
-			Subtitle: i18n.T("launcher-control-audio-subtitle"), Keywords: "sound speaker headphones output device",
+			ID: "audio-output:" + d.Name, Title: shelllocale.T("launcher-control-audio", i18n.Str("device", name)),
+			Subtitle: shelllocale.T("launcher-control-audio-subtitle"), Keywords: "sound speaker headphones output device",
 			Icon: symbolic.Volume2, Effect: search.RunNow(func(ctx context.Context) error { return s.audio.SetDefault(ctx, key) }),
 		})
 	}
@@ -206,17 +207,17 @@ func (s controlSources) recorderControls() []search.Control {
 	var out []search.Control
 	if snap.Active {
 		out = append(out, search.Control{
-			ID: "record", Title: i18n.T("launcher-control-record-stop"), Keywords: "screen capture video", Icon: symbolic.Square,
+			ID: "record", Title: shelllocale.T("launcher-control-record-stop"), Keywords: "screen capture video", Icon: symbolic.Square,
 			Effect: noErr(s.recorder.Stop),
 		})
 	} else {
 		out = append(out, search.Control{
-			ID: "record", Title: i18n.T("launcher-control-record-start"), Keywords: "screen capture video", Icon: symbolic.Video,
+			ID: "record", Title: shelllocale.T("launcher-control-record-start"), Keywords: "screen capture video", Icon: symbolic.Video,
 			Effect: search.RunOnceClosed(s.recorder.Start),
 		})
 		with := func(id, titleKey, keywords, icon string, extras recorder.Extras) search.Control {
 			return search.Control{
-				ID: id, Title: i18n.T(titleKey), Keywords: "screen capture video " + keywords, Icon: icon,
+				ID: id, Title: shelllocale.T(titleKey), Keywords: "screen capture video " + keywords, Icon: icon,
 				Effect: search.RunOnceClosed(func() { s.recorder.StartWith(extras) }),
 			}
 		}
@@ -229,7 +230,7 @@ func (s controlSources) recorderControls() []search.Control {
 	}
 	if snap.Replay == recorder.ReplayArmed {
 		out = append(out, search.Control{
-			ID: "replay-save", Title: i18n.T("launcher-control-replay-save"), Keywords: "instant replay clip save capture video", Icon: symbolic.History,
+			ID: "replay-save", Title: shelllocale.T("launcher-control-replay-save"), Keywords: "instant replay clip save capture video", Icon: symbolic.History,
 			Effect: search.RunNow(func(context.Context) error {
 				_, err := s.recorder.SaveReplay()
 				return err
@@ -257,7 +258,7 @@ func (s controlSources) mediaControls(context.Context) []search.Control {
 	bus := player.BusName
 	row := func(id, titleKey, keywords, icon string, do func(context.Context, string) error) search.Control {
 		return search.Control{
-			ID: "media-" + id, Title: i18n.T(titleKey), Subtitle: subtitle, Keywords: "media music song " + keywords, Icon: icon,
+			ID: "media-" + id, Title: shelllocale.T(titleKey), Subtitle: subtitle, Keywords: "media music song " + keywords, Icon: icon,
 			Effect: search.RunNow(func(ctx context.Context) error { return do(ctx, bus) }),
 		}
 	}
@@ -285,7 +286,7 @@ func (s controlSources) captureControls(context.Context) []search.Control {
 	if s.screenshot != nil {
 		shot := func(id, titleKey, icon string, mode config.ScreenshotMode) search.Control {
 			return search.Control{
-				ID: "screenshot-" + id, Title: i18n.T(titleKey), Keywords: "capture screen grab print", Icon: icon,
+				ID: "screenshot-" + id, Title: shelllocale.T(titleKey), Keywords: "capture screen grab print", Icon: icon,
 				Effect: search.RunOnceClosed(func() { s.screenshot(mode, "") }),
 			}
 		}
@@ -297,10 +298,10 @@ func (s controlSources) captureControls(context.Context) []search.Control {
 	}
 	if s.readScreen != nil {
 		out = append(out, search.Control{
-			ID: "screenshot-text", Title: i18n.T("launcher-control-screenshot-text"), Keywords: "ocr copy text recognize capture screen", Icon: symbolic.ScanText,
+			ID: "screenshot-text", Title: shelllocale.T("launcher-control-screenshot-text"), Keywords: "ocr copy text recognize capture screen", Icon: symbolic.ScanText,
 			Effect: search.RunOnceClosed(func() { s.readScreen(config.ScreenReadText) }),
 		}, search.Control{
-			ID: "screenshot-qr", Title: i18n.T("launcher-control-screenshot-qr"), Keywords: "qr code scan barcode capture screen", Icon: symbolic.ScanQRCode,
+			ID: "screenshot-qr", Title: shelllocale.T("launcher-control-screenshot-qr"), Keywords: "qr code scan barcode capture screen", Icon: symbolic.ScanQRCode,
 			Effect: search.RunOnceClosed(func() { s.readScreen(config.ScreenReadQR) }),
 		})
 	}
@@ -309,7 +310,7 @@ func (s controlSources) captureControls(context.Context) []search.Control {
 	}
 	if s.pickColor != nil {
 		out = append(out, search.Control{
-			ID: "pick-color", Title: i18n.T("launcher-control-pick-color"), Keywords: "eyedropper hex rgb", Icon: symbolic.Palette,
+			ID: "pick-color", Title: shelllocale.T("launcher-control-pick-color"), Keywords: "eyedropper hex rgb", Icon: symbolic.Palette,
 			Effect: search.RunOnceClosed(s.pickColor),
 		})
 	}

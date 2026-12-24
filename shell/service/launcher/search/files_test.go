@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/fileindex/fileindextest"
@@ -335,10 +336,10 @@ func TestAFileRevealsInFilesAndOpensWithAnAppOfItsType(t *testing.T) {
 	f := &fileActionsEnv{apps: []string{"Editor", "Viewer"}}
 	files := NewFiles(f.env(), FilesConfig{})
 	row := Entry{Data: &fileData{path: path}}
-	if o := actionTitled(t, files.Actions(row), i18n.T("launcher-action-reveal")).Run(context.Background()); o != (Close{}) || !slices.Equal(f.shown, []string{path}) {
+	if o := actionTitled(t, files.Actions(row), shelllocale.T("launcher-action-reveal")).Run(context.Background()); o != (Close{}) || !slices.Equal(f.shown, []string{path}) {
 		t.Fatalf("reveal: %#v, showed %q", o, f.shown)
 	}
-	push, ok := actionTitled(t, files.Actions(row), i18n.T("launcher-action-open-with")).Run(context.Background()).(Push)
+	push, ok := actionTitled(t, files.Actions(row), shelllocale.T("launcher-action-open-with")).Run(context.Background()).(Push)
 	if !ok {
 		t.Fatal("Open With pushed no level")
 	}
@@ -349,7 +350,7 @@ func TestAFileRevealsInFilesAndOpensWithAnAppOfItsType(t *testing.T) {
 	if o := push.Level.Providers[0].Actions(apps[1])[0].Run(context.Background()); o != (Close{}) || !slices.Equal(f.opened, []string{"Viewer " + path}) {
 		t.Errorf("open with Viewer: %#v, opened %q", o, f.opened)
 	}
-	if titles := actionTitles(files.Actions(Entry{Data: &fileData{path: filepath.Dir(path), dir: true}})); slices.Contains(titles, i18n.T("launcher-action-open-with")) {
+	if titles := actionTitles(files.Actions(Entry{Data: &fileData{path: filepath.Dir(path), dir: true}})); slices.Contains(titles, shelllocale.T("launcher-action-open-with")) {
 		t.Errorf("a folder offers Open With: %q", titles)
 	}
 }
@@ -362,14 +363,14 @@ func TestAFileGoneOrOpenedByNoAppSaysSo(t *testing.T) {
 	f := &fileActionsEnv{}
 	files := NewFiles(f.env(), FilesConfig{})
 	row := Entry{Data: &fileData{path: path}}
-	if o, ok := actionTitled(t, files.Actions(row), i18n.T("launcher-action-open-with")).Run(context.Background()).(Stay); !ok || o.Message != i18n.T("launcher-open-with-none", i18n.Str("name", "plan.md")) {
+	if o, ok := actionTitled(t, files.Actions(row), shelllocale.T("launcher-action-open-with")).Run(context.Background()).(Stay); !ok || o.Message != shelllocale.T("launcher-open-with-none", i18n.Str("name", "plan.md")) {
 		t.Errorf("no app = %#v", o)
 	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	gone := i18n.T("launcher-path-gone", i18n.Str("path", path))
-	for _, title := range []string{i18n.T("launcher-action-reveal"), i18n.T("launcher-action-open-with")} {
+	gone := shelllocale.T("launcher-path-gone", i18n.Str("path", path))
+	for _, title := range []string{shelllocale.T("launcher-action-reveal"), shelllocale.T("launcher-action-open-with")} {
 		if o, ok := actionTitled(t, files.Actions(row), title).Run(context.Background()).(Failed); !ok || o.Summary != gone {
 			t.Errorf("%s on a deleted file = %#v", title, o)
 		}
@@ -377,7 +378,7 @@ func TestAFileGoneOrOpenedByNoAppSaysSo(t *testing.T) {
 	if len(f.shown) != 0 {
 		t.Errorf("revealed a deleted file: %q", f.shown)
 	}
-	if titles := actionTitles(NewFiles(Env{}, FilesConfig{}).Actions(row)); slices.Contains(titles, i18n.T("launcher-action-reveal")) || slices.Contains(titles, i18n.T("launcher-action-open-with")) {
+	if titles := actionTitles(NewFiles(Env{}, FilesConfig{}).Actions(row)); slices.Contains(titles, shelllocale.T("launcher-action-reveal")) || slices.Contains(titles, shelllocale.T("launcher-action-open-with")) {
 		t.Errorf("without a file manager or an app index the actions are %q", titles)
 	}
 }

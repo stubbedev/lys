@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/menutest"
@@ -29,7 +29,7 @@ func TestMediaPlayerContextMenu(t *testing.T) {
 			t.Errorf("a player refusing control offers %q", labelOf(w))
 		}
 	}
-	if !menutest.Entry(t, refused, i18n.T("dropdown-media-sources")).Enabled() {
+	if !menutest.Entry(t, refused, shelllocale.T("dropdown-media-sources")).Enabled() {
 		t.Error("the sources entry is disabled")
 	}
 
@@ -41,7 +41,7 @@ func TestMediaPlayerContextMenu(t *testing.T) {
 		v.refresh()
 		items = menutest.RightClick(t, v, v.title, size)
 	})
-	next := i18n.T("dropdown-media-next")
+	next := shelllocale.T("dropdown-media-next")
 	doOnLoopOf(ctx, func() { menutest.Choose(t, items, next) })
 	assertCallsOnlyTo(t, source, []string{"next " + controllable.BusName})
 }
@@ -59,7 +59,7 @@ func TestAMediaSourceRowOpensAMenuThatControlsIt(t *testing.T) {
 	menu := func(target widget.Boundser) []widget.MenuItem {
 		return onHeadlessLoop(ctx.loop, func() []widget.MenuItem { return menutest.RightClick(t, v, target, size) })
 	}
-	label := i18n.T("dropdown-media-control-source")
+	label := shelllocale.T("dropdown-media-control-source")
 	rows := treetest.WithClass(v.sources, "media-source-option")
 	for i, want := range []bool{true, false} {
 		items := menu(rows[i].(widget.Boundser))

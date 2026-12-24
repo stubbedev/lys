@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/secrets/vault"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -46,11 +46,11 @@ func TestEveryBitwardenButtonHasATooltip(t *testing.T) {
 		}
 	}
 	doOnLoopOf(view.ctx, view.toggleAPIKey)
-	if tip := onHeadlessLoop(view.ctx.loop, view.apiBtn.TooltipText); tip != i18n.T("dropdown-bitwarden-use-password-tooltip") {
+	if tip := onHeadlessLoop(view.ctx.loop, view.apiBtn.TooltipText); tip != shelllocale.T("dropdown-bitwarden-use-password-tooltip") {
 		t.Errorf("the login switch in API key mode says %q", tip)
 	}
 	doOnLoopOf(view.ctx, view.toggleAPIKey)
-	if tip := onHeadlessLoop(view.ctx.loop, view.apiBtn.TooltipText); tip != i18n.T("dropdown-bitwarden-use-api-key-tooltip") {
+	if tip := onHeadlessLoop(view.ctx.loop, view.apiBtn.TooltipText); tip != shelllocale.T("dropdown-bitwarden-use-api-key-tooltip") {
 		t.Errorf("the login switch in password mode says %q", tip)
 	}
 

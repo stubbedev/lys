@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/lib/render"
@@ -89,8 +89,8 @@ func (g *emojiGrid) build(cfg *config.Config) {
 	cell := px(emojiCell)
 	g.glyphPx = math.Round(emojiGlyphPx * float64(cfg.Styling.Scale))
 	g.chrome = launcherview.NewChrome(g.s.d.Font, g.s.d.Variants, cfg, g.filter)
-	g.chrome.Entry.SetPlaceholder(i18n.T("launcher-placeholder-filter"))
-	g.chrome.SetChip(i18n.T("launcher-picker-emoji"))
+	g.chrome.Entry.SetPlaceholder(shelllocale.T("launcher-placeholder-filter"))
+	g.chrome.SetChip(shelllocale.T("launcher-picker-emoji"))
 	g.grid = widget.NewGridView(emojiModel{g}, cell, cell)
 	g.grid.SetMinColumns(emojiColumns)
 	g.grid.SetMaxColumns(emojiColumns)
@@ -99,8 +99,8 @@ func (g *emojiGrid) build(cfg *config.Config) {
 	g.grid.OnSelect = g.selected
 	g.grid.OnActivate = func(int) { g.typeSelected() }
 	g.chrome.ShowHints(
-		launcherview.FooterHint{Key: "Enter", Does: i18n.T("launcher-action-type")},
-		launcherview.FooterHint{Key: "Ctrl+Enter", Does: i18n.T("launcher-action-copy")},
+		launcherview.FooterHint{Key: "Enter", Does: shelllocale.T("launcher-action-type")},
+		launcherview.FooterHint{Key: "Ctrl+Enter", Does: shelllocale.T("launcher-action-copy")},
 		launcherview.CloseHint())
 	g.chrome.Footer.SetVisible(true)
 	content := widget.NewBox(widget.Column, 0, 0)
@@ -136,9 +136,9 @@ func (g *emojiGrid) filter(text string) {
 	g.grid.Reset()
 	switch {
 	case len(g.emojis) == 0:
-		g.chrome.SetMessage(i18n.T("launcher-emoji-none"))
+		g.chrome.SetMessage(shelllocale.T("launcher-emoji-none"))
 	case len(g.shown) == 0:
-		g.chrome.SetMessage(i18n.T("launcher-emoji-no-match"))
+		g.chrome.SetMessage(shelllocale.T("launcher-emoji-no-match"))
 	default:
 		g.chrome.SetMessage("")
 	}

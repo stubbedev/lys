@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -215,8 +216,8 @@ func TestAMessageShowsAsLysMailMadeItWithItsAttachmentsAndActionsAndStaysUnread(
 		t.Fatalf("attachments offer %q, want the attachment and its Open", got)
 	}
 	want := []string{
-		i18n.T("quick-look-mail-reply"), i18n.T("quick-look-mail-reply-all"), i18n.T("quick-look-mail-forward"), i18n.T("mail-archive"),
-		i18n.T("quick-look-mail-trash"), i18n.T("quick-look-mail-mark-read"), i18n.T("mail-open"),
+		shelllocale.T("quick-look-mail-reply"), shelllocale.T("quick-look-mail-reply-all"), shelllocale.T("quick-look-mail-forward"), shelllocale.T("mail-archive"),
+		shelllocale.T("quick-look-mail-trash"), shelllocale.T("quick-look-mail-mark-read"), shelllocale.T("mail-open"),
 	}
 	if got := names(m.q.mail.bar); !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
@@ -241,7 +242,7 @@ func TestAMessageMarkedReadOnlyWhenTheUserOptedIn(t *testing.T) {
 	m.openMessage(Message{ID: 7, Subject: "Lunch"})
 	m.settle("the message marked read", func() bool { return slices.Contains(m.mail.called(), "read [7] true") })
 	m.settle("the action offering unread", func() bool {
-		return slices.Contains(names(m.q.mail.bar), i18n.T("quick-look-mail-mark-unread"))
+		return slices.Contains(names(m.q.mail.bar), shelllocale.T("quick-look-mail-mark-unread"))
 	})
 }
 
@@ -275,7 +276,7 @@ func TestAFileIsSentByMailAsItsPath(t *testing.T) {
 	m := newMailHarness(t, true)
 	path := m.text()
 	m.open(path)
-	press(t, m.q.mail.bar, i18n.T("quick-look-mail-send"))
+	press(t, m.q.mail.bar, shelllocale.T("quick-look-mail-send"))
 	m.settle("the file composed", func() bool { return slices.Contains(m.mail.called(), fmt.Sprintf("compose [] [%s] ", path)) })
 }
 
@@ -283,7 +284,7 @@ func TestAnAttachmentShowsInPlaceAndEscapeGoesBackToTheMessage(t *testing.T) {
 	m := newMailHarness(t, true)
 	w := m.openMessage(Message{ID: 7, Subject: "Lunch"})
 	message := m.q.view.Path()
-	press(t, m.q.mail.files, i18n.T("preview-attachment-show", i18n.Str("name", "data.bin ("+i18n.Shell().ByteSize(4)+")")))
+	press(t, m.q.mail.files, shelllocale.T("preview-attachment-show", i18n.Str("name", "data.bin ("+shelllocale.Desktop().ByteSize(4)+")")))
 	m.settle("the attachment shown", func() bool {
 		return filepath.Base(m.q.view.Path()) == "data.bin" && m.q.view.Renderer() != preview.Loading
 	})
@@ -309,9 +310,9 @@ func TestAnAttachmentShowsInPlaceAndEscapeGoesBackToTheMessage(t *testing.T) {
 func TestArchivingStepsOnAndTheToastUndoesIt(t *testing.T) {
 	m := newMailHarness(t, true)
 	m.openMessage(Message{ID: 7, Subject: "Lunch"})
-	press(t, m.q.mail.bar, i18n.T("mail-archive"))
+	press(t, m.q.mail.bar, shelllocale.T("mail-archive"))
 	m.settle("the archive's toast", func() bool { return len(m.toasts) == 1 })
-	if !slices.Contains(m.mail.called(), "move [7] archive") || m.toasts[0].text != i18n.T("quick-look-mail-archived") || m.toasts[0].undo == nil {
+	if !slices.Contains(m.mail.called(), "move [7] archive") || m.toasts[0].text != shelllocale.T("quick-look-mail-archived") || m.toasts[0].undo == nil {
 		t.Fatalf("archived: calls %q, toasts %+v", m.mail.called(), m.toasts)
 	}
 	if !slices.Equal(m.arrows, []xkb.Keysym{xkb.KeyDown}) {
@@ -325,11 +326,11 @@ func TestRepliesGoToTheClientWithTheTokenAndAClientMissingIsToasted(t *testing.T
 	m := newMailHarness(t, true)
 	m.q.d.Mail.Token = func(then func(string)) { then("tok") }
 	m.openMessage(Message{ID: 7, Subject: "Lunch"})
-	press(t, m.q.mail.bar, i18n.T("quick-look-mail-reply-all"))
+	press(t, m.q.mail.bar, shelllocale.T("quick-look-mail-reply-all"))
 	m.settle("the reply", func() bool { return slices.Contains(m.mail.called(), "ReplyAll 7 tok") })
-	press(t, m.q.mail.bar, i18n.T("mail-open"))
+	press(t, m.q.mail.bar, shelllocale.T("mail-open"))
 	m.settle("the client missing toasted", func() bool {
-		return len(m.toasts) == 1 && m.toasts[0].text == i18n.T("dropdown-mail-client-missing") && m.toasts[0].undo == nil
+		return len(m.toasts) == 1 && m.toasts[0].text == shelllocale.T("dropdown-mail-client-missing") && m.toasts[0].undo == nil
 	})
 }
 
@@ -369,13 +370,13 @@ func TestAnAttachmentIsSavedWhereTheUserChoseAndSaid(t *testing.T) {
 		chosen(dest)
 	}
 	m.openMessage(Message{ID: 7, Subject: "Lunch"})
-	save := i18n.T("quick-look-mail-attachment-save", i18n.Str("name", "data.bin"))
+	save := shelllocale.T("quick-look-mail-attachment-save", i18n.Str("name", "data.bin"))
 	press(t, m.q.mail.files, save)
 	m.settle("the saved toast", func() bool { return len(m.toasts) == 1 })
 	if !slices.Equal(asked, []string{save + "|data.bin"}) {
 		t.Fatalf("asked %q, want the attachment's name", asked)
 	}
-	if want := i18n.T("quick-look-mail-attachment-saved", i18n.Str("name", "kept.bin")); m.toasts[0].text != want {
+	if want := shelllocale.T("quick-look-mail-attachment-saved", i18n.Str("name", "kept.bin")); m.toasts[0].text != want {
 		t.Fatalf("toasted %q, want %q", m.toasts[0].text, want)
 	}
 	got, err := os.ReadFile(dest)
@@ -399,7 +400,7 @@ func TestAnAttachmentNotSavedIsToastedAndACancelFetchesNothing(t *testing.T) {
 		}
 	}
 	m.openMessage(Message{ID: 7, Subject: "Lunch"})
-	save := i18n.T("quick-look-mail-attachment-save", i18n.Str("name", "data.bin"))
+	save := shelllocale.T("quick-look-mail-attachment-save", i18n.Str("name", "data.bin"))
 	press(t, m.q.mail.files, save)
 	m.work.Wait()
 	m.pump()
@@ -409,7 +410,7 @@ func TestAnAttachmentNotSavedIsToastedAndACancelFetchesNothing(t *testing.T) {
 	cancel = false
 	press(t, m.q.mail.files, save)
 	m.settle("the failure toasted", func() bool { return len(m.toasts) == 1 })
-	if m.toasts[0].text != i18n.T("quick-look-mail-attachment-not-saved") {
+	if m.toasts[0].text != shelllocale.T("quick-look-mail-attachment-not-saved") {
 		t.Fatalf("toasted %q", m.toasts[0].text)
 	}
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {
@@ -420,7 +421,7 @@ func TestAnAttachmentNotSavedIsToastedAndACancelFetchesNothing(t *testing.T) {
 func TestWithoutAHostSaveNoAttachmentOffersSave(t *testing.T) {
 	m := newMailHarness(t, true)
 	m.openMessage(Message{ID: 7, Subject: "Lunch"})
-	if slices.Contains(names(m.q.mail.files), i18n.T("quick-look-mail-attachment-save", i18n.Str("name", "data.bin"))) {
+	if slices.Contains(names(m.q.mail.files), shelllocale.T("quick-look-mail-attachment-save", i18n.Str("name", "data.bin"))) {
 		t.Fatalf("attachments offer %q without SaveAs", names(m.q.mail.files))
 	}
 }
@@ -433,7 +434,7 @@ func TestTheWindowMakesRoomForTheMailRowsSoAPictureShowsAtItsSize(t *testing.T) 
 	}
 	m.mail.attachment, m.mail.attachmentData = "photo.png", data
 	w := m.openMessage(Message{ID: 7, Subject: "Lunch"})
-	press(t, m.q.mail.files, i18n.T("preview-attachment-show", i18n.Str("name", "photo.png ("+i18n.Shell().ByteSize(uint64(len(data)))+")")))
+	press(t, m.q.mail.files, shelllocale.T("preview-attachment-show", i18n.Str("name", "photo.png ("+shelllocale.Desktop().ByteSize(uint64(len(data)))+")")))
 	m.settle("the picture shown in the message's place", func() bool {
 		return filepath.Base(m.q.view.Path()) == "photo.png" && m.q.view.Renderer() == preview.Image
 	})
@@ -479,10 +480,10 @@ func TestAMessageFileLysMailHoldsOffersReplyAndForward(t *testing.T) {
 	held := m.write("held.eml", []byte("From: grace@navy.example\r\nMessage-ID:\r\n <held@x>\r\nSubject: Hi\r\n\r\nMessage-ID: <body@x>\r\n"))
 	m.open(held)
 	m.settle("the answers offered", func() bool { return len(names(m.q.mail.bar)) == 3 })
-	if got, want := names(m.q.mail.bar), []string{i18n.T("quick-look-mail-send"), i18n.T("quick-look-mail-reply"), i18n.T("quick-look-mail-forward")}; !slices.Equal(got, want) {
+	if got, want := names(m.q.mail.bar), []string{shelllocale.T("quick-look-mail-send"), shelllocale.T("quick-look-mail-reply"), shelllocale.T("quick-look-mail-forward")}; !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
-	press(t, m.q.mail.bar, i18n.T("quick-look-mail-forward"))
+	press(t, m.q.mail.bar, shelllocale.T("quick-look-mail-forward"))
 	m.settle("the forward", func() bool { return slices.Contains(m.mail.called(), "Forward 7 tok") })
 	m.q.Close()
 	for _, f := range []struct{ name, data, lookup string }{
@@ -494,7 +495,7 @@ func TestAMessageFileLysMailHoldsOffersReplyAndForward(t *testing.T) {
 		if f.lookup != "" {
 			m.settle("the lookup", func() bool { return slices.Contains(m.mail.called(), f.lookup) })
 		}
-		if got := names(m.q.mail.bar); !slices.Equal(got, []string{i18n.T("quick-look-mail-send")}) {
+		if got := names(m.q.mail.bar); !slices.Equal(got, []string{shelllocale.T("quick-look-mail-send")}) {
 			t.Fatalf("%s: actions %q", f.name, got)
 		}
 		m.q.Close()

@@ -7,7 +7,7 @@ package eaptext
 import (
 	"errors"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
 )
 
@@ -16,19 +16,19 @@ import (
 func Problem(err error) string {
 	switch {
 	case errors.Is(err, network.ErrEAPIdentityEmpty):
-		return i18n.T("dropdown-network-enterprise-error-identity")
+		return shelllocale.T("dropdown-network-enterprise-error-identity")
 	case errors.Is(err, network.ErrEAPPasswordEmpty):
-		return i18n.T("dropdown-network-enterprise-error-password")
+		return shelllocale.T("dropdown-network-enterprise-error-password")
 	case errors.Is(err, network.ErrEAPServerUnchecked):
-		return i18n.T("dropdown-network-enterprise-error-server")
+		return shelllocale.T("dropdown-network-enterprise-error-server")
 	case errors.Is(err, network.ErrEAPDomainInvalid):
-		return i18n.T("dropdown-network-enterprise-error-domain")
+		return shelllocale.T("dropdown-network-enterprise-error-domain")
 	case errors.Is(err, network.ErrEAPPathNotAbsolute), errors.Is(err, network.ErrEAPPathInvalid):
-		return i18n.T("dropdown-network-enterprise-error-path")
+		return shelllocale.T("dropdown-network-enterprise-error-path")
 	case errors.Is(err, network.ErrEAPClientCertMissing):
-		return i18n.T("dropdown-network-enterprise-error-client-cert")
+		return shelllocale.T("dropdown-network-enterprise-error-client-cert")
 	case errors.Is(err, network.ErrEAPPrivateKeyMissing):
-		return i18n.T("dropdown-network-enterprise-error-private-key")
+		return shelllocale.T("dropdown-network-enterprise-error-private-key")
 	}
 	return err.Error()
 }

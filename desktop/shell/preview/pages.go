@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/pagetext"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -120,7 +121,7 @@ func newPageIndicator(font render.Font) *widget.Label {
 // pageOf is what a page indicator says of the page labelled label of
 // pages.
 func pageOf(label string, pages int) string {
-	return i18n.T("preview-page-of", i18n.Str("page", label), i18n.Int("pages", int64(pages)))
+	return shelllocale.T("preview-page-of", i18n.Str("page", label), i18n.Int("pages", int64(pages)))
 }
 
 // show shows d's pages fitted into box: as wide as the box lets the
@@ -528,7 +529,7 @@ func (p *pages) linkLabel(l dochelper.Link) string {
 	if l.Page < 0 {
 		return l.URI
 	}
-	return i18n.T("preview-link-page", i18n.Str("page", p.doc.info.Label(l.Page)))
+	return shelllocale.T("preview-link-page", i18n.Str("page", p.doc.info.Label(l.Page)))
 }
 
 // pageSlot shows one page: its pixels once drawn, paper until then,

@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/automount"
@@ -34,7 +35,7 @@ func (s *shellStart) openVolume(dir string) {
 	s.application.Invoke(func() {
 		s.application.OpenPath(dir, func(err error) {
 			if err != nil {
-				toastFailure(s.ctx.Toast, "automount", i18n.T("volume-open-failed", i18n.Str("path", dir)), err)
+				toastFailure(s.ctx.Toast, "automount", shelllocale.T("volume-open-failed", i18n.Str("path", dir)), err)
 			}
 		})
 	})

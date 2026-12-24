@@ -9,7 +9,7 @@ import (
 	"testing"
 	"weak"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -186,7 +186,7 @@ func TestSaveWaitsForTheWriteAndAFailureKeepsTheEditorOpen(t *testing.T) {
 
 	apptest.On(a, func() bool { s.done(errors.New("cannot save x.png: disk full")); return true })
 	apptest.Never(t, "a failed write closed the editor", h.closed)
-	if got := apptest.On(a, func() string { return h.e.status.Text() }); got != i18n.T("screenshot-editor-not-saved") {
+	if got := apptest.On(a, func() string { return h.e.status.Text() }); got != shelllocale.T("screenshot-editor-not-saved") {
 		t.Fatalf("the editor shows %q after a failed write, want the summary without the error", got)
 	}
 

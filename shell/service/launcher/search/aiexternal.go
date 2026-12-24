@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
@@ -428,7 +428,7 @@ func (s *externalChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 				}
 				content := toolOutputForDisplay(call, ev.Content)
 				if status == aiToolStatusFail && strings.TrimSpace(content) == "" {
-					content = i18n.T("launcher-ai-tool-failed")
+					content = shelllocale.T("launcher-ai-tool-failed")
 				}
 				steps[idx].Status = status
 				steps[idx].Content = content

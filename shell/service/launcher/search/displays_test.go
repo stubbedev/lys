@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -106,21 +107,21 @@ func TestEachDisplayIsARowWithItsModeAndScale(t *testing.T) {
 	if got, want := entryTitles(rows), []string{"Dell U2720Q", "Projector", "Laptop"}; !slices.Equal(got, want) {
 		t.Fatalf("rows %q, want %q", got, want)
 	}
-	mode := i18n.T("launcher-display-mode", i18n.Int("width", 2560), i18n.Int("height", 1440), i18n.Int("hz", 60))
-	if want := "DP-1 · " + mode + " · " + i18n.T("launcher-display-scale", i18n.Int("percent", 150)) + " · " + i18n.T("launcher-display-primary"); rows[0].Subtitle != want {
+	mode := shelllocale.T("launcher-display-mode", i18n.Int("width", 2560), i18n.Int("height", 1440), i18n.Int("hz", 60))
+	if want := "DP-1 · " + mode + " · " + shelllocale.T("launcher-display-scale", i18n.Int("percent", 150)) + " · " + shelllocale.T("launcher-display-primary"); rows[0].Subtitle != want {
 		t.Errorf("the lit display says %q, want %q", rows[0].Subtitle, want)
 	}
-	if want := "HDMI-A-1 · " + i18n.T("launcher-display-off"); rows[1].Subtitle != want {
+	if want := "HDMI-A-1 · " + shelllocale.T("launcher-display-off"); rows[1].Subtitle != want {
 		t.Errorf("the display off says %q, want %q", rows[1].Subtitle, want)
 	}
-	if want := "eDP-1 · " + i18n.T("launcher-display-mirrors", i18n.Str("output", "DP-1")); rows[2].Subtitle != want {
+	if want := "eDP-1 · " + shelllocale.T("launcher-display-mirrors", i18n.Str("output", "DP-1")); rows[2].Subtitle != want {
 		t.Errorf("the mirror says %q, want %q", rows[2].Subtitle, want)
 	}
 }
 
 func TestADisplaysActionsFollowWhatItIsAndWhatTheCompositorHas(t *testing.T) {
-	scale, rotate, off := i18n.T("launcher-action-display-scale"), i18n.T("launcher-action-display-rotate"), i18n.T("launcher-action-turn-off-display")
-	mirror, primary := i18n.T("launcher-action-display-mirror"), i18n.T("launcher-action-make-primary")
+	scale, rotate, off := shelllocale.T("launcher-action-display-scale"), shelllocale.T("launcher-action-display-rotate"), shelllocale.T("launcher-action-turn-off-display")
+	mirror, primary := shelllocale.T("launcher-action-display-mirror"), shelllocale.T("launcher-action-make-primary")
 	lit := twoDisplays()
 	lit.Heads[1].Enabled, lit.Heads[1].Current = true, 0
 	for _, tc := range []struct {
@@ -133,8 +134,8 @@ func TestADisplaysActionsFollowWhatItIsAndWhatTheCompositorHas(t *testing.T) {
 		{"lit, on lys-wm, not primary", onLysWM(lit), "Projector", []string{scale, rotate, mirror, primary, off}},
 		{"lit, elsewhere", lit, "Projector", []string{scale, rotate, off}},
 		{"the only one lit, on lys-wm", onLysWM(twoDisplays()), "Dell U2720Q", []string{scale, rotate, off}},
-		{"off", twoDisplays(), "Projector", []string{i18n.T("launcher-action-turn-on-display")}},
-		{"a mirror", onLysWM(twoDisplays()), "Laptop", []string{i18n.T("launcher-action-stop-mirroring")}},
+		{"off", twoDisplays(), "Projector", []string{shelllocale.T("launcher-action-turn-on-display")}},
+		{"a mirror", onLysWM(twoDisplays()), "Laptop", []string{shelllocale.T("launcher-action-stop-mirroring")}},
 	} {
 		d, _ := newTestDisplays(&fakeDisplays{view: tc.view})
 		if got := actionTitles(d.Actions(entryTitled(t, loaded(t, d), tc.row))); !slices.Equal(got, tc.want) {
@@ -149,10 +150,10 @@ func TestAHeadLysWMSaysMirrorsIsThatMirror(t *testing.T) {
 	v.Outputs = []wmipc.Output{{Name: "DP-1", Primary: true}, {Name: "HDMI-A-1", MirrorOf: "DP-1"}}
 	d, _ := newTestDisplays(&fakeDisplays{view: v})
 	rows := loaded(t, d)
-	if got := actionTitles(d.Actions(entryTitled(t, rows, "Projector"))); !slices.Equal(got, []string{i18n.T("launcher-action-stop-mirroring")}) {
+	if got := actionTitles(d.Actions(entryTitled(t, rows, "Projector"))); !slices.Equal(got, []string{shelllocale.T("launcher-action-stop-mirroring")}) {
 		t.Errorf("the mirroring head offers %q", got)
 	}
-	if got := actionTitles(d.Actions(entryTitled(t, rows, "Dell U2720Q"))); slices.Contains(got, i18n.T("launcher-action-display-mirror")) {
+	if got := actionTitles(d.Actions(entryTitled(t, rows, "Dell U2720Q"))); slices.Contains(got, shelllocale.T("launcher-action-display-mirror")) {
 		t.Errorf("the source offers to mirror its own mirror: %q", got)
 	}
 }
@@ -167,8 +168,8 @@ func TestDisplaysThatCannotBeReadOfferNothing(t *testing.T) {
 func TestAChangeLeavingNoDisplayLitIsRefusedWithASummary(t *testing.T) {
 	f := &fakeDisplays{view: twoDisplays()}
 	d, clock := newTestDisplays(f)
-	o, ok := runAction(t, d.Actions(entryTitled(t, loaded(t, d), "Dell U2720Q")), i18n.T("launcher-action-turn-off-display")).(Failed)
-	if !ok || !errors.Is(o.Err, wmipc.ErrNoOutputLit) || o.Summary != i18n.T("launcher-display-none-lit") {
+	o, ok := runAction(t, d.Actions(entryTitled(t, loaded(t, d), "Dell U2720Q")), shelllocale.T("launcher-action-turn-off-display")).(Failed)
+	if !ok || !errors.Is(o.Err, wmipc.ErrNoOutputLit) || o.Summary != shelllocale.T("launcher-display-none-lit") {
 		t.Fatalf("outcome %#v, want the refusal said in the launcher's words", o)
 	}
 	if len(f.appliedLayouts()) != 0 || clock.Armed() != 0 {
@@ -180,9 +181,9 @@ func TestAChangeLeavingNoDisplayLitIsRefusedWithASummary(t *testing.T) {
 	lit := twoDisplays()
 	lit.Heads[1].Enabled, lit.Heads[1].Current = true, 0
 	f.view = onLysWM(lit)
-	level := runAction(t, d.Actions(entryTitled(t, loaded(t, d), "Projector")), i18n.T("launcher-action-display-mirror")).(Push).Level
-	o, ok = runAction(t, level.Providers[0].Actions(level.Providers[0].(*fixedProvider).entries[0]), i18n.T("launcher-display-mirror-of", i18n.Str("output", "DP-1"))).(Failed)
-	if !ok || o.Summary != i18n.T("launcher-display-none-lit") {
+	level := runAction(t, d.Actions(entryTitled(t, loaded(t, d), "Projector")), shelllocale.T("launcher-action-display-mirror")).(Push).Level
+	o, ok = runAction(t, level.Providers[0].Actions(level.Providers[0].(*fixedProvider).entries[0]), shelllocale.T("launcher-display-mirror-of", i18n.Str("output", "DP-1"))).(Failed)
+	if !ok || o.Summary != shelllocale.T("launcher-display-none-lit") {
 		t.Errorf("lys-wm refusing a mirror: %#v", o)
 	}
 }
@@ -210,9 +211,9 @@ func countdownOf(t *testing.T, o Outcome) *displayCountdown {
 // scaledTo runs Scale… on DP-1 and picks percent's row.
 func scaledTo(t *testing.T, d *Displays, percent int64) Outcome {
 	t.Helper()
-	level := runAction(t, d.Actions(entryTitled(t, loaded(t, d), "Dell U2720Q")), i18n.T("launcher-action-display-scale")).(Push).Level
+	level := runAction(t, d.Actions(entryTitled(t, loaded(t, d), "Dell U2720Q")), shelllocale.T("launcher-action-display-scale")).(Push).Level
 	picker := level.Providers[0].(*fixedProvider)
-	row := entryTitled(t, picker.entries, i18n.T("launcher-display-scale", i18n.Int("percent", percent)))
+	row := entryTitled(t, picker.entries, shelllocale.T("launcher-display-scale", i18n.Int("percent", percent)))
 	return picker.Actions(row)[0].Run(context.Background())
 }
 
@@ -245,7 +246,7 @@ func TestAKeptChangeNeverReverts(t *testing.T) {
 	d, clock := newTestDisplays(f)
 	p := countdownOf(t, scaledTo(t, d, 200))
 	clock.Advance(3 * time.Second)
-	keep := p.Actions(entryTitled(t, p.rows(p.change.state()), i18n.T("launcher-action-keep-display")))
+	keep := p.Actions(entryTitled(t, p.rows(p.change.state()), shelllocale.T("launcher-action-keep-display")))
 	if o := keep[0].Run(context.Background()); o != (Return{}) {
 		t.Fatalf("Keep: %#v", o)
 	}
@@ -254,7 +255,7 @@ func TestAKeptChangeNeverReverts(t *testing.T) {
 		t.Fatalf("after keeping applied %+v with %d timers armed, want the change alone", got, clock.Armed())
 	}
 	o, ok := keep[0].Run(context.Background()).(Failed)
-	if !ok || !errors.Is(o.Err, errDisplayChangeEnded) || o.Summary != i18n.T("launcher-display-kept") {
+	if !ok || !errors.Is(o.Err, errDisplayChangeEnded) || o.Summary != shelllocale.T("launcher-display-kept") {
 		t.Errorf("Keep again: %#v", o)
 	}
 }
@@ -264,8 +265,8 @@ func TestRevertPutsTheChangeBackAtOnce(t *testing.T) {
 	lit.Heads[1].Enabled, lit.Heads[1].Current = true, 0
 	f := &fakeDisplays{view: onLysWM(lit)}
 	d, clock := newTestDisplays(f)
-	p := countdownOf(t, runAction(t, d.Actions(entryTitled(t, loaded(t, d), "Projector")), i18n.T("launcher-action-make-primary")))
-	revert := p.Actions(entryTitled(t, p.rows(p.change.state()), i18n.T("launcher-action-revert-display")))
+	p := countdownOf(t, runAction(t, d.Actions(entryTitled(t, loaded(t, d), "Projector")), shelllocale.T("launcher-action-make-primary")))
+	revert := p.Actions(entryTitled(t, p.rows(p.change.state()), shelllocale.T("launcher-action-revert-display")))
 	if o := revert[0].Run(context.Background()); o != (Return{}) {
 		t.Fatalf("Revert: %#v", o)
 	}
@@ -278,9 +279,9 @@ func TestOneChangeWaitsAtATime(t *testing.T) {
 	f := &fakeDisplays{view: twoDisplays()}
 	d, _ := newTestDisplays(f)
 	first := countdownOf(t, scaledTo(t, d, 200))
-	level := runAction(t, d.Actions(entryTitled(t, loaded(t, d), "Dell U2720Q")), i18n.T("launcher-action-display-rotate")).(Push).Level
+	level := runAction(t, d.Actions(entryTitled(t, loaded(t, d), "Dell U2720Q")), shelllocale.T("launcher-action-display-rotate")).(Push).Level
 	picker := level.Providers[0].(*fixedProvider)
-	second := countdownOf(t, picker.Actions(entryTitled(t, picker.entries, i18n.T("launcher-display-rotation-90")))[0].Run(context.Background()))
+	second := countdownOf(t, picker.Actions(entryTitled(t, picker.entries, shelllocale.T("launcher-display-rotation-90")))[0].Run(context.Background()))
 	if got := f.appliedLayouts(); len(got) != 1 {
 		t.Fatalf("applied %d layouts while one change waited, want only the first", len(got))
 	}
@@ -294,8 +295,8 @@ func TestADisplayGoneSaysSo(t *testing.T) {
 	d, _ := newTestDisplays(f)
 	row := entryTitled(t, loaded(t, d), "Projector")
 	f.view.Heads = f.view.Heads[:1]
-	o, ok := runAction(t, d.Actions(row), i18n.T("launcher-action-turn-on-display")).(Failed)
-	if !ok || !errors.Is(o.Err, errDisplayGone) || o.Summary != i18n.T("launcher-display-gone", i18n.Str("display", "Projector")) || len(f.appliedLayouts()) != 0 {
+	o, ok := runAction(t, d.Actions(row), shelllocale.T("launcher-action-turn-on-display")).(Failed)
+	if !ok || !errors.Is(o.Err, errDisplayGone) || o.Summary != shelllocale.T("launcher-display-gone", i18n.Str("display", "Projector")) || len(f.appliedLayouts()) != 0 {
 		t.Errorf("outcome %#v, applied %v", o, f.appliedLayouts())
 	}
 }
@@ -305,11 +306,11 @@ func TestAMirrorAskedOfADisplayTurnedOffSinceSaysSo(t *testing.T) {
 	lit.Heads[1].Enabled, lit.Heads[1].Current = true, 0
 	f := &fakeDisplays{view: onLysWM(lit)}
 	d, _ := newTestDisplays(f)
-	level := runAction(t, d.Actions(entryTitled(t, loaded(t, d), "Projector")), i18n.T("launcher-action-display-mirror")).(Push).Level
+	level := runAction(t, d.Actions(entryTitled(t, loaded(t, d), "Projector")), shelllocale.T("launcher-action-display-mirror")).(Push).Level
 	f.view = onLysWM(twoDisplays())
 	picker := level.Providers[0].(*fixedProvider)
 	o, ok := picker.Actions(picker.entries[0])[0].Run(context.Background()).(Failed)
-	if !ok || !errors.Is(o.Err, outputs.ErrOff) || o.Summary != i18n.T("launcher-display-now-off", i18n.Str("display", "Projector")) || len(f.roles) != 0 {
+	if !ok || !errors.Is(o.Err, outputs.ErrOff) || o.Summary != shelllocale.T("launcher-display-now-off", i18n.Str("display", "Projector")) || len(f.roles) != 0 {
 		t.Errorf("outcome %#v, asked %q", o, f.roles)
 	}
 }
@@ -325,7 +326,7 @@ func TestTheCountdownShowsEachSecondAndWhatItEndedAs(t *testing.T) {
 		p.Load(context.Background(), func(e []Entry) { rows <- e })
 	}()
 	reverts := func(seconds int64) string {
-		return i18n.T("launcher-display-reverts-in", i18n.Int("seconds", seconds))
+		return shelllocale.T("launcher-display-reverts-in", i18n.Int("seconds", seconds))
 	}
 	next := func(what string, holds func([]Entry) bool) {
 		t.Helper()
@@ -336,7 +337,7 @@ func TestTheCountdownShowsEachSecondAndWhatItEndedAs(t *testing.T) {
 	clock.Advance(time.Second)
 	next("at fourteen", func(e []Entry) bool { return len(e) == 2 && e[0].Subtitle == reverts(14) })
 	clock.Advance(outputs.RevertAfter)
-	next("saying it reverted", func(e []Entry) bool { return len(e) == 1 && e[0].Title == i18n.T("launcher-display-reverted") })
+	next("saying it reverted", func(e []Entry) bool { return len(e) == 1 && e[0].Title == shelllocale.T("launcher-display-reverted") })
 	waittest.For(t, done, "the countdown's load to end with the change")
 }
 

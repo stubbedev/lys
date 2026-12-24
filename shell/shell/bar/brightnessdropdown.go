@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
@@ -26,16 +27,16 @@ func friendlyDeviceName(raw string, kind brightness.Type) string {
 	lower := strings.ToLower(raw)
 	switch {
 	case strings.Contains(lower, "kbd") || strings.Contains(lower, "keyboard"):
-		return i18n.T("dropdown-brightness-device-keyboard")
+		return shelllocale.T("dropdown-brightness-device-keyboard")
 	case strings.HasPrefix(lower, "ddcci") || strings.Contains(lower, "ddc") || strings.Contains(lower, "i2c"):
-		return i18n.T("dropdown-brightness-device-external")
+		return shelllocale.T("dropdown-brightness-device-external")
 	case strings.Contains(lower, "backlight"),
 		strings.HasPrefix(lower, "intel_"),
 		strings.HasPrefix(lower, "amdgpu"),
 		strings.HasPrefix(lower, "acpi_video"),
 		strings.HasPrefix(lower, "nvidia"),
 		kind == brightness.TypeFirmware || kind == brightness.TypePlatform:
-		return i18n.T("dropdown-brightness-device-internal")
+		return shelllocale.T("dropdown-brightness-device-internal")
 	}
 	return prettifyIdentifier(raw)
 }
@@ -93,13 +94,13 @@ func brightnessDropdown(ctx ModuleContext) widget.Widget {
 	v.reads = newRefresher(ctx, v.life, v.read, v.apply)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "brightness-dropdown")
-	v.Append(dropdownHeader(font, brightnessDeviceIcon, i18n.T("dropdown-brightness-title")), false)
+	v.Append(dropdownHeader(font, brightnessDeviceIcon, shelllocale.T("dropdown-brightness-title")), false)
 	card, list := itemCard()
 	card.AddClass("brightness-devices")
 	v.list = list
 	v.list.Append(v.displays())
 	empty := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, brightnessDeviceIcon,
-		i18n.T("dropdown-brightness-empty-title"), i18n.T("dropdown-brightness-empty-description"))
+		shelllocale.T("dropdown-brightness-empty-title"), shelllocale.T("dropdown-brightness-empty-description"))
 	empty.AddClass("brightness-empty")
 	// The content holds the device list and the empty state. No
 	// scroll: the list shows bare and the panel grows.
@@ -210,10 +211,10 @@ func newBrightnessAutoCard(ctx ModuleContext, font render.Font, px float64, src 
 	card, group := itemCard()
 	card.AddClass("brightness-auto")
 	c.card = card
-	c.item = widget.NewItem(font, i18n.T("dropdown-brightness-auto-title"), "")
+	c.item = widget.NewItem(font, shelllocale.T("dropdown-brightness-auto-title"), "")
 	c.item.SetSmall(true)
 	c.item.SetMedia(widget.NewThemeIcon(brightnessAutoIcon, itemIconPx), widget.MediaTile)
-	c.resume = dropdownButton(widget.NewLabel(widget.TextFace{Font: font, Px: px}, i18n.T("dropdown-brightness-auto-resume"), 0), c.resumeAuto,
+	c.resume = dropdownButton(widget.NewLabel(widget.TextFace{Font: font, Px: px}, shelllocale.T("dropdown-brightness-auto-resume"), 0), c.resumeAuto,
 		"brightness-auto-resume", css.SuggestedAction, css.Small)
 	c.item.AddAction(c.resume)
 	group.Append(c.item)
@@ -228,7 +229,7 @@ func (c *brightnessAutoCard) apply(control brightness.Control) {
 	c.card.SetVisible(control != brightness.ControlManual)
 	c.resume.SetVisible(control == brightness.ControlPaused)
 	if words, ok := brightnessControlWords(control); ok {
-		c.item.SetDescription(i18n.T(words.card))
+		c.item.SetDescription(shelllocale.T(words.card))
 	}
 }
 

@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
@@ -85,11 +85,11 @@ func (a *AI) callTool(ctx context.Context, name string, args json.RawMessage) (s
 func toolStatusLabel(status string) string {
 	switch status {
 	case aiToolStatusRun:
-		return i18n.T("launcher-ai-tool-status-running")
+		return shelllocale.T("launcher-ai-tool-status-running")
 	case aiToolStatusOK:
-		return i18n.T("launcher-ai-tool-status-succeeded")
+		return shelllocale.T("launcher-ai-tool-status-succeeded")
 	case aiToolStatusFail:
-		return i18n.T("launcher-ai-tool-status-failed")
+		return shelllocale.T("launcher-ai-tool-status-failed")
 	default:
 		return status
 	}
@@ -102,7 +102,7 @@ func toolOutputForDisplay(call AIChatToolCall, text string) string {
 		if strings.TrimSpace(text) == "" {
 			return ""
 		}
-		return i18n.T("launcher-ai-tool-redacted")
+		return shelllocale.T("launcher-ai-tool-redacted")
 	}
 	return boundedText(text, aiToolOutputMax)
 }
@@ -112,21 +112,21 @@ func toolErrorDisplay(err error) string {
 		return ""
 	}
 	if failure, ok := errors.AsType[*mcp.ToolFailure](err); ok && failure.Outcome == mcp.OutcomeTimeout {
-		return i18n.T("launcher-ai-tool-confirm-timed-out")
+		return shelllocale.T("launcher-ai-tool-confirm-timed-out")
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return i18n.T("launcher-ai-tool-timed-out")
+		return shelllocale.T("launcher-ai-tool-timed-out")
 	}
 	if errors.Is(err, mcp.ErrUnconfirmed) {
-		return i18n.T("launcher-ai-tool-confirm-unavailable")
+		return shelllocale.T("launcher-ai-tool-confirm-unavailable")
 	}
 	if errors.Is(err, mcp.ErrUnknownTool) {
-		return i18n.T("launcher-ai-tool-unknown")
+		return shelllocale.T("launcher-ai-tool-unknown")
 	}
 	if failure, ok := errors.AsType[*mcp.ToolFailure](err); ok && failure.Outcome == mcp.OutcomeDenied {
-		return i18n.T("launcher-ai-tool-denied")
+		return shelllocale.T("launcher-ai-tool-denied")
 	}
-	return i18n.T("launcher-ai-tool-failed")
+	return shelllocale.T("launcher-ai-tool-failed")
 }
 
 func boundedText(text string, max int) string {
@@ -137,7 +137,7 @@ func boundedText(text string, max int) string {
 	for cut > 0 && !utf8.RuneStart(text[cut]) {
 		cut--
 	}
-	return text[:cut] + "\n" + i18n.T("launcher-ai-tool-truncated")
+	return text[:cut] + "\n" + shelllocale.T("launcher-ai-tool-truncated")
 }
 
 func cloneMessages(messages []AIChatMessage) []AIChatMessage {

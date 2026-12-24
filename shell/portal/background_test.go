@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/portalrequest"
@@ -135,8 +136,8 @@ func TestNotifyBackgroundAsksTheUser(t *testing.T) {
 	} {
 		done := notifyBackground(r)
 		call := waitNotify(t, d, i+1)
-		if call.appName != "org.app" || call.summary != i18n.T("portal-background-title", i18n.Str("app", "App")) || call.expire != 0 ||
-			!slices.Equal(call.actions, []string{"forbid", i18n.T("portal-background-forbid"), "allow", i18n.T("portal-allow"), "allow-once", i18n.T("portal-allow-once")}) || call.hints["desktop-entry"].Value() != "org.app" {
+		if call.appName != "org.app" || call.summary != shelllocale.T("portal-background-title", i18n.Str("app", "App")) || call.expire != 0 ||
+			!slices.Equal(call.actions, []string{"forbid", shelllocale.T("portal-background-forbid"), "allow", shelllocale.T("portal-allow"), "allow-once", shelllocale.T("portal-allow-once")}) || call.hints["desktop-entry"].Value() != "org.app" {
 			t.Errorf("Notify = %+v", call)
 		}
 		select {

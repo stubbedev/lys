@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -35,7 +36,7 @@ func wantNoTerminalNotice(t *testing.T, o Outcome, what string, ran *spawned) {
 	}
 	f, ok := o.(Failed)
 	_, noTerminal := errors.AsType[*terminal.NotFoundError](f.Err)
-	if !ok || !noTerminal || f.Summary != i18n.T("launcher-no-terminal", i18n.Str("what", what)) || strings.Contains(f.Summary, none.Error()) {
+	if !ok || !noTerminal || f.Summary != shelllocale.T("launcher-no-terminal", i18n.Str("what", what)) || strings.Contains(f.Summary, none.Error()) {
 		t.Errorf("outcome = %#v, want the panel kept open saying %s has no terminal to run in, the error apart", o, what)
 	}
 	if len(ran.argv) != 0 {
@@ -45,7 +46,7 @@ func wantNoTerminalNotice(t *testing.T, o Outcome, what string, ran *spawned) {
 
 func TestATerminalActionWithoutATerminalStaysAndSaysSo(t *testing.T) {
 	launchertest.OnlyOnPath(t, "tui")
-	inTerminal := i18n.T("launcher-action-run-in-terminal")
+	inTerminal := shelllocale.T("launcher-action-run-in-terminal")
 
 	ran := &spawned{}
 	shell := NewShell(ran.env())
@@ -60,11 +61,11 @@ func TestATerminalActionWithoutATerminalStaysAndSaysSo(t *testing.T) {
 		t.Fatal("the terminal app did not load")
 	}
 	apps := NewApps(ran.env(), nil, nil, FocusCheck{})
-	wantNoTerminalNotice(t, runAction(t, apps.Actions(Entry{Data: appData{app: &app}}), i18n.T("launcher-action-open")), "Tui", ran)
+	wantNoTerminalNotice(t, runAction(t, apps.Actions(Entry{Data: appData{app: &app}}), shelllocale.T("launcher-action-open")), "Tui", ran)
 
 	files := NewFiles(ran.env(), FilesConfig{})
 	dir := t.TempDir()
-	here := i18n.T("launcher-action-open-terminal-here")
+	here := shelllocale.T("launcher-action-open-terminal-here")
 	wantNoTerminalNotice(t, runAction(t, files.Actions(Entry{Data: &fileData{path: dir, dir: true}}), here), here, ran)
 
 	scriptDir := t.TempDir()
@@ -80,7 +81,7 @@ func TestATerminalActionRunsInTheConfiguredTerminal(t *testing.T) {
 	env := ran.env()
 	env.Terminal = launcher.FindTerminal("term", os.Getenv)
 	shell := NewShell(env)
-	o := runAction(t, shell.Actions(shell.Answer("> htop -d 5")[0]), i18n.T("launcher-action-run-in-terminal"))
+	o := runAction(t, shell.Actions(shell.Answer("> htop -d 5")[0]), shelllocale.T("launcher-action-run-in-terminal"))
 	if _, closed := o.(Close); !closed {
 		t.Errorf("outcome = %#v, want the panel closed", o)
 	}
@@ -99,9 +100,9 @@ func TestAFailedOpenStaysAndSaysWhy(t *testing.T) {
 		}
 		return nil
 	}}
-	open := i18n.T("launcher-action-open")
+	open := shelllocale.T("launcher-action-open")
 	o := runAction(t, webActions(env, "gopher://host/page"), open)
-	if f, ok := o.(Failed); !ok || !errors.Is(f.Err, refused) || f.Summary != i18n.T("launcher-no-terminal", i18n.Str("what", open)) {
+	if f, ok := o.(Failed); !ok || !errors.Is(f.Err, refused) || f.Summary != shelllocale.T("launcher-no-terminal", i18n.Str("what", open)) {
 		t.Errorf("a refused open = %#v, want the panel kept open saying so, the error apart", o)
 	}
 	o = runAction(t, webActions(env, "https://example.com/"), open)

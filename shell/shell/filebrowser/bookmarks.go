@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -123,7 +123,7 @@ func (c *Browser) unbookmark(dir string) {
 // not be written.
 func (c *Browser) bookmarksChanged(err error) {
 	if err != nil {
-		c.failed(i18n.T("file-chooser-bookmarks-failed"), err)
+		c.failed(shelllocale.T("file-chooser-bookmarks-failed"), err)
 		return
 	}
 	OffLoop(c, c.d.Places, func(places []Place) { c.fillPlaces(c.ui.favorites, c.favorites(places)) })

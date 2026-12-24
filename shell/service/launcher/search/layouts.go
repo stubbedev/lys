@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -75,7 +76,7 @@ func layoutEntry(c layoutCommand) Entry {
 	row := layoutRows[c]
 	key := "layout:" + row.title
 	return Entry{
-		ID: key, Learn: key, Title: i18n.T(row.title), Subtitle: i18n.T(row.subtitle), Keywords: i18n.T("launcher-layout-keywords"),
+		ID: key, Learn: key, Title: shelllocale.T(row.title), Subtitle: shelllocale.T(row.subtitle), Keywords: shelllocale.T("launcher-layout-keywords"),
 		Icon: launcher.IconName(row.icon), Data: c,
 	}
 }
@@ -93,14 +94,14 @@ func (w *WorkspaceLayouts) Actions(e Entry) []Action {
 func (w *WorkspaceLayouts) save(ctx context.Context, title string) Outcome {
 	saved, err := w.keeper.Save(ctx)
 	if errors.Is(err, layouts.ErrNothingToSave) {
-		return Failed{Summary: i18n.T("launcher-layout-nothing-to-save"), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-layout-nothing-to-save"), Err: err}
 	}
 	if err != nil {
 		return failed(title, err)
 	}
-	parts := []string{i18n.T("launcher-layout-saved", i18n.Int("windows", int64(saved.Windows)), i18n.Int("workspaces", int64(saved.Workspaces)))}
+	parts := []string{shelllocale.T("launcher-layout-saved", i18n.Int("windows", int64(saved.Windows)), i18n.Int("workspaces", int64(saved.Workspaces)))}
 	if saved.Unnamed > 0 {
-		parts = append(parts, i18n.T("launcher-layout-unnamed", i18n.Int("windows", int64(saved.Unnamed))))
+		parts = append(parts, shelllocale.T("launcher-layout-unnamed", i18n.Int("windows", int64(saved.Unnamed))))
 	}
 	return Stay{Message: i18n.Detail(parts...)}
 }
@@ -112,7 +113,7 @@ func (w *WorkspaceLayouts) restore(ctx context.Context, title string) Outcome {
 	}
 	parts := w.reportParts(report)
 	if len(parts) == 0 {
-		parts = []string{i18n.T("launcher-layout-placed", i18n.Int("windows", 0))}
+		parts = []string{shelllocale.T("launcher-layout-placed", i18n.Int("windows", 0))}
 	}
 	says := i18n.Detail(parts...)
 	if !report.Complete() {
@@ -126,13 +127,13 @@ func (w *WorkspaceLayouts) restore(ctx context.Context, title string) Outcome {
 func restoreFailure(title string, err error) string {
 	switch {
 	case errors.Is(err, layouts.ErrNoLayout):
-		return i18n.T("launcher-layout-none")
+		return shelllocale.T("launcher-layout-none")
 	case errors.Is(err, layouts.ErrInvalidDocument), errors.Is(err, layouts.ErrUnsupportedVersion):
-		return i18n.T("launcher-layout-unreadable")
+		return shelllocale.T("launcher-layout-unreadable")
 	case errors.Is(err, layouts.ErrNoOutput):
-		return i18n.T("launcher-layout-no-output")
+		return shelllocale.T("launcher-layout-no-output")
 	case errors.Is(err, layouts.ErrWMGone):
-		return i18n.T("launcher-layout-wm-gone")
+		return shelllocale.T("launcher-layout-wm-gone")
 	}
 	return modes.RanFailed(title, err)
 }
@@ -144,23 +145,23 @@ func restoreFailure(title string, err error) string {
 func (w *WorkspaceLayouts) reportParts(r layouts.Report) []string {
 	var parts []string
 	if r.Placed > 0 {
-		parts = append(parts, i18n.T("launcher-layout-placed", i18n.Int("windows", int64(r.Placed))))
+		parts = append(parts, shelllocale.T("launcher-layout-placed", i18n.Int("windows", int64(r.Placed))))
 	}
 	if len(r.Launched) > 0 {
 		names := make([]string, len(r.Launched))
 		for i, app := range r.Launched {
 			names[i] = w.appName(app)
 		}
-		parts = append(parts, i18n.T("launcher-layout-launched", i18n.Str("apps", strings.Join(names, ", "))))
+		parts = append(parts, shelllocale.T("launcher-layout-launched", i18n.Str("apps", strings.Join(names, ", "))))
 	}
 	for _, m := range r.Moves {
-		parts = append(parts, i18n.T("launcher-layout-moved", i18n.Int("workspaces", int64(len(m.Workspaces))), i18n.Str("from", m.From), i18n.Str("to", m.To)))
+		parts = append(parts, shelllocale.T("launcher-layout-moved", i18n.Int("workspaces", int64(len(m.Workspaces))), i18n.Str("from", m.From), i18n.Str("to", m.To)))
 	}
 	for _, a := range r.Apps {
 		parts = append(parts, w.leftOut(a))
 	}
 	for _, ws := range r.Workspaces {
-		parts = append(parts, i18n.T("launcher-layout-workspace-refused", i18n.Int("workspace", int64(ws.Workspace))))
+		parts = append(parts, shelllocale.T("launcher-layout-workspace-refused", i18n.Int("workspace", int64(ws.Workspace))))
 	}
 	return parts
 }
@@ -170,11 +171,11 @@ func (w *WorkspaceLayouts) leftOut(a *layouts.AppError) string {
 	app, windows := i18n.Str("app", w.appName(a.AppID)), i18n.Int("windows", int64(a.Missing))
 	switch {
 	case errors.Is(a.Err, layouts.ErrNoDesktopEntry):
-		return i18n.T("launcher-layout-app-not-installed", app)
+		return shelllocale.T("launcher-layout-app-not-installed", app)
 	case errors.Is(a.Err, layouts.ErrAppNeverOpened):
-		return i18n.T("launcher-layout-app-late", app, windows)
+		return shelllocale.T("launcher-layout-app-late", app, windows)
 	}
-	return i18n.T("launcher-layout-app-left-out", app, windows)
+	return shelllocale.T("launcher-layout-app-left-out", app, windows)
 }
 
 // appName is the name of the app appID names: its desktop entry's, else

@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 )
 
@@ -68,7 +69,7 @@ func TestATimerNotifiesWhenItsLengthHasPassedAndNotBefore(t *testing.T) {
 		t.Fatalf("running %+v, want the timer", got)
 	}
 	clock.Advance(time.Second)
-	want := []string{i18n.T("timers-timer-done") + "|tea\n" + i18n.T("timers-timer-length", i18n.Str("time", "10:00"))}
+	want := []string{shelllocale.T("timers-timer-done") + "|tea\n" + shelllocale.T("timers-timer-length", i18n.Str("time", "10:00"))}
 	if got := n.all(); !slices.Equal(got, want) {
 		t.Fatalf("notified %q, want %q", got, want)
 	}
@@ -82,7 +83,7 @@ func TestAReminderFiresAtItsTime(t *testing.T) {
 	at := clock.Now().Add(3 * time.Hour)
 	s.StartReminder(at, "call")
 	clock.Advance(3 * time.Hour)
-	want := []string{i18n.T("timers-reminder") + "|call"}
+	want := []string{shelllocale.T("timers-reminder") + "|call"}
 	if got := n.all(); !slices.Equal(got, want) {
 		t.Fatalf("notified %q, want %q", got, want)
 	}
@@ -116,7 +117,7 @@ func TestAStopwatchSaysHowLongItRanOnceStopped(t *testing.T) {
 	if !s.Stop(r.ID) {
 		t.Fatal("stop refused a running stopwatch")
 	}
-	want := []string{i18n.T("timers-stopwatch-stopped") + "|" + i18n.T("timers-ran-for", i18n.Str("time", "1:02:03"))}
+	want := []string{shelllocale.T("timers-stopwatch-stopped") + "|" + shelllocale.T("timers-ran-for", i18n.Str("time", "1:02:03"))}
 	if got := n.all(); !slices.Equal(got, want) {
 		t.Fatalf("notified %q, want %q", got, want)
 	}
@@ -244,7 +245,7 @@ func TestAReminderDueWhileTheShellWasNotRunningFiresAtOnce(t *testing.T) {
 	n := newNotes()
 	New(clock, n, store)
 	<-n.reminded
-	if want := []string{i18n.T("timers-reminder") + "|missed"}; !slices.Equal(n.all(), want) {
+	if want := []string{shelllocale.T("timers-reminder") + "|missed"}; !slices.Equal(n.all(), want) {
 		t.Errorf("notified %q, want %q", n.all(), want)
 	}
 }

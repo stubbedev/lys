@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -92,7 +93,7 @@ func TestAMessageFilesAttachmentsListUnderItAndOpenInItsPlace(t *testing.T) {
 		t.Fatalf("the message file shows as %v, want %v", got, Message)
 	}
 	buttons := attachmentButtons(v)
-	want := i18n.T("preview-attachment-show", i18n.Str("name", "notes.txt ("+i18n.Shell().ByteSize(14)+")"))
+	want := shelllocale.T("preview-attachment-show", i18n.Str("name", "notes.txt ("+shelllocale.Desktop().ByteSize(14)+")"))
 	if !v.mail.files.Visible() || len(buttons) != 1 || buttons[0].AccessibleName() != want {
 		t.Fatalf("the attachments row shows %v with %d buttons, want one saying %q", v.mail.files.Visible(), len(buttons), want)
 	}
@@ -146,7 +147,7 @@ func TestAMessageFilesAttachmentThatDoesNotOpenIsSaid(t *testing.T) {
 	}
 	writeFile(t, eml, []byte(emlMessage))
 	buttons[0].OnClick()
-	want := i18n.T("preview-attachment-failed", i18n.Str("name", "notes.txt"))
+	want := shelllocale.T("preview-attachment-failed", i18n.Str("name", "notes.txt"))
 	h.until("the failure said", func() bool { return v.mail.notice.Visible() })
 	if v.mail.notice.Text() != want || v.Renderer() != Message || v.Path() != eml {
 		t.Fatalf("the notice reads %q over %v of %s, want %q over the message", v.mail.notice.Text(), v.Renderer(), v.Path(), want)

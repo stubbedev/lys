@@ -6,7 +6,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -167,7 +167,7 @@ func (u *shotUI) edit(shot shotthumb.Shot) {
 
 // failed toasts the summary key names, logging err with it.
 func (u *shotUI) failed(key string, err error) {
-	toastFailure(u.toast, "screenshot", i18n.T(key), err)
+	toastFailure(u.toast, "screenshot", shelllocale.T(key), err)
 }
 
 // failedTo is a done callback that toasts key when the work failed.
@@ -231,7 +231,7 @@ func (u *shotUI) working(cancel func()) func() {
 	opened := make(chan *app.LayerWindow, 1)
 	u.app.Invoke(func() {
 		sizes := shotSizesOf(u.current().Styling)
-		label := widget.NewLabel(widget.TextFace{Font: u.font, Px: sizes.textPx}, i18n.T("screenshot-reading-text"), 0)
+		label := widget.NewLabel(widget.TextFace{Font: u.font, Px: sizes.textPx}, shelllocale.T("screenshot-reading-text"), 0)
 		box := widget.NewBox(widget.Row, 0, sizes.padding)
 		box.SetElement("item")
 		box.Append(label, false)

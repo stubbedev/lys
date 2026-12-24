@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logtest"
 )
@@ -87,7 +88,7 @@ func TestAKeyringLoginCopiesItsPasswordAsASecret(t *testing.T) {
 		t.Fatalf("secrets read while listing: %v", k.reads)
 	}
 	actions := p.Actions(rows[0])
-	if got := actionTitles(actions); !slices.Equal(got, []string{i18n.T("launcher-action-copy-password"), i18n.T("launcher-action-copy-username")}) {
+	if got := actionTitles(actions); !slices.Equal(got, []string{shelllocale.T("launcher-action-copy-password"), shelllocale.T("launcher-action-copy-username")}) {
 		t.Errorf("actions %q", got)
 	}
 	closes(t, actions[0].Run(context.Background()))
@@ -97,7 +98,7 @@ func TestAKeyringLoginCopiesItsPasswordAsASecret(t *testing.T) {
 	if o := actions[1].Run(context.Background()); o != (Copy{Text: "me@example.org"}) {
 		t.Errorf("Copy Username = %#v, want the account in plain text", o)
 	}
-	if got := actionTitles(p.Actions(rows[1])); !slices.Equal(got, []string{i18n.T("launcher-action-copy-password")}) {
+	if got := actionTitles(p.Actions(rows[1])); !slices.Equal(got, []string{shelllocale.T("launcher-action-copy-password")}) {
 		t.Errorf("an item without an account offers %q", got)
 	}
 }
@@ -109,7 +110,7 @@ func TestAKeyringItemGoneOrACopyThatFailsSaysSo(t *testing.T) {
 	rows := keyringRows(t, p)
 	delete(k.secrets, rows[0].Data.(KeyringItem).ID)
 	o, ok := p.Actions(rows[0])[0].Run(context.Background()).(Failed)
-	if !ok || o.Summary != i18n.T("launcher-keyring-item-gone", i18n.Str("item", "Mail")) || !errors.Is(o.Err, ErrKeyringItemGone) {
+	if !ok || o.Summary != shelllocale.T("launcher-keyring-item-gone", i18n.Str("item", "Mail")) || !errors.Is(o.Err, ErrKeyringItemGone) {
 		t.Errorf("a gone item: %#v", o)
 	}
 	secrets.err = errors.New("no clipboard")

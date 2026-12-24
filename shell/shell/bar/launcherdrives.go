@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/fileops"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/urischeme"
@@ -50,7 +50,7 @@ func (l launcherDrives) Drives(ctx context.Context) ([]search.Drive, error) {
 	if err != nil {
 		return nil, err
 	}
-	loader := i18n.Shell()
+	loader := shelllocale.Desktop()
 	var out []search.Drive
 	for _, v := range vols {
 		if !v.Removable || v.Locked {

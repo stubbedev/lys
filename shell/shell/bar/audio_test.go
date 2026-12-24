@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -235,7 +236,7 @@ func TestTheAudioFaceShowsTheSpeakerAlone(t *testing.T) {
 	if f.icon != (config.IconChoice{Name: config.SpeakerAnimatedIcon, State: config.SpeakerMuted}) || f.label != "42%" {
 		t.Errorf("muted speaker: %+v", f)
 	}
-	if want := i18n.T("bar-audio-muted", i18n.Str("level", "42%")); f.description != want {
+	if want := shelllocale.T("bar-audio-muted", i18n.Str("level", "42%")); f.description != want {
 		t.Errorf("muted description %q, want %q", f.description, want)
 	}
 
@@ -282,7 +283,7 @@ func TestTheAudioModuleFollowsTheSpeakerAndNotTheMicrophone(t *testing.T) {
 	waitHeadless(t, m.ctx.loop, "the speaker muted", func() bool {
 		return m.face.icon == cfg.SpeakerIcon(50, true) && m.icon.Name() == cfg.SpeakerIconMuted && m.btn.Label().Text() == "50%"
 	})
-	if got := onHeadlessLoop(m.ctx.loop, func() string { return m.face.description }); got != i18n.T("bar-audio-muted", i18n.Str("level", "50%")) {
+	if got := onHeadlessLoop(m.ctx.loop, func() string { return m.face.description }); got != shelllocale.T("bar-audio-muted", i18n.Str("level", "50%")) {
 		t.Errorf("description %q, want the speaker's level alone, without the microphone or what captures", got)
 	}
 
@@ -511,7 +512,7 @@ func TestEndingACameraAsksInTheRowFirst(t *testing.T) {
 	if len(*signals) != 0 {
 		t.Fatalf("End alone sent %v, want nothing before the row confirms", *signals)
 	}
-	ask := i18n.T("dropdown-privacy-end-confirm", i18n.Str("app", "zoom"))
+	ask := shelllocale.T("dropdown-privacy-end-confirm", i18n.Str("app", "zoom"))
 	if l := onHeadlessLoop(v.ctx.loop, func() []string { return treetest.Labels(v.capture) }); !slices.Contains(l, ask) {
 		t.Errorf("labels %q, want the row asking %q", l, ask)
 	}
@@ -565,7 +566,7 @@ func TestAFailedEndShowsInTheDropdown(t *testing.T) {
 	if len(*signals) != 1 {
 		t.Fatalf("sent %v, want one signal", *signals)
 	}
-	want := i18n.T("dropdown-privacy-end-failed", i18n.Str("app", "zoom"))
+	want := shelllocale.T("dropdown-privacy-end-failed", i18n.Str("app", "zoom"))
 	if l := onHeadlessLoop(v.ctx.loop, func() []string { return treetest.Labels(v.capture) }); !slices.Contains(l, want) {
 		t.Errorf("labels %q, want the failure %q", l, want)
 	}
@@ -710,7 +711,7 @@ func TestAScreenShareStopIsPendingToastsAndRetries(t *testing.T) {
 	v := openView(t, ctx, audioDropdown).(*audioView)
 	shares.set(chromeShare)
 	waitHeadless(t, v.ctx.loop, "the share listed", func() bool { return slices.Contains(treetest.Labels(v.capture), "org.chromium.Chromium") })
-	failed := i18n.T("dropdown-screen-share-stop-failed", i18n.Str("app", "org.chromium.Chromium"))
+	failed := shelllocale.T("dropdown-screen-share-stop-failed", i18n.Str("app", "org.chromium.Chromium"))
 	checkStopButton(t, v.ctx.loop, v.capture, v.capture.render, "audio-capture-action", gate, shown, failed, "org.chromium.Chromium")
 	if got := shares.stoppedSessions(); !slices.Equal(got, []dbus.ObjectPath{chromeShare.Session}) {
 		t.Errorf("stopped %v, want the share once", got)

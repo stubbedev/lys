@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/daytime"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/wallclock"
 )
 
@@ -53,9 +54,9 @@ func lasting(length time.Duration) span {
 // untilKey's with the time of day, each with args besides.
 func (s span) title(forKey, untilKey string, args ...i18n.Arg) string {
 	if s.until {
-		return i18n.T(untilKey, append(args, i18n.Str("time", s.text))...)
+		return shelllocale.T(untilKey, append(args, i18n.Str("time", s.text))...)
 	}
-	return i18n.T(forKey, append(args, i18n.Str("span", s.text))...)
+	return shelllocale.T(forKey, append(args, i18n.Str("span", s.text))...)
 }
 
 // lengthUnit is a unit a typed length counts in: its letter and size.

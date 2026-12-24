@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/secrets/client"
@@ -311,14 +312,14 @@ func renderTranscriptMessages(messages []AIChatMessage, pending string) string {
 		role := m.Role
 		switch role {
 		case "user":
-			role = i18n.T("launcher-ai-role-you")
+			role = shelllocale.T("launcher-ai-role-you")
 		case "assistant":
-			role = i18n.T("launcher-ai-role-ai")
+			role = shelllocale.T("launcher-ai-role-ai")
 		case "tool":
 			if m.Name != "" {
-				role = i18n.T("launcher-ai-role-tool-named", i18n.Str("name", m.Name))
+				role = shelllocale.T("launcher-ai-role-tool-named", i18n.Str("name", m.Name))
 			} else {
-				role = i18n.T("launcher-ai-role-tool")
+				role = shelllocale.T("launcher-ai-role-tool")
 			}
 			status := m.Status
 			if status == "" {
@@ -326,7 +327,7 @@ func renderTranscriptMessages(messages []AIChatMessage, pending string) string {
 			}
 			role += " [" + toolStatusLabel(status) + "]"
 		case "error":
-			role = i18n.T("launcher-ai-role-error")
+			role = shelllocale.T("launcher-ai-role-error")
 		}
 		fmt.Fprintf(&b, "%s: %s", role, m.Content)
 		for _, c := range m.ToolCalls {
@@ -337,12 +338,12 @@ func renderTranscriptMessages(messages []AIChatMessage, pending string) string {
 			fmt.Fprintf(&b, "\n  → %s %s [%s]", c.Name, toolArgsForDisplay(c), toolStatusLabel(status))
 		}
 		if m.Stopped {
-			fmt.Fprintf(&b, "\n%s", i18n.T("launcher-ai-stopped"))
+			fmt.Fprintf(&b, "\n%s", shelllocale.T("launcher-ai-stopped"))
 		}
 		b.WriteString("\n\n")
 	}
 	if pending != "" {
-		fmt.Fprintf(&b, "%s: %s", i18n.T("launcher-ai-role-ai"), pending)
+		fmt.Fprintf(&b, "%s: %s", shelllocale.T("launcher-ai-role-ai"), pending)
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -448,7 +449,7 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, turn ChatTurn, em
 					return aiConverseResult{}, ctx.Err()
 				}
 				output = toolErrorDisplay(err)
-				modelResult = i18n.T("launcher-ai-tool-failed") + ": " + output
+				modelResult = shelllocale.T("launcher-ai-tool-failed") + ": " + output
 			} else {
 				status = aiToolStatusOK
 				output = toolOutputForDisplay(c, text)
@@ -529,7 +530,7 @@ func (s *aiChatSession) providerLabel() string {
 		name, model = s.chat.Provider, s.chat.Model
 	}
 	if name == "" {
-		return i18n.T("launcher-ai-unknown-provider")
+		return shelllocale.T("launcher-ai-unknown-provider")
 	}
 	return i18n.Detail(name, model)
 }
@@ -569,12 +570,12 @@ func (s *aiChatSession) ask(text string) Outcome {
 		return Stay{}
 	}
 	if s.provider == nil {
-		return Failed{Summary: i18n.T("launcher-ai-no-provider"), Err: errAINoProvider}
+		return Failed{Summary: shelllocale.T("launcher-ai-no-provider"), Err: errAINoProvider}
 	}
 	s.mu.Lock()
 	if s.running {
 		s.mu.Unlock()
-		return Stay{Message: i18n.T("launcher-ai-busy")}
+		return Stay{Message: shelllocale.T("launcher-ai-busy")}
 	}
 	now := s.ai.now().UTC()
 	if s.chat.ID == "" {
@@ -744,7 +745,7 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 }
 
 func aiRequestFailed(why string, args ...i18n.Arg) string {
-	return i18n.T("launcher-ai-request-failed") + " — " + i18n.T(why, args...)
+	return shelllocale.T("launcher-ai-request-failed") + " — " + shelllocale.T(why, args...)
 }
 
 func aiChatErrorText(err error) string {
@@ -753,13 +754,13 @@ func aiChatErrorText(err error) string {
 	}
 	switch {
 	case errors.Is(err, errAINoProvider):
-		return i18n.T("launcher-ai-no-provider")
+		return shelllocale.T("launcher-ai-no-provider")
 	case errors.Is(err, errAIContextExhausted):
 		exhausted, ok := errors.AsType[*aiContextExhaustedError](err)
 		if !ok || exhausted.Empty {
-			return i18n.T("launcher-ai-context-exhausted-empty")
+			return shelllocale.T("launcher-ai-context-exhausted-empty")
 		}
-		return i18n.T("launcher-ai-context-exhausted", i18n.Int("tokens", int64(exhausted.Tokens)), i18n.Int("budget", int64(exhausted.Budget)))
+		return shelllocale.T("launcher-ai-context-exhausted", i18n.Int("tokens", int64(exhausted.Tokens)), i18n.Int("budget", int64(exhausted.Budget)))
 	case errors.Is(err, context.DeadlineExceeded):
 		return aiRequestFailed("launcher-ai-timeout")
 	case errors.Is(err, errAIKeyMissing):
@@ -771,7 +772,7 @@ func aiChatErrorText(err error) string {
 	case errors.Is(err, errAIBackendFailed):
 		return aiRequestFailed("launcher-ai-backend-failed")
 	default:
-		return i18n.T("launcher-ai-request-failed")
+		return shelllocale.T("launcher-ai-request-failed")
 	}
 }
 
@@ -821,9 +822,9 @@ func (s *aiChatSession) level() *Level {
 	defer s.mu.Unlock()
 	if s.lvl == nil {
 		s.lvl = &Level{
-			Title:       i18n.T("launcher-ai-chat-title"),
-			Placeholder: i18n.T("launcher-ai-chat-placeholder"),
-			SubmitTitle: i18n.T("launcher-action-send"),
+			Title:       shelllocale.T("launcher-ai-chat-title"),
+			Placeholder: shelllocale.T("launcher-ai-chat-placeholder"),
+			SubmitTitle: shelllocale.T("launcher-action-send"),
 			SubmitTyped: true,
 			Multiline:   true,
 			Leave:       s.closeTools,
@@ -861,7 +862,7 @@ func (p *aiChatLevel) Load(_ context.Context, publish func([]Entry)) {
 	chat := p.s.snapshot()
 	title := chat.Title
 	if title == "" {
-		title = i18n.T("launcher-ai-untitled")
+		title = shelllocale.T("launcher-ai-untitled")
 	}
 	id := "ai-answer:" + chat.ID
 	if chat.ID == "" {
@@ -884,30 +885,30 @@ func (*aiChatLevel) Actions(e Entry) []Action {
 	s := d.s
 	var actions []Action
 	if s.active() {
-		actions = append(actions, Action{Title: i18n.T("launcher-action-stop"), Icon: symbolic.Square, Run: func(context.Context) Outcome {
+		actions = append(actions, Action{Title: shelllocale.T("launcher-action-stop"), Icon: symbolic.Square, Run: func(context.Context) Outcome {
 			return s.stop()
 		}})
 	}
 	answer := func(ctx context.Context) (string, error) { return s.answer(ctx) }
 	failure := func(err error) Outcome {
-		return Failed{Summary: i18n.T("launcher-ai-request-failed"), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-ai-request-failed"), Err: err}
 	}
 	return append(actions,
-		Action{Title: i18n.T("launcher-action-paste"), Icon: symbolic.Clipboard, Run: func(ctx context.Context) Outcome {
+		Action{Title: shelllocale.T("launcher-action-paste"), Icon: symbolic.Clipboard, Run: func(ctx context.Context) Outcome {
 			text, err := answer(ctx)
 			if err != nil {
 				return failure(err)
 			}
 			return Type{Text: text}
 		}},
-		Action{Title: i18n.T("launcher-action-replace-selection"), Icon: symbolic.CornerDownLeft, Run: func(ctx context.Context) Outcome {
+		Action{Title: shelllocale.T("launcher-action-replace-selection"), Icon: symbolic.CornerDownLeft, Run: func(ctx context.Context) Outcome {
 			text, err := answer(ctx)
 			if err != nil {
 				return failure(err)
 			}
 			return Type{Text: text}
 		}},
-		Action{Title: i18n.T("launcher-action-copy"), Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
+		Action{Title: shelllocale.T("launcher-action-copy"), Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
 			text, err := answer(ctx)
 			if err != nil {
 				return failure(err)
@@ -921,7 +922,7 @@ func (*aiChatLevel) Actions(e Entry) []Action {
 func (a *AI) openExternalSession(row aiExternalSessionRow) Outcome {
 	p := a.providerEntry(row.provider)
 	if p == nil {
-		return Failed{Summary: i18n.T("launcher-ai-no-provider"), Err: errAINoProvider}
+		return Failed{Summary: shelllocale.T("launcher-ai-no-provider"), Err: errAINoProvider}
 	}
 	now := a.now().UTC()
 	chat := AIChat{
@@ -936,7 +937,7 @@ func (a *AI) openExternalSession(row aiExternalSessionRow) Outcome {
 func (a *AI) NewChat() Outcome {
 	p := a.defaultProvider()
 	if p == nil {
-		return Failed{Summary: i18n.T("launcher-ai-no-provider"), Err: errAINoProvider}
+		return Failed{Summary: shelllocale.T("launcher-ai-no-provider"), Err: errAINoProvider}
 	}
 	now := a.now().UTC()
 	chat := AIChat{ID: a.newChatID(now), Provider: p.name, Model: p.model, Created: now, Updated: now}
@@ -962,7 +963,7 @@ func (a *AI) Ask(query string) Outcome {
 	}
 	p := a.defaultProvider()
 	if p == nil {
-		return Failed{Summary: i18n.T("launcher-ai-no-provider"), Err: errAINoProvider}
+		return Failed{Summary: shelllocale.T("launcher-ai-no-provider"), Err: errAINoProvider}
 	}
 	now := a.now().UTC()
 	chat := AIChat{
@@ -983,10 +984,10 @@ func (*AI) Suggests(e *Entry) bool { return e.ID == aiNewChatEntryID }
 func aiNewChatEntry(a *AI) Entry {
 	subtitle := a.defaultProviderName()
 	if subtitle != "" {
-		subtitle = i18n.T("launcher-ai-new-chat-subtitle", i18n.Str("provider", subtitle))
+		subtitle = shelllocale.T("launcher-ai-new-chat-subtitle", i18n.Str("provider", subtitle))
 	}
 	return Entry{
-		ID: aiNewChatEntryID, Learn: aiNewChatEntryID, Title: i18n.T("launcher-ai-new-chat"),
+		ID: aiNewChatEntryID, Learn: aiNewChatEntryID, Title: shelllocale.T("launcher-ai-new-chat"),
 		Subtitle: subtitle, Keywords: "chat new conversation ai start", Icon: iconAI, Data: aiNewChatRow{},
 	}
 }
@@ -1005,7 +1006,7 @@ func (a *AI) Load(ctx context.Context, publish func([]Entry)) {
 		for _, chat := range chats {
 			title := chat.Title
 			if title == "" {
-				title = i18n.T("launcher-ai-untitled")
+				title = shelllocale.T("launcher-ai-untitled")
 			}
 			id := "ai-chat:" + chat.ID
 			entries = append(entries, Entry{
@@ -1057,7 +1058,7 @@ func aiSessionSubtitle(info ChatSessionInfo) string {
 		parts = append(parts, info.WorkingDir)
 	}
 	if !info.LastActivity.IsZero() {
-		parts = append(parts, i18n.Shell().DateTime(info.LastActivity.Local()))
+		parts = append(parts, shelllocale.Desktop().DateTime(info.LastActivity.Local()))
 	}
 	return i18n.Detail(parts...)
 }
@@ -1093,16 +1094,16 @@ func chatSearchKeywords(chat AIChat) string {
 func (a *AI) Actions(e Entry) []Action {
 	if _, ok := e.Data.(aiNewChatRow); ok {
 		return []Action{
-			{Title: i18n.T("launcher-action-new-chat"), Icon: symbolic.MessageCircle, Run: func(context.Context) Outcome {
+			{Title: shelllocale.T("launcher-action-new-chat"), Icon: symbolic.MessageCircle, Run: func(context.Context) Outcome {
 				return a.NewChat()
 			}},
-			{Title: i18n.T("launcher-action-clear-unpinned"), Icon: symbolic.Trash2, Run: func(context.Context) Outcome {
+			{Title: shelllocale.T("launcher-action-clear-unpinned"), Icon: symbolic.Trash2, Run: func(context.Context) Outcome {
 				return a.clearUnpinnedChats()
 			}},
 		}
 	}
 	if row, ok := e.Data.(aiExternalSessionRow); ok {
-		return []Action{{Title: i18n.T("launcher-action-open"), Icon: symbolic.MessageCircle, Run: func(context.Context) Outcome {
+		return []Action{{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.MessageCircle, Run: func(context.Context) Outcome {
 			return a.openExternalSession(row)
 		}}}
 	}
@@ -1112,15 +1113,15 @@ func (a *AI) Actions(e Entry) []Action {
 	}
 	title := chat.Title
 	if title == "" {
-		title = i18n.T("launcher-ai-untitled")
+		title = shelllocale.T("launcher-ai-untitled")
 	}
 	missing := func() Outcome {
-		return Failed{Summary: i18n.T("launcher-ai-chat-gone", i18n.Str("title", title)), Err: errAIChatGone}
+		return Failed{Summary: shelllocale.T("launcher-ai-chat-gone", i18n.Str("title", title)), Err: errAIChatGone}
 	}
-	actions := []Action{{Title: i18n.T("launcher-action-open"), Icon: symbolic.MessageCircle, Run: func(ctx context.Context) Outcome {
+	actions := []Action{{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.MessageCircle, Run: func(ctx context.Context) Outcome {
 		current, found, err := a.chats.Get(chat.ID)
 		if err != nil {
-			return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
+			return Failed{Summary: shelllocale.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
 		}
 		if !found {
 			return missing()
@@ -1130,26 +1131,26 @@ func (a *AI) Actions(e Entry) []Action {
 		return Push{Level: s.level()}
 	}}}
 	if answer := lastAssistant(chat); answer != "" {
-		actions = append(actions, Action{Title: i18n.T("launcher-action-copy"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
+		actions = append(actions, Action{Title: shelllocale.T("launcher-action-copy"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
 			return Copy{Text: answer}
 		}})
 	}
 	if len(chat.Messages) > 0 {
 		actions = append(actions,
-			Action{Title: i18n.T("launcher-action-copy-transcript"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
+			Action{Title: shelllocale.T("launcher-action-copy-transcript"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
 				current, found, err := a.chats.Get(chat.ID)
 				if err != nil {
-					return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
+					return Failed{Summary: shelllocale.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
 				}
 				if !found {
 					return missing()
 				}
 				return Copy{Text: renderTranscript(current)}
 			}},
-			Action{Title: i18n.T("launcher-action-export-markdown"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
+			Action{Title: shelllocale.T("launcher-action-export-markdown"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
 				current, found, err := a.chats.Get(chat.ID)
 				if err != nil {
-					return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
+					return Failed{Summary: shelllocale.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
 				}
 				if !found {
 					return missing()
@@ -1157,18 +1158,18 @@ func (a *AI) Actions(e Entry) []Action {
 				if exporter, ok := a.chats.(aiChatExporter); ok {
 					path, err := exporter.ExportMarkdown(current)
 					if err != nil {
-						return Failed{Summary: i18n.T("launcher-ai-export-failed"), Err: err}
+						return Failed{Summary: shelllocale.T("launcher-ai-export-failed"), Err: err}
 					}
-					return Stay{Message: i18n.T("launcher-ai-exported-to", i18n.Str("path", path))}
+					return Stay{Message: shelllocale.T("launcher-ai-exported-to", i18n.Str("path", path))}
 				}
 				return Copy{Text: renderChatMarkdown(current)}
 			}},
 		)
 	}
-	actions = append(actions, Action{Title: i18n.T("launcher-action-rename"), Icon: symbolic.Pencil, Run: func(context.Context) Outcome {
+	actions = append(actions, Action{Title: shelllocale.T("launcher-action-rename"), Icon: symbolic.Pencil, Run: func(context.Context) Outcome {
 		current, found, err := a.chats.Get(chat.ID)
 		if err != nil {
-			return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
+			return Failed{Summary: shelllocale.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
 		}
 		if !found {
 			return missing()
@@ -1176,22 +1177,22 @@ func (a *AI) Actions(e Entry) []Action {
 		return Push{Level: a.renameChatLevel(current, title, missing)}
 	}})
 	if chat.Pinned {
-		actions = append(actions, Action{Title: i18n.T("launcher-action-unpin"), Icon: symbolic.X, Run: func(context.Context) Outcome {
+		actions = append(actions, Action{Title: shelllocale.T("launcher-action-unpin"), Icon: symbolic.X, Run: func(context.Context) Outcome {
 			return a.setPinned(chat.ID, false, title, missing)
 		}})
 	} else {
-		actions = append(actions, Action{Title: i18n.T("launcher-action-pin"), Icon: symbolic.Bookmark, Run: func(context.Context) Outcome {
+		actions = append(actions, Action{Title: shelllocale.T("launcher-action-pin"), Icon: symbolic.Bookmark, Run: func(context.Context) Outcome {
 			return a.setPinned(chat.ID, true, title, missing)
 		}})
 	}
-	return append(actions, Action{Title: i18n.T("launcher-action-delete-chat"), Icon: symbolic.Trash2, Key: ActionKeyDelete, Run: func(context.Context) Outcome {
+	return append(actions, Action{Title: shelllocale.T("launcher-action-delete-chat"), Icon: symbolic.Trash2, Key: ActionKeyDelete, Run: func(context.Context) Outcome {
 		if _, found, err := a.chats.Get(chat.ID); err != nil {
-			return Failed{Summary: i18n.T("launcher-ai-chat-delete-failed", i18n.Str("title", title)), Err: err}
+			return Failed{Summary: shelllocale.T("launcher-ai-chat-delete-failed", i18n.Str("title", title)), Err: err}
 		} else if !found {
 			return missing()
 		}
 		if err := a.chats.Delete(chat.ID); err != nil {
-			return Failed{Summary: i18n.T("launcher-ai-chat-delete-failed", i18n.Str("title", title)), Err: err}
+			return Failed{Summary: shelllocale.T("launcher-ai-chat-delete-failed", i18n.Str("title", title)), Err: err}
 		}
 		return Reload{}
 	}})
@@ -1204,29 +1205,29 @@ type aiChatExporter interface {
 func (a *AI) setPinned(id string, pinned bool, title string, missing func() Outcome) Outcome {
 	current, found, err := a.chats.Get(id)
 	if err != nil {
-		return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
 	}
 	if !found {
 		return missing()
 	}
 	current.Pinned = pinned
 	if err := a.chats.Save(current); err != nil {
-		return Failed{Summary: i18n.T("launcher-ai-save-failed"), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-ai-save-failed"), Err: err}
 	}
 	return Reload{}
 }
 
 func (a *AI) renameChatLevel(chat AIChat, title string, missing func() Outcome) *Level {
 	return &Level{
-		Title: i18n.T("launcher-ai-rename-title"), Placeholder: i18n.T("launcher-ai-rename-placeholder"), Query: chat.Title, SubmitTitle: i18n.T("launcher-action-rename"),
+		Title: shelllocale.T("launcher-ai-rename-title"), Placeholder: shelllocale.T("launcher-ai-rename-placeholder"), Query: chat.Title, SubmitTitle: shelllocale.T("launcher-action-rename"),
 		Submit: func(_ context.Context, text string) Outcome {
 			text = strings.TrimSpace(text)
 			if text == "" {
-				return Stay{Message: i18n.T("launcher-ai-rename-empty")}
+				return Stay{Message: shelllocale.T("launcher-ai-rename-empty")}
 			}
 			current, found, err := a.chats.Get(chat.ID)
 			if err != nil {
-				return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
+				return Failed{Summary: shelllocale.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
 			}
 			if !found {
 				return missing()
@@ -1234,7 +1235,7 @@ func (a *AI) renameChatLevel(chat AIChat, title string, missing func() Outcome) 
 			current.Title = chatTitle(text)
 			current.Updated = a.now().UTC()
 			if err := a.chats.Save(current); err != nil {
-				return Failed{Summary: i18n.T("launcher-ai-rename-failed"), Err: err}
+				return Failed{Summary: shelllocale.T("launcher-ai-rename-failed"), Err: err}
 			}
 			return Return{}
 		},
@@ -1244,20 +1245,20 @@ func (a *AI) renameChatLevel(chat AIChat, title string, missing func() Outcome) 
 func (a *AI) clearUnpinnedChats() Outcome {
 	if bulk, ok := a.chats.(aiChatBulkStore); ok {
 		if err := bulk.DeleteAll(true); err != nil {
-			return Failed{Summary: i18n.T("launcher-ai-clear-failed"), Err: err}
+			return Failed{Summary: shelllocale.T("launcher-ai-clear-failed"), Err: err}
 		}
 		return Reload{}
 	}
 	chats, err := a.chats.List()
 	if err != nil {
-		return Failed{Summary: i18n.T("launcher-ai-clear-failed"), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-ai-clear-failed"), Err: err}
 	}
 	for _, chat := range chats {
 		if chat.Pinned {
 			continue
 		}
 		if err := a.chats.Delete(chat.ID); err != nil && !errors.Is(err, errAIChatGone) {
-			return Failed{Summary: i18n.T("launcher-ai-clear-failed"), Err: err}
+			return Failed{Summary: shelllocale.T("launcher-ai-clear-failed"), Err: err}
 		}
 	}
 	return Reload{}

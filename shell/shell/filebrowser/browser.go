@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -588,14 +589,14 @@ func (c *Browser) build() {
 	nav := widget.NewBox(widget.Row, th.Spacing, 0)
 	nav.AddClass("file-chooser-navbar")
 	moves := widget.NewBox(widget.Row, th.Spacing/4, 0)
-	u.back = c.iconButton(symbolic.ArrowLeft, i18n.T("file-chooser-nav-back"), func() { c.goBack() })
-	u.forward = c.iconButton(symbolic.ArrowRight, i18n.T("file-chooser-nav-forward"), func() { c.goForward() })
-	u.up = c.iconButton(symbolic.ArrowUp, i18n.T("file-chooser-nav-up"), c.goUp)
+	u.back = c.iconButton(symbolic.ArrowLeft, shelllocale.T("file-chooser-nav-back"), func() { c.goBack() })
+	u.forward = c.iconButton(symbolic.ArrowRight, shelllocale.T("file-chooser-nav-forward"), func() { c.goForward() })
+	u.up = c.iconButton(symbolic.ArrowUp, shelllocale.T("file-chooser-nav-up"), c.goUp)
 	for _, b := range []*widget.Button{u.back, u.forward, u.up} {
 		moves.Append(b, false)
 	}
 	if o.NewFolder {
-		moves.Append(c.iconButton(symbolic.FolderPlus, i18n.T("file-chooser-nav-new-folder"), c.showNewFolder), false)
+		moves.Append(c.iconButton(symbolic.FolderPlus, shelllocale.T("file-chooser-nav-new-folder"), c.showNewFolder), false)
 	}
 	nav.AppendAligned(moves, false, widget.AlignCenter)
 	u.crumbs = newCrumbTrail(th.Spacing / 4)
@@ -606,7 +607,7 @@ func (c *Browser) build() {
 	u.location = &locationEntry{ComboEntry: combo, tab: c.tabLocation}
 	u.location.OnChanged = c.completeLocation
 	u.location.AddClass("file-chooser-location")
-	u.location.SetPlaceholder(i18n.T("file-chooser-placeholder-location"))
+	u.location.SetPlaceholder(shelllocale.T("file-chooser-placeholder-location"))
 	u.location.OnActivate = c.goToLocation
 	u.location.OnEscape = func() bool { c.HideLocation(); return true }
 	u.location.SetVisible(false)
@@ -614,21 +615,21 @@ func (c *Browser) build() {
 	// No debounce: filtering the cached listing
 	// is an in-memory scan, and a recursive walk is cancelled by its
 	// generation instead.
-	u.search = widget.NewSearchEntry(widget.TextFace{Font: c.d.Font, Px: widgets.TextPx(styling.Body, 1)}, i18n.T("file-chooser-placeholder-search"))
+	u.search = widget.NewSearchEntry(widget.TextFace{Font: c.d.Font, Px: widgets.TextPx(styling.Body, 1)}, shelllocale.T("file-chooser-placeholder-search"))
 	u.search.AddClass("file-chooser-search")
 	u.search.SetDelay(0)
 	u.search.OnSearchChanged = c.setSearch
 	u.search.SetSizeRequest(searchW, 0)
 	nav.AppendAligned(u.search, false, widget.AlignCenter)
 	toggles := widget.NewBox(widget.Row, th.Spacing/4, 0)
-	u.viewToggle, u.viewIcon = c.swappableIconButton(viewIcon(c.view.grid), i18n.T("file-chooser-nav-grid"), c.toggleView)
-	u.previewToggle = c.iconToggle(symbolic.PanelRight, i18n.T("file-chooser-nav-preview"), false, c.togglePreview)
-	u.recursiveToggle = c.iconToggle(symbolic.FolderSearch, i18n.T("file-chooser-nav-recursive"), c.recursive, c.toggleRecursive)
+	u.viewToggle, u.viewIcon = c.swappableIconButton(viewIcon(c.view.grid), shelllocale.T("file-chooser-nav-grid"), c.toggleView)
+	u.previewToggle = c.iconToggle(symbolic.PanelRight, shelllocale.T("file-chooser-nav-preview"), false, c.togglePreview)
+	u.recursiveToggle = c.iconToggle(symbolic.FolderSearch, shelllocale.T("file-chooser-nav-recursive"), c.recursive, c.toggleRecursive)
 	toggles.Append(u.viewToggle, false)
 	for _, b := range []*widget.ToggleButton{u.previewToggle, u.recursiveToggle} {
 		toggles.Append(b, false)
 	}
-	u.viewMenu = c.iconButton(symbolic.Ellipsis, i18n.T("file-chooser-nav-menu"), c.openViewMenu)
+	u.viewMenu = c.iconButton(symbolic.Ellipsis, shelllocale.T("file-chooser-nav-menu"), c.openViewMenu)
 	toggles.Append(u.viewMenu, false)
 	nav.AppendAligned(toggles, false, widget.AlignCenter)
 	header.Append(nav, false)
@@ -660,11 +661,11 @@ func (c *Browser) build() {
 	// it.
 	newFolderRow := Section(widget.Row, "file-chooser-new-folder")
 	u.newFolderName = widget.NewEntry(widget.TextFace{Font: c.d.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
-	u.newFolderName.SetPlaceholder(i18n.T("file-chooser-placeholder-folder-name"))
+	u.newFolderName.SetPlaceholder(shelllocale.T("file-chooser-placeholder-folder-name"))
 	u.newFolderName.OnActivate = func(string) { c.createFolder() }
 	u.newFolderName.OnEscape = func() bool { c.ui.newFolder.SetVisible(false); return true }
 	newFolderRow.Append(u.newFolderName, true)
-	create, _ := c.TextButton(i18n.T("file-chooser-button-create"), "file-chooser-create-folder", css.SuggestedAction, c.createFolder)
+	create, _ := c.TextButton(shelllocale.T("file-chooser-button-create"), "file-chooser-create-folder", css.SuggestedAction, c.createFolder)
 	newFolderRow.Append(create, false)
 	u.newFolder = widget.NewBox(widget.Column, 0, 0)
 	u.newFolder.Append(newFolderRow, false)
@@ -800,7 +801,7 @@ func (c *Browser) goToLocation(text string) {
 			return
 		}
 		if c.o.OnTypedPath == nil || !c.o.OnTypedPath(path, st.err == nil) {
-			c.Warn(i18n.T("file-chooser-location-missing", i18n.Str("path", path)))
+			c.Warn(shelllocale.T("file-chooser-location-missing", i18n.Str("path", path)))
 		}
 	})
 }
@@ -1101,8 +1102,8 @@ func (c *Browser) sidebar(u *ui) widget.Widget {
 		return list
 	}
 	favorites := c.favorites(nil)
-	u.favorites = section(i18n.T("file-chooser-section-favorites"), favorites)
-	u.locations = section(i18n.T("file-chooser-section-locations"), nil)
+	u.favorites = section(shelllocale.T("file-chooser-section-favorites"), favorites)
+	u.locations = section(shelllocale.T("file-chooser-section-locations"), nil)
 	u.unlock = c.newUnlockRow()
 	box.Append(u.unlock.box, false)
 	c.offLoop.Go(func() {
@@ -1129,11 +1130,11 @@ func (c *Browser) sidebar(u *ui) widget.Widget {
 func (c *Browser) favorites(places []Place) []Place {
 	var favorites []Place
 	if c.d.RecentFile != "" && c.o.Gathered {
-		favorites = append(favorites, Place{Label: i18n.T("file-chooser-place-recent"), Path: recentLocation, Icon: symbolic.History})
+		favorites = append(favorites, Place{Label: shelllocale.T("file-chooser-place-recent"), Path: recentLocation, Icon: symbolic.History})
 	}
 	favorites = append(favorites, places...)
 	if c.d.TrashDirs != nil && c.o.Gathered {
-		favorites = append(favorites, Place{Label: i18n.T("file-chooser-place-trash"), Path: TrashLocation, Icon: symbolic.Delete})
+		favorites = append(favorites, Place{Label: shelllocale.T("file-chooser-place-trash"), Path: TrashLocation, Icon: symbolic.Delete})
 	}
 	return favorites
 }
@@ -1152,7 +1153,7 @@ func (c *Browser) fillPlaces(list *widget.Box, places []Place) {
 	for _, p := range places {
 		var actions []placeAction
 		if p.Bookmark && c.d.BookmarksFile != "" {
-			actions = append(actions, placeAction{item: widget.MenuItem{Label: i18n.T("file-chooser-remove-bookmark"), OnClick: func() { c.unbookmark(p.Path) }}})
+			actions = append(actions, placeAction{item: widget.MenuItem{Label: shelllocale.T("file-chooser-remove-bookmark"), OnClick: func() { c.unbookmark(p.Path) }}})
 		}
 		list.Append(c.placeRow(p, func() { c.goTo(p.Path) }, actions...), false)
 	}
@@ -1170,7 +1171,7 @@ type placeAction struct {
 // with an icon, under a context menu offering to open the place and
 // every action.
 func (c *Browser) placeRow(p Place, open func(), actions ...placeAction) widget.Widget {
-	items := []widget.MenuItem{{Label: i18n.T("file-chooser-button-open"), OnClick: open}}
+	items := []widget.MenuItem{{Label: shelllocale.T("file-chooser-button-open"), OnClick: open}}
 	row := widget.NewBox(widget.Row, 0, 0)
 	row.Append(c.placeButton(p, open), true)
 	for _, a := range actions {
@@ -1486,7 +1487,7 @@ func (c *Browser) fetchCopy(ctx context.Context, e Entry) (string, error) {
 
 // itemsText is a folder's item count as the Size column reads it.
 func itemsText(n int) string {
-	return i18n.T("preview-folder-items", i18n.Int("count", int64(n)), i18n.Str("shown", i18n.Shell().Integer(int64(n))))
+	return shelllocale.T("preview-folder-items", i18n.Int("count", int64(n)), i18n.Str("shown", shelllocale.Desktop().Integer(int64(n))))
 }
 
 // itemCount is folder e's item count, false while it is not counted
@@ -1635,13 +1636,13 @@ func (c *Browser) relist() {
 	u.grid.Reset()
 	switch {
 	case c.s.loading:
-		u.empty.show("", i18n.T("file-chooser-loading"))
+		u.empty.show("", shelllocale.T("file-chooser-loading"))
 	case c.s.listErr != nil && !c.s.searching():
-		u.empty.show(symbolic.Lock, i18n.T("file-chooser-unreadable"))
+		u.empty.show(symbolic.Lock, shelllocale.T("file-chooser-unreadable"))
 	case c.s.search != "":
-		u.empty.show(symbolic.FolderSearch, i18n.T("file-chooser-no-results"))
+		u.empty.show(symbolic.FolderSearch, shelllocale.T("file-chooser-no-results"))
 	default:
-		u.empty.show(symbolic.Folder, i18n.T("file-chooser-empty-folder"))
+		u.empty.show(symbolic.Folder, shelllocale.T("file-chooser-empty-folder"))
 	}
 	u.empty.SetVisible(len(c.s.entries) == 0)
 	c.closeQuicklook()
@@ -1668,7 +1669,7 @@ func (c *Browser) fillCrumbs() {
 		}
 		path := cr.Path
 		b.OnClick = func() { c.goTo(path) }
-		open := widget.MenuItem{Label: i18n.T("file-chooser-button-open"), OnClick: b.OnClick, Disabled: cr.Current}
+		open := widget.MenuItem{Label: shelllocale.T("file-chooser-button-open"), OnClick: b.OnClick, Disabled: cr.Current}
 		crumbs = append(crumbs, widget.NewContextMenu(c.d.Font, b, open))
 	}
 	c.ui.crumbs.set(crumbs, seps)
@@ -1859,7 +1860,7 @@ func (c *Browser) createFolder() {
 		return
 	}
 	if name == "." || name == ".." || strings.Contains(name, "/") {
-		c.Warn(i18n.T("file-chooser-folder-name-invalid", i18n.Str("name", name)))
+		c.Warn(shelllocale.T("file-chooser-folder-name-invalid", i18n.Str("name", name)))
 		return
 	}
 	path := vfs.Join(c.s.dir, name)
@@ -1874,7 +1875,7 @@ func (c *Browser) createFolder() {
 		return fsys.Mkdir(ctx, p)
 	}, func(err error) {
 		if err != nil {
-			c.failed(i18n.T("file-chooser-create-failed", i18n.Str("name", name)), err)
+			c.failed(shelllocale.T("file-chooser-create-failed", i18n.Str("name", name)), err)
 			return
 		}
 		c.ui.newFolder.SetVisible(false)
@@ -1997,7 +1998,7 @@ var columnTitles = [...]string{"file-chooser-column-name", "file-chooser-column-
 // updateSortLabels marks the sort column with its direction.
 func (c *Browser) updateSortLabels() {
 	for col, l := range c.ui.sortLabels {
-		text := i18n.T(columnTitles[col])
+		text := shelllocale.T(columnTitles[col])
 		if SortColumn(col) == c.s.view.order.column {
 			text += " " + c.s.view.order.direction.arrow()
 		}

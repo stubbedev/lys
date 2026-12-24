@@ -48,7 +48,7 @@ func TestTheScanCatchesTheRecordersWayOfShowingAFailure(t *testing.T) {
 
 func (s *State) fail(err error) {
 	s.lastErr = err
-	s.showError(i18n.T("recorder-toast-failed") + ": " + err.Error())
+	s.showError(shelllocale.T("recorder-toast-failed") + ": " + err.Error())
 }
 
 func (s *State) snapshotLocked() Change { return Change{Error: s.lastErr.Error()} }

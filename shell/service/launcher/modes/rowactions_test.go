@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -22,9 +22,9 @@ func labelled(actions []launcher.RowAction) []string {
 // verbOf is the verb of the action labelled key's message.
 func verbOf(t *testing.T, actions []launcher.RowAction, key string) launcher.RowVerb {
 	t.Helper()
-	i := slices.IndexFunc(actions, func(a launcher.RowAction) bool { return a.Label == i18n.T(key) })
+	i := slices.IndexFunc(actions, func(a launcher.RowAction) bool { return a.Label == shelllocale.T(key) })
 	if i < 0 {
-		t.Fatalf("no %q among %q", i18n.T(key), labelled(actions))
+		t.Fatalf("no %q among %q", shelllocale.T(key), labelled(actions))
 	}
 	return actions[i].Verb
 }
@@ -32,7 +32,7 @@ func verbOf(t *testing.T, actions []launcher.RowAction, key string) launcher.Row
 func messages(keys ...string) []string {
 	out := make([]string, len(keys))
 	for i, k := range keys {
-		out[i] = i18n.T(k)
+		out[i] = shelllocale.T(k)
 	}
 	return out
 }
@@ -48,7 +48,7 @@ func TestClipboardRowsNameEveryActionTheirKeysRun(t *testing.T) {
 	if got, want := labelled(loose), messages("launcher-action-paste", "launcher-action-copy", "launcher-action-pin", "launcher-action-forget", "launcher-action-clear-unpinned"); !slices.Equal(got, want) {
 		t.Errorf("an unpinned row offers %q, want %q", got, want)
 	}
-	if got := labelled(m.RowActions(0)); !slices.Contains(got, i18n.T("launcher-action-unpin")) || slices.Contains(got, i18n.T("launcher-action-pin")) {
+	if got := labelled(m.RowActions(0)); !slices.Contains(got, shelllocale.T("launcher-action-unpin")) || slices.Contains(got, shelllocale.T("launcher-action-pin")) {
 		t.Errorf("a pinned row offers %q, want Unpin and no Pin", got)
 	}
 	copyKind, ok := verbOf(t, loose, "launcher-action-copy").(launcher.ActivateKind)
@@ -69,7 +69,7 @@ func TestClipboardRowsOfferNoPinWithoutPinsAndNothingPastTheEnd(t *testing.T) {
 	f.noPins = true
 	m := NewClipboard(f)
 	m.Load(bg)
-	if got := labelled(m.RowActions(0)); slices.Contains(got, i18n.T("launcher-action-pin")) || len(got) != 4 {
+	if got := labelled(m.RowActions(0)); slices.Contains(got, shelllocale.T("launcher-action-pin")) || len(got) != 4 {
 		t.Errorf("a history without pins offers %q", got)
 	}
 	if got := m.RowActions(1); got != nil {
@@ -133,7 +133,7 @@ func TestHistoryRowsOfferForgetOnlyWithAHistory(t *testing.T) {
 				t.Errorf("without a history offers %q, want %q", got, tc.want)
 			}
 			kept := tc.history(h).RowActions(0)
-			if got, want := labelled(kept), append(slices.Clone(tc.want), i18n.T("launcher-action-forget")); !slices.Equal(got, want) {
+			if got, want := labelled(kept), append(slices.Clone(tc.want), shelllocale.T("launcher-action-forget")); !slices.Equal(got, want) {
 				t.Errorf("with a history offers %q, want %q", got, want)
 			}
 			if _, deletes := verbOf(t, kept, "launcher-action-forget").(launcher.DeleteRow); !deletes {

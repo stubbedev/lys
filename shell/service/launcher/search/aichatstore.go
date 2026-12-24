@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -222,7 +222,7 @@ func sanitizeChat(chat AIChat) (AIChat, bool) {
 	for i := range chat.Messages {
 		m := &chat.Messages[i]
 		if m.Role == "tool" && m.Status != aiToolStatusFail && !results[m.ToolCallID] && strings.TrimSpace(m.Content) != "" {
-			redacted := i18n.T("launcher-ai-tool-redacted")
+			redacted := shelllocale.T("launcher-ai-tool-redacted")
 			if m.Content != redacted {
 				m.Content = redacted
 				changed = true

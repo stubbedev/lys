@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/charge"
@@ -104,11 +105,11 @@ func holding() *fakePolicy {
 }
 
 func profileTitle(p PowerProfile) string {
-	return i18n.T("launcher-power-profile", i18n.Str("profile", p.Title))
+	return shelllocale.T("launcher-power-profile", i18n.Str("profile", p.Title))
 }
 
 func limitTitle(l charge.Limit) string {
-	return i18n.T("launcher-power-charge-limit", i18n.Int("limit", int64(l.Percent())))
+	return shelllocale.T("launcher-power-charge-limit", i18n.Int("limit", int64(l.Percent())))
 }
 
 func TestTheProfilesAreRowsWithTheActiveOneMarked(t *testing.T) {
@@ -118,10 +119,10 @@ func TestTheProfilesAreRowsWithTheActiveOneMarked(t *testing.T) {
 	e := start(t, s, nil, p)
 	e.SetQuery("power profile", 1)
 	untilHas(t, s, profileTitle(balanced), profileTitle(saver), profileTitle(performance))
-	if got := rowTitled(t, s.last(), profileTitle(balanced)).Entry.Subtitle; got != i18n.T("launcher-power-current") {
+	if got := rowTitled(t, s.last(), profileTitle(balanced)).Entry.Subtitle; got != shelllocale.T("launcher-power-current") {
 		t.Errorf("the active profile reads %q, want it marked current", got)
 	}
-	if got := rowTitled(t, s.last(), profileTitle(saver)).Entry.Subtitle; got == i18n.T("launcher-power-current") {
+	if got := rowTitled(t, s.last(), profileTitle(saver)).Entry.Subtitle; got == shelllocale.T("launcher-power-current") {
 		t.Error("an inactive profile is marked current")
 	}
 	actions := p.Actions(*rowTitled(t, s.last(), profileTitle(performance)).Entry)
@@ -183,7 +184,7 @@ func TestAProfileLysPowerNoLongerOffersSaysSo(t *testing.T) {
 	row := *rowTitled(t, s.last(), profileTitle(saver)).Entry
 	f.leave()
 	o, ok := p.Actions(row)[0].Run(context.Background()).(Failed)
-	if !ok || !errors.Is(o.Err, errProfileGone) || o.Summary != i18n.T("launcher-power-profile-gone") {
+	if !ok || !errors.Is(o.Err, errProfileGone) || o.Summary != shelllocale.T("launcher-power-profile-gone") {
 		t.Fatalf("outcome %#v, want the profile gone said", o)
 	}
 	if _, set := f.state(); len(set) != 0 {
@@ -197,11 +198,11 @@ func TestTheChargeRowsFollowThePolicy(t *testing.T) {
 	s := &sink{}
 	e := start(t, s, nil, p)
 	e.SetQuery("charge full once", 1)
-	untilHas(t, s, i18n.T("launcher-power-charge-full"))
-	full := *rowTitled(t, s.last(), i18n.T("launcher-power-charge-full")).Entry
+	untilHas(t, s, shelllocale.T("launcher-power-charge-full"))
+	full := *rowTitled(t, s.last(), shelllocale.T("launcher-power-charge-full")).Entry
 	e.SetQuery("charge limit", 2)
 	untilHas(t, s, limitTitle(charge.Limit80), limitTitle(charge.Limit90))
-	if got := rowTitled(t, s.last(), limitTitle(charge.Limit80)).Entry.Subtitle; got != i18n.T("launcher-power-current") {
+	if got := rowTitled(t, s.last(), limitTitle(charge.Limit80)).Entry.Subtitle; got != shelllocale.T("launcher-power-current") {
 		t.Errorf("the held limit reads %q, want it marked current", got)
 	}
 	if o := p.Actions(full)[0].Run(context.Background()); o != (Close{}) {
@@ -222,7 +223,7 @@ func TestChargeToFullIsNotOfferedWhileTheBatteryChargesToFull(t *testing.T) {
 	e.SetQuery("charge", 1)
 	untilHas(t, s, limitTitle(charge.Limit80))
 	for _, title := range titles(s.last()) {
-		if title == i18n.T("launcher-power-charge-full") {
+		if title == shelllocale.T("launcher-power-charge-full") {
 			t.Fatal("Charge to Full Once offered while charging to full")
 		}
 	}
@@ -245,7 +246,7 @@ func TestAChargeRowOnceLysPowerLeftSaysSo(t *testing.T) {
 	row := *rowTitled(t, s.last(), limitTitle(charge.Limit95)).Entry
 	policy.unmanage()
 	o, ok := p.Actions(row)[0].Run(context.Background()).(Failed)
-	if !ok || !errors.Is(o.Err, errChargeGone) || o.Summary != i18n.T("launcher-power-charge-gone") {
+	if !ok || !errors.Is(o.Err, errChargeGone) || o.Summary != shelllocale.T("launcher-power-charge-gone") {
 		t.Fatalf("outcome %#v, want the charge policy gone said", o)
 	}
 	if len(policy.limits) != 0 {
@@ -303,13 +304,13 @@ func TestTheBatteryRowShowsItsDetailsAndCopiesThem(t *testing.T) {
 	s := &sink{}
 	e := start(t, s, nil, b)
 	e.SetQuery("bat", 1)
-	until(t, s, "#"+SectionCommands.Title(), i18n.T("launcher-battery"))
-	row := *rowTitled(t, s.last(), i18n.T("launcher-battery")).Entry
+	until(t, s, "#"+SectionCommands.Title(), shelllocale.T("launcher-battery"))
+	row := *rowTitled(t, s.last(), shelllocale.T("launcher-battery")).Entry
 	if row.Subtitle != "84% · On Battery" || !slices.Equal(row.Preview.Facts, batteryFacts) {
 		t.Fatalf("row %+v", row)
 	}
 	o := b.Actions(row)[0].Run(context.Background())
-	want := i18n.T("launcher-battery") + ": 84% · On Battery\nCharge: 84%\nHealth: 91%\nfirefox: 4.2W, 47%"
+	want := shelllocale.T("launcher-battery") + ": 84% · On Battery\nCharge: 84%\nHealth: 91%\nfirefox: 4.2W, 47%"
 	if o != (Copy{Text: want}) {
 		t.Fatalf("copy: %#v, want %q", o, want)
 	}
@@ -321,11 +322,11 @@ func TestABatteryTakenOutSaysSo(t *testing.T) {
 	s := &sink{}
 	e := start(t, s, nil, b)
 	e.SetQuery("battery", 1)
-	until(t, s, "#"+SectionCommands.Title(), i18n.T("launcher-battery"))
-	row := *rowTitled(t, s.last(), i18n.T("launcher-battery")).Entry
+	until(t, s, "#"+SectionCommands.Title(), shelllocale.T("launcher-battery"))
+	row := *rowTitled(t, s.last(), shelllocale.T("launcher-battery")).Entry
 	f.remove()
 	o, ok := b.Actions(row)[0].Run(context.Background()).(Failed)
-	if !ok || !errors.Is(o.Err, errBatteryGone) || o.Summary != i18n.T("launcher-battery-gone") {
+	if !ok || !errors.Is(o.Err, errBatteryGone) || o.Summary != shelllocale.T("launcher-battery-gone") {
 		t.Fatalf("outcome %#v, want the battery gone said", o)
 	}
 }
@@ -346,8 +347,8 @@ func TestTheSleepReportShowsInThePaneAndCopies(t *testing.T) {
 	s := &sink{}
 	e := start(t, s, nil, b)
 	e.SetQuery("sleep", 1)
-	until(t, s, "#"+SectionCommands.Title(), i18n.T("launcher-sleep-report"))
-	row := *rowTitled(t, s.last(), i18n.T("launcher-sleep-report")).Entry
+	until(t, s, "#"+SectionCommands.Title(), shelllocale.T("launcher-sleep-report"))
+	row := *rowTitled(t, s.last(), shelllocale.T("launcher-sleep-report")).Entry
 	if row.Subtitle != r.Woke || row.Preview.Text != "The last sleep\n\nIt slept 8.0 h." {
 		t.Fatalf("row %+v", row)
 	}

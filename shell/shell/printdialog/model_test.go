@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/dnssd"
@@ -149,7 +150,7 @@ func TestFormSettings(t *testing.T) {
 func TestFormPageSetup(t *testing.T) {
 	got := form{paper: commonPapers[1], landscape: true}.pageSetup()
 	want := printipc.PageSetup{
-		Name: "na_letter", DisplayName: i18n.T("print-paper-letter"), Width: 215.9, Height: 279.4,
+		Name: "na_letter", DisplayName: shelllocale.T("print-paper-letter"), Width: 215.9, Height: 279.4,
 		MarginTop: 6.35, MarginBottom: 6.35, MarginLeft: 6.35, MarginRight: 6.35, Orientation: "landscape",
 	}
 	if got != want {
@@ -237,28 +238,28 @@ func TestPrinterStatusAndDetail(t *testing.T) {
 		p    ipp.Printer
 		want string
 	}{
-		{ipp.Printer{State: ipp.StateStopped, Accepting: true}, i18n.T("print-state-paused")},
-		{ipp.Printer{State: ipp.StateIdle, Accepting: false}, i18n.T("print-state-not-accepting")},
+		{ipp.Printer{State: ipp.StateStopped, Accepting: true}, shelllocale.T("print-state-paused")},
+		{ipp.Printer{State: ipp.StateIdle, Accepting: false}, shelllocale.T("print-state-not-accepting")},
 		{ipp.Printer{State: ipp.StateProcessing, Accepting: true, StateMessage: "Warming"}, "Warming"},
-		{ipp.Printer{State: ipp.StateIdle, Accepting: true}, i18n.T("print-state-ready")},
+		{ipp.Printer{State: ipp.StateIdle, Accepting: true}, shelllocale.T("print-state-ready")},
 	} {
 		if got := printerStatus(tc.p); got != tc.want {
 			t.Errorf("printerStatus(%+v) = %q, want %q", tc.p, got, tc.want)
 		}
 	}
-	if got := printerDetail(ipp.Printer{Location: "Hall", State: ipp.StateIdle, Accepting: true}); got != i18n.Detail("Hall", i18n.T("print-state-ready")) {
+	if got := printerDetail(ipp.Printer{Location: "Hall", State: ipp.StateIdle, Accepting: true}); got != i18n.Detail("Hall", shelllocale.T("print-state-ready")) {
 		t.Errorf("detail = %q", got)
 	}
-	if got := printerDetail(ipp.Printer{State: ipp.StateIdle, Accepting: true}); got != i18n.T("print-state-ready") {
+	if got := printerDetail(ipp.Printer{State: ipp.StateIdle, Accepting: true}); got != shelllocale.T("print-state-ready") {
 		t.Errorf("no location = %q", got)
 	}
 	jammed := ipp.Printer{
 		State: ipp.StateStopped, Accepting: true, StateReasons: []string{"media-empty-error", "toner-low-warning", "cups-remote-report"},
 		Markers: []ipp.Marker{{Name: "Black toner", Level: 8}, {Name: "Cyan", Level: 60}, {Name: "Waste", Level: -1}},
 	}
-	reasons := i18n.T("print-reason-media-empty") + ", " + i18n.T("print-reason-toner-low")
-	low := i18n.T("print-supplies-low", i18n.Str("supplies", i18n.T("print-supply-level", i18n.Str("name", "Black toner"), i18n.Int("percent", 8))))
-	if got := printerDetail(jammed); got != i18n.Detail(i18n.T("print-state-paused"), reasons, low) {
+	reasons := shelllocale.T("print-reason-media-empty") + ", " + shelllocale.T("print-reason-toner-low")
+	low := shelllocale.T("print-supplies-low", i18n.Str("supplies", shelllocale.T("print-supply-level", i18n.Str("name", "Black toner"), i18n.Int("percent", 8))))
+	if got := printerDetail(jammed); got != i18n.Detail(shelllocale.T("print-state-paused"), reasons, low) {
 		t.Errorf("a stopped printer out of paper reads %q", got)
 	}
 	if got := printerStatus(ipp.Printer{State: ipp.StateIdle, Accepting: true, StateReasons: []string{"offline-report"}, StateMessage: "Sleeping"}); got != "Sleeping" {
@@ -299,9 +300,9 @@ func TestSuggestedOutput(t *testing.T) {
 func TestAPaperReadsAsItsSizeOrTheLanguagesNameForIt(t *testing.T) {
 	for media, want := range map[string]string{
 		"iso_a4_210x297mm":         "A4",
-		"na_letter_8.5x11in":       i18n.T("print-paper-letter"),
-		"na_legal_8.5x14in":        i18n.T("print-paper-legal"),
-		"na_executive_7.25x10.5in": i18n.T("print-paper-executive"),
+		"na_letter_8.5x11in":       shelllocale.T("print-paper-letter"),
+		"na_legal_8.5x14in":        shelllocale.T("print-paper-legal"),
+		"na_executive_7.25x10.5in": shelllocale.T("print-paper-executive"),
 		"na_index-4x6_4x6in":       "Index-4x6",
 		"custom_102x152mm":         "Custom",
 		"oe_photo-l_3.5x5in":       "Photo-l",
@@ -317,10 +318,10 @@ func TestAPaperReadsAsItsSizeOrTheLanguagesNameForIt(t *testing.T) {
 
 func TestAKeywordReadsInTheSessionsLanguageOrAsTheVendorSpellsIt(t *testing.T) {
 	for keyword, want := range map[string]string{
-		"":                    i18n.T("print-automatic"),
-		"auto":                i18n.T("print-keyword-auto"),
-		"tray-12":             i18n.T("print-keyword-tray", i18n.Str("number", "12")),
-		"photographic-glossy": i18n.T("print-keyword-photographic-glossy"),
+		"":                    shelllocale.T("print-automatic"),
+		"auto":                shelllocale.T("print-keyword-auto"),
+		"tray-12":             shelllocale.T("print-keyword-tray", i18n.Str("number", "12")),
+		"photographic-glossy": shelllocale.T("print-keyword-photographic-glossy"),
 		"glossy-xl":           "Glossy xl",
 		"traypuller":          "Traypuller",
 	} {
@@ -352,14 +353,14 @@ func TestEveryChoiceOfTheFormHasItsMessage(t *testing.T) {
 		ids = append(ids, m.message)
 	}
 	for _, id := range ids {
-		if !i18n.Shell().Has(id) {
+		if !shelllocale.Desktop().Has(id) {
 			t.Errorf("the shell has no message %q", id)
 		}
 	}
 }
 
 func TestAPrintersNameAmongTheSettingsIsInNoLanguage(t *testing.T) {
-	if q := fileQueueRow(); q.name != "Print to File" || q.label != i18n.T("print-to-file") {
+	if q := fileQueueRow(); q.name != "Print to File" || q.label != shelllocale.T("print-to-file") {
 		t.Errorf("Print to File is %q, shown as %q", q.name, q.label)
 	}
 	q, ok := networkQueue(dnssd.Service{Type: ippService, Host: "p.local.", Port: 631, TXT: map[string]string{"ty": "Laser", "pdl": "image/urf"}})

@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
@@ -35,9 +36,9 @@ func failed(state launcher.ModeState, summary string, err error) launcher.Action
 // failure.
 func RanFailed(what string, err error) string {
 	if _, ok := errors.AsType[*terminal.NotFoundError](err); ok {
-		return i18n.T("launcher-no-terminal", i18n.Str("what", what))
+		return shelllocale.T("launcher-no-terminal", i18n.Str("what", what))
 	}
-	return i18n.T("launcher-failed", i18n.Str("what", what))
+	return shelllocale.T("launcher-failed", i18n.Str("what", what))
 }
 
 // IsIgnored reports whether an entry is one the user keeps out of
@@ -186,8 +187,8 @@ func (r *Run) RowActions(index uint32) []launcher.RowAction {
 		return nil
 	}
 	return withForget(r.history,
-		launcher.RowAction{Label: i18n.T("launcher-action-run"), Verb: launcher.ActivateDefault{}},
-		launcher.RowAction{Label: i18n.T("launcher-action-run-in-terminal"), Verb: launcher.ActivateAlt{}})
+		launcher.RowAction{Label: shelllocale.T("launcher-action-run"), Verb: launcher.ActivateDefault{}},
+		launcher.RowAction{Label: shelllocale.T("launcher-action-run-in-terminal"), Verb: launcher.ActivateAlt{}})
 }
 
 // withForget are actions, then Forget, which removes the row from
@@ -196,7 +197,7 @@ func withForget(history *launcher.History, actions ...launcher.RowAction) []laun
 	if history == nil {
 		return actions
 	}
-	return append(actions, launcher.RowAction{Label: i18n.T("launcher-action-forget"), Verb: launcher.DeleteRow{}})
+	return append(actions, launcher.RowAction{Label: shelllocale.T("launcher-action-forget"), Verb: launcher.DeleteRow{}})
 }
 
 // orderByRecent is recently used first (rofi's run order), then the

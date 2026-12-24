@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -116,18 +116,18 @@ func (s *Scripts) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	first := Action{Title: i18n.T("launcher-action-run"), Icon: symbolic.Play, Run: func(ctx context.Context) Outcome {
+	first := Action{Title: shelllocale.T("launcher-action-run"), Icon: symbolic.Play, Run: func(ctx context.Context) Outcome {
 		return s.withValues(ctx, sc, nil)
 	}}
 	if sc.Mode == ScriptList {
-		first = Action{Title: i18n.T("launcher-action-open"), Icon: symbolic.List, Run: func(context.Context) Outcome {
+		first = Action{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.List, Run: func(context.Context) Outcome {
 			if gone := pathGone(sc.Path); gone != nil {
 				return gone
 			}
 			return Push{Level: s.filterLevel(sc)}
 		}}
 	}
-	return append(append([]Action{first}, s.d.Env.revealAction(sc.Path)...), copyAction(i18n.T("launcher-action-copy-path"), sc.Path))
+	return append(append([]Action{first}, s.d.Env.revealAction(sc.Path)...), copyAction(shelllocale.T("launcher-action-copy-path"), sc.Path))
 }
 
 // withValues runs sc with values for its first arguments once they are
@@ -192,13 +192,13 @@ func (s *Scripts) run(ctx context.Context, sc Script, args []string) Outcome {
 func detailLevel(sc Script, out string) *Level {
 	first, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
 	if first == "" {
-		first = i18n.T("launcher-script-no-output")
+		first = shelllocale.T("launcher-script-no-output")
 	}
 	row := Entry{
 		ID: "script-detail", Title: strings.TrimLeft(first, "# "), Subtitle: sc.Title, Icon: launcher.IconName(symbolic.FileText),
 		Preview: markdownPreview(out), LargeType: largeType(out), Data: out,
 	}
-	return &Level{Title: sc.Title, Placeholder: i18n.T("launcher-placeholder-filter"), Providers: []Provider{&scriptDetail{row: row}}}
+	return &Level{Title: sc.Title, Placeholder: shelllocale.T("launcher-placeholder-filter"), Providers: []Provider{&scriptDetail{row: row}}}
 }
 
 // scriptDetail is a detail level's row.
@@ -215,5 +215,5 @@ func (*scriptDetail) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	return []Action{copyAction(i18n.T("launcher-action-copy-output"), out)}
+	return []Action{copyAction(shelllocale.T("launcher-action-copy-output"), out)}
 }

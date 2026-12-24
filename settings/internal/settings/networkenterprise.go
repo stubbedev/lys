@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/eaptext"
 	"github.com/stubbedev/lys/lib/render"
@@ -88,9 +89,9 @@ func newEAPForm(p *networkPanel) *eapForm {
 		methods[i] = widget.DropdownItem[network.EAPMethod]{Label: m.String(), Value: m}
 	}
 	f.method = widget.NewDropdownOf(widget.TextFace{Font: k.face, Px: k.textPx()}, methods, 0)
-	f.method.SetAccessibleName(i18n.T("dropdown-network-enterprise-method"))
+	f.method.SetAccessibleName(shelllocale.T("dropdown-network-enterprise-method"))
 	f.method.OnSelect = func(int, network.EAPMethod) { f.syncMethod() }
-	f.Append(widget.NewField(k.face, i18n.T("dropdown-network-enterprise-method"), f.method), false)
+	f.Append(widget.NewField(k.face, shelllocale.T("dropdown-network-enterprise-method"), f.method), false)
 	for _, m := range network.EAPMethods {
 		if !m.UsesPassword() {
 			continue
@@ -100,8 +101,8 @@ func newEAPForm(p *networkPanel) *eapForm {
 			items[i] = widget.DropdownItem[network.Phase2Auth]{Label: a.String(), Value: a}
 		}
 		choice := widget.NewDropdownOf(widget.TextFace{Font: k.face, Px: k.textPx()}, items, 0)
-		choice.SetAccessibleName(i18n.T("dropdown-network-enterprise-phase2"))
-		field := widget.NewField(k.face, i18n.T("dropdown-network-enterprise-phase2"), choice)
+		choice.SetAccessibleName(shelllocale.T("dropdown-network-enterprise-phase2"))
+		field := widget.NewField(k.face, shelllocale.T("dropdown-network-enterprise-phase2"), choice)
 		f.Append(field, false)
 		f.phase2s = append(f.phase2s, eapPhase2{method: m, choice: choice, field: field})
 	}
@@ -109,7 +110,7 @@ func newEAPForm(p *networkPanel) *eapForm {
 	f.identity, identityField = f.text("dropdown-network-enterprise-identity", false)
 	f.Append(identityField, false)
 	f.anonymous, f.anonymousField = f.text("dropdown-network-enterprise-anonymous-identity", false)
-	f.anonymous.SetPlaceholder(i18n.T("dropdown-network-enterprise-optional"))
+	f.anonymous.SetPlaceholder(shelllocale.T("dropdown-network-enterprise-optional"))
 	f.Append(f.anonymousField, false)
 	f.password, f.passwordField = f.text("dropdown-network-enterprise-password", true)
 	f.Append(f.passwordField, false)
@@ -117,7 +118,7 @@ func newEAPForm(p *networkPanel) *eapForm {
 	f.clientCert, certField = f.path("dropdown-network-enterprise-client-cert")
 	f.privateKey, keyField = f.path("dropdown-network-enterprise-private-key")
 	f.keyPassword, keyPasswordField = f.text("dropdown-network-enterprise-private-key-password", true)
-	f.keyPassword.SetPlaceholder(i18n.T("dropdown-network-enterprise-optional"))
+	f.keyPassword.SetPlaceholder(shelllocale.T("dropdown-network-enterprise-optional"))
 	f.tlsFields = []*widget.Field{certField, keyField, keyPasswordField}
 	for _, field := range f.tlsFields {
 		f.Append(field, false)
@@ -132,7 +133,7 @@ func newEAPForm(p *networkPanel) *eapForm {
 	f.Append(f.problem, false)
 	f.Append(formButtons(
 		k.cancelButton(f.cancel),
-		k.primaryButton(i18n.T("dropdown-network-connect"), f.connect),
+		k.primaryButton(shelllocale.T("dropdown-network-connect"), f.connect),
 	), false)
 	f.syncMethod()
 	return f
@@ -143,21 +144,21 @@ func (f *eapForm) text(labelKey string, secret bool) (*widget.Entry, *widget.Fie
 	if secret {
 		e.SetEcho(widget.EchoPassword)
 	}
-	e.SetAccessibleName(i18n.T(labelKey))
+	e.SetAccessibleName(shelllocale.T(labelKey))
 	e.OnActivate = func(string) { f.connect() }
-	return e, widget.NewField(f.p.k.face, i18n.T(labelKey), e)
+	return e, widget.NewField(f.p.k.face, shelllocale.T(labelKey), e)
 }
 
 // path is a certificate or key path box with the file chooser beside
 // it.
 func (f *eapForm) path(labelKey string) (*widget.Entry, *widget.Field) {
 	e := f.p.k.entry()
-	e.SetAccessibleName(i18n.T(labelKey))
+	e.SetAccessibleName(shelllocale.T(labelKey))
 	e.OnActivate = func(string) { f.connect() }
 	row := gapBox(widget.Row)
 	row.Append(e, true)
 	row.AppendAligned(f.p.k.browseButton(e.SetText), false, widget.AlignCenter)
-	return e, widget.NewField(f.p.k.face, i18n.T(labelKey), row)
+	return e, widget.NewField(f.p.k.face, shelllocale.T(labelKey), row)
 }
 
 // open shows the form for target, keeping what was typed for the same

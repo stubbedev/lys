@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/spawn"
@@ -147,7 +148,7 @@ func (f *Files) Activate(ctx context.Context, target launcher.Target, kind launc
 	h := f.hits[i]
 	if _, alt := kind.(launcher.ActivateAlt); alt {
 		if err := f.cfg.ShowItem(ctx, h.Path); err != nil {
-			return failed(f.state(), i18n.T("launcher-files-show-failed", i18n.Str("what", h.Name)), err)
+			return failed(f.state(), shelllocale.T("launcher-files-show-failed", i18n.Str("what", h.Name)), err)
 		}
 		return launcher.ActionClose{}
 	}
@@ -163,7 +164,7 @@ func (f *Files) RowActions(index uint32) []launcher.RowAction {
 		return nil
 	}
 	return []launcher.RowAction{
-		{Label: i18n.T("launcher-action-open"), Verb: launcher.ActivateDefault{}},
-		{Label: i18n.T("launcher-action-reveal"), Verb: launcher.ActivateAlt{}},
+		{Label: shelllocale.T("launcher-action-open"), Verb: launcher.ActivateDefault{}},
+		{Label: shelllocale.T("launcher-action-reveal"), Verb: launcher.ActivateAlt{}},
 	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
@@ -189,10 +190,10 @@ func newNetworkView(ctx ModuleContext, deps netDeps) *networkView {
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "network-dropdown")
 
-	v.scanBtn = iconButton(widget.NewThemeIcon(symbolic.RefreshCw, int(px)), i18n.T("dropdown-network-scan"), v.startScan, "network-scan-btn", css.Ghost, css.Icon)
-	v.wifiSwitch = namedSwitch(i18n.T("dropdown-network-wifi"), false)
+	v.scanBtn = iconButton(widget.NewThemeIcon(symbolic.RefreshCw, int(px)), shelllocale.T("dropdown-network-scan"), v.startScan, "network-scan-btn", css.Ghost, css.Icon)
+	v.wifiSwitch = namedSwitch(shelllocale.T("dropdown-network-wifi"), false)
 	v.wifiSwitch.OnChanged = v.wifiToggled
-	header, icon, _ := dropdownHeaderParts(font, symbolic.Wifi, i18n.T("dropdown-network-title"), v.scanBtn, v.wifiSwitch)
+	header, icon, _ := dropdownHeaderParts(font, symbolic.Wifi, shelllocale.T("dropdown-network-title"), v.scanBtn, v.wifiSwitch)
 	v.headerIcon = icon
 
 	v.active = newNetActive(v)
@@ -220,7 +221,7 @@ func newNetworkView(ctx ModuleContext, deps netDeps) *networkView {
 	v.hidden = newNetHiddenForm(v)
 	hiddenCard, hiddenGroup := itemCard()
 	hiddenCard.AddClass("network-hidden-entry")
-	hiddenRow := widget.NewItem(font, i18n.T("dropdown-network-hidden-join"), "")
+	hiddenRow := widget.NewItem(font, shelllocale.T("dropdown-network-hidden-join"), "")
 	hiddenRow.SetSmall(true)
 	hiddenRow.SetEllipsize(true)
 	hiddenRow.AddClass("network-hidden-join")
@@ -228,11 +229,11 @@ func newNetworkView(ctx ModuleContext, deps netDeps) *networkView {
 	hiddenRow.SetOnActivate(v.openHidden)
 	hiddenGroup.Append(hiddenRow)
 	v.hiddenCard = hiddenCard
-	v.availSection = dropdownSection(sectionLabel(v.font, i18n.T("dropdown-network-available")), v.password, v.enterprise, v.hidden, v.listCard, v.hiddenCard)
+	v.availSection = dropdownSection(sectionLabel(v.font, shelllocale.T("dropdown-network-available")), v.password, v.enterprise, v.hidden, v.listCard, v.hiddenCard)
 	browse.Append(v.availSection, true)
-	noNetworks := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.WifiOff, i18n.T("dropdown-network-no-networks-title"), i18n.T("dropdown-network-no-networks-description"))
+	noNetworks := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.WifiOff, shelllocale.T("dropdown-network-no-networks-title"), shelllocale.T("dropdown-network-no-networks-description"))
 	v.noNetworks = noNetworks
-	noAdapter := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.WifiOff, i18n.T("dropdown-network-no-adapter-title"), i18n.T("dropdown-network-no-adapter-description"))
+	noAdapter := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.WifiOff, shelllocale.T("dropdown-network-no-adapter-title"), shelllocale.T("dropdown-network-no-adapter-description"))
 	v.noAdapter = noAdapter
 	browse.AppendAligned(v.noNetworks, true, widget.AlignCenter)
 	browse.AppendAligned(v.noAdapter, true, widget.AlignCenter)
@@ -410,13 +411,13 @@ func (v *networkView) row(ap apSnapshot) widget.Widget {
 	if ap.stale {
 		row.AddClass("stale")
 	}
-	connect := widget.MenuItem{Label: i18n.T("dropdown-network-connect"), OnClick: func() { v.selectNetwork(ssid) }}
+	connect := widget.MenuItem{Label: shelllocale.T("dropdown-network-connect"), OnClick: func() { v.selectNetwork(ssid) }}
 	row.SetOnActivate(connect.OnClick)
 	row.SetMedia(newGlyphRing(symbolic.Wifi, ap.strength), widget.MediaBare)
 	if !ap.known {
 		return widget.NewContextMenu(v.font, row, connect)
 	}
-	forget := widget.MenuItem{Label: i18n.T("dropdown-network-forget"), OnClick: func() { v.askForget(ssid, v.forget) }}
+	forget := widget.MenuItem{Label: shelllocale.T("dropdown-network-forget"), OnClick: func() { v.askForget(ssid, v.forget) }}
 	forgetBtn := v.ghostText(forget.Label, "network-item-forget", forget.OnClick)
 	trailing := widget.NewStack()
 	trailing.AddClass("network-item-trailing")
@@ -449,7 +450,7 @@ func (v *networkView) selectNetwork(ssid string) {
 	v.pendingSSID = ""
 	if ap.stale {
 		v.pendingSSID = ssid
-		v.progress = netProgress{ssid: ssid, step: i18n.T("dropdown-network-step-searching")}
+		v.progress = netProgress{ssid: ssid, step: shelllocale.T("dropdown-network-step-searching")}
 		v.active.apply(v.cur.snap, v.progress)
 		if v.state != netScanning {
 			v.startScan()
@@ -548,7 +549,7 @@ func (v *networkView) connectDone(err error) {
 		v.fail(connectFailureMessage(ce.Failure))
 	default:
 		log.Printf("network: connect: %v", err)
-		v.fail(i18n.T("dropdown-network-error-generic"))
+		v.fail(shelllocale.T("dropdown-network-error-generic"))
 	}
 	v.active.apply(v.cur.snap, v.progress)
 	v.rebuildList()
@@ -608,16 +609,16 @@ func (v *networkView) scanDone() {
 		v.selectNetwork(ssid)
 		return
 	}
-	v.fail(i18n.T("dropdown-network-error-not-found"))
+	v.fail(shelllocale.T("dropdown-network-error-not-found"))
 	v.active.apply(v.cur.snap, v.progress)
 }
 
 func (v *networkView) askForget(ssid string, forget func(ssid string)) {
 	v.ctx.showAlert(alertSpec{
-		message: i18n.T("dropdown-network-forget-confirm", i18n.Str("name", ssid)),
-		detail:  i18n.T("dropdown-network-forget-confirm-detail"),
-		cancel:  i18n.T("dropdown-network-cancel"),
-		accept:  i18n.T("dropdown-network-forget"),
+		message: shelllocale.T("dropdown-network-forget-confirm", i18n.Str("name", ssid)),
+		detail:  shelllocale.T("dropdown-network-forget-confirm-detail"),
+		cancel:  shelllocale.T("dropdown-network-cancel"),
+		accept:  shelllocale.T("dropdown-network-forget"),
 	}, func(accepted bool) {
 		if accepted {
 			forget(ssid)
@@ -634,7 +635,7 @@ func (v *networkView) forgetThen(ssid string, then func()) {
 	if w == nil {
 		return
 	}
-	v.act(func(ctx context.Context) error { return w.Forget(ctx, ssid) }, i18n.T("dropdown-network-error-forget", i18n.Str("name", ssid)), then)
+	v.act(func(ctx context.Context) error { return w.Forget(ctx, ssid) }, shelllocale.T("dropdown-network-error-forget", i18n.Str("name", ssid)), then)
 }
 
 // act runs write off the loop under the module's write bound, then
@@ -668,7 +669,7 @@ func (v *networkView) wifiToggled(on bool) {
 	if on {
 		id = "dropdown-network-error-wifi-on"
 	}
-	v.act(func(ctx context.Context) error { return w.SetEnabled(ctx, on) }, i18n.T(id), nil)
+	v.act(func(ctx context.Context) error { return w.SetEnabled(ctx, on) }, shelllocale.T(id), nil)
 }
 
 // follow re-reads on NetworkManager, saved-profile, and agent changes
@@ -715,7 +716,7 @@ func newNetActive(v *networkView) *netActive {
 	card.AddClass("network-connections-group")
 	a.Box = dropdownSection(a.label, card)
 
-	a.wired = widget.NewItem(v.font, i18n.T("dropdown-network-ethernet"), "")
+	a.wired = widget.NewItem(v.font, shelllocale.T("dropdown-network-ethernet"), "")
 	a.wired.SetSmall(true)
 	a.wired.SetEllipsize(true)
 	a.wired.AddClass("network-active", "ethernet")
@@ -746,10 +747,10 @@ func newNetActive(v *networkView) *netActive {
 	status.AppendAligned(a.badge, false, widget.AlignCenter)
 	a.trailing.Add("status", status)
 	connected := []widget.MenuItem{
-		{Label: i18n.T("dropdown-network-disconnect"), OnClick: a.disconnect},
-		{Label: i18n.T("dropdown-network-forget"), OnClick: a.forget},
+		{Label: shelllocale.T("dropdown-network-disconnect"), OnClick: a.disconnect},
+		{Label: shelllocale.T("dropdown-network-forget"), OnClick: a.forget},
 	}
-	failed := []widget.MenuItem{{Label: i18n.T("dropdown-network-dismiss"), OnClick: a.dismiss}}
+	failed := []widget.MenuItem{{Label: shelllocale.T("dropdown-network-dismiss"), OnClick: a.dismiss}}
 	actions := widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
 	actions.Append(v.ghostText(connected[0].Label, "network-action-disconnect", connected[0].OnClick), false)
 	actions.Append(v.ghostText(connected[1].Label, "network-action-forget", connected[1].OnClick), false)
@@ -770,7 +771,7 @@ func newNetActive(v *networkView) *netActive {
 }
 
 func (v *networkView) statusLabel() *widget.Label {
-	l := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-network-connected"), 0)
+	l := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, shelllocale.T("dropdown-network-connected"), 0)
 	l.AddClass("network-connection-status", css.Caption, css.DimLabel)
 	return l
 }
@@ -813,9 +814,9 @@ func (a *netActive) apply(s network.Snapshot, p netProgress) {
 	a.ssid = s.WifiSSID
 	a.SetVisible(s.Wifi == network.StatusConnected || s.Wired == network.StatusConnected || connecting || p.err != "")
 	if s.Wired == network.StatusConnected && s.Wifi == network.StatusConnected {
-		a.label.SetText(i18n.T("dropdown-network-active-connections"))
+		a.label.SetText(shelllocale.T("dropdown-network-active-connections"))
 	} else {
-		a.label.SetText(i18n.T("dropdown-network-active-connection"))
+		a.label.SetText(shelllocale.T("dropdown-network-active-connection"))
 	}
 
 	a.wired.SetVisible(s.Wired == network.StatusConnected)
@@ -849,7 +850,7 @@ func (a *netActive) apply(s network.Snapshot, p netProgress) {
 	case p.ssid != "":
 		a.wifi.SetTitle(p.ssid)
 	default:
-		a.wifi.SetTitle(i18n.T("dropdown-network-wifi"))
+		a.wifi.SetTitle(shelllocale.T("dropdown-network-wifi"))
 	}
 	detail := ""
 	switch {
@@ -875,10 +876,10 @@ func (a *netActive) apply(s network.Snapshot, p netProgress) {
 	a.badge.RemoveClass("error", "warning")
 	switch {
 	case p.err != "":
-		a.badge.SetText(i18n.T("dropdown-network-error"))
+		a.badge.SetText(shelllocale.T("dropdown-network-error"))
 		a.badge.AddClass("error")
 	case connecting:
-		a.badge.SetText(i18n.T("dropdown-network-connecting"))
+		a.badge.SetText(shelllocale.T("dropdown-network-connecting"))
 		a.badge.AddClass("warning")
 	}
 	a.badge.SetVisible(connecting || p.err != "")
@@ -916,7 +917,7 @@ func (a *netActive) disconnect() {
 		return
 	}
 	ssid := a.ssid
-	a.v.act(w.Disconnect, i18n.T("dropdown-network-error-disconnect", i18n.Str("name", ssid)), nil)
+	a.v.act(w.Disconnect, shelllocale.T("dropdown-network-error-disconnect", i18n.Str("name", ssid)), nil)
 }
 
 // forget is the saved profiles go, then the link.
@@ -947,19 +948,19 @@ type netPasswordForm struct {
 
 func newNetPasswordForm(v *networkView) *netPasswordForm {
 	f := &netPasswordForm{v: v}
-	f.formCard = newFormCard(v.font, v.px, signalStrengthIcon(0), cardAction{label: i18n.T("dropdown-network-cancel"), run: f.cancel}, "network-password-card")
+	f.formCard = newFormCard(v.font, v.px, signalStrengthIcon(0), cardAction{label: shelllocale.T("dropdown-network-cancel"), run: f.cancel}, "network-password-card")
 	f.secret = newSecretEntry(v.font, v.px)
 	f.secret.entry.AddClass("network-password-input")
-	f.secret.entry.SetPlaceholder(i18n.T("dropdown-network-password-placeholder"))
+	f.secret.entry.SetPlaceholder(shelllocale.T("dropdown-network-password-placeholder"))
 	f.secret.entry.OnActivate = func(string) { f.connect() }
 	f.secret.entry.OnChanged = func(password string) { f.connectBtn.SetEnabled(password != "") }
 	f.body.Append(f.secret.entry, false)
 	f.errLabel = v.errorLabel()
 	f.body.Append(f.errLabel, false)
-	f.connectBtn = v.primaryText(i18n.T("dropdown-network-connect"), "network-password-connect", f.connect)
+	f.connectBtn = v.primaryText(shelllocale.T("dropdown-network-connect"), "network-password-connect", f.connect)
 	f.connectBtn.SetEnabled(false)
 	f.body.Append(formActions(
-		v.outlineText(i18n.T("dropdown-network-cancel"), "network-password-cancel", f.cancel),
+		v.outlineText(shelllocale.T("dropdown-network-cancel"), "network-password-cancel", f.cancel),
 		f.connectBtn,
 	), false)
 	f.SetVisible(false)
@@ -985,7 +986,7 @@ func (f *netPasswordForm) showError(message string) {
 func (f *netPasswordForm) connect() {
 	password := f.secret.entry.Text()
 	if password == "" {
-		f.showError(i18n.T("dropdown-network-hidden-error-password"))
+		f.showError(shelllocale.T("dropdown-network-hidden-error-password"))
 		return
 	}
 	f.secret.reset()
@@ -1029,8 +1030,8 @@ type netSecretField struct {
 
 func newNetSecretForm(font render.Font, px float64, agent secretAgent, keys formKeys) *netSecretForm {
 	f := &netSecretForm{font: font, px: px, agent: agent, keys: keys}
-	f.formCard = newFormCard(font, px, config.IconChoice{Name: symbolic.Lock}, cardAction{label: i18n.T("dropdown-network-cancel"), run: f.cancel}, "network-password-card", "network-secret-card")
-	f.head.SetDescription(i18n.T("dropdown-network-secret-title"))
+	f.formCard = newFormCard(font, px, config.IconChoice{Name: symbolic.Lock}, cardAction{label: shelllocale.T("dropdown-network-cancel"), run: f.cancel}, "network-password-card", "network-secret-card")
+	f.head.SetDescription(shelllocale.T("dropdown-network-secret-title"))
 	f.message = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	f.message.AddClass("network-secret-message", css.DimLabel)
 	f.message.SetWrap(true)
@@ -1040,8 +1041,8 @@ func newNetSecretForm(font render.Font, px float64, agent secretAgent, keys form
 	f.fields = widget.NewBox(widget.Column, widget.Current().Spacing, 0)
 	f.body.Append(f.fields, false)
 	f.body.Append(formActions(
-		dropdownButton(widget.NewLabel(widget.TextFace{Font: font, Px: px}, i18n.T("dropdown-network-cancel"), 0), f.cancel, "network-password-cancel", css.Outline),
-		dropdownButton(widget.NewLabel(widget.TextFace{Font: font, Px: px}, i18n.T("dropdown-network-secret-submit"), 0), f.submit, "network-password-connect", css.SuggestedAction),
+		dropdownButton(widget.NewLabel(widget.TextFace{Font: font, Px: px}, shelllocale.T("dropdown-network-cancel"), 0), f.cancel, "network-password-cancel", css.Outline),
+		dropdownButton(widget.NewLabel(widget.TextFace{Font: font, Px: px}, shelllocale.T("dropdown-network-secret-submit"), 0), f.submit, "network-password-connect", css.SuggestedAction),
 	), false)
 	f.SetVisible(false)
 	return f
@@ -1058,21 +1059,21 @@ func secretRequestKey(req secrets.Request) string {
 func secretFieldLabel(field secrets.Field) string {
 	switch field.Key {
 	case "password", "passwd", "psk", "leap-password", "secret":
-		return i18n.T("dropdown-network-secret-password")
+		return shelllocale.T("dropdown-network-secret-password")
 	case "user", "username", "user-name":
-		return i18n.T("dropdown-network-secret-username")
+		return shelllocale.T("dropdown-network-secret-username")
 	case "pin":
-		return i18n.T("dropdown-network-secret-pin")
+		return shelllocale.T("dropdown-network-secret-pin")
 	case "usergroup":
-		return i18n.T("dropdown-network-secret-group")
+		return shelllocale.T("dropdown-network-secret-group")
 	case "domain":
-		return i18n.T("dropdown-network-secret-domain")
+		return shelllocale.T("dropdown-network-secret-domain")
 	case "wep-key0", "wep-key1", "wep-key2", "wep-key3":
-		return i18n.T("dropdown-network-secret-wep-key")
+		return shelllocale.T("dropdown-network-secret-wep-key")
 	case network.WireGuardPrivateKey:
-		return i18n.T("dropdown-network-secret-private-key")
+		return shelllocale.T("dropdown-network-secret-private-key")
 	case "private-key-password":
-		return i18n.T("dropdown-network-secret-private-key-password")
+		return shelllocale.T("dropdown-network-secret-private-key-password")
 	}
 	return field.Label
 }

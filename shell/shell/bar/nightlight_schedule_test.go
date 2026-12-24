@@ -13,7 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/geo"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -577,7 +577,7 @@ func TestNightlightWithoutALocationDoesNotFollowASun(t *testing.T) {
 	}
 	failure := errors.New("nightlight: the time zone UTC: the tz database places it nowhere: pin a place in modules.nightlight.location")
 	m.svc.lookupFailed(failure)
-	if tip := m.btn.Detail(); tip != i18n.T("bar-nightlight-no-location") || strings.Contains(tip, failure.Error()) {
+	if tip := m.btn.Detail(); tip != shelllocale.T("bar-nightlight-no-location") || strings.Contains(tip, failure.Error()) {
 		t.Errorf("tooltip = %q, want the summary without the error", tip)
 	}
 	if !widget.HasClass(chrome, "nightlight-no-location") || widget.HasClass(chrome, "nightlight-refused") {
@@ -1136,7 +1136,7 @@ func TestNightlightShowsARefusal(t *testing.T) {
 	refusal := &nightlight.RefusedError{Protocol: "zwlr_gamma_control_manager_v1", Output: "DP-1"}
 	fake.refused = refusal
 	fake.changed()
-	if got, want := m.btn.Detail(), i18n.T("bar-nightlight-refused"); got != want {
+	if got, want := m.btn.Detail(), shelllocale.T("bar-nightlight-refused"); got != want {
 		t.Errorf("tooltip = %q, want %q", got, want)
 	}
 	if !widget.HasClass(chrome, "nightlight-refused") {
@@ -1163,7 +1163,7 @@ func TestNightlightRejectsAnOutOfRangeStrength(t *testing.T) {
 	if fake.starts != 0 {
 		t.Error("an out-of-range temperature reached the filter")
 	}
-	if tip := m.btn.Detail(); tip != i18n.T("dropdown-brightness-nightlight-invalid") {
+	if tip := m.btn.Detail(); tip != shelllocale.T("dropdown-brightness-nightlight-invalid") {
 		t.Errorf("tooltip = %q, want the strength said to be out of range", tip)
 	}
 	if !strings.Contains(logs.String(), "500K") {

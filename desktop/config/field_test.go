@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/settingslocale"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 )
 
@@ -93,7 +93,7 @@ func enumTypes(visit func(t reflect.Type)) {
 // Every enum value has its label in the settings FTL, and no override
 // is dead.
 func TestEveryEnumValueHasItsLabel(t *testing.T) {
-	loader := i18n.Settings()
+	loader := settingslocale.Desktop()
 	used := map[string]bool{}
 	enums := 0
 	enumTypes(func(et reflect.Type) {

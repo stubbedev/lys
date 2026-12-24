@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -264,8 +264,8 @@ func TestTheMailSectionListsWhatLysMailFindsForTheQueryOnceItHasThreeLetters(t *
 	e.SetQuery("comp", 2)
 	until(t, s, "#"+SectionMail.Title(), "Compilers")
 	row := s.last().Rows[1].Entry
-	if row.Hint != i18n.T("launcher-mail-unread") || !strings.HasPrefix(row.Subtitle, "Grace · ") || !strings.HasSuffix(row.Subtitle, " · work") || row.Preview.File == nil ||
-		!slices.Contains(row.Preview.Facts, launcher.PreviewFact{Label: i18n.T("launcher-mail-account"), Value: "work"}) {
+	if row.Hint != shelllocale.T("launcher-mail-unread") || !strings.HasPrefix(row.Subtitle, "Grace · ") || !strings.HasSuffix(row.Subtitle, " · work") || row.Preview.File == nil ||
+		!slices.Contains(row.Preview.Facts, launcher.PreviewFact{Label: shelllocale.T("launcher-mail-account"), Value: "work"}) {
 		t.Fatalf("the row %+v", row)
 	}
 	f.mu.Lock()
@@ -324,7 +324,7 @@ func TestEnterOpensTheMessageInTheClientAndAMessageGoneSaysSo(t *testing.T) {
 	delete(f.messages, 7)
 	f.mu.Unlock()
 	failed, ok := open.Run(context.Background()).(Failed)
-	if !ok || failed.Summary != i18n.T("launcher-mail-gone") {
+	if !ok || failed.Summary != shelllocale.T("launcher-mail-gone") {
 		t.Fatalf("opening a message gone: %#v", failed)
 	}
 }
@@ -335,7 +335,7 @@ func TestAnUnreachableClientSaysSoInAToast(t *testing.T) {
 	var toasts []string
 	p := NewMailSearch(mailOf(f, &toasts), Env{})
 	runEnding(t, p.Actions(p.entry(f.messages[7]))[0].Run(context.Background()))
-	if !slices.Equal(toasts, []string{i18n.T("launcher-mail-client-missing")}) {
+	if !slices.Equal(toasts, []string{shelllocale.T("launcher-mail-client-missing")}) {
 		t.Fatalf("toasts %q", toasts)
 	}
 }
@@ -345,7 +345,7 @@ func TestEachAnswerStartsInTheClientRaisedWithTheToken(t *testing.T) {
 	p := NewMailSearch(mailOf(f, new([]string)), Env{})
 	actions := p.Actions(p.entry(f.messages[7]))
 	for _, how := range mailapi.Answers {
-		runEnding(t, actionTitled(t, actions, i18n.T(mailAnswerKeys[how])).Run(context.Background()))
+		runEnding(t, actionTitled(t, actions, shelllocale.T(mailAnswerKeys[how])).Run(context.Background()))
 	}
 	if got, want := f.noted(), []string{"Reply 7 tok", "ReplyAll 7 tok", "Forward 7 tok"}; !slices.Equal(got, want) {
 		t.Fatalf("calls %q, want %q", got, want)
@@ -358,11 +358,11 @@ func TestArchiveTrashMarkAndFlagReloadAndOfferUndo(t *testing.T) {
 	p := NewMailSearch(mailOf(f, &toasts), Env{})
 	unread, read := p.Actions(p.entry(f.messages[7])), p.Actions(p.entry(f.messages[8]))
 	for _, a := range []Action{
-		actionTitled(t, unread, i18n.T("launcher-action-archive")),
-		actionTitled(t, unread, i18n.T("launcher-action-trash")),
-		actionTitled(t, unread, i18n.T("launcher-action-mark-read")),
-		actionTitled(t, read, i18n.T("launcher-action-mark-unread")),
-		actionTitled(t, unread, i18n.T("launcher-action-flag")),
+		actionTitled(t, unread, shelllocale.T("launcher-action-archive")),
+		actionTitled(t, unread, shelllocale.T("launcher-action-trash")),
+		actionTitled(t, unread, shelllocale.T("launcher-action-mark-read")),
+		actionTitled(t, read, shelllocale.T("launcher-action-mark-unread")),
+		actionTitled(t, unread, shelllocale.T("launcher-action-flag")),
 	} {
 		if _, ok := a.Run(context.Background()).(Reload); !ok {
 			t.Fatalf("%s did not reload", a.Title)
@@ -379,7 +379,7 @@ func TestArchiveTrashMarkAndFlagReloadAndOfferUndo(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("calls %q, want %q", got, want)
 	}
-	if len(toasts) != 5 || toasts[0] != i18n.T("launcher-mail-archived") {
+	if len(toasts) != 5 || toasts[0] != shelllocale.T("launcher-mail-archived") {
 		t.Fatalf("toasts %q", toasts)
 	}
 }
@@ -387,7 +387,7 @@ func TestArchiveTrashMarkAndFlagReloadAndOfferUndo(t *testing.T) {
 func TestTheAttachmentsLevelListsEachShelvedForThePane(t *testing.T) {
 	f := newFakeMail(t)
 	p := NewMailSearch(mailOf(f, new([]string)), Env{})
-	push, ok := actionTitled(t, p.Actions(p.entry(f.messages[7])), i18n.T("launcher-action-attachments")).Run(context.Background()).(Push)
+	push, ok := actionTitled(t, p.Actions(p.entry(f.messages[7])), shelllocale.T("launcher-action-attachments")).Run(context.Background()).(Push)
 	if !ok {
 		t.Fatal("the attachments action entered no level")
 	}
@@ -426,7 +426,7 @@ func TestUnreadMailAndComposeMailAndWritingToAnAddress(t *testing.T) {
 	c := NewMailCommands(m, Env{})
 	var rows []Entry
 	c.Load(context.Background(), func(e []Entry) { rows = e })
-	if len(rows) != 2 || rows[0].Title != i18n.T("launcher-picker-unread-mail") || rows[1].Title != i18n.T("launcher-mail-compose") {
+	if len(rows) != 2 || rows[0].Title != shelllocale.T("launcher-picker-unread-mail") || rows[1].Title != shelllocale.T("launcher-mail-compose") {
 		t.Fatalf("rows %+v", rows)
 	}
 	push, ok := c.Actions(rows[0])[0].Run(context.Background()).(Push)
@@ -468,11 +468,11 @@ func TestSendByMailHandsTheFilesToTheClientAndAFileRowOffersIt(t *testing.T) {
 	send := NewSendByMail(mailOf(f, new([]string)))
 	files := NewFiles(Env{}, FilesConfig{Send: send})
 	file := files.Actions(Entry{Data: &fileData{path: "/home/x/plan.txt"}})
-	runEnding(t, actionTitled(t, file, i18n.T("launcher-action-send-by-mail")).Run(context.Background()))
-	if dir := NewFiles(Env{}, FilesConfig{Send: send}).Actions(Entry{Data: &fileData{path: "/home/x", dir: true}}); slices.ContainsFunc(dir, func(a Action) bool { return a.Title == i18n.T("launcher-action-send-by-mail") }) {
+	runEnding(t, actionTitled(t, file, shelllocale.T("launcher-action-send-by-mail")).Run(context.Background()))
+	if dir := NewFiles(Env{}, FilesConfig{Send: send}).Actions(Entry{Data: &fileData{path: "/home/x", dir: true}}); slices.ContainsFunc(dir, func(a Action) bool { return a.Title == shelllocale.T("launcher-action-send-by-mail") }) {
 		t.Fatal("a folder offers Send by Mail")
 	}
-	if plain := NewFiles(Env{}, FilesConfig{}).Actions(Entry{Data: &fileData{path: "/home/x/plan.txt"}}); slices.ContainsFunc(plain, func(a Action) bool { return a.Title == i18n.T("launcher-action-send-by-mail") }) {
+	if plain := NewFiles(Env{}, FilesConfig{}).Actions(Entry{Data: &fileData{path: "/home/x/plan.txt"}}); slices.ContainsFunc(plain, func(a Action) bool { return a.Title == shelllocale.T("launcher-action-send-by-mail") }) {
 		t.Fatal("a file offers Send by Mail without mail")
 	}
 	if got := f.noted(); !slices.Equal(got, []string{`compose [] ["/home/x/plan.txt"] tok`}) {
@@ -520,8 +520,8 @@ func TestACopiedSetOfFilesGoesByMailAsOneMessageAndCopiedTextDoesNot(t *testing.
 			text = r
 		}
 	}
-	runEnding(t, actionTitled(t, c.Actions(files), i18n.T("launcher-action-send-by-mail")).Run(context.Background()))
-	if slices.ContainsFunc(c.Actions(text), func(a Action) bool { return a.Title == i18n.T("launcher-action-send-by-mail") }) {
+	runEnding(t, actionTitled(t, c.Actions(files), shelllocale.T("launcher-action-send-by-mail")).Run(context.Background()))
+	if slices.ContainsFunc(c.Actions(text), func(a Action) bool { return a.Title == shelllocale.T("launcher-action-send-by-mail") }) {
 		t.Fatal("copied text offers Send by Mail")
 	}
 	if got := f.noted(); !slices.Equal(got, []string{`compose [] ["/home/x/a.txt" "/home/x/b.txt"] tok`}) {

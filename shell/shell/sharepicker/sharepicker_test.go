@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -110,7 +111,7 @@ func TestMultiSelectTogglesAndConfirms(t *testing.T) {
 	p.selectPayload("window:3")
 	p.selectPayload("region:DP-1@0,0,10,10")
 	p.selectPayload("window:3") // toggles back out
-	if !p.confirm.Enabled() || p.confirmLbl.Text() != i18n.T("share-picker-share", i18n.Int("count", 2)) {
+	if !p.confirm.Enabled() || p.confirmLbl.Text() != shelllocale.T("share-picker-share", i18n.Int("count", 2)) {
 		t.Fatalf("button %v %q", p.confirm.Enabled(), p.confirmLbl.Text())
 	}
 	select {
@@ -159,7 +160,7 @@ func TestBuildPagesAndOptions(t *testing.T) {
 	if nb.SelectedTab() != pageOutputs {
 		t.Fatalf("notebook %v", nb)
 	}
-	if r := treetest.WithClass(p.surface, "share-picker-restore-button"); len(r) != 1 || !isLabeledCheck(r[0], i18n.T("share-picker-restore-token")) {
+	if r := treetest.WithClass(p.surface, "share-picker-restore-button"); len(r) != 1 || !isLabeledCheck(r[0], shelllocale.T("share-picker-restore-token")) {
 		t.Error("the restore-token checkbutton is missing")
 	}
 	if p.confirm != nil {
@@ -326,9 +327,9 @@ func TestSurfaceTree(t *testing.T) {
 		t.Fatalf("%d notebooks, want the one", len(nbs))
 	}
 	for name, text := range map[string]string{
-		pageWindows: i18n.T("share-picker-windows-page"),
-		pageOutputs: i18n.T("share-picker-outputs-page"),
-		pageRegion:  i18n.T("share-picker-region-page"),
+		pageWindows: shelllocale.T("share-picker-windows-page"),
+		pageOutputs: shelllocale.T("share-picker-outputs-page"),
+		pageRegion:  shelllocale.T("share-picker-region-page"),
 	} {
 		l, ok := nbs[0].TabLabel(name).(*widget.Label)
 		if !ok || l.Text() != text || !widget.HasClass(l, "share-picker-tab-label") || widget.CursorNameOf(l) != xcursor.ShapePointer || l.Color() != 0 {
@@ -373,12 +374,12 @@ func isLabeledCheck(w widget.Widget, text string) bool {
 
 // The picker names the app asking to share.
 func TestPickerNamesTheRequester(t *testing.T) {
-	for _, tc := range []struct{ described, want string }{{"Meet", "Meet"}, {"", i18n.T("portal-unnamed-app")}} {
+	for _, tc := range []struct{ described, want string }{{"Meet", "Meet"}, {"", shelllocale.T("portal-unnamed-app")}} {
 		p, _ := testPicker(t, config.DefaultsSharePicker(), false, false)
 		p.d.Describe = func(string) (string, string) { return tc.described, "" }
 		p.requester = p.describe(portaldialogs.Caller{Handle: "/r/9", AppID: "org.meet"})
 		p.surface = p.build(nil, sharepickeripc.AllSources, p.readOutputs(p.previews, 8))
-		if labels := treetest.Labels(p.surface); !slices.Contains(labels, i18n.T("share-picker-requester", i18n.Str("app", tc.want))) {
+		if labels := treetest.Labels(p.surface); !slices.Contains(labels, shelllocale.T("share-picker-requester", i18n.Str("app", tc.want))) {
 			t.Errorf("described as %q: labels = %q", tc.described, labels)
 		}
 	}
@@ -478,7 +479,7 @@ func TestFocusedChoiceIsHighlighted(t *testing.T) {
 func TestTheDynamicPageAnswersTheCastTarget(t *testing.T) {
 	p, ch := testPicker(t, config.DefaultsSharePicker(), false, false)
 	nb := treetest.First[*widget.Notebook](t, p.surface)
-	if l, ok := nb.TabLabel(pageDynamic).(*widget.Label); !ok || l.Text() != i18n.T("share-picker-dynamic-page") {
+	if l, ok := nb.TabLabel(pageDynamic).(*widget.Label); !ok || l.Text() != shelllocale.T("share-picker-dynamic-page") {
 		t.Fatalf("the Dynamic tab label is %v", nb.TabLabel(pageDynamic))
 	}
 	choices := p.choices[pageDynamic]

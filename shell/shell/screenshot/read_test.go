@@ -19,7 +19,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
@@ -119,7 +119,7 @@ func TestReadQRAnnouncesTheCodeAndCopiesOnlyWhenAsked(t *testing.T) {
 		t.Fatalf("copied %v before asked, notified %d", rec.copied, len(*notified))
 	}
 	n := (*notified)[0]
-	if !slices.Equal(n.Actions, []Action{ActionOpen, ActionCopy}) || n.Body != payload || n.Summary != i18n.T("screenshot-qr-code") {
+	if !slices.Equal(n.Actions, []Action{ActionOpen, ActionCopy}) || n.Body != payload || n.Summary != shelllocale.T("screenshot-qr-code") {
 		t.Fatalf("notice %+v", n)
 	}
 	n.Respond(ActionOpen)
@@ -151,7 +151,7 @@ func TestReadQRToastsATranslatedCopyFailureAndNothingOnSuccess(t *testing.T) {
 	copyErr := errors.New("clipboard owner vanished")
 	h.CopyText = func(string) error { return copyErr }
 	(*notified)[0].Respond(ActionCopy)
-	want := i18n.T("screenshot-qr-copy-failed")
+	want := shelllocale.T("screenshot-qr-copy-failed")
 	if strings.HasPrefix(want, "No localization") || strings.Contains(want, copyErr.Error()) {
 		t.Fatalf("the catalogue renders %q, want the summary without the error", want)
 	}

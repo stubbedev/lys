@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
@@ -125,7 +126,7 @@ func (w *watcher) readDisplay(ctx context.Context) {
 	cfg := w.config()
 	if level, ok := Next(w.display, cur, cfg.ChargedAt); ok && cfg.Notify {
 		d := levelDisplays[level]
-		w.send(call, i18n.T(d.summary), i18n.T(d.body, percentArg(cur)), d.icon)
+		w.send(call, shelllocale.T(d.summary), shelllocale.T(d.body, percentArg(cur)), d.icon)
 	}
 	w.display = cur
 	w.stepSaver(call, cfg.SaverAt, cur)
@@ -154,9 +155,9 @@ func (w *watcher) stepOffer(life, call context.Context, notify bool, cur Reading
 }
 
 func (w *watcher) offerLowPower(ctx context.Context, cur Reading) {
-	actions := []desktopnotify.Action{{Key: lowPowerAction, Label: i18n.T("battery-offer-low-power-action")}}
+	actions := []desktopnotify.Action{{Key: lowPowerAction, Label: shelllocale.T("battery-offer-low-power-action")}}
 	answer, err := w.notifier.Ask(ctx, desktopnotify.Question{
-		AppName: identity.Name, Summary: i18n.T("battery-offer-low-power"), Body: i18n.T("battery-offer-low-power-body", percentArg(cur)), Icon: symbolic.BatteryLow,
+		AppName: identity.Name, Summary: shelllocale.T("battery-offer-low-power"), Body: shelllocale.T("battery-offer-low-power-body", percentArg(cur)), Icon: symbolic.BatteryLow,
 		Actions: actions,
 	})
 	if err != nil {
@@ -210,7 +211,7 @@ func (w *watcher) readPeripherals(ctx context.Context) {
 		if level, ok := Next(w.peripherals[p.Name], cur, 0); ok && notify {
 			name := i18n.Str("device", PeripheralName(p))
 			d := levelDisplays[level]
-			w.send(call, i18n.T(d.peripheralSummary, name), i18n.T(d.body, percentArg(cur)), PeripheralIcon(p))
+			w.send(call, shelllocale.T(d.peripheralSummary, name), shelllocale.T(d.body, percentArg(cur)), PeripheralIcon(p))
 		}
 		seen[p.Name] = cur
 	}

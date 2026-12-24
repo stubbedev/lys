@@ -2,7 +2,8 @@ package lockview
 
 import (
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/greeterlocale"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -82,11 +83,11 @@ func Build(s Spec) *Surface {
 	}
 	switch s.Mode {
 	case Greeter:
-		greeter := i18n.Greeter()
+		greeter := greeterlocale.Desktop()
 		o.Username, o.Password, o.CapsLock = greeter.Get("greeter-username"), greeter.Get("greeter-password"), greeter.Get("greeter-caps-lock")
 		o.Extra, o.Footer = s.Greeter.Session, s.Greeter.Power
 	case Lock:
-		o.Password, o.CapsLock = i18n.T("lock-password"), i18n.T("lock-caps-lock")
+		o.Password, o.CapsLock = shelllocale.T("lock-password"), shelllocale.T("lock-caps-lock")
 		o.Status, o.Corner, o.Footer = s.Lock.Status, s.Lock.Corner, s.Lock.Footer
 	}
 	bg := Background(s.Backdrop, HexFill(s.Config.Background.Color))

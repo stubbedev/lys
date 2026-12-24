@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -95,9 +96,9 @@ func appEnergyName(tasks *taskHub, windows []wmipc.Window, a energy.App) (string
 func appEnergyUsage(r energy.Report, a energy.App) string {
 	percent := i18n.Str("percent", strconv.FormatFloat(math.Round(a.Impact*100), 'f', 0, 64))
 	if r.Source == energy.SourceNone {
-		return i18n.T("dropdown-battery-energy-cpu", percent)
+		return shelllocale.T("dropdown-battery-energy-cpu", percent)
 	}
-	return i18n.T("dropdown-battery-energy-watts", i18n.Str("watts", formatWatts(a.Watts)), percent)
+	return shelllocale.T("dropdown-battery-energy-watts", i18n.Str("watts", formatWatts(a.Watts)), percent)
 }
 
 type energySection struct {
@@ -117,9 +118,9 @@ func (v *batteryView) energySection() widget.Widget {
 	s.list = list
 	s.pages = pageStack()
 	s.pages.Add("apps", card)
-	s.pages.Add("none", v.infoNote("battery-energy-none", i18n.T("dropdown-battery-energy-none")))
-	s.pages.Add("measuring", v.infoNote("battery-energy-measuring", i18n.T("dropdown-battery-energy-measuring")))
-	s.box = dropdownSection(sectionLabel(v.font, i18n.T("dropdown-battery-energy")), s.pages)
+	s.pages.Add("none", v.infoNote("battery-energy-none", shelllocale.T("dropdown-battery-energy-none")))
+	s.pages.Add("measuring", v.infoNote("battery-energy-measuring", shelllocale.T("dropdown-battery-energy-measuring")))
+	s.box = dropdownSection(sectionLabel(v.font, shelllocale.T("dropdown-battery-energy")), s.pages)
 	v.energy = s
 	s.apply()
 	return s.box
@@ -163,10 +164,10 @@ func (s *energySection) row(r energy.Report, a energy.App, windows []wmipc.Windo
 	var buttons []*widget.Button
 	if shown {
 		id := strconv.FormatUint(uint64(w.ID), 10)
-		show := dropdownButton(widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-battery-energy-show"), 0), func() {
+		show := dropdownButton(widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, shelllocale.T("dropdown-battery-energy-show"), 0), func() {
 			serviceWrite(s.ctx, func(ctx context.Context) error { return s.ctx.WM.Dispatch(ctx, "focuswindow "+id) }, func(err error) {
 				if err != nil {
-					toastFailure(s.ctx.Toast, "energy", i18n.T("dropdown-battery-energy-show-failed", i18n.Str("app", name)), err)
+					toastFailure(s.ctx.Toast, "energy", shelllocale.T("dropdown-battery-energy-show-failed", i18n.Str("app", name)), err)
 				}
 			})
 		}, "battery-energy-show", css.Small)
@@ -175,8 +176,8 @@ func (s *energySection) row(r energy.Report, a energy.App, windows []wmipc.Windo
 	}
 	src := s.ctx.AppEnergy
 	if target, ok := src.Quittable(a); ok {
-		quit := s.quits.button(i18n.T("dropdown-battery-energy-quit"), target,
-			i18n.T("dropdown-battery-energy-quit-failed", i18n.Str("app", name)),
+		quit := s.quits.button(shelllocale.T("dropdown-battery-energy-quit"), target,
+			shelllocale.T("dropdown-battery-energy-quit-failed", i18n.Str("app", name)),
 			func(ctx context.Context) error { return src.Quit(ctx, target) })
 		row.AddAction(quit)
 		buttons = append(buttons, quit)

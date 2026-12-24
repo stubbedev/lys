@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -32,7 +33,7 @@ type Calc struct {
 type calcResult struct{ value, shown string }
 
 // NewCalc builds the mode, showing results in the shell's locale.
-func NewCalc() *Calc { return newCalcIn(i18n.Shell()) }
+func NewCalc() *Calc { return newCalcIn(shelllocale.Desktop()) }
 
 // newCalcIn builds the mode showing results in l's locale.
 func newCalcIn(l *i18n.Loader) *Calc { return &Calc{l: l} }

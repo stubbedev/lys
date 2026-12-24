@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/shell/internal/audiolevel"
@@ -137,7 +138,7 @@ func (r powerRunner) run(a powermenu.Action, cmd config.PowerCommand) {
 		}
 		log.Printf("power menu: %v", err)
 		if r.toast != nil {
-			r.invoke(func() { r.toast(i18n.T("launcher-failed", i18n.Str("what", a.Label())), a.Icon()) })
+			r.invoke(func() { r.toast(shelllocale.T("launcher-failed", i18n.Str("what", a.Label())), a.Icon()) })
 		}
 	}()
 }

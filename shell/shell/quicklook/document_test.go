@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/evdev"
@@ -236,7 +237,7 @@ func TestQuicklookFindsInADocument(t *testing.T) {
 		{xkb.KeyF3, 0, 2, 2},
 		{'g', app.ModCtrl | app.ModShift, 1, 2},
 	} {
-		want := i18n.T("preview-find-match", i18n.Int("match", step.match), i18n.Int("matches", step.matches))
+		want := shelllocale.T("preview-find-match", i18n.Int("match", step.match), i18n.Int("matches", step.matches))
 		w.key(step.sym, step.mods)
 		waittest.UntilShowing(t, func() bool {
 			h.work.Wait()

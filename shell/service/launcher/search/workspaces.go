@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -104,7 +105,7 @@ func (p *Workspaces) Answer(query string) []Entry {
 	}
 	ws := modes.WorkspaceInfo{Number: n}
 	e := workspaceEntry(ws)
-	e.Subtitle, e.Data = i18n.T("launcher-workspace-typed"), typedWorkspace{ws: ws}
+	e.Subtitle, e.Data = shelllocale.T("launcher-workspace-typed"), typedWorkspace{ws: ws}
 	return []Entry{e}
 }
 
@@ -120,12 +121,12 @@ func workspaceNumber(text string) (int, bool) {
 // found by `ws N` too.
 func workspaceEntry(ws modes.WorkspaceInfo) Entry {
 	key := "workspace:" + ws.Label() + "\x00" + ws.ID
-	e := Entry{ID: key, Learn: key, Title: i18n.T("launcher-workspace-title", i18n.Str("workspace", ws.Label())), Icon: iconWorkspace}
+	e := Entry{ID: key, Learn: key, Title: shelllocale.T("launcher-workspace-title", i18n.Str("workspace", ws.Label())), Icon: iconWorkspace}
 	if ws.Number > 0 {
 		e.Keywords = workspacePrefix + strconv.Itoa(ws.Number)
 	}
 	if ws.Output != "" {
-		e.Subtitle = i18n.T("launcher-workspace-subtitle", i18n.Str("output", ws.Output), i18n.Int("windows", int64(ws.Windows)))
+		e.Subtitle = shelllocale.T("launcher-workspace-subtitle", i18n.Str("output", ws.Output), i18n.Int("windows", int64(ws.Windows)))
 	}
 	return e
 }
@@ -133,7 +134,7 @@ func workspaceEntry(ws modes.WorkspaceInfo) Entry {
 // Actions implements Provider: go to the workspace, a listed one only
 // while it is still open.
 func (p *Workspaces) Actions(e Entry) []Action {
-	title := i18n.T("launcher-action-go-to-workspace")
+	title := shelllocale.T("launcher-action-go-to-workspace")
 	var run func(ctx context.Context) Outcome
 	switch d := e.Data.(type) {
 	case openWorkspace:
@@ -154,7 +155,7 @@ func (p *Workspaces) goToOpen(ctx context.Context, title string, ws modes.Worksp
 		return failed(title, err)
 	}
 	if !slices.ContainsFunc(list, ws.Same) {
-		return Failed{Summary: i18n.T("launcher-workspace-gone", i18n.Str("workspace", ws.Label())), Err: errWorkspaceGone}
+		return Failed{Summary: shelllocale.T("launcher-workspace-gone", i18n.Str("workspace", ws.Label())), Err: errWorkspaceGone}
 	}
 	return p.goTo(ctx, title, ws)
 }

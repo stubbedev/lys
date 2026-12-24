@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logtest"
@@ -112,7 +113,7 @@ func TestAVerificationCodeIsCopiedAsASecretWithTheSecondsItHasLeft(t *testing.T)
 		t.Fatalf("listing read %v, learns %q", v.reads, rows[0].Learn)
 	}
 	o := p.Actions(rows[0])[0].Run(context.Background())
-	if o != (Stay{Message: i18n.T("launcher-vault-code-copied", i18n.Int("seconds", 23))}) {
+	if o != (Stay{Message: shelllocale.T("launcher-vault-code-copied", i18n.Int("seconds", 23))}) {
 		t.Errorf("copy = %#v, want the seconds left said", o)
 	}
 	if !slices.Equal(secrets.copied, []string{"123456"}) || secrets.expires[0] != 23*time.Second {
@@ -128,7 +129,7 @@ func TestAProtectedItemsCodeAsksForTheMasterPassword(t *testing.T) {
 	if !ok || !push.Level.Mask || len(v.reads) != 0 {
 		t.Fatalf("a protected item: %#v, read %v", push, v.reads)
 	}
-	if o, ok := push.Level.Submit(context.Background(), "wrong").(Replace); !ok || o.Level.Message != i18n.T("launcher-vault-wrong-password") || !o.Level.Mask || len(secrets.copied) != 0 {
+	if o, ok := push.Level.Submit(context.Background(), "wrong").(Replace); !ok || o.Level.Message != shelllocale.T("launcher-vault-wrong-password") || !o.Level.Mask || len(secrets.copied) != 0 {
 		t.Errorf("a wrong password: %#v, copied %q", o, secrets.copied)
 	}
 	if _, ok := push.Level.Submit(context.Background(), "master").(Stay); !ok || !slices.Equal(secrets.copied, []string{"123456"}) {
@@ -142,7 +143,7 @@ func TestACodeOfAnItemGoneOrAVaultNotOpenSaysSoOrShowsNothing(t *testing.T) {
 	p := NewVerificationCodes(vaultDeps(v, secrets))
 	gh := codeRows(t, p)[0]
 	v.items = v.items[1:]
-	if o, ok := p.Actions(gh)[0].Run(context.Background()).(Failed); !ok || o.Summary != i18n.T("launcher-vault-item-gone", i18n.Str("item", "GitHub")) || !errors.Is(o.Err, vault.ErrNoSuchItem) {
+	if o, ok := p.Actions(gh)[0].Run(context.Background()).(Failed); !ok || o.Summary != shelllocale.T("launcher-vault-item-gone", i18n.Str("item", "GitHub")) || !errors.Is(o.Err, vault.ErrNoSuchItem) {
 		t.Errorf("an item gone: %#v", o)
 	}
 	for _, err := range []error{vault.ErrLocked, errors.New(dbusx.NameServiceUnknown)} {
@@ -157,7 +158,7 @@ func TestTheGeneratorCopiesAFreshValueAsASecret(t *testing.T) {
 	p := NewPasswordGenerator(vaultDeps(&fakeVault{}, secrets))
 	var rows []Entry
 	p.Load(context.Background(), func(e []Entry) { rows = e })
-	if len(rows) != 2 || rows[0].Title != i18n.T("launcher-generate-preset", i18n.Str("preset", "Strong")) || rows[0].Subtitle != "32 · a-z A-Z" {
+	if len(rows) != 2 || rows[0].Title != shelllocale.T("launcher-generate-preset", i18n.Str("preset", "Strong")) || rows[0].Subtitle != "32 · a-z A-Z" {
 		t.Fatalf("rows %+v", rows)
 	}
 	closes(t, p.Actions(rows[0])[0].Run(context.Background()))
@@ -205,21 +206,21 @@ func TestSendFileCreatesAFileSendAndCopiesItsLinkAsASecret(t *testing.T) {
 	send := NewBitwardenFileSend(d)
 	files := NewFiles(Env{}, FilesConfig{SendFile: send})
 	file := Entry{Data: &fileData{path: "/home/x/plan.txt"}}
-	action := actionTitled(t, files.Actions(file), i18n.T("launcher-send-file"))
+	action := actionTitled(t, files.Actions(file), shelllocale.T("launcher-send-file"))
 	closes(t, action.Run(context.Background()))
 	want := vault.NewFileSend{Name: "plan.txt", File: "/home/x/plan.txt", Deletion: vaultNow.Add(7 * 24 * time.Hour)}
 	if !slices.Equal(v.fileSends, []vault.NewFileSend{want}) || !slices.Equal(secrets.copied, []string{"https://send.example/#/s1/key"}) || secrets.expires[0] != 0 {
 		t.Errorf("sent %+v, copied %q expiring %v", v.fileSends, secrets.copied, secrets.expires)
 	}
 	dir := Entry{Data: &fileData{path: "/home/x", dir: true}}
-	if slices.ContainsFunc(files.Actions(dir), func(a Action) bool { return a.Title == i18n.T("launcher-send-file") }) {
+	if slices.ContainsFunc(files.Actions(dir), func(a Action) bool { return a.Title == shelllocale.T("launcher-send-file") }) {
 		t.Error("a folder offers Send File with Bitwarden")
 	}
-	if plain := NewFiles(Env{}, FilesConfig{}).Actions(file); slices.ContainsFunc(plain, func(a Action) bool { return a.Title == i18n.T("launcher-send-file") }) {
+	if plain := NewFiles(Env{}, FilesConfig{}).Actions(file); slices.ContainsFunc(plain, func(a Action) bool { return a.Title == shelllocale.T("launcher-send-file") }) {
 		t.Error("a file offers Send File with Bitwarden without the source")
 	}
 	p := NewBitwardenSend(d)
-	if got := actionTitled(t, files.Actions(file), i18n.T("launcher-send-file")); got.Title == "" {
+	if got := actionTitled(t, files.Actions(file), shelllocale.T("launcher-send-file")); got.Title == "" {
 		t.Error("the Bitwarden Send source does not offer the file action")
 	}
 	if got := p.FileSend()("/home/x/plan.txt"); got.Title != action.Title {

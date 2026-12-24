@@ -7,6 +7,7 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bitwarden/generator"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -77,7 +78,7 @@ func (g *Generators) uuid(query string) []Entry {
 		log.Printf("launcher: generate a UUID: %v", err)
 		return nil
 	}
-	return []Entry{textAnswer("generate:uuid", i18n.T("launcher-generated-uuid"), iconGenerate, id)}
+	return []Entry{textAnswer("generate:uuid", shelllocale.T("launcher-generated-uuid"), iconGenerate, id)}
 }
 
 func (g *Generators) password(typed string) []Entry {
@@ -97,7 +98,7 @@ func (g *Generators) password(typed string) []Entry {
 		log.Printf("launcher: generate a password: %v", err)
 		return nil
 	}
-	return []Entry{textAnswer("generate:password", i18n.T("launcher-generated-password", i18n.Int("length", int64(length.Int()))), iconGenerate, pw)}
+	return []Entry{textAnswer("generate:password", shelllocale.T("launcher-generated-password", i18n.Int("length", int64(length.Int()))), iconGenerate, pw)}
 }
 
 // Actions implements Provider.

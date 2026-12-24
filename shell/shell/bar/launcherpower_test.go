@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -33,8 +34,8 @@ func TestTheLauncherListsTheProfilesLysPowerOffersInTheDropdownsOrder(t *testing
 		t.Fatal(err)
 	}
 	want := []search.PowerProfile{
-		{Name: powerprofiles.ProfilePowerSaver, Title: i18n.T("dropdown-battery-profile-saver"), Icon: cfg.Icons()[profileOf(powerprofiles.ProfilePowerSaver)].Name},
-		{Name: powerprofiles.ProfilePerformance, Title: i18n.T("dropdown-battery-profile-performance"), Icon: cfg.Icons()[profileOf(powerprofiles.ProfilePerformance)].Name},
+		{Name: powerprofiles.ProfilePowerSaver, Title: shelllocale.T("dropdown-battery-profile-saver"), Icon: cfg.Icons()[profileOf(powerprofiles.ProfilePowerSaver)].Name},
+		{Name: powerprofiles.ProfilePerformance, Title: shelllocale.T("dropdown-battery-profile-performance"), Icon: cfg.Icons()[profileOf(powerprofiles.ProfilePerformance)].Name},
 	}
 	if !slices.Equal(list, want) || active != powerprofiles.ProfilePerformance {
 		t.Fatalf("profiles %+v active %q, want %+v", list, active, want)
@@ -88,8 +89,8 @@ func TestTheLauncherBatteryHasTheDropdownsDetailsAndTheAppsUsingEnergy(t *testin
 	}
 	r := busyReport(energy.SourcePackage)
 	want := []engine.PreviewFact{
-		{Label: i18n.T("launcher-battery-charge"), Value: "84%"},
-		{Label: i18n.T("launcher-battery-time"), Value: batteryTimeDisplay(dev)},
+		{Label: shelllocale.T("launcher-battery-charge"), Value: "84%"},
+		{Label: shelllocale.T("launcher-battery-time"), Value: batteryTimeDisplay(dev)},
 		{Label: healthCaption(312), Value: "91%"},
 	}
 	for _, a := range r.Significant(energy.SignificantApps) {
@@ -109,7 +110,7 @@ func TestTheLauncherBatteryHasTheDropdownsDetailsAndTheAppsUsingEnergy(t *testin
 		details = got
 		return slices.Equal(details.Facts, want)
 	}, "the app with a window to be named for its app, read off the loop as the launcher reads it")
-	if want := i18n.T("launcher-battery-summary", i18n.Str("percent", "84%"), i18n.Str("state", batteryStateLabel(dev))); details.Summary != want {
+	if want := shelllocale.T("launcher-battery-summary", i18n.Str("percent", "84%"), i18n.Str("state", batteryStateLabel(dev))); details.Summary != want {
 		t.Errorf("summary %q, want %q", details.Summary, want)
 	}
 }
@@ -134,12 +135,12 @@ func TestTheLauncherBatterySaysWhyNoAppIsNamed(t *testing.T) {
 	b := launcherBattery{src: src, energy: en}
 	en.set(energy.Report{}, true)
 	details, _, _ := b.Battery(context.Background())
-	if last := details.Facts[len(details.Facts)-1]; last.Value != i18n.T("dropdown-battery-energy-measuring") {
+	if last := details.Facts[len(details.Facts)-1]; last.Value != shelllocale.T("dropdown-battery-energy-measuring") {
 		t.Errorf("an unmeasured report reads %+v", last)
 	}
 	en.set(energy.Report{Covered: time.Minute}, true)
 	details, _, _ = b.Battery(context.Background())
-	if last := details.Facts[len(details.Facts)-1]; last.Value != i18n.T("dropdown-battery-energy-none") {
+	if last := details.Facts[len(details.Facts)-1]; last.Value != shelllocale.T("dropdown-battery-energy-none") {
 		t.Errorf("a quiet report reads %+v", last)
 	}
 	en.set(energy.Report{}, false)
@@ -168,7 +169,7 @@ func TestTheLauncherShowsTheLastSleepsReport(t *testing.T) {
 	r := sleep.Report{Slept: woke.Add(-8 * time.Hour), Woke: woke, Depth: sleep.Measured(1)}
 	s := launcherSleeps{src: fakeLastReport{r: r, ok: true}, when: func(t time.Time) string { return t.Format("15:04") }}
 	got, ok := s.LastSleep()
-	want := search.SleepReport{Woke: i18n.T("launcher-sleep-woke", i18n.Str("time", "07:12")), Summary: sleepreport.Title(r), Text: sleepreport.Describe(r)}
+	want := search.SleepReport{Woke: shelllocale.T("launcher-sleep-woke", i18n.Str("time", "07:12")), Summary: sleepreport.Title(r), Text: sleepreport.Describe(r)}
 	if !ok || got != want {
 		t.Fatalf("report %+v, want %+v", got, want)
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/mcp"
 )
 
@@ -193,7 +194,7 @@ func TestAIChatRenamePinDeleteClearAndSummaryDisplay(t *testing.T) {
 	if firstRow.Keywords == "" || !strings.Contains(firstRow.Keywords, "first prompt") {
 		t.Errorf("row keywords %q lack the prompt", firstRow.Keywords)
 	}
-	rename, ok := actionTitled(t, ai.Actions(firstRow), i18n.T("launcher-action-rename")).Run(context.Background()).(Push)
+	rename, ok := actionTitled(t, ai.Actions(firstRow), shelllocale.T("launcher-action-rename")).Run(context.Background()).(Push)
 	if !ok || rename.Level == nil {
 		t.Fatal("Rename did not open a level")
 	}
@@ -232,7 +233,7 @@ func TestAIChatRenamePinDeleteClearAndSummaryDisplay(t *testing.T) {
 	if firstAIChat.ID == "" || secondAIChat.ID == "" {
 		t.Fatalf("renamed/second rows missing: %+v", rows)
 	}
-	if got := actionTitled(t, ai.Actions(firstAIChat), i18n.T("launcher-action-pin")).Run(context.Background()); got != (Reload{}) {
+	if got := actionTitled(t, ai.Actions(firstAIChat), shelllocale.T("launcher-action-pin")).Run(context.Background()); got != (Reload{}) {
 		t.Errorf("Pin = %#v, want Reload", got)
 	}
 	chats, _ = store.List()
@@ -240,7 +241,7 @@ func TestAIChatRenamePinDeleteClearAndSummaryDisplay(t *testing.T) {
 		t.Fatalf("pinned chats = %+v", chats)
 	}
 	firstAIChat.Data = chats[0]
-	if got := actionTitled(t, ai.Actions(firstAIChat), i18n.T("launcher-action-unpin")).Run(context.Background()); got != (Reload{}) {
+	if got := actionTitled(t, ai.Actions(firstAIChat), shelllocale.T("launcher-action-unpin")).Run(context.Background()); got != (Reload{}) {
 		t.Errorf("Unpin = %#v, want Reload", got)
 	}
 	chats, _ = store.List()
@@ -251,9 +252,9 @@ func TestAIChatRenamePinDeleteClearAndSummaryDisplay(t *testing.T) {
 	}
 
 	// Pin again and bulk clear: pinned survives, unpinned is deleted.
-	actionTitled(t, ai.Actions(firstAIChat), i18n.T("launcher-action-pin")).Run(context.Background())
+	actionTitled(t, ai.Actions(firstAIChat), shelllocale.T("launcher-action-pin")).Run(context.Background())
 	newRow := loaded(t, ai)[0]
-	if got := actionTitled(t, ai.Actions(newRow), i18n.T("launcher-action-clear-unpinned")).Run(context.Background()); got != (Reload{}) {
+	if got := actionTitled(t, ai.Actions(newRow), shelllocale.T("launcher-action-clear-unpinned")).Run(context.Background()); got != (Reload{}) {
 		t.Errorf("Clear Unpinned = %#v, want Reload", got)
 	}
 	chats, _ = store.List()
@@ -263,7 +264,7 @@ func TestAIChatRenamePinDeleteClearAndSummaryDisplay(t *testing.T) {
 
 	secondRow := firstAIChat
 	secondRow.Data = chats[0]
-	if got := actionTitled(t, ai.Actions(secondRow), i18n.T("launcher-action-delete-chat")).Run(context.Background()); got != (Reload{}) {
+	if got := actionTitled(t, ai.Actions(secondRow), shelllocale.T("launcher-action-delete-chat")).Run(context.Background()); got != (Reload{}) {
 		t.Errorf("Delete Chat = %#v, want Reload", got)
 	}
 	if chats, _ = store.List(); len(chats) != 0 {
@@ -334,17 +335,17 @@ func TestAIChatExportMarkdownAndCopyTranscript(t *testing.T) {
 	if row.ID == "" {
 		t.Fatalf("chat row missing: %+v", rows)
 	}
-	if !strings.Contains(row.Subtitle, "fake · model-1") || !strings.Contains(row.Subtitle, i18n.T("launcher-clipboard-pinned")) {
+	if !strings.Contains(row.Subtitle, "fake · model-1") || !strings.Contains(row.Subtitle, shelllocale.T("launcher-clipboard-pinned")) {
 		t.Errorf("subtitle %q lacks provider/model or pinned", row.Subtitle)
 	}
-	copiedOut := actionTitled(t, ai.Actions(row), i18n.T("launcher-action-copy-transcript")).Run(context.Background())
+	copiedOut := actionTitled(t, ai.Actions(row), shelllocale.T("launcher-action-copy-transcript")).Run(context.Background())
 	copyOutcome, ok := copiedOut.(Copy)
 	if !ok || !strings.Contains(copyOutcome.Text, "You: hello") || !strings.Contains(copyOutcome.Text, "Done") {
 		t.Fatalf("Copy Transcript = %#v", copiedOut)
 	}
-	exported := actionTitled(t, ai.Actions(row), i18n.T("launcher-action-export-markdown")).Run(context.Background())
+	exported := actionTitled(t, ai.Actions(row), shelllocale.T("launcher-action-export-markdown")).Run(context.Background())
 	stay, ok := exported.(Stay)
-	exportPrefix := strings.SplitN(i18n.T("launcher-ai-exported-to", i18n.Str("path", "PATH")), "PATH", 2)
+	exportPrefix := strings.SplitN(shelllocale.T("launcher-ai-exported-to", i18n.Str("path", "PATH")), "PATH", 2)
 	if !ok || !strings.HasPrefix(stay.Message, exportPrefix[0]) {
 		t.Fatalf("Export Markdown = %#v, want Stay with path", exported)
 	}
@@ -357,7 +358,7 @@ func TestAIChatExportMarkdownAndCopyTranscript(t *testing.T) {
 	for _, want := range []string{
 		"# Trip / plan", "- Provider: fake", "- Model: model-1", "- Pinned: yes",
 		"- Created: " + now.Add(-time.Minute).Format(time.RFC3339), "- Updated: " + now.Format(time.RFC3339),
-		"### You", "hello", "Tool call", "mail_send", "### AI", "Done", i18n.T("launcher-ai-stopped"),
+		"### You", "hello", "Tool call", "mail_send", "### AI", "Done", shelllocale.T("launcher-ai-stopped"),
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("export lacks %q:\n%s", want, md)
@@ -444,7 +445,7 @@ func TestAIContextExhaustionIsReportedAndSendsNothing(t *testing.T) {
 		t.Errorf("provider called %d times, want none when over budget", provider.callCount())
 	}
 	last := updates[len(updates)-1]
-	if !strings.Contains(last, i18n.T("launcher-ai-context-line-exceeded", i18n.Int("used", 1028), i18n.Int("budget", 150))) || !strings.Contains(last, i18n.T("launcher-ai-context-exhausted", i18n.Int("tokens", 1028), i18n.Int("budget", 150))) {
+	if !strings.Contains(last, shelllocale.T("launcher-ai-context-line-exceeded", i18n.Int("used", 1028), i18n.Int("budget", 150))) || !strings.Contains(last, shelllocale.T("launcher-ai-context-exhausted", i18n.Int("tokens", 1028), i18n.Int("budget", 150))) {
 		t.Errorf("budget exhaustion preview %q", last)
 	}
 	chat, found, err := store.Get(session.snapshot().ID)
@@ -492,7 +493,7 @@ func TestAIChatTrimsOlderTurnsForTheProviderAndShowsTheBudget(t *testing.T) {
 	if row.ID == "" {
 		t.Fatalf("long chat row missing: %+v", rows)
 	}
-	open, ok := actionTitled(t, ai.Actions(row), i18n.T("launcher-action-open")).Run(context.Background()).(Push)
+	open, ok := actionTitled(t, ai.Actions(row), shelllocale.T("launcher-action-open")).Run(context.Background()).(Push)
 	if !ok || open.Level == nil {
 		t.Fatalf("Open = %#v", open)
 	}
@@ -521,7 +522,7 @@ func TestAIChatTrimsOlderTurnsForTheProviderAndShowsTheBudget(t *testing.T) {
 		t.Errorf("old history was sent whole: %+v", sent)
 	}
 	last := updates[len(updates)-1]
-	if !strings.Contains(last, i18n.T("launcher-ai-context-line-summarised", i18n.Int("used", 299), i18n.Int("budget", 300), i18n.Int("trimmed", 1))) {
+	if !strings.Contains(last, shelllocale.T("launcher-ai-context-line-summarised", i18n.Int("used", 299), i18n.Int("budget", 300), i18n.Int("trimmed", 1))) {
 		t.Errorf("final preview %q lacks visible context usage", last)
 	}
 }
@@ -563,7 +564,7 @@ func TestAIChatStoredToolArgumentsAndSecretResultsAreRedacted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Messages[1].Content != "ok" || got.Messages[2].Content != i18n.T("launcher-ai-tool-redacted") {
+	if got.Messages[1].Content != "ok" || got.Messages[2].Content != shelllocale.T("launcher-ai-tool-redacted") {
 		t.Errorf("stored tool results = %+v", got.Messages)
 	}
 	if args := string(got.Messages[0].ToolCalls[0].Arguments); strings.Contains(args, "secret body") || !strings.Contains(args, "a@b") {

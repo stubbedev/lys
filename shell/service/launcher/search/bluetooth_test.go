@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
@@ -59,16 +60,16 @@ func TestThePairedDevicesShowTheirBatteryAndConnectOrDisconnect(t *testing.T) {
 	e.SetQuery("bluetooth", 1)
 	untilHas(t, s, "Buds", "Keyboard")
 	budsRow, kbdRow := *rowTitled(t, s.last(), "Buds").Entry, *rowTitled(t, s.last(), "Keyboard").Entry
-	if want := i18n.T("launcher-bluetooth-subtitle", i18n.Str("kind", "Headphones"), i18n.Str("battery", "Battery 70%")); budsRow.Subtitle != want || budsRow.Hint != i18n.T("launcher-bluetooth-connected") {
+	if want := shelllocale.T("launcher-bluetooth-subtitle", i18n.Str("kind", "Headphones"), i18n.Str("battery", "Battery 70%")); budsRow.Subtitle != want || budsRow.Hint != shelllocale.T("launcher-bluetooth-connected") {
 		t.Errorf("the connected device reads %q, %q", budsRow.Subtitle, budsRow.Hint)
 	}
 	if kbdRow.Subtitle != "Keyboard" || kbdRow.Hint != "" {
 		t.Errorf("a device without a battery reads %q, %q", kbdRow.Subtitle, kbdRow.Hint)
 	}
-	if got, want := actionTitles(b.Actions(budsRow)), []string{i18n.T("launcher-action-disconnect"), i18n.T("launcher-action-untrust"), i18n.T("launcher-action-forget")}; !slices.Equal(got, want) {
+	if got, want := actionTitles(b.Actions(budsRow)), []string{shelllocale.T("launcher-action-disconnect"), shelllocale.T("launcher-action-untrust"), shelllocale.T("launcher-action-forget")}; !slices.Equal(got, want) {
 		t.Errorf("the connected, trusted device's actions %q, want %q", got, want)
 	}
-	if got, want := actionTitles(b.Actions(kbdRow)), []string{i18n.T("launcher-action-connect"), i18n.T("launcher-action-trust"), i18n.T("launcher-action-forget")}; !slices.Equal(got, want) {
+	if got, want := actionTitles(b.Actions(kbdRow)), []string{shelllocale.T("launcher-action-connect"), shelllocale.T("launcher-action-trust"), shelllocale.T("launcher-action-forget")}; !slices.Equal(got, want) {
 		t.Errorf("the other device's actions %q, want %q", got, want)
 	}
 	for _, a := range []Action{b.Actions(budsRow)[0], b.Actions(kbdRow)[0], b.Actions(kbdRow)[1], b.Actions(budsRow)[1]} {
@@ -94,7 +95,7 @@ func TestADeviceNoLongerPairedSaysSo(t *testing.T) {
 	row := *rowTitled(t, s.last(), "Keyboard").Entry
 	f.devices = nil
 	o, ok := b.Actions(row)[0].Run(context.Background()).(Failed)
-	if !ok || !errors.Is(o.Err, ErrBluetoothGone) || o.Summary != i18n.T("launcher-bluetooth-gone", i18n.Str("name", "Keyboard")) {
+	if !ok || !errors.Is(o.Err, ErrBluetoothGone) || o.Summary != shelllocale.T("launcher-bluetooth-gone", i18n.Str("name", "Keyboard")) {
 		t.Fatalf("outcome %#v", o)
 	}
 	if len(f.calls) != 0 {

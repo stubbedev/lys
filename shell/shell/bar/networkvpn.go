@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
@@ -94,7 +95,7 @@ func vpnRowCaption(row network.VPN) string {
 	if row.Detail != "" {
 		return sentence(row.Detail)
 	}
-	return i18n.T(vpnLookOf(row.State).caption)
+	return shelllocale.T(vpnLookOf(row.State).caption)
 }
 
 // sentence capitalises a reason for its own line: lys-shell's
@@ -124,9 +125,9 @@ func newNetVPNs(v *networkView) *netVPNs {
 	card, rows := itemCard()
 	card.AddClass("network-list")
 	s.rows = rows
-	s.Box = dropdownSection(sectionLabel(v.font, i18n.T("dropdown-network-vpn")), card)
+	s.Box = dropdownSection(sectionLabel(v.font, shelllocale.T("dropdown-network-vpn")), card)
 	// The add row activates as a whole.
-	s.add = widget.NewItem(v.font, i18n.T("dropdown-network-vpn-add"), "")
+	s.add = widget.NewItem(v.font, shelllocale.T("dropdown-network-vpn-add"), "")
 	s.add.SetSmall(true)
 	s.add.AddClass("vpn-item", "vpn-add")
 	s.add.SetOnActivate(v.vpnAdd)
@@ -183,12 +184,12 @@ func (s *netVPNs) row(r network.VPN) *widget.Item {
 // editing the profile, as the row and its edit button do.
 func (s *netVPNs) menuRow(r network.VPN) widget.Widget {
 	v, uuid := s.v, r.UUID
-	toggle := widget.MenuItem{Label: i18n.T(vpnLookOf(r.State).toggle), OnClick: func() { v.vpnToggle(uuid) }}
+	toggle := widget.MenuItem{Label: shelllocale.T(vpnLookOf(r.State).toggle), OnClick: func() { v.vpnToggle(uuid) }}
 	return widget.NewContextMenuFunc(v.font, s.row(r), func() []widget.MenuItem { return []widget.MenuItem{toggle, vpnEditItem(v, uuid)} })
 }
 
 func vpnEditItem(v *networkView, uuid string) widget.MenuItem {
-	return widget.MenuItem{Label: i18n.T("dropdown-network-vpn-edit"), OnClick: func() { v.vpnEdit(uuid) }}
+	return widget.MenuItem{Label: shelllocale.T("dropdown-network-vpn-edit"), OnClick: func() { v.vpnEdit(uuid) }}
 }
 
 // vpnEntry is a typed box and the key it fills.
@@ -248,20 +249,20 @@ func newNetVPNForm(v *networkView) *netVPNForm {
 	// The header goes back, names the page, and imports. Its title is
 	// always "New VPN": creating and editing
 	// share it.
-	f.head = widget.NewItem(v.font, i18n.T("dropdown-network-vpn-new"), "")
+	f.head = widget.NewItem(v.font, shelllocale.T("dropdown-network-vpn-new"), "")
 	f.head.SetSmall(true)
-	backBtn := ghostIconButton(widget.NewThemeIcon(symbolic.ArrowLeft, int(v.px)), i18n.T("dropdown-network-vpn-back"), f.cancel, "network-vpn-back")
+	backBtn := ghostIconButton(widget.NewThemeIcon(symbolic.ArrowLeft, int(v.px)), shelllocale.T("dropdown-network-vpn-back"), f.cancel, "network-vpn-back")
 	f.head.SetMedia(backBtn, widget.MediaBare)
-	f.importBtn = ghostIconButton(widget.NewThemeIcon(symbolic.FolderOpen, int(v.px)), i18n.T("dropdown-network-vpn-import"), f.importFile, "network-vpn-import")
+	f.importBtn = ghostIconButton(widget.NewThemeIcon(symbolic.FolderOpen, int(v.px)), shelllocale.T("dropdown-network-vpn-import"), f.importFile, "network-vpn-import")
 	f.head.AddAction(f.importBtn)
 	f.Append(f.head, false)
 
 	body := widget.NewBox(widget.Column, th.Spacing, 0)
 	f.name = widget.NewEntry(widget.TextFace{Font: v.font, Px: v.px}, 0)
 	f.name.AddClass("network-password-input")
-	body.Append(widget.NewField(v.font, i18n.T("dropdown-network-vpn-name"), f.name), false)
+	body.Append(widget.NewField(v.font, shelllocale.T("dropdown-network-vpn-name"), f.name), false)
 	f.kindSlot = widget.NewBox(widget.Column, 0, 0)
-	f.kindField = widget.NewField(v.font, i18n.T("dropdown-network-vpn-type"), f.kindSlot)
+	f.kindField = widget.NewField(v.font, shelllocale.T("dropdown-network-vpn-type"), f.kindSlot)
 	body.Append(f.kindField, false)
 	f.fields = widget.NewBox(widget.Column, th.Spacing, 0)
 	body.Append(f.fields, false)
@@ -285,11 +286,11 @@ func newNetVPNForm(v *networkView) *netVPNForm {
 	foot.Append(f.errLabel, false)
 	f.failed = writeAlert(v.font, "network-vpn-failed")
 	foot.Append(f.failed, false)
-	f.deleteBtn = v.ghostText(i18n.T("dropdown-network-vpn-delete"), "network-vpn-delete", f.askDelete)
+	f.deleteBtn = v.ghostText(shelllocale.T("dropdown-network-vpn-delete"), "network-vpn-delete", f.askDelete)
 	foot.Append(formActions(
 		f.deleteBtn,
-		v.outlineText(i18n.T("dropdown-network-cancel"), "network-password-cancel", f.cancel),
-		v.primaryText(i18n.T("dropdown-network-vpn-save"), "network-password-connect", f.save),
+		v.outlineText(shelllocale.T("dropdown-network-cancel"), "network-password-cancel", f.cancel),
+		v.primaryText(shelllocale.T("dropdown-network-vpn-save"), "network-password-connect", f.save),
 	), false)
 	f.Append(foot, true)
 	return f
@@ -467,9 +468,9 @@ func (f *netVPNForm) entry(kind network.VPNKind, field network.VPNField, current
 func (f *netVPNForm) syncRaw(kind network.VPNKind) {
 	f.advanced.SetVisible(f.rawTyped)
 	if f.rawOpen {
-		f.advLabel.SetText(i18n.T("dropdown-network-vpn-advanced-hide"))
+		f.advLabel.SetText(shelllocale.T("dropdown-network-vpn-advanced-hide"))
 	} else {
-		f.advLabel.SetText(i18n.T("dropdown-network-vpn-advanced-show"))
+		f.advLabel.SetText(shelllocale.T("dropdown-network-vpn-advanced-show"))
 	}
 	f.rawHint.SetText(vpntext.RawHint(kind))
 	f.rawHint.SetVisible(f.rawOpen)
@@ -506,7 +507,7 @@ func (f *netVPNForm) save() {
 	}
 	name := f.name.Text()
 	if strings.TrimSpace(name) == "" {
-		f.setError(i18n.T("dropdown-network-vpn-name-required"))
+		f.setError(shelllocale.T("dropdown-network-vpn-name-required"))
 		return
 	}
 	values := f.values()
@@ -559,10 +560,10 @@ func (f *netVPNForm) askDelete() {
 	f.confirming = true
 	uuid := f.editing
 	f.v.ctx.showAlert(alertSpec{
-		message: i18n.T("dropdown-network-vpn-delete-confirm", i18n.Str("name", f.name.Text())),
-		detail:  i18n.T("dropdown-network-vpn-delete-confirm-detail"),
-		cancel:  i18n.T("dropdown-network-cancel"),
-		accept:  i18n.T("dropdown-network-vpn-delete"),
+		message: shelllocale.T("dropdown-network-vpn-delete-confirm", i18n.Str("name", f.name.Text())),
+		detail:  shelllocale.T("dropdown-network-vpn-delete-confirm-detail"),
+		cancel:  shelllocale.T("dropdown-network-cancel"),
+		accept:  shelllocale.T("dropdown-network-vpn-delete"),
 	}, func(accepted bool) {
 		f.confirming = false
 		if accepted {
@@ -580,8 +581,8 @@ func (f *netVPNForm) importFile() {
 	}
 	life := f.v.life
 	go func() {
-		path, err := open(life, i18n.T("dropdown-network-vpn-import"),
-			portal.FileFilter{Name: i18n.T("dropdown-network-vpn-import-filter"), Patterns: []string{"*.conf"}})
+		path, err := open(life, shelllocale.T("dropdown-network-vpn-import"),
+			portal.FileFilter{Name: shelllocale.T("dropdown-network-vpn-import-filter"), Patterns: []string{"*.conf"}})
 		f.v.ctx.Invoke(func() { f.importDone(path, err) })
 	}()
 }
@@ -595,14 +596,14 @@ func (f *netVPNForm) importDone(path string, err error) {
 	if errors.Is(err, portalrequest.ErrCancelled) {
 		return
 	}
-	f.fail(i18n.T("dropdown-network-vpn-import-error"), err)
+	f.fail(shelllocale.T("dropdown-network-vpn-import-error"), err)
 	if err != nil {
 		return
 	}
 	values, err := network.ReadWgQuick(path)
 	if err != nil {
 		log.Printf("network: VPN import: %v", err)
-		f.setError(i18n.T("dropdown-network-vpn-import-failed"))
+		f.setError(shelllocale.T("dropdown-network-vpn-import-failed"))
 		return
 	}
 	f.imported(values["interface"], values)
@@ -632,7 +633,7 @@ func (v *networkView) vpnToggle(uuid string) {
 		return
 	}
 	name := v.vpnName(uuid)
-	v.act(func(ctx context.Context) error { return vpn.Toggle(ctx, uuid) }, i18n.T("dropdown-network-vpn-error-toggle", i18n.Str("name", name)), nil)
+	v.act(func(ctx context.Context) error { return vpn.Toggle(ctx, uuid) }, shelllocale.T("dropdown-network-vpn-error-toggle", i18n.Str("name", name)), nil)
 }
 
 // vpnRow is the profile the rows show as uuid.
@@ -670,7 +671,7 @@ func (v *networkView) vpnEdit(uuid string) {
 	go func() {
 		dict, err := vpn.SettingsOf(v.life, uuid)
 		v.ctx.Invoke(func() {
-			reportWrite(v.actionFailed, "network", i18n.T("dropdown-network-vpn-error-read", i18n.Str("name", shown)), err)
+			reportWrite(v.actionFailed, "network", shelllocale.T("dropdown-network-vpn-error-read", i18n.Str("name", shown)), err)
 			if err != nil {
 				return
 			}
@@ -697,7 +698,7 @@ func (v *networkView) vpnSave(uuid, kind, name string, values map[string]string)
 		} else {
 			err = vpn.Update(context.Background(), uuid, in)
 		}
-		v.vpnWritten(err, i18n.T("dropdown-network-vpn-error-save", i18n.Str("name", name)))
+		v.vpnWritten(err, shelllocale.T("dropdown-network-vpn-error-save", i18n.Str("name", name)))
 	}()
 }
 
@@ -708,7 +709,7 @@ func (v *networkView) vpnDelete(uuid string) {
 		return
 	}
 	v.showPage(netPageBrowse)
-	title := i18n.T("dropdown-network-vpn-error-delete", i18n.Str("name", v.vpnName(uuid)))
+	title := shelllocale.T("dropdown-network-vpn-error-delete", i18n.Str("name", v.vpnName(uuid)))
 	go func() { v.vpnWritten(vpn.Remove(context.Background(), uuid), title) }()
 }
 

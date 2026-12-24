@@ -2,7 +2,7 @@ package bar
 
 import (
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -123,7 +123,7 @@ func saveDropdownSize(ctx ModuleContext, name config.Dropdown, size widget.Size)
 		if err == nil {
 			return
 		}
-		toastFailure(ctx.Toast, "bar: dropdown "+string(name), i18n.T("bar-dropdown-size-not-saved"), err)
+		toastFailure(ctx.Toast, "bar: dropdown "+string(name), shelllocale.T("bar-dropdown-size-not-saved"), err)
 	})
 }
 

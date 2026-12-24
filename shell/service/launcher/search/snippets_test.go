@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 )
 
 var snippetClock = time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
@@ -32,9 +33,9 @@ func TestSnippetPlaceholdersAreFilledAsItIsUsed(t *testing.T) {
 		"{date:%H:%M +90m}":                     "11:00",
 		"{date:%Y +1y}":                         "2027",
 		"{date:%d %b}":                          "15 Dec",
-		"{date}":                                i18n.Shell().Date(snippetClock),
-		"{date +1d}":                            i18n.Shell().Date(snippetClock.AddDate(0, 0, 1)),
-		"{time}":                                i18n.Shell().Time(snippetClock),
+		"{date}":                                shelllocale.Desktop().Date(snippetClock),
+		"{date +1d}":                            shelllocale.Desktop().Date(snippetClock.AddDate(0, 0, 1)),
+		"{time}":                                shelllocale.Desktop().Time(snippetClock),
 		"{uuid}":                                "00000000-0000-4000-8000-000000000000",
 		"Dear {argument:name}, {argument:name}": "Dear Grace, Grace",
 		"func() { return {clipboard} }":         "func() { return Ada }",
@@ -105,11 +106,11 @@ func TestASnippetIsFoundByItsFolderAndPastedFilled(t *testing.T) {
 	if len(rows) != 1 || !strings.Contains(rows[0].Keywords, "Mail") || !strings.HasPrefix(rows[0].Subtitle, "Mail") || rows[0].Preview.Text == "" {
 		t.Fatalf("rows %+v", rows)
 	}
-	o, ok := actionTitled(t, p.Actions(rows[0]), i18n.T("launcher-action-paste")).Run(context.Background()).(Type)
+	o, ok := actionTitled(t, p.Actions(rows[0]), shelllocale.T("launcher-action-paste")).Run(context.Background()).(Type)
 	if !ok || o.Text != "Regards,\nAda" || o.CaretBack != 0 {
 		t.Errorf("Paste gave %#v", o)
 	}
-	if c, ok := actionTitled(t, p.Actions(rows[0]), i18n.T("launcher-action-copy")).Run(context.Background()).(Copy); !ok || c.Text != "Regards,\nAda" {
+	if c, ok := actionTitled(t, p.Actions(rows[0]), shelllocale.T("launcher-action-copy")).Run(context.Background()).(Copy); !ok || c.Text != "Regards,\nAda" {
 		t.Errorf("Copy gave %#v", c)
 	}
 }
@@ -138,7 +139,7 @@ func TestASnippetWrittenWronglySaysSoWhenUsed(t *testing.T) {
 	row := loaded(t, p)[0]
 	for _, a := range p.Actions(row) {
 		f, ok := a.Run(context.Background()).(Failed)
-		if !ok || f.Summary != i18n.T("launcher-snippet-unusable", i18n.Str("name", "Broken")) || f.Err == nil {
+		if !ok || f.Summary != shelllocale.T("launcher-snippet-unusable", i18n.Str("name", "Broken")) || f.Err == nil {
 			t.Errorf("%s gave %#v", a.Title, f)
 		}
 	}

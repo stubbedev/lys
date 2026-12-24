@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -105,7 +106,7 @@ func newCaptureSection(ctx ModuleContext, font render.Font, px float64, refresh 
 	card, list := itemCard()
 	card.AddClass("audio-capture-list")
 	c.list = list
-	c.Box = dropdownSection(sectionLabel(font, i18n.T("dropdown-audio-capture")), card)
+	c.Box = dropdownSection(sectionLabel(font, shelllocale.T("dropdown-audio-capture")), card)
 	c.AddClass("audio-capture")
 	c.SetVisible(false)
 	return c
@@ -131,7 +132,7 @@ func (c *captureSection) render() {
 		if muted {
 			label = "dropdown-privacy-unmute"
 		}
-		c.add(c.row(u.Name, i18n.T("dropdown-privacy-mic", i18n.Str("source", u.Source)), cfg.IconLive), c.button(i18n.T(label), func() {
+		c.add(c.row(u.Name, shelllocale.T("dropdown-privacy-mic", i18n.Str("source", u.Source)), cfg.IconLive), c.button(shelllocale.T(label), func() {
 			c.ctx.Go(func() {
 				if err := c.ctx.Pulse.SetStreamMute(context.Background(), key, !muted); err != nil {
 					log.Printf("audio: mute %s: %v", u.Name, err)
@@ -144,8 +145,8 @@ func (c *captureSection) render() {
 	}
 	for _, sh := range s.shares {
 		session, app := sh.Session, shareApp(sh)
-		c.add(c.row(app, shareTargets(sh), cfg.CaptureScreenIcon), c.shareStops.button(i18n.T("dropdown-screen-share-stop"), session,
-			i18n.T("dropdown-screen-share-stop-failed", i18n.Str("app", app)),
+		c.add(c.row(app, shareTargets(sh), cfg.CaptureScreenIcon), c.shareStops.button(shelllocale.T("dropdown-screen-share-stop"), session,
+			shelllocale.T("dropdown-screen-share-stop-failed", i18n.Str("app", app)),
 			func(ctx context.Context) error { return c.ctx.ScreenShares.Stop(ctx, session) }))
 	}
 }
@@ -166,21 +167,21 @@ func (c *captureSection) cameraRow(cam privacy.CameraUser, icon string) {
 		c.render()
 	}
 	if c.prompt == nil || c.prompt.pid != pid {
-		c.add(c.row(cam.Name, cameraUse(cam), icon), c.button(i18n.T("dropdown-privacy-end"), ask, "audio-capture-action", css.DestructiveAction))
+		c.add(c.row(cam.Name, cameraUse(cam), icon), c.button(shelllocale.T("dropdown-privacy-end"), ask, "audio-capture-action", css.DestructiveAction))
 		return
 	}
 	if c.prompt.failed {
-		row := c.row(cam.Name, i18n.T("dropdown-privacy-end-failed", i18n.Str("app", cam.Name)), icon)
+		row := c.row(cam.Name, shelllocale.T("dropdown-privacy-end-failed", i18n.Str("app", cam.Name)), icon)
 		row.AddClass("audio-capture-failed", css.Error)
-		c.add(row, c.button(i18n.T("dropdown-privacy-end"), ask, "audio-capture-action", css.DestructiveAction))
+		c.add(row, c.button(shelllocale.T("dropdown-privacy-end"), ask, "audio-capture-action", css.DestructiveAction))
 		return
 	}
-	row := c.row(cam.Name, i18n.T("dropdown-privacy-end-confirm", i18n.Str("app", cam.Name)), icon)
+	row := c.row(cam.Name, shelllocale.T("dropdown-privacy-end-confirm", i18n.Str("app", cam.Name)), icon)
 	row.AddClass("audio-capture-confirming")
-	c.add(row, c.button(i18n.T("dropdown-privacy-cancel"), func() {
+	c.add(row, c.button(shelllocale.T("dropdown-privacy-cancel"), func() {
 		c.prompt = nil
 		c.render()
-	}, "audio-capture-cancel", css.Outline), c.button(i18n.T("dropdown-privacy-end"), func() {
+	}, "audio-capture-cancel", css.Outline), c.button(shelllocale.T("dropdown-privacy-end"), func() {
 		c.prompt = nil
 		if err := c.signal(pid, syscall.SIGTERM); err != nil {
 			log.Printf("audio: end %s (pid %d): %v", cam.Name, pid, err)
@@ -191,7 +192,7 @@ func (c *captureSection) cameraRow(cam privacy.CameraUser, icon string) {
 }
 
 func cameraUse(cam privacy.CameraUser) string {
-	return i18n.T("dropdown-privacy-camera", i18n.Str("device", cam.Device), i18n.Str("pid", strconv.Itoa(cam.PID)))
+	return shelllocale.T("dropdown-privacy-camera", i18n.Str("device", cam.Device), i18n.Str("pid", strconv.Itoa(cam.PID)))
 }
 
 // row is one app: its name over what it uses.
@@ -213,10 +214,10 @@ func (c *captureSection) button(label string, run func(), classes ...string) *wi
 func shareApp(s screenshare.Share) string {
 	app := s.App
 	if app == "" {
-		app = i18n.T("dropdown-screen-share-unknown-app")
+		app = shelllocale.T("dropdown-screen-share-unknown-app")
 	}
 	if s.Kind == screenshare.KindRemoteDesktop {
-		return i18n.T("dropdown-screen-share-remote", i18n.Str("app", app))
+		return shelllocale.T("dropdown-screen-share-remote", i18n.Str("app", app))
 	}
 	return app
 }
@@ -232,13 +233,13 @@ func shareTargets(s screenshare.Share) string {
 			if title == "" {
 				title = t.Name
 			}
-			parts = append(parts, i18n.T("dropdown-screen-share-window", i18n.Str("title", title)))
+			parts = append(parts, shelllocale.T("dropdown-screen-share-window", i18n.Str("title", title)))
 		case screenshare.TargetRegion:
-			parts = append(parts, i18n.T("dropdown-screen-share-region", i18n.Str("name", t.Name)))
+			parts = append(parts, shelllocale.T("dropdown-screen-share-region", i18n.Str("name", t.Name)))
 		case screenshare.TargetDynamic:
-			parts = append(parts, i18n.T("dropdown-screen-share-dynamic"))
+			parts = append(parts, shelllocale.T("dropdown-screen-share-dynamic"))
 		default:
-			parts = append(parts, i18n.T("dropdown-screen-share-output", i18n.Str("name", t.Name)))
+			parts = append(parts, shelllocale.T("dropdown-screen-share-output", i18n.Str("name", t.Name)))
 		}
 	}
 	return strings.Join(parts, ", ")

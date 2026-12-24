@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/cfb/cfbtest"
 	"github.com/stubbedev/lys/lib/evdev"
@@ -164,7 +165,7 @@ func TestALinkOnAPageLeadsToItsPageOrOutOfTheDocument(t *testing.T) {
 		t.Errorf("the link out opened %q", f.opened)
 	}
 	r.Move(f.at(0, links[0].Box))
-	if want := i18n.T("preview-link-page", i18n.Str("page", "2")); slot.TooltipText() != want {
+	if want := shelllocale.T("preview-link-page", i18n.Str("page", "2")); slot.TooltipText() != want {
 		t.Errorf("over the link to page 3 the tooltip is %q, want %q", slot.TooltipText(), want)
 	}
 	click(r, f.at(0, links[0].Box))
@@ -249,7 +250,7 @@ func TestADocumentWithNoTextLayerSelectsAndFindsNothing(t *testing.T) {
 	p.find.entry.SetText("report")
 	v.FindNext(1)
 	f.settle(t)
-	if p.find.status.Text() != i18n.T("preview-find-none") || p.find.page != -1 {
+	if p.find.status.Text() != shelllocale.T("preview-find-none") || p.find.page != -1 {
 		t.Errorf("a search of the scanned document says %q and shows page %d", p.find.status.Text(), p.find.page+1)
 	}
 }
@@ -278,7 +279,7 @@ func TestFindStepsThroughTheMatchesRoundTheDocument(t *testing.T) {
 		if f.marked(w.page) != w.matches*len("needle") {
 			t.Errorf("page %d marks %d boxes for %d matches", w.page+1, f.marked(w.page), w.matches)
 		}
-		if want := i18n.T("preview-find-match", i18n.Int("match", int64(w.match+1)), i18n.Int("matches", int64(w.matches))); p.find.status.Text() != want {
+		if want := shelllocale.T("preview-find-match", i18n.Int("match", int64(w.match+1)), i18n.Int("matches", int64(w.matches))); p.find.status.Text() != want {
 			t.Errorf("the status reads %q, want %q", p.find.status.Text(), want)
 		}
 		r := p.read[w.page]
@@ -296,7 +297,7 @@ func TestFindStepsThroughTheMatchesRoundTheDocument(t *testing.T) {
 	entry.SetText("haystack")
 	v.FindNext(1)
 	f.settle(t)
-	if p.find.status.Text() != i18n.T("preview-find-none") || p.find.page != -1 || f.marked(2) != 0 {
+	if p.find.status.Text() != shelllocale.T("preview-find-none") || p.find.page != -1 || f.marked(2) != 0 {
 		t.Errorf("a query found nowhere says %q, shows page %d and marks %d boxes", p.find.status.Text(), p.find.page+1, f.marked(2))
 	}
 	if !v.Key(xkb.KeyEscape) || p.find.bar.Visible() || p.find.query != "" || closed != 0 {
@@ -947,7 +948,7 @@ func TestADocumentSaysWhichPageShows(t *testing.T) {
 	f := readingLook(t)
 	p := f.v.pages
 	want := func(page string) string {
-		return i18n.T("preview-page-of", i18n.Str("page", page), i18n.Int("pages", 3))
+		return shelllocale.T("preview-page-of", i18n.Str("page", page), i18n.Int("pages", 3))
 	}
 	if !p.indicator.Visible() || p.indicator.Text() != want("i") {
 		t.Fatalf("the PDF's indicator shows %v reading %q, want %q", p.indicator.Visible(), p.indicator.Text(), want("i"))
@@ -1026,10 +1027,10 @@ func TestALegacyOfficeFileThatDoesNotReadSaysWhy(t *testing.T) {
 		name, want string
 		data       []byte
 	}{
-		{"paper.doc", i18n.T("preview-document-damaged"), wordtest.Sample()[:700]},
-		{"ledger.xls", i18n.T("preview-document-damaged"), xlstest.Sample()[:700]},
-		{"deck.ppt", i18n.T("preview-document-damaged"), deck[:700]},
-		{"notes.doc", i18n.T("preview-document-unsupported"), cfbtest.Build([]cfbtest.File{{Path: "ObjectPool/Contents", Data: []byte("an embedded object")}}, 9)},
+		{"paper.doc", shelllocale.T("preview-document-damaged"), wordtest.Sample()[:700]},
+		{"ledger.xls", shelllocale.T("preview-document-damaged"), xlstest.Sample()[:700]},
+		{"deck.ppt", shelllocale.T("preview-document-damaged"), deck[:700]},
+		{"notes.doc", shelllocale.T("preview-document-unsupported"), cfbtest.Build([]cfbtest.File{{Path: "ObjectPool/Contents", Data: []byte("an embedded object")}}, 9)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(dir, c.name), c.data))

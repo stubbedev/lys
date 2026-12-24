@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -79,27 +79,27 @@ func mediaLoopIcon(mode mpris.LoopMode) string {
 // transport buttons by what they show.
 func mediaPlayPauseLabel(state mpris.PlaybackState) string {
 	if state == mpris.StatePlaying {
-		return i18n.T("dropdown-media-pause")
+		return shelllocale.T("dropdown-media-pause")
 	}
-	return i18n.T("dropdown-media-play")
+	return shelllocale.T("dropdown-media-play")
 }
 
 func mediaLoopLabel(mode mpris.LoopMode) string {
 	switch mode {
 	case mpris.LoopTrack:
-		return i18n.T("dropdown-media-repeat-track")
+		return shelllocale.T("dropdown-media-repeat-track")
 	case mpris.LoopPlaylist:
-		return i18n.T("dropdown-media-repeat-playlist")
+		return shelllocale.T("dropdown-media-repeat-playlist")
 	default:
-		return i18n.T("dropdown-media-repeat-off")
+		return shelllocale.T("dropdown-media-repeat-off")
 	}
 }
 
 func mediaShuffleLabel(mode mpris.ShuffleMode) string {
 	if mode == mpris.ShuffleOn {
-		return i18n.T("dropdown-media-shuffle-on")
+		return shelllocale.T("dropdown-media-shuffle-on")
 	}
-	return i18n.T("dropdown-media-shuffle-off")
+	return shelllocale.T("dropdown-media-shuffle-off")
 }
 
 // mediaControls is what a player accepts from the transport: nothing
@@ -219,7 +219,7 @@ func mediaDropdown(ctx ModuleContext) widget.Widget {
 func mediaEmptyState(ctx ModuleContext) *widget.StatusPage {
 	font, px := dropdownFont(ctx)
 	return widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.Play,
-		i18n.T("dropdown-media-no-player-title"), i18n.T("dropdown-media-no-player-description"))
+		shelllocale.T("dropdown-media-no-player-title"), shelllocale.T("dropdown-media-no-player-description"))
 }
 
 // mediaControlPx and mediaPlayPx are the transport glyphs' sizes:
@@ -257,8 +257,8 @@ func (v *mediaView) buildPlayer(font render.Font, px float64) {
 	source.AppendAligned(v.identity, false, widget.AlignCenter)
 	source.AppendAligned(widget.NewThemeIcon(symbolic.ChevronRight, itemIconPx), false, widget.AlignCenter)
 	sourceButton := dropdownButton(source, v.showPicker, "media-source-button", css.Ghost, css.Small)
-	v.lyricsButton = iconButton(widget.NewThemeIcon(symbolic.MicVocal, itemIconPx), i18n.T("dropdown-media-lyrics"), v.toggleLyrics, "media-lyrics-button", css.Ghost, css.Icon, css.Small)
-	v.player.Append(dropdownHeader(font, symbolic.Disc3, i18n.T("dropdown-media-title"), v.lyricsButton, sourceButton), false)
+	v.lyricsButton = iconButton(widget.NewThemeIcon(symbolic.MicVocal, itemIconPx), shelllocale.T("dropdown-media-lyrics"), v.toggleLyrics, "media-lyrics-button", css.Ghost, css.Icon, css.Small)
+	v.player.Append(dropdownHeader(font, symbolic.Disc3, shelllocale.T("dropdown-media-title"), v.lyricsButton, sourceButton), false)
 
 	body := dropdownContent("media-player")
 	// The artwork takes the panel's leftover height.
@@ -308,10 +308,10 @@ func (v *mediaView) buildPlayer(font render.Font, px float64) {
 	controls.AddClass("media-controls")
 	v.shuffle = v.controlButton(widget.NewThemeIcon(symbolic.Shuffle, mediaControlPx), mediaShuffleLabel(mpris.ShuffleOff), func() { v.fire("toggle shuffle", v.src.ToggleShuffle) })
 	v.shuffle.AddClass("minor")
-	v.previous = v.controlButton(widget.NewThemeIcon(symbolic.SkipBack, mediaControlPx), i18n.T("dropdown-media-previous"), func() { v.fire("previous track", v.src.Previous) })
+	v.previous = v.controlButton(widget.NewThemeIcon(symbolic.SkipBack, mediaControlPx), shelllocale.T("dropdown-media-previous"), func() { v.fire("previous track", v.src.Previous) })
 	v.playIcon = widget.NewThemeIcon(symbolic.Play, mediaPlayPx)
 	v.playPause = v.controlButton(v.playIcon, mediaPlayPauseLabel(mpris.StateStopped), func() { v.fire("play/pause", v.src.PlayPause) }, css.SuggestedAction, css.Large, "main")
-	v.next = v.controlButton(widget.NewThemeIcon(symbolic.SkipForward, mediaControlPx), i18n.T("dropdown-media-next"), func() { v.fire("next track", v.src.Next) })
+	v.next = v.controlButton(widget.NewThemeIcon(symbolic.SkipForward, mediaControlPx), shelllocale.T("dropdown-media-next"), func() { v.fire("next track", v.src.Next) })
 	v.loopIcon = widget.NewThemeIcon(symbolic.Repeat, mediaControlPx)
 	v.loop = v.controlButton(v.loopIcon, mediaLoopLabel(mpris.LoopNone), func() { v.fire("toggle loop", v.src.ToggleLoop) })
 	v.loop.AddClass("minor")
@@ -321,7 +321,7 @@ func (v *mediaView) buildPlayer(font render.Font, px float64) {
 	body.AppendAligned(controls, false, widget.AlignCenter)
 	v.failed = writeAlert(font, "media-failed")
 	body.Append(v.failed, false)
-	sources := widget.MenuItem{Label: i18n.T("dropdown-media-sources"), OnClick: v.showPicker}
+	sources := widget.MenuItem{Label: shelllocale.T("dropdown-media-sources"), OnClick: v.showPicker}
 	v.player.Append(widget.NewContextMenuFunc(font, body, func() []widget.MenuItem {
 		return append(buttonItems(v.playPause, v.previous, v.next, v.shuffle, v.loop, v.lyricsButton), widget.MenuSeparator(), sources)
 	}), true)
@@ -344,7 +344,7 @@ func (v *mediaView) fire(what string, cmd func(context.Context, string) error) {
 }
 
 func (v *mediaView) controlled(err error) {
-	reportWrite(v.failed, "media", i18n.T("dropdown-media-control-failed"), err)
+	reportWrite(v.failed, "media", shelllocale.T("dropdown-media-control-failed"), err)
 }
 
 // seekTo seeks to the percent of the track length; nothing
@@ -396,11 +396,11 @@ func (v *mediaView) refresh() {
 	v.show("player")
 	v.identity.SetText(p.Identity)
 	v.sourceIcon.SetThemeName(mediaSourceIcon(p))
-	v.title.SetText(orUnknown(p.Title, i18n.T("dropdown-media-unknown-title")))
+	v.title.SetText(orUnknown(p.Title, shelllocale.T("dropdown-media-unknown-title")))
 	setClass(v.title, "placeholder", p.Title == "")
-	v.artist.SetText(orUnknown(p.Artist, i18n.T("dropdown-media-unknown-artist")))
+	v.artist.SetText(orUnknown(p.Artist, shelllocale.T("dropdown-media-unknown-artist")))
 	setClass(v.artist, "placeholder", p.Artist == "")
-	v.album.SetText(orUnknown(p.Album, i18n.T("dropdown-media-unknown-album")))
+	v.album.SetText(orUnknown(p.Album, shelllocale.T("dropdown-media-unknown-album")))
 	setClass(v.album, "placeholder", p.Album == "")
 	v.setArt(p.ArtURL)
 	v.progress.SetVisible(p.Length > 0)
@@ -517,9 +517,9 @@ func (v *mediaView) buildPicker() {
 	col := dropdownContent("media-source-picker")
 	header := widget.NewBox(widget.Row, th.Spacing, 0)
 	header.AddClass("picker-header")
-	back := iconButton(widget.NewThemeIcon(symbolic.ArrowLeft, itemIconPx), i18n.T("dropdown-media-back"), func() { v.mode = ""; v.refresh() }, "picker-back", css.Ghost, css.Icon, css.Small)
+	back := iconButton(widget.NewThemeIcon(symbolic.ArrowLeft, itemIconPx), shelllocale.T("dropdown-media-back"), func() { v.mode = ""; v.refresh() }, "picker-back", css.Ghost, css.Icon, css.Small)
 	header.AppendAligned(back, false, widget.AlignCenter)
-	headerLabel := widget.NewLabel(widget.TextFace{Font: font, Px: px}, i18n.T("dropdown-media-sources"), 0)
+	headerLabel := widget.NewLabel(widget.TextFace{Font: font, Px: px}, shelllocale.T("dropdown-media-sources"), 0)
 	headerLabel.AddClass("picker-title", css.Heading)
 	header.AppendAligned(headerLabel, true, widget.AlignCenter)
 	col.Append(header, false)
@@ -551,7 +551,7 @@ func (v *mediaView) buildPicker() {
 			v.refresh()
 		}
 		row.SetOnActivate(choose)
-		chosen := widget.MenuItem{Label: i18n.T("dropdown-media-control-source"), Kind: widget.ItemRadio, Checked: p.selected, OnClick: choose}
+		chosen := widget.MenuItem{Label: shelllocale.T("dropdown-media-control-source"), Kind: widget.ItemRadio, Checked: p.selected, OnClick: choose}
 		list.Append(widget.NewContextMenu(font, row, chosen))
 	}
 	v.sources.Clear()

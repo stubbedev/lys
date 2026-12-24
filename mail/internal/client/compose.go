@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -575,7 +576,7 @@ func (m *composer) relistFiles() {
 	t := locale.T()
 	small := m.cfg.face(styling.Caption)
 	for _, a := range listed {
-		size := i18n.Shell().ByteSize(uint64(max(a.size, 0)))
+		size := shelllocale.Desktop().ByteSize(uint64(max(a.size, 0)))
 		row := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceXS), 0)
 		row.AppendAligned(m.cfg.icon(attachmentIcon), false, widget.AlignCenter)
 		label := widget.NewLabel(small, a.name+" ("+size+")", 0)
@@ -666,7 +667,7 @@ func (m *composer) take(paths []string, inline func(a *attached) bool) {
 func (m *composer) fail(key string, err error) {
 	m.cfg.Log.Printf("mail: %v", err)
 	if errors.Is(err, errTooLarge) || errors.Is(err, mailapi.ErrTooLarge) {
-		m.toast(locale.T().Get("mail-compose-too-large", i18n.Str("size", i18n.Shell().ByteSize(compose.MaxAttached))))
+		m.toast(locale.T().Get("mail-compose-too-large", i18n.Str("size", shelllocale.Desktop().ByteSize(compose.MaxAttached))))
 		return
 	}
 	m.toast(locale.T().Get(key))

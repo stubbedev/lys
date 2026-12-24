@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
@@ -311,7 +312,7 @@ func TestNetworkDropdownWithoutWifi(t *testing.T) {
 	if detail := itemText(v.active.wired, "description"); !v.active.Visible() || !v.active.wired.Visible() || detail != "10.0.0.5 - 1 Gbps" {
 		t.Errorf("wired card: visible %v detail %q", v.active.wired.Visible(), detail)
 	}
-	if v.active.wifiRow.Visible() || v.active.label.Text() != i18n.T("dropdown-network-active-connection") {
+	if v.active.wifiRow.Visible() || v.active.label.Text() != shelllocale.T("dropdown-network-active-connection") {
 		t.Error("wifi card shows without wifi, or the label is plural")
 	}
 }
@@ -374,7 +375,7 @@ func TestNetworkDropdownListsAndConnects(t *testing.T) {
 	waitHeadless(t, v.ctx.loop, "the re-prompt", func() bool { return v.state == netPasswordEntry && v.password.errLabel.Visible() })
 	<-stepped
 	settleNetReads(t, v)
-	if got := onHeadlessLoop(v.ctx.loop, v.password.errLabel.Text); got != i18n.T("dropdown-network-error-wrong-password") {
+	if got := onHeadlessLoop(v.ctx.loop, v.password.errLabel.Text); got != shelllocale.T("dropdown-network-error-wrong-password") {
 		t.Errorf("error = %q", got)
 	}
 	if c, _, _, _, _ := wifi.calls(); len(c) != 1 || c[0].path != "/ap/1" || c[0].password != "hunter2" {
@@ -396,7 +397,7 @@ func TestNetworkDropdownListsAndConnects(t *testing.T) {
 	waitHeadless(t, v.ctx.loop, "the failure", func() bool { return v.progress.err != "" })
 	settleNetReads(t, v)
 	onHeadlessLoop(v.ctx.loop, func() bool {
-		if detail := itemText(v.active.wifi, "description"); detail != i18n.T("dropdown-network-error-timeout") || !v.active.badge.Visible() || v.active.wifiSignal.glyph.Name() != symbolic.WifiOff || v.active.wifiSignal.Value() != 0 {
+		if detail := itemText(v.active.wifi, "description"); detail != shelllocale.T("dropdown-network-error-timeout") || !v.active.badge.Visible() || v.active.wifiSignal.glyph.Name() != symbolic.WifiOff || v.active.wifiSignal.Value() != 0 {
 			t.Errorf("error card = %q badge %v", detail, v.active.badge.Visible())
 		}
 		v.active.wifi.focusWithin = true
@@ -434,11 +435,11 @@ func TestNetworkDropdownStaleSearchAndForget(t *testing.T) {
 	scanGate := make(chan struct{})
 	wifi.setScanGate(scanGate)
 	doOnLoopOf(v.ctx, func() { v.selectNetwork("cafe") })
-	if v.state != netScanning || v.progress.step != i18n.T("dropdown-network-step-searching") || !v.scanBtn.HasClass("scanning") {
+	if v.state != netScanning || v.progress.step != shelllocale.T("dropdown-network-step-searching") || !v.scanBtn.HasClass("scanning") {
 		t.Errorf("searching: state %d step %q", v.state, v.progress.step)
 	}
 	close(scanGate)
-	waitHeadless(t, v.ctx.loop, "the not-found", func() bool { return v.progress.err == i18n.T("dropdown-network-error-not-found") })
+	waitHeadless(t, v.ctx.loop, "the not-found", func() bool { return v.progress.err == shelllocale.T("dropdown-network-error-not-found") })
 	if c, _, _, _, _ := wifi.calls(); len(c) != 0 {
 		t.Error("a stale row connected to its dead path")
 	}
@@ -476,7 +477,7 @@ func TestNetworkSecretForm(t *testing.T) {
 		t.Fatalf("form: visible %v name %q entries %d", f.Visible(), name, len(f.entries))
 	}
 	fields := treetest.All[*widget.Field](f.fields)
-	if itemText(fields[0], "title") != i18n.T("dropdown-network-secret-username") || itemText(fields[2], "title") != "Code" {
+	if itemText(fields[0], "title") != shelllocale.T("dropdown-network-secret-username") || itemText(fields[2], "title") != "Code" {
 		t.Error("field labels: want the dropdown's wording, else the service's")
 	}
 	if f.entries[1].entry.Echo() != widget.EchoPassword || f.entries[0].entry.Echo() != widget.EchoNormal {
@@ -980,7 +981,7 @@ func TestNetworkForgetRunsOnlyWhenAccepted(t *testing.T) {
 		findButton(trailing.Page("actions"), "network-item-forget").OnClick()
 		return nil
 	})
-	if len(alerts.specs) != 1 || i18n.Unisolated(alerts.specs[0].message) != "Forget saved?" || alerts.specs[0].accept != i18n.T("dropdown-network-forget") || alerts.specs[0].cancel != i18n.T("dropdown-network-cancel") {
+	if len(alerts.specs) != 1 || i18n.Unisolated(alerts.specs[0].message) != "Forget saved?" || alerts.specs[0].accept != shelllocale.T("dropdown-network-forget") || alerts.specs[0].cancel != shelllocale.T("dropdown-network-cancel") {
 		t.Fatalf("alerts = %+v, want the forget question", alerts.specs)
 	}
 	onHeadlessLoop(v.ctx.loop, func() bool { alerts.answers[0](false); return true })
@@ -1007,7 +1008,7 @@ func TestNetworkRefusedForgetShowsWhy(t *testing.T) {
 	onHeadlessLoop(v.ctx.loop, func() bool { v.forget("saved"); return true })
 	waitHeadless(t, v.ctx.loop, "the refusal", func() bool { return v.actionFailed.Visible() })
 	onHeadlessLoop(v.ctx.loop, func() bool {
-		wantFailure(t, "a refused forget", v.actionFailed, i18n.T("dropdown-network-error-forget", i18n.Str("name", "saved")), "not allowed")
+		wantFailure(t, "a refused forget", v.actionFailed, shelllocale.T("dropdown-network-error-forget", i18n.Str("name", "saved")), "not allowed")
 		return true
 	})
 }
@@ -1148,17 +1149,17 @@ func TestNetworkHiddenFormRefusesWhatCannotBeJoined(t *testing.T) {
 		f := v.hidden
 		connect := findButton(f, "network-hidden-connect")
 		connect.OnClick()
-		if !f.errLabel.Visible() || f.errLabel.Text() != i18n.T("dropdown-network-hidden-error-name-empty") {
+		if !f.errLabel.Visible() || f.errLabel.Text() != shelllocale.T("dropdown-network-hidden-error-name-empty") {
 			t.Errorf("no name: error %q", f.errLabel.Text())
 		}
 		f.name.SetText(strings.Repeat("x", network.MaxSSIDBytes+1))
 		connect.OnClick()
-		if f.errLabel.Text() != i18n.T("dropdown-network-hidden-error-name-too-long") {
+		if f.errLabel.Text() != shelllocale.T("dropdown-network-hidden-error-name-too-long") {
 			t.Errorf("a 33-byte name: error %q", f.errLabel.Text())
 		}
 		f.name.SetText("lab")
 		connect.OnClick()
-		if f.errLabel.Text() != i18n.T("dropdown-network-hidden-error-password") {
+		if f.errLabel.Text() != shelllocale.T("dropdown-network-hidden-error-password") {
 			t.Errorf("no password: error %q", f.errLabel.Text())
 		}
 		if !f.Visible() || v.state != netHiddenEntry {
@@ -1230,7 +1231,7 @@ func TestNetworkPasswordFormRefusesAnEmptyPassword(t *testing.T) {
 			t.Errorf("an empty form: state %d, Connect enabled %v; want the form with Connect disabled", v.state, widget.IsEnabled(v.password.connectBtn))
 		}
 		v.password.secret.entry.OnActivate("")
-		if v.state != netPasswordEntry || !v.password.errLabel.Visible() || v.password.errLabel.Text() != i18n.T("dropdown-network-hidden-error-password") {
+		if v.state != netPasswordEntry || !v.password.errLabel.Visible() || v.password.errLabel.Text() != shelllocale.T("dropdown-network-hidden-error-password") {
 			t.Errorf("Enter on an empty box: state %d, error %q; want the form asking for the password", v.state, v.password.errLabel.Text())
 		}
 		v.password.secret.entry.SetText("hunter2")
@@ -1299,12 +1300,12 @@ func TestNetworkRefusedSwitchAndDisconnectShowWhy(t *testing.T) {
 	onHeadlessLoop(v.ctx.loop, func() bool { v.wifiToggled(false); return true })
 	waitHeadless(t, v.ctx.loop, "the refused switch", v.actionFailed.Visible)
 	onHeadlessLoop(v.ctx.loop, func() bool {
-		wantFailure(t, "a refused switch", v.actionFailed, i18n.T("dropdown-network-error-wifi-off"), "rfkill blocked")
+		wantFailure(t, "a refused switch", v.actionFailed, shelllocale.T("dropdown-network-error-wifi-off"), "rfkill blocked")
 		return true
 	})
 	settleNetReads(t, v)
 	onHeadlessLoop(v.ctx.loop, func() bool { v.active.disconnect(); return true })
-	refusedDisconnect := i18n.T("dropdown-network-error-disconnect", i18n.Str("name", "home"))
+	refusedDisconnect := shelllocale.T("dropdown-network-error-disconnect", i18n.Str("name", "home"))
 	waitHeadless(t, v.ctx.loop, "the refused disconnect", func() bool {
 		return v.actionFailed.Title() == refusedDisconnect && v.actionFailed.Description() == "busy"
 	})

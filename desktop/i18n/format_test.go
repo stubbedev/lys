@@ -7,17 +7,15 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
 )
 
-func shellLoader(t *testing.T, requested ...string) *Loader {
+func shippedLoader(t *testing.T, requested ...string) *Loader {
 	t.Helper()
 	var ids []LangID
 	for _, r := range requested {
 		ids = append(ids, MustLangID(r))
 	}
-	l, err := Select(NewAssets(shelllocales.FS), ids)
+	l, err := Select(shippedAssets(1, 1), ids)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +45,7 @@ func TestIntegerGroupsDigitsByLocale(t *testing.T) {
 		{"nl", 1_000, "1.000"},
 		{"nl", 10_000, "10.000"},
 	} {
-		if got := shellLoader(t, c.locale).Integer(c.n); got != c.want {
+		if got := shippedLoader(t, c.locale).Integer(c.n); got != c.want {
 			t.Errorf("%s Integer(%d) = %q, want %q", c.locale, c.n, got, c.want)
 		}
 	}
@@ -81,11 +79,11 @@ func TestDecimalUsesTheLocalesSeparatorsAndDropsTrailingZeros(t *testing.T) {
 		{"pt", 1234.5, 10, "1234,5"},
 		{"pt", 12345.5, 10, "12\u00a0345,5"},
 	} {
-		got := shellLoader(t, c.locale).Decimal(c.x, c.maxFraction)
+		got := shippedLoader(t, c.locale).Decimal(c.x, c.maxFraction)
 		if got != c.want {
 			t.Errorf("%s Decimal(%v, %d) = %q, want %q", c.locale, c.x, c.maxFraction, got, c.want)
 		}
-		if c.locale != "en-US" && got == shellLoader(t, "en-US").Decimal(c.x, c.maxFraction) && strings.ContainsAny(got, ".,") {
+		if c.locale != "en-US" && got == shippedLoader(t, "en-US").Decimal(c.x, c.maxFraction) && strings.ContainsAny(got, ".,") {
 			t.Errorf("%s Decimal(%v, %d) = %q, the same as en-US's", c.locale, c.x, c.maxFraction, got)
 		}
 	}
@@ -93,7 +91,7 @@ func TestDecimalUsesTheLocalesSeparatorsAndDropsTrailingZeros(t *testing.T) {
 
 func TestADecimalWholeNumberReadsAsTheIntegerDoes(t *testing.T) {
 	for _, locale := range parseLangs(t, shipped) {
-		l := shellLoader(t, locale.String())
+		l := shippedLoader(t, locale.String())
 		for _, n := range []int64{0, 7, 1_000, 10_000, -1_234_567} {
 			if d, i := l.Decimal(float64(n), 10), l.Integer(n); d != i {
 				t.Errorf("%s Decimal(%d) = %q, Integer = %q", locale, n, d, i)
@@ -127,7 +125,7 @@ func TestFixedDecimalKeepsItsDigitsExactly(t *testing.T) {
 		{"fr", "1234.5", 2, "1\u202f234,50"},
 		{"es", "1234.5", 2, "1234,50"},
 	} {
-		if got := shellLoader(t, c.locale).FixedDecimal(rat(c.x), c.fraction); got != c.want {
+		if got := shippedLoader(t, c.locale).FixedDecimal(rat(c.x), c.fraction); got != c.want {
 			t.Errorf("%s FixedDecimal(%s, %d) = %q, want %q", c.locale, c.x, c.fraction, got, c.want)
 		}
 	}
@@ -154,7 +152,7 @@ func TestByteSizeLocalizesNumberAndUnit(t *testing.T) {
 		{"fr", 5 << 20, "5,0 Mio"},
 		{"es", 1023, "1023 B"},
 	} {
-		if got := shellLoader(t, c.locale).ByteSize(c.n); got != c.want {
+		if got := shippedLoader(t, c.locale).ByteSize(c.n); got != c.want {
 			t.Errorf("%s ByteSize(%d) = %q, want %q", c.locale, c.n, got, c.want)
 		}
 	}
@@ -169,7 +167,7 @@ func TestAByteSizeAboutToRoundUpStepsToTheNextUnit(t *testing.T) {
 		{1<<20 - 60, "1,023.9 KiB"},
 		{1<<30 - 1, "1.0 GiB"},
 	} {
-		if got := shellLoader(t, "en-US").ByteSize(c.n); got != c.want {
+		if got := shippedLoader(t, "en-US").ByteSize(c.n); got != c.want {
 			t.Errorf("ByteSize(%d) = %q, want %q", c.n, got, c.want)
 		}
 	}
@@ -198,14 +196,14 @@ func TestDecimalByteSizeCountsInThousandsAndLocalizes(t *testing.T) {
 		{"fr", 512, "512\u202fo"},
 		{"nl", 4_700_000_000, "4,7 GB"},
 	} {
-		if got := shellLoader(t, c.locale).DecimalByteSize(c.n); got != c.want {
+		if got := shippedLoader(t, c.locale).DecimalByteSize(c.n); got != c.want {
 			t.Errorf("%s DecimalByteSize(%d) = %q, want %q", c.locale, c.n, got, c.want)
 		}
 	}
 }
 
 func TestBinaryAndDecimalSizesDisagreeAboveAThousand(t *testing.T) {
-	l := shellLoader(t, "en-US")
+	l := shippedLoader(t, "en-US")
 	if binary, decimal := l.ByteSize(1_000_000), l.DecimalByteSize(1_000_000); binary != "976.6 KiB" || decimal != "1.0 MB" {
 		t.Errorf("a million bytes = %q binary, %q decimal, want 976.6 KiB and 1.0 MB", binary, decimal)
 	}
@@ -223,7 +221,7 @@ func TestWithUnitSpacesTheUnitAsTheLocalesByteSizesDo(t *testing.T) {
 		{"fr", "3,5\u202fmi"},
 		{"pt", "3,5 mi"},
 	} {
-		l := shellLoader(t, c.locale)
+		l := shippedLoader(t, c.locale)
 		if got := l.WithUnit(l.Decimal(3.5, 1), "mi"); got != c.want {
 			t.Errorf("%s WithUnit = %q, want %q", c.locale, got, c.want)
 		}
@@ -255,7 +253,7 @@ func TestDateTimeFollowsTheLocalePatterns(t *testing.T) {
 		{"nl", morning, "4-3-2026, 05:06"},
 		{"pt", morning, "04/03/2026, 05:06"},
 	} {
-		if got := shellLoader(t, c.locale).DateTime(c.at); got != c.want {
+		if got := shippedLoader(t, c.locale).DateTime(c.at); got != c.want {
 			t.Errorf("%s DateTime(%v) = %q, want %q", c.locale, c.at, got, c.want)
 		}
 	}
@@ -284,7 +282,7 @@ func TestDateIsTheLocalesMediumDate(t *testing.T) {
 		{"pt", time.Date(2026, 11, 7, 0, 0, 0, 0, time.UTC), "07/11/2026"},
 		{"pt", time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), "31/12/2026"},
 	} {
-		if got := shellLoader(t, c.locale).Date(c.at); got != c.want {
+		if got := shippedLoader(t, c.locale).Date(c.at); got != c.want {
 			t.Errorf("%s Date(%v) = %q, want %q", c.locale, c.at, got, c.want)
 		}
 	}
@@ -292,7 +290,7 @@ func TestDateIsTheLocalesMediumDate(t *testing.T) {
 
 func TestDateNamesEveryMonthApartAndKeepsTheTimesDay(t *testing.T) {
 	for _, locale := range parseLangs(t, shipped) {
-		l := shellLoader(t, locale.String())
+		l := shippedLoader(t, locale.String())
 		seen := map[string]time.Month{}
 		for m := time.January; m <= time.December; m++ {
 			got := l.Date(time.Date(2026, m, 15, 12, 0, 0, 0, time.UTC))
@@ -307,7 +305,7 @@ func TestDateNamesEveryMonthApartAndKeepsTheTimesDay(t *testing.T) {
 	}
 	zone := time.FixedZone("UTC+9", 9*60*60)
 	at := time.Date(2026, 3, 4, 20, 0, 0, 0, time.UTC).In(zone)
-	if got := shellLoader(t, "en-US").Date(at); got != "Mar 5, 2026" {
+	if got := shippedLoader(t, "en-US").Date(at); got != "Mar 5, 2026" {
 		t.Errorf("Date in UTC+9 = %q, want the zone's own day", got)
 	}
 }
@@ -335,7 +333,7 @@ func TestWeekdayDateJoinsTheWeekdayAsTheLocalesPatternDoes(t *testing.T) {
 		{"pt", saturday, "sábado, 07/11/2026"},
 		{"pt", thursday, "quinta-feira, 03/09/2026"},
 	} {
-		if got := shellLoader(t, c.locale).WeekdayDate(c.at); got != c.want {
+		if got := shippedLoader(t, c.locale).WeekdayDate(c.at); got != c.want {
 			t.Errorf("%s WeekdayDate(%v) = %q, want %q", c.locale, c.at, got, c.want)
 		}
 	}
@@ -352,19 +350,19 @@ func TestWeekdayDateTimeJoinsTheTimeAsDateTimeDoes(t *testing.T) {
 		{"nl", "zaterdag 7 nov 2026, 17:06"},
 		{"pt", "sábado, 07/11/2026, 17:06"},
 	} {
-		if got := shellLoader(t, c.locale).WeekdayDateTime(at); got != c.want {
+		if got := shippedLoader(t, c.locale).WeekdayDateTime(at); got != c.want {
 			t.Errorf("%s WeekdayDateTime(%v) = %q, want %q", c.locale, at, got, c.want)
 		}
 	}
 	at9 := time.Date(2026, 11, 7, 23, 30, 0, 0, time.UTC).In(time.FixedZone("UTC+9", 9*60*60))
-	if got := shellLoader(t, "de").WeekdayDateTime(at9); got != "Sonntag, 08.11.2026, 08:30" {
+	if got := shippedLoader(t, "de").WeekdayDateTime(at9); got != "Sonntag, 08.11.2026, 08:30" {
 		t.Errorf("WeekdayDateTime in UTC+9 = %q, want the zone's own day and hour", got)
 	}
 }
 
 func TestWeekdayDateNamesEveryWeekdayApartAndKeepsTheTimesDay(t *testing.T) {
 	for _, locale := range parseLangs(t, shipped) {
-		l := shellLoader(t, locale.String())
+		l := shippedLoader(t, locale.String())
 		seen := map[string]time.Weekday{}
 		for day := 1; day <= 7; day++ {
 			at := time.Date(2026, 11, day, 12, 0, 0, 0, time.UTC)
@@ -381,14 +379,14 @@ func TestWeekdayDateNamesEveryWeekdayApartAndKeepsTheTimesDay(t *testing.T) {
 	}
 	zone := time.FixedZone("UTC+9", 9*60*60)
 	at := time.Date(2026, 11, 6, 20, 0, 0, 0, time.UTC).In(zone)
-	if got := shellLoader(t, "en-US").WeekdayDate(at); got != "Saturday, Nov 7, 2026" {
+	if got := shippedLoader(t, "en-US").WeekdayDate(at); got != "Saturday, Nov 7, 2026" {
 		t.Errorf("WeekdayDate in UTC+9 = %q, want the zone's own day", got)
 	}
 }
 
 func TestWeekdayIsTheNameWeekdayDateLeadsWith(t *testing.T) {
 	for _, locale := range parseLangs(t, shipped) {
-		l := shellLoader(t, locale.String())
+		l := shippedLoader(t, locale.String())
 		seen := map[string]bool{}
 		for day := 1; day <= 7; day++ {
 			at := time.Date(2026, 11, day, 12, 0, 0, 0, time.UTC)
@@ -401,10 +399,10 @@ func TestWeekdayIsTheNameWeekdayDateLeadsWith(t *testing.T) {
 	}
 	zone := time.FixedZone("UTC+9", 9*60*60)
 	at := time.Date(2026, 11, 6, 20, 0, 0, 0, time.UTC).In(zone)
-	if got := shellLoader(t, "en-US").Weekday(at); got != "Saturday" {
+	if got := shippedLoader(t, "en-US").Weekday(at); got != "Saturday" {
 		t.Errorf("Weekday in UTC+9 = %q, want the zone's own Saturday", got)
 	}
-	if got := shellLoader(t, "de").Weekday(at.In(time.UTC)); got != "Freitag" {
+	if got := shippedLoader(t, "de").Weekday(at.In(time.UTC)); got != "Freitag" {
 		t.Errorf("Weekday in UTC = %q, want Freitag", got)
 	}
 }
@@ -412,7 +410,7 @@ func TestWeekdayIsTheNameWeekdayDateLeadsWith(t *testing.T) {
 func TestTimeFollowsTheLocaleHourCycle(t *testing.T) {
 	at := time.Date(2026, 3, 4, 17, 6, 0, 0, time.UTC)
 	for locale, want := range map[string]string{"en-US": "5:06 PM", "de": "17:06", "fr": "17:06"} {
-		if got := shellLoader(t, locale).Time(at); got != want {
+		if got := shippedLoader(t, locale).Time(at); got != want {
 			t.Errorf("%s Time = %q, want %q", locale, got, want)
 		}
 	}
@@ -421,23 +419,23 @@ func TestTimeFollowsTheLocaleHourCycle(t *testing.T) {
 func TestDateTimeKeepsTheTimesLocation(t *testing.T) {
 	zone := time.FixedZone("UTC+9", 9*60*60)
 	at := time.Date(2026, 3, 4, 20, 0, 0, 0, time.UTC).In(zone)
-	if got := shellLoader(t, "de").DateTime(at); got != "5.3.2026, 05:00" {
+	if got := shippedLoader(t, "de").DateTime(at); got != "5.3.2026, 05:00" {
 		t.Errorf("DateTime in UTC+9 = %q, want the zone's own day and hour", got)
 	}
 }
 
 func TestFormatsFollowTheMostPreferredCatalogue(t *testing.T) {
-	if got := shellLoader(t, "de-AT", "fr").Integer(10_000); got != "10.000" {
+	if got := shippedLoader(t, "de-AT", "fr").Integer(10_000); got != "10.000" {
 		t.Errorf("de-AT before fr formats %q, want de's", got)
 	}
-	if got := shellLoader(t, "pt-BR").ByteSize(1536); got != "1,5 KiB" {
+	if got := shippedLoader(t, "pt-BR").ByteSize(1536); got != "1,5 KiB" {
 		t.Errorf("pt-BR formats %q, want pt's", got)
 	}
 }
 
 func TestAnUnservedLocaleFormatsAsTheFallback(t *testing.T) {
 	for _, requested := range [][]string{{"ja"}, nil} {
-		l := shellLoader(t, requested...)
+		l := shippedLoader(t, requested...)
 		if got := l.Integer(10_000); got != "10,000" {
 			t.Errorf("%v: Integer = %q, want en-US's", requested, got)
 		}

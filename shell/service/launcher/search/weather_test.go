@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -70,9 +71,9 @@ func TestTheWeatherIsAskedOnlyOnceTheQueryRests(t *testing.T) {
 	s := &sink{}
 	e := start(t, s, nil, w)
 	e.SetQuery("weather ber", 1)
-	until(t, s, "#"+SectionAnswer.Title(), i18n.T("launcher-weather-at", i18n.Str("place", "ber")))
+	until(t, s, "#"+SectionAnswer.Title(), shelllocale.T("launcher-weather-at", i18n.Str("place", "ber")))
 	e.SetQuery("weather berlin", 2)
-	until(t, s, "#"+SectionAnswer.Title(), i18n.T("launcher-weather-at", i18n.Str("place", "berlin")))
+	until(t, s, "#"+SectionAnswer.Title(), shelllocale.T("launcher-weather-at", i18n.Str("place", "berlin")))
 	if asked := f.places(); len(asked) != 0 {
 		t.Fatalf("asked %q before the query rested", asked)
 	}
@@ -108,7 +109,7 @@ func TestEnterShowsTheWeatherAtOnce(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	w.Query(ctx, "weather", func(e []Entry) { rows = e })
-	if len(rows) != 1 || rows[0].Title != i18n.T("launcher-weather-here") {
+	if len(rows) != 1 || rows[0].Title != shelllocale.T("launcher-weather-here") {
 		t.Fatalf("waiting rows %+v", rows)
 	}
 	if asked := f.places(); len(asked) != 0 {
@@ -131,7 +132,7 @@ func TestAPlaceNoOneKnowsSaysSo(t *testing.T) {
 	close(r.rested)
 	var rows []Entry
 	w.Query(context.Background(), "weather atlantis", func(e []Entry) { rows = e })
-	if len(rows) != 1 || rows[0].Title != i18n.T("launcher-weather-unknown-place", i18n.Str("place", "atlantis")) {
+	if len(rows) != 1 || rows[0].Title != shelllocale.T("launcher-weather-unknown-place", i18n.Str("place", "atlantis")) {
 		t.Errorf("rows %+v", rows)
 	}
 	o, ok := w.Actions(waitingEntry("atlantis"))[0].Run(context.Background()).(Failed)

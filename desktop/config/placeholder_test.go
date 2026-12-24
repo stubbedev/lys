@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/settingslocale"
 )
 
 var templateCommands = []string{"launcher.run.run-command", "launcher.run.shell-command", "launcher.ssh.command"}
@@ -41,7 +42,7 @@ func TestEveryFormatFieldDeclaresItsPlaceholders(t *testing.T) {
 				t.Errorf("%s: placeholder %+v is unnamed, misspelt or repeated", path, p)
 			}
 			tokens[p.Token] = true
-			if i18n.EnglishSetting(p.Key) == "" {
+			if settingslocale.English(p.Key) == "" {
 				t.Errorf("%s: %s is empty in the settings FTL", path, p.Key)
 			}
 		}
@@ -152,7 +153,7 @@ func TestTheSchemaCarriesThePlaceholdersAndTypes(t *testing.T) {
 			}
 		} `json:"$defs"`
 	}
-	if err := json.Unmarshal([]byte(GenerateSchema(i18n.EnglishSetting)), &schema); err != nil {
+	if err := json.Unmarshal([]byte(GenerateSchema(settingslocale.English)), &schema); err != nil {
 		t.Fatal(err)
 	}
 	battery := schema.Defs["BatteryConfig"].Properties["format"]
@@ -178,13 +179,13 @@ var helpPlaceholder = map[placeholderSyntax]*regexp.Regexp{
 }
 
 func TestFormatHelpNamesOnlyDeclaredPlaceholders(t *testing.T) {
-	langs, err := i18n.ConfigAssets().Available()
+	langs, err := settingslocale.Assets().Available()
 	if err != nil {
 		t.Fatal(err)
 	}
 	checked := 0
 	for _, lang := range langs {
-		loader, err := i18n.Select(i18n.ConfigAssets(), []i18n.LangID{lang})
+		loader, err := i18n.Select(settingslocale.Assets(), []i18n.LangID{lang})
 		if err != nil {
 			t.Fatal(err)
 		}

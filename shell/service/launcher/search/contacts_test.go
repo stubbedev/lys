@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/shell/service/contacts"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -60,9 +61,9 @@ func TestTheContactsSectionListsTheCardsTheQueryFindsFromTwoLetters(t *testing.T
 		t.Fatalf("subtitle %q, want the first address", row.Subtitle)
 	}
 	want := []launcher.PreviewFact{
-		{Label: i18n.T("launcher-contact-email"), Value: "grace@navy.example"},
-		{Label: i18n.T("launcher-contact-phone"), Value: "+1 555 0100"},
-		{Label: i18n.T("launcher-contact-organization"), Value: "Navy"},
+		{Label: shelllocale.T("launcher-contact-email"), Value: "grace@navy.example"},
+		{Label: shelllocale.T("launcher-contact-phone"), Value: "+1 555 0100"},
+		{Label: shelllocale.T("launcher-contact-organization"), Value: "Navy"},
 	}
 	if !slices.Equal(row.Preview.Facts, want) {
 		t.Fatalf("facts %+v, want %+v", row.Preview.Facts, want)
@@ -111,7 +112,7 @@ func TestWithoutMailAContactOffersOnlyCopying(t *testing.T) {
 	for i, a := range actions {
 		got[i] = a.Title
 	}
-	if want := []string{i18n.T("launcher-action-copy-address"), i18n.T("launcher-action-copy-phone")}; !slices.Equal(got, want) {
+	if want := []string{shelllocale.T("launcher-action-copy-address"), shelllocale.T("launcher-action-copy-phone")}; !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
 	if o := actions[1].Run(context.Background()); o != (Copy{Text: "+1 555 0100"}) {
@@ -128,7 +129,7 @@ func TestAContactIsWrittenToByNameAndEachOfSeveralAddressesIsNamed(t *testing.T)
 	for i, a := range grace {
 		got[i] = a.Title
 	}
-	want := []string{i18n.T("launcher-mail-compose"), i18n.T("launcher-action-show-mail-from"), i18n.T("launcher-action-copy-address"), i18n.T("launcher-action-copy-phone")}
+	want := []string{shelllocale.T("launcher-mail-compose"), shelllocale.T("launcher-action-show-mail-from"), shelllocale.T("launcher-action-copy-address"), shelllocale.T("launcher-action-copy-phone")}
 	if !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
@@ -137,8 +138,8 @@ func TestAContactIsWrittenToByNameAndEachOfSeveralAddressesIsNamed(t *testing.T)
 		t.Fatalf("calls %q", calls)
 	}
 	ada := p.Actions(contactEntry(cardAda))
-	second := actionTitled(t, ada, i18n.T("launcher-contact-compose-to", i18n.Str("address", "ada@engine.example")))
-	actionTitled(t, ada, i18n.T("launcher-contact-copy", i18n.Str("value", "ada@example.net")))
+	second := actionTitled(t, ada, shelllocale.T("launcher-contact-compose-to", i18n.Str("address", "ada@engine.example")))
+	actionTitled(t, ada, shelllocale.T("launcher-contact-copy", i18n.Str("value", "ada@example.net")))
 	runEnding(t, second.Run(context.Background()))
 	if calls := f.noted(); calls[len(calls)-1] != `compose ["Ada Lovelace <ada@engine.example>"] [] tok` {
 		t.Fatalf("calls %q", calls)
@@ -161,7 +162,7 @@ func TestAContactGoneFromTheBookSaysSoAndDoesNothing(t *testing.T) {
 	b.mu.Unlock()
 	for _, a := range actions {
 		failed, ok := a.Run(context.Background()).(Failed)
-		if !ok || failed.Summary != i18n.T("launcher-contact-gone") {
+		if !ok || failed.Summary != shelllocale.T("launcher-contact-gone") {
 			t.Fatalf("%s on a contact gone: %#v", a.Title, failed)
 		}
 	}
@@ -182,8 +183,8 @@ func TestShowMailFromListsTheMessagesTheContactSentNewestFirst(t *testing.T) {
 	f.messages[10] = mailapi.Summary{ID: 10, Date: 400, FromAddr: "alan@example.net", Subject: "Re: grace@navy.example", Flags: []mailapi.Flag{}}
 	m := mailOf(f, new([]string))
 	p := NewContacts(newFakeBook(), &m, Env{})[0]
-	push, ok := actionTitled(t, p.Actions(contactEntry(cardGrace)), i18n.T("launcher-action-show-mail-from")).Run(context.Background()).(Push)
-	if !ok || push.Level.Title != i18n.T("launcher-contact-mail-title", i18n.Str("name", "Grace Hopper")) {
+	push, ok := actionTitled(t, p.Actions(contactEntry(cardGrace)), shelllocale.T("launcher-action-show-mail-from")).Run(context.Background()).(Push)
+	if !ok || push.Level.Title != shelllocale.T("launcher-contact-mail-title", i18n.Str("name", "Grace Hopper")) {
 		t.Fatalf("Show Mail From: %#v", push)
 	}
 	level := push.Level.Providers[0]
@@ -196,7 +197,7 @@ func TestShowMailFromListsTheMessagesTheContactSentNewestFirst(t *testing.T) {
 	if !slices.Equal(got, []string{"Debugging", "Compilers"}) {
 		t.Fatalf("messages %q, want what Grace sent, newest first", got)
 	}
-	actionTitled(t, level.Actions(rows[0]), i18n.T("mail-open"))
+	actionTitled(t, level.Actions(rows[0]), shelllocale.T("mail-open"))
 }
 
 // A contact with more messages than a level shows, from two addresses,
@@ -211,7 +212,7 @@ func TestShowMailFromListsAsManyAsItShowsFromEveryAddressOfTheContact(t *testing
 	f.messages[500] = mailapi.Summary{ID: 500, Date: 9000, FromAddr: "alan@example.net", Subject: "Re: ada@example.net", Flags: []mailapi.Flag{}}
 	m := mailOf(f, new([]string))
 	p := NewContacts(newFakeBook(), &m, Env{})[0]
-	push, ok := actionTitled(t, p.Actions(contactEntry(cardAda)), i18n.T("launcher-action-show-mail-from")).Run(context.Background()).(Push)
+	push, ok := actionTitled(t, p.Actions(contactEntry(cardAda)), shelllocale.T("launcher-action-show-mail-from")).Run(context.Background()).(Push)
 	if !ok {
 		t.Fatalf("Show Mail From: %#v", push)
 	}

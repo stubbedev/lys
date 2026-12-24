@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/shell/vaultlogin"
@@ -28,8 +29,8 @@ type netSaveOffer struct {
 
 func newNetSaveOffer(v *networkView) *netSaveOffer {
 	f := &netSaveOffer{v: v}
-	f.formCard = newFormCard(v.font, v.px, config.IconChoice{Name: symbolic.ShieldCheck}, cardAction{label: i18n.T("dropdown-network-save-not-now"), run: f.dismiss}, "network-save-card")
-	f.head.SetDescription(i18n.T("dropdown-network-save-title"))
+	f.formCard = newFormCard(v.font, v.px, config.IconChoice{Name: symbolic.ShieldCheck}, cardAction{label: shelllocale.T("dropdown-network-save-not-now"), run: f.dismiss}, "network-save-card")
+	f.head.SetDescription(shelllocale.T("dropdown-network-save-title"))
 	f.body = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
 	f.body.AddClass(css.DimLabel)
 	f.body.SetWrap(true)
@@ -41,8 +42,8 @@ func newNetSaveOffer(v *networkView) *netSaveOffer {
 	f.errText.SetMaxWidthChars(32)
 	f.errText.SetVisible(false)
 	f.formCard.body.Append(f.errText, false)
-	f.saveBtn = v.primaryText(i18n.T("dropdown-network-save"), "network-save", f.save)
-	f.formCard.body.Append(formActions(v.outlineText(i18n.T("dropdown-network-save-not-now"), "network-save-dismiss", f.dismiss), f.saveBtn), false)
+	f.saveBtn = v.primaryText(shelllocale.T("dropdown-network-save"), "network-save", f.save)
+	f.formCard.body.Append(formActions(v.outlineText(shelllocale.T("dropdown-network-save-not-now"), "network-save-dismiss", f.dismiss), f.saveBtn), false)
 	f.SetVisible(false)
 	return f
 }
@@ -60,7 +61,7 @@ func (f *netSaveOffer) apply(offer *network.SaveOffer) {
 	}
 	f.showing = o
 	f.head.SetTitle(o.Name)
-	f.body.SetText(i18n.T("dropdown-network-save-body", i18n.Str("name", o.Name)))
+	f.body.SetText(shelllocale.T("dropdown-network-save-body", i18n.Str("name", o.Name)))
 	f.saveBtn.SetEnabled(!f.saving)
 	f.SetVisible(true)
 }

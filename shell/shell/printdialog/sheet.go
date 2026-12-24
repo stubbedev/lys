@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -120,35 +121,35 @@ func (h *Dialog) newSheet(c portaldialogs.Caller, r printipc.PrepareRequest) *sh
 	}
 	pageKinds = append(pageKinds, pagesRanges)
 	s.pagesDrop = &choices[pagesKind]{drop: h.dropdown(nil), label: func(k pagesKind) string {
-		return i18n.T([...]string{"print-pages-all", "print-pages-current", "print-pages-selection", "print-pages-range"}[k])
+		return shelllocale.T([...]string{"print-pages-all", "print-pages-current", "print-pages-selection", "print-pages-range"}[k])
 	}}
 	s.pagesDrop.refill(pageKinds, initial.pages)
 	s.ranges = widget.NewEntry(widget.TextFace{Font: h.d.Font, Px: px}, 0)
-	s.ranges.SetPlaceholder(i18n.T("print-range-example"))
+	s.ranges.SetPlaceholder(shelllocale.T("print-range-example"))
 	s.ranges.SetText(initial.ranges)
 	s.ranges.OnChanged = func(text string) {
 		if text != "" {
 			s.pagesDrop.drop.SetSelected(slices.Index(s.pagesDrop.values, pagesRanges))
 		}
 	}
-	s.orientation = h.dropdown(labelsOf(orientations, func(id string) string { return i18n.T(id) }))
+	s.orientation = h.dropdown(labelsOf(orientations, func(id string) string { return shelllocale.T(id) }))
 	if initial.landscape {
 		s.orientation.SetSelected(1)
 	}
 	s.paperDrop = &choices[string]{drop: h.dropdown(nil), label: func(v string) string { return s.papersOf[v].label() }}
-	s.sideDrop = &choices[string]{drop: h.dropdown(nil), label: func(v string) string { return i18n.T(sideLabels[v]) }}
-	s.colorDrop = &choices[string]{drop: h.dropdown(nil), label: func(v string) string { return i18n.T(colorLabels[v]) }}
-	s.qualityDrop = &choices[int32]{drop: h.dropdown(nil), label: func(v int32) string { return i18n.T(qualityLabels[v]) }}
+	s.sideDrop = &choices[string]{drop: h.dropdown(nil), label: func(v string) string { return shelllocale.T(sideLabels[v]) }}
+	s.colorDrop = &choices[string]{drop: h.dropdown(nil), label: func(v string) string { return shelllocale.T(colorLabels[v]) }}
+	s.qualityDrop = &choices[int32]{drop: h.dropdown(nil), label: func(v int32) string { return shelllocale.T(qualityLabels[v]) }}
 	s.numberUpDrop = &choices[int32]{drop: h.dropdown(nil), label: func(v int32) string { return strconv.Itoa(int(v)) }}
-	s.layoutDrop = &choices[string]{drop: h.dropdown(nil), label: func(v string) string { return i18n.T(layoutLabels[v]) }}
+	s.layoutDrop = &choices[string]{drop: h.dropdown(nil), label: func(v string) string { return shelllocale.T(layoutLabels[v]) }}
 	s.layoutDrop.refill(allLayouts, initial.layout)
-	s.pageSetDrop = &choices[string]{drop: h.dropdown(nil), label: func(v string) string { return i18n.T(pageSetLabels[v]) }}
+	s.pageSetDrop = &choices[string]{drop: h.dropdown(nil), label: func(v string) string { return shelllocale.T(pageSetLabels[v]) }}
 	s.pageSetDrop.refill(allPageSets, initial.pageSet)
 	s.reverse = widget.NewCheckButton(initial.reverse)
 	s.collate = widget.NewCheckButton(initial.collate)
 	s.scale = widget.NewSpinButton(widget.TextFace{Font: h.d.Font, Px: px}, 0, minScale, maxScale, 1, 0)
 	s.scale.SetValue(float64(initial.scale))
-	s.scalingDrop = &choices[string]{drop: h.dropdown(nil), label: func(v string) string { return i18n.T(scalingLabels[v]) }}
+	s.scalingDrop = &choices[string]{drop: h.dropdown(nil), label: func(v string) string { return shelllocale.T(scalingLabels[v]) }}
 	s.sourceDrop = &choices[string]{drop: h.dropdown(nil), label: keywordLabel}
 	s.mediaTypeDrop = &choices[string]{drop: h.dropdown(nil), label: keywordLabel}
 	s.outputBinDrop = &choices[string]{drop: h.dropdown(nil), label: keywordLabel}
@@ -182,7 +183,7 @@ func (h *Dialog) newSheet(c portaldialogs.Caller, r printipc.PrepareRequest) *sh
 		{"print-media-type", s.mediaTypeDrop.drop, true},
 		{"print-output-bin", s.outputBinDrop.drop, true},
 	} {
-		label := h.label(i18n.T(row.message), "print-form-label", css.DimLabel)
+		label := h.label(shelllocale.T(row.message), "print-form-label", css.DimLabel)
 		grid.Attach(label, 0, i, 1, 1)
 		row.control.SetHExpand(true)
 		grid.Attach(row.control, 1, i, 1, 1)
@@ -191,11 +192,11 @@ func (h *Dialog) newSheet(c portaldialogs.Caller, r printipc.PrepareRequest) *sh
 		}
 	}
 	s.offer(file.caps, initial)
-	reset := widgets.DialogButton(h.d.Font, i18n.T("print-reset"), "print-reset", css.Flat, s.reset)
+	reset := widgets.DialogButton(h.d.Font, shelllocale.T("print-reset"), "print-reset", css.Flat, s.reset)
 
 	s.acceptLabel = r.AcceptLabel
 	if s.acceptLabel == "" {
-		s.acceptLabel = i18n.T("print-confirm")
+		s.acceptLabel = shelllocale.T("print-confirm")
 	}
 	output, err := SuggestedOutput(xdg.OS, h.d.Home, outputFormat(r.OutputFormats))
 	if err != nil {
@@ -208,7 +209,7 @@ func (h *Dialog) newSheet(c portaldialogs.Caller, r printipc.PrepareRequest) *sh
 	s.outputRow = widget.NewBox(widget.Row, th.Spacing, 0)
 	s.outputRow.AddClass("print-output")
 	s.outputRow.Append(s.outputLabel, true)
-	s.outputRow.Append(widgets.DialogButton(h.d.Font, i18n.T("print-choose-output"), "print-output-choose", css.Outline, func() {
+	s.outputRow.Append(widgets.DialogButton(h.d.Font, shelllocale.T("print-choose-output"), "print-output-choose", css.Outline, func() {
 		if h.d.PickOutput != nil {
 			h.d.PickOutput(s.output, s.setOutput)
 		}
@@ -216,9 +217,9 @@ func (h *Dialog) newSheet(c portaldialogs.Caller, r printipc.PrepareRequest) *sh
 
 	s.setQueues([]queue{file}, fileQueue, true)
 
-	surface := widgets.DialogCard(h.d.Font, i18n.T("print-title"), "print-surface", surfaceWidth)
+	surface := widgets.DialogCard(h.d.Font, shelllocale.T("print-title"), "print-surface", surfaceWidth)
 	surface.SetContent(widgets.DialogBody(printers, grid, reset, s.outputRow, s.replaceNote))
-	surface.AppendFooter(widgets.DialogButton(h.d.Font, i18n.T("print-cancel"), "portal-dialog-cancel", css.Outline, func() { h.cancel() }))
+	surface.AppendFooter(widgets.DialogButton(h.d.Font, shelllocale.T("print-cancel"), "portal-dialog-cancel", css.Outline, func() { h.cancel() }))
 	surface.AppendFooter(widgets.DialogButton(h.d.Font, s.acceptLabel, "portal-dialog-confirm", css.SuggestedAction, s.confirm))
 	s.root = surface
 	return s
@@ -361,7 +362,7 @@ func (s *sheet) setQueues(queues []queue, want string, loading bool) {
 		looking := widget.NewBox(widget.Column, 0, 0)
 		th := widget.Current()
 		looking.SetMargin(render.Insets{Top: th.Padding, Right: th.Padding + th.Padding/2, Bottom: th.Padding, Left: th.Padding + th.Padding/2})
-		looking.Append(s.h.label(i18n.T("print-looking"), "print-printer-looking", css.DimLabel), false)
+		looking.Append(s.h.label(shelllocale.T("print-looking"), "print-printer-looking", css.DimLabel), false)
 		s.list.Append(looking).SetSelectable(false)
 	}
 	s.queues = queues
@@ -516,7 +517,7 @@ func (s *sheet) confirm() {
 			}
 			if exists && !s.confirmedReplace {
 				s.confirmedReplace = true
-				s.replaceNote.SetText(i18n.T("print-replace", i18n.Str("file", filepath.Base(file)), i18n.Str("action", s.acceptLabel)))
+				s.replaceNote.SetText(shelllocale.T("print-replace", i18n.Str("file", filepath.Base(file)), i18n.Str("action", s.acceptLabel)))
 				s.replaceNote.SetVisible(true)
 				return
 			}

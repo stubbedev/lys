@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 )
 
 func TestAQuickKeyIsTheShortestStartNoOtherRowWasPickedFor(t *testing.T) {
@@ -60,7 +61,7 @@ func TestRowsCarryTheirQuickKeyAndAnswersNone(t *testing.T) {
 			quick[r.Entry.Title] = r.QuickHint()
 		}
 	}
-	if quick["Firefox"] != i18n.T("launcher-quick-key", i18n.Str("keys", "f")) || quick["Foot"] != "" {
+	if quick["Firefox"] != shelllocale.T("launcher-quick-key", i18n.Str("keys", "f")) || quick["Foot"] != "" {
 		t.Errorf("quick keys %v, want Firefox's alone", quick)
 	}
 }

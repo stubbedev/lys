@@ -9,7 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/geo"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/tzdb"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -206,9 +206,9 @@ func (s *nightlightService) status() nightlightipc.Status {
 // configured strength out of range, or a display that refused it.
 func (s *nightlightService) refusal() string {
 	if s.nightErr != nil && errors.Is(s.refused, s.nightErr) {
-		return i18n.T("dropdown-brightness-nightlight-invalid")
+		return shelllocale.T("dropdown-brightness-nightlight-invalid")
 	}
-	return i18n.T("bar-nightlight-refused")
+	return shelllocale.T("bar-nightlight-refused")
 }
 
 func (s *nightlightService) onOwner(job func()) {

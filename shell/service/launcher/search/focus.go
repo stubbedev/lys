@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/focus"
 	"github.com/stubbedev/lys/shell/service/focusipc"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -94,7 +95,7 @@ func (a *FocusAnswer) Answer(query string) []Entry {
 		}
 		out = append(out, Entry{
 			ID: "focus-start:" + p.Name, Title: s.title("launcher-focus-for", "launcher-focus-until", focusTitleArgs(p)),
-			Keywords: i18n.T("launcher-focus-keywords"), Icon: launcher.IconName(iconFocus), Data: focusStart{profile: p, span: s},
+			Keywords: shelllocale.T("launcher-focus-keywords"), Icon: launcher.IconName(iconFocus), Data: focusStart{profile: p, span: s},
 		})
 	}
 	return out
@@ -152,10 +153,10 @@ type (
 
 // Load implements Loader.
 func (r *FocusRows) Load(_ context.Context, publish func([]Entry)) {
-	keywords := i18n.T("launcher-focus-keywords")
+	keywords := shelllocale.T("launcher-focus-keywords")
 	if sess, ok := r.sessions.Current(); ok {
 		publish([]Entry{{
-			ID: "focus-end", Learn: "focus-end", Title: i18n.T("launcher-focus-end"), Subtitle: sess.Summary(r.now()), Keywords: keywords,
+			ID: "focus-end", Learn: "focus-end", Title: shelllocale.T("launcher-focus-end"), Subtitle: sess.Summary(r.now()), Keywords: keywords,
 			Icon: launcher.IconName(iconFocus), Data: focusEnd{session: sess},
 		}})
 		return
@@ -164,7 +165,7 @@ func (r *FocusRows) Load(_ context.Context, publish func([]Entry)) {
 	for i, p := range r.profiles {
 		id := "focus:" + p.Name
 		out[i] = Entry{
-			ID: id, Learn: id, Title: i18n.T("launcher-focus-start", focusTitleArgs(p)), Keywords: keywords,
+			ID: id, Learn: id, Title: shelllocale.T("launcher-focus-start", focusTitleArgs(p)), Keywords: keywords,
 			Icon: launcher.IconName(iconFocus), Data: focusProfile{profile: p},
 		}
 	}
@@ -184,7 +185,7 @@ func (r *FocusRows) Actions(e Entry) []Action {
 	case focusEnd:
 		return []Action{{Title: e.Title, Icon: iconFocus, Run: func(context.Context) Outcome {
 			if !r.sessions.End() {
-				return Failed{Summary: i18n.T("launcher-focus-over"), Err: errFocusOver}
+				return Failed{Summary: shelllocale.T("launcher-focus-over"), Err: errFocusOver}
 			}
 			return Close{}
 		}}}
@@ -199,9 +200,9 @@ func (r *FocusRows) Actions(e Entry) []Action {
 // lengthLevel asks how long a session of p lasts: a preset, or a length
 // or `until` a time typed.
 func (r *FocusRows) lengthLevel(p focus.Profile) *Level {
-	title := i18n.T("launcher-focus-start", focusTitleArgs(p))
+	title := shelllocale.T("launcher-focus-start", focusTitleArgs(p))
 	return &Level{
-		Title: title, Placeholder: i18n.T("launcher-focus-length-placeholder"), SubmitTitle: i18n.T("launcher-action-start"),
+		Title: title, Placeholder: shelllocale.T("launcher-focus-length-placeholder"), SubmitTitle: shelllocale.T("launcher-action-start"),
 		Providers: []Provider{&targets[time.Duration]{
 			list: func(context.Context) ([]time.Duration, error) { return focusipc.Lengths[:], nil },
 			entry: func(length time.Duration) (Entry, bool) {
@@ -216,7 +217,7 @@ func (r *FocusRows) lengthLevel(p focus.Profile) *Level {
 		Submit: func(ctx context.Context, text string) Outcome {
 			s, ok := parseSpan(text)
 			if !ok {
-				return Stay{Message: i18n.T("launcher-focus-length-expected")}
+				return Stay{Message: shelllocale.T("launcher-focus-length-expected")}
 			}
 			return startFocus(r.sessions, r.now, title, p, s).Run(ctx)
 		},
@@ -251,5 +252,5 @@ func FocusRefusal(gate FocusGate, now time.Time, app *desktopentry.App) (string,
 	if !blocked {
 		return "", false
 	}
-	return i18n.T("focus-blocked", i18n.Str("app", app.DisplayName()), i18n.Int("minutes", sess.MinutesLeft(now))), true
+	return shelllocale.T("focus-blocked", i18n.Str("app", app.DisplayName()), i18n.Int("minutes", sess.MinutesLeft(now))), true
 }

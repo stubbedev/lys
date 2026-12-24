@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
@@ -200,7 +200,7 @@ func TestHeadlessScreenshotCopyFailureReachesTheNotification(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("a failed copy lost the saved file: %v", err)
 	}
-	if n := waittest.For(t, notices, "the notification"); n.Summary != i18n.T("screenshot-saved") || n.Body != path+"\n"+i18n.T("screenshot-not-copied") {
+	if n := waittest.For(t, notices, "the notification"); n.Summary != shelllocale.T("screenshot-saved") || n.Body != path+"\n"+shelllocale.T("screenshot-not-copied") {
 		t.Fatalf("the notification reads %q / %q, want the path and the failed copy", n.Summary, n.Body)
 	}
 }

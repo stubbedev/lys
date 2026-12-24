@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/rfkill"
@@ -27,14 +27,14 @@ func TestAirplaneModeIsAQuickToggleWhileThereIsATransmitter(t *testing.T) {
 	radios := &fakeRadios{snap: rfkill.Snapshot{Radios: []rfkill.Radio{{Index: 0, Type: rfkill.TypeWLAN}, {Index: 1, Type: rfkill.TypeGPS}}}}
 	s := controlSources{airplane: radios}
 	rows := s.toggles(context.Background())
-	if got := titlesOf(rows); !slices.Equal(got, []string{i18n.T("launcher-control-airplane-on")}) {
+	if got := titlesOf(rows); !slices.Equal(got, []string{shelllocale.T("launcher-control-airplane-on")}) {
 		t.Fatalf("rows %q", got)
 	}
 	if err := runNow(t, rows[0]); err != nil {
 		t.Fatal(err)
 	}
 	rows = s.toggles(context.Background())
-	if got := titlesOf(rows); !slices.Equal(got, []string{i18n.T("launcher-control-airplane-off")}) {
+	if got := titlesOf(rows); !slices.Equal(got, []string{shelllocale.T("launcher-control-airplane-off")}) {
 		t.Fatalf("rows once on %q", got)
 	}
 	if err := runNow(t, rows[0]); err != nil {

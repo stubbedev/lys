@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shlex"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -124,14 +124,14 @@ func (a *Apps) Actions(e Entry) []Action {
 	d, _ := e.Data.(appData)
 	if d.app == nil {
 		return []Action{
-			{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
-				return a.env.open(i18n.T("launcher-action-open"), d.url)
+			{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
+				return a.env.open(shelllocale.T("launcher-action-open"), d.url)
 			}},
-			copyAction(i18n.T("launcher-action-copy-url"), d.url),
+			copyAction(shelllocale.T("launcher-action-copy-url"), d.url),
 		}
 	}
 	app := d.app
-	out := []Action{{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
+	out := []Action{{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
 		return a.start(app)
 	}}}
 	for _, action := range app.Actions() {
@@ -146,11 +146,11 @@ func (a *Apps) Actions(e Entry) []Action {
 		}})
 	}
 	if !app.Terminal() {
-		out = append(out, Action{Title: i18n.T("launcher-action-run-in-terminal"), Icon: symbolic.Terminal, Run: func(context.Context) Outcome {
+		out = append(out, Action{Title: shelllocale.T("launcher-action-run-in-terminal"), Icon: symbolic.Terminal, Run: func(context.Context) Outcome {
 			return a.startInTerminal(app)
 		}})
 	}
-	return append(out, copyAction(i18n.T("launcher-action-copy-name"), app.DisplayName()))
+	return append(out, copyAction(shelllocale.T("launcher-action-copy-name"), app.DisplayName()))
 }
 
 // copyAction copies text and closes.

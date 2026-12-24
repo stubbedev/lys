@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/localcopy"
@@ -192,7 +193,7 @@ func TestARemoteFolderShowsThumbnailsCountsAndPreviews(t *testing.T) {
 	if r, _ := hs.previewOf(t, "notes.txt"); r != preview.Text {
 		t.Errorf("the preview of a remote text file shows %v, want its text", r)
 	}
-	if r, detail := hs.previewOf(t, "sub"); r != preview.Folder || !strings.Contains(detail, i18n.T("preview-folder-items", i18n.Int("count", 2), i18n.Str("shown", "2"))) {
+	if r, detail := hs.previewOf(t, "sub"); r != preview.Folder || !strings.Contains(detail, shelllocale.T("preview-folder-items", i18n.Int("count", 2), i18n.Str("shown", "2"))) {
 		t.Errorf("the preview of a remote folder shows %v, %q", r, detail)
 	}
 	hs.hide()

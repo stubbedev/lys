@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -134,7 +135,7 @@ func TestEveryArgumentKindHasItsField(t *testing.T) {
 	}
 	for _, k := range scriptArgKinds {
 		f := argFields[k.value]
-		if f.show == nil || f.edit == nil || f.kindKey == "" || f.icon == "" || !i18n.Shell().Has(f.kindKey) || !i18n.Shell().Has(f.actionKey) {
+		if f.show == nil || f.edit == nil || f.kindKey == "" || f.icon == "" || !shelllocale.Desktop().Has(f.kindKey) || !shelllocale.Desktop().Has(f.actionKey) {
 			t.Errorf("the %s kind has no whole field: %+v", k.word, f)
 		}
 	}
@@ -178,7 +179,7 @@ func TestAFormTakesEachKindAndRunsTheScriptWithTheValuesAsArgv(t *testing.T) {
 	today := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 	s := NewScripts(ScriptsDeps{Dir: dir, Home: dir, Now: func() time.Time { return today }})
 	form := formOf(t, s, path)
-	if got := formSubtitles(t, form); got[4] != i18n.T("launcher-tray-off") || got[0] != i18n.T("launcher-script-field-required") {
+	if got := formSubtitles(t, form); got[4] != shelllocale.T("launcher-tray-off") || got[0] != shelllocale.T("launcher-script-field-required") {
 		t.Fatalf("a new form shows %q", got)
 	}
 	if slices.ContainsFunc(loadLevel(t, form), func(e Entry) bool { return e.ID == "form-run" }) {
@@ -222,7 +223,7 @@ func TestAFormTakesEachKindAndRunsTheScriptWithTheValuesAsArgv(t *testing.T) {
 	if o := formAction(t, form, "form-field:dry"); o != (Reload{}) {
 		t.Fatalf("toggling the checkbox gave %#v", o)
 	}
-	if got := formSubtitles(t, form); !slices.Equal(got, []string{"prod", shownMasked(""), "2027-01-02", notes, i18n.T("launcher-tray-on")}) {
+	if got := formSubtitles(t, form); !slices.Equal(got, []string{"prod", shownMasked(""), "2027-01-02", notes, shelllocale.T("launcher-tray-on")}) {
 		t.Fatalf("the filled form shows %q", got)
 	}
 	o := formAction(t, form, "form-run")
@@ -240,7 +241,7 @@ func TestAListScriptListsItsRowsForEachQuery(t *testing.T) {
 	e := start(t, s, nil, scripts)
 	e.SetQuery("fru", 1)
 	waittest.Until(t, func() bool { return slices.Contains(titles(s.last()), "Fruit") }, "the script's row")
-	if got := scripts.Actions(Entry{Data: Script{Mode: ScriptList}})[0].Title; got != i18n.T("launcher-action-open") {
+	if got := scripts.Actions(Entry{Data: Script{Mode: ScriptList}})[0].Title; got != shelllocale.T("launcher-action-open") {
 		t.Errorf("a list script's first action is %q, want Open", got)
 	}
 	e.Activate("script:fruit", 0)
@@ -252,7 +253,7 @@ func TestAListScriptListsItsRowsForEachQuery(t *testing.T) {
 		t.Errorf("the row is %+v, want the call in its subtitle and its Markdown in the pane", row.Entry)
 	}
 	actions := row.Actions()
-	if len(actions) != 2 || actions[0].Title != i18n.T("launcher-action-copy") || actions[1].Title != "Look up" {
+	if len(actions) != 2 || actions[0].Title != shelllocale.T("launcher-action-copy") || actions[1].Title != "Look up" {
 		t.Fatalf("the row's actions are %v", actions)
 	}
 	if o := actions[0].Run(context.Background()); o != (Copy{Text: "A"}) {
@@ -278,7 +279,7 @@ func TestAListScriptThatPrintsNoValidRowsShowsWhyWithItsStderr(t *testing.T) {
 		f := &scriptFilter{s: NewScripts(ScriptsDeps{Dir: dir, After: passed}), sc: Script{Path: path, Title: name, Mode: ScriptList}}
 		var rows []Entry
 		f.Query(context.Background(), "x", func(e []Entry) { rows = e })
-		if len(rows) != 1 || rows[0].Title != i18n.T("launcher-script-failed", i18n.Str("script", name)) {
+		if len(rows) != 1 || rows[0].Title != shelllocale.T("launcher-script-failed", i18n.Str("script", name)) {
 			t.Fatalf("%s: rows %q, want the failure", name, entryTitles(rows))
 		}
 		want := map[string]string{"junk": "traceback here", "failed": "no network"}[name]
@@ -286,8 +287,8 @@ func TestAListScriptThatPrintsNoValidRowsShowsWhyWithItsStderr(t *testing.T) {
 			t.Errorf("%s: the pane says %q, want the stderr %q", name, rows[0].Preview.Text, want)
 		}
 		summary := map[string]string{
-			"junk":   i18n.T("launcher-script-failed-rows"),
-			"failed": i18n.T("launcher-script-failed-status", i18n.Int("status", 3)),
+			"junk":   shelllocale.T("launcher-script-failed-rows"),
+			"failed": shelllocale.T("launcher-script-failed-status", i18n.Int("status", 3)),
 		}[name]
 		if rows[0].Subtitle != summary || !strings.HasPrefix(rows[0].Preview.Text, summary) {
 			t.Errorf("%s: the row says %q over %q, want the summary %q", name, rows[0].Subtitle, rows[0].Preview.Text, summary)
@@ -524,11 +525,11 @@ func TestAFailingInlineScriptSaysSoAndRefreshRunsItAgain(t *testing.T) {
 	sc, _, _ := readScript(path)
 	inline.refresh(context.Background(), sc)
 	rows := inline.rows([]Script{sc})
-	if rows[0].Subtitle != i18n.T("launcher-script-inline-failed") {
+	if rows[0].Subtitle != shelllocale.T("launcher-script-inline-failed") {
 		t.Errorf("a failing script's row says %q", rows[0].Subtitle)
 	}
 	actions := inline.Actions(rows[0])
-	if actions[0].Title != i18n.T("launcher-action-refresh") || slices.ContainsFunc(actions, func(a Action) bool { return a.Title == i18n.T("launcher-action-copy-output") }) {
+	if actions[0].Title != shelllocale.T("launcher-action-refresh") || slices.ContainsFunc(actions, func(a Action) bool { return a.Title == shelllocale.T("launcher-action-copy-output") }) {
 		t.Errorf("a failed line's actions are %v", actions)
 	}
 	if o := actions[0].Run(context.Background()); o != (Reload{}) {

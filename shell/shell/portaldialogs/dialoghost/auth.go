@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -103,10 +104,10 @@ func (a *authDialog) build() *widget.Card {
 	a.notes.AddClass("portal-dialog-auth-notes")
 	a.entry = h.passwordEntry("")
 	a.entry.OnActivate = func(string) { a.answer() }
-	a.submit = h.accept(i18n.T("portal-auth-submit"), a.answer)
-	cancel := widgets.DialogButton(h.d.Font, i18n.T("portal-cancel"), "portal-dialog-cancel", css.Outline, func() { a.act(portaldialogs.AuthCancel{}) })
+	a.submit = h.accept(shelllocale.T("portal-auth-submit"), a.answer)
+	cancel := widgets.DialogButton(h.d.Font, shelllocale.T("portal-cancel"), "portal-dialog-cancel", css.Outline, func() { a.act(portaldialogs.AuthCancel{}) })
 	rows := []widget.Widget{a.message, a.details, a.identity, a.notes, a.entry}
-	return h.surface(i18n.T("portal-auth-title"), "", rows, cancel, a.submit)
+	return h.surface(shelllocale.T("portal-auth-title"), "", rows, cancel, a.submit)
 }
 
 // step shows r, prompting for an answer while reply waits for one.
@@ -116,7 +117,7 @@ func (a *authDialog) step(r portaldialogs.AuthRequest, reply chan<- portaldialog
 	a.message.SetText(r.Message)
 	a.details.Clear()
 	for _, d := range r.Details {
-		a.details.Append(h.label(i18n.T("portal-auth-detail", i18n.Str("label", d.Label), i18n.Str("value", d.Value)), "portal-dialog-auth-detail", css.DimLabel), false)
+		a.details.Append(h.label(shelllocale.T("portal-auth-detail", i18n.Str("label", d.Label), i18n.Str("value", d.Value)), "portal-dialog-auth-detail", css.DimLabel), false)
 	}
 	names := make([]string, len(r.Identities))
 	selected := 0

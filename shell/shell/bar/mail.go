@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -122,7 +122,7 @@ func mailToast(a *app.Application, text string, undo func()) {
 		return
 	}
 	if undo != nil {
-		t.SetAction(i18n.T("launcher-mail-undo"), undo)
+		t.SetAction(shelllocale.T("launcher-mail-undo"), undo)
 	}
 }
 
@@ -199,7 +199,7 @@ func (m *mailModule) apply(st mail.State) {
 	m.btn.SetLabel(mailStateLabel(m.ctx.Config.Mail.Format, st))
 	detail := ""
 	if st.Err != nil {
-		detail = i18n.T("dropdown-mail-error-title")
+		detail = shelllocale.T("dropdown-mail-error-title")
 	}
 	m.btn.SetDescription(detail)
 	m.showChrome()

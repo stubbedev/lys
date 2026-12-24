@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/settingslocale"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/srcroot"
 	"github.com/stubbedev/lys/shell/internal/configdocs"
@@ -32,5 +32,5 @@ func run(dir string) error {
 	if err := configdocs.Generate(filepath.Join(root, configdocs.Dir)); err != nil {
 		return err
 	}
-	return atomicfile.WriteFile(filepath.Join(root, schema.File), []byte(config.GenerateSchema(i18n.EnglishSetting)), 0o644)
+	return atomicfile.WriteFile(filepath.Join(root, schema.File), []byte(config.GenerateSchema(settingslocale.English)), 0o644)
 }

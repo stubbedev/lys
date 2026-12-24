@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -710,19 +711,19 @@ func TestTheEmptyStateSaysWhy(t *testing.T) {
 		t.Error("a folder with files shows the empty state")
 	}
 	hs.do(func() { hs.c.setSearch("nothing-is-called-this") })
-	if text, visible, icon := state(); text != i18n.T("file-chooser-no-results") || !visible || !icon {
-		t.Errorf("a search matching nothing shows %q (shown %v, icon %v), want %q under an icon", text, visible, icon, i18n.T("file-chooser-no-results"))
+	if text, visible, icon := state(); text != shelllocale.T("file-chooser-no-results") || !visible || !icon {
+		t.Errorf("a search matching nothing shows %q (shown %v, icon %v), want %q under an icon", text, visible, icon, shelllocale.T("file-chooser-no-results"))
 	}
 	hs.do(func() { hs.c.setSearch(""); hs.c.goTo(filepath.Join(hs.root, "docs")) })
-	if text, visible, icon := state(); text != i18n.T("file-chooser-empty-folder") || !visible || !icon {
-		t.Errorf("an empty folder shows %q (shown %v, icon %v), want %q under an icon", text, visible, icon, i18n.T("file-chooser-empty-folder"))
+	if text, visible, icon := state(); text != shelllocale.T("file-chooser-empty-folder") || !visible || !icon {
+		t.Errorf("an empty folder shows %q (shown %v, icon %v), want %q under an icon", text, visible, icon, shelllocale.T("file-chooser-empty-folder"))
 	}
 	hs.run(func() {
 		hs.c.s.request = func(string) {}
 		hs.c.goTo(hs.root)
 	})
-	if text, _, icon := state(); text != i18n.T("file-chooser-loading") || icon {
-		t.Errorf("a folder being read shows %q with an icon %v, want %q alone", text, icon, i18n.T("file-chooser-loading"))
+	if text, _, icon := state(); text != shelllocale.T("file-chooser-loading") || icon {
+		t.Errorf("a folder being read shows %q with an icon %v, want %q alone", text, icon, shelllocale.T("file-chooser-loading"))
 	}
 	hs.run(func() { hs.c.s.loading = false })
 	hs.hide()
@@ -1276,7 +1277,7 @@ func TestTypeAheadAndLocation(t *testing.T) {
 	var notice string
 	hs.do(func() { notice = hs.c.ui.noticeLabel.Text() })
 	missing := filepath.Join(hs.root, "nope")
-	if notice != i18n.T("file-chooser-location-missing", i18n.Str("path", missing)) {
+	if notice != shelllocale.T("file-chooser-location-missing", i18n.Str("path", missing)) {
 		t.Errorf("a missing path the host did not take noticed %q", notice)
 	}
 	take = true
@@ -1306,7 +1307,7 @@ func TestCreateFolder(t *testing.T) {
 		t.Errorf("no folder created: %v", err)
 	}
 	var notice string
-	for name, want := range map[string]string{"..": i18n.T("file-chooser-folder-name-invalid", i18n.Str("name", "..")), "a/b": i18n.T("file-chooser-folder-name-invalid", i18n.Str("name", "a/b"))} {
+	for name, want := range map[string]string{"..": shelllocale.T("file-chooser-folder-name-invalid", i18n.Str("name", "..")), "a/b": shelllocale.T("file-chooser-folder-name-invalid", i18n.Str("name", "a/b"))} {
 		hs.do(func() { hs.c.showNewFolder(); hs.c.ui.newFolderName.SetText(name); hs.c.createFolder() })
 		hs.do(func() { notice = hs.c.ui.noticeLabel.Text() })
 		if notice != want {
@@ -1320,7 +1321,7 @@ func TestCreateFolder(t *testing.T) {
 		hs.c.createFolder()
 	})
 	hs.do(func() { notice = hs.c.ui.noticeLabel.Text() })
-	if notice != i18n.T("file-chooser-create-failed", i18n.Str("name", "docs")) {
+	if notice != shelllocale.T("file-chooser-create-failed", i18n.Str("name", "docs")) {
 		t.Errorf("a taken name noticed %q", notice)
 	}
 	hs.hide()
@@ -1488,13 +1489,13 @@ func TestListRowsReadCountsDaysAndKinds(t *testing.T) {
 		}
 	}
 	hs.open(t, openFile)
-	l := i18n.Shell()
+	l := shelllocale.Desktop()
 	for name, want := range map[string][3]string{
 		"docs":   {itemsText(0), "", "Folder"},
 		"pics":   {itemsText(1), l.Date(now.AddDate(0, -2, 0)), "Folder"},
 		"locked": {"", "", "Folder"},
 		"a.png":  {preview.ByteSize(0), l.Time(now.Add(-time.Hour)), "PNG image"},
-		"b.txt":  {preview.ByteSize(0), i18n.T("file-chooser-modified-yesterday"), "plain text document"},
+		"b.txt":  {preview.ByteSize(0), shelllocale.T("file-chooser-modified-yesterday"), "plain text document"},
 	} {
 		got := hs.rowTexts(t, name)
 		if name == "docs" || name == "locked" {
@@ -1504,7 +1505,7 @@ func TestListRowsReadCountsDaysAndKinds(t *testing.T) {
 			t.Errorf("%s reads %q, want %q", name, got, want)
 		}
 	}
-	if got, want := itemsText(1), i18n.T("preview-folder-items", i18n.Int("count", 1), i18n.Str("shown", "1")); got != want || strings.Contains(itemsText(0), "--") {
+	if got, want := itemsText(1), shelllocale.T("preview-folder-items", i18n.Int("count", 1), i18n.Str("shown", "1")); got != want || strings.Contains(itemsText(0), "--") {
 		t.Errorf("one item reads %q, want %q", got, want)
 	}
 }

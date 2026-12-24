@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -211,13 +212,13 @@ func (c *AICommands) Load(_ context.Context, publish func([]Entry)) {
 func aiCommandSubtitle(t aiPromptTemplate, provider string) string {
 	switch {
 	case t.usesSelection && t.usesClipboard:
-		return i18n.T("launcher-ai-command-sends-both", i18n.Str("provider", provider))
+		return shelllocale.T("launcher-ai-command-sends-both", i18n.Str("provider", provider))
 	case t.usesSelection:
-		return i18n.T("launcher-ai-command-sends-selection", i18n.Str("provider", provider))
+		return shelllocale.T("launcher-ai-command-sends-selection", i18n.Str("provider", provider))
 	case t.usesClipboard:
-		return i18n.T("launcher-ai-command-sends-clipboard", i18n.Str("provider", provider))
+		return shelllocale.T("launcher-ai-command-sends-clipboard", i18n.Str("provider", provider))
 	}
-	return i18n.T("launcher-ai-command-subtitle", i18n.Str("provider", provider))
+	return shelllocale.T("launcher-ai-command-subtitle", i18n.Str("provider", provider))
 }
 
 // Actions implements Actioner: run the command.
@@ -227,14 +228,14 @@ func (c *AICommands) Actions(e Entry) []Action {
 		return nil
 	}
 	cmd := row.command
-	return []Action{{Title: i18n.T("launcher-action-run"), Icon: symbolic.Play, Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: shelllocale.T("launcher-action-run"), Icon: symbolic.Play, Run: func(ctx context.Context) Outcome {
 		return c.use(ctx, cmd, nil)
 	}}}
 }
 
 func (c *AICommands) use(ctx context.Context, cmd *aiCommandRead, values map[string]string) Outcome {
 	if cmd.err != nil {
-		return Failed{Summary: i18n.T("launcher-ai-command-unusable", i18n.Str("name", cmd.Name)), Err: cmd.err}
+		return Failed{Summary: shelllocale.T("launcher-ai-command-unusable", i18n.Str("name", cmd.Name)), Err: cmd.err}
 	}
 	if len(cmd.template.args) > len(values) {
 		return Push{Level: c.argumentLevel(cmd, values)}
@@ -245,9 +246,9 @@ func (c *AICommands) use(ctx context.Context, cmd *aiCommandRead, values map[str
 func (c *AICommands) argumentLevel(cmd *aiCommandRead, values map[string]string) *Level {
 	name := cmd.template.args[len(values)]
 	last := len(values) == len(cmd.template.args)-1
-	submitTitle := i18n.T("launcher-ai-argument-next")
+	submitTitle := shelllocale.T("launcher-ai-argument-next")
 	if last {
-		submitTitle = i18n.T("launcher-action-run")
+		submitTitle = shelllocale.T("launcher-action-run")
 	}
 	return &Level{
 		Title: cmd.Name, Placeholder: name, SubmitTitle: submitTitle,
@@ -268,20 +269,20 @@ func (c *AICommands) argumentLevel(cmd *aiCommandRead, values map[string]string)
 func (c *AICommands) runPrompt(ctx context.Context, cmd *aiCommandRead, values map[string]string) Outcome {
 	provider := c.ai.defaultProvider()
 	if provider == nil {
-		return Failed{Summary: i18n.T("launcher-ai-no-provider"), Err: errors.New("no AI provider is configured")}
+		return Failed{Summary: shelllocale.T("launcher-ai-no-provider"), Err: errors.New("no AI provider is configured")}
 	}
 	var out strings.Builder
 	fill := &aiPromptFill{ctx: ctx, selection: c.ai.selection, clipboard: c.ai.clipboard, args: values}
 	if err := cmd.template.fill(fill, &out); err != nil {
-		return Failed{Summary: i18n.T("launcher-ai-command-failed", i18n.Str("name", cmd.Name)), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-ai-command-failed", i18n.Str("name", cmd.Name)), Err: err}
 	}
 	prompt := strings.TrimSpace(out.String())
 	if prompt == "" {
-		return Failed{Summary: i18n.T("launcher-ai-command-useless", i18n.Str("name", cmd.Name)), Err: errors.New("the filled prompt is empty")}
+		return Failed{Summary: shelllocale.T("launcher-ai-command-useless", i18n.Str("name", cmd.Name)), Err: errors.New("the filled prompt is empty")}
 	}
 	s := &aiCommandSession{ai: c.ai, provider: provider, command: cmd.Name, prompt: prompt}
 	return Push{Level: &Level{
-		Title: cmd.Name, Placeholder: i18n.T("launcher-placeholder-filter"),
+		Title: cmd.Name, Placeholder: shelllocale.T("launcher-placeholder-filter"),
 		Providers: []Provider{&aiCommandLevel{s: s}},
 	}}
 }
@@ -302,7 +303,7 @@ type aiCommandSession struct {
 
 func (s *aiCommandSession) providerLabel() string {
 	if s.provider == nil {
-		return i18n.T("launcher-ai-unknown-provider")
+		return shelllocale.T("launcher-ai-unknown-provider")
 	}
 	return i18n.Detail(s.provider.name, s.provider.model)
 }
@@ -381,7 +382,7 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 
 func (s *aiCommandSession) errorText(err error) string {
 	log.Printf("launcher: AI command %q: %v", s.command, err)
-	return i18n.T("launcher-ai-request-failed")
+	return shelllocale.T("launcher-ai-request-failed")
 }
 
 func (s *aiCommandSession) previewStream(ctx context.Context, show func(launcher.PreviewContent)) error {
@@ -412,7 +413,7 @@ func (*aiCommandLevel) Immediate() {}
 func (p *aiCommandLevel) Load(_ context.Context, publish func([]Entry)) {
 	id := "ai-command-answer:" + p.s.command
 	publish([]Entry{{
-		ID: id, Title: p.s.command, Subtitle: i18n.T("launcher-ai-answer-subtitle", i18n.Str("provider", p.s.providerLabel())),
+		ID: id, Title: p.s.command, Subtitle: shelllocale.T("launcher-ai-answer-subtitle", i18n.Str("provider", p.s.providerLabel())),
 		Icon: iconAI,
 		Preview: launcher.Preview{Stream: func(ctx context.Context, show func(launcher.PreviewContent)) error {
 			return p.s.previewStream(ctx, show)
@@ -428,24 +429,24 @@ func (*aiCommandLevel) Actions(e Entry) []Action {
 	}
 	s := d.s
 	failure := func(err error) Outcome {
-		return Failed{Summary: i18n.T("launcher-ai-request-failed"), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-ai-request-failed"), Err: err}
 	}
 	return []Action{
-		{Title: i18n.T("launcher-action-paste"), Icon: symbolic.Clipboard, Run: func(ctx context.Context) Outcome {
+		{Title: shelllocale.T("launcher-action-paste"), Icon: symbolic.Clipboard, Run: func(ctx context.Context) Outcome {
 			text, err := s.result(ctx)
 			if err != nil {
 				return failure(err)
 			}
 			return Type{Text: text}
 		}},
-		{Title: i18n.T("launcher-action-replace-selection"), Icon: symbolic.CornerDownLeft, Run: func(ctx context.Context) Outcome {
+		{Title: shelllocale.T("launcher-action-replace-selection"), Icon: symbolic.CornerDownLeft, Run: func(ctx context.Context) Outcome {
 			text, err := s.result(ctx)
 			if err != nil {
 				return failure(err)
 			}
 			return Type{Text: text}
 		}},
-		{Title: i18n.T("launcher-action-copy"), Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
+		{Title: shelllocale.T("launcher-action-copy"), Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
 			text, err := s.result(ctx)
 			if err != nil {
 				return failure(err)

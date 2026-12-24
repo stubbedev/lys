@@ -3,7 +3,7 @@ package bar
 import (
 	"log"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/ui/app"
@@ -55,10 +55,10 @@ func onEveryBar(change func(output string) error) func() {
 
 func shellShortcuts(openLauncher, toggleDashboard func(), bars barVisibility) []shellShortcut {
 	return []shellShortcut{
-		{id: shellipc.ShortcutLauncher, description: i18n.T("shortcut-launcher"), trigger: "SUPER+Space", press: openLauncher},
-		{id: "dashboard", description: i18n.T("shortcut-dashboard"), trigger: "SUPER+A", press: toggleDashboard},
-		{id: "bar-hide", description: i18n.T("shortcut-bar-hide"), press: onEveryBar(bars.hide)},
-		{id: "bar-show", description: i18n.T("shortcut-bar-show"), press: onEveryBar(bars.show)},
-		{id: "bar-toggle", description: i18n.T("shortcut-bar-toggle"), press: onEveryBar(bars.toggle)},
+		{id: shellipc.ShortcutLauncher, description: shelllocale.T("shortcut-launcher"), trigger: "SUPER+Space", press: openLauncher},
+		{id: "dashboard", description: shelllocale.T("shortcut-dashboard"), trigger: "SUPER+A", press: toggleDashboard},
+		{id: "bar-hide", description: shelllocale.T("shortcut-bar-hide"), press: onEveryBar(bars.hide)},
+		{id: "bar-show", description: shelllocale.T("shortcut-bar-show"), press: onEveryBar(bars.show)},
+		{id: "bar-toggle", description: shelllocale.T("shortcut-bar-toggle"), press: onEveryBar(bars.toggle)},
 	}
 }

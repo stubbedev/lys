@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/shell/internal/clock"
@@ -61,17 +62,17 @@ func (c *Caffeinate) Load(_ context.Context, publish func([]Entry)) {
 	st := c.inhibitor.Status()
 	if !st.Active {
 		publish([]Entry{{
-			ID: key, Learn: key, Title: i18n.T("launcher-caffeinate-on"), Keywords: caffeinateKeywords,
+			ID: key, Learn: key, Title: shelllocale.T("launcher-caffeinate-on"), Keywords: caffeinateKeywords,
 			Icon: launcher.IconName(iconAwake), Data: keepAwake{},
 		}})
 		return
 	}
-	subtitle := i18n.T("launcher-caffeinate-indefinite")
+	subtitle := shelllocale.T("launcher-caffeinate-indefinite")
 	if !st.Indefinite() {
-		subtitle = i18n.T("launcher-caffeinate-remaining", i18n.Str("time", clock.FormatDuration(st.Remaining(c.now()))))
+		subtitle = shelllocale.T("launcher-caffeinate-remaining", i18n.Str("time", clock.FormatDuration(st.Remaining(c.now()))))
 	}
 	publish([]Entry{{
-		ID: key, Learn: key, Title: i18n.T("launcher-caffeinate-off"), Subtitle: subtitle, Keywords: caffeinateKeywords,
+		ID: key, Learn: key, Title: shelllocale.T("launcher-caffeinate-off"), Subtitle: subtitle, Keywords: caffeinateKeywords,
 		Icon: launcher.IconName(iconSleep), Data: stopAwake{},
 	}})
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -140,14 +141,14 @@ func displayEntry(r displayRow, mode outputs.Mode) Entry {
 	says := []string{r.name}
 	switch {
 	case r.mirrorOf != "":
-		says = append(says, i18n.T("launcher-display-mirrors", i18n.Str("output", r.mirrorOf)))
+		says = append(says, shelllocale.T("launcher-display-mirrors", i18n.Str("output", r.mirrorOf)))
 	case !r.on:
-		says = append(says, i18n.T("launcher-display-off"))
+		says = append(says, shelllocale.T("launcher-display-off"))
 	default:
 		says = append(says, displayMode(mode), displayScale(r.scale))
 	}
 	if r.primary {
-		says = append(says, i18n.T("launcher-display-primary"))
+		says = append(says, shelllocale.T("launcher-display-primary"))
 	}
 	e := Entry{
 		ID: "display:" + r.name, Learn: "display:" + r.name, Title: r.title, Subtitle: i18n.Detail(says...),
@@ -155,31 +156,31 @@ func displayEntry(r displayRow, mode outputs.Mode) Entry {
 	}
 	if r.on && r.mirrorOf == "" {
 		e.Preview = launcher.Preview{Facts: []launcher.PreviewFact{
-			{Label: i18n.T("launcher-display-fact-output"), Value: r.name},
-			{Label: i18n.T("launcher-display-fact-mode"), Value: displayMode(mode)},
-			{Label: i18n.T("launcher-display-fact-scale"), Value: displayScale(r.scale)},
-			{Label: i18n.T("launcher-display-fact-rotation"), Value: displayRotation(r.transform)},
+			{Label: shelllocale.T("launcher-display-fact-output"), Value: r.name},
+			{Label: shelllocale.T("launcher-display-fact-mode"), Value: displayMode(mode)},
+			{Label: shelllocale.T("launcher-display-fact-scale"), Value: displayScale(r.scale)},
+			{Label: shelllocale.T("launcher-display-fact-rotation"), Value: displayRotation(r.transform)},
 		}}
 	}
 	return e
 }
 
 func displayMode(m outputs.Mode) string {
-	return i18n.T("launcher-display-mode", i18n.Int("width", int64(m.Width)), i18n.Int("height", int64(m.Height)),
+	return shelllocale.T("launcher-display-mode", i18n.Int("width", int64(m.Width)), i18n.Int("height", int64(m.Height)),
 		i18n.Int("hz", int64(math.Round(float64(m.RefreshMHz)/1000))))
 }
 
 func displayScale(scale float64) string {
-	return i18n.T("launcher-display-scale", i18n.Int("percent", int64(math.Round(scale*100))))
+	return shelllocale.T("launcher-display-scale", i18n.Int("percent", int64(math.Round(scale*100))))
 }
 
 // displayRotation names t, which a flip leaves unnamed: none of the
 // rotations offered.
 func displayRotation(t outputs.Transform) string {
 	if key, ok := displayRotationKeys[t]; ok {
-		return i18n.T(key)
+		return shelllocale.T(key)
 	}
-	return i18n.T("launcher-display-rotation-flipped")
+	return shelllocale.T("launcher-display-rotation-flipped")
 }
 
 // Actions implements Provider: a mirror stops mirroring; an output off
@@ -191,23 +192,23 @@ func (d *Displays) Actions(e Entry) []Action {
 		return nil
 	}
 	if r.mirrorOf != "" {
-		return []Action{d.change(r, i18n.T("launcher-action-stop-mirroring"), symbolic.Close, func(c outputs.Control, v outputs.View) (outputs.Undo, error) {
+		return []Action{d.change(r, shelllocale.T("launcher-action-stop-mirroring"), symbolic.Close, func(c outputs.Control, v outputs.View) (outputs.Undo, error) {
 			return c.Unmirror(v, r.name)
 		})}
 	}
 	if !r.on {
-		return []Action{d.edit(r, i18n.T("launcher-action-turn-on-display"), symbolic.Power, outputs.TurnOn())}
+		return []Action{d.edit(r, shelllocale.T("launcher-action-turn-on-display"), symbolic.Power, outputs.TurnOn())}
 	}
 	out := []Action{d.scales(r), d.rotations(r)}
 	if len(r.sources) > 0 {
 		out = append(out, d.mirrors(r))
 	}
 	if r.roles && !r.primary {
-		out = append(out, d.change(r, i18n.T("launcher-action-make-primary"), symbolic.Flag, func(c outputs.Control, v outputs.View) (outputs.Undo, error) {
+		out = append(out, d.change(r, shelllocale.T("launcher-action-make-primary"), symbolic.Flag, func(c outputs.Control, v outputs.View) (outputs.Undo, error) {
 			return c.MakePrimary(v, r.name)
 		}))
 	}
-	return append(out, d.edit(r, i18n.T("launcher-action-turn-off-display"), symbolic.Power, outputs.TurnOff()))
+	return append(out, d.edit(r, shelllocale.T("launcher-action-turn-off-display"), symbolic.Power, outputs.TurnOff()))
 }
 
 // edit is title, making edit to r's head.
@@ -242,14 +243,14 @@ func (d *Displays) apply(ctx context.Context, r displayRow, title string, do dis
 	}
 	if !slices.ContainsFunc(v.Heads, func(h outputs.Head) bool { return h.Name == r.name }) &&
 		!slices.ContainsFunc(v.Outputs, func(o wmipc.Output) bool { return o.Name == r.name }) {
-		return Failed{Summary: i18n.T("launcher-display-gone", i18n.Str("display", r.title)), Err: errDisplayGone}
+		return Failed{Summary: shelllocale.T("launcher-display-gone", i18n.Str("display", r.title)), Err: errDisplayGone}
 	}
 	undo, err := do(d.outputs.Control(), v)
 	if errors.Is(err, wmipc.ErrNoOutputLit) {
-		return Failed{Summary: i18n.T("launcher-display-none-lit"), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-display-none-lit"), Err: err}
 	}
 	if errors.Is(err, outputs.ErrOff) {
-		return Failed{Summary: i18n.T("launcher-display-now-off", i18n.Str("display", r.title)), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-display-now-off", i18n.Str("display", r.title)), Err: err}
 	}
 	if err != nil {
 		return failed(title, err)
@@ -267,7 +268,7 @@ func (d *Displays) picker(r displayRow, title, icon string, choices []displayCho
 				return d.apply(ctx, r, c.title, c.do, func(l *Level) Outcome { return Replace{Level: l} })
 			}}}
 			if c.current {
-				e.Hint = i18n.T("launcher-current")
+				e.Hint = shelllocale.T("launcher-current")
 			}
 			entries[i] = e
 		}
@@ -288,7 +289,7 @@ func (d *Displays) scales(r displayRow) Action {
 	for i, s := range outputs.ScalePresets {
 		choices[i] = displayChoice{title: displayScale(s), current: s == r.scale, do: editing(r.name, outputs.Scale(s))}
 	}
-	return d.picker(r, i18n.T("launcher-action-display-scale"), symbolic.Scale, choices)
+	return d.picker(r, shelllocale.T("launcher-action-display-scale"), symbolic.Scale, choices)
 }
 
 func (d *Displays) rotations(r displayRow) Action {
@@ -296,17 +297,17 @@ func (d *Displays) rotations(r displayRow) Action {
 	for i, t := range outputs.Rotations {
 		choices[i] = displayChoice{title: displayRotation(t), current: t == r.transform, do: editing(r.name, outputs.Rotate(t))}
 	}
-	return d.picker(r, i18n.T("launcher-action-display-rotate"), symbolic.RotateCcw, choices)
+	return d.picker(r, shelllocale.T("launcher-action-display-rotate"), symbolic.RotateCcw, choices)
 }
 
 func (d *Displays) mirrors(r displayRow) Action {
 	choices := make([]displayChoice, len(r.sources))
 	for i, source := range r.sources {
-		choices[i] = displayChoice{title: i18n.T("launcher-display-mirror-of", i18n.Str("output", source)), do: func(c outputs.Control, v outputs.View) (outputs.Undo, error) {
+		choices[i] = displayChoice{title: shelllocale.T("launcher-display-mirror-of", i18n.Str("output", source)), do: func(c outputs.Control, v outputs.View) (outputs.Undo, error) {
 			return c.Mirror(v, r.name, source)
 		}}
 	}
-	return d.picker(r, i18n.T("launcher-action-display-mirror"), symbolic.Copy, choices)
+	return d.picker(r, shelllocale.T("launcher-action-display-mirror"), symbolic.Copy, choices)
 }
 
 // editing is the change making edit to the head named name.
@@ -433,7 +434,7 @@ func (ch *displayChange) revertNow() bool {
 
 // level is the change's countdown: Keep and Revert while it waits.
 func (ch *displayChange) level() *Level {
-	return &Level{Title: ch.title, Placeholder: i18n.T("launcher-display-keep-placeholder"), Providers: []Provider{&displayCountdown{change: ch}}}
+	return &Level{Title: ch.title, Placeholder: shelllocale.T("launcher-display-keep-placeholder"), Providers: []Provider{&displayCountdown{change: ch}}}
 }
 
 // displayCountdown is the rows of a change waiting to be kept, shown
@@ -474,18 +475,18 @@ func (p *displayCountdown) Load(ctx context.Context, publish func([]Entry)) {
 func (p *displayCountdown) rows(s displayChangeState) []Entry {
 	switch s.end {
 	case changeKept:
-		says := i18n.T("launcher-display-kept")
+		says := shelllocale.T("launcher-display-kept")
 		return []Entry{{ID: "display:ended", Title: says, Icon: iconDisplay, Data: rangeNote{says: says}}}
 	case changeReverted:
-		says := i18n.T("launcher-display-reverted")
+		says := shelllocale.T("launcher-display-reverted")
 		if s.err != nil {
-			says = i18n.T("launcher-display-revert-failed")
+			says = shelllocale.T("launcher-display-revert-failed")
 		}
 		return []Entry{{ID: "display:ended", Title: says, Icon: iconDisplay, Data: rangeNote{says: says}}}
 	}
 	return []Entry{
-		{ID: "display:keep", Title: i18n.T("launcher-action-keep-display"), Subtitle: i18n.T("launcher-display-reverts-in", i18n.Int("seconds", s.left)), Icon: iconDisplay, Data: displayVerdict{keep: true}},
-		{ID: "display:revert", Title: i18n.T("launcher-action-revert-display"), Icon: iconDisplay, Data: displayVerdict{}},
+		{ID: "display:keep", Title: shelllocale.T("launcher-action-keep-display"), Subtitle: shelllocale.T("launcher-display-reverts-in", i18n.Int("seconds", s.left)), Icon: iconDisplay, Data: displayVerdict{keep: true}},
+		{ID: "display:revert", Title: shelllocale.T("launcher-action-revert-display"), Icon: iconDisplay, Data: displayVerdict{}},
 	}
 }
 
@@ -507,7 +508,7 @@ func (p *displayCountdown) Actions(e Entry) []Action {
 				return p.ended()
 			}
 			if err := p.change.state().err; err != nil {
-				return Failed{Summary: i18n.T("launcher-display-revert-failed"), Err: err}
+				return Failed{Summary: shelllocale.T("launcher-display-revert-failed"), Err: err}
 			}
 			return Return{}
 		}}}
@@ -520,7 +521,7 @@ func (p *displayCountdown) Actions(e Entry) []Action {
 // ended says the change had already been kept or reverted.
 func (p *displayCountdown) ended() Outcome {
 	if p.change.state().end == changeKept {
-		return Failed{Summary: i18n.T("launcher-display-kept"), Err: errDisplayChangeEnded}
+		return Failed{Summary: shelllocale.T("launcher-display-kept"), Err: errDisplayChangeEnded}
 	}
-	return Failed{Summary: i18n.T("launcher-display-reverted"), Err: errDisplayChangeEnded}
+	return Failed{Summary: shelllocale.T("launcher-display-reverted"), Err: errDisplayChangeEnded}
 }

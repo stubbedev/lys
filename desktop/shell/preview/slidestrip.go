@@ -5,7 +5,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -34,7 +34,7 @@ func newSlideStrip() *slideStrip {
 	s := &slideStrip{row: widget.NewBox(widget.Row, th.Spacing, th.Padding), drawn: map[int]bool{}, failed: map[int]bool{}}
 	s.bar = widget.NewScroll(s.row)
 	s.bar.AddClass(css.Toolbar, "preview-slides")
-	s.bar.SetAccessibleName(i18n.T("preview-slides"))
+	s.bar.SetAccessibleName(shelllocale.T("preview-slides"))
 	s.bar.SetVisible(false)
 	return s
 }

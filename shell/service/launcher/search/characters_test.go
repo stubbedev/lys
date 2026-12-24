@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/launcher/charnames"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -175,7 +175,7 @@ func TestAToneThatIsNotSavedTypesNothingAndSaysWhy(t *testing.T) {
 	refused := errors.New("config: save: read-only file system")
 	p := NewEmoji(modes.EmojiTable(os.Getenv), modes.ToneNone, func(_ modes.SkinTone, saved func(error)) { saved(refused) })
 	actions := p.Actions(thumbsUp(t, p))
-	if f, ok := actions[3].Run(ctx).(Failed); !ok || f.Summary != i18n.T("launcher-skin-tone-not-saved") || !errors.Is(f.Err, refused) {
+	if f, ok := actions[3].Run(ctx).(Failed); !ok || f.Summary != shelllocale.T("launcher-skin-tone-not-saved") || !errors.Is(f.Err, refused) {
 		t.Errorf("a refused tone ran %#v, want it said instead of typed, the error apart", actions[3].Run(ctx))
 	}
 	if got := actions[0].Run(ctx); got != (Type{Text: "👍"}) {

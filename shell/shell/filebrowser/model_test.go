@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
@@ -151,7 +151,7 @@ func TestFormatModifiedReadsDaysAgainstNow(t *testing.T) {
 	if err != nil {
 		t.Skipf("no zone database: %v", err)
 	}
-	l := i18n.Shell()
+	l := shelllocale.Desktop()
 	now := time.Date(2026, 11, 3, 9, 0, 0, 0, zone)
 	at := func(month time.Month, day, hour int) time.Time {
 		return time.Date(2026, month, day, hour, 30, 0, 0, zone)
@@ -163,8 +163,8 @@ func TestFormatModifiedReadsDaysAgainstNow(t *testing.T) {
 		{time.Time{}, ""},
 		{at(11, 3, 0), l.Time(at(11, 3, 0))},
 		{at(11, 3, 23), l.Time(at(11, 3, 23))},
-		{at(11, 2, 23), i18n.T("file-chooser-modified-yesterday")},
-		{at(11, 2, 0), i18n.T("file-chooser-modified-yesterday")},
+		{at(11, 2, 23), shelllocale.T("file-chooser-modified-yesterday")},
+		{at(11, 2, 0), shelllocale.T("file-chooser-modified-yesterday")},
 		{at(11, 1, 12), l.Weekday(at(11, 1, 12))},
 		{at(10, 28, 12), l.Weekday(at(10, 28, 12))},
 		{at(10, 27, 23), l.Date(at(10, 27, 23))},
@@ -176,7 +176,7 @@ func TestFormatModifiedReadsDaysAgainstNow(t *testing.T) {
 		}
 	}
 	utc := at(11, 2, 23).UTC()
-	if got, want := FormatModified(utc, now), i18n.T("file-chooser-modified-yesterday"); got != want {
+	if got, want := FormatModified(utc, now), shelllocale.T("file-chooser-modified-yesterday"); got != want {
 		t.Errorf("a UTC time of Berlin's yesterday reads %q, want %q", got, want)
 	}
 }
@@ -473,6 +473,6 @@ func TestKindSortOrdersFoldersByNameAndUnnamedFilesByTheirLabel(t *testing.T) {
 	sortEntries(entries, sortOrder{column: SortKind, direction: ascending}, testColumns(t))
 	want := []string{"a.x", "z.d", "a.bin", "Makefile", "b.zip"}
 	if got := names(entries); !slices.Equal(got, want) {
-		t.Errorf("kind asc = %v, want %v (a file without an extension sorts as %q)", got, want, i18n.T("file-chooser-kind-file"))
+		t.Errorf("kind asc = %v, want %v (a file without an extension sorts as %q)", got, want, shelllocale.T("file-chooser-kind-file"))
 	}
 }

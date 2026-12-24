@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/notes"
 )
 
@@ -53,13 +54,13 @@ func TestNotesListNewNoteThenEachNoteLaidOutInThePreview(t *testing.T) {
 	}
 	p := NewNotes(store, Env{}, nil)
 	rows := loaded(t, p)
-	if got, want := answerTitles(rows), []string{i18n.T("launcher-note-new"), "Groceries"}; !slices.Equal(got, want) {
+	if got, want := answerTitles(rows), []string{shelllocale.T("launcher-note-new"), "Groceries"}; !slices.Equal(got, want) {
 		t.Fatalf("rows %q, want %q", got, want)
 	}
 	if rows[1].Preview.Path != saved.Path || !strings.Contains(rows[1].Keywords, "bread") {
 		t.Errorf("a note's row previews %q and is found by %q, want its file and its text", rows[1].Preview.Path, rows[1].Keywords)
 	}
-	if o, ok := actionTitled(t, p.Actions(rows[1]), i18n.T("launcher-action-copy-text")).Run(context.Background()).(Copy); !ok || o.Text != saved.Text {
+	if o, ok := actionTitled(t, p.Actions(rows[1]), shelllocale.T("launcher-action-copy-text")).Run(context.Background()).(Copy); !ok || o.Text != saved.Text {
 		t.Errorf("Copy Text gave %#v", o)
 	}
 }
@@ -102,7 +103,7 @@ func TestANoteGoneSinceItWasListedIsSaidSo(t *testing.T) {
 	if err := os.Remove(saved.Path); err != nil {
 		t.Fatal(err)
 	}
-	want := i18n.T("launcher-note-gone", i18n.Str("note", "gone soon"))
+	want := shelllocale.T("launcher-note-gone", i18n.Str("note", "gone soon"))
 	for _, a := range p.Actions(row) {
 		if o, ok := a.Run(context.Background()).(Failed); !ok || o.Summary != want || !errors.Is(o.Err, notes.ErrGone) {
 			t.Errorf("%s on a note gone gave %#v, want %q", a.Title, o, want)
@@ -141,7 +142,7 @@ func TestOpenNoteWindowShowsTheNoteInAWindowOfItsOwnAndClosesThePanel(t *testing
 	windows := &fakeNoteWindows{store: store}
 	p := NewNotes(store, Env{}, windows)
 	actions := p.Actions(loaded(t, p)[1])
-	if actions[0].Title != i18n.T("launcher-action-open-note-window") {
+	if actions[0].Title != shelllocale.T("launcher-action-open-note-window") {
 		t.Fatalf("the first action is %q, want Open Note Window", actions[0].Title)
 	}
 	closes(t, actions[0].Run(context.Background()))
@@ -149,7 +150,7 @@ func TestOpenNoteWindowShowsTheNoteInAWindowOfItsOwnAndClosesThePanel(t *testing
 		t.Errorf("shown %q, want the note", windows.shown)
 	}
 	windows.err = errors.New("the compositor went away")
-	if o, ok := actions[0].Run(context.Background()).(Failed); !ok || o.Summary != i18n.T("launcher-failed", i18n.Str("what", "Groceries")) || !errors.Is(o.Err, windows.err) {
+	if o, ok := actions[0].Run(context.Background()).(Failed); !ok || o.Summary != shelllocale.T("launcher-failed", i18n.Str("what", "Groceries")) || !errors.Is(o.Err, windows.err) {
 		t.Errorf("a window that did not open gave %#v, want it said that it failed", o)
 	}
 }
@@ -161,7 +162,7 @@ func TestWithoutNoteWindowsNoRowOffersOpenNoteWindow(t *testing.T) {
 	}
 	p := NewNotes(store, Env{}, nil)
 	for _, a := range p.Actions(loaded(t, p)[1]) {
-		if a.Title == i18n.T("launcher-action-open-note-window") {
+		if a.Title == shelllocale.T("launcher-action-open-note-window") {
 			t.Error("a shell without note windows offered Open Note Window")
 		}
 	}
@@ -173,7 +174,7 @@ func TestDeleteRemovesTheNoteAndReloads(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := NewNotes(store, Env{}, nil)
-	del := actionTitled(t, p.Actions(loaded(t, p)[1]), i18n.T("launcher-action-delete-note"))
+	del := actionTitled(t, p.Actions(loaded(t, p)[1]), shelllocale.T("launcher-action-delete-note"))
 	if del.Key != ActionKeyDelete {
 		t.Error("Delete is not on Ctrl+Backspace")
 	}
@@ -191,7 +192,7 @@ func TestNotesThatCannotBeReadOfferOnlyNewNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := loaded(t, NewNotes(notes.New(dir, time.Now), Env{}, nil))
-	if got := answerTitles(rows); !slices.Equal(got, []string{i18n.T("launcher-note-new")}) {
+	if got := answerTitles(rows); !slices.Equal(got, []string{shelllocale.T("launcher-note-new")}) {
 		t.Errorf("rows %q, want New Note alone", got)
 	}
 }

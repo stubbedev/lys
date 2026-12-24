@@ -15,13 +15,15 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 
 // TestLinksNoUserInterface keeps lysctl a client: a key press starts it,
 // so it links the clients of the services, and nothing that draws, that
-// serves, or that costs every command its initialisation. The catalogues of
-// desktop/i18n it speaks in cost none.
+// serves, or that costs every command its initialisation. It speaks
+// through the Fluent engine and its own catalogue, never a user
+// interface's.
 func TestLinksNoUserInterface(t *testing.T) {
 	links := opstest.Links(t, ".")
 	ours := opstest.Ours(links)
 	for _, tree := range []string{
 		"files", "login/cmd", "login/internal", "settings", "shell/cmd", "shell/internal", "splash", "ui", "viewer", "wm",
+		"desktop/i18n/greeterlocale", "desktop/i18n/settingslocale", "desktop/i18n/shelllocale",
 		"desktop/widget", "lib/gpu", "lib/pam", "lib/render", "lib/third_party/typesetting", "lib/third_party/wayland", "lib/wltest", "lib/testhome", "lib/testbuild",
 	} {
 		for _, link := range ours {
@@ -37,7 +39,9 @@ func TestLinksNoUserInterface(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Contains(ours, "ctl/ops/audio") {
-		t.Errorf("lysctl links no audio noun, so the list is not that of lysctl: %q", ours)
+	for _, want := range []string{"ctl/ops/audio", "ctl/locale", "desktop/i18n"} {
+		if !slices.Contains(ours, want) {
+			t.Errorf("lysctl links no %s, so the list is not that of lysctl: %q", want, ours)
+		}
 	}
 }

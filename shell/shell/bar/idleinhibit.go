@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/wallclock"
@@ -33,9 +34,9 @@ func idleInhibitLabel(format string, status idleinhibitipc.Status, now time.Time
 }
 
 func idleInhibitVars(status idleinhibitipc.Status, now time.Time) map[string]any {
-	state, remaining := i18n.T("bar-idle-inhibit-off"), "-"
+	state, remaining := shelllocale.T("bar-idle-inhibit-off"), "-"
 	if status.Active {
-		state, remaining = i18n.T("bar-idle-inhibit-on"), noEnd
+		state, remaining = shelllocale.T("bar-idle-inhibit-on"), noEnd
 		if !status.Indefinite() {
 			remaining = timeclock.FormatDuration(status.Remaining(now))
 		}
@@ -177,26 +178,26 @@ func (h *idleHolder) drop() {
 
 func idleTooltip(policy *idle.Service, inhibited idleinhibitipc.Status) string {
 	if policy == nil {
-		return i18n.T("bar-idle-policy-off")
+		return shelllocale.T("bar-idle-policy-off")
 	}
 	status := policy.Status()
 	if !status.Enabled {
-		return i18n.T("bar-idle-policy-off")
+		return shelllocale.T("bar-idle-policy-off")
 	}
 	if holders := idleHolders(inhibited); len(holders) > 0 {
-		return i18n.T("bar-idle-held-by", i18n.Str("holders", strings.Join(holders, ", ")))
+		return shelllocale.T("bar-idle-held-by", i18n.Str("holders", strings.Join(holders, ", ")))
 	}
 	next, ok := status.Next()
 	if !ok {
-		return i18n.T("bar-idle-all-reached")
+		return shelllocale.T("bar-idle-all-reached")
 	}
-	return i18n.T("bar-idle-next", i18n.Str("stage", i18n.T("bar-idle-stage-"+next.Stage.String())), i18n.Str("after", wallclock.FormatDuration(next.After)))
+	return shelllocale.T("bar-idle-next", i18n.Str("stage", shelllocale.T("bar-idle-stage-"+next.Stage.String())), i18n.Str("after", wallclock.FormatDuration(next.After)))
 }
 
 func idleHolders(status idleinhibitipc.Status) []string {
 	names := make([]string, 0, len(status.Holds)+1)
 	if status.Active {
-		names = append(names, i18n.T("bar-idle-held-by-you"))
+		names = append(names, shelllocale.T("bar-idle-held-by-you"))
 	}
 	for _, hold := range status.Holds {
 		names = append(names, hold.App)

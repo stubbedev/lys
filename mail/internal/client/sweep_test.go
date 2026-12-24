@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/evdev"
@@ -171,7 +172,7 @@ func TestAFailedAccountShowsItsReasonWhenItsStateIsClicked(t *testing.T) {
 
 func TestDatesReadRelativeToTodayAndThisWeek(t *testing.T) {
 	at := func(d time.Duration) time.Time { return now.Add(d) }
-	shell := i18n.Shell()
+	shell := shelllocale.Desktop()
 	for _, tc := range []struct {
 		name string
 		t    time.Time

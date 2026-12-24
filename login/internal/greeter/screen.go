@@ -11,7 +11,7 @@ import (
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/greeterlocale"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -32,7 +32,7 @@ import (
 )
 
 // t is the greeter's t! (lys-greeter.ftl, the desktop locale).
-func t(id string) string { return i18n.Greeter().Get(id) }
+func t(id string) string { return greeterlocale.Desktop().Get(id) }
 
 // sessionLabel is s's name in the picker; the session given after "--" has
 // none of its own.

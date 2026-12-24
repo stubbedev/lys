@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/network"
@@ -209,7 +209,7 @@ func (r *dashboardRig) close() {
 func warmDashboard(t *testing.T) {
 	t.Helper()
 	widget.ThemeIconExists(symbolic.LayoutDashboard)
-	i18n.T("dropdown-dashboard-title")
+	shelllocale.T("dropdown-dashboard-title")
 	if _, err := app.Font("sans-serif", 12); err != nil {
 		t.Fatalf("the system fonts: %v", err)
 	}

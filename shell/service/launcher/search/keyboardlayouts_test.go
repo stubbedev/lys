@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
@@ -37,7 +38,7 @@ func (f *fakeLayouts) SwitchKeyboardLayout(_ context.Context, index int) error {
 }
 
 func layoutTitle(name string) string {
-	return i18n.T("launcher-keyboard-layout", i18n.Str("layout", name))
+	return shelllocale.T("launcher-keyboard-layout", i18n.Str("layout", name))
 }
 
 func TestEachLayoutButTheActiveOneIsARow(t *testing.T) {
@@ -77,7 +78,7 @@ func TestALayoutSwitchesByItsIndexWhileItIsStillThere(t *testing.T) {
 	}
 	f.layouts.Names = []string{"English (US)", "Danish"}
 	o, ok := run(context.Background()).(Failed)
-	if !ok || !errors.Is(o.Err, errLayoutGone) || o.Summary != i18n.T("launcher-keyboard-layout-gone", i18n.Str("layout", "Danish")) || len(f.switched) != 1 {
+	if !ok || !errors.Is(o.Err, errLayoutGone) || o.Summary != shelllocale.T("launcher-keyboard-layout-gone", i18n.Str("layout", "Danish")) || len(f.switched) != 1 {
 		t.Errorf("a layout no longer there: %#v, switched %v", o, f.switched)
 	}
 }

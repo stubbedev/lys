@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -89,7 +89,7 @@ func TestAddVPNOffersEveryKindAndWireGuardFirst(t *testing.T) {
 		t.Error("a secret is shown or a plain field masked")
 	}
 	labels := strings.Join(treetest.Labels(form), "|")
-	for _, want := range []string{vpntext.SectionHeading("peer"), i18n.T("dropdown-network-vpn-field-peer-endpoint") + " *"} {
+	for _, want := range []string{vpntext.SectionHeading("peer"), shelllocale.T("dropdown-network-vpn-field-peer-endpoint") + " *"} {
 		if !strings.Contains(labels, want) {
 			t.Errorf("the form lacks %q: %q", want, labels)
 		}
@@ -104,9 +104,9 @@ func TestANewVPNIsRefusedFieldByFieldAndSavedWhenWhole(t *testing.T) {
 	f := vpnNets()
 	_, p := openVPNAdd(t, f)
 	form := p.vpnForm
-	save := i18n.T("dropdown-network-vpn-save")
+	save := shelllocale.T("dropdown-network-vpn-save")
 	clickText(t, form, save, 0)
-	if len(f.added) != 0 || form.nameField.Error() != i18n.T("dropdown-network-vpn-name-required") {
+	if len(f.added) != 0 || form.nameField.Error() != shelllocale.T("dropdown-network-vpn-name-required") {
 		t.Fatalf("an empty form saved %v, the name says %q", f.added, form.nameField.Error())
 	}
 	for _, field := range exampleKinds()[0].Fields {

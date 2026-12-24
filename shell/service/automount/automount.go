@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/desktopnotify"
@@ -116,7 +117,7 @@ func (m *mounter) mount(pick func(udisks.Volume) bool) {
 		}
 		at, err := m.mountOne(v)
 		if err != nil {
-			m.fail(i18n.T("file-chooser-mount-failed", volumeArg(v)), err)
+			m.fail(shelllocale.T("file-chooser-mount-failed", volumeArg(v)), err)
 			continue
 		}
 		m.asking.Go(func() { m.announce(v, at) })
@@ -139,10 +140,10 @@ func (m *mounter) mountOne(v udisks.Volume) (string, error) {
 // its answer asks.
 func (m *mounter) announce(v udisks.Volume, at string) {
 	answer, err := m.Notifier.Ask(m.life, desktopnotify.Question{
-		Notice: m.notice(i18n.T("volume-mounted", volumeArg(v)), at),
+		Notice: m.notice(shelllocale.T("volume-mounted", volumeArg(v)), at),
 		Actions: []desktopnotify.Action{
-			{Key: notifymodel.DefaultActionID, Label: i18n.T("volume-action-open")},
-			{Key: ActionEject, Label: i18n.T("volume-action-eject")},
+			{Key: notifymodel.DefaultActionID, Label: shelllocale.T("volume-action-open")},
+			{Key: ActionEject, Label: shelllocale.T("volume-action-eject")},
 		},
 		Timeout: noticeExpiry,
 	})
@@ -165,7 +166,7 @@ func (m *mounter) announce(v udisks.Volume, at string) {
 func (m *mounter) eject(v udisks.Volume) {
 	vols, err := m.volumes()
 	if err != nil {
-		m.fail(i18n.T("file-chooser-eject-failed", volumeArg(v)), err)
+		m.fail(shelllocale.T("file-chooser-eject-failed", volumeArg(v)), err)
 		return
 	}
 	i := slices.IndexFunc(vols, func(cur udisks.Volume) bool { return cur.Object == v.Object })
@@ -178,9 +179,9 @@ func (m *mounter) eject(v udisks.Volume) {
 	switch {
 	case err == nil:
 	case errors.Is(err, udisks.ErrBusy):
-		m.notify(i18n.T("file-chooser-eject-failed", volumeArg(v)), i18n.T("file-chooser-eject-busy", volumeArg(v)))
+		m.notify(shelllocale.T("file-chooser-eject-failed", volumeArg(v)), shelllocale.T("file-chooser-eject-busy", volumeArg(v)))
 	default:
-		m.fail(i18n.T("file-chooser-eject-failed", volumeArg(v)), err)
+		m.fail(shelllocale.T("file-chooser-eject-failed", volumeArg(v)), err)
 	}
 }
 
@@ -200,7 +201,7 @@ func (m *mounter) notify(summary, body string) {
 
 // notice is a volume notification saying summary and body.
 func (m *mounter) notice(summary, body string) desktopnotify.Notice {
-	return desktopnotify.Notice{AppName: i18n.T("volume-notification-source"), Summary: summary, Body: body, Icon: Icon}
+	return desktopnotify.Notice{AppName: shelllocale.T("volume-notification-source"), Summary: summary, Body: body, Icon: Icon}
 }
 
 func volumeArg(v udisks.Volume) i18n.Arg { return i18n.Str("volume", v.Label) }

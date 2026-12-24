@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
@@ -249,7 +250,7 @@ func TestPickerAFailedCommitSaysSo(t *testing.T) {
 	p := h.openPicker()
 	h.press("Return")
 	markup := p.chrome.Message.Markup()
-	want := pango.Escape(i18n.T("launcher-failed", i18n.Str("what", i18n.T("launcher-wallpaper-title"))))
+	want := pango.Escape(shelllocale.T("launcher-failed", i18n.Str("what", shelllocale.T("launcher-wallpaper-title"))))
 	if !p.chrome.Message.Visible() || markup != want || strings.Contains(markup, "disk full") {
 		t.Errorf("the failed commit shows %q (visible %t), want %q", markup, p.chrome.Message.Visible(), want)
 	}
@@ -267,7 +268,7 @@ func TestPickerAFailedSaveSaysSoAndStaysOpen(t *testing.T) {
 	h.press("Return")
 	h.walls.save(t, errors.New("config: save: write <runtime.yaml>: read-only file system"))
 	markup := p.chrome.Message.Markup()
-	if want := pango.Escape(i18n.T("launcher-wallpaper-not-saved")); !p.chrome.Message.Visible() || markup != want {
+	if want := pango.Escape(shelllocale.T("launcher-wallpaper-not-saved")); !p.chrome.Message.Visible() || markup != want {
 		t.Errorf("the failed save shows %q (visible %t), want %q", markup, p.chrome.Message.Visible(), want)
 	}
 	if h.s.picker != p || h.walls.ended != 0 {

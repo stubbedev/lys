@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/contentindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -67,14 +68,14 @@ func TestAContentMatchIsAFileRowShowingItsMatchedLines(t *testing.T) {
 	if err != nil || len(got.Lines) != 1 || got.Lines[0].Number != 3 {
 		t.Errorf("the pane loads %+v, %v; want the matched lines", got, err)
 	}
-	if titles := actionTitles(c.Actions(rows[0])); len(titles) == 0 || titles[0] != i18n.T("launcher-action-open") {
+	if titles := actionTitles(c.Actions(rows[0])); len(titles) == 0 || titles[0] != shelllocale.T("launcher-action-open") {
 		t.Errorf("actions %q, want the files source's", titles)
 	}
 	if err := os.Remove(report); err != nil {
 		t.Fatal(err)
 	}
 	o, ok := c.Actions(rows[0])[0].Run(context.Background()).(Failed)
-	if !ok || o.Summary != i18n.T("launcher-path-gone", i18n.Str("path", report)) {
+	if !ok || o.Summary != shelllocale.T("launcher-path-gone", i18n.Str("path", report)) {
 		t.Errorf("opening a file gone since: %#v", o)
 	}
 	if got := f.asked(); !slices.Equal(got, []contentindex.Kind{contentindex.Files}) {

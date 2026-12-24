@@ -18,7 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/spawn"
@@ -434,11 +434,11 @@ func (m *customModule) commandOutput(parent context.Context, command string) (cu
 	if err := cmd.Run(); err != nil {
 		switch {
 		case errors.Is(ctx.Err(), context.DeadlineExceeded):
-			return m.failed(i18n.T("bar-custom-command-timed-out"), fmt.Errorf("timed out after %s", config.CustomCommandTimeout)), true
+			return m.failed(shelllocale.T("bar-custom-command-timed-out"), fmt.Errorf("timed out after %s", config.CustomCommandTimeout)), true
 		case ctx.Err() != nil:
 			return customSample{}, false
 		case !exitedWithOutput(err):
-			return m.failed(i18n.T("bar-custom-command-failed"), err), true
+			return m.failed(shelllocale.T("bar-custom-command-failed"), err), true
 		}
 	}
 	return customSample{output: strings.TrimSpace(strings.ToValidUTF8(out.String(), "�"))}, true
@@ -495,7 +495,7 @@ func (m *customModule) watchOnce(ctx context.Context, command string, sample fun
 	}
 	if err != nil {
 		if ctx.Err() == nil {
-			sample(m.failed(i18n.T("bar-custom-command-failed"), fmt.Errorf("start watch command: %w", err)))
+			sample(m.failed(shelllocale.T("bar-custom-command-failed"), fmt.Errorf("start watch command: %w", err)))
 		}
 		return nil, false
 	}

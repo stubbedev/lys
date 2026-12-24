@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/lib/compositor"
@@ -18,7 +18,7 @@ func TestKeybindModeLabel(t *testing.T) {
 		t.Errorf("= %q", got)
 	}
 	// An empty submap renders the "default" vocabulary word.
-	if got := keybindModeLabel("{{ mode }}", ""); got != i18n.T("bar-keybind-mode-default") {
+	if got := keybindModeLabel("{{ mode }}", ""); got != shelllocale.T("bar-keybind-mode-default") {
 		t.Errorf("= %q, want default", got)
 	}
 	if got := keybindModeLabel("[{{ mode }}]", "move"); got != "[move]" {

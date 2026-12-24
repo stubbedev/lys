@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/secrets/vault"
@@ -29,28 +30,28 @@ const bwSendMaxAccess = 1000
 // bwSendLifetimeLabel names a deletion delay.
 func bwSendLifetimeLabel(d time.Duration) string {
 	if d < 24*time.Hour {
-		return i18n.T("dropdown-bitwarden-send-hours", i18n.Int("hours", int64(d/time.Hour)))
+		return shelllocale.T("dropdown-bitwarden-send-hours", i18n.Int("hours", int64(d/time.Hour)))
 	}
-	return i18n.T("dropdown-bitwarden-send-days", i18n.Int("days", int64(d/(24*time.Hour))))
+	return shelllocale.T("dropdown-bitwarden-send-days", i18n.Int("days", int64(d/(24*time.Hour))))
 }
 
 // bwSendCaption is a Send's second line: how often it was opened (of
 // how often it may be), when it is deleted, and whether it is disabled
 // or asks for a password.
 func bwSendCaption(s vault.Send) string {
-	accesses := i18n.T("dropdown-bitwarden-send-accesses", i18n.Int("count", int64(s.AccessCount)))
+	accesses := shelllocale.T("dropdown-bitwarden-send-accesses", i18n.Int("count", int64(s.AccessCount)))
 	if s.MaxAccessCount > 0 {
-		accesses = i18n.T("dropdown-bitwarden-send-accesses-of", i18n.Int("opened", int64(s.AccessCount)), i18n.Int("max", int64(s.MaxAccessCount)))
+		accesses = shelllocale.T("dropdown-bitwarden-send-accesses-of", i18n.Int("opened", int64(s.AccessCount)), i18n.Int("max", int64(s.MaxAccessCount)))
 	}
 	parts := []string{accesses}
 	if !s.Deletion.IsZero() {
-		parts = append(parts, i18n.T("dropdown-bitwarden-send-deletes", i18n.Str("date", i18n.Shell().DateTime(s.Deletion.Local()))))
+		parts = append(parts, shelllocale.T("dropdown-bitwarden-send-deletes", i18n.Str("date", shelllocale.Desktop().DateTime(s.Deletion.Local()))))
 	}
 	if s.HasPassword {
-		parts = append(parts, i18n.T("dropdown-bitwarden-send-protected"))
+		parts = append(parts, shelllocale.T("dropdown-bitwarden-send-protected"))
 	}
 	if s.Disabled {
-		parts = append(parts, i18n.T("dropdown-bitwarden-send-disabled"))
+		parts = append(parts, shelllocale.T("dropdown-bitwarden-send-disabled"))
 	}
 	return i18n.Detail(parts...)
 }
@@ -59,7 +60,7 @@ func bwSendCaption(s vault.Send) string {
 // able to decrypt.
 func bwSendName(s vault.Send) string {
 	if s.Undecryptable {
-		return i18n.T("dropdown-bitwarden-undecryptable")
+		return shelllocale.T("dropdown-bitwarden-undecryptable")
 	}
 	return s.Name
 }
@@ -76,14 +77,14 @@ func (v *bitwardenView) buildSends() widget.Widget {
 	page := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
 	v.sendForm = widget.NewForm()
 	v.sendName = widget.NewEntry(widget.TextFace{Font: v.font, Px: v.px}, 0)
-	v.sendName.SetPlaceholder(i18n.T("dropdown-bitwarden-send-name-placeholder"))
-	v.sendForm.Add(widget.NewField(v.font, i18n.T("dropdown-bitwarden-send-name"), v.sendName), required(v.sendName))
+	v.sendName.SetPlaceholder(shelllocale.T("dropdown-bitwarden-send-name-placeholder"))
+	v.sendForm.Add(widget.NewField(v.font, shelllocale.T("dropdown-bitwarden-send-name"), v.sendName), required(v.sendName))
 	v.sendText = widget.NewTextArea(widget.TextFace{Font: v.font, Px: v.px}, 0)
 	v.sendText.SetWrap(true)
-	v.sendText.SetPlaceholder(i18n.T("dropdown-bitwarden-send-text-placeholder"))
-	v.sendForm.Add(widget.NewField(v.font, i18n.T("dropdown-bitwarden-send-text"), v.sendText), func() string {
+	v.sendText.SetPlaceholder(shelllocale.T("dropdown-bitwarden-send-text-placeholder"))
+	v.sendForm.Add(widget.NewField(v.font, shelllocale.T("dropdown-bitwarden-send-text"), v.sendText), func() string {
 		if v.sendText.Text() == "" {
-			return i18n.T("dropdown-bitwarden-required")
+			return shelllocale.T("dropdown-bitwarden-required")
 		}
 		return ""
 	})
@@ -92,22 +93,22 @@ func (v *bitwardenView) buildSends() widget.Widget {
 		labels[i] = bwSendLifetimeLabel(d)
 	}
 	v.sendLife = widget.NewDropdown(widget.TextFace{Font: v.font, Px: v.px}, labels, bwSendDefaultLifetime)
-	v.sendForm.Add(widget.NewField(v.font, i18n.T("dropdown-bitwarden-send-deletion"), v.sendLife), nil)
+	v.sendForm.Add(widget.NewField(v.font, shelllocale.T("dropdown-bitwarden-send-deletion"), v.sendLife), nil)
 	v.sendMax = widget.NewSpinButton(widget.TextFace{Font: v.font, Px: v.px}, 0, 0, bwSendMaxAccess, 1, 0)
-	v.sendForm.Add(widget.NewField(v.font, i18n.T("dropdown-bitwarden-send-max-access"), v.sendMax), nil)
+	v.sendForm.Add(widget.NewField(v.font, shelllocale.T("dropdown-bitwarden-send-max-access"), v.sendMax), nil)
 	v.sendPw = newSecretEntry(v.font, v.px)
-	v.sendPw.entry.SetPlaceholder(i18n.T("dropdown-bitwarden-send-password-placeholder"))
-	v.sendForm.Add(widget.NewField(v.font, i18n.T("dropdown-bitwarden-send-password"), v.sendPw.entry), nil)
+	v.sendPw.entry.SetPlaceholder(shelllocale.T("dropdown-bitwarden-send-password-placeholder"))
+	v.sendForm.Add(widget.NewField(v.font, shelllocale.T("dropdown-bitwarden-send-password"), v.sendPw.entry), nil)
 	v.sendForm.OnSubmit = v.createSend
 	page.Append(v.sendForm, false)
-	page.Append(formActions(v.textButton(i18n.T("dropdown-bitwarden-back"), i18n.T("dropdown-bitwarden-back-vault-tooltip"), func() { v.setSending(false) }, css.Outline), v.textButton(i18n.T("dropdown-bitwarden-send-create"), i18n.T("dropdown-bitwarden-send-create-tooltip"), v.sendForm.Submit, css.SuggestedAction)), false)
+	page.Append(formActions(v.textButton(shelllocale.T("dropdown-bitwarden-back"), shelllocale.T("dropdown-bitwarden-back-vault-tooltip"), func() { v.setSending(false) }, css.Outline), v.textButton(shelllocale.T("dropdown-bitwarden-send-create"), shelllocale.T("dropdown-bitwarden-send-create-tooltip"), v.sendForm.Submit, css.SuggestedAction)), false)
 	v.sendStatus = v.caption(css.DimLabel)
 	page.Append(v.sendStatus, false)
 	card, list := itemCard()
 	v.sendList = list
 	v.sendSt = pageStack()
 	v.sendSt.Add("sends", scrolledCard(card, ""))
-	v.sendSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Send, i18n.T("dropdown-bitwarden-send-none"), ""))
+	v.sendSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Send, shelllocale.T("dropdown-bitwarden-send-none"), ""))
 	page.Append(v.sendSt, true)
 	return page
 }
@@ -150,7 +151,7 @@ func (v *bitwardenView) listSends(sends []vault.Send) {
 		row.SetSmall(true)
 		row.SetEllipsize(true)
 		row.SetMedia(widget.NewThemeIcon(bwSendIcon(s.Type), int(v.px*1.2)), widget.MediaTile)
-		row.AddAction(ghostIconButton(widget.NewThemeIcon(symbolic.Delete, int(v.px)), i18n.T("dropdown-bitwarden-send-delete", i18n.Str("name", bwSendName(s))), func() { v.deleteSend(s.ID) }))
+		row.AddAction(ghostIconButton(widget.NewThemeIcon(symbolic.Delete, int(v.px)), shelllocale.T("dropdown-bitwarden-send-delete", i18n.Str("name", bwSendName(s))), func() { v.deleteSend(s.ID) }))
 		v.sendList.Append(row)
 	}
 	if len(sends) == 0 {
@@ -185,7 +186,7 @@ func (v *bitwardenView) createSend() {
 		}
 		v.clearSendForm()
 		ttl, err := v.host.copyText(created.URL, true, 0)
-		reportCopy(v.sendStatus, i18n.T("dropdown-bitwarden-field-send-link"), ttl, err)
+		reportCopy(v.sendStatus, shelllocale.T("dropdown-bitwarden-field-send-link"), ttl, err)
 		v.loadSends()
 	})
 }

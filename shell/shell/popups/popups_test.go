@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
@@ -1018,7 +1019,7 @@ func TestCardContent(t *testing.T) {
 	if !c.Summary.HasClass(css.Heading) || !c.Body.HasClass(css.DimLabel) {
 		t.Errorf("summary classes %v, body classes %v; want heading and muted", c.Summary.Classes(), c.Body.Classes())
 	}
-	if c.Time.Text() != i18n.T("notification-popup-time-minutes-ago", i18n.Str("minutes", "5")) {
+	if c.Time.Text() != shelllocale.T("notification-popup-time-minutes-ago", i18n.Str("minutes", "5")) {
 		t.Errorf("time = %q", c.Time.Text())
 	}
 	if treetest.WithClass(c.Head, "notification-popup-icon") == nil || treetest.WithClass(c.Head, "notification-popup-time") == nil {
@@ -1034,7 +1035,7 @@ func TestCardContent(t *testing.T) {
 		t.Error("an action row without actions")
 	}
 	b := cardOf(t, p, bare)
-	if b.appLabel().Text() != i18n.T("notification-popup-unknown-app") || b.Body.Visible() {
+	if b.appLabel().Text() != shelllocale.T("notification-popup-unknown-app") || b.Body.Visible() {
 		t.Errorf("bare card: app %q body visible %v", b.appLabel().Text(), b.Body.Visible())
 	}
 	if b.Root.HasClass("urgency-bar") || !b.Root.HasClass("normal") {

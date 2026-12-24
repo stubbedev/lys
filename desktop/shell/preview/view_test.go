@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -124,7 +125,7 @@ func TestAFolderCountsItsItemsAndSize(t *testing.T) {
 	if v.Renderer() != Folder {
 		t.Fatalf("a folder shows as %v", v.Renderer())
 	}
-	want := i18n.T("preview-kind-folder") + " · " + i18n.T("preview-folder-items", i18n.Int("count", 4), i18n.Str("shown", "4")) + " · " + ByteSize(5048) + " · "
+	want := shelllocale.T("preview-kind-folder") + " · " + shelllocale.T("preview-folder-items", i18n.Int("count", 4), i18n.Str("shown", "4")) + " · " + ByteSize(5048) + " · "
 	if info := v.info.Text(); !strings.HasPrefix(info, want) {
 		t.Errorf("the detail line is %q, want it to start %q", info, want)
 	}
@@ -133,10 +134,10 @@ func TestAFolderCountsItsItemsAndSize(t *testing.T) {
 	if err != nil || st.items != 2 || !st.itemsMore || !st.bytesMore {
 		t.Errorf("walking to 2 of 5 entries = %+v, %v; want 2 items, both floors", st, err)
 	}
-	if got := folderItems(st); got != i18n.T("preview-folder-items-capped", i18n.Str("shown", "2")) {
+	if got := folderItems(st); got != shelllocale.T("preview-folder-items-capped", i18n.Str("shown", "2")) {
 		t.Errorf("a capped count reads %q", got)
 	}
-	if got := folderBytes(st); got != i18n.T("preview-size-at-least", i18n.Str("size", ByteSize(st.bytes))) {
+	if got := folderBytes(st); got != shelllocale.T("preview-size-at-least", i18n.Str("size", ByteSize(st.bytes))) {
 		t.Errorf("a capped size reads %q", got)
 	}
 	st, err = walkFolder(context.Background(), dir, 4)
@@ -398,7 +399,7 @@ func TestTheOpenButtonOpensTheFileShown(t *testing.T) {
 	note := writeFile(t, filepath.Join(t.TempDir(), "a.txt"), []byte("a"))
 	var opened []string
 	v := h.view(func(c *Config) { c.Open = func(p string) { opened = append(opened, p) } })
-	button := treetest.Button(t, v.Root(), i18n.T("preview-open"))
+	button := treetest.Button(t, v.Root(), shelllocale.T("preview-open"))
 	if button.Visible() {
 		t.Error("the Open button shows with nothing to open")
 	}

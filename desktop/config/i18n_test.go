@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/settingslocale"
 )
 
 // leafPaths lists every leaf field path under t with the struct type
@@ -29,7 +30,7 @@ func leafPaths(t reflect.Type, prefix string, visit func(path string, holder ref
 
 // Every field of a prefixed struct has its label in the settings FTL.
 func TestEveryLabeledFieldHasItsFTLKey(t *testing.T) {
-	loader := i18n.Settings()
+	loader := settingslocale.Desktop()
 	labeled := 0
 	leafPaths(typeOf[Config](), "", func(path string, holder reflect.Type) {
 		key, ok := I18nKey(path)
@@ -77,7 +78,7 @@ func TestI18nKey(t *testing.T) {
 func TestNoFieldDescriptionReadsAsRawSyntax(t *testing.T) {
 	raw := []string{"app_id", `"primary"`, "« primary »", `"auto"`, "« auto »", ": focused", "-matching-negate-char", "-style <", "me-*", "ml-*", "MouseDPrimary", "spinning-disc", "application-mapped", "is false"}
 	for _, lang := range []string{"en-US", "de", "es", "fr", "it", "nl", "pt"} {
-		loader, err := i18n.Select(i18n.ConfigAssets(), []i18n.LangID{i18n.MustLangID(lang)})
+		loader, err := i18n.Select(settingslocale.Assets(), []i18n.LangID{i18n.MustLangID(lang)})
 		if err != nil {
 			t.Fatal(err)
 		}

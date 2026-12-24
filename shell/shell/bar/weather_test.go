@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/region"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/shell/service/weather"
@@ -20,9 +21,9 @@ func osWrite(path, content string) error {
 
 func TestTheWorldClockButtonShowsAFailedFormatAndClearsIt(t *testing.T) {
 	m := &worldClockModule{btn: newBarButton(newTestContext(t, config.Defaults()), nil, "")}
-	failure := i18n.T("bar-world-clock-invalid-zone", i18n.Str("zone", "Mars/Olympus"))
+	failure := shelllocale.T("bar-world-clock-invalid-zone", i18n.Str("zone", "Mars/Olympus"))
 	m.show(worldClockShown{failure: failure})
-	if got, want := m.btn.Label().Text(), i18n.T("bar-module-failed"); got != want || !m.btn.HasClass(barview.FailedClass) {
+	if got, want := m.btn.Label().Text(), shelllocale.T("bar-module-failed"); got != want || !m.btn.HasClass(barview.FailedClass) {
 		t.Errorf("a failed format shows %q (failed %v), want %q marked failed", got, m.btn.HasClass(barview.FailedClass), want)
 	}
 	if tip := m.btn.TooltipText(); !strings.Contains(tip, failure) {
@@ -74,7 +75,7 @@ func TestWeatherFormatLabel(t *testing.T) {
 	}
 	// The full placeholder set.
 	got := weatherFormatLabel("{{ condition }} {{ feels_like }}° {{ humidity }} {{ wind_speed }} {{ wind_dir }} {{ high }}/{{ low }}", w, weatherUnitsOf(config.TemperatureUnitMetric))
-	want := i18n.T("weather-light-rain") + " 18° 62% 12 km/h E 22/12"
+	want := shelllocale.T("weather-light-rain") + " 18° 62% 12 km/h E 22/12"
 	if got != want {
 		t.Errorf("= %q, want %q", got, want)
 	}
@@ -135,11 +136,11 @@ func TestWeatherConditionLabels(t *testing.T) {
 			t.Errorf("conditions %d and %d share %s", prev, c, id)
 		}
 		seen[id] = c
-		if got := weatherConditionLabel(c); got != i18n.T(id) || strings.HasPrefix(got, "No localization") {
+		if got := weatherConditionLabel(c); got != shelllocale.T(id) || strings.HasPrefix(got, "No localization") {
 			t.Errorf("condition %d = %q", c, got)
 		}
 	}
-	if got := weatherConditionLabel(weather.CondUnknown + 1); got != i18n.T("weather-unknown") {
+	if got := weatherConditionLabel(weather.CondUnknown + 1); got != shelllocale.T("weather-unknown") {
 		t.Errorf("out-of-range condition = %q", got)
 	}
 }

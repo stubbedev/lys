@@ -13,12 +13,14 @@ import (
 	"testing/fstest"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 )
 
+const shelllocalePath = "github.com/stubbedev/lys/desktop/i18n/shelllocale"
+
 // goUsage is what the repo's Go code asks of the shell domain: the ids
-// passed literally to i18n.T/Attr, and every string literal in a file
-// that imports this package (ids kept in tables, like the weather
+// passed literally to shelllocale.T, and every string literal in a file
+// that imports shelllocale (ids kept in tables, like the weather
 // conditions).
 type goUsage struct {
 	calls    map[string]bool
@@ -57,7 +59,7 @@ func scanGoUsage(t *testing.T) goUsage {
 		}
 		imports := false
 		for _, imp := range file.Imports {
-			if imp.Path.Value == `"github.com/stubbedev/lys/desktop/i18n"` {
+			if imp.Path.Value == strconv.Quote(shelllocalePath) {
 				imports = true
 			}
 		}
@@ -76,7 +78,7 @@ func scanGoUsage(t *testing.T) goUsage {
 					return true
 				}
 				pkg, ok := sel.X.(*ast.Ident)
-				if !ok || pkg.Name != "i18n" || (sel.Sel.Name != "T" && sel.Sel.Name != "Attr") {
+				if !ok || pkg.Name != path.Base(shelllocalePath) || sel.Sel.Name != "T" {
 					return true
 				}
 				if lit, ok := x.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
@@ -99,25 +101,11 @@ func scanGoUsage(t *testing.T) goUsage {
 // Has answers for that locale and not through en-US.
 func locale(t *testing.T, lang string) *i18n.Loader {
 	t.Helper()
-	tree := fstest.MapFS{}
-	err := fs.WalkDir(shelllocales.FS, lang, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		data, err := fs.ReadFile(shelllocales.FS, p)
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(lang, p)
-		if err != nil {
-			return err
-		}
-		tree[path.Join(i18n.Fallback.String(), rel)] = &fstest.MapFile{Data: data}
-		return nil
-	})
+	src, err := shelllocale.Assets().Source(lang)
 	if err != nil {
 		t.Fatal(err)
 	}
+	tree := fstest.MapFS{path.Join(i18n.Fallback.String(), "_"+lang+".ftl"): &fstest.MapFile{Data: []byte(src)}}
 	l, err := i18n.Select(i18n.NewAssets(tree), []i18n.LangID{i18n.Fallback})
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +119,7 @@ func locale(t *testing.T, lang string) *i18n.Loader {
 func TestGoMessageIDsResolveInEveryLocale(t *testing.T) {
 	use := scanGoUsage(t)
 	if len(use.calls) == 0 {
-		t.Fatal("found no i18n.T call sites; the scanner is broken")
+		t.Fatal("found no shelllocale.T call sites; the scanner is broken")
 	}
 	en, fr := locale(t, "en-US"), locale(t, "fr")
 	ids := map[string]bool{}

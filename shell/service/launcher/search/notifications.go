@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -93,7 +94,7 @@ func (n *Notifications) Load(ctx context.Context, publish func([]Entry)) {
 		})
 	}
 	entries = append(entries, Entry{
-		ID: "notifications:clear-all", Learn: "notifications:clear-all", Title: i18n.T("launcher-notifications-clear-all"),
+		ID: "notifications:clear-all", Learn: "notifications:clear-all", Title: shelllocale.T("launcher-notifications-clear-all"),
 		Keywords: "notifications dismiss clear history", Icon: launcher.IconName(symbolic.BellOff), Data: clearAllRow{},
 	})
 	publish(entries)
@@ -112,17 +113,17 @@ func (n *Notifications) Actions(e Entry) []Action {
 	case HistoryNotification:
 		var out []Action
 		if d.Default {
-			out = append(out, n.invoke(d, i18n.T("launcher-action-open-notification"), notifymodel.DefaultActionID))
+			out = append(out, n.invoke(d, shelllocale.T("launcher-action-open-notification"), notifymodel.DefaultActionID))
 		}
-		out = append(out, Action{Title: i18n.T("launcher-action-copy-text"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
+		out = append(out, Action{Title: shelllocale.T("launcher-action-copy-text"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
 			return Copy{Text: notificationText(d)}
 		}})
 		for _, a := range d.Actions {
 			out = append(out, n.invoke(d, a.Label, a.Key))
 		}
-		return append(out, Action{Title: i18n.T("launcher-action-dismiss"), Icon: symbolic.Close, Key: ActionKeyDelete, Run: func(ctx context.Context) Outcome {
+		return append(out, Action{Title: shelllocale.T("launcher-action-dismiss"), Icon: symbolic.Close, Key: ActionKeyDelete, Run: func(ctx context.Context) Outcome {
 			if r, err := n.history.Reach(ctx, d.ID); err == nil && r == notifications.ReachGone {
-				return Failed{Summary: i18n.T("launcher-notification-gone"), Err: errNotificationGone}
+				return Failed{Summary: shelllocale.T("launcher-notification-gone"), Err: errNotificationGone}
 			}
 			n.history.Dismiss(d.ID)
 			return Close{}
@@ -145,9 +146,9 @@ func (n *Notifications) invoke(d HistoryNotification, title, key string) Action 
 		case err != nil:
 			return failed(title, err)
 		case r == notifications.ReachGone:
-			return Failed{Summary: i18n.T("launcher-notification-gone"), Err: errNotificationGone}
+			return Failed{Summary: shelllocale.T("launcher-notification-gone"), Err: errNotificationGone}
 		case r == notifications.ReachHistory:
-			return Failed{Summary: i18n.T("launcher-notification-sender-gone", i18n.Str("app", d.App)), Err: errNotificationSender}
+			return Failed{Summary: shelllocale.T("launcher-notification-sender-gone", i18n.Str("app", d.App)), Err: errNotificationSender}
 		}
 		return CloseThen{Run: func() { n.history.Invoke(d.ID, key) }}
 	}}

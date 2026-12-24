@@ -2,57 +2,12 @@ package i18n
 
 import (
 	"io/fs"
-	"reflect"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/testbuild"
 )
-
-// Every message of every catalogue is read as the parser reads it when
-// it is given the catalogue whole.
-func TestEveryCatalogueIsReadAsTheWholeOfItParses(t *testing.T) {
-	for name, assets := range domains {
-		locales, err := assets.Available()
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		for _, locale := range locales {
-			files, err := assets.partials(locale.String())
-			if err != nil {
-				t.Fatal(err)
-			}
-			c, err := openCatalogue(files)
-			if err != nil {
-				t.Fatal(err)
-			}
-			source, err := assets.Source(locale.String())
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := map[string]*entry{}
-			for _, e := range parseResource(source).entries {
-				if want[e.key()] == nil {
-					want[e.key()] = &e
-				}
-			}
-			if len(want) == 0 {
-				t.Errorf("%s/%s: no messages", name, locale)
-			}
-			for key, e := range want {
-				if got := c.entry(key); !reflect.DeepEqual(got, e) {
-					t.Errorf("%s/%s: %s is read as %+v, want %+v", name, locale, key, got, e)
-				}
-			}
-			for i, s := range c.spans {
-				if c.at(i) == unreadable {
-					t.Errorf("%s/%s: %q does not parse", name, locale, c.text(s))
-				}
-			}
-		}
-	}
-}
 
 func catalogueFrom(t *testing.T, files map[string]string) *catalogue {
 	t.Helper()
@@ -148,11 +103,11 @@ func TestACatalogueThatCannotBeReadInPlaceIsAnError(t *testing.T) {
 // message for each of its languages, and one open file a partial.
 func TestALoaderHoldsNoMessageItWasNotAskedFor(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
-	assets := domains["shell"]
+	assets := shippedAssets(60, 40)
 	langs := []LangID{MustLangID("fr")}
 	entries, files := 0, 0
 	for _, locale := range []LangID{langs[0], Fallback} {
-		read, err := assets.catalogueOf(locale)
+		read, _, err := assets.catalogueOf(locale)
 		if err != nil {
 			t.Fatal(err)
 		}

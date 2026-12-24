@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/settingslocale"
 )
 
 func TestNightlightLocationIsAutomaticByDefault(t *testing.T) {
@@ -158,7 +158,7 @@ func TestWeatherLocationRefusesWhatIsNoPlace(t *testing.T) {
 }
 
 func TestTheLocationSchemasDescribeTheirForms(t *testing.T) {
-	defs, _ := generateSchemaTree(i18n.EnglishSetting)["$defs"].(Schema)
+	defs, _ := generateSchemaTree(settingslocale.English)["$defs"].(Schema)
 	place, ok := defs["Place"].(Schema)
 	if !ok {
 		t.Fatalf("no Place schema among %v", slices.Sorted(maps.Keys(defs)))

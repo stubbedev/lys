@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper/pagetext"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -59,8 +60,8 @@ func newFinder(font render.Font, r *reading, src searched, invoke, spawn func(fu
 	body := widgets.TextPx(styling.Body, 1)
 	f.entry = widget.NewEntry(widget.TextFace{Font: font, Px: body}, 0)
 	f.entry.SetWidthChars(findChars, findChars)
-	f.entry.SetPlaceholder(i18n.T("preview-find-placeholder"))
-	f.entry.SetAccessibleName(i18n.T("preview-find"))
+	f.entry.SetPlaceholder(shelllocale.T("preview-find-placeholder"))
+	f.entry.SetAccessibleName(shelllocale.T("preview-find"))
 	f.entry.OnChanged = f.searchFor
 	f.entry.OnActivate = func(string) { f.next(1) }
 	f.entry.SetOnFocusChanged(func(focused bool) {
@@ -85,7 +86,7 @@ func newFinder(font render.Font, r *reading, src searched, invoke, spawn func(fu
 
 func (f *finder) button(icon, id string, click func()) *widget.Button {
 	b := widget.NewButton(widget.NewThemeIcon(icon, findIconPx), 0, 0)
-	text := i18n.T(id)
+	text := shelllocale.T(id)
 	b.AddClass(css.Flat)
 	b.SetTooltip(text)
 	b.SetAccessibleName(text)
@@ -164,7 +165,7 @@ func (f *finder) next(dir int) bool {
 	}
 	seq := f.seq.Add(1)
 	src, pages, query := f.src.source(), f.src.Pages(), f.query
-	f.status.SetText(i18n.T("preview-find-searching"))
+	f.status.SetText(shelllocale.T("preview-find-searching"))
 	f.spawn(func() {
 		for i := 1; i <= pages; i++ {
 			if f.seq.Load() != seq {
@@ -193,7 +194,7 @@ func (f *finder) found(seq uint64, page, dir int, pr *pageRead) {
 		return
 	}
 	if page < 0 {
-		f.status.SetText(i18n.T("preview-find-none"))
+		f.status.SetText(shelllocale.T("preview-find-none"))
 		return
 	}
 	f.r.keepRead(page, *pr)
@@ -219,5 +220,5 @@ func (f *finder) show() {
 	pr := f.r.read[f.page]
 	f.src.showAt(f.page, pr.text.Bounds(pr.matches[f.match]).Y0)
 	f.r.invalidate(f.page)
-	f.status.SetText(i18n.T("preview-find-match", i18n.Int("match", int64(f.match+1)), i18n.Int("matches", int64(len(pr.matches)))))
+	f.status.SetText(shelllocale.T("preview-find-match", i18n.Int("match", int64(f.match+1)), i18n.Int("matches", int64(len(pr.matches)))))
 }

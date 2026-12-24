@@ -1,7 +1,7 @@
 package filebrowser
 
 import (
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -54,14 +54,14 @@ func (c *Browser) openViewMenu() {
 func (c *Browser) viewMenu() []widget.MenuItem {
 	grid := c.s.view.grid
 	items := []widget.MenuItem{
-		{Label: i18n.T("file-chooser-menu-list"), Kind: widget.ItemRadio, Group: "layout", Checked: !grid, Accel: "Ctrl+1", OnClick: func() { c.SetGrid(false) }},
-		{Label: i18n.T("file-chooser-menu-grid"), Kind: widget.ItemRadio, Group: "layout", Checked: grid, Accel: "Ctrl+2", OnClick: func() { c.SetGrid(true) }},
+		{Label: shelllocale.T("file-chooser-menu-list"), Kind: widget.ItemRadio, Group: "layout", Checked: !grid, Accel: "Ctrl+1", OnClick: func() { c.SetGrid(false) }},
+		{Label: shelllocale.T("file-chooser-menu-grid"), Kind: widget.ItemRadio, Group: "layout", Checked: grid, Accel: "Ctrl+2", OnClick: func() { c.SetGrid(true) }},
 		widget.MenuSeparator(),
 	}
 	items = append(append(items, c.sortItems()...),
 		widget.MenuSeparator(),
-		widget.MenuItem{Label: i18n.T("file-chooser-menu-hidden"), Kind: widget.ItemCheck, Checked: c.hidden, Accel: "Ctrl+H", OnClick: c.flipHidden},
-		widget.MenuItem{Label: i18n.T("file-chooser-menu-reload"), Accel: "F5", OnClick: c.Reload, Disabled: c.s.loading},
+		widget.MenuItem{Label: shelllocale.T("file-chooser-menu-hidden"), Kind: widget.ItemCheck, Checked: c.hidden, Accel: "Ctrl+H", OnClick: c.flipHidden},
+		widget.MenuItem{Label: shelllocale.T("file-chooser-menu-reload"), Accel: "F5", OnClick: c.Reload, Disabled: c.s.loading},
 	)
 	if c.o.Selection != widget.SelectionMultiple {
 		return items
@@ -77,14 +77,14 @@ func (c *Browser) sortItems() []widget.MenuItem {
 	for col, title := range columnTitles {
 		col := SortColumn(col)
 		items = append(items, widget.MenuItem{
-			Label: i18n.T(title), Kind: widget.ItemRadio, Group: "sort", Checked: order.column == col,
+			Label: shelllocale.T(title), Kind: widget.ItemRadio, Group: "sort", Checked: order.column == col,
 			OnClick: func() { c.setSort(sortOrder{column: col, direction: c.s.view.order.direction}) },
 		})
 	}
 	return append(items,
 		widget.MenuSeparator(),
-		widget.MenuItem{Label: i18n.T("file-chooser-menu-ascending"), Kind: widget.ItemRadio, Group: "order", Checked: order.direction == ascending, OnClick: func() { c.setSort(sortOrder{column: c.s.view.order.column, direction: ascending}) }},
-		widget.MenuItem{Label: i18n.T("file-chooser-menu-descending"), Kind: widget.ItemRadio, Group: "order", Checked: order.direction == descending, OnClick: func() { c.setSort(sortOrder{column: c.s.view.order.column, direction: descending}) }},
+		widget.MenuItem{Label: shelllocale.T("file-chooser-menu-ascending"), Kind: widget.ItemRadio, Group: "order", Checked: order.direction == ascending, OnClick: func() { c.setSort(sortOrder{column: c.s.view.order.column, direction: ascending}) }},
+		widget.MenuItem{Label: shelllocale.T("file-chooser-menu-descending"), Kind: widget.ItemRadio, Group: "order", Checked: order.direction == descending, OnClick: func() { c.setSort(sortOrder{column: c.s.view.order.column, direction: descending}) }},
 	)
 }
 
@@ -92,7 +92,7 @@ func (c *Browser) sortItems() []widget.MenuItem {
 // lists, disabled when they all are.
 func (c *Browser) SelectAllItem() widget.MenuItem {
 	return widget.MenuItem{
-		Label: i18n.T("file-chooser-menu-select-all"), Accel: "Ctrl+A", OnClick: c.SelectAll,
+		Label: shelllocale.T("file-chooser-menu-select-all"), Accel: "Ctrl+A", OnClick: c.SelectAll,
 		Disabled: len(c.activeView().Selection()) == len(c.s.entries),
 	}
 }
@@ -103,7 +103,7 @@ func (c *Browser) SelectAllItem() widget.MenuItem {
 func (c *Browser) SelectionItems() []widget.MenuItem {
 	return []widget.MenuItem{
 		c.SelectAllItem(),
-		{Label: i18n.T("file-chooser-menu-select-none"), Accel: "Shift+Ctrl+A", OnClick: c.SelectNone, Disabled: len(c.activeView().Selection()) == 0},
-		{Label: i18n.T("file-chooser-menu-invert-selection"), Accel: "Shift+Ctrl+I", OnClick: c.InvertSelection, Disabled: len(c.s.entries) == 0},
+		{Label: shelllocale.T("file-chooser-menu-select-none"), Accel: "Shift+Ctrl+A", OnClick: c.SelectNone, Disabled: len(c.activeView().Selection()) == 0},
+		{Label: shelllocale.T("file-chooser-menu-invert-selection"), Accel: "Shift+Ctrl+I", OnClick: c.InvertSelection, Disabled: len(c.s.entries) == 0},
 	}
 }

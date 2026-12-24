@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 )
 
 const (
@@ -283,12 +284,12 @@ func chatContextLine(chat AIChat, p *aiProviderEntry) string {
 	budget := aiInputBudget(p.contextLimit())
 	_, usage, err := fitChatMessages(chatMessages(chat), budget)
 	if errors.Is(err, errAIContextExhausted) {
-		return i18n.T("launcher-ai-context-line-exceeded", i18n.Int("used", int64(usage.Total)), i18n.Int("budget", int64(budget)))
+		return shelllocale.T("launcher-ai-context-line-exceeded", i18n.Int("used", int64(usage.Total)), i18n.Int("budget", int64(budget)))
 	}
 	if usage.Trimmed > 0 {
-		return i18n.T("launcher-ai-context-line-summarised", i18n.Int("used", int64(usage.Used)), i18n.Int("budget", int64(budget)), i18n.Int("trimmed", int64(usage.Trimmed)))
+		return shelllocale.T("launcher-ai-context-line-summarised", i18n.Int("used", int64(usage.Used)), i18n.Int("budget", int64(budget)), i18n.Int("trimmed", int64(usage.Trimmed)))
 	}
-	return i18n.T("launcher-ai-context-line", i18n.Int("used", int64(usage.Used)), i18n.Int("budget", int64(budget)))
+	return shelllocale.T("launcher-ai-context-line", i18n.Int("used", int64(usage.Used)), i18n.Int("budget", int64(budget)))
 }
 
 func renderChatTranscript(chat AIChat, p *aiProviderEntry) string {

@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -408,7 +409,7 @@ func TestAFileIconPaintsInItsRow(t *testing.T) {
 		d := base()
 		d.Toggles = func(context.Context) []search.Control {
 			return []search.Control{{
-				ID: "x", Title: i18n.T("launcher-control-audio", i18n.Str("device", "Needle Headset")), Subtitle: i18n.T("launcher-control-audio-subtitle"),
+				ID: "x", Title: shelllocale.T("launcher-control-audio", i18n.Str("device", "Needle Headset")), Subtitle: shelllocale.T("launcher-control-audio-subtitle"),
 				Icon: symbolic.Volume2, Effect: search.RunNow(func(context.Context) error { return nil }),
 			}}
 		}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -97,10 +98,10 @@ func (s *DrivesSource) Load(ctx context.Context, publish func([]Entry)) {
 		key := "drive:" + d.Key
 		subtitle := d.MountPoint
 		if subtitle == "" {
-			subtitle = i18n.T("launcher-drive-not-mounted")
+			subtitle = shelllocale.T("launcher-drive-not-mounted")
 		}
 		if d.Size != "" {
-			subtitle = i18n.T("launcher-drive-subtitle", i18n.Str("size", d.Size), i18n.Str("where", subtitle))
+			subtitle = shelllocale.T("launcher-drive-subtitle", i18n.Str("size", d.Size), i18n.Str("where", subtitle))
 		}
 		icon := d.Icon
 		if icon == "" {
@@ -121,19 +122,19 @@ func (s *DrivesSource) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	open := Action{Title: i18n.T("launcher-action-open-in-files"), Icon: symbolic.FolderOpen, Run: func(ctx context.Context) Outcome {
+	open := Action{Title: shelllocale.T("launcher-action-open-in-files"), Icon: symbolic.FolderOpen, Run: func(ctx context.Context) Outcome {
 		at := d.MountPoint
 		if at == "" {
 			mounted, err := s.drives.Mount(ctx, d.Key)
 			if err != nil {
-				return driveFailed(d, i18n.T("launcher-action-mount"), err)
+				return driveFailed(d, shelllocale.T("launcher-action-mount"), err)
 			}
 			at = mounted
 		}
-		return s.env.open(i18n.T("launcher-action-open-in-files"), at)
+		return s.env.open(shelllocale.T("launcher-action-open-in-files"), at)
 	}}
 	act := func(titleKey, icon string, do func(ctx context.Context) error) Action {
-		title := i18n.T(titleKey)
+		title := shelllocale.T(titleKey)
 		return Action{Title: title, Icon: icon, Run: func(ctx context.Context) Outcome {
 			if err := do(ctx); err != nil {
 				return driveFailed(d, title, err)
@@ -156,13 +157,13 @@ func (s *DrivesSource) Actions(e Entry) []Action {
 // programs that hold it.
 func driveFailed(d Drive, what string, err error) Outcome {
 	if errors.Is(err, ErrDriveGone) {
-		return Failed{Summary: i18n.T("launcher-drive-gone", i18n.Str("drive", d.Label)), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-drive-gone", i18n.Str("drive", d.Label)), Err: err}
 	}
 	if busy, ok := errors.AsType[*DriveBusyError](err); ok {
 		if len(busy.Holders) == 0 {
-			return Failed{Summary: i18n.T("launcher-drive-busy-unseen", i18n.Str("drive", d.Label)), Err: err}
+			return Failed{Summary: shelllocale.T("launcher-drive-busy-unseen", i18n.Str("drive", d.Label)), Err: err}
 		}
-		return Failed{Summary: i18n.T("launcher-drive-busy", i18n.Str("drive", d.Label), i18n.Str("holders", strings.Join(busy.Holders, ", "))), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-drive-busy", i18n.Str("drive", d.Label), i18n.Str("holders", strings.Join(busy.Holders, ", "))), Err: err}
 	}
 	return failed(what, err)
 }

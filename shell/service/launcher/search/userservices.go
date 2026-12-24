@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/userunits"
@@ -73,12 +74,12 @@ func (u *UserServices) Load(ctx context.Context, publish func([]Entry)) {
 	entries := make([]Entry, len(units))
 	for i, unit := range units {
 		s := userService{Unit: unit, paused: slices.Contains(paused, unit.Name)}
-		state, icon, rank := i18n.T("launcher-service-state", i18n.Str("active", unit.Active), i18n.Str("sub", unit.Sub)), iconService, 0
+		state, icon, rank := shelllocale.T("launcher-service-state", i18n.Str("active", unit.Active), i18n.Str("sub", unit.Sub)), iconService, 0
 		switch {
 		case unit.Failed():
-			state, icon, rank = i18n.T("launcher-service-failed"), iconServiceFailed, failedServiceRank
+			state, icon, rank = shelllocale.T("launcher-service-failed"), iconServiceFailed, failedServiceRank
 		case s.paused:
-			state, icon = i18n.T("launcher-service-paused"), iconServicePaused
+			state, icon = shelllocale.T("launcher-service-paused"), iconServicePaused
 		}
 		id := "service:" + unit.Name
 		entries[i] = Entry{
@@ -98,11 +99,11 @@ func (u *UserServices) Actions(e Entry) []Action {
 		return nil
 	}
 	job := func(titleKey, icon string, do func(ctx context.Context, name string) error) Action {
-		title := i18n.T(titleKey)
+		title := shelllocale.T(titleKey)
 		return Action{Title: title, Icon: icon, Run: func(ctx context.Context) Outcome {
 			err := do(ctx, s.Name)
 			if errors.Is(err, userunits.ErrUnitGone) {
-				return Failed{Summary: i18n.T("launcher-service-gone", i18n.Str("service", s.Name)), Err: err}
+				return Failed{Summary: shelllocale.T("launcher-service-gone", i18n.Str("service", s.Name)), Err: err}
 			}
 			if err != nil {
 				return failed(title, err)
@@ -121,7 +122,7 @@ func (u *UserServices) Actions(e Entry) []Action {
 	default:
 		out = []Action{start, restart}
 	}
-	log := i18n.T("launcher-action-show-log")
+	log := shelllocale.T("launcher-action-show-log")
 	return append(out, Action{Title: log, Icon: symbolic.Terminal, Run: func(context.Context) Outcome {
 		return u.env.inTerminal(log, journalArgv(s.Name)...)
 	}})

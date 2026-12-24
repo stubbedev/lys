@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/shell/service/notifications"
 )
@@ -100,14 +101,14 @@ func TestTheHistoryIsSearchedByAppSummaryAndBodyNewestFirst(t *testing.T) {
 	if slices.Contains(titles(s.last()), "Build finished") {
 		t.Errorf("rows %q match what the query is not in", titles(s.last()))
 	}
-	notificationRows(t, f, "clear all", i18n.T("launcher-notifications-clear-all"))
+	notificationRows(t, f, "clear all", shelllocale.T("launcher-notifications-clear-all"))
 }
 
 func TestChoosingANotificationRunsItsDefaultActionOnceThePanelLeft(t *testing.T) {
 	f := &fakeNotifications{list: []HistoryNotification{mailNote}, reach: notifications.ReachSender}
 	n, s := notificationRows(t, f, "invoice", "Invoice from Acme")
 	row := *rowTitled(t, s.last(), "Invoice from Acme").Entry
-	want := []string{i18n.T("launcher-action-open-notification"), i18n.T("launcher-action-copy-text"), "Archive", i18n.T("launcher-action-dismiss")}
+	want := []string{shelllocale.T("launcher-action-open-notification"), shelllocale.T("launcher-action-copy-text"), "Archive", shelllocale.T("launcher-action-dismiss")}
 	actions := n.Actions(row)
 	if got := actionTitles(actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
@@ -140,7 +141,7 @@ func TestANotificationWithoutADefaultActionOpensNothing(t *testing.T) {
 	f := &fakeNotifications{list: []HistoryNotification{backupNote}, reach: notifications.ReachSender}
 	n, s := notificationRows(t, f, "backup", "Backup finished")
 	actions := n.Actions(*rowTitled(t, s.last(), "Backup finished").Entry)
-	if got := actionTitles(actions); !slices.Equal(got, []string{i18n.T("launcher-action-copy-text"), i18n.T("launcher-action-dismiss")}) {
+	if got := actionTitles(actions); !slices.Equal(got, []string{shelllocale.T("launcher-action-copy-text"), shelllocale.T("launcher-action-dismiss")}) {
 		t.Errorf("actions %q", got)
 	}
 	if o := actions[0].Run(context.Background()); o != (Copy{Text: "Backup finished"}) {
@@ -153,7 +154,7 @@ func TestAnActionWhoseSenderOrNotificationIsGoneSaysSo(t *testing.T) {
 	n, s := notificationRows(t, f, "invoice", "Invoice from Acme")
 	row := *rowTitled(t, s.last(), "Invoice from Acme").Entry
 	o, ok := n.Actions(row)[0].Run(context.Background()).(Failed)
-	if !ok || !errors.Is(o.Err, errNotificationSender) || o.Summary != i18n.T("launcher-notification-sender-gone", i18n.Str("app", "Mail")) {
+	if !ok || !errors.Is(o.Err, errNotificationSender) || o.Summary != shelllocale.T("launcher-notification-sender-gone", i18n.Str("app", "Mail")) {
 		t.Errorf("the sender gone: %#v", o)
 	}
 	f.reach = notifications.ReachGone
@@ -173,8 +174,8 @@ func TestAnActionWhoseSenderOrNotificationIsGoneSaysSo(t *testing.T) {
 
 func TestClearAllAsksFirst(t *testing.T) {
 	f := &fakeNotifications{list: []HistoryNotification{buildNote}}
-	n, s := notificationRows(t, f, "clear all", i18n.T("launcher-notifications-clear-all"))
-	push, ok := n.Actions(*rowTitled(t, s.last(), i18n.T("launcher-notifications-clear-all")).Entry)[0].Run(context.Background()).(Push)
+	n, s := notificationRows(t, f, "clear all", shelllocale.T("launcher-notifications-clear-all"))
+	push, ok := n.Actions(*rowTitled(t, s.last(), shelllocale.T("launcher-notifications-clear-all")).Entry)[0].Run(context.Background()).(Push)
 	if !ok || f.cleared != 0 {
 		t.Fatalf("Clear All: %#v, cleared %d", push, f.cleared)
 	}

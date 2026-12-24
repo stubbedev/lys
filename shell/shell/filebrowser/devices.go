@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
@@ -136,7 +137,7 @@ func (c *Browser) deviceRows(devices []Device) []widget.Widget {
 			rows = append(rows, c.placeRow(p, open))
 			continue
 		}
-		rows = append(rows, c.placeRow(p, open, placeAction{icon: symbolic.Eject, item: widget.MenuItem{Label: i18n.T("file-chooser-eject", i18n.Str("volume", d.Label)), OnClick: func() { c.ejectDevice(d, home) }}}))
+		rows = append(rows, c.placeRow(p, open, placeAction{icon: symbolic.Eject, item: widget.MenuItem{Label: shelllocale.T("file-chooser-eject", i18n.Str("volume", d.Label)), OnClick: func() { c.ejectDevice(d, home) }}}))
 	}
 	return rows
 }
@@ -155,7 +156,7 @@ func (c *Browser) ejectDevice(d Device, home string) {
 		return d.Eject(ctx)
 	}, func(err error) {
 		if err != nil {
-			c.failed(i18n.T("file-chooser-eject-failed", i18n.Str("volume", d.Label)), err)
+			c.failed(shelllocale.T("file-chooser-eject-failed", i18n.Str("volume", d.Label)), err)
 			return
 		}
 		if underRoot(c.s.dir, home) {
@@ -188,10 +189,10 @@ func (c *Browser) openDevice(d Device) {
 		switch {
 		case errors.Is(o.err, vfs.ErrLocked):
 			log.Printf("file browser: %v", o.err)
-			c.Warn(i18n.T("file-chooser-device-locked", i18n.Str("device", d.Label)))
+			c.Warn(shelllocale.T("file-chooser-device-locked", i18n.Str("device", d.Label)))
 			return
 		case o.err != nil:
-			c.failed(i18n.T("file-chooser-device-failed", i18n.Str("device", d.Label)), o.err)
+			c.failed(shelllocale.T("file-chooser-device-failed", i18n.Str("device", d.Label)), o.err)
 			return
 		}
 		if o.home != "" {

@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/ui/widget"
@@ -42,17 +42,17 @@ func linkDisplay(cfg config.NetworkConfig, snap network.Snapshot) (icon config.I
 	switch snap.Primary {
 	case network.ConnectionWifi:
 		if !snap.HasWifi {
-			return cfg.OfflineChoice(), i18n.T("bar-network-no-wifi")
+			return cfg.OfflineChoice(), shelllocale.T("bar-network-no-wifi")
 		}
 		return wifiDisplay(cfg, snap)
 	case network.ConnectionWired:
 		if !snap.HasWired {
 			icon, _ := wiredFace(cfg, network.StatusDisconnected)
-			return icon, i18n.T("bar-network-no-ethernet")
+			return icon, shelllocale.T("bar-network-no-ethernet")
 		}
 		return wiredDisplay(cfg, snap)
 	case network.ConnectionNone:
-		return cfg.OfflineChoice(), i18n.T("bar-network-offline")
+		return cfg.OfflineChoice(), shelllocale.T("bar-network-offline")
 	}
 	switch {
 	case snap.HasWifi:
@@ -60,7 +60,7 @@ func linkDisplay(cfg config.NetworkConfig, snap network.Snapshot) (icon config.I
 	case snap.HasWired:
 		return wiredDisplay(cfg, snap)
 	}
-	return cfg.OfflineChoice(), i18n.T("bar-network-offline")
+	return cfg.OfflineChoice(), shelllocale.T("bar-network-offline")
 }
 
 // connectivityDisplay is a connected link's icon and label while NM
@@ -70,9 +70,9 @@ func linkDisplay(cfg config.NetworkConfig, snap network.Snapshot) (icon config.I
 func connectivityDisplay(cfg config.NetworkConfig, c network.Connectivity) (config.IconChoice, string, bool) {
 	switch c {
 	case network.ConnectivityNone, network.ConnectivityLimited:
-		return cfg.NoInternetChoice(), i18n.T("bar-network-no-internet"), true
+		return cfg.NoInternetChoice(), shelllocale.T("bar-network-no-internet"), true
 	case network.ConnectivityPortal:
-		return cfg.SignInChoice(), i18n.T("bar-network-sign-in"), true
+		return cfg.SignInChoice(), shelllocale.T("bar-network-sign-in"), true
 	}
 	return config.IconChoice{}, "", false
 }
@@ -115,12 +115,12 @@ func wifiFace(cfg config.NetworkConfig, snap network.Snapshot) (config.IconChoic
 func wifiStatusFace(cfg config.NetworkConfig, snap network.Snapshot) (config.IconChoice, string) {
 	switch snap.Wifi {
 	case network.StatusConnecting:
-		return config.IconChoice{Name: cfg.WifiAcquiringIcon, State: config.WifiAcquiring}, i18n.T("bar-network-connecting")
+		return config.IconChoice{Name: cfg.WifiAcquiringIcon, State: config.WifiAcquiring}, shelllocale.T("bar-network-connecting")
 	case network.StatusDisconnected:
-		return cfg.OfflineChoice(), i18n.T("bar-network-disconnected")
+		return cfg.OfflineChoice(), shelllocale.T("bar-network-disconnected")
 	}
 	if snap.WifiSSID == "" {
-		return cfg.WifiSignalIcon(snap.WifiStrength), i18n.T("bar-network-wifi-fallback")
+		return cfg.WifiSignalIcon(snap.WifiStrength), shelllocale.T("bar-network-wifi-fallback")
 	}
 	return cfg.WifiSignalIcon(snap.WifiStrength), snap.WifiSSID
 }
@@ -129,11 +129,11 @@ func wifiStatusFace(cfg config.NetworkConfig, snap network.Snapshot) (config.Ico
 func wiredFace(cfg config.NetworkConfig, s network.Status) (config.IconChoice, string) {
 	switch s {
 	case network.StatusConnected:
-		return config.IconChoice{Name: cfg.WiredConnectedIcon, State: config.WiredConnected}, i18n.T("bar-network-wired")
+		return config.IconChoice{Name: cfg.WiredConnectedIcon, State: config.WiredConnected}, shelllocale.T("bar-network-wired")
 	case network.StatusConnecting:
-		return config.IconChoice{Name: cfg.WiredAcquiringIcon, State: config.WiredAcquiring}, i18n.T("bar-network-connecting")
+		return config.IconChoice{Name: cfg.WiredAcquiringIcon, State: config.WiredAcquiring}, shelllocale.T("bar-network-connecting")
 	}
-	return config.IconChoice{Name: cfg.WiredDisconnectedIcon, State: config.WiredDisconnected}, i18n.T("bar-network-disconnected")
+	return config.IconChoice{Name: cfg.WiredDisconnectedIcon, State: config.WiredDisconnected}, shelllocale.T("bar-network-disconnected")
 }
 
 // networkModule is the module: the link's icon, marked while a VPN is

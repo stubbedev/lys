@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/layouts"
 )
 
@@ -46,7 +47,7 @@ func layoutTitles(t *testing.T, k *fakeKeeper) []string {
 }
 
 func TestRestoreLayoutIsOfferedOnlyWhileALayoutIsSaved(t *testing.T) {
-	save, restore := i18n.T("launcher-layout-save"), i18n.T("launcher-layout-restore")
+	save, restore := shelllocale.T("launcher-layout-save"), shelllocale.T("launcher-layout-restore")
 	if got := layoutTitles(t, &fakeKeeper{stored: true}); !slices.Equal(got, []string{save, restore}) {
 		t.Errorf("with a layout saved rows %q, want Save and Restore", got)
 	}
@@ -68,18 +69,18 @@ func runLayout(t *testing.T, k *fakeKeeper, row int) Outcome {
 
 func TestSaveLayoutSaysWhatItSaved(t *testing.T) {
 	o, ok := runLayout(t, &fakeKeeper{saved: layouts.Saved{Workspaces: 2, Windows: 3}}, 0).(Stay)
-	if want := i18n.T("launcher-layout-saved", i18n.Int("windows", 3), i18n.Int("workspaces", 2)); !ok || o.Message != want {
+	if want := shelllocale.T("launcher-layout-saved", i18n.Int("windows", 3), i18n.Int("workspaces", 2)); !ok || o.Message != want {
 		t.Errorf("Save gave %#v, want it to say %q", o, want)
 	}
 	o, _ = runLayout(t, &fakeKeeper{saved: layouts.Saved{Workspaces: 1, Windows: 1, Unnamed: 2}}, 0).(Stay)
-	if want := i18n.T("launcher-layout-unnamed", i18n.Int("windows", 2)); !strings.HasSuffix(o.Message, want) {
+	if want := shelllocale.T("launcher-layout-unnamed", i18n.Int("windows", 2)); !strings.HasSuffix(o.Message, want) {
 		t.Errorf("Save leaving windows out said %q, want it to end with %q", o.Message, want)
 	}
 }
 
 func TestSaveLayoutSaysWhyNothingWasSaved(t *testing.T) {
 	f, ok := runLayout(t, &fakeKeeper{saveErr: layouts.ErrNothingToSave}, 0).(Failed)
-	if !ok || f.Summary != i18n.T("launcher-layout-nothing-to-save") || !errors.Is(f.Err, layouts.ErrNothingToSave) {
+	if !ok || f.Summary != shelllocale.T("launcher-layout-nothing-to-save") || !errors.Is(f.Err, layouts.ErrNothingToSave) {
 		t.Errorf("Save with nothing to save gave %#v", f)
 	}
 	gone := errors.New("dial lys-wm: connection refused")
@@ -96,15 +97,15 @@ func TestRestoreLayoutSaysWhatItPlacedLaunchedAndMoved(t *testing.T) {
 	}}
 	o, ok := runLayout(t, k, 1).(Stay)
 	want := i18n.Detail(
-		i18n.T("launcher-layout-placed", i18n.Int("windows", 4)),
-		i18n.T("launcher-layout-launched", i18n.Str("apps", "Chat, foot")),
-		i18n.T("launcher-layout-moved", i18n.Int("workspaces", 2), i18n.Str("from", "DP-2"), i18n.Str("to", "eDP-1")),
+		shelllocale.T("launcher-layout-placed", i18n.Int("windows", 4)),
+		shelllocale.T("launcher-layout-launched", i18n.Str("apps", "Chat, foot")),
+		shelllocale.T("launcher-layout-moved", i18n.Int("workspaces", 2), i18n.Str("from", "DP-2"), i18n.Str("to", "eDP-1")),
 	)
 	if !ok || o.Message != want || k.restores != 1 {
 		t.Errorf("Restore gave %#v after %d restores, want it to say %q", o, k.restores, want)
 	}
 	o, ok = runLayout(t, &fakeKeeper{}, 1).(Stay)
-	if want := i18n.T("launcher-layout-placed", i18n.Int("windows", 0)); !ok || o.Message != want {
+	if want := shelllocale.T("launcher-layout-placed", i18n.Int("windows", 0)); !ok || o.Message != want {
 		t.Errorf("a restore with nothing to do gave %#v, want it to say %q", o, want)
 	}
 }
@@ -116,11 +117,11 @@ func TestRestoreLayoutSaysWhatItLeftOut(t *testing.T) {
 	k := &fakeKeeper{report: layouts.Report{Placed: 1, Launched: []string{"chat"}, Apps: []*layouts.AppError{late, missing}, Workspaces: []*layouts.WorkspaceError{refused}}}
 	f, ok := runLayout(t, k, 1).(Failed)
 	want := i18n.Detail(
-		i18n.T("launcher-layout-placed", i18n.Int("windows", 1)),
-		i18n.T("launcher-layout-launched", i18n.Str("apps", "Chat")),
-		i18n.T("launcher-layout-app-late", i18n.Str("app", "Chat"), i18n.Int("windows", 2)),
-		i18n.T("launcher-layout-app-not-installed", i18n.Str("app", "gone.app")),
-		i18n.T("launcher-layout-workspace-refused", i18n.Int("workspace", 5)),
+		shelllocale.T("launcher-layout-placed", i18n.Int("windows", 1)),
+		shelllocale.T("launcher-layout-launched", i18n.Str("apps", "Chat")),
+		shelllocale.T("launcher-layout-app-late", i18n.Str("app", "Chat"), i18n.Int("windows", 2)),
+		shelllocale.T("launcher-layout-app-not-installed", i18n.Str("app", "gone.app")),
+		shelllocale.T("launcher-layout-workspace-refused", i18n.Int("workspace", 5)),
 	)
 	if !ok || f.Summary != want {
 		t.Fatalf("an incomplete restore gave %#v, want it to say %q", f, want)
@@ -135,11 +136,11 @@ func TestRestoreLayoutSaysWhatItLeftOut(t *testing.T) {
 
 func TestRestoreLayoutThatCannotRunSaysWhy(t *testing.T) {
 	for err, want := range map[error]string{
-		fmt.Errorf("%w: layout.json does not exist", layouts.ErrNoLayout):         i18n.T("launcher-layout-none"),
-		fmt.Errorf("read the saved layout: %w: bad", layouts.ErrInvalidDocument):  i18n.T("launcher-layout-unreadable"),
-		fmt.Errorf("read the saved layout: %w: 9", layouts.ErrUnsupportedVersion): i18n.T("launcher-layout-unreadable"),
-		fmt.Errorf("restore the layout: %w", layouts.ErrNoOutput):                 i18n.T("launcher-layout-no-output"),
-		errors.New("restore the layout: dial lys-wm: connection refused"):         i18n.T("launcher-failed", i18n.Str("what", i18n.T("launcher-layout-restore"))),
+		fmt.Errorf("%w: layout.json does not exist", layouts.ErrNoLayout):         shelllocale.T("launcher-layout-none"),
+		fmt.Errorf("read the saved layout: %w: bad", layouts.ErrInvalidDocument):  shelllocale.T("launcher-layout-unreadable"),
+		fmt.Errorf("read the saved layout: %w: 9", layouts.ErrUnsupportedVersion): shelllocale.T("launcher-layout-unreadable"),
+		fmt.Errorf("restore the layout: %w", layouts.ErrNoOutput):                 shelllocale.T("launcher-layout-no-output"),
+		errors.New("restore the layout: dial lys-wm: connection refused"):         shelllocale.T("launcher-failed", i18n.Str("what", shelllocale.T("launcher-layout-restore"))),
 	} {
 		f, ok := runLayout(t, &fakeKeeper{restoreErr: err}, 1).(Failed)
 		if !ok || f.Summary != want || !errors.Is(f.Err, err) {
@@ -150,9 +151,9 @@ func TestRestoreLayoutThatCannotRunSaysWhy(t *testing.T) {
 	k := &fakeKeeper{restoreErr: gone, report: layouts.Report{Placed: 2, Apps: []*layouts.AppError{{AppID: "foot", Missing: 1, Err: layouts.ErrWMGone}}}}
 	f, _ := runLayout(t, k, 1).(Failed)
 	want := i18n.Detail(
-		i18n.T("launcher-layout-wm-gone"),
-		i18n.T("launcher-layout-placed", i18n.Int("windows", 2)),
-		i18n.T("launcher-layout-app-left-out", i18n.Str("app", "foot"), i18n.Int("windows", 1)),
+		shelllocale.T("launcher-layout-wm-gone"),
+		shelllocale.T("launcher-layout-placed", i18n.Int("windows", 2)),
+		shelllocale.T("launcher-layout-app-left-out", i18n.Str("app", "foot"), i18n.Int("windows", 1)),
 	)
 	if f.Summary != want {
 		t.Errorf("a restore cut short said %q, want %q", f.Summary, want)

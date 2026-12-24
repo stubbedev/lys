@@ -46,7 +46,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/htmlview"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/thumbnail"
@@ -701,8 +701,8 @@ func (q *QuickLook) selected(i int) {
 func (q *QuickLook) toggleButton(icon, key string, do func()) *widget.Button {
 	b := widget.NewButton(widget.NewThemeIcon(icon, toggleIconPx), 0, 0)
 	b.AddClass(css.Flat, "quick-look-toggle")
-	b.SetTooltip(i18n.T(key))
-	b.SetAccessibleName(i18n.T(key))
+	b.SetTooltip(shelllocale.T(key))
+	b.SetAccessibleName(shelllocale.T(key))
 	b.OnClick = do
 	return b
 }

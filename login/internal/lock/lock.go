@@ -23,6 +23,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
@@ -369,7 +370,7 @@ func (s *Screen) lockOut() {
 	s.stopFingerprint()
 	s.resetAuth()
 	s.setInput(false)
-	s.setMessage(i18n.T("lock-locked-out"))
+	s.setMessage(shelllocale.T("lock-locked-out"))
 	s.clearEntries()
 }
 
@@ -622,7 +623,7 @@ func (s *Screen) onFailure(reason string, refusal auth.Refusal) {
 func (s *Screen) failureText(r auth.Refusal) string {
 	switch {
 	case s.exhausted():
-		return i18n.T("lock-locked-out")
+		return shelllocale.T("lock-locked-out")
 	case s.moduleError != "":
 		return s.moduleError
 	case r != auth.RefusalCredentials:
@@ -630,11 +631,11 @@ func (s *Screen) failureText(r auth.Refusal) string {
 	case s.cfg.ShowFailedAttempts:
 		return failedAttempts(s.attempts)
 	}
-	return i18n.T("lock-incorrect")
+	return shelllocale.T("lock-incorrect")
 }
 
 func failedAttempts(n uint32) string {
-	return i18n.T("lock-failed-attempts", i18n.Int("count", int64(n)))
+	return shelllocale.T("lock-failed-attempts", i18n.Int("count", int64(n)))
 }
 
 // exhausted reports the configured attempt cap reached (0 is no cap).

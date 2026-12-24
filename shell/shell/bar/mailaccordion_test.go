@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/evdev"
@@ -122,7 +122,7 @@ func TestMailAccordionHeadsEachAccountAndPeeksAtItsNewestUnread(t *testing.T) {
 	if got := messageTitles(work); !slices.Equal(got, []string{"Ada", "bob@example.org", "Cy"}) {
 		t.Fatalf("the peek lists %v, want the senders newest first, the address without a name", got)
 	}
-	if rows[0].Description() != "Lunch" || rows[1].Description() != i18n.T("dropdown-mail-no-subject") {
+	if rows[0].Description() != "Lunch" || rows[1].Description() != shelllocale.T("dropdown-mail-no-subject") {
 		t.Errorf("subjects %q, %q, want the subject and the no-subject fallback", rows[0].Description(), rows[1].Description())
 	}
 	if got := itemText(rows[0], "mail-message-snippet"); got != "Shall we meet at noon?" {
@@ -161,19 +161,19 @@ func TestMailMessageTime(t *testing.T) {
 	if got, want := mailTime(now.Add(-10*time.Minute).UTC(), now, clock24h), clockText(time.Date(2026, 12, 13, 0, 20, 0, 0, zone), clock24h, shellClockNames()); got != want {
 		t.Errorf("a message 10 min ago, today in the clock's zone though yesterday in UTC, reads %q, want %q", got, want)
 	}
-	if got, want := mailTime(now.Add(-time.Hour), now, clock24h), i18n.Shell().Weekday(now.Add(-time.Hour)); got != want {
+	if got, want := mailTime(now.Add(-time.Hour), now, clock24h), shelllocale.Desktop().Weekday(now.Add(-time.Hour)); got != want {
 		t.Errorf("a message of yesterday reads %q, want its weekday %q", got, want)
 	}
 	sixDays := now.AddDate(0, 0, -6)
-	if got, want := mailTime(sixDays, now, clock24h), i18n.Shell().Weekday(sixDays); got != want {
+	if got, want := mailTime(sixDays, now, clock24h), shelllocale.Desktop().Weekday(sixDays); got != want {
 		t.Errorf("a message of six days ago reads %q, want its weekday %q", got, want)
 	}
 	week := now.AddDate(0, 0, -7)
-	if got, want := mailTime(week, now, clock24h), i18n.Shell().Date(week); got != want {
+	if got, want := mailTime(week, now, clock24h), shelllocale.Desktop().Date(week); got != want {
 		t.Errorf("a message of a week ago reads %q, want its date %q: a weekday would read as this week's", got, want)
 	}
 	future := now.AddDate(0, 0, 2)
-	if got, want := mailTime(future, now, clock24h), i18n.Shell().Date(future); got != want {
+	if got, want := mailTime(future, now, clock24h), shelllocale.Desktop().Date(future); got != want {
 		t.Errorf("a message dated ahead reads %q, want its date %q", got, want)
 	}
 }
@@ -230,7 +230,7 @@ func TestMailEmptyAccountSaysItHasNoUnreadMail(t *testing.T) {
 	ctx, _ := mailContext(t, peekedMail)
 	v := openView(t, ctx, mailDropdown).(*mailView)
 	home := sectionNamed(t, v, "Home")
-	if got := itemText(home, "mail-section-empty"); got != i18n.T("dropdown-mail-no-unread") {
+	if got := itemText(home, "mail-section-empty"); got != shelllocale.T("dropdown-mail-no-unread") {
 		t.Errorf("an account without unread mail says %q", got)
 	}
 	if count := treetest.First[*widget.Badge](t, home); count.Text() != "0" || count.Variant() != widget.BadgeSecondary {
@@ -250,7 +250,7 @@ func TestMailPeekThatCannotBeReadSaysSoAndKeepsTheCount(t *testing.T) {
 	v := openView(t, ctx, mailDropdown).(*mailView)
 	work := sectionNamed(t, v, "Work")
 	alert := treetest.First[*widget.Alert](t, work)
-	if alert.Title() != i18n.T("dropdown-mail-peek-error") || alert.Description() != "store locked" || len(messageRows(work)) != 0 {
+	if alert.Title() != shelllocale.T("dropdown-mail-peek-error") || alert.Description() != "store locked" || len(messageRows(work)) != 0 {
 		t.Errorf("a failed peek alerts %q over %q with %d rows, want the summary over the error", alert.Title(), alert.Description(), len(messageRows(work)))
 	}
 	if work.HasClass("failed") || treetest.First[*widget.Badge](t, work).Text() != "3" {
@@ -294,12 +294,12 @@ func TestMailMessageActionsGoThroughTheService(t *testing.T) {
 	backend.set(func(st *staticMail) { st.actErr = errors.New("dev.stubbe.lys.Mail1.Error.Offline") })
 	pressMail(ctx, rows[0], "mail-mark-read")
 	waittest.For(t, backend.acted, "the refused mark read")
-	if got := waittest.For(t, toasts, "the mark-read failure"); got != i18n.T("dropdown-mail-mark-read-failed") {
+	if got := waittest.For(t, toasts, "the mark-read failure"); got != shelllocale.T("dropdown-mail-mark-read-failed") {
 		t.Errorf("a refused mark read toasted %q", got)
 	}
 	pressMail(ctx, rows[0], "mail-archive")
 	waittest.For(t, backend.acted, "the refused archive")
-	if got := waittest.For(t, toasts, "the archive failure"); got != i18n.T("dropdown-mail-archive-failed") {
+	if got := waittest.For(t, toasts, "the archive failure"); got != shelllocale.T("dropdown-mail-archive-failed") {
 		t.Errorf("a refused archive toasted %q", got)
 	}
 	waittest.Until(t, func() bool { return actionsEnabled(ctx, rows[0]) }, "the row's actions enabled again after a refusal")
@@ -419,8 +419,8 @@ func TestMailMessageThatCannotOpenSaysWhy(t *testing.T) {
 			if got := waittest.For(t, backend.acted, "the open"); got != `open 1 ""` {
 				t.Errorf("clicking the message asked %q, want message 1 opened", got)
 			}
-			if got := waittest.For(t, toasts, "the failure"); got != i18n.T(c.toast) {
-				t.Errorf("toasted %q, want %q", got, i18n.T(c.toast))
+			if got := waittest.For(t, toasts, "the failure"); got != shelllocale.T(c.toast) {
+				t.Errorf("toasted %q, want %q", got, shelllocale.T(c.toast))
 			}
 		})
 	}
@@ -517,7 +517,7 @@ func TestMailHeaderSaysWhenAnAccountWaitsForSignIn(t *testing.T) {
 	})
 	v := openView(t, ctx, mailDropdown).(*mailView)
 	work := sectionNamed(t, v, "Work")
-	if got := itemText(work, "mail-sign-in"); got != i18n.T("dropdown-mail-sign-in") || !work.HasClass("sign-in") {
+	if got := itemText(work, "mail-sign-in"); got != shelllocale.T("dropdown-mail-sign-in") || !work.HasClass("sign-in") {
 		t.Errorf("the header says %q, want that Work waits for sign-in", got)
 	}
 	if work.HasClass("failed") || treetest.First[*widget.Badge](t, work).Text() != "3" || len(messageRows(work)) != 3 {
@@ -638,7 +638,7 @@ func TestMailMessageActionsClickedRunThemselvesNotTheOpen(t *testing.T) {
 }
 
 func TestMailMessageContextMenuOffersTheRowsActions(t *testing.T) {
-	open, look, markRead, archive := i18n.T("mail-open"), i18n.T("mail-notification-look"), i18n.T("mail-mark-read"), i18n.T("mail-archive")
+	open, look, markRead, archive := shelllocale.T("mail-open"), shelllocale.T("mail-notification-look"), shelllocale.T("mail-mark-read"), shelllocale.T("mail-archive")
 	for name, tc := range map[string]struct {
 		quickLook bool
 		want      []string
@@ -693,9 +693,9 @@ func TestMailMessageContextMenuEntriesRunTheRowsActions(t *testing.T) {
 			v := openView(t, ctx, mailDropdown).(*mailView)
 			doOnLoopOf(ctx, func() {
 				items := messageMenus(sectionNamed(t, v, "Work"))[1].Items()
-				i := slices.IndexFunc(items, func(it widget.MenuItem) bool { return it.Label == i18n.T(tc.entry) })
+				i := slices.IndexFunc(items, func(it widget.MenuItem) bool { return it.Label == shelllocale.T(tc.entry) })
 				if i < 0 {
-					t.Fatalf("no %q among %q", i18n.T(tc.entry), entryLabels(items))
+					t.Fatalf("no %q among %q", shelllocale.T(tc.entry), entryLabels(items))
 				}
 				items[i].Run()()
 			})

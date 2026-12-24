@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
@@ -27,7 +27,7 @@ import (
 func windowTitleLabel(format, title, appID string) string {
 	label := jinja.RenderOr(format, windowTitleVars(title, appID))
 	if strings.TrimSpace(label) == "" {
-		return i18n.T("bar-window-title-empty")
+		return shelllocale.T("bar-window-title-empty")
 	}
 	return label
 }

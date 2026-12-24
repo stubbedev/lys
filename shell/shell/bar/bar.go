@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/logging"
 	"github.com/stubbedev/lys/desktop/mime"
@@ -816,7 +817,7 @@ func (s *shellStart) mount() {
 	baseCtx.PickColor = func() {
 		captureSvc.pickColor(func(text string) {
 			application.Invoke(func() {
-				baseCtx.Toast(i18n.T("launcher-control-color-copied", i18n.Str("color", text)), symbolic.Palette)
+				baseCtx.Toast(shelllocale.T("launcher-control-color-copied", i18n.Str("color", text)), symbolic.Palette)
 			})
 		})
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -738,12 +739,12 @@ func TestTabHandsTheQueryToARowThatTakesItAndSaysSo(t *testing.T) {
 	p, _ := h.openPanel()
 	h.typed(p, "greet")
 	h.until("the script", func() bool { return p.selectedTitle() == "Greet Someone" })
-	if hints := hintFor(p, nil); !slices.Contains(hints, launcherview.FooterHint{Key: "Tab", Does: i18n.T("launcher-footer-pass-query")}) {
+	if hints := hintFor(p, nil); !slices.Contains(hints, launcherview.FooterHint{Key: "Tab", Does: shelllocale.T("launcher-footer-pass-query")}) {
 		t.Errorf("hints %v, want Tab passing the query", hints)
 	}
 	h.key("Tab")
 	h.until("the script's form, its argument holding the query", func() bool {
-		return p.depth == 1 && p.frame.Title == "Greet Someone" && p.selectedTitle() == i18n.T("launcher-action-run") &&
+		return p.depth == 1 && p.frame.Title == "Greet Someone" && p.selectedTitle() == shelllocale.T("launcher-action-run") &&
 			slices.ContainsFunc(p.frame.Rows, func(r search.Row) bool {
 				return r.Entry != nil && r.Entry.Title == "name" && r.Entry.Subtitle == "greet"
 			})
@@ -765,7 +766,7 @@ func (h *panelHarness) key(spec string) bool {
 
 // webRow is the fallback row's title, as the locale words it.
 func webRow(query string) string {
-	return i18n.T("launcher-web-search", i18n.Str("engine", "DuckDuckGo"), i18n.Str("query", query))
+	return shelllocale.T("launcher-web-search", i18n.Str("engine", "DuckDuckGo"), i18n.Str("query", query))
 }
 
 func TestLateRowsTakeTheSelectionUnlessThePersonMovedIt(t *testing.T) {

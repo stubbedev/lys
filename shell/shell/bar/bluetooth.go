@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/ui/widget"
@@ -15,15 +16,15 @@ import (
 // count.
 func bluetoothLabel(snap bluetooth.Snapshot) string {
 	if !snap.Available || !snap.Enabled {
-		return i18n.T("bar-bluetooth-disabled")
+		return shelllocale.T("bar-bluetooth-disabled")
 	}
 	switch len(snap.Connected) {
 	case 0:
-		return i18n.T("bar-bluetooth-disconnected")
+		return shelllocale.T("bar-bluetooth-disconnected")
 	case 1:
 		return snap.Connected[0]
 	default:
-		return i18n.T("bar-bluetooth-connected-count", i18n.Int("count", int64(len(snap.Connected))))
+		return shelllocale.T("bar-bluetooth-connected-count", i18n.Int("count", int64(len(snap.Connected))))
 	}
 }
 

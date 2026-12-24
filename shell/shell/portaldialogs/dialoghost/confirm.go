@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
@@ -13,18 +14,18 @@ import (
 // ending, which takes it down.
 func (h *Dialogs) Decide(ctx context.Context, c portaldialogs.Caller, r dialogqueueipc.Request) dialogqueueipc.Decision {
 	access := portaldialogs.AccessRequest{
-		Title:      i18n.T("portal-tool-title", i18n.Str("tool", r.Tool)),
+		Title:      shelllocale.T("portal-tool-title", i18n.Str("tool", r.Tool)),
 		Body:       r.Body,
-		GrantLabel: i18n.T("portal-allow"),
-		DenyLabel:  i18n.T("portal-deny"),
+		GrantLabel: shelllocale.T("portal-allow"),
+		DenyLabel:  shelllocale.T("portal-deny"),
 	}
 	if r.ChatID != "" {
 		access.Choices = []portaldialogs.Choice{{
 			ID:    "permission",
-			Label: i18n.T("portal-permission"),
+			Label: shelllocale.T("portal-permission"),
 			Options: []portaldialogs.Option{
-				{ID: string(dialogqueueipc.AllowOnce), Label: i18n.T("portal-allow-once")},
-				{ID: string(dialogqueueipc.AllowChat), Label: i18n.T("portal-allow-chat")},
+				{ID: string(dialogqueueipc.AllowOnce), Label: shelllocale.T("portal-allow-once")},
+				{ID: string(dialogqueueipc.AllowChat), Label: shelllocale.T("portal-allow-chat")},
 			},
 			Initial: string(dialogqueueipc.AllowOnce),
 		}}

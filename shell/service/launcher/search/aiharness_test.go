@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -421,7 +421,7 @@ func TestHarnessBackendSessionsAppearInChatModeAndOpenAttached(t *testing.T) {
 			t.Errorf("session row subtitle %q lacks %q", row.Subtitle, want)
 		}
 	}
-	opened, ok := actionTitled(t, ai.Actions(row), i18n.T("launcher-action-open")).Run(context.Background()).(Push)
+	opened, ok := actionTitled(t, ai.Actions(row), shelllocale.T("launcher-action-open")).Run(context.Background()).(Push)
 	if !ok || opened.Level == nil {
 		t.Fatalf("Open = %#v, want a chat level", opened)
 	}

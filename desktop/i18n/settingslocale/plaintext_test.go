@@ -1,4 +1,4 @@
-package i18n
+package settingslocale
 
 import (
 	"io/fs"
@@ -6,19 +6,17 @@ import (
 	"strings"
 	"testing"
 	"unicode"
-
-	settingslocales "github.com/stubbedev/lys/desktop/i18n/locales/settings"
 )
 
 // lys-settings shows config descriptions as plain text, so a Markdown
 // code span read as literal backticks ("`lysctl session lock`"). No message
 // of the settings tree carries one; comments may.
 func TestSettingsMessagesCarryNoMarkdownCodeSpans(t *testing.T) {
-	err := fs.WalkDir(settingslocales.FS, ".", func(path string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(locales, "locales", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".ftl") {
 			return err
 		}
-		data, err := fs.ReadFile(settingslocales.FS, path)
+		data, err := fs.ReadFile(locales, path)
 		if err != nil {
 			return err
 		}
@@ -41,11 +39,11 @@ var miscasedInitialisms = []string{"Id", "Url", "Vpn", "Cpu", "Gpu", "Ram", "Dns
 // The settings tree's English reads an initialism in capitals: "ID",
 // never "Id".
 func TestSettingsEnglishReadsInitialismsInCapitals(t *testing.T) {
-	err := fs.WalkDir(settingslocales.FS, "en-US", func(path string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(locales, "locales/en-US", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".ftl") {
 			return err
 		}
-		data, err := fs.ReadFile(settingslocales.FS, path)
+		data, err := fs.ReadFile(locales, path)
 		if err != nil {
 			return err
 		}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/secrets/vault"
 )
@@ -64,7 +65,7 @@ func TestBitwardenSendCreatesAndCopiesTheLink(t *testing.T) {
 	if view.sendName.Text() != "" || view.sendText.Text() != "" || view.sendPw.entry.Text() != "" || view.sendMax.Value() != 0 {
 		t.Error("the form kept what was sent")
 	}
-	if !strings.Contains(view.sendStatus.Text(), i18n.T("dropdown-bitwarden-field-send-link")) {
+	if !strings.Contains(view.sendStatus.Text(), shelllocale.T("dropdown-bitwarden-field-send-link")) {
 		t.Errorf("status %q", view.sendStatus.Text())
 	}
 }
@@ -95,7 +96,7 @@ func TestBitwardenSendRefusals(t *testing.T) {
 	if len(*copies) != 0 || view.sendName.Text() != "only name" || view.sendText.Text() != "text" {
 		t.Errorf("a refused Send copied %d, left the form %q %q", len(*copies), view.sendName.Text(), view.sendText.Text())
 	}
-	if got := onHeadlessLoop(view.ctx.loop, view.errLabel.Text); got != i18n.T("dropdown-bitwarden-error-server", i18n.Str("message", "Send is too large")) {
+	if got := onHeadlessLoop(view.ctx.loop, view.errLabel.Text); got != shelllocale.T("dropdown-bitwarden-error-server", i18n.Str("message", "Send is too large")) {
 		t.Errorf("error %q", got)
 	}
 }
@@ -148,12 +149,12 @@ func TestBitwardenSendFollowsTheLock(t *testing.T) {
 func TestBitwardenSendCaptionCountsTheAccessLimit(t *testing.T) {
 	for _, limit := range []uint32{1, 5} {
 		got := bwSendCaption(vault.Send{AccessCount: 0, MaxAccessCount: limit})
-		want := i18n.T("dropdown-bitwarden-send-accesses-of", i18n.Int("opened", 0), i18n.Int("max", int64(limit)))
+		want := shelllocale.T("dropdown-bitwarden-send-accesses-of", i18n.Int("opened", 0), i18n.Int("max", int64(limit)))
 		if got != want || strings.Contains(got, "{") {
 			t.Errorf("caption for 0 of %d = %q, want %q", limit, got, want)
 		}
 	}
-	if got := bwSendCaption(vault.Send{AccessCount: 2}); got != i18n.T("dropdown-bitwarden-send-accesses", i18n.Int("count", 2)) {
+	if got := bwSendCaption(vault.Send{AccessCount: 2}); got != shelllocale.T("dropdown-bitwarden-send-accesses", i18n.Int("count", 2)) {
 		t.Errorf("caption without a limit = %q", got)
 	}
 }

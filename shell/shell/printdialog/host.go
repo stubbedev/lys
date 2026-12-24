@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -458,7 +458,7 @@ func (h *Dialog) show(caller portaldialogs.Caller, card *widget.Card) {
 		h.win, h.closing = nil, false
 	}
 	win, err := h.d.Open(dialogsurface.Spec{
-		Caller: caller, Title: i18n.T("print-title"),
+		Caller: caller, Title: shelllocale.T("print-title"),
 		Root: func(s dialogsurface.Surface) widget.Widget {
 			root, rev := dialogsurface.CardRoot(s, card, "print-window", h.d.Sheet)
 			h.rev = rev

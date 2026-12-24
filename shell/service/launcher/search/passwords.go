@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -83,11 +84,11 @@ func (p *Passwords) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	title := i18n.T("launcher-action-copy-password")
+	title := shelllocale.T("launcher-action-copy-password")
 	actions := []Action{{Title: title, Icon: symbolic.KeyRound, Run: func(ctx context.Context) Outcome {
 		secret, err := p.keyring.Secret(ctx, it.ID)
 		if errors.Is(err, ErrKeyringItemGone) {
-			return Failed{Summary: i18n.T("launcher-keyring-item-gone", i18n.Str("item", it.Label)), Err: err}
+			return Failed{Summary: shelllocale.T("launcher-keyring-item-gone", i18n.Str("item", it.Label)), Err: err}
 		}
 		if err != nil {
 			return failed(title, err)
@@ -97,7 +98,7 @@ func (p *Passwords) Actions(e Entry) []Action {
 		return copySecret(ctx, p.secrets, title, text)
 	}}}
 	if it.Account != "" {
-		actions = append(actions, Action{Title: i18n.T("launcher-action-copy-username"), Icon: symbolic.User, Run: func(context.Context) Outcome {
+		actions = append(actions, Action{Title: shelllocale.T("launcher-action-copy-username"), Icon: symbolic.User, Run: func(context.Context) Outcome {
 			return Copy{Text: it.Account}
 		}})
 	}

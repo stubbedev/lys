@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/secrets/vault"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -84,7 +85,7 @@ func (v *VerificationCodes) Load(ctx context.Context, publish func([]Entry)) {
 		}
 		id := "vault-code:" + it.ID
 		entries = append(entries, Entry{
-			ID: id, Learn: id, Title: it.Name, Subtitle: i18n.Detail(i18n.T("launcher-vault-code"), it.Username),
+			ID: id, Learn: id, Title: it.Name, Subtitle: i18n.Detail(shelllocale.T("launcher-vault-code"), it.Username),
 			Keywords: "totp otp 2fa code verification authenticator " + strings.Join(it.URIs, " "), Icon: iconVerificationCode, Data: it,
 		})
 	}
@@ -97,7 +98,7 @@ func (v *VerificationCodes) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	title := i18n.T("launcher-action-copy-code")
+	title := shelllocale.T("launcher-action-copy-code")
 	return []Action{{Title: title, Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
 		if it.Reprompt {
 			return Push{Level: v.repromptLevel(it, title, "")}
@@ -110,7 +111,7 @@ func (v *VerificationCodes) Actions(e Entry) []Action {
 // protected item it is copied, message said over the field.
 func (v *VerificationCodes) repromptLevel(it vault.Item, title, message string) *Level {
 	return &Level{
-		Title: it.Name, Placeholder: i18n.T("launcher-vault-master-password"), Message: message, Mask: true, SubmitTitle: title,
+		Title: it.Name, Placeholder: shelllocale.T("launcher-vault-master-password"), Message: message, Mask: true, SubmitTitle: title,
 		Submit: func(ctx context.Context, password string) Outcome {
 			if password == "" {
 				return Stay{}
@@ -126,9 +127,9 @@ func (v *VerificationCodes) copyCode(ctx context.Context, it vault.Item, title, 
 	value, err := v.d.Vault.Field(ctx, it.ID, vault.FieldTOTP, password)
 	switch {
 	case errors.Is(err, vault.ErrWrongPassword):
-		return Replace{Level: v.repromptLevel(it, title, i18n.T("launcher-vault-wrong-password"))}
+		return Replace{Level: v.repromptLevel(it, title, shelllocale.T("launcher-vault-wrong-password"))}
 	case errors.Is(err, vault.ErrNoSuchItem):
-		return Failed{Summary: i18n.T("launcher-vault-item-gone", i18n.Str("item", it.Name)), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-vault-item-gone", i18n.Str("item", it.Name)), Err: err}
 	case err != nil:
 		return failed(title, err)
 	}
@@ -136,7 +137,7 @@ func (v *VerificationCodes) copyCode(ctx context.Context, it vault.Item, title, 
 	if _, err := v.d.Secrets.CopySecret(ctx, value.Text, left); err != nil {
 		return failed(title, err)
 	}
-	return Stay{Message: i18n.T("launcher-vault-code-copied", i18n.Int("seconds", int64(left/time.Second)))}
+	return Stay{Message: shelllocale.T("launcher-vault-code-copied", i18n.Int("seconds", int64(left/time.Second)))}
 }
 
 // PasswordGenerator offers the generator's presets from two typed
@@ -161,7 +162,7 @@ func (g *PasswordGenerator) Load(_ context.Context, publish func([]Entry)) {
 	for i, p := range presets {
 		id := "generator:" + p.Name
 		entries[i] = Entry{
-			ID: id, Learn: id, Title: i18n.T("launcher-generate-preset", i18n.Str("preset", p.Name)), Subtitle: p.Caption,
+			ID: id, Learn: id, Title: shelllocale.T("launcher-generate-preset", i18n.Str("preset", p.Name)), Subtitle: p.Caption,
 			Keywords: "generate password passphrase random new secret", Icon: launcher.IconName(p.Icon), Data: p,
 		}
 	}
@@ -174,7 +175,7 @@ func (g *PasswordGenerator) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	title := i18n.T("launcher-action-copy-generated")
+	title := shelllocale.T("launcher-action-copy-generated")
 	return []Action{{Title: title, Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
 		value, err := p.Generate()
 		if err != nil {
@@ -210,7 +211,7 @@ func (*BitwardenSend) Immediate() {}
 // Load implements Loader.
 func (*BitwardenSend) Load(_ context.Context, publish func([]Entry)) {
 	publish([]Entry{{
-		ID: "bitwarden-send", Learn: "bitwarden-send", Title: i18n.T("launcher-send-text"), Subtitle: i18n.T("launcher-send-text-subtitle"),
+		ID: "bitwarden-send", Learn: "bitwarden-send", Title: shelllocale.T("launcher-send-text"), Subtitle: shelllocale.T("launcher-send-text-subtitle"),
 		Keywords: "bitwarden send share text link secret", Icon: iconSend, Data: sendText{},
 	}})
 }
@@ -220,7 +221,7 @@ func (s *BitwardenSend) Actions(e Entry) []Action {
 	if _, ok := e.Data.(sendText); !ok {
 		return nil
 	}
-	title := i18n.T("launcher-send-text")
+	title := shelllocale.T("launcher-send-text")
 	return []Action{{Title: title, Icon: symbolic.Send, Run: func(context.Context) Outcome {
 		return Push{Level: s.textLevel("")}
 	}}}
@@ -239,12 +240,12 @@ func (s *BitwardenSend) PassQuery(_ context.Context, _ Entry, query string) Outc
 
 // textLevel asks for the text to send, starting with text.
 func (s *BitwardenSend) textLevel(text string) *Level {
-	title := i18n.T("launcher-send-text")
+	title := shelllocale.T("launcher-send-text")
 	return &Level{
-		Title: title, Placeholder: i18n.T("launcher-send-text-placeholder"), SubmitTitle: i18n.T("launcher-send-create"), Query: text,
+		Title: title, Placeholder: shelllocale.T("launcher-send-text-placeholder"), SubmitTitle: shelllocale.T("launcher-send-create"), Query: text,
 		Submit: func(ctx context.Context, text string) Outcome {
 			if strings.TrimSpace(text) == "" {
-				return Stay{Message: i18n.T("launcher-send-text-required")}
+				return Stay{Message: shelllocale.T("launcher-send-text-required")}
 			}
 			created, err := s.d.Vault.CreateTextSend(ctx, vault.NewTextSend{Name: sendName(text), Text: text, Deletion: s.d.Now().Add(s.d.SendLifetime)})
 			if err != nil {
@@ -261,7 +262,7 @@ type FileSend func(path string) Action
 // NewBitwardenFileSend builds a Bitwarden Send action for file rows.
 func NewBitwardenFileSend(d BitwardenDeps) FileSend {
 	return func(path string) Action {
-		title := i18n.T("launcher-send-file")
+		title := shelllocale.T("launcher-send-file")
 		return Action{Title: title, Icon: symbolic.Send, Run: func(ctx context.Context) Outcome {
 			fv, ok := d.Vault.(FileVault)
 			if !ok {

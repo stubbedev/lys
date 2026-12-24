@@ -17,7 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/glob"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -66,7 +66,7 @@ type kindNamer struct {
 // newKindNamer names types in the desktop locale's languages.
 func newKindNamer(db *mime.Database) kindNamer {
 	var langs []string
-	for _, l := range i18n.Shell().Languages() {
+	for _, l := range shelllocale.Desktop().Languages() {
 		langs = append(langs, l.String())
 	}
 	return kindNamer{db: db, langs: langs}
@@ -76,7 +76,7 @@ func newKindNamer(db *mime.Database) kindNamer {
 // image), else its extension upper cased (TAR), else File.
 func (k kindNamer) kind(e Entry) string {
 	if e.IsDir {
-		return i18n.T("file-chooser-kind-folder")
+		return shelllocale.T("file-chooser-kind-folder")
 	}
 	if t := k.db.TypeByName(e.Name()); t != mime.Unknown {
 		if c := k.db.CommentIn(t, k.langs); c != "" {
@@ -86,7 +86,7 @@ func (k kindNamer) kind(e Entry) string {
 	if ext := strings.TrimPrefix(filepath.Ext(e.Name()), "."); ext != "" {
 		return strings.ToUpper(ext)
 	}
-	return i18n.T("file-chooser-kind-file")
+	return shelllocale.T("file-chooser-kind-file")
 }
 
 // columns are what the Size and Kind columns read of an entry beyond
@@ -461,12 +461,12 @@ func FormatModified(t, now time.Time) string {
 		return ""
 	}
 	t = t.In(now.Location())
-	l := i18n.Shell()
+	l := shelllocale.Desktop()
 	switch days := daysBetween(t, now); {
 	case days == 0:
 		return l.Time(t)
 	case days == 1:
-		return i18n.T("file-chooser-modified-yesterday")
+		return shelllocale.T("file-chooser-modified-yesterday")
 	case days > 1 && days < 7:
 		return l.Weekday(t)
 	}
@@ -513,7 +513,7 @@ func UserPlaces(env xdg.Env, home string) ([]Place, error) {
 	if home == "" {
 		return nil, nil
 	}
-	places := []Place{{Label: i18n.T("file-chooser-place-home"), Path: home, Icon: symbolic.House}}
+	places := []Place{{Label: shelllocale.T("file-chooser-place-home"), Path: home, Icon: symbolic.House}}
 	var errs []error
 	for _, d := range userPlaceDirs {
 		path, ok, err := env.UserDir(d.dir)
@@ -626,7 +626,7 @@ func ListRecent(mounts *vfs.Mounts, path string, kinds Kinds) ([]Entry, error) {
 
 // OtherLocations is Computer (/) plus the places mounted at mounts.
 func OtherLocations(mounts []string) []Place {
-	locations := []Place{{Label: i18n.T("file-chooser-place-computer"), Path: "/", Icon: symbolic.HardDrive}}
+	locations := []Place{{Label: shelllocale.T("file-chooser-place-computer"), Path: "/", Icon: symbolic.HardDrive}}
 	for _, path := range mounts {
 		locations = append(locations, Place{Label: filepath.Base(path), Path: path, Icon: symbolic.USB})
 	}
@@ -650,9 +650,9 @@ const maxCrumbTail = 3
 func Crumbs(dir, home string) []Crumb {
 	switch dir {
 	case recentLocation:
-		return []Crumb{{i18n.T("file-chooser-place-recent"), recentLocation, true}}
+		return []Crumb{{shelllocale.T("file-chooser-place-recent"), recentLocation, true}}
 	case TrashLocation:
-		return []Crumb{{i18n.T("file-chooser-place-trash"), TrashLocation, true}}
+		return []Crumb{{shelllocale.T("file-chooser-place-trash"), TrashLocation, true}}
 	}
 	base, baseLabel := "/", "/"
 	rest := strings.TrimPrefix(dir, "/")
@@ -661,7 +661,7 @@ func Crumbs(dir, home string) []Crumb {
 		baseLabel = vfs.Base(base)
 		rest = strings.TrimPrefix(dir, base)
 	} else if home != "" && (dir == home || strings.HasPrefix(dir, strings.TrimSuffix(home, "/")+"/")) {
-		base, baseLabel = home, i18n.T("file-chooser-place-home")
+		base, baseLabel = home, shelllocale.T("file-chooser-place-home")
 		rest = strings.TrimPrefix(strings.TrimPrefix(dir, home), "/")
 	}
 	var names []string

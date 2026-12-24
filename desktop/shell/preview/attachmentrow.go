@@ -2,6 +2,7 @@ package preview
 
 import (
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -16,7 +17,7 @@ func NewAttachmentRow() *widget.Box {
 	th := widget.Current()
 	row := widget.NewBox(widget.Row, th.Spacing, th.Padding)
 	row.AddClass("preview-attachments")
-	row.SetAccessibleName(i18n.T("preview-attachments"))
+	row.SetAccessibleName(shelllocale.T("preview-attachments"))
 	row.SetVisible(false)
 	return row
 }
@@ -25,10 +26,10 @@ func NewAttachmentRow() *widget.Box {
 // bytes, in an attachment row: a button saying both in font, which
 // shows it on a click.
 func AttachmentButton(font render.Font, name string, size int64, show func()) *widget.Button {
-	label := name + " (" + i18n.Shell().ByteSize(uint64(max(size, 0))) + ")"
+	label := name + " (" + shelllocale.Desktop().ByteSize(uint64(max(size, 0))) + ")"
 	b := widget.NewButton(widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Caption, 1)}, label, 0), 0, 0)
 	b.AddClass(css.Flat, "preview-attachment")
-	b.SetAccessibleName(i18n.T("preview-attachment-show", i18n.Str("name", label)))
+	b.SetAccessibleName(shelllocale.T("preview-attachment-show", i18n.Str("name", label)))
 	b.OnClick = show
 	return b
 }

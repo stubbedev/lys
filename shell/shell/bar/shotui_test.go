@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -114,7 +114,7 @@ func TestDeletingAScreenshotFromItsThumbnailToastsAFailure(t *testing.T) {
 	gone := filepath.Join(dir, "gone.png")
 	u.discard(shotthumb.Shot{Path: gone})
 	waittest.Until(t, func() bool { return len(shown.list()) == 1 }, "the failed delete toasted")
-	want := i18n.T("screenshot-delete-failed")
+	want := shelllocale.T("screenshot-delete-failed")
 	if got := shown.list(); got[0] != want {
 		t.Errorf("toasted %q, want %q", got[0], want)
 	}
@@ -136,8 +136,8 @@ func TestCopyingAnEditedScreenshotToastsAFailure(t *testing.T) {
 	u.copyEdited(transfer.Content{}, nil)
 	u.copyEdited(transfer.Content{}, errors.New("png: invalid format"))
 	want := []string{
-		i18n.T("screenshot-copy-edited-failed"),
-		i18n.T("screenshot-copy-edited-failed"),
+		shelllocale.T("screenshot-copy-edited-failed"),
+		shelllocale.T("screenshot-copy-edited-failed"),
 	}
 	if got := shown.list(); copies != 2 || !slices.Equal(got, want) {
 		t.Errorf("%d copies, toasts %q; want two copies, the image that did not encode not offered, and %q", copies, got, want)
@@ -153,7 +153,7 @@ func TestOpeningFromAScreenshotToastsAFailure(t *testing.T) {
 	}
 	u.failedTo("screenshot-open-link-failed")(app.ErrPortalUnavailable)
 	u.failedTo("screenshot-open-folder-failed")(app.ErrPortalDenied)
-	want := []string{i18n.T("screenshot-open-link-failed"), i18n.T("screenshot-open-folder-failed")}
+	want := []string{shelllocale.T("screenshot-open-link-failed"), shelllocale.T("screenshot-open-folder-failed")}
 	if got := shown.list(); !slices.Equal(got, want) {
 		t.Errorf("toasted %q, want %q", got, want)
 	}

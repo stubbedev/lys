@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 )
@@ -21,10 +21,10 @@ const (
 func announceRecording(open func(target string), summary, path, icon string) {
 	go func() {
 		answer, err := desktopnotify.AskOnce(desktopnotify.Question{
-			AppName: i18n.T("notification-source-recorder"), Summary: summary, Body: path, Icon: icon,
+			AppName: shelllocale.T("notification-source-recorder"), Summary: summary, Body: path, Icon: icon,
 			Actions: []desktopnotify.Action{
-				{Key: notifymodel.DefaultActionID, Label: i18n.T("recorder-action-open")},
-				{Key: recordingOpenFolder, Label: i18n.T("recorder-action-open-folder")},
+				{Key: notifymodel.DefaultActionID, Label: shelllocale.T("recorder-action-open")},
+				{Key: recordingOpenFolder, Label: shelllocale.T("recorder-action-open-folder")},
 			},
 			Timeout: recordingNoticeWait,
 		})
@@ -60,7 +60,7 @@ func (s *shellStart) openRecording(target string) {
 	s.application.Invoke(func() {
 		s.application.OpenPath(target, func(err error) {
 			if err != nil {
-				toastFailure(s.ctx.Toast, "recorder", i18n.T("recorder-open-failed"), err)
+				toastFailure(s.ctx.Toast, "recorder", shelllocale.T("recorder-open-failed"), err)
 			}
 		})
 	})

@@ -15,7 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -515,7 +515,7 @@ func TestABurstPastNotifyMaxEndsInOneCountOnlyNotification(t *testing.T) {
 	if len(told) != 1 {
 		t.Fatalf("told %+v, want the one count-only notification without actions", told)
 	}
-	if rest := told[0]; rest.Summary != "Work" || rest.Body != i18n.T("mail-notification-arrived", i18n.Int("new", 9-(notifyMax-1)), i18n.Int("count", 2)) {
+	if rest := told[0]; rest.Summary != "Work" || rest.Body != shelllocale.T("mail-notification-arrived", i18n.Int("new", 9-(notifyMax-1)), i18n.Int("count", 2)) {
 		t.Errorf("count-only = %+v, want the account and how many more arrived", rest)
 	}
 }
@@ -586,7 +586,7 @@ func TestACountOnlyNotificationIsTranslatedWithItsPluralCategories(t *testing.T)
 		{"es", 2, 1_000_000, "2 mensajes nuevos (1000000 sin leer)"},
 	}
 	for _, c := range cases {
-		messages, err := i18n.Select(i18n.NewAssets(shelllocales.FS), []i18n.LangID{i18n.MustLangID(c.lang)})
+		messages, err := i18n.Select(shelllocale.Assets(), []i18n.LangID{i18n.MustLangID(c.lang)})
 		if err != nil {
 			t.Fatal(err)
 		}

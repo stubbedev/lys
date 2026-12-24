@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -19,7 +19,7 @@ func (hs *harness) viewMenu(t *testing.T, host *surfaceHost) []widget.MenuItem {
 		widget.SetSurfaceHost(hs.cfg.Root, host)
 	})
 	before := len(host.menus)
-	hs.click(t, i18n.T("file-chooser-nav-menu"))
+	hs.click(t, shelllocale.T("file-chooser-nav-menu"))
 	if len(host.menus) != before+1 {
 		t.Fatalf("the view menu button opened %d menus", len(host.menus)-before)
 	}
@@ -58,10 +58,10 @@ func TestTheViewMenuSetsTheView(t *testing.T) {
 	host := &surfaceHost{}
 	hs.open(t, openFiles)
 	items := hs.viewMenu(t, host)
-	list, grid := i18n.T("file-chooser-menu-list"), i18n.T("file-chooser-menu-grid")
-	name, size := i18n.T("file-chooser-column-name"), i18n.T("file-chooser-column-size")
-	asc, desc := i18n.T("file-chooser-menu-ascending"), i18n.T("file-chooser-menu-descending")
-	hidden := i18n.T("file-chooser-menu-hidden")
+	list, grid := shelllocale.T("file-chooser-menu-list"), shelllocale.T("file-chooser-menu-grid")
+	name, size := shelllocale.T("file-chooser-column-name"), shelllocale.T("file-chooser-column-size")
+	asc, desc := shelllocale.T("file-chooser-menu-ascending"), shelllocale.T("file-chooser-menu-descending")
+	hidden := shelllocale.T("file-chooser-menu-hidden")
 	if !item(t, items, list).Checked || item(t, items, grid).Checked || !item(t, items, name).Checked || !item(t, items, asc).Checked || item(t, items, hidden).Checked {
 		t.Fatalf("a fresh browse's menu reads list %v grid %v name %v ascending %v hidden %v, want a list by name ascending without hidden files",
 			item(t, items, list).Checked, item(t, items, grid).Checked, item(t, items, name).Checked, item(t, items, asc).Checked, item(t, items, hidden).Checked)
@@ -102,7 +102,7 @@ func TestTheViewMenuOffersTheSelectionWhereSeveralCanBe(t *testing.T) {
 	hs := newHarness(t, "")
 	host := &surfaceHost{}
 	hs.open(t, openFiles)
-	all, none, invert := i18n.T("file-chooser-menu-select-all"), i18n.T("file-chooser-menu-select-none"), i18n.T("file-chooser-menu-invert-selection")
+	all, none, invert := shelllocale.T("file-chooser-menu-select-all"), shelllocale.T("file-chooser-menu-select-none"), shelllocale.T("file-chooser-menu-invert-selection")
 	items := hs.viewMenu(t, host)
 	if item(t, items, none).Disabled != true || item(t, items, all).Disabled {
 		t.Errorf("with nothing selected Select None is disabled %v, Select All %v; want only Select None disabled", item(t, items, none).Disabled, item(t, items, all).Disabled)

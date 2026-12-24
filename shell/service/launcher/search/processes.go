@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/peercred"
@@ -247,7 +248,7 @@ func (p *Processes) Load(ctx context.Context, publish func([]Entry)) {
 		pid := strconv.Itoa(proc.pid)
 		entries[i] = Entry{
 			ID: "process:" + pid, Title: proc.name,
-			Subtitle: i18n.T("launcher-process-subtitle", i18n.Str("memory", i18n.Shell().ByteSize(proc.rss)), i18n.Str("pid", pid)),
+			Subtitle: shelllocale.T("launcher-process-subtitle", i18n.Str("memory", shelllocale.Desktop().ByteSize(proc.rss)), i18n.Str("pid", pid)),
 			Keywords: pid + " " + proc.cmdline, Icon: launcher.IconName(symbolic.Activity), Data: proc,
 		}
 	}
@@ -269,15 +270,15 @@ func (p *Processes) Actions(e Entry) []Action {
 		}})
 	}
 	return []Action{
-		signal(i18n.T("launcher-process-end", i18n.Str("name", proc.name)), unix.SIGTERM),
-		signal(i18n.T("launcher-process-force", i18n.Str("name", proc.name)), unix.SIGKILL),
+		signal(shelllocale.T("launcher-process-end", i18n.Str("name", proc.name)), unix.SIGTERM),
+		signal(shelllocale.T("launcher-process-force", i18n.Str("name", proc.name)), unix.SIGKILL),
 	}
 }
 
 // processesLevel lists what can be ended, the compositor found through
 // the socket getenv names.
 func processesLevel(getenv func(string) string) *Level {
-	return &Level{Title: i18n.T("launcher-picker-processes"), Placeholder: i18n.T("launcher-placeholder-filter"), Providers: []Provider{&Processes{
+	return &Level{Title: shelllocale.T("launcher-picker-processes"), Placeholder: shelllocale.T("launcher-placeholder-filter"), Providers: []Provider{&Processes{
 		root: kernfs.Proc,
 		compositor: func(ctx context.Context) (int, error) {
 			return waylandCompositorPid(ctx, getenv)

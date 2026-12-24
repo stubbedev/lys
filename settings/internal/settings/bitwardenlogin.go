@@ -3,7 +3,7 @@ package settings
 import (
 	"context"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/vaultlogin"
 	"github.com/stubbedev/lys/secrets/vault"
 	"github.com/stubbedev/lys/ui/widget"
@@ -32,43 +32,43 @@ func newVaultForm(a *vaultAccount) *vaultForm {
 	k := a.k
 	f := &vaultForm{Box: gapBox(widget.Column), a: a}
 	f.email = k.entry()
-	f.email.SetPlaceholder(i18n.T("dropdown-bitwarden-email-placeholder"))
-	f.email.SetAccessibleName(i18n.T("dropdown-bitwarden-email"))
-	f.password = secretEntry(k, i18n.T("dropdown-bitwarden-master-password"))
+	f.email.SetPlaceholder(shelllocale.T("dropdown-bitwarden-email-placeholder"))
+	f.email.SetAccessibleName(shelllocale.T("dropdown-bitwarden-email"))
+	f.password = secretEntry(k, shelllocale.T("dropdown-bitwarden-master-password"))
 	f.password.OnActivate = func(string) { f.signIn() }
 	f.login = gapBox(widget.Column)
 	f.login.Append(f.email, false)
 	f.login.Append(f.password, false)
 	f.login.Append(formButtons(
 		k.cancelButton(f.close),
-		k.primaryButton(i18n.T("dropdown-bitwarden-login"), f.signIn),
+		k.primaryButton(shelllocale.T("dropdown-bitwarden-login"), f.signIn),
 	), false)
 
 	f.codeTitle = wrapped(k.label(""))
 	f.codeDesc = k.note("")
 	f.codeIn = k.entry()
-	f.codeIn.SetPlaceholder(i18n.T("dropdown-bitwarden-code-placeholder"))
-	f.codeIn.SetAccessibleName(i18n.T("dropdown-bitwarden-code-placeholder"))
+	f.codeIn.SetPlaceholder(shelllocale.T("dropdown-bitwarden-code-placeholder"))
+	f.codeIn.SetAccessibleName(shelllocale.T("dropdown-bitwarden-code-placeholder"))
 	f.codeIn.OnActivate = func(string) { f.verify() }
-	f.sendEmail = k.secondaryButton(i18n.T("dropdown-bitwarden-send-code"), f.resend)
-	f.sendEmail.SetTooltip(i18n.T("dropdown-bitwarden-send-code-tooltip"))
+	f.sendEmail = k.secondaryButton(shelllocale.T("dropdown-bitwarden-send-code"), f.resend)
+	f.sendEmail.SetTooltip(shelllocale.T("dropdown-bitwarden-send-code-tooltip"))
 	f.code = gapBox(widget.Column)
 	f.code.Append(f.codeTitle, false)
 	f.code.Append(f.codeDesc, false)
 	f.code.Append(f.codeIn, false)
 	f.code.Append(formButtons(
 		f.sendEmail,
-		k.secondaryButton(i18n.T("dropdown-bitwarden-back"), f.openLogin),
-		k.primaryButton(i18n.T("dropdown-bitwarden-verify"), f.verify),
+		k.secondaryButton(shelllocale.T("dropdown-bitwarden-back"), f.openLogin),
+		k.primaryButton(shelllocale.T("dropdown-bitwarden-verify"), f.verify),
 	), false)
 
-	f.unlockPw = secretEntry(k, i18n.T("dropdown-bitwarden-master-password"))
+	f.unlockPw = secretEntry(k, shelllocale.T("dropdown-bitwarden-master-password"))
 	f.unlockPw.OnActivate = func(string) { f.open() }
 	f.unlock = gapBox(widget.Column)
 	f.unlock.Append(f.unlockPw, false)
 	f.unlock.Append(formButtons(
 		k.cancelButton(f.close),
-		k.primaryButton(i18n.T("dropdown-bitwarden-unlock"), f.open),
+		k.primaryButton(shelllocale.T("dropdown-bitwarden-unlock"), f.open),
 	), false)
 
 	f.Append(f.login, false)

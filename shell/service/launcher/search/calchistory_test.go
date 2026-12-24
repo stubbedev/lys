@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -50,7 +50,7 @@ func TestACopiedAnswerIsKeptInTheHistory(t *testing.T) {
 	if want := []Calculation{{Expression: "1200*3", Shown: "3,600", Value: "3600"}}; !slices.Equal(h.list, want) {
 		t.Errorf("history %+v, want %+v", h.list, want)
 	}
-	insert := c.Actions(row)[slices.Index(actionTitles(c.Actions(row)), i18n.T("launcher-action-type"))]
+	insert := c.Actions(row)[slices.Index(actionTitles(c.Actions(row)), shelllocale.T("launcher-action-type"))]
 	if o, ok := insert.Run(context.Background()).(Type); !ok || o.Text != "3,600" {
 		t.Errorf("Insert: %#v", o)
 	}
@@ -64,7 +64,7 @@ func TestContinueKeepsNothing(t *testing.T) {
 	c := historyCalculator(t, h)
 	row := c.Answer("2+2")[0]
 	actions := c.Actions(row)
-	cont := actions[slices.Index(actionTitles(actions), i18n.T("launcher-action-continue"))]
+	cont := actions[slices.Index(actionTitles(actions), shelllocale.T("launcher-action-continue"))]
 	if o, ok := cont.Run(context.Background()).(SetQuery); !ok || o.Text != "4" {
 		t.Errorf("continue: %#v", o)
 	}
@@ -140,7 +140,7 @@ func TestTheCalculatorHistoryListsAndReuses(t *testing.T) {
 	}
 	p := CalculationsLevel(h).Providers[0]
 	actions := p.Actions(row)
-	if got := actionTitles(actions); !slices.Equal(got, []string{i18n.T("launcher-action-copy"), i18n.T("launcher-action-use-in-calculation")}) {
+	if got := actionTitles(actions); !slices.Equal(got, []string{shelllocale.T("launcher-action-copy"), shelllocale.T("launcher-action-use-in-calculation")}) {
 		t.Fatalf("actions %q", got)
 	}
 	if o, ok := actions[1].Run(context.Background()).(RootQuery); !ok || o.Text != "42" {

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
@@ -34,7 +34,7 @@ func TestWindowPositionsListWhatTheCompositorOffersAndPlaceTheFocusedWindow(t *t
 	f := &fakePlacer{offers: []modes.WindowPosition{modes.PositionLeftHalf, modes.PositionLeftThird, modes.PositionNextDisplay, modes.WindowPosition(200)}}
 	p := NewWindowPositions(f)
 	rows := loaded(t, p)
-	want := []string{i18n.T("launcher-position-left-half"), i18n.T("launcher-position-left-third"), i18n.T("launcher-position-next-display")}
+	want := []string{shelllocale.T("launcher-position-left-half"), shelllocale.T("launcher-position-left-third"), shelllocale.T("launcher-position-next-display")}
 	if got := answerTitles(rows); !slices.Equal(got, want) {
 		t.Fatalf("rows %q, want %q and no row for a position it cannot name", got, want)
 	}
@@ -48,7 +48,7 @@ func TestWindowPositionsSayWhenNoWindowHasTheFocus(t *testing.T) {
 	f := &fakePlacer{offers: []modes.WindowPosition{modes.PositionCenter}, err: modes.ErrNoFocusedWindow}
 	p := NewWindowPositions(f)
 	o, ok := p.Actions(loaded(t, p)[0])[0].Run(context.Background()).(Failed)
-	if !ok || o.Summary != i18n.T("launcher-position-no-window") {
+	if !ok || o.Summary != shelllocale.T("launcher-position-no-window") {
 		t.Errorf("outcome %#v, want it said that no window has the focus", o)
 	}
 	f.err = errors.New("lys-wm: connection refused")

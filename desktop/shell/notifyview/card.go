@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -138,7 +138,7 @@ func NewCard(env Env, c Content, h Handlers) *Card {
 
 	appName := AppLabel(c.App)
 	if appName == "" {
-		appName = i18n.T("notification-popup-unknown-app")
+		appName = shelllocale.T("notification-popup-unknown-app")
 	}
 	k.Head = widget.NewItem(font, appName, "")
 	k.Head.SetSmall(true)
@@ -168,7 +168,7 @@ func NewCard(env Env, c Content, h Handlers) *Card {
 	}
 	k.Close = widget.NewButton(widget.NewThemeIcon(symbolic.Close, cardGlyphPx), 0, 0)
 	k.Close.AddClass("notification-popup-close", css.Ghost, css.Icon, css.Small)
-	k.Close.SetTooltip(i18n.T("notification-popup-close"))
+	k.Close.SetTooltip(shelllocale.T("notification-popup-close"))
 	k.Close.OnClick = h.Close
 	k.Head.AddAction(k.Close)
 	k.Root.Append(k.Head, false)
@@ -318,7 +318,7 @@ func (k *Card) replyEntry(r Reply) *widget.Entry {
 	e.AddClass("notification-popup-reply")
 	placeholder := r.Placeholder
 	if placeholder == "" {
-		placeholder = i18n.T("notification-popup-reply-placeholder")
+		placeholder = shelllocale.T("notification-popup-reply-placeholder")
 	}
 	e.SetPlaceholder(placeholder)
 	e.OnActivate = func(text string) {

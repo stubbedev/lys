@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -262,14 +263,14 @@ func (c *Chooser) build(r request) (nameRow, footer widget.Widget, replace *widg
 	row := filebrowser.Section(widget.Row, "file-chooser-name-row")
 	c.name = widget.NewEntry(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 	c.name.AddClass("file-chooser-name")
-	c.name.SetPlaceholder(i18n.T("file-chooser-placeholder-name"))
+	c.name.SetPlaceholder(shelllocale.T("file-chooser-placeholder-name"))
 	c.name.SetText(r.name)
 	c.name.OnActivate = func(string) { c.confirm() }
 	c.name.OnChanged = func(string) { c.b.ClearNotice() }
 	row.Append(c.name, true)
 	row.SetVisible(c.mode == ModeSave)
 
-	replace, _ = c.b.TextButton(i18n.T("file-chooser-button-replace"), "file-chooser-replace", css.DestructiveAction, c.confirm)
+	replace, _ = c.b.TextButton(shelllocale.T("file-chooser-button-replace"), "file-chooser-replace", css.DestructiveAction, c.confirm)
 
 	choiceRows, readChoices := widgets.ChoiceRows(font, r.choices, "file-chooser-choice")
 	c.readChoices = readChoices
@@ -288,7 +289,7 @@ func (c *Chooser) build(r request) (nameRow, footer widget.Widget, replace *widg
 		bar.Append(row, false)
 	}
 	bar.Append(widget.NewSpacer(0, 0), true)
-	cancel, _ := c.b.TextButton(i18n.T("file-chooser-button-cancel"), "file-chooser-cancel", css.Outline, func() { c.finish(nil) })
+	cancel, _ := c.b.TextButton(shelllocale.T("file-chooser-button-cancel"), "file-chooser-cancel", css.Outline, func() { c.finish(nil) })
 	accept := r.acceptLabel
 	if accept == "" {
 		accept = c.mode.confirmLabel()
@@ -555,11 +556,11 @@ func (c *Chooser) confirmSave() {
 			c.name.SetText("")
 			c.b.GoTo(path)
 		case check.noFolder:
-			c.b.Warn(i18n.T("file-chooser-save-no-folder", i18n.Str("folder", dir)))
+			c.b.Warn(shelllocale.T("file-chooser-save-no-folder", i18n.Str("folder", dir)))
 		case check.notWritable:
-			c.b.Warn(i18n.T("file-chooser-save-not-writable", i18n.Str("folder", dir)))
+			c.b.Warn(shelllocale.T("file-chooser-save-not-writable", i18n.Str("folder", dir)))
 		case check.exists && c.b.Asking() != path:
-			c.b.Ask(i18n.T("file-chooser-save-exists", i18n.Str("name", filepath.Base(path)), i18n.Str("folder", filepath.Base(dir))), path)
+			c.b.Ask(shelllocale.T("file-chooser-save-exists", i18n.Str("name", filepath.Base(path)), i18n.Str("folder", filepath.Base(dir))), path)
 		default:
 			c.finish([]string{fileuri.FromPath(path)})
 		}

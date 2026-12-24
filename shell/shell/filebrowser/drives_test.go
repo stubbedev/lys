@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/udisks"
@@ -92,7 +93,7 @@ func TestDrivesUnlockWithAPassphrase(t *testing.T) {
 		errText = hs.c.ui.unlock.err.Text()
 		open = hs.c.ui.unlock.box.Visible() && hs.c.ui.unlock.entry.Text() == ""
 	})
-	if errText != i18n.T("file-chooser-unlock-failed", i18n.Str("volume", "Vault")) || strings.Contains(errText, "Operation not permitted") || !open {
+	if errText != shelllocale.T("file-chooser-unlock-failed", i18n.Str("volume", "Vault")) || strings.Contains(errText, "Operation not permitted") || !open {
 		t.Errorf("a wrong passphrase: error %q, prompt open and emptied %v", errText, open)
 	}
 	if hs.c.Busy() || !hs.c.active {
@@ -117,7 +118,7 @@ func TestDrivesEject(t *testing.T) {
 	hs.open(t, openFile)
 	hs.waitButton(t, "STICK", true)
 	hs.click(t, "STICK")
-	eject := i18n.T("file-chooser-eject", i18n.Str("volume", "STICK"))
+	eject := shelllocale.T("file-chooser-eject", i18n.Str("volume", "STICK"))
 	hs.waitButton(t, eject, true)
 	u.Calls.Store(nil)
 	u.Busy.Store(true)

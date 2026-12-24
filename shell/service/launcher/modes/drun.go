@@ -9,7 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/shlex"
@@ -207,7 +207,7 @@ func (d *Drun) RowActions(index uint32) []launcher.RowAction {
 	if int(index) >= len(d.entries) {
 		return nil
 	}
-	return withForget(d.history, launcher.RowAction{Label: i18n.T("launcher-action-open"), Verb: launcher.ActivateDefault{}})
+	return withForget(d.history, launcher.RowAction{Label: shelllocale.T("launcher-action-open"), Verb: launcher.ActivateDefault{}})
 }
 
 // categoryAllowed is -drun-categories / -drun-exclude-categories.

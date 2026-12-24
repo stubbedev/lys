@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
@@ -187,12 +188,12 @@ func (p *netPrompts) notice(req secrets.Request) {
 	asking, withdraw := context.WithCancel(p.life)
 	p.withdraw = withdraw
 	key := p.pending
-	actions := []desktopnotify.Action{{Key: netPromptAnswer, Label: i18n.T("dropdown-network-notify-answer")}}
+	actions := []desktopnotify.Action{{Key: netPromptAnswer, Label: shelllocale.T("dropdown-network-notify-answer")}}
 	go func() {
 		defer withdraw()
 		answer, err := p.notifier.AskWhile(asking, desktopnotify.Question{
-			AppName: i18n.T("notification-source-network"), Summary: i18n.T("dropdown-network-secret-title"),
-			Body: i18n.T("dropdown-network-notify-body", i18n.Str("name", req.Name)), Icon: symbolic.Lock,
+			AppName: shelllocale.T("notification-source-network"), Summary: shelllocale.T("dropdown-network-secret-title"),
+			Body: shelllocale.T("dropdown-network-notify-body", i18n.Str("name", req.Name)), Icon: symbolic.Lock,
 			Actions: actions,
 		})
 		if err != nil {

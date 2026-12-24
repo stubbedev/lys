@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/settingslocale"
 )
 
 const aiBackendConfigYAML = `launcher:
@@ -156,7 +156,7 @@ func TestAIBackendHarnessKindDecodes(t *testing.T) {
 
 func TestAIBackendConfigSchemaDocumentsTheRegistry(t *testing.T) {
 	var doc map[string]any
-	if err := json.Unmarshal([]byte(GenerateSchema(i18n.EnglishSetting)), &doc); err != nil {
+	if err := json.Unmarshal([]byte(GenerateSchema(settingslocale.English)), &doc); err != nil {
 		t.Fatal(err)
 	}
 	defs := doc["$defs"].(map[string]any)

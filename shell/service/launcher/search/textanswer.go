@@ -3,7 +3,7 @@ package search
 import (
 	"context"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -26,8 +26,8 @@ func textActions(e Entry) []Action {
 		return nil
 	}
 	return []Action{
-		copyAction(i18n.T("launcher-action-copy"), d.text),
-		{Title: i18n.T("launcher-action-type"), Icon: symbolic.Keyboard, Run: func(context.Context) Outcome { return Type{Text: d.text} }},
+		copyAction(shelllocale.T("launcher-action-copy"), d.text),
+		{Title: shelllocale.T("launcher-action-type"), Icon: symbolic.Keyboard, Run: func(context.Context) Outcome { return Type{Text: d.text} }},
 	}
 }
 
@@ -36,7 +36,7 @@ type textRows struct{ entries []Entry }
 
 // textLevel is a level titled title listing entries, each a textResult.
 func textLevel(title string, entries []Entry) *Level {
-	return &Level{Title: title, Placeholder: i18n.T("launcher-placeholder-filter"), Providers: []Provider{&textRows{entries: entries}}}
+	return &Level{Title: title, Placeholder: shelllocale.T("launcher-placeholder-filter"), Providers: []Provider{&textRows{entries: entries}}}
 }
 
 func (*textRows) Spec() Spec { return Spec{Section: SectionNone} }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/desktopnotify"
@@ -102,12 +103,12 @@ func TestAShallowSleepThatDrainedTheBatteryIsToldOfOnce(t *testing.T) {
 	bad.Blockers, bad.Wake = []string{"USB2PLL_OFF_STS"}, sleep.Woken("PNP0C0D:00", "rtc0")
 	r.publish(t, []sleep.Report{old, bad})
 	got := waittest.For(t, r.n.sent, "the notification")
-	if got.summary != i18n.T("battery-sleep-drained") {
+	if got.summary != shelllocale.T("battery-sleep-drained") {
 		t.Errorf("summary %q", got.summary)
 	}
-	want := i18n.T("battery-sleep-drained-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0"), i18n.Str("percent", "40")) + "\n" +
-		i18n.T("battery-sleep-blocked", i18n.Str("sources", "USB2PLL_OFF_STS")) + "\n" +
-		i18n.T("battery-sleep-woken", i18n.Str("sources", "PNP0C0D:00, rtc0"))
+	want := shelllocale.T("battery-sleep-drained-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0"), i18n.Str("percent", "40")) + "\n" +
+		shelllocale.T("battery-sleep-blocked", i18n.Str("sources", "USB2PLL_OFF_STS")) + "\n" +
+		shelllocale.T("battery-sleep-woken", i18n.Str("sources", "PNP0C0D:00, rtc0"))
 	if got.body != want {
 		t.Errorf("body %q, want %q", got.body, want)
 	}
@@ -208,7 +209,7 @@ func TestAFailedHibernationsTwoReportsAreBothToldOfOnce(t *testing.T) {
 func TestASleepThePlatformNeverEnteredDeepInSaysSo(t *testing.T) {
 	r := night(0, sleep.Measured(0), sleep.Drew(1400))
 	_, body := sleepreport.Message(r)
-	want := i18n.T("battery-sleep-never-deep-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0"))
+	want := shelllocale.T("battery-sleep-never-deep-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0"))
 	if body != want {
 		t.Errorf("body %q, want %q: a platform that never entered a deep state was measured, not unmeasured", body, want)
 	}
@@ -217,11 +218,11 @@ func TestASleepThePlatformNeverEnteredDeepInSaysSo(t *testing.T) {
 func TestASleepOnAMachineWithNoIdleDriverSaysWhyItCouldNotGoDeep(t *testing.T) {
 	r := night(0, sleep.NoIdleDriver(), sleep.Drew(1400))
 	_, body := sleepreport.Message(r)
-	want := i18n.T("battery-sleep-no-idle-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0"))
+	want := shelllocale.T("battery-sleep-no-idle-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0"))
 	if body != want {
 		t.Errorf("body %q, want %q: a machine whose CPUs have no idle driver did not fail to go deep", body, want)
 	}
-	if body == i18n.T("battery-sleep-never-deep-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0")) {
+	if body == shelllocale.T("battery-sleep-never-deep-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0")) {
 		t.Error("a machine with no idle driver is reported as one that tried and failed")
 	}
 }
@@ -243,7 +244,7 @@ func TestASleepOnAMachineWithoutAnIdleDriverIsToldOf(t *testing.T) {
 func TestABlockerIsNamedOnlyWhenThePlatformCouldHaveGoneDeep(t *testing.T) {
 	triedAndFailed := night(0, sleep.NeverDeep("S0i2.0"), sleep.Drew(1400))
 	triedAndFailed.Blockers = []string{"XHCI_D3_STS", "PSF0"}
-	if _, body := sleepreport.Message(triedAndFailed); !strings.Contains(body, i18n.T("battery-sleep-blocked", i18n.Str("sources", "XHCI_D3_STS, PSF0"))) {
+	if _, body := sleepreport.Message(triedAndFailed); !strings.Contains(body, shelllocale.T("battery-sleep-blocked", i18n.Str("sources", "XHCI_D3_STS, PSF0"))) {
 		t.Errorf("a sleep that tried and failed reads %q, want the elements that kept it shallow", body)
 	}
 	for _, depth := range []sleep.Depth{sleep.NoIdleDriver(), sleep.Unmeasured()} {
@@ -261,8 +262,8 @@ func TestASleepThatHibernatedSaysHowLongBesideThePhaseJudged(t *testing.T) {
 	r.Woke = r.Slept.Add(time.Hour)
 	r.Hibernated = 160 * time.Minute
 	_, body := sleepreport.Message(r)
-	want := i18n.T("battery-sleep-drained-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "1.0"), i18n.Str("percent", "40")) + "\n" +
-		i18n.T("battery-sleep-hibernated", i18n.Str("hours", "2.7"))
+	want := shelllocale.T("battery-sleep-drained-body", i18n.Str("watts", "1.4"), i18n.Str("hours", "1.0"), i18n.Str("percent", "40")) + "\n" +
+		shelllocale.T("battery-sleep-hibernated", i18n.Str("hours", "2.7"))
 	if body != want {
 		t.Errorf("body %q, want %q: the s2idle hour judged, then the hibernation beside it", body, want)
 	}
@@ -270,7 +271,7 @@ func TestASleepThatHibernatedSaysHowLongBesideThePhaseJudged(t *testing.T) {
 		t.Errorf("body %q averages the hibernation into the phase judged", body)
 	}
 	fresh := night(1, sleep.Measured(0.4), sleep.Drew(1400))
-	if _, body := sleepreport.Message(fresh); strings.Contains(body, i18n.T("battery-sleep-hibernated", i18n.Str("hours", "0.0"))) {
+	if _, body := sleepreport.Message(fresh); strings.Contains(body, shelllocale.T("battery-sleep-hibernated", i18n.Str("hours", "0.0"))) {
 		t.Errorf("a sleep that did not hibernate reads %q", body)
 	}
 }
@@ -278,17 +279,17 @@ func TestASleepThatHibernatedSaysHowLongBesideThePhaseJudged(t *testing.T) {
 func TestAWakeNoSourceAccountsForIsToldOf(t *testing.T) {
 	named := night(0, sleep.Measured(0.4), sleep.Drew(1400))
 	named.Wake = sleep.Woken("PNP0C0D:00")
-	if _, body := sleepreport.Message(named); !strings.HasSuffix(body, i18n.T("battery-sleep-woken", i18n.Str("sources", "PNP0C0D:00"))) {
+	if _, body := sleepreport.Message(named); !strings.HasSuffix(body, shelllocale.T("battery-sleep-woken", i18n.Str("sources", "PNP0C0D:00"))) {
 		t.Errorf("a sleep the lid woke reads %q, want it to name the lid", body)
 	}
 	unaccounted := night(1, sleep.Measured(0), sleep.Drew(1400))
 	unaccounted.Wake = sleep.Unaccounted()
-	if _, body := sleepreport.Message(unaccounted); !strings.HasSuffix(body, i18n.T("battery-sleep-woken-unaccounted")) {
+	if _, body := sleepreport.Message(unaccounted); !strings.HasSuffix(body, shelllocale.T("battery-sleep-woken-unaccounted")) {
 		t.Errorf("a sleep no counted source woke reads %q, want it to say so", body)
 	}
 	unnamed := night(2, sleep.Measured(0.4), sleep.Drew(1400))
 	unnamed.Wake = sleep.Unnamed()
-	if _, body := sleepreport.Message(unnamed); body != i18n.T("battery-sleep-drained-body",
+	if _, body := sleepreport.Message(unnamed); body != shelllocale.T("battery-sleep-drained-body",
 		i18n.Str("watts", "1.4"), i18n.Str("hours", "8.0"), i18n.Str("percent", "40")) {
 		t.Errorf("a sleep no source names itself reads %q, want only its drain", body)
 	}
@@ -298,17 +299,17 @@ func TestManyBlockersAreBoundedAndCounted(t *testing.T) {
 	r := night(0, sleep.Measured(0.4), sleep.Drew(1400))
 	r.Blockers = []string{"XHCI_D3_STS", "USB3_PLL_OFF_STS", "CSE_PGD0_PG_STS", "AON3_OFF_STS", "PSF0"}
 	_, body := sleepreport.Message(r)
-	want := i18n.T("battery-sleep-blocked-more", i18n.Str("sources", "XHCI_D3_STS, USB3_PLL_OFF_STS, CSE_PGD0_PG_STS"), i18n.Int("count", 2))
+	want := shelllocale.T("battery-sleep-blocked-more", i18n.Str("sources", "XHCI_D3_STS, USB3_PLL_OFF_STS, CSE_PGD0_PG_STS"), i18n.Int("count", 2))
 	if !strings.HasSuffix(body, want) || strings.Contains(body, "AON3_OFF_STS") {
 		t.Errorf("body %q, want it to end with %q and name no blocker past the third", body, want)
 	}
 	r.Blockers = r.Blockers[:4]
-	singular := i18n.T("battery-sleep-blocked-more", i18n.Str("sources", "XHCI_D3_STS, USB3_PLL_OFF_STS, CSE_PGD0_PG_STS"), i18n.Int("count", 1))
+	singular := shelllocale.T("battery-sleep-blocked-more", i18n.Str("sources", "XHCI_D3_STS, USB3_PLL_OFF_STS, CSE_PGD0_PG_STS"), i18n.Int("count", 1))
 	if _, body := sleepreport.Message(r); !strings.HasSuffix(body, singular) || singular == want {
 		t.Errorf("one blocker left out reads %q, want its own plural %q", body, singular)
 	}
 	r.Blockers = r.Blockers[:3]
-	if _, body := sleepreport.Message(r); !strings.HasSuffix(body, i18n.T("battery-sleep-blocked", i18n.Str("sources", "XHCI_D3_STS, USB3_PLL_OFF_STS, CSE_PGD0_PG_STS"))) {
+	if _, body := sleepreport.Message(r); !strings.HasSuffix(body, shelllocale.T("battery-sleep-blocked", i18n.Str("sources", "XHCI_D3_STS, USB3_PLL_OFF_STS, CSE_PGD0_PG_STS"))) {
 		t.Errorf("three blockers read %q, want all named with no count", body)
 	}
 }
@@ -316,19 +317,19 @@ func TestManyBlockersAreBoundedAndCounted(t *testing.T) {
 func TestAnySleepIsDescribedAndOnlyADrainedOneTitledSo(t *testing.T) {
 	deep := night(0, sleep.Measured(0.95), sleep.Drew(90))
 	deep.Wake = sleep.Woken("PNP0C0D:00")
-	if got := sleepreport.Title(deep); got != i18n.T("battery-sleep-report") {
+	if got := sleepreport.Title(deep); got != shelllocale.T("battery-sleep-report") {
 		t.Errorf("a deep sleep is titled %q", got)
 	}
-	want := i18n.T("battery-sleep-slept-deep", i18n.Str("hours", "8.0"), i18n.Str("percent", "95")) + "\n" +
-		i18n.T("battery-sleep-woken", i18n.Str("sources", "PNP0C0D:00"))
+	want := shelllocale.T("battery-sleep-slept-deep", i18n.Str("hours", "8.0"), i18n.Str("percent", "95")) + "\n" +
+		shelllocale.T("battery-sleep-woken", i18n.Str("sources", "PNP0C0D:00"))
 	if got := sleepreport.Describe(deep); got != want {
 		t.Errorf("a deep sleep reads %q, want %q", got, want)
 	}
-	if got, want := sleepreport.Describe(night(1, sleep.Unmeasured(), sleep.Drain{})), i18n.T("battery-sleep-slept", i18n.Str("hours", "8.0")); got != want {
+	if got, want := sleepreport.Describe(night(1, sleep.Unmeasured(), sleep.Drain{})), shelllocale.T("battery-sleep-slept", i18n.Str("hours", "8.0")); got != want {
 		t.Errorf("an unmeasured sleep reads %q, want %q", got, want)
 	}
 	shallow := night(2, sleep.Measured(0.4), sleep.Drew(1400))
-	if got := sleepreport.Title(shallow); got != i18n.T("battery-sleep-drained") {
+	if got := sleepreport.Title(shallow); got != shelllocale.T("battery-sleep-drained") {
 		t.Errorf("a drained sleep is titled %q", got)
 	}
 	if summary, body := sleepreport.Message(shallow); summary != sleepreport.Title(shallow) || body != sleepreport.Describe(shallow) {

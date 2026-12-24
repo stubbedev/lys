@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/docrender"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	lysinter "github.com/stubbedev/lys/lib/inter"
@@ -286,7 +287,7 @@ func TestQuicklookScrollsALongTextFile(t *testing.T) {
 	for i, st := range f.d.Run(t, "wheel", 20, func(int) { f.v.code.ScrollBy(0, 1) }).Frames {
 		check("wheel", i, st)
 	}
-	more := i18n.T("preview-text-more", i18n.Str("size", ByteSize(TextBytes)))
+	more := shelllocale.T("preview-text-more", i18n.Str("size", ByteSize(TextBytes)))
 	for i := range 200 {
 		if shows(f.v, more) {
 			break
@@ -394,7 +395,7 @@ const firstFrameBudget = 4 << 20
 // counts work, never time.
 func TestQuicklookScrollsALongMarkdownFile(t *testing.T) {
 	dir := t.TempDir()
-	more := i18n.T("preview-text-more", i18n.Str("size", ByteSize(TextBytes)))
+	more := shelllocale.T("preview-text-more", i18n.Str("size", ByteSize(TextBytes)))
 	for name, data := range map[string][]byte{"long.md": longMarkdown(), "code.md": codeHeavyMarkdown()} {
 		f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[0], writeFile(t, filepath.Join(dir, name), data))
 		if got := f.v.Renderer(); got != Markdown {

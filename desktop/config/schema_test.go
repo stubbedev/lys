@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config/internal/schemadoc"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/settingslocale"
 )
 
 // TestSchemaDocsAreCurrent fails when schemadoc_gen.go is stale:
@@ -48,7 +48,7 @@ func TestPropertyOrder(t *testing.T) {
 // is written in without a formatter: two-space indentation, not the
 // compact form the writer builds it from.
 func TestGenerateSchemaIsIndented(t *testing.T) {
-	got := GenerateSchema(i18n.EnglishSetting)
+	got := GenerateSchema(settingslocale.English)
 	var compact, indented bytes.Buffer
 	if err := json.Compact(&compact, []byte(got)); err != nil {
 		t.Fatal(err)

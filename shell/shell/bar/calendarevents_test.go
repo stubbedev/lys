@@ -10,7 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
-	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/strftime"
@@ -94,11 +94,11 @@ func TestCalendarDropdownMarksDaysAndListsTheAgenda(t *testing.T) {
 	}
 
 	doOnLoopOf(v.ctx, func() { v.cal.Select(widget.Date{Year: 2027, Month: time.March, Day: 23}) })
-	if labels := treetest.Labels(v.agenda); len(labels) != 3 || labels[0] != i18n.T("dropdown-calendar-all-day") || labels[1] != "Offsite" {
+	if labels := treetest.Labels(v.agenda); len(labels) != 3 || labels[0] != shelllocale.T("dropdown-calendar-all-day") || labels[1] != "Offsite" {
 		t.Errorf("agenda for March 23 = %q, want the all-day offsite", labels)
 	}
 	doOnLoopOf(v.ctx, func() { v.cal.Select(widget.Date{Year: 2027, Month: time.March, Day: 11}) })
-	if labels := treetest.Labels(v.agenda); !slices.Equal(labels, []string{i18n.T("dropdown-calendar-no-events")}) {
+	if labels := treetest.Labels(v.agenda); !slices.Equal(labels, []string{shelllocale.T("dropdown-calendar-no-events")}) {
 		t.Errorf("agenda for an empty day = %q", labels)
 	}
 
@@ -174,7 +174,7 @@ func TestClockLabelShowsTheNextEvent(t *testing.T) {
 // clockNamesIn is barview.ClockNames in one of the shell's languages.
 func clockNamesIn(t *testing.T, lang string) strftime.Names {
 	t.Helper()
-	l, err := i18n.Select(i18n.NewAssets(shelllocales.FS), []i18n.LangID{i18n.MustLangID(lang)})
+	l, err := i18n.Select(shelllocale.Assets(), []i18n.LangID{i18n.MustLangID(lang)})
 	if err != nil {
 		t.Fatal(err)
 	}

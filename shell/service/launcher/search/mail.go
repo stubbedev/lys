@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
@@ -112,7 +113,7 @@ func Wait(ctx context.Context, d time.Duration) bool {
 // mailFailed is the footer's words for a failure of lys-mail's.
 func mailFailed(what string, err error) Outcome {
 	if errors.Is(err, mail.ErrMessageGone) {
-		return Failed{Summary: i18n.T("launcher-mail-gone"), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-mail-gone"), Err: err}
 	}
 	return failed(what, err)
 }
@@ -121,11 +122,11 @@ func mailFailed(what string, err error) Outcome {
 func MailFailure(err error) string {
 	switch {
 	case errors.Is(err, mail.ErrMessageGone):
-		return i18n.T("launcher-mail-gone")
+		return shelllocale.T("launcher-mail-gone")
 	case errors.Is(err, mail.ErrNoClient):
-		return i18n.T("launcher-mail-client-missing")
+		return shelllocale.T("launcher-mail-client-missing")
 	}
-	return i18n.T("launcher-mail-client-failed")
+	return shelllocale.T("launcher-mail-client-failed")
 }
 
 // logMail logs a failure of lys-mail's: not lys-mail being away, nor
@@ -203,7 +204,7 @@ type mailMessage struct {
 func (d mailMessage) has(f mailapi.Flag) bool { return slices.Contains(d.summary.Flags, f) }
 
 func (d mailMessage) subject() string {
-	return cmp.Or(d.summary.Subject, i18n.T("dropdown-mail-no-subject"))
+	return cmp.Or(d.summary.Subject, shelllocale.T("dropdown-mail-no-subject"))
 }
 
 // entry is message s's row: its subject over its sender, date and
@@ -212,20 +213,20 @@ func (d mailMessage) subject() string {
 func (p *messages) entry(s mailapi.Summary) Entry {
 	d := mailMessage{summary: s}
 	sender := cmp.Or(s.FromName, s.FromAddr)
-	at := i18n.Shell().Date(time.Unix(s.Date, 0).In(p.m.Zone))
+	at := shelllocale.Desktop().Date(time.Unix(s.Date, 0).In(p.m.Zone))
 	e := Entry{
 		ID: "mail:" + strconv.FormatInt(s.ID, 10), Title: d.subject(), Subtitle: i18n.Detail(sender, at, s.Account),
 		Keywords: s.FromAddr, Icon: iconMailRead, Data: d,
 		Preview: launcher.Preview{
 			File: p.previewFile(d), Message: &launcher.PreviewMessage{ID: s.ID, Subject: d.subject(), Read: d.has(mailapi.FlagSeen)}, Facts: []launcher.PreviewFact{
-				{Label: i18n.T("launcher-mail-from"), Value: mailto.Format([]mailapi.Address{{Name: s.FromName, Addr: s.FromAddr}})},
-				{Label: i18n.T("launcher-mail-date"), Value: i18n.Shell().DateTime(time.Unix(s.Date, 0).In(p.m.Zone))},
-				{Label: i18n.T("launcher-mail-account"), Value: s.Account},
+				{Label: shelllocale.T("launcher-mail-from"), Value: mailto.Format([]mailapi.Address{{Name: s.FromName, Addr: s.FromAddr}})},
+				{Label: shelllocale.T("launcher-mail-date"), Value: shelllocale.Desktop().DateTime(time.Unix(s.Date, 0).In(p.m.Zone))},
+				{Label: shelllocale.T("launcher-mail-account"), Value: s.Account},
 			},
 		},
 	}
 	if !d.has(mailapi.FlagSeen) {
-		e.Icon, e.Hint = iconMail, i18n.T("launcher-mail-unread")
+		e.Icon, e.Hint = iconMail, shelllocale.T("launcher-mail-unread")
 	}
 	return e
 }
@@ -259,22 +260,22 @@ func (p *messages) Actions(e Entry) []Action {
 	}
 	id := d.summary.ID
 	actions := make([]Action, 0, 10)
-	actions = append(actions, p.raised(i18n.T("mail-open"), symbolic.Open, id, func(ctx context.Context, token string) error {
+	actions = append(actions, p.raised(shelllocale.T("mail-open"), symbolic.Open, id, func(ctx context.Context, token string) error {
 		return p.m.Client.Open(ctx, id, token)
 	}))
 	for _, how := range mailapi.Answers {
-		actions = append(actions, p.raised(i18n.T(mailAnswerKeys[how]), mailActionIcons[how], id, func(ctx context.Context, token string) error {
+		actions = append(actions, p.raised(shelllocale.T(mailAnswerKeys[how]), mailActionIcons[how], id, func(ctx context.Context, token string) error {
 			return p.m.Client.Answer(ctx, how, id, token)
 		}))
 	}
 	actions = append(actions,
-		p.move(i18n.T("launcher-action-archive"), symbolic.Archive, "launcher-mail-archived", id, mailapi.RoleArchive),
-		p.move(i18n.T("launcher-action-trash"), symbolic.Delete, "launcher-mail-trashed", id, mailapi.RoleTrash),
+		p.move(shelllocale.T("launcher-action-archive"), symbolic.Archive, "launcher-mail-archived", id, mailapi.RoleArchive),
+		p.move(shelllocale.T("launcher-action-trash"), symbolic.Delete, "launcher-mail-trashed", id, mailapi.RoleTrash),
 		p.toggle(d, mailToggles[mailToggleRead]),
 		p.toggle(d, mailToggles[mailToggleFlag]),
-		Action{Title: i18n.T("launcher-action-attachments"), Icon: symbolic.Paperclip, Run: func(context.Context) Outcome {
+		Action{Title: shelllocale.T("launcher-action-attachments"), Icon: symbolic.Paperclip, Run: func(context.Context) Outcome {
 			return Push{Level: &Level{
-				Title: i18n.T("launcher-mail-attachments-title", i18n.Str("subject", d.subject())), Placeholder: i18n.T("launcher-placeholder-filter"),
+				Title: shelllocale.T("launcher-mail-attachments-title", i18n.Str("subject", d.subject())), Placeholder: shelllocale.T("launcher-placeholder-filter"),
 				Providers: []Provider{&mailAttachments{m: p.m, env: p.env, message: d}},
 			}}
 		}},
@@ -302,7 +303,7 @@ func (p *messages) move(title, icon, done string, id int64, role mailapi.Role) A
 		if err != nil {
 			return mailFailed(title, err)
 		}
-		p.m.Toast(i18n.T(done), p.undo(title, func(ctx context.Context) error { return p.m.Store.Restore(ctx, moved) }))
+		p.m.Toast(shelllocale.T(done), p.undo(title, func(ctx context.Context) error { return p.m.Store.Restore(ctx, moved) }))
 		return Reload{}
 	}}
 }
@@ -313,7 +314,7 @@ func (p *messages) undo(title string, undo func(ctx context.Context) error) func
 		go func() {
 			if _, err := call(context.Background(), func(ctx context.Context) (struct{}, error) { return struct{}{}, undo(ctx) }); err != nil {
 				log.Printf("launcher: mail: undo %s: %v", title, err)
-				p.m.Toast(i18n.T("launcher-failed", i18n.Str("what", title)), nil)
+				p.m.Toast(shelllocale.T("launcher-failed", i18n.Str("what", title)), nil)
 			}
 		}()
 	}
@@ -349,9 +350,9 @@ var mailToggles = [...]mailToggle{
 // toggle flips t on d's message and offers to flip it back.
 func (p *messages) toggle(d mailMessage, t mailToggle) Action {
 	on := !d.has(t.flag)
-	title, icon, done := i18n.T(t.set), t.setIcon, i18n.T(t.setDone)
+	title, icon, done := shelllocale.T(t.set), t.setIcon, shelllocale.T(t.setDone)
 	if !on {
-		title, icon, done = i18n.T(t.unset), t.unIcon, i18n.T(t.unDone)
+		title, icon, done = shelllocale.T(t.unset), t.unIcon, shelllocale.T(t.unDone)
 	}
 	change, ids := t.change(p.m.Store), []int64{d.summary.ID}
 	return Action{Title: title, Icon: icon, Run: func(ctx context.Context) Outcome {
@@ -387,7 +388,7 @@ func (a *mailAttachments) Load(ctx context.Context, publish func([]Entry)) {
 			log.Printf("launcher: mail: %v", err)
 			continue
 		}
-		size := i18n.Shell().ByteSize(uint64(max(at.Size, 0)))
+		size := shelllocale.Desktop().ByteSize(uint64(max(at.Size, 0)))
 		entries = append(entries, Entry{
 			ID: "attachment:" + at.Part, Title: cmp.Or(at.Name, at.Part), Subtitle: size, Icon: iconAttachment,
 			Preview: launcher.Preview{Path: path}, Data: path,
@@ -401,8 +402,8 @@ func (a *mailAttachments) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	return []Action{{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
-		return a.env.open(i18n.T("launcher-action-open"), path)
+	return []Action{{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
+		return a.env.open(shelllocale.T("launcher-action-open"), path)
 	}}}
 }
 
@@ -433,8 +434,8 @@ func (c *MailCommands) Load(ctx context.Context, publish func([]Entry)) {
 	}
 	c.ready.Store(true)
 	publish([]Entry{
-		{ID: "mail:unread", Learn: "mail:unread", Title: i18n.T("launcher-picker-unread-mail"), Keywords: "mail inbox new messages email", Icon: iconMail, Data: mailCommandUnread},
-		{ID: "mail:compose", Learn: "mail:compose", Title: i18n.T("launcher-mail-compose"), Keywords: "mail email write new message send", Icon: iconCompose, Data: mailCommandCompose},
+		{ID: "mail:unread", Learn: "mail:unread", Title: shelllocale.T("launcher-picker-unread-mail"), Keywords: "mail inbox new messages email", Icon: iconMail, Data: mailCommandUnread},
+		{ID: "mail:compose", Learn: "mail:compose", Title: shelllocale.T("launcher-mail-compose"), Keywords: "mail email write new message send", Icon: iconCompose, Data: mailCommandCompose},
 	})
 }
 
@@ -471,7 +472,7 @@ func writeTo(query string) []Entry {
 		return nil
 	}
 	return []Entry{{
-		ID: "mail:write", Title: i18n.T("launcher-mail-write-to", i18n.Str("address", strings.Join(to, ", "))),
+		ID: "mail:write", Title: shelllocale.T("launcher-mail-write-to", i18n.Str("address", strings.Join(to, ", "))),
 		Icon: iconCompose, Data: mailWrite{to: to},
 	}}
 }
@@ -505,9 +506,9 @@ func (c *MailCommands) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case mailCommand:
 		if d == mailCommandUnread {
-			return []Action{{Title: i18n.T("launcher-action-open"), Icon: symbolic.Mail, Run: func(context.Context) Outcome {
+			return []Action{{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.Mail, Run: func(context.Context) Outcome {
 				return Push{Level: &Level{
-					Title: i18n.T("launcher-picker-unread-mail"), Placeholder: i18n.T("launcher-placeholder-filter"),
+					Title: shelllocale.T("launcher-picker-unread-mail"), Placeholder: shelllocale.T("launcher-placeholder-filter"),
 					Providers: []Provider{unreadMail{&messages{m: c.m, env: c.env}}},
 				}}
 			}}}
@@ -523,10 +524,10 @@ func (c *MailCommands) Actions(e Entry) []Action {
 // typed address, and the store's addresses the query begins, those
 // written to most first. Enter on the typed text writes to it.
 func (c *MailCommands) recipients() Action {
-	title := i18n.T("launcher-mail-compose")
+	title := shelllocale.T("launcher-mail-compose")
 	return Action{Title: title, Icon: symbolic.Send, Run: func(context.Context) Outcome {
 		return Push{Level: &Level{
-			Title: title, Placeholder: i18n.T("launcher-placeholder-recipient"),
+			Title: title, Placeholder: shelllocale.T("launcher-placeholder-recipient"),
 			Providers:   []Provider{newMessage{c: c}, &recipientSearch{c: c}},
 			SubmitTitle: title,
 			Submit: func(ctx context.Context, text string) Outcome {
@@ -547,7 +548,7 @@ func (newMessage) Immediate() {}
 func (newMessage) Whole() {}
 
 func (newMessage) Load(_ context.Context, publish func([]Entry)) {
-	publish([]Entry{{ID: "mail:new", Title: i18n.T("launcher-mail-new-message"), Icon: iconCompose, Data: mailWrite{}}})
+	publish([]Entry{{ID: "mail:new", Title: shelllocale.T("launcher-mail-new-message"), Icon: iconCompose, Data: mailWrite{}}})
 }
 
 func (p newMessage) Actions(e Entry) []Action { return p.c.Actions(e) }
@@ -593,7 +594,7 @@ func (p *recipientSearch) Actions(e Entry) []Action { return p.c.Actions(e) }
 // compose closes the panel and opens a new message in lys-mail-client to
 // the addresses.
 func (c *MailCommands) compose(to []string) Action {
-	return composeAction(c.m, i18n.T("launcher-mail-compose"), mail.NewMessage{To: to})
+	return composeAction(c.m, shelllocale.T("launcher-mail-compose"), mail.NewMessage{To: to})
 }
 
 // composeAction closes the panel and opens msg in lys-mail-client.
@@ -612,6 +613,6 @@ type SendByMail func(paths []string) Action
 // NewSendByMail is m's Send by Mail.
 func NewSendByMail(m Mail) SendByMail {
 	return func(paths []string) Action {
-		return composeAction(m, i18n.T("launcher-action-send-by-mail"), mail.NewMessage{Paths: paths})
+		return composeAction(m, shelllocale.T("launcher-action-send-by-mail"), mail.NewMessage{Paths: paths})
 	}
 }

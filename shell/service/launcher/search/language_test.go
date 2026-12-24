@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/dictionary"
 	"github.com/stubbedev/lys/shell/service/translate"
 )
@@ -49,10 +50,10 @@ func TestSpellSuggestsCorrectionsAndEnterCopiesOne(t *testing.T) {
 		t.Errorf("Enter gave %#v", o)
 	}
 	right := queried(p, "spell receive")
-	if len(right) != 1 || right[0].Subtitle != i18n.T("launcher-spell-right", i18n.Str("dictionary", "en_US")) {
+	if len(right) != 1 || right[0].Subtitle != shelllocale.T("launcher-spell-right", i18n.Str("dictionary", "en_US")) {
 		t.Errorf("a word spelled right showed %+v", right)
 	}
-	if none := queried(p, "spell qzxv"); len(none) != 1 || none[0].Subtitle != i18n.T("launcher-spell-unknown") || p.Actions(none[0]) != nil {
+	if none := queried(p, "spell qzxv"); len(none) != 1 || none[0].Subtitle != shelllocale.T("launcher-spell-unknown") || p.Actions(none[0]) != nil {
 		t.Errorf("a word with no correction showed %+v", none)
 	}
 }

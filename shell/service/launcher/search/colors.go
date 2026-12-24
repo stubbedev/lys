@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -79,13 +80,13 @@ func (c *Colors) Answer(query string) []Entry {
 // and its contrast on the theme's background.
 func (c *Colors) preview(p colorformat.Parsed) launcher.Preview {
 	swatch := p.Color
-	facts := []launcher.PreviewFact{{Label: i18n.T("launcher-color-hex"), Value: swatch.Hex()}}
+	facts := []launcher.PreviewFact{{Label: shelllocale.T("launcher-color-hex"), Value: swatch.Hex()}}
 	if !p.InGamut {
-		facts = append(facts, launcher.PreviewFact{Label: i18n.T("launcher-color-gamut"), Value: i18n.T("launcher-color-clipped")})
+		facts = append(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-color-gamut"), Value: shelllocale.T("launcher-color-clipped")})
 	}
 	if c.background != nil {
 		if bg, ok := c.background(); ok {
-			facts = append(facts, launcher.PreviewFact{Label: i18n.T("launcher-color-contrast"), Value: contrastText(swatch.Contrast(bg))})
+			facts = append(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-color-contrast"), Value: contrastText(swatch.Contrast(bg))})
 		}
 	}
 	return launcher.Preview{
@@ -109,7 +110,7 @@ func contrastText(ratio float64) string {
 	case ratio >= contrastAALarge:
 		level = "launcher-color-contrast-aa-large"
 	}
-	return i18n.T(level, i18n.Str("ratio", strconv.FormatFloat(ratio, 'f', 2, 64)))
+	return shelllocale.T(level, i18n.Str("ratio", strconv.FormatFloat(ratio, 'f', 2, 64)))
 }
 
 // Actions implements Provider.

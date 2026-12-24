@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/colorformat"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/desktopnotify"
@@ -42,8 +42,8 @@ func (desktopNotifier) Remind(summary, body string, snooze func()) {
 		answer, err := desktopnotify.AskOnce(desktopnotify.Question{
 			Notice: timerNotice(summary, body),
 			Actions: []desktopnotify.Action{
-				{Key: reminderDone, Label: i18n.T("timers-action-done")},
-				{Key: reminderSnooze, Label: i18n.T("timers-action-snooze")},
+				{Key: reminderDone, Label: shelllocale.T("timers-action-done")},
+				{Key: reminderSnooze, Label: shelllocale.T("timers-action-snooze")},
 			},
 			Timeout: reminderNoticeWait,
 		})

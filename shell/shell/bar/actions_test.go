@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -197,7 +198,7 @@ func TestARefusedBuiltinIsToasted(t *testing.T) {
 	r := powerRunner{session: sessionctl.Session{System: sessionctl.On(fake.Bus.Conn(t)), WM: wmclient.New("")}, sleep: func() config.SleepAction { return config.SleepActionSuspend }, invoke: func(fn func()) { fn() }, toast: func(label, icon string) { toasts <- [2]string{label, icon} }}
 	r.run(powermenu.Reboot, config.BuiltinPowerCommand(config.PowerBuiltinReboot))
 	got := waittest.For(t, toasts, "the refused reboot's toast")
-	if want := [2]string{i18n.T("launcher-failed", i18n.Str("what", powermenu.Reboot.Label())), powermenu.Reboot.Icon()}; got != want {
+	if want := [2]string{shelllocale.T("launcher-failed", i18n.Str("what", powermenu.Reboot.Label())), powermenu.Reboot.Icon()}; got != want {
 		t.Errorf("toasted %q, want %q", got, want)
 	}
 	if got := fake.Events.Load(); len(got) != 0 {

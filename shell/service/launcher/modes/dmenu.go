@@ -3,7 +3,7 @@ package modes
 import (
 	"context"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -143,5 +143,5 @@ func (d *Dmenu) RowActions(index uint32) []launcher.RowAction {
 
 // chooseRow hands a row back to whoever asked to choose one.
 func chooseRow() launcher.RowAction {
-	return launcher.RowAction{Label: i18n.T("launcher-action-choose"), Verb: launcher.ActivateDefault{}}
+	return launcher.RowAction{Label: shelllocale.T("launcher-action-choose"), Verb: launcher.ActivateDefault{}}
 }

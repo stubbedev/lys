@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -50,11 +51,11 @@ const (
 func (p paper) label() string {
 	switch p.gtk {
 	case paperLetter:
-		return i18n.T("print-paper-letter")
+		return shelllocale.T("print-paper-letter")
 	case paperLegal:
-		return i18n.T("print-paper-legal")
+		return shelllocale.T("print-paper-legal")
 	case paperExecutive:
-		return i18n.T("print-paper-executive")
+		return shelllocale.T("print-paper-executive")
 	}
 	_, size, _ := strings.Cut(p.gtk, "_")
 	return capitalized(cmp.Or(size, p.gtk))
@@ -176,15 +177,15 @@ var keywordMessages = []struct{ keyword, message string }{
 // printer's own choice, "", is automatic.
 func keywordLabel(k string) string {
 	if k == "" {
-		return i18n.T("print-automatic")
+		return shelllocale.T("print-automatic")
 	}
 	for _, m := range keywordMessages {
 		if m.keyword == k {
-			return i18n.T(m.message)
+			return shelllocale.T(m.message)
 		}
 	}
 	if number, ok := strings.CutPrefix(k, "tray-"); ok {
-		return i18n.T("print-keyword-tray", i18n.Str("number", number))
+		return shelllocale.T("print-keyword-tray", i18n.Str("number", number))
 	}
 	return capitalized(strings.ReplaceAll(k, "-", " "))
 }
@@ -676,17 +677,17 @@ func initialForm(r printipc.PrepareRequest, c capabilities) form {
 func printerStatus(p ipp.Printer) string {
 	switch reasons := reasonsText(p.StateReasons); {
 	case p.State == ipp.StateStopped && reasons != "":
-		return i18n.Detail(i18n.T("print-state-paused"), reasons)
+		return i18n.Detail(shelllocale.T("print-state-paused"), reasons)
 	case p.State == ipp.StateStopped:
-		return i18n.T("print-state-paused")
+		return shelllocale.T("print-state-paused")
 	case !p.Accepting:
-		return i18n.T("print-state-not-accepting")
+		return shelllocale.T("print-state-not-accepting")
 	case reasons != "":
 		return reasons
 	case p.StateMessage != "":
 		return p.StateMessage
 	}
-	return i18n.T("print-state-ready")
+	return shelllocale.T("print-state-ready")
 }
 
 // reasonMessages are the messages of the printer-state-reasons
@@ -724,7 +725,7 @@ func reasonsText(reasons []string) string {
 	var words []string
 	for _, m := range reasonMessages {
 		if present[m.keyword] {
-			words = append(words, i18n.T(m.message))
+			words = append(words, shelllocale.T(m.message))
 		}
 	}
 	return strings.Join(words, ", ")
@@ -738,13 +739,13 @@ func lowSupplies(markers []ipp.Marker) string {
 	var low []string
 	for _, m := range markers {
 		if m.Level >= 0 && m.Level <= lowSupply {
-			low = append(low, i18n.T("print-supply-level", i18n.Str("name", m.Name), i18n.Int("percent", int64(m.Level))))
+			low = append(low, shelllocale.T("print-supply-level", i18n.Str("name", m.Name), i18n.Int("percent", int64(m.Level))))
 		}
 	}
 	if len(low) == 0 {
 		return ""
 	}
-	return i18n.T("print-supplies-low", i18n.Str("supplies", strings.Join(low, ", ")))
+	return shelllocale.T("print-supplies-low", i18n.Str("supplies", strings.Join(low, ", ")))
 }
 
 // printerDetail is the row's muted line: location · status · the

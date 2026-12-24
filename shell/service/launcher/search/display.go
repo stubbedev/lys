@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/shell/service/brightnessipc"
@@ -127,12 +128,12 @@ func (b *BrightnessAnswer) Query(ctx context.Context, query string, publish func
 		return
 	}
 	if percent, ok := typedPercent(arg); ok {
-		title := i18n.T("launcher-brightness-set", i18n.Int("percent", int64(percent)))
-		publish([]Entry{{ID: "brightness:set", Title: title, Subtitle: i18n.T("launcher-brightness-focused"), Icon: iconBrightness, Data: brightnessTarget{percent: percent}}})
+		title := shelllocale.T("launcher-brightness-set", i18n.Int("percent", int64(percent)))
+		publish([]Entry{{ID: "brightness:set", Title: title, Subtitle: shelllocale.T("launcher-brightness-focused"), Icon: iconBrightness, Data: brightnessTarget{percent: percent}}})
 		return
 	}
 	if _, digits := typedUint(strings.TrimSuffix(arg, "%")); digits {
-		says := i18n.T("launcher-brightness-range")
+		says := shelllocale.T("launcher-brightness-range")
 		publish([]Entry{{ID: "brightness:range", Title: says, Icon: iconBrightness, Data: rangeNote{says: says}}})
 	}
 }
@@ -141,7 +142,7 @@ func (b *BrightnessAnswer) Query(ctx context.Context, query string, publish func
 func (b *BrightnessAnswer) levelEntry(level brightnessipc.Level) Entry {
 	output := level.Output
 	return Entry{
-		ID: "brightness:" + output, Title: i18n.T("launcher-brightness-level", i18n.Int("percent", int64(math.Round(level.Percent)))),
+		ID: "brightness:" + output, Title: shelllocale.T("launcher-brightness-level", i18n.Int("percent", int64(math.Round(level.Percent)))),
 		Subtitle: output, Icon: iconBrightness, Data: brightnessLevel{output: output},
 		Preview: launcher.Preview{Level: &launcher.PreviewLevel{Percent: level.Percent, Set: func(ctx context.Context, percent float64) error {
 			c, err := brightnessipc.Absolute(math.Round(percent))
@@ -170,11 +171,11 @@ func (b *BrightnessAnswer) Actions(e Entry) []Action {
 		}}}
 	case brightnessLevel:
 		step := func(titleKey, icon string, delta int32) Action {
-			title := i18n.T(titleKey)
+			title := shelllocale.T(titleKey)
 			return Action{Title: title, Icon: icon, Run: func(ctx context.Context) Outcome {
 				_, err := b.control.Set(ctx, d.output, brightnessipc.Relative(delta))
 				if errors.Is(err, dbusx.ErrNotFound) || errors.Is(err, dbusx.ErrUnavailable) {
-					return Failed{Summary: i18n.T("launcher-brightness-gone", i18n.Str("output", d.output)), Err: err}
+					return Failed{Summary: shelllocale.T("launcher-brightness-gone", i18n.Str("output", d.output)), Err: err}
 				}
 				if err != nil {
 					return failed(title, err)
@@ -229,7 +230,7 @@ func keyboardSteps(top uint32) []uint32 {
 func keyboardLevelName(raw, top uint32) string {
 	switch {
 	case raw == 0:
-		return i18n.T("launcher-keyboard-backlight-off")
+		return shelllocale.T("launcher-keyboard-backlight-off")
 	case top <= maxKeyboardSteps:
 		return strconv.FormatUint(uint64(raw), 10)
 	}
@@ -254,14 +255,14 @@ func (k *KeyboardBacklightLevels) Load(ctx context.Context, publish func([]Entry
 		for _, raw := range keyboardSteps(lv.Max) {
 			e := Entry{
 				ID: "keyboard-backlight:" + lv.Name + ":" + strconv.FormatUint(uint64(raw), 10), Learn: "keyboard-backlight",
-				Title: i18n.T("launcher-keyboard-backlight", i18n.Str("level", keyboardLevelName(raw, lv.Max))), Icon: iconKeyboardBacklight,
+				Title: shelllocale.T("launcher-keyboard-backlight", i18n.Str("level", keyboardLevelName(raw, lv.Max))), Icon: iconKeyboardBacklight,
 				Keywords: "keyboard backlight light keys kbd", Data: keyboardLevel{name: lv.Name, raw: raw},
 			}
 			if len(levels) > 1 {
 				e.Subtitle = lv.Name
 			}
 			if raw == lv.Raw {
-				e.Hint = i18n.T("launcher-current")
+				e.Hint = shelllocale.T("launcher-current")
 			}
 			entries = append(entries, e)
 		}
@@ -279,7 +280,7 @@ func (k *KeyboardBacklightLevels) Actions(e Entry) []Action {
 	return []Action{{Title: e.Title, Icon: symbolic.Keyboard, Run: func(ctx context.Context) Outcome {
 		err := k.keyboard.Set(ctx, d.name, d.raw)
 		if errors.Is(err, kbdlight.ErrNoBacklight) {
-			return Failed{Summary: i18n.T("launcher-keyboard-backlight-gone"), Err: err}
+			return Failed{Summary: shelllocale.T("launcher-keyboard-backlight-gone"), Err: err}
 		}
 		if err != nil {
 			return failed(e.Title, err)
@@ -349,8 +350,8 @@ func (n *NightLightRows) Load(ctx context.Context, publish func([]Entry)) {
 		titleKey, icon = "launcher-nightlight-off", iconBrightness
 	}
 	publish([]Entry{{
-		ID: "nightlight", Learn: "nightlight", Title: i18n.T(titleKey), Icon: icon,
-		Subtitle: i18n.T("launcher-nightlight-temperature", i18n.Int("kelvin", int64(st.Kelvin))),
+		ID: "nightlight", Learn: "nightlight", Title: shelllocale.T(titleKey), Icon: icon,
+		Subtitle: shelllocale.T("launcher-nightlight-temperature", i18n.Int("kelvin", int64(st.Kelvin))),
 		Keywords: "night light nightlight blue light filter warm screen color temperature", Data: nightLightSwitch{on: !st.On},
 	}})
 }
@@ -379,11 +380,11 @@ func (n *NightLightRows) Answer(query string) []Entry {
 		return nil
 	}
 	if nightlightipc.CheckTemp(kelvin) != nil {
-		says := i18n.T("launcher-nightlight-range", i18n.Int("lowest", nightlightipc.MinTemp), i18n.Int("highest", nightlightipc.MaxTemp))
+		says := shelllocale.T("launcher-nightlight-range", i18n.Int("lowest", nightlightipc.MinTemp), i18n.Int("highest", nightlightipc.MaxTemp))
 		return []Entry{{ID: "nightlight:range", Title: says, Icon: iconNightLight, Data: rangeNote{says: says}}}
 	}
 	return []Entry{{
-		ID: "nightlight:kelvin", Title: i18n.T("launcher-nightlight-set", i18n.Int("kelvin", int64(kelvin))), Icon: iconNightLight,
+		ID: "nightlight:kelvin", Title: shelllocale.T("launcher-nightlight-set", i18n.Int("kelvin", int64(kelvin))), Icon: iconNightLight,
 		Data: nightLightKelvin{kelvin: kelvin},
 	}}
 }
@@ -419,7 +420,7 @@ func (n *NightLightRows) Actions(e Entry) []Action {
 			return failed(e.Title, err)
 		}
 		if !running {
-			return Failed{Summary: i18n.T("launcher-nightlight-gone"), Err: errNightLightGone}
+			return Failed{Summary: shelllocale.T("launcher-nightlight-gone"), Err: errNightLightGone}
 		}
 		if err := do(ctx, st); err != nil {
 			return failed(e.Title, err)

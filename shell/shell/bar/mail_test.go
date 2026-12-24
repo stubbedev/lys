@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -312,7 +312,7 @@ func TestMailDropdownWithoutAccountsSaysSo(t *testing.T) {
 	if v.pages.Visible() != "empty" || len(mailRows(v)) != 0 {
 		t.Fatalf("no accounts: page %q, %d rows, want the empty page", v.pages.Visible(), len(mailRows(v)))
 	}
-	if got := itemText(v.pages, "title"); got != i18n.T("dropdown-mail-empty-title") {
+	if got := itemText(v.pages, "title"); got != shelllocale.T("dropdown-mail-empty-title") {
 		t.Errorf("the empty page title reads %q", got)
 	}
 }
@@ -329,7 +329,7 @@ func TestMailDropdownShowsTheErrorPage(t *testing.T) {
 	if !strings.Contains(v.errorText.Text(), broken.Error()) {
 		t.Errorf("the error page says %q, want the failure", v.errorText.Text())
 	}
-	if got := itemText(v.pages, "title"); got != i18n.T("dropdown-mail-error-title") {
+	if got := itemText(v.pages, "title"); got != shelllocale.T("dropdown-mail-error-title") {
 		t.Errorf("the error page title reads %q", got)
 	}
 }
@@ -346,10 +346,10 @@ func TestMailDropdownMarksOnlyTheFailedAccount(t *testing.T) {
 	if v.pages.Visible() != "accounts" || len(rows) != 2 {
 		t.Fatalf("one failed account: page %q, %d rows, want both accounts", v.pages.Visible(), len(rows))
 	}
-	if !rows[0].HasClass("failed") || itemText(rows[0], "error-text") != i18n.T("dropdown-mail-account-error") || len(treetest.All[*widget.Badge](rows[0])) != 0 {
+	if !rows[0].HasClass("failed") || itemText(rows[0], "error-text") != shelllocale.T("dropdown-mail-account-error") || len(treetest.All[*widget.Badge](rows[0])) != 0 {
 		t.Error("the failed account is not marked, or still shows a count")
 	}
-	if alert := treetest.First[*widget.Alert](t, rows[0]); alert.Title() != i18n.T("dropdown-mail-error-title") || !strings.Contains(alert.Description(), broken.Error()) {
+	if alert := treetest.First[*widget.Alert](t, rows[0]); alert.Title() != shelllocale.T("dropdown-mail-error-title") || !strings.Contains(alert.Description(), broken.Error()) {
 		t.Errorf("the failed account's section alerts %q over %q, want the summary over the error", alert.Title(), alert.Description())
 	}
 	if rows[1].HasClass("failed") || treetest.First[*widget.Badge](t, rows[1]).Text() != "2" {
@@ -385,7 +385,7 @@ func TestFailedMailStaysShownUnderHideWhenZero(t *testing.T) {
 	if got := mm.btn.Label().Text(); got != mailUnknownCount {
 		t.Errorf("a failed count reads %q, want %q", got, mailUnknownCount)
 	}
-	if mm.btn.Detail() != i18n.T("dropdown-mail-error-title") {
+	if mm.btn.Detail() != shelllocale.T("dropdown-mail-error-title") {
 		t.Errorf("detail = %q, want the failure", mm.btn.Detail())
 	}
 

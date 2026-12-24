@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 )
 
 func loadZones(t *testing.T, names ...string) []*time.Location {
@@ -27,9 +28,9 @@ func TestTimeShowsTheWorldClocksZones(t *testing.T) {
 	now := time.Date(2026, 12, 14, 20, 30, 0, 0, time.UTC)
 	w := NewWorldClock(loadZones(t, "Asia/Tokyo", "America/New_York"), func() time.Time { return now })
 	rows := w.Answer(" Time ")
-	loader := i18n.Shell()
+	loader := shelllocale.Desktop()
 	tokyo := now.In(loadZones(t, "Asia/Tokyo")[0])
-	if len(rows) != 2 || rows[0].Title != loader.Time(tokyo) || rows[0].Subtitle != i18n.T("launcher-worldclock-on", i18n.Str("place", "Tokyo"), i18n.Str("day", loader.Weekday(tokyo))) {
+	if len(rows) != 2 || rows[0].Title != loader.Time(tokyo) || rows[0].Subtitle != shelllocale.T("launcher-worldclock-on", i18n.Str("place", "Tokyo"), i18n.Str("day", loader.Weekday(tokyo))) {
 		t.Fatalf("rows %+v", rows)
 	}
 	if rows[1].Subtitle != "New York" {

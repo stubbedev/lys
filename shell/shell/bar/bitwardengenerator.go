@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bitwarden/generator"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -42,10 +43,10 @@ func bwPresets(cfg config.BitwardenConfig) []bwPreset {
 		}
 		out = append(out, bwPreset{
 			name: p.Name,
-			caption: i18n.T("dropdown-bitwarden-generator-password-caption",
+			caption: shelllocale.T("dropdown-bitwarden-generator-password-caption",
 				i18n.Int("length", int64(rules.Length.Int())), i18n.Str("charsets", strings.Join(tokens, " "))),
 			icon:  symbolic.KeyRound,
-			field: i18n.T("dropdown-bitwarden-field-password"),
+			field: shelllocale.T("dropdown-bitwarden-field-password"),
 			rules: rules,
 		})
 	}
@@ -53,9 +54,9 @@ func bwPresets(cfg config.BitwardenConfig) []bwPreset {
 		rules := p.Rules()
 		out = append(out, bwPreset{
 			name:    p.Name,
-			caption: i18n.T("dropdown-bitwarden-generator-passphrase-caption", i18n.Int("words", int64(rules.Words.Int()))),
+			caption: shelllocale.T("dropdown-bitwarden-generator-passphrase-caption", i18n.Int("words", int64(rules.Words.Int()))),
 			icon:    symbolic.List,
-			field:   i18n.T("dropdown-bitwarden-field-passphrase"),
+			field:   shelllocale.T("dropdown-bitwarden-field-passphrase"),
 			rules:   rules,
 		})
 	}
@@ -68,11 +69,11 @@ func (v *bitwardenView) buildGenerator() widget.Widget {
 	v.genList = list
 	v.genSt = pageStack()
 	v.genSt.Add("presets", scrolledCard(card, ""))
-	v.genSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Shuffle, i18n.T("dropdown-bitwarden-generator-empty"), i18n.T("dropdown-bitwarden-generator-empty-hint")))
+	v.genSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Shuffle, shelllocale.T("dropdown-bitwarden-generator-empty"), shelllocale.T("dropdown-bitwarden-generator-empty-hint")))
 	page.Append(v.genSt, true)
 	v.genStatus = v.caption(css.DimLabel)
 	page.Append(v.genStatus, false)
-	page.Append(formActions(v.textButton(i18n.T("dropdown-bitwarden-back"), i18n.T("dropdown-bitwarden-back-vault-tooltip"), func() { v.setGenerating(false) }, css.Outline)), false)
+	page.Append(formActions(v.textButton(shelllocale.T("dropdown-bitwarden-back"), shelllocale.T("dropdown-bitwarden-back-vault-tooltip"), func() { v.setGenerating(false) }, css.Outline)), false)
 	return page
 }
 
@@ -100,7 +101,7 @@ func (v *bitwardenView) rebuildPresets() {
 		row.SetEllipsize(true)
 		row.SetMedia(widget.NewThemeIcon(p.icon, int(v.px*1.2)), widget.MediaTile)
 		row.SetOnActivate(func() { v.generate(p) })
-		row.AddAction(ghostIconButton(widget.NewThemeIcon(symbolic.Copy, int(v.px)), i18n.T("dropdown-bitwarden-generate", i18n.Str("field", p.field)), func() { v.generate(p) }))
+		row.AddAction(ghostIconButton(widget.NewThemeIcon(symbolic.Copy, int(v.px)), shelllocale.T("dropdown-bitwarden-generate", i18n.Str("field", p.field)), func() { v.generate(p) }))
 		v.genList.Append(row)
 		v.genRows = append(v.genRows, row)
 	}

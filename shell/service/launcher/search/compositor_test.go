@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
@@ -157,9 +158,9 @@ func TestWindowRowsOfferEveryActionTheCompositorCanDo(t *testing.T) {
 	w := NewWindows(newFakeWM())
 	got := actionTitles(w.Actions(windowRow(t, w, "2")))
 	want := []string{
-		i18n.T("launcher-action-switch-window"), i18n.T("launcher-action-move-to-workspace"), i18n.T("launcher-action-move-to-output"),
-		i18n.T("launcher-action-toggle-floating"), i18n.T("launcher-action-toggle-fullscreen"), i18n.T("launcher-action-minimize-window"),
-		i18n.T("launcher-action-close-window"), i18n.T("launcher-action-copy-title"),
+		shelllocale.T("launcher-action-switch-window"), shelllocale.T("launcher-action-move-to-workspace"), shelllocale.T("launcher-action-move-to-output"),
+		shelllocale.T("launcher-action-toggle-floating"), shelllocale.T("launcher-action-toggle-fullscreen"), shelllocale.T("launcher-action-minimize-window"),
+		shelllocale.T("launcher-action-close-window"), shelllocale.T("launcher-action-copy-title"),
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("actions %q, want %q", got, want)
@@ -169,7 +170,7 @@ func TestWindowRowsOfferEveryActionTheCompositorCanDo(t *testing.T) {
 func TestACompositorThatCannotLeavesTheActionOut(t *testing.T) {
 	w := NewWindows(&fakeWindows{list: []modes.WindowInfo{{ID: "2", Title: "docs", Class: "firefox", Minimized: true}}})
 	got := actionTitles(w.Actions(windowRow(t, w, "2")))
-	want := []string{i18n.T("launcher-action-switch-window"), i18n.T("launcher-action-close-window"), i18n.T("launcher-action-copy-title")}
+	want := []string{shelllocale.T("launcher-action-switch-window"), shelllocale.T("launcher-action-close-window"), shelllocale.T("launcher-action-copy-title")}
 	if !slices.Equal(got, want) {
 		t.Errorf("actions %q, want only %q", got, want)
 	}
@@ -179,18 +180,18 @@ func TestMinimizedWindowsAreListedAndRestored(t *testing.T) {
 	wm := newFakeWM()
 	w := NewWindows(wm)
 	row := windowRow(t, w, "3")
-	if want := i18n.T("launcher-window-minimized", i18n.Str("where", i18n.T("launcher-window-on-workspace", i18n.Str("class", "mpv"), i18n.Str("workspace", "2")))); row.Subtitle != want {
+	if want := shelllocale.T("launcher-window-minimized", i18n.Str("where", shelllocale.T("launcher-window-on-workspace", i18n.Str("class", "mpv"), i18n.Str("workspace", "2")))); row.Subtitle != want {
 		t.Errorf("subtitle %q, want %q", row.Subtitle, want)
 	}
 	titles := actionTitles(w.Actions(row))
-	if slices.Contains(titles, i18n.T("launcher-action-minimize-window")) {
+	if slices.Contains(titles, shelllocale.T("launcher-action-minimize-window")) {
 		t.Errorf("a minimized window offers Minimize: %q", titles)
 	}
-	closes(t, actionTitled(t, w.Actions(row), i18n.T("launcher-action-restore-window")).Run(context.Background()))
+	closes(t, actionTitled(t, w.Actions(row), shelllocale.T("launcher-action-restore-window")).Run(context.Background()))
 	if ran, _ := wm.record(); !slices.Equal(ran, []string{"restore 3"}) {
 		t.Errorf("ran %q", ran)
 	}
-	if titles := actionTitles(w.Actions(windowRow(t, w, "2"))); slices.Contains(titles, i18n.T("launcher-action-restore-window")) {
+	if titles := actionTitles(w.Actions(windowRow(t, w, "2"))); slices.Contains(titles, shelllocale.T("launcher-action-restore-window")) {
 		t.Errorf("an open window offers Restore: %q", titles)
 	}
 }
@@ -207,7 +208,7 @@ func TestEachWindowActionReachesTheCompositor(t *testing.T) {
 	} {
 		wm := newFakeWM()
 		w := NewWindows(wm)
-		closes(t, actionTitled(t, w.Actions(windowRow(t, w, "2")), i18n.T(tc.action)).Run(context.Background()))
+		closes(t, actionTitled(t, w.Actions(windowRow(t, w, "2")), shelllocale.T(tc.action)).Run(context.Background()))
 		if ran, _ := wm.record(); !slices.Equal(ran, []string{tc.want}) {
 			t.Errorf("%s ran %q, want %q", tc.action, ran, tc.want)
 		}
@@ -220,11 +221,11 @@ func TestAWindowClosedSinceItWasListedSaysSo(t *testing.T) {
 	row := windowRow(t, w, "2")
 	wm.set(func(f *fakeWM) { f.windows = f.windows[:1] })
 	for _, a := range w.Actions(row) {
-		if a.Title == i18n.T("launcher-action-copy-title") || a.Title == i18n.T("launcher-action-move-to-workspace") || a.Title == i18n.T("launcher-action-move-to-output") {
+		if a.Title == shelllocale.T("launcher-action-copy-title") || a.Title == shelllocale.T("launcher-action-move-to-workspace") || a.Title == shelllocale.T("launcher-action-move-to-output") {
 			continue
 		}
 		out, ok := a.Run(context.Background()).(Failed)
-		if !ok || !errors.Is(out.Err, errWindowGone) || out.Summary != i18n.T("launcher-window-gone", i18n.Str("window", "docs")) {
+		if !ok || !errors.Is(out.Err, errWindowGone) || out.Summary != shelllocale.T("launcher-window-gone", i18n.Str("window", "docs")) {
 			t.Errorf("%s on a closed window: %+v", a.Title, out)
 		}
 	}
@@ -247,7 +248,7 @@ func TestMoveToWorkspaceListsTheOtherWorkspacesAndTakesATypedNumber(t *testing.T
 	wm := newFakeWM()
 	w := NewWindows(wm)
 	row := windowRow(t, w, "2")
-	push, ok := actionTitled(t, w.Actions(row), i18n.T("launcher-action-move-to-workspace")).Run(context.Background()).(Push)
+	push, ok := actionTitled(t, w.Actions(row), shelllocale.T("launcher-action-move-to-workspace")).Run(context.Background()).(Push)
 	if !ok {
 		t.Fatal("Move to Workspace… enters no level")
 	}
@@ -258,9 +259,9 @@ func TestMoveToWorkspaceListsTheOtherWorkspacesAndTakesATypedNumber(t *testing.T
 		titles = append(titles, r.Title)
 	}
 	want := []string{
-		i18n.T("launcher-workspace-title", i18n.Str("workspace", "1")),
-		i18n.T("launcher-workspace-title", i18n.Str("workspace", "3")),
-		i18n.T("launcher-workspace-title", i18n.Str("workspace", "chat")),
+		shelllocale.T("launcher-workspace-title", i18n.Str("workspace", "1")),
+		shelllocale.T("launcher-workspace-title", i18n.Str("workspace", "3")),
+		shelllocale.T("launcher-workspace-title", i18n.Str("workspace", "chat")),
 	}
 	if !slices.Equal(titles, want) {
 		t.Errorf("targets %q, want %q (the window's own left out)", titles, want)
@@ -271,7 +272,7 @@ func TestMoveToWorkspaceListsTheOtherWorkspacesAndTakesATypedNumber(t *testing.T
 		t.Errorf("ran %q", ran)
 	}
 	for _, typed := range []string{"chat", "0", "-2", "", "3a", "1234567890"} {
-		if stay, ok := push.Level.Submit(context.Background(), typed).(Stay); !ok || stay.Message != i18n.T("launcher-workspace-number-expected") {
+		if stay, ok := push.Level.Submit(context.Background(), typed).(Stay); !ok || stay.Message != shelllocale.T("launcher-workspace-number-expected") {
 			t.Errorf("typed %q: %+v, want the number asked for", typed, stay)
 		}
 	}
@@ -283,7 +284,7 @@ func TestMoveToWorkspaceListsTheOtherWorkspacesAndTakesATypedNumber(t *testing.T
 func TestMoveToOutputListsTheOutputs(t *testing.T) {
 	wm := newFakeWM()
 	w := NewWindows(wm)
-	push := actionTitled(t, w.Actions(windowRow(t, w, "2")), i18n.T("launcher-action-move-to-output")).Run(context.Background()).(Push)
+	push := actionTitled(t, w.Actions(windowRow(t, w, "2")), shelllocale.T("launcher-action-move-to-output")).Run(context.Background()).(Push)
 	rows := loaded(t, push.Level.Providers[0].(Loader))
 	if len(rows) != 2 || rows[1].Title != "HDMI-A-1" {
 		t.Fatalf("outputs %+v", rows)
@@ -305,11 +306,11 @@ func TestWorkspacesListTheOpenOnesButTheFocusedAndUnnamedEmpty(t *testing.T) {
 	for _, r := range rows {
 		titles = append(titles, r.Title)
 	}
-	want := []string{i18n.T("launcher-workspace-title", i18n.Str("workspace", "2")), i18n.T("launcher-workspace-title", i18n.Str("workspace", "chat"))}
+	want := []string{shelllocale.T("launcher-workspace-title", i18n.Str("workspace", "2")), shelllocale.T("launcher-workspace-title", i18n.Str("workspace", "chat"))}
 	if !slices.Equal(titles, want) {
 		t.Errorf("rows %q, want %q", titles, want)
 	}
-	if want := i18n.T("launcher-workspace-subtitle", i18n.Str("output", "DP-1"), i18n.Int("windows", 2)); rows[0].Subtitle != want {
+	if want := shelllocale.T("launcher-workspace-subtitle", i18n.Str("output", "DP-1"), i18n.Int("windows", 2)); rows[0].Subtitle != want {
 		t.Errorf("subtitle %q, want %q", rows[0].Subtitle, want)
 	}
 }
@@ -317,7 +318,9 @@ func TestWorkspacesListTheOpenOnesButTheFocusedAndUnnamedEmpty(t *testing.T) {
 func TestWorkspacesAreFoundByNameAndByWS(t *testing.T) {
 	s := &sink{}
 	e := start(t, s, nil, NewWorkspaces(newFakeWM()))
-	title := func(label string) string { return i18n.T("launcher-workspace-title", i18n.Str("workspace", label)) }
+	title := func(label string) string {
+		return shelllocale.T("launcher-workspace-title", i18n.Str("workspace", label))
+	}
 	head := "#" + SectionWorkspaces.Title()
 	e.SetQuery("chat", 1)
 	until(t, s, head, title("chat"))
@@ -339,7 +342,7 @@ func TestWSOfAWorkspaceTheListShowsAddsNoSecondRow(t *testing.T) {
 			t.Errorf("%q answered %+v", q, got)
 		}
 	}
-	if got := p.Answer("ws 12"); len(got) != 1 || got[0].Subtitle != i18n.T("launcher-workspace-typed") {
+	if got := p.Answer("ws 12"); len(got) != 1 || got[0].Subtitle != shelllocale.T("launcher-workspace-typed") {
 		t.Errorf("ws 12 answered %+v", got)
 	}
 }
@@ -369,11 +372,11 @@ func TestKeybindingsAreFoundByChordOrActionAndShowTheirSubmap(t *testing.T) {
 	if rows[0].Title != "Open a terminal" || rows[0].Subtitle != "exec foot" || rows[0].Hint != "SUPER + Return" {
 		t.Errorf("row %+v", rows[0])
 	}
-	if rows[1].Title != "submap reset" || rows[1].Subtitle != i18n.T("launcher-keybinding-in-submap", i18n.Str("submap", "resize")) {
+	if rows[1].Title != "submap reset" || rows[1].Subtitle != shelllocale.T("launcher-keybinding-in-submap", i18n.Str("submap", "resize")) {
 		t.Errorf("row %+v", rows[1])
 	}
 	described := keybindingEntry(modes.Keybinding{Submap: "resize", Chord: "Right", Action: "resizeactive 20 0", Description: "Wider"})
-	if want := i18n.Detail("resizeactive 20 0", i18n.T("launcher-keybinding-in-submap", i18n.Str("submap", "resize"))); described.Subtitle != want {
+	if want := i18n.Detail("resizeactive 20 0", shelllocale.T("launcher-keybinding-in-submap", i18n.Str("submap", "resize"))); described.Subtitle != want {
 		t.Errorf("subtitle %q, want %q", described.Subtitle, want)
 	}
 	s := &sink{}
@@ -394,7 +397,7 @@ func TestEnterRunsTheBoundActionAndCopyChordCopiesIt(t *testing.T) {
 	k := NewKeybindings(wm)
 	rows := loaded(t, k)
 	actions := k.Actions(rows[0])
-	if got := actionTitles(actions); !slices.Equal(got, []string{i18n.T("launcher-action-run-keybinding"), i18n.T("launcher-action-copy-chord")}) {
+	if got := actionTitles(actions); !slices.Equal(got, []string{shelllocale.T("launcher-action-run-keybinding"), shelllocale.T("launcher-action-copy-chord")}) {
 		t.Fatalf("actions %q", got)
 	}
 	closes(t, actions[0].Run(context.Background()))
@@ -405,7 +408,7 @@ func TestEnterRunsTheBoundActionAndCopyChordCopiesIt(t *testing.T) {
 		t.Errorf("ran %q", ran)
 	}
 	wm.set(func(f *fakeWM) { f.binds = f.binds[1:] })
-	if out, ok := actions[0].Run(context.Background()).(Failed); !ok || !errors.Is(out.Err, errKeybindingGone) || out.Summary != i18n.T("launcher-keybinding-gone", i18n.Str("chord", "SUPER + Return")) {
+	if out, ok := actions[0].Run(context.Background()).(Failed); !ok || !errors.Is(out.Err, errKeybindingGone) || out.Summary != shelllocale.T("launcher-keybinding-gone", i18n.Str("chord", "SUPER + Return")) {
 		t.Errorf("a bind a reload took away: %+v", out)
 	}
 	if ran, _ := wm.record(); len(ran) != 1 {
@@ -420,7 +423,7 @@ func TestCompositorCommandsAreRowsThatRun(t *testing.T) {
 	if len(rows) != len(wm.Commands()) {
 		t.Fatalf("%d rows for %d commands: a command without a row", len(rows), len(wm.Commands()))
 	}
-	if rows[0].Title != i18n.T("launcher-command-overview") || rows[3].Title != i18n.T("launcher-command-zoom-in") {
+	if rows[0].Title != shelllocale.T("launcher-command-overview") || rows[3].Title != shelllocale.T("launcher-command-zoom-in") {
 		t.Errorf("rows %+v", rows)
 	}
 	closes(t, c.Actions(rows[3])[0].Run(context.Background()))

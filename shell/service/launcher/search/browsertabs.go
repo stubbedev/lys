@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -255,14 +256,14 @@ func (b *BrowserTabs) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	show := i18n.T("launcher-action-show-tab")
+	show := shelllocale.T("launcher-action-show-tab")
 	actions := []Action{
 		{Title: show, Icon: symbolic.AppWindow, Run: func(ctx context.Context) Outcome { return b.show(ctx, show, t) }},
-		copyAction(i18n.T("launcher-action-copy-url"), t.page.url),
-		copyAction(i18n.T("launcher-action-copy-markdown-link"), markdownLink(pageTitle(t.page), t.page.url)),
+		copyAction(shelllocale.T("launcher-action-copy-url"), t.page.url),
+		copyAction(shelllocale.T("launcher-action-copy-markdown-link"), markdownLink(pageTitle(t.page), t.page.url)),
 	}
 	if b.env.URLAppsBesides != nil {
-		other := i18n.T("launcher-action-open-other-browser")
+		other := shelllocale.T("launcher-action-open-other-browser")
 		actions = append(actions, Action{Title: other, Icon: symbolic.Open, Run: func(context.Context) Outcome {
 			apps, err := b.env.URLAppsBesides(t.page.url, t.root.class)
 			if err != nil {
@@ -283,7 +284,7 @@ func (b *BrowserTabs) show(ctx context.Context, title string, t openTab) Outcome
 		return failed(title, err)
 	}
 	if !slices.ContainsFunc(tabs, func(o browserTab) bool { return o.page.url == t.page.url }) {
-		return Failed{Summary: i18n.T("launcher-tab-gone", i18n.Str("tab", pageTitle(t.page))), Err: errors.New("the tab is no longer in its browser's session")}
+		return Failed{Summary: shelllocale.T("launcher-tab-gone", i18n.Str("tab", pageTitle(t.page))), Err: errors.New("the tab is no longer in its browser's session")}
 	}
 	list, err := b.windows.List(ctx)
 	if err != nil {
@@ -291,7 +292,7 @@ func (b *BrowserTabs) show(ctx context.Context, title string, t openTab) Outcome
 	}
 	windows := browserWindows(list, t.root.class)
 	if len(windows) == 0 {
-		return Failed{Summary: i18n.T("launcher-tab-browser-gone", i18n.Str("tab", pageTitle(t.page))), Err: errors.New("the browser has no window open")}
+		return Failed{Summary: shelllocale.T("launcher-tab-browser-gone", i18n.Str("tab", pageTitle(t.page))), Err: errors.New("the browser has no window open")}
 	}
 	win := windows[0]
 	if i := slices.IndexFunc(windows, func(w modes.WindowInfo) bool { return t.page.title != "" && strings.Contains(w.Title, t.page.title) }); i >= 0 {

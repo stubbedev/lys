@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
@@ -39,14 +40,14 @@ func treemanTerm[T interface {
 	Known() bool
 }](kind string, name T) string {
 	if name.Known() {
-		return i18n.T("dropdown-treeman-" + kind + "-" + string(name))
+		return shelllocale.T("dropdown-treeman-" + kind + "-" + string(name))
 	}
-	return i18n.T("dropdown-treeman-"+kind+"-unknown", i18n.Str("name", string(name)))
+	return shelllocale.T("dropdown-treeman-"+kind+"-unknown", i18n.Str("name", string(name)))
 }
 
 func treemanBranch(wt treeman.Worktree) string {
 	if wt.Branch == "" {
-		return i18n.T("dropdown-treeman-detached")
+		return shelllocale.T("dropdown-treeman-detached")
 	}
 	return wt.Branch
 }
@@ -154,13 +155,13 @@ func treemanDropdown(ctx ModuleContext) widget.Widget {
 	v.reads = newRefresher(ctx, v.life, v.read, v.apply)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "treeman-dropdown")
-	v.back = iconButton(widget.NewThemeIcon(symbolic.ArrowLeft, int(px)), i18n.T("dropdown-treeman-back"), func() { v.openDetail("") }, css.Ghost, css.Icon)
-	header, _, title := dropdownHeaderParts(font, ctx.Config.Treeman.IconName, i18n.T("dropdown-treeman-title"), v.back)
+	v.back = iconButton(widget.NewThemeIcon(symbolic.ArrowLeft, int(px)), shelllocale.T("dropdown-treeman-back"), func() { v.openDetail("") }, css.Ghost, css.Icon)
+	header, _, title := dropdownHeaderParts(font, ctx.Config.Treeman.IconName, shelllocale.T("dropdown-treeman-title"), v.back)
 	v.title = title
 	v.Append(header, false)
 
 	th := widget.Current()
-	v.search = dropdownSearch(font, px, i18n.T("dropdown-treeman-search"), v.filter)
+	v.search = dropdownSearch(font, px, shelllocale.T("dropdown-treeman-search"), v.filter)
 	v.search.OnActivate = v.openFirstMatch
 	v.search.AddClass("treeman-search")
 	v.summary = widget.NewBox(widget.Row, 2*th.Spacing, 0)
@@ -171,8 +172,8 @@ func treemanDropdown(ctx ModuleContext) widget.Widget {
 	v.list.Append(v.summary, false)
 	v.list.Append(v.repos, false)
 	v.listPage = pageStack()
-	v.listPage.Add(treemanListNone, widgets.EmptyState(widget.TextFace{Font: font, Px: px}, ctx.Config.Treeman.IconName, i18n.T("dropdown-treeman-empty-title"), i18n.T("dropdown-treeman-empty-desc")))
-	v.listPage.Add(treemanListNoMatch, widgets.EmptyState(widget.TextFace{Font: font, Px: px}, ctx.Config.Treeman.IconName, i18n.T("dropdown-treeman-no-match-title"), ""))
+	v.listPage.Add(treemanListNone, widgets.EmptyState(widget.TextFace{Font: font, Px: px}, ctx.Config.Treeman.IconName, shelllocale.T("dropdown-treeman-empty-title"), shelllocale.T("dropdown-treeman-empty-desc")))
+	v.listPage.Add(treemanListNoMatch, widgets.EmptyState(widget.TextFace{Font: font, Px: px}, ctx.Config.Treeman.IconName, shelllocale.T("dropdown-treeman-no-match-title"), ""))
 	v.listPage.Add(treemanListRepos, v.list)
 	v.details = widget.NewBox(widget.Column, 2*th.Spacing, 0)
 	v.details.AddClass("treeman-list", "treeman-detail")
@@ -253,7 +254,7 @@ func (v *treemanView) syncPage() {
 		}
 	}
 	v.detail = ""
-	v.title.SetTitle(i18n.T("dropdown-treeman-title"))
+	v.title.SetTitle(shelllocale.T("dropdown-treeman-title"))
 	v.back.SetVisible(false)
 	v.search.SetVisible(true)
 	v.pages.Show("list")
@@ -278,7 +279,7 @@ func (v *treemanView) stateBadge(wt treeman.Worktree) *widget.Badge {
 // mainBadge marks the repository's main worktree: lys-ui's outline
 // badge.
 func (v *treemanView) mainBadge() *widget.Badge {
-	b := widget.NewBadge(v.font, i18n.T("dropdown-treeman-main"))
+	b := widget.NewBadge(v.font, shelllocale.T("dropdown-treeman-main"))
 	b.SetVariant(widget.BadgeOutline)
 	b.AddClass("treeman-badge", "main")
 	return b
@@ -479,7 +480,7 @@ func (v *treemanView) worktreeRow(wt treeman.Worktree) widget.Widget {
 		return row
 	}
 	path := wt.Path
-	buttons := append([]*widget.Button{ghostIconButton(widget.NewThemeIcon(symbolic.Info, itemIconPx), i18n.T("dropdown-treeman-action-info"), func() { v.openDetail(path) })}, v.actionButtons(wt)...)
+	buttons := append([]*widget.Button{ghostIconButton(widget.NewThemeIcon(symbolic.Info, itemIconPx), shelllocale.T("dropdown-treeman-action-info"), func() { v.openDetail(path) })}, v.actionButtons(wt)...)
 	slot := widget.NewStack()
 	slot.SetTransition(widget.StackCrossfade, hoverTransition)
 	slot.Add("state", atEnd(state))
@@ -497,8 +498,8 @@ func (v *treemanView) actionButtons(wt treeman.Worktree) []*widget.Button {
 	prepare := wt.PrepareAction()
 	return []*widget.Button{
 		ghostIconButton(widget.NewThemeIcon(symbolic.RefreshCw, itemIconPx), treemanPrepareLabel(prepare), func() { v.run(prepare, path) }, "treeman-prepare"),
-		ghostIconButton(widget.NewThemeIcon(symbolic.RotateCcw, itemIconPx), i18n.T("dropdown-treeman-action-reset"), func() { v.confirmReset(path) }),
-		ghostIconButton(widget.NewThemeIcon(symbolic.Delete, itemIconPx), i18n.T("dropdown-treeman-action-teardown"), func() { v.run(treeman.ActionTeardown, path) }),
+		ghostIconButton(widget.NewThemeIcon(symbolic.RotateCcw, itemIconPx), shelllocale.T("dropdown-treeman-action-reset"), func() { v.confirmReset(path) }),
+		ghostIconButton(widget.NewThemeIcon(symbolic.Delete, itemIconPx), shelllocale.T("dropdown-treeman-action-teardown"), func() { v.run(treeman.ActionTeardown, path) }),
 	}
 }
 
@@ -515,9 +516,9 @@ func treemanActions(buttons []*widget.Button) *widget.Box {
 // treemanPrepareLabel names the prepare button for what it runs.
 func treemanPrepareLabel(a treeman.Action) string {
 	if a == treeman.ActionFinalize {
-		return i18n.T("dropdown-treeman-action-finalize")
+		return shelllocale.T("dropdown-treeman-action-finalize")
 	}
-	return i18n.T("dropdown-treeman-action-prepare")
+	return shelllocale.T("dropdown-treeman-action-prepare")
 }
 
 // run queues the action off the loop; a failure toasts.
@@ -528,7 +529,7 @@ func (v *treemanView) run(action treeman.Action, path string) {
 	}
 	v.ctx.Go(func() {
 		if err := src.RunAction(context.Background(), action, path); err != nil {
-			toastFailure(v.ctx.Toast, "treeman", i18n.T("dropdown-treeman-action-failed"), err)
+			toastFailure(v.ctx.Toast, "treeman", shelllocale.T("dropdown-treeman-action-failed"), err)
 		}
 	})
 }
@@ -538,10 +539,10 @@ func (v *treemanView) run(action treeman.Action, path string) {
 // action runs only when the accept button answers.
 func (v *treemanView) confirmReset(path string) {
 	v.ctx.showAlert(alertSpec{
-		message: i18n.T("dropdown-treeman-confirm-reset-title"),
+		message: shelllocale.T("dropdown-treeman-confirm-reset-title"),
 		detail:  path,
-		cancel:  i18n.T("dropdown-treeman-confirm-cancel"),
-		accept:  i18n.T("dropdown-treeman-confirm-reset-accept"),
+		cancel:  shelllocale.T("dropdown-treeman-confirm-cancel"),
+		accept:  shelllocale.T("dropdown-treeman-confirm-reset-accept"),
 	}, func(accepted bool) {
 		if accepted {
 			v.run(treeman.ActionReset, path)
@@ -560,13 +561,13 @@ func (v *treemanView) renderDetail(repo treeman.Repo, wt treeman.Worktree) {
 	head.AddClass("treeman-detail-head")
 	head.AddAction(v.stateBadge(wt))
 	group.Append(head)
-	group.Append(v.field(i18n.T("dropdown-treeman-detail-repo"), repo.Repo))
-	group.Append(v.field(i18n.T("dropdown-treeman-detail-bucket"), treemanTerm("bucket", wt.Bucket)))
+	group.Append(v.field(shelllocale.T("dropdown-treeman-detail-repo"), repo.Repo))
+	group.Append(v.field(shelllocale.T("dropdown-treeman-detail-bucket"), treemanTerm("bucket", wt.Bucket)))
 	if wt.Slug != "" {
-		group.Append(v.field(i18n.T("dropdown-treeman-detail-slug"), wt.Slug))
+		group.Append(v.field(shelllocale.T("dropdown-treeman-detail-slug"), wt.Slug))
 	}
 	if wt.Path != "" {
-		group.Append(v.wrappingField(i18n.T("dropdown-treeman-detail-path"), wt.Path))
+		group.Append(v.wrappingField(shelllocale.T("dropdown-treeman-detail-path"), wt.Path))
 	}
 	v.details.Append(card, false)
 	if wt.Path != "" {

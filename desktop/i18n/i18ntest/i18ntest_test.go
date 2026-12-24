@@ -33,6 +33,23 @@ app-twice = { $reason } and again { $reason }
 	}
 }
 
+func TestIDsAreEachMessageAndTermOnce(t *testing.T) {
+	const src = `# app-comment = no definition
+app-title = Files
+    .tooltip = not-an-id = either
+-brand = lys
+app-title = again
+app-multi =
+    first line
+`
+	if got, want := IDs(src), []string{"app-title", "-brand", "app-multi"}; !slices.Equal(got, want) {
+		t.Errorf("IDs = %q, want %q", got, want)
+	}
+	if got := IDs("# only = a comment\n"); len(got) != 0 {
+		t.Errorf("a source of comments defines %q", got)
+	}
+}
+
 func lines(found []string) []string {
 	var out []string
 	for _, at := range found {

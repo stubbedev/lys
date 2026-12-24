@@ -8,7 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/config/configtest"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/pulse"
@@ -447,7 +447,7 @@ func TestTheWallpaperPickersSaveIsHeardOnTheLoop(t *testing.T) {
 func TestRecordingWithTheMicrophoneOrTheWebcamIsOfferedWhereTheConfigLeavesThemOff(t *testing.T) {
 	rec := &fakeRecorder{}
 	rows := controlSources{recorder: rec}.captureControls(context.Background())
-	want := []string{i18n.T("launcher-control-record-start"), i18n.T("launcher-control-record-microphone"), i18n.T("launcher-control-record-webcam")}
+	want := []string{shelllocale.T("launcher-control-record-start"), shelllocale.T("launcher-control-record-microphone"), shelllocale.T("launcher-control-record-webcam")}
 	if got := titlesOf(rows); !slices.Equal(got, want) {
 		t.Fatalf("rows %q, want %q", got, want)
 	}
@@ -462,7 +462,7 @@ func TestRecordingWithTheMicrophoneOrTheWebcamIsOfferedWhereTheConfigLeavesThemO
 		t.Errorf("started with %+v, want %+v", rec.extras, want)
 	}
 	on := controlSources{recorder: rec, recording: config.RecorderConfig{Microphone: true}}.captureControls(context.Background())
-	if got := titlesOf(on); slices.Contains(got, i18n.T("launcher-control-record-microphone")) {
+	if got := titlesOf(on); slices.Contains(got, shelllocale.T("launcher-control-record-microphone")) {
 		t.Errorf("a microphone always recorded is offered again: %q", got)
 	}
 	if got := titlesOf(controlSources{recorder: &fakeRecorder{active: true}}.captureControls(context.Background())); len(got) != 1 {
@@ -473,13 +473,13 @@ func TestRecordingWithTheMicrophoneOrTheWebcamIsOfferedWhereTheConfigLeavesThemO
 func TestTheInstantReplayIsSavedOnlyWhileArmed(t *testing.T) {
 	for _, status := range []recorder.ReplayStatus{recorder.ReplayOff, recorder.ReplayStarting} {
 		rows := controlSources{recorder: &fakeRecorder{replay: status}}.captureControls(context.Background())
-		if slices.Contains(titlesOf(rows), i18n.T("launcher-control-replay-save")) {
+		if slices.Contains(titlesOf(rows), shelllocale.T("launcher-control-replay-save")) {
 			t.Errorf("replay %s offers a save", status)
 		}
 	}
 	rec := &fakeRecorder{replay: recorder.ReplayArmed}
 	rows := controlSources{recorder: rec}.captureControls(context.Background())
-	save := rows[slices.Index(titlesOf(rows), i18n.T("launcher-control-replay-save"))]
+	save := rows[slices.Index(titlesOf(rows), shelllocale.T("launcher-control-replay-save"))]
 	if err := runNow(t, save); err != nil || rec.saves != 1 {
 		t.Errorf("save: %v, %d saves", err, rec.saves)
 	}

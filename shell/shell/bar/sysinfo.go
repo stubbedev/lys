@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -85,7 +85,7 @@ func ramContext(m sysinfo.Memory) map[string]any {
 // storageContext is the storage format context: tib at two decimals,
 // gib at one, mib at none, and the shell locale's byte size.
 func storageContext(s sysinfo.Storage) map[string]any {
-	l := i18n.Shell()
+	l := shelllocale.Desktop()
 	fs := s.Filesystem
 	if s.Multiple {
 		fs = l.Get("bar-storage-multiple")

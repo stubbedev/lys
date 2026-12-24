@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -526,7 +527,7 @@ func (e *Engine) quickHint(key string) string {
 	}
 	hint, ok := e.hints[key]
 	if !ok {
-		hint = i18n.T("launcher-quick-key", i18n.Str("keys", quick))
+		hint = shelllocale.T("launcher-quick-key", i18n.Str("keys", quick))
 		e.hints[key] = hint
 	}
 	return hint
@@ -734,7 +735,7 @@ func (e *Engine) pushMarkedActions(ctx context.Context, marks []Mark, loads *syn
 		}
 		actions = append(actions, p.MarkedActions(entries)...)
 	}
-	e.pushActionsPanel(ctx, i18n.T("launcher-marked-title", i18n.Int("count", int64(len(marks)))), actions, learn, loads)
+	e.pushActionsPanel(ctx, shelllocale.T("launcher-marked-title", i18n.Int("count", int64(len(marks)))), actions, learn, loads)
 }
 
 // pushActionsPanel enters an actions panel titled title over actions,
@@ -758,7 +759,7 @@ func (e *Engine) pushActionsPanel(ctx context.Context, title string, actions []A
 	}
 	e.push(ctx, &Level{
 		Title:       title,
-		Placeholder: i18n.T("launcher-actions-placeholder"),
+		Placeholder: shelllocale.T("launcher-actions-placeholder"),
 		Providers:   []Provider{&actionsProvider{actions: wrapped}},
 	}, loads)
 	e.top().actions = true

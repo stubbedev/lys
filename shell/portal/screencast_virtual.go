@@ -4,7 +4,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
@@ -34,9 +34,9 @@ const virtualDisplayIcon = symbolic.Monitor
 // onto it, and only the app shows it.
 func virtualConsent() portaldialogs.AccessRequest {
 	return portaldialogs.AccessRequest{
-		Title:      i18n.T("portal-virtual-title"),
-		Body:       i18n.T("portal-virtual-body"),
-		GrantLabel: i18n.T("portal-virtual-add"), DenyLabel: i18n.T("portal-deny"), Icon: virtualDisplayIcon,
+		Title:      shelllocale.T("portal-virtual-title"),
+		Body:       shelllocale.T("portal-virtual-body"),
+		GrantLabel: shelllocale.T("portal-virtual-add"), DenyLabel: shelllocale.T("portal-deny"), Icon: virtualDisplayIcon,
 	}
 }
 

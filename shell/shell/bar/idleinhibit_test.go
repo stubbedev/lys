@@ -7,7 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
@@ -27,7 +27,7 @@ func inhibitMinutes(t *testing.T, minutes int64) inhibitduration.Duration {
 func TestIdleInhibitLabel(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	const format = "{{ state }} {{ remaining }} {{ duration }}"
-	off, on := i18n.T("bar-idle-inhibit-off"), i18n.T("bar-idle-inhibit-on")
+	off, on := shelllocale.T("bar-idle-inhibit-off"), shelllocale.T("bar-idle-inhibit-on")
 	hour := inhibitMinutes(t, 60)
 	for want, status := range map[string]idleinhibitipc.Status{
 		off + " - 60":      {Duration: hour},
@@ -91,12 +91,12 @@ func TestALabelOfTheTimeLeftCountsDownEachSecond(t *testing.T) {
 func TestALabelWithoutTheTimeLeftWakesForTheEndAlone(t *testing.T) {
 	m, clock := countingFixture(t, "{{ state }}")
 	m.state.Enable(inhibitMinutes(t, 1))
-	waitForText(t, m.ctx.loop, m.btn.Label(), i18n.T("bar-idle-inhibit-on"))
+	waitForText(t, m.ctx.loop, m.btn.Label(), shelllocale.T("bar-idle-inhibit-on"))
 	if n := clock.Armed(); n != 1 {
 		t.Errorf("%d timers armed, want the end alone", n)
 	}
 	clock.Advance(time.Minute)
-	waitForText(t, m.ctx.loop, m.btn.Label(), i18n.T("bar-idle-inhibit-off"))
+	waitForText(t, m.ctx.loop, m.btn.Label(), shelllocale.T("bar-idle-inhibit-off"))
 	if n := clock.Armed(); n != 0 {
 		t.Errorf("%d timers armed once ended, want none", n)
 	}
@@ -158,7 +158,7 @@ func TestIdleInhibitModuleFollowsState(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	label := findLabel(module.Root())
-	if label.Text() != i18n.T("bar-idle-inhibit-off") {
+	if label.Text() != shelllocale.T("bar-idle-inhibit-off") {
 		t.Errorf("initial label = %q, want Off", label.Text())
 	}
 	m := module.(*idleInhibitModule)
@@ -169,9 +169,9 @@ func TestIdleInhibitModuleFollowsState(t *testing.T) {
 	// Enabling the shared state flips the label (the module's follower
 	// goroutine consumes the change ticks; poll the label).
 	state.Enable(inhibitduration.Duration{})
-	waitForText(t, ctx.loop, label, i18n.T("bar-idle-inhibit-on"))
+	waitForText(t, ctx.loop, label, shelllocale.T("bar-idle-inhibit-on"))
 	state.Disable()
-	waitForText(t, ctx.loop, label, i18n.T("bar-idle-inhibit-off"))
+	waitForText(t, ctx.loop, label, shelllocale.T("bar-idle-inhibit-off"))
 
 	// A module built without the shared state still works standalone.
 	standalone, err := createOnHeadlessLoop(config.ModuleIdleInhibit, newTestContext(t, cfg))
@@ -181,7 +181,7 @@ func TestIdleInhibitModuleFollowsState(t *testing.T) {
 	if _, ok := standalone.(*idleInhibitModule); !ok {
 		t.Errorf("standalone = %T", standalone)
 	}
-	if label := findLabel(standalone.Root()); label.Text() != i18n.T("bar-idle-inhibit-off") {
+	if label := findLabel(standalone.Root()); label.Text() != shelllocale.T("bar-idle-inhibit-off") {
 		t.Errorf("standalone label = %q", label.Text())
 	}
 }
@@ -203,7 +203,7 @@ func TestIdleInhibitKeepsTheStylesheetInk(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		if on {
 			state.Enable(inhibitduration.Duration{})
-			waitForText(t, m.ctx.loop, m.btn.Label(), i18n.T("bar-idle-inhibit-on"))
+			waitForText(t, m.ctx.loop, m.btn.Label(), shelllocale.T("bar-idle-inhibit-on"))
 		}
 		if ink, tint := onHeadlessLoop(m.ctx.loop, func() render.Color { return m.btn.Label().Color() }), onHeadlessLoop(m.ctx.loop, func() render.Color { return m.icon.Tint() }); ink != 0 || tint != 0 {
 			t.Errorf("active %v: label ink %#08x icon tint %#08x, want the stylesheet's", on, ink, tint)

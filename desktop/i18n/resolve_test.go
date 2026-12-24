@@ -1,7 +1,6 @@
 package i18n
 
 import (
-	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -278,16 +277,20 @@ func TestSelectFailsWithoutFallback(t *testing.T) {
 }
 
 func TestAMessageWithoutPlaceablesAllocatesNothing(t *testing.T) {
-	want := T("launcher-footer-close")
-	if strings.HasPrefix(want, "No localization") {
-		t.Fatalf("no message: %s", want)
+	l, err := Select(shippedAssets(1, 1), []LangID{MustLangID("fr")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := l.Get("message-0-0")
+	if want != "fr 0" {
+		t.Fatalf("message-0-0 = %q, want fr 0", want)
 	}
 	var got string
-	if allocs := testing.AllocsPerRun(100, func() { got = T("launcher-footer-close") }); allocs > 0 {
+	if allocs := testing.AllocsPerRun(100, func() { got = l.Get("message-0-0") }); allocs > 0 {
 		t.Errorf("%v allocations for a message of plain text", allocs)
 	}
 	if got != want {
-		t.Errorf("T = %q, want %q", got, want)
+		t.Errorf("Get = %q, want %q", got, want)
 	}
 }
 

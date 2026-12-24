@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -41,7 +42,7 @@ func levelVars(dev pulse.Device) map[string]any { return percentVars(volumePerce
 func levelDescription(dev pulse.Device) string {
 	level := strconv.Itoa(int(volumePercent(dev))) + "%"
 	if dev.Muted {
-		return i18n.T("bar-audio-muted", i18n.Str("level", level))
+		return shelllocale.T("bar-audio-muted", i18n.Str("level", level))
 	}
 	return level
 }

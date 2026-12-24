@@ -2,7 +2,7 @@ package launcherview
 
 import (
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -77,7 +77,7 @@ func (s *Session) SetRows(n int) {
 	s.Sep.SetVisible(n > 0)
 	s.Footer.SetVisible(n > 0)
 	if n > 0 {
-		s.ShowHints(FooterHint{"Enter", i18n.T("launcher-footer-select")}, CloseHint())
+		s.ShowHints(FooterHint{"Enter", shelllocale.T("launcher-footer-select")}, CloseHint())
 	}
 }
 

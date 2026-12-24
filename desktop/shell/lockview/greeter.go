@@ -2,7 +2,7 @@ package lockview
 
 import (
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/greeterlocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -91,9 +91,9 @@ func powerRow(font render.Font, act func(logind.PowerAction)) *widget.Box {
 		name   string
 		action logind.PowerAction
 	}{
-		{sleepIcon, i18n.Greeter().Get("greeter-sleep"), logind.Suspend},
-		{restartIcon, i18n.Greeter().Get("greeter-restart"), logind.Reboot},
-		{shutdownIcon, i18n.Greeter().Get("greeter-shutdown"), logind.PowerOff},
+		{sleepIcon, greeterlocale.Desktop().Get("greeter-sleep"), logind.Suspend},
+		{restartIcon, greeterlocale.Desktop().Get("greeter-restart"), logind.Reboot},
+		{shutdownIcon, greeterlocale.Desktop().Get("greeter-shutdown"), logind.PowerOff},
 	} {
 		btn := widget.NewButton(widget.NewThemeIcon(b.icon, PowerIconPx), 0, 0)
 		btn.AddClass("lock-power-button", css.Ghost, css.Icon, css.Large)

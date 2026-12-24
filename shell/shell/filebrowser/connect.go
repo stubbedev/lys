@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -50,7 +51,7 @@ func (c *Browser) newConnectPanel() *connectPanel {
 	th := widget.Current()
 	p := &connectPanel{box: widget.NewBox(widget.Column, 0, 0)}
 	inner := Section(widget.Column, "file-chooser-connect")
-	title := c.Label(i18n.T("file-chooser-connect-title"), "file-chooser-connect-title", css.Heading)
+	title := c.Label(shelllocale.T("file-chooser-connect-title"), "file-chooser-connect-title", css.Heading)
 	inner.Append(title, false)
 	p.note = c.Label("", "file-chooser-connect-note")
 	p.note.SetWrap(true)
@@ -61,11 +62,11 @@ func (c *Browser) newConnectPanel() *connectPanel {
 	p.box.Append(widget.NewSeparator(widget.Horizontal), false)
 	p.box.SetVisible(false)
 
-	p.address = c.entry("file-chooser-connect-address", i18n.T("file-chooser-placeholder-server"))
+	p.address = c.entry("file-chooser-connect-address", shelllocale.T("file-chooser-placeholder-server"))
 	p.address.OnActivate = func(text string) { c.connectTyped(text) }
-	p.user = c.entry("file-chooser-connect-user", i18n.T("file-chooser-placeholder-user"))
-	p.domain = c.entry("file-chooser-connect-domain", i18n.T("file-chooser-placeholder-domain"))
-	p.password = c.entry("file-chooser-connect-password", i18n.T("file-chooser-placeholder-password"))
+	p.user = c.entry("file-chooser-connect-user", shelllocale.T("file-chooser-placeholder-user"))
+	p.domain = c.entry("file-chooser-connect-domain", shelllocale.T("file-chooser-placeholder-domain"))
+	p.password = c.entry("file-chooser-connect-password", shelllocale.T("file-chooser-placeholder-password"))
 	p.password.SetEcho(widget.EchoPassword)
 	for _, e := range []*widget.Entry{p.user, p.domain, p.password} {
 		e.OnActivate = func(string) { c.logIn() }
@@ -80,7 +81,7 @@ func (c *Browser) newConnectPanel() *connectPanel {
 		p.choices = append(p.choices, RememberKeyring)
 	}
 	for _, r := range p.choices {
-		p.remember.Append(c.Label(i18n.T(rememberLabels[r])))
+		p.remember.Append(c.Label(shelllocale.T(rememberLabels[r])))
 	}
 	p.remember.SetChecked(0, true)
 	return p
@@ -111,7 +112,7 @@ func buttons(bs ...*widget.Button) *widget.Box {
 
 // cancelButton ends the attempt and closes the band.
 func (c *Browser) cancelButton() *widget.Button {
-	b, _ := c.TextButton(i18n.T("file-chooser-button-cancel"), "file-chooser-connect-cancel", css.Ghost, c.CloseConnect)
+	b, _ := c.TextButton(shelllocale.T("file-chooser-button-cancel"), "file-chooser-connect-cancel", css.Ghost, c.CloseConnect)
 	return b
 }
 
@@ -189,7 +190,7 @@ func (c *Browser) show(note string, tone noteTone, rows ...widget.Widget) {
 // showAddress asks for the address, warning with note when it is set.
 func (c *Browser) showAddress(note string) {
 	p := c.ui.connect
-	connect, _ := c.TextButton(i18n.T("file-chooser-button-connect"), "file-chooser-connect-go", css.SuggestedAction, func() { c.connectTyped(p.address.Text()) })
+	connect, _ := c.TextButton(shelllocale.T("file-chooser-button-connect"), "file-chooser-connect-go", css.SuggestedAction, func() { c.connectTyped(p.address.Text()) })
 	rows := []widget.Widget{p.address}
 	if len(p.recent) > 0 {
 		recent := widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
@@ -219,7 +220,7 @@ func (c *Browser) connectTyped(text string) {
 	l, err := vfs.Parse(text)
 	if err != nil || l.IsLocal() || l.Server.Scheme == vfs.MTP {
 		log.Printf("file browser: connect to %q: %v", text, err)
-		c.showAddress(i18n.T("file-chooser-location-invalid", i18n.Str("location", text)))
+		c.showAddress(shelllocale.T("file-chooser-location-invalid", i18n.Str("location", text)))
 		return
 	}
 	c.connect(l, nil, RememberNever)
@@ -239,10 +240,10 @@ func (c *Browser) showLogin(cred vfs.Credentials, wrong bool) {
 		fields.Append(p.domain, true)
 	}
 	fields.Append(p.password, true)
-	connect, _ := c.TextButton(i18n.T("file-chooser-button-connect"), "file-chooser-connect-login", css.SuggestedAction, c.logIn)
-	note, tone := i18n.T("file-chooser-login", i18n.Str("server", srv.String())), notePlain
+	connect, _ := c.TextButton(shelllocale.T("file-chooser-button-connect"), "file-chooser-connect-login", css.SuggestedAction, c.logIn)
+	note, tone := shelllocale.T("file-chooser-login", i18n.Str("server", srv.String())), notePlain
 	if wrong {
-		note, tone = i18n.T("file-chooser-login-failed", i18n.Str("server", srv.String())), noteWarning
+		note, tone = shelllocale.T("file-chooser-login-failed", i18n.Str("server", srv.String())), noteWarning
 	}
 	c.show(note, tone, fields, p.remember, buttons(c.cancelButton(), connect))
 	if p.user.Text() == "" {
@@ -270,7 +271,7 @@ func (c *Browser) logIn() {
 // showQuestion asks text of a server the user must vouch for, trust
 // running on Trust and Connect.
 func (c *Browser) showQuestion(text string, trust func()) {
-	ok, _ := c.TextButton(i18n.T("file-chooser-button-trust"), "file-chooser-connect-trust", css.DestructiveAction, trust)
+	ok, _ := c.TextButton(shelllocale.T("file-chooser-button-trust"), "file-chooser-connect-trust", css.DestructiveAction, trust)
 	c.show(text, noteWarning, buttons(c.cancelButton(), ok))
 }
 
@@ -293,7 +294,7 @@ func (c *Browser) connect(loc vfs.Location, cred *vfs.Credentials, how Remember)
 		c.connected(loc)
 		return
 	}
-	c.show(i18n.T("file-chooser-connecting", i18n.Str("server", loc.Server.String())), notePlain, buttons(c.cancelButton()))
+	c.show(shelllocale.T("file-chooser-connecting", i18n.Str("server", loc.Server.String())), notePlain, buttons(c.cancelButton()))
 	ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 	p.cancel = cancel
 	gen, n, u := p.gen, c.d.Network, c.ui
@@ -335,14 +336,14 @@ func (c *Browser) attempted(loc vfs.Location, a attempt, how Remember) {
 		c.showLogin(a.cred, a.cred.Password != "")
 	case errors.As(a.err, &hk) && hk.Changed:
 		log.Printf("file browser: %v", a.err)
-		c.showAddress(i18n.T("file-chooser-host-key-changed", i18n.Str("server", srv)))
+		c.showAddress(shelllocale.T("file-chooser-host-key-changed", i18n.Str("server", srv)))
 	case errors.As(a.err, &hk):
-		c.showQuestion(i18n.T("file-chooser-host-key-unknown", i18n.Str("server", srv), i18n.Str("algorithm", hk.Algorithm), i18n.Str("fingerprint", hk.Fingerprint)), func() {
+		c.showQuestion(shelllocale.T("file-chooser-host-key-unknown", i18n.Str("server", srv), i18n.Str("algorithm", hk.Algorithm), i18n.Str("fingerprint", hk.Fingerprint)), func() {
 			trust := c.d.Network.trust
 			OffLoop(c, func() error { return trust.AcceptHostKey(hk) }, func(err error) {
 				if err != nil {
-					c.failed(i18n.T("file-chooser-connect-failed", i18n.Str("server", srv)), err)
-					c.showAddress(i18n.T("file-chooser-connect-failed", i18n.Str("server", srv)))
+					c.failed(shelllocale.T("file-chooser-connect-failed", i18n.Str("server", srv)), err)
+					c.showAddress(shelllocale.T("file-chooser-connect-failed", i18n.Str("server", srv)))
 					return
 				}
 				c.connect(loc, &a.cred, how)
@@ -350,9 +351,9 @@ func (c *Browser) attempted(loc vfs.Location, a attempt, how Remember) {
 		})
 	case errors.As(a.err, &ce):
 		log.Printf("file browser: %v", a.err)
-		c.showQuestion(i18n.T(certificateQuestion(ce.Err), i18n.Str("server", srv), i18n.Str("fingerprint", ce.Fingerprint())), func() {
+		c.showQuestion(shelllocale.T(certificateQuestion(ce.Err), i18n.Str("server", srv), i18n.Str("fingerprint", ce.Fingerprint())), func() {
 			if ce.Cert == nil {
-				c.showAddress(i18n.T("file-chooser-connect-failed", i18n.Str("server", srv)))
+				c.showAddress(shelllocale.T("file-chooser-connect-failed", i18n.Str("server", srv)))
 				return
 			}
 			c.d.Network.trust.AcceptCertificate(loc.Server.Host, ce.Cert)
@@ -360,11 +361,11 @@ func (c *Browser) attempted(loc vfs.Location, a attempt, how Remember) {
 		})
 	case errors.Is(a.err, vfs.ErrUnreachable):
 		log.Printf("file browser: %v", a.err)
-		c.showAddress(i18n.T("file-chooser-unreachable", i18n.Str("server", srv)))
+		c.showAddress(shelllocale.T("file-chooser-unreachable", i18n.Str("server", srv)))
 	case errors.Is(a.err, context.Canceled):
 	default:
 		log.Printf("file browser: %v", a.err)
-		c.showAddress(i18n.T("file-chooser-connect-failed", i18n.Str("server", srv)))
+		c.showAddress(shelllocale.T("file-chooser-connect-failed", i18n.Str("server", srv)))
 	}
 }
 
@@ -414,7 +415,7 @@ func mountLabel(loc vfs.Location) string {
 	root := vfs.Root(loc.String())
 	if loc.Server.Scheme == vfs.SMB {
 		if share, _, _ := strings.Cut(strings.TrimPrefix(loc.Path, "/"), "/"); share != "" {
-			return i18n.T("file-chooser-share-on-server", i18n.Str("share", share), i18n.Str("server", loc.Server.Host))
+			return shelllocale.T("file-chooser-share-on-server", i18n.Str("share", share), i18n.Str("server", loc.Server.Host))
 		}
 	}
 	return vfs.Base(root)
@@ -426,7 +427,7 @@ func (c *Browser) disconnect(m vfs.Mount) {
 	mounts := c.mounts
 	OffLoop(c, func() error { return mounts.Remove(m.Server) }, func(err error) {
 		if err != nil {
-			c.failed(i18n.T("file-chooser-disconnect-failed", i18n.Str("server", m.Label)), err)
+			c.failed(shelllocale.T("file-chooser-disconnect-failed", i18n.Str("server", m.Label)), err)
 		}
 		if vfs.IsRemote(c.s.dir) && vfs.Root(c.s.dir) == vfs.Root(m.Home) {
 			c.goTo(c.d.Home)
@@ -444,10 +445,10 @@ func (c *Browser) networkRows(mounted []vfs.Mount) []widget.Widget {
 			continue
 		}
 		rows = append(rows, c.placeRow(Place{Label: m.Label, Path: m.Home, Icon: symbolic.Server}, func() { c.goTo(m.Home) },
-			placeAction{icon: symbolic.Eject, item: widget.MenuItem{Label: i18n.T("file-chooser-disconnect", i18n.Str("server", m.Label)), OnClick: func() { c.disconnect(m) }}}))
+			placeAction{icon: symbolic.Eject, item: widget.MenuItem{Label: shelllocale.T("file-chooser-disconnect", i18n.Str("server", m.Label)), OnClick: func() { c.disconnect(m) }}}))
 	}
 	if c.d.Network != nil {
-		rows = append(rows, c.placeRow(Place{Label: i18n.T("file-chooser-connect-server"), Icon: symbolic.Globe}, func() { c.ShowConnect("") }))
+		rows = append(rows, c.placeRow(Place{Label: shelllocale.T("file-chooser-connect-server"), Icon: symbolic.Globe}, func() { c.ShowConnect("") }))
 	}
 	return rows
 }

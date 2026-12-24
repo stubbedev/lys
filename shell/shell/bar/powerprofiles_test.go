@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/power/profile"
@@ -232,7 +232,7 @@ func TestAFailedCycleToastsWhy(t *testing.T) {
 	case got = <-toasts:
 	default:
 	}
-	if want := i18n.T("power-profiles-switch-failed"); got != want {
+	if want := shelllocale.T("power-profiles-switch-failed"); got != want {
 		t.Errorf("toast = %q, want %q", got, want)
 	}
 }

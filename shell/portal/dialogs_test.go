@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -62,7 +62,7 @@ func TestAccessDialogLabels(t *testing.T) {
 	r := newRig(t, nil)
 	d := serveDialogs(t, r, true)
 	r.interactive(t, accessDialog, handle, "org.app", "", "T", "S", "B", Vardict{})
-	if got := d.asked.Load()[0]; !reflect.DeepEqual(got, portaldialogs.AccessRequest{Title: "T", Subtitle: "S", Body: "B", GrantLabel: i18n.T("portal-allow"), DenyLabel: i18n.T("portal-deny"), Choices: []portaldialogs.Choice{}}) {
+	if got := d.asked.Load()[0]; !reflect.DeepEqual(got, portaldialogs.AccessRequest{Title: "T", Subtitle: "S", Body: "B", GrantLabel: shelllocale.T("portal-allow"), DenyLabel: shelllocale.T("portal-deny"), Choices: []portaldialogs.Choice{}}) {
 		t.Errorf("defaults = %+v", got)
 	}
 	r.interactive(t, accessDialog, handle, "org.app", "", "T", "S", "B", Vardict{

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -57,7 +58,7 @@ func newIndexSheet(q *QuickLook) *indexSheet {
 	s.strip.Append(q.toggleButton(oneItemIcon, "quick-look-show-item", q.showItem), false)
 	s.grid = widget.NewGridView[widget.Widget](cells{s}, q.px(sheetCellW), q.px(sheetCellH))
 	s.grid.AddClass("quick-look-index-sheet")
-	s.grid.SetAccessibleName(i18n.T("quick-look-index-sheet"))
+	s.grid.SetAccessibleName(shelllocale.T("quick-look-index-sheet"))
 	s.grid.SetSelectionMode(widget.SelectionBrowse)
 	s.grid.SetSingleClickActivate(true)
 	s.grid.SetMaxColumns(0)
@@ -110,7 +111,7 @@ func (s *indexSheet) release() {
 
 func (s *indexSheet) title() string {
 	n := int64(len(s.items))
-	return i18n.T("preview-folder-items", i18n.Int("count", n), i18n.Str("shown", i18n.Shell().Integer(n)))
+	return shelllocale.T("preview-folder-items", i18n.Int("count", n), i18n.Str("shown", shelllocale.Desktop().Integer(n)))
 }
 
 func (s *indexSheet) drags(over widget.Widget) bool {

@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/shell/service/recorderipc"
@@ -100,7 +100,7 @@ func (s *State) runReplay(gen uint64) error {
 	s.replay, s.replaySession = rep, session
 	s.mu.Unlock()
 	s.notify()
-	s.toast(i18n.T("recorder-toast-replay-armed"), replayIcon, startToastMS)
+	s.toast(shelllocale.T("recorder-toast-replay-armed"), replayIcon, startToastMS)
 	return nil
 }
 
@@ -187,7 +187,7 @@ func (s *State) SaveReplay() (string, error) {
 	cfg := s.config()
 	path, err := ReplayPath(cfg.OutputDirectory, cfg.OutputFormat, s.now())
 	if err != nil {
-		s.showError(i18n.T("recorder-toast-replay-failed"))
+		s.showError(shelllocale.T("recorder-toast-replay-failed"))
 		return "", err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), outputDirPerms); err != nil {
@@ -195,12 +195,12 @@ func (s *State) SaveReplay() (string, error) {
 	}
 	if err := rep.Save(path, cfg.OutputFormat); err != nil {
 		log.Printf("recorder: save the instant replay to %s: %v", path, err)
-		s.showError(i18n.T("recorder-toast-replay-failed"))
+		s.showError(shelllocale.T("recorder-toast-replay-failed"))
 		return "", err
 	}
-	s.toast(i18n.T("recorder-toast-replay-saved"), replayIcon, stopToastMS)
+	s.toast(shelllocale.T("recorder-toast-replay-saved"), replayIcon, stopToastMS)
 	if s.hooks.Saved != nil {
-		s.hooks.Saved(i18n.T("recorder-notification-replay-saved"), path, replayIcon)
+		s.hooks.Saved(shelllocale.T("recorder-notification-replay-saved"), path, replayIcon)
 	}
 	return path, nil
 }
@@ -227,7 +227,7 @@ func (s *State) replayFailed(gen uint64, err error) error {
 	s.mu.Unlock()
 	log.Printf("recorder: failed to arm the instant replay: %v", err)
 	s.notify()
-	s.showError(i18n.T("recorder-toast-replay-failed"))
+	s.showError(shelllocale.T("recorder-toast-replay-failed"))
 	return err
 }
 
@@ -244,5 +244,5 @@ func (s *State) replayEnded(gen uint64, err error) {
 	log.Printf("recorder: the instant replay ended unexpectedly: %v", err)
 	s.notify()
 	teardown.run()
-	s.showError(i18n.T("recorder-toast-replay-failed"))
+	s.showError(shelllocale.T("recorder-toast-replay-failed"))
 }

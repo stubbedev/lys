@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/dbusx"
 	login1 "github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/portalrequest"
@@ -107,7 +107,7 @@ func shellIdleHold(conn *dbus.Conn) func(app, reason string) (func(), error) {
 func (i *inhibitor) Inhibit(handle dbus.ObjectPath, appID, _ string, flags uint32, options Vardict) *dbus.Error {
 	why := stringOr(options, "reason", "")
 	if why == "" {
-		why = i18n.T("portal-inhibit-reason")
+		why = shelllocale.T("portal-inhibit-reason")
 	}
 	l := &inhibitLock{}
 	var failures []error

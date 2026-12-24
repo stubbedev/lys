@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/menutest"
@@ -20,7 +20,7 @@ func TestRecorderSwitchRowsAndControlsOpenMenus(t *testing.T) {
 	}
 	micRow := treetest.WithClass(v, "recorder-row")[0].(widget.Boundser)
 	micSwitch := treetest.First[*widget.Switch](t, micRow.(widget.Widget))
-	name := i18n.T("dropdown-recorder-microphone")
+	name := shelllocale.T("dropdown-recorder-microphone")
 	items := menu(micRow)
 	if got := menutest.Labels(items); !slices.Equal(got, []string{name}) {
 		t.Fatalf("the microphone row's menu is %q, want its switch", got)
@@ -35,7 +35,7 @@ func TestRecorderSwitchRowsAndControlsOpenMenus(t *testing.T) {
 	}
 
 	controls := treetest.WithClass(v, "recorder-controls")[0].(widget.Boundser)
-	want := []string{i18n.T("dropdown-recorder-record"), i18n.T("dropdown-recorder-pause"), i18n.T("dropdown-recorder-replay-save")}
+	want := []string{shelllocale.T("dropdown-recorder-record"), shelllocale.T("dropdown-recorder-pause"), shelllocale.T("dropdown-recorder-replay-save")}
 	items = menu(controls)
 	if got := menutest.Labels(items); !slices.Equal(got, want) {
 		t.Fatalf("the controls' menu is %q, want %q", got, want)

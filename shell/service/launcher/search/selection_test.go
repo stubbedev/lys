@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 )
 
 // selecting reads sel, or fails with err.
@@ -55,8 +56,8 @@ func TestSelectedTextOffersWhatCanBeDoneWithText(t *testing.T) {
 	}
 	actions := s.Actions(rows[0])
 	want := []string{
-		i18n.T("launcher-web-search", i18n.Str("engine", "DuckDuckGo"), i18n.Str("query", "hello world")),
-		i18n.T("launcher-selection-transform"), i18n.T("launcher-note-save"), i18n.T("launcher-action-copy"),
+		shelllocale.T("launcher-web-search", i18n.Str("engine", "DuckDuckGo"), i18n.Str("query", "hello world")),
+		shelllocale.T("launcher-selection-transform"), shelllocale.T("launcher-note-save"), shelllocale.T("launcher-action-copy"),
 	}
 	if got := actionTitles(actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
@@ -83,12 +84,12 @@ func TestSelectedTextCanBeSentByMailWithItsBodyAndOffersNothingWithoutMail(t *te
 	m := mailOf(f, new([]string))
 	s := NewSelection(SelectionDeps{Read: selecting(SelectedText("the plan"), nil), Mail: &m})
 	actions := s.Actions(loaded(t, s)[0])
-	runEnding(t, actionTitled(t, actions, i18n.T("launcher-action-send-by-mail")).Run(context.Background()))
+	runEnding(t, actionTitled(t, actions, shelllocale.T("launcher-action-send-by-mail")).Run(context.Background()))
 	if got := f.noted(); !slices.Equal(got, []string{`compose [] "the plan" [] tok`}) {
 		t.Errorf("calls %q, want the text as the message's body", got)
 	}
 	off := NewSelection(SelectionDeps{Read: selecting(SelectedText("the plan"), nil)})
-	if slices.ContainsFunc(off.Actions(loaded(t, off)[0]), func(a Action) bool { return a.Title == i18n.T("launcher-action-send-by-mail") }) {
+	if slices.ContainsFunc(off.Actions(loaded(t, off)[0]), func(a Action) bool { return a.Title == shelllocale.T("launcher-action-send-by-mail") }) {
 		t.Error("selected text offers Send by Mail without mail")
 	}
 }
@@ -114,7 +115,7 @@ func TestSelectedTextTranslatesDefinesAndRunsTheScriptsTakingIt(t *testing.T) {
 	})
 	actions := s.Actions(loaded(t, s)[0])
 	titles := actionTitles(actions)
-	for _, want := range []string{i18n.T("launcher-selection-define"), "Shout"} {
+	for _, want := range []string{shelllocale.T("launcher-selection-define"), "Shout"} {
 		if !slices.Contains(titles, want) {
 			t.Errorf("actions %q lack %q", titles, want)
 		}
@@ -126,8 +127,8 @@ func TestSelectedTextTranslatesDefinesAndRunsTheScriptsTakingIt(t *testing.T) {
 	if len(spawned) != 1 || !slices.Equal(spawned[0], []string{script, "serendipity"}) {
 		t.Errorf("spawned %q", spawned)
 	}
-	define, ok := actionTitled(t, actions, i18n.T("launcher-selection-define")).Run(context.Background()).(Push)
-	if !ok || define.Level.Message != i18n.T("launcher-define-none", i18n.Str("word", "serendipity")) {
+	define, ok := actionTitled(t, actions, shelllocale.T("launcher-selection-define")).Run(context.Background()).(Push)
+	if !ok || define.Level.Message != shelllocale.T("launcher-define-none", i18n.Str("word", "serendipity")) {
 		t.Errorf("Define with no dictionary gave %#v", define)
 	}
 }
@@ -151,7 +152,7 @@ func TestASelectedLinkAddressOrPathLeadsItsRows(t *testing.T) {
 		}
 	}
 	s := NewSelection(SelectionDeps{Read: selecting(SelectedText("https://example.org/a/b"), nil)})
-	md := actionTitled(t, s.Actions(loaded(t, s)[0]), i18n.T("launcher-selection-copy-markdown"))
+	md := actionTitled(t, s.Actions(loaded(t, s)[0]), shelllocale.T("launcher-selection-copy-markdown"))
 	if o, ok := md.Run(context.Background()).(Copy); !ok || o.Text != "[example.org/a/b](https://example.org/a/b)" {
 		t.Errorf("Copy as Markdown gave %#v", o)
 	}
@@ -169,11 +170,11 @@ func TestSelectedFilesAreMovedCopiedTrashedAndCompressed(t *testing.T) {
 	ops := &fakeFileOps{}
 	s := NewSelection(SelectionDeps{Read: selecting(SelectedFiles{a, b}, nil), Files: FileSet{Home: dir, Ops: ops}})
 	rows := loaded(t, s)
-	if len(rows) != 1 || rows[0].Title != i18n.T("launcher-selection-files", i18n.Int("count", 2)) || rows[0].Preview.Path != a {
+	if len(rows) != 1 || rows[0].Title != shelllocale.T("launcher-selection-files", i18n.Int("count", 2)) || rows[0].Preview.Path != a {
 		t.Fatalf("rows %+v", rows)
 	}
 	actions := s.Actions(rows[0])
-	push, ok := actionTitled(t, actions, i18n.T("launcher-files-move-to")).Run(context.Background()).(Push)
+	push, ok := actionTitled(t, actions, shelllocale.T("launcher-files-move-to")).Run(context.Background()).(Push)
 	if !ok {
 		t.Fatal("Move To… asks for no folder")
 	}
@@ -181,8 +182,8 @@ func TestSelectedFilesAreMovedCopiedTrashedAndCompressed(t *testing.T) {
 		t.Errorf("a folder that is not there gave %#v", o)
 	}
 	closes(t, push.Level.Submit(context.Background(), dest))
-	closes(t, actionTitled(t, actions, i18n.T("launcher-files-trash")).Run(context.Background()))
-	closes(t, actionTitled(t, actions, i18n.T("launcher-files-compress")).Run(context.Background()))
+	closes(t, actionTitled(t, actions, shelllocale.T("launcher-files-trash")).Run(context.Background()))
+	closes(t, actionTitled(t, actions, shelllocale.T("launcher-files-compress")).Run(context.Background()))
 	want := []string{"move " + a + "," + b + " " + dest, "trash " + a + "," + b, "compress " + a + "," + b}
 	if !slices.Equal(ops.did, want) {
 		t.Errorf("did %q, want %q", ops.did, want)
@@ -190,7 +191,7 @@ func TestSelectedFilesAreMovedCopiedTrashedAndCompressed(t *testing.T) {
 	if err := os.Remove(b); err != nil {
 		t.Fatal(err)
 	}
-	if f, ok := actionTitled(t, actions, i18n.T("launcher-files-trash")).Run(context.Background()).(Failed); !ok || !strings.Contains(f.Summary, b) {
+	if f, ok := actionTitled(t, actions, shelllocale.T("launcher-files-trash")).Run(context.Background()).(Failed); !ok || !strings.Contains(f.Summary, b) {
 		t.Errorf("a file gone by then gave %#v", f)
 	}
 	if len(ops.did) != len(want) {
@@ -212,7 +213,7 @@ func TestNothingSelectedOrUnreadableShowsNoRows(t *testing.T) {
 func TestTheSelectionLevelSaysWhenItsSourceIsOff(t *testing.T) {
 	read := selecting(SelectedText("x"), nil)
 	off := NewSelectionRoot(config.LauncherSearchConfig{Providers: []config.LauncherSearchProvider{config.SearchApps}}, Deps{Selection: read}, t.TempDir())
-	if off.Message != i18n.T("launcher-selection-off") || len(off.Providers) != 0 {
+	if off.Message != shelllocale.T("launcher-selection-off") || len(off.Providers) != 0 {
 		t.Errorf("off: %+v", off)
 	}
 	on := NewSelectionRoot(config.LauncherSearchConfig{Providers: []config.LauncherSearchProvider{config.SearchSelection}}, Deps{Selection: read, Getenv: func(string) string { return "" }}, t.TempDir())

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/notes"
@@ -58,7 +59,7 @@ func (*NoteAnswer) Answer(query string) []Entry {
 	if !ok || text == "" {
 		return nil
 	}
-	return []Entry{{ID: "note-save", Title: i18n.T("launcher-note-save"), Subtitle: text, Icon: iconNote, Data: newNote{text: text}}}
+	return []Entry{{ID: "note-save", Title: shelllocale.T("launcher-note-save"), Subtitle: text, Icon: iconNote, Data: newNote{text: text}}}
 }
 
 // Actions implements Provider: Save Note.
@@ -75,7 +76,7 @@ func (a *NoteAnswer) Actions(e Entry) []Action {
 // saveNote saves text as a new note and closes the panel.
 func saveNote(store NoteStore, text string) Outcome {
 	if _, err := store.Create(text); err != nil {
-		return failed(i18n.T("launcher-note-save"), err)
+		return failed(shelllocale.T("launcher-note-save"), err)
 	}
 	return Close{}
 }
@@ -106,7 +107,7 @@ type noteCommand struct{}
 // directory cannot be read, which is logged.
 func (n *Notes) Load(ctx context.Context, publish func([]Entry)) {
 	newRow := Entry{
-		ID: "note-new", Learn: "note-new", Title: i18n.T("launcher-note-new"), Keywords: i18n.T("launcher-note-keywords"),
+		ID: "note-new", Learn: "note-new", Title: shelllocale.T("launcher-note-new"), Keywords: shelllocale.T("launcher-note-keywords"),
 		Icon: iconNote, Data: noteCommand{},
 	}
 	list, err := n.store.List()
@@ -117,7 +118,7 @@ func (n *Notes) Load(ctx context.Context, publish func([]Entry)) {
 	}
 	entries := make([]Entry, 0, len(list)+1)
 	entries = append(entries, newRow)
-	shell := i18n.Shell()
+	shell := shelllocale.Desktop()
 	for _, note := range list {
 		keywords := note.Text
 		if len(keywords) > noteKeywordsMax {
@@ -126,7 +127,7 @@ func (n *Notes) Load(ctx context.Context, publish func([]Entry)) {
 		id := "note:" + note.Path
 		title := note.Title
 		if title == "" {
-			title = i18n.T("launcher-note-untitled")
+			title = shelllocale.T("launcher-note-untitled")
 		}
 		entries = append(entries, Entry{
 			ID: id, Learn: id, Title: title, Subtitle: shell.DateTime(note.Modified), Keywords: keywords,
@@ -140,7 +141,7 @@ func (n *Notes) Load(ctx context.Context, publish func([]Entry)) {
 func (n *Notes) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case noteCommand:
-		return []Action{{Title: i18n.T("launcher-note-new"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
+		return []Action{{Title: shelllocale.T("launcher-note-new"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
 			return Push{Level: n.newNoteLevel()}
 		}}}
 	case notes.Note:
@@ -152,7 +153,7 @@ func (n *Notes) Actions(e Entry) []Action {
 // newNoteLevel takes a note's text as typed: Enter saves it.
 func (n *Notes) newNoteLevel() *Level {
 	return &Level{
-		Title: i18n.T("launcher-note-new"), Placeholder: i18n.T("launcher-note-placeholder"), SubmitTitle: i18n.T("launcher-note-save"),
+		Title: shelllocale.T("launcher-note-new"), Placeholder: shelllocale.T("launcher-note-placeholder"), SubmitTitle: shelllocale.T("launcher-note-save"),
 		Submit: func(_ context.Context, text string) Outcome { return saveNote(n.store, text) },
 	}
 }
@@ -161,7 +162,7 @@ func (n *Notes) newNoteLevel() *Level {
 // note is no longer there, or what failed.
 func noteFailed(note notes.Note, err error) Outcome {
 	if errors.Is(err, notes.ErrGone) {
-		return Failed{Summary: i18n.T("launcher-note-gone", i18n.Str("note", note.Title)), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-note-gone", i18n.Str("note", note.Title)), Err: err}
 	}
 	return failed(note.Title, err)
 }
@@ -169,7 +170,7 @@ func noteFailed(note notes.Note, err error) Outcome {
 func (n *Notes) noteActions(note notes.Note) []Action {
 	actions := make([]Action, 0, 4)
 	if n.windows != nil {
-		actions = append(actions, Action{Title: i18n.T("launcher-action-open-note-window"), Icon: symbolic.AppWindow, Run: func(ctx context.Context) Outcome {
+		actions = append(actions, Action{Title: shelllocale.T("launcher-action-open-note-window"), Icon: symbolic.AppWindow, Run: func(ctx context.Context) Outcome {
 			if err := n.windows.Show(ctx, note.Path); err != nil {
 				return noteFailed(note, err)
 			}
@@ -177,20 +178,20 @@ func (n *Notes) noteActions(note notes.Note) []Action {
 		}})
 	}
 	return append(actions,
-		Action{Title: i18n.T("launcher-action-open"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
+		Action{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
 			if _, err := n.store.Read(note.Path); err != nil {
 				return noteFailed(note, err)
 			}
 			return n.env.open(note.Title, note.Path)
 		}},
-		Action{Title: i18n.T("launcher-action-copy-text"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
+		Action{Title: shelllocale.T("launcher-action-copy-text"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
 			current, err := n.store.Read(note.Path)
 			if err != nil {
 				return noteFailed(note, err)
 			}
 			return Copy{Text: current.Text}
 		}},
-		Action{Title: i18n.T("launcher-action-delete-note"), Icon: symbolic.Delete, Key: ActionKeyDelete, Run: func(context.Context) Outcome {
+		Action{Title: shelllocale.T("launcher-action-delete-note"), Icon: symbolic.Delete, Key: ActionKeyDelete, Run: func(context.Context) Outcome {
 			if err := n.store.Delete(note.Path); err != nil {
 				return noteFailed(note, err)
 			}

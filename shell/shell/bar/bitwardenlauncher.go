@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/shell/vaultlogin"
 	"github.com/stubbedev/lys/secrets/vault"
@@ -65,7 +66,7 @@ func (m *vaultMode) AllowsCustom() bool { return m.phase == vaultUnlock || m.pha
 func (m *vaultMode) Load(context.Context) engine.ModeState {
 	v, err := m.host.vault()
 	if err != nil {
-		return m.unusable(i18n.T("dropdown-bitwarden-unavailable") + ": " + vaultlogin.ErrorText(err))
+		return m.unusable(shelllocale.T("dropdown-bitwarden-unavailable") + ": " + vaultlogin.ErrorText(err))
 	}
 	return m.fresh(v, "")
 }
@@ -75,10 +76,10 @@ func (m *vaultMode) Load(context.Context) engine.ModeState {
 func (m *vaultMode) fresh(v bwVault, message string) engine.ModeState {
 	switch v.Status().State {
 	case vault.StateLoggedOut:
-		return m.unusable(i18n.T("launcher-bitwarden-logged-out"))
+		return m.unusable(shelllocale.T("launcher-bitwarden-logged-out"))
 	case vault.StateLocked:
 		if message == "" {
-			message = i18n.T("launcher-bitwarden-locked")
+			message = shelllocale.T("launcher-bitwarden-locked")
 		}
 		return m.password(vaultUnlock, message)
 	}
@@ -93,7 +94,7 @@ func (m *vaultMode) unusable(reason string) engine.ModeState {
 // password is a masked prompt for the master password.
 func (m *vaultMode) password(phase vaultPhase, message string) engine.ModeState {
 	m.phase, m.reason, m.items = phase, message, nil
-	return engine.ModeState{Prompt: i18n.T("dropdown-bitwarden-master-password"), Message: &m.reason, Password: true}
+	return engine.ModeState{Prompt: shelllocale.T("dropdown-bitwarden-master-password"), Message: &m.reason, Password: true}
 }
 
 // list is the item rows: the name over its caption, matched on both.
@@ -104,7 +105,7 @@ func (m *vaultMode) list(items []vault.Item, message string) engine.ModeState {
 		rows[i] = vaultRow(it.Name, bwItemCaption(it), bwItemIcon(it.Type))
 	}
 	if message == "" {
-		message = i18n.T("launcher-bitwarden-hint")
+		message = shelllocale.T("launcher-bitwarden-hint")
 	}
 	m.reason = message
 	return engine.ModeState{Items: rows, Prompt: config.LauncherModeVault, Message: &m.reason, MarkupRows: true, NoCustom: true}
@@ -115,7 +116,7 @@ func (m *vaultMode) fieldList(it vault.Item) engine.ModeState {
 	m.phase, m.item = vaultFields, it
 	rows := make([]engine.Item, len(it.Fields))
 	for i, f := range it.Fields {
-		rows[i] = vaultRow(i18n.T("dropdown-bitwarden-copy-field", i18n.Str("field", bwFieldName(f))), "", bwFieldIcon(f))
+		rows[i] = vaultRow(shelllocale.T("dropdown-bitwarden-copy-field", i18n.Str("field", bwFieldName(f))), "", bwFieldIcon(f))
 	}
 	m.reason = it.Name
 	return engine.ModeState{Items: rows, Prompt: config.LauncherModeVault, Message: &m.reason, MarkupRows: true, NoCustom: true}
@@ -185,7 +186,7 @@ func (m *vaultMode) pick(ctx context.Context, v bwVault, p itemField) engine.Act
 	it, f := p.item, p.field
 	if it.Reprompt && f.Secret() {
 		m.item, m.field = it, f
-		return engine.ActionReload{State: m.password(vaultReprompt, i18n.T("dropdown-bitwarden-reprompt-desc", i18n.Str("field", bwFieldName(f)), i18n.Str("item", it.Name)))}
+		return engine.ActionReload{State: m.password(vaultReprompt, shelllocale.T("dropdown-bitwarden-reprompt-desc", i18n.Str("field", bwFieldName(f)), i18n.Str("item", it.Name)))}
 	}
 	return m.copy(ctx, v, p, "")
 }

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/ui/menutest"
@@ -33,7 +33,7 @@ func TestTheForecastOpensAMenuWithRefresh(t *testing.T) {
 	menu := func(target widget.Boundser) []widget.MenuItem {
 		return onHeadlessLoop(ctx.loop, func() []widget.MenuItem { return menutest.RightClick(t, v, target, size) })
 	}
-	refresh := i18n.T("dropdown-weather-refresh")
+	refresh := shelllocale.T("dropdown-weather-refresh")
 	items := menu(v.loaded)
 	if got := menutest.Labels(items); !slices.Equal(got, []string{refresh}) {
 		t.Fatalf("the forecast's menu is %q, want Refresh", got)

@@ -1,7 +1,7 @@
 package batteryalert
 
 import (
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 )
@@ -36,5 +36,5 @@ func PeripheralName(p powersupply.Peripheral) string {
 	if p.Model != "" {
 		return p.Model
 	}
-	return i18n.T(displayOf(p.Kind).label)
+	return shelllocale.T(displayOf(p.Kind).label)
 }

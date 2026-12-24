@@ -11,7 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 )
 
@@ -32,14 +32,14 @@ func TestNoticesFollowTheDesktopLanguage(t *testing.T) {
 }
 
 func noticesIn(t *testing.T, loc string) {
-	if langs := i18n.Shell().Languages(); len(langs) == 0 || langs[0].String() != loc {
+	if langs := shelllocale.Desktop().Languages(); len(langs) == 0 || langs[0].String() != loc {
 		t.Fatalf("the shell negotiated %v, want %s first", langs, loc)
 	}
-	catalogue, err := i18n.Select(i18n.NewAssets(shelllocales.FS), []i18n.LangID{i18n.MustLangID(loc)})
+	catalogue, err := i18n.Select(shelllocale.Assets(), []i18n.LangID{i18n.MustLangID(loc)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	english, err := i18n.Select(i18n.NewAssets(shelllocales.FS), []i18n.LangID{i18n.Fallback})
+	english, err := i18n.Select(shelllocale.Assets(), []i18n.LangID{i18n.Fallback})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/evdev"
@@ -475,7 +476,7 @@ func TestTheDockMenuPinsAndUnpins(t *testing.T) {
 		done(errors.Join(append(refused, err)...))
 	}
 	pinned := func() []string { return svc.Config().Dock.Pinned }
-	pin, unpin := i18n.T("dock-pin"), i18n.T("dock-unpin")
+	pin, unpin := shelllocale.T("dock-pin"), shelllocale.T("dock-unpin")
 
 	items := r.d.menuItems(r.d.entries["foot"].app)
 	if menuLabel(items, unpin) != nil || menuLabel(items, pin) == nil {
@@ -509,7 +510,7 @@ func TestTheDockClosesAnAppsWindows(t *testing.T) {
 	away := &fakeWindow{appID: "foot", outputs: []string{"HDMI-A-1"}}
 	other := &fakeWindow{appID: "mpv", outputs: []string{"DP-1"}}
 	r := newDockRig(t, cfg, a, b, away, other)
-	closeLabel := i18n.T("bar-task-close")
+	closeLabel := shelllocale.T("bar-task-close")
 	if menuLabel(r.d.menuItems(r.d.entries["firefox"].app), closeLabel) != nil {
 		t.Error("an app with no window offers Close")
 	}
@@ -556,13 +557,13 @@ func TestTheDockToastsALaunchThatFailsAndAnAppWithoutAnEntry(t *testing.T) {
 	}
 	r.launchErr = errors.New("exec: firefox: not found")
 	r.d.entries["firefox"].ClickAt(widget.Point{})
-	failed := i18n.T("dock-launch-failed", i18n.Str("app", "Firefox"))
+	failed := shelllocale.T("dock-launch-failed", i18n.Str("app", "Firefox"))
 	if got := shown.list(); !slices.Equal(got, []string{failed}) {
 		t.Errorf("toasts %q, want %q", got, failed)
 	}
 
 	r.d.entries["org.example.Gone"].ClickAt(widget.Point{})
-	missing := i18n.T("dock-no-desktop-entry", i18n.Str("app", "org.example.Gone"))
+	missing := shelllocale.T("dock-no-desktop-entry", i18n.Str("app", "org.example.Gone"))
 	if got := shown.list(); len(got) != 2 || got[1] != missing {
 		t.Errorf("toasts %q, want %q last", got, missing)
 	}
@@ -584,16 +585,16 @@ func TestTheDockToastsAPinThatIsNotSavedEvenWhenItRemountedTheDock(t *testing.T)
 		done(saveErr)
 	}
 
-	menuLabel(r.d.menuItems(r.d.entries["foot"].app), i18n.T("dock-pin")).OnClick()
+	menuLabel(r.d.menuItems(r.d.entries["foot"].app), shelllocale.T("dock-pin")).OnClick()
 	if got := shown.list(); len(got) != 0 {
 		t.Fatalf("a saved pin toasted %q", got)
 	}
 	saveErr = errors.New("config: save: read-only file system")
-	menuLabel(r.d.menuItems(r.d.entries["foot"].app), i18n.T("dock-pin")).OnClick()
-	menuLabel(r.d.menuItems(r.d.entries["firefox"].app), i18n.T("dock-unpin")).OnClick()
+	menuLabel(r.d.menuItems(r.d.entries["foot"].app), shelllocale.T("dock-pin")).OnClick()
+	menuLabel(r.d.menuItems(r.d.entries["firefox"].app), shelllocale.T("dock-unpin")).OnClick()
 	want := []string{
-		i18n.T("dock-pin-failed", i18n.Str("app", "foot")),
-		i18n.T("dock-unpin-failed", i18n.Str("app", "firefox")),
+		shelllocale.T("dock-pin-failed", i18n.Str("app", "foot")),
+		shelllocale.T("dock-unpin-failed", i18n.Str("app", "firefox")),
 	}
 	if got := shown.list(); !slices.Equal(got, want) {
 		t.Errorf("toasts %q, want %q", got, want)
@@ -624,7 +625,7 @@ func TestTheDockRefusesToLaunchAnAppAFocusSessionBlocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.d.entries["slack"].ClickAt(widget.Point{})
-	refused := i18n.T("focus-blocked", i18n.Str("app", "Slack"), i18n.Int("minutes", 25))
+	refused := shelllocale.T("focus-blocked", i18n.Str("app", "Slack"), i18n.Int("minutes", 25))
 	if got := shown.list(); !slices.Equal(got, []string{refused}) {
 		t.Errorf("a blocked launch toasted %q, want %q", got, refused)
 	}

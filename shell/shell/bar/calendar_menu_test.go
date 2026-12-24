@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/ui/menutest"
@@ -77,7 +78,7 @@ func (c *calendarCommandsView) choose(t *testing.T, items []widget.MenuItem, lab
 
 func TestAnEventsContextMenuOffersWhatAppliesToIt(t *testing.T) {
 	c := openCalendarCommands(t, nil, nil)
-	join, copyLink, open := i18n.T("calendar-event-join", i18n.Str("service", "Jitsi Meet")), i18n.T("calendar-event-copy-link"), i18n.T("calendar-event-open-in-app")
+	join, copyLink, open := shelllocale.T("calendar-event-join", i18n.Str("service", "Jitsi Meet")), shelllocale.T("calendar-event-copy-link"), shelllocale.T("calendar-event-open-in-app")
 	rows := c.eventButtons()
 	if len(rows) != 2 {
 		t.Fatalf("%d event rows, want the call and the review", len(rows))
@@ -106,9 +107,9 @@ func TestAnEventsMenuEntriesRunTheirCommands(t *testing.T) {
 	c := openCalendarCommands(t, nil, nil)
 	rows := c.eventButtons()
 	call := c.rightClick(t, rows[0])
-	c.choose(t, call, i18n.T("calendar-event-copy-link"))
-	c.choose(t, call, i18n.T("calendar-event-join", i18n.Str("service", "Jitsi Meet")))
-	c.choose(t, c.rightClick(t, rows[1]), i18n.T("calendar-event-open-in-app"))
+	c.choose(t, call, shelllocale.T("calendar-event-copy-link"))
+	c.choose(t, call, shelllocale.T("calendar-event-join", i18n.Str("service", "Jitsi Meet")))
+	c.choose(t, c.rightClick(t, rows[1]), shelllocale.T("calendar-event-open-in-app"))
 	if !slices.Equal(c.copied, []string{calendarCallLink}) {
 		t.Errorf("copied %q, want the call's link", c.copied)
 	}
@@ -133,9 +134,9 @@ func TestClickingAnEventOpensItInTheCalendarApp(t *testing.T) {
 func TestAnEventCommandThatFailsSaysWhy(t *testing.T) {
 	c := openCalendarCommands(t, errors.New("no handler"), errors.New("no clipboard"))
 	call := c.rightClick(t, c.eventButtons()[0])
-	c.choose(t, call, i18n.T("calendar-event-copy-link"))
-	c.choose(t, call, i18n.T("calendar-event-open-in-app"))
-	if want := []string{i18n.T("dropdown-calendar-copy-failed"), i18n.T("dropdown-calendar-open-failed")}; !slices.Equal(c.toasts, want) {
+	c.choose(t, call, shelllocale.T("calendar-event-copy-link"))
+	c.choose(t, call, shelllocale.T("calendar-event-open-in-app"))
+	if want := []string{shelllocale.T("dropdown-calendar-copy-failed"), shelllocale.T("dropdown-calendar-open-failed")}; !slices.Equal(c.toasts, want) {
 		t.Errorf("toasts %q, want %q", c.toasts, want)
 	}
 }

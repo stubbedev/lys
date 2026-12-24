@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -163,7 +164,7 @@ func brightnessDescription(control brightness.Control, label string) string {
 	if !ok {
 		return ""
 	}
-	return i18n.T(words.bar, i18n.Str("level", label))
+	return shelllocale.T(words.bar, i18n.Str("level", label))
 }
 
 // brightnessWords are the messages automatic brightness is described

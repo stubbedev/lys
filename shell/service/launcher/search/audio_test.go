@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 )
 
@@ -133,8 +134,8 @@ func TestAudioOffersTheOtherMicrophonesTheMuteAndThePlayingApps(t *testing.T) {
 	}
 	got := entryTitles(loaded(t, NewAudio(m)))
 	want := []string{
-		i18n.T("launcher-audio-microphone-mute"),
-		i18n.T("launcher-audio-input", i18n.Str("device", "Built-in Mic")),
+		shelllocale.T("launcher-audio-microphone-mute"),
+		shelllocale.T("launcher-audio-input", i18n.Str("device", "Built-in Mic")),
 		"Firefox",
 	}
 	if !slices.Equal(got, want) {
@@ -152,14 +153,14 @@ func TestAMicrophoneSwitchesWhileItIsThereAndSaysWhenItIsGone(t *testing.T) {
 	builtin := microphone(2, "builtin", "Built-in Mic")
 	m := &fakeMixer{inputs: []pulse.InputDevice{builtin}}
 	a := NewAudio(m)
-	row := entryTitled(t, loaded(t, a), i18n.T("launcher-audio-input", i18n.Str("device", "Built-in Mic")))
-	use := actionTitled(t, a.Actions(row), i18n.T("launcher-action-use-microphone"))
+	row := entryTitled(t, loaded(t, a), shelllocale.T("launcher-audio-input", i18n.Str("device", "Built-in Mic")))
+	use := actionTitled(t, a.Actions(row), shelllocale.T("launcher-action-use-microphone"))
 	if o := use.Run(context.Background()); o != (Close{}) || !slices.Equal(m.done(), []string{"default input"}) {
 		t.Errorf("outcome %#v, did %q", o, m.done())
 	}
 	m.inputs = nil
 	o, ok := use.Run(context.Background()).(Failed)
-	if !ok || !errors.Is(o.Err, errAudioGone) || o.Summary != i18n.T("launcher-audio-input-gone") || len(m.done()) != 1 {
+	if !ok || !errors.Is(o.Err, errAudioGone) || o.Summary != shelllocale.T("launcher-audio-input-gone") || len(m.done()) != 1 {
 		t.Errorf("a gone microphone: %#v, did %q", o, m.done())
 	}
 }
@@ -169,7 +170,7 @@ func TestTheMicrophoneMuteFlipsItsState(t *testing.T) {
 	muted.Muted = true
 	m := &fakeMixer{source: &muted}
 	a := NewAudio(m)
-	row := entryTitled(t, loaded(t, a), i18n.T("launcher-audio-microphone-unmute"))
+	row := entryTitled(t, loaded(t, a), shelllocale.T("launcher-audio-microphone-unmute"))
 	if o := a.Actions(row)[0].Run(context.Background()); o != (Close{}) || !slices.Equal(m.done(), []string{"microphone muted off"}) {
 		t.Errorf("outcome %#v, did %q", o, m.done())
 	}
@@ -187,9 +188,9 @@ func TestAnAppsVolumeMovesWhileItPlays(t *testing.T) {
 		t.Fatalf("the pane's level is %+v, want 40%%", row.Preview.Level)
 	}
 	for _, step := range []struct{ action, did string }{
-		{i18n.T("launcher-action-louder"), "stream 7 volume 50"},
-		{i18n.T("launcher-action-quieter"), "stream 7 volume 30"},
-		{i18n.T("launcher-action-mute"), "stream 7 muted on"},
+		{shelllocale.T("launcher-action-louder"), "stream 7 volume 50"},
+		{shelllocale.T("launcher-action-quieter"), "stream 7 volume 30"},
+		{shelllocale.T("launcher-action-mute"), "stream 7 muted on"},
 	} {
 		if o := actionTitled(t, a.Actions(row), step.action).Run(context.Background()); o != (Reload{}) {
 			t.Errorf("%s: outcome %#v, want the list reloaded", step.action, o)
@@ -202,8 +203,8 @@ func TestAnAppsVolumeMovesWhileItPlays(t *testing.T) {
 		t.Errorf("the slider set %q, %v", m.done(), err)
 	}
 	m.streams = nil
-	o, ok := actionTitled(t, a.Actions(row), i18n.T("launcher-action-louder")).Run(context.Background()).(Failed)
-	if !ok || !errors.Is(o.Err, errAudioGone) || o.Summary != i18n.T("launcher-audio-app-gone", i18n.Str("app", "Firefox")) || len(m.done()) != 4 {
+	o, ok := actionTitled(t, a.Actions(row), shelllocale.T("launcher-action-louder")).Run(context.Background()).(Failed)
+	if !ok || !errors.Is(o.Err, errAudioGone) || o.Summary != shelllocale.T("launcher-audio-app-gone", i18n.Str("app", "Firefox")) || len(m.done()) != 4 {
 		t.Errorf("a stopped app: %#v, did %q", o, m.done())
 	}
 }
@@ -213,14 +214,14 @@ func TestVolumeAnswersVolAndSetsVolN(t *testing.T) {
 	m := &fakeMixer{sink: &sink}
 	v := NewVolumeAnswer(m)
 	shown := v.Answer("vol")
-	if len(shown) != 1 || shown[0].Title != i18n.T("launcher-audio-volume", i18n.Int("percent", 30)) || shown[0].Preview.Level == nil {
+	if len(shown) != 1 || shown[0].Title != shelllocale.T("launcher-audio-volume", i18n.Int("percent", 30)) || shown[0].Preview.Level == nil {
 		t.Fatalf("vol answered %+v", shown)
 	}
 	if o := v.Actions(shown[0])[0].Run(context.Background()); o != (Close{}) || !slices.Equal(m.done(), []string{"output muted on"}) {
 		t.Errorf("mute: %#v, did %q", o, m.done())
 	}
 	set := v.Answer("vol 45")
-	if len(set) != 1 || set[0].Title != i18n.T("launcher-audio-volume-set", i18n.Int("percent", 45)) {
+	if len(set) != 1 || set[0].Title != shelllocale.T("launcher-audio-volume-set", i18n.Int("percent", 45)) {
 		t.Fatalf("vol 45 answered %q", entryTitles(set))
 	}
 	if o := v.Actions(set[0])[0].Run(context.Background()); o != (Close{}) || m.done()[1] != "volume 45" {

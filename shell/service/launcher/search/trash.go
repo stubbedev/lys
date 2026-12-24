@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -55,15 +56,15 @@ func (t *TrashSource) Load(ctx context.Context, publish func([]Entry)) {
 	var entries []Entry
 	if t.env.Open != nil {
 		entries = append(entries, Entry{
-			ID: "trash:open", Learn: "trash:open", Title: i18n.T("file-chooser-place-trash"),
-			Subtitle: i18n.T("launcher-action-open-in-files"), Keywords: "trash bin wastebasket",
+			ID: "trash:open", Learn: "trash:open", Title: shelllocale.T("file-chooser-place-trash"),
+			Subtitle: shelllocale.T("launcher-action-open-in-files"), Keywords: "trash bin wastebasket",
 			Icon: launcher.IconName(symbolic.FolderOpen), Data: openTrashRow{},
 		})
 	}
 	if n > 0 {
 		entries = append(entries, Entry{
-			ID: "trash:empty", Learn: "trash:empty", Title: i18n.T("launcher-trash-empty"),
-			Subtitle: i18n.T("launcher-trash-items", i18n.Int("count", int64(n))), Keywords: "trash bin wastebasket delete",
+			ID: "trash:empty", Learn: "trash:empty", Title: shelllocale.T("launcher-trash-empty"),
+			Subtitle: shelllocale.T("launcher-trash-items", i18n.Int("count", int64(n))), Keywords: "trash bin wastebasket delete",
 			Icon: launcher.IconName(symbolic.Delete), Data: emptyTrashRow{},
 		})
 	}
@@ -78,7 +79,7 @@ func (t *TrashSource) Actions(e Entry) []Action {
 		if t.env.Open == nil {
 			return nil
 		}
-		return []Action{t.openAction(i18n.T("launcher-action-open-in-files"))}
+		return []Action{t.openAction(shelllocale.T("launcher-action-open-in-files"))}
 	case emptyTrashRow:
 		actions := []Action{confirmed(Action{Title: e.Title, Icon: symbolic.Delete, Run: func(ctx context.Context) Outcome {
 			n, err := t.trash.Count(ctx)
@@ -86,7 +87,7 @@ func (t *TrashSource) Actions(e Entry) []Action {
 				return failed(e.Title, err)
 			}
 			if n == 0 {
-				return Stay{Message: i18n.T("launcher-trash-already-empty")}
+				return Stay{Message: shelllocale.T("launcher-trash-already-empty")}
 			}
 			if err := t.trash.Empty(ctx); err != nil {
 				return failed(e.Title, err)
@@ -94,7 +95,7 @@ func (t *TrashSource) Actions(e Entry) []Action {
 			return Close{}
 		}})}
 		if t.env.Open != nil {
-			actions = append(actions, t.openAction(i18n.T("launcher-action-open-in-files")))
+			actions = append(actions, t.openAction(shelllocale.T("launcher-action-open-in-files")))
 		}
 		return actions
 	}

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -28,7 +28,7 @@ func TestEditingAVPNLoadsItsValuesAndKeepsWhatTheFormHasNoFieldFor(t *testing.T)
 	f := vpnNets()
 	workVPN(f)
 	_, p := netPanel(t, f)
-	clickText(t, p.vpn, i18n.T("dropdown-network-vpn-edit"), 0)
+	clickText(t, p.vpn, shelllocale.T("dropdown-network-vpn-edit"), 0)
 	form := p.vpnForm
 	if !form.row.Visible() || form.kindField.Visible() || form.name.Text() != "Work" {
 		t.Fatalf("Edit shows the form %v, the type picker %v, the name %q", form.row.Visible(), form.kindField.Visible(), form.name.Text())
@@ -41,7 +41,7 @@ func TestEditingAVPNLoadsItsValuesAndKeepsWhatTheFormHasNoFieldFor(t *testing.T)
 	}
 	formEntry(t, form, "gateway").entry.SetText("other.example.com")
 	form.pickers[0].picker.SetSelected(0)
-	clickText(t, form, i18n.T("dropdown-network-vpn-save"), 0)
+	clickText(t, form, shelllocale.T("dropdown-network-vpn-save"), 0)
 	want := map[string]string{"gateway": "other.example.com", "protocol": "anyconnect", "mtu": "1400"}
 	if len(f.updated) != 1 || len(f.added) != 0 || f.updated[0].uuid != "u1" || f.updated[0].kind != examplePlugin || !maps.Equal(f.updated[0].values, want) {
 		t.Fatalf("updated %+v, added %+v", f.updated, f.added)
@@ -53,7 +53,7 @@ func TestAVPNThatCannotBeReadOpensNoForm(t *testing.T) {
 	workVPN(f)
 	f.profiles = nil
 	_, p := netPanel(t, f)
-	clickText(t, p.vpn, i18n.T("dropdown-network-vpn-edit"), 0)
+	clickText(t, p.vpn, shelllocale.T("dropdown-network-vpn-edit"), 0)
 	if p.vpnForm.row.Visible() || !p.problem.Visible() || p.problem.kind != stateError || rawError(p.problem.Text()) || !strings.Contains(p.problem.detail.Text(), "/p/1") {
 		t.Errorf("an unreadable profile opened the form %v, said %q over %q", p.vpnForm.row.Visible(), p.problem.Text(), p.problem.detail.Text())
 	}
@@ -66,7 +66,7 @@ func TestARefusedSaveKeepsTheFormAndSaysWhy(t *testing.T) {
 	form := p.vpnForm
 	fillWireGuard(t, form, network.GenerateKeyPair())
 	form.name.SetText("Office")
-	clickText(t, form, i18n.T("dropdown-network-vpn-save"), 0)
+	clickText(t, form, shelllocale.T("dropdown-network-vpn-save"), 0)
 	if len(f.added) != 1 || !form.row.Visible() || form.problem.Text() != locale.T().Get("settings-network-vpn-not-saved") || !strings.Contains(form.problem.detail.Text(), f.vpnErr.Error()) || form.problem.detail.Visible() || formEntry(t, form, "interface").entry.Text() != "wg9" {
 		t.Errorf("a refused save: written %d, form %v, says %q over %q", len(f.added), form.row.Visible(), form.problem.Text(), form.problem.detail.Text())
 	}
@@ -86,7 +86,7 @@ func TestAKindWithoutAFormIsEditedAsText(t *testing.T) {
 	}
 	form.name.SetText("Plain")
 	form.raw.SetText("remote = vpn.example.com\n# a note\nport = 1194\n")
-	clickText(t, form, i18n.T("dropdown-network-vpn-save"), 0)
+	clickText(t, form, shelllocale.T("dropdown-network-vpn-save"), 0)
 	if len(f.added) != 1 || f.added[0].kind != "org.example.raw" || !maps.Equal(f.added[0].values, map[string]string{"remote": "vpn.example.com", "port": "1194"}) {
 		t.Errorf("saved %+v", f.added)
 	}
@@ -100,7 +100,7 @@ func TestATypedKindKeepsItsRawEditorBehindTheToggle(t *testing.T) {
 	if form.raw.Visible() || form.importBtn.Visible() {
 		t.Fatal("a typed kind opens its raw editor or offers a wg-quick import")
 	}
-	if got := form.rawToggle.label.Text(); got != i18n.T("dropdown-network-vpn-advanced-show") {
+	if got := form.rawToggle.label.Text(); got != shelllocale.T("dropdown-network-vpn-advanced-show") {
 		t.Fatalf("the raw toggle reads %q", got)
 	}
 	form.rawToggle.OnClick()
@@ -113,7 +113,7 @@ func TestATypedKindKeepsItsRawEditorBehindTheToggle(t *testing.T) {
 	form.raw.SetText("gateway = raw.example.com\nmtu = 1400")
 	formEntry(t, form, "gateway").entry.SetText("typed.example.com")
 	form.name.SetText("Corp")
-	clickText(t, form, i18n.T("dropdown-network-vpn-save"), 0)
+	clickText(t, form, shelllocale.T("dropdown-network-vpn-save"), 0)
 	want := map[string]string{"gateway": "typed.example.com", "protocol": "anyconnect", "mtu": "1400"}
 	if len(f.added) != 1 || !maps.Equal(f.added[0].values, want) {
 		t.Errorf("saved %+v, want %v", f.added, want)
@@ -159,7 +159,7 @@ func TestAWgQuickFileFillsTheWireGuardForm(t *testing.T) {
 	}
 	pair := network.GenerateKeyPair()
 	conf := write("office.conf", "[Interface]\nPrivateKey = "+pair.Private+"\nAddress = 10.0.0.2/24\n\n[Peer]\nPublicKey = "+pair.Public+"\nEndpoint = vpn.example.com:51820\nAllowedIPs = 0.0.0.0/0\n")
-	clickText(t, form, i18n.T("dropdown-network-vpn-import"), 0)
+	clickText(t, form, shelllocale.T("dropdown-network-vpn-import"), 0)
 	if pickers.fileFn == nil {
 		t.Fatal("Import asked the file chooser nothing")
 	}
@@ -175,7 +175,7 @@ func TestAWgQuickFileFillsTheWireGuardForm(t *testing.T) {
 	release()
 	form.name.SetText("")
 	pick(write("notes.conf", "hello"))
-	if form.problem.Text() != i18n.T("dropdown-network-vpn-import-failed") || form.name.Text() != "" {
+	if form.problem.Text() != shelllocale.T("dropdown-network-vpn-import-failed") || form.name.Text() != "" {
 		t.Errorf("a file that is no wg-quick config says %q, names %q", form.problem.Text(), form.name.Text())
 	}
 	pick(filepath.Join(dir, "gone.conf"))

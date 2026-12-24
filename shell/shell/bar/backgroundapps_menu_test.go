@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -23,7 +23,7 @@ func TestABackgroundAppStopsFromItsContextMenu(t *testing.T) {
 			return menutest.RightClick(t, v.list, row, widget.Size{W: 380, H: 200})
 		})
 	}
-	stop := i18n.T("dropdown-background-apps-stop")
+	stop := shelllocale.T("dropdown-background-apps-stop")
 	items := open()
 	if got := menutest.Labels(items); !slices.Equal(got, []string{stop}) {
 		t.Fatalf("the app's menu = %q, want %q", got, stop)

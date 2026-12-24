@@ -7,7 +7,7 @@ import (
 	"image"
 	"slices"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/localcopy"
@@ -99,7 +99,7 @@ var errNoCopies = errors.New("no cache keeps copies of files on network location
 // saying so while nothing is selected.
 func (c *Browser) newPreviewPane(w int) *preview.View {
 	v, err := preview.New(c.previewConfig(preview.Config{
-		Class: "file-chooser-preview", NameChars: 22, Placeholder: i18n.T("file-chooser-no-selection"),
+		Class: "file-chooser-preview", NameChars: 22, Placeholder: shelllocale.T("file-chooser-no-selection"),
 		Image: image.Pt(w, paneImageH), Text: image.Pt(w, paneTextH),
 	}))
 	if err != nil {

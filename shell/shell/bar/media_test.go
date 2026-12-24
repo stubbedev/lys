@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -308,7 +308,7 @@ func TestMediaDropdownTransport(t *testing.T) {
 	ctx.Media = source
 	v := openView(t, ctx, mediaDropdown).(*mediaView)
 
-	if v.mode != "player" || v.title.Text() != "Song" || v.artist.Text() != i18n.T("dropdown-media-unknown-artist") {
+	if v.mode != "player" || v.title.Text() != "Song" || v.artist.Text() != shelllocale.T("dropdown-media-unknown-artist") {
 		t.Fatalf("player view = mode %q, title %q, artist %q", v.mode, v.title.Text(), v.artist.Text())
 	}
 	if v.playIcon.Name() != symbolic.Pause || v.loopIcon.Name() != symbolic.Repeat1 {
@@ -377,7 +377,7 @@ func TestMediaDropdownTransport(t *testing.T) {
 		v.mode = ""
 		v.refresh()
 	})
-	if v.title.Text() != i18n.T("dropdown-media-unknown-title") {
+	if v.title.Text() != shelllocale.T("dropdown-media-unknown-title") {
 		t.Errorf("after switching = %q, want mpv's placeholder title", v.title.Text())
 	}
 	if v.pages.Visible() != "main" {
@@ -634,7 +634,7 @@ func TestMediaRefusedControlShowsWhy(t *testing.T) {
 	doOnLoopOf(ctx, v.refresh)
 	onHeadlessLoop(v.ctx.loop, func() bool { v.fire("next track", v.src.Next); return true })
 	waitHeadless(t, v.ctx.loop, "the refusal", v.failed.Visible)
-	if got := onHeadlessLoop(v.ctx.loop, v.failed.Title); got != i18n.T("dropdown-media-control-failed") {
+	if got := onHeadlessLoop(v.ctx.loop, v.failed.Title); got != shelllocale.T("dropdown-media-control-failed") {
 		t.Errorf("the alert reads %q", got)
 	}
 	if got := onHeadlessLoop(v.ctx.loop, v.failed.Description); !strings.Contains(got, "next track") || !strings.Contains(got, "not supported") {

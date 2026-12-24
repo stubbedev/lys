@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
@@ -967,7 +967,7 @@ func TestClipboardAcceptOfAGoneEntrySaysSoAndPastesNothing(t *testing.T) {
 			if !ok || r.State.Message == nil {
 				t.Fatalf("activate = %#v, want the list again with a message", r)
 			}
-			if text, ok := pango.PlainText(*r.State.Message); !ok || text != i18n.T("launcher-clipboard-gone") {
+			if text, ok := pango.PlainText(*r.State.Message); !ok || text != shelllocale.T("launcher-clipboard-gone") {
 				t.Errorf("message %q", *r.State.Message)
 			}
 			if len(f.pasted) != 0 || len(f.copied) != 0 {
@@ -1012,7 +1012,7 @@ func TestClipboardARefusedPinIsSaidInTheLaunchersWords(t *testing.T) {
 	if !ok || r.State.Message == nil {
 		t.Fatalf("a refused pin = %#v, want a reload saying so", r)
 	}
-	if text, ok := pango.PlainText(*r.State.Message); !ok || text != i18n.T("launcher-clipboard-pin-failed") {
+	if text, ok := pango.PlainText(*r.State.Message); !ok || text != shelllocale.T("launcher-clipboard-pin-failed") {
 		t.Errorf("the message %q reads %q (markup parsed: %v), want the summary without the error", *r.State.Message, text, ok)
 	}
 	if !strings.Contains(logged.String(), f.pinErr.Error()) {
@@ -1035,7 +1035,7 @@ func TestPinFailureSaysWhatWasRefused(t *testing.T) {
 		{PinFailure, errors.New("disk full"), "launcher-clipboard-pin-failed"},
 		{UnpinFailure, errors.New("disk full"), "launcher-clipboard-unpin-failed"},
 	} {
-		if got := c.say(c.err); got != i18n.T(c.want) {
+		if got := c.say(c.err); got != shelllocale.T(c.want) {
 			t.Errorf("failure of %v = %q, want %s", c.err, got, c.want)
 		}
 	}

@@ -19,6 +19,7 @@ import (
 	"golang.org/x/net/webdav"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/netfs"
@@ -155,11 +156,11 @@ func TestConnectingOpensTheShareAndDisconnectingRemovesIt(t *testing.T) {
 	r := newNetRig(t)
 	loc := r.location()
 	r.connectTo(loc)
-	if want := i18n.T("file-chooser-host-key-unknown", i18n.Str("server", r.sftp.Server("bob").String()), i18n.Str("algorithm", r.sftp.Key.Type()), i18n.Str("fingerprint", ssh.FingerprintSHA256(r.sftp.Key))); r.note() != want {
+	if want := shelllocale.T("file-chooser-host-key-unknown", i18n.Str("server", r.sftp.Server("bob").String()), i18n.Str("algorithm", r.sftp.Key.Type()), i18n.Str("fingerprint", ssh.FingerprintSHA256(r.sftp.Key))); r.note() != want {
 		t.Fatalf("an unknown host says %q, want %q", r.note(), want)
 	}
-	r.click(t, i18n.T("file-chooser-button-trust"))
-	if want := i18n.T("file-chooser-login", i18n.Str("server", r.sftp.Server("bob").String())); r.note() != want {
+	r.click(t, shelllocale.T("file-chooser-button-trust"))
+	if want := shelllocale.T("file-chooser-login", i18n.Str("server", r.sftp.Server("bob").String())); r.note() != want {
 		t.Fatalf("after trusting the key the band says %q, want %q", r.note(), want)
 	}
 	if data, err := os.ReadFile(r.knownHosts); err != nil || !strings.Contains(string(data), strings.TrimSpace(string(ssh.MarshalAuthorizedKey(r.sftp.Key)))[len(r.sftp.Key.Type())+1:]) {
@@ -173,7 +174,7 @@ func TestConnectingOpensTheShareAndDisconnectingRemovesIt(t *testing.T) {
 		t.Errorf("the share lists %v", got)
 	}
 	label := r.sftp.Server("bob").String()[len("sftp://"):]
-	if !slices.Contains(r.locationLabels(), label) || !r.hasButton(i18n.T("file-chooser-disconnect", i18n.Str("server", label))) {
+	if !slices.Contains(r.locationLabels(), label) || !r.hasButton(shelllocale.T("file-chooser-disconnect", i18n.Str("server", label))) {
 		t.Fatalf("Locations shows %v, want %s with a disconnect button", r.locationLabels(), label)
 	}
 	waittest.Until(t, func() bool {
@@ -181,8 +182,8 @@ func TestConnectingOpensTheShareAndDisconnectingRemovesIt(t *testing.T) {
 		return strings.TrimSpace(string(data)) == loc
 	}, "the server to be kept among the recent ones")
 
-	r.click(t, i18n.T("file-chooser-disconnect", i18n.Str("server", label)))
-	if slices.Contains(r.locationLabels(), label) || r.hasButton(i18n.T("file-chooser-disconnect", i18n.Str("server", label))) {
+	r.click(t, shelllocale.T("file-chooser-disconnect", i18n.Str("server", label)))
+	if slices.Contains(r.locationLabels(), label) || r.hasButton(shelllocale.T("file-chooser-disconnect", i18n.Str("server", label))) {
 		t.Errorf("after disconnecting Locations shows %v", r.locationLabels())
 	}
 	if got := r.dir(); got != r.root {
@@ -207,7 +208,7 @@ func TestAWrongPasswordAsksAgain(t *testing.T) {
 	r.trustKey(t, r.sftp.Key)
 	r.connectTo(r.location())
 	r.logIn(t, "wrong", RememberNever)
-	if want := i18n.T("file-chooser-login-failed", i18n.Str("server", r.sftp.Server("bob").String())); r.note() != want {
+	if want := shelllocale.T("file-chooser-login-failed", i18n.Str("server", r.sftp.Server("bob").String())); r.note() != want {
 		t.Fatalf("a wrong password says %q, want %q", r.note(), want)
 	}
 	if r.mounts.Mounted(r.sftp.Server("bob")) {
@@ -236,10 +237,10 @@ func TestARefusedHostKeyAborts(t *testing.T) {
 	other := sftptest.Start(t, "bob", "pw")
 	r.trustKey(t, other.Key)
 	r.connectTo(r.location())
-	if want := i18n.T("file-chooser-host-key-changed", i18n.Str("server", r.sftp.Server("bob").String())); r.note() != want {
+	if want := shelllocale.T("file-chooser-host-key-changed", i18n.Str("server", r.sftp.Server("bob").String())); r.note() != want {
 		t.Fatalf("a changed key says %q, want %q", r.note(), want)
 	}
-	if r.hasButton(i18n.T("file-chooser-button-trust")) || r.mounts.Mounted(r.sftp.Server("bob")) || r.sftp.Logins() != 0 {
+	if r.hasButton(shelllocale.T("file-chooser-button-trust")) || r.mounts.Mounted(r.sftp.Server("bob")) || r.sftp.Logins() != 0 {
 		t.Fatal("a changed key could be trusted or was logged in to")
 	}
 
@@ -247,7 +248,7 @@ func TestARefusedHostKeyAborts(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.connectTo(r.location())
-	r.click(t, i18n.T("file-chooser-button-cancel"))
+	r.click(t, shelllocale.T("file-chooser-button-cancel"))
 	if r.connecting() || r.mounts.Mounted(r.sftp.Server("bob")) {
 		t.Error("declining an unknown key left the band open or mounted the server")
 	}
@@ -268,11 +269,11 @@ func TestAnUnreachableServerSaysSo(t *testing.T) {
 	gone := vfs.Server{Scheme: vfs.SFTP, User: "bob", Host: "127.0.0.1", Port: uint16(ln.Addr().(*net.TCPAddr).Port)}
 	_ = ln.Close()
 	r.connectTo(gone.String() + "/x")
-	if want := i18n.T("file-chooser-unreachable", i18n.Str("server", gone.String())); r.note() != want {
+	if want := shelllocale.T("file-chooser-unreachable", i18n.Str("server", gone.String())); r.note() != want {
 		t.Errorf("an unreachable server says %q, want %q", r.note(), want)
 	}
 	r.connectTo("http://example.com/")
-	if want := i18n.T("file-chooser-location-invalid", i18n.Str("location", "http://example.com/")); r.note() != want {
+	if want := shelllocale.T("file-chooser-location-invalid", i18n.Str("location", "http://example.com/")); r.note() != want {
 		t.Errorf("an http address says %q, want %q", r.note(), want)
 	}
 	r.do(r.c.CloseConnect)
@@ -327,10 +328,10 @@ func TestAnUntrustedCertificateIsAskedAbout(t *testing.T) {
 	loc := "davs://bob@" + s.Listener.Addr().String() + "/"
 	r.connectTo(loc)
 	l, _ := vfs.Parse(loc)
-	if want := i18n.T("file-chooser-certificate-untrusted", i18n.Str("server", l.Server.String()), i18n.Str("fingerprint", vfs.CertFingerprint(s.Certificate()))); r.note() != want {
+	if want := shelllocale.T("file-chooser-certificate-untrusted", i18n.Str("server", l.Server.String()), i18n.Str("fingerprint", vfs.CertFingerprint(s.Certificate()))); r.note() != want {
 		t.Fatalf("an untrusted certificate says %q, want %q", r.note(), want)
 	}
-	r.click(t, i18n.T("file-chooser-button-trust"))
+	r.click(t, shelllocale.T("file-chooser-button-trust"))
 	r.logIn(t, "pw", RememberNever)
 	if got := r.dir(); got != loc {
 		t.Errorf("trusting the certificate opened %q, the band saying %q", got, r.note())

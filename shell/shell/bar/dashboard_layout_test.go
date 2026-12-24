@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
@@ -64,7 +64,7 @@ func TestTheOutputSwitchesToTheNextDevice(t *testing.T) {
 	if !switchOutput.Visible() {
 		t.Fatal("two outputs and no switch between them")
 	}
-	if got := switchOutput.TooltipText(); got != i18n.T("dropdown-dashboard-switch-output") {
+	if got := switchOutput.TooltipText(); got != shelllocale.T("dropdown-dashboard-switch-output") {
 		t.Errorf("the switch reads %q", got)
 	}
 	onHeadlessLoop(v.ctx.loop, func() bool { switchOutput.OnClick(); return true })
@@ -243,10 +243,10 @@ func TestTheBatteryCardSaysWhatThePowerSaverToggleCannot(t *testing.T) {
 	if want := dashboardChargeLimit(held, true); !limit.Visible() || limit.Text() != want {
 		t.Errorf("the charge limit shows %v reading %q, want %q", limit.Visible(), limit.Text(), want)
 	}
-	card := dashboardCardHeaded(t, v, i18n.T("dropdown-dashboard-battery"))
+	card := dashboardCardHeaded(t, v, shelllocale.T("dropdown-dashboard-battery"))
 	walkTree(card, func(w widget.Widget) bool {
 		if l, ok := w.(*widget.Label); ok {
-			for _, profile := range []string{i18n.T("dropdown-battery-profile-saver"), i18n.T("dropdown-dashboard-power-saver")} {
+			for _, profile := range []string{shelllocale.T("dropdown-battery-profile-saver"), shelllocale.T("dropdown-dashboard-power-saver")} {
 				if l.Text() == profile {
 					t.Errorf("the battery card repeats the power profile %q the toggle shows", profile)
 				}

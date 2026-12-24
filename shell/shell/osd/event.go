@@ -4,7 +4,7 @@ import (
 	"cmp"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/osdview"
@@ -17,11 +17,11 @@ import (
 func toggleEvent(e keytoggles.Event) osdview.Event {
 	switch e.Key {
 	case keytoggles.NumLock:
-		return osdview.Toggle(i18n.T("osd-num-lock"), symbolic.Hash, e.Active)
+		return osdview.Toggle(shelllocale.T("osd-num-lock"), symbolic.Hash, e.Active)
 	case keytoggles.ScrollLock:
-		return osdview.Toggle(i18n.T("osd-scroll-lock"), symbolic.ArrowUpDown, e.Active)
+		return osdview.Toggle(shelllocale.T("osd-scroll-lock"), symbolic.ArrowUpDown, e.Active)
 	}
-	return osdview.Toggle(i18n.T("osd-caps-lock"), symbolic.ALargeSmall, e.Active)
+	return osdview.Toggle(shelllocale.T("osd-caps-lock"), symbolic.ALargeSmall, e.Active)
 }
 
 // LayoutIcon is the keyboard layout notice's glyph.

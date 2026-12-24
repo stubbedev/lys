@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/calendar"
 )
@@ -79,7 +80,7 @@ func TestTheCalendarListsTheComingDaysEventsByTitleLocationAndAttendee(t *testin
 	e.SetQuery("standup", 1)
 	untilHas(t, s, "Standup")
 	row := rowTitled(t, s.last(), "Standup").Entry
-	when := i18n.T("launcher-calendar-when", i18n.Str("day", i18n.T("launcher-calendar-today")), i18n.Str("start", i18n.Shell().Time(now.Add(10*time.Minute))), i18n.Str("end", i18n.Shell().Time(now.Add(25*time.Minute))))
+	when := shelllocale.T("launcher-calendar-when", i18n.Str("day", shelllocale.T("launcher-calendar-today")), i18n.Str("start", shelllocale.Desktop().Time(now.Add(10*time.Minute))), i18n.Str("end", shelllocale.Desktop().Time(now.Add(25*time.Minute))))
 	if want := when + " · Work · Room 4"; row.Subtitle != want {
 		t.Errorf("subtitle %q, want %q", row.Subtitle, want)
 	}
@@ -147,8 +148,8 @@ func TestAnEventsActionsJoinCopyOpenAndWrite(t *testing.T) {
 	p := NewCalendar(cal, ran.env(), &m, func() time.Time { return now })
 	standup := eventRow(t, p, "Standup")
 	actions := p.Actions(standup)
-	join := i18n.T("calendar-event-join", i18n.Str("service", "Google Meet"))
-	want := []string{join, i18n.T("calendar-event-copy-link"), i18n.T("calendar-event-open-in-app"), i18n.T("launcher-action-email-attendees")}
+	join := shelllocale.T("calendar-event-join", i18n.Str("service", "Google Meet"))
+	want := []string{join, shelllocale.T("calendar-event-copy-link"), shelllocale.T("calendar-event-open-in-app"), shelllocale.T("launcher-action-email-attendees")}
 	if got := actionTitles(actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
@@ -169,10 +170,10 @@ func TestAnEventsActionsJoinCopyOpenAndWrite(t *testing.T) {
 func TestAnEventWithoutACallOrMailOpensInTheCalendarApp(t *testing.T) {
 	now := calendarNow(t)
 	p := NewCalendar(calendarFixture(t, now), Env{}, nil, func() time.Time { return now })
-	if got := actionTitles(p.Actions(eventRow(t, p, "Dentist"))); !slices.Equal(got, []string{i18n.T("calendar-event-open-in-app")}) {
+	if got := actionTitles(p.Actions(eventRow(t, p, "Dentist"))); !slices.Equal(got, []string{shelllocale.T("calendar-event-open-in-app")}) {
 		t.Errorf("actions %q", got)
 	}
-	if got := actionTitles(p.Actions(eventRow(t, p, "Standup"))); slices.Contains(got, i18n.T("launcher-action-email-attendees")) {
+	if got := actionTitles(p.Actions(eventRow(t, p, "Standup"))); slices.Contains(got, shelllocale.T("launcher-action-email-attendees")) {
 		t.Errorf("without mail the actions write to the attendees: %q", got)
 	}
 }
@@ -188,7 +189,7 @@ func TestAnEventDeletedSinceItWasListedSaysSo(t *testing.T) {
 	}
 	for _, a := range p.Actions(standup) {
 		o, ok := a.Run(context.Background()).(Failed)
-		if !ok || o.Summary != i18n.T("launcher-calendar-event-gone", i18n.Str("event", "Standup")) || !errors.Is(o.Err, os.ErrNotExist) {
+		if !ok || o.Summary != shelllocale.T("launcher-calendar-event-gone", i18n.Str("event", "Standup")) || !errors.Is(o.Err, os.ErrNotExist) {
 			t.Errorf("%s on a deleted event: %#v", a.Title, o)
 		}
 	}
@@ -200,8 +201,8 @@ func TestAnEventDeletedSinceItWasListedSaysSo(t *testing.T) {
 func TestTheAgendaListsTheComingDaysInALevel(t *testing.T) {
 	now := calendarNow(t)
 	p := NewCalendar(calendarFixture(t, now), Env{}, nil, func() time.Time { return now })
-	agendaRow := eventRow(t, p, i18n.T("launcher-calendar-agenda"))
-	if agendaRow.Subtitle != i18n.T("launcher-calendar-agenda-count", i18n.Int("count", 2)) {
+	agendaRow := eventRow(t, p, shelllocale.T("launcher-calendar-agenda"))
+	if agendaRow.Subtitle != shelllocale.T("launcher-calendar-agenda-count", i18n.Int("count", 2)) {
 		t.Errorf("subtitle %q", agendaRow.Subtitle)
 	}
 	push, ok := p.Actions(agendaRow)[0].Run(context.Background()).(Push)
@@ -216,8 +217,8 @@ func TestTheAgendaListsTheComingDaysInALevel(t *testing.T) {
 func TestAnEmptyAgendaSaysSo(t *testing.T) {
 	now := calendarNow(t)
 	p := NewCalendar(&fakeCalendar{}, Env{}, nil, func() time.Time { return now })
-	o, ok := p.Actions(eventRow(t, p, i18n.T("launcher-calendar-agenda")))[0].Run(context.Background()).(Stay)
-	if !ok || o.Message != i18n.T("launcher-calendar-agenda-empty") {
+	o, ok := p.Actions(eventRow(t, p, shelllocale.T("launcher-calendar-agenda")))[0].Run(context.Background()).(Stay)
+	if !ok || o.Message != shelllocale.T("launcher-calendar-agenda-empty") {
 		t.Errorf("an empty agenda: %#v", o)
 	}
 }

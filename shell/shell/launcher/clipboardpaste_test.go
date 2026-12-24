@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
@@ -123,7 +123,7 @@ func clipboardPanel(t *testing.T) (*panelHarness, *launcherClipboard, <-chan lau
 	n := pastes(h.harness)
 	p, reply := h.openPanel()
 	h.typed(p, "cliphist")
-	h.until("the clipboard history's row", func() bool { return p.selectedTitle() == i18n.T("launcher-picker-clipboard") })
+	h.until("the clipboard history's row", func() bool { return p.selectedTitle() == shelllocale.T("launcher-picker-clipboard") })
 	h.key("Return")
 	h.until("the history", func() bool { return p.depth == 1 && len(p.rowTitles()) == 2 })
 	return h, clip, reply, n

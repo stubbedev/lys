@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -64,7 +65,7 @@ func TestMarkedRowsShareOneActionsPanelInTheOrderTheyWereMarked(t *testing.T) {
 	}
 	e.ShowMarkedActions([]Mark{beta, alpha})
 	until(t, s, "Send")
-	if got, want := s.last().Title, i18n.T("launcher-marked-title", i18n.Int("count", 2)); got != want || s.last().Depth != 1 {
+	if got, want := s.last().Title, shelllocale.T("launcher-marked-title", i18n.Int("count", 2)); got != want || s.last().Depth != 1 {
 		t.Errorf("the marked actions panel is %q at depth %d, want %q at 1", got, s.last().Depth, want)
 	}
 	e.Activate("0", 0)
@@ -83,7 +84,7 @@ func TestMarkedFilesAreSentByMailTogether(t *testing.T) {
 	if NewFiles(Env{}, FilesConfig{}).Markable(plan) {
 		t.Fatal("a file can be marked without mail to send it by")
 	}
-	runEnding(t, actionTitled(t, files.MarkedActions([]Entry{notes, plan}), i18n.T("launcher-action-send-by-mail")).Run(context.Background()))
+	runEnding(t, actionTitled(t, files.MarkedActions([]Entry{notes, plan}), shelllocale.T("launcher-action-send-by-mail")).Run(context.Background()))
 	if got := f.noted(); !slices.Equal(got, []string{`compose [] ["/home/x/notes.md" "/home/x/plan.txt"] tok`}) {
 		t.Fatalf("calls %q", got)
 	}

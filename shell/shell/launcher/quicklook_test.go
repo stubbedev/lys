@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -160,7 +160,7 @@ func TestSpaceOnAnEmptyFieldLooksAtTheClipboardHistory(t *testing.T) {
 	h, p, path := quickLookPanel(t)
 	q := p.v.ql
 	h.typed(p, "cliphist")
-	h.until("the clipboard history's row", func() bool { return p.selectedTitle() == i18n.T("launcher-picker-clipboard") })
+	h.until("the clipboard history's row", func() bool { return p.selectedTitle() == shelllocale.T("launcher-picker-clipboard") })
 	h.key("Return")
 	h.until("the history", func() bool { return p.depth == 1 && len(p.rowTitles()) == 2 && p.v.Entry.Text() == "" })
 	for !isPicture(p.selectedRow()) {
@@ -387,7 +387,7 @@ func TestQuickLookSaysWhyACopiedPictureCannotShow(t *testing.T) {
 
 // footerSays reports the footer naming key for Quick Look.
 func footerSays(p *panel, key string) bool {
-	return strings.Contains(p.v.Hints.Markup(), "<b>"+key+"</b> "+i18n.T("launcher-footer-quick-look"))
+	return strings.Contains(p.v.Hints.Markup(), "<b>"+key+"</b> "+shelllocale.T("launcher-footer-quick-look"))
 }
 
 // The footer names the configured Quick Look key on a row Quick Look
@@ -417,7 +417,7 @@ func TestTheFooterNamesTheQuickLookKeyOnARowItShows(t *testing.T) {
 		h.typed(p, "Alpha Docs")
 		h.until("the quicklink selected", func() bool { return p.selectedTitle() == "Alpha Docs" })
 		h.loop.pump()
-		if strings.Contains(p.v.Hints.Markup(), i18n.T("launcher-footer-quick-look")) {
+		if strings.Contains(p.v.Hints.Markup(), shelllocale.T("launcher-footer-quick-look")) {
 			t.Errorf("a quicklink's footer offers Quick Look: %q", p.v.Hints.Markup())
 		}
 		if !strings.Contains(p.v.Hints.Markup(), "Esc") {

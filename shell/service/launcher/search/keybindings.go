@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -59,7 +60,7 @@ func keybindingEntry(b modes.Keybinding) Entry {
 		title, about = b.Description, append(about, b.Action)
 	}
 	if b.Submap != "" {
-		about = append(about, i18n.T("launcher-keybinding-in-submap", i18n.Str("submap", b.Submap)))
+		about = append(about, shelllocale.T("launcher-keybinding-in-submap", i18n.Str("submap", b.Submap)))
 	}
 	return Entry{
 		ID: key, Learn: key, Title: title, Subtitle: i18n.Detail(about...), Hint: b.Chord,
@@ -72,14 +73,14 @@ func keybindingEntry(b modes.Keybinding) Entry {
 // keybindingFacts are b's chord, action, description and submap.
 func keybindingFacts(b modes.Keybinding) []launcher.PreviewFact {
 	facts := []launcher.PreviewFact{
-		{Label: i18n.T("launcher-keybinding-chord"), Value: b.Chord},
-		{Label: i18n.T("launcher-keybinding-action"), Value: b.Action},
+		{Label: shelllocale.T("launcher-keybinding-chord"), Value: b.Chord},
+		{Label: shelllocale.T("launcher-keybinding-action"), Value: b.Action},
 	}
 	if b.Description != "" {
-		facts = append(facts, launcher.PreviewFact{Label: i18n.T("launcher-keybinding-description"), Value: b.Description})
+		facts = append(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-keybinding-description"), Value: b.Description})
 	}
 	if b.Submap != "" {
-		facts = append(facts, launcher.PreviewFact{Label: i18n.T("launcher-keybinding-submap"), Value: b.Submap})
+		facts = append(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-keybinding-submap"), Value: b.Submap})
 	}
 	return facts
 }
@@ -91,10 +92,10 @@ func (k *Keybindings) Actions(e Entry) []Action {
 	if !ok || k.backend == nil {
 		return nil
 	}
-	title := i18n.T("launcher-action-run-keybinding")
+	title := shelllocale.T("launcher-action-run-keybinding")
 	return []Action{
 		{Title: title, Icon: symbolic.Keyboard, Run: func(ctx context.Context) Outcome { return k.run(ctx, title, b) }},
-		copyAction(i18n.T("launcher-action-copy-chord"), b.Chord),
+		copyAction(shelllocale.T("launcher-action-copy-chord"), b.Chord),
 	}
 }
 
@@ -106,7 +107,7 @@ func (k *Keybindings) run(ctx context.Context, title string, b modes.Keybinding)
 		return failed(title, err)
 	}
 	if !slices.Contains(list, b) {
-		return Failed{Summary: i18n.T("launcher-keybinding-gone", i18n.Str("chord", b.Chord)), Err: errKeybindingGone}
+		return Failed{Summary: shelllocale.T("launcher-keybinding-gone", i18n.Str("chord", b.Chord)), Err: errKeybindingGone}
 	}
 	if err := k.backend.RunKeybinding(ctx, b); err != nil {
 		return failed(title, err)

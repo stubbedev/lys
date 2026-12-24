@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/recorder"
@@ -65,7 +65,7 @@ func TestReplayArmsSavesAndDisarmsWithTheConfig(t *testing.T) {
 		t.Errorf("a save stopped the replay: %d stops, %v", rp.Stops(), s.Snapshot().Replay)
 	}
 	toasts, notices := log.snapshot()
-	if !slices.Contains(toasts, i18n.T("recorder-toast-replay-saved")) || !slices.Contains(log.savedSnapshot(), i18n.T("recorder-notification-replay-saved")+": "+path) || len(notices) != 0 {
+	if !slices.Contains(toasts, shelllocale.T("recorder-toast-replay-saved")) || !slices.Contains(log.savedSnapshot(), shelllocale.T("recorder-notification-replay-saved")+": "+path) || len(notices) != 0 {
 		t.Errorf("toasts %q, saved %q, plain notices %q", toasts, log.savedSnapshot(), notices)
 	}
 	s.ConfigureReplay(true)
@@ -175,7 +175,7 @@ func TestReplayFailuresAreReported(t *testing.T) {
 	if snap := s.Snapshot(); snap.Replay != recorder.ReplayOff {
 		t.Errorf("after a failed open = %+v", snap)
 	}
-	wantFailure(t, "a failed open", log, logged, i18n.T("recorder-toast-replay-failed"), "DP-9")
+	wantFailure(t, "a failed open", log, logged, shelllocale.T("recorder-toast-replay-failed"), "DP-9")
 
 	engine = &recordertest.Engine{}
 	s, log = newState(t, engine, nil)
@@ -193,8 +193,8 @@ func TestReplayFailuresAreReported(t *testing.T) {
 	if rp.Stops() != 1 || engine.Sessions()[0].Closed() != 1 {
 		t.Errorf("stops %d, closes %d after the capture died", rp.Stops(), engine.Sessions()[0].Closed())
 	}
-	wantFailure(t, "a failed save", log, logged, i18n.T("recorder-toast-replay-failed"), "disk full")
-	wantFailure(t, "a capture that died", log, logged, i18n.T("recorder-toast-replay-failed"), "DP-1")
+	wantFailure(t, "a failed save", log, logged, shelllocale.T("recorder-toast-replay-failed"), "disk full")
+	wantFailure(t, "a capture that died", log, logged, shelllocale.T("recorder-toast-replay-failed"), "DP-1")
 	if toasts, _ := log.snapshot(); slices.ContainsFunc(toasts, func(s string) bool { return strings.Contains(s, "disk full") || strings.Contains(s, "DP-1") }) {
 		t.Errorf("toasts %q carry an error", toasts)
 	}
@@ -219,8 +219,8 @@ func TestSessionCloseFailureOfTheReplayIsReported(t *testing.T) {
 	s, log := newState(t, engine, nil)
 	s.StartReplay()
 	waittest.Until(t, func() bool { toasts, _ := log.snapshot(); return len(toasts) > 0 }, "the failure report")
-	wantFailure(t, "a failed start", log, logged, i18n.T("recorder-toast-replay-failed"), startErr.Error())
-	wantFailure(t, "a failed start", log, logged, i18n.T("recorder-toast-replay-failed"), closeErr.Error())
+	wantFailure(t, "a failed start", log, logged, shelllocale.T("recorder-toast-replay-failed"), startErr.Error())
+	wantFailure(t, "a failed start", log, logged, shelllocale.T("recorder-toast-replay-failed"), closeErr.Error())
 
 	engine = &recordertest.Engine{CloseErr: closeErr}
 	s, _ = newState(t, engine, nil)

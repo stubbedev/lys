@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -98,15 +99,15 @@ func (w *Wifi) Load(ctx context.Context, publish func([]Entry)) {
 		e := Entry{ID: key, Learn: key, Title: n.SSID, Keywords: wifiKeywords, Icon: launcher.IconName(n.Icon), Data: n}
 		switch {
 		case n.InRange:
-			e.Subtitle = i18n.T("launcher-wifi-subtitle", i18n.Str("security", n.Security), i18n.Int("strength", int64(n.Strength)))
+			e.Subtitle = shelllocale.T("launcher-wifi-subtitle", i18n.Str("security", n.Security), i18n.Int("strength", int64(n.Strength)))
 		default:
-			e.Subtitle = i18n.T("launcher-wifi-out-of-range")
+			e.Subtitle = shelllocale.T("launcher-wifi-out-of-range")
 		}
 		switch {
 		case n.Connected:
-			e.Hint = i18n.T("launcher-wifi-connected")
+			e.Hint = shelllocale.T("launcher-wifi-connected")
 		case n.Saved:
-			e.Hint = i18n.T("launcher-wifi-saved")
+			e.Hint = shelllocale.T("launcher-wifi-saved")
 		}
 		entries[i] = e
 	}
@@ -122,16 +123,16 @@ func (w *Wifi) Actions(e Entry) []Action {
 	}
 	var out []Action
 	if n.Connected {
-		out = append(out, Action{Title: i18n.T("launcher-action-disconnect"), Icon: symbolic.WifiOff, Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: shelllocale.T("launcher-action-disconnect"), Icon: symbolic.WifiOff, Run: func(ctx context.Context) Outcome {
 			return w.done(n, "launcher-wifi-not-connected", w.wifi.Disconnect(ctx, n.SSID), Close{})
 		}})
 	} else {
-		out = append(out, Action{Title: i18n.T("launcher-action-connect"), Icon: symbolic.Wifi, Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: shelllocale.T("launcher-action-connect"), Icon: symbolic.Wifi, Run: func(ctx context.Context) Outcome {
 			return w.join(ctx, n)
 		}})
 	}
 	if n.Saved {
-		out = append(out, confirmed(Action{Title: i18n.T("launcher-action-forget"), Icon: symbolic.Delete, Run: func(ctx context.Context) Outcome {
+		out = append(out, confirmed(Action{Title: shelllocale.T("launcher-action-forget"), Icon: symbolic.Delete, Run: func(ctx context.Context) Outcome {
 			return w.done(n, "launcher-wifi-not-saved", w.wifi.Forget(ctx, n.SSID), Close{})
 		}}))
 	}
@@ -143,7 +144,7 @@ func (w *Wifi) Actions(e Entry) []Action {
 func (w *Wifi) join(ctx context.Context, n WifiNetwork) Outcome {
 	switch n.Join {
 	case WifiJoinSignIn:
-		return Stay{Message: i18n.T("launcher-wifi-sign-in", i18n.Str("name", n.SSID))}
+		return Stay{Message: shelllocale.T("launcher-wifi-sign-in", i18n.Str("name", n.SSID))}
 	case WifiJoinPassword:
 		return Push{Level: w.passwordLevel(n, "")}
 	}
@@ -155,7 +156,7 @@ func (w *Wifi) join(ctx context.Context, n WifiNetwork) Outcome {
 func (w *Wifi) connect(ctx context.Context, n WifiNetwork, password string, ask func(*Level) Outcome) Outcome {
 	err := w.wifi.Connect(ctx, n.SSID, password)
 	if errors.Is(err, ErrWifiRefused) {
-		return ask(w.passwordLevel(n, i18n.T("launcher-wifi-refused")))
+		return ask(w.passwordLevel(n, shelllocale.T("launcher-wifi-refused")))
 	}
 	return w.done(n, "launcher-wifi-gone", err, Close{})
 }
@@ -165,14 +166,14 @@ func (w *Wifi) connect(ctx context.Context, n WifiNetwork, password string, ask 
 // nowhere else.
 func (w *Wifi) passwordLevel(n WifiNetwork, why string) *Level {
 	l := &Level{
-		Title: n.SSID, Placeholder: i18n.T("launcher-wifi-password"), Mask: true, SubmitTitle: i18n.T("launcher-action-connect"),
+		Title: n.SSID, Placeholder: shelllocale.T("launcher-wifi-password"), Mask: true, SubmitTitle: shelllocale.T("launcher-action-connect"),
 	}
 	if why != "" {
 		l.Message = pango.Escape(why)
 	}
 	l.Submit = func(ctx context.Context, password string) Outcome {
 		if password == "" {
-			return Stay{Message: i18n.T("launcher-wifi-password-empty")}
+			return Stay{Message: shelllocale.T("launcher-wifi-password-empty")}
 		}
 		return w.connect(ctx, n, password, func(again *Level) Outcome { return Replace{Level: again} })
 	}
@@ -186,7 +187,7 @@ func (w *Wifi) done(n WifiNetwork, goneKey string, err error, ok Outcome) Outcom
 	case err == nil:
 		return ok
 	case errors.Is(err, ErrWifiGone):
-		return Failed{Summary: i18n.T(goneKey, i18n.Str("name", n.SSID)), Err: err}
+		return Failed{Summary: shelllocale.T(goneKey, i18n.Str("name", n.SSID)), Err: err}
 	}
 	return failed(n.SSID, err)
 }
@@ -243,9 +244,9 @@ func (v *VPN) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	title, icon, do := i18n.T("launcher-action-connect"), symbolic.Lock, v.vpns.Connect
+	title, icon, do := shelllocale.T("launcher-action-connect"), symbolic.Lock, v.vpns.Connect
 	if p.Up {
-		title, icon, do = i18n.T("launcher-action-disconnect"), symbolic.Unplug, v.vpns.Disconnect
+		title, icon, do = shelllocale.T("launcher-action-disconnect"), symbolic.Unplug, v.vpns.Disconnect
 	}
 	return []Action{{Title: title, Icon: icon, Run: func(ctx context.Context) Outcome {
 		err := do(ctx, p.UUID)
@@ -253,7 +254,7 @@ func (v *VPN) Actions(e Entry) []Action {
 		case err == nil:
 			return Close{}
 		case errors.Is(err, ErrVPNGone):
-			return Failed{Summary: i18n.T("launcher-vpn-gone", i18n.Str("name", p.Name)), Err: err}
+			return Failed{Summary: shelllocale.T("launcher-vpn-gone", i18n.Str("name", p.Name)), Err: err}
 		}
 		return failed(p.Name, err)
 	}}}
@@ -305,7 +306,7 @@ func (a *IPAddress) Load(ctx context.Context, publish func([]Entry)) {
 		return
 	}
 	publish([]Entry{{
-		ID: "ip-address", Learn: "ip-address", Title: i18n.T("launcher-ip-address"), Subtitle: strings.Join(addrs, ", "),
+		ID: "ip-address", Learn: "ip-address", Title: shelllocale.T("launcher-ip-address"), Subtitle: strings.Join(addrs, ", "),
 		Keywords: "ip address ipv4 local public network lan wan", Icon: launcher.IconName(symbolic.EthernetPort), Data: ipAddressRow{},
 	}})
 }
@@ -316,21 +317,21 @@ func (a *IPAddress) Actions(e Entry) []Action {
 	if _, ok := e.Data.(ipAddressRow); !ok {
 		return nil
 	}
-	out := []Action{{Title: i18n.T("launcher-action-copy-local-address"), Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
+	out := []Action{{Title: shelllocale.T("launcher-action-copy-local-address"), Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
 		addrs, err := a.local.Local(ctx)
 		switch {
 		case err != nil:
 			return failed(e.Title, err)
 		case len(addrs) == 0:
-			return Failed{Summary: i18n.T("launcher-ip-address-offline"), Err: errOffline}
+			return Failed{Summary: shelllocale.T("launcher-ip-address-offline"), Err: errOffline}
 		}
 		return Copy{Text: addrs[0]}
 	}}}
 	if a.public != nil {
-		out = append(out, Action{Title: i18n.T("launcher-action-copy-public-address"), Icon: symbolic.Globe, Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: shelllocale.T("launcher-action-copy-public-address"), Icon: symbolic.Globe, Run: func(ctx context.Context) Outcome {
 			addr, err := a.public.Public(ctx)
 			if err != nil {
-				return Failed{Summary: i18n.T("launcher-ip-address-public-failed"), Err: err}
+				return Failed{Summary: shelllocale.T("launcher-ip-address-public-failed"), Err: err}
 			}
 			return Copy{Text: addr}
 		}})

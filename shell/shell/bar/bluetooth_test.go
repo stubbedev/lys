@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -15,13 +16,13 @@ import (
 
 func TestBluetoothLabel(t *testing.T) {
 	// Disabled, none, one alias, count.
-	if got := bluetoothLabel(bluetooth.Snapshot{Available: true}); got != i18n.T("bar-bluetooth-disabled") {
+	if got := bluetoothLabel(bluetooth.Snapshot{Available: true}); got != shelllocale.T("bar-bluetooth-disabled") {
 		t.Errorf("unpowered = %q, want Off", got)
 	}
-	if got := bluetoothLabel(bluetooth.Snapshot{}); got != i18n.T("bar-bluetooth-disabled") {
+	if got := bluetoothLabel(bluetooth.Snapshot{}); got != shelllocale.T("bar-bluetooth-disabled") {
 		t.Errorf("no adapter = %q, want Off", got)
 	}
-	if got := bluetoothLabel(bluetooth.Snapshot{Available: true, Enabled: true}); got != i18n.T("bar-bluetooth-disconnected") {
+	if got := bluetoothLabel(bluetooth.Snapshot{Available: true, Enabled: true}); got != shelllocale.T("bar-bluetooth-disconnected") {
 		t.Errorf("idle = %q, want Disconnected", got)
 	}
 	one := bluetooth.Snapshot{Available: true, Enabled: true, Connected: []string{"WH-1000XM5"}}
@@ -29,7 +30,7 @@ func TestBluetoothLabel(t *testing.T) {
 		t.Errorf("one device = %q, want the alias", got)
 	}
 	many := bluetooth.Snapshot{Available: true, Enabled: true, Connected: []string{"a", "b"}}
-	if got := bluetoothLabel(many); got != i18n.T("bar-bluetooth-connected-count", i18n.Int("count", 2)) {
+	if got := bluetoothLabel(many); got != shelllocale.T("bar-bluetooth-connected-count", i18n.Int("count", 2)) {
 		t.Errorf("two devices = %q, want the count", got)
 	}
 }
@@ -65,7 +66,7 @@ func TestBluetoothModuleLabel(t *testing.T) {
 
 	source.setState(btState())
 	m.refresh()
-	if got := m.btn.Label().Text(); got != i18n.T("bar-bluetooth-disconnected") {
+	if got := m.btn.Label().Text(); got != shelllocale.T("bar-bluetooth-disconnected") {
 		t.Errorf("idle label = %q", got)
 	}
 	if m.btn.Label().Color() != 0 {

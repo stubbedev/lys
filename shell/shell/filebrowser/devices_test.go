@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/vfstest"
@@ -80,7 +81,7 @@ func TestDevicesAreLocationsToOpenAndEject(t *testing.T) {
 	if got, want := deviceIcon(locked), symbolic.Smartphone; got != want {
 		t.Errorf("a phone shows %s, want %s", got, want)
 	}
-	eject := i18n.T("file-chooser-eject", i18n.Str("volume", "Google Pixel 7"))
+	eject := shelllocale.T("file-chooser-eject", i18n.Str("volume", "Google Pixel 7"))
 	if r.hasButton(eject) {
 		t.Error("a phone not opened offers eject")
 	}
@@ -88,7 +89,7 @@ func TestDevicesAreLocationsToOpenAndEject(t *testing.T) {
 	r.click(t, "SAMSUNG_Android")
 	var notice string
 	r.do(func() { notice = r.c.ui.noticeLabel.Text() })
-	if want := i18n.T("file-chooser-device-locked", i18n.Str("device", "SAMSUNG_Android")); notice != want {
+	if want := shelllocale.T("file-chooser-device-locked", i18n.Str("device", "SAMSUNG_Android")); notice != want {
 		t.Errorf("a locked phone says %q, want %q", notice, want)
 	}
 	if r.mounts.Mounted(locked.Server) {

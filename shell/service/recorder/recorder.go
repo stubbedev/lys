@@ -22,7 +22,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/capture"
@@ -219,7 +219,7 @@ func (s *State) snapshotLocked() Change {
 		c.ReplayBytes = s.replay.Bytes()
 	}
 	if s.failed {
-		c.Error = i18n.T("recorder-toast-failed")
+		c.Error = shelllocale.T("recorder-toast-failed")
 	}
 	return c
 }
@@ -344,7 +344,7 @@ func (s *State) runStart(ctx context.Context, gen uint64, extras Extras) (string
 	if err != nil {
 		return "", s.failStart(err)
 	}
-	s.toast(i18n.T("recorder-toast-starting"), toastIcon, startToastMS)
+	s.toast(shelllocale.T("recorder-toast-starting"), toastIcon, startToastMS)
 	select {
 	case <-ctx.Done():
 		closeCancelled(session)
@@ -409,7 +409,7 @@ func (s *State) fail() {
 	s.failed = true
 	s.mu.Unlock()
 	s.resetIdle()
-	s.showError(i18n.T("recorder-toast-failed"))
+	s.showError(shelllocale.T("recorder-toast-failed"))
 }
 
 // unexpectedStop handles a recording that stopped by itself: a live recording that died
@@ -484,12 +484,12 @@ func (s *State) finish(rec Recording, session Session, path string) (string, err
 	if info, err := os.Stat(path); err != nil || info.Size() == 0 {
 		err = fmt.Errorf("recorder: recording produced no output file: %s", path)
 		log.Print(err)
-		s.showError(i18n.T("recorder-toast-failed"))
+		s.showError(shelllocale.T("recorder-toast-failed"))
 		return "", err
 	}
-	s.toast(i18n.T("recorder-toast-stopped"), toastIcon, stopToastMS)
+	s.toast(shelllocale.T("recorder-toast-stopped"), toastIcon, stopToastMS)
 	if s.hooks.Saved != nil {
-		s.hooks.Saved(i18n.T("recorder-notification-saved"), path, savedIcon)
+		s.hooks.Saved(shelllocale.T("recorder-notification-saved"), path, savedIcon)
 	}
 	return path, nil
 }
@@ -596,7 +596,7 @@ func (s *State) toast(label, icon string, ms uint32) {
 func (s *State) showError(summary string) {
 	s.toast(summary, symbolic.Failed, stopToastMS)
 	if s.hooks.Notify != nil {
-		s.hooks.Notify(desktopnotify.Notice{AppName: i18n.T("notification-source-recorder"), Summary: summary, Icon: symbolic.Failed})
+		s.hooks.Notify(desktopnotify.Notice{AppName: shelllocale.T("notification-source-recorder"), Summary: summary, Icon: symbolic.Failed})
 	}
 }
 

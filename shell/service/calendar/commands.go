@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
@@ -38,13 +39,13 @@ func Commands(o Occurrence) []Command {
 		return []Command{open}
 	}
 	return []Command{
-		{Label: i18n.T("calendar-event-join", i18n.Str("service", link.Service)), Icon: MeetingIcon, Effect: OpenTarget, Target: link.URL},
-		{Label: i18n.T("calendar-event-copy-link"), Icon: symbolic.Copy, Effect: CopyTarget, Target: link.URL},
+		{Label: shelllocale.T("calendar-event-join", i18n.Str("service", link.Service)), Icon: MeetingIcon, Effect: OpenTarget, Target: link.URL},
+		{Label: shelllocale.T("calendar-event-copy-link"), Icon: symbolic.Copy, Effect: CopyTarget, Target: link.URL},
 		open,
 	}
 }
 
 // OpenInApp opens o's file in the calendar app.
 func OpenInApp(o Occurrence) Command {
-	return Command{Label: i18n.T("calendar-event-open-in-app"), Icon: EventIcon, Effect: OpenTarget, Target: o.Path}
+	return Command{Label: shelllocale.T("calendar-event-open-in-app"), Icon: EventIcon, Effect: OpenTarget, Target: o.Path}
 }

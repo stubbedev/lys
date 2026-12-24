@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/portalrequest"
@@ -76,8 +77,8 @@ func TestAnOldPersistentShareRemindsOnce(t *testing.T) {
 	f.clock.Advance(2 * day)
 	done := r.replay(t, token)
 	call := waitNotify(t, d, 1)
-	if call.summary != i18n.T("portal-reminder-title", i18n.Str("app", "org.app")) || call.body != i18n.T("portal-reminder-body", i18n.Int("days", 31)) ||
-		!slices.Equal(call.actions, []string{reminderKeep, i18n.T("portal-reminder-keep"), reminderRevoke, i18n.T("portal-reminder-revoke"), reminderSettings, i18n.T("portal-reminder-settings")}) || call.appName != "org.app" {
+	if call.summary != shelllocale.T("portal-reminder-title", i18n.Str("app", "org.app")) || call.body != shelllocale.T("portal-reminder-body", i18n.Int("days", 31)) ||
+		!slices.Equal(call.actions, []string{reminderKeep, shelllocale.T("portal-reminder-keep"), reminderRevoke, shelllocale.T("portal-reminder-revoke"), reminderSettings, shelllocale.T("portal-reminder-settings")}) || call.appName != "org.app" {
 		t.Errorf("reminder = %+v", call)
 	}
 	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", d.next.Load(), reminderKeep)

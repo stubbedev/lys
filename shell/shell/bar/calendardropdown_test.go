@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/strftime"
 	"github.com/stubbedev/lys/lib/render"
@@ -21,10 +21,10 @@ func TestCalendarNamesAreTheShells(t *testing.T) {
 	cfg.Clock.CalendarWeekdayStart = config.WeekStartMonday
 	v := openView(t, newTestContext(t, cfg), calendarDropdown).(*calendarView)
 	names := v.names
-	if got := names.MonthName(time.October); got != i18n.T("cal-month-october") {
+	if got := names.MonthName(time.October); got != shelllocale.T("cal-month-october") {
 		t.Errorf("October = %q, want the catalog's", got)
 	}
-	if got := names.WeekdayName(time.Saturday); got != i18n.T("cal-weekday-sat") {
+	if got := names.WeekdayName(time.Saturday); got != shelllocale.T("cal-weekday-sat") {
 		t.Errorf("Saturday = %q, want the catalog's", got)
 	}
 	if names.FirstWeekday() != time.Monday {

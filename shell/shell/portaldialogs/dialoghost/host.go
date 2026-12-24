@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -148,7 +149,7 @@ type requester struct{ name, icon string }
 // describe names c's app, off the loop.
 func (h *Dialogs) describe(c portaldialogs.Caller) requester {
 	name, icon := h.d.Describe(c.AppID)
-	return requester{cmp.Or(name, i18n.T("portal-unnamed-app")), icon}
+	return requester{cmp.Or(name, shelllocale.T("portal-unnamed-app")), icon}
 }
 
 // New builds the host; nothing maps until a request.
@@ -244,7 +245,7 @@ func (h *Dialogs) Account(c portaldialogs.Caller, reason string, info portaldial
 	shared := info
 	ok, _ := h.ask(c, func(answer func(bool, string)) *widget.Card {
 		if reason == "" {
-			reason = i18n.T("portal-account-reason")
+			reason = shelllocale.T("portal-account-reason")
 		}
 		picture := widget.NewBox(widget.Column, 0, 0)
 		var image string
@@ -261,12 +262,12 @@ func (h *Dialogs) Account(c portaldialogs.Caller, reason string, info portaldial
 		name := widget.NewEntry(widget.TextFace{Font: h.d.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 		name.AddClass("portal-dialog-entry")
 		name.SetText(info.Name)
-		choose := widgets.DialogButton(h.d.Font, i18n.T("portal-account-choose-picture"), "portal-dialog-picture", css.Outline, func() {
+		choose := widgets.DialogButton(h.d.Font, shelllocale.T("portal-account-choose-picture"), "portal-dialog-picture", css.Outline, func() {
 			if h.d.PickImage != nil {
 				h.d.PickImage(setImage)
 			}
 		})
-		remove := widgets.DialogButton(h.d.Font, i18n.T("portal-account-remove-picture"), "portal-dialog-picture", css.Outline, func() { setImage("") })
+		remove := widgets.DialogButton(h.d.Font, shelllocale.T("portal-account-remove-picture"), "portal-dialog-picture", css.Outline, func() { setImage("") })
 		share := func(ok bool, s string) {
 			if ok {
 				shared = portaldialogs.AccountInfo{Name: strings.TrimSpace(name.Text()), Image: image}
@@ -281,7 +282,7 @@ func (h *Dialogs) Account(c portaldialogs.Caller, reason string, info portaldial
 		pictureRow.Append(choose, false)
 		pictureRow.Append(remove, false)
 		pictureRow.Append(widget.NewSpacer(0, 0), true)
-		return h.confirm(share, picture, consentText{title: i18n.T("portal-account-title"), body: reason, decline: i18n.T("portal-cancel"), grant: i18n.T("portal-account-share")}, name, pictureRow)
+		return h.confirm(share, picture, consentText{title: shelllocale.T("portal-account-title"), body: reason, decline: shelllocale.T("portal-cancel"), grant: shelllocale.T("portal-account-share")}, name, pictureRow)
 	})
 	if !ok {
 		return false, portaldialogs.AccountInfo{}
@@ -296,27 +297,27 @@ func (h *Dialogs) Account(c portaldialogs.Caller, reason string, info portaldial
 func (h *Dialogs) Password(c portaldialogs.Caller, r portaldialogs.PasswordRequest) (bool, string, []portaldialogs.Selection) {
 	var picked []portaldialogs.Selection
 	ok, password := h.ask(c, func(answer func(bool, string)) *widget.Card {
-		entry := h.passwordEntry(i18n.T("portal-password"))
+		entry := h.passwordEntry(shelllocale.T("portal-password"))
 		rows := []widget.Widget{entry}
 		var again *widget.Entry
 		if r.Confirm {
-			again = h.passwordEntry(i18n.T("portal-password-repeat"))
+			again = h.passwordEntry(shelllocale.T("portal-password-repeat"))
 			rows = append(rows, again)
 		}
 		choices, collect := widgets.ChoiceRows(h.d.Font, r.Choices, "portal-dialog-choice")
 		rows = append(rows, choices...)
 		status := h.label("", "portal-dialog-error")
 		if r.Retry {
-			status.SetText(i18n.T("portal-password-wrong"))
+			status.SetText(shelllocale.T("portal-password-wrong"))
 		}
 		rows = append(rows, status)
 		h.focus = entry
 		submit := func() {
 			switch {
 			case entry.Text() == "":
-				status.SetText(i18n.T("portal-password-empty"))
+				status.SetText(shelllocale.T("portal-password-empty"))
 			case again != nil && again.Text() != entry.Text():
-				status.SetText(i18n.T("portal-password-mismatch"))
+				status.SetText(shelllocale.T("portal-password-mismatch"))
 			default:
 				picked = collect()
 				answer(true, entry.Text())
@@ -334,7 +335,7 @@ func (h *Dialogs) Password(c portaldialogs.Caller, r portaldialogs.PasswordReque
 		if r.Confirm {
 			action = "portal-password-continue"
 		}
-		return h.surface(r.Title, r.Body, rows, h.cancel(cmp.Or(r.CancelLabel, i18n.T("portal-cancel")), answer), h.accept(cmp.Or(r.AcceptLabel, i18n.T(action)), submit))
+		return h.surface(r.Title, r.Body, rows, h.cancel(cmp.Or(r.CancelLabel, shelllocale.T("portal-cancel")), answer), h.accept(cmp.Or(r.AcceptLabel, shelllocale.T(action)), submit))
 	})
 	if !ok {
 		return false, "", nil
@@ -355,7 +356,7 @@ func (h *Dialogs) passwordEntry(placeholder string) *widget.Entry {
 func (h *Dialogs) ConfirmWallpaper(c portaldialogs.Caller, uri string) bool {
 	ok, _ := h.ask(c, func(answer func(bool, string)) *widget.Card {
 		path, _ := fileuri.Path(uri)
-		return h.confirm(answer, h.headerFile(path, wallpaperPx), consentText{title: i18n.T("portal-wallpaper-title"), decline: i18n.T("portal-cancel"), grant: i18n.T("portal-wallpaper-set")})
+		return h.confirm(answer, h.headerFile(path, wallpaperPx), consentText{title: shelllocale.T("portal-wallpaper-title"), decline: shelllocale.T("portal-cancel"), grant: shelllocale.T("portal-wallpaper-set")})
 	})
 	return ok
 }
@@ -374,7 +375,7 @@ func (h *Dialogs) ChooseDevices(c portaldialogs.Caller, devices []portaldialogs.
 			}
 			check := widget.NewCheckButton(true)
 			check.AddClass("portal-dialog-choice")
-			check.SetChild(h.label(i18n.T(line, i18n.Str("device", d.Name)), "portal-dialog-choice-label"))
+			check.SetChild(h.label(shelllocale.T(line, i18n.Str("device", d.Name)), "portal-dialog-choice-label"))
 			checks[i], rows[i] = check, check
 		}
 		allow := func(ok bool, s string) {
@@ -388,8 +389,8 @@ func (h *Dialogs) ChooseDevices(c portaldialogs.Caller, devices []portaldialogs.
 			answer(ok, s)
 		}
 		return h.confirm(allow, h.headerIcon(symbolic.USB), consentText{
-			title: i18n.T("portal-usb-title"), body: i18n.T("portal-usb-body"),
-			decline: i18n.T("portal-deny"), grant: i18n.T("portal-allow"),
+			title: shelllocale.T("portal-usb-title"), body: shelllocale.T("portal-usb-body"),
+			decline: shelllocale.T("portal-deny"), grant: shelllocale.T("portal-allow"),
 		}, rows...)
 	})
 	if !ok {
@@ -416,7 +417,7 @@ func (h *Dialogs) BindShortcuts(c portaldialogs.Caller, r portaldialogs.Shortcut
 			rec.Validate = func(accel string) error {
 				for j, other := range recorders {
 					if j != i && other.Accel() == accel {
-						return errors.New(i18n.T("portal-shortcuts-used-here", i18n.Str("shortcut", r.Rows[j].Description), i18n.Str("keys", accel)))
+						return errors.New(shelllocale.T("portal-shortcuts-used-here", i18n.Str("shortcut", r.Rows[j].Description), i18n.Str("keys", accel)))
 					}
 				}
 				return nil
@@ -436,7 +437,7 @@ func (h *Dialogs) BindShortcuts(c portaldialogs.Caller, r portaldialogs.Shortcut
 			}
 			answer(true, "")
 		}
-		return h.surface(r.Title, r.Note, rows, h.cancel(i18n.T("portal-cancel"), answer), h.accept(i18n.T("portal-shortcuts-save"), save))
+		return h.surface(r.Title, r.Note, rows, h.cancel(shelllocale.T("portal-cancel"), answer), h.accept(shelllocale.T("portal-shortcuts-save"), save))
 	})
 	if !ok {
 		return false, nil
@@ -451,10 +452,10 @@ func (h *Dialogs) ConfirmInstall(c portaldialogs.Caller, r portaldialogs.Launche
 	chosen := r.Name
 	ok, _ := h.ask(c, func(answer func(bool, string)) *widget.Card {
 		var extra []widget.Widget
-		title := i18n.T("portal-install-title", i18n.Str("name", r.Name))
+		title := shelllocale.T("portal-install-title", i18n.Str("name", r.Name))
 		var entry *widget.Entry
 		if r.EditableName {
-			title = i18n.T("portal-install-title-unnamed")
+			title = shelllocale.T("portal-install-title-unnamed")
 			entry = widget.NewEntry(widget.TextFace{Font: h.d.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 			entry.AddClass("portal-dialog-entry")
 			entry.SetText(r.Name)
@@ -462,7 +463,7 @@ func (h *Dialogs) ConfirmInstall(c portaldialogs.Caller, r portaldialogs.Launche
 		}
 		body := ""
 		if r.Target != "" {
-			body = i18n.T("portal-install-target", i18n.Str("address", r.Target))
+			body = shelllocale.T("portal-install-target", i18n.Str("address", r.Target))
 		}
 		install := func(ok bool, s string) {
 			if ok && entry != nil {
@@ -472,7 +473,7 @@ func (h *Dialogs) ConfirmInstall(c portaldialogs.Caller, r portaldialogs.Launche
 			}
 			answer(ok, s)
 		}
-		return h.confirm(install, h.headerBytes(r.Icon), consentText{title: title, body: body, decline: i18n.T("portal-cancel"), grant: i18n.T("portal-install")}, extra...)
+		return h.confirm(install, h.headerBytes(r.Icon), consentText{title: title, body: body, decline: shelllocale.T("portal-cancel"), grant: shelllocale.T("portal-install")}, extra...)
 	})
 	if !ok {
 		return false, ""
@@ -705,7 +706,7 @@ func (h *Dialogs) chooser(answer func(bool, string), ac *appChooser) *widget.Car
 	}
 	remember := widget.NewCheckButton(false)
 	remember.AddClass("portal-dialog-remember")
-	remember.SetChild(h.label(i18n.T("portal-open-always"), "portal-dialog-remember-label", css.DimLabel))
+	remember.SetChild(h.label(shelllocale.T("portal-open-always"), "portal-dialog-remember-label", css.DimLabel))
 	list.OnActivate = func(i int) {
 		if remember.Checked() && contentType != "" {
 			ac.always = apps[i].ID
@@ -718,7 +719,7 @@ func (h *Dialogs) chooser(answer func(bool, string), ac *appChooser) *widget.Car
 	})
 	ac.refresh()
 	// The list filters on search-changed, after the default delay.
-	search := widget.NewSearchEntry(widget.TextFace{Font: h.d.Font, Px: widgets.TextPx(styling.Body, 1)}, i18n.T("portal-open-search"))
+	search := widget.NewSearchEntry(widget.TextFace{Font: h.d.Font, Px: widgets.TextPx(styling.Body, 1)}, shelllocale.T("portal-open-search"))
 	search.AddClass("portal-dialog-search")
 	h.focus = search
 	search.OnSearchChanged = func(q string) {
@@ -735,14 +736,14 @@ func (h *Dialogs) chooser(answer func(bool, string), ac *appChooser) *widget.Car
 	}
 	target := ""
 	if ac.req.Target != "" {
-		target = i18n.T("portal-open-target", i18n.Str("target", ac.req.Target))
+		target = shelllocale.T("portal-open-target", i18n.Str("target", ac.req.Target))
 	}
-	open := h.accept(i18n.T("portal-open"), func() {
+	open := h.accept(shelllocale.T("portal-open"), func() {
 		if i := list.Selected(); i >= 0 {
 			list.OnActivate(i)
 		}
 	})
-	return h.surface(i18n.T("portal-open-title"), target, []widget.Widget{search, scroll, rememberRow}, h.cancel(i18n.T("portal-cancel"), answer), open)
+	return h.surface(shelllocale.T("portal-open-title"), target, []widget.Widget{search, scroll, rememberRow}, h.cancel(shelllocale.T("portal-cancel"), answer), open)
 }
 
 // appRow is the app icon and its name over the ellipsized

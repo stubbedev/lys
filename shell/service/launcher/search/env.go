@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/spawn"
@@ -124,7 +125,7 @@ func pathGone(path string) Outcome {
 
 // goneFailure says path left the disk, err the reason it is found gone.
 func goneFailure(path string, err error) Failed {
-	return Failed{Summary: i18n.T("launcher-path-gone", i18n.Str("path", path)), Err: err}
+	return Failed{Summary: shelllocale.T("launcher-path-gone", i18n.Str("path", path)), Err: err}
 }
 
 // reveal shows path selected in its folder in the file manager.
@@ -133,7 +134,7 @@ func (env Env) reveal(ctx context.Context, path string) Outcome {
 		return gone
 	}
 	if err := env.ShowItem(ctx, path); err != nil {
-		return failed(i18n.T("launcher-action-reveal"), err)
+		return failed(shelllocale.T("launcher-action-reveal"), err)
 	}
 	return Close{}
 }
@@ -144,7 +145,7 @@ func (env Env) revealAction(path string) []Action {
 	if env.ShowItem == nil {
 		return nil
 	}
-	return []Action{{Title: i18n.T("launcher-action-reveal"), Icon: symbolic.FolderOpen, Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: shelllocale.T("launcher-action-reveal"), Icon: symbolic.FolderOpen, Run: func(ctx context.Context) Outcome {
 		return env.reveal(ctx, path)
 	}}}
 }

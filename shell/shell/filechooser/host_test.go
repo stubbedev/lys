@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
@@ -1027,7 +1028,7 @@ func TestSaveAsksBeforeReplacing(t *testing.T) {
 	var notice string
 	var visible bool
 	notice, visible = hs.notice(t)
-	if !visible || notice != i18n.T("file-chooser-save-exists", i18n.Str("name", "b.txt"), i18n.Str("folder", filepath.Base(hs.root))) {
+	if !visible || notice != shelllocale.T("file-chooser-save-exists", i18n.Str("name", "b.txt"), i18n.Str("folder", filepath.Base(hs.root))) {
 		t.Errorf("notice %v %q", visible, notice)
 	}
 	hs.do(func() { hs.c.name.SetText("b.txt ") })
@@ -1047,7 +1048,7 @@ func TestSaveAsksBeforeReplacing(t *testing.T) {
 	hs.click(t, "Save")
 	pending(t, got)
 	notice, _ = hs.notice(t)
-	if notice != i18n.T("file-chooser-save-no-folder", i18n.Str("folder", filepath.Join(hs.root, "missing"))) {
+	if notice != shelllocale.T("file-chooser-save-no-folder", i18n.Str("folder", filepath.Join(hs.root, "missing"))) {
 		t.Errorf("missing folder notice %q", notice)
 	}
 	locked := filepath.Join(hs.root, "locked")
@@ -1058,7 +1059,7 @@ func TestSaveAsksBeforeReplacing(t *testing.T) {
 	hs.click(t, "Save")
 	pending(t, got)
 	notice, _ = hs.notice(t)
-	if os.Geteuid() != 0 && notice != i18n.T("file-chooser-save-not-writable", i18n.Str("folder", locked)) {
+	if os.Geteuid() != 0 && notice != shelllocale.T("file-chooser-save-not-writable", i18n.Str("folder", locked)) {
 		t.Errorf("read-only folder notice %q", notice)
 	}
 	hs.click(t, "Cancel")
@@ -1138,7 +1139,7 @@ func TestTypeAheadAndLocation(t *testing.T) {
 	got = hs.open(t, filechooseripc.OpenRequest{Directory: true})
 	locate("b.txt")
 	pending(t, got)
-	if notice, _ := hs.notice(t); notice != i18n.T("file-chooser-location-missing", i18n.Str("path", hs.uri("b.txt")[len(urischeme.File):])) {
+	if notice, _ := hs.notice(t); notice != shelllocale.T("file-chooser-location-missing", i18n.Str("path", hs.uri("b.txt")[len(urischeme.File):])) {
 		t.Errorf("a typed file in a folder pick noticed %q", notice)
 	}
 	hs.click(t, "Cancel")

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -227,8 +228,8 @@ func TestBrightnessModuleShowsWhoSetsTheBacklight(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := module.(*brightnessModule)
-	following := i18n.T("bar-brightness-following", i18n.Str("level", "90%"))
-	paused := i18n.T("bar-brightness-paused", i18n.Str("level", "90%"))
+	following := shelllocale.T("bar-brightness-following", i18n.Str("level", "90%"))
+	paused := shelllocale.T("bar-brightness-paused", i18n.Str("level", "90%"))
 	shows := func(icon string, described, notDescribed []string) func() bool {
 		return func() bool {
 			tooltip := m.btn.TooltipText()
@@ -284,10 +285,10 @@ func TestBrightnessDescription(t *testing.T) {
 	if got := brightnessDescription(brightness.ControlManual, "40%"); got != "" {
 		t.Errorf("manual = %q, want the label to speak for itself", got)
 	}
-	if got, want := brightnessDescription(brightness.ControlFollowing, "40%"), i18n.T("bar-brightness-following", i18n.Str("level", "40%")); got != want {
+	if got, want := brightnessDescription(brightness.ControlFollowing, "40%"), shelllocale.T("bar-brightness-following", i18n.Str("level", "40%")); got != want {
 		t.Errorf("following = %q, want %q", got, want)
 	}
-	if got, want := brightnessDescription(brightness.ControlPaused, "40%"), i18n.T("bar-brightness-paused", i18n.Str("level", "40%")); got != want {
+	if got, want := brightnessDescription(brightness.ControlPaused, "40%"), shelllocale.T("bar-brightness-paused", i18n.Str("level", "40%")); got != want {
 		t.Errorf("paused = %q, want %q", got, want)
 	}
 }

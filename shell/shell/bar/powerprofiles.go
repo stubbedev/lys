@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -93,7 +93,7 @@ func (m *powerProfilesModule) cycle() {
 		if err == nil {
 			return
 		}
-		toastFailure(m.ctx.Toast, "power-profiles", i18n.T("power-profiles-switch-failed"), err)
+		toastFailure(m.ctx.Toast, "power-profiles", shelllocale.T("power-profiles-switch-failed"), err)
 	})
 }
 

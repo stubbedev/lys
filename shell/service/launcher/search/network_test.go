@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
@@ -98,16 +99,16 @@ func TestTheWifiNetworksAreRowsWithTheirStateAndActions(t *testing.T) {
 	f := &fakeWifi{nets: []WifiNetwork{homeWifi, cafeWifi, cabinWifi}}
 	w, s := wifiRows(t, f, "wifi", "Home", "Cafe", "Cabin")
 	connected := *rowTitled(t, s.last(), "Home").Entry
-	if connected.Hint != i18n.T("launcher-wifi-connected") || !strings.Contains(connected.Subtitle, "80") {
+	if connected.Hint != shelllocale.T("launcher-wifi-connected") || !strings.Contains(connected.Subtitle, "80") {
 		t.Errorf("the connected row reads %q, %q", connected.Subtitle, connected.Hint)
 	}
-	if got := rowTitled(t, s.last(), "Cabin").Entry.Subtitle; got != i18n.T("launcher-wifi-out-of-range") {
+	if got := rowTitled(t, s.last(), "Cabin").Entry.Subtitle; got != shelllocale.T("launcher-wifi-out-of-range") {
 		t.Errorf("the saved network out of range reads %q", got)
 	}
-	if got, want := actionTitles(w.Actions(connected)), []string{i18n.T("launcher-action-disconnect"), i18n.T("launcher-action-forget")}; !slices.Equal(got, want) {
+	if got, want := actionTitles(w.Actions(connected)), []string{shelllocale.T("launcher-action-disconnect"), shelllocale.T("launcher-action-forget")}; !slices.Equal(got, want) {
 		t.Errorf("the connected network's actions %q, want %q", got, want)
 	}
-	if got, want := actionTitles(w.Actions(*rowTitled(t, s.last(), "Cafe").Entry)), []string{i18n.T("launcher-action-connect")}; !slices.Equal(got, want) {
+	if got, want := actionTitles(w.Actions(*rowTitled(t, s.last(), "Cafe").Entry)), []string{shelllocale.T("launcher-action-connect")}; !slices.Equal(got, want) {
 		t.Errorf("an unsaved network's actions %q, want only %q", got, want)
 	}
 	if o := w.Actions(connected)[0].Run(context.Background()); o != (Close{}) || !slices.Equal(f.left, []string{"Home"}) {
@@ -133,11 +134,11 @@ func TestANewSecuredNetworkAsksItsPasswordMaskedAndHandsItToTheDevice(t *testing
 	if len(f.joined) != 0 {
 		t.Fatal("joined before the password was typed")
 	}
-	if o, ok := push.Level.Submit(context.Background(), "").(Stay); !ok || o.Message != i18n.T("launcher-wifi-password-empty") {
+	if o, ok := push.Level.Submit(context.Background(), "").(Stay); !ok || o.Message != shelllocale.T("launcher-wifi-password-empty") {
 		t.Errorf("an empty password: %#v", o)
 	}
 	again, ok := push.Level.Submit(context.Background(), "wrong").(Replace)
-	if !ok || !again.Level.Mask || again.Level.Message != pango.Escape(i18n.T("launcher-wifi-refused")) {
+	if !ok || !again.Level.Mask || again.Level.Message != pango.Escape(shelllocale.T("launcher-wifi-refused")) {
 		t.Fatalf("a refused password: %#v, want the password asked again saying why", again)
 	}
 	if o := again.Level.Submit(context.Background(), "secret"); o != (Close{}) {
@@ -156,7 +157,7 @@ func TestASavedNetworkJoinsAtOnceAndAnEnterpriseOneIsLeftToTheNetworkMenu(t *tes
 		t.Fatalf("joining a saved network: %#v with %q", o, f.password)
 	}
 	o, ok := w.Actions(*rowTitled(t, s.last(), "Office").Entry)[0].Run(context.Background()).(Stay)
-	if !ok || o.Message != i18n.T("launcher-wifi-sign-in", i18n.Str("name", "Office")) {
+	if !ok || o.Message != shelllocale.T("launcher-wifi-sign-in", i18n.Str("name", "Office")) {
 		t.Fatalf("an enterprise network: %#v, want the network menu named", o)
 	}
 	if !slices.Equal(f.joined, []string{"Library"}) {
@@ -173,8 +174,8 @@ func TestANetworkGoneSinceItWasListedSaysSo(t *testing.T) {
 		o    Outcome
 		want string
 	}{
-		{w.Actions(connected)[0].Run(context.Background()), i18n.T("launcher-wifi-not-connected", i18n.Str("name", "Home"))},
-		{w.Actions(saved)[0].Run(context.Background()), i18n.T("launcher-wifi-gone", i18n.Str("name", "Cabin"))},
+		{w.Actions(connected)[0].Run(context.Background()), shelllocale.T("launcher-wifi-not-connected", i18n.Str("name", "Home"))},
+		{w.Actions(saved)[0].Run(context.Background()), shelllocale.T("launcher-wifi-gone", i18n.Str("name", "Cabin"))},
 	} {
 		o, ok := c.o.(Failed)
 		if !ok || !errors.Is(o.Err, ErrWifiGone) || o.Summary != c.want {
@@ -258,7 +259,7 @@ func TestEachVPNConnectsOrDisconnectsByName(t *testing.T) {
 	e.SetQuery("vpn", 1)
 	untilHas(t, s, "Work", "Home Lab")
 	work, lab := *rowTitled(t, s.last(), "Work").Entry, *rowTitled(t, s.last(), "Home Lab").Entry
-	if got := actionTitles(v.Actions(work)); !slices.Equal(got, []string{i18n.T("launcher-action-disconnect")}) {
+	if got := actionTitles(v.Actions(work)); !slices.Equal(got, []string{shelllocale.T("launcher-action-disconnect")}) {
 		t.Errorf("an up profile's actions %q", got)
 	}
 	if o := v.Actions(work)[0].Run(context.Background()); o != (Close{}) {
@@ -272,7 +273,7 @@ func TestEachVPNConnectsOrDisconnectsByName(t *testing.T) {
 	}
 	f.profiles = nil
 	o, ok := v.Actions(lab)[0].Run(context.Background()).(Failed)
-	if !ok || !errors.Is(o.Err, ErrVPNGone) || o.Summary != i18n.T("launcher-vpn-gone", i18n.Str("name", "Home Lab")) {
+	if !ok || !errors.Is(o.Err, ErrVPNGone) || o.Summary != shelllocale.T("launcher-vpn-gone", i18n.Str("name", "Home Lab")) {
 		t.Errorf("a deleted profile: %#v", o)
 	}
 }
@@ -320,12 +321,12 @@ func TestCopyIPAddressCopiesTheLocalAddressAndLooksUpThePublicOneOnlyWhenAsked(t
 	e := start(t, s, nil, a)
 	for i, q := range []string{"ip", "ip a", "ip ad", "ip address"} {
 		e.SetQuery(q, uint64(i+1))
-		untilHas(t, s, i18n.T("launcher-ip-address"))
+		untilHas(t, s, shelllocale.T("launcher-ip-address"))
 	}
 	if public.asked() != 0 {
 		t.Fatalf("the public address was asked %d times while typing", public.asked())
 	}
-	row := *rowTitled(t, s.last(), i18n.T("launcher-ip-address")).Entry
+	row := *rowTitled(t, s.last(), shelllocale.T("launcher-ip-address")).Entry
 	if row.Subtitle != "192.168.1.20" {
 		t.Errorf("the row reads %q", row.Subtitle)
 	}
@@ -337,7 +338,7 @@ func TestCopyIPAddressCopiesTheLocalAddressAndLooksUpThePublicOneOnlyWhenAsked(t
 		t.Errorf("copy public: %#v after %d requests", o, public.asked())
 	}
 	public.err = errors.New("offline")
-	if o, ok := actions[1].Run(context.Background()).(Failed); !ok || o.Summary != i18n.T("launcher-ip-address-public-failed") {
+	if o, ok := actions[1].Run(context.Background()).(Failed); !ok || o.Summary != shelllocale.T("launcher-ip-address-public-failed") {
 		t.Errorf("a failed lookup: %#v", o)
 	}
 	local.addrs = nil
@@ -355,7 +356,7 @@ func TestOfflineThereIsNoIPAddressRow(t *testing.T) {
 
 func TestWithoutALookupThereIsNoPublicAddressAction(t *testing.T) {
 	a := NewIPAddress(&fakeAddresses{addrs: []string{"10.0.0.2"}}, nil)
-	if got := actionTitles(a.Actions(Entry{Data: ipAddressRow{}})); !slices.Equal(got, []string{i18n.T("launcher-action-copy-local-address")}) {
+	if got := actionTitles(a.Actions(Entry{Data: ipAddressRow{}})); !slices.Equal(got, []string{shelllocale.T("launcher-action-copy-local-address")}) {
 		t.Errorf("actions %q", got)
 	}
 }

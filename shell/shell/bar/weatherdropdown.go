@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/strftime"
@@ -46,7 +47,7 @@ func weatherDayLabel(date time.Time) string {
 		"dropdown-weather-day-wed", "dropdown-weather-day-thu", "dropdown-weather-day-fri",
 		"dropdown-weather-day-sat",
 	}
-	return i18n.T(ids[date.Weekday()])
+	return shelllocale.T(ids[date.Weekday()])
 }
 
 // weatherLocationDisplay is the place's name, or its coordinates when
@@ -56,13 +57,13 @@ func weatherLocationDisplay(p geo.Place) string {
 		return p.Name()
 	}
 	at := p.Coordinates()
-	return i18n.T("dropdown-weather-coordinates", i18n.Float("latitude", math.Round(at.Latitude()*100)/100), i18n.Float("longitude", math.Round(at.Longitude()*100)/100))
+	return shelllocale.T("dropdown-weather-coordinates", i18n.Float("latitude", math.Round(at.Latitude()*100)/100), i18n.Float("longitude", math.Round(at.Longitude()*100)/100))
 }
 
 // weatherUpdatedAgo is the header's "Updated Nm ago" (never negative).
 func weatherUpdatedAgo(updated, now time.Time) string {
 	minutes := max(int64(now.Sub(updated)/time.Minute), 0)
-	return i18n.T("dropdown-weather-updated-ago", i18n.Str("minutes", strconv.FormatInt(minutes, 10)))
+	return shelllocale.T("dropdown-weather-updated-ago", i18n.Str("minutes", strconv.FormatInt(minutes, 10)))
 }
 
 // weatherTempRange is the coldest low and warmest high,
@@ -96,19 +97,19 @@ func weatherBarOffsets(low, high, rangeMin, rangeMax float32) (leftPct, widthPct
 func weatherErrorText(st weather.Status) string {
 	switch st.Error {
 	case weather.ErrAPIKeyMissing:
-		return i18n.T("dropdown-weather-error-api-key", i18n.Str("provider", st.Provider))
+		return shelllocale.T("dropdown-weather-error-api-key", i18n.Str("provider", st.Provider))
 	case weather.ErrKeyVariableUnset:
-		return i18n.T("dropdown-weather-error-key-variable", i18n.Str("provider", st.Provider), i18n.Str("variable", st.Variable))
+		return shelllocale.T("dropdown-weather-error-key-variable", i18n.Str("provider", st.Provider), i18n.Str("variable", st.Variable))
 	case weather.ErrKeyRefused:
-		return i18n.T("dropdown-weather-error-key-refused", i18n.Str("provider", st.Provider))
+		return shelllocale.T("dropdown-weather-error-key-refused", i18n.Str("provider", st.Provider))
 	case weather.ErrQuotaUsed:
-		return i18n.T("dropdown-weather-error-quota", i18n.Str("provider", st.Provider))
+		return shelllocale.T("dropdown-weather-error-quota", i18n.Str("provider", st.Provider))
 	case weather.ErrNetwork:
-		return i18n.T("dropdown-weather-error-network")
+		return shelllocale.T("dropdown-weather-error-network")
 	case weather.ErrRateLimited:
-		return i18n.T("dropdown-weather-error-rate-limit")
+		return shelllocale.T("dropdown-weather-error-rate-limit")
 	}
-	return i18n.T("dropdown-weather-error-unknown")
+	return shelllocale.T("dropdown-weather-error-unknown")
 }
 
 // weatherPage is the page a status shows: a failure over held data
@@ -187,8 +188,8 @@ func (v *weatherView) label(text string, role styling.TextRole, class string) *w
 // which the forecast's context menu offers too. It is the one header
 // that leaves the template's icon hidden.
 func (v *weatherView) header() (widget.Widget, *widget.Button) {
-	refresh := iconButton(v.icon(symbolic.RefreshCw, 1), i18n.T("dropdown-weather-refresh"), v.svc.Refresh, css.Ghost, css.Icon)
-	row, glyph := dropdownHeaderIcon(v.font, symbolic.Sun, i18n.T("dropdown-weather-title"), refresh)
+	refresh := iconButton(v.icon(symbolic.RefreshCw, 1), shelllocale.T("dropdown-weather-refresh"), v.svc.Refresh, css.Ghost, css.Icon)
+	row, glyph := dropdownHeaderIcon(v.font, symbolic.Sun, shelllocale.T("dropdown-weather-title"), refresh)
 	glyph.SetVisible(false)
 	return row, refresh
 }
@@ -207,7 +208,7 @@ func vcentered(col *widget.Box, kids ...widget.Widget) *widget.Box {
 
 // loadingPage is the status page the fetch shows.
 func (v *weatherView) loadingPage() widget.Widget {
-	page := widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Sun, i18n.T("dropdown-weather-loading"), "")
+	page := widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Sun, shelllocale.T("dropdown-weather-loading"), "")
 	page.AddClass("loading-weather")
 	return vcentered(widget.NewBox(widget.Column, 0, 0), page)
 }
@@ -215,13 +216,13 @@ func (v *weatherView) loadingPage() widget.Widget {
 // errorPage is the failure's status page: its reason and a retry as
 // the page's child.
 func (v *weatherView) errorPage() widget.Widget {
-	page := widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Info, i18n.T("dropdown-weather-error-title"), "")
+	page := widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Info, shelllocale.T("dropdown-weather-error-title"), "")
 	page.AddClass("error-weather")
 	v.errorText = v.label("", styling.Body, "error-text")
 	v.errorText.AddClass(css.DimLabel)
 	v.errorText.SetAlignment(render.AlignCenter)
 	v.errorText.SetWrap(true)
-	retry := dropdownButton(widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-weather-retry"), 0), v.svc.Refresh, "weather-retry-btn", css.Outline)
+	retry := dropdownButton(widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, shelllocale.T("dropdown-weather-retry"), 0), v.svc.Refresh, "weather-retry-btn", css.Outline)
 	child := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
 	child.Append(v.errorText, false)
 	child.AppendAligned(retry, false, widget.AlignCenter)
@@ -262,7 +263,7 @@ func (v *weatherView) refresh() {
 }
 
 func (v *weatherView) staleAlert(st weather.Status) *widget.Alert {
-	a := widget.NewAlert(v.font, i18n.T("dropdown-weather-stale-title"), weatherErrorText(st))
+	a := widget.NewAlert(v.font, shelllocale.T("dropdown-weather-stale-title"), weatherErrorText(st))
 	a.SetIcon(widget.NewThemeIcon(symbolic.Info, itemIconPx))
 	a.AddClass("weather-stale-alert")
 	return a
@@ -360,7 +361,7 @@ func (v *weatherView) statsGrid(w *weather.Weather, units weatherUnits) widget.W
 	for _, s := range stats {
 		value := v.label(s.value, styling.Body, "weather-stat-value")
 		value.AddClass(css.Heading)
-		name := v.label(i18n.T(s.label), styling.Body, "weather-stat-label")
+		name := v.label(shelllocale.T(s.label), styling.Body, "weather-stat-label")
 		name.AddClass(css.Caption, css.DimLabel)
 		cells = append(cells, tile("weather-stat", v.icon(s.icon, 1.3, "weather-stat-icon", s.class), value, name))
 	}
@@ -371,7 +372,7 @@ func (v *weatherView) statsGrid(w *weather.Weather, units weatherUnits) widget.W
 func (v *weatherView) hourly(w *weather.Weather, units weatherUnits, clock clockTimes) widget.Widget {
 	var cells []widget.Widget
 	for i, h := range w.Hourly[:min(len(w.Hourly), weatherHourlyItems)] {
-		when := i18n.T("dropdown-weather-now")
+		when := shelllocale.T("dropdown-weather-now")
 		if i > 0 {
 			when = weatherHourLabel(h.Time, clock, shellClockNames())
 		}
@@ -381,7 +382,7 @@ func (v *weatherView) hourly(w *weather.Weather, units weatherUnits, clock clock
 		temp.AddClass(css.Heading)
 		cells = append(cells, tile("hourly-item", at, v.condIcon(h.Condition, h.IsDay, 1.4), temp))
 	}
-	return dropdownSection(sectionLabel(v.font, i18n.T("dropdown-weather-hourly")), tileRow("hourly-forecast", cells...))
+	return dropdownSection(sectionLabel(v.font, shelllocale.T("dropdown-weather-hourly")), tileRow("hourly-forecast", cells...))
 }
 
 // daily: five days in an item card, each day an Item
@@ -400,7 +401,7 @@ func (v *weatherView) daily(w *weather.Weather, units weatherUnits) widget.Widge
 		isToday := d.Date.Year() == today.Year() && d.Date.YearDay() == today.YearDay()
 		name := weatherDayLabel(d.Date)
 		if isToday {
-			name = i18n.T("dropdown-weather-today")
+			name = shelllocale.T("dropdown-weather-today")
 		}
 		row := widget.NewItem(v.font, name, weatherConditionLabel(d.Condition))
 		row.SetSmall(true)
@@ -428,7 +429,7 @@ func (v *weatherView) daily(w *weather.Weather, units weatherUnits) widget.Widge
 		row.AddAction(low)
 		list.Append(row)
 	}
-	return dropdownSection(sectionLabel(v.font, i18n.T("dropdown-weather-daily")), card)
+	return dropdownSection(sectionLabel(v.font, shelllocale.T("dropdown-weather-daily")), card)
 }
 
 // weatherBarPx is the temperature span bar's thickness.
@@ -446,7 +447,7 @@ func (v *weatherView) sunTimes(w *weather.Weather, clock clockTimes) widget.Widg
 	} {
 		at := v.label(weatherSunTime(s.at, clock, shellClockNames()), styling.Body, "sun-value")
 		at.AddClass(css.Heading)
-		name := v.label(i18n.T(s.label), styling.Body, "sun-label")
+		name := v.label(shelllocale.T(s.label), styling.Body, "sun-label")
 		name.AddClass(css.Caption, css.DimLabel)
 		cells = append(cells, tile("sun-time", v.icon(s.icon, 1.4, "sun-icon", s.class), at, name))
 	}

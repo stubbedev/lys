@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -27,7 +27,7 @@ func TestAudioRowsContextMenus(t *testing.T) {
 		app = menutest.RightClick(t, v, firefox.item, audioDropdownSize)
 		title = menutest.RightClick(t, v, findByClass(v, "dropdown-header").(widget.Boundser), audioDropdownSize)
 	})
-	mute := i18n.T("dropdown-audio-mute")
+	mute := shelllocale.T("dropdown-audio-mute")
 	if got, want := menutest.Labels(output), []string{mute, audioOutput.pickerTitle()}; !slices.Equal(got, want) {
 		t.Fatalf("the output menu = %q, want %q", got, want)
 	}
@@ -45,7 +45,7 @@ func TestAudioRowsContextMenus(t *testing.T) {
 	waitHeadless(t, ctx.loop, "the output shown muted", func() bool { return v.output.device.muted })
 	var muted []widget.MenuItem
 	doOnLoopOf(ctx, func() { muted = menutest.RightClick(t, v, v.output.item, audioDropdownSize) })
-	menutest.Entry(t, muted, i18n.T("dropdown-audio-unmute"))
+	menutest.Entry(t, muted, shelllocale.T("dropdown-audio-unmute"))
 
 	doOnLoopOf(ctx, func() { menutest.Choose(t, output, audioOutput.pickerTitle()) })
 	if page := onHeadlessLoop(v.ctx.loop, v.pages.Visible); page != audioOutput.page() {
@@ -61,7 +61,7 @@ func TestAudioDeviceOptionContextMenu(t *testing.T) {
 	p := v.pickers[audioOutput]
 	waitHeadless(t, v.ctx.loop, "both outputs listed", func() bool { return len(pickerRows(p)) == 2 })
 	doOnLoopOf(ctx, func() { v.showPage(audioOutput.page()) })
-	setDefault := i18n.T("dropdown-audio-set-default")
+	setDefault := shelllocale.T("dropdown-audio-set-default")
 	menus := map[string][]widget.MenuItem{}
 	doOnLoopOf(ctx, func() {
 		for _, row := range pickerRows(p) {

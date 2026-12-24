@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/weather"
@@ -68,7 +69,7 @@ func forecastOf(w *weather.Weather, units weatherUnits) search.Forecast {
 	c := w.Current
 	degrees := func(t weather.Temperature) string { return units.temperature(t) + units.degreeSign }
 	fact := func(key, value string) engine.PreviewFact {
-		return engine.PreviewFact{Label: i18n.T(key), Value: value}
+		return engine.PreviewFact{Label: shelllocale.T(key), Value: value}
 	}
 	facts := []engine.PreviewFact{
 		fact("launcher-weather-feels-like", degrees(c.FeelsLike)),
@@ -76,18 +77,18 @@ func forecastOf(w *weather.Weather, units weatherUnits) search.Forecast {
 		fact("dropdown-weather-wind", units.windSpeed(c.WindSpeed)+" "+c.WindDirection.Cardinal()),
 		fact("dropdown-weather-uv", strconv.Itoa(int(c.UVIndex))),
 	}
-	loader := i18n.Shell()
+	loader := shelllocale.Desktop()
 	for i, d := range w.Daily[:min(len(w.Daily), forecastDays+1)] {
-		label := i18n.T("dropdown-weather-today")
+		label := shelllocale.T("dropdown-weather-today")
 		if i > 0 {
 			label = loader.Weekday(d.Date)
 		}
-		facts = append(facts, engine.PreviewFact{Label: label, Value: i18n.T("launcher-weather-day",
+		facts = append(facts, engine.PreviewFact{Label: label, Value: shelllocale.T("launcher-weather-day",
 			i18n.Str("high", degrees(d.TempHigh)), i18n.Str("low", degrees(d.TempLow)), i18n.Str("condition", weatherConditionLabel(d.Condition)))})
 	}
 	return search.Forecast{
 		Place:   w.Location.Name(),
-		Summary: i18n.T("launcher-weather-summary", i18n.Str("temp", degrees(c.Temperature)), i18n.Str("condition", weatherConditionLabel(c.Condition))),
+		Summary: shelllocale.T("launcher-weather-summary", i18n.Str("temp", degrees(c.Temperature)), i18n.Str("condition", weatherConditionLabel(c.Condition))),
 		Icon:    weatherLookOf(c.Condition).glyph(c.IsDay),
 		Facts:   facts,
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/dictionary"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -94,9 +95,9 @@ func (*Definitions) Actions(e Entry) []Action { return textActions(e) }
 // when they hold none.
 func definitionsLevel(books []DefinitionBook, word string) *Level {
 	rows := definitionRows(books, word)
-	level := textLevel(i18n.T("launcher-define-title", i18n.Str("word", word)), rows)
+	level := textLevel(shelllocale.T("launcher-define-title", i18n.Str("word", word)), rows)
 	if len(rows) == 0 {
-		level.Message = i18n.T("launcher-define-none", i18n.Str("word", word))
+		level.Message = shelllocale.T("launcher-define-none", i18n.Str("word", word))
 	}
 	return level
 }

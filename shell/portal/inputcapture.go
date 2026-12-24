@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/eis"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -357,9 +358,9 @@ func (o inputCaptureObject) Start(handle, session dbus.ObjectPath, appID, parent
 	}
 	defer c.end()
 	allowed, _, err := dialogs.Access(c.onShell(), c.caller, portaldialogs.AccessRequest{
-		Title:      i18n.T("portal-capture-title"),
-		Body:       i18n.T("portal-capture-body", i18n.Str("devices", phraseList(devicesNames(granted)))),
-		GrantLabel: i18n.T("portal-allow"), DenyLabel: i18n.T("portal-deny"), Icon: remoteDesktopIcon,
+		Title:      shelllocale.T("portal-capture-title"),
+		Body:       shelllocale.T("portal-capture-body", i18n.Str("devices", phraseList(devicesNames(granted)))),
+		GrantLabel: shelllocale.T("portal-allow"), DenyLabel: shelllocale.T("portal-deny"), Icon: remoteDesktopIcon,
 	})
 	if code := c.response("inputcapture", allowed, err); code != portalrequest.ResponseSuccess {
 		return portalrequest.ResponseCancelled, Vardict{}, nil

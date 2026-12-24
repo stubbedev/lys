@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -215,7 +216,7 @@ type Service struct {
 // New builds a service; Run starts it. A nil notifier never notifies;
 // nil contacts name each sender as their message does.
 func New(cfg config.MailConfig, backend Backend, notifier Notifier, contacts Contacts) *Service {
-	return &Service{cfg: cfg, backend: backend, notifier: notifier, contacts: contacts, messages: i18n.Shell(), ticks: feed.NewTick()}
+	return &Service{cfg: cfg, backend: backend, notifier: notifier, contacts: contacts, messages: shelllocale.Desktop(), ticks: feed.NewTick()}
 }
 
 // State is the latest counts.

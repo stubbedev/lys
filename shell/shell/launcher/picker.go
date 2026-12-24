@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
@@ -148,8 +149,8 @@ func (p *picker) build(cfg *config.Config) {
 	p.thumbPx = px(pickerThumbH)
 	p.cellPx = [2]int{px(pickerCellWidth), px(pickerCellHeight)}
 	p.chrome = launcherview.NewChrome(p.s.d.Font, p.s.d.Variants, cfg, p.filter)
-	p.chrome.Entry.SetPlaceholder(i18n.T("launcher-wallpaper-placeholder"))
-	p.chrome.SetChip(i18n.T("launcher-wallpaper-title"))
+	p.chrome.Entry.SetPlaceholder(shelllocale.T("launcher-wallpaper-placeholder"))
+	p.chrome.SetChip(shelllocale.T("launcher-wallpaper-title"))
 	p.grid = widget.NewGridView(pickerModel{p}, p.cellPx[0], p.cellPx[1])
 	p.grid.SetMinColumns(pickerColumns)
 	p.grid.SetMaxColumns(pickerColumns)
@@ -158,8 +159,8 @@ func (p *picker) build(cfg *config.Config) {
 	p.grid.OnSelect = p.selected
 	p.grid.OnActivate = func(int) { p.commit(p.monitor) }
 	p.chrome.ShowHints(
-		launcherview.FooterHint{Key: "Enter", Does: i18n.T("launcher-wallpaper-set-on", i18n.Str("monitor", p.monitorName()))},
-		launcherview.FooterHint{Key: "Ctrl+Enter", Does: i18n.T("launcher-wallpaper-set-all")},
+		launcherview.FooterHint{Key: "Enter", Does: shelllocale.T("launcher-wallpaper-set-on", i18n.Str("monitor", p.monitorName()))},
+		launcherview.FooterHint{Key: "Ctrl+Enter", Does: shelllocale.T("launcher-wallpaper-set-all")},
 		launcherview.CloseHint())
 	p.chrome.Footer.SetVisible(true)
 	content := widget.NewBox(widget.Column, 0, 0)
@@ -178,7 +179,7 @@ func (p *picker) build(cfg *config.Config) {
 
 func (p *picker) monitorName() string {
 	if p.monitor == "" {
-		return i18n.T("launcher-wallpaper-every-display")
+		return shelllocale.T("launcher-wallpaper-every-display")
 	}
 	return p.monitor
 }
@@ -202,9 +203,9 @@ func (p *picker) filter(text string) {
 	p.grid.Reset()
 	switch {
 	case len(p.images) == 0:
-		p.chrome.SetMessage(i18n.T("launcher-wallpaper-none"))
+		p.chrome.SetMessage(shelllocale.T("launcher-wallpaper-none"))
 	case len(p.shown) == 0:
-		p.chrome.SetMessage(i18n.T("launcher-wallpaper-no-match"))
+		p.chrome.SetMessage(shelllocale.T("launcher-wallpaper-no-match"))
 	default:
 		p.chrome.SetMessage("")
 	}
@@ -270,7 +271,7 @@ func (p *picker) commit(monitor string) {
 	p.saving = true
 	if err := p.walls.Commit(path, monitor, func(err error) { p.saved(path, err) }); err != nil {
 		p.saving = false
-		p.fail(i18n.T("launcher-failed", i18n.Str("what", i18n.T("launcher-wallpaper-title"))), err)
+		p.fail(shelllocale.T("launcher-failed", i18n.Str("what", shelllocale.T("launcher-wallpaper-title"))), err)
 	}
 }
 
@@ -290,7 +291,7 @@ func (p *picker) saved(path string, err error) {
 		return
 	}
 	if err != nil {
-		p.fail(i18n.T("launcher-wallpaper-not-saved"), err)
+		p.fail(shelllocale.T("launcher-wallpaper-not-saved"), err)
 		return
 	}
 	p.accept(path)

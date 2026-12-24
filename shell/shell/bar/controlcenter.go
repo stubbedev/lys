@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/network"
@@ -108,7 +109,7 @@ func newControlCenterDropdown(ctx ModuleContext, radios radioSource) *controlCen
 	v.pages = pageStack()
 	pageSlide(v.pages, ctx.Config)
 	v.main = widget.NewBox(widget.Column, 0, 0)
-	v.main.Append(dropdownHeader(v.font, cfg.IconName, i18n.T("dropdown-control-center-title")), false)
+	v.main.Append(dropdownHeader(v.font, cfg.IconName, shelllocale.T("dropdown-control-center-title")), false)
 	content := dropdownContent()
 	box := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
 	box.AddClass("control-center-content-box")
@@ -171,7 +172,7 @@ func (v *controlCenterView) HitTest(pt widget.Point) widget.Widget { return v.ro
 // detail is the page holding content, the dropdown named name.
 func (v *controlCenterView) detail(name string, content widget.Widget) *controlCenterDetail {
 	d := &controlCenterDetail{name: name, content: content}
-	d.back = dropdownButton(widget.NewButtonContent(widget.TextFace{Font: v.font, Px: v.px}, symbolic.ChevronLeft, i18n.T("dropdown-control-center-title")), v.back, "control-center-back", css.Ghost, css.Small)
+	d.back = dropdownButton(widget.NewButtonContent(widget.TextFace{Font: v.font, Px: v.px}, symbolic.ChevronLeft, shelllocale.T("dropdown-control-center-title")), v.back, "control-center-back", css.Ghost, css.Small)
 	in := dropdownInset()
 	bar := widget.NewBox(widget.Row, 0, 0)
 	bar.SetPadding(render.Insets{Left: in, Right: in, Top: in})
@@ -284,14 +285,14 @@ type controlTile struct {
 // switchFace is a tile showing its switch as it is: there while its
 // device is, its state On or Off.
 func switchFace(sw *panelSwitch) tileFace {
-	return tileFace{shown: sw.has, active: sw.on, icon: config.IconChoice{Name: sw.glyph()}, title: i18n.T(sw.labelID), state: onOffText(sw.on)}
+	return tileFace{shown: sw.has, active: sw.on, icon: config.IconChoice{Name: sw.glyph()}, title: shelllocale.T(sw.labelID), state: onOffText(sw.on)}
 }
 
 func onOffText(on bool) string {
 	if on {
-		return i18n.T("dropdown-control-center-on")
+		return shelllocale.T("dropdown-control-center-on")
 	}
-	return i18n.T("dropdown-control-center-off")
+	return shelllocale.T("dropdown-control-center-off")
 }
 
 // networkTileFace is the network tile: Wi-Fi, named by its link, or the
@@ -301,9 +302,9 @@ func networkTileFace(cfg config.NetworkConfig, r panelReadings, wifi *panelSwitc
 	wired := r.networkOK && snap.HasWired && (snap.Primary == network.ConnectionWired || !wifi.has)
 	if wired {
 		icon, state := wiredDisplay(cfg, snap)
-		return tileFace{shown: true, active: snap.Wired == network.StatusConnected, icon: icon, title: i18n.T("dropdown-dashboard-network-ethernet"), state: state}
+		return tileFace{shown: true, active: snap.Wired == network.StatusConnected, icon: icon, title: shelllocale.T("dropdown-dashboard-network-ethernet"), state: state}
 	}
-	face := tileFace{shown: wifi.has, active: wifi.on, icon: config.IconChoice{Name: wifi.glyph()}, title: i18n.T(wifi.labelID), state: onOffText(false)}
+	face := tileFace{shown: wifi.has, active: wifi.on, icon: config.IconChoice{Name: wifi.glyph()}, title: shelllocale.T(wifi.labelID), state: onOffText(false)}
 	if wifi.on && r.networkOK {
 		face.icon, face.state = wifiDisplay(cfg, snap)
 	}
@@ -394,7 +395,7 @@ func layoutTiles(grid *widget.Box, shown []*controlTile) {
 func (v *controlCenterView) tile(sw *panelSwitch, failed *widget.Alert, d *controlCenterDetail, look func(panelReadings) tileFace) *controlTile {
 	t := &controlTile{sw: sw, face: look}
 	t.icon = widget.NewThemeIcon(sw.glyph(), itemIconPx)
-	t.title = v.label(i18n.T(sw.labelID))
+	t.title = v.label(shelllocale.T(sw.labelID))
 	t.title.AddClass("control-tile-title")
 	t.title.SetEllipsize(widget.EllipsizeEnd)
 	t.state = v.label("")
@@ -418,13 +419,13 @@ func (v *controlCenterView) tile(sw *panelSwitch, failed *widget.Alert, d *contr
 		t.root = widget.NewContextMenuFunc(v.font, t.box, func() []widget.MenuItem { return []widget.MenuItem{sw.menuItem()} })
 		return t
 	}
-	sw.btn = iconButton(t.icon, i18n.T(sw.labelID), press, "control-tile-toggle", css.Icon)
+	sw.btn = iconButton(t.icon, shelllocale.T(sw.labelID), press, "control-tile-toggle", css.Icon)
 	face := widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
 	face.AppendAligned(text, true, widget.AlignCenter)
 	face.AppendAligned(widget.NewThemeIcon(symbolic.ChevronRight, itemIconPx), false, widget.AlignCenter)
 	var body *widget.Button
 	body = dropdownButton(face, func() { v.open(d, body) }, "control-tile-body")
-	body.SetAccessibleName(i18n.T("dropdown-control-center-details", i18n.Str("section", i18n.T(sw.labelID))))
+	body.SetAccessibleName(shelllocale.T("dropdown-control-center-details", i18n.Str("section", shelllocale.T(sw.labelID))))
 	t.box.AppendAligned(sw.btn, false, widget.AlignCenter)
 	t.box.Append(body, true)
 	t.root = widget.NewContextMenuFunc(v.font, t.box, func() []widget.MenuItem {
@@ -480,9 +481,9 @@ func (v *controlCenterView) audioPage() (*audioView, *controlCenterDetail) {
 // while an input is there to pick, a default one or not.
 func (v *controlCenterView) volume(kind audioKind) *widget.Box {
 	audio, d := v.audioPage()
-	title, none := i18n.T("dropdown-control-center-sound"), i18n.T("dropdown-dashboard-no-device")
+	title, none := shelllocale.T("dropdown-control-center-sound"), shelllocale.T("dropdown-dashboard-no-device")
 	if kind == audioInput {
-		title, none = i18n.T("dropdown-control-center-microphone"), ""
+		title, none = shelllocale.T("dropdown-control-center-microphone"), ""
 	}
 	failed, written := v.volumeFailed()
 	control := v.volumeControl(kind, written)
@@ -519,7 +520,7 @@ func (v *controlCenterView) brightness() *widget.Box {
 		return func() {
 			err := boundedWrite(v.ctx, func(c context.Context) error { return setBacklights(c, src, targets, pct) })
 			v.ctx.Invoke(func() {
-				reportWrite(failed, v.name, i18n.T("dropdown-control-center-brightness-failed"), err)
+				reportWrite(failed, v.name, shelllocale.T("dropdown-control-center-brightness-failed"), err)
 				if err != nil {
 					v.refreshAll()
 				}
@@ -533,7 +534,7 @@ func (v *controlCenterView) brightness() *widget.Box {
 	row.AddClass("dashboard-slider-row")
 	row.AppendAligned(glyph, false, widget.AlignCenter)
 	row.Append(slider, true)
-	card, item := v.sliderCard(i18n.T("dropdown-control-center-display"), i18n.T("dropdown-brightness-title"), sectionPage{detail: d, prepare: func() {}}, row)
+	card, item := v.sliderCard(shelllocale.T("dropdown-control-center-display"), shelllocale.T("dropdown-brightness-title"), sectionPage{detail: d, prepare: func() {}}, row)
 	card.SetVisible(false)
 	card.Append(failed, false)
 	v.refreshers = append(v.refreshers, func(r panelReadings) {

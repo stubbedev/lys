@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/glob"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/wallclock"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/notifications"
@@ -78,7 +79,7 @@ func (p Profile) BlocksAny(ids ...string) bool { return slices.ContainsFunc(ids,
 // Title is p's name as a session shows it, Quiet for no name.
 func (p Profile) Title() string {
 	if p.Name == "" {
-		return i18n.T("focus-no-profile")
+		return shelllocale.T("focus-no-profile")
 	}
 	return p.Name
 }
@@ -107,7 +108,7 @@ func (s Session) LeftChanges(now time.Time) time.Time {
 
 // Summary says s's profile and the minutes it has left at now.
 func (s Session) Summary(now time.Time) string {
-	return i18n.T("focus-left", i18n.Str("profile", s.Profile.Title()), i18n.Int("minutes", s.MinutesLeft(now)))
+	return shelllocale.T("focus-left", i18n.Str("profile", s.Profile.Title()), i18n.Int("minutes", s.MinutesLeft(now)))
 }
 
 // DND is do not disturb as a session holds it (notifications.Service).

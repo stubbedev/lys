@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -21,7 +22,7 @@ func netstatLabel(format string, rate sysinfo.Rate) string {
 }
 
 func netstatVars(rate sysinfo.Rate) map[string]any {
-	l := i18n.Shell()
+	l := shelllocale.Desktop()
 	return map[string]any{
 		"down_kib": bytesIn(rate.RxPerSec, kib, 0), "down_mib": bytesIn(rate.RxPerSec, mib, 1),
 		"down_gib": bytesIn(rate.RxPerSec, gib, 2), "down_auto": perSecond(l, rate.RxPerSec),

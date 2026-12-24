@@ -43,6 +43,18 @@ func RawReasons(src string, sentences ...string) []string {
 	return found
 }
 
+// IDs are the messages and terms src, a Fluent source, defines, in
+// order, each once.
+func IDs(src string) []string {
+	var ids []string
+	for line := range strings.SplitSeq(src, "\n") {
+		if m := ftlMessage.FindStringSubmatch(line); m != nil && !slices.Contains(ids, m[1]) {
+			ids = append(ids, m[1])
+		}
+	}
+	return ids
+}
+
 // errorLike is a name an error goes by.
 var errorLike = regexp.MustCompile(`(err|Err)$`)
 

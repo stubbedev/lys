@@ -7,7 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/glob"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -31,11 +31,11 @@ const mediaNoPlayerLabel = "--"
 func mediaStatus(state mpris.PlaybackState) (text, glyph string) {
 	switch state {
 	case mpris.StatePlaying:
-		return i18n.T("bar-media-playing"), mediaPlayGlyph
+		return shelllocale.T("bar-media-playing"), mediaPlayGlyph
 	case mpris.StatePaused:
-		return i18n.T("bar-media-paused"), mediaPauseGlyph
+		return shelllocale.T("bar-media-paused"), mediaPauseGlyph
 	}
-	return i18n.T("bar-media-stopped"), mediaStopGlyph
+	return shelllocale.T("bar-media-stopped"), mediaStopGlyph
 }
 
 // mediaLabel renders format over title, artist, album, status, and

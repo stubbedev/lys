@@ -17,7 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -134,7 +134,7 @@ func (g *gtkPrintRig) print(t *testing.T, gtk string, choose func(root widget.Wi
 	}, "the dialog to list the office printer")
 	treetest.Loop.Lock()
 	choose(root)
-	treetest.Button(t, root, i18n.T("print-confirm")).OnClick()
+	treetest.Button(t, root, shelllocale.T("print-confirm")).OnClick()
 	treetest.Loop.Unlock()
 	sent := func() bool { return strings.HasSuffix(stdout.String(), "sent\n") }
 	waittest.UntilSlow(t, func() bool {
@@ -279,7 +279,7 @@ func TestGTKAppsApplyTheLayoutOnce(t *testing.T) {
 			name: "four pages per sheet to a file",
 			choose: func(t *testing.T, root widget.Widget) {
 				list := treetest.First[*widget.ListBox](t, root)
-				list.Select(slices.Index(treetest.Labels(list), i18n.T("print-to-file")))
+				list.Select(slices.Index(treetest.Labels(list), shelllocale.T("print-to-file")))
 				choose(t, root, "4")
 			},
 			drawn: all, sheets: 2, file: true,

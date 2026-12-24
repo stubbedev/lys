@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -111,13 +112,13 @@ type aiFallback struct{ query string }
 
 func (r aiFallback) entry() Entry {
 	return Entry{
-		ID: "fallback:ai", Title: i18n.T("launcher-fallback-ai", i18n.Str("query", r.query)),
+		ID: "fallback:ai", Title: shelllocale.T("launcher-fallback-ai", i18n.Str("query", r.query)),
 		Icon: launcher.IconName(symbolic.MessageCircle), Data: r,
 	}
 }
 
 func (r aiFallback) actions(f *Fallbacks) []Action {
-	return []Action{{Title: i18n.T("launcher-action-ask-ai"), Icon: symbolic.MessageCircle, Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: shelllocale.T("launcher-action-ask-ai"), Icon: symbolic.MessageCircle, Run: func(ctx context.Context) Outcome {
 		return f.c.AskAI(ctx, r.query)
 	}}}
 }
@@ -137,7 +138,7 @@ func (f *Fallbacks) quicklinks(query string, _ []Entry) []Entry {
 			continue
 		}
 		rows = append(rows, Entry{
-			ID: "fallback-quicklink:" + q.Name, Learn: "quicklink:" + q.Name, Title: i18n.T("launcher-web-search", i18n.Str("engine", q.Name), i18n.Str("query", query)),
+			ID: "fallback-quicklink:" + q.Name, Learn: "quicklink:" + q.Name, Title: shelllocale.T("launcher-web-search", i18n.Str("engine", q.Name), i18n.Str("query", query)),
 			Subtitle: target, Icon: linkIcon(q.Icon), Data: webSearch{target: target},
 		})
 	}
@@ -151,7 +152,7 @@ type narrowed struct {
 }
 
 func (r narrowed) actions(*Fallbacks) []Action {
-	return []Action{{Title: i18n.T("launcher-action-search"), Icon: symbolic.Search, Run: func(context.Context) Outcome {
+	return []Action{{Title: shelllocale.T("launcher-action-search"), Icon: symbolic.Search, Run: func(context.Context) Outcome {
 		return Narrow{Source: r.source, Text: r.query}
 	}}}
 }
@@ -163,7 +164,7 @@ func narrowTo(source config.LauncherSearchProvider, key string, icon launcher.Ic
 		if f.c.Narrows == nil || !f.c.Narrows(source) {
 			return nil
 		}
-		return []Entry{{ID: "fallback:" + string(source), Title: i18n.T(key, i18n.Str("query", query)), Icon: icon, Data: narrowed{source: source, query: query}}}
+		return []Entry{{ID: "fallback:" + string(source), Title: shelllocale.T(key, i18n.Str("query", query)), Icon: icon, Data: narrowed{source: source, query: query}}}
 	}
 }
 
@@ -175,7 +176,7 @@ type scriptRun struct {
 }
 
 func (r scriptRun) actions(f *Fallbacks) []Action {
-	return []Action{{Title: i18n.T("launcher-action-run"), Icon: symbolic.Play, Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: shelllocale.T("launcher-action-run"), Icon: symbolic.Play, Run: func(ctx context.Context) Outcome {
 		return f.c.Scripts.withValues(ctx, r.script, []string{r.query})
 	}}}
 }
@@ -188,7 +189,7 @@ func (f *Fallbacks) scripts(query string, loaded []Entry) []Entry {
 			continue
 		}
 		rows = append(rows, Entry{
-			ID: "fallback-" + e.ID, Learn: e.Learn, Title: i18n.T("launcher-fallback-script", i18n.Str("script", sc.Title), i18n.Str("query", query)),
+			ID: "fallback-" + e.ID, Learn: e.Learn, Title: shelllocale.T("launcher-fallback-script", i18n.Str("script", sc.Title), i18n.Str("query", query)),
 			Icon: e.Icon, Data: scriptRun{script: sc, query: query},
 		})
 	}

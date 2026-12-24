@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -134,7 +135,9 @@ func (h *harness) mounts() []string {
 
 func mounted(object dbus.ObjectPath) string { return udiskstest.CallMount + " " + string(object) }
 
-func summaryFor(label string) string { return i18n.T("volume-mounted", i18n.Str("volume", label)) }
+func summaryFor(label string) string {
+	return shelllocale.T("volume-mounted", i18n.Str("volume", label))
+}
 
 // A filesystem on a removable drive plugged in is mounted, and the
 // notification names it, says where, and offers Open and Eject.
@@ -152,8 +155,8 @@ func TestARemovableFilesystemPluggedInIsMountedAndAnnounced(t *testing.T) {
 		t.Errorf("the notification reads %q / %q, want %q / %q", q.summary, q.body, summaryFor("STICK"), at[0])
 	}
 	want := []desktopnotify.Action{
-		{Key: notifymodel.DefaultActionID, Label: i18n.T("volume-action-open")},
-		{Key: automount.ActionEject, Label: i18n.T("volume-action-eject")},
+		{Key: notifymodel.DefaultActionID, Label: shelllocale.T("volume-action-open")},
+		{Key: automount.ActionEject, Label: shelllocale.T("volume-action-eject")},
 	}
 	if !slices.Equal(q.actions, want) {
 		t.Errorf("the notification offers %+v, want %+v", q.actions, want)
@@ -293,7 +296,7 @@ func TestTheNotificationEjectsTheVolume(t *testing.T) {
 	h.notes.answers <- automount.ActionEject
 	n := waittest.For(t, h.notes.sent, "the busy volume's notice")
 	label := i18n.Str("volume", "STICK")
-	if n.summary != i18n.T("file-chooser-eject-failed", label) || n.body != i18n.T("file-chooser-eject-busy", label) {
+	if n.summary != shelllocale.T("file-chooser-eject-failed", label) || n.body != shelllocale.T("file-chooser-eject-busy", label) {
 		t.Errorf("a busy eject said %+v", n)
 	}
 	if calls := h.u.Calls.Load(); slices.Contains(calls, udiskstest.CallPowerOff+" "+string(stick)) {

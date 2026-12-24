@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/shell/service/recorder/recordertest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -21,13 +21,13 @@ func TestRecorderLabel(t *testing.T) {
 	if got := recorderLabel("{{ elapsed }}", recorder.Change{Active: true, Elapsed: 65 * time.Second}); got != "1:05" {
 		t.Errorf("recording = %q", got)
 	}
-	if got := recorderLabel("{{ state }} {{ elapsed }}", recorder.Change{Active: true, Paused: true, Elapsed: 3661 * time.Second}); got != i18n.T("bar-recorder-paused")+" 1:01:01" {
+	if got := recorderLabel("{{ state }} {{ elapsed }}", recorder.Change{Active: true, Paused: true, Elapsed: 3661 * time.Second}); got != shelllocale.T("bar-recorder-paused")+" 1:01:01" {
 		t.Errorf("paused = %q", got)
 	}
-	if got := recorderLabel("{{ state }} {{ elapsed }}", recorder.Change{Replay: recorder.ReplayArmed}); got != i18n.T("bar-recorder-replay")+" -" {
+	if got := recorderLabel("{{ state }} {{ elapsed }}", recorder.Change{Replay: recorder.ReplayArmed}); got != shelllocale.T("bar-recorder-replay")+" -" {
 		t.Errorf("replay armed = %q", got)
 	}
-	if got := recorderLabel("{{ state }}", recorder.Change{Active: true, Replay: recorder.ReplayArmed}); got != i18n.T("bar-recorder-recording") {
+	if got := recorderLabel("{{ state }}", recorder.Change{Active: true, Replay: recorder.ReplayArmed}); got != shelllocale.T("bar-recorder-recording") {
 		t.Errorf("recording with replay armed = %q, want the recording state", got)
 	}
 }
@@ -119,7 +119,7 @@ func TestRecorderFailedState(t *testing.T) {
 	chrome := widget.NewBox(widget.Row, 0, 0)
 	onHeadlessLoop(m.ctx.loop, func() bool { m.setChrome(chrome); return true })
 	failed := func() bool {
-		return widget.HasClass(chrome, "recorder-failed") && m.btn.Detail() == i18n.T("recorder-toast-failed")
+		return widget.HasClass(chrome, "recorder-failed") && m.btn.Detail() == shelllocale.T("recorder-toast-failed")
 	}
 	if onHeadlessLoop(ctx.loop, failed) || onHeadlessLoop(m.ctx.loop, func() bool { return m.btn.Detail() != "" }) {
 		t.Fatal("a fresh module shows a failure")

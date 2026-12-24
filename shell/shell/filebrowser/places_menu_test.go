@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/shell/service/udisks/udiskstest"
@@ -25,7 +26,7 @@ func TestASidebarPlaceOpensFromItsContextMenu(t *testing.T) {
 		row := treetest.WithClass(hs.c.ui.favorites, "file-chooser-place")[0].(widget.Boundser)
 		items = menutest.RightClick(t, hs.c.ui.favorites, row, widget.Size{W: sidebarW, H: 200})
 	})
-	open := i18n.T("file-chooser-button-open")
+	open := shelllocale.T("file-chooser-button-open")
 	if got := menutest.Labels(items); !slices.Equal(got, []string{open}) {
 		t.Fatalf("a place's menu = %q, want only %q", got, open)
 	}
@@ -42,13 +43,13 @@ func TestAMountedDriveEjectsFromItsContextMenu(t *testing.T) {
 	hs.open(t, openFile)
 	hs.waitButton(t, "STICK", true)
 	hs.click(t, "STICK")
-	eject := i18n.T("file-chooser-eject", i18n.Str("volume", "STICK"))
+	eject := shelllocale.T("file-chooser-eject", i18n.Str("volume", "STICK"))
 	hs.waitButton(t, eject, true)
 	var items []widget.MenuItem
 	hs.do(func() {
 		items = menutest.RightClick(t, hs.c.ui.locations, treetest.Button(t, hs.c.ui.locations, "STICK"), widget.Size{W: sidebarW, H: 400})
 	})
-	if got, want := menutest.Labels(items), []string{i18n.T("file-chooser-button-open"), eject}; !slices.Equal(got, want) {
+	if got, want := menutest.Labels(items), []string{shelllocale.T("file-chooser-button-open"), eject}; !slices.Equal(got, want) {
 		t.Fatalf("the drive's menu = %q, want %q", got, want)
 	}
 	u.Calls.Store(nil)
@@ -67,7 +68,7 @@ func TestACrumbOpensItsFolderFromItsContextMenu(t *testing.T) {
 	hs.open(t, openFile)
 	hs.do(func() { hs.c.goTo(deep) })
 	hs.flush()
-	open := i18n.T("file-chooser-button-open")
+	open := shelllocale.T("file-chooser-button-open")
 	menu := func(i int) []widget.MenuItem {
 		var items []widget.MenuItem
 		hs.do(func() {
@@ -98,16 +99,16 @@ func TestTheColumnHeaderOpensTheSortMenu(t *testing.T) {
 	})
 	want := []string{}
 	for _, title := range columnTitles {
-		want = append(want, i18n.T(title))
+		want = append(want, shelllocale.T(title))
 	}
-	want = append(want, "", i18n.T("file-chooser-menu-ascending"), i18n.T("file-chooser-menu-descending"))
+	want = append(want, "", shelllocale.T("file-chooser-menu-ascending"), shelllocale.T("file-chooser-menu-descending"))
 	if got := menutest.Labels(items); !slices.Equal(got, want) {
 		t.Fatalf("the column header's menu = %q, want %q", got, want)
 	}
-	if e := menutest.Entry(t, items, i18n.T(columnTitles[SortName])); !e.IsChecked() {
+	if e := menutest.Entry(t, items, shelllocale.T(columnTitles[SortName])); !e.IsChecked() {
 		t.Error("the sort column in use is not checked")
 	}
-	hs.do(func() { menutest.Choose(t, items, i18n.T("file-chooser-menu-descending")) })
+	hs.do(func() { menutest.Choose(t, items, shelllocale.T("file-chooser-menu-descending")) })
 	if hs.c.s.view.order != (sortOrder{column: SortName, direction: descending}) {
 		t.Errorf("Descending left the order %+v", hs.c.s.view.order)
 	}

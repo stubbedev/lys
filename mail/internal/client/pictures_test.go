@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/urischeme"
@@ -267,7 +268,7 @@ func TestAPicturePastWhatAMessageCarriesIsRefused(t *testing.T) {
 		t.Fatalf("a picture of what a message carries shows %+v; toasts %q", got, hs.toasts)
 	}
 	hs.dropOnText("/b.png")
-	tooLarge := locale.T().Get("mail-compose-too-large", i18n.Str("size", i18n.Shell().ByteSize(compose.MaxAttached)))
+	tooLarge := locale.T().Get("mail-compose-too-large", i18n.Str("size", shelllocale.Desktop().ByteSize(compose.MaxAttached)))
 	if got := hs.pictures(m); len(got) != 1 || hs.toasts[len(hs.toasts)-1] != tooLarge {
 		t.Fatalf("a picture one byte past what a message carries: shows %+v, toasts %q", got, hs.toasts)
 	}

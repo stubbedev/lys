@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
 )
@@ -33,9 +33,9 @@ func TestShowSelectionOpensThePanelOnTheSelection(t *testing.T) {
 	h.until("the panel", func() bool { return h.s.panel != nil && h.s.panel.win != nil })
 	p := h.s.panel
 	h.until("the selection's rows", func() bool {
-		return slices.Equal(p.rowTitles(), []string{i18n.T("launcher-clip-open-link"), "https://example.org/x"})
+		return slices.Equal(p.rowTitles(), []string{shelllocale.T("launcher-clip-open-link"), "https://example.org/x"})
 	})
-	if p.frame.Title != i18n.T("launcher-selection-title") {
+	if p.frame.Title != shelllocale.T("launcher-selection-title") {
 		t.Errorf("the level is titled %q", p.frame.Title)
 	}
 	h.key("Return")
@@ -57,7 +57,7 @@ func TestShowSelectionWithItsSourceOffSaysSo(t *testing.T) {
 	h.open(selectionOptions(), false)
 	h.until("the panel", func() bool { return h.s.panel != nil && h.s.panel.win != nil })
 	p := h.s.panel
-	h.until("the message", func() bool { return p.frame.Message == i18n.T("launcher-selection-off") })
+	h.until("the message", func() bool { return p.frame.Message == shelllocale.T("launcher-selection-off") })
 	if len(p.rowTitles()) != 0 || read != 0 {
 		t.Errorf("rows %q, the selection read %d times", p.rowTitles(), read)
 	}

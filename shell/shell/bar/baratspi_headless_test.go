@@ -13,7 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/swaytest"
@@ -58,10 +58,10 @@ func readEveryModuleOverAtSpi(t *testing.T, loc string) {
 	swaytest.Start(t)
 	core := atspitest.Start(t)
 	core.Enable(t)
-	if langs := i18n.Shell().Languages(); len(langs) == 0 || langs[0].String() != loc {
+	if langs := shelllocale.Desktop().Languages(); len(langs) == 0 || langs[0].String() != loc {
 		t.Fatalf("the shell negotiated %v, want %s first", langs, loc)
 	}
-	titles, err := i18n.Select(i18n.NewAssets(shelllocales.FS), []i18n.LangID{i18n.MustLangID(loc)})
+	titles, err := i18n.Select(shelllocale.Assets(), []i18n.LangID{i18n.MustLangID(loc)})
 	if err != nil {
 		t.Fatal(err)
 	}

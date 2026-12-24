@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/shell/service/calendar"
@@ -94,13 +95,13 @@ func (c *CalendarSource) Load(_ context.Context, publish func([]Entry)) {
 
 // agendaEntry is the Agenda row over events.
 func agendaEntry(events []Entry) Entry {
-	subtitle := i18n.T("launcher-calendar-agenda-count", i18n.Int("count", int64(len(events))))
+	subtitle := shelllocale.T("launcher-calendar-agenda-count", i18n.Int("count", int64(len(events))))
 	lines := make([]string, len(events))
 	for i, e := range events {
 		lines[i] = e.Title + "\n" + e.Subtitle
 	}
 	e := Entry{
-		ID: "calendar:agenda", Learn: "calendar:agenda", Title: i18n.T("launcher-calendar-agenda"), Subtitle: subtitle,
+		ID: "calendar:agenda", Learn: "calendar:agenda", Title: shelllocale.T("launcher-calendar-agenda"), Subtitle: subtitle,
 		Keywords: "agenda calendar events today schedule meetings upcoming", Icon: iconCalendar, Data: agenda{events: events},
 	}
 	if len(lines) > 0 {
@@ -131,7 +132,7 @@ func (c *CalendarSource) eventEntry(o calendar.Occurrence, now time.Time) Entry 
 	}
 	title := o.Summary
 	if title == "" {
-		title = i18n.T("launcher-calendar-untitled")
+		title = shelllocale.T("launcher-calendar-untitled")
 	}
 	return Entry{
 		ID: "calendar:" + o.UID + "@" + strconv.FormatInt(o.Start.Unix(), 10), Title: title, Subtitle: i18n.Detail(when, o.Calendar, o.Location),
@@ -142,22 +143,22 @@ func (c *CalendarSource) eventEntry(o calendar.Occurrence, now time.Time) Entry 
 // eventWhen is when o is, in now's zone: its day, as today or tomorrow
 // where it is, and its times or all day.
 func eventWhen(o calendar.Occurrence, now time.Time) string {
-	loader := i18n.Shell()
+	loader := shelllocale.Desktop()
 	start, end := o.Start.In(now.Location()), o.End.In(now.Location())
 	day := loader.Weekday(start)
 	switch days := civilDays(now, start); days {
 	case 0:
-		day = i18n.T("launcher-calendar-today")
+		day = shelllocale.T("launcher-calendar-today")
 	case 1:
-		day = i18n.T("launcher-calendar-tomorrow")
+		day = shelllocale.T("launcher-calendar-tomorrow")
 	}
 	if o.AllDay {
-		return i18n.T("launcher-calendar-when-all-day", i18n.Str("day", day))
+		return shelllocale.T("launcher-calendar-when-all-day", i18n.Str("day", day))
 	}
 	if !end.After(start) {
-		return i18n.T("launcher-calendar-when-at", i18n.Str("day", day), i18n.Str("start", loader.Time(start)))
+		return shelllocale.T("launcher-calendar-when-at", i18n.Str("day", day), i18n.Str("start", loader.Time(start)))
 	}
-	return i18n.T("launcher-calendar-when", i18n.Str("day", day), i18n.Str("start", loader.Time(start)), i18n.Str("end", loader.Time(end)))
+	return shelllocale.T("launcher-calendar-when", i18n.Str("day", day), i18n.Str("start", loader.Time(start)), i18n.Str("end", loader.Time(end)))
 }
 
 // civilDays is how many calendar days t's date is after from's, each
@@ -171,10 +172,10 @@ func civilDays(from, t time.Time) int {
 // eventPreview describes ev in the side pane: when, its calendar, where,
 // its call, who comes, and its description.
 func eventPreview(ev calendarEvent, when string) launcher.Preview {
-	facts := []launcher.PreviewFact{{Label: i18n.T("launcher-calendar-fact-when"), Value: when}}
+	facts := []launcher.PreviewFact{{Label: shelllocale.T("launcher-calendar-fact-when"), Value: when}}
 	add := func(key, value string) {
 		if value != "" {
-			facts = append(facts, launcher.PreviewFact{Label: i18n.T(key), Value: value})
+			facts = append(facts, launcher.PreviewFact{Label: shelllocale.T(key), Value: value})
 		}
 	}
 	add("launcher-calendar-fact-calendar", ev.Calendar)
@@ -216,12 +217,12 @@ func (c *CalendarSource) Actions(e Entry) []Action {
 
 // showAgenda lists the agenda's events in a level of their own.
 func (c *CalendarSource) showAgenda(a agenda) Action {
-	title := i18n.T("launcher-calendar-agenda")
-	return Action{Title: i18n.T("launcher-action-show-agenda"), Icon: calendar.EventIcon, Run: func(context.Context) Outcome {
+	title := shelllocale.T("launcher-calendar-agenda")
+	return Action{Title: shelllocale.T("launcher-action-show-agenda"), Icon: calendar.EventIcon, Run: func(context.Context) Outcome {
 		if len(a.events) == 0 {
-			return Stay{Message: i18n.T("launcher-calendar-agenda-empty")}
+			return Stay{Message: shelllocale.T("launcher-calendar-agenda-empty")}
 		}
-		return Push{Level: &Level{Title: title, Placeholder: i18n.T("launcher-placeholder-filter"), Providers: []Provider{&agendaLevel{c: c, events: a.events}}}}
+		return Push{Level: &Level{Title: title, Placeholder: shelllocale.T("launcher-placeholder-filter"), Providers: []Provider{&agendaLevel{c: c, events: a.events}}}}
 	}}
 }
 
@@ -252,7 +253,7 @@ func (c *CalendarSource) eventActions(ev calendarEvent) []Action {
 		for i, a := range ev.Attendees {
 			to[i] = mailto.Format([]mailapi.Address{{Name: a.Name, Addr: a.Addr}})
 		}
-		out = append(out, held(ev, composeAction(*c.mail, i18n.T("launcher-action-email-attendees"), mail.NewMessage{To: to})))
+		out = append(out, held(ev, composeAction(*c.mail, shelllocale.T("launcher-action-email-attendees"), mail.NewMessage{To: to})))
 	}
 	return out
 }
@@ -276,7 +277,7 @@ func held(ev calendarEvent, a Action) Action {
 	run := a.Run
 	a.Run = func(ctx context.Context) Outcome {
 		if _, err := os.Stat(ev.Path); err != nil {
-			return Failed{Summary: i18n.T("launcher-calendar-event-gone", i18n.Str("event", ev.Summary)), Err: err}
+			return Failed{Summary: shelllocale.T("launcher-calendar-event-gone", i18n.Str("event", ev.Summary)), Err: err}
 		}
 		return run(ctx)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/htmlview/htmlwidget"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -344,7 +345,7 @@ func (v *View) stack(small float64) {
 	if v.cfg.Open == nil {
 		return
 	}
-	label := widget.NewLabel(widget.TextFace{Font: v.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, i18n.T("preview-open"), 0)
+	label := widget.NewLabel(widget.TextFace{Font: v.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, shelllocale.T("preview-open"), 0)
 	label.SetAlignment(render.AlignCenter)
 	v.open = v.openButton(label)
 	v.open.AddClass(css.SuggestedAction)
@@ -367,8 +368,8 @@ func (v *View) frameTitled() {
 	if v.cfg.Open != nil {
 		v.open = v.openButton(widget.NewThemeIcon(symbolic.Open, openIconPx))
 		v.open.AddClass(css.Flat)
-		v.open.SetTooltip(i18n.T("preview-open"))
-		v.open.SetAccessibleName(i18n.T("preview-open"))
+		v.open.SetTooltip(shelllocale.T("preview-open"))
+		v.open.SetAccessibleName(shelllocale.T("preview-open"))
 		strip.Append(v.open, false)
 	}
 	v.visual.SetPadding(render.Insets{Right: th.Padding, Bottom: th.Padding, Left: th.Padding})
@@ -830,24 +831,24 @@ func cutNote(more bool) string {
 	if !more {
 		return ""
 	}
-	return i18n.T("preview-text-more", i18n.Str("size", ByteSize(TextBytes)))
+	return shelllocale.T("preview-text-more", i18n.Str("size", ByteSize(TextBytes)))
 }
 
 // message is what a view says of a file that fails so.
 func message(f Failure) string {
 	switch f {
 	case Unreadable:
-		return i18n.T("preview-failed-unreadable")
+		return shelllocale.T("preview-failed-unreadable")
 	case Undecodable:
-		return i18n.T("preview-failed-undecodable")
+		return shelllocale.T("preview-failed-undecodable")
 	case TooLarge:
-		return i18n.T("preview-failed-too-large")
+		return shelllocale.T("preview-failed-too-large")
 	case Unsupported:
-		return i18n.T("preview-failed-unsupported")
+		return shelllocale.T("preview-failed-unsupported")
 	case Unplayable:
-		return i18n.T("preview-failed-unplayable")
+		return shelllocale.T("preview-failed-unplayable")
 	case ModelTooLarge:
-		return i18n.T("preview-failed-model-too-large")
+		return shelllocale.T("preview-failed-model-too-large")
 	}
 	panic(fmt.Sprintf("preview: failure %d has no message", f))
 }
@@ -899,10 +900,10 @@ func failureMessagesOf(r Renderer) failureMessages {
 func (said failureMessages) say(err error) string {
 	for _, m := range said.by {
 		if errors.Is(err, m.err) {
-			return i18n.T(m.id)
+			return shelllocale.T(m.id)
 		}
 	}
-	return i18n.T(said.failed)
+	return shelllocale.T(said.failed)
 }
 
 func (v *View) iconOf(info Info) string {
@@ -980,11 +981,11 @@ func (v *View) fitPicture() {
 // and under a picture shown why the pages past those counted do not.
 func (v *View) notePages() {
 	if v.picturePages > 1 {
-		v.pageIndicator.SetText(pageOf(i18n.Shell().Integer(int64(v.page+1)), v.picturePages))
+		v.pageIndicator.SetText(pageOf(shelllocale.Desktop().Integer(int64(v.page+1)), v.picturePages))
 		v.visual.Append(v.pageIndicator, false)
 	}
 	if v.shown.pagesErr != nil && v.renderer == Image {
-		v.message.SetText(i18n.T("preview-pages-damaged"))
+		v.message.SetText(shelllocale.T("preview-pages-damaged"))
 		v.visual.Append(v.message, false)
 	}
 }
@@ -1137,7 +1138,7 @@ func (v *View) openAttachment(name string, read func() ([]byte, error), say func
 // from did not open, and says so through say.
 func attachmentFailed(name, from string, err error, say func(string)) {
 	log.Printf("preview: opening the attachment %s of %s: %v", name, from, err)
-	say(i18n.T("preview-attachment-failed", i18n.Str("name", name)))
+	say(shelllocale.T("preview-attachment-failed", i18n.Str("name", name)))
 }
 
 // writeAttachment writes the attachment read hands over as name in a

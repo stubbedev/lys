@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/service/sway"
@@ -121,13 +121,13 @@ func (win WindowInfo) CaptureAt(_ context.Context, px int) (image.Image, error) 
 func (win WindowInfo) Preview() launcher.Preview {
 	facts := make([]launcher.PreviewFact, 0, 3)
 	if win.Title != "" {
-		facts = append(facts, launcher.PreviewFact{Label: i18n.T("launcher-preview-title"), Value: win.Title})
+		facts = append(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-preview-title"), Value: win.Title})
 	}
 	if win.Class != "" {
-		facts = append(facts, launcher.PreviewFact{Label: i18n.T("launcher-preview-app"), Value: win.Class})
+		facts = append(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-preview-app"), Value: win.Class})
 	}
 	if win.Workspace != "" {
-		facts = append(facts, launcher.PreviewFact{Label: i18n.T("launcher-preview-workspace"), Value: win.Workspace})
+		facts = append(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-preview-workspace"), Value: win.Workspace})
 	}
 	return launcher.Preview{Image: win.Capture, Facts: facts}
 }
@@ -272,12 +272,12 @@ func (w *Window) RowActions(index uint32) []launcher.RowAction {
 	if w.backend == nil || int(index) >= len(w.windows) {
 		return nil
 	}
-	actions := []launcher.RowAction{{Label: i18n.T("launcher-action-switch-window"), Verb: launcher.ActivateDefault{}}}
+	actions := []launcher.RowAction{{Label: shelllocale.T("launcher-action-switch-window"), Verb: launcher.ActivateDefault{}}}
 	if w.cfg.WindowCommand != "" {
-		actions = append(actions, launcher.RowAction{Label: i18n.T("launcher-action-window-command"), Verb: launcher.ActivateAlt{}})
+		actions = append(actions, launcher.RowAction{Label: shelllocale.T("launcher-action-window-command"), Verb: launcher.ActivateAlt{}})
 	}
 	if w.cfg.CloseOnDelete {
-		actions = append(actions, launcher.RowAction{Label: i18n.T("launcher-action-close-window"), Verb: launcher.DeleteRow{}})
+		actions = append(actions, launcher.RowAction{Label: shelllocale.T("launcher-action-close-window"), Verb: launcher.DeleteRow{}})
 	}
 	return actions
 }

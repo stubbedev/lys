@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/fileindex"
@@ -77,7 +78,7 @@ func TestAProjectOpensInTheTerminalTheEditorAndFiles(t *testing.T) {
 	row := projectRow(t, p, home, "code/lys")
 	dir := filepath.Join(home, "code", "lys")
 	actions := p.Actions(row)
-	want := []string{i18n.T("launcher-action-open-terminal-here"), i18n.T("launcher-action-open-in-editor"), i18n.T("launcher-action-open-in-files"), i18n.T("launcher-action-copy-path")}
+	want := []string{shelllocale.T("launcher-action-open-terminal-here"), shelllocale.T("launcher-action-open-in-editor"), shelllocale.T("launcher-action-open-in-files"), shelllocale.T("launcher-action-copy-path")}
 	if got := actionTitles(actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
@@ -109,7 +110,7 @@ func TestAProjectWithoutAnEditorOrGoneSaysSo(t *testing.T) {
 	ran := &spawned{}
 	p := NewProjects(ran.env(), newFakeIndex(snap), home, noEnv)
 	row := projectRow(t, p, home, "code/lys")
-	if o, ok := p.Actions(row)[1].Run(context.Background()).(Failed); !ok || !errors.Is(o.Err, errNoEditor) || o.Summary != i18n.T("launcher-no-editor") {
+	if o, ok := p.Actions(row)[1].Run(context.Background()).(Failed); !ok || !errors.Is(o.Err, errNoEditor) || o.Summary != shelllocale.T("launcher-no-editor") {
 		t.Errorf("no editor = %#v", o)
 	}
 	dir := filepath.Join(home, "code", "lys")
@@ -117,7 +118,7 @@ func TestAProjectWithoutAnEditorOrGoneSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, a := range p.Actions(row)[:3] {
-		if o, ok := a.Run(context.Background()).(Failed); !ok || o.Summary != i18n.T("launcher-path-gone", i18n.Str("path", dir)) {
+		if o, ok := a.Run(context.Background()).(Failed); !ok || o.Summary != shelllocale.T("launcher-path-gone", i18n.Str("path", dir)) {
 			t.Errorf("%s on a removed project = %#v", a.Title, o)
 		}
 	}

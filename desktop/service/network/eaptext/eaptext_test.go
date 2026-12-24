@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
 )
 
@@ -20,7 +20,7 @@ func TestEachRefusalSaysWhatToFix(t *testing.T) {
 		network.ErrEAPClientCertMissing:                          "dropdown-network-enterprise-error-client-cert",
 		network.ErrEAPPrivateKeyMissing:                          "dropdown-network-enterprise-error-private-key",
 	} {
-		if got, want := Problem(err), i18n.T(key); got != want {
+		if got, want := Problem(err), shelllocale.T(key); got != want {
 			t.Errorf("%v reads %q, want %q", err, got, want)
 		}
 	}

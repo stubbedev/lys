@@ -18,7 +18,7 @@ import (
 	"github.com/makiuchi-d/gozxing/qrcode"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -105,7 +105,7 @@ func (h *Host) readCode(img *image.RGBA) (string, error) {
 		actions = []Action{ActionOpen, ActionCopy}
 	}
 	h.announce(Notice{
-		Summary: i18n.T("screenshot-qr-code"),
+		Summary: shelllocale.T("screenshot-qr-code"),
 		Body:    payload,
 		Icon:    symbolic.ScanQRCode,
 		Actions: actions,
@@ -113,7 +113,7 @@ func (h *Host) readCode(img *image.RGBA) (string, error) {
 			ActionCopy: func() {
 				if err := h.CopyText(payload); err != nil {
 					log.Printf("screenshot: copy the QR code: %v", err)
-					h.Toast(i18n.T("screenshot-qr-copy-failed"), symbolic.ScanQRCode)
+					h.Toast(shelllocale.T("screenshot-qr-copy-failed"), symbolic.ScanQRCode)
 				}
 			},
 			ActionOpen: func() { h.OpenURL(payload) },

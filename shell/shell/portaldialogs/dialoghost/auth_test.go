@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -99,7 +100,7 @@ func TestAuthenticateAnswersAndKeepsTheWindowAcrossSteps(t *testing.T) {
 	if focused != entry {
 		t.Error("the prompt's entry is not focused")
 	}
-	if l := treetest.Labels(c.Root); !slices.Contains(l, "Authentication is needed to run /usr/bin/true") || !slices.Contains(l, i18n.T("portal-auth-detail", i18n.Str("label", "Program"), i18n.Str("value", "/usr/bin/true"))) {
+	if l := treetest.Labels(c.Root); !slices.Contains(l, "Authentication is needed to run /usr/bin/true") || !slices.Contains(l, shelllocale.T("portal-auth-detail", i18n.Str("label", "Program"), i18n.Str("value", "/usr/bin/true"))) {
 		t.Errorf("labels = %q", l)
 	}
 	if entry.Echo() != widget.EchoPassword || !entry.Visible() {
@@ -141,7 +142,7 @@ func TestAuthenticateAnswersAndKeepsTheWindowAcrossSteps(t *testing.T) {
 	}
 	hs.do(func() {
 		entry.SetText("right")
-		treetest.Button(t, c.Root, i18n.T("portal-auth-submit")).OnClick()
+		treetest.Button(t, c.Root, shelllocale.T("portal-auth-submit")).OnClick()
 	})
 	if a, ok := reply(t, second).(portaldialogs.AuthAnswer); !ok || a.Response.Reveal() != "right" {
 		t.Errorf("second reply = %#v", a)
@@ -205,7 +206,7 @@ func TestAuthenticateCancelAndDismiss(t *testing.T) {
 	hs := newHarness(t, nil)
 	ch := hs.authenticate(authStep())
 	c := hs.open(t)
-	hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-cancel")).OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, shelllocale.T("portal-cancel")).OnClick() })
 	if got := reply(t, ch); got != (portaldialogs.AuthCancel{}) {
 		t.Errorf("Cancel replied %#v", got)
 	}

@@ -16,7 +16,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
@@ -77,7 +77,7 @@ var specs = [...]spec{
 func (a Action) Icon() string { return specs[a].icon }
 
 // Label is the action's name in the user's language.
-func (a Action) Label() string { return i18n.T(specs[a].labelID) }
+func (a Action) Label() string { return shelllocale.T(specs[a].labelID) }
 
 // Danger reports whether the action ends the session.
 func (a Action) Danger() bool { return specs[a].danger }

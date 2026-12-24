@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -90,15 +90,15 @@ var grabTargets = map[string]uint32{"screen": targetScreen, "window": targetPick
 // the user then picks, or an area, and whether to show the pointer.
 func screenshotChooser() portaldialogs.AccessRequest {
 	return portaldialogs.AccessRequest{
-		Title: i18n.T("portal-screenshot-title"), Subtitle: i18n.T("portal-screenshot-subtitle"),
-		GrantLabel: i18n.T("portal-screenshot-take"), DenyLabel: i18n.T("portal-cancel"), Icon: screenshotIcon,
+		Title: shelllocale.T("portal-screenshot-title"), Subtitle: shelllocale.T("portal-screenshot-subtitle"),
+		GrantLabel: shelllocale.T("portal-screenshot-take"), DenyLabel: shelllocale.T("portal-cancel"), Icon: screenshotIcon,
 		Choices: []portaldialogs.Choice{
-			{ID: choiceGrab, Label: i18n.T("portal-screenshot-grab"), Initial: "screen", Options: []portaldialogs.Option{
-				{ID: "screen", Label: i18n.T("portal-screenshot-screen")},
-				{ID: "window", Label: i18n.T("portal-screenshot-window")},
-				{ID: "area", Label: i18n.T("portal-screenshot-area")},
+			{ID: choiceGrab, Label: shelllocale.T("portal-screenshot-grab"), Initial: "screen", Options: []portaldialogs.Option{
+				{ID: "screen", Label: shelllocale.T("portal-screenshot-screen")},
+				{ID: "window", Label: shelllocale.T("portal-screenshot-window")},
+				{ID: "area", Label: shelllocale.T("portal-screenshot-area")},
 			}},
-			{ID: choicePointer, Label: i18n.T("portal-screenshot-pointer")},
+			{ID: choicePointer, Label: shelllocale.T("portal-screenshot-pointer")},
 		},
 	}
 }

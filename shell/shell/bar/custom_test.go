@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/ui/widget"
@@ -217,7 +217,7 @@ func TestACustomCommandThatTimesOutMarksTheButtonFailedUntilTheNextOutput(t *tes
 	expiring, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	s, ok := m.commandOutput(expiring, "sleep 5")
-	if want := i18n.T("bar-custom-command-timed-out"); !ok || s.failure != want || s.output != "" {
+	if want := shelllocale.T("bar-custom-command-timed-out"); !ok || s.failure != want || s.output != "" {
 		t.Fatalf("a timed out command gave %+v (%v), want the failure %q", s, ok, want)
 	}
 	m.take(s)
@@ -249,10 +249,10 @@ func TestAFailedCustomModuleShowsThoughHideIfEmptyHidesItsOutput(t *testing.T) {
 	if onHeadlessLoop(m.ctx.loop, m.btn.Visible) {
 		t.Fatal("an empty output left the button visible")
 	}
-	failure := i18n.T("bar-custom-command-failed")
+	failure := shelllocale.T("bar-custom-command-failed")
 	m.take(customSample{failure: failure})
 	waitHeadless(t, m.ctx.loop, "the failed button shown", func() bool { return m.btn.Visible() && m.btn.HasClass(barview.FailedClass) })
-	if got, want := onHeadlessLoop(m.ctx.loop, m.btn.Label().Text), i18n.T("bar-module-failed"); got != want {
+	if got, want := onHeadlessLoop(m.ctx.loop, m.btn.Label().Text), shelllocale.T("bar-module-failed"); got != want {
 		t.Errorf("a failed module without output shows %q, want %q", got, want)
 	}
 	m.take(customSample{})

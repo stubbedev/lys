@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/portalrequest"
@@ -28,9 +29,9 @@ const (
 
 func reminderActions() []fdnotify.Action {
 	return []fdnotify.Action{
-		{Key: reminderKeep, Label: i18n.T("portal-reminder-keep")},
-		{Key: reminderRevoke, Label: i18n.T("portal-reminder-revoke")},
-		{Key: reminderSettings, Label: i18n.T("portal-reminder-settings")},
+		{Key: reminderKeep, Label: shelllocale.T("portal-reminder-keep")},
+		{Key: reminderRevoke, Label: shelllocale.T("portal-reminder-revoke")},
+		{Key: reminderSettings, Label: shelllocale.T("portal-reminder-settings")},
 	}
 }
 
@@ -75,8 +76,8 @@ func (r castReminder) remind(c *call, appID string, issued time.Time) (time.Time
 		return issued, replayGrant
 	}
 	key, err := r.ask(c.ctx, question{
-		appID: appID, title: i18n.T("portal-reminder-title", i18n.Str("app", appID)),
-		body: i18n.T("portal-reminder-body", i18n.Int("days", age)), actions: reminderActions(),
+		appID: appID, title: shelllocale.T("portal-reminder-title", i18n.Str("app", appID)),
+		body: shelllocale.T("portal-reminder-body", i18n.Int("days", age)), actions: reminderActions(),
 	})
 	switch {
 	case c.closed():

@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/ui/widget"
@@ -68,12 +69,12 @@ func clock0830(time.Time) string { return "08:30" }
 func TestTheExplanationSaysWhyTheBatteryHoldsOrFills(t *testing.T) {
 	at := time.Date(2026, 11, 23, 8, 30, 0, 0, time.UTC)
 	cases := map[charge.State]string{
-		{Limit: charge.Limit80, Reason: charge.ReasonHolding}:             i18n.T("dropdown-battery-hold", i18n.Str("limit", "80")),
-		{Limit: charge.Limit85, Reason: charge.ReasonHolding, FullBy: at}: i18n.T("dropdown-battery-hold-until", i18n.Str("limit", "85"), i18n.Str("time", "08:30")),
-		{Limit: charge.Limit100, Reason: charge.ReasonUnlimited}:          i18n.T("dropdown-battery-hold-off"),
-		{Limit: charge.Limit80, Reason: charge.ReasonRequested}:           i18n.T("dropdown-battery-full-requested"),
-		{Limit: charge.Limit80, Reason: charge.ReasonUnplug, FullBy: at}:  i18n.T("dropdown-battery-full-unplug", i18n.Str("time", "08:30")),
-		{Limit: charge.Limit80, Reason: charge.ReasonEvent, FullBy: at}:   i18n.T("dropdown-battery-full-event", i18n.Str("time", "08:30")),
+		{Limit: charge.Limit80, Reason: charge.ReasonHolding}:             shelllocale.T("dropdown-battery-hold", i18n.Str("limit", "80")),
+		{Limit: charge.Limit85, Reason: charge.ReasonHolding, FullBy: at}: shelllocale.T("dropdown-battery-hold-until", i18n.Str("limit", "85"), i18n.Str("time", "08:30")),
+		{Limit: charge.Limit100, Reason: charge.ReasonUnlimited}:          shelllocale.T("dropdown-battery-hold-off"),
+		{Limit: charge.Limit80, Reason: charge.ReasonRequested}:           shelllocale.T("dropdown-battery-full-requested"),
+		{Limit: charge.Limit80, Reason: charge.ReasonUnplug, FullBy: at}:  shelllocale.T("dropdown-battery-full-unplug", i18n.Str("time", "08:30")),
+		{Limit: charge.Limit80, Reason: charge.ReasonEvent, FullBy: at}:   shelllocale.T("dropdown-battery-full-event", i18n.Str("time", "08:30")),
 		{Limit: charge.Limit80, Reason: charge.ReasonUnmanaged}:           "",
 	}
 	for st, want := range cases {
@@ -92,7 +93,7 @@ func TestHealthHidesWithoutADesignAndNamesItsCycles(t *testing.T) {
 	dev := presentBattery()
 	dev.ChargeCycles = 104
 	doOnLoopOf(ctx, func() { v.applyDevice(&dev) })
-	if !widget.IsVisible(v.health) || v.healthLabel.Text() != i18n.T("dropdown-battery-health-cycles", i18n.Int("cycles", 104)) {
+	if !widget.IsVisible(v.health) || v.healthLabel.Text() != shelllocale.T("dropdown-battery-health-cycles", i18n.Int("cycles", 104)) {
 		t.Errorf("health visible %v, caption %q", widget.IsVisible(v.health), v.healthLabel.Text())
 	}
 	dev.ChargeCycles, dev.Capacity = 0, 0
@@ -100,7 +101,7 @@ func TestHealthHidesWithoutADesignAndNamesItsCycles(t *testing.T) {
 	if widget.IsVisible(v.health) {
 		t.Error("health shows without a design capacity")
 	}
-	if v.healthLabel.Text() != i18n.T("dropdown-battery-health") {
+	if v.healthLabel.Text() != shelllocale.T("dropdown-battery-health") {
 		t.Errorf("caption without cycles %q", v.healthLabel.Text())
 	}
 }
@@ -125,7 +126,7 @@ func TestTheChargeCardShowsLysPowersPolicyOnly(t *testing.T) {
 		if widget.IsVisible(v.chargeUnsupported) {
 			t.Error("the unsupported note shows beside lys-power's policy")
 		}
-		if want := i18n.T("dropdown-battery-hold", i18n.Str("limit", "90")); !slices.Contains(treetest.Labels(v.charge), want) {
+		if want := shelllocale.T("dropdown-battery-hold", i18n.Str("limit", "90")); !slices.Contains(treetest.Labels(v.charge), want) {
 			t.Errorf("the card reads %q, want %q", treetest.Labels(v.charge), want)
 		}
 		v.chargeFull.OnClick()
@@ -153,7 +154,7 @@ func TestAFailedFullChargeSaysWhy(t *testing.T) {
 	onHeadlessLoop(v.ctx.loop, func() bool { v.chargeFull.OnClick(); return true })
 	waitHeadless(t, v.ctx.loop, "the failure shown", func() bool { return v.chargeFailed.Visible() })
 	onHeadlessLoop(v.ctx.loop, func() bool {
-		if v.chargeFailed.Title() != i18n.T("dropdown-battery-charge-full-failed") || !v.chargeFull.Enabled() {
+		if v.chargeFailed.Title() != shelllocale.T("dropdown-battery-charge-full-failed") || !v.chargeFull.Enabled() {
 			t.Errorf("alert %q, button enabled %v", v.chargeFailed.Title(), v.chargeFull.Enabled())
 		}
 		return true

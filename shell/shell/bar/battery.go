@@ -5,7 +5,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -17,7 +17,7 @@ import (
 // whitespace-insensitive. No battery maps to the unavailable label.
 func batteryLabel(format string, percentage float64, present bool) string {
 	if !present {
-		return i18n.T("bar-battery-unavailable")
+		return shelllocale.T("bar-battery-unavailable")
 	}
 	return jinja.RenderOr(format, batteryVars(percentage))
 }

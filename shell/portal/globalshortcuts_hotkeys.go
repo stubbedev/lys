@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
@@ -34,7 +35,7 @@ type hotkey interface {
 // shortcutsNote tells the user what the shortcuts do, noting when they
 // will not be remembered.
 func shortcutsNote(owner shortcutOwner) string {
-	note := i18n.T("portal-shortcuts-in-background")
+	note := shelllocale.T("portal-shortcuts-in-background")
 	if !owner.identified() {
 		note += unidentifiedNote()
 	}
@@ -99,9 +100,9 @@ func refusal(trigger string, denied *app.HotkeyDeniedError) string {
 	case denied.Message != "":
 		return denied.Message
 	case denied.Reason == app.HotkeyAlreadyBound:
-		return i18n.T("portal-shortcuts-used", i18n.Str("keys", trigger))
+		return shelllocale.T("portal-shortcuts-used", i18n.Str("keys", trigger))
 	}
-	return i18n.T("portal-shortcuts-refused", i18n.Str("keys", trigger))
+	return shelllocale.T("portal-shortcuts-refused", i18n.Str("keys", trigger))
 }
 
 // sessionHotkeys are the shortcuts a session of owner binds on dev.
@@ -123,7 +124,7 @@ func (h sessionHotkeys) tryAssign(id, description, trigger string) (string, erro
 	case errors.As(err, &denied):
 		return refusal(trigger, denied), nil
 	case errors.As(err, &unparsed):
-		return i18n.T("portal-shortcuts-unknown-key", i18n.Str("keys", trigger)), nil
+		return shelllocale.T("portal-shortcuts-unknown-key", i18n.Str("keys", trigger)), nil
 	}
 	return "", err
 }
@@ -290,7 +291,7 @@ func (b hotkeyBinding) bind(g *globalShortcuts, r bindRequest) (uint32, func(str
 	code := portalrequest.ResponseSuccess
 	confirmed, err := h.editTriggers(rows, func(rows []portaldialogs.ShortcutRow) ([]portaldialogs.ShortcutTrigger, bool) {
 		ok, triggers, err := r.dialogs.BindShortcuts(r.c.onShell(), r.c.caller, portaldialogs.ShortcutsRequest{
-			Title: i18n.T("portal-shortcuts-title"), Note: shortcutsNote(r.owner), Rows: rows,
+			Title: shelllocale.T("portal-shortcuts-title"), Note: shortcutsNote(r.owner), Rows: rows,
 		})
 		code = r.c.response("global shortcuts", ok, err)
 		return triggers, code == portalrequest.ResponseSuccess
@@ -355,7 +356,7 @@ func (g *globalShortcuts) configureHotkeys(dev hotkeyDevice, caller portaldialog
 	dialogs := portaldialogs.NewClient(g.conn)
 	h := sessionHotkeys{g: g, dev: dev, session: s.path, owner: owner}
 	if _, err := h.editTriggers(rows, func(rows []portaldialogs.ShortcutRow) ([]portaldialogs.ShortcutTrigger, bool) {
-		ok, triggers, err := dialogs.BindShortcuts(ctx, caller, portaldialogs.ShortcutsRequest{Title: i18n.T("portal-shortcuts-title"), Note: shortcutsNote(owner), Rows: rows})
+		ok, triggers, err := dialogs.BindShortcuts(ctx, caller, portaldialogs.ShortcutsRequest{Title: shelllocale.T("portal-shortcuts-title"), Note: shortcutsNote(owner), Rows: rows})
 		if err != nil {
 			warnf("global shortcuts: configure dialog: %v", err)
 		}

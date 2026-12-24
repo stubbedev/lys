@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 )
 
@@ -56,7 +57,7 @@ func TestSystemAnswersItsWordsAndNothingElse(t *testing.T) {
 	m, procs := machineFixture(t)
 	s := NewSystemInfo(m, procs, nil)
 	for _, q := range []string{"system", " CPU ", "memory", "ram", "disk", "uptime", "sysinfo", "System Info"} {
-		if rows := s.Answer(q); len(rows) != 1 || rows[0].Title != i18n.T("launcher-sysinfo-title") {
+		if rows := s.Answer(q); len(rows) != 1 || rows[0].Title != shelllocale.T("launcher-sysinfo-title") {
 			t.Errorf("%q: rows %+v", q, rows)
 		}
 	}
@@ -84,12 +85,12 @@ func TestTheSystemPreviewShowsTheLoadOnlyOnceSelected(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(data)
-	loader := i18n.Shell()
+	loader := shelllocale.Desktop()
 	for _, want := range []string{
-		i18n.T("launcher-sysinfo-cpu", i18n.Str("percent", loader.Decimal(50, 0))),
-		i18n.T("launcher-sysinfo-memory", i18n.Str("used", loader.ByteSize(4<<30)), i18n.Str("capacity", loader.ByteSize(16<<30))),
-		i18n.T("launcher-sysinfo-uptime", i18n.Str("time", i18n.T("launcher-sysinfo-uptime-value", i18n.Int("days", 1), i18n.Int("hours", 2), i18n.Int("minutes", 3)))),
-		i18n.T("launcher-sysinfo-top", i18n.Str("processes", i18n.T("launcher-sysinfo-process", i18n.Str("name", "firefox"), i18n.Str("memory", loader.ByteSize(2048*uint64(os.Getpagesize())))))),
+		shelllocale.T("launcher-sysinfo-cpu", i18n.Str("percent", loader.Decimal(50, 0))),
+		shelllocale.T("launcher-sysinfo-memory", i18n.Str("used", loader.ByteSize(4<<30)), i18n.Str("capacity", loader.ByteSize(16<<30))),
+		shelllocale.T("launcher-sysinfo-uptime", i18n.Str("time", shelllocale.T("launcher-sysinfo-uptime-value", i18n.Int("days", 1), i18n.Int("hours", 2), i18n.Int("minutes", 3)))),
+		shelllocale.T("launcher-sysinfo-top", i18n.Str("processes", shelllocale.T("launcher-sysinfo-process", i18n.Str("name", "firefox"), i18n.Str("memory", loader.ByteSize(2048*uint64(os.Getpagesize())))))),
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("preview %q lacks %q", text, want)
@@ -113,7 +114,7 @@ func TestKillProcessListsTheProcesses(t *testing.T) {
 	level := &Level{Title: "processes"}
 	s := NewSystemInfo(m, procs, func() *Level { return level })
 	actions := s.Actions(s.Answer("cpu")[0])
-	if len(actions) != 1 || actions[0].Title != i18n.T("launcher-action-kill-process") {
+	if len(actions) != 1 || actions[0].Title != shelllocale.T("launcher-action-kill-process") {
 		t.Fatalf("actions %q", actionTitles(actions))
 	}
 	if push, ok := actions[0].Run(context.Background()).(Push); !ok || push.Level != level {

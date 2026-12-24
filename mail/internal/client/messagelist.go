@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -391,11 +392,11 @@ func when(t, now time.Time) string {
 	d := daysOf(now)
 	switch {
 	case !t.Before(d.today) && t.Before(d.today.AddDate(0, 0, 1)):
-		return i18n.Shell().Time(t)
+		return shelllocale.Desktop().Time(t)
 	case !t.Before(d.week) && t.Before(d.today):
-		return i18n.Shell().Weekday(t)
+		return shelllocale.Desktop().Weekday(t)
 	default:
-		return i18n.Shell().Date(t)
+		return shelllocale.Desktop().Date(t)
 	}
 }
 
@@ -429,7 +430,7 @@ func (m *messageList) row(r msgRow) widget.Widget {
 		parts = append(parts, locale.T().Get("mail-has-attachments"))
 	}
 	if r.thread() && !r.child {
-		count := widget.NewLabel(cfg.face(styling.Caption), i18n.Shell().Integer(int64(r.count)), 0)
+		count := widget.NewLabel(cfg.face(styling.Caption), shelllocale.Desktop().Integer(int64(r.count)), 0)
 		count.AddClass(css.Caption, css.Numeric)
 		badge := widget.NewBox(widget.Row, 0, 0)
 		badge.SetPadding(render.Insets{Left: cfg.space(tokens.SpaceXS), Right: cfg.space(tokens.SpaceXS)})

@@ -7,7 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/power/pause"
 )
@@ -59,9 +59,9 @@ func TestThePausedSectionListsWhatIsPausedAndWhatFailedAndHidesWhenNothingIs(t *
 	waitHeadless(t, ctx.loop, "the paused units", shown)
 	labels := onHeadlessLoop(v.ctx.loop, func() []string { return treetest.Labels(v.paused.box) })
 	for _, want := range []string{
-		"docker.service", i18n.T("dropdown-battery-paused-now"),
-		"nix-gc.timer", i18n.T("dropdown-battery-paused-failed"),
-		"syncthing.service", i18n.T("dropdown-battery-paused-resume-failed"),
+		"docker.service", shelllocale.T("dropdown-battery-paused-now"),
+		"nix-gc.timer", shelllocale.T("dropdown-battery-paused-failed"),
+		"syncthing.service", shelllocale.T("dropdown-battery-paused-resume-failed"),
 	} {
 		if !slices.Contains(labels, want) {
 			t.Errorf("labels %q lack %q", labels, want)

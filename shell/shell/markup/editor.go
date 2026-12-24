@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -84,7 +85,7 @@ func Open(d Deps, base render.StillImage, path string) (*Editor, error) {
 	root.Append(e.toolbar(), false)
 	root.Append(e.view, true)
 	win, err := d.App.NewWindow(app.WindowConfig{
-		Title:      i18n.T("screenshot-editor-title", i18n.Str("file", filepath.Base(path))),
+		Title:      shelllocale.T("screenshot-editor-title", i18n.Str("file", filepath.Base(path))),
 		AppID:      editorAppID,
 		Width:      editorW,
 		Height:     editorH,
@@ -145,13 +146,13 @@ func (e *Editor) Save() { e.write(e.d.Save, e.path) }
 func (e *Editor) SaveAs() {
 	e.view.commitText()
 	_, err := e.d.App.SaveFileDialog(e.win, app.SaveDialogConfig{
-		Title:     i18n.T("screenshot-editor-save-as"),
+		Title:     shelllocale.T("screenshot-editor-save-as"),
 		StartDir:  filepath.Dir(e.path),
 		StartName: filepath.Base(e.path),
 		OnSave:    func(path string) { e.write(e.d.SaveAs, path) },
 	})
 	if err != nil {
-		e.fail(i18n.T("screenshot-editor-save-as-failed"), err)
+		e.fail(shelllocale.T("screenshot-editor-save-as-failed"), err)
 	}
 }
 
@@ -172,7 +173,7 @@ func (e *Editor) write(w Writer, path string) {
 			return
 		}
 		if err != nil {
-			e.fail(i18n.T("screenshot-editor-not-saved"), err)
+			e.fail(shelllocale.T("screenshot-editor-not-saved"), err)
 			return
 		}
 		e.Close()
@@ -247,7 +248,7 @@ func (e *Editor) toolbar() widget.Widget {
 	var first *widget.ToggleButton
 	for _, t := range Tools {
 		b := widget.NewToggleButton(widget.NewThemeIcon(t.spec().icon, px), 6, 6)
-		b.SetTooltip(i18n.T(t.spec().label))
+		b.SetTooltip(shelllocale.T(t.spec().label))
 		b.OnToggled = func(on bool) {
 			if on && e.tool != t {
 				e.SetTool(t)
@@ -313,7 +314,7 @@ func (e *Editor) toolbar() widget.Widget {
 
 func actionButton(icon, tooltip string, px int, fn func()) *widget.Button {
 	b := widget.NewButton(widget.NewThemeIcon(icon, px), 6, 6)
-	b.SetTooltip(i18n.T(tooltip))
+	b.SetTooltip(shelllocale.T(tooltip))
 	b.OnClick = fn
 	return b
 }

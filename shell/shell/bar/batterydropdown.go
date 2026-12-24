@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
@@ -33,15 +34,15 @@ func batteryCharging(state powersupply.DeviceState) bool {
 func batteryStateLabel(dev powersupply.Device) string {
 	switch {
 	case dev.WarningLevel.Low():
-		return i18n.T("dropdown-battery-critical")
+		return shelllocale.T("dropdown-battery-critical")
 	case batteryCharging(dev.State):
-		return i18n.T("dropdown-battery-charging")
+		return shelllocale.T("dropdown-battery-charging")
 	case dev.State == powersupply.StatePendingCharge:
-		return i18n.T("dropdown-battery-not-charging")
+		return shelllocale.T("dropdown-battery-not-charging")
 	case dev.State == powersupply.StateFullyCharged:
-		return i18n.T("dropdown-battery-plugged-in")
+		return shelllocale.T("dropdown-battery-plugged-in")
 	default:
-		return i18n.T("dropdown-battery-on-battery")
+		return shelllocale.T("dropdown-battery-on-battery")
 	}
 }
 
@@ -57,13 +58,13 @@ func batteryTimeDisplay(dev powersupply.Device) string {
 		return ""
 	}
 	hours, minutes := seconds/3600, (seconds%3600)/60
-	duration := i18n.T("dropdown-battery-duration-m", i18n.Str("minutes", strconv.FormatInt(minutes, 10)))
+	duration := shelllocale.T("dropdown-battery-duration-m", i18n.Str("minutes", strconv.FormatInt(minutes, 10)))
 	if hours > 0 {
-		duration = i18n.T("dropdown-battery-duration-hm",
+		duration = shelllocale.T("dropdown-battery-duration-hm",
 			i18n.Str("hours", strconv.FormatInt(hours, 10)),
 			i18n.Str("minutes", fmt.Sprintf("%02d", minutes)))
 	}
-	return i18n.T(id, i18n.Str("duration", duration))
+	return shelllocale.T(id, i18n.Str("duration", duration))
 }
 
 // formatWatts renders one decimal under 10W.
@@ -196,11 +197,11 @@ func batteryDropdown(ctx ModuleContext) widget.Widget {
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "battery-dropdown")
-	v.Append(dropdownHeader(font, symbolic.BatteryFull, i18n.T("dropdown-battery-title")), false)
+	v.Append(dropdownHeader(font, symbolic.BatteryFull, shelllocale.T("dropdown-battery-title")), false)
 	content := dropdownContent()
 	v.body = pageStack()
 	empty := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.Unplug,
-		i18n.T("dropdown-battery-no-battery-title"), i18n.T("dropdown-battery-no-battery-description"))
+		shelllocale.T("dropdown-battery-no-battery-title"), shelllocale.T("dropdown-battery-no-battery-description"))
 	v.body.Add("empty", empty)
 	v.body.Add("battery", v.batterySection())
 	content.Append(v.body, false)
@@ -286,15 +287,15 @@ func (v *batteryView) batterySection() widget.Widget {
 	v.charge = widget.NewItem(v.font, "", "")
 	v.charge.SetSmall(true)
 	v.charge.AddClass("charge-limit")
-	fullLabel := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-battery-charge-full"), 0)
+	fullLabel := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, shelllocale.T("dropdown-battery-charge-full"), 0)
 	v.chargeFull = dropdownButton(fullLabel, v.requestFull, "battery-charge-full", css.Small)
 	v.charge.AddAction(v.chargeFull)
 	v.chargeCard = widget.NewBox(widget.Column, 0, 0)
 	v.chargeCard.AddClass(css.Card)
 	v.chargeCard.Append(v.charge, false)
-	v.chargeUnsupported = v.infoNote("charge-limit-not-supported", i18n.T("dropdown-battery-charge-limit-not-supported"))
+	v.chargeUnsupported = v.infoNote("charge-limit-not-supported", shelllocale.T("dropdown-battery-charge-limit-not-supported"))
 	v.chargeFailed = writeAlert(v.font, "charge-limit-failed")
-	col.Append(dropdownSection(sectionLabel(v.font, i18n.T("dropdown-battery-charge-limit")), v.chargeCard, v.chargeUnsupported, v.chargeFailed), false)
+	col.Append(dropdownSection(sectionLabel(v.font, shelllocale.T("dropdown-battery-charge-limit")), v.chargeCard, v.chargeUnsupported, v.chargeFailed), false)
 	return col
 }
 
@@ -358,7 +359,7 @@ func (v *batteryView) profileSection() widget.Widget {
 	v.profileButtons = make(map[string]*widget.ToggleButton, len(batteryProfiles))
 	var first *widget.ToggleButton
 	for _, p := range batteryProfiles {
-		content := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T(p.label), 0)
+		content := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, shelllocale.T(p.label), 0)
 		content.SetAlignment(render.AlignCenter)
 		name := p.name
 		// Grouped toggle buttons: activating one releases the
@@ -378,9 +379,9 @@ func (v *batteryView) profileSection() widget.Widget {
 		v.profileButtons[name] = b
 		seg.Append(b, true)
 	}
-	v.profilesUnavailable = v.infoNote("power-profile-not-available", i18n.T("dropdown-battery-power-profile-not-available"))
+	v.profilesUnavailable = v.infoNote("power-profile-not-available", shelllocale.T("dropdown-battery-power-profile-not-available"))
 	v.profileFailed = writeAlert(v.font, "power-profile-failed")
-	return dropdownSection(sectionLabel(v.font, i18n.T("dropdown-battery-power-profile")), seg, v.profilesUnavailable, v.profileFailed)
+	return dropdownSection(sectionLabel(v.font, shelllocale.T("dropdown-battery-power-profile")), seg, v.profilesUnavailable, v.profileFailed)
 }
 
 // readDevice is the battery as read now, nil without a source or when
@@ -413,7 +414,7 @@ func (v *batteryView) applyDevice(device *powersupply.Device) {
 	remaining := batteryTimeDisplay(dev)
 	v.heroTime.SetText(remaining)
 	v.heroTime.SetVisible(remaining != "")
-	v.heroInput.SetText(i18n.T("dropdown-battery-input-watts", i18n.Str("watts", formatWatts(dev.EnergyRate))))
+	v.heroInput.SetText(shelllocale.T("dropdown-battery-input-watts", i18n.Str("watts", formatWatts(dev.EnergyRate))))
 	v.heroInput.SetVisible(charging && dev.EnergyRate > 0)
 
 	v.gauge.SetValue(min(max(dev.Percentage, 0), 100) / 100)
@@ -423,11 +424,11 @@ func (v *batteryView) applyDevice(device *powersupply.Device) {
 	v.drawValue.SetText(formatWatts(dev.EnergyRate))
 	v.capacityValue.SetText(formatWattHours(dev.EnergyFull))
 	if charging {
-		v.drawLabel.SetText(i18n.T("dropdown-battery-input"))
-		v.capacityLabel.SetText(i18n.T("dropdown-battery-charged"))
+		v.drawLabel.SetText(shelllocale.T("dropdown-battery-input"))
+		v.capacityLabel.SetText(shelllocale.T("dropdown-battery-charged"))
 	} else {
-		v.drawLabel.SetText(i18n.T("dropdown-battery-draw"))
-		v.capacityLabel.SetText(i18n.T("dropdown-battery-capacity"))
+		v.drawLabel.SetText(shelllocale.T("dropdown-battery-draw"))
+		v.capacityLabel.SetText(shelllocale.T("dropdown-battery-capacity"))
 	}
 	v.health.SetVisible(dev.Capacity > 0)
 	v.setVariant(v.healthDot, healthClass(dev.Capacity))
@@ -441,9 +442,9 @@ func (v *batteryView) applyDevice(device *powersupply.Device) {
 // battery reports one.
 func healthCaption(cycles uint32) string {
 	if cycles == 0 {
-		return i18n.T("dropdown-battery-health")
+		return shelllocale.T("dropdown-battery-health")
 	}
-	return i18n.T("dropdown-battery-health-cycles", i18n.Int("cycles", int64(cycles)))
+	return shelllocale.T("dropdown-battery-health-cycles", i18n.Int("cycles", int64(cycles)))
 }
 
 // applyChargeLimit shows lys-power's charge policy and its charge to
@@ -483,7 +484,7 @@ func (v *batteryView) requestFull() {
 	v.chargeFull.SetEnabled(false)
 	serviceWrite(v.ctx, src.ChargeFull, func(err error) {
 		v.chargeFull.SetEnabled(true)
-		reportWrite(v.chargeFailed, "battery", i18n.T("dropdown-battery-charge-full-failed"), err)
+		reportWrite(v.chargeFailed, "battery", shelllocale.T("dropdown-battery-charge-full-failed"), err)
 	})
 }
 
@@ -564,7 +565,7 @@ func (v *batteryView) selectProfile(name string) {
 			v.markActiveProfile(previous)
 		}
 		v.senseProfiles()
-		reportWrite(v.profileFailed, "battery", i18n.T("power-profiles-switch-failed"), err)
+		reportWrite(v.profileFailed, "battery", shelllocale.T("power-profiles-switch-failed"), err)
 		if v.profiles != nil {
 			v.profiles.request()
 		}
@@ -600,7 +601,7 @@ func (v *batteryView) follow(life context.Context) {
 func (v *batteryView) deviceSection() widget.Widget {
 	v.devices = widget.NewBox(widget.Column, 0, 0)
 	v.devices.AddClass(css.Card)
-	v.devicesSection = dropdownSection(sectionLabel(v.font, i18n.T("dropdown-battery-devices")), v.devices)
+	v.devicesSection = dropdownSection(sectionLabel(v.font, shelllocale.T("dropdown-battery-devices")), v.devices)
 	return v.devicesSection
 }
 

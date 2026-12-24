@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/charge"
@@ -94,17 +95,17 @@ func chargeExplanation(st charge.State, at func(time.Time) string) string {
 	switch st.Reason {
 	case charge.ReasonHolding:
 		if st.FullBy.IsZero() {
-			return i18n.T("dropdown-battery-hold", limit)
+			return shelllocale.T("dropdown-battery-hold", limit)
 		}
-		return i18n.T("dropdown-battery-hold-until", limit, i18n.Str("time", at(st.FullBy)))
+		return shelllocale.T("dropdown-battery-hold-until", limit, i18n.Str("time", at(st.FullBy)))
 	case charge.ReasonUnlimited:
-		return i18n.T("dropdown-battery-hold-off")
+		return shelllocale.T("dropdown-battery-hold-off")
 	case charge.ReasonRequested:
-		return i18n.T("dropdown-battery-full-requested")
+		return shelllocale.T("dropdown-battery-full-requested")
 	case charge.ReasonUnplug:
-		return i18n.T("dropdown-battery-full-unplug", i18n.Str("time", at(st.FullBy)))
+		return shelllocale.T("dropdown-battery-full-unplug", i18n.Str("time", at(st.FullBy)))
 	case charge.ReasonEvent:
-		return i18n.T("dropdown-battery-full-event", i18n.Str("time", at(st.FullBy)))
+		return shelllocale.T("dropdown-battery-full-event", i18n.Str("time", at(st.FullBy)))
 	case charge.ReasonUnmanaged:
 	}
 	return ""

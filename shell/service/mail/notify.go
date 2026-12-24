@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 )
@@ -22,12 +22,12 @@ type offered struct {
 // offers are the actions of note n, keyed as the daemon reports them.
 func offers(n Note) []offered {
 	out := []offered{
-		{ActionOpen, notifymodel.DefaultActionID, i18n.T("mail-notification-open")},
-		{ActionMarkRead, "mark-read", i18n.T("mail-mark-read")},
-		{ActionArchive, "archive", i18n.T("mail-archive")},
+		{ActionOpen, notifymodel.DefaultActionID, shelllocale.T("mail-notification-open")},
+		{ActionMarkRead, "mark-read", shelllocale.T("mail-mark-read")},
+		{ActionArchive, "archive", shelllocale.T("mail-archive")},
 	}
 	if n.Lookable {
-		out = append(out, offered{ActionLook, notifymodel.LookActionID, i18n.T("mail-notification-look")})
+		out = append(out, offered{ActionLook, notifymodel.LookActionID, shelllocale.T("mail-notification-look")})
 	}
 	return out
 }
@@ -44,7 +44,7 @@ func actionOf(key string) (Action, error) {
 
 // notice is n as lys-shell's mail notification.
 func (n Note) notice() desktopnotify.Notice {
-	return desktopnotify.Notice{AppName: i18n.T("notification-source-mail"), Summary: n.Summary, Body: n.Body, Icon: n.Icon, Ref: n.Ref}
+	return desktopnotify.Notice{AppName: shelllocale.T("notification-source-mail"), Summary: n.Summary, Body: n.Body, Icon: n.Icon, Ref: n.Ref}
 }
 
 // question is n with its actions.

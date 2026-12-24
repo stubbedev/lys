@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -137,7 +137,7 @@ func (s *SSH) RowActions(index uint32) []launcher.RowAction {
 	if int(index) >= len(s.hosts) {
 		return nil
 	}
-	return withForget(s.history, launcher.RowAction{Label: i18n.T("launcher-action-connect"), Verb: launcher.ActivateDefault{}})
+	return withForget(s.history, launcher.RowAction{Label: shelllocale.T("launcher-action-connect"), Verb: launcher.ActivateDefault{}})
 }
 
 // hostNames adds a Host line's names, skipping wildcards and negations.

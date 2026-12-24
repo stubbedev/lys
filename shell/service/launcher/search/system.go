@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/settingspage"
@@ -70,14 +71,14 @@ func (s *System) Load(_ context.Context, publish func([]Entry)) {
 			continue
 		}
 		entries = append(entries, Entry{
-			ID: c.id, Learn: c.id, Title: i18n.T(c.titleKey), Keywords: c.keywords,
+			ID: c.id, Learn: c.id, Title: shelllocale.T(c.titleKey), Keywords: c.keywords,
 			Icon: launcher.IconName(c.icon), Data: c,
 		})
 	}
 	if s.switchUser != nil {
 		at := slices.IndexFunc(entries, func(e Entry) bool { return e.ID == rowid.SystemLock }) + 1
 		entries = slices.Insert(entries, at, Entry{
-			ID: rowid.SystemSwitchUser, Learn: rowid.SystemSwitchUser, Title: i18n.T("launcher-system-switch-user"),
+			ID: rowid.SystemSwitchUser, Learn: rowid.SystemSwitchUser, Title: shelllocale.T("launcher-system-switch-user"),
 			Keywords: "switch user account login other greeter", Icon: launcher.IconName(switchUserIconName), Data: switchUserRow{},
 		})
 	}
@@ -136,7 +137,7 @@ func confirmed(run Action) Action {
 	return Action{Title: run.Title, Icon: run.Icon, Run: func(context.Context) Outcome {
 		return Push{Level: &Level{
 			Title:     run.Title,
-			Message:   pango.Escape(i18n.T("launcher-system-confirm", i18n.Str("what", run.Title))),
+			Message:   pango.Escape(shelllocale.T("launcher-system-confirm", i18n.Str("what", run.Title))),
 			Providers: []Provider{&fixedProvider{entries: []Entry{{ID: "confirm", Title: run.Title, Icon: launcher.IconName(run.Icon), Data: run}}}},
 		}}
 	}}
@@ -206,12 +207,12 @@ func (s *Settings) Load(ctx context.Context, publish func([]Entry)) {
 		count += len(p.Settings)
 	}
 	entries := make([]Entry, 0, count)
-	pageSubtitle := i18n.T("launcher-settings-subtitle")
+	pageSubtitle := shelllocale.T("launcher-settings-subtitle")
 	for _, p := range pages {
 		id := "settings:" + p.ID
 		icon := launcher.IconName(p.Icon)
 		entries = append(entries, Entry{ID: id, Learn: id, Title: p.Title, Subtitle: pageSubtitle, Keywords: p.ID, Icon: icon, Data: p})
-		subtitle := i18n.T("launcher-setting-subtitle", i18n.Str("page", p.Title))
+		subtitle := shelllocale.T("launcher-setting-subtitle", i18n.Str("page", p.Title))
 		for _, s := range p.Settings {
 			id := "setting:" + s.Path
 			entries = append(entries, Entry{ID: id, Learn: id, Title: s.Title, Subtitle: subtitle, Keywords: strings.Join(s.Keywords, " "), Icon: icon, Data: s})
@@ -231,7 +232,7 @@ func (s *Settings) Actions(e Entry) []Action {
 	default:
 		return nil
 	}
-	return []Action{{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
+	return []Action{{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
 		s.env.Spawn(argv)
 		return Close{}
 	}}}

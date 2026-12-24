@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -52,14 +53,14 @@ func (b *Bluetooth) Load(_ context.Context, publish func([]Entry)) {
 		key := "bluetooth:" + d.Key
 		subtitle := d.Kind
 		if d.Battery != "" {
-			subtitle = i18n.T("launcher-bluetooth-subtitle", i18n.Str("kind", d.Kind), i18n.Str("battery", d.Battery))
+			subtitle = shelllocale.T("launcher-bluetooth-subtitle", i18n.Str("kind", d.Kind), i18n.Str("battery", d.Battery))
 		}
 		e := Entry{
 			ID: key, Learn: key, Title: d.Name, Subtitle: subtitle, Keywords: "bluetooth device pair headset " + strings.ToLower(d.Kind),
 			Icon: launcher.IconName(d.Icon), Data: d,
 		}
 		if d.Connected {
-			e.Hint = i18n.T("launcher-bluetooth-connected")
+			e.Hint = shelllocale.T("launcher-bluetooth-connected")
 		}
 		entries[i] = e
 	}
@@ -74,13 +75,13 @@ func (b *Bluetooth) Actions(e Entry) []Action {
 		return nil
 	}
 	act := func(titleKey, icon string, do func(ctx context.Context) error) Action {
-		return Action{Title: i18n.T(titleKey), Icon: icon, Run: func(ctx context.Context) Outcome {
+		return Action{Title: shelllocale.T(titleKey), Icon: icon, Run: func(ctx context.Context) Outcome {
 			err := do(ctx)
 			switch {
 			case err == nil:
 				return Close{}
 			case errors.Is(err, ErrBluetoothGone):
-				return Failed{Summary: i18n.T("launcher-bluetooth-gone", i18n.Str("name", d.Name)), Err: err}
+				return Failed{Summary: shelllocale.T("launcher-bluetooth-gone", i18n.Str("name", d.Name)), Err: err}
 			}
 			return failed(d.Name, err)
 		}}

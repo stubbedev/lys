@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -38,7 +38,7 @@ func TestSysinfoContexts(t *testing.T) {
 		t.Errorf("storage = %q", got)
 	}
 	st.Multiple = true
-	if got := jinja.RenderOr("{{ filesystem }}", storageContext(st)); got != i18n.T("bar-storage-multiple") {
+	if got := jinja.RenderOr("{{ filesystem }}", storageContext(st)); got != shelllocale.T("bar-storage-multiple") {
 		t.Errorf("multiple = %q", got)
 	}
 }
@@ -57,7 +57,7 @@ func TestStorageAutoSizesAreTheShellLocalesByteSize(t *testing.T) {
 		if want := c.want + "|" + c.want + "|" + c.want; got != want {
 			t.Errorf("%d bytes = %q, want en-US's %q each", c.bytes, got, c.want)
 		}
-		if formatted := i18n.Shell().ByteSize(c.bytes); !strings.HasPrefix(got, formatted+"|") {
+		if formatted := shelllocale.Desktop().ByteSize(c.bytes); !strings.HasPrefix(got, formatted+"|") {
 			t.Errorf("%d bytes = %q, want the shell formatter's %q", c.bytes, got, formatted)
 		}
 	}

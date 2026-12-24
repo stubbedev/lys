@@ -7,8 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
-	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -16,7 +15,7 @@ import (
 
 // Every built-in module has a title in every locale the shell ships.
 func TestEveryModuleHasATitle(t *testing.T) {
-	assets := i18n.NewAssets(shelllocales.FS)
+	assets := shelllocale.Assets()
 	for _, loc := range []string{"en-US", "fr"} {
 		src, err := assets.Source(loc)
 		if err != nil {
@@ -37,7 +36,7 @@ func TestEveryBuiltModuleIsNamedByItsTitleAndState(t *testing.T) {
 	for _, m := range modulesBuiltWithoutServices(t) {
 		name := m.name
 		built = append(built, name)
-		title := i18n.T("bar-module-" + string(name))
+		title := shelllocale.T("bar-module-" + string(name))
 		for _, w := range treetest.WithClass(m.row, "bar-button") {
 			b, ok := w.(*barButton)
 			if !ok {

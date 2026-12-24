@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -36,14 +37,14 @@ func (w *WorldClock) Answer(query string) []Entry {
 		return nil
 	}
 	now := w.now()
-	loader := i18n.Shell()
+	loader := shelllocale.Desktop()
 	out := make([]Entry, len(w.zones))
 	for i, zone := range w.zones {
 		at := now.In(zone)
 		place := zonePlace(zone)
 		subtitle := place
 		if civilDays(now, at) != 0 {
-			subtitle = i18n.T("launcher-worldclock-on", i18n.Str("place", place), i18n.Str("day", loader.Weekday(at)))
+			subtitle = shelllocale.T("launcher-worldclock-on", i18n.Str("place", place), i18n.Str("day", loader.Weekday(at)))
 		}
 		clock := loader.Time(at)
 		out[i] = Entry{
@@ -67,5 +68,5 @@ func (*WorldClock) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	return []Action{copyAction(i18n.T("launcher-action-copy"), text)}
+	return []Action{copyAction(shelllocale.T("launcher-action-copy"), text)}
 }

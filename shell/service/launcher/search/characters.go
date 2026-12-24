@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/charnames"
@@ -88,10 +88,10 @@ func (*Characters) Actions(e Entry) []Action {
 	}
 	text := string(ch.r)
 	return []Action{
-		{Title: i18n.T("launcher-action-type"), Icon: symbolic.Keyboard, Run: func(context.Context) Outcome { return Type{Text: text} }},
-		copyAction(i18n.T("launcher-action-copy"), text),
-		copyAction(i18n.T("launcher-action-copy-code-point"), codePoint(ch.r)),
-		copyAction(i18n.T("launcher-action-copy-html-entity"), fmt.Sprintf("&#x%X;", ch.r)),
-		copyAction(i18n.T("launcher-action-copy-name"), ch.name),
+		{Title: shelllocale.T("launcher-action-type"), Icon: symbolic.Keyboard, Run: func(context.Context) Outcome { return Type{Text: text} }},
+		copyAction(shelllocale.T("launcher-action-copy"), text),
+		copyAction(shelllocale.T("launcher-action-copy-code-point"), codePoint(ch.r)),
+		copyAction(shelllocale.T("launcher-action-copy-html-entity"), fmt.Sprintf("&#x%X;", ch.r)),
+		copyAction(shelllocale.T("launcher-action-copy-name"), ch.name),
 	}
 }

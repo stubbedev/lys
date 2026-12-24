@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -120,7 +121,7 @@ func TestTheLockShowsTheTrackAndDrivesThePlayer(t *testing.T) {
 		if !f.media.Root.Visible() || f.media.Title.Text() != track.Title || f.media.Artist.Text() != track.Artist {
 			t.Errorf("media row shown %v reading %q by %q", f.media.Root.Visible(), f.media.Title.Text(), f.media.Artist.Text())
 		}
-		if f.media.Play.AccessibleName() != i18n.T("lock-media-pause") {
+		if f.media.Play.AccessibleName() != shelllocale.T("lock-media-pause") {
 			t.Errorf("a playing track's button is named %q", f.media.Play.AccessibleName())
 		}
 	})
@@ -187,7 +188,9 @@ func TestTheBatteryRowTracksChargeAndIsAbsentWithoutABattery(t *testing.T) {
 	}
 }
 
-func percentText(n int) string { return i18n.T("lock-battery", i18n.Str("percent", strconv.Itoa(n))) }
+func percentText(n int) string {
+	return shelllocale.T("lock-battery", i18n.Str("percent", strconv.Itoa(n)))
+}
 
 func TestTheLayoutChipFollowsASwitchWhileLocked(t *testing.T) {
 	queued := make(chan func(), 4)
@@ -238,15 +241,15 @@ func TestAFingerprintThatDoesNotMatchCountsAsAnAttempt(t *testing.T) {
 	r := newStatusRig(t, func(l *config.LoginConfig) { l.MaxAttempts = 2 })
 	r.lock(t)
 	r.finger.onResult(fprint.NoMatch)
-	if r.s.attempts != 1 || r.s.message != i18n.T("lock-fingerprint-no-match") || !r.finger.running() {
+	if r.s.attempts != 1 || r.s.message != shelllocale.T("lock-fingerprint-no-match") || !r.finger.running() {
 		t.Errorf("after a no-match: attempts %d, message %q, still verifying %v", r.s.attempts, r.s.message, r.finger.running())
 	}
 	r.finger.onResult(fprint.Retry)
-	if r.s.message != i18n.T("lock-fingerprint-retry") || r.s.attempts != 1 {
+	if r.s.message != shelllocale.T("lock-fingerprint-retry") || r.s.attempts != 1 {
 		t.Errorf("a retry: message %q, attempts %d", r.s.message, r.s.attempts)
 	}
 	r.finger.onResult(fprint.NoMatch)
-	if !r.s.exhausted() || r.finger.running() || r.s.message != i18n.T("lock-locked-out") {
+	if !r.s.exhausted() || r.finger.running() || r.s.message != shelllocale.T("lock-locked-out") {
 		t.Errorf("the second no-match: exhausted %v, verifying %v, message %q", r.s.exhausted(), r.finger.running(), r.s.message)
 	}
 	r.eachFace(t, func(f *face) {

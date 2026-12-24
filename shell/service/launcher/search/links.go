@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -84,7 +84,7 @@ func (l *Links) Actions(e Entry) []Action {
 			return l.urlActions(d.URL)
 		}
 		// Enter on a link that wants a query asks for one.
-		return []Action{{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
+		return []Action{{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
 			if d.Keyword != "" {
 				return SetQuery{Text: d.Keyword + " "}
 			}
@@ -96,17 +96,17 @@ func (l *Links) Actions(e Entry) []Action {
 
 func (l *Links) urlActions(target string) []Action {
 	return []Action{
-		{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
-			return l.env.open(i18n.T("launcher-action-open"), target)
+		{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
+			return l.env.open(shelllocale.T("launcher-action-open"), target)
 		}},
-		copyAction(i18n.T("launcher-action-copy-url"), target),
+		copyAction(shelllocale.T("launcher-action-copy-url"), target),
 	}
 }
 
 // queryLevel asks for a keyword-less link's query in the field.
 func (l *Links) queryLevel(q config.LauncherQuicklink) *Level {
 	return &Level{
-		Title: q.Name, Placeholder: i18n.T("launcher-placeholder-query"), SubmitTitle: i18n.T("launcher-action-open"),
+		Title: q.Name, Placeholder: shelllocale.T("launcher-placeholder-query"), SubmitTitle: shelllocale.T("launcher-action-open"),
 		Submit: func(_ context.Context, text string) Outcome {
 			target, ok := config.FillQueryURL(q.URL, strings.TrimSpace(text))
 			if !ok {

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/shell/service/nightlight"
@@ -22,12 +22,12 @@ func TestNightlightLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := nightlightLabel("{{ status }} {{ temp }}K {{ gamma }}%", &live, 4500, 90)
-	if got != i18n.T("bar-nightlight-on")+" 5200K 95%" {
+	if got != shelllocale.T("bar-nightlight-on")+" 5200K 95%" {
 		t.Errorf("= %q, want On 5200K 95%%", got)
 	}
 	// Off: the status word with -- placeholders.
 	got = nightlightLabel("{{ status }} {{ temp }} {{ gamma }}", nil, 4500, 90)
-	if got != i18n.T("bar-nightlight-off")+" -- --" {
+	if got != shelllocale.T("bar-nightlight-off")+" -- --" {
 		t.Errorf("= %q, want Off -- --", got)
 	}
 	// The configured values land on their own placeholders.

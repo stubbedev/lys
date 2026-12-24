@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/localcopy"
 	"github.com/stubbedev/lys/lib/fileuri"
@@ -57,10 +58,10 @@ type fetched struct {
 // chosen: an app could not write into a copy of it.
 func (c *Chooser) openRemote(locs []string) {
 	if c.mode.folders() {
-		c.b.Warn(i18n.T("file-chooser-remote-folder"))
+		c.b.Warn(shelllocale.T("file-chooser-remote-folder"))
 		return
 	}
-	c.b.Warn(i18n.T("file-chooser-fetching", i18n.Str("name", vfs.Base(locs[0]))))
+	c.b.Warn(shelllocale.T("file-chooser-fetching", i18n.Str("name", vfs.Base(locs[0]))))
 	serial, mounts := c.serial, c.d.Browser.Mounts
 	type outcome struct {
 		files []fetched
@@ -87,7 +88,7 @@ func (c *Chooser) openRemote(locs []string) {
 		case c.serial != serial || c.reply == nil:
 		case out.err != nil:
 			log.Printf("file chooser: %v", out.err)
-			c.b.Warn(i18n.T("file-chooser-fetch-failed", i18n.Str("name", vfs.Base(locs[0]))))
+			c.b.Warn(shelllocale.T("file-chooser-fetch-failed", i18n.Str("name", vfs.Base(locs[0]))))
 		default:
 			for _, f := range out.files {
 				c.follow(f.loc, f.local, localcopy.Unchanged(f.stamp))
@@ -135,14 +136,14 @@ func (c *Chooser) saveRemote(loc string) {
 		case c.serial != serial || c.reply == nil:
 		case got.err != nil:
 			log.Printf("file chooser: save to %s: %v", loc, got.err)
-			c.b.Warn(i18n.T("file-chooser-save-not-writable", i18n.Str("folder", dir)))
+			c.b.Warn(shelllocale.T("file-chooser-save-not-writable", i18n.Str("folder", dir)))
 		case got.check.isDir:
 			c.name.SetText("")
 			c.b.GoTo(loc)
 		case got.check.noFolder:
-			c.b.Warn(i18n.T("file-chooser-save-no-folder", i18n.Str("folder", dir)))
+			c.b.Warn(shelllocale.T("file-chooser-save-no-folder", i18n.Str("folder", dir)))
 		case got.check.exists && c.b.Asking() != loc:
-			c.b.Ask(i18n.T("file-chooser-save-exists", i18n.Str("name", vfs.Base(loc)), i18n.Str("folder", vfs.Base(dir))), loc)
+			c.b.Ask(shelllocale.T("file-chooser-save-exists", i18n.Str("name", vfs.Base(loc)), i18n.Str("folder", vfs.Base(dir))), loc)
 		default:
 			want := localcopy.Absent()
 			if got.check.exists {
@@ -190,7 +191,7 @@ func (c *Chooser) follow(loc, local string, want localcopy.Expect) {
 	f, err := localcopy.Follow(local, reach, want, func(r localcopy.Report) { c.told(loc, local, r) })
 	if err != nil {
 		log.Printf("file chooser: %v", err)
-		c.tell(i18n.T("file-chooser-send-failed", i18n.Str("name", vfs.Base(loc)), i18n.Str("server", vfs.Root(loc))), local)
+		c.tell(shelllocale.T("file-chooser-send-failed", i18n.Str("name", vfs.Base(loc)), i18n.Str("server", vfs.Root(loc))), local)
 		return
 	}
 	c.follows = append(c.follows, f)
@@ -204,17 +205,17 @@ func (c *Chooser) told(loc, local string, r localcopy.Report) {
 	case localcopy.Uploaded:
 	case localcopy.Conflicted:
 		log.Printf("file chooser: %v", r.Err)
-		c.tell(i18n.T("file-chooser-changed-there", name, server), local)
+		c.tell(shelllocale.T("file-chooser-changed-there", name, server), local)
 	case localcopy.Failed:
 		log.Printf("file chooser: %v", r.Err)
-		c.tell(i18n.T("file-chooser-send-failed", name, server), local)
+		c.tell(shelllocale.T("file-chooser-send-failed", name, server), local)
 	}
 }
 
 // tell tells summary, saying the version saved is kept at local.
 func (c *Chooser) tell(summary, local string) {
 	if c.d.Tell != nil {
-		c.d.Tell(summary, i18n.T("file-chooser-kept-here", i18n.Str("path", local)))
+		c.d.Tell(summary, shelllocale.T("file-chooser-kept-here", i18n.Str("path", local)))
 	}
 }
 
