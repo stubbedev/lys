@@ -10,7 +10,7 @@ import (
 )
 
 // Family is the family Geist hands out: lys-ui's own, which it embeds.
-const Family = "Geist"
+const Family = fontfiles.EmbeddedFamily
 
 // Geist hands out Family alone, for every generic keyword, and no face
 // for a character Family does not draw.

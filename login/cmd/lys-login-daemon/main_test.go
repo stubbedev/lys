@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/posixsh"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -55,7 +56,7 @@ func TestADaemonWithNothingToLogIntoSaysSo(t *testing.T) {
 }
 
 func TestADaemonWithoutTheLoginScreenBesideItDoesNotStart(t *testing.T) {
-	code, out := runSelf(t, "run", "--runtime-dir", filepath.Join(t.TempDir(), "run"), "--", "--", "/bin/sh")
+	code, out := runSelf(t, "run", "--runtime-dir", filepath.Join(t.TempDir(), "run"), "--", "--", posixsh.Path)
 	if code != 1 || !strings.Contains(out, "the greeter's program") || !strings.Contains(out, "/lys-login") {
 		t.Errorf("exit %d: %s; want 1 and the missing lys-login named", code, out)
 	}

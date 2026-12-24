@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/shell/service/clipboardipc"
@@ -41,10 +42,10 @@ type fakeClipboard struct {
 func newFakeClipboard() *fakeClipboard {
 	return &fakeClipboard{
 		entries: []clipboardipc.Entry{
-			{ID: "12", Mime: "text/plain;charset=utf-8", Kind: clipboardipc.Text, Size: 7, Preview: private},
-			{ID: "9", Mime: "image/png", Kind: clipboardipc.Image, Size: 1536},
-			{ID: "3", Mime: "text/uri-list", Kind: clipboardipc.Files, Pinned: true, Size: 19, Preview: "/home/" + private},
-			{ID: "2", Mime: "text/plain", Kind: clipboardipc.Text, Size: 11, Preview: "old " + private},
+			{ID: "12", Mime: mediatype.UTF8Text, Kind: clipboardipc.Text, Size: 7, Preview: private},
+			{ID: "9", Mime: mediatype.PNG, Kind: clipboardipc.Image, Size: 1536},
+			{ID: "3", Mime: mediatype.URIList, Kind: clipboardipc.Files, Pinned: true, Size: 19, Preview: "/home/" + private},
+			{ID: "2", Mime: mediatype.Text, Kind: clipboardipc.Text, Size: 11, Preview: "old " + private},
 		},
 		contents: map[string]string{"12": private, "9": "\x89PNG " + private, "3": "file:///home/" + private + "\n", "2": "old " + private},
 		counts:   []uint32{4, 5, 5, 0},
@@ -278,7 +279,7 @@ func TestALongPreviewIsCutToTheTerminal(t *testing.T) {
 			t.Errorf("%q takes %d cells, want at most 80", line, n)
 		}
 	}
-	if !strings.Contains(got.Out, "image/png") || !strings.Contains(got.Out, "aaaaaaaa") {
+	if !strings.Contains(got.Out, mediatype.PNG) || !strings.Contains(got.Out, "aaaaaaaa") {
 		t.Errorf("got %q", got.Out)
 	}
 }

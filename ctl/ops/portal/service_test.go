@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
@@ -177,7 +178,7 @@ func TestEveryDialogOfTheShell(t *testing.T) {
 			Icon: "ld-key-round-symbolic", Choices: none,
 		}},
 		"account":          {yes: "accepted\n", asked: "This is a preview of the account-sharing consent prompt."},
-		"app-chooser":      {yes: "org.example.Editor\n", asked: "text/plain"},
+		"app-chooser":      {yes: "org.example.Editor\n", asked: mediatype.Text},
 		"color":            {yes: "rgb(0.250, 0.500, 1.000)\n", asked: "color"},
 		"install-launcher": {yes: "accepted\n", asked: "Preview Launcher"},
 		"open-file":        {yes: opened, asked: filechooseripc.OpenRequest{Title: "Preview: Open File", Filters: empty, Choices: none}},

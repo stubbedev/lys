@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/posixlocale"
+	"github.com/stubbedev/lys/lib/posixsh"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/userdb"
@@ -92,7 +93,7 @@ func TestAnAccountIsItsUserRecordWithItsGroups(t *testing.T) {
 		t.Errorf("carol = %+v, %v; want %+v", a, err, want)
 	}
 	a, err = o.lookupAccount("dave")
-	want = account{name: "dave", home: "/home/dave", shell: defaultShell, uid: 70002, gid: 70002, groups: []uint32{70002}}
+	want = account{name: "dave", home: "/home/dave", shell: posixsh.Path, uid: 70002, gid: 70002, groups: []uint32{70002}}
 	if err != nil || !reflect.DeepEqual(a, want) {
 		t.Errorf("dave = %+v, %v; want %+v, the default shell and only his primary group", a, err, want)
 	}

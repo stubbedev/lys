@@ -10,6 +10,7 @@ import (
 	"image/png"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -91,7 +92,7 @@ func pngWith(t *testing.T, exif []byte) []byte {
 	binary.BigEndian.PutUint32(chunk, uint32(len(exif)))
 	copy(chunk[4:], "eXIf")
 	chunk = append(append(chunk, exif...), 0, 0, 0, 0)
-	ihdrEnd := len(pngMagic) + 8 + 13 + 4
+	ihdrEnd := len(filemagic.PNG) + 8 + 13 + 4
 	return append(append(append([]byte{}, p[:ihdrEnd]...), chunk...), p[ihdrEnd:]...)
 }
 

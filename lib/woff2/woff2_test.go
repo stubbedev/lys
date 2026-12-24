@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/filemagic"
 	lysinter "github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/render"
 )
@@ -245,7 +246,7 @@ func TestABrokenFontSaysWhy(t *testing.T) {
 	damaged := slices.Clone(good)
 	binary.BigEndian.PutUint32(damaged[20:], binary.BigEndian.Uint32(good[20:])/2)
 	collection := slices.Clone(good)
-	copy(collection[4:], collectionFlav)
+	copy(collection[4:], filemagic.FontCollection)
 	overlong := slices.Clone(good)
 	binary.BigEndian.PutUint32(overlong[20:], uint32(len(good)))
 	huge := slices.Concat(good[:headerSize], []byte{0x3f, 'b', 'i', 'g', ' ', 0x8f, 0xff, 0xff, 0xff, 0x7f})

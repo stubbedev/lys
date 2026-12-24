@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/filemagic"
 )
 
 // ErrMalformed is what every error Read returns for a file whose
@@ -19,8 +21,6 @@ const (
 	typeShort    = 3
 	ifdEntrySize = 12
 
-	jpegMagic  = "\xff\xd8"
-	pngMagic   = "\x89PNG\r\n\x1a\n"
 	tiffLittle = "II*\x00"
 	tiffBig    = "MM\x00*"
 	exifHeader = "Exif\x00\x00"
@@ -40,13 +40,13 @@ func Read(r io.ReaderAt) (Orientation, error) {
 	}
 	h := string(head[:n])
 	switch {
-	case strings.HasPrefix(h, jpegMagic):
+	case strings.HasPrefix(h, filemagic.JPEG):
 		return readJPEG(r)
 	case strings.HasPrefix(h, tiffLittle), strings.HasPrefix(h, tiffBig):
 		return readTIFF(io.NewSectionReader(r, 0, 1<<62), "TIFF")
 	case len(h) == len(head) && h[:4] == "RIFF" && h[8:] == "WEBP":
 		return readWebP(r, int64(binary.LittleEndian.Uint32(head[4:8]))+8)
-	case strings.HasPrefix(h, pngMagic):
+	case strings.HasPrefix(h, filemagic.PNG):
 		return readPNG(r)
 	}
 	return TopLeft, nil
@@ -73,7 +73,7 @@ func (c container) read(buf []byte, off int64, what string) error {
 
 func readJPEG(r io.ReaderAt) (Orientation, error) {
 	c := container{r: r, format: "JPEG"}
-	off := int64(len(jpegMagic))
+	off := int64(len(filemagic.JPEG))
 	var m [4]byte
 	for {
 		if err := c.read(m[:2], off, "a marker"); err != nil {
@@ -132,7 +132,7 @@ func readWebP(r io.ReaderAt, end int64) (Orientation, error) {
 func readPNG(r io.ReaderAt) (Orientation, error) {
 	c := container{r: r, format: "PNG"}
 	var h [8]byte
-	for off := int64(len(pngMagic)); ; {
+	for off := int64(len(filemagic.PNG)); ; {
 		if err := c.read(h[:], off, "a chunk header"); err != nil {
 			return 0, err
 		}

@@ -9,13 +9,19 @@ import (
 	"strings"
 )
 
+// Namespace is GTK's, and LysNamespace that of the attributes lys has beside
+// them.
 const (
-	namespace = "https://www.gtk.org/grappa"
-	prefix    = "gpa"
-	version   = "1"
+	Namespace    = "https://www.gtk.org/grappa"
+	LysNamespace = "https://github.com/stubbedev/lys/icon"
 )
 
-func isName(n xml.Name) bool { return n.Space == namespace || n.Space == prefix }
+const (
+	prefix  = "gpa"
+	version = "1"
+)
+
+func isName(n xml.Name) bool { return n.Space == Namespace || n.Space == prefix }
 
 // Attr is the value of the attribute called local in GTK's namespace.
 func Attr(attrs []xml.Attr, local string) (string, bool) {
@@ -39,7 +45,7 @@ func CheckVersion(attrs []xml.Attr) error {
 // IsStateful reports whether data is a GTK symbolic icon of format
 // version 1 that declares states, transitions or animations.
 func IsStateful(data []byte) bool {
-	if !bytes.Contains(data, []byte(namespace)) {
+	if !bytes.Contains(data, []byte(Namespace)) {
 		return false
 	}
 	d := xml.NewDecoder(bytes.NewReader(data))

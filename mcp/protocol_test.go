@@ -241,7 +241,7 @@ func TestToolResultWithOnlyAnImageHasNoEmptyText(t *testing.T) {
 }
 
 func TestToolResultSendsAudioAsAnAudioBlockBesideItsText(t *testing.T) {
-	out, err := toolResult(Result{Text: "clip", Blob: []byte{1, 2}, MimeType: "audio/ogg"})
+	out, err := toolResult(Result{Text: "clip", Blob: []byte{1, 2}, MimeType: mediatype.Ogg})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestToolResultSendsAudioAsAnAudioBlockBesideItsText(t *testing.T) {
 }
 
 func TestToolResultRefusesBinaryWithoutAContentBlock(t *testing.T) {
-	if _, err := toolResult(Result{Blob: []byte{1}, MimeType: "application/octet-stream"}); err == nil {
+	if _, err := toolResult(Result{Blob: []byte{1}, MimeType: mediatype.Bytes}); err == nil {
 		t.Fatal("octet-stream blob accepted, want an error instead of base64 text")
 	}
 }

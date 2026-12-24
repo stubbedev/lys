@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/ci/internal/manifest"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/srcroot"
 )
@@ -30,7 +31,7 @@ func main() {
 
 func run(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("issueforms", flag.ContinueOnError)
-	check := flags.Bool("check", false, "fail where a written file differs from what ci/components.json gives, instead of writing it")
+	check := flags.Bool("check", false, "fail where a written file differs from what "+manifest.File+" gives, instead of writing it")
 	labels := flags.Bool("labels", false, "print the gh commands that create each issue area's label, instead of writing the files")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -64,7 +65,7 @@ func run(args []string, stdout io.Writer) error {
 	}
 	if *check {
 		if names := stale(tree, files); len(names) > 0 {
-			return fmt.Errorf("%s do not match the issue-areas of %s: run just issue-forms", strings.Join(names, ", "), componentsFile)
+			return fmt.Errorf("%s do not match the issue-areas of %s: run just issue-forms", strings.Join(names, ", "), manifest.File)
 		}
 		return nil
 	}

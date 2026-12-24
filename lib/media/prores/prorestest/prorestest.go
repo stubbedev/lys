@@ -14,6 +14,7 @@ import (
 	"math/bits"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/media/internal/proresframe"
 	"github.com/stubbedev/lys/lib/media/prores"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
@@ -127,8 +128,8 @@ func Encode(p Picture, o Options) ([]byte, map[Block][64]int32, error) {
 	for _, bottom := range fields {
 		frame = append(frame, e.picture(bottom)...)
 	}
-	out := binary.BigEndian.AppendUint32(nil, intconv.Must[uint32](8+len(frame)))
-	out = append(out, "icpf"...)
+	out := binary.BigEndian.AppendUint32(nil, intconv.Must[uint32](proresframe.HeaderSize+len(frame)))
+	out = append(out, proresframe.ID...)
 	return append(out, frame...), levels, nil
 }
 

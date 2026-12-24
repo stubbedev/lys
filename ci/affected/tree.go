@@ -14,7 +14,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/ci/internal/gograph"
 	"github.com/stubbedev/lys/ci/internal/justfile"
+	"github.com/stubbedev/lys/ci/internal/manifest"
 )
 
 const (
@@ -111,7 +113,7 @@ func checkSplitIsNamed(tree fs.FS, name string, c Component) []error {
 }
 
 func holdsTests(tree fs.FS, pattern string) (bool, error) {
-	dir, recursive := strings.CutSuffix(pattern, "/...")
+	dir, recursive := gograph.Subtree(pattern)
 	if !recursive {
 		tests, err := fs.Glob(tree, path.Join(dir, "*_test.go"))
 		return len(tests) > 0, err
@@ -171,7 +173,7 @@ func checkGateRecipes(tree fs.FS, name string, c Component) []error {
 	var errs []error
 	for _, recipe := range want {
 		if !slices.Contains(have, recipe) {
-			errs = append(errs, fmt.Errorf("ci/components.json runs %s's gate %q, which %s/justfile has no recipe for", name, recipe, name))
+			errs = append(errs, fmt.Errorf("%s runs %s's gate %q, which %s/justfile has no recipe for", manifest.File, name, recipe, name))
 		}
 	}
 	return errs

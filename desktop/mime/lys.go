@@ -1,10 +1,9 @@
 package mime
 
-import "github.com/stubbedev/lys/lib/mediatype"
-
-// FontCollectionMagic is what a TrueType or OpenType collection begins
-// with.
-const FontCollectionMagic = "ttcf"
+import (
+	"github.com/stubbedev/lys/lib/filemagic"
+	"github.com/stubbedev/lys/lib/mediatype"
+)
 
 // lysGlobs are lys's globs, read before any data directory's, so a name
 // that also matches a shared-mime-info glob of the same weight is
@@ -17,4 +16,4 @@ const lysGlobs = "50:" + mediatype.FontCollection + ":*.otc\n50:" + mediatype.Fo
 
 // lysMagic are lys's magic rules, sniffed beside every data directory's:
 // shared-mime-info gives a font collection no magic.
-var lysMagic = []magicSection{{priority: 50, mime: mediatype.FontCollection, rules: []magicRule{{offset: 0, rangeLen: 1, value: []byte(FontCollectionMagic)}}}}
+var lysMagic = []magicSection{{priority: 50, mime: mediatype.FontCollection, rules: []magicRule{{offset: 0, rangeLen: 1, value: []byte(filemagic.FontCollection)}}}}

@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/ci/internal/gograph"
+	"github.com/stubbedev/lys/ci/internal/manifest"
 	"github.com/stubbedev/lys/lib/srcroot"
 )
 
@@ -123,13 +124,11 @@ func ownerName(repo string) bool {
 	return ok && owner != "" && name != "" && !strings.Contains(name, "/")
 }
 
-const componentsFile = "ci/components.json"
-
 func load(tree fs.FS) (Config, error) {
-	path := componentsFile
-	data, err := fs.ReadFile(tree, path)
+	const path = manifest.File
+	data, err := manifest.Read(tree)
 	if err != nil {
-		return Config{}, fmt.Errorf("read the components: %w", err)
+		return Config{}, err
 	}
 	var cfg Config
 	dec := json.NewDecoder(bytes.NewReader(data))

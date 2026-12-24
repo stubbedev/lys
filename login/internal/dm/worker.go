@@ -24,6 +24,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/posixsh"
 	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -123,9 +124,6 @@ type account struct {
 	groups            []uint32
 }
 
-// defaultShell is the shell of an account whose record names none.
-const defaultShell = "/bin/sh"
-
 // lookupAccount is name's account in systemd's user database: its
 // record, then the groups it is a member of besides its primary one.
 func (o WorkerOptions) lookupAccount(name string) (account, error) {
@@ -157,7 +155,7 @@ func (o WorkerOptions) lookupAccount(name string) (account, error) {
 			groups = append(groups, uint32(g.GID))
 		}
 	}
-	return account{name: name, home: u.Home, shell: cmp.Or(u.Shell, defaultShell), uid: uint32(u.UID), gid: uint32(u.GID), groups: groups}, nil
+	return account{name: name, home: u.Home, shell: cmp.Or(u.Shell, posixsh.Path), uid: uint32(u.UID), gid: uint32(u.GID), groups: groups}, nil
 }
 
 // environ is a session's environment: PAM's, then the account's
@@ -676,7 +674,7 @@ func RunSession(o WorkerOptions, rw io.ReadWriter) error {
 	log.Printf("dm: %s: PAM opened its session after %dms", what, time.Since(opening).Milliseconds())
 	a := p.account
 	env := a.environ(pamEnv, req.Env)
-	argv := append([]string{"/bin/sh", "-c", profileScript, "sh"}, req.Cmd...)
+	argv := append([]string{posixsh.Path, "-c", profileScript, "sh"}, req.Cmd...)
 	held, err := holdSessionLock(o.RuntimeDir, o.VT)
 	if err != nil {
 		return ch.send(event{Kind: evFailed, Text: err.Error()})

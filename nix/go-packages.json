@@ -3,6 +3,7 @@
     "imports": [
       "ci/internal/gograph",
       "ci/internal/justfile",
+      "ci/internal/manifest",
       "lib/srcroot"
     ],
     "external": [
@@ -38,6 +39,7 @@
   "ci/execsites": {
     "imports": [
       "ci/internal/gograph",
+      "ci/internal/manifest",
       "ci/internal/nix",
       "lib/srcroot"
     ],
@@ -176,6 +178,12 @@
       "testing"
     ]
   },
+  "ci/internal/manifest": {
+    "external": [
+      "fmt",
+      "io/fs"
+    ]
+  },
   "ci/internal/nix": {
     "external": [
       "bytes",
@@ -190,6 +198,7 @@
   },
   "ci/issueforms": {
     "imports": [
+      "ci/internal/manifest",
       "lib/atomicfile",
       "lib/srcroot"
     ],
@@ -577,9 +586,11 @@
       "ctl/ops/opstest",
       "desktop/opener/openertest",
       "lib/dbustest",
+      "lib/mediatype",
       "lib/portalrequest",
       "lib/testbuild",
-      "lib/testhome"
+      "lib/testhome",
+      "lib/urischeme"
     ],
     "testExternal": [
       "errors",
@@ -818,6 +829,7 @@
       "lib/dbustest",
       "lib/dbusx",
       "lib/intconv",
+      "lib/mediatype",
       "lib/shellbus/shellbustest",
       "lib/testbuild",
       "lib/testhome"
@@ -908,6 +920,7 @@
       "desktop/vfs/mtpfs/mtpfstest",
       "desktop/vfs/sftpfs/sftptest",
       "lib/dbustest",
+      "lib/mediatype",
       "lib/shellbus/shellbustest",
       "lib/testbuild",
       "lib/testhome",
@@ -983,6 +996,7 @@
       "desktop/identity",
       "desktop/opener/openertest",
       "lib/fileuri",
+      "lib/mediatype",
       "lib/testbuild",
       "lib/testhome",
       "lib/xdg"
@@ -1280,6 +1294,7 @@
       "ctl/cli/clitest",
       "ctl/ops/opstest",
       "lib/dbustest",
+      "lib/mediatype",
       "lib/testbuild",
       "lib/testhome"
     ],
@@ -1478,6 +1493,7 @@
       "desktop/portal/permissions",
       "lib/dbusx",
       "lib/fileuri",
+      "lib/mediatype",
       "lib/portaldialogs",
       "lib/third_party/godbus",
       "shell/service/filechooseripc",
@@ -2326,6 +2342,7 @@
       "desktop/i18n",
       "desktop/mime",
       "desktop/tzdb",
+      "lib/filemagic",
       "lib/intconv",
       "lib/kernfs",
       "lib/mediatype",
@@ -2370,6 +2387,7 @@
     "testImports": [
       "desktop/dochelper/memorytest",
       "desktop/identity",
+      "lib/posixsh",
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
@@ -2879,6 +2897,7 @@
       "desktop/icons",
       "desktop/resources",
       "lib/atomicfile",
+      "lib/gpa",
       "lib/icons/iconname",
       "lib/render",
       "lib/third_party/gomath",
@@ -2911,8 +2930,7 @@
       "desktop/icons/animated/art/export/stamps"
     ],
     "testImports": [
-      "lib/golden",
-      "lib/gpa"
+      "lib/golden"
     ],
     "testExternal": [
       "image",
@@ -2984,6 +3002,7 @@
       "lib/avif",
       "lib/bmff",
       "lib/exif",
+      "lib/filemagic",
       "lib/icc",
       "lib/intconv",
       "lib/mediatype",
@@ -3258,6 +3277,7 @@
   "desktop/mime": {
     "imports": [
       "desktop/resources/symbolic",
+      "lib/filemagic",
       "lib/mediatype"
     ],
     "external": [
@@ -5303,6 +5323,7 @@
       "desktop/config",
       "desktop/service/wallpaper/extract",
       "desktop/tokens",
+      "lib/hexcolor",
       "lib/lazy",
       "lib/render",
       "ui/widget"
@@ -5486,6 +5507,7 @@
       "desktop/offheap",
       "lib/atomicfile",
       "lib/exif",
+      "lib/filemagic",
       "lib/fileuri",
       "lib/gpu",
       "lib/render",
@@ -5524,6 +5546,7 @@
       "lib/media/prores",
       "lib/media/prores/prorestest",
       "lib/mediatype",
+      "lib/posixsh",
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
@@ -6788,6 +6811,9 @@
   },
   "lib/evdev": {},
   "lib/exif": {
+    "imports": [
+      "lib/filemagic"
+    ],
     "external": [
       "encoding/binary",
       "errors",
@@ -6871,6 +6897,7 @@
       "sync"
     ]
   },
+  "lib/filemagic": {},
   "lib/fileuri": {
     "imports": [
       "lib/urischeme"
@@ -7905,6 +7932,8 @@
       "lib/media/internal/mpa",
       "lib/media/internal/ogg",
       "lib/media/internal/opustoc",
+      "lib/media/internal/proresframe",
+      "lib/media/internal/riffwave",
       "lib/media/lpcm",
       "lib/third_party/gomath"
     ],
@@ -7951,6 +7980,8 @@
       "lib/internal/matroska",
       "lib/media/demux",
       "lib/media/internal/ima",
+      "lib/media/internal/proresframe",
+      "lib/media/internal/riffwave",
       "lib/media/lpcm",
       "lib/third_party/gomath"
     ],
@@ -8119,6 +8150,8 @@
       "testing"
     ]
   },
+  "lib/media/internal/proresframe": {},
+  "lib/media/internal/riffwave": {},
   "lib/media/lpcm": {
     "imports": [
       "lib/media/internal/ima",
@@ -8278,7 +8311,8 @@
   "lib/media/prores": {
     "imports": [
       "lib/media/internal/dct",
-      "lib/media/internal/msb"
+      "lib/media/internal/msb",
+      "lib/media/internal/proresframe"
     ],
     "external": [
       "encoding/binary",
@@ -8303,6 +8337,7 @@
   "lib/media/prores/prorestest": {
     "imports": [
       "lib/intconv",
+      "lib/media/internal/proresframe",
       "lib/media/prores",
       "lib/third_party/gomath"
     ],
@@ -8362,6 +8397,7 @@
   },
   "lib/metafile": {
     "imports": [
+      "lib/hexcolor",
       "lib/intconv",
       "lib/mediatype",
       "lib/third_party/gomath",
@@ -8832,6 +8868,7 @@
       "testing"
     ]
   },
+  "lib/posixsh": {},
   "lib/ppmd": {
     "external": [
       "encoding/binary"
@@ -9020,6 +9057,7 @@
   },
   "lib/render": {
     "imports": [
+      "lib/filemagic",
       "lib/gpa",
       "lib/hexcolor",
       "lib/intconv",
@@ -9108,6 +9146,7 @@
   },
   "lib/render/fonttest": {
     "imports": [
+      "lib/filemagic",
       "lib/intconv"
     ],
     "external": [
@@ -11114,6 +11153,7 @@
       "unsafe"
     ],
     "testImports": [
+      "lib/posixsh",
       "lib/rtkit/rtkittest",
       "lib/testhome",
       "lib/third_party/godbus",
@@ -11650,6 +11690,9 @@
   },
   "lib/wmipc/wmschema": {},
   "lib/woff2": {
+    "imports": [
+      "lib/filemagic"
+    ],
     "external": [
       "bytes",
       "encoding/binary",
@@ -11937,6 +11980,7 @@
     "testImports": [
       "lib/logind",
       "lib/posixlocale",
+      "lib/posixsh",
       "lib/testbuild",
       "lib/testhome"
     ],
@@ -12143,6 +12187,7 @@
       "lib/logind",
       "lib/peercred",
       "lib/polkit",
+      "lib/posixsh",
       "lib/uaccess",
       "lib/userdb",
       "lib/vtconsole",
@@ -12702,6 +12747,7 @@
     ],
     "testImports": [
       "lib/buildtest",
+      "lib/posixsh",
       "lib/testbuild",
       "lib/testhome",
       "mail/imapsync/imaptest",
@@ -16073,6 +16119,7 @@
       "lib/intconv",
       "lib/kernfs",
       "lib/polkit",
+      "lib/posixsh",
       "lib/third_party/godbus",
       "lib/userdb",
       "settings/internal/accounts",
@@ -18256,6 +18303,7 @@
       "lib/i18n",
       "lib/intconv",
       "lib/kernfs",
+      "lib/mediatype",
       "lib/peercred",
       "lib/recentfiles",
       "lib/third_party/gomath",
@@ -18361,7 +18409,6 @@
       "desktop/terminal",
       "lib/fdtest",
       "lib/logtest",
-      "lib/mediatype",
       "lib/statusnotifier",
       "lib/testbuild",
       "lib/waittest",
@@ -26697,6 +26744,7 @@
     ],
     "testImports": [
       "lib/fdtest",
+      "lib/posixsh",
       "lib/testhome",
       "lib/waittest",
       "wm/internal/protocol/client/wayland",

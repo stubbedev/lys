@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -179,7 +180,7 @@ func storeThumbnail(path string, data []byte) error {
 	return atomicfile.WriteFile(path, data, 0o600)
 }
 
-// pngHeaderEnd is where a PNG's IHDR chunk ends: the signature, the
+// pngHeaderEnd is where a PNG's IHDR chunk ends: the filemagic.PNG, the
 // chunk's length and type, its 13 bytes and its CRC.
 const pngHeaderEnd = 8 + 8 + 13 + 4
 
@@ -200,11 +201,10 @@ func withPNGText(data []byte, text [][2]string) []byte {
 
 // pngText is the value of a PNG's tEXt chunk keyed key, "" without one.
 func pngText(data []byte, key string) string {
-	const signature = "\x89PNG\r\n\x1a\n"
-	if len(data) < len(signature) || string(data[:len(signature)]) != signature {
+	if len(data) < len(filemagic.PNG) || string(data[:len(filemagic.PNG)]) != filemagic.PNG {
 		return ""
 	}
-	for p := len(signature); p+8 <= len(data); {
+	for p := len(filemagic.PNG); p+8 <= len(data); {
 		length := int(binary.BigEndian.Uint32(data[p:]))
 		kind := string(data[p+4 : p+8])
 		body := p + 8

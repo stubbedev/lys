@@ -5,10 +5,9 @@ import (
 	"io"
 	"strconv"
 
+	"github.com/stubbedev/lys/lib/vtconsole"
 	"github.com/stubbedev/lys/splash/internal/theme"
 )
-
-const clearLine = "\r\x1b[K"
 
 // TextView shows the splash as text on a terminal, for a machine without
 // graphical output: each message on a line of its own, the update progress,
@@ -28,7 +27,7 @@ func (t TextView) Show(prev *theme.State, cur theme.State) error {
 	open := before.Prompt.Kind.Asks()
 	percent := cur.Updating && cur.Progress.Known && (!before.Updating || !before.Progress.Known || cur.Progress.Percent() != before.Progress.Percent())
 	if open && (cur.Message != before.Message || percent) {
-		out = append(out, clearLine...)
+		out = append(out, vtconsole.EraseLine...)
 	}
 	if cur.Message != before.Message && cur.Message != "" {
 		out = append(append(out, cur.Message...), "\r\n"...)
@@ -40,7 +39,7 @@ func (t TextView) Show(prev *theme.State, cur theme.State) error {
 	case !cur.Prompt.Kind.Asks() && open:
 		out = append(out, "\r\n"...)
 	case cur.Prompt.Kind.Asks() && (cur.Prompt != before.Prompt || hintsChanged(before, cur) || len(out) > 0):
-		out = append(append(out, clearLine...), cur.Prompt.Text...)
+		out = append(append(out, vtconsole.EraseLine...), cur.Prompt.Text...)
 		if keymap := cur.KeymapShown(); keymap != "" {
 			out = append(append(append(out, " ["...), keymap...), ']')
 		}

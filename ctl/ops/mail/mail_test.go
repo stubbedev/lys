@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/opstest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -124,9 +125,9 @@ func (f *fakeMail) Body(_ context.Context, message int64) (mailapi.Body, error) 
 	return mailapi.Body{
 		Text: "Here it is.\r\n\r\n\x1b]0;owned\aBo\n", HTML: "<p>Here it is.",
 		Attachments: []mailapi.Attachment{
-			{Part: "2", Type: "application/pdf", Name: "report.pdf", Size: 8},
-			{Part: "3", Type: "application/pdf", Name: "report.pdf", Size: 7},
-			{Part: "4", Type: "text/plain", Name: "../../.profile", Size: 6},
+			{Part: "2", Type: mediatype.PDF, Name: "report.pdf", Size: 8},
+			{Part: "3", Type: mediatype.PDF, Name: "report.pdf", Size: 7},
+			{Part: "4", Type: mediatype.Text, Name: "../../.profile", Size: 6},
 		},
 	}, f.failure
 }
@@ -170,7 +171,7 @@ func (f *fakeMail) Draft(_ context.Context, message int64) (mailapi.Resumed, err
 			Account: "work", From: "ann@work.example", To: []mailapi.Address{{Name: "Bo", Addr: "bo@example.org"}},
 			Bcc: []mailapi.Address{{Addr: "di@example.org"}}, Subject: "Plans", Text: "So far.\r\n", Replaces: message,
 		},
-		Attachments: []mailapi.Attachment{{Part: "2", Type: "application/pdf", Name: "plan.pdf", Size: 8}},
+		Attachments: []mailapi.Attachment{{Part: "2", Type: mediatype.PDF, Name: "plan.pdf", Size: 8}},
 	}, f.failure
 }
 

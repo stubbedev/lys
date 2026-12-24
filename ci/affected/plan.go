@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/ci/internal/gograph"
 )
 
 type Runner string
@@ -526,7 +528,7 @@ func validateShards(name string, c Component, shardedGates []string) []error {
 				whole[e.Package] = i + 1
 				continue
 			}
-			if strings.HasSuffix(e.Package, "/...") {
+			if _, recursive := gograph.Subtree(e.Package); recursive {
 				errs = append(errs, fmt.Errorf("%s shard %d selects tests of %q, which is no single package", name, i+1, e.Package))
 			}
 			if selected[e.Package] {
@@ -553,14 +555,14 @@ func validateShards(name string, c Component, shardedGates []string) []error {
 	}
 	for _, pkg := range c.selectedPackages() {
 		for _, w := range slices.Sorted(maps.Keys(whole)) {
-			if covers(w, pkg) {
+			if gograph.Matches(w, pkg) {
 				errs = append(errs, fmt.Errorf("%s tests %s whole as %s in one shard and by test name in another", name, pkg, w))
 			}
 		}
 	}
 	for _, pkg := range slices.Sorted(maps.Keys(whole)) {
 		for _, w := range slices.Sorted(maps.Keys(whole)) {
-			if w != pkg && whole[w] != whole[pkg] && covers(w, pkg) {
+			if w != pkg && whole[w] != whole[pkg] && gograph.Matches(w, pkg) {
 				errs = append(errs, fmt.Errorf("%s names %s whole in shard %d, which shard %d's %s covers", name, pkg, whole[pkg], whole[w], w))
 			}
 		}
@@ -606,11 +608,6 @@ func (c Component) namedTests(pkg string, shard int) []string {
 		}
 	}
 	return tests
-}
-
-func covers(pattern, pkg string) bool {
-	tree, ok := strings.CutSuffix(pattern, "/...")
-	return pattern == pkg || ok && (pkg == tree || strings.HasPrefix(pkg, tree+"/"))
 }
 
 type suiteOf struct {

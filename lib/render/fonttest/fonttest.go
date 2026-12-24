@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/intconv"
 )
 
@@ -18,7 +19,7 @@ func Collection(fonts ...[]byte) ([]byte, error) {
 		return nil, fmt.Errorf("fonttest: a collection of %d fonts: %w", len(fonts), err)
 	}
 	out := make([]byte, 12+4*len(fonts))
-	copy(out, "ttcf")
+	copy(out, filemagic.FontCollection)
 	binary.BigEndian.PutUint32(out[4:], 0x00010000)
 	binary.BigEndian.PutUint32(out[8:], count)
 	for i, f := range fonts {

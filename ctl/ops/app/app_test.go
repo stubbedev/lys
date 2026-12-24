@@ -11,8 +11,10 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/ops/internal/launch"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -50,7 +52,7 @@ func (f *fakeApps) find(name string) (App, error) {
 
 func (f *fakeApps) Show(_ context.Context, name string) (Details, error) {
 	app, err := f.find(name)
-	return Details{App: app, Command: name + " %u", Opens: []string{"image/png", "text/html"}, File: "/apps/" + name + ".desktop"}, err
+	return Details{App: app, Command: name + " %u", Opens: []string{mediatype.PNG, mediatype.HTML}, File: "/apps/" + name + ".desktop"}, err
 }
 
 func (f *fakeApps) Start(_ context.Context, name string, targets []launch.Target) (App, error) {
@@ -74,7 +76,7 @@ func (f *fakeApps) Handlers(_ context.Context, kind string) (Handlers, error) {
 	if kind != ".png" {
 		return Handlers{Type: kind}, f.failure
 	}
-	handlers := Handlers{Type: "image/png"}
+	handlers := Handlers{Type: mediatype.PNG}
 	for _, app := range []App{viewer, browser} {
 		app.Default = app.ID == f.usual
 		handlers.Apps = append(handlers.Apps, app)
@@ -201,7 +203,7 @@ func TestATargetIsMadeAURI(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	for text, want := range map[string]launch.Target{
-		"a b.png":              launch.Target("file://" + dir + "/a%20b.png"),
+		"a b.png":              launch.Target(urischeme.File + dir + "/a%20b.png"),
 		"/tmp/x":               "file:///tmp/x",
 		"https://example.org/": "https://example.org/",
 	} {

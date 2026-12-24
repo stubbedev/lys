@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/tzdb"
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
@@ -149,7 +150,7 @@ var (
 )
 
 // mappedData is the bytes of data the VmData line of a process status
-// says it maps.
+// says it maps, as RLIMIT_DATA counts it.
 func mappedData(status []byte) (uint64, error) {
 	for line := range bytes.Lines(status) {
 		rest, ok := bytes.CutPrefix(line, vmDataField)
@@ -512,7 +513,7 @@ func PictureFile(path, mimeType string) bool {
 // fontMagics are what a font file begins with: a TrueType font, an
 // OpenType font, Apple's TrueType and PostScript fonts, a collection, a
 // WOFF and a WOFF2 font.
-var fontMagics = [...]string{"\x00\x01\x00\x00", "OTTO", "true", "typ1", mime.FontCollectionMagic, "wOFF", "wOF2"}
+var fontMagics = [...]string{"\x00\x01\x00\x00", "OTTO", "true", "typ1", filemagic.FontCollection, "wOFF", "wOF2"}
 
 // What a PostScript Type 1 font's clear text begins with.
 const (

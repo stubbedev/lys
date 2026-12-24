@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/service/printipc"
@@ -189,7 +190,7 @@ func showAccount(ctx context.Context, d dialogs, _ op.File) (Answer, error) {
 }
 
 func showAppChooser(ctx context.Context, d dialogs, _ op.File) (Answer, error) {
-	app, err := d.prompts.ChooseApplication(ctx, nobody, portaldialogs.ChooserRequest{ContentType: "text/plain"})
+	app, err := d.prompts.ChooseApplication(ctx, nobody, portaldialogs.ChooserRequest{ContentType: mediatype.Text})
 	return chose(app), err
 }
 

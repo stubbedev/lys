@@ -10,16 +10,14 @@ import (
 
 	"golang.org/x/image/math/fixed"
 
+	"github.com/stubbedev/lys/lib/gpa"
 	"github.com/stubbedev/lys/lib/third_party/oksvg"
 	"github.com/stubbedev/lys/lib/third_party/rasterx"
 )
 
-const (
-	lysNamespace = "https://github.com/stubbedev/lys/icon"
-	lysPrefix    = "lys"
-)
+const lysPrefix = "lys"
 
-func isLysName(n xml.Name) bool { return n.Space == lysNamespace || n.Space == lysPrefix }
+func isLysName(n xml.Name) bool { return n.Space == gpa.LysNamespace || n.Space == lysPrefix }
 
 func lysAttr(attrs []xml.Attr, local string) (string, bool) {
 	for _, a := range attrs {

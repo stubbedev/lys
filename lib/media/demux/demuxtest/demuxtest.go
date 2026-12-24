@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/media/demux"
+	"github.com/stubbedev/lys/lib/media/internal/riffwave"
 	"github.com/stubbedev/lys/lib/media/lpcm"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
@@ -38,11 +39,7 @@ const (
 	chunkHeader       = 8
 	ds64Size          = 28
 	unknownSize       = math.MaxUint32
-	waveExtensible    = 0xfffe
 	waveExtensionSize = 22
-	// waveSubFormatTail is the GUID of a WAVE_FORMAT_EXTENSIBLE
-	// sub-format past the format tag its first two bytes hold.
-	waveSubFormatTail = "\x00\x00\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x71"
 )
 
 // ToneRate is the rate Tone is sampled at.
@@ -204,12 +201,12 @@ func WAV(s Sound) ([]byte, error) {
 	fmtChunk = binary.LittleEndian.AppendUint16(fmtChunk, intconv.Must[uint16](s.Channels*size))
 	fmtChunk = binary.LittleEndian.AppendUint16(fmtChunk, intconv.Must[uint16](8*size))
 	if s.Speakers != 0 {
-		binary.LittleEndian.PutUint16(fmtChunk, waveExtensible)
+		binary.LittleEndian.PutUint16(fmtChunk, riffwave.Extensible)
 		fmtChunk = binary.LittleEndian.AppendUint16(fmtChunk, waveExtensionSize)
 		fmtChunk = binary.LittleEndian.AppendUint16(fmtChunk, intconv.Must[uint16](8*size))
 		fmtChunk = binary.LittleEndian.AppendUint32(fmtChunk, uint32(s.Speakers))
 		fmtChunk = binary.LittleEndian.AppendUint16(fmtChunk, tag)
-		fmtChunk = append(fmtChunk, waveSubFormatTail...)
+		fmtChunk = append(fmtChunk, riffwave.SubFormatTail...)
 	}
 	samples := Encode(s.Coding, s.Samples)
 	data := chunk(binary.LittleEndian, "data", samples)

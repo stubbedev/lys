@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const head = `<svg xmlns:gpa='` + namespace + `' `
+const head = `<svg xmlns:gpa='` + Namespace + `' `
 
 func TestIsStateful(t *testing.T) {
 	for _, tc := range []struct {
@@ -21,7 +21,7 @@ func TestIsStateful(t *testing.T) {
 		{"version 1 without states", head + `gpa:version='1'><path d='M0 0' gpa:fill='foreground'/></svg>`, false},
 		{"attributes of another namespace", head + `gpa:version='1' state='1'><path d='M0 0'/></svg>`, false},
 		{"plain svg", `<svg><path d='M0 0'/></svg>`, false},
-		{"no svg", namespace, false},
+		{"no svg", Namespace, false},
 	} {
 		if got := IsStateful([]byte(tc.svg)); got != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
@@ -31,7 +31,7 @@ func TestIsStateful(t *testing.T) {
 
 func TestCheckVersionNamesTheOneItGot(t *testing.T) {
 	declared := func(v string) []xml.Attr {
-		return []xml.Attr{{Name: xml.Name{Space: namespace, Local: "version"}, Value: v}}
+		return []xml.Attr{{Name: xml.Name{Space: Namespace, Local: "version"}, Value: v}}
 	}
 	if err := CheckVersion(declared(version)); err != nil {
 		t.Error(err)

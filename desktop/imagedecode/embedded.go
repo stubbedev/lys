@@ -11,8 +11,8 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/bmff"
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/intconv"
-	"github.com/stubbedev/lys/lib/render"
 )
 
 // ErrNoProfile is a picture that embeds no colour profile.
@@ -40,9 +40,9 @@ func EmbeddedProfile(r io.ReaderAt) ([]byte, error) {
 func embedded(h *headReader) ([]byte, error) {
 	head := h.head
 	switch {
-	case bytes.HasPrefix(head, []byte(jpegMagic)):
+	case bytes.HasPrefix(head, []byte(filemagic.JPEG)):
 		return jpegProfile(h)
-	case bytes.HasPrefix(head, []byte(render.PNGMagic)):
+	case bytes.HasPrefix(head, []byte(filemagic.PNG)):
 		return pngProfile(h)
 	case len(head) >= 12 && string(head[:4]) == "RIFF" && string(head[8:12]) == "WEBP":
 		return webpProfile(h)
@@ -64,7 +64,7 @@ func embedded(h *headReader) ([]byte, error) {
 func ProfiledFormat(head []byte) bool {
 	switch {
 	case bytes.HasPrefix(head, []byte{0xff, 0xd8, 0xff}),
-		bytes.HasPrefix(head, []byte(render.PNGMagic)),
+		bytes.HasPrefix(head, []byte(filemagic.PNG)),
 		len(head) >= 12 && string(head[:4]) == "RIFF" && string(head[8:12]) == "WEBP",
 		bytes.HasPrefix(head, []byte("GIF8")),
 		bytes.HasPrefix(head, []byte{0xff, 0x0a}),

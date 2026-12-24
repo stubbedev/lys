@@ -14,6 +14,7 @@ import (
 
 	_ "golang.org/x/image/webp" // still WebP (lossy and lossless)
 
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/intconv"
 )
 
@@ -113,9 +114,6 @@ const (
 // ErrNotAnimation is a file AnimationBytes finds no animation in.
 var ErrNotAnimation = errors.New("render: not an animation")
 
-// PNGMagic is what every PNG file, an APNG among them, starts with.
-const PNGMagic = "\x89PNG\r\n\x1a\n"
-
 // DecodeImage decodes image bytes: an animated GIF or APNG to an
 // *Animation, which may read data for as long as it lives, anything
 // else (PNG, JPEG, GIF, still WebP) to a still image. Animated WebP is
@@ -148,7 +146,7 @@ func openAnimation(data []byte) (*encodedFrames, error) {
 // any other format, of one frame, or whose structure does not follow
 // to its end is ErrNotAnimation.
 func AnimationBytes(r *bufio.Reader) (uint64, error) {
-	magic, err := r.Peek(len(PNGMagic))
+	magic, err := r.Peek(len(filemagic.PNG))
 	if err != nil {
 		return 0, err
 	}
@@ -160,7 +158,7 @@ func AnimationBytes(r *bufio.Reader) (uint64, error) {
 		if g, err = scanGIF(scan); err == nil {
 			layout = g.animationLayout
 		}
-	case string(magic) == PNGMagic:
+	case string(magic) == filemagic.PNG:
 		var p *apngFile
 		if p, err = scanAPNG(scan); err == nil {
 			layout = p.animationLayout

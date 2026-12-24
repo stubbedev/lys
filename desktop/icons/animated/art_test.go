@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/gpa"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -249,7 +250,7 @@ func TestRenderWritesPosesFillsAndWeights(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"xmlns:lys='" + lysNamespace + "'",
+		"xmlns:lys='" + gpa.LysNamespace + "'",
 		"fill='rgb(0,0,0)' stroke='none' fill-opacity='0.2'",
 		"gpa:states='off on' lys:weight='regular'\n        lys:pose-states='on' lys:pose-duration='300ms' lys:pose-easing='ease-in-out'\n        lys:pose-d='M12.00 2.00L12.00 14.00'",
 		"<path d='M4.00 4.00L4.00 12.00'",

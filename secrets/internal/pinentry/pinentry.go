@@ -395,8 +395,12 @@ func (sv *server) data(value []byte) error {
 			buf = append(buf, 'D', ' ')
 		}
 		switch c {
-		case '%', '\r', '\n':
-			buf = append(buf, '%', hex[c>>4], hex[c&0xf])
+		case '%':
+			buf = append(buf, "%25"...)
+		case '\r':
+			buf = append(buf, "%0D"...)
+		case '\n':
+			buf = append(buf, "%0A"...)
 		default:
 			buf = append(buf, c)
 		}
@@ -408,8 +412,6 @@ func (sv *server) data(value []byte) error {
 	}
 	return nil
 }
-
-const hex = "0123456789ABCDEF"
 
 // unescape decodes Assuan's %XX escapes; a malformed one stays as it is.
 func unescape(s string) string {

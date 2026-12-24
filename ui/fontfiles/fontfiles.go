@@ -4,7 +4,14 @@
 // them for widgets.
 package fontfiles
 
-import "github.com/stubbedev/lys/ui/internal/sysfont"
+import (
+	"github.com/stubbedev/lys/ui/internal/sysfont"
+	"github.com/stubbedev/lys/ui/internal/uifont"
+)
+
+// EmbeddedFamily is the family of the text faces lys-ui embeds, which every
+// host has.
+const EmbeddedFamily = uifont.Family
 
 // Installed is the font files lys-ui draws with.
 type Installed struct{}

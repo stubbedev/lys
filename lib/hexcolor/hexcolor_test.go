@@ -27,3 +27,9 @@ func TestStringIsTheLongFormThatParseReads(t *testing.T) {
 		}
 	}
 }
+
+func TestRGBIsOpaque(t *testing.T) {
+	if c := RGB(0xe0, 0x94, 0x7a); c.String() != "#e0947a" || c[3] != 0xff {
+		t.Errorf("got %v, written %s", c, c)
+	}
+}

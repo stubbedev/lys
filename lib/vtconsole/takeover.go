@@ -74,10 +74,10 @@ type VT interface {
 	SetMode(mode Mode) error
 }
 
-const (
-	takeoverText = "."
-	eraseLine    = "\r\x1b[K"
-)
+// EraseLine is what a terminal clears the line of its cursor on.
+const EraseLine = "\r\x1b[K"
+
+const takeoverText = "."
 
 // TakeOver ends a deferred takeover: it shows a character on vt, which has to
 // be the VT on screen, for as long as the kernel needs to notice, and leaves
@@ -99,7 +99,7 @@ func TakeOver(vt VT) error {
 	if err := vt.SetMode(mode); err != nil {
 		errs = append(errs, fmt.Errorf("vtconsole: give the VT its mode %d back: %w", mode, err))
 	}
-	if _, err := io.WriteString(vt, eraseLine); err != nil {
+	if _, err := io.WriteString(vt, EraseLine); err != nil {
 		errs = append(errs, fmt.Errorf("vtconsole: erase what was written on the VT: %w", err))
 	}
 	return errors.Join(errs...)

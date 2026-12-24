@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/posixsh"
 	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/data"
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -33,7 +34,7 @@ import (
 
 func deadPid(t *testing.T) int {
 	t.Helper()
-	cmd := exec.Command("/bin/sh", "-c", "exit 0")
+	cmd := exec.Command(posixsh.Path, "-c", "exit 0")
 	if err := cmd.Run(); err != nil {
 		t.Skipf("no /bin/sh to make a dead pid: %v", err)
 	}

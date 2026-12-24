@@ -7,12 +7,12 @@ import (
 
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/internal/matroska"
+	"github.com/stubbedev/lys/lib/media/internal/proresframe"
 )
 
 const (
 	// mkvTimestampScale is the nanoseconds a block timestamp counts.
 	mkvTimestampScale = 1_000_000
-	proresFrameHeader = 8
 )
 
 // ProResMKV is a Matroska file of v, ProRes frames whose profile v's
@@ -23,7 +23,7 @@ func ProResMKV(v Video, keepHeader bool) []byte {
 	if !keepHeader {
 		frames := make([][]byte, len(v.Frames))
 		for i, f := range v.Frames {
-			frames[i] = f[proresFrameHeader:]
+			frames[i] = f[proresframe.HeaderSize:]
 		}
 		v.Frames = frames
 	}

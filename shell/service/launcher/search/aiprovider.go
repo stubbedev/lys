@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/service/endpoint"
 )
 
@@ -121,7 +122,7 @@ func (p *httpAIProvider) post(ctx context.Context, body any, headers map[string]
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", mediatype.JSON)
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -246,11 +247,7 @@ func (p *httpAIProvider) anthropic(ctx context.Context, messages []AIMessage, to
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 64<<10), aiMaxReplyBytes)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if !strings.HasPrefix(line, "data:") {
-			continue
-		}
-		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		data := eventData(scanner.Text())
 		if data == "" {
 			continue
 		}
@@ -401,11 +398,7 @@ func (p *httpAIProvider) openai(ctx context.Context, messages []AIMessage, tools
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 64<<10), aiMaxReplyBytes)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if !strings.HasPrefix(line, "data:") {
-			continue
-		}
-		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		data := eventData(scanner.Text())
 		if data == "" {
 			continue
 		}
@@ -609,4 +602,14 @@ func slicesSortInts(a []int) {
 			a[j], a[j-1] = a[j-1], a[j]
 		}
 	}
+}
+
+// eventData is the data that a line of a stream of server-sent events has, ""
+// for a line without any.
+func eventData(line string) string {
+	data, ok := strings.CutPrefix(strings.TrimSpace(line), "data:")
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(data)
 }

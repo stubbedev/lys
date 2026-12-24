@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/stubbedev/lys/ci/internal/manifest"
 )
 
 // prLabeler is actions/labeler's configuration, which gives pull requests
@@ -39,12 +41,12 @@ func checkPRLabeler(tree fs.FS, areas []area) error {
 	var errs []error
 	for _, label := range slices.Sorted(maps.Keys(given)) {
 		if !wanted[label] {
-			errs = append(errs, fmt.Errorf("%s gives pull requests %s, which no issue area of %s has", prLabeler, label, componentsFile))
+			errs = append(errs, fmt.Errorf("%s gives pull requests %s, which no issue area of %s has", prLabeler, label, manifest.File))
 		}
 	}
 	for _, label := range slices.Sorted(maps.Keys(wanted)) {
 		if !given[label] {
-			errs = append(errs, fmt.Errorf("%s gives no pull request %s, the label of an issue area of %s", prLabeler, label, componentsFile))
+			errs = append(errs, fmt.Errorf("%s gives no pull request %s, the label of an issue area of %s", prLabeler, label, manifest.File))
 		}
 	}
 	return errors.Join(errs...)

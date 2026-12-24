@@ -22,6 +22,7 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"desktop/shlex",
 		"desktop/spawn",
 		"lib/atomicfile",
+		"lib/filemagic",
 		"lib/fileuri",
 		"lib/i18n",
 		"lib/inotify",

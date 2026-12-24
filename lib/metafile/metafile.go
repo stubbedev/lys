@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/hexcolor"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
@@ -521,12 +522,7 @@ func escText(s string) string {
 
 // colorRef is a COLORREF (red, green, blue, reserved) as CSS.
 func colorRef(b []byte) string {
-	return "#" + hex2(b[0]) + hex2(b[1]) + hex2(b[2])
-}
-
-func hex2(v byte) string {
-	const digits = "0123456789abcdef"
-	return string([]byte{digits[v>>4], digits[v&15]})
+	return hexcolor.RGB(b[0], b[1], b[2]).String()
 }
 
 // put places an object in the first free slot of the table (WMF) or at

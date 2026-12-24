@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/hexcolor"
 )
 
 // The palette-provider color math runs in float32 (u8<->f32 stimulus
@@ -53,7 +54,7 @@ func lighten(hex string, amount float32) string {
 	h, s, l := rgbToHSL(u8ToF32(r), u8ToF32(g), u8ToF32(b))
 	l = clampUnit(l + amount)
 	rf, gf, bf := hslToRGB(h, s, l)
-	return "#" + hex2(f32ToU8(rf)) + hex2(f32ToU8(gf)) + hex2(f32ToU8(bf))
+	return hexcolor.RGB(f32ToU8(rf), f32ToU8(gf), f32ToU8(bf)).String()
 }
 
 // parseChannels reads the first three byte pairs after the leading '#'s
@@ -82,11 +83,6 @@ func parseByteRadix16(s string) uint8 {
 		return 0
 	}
 	return uint8(v)
-}
-
-func hex2(v uint8) string {
-	const digits = "0123456789abcdef"
-	return string([]byte{digits[v>>4], digits[v&0xF]})
 }
 
 // c23 is 2^23 as f32 bits: the palette crate's rounding constant.

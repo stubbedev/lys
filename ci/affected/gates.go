@@ -5,6 +5,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/stubbedev/lys/ci/internal/manifest"
 )
 
 type unitScope string
@@ -53,7 +55,7 @@ func (cfg Config) gateUnits(specs []Target, r Runner) ([]gateUnit, error) {
 	for _, spec := range specs {
 		c, ok := cfg.Components[spec.Component]
 		if !ok {
-			return nil, fmt.Errorf("%s is no component of ci/components.json", spec.Component)
+			return nil, fmt.Errorf("%s is no component of %s", spec.Component, manifest.File)
 		}
 		n := 0
 		for _, s := range cfg.suites(c, r) {

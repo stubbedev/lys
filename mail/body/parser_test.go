@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/buildtest"
+	"github.com/stubbedev/lys/lib/posixsh"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -189,7 +190,7 @@ func TestTheHelperDiesPastItsMemory(t *testing.T) {
 }
 
 func TestNewParserRunsOnlyTheHelper(t *testing.T) {
-	for _, path := range []string{"", "lys-mail-body", "/bin/sh", filepath.Join(t.TempDir(), Program)} {
+	for _, path := range []string{"", "lys-mail-body", posixsh.Path, filepath.Join(t.TempDir(), Program)} {
 		if _, err := NewParser(path, DefaultMemory, time.Second); err == nil {
 			t.Errorf("%s was accepted", path)
 		}

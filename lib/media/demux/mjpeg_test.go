@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/internal/matroska"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
 )
@@ -14,7 +15,7 @@ import (
 func TestReadsMotionJPEG(t *testing.T) {
 	frames := [][]byte{[]byte("\xff\xd8one\xff\xd9"), []byte("\xff\xd8two\xff\xd9")}
 	v := demuxtest.Video{Width: 32, Height: 16, Frames: frames, Duration: 1, Timescale: 25}
-	files := map[string][]byte{"V_MJPEG": demuxtest.MotionJPEGMKV(v)}
+	files := map[string][]byte{matroska.CodecMJPEG: demuxtest.MotionJPEGMKV(v)}
 	for _, tag := range []string{"jpeg", "mjpa", "AVDJ", "dmb1"} {
 		v.Codec = tag
 		files[tag] = demuxtest.MOV(v)

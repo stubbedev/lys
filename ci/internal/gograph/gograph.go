@@ -39,3 +39,16 @@ func Parse(path string, data []byte) (Graph, error) {
 func SkippedDir(name string) bool {
 	return name == "testdata" || name == "vendor" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
 }
+
+// Subtree is the directory of a package pattern, and whether the pattern
+// matches the packages below it too, as those the go tool takes that end in
+// /... do.
+func Subtree(pattern string) (dir string, recursive bool) {
+	return strings.CutSuffix(pattern, "/...")
+}
+
+// Matches is whether pattern matches the package in the directory dir.
+func Matches(pattern, dir string) bool {
+	tree, recursive := Subtree(pattern)
+	return dir == tree || recursive && strings.HasPrefix(dir, tree+"/")
+}

@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/posixsh"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -141,7 +142,7 @@ func TestOnlyLysDocthumbIsRun(t *testing.T) {
 	if h, err := newDocHelper(fake); err != nil || h.path != fake {
 		t.Errorf("an installed helper = %+v, %v, want it run from %s", h, err, fake)
 	}
-	for _, path := range []string{"/bin/sh", exe, dochelper.Program, filepath.Join(".", dochelper.Program), filepath.Join(filepath.Dir(fake), "evince-thumbnailer")} {
+	for _, path := range []string{posixsh.Path, exe, dochelper.Program, filepath.Join(".", dochelper.Program), filepath.Join(filepath.Dir(fake), "evince-thumbnailer")} {
 		doc := document(t, "paper.pdf")
 		th := New(configIn(t.TempDir()).helper(path))
 		logtest.Capture(t)

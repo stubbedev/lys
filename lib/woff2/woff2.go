@@ -15,6 +15,8 @@ import (
 	"slices"
 
 	"github.com/andybalholm/brotli"
+
+	"github.com/stubbedev/lys/lib/filemagic"
 )
 
 // MaxBytes is the largest font Decode rebuilds.
@@ -32,7 +34,6 @@ const Signature = "wOF2"
 
 const (
 	headerSize      = 48
-	collectionFlav  = "ttcf"
 	arbitraryTag    = 63
 	headAdjustment  = 8
 	checksumMagic   = 0xb1b0afba
@@ -69,7 +70,7 @@ func Decode(data []byte) ([]byte, error) {
 	if len(data) < headerSize || string(data[:4]) != Signature {
 		return nil, fmt.Errorf("%w: no WOFF2 signature", ErrMalformed)
 	}
-	if string(data[4:8]) == collectionFlav {
+	if string(data[4:8]) == filemagic.FontCollection {
 		return nil, fmt.Errorf("%w: a font collection", ErrUnsupported)
 	}
 	flavor := data[4:8]

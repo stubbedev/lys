@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/internal/matroska"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
 	"github.com/stubbedev/lys/lib/media/prores"
@@ -74,7 +75,7 @@ func TestReadsProResInMatroska(t *testing.T) {
 		v := demuxtest.Video{Codec: "apcn", Width: 64, Height: 32, Frames: frames, Duration: 1, Timescale: 25}
 		f := open(t, demuxtest.ProResMKV(v, keep), "clip.mkv")
 		tr := f.Tracks()
-		if len(tr) != 1 || tr[0].Kind != demux.Video || tr[0].Codec != demux.ProRes || tr[0].CodecName != "V_PRORES" || string(tr[0].Config) != "apcn" || tr[0].Width != 64 || tr[0].Height != 32 {
+		if len(tr) != 1 || tr[0].Kind != demux.Video || tr[0].Codec != demux.ProRes || tr[0].CodecName != matroska.CodecProRes || string(tr[0].Config) != "apcn" || tr[0].Width != 64 || tr[0].Height != 32 {
 			t.Fatalf("header kept %v: tracks %+v", keep, tr)
 		}
 		got := packets(t, f)

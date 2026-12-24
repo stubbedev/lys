@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/posixsh"
 	"github.com/stubbedev/lys/lib/threadprio/internal/sched"
 	"github.com/stubbedev/lys/lib/threadprio/threadpriotest"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -339,7 +340,7 @@ func countSwitchChanges(clock int32, status string, checks int) watchedSwitches 
 }
 
 func TestACPUWatchSeesAProcessThatNeverBlocks(t *testing.T) {
-	spin := exec.Command("/bin/sh", "-c", "while :; do :; done")
+	spin := exec.Command(posixsh.Path, "-c", "while :; do :; done")
 	if err := spin.Start(); err != nil {
 		t.Fatal(err)
 	}

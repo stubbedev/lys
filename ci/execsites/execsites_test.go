@@ -7,6 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/stubbedev/lys/ci/internal/manifest"
 	"github.com/stubbedev/lys/lib/kernfs"
 )
 
@@ -64,7 +65,7 @@ in {
 `,
 		"app/units/app.service":              "[Service]\nExecStart=@lys_app@ serve\nExecStartPost=-/usr/bin/logger started\nExecReload=\n",
 		"app/units/testdata/ignored.service": "[Service]\nExecStart=/usr/bin/ignored\n",
-		"ci/components.json":                 `{"components": {"repository": {"go-packages": "nix/go-packages.json"}, "app": {}}}`,
+		manifest.File:                        `{"components": {"repository": {"go-packages": "nix/go-packages.json"}, "app": {}}}`,
 		"nix/go-packages.json": `{
   "app/cmd/lys-app": {"imports": ["app/internal/run", "app/internal/names"]},
   "app/cmd/dev": {"imports": ["app/internal/devonly"]},
@@ -332,7 +333,7 @@ func TestAnUnlistedSubPackageFails(t *testing.T) {
 
 func TestTheGoPackageGraphIsTheOneTheComponentsName(t *testing.T) {
 	files := fixture()
-	files["ci/components.json"] = `{"components": {"repository": {"go-packages": "nix/graph.json"}}}`
+	files[manifest.File] = `{"components": {"repository": {"go-packages": "nix/graph.json"}}}`
 	files["nix/graph.json"] = files["nix/go-packages.json"]
 	delete(files, "nix/go-packages.json")
 	mustScanFixture(t, files)
@@ -340,7 +341,7 @@ func TestTheGoPackageGraphIsTheOneTheComponentsName(t *testing.T) {
 		`{"components": {"app": {}}}`,
 		`{"components": {"repository": {"go-packages": "nix/graph.json"}, "app": {"go-packages": "nix/other.json"}}}`,
 	} {
-		files["ci/components.json"] = components
+		files[manifest.File] = components
 		if _, err := scanFixture(t, files); err == nil || !strings.Contains(err.Error(), "want one") {
 			t.Errorf("components %s: scan error = %v, want one graph asked for", components, err)
 		}

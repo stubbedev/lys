@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/posixsh"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/internal/dm"
 )
@@ -34,7 +35,7 @@ func TestUpgradeSaysWhenNoDaemonListens(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(short) })
 	runtime := filepath.Join(short, "no-daemon")
-	code, out := runSelf(t, "upgrade", "--", "--runtime-dir", runtime, "--", "--", "/bin/sh")
+	code, out := runSelf(t, "upgrade", "--", "--runtime-dir", runtime, "--", "--", posixsh.Path)
 	if code != 1 || !strings.Contains(out, dmsocket.ErrNoDaemon.Error()) || !strings.Contains(out, runtime) {
 		t.Errorf("exit %d: %s", code, out)
 	}
@@ -50,8 +51,8 @@ func TestUpgradeRefusesDaemonArgumentsThatWouldNotRun(t *testing.T) {
 
 func TestDaemonResumeWithoutAStateChangesNothing(t *testing.T) {
 	for _, args := range [][]string{
-		{dm.ResumeMode, "--" + dm.ResumeCheckFlag, "--" + dm.ResumeStateFlag, "9", "--", "--", "--", "/bin/sh"},
-		{dm.ResumeMode, "--" + dm.ResumeStateFlag, "9", "--", "--", "--", "/bin/sh"},
+		{dm.ResumeMode, "--" + dm.ResumeCheckFlag, "--" + dm.ResumeStateFlag, "9", "--", "--", "--", posixsh.Path},
+		{dm.ResumeMode, "--" + dm.ResumeStateFlag, "9", "--", "--", "--", posixsh.Path},
 	} {
 		code, out := runSelf(t, args...)
 		if code != 1 || !strings.Contains(out, "handed-over state") {

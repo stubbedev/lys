@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/posixsh"
 	"github.com/stubbedev/lys/settings/internal/pwfiles"
 )
 
@@ -59,11 +60,9 @@ const (
 )
 
 // The defaults where the files say nothing: shadow-utils' compiled
-// ones, the shell an empty passwd field means (passwd(5)), and the
-// mail spool of paths.h.
+// ones and the mail spool of paths.h.
 const (
 	defaultHomeBase = "/home"
-	defaultShell    = "/bin/sh"
 	defaultUmask    = 0o022
 	defaultMailDir  = "/var/mail"
 	defaultSubCount = 65536
@@ -189,7 +188,7 @@ func parseDefaults(loginDefs, useradd, nsswitch string) (defaults, error) {
 		userGroups: enabled(defs, "USERGROUPS_ENAB"),
 		group:      ua["GROUP"],
 		homeBase:   defaultHomeBase,
-		shell:      defaultShell,
+		shell:      posixsh.Path,
 	}
 	if v := ua["HOME"]; v != "" {
 		d.homeBase = v

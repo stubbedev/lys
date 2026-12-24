@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/stubbedev/lys/lib/media/internal/riffwave"
 	"github.com/stubbedev/lys/lib/media/lpcm"
 )
 
@@ -23,7 +24,6 @@ const (
 	waveFormatFloat  = 0x0003
 	waveFormatALaw   = 0x0006
 	waveFormatULaw   = 0x0007
-	waveExtensible   = 0xfffe
 	waveFmtSize      = 16
 	waveExtFmtSize   = 40
 	waveChannelsAt   = 20
@@ -31,10 +31,6 @@ const (
 	waveUnknownSize  = math.MaxUint32
 	waveInfoListType = "INFO"
 )
-
-// waveSubFormatTail is the GUID of a WAVE_FORMAT_EXTENSIBLE sub-format
-// past the format tag its first two bytes hold.
-const waveSubFormatTail = "\x00\x00\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x71"
 
 // waveInfoTags are the LIST INFO chunks naming each tag.
 var waveInfoTags = [...]struct {
@@ -100,11 +96,11 @@ func parseWaveFormat(b []byte) (waveFormat, error) {
 		rate:       int(binary.LittleEndian.Uint32(b[4:])),
 		blockAlign: int(binary.LittleEndian.Uint16(b[12:])),
 	}
-	if w.tag != waveExtensible || len(b) < waveExtFmtSize {
+	if w.tag != riffwave.Extensible || len(b) < waveExtFmtSize {
 		return w, nil
 	}
 	w.speakers = Speakers(binary.LittleEndian.Uint32(b[waveChannelsAt:]))
-	if string(b[waveSubFormatAt+2:waveSubFormatAt+16]) == waveSubFormatTail {
+	if string(b[waveSubFormatAt+2:waveSubFormatAt+16]) == riffwave.SubFormatTail {
 		w.tag = binary.LittleEndian.Uint16(b[waveSubFormatAt:])
 	}
 	return w, nil

@@ -8,9 +8,9 @@ import (
 	"maps"
 	"slices"
 	"strings"
-)
 
-const componentsFile = "ci/components.json"
+	"github.com/stubbedev/lys/ci/internal/manifest"
+)
 
 // unsureArea is the dropdown's last option, for an issue its author cannot
 // place: it names no area and the labeler adds no label for it.
@@ -22,7 +22,7 @@ const maxLabelDescription = 100
 
 // area is one entry of the issue forms' area dropdown: the title the forms
 // show, the label the labeler adds for it, and the components of
-// componentsFile its issues are about.
+// manifest.File its issues are about.
 type area struct {
 	Title      string   `json:"title"`
 	Label      string   `json:"label"`
@@ -38,20 +38,20 @@ type source struct {
 	IssueAreas []area               `json:"issue-areas"`
 }
 
-// loadAreas reads the issue areas of componentsFile, refusing a list that
+// loadAreas reads the issue areas of manifest.File, refusing a list that
 // leaves a component with gates out, places one in two areas, names one
 // that does not exist, or repeats a title or a label.
 func loadAreas(tree fs.FS) ([]area, error) {
-	data, err := fs.ReadFile(tree, componentsFile)
+	data, err := manifest.Read(tree)
 	if err != nil {
-		return nil, fmt.Errorf("read the components: %w", err)
+		return nil, err
 	}
 	var src source
 	if err := json.Unmarshal(data, &src); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", componentsFile, err)
+		return nil, fmt.Errorf("parse %s: %w", manifest.File, err)
 	}
 	if err := validate(src); err != nil {
-		return nil, fmt.Errorf("%s: %w", componentsFile, err)
+		return nil, fmt.Errorf("%s: %w", manifest.File, err)
 	}
 	return src.IssueAreas, nil
 }

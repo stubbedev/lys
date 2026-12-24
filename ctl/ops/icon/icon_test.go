@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -220,10 +221,10 @@ func connections(t *testing.T) *dial.Connections {
 
 func TestOpenGivesTheDirectoryToTheFileManager(t *testing.T) {
 	desktop := openertest.New(t)
-	if got := clitest.Run(Noun(connections(t)), "icon", "open"); got.Status != 1 || !strings.Contains(got.Err, "inode/directory") {
+	if got := clitest.Run(Noun(connections(t)), "icon", "open"); got.Status != 1 || !strings.Contains(got.Err, mediatype.Directory) {
 		t.Errorf("without a file manager: got %+v", got)
 	}
-	manager := desktop.Handler(t, "files", "inode/directory")
+	manager := desktop.Handler(t, "files", mediatype.Directory)
 	base := filepath.Join(desktop.Root, "data", identity.Name, "icons")
 	if got := clitest.Run(Noun(connections(t)), "icon", "open"); got != (clitest.Outcome{Out: base + "\topened\n"}) {
 		t.Errorf("got %+v", got)

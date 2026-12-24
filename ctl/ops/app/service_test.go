@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -47,7 +48,7 @@ func servePortal(t *testing.T) portal {
 func TestTheAppsOfADesktop(t *testing.T) {
 	desktop := openertest.New(t)
 	desktop.Write(t, "data/mime/globs2", "50:image/png:*.png\n")
-	viewer := desktop.Handler(t, "viewer", "image/png")
+	viewer := desktop.Handler(t, "viewer", mediatype.PNG)
 	browser := desktop.Handler(t, "browser", "image/png;x-scheme-handler/https")
 	desktop.Write(t, "data/applications/tool.desktop", "[Desktop Entry]\nType=Application\nName=viewer\nNoDisplay=true\nExec=tool\nActions=again;\n[Desktop Action again]\nName=Again\nExec=browser again\n")
 	desktop.Tool(t, "tool")
@@ -83,12 +84,12 @@ func TestTheAppsOfADesktop(t *testing.T) {
 
 	run(clitest.Outcome{Out: "browser\tbrowser\n"}, "default", "https:")
 	run(clitest.Outcome{Out: "viewer\tviewer\n"}, "default", ".png", "viewer")
-	if got, want := <-portal.told, []string{"image/png", "viewer"}; !reflect.DeepEqual(got, want) {
+	if got, want := <-portal.told, []string{mediatype.PNG, "viewer"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("the portal was told %q, want %q", got, want)
 	}
-	run(clitest.Outcome{Out: "*\tviewer\tviewer\t\n-\tbrowser\tbrowser\t\n"}, "openers", "image/png")
+	run(clitest.Outcome{Out: "*\tviewer\tviewer\t\n-\tbrowser\tbrowser\t\n"}, "openers", mediatype.PNG)
 	run(clitest.Outcome{Out: "browser\tbrowser\n"}, "reset-default", ".png")
-	if list, err := os.ReadFile(filepath.Join(desktop.Root, "config", "mimeapps.list")); err != nil || strings.Contains(string(list), "image/png") {
+	if list, err := os.ReadFile(filepath.Join(desktop.Root, "config", "mimeapps.list")); err != nil || strings.Contains(string(list), mediatype.PNG) {
 		t.Errorf("the choice is still kept: %q, %v", list, err)
 	}
 

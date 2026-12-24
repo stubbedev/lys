@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/clipboardipc"
@@ -32,8 +33,8 @@ const bigID = "2"
 func newHistory() *history {
 	h := &history{}
 	h.entries.Store([]clipboardipc.Entry{
-		{ID: "3", Mime: "text/plain", Kind: clipboardipc.Text, Size: 2, Preview: "hi"},
-		{ID: bigID, Mime: "image/png", Kind: clipboardipc.Image, Size: 1 << 20},
+		{ID: "3", Mime: mediatype.Text, Kind: clipboardipc.Text, Size: 2, Preview: "hi"},
+		{ID: bigID, Mime: mediatype.PNG, Kind: clipboardipc.Image, Size: 1 << 20},
 	})
 	return h
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/stubbedev/lys/lib/hexcolor"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
@@ -114,7 +115,7 @@ func f32(b []byte) float64 { return float64(math.Float32frombits(le32(b))) }
 // argb is an EMF+ ARGB colour (blue, green, red, alpha) as CSS and its
 // opacity.
 func argb(b []byte) (string, float64) {
-	return "#" + hex2(b[2]) + hex2(b[1]) + hex2(b[0]), float64(float64(b[3]) / 255)
+	return hexcolor.RGB(b[2], b[1], b[0]).String(), float64(float64(b[3]) / 255)
 }
 
 // plusComment plays the EMF+ records of an EMF comment.

@@ -17,6 +17,7 @@ import (
 
 	"github.com/kettek/apng"
 
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/intconv"
 )
 
@@ -46,7 +47,7 @@ type apngFrame struct {
 // the first frame's control, or none when the default image is no
 // frame; after it every control starts a frame.
 func scanAPNG(s *fileScanner) (*apngFile, error) {
-	if err := s.skip(len(PNGMagic)); err != nil {
+	if err := s.skip(len(filemagic.PNG)); err != nil {
 		return nil, err
 	}
 	f := &apngFile{}
@@ -82,7 +83,7 @@ func scanAPNG(s *fileScanner) (*apngFile, error) {
 			}
 			size = 0
 		}
-		if (kind == "IHDR") != (start == len(PNGMagic)) {
+		if (kind == "IHDR") != (start == len(filemagic.PNG)) {
 			return nil, fmt.Errorf("%w: apng: a chunk %q at %d", ErrNotAnimation, kind, start)
 		}
 		switch kind {
@@ -244,7 +245,7 @@ func (f *apngFile) lead(data []byte) ([]byte, error) {
 	header := f.header
 	binary.BigEndian.PutUint32(header[:], 1)
 	binary.BigEndian.PutUint32(header[4:], 1)
-	b := appendChunk([]byte(PNGMagic), "IHDR", header[:])
+	b := appendChunk([]byte(filemagic.PNG), "IHDR", header[:])
 	for _, t := range f.tables {
 		b = append(b, data[t[0]:t[1]]...)
 	}

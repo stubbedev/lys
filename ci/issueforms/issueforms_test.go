@@ -12,6 +12,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/stubbedev/lys/ci/internal/manifest"
 	"github.com/stubbedev/lys/lib/srcroot"
 )
 
@@ -223,9 +224,9 @@ func TestATitleOfAsManyCharactersAsALabelDescriptionTakesIsValid(t *testing.T) {
 }
 
 func TestComponentsJSONThatIsNoJSONIsRefused(t *testing.T) {
-	_, err := loadAreas(fstest.MapFS{componentsFile: &fstest.MapFile{Data: []byte("{")}})
-	if err == nil || !strings.Contains(err.Error(), "parse "+componentsFile) {
-		t.Errorf("loadAreas: %v, want a parse error naming %s", err, componentsFile)
+	_, err := loadAreas(fstest.MapFS{manifest.File: &fstest.MapFile{Data: []byte("{")}})
+	if err == nil || !strings.Contains(err.Error(), "parse "+manifest.File) {
+		t.Errorf("loadAreas: %v, want a parse error naming %s", err, manifest.File)
 	}
 }
 
@@ -276,8 +277,8 @@ func TestThePullRequestLabelerMustGiveExactlyTheAreasLabels(t *testing.T) {
 	tree := prLabelerTree("component:shell", "component:lib", "component:desktop", "ci")
 	err := checkPRLabeler(tree, validSource().IssueAreas)
 	for _, want := range []string{
-		prLabeler + " gives pull requests component:desktop, which no issue area of " + componentsFile + " has",
-		prLabeler + " gives no pull request component:docs, the label of an issue area of " + componentsFile,
+		prLabeler + " gives pull requests component:desktop, which no issue area of " + manifest.File + " has",
+		prLabeler + " gives no pull request component:docs, the label of an issue area of " + manifest.File,
 	} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("checkPRLabeler: %v, want %q", err, want)

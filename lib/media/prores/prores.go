@@ -23,6 +23,8 @@ import (
 	"runtime"
 	"slices"
 	"sync"
+
+	"github.com/stubbedev/lys/lib/media/internal/proresframe"
 )
 
 // ErrInvalidFrame is a frame that breaks the format; Decode's errors
@@ -37,8 +39,6 @@ const (
 )
 
 const (
-	containerHeader = 8
-	containerID     = "icpf"
 	frameHeaderSize = 20
 	matrixSize      = 64
 	maxVersion      = 1
@@ -156,15 +156,15 @@ func (d *Decoder) Decode(packet []byte) (*Frame, error) {
 }
 
 func (d *Decoder) decode(packet []byte) error {
-	if len(packet) < containerHeader+frameHeaderSize {
+	if len(packet) < proresframe.HeaderSize+frameHeaderSize {
 		return invalid("shorter than its headers")
 	}
 	size := binary.BigEndian.Uint32(packet)
-	if int64(size) > int64(len(packet)) || string(packet[4:8]) != containerID {
+	if int64(size) > int64(len(packet)) || string(packet[4:8]) != proresframe.ID {
 		return invalid("a container header of %d bytes and %q", size, packet[4:8])
 	}
 	packet = packet[:size]
-	b := packet[containerHeader:]
+	b := packet[proresframe.HeaderSize:]
 	h, hdr, err := parseHeader(b)
 	if err != nil {
 		return err

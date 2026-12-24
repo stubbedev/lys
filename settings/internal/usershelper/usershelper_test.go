@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/polkit"
 	"github.com/stubbedev/lys/lib/polkit/polkittest"
+	"github.com/stubbedev/lys/lib/posixsh"
 	"github.com/stubbedev/lys/lib/sockdir"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
@@ -467,7 +468,7 @@ func TestTheDefaultsAreWhatLoginDefsAndUseraddSay(t *testing.T) {
 	if d != want {
 		t.Errorf("%+v, want %+v", d, want)
 	}
-	if d, err := parseDefaults("", "", ""); err != nil || d.homeBase != "/home" || d.shell != "/bin/sh" || d.homeMode != 0o755 || d.userGroups || d.mailDir != "/var/mail" || d.subIDModule != "" ||
+	if d, err := parseDefaults("", "", ""); err != nil || d.homeBase != "/home" || d.shell != posixsh.Path || d.homeMode != 0o755 || d.userGroups || d.mailDir != "/var/mail" || d.subIDModule != "" ||
 		d.subIDs != [2]subIDRule{{ids: pwfiles.Range{Min: 100000, Max: 600100000}, count: 65536}, {ids: pwfiles.Range{Min: 100000, Max: 600100000}, count: 65536}} {
 		t.Errorf("no files: %+v, %v", d, err)
 	}

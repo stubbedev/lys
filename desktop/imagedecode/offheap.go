@@ -19,7 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/third_party/jpeg"
 	"github.com/stubbedev/lys/desktop/third_party/png"
 	"github.com/stubbedev/lys/lib/exif"
-	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/filemagic"
 )
 
 // Decoded is a decoded image whose pixels may live off the Go heap:
@@ -67,12 +67,9 @@ type offHeapCodec struct {
 }
 
 var (
-	jpegCodec = offHeapCodec{jpegMagic, stdjpeg.DecodeConfig, jpeg.DecodeScaled, jpeg.MaxShift}
-	pngCodec  = offHeapCodec{render.PNGMagic, stdpng.DecodeConfig, png.DecodeScaled, png.MaxShift}
+	jpegCodec = offHeapCodec{filemagic.JPEG, stdjpeg.DecodeConfig, jpeg.DecodeScaled, jpeg.MaxShift}
+	pngCodec  = offHeapCodec{filemagic.PNG, stdpng.DecodeConfig, png.DecodeScaled, png.MaxShift}
 )
-
-// jpegMagic is the JPEG start-of-image marker.
-const jpegMagic = "\xff\xd8"
 
 // offHeapCodecOf is the codec of the picture whose first bytes are head;
 // false for a format that decodes onto the Go heap.
@@ -145,7 +142,7 @@ func OpenOffHeapOriented(mem *memory.Shared, path string) (Decoded, error) {
 // decodeOffHeap is OpenOffHeap's decode of the picture s reads of the
 // file f, opened from path.
 func decodeOffHeap(mem *memory.Shared, s *stream, f *os.File, path string) (Decoded, error) {
-	var head [len(render.PNGMagic)]byte
+	var head [len(filemagic.PNG)]byte
 	n, _ := s.ReadAt(head[:], 0)
 	if codec, ok := offHeapCodecOf(head[:n]); ok {
 		conv, err := converterBefore(s, path)
@@ -209,6 +206,6 @@ func orient(mem *memory.Shared, src image.Image, o exif.Orientation) (Decoded, e
 
 // isJPEG reports whether br starts with the JPEG start-of-image marker.
 func isJPEG(br *bufio.Reader) bool {
-	magic, err := br.Peek(len(jpegMagic))
-	return err == nil && string(magic) == jpegMagic
+	magic, err := br.Peek(len(filemagic.JPEG))
+	return err == nil && string(magic) == filemagic.JPEG
 }

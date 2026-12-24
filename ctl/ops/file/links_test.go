@@ -34,6 +34,7 @@ func TestLinksOnlyItsClients(t *testing.T) {
 		"desktop/vfs/smbfs",
 		"lib/atomicfile",
 		"lib/dirent",
+		"lib/filemagic",
 		"lib/fileuri",
 		"lib/i18n",
 		"lib/inotify",

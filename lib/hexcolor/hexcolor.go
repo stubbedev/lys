@@ -12,6 +12,9 @@ type RGBA [4]uint8
 
 const opaque = 0xff
 
+// RGB is an opaque color.
+func RGB(r, g, b uint8) RGBA { return RGBA{r, g, b, opaque} }
+
 // Parse reads a color written in hexadecimal after a #; ok is false for
 // any other text.
 func Parse(s string) (RGBA, bool) {

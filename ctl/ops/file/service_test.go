@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs/sftpfs/sftptest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/sshagent"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -242,7 +243,7 @@ func TestOpen(t *testing.T) {
 	c := newComputer(t)
 	desktop := openertest.New(t)
 	desktop.Write(t, "data/mime/globs2", "50:image/png:*.png\n")
-	viewer, browser := desktop.Handler(t, "viewer", "image/png"), desktop.Handler(t, "browser", "x-scheme-handler/https")
+	viewer, browser := desktop.Handler(t, "viewer", mediatype.PNG), desktop.Handler(t, "browser", "x-scheme-handler/https")
 	picture := c.write("a.png", "")
 	c.want(urischeme.File+picture+"\tviewer\nhttps://example.org\tbrowser\n", "open", picture, "https://example.org")
 	for tool, want := range map[openertest.Tool]string{viewer: urischeme.File + picture, browser: "https://example.org"} {

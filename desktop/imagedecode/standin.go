@@ -12,7 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/third_party/jpeg"
 	"github.com/stubbedev/lys/lib/avif"
-	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/filemagic"
 )
 
 // Scaled is a decode of a picture scaled down, as a stand-in shown
@@ -68,7 +68,7 @@ func OpenAtLeast(ctx context.Context, mem *memory.Shared, path string, side int)
 	defer f.Close()
 	st := newStream(ctxReader{ctx, f}, f)
 	br := bufio.NewReaderSize(st, decodeReadSize)
-	head, _ := br.Peek(len(render.PNGMagic))
+	head, _ := br.Peek(len(filemagic.PNG))
 	if codec, ok := offHeapCodecOf(head); ok {
 		scaled, _, err := codec.decodeScaled(mem, st, br, path, func(size image.Point) (uint, bool) {
 			return atLeastShift(size, side, codec.maxShift), true

@@ -21,6 +21,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/posixsh"
 	"github.com/stubbedev/lys/lib/testhome"
 )
 
@@ -684,7 +685,7 @@ func TestOnlyLysDocthumbIsLocated(t *testing.T) {
 	if got, err := Locate(fake); err != nil || got != fake {
 		t.Errorf("Locate(%s) = %q, %v", fake, got, err)
 	}
-	for _, path := range []string{"/bin/sh", Program, filepath.Join(".", Program), filepath.Join(filepath.Dir(fake), "evince-thumbnailer"), filepath.Join(t.TempDir(), Program)} {
+	for _, path := range []string{posixsh.Path, Program, filepath.Join(".", Program), filepath.Join(filepath.Dir(fake), "evince-thumbnailer"), filepath.Join(t.TempDir(), Program)} {
 		if _, err := Locate(path); err == nil {
 			t.Errorf("Locate(%s) found a helper", path)
 		}

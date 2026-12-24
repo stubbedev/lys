@@ -16,11 +16,10 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/ci/internal/gograph"
+	"github.com/stubbedev/lys/ci/internal/manifest"
 )
 
 const dynamic = "dynamic"
-
-const componentsFile = "ci/components.json"
 
 var processStarts = map[string]map[string]int{
 	"os/exec":               {"Command": 0, "CommandContext": 1, "LookPath": 0},
@@ -49,11 +48,11 @@ type site[K comparable] struct {
 }
 
 // goPackagesPath is the Go package graph the one component of
-// componentsFile that names one names.
+// manifest.File that names one names.
 func goPackagesPath(fsys fs.FS) (string, error) {
-	data, err := fs.ReadFile(fsys, componentsFile)
+	data, err := manifest.Read(fsys)
 	if err != nil {
-		return "", fmt.Errorf("read the components: %w", err)
+		return "", err
 	}
 	var cfg struct {
 		Components map[string]struct {
@@ -61,7 +60,7 @@ func goPackagesPath(fsys fs.FS) (string, error) {
 		} `json:"components"`
 	}
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return "", fmt.Errorf("parse %s: %w", componentsFile, err)
+		return "", fmt.Errorf("parse %s: %w", manifest.File, err)
 	}
 	var paths []string
 	for _, c := range cfg.Components {
@@ -71,7 +70,7 @@ func goPackagesPath(fsys fs.FS) (string, error) {
 	}
 	slices.Sort(paths)
 	if paths = slices.Compact(paths); len(paths) != 1 {
-		return "", fmt.Errorf("%s names %d Go package graphs %q, want one", componentsFile, len(paths), paths)
+		return "", fmt.Errorf("%s names %d Go package graphs %q, want one", manifest.File, len(paths), paths)
 	}
 	return paths[0], nil
 }
@@ -142,8 +141,7 @@ func (t *goTree) mains(patterns []string) ([]string, error) {
 	var mains []string
 	var errs []error
 	for _, pattern := range patterns {
-		prefix, isPattern := strings.CutSuffix(pattern, "/...")
-		if !isPattern {
+		if _, recursive := gograph.Subtree(pattern); !recursive {
 			pkg, err := t.load(pattern)
 			if err != nil {
 				errs = append(errs, err)
@@ -158,7 +156,7 @@ func (t *goTree) mains(patterns []string) ([]string, error) {
 		}
 		var matched []string
 		for dir := range t.graph {
-			if dir == prefix || strings.HasPrefix(dir, prefix+"/") {
+			if gograph.Matches(pattern, dir) {
 				matched = append(matched, dir)
 			}
 		}

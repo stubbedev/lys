@@ -33,3 +33,28 @@ func TestSkippedDirIsWhatTheGoToolIgnores(t *testing.T) {
 		}
 	}
 }
+
+func TestAPatternMatchesItsPackageAndWithDotsThoseBelowIt(t *testing.T) {
+	for _, tc := range []struct {
+		pattern, dir string
+		want         bool
+	}{
+		{"wm/internal/seat", "wm/internal/seat", true},
+		{"wm/internal/seat", "wm/internal/seat/seattest", false},
+		{"wm/internal/seat", "wm/internal", false},
+		{"wm/internal/...", "wm/internal", true},
+		{"wm/internal/...", "wm/internal/seat/seattest", true},
+		{"wm/internal/...", "wm/internals", false},
+		{"wm/internal/...", "wm", false},
+	} {
+		if got := Matches(tc.pattern, tc.dir); got != tc.want {
+			t.Errorf("Matches(%q, %q) = %v, want %v", tc.pattern, tc.dir, got, tc.want)
+		}
+	}
+	if dir, recursive := Subtree("wm/..."); dir != "wm" || !recursive {
+		t.Errorf(`Subtree("wm/...") = %q, %v`, dir, recursive)
+	}
+	if dir, recursive := Subtree("wm"); dir != "wm" || recursive {
+		t.Errorf(`Subtree("wm") = %q, %v`, dir, recursive)
+	}
+}
