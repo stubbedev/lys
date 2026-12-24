@@ -3,7 +3,6 @@ package localcopy
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,13 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/fsd"
 	"golang.org/x/crypto/ssh/knownhosts"
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/sftpfs"
 	"github.com/stubbedev/lys/desktop/vfs/sftpfs/sftptest"
 	"github.com/stubbedev/lys/desktop/vfs/vfstest"
+	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -336,40 +336,99 @@ func TestAFollowedCopyUnderGlobCharactersGoesBack(t *testing.T) {
 	}
 }
 
-func TestAFollowedCopyGoesBackAfterLostEvents(t *testing.T) {
+func TestACopySettlesByWhatItsLastEventSays(t *testing.T) {
+	s := settling{closed: 1, open: 2}
+	of := func(name string, mask uint32) inotify.Event {
+		return inotify.Event{Mask: mask, Name: []byte(name)}
+	}
+	lost := inotify.Event{Watch: inotify.NoDescriptor, Mask: unix.IN_Q_OVERFLOW}
+	for name, c := range map[string]struct {
+		events []inotify.Event
+		wait   time.Duration
+		seen   bool
+	}{
+		"made and not closed":      {[]inotify.Event{of("f", unix.IN_CREATE)}, s.open, true},
+		"made, written and closed": {[]inotify.Event{of("f", unix.IN_CREATE), of("f", unix.IN_MODIFY), of("f", unix.IN_CLOSE_WRITE)}, s.closed, true},
+		"closed and written again": {[]inotify.Event{of("f", unix.IN_CLOSE_WRITE), of("f", unix.IN_MODIFY)}, s.open, true},
+		"another renamed over it":  {[]inotify.Event{of("f.part", unix.IN_CLOSE_WRITE), of("f", unix.IN_MOVED_TO)}, s.closed, true},
+		"another written after it": {[]inotify.Event{of("f", unix.IN_CLOSE_WRITE), of("other", unix.IN_MODIFY)}, s.closed, true},
+		"events lost":              {[]inotify.Event{lost}, s.closed, true},
+		"only another written":     {[]inotify.Event{of("other", unix.IN_CLOSE_WRITE)}, 0, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if wait, seen := s.after(slices.Values(c.events), "f"); wait != c.wait || seen != c.seen {
+				t.Errorf("settles after %d, %v, want %d, %v", wait, seen, c.wait, c.seen)
+			}
+		})
+	}
+}
+
+// A save that pauses with the file open goes once, whole, when the app
+// closes it.
+func TestAPausedSaveGoesOnceClosed(t *testing.T) {
 	mem := vfstest.NewMemFS()
 	mem.MkdirAll("/d")
 	local := filepath.Join(t.TempDir(), "f.txt")
-	var mu sync.Mutex
-	var got []Report
-	reports := func() []Report { mu.Lock(); defer mu.Unlock(); return slices.Clone(got) }
-	ctx, cancel := context.WithCancel(t.Context())
-	f := &Follower{
-		local: local, reach: func() (vfs.FS, string, error) { return mem, "/d/f.txt", nil },
-		report:    func(r Report) { mu.Lock(); got = append(got, r); mu.Unlock() },
-		watchPath: local, overwrite: make(chan struct{}, 1), ctx: ctx, cancel: cancel,
-		want: Absent(), sent: noCopy, attempted: noCopy,
+	reports := make(chan Report, 2)
+	settling := settling{closed: saveSettling.closed, open: time.Hour}
+	f, err := followSettling(local, func() (vfs.FS, string, error) { return mem, "/d/f.txt", nil }, Absent(), func(r Report) { reports <- r }, settling)
+	if err != nil {
+		t.Fatal(err)
 	}
-	errs := make(chan error)
-	f.done.Go(func() { f.loop(nil, errs) })
-	t.Cleanup(func() { cancel(); f.done.Wait() })
+	t.Cleanup(func() { _ = f.Close() })
+	file, err := os.Create(local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(4 * settling.closed)
+	if _, err := file.WriteString("whole"); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if r := waittest.For(t, reports, "the save to report"); r.Outcome != Uploaded {
+		t.Fatalf("the save reported %+v", r)
+	}
+	if got, _ := mem.ReadFile("/d/f.txt"); string(got) != "whole" {
+		t.Errorf("the first upload holds %q", got)
+	}
+}
 
-	write(t, local, "lost")
-	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
-	waittest.Until(t, func() bool { return len(reports()) == 1 }, "the copy to go back after lost events")
-	if r := reports()[0]; r.Outcome != Uploaded {
-		t.Fatalf("lost events reported %+v", r)
+func TestASaveToAFileKeptOpenGoes(t *testing.T) {
+	mem := vfstest.NewMemFS()
+	mem.MkdirAll("/d")
+	local := filepath.Join(t.TempDir(), "f.txt")
+	reports := make(chan Report, 2)
+	f, err := followSettling(local, func() (vfs.FS, string, error) { return mem, "/d/f.txt", nil }, Absent(), func(r Report) { reports <- r }, settling{closed: time.Hour, open: time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if data, _ := mem.ReadFile("/d/f.txt"); string(data) != "lost" {
-		t.Errorf("the server holds %q after lost events", data)
+	t.Cleanup(func() { _ = f.Close() })
+	file, err := os.Create(local)
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer func() { _ = file.Close() }()
+	if _, err := file.WriteString("kept open"); err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool { got, _ := mem.ReadFile("/d/f.txt"); return string(got) == "kept open" }, "the save to reach the server")
+}
 
-	write(t, local, "not sent")
-	errs <- errors.New("watch broke")
-	cancel()
-	f.done.Wait()
-	if r := reports(); len(r) != 1 {
-		t.Errorf("a watch error that lost no events reported %+v", r)
+func TestAWatchThatBreaksIsReported(t *testing.T) {
+	local := filepath.Join(t.TempDir(), "f.txt")
+	reports := make(chan Report, 1)
+	f, err := Follow(local, nil, Absent(), func(r Report) { reports <- r })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	if err := f.w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if r := waittest.For(t, reports, "the broken watch to report"); r.Outcome != Failed || !strings.Contains(r.Err.Error(), local) {
+		t.Errorf("a broken watch reported %+v", r)
 	}
 }
 

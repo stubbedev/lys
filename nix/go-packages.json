@@ -5731,7 +5731,8 @@
   },
   "desktop/vfs/localcopy": {
     "imports": [
-      "desktop/vfs"
+      "desktop/vfs",
+      "lib/inotify"
     ],
     "external": [
       "context",
@@ -5740,9 +5741,10 @@
       "encoding/hex",
       "errors",
       "fmt",
-      "github.com/stubbedev/fsd",
+      "golang.org/x/sys/unix",
       "io",
       "io/fs",
+      "iter",
       "log",
       "os",
       "path",
