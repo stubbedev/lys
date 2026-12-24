@@ -45,9 +45,7 @@ func BenchmarkReflowToANewWidth(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		i++
-		if err := d.Fit(Viewport{Width: widths[i%2], DPR: 2}); err != nil {
-			b.Fatal(err)
-		}
+		refit(b, d, Viewport{Width: widths[i%2], DPR: 2})
 	}
 }
 
@@ -106,12 +104,12 @@ func BenchmarkRepaintADraggedSelection(b *testing.B) {
 func BenchmarkDrawShownTiles(b *testing.B) {
 	d := preparedNewsletter(b)
 	draw := func(image.Image, image.Point) {}
-	if err := d.Draw(image.Rect(0, 0, d.deviceWidth(), 1500), draw); err != nil {
+	if err := d.Draw(image.Rect(0, 0, d.DeviceWidth(), 1500), draw); err != nil {
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := d.Draw(image.Rect(0, 0, d.deviceWidth(), 1500), draw); err != nil {
+		if err := d.Draw(image.Rect(0, 0, d.DeviceWidth(), 1500), draw); err != nil {
 			b.Fatal(err)
 		}
 	}

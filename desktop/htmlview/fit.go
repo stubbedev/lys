@@ -69,27 +69,26 @@ func (l *layout) fit(ctx context.Context, at Viewport) error {
 		return err
 	}
 	l.at = at
-	for laid, again := l.spans[l.state()].zoomed(at), true; again; {
+	for laid, again := l.spans[l.state(at)].zoomed(at), true; again; {
 		if err := l.lay(ctx, laid); err != nil {
 			return err
 		}
 		laid, again = l.settle()
 	}
-	l.page.ReleaseWorkspace()
 	return l.measure()
 }
 
-// state names what the width the content needs depends on: what the
-// document's styles read of the viewport, and which pictures are fitted.
-func (l *layout) state() string {
-	return fmt.Sprint(l.page.ViewportState(l.at.Width, l.at.tileCSS()), " ", len(l.wide()))
+// state names what the width the content needs at a viewport depends on: what
+// the document's styles read of it, and which pictures are fitted.
+func (l *layout) state(at Viewport) string {
+	return fmt.Sprint(l.page.ViewportState(at.Width, at.tileCSS()), " ", len(l.wide(at)))
 }
 
-// wide are the pictures too wide for the viewport.
-func (l *layout) wide() []photo {
+// wide are the pictures too wide for the viewport at.
+func (l *layout) wide(at Viewport) []photo {
 	var wide []photo
 	for _, p := range l.photos {
-		if l.at.overflown(p.need) {
+		if at.overflown(p.need) {
 			wide = append(wide, p)
 		}
 	}
@@ -99,7 +98,7 @@ func (l *layout) wide() []photo {
 // settle is the viewport the document just laid out is to be laid out at
 // again, if any.
 func (l *layout) settle() (Viewport, bool) {
-	key := l.state()
+	key := l.state(l.at)
 	if _, known := l.spans[key]; known {
 		return l.laid, false
 	}
@@ -206,7 +205,7 @@ func (l *layout) fitPhotos(laid Viewport) (bool, error) {
 		return false, nil
 	}
 	var fitting []onehtml.Edit
-	for _, p := range l.wide() {
+	for _, p := range l.wide(l.at) {
 		fitting = append(fitting, p.fit(l.colours.doc.NodeAt(p.element), laid.Width)...)
 	}
 	fitted, _, err := l.colours.doc.Apply(fitting...)

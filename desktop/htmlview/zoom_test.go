@@ -48,9 +48,7 @@ func TestContentThatFitsOrIsClippedByItsOwnBoxIsNotZoomed(t *testing.T) {
 
 func TestAZoomedDocumentFitsAgainWhenTheViewWidens(t *testing.T) {
 	d := prepare(t, wideDoc, nil, Viewport{Width: 200, DPR: 1})
-	if err := d.Fit(Viewport{Width: 500, DPR: 1}); err != nil {
-		t.Fatal(err)
-	}
+	refit(t, d, Viewport{Width: 500, DPR: 1})
 	if got := d.Height(); got != 80 {
 		t.Errorf("widened past its content the document is %v tall, want 80", got)
 	}

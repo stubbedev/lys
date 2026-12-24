@@ -42,6 +42,11 @@ func prepare(t *testing.T, html string, resources map[string][]byte, at Viewport
 	if err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
+	t.Cleanup(func() {
+		if err := d.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	return d
 }
 
@@ -58,7 +63,7 @@ func pixel(t *testing.T, d *Document, x, y int) color.RGBA {
 
 func settle(t *testing.T, d *Document, from, to int) {
 	t.Helper()
-	if err := d.Settle(context.Background(), image.Rect(0, from, d.deviceWidth(), to)); err != nil {
+	if err := d.Settle(context.Background(), image.Rect(0, from, d.DeviceWidth(), to)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -89,9 +94,7 @@ func TestADocumentIsAsTallAsItsContentAndReflowsNarrower(t *testing.T) {
 	if wide <= 0 {
 		t.Fatalf("height %v", wide)
 	}
-	if err := d.Fit(Viewport{Width: 200, DPR: 1}); err != nil {
-		t.Fatal(err)
-	}
+	refit(t, d, Viewport{Width: 200, DPR: 1})
 	if d.Height() <= wide {
 		t.Errorf("at 200 px the document is %v tall, at 800 px %v: it did not reflow", d.Height(), wide)
 	}

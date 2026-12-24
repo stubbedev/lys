@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/offheap"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/onehtml"
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 	"github.com/stubbedev/lys/lib/third_party/onerender/raster"
@@ -91,9 +92,11 @@ var ErrViewport = errors.New("htmlview: the viewport's width and device pixel ra
 // is the viewport it is shown at, laid the one it is laid out at, width and
 // height how far its content reaches there, and every point and size outside
 // is in at's CSS px.
+//
+// It is laid out for another viewport off that goroutine too (Fit): until
+// Land puts that layout in place it shows as it is.
 type Document struct {
 	*layout
-	passing  []styled
 	list     onerender.DisplayList
 	mem      *memory.Shared
 	tiles    map[place]*tile
@@ -102,8 +105,9 @@ type Document struct {
 	scrolled offset
 	shiftMem memory.Slice[byte]
 	sel      selecting
-	hover    onerender.NodeID
 	pictures *pictures
+	news     *news
+	reflowing
 }
 
 // Prepare parses src and lays it out at the viewport, reading its
@@ -113,44 +117,25 @@ func Prepare(ctx context.Context, src Source, host Host, at Viewport) (*Document
 	if !at.valid() {
 		return nil, fmt.Errorf("%w: %+v", ErrViewport, at)
 	}
-	set, err := host.Fonts.set()
-	if err != nil {
-		return nil, err
-	}
 	doc, err := onehtml.ParseBytes(src.HTML, onehtml.WithEncoding(encoding))
 	if err != nil {
 		return nil, fmt.Errorf("htmlview: parsing the document: %w", err)
 	}
 	pictures := newPictures(host.Memory)
 	source := laidSource{
-		doc: doc, look: src.Look,
-		options: onerender.Options{Fonts: set, Resources: resolver(src.Resources), Pictures: pictures.open, DarkScheme: src.Look.Dark, WordClaim: wordClaim, HostCanvas: true, HostControls: true, NoMotion: true},
+		doc: doc, look: src.Look, fonts: host.Fonts.set, pictures: pictures,
+		options: onerender.Options{Resources: resolver(src.Resources), Pictures: pictures.open, DarkScheme: src.Look.Dark, WordClaim: wordClaim, HostCanvas: true, HostControls: true, NoMotion: true},
 	}
-	d := &Document{layout: &layout{source: source}, mem: host.Memory, tiles: map[place]*tile{}, pictures: pictures}
+	d := &Document{layout: &layout{source: source}, mem: host.Memory, tiles: map[place]*tile{}, pictures: pictures, news: pictures.bench.news, asked: at}
 	if err := d.fit(ctx, at); err != nil {
 		return nil, err
 	}
+	d.page.ReleaseWorkspace()
 	return d, nil
 }
 
-// relayOut lays the page out again where an input restyled it, keeping
-// its interaction state, and measures it.
-func (d *Document) relayOut() error {
-	if err := d.page.LayoutContext(context.Background()); err != nil {
-		return fmt.Errorf("htmlview: laying the document out again: %w", err)
-	}
-	return errors.Join(d.measure(), d.restart())
-}
-
-// anew lays the document out from the start, one that lost pictures.
-func (d *Document) anew() error {
-	anew := &layout{source: d.source, passes: d.passes}
-	if err := anew.fit(context.Background(), d.at); err != nil {
-		return err
-	}
-	d.layout, d.passing, d.hover = anew, nil, onerender.NoNode
-	return d.restart()
-}
+// relayOut lays the page out again where an input restyled it.
+func (d *Document) relayOut() error { return errors.Join(d.restyled(), d.restart()) }
 
 // restart lets go of what was drawn of the document and found in it where it
 // was laid out before.
@@ -187,24 +172,14 @@ func (d *Document) Width() float64 {
 // Height is the document's height in CSS px at its width.
 func (d *Document) Height() float64 { return math.Ceil(d.height * d.zoom()) }
 
+// Paper is the colour the document is drawn on.
+func (d *Document) Paper() render.Color {
+	p := d.colours.paper
+	return render.RGBA(p.R, p.G, p.B, 0xff)
+}
+
 // Viewport is what the document is laid out at.
 func (d *Document) Viewport() Viewport { return d.at }
-
-// Fit lays the document out again at the viewport when it differs from
-// the one it is laid out at, dropping every tile.
-func (d *Document) Fit(at Viewport) error {
-	if !at.valid() {
-		return fmt.Errorf("%w: %+v", ErrViewport, at)
-	}
-	if at == d.at {
-		return nil
-	}
-	d.pictures.refit()
-	if err := d.unhovered(); err != nil {
-		return err
-	}
-	return errors.Join(d.fit(context.Background(), at), d.restart())
-}
 
 // Tiles is how many tiles of the document are held drawn.
 func (d *Document) Tiles() int { return len(d.tiles) }
@@ -220,7 +195,7 @@ func (d *Document) origin(p place) image.Point {
 // placeOf is the tile the document's device pixel at lies in, the nearest
 // for one beside the document or above it.
 func (d *Document) placeOf(at image.Point) place {
-	return place{col: min(max(at.X, 0), d.deviceWidth()-1) / d.laid.deviceWidth(), row: max(at.Y, 0) / tileRows}
+	return place{col: min(max(at.X, 0), d.DeviceWidth()-1) / d.laid.deviceWidth(), row: max(at.Y, 0) / tileRows}
 }
 
 // span is the first and last tile part of the document lies in.
@@ -228,8 +203,8 @@ func (d *Document) span(part image.Rectangle) (first, last place) {
 	return d.placeOf(part.Min), d.placeOf(part.Max.Sub(image.Pt(1, 1)))
 }
 
-// deviceWidth is the document's width in device pixels.
-func (d *Document) deviceWidth() int { return int(math.Ceil(d.width * d.laid.DPR)) }
+// DeviceWidth is the document's width in device pixels.
+func (d *Document) DeviceWidth() int { return int(math.Ceil(d.width * d.laid.DPR)) }
 
 // offset is a scroll of the page, in laid CSS px.
 type offset struct{ x, y float64 }

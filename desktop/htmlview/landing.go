@@ -5,34 +5,63 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"sync"
 
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 )
 
+// news tells a document's host that Land has something to do.
+type news struct {
+	// ready holds a token once there is.
+	ready chan struct{}
+
+	mu   sync.Mutex
+	told func()
+}
+
+func (n *news) tell() {
+	select {
+	case n.ready <- struct{}{}:
+	default:
+	}
+	n.mu.Lock()
+	told := n.told
+	n.mu.Unlock()
+	if told != nil {
+		told()
+	}
+}
+
 // Landing is what Land changed of the document: the boxes drawn again, and
-// whether it was laid out anew instead, where a picture gave way to its
-// alternative text. Failed is why a picture did not decode.
+// whether another layout took its place instead. Failed is why a picture did
+// not decode.
 type Landing struct {
 	Boxes  []Box
 	Relaid bool
 	Failed error
 }
 
-// OnPicture has told called whenever Land has something to do, on any
+// OnNews has told called whenever Land has something to do, on any
 // goroutine: the host comes back to the document's own to call Land.
-func (d *Document) OnPicture(told func()) { d.pictures.bench.onNews(told) }
+func (d *Document) OnNews(told func()) {
+	d.news.mu.Lock()
+	defer d.news.mu.Unlock()
+	d.news.told = told
+}
 
-// Land draws the picture decoded since the last Land, where the tiles drawn
-// so far show it, and decodes the next. Once none waits, a document that
-// lost pictures is laid out again, one time for them all.
+// Land puts in place what was made for the document since the last Land. A
+// layout for the viewport asked for takes that of the one shown. A picture is
+// drawn where the tiles drawn so far show it, and the next decoded; once none
+// waits, a document that lost pictures is laid out again, one time for them
+// all.
 func (d *Document) Land() (Landing, error) {
+	relaid, layoutErr := d.landLayout()
 	p, failed, err := d.pictures.land()
 	d.pictures.next()
-	out := Landing{Failed: failed}
-	if d.pictures.unlaid && d.pictures.running == nil {
-		d.pictures.unlaid = false
-		out.Relaid = true
-		return out, errors.Join(err, d.anew())
+	out := Landing{Relaid: relaid, Failed: failed}
+	err = errors.Join(layoutErr, err)
+	if d.pictures.running == nil && d.lost != d.pictures.losses() {
+		d.layOut(d.another())
 	}
 	if p == nil {
 		return out, err
@@ -42,32 +71,47 @@ func (d *Document) Land() (Landing, error) {
 	return out, errors.Join(err, repaintErr)
 }
 
-// Settle draws the tiles of part of the document, in device pixels, with
-// every picture they show in place, waiting for each to decode: for a
-// caller with no loop to come back to. It gives up with ctx's error once
-// ctx is done.
+// settled reports whether nothing is being made for the document.
+func (d *Document) settled() bool {
+	return d.reflow == nil && d.pictures.running == nil && d.lost == d.pictures.losses()
+}
+
+// Settle draws the tiles of part of the document, in device pixels, laid out
+// for the viewport asked for and with every picture they show in place,
+// waiting for each: for a caller with no loop to come back to. It gives up
+// with ctx's error once ctx is done.
 func (d *Document) Settle(ctx context.Context, part image.Rectangle) error {
 	for {
-		first, last := d.span(part)
-		for row := first.row; row <= last.row; row++ {
-			for col := first.col; col <= last.col; col++ {
-				if _, err := d.tile(place{col: col, row: row}); err != nil {
-					return err
-				}
+		if d.reflow == nil {
+			if err := d.drawn(part); err != nil {
+				return err
 			}
 		}
-		if d.pictures.running == nil && !d.pictures.unlaid {
+		if d.settled() {
 			return nil
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("htmlview: waiting for the document's pictures: %w", ctx.Err())
-		case <-d.pictures.bench.news:
+			return fmt.Errorf("htmlview: waiting for the document: %w", ctx.Err())
+		case <-d.news.ready:
 		}
 		if _, err := d.Land(); err != nil {
 			return err
 		}
 	}
+}
+
+// drawn draws the tiles part of the document lies in.
+func (d *Document) drawn(part image.Rectangle) error {
+	first, last := d.span(part)
+	for row := first.row; row <= last.row; row++ {
+		for col := first.col; col <= last.col; col++ {
+			if _, err := d.tile(place{col: col, row: row}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // repaint draws p again where the tiles drawn so far show it.

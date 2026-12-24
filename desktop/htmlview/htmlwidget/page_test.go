@@ -60,17 +60,15 @@ func TestAPageOfADocumentThatFitsOnlyScrollsDown(t *testing.T) {
 }
 
 func TestAPageFitsItsDocumentToTheRoomItsBoxLeaves(t *testing.T) {
-	p := NewPage(newView(t, &host{}, 1), 0)
+	h := posts()
+	p := NewPage(newView(t, h, 1), 0)
 	p.AddClass("inset-page")
 	p.AttachStylesheet(widget.NewStylesheet(".inset-page{padding:0 20px}", widget.StylePriorityTheme))
 	pane := render.Rect{W: paneW, H: paneH}
 	p.Arrange(pane)
 	p.view.Show(prepare(t, fittingDoc, htmlview.Viewport{Width: paneW, DPR: 1}))
 	for range 2 {
-		p.Arrange(pane)
-		if got := p.view.Document().Viewport().Width; got != paneW-40 {
-			t.Errorf("the document is laid out %v px wide in the %d px left", got, paneW-40)
-		}
+		h.arrange(p, pane, paneW-40)
 		if got, want := p.view.Bounds(), (render.Rect{X: 20, W: paneW - 40, H: 900}); got != want {
 			t.Errorf("the view stands at %+v, want %+v", got, want)
 		}
@@ -82,9 +80,9 @@ func TestAPageFitsItsDocumentToTheRoomItsBoxLeaves(t *testing.T) {
 		t.Errorf("in a wider pane the view is %d px, want %d", got, wide.W-40)
 	}
 	p.RemoveClass("inset-page")
-	p.Arrange(wide)
-	if got, doc := p.view.Bounds().W, p.view.Document().Viewport().Width; got != wide.W || doc != float64(wide.W) {
-		t.Errorf("without its padding the view is %d px and its document %v, want %d", got, doc, wide.W)
+	h.arrange(p, wide, float64(wide.W))
+	if got := p.view.Bounds().W; got != wide.W {
+		t.Errorf("without its padding the view is %d px, want %d", got, wide.W)
 	}
 }
 
@@ -161,16 +159,14 @@ func TestAPageFitsItsDocumentToAtMostItsMeasureInItsMiddle(t *testing.T) {
 func TestAPagesOwnBoxTakesFromItsDocumentsWidth(t *testing.T) {
 	widget.LoadStylesheet(`.inset { padding: 0 20px; }`)
 	t.Cleanup(func() { widget.LoadStylesheet("") })
-	p := NewPage(newView(t, &host{}, 1), 0)
+	h := posts()
+	p := NewPage(newView(t, h, 1), 0)
 	p.AddClass("inset")
 	p.Arrange(render.Rect{W: paneW, H: paneH})
 	d := prepare(t, fittingDoc, p.Viewport())
 	p.view.Show(d)
 	for _, w := range []int{paneW, 400} {
-		p.Arrange(render.Rect{W: w, H: paneH})
-		if got := d.Viewport().Width; got != float64(w-40) {
-			t.Errorf("in a pane of %d the document is laid out for %v px, want %d", w, got, w-40)
-		}
+		h.arrange(p, render.Rect{W: w, H: paneH}, float64(w-40))
 		if p.AxisRange(widget.Row).Overflows() {
 			t.Errorf("in a pane of %d the page scrolls %+v across", w, p.AxisRange(widget.Row))
 		}

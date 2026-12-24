@@ -192,7 +192,7 @@ func TestAWideLayoutIsDrawnNoSmallerThanTheLeastZoomAndReachesPastTheView(t *tes
 // whole is the document drawn, its tiles side by side.
 func whole(t *testing.T, d *Document) *image.RGBA {
 	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, d.deviceWidth(), int(math.Ceil(d.Height()*d.at.DPR))))
+	img := image.NewRGBA(image.Rect(0, 0, d.DeviceWidth(), int(math.Ceil(d.Height()*d.at.DPR))))
 	if err := d.Draw(img.Rect, func(tile image.Image, at image.Point) {
 		draw.Draw(img, tile.Bounds().Add(at), tile, image.Point{}, draw.Src)
 	}); err != nil {

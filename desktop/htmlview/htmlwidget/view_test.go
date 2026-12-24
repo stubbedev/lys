@@ -59,6 +59,16 @@ type host struct {
 // posts is a host whose loop the test is.
 func posts() *host { return &host{posted: make(chan func(), 16)} }
 
+// arrange arranges p in r, lands what is made for its document until that is
+// laid out width wide, and arranges it so.
+func (h *host) arrange(p *Page, r render.Rect, width float64) {
+	p.Arrange(r)
+	for p.view.Document().Viewport().Width != width {
+		(<-h.posted)()
+	}
+	p.Arrange(r)
+}
+
 func newView(t *testing.T, h *host, scale float64) *View {
 	t.Helper()
 	return New(Config{Scale: func() float64 { return scale }, OnLink: func(href string) { h.links = append(h.links, href) }, Invoke: func(fn func()) { h.posted <- fn }, Log: log.New(&logtest.Log{}, "", 0)})
@@ -196,5 +206,40 @@ func TestAPointInAZoomedDocumentFindsWhatIsDrawnThere(t *testing.T) {
 	v.ClickAt(widget.Point{X: 100, Y: 30})
 	if len(h.links) != 1 || h.links[0] != "https://example.com/far" {
 		t.Errorf("clicks on the drawn link and beside it opened %q, want the link once", h.links)
+	}
+}
+
+// A message laid out for a width while another took its place in the view is
+// not shown.
+func TestALayoutOfTheMessageShownBeforeIsNotShown(t *testing.T) {
+	h := posts()
+	v := newView(t, h, 1)
+	shown(t, v, `<body style="margin:0"><div style="height:30px;background:#f00"></div>`, 300)
+	v.Arrange(render.Rect{W: 200, H: 30})
+	late := <-h.posted
+	shown(t, v, `<body style="margin:0"><div style="height:30px;background:#00f"></div>`, 200)
+	widget.CollectDamage(v)
+	late()
+	if rects, _ := widget.CollectDamage(v); len(rects) != 0 {
+		t.Errorf("the message shown before damages %v", rects)
+	}
+	if got := frame(v)(150, 10); got != blue {
+		t.Errorf("the view draws %v, want the message shown last", got)
+	}
+}
+
+// Until a layout for a wider view lands, the message's paper is beside it.
+func TestAWiderViewHasTheDocumentsPaperBesideItUntilItsLayoutLands(t *testing.T) {
+	h := posts()
+	v := newView(t, h, 1)
+	shown(t, v, `<body style="margin:0"><div style="height:30px;background:#f00"></div>`, 200)
+	paper := color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff} // a document with colours of its own is on white
+	v.Arrange(render.Rect{W: 300, H: 30})
+	if at := frame(v); at(150, 10) != red || at(250, 10) != paper {
+		t.Errorf("before it lands the view draws %v and beside it %v, want red and its paper", at(150, 10), at(250, 10))
+	}
+	(<-h.posted)()
+	if at := frame(v); at(250, 10) != red {
+		t.Errorf("landed, the view draws %v at its right, want red", at(250, 10))
 	}
 }

@@ -65,6 +65,7 @@ func TestAPictureThatDoesNotDecodeLaysTheViewOutAgain(t *testing.T) {
 	show(v, prepareWith(t, strings.ReplaceAll(pictureDoc, "height:20px", "height:auto"), map[string][]byte{"cid:a": whole[:len(whole)-30]}, v.Viewport(200)), 200)
 	frame(v)
 	before := v.Bounds().H
+	(<-h.posted)()
 	widget.CollectDamage(v)
 	(<-h.posted)()
 	if rects, _ := widget.CollectDamage(v); len(rects) == 0 {

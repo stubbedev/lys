@@ -99,6 +99,7 @@ func (d *Document) Close() error {
 // decode under way works in, which is freed as it ends. The document draws
 // and decodes again into new memory.
 func (d *Document) Drop() error {
+	d.forget()
 	errs := []error{d.pictures.drop()}
 	for k, t := range d.tiles {
 		errs = append(errs, d.free(t))

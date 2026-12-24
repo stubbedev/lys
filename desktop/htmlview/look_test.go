@@ -108,9 +108,7 @@ func TestADocumentLaidOutAgainAtAnotherScaleKeepsTheThemesColours(t *testing.T) 
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := prepareIn(t, darkTheme, `<body style="margin:0">`+inkRule+linkRule)
-			if err := d.Fit(at); err != nil {
-				t.Fatal(err)
-			}
+			refit(t, d, at)
 			px := func(x, y int) color.RGBA { return pixel(t, d, int(float64(x)*at.DPR), int(float64(y)*at.DPR)) }
 			ink, link, paper := px(50, 1), px(50, 15), px(50, 100)
 			if ink != darkTheme.Ink.rgba() || link != darkTheme.Link.rgba() || paper != darkTheme.Paper.rgba() {

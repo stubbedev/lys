@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"iter"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,12 +20,20 @@ type laidSource struct {
 	doc     *onehtml.Document
 	look    Look
 	options onerender.Options
+	// fonts makes the font set of a page.
+	fonts    func() (*onerender.Fonts, error)
+	pictures *pictures
 }
 
 // loaded is doc, the document or an edited one, on a page of its own, styled
 // and not yet laid out.
 func (s laidSource) loaded(doc *onehtml.Document, v Viewport) (*onerender.Page, error) {
+	set, err := s.fonts()
+	if err != nil {
+		return nil, err
+	}
 	o := s.options
+	o.Fonts = set
 	o.Width, o.Height, o.DevicePixelRatio = v.Width, v.tileCSS(), v.DPR
 	page := onerender.NewPage(o)
 	if err := page.LoadDocument(doc, onehtml.WithUserStylesheet(s.look.style())); err != nil {
@@ -45,8 +54,14 @@ type layout struct {
 	width, height float64
 	photos        []photo
 	spans         map[string]span
-	// passes is how many times the page was laid out.
-	passes int
+	// hover is the element of the page the pointer is over, and passing the
+	// colours its text had before that restyled it.
+	hover   onerender.NodeID
+	passing []styled
+	// lost is how many pictures were when the page was made, which shows them
+	// as their alternative text, and passes how many times the document was
+	// laid out by then.
+	lost, passes int
 }
 
 // lay lays the document out at laid, its wide pictures fitted to that, unless
@@ -74,25 +89,79 @@ func (l *layout) lay(ctx context.Context, laid Viewport) error {
 func (v Viewport) media(page *onerender.Page) string { return page.MediaState(v.Width, v.tileCSS()) }
 
 // dress gives the document a page for at in colours that read on its paper:
-// the page it has, unless that is made for another device pixel ratio, or was
-// coloured under other rules than those that hold in at.
+// the page it has, unless that does not serve there (serves). The colours are
+// chosen again only where other rules than those they were chosen under hold.
 func (l *layout) dress(at Viewport) error {
-	page, colours := l.page, l.colours
+	if l.serves(at) {
+		return nil
+	}
+	lost := l.source.pictures.losses()
+	if lost != l.lost {
+		l.photos, l.spans = nil, nil
+	}
+	var page *onerender.Page
 	var err error
-	if page != nil && page.DevicePixelRatio() != at.DPR {
+	colours := l.colours
+	if colours != nil {
 		if page, err = l.source.loaded(colours.doc, at); err != nil {
 			return err
 		}
 	}
-	if page == nil || at.media(page) != colours.media {
+	if colours == nil || at.media(page) != colours.media {
 		if page, colours, err = l.source.coloured(at); err != nil {
 			return err
 		}
 	}
-	if page != l.page {
-		l.page, l.colours, l.laid = page, colours, Viewport{}
-	}
+	l.page, l.colours, l.lost, l.laid = page, colours, lost, Viewport{}
 	return nil
+}
+
+// serves reports whether the page is one for at: made for its device pixel
+// ratio, with every picture that was lost, and coloured under the rules that
+// hold there.
+func (l *layout) serves(at Viewport) bool {
+	return l.page != nil && l.page.DevicePixelRatio() == at.DPR && l.lost == l.source.pictures.losses() && at.media(l.page) == l.colours.media
+}
+
+// another is a layout of the document yet to be made, which knows what this
+// one found of its content.
+func (l *layout) another() *layout {
+	return &layout{source: l.source, colours: l.colours, photos: slices.Clone(l.photos), spans: maps.Clone(l.spans), lost: l.lost, passes: l.passes}
+}
+
+// isAt reports whether the document is laid out for at.
+func (l *layout) isAt(at Viewport) bool {
+	return l.at == at && l.page.DevicePixelRatio() == at.DPR
+}
+
+// rezoom shows the document at at where, as it is laid out, it only has to be
+// drawn at another size for that, and reports whether it does.
+func (l *layout) rezoom(at Viewport) bool {
+	if !l.serves(at) || len(l.wide(at)) != len(l.wide(l.at)) {
+		return false
+	}
+	need, known := l.spans[l.state(at)]
+	laid := need.zoomed(at)
+	if !known || laid.Width != l.laid.Width {
+		return false
+	}
+	l.at, l.laid = at, laid
+	return true
+}
+
+// rescale draws the document at dpr as it is laid out.
+func (l *layout) rescale(dpr float64) {
+	l.at.DPR = dpr
+	l.laid.DPR = dpr * l.at.Width / l.laid.Width
+}
+
+// restyled lays the page out again where an input restyled it, keeping its
+// interaction state, and measures it.
+func (l *layout) restyled() error {
+	if err := l.page.LayoutContext(context.Background()); err != nil {
+		return fmt.Errorf("htmlview: laying the document out again: %w", err)
+	}
+	return l.measure()
 }
 
 // stretched are the elements quirks mode, and mail's height: 100%,

@@ -24,9 +24,7 @@ func TestARestyledDocumentDrawsIntoTheTilesItHadAndDropLetsThemGo(t *testing.T) 
 	if again != first || again.shown.Version <= version || !again.shown.Dirty.Eq(again.pix.Rect) {
 		t.Errorf("laid out again, tile 0 is %p version %d dirty %v; want the tile it had, %p, at a later version, dirty whole", again, again.shown.Version, again.shown.Dirty, first)
 	}
-	if err := d.Fit(Viewport{Width: 200, DPR: 1}); err != nil {
-		t.Fatal(err)
-	}
+	refit(t, d, Viewport{Width: 200, DPR: 1})
 	narrow, err := d.tile(place{})
 	if err != nil {
 		t.Fatal(err)

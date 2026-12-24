@@ -24,8 +24,9 @@ type Config struct {
 	Scale func() float64
 	// OnLink opens the address of a link clicked.
 	OnLink func(href string)
-	// Invoke runs fn on the view's loop, from any goroutine: a picture
-	// decoded off it comes back to be drawn through Invoke.
+	// Invoke runs fn on the view's loop, from any goroutine: what is made for
+	// the document off it, a picture decoded or a layout for another width,
+	// comes back to be shown through Invoke.
 	Invoke func(fn func())
 	// Log hears what could not be drawn.
 	Log *log.Logger
@@ -93,13 +94,12 @@ func (v *View) Show(doc *htmlview.Document) {
 	}
 	v.doc = doc
 	if doc != nil {
-		doc.OnPicture(func() { v.cfg.Invoke(func() { v.land(doc) }) })
+		doc.OnNews(func() { v.cfg.Invoke(func() { v.land(doc) }) })
 	}
 	v.InvalidateLayout()
 }
 
-// land draws what has been decoded of doc's pictures, while the view still
-// shows doc.
+// land shows what has been made for doc, while the view still shows doc.
 func (v *View) land(doc *htmlview.Document) {
 	if v.doc != doc {
 		return
@@ -110,6 +110,7 @@ func (v *View) land(doc *htmlview.Document) {
 	}
 	if landing.Relaid {
 		v.InvalidateLayout()
+		v.Invalidate()
 	}
 	for _, box := range landing.Boxes {
 		v.InvalidateRect(v.rect(box).Intersect(v.Bounds()))
@@ -130,7 +131,8 @@ func (v *View) Viewport(width int) htmlview.Viewport {
 	return at
 }
 
-// fit fits the document to the page the view is in, or in none to width.
+// fit has the document fitted to the page the view is in, or in none to
+// width; it stays as it is laid out until that lands.
 func (v *View) fit(width int) {
 	if v.page != nil {
 		width = v.page.width
@@ -170,7 +172,7 @@ func (v *View) across() int {
 	return int(math.Ceil(v.doc.Width() * v.cfg.Scale()))
 }
 
-// Arrange lays the document out at the width the view is given; a
+// Arrange fits the document to the width the view is given; a
 // drag in progress extends to what now lies under the pointer.
 func (v *View) Arrange(r render.Rect) {
 	v.DrawingArea.Arrange(r)
@@ -187,7 +189,8 @@ func (v *View) HitTest(p widget.Point) widget.Widget { return v.HitLeaf(v, p) }
 func (v *View) Role() widget.Role { return widget.RoleDocument }
 
 // Paint draws the tiles the canvas's clip reaches within the view,
-// drawing those not yet drawn, and forgets the ones far out of view.
+// drawing those not yet drawn, and forgets the ones far out of view. A
+// document not laid out for the view's width yet has its paper beside it.
 func (v *View) Paint(cv *render.Canvas) {
 	if device := float64(cv.DeviceScale().Num) / float64(cv.DeviceScale().Denom); device != v.device {
 		v.device = device
@@ -206,6 +209,9 @@ func (v *View) Paint(cv *render.Canvas) {
 	part := image.Rect(clip.X, clip.Y, clip.X+clip.W, clip.Y+clip.H).Intersect(image.Rect(at.X, at.Y, at.X+at.W, at.Y+at.H)).Sub(image.Pt(at.X, at.Y))
 	if part.Empty() {
 		return
+	}
+	if right := max(part.Min.X, v.doc.DeviceWidth()); right < part.Max.X {
+		cv.FillRectDevice(render.Rect{X: at.X + right, Y: clip.Y, W: part.Max.X - right, H: clip.H}, v.doc.Paper())
 	}
 	if err := v.doc.Draw(part, func(tile image.Image, to image.Point) { cv.DrawImageDevice(tile, at.X+to.X, at.Y+to.Y) }); err != nil {
 		v.cfg.Log.Printf("htmlwidget: %v", err)

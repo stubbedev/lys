@@ -72,7 +72,7 @@ func colorOf(c render.Color) onerender.Color {
 // word there, the words an entry's double click selects; a third
 // selects the paragraph.
 func (d *Document) Press(x, y float64, clicks int, extend bool) error {
-	d.sel.goes = false
+	d.sel.goes, d.pressed = false, true
 	return d.input(func() onerender.Change {
 		vx, vy := d.atPoint(x, y)
 		in := onerender.PointerInput{Action: onerender.PointerDown, X: vx, Y: vy, ClickCount: 1}
@@ -94,8 +94,15 @@ func (d *Document) Press(x, y float64, clicks int, extend bool) error {
 // point (x, y).
 func (d *Document) Drag(x, y float64) error { return d.pointer(onerender.PointerMove, x, y) }
 
-// Release ends a press at the document point (x, y).
-func (d *Document) Release(x, y float64) error { return d.pointer(onerender.PointerUp, x, y) }
+// Release ends a press at the document point (x, y), and lets a layout made
+// during it land.
+func (d *Document) Release(x, y float64) error {
+	d.pressed = false
+	if d.reflow != nil && d.reflow.over() {
+		d.news.tell()
+	}
+	return d.pointer(onerender.PointerUp, x, y)
+}
 
 func (d *Document) pointer(action onerender.PointerAction, x, y float64) error {
 	return d.input(func() onerender.Change {

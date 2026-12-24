@@ -111,10 +111,11 @@ func edited(page *onerender.Page, doc *onehtml.Document, edits []onehtml.Edit) (
 // recoloured has the text read on what lies behind it after apply changed
 // the page's styles, as a pointer over a link does, until the next time.
 func (d *Document) recoloured(apply func() onerender.Change) (onerender.Change, error) {
-	undone, err := d.settledColours()
+	_, undone, err := edited(d.page, d.shownDocument(), editsOf(d.page, d.passing))
 	if err != nil {
 		return onerender.ChangeNone, err
 	}
+	d.passing = nil
 	change := max(undone, apply())
 	if change < onerender.ChangePatch {
 		return change, nil
@@ -125,21 +126,6 @@ func (d *Document) recoloured(apply func() onerender.Change) (onerender.Change, 
 	}
 	_, redone, err := edited(d.page, d.shownDocument(), editsOf(d.page, inks))
 	return max(change, redone), err
-}
-
-// settledColours takes back the colours of what the pointer is over.
-func (d *Document) settledColours() (onerender.Change, error) {
-	_, undone, err := edited(d.page, d.shownDocument(), editsOf(d.page, d.passing))
-	d.passing = nil
-	return undone, err
-}
-
-// unhovered takes the pointer off the page, with the colours it gave.
-func (d *Document) unhovered() error {
-	_, err := d.settledColours()
-	d.page.Pointer(onerender.PointerInput{Action: onerender.PointerLeave})
-	d.hover = onerender.NoNode
-	return err
 }
 
 // shownDocument is the document as its page has it: fitted to the viewport,

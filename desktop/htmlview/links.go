@@ -135,5 +135,5 @@ func (d *Document) rows(r onerender.Rect) image.Rectangle {
 		return image.Rectangle{}
 	}
 	top := float64((r.Y + d.scroll().y) * d.laid.DPR)
-	return image.Rect(0, int(math.Floor(top)), d.deviceWidth(), int(math.Ceil(top+float64(r.H*d.laid.DPR))))
+	return image.Rect(0, int(math.Floor(top)), d.DeviceWidth(), int(math.Ceil(top+float64(r.H*d.laid.DPR))))
 }

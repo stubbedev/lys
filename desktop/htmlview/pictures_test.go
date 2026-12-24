@@ -227,9 +227,7 @@ func TestADecodePastTheBudgetIsNotMade(t *testing.T) {
 			if d.pictures.held > budget.held || d.pictures.read > budget.pixels {
 				t.Errorf("holding %d bytes, %d pixels read, past %+v", d.pictures.held, d.pictures.read, budget)
 			}
-			if err := d.Fit(Viewport{Width: 400, DPR: 2}); err != nil {
-				t.Fatal(err)
-			}
+			refit(t, d, Viewport{Width: 400, DPR: 2})
 			d.pictures.budget.held = bytesPerPixel * 60 * 60
 			settle(t, d, 0, 1)
 			if first.lost != nil || first.shown.size() != image.Pt(50, 50) || pixel(t, d, 20, 20) != blue {
@@ -254,9 +252,7 @@ func TestARelayoutDecodesAPictureAgainOnlyWhereItIsDrawnLarger(t *testing.T) {
 		{2000, 600 * 400, image.Pt(600, 400)},
 		{4000, 0, image.Pt(600, 400)},
 	} {
-		if err := d.Fit(Viewport{Width: c.width, DPR: 1}); err != nil {
-			t.Fatal(err)
-		}
+		refit(t, d, Viewport{Width: c.width, DPR: 1})
 		settle(t, d, 0, 1)
 		if got := named(t, d, "cid:0").shown.size(); d.pictures.read != c.read || got != c.size {
 			t.Errorf("laid out %v wide, %d pixels are decoded and the picture is held %v large; want %d and %v", c.width, d.pictures.read, got, c.read, c.size)
@@ -276,7 +272,7 @@ func TestAPictureDrawnAtTwoSizesIsDecodedOnceAtTheLarger(t *testing.T) {
 // landed waits for a picture to decode and lands it, as a host's loop does.
 func landed(t *testing.T, d *Document) Landing {
 	t.Helper()
-	<-d.pictures.bench.news
+	<-d.news.ready
 	landing, err := d.Land()
 	if err != nil {
 		t.Fatal(err)
@@ -413,7 +409,7 @@ func TestAPictureThatDoesNotDecodeGivesWayToItsAlternativeText(t *testing.T) {
 		t.Fatal(err)
 	}
 	var relaid, lost int
-	for d.pictures.running != nil || d.pictures.unlaid {
+	for !d.settled() {
 		landing := landed(t, d)
 		if landing.Relaid {
 			relaid++
@@ -542,9 +538,7 @@ func TestAFittedDocumentDrawsTheTileItDrewLastAtItsOwnRows(t *testing.T) {
 	if got := pixel(t, d, 10, 2100); got != blue {
 		t.Fatalf("row 2100 draws %v", got)
 	}
-	if err := d.Fit(Viewport{Width: 300, DPR: 1}); err != nil {
-		t.Fatal(err)
-	}
+	refit(t, d, Viewport{Width: 300, DPR: 1})
 	if got := pixel(t, d, 10, 2100); got != blue {
 		t.Errorf("fitted, row 2100 draws %v, want blue", got)
 	}

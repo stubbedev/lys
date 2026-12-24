@@ -103,30 +103,44 @@ type decode struct {
 
 // pictures are the pictures a document names. They decode one at a time,
 // off the goroutine the document belongs to, each at the size it is drawn
-// at, into mem, where they stay until drop. All but the bench is that
-// goroutine's own.
+// at, into mem, where they stay until drop. A layout made off that goroutine
+// opens them (open); what it does not touch is that goroutine's own.
 type pictures struct {
 	mem     *memory.Shared
 	budget  pictureBudget
-	named   map[onerender.PictureName]*picture
 	waiting []*picture
 	running *decode
-	// admitted are the pixels of the pictures the budget let in, read those
-	// decoded since the document was fitted, and held the bytes of what is
-	// decoded.
-	admitted, read, held int64
-	// unlaid says a picture was lost since the document was laid out.
-	unlaid bool
-	bench  bench
+	// read are the pixels of the pictures decoded since the document was
+	// fitted, and held the bytes of what is decoded.
+	read, held int64
+	bench      bench
+
+	// mu guards what a layout reads and adds to: the pictures named so far,
+	// why each is lost, the pixels of those the budget let in, and how many
+	// were lost after they were let in.
+	mu       sync.Mutex
+	named    map[onerender.PictureName]*picture
+	admitted int64
+	gone     int
+}
+
+// losses is how many pictures gave way to their alternative text since they
+// were let in.
+func (ps *pictures) losses() int {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	return ps.gone
 }
 
 func newPictures(mem *memory.Shared) *pictures {
-	return &pictures{mem: mem, budget: perDocument, named: map[onerender.PictureName]*picture{}, bench: bench{news: make(chan struct{}, 1)}}
+	return &pictures{mem: mem, budget: perDocument, named: map[onerender.PictureName]*picture{}, bench: bench{news: &news{ready: make(chan struct{}, 1)}}}
 }
 
 // open implements onerender.PictureSource. The header of a picture is read
 // when it is first named, and its place in the budget taken then.
 func (ps *pictures) open(name onerender.PictureName, read func() ([]byte, bool)) (onerender.Picture, bool) {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
 	p, ok := ps.named[name]
 	if !ok {
 		p = &picture{of: ps, name: name}
@@ -187,9 +201,10 @@ func (ps *pictures) next() {
 // start is next, for a tile just drawn: where it lost a picture and nothing
 // is under way that would tell of it, the document's host hears of it now.
 func (ps *pictures) start() {
+	before := ps.losses()
 	ps.next()
-	if ps.running == nil && ps.unlaid {
-		ps.bench.tell()
+	if ps.running == nil && ps.losses() != before {
+		ps.bench.news.tell()
 	}
 }
 
@@ -198,7 +213,9 @@ func (ps *pictures) start() {
 func (ps *pictures) refuse(p *picture, why error) {
 	p.capped = true
 	if p.shown.pix == nil {
-		p.lost, ps.unlaid = why, true
+		ps.mu.Lock()
+		defer ps.mu.Unlock()
+		p.lost, ps.gone = why, ps.gone+1
 	}
 }
 
@@ -226,6 +243,8 @@ func (ps *pictures) land() (landed *picture, failed, err error) {
 // refit forgets the sizes the pictures were drawn at, for a document laid
 // out at another viewport: what is decoded of them stays.
 func (ps *pictures) refit() {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
 	for _, p := range ps.named {
 		p.want, p.queued, p.capped = image.Point{}, false, false
 	}
@@ -242,6 +261,8 @@ func (ps *pictures) drop() error {
 	}
 	done, _ := ps.bench.take()
 	errs := []error{done.bitmap.held.Free()}
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
 	for _, p := range ps.named {
 		errs = append(errs, p.shown.held.Free())
 		p.shown = bitmap{}
@@ -261,12 +282,11 @@ type done struct {
 type bench struct {
 	// working is held by the goroutine that writes to the document's memory.
 	working sync.Mutex
-	// news holds a token once there is something to take.
-	news chan struct{}
+	// news hears of what there is to take.
+	news *news
 
 	mu     sync.Mutex
 	done   *done
-	told   func()
 	unfree error
 }
 
@@ -279,7 +299,7 @@ func (b *bench) decode(ctx context.Context, mem *memory.Shared, p *picture, size
 	}
 	got := decoded(ctx, mem, p.encoded, p.turned, size)
 	if b.leave(ctx, got) {
-		b.tell()
+		b.news.tell()
 	}
 }
 
@@ -305,25 +325,6 @@ func (b *bench) take() (done, bool) {
 	got := *b.done
 	b.done = nil
 	return got, true
-}
-
-func (b *bench) tell() {
-	select {
-	case b.news <- struct{}{}:
-	default:
-	}
-	b.mu.Lock()
-	told := b.told
-	b.mu.Unlock()
-	if told != nil {
-		told()
-	}
-}
-
-func (b *bench) onNews(told func()) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.told = told
 }
 
 // rest waits for the decode stopped last to end.
