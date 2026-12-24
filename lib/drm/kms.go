@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/ioctl"
 )
 
 // Device capabilities, as DRM_IOCTL_GET_CAP numbers them for Cap.
@@ -78,7 +79,6 @@ const FBModifiers = 1 << 1
 const EventFlipComplete = 0x02
 
 const (
-	ioctlWrite             = 1
 	ioctlSetClientCap      = 0x0d
 	ioctlSetMaster         = 0x1e
 	ioctlDropMaster        = 0x1f
@@ -112,11 +112,11 @@ const (
 var ErrNoCloseFB = errors.New("drm: no DRM_IOCTL_MODE_CLOSEFB before Linux 6.8")
 
 func ioNone(nr uintptr) uintptr {
-	return ioctlTypeDRM<<ioctlTypeShift | nr
+	return ioctl.Request(ioctl.None, ioctlTypeDRM, nr, 0)
 }
 
 func iow(nr, size uintptr) uintptr {
-	return ioctlWrite<<ioctlDirShift | size<<ioctlSizeShift | ioctlTypeDRM<<ioctlTypeShift | nr
+	return ioctl.Request(ioctl.Write, ioctlTypeDRM, nr, size)
 }
 
 func (d *Device) ioctlW(name string, nr uintptr, arg unsafe.Pointer, size uintptr) error {

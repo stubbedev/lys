@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	lxkb "github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/render"
@@ -299,7 +300,7 @@ func (c *Compositor) drawSwitcher(pass *frame, o *output.Output, shown []*surfac
 }
 
 func (c *Compositor) switcherKey(keysym uint32) (bool, error) {
-	if c.switcher == nil || keysym != keysymEscape {
+	if c.switcher == nil || lxkb.Keysym(keysym) != lxkb.KeyEscape {
 		return false, nil
 	}
 	return true, c.closeSwitcher()

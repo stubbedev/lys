@@ -1,6 +1,10 @@
 package widget
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/evdev"
+)
 
 func newTestContextMenu(t *testing.T) (*ContextMenu, *Button, *fakeSurfaceHost) {
 	t.Helper()
@@ -22,12 +26,12 @@ func TestContextMenuOpens(t *testing.T) {
 	r := &Router{Root: c}
 	b := inner.Bounds()
 	at := Point{X: b.X + 4, Y: b.Y + 4}
-	r.Press(BTNLeft, at, 0, NoInputTime)
-	r.Release(BTNLeft, at, NoInputTime)
+	r.Press(evdev.BTNLeft, at, 0, NoInputTime)
+	r.Release(evdev.BTNLeft, at, NoInputTime)
 	if len(host.menus) != 0 {
 		t.Fatal("a left click opened the menu")
 	}
-	r.Press(BTNRight, at, 0, NoInputTime)
+	r.Press(evdev.BTNRight, at, 0, NoInputTime)
 	if len(host.menus) != 1 || host.menus[0][0].Label != "Back" {
 		t.Fatalf("a right click opened %v", host.menus)
 	}
@@ -46,7 +50,7 @@ func TestContextMenuYieldsToPointerHooks(t *testing.T) {
 	var got []uint32
 	own.SetOnPointer(func(e PointerEvent) bool {
 		got = append(got, e.Button)
-		return e.Button == BTNRight
+		return e.Button == evdev.BTNRight
 	})
 	c := NewContextMenu(face, own, MenuItem{Label: "x", OnClick: func() {}})
 	host := &fakeSurfaceHost{}
@@ -54,7 +58,7 @@ func TestContextMenuYieldsToPointerHooks(t *testing.T) {
 	arrangeTree(t, c, 200, 60)
 	r := &Router{Root: c}
 	b := own.Bounds()
-	r.Press(BTNRight, Point{X: b.X + 2, Y: b.Y + 2}, 0, NoInputTime)
+	r.Press(evdev.BTNRight, Point{X: b.X + 2, Y: b.Y + 2}, 0, NoInputTime)
 	if len(got) != 1 || len(host.menus) != 0 {
 		t.Errorf("pointer hook saw %v, menus %d", got, len(host.menus))
 	}
@@ -72,12 +76,12 @@ func TestContextMenuBuildsItsEntriesAsItOpens(t *testing.T) {
 	arrangeTree(t, c, 200, 60)
 	r := &Router{Root: c}
 	at := Point{X: 4, Y: 4}
-	r.Press(BTNRight, at, 0, NoInputTime)
+	r.Press(evdev.BTNRight, at, 0, NoInputTime)
 	if len(host.menus) != 0 {
 		t.Fatalf("a menu without entries opened %v", host.menus)
 	}
 	entries = []MenuItem{{Label: "Run", OnClick: func() {}, Disabled: !applies}}
-	r.Press(BTNRight, at, 0, NoInputTime)
+	r.Press(evdev.BTNRight, at, 0, NoInputTime)
 	applies = true
 	entries = []MenuItem{{Label: "Run", OnClick: func() {}, Disabled: !applies}}
 	r.Gesture(Gesture{Kind: GestureLongPress, Phase: GestureEnd, At: at})
@@ -133,7 +137,7 @@ func TestAContextMenuAtBuildsItsEntriesForWhereItOpens(t *testing.T) {
 	r := &Router{Root: c}
 	b := inner.Bounds()
 	click, press := Point{X: b.X + 4, Y: b.Y + 4}, Point{X: b.X + 9, Y: b.Y + 2}
-	r.Press(BTNRight, click, 0, NoInputTime)
+	r.Press(evdev.BTNRight, click, 0, NoInputTime)
 	r.Gesture(Gesture{Kind: GestureLongPress, Phase: GestureEnd, At: press})
 	r.SetFocus(inner)
 	r.KeyAction(KeyContextMenu, 0)

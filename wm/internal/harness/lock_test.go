@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/binds"
@@ -93,7 +94,7 @@ func TestSessionLockCoversTheDesktopAndTakesTheKeyboard(t *testing.T) {
 	}
 	r.h.Eventually("the lock surface shown", showing(5, 5, [3]byte{0, 0, 0xff}))
 	l.c.DispatchUntil("the keyboard on the lock surface", func() bool { return slices.Contains(l.in.Log, "kb_enter lock") })
-	r.inject(func(b *headless.Backend, _ *headless.Output) error { return b.Keyboard().Key(30, true) })
+	r.inject(func(b *headless.Backend, _ *headless.Output) error { return b.Keyboard().Key(evdev.KeyA, true) })
 	l.c.DispatchUntil("the key at the lock", func() bool { return slices.Contains(l.in.Log, "key 30 1") })
 	if err := errors.Join(l.lock.UnlockAndDestroy(), l.c.Display.Flush()); err != nil {
 		t.Fatal(err)

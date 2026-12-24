@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -118,7 +119,7 @@ func (f *frameDropdown) drag(t *testing.T, name string, knob sliderKnob) (treete
 		p = widget.Point{X: b.X + b.W/4, Y: b.Y + b.H/2}
 		r = &widget.Router{Root: f.host}
 		r.Move(p)
-		r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
+		r.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
 	})
 	f.frame(t)
 	measures := func() int { return onLoopOf(f.ctx, func() int { return widget.MeasureCount(f.host) }) }
@@ -132,7 +133,7 @@ func (f *frameDropdown) drag(t *testing.T, name string, knob sliderKnob) (treete
 		s.Frames = append(s.Frames, f.frame(t))
 	}
 	measured := measures() - before
-	doOnLoopOf(f.ctx, func() { r.Release(widget.BTNLeft, p, widget.NoInputTime) })
+	doOnLoopOf(f.ctx, func() { r.Release(evdev.BTNLeft, p, widget.NoInputTime) })
 	return s, measured
 }
 

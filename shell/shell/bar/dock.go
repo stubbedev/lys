@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/dockview"
 	"github.com/stubbedev/lys/desktop/shell/layers"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -323,9 +324,9 @@ func (d *dock) newEntry() *dockEntry {
 	e.OnClick = func() { d.activate(e.app) }
 	e.SetOnPointer(func(ev widget.PointerEvent) bool {
 		switch {
-		case ev.Button == widget.BTNRight:
+		case ev.Button == evdev.BTNRight:
 			openTaskMenu(d.ctx, d.host, e, d.menuItems(e.app))
-		case ev.Button == widget.BTNMiddle && e.app.running():
+		case ev.Button == evdev.BTNMiddle && e.app.running():
 			e.app.close()
 		default:
 			return false

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper/pagetext"
 	"github.com/stubbedev/lys/desktop/ocr"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -124,9 +125,9 @@ func hovered(r *widget.Router, p widget.Point) string {
 // drag presses at from, moves to to and releases there.
 func drag(r *widget.Router, from, to widget.Point) {
 	r.Move(from)
-	r.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
+	r.Press(evdev.BTNLeft, from, 0, widget.NoInputTime)
 	r.Move(to)
-	r.Release(widget.BTNLeft, to, widget.NoInputTime)
+	r.Release(evdev.BTNLeft, to, widget.NoInputTime)
 }
 
 // selected is the selection of the widget focused, which the window
@@ -192,8 +193,8 @@ func TestAPicturesTextIsReadOnAPressThenSelectsCopiesAndFinds(t *testing.T) {
 	}
 	items := menutest.Opened(t, f.root, func() {
 		r.Move(q)
-		r.Press(widget.BTNRight, q, 0, widget.NoInputTime)
-		r.Release(widget.BTNRight, q, widget.NoInputTime)
+		r.Press(evdev.BTNRight, q, 0, widget.NoInputTime)
+		r.Release(evdev.BTNRight, q, widget.NoInputTime)
 	})
 	if got := menutest.Labels(items); len(got) != 2 || got[0] != widget.Tr("Copy") || got[1] != widget.Tr("Select All") {
 		t.Errorf("a right click on the text opened %q, want the text menu", got)
@@ -270,8 +271,8 @@ func TestAPictureWithoutTextOrWhoseReadingFailsSelectsNothing(t *testing.T) {
 				t.Errorf("the picture selected %q", got)
 			}
 			items := menutest.Opened(t, f.root, func() {
-				r.Press(widget.BTNRight, from, 0, widget.NoInputTime)
-				r.Release(widget.BTNRight, from, widget.NoInputTime)
+				r.Press(evdev.BTNRight, from, 0, widget.NoInputTime)
+				r.Release(evdev.BTNRight, from, widget.NoInputTime)
 			})
 			if items != nil {
 				t.Errorf("a right click opened %q", menutest.Labels(items))

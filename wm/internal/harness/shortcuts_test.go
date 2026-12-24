@@ -3,6 +3,7 @@ package harness
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/binds"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -36,9 +37,9 @@ func TestShortcutInhibitorPassesKeysButKeepsLockedBinds(t *testing.T) {
 	}
 	r.await(l, "active")
 	h.Eventually("the window reported as inhibiting shortcuts", inhibiting(true))
-	h.tap(48)
+	h.tap(evdev.KeyB)
 	r.expect("key 48 1", "key 48 0")
-	h.tap(30)
+	h.tap(evdev.KeyA)
 	h.Eventually("the locked bind ran", showingWorkspace(2))
 	r.await(l, "active", "inactive")
 	h.Eventually("the window no longer reported as inhibiting shortcuts", inhibiting(false))

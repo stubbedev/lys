@@ -3,6 +3,7 @@ package widget
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -11,8 +12,8 @@ func clickAt(r *Router, w interface{ Bounds() render.Rect }) {
 	b := w.Bounds()
 	p := Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 	r.Move(p)
-	r.Press(BTNLeft, p, 0, NoInputTime)
-	r.Release(BTNLeft, p, NoInputTime)
+	r.Press(evdev.BTNLeft, p, 0, NoInputTime)
+	r.Release(evdev.BTNLeft, p, NoInputTime)
 }
 
 // TestClickWithin pins GTK's GestureClick on a container: a click on a
@@ -54,8 +55,8 @@ func TestClickWithin(t *testing.T) {
 
 	// Pressed on the title, released on the inner label: no click.
 	tb, ib := title.Bounds(), inner.Bounds()
-	r.Press(BTNLeft, Point{X: tb.X + 1, Y: tb.Y + 1}, 0, NoInputTime)
-	r.Release(BTNLeft, Point{X: ib.X + 1, Y: ib.Y + 1}, NoInputTime)
+	r.Press(evdev.BTNLeft, Point{X: tb.X + 1, Y: tb.Y + 1}, 0, NoInputTime)
+	r.Release(evdev.BTNLeft, Point{X: ib.X + 1, Y: ib.Y + 1}, NoInputTime)
 	if cards != 1 || nested != 1 {
 		t.Error("a press dragged to another widget clicked")
 	}
@@ -98,8 +99,8 @@ func TestARichLabelPassesItsPlainClicksToTheHookAbove(t *testing.T) {
 	link := Point{X: b.X + int(body.shaped[0].sh.Advance()+body.shaped[1].sh.Advance()/2+0.5), Y: baseline - 2}
 	click := func(p Point) {
 		r.Move(p)
-		r.Press(BTNLeft, p, 0, NoInputTime)
-		r.Release(BTNLeft, p, NoInputTime)
+		r.Press(evdev.BTNLeft, p, 0, NoInputTime)
+		r.Release(evdev.BTNLeft, p, NoInputTime)
 	}
 
 	click(plain)

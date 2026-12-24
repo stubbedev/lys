@@ -5,6 +5,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	cxdg "github.com/stubbedev/lys/wm/internal/protocol/client/xdgshell"
@@ -141,7 +142,7 @@ func TestAnAckForADismissedPopupIsNotAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.Do(func(*headless.Backend, *compositor.Compositor) error { return nil })
-	h.click(1, 10, 10, btnLeft)
+	h.click(1, 10, 10, evdev.BTNLeft)
 	c.DispatchUntil("the menu dismissed", func() bool { return menu.Dismissed })
 	if err := c.Display.Roundtrip(); err != nil {
 		t.Fatalf("acking a configure sent before the dismissal: %v", err)

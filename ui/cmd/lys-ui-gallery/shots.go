@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/ui/app"
@@ -39,12 +40,6 @@ const (
 	click
 	secondaryClick
 	hover
-)
-
-// evdev pointer buttons.
-const (
-	btnLeft  = 0x110
-	btnRight = 0x111
 )
 
 // shot timing: how long a hover dwells before the capture settles (the
@@ -290,12 +285,12 @@ func (s *shooter) open(d demo) error {
 	}
 	switch d.gesture {
 	case click:
-		if err := s.press(btnLeft); err != nil {
+		if err := s.press(evdev.BTNLeft); err != nil {
 			return err
 		}
 		return s.park()
 	case secondaryClick:
-		return s.press(btnRight)
+		return s.press(evdev.BTNRight)
 	case hover:
 		time.Sleep(hoverDwell)
 	}

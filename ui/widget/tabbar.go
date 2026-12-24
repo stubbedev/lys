@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -228,7 +229,7 @@ func (b *TabBar) newTab(p *TabPage) *tabWidget {
 	t.OnClick = func() { b.view.Select(p) }
 	if !p.pinned {
 		t.SetOnPointer(func(e PointerEvent) bool {
-			if e.Button != BTNMiddle {
+			if e.Button != evdev.BTNMiddle {
 				return false
 			}
 			b.view.ClosePage(p)

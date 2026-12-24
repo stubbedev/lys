@@ -23,6 +23,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/formercommand"
 	"github.com/stubbedev/lys/lib/drm"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/icontheme"
 	gtext "github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -1492,8 +1493,8 @@ const (
 )
 
 var buttons = map[string]uint32{
-	"left": 0x110, "right": 0x111, "middle": 0x112, "side": 0x113,
-	"extra": 0x114, "forward": 0x115, "back": 0x116, "task": 0x117,
+	"left": evdev.BTNLeft, "right": evdev.BTNRight, "middle": evdev.BTNMiddle, "side": evdev.BTNSide,
+	"extra": evdev.BTNExtra, "forward": evdev.BTNForward, "back": evdev.BTNBack, "task": evdev.BTNTask,
 }
 
 func (p *parser) button(a *At[buttonName], key string) *uint32 {

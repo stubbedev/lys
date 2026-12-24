@@ -7,6 +7,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	cpg "github.com/stubbedev/lys/wm/internal/protocol/client/pointergestures"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
@@ -15,10 +16,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/xkb"
 )
 
-const (
-	leftButton   = 0x110
-	measuredRuns = 100
-)
+const measuredRuns = 100
 
 type received struct{ events int }
 
@@ -158,8 +156,8 @@ func TestPointerButtonsAndAxesAllocateNothing(t *testing.T) {
 	const click, notch, scroll, lift = 4, 5, 4, 3
 	e.sendsWithoutAllocating(c, got.count, click+notch+scroll+lift, "a click, a wheel notch and a finger scroll that stops", func() error {
 		return errors.Join(
-			e.seat.PointerButton(time.Second, leftButton, true), e.seat.PointerFrame(),
-			e.seat.PointerButton(time.Second, leftButton, false), e.seat.PointerFrame(),
+			e.seat.PointerButton(time.Second, evdev.BTNLeft, true), e.seat.PointerFrame(),
+			e.seat.PointerButton(time.Second, evdev.BTNLeft, false), e.seat.PointerFrame(),
 			e.seat.PointerAxis(time.Second, wheel), e.seat.PointerFrame(),
 			e.seat.PointerAxis(time.Second, finger), e.seat.PointerFrame(),
 			e.seat.PointerAxis(time.Second, stop), e.seat.PointerFrame(),
@@ -169,8 +167,8 @@ func TestPointerButtonsAndAxesAllocateNothing(t *testing.T) {
 	const crossing = 4
 	e.sendsWithoutAllocating(c, got.count, 2*crossing, "the pointer crossing to another surface with a button going down and up", func() error {
 		return errors.Join(
-			e.seat.SetPointerFocus(e.surf.list[1], 1, 1), e.seat.PointerButton(time.Second, leftButton, true), e.seat.PointerFrame(),
-			e.seat.SetPointerFocus(e.surf.list[0], 1, 1), e.seat.PointerButton(time.Second, leftButton, false), e.seat.PointerFrame(),
+			e.seat.SetPointerFocus(e.surf.list[1], 1, 1), e.seat.PointerButton(time.Second, evdev.BTNLeft, true), e.seat.PointerFrame(),
+			e.seat.SetPointerFocus(e.surf.list[0], 1, 1), e.seat.PointerButton(time.Second, evdev.BTNLeft, false), e.seat.PointerFrame(),
 		)
 	})
 }
@@ -186,8 +184,8 @@ func TestKeysAllocateNothing(t *testing.T) {
 	const modifier, key = 2, 1
 	e.sendsWithoutAllocating(c, seen, 2*modifier+2*key, "a key pressed and released under a modifier", func() error {
 		return errors.Join(
-			e.seat.Key(keyLeftShift, true, time.Second), e.seat.Key(keyA, true, time.Second),
-			e.seat.Key(keyA, false, time.Second), e.seat.Key(keyLeftShift, false, time.Second),
+			e.seat.Key(evdev.KeyLeftShift, true, time.Second), e.seat.Key(evdev.KeyA, true, time.Second),
+			e.seat.Key(evdev.KeyA, false, time.Second), e.seat.Key(evdev.KeyLeftShift, false, time.Second),
 		)
 	})
 
@@ -204,11 +202,11 @@ func TestKeysAllocateNothing(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	e.do(func() error { return e.seat.VirtualKey(v, keyA, true, time.Second) }, func() error { return e.seat.VirtualKey(v, keyA, false, time.Second) })
+	e.do(func() error { return e.seat.VirtualKey(v, evdev.KeyA, true, time.Second) }, func() error { return e.seat.VirtualKey(v, evdev.KeyA, false, time.Second) })
 	e.sendsWithoutAllocating(c, seen, 2+2*key, "a virtual key pressed and released under a modifier", func() error {
 		return errors.Join(
-			e.seat.VirtualModifiers(v, xkb.Modifiers{Depressed: 1}), e.seat.VirtualKey(v, keyA, true, time.Second),
-			e.seat.VirtualKey(v, keyA, false, time.Second), e.seat.VirtualModifiers(v, xkb.Modifiers{}),
+			e.seat.VirtualModifiers(v, xkb.Modifiers{Depressed: 1}), e.seat.VirtualKey(v, evdev.KeyA, true, time.Second),
+			e.seat.VirtualKey(v, evdev.KeyA, false, time.Second), e.seat.VirtualModifiers(v, xkb.Modifiers{}),
 		)
 	})
 }

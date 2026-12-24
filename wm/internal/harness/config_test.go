@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/binds"
@@ -56,12 +57,12 @@ func TestReloadSwapsBindsKeymapAndRepeat(t *testing.T) {
 	c.DispatchUntil("the first keymap", func() bool { return in.KeymapSize != 0 })
 	first := in.KeymapSize
 
-	h.key(keySuper, true)
-	h.key(keyEnter, true)
-	h.key(keyEnter, false)
+	h.key(evdev.KeyLeftMeta, true)
+	h.key(evdev.KeyEnter, true)
+	h.key(evdev.KeyEnter, false)
 	eventuallyLines(t, log, func(n int) bool { return n == 1 })
-	h.key(keyQ, true)
-	h.key(keyQ, false)
+	h.key(evdev.KeyQ, true)
+	h.key(evdev.KeyQ, false)
 	c.DispatchUntil("the new keymap and repeat info", func() bool {
 		return in.KeymapSize == dk.Size() && in.Repeat == [2]int32{10, 700}
 	})
@@ -74,11 +75,11 @@ func TestReloadSwapsBindsKeymapAndRepeat(t *testing.T) {
 		}
 		return nil
 	})
-	h.key(keyEnter, true)
-	h.key(keyEnter, false)
-	h.key(keyR, true)
-	h.key(keyR, false)
-	h.key(keySuper, false)
+	h.key(evdev.KeyEnter, true)
+	h.key(evdev.KeyEnter, false)
+	h.key(evdev.KeyR, true)
+	h.key(evdev.KeyR, false)
+	h.key(evdev.KeyLeftMeta, false)
 	eventuallyLines(t, log, func(n int) bool { return n == 2 })
 	if text, err := os.ReadFile(log); err != nil || string(text) != "old\nnew\n" {
 		t.Fatalf("binds after the reload ran: %q, %v", text, err)
@@ -93,10 +94,10 @@ func TestReloadSwapsBindsKeymapAndRepeat(t *testing.T) {
 		}
 		return nil
 	})
-	h.key(keySuper, true)
-	h.key(keyR, true)
-	h.key(keyR, false)
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, true)
+	h.key(evdev.KeyR, true)
+	h.key(evdev.KeyR, false)
+	h.key(evdev.KeyLeftMeta, false)
 	eventuallyLines(t, log, func(n int) bool { return n == 3 })
 }
 
@@ -257,12 +258,12 @@ func TestRepeatingBindsWithRepeatOff(t *testing.T) {
 		cfg.Seat.RepeatRate = 0
 		withBinds(t, bindSpec{chord: "SUPER + L", action: "exec echo grow >> " + log, flags: binds.Flags{Repeating: true}})(cfg)
 	}, small)
-	h.key(keySuper, true)
-	h.key(keyL, true)
+	h.key(evdev.KeyLeftMeta, true)
+	h.key(evdev.KeyL, true)
 	eventuallyLines(t, log, func(n int) bool { return n == 1 })
 	h.Advance(time.Duration(seat.DefaultRepeatDelay+100) * time.Millisecond)
-	h.key(keyL, false)
-	h.key(keySuper, false)
+	h.key(evdev.KeyL, false)
+	h.key(evdev.KeyLeftMeta, false)
 	if n := lines(t, log); n != 1 {
 		t.Fatalf("a repeating bind fired %d times with key repeat off", n)
 	}
@@ -352,15 +353,15 @@ func TestARepeatedReloadThatTurnsRepeatOffStopsIt(t *testing.T) {
 			return !c.ReloadPending() && reloads >= want
 		})
 	}
-	h.key(keySuper, true)
-	h.key(keyQ, true)
+	h.key(evdev.KeyLeftMeta, true)
+	h.key(evdev.KeyQ, true)
 	reloaded(1)
 	h.Advance(50 * time.Millisecond)
 	reloaded(2)
 	h.Advance(200 * time.Millisecond)
 	reloaded(2)
-	h.key(keyQ, false)
-	h.key(keySuper, false)
+	h.key(evdev.KeyQ, false)
+	h.key(evdev.KeyLeftMeta, false)
 	h.Do(func(*headless.Backend, *compositor.Compositor) error {
 		if reloads != 2 {
 			return fmt.Errorf("the bind fired %d times, want 2: repeat went on after it was turned off", reloads)

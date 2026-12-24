@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
@@ -35,8 +36,8 @@ func routed(v *View) *pointer {
 
 func (p *pointer) click(at widget.Point, after time.Duration, mods widget.Mods) {
 	p.at += widget.InputTime(after)
-	p.r.Press(widget.BTNLeft, at, mods, p.at)
-	p.r.Release(widget.BTNLeft, at, p.at)
+	p.r.Press(evdev.BTNLeft, at, mods, p.at)
+	p.r.Release(evdev.BTNLeft, at, p.at)
 }
 
 func (p *pointer) clicks(at widget.Point, n int) {
@@ -272,7 +273,7 @@ func TestADragAtTheEdgeOfItsScrollSelectsWhatScrollsIntoView(t *testing.T) {
 			widget.SizeWithin(s, widget.Size{W: view.W, H: view.H})
 			s.Arrange(view)
 			r := &widget.Router{Root: s}
-			r.Press(widget.BTNLeft, widget.Point{X: 2, Y: 5}, 0, widget.NoInputTime)
+			r.Press(evdev.BTNLeft, widget.Point{X: 2, Y: 5}, 0, widget.NoInputTime)
 			r.Move(widget.Point{X: 290, Y: c.at})
 			s.Arrange(view)
 			_, off := s.Offset()
@@ -284,7 +285,7 @@ func TestADragAtTheEdgeOfItsScrollSelectsWhatScrollsIntoView(t *testing.T) {
 			if !strings.HasSuffix(strings.TrimSpace(got), last) {
 				t.Errorf("the drag selected %q, want through %q under the pointer", got, last)
 			}
-			r.Release(widget.BTNLeft, widget.Point{X: 290, Y: c.at}, widget.NoInputTime)
+			r.Release(evdev.BTNLeft, widget.Point{X: 290, Y: c.at}, widget.NoInputTime)
 		})
 	}
 }

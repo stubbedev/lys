@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/layers"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -92,9 +93,9 @@ func TestQuickLookFloatsCentredAboveTheLauncherAndMovesAndResizesThere(t *testin
 	h.Eventually("the launcher around it", showing(5, 5, launcherColor))
 
 	drag := mouseDrag(t, h)
-	drag(btnLeft, image.Pt(80, 50), image.Pt(100, 60))
+	drag(evdev.BTNLeft, image.Pt(80, 50), image.Pt(100, 60))
 	h.Eventually("Quick Look moved by the drag", floatingAt("look", image.Rect(68, 28, 132, 92)))
-	drag(btnRight, image.Pt(120, 80), image.Pt(130, 85))
+	drag(evdev.BTNRight, image.Pt(120, 80), image.Pt(130, 85))
 	c.DispatchUntil("Quick Look resized by the drag", func() bool { return look.Logical == image.Pt(74, 69) })
 	h.Eventually("Quick Look resized in place", floatingAt("look", image.Rect(68, 28, 142, 97)))
 	h.Eventually("the launcher where Quick Look was", showing(55, 25, launcherColor))
@@ -134,7 +135,7 @@ func TestQuickLookStaysUnderNotificationsAndTheLockAndLeavesTheKeysToTheLauncher
 	h.Eventually("the notification over Quick Look", showing(105, 20, notificationColor))
 	h.Eventually("Quick Look beside it", showing(60, 30, quickLookColor))
 
-	h.click(0, 60, 40, btnLeft)
+	h.click(0, 60, 40, evdev.BTNLeft)
 	c.DispatchUntil("the click on Quick Look", func() bool {
 		return slices.ContainsFunc(in.Log, func(e string) bool { return strings.HasPrefix(e, "enter look") })
 	})
@@ -163,7 +164,7 @@ func TestAnotherFloatingWindowStaysUnderTheLauncherAndOpensCentredAgain(t *testi
 	dialog := c.Dialog(app, "dialog", fill(quickLookColor))
 	dialog.AwaitMapped("the dialog to map")
 	h.Eventually("the dialog floating, centred", floatingAt("dialog", image.Rect(48, 18, 112, 82)))
-	mouseDrag(t, h)(btnLeft, image.Pt(80, 50), image.Pt(100, 60))
+	mouseDrag(t, h)(evdev.BTNLeft, image.Pt(80, 50), image.Pt(100, 60))
 	h.Eventually("the dialog moved by the drag", floatingAt("dialog", image.Rect(68, 28, 132, 92)))
 	shut(t, c, dialog)
 	again := c.Dialog(app, "again", fill(quickLookColor))
@@ -187,7 +188,7 @@ func TestARuleKeepsQuickLookUnderTheLayersAndForgetsWhereItWas(t *testing.T) {
 	look := quickLook(c, "look")
 	look.AwaitMapped("Quick Look to map")
 	h.Eventually("Quick Look still floating, centred", floatingAt("look", image.Rect(48, 18, 112, 82)))
-	mouseDrag(t, h)(btnLeft, image.Pt(80, 50), image.Pt(100, 60))
+	mouseDrag(t, h)(evdev.BTNLeft, image.Pt(80, 50), image.Pt(100, 60))
 	h.Eventually("Quick Look moved by the drag", floatingAt("look", image.Rect(68, 28, 132, 92)))
 	shut(t, c, look)
 	again := quickLook(c, "again")

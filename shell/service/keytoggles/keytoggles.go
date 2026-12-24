@@ -16,6 +16,9 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/ioctl"
 )
 
 // Key is one lock key.
@@ -37,43 +40,31 @@ type Event struct {
 // ledDelay is LED_READ_DELAY: the LED state lags the key release.
 const ledDelay = 50 * time.Millisecond
 
-// The evdev constants this package reads (linux/input-event-codes.h).
+// How this package reads a device (linux/input.h).
 const (
-	evKey          = 0x01
-	evLed          = 0x11
-	keyCapsLock    = 58
-	keyNumLock     = 69
-	keyScrollLock  = 70
-	ledNumL        = 0
-	ledCapsL       = 1
-	ledScrollL     = 2
 	eventSize      = 24 // struct input_event on 64-bit: timeval, type, code, value
 	evMaxBytes     = 4  // EV_MAX 0x1f fits in 32 bits
 	ledMaxBytes    = 2  // LED_MAX 0x0f fits in 16 bits
-	iocRead        = 2
-	iocDirShift    = 30
-	iocSizeShift   = 16
-	iocTypeShift   = 8
 	evdevIocType   = 'E'
 	eviocgbitBase  = 0x20
 	eviocgledIocNr = 0x19
 )
 
 func ioc(nr, size uintptr) uintptr {
-	return iocRead<<iocDirShift | size<<iocSizeShift | evdevIocType<<iocTypeShift | nr
+	return ioctl.Request(ioctl.Read, evdevIocType, nr, size)
 }
 
 // detect recognizes a key release (value 0) of a lock key.
 func detect(typ, code uint16, value int32) (Key, bool) {
-	if typ != evKey || value != 0 {
+	if typ != evdev.EvKey || value != 0 {
 		return 0, false
 	}
 	switch code {
-	case keyCapsLock:
+	case evdev.KeyCapsLock:
 		return CapsLock, true
-	case keyNumLock:
+	case evdev.KeyNumLock:
 		return NumLock, true
-	case keyScrollLock:
+	case evdev.KeyScrollLock:
 		return ScrollLock, true
 	}
 	return 0, false
@@ -83,11 +74,11 @@ func detect(typ, code uint16, value int32) (Key, bool) {
 func ledBit(k Key) uint {
 	switch k {
 	case NumLock:
-		return ledNumL
+		return evdev.LEDNumL
 	case ScrollLock:
-		return ledScrollL
+		return evdev.LEDScrollL
 	}
-	return ledCapsL
+	return evdev.LEDCapsL
 }
 
 // hasBit reads bit n of an evdev bitmask.
@@ -124,7 +115,7 @@ func isKeyboard(f *os.File) bool {
 	if err := ioctlBytes(f, ioc(eviocgbitBase, evMaxBytes), types); err != nil {
 		return false
 	}
-	return hasBit(types, evKey) && hasBit(types, evLed)
+	return hasBit(types, evdev.EvKey) && hasBit(types, evdev.EvLED)
 }
 
 // ledOn reports whether k's LED is lit; false when it

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"unsafe"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend"
 )
 
@@ -185,7 +186,7 @@ func fakeConfigurable(def fakeSettings) (*inputReader, *fakeSettings) {
 func TestEveryLibinputSettingAppliesOnHotplugAndRevertsWhenRemoved(t *testing.T) {
 	def := fakeSettings{
 		tap: 0, drag: 0, natural: 0, dwt: 1, middle: 0, left: 0, lock: 0,
-		tapMap: TapLRM, click: ClickButtonAreas, scroll: ScrollTwoFinger, button: 0x112,
+		tapMap: TapLRM, click: ClickButtonAreas, scroll: ScrollTwoFinger, button: evdev.BTNMiddle,
 		profile: accelAdaptive, speed: 0, send: sendEventsEnabled,
 		calibration: Calibration{1, 0, 0, 0, 1, 0}, area: Area{X2: 1, Y2: 1},
 	}
@@ -207,7 +208,7 @@ func TestEveryLibinputSettingAppliesOnHotplugAndRevertsWhenRemoved(t *testing.T)
 	in.config.Devices = map[string]NamedDeviceConfig{fakeDevice: {
 		DeviceConfig: DeviceConfig{
 			DragLock: new(true), NaturalScroll: new(true), DisableWhileTyping: new(false), MiddleEmulation: new(true),
-			LeftHanded: new(true), ScrollMethod: new(ScrollOnButtonDown), ScrollButton: new(uint32(0x113)), ScrollButtonLock: new(true),
+			LeftHanded: new(true), ScrollMethod: new(ScrollOnButtonDown), ScrollButton: new(uint32(evdev.BTNSide)), ScrollButtonLock: new(true),
 			ClickMethod: new(ClickFinger), AccelSpeed: new(0.5),
 		},
 		AccelProfile: &custom,
@@ -220,7 +221,7 @@ func TestEveryLibinputSettingAppliesOnHotplugAndRevertsWhenRemoved(t *testing.T)
 	}
 	want := fakeSettings{
 		tap: 1, drag: 1, natural: 1, dwt: 0, middle: 1, left: 1, lock: 1,
-		tapMap: TapLMR, click: ClickFinger, scroll: ScrollOnButtonDown, button: 0x113,
+		tapMap: TapLMR, click: ClickFinger, scroll: ScrollOnButtonDown, button: evdev.BTNSide,
 		profile: accelCustom, step: 0.5, points: []float64{0, 1, 2.5}, speed: 0.5, send: sendEventsDisabledOnExternalMouse,
 		calibration: calibration, area: Area{X1: 0.25, X2: 0.75, Y2: 0.5},
 	}
@@ -270,7 +271,7 @@ func TestCustomAccelerationIsValidatedBeforeLibinputSeesIt(t *testing.T) {
 
 func hotplugAccel(t *testing.T, tapFingers int32, libinputDefault accelKind, config InputConfig) accelKind {
 	t.Helper()
-	in, now := fakeConfigurable(fakeSettings{profile: libinputDefault, tapMap: TapLRM, click: ClickButtonAreas, scroll: ScrollTwoFinger, button: 0x112, area: Area{X2: 1, Y2: 1}})
+	in, now := fakeConfigurable(fakeSettings{profile: libinputDefault, tapMap: TapLRM, click: ClickButtonAreas, scroll: ScrollTwoFinger, button: evdev.BTNMiddle, area: Area{X2: 1, Y2: 1}})
 	in.fn.config.tapFingers = func(uintptr) int32 { return tapFingers }
 	in.config = config
 	in.event(7)
@@ -349,7 +350,7 @@ func TestDevicesAreClassedByTappingThenByStickThenByPointing(t *testing.T) {
 
 func hotplugStick(t *testing.T, property string, libinputDefault accelKind, config InputConfig) accelKind {
 	t.Helper()
-	in, now := fakeConfigurable(fakeSettings{profile: libinputDefault, tapMap: TapLRM, click: ClickButtonAreas, scroll: ScrollOnButtonDown, button: 0x112, area: Area{X2: 1, Y2: 1}})
+	in, now := fakeConfigurable(fakeSettings{profile: libinputDefault, tapMap: TapLRM, click: ClickButtonAreas, scroll: ScrollOnButtonDown, button: evdev.BTNMiddle, area: Area{X2: 1, Y2: 1}})
 	const udevHandle = 9
 	unrefs := 0
 	in.fn.config.tapFingers = func(uintptr) int32 { return 0 }

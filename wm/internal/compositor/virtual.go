@@ -6,6 +6,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/output"
 	svk "github.com/stubbedev/lys/wm/internal/protocol/server/virtualkeyboard"
@@ -183,7 +184,7 @@ func (v *virtualPointer) AxisDiscrete(obj *svp.ZwlrVirtualPointerV1, ms uint32, 
 		return err
 	}
 	a.Value += value.Float()
-	a.Value120 += discrete * 120
+	a.Value120 += discrete * evdev.WheelDetent
 	return nil
 }
 

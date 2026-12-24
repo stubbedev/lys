@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
 	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -16,8 +17,8 @@ import (
 func (h *harness) rightClick(r *widget.Router, p widget.Point) []widget.MenuItem {
 	h.t.Helper()
 	return menutest.Opened(h.t, h.s.cur.views.box, func() {
-		r.Press(widget.BTNRight, p, 0, widget.NoInputTime)
-		r.Release(widget.BTNRight, p, widget.NoInputTime)
+		r.Press(evdev.BTNRight, p, 0, widget.NoInputTime)
+		r.Release(evdev.BTNRight, p, widget.NoInputTime)
 		h.until("the row's actions", func() bool { return h.s.cur.menuAsked == nil })
 	})
 }
@@ -132,7 +133,7 @@ func TestABoundSecondaryButtonRunsItsBindingInsteadOfTheMenu(t *testing.T) {
 	h.until("the rows", func() bool { return h.s.model.len() == 2 })
 	h.s.cur.mouse = compileMouse([]config.LauncherBinding{{Action: "me-accept-entry", Keys: "MouseSecondary"}})
 	r, p := h.pointAt(1)
-	if items := menutest.Opened(t, h.s.cur.views.box, func() { r.Press(widget.BTNRight, p, 0, widget.NoInputTime) }); items != nil {
+	if items := menutest.Opened(t, h.s.cur.views.box, func() { r.Press(evdev.BTNRight, p, 0, widget.NoInputTime) }); items != nil {
 		t.Errorf("a bound right click opened %q", menutest.Labels(items))
 	}
 	if f := h.frame(reply); len(f.Selected) != 1 || f.Selected[0].Text != "beta" {
@@ -147,7 +148,7 @@ func TestARowMenuAnsweredAfterAReloadOpensNothing(t *testing.T) {
 	r, p := h.pointAt(1)
 	a := h.s.cur
 	items := menutest.Opened(t, a.views.box, func() {
-		r.Press(widget.BTNRight, p, 0, widget.NoInputTime)
+		r.Press(evdev.BTNRight, p, 0, widget.NoInputTime)
 		a.stateGen++
 		h.until("the row's actions", func() bool { return a.menuAsked == nil })
 	})

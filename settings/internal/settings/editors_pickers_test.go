@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -205,8 +206,8 @@ func selectedCells(cells []iconCellView) []string {
 func clickAt(p *iconPicker, r render.Rect) {
 	router := &widget.Router{Root: p.root}
 	pt := widget.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
-	router.Press(widget.BTNLeft, pt, 0, widget.NoInputTime)
-	router.Release(widget.BTNLeft, pt, widget.NoInputTime)
+	router.Press(evdev.BTNLeft, pt, 0, widget.NoInputTime)
+	router.Release(evdev.BTNLeft, pt, widget.NoInputTime)
 }
 
 // clickIcon lays the open picker out and clicks the cell of the icon

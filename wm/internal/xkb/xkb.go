@@ -16,8 +16,6 @@ import (
 	lxkb "github.com/stubbedev/lys/lib/xkb"
 )
 
-const evdevOffset = 8
-
 // Names selects a keymap by rules, model, layout, variant and options.
 type Names = lxkb.Names
 
@@ -133,8 +131,8 @@ func (k *Keymap) Keycode(keysym string) (uint32, error) {
 				levels = min(levels, 1)
 			}
 			for level := range levels {
-				if slices.Contains(km.KeySymsByLevel(key, 0, level), sym) && key >= evdevOffset {
-					return uint32(key) - evdevOffset, nil
+				if code, ok := key.Evdev(); ok && slices.Contains(km.KeySymsByLevel(key, 0, level), sym) {
+					return code, nil
 				}
 			}
 		}
@@ -143,7 +141,7 @@ func (k *Keymap) Keycode(keysym string) (uint32, error) {
 }
 
 func (k *Keymap) Unshifted(evdev, keysym uint32) bool {
-	key := lxkb.Keycode(evdev + evdevOffset)
+	key := lxkb.FromEvdev(evdev)
 	for layout := range k.keymap.NumLayoutsForKey(key) {
 		if slices.Contains(k.keymap.KeySymsByLevel(key, layout, 0), lxkb.Keysym(keysym)) {
 			return true
@@ -197,7 +195,7 @@ func (s *State) Key(evdev uint32, pressed bool) bool {
 	if pressed {
 		dir = lxkb.KeyPressed
 	}
-	return s.state.UpdateKey(lxkb.Keycode(evdev+evdevOffset), dir)&reportedChanges != 0
+	return s.state.UpdateKey(lxkb.FromEvdev(evdev), dir)&reportedChanges != 0
 }
 
 func (s *State) lockLayout(i uint32) bool {
@@ -254,7 +252,7 @@ func (s *State) Stick(mask uint32, before Modifiers) bool {
 }
 
 func (s *State) Keysym(evdev uint32) uint32 {
-	return uint32(s.state.KeyGetOneSym(lxkb.Keycode(evdev + evdevOffset)))
+	return uint32(s.state.KeyGetOneSym(lxkb.FromEvdev(evdev)))
 }
 
 func (s *State) lit(l ledIndex) bool {
@@ -276,7 +274,7 @@ func (s *State) Modifiers() Modifiers {
 }
 
 func bareEscape(s *lxkb.State, evdev uint32) bool {
-	return s.KeyGetOneSym(lxkb.Keycode(evdev+evdevOffset)) == lxkb.KeyEscape &&
+	return s.KeyGetOneSym(lxkb.FromEvdev(evdev)) == lxkb.KeyEscape &&
 		s.SerializeMods(lxkb.StateModDepressed|lxkb.StateModLatched) == 0
 }
 
@@ -305,7 +303,7 @@ func (k *Keymap) CompileClient(text []byte) (*ClientKeymap, error) {
 // BareEscape is State.BareEscape under a client's modifiers.
 func (k *ClientKeymap) Keysym(evdev uint32, m Modifiers) uint32 {
 	k.state.UpdateMask(lxkb.ModMask(m.Depressed), lxkb.ModMask(m.Latched), lxkb.ModMask(m.Locked), 0, 0, m.Group)
-	return uint32(k.state.KeyGetOneSym(lxkb.Keycode(evdev + evdevOffset)))
+	return uint32(k.state.KeyGetOneSym(lxkb.FromEvdev(evdev)))
 }
 
 func (k *ClientKeymap) BareEscape(evdev uint32, m Modifiers) bool {

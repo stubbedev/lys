@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/secrets/vault"
@@ -31,11 +32,9 @@ import (
 )
 
 const (
-	shotBtnLeft = 0x110
-	shotKeyEsc  = 1
-	shotPoll    = 60 * time.Millisecond
-	shotRuns    = 6
-	shotBudget  = 6 * time.Second
+	shotPoll   = 60 * time.Millisecond
+	shotRuns   = 6
+	shotBudget = 6 * time.Second
 )
 
 type shooter struct {
@@ -399,7 +398,7 @@ func (s *shooter) crawl(id string) error {
 				return err
 			}
 		}
-		if err := s.key(shotKeyEsc); err != nil {
+		if err := s.key(evdev.KeyEsc); err != nil {
 			return err
 		}
 		time.Sleep(150 * time.Millisecond)
@@ -408,7 +407,7 @@ func (s *shooter) crawl(id string) error {
 			return err
 		}
 		if !diffBox(before, now).Empty() {
-			if err := s.key(shotKeyEsc); err != nil {
+			if err := s.key(evdev.KeyEsc); err != nil {
 				return err
 			}
 			s.open(id)
@@ -514,7 +513,7 @@ func (s *shooter) click(x, y int) error {
 		return err
 	}
 	for _, down := range []bool{true, false} {
-		if err := s.dev.Button(shotBtnLeft, down); err != nil {
+		if err := s.dev.Button(evdev.BTNLeft, down); err != nil {
 			return err
 		}
 	}

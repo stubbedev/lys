@@ -4,14 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/xkb"
-)
-
-const (
-	keyLeftShift = 42
-	keyLeftCtrl  = 29
-	keyA         = 30
-	keyCapsLock  = 58
 )
 
 func (e *env) tap(codes ...uint32) {
@@ -49,17 +43,17 @@ func TestAStickyModifierLatchesThenLocksThenLetsGo(t *testing.T) {
 	e := setup(t)
 	e.on(func() { e.seat.SetStickyKeys(true) })
 	shift := e.mask("Shift")
-	e.tap(keyLeftShift)
+	e.tap(evdev.KeyLeftShift)
 	if m := e.modifiers(); m.Latched != shift || m.Locked != 0 {
 		t.Fatalf("one Shift tap: %+v, want Shift latched", m)
 	}
 	var sym uint32
 	e.on(func() {
-		sym = e.seat.Keysym(keyA)
-		if err := e.seat.Key(keyA, true, 0); err != nil {
+		sym = e.seat.Keysym(evdev.KeyA)
+		if err := e.seat.Key(evdev.KeyA, true, 0); err != nil {
 			t.Error(err)
 		}
-		if err := e.seat.Key(keyA, false, 0); err != nil {
+		if err := e.seat.Key(evdev.KeyA, false, 0); err != nil {
 			t.Error(err)
 		}
 	})
@@ -69,16 +63,16 @@ func TestAStickyModifierLatchesThenLocksThenLetsGo(t *testing.T) {
 	if m := e.modifiers(); m.Latched != 0 {
 		t.Fatalf("the latch outlived the next key: %+v", m)
 	}
-	e.tap(keyLeftShift)
-	e.tap(keyLeftShift)
+	e.tap(evdev.KeyLeftShift)
+	e.tap(evdev.KeyLeftShift)
 	if m := e.modifiers(); m.Locked != shift || m.Latched != 0 {
 		t.Fatalf("two Shift taps: %+v, want Shift locked", m)
 	}
-	e.tap(keyA)
+	e.tap(evdev.KeyA)
 	if m := e.modifiers(); m.Locked != shift {
 		t.Fatalf("a key let go of the locked Shift: %+v", m)
 	}
-	e.tap(keyLeftShift)
+	e.tap(evdev.KeyLeftShift)
 	if m := e.modifiers(); m.Locked != 0 || m.Latched != 0 {
 		t.Fatalf("a third Shift tap: %+v, want nothing held", m)
 	}
@@ -87,7 +81,7 @@ func TestAStickyModifierLatchesThenLocksThenLetsGo(t *testing.T) {
 func TestAChordIsNoStickyTap(t *testing.T) {
 	e := setup(t)
 	e.on(func() { e.seat.SetStickyKeys(true) })
-	e.tap(keyLeftCtrl, keyA)
+	e.tap(evdev.KeyLeftCtrl, evdev.KeyA)
 	if m := e.modifiers(); m.Latched != 0 || m.Locked != 0 {
 		t.Fatalf("Ctrl+A latched %+v", m)
 	}
@@ -96,7 +90,7 @@ func TestAChordIsNoStickyTap(t *testing.T) {
 func TestCapsLockIsNotLatchedAsWell(t *testing.T) {
 	e := setup(t)
 	e.on(func() { e.seat.SetStickyKeys(true) })
-	e.tap(keyCapsLock)
+	e.tap(evdev.KeyCapsLock)
 	if m := e.modifiers(); m.Latched != 0 || m.Locked != e.mask("Lock") {
 		t.Fatalf("Caps Lock under sticky keys: %+v, want only its own lock", m)
 	}
@@ -104,7 +98,7 @@ func TestCapsLockIsNotLatchedAsWell(t *testing.T) {
 
 func TestWithoutStickyKeysAModifierTapDoesNothing(t *testing.T) {
 	e := setup(t)
-	e.tap(keyLeftShift)
+	e.tap(evdev.KeyLeftShift)
 	if m := e.modifiers(); m.Latched != 0 || m.Locked != 0 {
 		t.Fatalf("a Shift tap without sticky keys left %+v", m)
 	}

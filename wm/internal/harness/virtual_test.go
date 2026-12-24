@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	clvt "github.com/stubbedev/lys/wm/internal/protocol/client/lysvirtualtouch"
@@ -69,7 +70,7 @@ func TestVirtualKeyboardsTypeWithTheirOwnKeymap(t *testing.T) {
 		t.Fatalf("after a second keymap, typed with a %d-byte keymap, want the new %d", r.in.KeymapSize, size)
 	}
 	r.inject(func(b *headless.Backend, _ *headless.Output) error {
-		return errors.Join(b.Keyboard().Key(31, true), b.Keyboard().Key(31, false))
+		return errors.Join(b.Keyboard().Key(evdev.KeyS, true), b.Keyboard().Key(evdev.KeyS, false))
 	})
 	r.expect("key 31 1", "key 31 0")
 	if r.in.KeymapSize != real {
@@ -105,7 +106,7 @@ func TestVirtualPointersMoveClickAndScroll(t *testing.T) {
 	}
 	r.expect("motion 40,25", "frame")
 	if err := errors.Join(vp.Motion(2, wire.FixedFromFloat(10), wire.FixedFromFloat(5)), vp.Frame(),
-		vp.Button(3, 0x110, cw.WlPointerButtonStatePressed), vp.Frame(), vp.Button(4, 0x110, cw.WlPointerButtonStateReleased), vp.Frame(),
+		vp.Button(3, evdev.BTNLeft, cw.WlPointerButtonStatePressed), vp.Frame(), vp.Button(4, evdev.BTNLeft, cw.WlPointerButtonStateReleased), vp.Frame(),
 		vp.AxisSource(cw.WlPointerAxisSourceWheel), vp.AxisDiscrete(5, cw.WlPointerAxisVerticalScroll, wire.FixedFromFloat(15), 1), vp.Frame(),
 		driver.Display.Flush()); err != nil {
 		t.Fatal(err)
@@ -153,7 +154,7 @@ func TestEveryKeyboardOfAClientSharesAKeysSerial(t *testing.T) {
 	}
 	r.c.Sync()
 	r.inject(func(b *headless.Backend, _ *headless.Output) error {
-		return errors.Join(b.Keyboard().Key(30, true), b.Keyboard().Key(30, false))
+		return errors.Join(b.Keyboard().Key(evdev.KeyA, true), b.Keyboard().Key(evdev.KeyA, false))
 	})
 	r.c.DispatchUntil("the physical key on both keyboards", func() bool { return len(a.serials) == 2 && len(b.serials) == 2 })
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -26,20 +27,20 @@ func TestListPointerHook(t *testing.T) {
 	var rows []int
 	l.OnPointer = func(row int, e PointerEvent) bool {
 		seen, rows = append(seen, e), append(rows, row)
-		return e.Button == BTNMiddle || e.Mods&ModCtrl != 0
+		return e.Button == evdev.BTNMiddle || e.Mods&ModCtrl != 0
 	}
 	r := &Router{Root: l}
 	row2 := Point{X: 50, Y: 50}
 	r.Move(row2)
 	at := InputTime(time.Second)
-	r.Press(BTNMiddle, row2, ModShift, at)
-	r.Release(BTNMiddle, row2, at)
+	r.Press(evdev.BTNMiddle, row2, ModShift, at)
+	r.Release(evdev.BTNMiddle, row2, at)
 	at += InputTime(100 * time.Millisecond)
-	r.Press(BTNMiddle, row2, ModShift, at)
-	r.Release(BTNMiddle, row2, at)
+	r.Press(evdev.BTNMiddle, row2, ModShift, at)
+	r.Release(evdev.BTNMiddle, row2, at)
 	at += InputTime(100 * time.Millisecond)
-	r.Press(BTNLeft, row2, ModCtrl, at)
-	r.Release(BTNLeft, row2, at)
+	r.Press(evdev.BTNLeft, row2, ModCtrl, at)
+	r.Release(evdev.BTNLeft, row2, at)
 	if len(l.Selection()) != 0 {
 		t.Fatalf("claimed presses selected %v", l.Selection())
 	}
@@ -49,14 +50,14 @@ func TestListPointerHook(t *testing.T) {
 	if seen[0].Mods != ModShift || seen[2].Mods != ModCtrl || rows[0] != 2 {
 		t.Errorf("saw %+v on rows %v, want shift then ctrl on row 2", seen, rows)
 	}
-	r.Press(BTNLeft, row2, 0, NoInputTime)
-	r.Release(BTNLeft, row2, NoInputTime)
+	r.Press(evdev.BTNLeft, row2, 0, NoInputTime)
+	r.Release(evdev.BTNLeft, row2, NoInputTime)
 	if sel := l.Selection(); len(sel) != 1 || sel[0] != 2 {
 		t.Errorf("an unclaimed click selected %v, want row 2", sel)
 	}
 	below := Point{X: 50, Y: 90}
 	r.Move(below)
-	r.Press(BTNRight, below, 0, NoInputTime)
+	r.Press(evdev.BTNRight, below, 0, NoInputTime)
 	if rows[len(rows)-1] != -1 {
 		t.Errorf("a press below the rows reported row %d, want -1", rows[len(rows)-1])
 	}
@@ -87,8 +88,8 @@ func TestPointerHookCountsClicksByEventTime(t *testing.T) {
 			r := &Router{Root: l}
 			row := Point{X: 50, Y: 30}
 			for _, at := range c.times {
-				r.Press(BTNMiddle, row, 0, at)
-				r.Release(BTNMiddle, row, at)
+				r.Press(evdev.BTNMiddle, row, 0, at)
+				r.Release(evdev.BTNMiddle, row, at)
 			}
 			if !slices.Equal(clicks, c.want) {
 				t.Errorf("clicks = %v, want %v", clicks, c.want)
@@ -143,10 +144,10 @@ func TestPointerHookStopsAtControls(t *testing.T) {
 		b := w.Bounds()
 		return Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 	}
-	r.Press(BTNLeft, center(btn), 0, NoInputTime)
-	r.Release(BTNLeft, center(btn), NoInputTime)
-	r.Press(BTNMiddle, center(plain), 0, NoInputTime)
-	if len(inner) != 1 || len(outer) != 1 || outer[0] != BTNMiddle {
+	r.Press(evdev.BTNLeft, center(btn), 0, NoInputTime)
+	r.Release(evdev.BTNLeft, center(btn), NoInputTime)
+	r.Press(evdev.BTNMiddle, center(plain), 0, NoInputTime)
+	if len(inner) != 1 || len(outer) != 1 || outer[0] != evdev.BTNMiddle {
 		t.Errorf("button hook saw %v, container hook %v; want the left press and the middle press", inner, outer)
 	}
 	if clicked != 1 {

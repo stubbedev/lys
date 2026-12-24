@@ -5,6 +5,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
@@ -64,13 +65,13 @@ func straddling(t *testing.T, h *Harness, c *testclient.Client) *testclient.Wind
 	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("the window to float", func() bool { return w.Logical == image.Pt(80, 50) })
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		o, p := b.Outputs()[0], b.Pointer()
-		return errors.Join(p.MoveTo(o, 0.5, 0.5), p.Frame(), p.Button(btnLeft, true), p.Frame(),
-			p.MoveTo(o, 150.0/160, 0.5), p.Frame(), p.Button(btnLeft, false), p.Frame())
+		return errors.Join(p.MoveTo(o, 0.5, 0.5), p.Frame(), p.Button(evdev.BTNLeft, true), p.Frame(),
+			p.MoveTo(o, 150.0/160, 0.5), p.Frame(), p.Button(evdev.BTNLeft, false), p.Frame())
 	})
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 	h.Eventually("the window across both outputs", showingOn(1, 5, 50, redColor))
 	return w
 }

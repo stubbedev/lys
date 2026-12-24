@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -16,7 +17,7 @@ func TestKeyRepeatHoldsOffWhileAKeymapCompiles(t *testing.T) {
 	a.rep.sync = answeredAtOnce
 	repeats := 0
 	a.OnKey(func(*widget.Router, uint32, wlsession.Mods) { repeats++ })
-	a.rep.press(30, 0)
+	a.rep.press(evdev.KeyA, 0)
 
 	r, w, err := os.Pipe()
 	if err != nil {

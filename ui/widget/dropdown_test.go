@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
@@ -134,8 +135,8 @@ func TestDropdownRouterClick(t *testing.T) {
 	fired := 0
 	dd.OnSelect = func(int) { fired++ }
 
-	router.Press(BTNLeft, facePoint(dd), 0, NoInputTime)
-	router.Release(BTNLeft, facePoint(dd), NoInputTime)
+	router.Press(evdev.BTNLeft, facePoint(dd), 0, NoInputTime)
+	router.Release(evdev.BTNLeft, facePoint(dd), NoInputTime)
 	if !dd.Opened() {
 		t.Fatal("router click did not open the list")
 	}

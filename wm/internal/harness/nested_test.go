@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/backend/nested"
@@ -202,8 +203,8 @@ func TestNestedKeyboardRepeatComesFromTheHost(t *testing.T) {
 		})
 	}
 
-	host.key(keySuper, true)
-	host.key(keyL, true)
+	host.key(evdev.KeyLeftMeta, true)
+	host.key(evdev.KeyL, true)
 	firedTimes(1)
 	n.advance(delay - time.Millisecond)
 	firedTimes(1)
@@ -211,19 +212,19 @@ func TestNestedKeyboardRepeatComesFromTheHost(t *testing.T) {
 	firedTimes(2)
 	n.advance(interval)
 	firedTimes(3)
-	host.key(keyL, false)
-	host.key(keySuper, false)
+	host.key(evdev.KeyL, false)
+	host.key(evdev.KeyLeftMeta, false)
 
 	host.Do(func(_ *headless.Backend, comp *compositor.Compositor) error { return comp.Reconfigure(off) })
 	c.DispatchUntil("the host turning key repeat off", func() bool { return in.Repeat == [2]int32{0, delayMS} })
-	host.key(keySuper, true)
-	host.key(keyL, true)
+	host.key(evdev.KeyLeftMeta, true)
+	host.key(evdev.KeyL, true)
 	firedTimes(4)
 	n.advance(delay)
 	n.advance(time.Second)
 	firedTimes(4)
-	host.key(keyL, false)
-	host.key(keySuper, false)
+	host.key(evdev.KeyL, false)
+	host.key(evdev.KeyLeftMeta, false)
 }
 
 func TestNestedLysWMHidesTheHostCursor(t *testing.T) {
@@ -250,7 +251,7 @@ func TestNestedSessionWithRealClients(t *testing.T) {
 	n.eventually("alacritty to take the keyboard", func(c *compositor.Compositor) bool {
 		return c.Seat().Focus() == c.Toplevels()[0].Surface()
 	})
-	host.tap(keyE, keyC, keyH, keyO, keyEnter)
+	host.tap(evdev.KeyE, evdev.KeyC, evdev.KeyH, evdev.KeyO, evdev.KeyEnter)
 	terminal.Wait(t)
 	got, err := os.ReadFile(typed)
 	if err != nil {
@@ -264,14 +265,14 @@ func TestNestedSessionWithRealClients(t *testing.T) {
 	hello := n.run("lys-ui-hello")
 	hello.Expect(t, "demo: mapped")
 	n.eventually("lys-ui-hello to map", nestedToplevels(1))
-	host.click(0, 900, 500, btnRight)
+	host.click(0, 900, 500, evdev.BTNRight)
 	hello.Expect(t, "demo: menu open")
 	n.eventually("the menu with the keyboard", func(c *compositor.Compositor) bool {
 		popups := c.Toplevels()[0].Popups()
 		return len(popups) == 1 && popups[0].Mapped() && c.Seat().Focus() == popups[0].Surface()
 	})
 
-	host.tap(keyEsc)
+	host.tap(evdev.KeyEsc)
 	n.eventually("the menu closed by escape", func(c *compositor.Compositor) bool {
 		return len(c.Toplevels()[0].Popups()) == 0 && c.Seat().Focus() == c.Toplevels()[0].Surface()
 	})
@@ -308,15 +309,6 @@ func (h *Harness) chord(keys ...uint32) {
 		h.key(k, false)
 	}
 }
-
-const (
-	keyLeft = 105
-	keyT    = 20
-	keyW    = 17
-	keyOne  = 2
-	keyTwo  = 3
-	keyCtrl = 29
-)
 
 func TestNestedTilingSession(t *testing.T) {
 	t.Parallel()
@@ -358,7 +350,7 @@ func TestNestedTilingSession(t *testing.T) {
 	}
 
 	for i := range 3 {
-		host.chord(keySuper, keyEnter)
+		host.chord(evdev.KeyLeftMeta, evdev.KeyEnter)
 		mapped(i + 1)
 	}
 	p := placementsOf(n.state())
@@ -367,7 +359,7 @@ func TestNestedTilingSession(t *testing.T) {
 		t.Fatalf("three terminals do not split the output side by side: %v", p)
 	}
 
-	host.chord(keySuper, keyEnter)
+	host.chord(evdev.KeyLeftMeta, evdev.KeyEnter)
 	mapped(4)
 	p = placementsOf(n.state())
 	w = ids()
@@ -375,29 +367,29 @@ func TestNestedTilingSession(t *testing.T) {
 		t.Fatalf("autotile did not stack the fourth terminal under the third: %v", p)
 	}
 
-	host.chord(keySuper, keyLeft)
+	host.chord(evdev.KeyLeftMeta, evdev.KeyLeft)
 	n.eventually("focus left from the stacked column", func(c *compositor.Compositor) bool {
 		f, _ := c.WM().Focused()
 		return f == w[1]
 	})
-	host.chord(keySuper, keyShift, keyRight)
+	host.chord(evdev.KeyLeftMeta, evdev.KeyLeftShift, evdev.KeyRight)
 	n.eventually("the second terminal moved into the stacked column", func(c *compositor.Compositor) bool {
 		p := placementsOf(c.WM())
 		return p[w[1]].Rect.Min.X == p[w[3]].Rect.Min.X
 	})
 
-	host.chord(keySuper, keyW)
+	host.chord(evdev.KeyLeftMeta, evdev.KeyW)
 	n.eventually("a tab group", func(c *compositor.Compositor) bool { return len(c.WM().Arrange(wm.Spacing{TabBar: 20}).TabBars) == 1 })
 
-	host.chord(keySuper, keyT)
+	host.chord(evdev.KeyLeftMeta, evdev.KeyT)
 	n.eventually("the focused terminal floating", func(c *compositor.Compositor) bool {
 		f, _ := c.WM().Focused()
 		return placementsOf(c.WM())[f].Layer == wm.LayerFloating
 	})
 
-	host.chord(keySuper, keyTwo)
+	host.chord(evdev.KeyLeftMeta, evdev.Key2)
 	n.eventually("workspace 2", func(c *compositor.Compositor) bool { return c.WM().Outputs()[0].Active == 2 })
-	host.chord(keySuper, keyCtrl, keyEnter)
+	host.chord(evdev.KeyLeftMeta, evdev.KeyLeftCtrl, evdev.KeyEnter)
 	mapped(5)
 	n.eventually("the rule-floated terminal", func(c *compositor.Compositor) bool {
 		for _, pl := range c.WM().Arrange(wm.Spacing{}).Windows {
@@ -407,7 +399,7 @@ func TestNestedTilingSession(t *testing.T) {
 		}
 		return false
 	})
-	host.chord(keySuper, keyOne)
+	host.chord(evdev.KeyLeftMeta, evdev.Key1)
 	n.eventually("workspace 1", func(c *compositor.Compositor) bool { return c.WM().Outputs()[0].Active == 1 })
 }
 

@@ -32,6 +32,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tzdb"
 	"github.com/stubbedev/lys/desktop/useraccount"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/hibernate"
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -978,8 +979,8 @@ func hosted(w widget.Widget) (*widget.Box, *popoverHost) {
 // click presses and releases the left button on target in root.
 func click(root widget.Widget, target widget.Boundser) {
 	r, p := treetest.Pointer(root, target, 600, 600)
-	r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-	r.Release(widget.BTNLeft, p, widget.NoInputTime)
+	r.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+	r.Release(evdev.BTNLeft, p, widget.NoInputTime)
 }
 
 // The color editor is lys-ui's color button: a click opens its swatch

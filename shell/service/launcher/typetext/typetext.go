@@ -10,15 +10,14 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/vinput"
+	"github.com/stubbedev/lys/lib/xkb"
 )
 
-// keycodeOffset is what xkb adds to an evdev code; evdev 0 is reserved,
-// so the first key is evdev 1.
-const keycodeOffset = 8
-
-// maxKeys is how many evdev codes fit below xkb's largest keycode.
-const maxKeys = 255 - keycodeOffset
+// maxKeys is how many evdev codes fit below xkb's largest keycode;
+// evdev 0 is reserved, so the first key is evdev 1.
+const maxKeys = 255 - xkb.EvdevOffset
 
 // controlKeys are the characters a keymap binds to the key that enters
 // them, where a character's own keysym enters nothing.
@@ -85,7 +84,7 @@ func keymapOf(keys []key) []byte {
 	var b bytes.Buffer
 	b.WriteString("xkb_keymap {\nxkb_keycodes \"typetext\" {\n\tminimum = 8;\n\tmaximum = 255;\n")
 	for _, k := range keys {
-		fmt.Fprintf(&b, "\t<K%d> = %d;\n", k.code, k.code+keycodeOffset)
+		fmt.Fprintf(&b, "\t<K%d> = %d;\n", k.code, xkb.FromEvdev(k.code))
 	}
 	b.WriteString("};\nxkb_types \"typetext\" {\n\ttype \"ONE_LEVEL\" {\n\t\tmodifiers = none;\n\t\tlevel_name[Level1] = \"Any\";\n\t};\n};\n")
 	b.WriteString("xkb_compat \"typetext\" {\n\tinterpret Shift_L + AnyOfOrNone(all) {\n\t\taction = SetMods(modifiers = Shift);\n\t};\n\tinterpret Any + AnyOf(all) {\n\t\taction = NoAction();\n\t};\n};\n")
@@ -102,19 +101,11 @@ func keymapOf(keys []key) []byte {
 	return b.Bytes()
 }
 
-// The paste chord's keys, under their evdev codes (KEY_LEFTSHIFT,
-// KEY_INSERT), so a client that reads codes sees them too.
-const (
-	leftShift = 42
-	insert    = 110
-)
-
-// shiftMask is xkb's Shift modifier mask.
-const shiftMask = 1
-
-// PasteKeymap is xkb_v1 text holding the paste chord, Shift and Insert.
+// PasteKeymap is xkb_v1 text holding the paste chord, Shift and Insert,
+// each under its own evdev code, so a client that reads codes sees them
+// too.
 func PasteKeymap() []byte {
-	return keymapOf([]key{{code: leftShift, sym: "Shift_L", shift: true}, {code: insert, sym: "Insert"}})
+	return keymapOf([]key{{code: evdev.KeyLeftShift, sym: "Shift_L", shift: true}, {code: evdev.KeyInsert, sym: "Insert"}})
 }
 
 // Paste presses Shift+Insert in the focused window, the compositor having
@@ -129,11 +120,11 @@ func Paste() error {
 	}
 	defer dev.Close()
 	err = errors.Join(
-		dev.Key(leftShift, true),
-		dev.Modifiers(shiftMask, 0, 0, 0),
-		dev.Key(insert, true),
-		dev.Key(insert, false),
-		dev.Key(leftShift, false),
+		dev.Key(evdev.KeyLeftShift, true),
+		dev.Modifiers(uint32(xkb.ModShift), 0, 0, 0),
+		dev.Key(evdev.KeyInsert, true),
+		dev.Key(evdev.KeyInsert, false),
+		dev.Key(evdev.KeyLeftShift, false),
 		dev.Modifiers(0, 0, 0, 0),
 	)
 	if err != nil {

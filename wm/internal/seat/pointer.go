@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/surface"
@@ -238,8 +239,8 @@ func (s *Seat) sendAxis(ptr *sw.WlPointer, at time.Duration, a Axis) error {
 		if err := ptr.SendAxisValue120(a.Orientation, a.Value120); err != nil {
 			return err
 		}
-	case v >= 5 && a.Value120 != 0 && a.Value120%120 == 0:
-		if err := ptr.SendAxisDiscrete(a.Orientation, a.Value120/120); err != nil {
+	case v >= 5 && a.Value120 != 0 && a.Value120%evdev.WheelDetent == 0:
+		if err := ptr.SendAxisDiscrete(a.Orientation, a.Value120/evdev.WheelDetent); err != nil {
 			return err
 		}
 	}

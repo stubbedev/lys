@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/stubbedev/lys/lib/internal/ioctl"
+	"github.com/stubbedev/lys/lib/ioctl"
 )
 
 func pipe(t *testing.T) (r, w int) {
@@ -18,6 +18,21 @@ func pipe(t *testing.T) (r, w int) {
 	}
 	t.Cleanup(func() { _, _ = unix.Close(p[0]), unix.Close(p[1]) })
 	return p[0], p[1]
+}
+
+func TestRequestsAreTheKernelsNumbers(t *testing.T) {
+	for name, c := range map[string]struct{ got, want uintptr }{
+		"BLKGETSIZE":        {ioctl.Request(ioctl.None, 0x12, 96, 0), unix.BLKGETSIZE},
+		"RNDGETENTCNT":      {ioctl.Request(ioctl.Read, 'R', 0, 4), unix.RNDGETENTCNT},
+		"FS_IOC_SETFLAGS":   {ioctl.Request(ioctl.Write, 'f', 2, 8), unix.FS_IOC_SETFLAGS},
+		"FICLONERANGE":      {ioctl.Request(ioctl.Write, 0x94, 13, 32), unix.FICLONERANGE},
+		"UDMABUF_CREATE":    {ioctl.Request(ioctl.Write, 'u', 0x42, 24), 0x40187542},
+		"DRM_IOCTL_VERSION": {ioctl.Request(ioctl.ReadWrite, 'd', 0, 64), 0xc0406400},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s is %#x, want %#x", name, c.got, c.want)
+		}
+	}
 }
 
 func TestRetryFillsTheArgumentOfAnIoctlThatSucceeds(t *testing.T) {

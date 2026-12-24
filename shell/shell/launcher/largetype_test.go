@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -109,7 +110,7 @@ func TestAClickDismissesLargeTypeAndLeavesThePanel(t *testing.T) {
 	h.typed(p, "6*7")
 	h.until("the answer", func() bool { return p.selectedTitle() == "42" })
 	h.key("Control+l")
-	h.harness.windows[0].cfg.OnPress(widget.BTNLeft, p.v.root)
+	h.harness.windows[0].cfg.OnPress(evdev.BTNLeft, p.v.root)
 	if p.v.large.shown() || h.s.panel != p {
 		t.Errorf("a click: Large Type %t, panel kept %t", p.v.large.shown(), h.s.panel == p)
 	}

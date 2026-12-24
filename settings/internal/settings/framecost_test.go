@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/widget"
@@ -1195,8 +1196,8 @@ func quickClick(t *testing.T, d *frames, win *window, id string) func() {
 	at := pointAtOn(t, d, win, id)
 	d.frame(t)
 	return func() {
-		d.pointer.Press(widget.BTNLeft, at, 0, widget.NoInputTime)
-		d.pointer.Release(widget.BTNLeft, at, widget.NoInputTime)
+		d.pointer.Press(evdev.BTNLeft, at, 0, widget.NoInputTime)
+		d.pointer.Release(evdev.BTNLeft, at, widget.NoInputTime)
 	}
 }
 

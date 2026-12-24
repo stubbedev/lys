@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -255,10 +256,10 @@ func (p *windowPreview) build(windows []previewWindow, actions previewActions, s
 		cell.SetTooltip(w.title)
 		cell.SetOnPointer(func(e widget.PointerEvent) bool {
 			switch e.Button {
-			case widget.BTNLeft:
+			case evdev.BTNLeft:
 				actions.focus(w)
 				p.close()
-			case widget.BTNMiddle:
+			case evdev.BTNMiddle:
 				actions.close(w)
 				p.close()
 			default:

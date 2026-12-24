@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -119,10 +120,10 @@ func TestAPushThroughABarrierCapturesTheKeyboardAndPointer(t *testing.T) {
 	r := startInputCapture(t)
 	r.pushThroughTheRightEdge()
 
-	r.h.tap(keyA)
+	r.h.tap(evdev.KeyA)
 	r.nudge(-3, 2)
 	r.inject(func(b *headless.Backend, _ *headless.Output) error {
-		return errors.Join(b.Pointer().Button(btnLeft, true), b.Pointer().Frame(), b.Pointer().Axis(backend.Vertical, backend.Wheel, 15, 120), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNLeft, true), b.Pointer().Frame(), b.Pointer().Axis(backend.Vertical, backend.Wheel, 15, 120), b.Pointer().Frame())
 	})
 	r.expectEvents(
 		`{"event":"key","key":30,"pressed":true}`, `{"event":"key","key":30,"pressed":false}`,
@@ -161,7 +162,7 @@ func TestABarrierNeedsEnablingAndIsInertOffItsLine(t *testing.T) {
 	r.enable()
 	r.nudge(5, 0)
 	r.quiet()
-	r.h.tap(keyA)
+	r.h.tap(evdev.KeyA)
 	r.expect("key 30 1", "key 30 0")
 }
 
@@ -171,7 +172,7 @@ func TestASessionLockDisablesAnActiveCapture(t *testing.T) {
 	r.pushThroughTheRightEdge()
 	lockSession(t, r.h)
 	r.expectEvents(`{"event":"deactivated","activation":1,"at":{"x":319,"y":50}}`, `{"event":"disabled"}`)
-	r.h.tap(keyA)
+	r.h.tap(evdev.KeyA)
 	r.nudge(5, 0)
 	r.quiet()
 }
@@ -180,9 +181,9 @@ func TestSuperEscapeAlwaysReleasesTheCapture(t *testing.T) {
 	t.Parallel()
 	r := startInputCapture(t)
 	r.pushThroughTheRightEdge()
-	r.h.key(keySuper, true)
-	r.h.tap(keyEscape)
-	r.h.key(keySuper, false)
+	r.h.key(evdev.KeyLeftMeta, true)
+	r.h.tap(evdev.KeyEsc)
+	r.h.key(evdev.KeyLeftMeta, false)
 	r.expectEvents(
 		`{"event":"key","key":125,"pressed":true}`, `{"event":"modifiers","depressed":64,"latched":0,"locked":0,"group":0}`,
 		`{"event":"deactivated","activation":1,"at":{"x":319,"y":50}}`, `{"event":"disabled"}`,

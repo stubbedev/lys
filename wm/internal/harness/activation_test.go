@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	cxa "github.com/stubbedev/lys/wm/internal/protocol/client/xdgactivation"
@@ -43,8 +44,8 @@ func (a activator) activate(t *testing.T, token string) {
 func (a activator) keyPress(t *testing.T, h *Harness) uint32 {
 	t.Helper()
 	before := a.in.Press
-	h.key(keyH, true)
-	h.key(keyH, false)
+	h.key(evdev.KeyH, true)
+	h.key(evdev.KeyH, false)
 	a.seen(t, "the key press", func() bool { return a.in.Press != before })
 	return a.in.Press
 }

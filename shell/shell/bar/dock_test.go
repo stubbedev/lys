@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/service/focus"
@@ -526,8 +527,8 @@ func TestTheDockClosesAnAppsWindows(t *testing.T) {
 		bounds := e.Bounds()
 		p := widget.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2}
 		pointer.Move(p)
-		pointer.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
-		pointer.Release(widget.BTNMiddle, p, widget.NoInputTime)
+		pointer.Press(evdev.BTNMiddle, p, 0, widget.NoInputTime)
+		pointer.Release(evdev.BTNMiddle, p, widget.NoInputTime)
 	}
 	middle(r.d.entries["mpv"])
 	if other.closes != 1 || a.closes != 1 || b.closes != 1 {

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/evdev"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -212,14 +213,14 @@ func lookupScroll(table []mouseEntry, dir engine.ScrollDirection, mods engine.Mo
 // button after the old 4-7 scroll slots (side 8, extra 9, ...).
 func gdkButton(code uint32) engine.MouseButton {
 	switch code {
-	case widget.BTNLeft:
+	case evdev.BTNLeft:
 		return engine.MousePrimary
-	case widget.BTNMiddle:
+	case evdev.BTNMiddle:
 		return engine.MouseMiddle
-	case widget.BTNRight:
+	case evdev.BTNRight:
 		return engine.MouseSecondary
 	}
-	return engine.MouseButton(code - (widget.BTNLeft - 1) + 4)
+	return engine.MouseButton(code - (evdev.BTNLeft - 1) + 4)
 }
 
 // mouseMods maps the held keyboard modifiers onto a pointer binding's.

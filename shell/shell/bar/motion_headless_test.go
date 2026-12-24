@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vinput"
@@ -63,7 +64,7 @@ func TestHeadlessAMenuShowsInTheFrameOfTheClick(t *testing.T) {
 		})
 		defer apptest.On(a, func() bool { stop(); return true })
 		for _, pressed := range []bool{true, false} {
-			if err := pointer.Button(widget.BTNLeft, pressed); err != nil {
+			if err := pointer.Button(evdev.BTNLeft, pressed); err != nil {
 				t.Fatal(err)
 			}
 			if err := pointer.Roundtrip(); err != nil {

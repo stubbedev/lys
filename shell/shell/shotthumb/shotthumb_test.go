@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
@@ -21,8 +22,6 @@ import (
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
-
-const btnLeft = 0x110
 
 type harness struct {
 	t      *testing.T
@@ -140,7 +139,7 @@ func (h *harness) moveTo(x, y uint32) {
 
 func (h *harness) button(pressed bool) {
 	h.t.Helper()
-	if err := h.ptr.Button(btnLeft, pressed); err != nil {
+	if err := h.ptr.Button(evdev.BTNLeft, pressed); err != nil {
 		h.t.Fatal(err)
 	}
 	h.sync()

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 	"github.com/stubbedev/lys/ui/anim"
 )
@@ -112,12 +113,12 @@ func (p RouterPointer) TouchMove(at Point) { p.R.Move(at) }
 // TouchPress implements TouchPointer.
 func (p RouterPointer) TouchPress(pt Point, at InputTime) {
 	p.R.Move(pt)
-	p.R.Press(BTNLeft, pt, 0, at)
+	p.R.Press(evdev.BTNLeft, pt, 0, at)
 }
 
 // TouchRelease implements TouchPointer.
 func (p RouterPointer) TouchRelease(pt Point, at InputTime) {
-	p.R.Release(BTNLeft, pt, at)
+	p.R.Release(evdev.BTNLeft, pt, at)
 	p.R.Leave()
 }
 

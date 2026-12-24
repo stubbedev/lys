@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -121,8 +122,8 @@ func TestTabBarCloseButtonTakesItsClick(t *testing.T) {
 	SizeWithin(bar, Size{W: 400, H: 40})
 	bar.Arrange(render.Rect{W: 400, H: 40})
 	click := func(at Point) {
-		r.Press(BTNLeft, at, 0, NoInputTime)
-		r.Release(BTNLeft, at, NoInputTime)
+		r.Press(evdev.BTNLeft, at, 0, NoInputTime)
+		r.Release(evdev.BTNLeft, at, NoInputTime)
 	}
 	tabB := bar.Tabs()[1].(*tabWidget)
 	title := tabB.Bounds()
@@ -156,12 +157,12 @@ func TestTabBarMiddleClickClosesATab(t *testing.T) {
 		r.Press(button, p, 0, NoInputTime)
 		r.Release(button, p, NoInputTime)
 	}
-	press(BTNRight, 1)
-	press(BTNMiddle, 0)
+	press(evdev.BTNRight, 1)
+	press(evdev.BTNMiddle, 0)
 	if !slices.Equal(titles(v), []string{"pinned", "a", "b"}) {
 		t.Fatalf("a right click and a middle click on the pinned tab left %v", titles(v))
 	}
-	press(BTNMiddle, 1)
+	press(evdev.BTNMiddle, 1)
 	if a.View() != nil || !slices.Equal(titles(v), []string{"pinned", "b"}) {
 		t.Errorf("a middle click on a left %v", titles(v))
 	}
@@ -188,7 +189,7 @@ func TestATabOpensItsPagesMenu(t *testing.T) {
 		}
 		r.KeyAction(KeyContextMenu, 0)
 	}
-	r.Press(BTNRight, at, 0, NoInputTime)
+	r.Press(evdev.BTNRight, at, 0, NoInputTime)
 	menuKey()
 	if len(host.menus) != 0 {
 		t.Fatalf("without a TabMenu the tab opened %v", host.menus)
@@ -198,7 +199,7 @@ func TestATabOpensItsPagesMenu(t *testing.T) {
 		asked = append(asked, p)
 		return []MenuItem{{Label: p.Title(), OnClick: func() {}}}
 	}
-	r.Press(BTNRight, at, 0, NoInputTime)
+	r.Press(evdev.BTNRight, at, 0, NoInputTime)
 	menuKey()
 	if len(host.menus) != 2 || host.menus[0][0].Label != "b" || host.menus[1][0].Label != "b" || !slices.Equal(asked, []*TabPage{b, b}) {
 		t.Errorf("the tab of b opened %v for pages %v", host.menus, asked)

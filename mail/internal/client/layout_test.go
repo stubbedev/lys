@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -301,8 +302,8 @@ func TestTheNarrowWindowOpensTheSidebarOverTheListAndClosesItOnEscapeOrAFolder(t
 		r := &widget.Router{Root: hs.c.Root()}
 		at := widget.Point{X: sb.X + sb.W + 40, Y: 600}
 		r.Move(at)
-		r.Press(widget.BTNLeft, at, 0, 0)
-		r.Release(widget.BTNLeft, at, 0)
+		r.Press(evdev.BTNLeft, at, 0, 0)
+		r.Release(evdev.BTNLeft, at, 0)
 	})
 	if hs.resize(600, 900); overlaid() || hs.focus != widget.Widget(hs.c.messages.list) {
 		t.Fatalf("a click on the list beside the sidebar left it open %t, the keyboard on %T", overlaid(), hs.focus)
@@ -376,9 +377,9 @@ func TestTheWindowReopensOnTheFolderTheFoldedAccountsAndTheDividersTheUserLeft(t
 			at := widget.Point{X: b.X + from + 1, Y: b.Y + b.H/2}
 			to := widget.Point{X: at.X + 60, Y: at.Y}
 			r.Move(at)
-			r.Press(widget.BTNLeft, at, 0, 0)
+			r.Press(evdev.BTNLeft, at, 0, 0)
 			r.Move(to)
-			r.Release(widget.BTNLeft, to, 0)
+			r.Release(evdev.BTNLeft, to, 0)
 		})
 		var at int
 		hs.run(func() { at = d.Position() })

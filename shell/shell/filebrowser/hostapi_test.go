@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -33,7 +34,7 @@ func (h *surfaceHost) Focus(widget.Widget) error { return nil }
 // name, or below the rows for "".
 func (hs *harness) rightClick(t *testing.T, name string) {
 	t.Helper()
-	hs.clickRow(t, widget.BTNRight, name)
+	hs.clickRow(t, evdev.BTNRight, name)
 }
 
 // clickRow lays the window out and clicks button on the list row
@@ -451,7 +452,7 @@ func TestTheHostHearsTheSelection(t *testing.T) {
 	if got := take(); len(got) == 0 || len(got[len(got)-1]) != 0 {
 		t.Fatalf("the first listing told the host %v, want an empty selection last", got)
 	}
-	hs.clickRow(t, widget.BTNLeft, "b.txt")
+	hs.clickRow(t, evdev.BTNLeft, "b.txt")
 	if got := take(); !slices.EqualFunc(got, [][]string{{"b.txt"}}, slices.Equal) {
 		t.Errorf("a click on b.txt told the host %v", got)
 	}
@@ -472,7 +473,7 @@ func TestTheHostHearsTheSelection(t *testing.T) {
 	hs.hide()
 	take()
 	hs.open(t, openFiles)
-	hs.clickRow(t, widget.BTNLeft, "b.txt")
+	hs.clickRow(t, evdev.BTNLeft, "b.txt")
 	if got, late := hs.selectedNames(), take(); len(late) != 0 || !slices.Equal(got, []string{"b.txt"}) {
 		t.Errorf("without the hook the host heard %v and a click on b.txt selected %v", late, got)
 	}
@@ -487,12 +488,12 @@ func TestMiddleClickOpensAFolderInANewTab(t *testing.T) {
 	o := openFiles
 	o.OnOpenInNewTab = func(e Entry) { opened = append(opened, e.Name()) }
 	hs.open(t, o)
-	hs.clickRow(t, widget.BTNMiddle, "docs")
+	hs.clickRow(t, evdev.BTNMiddle, "docs")
 	if !slices.Equal(opened, []string{"docs"}) || hs.dir() != hs.root || len(hs.selectedNames()) != 0 {
 		t.Errorf("a middle click on docs opened %v, showed %s and selected %v; want docs in a new tab, the root shown, nothing selected", opened, hs.dir(), hs.selectedNames())
 	}
 	opened = nil
-	hs.clickRow(t, widget.BTNMiddle, "b.txt")
+	hs.clickRow(t, evdev.BTNMiddle, "b.txt")
 	if len(opened) != 0 || len(hs.selectedNames()) != 0 {
 		t.Errorf("a middle click on b.txt opened %v and selected %v", opened, hs.selectedNames())
 	}
@@ -512,8 +513,8 @@ func TestMiddleClickOpensAFolderInANewTab(t *testing.T) {
 		}
 		r := &widget.Router{Root: hs.cfg.Root}
 		r.Move(at)
-		r.Press(widget.BTNMiddle, at, 0, widget.NoInputTime)
-		r.Release(widget.BTNMiddle, at, widget.NoInputTime)
+		r.Press(evdev.BTNMiddle, at, 0, widget.NoInputTime)
+		r.Release(evdev.BTNMiddle, at, widget.NoInputTime)
 	})
 	if !slices.Equal(opened, []string{"docs"}) {
 		t.Errorf("a middle click on docs in the grid opened %v", opened)
@@ -523,7 +524,7 @@ func TestMiddleClickOpensAFolderInANewTab(t *testing.T) {
 	hs.hide()
 	opened = nil
 	hs.open(t, openFiles)
-	hs.clickRow(t, widget.BTNMiddle, "docs")
+	hs.clickRow(t, evdev.BTNMiddle, "docs")
 	if len(opened) != 0 || hs.dir() != hs.root {
 		t.Errorf("without the hook a middle click on docs opened %v and moved to %s", opened, hs.dir())
 	}

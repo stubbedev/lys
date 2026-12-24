@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/wmipc"
 )
 
@@ -128,7 +129,7 @@ func TestACaptureCarriesCommandsInAndEventsOut(t *testing.T) {
 	}
 	r.do(func(*fake) {
 		fc.send(wmipc.CaptureActivatedEvent{Activation: 4, At: wmipc.CapturePoint{X: 9.5, Y: 2}, Barrier: 1})
-		fc.send(wmipc.CaptureKeyEvent{Key: 30, Pressed: true})
+		fc.send(wmipc.CaptureKeyEvent{Key: evdev.KeyA, Pressed: true})
 	})
 	if l := next(t, lines); l != `{"event":"activated","activation":4,"at":{"x":9.5,"y":2},"barrier":1}` {
 		t.Errorf("first event %s", l)

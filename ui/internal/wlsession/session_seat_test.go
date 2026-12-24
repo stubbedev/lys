@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 )
@@ -124,7 +125,7 @@ func TestSeatCapabilityTransitions(t *testing.T) {
 	})
 
 	t.Run("unplug stops routing, clears focus and releases the proxy", func(t *testing.T) {
-		f.s.HandlePointerButton(wl.PointerButtonEvent{Button: 0x110, State: 1}) // implicit grab
+		f.s.HandlePointerButton(wl.PointerButtonEvent{Button: evdev.BTNLeft, State: 1}) // implicit grab
 		f.s.HandleSeatCapabilities(wl.SeatCapabilitiesEvent{Capabilities: capKeyboard})
 
 		if h.leaves != 1 {
@@ -145,7 +146,7 @@ func TestSeatCapabilityTransitions(t *testing.T) {
 
 		// A dead device must not route: no motion, no stray release.
 		f.s.HandlePointerMotion(wl.PointerMotionEvent{SurfaceX: 5, SurfaceY: 5})
-		f.s.HandlePointerButton(wl.PointerButtonEvent{Button: 0x110, State: 0})
+		f.s.HandlePointerButton(wl.PointerButtonEvent{Button: evdev.BTNLeft, State: 0})
 		if h.motions != 0 || h.releases != 0 {
 			t.Errorf("dead pointer routed motion=%d release=%d, want 0/0", h.motions, h.releases)
 		}
@@ -175,7 +176,7 @@ func TestSeatKeyboardCapabilityTransitions(t *testing.T) {
 
 	t.Run("typing works on the first keyboard", func(t *testing.T) {
 		f.s.HandleKeyboardEnter(wl.KeyboardEnterEvent{Surface: &wl.Surface{}})
-		f.s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: 30, State: 1})
+		f.s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyA, State: 1})
 		if len(keys) != 1 || keys[0] != 30 {
 			t.Fatalf("keys = %v, want one press of 30", keys)
 		}
@@ -213,7 +214,7 @@ func TestSeatKeyboardCapabilityTransitions(t *testing.T) {
 			t.Fatalf("get_keyboard calls = %d, want a fresh bind on replug", f.seat.getKeyboards)
 		}
 		f.s.HandleKeyboardEnter(wl.KeyboardEnterEvent{Surface: &wl.Surface{}})
-		f.s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: 31, State: 1})
+		f.s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyS, State: 1})
 		if len(keys) != 2 || keys[1] != 31 {
 			t.Errorf("keys = %v, want the replugged keyboard delivering 31", keys)
 		}
@@ -229,7 +230,7 @@ func TestSeatCapabilityRapidCycles(t *testing.T) {
 	for i := range 100 {
 		f.s.HandleSeatCapabilities(wl.SeatCapabilitiesEvent{Capabilities: capPointer | capKeyboard})
 		f.s.HandlePointerEnter(wl.PointerEnterEvent{Surface: surf, Serial: uint32(i) + 1})
-		f.s.HandlePointerButton(wl.PointerButtonEvent{Button: 0x110, State: 1}) // grab
+		f.s.HandlePointerButton(wl.PointerButtonEvent{Button: evdev.BTNLeft, State: 1}) // grab
 		f.s.HandleSeatCapabilities(wl.SeatCapabilitiesEvent{Capabilities: capKeyboard})
 		f.s.HandleSeatCapabilities(wl.SeatCapabilitiesEvent{Capabilities: capTouch})
 		f.s.HandleSeatCapabilities(wl.SeatCapabilitiesEvent{Capabilities: capPointer | capKeyboard | capTouch})

@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/swaytest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
@@ -27,13 +28,6 @@ xkb_symbols "walk" {
 };
 };
 `
-
-const (
-	walkEsc   = 1
-	walkEnter = 28
-	walkLeft  = 105
-	walkRight = 106
-)
 
 // `panel focus` on a real compositor: the bar takes the keyboard and
 // rings its first module, Right, Right and Enter open the third
@@ -87,13 +81,13 @@ func TestHeadlessPanelFocusWalksTheModules(t *testing.T) {
 		}
 		return nil
 	})
-	tap(walkRight)
+	tap(evdev.KeyRight)
 	untilNil(h.t, "Right on the second module", ringed(1))
-	tap(walkRight)
+	tap(evdev.KeyRight)
 	untilNil(h.t, "Right again on the third", ringed(2))
-	tap(walkLeft)
+	tap(evdev.KeyLeft)
 	untilNil(h.t, "Left back on the second", ringed(1))
-	tap(walkRight)
+	tap(evdev.KeyRight)
 	untilNil(h.t, "Right on the third once more", ringed(2))
 
 	var inside widget.Widget
@@ -111,7 +105,7 @@ func TestHeadlessPanelFocusWalksTheModules(t *testing.T) {
 	if inside == nil {
 		t.Fatal("the calendar has nothing the keyboard can focus")
 	}
-	tap(walkEnter)
+	tap(evdev.KeyEnter)
 	untilNil(h.t, "Enter opening the third module's calendar", func() error {
 		var name config.Dropdown
 		var checked []bool
@@ -140,7 +134,7 @@ func TestHeadlessPanelFocusWalksTheModules(t *testing.T) {
 		return nil
 	})
 
-	tap(walkEsc)
+	tap(evdev.KeyEsc)
 	untilNil(h.t, "the first Esc closing the calendar", func() error {
 		var open bool
 		doOn(h.app, func() {
@@ -157,7 +151,7 @@ func TestHeadlessPanelFocusWalksTheModules(t *testing.T) {
 	if err := ringed(2)(); err != nil {
 		t.Errorf("back on the bar: %v", err)
 	}
-	tap(walkEsc)
+	tap(evdev.KeyEsc)
 	untilNil(h.t, "the second Esc giving the keyboard back", func() error {
 		var walking bool
 		var mode app.KeyboardMode

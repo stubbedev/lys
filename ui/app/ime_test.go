@@ -6,6 +6,7 @@ import (
 
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -36,8 +37,8 @@ func imeRouter(t *testing.T) (*widget.Router, *widget.Entry) {
 	r := &widget.Router{Root: e}
 	// Click past the end of the text but inside the field: focuses
 	// the entry with the caret at the end.
-	r.Press(widget.BTNLeft, widget.Point{X: 190, Y: 5}, 0, widget.NoInputTime)
-	r.Release(widget.BTNLeft, widget.Point{X: 190, Y: 5}, widget.NoInputTime)
+	r.Press(evdev.BTNLeft, widget.Point{X: 190, Y: 5}, 0, widget.NoInputTime)
+	r.Release(evdev.BTNLeft, widget.Point{X: 190, Y: 5}, widget.NoInputTime)
 	return r, e
 }
 
@@ -104,8 +105,8 @@ func TestIMESync(t *testing.T) {
 		r := &widget.Router{Root: box}
 		ep := e.Bounds()
 		p := widget.Point{X: ep.X + 5, Y: ep.Y + 5}
-		r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-		r.Release(widget.BTNLeft, p, widget.NoInputTime)
+		r.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+		r.Release(evdev.BTNLeft, p, widget.NoInputTime)
 
 		wire := &fakeIMEWire{available: true}
 		c := newIMEController(wire)
@@ -114,8 +115,8 @@ func TestIMESync(t *testing.T) {
 			t.Fatalf("first sync must enable, got %+v", wire.updates)
 		}
 		bp := box.Bounds()
-		r.Press(widget.BTNLeft, widget.Point{X: bp.X + bp.W - 5, Y: 15}, 0, widget.NoInputTime)
-		r.Release(widget.BTNLeft, widget.Point{X: bp.X + bp.W - 5, Y: 15}, widget.NoInputTime)
+		r.Press(evdev.BTNLeft, widget.Point{X: bp.X + bp.W - 5, Y: 15}, 0, widget.NoInputTime)
+		r.Release(evdev.BTNLeft, widget.Point{X: bp.X + bp.W - 5, Y: 15}, widget.NoInputTime)
 		c.sync(r, true)
 		if len(wire.updates) != 2 {
 			t.Fatalf("updates = %d, want 2", len(wire.updates))

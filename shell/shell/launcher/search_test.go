@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
@@ -597,7 +598,7 @@ func TestClickOutsideDismissesAndARowClickAccepts(t *testing.T) {
 	if hit := v.root.HitTest(widget.Point{X: b.X + 4, Y: b.Y + 4}); hit != widget.Widget(row) {
 		t.Errorf("row hit %T", hit)
 	}
-	h.harness.windows[0].cfg.OnPress(widget.BTNLeft, v.root)
+	h.harness.windows[0].cfg.OnPress(evdev.BTNLeft, v.root)
 	h.until("dismissed", func() bool { return h.s.panel == nil })
 }
 

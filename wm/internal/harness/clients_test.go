@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -62,23 +63,6 @@ func (h *Harness) tap(keys ...uint32) {
 	}
 }
 
-const (
-	btnLeft   = 272
-	btnRight  = 273
-	keyH      = 35
-	keyI      = 23
-	keyE      = 18
-	keyC      = 46
-	keyO      = 24
-	keyEnter  = 28
-	keyTab    = 15
-	key3      = 4
-	keyDelete = 111
-	keyEsc    = 1
-	keyRight  = 106
-	keyDown   = 108
-)
-
 func TestWestonFlowerMaps(t *testing.T) {
 	t.Parallel()
 	h := Start(t, desktop)
@@ -103,7 +87,7 @@ func TestFootMapsAndTakesInput(t *testing.T) {
 		return c.Seat().Focus() != nil
 	})
 	h.expectActive(foot)
-	h.tap(keyE, keyC, keyH, keyO, keyEnter)
+	h.tap(evdev.KeyE, evdev.KeyC, evdev.KeyH, evdev.KeyO, evdev.KeyEnter)
 	foot.Wait(t)
 	got, err := os.ReadFile(typed)
 	if err != nil {
@@ -139,7 +123,7 @@ func TestLysUIHelloMenu(t *testing.T) {
 	hello := h.Run("lys-ui-hello")
 	hello.Expect(t, "demo: mapped")
 	h.Eventually("lys-ui-hello to map", mappedToplevels(1))
-	h.click(0, 1024, 560, btnRight)
+	h.click(0, 1024, 560, evdev.BTNRight)
 	hello.Expect(t, "demo: menu open at (1024,560)")
 	var menu *shell.Popup
 	anchor := image.Rect(1024, 560, 1025, 561)
@@ -161,7 +145,7 @@ func TestLysUIHelloMenu(t *testing.T) {
 	if want := image.Pt(anchor.Min.X+anchor.Dx()/2-placed.Dx()/2, anchor.Max.Y); placed.Min != want || placed.Empty() {
 		t.Errorf("the menu's content is placed at %v, want it hanging from the anchor %v's bottom edge, centred on it, at %v", placed, anchor, want)
 	}
-	h.click(1, 640, 400, btnLeft)
+	h.click(1, 640, 400, evdev.BTNLeft)
 	h.Eventually("the menu dismissed", func(*headless.Backend, *compositor.Compositor) bool { return !menu.Mapped() })
 	h.Eventually("the keyboard back on the window", func(_ *headless.Backend, c *compositor.Compositor) bool {
 		return c.Seat().Focus() == c.Toplevels()[0].Surface()
@@ -182,25 +166,25 @@ func TestLysUIPopoverAndNestedMenu(t *testing.T) {
 	}
 	mx, my := center("menu")
 	before := h.keyboardFocus()
-	h.click(0, mx, my, btnLeft)
+	h.click(0, mx, my, evdev.BTNLeft)
 	popover.Expect(t, "demo: menu depth 1")
 	h.Eventually("the menu to take the keyboard", keyboardMovedFrom(before))
 	menu := h.keyboardFocus()
-	h.tap(keyDown, keyRight)
+	h.tap(evdev.KeyDown, evdev.KeyRight)
 	popover.Expect(t, "demo: menu depth 2")
 	h.Eventually("the submenu to take the keyboard", keyboardMovedFrom(menu))
-	h.tap(keyDown, keyEnter)
+	h.tap(evdev.KeyDown, evdev.KeyEnter)
 	popover.Expect(t, "demo: menu leaf a")
 	popover.Expect(t, "demo: menu depth 0")
 	ox, oy := center("open")
 	before = h.keyboardFocus()
-	h.click(0, ox, oy, btnLeft)
+	h.click(0, ox, oy, evdev.BTNLeft)
 	popover.Expect(t, "demo: popover open")
 	h.Eventually("the popover to take the keyboard", keyboardMovedFrom(before))
-	h.tap(keyH, keyI)
+	h.tap(evdev.KeyH, evdev.KeyI)
 	popover.Expect(t, "demo: popover text hi")
 	popover.Expect(t, "demo: popover grew")
-	h.click(0, 1200, 700, btnLeft)
+	h.click(0, 1200, 700, evdev.BTNLeft)
 	popover.Expect(t, "demo: popover closed")
 }
 

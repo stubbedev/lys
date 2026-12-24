@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -30,9 +31,9 @@ var fixtures = []fixture{
 	{Chord{widget.ModCtrl, Key{xkb.KeyKPHome}}, "CTRL + KP_Home", "Control+KP_Home", "Ctrl+KP_Home", []string{"Ctrl", "Home (keypad)"}},
 	{Chord{widget.ModCtrl, Key{xkb.KeyPageUp}}, "CTRL + Prior", "Control+Prior", "Ctrl+Prior", []string{"Ctrl", "Page Up"}},
 	{Chord{widget.ModSuper, Key{xkb.KeyXF86AudioMute}}, "SUPER + XF86AudioMute", "Super+XF86AudioMute", "Super+XF86AudioMute", []string{"Super", "Mute"}},
-	{Chord{widget.ModSuper, Button{widget.BTNLeft}}, "SUPER + mouse:272", "", "", []string{"Super", "Left button"}},
-	{Chord{widget.ModSuper, Button{widget.BTNRight}}, "SUPER + mouse:273", "", "", []string{"Super", "Right button"}},
-	{Chord{widget.ModSuper, Button{0x113}}, "SUPER + mouse:275", "", "", []string{"Super", "Button 4"}},
+	{Chord{widget.ModSuper, Button{evdev.BTNLeft}}, "SUPER + mouse:272", "", "", []string{"Super", "Left button"}},
+	{Chord{widget.ModSuper, Button{evdev.BTNRight}}, "SUPER + mouse:273", "", "", []string{"Super", "Right button"}},
+	{Chord{widget.ModSuper, Button{evdev.BTNSide}}, "SUPER + mouse:275", "", "", []string{"Super", "Button 4"}},
 	{Chord{widget.ModSuper | widget.ModCtrl, Wheel{widget.WheelDown}}, "SUPER + CTRL + mouse_down", "", "", []string{"Ctrl", "Super", "Wheel down"}},
 	{Chord{widget.ModSuper, Wheel{widget.WheelUp}}, "SUPER + mouse_up", "", "", []string{"Super", "Wheel up"}},
 	{Chord{0, Tap{widget.ModSuper}}, "SUPER", "", "", []string{"Super"}},

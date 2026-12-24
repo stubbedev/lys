@@ -1,6 +1,10 @@
 package widget
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/evdev"
+)
 
 // A widget's popover sat flush against its trigger, its border on the
 // trigger's: the combobox, the date picker, the dropdown, the hover
@@ -54,7 +58,7 @@ func TestMenusKeepTheirGapFromATrigger(t *testing.T) {
 
 	c, inner, ctxHost := newTestContextMenu(t)
 	b := inner.Bounds()
-	(&Router{Root: c}).Press(BTNRight, Point{X: b.X + 4, Y: b.Y + 4}, 0, NoInputTime)
+	(&Router{Root: c}).Press(evdev.BTNRight, Point{X: b.X + 4, Y: b.Y + 4}, 0, NoInputTime)
 	if len(ctxHost.menuOpts) != 1 || ctxHost.menuOpts[0].Gap != 0 {
 		t.Errorf("the context menu's options %+v, want one menu at the pointer", ctxHost.menuOpts)
 	}

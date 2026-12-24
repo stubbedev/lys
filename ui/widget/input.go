@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/internal/style"
@@ -41,16 +42,6 @@ func (t InputTime) WithinDoubleClick(prev InputTime) bool {
 	gap := time.Duration(t - prev)
 	return gap >= 0 && gap < doubleClickWindow
 }
-
-// BTNLeft is the wayland button code of the primary pointer button.
-const BTNLeft uint32 = 0x110
-
-// BTNRight is the wayland button code of the secondary pointer button.
-const BTNRight uint32 = 0x111
-
-// BTNMiddle is the wayland button code of the middle pointer button,
-// the X11 paste button.
-const BTNMiddle uint32 = 0x112
 
 // ContentPaster takes ctrl+v content in formats of its own instead of
 // text: PasteMimes lists the mimes it reads, best first, and
@@ -793,8 +784,8 @@ func (r *Router) Press(button uint32, p Point, mods Mods, at InputTime) {
 	if claimPointer(hit, PointerEvent{Button: button, Clicks: r.pressCount(hit, button, at), Mods: mods, At: p}) {
 		return
 	}
-	if button != BTNLeft {
-		if o := contextMenuOpener(hit); button == BTNRight && o != nil {
+	if button != evdev.BTNLeft {
+		if o := contextMenuOpener(hit); button == evdev.BTNRight && o != nil {
 			o.OpenContextMenu(p)
 		}
 		return
@@ -906,7 +897,7 @@ func shiftFocusWithin(w Widget, delta int) {
 // window of it by event time, double-clicks a DoubleClicker instead.
 func (r *Router) Release(button uint32, p Point, at InputTime) {
 	defer r.touchCaret()
-	if button != BTNLeft || r.pressed == nil {
+	if button != evdev.BTNLeft || r.pressed == nil {
 		return
 	}
 	if pr, ok := r.pressed.(PressSetter); ok {

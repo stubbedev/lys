@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/stubbedev/lys/lib/internal/ioctl"
+	"github.com/stubbedev/lys/lib/ioctl"
 )
 
 // Sync object capabilities, as Cap reads them.
@@ -37,15 +37,11 @@ const (
 	createSignaled = 1 << 0
 	importSyncFile = 1 << 0
 	exportSyncFile = 1 << 0
-	ioctlReadWrite = 3
 	ioctlTypeDRM   = 'd'
-	ioctlDirShift  = 30
-	ioctlSizeShift = 16
-	ioctlTypeShift = 8
 )
 
 func iowr(nr, size uintptr) uintptr {
-	return ioctlReadWrite<<ioctlDirShift | size<<ioctlSizeShift | ioctlTypeDRM<<ioctlTypeShift | nr
+	return ioctl.Request(ioctl.ReadWrite, ioctlTypeDRM, nr, size)
 }
 
 // Device is an open DRM device node, a card or a render node.

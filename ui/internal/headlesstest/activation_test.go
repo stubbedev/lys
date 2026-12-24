@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -35,7 +36,6 @@ func TestHeadlessActivationToken(t *testing.T) {
 	in := newInput(t)
 	var token string
 	var tokenErr error
-	const keyShift = 42
 	deadline := time.Now().Add(10 * time.Second)
 	phase := 0
 	a.Every(50*time.Millisecond, func() {
@@ -46,7 +46,7 @@ func TestHeadlessActivationToken(t *testing.T) {
 			// A key on the focused window: the token's anchoring
 			// interaction, without which the compositor only marks
 			// the target urgent.
-			if err := in.Tap(keyShift); err != nil {
+			if err := in.Tap(evdev.KeyLeftShift); err != nil {
 				t.Errorf("tap: %v", err)
 				a.Quit()
 				return

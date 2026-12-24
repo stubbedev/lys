@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/render"
@@ -216,17 +217,17 @@ func (c *Compositor) pressTitlebar(button uint32) (bool, error) {
 	}
 	w := hit.w
 	switch button {
-	case btnMiddle:
+	case evdev.BTNMiddle:
 		c.consumed = append(c.consumed, button)
 		return true, c.minimize(w)
-	case btnRight:
+	case evdev.BTNRight:
 		c.consumed = append(c.consumed, button)
 		if c.ipcEvents != nil {
 			at := c.cursor.pixel()
 			c.ipcEvents.Announce(wmipc.WindowMenuEvent{Window: w.id, X: at.X, Y: at.Y})
 		}
 		return true, nil
-	case btnLeft:
+	case evdev.BTNLeft:
 	default:
 		return false, nil
 	}

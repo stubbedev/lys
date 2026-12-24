@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -123,7 +124,7 @@ func TestClickingAnEventOpensItInTheCalendarApp(t *testing.T) {
 	c := openCalendarCommands(t, nil, nil)
 	rows := c.eventButtons()
 	c.rightClick(t, rows[0])
-	doOnLoopOf(c.ctx, func() { clickCenter(&widget.Router{Root: c}, rows[0], widget.BTNLeft) })
+	doOnLoopOf(c.ctx, func() { clickCenter(&widget.Router{Root: c}, rows[0], evdev.BTNLeft) })
 	if want := []string{filepath.Join(c.dir, "standup.ics")}; !slices.Equal(c.opened, want) {
 		t.Errorf("a click opened %q, want %q", c.opened, want)
 	}

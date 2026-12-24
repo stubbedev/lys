@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -42,7 +43,7 @@ func (h *Harness) button(pressed bool) {
 
 func leftButton(b *headless.Backend, pressed bool) error {
 	p := b.Pointer()
-	return errors.Join(p.Button(btnLeft, pressed), p.Frame())
+	return errors.Join(p.Button(evdev.BTNLeft, pressed), p.Frame())
 }
 
 func (h *Harness) pointerOnX(c *compositor.Compositor) bool {

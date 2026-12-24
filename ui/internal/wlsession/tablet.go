@@ -31,8 +31,14 @@ const (
 
 // toolTypes maps the protocol's tool type codes.
 var toolTypes = map[uint32]TabletTool{
-	0x140: ToolPen, 0x141: ToolEraser, 0x142: ToolBrush, 0x143: ToolPencil,
-	0x144: ToolAirbrush, 0x145: ToolFinger, 0x146: ToolMouse, 0x147: ToolLens,
+	wlr.ZwpTabletToolV2TypePen:      ToolPen,
+	wlr.ZwpTabletToolV2TypeEraser:   ToolEraser,
+	wlr.ZwpTabletToolV2TypeBrush:    ToolBrush,
+	wlr.ZwpTabletToolV2TypePencil:   ToolPencil,
+	wlr.ZwpTabletToolV2TypeAirbrush: ToolAirbrush,
+	wlr.ZwpTabletToolV2TypeFinger:   ToolFinger,
+	wlr.ZwpTabletToolV2TypeMouse:    ToolMouse,
+	wlr.ZwpTabletToolV2TypeLens:     ToolLens,
 }
 
 // TabletSample is one tool frame: where the tool is (surface-local

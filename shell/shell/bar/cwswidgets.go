@@ -2,6 +2,7 @@ package bar
 
 import (
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/shell/internal/appicons"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/ui/app"
@@ -33,9 +34,9 @@ func newCwsRow(m *cwsView, previewOf func(ws barview.Workspace) []previewWindow)
 // goes on to OnSelect.
 func (m *cwsView) pointer(i int, e widget.PointerEvent) bool {
 	switch e.Button {
-	case widget.BTNMiddle:
+	case evdev.BTNMiddle:
 		m.dispatchClick(m.cfg.Click.MiddleClick, m.strip.Shown()[i].WS)
-	case widget.BTNRight:
+	case evdev.BTNRight:
 		m.dispatchClick(m.cfg.Click.RightClick, m.strip.Shown()[i].WS)
 	default:
 		return false

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -51,11 +52,11 @@ func TestHeaderDoublePressIsTimedByItsEvents(t *testing.T) {
 				startMove: func(serial uint32) { moves = append(moves, serial) },
 			}
 			motionFrame(in, 100, 20)
-			in.HandlePointerButton(widget.BTNLeft, 1, 1, c.at1)
-			in.HandlePointerButton(widget.BTNLeft, 0, 2, c.at1)
+			in.HandlePointerButton(evdev.BTNLeft, 1, 1, c.at1)
+			in.HandlePointerButton(evdev.BTNLeft, 0, 2, c.at1)
 			motionFrame(in, 100+c.dx, 20)
-			in.HandlePointerButton(widget.BTNLeft, 1, 3, c.at2)
-			in.HandlePointerButton(widget.BTNLeft, 0, 4, c.at2)
+			in.HandlePointerButton(evdev.BTNLeft, 1, 3, c.at2)
+			in.HandlePointerButton(evdev.BTNLeft, 0, 4, c.at2)
 			if len(moves) != c.moves || handle.doubles != c.double {
 				t.Errorf("moves %v, double presses %d, want %d moves and %d double presses", moves, handle.doubles, c.moves, c.double)
 			}

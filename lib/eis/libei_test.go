@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/eis/eistest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -64,14 +65,14 @@ func emulate(d eistest.Device) {
 	d.Start()
 	if d.Has(eistest.CapPointer) {
 		d.Motion(1.5, -2)
-		d.Button(0x110, true)
+		d.Button(evdev.BTNLeft, true)
 		d.ScrollDelta(0, 3)
 		d.ScrollStop(false, true)
 		d.ScrollDiscrete(0, 240)
 	}
 	if d.Has(eistest.CapKeyboard) {
-		d.Key(30, true)
-		d.Key(30, false)
+		d.Key(evdev.KeyA, true)
+		d.Key(evdev.KeyA, false)
 	}
 	if d.Has(eistest.CapText) {
 		d.Keysym(0x41, true)

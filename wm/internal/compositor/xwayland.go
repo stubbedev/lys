@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 	"github.com/stubbedev/lys/wm/internal/output"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
@@ -368,20 +369,18 @@ func (c *Compositor) xDrag(win *window, w *xwayland.Window, button uint32, mode 
 	return c.clientDrag(win, mode, buttonInput{code}, edges)
 }
 
-const trayWheelStep = 15
-
 func trayScroll(orientation sw.WlPointerAxis, sign int32) seat.PointerTap {
-	return seat.TapAxis{Axis: seat.Axis{Orientation: orientation, Source: sw.WlPointerAxisSourceWheel, Value: float64(sign * trayWheelStep), Value120: sign * 120}}
+	return seat.TapAxis{Axis: seat.Axis{Orientation: orientation, Source: sw.WlPointerAxisSourceWheel, Value: float64(sign * evdev.WheelAngle), Value120: sign * evdev.WheelDetent}}
 }
 
 func trayTap(b xwayland.TrayButton) (seat.PointerTap, error) {
 	switch b {
 	case xwayland.TrayButtonLeft:
-		return seat.TapButton{Code: btnLeft}, nil
+		return seat.TapButton{Code: evdev.BTNLeft}, nil
 	case xwayland.TrayButtonMiddle:
-		return seat.TapButton{Code: btnMiddle}, nil
+		return seat.TapButton{Code: evdev.BTNMiddle}, nil
 	case xwayland.TrayButtonRight:
-		return seat.TapButton{Code: btnRight}, nil
+		return seat.TapButton{Code: evdev.BTNRight}, nil
 	case xwayland.TrayScrollUp:
 		return trayScroll(sw.WlPointerAxisVerticalScroll, -1), nil
 	case xwayland.TrayScrollDown:

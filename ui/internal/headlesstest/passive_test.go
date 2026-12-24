@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/evdev"
 )
 
 // TestHeadlessPassivePopoverLetsClicksAndKeysThrough drives a passive
@@ -23,13 +25,13 @@ func TestHeadlessPassivePopoverLetsClicksAndKeysThrough(t *testing.T) {
 	if _, err := fmt.Sscanf(tr.Message, "control peek center (%d,%d)", &x, &y); err != nil {
 		t.Fatalf("bad trace %q: %v", tr.Message, err)
 	}
-	if err := clickUntil(drop, in, "demo", x, y, BTNLeft, "peek open"); err != nil {
+	if err := clickUntil(drop, in, "demo", x, y, evdev.BTNLeft, "peek open"); err != nil {
 		t.Fatalf("the peek never opened: %v\n%s", err, tailTraces(drop, 25))
 	}
 	opened := drop.Mark()
 
 	keys := window.Mark()
-	if err := in.Tap(KeyTab); err != nil {
+	if err := in.Tap(evdev.KeyTab); err != nil {
 		t.Fatal(err)
 	}
 	if err := window.WaitSince(keys, "input", "wire key", traceTimeout); err != nil {
@@ -37,7 +39,7 @@ func TestHeadlessPassivePopoverLetsClicksAndKeysThrough(t *testing.T) {
 	}
 
 	mark := window.Mark()
-	if err := in.ClickAt(showcaseW-20, showcaseH-20, BTNLeft); err != nil {
+	if err := in.ClickAt(showcaseW-20, showcaseH-20, evdev.BTNLeft); err != nil {
 		t.Fatal(err)
 	}
 	if err := window.WaitSince(mark, "input", "route button", traceTimeout); err != nil {
@@ -51,7 +53,7 @@ func TestHeadlessPassivePopoverLetsClicksAndKeysThrough(t *testing.T) {
 	}
 
 	dropMark := drop.Mark()
-	if err := in.ClickAt(dropX, dropY, BTNLeft); err != nil {
+	if err := in.ClickAt(dropX, dropY, evdev.BTNLeft); err != nil {
 		t.Fatal(err)
 	}
 	if err := drop.WaitSince(dropMark, "demo", "dropdown open", traceTimeout); err != nil {

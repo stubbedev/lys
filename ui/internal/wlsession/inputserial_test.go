@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 )
@@ -34,10 +35,10 @@ func TestInputSerialIsTheLatestUserPress(t *testing.T) {
 		{"pointer enter", func() { s.HandlePointerEnter(wl.PointerEnterEvent{Surface: surf, Serial: 3}) }, 0},
 		{"keyboard enter", func() { s.HandleKeyboardEnter(wl.KeyboardEnterEvent{Surface: surf, Serial: 4}) }, 0},
 		{"modifiers", func() { s.HandleKeyboardModifiers(wl.KeyboardModifiersEvent{Serial: 5}) }, 0},
-		{"button press", func() { s.HandlePointerButton(wl.PointerButtonEvent{Button: 272, State: 1, Serial: 10}) }, 10},
-		{"button release", func() { s.HandlePointerButton(wl.PointerButtonEvent{Button: 272, State: 0, Serial: 11}) }, 10},
-		{"key press", func() { s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: 30, State: 1, Serial: 12}) }, 12},
-		{"key release", func() { s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: 30, State: 0, Serial: 13}) }, 12},
+		{"button press", func() { s.HandlePointerButton(wl.PointerButtonEvent{Button: evdev.BTNLeft, State: 1, Serial: 10}) }, 10},
+		{"button release", func() { s.HandlePointerButton(wl.PointerButtonEvent{Button: evdev.BTNLeft, State: 0, Serial: 11}) }, 10},
+		{"key press", func() { s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyA, State: 1, Serial: 12}) }, 12},
+		{"key release", func() { s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyA, State: 0, Serial: 13}) }, 12},
 		{"touch down", func() { s.HandleTouchDown(wl.TouchDownEvent{Surface: surf, Id: 1, Serial: 14}) }, 14},
 		{"touch up", func() { s.HandleTouchUp(wl.TouchUpEvent{Id: 1, Serial: 15}) }, 14},
 		{"tablet proximity", func() {

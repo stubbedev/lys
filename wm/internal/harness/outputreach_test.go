@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -474,8 +475,8 @@ func TestALayoutChangeFramesTheOutputShowingTheWindowInTheSwitcher(t *testing.T)
 	h.Eventually("the window on the second output", func(_ *headless.Backend, comp *compositor.Compositor) bool {
 		return rectOf(comp, "moves").Min.X >= small.Size.X
 	})
-	h.key(keyAlt, true)
-	h.tap(keyTab)
+	h.key(evdev.KeyLeftAlt, true)
+	h.tap(evdev.KeyTab)
 	h.Eventually("the switcher on the second output", func(b *headless.Backend, comp *compositor.Compositor) bool {
 		return comp.SwitcherOpen() && comp.SwitcherFrames() > 0 && b.Outputs()[1].Frames() > 0
 	})
@@ -486,7 +487,7 @@ func TestALayoutChangeFramesTheOutputShowingTheWindowInTheSwitcher(t *testing.T)
 		return rectOf(comp, "grows") != grows && !comp.Holding() && quiet(b, comp)
 	})
 	got := framedSince(h, before)
-	h.key(keyAlt, false)
+	h.key(evdev.KeyLeftAlt, false)
 	if !slices.Equal(got, []bool{true, true, false}) {
 		t.Fatalf("a window maximized on the first output while the switcher on the second showed it framed the outputs %v, want those two", got)
 	}

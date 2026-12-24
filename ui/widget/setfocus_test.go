@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -205,8 +206,8 @@ func TestForgetKeepsFocusVisibility(t *testing.T) {
 			r.FocusNext()
 		} else {
 			p := Point{X: a.Bounds().X + 2, Y: a.Bounds().Y + 2}
-			r.Press(BTNLeft, p, 0, NoInputTime)
-			r.Release(BTNLeft, p, NoInputTime)
+			r.Press(evdev.BTNLeft, p, 0, NoInputTime)
+			r.Release(evdev.BTNLeft, p, NoInputTime)
 		}
 		if r.Focused() != Widget(a) {
 			t.Fatalf("keyboard %v: focus on %T, want a", keyboard, r.Focused())
@@ -305,8 +306,8 @@ func TestSetFocusLikeCarriesTheRing(t *testing.T) {
 			barRouter.FocusNext()
 		} else {
 			p := Point{X: anchor.Bounds().X + 2, Y: anchor.Bounds().Y + 2}
-			barRouter.Press(BTNLeft, p, 0, NoInputTime)
-			barRouter.Release(BTNLeft, p, NoInputTime)
+			barRouter.Press(evdev.BTNLeft, p, 0, NoInputTime)
+			barRouter.Release(evdev.BTNLeft, p, NoInputTime)
 		}
 		first := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "first", 0), 4, 4)
 		popover := NewBox(Column, 0, 0)

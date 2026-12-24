@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -552,9 +553,9 @@ func TestADragResizeCoalescesItsConfiguresToTheFrames(t *testing.T) {
 	c.DispatchUntil("left halved", func() bool { return left.Logical.X == 80 })
 	c.Sync()
 	h.Eventually("the layout landed", landed)
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(h.pointerAt(40, 50)(b), b.Pointer().Button(btnRight, true), b.Pointer().Frame())
+		return errors.Join(h.pointerAt(40, 50)(b), b.Pointer().Button(evdev.BTNRight, true), b.Pointer().Frame())
 	})
 	before := left.Configures
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
@@ -569,9 +570,9 @@ func TestADragResizeCoalescesItsConfiguresToTheFrames(t *testing.T) {
 		t.Errorf("30 pointer motions in one frame sent %d configures", n)
 	}
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(h.pointerAt(75, 50)(b), b.Pointer().Button(btnRight, false), b.Pointer().Frame())
+		return errors.Join(h.pointerAt(75, 50)(b), b.Pointer().Button(evdev.BTNRight, false), b.Pointer().Frame())
 	})
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 	c.DispatchUntil("the release sends the last of it", func() bool { return left.Logical.X == 115 && right.Logical.X == 45 })
 	c.Sync()
 	h.Eventually("the layout landed", landed)
@@ -587,9 +588,9 @@ func TestADragKeepsMovingAgainstAFrozenClient(t *testing.T) {
 	cf.DispatchUntil("frozen halved", func() bool { return frozen.Logical.X == 80 })
 	cf.Sync()
 	h.Eventually("the layout landed", landed)
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(h.pointerAt(100, 50)(b), b.Pointer().Button(btnRight, true), b.Pointer().Frame())
+		return errors.Join(h.pointerAt(100, 50)(b), b.Pointer().Button(evdev.BTNRight, true), b.Pointer().Frame())
 	})
 	began := time.Now()
 	for x := 95; x >= 60; x -= 5 {
@@ -606,9 +607,9 @@ func TestADragKeepsMovingAgainstAFrozenClient(t *testing.T) {
 	}
 	t.Logf("8 steps against a frozen client took %v", time.Since(began))
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(b.Pointer().Button(btnRight, false), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNRight, false), b.Pointer().Frame())
 	})
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 	h.Eventually("the drag ended", landed)
 	cf.DispatchUntil("the thawed client gets the last size", func() bool { return frozen.Logical.X == 80 })
 	if frozen.Configures > 4 {
@@ -624,7 +625,7 @@ func TestInputFlowsDuringAHold(t *testing.T) {
 	b := join(t, h, "b")
 	h.Eventually("b held back", holding)
 	b.seen(t, "the keyboard already with b", func() bool { return slices.Contains(b.in.Log, "kb_enter b") })
-	h.tap(keyH)
+	h.tap(evdev.KeyH)
 	b.seen(t, "a key during the hold", func() bool {
 		return slices.ContainsFunc(b.in.Log, func(l string) bool { return strings.HasPrefix(l, "key ") })
 	})
@@ -683,7 +684,7 @@ func TestAPopupStaysWithItsWindowDuringAHold(t *testing.T) {
 	h.Eventually("the layout landed", landed)
 	seat, in := cb.Seat()
 	in.Name(b.Surface, "b")
-	h.click(0, 120, 50, btnLeft)
+	h.click(0, 120, 50, evdev.BTNLeft)
 	cb.DispatchUntil("the click on b", func() bool { return slices.Contains(in.Log, "button 272 1") })
 	popup := cb.Popup(b, menuAt(image.Pt(10, 10), image.Pt(20, 20)), &testclient.Grab{Seat: seat, Serial: in.Serial}, fillRed)
 	popup.AwaitMapped("the popup to map")
@@ -856,10 +857,10 @@ func TestLayoutPathAllocations(t *testing.T) {
 		t.Logf("allocations: an unchanged frame %.1f, a focus change %.1f", frame, focus)
 		return nil
 	})
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		o, p := b.Outputs()[0], b.Pointer()
-		return errors.Join(p.MoveTo(o, 0.1, 0.5), p.Frame(), p.Button(btnRight, true), p.Frame())
+		return errors.Join(p.MoveTo(o, 0.1, 0.5), p.Frame(), p.Button(evdev.BTNRight, true), p.Frame())
 	})
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		o, p := b.Outputs()[0], b.Pointer()
@@ -874,9 +875,9 @@ func TestLayoutPathAllocations(t *testing.T) {
 			t.Errorf("a pointer motion during a drag allocates %.1f times; the fake pointer's own event accounts for 2", motion)
 		}
 		t.Logf("allocations: a pointer motion during a drag %.1f", motion)
-		return errors.Join(p.Button(btnRight, false), p.Frame())
+		return errors.Join(p.Button(evdev.BTNRight, false), p.Frame())
 	})
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 }
 
 func BenchmarkResizeOfEightWindows(b *testing.B) {
@@ -976,9 +977,9 @@ func TestALongDragEndsWhereThePointerDoes(t *testing.T) {
 	left.Stop()
 	right.Stop()
 	h.Eventually("the layout landed", landed)
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(h.pointerAt(60, 50)(b), b.Pointer().Button(btnRight, true), b.Pointer().Frame())
+		return errors.Join(h.pointerAt(60, 50)(b), b.Pointer().Button(evdev.BTNRight, true), b.Pointer().Frame())
 	})
 	const steps = 300
 	for i := range steps {
@@ -995,9 +996,9 @@ func TestALongDragEndsWhereThePointerDoes(t *testing.T) {
 		})
 	}
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(b.Pointer().Button(btnRight, false), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNRight, false), b.Pointer().Frame())
 	})
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 	h.Eventually("the drag ended", landed)
 	last := 80 + (steps-1)%40
 	c.DispatchUntil("the client at the last size", func() bool { return left.Logical.X == last && right.Logical.X == 160-last })
@@ -1078,20 +1079,20 @@ func TestDragFrameAllocations(t *testing.T) {
 				t.Errorf("a frame of %s allocates %.1f times; 2 are the fake pointer's event, 2 the workspace and floating lists", what, allocs)
 			}
 			t.Logf("allocations: a frame of %s, 8 windows, %.1f", what, allocs)
-			return errors.Join(p.Button(btnLeft, false), p.Frame())
+			return errors.Join(p.Button(evdev.BTNLeft, false), p.Frame())
 		})
 	}
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		o, p := b.Outputs()[0], b.Pointer()
-		return errors.Join(p.MoveTo(o, x, 0.5), p.Frame(), p.Button(btnLeft, true), p.Frame())
+		return errors.Join(p.MoveTo(o, x, 0.5), p.Frame(), p.Button(evdev.BTNLeft, true), p.Frame())
 	})
 	dragFrames("a floating bind drag")
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 	before := in.Press
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		p := b.Pointer()
-		return errors.Join(p.Button(btnLeft, true), p.Frame())
+		return errors.Join(p.Button(evdev.BTNLeft, true), p.Frame())
 	})
 	owner.DispatchUntil("the press on the floating window", func() bool { return in.Press != before })
 	if err := errors.Join(last.Toplevel.Move(seat, in.Press), owner.Display.Roundtrip()); err != nil {

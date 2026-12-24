@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/internal/clipboard"
@@ -209,14 +210,14 @@ func (in *surfaceInput) TouchMove(p widget.Point) {
 func (in *surfaceInput) TouchPress(p widget.Point, at widget.InputTime) {
 	in.flushMotion()
 	in.move(float64(p.X), float64(p.Y))
-	in.HandlePointerButton(widget.BTNLeft, 1, in.Serial, time.Duration(at))
+	in.HandlePointerButton(evdev.BTNLeft, 1, in.Serial, time.Duration(at))
 }
 
 // TouchRelease implements widget.TouchPointer: the lift releases, and
 // the finger leaves - it does not hover.
 func (in *surfaceInput) TouchRelease(_ widget.Point, at widget.InputTime) {
 	in.flushMotion()
-	in.HandlePointerButton(widget.BTNLeft, 0, in.Serial, time.Duration(at))
+	in.HandlePointerButton(evdev.BTNLeft, 0, in.Serial, time.Duration(at))
 	in.router.Leave()
 	in.request()
 }
@@ -321,7 +322,7 @@ func (in *surfaceInput) HandlePointerButton(button, state, serial uint32, t time
 		// A press on a CSD drag handle belongs to the window frame like
 		// an edge press: the xdg_toplevel.move grab replaces the widget
 		// press, and a double press maximizes - the GTK header contract.
-		if in.startMove != nil && button == widget.BTNLeft {
+		if in.startMove != nil && button == evdev.BTNLeft {
 			if mover, ok := in.router.Hovered().(widget.WindowMover); ok && mover.WindowMoveGrab() {
 				sameSpot := in.x-in.lastPressX < widget.DoubleClickSlop && in.lastPressX-in.x < widget.DoubleClickSlop &&
 					in.y-in.lastPressY < widget.DoubleClickSlop && in.lastPressY-in.y < widget.DoubleClickSlop
@@ -343,7 +344,7 @@ func (in *surfaceInput) HandlePointerButton(button, state, serial uint32, t time
 		// Middle-click pastes the primary selection at the caret (X11
 		// refugees): the router ignores non-left presses, so this is
 		// the whole handling a middle press gets.
-		if button == widget.BTNMiddle {
+		if button == evdev.BTNMiddle {
 			in.primary.pasteAt(in.router, in.reportTransfer)
 		}
 		if l, ok := in.router.Root.(*toastLayer); ok {
@@ -362,7 +363,7 @@ func (in *surfaceInput) HandlePointerButton(button, state, serial uint32, t time
 		in.router.Release(button, p, at)
 		// A finished left-button selection is what copy-on-select
 		// mirrors into the primary selection.
-		if button == widget.BTNLeft {
+		if button == evdev.BTNLeft {
 			in.primary.copyAfterRelease(in.router, serial)
 		}
 	}

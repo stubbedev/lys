@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/files/internal/locale"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -668,8 +669,8 @@ func TestATabsCloseButtonClosesIt(t *testing.T) {
 			t.Fatalf("%d close buttons for two tabs", len(closers))
 		}
 		r, at := treetest.Pointer(hs.f.Root(), closers[0].(*widget.Button), 900, 600)
-		r.Press(widget.BTNLeft, at, 0, widget.NoInputTime)
-		r.Release(widget.BTNLeft, at, widget.NoInputTime)
+		r.Press(evdev.BTNLeft, at, 0, widget.NoInputTime)
+		r.Release(evdev.BTNLeft, at, widget.NoInputTime)
 	})
 	if got := hs.tabs(); !slices.Equal(got, []string{hs.path("pics")}) || hs.closed {
 		t.Errorf("closing the first tab left %v, closed %v", got, hs.closed)
@@ -757,11 +758,11 @@ func TestOpenInNewTabOpensFoldersBehind(t *testing.T) {
 	hs := newHarness(t)
 	hs.open(hs.root, hs.path("pics"))
 	hs.do(func() { hs.f.view.SelectIndex(0) })
-	hs.pressRow(t, widget.BTNMiddle, 0, "docs")
+	hs.pressRow(t, evdev.BTNMiddle, 0, "docs")
 	if got := hs.tabs(); !slices.Equal(got, []string{hs.root, hs.path("docs"), hs.path("pics")}) || hs.tab().b.Dir() != hs.root {
 		t.Fatalf("a middle click on docs: tabs %v, showing %s", got, hs.tab().b.Dir())
 	}
-	hs.pressRow(t, widget.BTNMiddle, 0, "b.txt")
+	hs.pressRow(t, evdev.BTNMiddle, 0, "b.txt")
 	if got := hs.tabs(); len(got) != 3 || len(hs.opened) != 0 {
 		t.Errorf("a middle click on b.txt: tabs %v, opened %v", got, hs.opened)
 	}
@@ -794,8 +795,8 @@ func TestCtrlShiftTReopensTheTabClosed(t *testing.T) {
 	hs.do(func() {
 		tab := treetest.First[*widget.TabBar](t, hs.f.Root()).Tabs()[0].(widget.Boundser)
 		r, at := treetest.Pointer(hs.f.Root(), tab, 900, 600)
-		r.Press(widget.BTNMiddle, at, 0, widget.NoInputTime)
-		r.Release(widget.BTNMiddle, at, widget.NoInputTime)
+		r.Press(evdev.BTNMiddle, at, 0, widget.NoInputTime)
+		r.Release(evdev.BTNMiddle, at, widget.NoInputTime)
 	})
 	if got := hs.tabs(); !slices.Equal(got, []string{hs.path("pics")}) {
 		t.Fatalf("Ctrl+W on docs and a middle click on home left %v", got)
@@ -857,7 +858,7 @@ func azerty(t *testing.T) func(code uint32) xkb.Keysym {
 		t.Fatalf("compile the French keymap (XKB_CONFIG_ROOT %q): %v", os.Getenv("XKB_CONFIG_ROOT"), err)
 	}
 	state := km.NewState()
-	return func(code uint32) xkb.Keysym { return state.KeyGetOneSym(xkb.Keycode(code + 8)) }
+	return func(code uint32) xkb.Keysym { return state.KeyGetOneSym(xkb.FromEvdev(code)) }
 }
 
 // press presses the key of evdev code on the window, nothing focused.

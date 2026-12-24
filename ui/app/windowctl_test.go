@@ -3,6 +3,7 @@ package app
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/ui/internal/window"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -37,9 +38,9 @@ func TestSetSizePicksTheWindowSize(t *testing.T) {
 func TestBeginMoveUsesTheLatestInputSerial(t *testing.T) {
 	a := accelApp()
 	a.sess = wlsession.Unconnected()
-	a.sess.HandlePointerButton(wl.PointerButtonEvent{Button: 272, State: 1, Serial: 70})
-	a.sess.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: 30, State: 1, Serial: 77})
-	a.sess.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: 30, State: 0, Serial: 78})
+	a.sess.HandlePointerButton(wl.PointerButtonEvent{Button: evdev.BTNLeft, State: 1, Serial: 70})
+	a.sess.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyA, State: 1, Serial: 77})
+	a.sess.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyA, State: 0, Serial: 78})
 	w := &Window{app: a, win: &window.Window{}}
 	var moved []uint32
 	var resized [][2]uint32

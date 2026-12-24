@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	ccs "github.com/stubbedev/lys/wm/internal/protocol/client/cursorshape"
@@ -22,7 +23,6 @@ func cursorState(r *inputRig) (hidden, visible bool, commits uint64) {
 
 func TestTypingHidesTheCursorAndMotionShowsItWithOnePlaneCommit(t *testing.T) {
 	t.Parallel()
-	const keyA, keyShift = 30, 42
 	r := inputOn(t, StartWithCursorPlanes(t, plane, func(c *compositor.Config) {
 		c.CursorBehavior.HideWhileTyping = true
 	}, small))
@@ -31,14 +31,14 @@ func TestTypingHidesTheCursorAndMotionShowsItWithOnePlaneCommit(t *testing.T) {
 		return b.Outputs()[0].Cursor().Visible()
 	})
 	r.inject(func(b *headless.Backend, _ *headless.Output) error {
-		return errors.Join(b.Keyboard().Key(keyShift, true), b.Keyboard().Key(keyShift, false))
+		return errors.Join(b.Keyboard().Key(evdev.KeyLeftShift, true), b.Keyboard().Key(evdev.KeyLeftShift, false))
 	})
 	r.expect("key 42 1", "key 42 0")
 	if hidden, visible, _ := cursorState(r); hidden || !visible {
 		t.Fatalf("a lone modifier hid the cursor: hidden %v, plane visible %v", hidden, visible)
 	}
 	r.inject(func(b *headless.Backend, _ *headless.Output) error {
-		return errors.Join(b.Keyboard().Key(keyA, true), b.Keyboard().Key(keyA, false))
+		return errors.Join(b.Keyboard().Key(evdev.KeyA, true), b.Keyboard().Key(evdev.KeyA, false))
 	})
 	r.expect("key 30 1", "key 30 0")
 	hidden, visible, before := cursorState(r)
@@ -94,7 +94,7 @@ func TestHideAfterWaitsForTheClockAndNeverHidesWhileAButtonIsHeld(t *testing.T) 
 	h.Advance(time.Millisecond)
 	hidden("once hide_after passed", true)
 	r.inject(func(b *headless.Backend, _ *headless.Output) error {
-		return errors.Join(b.Pointer().Button(btnLeft, true), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNLeft, true), b.Pointer().Frame())
 	})
 	r.expect("button 272 1", "frame")
 	var from uint64
@@ -111,7 +111,7 @@ func TestHideAfterWaitsForTheClockAndNeverHidesWhileAButtonIsHeld(t *testing.T) 
 		return nil
 	})
 	r.inject(func(b *headless.Backend, _ *headless.Output) error {
-		return errors.Join(b.Pointer().Button(btnLeft, false), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNLeft, false), b.Pointer().Frame())
 	})
 	r.expect("button 272 0", "frame")
 	h.Advance(hideAfter - time.Millisecond)

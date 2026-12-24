@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -290,14 +291,14 @@ func TestPickWindowAnswersTheClickedWindowAndEscapeCancels(t *testing.T) {
 		return answer
 	}
 	answer := pick()
-	h.click(0, 100, 400, btnLeft)
+	h.click(0, 100, 400, evdev.BTNLeft)
 	if got := <-answer; got != fmt.Sprint(idLeft) {
 		t.Fatalf("picking the left window answered %s, want %d", got, idLeft)
 	}
 	h.Eventually("the default cursor back", func(_ *headless.Backend, comp *compositor.Compositor) bool { return comp.CursorShape() != "crosshair" })
 
 	answer = pick()
-	h.tap(keyEsc)
+	h.tap(evdev.KeyEsc)
 	if got := <-answer; !strings.Contains(got, compositor.ErrPickCancelled.Error()) {
 		t.Fatalf("escape answered %s", got)
 	}

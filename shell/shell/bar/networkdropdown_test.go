@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -37,8 +38,8 @@ func clickAt(t *testing.T, loop eventLoop, root, target widget.Widget) {
 		p := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 		router := &widget.Router{Root: root}
 		router.Move(p)
-		router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-		router.Release(widget.BTNLeft, p, widget.NoInputTime)
+		router.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+		router.Release(evdev.BTNLeft, p, widget.NoInputTime)
 		return true
 	})
 }

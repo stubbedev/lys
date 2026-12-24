@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/sni"
@@ -649,12 +650,12 @@ func (m *systrayModule) newEntry(it sni.Item) *trayEntry {
 	e.button.OnClick = func() { m.leftClick(key, e.clickAt()) }
 	e.button.SetOnPointer(func(ev widget.PointerEvent) bool {
 		switch ev.Button {
-		case widget.BTNLeft:
+		case evdev.BTNLeft:
 			e.leftAt, e.leftDown = ev.At, true
 			return false
-		case widget.BTNMiddle:
+		case evdev.BTNMiddle:
 			m.middleClick(key, ev.At)
-		case widget.BTNRight:
+		case evdev.BTNRight:
 			m.rightClick(key, ev.At)
 		default:
 			return false

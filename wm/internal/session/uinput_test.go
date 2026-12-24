@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -36,16 +37,10 @@ const (
 	uiDevSetup        = 0x405c5503
 	uiGetSysname      = 0x8040552c
 	evSyn             = 0
-	evKey             = 1
 	evRel             = 2
 	evAbs             = 3
 	evSw              = 5
-	evLED             = 0x11
-	keyCapsLock       = 58
-	ledCapsL          = 1
 	swHeadphoneInsert = 2
-	btnLeft           = 0x110
-	btnRight          = 0x111
 	relX              = 0
 	relY              = 1
 	relWheel          = 8
@@ -54,9 +49,6 @@ const (
 	busVirtual        = 6
 	busI2C            = 0x18
 	inputPropPointer  = 0
-	btnToolFinger     = 0x145
-	btnTouch          = 0x14a
-	btnToolDoubletap  = 0x14d
 	absX              = 0x00
 	absY              = 0x01
 	absMTSlot         = 0x2f
@@ -109,10 +101,10 @@ const virtualKeyboard = "lys-wm virtual keyboard"
 type uinputBit struct{ req, v uintptr }
 
 var mouseBits = []uinputBit{
-	{uiSetEvBit, evKey},
+	{uiSetEvBit, evdev.EvKey},
 	{uiSetEvBit, evRel},
-	{uiSetKeyBit, btnLeft},
-	{uiSetKeyBit, btnRight},
+	{uiSetKeyBit, evdev.BTNLeft},
+	{uiSetKeyBit, evdev.BTNRight},
 	{uiSetRelBit, relX},
 	{uiSetRelBit, relY},
 	{uiSetRelBit, relWheel},
@@ -127,10 +119,10 @@ func newVirtualMouse(t testing.TB) *virtualDevice {
 func newVirtualKeyboard(t *testing.T) *virtualDevice {
 	t.Helper()
 	return newVirtualDevice(t, virtualKeyboard, []uinputBit{
-		{uiSetEvBit, evKey},
-		{uiSetEvBit, evLED},
-		{uiSetKeyBit, keyCapsLock},
-		{uiSetLEDBit, ledCapsL},
+		{uiSetEvBit, evdev.EvKey},
+		{uiSetEvBit, evdev.EvLED},
+		{uiSetKeyBit, evdev.KeyCapsLock},
+		{uiSetLEDBit, evdev.LEDCapsL},
 	})
 }
 
@@ -238,7 +230,7 @@ func (v *virtualDevice) awaitLED(t *testing.T, code uint16, value int32) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if n == len(buf) && binary.NativeEndian.Uint16(buf[16:]) == evLED && binary.NativeEndian.Uint16(buf[18:]) == code && int32(binary.NativeEndian.Uint32(buf[20:])) == value {
+			if n == len(buf) && binary.NativeEndian.Uint16(buf[16:]) == evdev.EvLED && binary.NativeEndian.Uint16(buf[18:]) == code && int32(binary.NativeEndian.Uint32(buf[20:])) == value {
 				return true
 			}
 		}
@@ -338,9 +330,9 @@ func TestLibinputSetsKeyboardLEDs(t *testing.T) {
 		t.Fatal("a libinput keyboard has no LEDs to set")
 	}
 	leds.SetLEDs(xkb.Locks{Caps: true})
-	kbd.awaitLED(t, ledCapsL, 1)
+	kbd.awaitLED(t, evdev.LEDCapsL, 1)
 	leds.SetLEDs(xkb.Locks{})
-	kbd.awaitLED(t, ledCapsL, 0)
+	kbd.awaitLED(t, evdev.LEDCapsL, 0)
 }
 
 type motionRecorder struct {
@@ -436,13 +428,13 @@ func newVirtualTouchpad(t *testing.T) *virtualDevice {
 		name: virtualTouchpad,
 		bus:  busI2C,
 		bits: []uinputBit{
-			{uiSetEvBit, evKey},
+			{uiSetEvBit, evdev.EvKey},
 			{uiSetPropBit, inputPropPointer},
-			{uiSetKeyBit, btnLeft},
-			{uiSetKeyBit, btnRight},
-			{uiSetKeyBit, btnToolFinger},
-			{uiSetKeyBit, btnTouch},
-			{uiSetKeyBit, btnToolDoubletap},
+			{uiSetKeyBit, evdev.BTNLeft},
+			{uiSetKeyBit, evdev.BTNRight},
+			{uiSetKeyBit, evdev.BTNToolFinger},
+			{uiSetKeyBit, evdev.BTNTouch},
+			{uiSetKeyBit, evdev.BTNToolDoubleTap},
 		},
 		axes: []uinputAxis{
 			{code: absX, max: 1000, res: 10},
@@ -575,8 +567,8 @@ func TestRemovingADocksMouseLeavesTheInternalTouchpadInTheSetDeliveringEvents(t 
 		t.Fatal(err)
 	}
 	in.reader.work.Wait()
-	touchpad.emit(t, [3]int32{evKey, btnLeft, 1})
-	touchpad.emit(t, [3]int32{evKey, btnLeft, 0})
+	touchpad.emit(t, [3]int32{evdev.EvKey, evdev.BTNLeft, 1})
+	touchpad.emit(t, [3]int32{evdev.EvKey, evdev.BTNLeft, 0})
 	looptest.RunUntil(t, in.loop, "a click on the touchpad, or its removal", func() bool {
 		return len(rec.pressed) > 0 || slices.Contains(rec.removed, virtualTouchpad)
 	})
@@ -617,8 +609,8 @@ func TestAMouseRevokedAsItsSessionPausesComesBackOnTheResume(t *testing.T) {
 	opener.setActive(true)
 	in.ResumeLater()
 	looptest.RunUntil(t, in.loop, "the mouse's DeviceAdded after the resume", func() bool { return len(rec.added) == 2 })
-	mouse.emit(t, [3]int32{evKey, btnLeft, 1})
-	mouse.emit(t, [3]int32{evKey, btnLeft, 0})
+	mouse.emit(t, [3]int32{evdev.EvKey, evdev.BTNLeft, 1})
+	mouse.emit(t, [3]int32{evdev.EvKey, evdev.BTNLeft, 0})
 	looptest.RunUntil(t, in.loop, "a click on the resumed mouse", func() bool { return len(rec.pressed) > 0 })
 }
 
@@ -671,7 +663,7 @@ func TestAMouseRevokedWhileItsSessionIsActiveIsReportedAndClicksAgain(t *testing
 	if len(drops) != 1 || !strings.Contains(drops[0].Error(), mouse.node) || !strings.Contains(drops[0].Error(), virtualMouse) || !slices.Equal(rec.removed, []string{virtualMouse}) {
 		t.Fatalf("revoking the mouse of an active session reported %v and removed %v, want one drop naming %q at %s", drops, rec.removed, virtualMouse, mouse.node)
 	}
-	mouse.emit(t, [3]int32{evKey, btnLeft, 1})
-	mouse.emit(t, [3]int32{evKey, btnLeft, 0})
+	mouse.emit(t, [3]int32{evdev.EvKey, evdev.BTNLeft, 1})
+	mouse.emit(t, [3]int32{evdev.EvKey, evdev.BTNLeft, 0})
 	looptest.RunUntil(t, in.loop, "a click on the mouse added back", func() bool { return len(rec.pressed) > 0 })
 }

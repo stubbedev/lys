@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	cwlr "github.com/stubbedev/lys/wm/internal/protocol/client/wlrlayershell"
@@ -87,7 +88,7 @@ func TestFullscreenCoversTheTopLayerButNotOverlay(t *testing.T) {
 func mouseDrag(t *testing.T, h *Harness) func(button uint32, from, to image.Point) {
 	return func(button uint32, from, to image.Point) {
 		t.Helper()
-		h.key(keySuper, true)
+		h.key(evdev.KeyLeftMeta, true)
 		h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 			o := b.Outputs()[0]
 			p := b.Pointer()
@@ -99,7 +100,7 @@ func mouseDrag(t *testing.T, h *Harness) func(button uint32, from, to image.Poin
 				p.Button(button, false), p.Frame(),
 			)
 		})
-		h.key(keySuper, false)
+		h.key(evdev.KeyLeftMeta, false)
 	}
 }
 
@@ -117,16 +118,16 @@ func TestMouseDragsMoveAndResize(t *testing.T) {
 
 	drag := mouseDrag(t, h)
 
-	drag(btnRight, image.Pt(40, 50), image.Pt(70, 50))
+	drag(evdev.BTNRight, image.Pt(40, 50), image.Pt(70, 50))
 	c.DispatchUntil("the left tile grown by the drag", func() bool { return left.Logical == image.Pt(110, 100) })
 	c.DispatchUntil("the right tile shrunk", func() bool { return right.Logical == image.Pt(50, 100) })
 
-	drag(btnLeft, image.Pt(140, 50), image.Pt(10, 50))
+	drag(evdev.BTNLeft, image.Pt(140, 50), image.Pt(10, 50))
 	h.Eventually("right dropped onto the left half", showing(5, 50, blueColor))
 
 	h.dispatch("togglefloating")
 	c.DispatchUntil("a floating window", func() bool { return right.Logical == image.Pt(80, 50) })
-	drag(btnLeft, image.Pt(80, 50), image.Pt(100, 60))
+	drag(evdev.BTNLeft, image.Pt(80, 50), image.Pt(100, 60))
 	h.Eventually("the floating window moved by the drag", showing(135, 80, blueColor))
 }
 
@@ -162,13 +163,13 @@ func TestAFloatingWindowOverAnotherOutputTakesTheClicksItCovers(t *testing.T) {
 	float.AwaitMapped("the floating window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("a floating window", func() bool { return float.Logical == image.Pt(80, 50) })
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		o, p := b.Outputs()[0], b.Pointer()
-		return errors.Join(p.MoveTo(o, 0.5, 0.5), p.Frame(), p.Button(btnLeft, true), p.Frame(),
-			p.MoveTo(o, 150.0/160, 0.5), p.Frame(), p.Button(btnLeft, false), p.Frame())
+		return errors.Join(p.MoveTo(o, 0.5, 0.5), p.Frame(), p.Button(evdev.BTNLeft, true), p.Frame(),
+			p.MoveTo(o, 150.0/160, 0.5), p.Frame(), p.Button(evdev.BTNLeft, false), p.Frame())
 	})
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 	h.Eventually("the floating window over the second output", func(_ *headless.Backend, comp *compositor.Compositor) bool {
 		for _, w := range comp.Snapshot().Windows {
 			if w.Title == "float" {
@@ -191,7 +192,7 @@ func TestAFloatingWindowOverAnotherOutputTakesTheClicksItCovers(t *testing.T) {
 	h.Eventually("the floating window drawn over the tiled one", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		return pixel(snapshot(b.Outputs()[1]), 5, 50) == redColor
 	})
-	h.click(1, 5, 50, btnLeft)
+	h.click(1, 5, 50, evdev.BTNLeft)
 	h.Eventually("the click went to the window drawn there", func(_ *headless.Backend, comp *compositor.Compositor) bool {
 		for _, w := range comp.Snapshot().Windows {
 			if w.Focused {
@@ -213,13 +214,13 @@ func TestAWindowAcrossOutputsPrefersTheHighestScale(t *testing.T) {
 	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("a floating window", func() bool { return w.Logical == image.Pt(80, 50) })
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		o, p := b.Outputs()[0], b.Pointer()
-		return errors.Join(p.MoveTo(o, 0.5, 0.5), p.Frame(), p.Button(btnLeft, true), p.Frame(),
-			p.MoveTo(o, 150.0/160, 0.5), p.Frame(), p.Button(btnLeft, false), p.Frame())
+		return errors.Join(p.MoveTo(o, 0.5, 0.5), p.Frame(), p.Button(evdev.BTNLeft, true), p.Frame(),
+			p.MoveTo(o, 150.0/160, 0.5), p.Frame(), p.Button(evdev.BTNLeft, false), p.Frame())
 	})
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 	c.DispatchUntil("the window on both outputs at the higher scale", func() bool { return w.Entered == 2 && w.Preferred120 == 240 })
 	for range 5 {
 		h.dispatch("resizeactive 1 0")
@@ -243,13 +244,13 @@ func TestAWindowLosingItsHighestScaleOutputPrefersTheScaleItIsLeftOn(t *testing.
 	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("a floating window", func() bool { return w.Logical == image.Pt(80, 50) })
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		o, p := b.Outputs()[0], b.Pointer()
-		return errors.Join(p.MoveTo(o, 0.5, 0.5), p.Frame(), p.Button(btnLeft, true), p.Frame(),
-			p.MoveTo(o, 150.0/160, 0.5), p.Frame(), p.Button(btnLeft, false), p.Frame())
+		return errors.Join(p.MoveTo(o, 0.5, 0.5), p.Frame(), p.Button(evdev.BTNLeft, true), p.Frame(),
+			p.MoveTo(o, 150.0/160, 0.5), p.Frame(), p.Button(evdev.BTNLeft, false), p.Frame())
 	})
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 	c.DispatchUntil("the window on both outputs at the higher scale", func() bool { return w.Entered == 2 && w.Preferred120 == 240 })
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		return b.RemoveOutput(b.Outputs()[1])
@@ -356,7 +357,7 @@ func TestDraggingAFloatingWindowSmallerStopsAtItsMinimum(t *testing.T) {
 	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
 	c.DispatchUntil("it floats at half the output", func() bool { return w.Logical == image.Pt(80, 50) })
-	mouseDrag(t, h)(btnRight, image.Pt(110, 70), image.Pt(10, 10))
+	mouseDrag(t, h)(evdev.BTNRight, image.Pt(110, 70), image.Pt(10, 10))
 	c.DispatchUntil("the drag to settle", func() bool { return w.Logical != image.Pt(80, 50) })
 	if w.Logical != image.Pt(60, 40) {
 		t.Fatalf("a window asking for at least 60x40 was dragged to %v", w.Logical)

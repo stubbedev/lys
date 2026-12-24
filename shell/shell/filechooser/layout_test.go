@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/filechooseripc"
@@ -160,8 +161,8 @@ func TestFilterOpensAPopoverOfReadableRows(t *testing.T) {
 	hs.do(func() {
 		hs.laidOut(t)
 		r, p := treetest.Pointer(hs.cfg.Root, hs.c.filter, outW, outH)
-		r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-		r.Release(widget.BTNLeft, p, widget.NoInputTime)
+		r.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+		r.Release(evdev.BTNLeft, p, widget.NoInputTime)
 	})
 	if len(host.opened) != 1 {
 		t.Fatalf("a click on the filter opened %d popovers, want its list", len(host.opened))
@@ -195,8 +196,8 @@ func TestFilterOpensAPopoverOfReadableRows(t *testing.T) {
 	}
 	hs.do(func() {
 		r, p := treetest.Pointer(host.opened[0], text, 400, 400)
-		r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-		r.Release(widget.BTNLeft, p, widget.NoInputTime)
+		r.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+		r.Release(evdev.BTNLeft, p, widget.NoInputTime)
 	})
 	if got := hs.shown(); strings.Join(got, "|") != "docs|pics|b.txt" || host.closed != 1 {
 		t.Errorf("picking Text lists %v and closed %d popovers, want the text files and the list closed", got, host.closed)

@@ -7,6 +7,7 @@ import (
 
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/anim"
@@ -38,8 +39,8 @@ func newAccelFixture(t *testing.T) *accelFixture {
 	e := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	e.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 30})
 	r := &widget.Router{Root: e}
-	r.Press(widget.BTNLeft, widget.Point{X: 5, Y: 5}, 0, widget.NoInputTime)
-	r.Release(widget.BTNLeft, widget.Point{X: 5, Y: 5}, widget.NoInputTime)
+	r.Press(evdev.BTNLeft, widget.Point{X: 5, Y: 5}, 0, widget.NoInputTime)
+	r.Release(evdev.BTNLeft, widget.Point{X: 5, Y: 5}, widget.NoInputTime)
 	return &accelFixture{
 		app:    accelApp(),
 		router: r,
@@ -120,7 +121,7 @@ func TestAccelFiresBeforeTextRouting(t *testing.T) {
 	if err := f.app.AddAccel("ctrl+p", actPrint); err != nil {
 		t.Fatal(err)
 	}
-	if onKey := f.press(25, wlsession.ModCtrl); !onKey {
+	if onKey := f.press(evdev.KeyP, wlsession.ModCtrl); !onKey {
 		t.Error("OnKey did not observe the accel-consumed press")
 	}
 	if fired != 1 {
@@ -131,7 +132,7 @@ func TestAccelFiresBeforeTextRouting(t *testing.T) {
 	}
 	// The same key without ctrl is text routing: it must type, and the
 	// accel must stay quiet.
-	if onKey := f.press(25, 0); !onKey {
+	if onKey := f.press(evdev.KeyP, 0); !onKey {
 		t.Error("OnKey did not observe the plain press")
 	}
 	if fired != 1 {
@@ -153,7 +154,7 @@ func TestShiftIsTextCtrlShiftIsAccel(t *testing.T) {
 	}
 	// shift+a stays text: exact mods match, so the binding does not
 	// claim it.
-	f.press(30, wlsession.ModShift)
+	f.press(evdev.KeyA, wlsession.ModShift)
 	if got := f.entry.Text(); got != "A" {
 		t.Errorf("shift+a text = %q, want A", got)
 	}
@@ -163,7 +164,7 @@ func TestShiftIsTextCtrlShiftIsAccel(t *testing.T) {
 	// ctrl+shift+a is an accel candidate: the built-ins stand down with
 	// shift held, the accel fires, and select-all does not.
 	f.entry.SetText("abc")
-	f.press(30, wlsession.ModCtrl|wlsession.ModShift)
+	f.press(evdev.KeyA, wlsession.ModCtrl|wlsession.ModShift)
 	if fired != 1 {
 		t.Errorf("ctrl+shift+a fired %d times, want 1", fired)
 	}
@@ -175,7 +176,7 @@ func TestShiftIsTextCtrlShiftIsAccel(t *testing.T) {
 	if err := f.app.RemoveAccel("ctrl+shift+a"); err != nil {
 		t.Fatal(err)
 	}
-	f.press(30, wlsession.ModCtrl|wlsession.ModShift)
+	f.press(evdev.KeyA, wlsession.ModCtrl|wlsession.ModShift)
 	if fired != 1 {
 		t.Errorf("unbound ctrl+shift+a fired %d extra times", fired-1)
 	}
@@ -190,7 +191,7 @@ func TestBuiltinsPrecedeAccels(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.entry.SetText("abc")
-	f.press(30, wlsession.ModCtrl)
+	f.press(evdev.KeyA, wlsession.ModCtrl)
 	if start, end, active := f.entry.Selection(); !active || start != 0 || end != 3 {
 		t.Errorf("selection = %d..%d active=%v, want built-in select-all 0..3", start, end, active)
 	}
@@ -213,7 +214,7 @@ func TestWidgetAccelFiresOnlyWhenFocused(t *testing.T) {
 	}
 
 	// In the entry: the per-widget binding shadows the app-wide one.
-	f.press(28, wlsession.ModCtrl)
+	f.press(evdev.KeyEnter, wlsession.ModCtrl)
 	if widgetFired != 1 || appFired != 0 {
 		t.Errorf("focused: widget=%d app=%d, want widget=1 app=0", widgetFired, appFired)
 	}
@@ -280,14 +281,14 @@ func TestRemoveAccel(t *testing.T) {
 	if err := f.app.AddAccel("ctrl+q", actQuit); err != nil {
 		t.Fatal(err)
 	}
-	f.press(24, wlsession.ModCtrl)
+	f.press(evdev.KeyO, wlsession.ModCtrl)
 	if fired != 1 {
 		t.Fatalf("fired %d times before removal, want 1", fired)
 	}
 	if err := f.app.RemoveAccel("ctrl+q"); err != nil {
 		t.Fatalf("RemoveAccel: %v", err)
 	}
-	f.press(24, wlsession.ModCtrl)
+	f.press(evdev.KeyO, wlsession.ModCtrl)
 	if fired != 1 {
 		t.Errorf("fired %d times after removal, want no change", fired)
 	}
@@ -306,12 +307,12 @@ func TestSuperChordsAreShortcuts(t *testing.T) {
 	if err := f.app.AddAccel("super+p", actLaunch); err != nil {
 		t.Fatal(err)
 	}
-	f.press(25, wlsession.ModSuper)
+	f.press(evdev.KeyP, wlsession.ModSuper)
 	if fired != 1 || f.entry.Text() != "" {
 		t.Errorf("super+p fired %d, typed %q; want the binding and no text", fired, f.entry.Text())
 	}
 	f.tr.text[26], f.tr.syms[26] = "q", xkb.Keysym('q')
-	f.press(26, wlsession.ModSuper)
+	f.press(evdev.KeyLeftBrace, wlsession.ModSuper)
 	if f.entry.Text() != "" {
 		t.Errorf("an unbound super+q typed %q", f.entry.Text())
 	}
@@ -330,8 +331,8 @@ func TestScopedAccelCoversItsSubtreeAndInnerScopesWin(t *testing.T) {
 	widget.SizeWithin(window, widget.Size{W: 200, H: 60})
 	window.Arrange(render.Rect{W: 200, H: 60})
 	r := &widget.Router{Root: window}
-	r.Press(widget.BTNLeft, widget.Point{X: 5, Y: 5}, 0, widget.NoInputTime)
-	r.Release(widget.BTNLeft, widget.Point{X: 5, Y: 5}, widget.NoInputTime)
+	r.Press(evdev.BTNLeft, widget.Point{X: 5, Y: 5}, 0, widget.NoInputTime)
+	r.Release(evdev.BTNLeft, widget.Point{X: 5, Y: 5}, widget.NoInputTime)
 	if r.Focused() != widget.Widget(entry) {
 		t.Fatalf("focus is on %v, want the entry", r.Focused())
 	}

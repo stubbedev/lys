@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/wltest"
@@ -62,7 +63,7 @@ func TestHeadlessFloatingPanelPassesClicksThrough(t *testing.T) {
 	})
 	click := func(x, y uint32) {
 		t.Helper()
-		for _, step := range []error{d.MotionAbsolute(x, y, uint32(w), uint32(h)), d.Button(0x110, true), d.Button(0x110, false), d.Roundtrip()} {
+		for _, step := range []error{d.MotionAbsolute(x, y, uint32(w), uint32(h)), d.Button(evdev.BTNLeft, true), d.Button(evdev.BTNLeft, false), d.Roundtrip()} {
 			if step != nil {
 				t.Fatal(step)
 			}

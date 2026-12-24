@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -83,7 +84,7 @@ func (r *pickRig) point(x, y int, under string) {
 func (r *pickRig) click() {
 	r.t.Helper()
 	for _, pressed := range []bool{true, false} {
-		if err := r.kb.Button(buttonLeft, pressed); err != nil {
+		if err := r.kb.Button(evdev.BTNLeft, pressed); err != nil {
 			r.t.Fatal(err)
 		}
 		if err := r.kb.Roundtrip(); err != nil {

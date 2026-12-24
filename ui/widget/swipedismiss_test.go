@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -32,14 +33,14 @@ func newSwipeCard(t *testing.T, c *animClock) *swipeCard {
 // releases at the last.
 func (sc *swipeCard) drag(c *animClock, x0 int, ys int, xs ...int) {
 	sc.r.Move(Point{X: x0, Y: 30})
-	sc.r.Press(BTNLeft, Point{X: x0, Y: 30}, 0, NoInputTime)
+	sc.r.Press(evdev.BTNLeft, Point{X: x0, Y: 30}, 0, NoInputTime)
 	p := Point{X: x0, Y: 30}
 	for _, x := range xs {
 		c.set(c.now().Add(16 * time.Millisecond))
 		p = Point{X: x, Y: 30 + ys}
 		sc.r.Move(p)
 	}
-	sc.r.Release(BTNLeft, p, NoInputTime)
+	sc.r.Release(evdev.BTNLeft, p, NoInputTime)
 }
 
 // settle runs the clock until nothing is scheduled.
@@ -95,12 +96,12 @@ func TestSwipeDismissLeavesClicksAndVerticalDrags(t *testing.T) {
 		t.Errorf("a mostly vertical drag swiped: offset %v, dismissals %v", sc.s.Offset(), sc.dismiss)
 	}
 	sc.r.Move(Point{X: 100, Y: 30})
-	sc.r.Press(BTNLeft, Point{X: 100, Y: 30}, 0, NoInputTime)
+	sc.r.Press(evdev.BTNLeft, Point{X: 100, Y: 30}, 0, NoInputTime)
 	c.set(c.now().Add(5 * time.Millisecond))
 	sc.r.Move(Point{X: 80, Y: 30})
 	c.set(c.now().Add(5 * time.Millisecond))
 	sc.r.Move(Point{X: 60, Y: 30})
-	sc.r.Release(BTNLeft, Point{X: 60, Y: 30}, NoInputTime)
+	sc.r.Release(evdev.BTNLeft, Point{X: 60, Y: 30}, NoInputTime)
 	settleClock(c)
 	if len(sc.dismiss) != 1 || sc.dismiss[0] != -1 {
 		t.Errorf("a 40px flick left at 4000 px/s: dismissals %v, want [-1]", sc.dismiss)
@@ -161,7 +162,7 @@ func TestSwipeDismissRepaintsOnlyAMove(t *testing.T) {
 		t.Errorf("arranging the resting card again damaged %v, want nothing", rects)
 	}
 	sc.r.Move(Point{X: 50, Y: 30})
-	sc.r.Press(BTNLeft, Point{X: 50, Y: 30}, 0, NoInputTime)
+	sc.r.Press(evdev.BTNLeft, Point{X: 50, Y: 30}, 0, NoInputTime)
 	c.set(c.now().Add(16 * time.Millisecond))
 	sc.r.Move(Point{X: 90, Y: 30})
 	rects, any := CollectDamage(sc.s)
@@ -172,5 +173,5 @@ func TestSwipeDismissRepaintsOnlyAMove(t *testing.T) {
 	if rects, any := CollectDamage(sc.s); any {
 		t.Errorf("arranging the dragged card again at its offset damaged %v, want nothing", rects)
 	}
-	sc.r.Release(BTNLeft, Point{X: 90, Y: 30}, NoInputTime)
+	sc.r.Release(evdev.BTNLeft, Point{X: 90, Y: 30}, NoInputTime)
 }

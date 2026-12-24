@@ -5,6 +5,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -333,7 +334,7 @@ func TestAPinchWithItsModifierZoomsAndTheClientSeesNothing(t *testing.T) {
 		return nil
 	})
 	seen := len(log.events)
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		p := b.Pointer()
 		return errors.Join(p.GestureBegin(backend.Pinch, 2), p.Pinch(0, 0, 2, 0))
@@ -350,7 +351,7 @@ func TestAPinchWithItsModifierZoomsAndTheClientSeesNothing(t *testing.T) {
 		return errors.Join(p.GestureBegin(backend.Pinch, 2), p.Pinch(0, 0, 0.25, 0), p.GestureEnd(backend.Pinch, false))
 	})
 	h.Eventually("back at one when the fingers pinch in", showing(10, 90, blueColor))
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 	settle(t, h)
 	c.Sync()
 	if len(log.events) != seen {

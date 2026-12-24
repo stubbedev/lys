@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/pagetext"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -209,7 +210,7 @@ func newPictureText(l *liveText, font render.Font) *pictureText {
 // menu opens the text menu for a right click on the text read, or with
 // text selected, asking for the text first; any other press goes on.
 func (s *pictureText) menu(e widget.PointerEvent) bool {
-	if e.Button != widget.BTNRight || !s.l.offered() {
+	if e.Button != evdev.BTNRight || !s.l.offered() {
 		return false
 	}
 	s.l.request()

@@ -5,6 +5,7 @@ import (
 
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -37,7 +38,7 @@ func TestSurfaceInputLeaveEndsGesture(t *testing.T) {
 	in, btn := newPointerLossTestInput(t)
 
 	in.HandlePointerEnter(5, 5)
-	in.HandlePointerButton(widget.BTNLeft, 1, 7, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 1, 7, 0)
 	if !btn.Pressed || in.router.Pressed() == nil {
 		t.Fatal("setup: the press did not land on the button")
 	}
@@ -53,15 +54,15 @@ func TestSurfaceInputLeaveEndsGesture(t *testing.T) {
 	// The vanished device cannot finish its own gesture: no click.
 	clicks := 0
 	btn.OnClick = func() { clicks++ }
-	in.HandlePointerButton(widget.BTNLeft, 0, 9, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 0, 9, 0)
 	if clicks != 0 {
 		t.Errorf("clicks = %d after the loss, want 0", clicks)
 	}
 
 	// A replugged device works normally: enter, press, release, click.
 	in.HandlePointerEnter(5, 5)
-	in.HandlePointerButton(widget.BTNLeft, 1, 11, 0)
-	in.HandlePointerButton(widget.BTNLeft, 0, 12, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 1, 11, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 0, 12, 0)
 	if clicks != 1 {
 		t.Errorf("clicks = %d after replug, want 1", clicks)
 	}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -151,7 +152,7 @@ func TestHeadlessATallStackScrollsWithinItsOutput(t *testing.T) {
 			}
 			for range headlessWheelSteps {
 				h.scrollFrame(func() error {
-					return h.pointer.AxisDiscrete(vinput.SourceWheel, vinput.AxisVertical, float64(15*toward), int32(toward))
+					return h.pointer.AxisDiscrete(vinput.SourceWheel, vinput.AxisVertical, float64(evdev.WheelAngle*toward), int32(toward))
 				})
 				if g = h.tall(); g.lastShown || !g.ex {
 					break

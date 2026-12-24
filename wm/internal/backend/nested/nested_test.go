@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -238,7 +239,7 @@ func TestPointerEventsAreNormalisedToTheOutput(t *testing.T) {
 		p.Motion(nil, 0, fixed(10), fixed(10)),
 		func() error { p.output = o; return nil }(),
 		p.Motion(nil, 0, fixed(50), fixed(25)),
-		p.Button(nil, 0, 0, 272, cw.WlPointerButtonStatePressed),
+		p.Button(nil, 0, 0, evdev.BTNLeft, cw.WlPointerButtonStatePressed),
 		p.AxisSource(nil, cw.WlPointerAxisSourceFinger),
 		p.AxisValue120(nil, cw.WlPointerAxisVerticalScroll, 120),
 		p.Axis(nil, 0, cw.WlPointerAxisVerticalScroll, fixed(15)),
@@ -384,7 +385,7 @@ func TestHostInputAndPresentationsAreStampedByTheLoopClock(t *testing.T) {
 	tc := touchEvents{&Touch{backend: b, outputs: map[int32]*Output{}}}
 	for _, err := range []error{
 		p.Motion(nil, 0, fixed(50), fixed(25)),
-		p.Button(nil, 0, 0, 272, cw.WlPointerButtonStatePressed),
+		p.Button(nil, 0, 0, evdev.BTNLeft, cw.WlPointerButtonStatePressed),
 		p.Axis(nil, 0, cw.WlPointerAxisVerticalScroll, fixed(15)),
 		p.Frame(nil),
 		k.Key(nil, 0, 0, 30, cw.WlKeyboardKeyStatePressed),

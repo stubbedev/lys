@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/wltest"
+	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/clienttest"
 )
 
@@ -283,22 +285,22 @@ func TestHeadlessClicksOnShowcaseControls(t *testing.T) {
 
 	// The button: two clicks, two activations.
 	btn := click("button")
-	if err := clickUntil(w, in, "demo", btn[0], btn[1], BTNLeft, "button clicked 1 times"); err != nil {
+	if err := clickUntil(w, in, "demo", btn[0], btn[1], evdev.BTNLeft, "button clicked 1 times"); err != nil {
 		t.Errorf("first click never reached the button: %v", err)
 	}
-	if err := clickUntil(w, in, "demo", btn[0], btn[1], BTNLeft, "button clicked 2 times"); err != nil {
+	if err := clickUntil(w, in, "demo", btn[0], btn[1], evdev.BTNLeft, "button clicked 2 times"); err != nil {
 		t.Errorf("second click never reached the button: %v", err)
 	}
 
 	// The switch starts on; one click turns it off.
 	sw := click("switch")
-	if err := clickUntil(w, in, "demo", sw[0], sw[1], BTNLeft, "switch false"); err != nil {
+	if err := clickUntil(w, in, "demo", sw[0], sw[1], evdev.BTNLeft, "switch false"); err != nil {
 		t.Errorf("click never toggled the switch: %v", err)
 	}
 
 	// The checkbox starts off; one click turns it on.
 	check := click("checkbox")
-	if err := clickUntil(w, in, "demo", check[0], check[1], BTNLeft, "checkbox true"); err != nil {
+	if err := clickUntil(w, in, "demo", check[0], check[1], evdev.BTNLeft, "checkbox true"); err != nil {
 		t.Errorf("click never checked the checkbox: %v", err)
 	}
 
@@ -313,7 +315,7 @@ func TestHeadlessClicksOnShowcaseControls(t *testing.T) {
 	}
 
 	// Clicking the entry focuses it; keys then land in it.
-	in.ClickAt(click("entry")[0], click("entry")[1], BTNLeft)
+	in.ClickAt(click("entry")[0], click("entry")[1], evdev.BTNLeft)
 	if err := in.TypeText("hi"); err != nil {
 		t.Fatalf("type hi: %v", err)
 	}
@@ -323,7 +325,7 @@ func TestHeadlessClicksOnShowcaseControls(t *testing.T) {
 
 	// The text area receives presses (no demo hook fires for it, so
 	// assert the routed press itself).
-	in.ClickAt(click("textarea")[0], click("textarea")[1], BTNLeft)
+	in.ClickAt(click("textarea")[0], click("textarea")[1], evdev.BTNLeft)
 	if _, err := w.Wait("input", "over *widget.TextArea", traceTimeout); err != nil {
 		t.Errorf("press never routed to the text area: %v", err)
 	}
@@ -392,7 +394,7 @@ func TestHeadlessPopupGrabOpenAndDismiss(t *testing.T) {
 
 	openMenu := func(when string) {
 		t.Helper()
-		if err := clickUntil(w, in, "demo", btn[0], btn[1], BTNRight, "menu open "); err != nil {
+		if err := clickUntil(w, in, "demo", btn[0], btn[1], evdev.BTNRight, "menu open "); err != nil {
 			t.Fatalf("%s: menu never opened: %v", when, err)
 		}
 		if _, err := w.Wait("input", "popup surface ", traceTimeout); err != nil {
@@ -410,7 +412,7 @@ func TestHeadlessPopupGrabOpenAndDismiss(t *testing.T) {
 
 	// Outside click while the grab is live dismisses the menu.
 	openMenu("first")
-	if err := in.ClickAt(10, showcaseH-10, BTNLeft); err != nil {
+	if err := in.ClickAt(10, showcaseH-10, evdev.BTNLeft); err != nil {
 		t.Fatalf("outside click: %v", err)
 	}
 	if _, err := w.Wait("input", " dismissed", traceTimeout); err != nil {
@@ -422,7 +424,7 @@ func TestHeadlessPopupGrabOpenAndDismiss(t *testing.T) {
 
 	// Escape dismisses too.
 	openMenu("second")
-	if err := in.Tap(KeyEscape); err != nil {
+	if err := in.Tap(evdev.KeyEsc); err != nil {
 		t.Fatalf("escape: %v", err)
 	}
 	if _, err := w.Wait("input", " dismissed", traceTimeout); err != nil {
@@ -437,13 +439,13 @@ func TestHeadlessPopupGrabOpenAndDismiss(t *testing.T) {
 	// popup (sway: under the resting cursor; Hyprland: its corner) -
 	// Down moves to the second row and Enter activates it.
 	openMenu("third")
-	if err := in.Tap(KeyHome); err != nil {
+	if err := in.Tap(evdev.KeyHome); err != nil {
 		t.Fatalf("home: %v", err)
 	}
-	if err := in.Tap(KeyDown); err != nil {
+	if err := in.Tap(evdev.KeyDown); err != nil {
 		t.Fatalf("down: %v", err)
 	}
-	if err := in.Tap(KeyEnter); err != nil {
+	if err := in.Tap(evdev.KeyEnter); err != nil {
 		t.Fatalf("enter: %v", err)
 	}
 	if _, err := w.Wait("demo", "theme light", traceTimeout); err != nil {
@@ -510,7 +512,7 @@ func TestHeadlessTooltipLifecycle(t *testing.T) {
 	// Input still flows after the tooltip lifecycle: clicking the
 	// button through the closing tooltip must activate it.
 	mark := w.Mark()
-	in.ClickAt(btn[0], btn[1], BTNLeft)
+	in.ClickAt(btn[0], btn[1], evdev.BTNLeft)
 	if _, err := w.Wait("demo", "button clicked 1 times", traceTimeout); err != nil {
 		t.Errorf("click after the tooltip lifecycle never reached the button: %v", err)
 	}
@@ -543,10 +545,10 @@ func TestHeadlessKeyboardTraversalAndEscape(t *testing.T) {
 	waitKeyboard(t, w)
 
 	// Tab lands on the button; Enter clicks it.
-	if err := in.Tap(KeyTab); err != nil {
+	if err := in.Tap(evdev.KeyTab); err != nil {
 		t.Fatalf("tab: %v", err)
 	}
-	if err := in.Tap(KeyEnter); err != nil {
+	if err := in.Tap(evdev.KeyEnter); err != nil {
 		t.Fatalf("enter: %v", err)
 	}
 	if _, err := w.Wait("demo", "button clicked 1 times", traceTimeout); err != nil {
@@ -554,10 +556,10 @@ func TestHeadlessKeyboardTraversalAndEscape(t *testing.T) {
 	}
 
 	// Tab reaches the slider; the right arrow raises it.
-	if err := in.Tap(KeyTab); err != nil {
+	if err := in.Tap(evdev.KeyTab); err != nil {
 		t.Fatalf("tab: %v", err)
 	}
-	if err := in.Tap(KeyRight); err != nil {
+	if err := in.Tap(evdev.KeyRight); err != nil {
 		t.Fatalf("right: %v", err)
 	}
 	if _, err := w.Wait("demo", "slider at ", traceTimeout); err != nil {
@@ -565,10 +567,10 @@ func TestHeadlessKeyboardTraversalAndEscape(t *testing.T) {
 	}
 
 	// Tab reaches the switch; Enter toggles it off.
-	if err := in.Tap(KeyTab); err != nil {
+	if err := in.Tap(evdev.KeyTab); err != nil {
 		t.Fatalf("tab: %v", err)
 	}
-	if err := in.Tap(KeyEnter); err != nil {
+	if err := in.Tap(evdev.KeyEnter); err != nil {
 		t.Fatalf("enter: %v", err)
 	}
 	if _, err := w.Wait("demo", "switch false", traceTimeout); err != nil {
@@ -576,10 +578,10 @@ func TestHeadlessKeyboardTraversalAndEscape(t *testing.T) {
 	}
 
 	// Tab reaches the checkbox; Space toggles it on.
-	if err := in.Tap(KeyTab); err != nil {
+	if err := in.Tap(evdev.KeyTab); err != nil {
 		t.Fatalf("tab: %v", err)
 	}
-	if err := in.Tap(KeySpace); err != nil {
+	if err := in.Tap(evdev.KeySpace); err != nil {
 		t.Fatalf("space: %v", err)
 	}
 	if _, err := w.Wait("demo", "checkbox true", traceTimeout); err != nil {
@@ -587,7 +589,7 @@ func TestHeadlessKeyboardTraversalAndEscape(t *testing.T) {
 	}
 
 	// Escape closes the window and the showcase exits cleanly.
-	if err := in.Tap(KeyEscape); err != nil {
+	if err := in.Tap(evdev.KeyEsc); err != nil {
 		t.Fatalf("escape: %v", err)
 	}
 	select {
@@ -625,7 +627,7 @@ func TestHeadlessPointerOnlySeat(t *testing.T) {
 	}
 
 	// The pointer still works after the tooltip cycle.
-	if err := in.ClickAt(btn[0], btn[1], BTNLeft); err != nil {
+	if err := in.ClickAt(btn[0], btn[1], evdev.BTNLeft); err != nil {
 		t.Fatalf("click: %v", err)
 	}
 	if _, err := w.Wait("demo", "button clicked 1 times", traceTimeout); err != nil {
@@ -653,7 +655,7 @@ func TestHeadlessClipboardRoundtrip(t *testing.T) {
 	// it; the typed text is the proof of focus, so retry the pair and
 	// let the assert name the failure if focus never took.
 	for attempt := range 3 {
-		if err := in.ClickAt(entry[0], entry[1], BTNLeft); err != nil {
+		if err := in.ClickAt(entry[0], entry[1], evdev.BTNLeft); err != nil {
 			t.Fatalf("focus entry: %v", err)
 		}
 		if err := in.TypeText("abc"); err != nil {
@@ -672,7 +674,7 @@ func TestHeadlessClipboardRoundtrip(t *testing.T) {
 	// attempt cannot leave text the doubled match never sees again.
 	for attempt := range 3 {
 		if attempt > 0 {
-			if err := in.Combo(KeyA); err != nil {
+			if err := in.Combo(evdev.KeyA); err != nil {
 				t.Fatalf("ctrl+a: %v", err)
 			}
 			if err := in.TypeText("abc"); err != nil {
@@ -682,16 +684,16 @@ func TestHeadlessClipboardRoundtrip(t *testing.T) {
 				t.Fatalf("the entry never reset to abc: %v", err)
 			}
 		}
-		if err := in.Combo(KeyA); err != nil { // select all
+		if err := in.Combo(evdev.KeyA); err != nil { // select all
 			t.Fatalf("ctrl+a: %v", err)
 		}
-		if err := in.Combo(KeyC); err != nil { // copy
+		if err := in.Combo(evdev.KeyC); err != nil { // copy
 			t.Fatalf("ctrl+c: %v", err)
 		}
-		if err := in.Tap(KeyEnd); err != nil { // collapse to end-of-text
+		if err := in.Tap(evdev.KeyEnd); err != nil { // collapse to end-of-text
 			t.Fatalf("end: %v", err)
 		}
-		if err := in.Combo(KeyV); err != nil { // paste
+		if err := in.Combo(evdev.KeyV); err != nil { // paste
 			t.Fatalf("ctrl+v: %v", err)
 		}
 		if _, err := w.Wait("demo", `entry: "abcabc"`, attemptTimeout); err == nil {
@@ -895,7 +897,7 @@ func TestHeadlessListMultiSelect(t *testing.T) {
 
 	// Click row 2: the toggle lands through the compositor's pointer
 	// path and focuses the list for the keyboard half of the test.
-	if err := clickUntil(w, in, "demo", rows[2][0], rows[2][1], BTNLeft, "selection [2]"); err != nil {
+	if err := clickUntil(w, in, "demo", rows[2][0], rows[2][1], evdev.BTNLeft, "selection [2]"); err != nil {
 		t.Fatalf("click on row 2 never toggled it in: %v", err)
 	}
 
@@ -905,7 +907,7 @@ func TestHeadlessListMultiSelect(t *testing.T) {
 		if pass == 1 {
 			expect = "selection [2]"
 		}
-		if err := in.Combo(KeySpace); err != nil {
+		if err := in.Combo(evdev.KeySpace); err != nil {
 			t.Fatalf("ctrl+space: %v", err)
 		}
 		if _, err := w.Wait("demo", expect, traceTimeout); err != nil {
@@ -914,10 +916,10 @@ func TestHeadlessListMultiSelect(t *testing.T) {
 	}
 
 	// shift+Down extends the anchor range.
-	if err := in.mods(ModShift); err != nil {
+	if err := in.mods(xkb.ModShift); err != nil {
 		t.Fatalf("shift: %v", err)
 	}
-	if err := in.Tap(KeyDown); err != nil {
+	if err := in.Tap(evdev.KeyDown); err != nil {
 		t.Fatalf("shift+down: %v", err)
 	}
 	if err := in.mods(0); err != nil {
@@ -928,7 +930,7 @@ func TestHeadlessListMultiSelect(t *testing.T) {
 	}
 
 	// ctrl+a takes everything through the select-all route.
-	if err := in.Combo(KeyA); err != nil {
+	if err := in.Combo(evdev.KeyA); err != nil {
 		t.Fatalf("ctrl+a: %v", err)
 	}
 	if _, err := w.Wait("demo", "selection [0,1,2,3,4,5,6,7,8,9]", traceTimeout); err != nil {
@@ -946,7 +948,7 @@ func TestHeadlessListMultiSelect(t *testing.T) {
 	// A rapid second click on a row activates it (double-click opens)
 	// without toggling its membership back out: the first click removes
 	// row 6 from the set, the pair then activates it.
-	if err := in.DoubleClickAt(rows[6][0], rows[6][1], BTNLeft); err != nil {
+	if err := in.DoubleClickAt(rows[6][0], rows[6][1], evdev.BTNLeft); err != nil {
 		t.Fatalf("double click on row 6: %v", err)
 	}
 	if err := w.WaitAll("demo", traceTimeout, "selection [5,7]", "activated 6"); err != nil {
@@ -990,12 +992,12 @@ func TestHeadlessDialogModality(t *testing.T) {
 	}
 
 	// Before any dialog, row clicks land.
-	if err := clickUntil(w, in, "demo", rows[1][0], rows[1][1], BTNLeft, "selection [1]"); err != nil {
+	if err := clickUntil(w, in, "demo", rows[1][0], rows[1][1], evdev.BTNLeft, "selection [1]"); err != nil {
 		t.Fatalf("click on row 1 never toggled it in: %v", err)
 	}
 
 	// d opens the modal dialog; it maps and takes focus.
-	if err := in.Tap(KeyD); err != nil {
+	if err := in.Tap(evdev.KeyD); err != nil {
 		t.Fatalf("tap d: %v", err)
 	}
 	if _, err := w.Wait("demo", "dialog open 1", traceTimeout); err != nil {
@@ -1005,10 +1007,10 @@ func TestHeadlessDialogModality(t *testing.T) {
 	// While the dialog is modal, the parent's input is blocked: a
 	// click on a row changes nothing, and the parent's own key (d)
 	// stays silent because focus sits on the dialog.
-	if err := in.ClickAt(rows[2][0], rows[2][1], BTNLeft); err != nil {
+	if err := in.ClickAt(rows[2][0], rows[2][1], evdev.BTNLeft); err != nil {
 		t.Fatalf("blocked click: %v", err)
 	}
-	if err := in.Tap(KeyD); err != nil {
+	if err := in.Tap(evdev.KeyD); err != nil {
 		t.Fatalf("blocked d: %v", err)
 	}
 	if _, err := w.Wait("demo", "selection", 700*time.Millisecond); err == nil {
@@ -1029,10 +1031,10 @@ func TestHeadlessDialogModality(t *testing.T) {
 	// focus to a mapping dialog on its own), then Enter responds with
 	// the default and closes it. The dialog floats at the recipe's
 	// (340,0) pin beside the parent, so the parent stays clickable.
-	if err := in.ClickAt(dialogX+10, 8, BTNLeft); err != nil {
+	if err := in.ClickAt(dialogX+10, 8, evdev.BTNLeft); err != nil {
 		t.Fatalf("focus click on the dialog: %v", err)
 	}
-	if err := in.Tap(KeyEnter); err != nil {
+	if err := in.Tap(evdev.KeyEnter); err != nil {
 		t.Fatalf("enter: %v", err)
 	}
 	if _, err := w.Wait("demo", "dialog response ok", traceTimeout); err != nil {
@@ -1044,10 +1046,10 @@ func TestHeadlessDialogModality(t *testing.T) {
 
 	// The block is gone: the same row click that died while modal now
 	// lands, and d opens a second dialog.
-	if err := clickUntil(w, in, "demo", rows[2][0], rows[2][1], BTNLeft, "selection [1,2]"); err != nil {
+	if err := clickUntil(w, in, "demo", rows[2][0], rows[2][1], evdev.BTNLeft, "selection [1,2]"); err != nil {
 		t.Errorf("input to the parent never recovered after the close: %v", err)
 	}
-	if err := in.Tap(KeyD); err != nil {
+	if err := in.Tap(evdev.KeyD); err != nil {
 		t.Fatalf("tap d again: %v", err)
 	}
 	if _, err := w.Wait("demo", "dialog open 2", traceTimeout); err != nil {
@@ -1087,7 +1089,7 @@ func TestHeadlessPopoverTakesTypingAndRepaints(t *testing.T) {
 		t.Fatalf("bad trace %q: %v", tr.Message, err)
 	}
 	in := newInput(t)
-	if err := clickUntil(w, in, "demo", x, y, BTNLeft, "popover open"); err != nil {
+	if err := clickUntil(w, in, "demo", x, y, evdev.BTNLeft, "popover open"); err != nil {
 		t.Fatalf("popover never opened: %v", err)
 	}
 	requireGrabsCarryTheTriggeringSerial(t, w, mark, 1)
@@ -1148,7 +1150,7 @@ func TestHeadlessPopoverTakesTypingAndRepaints(t *testing.T) {
 	if !partial {
 		t.Errorf("every ticker frame repainted the whole popover\n%s", tailTraces(w, 25))
 	}
-	if err := in.Tap(KeyEscape); err != nil {
+	if err := in.Tap(evdev.KeyEsc); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.Wait("demo", "popover closed", traceTimeout); err != nil {
@@ -1188,14 +1190,14 @@ func TestHeadlessNestedMenuPopover(t *testing.T) {
 	}
 	in := newInput(t)
 	for round := range 2 {
-		if err := clickUntil(w, in, "demo", x, y, BTNLeft, "menu open"); err != nil {
+		if err := clickUntil(w, in, "demo", x, y, evdev.BTNLeft, "menu open"); err != nil {
 			t.Fatalf("round %d: the menu never opened: %v", round, err)
 		}
 		if _, err := w.Wait("demo", "menu depth 1", traceTimeout); err != nil {
 			t.Fatal(err)
 		}
 		waitKeyboard(t, w) // the layer takes the keyboard as the menu opens
-		for _, key := range []uint32{KeyDown, KeyRight} {
+		for _, key := range []uint32{evdev.KeyDown, evdev.KeyRight} {
 			if err := in.Tap(key); err != nil {
 				t.Fatal(err)
 			}
@@ -1203,7 +1205,7 @@ func TestHeadlessNestedMenuPopover(t *testing.T) {
 		if _, err := w.Wait("demo", "menu depth 2", traceTimeout); err != nil {
 			t.Fatalf("round %d: Right never opened the nested popover: %v\n%s", round, err, tailTraces(w, 25))
 		}
-		for _, key := range []uint32{KeyDown, KeyEnter} {
+		for _, key := range []uint32{evdev.KeyDown, evdev.KeyEnter} {
 			if err := in.Tap(key); err != nil {
 				t.Fatal(err)
 			}
@@ -1301,7 +1303,7 @@ func TestHeadlessSixthPassListBoxAndFixed(t *testing.T) {
 	// One click on a row selects it and - single-click activate is on
 	// by default - activates it too.
 	x, y := at("listbox")
-	if err := clickUntil(w, in, "demo", x, y, BTNLeft, "listbox select "); err != nil {
+	if err := clickUntil(w, in, "demo", x, y, evdev.BTNLeft, "listbox select "); err != nil {
 		t.Errorf("a click never selected a listbox row: %v", err)
 	}
 	if _, err := w.Wait("demo", "listbox activate ", traceTimeout); err != nil {
@@ -1316,9 +1318,9 @@ func TestHeadlessSixthPassListBoxAndFixed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the selected row never traced: %v", err)
 	}
-	arrow := uint32(KeyDown)
+	arrow := uint32(evdev.KeyDown)
 	if strings.HasSuffix(tr.Message, showcaseLastListRow) {
-		arrow = KeyUp
+		arrow = evdev.KeyUp
 	}
 	if err := in.Tap(arrow); err != nil {
 		t.Fatalf("arrow: %v", err)
@@ -1330,22 +1332,22 @@ func TestHeadlessSixthPassListBoxAndFixed(t *testing.T) {
 	// The filter toggle hides the long rows, the sort toggle orders the
 	// rest, and a second filter toggle brings them back.
 	x, y = at("listfilter")
-	if err := clickUntil(w, in, "demo", x, y, BTNLeft, "listbox filter true"); err != nil {
+	if err := clickUntil(w, in, "demo", x, y, evdev.BTNLeft, "listbox filter true"); err != nil {
 		t.Errorf("the filter toggle never filtered the listbox: %v", err)
 	}
 	x, y = at("listsort")
-	if err := clickUntil(w, in, "demo", x, y, BTNLeft, "listbox sort true"); err != nil {
+	if err := clickUntil(w, in, "demo", x, y, evdev.BTNLeft, "listbox sort true"); err != nil {
 		t.Errorf("the sort toggle never sorted the listbox: %v", err)
 	}
 	x, y = at("listfilter")
-	if err := clickUntil(w, in, "demo", x, y, BTNLeft, "listbox filter false"); err != nil {
+	if err := clickUntil(w, in, "demo", x, y, evdev.BTNLeft, "listbox filter false"); err != nil {
 		t.Errorf("the filter toggle never lifted the filter: %v", err)
 	}
 
 	// The Fixed's button moves its positioned child 20px left, in
 	// place, without detaching it.
 	x, y = at("fixedbtn")
-	if err := clickUntil(w, in, "demo", x, y, BTNLeft, "fixed moved to (76,6)"); err != nil {
+	if err := clickUntil(w, in, "demo", x, y, evdev.BTNLeft, "fixed moved to (76,6)"); err != nil {
 		t.Errorf("the fixed child never moved: %v", err)
 	}
 }
@@ -1357,7 +1359,7 @@ func typedSelect(t *testing.T, w *LogWatcher, in *VirtualInput, x, y int) int {
 	t.Helper()
 	for attempt := range 3 {
 		mark := w.Mark()
-		if err := in.ClickAt(x, y, BTNLeft); err != nil {
+		if err := in.ClickAt(x, y, evdev.BTNLeft); err != nil {
 			t.Fatalf("click the typed list: %v", err)
 		}
 		tr, err := w.Wait("demo", "typed select item-", attemptTimeout)
@@ -1436,7 +1438,7 @@ func TestHeadlessSixthPassTypedListSurfaceAndOpenButton(t *testing.T) {
 
 	// The typed list's own sort toggle orders the model.
 	x, y := at("typedsort")
-	if err := clickUntil(w, in, "demo", x, y, BTNLeft, "typed sort true"); err != nil {
+	if err := clickUntil(w, in, "demo", x, y, evdev.BTNLeft, "typed sort true"); err != nil {
 		t.Errorf("the typed sort toggle never sorted the list: %v", err)
 	}
 
@@ -1445,7 +1447,7 @@ func TestHeadlessSixthPassTypedListSurfaceAndOpenButton(t *testing.T) {
 	beforeRecents := w.Mark()
 	var dropdownErr error
 	for range 3 {
-		if err := in.ClickAt(rx, ry, BTNLeft); err != nil {
+		if err := in.ClickAt(rx, ry, evdev.BTNLeft); err != nil {
 			t.Fatalf("click the recents dropdown: %v", err)
 		}
 		dropdownErr = w.WaitAll("input", attemptTimeout, "over *widget.Dropdown")
@@ -1461,7 +1463,7 @@ func TestHeadlessSixthPassTypedListSurfaceAndOpenButton(t *testing.T) {
 	// it before the button half is clicked. Without any, the dropdown
 	// stays shut.
 	if w.WaitSince(beforeRecents, "input", "popup grab", attemptTimeout) == nil {
-		if err := in.Tap(KeyEscape); err != nil {
+		if err := in.Tap(evdev.KeyEsc); err != nil {
 			t.Fatalf("escape the recents list: %v", err)
 		}
 		if err := w.WaitSince(beforeRecents, "input", "destroyed", traceTimeout); err != nil {
@@ -1472,7 +1474,7 @@ func TestHeadlessSixthPassTypedListSurfaceAndOpenButton(t *testing.T) {
 	// The button half opens the file picker: a second toplevel maps, so
 	// the compositor confirms a configure for it.
 	x, y = at("openfile")
-	if err := clickUntil(w, in, "shell", x, y, BTNLeft, "toplevel state"); err != nil {
+	if err := clickUntil(w, in, "shell", x, y, evdev.BTNLeft, "toplevel state"); err != nil {
 		t.Fatalf("the open button never opened the file dialog: %v", err)
 	}
 	for _, tr := range w.Tail(80) {
@@ -1488,11 +1490,11 @@ func TestHeadlessSixthPassTypedListSurfaceAndOpenButton(t *testing.T) {
 
 	// Escape answers the dialog with cancel, closing it, and the modal
 	// block lifts with it: the typed list click that follows must land.
-	if err := in.Tap(KeyEscape); err != nil {
+	if err := in.Tap(evdev.KeyEsc); err != nil {
 		t.Fatalf("escape: %v", err)
 	}
 	tx, ty = at("typedlist")
-	if err := clickUntil(w, in, "demo", tx, ty, BTNLeft, "typed select item-"); err != nil {
+	if err := clickUntil(w, in, "demo", tx, ty, evdev.BTNLeft, "typed select item-"); err != nil {
 		t.Errorf("the parent never took input again after the dialog closed: %v", err)
 	}
 }
@@ -1599,7 +1601,7 @@ func TestHeadlessVideoPlays(t *testing.T) {
 		mark += len(seen)
 		time.Sleep(pollInterval)
 	}
-	if err := in.Tap(KeySpace); err != nil {
+	if err := in.Tap(evdev.KeySpace); err != nil {
 		t.Fatalf("tap space: %v", err)
 	}
 	tr, err := w.Wait("media", "paused at frame", traceTimeout)
@@ -1692,10 +1694,10 @@ func TestHeadlessVirtualKeyboardKeymapWithIncludes(t *testing.T) {
 	}
 	t.Cleanup(in.Close)
 	waitKeyboard(t, w)
-	if err := in.Tap(2); err != nil {
+	if err := in.Tap(evdev.Key1); err != nil {
 		t.Fatalf("tab: %v", err)
 	}
-	if err := in.Tap(1); err != nil {
+	if err := in.Tap(evdev.KeyEsc); err != nil {
 		t.Fatalf("return: %v", err)
 	}
 	if _, err := w.Wait("demo", "button clicked 1 times", traceTimeout); err != nil {

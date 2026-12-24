@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -16,7 +17,7 @@ func TestKeyButtonAxisAndTouchEventsReachTheClientWithoutAllocating(t *testing.T
 	r.expect("kb_enter win", "enter win 80,50", "frame")
 	r.h.Do(func(b *headless.Backend, comp *compositor.Compositor) error {
 		key := &backend.Key{Code: 30}
-		button := &backend.PointerButton{Button: 0x110}
+		button := &backend.PointerButton{Button: evdev.BTNLeft}
 		axis := &backend.PointerAxis{Orientation: backend.Horizontal, Source: backend.Finger, Value: 1}
 		down := &backend.TouchDown{Output: b.Outputs()[0], ID: 1, X: 0.5, Y: 0.5}
 		motion := &backend.TouchMotion{ID: 1, X: 0.25, Y: 0.25}

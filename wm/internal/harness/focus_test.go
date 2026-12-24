@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -96,9 +97,9 @@ func (r *focusRig) moveTo(p image.Point) {
 }
 
 func (r *focusRig) chord(key uint32) {
-	r.h.key(keySuper, true)
+	r.h.key(evdev.KeyLeftMeta, true)
 	r.h.tap(key)
-	r.h.key(keySuper, false)
+	r.h.key(evdev.KeyLeftMeta, false)
 }
 
 func (r *focusRig) updates() uint64 {
@@ -165,7 +166,7 @@ func TestFocusFollowsMouseModes(t *testing.T) {
 		r.motionIsFree("pointer over a with focus on b")
 		r.keepFocus("b", "the pointer moved over a")
 		p := centre(r.rect("a"))
-		r.h.click(0, float64(p.X), float64(p.Y), btnLeft)
+		r.h.click(0, float64(p.X), float64(p.Y), evdev.BTNLeft)
 		r.wantFocus("a", "after a click on it")
 	})
 	t.Run("loose", func(t *testing.T) {
@@ -174,7 +175,7 @@ func TestFocusFollowsMouseModes(t *testing.T) {
 		r.window("b")
 		r.moveTo(centre(r.rect("a")))
 		r.wantFocus("a", "once the pointer entered it")
-		r.chord(keyL)
+		r.chord(evdev.KeyL)
 		r.wantFocus("b", "after focus right")
 		r.moveTo(centre(r.rect("a")).Add(image.Pt(3, 3)))
 		r.motionIsFree("pointer inside a after focus right")
@@ -191,7 +192,7 @@ func TestFocusFollowsMouseModes(t *testing.T) {
 		r.window("b")
 		r.moveTo(centre(r.rect("a")))
 		r.wantFocus("a", "once the pointer entered it")
-		r.chord(keyL)
+		r.chord(evdev.KeyL)
 		r.wantFocus("b", "after focus right")
 		r.moveTo(centre(r.rect("a")).Add(image.Pt(3, 3)))
 		r.wantFocus("a", "as soon as the pointer moved over it")
@@ -245,7 +246,7 @@ func TestHoveringAFloatingWindowFocusesItWithoutRaising(t *testing.T) {
 	if after := r.stacks(); after["high"] != before["high"] || after["low"] != before["low"] {
 		t.Fatalf("hovering low restacked %v into %v", before, after)
 	}
-	r.h.click(0, float64(corner.X), float64(corner.Y), btnLeft)
+	r.h.click(0, float64(corner.X), float64(corner.Y), evdev.BTNLeft)
 	r.h.Eventually("low raised by the click", func(_ *headless.Backend, comp *compositor.Compositor) bool {
 		s := map[string]int{}
 		for _, w := range comp.Snapshot().Windows {
@@ -284,17 +285,17 @@ func TestKeyboardFocusWarpsThePointerOncePerChange(t *testing.T) {
 	if n := r.warps(); n != 0 {
 		t.Fatalf("pointer focus warped the pointer %d times", n)
 	}
-	r.chord(keyL)
+	r.chord(evdev.KeyL)
 	r.wantFocus("b", "after focus right")
 	if n, at := r.warps(), r.cursor(); n != 1 || at != centre(rb) {
 		t.Fatalf("focus right: %d warps, cursor at %v, want 1 to %v", n, at, centre(rb))
 	}
-	r.chord(keyL)
+	r.chord(evdev.KeyL)
 	r.keepFocus("b", "focus right at the edge")
 	if n := r.warps(); n != 1 {
 		t.Fatalf("a focus action that moved no focus warped: %d warps", n)
 	}
-	r.chord(keyH)
+	r.chord(evdev.KeyH)
 	r.wantFocus("a", "after focus left")
 	if n, at := r.warps(), r.cursor(); n != 2 || at != centre(ra) {
 		t.Fatalf("focus left: %d warps, cursor at %v, want 2 to %v", n, at, centre(ra))
@@ -312,7 +313,7 @@ func TestKeyboardFocusWarpsThePointerOncePerChange(t *testing.T) {
 	}
 	r.c.DispatchUntil("the pointer to lock", func() bool { return len(l.events) == 1 })
 	held := r.cursor()
-	r.chord(keyL)
+	r.chord(evdev.KeyL)
 	r.wantFocus("b", "after focus right with the pointer locked")
 	if n, at := r.warps(), r.cursor(); n != 2 || at != held {
 		t.Fatalf("focus right under a pointer lock: %d warps, cursor at %v, want 2 and %v", n, at, held)

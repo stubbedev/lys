@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/menutest"
@@ -149,9 +150,9 @@ func TestADocumentOpensItsMenuOnItsPage(t *testing.T) {
 	r, from := h.pointerAt(v, d.text.Char(0).Box)
 	_, to := h.pointerAt(v, d.text.Char(len("Reading")-1).Box)
 	r.Move(from)
-	r.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
+	r.Press(evdev.BTNLeft, from, 0, widget.NoInputTime)
 	r.Move(to)
-	r.Release(widget.BTNLeft, to, widget.NoInputTime)
+	r.Release(evdev.BTNLeft, to, widget.NoInputTime)
 	menutest.Choose(t, items, locale.T().Get("viewer-copy-text"))
 	if len(h.copied) != 1 {
 		t.Fatalf("Copy copied %d things", len(h.copied))

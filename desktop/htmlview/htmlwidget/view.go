@@ -8,6 +8,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/desktop/htmlview"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -71,7 +72,7 @@ func New(cfg Config) *View {
 // counted takes the count and modifiers of a press the router hands
 // the view, for the PressAt that follows it.
 func (v *View) counted(e widget.PointerEvent) bool {
-	if e.Button == widget.BTNLeft {
+	if e.Button == evdev.BTNLeft {
 		v.next = press{clicks: e.Clicks, extend: e.Mods&widget.ModShift != 0}
 	}
 	return false

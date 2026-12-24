@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/keytest"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
@@ -142,7 +143,7 @@ func TestHeadlessShortcutsEditorRecordsAKeyboardChord(t *testing.T) {
 	})
 	kb.Tap(keytest.Return)
 	apptest.Until(t, a, "recording after Return", rec.Recording)
-	if err := kb.Modifiers(ctrlAltMask, 0, 0, 0); err != nil {
+	if err := kb.Modifiers(uint32(xkb.ModControl|xkb.ModMod1), 0, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	kb.Tap(keytest.L)
@@ -157,6 +158,3 @@ func TestHeadlessShortcutsEditorRecordsAKeyboardChord(t *testing.T) {
 		t.Errorf("saved %+v, want %+v", got, want)
 	}
 }
-
-// ctrlAltMask is the Control and Mod1 (Alt) real modifiers.
-const ctrlAltMask = 1<<2 | 1<<3

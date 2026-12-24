@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/xkb"
 )
 
@@ -54,7 +55,7 @@ func TestAKeyWithoutANameReadsAsItsKeysymAndSaysSo(t *testing.T) {
 }
 
 func TestAPointerButtonAndTheWheelReadByTheirPlace(t *testing.T) {
-	for code, want := range map[uint32]string{BTNLeft: "Left button", BTNRight: "Right button", BTNMiddle: "Middle button", 0x113: "Button 4", 0x114: "Button 5", 3: "Button code 3"} {
+	for code, want := range map[uint32]string{evdev.BTNLeft: "Left button", evdev.BTNRight: "Right button", evdev.BTNMiddle: "Middle button", 0x113: "Button 4", 0x114: "Button 5", 3: "Button code 3"} {
 		if got := PointerButtonLabel(code); got != want {
 			t.Errorf("PointerButtonLabel(%#x) = %q, want %q", code, got, want)
 		}

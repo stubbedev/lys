@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/testclient"
@@ -161,10 +162,10 @@ func BenchmarkMovingFrameDragging(b *testing.B) {
 				h.dispatch("togglefloating")
 			}
 			settle(b, h)
-			h.key(keySuper, true)
+			h.key(evdev.KeyLeftMeta, true)
 			h.Do(func(bk *headless.Backend, _ *compositor.Compositor) error {
 				o, p := bk.Outputs()[0], bk.Pointer()
-				return errors.Join(p.MoveTo(o, 0.5, 0.5), p.Frame(), p.Button(btnLeft, true), p.Frame())
+				return errors.Join(p.MoveTo(o, 0.5, 0.5), p.Frame(), p.Button(evdev.BTNLeft, true), p.Frame())
 			})
 			at := func(i int) float64 { return 0.002 + 0.001*float64(i%2) }
 			if !floating {
@@ -173,7 +174,7 @@ func BenchmarkMovingFrameDragging(b *testing.B) {
 			benchMovingFrames(b, h, at, 0.5)
 			h.Do(func(bk *headless.Backend, _ *compositor.Compositor) error {
 				p := bk.Pointer()
-				return errors.Join(p.Button(btnLeft, false), p.Frame())
+				return errors.Join(p.Button(evdev.BTNLeft, false), p.Frame())
 			})
 		})
 	}

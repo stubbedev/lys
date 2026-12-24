@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	lxkb "github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/wm/internal/binds"
 	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -67,16 +68,12 @@ func (c *Compositor) run(a wm.Action, trigger binds.Trigger, by wm.FocusOrigin) 
 	}
 }
 
-const (
-	keysymSwitchVT1  = 0x1008fe01
-	keysymSwitchVT12 = 0x1008fe0c
-)
-
 func vtSwitch(keysym uint32) uint32 {
-	if keysym < keysymSwitchVT1 || keysym > keysymSwitchVT12 {
+	sym := lxkb.Keysym(keysym)
+	if sym < lxkb.KeyXF86SwitchVT1 || sym > lxkb.KeyXF86SwitchVT12 {
 		return 0
 	}
-	return keysym - keysymSwitchVT1 + 1
+	return uint32(sym-lxkb.KeyXF86SwitchVT1) + 1
 }
 
 func (c *Compositor) bindGate() binds.Gate {

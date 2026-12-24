@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -74,13 +75,13 @@ func TestTogglesReceiveRouterClicks(t *testing.T) {
 	r := &Router{Root: root}
 	p := Point{X: sw.Bounds().X + 5, Y: sw.Bounds().Y + 5}
 	r.Move(p)
-	r.Press(BTNLeft, p, 0, NoInputTime)
-	r.Release(BTNLeft, p, NoInputTime)
+	r.Press(evdev.BTNLeft, p, 0, NoInputTime)
+	r.Release(evdev.BTNLeft, p, NoInputTime)
 	if sw.On() {
 		t.Error("click did not toggle the switch off")
 	}
-	r.Press(BTNLeft, p, 0, NoInputTime)
-	r.Release(BTNLeft, p, NoInputTime)
+	r.Press(evdev.BTNLeft, p, 0, NoInputTime)
+	r.Release(evdev.BTNLeft, p, NoInputTime)
 	if !sw.On() {
 		t.Error("second click did not toggle the switch back on")
 	}
@@ -92,8 +93,8 @@ func TestTogglesReceiveRouterClicks(t *testing.T) {
 	r2 := &Router{Root: root2}
 	p2 := Point{X: check.Bounds().X + 5, Y: check.Bounds().Y + 5}
 	r2.Move(p2)
-	r2.Press(BTNLeft, p2, 0, NoInputTime)
-	r2.Release(BTNLeft, p2, NoInputTime)
+	r2.Press(evdev.BTNLeft, p2, 0, NoInputTime)
+	r2.Release(evdev.BTNLeft, p2, NoInputTime)
 	if !check.Checked() {
 		t.Error("click did not check the checkbox")
 	}
@@ -172,8 +173,8 @@ func TestSelectableContainersLeaveEveryControlItsPress(t *testing.T) {
 			up := sp.trailingRect()
 			p := Point{X: up.X + up.W/2, Y: up.Y + up.H/4}
 			r.Move(p)
-			r.Press(BTNLeft, p, 0, NoInputTime)
-			r.Release(BTNLeft, p, NoInputTime)
+			r.Press(evdev.BTNLeft, p, 0, NoInputTime)
+			r.Release(evdev.BTNLeft, p, NoInputTime)
 			if sp.Value() != 1 {
 				t.Errorf("value = %v, want 1 after a click on the up stepper", sp.Value())
 			}
@@ -188,8 +189,8 @@ func TestSelectableContainersLeaveEveryControlItsPress(t *testing.T) {
 			r := arrangedRouter(root)
 			p := center(t, cal, day)
 			r.Move(p)
-			r.Press(BTNLeft, p, 0, NoInputTime)
-			r.Release(BTNLeft, p, NoInputTime)
+			r.Press(evdev.BTNLeft, p, 0, NoInputTime)
+			r.Release(evdev.BTNLeft, p, NoInputTime)
 			if cal.Selection() != day {
 				t.Errorf("calendar selection = %v, want %v", cal.Selection(), day)
 			}

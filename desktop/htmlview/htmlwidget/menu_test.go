@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/fontfiles"
@@ -54,7 +55,7 @@ func TestARightClickOnTheBodyOpensCopyAndSelectAllEnabledBySelection(t *testing.
 	p := routed(v)
 	menu := func() map[string]widget.MenuItem {
 		t.Helper()
-		p.r.Press(widget.BTNRight, widget.Point{X: wordX, Y: firstLine}, 0, p.at)
+		p.r.Press(evdev.BTNRight, widget.Point{X: wordX, Y: firstLine}, 0, p.at)
 		if len(h.menus) == 0 {
 			t.Fatal("a right click on the body opened no menu")
 		}

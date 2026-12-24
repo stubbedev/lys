@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	clch "github.com/stubbedev/lys/wm/internal/protocol/client/lyscapturehint"
@@ -221,8 +222,8 @@ func TestASwitcherPreviewOfABlockedWindowIsMaskedInScreencasts(t *testing.T) {
 		withBinds(t, bindSpec{chord: "ALT + Tab", action: "switcher next"})(cfg)
 	})
 	r.c.Window("plain", testclient.Fill(0, 0xff, 0)).AwaitMapped("plain to map")
-	r.h.key(keyAlt, true)
-	r.h.tap(keyTab)
+	r.h.key(evdev.KeyLeftAlt, true)
+	r.h.tap(evdev.KeyTab)
 	var preview image.Rectangle
 	r.h.Eventually("the secret window's preview drawn", func(_ *headless.Backend, comp *compositor.Compositor) bool {
 		for _, w := range comp.Snapshot().Windows {
@@ -237,5 +238,5 @@ func TestASwitcherPreviewOfABlockedWindowIsMaskedInScreencasts(t *testing.T) {
 	if got := r.screencopyAt(false, at); got != masked {
 		t.Errorf("a screencast shows the blocked window's preview as %v, want it masked", got)
 	}
-	r.h.key(keyAlt, false)
+	r.h.key(evdev.KeyLeftAlt, false)
 }

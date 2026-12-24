@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/udmabuf"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
@@ -45,7 +46,7 @@ func TestAWidgetFirstOpenedWhileItsBlurPipelinesAreStillBuildingShowsNoBlackFram
 	})
 	defer release()
 	h.recordShown(true)
-	h.click(0, float64(d.open.X), float64(d.open.Y), btnLeft)
+	h.click(0, float64(d.open.X), float64(d.open.Y), evdev.BTNLeft)
 	d.await(t, "demo: dropdown revealed", 0)
 	h.Eventually(fmt.Sprintf("%d passes to skip a draw whose pipeline is held", heldPasses), func(b *headless.Backend, _ *compositor.Compositor) bool {
 		return b.Renderer().Counts().Incomplete >= skipped+heldPasses
@@ -58,7 +59,7 @@ func TestAWidgetFirstOpenedWhileItsBlurPipelinesAreStillBuildingShowsNoBlackFram
 	if box, n := darkened(held[len(held)-1].Image, complete, before, d.cursors()); n > 0 {
 		t.Errorf("the open dropdown's last frame while its pipelines were held has %d pixels in %v over the wallpaper at under half the brightness the complete frame shows there", n, box)
 	}
-	h.click(0, float64(d.away.X), float64(d.away.Y), btnLeft)
+	h.click(0, float64(d.away.X), float64(d.away.Y), evdev.BTNLeft)
 	d.await(t, "demo: dropdown closed", 0)
 	h.Eventually("the compositor to owe no frame", quiet)
 	d.assertShown(t, before, h.takeShown())

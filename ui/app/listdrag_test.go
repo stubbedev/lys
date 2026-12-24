@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -52,7 +53,7 @@ func TestListDragsTheSelectionOut(t *testing.T) {
 	dnd := &fakeDnD{}
 	in := newDragTestInput(l, dnd)
 	motionFrame(in, 10, 30)
-	in.HandlePointerButton(widget.BTNLeft, 1, 7, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 1, 7, 0)
 	motionFrame(in, 10, 70)
 	if len(dnd.starts) != 1 || len(*dragged) != 1 || !slices.Equal((*dragged)[0], []int{0, 1, 2, 3}) {
 		t.Fatalf("%d drags carrying %v, want one of the whole selection", len(dnd.starts), *dragged)
@@ -60,7 +61,7 @@ func TestListDragsTheSelectionOut(t *testing.T) {
 	if got := strings.Join(dnd.starts[0].Content.Mimes, ","); got != mediatype.URIList {
 		t.Errorf("offered %s", got)
 	}
-	in.HandlePointerButton(widget.BTNLeft, 0, 8, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 0, 8, 0)
 	if !slices.Equal(l.Selection(), []int{0, 1, 2, 3}) {
 		t.Errorf("selection %v after the drag, want it untouched", l.Selection())
 	}
@@ -74,9 +75,9 @@ func TestListUnselectedPressRubberBands(t *testing.T) {
 	dnd := &fakeDnD{}
 	in := newDragTestInput(l, dnd)
 	motionFrame(in, 10, 30)
-	in.HandlePointerButton(widget.BTNLeft, 1, 7, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 1, 7, 0)
 	motionFrame(in, 10, 70)
-	in.HandlePointerButton(widget.BTNLeft, 0, 8, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 0, 8, 0)
 	if len(dnd.starts) != 0 || len(*dragged) != 0 {
 		t.Fatalf("a press on an unselected row dragged %v", *dragged)
 	}
@@ -90,7 +91,7 @@ func TestListUnselectedPressRubberBands(t *testing.T) {
 	dnd = &fakeDnD{}
 	in = newDragTestInput(plain, dnd)
 	motionFrame(in, 10, 30)
-	in.HandlePointerButton(widget.BTNLeft, 1, 7, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 1, 7, 0)
 	motionFrame(in, 10, 70)
 	if len(dnd.starts) != 0 {
 		t.Error("a list without DragContent started a drag")

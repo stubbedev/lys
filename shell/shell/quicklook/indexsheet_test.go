@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/thumbnail"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -104,8 +105,8 @@ func TestASelectionStepsThroughItselfAndShowsItsIndexSheet(t *testing.T) {
 	h.layOut()
 	cells := h.q.sheet.grid.Children()
 	r, p := treetest.Pointer(h.q.root, cells[2].(widget.Boundser), sheetW, sheetH)
-	r.Press(0x110, p, 0, 0)
-	r.Release(0x110, p, 0)
+	r.Press(evdev.BTNLeft, p, 0, 0)
+	r.Release(evdev.BTNLeft, p, 0)
 	if h.indexed() || h.q.view.Path() != items[2].Path {
 		t.Errorf("a click on the third cell showed %q, sheet %v; want c.txt", h.q.view.Path(), h.indexed())
 	}
@@ -133,7 +134,7 @@ func TestTheToggleButtonsShowAndLeaveTheSheet(t *testing.T) {
 	if h.indexed() || h.q.view.Path() != items[1].Path || w.title != "b.txt" {
 		t.Errorf("the sheet's button showed %q titled %q, sheet %v; want b.txt", h.q.view.Path(), w.title, h.indexed())
 	}
-	w.cfg.OnPress(0x110, h.q.sheet.strip)
+	w.cfg.OnPress(evdev.BTNLeft, h.q.sheet.strip)
 	if w.moves != 1 {
 		t.Errorf("a press on the sheet's strip began %d moves, want 1", w.moves)
 	}

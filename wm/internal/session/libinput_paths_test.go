@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/looptest"
 )
@@ -254,7 +255,7 @@ func (l *fakePathLibinput) getEvent(uintptr) uintptr {
 
 func fakePathReader(t *testing.T) (*inputReader, *fakePathLibinput, *fakeNodeOpener) {
 	t.Helper()
-	r, _ := fakeConfigurable(fakeSettings{profile: accelAdaptive, tapMap: TapLRM, click: ClickButtonAreas, scroll: ScrollTwoFinger, button: 0x112, area: Area{X2: 1, Y2: 1}})
+	r, _ := fakeConfigurable(fakeSettings{profile: accelAdaptive, tapMap: TapLRM, click: ClickButtonAreas, scroll: ScrollTwoFinger, button: evdev.BTNMiddle, area: Area{X2: 1, Y2: 1}})
 	r.config = DefaultInputConfig()
 	r.fn.config.tapFingers = func(uintptr) int32 { return 0 }
 	opener := newFakeNodeOpener()

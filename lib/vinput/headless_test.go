@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/evdev"
 )
 
 // The devices against the headless sway the just headless recipe
@@ -28,13 +30,13 @@ func TestDialArmsTheDevices(t *testing.T) {
 	for name, err := range map[string]error{
 		"motion":   d.Motion(3, 4),
 		"absolute": d.MotionAbsolute(10, 10, 100, 100),
-		"button":   d.Button(0x110, true),
-		"release":  d.Button(0x110, false),
+		"button":   d.Button(evdev.BTNLeft, true),
+		"release":  d.Button(evdev.BTNLeft, false),
 		"axis":     d.Axis(SourceFinger, AxisVertical, 15),
 		"stop":     d.AxisStop(SourceFinger, AxisVertical),
 		"discrete": d.AxisDiscrete(SourceWheel, AxisHorizontal, 15, 1),
-		"key":      d.Key(30, true),
-		"key up":   d.Key(30, false),
+		"key":      d.Key(evdev.KeyA, true),
+		"key up":   d.Key(evdev.KeyA, false),
 		"mods":     d.Modifiers(0, 0, 0, 0),
 	} {
 		if err != nil {
@@ -50,7 +52,7 @@ func TestDialArmsTheDevices(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.Close()
-	if p.Keymap() != nil || p.Key(30, true) == nil {
+	if p.Keymap() != nil || p.Key(evdev.KeyA, true) == nil {
 		t.Error("a pointer-only device has a keyboard")
 	}
 }
@@ -94,7 +96,7 @@ func TestAKeymapOfItsOwnWinsOverTheSeats(t *testing.T) {
 	if !bytes.Equal(d.Keymap(), own) {
 		t.Errorf("the keyboard carries %q", d.Keymap())
 	}
-	if err := errors.Join(d.Key(1, true), d.Key(1, false), d.Roundtrip()); err != nil {
+	if err := errors.Join(d.Key(evdev.KeyEsc, true), d.Key(evdev.KeyEsc, false), d.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}
 }

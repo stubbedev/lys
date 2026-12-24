@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -186,9 +187,9 @@ func TestAHotCornerWithModifiersFiresOnlyWhileTheyAreHeld(t *testing.T) {
 	h.pointAt(0, 159, 99)
 	h.push(30, 30, 5)
 	h.expectOverview(false)
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.push(30, 30, 3)
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 	h.expectOverview(true)
 }
 
@@ -219,7 +220,7 @@ func TestAHotCornerFiresDuringADataDeviceDrag(t *testing.T) {
 	r.moveOn(0, 20, 50)
 	a.seen(t, "the pointer over a", func() bool { return slices.Contains(a.in.Log, "motion 20,50") })
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(b.Pointer().Button(btnLeft, true), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNLeft, true), b.Pointer().Frame())
 	})
 	a.seen(t, "the press", func() bool { return a.in.Press != 0 })
 	dragged := a.c.DataSource(map[string]string{mediatype.Text: "x"})
@@ -233,7 +234,7 @@ func TestAHotCornerFiresDuringADataDeviceDrag(t *testing.T) {
 		t.Fatalf("workspace %d during the drag, want 2", got)
 	}
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(b.Pointer().Button(btnLeft, false), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNLeft, false), b.Pointer().Frame())
 	})
 }
 

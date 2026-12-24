@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -187,8 +188,8 @@ func TestQuicklookFollowsADocumentsLinks(t *testing.T) {
 	r := w.router
 	click := func(p widget.Point) {
 		r.Move(p)
-		r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-		r.Release(widget.BTNLeft, p, widget.NoInputTime)
+		r.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+		r.Release(evdev.BTNLeft, p, widget.NoInputTime)
 		h.settle(d)
 	}
 	click(pagePoint(slot, dochelper.Box{X0: 72, Y0: 40, X1: 140, Y1: 60}))
@@ -277,8 +278,8 @@ func TestQuicklookOpensAMessagesAttachment(t *testing.T) {
 	b := buttons[0].(widget.Boundser).Bounds()
 	at := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 	w.router.Move(at)
-	w.router.Press(widget.BTNLeft, at, 0, widget.NoInputTime)
-	w.router.Release(widget.BTNLeft, at, widget.NoInputTime)
+	w.router.Press(evdev.BTNLeft, at, 0, widget.NoInputTime)
+	w.router.Release(evdev.BTNLeft, at, widget.NoInputTime)
 	h.settle(d)
 	if v := h.q.View(); v.Renderer() != preview.Text || w.title != "notes.txt" {
 		t.Fatalf("the attachment shows as %v in a window titled %q, want notes.txt's text", v.Renderer(), w.title)

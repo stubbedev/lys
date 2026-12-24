@@ -5,20 +5,13 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/seat"
 	"github.com/stubbedev/lys/wm/internal/tabletinput"
 )
 
-const (
-	btnLeft    = 0x110
-	btnRight   = 0x111
-	btnMiddle  = 0x112
-	btnStylus  = 0x14b
-	btnStylus2 = 0x14c
-)
-
-var emulatedButtons = map[uint32]uint32{btnStylus: btnRight, btnStylus2: btnMiddle}
+var emulatedButtons = map[uint32]uint32{evdev.BTNStylus: evdev.BTNRight, evdev.BTNStylus2: evdev.BTNMiddle}
 
 func (c *Compositor) tabletAdded(d backend.Device) error {
 	var errs []error
@@ -103,11 +96,11 @@ func (c *Compositor) tabletMove(d backend.Device, at time.Duration, tool *tablet
 
 func (c *Compositor) tabletTip(at time.Duration, tool *tabletinput.Tool, down bool) error {
 	if !down {
-		return errors.Join(c.releaseEmulatedTabletButton(at, tool, btnLeft), c.seat.TabletToolTip(tool, false))
+		return errors.Join(c.releaseEmulatedTabletButton(at, tool, evdev.BTNLeft), c.seat.TabletToolTip(tool, false))
 	}
 	target := c.seat.TabletToolFocus(tool)
 	if target == nil {
-		return c.emulateTabletButton(at, tool, btnLeft, true)
+		return c.emulateTabletButton(at, tool, evdev.BTNLeft, true)
 	}
 	if err := c.clickFocus(target); err != nil {
 		return err

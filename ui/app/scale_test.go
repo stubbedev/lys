@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -89,8 +90,8 @@ func TestLiveRescaleRebuildsBuffersInPlace(t *testing.T) {
 	fh.frame() // arrange the tree so widget bounds are live
 	eb := entry.Bounds()
 	p := widget.Point{X: eb.X + 5, Y: eb.Y + 5}
-	wnd.router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-	wnd.router.Release(widget.BTNLeft, p, widget.NoInputTime)
+	wnd.router.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+	wnd.router.Release(evdev.BTNLeft, p, widget.NoInputTime)
 	if wnd.router.Focused() != widget.Widget(entry) {
 		t.Fatalf("entry did not take focus; focused %T", wnd.router.Focused())
 	}
@@ -212,8 +213,8 @@ func TestLogicalHitTestsAtFractionalScales(t *testing.T) {
 		}
 		clicks := 0
 		btn.OnClick = func() { clicks++ }
-		in.HandlePointerButton(widget.BTNLeft, 1, 1, 0)
-		in.HandlePointerButton(widget.BTNLeft, 0, 1, 0)
+		in.HandlePointerButton(evdev.BTNLeft, 1, 1, 0)
+		in.HandlePointerButton(evdev.BTNLeft, 0, 1, 0)
 		if clicks != 1 {
 			t.Errorf("frac %d: the logical click on the button did not land", frac)
 		}
@@ -222,8 +223,8 @@ func TestLogicalHitTestsAtFractionalScales(t *testing.T) {
 		// surface-local, never buffer-sized.
 		eb := entry.Bounds()
 		motionFrame(in, float64(eb.X+eb.W-5), float64(eb.Y+5))
-		in.HandlePointerButton(widget.BTNLeft, 1, 2, 0)
-		in.HandlePointerButton(widget.BTNLeft, 0, 2, 0)
+		in.HandlePointerButton(evdev.BTNLeft, 1, 2, 0)
+		in.HandlePointerButton(evdev.BTNLeft, 0, 2, 0)
 		if in.router.Focused() != widget.Widget(entry) {
 			t.Errorf("frac %d: the entry did not take focus from a logical click", frac)
 		}

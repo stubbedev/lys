@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -982,8 +983,8 @@ func TestAnActivatableItemHitsAsTheTypeBuiltOverIt(t *testing.T) {
 	}
 	r := &Router{Root: col}
 	r.Move(at)
-	r.Press(BTNRight, at, 0, NoInputTime)
-	r.Release(BTNRight, at, NoInputTime)
+	r.Press(evdev.BTNRight, at, 0, NoInputTime)
+	r.Release(evdev.BTNRight, at, NoInputTime)
 	if row.opened != 1 {
 		t.Errorf("a right click opened the row's menu %d times, want once", row.opened)
 	}

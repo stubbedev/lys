@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -73,11 +74,11 @@ func TestRouterClick(t *testing.T) {
 	r := &Router{Root: box}
 
 	t.Run("press and release on the same widget clicks it", func(t *testing.T) {
-		r.Press(BTNLeft, Point{X: 5, Y: 5}, 0, NoInputTime)
+		r.Press(evdev.BTNLeft, Point{X: 5, Y: 5}, 0, NoInputTime)
 		if !a.pressed {
 			t.Fatal("press did not set pressed state")
 		}
-		r.Release(BTNLeft, Point{X: 6, Y: 6}, NoInputTime)
+		r.Release(evdev.BTNLeft, Point{X: 6, Y: 6}, NoInputTime)
 		if a.clicks != 1 {
 			t.Errorf("clicks = %d, want 1", a.clicks)
 		}
@@ -87,16 +88,16 @@ func TestRouterClick(t *testing.T) {
 	})
 
 	t.Run("release off the pressed widget does not click", func(t *testing.T) {
-		r.Press(BTNLeft, Point{X: 5, Y: 5}, 0, NoInputTime)
-		r.Release(BTNLeft, Point{X: 500, Y: 500}, NoInputTime)
+		r.Press(evdev.BTNLeft, Point{X: 5, Y: 5}, 0, NoInputTime)
+		r.Release(evdev.BTNLeft, Point{X: 500, Y: 500}, NoInputTime)
 		if a.clicks != 1 {
 			t.Errorf("clicks = %d, want still 1", a.clicks)
 		}
 	})
 
 	t.Run("non-primary buttons are ignored", func(t *testing.T) {
-		r.Press(BTNLeft+1, Point{X: 5, Y: 5}, 0, NoInputTime)
-		r.Release(BTNLeft+1, Point{X: 5, Y: 5}, NoInputTime)
+		r.Press(evdev.BTNLeft+1, Point{X: 5, Y: 5}, 0, NoInputTime)
+		r.Release(evdev.BTNLeft+1, Point{X: 5, Y: 5}, NoInputTime)
 		if a.clicks != 1 || a.pressed {
 			t.Errorf("clicks = %d pressed = %v", a.clicks, a.pressed)
 		}
@@ -139,10 +140,10 @@ func TestRouterDoubleClickByEventTime(t *testing.T) {
 			box.Arrange(render.Rect{X: 0, Y: 0, W: 40, H: 20})
 			r := &Router{Root: box}
 			p := Point{X: 5, Y: 5}
-			r.Press(BTNLeft, p, 0, c.at1)
-			r.Release(BTNLeft, p, c.at1)
-			r.Press(BTNLeft, p, 0, c.at2)
-			r.Release(BTNLeft, p, c.at2)
+			r.Press(evdev.BTNLeft, p, 0, c.at1)
+			r.Release(evdev.BTNLeft, p, c.at1)
+			r.Press(evdev.BTNLeft, p, 0, c.at2)
+			r.Release(evdev.BTNLeft, p, c.at2)
 			if a.clicks != c.clicks || a.doubles != c.doubles {
 				t.Errorf("clicks = %d, doubles = %d, want %d and %d", a.clicks, a.doubles, c.clicks, c.doubles)
 			}
@@ -159,7 +160,7 @@ func TestRouterDrag(t *testing.T) {
 	root.Arrange(render.Rect{X: 0, Y: 0, W: 204, H: 18})
 
 	r := &Router{Root: root}
-	r.Press(BTNLeft, Point{X: 100, Y: 9}, 0, NoInputTime)
+	r.Press(evdev.BTNLeft, Point{X: 100, Y: 9}, 0, NoInputTime)
 	t.Run("motion while pressed drags the slider", func(t *testing.T) {
 		r.Move(Point{X: 150, Y: 9})
 		if s.Value() <= 0 || s.Value() >= 100 {
@@ -167,7 +168,7 @@ func TestRouterDrag(t *testing.T) {
 		}
 	})
 	t.Run("release ends the drag", func(t *testing.T) {
-		r.Release(BTNLeft, Point{X: 150, Y: 9}, NoInputTime)
+		r.Release(evdev.BTNLeft, Point{X: 150, Y: 9}, NoInputTime)
 		v := s.Value()
 		r.Move(Point{X: 20, Y: 9})
 		if s.Value() != v {
@@ -184,7 +185,7 @@ func TestRouterPointerLost(t *testing.T) {
 	r := &Router{Root: box}
 
 	r.Move(Point{X: 5, Y: 5})
-	r.Press(BTNLeft, Point{X: 5, Y: 5}, 0, NoInputTime)
+	r.Press(evdev.BTNLeft, Point{X: 5, Y: 5}, 0, NoInputTime)
 	r.Move(Point{X: 15, Y: 5}) // in-widget drag while pressed
 	if !a.hovered || !a.pressed || len(a.dragTo) == 0 {
 		t.Fatalf("setup: hovered=%v pressed=%v dragTo=%d", a.hovered, a.pressed, len(a.dragTo))
@@ -206,7 +207,7 @@ func TestRouterPointerLost(t *testing.T) {
 		if len(a.dragTo) != drags {
 			t.Error("motion after the loss fed the drag")
 		}
-		r.Release(BTNLeft, Point{X: 5, Y: 5}, NoInputTime) // a release that never came
+		r.Release(evdev.BTNLeft, Point{X: 5, Y: 5}, NoInputTime) // a release that never came
 		if a.clicks != 0 {
 			t.Errorf("clicks = %d, want 0: a lost pointer must not click", a.clicks)
 		}
@@ -217,8 +218,8 @@ func TestRouterPointerLost(t *testing.T) {
 		if !a.hovered {
 			t.Fatal("hover did not come back")
 		}
-		r.Press(BTNLeft, Point{X: 5, Y: 5}, 0, NoInputTime)
-		r.Release(BTNLeft, Point{X: 5, Y: 5}, NoInputTime)
+		r.Press(evdev.BTNLeft, Point{X: 5, Y: 5}, 0, NoInputTime)
+		r.Release(evdev.BTNLeft, Point{X: 5, Y: 5}, NoInputTime)
 		if a.clicks != 1 {
 			t.Errorf("clicks = %d, want 1 after replug", a.clicks)
 		}
@@ -273,7 +274,7 @@ func TestRouterFocusKeys(t *testing.T) {
 	})
 
 	t.Run("focus by press routes runes and actions", func(t *testing.T) {
-		r.Press(BTNLeft, Point{X: 10, Y: 14}, 0, NoInputTime)
+		r.Press(evdev.BTNLeft, Point{X: 10, Y: 14}, 0, NoInputTime)
 		r.Type('!')
 		if e.Text() != "hi!" {
 			t.Fatalf("text = %q, want hi!", e.Text())

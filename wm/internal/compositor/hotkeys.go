@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/binds"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	sxh "github.com/stubbedev/lys/wm/internal/protocol/server/xxhotkey"
@@ -15,8 +16,6 @@ import (
 const (
 	hotkeyVersion = 1
 	allModifiers  = sxh.XxHotkeyManagerV1ModifiersShift | sxh.XxHotkeyManagerV1ModifiersCtrl | sxh.XxHotkeyManagerV1ModifiersAlt | sxh.XxHotkeyManagerV1ModifiersSuper
-	btnSide       = 0x113
-	btnTask       = 0x117
 )
 
 var hotkeyModifiers = []struct {
@@ -54,7 +53,7 @@ func (t hotkeyTrigger) permitted() bool {
 	case t.mods&(binds.ModControl|binds.ModAlt|binds.ModSuper) != 0:
 		return true
 	case t.keysym == 0:
-		return t.button >= btnSide && t.button <= btnTask
+		return t.button >= evdev.BTNSide && t.button <= evdev.BTNTask
 	}
 	return !xkb.TypesText(t.keysym)
 }

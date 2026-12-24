@@ -6,17 +6,13 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/binds"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/wm"
-)
-
-const (
-	keyX         = 45
-	keyBackSpace = 14
 )
 
 func appWindow(t *testing.T, c *testclient.Client, title, app string) *testclient.Window {
@@ -139,18 +135,18 @@ func TestTypingFiltersTheOverviewAndBackSpaceRestoresIt(t *testing.T) {
 	h.dispatch("overview show")
 	every := h.idsOf("Firefox one", "Terminal", "Mozilla Firefox two")
 	h.expectListed(0, every)
-	h.tap(keyF, keyI, keyR)
+	h.tap(evdev.KeyF, evdev.KeyI, evdev.KeyR)
 	h.expectListed(0, h.idsOf("Firefox one", "Mozilla Firefox two"))
-	h.tap(keyBackSpace, keyBackSpace, keyBackSpace)
+	h.tap(evdev.KeyBackspace, evdev.KeyBackspace, evdev.KeyBackspace)
 	h.expectListed(0, every)
-	h.tap(keyF, keyI, keyR, keyEsc)
+	h.tap(evdev.KeyF, evdev.KeyI, evdev.KeyR, evdev.KeyEsc)
 	h.expectOverview(true)
 	h.expectListed(0, every)
-	h.withAlt(keyX)
+	h.withAlt(evdev.KeyX)
 	c.DispatchUntil("Alt + x to close the ringed window", func() bool {
 		return slices.ContainsFunc(windows, func(w *testclient.Window) bool { return w.Closed })
 	})
-	h.tap(keyEsc)
+	h.tap(evdev.KeyEsc)
 	h.expectOverview(false)
 }
 
@@ -186,10 +182,10 @@ func TestFilteringRedrawsNoThumbnailButACommitDoes(t *testing.T) {
 	}
 	frames()
 	first := redraws()
-	h.tap(keyF, keyI, keyR)
+	h.tap(evdev.KeyF, evdev.KeyI, evdev.KeyR)
 	h.expectListed(0, h.idsOf("Firefox"))
 	frames()
-	h.tap(keyBackSpace)
+	h.tap(evdev.KeyBackspace)
 	frames()
 	if got := redraws(); got != first {
 		t.Fatalf("filtering redrew %d thumbnails", got-first)
@@ -217,9 +213,9 @@ func TestDownOnTheLowestWindowShowsItsAppAndUpGoesBack(t *testing.T) {
 	h.dispatch(fmt.Sprintf("focuswindow %d", h.idOf("fire1")))
 	h.dispatch("overview show")
 	h.expectListed(0, h.idsOf("fire1", "term"))
-	h.tap(keyDown)
+	h.tap(evdev.KeyDown)
 	h.expectListed(0, h.idsOf("fire1", "fire2"))
-	h.tap(keyUp)
+	h.tap(evdev.KeyUp)
 	h.expectListed(0, h.idsOf("fire1", "term"))
 }
 

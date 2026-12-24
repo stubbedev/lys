@@ -3,6 +3,7 @@ package app
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -17,8 +18,8 @@ func TestFocusRingFollowsFocusVisible(t *testing.T) {
 	root.Arrange(render.Rect{W: 100, H: 100})
 	w := &hostWindow{router: &widget.Router{Root: root}}
 
-	w.router.Press(widget.BTNLeft, widget.Point{X: 5, Y: 5}, 0, widget.NoInputTime)
-	w.router.Release(widget.BTNLeft, widget.Point{X: 5, Y: 5}, widget.NoInputTime)
+	w.router.Press(evdev.BTNLeft, widget.Point{X: 5, Y: 5}, 0, widget.NoInputTime)
+	w.router.Release(evdev.BTNLeft, widget.Point{X: 5, Y: 5}, widget.NoInputTime)
 	if w.router.Focused() != widget.Widget(a) {
 		t.Fatalf("a click focused %v, want the first switch", w.router.Focused())
 	}

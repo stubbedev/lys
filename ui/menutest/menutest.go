@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -55,8 +56,8 @@ func RightClick(t testing.TB, root widget.Widget, target widget.Boundser, size w
 	at := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 	return Opened(t, root, func() {
 		r.Move(at)
-		r.Press(widget.BTNRight, at, 0, widget.NoInputTime)
-		r.Release(widget.BTNRight, at, widget.NoInputTime)
+		r.Press(evdev.BTNRight, at, 0, widget.NoInputTime)
+		r.Release(evdev.BTNRight, at, widget.NoInputTime)
 	})
 }
 

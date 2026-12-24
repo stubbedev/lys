@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
@@ -108,11 +109,11 @@ func run() error {
 		OnResize:      func(w, h int) { show.mapped(w, h) },
 		OnPress: func(button uint32, over widget.Widget) {
 			switch button {
-			case widget.BTNLeft:
+			case evdev.BTNLeft:
 				if show.chromeDrag(over) {
 					win.BeginMove()
 				}
-			case widget.BTNRight:
+			case evdev.BTNRight:
 				app.Trace("demo", "menu open at (%d,%d)", pointer.X, pointer.Y)
 				if _, err := application.OpenMenuPopover(win, app.MenuPopoverConfig{
 					Anchor: anchor(pointer), Face: show.env.Face, SizePx: 13,

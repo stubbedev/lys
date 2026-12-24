@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	cim "github.com/stubbedev/lys/wm/internal/protocol/client/inputmethod"
@@ -234,8 +235,7 @@ func TestAnInputMethodGrabsTheKeyboard(t *testing.T) {
 	h := Start(t, small)
 	ty := typing(t, h, "editor")
 	until(t, ty.c, "the focused text input entered", &ty.log.log, "enter")
-	const keyA, keyB = 30, 48
-	h.key(keyA, true)
+	h.key(evdev.KeyA, true)
 	ty.seen(t, "the editor got the first press", func() bool { return slices.Contains(ty.in.Log, "key 30 1") })
 
 	m := inputMethod(t, h)
@@ -244,9 +244,9 @@ func TestAnInputMethodGrabsTheKeyboard(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.c.DispatchUntil("the grab's keymap", func() bool { return grab.keymap != 0 && grab.repeat != [2]int32{} })
-	h.key(keyB, true)
-	h.key(keyB, false)
-	h.key(keyA, false)
+	h.key(evdev.KeyB, true)
+	h.key(evdev.KeyB, false)
+	h.key(evdev.KeyA, false)
 	m.c.DispatchUntil("the grabbed keys", func() bool { return len(grab.log) == 2 })
 	if !slices.Equal(grab.log, []string{"key 48 1", "key 48 0"}) {
 		t.Fatalf("the grab got %q", grab.log)
@@ -306,7 +306,7 @@ func TestInputMethodPopupsSitUnderTheTextCursor(t *testing.T) {
 	if got, want := m.rects.rects[len(m.rects.rects)-1], image.Rect(0, -16, 2, 0); got != want {
 		t.Fatalf("the popup was told the cursor is at %v, want %v", got, want)
 	}
-	h.click(0, 35, 40, btnLeft)
+	h.click(0, 35, 40, evdev.BTNLeft)
 	m.c.DispatchUntil("the click on the popup", func() bool { return slices.Contains(m.in.Log, "button 272 0") })
 	if !slices.Contains(m.in.Log, "enter popup 5,4") {
 		t.Fatalf("the input method's client saw %q, want the pointer to enter its popup at 5,4", m.in.Log)
@@ -337,8 +337,8 @@ func TestAnUnavailableInputMethodNeitherTypesNorGrabs(t *testing.T) {
 	other.c.Sync()
 	m.commit(t, func() error { return m.im.CommitString("real") })
 	until(t, ty.c, "only the available input method's text", &ty.log.log, `commit "real"`, "done 1")
-	h.key(30, true)
-	h.key(30, false)
+	h.key(evdev.KeyA, true)
+	h.key(evdev.KeyA, false)
 	ty.seen(t, "the editor still got its keys", func() bool { return slices.Contains(ty.in.Log, "key 30 0") })
 	other.c.Sync()
 	if len(grab.log) != 0 || grab.keymap != 0 {

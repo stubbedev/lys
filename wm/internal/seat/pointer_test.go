@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 )
@@ -36,11 +37,11 @@ func TestAPointerMadeWhileAButtonIsHeldSeesItReleased(t *testing.T) {
 	e.do(
 		func() error { return e.seat.SetPointerFocus(e.surf.list[0], 1, 2) },
 		e.seat.PointerFrame,
-		func() error { return e.seat.PointerButton(time.Second, leftButton, true) },
+		func() error { return e.seat.PointerButton(time.Second, evdev.BTNLeft, true) },
 		e.seat.PointerFrame,
 	)
 	late := c.buttons()
-	e.do(func() error { return e.seat.PointerButton(2*time.Second, leftButton, false) }, e.seat.PointerFrame)
+	e.do(func() error { return e.seat.PointerButton(2*time.Second, evdev.BTNLeft, false) }, e.seat.PointerFrame)
 	c.roundtrip()
 
 	if want := []string{"enter 1 2", "frame", "button 0x110 1", "frame", "button 0x110 0", "frame"}; !slices.Equal(first.log, want) {

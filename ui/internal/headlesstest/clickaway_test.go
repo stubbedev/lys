@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/ui/clienttest"
 )
 
@@ -59,7 +60,7 @@ func TestHeadlessClickAwayPopoverLeavesTheKeyboard(t *testing.T) {
 	}
 
 	// Opening leaves the keyboard where it was: a key reaches the window.
-	if err := clickUntil(drop, in, "demo", x, y, BTNLeft, "dropdown open"); err != nil {
+	if err := clickUntil(drop, in, "demo", x, y, evdev.BTNLeft, "dropdown open"); err != nil {
 		t.Fatalf("the dropdown never opened: %v\n%s", err, tailTraces(drop, 25))
 	}
 	tr, err := drop.Wait("demo", "dropdown controls ", traceTimeout)
@@ -70,7 +71,7 @@ func TestHeadlessClickAwayPopoverLeavesTheKeyboard(t *testing.T) {
 		t.Fatalf("bad trace %q: %v", tr.Message, err)
 	}
 	keys, dropMark := window.Mark(), drop.Mark()
-	if err := in.Tap(KeyTab); err != nil {
+	if err := in.Tap(evdev.KeyTab); err != nil {
 		t.Fatal(err)
 	}
 	if err := window.WaitSince(keys, "input", "wire key", traceTimeout); err != nil {
@@ -83,7 +84,7 @@ func TestHeadlessClickAwayPopoverLeavesTheKeyboard(t *testing.T) {
 	}
 
 	// A click into it gives it the keys: typing reaches its entry.
-	if err := in.ClickAt(x, entryY, BTNLeft); err != nil {
+	if err := in.ClickAt(x, entryY, evdev.BTNLeft); err != nil {
 		t.Fatal(err)
 	}
 	if err := in.TypeText("hi"); err != nil {
@@ -94,19 +95,19 @@ func TestHeadlessClickAwayPopoverLeavesTheKeyboard(t *testing.T) {
 	}
 
 	// Esc closes it, through the exit.
-	if err := in.Tap(KeyEscape); err != nil {
+	if err := in.Tap(evdev.KeyEsc); err != nil {
 		t.Fatal(err)
 	}
 	requireExit("Esc")
 
 	// A click away closes it, through the exit, and goes no further: the
 	// window beneath hears no press. Far from the layer and the dropdown.
-	if err := clickUntil(drop, in, "demo", x, y, BTNLeft, "dropdown open"); err != nil {
+	if err := clickUntil(drop, in, "demo", x, y, evdev.BTNLeft, "dropdown open"); err != nil {
 		t.Fatalf("the dropdown never reopened: %v\n%s", err, tailTraces(drop, 25))
 	}
 	time.Sleep(quietWindow)
 	mark := window.Mark()
-	if err := in.ClickAt(showcaseW-20, showcaseH-20, BTNLeft); err != nil {
+	if err := in.ClickAt(showcaseW-20, showcaseH-20, evdev.BTNLeft); err != nil {
 		t.Fatal(err)
 	}
 	requireExit("a click away")
@@ -119,14 +120,14 @@ func TestHeadlessClickAwayPopoverLeavesTheKeyboard(t *testing.T) {
 	// A menu nests under the dropdown without a grab of its own, which a
 	// compositor would refuse under a parent holding none, and a click
 	// away closes the whole chain.
-	if err := clickUntil(drop, in, "demo", x, y, BTNLeft, "dropdown open"); err != nil {
+	if err := clickUntil(drop, in, "demo", x, y, evdev.BTNLeft, "dropdown open"); err != nil {
 		t.Fatalf("the dropdown never reopened for the menu: %v\n%s", err, tailTraces(drop, 25))
 	}
 	menu := drop.Mark()
-	if err := clickUntil(drop, in, "demo", x, moreY, BTNLeft, "dropdown menu open"); err != nil {
+	if err := clickUntil(drop, in, "demo", x, moreY, evdev.BTNLeft, "dropdown menu open"); err != nil {
 		t.Fatalf("the nested menu never opened: %v\n%s", err, tailTraces(drop, 25))
 	}
-	if err := in.ClickAt(showcaseW-20, showcaseH-20, BTNLeft); err != nil {
+	if err := in.ClickAt(showcaseW-20, showcaseH-20, evdev.BTNLeft); err != nil {
 		t.Fatal(err)
 	}
 	requireExit("a click away from the nested menu")
@@ -136,7 +137,7 @@ func TestHeadlessClickAwayPopoverLeavesTheKeyboard(t *testing.T) {
 
 	// The catchers are gone: the next click reaches the window.
 	mark = window.Mark()
-	if err := in.ClickAt(showcaseW-20, showcaseH-20, BTNLeft); err != nil {
+	if err := in.ClickAt(showcaseW-20, showcaseH-20, evdev.BTNLeft); err != nil {
 		t.Fatal(err)
 	}
 	if err := window.WaitSince(mark, "input", "route button", traceTimeout); err != nil {
@@ -150,11 +151,11 @@ func TestHeadlessClickAwayPopoverLeavesTheKeyboard(t *testing.T) {
 // dropdown stays open.
 func TestHeadlessClickAwayEscapeBesideItWithoutTheProtocol(t *testing.T) {
 	window, in, drop, x, y := startDropdownBesideWindow(t)
-	if err := clickUntil(drop, in, "demo", x, y, BTNLeft, "dropdown open"); err != nil {
+	if err := clickUntil(drop, in, "demo", x, y, evdev.BTNLeft, "dropdown open"); err != nil {
 		t.Fatalf("the dropdown never opened: %v\n%s", err, tailTraces(drop, 25))
 	}
 	keys, dropMark := window.Mark(), drop.Mark()
-	if err := in.Tap(KeyEscape); err != nil {
+	if err := in.Tap(evdev.KeyEsc); err != nil {
 		t.Fatal(err)
 	}
 	if err := window.WaitSince(keys, "input", "wire key code=1 ", traceTimeout); err != nil {
@@ -171,7 +172,7 @@ func TestHeadlessClickAwayEscapeBesideItWithoutTheProtocol(t *testing.T) {
 func TestHeadlessADropdownButtonShowsItsTooltip(t *testing.T) {
 	_, in, drop, x, y := startDropdownBesideWindow(t)
 	var entryY, moreY int
-	if err := clickUntil(drop, in, "demo", x, y, BTNLeft, "dropdown open"); err != nil {
+	if err := clickUntil(drop, in, "demo", x, y, evdev.BTNLeft, "dropdown open"); err != nil {
 		t.Fatalf("the dropdown never opened: %v\n%s", err, tailTraces(drop, 25))
 	}
 	tr, err := drop.Wait("demo", "dropdown controls ", traceTimeout)
@@ -181,7 +182,7 @@ func TestHeadlessADropdownButtonShowsItsTooltip(t *testing.T) {
 	if _, err := fmt.Sscanf(tr.Message, "dropdown controls entry y %d more y %d", &entryY, &moreY); err != nil {
 		t.Fatalf("bad trace %q: %v", tr.Message, err)
 	}
-	if err := in.ClickAt(x, entryY, BTNLeft); err != nil {
+	if err := in.ClickAt(x, entryY, evdev.BTNLeft); err != nil {
 		t.Fatal(err)
 	}
 	if err := in.MoveOnto(x, moreY); err != nil {
@@ -206,7 +207,7 @@ func TestHeadlessADropdownButtonShowsItsTooltip(t *testing.T) {
 	if _, err := drop.Wait("input", `tooltip open "opens the dropdown menu"`, traceTimeout); err != nil {
 		t.Fatalf("a second dwell never opened the tooltip: %v\n%s", err, tailTraces(drop, 25))
 	}
-	if err := in.Tap(KeyEscape); err != nil {
+	if err := in.Tap(evdev.KeyEsc); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"dropdown exit", "dropdown exit done", "dropdown closed"} {
@@ -219,7 +220,7 @@ func TestHeadlessADropdownButtonShowsItsTooltip(t *testing.T) {
 			t.Fatalf("closing the dropdown under its tooltip broke the protocol: %s", tr)
 		}
 	}
-	if err := clickUntil(drop, in, "demo", x, y, BTNLeft, "dropdown open"); err != nil {
+	if err := clickUntil(drop, in, "demo", x, y, evdev.BTNLeft, "dropdown open"); err != nil {
 		t.Fatalf("the dropdown never reopened after closing under its tooltip: %v\n%s", err, tailTraces(drop, 25))
 	}
 }

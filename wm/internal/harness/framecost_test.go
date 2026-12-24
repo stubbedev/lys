@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
@@ -243,25 +244,25 @@ func costInteractions(t *testing.T, s *costScene) []costRun {
 	runs = append(runs, s.motion(t, "pointer motion"))
 	runs = append(runs, s.measure(t, "drag move", func() {
 		s.pointer(t, at)
-		s.h.key(keySuper, true)
+		s.h.key(evdev.KeyLeftMeta, true)
 		s.h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-			return errors.Join(b.Pointer().Button(btnLeft, true), b.Pointer().Frame())
+			return errors.Join(b.Pointer().Button(evdev.BTNLeft, true), b.Pointer().Frame())
 		})
 		for i := range costDragSteps {
 			s.pointer(t, at.Add(image.Pt(costDragStep*(i+1), costDragStep*(i+1)/2)))
 			s.frames(1)
 		}
 		s.h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-			return errors.Join(b.Pointer().Button(btnLeft, false), b.Pointer().Frame())
+			return errors.Join(b.Pointer().Button(evdev.BTNLeft, false), b.Pointer().Frame())
 		})
-		s.h.key(keySuper, false)
+		s.h.key(evdev.KeyLeftMeta, false)
 	}))
 	moved := at.Add(image.Pt(costDragStep*costDragSteps, costDragStep*costDragSteps/2))
 	runs = append(runs, s.measure(t, "drag resize", func() {
 		s.pointer(t, moved)
-		s.h.key(keySuper, true)
+		s.h.key(evdev.KeyLeftMeta, true)
 		s.h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-			return errors.Join(b.Pointer().Button(btnRight, true), b.Pointer().Frame())
+			return errors.Join(b.Pointer().Button(evdev.BTNRight, true), b.Pointer().Frame())
 		})
 		for i := range costDragSteps {
 			s.pointer(t, moved.Add(image.Pt(costDragStep*(i+1)/2, costDragStep*(i+1)/2)))
@@ -269,9 +270,9 @@ func costInteractions(t *testing.T, s *costScene) []costRun {
 			s.frames(1)
 		}
 		s.h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-			return errors.Join(b.Pointer().Button(btnRight, false), b.Pointer().Frame())
+			return errors.Join(b.Pointer().Button(evdev.BTNRight, false), b.Pointer().Frame())
 		})
-		s.h.key(keySuper, false)
+		s.h.key(evdev.KeyLeftMeta, false)
 	}))
 	runs = append(runs, s.measure(t, "window close", func() {
 		if err := errors.Join(float.Destroy(), s.c.Display.Flush()); err != nil {

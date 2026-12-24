@@ -3,6 +3,7 @@ package app
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
@@ -34,7 +35,7 @@ func TestHeldKeyStopsRepeatingWhenFocusMoves(t *testing.T) {
 			a.wireSession()
 			focused := &wl.Surface{}
 			sess.HandleKeyboardEnter(wl.KeyboardEnterEvent{Surface: focused})
-			a.rep.press(28, 0)
+			a.rep.press(evdev.KeyEnter, 0)
 			if !due(t, a) {
 				t.Fatal("a held key on the focused surface does not repeat")
 			}
@@ -48,7 +49,7 @@ func TestHeldKeyStopsRepeatingWhenFocusMoves(t *testing.T) {
 
 func TestKeyRepeaterStop(t *testing.T) {
 	r := newTestRepeater(advertisedRepeat(20, 400), answeredAtOnce)
-	r.press(30, 0)
+	r.press(evdev.KeyA, 0)
 	r.stop()
 	makeDue(r)
 	if _, _, ok := tickRepeat(t, r); ok {

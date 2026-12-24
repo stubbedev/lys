@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -29,12 +30,6 @@ import (
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-)
-
-// The evdev codes the test's virtual keyboard and pointer send.
-const (
-	evSpace, evRight = 57, 106
-	evButtonLeft     = 0x110
 )
 
 // liveLook is Quick Look on a real headless lys-wm: the application it
@@ -309,7 +304,7 @@ func TestQuickLookOnLysWM(t *testing.T) {
 		return l.pointer.MotionAbsolute(uint32(p.X-output.Min.X), uint32(p.Y-output.Min.Y), uint32(output.Dx()), uint32(output.Dy()))
 	}
 	by := image.Pt(-120, -60)
-	if err := errors.Join(move(at), l.pointer.Button(evButtonLeft, true), l.pointer.Roundtrip()); err != nil {
+	if err := errors.Join(move(at), l.pointer.Button(evdev.BTNLeft, true), l.pointer.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}
 	nudge := 0
@@ -325,7 +320,7 @@ func TestQuickLookOnLysWM(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := errors.Join(l.pointer.Button(evButtonLeft, false), l.pointer.Roundtrip()); err != nil {
+	if err := errors.Join(l.pointer.Button(evdev.BTNLeft, false), l.pointer.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}
 	moved := opened.Add(by)
@@ -341,13 +336,13 @@ func TestQuickLookOnLysWM(t *testing.T) {
 	})
 	l.shoot("2-moved-and-resized")
 
-	l.key(evRight)
+	l.key(evdev.KeyRight)
 	waittest.Until(t, func() bool {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		return slices.Equal(l.arrows, []xkb.Keysym{xkb.KeyRight})
 	}, "Right to step the host")
-	l.key(evSpace)
+	l.key(evdev.KeySpace)
 	l.gone("Space to close Quick Look")
 	l.mu.Lock()
 	closed := l.closed
@@ -422,7 +417,7 @@ func TestQuickLookShowsOverTheLauncherOnLysWM(t *testing.T) {
 	if got := at(output.Min.Add(image.Pt(5, 5))); got != scrim {
 		t.Errorf("the launcher's corner shows %v, want its own %v", got, scrim)
 	}
-	l.key(evSpace)
+	l.key(evdev.KeySpace)
 	waittest.For(t, keys, "Space at the launcher")
 	if windows, err := l.wm.Windows(l.t.Context()); err != nil || !slices.ContainsFunc(windows, func(w wmipc.Window) bool { return w.AppID == wmipc.QuickLookAppID }) {
 		t.Errorf("Space with the launcher holding the keyboard closed Quick Look: %v %v", windows, err)
@@ -479,7 +474,7 @@ func TestQuickLookFramesEachItemItStepsToOnLysWM(t *testing.T) {
 		l.mu.Lock()
 		before := len(l.sizes)
 		l.mu.Unlock()
-		l.key(evRight)
+		l.key(evdev.KeyRight)
 		var want image.Point
 		waittest.Until(t, func() bool {
 			l.mu.Lock()

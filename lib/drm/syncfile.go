@@ -10,13 +10,14 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/stubbedev/lys/lib/internal/ioctl"
+	"github.com/stubbedev/lys/lib/ioctl"
 )
 
 const (
 	syncFileInfoSize  = 56
 	syncFenceInfoSize = 80
-	ioctlSyncFileInfo = ioctlReadWrite<<ioctlDirShift | syncFileInfoSize<<ioctlSizeShift | '>'<<ioctlTypeShift | 4
+	ioctlTypeSyncFile = '>'
+	ioctlSyncFileInfo = 4
 	fenceSignalled    = 1
 )
 
@@ -133,5 +134,5 @@ func SyncFileSignalled(fd int) (bool, error) {
 }
 
 func syncFileIoctl(fd int, arg unsafe.Pointer) error {
-	return ioctl.Retry(fd, ioctlSyncFileInfo, arg)
+	return ioctl.Retry(fd, ioctl.Request(ioctl.ReadWrite, ioctlTypeSyncFile, ioctlSyncFileInfo, syncFileInfoSize), arg)
 }

@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/internal/xkb"
 )
@@ -34,43 +35,36 @@ func state(t *testing.T) *xkb.State {
 	return compile(t).NewState()
 }
 
-const (
-	keyLeftShift = 42
-	keyRightAlt  = 100
-	keyA         = 30
-)
-
 func TestModifiersAndLayoutGroups(t *testing.T) {
 	st := state(t)
-	if !st.Key(keyLeftShift, true) || st.Modifiers().Depressed == 0 {
+	if !st.Key(evdev.KeyLeftShift, true) || st.Modifiers().Depressed == 0 {
 		t.Fatalf("shift press: %+v", st.Modifiers())
 	}
-	if !st.Key(keyLeftShift, false) || st.Modifiers().Depressed != 0 {
+	if !st.Key(evdev.KeyLeftShift, false) || st.Modifiers().Depressed != 0 {
 		t.Fatalf("shift release: %+v", st.Modifiers())
 	}
 	var groups []uint32
 	for range 3 {
-		st.Key(keyRightAlt, true)
-		st.Key(keyRightAlt, false)
+		st.Key(evdev.KeyRightAlt, true)
+		st.Key(evdev.KeyRightAlt, false)
 		groups = append(groups, st.Modifiers().Group)
 	}
 	if !slices.Equal(groups, []uint32{1, 2, 0}) {
 		t.Fatalf("grp:toggle cycled through groups %v, want 1, 2, 0", groups)
 	}
-	if st.Key(keyA, true) {
+	if st.Key(evdev.KeyA, true) {
 		t.Fatal("pressing a letter reported a modifier change")
 	}
 }
 
 func TestKeysymsFollowModifiers(t *testing.T) {
 	st := state(t)
-	const keyF1, keyLeftCtrl, keyLeftAlt = 59, 29, 56
-	if got := st.Keysym(keyF1); got != 0xffbe {
+	if got := st.Keysym(evdev.KeyF1); got != 0xffbe {
 		t.Fatalf("F1 is keysym %#x", got)
 	}
-	st.Key(keyLeftCtrl, true)
-	st.Key(keyLeftAlt, true)
-	if got := st.Keysym(keyF1); got != 0x1008fe01 {
+	st.Key(evdev.KeyLeftCtrl, true)
+	st.Key(evdev.KeyLeftAlt, true)
+	if got := st.Keysym(evdev.KeyF1); got != 0x1008fe01 {
 		t.Fatalf("Ctrl+Alt+F1 is keysym %#x, want XF86Switch_VT_1", got)
 	}
 }
@@ -202,12 +196,11 @@ func TestLayoutsBeyondWhatTheRulesNameAreIgnoredAsInLibxkbcommon(t *testing.T) {
 		t.Fatalf("%d layouts: %v", got, km.Layouts())
 	}
 	st := km.NewState()
-	const keyToggle = 100
 	seen := map[uint32]bool{}
 	for range rulesLayouts {
 		seen[st.Modifiers().Group] = true
-		st.Key(keyToggle, true)
-		st.Key(keyToggle, false)
+		st.Key(evdev.KeyRightAlt, true)
+		st.Key(evdev.KeyRightAlt, false)
 	}
 	if len(seen) != rulesLayouts || st.Modifiers().Group != 0 {
 		t.Errorf("the toggle reached layouts %v and ended on %d", seen, st.Modifiers().Group)
@@ -245,14 +238,14 @@ func TestNextLayoutCyclesAndWraps(t *testing.T) {
 
 func TestNextLayoutFollowsTheToggleKey(t *testing.T) {
 	st := state(t)
-	st.Key(keyRightAlt, true)
-	st.Key(keyRightAlt, false)
+	st.Key(evdev.KeyRightAlt, true)
+	st.Key(evdev.KeyRightAlt, false)
 	st.NextLayout()
 	if got := st.Modifiers().Group; got != 2 {
 		t.Fatalf("after the toggle and a next layout the group is %d, want 2", got)
 	}
-	st.Key(keyRightAlt, true)
-	st.Key(keyRightAlt, false)
+	st.Key(evdev.KeyRightAlt, true)
+	st.Key(evdev.KeyRightAlt, false)
 	if got := st.Modifiers().Group; got != 0 {
 		t.Fatalf("the toggle after a next layout gives group %d, want 0", got)
 	}
@@ -299,7 +292,7 @@ func TestUnshiftedKeysymsComeFromTheFirstLevelOfAnyLayout(t *testing.T) {
 		code, sym uint32
 		want      bool
 	}{
-		{keyB, 'b', true}, {keyB, 'B', false}, {keySemicolon, ';', true}, {keySemicolon, 0xe6, true}, {keySemicolon, 0xc6, false}, {keyA, 'b', false},
+		{keyB, 'b', true}, {keyB, 'B', false}, {keySemicolon, ';', true}, {keySemicolon, 0xe6, true}, {keySemicolon, 0xc6, false}, {evdev.KeyA, 'b', false},
 	} {
 		if got := km.Unshifted(c.code, c.sym); got != c.want {
 			t.Errorf("key %d unshifted %#x: %v, want %v", c.code, c.sym, got, c.want)
@@ -322,16 +315,15 @@ func TestOnlyKeysThatComposeTextTypeIt(t *testing.T) {
 }
 
 func TestLockNumLockLightsItsLEDAndTurnsTheKeypadToDigits(t *testing.T) {
-	const keyKP1 = 79
 	s := state(t)
-	off := s.Keysym(keyKP1)
+	off := s.Keysym(evdev.KeyKP1)
 	if err := s.LockNumLock(); err != nil {
 		t.Fatal(err)
 	}
 	if !s.Locks().Num || s.Modifiers().Locked == 0 {
 		t.Fatalf("locks %+v modifiers %+v after locking Num Lock", s.Locks(), s.Modifiers())
 	}
-	if on := s.Keysym(keyKP1); on == off || on != 0xffb1 {
+	if on := s.Keysym(evdev.KeyKP1); on == off || on != 0xffb1 {
 		t.Fatalf("KP_1 is %#x with Num Lock, %#x without", on, off)
 	}
 }

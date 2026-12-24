@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
@@ -305,15 +306,15 @@ func TestFocusKeysAndModifiers(t *testing.T) {
 	ka, kb := a.keyboard(), b.keyboard()
 	a.surface()
 	sb := b.surface()
-	e.key(30, true)
+	e.key(evdev.KeyA, true)
 	e.focus(0)
 	a.roundtrip()
 	if !slices.Equal(ka.log, []string{"enter", "modifiers"}) || !slices.Equal(ka.entered, []uint32{30}) {
 		t.Fatalf("on focus: %v with keys %v; want enter carrying the held key, then modifiers", ka.log, ka.entered)
 	}
-	e.key(30, false)
-	e.key(42, true)
-	e.key(42, false)
+	e.key(evdev.KeyA, false)
+	e.key(evdev.KeyLeftShift, true)
+	e.key(evdev.KeyLeftShift, false)
 	a.roundtrip()
 	if want := []string{"enter", "modifiers", "release", "press", "modifiers", "release", "modifiers"}; !slices.Equal(ka.log, want) {
 		t.Fatalf("log %v, want %v", ka.log, want)
@@ -327,7 +328,7 @@ func TestFocusKeysAndModifiers(t *testing.T) {
 	if ka.log[len(ka.log)-1] != "leave" || !slices.Equal(kb.log, []string{"enter", "modifiers"}) {
 		t.Fatalf("focus change: a %v, b %v", ka.log, kb.log)
 	}
-	e.key(30, true)
+	e.key(evdev.KeyA, true)
 	a.roundtrip()
 	b.roundtrip()
 	if ka.log[len(ka.log)-1] != "leave" || kb.log[len(kb.log)-1] != "press" {
@@ -367,7 +368,7 @@ func TestCapabilitiesFollowDevices(t *testing.T) {
 		t.Fatalf("capabilities %v, want keyboard then none", c.seatE.caps)
 	}
 	c.keyboard()
-	e.key(30, false)
+	e.key(evdev.KeyA, false)
 }
 
 type quietListener struct{}

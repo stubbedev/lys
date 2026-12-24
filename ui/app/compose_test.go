@@ -6,6 +6,7 @@ import (
 
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/internal/compose"
@@ -59,8 +60,8 @@ func TestRouteKeyCompose(t *testing.T) {
 		e := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 		e.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 30})
 		r := &widget.Router{Root: e}
-		r.Press(widget.BTNLeft, widget.Point{X: 5, Y: 5}, 0, widget.NoInputTime)
-		r.Release(widget.BTNLeft, widget.Point{X: 5, Y: 5}, widget.NoInputTime)
+		r.Press(evdev.BTNLeft, widget.Point{X: 5, Y: 5}, 0, widget.NoInputTime)
+		r.Release(evdev.BTNLeft, widget.Point{X: 5, Y: 5}, widget.NoInputTime)
 		return r, e
 	}
 

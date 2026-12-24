@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/data"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/server"
@@ -99,13 +100,6 @@ const (
 const (
 	netWMMoveResizeMove   = 8
 	netWMMoveResizeCancel = 11
-)
-
-const (
-	btnLeft   = 0x110
-	btnRight  = 0x111
-	btnMiddle = 0x112
-	btnSide   = 0x113
 )
 
 type Move struct {
@@ -798,9 +792,9 @@ func evdevButton(x uint32) (uint32, bool) {
 	case x == 0:
 		return 0, true
 	case x <= 3:
-		return [...]uint32{btnLeft, btnMiddle, btnRight}[x-1], true
+		return [...]uint32{evdev.BTNLeft, evdev.BTNMiddle, evdev.BTNRight}[x-1], true
 	case x >= 8:
-		return btnSide + x - 8, true
+		return evdev.BTNSide + x - 8, true
 	}
 	return 0, false
 }

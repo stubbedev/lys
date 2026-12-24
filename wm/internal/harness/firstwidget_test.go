@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -112,9 +113,9 @@ func startDropdown(t *testing.T, h *Harness, scale output.Scale) *dropdown {
 
 func (d *dropdown) cycle(t *testing.T, n int) {
 	t.Helper()
-	d.h.click(0, float64(d.open.X), float64(d.open.Y), btnLeft)
+	d.h.click(0, float64(d.open.X), float64(d.open.Y), evdev.BTNLeft)
 	d.await(t, "demo: dropdown revealed", n)
-	d.h.click(0, float64(d.away.X), float64(d.away.Y), btnLeft)
+	d.h.click(0, float64(d.away.X), float64(d.away.Y), evdev.BTNLeft)
 	d.await(t, "demo: dropdown closed", n)
 	d.h.Eventually("the compositor to owe no frame", quiet)
 }

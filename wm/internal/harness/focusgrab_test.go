@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -30,7 +31,7 @@ func clickTitled(t *testing.T, h *Harness, title string) {
 		o := b.Outputs()[0]
 		x, y := float64(r.X)+float64(r.Width)/2, float64(r.Y)+float64(r.Height)/2
 		p := b.Pointer()
-		return errors.Join(p.MoveTo(o, x/160, y/100), p.Frame(), p.Button(btnLeft, true), p.Frame(), p.Button(btnLeft, false), p.Frame())
+		return errors.Join(p.MoveTo(o, x/160, y/100), p.Frame(), p.Button(evdev.BTNLeft, true), p.Frame(), p.Button(evdev.BTNLeft, false), p.Frame())
 	})
 }
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
@@ -87,8 +88,8 @@ func (m *menus) rightClickAt(t *testing.T, at widget.Point) []widget.MenuItem {
 	was := len(m.host.opened)
 	m.hs.do(func() {
 		m.p.r.Move(at)
-		m.p.r.Press(widget.BTNRight, at, 0, 0)
-		m.p.r.Release(widget.BTNRight, at, 0)
+		m.p.r.Press(evdev.BTNRight, at, 0, 0)
+		m.p.r.Release(evdev.BTNRight, at, 0)
 	})
 	if len(m.host.opened) != was+1 {
 		t.Fatalf("a right click at %+v opened %d menus", at, len(m.host.opened)-was)
@@ -129,8 +130,8 @@ func (m *menus) belowTheRows(t *testing.T, list *widget.List) {
 	was, selected := len(m.host.opened), m.hs.selected(list)
 	m.hs.do(func() {
 		m.p.r.Move(at)
-		m.p.r.Press(widget.BTNRight, at, 0, 0)
-		m.p.r.Release(widget.BTNRight, at, 0)
+		m.p.r.Press(evdev.BTNRight, at, 0, 0)
+		m.p.r.Release(evdev.BTNRight, at, 0)
 	})
 	if len(m.host.opened) != was || m.hs.selected(list) != selected {
 		t.Fatalf("a right click below the rows opened %d menus and moved the selection from %d to %d", len(m.host.opened)-was, selected, m.hs.selected(list))

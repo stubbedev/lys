@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -170,13 +171,13 @@ func TestWindowPreviewClickFocusesAndMiddleClickCloses(t *testing.T) {
 	if len(cells) != 3 {
 		t.Fatalf("%d cells, want one per window", len(cells))
 	}
-	press(r.content, cells[1], widget.BTNLeft)
+	press(r.content, cells[1], evdev.BTNLeft)
 	if fmt.Sprint(r.focused) != "[2]" || r.p.shown != nil {
 		t.Errorf("click focused %v, preview open %v; want window 2 focused and the preview closed", r.focused, r.p.shown != nil)
 	}
 	r.p.hover(true, anchor, r.gather)
 	r.fire()
-	press(r.content, previewCells(r.content)[2], widget.BTNMiddle)
+	press(r.content, previewCells(r.content)[2], evdev.BTNMiddle)
 	if fmt.Sprint(r.closedW) != "[3]" {
 		t.Errorf("middle click closed %v, want window 3", r.closedW)
 	}
@@ -204,15 +205,15 @@ func TestWindowPreviewClickOnOverlappingWindowsActsOnTheTopOne(t *testing.T) {
 		}
 		return cells
 	}
-	press(r.content, open()[0], widget.BTNMiddle)
+	press(r.content, open()[0], evdev.BTNMiddle)
 	if fmt.Sprint(r.closedW) != "[over]" {
 		t.Errorf("middle click on the stacked windows closed %v, want only the one painted on top", r.closedW)
 	}
-	press(r.content, open()[0], widget.BTNLeft)
+	press(r.content, open()[0], evdev.BTNLeft)
 	if fmt.Sprint(r.focused) != "[over]" {
 		t.Errorf("click on the stacked windows focused %v, want the one painted on top", r.focused)
 	}
-	press(r.content, open()[2], widget.BTNLeft)
+	press(r.content, open()[2], evdev.BTNLeft)
 	if fmt.Sprint(r.focused) != "[over beside]" {
 		t.Errorf("click beside the stack focused %v, want the window beside it", r.focused)
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/eis"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
@@ -39,9 +40,6 @@ const (
 
 	allDevices = deviceKeyboard | devicePointer | deviceTouchscreen
 )
-
-// keyLeftShift is the evdev code a shifted keysym is typed with.
-const keyLeftShift = 42
 
 // inputSink is where a session's input goes (a vinput.Device; a fake
 // in tests).
@@ -192,14 +190,14 @@ func (in *remoteInput) keysym(sym uint32, pressed bool) {
 			_ = in.sink.Key(k.level3Code, true)
 		}
 		if k.shift {
-			_ = in.sink.Key(keyLeftShift, true)
+			_ = in.sink.Key(evdev.KeyLeftShift, true)
 		}
 		_ = in.sink.Key(k.code, true)
 		return
 	}
 	_ = in.sink.Key(k.code, false)
 	if k.shift {
-		_ = in.sink.Key(keyLeftShift, false)
+		_ = in.sink.Key(evdev.KeyLeftShift, false)
 	}
 	if k.level3 {
 		_ = in.sink.Key(k.level3Code, false)
@@ -215,21 +213,17 @@ func (in *remoteInput) scrollDiscrete(axis vinput.ScrollAxis, v120 int32) {
 	}
 	in.scrollMu.Lock()
 	total := in.scrollRest[axis] + v120
-	steps := total / 120
-	in.scrollRest[axis] = total % 120
+	steps := total / evdev.WheelDetent
+	in.scrollRest[axis] = total % evdev.WheelDetent
 	in.scrollMu.Unlock()
-	_ = in.sink.AxisDiscrete(vinput.SourceWheel, axis, float64(v120)*discreteStep/120, steps)
+	_ = in.sink.AxisDiscrete(vinput.SourceWheel, axis, float64(v120)*evdev.WheelAngle/evdev.WheelDetent, steps)
 }
-
-// keysymISOLevel3Shift is the AltGr key's keysym.
-const keysymISOLevel3Shift = 0xfe03
 
 // keysymTable maps each keysym of the keymap's first group to the
 // evdev key that types it, on the plainest level: unshifted, shifted,
 // then with AltGr and with AltGr and shift. Level 3 is reached through
 // the key carrying ISO_Level3_Shift, and only when the keymap puts
-// that key in Mod5, the modifier the levels are computed with. The xkb
-// keycode is the evdev one plus 8.
+// that key in Mod5, the modifier the levels are computed with.
 func keysymTable(keymap []byte, getenv func(string) string) map[uint32]keysymKey {
 	table := map[uint32]keysymKey{}
 	if len(keymap) == 0 {
@@ -244,12 +238,13 @@ func keysymTable(keymap []byte, getenv func(string) string) map[uint32]keysymKey
 		state := km.NewState()
 		state.UpdateMask(mods, 0, 0, 0, 0, 0)
 		for kc := km.MinKeycode(); kc <= km.MaxKeycode(); kc++ {
-			if kc < 8 {
+			code, ok := kc.Evdev()
+			if !ok {
 				continue
 			}
 			for _, sym := range state.KeyGetSyms(kc) {
 				if _, taken := table[uint32(sym)]; !taken && sym != 0 {
-					k.code = uint32(kc) - 8
+					k.code = code
 					table[uint32(sym)] = k
 				}
 			}
@@ -257,8 +252,8 @@ func keysymTable(keymap []byte, getenv func(string) string) map[uint32]keysymKey
 	}
 	add(0, keysymKey{})
 	add(xkb.ModShift, keysymKey{shift: true})
-	level3, ok := table[keysymISOLevel3Shift]
-	if !ok || km.KeyModMap(xkb.Keycode(level3.code+8))&xkb.ModMod5 == 0 {
+	level3, ok := table[uint32(xkb.KeyISOLevel3Shift)]
+	if !ok || km.KeyModMap(xkb.FromEvdev(level3.code))&xkb.ModMod5 == 0 {
 		return table
 	}
 	add(xkb.ModMod5, keysymKey{level3: true, level3Code: level3.code})
@@ -714,13 +709,10 @@ func axisOf(axis uint32) vinput.ScrollAxis {
 	return vinput.AxisVertical
 }
 
-// discreteStep is one wheel click in axis units.
-const discreteStep = 15
-
 // NotifyPointerAxisDiscrete scrolls whole wheel steps.
 func (o remoteDesktopObject) NotifyPointerAxisDiscrete(session dbus.ObjectPath, _ Vardict, axis uint32, steps int32) *dbus.Error {
 	return o.with(session, devicePointer, func(in *remoteInput) {
-		_ = in.sink.AxisDiscrete(vinput.SourceWheel, axisOf(axis), float64(steps)*discreteStep, steps)
+		_ = in.sink.AxisDiscrete(vinput.SourceWheel, axisOf(axis), float64(steps)*evdev.WheelAngle, steps)
 	})
 }
 

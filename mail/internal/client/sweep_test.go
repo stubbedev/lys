@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
@@ -113,8 +114,8 @@ func TestAnAccountFoldsAwayItsFoldersAndOpensAgain(t *testing.T) {
 	})
 	hs.do(func() {
 		p.r.Move(at)
-		p.r.Press(widget.BTNLeft, at, 0, 0)
-		p.r.Release(widget.BTNLeft, at, 0)
+		p.r.Press(evdev.BTNLeft, at, 0, 0)
+		p.r.Release(evdev.BTNLeft, at, 0)
 	})
 	if got, want := hs.sideLabels(), []string{"All Inboxes 3", "Work 2", "home 1"}; !slices.Equal(got, want) {
 		t.Fatalf("folded sidebar %q, want %q", got, want)

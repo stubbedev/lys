@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -47,7 +48,7 @@ func startDataDrag(t *testing.T, h *Harness, from *party, at image.Point) *testc
 	t.Helper()
 	h.pointAt(0, float64(at.X), float64(at.Y))
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(b.Pointer().Button(btnLeft, true), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNLeft, true), b.Pointer().Frame())
 	})
 	from.seen(t, "the press", func() bool { return from.in.Press != 0 })
 	dragged := from.c.DataSource(map[string]string{mediatype.Text: "dragged"})
@@ -67,7 +68,7 @@ func dropOn(t *testing.T, h *Harness, from *party, dragged *testclient.Source, t
 	}
 	from.seen(t, "the source told the target", func() bool { return slices.Contains(dragged.Log, "target text/plain") })
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(b.Pointer().Button(btnLeft, false), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNLeft, false), b.Pointer().Frame())
 	})
 	to.seen(t, "the drop", func() bool { return slices.Contains(to.cb.Log, "drop") })
 	if got := to.c.Receive(func(fd int) error { return to.cb.Drag.Data.Receive(mime, fd) }, from.c); got != "dragged" {
@@ -173,7 +174,7 @@ func TestAHeldBackgroundTabIsRaisedDuringADrag(t *testing.T) {
 		return focused == ids[0]
 	})
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(b.Pointer().Button(btnLeft, false), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNLeft, false), b.Pointer().Frame())
 	})
 }
 

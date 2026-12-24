@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/desktopnotify"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
@@ -349,8 +350,8 @@ func (r *btDeviceRow) clickRow(t *testing.T) {
 	router := &widget.Router{Root: r}
 	p := widget.Point{X: 10, Y: 10}
 	router.Move(p)
-	router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-	router.Release(widget.BTNLeft, p, widget.NoInputTime)
+	router.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+	router.Release(evdev.BTNLeft, p, widget.NoInputTime)
 }
 
 func TestBtPairingConfirmation(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fourcc"
-	"github.com/stubbedev/lys/lib/internal/ioctl"
+	"github.com/stubbedev/lys/lib/ioctl"
 )
 
 const maxPlanes = 4

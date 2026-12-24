@@ -5,6 +5,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend"
@@ -144,13 +145,13 @@ func TestTheTitlebarMovesClosesMinimizesAndMaximizes(t *testing.T) {
 		t.Fatalf("dragging the titlebar by 30,20 moved the window from %+v to %+v", before, got)
 	}
 
-	s.click(s.button(maximizeButton), btnLeft)
+	s.click(s.button(maximizeButton), evdev.BTNLeft)
 	s.h.Eventually("maximized", func(_ *headless.Backend, c *compositor.Compositor) bool { return windowsOf(c)[0].Maximized })
 	s.floatAgain()
 
 	title = s.title()
-	s.click(title, btnLeft)
-	s.click(title, btnLeft)
+	s.click(title, evdev.BTNLeft)
+	s.click(title, evdev.BTNLeft)
 	s.h.Eventually("a double click to maximize", func(_ *headless.Backend, c *compositor.Compositor) bool { return windowsOf(c)[0].Maximized })
 	s.floatAgain()
 
@@ -160,16 +161,16 @@ func TestTheTitlebarMovesClosesMinimizesAndMaximizes(t *testing.T) {
 		snap, err := b.Outputs()[0].Snapshot()
 		return err == nil && pixel(snap, menuAt.X, menuAt.Y) == surfaceColor
 	})
-	s.click(menuAt, btnRight)
+	s.click(menuAt, evdev.BTNRight)
 	awaitStreamed(t, lines, "the window menu", func(e streamed) bool { return e.Event == "window_menu" })
 
-	s.click(s.button(minimizeButton), btnLeft)
+	s.click(s.button(minimizeButton), evdev.BTNLeft)
 	s.h.Eventually("minimized", func(_ *headless.Backend, c *compositor.Compositor) bool { return windowsOf(c)[0].Minimized })
 	s.h.dispatch("restore")
 	s.h.Eventually("restored", func(_ *headless.Backend, c *compositor.Compositor) bool { return !windowsOf(c)[0].Minimized })
 	s.c.DispatchUntil("the restored window drawn", func() bool { return true })
 
-	s.click(s.button(closeButton), btnLeft)
+	s.click(s.button(closeButton), evdev.BTNLeft)
 	s.c.DispatchUntil("the close request", func() bool { return s.w.Closed })
 }
 
@@ -187,7 +188,7 @@ func TestTheButtonsFollowTheConfiguredSide(t *testing.T) {
 	c.DispatchUntil("the floating size", func() bool { return w.Logical == image.Pt(win.Rect.Width, win.Rect.Height) })
 	quiesce(t, h, c, w)
 	right := win.Rect.X + win.Rect.Width
-	h.click(0, float64(right-barMargin-3*barSlot+barSlot/2), float64(win.Rect.Y-barHeight/2), btnLeft)
+	h.click(0, float64(right-barMargin-3*barSlot+barSlot/2), float64(win.Rect.Y-barHeight/2), evdev.BTNLeft)
 	c.DispatchUntil("the close request from the first button on the right", func() bool { return w.Closed })
 }
 

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
@@ -209,7 +210,7 @@ func TestFocusVisibleAndWithin(t *testing.T) {
 	arrangeTree(t, root, 400, 100)
 	r := &Router{Root: root}
 
-	r.Press(BTNLeft, Point{X: 5, Y: 5}, 0, NoInputTime)
+	r.Press(evdev.BTNLeft, Point{X: 5, Y: 5}, 0, NoInputTime)
 	CollectDamage(root)
 	if !entry.focused || entry.focusVisible {
 		t.Fatal("a pointer focus must not be focus-visible")

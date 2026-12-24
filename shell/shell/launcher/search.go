@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/xkb"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/bindings"
@@ -19,7 +20,6 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
 	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/widget"
 )
 
 // SearchMode is the mode name that opens the search panel rather than a
@@ -685,7 +685,7 @@ func (p *panel) rowPressed(i int, button uint32) {
 		return
 	}
 	p.setSelected(i)
-	if button == widget.BTNRight {
+	if button == evdev.BTNRight {
 		p.showActions(p.frame.Rows[i])
 		return
 	}

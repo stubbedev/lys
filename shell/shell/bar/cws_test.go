@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
@@ -324,14 +325,14 @@ func TestCwsClicksRouteThroughTheRouter(t *testing.T) {
 	if !second.Hovered {
 		t.Error("routed hover missed the segment")
 	}
-	router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-	router.Release(widget.BTNLeft, p, widget.NoInputTime)
+	router.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+	router.Release(evdev.BTNLeft, p, widget.NoInputTime)
 	f.expect(t, "focus:ws-id-2")
 
-	router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
+	router.Press(evdev.BTNMiddle, p, 0, widget.NoInputTime)
 	f.expect(t, "last")
 	// Right click defaults to none.
-	router.Press(widget.BTNRight, p, 0, widget.NoInputTime)
+	router.Press(evdev.BTNRight, p, 0, widget.NoInputTime)
 	f.expectNone(t)
 
 	router.Axis(0, 1, 0)

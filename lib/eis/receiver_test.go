@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/eis/eistest"
+	"github.com/stubbedev/lys/lib/evdev"
 )
 
 const (
@@ -59,8 +60,8 @@ func TestLibeiReceiverGetsTheCapturedInput(t *testing.T) {
 	if got, want := c.Keymaps["keyboard"], testKeymap+"\x00"; got != want {
 		t.Errorf("keymap %q, want %q", got, want)
 	}
-	must(t, recv.Start(42), recv.Motion(1.5, -2), recv.Button(0x110, true), recv.Scroll(0, 3), recv.ScrollStop(false, true),
-		recv.ScrollDiscrete(0, -240), recv.PointerFrame(), recv.Modifiers(1, 0, 2, 0), recv.Key(30, true), recv.Key(30, false), recv.Stop())
+	must(t, recv.Start(42), recv.Motion(1.5, -2), recv.Button(evdev.BTNLeft, true), recv.Scroll(0, 3), recv.ScrollStop(false, true),
+		recv.ScrollDiscrete(0, -240), recv.PointerFrame(), recv.Modifiers(1, 0, 2, 0), recv.Key(evdev.KeyA, true), recv.Key(evdev.KeyA, false), recv.Stop())
 	c.Until("the emulation to stop", c.Saw("stop keyboard", "stop pointer"))
 	want := []string{
 		"start keyboard 42", "start pointer 42",
@@ -77,7 +78,7 @@ func TestEventsOutsideAnEmulationAreRefused(t *testing.T) {
 	recv, fd := newTestReceiver(t, testKeymap)
 	resumed(t, fd)
 	for name, err := range map[string]error{
-		"motion": recv.Motion(1, 1), "key": recv.Key(30, true), "frame": recv.PointerFrame(), "stop": recv.Stop(),
+		"motion": recv.Motion(1, 1), "key": recv.Key(evdev.KeyA, true), "frame": recv.PointerFrame(), "stop": recv.Stop(),
 	} {
 		if err == nil {
 			t.Errorf("%s outside an emulation was taken", name)
@@ -95,7 +96,7 @@ func TestAReceiverStartsDevicesBoundMidEmulation(t *testing.T) {
 	must(t, recv.Start(7))
 	c := eistest.Receive(t, fd, testSeat, receiverCaps...)
 	c.Until("the late devices to start", c.Saw("start keyboard 7", "start pointer 7"))
-	must(t, recv.Key(30, true))
+	must(t, recv.Key(evdev.KeyA, true))
 	c.Until("the key", c.Saw("key 30 true"))
 }
 
@@ -110,7 +111,7 @@ func TestANewKeymapReannouncesTheKeyboard(t *testing.T) {
 	if got, want := c.Keymaps["keyboard"], changedTestKeymap+"\x00"; got != want {
 		t.Errorf("keymap %q, want %q", got, want)
 	}
-	must(t, recv.Key(30, true))
+	must(t, recv.Key(evdev.KeyA, true))
 	c.Until("a key on the new keyboard", c.Saw("key 30 true"))
 }
 

@@ -13,11 +13,9 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/vinput"
 )
-
-// btnLeft is linux/input-event-codes.h's BTN_LEFT.
-const btnLeft = 0x110
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -39,9 +37,9 @@ func run(args []string) error {
 	for _, step := range []func() error{
 		func() error { return dev.MotionAbsolute(p.x, p.y, p.w, p.h) },
 		dev.Roundtrip,
-		func() error { return dev.Button(btnLeft, true) },
+		func() error { return dev.Button(evdev.BTNLeft, true) },
 		dev.Roundtrip,
-		func() error { return dev.Button(btnLeft, false) },
+		func() error { return dev.Button(evdev.BTNLeft, false) },
 		dev.Roundtrip,
 	} {
 		if err := step(); err != nil {

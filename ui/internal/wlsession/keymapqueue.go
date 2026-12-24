@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/keymapfd"
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
@@ -78,7 +79,7 @@ func (s *Session) compileKeymapFd(fd uintptr, size, format uint32) compiledKeyma
 		return compiledKeymap{err: fmt.Errorf("compile a %d byte keymap (format %d): %w", len(data), format, err)}
 	}
 	state := km.NewState()
-	debug.Log("input", "keymap (format %d, %d bytes) compiled: KEY_A=%v", format, len(data), state.KeyGetOneSym(30+8))
+	debug.Log("input", "keymap (format %d, %d bytes) compiled: KEY_A=%v", format, len(data), state.KeyGetOneSym(xkb.FromEvdev(evdev.KeyA)))
 	return compiledKeymap{keymap: km, state: state}
 }
 

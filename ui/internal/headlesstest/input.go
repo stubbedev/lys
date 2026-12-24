@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/vinput"
+	"github.com/stubbedev/lys/lib/xkb"
 )
 
 // usKeymap is a flattened US xkb keymap (see testdata/us.xkb), the
@@ -15,35 +17,6 @@ import (
 //
 //go:embed testdata/us.xkb
 var usKeymap string
-
-// Pointer button codes (linux/input-event-codes.h), the values
-// wl_pointer.button carries.
-const (
-	BTNLeft  = 0x110
-	BTNRight = 0x111
-)
-
-// evdev key codes the suite drives (linux/input-event-codes.h). The
-// compositor maps them through the seat's keymap when it has one; the
-// client under test decodes keycodes with its built-in US fallback
-// regardless, so codes behave as they would from a physical US
-// keyboard.
-const (
-	KeyEscape = 1
-	KeyTab    = 15
-	KeyEnter  = 28
-	KeyA      = 30
-	KeyD      = 32
-	KeyC      = 46
-	KeyV      = 47
-	KeySpace  = 57
-	KeyHome   = 102
-	KeyLeft   = 105
-	KeyRight  = 106
-	KeyEnd    = 107
-	KeyDown   = 108
-	KeyUp     = 103
-)
 
 // settleTimes mirror wlpointer's pacing: after each action a roundtrip
 // plus a short sleep lets the compositor deliver the event and the
@@ -188,7 +161,7 @@ func (v *VirtualInput) DragTo(x0, y0, x1, y1 int, steps int) error {
 	if err := v.MoveTo(x0, y0); err != nil {
 		return err
 	}
-	if err := v.press(BTNLeft, true); err != nil {
+	if err := v.press(evdev.BTNLeft, true); err != nil {
 		return err
 	}
 	time.Sleep(pressDelay)
@@ -198,7 +171,7 @@ func (v *VirtualInput) DragTo(x0, y0, x1, y1 int, steps int) error {
 			return err
 		}
 	}
-	if err := v.press(BTNLeft, false); err != nil {
+	if err := v.press(evdev.BTNLeft, false); err != nil {
 		return err
 	}
 	time.Sleep(settleDelay)
@@ -261,7 +234,7 @@ func (v *VirtualInput) TypeText(s string) error {
 			return err
 		}
 		if shift {
-			if err := v.mods(ModShift); err != nil {
+			if err := v.mods(xkb.ModShift); err != nil {
 				return err
 			}
 		}
@@ -277,19 +250,11 @@ func (v *VirtualInput) TypeText(s string) error {
 	return v.roundtrip()
 }
 
-// xkb modifier masks, the values wl_keyboard.modifiers and
-// zwp_virtual_keyboard_v1.modifiers exchange (Shift, Lock, Control,
-// Alt from bit 0).
-const (
-	ModShift uint32 = 1 << 0
-	ModCtrl  uint32 = 1 << 2
-)
-
 // mods pushes an explicit modifier state: on a seat without a keymap
 // the compositor cannot derive modifiers from key presses, so the
 // virtual keyboard protocol lets us declare them.
-func (v *VirtualInput) mods(depressed uint32) error {
-	if err := v.dev.Modifiers(depressed, 0, 0, 0); err != nil {
+func (v *VirtualInput) mods(depressed xkb.ModMask) error {
+	if err := v.dev.Modifiers(uint32(depressed), 0, 0, 0); err != nil {
 		return err
 	}
 	return v.roundtrip()
@@ -298,7 +263,7 @@ func (v *VirtualInput) mods(depressed uint32) error {
 // Combo holds the ctrl modifier, taps key, releases it: ctrl+c and
 // friends.
 func (v *VirtualInput) Combo(code uint32) error {
-	if err := v.mods(ModCtrl); err != nil {
+	if err := v.mods(xkb.ModControl); err != nil {
 		return err
 	}
 	if err := v.Tap(code); err != nil {

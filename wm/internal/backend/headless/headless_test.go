@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/gpu"
@@ -331,7 +332,7 @@ func TestHandlerErrorsStopTheLoop(t *testing.T) {
 	if err := l.Run(); !errors.Is(err, boom) {
 		t.Fatalf("Run = %v, want the frame handler's error", err)
 	}
-	if err := New(l, testenv.Report(t)).Keyboard().Key(1, true); err == nil {
+	if err := New(l, testenv.Report(t)).Keyboard().Key(evdev.KeyEsc, true); err == nil {
 		t.Fatal("input before Start was accepted")
 	}
 }
@@ -375,10 +376,10 @@ func TestInputInjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, err := range []error{
-		b.Keyboard().Key(30, true),
+		b.Keyboard().Key(evdev.KeyA, true),
 		b.Pointer().Move(1.5, -2),
 		b.Pointer().MoveTo(o, 0.25, 0.75),
-		b.Pointer().Button(272, true),
+		b.Pointer().Button(evdev.BTNLeft, true),
 		b.Pointer().Axis(backend.Vertical, backend.Wheel, 15, 120),
 		b.Pointer().Frame(),
 		b.Touch().Down(3, o, 0.5, 0.5),

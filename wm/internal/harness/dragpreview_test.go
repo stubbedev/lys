@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -21,13 +22,13 @@ var (
 
 func holdDrag(t *testing.T, h *Harness, from, to image.Point) {
 	t.Helper()
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		o, p := b.Outputs()[0], b.Pointer()
 		size := small.Size
 		return errors.Join(
 			p.MoveTo(o, float64(from.X)/float64(size.X), float64(from.Y)/float64(size.Y)), p.Frame(),
-			p.Button(btnLeft, true), p.Frame(),
+			p.Button(evdev.BTNLeft, true), p.Frame(),
 			p.MoveTo(o, float64(to.X)/float64(size.X), float64(to.Y)/float64(size.Y)), p.Frame(),
 		)
 	})
@@ -44,9 +45,9 @@ func dragTo(h *Harness, to image.Point) {
 func releaseDrag(h *Harness) {
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		p := b.Pointer()
-		return errors.Join(p.Button(btnLeft, false), p.Frame())
+		return errors.Join(p.Button(evdev.BTNLeft, false), p.Frame())
 	})
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 }
 
 func dragConfig(t *testing.T, cfg *compositor.Config) {

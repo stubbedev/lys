@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/statusnotifier"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
@@ -457,7 +458,7 @@ func TestSystrayClicksDriveTheItem(t *testing.T) {
 	m.entries[plain.Key()].button.ClickAt(widget.Point{})
 	m.entries[menuOnly.Key()].button.ClickAt(widget.Point{})
 	router, p := treetest.Pointer(m.root, m.entries[plain.Key()].button, 500, 40)
-	router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
+	router.Press(evdev.BTNMiddle, p, 0, widget.NoInputTime)
 	calls := waitCalls(t, tray.Calls, 3)
 	want := map[string]bool{"activate plain": true, "context-menu menu-only": true, "secondary plain": true}
 	for _, c := range calls {
@@ -582,8 +583,8 @@ func TestSystrayWheelScrollsTheItem(t *testing.T) {
 	onHeadlessLoop(m.ctx.loop, func() bool {
 		p := center(a.Key())
 		router.Move(p)
-		router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-		router.Release(widget.BTNLeft, p, widget.NoInputTime)
+		router.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+		router.Release(evdev.BTNLeft, p, widget.NoInputTime)
 		return true
 	})
 	if calls := waitCalls(t, tray.Calls, 1); !slices.Equal(calls, []string{"activate a"}) {
@@ -883,9 +884,9 @@ func TestSystrayActivationsCarryTheClickInTheLayout(t *testing.T) {
 	want := trayPoint{x: 1920 + int32(p.X), y: 120 + int32(p.Y)}
 	onHeadlessLoop(m.ctx.loop, func() bool {
 		router.Move(p)
-		router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-		router.Release(widget.BTNLeft, p, widget.NoInputTime)
-		router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
+		router.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+		router.Release(evdev.BTNLeft, p, widget.NoInputTime)
+		router.Press(evdev.BTNMiddle, p, 0, widget.NoInputTime)
 		m.rightClick(it.Key(), p)
 		return true
 	})
@@ -904,7 +905,7 @@ func TestSystrayBottomBarPlacesTheClickAboveTheOutputsEnd(t *testing.T) {
 	output := &app.Output{Name: "DP-2", LogicalX: 0, LogicalY: 1080, LogicalW: 1920, LogicalH: 1080}
 	m, tray, router := placedTray(t, config.LocationBottom, output, traySurface{w: 1920, h: 40}, it)
 	p := pressOff(m, it.Key())
-	onHeadlessLoop(m.ctx.loop, func() bool { router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { router.Press(evdev.BTNMiddle, p, 0, widget.NoInputTime); return true })
 	waitCalls(t, tray.Calls, 1)
 	if got, want := tray.atOf("secondary app"), (trayPoint{x: int32(p.X), y: 1080 + 1080 - 40 + int32(p.Y)}); got != want {
 		t.Errorf("secondary at %+v, want %+v", got, want)
@@ -935,9 +936,9 @@ func TestSystrayKeyboardActivationSendsTheIconsCentre(t *testing.T) {
 	away := widget.Point{X: 499, Y: 39}
 	onHeadlessLoop(m.ctx.loop, func() bool {
 		router.Move(p)
-		router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
+		router.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
 		router.Move(away)
-		router.Release(widget.BTNLeft, away, widget.NoInputTime)
+		router.Release(evdev.BTNLeft, away, widget.NoInputTime)
 		m.entries[it.Key()].button.KeyAction(widget.KeyEnter, 0)
 		return true
 	})
@@ -955,7 +956,7 @@ func TestSystrayActivationOnAnUnknownOutputStillReachesTheItem(t *testing.T) {
 	output := &app.Output{Name: "DP-2", LogicalX: 1920, LogicalY: 0, LogicalW: 2560, LogicalH: 1440}
 	m, tray, router := placedTray(t, config.LocationTop, output, traySurface{w: 2560, h: 32}, it)
 	p := pressOff(m, it.Key())
-	onHeadlessLoop(m.ctx.loop, func() bool { router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { router.Press(evdev.BTNMiddle, p, 0, widget.NoInputTime); return true })
 	waitCalls(t, tray.Calls, 1)
 	if got := tray.atOf("secondary app"); got == (trayPoint{}) {
 		t.Fatal("a known place sent (0, 0)")

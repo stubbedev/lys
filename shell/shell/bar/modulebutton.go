@@ -3,6 +3,7 @@ package bar
 import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -127,9 +128,9 @@ func (b *barButton) InsertRune(r rune) {
 // presses; the primary goes on to the button's press.
 func (b *barButton) pointer(e widget.PointerEvent) bool {
 	switch e.Button {
-	case widget.BTNMiddle:
+	case evdev.BTNMiddle:
 		b.run(b.binding.MiddleClick, inputPress)
-	case widget.BTNRight:
+	case evdev.BTNRight:
 		b.run(b.binding.RightClick, inputPress)
 	default:
 		return false

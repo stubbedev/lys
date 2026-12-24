@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logutil"
 	text "github.com/stubbedev/lys/lib/third_party/wayland/unstable/text-input-v3"
@@ -1222,8 +1223,8 @@ const (
 )
 
 // wheelPerStep converts axis_value120 units to the smooth-axis scale
-// the app treats as one scroll step (10): one wheel click is 120 units.
-const wheelPerStep = 12.0
+// the app treats as one scroll step (10): one wheel click is ten of it.
+const wheelPerStep = evdev.WheelDetent / 10.0
 
 // HandlePointerAxis implements wl.PointerAxisHandler: the axis value
 // of this frame accumulates per axis and the frame routes it (a seat
@@ -1311,7 +1312,7 @@ func (s *Session) HandlePointerAxisStop(wl.PointerAxisStopEvent) { s.axisStopped
 // (seats 5-7): wheel notches, counted as 120 units each like
 // axis_value120.
 func (s *Session) HandlePointerAxisDiscrete(ev wl.PointerAxisDiscreteEvent) {
-	s.wheel120[min(ev.Axis, 1)] += ev.Discrete * 120
+	s.wheel120[min(ev.Axis, 1)] += ev.Discrete * evdev.WheelDetent
 }
 
 // HandlePointerAxisValue120 implements wl.PointerAxisValue120Handler
@@ -1467,13 +1468,13 @@ func (s *Session) syncLocks() {
 // and returns the text it produces with the current modifiers (shift,
 // AltGr, layout). Empty when no keymap arrived or the key types nothing,
 // which holds for Return, Tab, Backspace, Escape and Ctrl chords: their
-// control characters are actions, handled through KeySym. Keycodes need the +8 evdev-to-xkb offset.
+// control characters are actions, handled through KeySym.
 func (s *Session) KeyUTF8(code uint32) string {
 	if s.xkbState == nil {
 		return ""
 	}
 	var buf [16]byte
-	text := s.xkbState.AppendKeyUTF8(buf[:0], xkb.Keycode(code+8))
+	text := s.xkbState.AppendKeyUTF8(buf[:0], xkb.FromEvdev(code))
 	if len(text) == 1 && (text[0] < 0x20 || text[0] == 0x7f) {
 		return ""
 	}
@@ -1486,7 +1487,7 @@ func (s *Session) KeySym(code uint32) xkb.Keysym {
 	if s.xkbState == nil {
 		return xkb.KeyNoSymbol
 	}
-	return s.xkbState.KeyGetOneSym(xkb.Keycode(code + 8))
+	return s.xkbState.KeyGetOneSym(xkb.FromEvdev(code))
 }
 
 // KeyRepeats reports whether holding the key repeats, as the
@@ -1495,7 +1496,7 @@ func (s *Session) KeyRepeats(code uint32) bool {
 	if s.xkbKeymap == nil {
 		return true
 	}
-	return s.xkbKeymap.KeyRepeats(xkb.Keycode(code + 8))
+	return s.xkbKeymap.KeyRepeats(xkb.FromEvdev(code))
 }
 
 // Mods returns the currently held modifiers (shift, ctrl, alt,

@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
@@ -25,13 +26,6 @@ import (
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-)
-
-// Physical keyboard codes this test's keymap leaves without a symbol.
-const (
-	physicalTab   = 15
-	physicalRight = 106
-	buttonLeft    = 0x110
 )
 
 // keyRig is a picker on a private sway with a toplevel of the same
@@ -139,8 +133,8 @@ func (k *keyRig) answer(what string) string {
 // this keymap, move nothing.
 func TestHeadlessEnterChoosesTheFirstCard(t *testing.T) {
 	k := keyPicker(t, config.SharePickerWindows, sharepickeripc.Request{Sources: sharepickeripc.AllSources})
-	k.kb.Tap(physicalTab)
-	k.kb.Tap(physicalRight)
+	k.kb.Tap(evdev.KeyTab)
+	k.kb.Tap(evdev.KeyRight)
 	apptest.Never(t, "a key with no symbol", k.answers)
 	k.kb.Tap(keytest.Return)
 	if got, want := k.answer("Enter on the first card"), "/"+windowAt(0); got != want {
@@ -440,9 +434,9 @@ func (r *regionRig) drawRegion(t *testing.T) {
 	waittest.Until(t, func() bool {
 		for _, step := range []func() error{
 			func() error { return r.kb.MotionAbsolute(100, 100, uint32(w), uint32(h)) },
-			func() error { return r.kb.Button(buttonLeft, true) },
+			func() error { return r.kb.Button(evdev.BTNLeft, true) },
 			func() error { return r.kb.MotionAbsolute(300, 200, uint32(w), uint32(h)) },
-			func() error { return r.kb.Button(buttonLeft, false) },
+			func() error { return r.kb.Button(evdev.BTNLeft, false) },
 		} {
 			if err := step(); err != nil {
 				t.Fatal(err)

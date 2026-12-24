@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -647,12 +648,12 @@ func TestRowClickAcceptsTheClickedRow(t *testing.T) {
 	h.until("the rows", func() bool { return h.s.model.len() == 3 })
 	// A middle click is bound to nothing.
 	r, p := h.pointAt(2)
-	r.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
+	r.Press(evdev.BTNMiddle, p, 0, widget.NoInputTime)
 	if h.s.sel != 0 {
 		t.Error("an unbound button moved the selection")
 	}
 	r, p = h.pointAt(1)
-	r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
+	r.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
 	if f := h.frame(reply); len(f.Selected) != 1 || f.Selected[0].Text != "beta" {
 		t.Errorf("click result = %+v", f)
 	}
@@ -689,25 +690,25 @@ func TestRowPressesCarryClicksAndModifiers(t *testing.T) {
 		{Action: "me-accept-entry", Keys: "MouseDPrimary"},
 	})
 	r, p := h.pointAt(2)
-	r.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
+	r.Press(evdev.BTNMiddle, p, 0, widget.NoInputTime)
 	if h.s.sel != 0 {
 		t.Errorf("a bare middle press selected row %d", h.s.sel)
 	}
-	r.Press(widget.BTNMiddle, p, widget.ModCtrl, widget.NoInputTime)
+	r.Press(evdev.BTNMiddle, p, widget.ModCtrl, widget.NoInputTime)
 	if h.s.sel != 2 {
 		t.Errorf("Control+middle selected row %d, want 2", h.s.sel)
 	}
 	r, p = h.pointAt(1)
 	first := widget.InputTime(time.Second)
-	r.Press(widget.BTNLeft, p, 0, first)
-	r.Release(widget.BTNLeft, p, first)
+	r.Press(evdev.BTNLeft, p, 0, first)
+	r.Release(evdev.BTNLeft, p, first)
 	h.loop.pump()
 	select {
 	case f := <-reply:
 		t.Fatalf("a single press accepted the double-press binding: %+v", f)
 	default:
 	}
-	r.Press(widget.BTNLeft, p, 0, first+widget.InputTime(100*time.Millisecond))
+	r.Press(evdev.BTNLeft, p, 0, first+widget.InputTime(100*time.Millisecond))
 	if f := h.frame(reply); len(f.Selected) != 1 || f.Selected[0].Text != "beta" {
 		t.Errorf("double press = %+v", f)
 	}
@@ -818,7 +819,7 @@ func TestAcceptBindingAcceptsTheRowItLandedOn(t *testing.T) {
 	h.until("the rows", func() bool { return h.s.model.len() == 3 })
 	h.s.cur.mouse = compileMouse([]config.LauncherBinding{{Action: "me-accept-entry", Keys: "MousePrimary"}})
 	r, p := h.pointAt(2)
-	r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
+	r.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
 	if f := h.frame(reply); len(f.Selected) != 1 || f.Selected[0].Text != "gamma" {
 		t.Errorf("accept-only click = %+v", f)
 	}

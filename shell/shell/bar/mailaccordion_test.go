@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -627,7 +628,7 @@ func TestMailMessageActionsClickedRunThemselvesNotTheOpen(t *testing.T) {
 			v := openView(t, ctx, mailDropdown).(*mailView)
 			doOnLoopOf(ctx, func() {
 				menu := messageMenus(sectionNamed(t, v, "Work"))[1]
-				clickCenter(routedMessage(menu, &menuHost{}), treetest.WithClass(menu, tc.class)[0].(*widget.Button), widget.BTNLeft)
+				clickCenter(routedMessage(menu, &menuHost{}), treetest.WithClass(menu, tc.class)[0].(*widget.Button), evdev.BTNLeft)
 			})
 			if got := waittest.For(t, backend.acted, "the click's action"); got != tc.want {
 				t.Errorf("clicking %s did %q, want %q", tc.class, got, tc.want)
@@ -656,7 +657,7 @@ func TestMailMessageContextMenuOffersTheRowsActions(t *testing.T) {
 				menu := messageMenus(sectionNamed(t, v, "Work"))[1]
 				router := routedMessage(menu, host)
 				row := messageRows(sectionNamed(t, v, "Work"))[1]
-				clickCenter(router, row, widget.BTNRight)
+				clickCenter(router, row, evdev.BTNRight)
 				if err := router.SetFocus(row); err != nil {
 					t.Fatal(err)
 				}

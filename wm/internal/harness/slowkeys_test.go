@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/testclient"
@@ -29,16 +30,16 @@ func TestSlowKeysDropAQuickTapAndTakeAHeldKey(t *testing.T) {
 	c.DispatchUntil("keyboard focus", func() bool { return slices.Contains(in.Log, "kb_enter win") })
 
 	h.dispatch("slowkeys 1000")
-	h.quickTap(keyQ)
-	h.key(keyL, true)
+	h.quickTap(evdev.KeyQ)
+	h.key(evdev.KeyL, true)
 	c.DispatchUntil("the held key, once held long enough", func() bool { return slices.Contains(in.Log, "key 38 1") })
-	h.key(keyL, false)
+	h.key(evdev.KeyL, false)
 	c.DispatchUntil("the held key's release", func() bool { return slices.Contains(in.Log, "key 38 0") })
 	if slices.Contains(in.Log, "key 16 1") || slices.Contains(in.Log, "key 16 0") {
 		t.Fatalf("a quick tap under slow keys reached the window: %v", in.Log)
 	}
 
 	h.dispatch("slowkeys 0")
-	h.quickTap(keyQ)
+	h.quickTap(evdev.KeyQ)
 	c.DispatchUntil("a quick tap with slow keys off", func() bool { return slices.Contains(in.Log, "key 16 0") })
 }

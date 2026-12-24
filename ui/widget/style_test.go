@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/style"
@@ -856,7 +857,7 @@ func TestFocusBitFollowsTheRouter(t *testing.T) {
 	r.Root = root
 	arrangeTree(t, root, 300, 120)
 
-	r.Press(BTNLeft, Point{X: 20, Y: 20}, 0, NoInputTime)
+	r.Press(evdev.BTNLeft, Point{X: 20, Y: 20}, 0, NoInputTime)
 	if !entry.focused {
 		t.Fatal("press did not focus the entry")
 	}

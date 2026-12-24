@@ -9,6 +9,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/evdev"
+	lxkb "github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/binds"
 	"github.com/stubbedev/lys/wm/internal/output"
@@ -17,26 +19,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/xkb"
 )
 
-const (
-	overviewDragSlop = 8
-	overviewButton   = 272
-
-	keysymEscape    = 0xff1b
-	keysymReturn    = 0xff0d
-	keysymKPEnter   = 0xff8d
-	keysymSpace     = 0x20
-	keysymLeft      = 0xff51
-	keysymUp        = 0xff52
-	keysymRight     = 0xff53
-	keysymDown      = 0xff54
-	keysymTab       = 0xff09
-	keysymBackTab   = 0xfe20
-	keysymDelete    = 0xffff
-	keysymBackSpace = 0xff08
-	keysymX         = 0x78
-	keysym0         = 0x30
-	keysym9         = 0x39
-)
+const overviewDragSlop = 8
 
 type overviewPress struct {
 	by       dragInput
@@ -93,7 +76,7 @@ func (c *Compositor) overviewTargetAt(p point) overviewTarget {
 
 func (c *Compositor) overviewPressed(by dragInput, at point) error {
 	ov := c.overview
-	if code, clicked := by.button(); ov.press != nil || clicked && code != overviewButton {
+	if code, clicked := by.button(); ov.press != nil || clicked && code != evdev.BTNLeft {
 		return nil
 	}
 	pr := &overviewPress{by: by, at: at, target: c.overviewTargetAt(at)}
@@ -446,7 +429,7 @@ func (m overviewKeyMods) types() bool {
 
 type overviewChord struct {
 	mods overviewKeyMods
-	sym  uint32
+	sym  lxkb.Keysym
 }
 
 var overviewKeys = func() map[overviewChord]func(c *Compositor, code uint32) error {
@@ -464,25 +447,25 @@ var overviewKeys = func() map[overviewChord]func(c *Compositor, code uint32) err
 	activate := func(c *Compositor, _ uint32) error { return c.overviewActivate(c.overview.selected) }
 	closeSelected := func(c *Compositor, _ uint32) error { return c.overviewCloseSelected() }
 	keys := map[overviewChord]func(*Compositor, uint32) error{
-		{overviewPlain, keysymLeft}:      arrow(wm.Left),
-		{overviewPlain, keysymRight}:     arrow(wm.Right),
-		{overviewPlain, keysymUp}:        arrow(wm.Up),
-		{overviewPlain, keysymDown}:      arrow(wm.Down),
-		{overviewPlain, keysymEscape}:    func(c *Compositor, _ uint32) error { return c.overviewEscape() },
-		{overviewPlain, keysymBackSpace}: func(c *Compositor, _ uint32) error { return c.overviewErase() },
-		{overviewPlain, keysymReturn}:    activate,
-		{overviewPlain, keysymKPEnter}:   activate,
-		{overviewPlain, keysymTab}:       cycle(1),
-		{overviewPlain, keysymBackTab}:   cycle(-1),
-		{overviewPlain, keysymDelete}:    closeSelected,
-		{overviewShifted, keysymBackTab}: cycle(-1),
-		{overviewShifted, keysymLeft}:    move(wm.Left),
-		{overviewShifted, keysymRight}:   move(wm.Right),
-		{overviewAlted, keysymSpace}:     activate,
-		{overviewAlted, keysymX}:         closeSelected,
+		{overviewPlain, lxkb.KeyLeft}:         arrow(wm.Left),
+		{overviewPlain, lxkb.KeyRight}:        arrow(wm.Right),
+		{overviewPlain, lxkb.KeyUp}:           arrow(wm.Up),
+		{overviewPlain, lxkb.KeyDown}:         arrow(wm.Down),
+		{overviewPlain, lxkb.KeyEscape}:       func(c *Compositor, _ uint32) error { return c.overviewEscape() },
+		{overviewPlain, lxkb.KeyBackSpace}:    func(c *Compositor, _ uint32) error { return c.overviewErase() },
+		{overviewPlain, lxkb.KeyReturn}:       activate,
+		{overviewPlain, lxkb.KeyKPEnter}:      activate,
+		{overviewPlain, lxkb.KeyTab}:          cycle(1),
+		{overviewPlain, lxkb.KeyISOLeftTab}:   cycle(-1),
+		{overviewPlain, lxkb.KeyDelete}:       closeSelected,
+		{overviewShifted, lxkb.KeyISOLeftTab}: cycle(-1),
+		{overviewShifted, lxkb.KeyLeft}:       move(wm.Left),
+		{overviewShifted, lxkb.KeyRight}:      move(wm.Right),
+		{overviewAlted, lxkb.KeySpace}:        activate,
+		{overviewAlted, lxkb.Keyx}:            closeSelected,
 	}
-	for sym := uint32(keysym0); sym <= keysym9; sym++ {
-		id := wm.WorkspaceID(sym - keysym0)
+	for sym := lxkb.Key0; sym <= lxkb.Key9; sym++ {
+		id := wm.WorkspaceID(sym - lxkb.Key0)
 		if id == 0 {
 			id = 10
 		}
@@ -516,7 +499,7 @@ func (c *Compositor) overviewKey(code uint32) (bool, error) {
 		return false, nil
 	}
 	sym := c.seat.Keysym(code)
-	taken, err := c.overviewChord(overviewChord{mods, sym}, code)
+	taken, err := c.overviewChord(overviewChord{mods, lxkb.Keysym(sym)}, code)
 	if !taken && mods.types() {
 		taken, err = c.overviewType(sym)
 	}

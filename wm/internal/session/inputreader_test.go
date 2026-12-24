@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/looptest"
@@ -41,7 +42,7 @@ func (o grabbingOpener) TakeDevice(path string) (TakenDevice, error) {
 
 func newBurstKeyboard(t *testing.T) *virtualDevice {
 	t.Helper()
-	bits := []uinputBit{{uiSetEvBit, evKey}}
+	bits := []uinputBit{{uiSetEvBit, evdev.EvKey}}
 	for code := range burstKeys {
 		bits = append(bits, uinputBit{uiSetKeyBit, uintptr(firstBurstKey + code)})
 	}
@@ -54,7 +55,7 @@ func keyStroke(code int32, pressed bool) []byte {
 		value = 1
 	}
 	buf := make([]byte, 0, 48)
-	for _, e := range [][3]uint32{{evKey, uint32(code), value}, {evSyn, 0, 0}} {
+	for _, e := range [][3]uint32{{evdev.EvKey, uint32(code), value}, {evSyn, 0, 0}} {
 		buf = append(buf, make([]byte, 16)...)
 		buf = binary.NativeEndian.AppendUint16(buf, uint16(e[0]))
 		buf = binary.NativeEndian.AppendUint16(buf, uint16(e[1]))
@@ -226,7 +227,7 @@ func grabbedKeys(t *testing.T, kbd *virtualDevice, codes []int32) {
 			t.Fatalf("read back the keys typed while suspended: %v", err)
 		}
 		for e := buf[:n]; len(e) >= 24; e = e[24:] {
-			if binary.NativeEndian.Uint16(e[16:]) == evKey {
+			if binary.NativeEndian.Uint16(e[16:]) == evdev.EvKey {
 				keys++
 			}
 		}

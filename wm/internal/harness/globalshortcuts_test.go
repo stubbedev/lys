@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -38,9 +39,9 @@ func TestGlobalShortcutsFollowTheirBind(t *testing.T) {
 	if err := c.Display.Roundtrip(); err != nil {
 		t.Fatal(err)
 	}
-	h.key(30, true)
+	h.key(evdev.KeyA, true)
 	c.DispatchUntil("the press", func() bool { return len(l.events) == 1 })
-	h.key(30, false)
+	h.key(evdev.KeyA, false)
 	c.DispatchUntil("the release", func() bool { return len(l.events) == 2 })
 	h.dispatch("global voice:ptt")
 	c.DispatchUntil("a dispatched tap", func() bool { return len(l.events) == 4 })
@@ -78,13 +79,13 @@ func TestAGlobalShortcutIsHeldOnlyByAHeldTrigger(t *testing.T) {
 			return errors.Join(f(b.Pointer()), b.Pointer().Frame())
 		})
 	}
-	pointer(func(p *headless.Pointer) error { return p.Button(btnMiddle, true) })
+	pointer(func(p *headless.Pointer) error { return p.Button(evdev.BTNMiddle, true) })
 	c.DispatchUntil("the button press", func() bool { return len(l.events) >= 1 })
 	c.Sync()
 	if len(l.events) != 1 {
 		t.Fatalf("a held button bind sent %q", l.events)
 	}
-	pointer(func(p *headless.Pointer) error { return p.Button(btnMiddle, false) })
+	pointer(func(p *headless.Pointer) error { return p.Button(evdev.BTNMiddle, false) })
 	c.DispatchUntil("the button release", func() bool { return len(l.events) == 2 })
 	pointer(func(p *headless.Pointer) error { return p.Axis(backend.Vertical, backend.Wheel, 15, 120) })
 	c.DispatchUntil("a scroll tap", func() bool { return len(l.events) == 4 })

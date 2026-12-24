@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -120,7 +121,7 @@ func TestNoInputReachesTheSessionWhileTheLockFadesIn(t *testing.T) {
 	r.expect("kb_leave win", "leave win", "frame")
 	l.c.DispatchUntil("the keyboard on the lock surface", func() bool { return slices.Contains(l.in.Log, "kb_enter lock") })
 	r.h.Advance(250 * time.Millisecond)
-	r.inject(func(b *headless.Backend, _ *headless.Output) error { return b.Keyboard().Key(30, true) })
+	r.inject(func(b *headless.Backend, _ *headless.Output) error { return b.Keyboard().Key(evdev.KeyA, true) })
 	l.c.DispatchUntil("the key at the lock", func() bool { return slices.Contains(l.in.Log, "key 30 1") })
 	if err := r.c.Display.Roundtrip(); err != nil {
 		t.Fatal(err)

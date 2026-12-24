@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -68,8 +69,8 @@ func TestALookButtonLooksAtTheAttachment(t *testing.T) {
 			t.Fatalf("%s: %d look buttons, want one", c.name, len(buttons))
 		}
 		r, p := treetest.Pointer(k.Root, buttons[0].(widget.Boundser), 400, 300)
-		r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-		r.Release(widget.BTNLeft, p, widget.NoInputTime)
+		r.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+		r.Release(evdev.BTNLeft, p, widget.NoInputTime)
 		if !slices.Equal(looked, []string{path}) || opened != 0 {
 			t.Errorf("%s: the look button looked at %q and opened the card %d times", c.name, looked, opened)
 		}

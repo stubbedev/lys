@@ -5,6 +5,7 @@ import (
 
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -51,7 +52,7 @@ func TestPopoverRawKeyAgreesWithRouteKey(t *testing.T) {
 	// The main path: routeKey fires the accelerator once (the entry
 	// holds focus and claims nothing).
 	f.tr.syms[16] = xkb.Keysym('q')
-	f.press(16, wlsession.ModCtrl)
+	f.press(evdev.KeyQ, wlsession.ModCtrl)
 	if fired != 1 {
 		t.Fatalf("routeKey fired the accelerator %d times, want 1", fired)
 	}

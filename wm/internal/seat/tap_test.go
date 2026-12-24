@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/surface"
@@ -120,7 +121,7 @@ func TestATapReachesOnlyItsSurfaceAndLeavesItOnlyWhenEnded(t *testing.T) {
 	e.do(func() error { return e.seat.SetPointerFocus(bar.server[0], 3, 4) }, e.seat.PointerFrame)
 	bar.took()
 	x.took()
-	if err := e.tapPointer(x.server[0], TapButton{Code: leftButton}); err != nil {
+	if err := e.tapPointer(x.server[0], TapButton{Code: evdev.BTNLeft}); err != nil {
 		t.Fatal(err)
 	}
 	if want, got := []string{"enter icon 16 8", "frame", "button 0x110 1", "frame", "button 0x110 0", "frame"}, x.took(); !slices.Equal(got, want) {
@@ -155,7 +156,7 @@ func TestATapOnTheClientUnderThePointerHoldsItsInputAndReentersWithANewSerial(t 
 	if got := x.took(); len(got) != 0 {
 		t.Errorf("real motion during the tap reached the tapped client as %v, want it held", got)
 	}
-	if err := e.tapPointer(x.server[1], TapButton{Code: leftButton}); err == nil {
+	if err := e.tapPointer(x.server[1], TapButton{Code: evdev.BTNLeft}); err == nil {
 		t.Error("a second tap began while one was under way")
 	}
 	e.endTap()
@@ -183,7 +184,7 @@ func TestATapWhoseSurfaceIsDestroyedEndsWithoutALeaveForIt(t *testing.T) {
 	e := tapPlugged(t)
 	x := e.tapClient("window", "icon")
 	e.do(func() error { return e.seat.SetPointerFocus(x.server[0], 3, 4) }, e.seat.PointerFrame)
-	if err := e.tapPointer(x.server[1], TapButton{Code: leftButton}); err != nil {
+	if err := e.tapPointer(x.server[1], TapButton{Code: evdev.BTNLeft}); err != nil {
 		t.Fatal(err)
 	}
 	x.took()
@@ -197,7 +198,7 @@ func TestATapWhoseSurfaceIsDestroyedEndsWithoutALeaveForIt(t *testing.T) {
 	if want, got := []string{"enter window 3 4", "frame"}, x.took(); !slices.Equal(got, want) {
 		t.Errorf("destroying the tapped surface sent %v, want %v", got, want)
 	}
-	if err := e.tapPointer(x.server[0], TapButton{Code: leftButton}); err != nil {
+	if err := e.tapPointer(x.server[0], TapButton{Code: evdev.BTNLeft}); err != nil {
 		t.Errorf("a tap after the last one's surface went: %v", err)
 	}
 }
@@ -207,10 +208,10 @@ func TestATapIsRefusedWhileAButtonIsHeldOnItsClientOrItHasNoPointer(t *testing.T
 	x := e.tapClient("window", "icon")
 	e.do(
 		func() error { return e.seat.SetPointerFocus(x.server[0], 3, 4) }, e.seat.PointerFrame,
-		func() error { return e.seat.PointerButton(time.Second, leftButton, true) }, e.seat.PointerFrame,
+		func() error { return e.seat.PointerButton(time.Second, evdev.BTNLeft, true) }, e.seat.PointerFrame,
 	)
 	x.took()
-	if err := e.tapPointer(x.server[1], TapButton{Code: leftButton}); err == nil {
+	if err := e.tapPointer(x.server[1], TapButton{Code: evdev.BTNLeft}); err == nil {
 		t.Error("a tap went through while a button was held on another surface of its client")
 	}
 	if got := x.took(); len(got) != 0 {
@@ -220,7 +221,7 @@ func TestATapIsRefusedWhileAButtonIsHeldOnItsClientOrItHasNoPointer(t *testing.T
 	bare.surface()
 	var last *surface.Surface
 	e.on(func() { last = e.surf.list[len(e.surf.list)-1] })
-	if err := e.tapPointer(last, TapButton{Code: leftButton}); err == nil {
+	if err := e.tapPointer(last, TapButton{Code: evdev.BTNLeft}); err == nil {
 		t.Error("a tap on a client without a wl_pointer reported nothing")
 	}
 	var err error

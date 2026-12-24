@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -179,7 +180,7 @@ func TestMangoClicksDispatch(t *testing.T) {
 	router.Axis(0, -1, 0)
 	expect("dispatch viewtoleft")
 	// focus:last has no mango action: nothing is sent.
-	router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
+	router.Press(evdev.BTNMiddle, p, 0, widget.NoInputTime)
 	select {
 	case got := <-dispatched:
 		t.Fatalf("focus:last dispatched %q", got)

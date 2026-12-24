@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	cxdd "github.com/stubbedev/lys/wm/internal/protocol/client/xdgdialog"
@@ -55,7 +56,7 @@ func modal(t *testing.T, setModal bool) *modalScene {
 }
 
 func (s *modalScene) clickApp() {
-	s.h.click(0, 5, 5, btnLeft)
+	s.h.click(0, 5, 5, evdev.BTNLeft)
 }
 
 func (s *modalScene) expectFocus(what string, w *testclient.Window) {

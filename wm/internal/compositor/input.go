@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 	"github.com/stubbedev/lys/lib/wmipc"
+	lxkb "github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/binds"
 	"github.com/stubbedev/lys/wm/internal/output"
@@ -310,7 +311,7 @@ func (c *Compositor) takeKey(device string, e backend.Key) error {
 	if err := c.watchTap(e.Code, e.Pressed); err != nil {
 		return err
 	}
-	if e.Pressed && c.picking != nil && c.seat.Keysym(e.Code) == keysymEscape {
+	if e.Pressed && c.picking != nil && lxkb.Keysym(c.seat.Keysym(e.Code)) == lxkb.KeyEscape {
 		c.held = append(c.held, e.Code)
 		return c.cancelPick()
 	}

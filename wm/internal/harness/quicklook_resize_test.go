@@ -5,6 +5,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/testclient"
@@ -65,7 +66,7 @@ func TestQuickLookTakesTheSizeItsClientDrawsAroundItsCentre(t *testing.T) {
 		if i == 1 {
 			// The user drags the window by its title strip.
 			was := h.rect(t, "look")
-			mouseDrag(t, h)(btnLeft, was.Min.Add(image.Pt(60, 25)), was.Min.Add(image.Pt(40, 15)))
+			mouseDrag(t, h)(evdev.BTNLeft, was.Min.Add(image.Pt(60, 25)), was.Min.Add(image.Pt(40, 15)))
 			moved := was.Add(image.Pt(-20, -10))
 			h.Eventually("the window where the drag left it", floatingAt("look", moved))
 			centre = moved.Min.Add(moved.Size().Div(2))

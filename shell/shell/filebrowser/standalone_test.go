@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -28,11 +29,11 @@ func TestStandaloneBrowsesAFolderAndOpensQuickLook(t *testing.T) {
 	if dir := hs.dir(); dir != filepath.Join(hs.root, "pics") {
 		t.Fatalf("Enter on pics shows %s", dir)
 	}
-	hs.do(func() { hs.cfg.OnPress(btnBack, nil) })
+	hs.do(func() { hs.cfg.OnPress(evdev.BTNSide, nil) })
 	if dir := hs.dir(); dir != hs.root {
 		t.Fatalf("back shows %s, want the folder it started in", dir)
 	}
-	hs.do(func() { hs.cfg.OnPress(btnForward, nil) })
+	hs.do(func() { hs.cfg.OnPress(evdev.BTNExtra, nil) })
 	hs.pick(t, "a.png")
 	hs.key(xkb.KeySpace, 0, nil)
 	var shown bool

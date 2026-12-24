@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -111,7 +112,7 @@ func TestLayerKeyboardInteractivity(t *testing.T) {
 	r.moveOn(0, 10, 90)
 	r.expect("motion 10,70", "frame")
 	r.inject(func(b *headless.Backend, _ *headless.Output) error {
-		return errors.Join(b.Keyboard().Key(30, true), b.Keyboard().Key(30, false))
+		return errors.Join(b.Keyboard().Key(evdev.KeyA, true), b.Keyboard().Key(evdev.KeyA, false))
 	})
 	r.expect("key 30 1", "key 30 0")
 	if err := launcher.Destroy(); err != nil {
@@ -163,7 +164,7 @@ func TestALayerDroppingItsKeyboardGivesItBack(t *testing.T) {
 
 	setInteractivity(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityOnDemand)
 	c.Sync()
-	r.h.tap(30)
+	r.h.tap(evdev.KeyA)
 	r.expect("key 30 1", "key 30 0")
 }
 

@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/localcopy"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
@@ -72,12 +73,6 @@ const (
 // until the user drags them: the kind names a type in words, the
 // modification time reads as a day or a short date.
 var defaultColumns = [3]int{80, 110, 140}
-
-// The mouse's thumb buttons, which walk the history.
-const (
-	btnBack    = 0x113 // BTN_SIDE
-	btnForward = 0x114 // BTN_EXTRA
-)
 
 // uriListMime is what a file drag offers.
 const uriListMime = mediatype.URIList
@@ -754,9 +749,9 @@ func (c *Browser) Press(button uint32) {
 		return
 	}
 	switch button {
-	case btnBack:
+	case evdev.BTNSide:
 		c.goBack()
-	case btnForward:
+	case evdev.BTNExtra:
 		c.goForward()
 	}
 }
@@ -1278,11 +1273,11 @@ func (c *Browser) views(u *ui) widget.Widget {
 func (c *Browser) rowPress(l *widget.List) func(int, widget.PointerEvent) bool {
 	return func(row int, e widget.PointerEvent) bool {
 		switch {
-		case e.Button == widget.BTNRight && c.o.ContextMenu != nil:
+		case e.Button == evdev.BTNRight && c.o.ContextMenu != nil:
 			if !slices.Contains(l.Selection(), row) {
 				l.Select(row)
 			}
-		case e.Button == widget.BTNMiddle && c.o.OnOpenInNewTab != nil:
+		case e.Button == evdev.BTNMiddle && c.o.OnOpenInNewTab != nil:
 			if c.active && row >= 0 && row < len(c.s.entries) && c.s.entries[row].IsDir {
 				c.o.OnOpenInNewTab(c.s.entries[row])
 			}

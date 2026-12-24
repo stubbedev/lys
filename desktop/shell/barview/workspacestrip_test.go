@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -76,13 +77,13 @@ func TestAStripBindsOnlyTheHandlersItIsGiven(t *testing.T) {
 	s := NewWorkspaceStrip(cfg, c, StripCompositor{}, treetest.Font(t), WorkspaceHandlers{Select: func(i int) { selected = append(selected, i) }})
 	s.Set(WorkspaceButtons(WorkspaceBar{Flavor: FlavorWorkspaces, Config: c}, []Workspace{occupiedWS(1, 1, "DP-1"), occupiedWS(2, 2, "DP-1")}, nil))
 	router, p := treetest.Pointer(s.Segments(), s.Segments().Segment(1), 500, 40)
-	router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-	router.Release(widget.BTNLeft, p, widget.NoInputTime)
+	router.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+	router.Release(evdev.BTNLeft, p, widget.NoInputTime)
 	if !slices.Equal(selected, []int{1}) {
 		t.Errorf("a click on the second segment selected %v, want [1]", selected)
 	}
-	router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
-	router.Release(widget.BTNMiddle, p, widget.NoInputTime)
+	router.Press(evdev.BTNMiddle, p, 0, widget.NoInputTime)
+	router.Release(evdev.BTNMiddle, p, widget.NoInputTime)
 	router.Axis(0, 1, 0)
 	if !slices.Equal(selected, []int{1}) {
 		t.Errorf("a middle click and a scroll without handlers selected %v", selected)

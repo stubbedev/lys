@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -32,8 +33,8 @@ func TestDisabledButtonSwallowsInput(t *testing.T) {
 		b, r, p, clicks := newButton()
 		b.SetEnabled(false)
 		r.Move(p)
-		r.Press(BTNLeft, p, 0, NoInputTime)
-		r.Release(BTNLeft, p, NoInputTime)
+		r.Press(evdev.BTNLeft, p, 0, NoInputTime)
+		r.Release(evdev.BTNLeft, p, NoInputTime)
 		if *clicks != 0 {
 			t.Fatalf("clicks = %d, want 0", *clicks)
 		}
@@ -55,13 +56,13 @@ func TestDisabledButtonSwallowsInput(t *testing.T) {
 		SizeWithin(box, Size{W: 400, H: 200})
 		box.Arrange(render.Rect{X: 0, Y: 0, W: 400, H: 200})
 		ep := Point{X: e.Bounds().X + 5, Y: e.Bounds().Y + 5}
-		r.Press(BTNLeft, ep, 0, NoInputTime)
-		r.Release(BTNLeft, ep, NoInputTime)
+		r.Press(evdev.BTNLeft, ep, 0, NoInputTime)
+		r.Release(evdev.BTNLeft, ep, NoInputTime)
 		if r.Focused() != Widget(e) {
 			t.Fatalf("focus = %v, want the entry", r.Focused())
 		}
-		r.Press(BTNLeft, p, 0, NoInputTime)
-		r.Release(BTNLeft, p, NoInputTime)
+		r.Press(evdev.BTNLeft, p, 0, NoInputTime)
+		r.Release(evdev.BTNLeft, p, NoInputTime)
 		if r.Focused() != Widget(e) {
 			t.Error("pressing a disabled button stole focus")
 		}
@@ -70,9 +71,9 @@ func TestDisabledButtonSwallowsInput(t *testing.T) {
 	t.Run("a disable between press and release kills the click", func(t *testing.T) {
 		b, r, p, clicks := newButton()
 		r.Move(p)
-		r.Press(BTNLeft, p, 0, NoInputTime)
+		r.Press(evdev.BTNLeft, p, 0, NoInputTime)
 		b.SetEnabled(false)
-		r.Release(BTNLeft, p, NoInputTime)
+		r.Release(evdev.BTNLeft, p, NoInputTime)
 		if *clicks != 0 {
 			t.Errorf("clicks = %d, want 0", *clicks)
 		}
@@ -102,8 +103,8 @@ func TestDisabledButtonSwallowsInput(t *testing.T) {
 		b.SetEnabled(false)
 		b.SetEnabled(true)
 		r.Move(p)
-		r.Press(BTNLeft, p, 0, NoInputTime)
-		r.Release(BTNLeft, p, NoInputTime)
+		r.Press(evdev.BTNLeft, p, 0, NoInputTime)
+		r.Release(evdev.BTNLeft, p, NoInputTime)
 		if *clicks != 1 {
 			t.Errorf("clicks = %d, want 1 after re-enable", *clicks)
 		}
@@ -200,8 +201,8 @@ func TestBoxDisablePropagatesToSubtree(t *testing.T) {
 	t.Run("input and traversal honor the inherited state", func(t *testing.T) {
 		p := Point{X: btn.Bounds().X + 4, Y: btn.Bounds().Y + 4}
 		r.Move(p)
-		r.Press(BTNLeft, p, 0, NoInputTime)
-		r.Release(BTNLeft, p, NoInputTime)
+		r.Press(evdev.BTNLeft, p, 0, NoInputTime)
+		r.Release(evdev.BTNLeft, p, NoInputTime)
 		if r.Hovered() != nil {
 			t.Errorf("hover = %v, want nil over a disabled subtree", r.Hovered())
 		}

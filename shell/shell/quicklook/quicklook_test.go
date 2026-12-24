@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/thumbnail"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -371,13 +372,13 @@ func TestTheTitleStripDragsTheWindow(t *testing.T) {
 	if len(strip) != 1 || len(open) != 1 {
 		t.Fatalf("the window has %d title strips and %d buttons", len(strip), len(open))
 	}
-	w.cfg.OnPress(0x110, strip[0])
-	w.cfg.OnPress(0x110, name)
+	w.cfg.OnPress(evdev.BTNLeft, strip[0])
+	w.cfg.OnPress(evdev.BTNLeft, name)
 	if w.moves != 2 {
 		t.Errorf("presses on the strip and the name began %d moves, want 2", w.moves)
 	}
-	w.cfg.OnPress(0x110, open[0])
-	w.cfg.OnPress(0x110, h.q.view.Root())
+	w.cfg.OnPress(evdev.BTNLeft, open[0])
+	w.cfg.OnPress(evdev.BTNLeft, h.q.view.Root())
 	if w.moves != 2 {
 		t.Errorf("presses on the Open button and the content began moves, %d in all", w.moves)
 	}

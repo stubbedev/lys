@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/ui/widget"
@@ -99,14 +100,14 @@ func TestLysWMWorkspacesClicksDispatch(t *testing.T) {
 	m := newTestLysWM(t, cfg, "DP-1")
 	first := m.strip.Segments().Segment(0)
 	router, p := treetest.Pointer(m.strip.Segments(), first, 500, 40)
-	router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-	router.Release(widget.BTNLeft, p, widget.NoInputTime)
+	router.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+	router.Release(evdev.BTNLeft, p, widget.NoInputTime)
 	f.ExpectDispatch(t, "workspace 1")
 	router.Axis(0, 1, 0)
 	f.ExpectDispatch(t, "workspace e+1")
 	router.Axis(0, -1, 0)
 	f.ExpectDispatch(t, "workspace e-1")
-	router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
+	router.Press(evdev.BTNMiddle, p, 0, widget.NoInputTime)
 	f.ExpectNoDispatch(t)
 	if err := (lysWMBackend{}).focusLast(context.Background()); !errors.Is(err, errNoPreviousWorkspace) {
 		t.Errorf("focus:last = %v, want the missing-action error", err)

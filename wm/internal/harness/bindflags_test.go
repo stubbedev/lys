@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend"
@@ -16,14 +17,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	chgs "github.com/stubbedev/lys/wm/internal/protocol/client/hyprlandglobalshortcuts"
 	"github.com/stubbedev/lys/wm/internal/testclient"
-)
-
-const (
-	key1 = 2
-	keyS = 31
-	keyD = 32
-	keyF = 33
-	keyB = 48
 )
 
 type shortcutRig struct {
@@ -91,28 +84,28 @@ func TestALoneSuperTapFiresAndChordsDuringTheHoldDoNot(t *testing.T) {
 		bindSpec{chord: "SUPER", action: "global t:launcher", description: "Open the launcher"},
 		bindSpec{chord: "SUPER + 1", action: "workspace 2"},
 	)
-	r.key(ms(1000), keySuper, true)
-	r.key(ms(1100), keySuper, false)
+	r.key(ms(1000), evdev.KeyLeftMeta, true)
+	r.key(ms(1100), evdev.KeyLeftMeta, false)
 	r.fired("launcher", 1)
 
-	r.key(ms(2000), keySuper, true)
-	r.key(ms(2050), key1, true)
-	r.key(ms(2100), key1, false)
-	r.key(ms(2200), keySuper, false)
+	r.key(ms(2000), evdev.KeyLeftMeta, true)
+	r.key(ms(2050), evdev.Key1, true)
+	r.key(ms(2100), evdev.Key1, false)
+	r.key(ms(2200), evdev.KeyLeftMeta, false)
 	r.h.Eventually("SUPER + 1 to switch to workspace 2", func(_ *headless.Backend, comp *compositor.Compositor) bool {
 		ws, _ := comp.WM().ActiveOn(comp.WM().FocusedOutput())
 		return ws == 2
 	})
 	r.fired("launcher", 1)
 
-	r.key(ms(3000), keySuper, true)
-	r.button(ms(3050), btnLeft, true)
-	r.button(ms(3100), btnLeft, false)
-	r.key(ms(3200), keySuper, false)
+	r.key(ms(3000), evdev.KeyLeftMeta, true)
+	r.button(ms(3050), evdev.BTNLeft, true)
+	r.button(ms(3100), evdev.BTNLeft, false)
+	r.key(ms(3200), evdev.KeyLeftMeta, false)
 	r.fired("launcher", 1)
 
-	r.key(ms(4000), keySuper, true)
-	r.key(ms(4100), keySuper, false)
+	r.key(ms(4000), evdev.KeyLeftMeta, true)
+	r.key(ms(4100), evdev.KeyLeftMeta, false)
 	r.fired("launcher", 2)
 }
 
@@ -128,21 +121,21 @@ func TestReleaseLongPressAndCooldownJudgeEventTimes(t *testing.T) {
 	r.key(ms(1010), 30, false)
 	r.fired("release", 1)
 	r.key(ms(1100), 30, true)
-	r.key(ms(1110), keyB, true)
-	r.key(ms(1120), keyB, false)
+	r.key(ms(1110), evdev.KeyB, true)
+	r.key(ms(1120), evdev.KeyB, false)
 	r.key(ms(1130), 30, false)
 	r.fired("release", 1)
 
-	r.key(ms(10000), keyS, true)
-	r.key(ms(10499), keyS, false)
+	r.key(ms(10000), evdev.KeyS, true)
+	r.key(ms(10499), evdev.KeyS, false)
 	r.fired("long", 0)
-	r.key(ms(11000), keyS, true)
-	r.key(ms(11500), keyS, false)
+	r.key(ms(11000), evdev.KeyS, true)
+	r.key(ms(11500), evdev.KeyS, false)
 	r.fired("long", 1)
 
 	for _, at := range []int{20000, 20100, 20299, 20300, 20650} {
-		r.key(ms(at), keyD, true)
-		r.key(ms(at+5), keyD, false)
+		r.key(ms(at), evdev.KeyD, true)
+		r.key(ms(at+5), evdev.KeyD, false)
 	}
 	r.fired("cool", 3)
 }
@@ -169,7 +162,7 @@ func TestAPassBindLetsTheClientHaveTheKey(t *testing.T) {
 	}
 	r.c.Sync()
 	r.inject(func(b *headless.Backend, _ *headless.Output) error {
-		return errors.Join(b.Keyboard().Key(30, true), b.Keyboard().Key(30, false), b.Keyboard().Key(keyF, true), b.Keyboard().Key(keyF, false))
+		return errors.Join(b.Keyboard().Key(evdev.KeyA, true), b.Keyboard().Key(evdev.KeyA, false), b.Keyboard().Key(evdev.KeyF, true), b.Keyboard().Key(evdev.KeyF, false))
 	})
 	r.expect("key 33 1", "key 33 0")
 	r.c.DispatchUntil("both shortcuts", func() bool { return len(pass.events) == 2 && len(eat.events) == 2 })
@@ -235,8 +228,8 @@ func TestReleasingTheModifiersOfAHeldChordIsReported(t *testing.T) {
 	t.Parallel()
 	r := startShortcuts(t, nil)
 	released := 0
-	r.key(ms(1000), keySuper, true)
-	r.key(ms(1010), keyShift, true)
+	r.key(ms(1000), evdev.KeyLeftMeta, true)
+	r.key(ms(1010), evdev.KeyLeftShift, true)
 	r.h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 		mods := comp.Seat().DepressedModifiers()
 		comp.OnModifiersReleased(mods, func() error {
@@ -245,13 +238,13 @@ func TestReleasingTheModifiersOfAHeldChordIsReported(t *testing.T) {
 		})
 		return nil
 	})
-	r.key(ms(1020), key1, true)
-	r.key(ms(1030), key1, false)
+	r.key(ms(1020), evdev.Key1, true)
+	r.key(ms(1030), evdev.Key1, false)
 	if released != 0 {
 		t.Fatal("releasing a key that is no modifier reported the modifiers released")
 	}
-	r.key(ms(1040), keyShift, false)
-	r.key(ms(1050), keySuper, false)
+	r.key(ms(1040), evdev.KeyLeftShift, false)
+	r.key(ms(1050), evdev.KeyLeftMeta, false)
 	if released != 1 {
 		t.Fatalf("releasing the modifiers reported %d times, want once", released)
 	}

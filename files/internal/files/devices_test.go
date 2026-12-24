@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs/mtpfstest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
@@ -179,7 +180,7 @@ func (hs *harness) pressLocation(t *testing.T, name string) {
 		p := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 		r := &widget.Router{Root: root}
 		r.Move(p)
-		r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-		r.Release(widget.BTNLeft, p, widget.NoInputTime)
+		r.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+		r.Release(evdev.BTNLeft, p, widget.NoInputTime)
 	})
 }

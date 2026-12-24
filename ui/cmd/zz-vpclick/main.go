@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/ui/internal/headlesstest"
 )
@@ -71,7 +72,7 @@ func parse(args []string) (func(*headlesstest.VirtualInput) error, error) {
 		}
 		return func(in *headlesstest.VirtualInput) error {
 			for range clicks {
-				if err := in.ClickAt(x, y, headlesstest.BTNLeft); err != nil {
+				if err := in.ClickAt(x, y, evdev.BTNLeft); err != nil {
 					return err
 				}
 			}

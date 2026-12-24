@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -185,7 +186,7 @@ func TestTheMinimizedWindowsModuleOnLysWM(t *testing.T) {
 		r := &widget.Router{Root: m.root}
 		p := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 		r.Move(p)
-		r.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
+		r.Press(evdev.BTNMiddle, p, 0, widget.NoInputTime)
 	})
 	waitProbeExit(t, wm, probe, probeID)
 	if sent := onLiveLoop(shell, func() int { return rects }); sent > 8 {

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
@@ -42,7 +43,7 @@ func TestNextWake(t *testing.T) {
 	t.Run("a held key wakes at its repeat deadline", func(t *testing.T) {
 		rep := newTestRepeater(unadvertisedRepeat, answeredAtOnce)
 		before := time.Now()
-		rep.press(30, 0)
+		rep.press(evdev.KeyA, 0)
 		after := time.Now()
 		wake, ok := nextWake(repNext(rep), animNext(clock), never, never, now)
 		if !ok {
@@ -55,7 +56,7 @@ func TestNextWake(t *testing.T) {
 
 	t.Run("a released key stops waking", func(t *testing.T) {
 		rep := newTestRepeater(unadvertisedRepeat, answeredAtOnce)
-		rep.press(30, 0)
+		rep.press(evdev.KeyA, 0)
 		rep.release(30)
 		if _, ok := nextWake(repNext(rep), animNext(clock), never, never, now); ok {
 			t.Errorf("released key still scheduled wakeups")
@@ -78,7 +79,7 @@ func TestNextWake(t *testing.T) {
 		clock := anim.NewClock(time.Now)
 		anim.Start(clock, 20*time.Millisecond, func(float64) {})
 		rep := newTestRepeater(unadvertisedRepeat, answeredAtOnce)
-		rep.press(30, 0)
+		rep.press(evdev.KeyA, 0)
 		wake, ok := nextWake(repNext(rep), animNext(clock), never, never, now)
 		if !ok {
 			t.Fatal("no wakeup scheduled")
@@ -127,7 +128,7 @@ func TestIdleLoopDoesNotWake(t *testing.T) {
 // compositor's rate afterwards.
 func TestKeyRepeatLatency(t *testing.T) {
 	rep := newTestRepeater(advertisedRepeat(10, 100), answeredAtOnce)
-	rep.press(30, 0)
+	rep.press(evdev.KeyA, 0)
 
 	presses := 0
 	deadline := time.Now().Add(250 * time.Millisecond)

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
@@ -24,8 +25,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/wm"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
-
-const keyUp = 103
 
 var (
 	overviewMode = backend.Mode{Size: image.Pt(800, 500), RefreshMHz: 60000, Preferred: true}
@@ -92,7 +91,7 @@ func (h *Harness) moveAt(p image.Point, size image.Point) {
 
 func (h *Harness) clickAt(p image.Point) {
 	h.t.Helper()
-	h.click(0, float64(p.X), float64(p.Y), btnLeft)
+	h.click(0, float64(p.X), float64(p.Y), evdev.BTNLeft)
 }
 
 func (h *Harness) overviewOpen() bool {
@@ -208,8 +207,8 @@ func TestTheOverviewTakesInputAndGivesItBack(t *testing.T) {
 	r.expect("kb_enter win", "enter win 400,250", "frame")
 	r.h.dispatch("overview show")
 	r.expect("leave win", "frame", "kb_leave win")
-	r.inject(func(b *headless.Backend, _ *headless.Output) error { return b.Keyboard().Key(keyA, true) })
-	r.inject(func(b *headless.Backend, _ *headless.Output) error { return b.Keyboard().Key(keyA, false) })
+	r.inject(func(b *headless.Backend, _ *headless.Output) error { return b.Keyboard().Key(evdev.KeyA, true) })
+	r.inject(func(b *headless.Backend, _ *headless.Output) error { return b.Keyboard().Key(evdev.KeyA, false) })
 	r.inject(func(b *headless.Backend, o *headless.Output) error {
 		return errors.Join(b.Pointer().MoveTo(o, 0.5, 0.5), b.Pointer().Frame())
 	})
@@ -218,9 +217,9 @@ func TestTheOverviewTakesInputAndGivesItBack(t *testing.T) {
 	if len(r.in.Log) != r.seen {
 		t.Fatalf("a client heard the overview's input: %q", r.in.Log[r.seen:])
 	}
-	r.h.tap(keyEsc)
+	r.h.tap(evdev.KeyEsc)
 	h.expectOverview(true)
-	r.h.tap(keyEsc)
+	r.h.tap(evdev.KeyEsc)
 	h.expectOverview(false)
 	r.expect("kb_enter win", "enter win 400,250", "frame")
 }
@@ -230,11 +229,11 @@ func TestAKeyHeldAcrossTheOverviewIsReleasedForTheClient(t *testing.T) {
 	h := Start(t, overviewMode)
 	r := inputOn(t, h)
 	r.expect("kb_enter win", "enter win 400,250", "frame")
-	r.inject(func(b *headless.Backend, _ *headless.Output) error { return b.Keyboard().Key(keyA, true) })
+	r.inject(func(b *headless.Backend, _ *headless.Output) error { return b.Keyboard().Key(evdev.KeyA, true) })
 	r.expect("key 30 1")
 	r.h.dispatch("overview show")
 	r.expect("leave win", "frame", "kb_leave win")
-	r.inject(func(b *headless.Backend, _ *headless.Output) error { return b.Keyboard().Key(keyA, false) })
+	r.inject(func(b *headless.Backend, _ *headless.Output) error { return b.Keyboard().Key(evdev.KeyA, false) })
 	r.h.dispatch("overview hide")
 	r.expect("kb_enter win", "enter win 400,250", "frame")
 	r.c.Sync()
@@ -279,8 +278,8 @@ func TestArrowsAndEnterPickAWindow(t *testing.T) {
 	h := Start(t, overviewMode)
 	colouredPair(t, h)
 	h.dispatch("overview show")
-	h.tap(keyLeft)
-	h.tap(keyEnter)
+	h.tap(evdev.KeyLeft)
+	h.tap(evdev.KeyEnter)
 	h.expectOverview(false)
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
 		if id, ok := c.WM().Focused(); !ok || id != 1 {
@@ -305,16 +304,16 @@ func TestTabWalksTheWindowsAndWraps(t *testing.T) {
 	h := Start(t, overviewMode)
 	colouredPair(t, h)
 	h.dispatch("overview show")
-	h.tap(keyTab)
-	h.tap(keyEnter)
+	h.tap(evdev.KeyTab)
+	h.tap(evdev.KeyEnter)
 	h.expectOverview(false)
 	focusedAfter(t, h, 1)
 
 	h.dispatch("overview show")
-	h.key(keyShift, true)
-	h.tap(keyTab)
-	h.key(keyShift, false)
-	h.tap(keyEnter)
+	h.key(evdev.KeyLeftShift, true)
+	h.tap(evdev.KeyTab)
+	h.key(evdev.KeyLeftShift, false)
+	h.tap(evdev.KeyEnter)
 	h.expectOverview(false)
 	focusedAfter(t, h, 2)
 }
@@ -324,7 +323,7 @@ func TestAltNumberKeysShowAWorkspaceAndTheShownOneCloses(t *testing.T) {
 	h := Start(t, overviewMode)
 	colouredPair(t, h)
 	h.dispatch("overview show")
-	h.withAlt(key3)
+	h.withAlt(evdev.Key3)
 	h.expectOverview(true)
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
 		if got := c.Snapshot().Outputs[0].Workspace; got != 3 {
@@ -332,7 +331,7 @@ func TestAltNumberKeysShowAWorkspaceAndTheShownOneCloses(t *testing.T) {
 		}
 		return nil
 	})
-	h.withAlt(key3)
+	h.withAlt(evdev.Key3)
 	h.expectOverview(false)
 }
 
@@ -341,7 +340,7 @@ func TestDeleteAsksTheRingedWindowToClose(t *testing.T) {
 	h := Start(t, overviewMode)
 	c, red, blue := colouredPair(t, h)
 	h.dispatch("overview show")
-	h.tap(keyDelete)
+	h.tap(evdev.KeyDelete)
 	c.DispatchUntil("the focused window asked to close", func() bool { return blue.Closed })
 	if red.Closed {
 		t.Error("the other window was asked to close too")
@@ -362,15 +361,15 @@ func TestShiftArrowsMoveTheRingedWindowAWorkspace(t *testing.T) {
 		})
 		return got
 	}
-	h.key(keyShift, true)
-	h.tap(keyLeft)
-	h.key(keyShift, false)
+	h.key(evdev.KeyLeftShift, true)
+	h.tap(evdev.KeyLeft)
+	h.key(evdev.KeyLeftShift, false)
 	if got := workspaceOf(2); got != 1 {
 		t.Fatalf("left of workspace 1 moved the window to %d", got)
 	}
-	h.key(keyShift, true)
-	h.tap(keyRight)
-	h.key(keyShift, false)
+	h.key(evdev.KeyLeftShift, true)
+	h.tap(evdev.KeyRight)
+	h.key(evdev.KeyLeftShift, false)
 	h.expectOverview(true)
 	if got := workspaceOf(2); got != 2 {
 		t.Fatalf("right moved the ringed window to %d, want 2", got)
@@ -385,9 +384,9 @@ func TestModifiedAndOtherKeysDoNothingInTheOverview(t *testing.T) {
 	h := Start(t, overviewMode)
 	c, red, blue := colouredPair(t, h)
 	h.dispatch("overview show")
-	h.key(keyCtrl, true)
-	h.tap(keyQ, keyDelete, key3)
-	h.key(keyCtrl, false)
+	h.key(evdev.KeyLeftCtrl, true)
+	h.tap(evdev.KeyQ, evdev.KeyDelete, evdev.Key3)
+	h.key(evdev.KeyLeftCtrl, false)
 	if err := c.Display.Roundtrip(); err != nil {
 		t.Fatal(err)
 	}
@@ -408,8 +407,8 @@ func TestArrowsReachTheStrip(t *testing.T) {
 	h := Start(t, overviewMode)
 	colouredPair(t, h)
 	h.dispatch("overview show")
-	h.tap(keyUp)
-	h.tap(keyEnter)
+	h.tap(evdev.KeyUp)
+	h.tap(evdev.KeyEnter)
 	h.expectOverview(true)
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
 		if got := c.Snapshot().Outputs[0].Workspace; got != 2 {
@@ -490,12 +489,12 @@ func dragBetween(h *Harness, from, to image.Point) {
 	size := overviewMode.Size
 	h.moveAt(from, size)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(b.Pointer().Button(btnLeft, true), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNLeft, true), b.Pointer().Frame())
 	})
 	h.moveAt(from.Add(image.Pt(20, 20)), size)
 	h.moveAt(to, size)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(b.Pointer().Button(btnLeft, false), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNLeft, false), b.Pointer().Frame())
 	})
 }
 
@@ -641,7 +640,7 @@ func TestLockWinsOverTheOverview(t *testing.T) {
 	h.expectOverview(false)
 	l.cover(overviewMode.Size, 0xff, 0, 0)
 	l.c.DispatchUntil("the keyboard on the lock surface", func() bool { return slices.Contains(l.in.Log, "kb_enter lock") })
-	r.h.tap(keyEsc)
+	r.h.tap(evdev.KeyEsc)
 	l.c.DispatchUntil("Esc at the lock", func() bool { return slices.Contains(l.in.Log, "key 1 1") })
 	if err := errors.Join(l.lock.UnlockAndDestroy(), l.c.Display.Flush()); err != nil {
 		t.Fatal(err)
@@ -881,7 +880,7 @@ func TestAnOverlayStaysOnTopAndTakesItsOwnInput(t *testing.T) {
 	note.AwaitMapped("the overlay to map")
 	h.Eventually("the overlay above the overview", showing(50, 50, greenPix))
 	oc.DispatchUntil("the keyboard on the overlay", func() bool { return slices.Contains(in.Log, "kb_enter note") })
-	h.tap(keyEsc)
+	h.tap(evdev.KeyEsc)
 	oc.DispatchUntil("Esc at the overlay", func() bool { return slices.Contains(in.Log, "key 1 1") })
 	h.expectOverview(true)
 }
@@ -917,12 +916,12 @@ func TestAFloatingWindowAndAMoveToAnotherOutput(t *testing.T) {
 	from := centre(a.windows[2])
 	h.moveAt(from, overviewMode.Size)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(b.Pointer().Button(btnLeft, true), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNLeft, true), b.Pointer().Frame())
 	})
 	h.moveAt(from.Add(image.Pt(20, 20)), overviewMode.Size)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		o := b.Outputs()[1]
-		return errors.Join(b.Pointer().MoveTo(o, 0.5, 0.6), b.Pointer().Frame(), b.Pointer().Button(btnLeft, false), b.Pointer().Frame())
+		return errors.Join(b.Pointer().MoveTo(o, 0.5, 0.6), b.Pointer().Frame(), b.Pointer().Button(evdev.BTNLeft, false), b.Pointer().Frame())
 	})
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
 		ws, _ := c.WM().WorkspaceOf(2)
@@ -1123,15 +1122,15 @@ func TestAHeldArrowRepeats(t *testing.T) {
 		}
 	}
 	h.Freeze()
-	h.key(keyLeft, true)
-	h.key(keyUp, true)
+	h.key(evdev.KeyLeft, true)
+	h.key(evdev.KeyUp, true)
 	h.Advance(150 * time.Millisecond)
-	h.key(keyUp, false)
-	h.key(keyLeft, false)
-	h.key(keyLeft, true)
+	h.key(evdev.KeyUp, false)
+	h.key(evdev.KeyLeft, false)
+	h.key(evdev.KeyLeft, true)
 	h.Advance(150 * time.Millisecond)
-	h.key(keyLeft, false)
-	h.tap(keyEnter)
+	h.key(evdev.KeyLeft, false)
+	h.tap(evdev.KeyEnter)
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 		focused, _ = comp.WM().Focused()
 		return nil
@@ -1161,7 +1160,7 @@ func TestDraggingAWindowShowsAGrabbingCursor(t *testing.T) {
 		t.Fatalf("hovering shows %q", got)
 	}
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(b.Pointer().Button(btnLeft, true), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNLeft, true), b.Pointer().Frame())
 	})
 	h.moveAt(from.Add(image.Pt(30, 30)), overviewMode.Size)
 	if got := shape(); got != "grabbing" {
@@ -1169,7 +1168,7 @@ func TestDraggingAWindowShowsAGrabbingCursor(t *testing.T) {
 	}
 	h.Rendered(0)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(b.Pointer().Button(btnLeft, false), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNLeft, false), b.Pointer().Frame())
 	})
 	if got := shape(); got != "default" {
 		t.Fatalf("after the drop the cursor is %q", got)
@@ -1282,8 +1281,8 @@ func TestAVirtualKeyboardDrivesTheOverview(t *testing.T) {
 	typist := testclient.Connect(t, h.Socket())
 	kb := virtualKeyboardWith(t, typist, testenv.Keymap(t).Text())
 	h.dispatch("overview show")
-	virtualTap(t, typist, kb, keyLeft)
-	virtualTap(t, typist, kb, keyEnter)
+	virtualTap(t, typist, kb, evdev.KeyLeft)
+	virtualTap(t, typist, kb, evdev.KeyEnter)
 	typist.Sync()
 	h.expectOverview(false)
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
@@ -1293,11 +1292,11 @@ func TestAVirtualKeyboardDrivesTheOverview(t *testing.T) {
 		return nil
 	})
 	h.dispatch("overview show")
-	virtualTap(t, typist, kb, keyEsc)
+	virtualTap(t, typist, kb, evdev.KeyEsc)
 	typist.Sync()
 	h.expectOverview(false)
 	h.dispatch("overview show")
-	virtualTap(t, typist, kb, keyA)
+	virtualTap(t, typist, kb, evdev.KeyA)
 	typist.Sync()
 	h.expectOverview(true)
 }
@@ -1604,7 +1603,7 @@ func TestAWindowWhoseBufferIsGoneKeepsItsTileEvenDragged(t *testing.T) {
 		to := from.Add(image.Pt(slot.Dx()/2+60, 0))
 		h.moveAt(from, overviewMode.Size)
 		h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-			return errors.Join(b.Pointer().Button(btnLeft, true), b.Pointer().Frame())
+			return errors.Join(b.Pointer().Button(evdev.BTNLeft, true), b.Pointer().Frame())
 		})
 		h.moveAt(to, overviewMode.Size)
 		h.Rendered(0)
@@ -1634,7 +1633,7 @@ func TestADraggedWindowKeepsItsPopup(t *testing.T) {
 	by := image.Pt(-90, 40)
 	h.moveAt(grab, overviewMode.Size)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(b.Pointer().Button(btnLeft, true), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNLeft, true), b.Pointer().Frame())
 	})
 	h.moveAt(grab.Add(by), overviewMode.Size)
 	h.Rendered(0)
@@ -2072,11 +2071,9 @@ func focusedIs(title string) func(*headless.Backend, *compositor.Compositor) boo
 	}
 }
 
-const keyLeftAlt = 56
-
 func (h *Harness) withAlt(keys ...uint32) {
 	h.t.Helper()
-	h.key(keyLeftAlt, true)
+	h.key(evdev.KeyLeftAlt, true)
 	h.tap(keys...)
-	h.key(keyLeftAlt, false)
+	h.key(evdev.KeyLeftAlt, false)
 }

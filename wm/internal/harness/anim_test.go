@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -140,18 +141,18 @@ func testADraggedWindowFollowsThePointerWithoutAnimating(t *testing.T, start gpu
 	h.Eventually("the floating window in the middle", showing(45, 30, blueColor))
 	settle(t, h)
 	h.Hold()
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		o, p := b.Outputs()[0], b.Pointer()
-		return errors.Join(p.MoveTo(o, 0.5, 0.5), p.Frame(), p.Button(btnLeft, true), p.Frame(), p.MoveTo(o, 100.0/160, 0.6), p.Frame())
+		return errors.Join(p.MoveTo(o, 0.5, 0.5), p.Frame(), p.Button(evdev.BTNLeft, true), p.Frame(), p.MoveTo(o, 100.0/160, 0.6), p.Frame())
 	})
 	h.Advance(2 * small.Interval())
 	h.Eventually("the window under the pointer two refreshes into a one-second move animation", showing(135, 80, blueColor))
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		p := b.Pointer()
-		return errors.Join(p.Button(btnLeft, false), p.Frame())
+		return errors.Join(p.Button(evdev.BTNLeft, false), p.Frame())
 	})
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 }
 
 func TestWindowsPopInAndOutWhileTheyFade(t *testing.T) {
@@ -640,10 +641,10 @@ func testASpringDraggedWindowTrailsThePointer(t *testing.T, start gpuStarter) {
 	h.Eventually("the floating window in the middle", showing(45, 30, blueColor))
 	settle(t, h)
 	h.Hold()
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		o, p := b.Pointer(), b.Outputs()[0]
-		return errors.Join(o.MoveTo(p, 0.5, 0.5), o.Frame(), o.Button(btnLeft, true), o.Frame(), o.MoveTo(p, 100.0/160, 0.6), o.Frame())
+		return errors.Join(o.MoveTo(p, 0.5, 0.5), o.Frame(), o.Button(evdev.BTNLeft, true), o.Frame(), o.MoveTo(p, 100.0/160, 0.6), o.Frame())
 	})
 	h.Rendered(0)
 	h.Eventually("the window moved but drawn near where the drag began on the next frame", func(b *headless.Backend, comp *compositor.Compositor) bool {
@@ -658,9 +659,9 @@ func testASpringDraggedWindowTrailsThePointer(t *testing.T, start gpuStarter) {
 	h.Eventually("the window caught up with the pointer", showing(135, 80, blueColor))
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		p := b.Pointer()
-		return errors.Join(p.Button(btnLeft, false), p.Frame())
+		return errors.Join(p.Button(evdev.BTNLeft, false), p.Frame())
 	})
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 }
 
 func TestAMorphingMoveStretchesTheWindowsContentAheadOfIt(t *testing.T) {
@@ -721,10 +722,10 @@ func testAnElasticDragBendsTheWindowAndItSettlesFlat(t *testing.T, start gpuStar
 	h.Eventually("the floating window in the middle", showing(45, 30, blueColor))
 	settle(t, h)
 	h.Hold()
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		o, p := b.Pointer(), b.Outputs()[0]
-		return errors.Join(o.MoveTo(p, 45.0/160, 30.0/100), o.Frame(), o.Button(btnLeft, true), o.Frame(), o.MoveTo(p, 75.0/160, 30.0/100), o.Frame())
+		return errors.Join(o.MoveTo(p, 45.0/160, 30.0/100), o.Frame(), o.Button(evdev.BTNLeft, true), o.Frame(), o.MoveTo(p, 75.0/160, 30.0/100), o.Frame())
 	})
 	h.Advance(2 * small.Interval())
 	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
@@ -733,9 +734,9 @@ func testAnElasticDragBendsTheWindowAndItSettlesFlat(t *testing.T, start gpuStar
 	})
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		p := b.Pointer()
-		return errors.Join(p.Button(btnLeft, false), p.Frame())
+		return errors.Join(p.Button(evdev.BTNLeft, false), p.Frame())
 	})
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 	h.Advance(d + small.Interval())
 	h.Eventually("the window flat at its new place", func(b *headless.Backend, comp *compositor.Compositor) bool {
 		return showing(146, 72, blueColor)(b, comp) && showing(71, 26, blueColor)(b, comp)

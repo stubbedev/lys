@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 
+	lxkb "github.com/stubbedev/lys/lib/xkb"
 	sle "github.com/stubbedev/lys/wm/internal/protocol/server/lysescape"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/server"
@@ -146,7 +147,7 @@ func (v *virtualKeyboard) takeEscape(code uint32, pressed bool) (bool, error) {
 	}
 	if v.c.overviewHolds() && v.c.seat.Focus() == nil {
 		if sym, ok := v.c.seat.VirtualBareKeysym(v.kb, code); ok {
-			taken, err := v.c.overviewChord(overviewChord{overviewPlain, sym}, code)
+			taken, err := v.c.overviewChord(overviewChord{overviewPlain, lxkb.Keysym(sym)}, code)
 			if taken {
 				v.taken = append(v.taken, code)
 				return true, err

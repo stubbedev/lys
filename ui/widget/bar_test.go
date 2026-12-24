@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -230,7 +231,7 @@ func TestSegmentContentAndButtons(t *testing.T) {
 	var middle []int
 	for i := range segs.Count() {
 		segs.Segment(i).SetOnPointer(func(e PointerEvent) bool {
-			if e.Button != BTNMiddle {
+			if e.Button != evdev.BTNMiddle {
 				return false
 			}
 			middle = append(middle, i)
@@ -246,7 +247,7 @@ func TestSegmentContentAndButtons(t *testing.T) {
 	}
 	r := &Router{Root: row}
 	b := seg.Bounds()
-	r.Press(BTNMiddle, Point{X: b.X + b.W/2, Y: b.Y + b.H/2}, 0, NoInputTime)
+	r.Press(evdev.BTNMiddle, Point{X: b.X + b.W/2, Y: b.Y + b.H/2}, 0, NoInputTime)
 	if len(middle) != 1 || middle[0] != 1 || !segs.Segment(2).HasClass("special") || segs.Segment(3) != nil {
 		t.Errorf("middle presses %v", middle)
 	}

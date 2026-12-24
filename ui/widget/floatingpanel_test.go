@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -26,9 +27,9 @@ func newTestPanel(t *testing.T) (*FloatingPanel, *Button, *Router) {
 
 func drag(r *Router, from, to Point) {
 	r.Move(from)
-	r.Press(BTNLeft, from, 0, NoInputTime)
+	r.Press(evdev.BTNLeft, from, 0, NoInputTime)
 	r.Move(to)
-	r.Release(BTNLeft, to, NoInputTime)
+	r.Release(evdev.BTNLeft, to, NoInputTime)
 }
 
 // The panel centers until moved, its header drags it, and it stays
@@ -199,8 +200,8 @@ func pressOutsidePanel(t *testing.T) {
 	outside := 0
 	f.OnOutside = func() { outside++ }
 	r.Move(out)
-	r.Press(BTNLeft, out, 0, NoInputTime)
-	r.Release(BTNLeft, out, NoInputTime)
+	r.Press(evdev.BTNLeft, out, 0, NoInputTime)
+	r.Release(evdev.BTNLeft, out, NoInputTime)
 	if outside != 1 || len(f.InputRegion()) != 0 {
 		t.Errorf("outside clicks %d, region %v; want one and the whole surface", outside, f.InputRegion())
 	}

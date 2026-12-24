@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -156,8 +157,8 @@ func (s *surface) click(w widget.Boundser) {
 	s.t.Helper()
 	s.hover(w)
 	at := point(w)
-	s.r.Press(widget.BTNLeft, at, 0, widget.NoInputTime)
-	s.r.Release(widget.BTNLeft, at, widget.NoInputTime)
+	s.r.Press(evdev.BTNLeft, at, 0, widget.NoInputTime)
+	s.r.Release(evdev.BTNLeft, at, widget.NoInputTime)
 	s.layout()
 }
 
@@ -342,7 +343,7 @@ func TestASwipedCardLeavesTheOthersAlone(t *testing.T) {
 	s.hover(swiped.Summary)
 	from := point(swiped.Body)
 	s.r.Move(from)
-	s.r.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
+	s.r.Press(evdev.BTNLeft, from, 0, widget.NoInputTime)
 	at := from
 	for i := 1; i <= 6; i++ {
 		time.Sleep(20 * time.Millisecond)
@@ -354,7 +355,7 @@ func TestASwipedCardLeavesTheOthersAlone(t *testing.T) {
 		t.Fatal("the card did not follow the drag")
 	}
 	dragged := s.paint()
-	s.r.Release(widget.BTNLeft, at, widget.NoInputTime)
+	s.r.Release(evdev.BTNLeft, at, widget.NoInputTime)
 	s.layout()
 	if swiped.swipe.Offset() != 0 {
 		t.Fatalf("a 42px swipe left the card at %v, want it back at rest", swiped.swipe.Offset())
@@ -388,14 +389,14 @@ func TestSwipeDismissesACard(t *testing.T) {
 		s.layout()
 		from := point(c.Body)
 		s.r.Move(from)
-		s.r.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
+		s.r.Press(evdev.BTNLeft, from, 0, widget.NoInputTime)
 		at := from
 		for i := 1; i <= 5; i++ {
 			time.Sleep(25 * time.Millisecond)
 			at = widget.Point{X: from.X + dx*i/5, Y: from.Y + dy*i/5}
 			s.r.Move(at)
 		}
-		s.r.Release(widget.BTNLeft, at, widget.NoInputTime)
+		s.r.Release(evdev.BTNLeft, at, widget.NoInputTime)
 		s.p.sync()
 		s.layout()
 	}
@@ -969,8 +970,8 @@ func click(c *card, w widget.Boundser) {
 	at := point(w)
 	r := &widget.Router{Root: c.Root}
 	r.Move(at)
-	r.Press(widget.BTNLeft, at, 0, widget.NoInputTime)
-	r.Release(widget.BTNLeft, at, widget.NoInputTime)
+	r.Press(evdev.BTNLeft, at, 0, widget.NoInputTime)
+	r.Release(evdev.BTNLeft, at, widget.NoInputTime)
 }
 
 // signals records the service's D-Bus emissions.

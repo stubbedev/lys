@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -16,15 +17,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/wm"
-)
-
-const (
-	keySuper  = 125
-	keyShift  = 42
-	keyQ      = 16
-	keyR      = 19
-	keyL      = 38
-	btnMiddle = 274
 )
 
 type bindSpec struct {
@@ -105,32 +97,32 @@ func TestKeybinds(t *testing.T) {
 	c.DispatchUntil("keyboard focus", func() bool { return slices.Contains(in.Log, "kb_enter win") })
 	start := len(in.Log)
 
-	h.key(keySuper, true)
-	h.key(keyEnter, true)
-	h.key(keyEnter, false)
+	h.key(evdev.KeyLeftMeta, true)
+	h.key(evdev.KeyEnter, true)
+	h.key(evdev.KeyEnter, false)
 	eventuallyLines(t, log, func(n int) bool { return n == 1 })
 
-	h.key(keyShift, true)
-	h.key(keyQ, true)
-	h.key(keyQ, false)
-	h.key(keyShift, false)
+	h.key(evdev.KeyLeftShift, true)
+	h.key(evdev.KeyQ, true)
+	h.key(evdev.KeyQ, false)
+	h.key(evdev.KeyLeftShift, false)
 	c.DispatchUntil("the window asked to close", func() bool { return w.Closed })
 
-	h.key(keyR, true)
-	h.key(keyR, false)
-	h.key(keySuper, false)
-	h.key(keyL, true)
+	h.key(evdev.KeyR, true)
+	h.key(evdev.KeyR, false)
+	h.key(evdev.KeyLeftMeta, false)
+	h.key(evdev.KeyL, true)
 	eventuallyLines(t, log, func(n int) bool { return n >= 4 })
-	h.key(keyL, false)
+	h.key(evdev.KeyL, false)
 	growsUntilMarker()
 	h.Advance(100 * time.Millisecond)
 	if n := growsUntilMarker(); n != 0 {
 		t.Fatalf("a repeating bind fired %d times after its key was released", n)
 	}
-	h.key(keyEnter, true)
-	h.key(keyEnter, false)
-	h.key(keyL, true)
-	h.key(keyL, false)
+	h.key(evdev.KeyEnter, true)
+	h.key(evdev.KeyEnter, false)
+	h.key(evdev.KeyL, true)
+	h.key(evdev.KeyL, false)
 	c.DispatchUntil("the keys after leaving the submap", func() bool { return slices.Contains(in.Log, "key 38 0") })
 	for _, e := range in.Log[start:] {
 		if e == "key 28 1" || e == "key 16 1" || e == "key 19 1" {
@@ -141,16 +133,16 @@ func TestKeybinds(t *testing.T) {
 		t.Fatalf("the modifier never reached the client: %v", in.Log[start:])
 	}
 
-	h.key(keySuper, true)
+	h.key(evdev.KeyLeftMeta, true)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
-		return errors.Join(b.Pointer().Button(btnMiddle, true), b.Pointer().Frame(), b.Pointer().Button(btnMiddle, false), b.Pointer().Frame())
+		return errors.Join(b.Pointer().Button(evdev.BTNMiddle, true), b.Pointer().Frame(), b.Pointer().Button(evdev.BTNMiddle, false), b.Pointer().Frame())
 	})
 	h.Eventually("workspace 2 from the mouse bind", showingWorkspace(2))
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		return errors.Join(b.Pointer().Axis(backend.Vertical, backend.Wheel, 15, 120), b.Pointer().Frame())
 	})
 	h.Eventually("workspace 1 from the scroll bind", showingWorkspace(1))
-	h.key(keySuper, false)
+	h.key(evdev.KeyLeftMeta, false)
 }
 
 func showingWorkspace(id wm.WorkspaceID) func(*headless.Backend, *compositor.Compositor) bool {
@@ -178,8 +170,8 @@ func TestDragsNeedAMouseBind(t *testing.T) {
 		return errors.Join(p.MoveTo(b.Outputs()[0], 0.5, 0.5), p.Frame())
 	})
 	c.DispatchUntil("pointer focus", func() bool { return slices.Contains(in.Log, "enter win 80,50") })
-	h.chord(keySuper, keyQ)
-	h.chord(keySuper, keyR)
+	h.chord(evdev.KeyLeftMeta, evdev.KeyQ)
+	h.chord(evdev.KeyLeftMeta, evdev.KeyR)
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
 		if c.Seat().PointerFocus() == nil {
 			return errors.New("a key bind drag took pointer focus away")
@@ -209,9 +201,8 @@ func TestCtrlAltFunctionKeysSwitchVTs(t *testing.T) {
 	w := c.Window("win", quadrants)
 	in.Name(w.Surface, "win")
 	c.DispatchUntil("keyboard focus", func() bool { return slices.Contains(in.Log, "kb_enter win") })
-	const keyLeftCtrl, keyLeftAlt, keyF3 = 29, 56, 61
-	h.chord(keyLeftCtrl, keyLeftAlt, keyF3)
-	h.tap(keyF3)
+	h.chord(evdev.KeyLeftCtrl, evdev.KeyLeftAlt, evdev.KeyF3)
+	h.tap(evdev.KeyF3)
 	h.Do(func(*headless.Backend, *compositor.Compositor) error {
 		if !slices.Equal(switched, []uint32{3}) {
 			t.Errorf("switched to %v, want VT 3 once", switched)
@@ -243,8 +234,7 @@ func TestVTSwitchingSurvivesConfigReloads(t *testing.T) {
 	for range 2 {
 		h.dispatch("reload")
 	}
-	const keyLeftCtrl, keyLeftAlt, keyF2 = 29, 56, 60
-	h.chord(keyLeftCtrl, keyLeftAlt, keyF2)
+	h.chord(evdev.KeyLeftCtrl, evdev.KeyLeftAlt, evdev.KeyF2)
 	h.Do(func(*headless.Backend, *compositor.Compositor) error {
 		if !slices.Equal(switched, []uint32{2}) {
 			t.Errorf("after two reloads Ctrl+Alt+F2 switched to %v, want VT 2", switched)

@@ -26,13 +26,11 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 )
-
-// btnLeft is the linux-evdev code wl_pointer uses for the primary button.
-const btnLeft = 0x110
 
 type vpManager struct{ wl.BaseProxy }
 
@@ -194,7 +192,7 @@ func main() {
 		if len(rest) < 2 {
 			die("click needs X Y")
 		}
-		code := int32(btnLeft)
+		code := int32(evdev.BTNLeft)
 		if len(rest) == 3 {
 			code = atoi(rest[2])
 		}

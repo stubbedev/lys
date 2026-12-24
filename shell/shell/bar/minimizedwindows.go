@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/dockview"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -108,9 +109,9 @@ func (m *minimizedWindowsModule) newEntry(w taskWindow) *dockview.TaskButton {
 	e.OnClick = w.Activate
 	e.SetOnPointer(func(ev widget.PointerEvent) bool {
 		switch ev.Button {
-		case widget.BTNMiddle:
+		case evdev.BTNMiddle:
 			w.Close()
-		case widget.BTNRight:
+		case evdev.BTNRight:
 			openTaskMenu(m.ctx, m.host, e, []widget.MenuItem{
 				menuItem(i18n.T("bar-task-restore"), w.Activate),
 				menuItem(i18n.T("bar-task-close"), w.Close),

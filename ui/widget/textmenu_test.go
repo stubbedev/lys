@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/evdev"
 )
 
 type clipboardHost struct {
@@ -217,12 +219,12 @@ func TestTextMenuOpensOnRightClickAndMenuKey(t *testing.T) {
 			r := hostMenuEditor(t, e, host)
 			b := e.Bounds()
 			at := Point{X: b.X + 4, Y: b.Y + 4}
-			r.Press(BTNLeft, at, 0, NoInputTime)
-			r.Release(BTNLeft, at, NoInputTime)
+			r.Press(evdev.BTNLeft, at, 0, NoInputTime)
+			r.Release(evdev.BTNLeft, at, NoInputTime)
 			if len(host.menus) != 0 {
 				t.Fatal("a left click opened a menu")
 			}
-			r.Press(BTNRight, at, 0, NoInputTime)
+			r.Press(evdev.BTNRight, at, 0, NoInputTime)
 			if len(host.menus) != 1 || menuLabels(host.menus[0])[0] != "Undo" {
 				t.Fatalf("a right click opened %v", host.menus)
 			}
@@ -250,7 +252,7 @@ func TestTextMenuOpensNothingWhereNoMenuApplies(t *testing.T) {
 	r := hostMenuEditor(t, root, host)
 	for _, w := range []Widget{disabled, button} {
 		b := w.(Boundser).Bounds()
-		r.Press(BTNRight, Point{X: b.X + 2, Y: b.Y + 2}, 0, NoInputTime)
+		r.Press(evdev.BTNRight, Point{X: b.X + 2, Y: b.Y + 2}, 0, NoInputTime)
 	}
 	if err := r.SetFocus(button); err != nil {
 		t.Fatal(err)
@@ -271,7 +273,7 @@ func TestTextMenuWinsOverAnEnclosingContextMenu(t *testing.T) {
 	r := hostMenuEditor(t, c, host)
 	for _, w := range []Widget{e, button} {
 		b := w.(Boundser).Bounds()
-		r.Press(BTNRight, Point{X: b.X + 2, Y: b.Y + 2}, 0, NoInputTime)
+		r.Press(evdev.BTNRight, Point{X: b.X + 2, Y: b.Y + 2}, 0, NoInputTime)
 	}
 	if len(host.menus) != 2 || menuLabels(host.menus[0])[0] != "Undo" || menuLabels(host.menus[1])[0] != "Reload" {
 		t.Errorf("right clicks on the entry and its sibling opened %v", host.menus)

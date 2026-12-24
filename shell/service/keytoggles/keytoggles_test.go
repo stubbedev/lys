@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/polltest"
 )
@@ -19,13 +20,13 @@ func TestDetect(t *testing.T) {
 		want      Key
 		ok        bool
 	}{
-		{evKey, keyCapsLock, 0, CapsLock, true},
-		{evKey, keyNumLock, 0, NumLock, true},
-		{evKey, keyScrollLock, 0, ScrollLock, true},
-		{evKey, keyCapsLock, 1, 0, false},
-		{evKey, keyCapsLock, 2, 0, false},
-		{evKey, 30, 0, 0, false},
-		{evLed, keyCapsLock, 0, 0, false},
+		{evdev.EvKey, evdev.KeyCapsLock, 0, CapsLock, true},
+		{evdev.EvKey, evdev.KeyNumLock, 0, NumLock, true},
+		{evdev.EvKey, evdev.KeyScrollLock, 0, ScrollLock, true},
+		{evdev.EvKey, evdev.KeyCapsLock, 1, 0, false},
+		{evdev.EvKey, evdev.KeyCapsLock, 2, 0, false},
+		{evdev.EvKey, 30, 0, 0, false},
+		{evdev.EvLED, evdev.KeyCapsLock, 0, 0, false},
 	} {
 		got, ok := detect(tc.typ, tc.code, tc.value)
 		if ok != tc.ok || got != tc.want {
@@ -45,7 +46,7 @@ func TestIoctlNumbers(t *testing.T) {
 }
 
 func TestLedBits(t *testing.T) {
-	mask := []byte{1<<ledCapsL | 1<<ledScrollL}
+	mask := []byte{1<<evdev.LEDCapsL | 1<<evdev.LEDScrollL}
 	if !hasBit(mask, ledBit(CapsLock)) || !hasBit(mask, ledBit(ScrollLock)) || hasBit(mask, ledBit(NumLock)) {
 		t.Errorf("mask %08b read wrong", mask[0])
 	}
@@ -77,10 +78,10 @@ func TestReadForwardsReleases(t *testing.T) {
 	}()
 	var stream []byte
 	for _, e := range [][]byte{
-		event(evKey, keyCapsLock, 1),
-		event(evKey, keyCapsLock, 0),
-		event(evKey, 30, 0),
-		event(evKey, keyNumLock, 0),
+		event(evdev.EvKey, evdev.KeyCapsLock, 1),
+		event(evdev.EvKey, evdev.KeyCapsLock, 0),
+		event(evdev.EvKey, 30, 0),
+		event(evdev.EvKey, evdev.KeyNumLock, 0),
 	} {
 		stream = append(stream, e...)
 	}

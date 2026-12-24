@@ -7,6 +7,7 @@ import (
 
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -182,8 +183,8 @@ func TestPopoverKeysReachAFocusedEntry(t *testing.T) {
 	}
 	// Click to focus, then type and edit.
 	at := widget.Point{X: entry.Bounds().X + 5, Y: entry.Bounds().Y + 5}
-	op.router.Press(widget.BTNLeft, at, 0, widget.NoInputTime)
-	op.router.Release(widget.BTNLeft, at, widget.NoInputTime)
+	op.router.Press(evdev.BTNLeft, at, 0, widget.NoInputTime)
+	op.router.Release(evdev.BTNLeft, at, widget.NoInputTime)
 	a.deliverPopoverKey(tr, op, 30, 0)
 	a.deliverPopoverKey(tr, op, 48, 0)
 	a.deliverPopoverKey(tr, op, 14, 0)
@@ -315,14 +316,14 @@ func TestPopoverClickReachesTheWidgetUnderThePointer(t *testing.T) {
 		t.Fatalf("hit %T, want the button", hit)
 	}
 	op.router.Move(at)
-	op.router.Press(widget.BTNLeft, at, 0, widget.NoInputTime)
-	op.router.Release(widget.BTNLeft, at, widget.NoInputTime)
+	op.router.Press(evdev.BTNLeft, at, 0, widget.NoInputTime)
+	op.router.Release(evdev.BTNLeft, at, widget.NoInputTime)
 	if clicks != 1 {
 		t.Errorf("clicks = %d, want the button clicked once", clicks)
 	}
 	// Off the button: nothing clicks; off the content, the root answers.
-	op.router.Press(widget.BTNLeft, widget.Point{X: 2, Y: 2}, 0, widget.NoInputTime)
-	op.router.Release(widget.BTNLeft, widget.Point{X: 2, Y: 2}, widget.NoInputTime)
+	op.router.Press(evdev.BTNLeft, widget.Point{X: 2, Y: 2}, 0, widget.NoInputTime)
+	op.router.Release(evdev.BTNLeft, widget.Point{X: 2, Y: 2}, widget.NoInputTime)
 	if clicks != 1 {
 		t.Error("a press off the button clicked it")
 	}

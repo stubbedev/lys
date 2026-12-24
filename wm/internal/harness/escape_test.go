@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	cksi "github.com/stubbedev/lys/wm/internal/protocol/client/keyboardshortcutsinhibit"
 	cle "github.com/stubbedev/lys/wm/internal/protocol/client/lysescape"
@@ -18,11 +19,6 @@ import (
 	cwlr "github.com/stubbedev/lys/wm/internal/protocol/client/wlrlayershell"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/testenv"
-)
-
-const (
-	keyEscape = 1
-	keyA      = 30
 )
 
 type escapeEvents struct{ log testclient.Log }
@@ -81,13 +77,13 @@ func (r *inputRig) focused() {
 
 func (r *inputRig) escapeReachesTheWindow() {
 	r.t.Helper()
-	r.h.tap(keyEscape)
+	r.h.tap(evdev.KeyEsc)
 	r.expect("key 1 1", "key 1 0")
 }
 
 func (r *inputRig) nothingLeakedBeforeASentinel() {
 	r.t.Helper()
-	r.h.tap(keyA)
+	r.h.tap(evdev.KeyA)
 	r.expect("key 30 1", "key 30 0")
 }
 
@@ -98,7 +94,7 @@ func TestAnArmTakesOneEscapeAndItsRelease(t *testing.T) {
 	a := escapeClient(t, r.h)
 	_, ev := a.arm()
 
-	r.h.tap(keyEscape)
+	r.h.tap(evdev.KeyEsc)
 	a.fired(ev)
 	r.nothingLeakedBeforeASentinel()
 
@@ -141,9 +137,9 @@ func TestAModifiedEscapeReachesTheWindow(t *testing.T) {
 	r.focused()
 	a := escapeClient(t, r.h)
 	_, ev := a.arm()
-	r.h.key(keyShift, true)
-	r.h.tap(keyEscape)
-	r.h.key(keyShift, false)
+	r.h.key(evdev.KeyLeftShift, true)
+	r.h.tap(evdev.KeyEsc)
+	r.h.key(evdev.KeyLeftShift, false)
 	r.expect("key 42 1", "key 1 1", "key 1 0", "key 42 0")
 	a.neverFired(ev)
 }
@@ -154,13 +150,13 @@ func TestADisarmDuringThePressKeepsTheReleaseFromTheWindow(t *testing.T) {
 	r.focused()
 	a := escapeClient(t, r.h)
 	arm, ev := a.arm()
-	r.h.key(keyEscape, true)
+	r.h.key(evdev.KeyEsc, true)
 	a.fired(ev)
 	if err := arm.Destroy(); err != nil {
 		t.Fatal(err)
 	}
 	a.c.Sync()
-	r.h.key(keyEscape, false)
+	r.h.key(evdev.KeyEsc, false)
 	r.nothingLeakedBeforeASentinel()
 }
 
@@ -170,11 +166,11 @@ func TestATakenEscapeHeldAcrossAModifierStaysTaken(t *testing.T) {
 	r.focused()
 	a := escapeClient(t, r.h)
 	_, ev := a.arm()
-	r.h.key(keyEscape, true)
+	r.h.key(evdev.KeyEsc, true)
 	a.fired(ev)
-	r.h.key(keyShift, true)
-	r.h.key(keyEscape, false)
-	r.h.key(keyShift, false)
+	r.h.key(evdev.KeyLeftShift, true)
+	r.h.key(evdev.KeyEsc, false)
+	r.h.key(evdev.KeyLeftShift, false)
 	r.expect("key 42 1", "key 42 0")
 	r.nothingLeakedBeforeASentinel()
 }
@@ -185,11 +181,11 @@ func TestAPressRepeatedWhileTakenStaysTaken(t *testing.T) {
 	r.focused()
 	a := escapeClient(t, r.h)
 	_, first := a.arm()
-	r.h.key(keyEscape, true)
+	r.h.key(evdev.KeyEsc, true)
 	a.fired(first)
 	_, second := a.arm()
-	r.h.key(keyEscape, true)
-	r.h.key(keyEscape, false)
+	r.h.key(evdev.KeyEsc, true)
+	r.h.key(evdev.KeyEsc, false)
 	r.nothingLeakedBeforeASentinel()
 	a.neverFired(second)
 }
@@ -198,12 +194,12 @@ func TestAKeyTheWindowSawDownIsNotTakenByALaterArm(t *testing.T) {
 	t.Parallel()
 	r := startInput(t)
 	r.focused()
-	r.h.key(keyEscape, true)
+	r.h.key(evdev.KeyEsc, true)
 	r.expect("key 1 1")
 	a := escapeClient(t, r.h)
 	_, ev := a.arm()
-	r.h.key(keyEscape, true)
-	r.h.key(keyEscape, false)
+	r.h.key(evdev.KeyEsc, true)
+	r.h.key(evdev.KeyEsc, false)
 	r.expect("key 1 0")
 	a.neverFired(ev)
 }
@@ -230,7 +226,7 @@ func TestTheArmDiesWithItsClient(t *testing.T) {
 		return n
 	}
 	r.c.DispatchUntil("the keyboard back on the window", func() bool { return kbEnters() == 2 })
-	r.h.tap(keyEscape)
+	r.h.tap(evdev.KeyEsc)
 	r.c.DispatchUntil("Escape at the window", func() bool { return slices.Contains(r.in.Log, "key 1 0") })
 }
 
@@ -241,11 +237,11 @@ func TestTheNewestArmTakesThePress(t *testing.T) {
 	older, newer := escapeClient(t, r.h), escapeClient(t, r.h)
 	_, oldEv := older.arm()
 	_, newEv := newer.arm()
-	r.h.tap(keyEscape)
+	r.h.tap(evdev.KeyEsc)
 	newer.fired(newEv)
 	older.neverFired(oldEv)
 	r.nothingLeakedBeforeASentinel()
-	r.h.tap(keyEscape)
+	r.h.tap(evdev.KeyEsc)
 	older.fired(oldEv)
 	r.nothingLeakedBeforeASentinel()
 }
@@ -257,7 +253,7 @@ func TestABindOnEscapeWinsOverAnArm(t *testing.T) {
 	r.focused()
 	a := escapeClient(t, h)
 	_, ev := a.arm()
-	h.tap(keyEscape)
+	h.tap(evdev.KeyEsc)
 	h.Eventually("the bind ran", showingWorkspace(2))
 	a.neverFired(ev)
 }
@@ -272,7 +268,7 @@ func TestAnArmGivesWayToTheSessionLock(t *testing.T) {
 	l.seen("locked")
 	l.cover(image.Pt(160, 100), 0xff, 0, 0)
 	l.c.DispatchUntil("the keyboard on the lock surface", func() bool { return slices.Contains(l.in.Log, "kb_enter lock") })
-	r.h.tap(keyEscape)
+	r.h.tap(evdev.KeyEsc)
 	l.c.DispatchUntil("Escape at the lock", func() bool { return slices.Contains(l.in.Log, "key 1 0") })
 	if !slices.Contains(l.in.Log, "key 1 1") {
 		t.Fatalf("the lock surface saw %q", l.in.Log)
@@ -295,7 +291,7 @@ func TestAnArmGivesWayToAnExclusiveLayer(t *testing.T) {
 	}, testclient.Fill(0x10, 0x20, 0x30))
 	in.Name(launcher.Surface, "launcher")
 	c.DispatchUntil("the launcher focused", func() bool { return slices.Contains(in.Log, "kb_enter launcher") })
-	r.h.tap(keyEscape)
+	r.h.tap(evdev.KeyEsc)
 	c.DispatchUntil("Escape at the launcher", func() bool { return slices.Contains(in.Log, "key 1 0") })
 	a.neverFired(ev)
 }
@@ -331,7 +327,7 @@ func TestAnArmGivesWayToAnInputMethodGrab(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.c.DispatchUntil("the grab's keymap", func() bool { return grab.keymap != 0 })
-	h.tap(keyEscape)
+	h.tap(evdev.KeyEsc)
 	m.c.DispatchUntil("the grabbed Escape", func() bool { return len(grab.log) == 2 })
 	a.neverFired(ev)
 }
@@ -371,7 +367,7 @@ func TestAnArmFiresWithNothingFocused(t *testing.T) {
 	h := Start(t, small)
 	a := escapeClient(t, h)
 	_, ev := a.arm()
-	h.tap(keyEscape)
+	h.tap(evdev.KeyEsc)
 	a.fired(ev)
 }
 
@@ -418,12 +414,12 @@ func TestAnArmTakesEscapeFromAVirtualKeyboard(t *testing.T) {
 	a := escapeClient(t, r.h)
 	_, ev := a.arm()
 
-	virtualTap(t, typist, kb, keyEscape)
+	virtualTap(t, typist, kb, evdev.KeyEsc)
 	a.fired(ev)
-	virtualTap(t, typist, kb, keyA)
+	virtualTap(t, typist, kb, evdev.KeyA)
 	r.expect("key 30 1", "key 30 0")
 
-	virtualTap(t, typist, kb, keyEscape)
+	virtualTap(t, typist, kb, evdev.KeyEsc)
 	r.expect("key 1 1", "key 1 0")
 }
 
@@ -442,7 +438,7 @@ func TestAVirtualModifiedEscapeReachesTheWindow(t *testing.T) {
 	if err := kb.Modifiers(shift, 0, 0, 0); err != nil {
 		t.Fatal(err)
 	}
-	virtualTap(t, typist, kb, keyEscape)
+	virtualTap(t, typist, kb, evdev.KeyEsc)
 	r.expect("key 1 1", "key 1 0")
 	a.neverFired(ev)
 }
@@ -456,7 +452,7 @@ func TestAVirtualKeymapDecidesWhatIsEscape(t *testing.T) {
 	kb := virtualKeyboardWith(t, typist, remapped)
 	a := escapeClient(t, r.h)
 	_, ev := a.arm()
-	virtualTap(t, typist, kb, keyEscape)
+	virtualTap(t, typist, kb, evdev.KeyEsc)
 	r.expect("key 1 1", "key 1 0")
 	a.neverFired(ev)
 }
@@ -469,8 +465,8 @@ func TestAnUncompilableVirtualKeymapPassesItsKeys(t *testing.T) {
 	kb := virtualKeyboardWith(t, typist, "xkb_keymap {")
 	a := escapeClient(t, r.h)
 	_, ev := a.arm()
-	virtualTap(t, typist, kb, keyEscape)
-	virtualTap(t, typist, kb, keyEscape)
+	virtualTap(t, typist, kb, evdev.KeyEsc)
+	virtualTap(t, typist, kb, evdev.KeyEsc)
 	r.expect("key 1 1", "key 1 0", "key 1 1", "key 1 0")
 	a.neverFired(ev)
 }
@@ -498,7 +494,7 @@ func (r *inputRig) watchPresses() (*cle.LysPressWatchV1, *pressEvents) {
 func (r *inputRig) clickAt(x, y float64) {
 	r.inject(func(b *headless.Backend, o *headless.Output) error {
 		p := b.Pointer()
-		return errors.Join(p.MoveTo(o, x/160, y/100), p.Frame(), p.Button(btnLeft, true), p.Frame(), p.Button(btnLeft, false), p.Frame())
+		return errors.Join(p.MoveTo(o, x/160, y/100), p.Frame(), p.Button(evdev.BTNLeft, true), p.Frame(), p.Button(evdev.BTNLeft, false), p.Frame())
 	})
 }
 

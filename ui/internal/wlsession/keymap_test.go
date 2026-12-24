@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -44,22 +45,104 @@ func usKeymap(t *testing.T) *Session {
 	return &Session{xkbContext: ctx, xkbKeymap: km, xkbState: km.NewState()}
 }
 
+func TestTheEvdevKeysTypeWhatAUSKeyboardLabelsThem(t *testing.T) {
+	s := usKeymap(t)
+	for code, want := range map[uint32]xkb.Keysym{
+		evdev.KeyEsc:        xkb.KeyEscape,
+		evdev.Key1:          xkb.Key1,
+		evdev.Key2:          xkb.Key2,
+		evdev.Key3:          xkb.Key3,
+		evdev.Key4:          xkb.Key4,
+		evdev.Key5:          xkb.Key5,
+		evdev.Key6:          xkb.Key6,
+		evdev.Key7:          xkb.Key7,
+		evdev.Key8:          xkb.Key8,
+		evdev.Key9:          xkb.Key9,
+		evdev.Key0:          xkb.Key0,
+		evdev.KeyMinus:      xkb.KeyMinus,
+		evdev.KeyEqual:      xkb.KeyEqual,
+		evdev.KeyBackspace:  xkb.KeyBackSpace,
+		evdev.KeyTab:        xkb.KeyTab,
+		evdev.KeyQ:          xkb.Keyq,
+		evdev.KeyW:          xkb.Keyw,
+		evdev.KeyE:          xkb.Keye,
+		evdev.KeyR:          xkb.Keyr,
+		evdev.KeyT:          xkb.Keyt,
+		evdev.KeyY:          xkb.Keyy,
+		evdev.KeyU:          xkb.Keyu,
+		evdev.KeyI:          xkb.Keyi,
+		evdev.KeyO:          xkb.Keyo,
+		evdev.KeyP:          xkb.Keyp,
+		evdev.KeyLeftBrace:  xkb.KeyBracketleft,
+		evdev.KeyRightBrace: xkb.KeyBracketright,
+		evdev.KeyEnter:      xkb.KeyReturn,
+		evdev.KeyLeftCtrl:   xkb.KeyControlL,
+		evdev.KeyA:          xkb.Keya,
+		evdev.KeyS:          xkb.Keys,
+		evdev.KeyD:          xkb.Keyd,
+		evdev.KeyF:          xkb.Keyf,
+		evdev.KeyG:          xkb.Keyg,
+		evdev.KeyH:          xkb.Keyh,
+		evdev.KeyJ:          xkb.Keyj,
+		evdev.KeyK:          xkb.Keyk,
+		evdev.KeyL:          xkb.Keyl,
+		evdev.KeySemicolon:  xkb.KeySemicolon,
+		evdev.KeyApostrophe: xkb.KeyApostrophe,
+		evdev.KeyGrave:      xkb.KeyGrave,
+		evdev.KeyLeftShift:  xkb.KeyShiftL,
+		evdev.KeyBackslash:  xkb.KeyBackslash,
+		evdev.KeyZ:          xkb.Keyz,
+		evdev.KeyX:          xkb.Keyx,
+		evdev.KeyC:          xkb.Keyc,
+		evdev.KeyV:          xkb.Keyv,
+		evdev.KeyB:          xkb.Keyb,
+		evdev.KeyN:          xkb.Keyn,
+		evdev.KeyM:          xkb.Keym,
+		evdev.KeyComma:      xkb.KeyComma,
+		evdev.KeyDot:        xkb.KeyPeriod,
+		evdev.KeySlash:      xkb.KeySlash,
+		evdev.KeyLeftAlt:    xkb.KeyAltL,
+		evdev.KeySpace:      xkb.KeySpace,
+		evdev.KeyCapsLock:   xkb.KeyCapsLock,
+		evdev.KeyF1:         xkb.KeyF1,
+		evdev.KeyF2:         xkb.KeyF2,
+		evdev.KeyF3:         xkb.KeyF3,
+		evdev.KeyF9:         xkb.KeyF9,
+		evdev.KeyNumLock:    xkb.KeyNumLock,
+		evdev.KeyScrollLock: xkb.KeyScrollLock,
+		evdev.KeyKP1:        xkb.KeyKPEnd,
+		evdev.KeyRightAlt:   xkb.KeyAltR,
+		evdev.KeyHome:       xkb.KeyHome,
+		evdev.KeyUp:         xkb.KeyUp,
+		evdev.KeyLeft:       xkb.KeyLeft,
+		evdev.KeyRight:      xkb.KeyRight,
+		evdev.KeyEnd:        xkb.KeyEnd,
+		evdev.KeyDown:       xkb.KeyDown,
+		evdev.KeyInsert:     xkb.KeyInsert,
+		evdev.KeyDelete:     xkb.KeyDelete,
+		evdev.KeyLeftMeta:   xkb.KeySuperL,
+	} {
+		if got := s.KeySym(code); got != want {
+			t.Errorf("evdev code %d is %s, want %s", code, xkb.KeysymGetName(got), xkb.KeysymGetName(want))
+		}
+	}
+}
+
 func TestKeymapTranslation(t *testing.T) {
 	s := usKeymap(t)
 
 	t.Run("unshifted a is lowercase", func(t *testing.T) {
-		// 30 is the evdev code of the physical A key (xkb keycode 38).
-		if got := s.KeyUTF8(30); got != "a" {
+		if got := s.KeyUTF8(evdev.KeyA); got != "a" {
 			t.Errorf("KeyUTF8 = %q, want a", got)
 		}
 	})
 
 	t.Run("the shift modifier yields uppercase", func(t *testing.T) {
-		if got := s.KeyUTF8(30); got != "a" {
+		if got := s.KeyUTF8(evdev.KeyA); got != "a" {
 			t.Fatalf("precondition: %q", got)
 		}
 		s.HandleKeyboardModifiers(wl.KeyboardModifiersEvent{ModsDepressed: 1})
-		if got := s.KeyUTF8(30); got != "A" {
+		if got := s.KeyUTF8(evdev.KeyA); got != "A" {
 			t.Errorf("KeyUTF8 with shift = %q, want A", got)
 		}
 		if s.Mods()&ModShift == 0 {
@@ -68,20 +151,20 @@ func TestKeymapTranslation(t *testing.T) {
 	})
 
 	t.Run("arrows produce no text but map to keysyms", func(t *testing.T) {
-		if got := s.KeyUTF8(105); got != "" {
+		if got := s.KeyUTF8(evdev.KeyLeft); got != "" {
 			t.Errorf("left arrow produced text %q", got)
 		}
-		if s.KeySym(105) != xkb.KeyLeft {
-			t.Errorf("keysym = %v, want KeyLeft", s.KeySym(105))
+		if s.KeySym(evdev.KeyLeft) != xkb.KeyLeft {
+			t.Errorf("keysym = %v, want KeyLeft", s.KeySym(evdev.KeyLeft))
 		}
 	})
 
 	t.Run("without a keymap translation is empty", func(t *testing.T) {
 		empty := &Session{}
-		if got := empty.KeyUTF8(30); got != "" {
+		if got := empty.KeyUTF8(evdev.KeyA); got != "" {
 			t.Errorf("no-keymap text = %q", got)
 		}
-		if empty.KeySym(30) != xkb.KeyNoSymbol {
+		if empty.KeySym(evdev.KeyA) != xkb.KeyNoSymbol {
 			t.Error("no-keymap keysym must be KeyNoSymbol")
 		}
 	})
@@ -129,17 +212,17 @@ func deliverKeymap(t *testing.T, s *Session, text string) {
 func TestVirtualKeyboardKeymapWithIncludesTranslates(t *testing.T) {
 	s := usKeymap(t)
 	deliverKeymap(t, s, wtypeKeymap)
-	if got := s.KeySym(1); got != xkb.KeyReturn {
+	if got := s.KeySym(evdev.KeyEsc); got != xkb.KeyReturn {
 		t.Errorf("keycode 9 (evdev 1, Escape on a real layout) = %v, want Return", got)
 	}
-	if got := s.KeyUTF8(2); got != "a" {
+	if got := s.KeyUTF8(evdev.Key1); got != "a" {
 		t.Errorf("keycode 10 = %q, want a", got)
 	}
 }
 
 func TestKeymapThatDoesNotCompileLeavesNoKeyTranslated(t *testing.T) {
 	s := usKeymap(t)
-	if got := s.KeySym(1); got != xkb.KeyEscape {
+	if got := s.KeySym(evdev.KeyEsc); got != xkb.KeyEscape {
 		t.Fatalf("precondition: evdev 1 = %v, want Escape", got)
 	}
 	var logged bytes.Buffer
@@ -147,10 +230,10 @@ func TestKeymapThatDoesNotCompileLeavesNoKeyTranslated(t *testing.T) {
 	logutil.Set(slog.New(slog.NewTextHandler(&logged, nil)))
 	t.Cleanup(func() { logutil.Set(previous) })
 	deliverKeymap(t, s, "xkb_keymap { this does not compile")
-	if got := s.KeySym(1); got != xkb.KeyNoSymbol {
+	if got := s.KeySym(evdev.KeyEsc); got != xkb.KeyNoSymbol {
 		t.Errorf("after a bad keymap evdev 1 = %v, want no keysym rather than the old keymap's", got)
 	}
-	if got := s.KeyUTF8(30); got != "" {
+	if got := s.KeyUTF8(evdev.KeyA); got != "" {
 		t.Errorf("after a bad keymap the A key typed %q", got)
 	}
 	if !strings.Contains(logged.String(), "level=ERROR") {
@@ -170,7 +253,7 @@ func TestControlCharactersAreNotText(t *testing.T) {
 		}
 	}
 	s.HandleKeyboardModifiers(wl.KeyboardModifiersEvent{ModsDepressed: 4})
-	if got := s.KeyUTF8(30); got != "" {
+	if got := s.KeyUTF8(evdev.KeyA); got != "" {
 		t.Errorf("Ctrl+A typed %q", got)
 	}
 }
@@ -233,7 +316,7 @@ func TestKeyboardLayoutFollowsTheKeymapAndTheGroup(t *testing.T) {
 	if got := s.KeyboardLayout(); got.Active != 1 || len(seen) != 2 {
 		t.Errorf("group 1: %+v, reported %v", got, seen)
 	}
-	if got := s.KeyUTF8(21); got != "z" {
+	if got := s.KeyUTF8(evdev.KeyY); got != "z" {
 		t.Errorf("the Y key in group 1 typed %q, want z", got)
 	}
 	s.installKeymap(compiledKeymap{keymap: km, state: km.NewState()})

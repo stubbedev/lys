@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 )
 
@@ -102,7 +103,7 @@ func TestImplicitGrab(t *testing.T) {
 
 	t.Run("press grabs, so focus changes do not steal a drag", func(t *testing.T) {
 		s.HandlePointerEnter(wl.PointerEnterEvent{Surface: s1})
-		s.HandlePointerButton(wl.PointerButtonEvent{Button: 0x110, State: 1})
+		s.HandlePointerButton(wl.PointerButtonEvent{Button: evdev.BTNLeft, State: 1})
 		s.HandlePointerEnter(wl.PointerEnterEvent{Surface: s2})
 		s.HandlePointerMotion(wl.PointerMotionEvent{SurfaceX: 30, SurfaceY: 40})
 		if h1.motions != 1 {
@@ -114,7 +115,7 @@ func TestImplicitGrab(t *testing.T) {
 	})
 
 	t.Run("release ends the grab", func(t *testing.T) {
-		s.HandlePointerButton(wl.PointerButtonEvent{Button: 0x110, State: 0})
+		s.HandlePointerButton(wl.PointerButtonEvent{Button: evdev.BTNLeft, State: 0})
 		s.HandlePointerMotion(wl.PointerMotionEvent{SurfaceX: 1, SurfaceY: 1})
 		if h2.motions != 1 {
 			t.Errorf("s2 motions=%d after release, want routing to resume", h2.motions)
@@ -123,7 +124,7 @@ func TestImplicitGrab(t *testing.T) {
 
 	t.Run("button release without press is safe", func(t *testing.T) {
 		s.grabSurface = nil
-		s.HandlePointerButton(wl.PointerButtonEvent{Button: 0x110, State: 0})
+		s.HandlePointerButton(wl.PointerButtonEvent{Button: evdev.BTNLeft, State: 0})
 		if h1.releases+h2.releases != 2 {
 			t.Errorf("stray release was not routed")
 		}
@@ -137,7 +138,7 @@ func TestPointerCapabilityLoss(t *testing.T) {
 	s.SetSurfaceInput(surf, h)
 
 	s.HandlePointerEnter(wl.PointerEnterEvent{Surface: surf})
-	s.HandlePointerButton(wl.PointerButtonEvent{Button: 0x110, State: 1})
+	s.HandlePointerButton(wl.PointerButtonEvent{Button: evdev.BTNLeft, State: 1})
 	s.pointerLost()
 
 	if h.leaves != 1 {
@@ -147,7 +148,7 @@ func TestPointerCapabilityLoss(t *testing.T) {
 		t.Errorf("routing state survived capability loss: focus=%v grab=%v", s.pointerFocus, s.grabSurface)
 	}
 	s.HandlePointerMotion(wl.PointerMotionEvent{SurfaceX: 5, SurfaceY: 5})
-	s.HandlePointerButton(wl.PointerButtonEvent{Button: 0x110, State: 0})
+	s.HandlePointerButton(wl.PointerButtonEvent{Button: evdev.BTNLeft, State: 0})
 	if h.motions != 0 || h.releases != 0 {
 		t.Errorf("dead pointer still routed events")
 	}
@@ -221,11 +222,11 @@ func TestPointerButtonCarriesItsEventTime(t *testing.T) {
 	s.SetSurfaceInput(surf, h)
 	s.HandlePointerEnter(wl.PointerEnterEvent{Surface: surf})
 
-	s.HandlePointerButton(wl.PointerButtonEvent{Button: 0x110, State: 1, Time: 123456})
+	s.HandlePointerButton(wl.PointerButtonEvent{Button: evdev.BTNLeft, State: 1, Time: 123456})
 	if h.presses != 1 || h.lastAt != 123456*time.Millisecond {
 		t.Errorf("press %d at %v, want 1 at 2m3.456s", h.presses, h.lastAt)
 	}
-	s.HandlePointerButton(wl.PointerButtonEvent{Button: 0x110, State: 0, Time: 123789})
+	s.HandlePointerButton(wl.PointerButtonEvent{Button: evdev.BTNLeft, State: 0, Time: 123789})
 	if h.releases != 1 || h.lastAt != 123789*time.Millisecond {
 		t.Errorf("release %d at %v, want 1 at 2m3.789s", h.releases, h.lastAt)
 	}

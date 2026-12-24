@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/eis"
 	"github.com/stubbedev/lys/lib/eis/eistest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
@@ -220,7 +221,7 @@ func TestRemoteDesktopReplaysInput(t *testing.T) {
 	if err := r.notifyErr("NotifyPointerMotionAbsolute", uint32(41), 1.0, 1.0); err == nil {
 		t.Error("a window stream, whose place is unknown, took absolute motion")
 	}
-	r.notify(t, "NotifyPointerButton", int32(0x110), uint32(1))
+	r.notify(t, "NotifyPointerButton", int32(evdev.BTNLeft), uint32(1))
 	r.notify(t, "NotifyPointerAxis", 0.0, 3.0)
 	r.notify(t, "NotifyPointerAxis", 2.0, 0.0)
 	r.notify(t, "NotifyPointerAxisDiscrete", uint32(1), int32(-2))
@@ -305,7 +306,7 @@ func TestRemoteDesktopEnforcesTheGrantedDevices(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := eisInput{in: in}
-	e.Key(30, true)
+	e.Key(evdev.KeyA, true)
 	e.Keysym(0x61, true)
 	e.Motion(1, 1)
 	if got := sink.events.Load(); !slices.Equal(got, []string{"motion 1 1"}) {
@@ -524,7 +525,7 @@ func TestRemoteInputKeepsItsOrder(t *testing.T) {
 		r.obj.Go(RemoteDesktopIface+"."+method, dbus.FlagNoReplyExpected, nil, append([]any{sessA, Vardict{}}, args...)...)
 	}
 	send("NotifyPointerMotionAbsolute", uint32(40), 0.0, 0.0)
-	send("NotifyPointerButton", int32(0x110), uint32(1))
+	send("NotifyPointerButton", int32(evdev.BTNLeft), uint32(1))
 	send("NotifyPointerAxis", 0.0, 3.0)
 	want := []string{"abs 327680 0 819200 276480", "button 272 true", "axis finger 0 3"}
 	waittest.Until(t, func() bool { return len(sink.events.Load()) >= len(want) }, "the sink to receive the input")

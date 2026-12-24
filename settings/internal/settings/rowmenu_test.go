@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -35,8 +36,8 @@ func rowGroup(rows ...widget.Widget) (*widget.Box, *popoverHost) {
 
 func rightClick(root widget.Widget, target widget.Boundser) {
 	r, p := treetest.Pointer(root, target, 800, 600)
-	r.Press(widget.BTNRight, p, 0, widget.NoInputTime)
-	r.Release(widget.BTNRight, p, widget.NoInputTime)
+	r.Press(evdev.BTNRight, p, 0, widget.NoInputTime)
+	r.Release(evdev.BTNRight, p, widget.NoInputTime)
 }
 
 func menuKey(t *testing.T, root widget.Widget, focus widget.Widget) {
@@ -175,7 +176,7 @@ func TestARightClickOffACommandOpensNothing(t *testing.T) {
 	widget.ArrangeOwn(root, render.Rect{W: 800, H: 600})
 	r := &widget.Router{Root: root}
 	b := group.Bounds()
-	r.Press(widget.BTNRight, widget.Point{X: b.X + b.W + 5, Y: b.Y + b.H + 5}, 0, widget.NoInputTime)
+	r.Press(evdev.BTNRight, widget.Point{X: b.X + b.W + 5, Y: b.Y + b.H + 5}, 0, widget.NoInputTime)
 	if len(host.menus) != 0 {
 		t.Errorf("a row without a command and empty space opened %v", host.menus)
 	}

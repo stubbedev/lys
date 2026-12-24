@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
@@ -19,20 +20,20 @@ func TestClicksSelectAsAFileManagersDo(t *testing.T) {
 	hs := newHarness(t)
 	hs.open(hs.root)
 	hs.pick(t, "docs", "pics", "a.png", "b.txt")
-	hs.pressRow(t, widget.BTNLeft, 0, "a.png")
+	hs.pressRow(t, evdev.BTNLeft, 0, "a.png")
 	if got := hs.selected(); !slices.Equal(got, []string{"a.png"}) {
 		t.Errorf("a plain click left %v selected, want [a.png]", got)
 	}
-	hs.pressRow(t, widget.BTNLeft, widget.ModCtrl, "docs")
+	hs.pressRow(t, evdev.BTNLeft, widget.ModCtrl, "docs")
 	if got := hs.selected(); !slices.Equal(got, []string{"docs", "a.png"}) {
 		t.Errorf("ctrl+click on docs left %v selected, want [docs a.png]", got)
 	}
-	hs.pressRow(t, widget.BTNLeft, widget.ModCtrl, "a.png")
+	hs.pressRow(t, evdev.BTNLeft, widget.ModCtrl, "a.png")
 	if got := hs.selected(); !slices.Equal(got, []string{"docs"}) {
 		t.Errorf("ctrl+click on a.png again left %v selected, want [docs]", got)
 	}
-	hs.pressRow(t, widget.BTNLeft, 0, "docs")
-	hs.pressRow(t, widget.BTNLeft, widget.ModShift, "b.txt")
+	hs.pressRow(t, evdev.BTNLeft, 0, "docs")
+	hs.pressRow(t, evdev.BTNLeft, widget.ModShift, "b.txt")
 	if got := hs.selected(); !slices.Equal(got, []string{"docs", "pics", "a.png", "b.txt"}) {
 		t.Errorf("shift+click on b.txt left %v selected, want the range [docs pics a.png b.txt]", got)
 	}
@@ -96,11 +97,11 @@ func TestAClickOnEmptySpaceClearsTheSelection(t *testing.T) {
 	for _, grid := range []bool{false, true} {
 		hs.do(func() { hs.f.active().b.SetGrid(grid) })
 		hs.pick(t, "docs", "b.txt")
-		hs.clickList(t, widget.BTNLeft, widget.ModCtrl, below)
+		hs.clickList(t, evdev.BTNLeft, widget.ModCtrl, below)
 		if got := hs.selected(); !slices.Equal(got, []string{"docs", "b.txt"}) {
 			t.Errorf("grid %v: a ctrl+click on empty space left %v selected, want [docs b.txt]", grid, got)
 		}
-		hs.clickList(t, widget.BTNLeft, 0, below)
+		hs.clickList(t, evdev.BTNLeft, 0, below)
 		if got := hs.selected(); len(got) != 0 {
 			t.Errorf("grid %v: a click on empty space left %v selected", grid, got)
 		}

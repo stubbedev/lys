@@ -3,6 +3,7 @@ package widget
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -253,7 +254,7 @@ func TestRouterCancelPressSuppressesClick(t *testing.T) {
 	r := &Router{Root: root}
 	p := Point{X: 5, Y: 5}
 	r.Move(p)
-	r.Press(BTNLeft, p, 0, NoInputTime)
+	r.Press(evdev.BTNLeft, p, 0, NoInputTime)
 
 	if r.Pressed() != src {
 		t.Fatalf("Pressed = %v, want the pressed stub", r.Pressed())
@@ -261,7 +262,7 @@ func TestRouterCancelPressSuppressesClick(t *testing.T) {
 
 	// A drag that started from this press must not click on release.
 	r.CancelPress()
-	r.Release(BTNLeft, p, NoInputTime)
+	r.Release(evdev.BTNLeft, p, NoInputTime)
 
 	if src.clicks != 0 {
 		t.Errorf("stub clicked %d times after a cancelled press", src.clicks)

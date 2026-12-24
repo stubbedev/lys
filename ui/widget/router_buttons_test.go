@@ -3,6 +3,7 @@ package widget
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -22,9 +23,9 @@ func newModuleButton(t *testing.T) *moduleButton {
 	m := &moduleButton{btn: NewButton(NewLabel(TextFace{Font: testFace(t), Px: 12}, "m", 0xFF000000), 0, 0)}
 	m.SetOnPointer(func(e PointerEvent) bool {
 		switch e.Button {
-		case BTNMiddle:
+		case evdev.BTNMiddle:
 			m.middle++
-		case BTNRight:
+		case evdev.BTNRight:
 			m.right++
 		default:
 			return false
@@ -64,18 +65,18 @@ func TestRouterPointerHooksOnAnOutsideWidget(t *testing.T) {
 	SizeWithin(root, Size{W: 100, H: 40})
 	root.Arrange(render.Rect{W: 100, H: 40})
 
-	r.Press(BTNRight, Point{X: 2, Y: 2}, 0, NoInputTime)
-	r.Press(BTNMiddle, Point{X: 2, Y: 2}, 0, NoInputTime)
+	r.Press(evdev.BTNRight, Point{X: 2, Y: 2}, 0, NoInputTime)
+	r.Press(evdev.BTNMiddle, Point{X: 2, Y: 2}, 0, NoInputTime)
 	if mb.right != 1 || mb.middle != 1 {
 		t.Errorf("right=%d middle=%d, want one hook each", mb.right, mb.middle)
 	}
-	r.Press(BTNLeft, Point{X: 2, Y: 2}, 0, NoInputTime)
-	r.Release(BTNLeft, Point{X: 2, Y: 2}, NoInputTime)
+	r.Press(evdev.BTNLeft, Point{X: 2, Y: 2}, 0, NoInputTime)
+	r.Release(evdev.BTNLeft, Point{X: 2, Y: 2}, NoInputTime)
 	if mb.right != 1 || mb.middle != 1 {
 		t.Error("left press counted as another button")
 	}
 	mb.SetEnabled(false)
-	r.Press(BTNRight, Point{X: 2, Y: 2}, 0, NoInputTime)
+	r.Press(evdev.BTNRight, Point{X: 2, Y: 2}, 0, NoInputTime)
 	if mb.right != 1 {
 		t.Error("disabled widget's hook saw a press")
 	}
@@ -137,12 +138,12 @@ func TestRehoverFollowsTheTreeUnderARestingPointer(t *testing.T) {
 		t.Error("a Rehover with nothing moved changed the hover")
 	}
 
-	r.Press(BTNLeft, p, 0, NoInputTime)
+	r.Press(evdev.BTNLeft, p, 0, NoInputTime)
 	layout(0)
 	if r.Rehover() || r.Hovered() != a {
 		t.Error("a Rehover moved the hover off a press in progress")
 	}
-	r.Release(BTNLeft, p, NoInputTime)
+	r.Release(evdev.BTNLeft, p, NoInputTime)
 
 	r.Leave()
 	if r.Rehover() || r.Hovered() != nil {

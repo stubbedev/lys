@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
@@ -272,13 +273,13 @@ func TestPressOnTheHostDismissesAnAutohidePopover(t *testing.T) {
 		dismissPopover: func() bool { return a.dismissAutohide(host) },
 	}
 	in.HandlePointerEnter(50, 50)
-	in.HandlePointerButton(widget.BTNLeft, 1, 0, 0)
-	in.HandlePointerButton(widget.BTNLeft, 0, 0, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 1, 0, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 0, 0, 0)
 	if dismissed != 1 || clicked != 0 {
 		t.Fatalf("dismissed=%d clicked=%d, want the press to close the popover and go nowhere else", dismissed, clicked)
 	}
-	in.HandlePointerButton(widget.BTNLeft, 1, 0, 0)
-	in.HandlePointerButton(widget.BTNLeft, 0, 0, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 1, 0, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 0, 0, 0)
 	if dismissed != 1 || clicked != 1 {
 		t.Errorf("with the popover closed: dismissed=%d clicked=%d, want the press delivered", dismissed, clicked)
 	}
@@ -286,8 +287,8 @@ func TestPressOnTheHostDismissesAnAutohidePopover(t *testing.T) {
 	sticky := &Popover{host: host}
 	sticky.closeFn = func() { t.Error("a sticky popover closed on a press") }
 	a.popovers.openOrReplace(host, sticky)
-	in.HandlePointerButton(widget.BTNLeft, 1, 0, 0)
-	in.HandlePointerButton(widget.BTNLeft, 0, 0, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 1, 0, 0)
+	in.HandlePointerButton(evdev.BTNLeft, 0, 0, 0)
 	if clicked != 2 {
 		t.Errorf("a press beside a sticky popover was swallowed")
 	}

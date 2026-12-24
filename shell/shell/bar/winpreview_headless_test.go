@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/swaytest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vinput"
@@ -90,7 +91,7 @@ func TestHeadlessAClickBesideTheWorkspacePreviewReachesTheBar(t *testing.T) {
 
 	at(clock)
 	for _, pressed := range []bool{true, false} {
-		if err := pointer.Button(widget.BTNLeft, pressed); err != nil {
+		if err := pointer.Button(evdev.BTNLeft, pressed); err != nil {
 			t.Fatal(err)
 		}
 		if err := pointer.Roundtrip(); err != nil {

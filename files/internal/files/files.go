@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/files/internal/locale"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/keys"
@@ -189,22 +190,16 @@ func (f *Files) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
 	}
 }
 
-// Evdev's codes of the digit row, KEY_1 to KEY_9 and then KEY_0.
-const (
-	evdevKey1 = 2
-	evdevKey0 = 11
-)
-
 // physicalDigit is sym, or the digit the US layout puts on code when
 // sym is no ASCII letter or digit.
 func physicalDigit(code uint32, sym xkb.Keysym) xkb.Keysym {
 	switch {
 	case sym >= '0' && sym <= '9', sym >= 'a' && sym <= 'z', sym >= 'A' && sym <= 'Z':
 		return sym
-	case code == evdevKey0:
+	case code == evdev.Key0:
 		return '0'
-	case code >= evdevKey1 && code < evdevKey0:
-		return xkb.Keysym('1' + code - evdevKey1)
+	case code >= evdev.Key1 && code < evdev.Key0:
+		return xkb.Keysym('1' + code - evdev.Key1)
 	}
 	return sym
 }

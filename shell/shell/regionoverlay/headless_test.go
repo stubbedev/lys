@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -15,8 +16,6 @@ import (
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
-
-const buttonLeft = 0x110
 
 // startOverlay runs the overlay on a private headless sway and opens a
 // request; the answer arrives on the returned channel.
@@ -71,10 +70,10 @@ func dragOn(t *testing.T, kb *keytest.Keyboard, x0, y0, x1, y1 uint32) {
 	w, h := kb.OutputSize()
 	steps := []func() error{
 		func() error { return kb.MotionAbsolute(x0, y0, uint32(w), uint32(h)) },
-		func() error { return kb.Button(buttonLeft, true) },
+		func() error { return kb.Button(evdev.BTNLeft, true) },
 		func() error { return kb.MotionAbsolute((x0+x1)/2, (y0+y1)/2, uint32(w), uint32(h)) },
 		func() error { return kb.MotionAbsolute(x1, y1, uint32(w), uint32(h)) },
-		func() error { return kb.Button(buttonLeft, false) },
+		func() error { return kb.Button(evdev.BTNLeft, false) },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {

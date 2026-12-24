@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -673,7 +674,7 @@ func TestAnXModalDialogKeepsTheFocus(t *testing.T) {
 		return len(ws) == 2 && ws[1].Floating && ws[1].Focused
 	}
 	h.Eventually("the modal dialog focused", dialogFocused)
-	h.click(0, 5, 5, btnLeft)
+	h.click(0, 5, 5, evdev.BTNLeft)
 	h.Eventually("the modal dialog still focused after a click on its parent", dialogFocused)
 }
 
@@ -694,7 +695,7 @@ func TestXModalDialogsTransientForEachOtherDoNotHangLysWM(t *testing.T) {
 	if err := xproto.ChangePropertyChecked(xc.x, xproto.PropModeReplace, first, xc.atoms["WM_TRANSIENT_FOR"], xproto.AtomWindow, 32, 1, cycle).Check(); err != nil {
 		t.Fatal(err)
 	}
-	h.click(0, 5, 5, btnLeft)
+	h.click(0, 5, 5, evdev.BTNLeft)
 	survives(t, h)
 }
 

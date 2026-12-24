@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/ioctl"
 	"github.com/stubbedev/lys/lib/udmabuf"
 )
 
@@ -161,7 +162,7 @@ func realSyncFile(tb testing.TB) int {
 		tb.Skipf("no udmabuf: %v", err)
 	}
 	tb.Cleanup(func() { _ = buf.Close() })
-	const exportSyncFile = ioctlReadWrite<<ioctlDirShift | 8<<ioctlSizeShift | 'b'<<ioctlTypeShift | 2
+	exportSyncFile := ioctl.Request(ioctl.ReadWrite, 'b', 2, 8)
 	arg := struct {
 		flags uint32
 		fd    int32

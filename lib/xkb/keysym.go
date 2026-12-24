@@ -14,8 +14,20 @@ import (
 // Keysym is a key's symbolic meaning.
 type Keysym uint32
 
-// Keycode is an xkb keycode: an evdev code plus 8.
+// Keycode is an xkb keycode: an evdev code plus EvdevOffset.
 type Keycode uint32
+
+// EvdevOffset is how far the xkb keycodes are from the evdev codes: X11
+// gives the first eight keycodes to no key.
+const EvdevOffset = 8
+
+// FromEvdev is the keycode of the key with an evdev code.
+func FromEvdev(code uint32) Keycode { return Keycode(code + EvdevOffset) }
+
+// Evdev is the evdev code of kc; false for a keycode no key has.
+func (kc Keycode) Evdev() (uint32, bool) {
+	return uint32(kc) - EvdevOffset, kc >= EvdevOffset
+}
 
 // ModMask is a set of real modifiers, by bit.
 type ModMask uint32

@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -101,15 +102,15 @@ func TestHistoryButtonsAndUp(t *testing.T) {
 	hs := newHarness(t, "")
 	hs.open(t, openFile)
 	hs.do(func() { hs.c.goTo(filepath.Join(hs.root, "docs")) })
-	hs.do(func() { hs.cfg.OnPress(btnBack, nil) })
+	hs.do(func() { hs.cfg.OnPress(evdev.BTNSide, nil) })
 	if dir := hs.c.s.dir; dir != hs.root {
 		t.Errorf("back = %s", dir)
 	}
-	hs.do(func() { hs.cfg.OnPress(btnForward, nil) })
+	hs.do(func() { hs.cfg.OnPress(evdev.BTNExtra, nil) })
 	if dir := hs.c.s.dir; dir != filepath.Join(hs.root, "docs") {
 		t.Errorf("forward = %s", dir)
 	}
-	hs.do(func() { hs.cfg.OnPress(widget.BTNRight, nil) })
+	hs.do(func() { hs.cfg.OnPress(evdev.BTNRight, nil) })
 	if dir := hs.c.s.dir; dir != filepath.Join(hs.root, "docs") {
 		t.Errorf("another button moved to %s", dir)
 	}
@@ -423,7 +424,7 @@ func TestColumnGripResizesAndRelaysRows(t *testing.T) {
 	}
 	hs.do(func() {
 		r.Move(at)
-		r.Press(widget.BTNLeft, at, 0, widget.NoInputTime)
+		r.Press(evdev.BTNLeft, at, 0, widget.NoInputTime)
 		r.Move(widget.Point{X: at.X - 30, Y: at.Y + 9})
 	})
 	if hs.c.columns[2] != defaultColumns[2]+30 {
@@ -440,7 +441,7 @@ func TestColumnGripResizesAndRelaysRows(t *testing.T) {
 	if !slices.Equal(paint(), before) {
 		t.Error("the rows re-laid mid-drag")
 	}
-	hs.do(func() { r.Release(widget.BTNLeft, widget.Point{X: at.X - 5000, Y: at.Y}, widget.NoInputTime) })
+	hs.do(func() { r.Release(evdev.BTNLeft, widget.Point{X: at.X - 5000, Y: at.Y}, widget.NoInputTime) })
 	if slices.Equal(paint(), before) {
 		t.Error("releasing the grip left the rows at the old widths")
 	}

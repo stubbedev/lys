@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -49,7 +50,7 @@ func newDumpFixture(t *testing.T) *dumpFixture {
 	if r.Hovered() == nil {
 		t.Fatal("fixture: hover missed the button")
 	}
-	r.Press(BTNLeft, p, 0, NoInputTime)
+	r.Press(evdev.BTNLeft, p, 0, NoInputTime)
 	// Keyboard focus sits on the slider while the pointer gesture is
 	// still held - focus and press targets are independent.
 	r.focus = slider

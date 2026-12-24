@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
@@ -608,7 +609,7 @@ func newSearchRow(l *searchList) *searchRow {
 	r.header.AddClass("launcher-search-header")
 	r.AppendAligned(r.header, true, widget.AlignCenter)
 	r.SetOnPointer(func(e widget.PointerEvent) bool {
-		if p := l.v.p; p != nil && (e.Button == widget.BTNLeft || e.Button == widget.BTNRight) {
+		if p := l.v.p; p != nil && (e.Button == evdev.BTNLeft || e.Button == evdev.BTNRight) {
 			p.rowPressed(r.index, e.Button)
 		}
 		return true

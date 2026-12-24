@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/handover"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
@@ -132,7 +133,7 @@ func TestAHandoverToASeatWhoseDevicesComeLaterKeepsEveryInputObjectWorking(t *te
 		t.Fatalf("capabilities %v: the client was told of a loss though every device came back", c.seatE.caps)
 	}
 	next.focus(0)
-	next.key(30, true)
+	next.key(evdev.KeyA, true)
 	next.on(func() {
 		target := next.surf.list[0]
 		for _, err := range []error{

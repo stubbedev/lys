@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
@@ -94,11 +95,6 @@ func compiledLayout(t *testing.T, layout string) compiledKeymap {
 	return compiledKeymap{keymap: km, state: km.NewState()}
 }
 
-const (
-	evdevY = 21
-	evdevZ = 44
-)
-
 func TestKeymapCompilesOffTheLoop(t *testing.T) {
 	s := usKeymap(t)
 	held := holdCompiles(t, s)
@@ -123,14 +119,14 @@ func TestKeysBehindACompilingKeymapTranslateThroughIt(t *testing.T) {
 	held := holdCompiles(t, s)
 	german := compiledLayout(t, "de")
 
-	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdevY, State: 1, Serial: 1})
+	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyY, State: 1, Serial: 1})
 	s.HandleKeyboardKeymap(keymapEvent(t))
 	held.started(t)
-	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdevY, State: 1, Serial: 2})
+	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyY, State: 1, Serial: 2})
 	s.HandleKeyboardModifiers(wl.KeyboardModifiersEvent{ModsDepressed: 1})
-	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdevZ, State: 1, Serial: 3})
+	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyZ, State: 1, Serial: 3})
 	s.HandleKeyboardModifiers(wl.KeyboardModifiersEvent{})
-	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdevZ, State: 1, Serial: 4})
+	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyZ, State: 1, Serial: 4})
 	if !slices.Equal(typed, []string{"y"}) {
 		t.Fatalf("delivered %q with the keymap compiling, want only the key ahead of it", typed)
 	}
@@ -156,9 +152,9 @@ func TestKeymapsInARowEachKeepTheirKeys(t *testing.T) {
 	german, american := compiledLayout(t, "de"), compiledLayout(t, "us")
 
 	s.HandleKeyboardKeymap(keymapEvent(t))
-	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdevY, State: 1, Serial: 1})
+	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyY, State: 1, Serial: 1})
 	s.HandleKeyboardKeymap(keymapEvent(t))
-	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdevY, State: 1, Serial: 2})
+	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyY, State: 1, Serial: 2})
 
 	held.started(t)
 	held.finish(t, german)
@@ -180,10 +176,10 @@ func TestFocusWaitsWithTheKeys(t *testing.T) {
 	s.HandleKeyboardKeymap(keymapEvent(t))
 	held.started(t)
 	s.HandleKeyboardEnter(wl.KeyboardEnterEvent{Surface: first})
-	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdevY, State: 1})
+	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyY, State: 1})
 	s.HandleKeyboardLeave(wl.KeyboardLeaveEvent{})
 	s.HandleKeyboardEnter(wl.KeyboardEnterEvent{Surface: second})
-	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdevY, State: 1})
+	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyY, State: 1})
 	if s.KeyboardFocus() != nil {
 		t.Error("focus moved ahead of the keymap")
 	}
@@ -200,7 +196,7 @@ func TestKeysBehindAFailedKeymapStayUntranslated(t *testing.T) {
 	s.OnKey = func(code uint32, _ Mods) { typed = append(typed, s.KeyUTF8(code)) }
 	held := holdCompiles(t, s)
 	s.HandleKeyboardKeymap(keymapEvent(t))
-	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdevY, State: 1})
+	s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyY, State: 1})
 	held.started(t)
 	held.finish(t, compiledKeymap{err: os.ErrInvalid})
 	settleBackground(t, s)
@@ -217,7 +213,7 @@ func TestKeyQueueIsBounded(t *testing.T) {
 	s.HandleKeyboardKeymap(keymapEvent(t))
 	held.started(t)
 	for range maxQueuedKeyEvents + 10 {
-		s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdevY, State: 1})
+		s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyY, State: 1})
 	}
 	if got := len(s.keyQueue); got != maxQueuedKeyEvents {
 		t.Errorf("queue holds %d, want the bound %d", got, maxQueuedKeyEvents)
@@ -252,7 +248,7 @@ func TestKeyWithNoKeymapPendingAllocatesNothing(t *testing.T) {
 	s := &Session{}
 	s.OnKey = func(uint32, Mods) {}
 	if got := testing.AllocsPerRun(100, func() {
-		s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdevY, State: 1})
+		s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyY, State: 1})
 	}); got != 0 {
 		t.Errorf("a key allocates %.1f times", got)
 	}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -15,8 +16,8 @@ import (
 // pressAt clicks the router's root at p, the real input path.
 func pressAt(r *widget.Router, p widget.Point) {
 	r.Move(p)
-	r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
-	r.Release(widget.BTNLeft, p, widget.NoInputTime)
+	r.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
+	r.Release(evdev.BTNLeft, p, widget.NoInputTime)
 }
 
 // midpoint is the middle of w's bounds.

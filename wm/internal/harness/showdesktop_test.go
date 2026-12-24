@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -63,12 +64,12 @@ func TestShowDesktopSlidesWindowsAsideWithoutConfiguringThem(t *testing.T) {
 		return nil
 	})
 
-	h.click(0, 640, 300, btnLeft)
+	h.click(0, 640, 300, evdev.BTNLeft)
 	c.DispatchUntil("the wallpaper took the click", func() bool {
 		return slices.ContainsFunc(in.Log, func(l string) bool { return strings.HasPrefix(l, "enter wall") }) && slices.Contains(in.Log, "button 272 1")
 	})
 
-	h.click(0, 10, 300, btnLeft)
+	h.click(0, 10, 300, evdev.BTNLeft)
 	h.Eventually("a click on a sliver brings the windows back, focusing it", func(be *headless.Backend, comp *compositor.Compositor) bool {
 		w, _ := windowNamed(comp, "a")
 		return showing(320, 300, green)(be, comp) && showing(960, 300, red)(be, comp) && w.Focused && comp.Seat().Focus() != nil

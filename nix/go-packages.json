@@ -2705,6 +2705,7 @@
       "desktop/htmlview",
       "desktop/shell/widgets",
       "desktop/styling",
+      "lib/evdev",
       "lib/render",
       "ui/widget"
     ],
@@ -4686,7 +4687,8 @@
       "desktop/i18n/locales/shell",
       "desktop/resources",
       "desktop/resources/symbolic",
-      "desktop/shell/treetest"
+      "desktop/shell/treetest",
+      "lib/evdev"
     ],
     "testExternal": [
       "bytes",
@@ -4905,6 +4907,7 @@
       "desktop/shell/apptheme",
       "desktop/shell/reveal",
       "desktop/shell/treetest",
+      "lib/evdev",
       "lib/testbuild",
       "lib/testhome"
     ],
@@ -4954,6 +4957,7 @@
       "desktop/thumbnail",
       "desktop/vfs",
       "lib/archive",
+      "lib/evdev",
       "lib/exif",
       "lib/icons",
       "lib/intconv",
@@ -5979,6 +5983,7 @@
       "files/internal/locale",
       "lib/archive",
       "lib/dbusx",
+      "lib/evdev",
       "lib/fileuri",
       "lib/mediatype",
       "lib/third_party/godbus",
@@ -6552,7 +6557,7 @@
   "lib/dmabuf": {
     "imports": [
       "lib/fourcc",
-      "lib/internal/ioctl"
+      "lib/ioctl"
     ],
     "external": [
       "errors",
@@ -6615,7 +6620,7 @@
     "imports": [
       "lib/fourcc",
       "lib/intconv",
-      "lib/internal/ioctl"
+      "lib/ioctl"
     ],
     "external": [
       "bytes",
@@ -6708,6 +6713,7 @@
     ],
     "testImports": [
       "lib/eis/eistest",
+      "lib/evdev",
       "lib/waittest"
     ],
     "testExternal": [
@@ -6734,6 +6740,7 @@
       "unsafe"
     ]
   },
+  "lib/evdev": {},
   "lib/exif": {
     "external": [
       "encoding/binary",
@@ -7361,16 +7368,6 @@
       "testing"
     ]
   },
-  "lib/internal/ioctl": {
-    "external": [
-      "golang.org/x/sys/unix",
-      "unsafe"
-    ],
-    "testExternal": [
-      "errors",
-      "testing"
-    ]
-  },
   "lib/internal/isobmff": {
     "testImports": [
       "lib/testbuild"
@@ -7480,6 +7477,16 @@
     ],
     "external": [
       "slices",
+      "testing"
+    ]
+  },
+  "lib/ioctl": {
+    "external": [
+      "golang.org/x/sys/unix",
+      "unsafe"
+    ],
+    "testExternal": [
+      "errors",
       "testing"
     ]
   },
@@ -11292,6 +11299,7 @@
       "time"
     ],
     "testImports": [
+      "lib/evdev",
       "lib/fdtest",
       "lib/testbuild",
       "lib/testhome",
@@ -12846,6 +12854,7 @@
       "desktop/tokens",
       "lib/atomicfile",
       "lib/dbusx",
+      "lib/evdev",
       "lib/intconv",
       "lib/mediatype",
       "lib/render",
@@ -15537,6 +15546,9 @@
       "strconv",
       "strings"
     ],
+    "testImports": [
+      "lib/evdev"
+    ],
     "testExternal": [
       "testing"
     ]
@@ -15835,6 +15847,7 @@
       "lib/capture",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
+      "lib/evdev",
       "lib/glibclocale/glibclocaletest",
       "lib/golden",
       "lib/gputest",
@@ -16679,6 +16692,7 @@
   },
   "shell/internal/tools/vmclick": {
     "imports": [
+      "lib/evdev",
       "lib/vinput"
     ],
     "external": [
@@ -16761,6 +16775,7 @@
       "lib/dmabufprobe",
       "lib/edid",
       "lib/eis",
+      "lib/evdev",
       "lib/fdnotify",
       "lib/fileuri",
       "lib/fourcc",
@@ -17723,6 +17738,10 @@
     ]
   },
   "shell/service/keytoggles": {
+    "imports": [
+      "lib/evdev",
+      "lib/ioctl"
+    ],
     "external": [
       "encoding/binary",
       "errors",
@@ -18173,7 +18192,9 @@
   },
   "shell/service/launcher/typetext": {
     "imports": [
-      "lib/vinput"
+      "lib/evdev",
+      "lib/vinput",
+      "lib/xkb"
     ],
     "external": [
       "bytes",
@@ -19569,6 +19590,7 @@
       "lib/archive",
       "lib/dbusx",
       "lib/desktopnotify",
+      "lib/evdev",
       "lib/fileuri",
       "lib/glibclocale",
       "lib/i18n",
@@ -19947,6 +19969,7 @@
       "desktop/vfs/netfs",
       "desktop/vfs/passwords",
       "lib/atomicfile",
+      "lib/evdev",
       "lib/fileuri",
       "lib/intconv",
       "lib/mediatype",
@@ -20094,6 +20117,7 @@
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "desktop/vfs/vfstest",
+      "lib/evdev",
       "lib/icons/stock",
       "lib/testhome",
       "lib/urischeme",
@@ -20139,6 +20163,7 @@
       "desktop/styling",
       "desktop/thumbnail",
       "lib/dbusx",
+      "lib/evdev",
       "lib/i18n",
       "lib/render",
       "lib/xdg",
@@ -20416,6 +20441,7 @@
       "desktop/fakeclock",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
+      "lib/evdev",
       "lib/fdnotify",
       "lib/intconv",
       "lib/testbuild",
@@ -20471,6 +20497,7 @@
       "desktop/mime",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
+      "lib/evdev",
       "lib/mediatype",
       "lib/testhome",
       "lib/waittest",
@@ -20516,6 +20543,7 @@
     "testImports": [
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
+      "lib/evdev",
       "lib/testhome"
     ],
     "testExternal": [
@@ -20640,6 +20668,7 @@
       "desktop/shell/layers",
       "desktop/shell/treetest",
       "lib/capture",
+      "lib/evdev",
       "lib/gputest",
       "lib/logtest",
       "lib/mediatype",
@@ -20692,6 +20721,7 @@
       "desktop/config",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
+      "lib/evdev",
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
@@ -20819,6 +20849,7 @@
     "testImports": [
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
+      "lib/evdev",
       "lib/logtest",
       "lib/testhome",
       "lib/third_party/wayland/wl",
@@ -20857,6 +20888,7 @@
     ],
     "testImports": [
       "desktop/fakeclock",
+      "lib/evdev",
       "lib/testhome",
       "lib/third_party/wayland/wl",
       "lib/vinput",
@@ -21333,6 +21365,7 @@
       "lib/dmabuf",
       "lib/dmabufwl",
       "lib/drm",
+      "lib/evdev",
       "lib/fourcc",
       "lib/gpu",
       "lib/icons",
@@ -21616,6 +21649,7 @@
     "imports": [
       "lib/atomicfile",
       "lib/capture",
+      "lib/evdev",
       "lib/render",
       "lib/urischeme",
       "lib/vinput",
@@ -21680,6 +21714,7 @@
   },
   "ui/cmd/lys-ui-hello": {
     "imports": [
+      "lib/evdev",
       "lib/render",
       "ui/anim",
       "ui/app",
@@ -21929,6 +21964,7 @@
   },
   "ui/cmd/wlpointer": {
     "imports": [
+      "lib/evdev",
       "lib/intconv",
       "lib/third_party/wayland/wl",
       "lib/third_party/wayland/wlclient"
@@ -21943,6 +21979,7 @@
   },
   "ui/cmd/zz-vpclick": {
     "imports": [
+      "lib/evdev",
       "lib/intconv",
       "ui/internal/headlesstest"
     ],
@@ -22322,12 +22359,14 @@
   },
   "ui/internal/headlesstest": {
     "imports": [
+      "lib/evdev",
       "lib/intconv",
       "lib/kernfs",
       "lib/srcroot",
       "lib/vinput",
       "lib/waittest",
-      "lib/wltest"
+      "lib/wltest",
+      "lib/xkb"
     ],
     "external": [
       "bytes",
@@ -22417,6 +22456,9 @@
       "strconv",
       "strings",
       "sync"
+    ],
+    "testImports": [
+      "lib/evdev"
     ],
     "testExternal": [
       "bytes",
@@ -22518,6 +22560,7 @@
       "time"
     ],
     "testImports": [
+      "lib/evdev",
       "lib/gputest",
       "lib/xdg"
     ],
@@ -22787,6 +22830,7 @@
     "imports": [
       "lib/debug",
       "lib/dmabufwl",
+      "lib/evdev",
       "lib/fourcc",
       "lib/intconv",
       "lib/keymapfd",
@@ -22945,6 +22989,7 @@
   },
   "ui/menutest": {
     "imports": [
+      "lib/evdev",
       "lib/render",
       "ui/widget"
     ],
@@ -23035,6 +23080,7 @@
       "lib/assetfile",
       "lib/debug",
       "lib/dmabuf",
+      "lib/evdev",
       "lib/exif",
       "lib/gpu",
       "lib/icons",
@@ -23245,6 +23291,7 @@
       "desktop/mime/mimetest",
       "desktop/resources/symbolic/symbolictest",
       "desktop/shell/treetest",
+      "lib/evdev",
       "lib/fdtest",
       "lib/testbuild",
       "lib/testhome",
@@ -23553,6 +23600,7 @@
       "time"
     ],
     "testImports": [
+      "lib/evdev",
       "lib/testhome",
       "wm/internal/testenv"
     ],
@@ -23592,6 +23640,7 @@
       "time"
     ],
     "testImports": [
+      "lib/evdev",
       "lib/fdtest",
       "lib/testhome",
       "lib/waittest",
@@ -23748,6 +23797,7 @@
       "lib/dmabuf",
       "lib/drm",
       "lib/edid",
+      "lib/evdev",
       "lib/fourcc",
       "lib/gpu",
       "lib/icontheme",
@@ -23758,6 +23808,7 @@
       "lib/wmipc",
       "lib/xcursor",
       "lib/xdg",
+      "lib/xkb",
       "wm/internal/alphamodifier",
       "wm/internal/anim",
       "wm/internal/backend",
@@ -23902,6 +23953,7 @@
     "imports": [
       "desktop/formercommand",
       "lib/drm",
+      "lib/evdev",
       "lib/icontheme",
       "lib/render",
       "lib/wmipc",
@@ -24217,6 +24269,7 @@
       "lib/capture",
       "lib/dbustest",
       "lib/dbusx",
+      "lib/evdev",
       "lib/fdtest",
       "lib/fourcc",
       "lib/gpu",
@@ -24233,6 +24286,7 @@
       "lib/vinput",
       "lib/wmipc/wmclient",
       "lib/xcursor",
+      "lib/xkb",
       "wm/internal/anim",
       "wm/internal/backend/nested",
       "wm/internal/backend/virtual",
@@ -24431,6 +24485,7 @@
       "ctl/identity",
       "ctl/op",
       "ctl/ops",
+      "lib/evdev",
       "lib/kernfs",
       "lib/testbuild",
       "lib/testhome",
@@ -25614,6 +25669,7 @@
   },
   "wm/internal/seat": {
     "imports": [
+      "lib/evdev",
       "lib/xcursor",
       "wm/internal/backend",
       "wm/internal/protocol/server/cursorshape",
@@ -25769,6 +25825,7 @@
     ],
     "testImports": [
       "lib/dbusx",
+      "lib/evdev",
       "lib/logind/logindtest",
       "lib/testhome",
       "lib/waittest",
@@ -26295,6 +26352,7 @@
       "strings"
     ],
     "testImports": [
+      "lib/evdev",
       "lib/testhome",
       "wm/internal/testenv"
     ],
@@ -26338,6 +26396,7 @@
   },
   "wm/internal/xwayland": {
     "imports": [
+      "lib/evdev",
       "lib/mediatype",
       "lib/wmipc",
       "lib/xdisplay",

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend"
 )
 
@@ -18,7 +19,7 @@ func fakeInput() *inputReader {
 		pointerEvent: id, pointerTime: at, absX: half, absY: half,
 		dx: func(uintptr) float64 { return 1 }, dy: func(uintptr) float64 { return 2 },
 		dxRaw: func(uintptr) float64 { return 1 }, dyRaw: func(uintptr) float64 { return 2 },
-		button: func(uintptr) uint32 { return 0x110 }, buttonState: one,
+		button: func(uintptr) uint32 { return evdev.BTNLeft }, buttonState: one,
 		hasAxis:     func(uintptr, int32) int32 { return 1 },
 		scrollValue: func(uintptr, int32) float64 { return 15 },
 		scrollV120:  func(uintptr, int32) float64 { return 120 },
@@ -53,7 +54,7 @@ func TestTranslatedEventsCarryWhatLibinputSaid(t *testing.T) {
 	cases := map[int32][]backend.Event{
 		evKeyboardKey:     {&backend.Key{Time: ms, Code: 30, Pressed: true}},
 		evPointerAbsolute: {&backend.PointerMotionAbsolute{Time: ms, X: 0.5, Y: 0.5}, &backend.PointerFrame{Time: ms}},
-		evPointerButton:   {&backend.PointerButton{Time: ms, Button: 0x110, Pressed: true}, &backend.PointerFrame{Time: ms}},
+		evPointerButton:   {&backend.PointerButton{Time: ms, Button: evdev.BTNLeft, Pressed: true}, &backend.PointerFrame{Time: ms}},
 		evScrollWheel: {
 			&backend.PointerAxis{Time: ms, Orientation: backend.Vertical, Source: backend.Wheel, Value: 30, Value120: 240},
 			&backend.PointerAxis{Time: ms, Orientation: backend.Horizontal, Source: backend.Wheel, Value: 30, Value120: 240},

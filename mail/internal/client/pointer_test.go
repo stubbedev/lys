@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -57,8 +58,8 @@ func (p *pointer) click(t *testing.T, list *widget.List, row int) {
 	at := p.over(t, list, row)
 	p.hs.do(func() {
 		p.r.Move(at)
-		p.r.Press(widget.BTNLeft, at, 0, 0)
-		p.r.Release(widget.BTNLeft, at, 0)
+		p.r.Press(evdev.BTNLeft, at, 0, 0)
+		p.r.Release(evdev.BTNLeft, at, 0)
 	})
 }
 

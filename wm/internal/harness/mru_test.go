@@ -7,16 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/wm"
-)
-
-const (
-	keyAlt   = 56
-	keyGrave = 41
 )
 
 type mruRig struct {
@@ -154,12 +150,12 @@ func TestAQuickAltTabFlipsToThePreviousWindowWithoutDrawing(t *testing.T) {
 	t.Parallel()
 	r := startMRU(t, time.Hour, bindSpec{chord: "ALT + Tab", action: "switcher next"})
 	r.open("a", "b")
-	r.h.key(keyAlt, true)
-	r.h.tap(keyTab)
+	r.h.key(evdev.KeyLeftAlt, true)
+	r.h.tap(evdev.KeyTab)
 	if _, _, open := r.counters(); !open {
 		t.Fatal("alt+tab did not open the switcher")
 	}
-	r.h.key(keyAlt, false)
+	r.h.key(evdev.KeyLeftAlt, false)
 	r.wantFocus("a", "after a quick alt+tab")
 	if frames, redraws, open := r.counters(); frames != 0 || redraws != 0 || open {
 		t.Fatalf("a quick alt+tab drew %d switcher frames and %d previews, open %t; want none", frames, redraws, open)
@@ -173,11 +169,11 @@ func TestTabbingThreeTimesUnderAltPicksTheFourthWindowAndKeepsThePassedOrder(t *
 	r.open("w1", "w2", "w3", "w4", "w5")
 	r.wantOrder("after opening", "w5", "w4", "w3", "w2", "w1")
 	lines := r.h.watch()
-	r.h.key(keyAlt, true)
-	r.h.tap(keyTab, keyTab, keyTab)
+	r.h.key(evdev.KeyLeftAlt, true)
+	r.h.tap(evdev.KeyTab, evdev.KeyTab, evdev.KeyTab)
 	expectEvent(t, lines, fmt.Sprintf(`{"event":"switcher","open":true,"selected":%d,"title":"w2"}`, r.ids["w2"]))
 	r.wantOrder("while the switcher is open", "w5", "w4", "w3", "w2", "w1")
-	r.h.key(keyAlt, false)
+	r.h.key(evdev.KeyLeftAlt, false)
 	r.wantFocus("w2", "after releasing alt")
 	expectEvent(t, lines, `{"event":"switcher","open":false,"selected":null,"title":""}`)
 	r.wantOrder("after the switch", "w2", "w5", "w4", "w3", "w1")
@@ -187,9 +183,9 @@ func TestEscapeCancelsTheSwitcher(t *testing.T) {
 	t.Parallel()
 	r := startMRU(t, time.Hour, bindSpec{chord: "ALT + Tab", action: "switcher next"})
 	r.open("a", "b")
-	r.h.key(keyAlt, true)
-	r.h.tap(keyTab, keyEsc)
-	r.h.key(keyAlt, false)
+	r.h.key(evdev.KeyLeftAlt, true)
+	r.h.tap(evdev.KeyTab, evdev.KeyEsc)
+	r.h.key(evdev.KeyLeftAlt, false)
 	if _, _, open := r.counters(); open {
 		t.Fatal("escape left the switcher open")
 	}
@@ -206,14 +202,14 @@ func TestTheAppSwitcherListsOnlyTheFocusedAppsWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.c.Sync()
-	r.h.key(keyAlt, true)
-	r.h.tap(keyGrave)
+	r.h.key(evdev.KeyLeftAlt, true)
+	r.h.tap(evdev.KeyGrave)
 	var listed int
 	r.h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 		listed = len(comp.SwitcherWindows())
 		return nil
 	})
-	r.h.key(keyAlt, false)
+	r.h.key(evdev.KeyLeftAlt, false)
 	if listed != 2 {
 		t.Fatalf("the app switcher listed %d windows, want the 2 sharing the focused app's ID", listed)
 	}
@@ -243,8 +239,8 @@ func TestSwitcherPreviewsRedrawOnlyForCommittedWindows(t *testing.T) {
 		w.Stop()
 	}
 	r.c.Sync()
-	r.h.key(keyAlt, true)
-	r.h.tap(keyTab)
+	r.h.key(evdev.KeyLeftAlt, true)
+	r.h.tap(evdev.KeyTab)
 	r.h.Eventually("the switcher drawn with its three previews", func(_ *headless.Backend, comp *compositor.Compositor) bool {
 		return comp.SwitcherFrames() > 0 && comp.SwitcherThumbRedraws() == 3
 	})
@@ -265,7 +261,7 @@ func TestSwitcherPreviewsRedrawOnlyForCommittedWindows(t *testing.T) {
 	if _, redraws, _ := r.counters(); redraws != 5 {
 		t.Fatalf("%d preview redraws after two commits, want 5", redraws)
 	}
-	r.h.key(keyAlt, false)
+	r.h.key(evdev.KeyLeftAlt, false)
 	if err := r.win["a"].Redraw(); err != nil {
 		t.Fatal(err)
 	}
@@ -279,13 +275,13 @@ func TestCycleWalksWithoutReorderingUntilTheModifierComesUp(t *testing.T) {
 	t.Parallel()
 	r := startMRU(t, 0, bindSpec{chord: "ALT + grave", action: "cycle next"})
 	r.open("a", "b", "c")
-	r.h.key(keyAlt, true)
-	r.h.tap(keyGrave)
+	r.h.key(evdev.KeyLeftAlt, true)
+	r.h.tap(evdev.KeyGrave)
 	r.wantFocus("b", "after one step")
-	r.h.tap(keyGrave)
+	r.h.tap(evdev.KeyGrave)
 	r.wantFocus("a", "after two steps")
 	r.wantOrder("during the walk", "c", "b", "a")
-	r.h.key(keyAlt, false)
+	r.h.key(evdev.KeyLeftAlt, false)
 	r.wantOrder("after the walk", "a", "c", "b")
 }
 
@@ -306,6 +302,6 @@ func TestHoverFocusIsRecordedAtTheNextKey(t *testing.T) {
 	})
 	r.wantFocus("a", "under the pointer")
 	r.wantOrder("before any key", "b", "a")
-	r.h.tap(30)
+	r.h.tap(evdev.KeyA)
 	r.wantOrder("after a key", "a", "b")
 }

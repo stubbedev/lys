@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/urischeme"
@@ -53,9 +54,9 @@ func lay(root widget.Widget, w, h int) {
 // drag presses at from, moves to to and releases there.
 func drag(r *widget.Router, from, to widget.Point) {
 	r.Move(from)
-	r.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
+	r.Press(evdev.BTNLeft, from, 0, widget.NoInputTime)
 	r.Move(to)
-	r.Release(widget.BTNLeft, to, widget.NoInputTime)
+	r.Release(evdev.BTNLeft, to, widget.NoInputTime)
 }
 
 // center is the middle of w's bounds.

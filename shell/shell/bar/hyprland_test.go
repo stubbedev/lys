@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/appicons"
@@ -513,7 +514,7 @@ func TestHyprlandClicksDispatch(t *testing.T) {
 		t.Errorf("next = %q", got[3])
 	}
 	m.cfg.Click.MiddleClick = config.ParseWorkspaceClickAction("focus:last")
-	router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
+	router.Press(evdev.BTNMiddle, p, 0, widget.NoInputTime)
 	if got := wait(5); got[4] != `hl.dsp.focus({workspace = "previous"})` {
 		t.Errorf("last = %q", got[4])
 	}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -160,7 +161,7 @@ func TestKeyboardFocusFollowsTheMouse(t *testing.T) {
 	r.moveTo(10, 10)
 	r.expect("motion 10,10", "kb_enter win", "frame")
 	r.inject(func(b *headless.Backend, _ *headless.Output) error {
-		return errors.Join(b.Keyboard().Key(30, true), b.Keyboard().Key(30, false))
+		return errors.Join(b.Keyboard().Key(evdev.KeyA, true), b.Keyboard().Key(evdev.KeyA, false))
 	})
 	r.expect("key 30 1", "key 30 0")
 }
@@ -236,7 +237,7 @@ func TestADeviceMappedToAnAbsentOutputGoesNowhere(t *testing.T) {
 	}, small))
 	r.expect("kb_enter win", "enter win 80,50", "frame")
 	r.inject(func(b *headless.Backend, _ *headless.Output) error {
-		return errors.Join(b.Touch().Down(1, nil, 0.5, 0.5), b.Touch().Frame(), b.Keyboard().Key(30, true))
+		return errors.Join(b.Touch().Down(1, nil, 0.5, 0.5), b.Touch().Frame(), b.Keyboard().Key(evdev.KeyA, true))
 	})
 	r.expect("key 30 1")
 }

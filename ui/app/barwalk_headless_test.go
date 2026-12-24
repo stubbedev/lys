@@ -5,18 +5,12 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/internal/headlesstest"
 	"github.com/stubbedev/lys/ui/internal/headlesstest/inproc"
 	"github.com/stubbedev/lys/ui/widget"
-)
-
-const (
-	evdevEsc   = 1
-	evdevEnter = 28
-	evdevLeft  = 105
-	evdevRight = 106
 )
 
 // A bar walked by keyboard takes the keys, rings its first control,
@@ -116,13 +110,13 @@ func TestHeadlessBarWalksItsControlsByKeyboard(t *testing.T) {
 		}
 		return nil
 	})
-	tap(evdevRight)
+	tap(evdev.KeyRight)
 	wltest.Eventually(t, "Right moving the ring to the second control", ringed(1))
-	tap(evdevRight)
+	tap(evdev.KeyRight)
 	wltest.Eventually(t, "Right moving the ring to the third control", ringed(2))
-	tap(evdevLeft)
+	tap(evdev.KeyLeft)
 	wltest.Eventually(t, "Left moving it back", ringed(1))
-	tap(evdevEnter)
+	tap(evdev.KeyEnter)
 	wltest.Eventually(t, "Enter pressing the second control", func() error {
 		select {
 		case i := <-pressed:
@@ -134,7 +128,7 @@ func TestHeadlessBarWalksItsControlsByKeyboard(t *testing.T) {
 			return errors.New("nothing pressed yet")
 		}
 	})
-	tap(evdevEsc)
+	tap(evdev.KeyEsc)
 	wltest.Eventually(t, "Esc ending the walk", func() error {
 		select {
 		case <-ended:

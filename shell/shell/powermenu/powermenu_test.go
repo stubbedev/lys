@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -336,7 +337,7 @@ func TestReturnRunsTheButtonThePointerFocused(t *testing.T) {
 	at := suspend.Bounds()
 	p := widget.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}
 	router.Move(p)
-	router.Press(0x110, p, 0, widget.NoInputTime)
+	router.Press(evdev.BTNLeft, p, 0, widget.NoInputTime)
 	router.CancelPress()
 	if len(h.ran) != 0 || router.Focused() != widget.Widget(suspend) {
 		t.Fatalf("a cancelled press ran %v and focused %v, want nothing run and the suspend button focused", h.ran, router.Focused())

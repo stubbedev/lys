@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/xkb"
 )
 
@@ -146,14 +147,14 @@ func keypadMain(sym xkb.Keysym) (string, bool) {
 // button"), the rest by their number from the left one ("Button 4").
 func PointerButtonLabel(code uint32) string {
 	switch {
-	case code == BTNLeft:
+	case code == evdev.BTNLeft:
 		return Tr("Left button")
-	case code == BTNRight:
+	case code == evdev.BTNRight:
 		return Tr("Right button")
-	case code == BTNMiddle:
+	case code == evdev.BTNMiddle:
 		return Tr("Middle button")
-	case code > BTNMiddle:
-		return fmt.Sprintf(Tr("Button %d"), code-BTNLeft+1)
+	case code > evdev.BTNMiddle:
+		return fmt.Sprintf(Tr("Button %d"), code-evdev.BTNLeft+1)
 	}
 	return fmt.Sprintf(Tr("Button code %d"), code)
 }
