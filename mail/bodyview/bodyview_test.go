@@ -47,6 +47,16 @@ func TestAPlainMessageIsItsEscapedTextAndColoursNothing(t *testing.T) {
 	}
 }
 
+func TestAPlainMessagesControlCharactersAreLeftOut(t *testing.T) {
+	src, err := Source(body.Text{Text: []byte("a\tb\r\nc\fd\x01\x1b[1me\u0085\x7f")}, look)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := string(src.HTML); !strings.Contains(page, ">a\tb\r\nc\nd[1me</pre>") {
+		t.Errorf("the page is %q, want the text with its tab and breaks and no other control character", page)
+	}
+}
+
 func TestAnythingElseIsRefused(t *testing.T) {
 	if _, err := Source(nil, look); err == nil {
 		t.Error("no message was shown")

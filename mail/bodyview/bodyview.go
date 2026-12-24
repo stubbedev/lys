@@ -12,7 +12,9 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/mail/body"
@@ -139,7 +141,21 @@ func Source(shown body.Shown, look htmlview.Look) (htmlview.Source, error) {
 	}
 }
 
+// textPage is the page of a plain text message, less the control
+// characters, which the page would show as boxes; a form feed breaks the
+// line.
 func textPage(text string) []byte {
+	text = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t' || r == '\n' || r == '\r':
+			return r
+		case r == '\f':
+			return '\n'
+		case unicode.IsControl(r):
+			return -1
+		}
+		return r
+	}, text)
 	return []byte(`<!DOCTYPE html><html><body style="margin:0;padding:1em"><pre style="margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere">` +
 		html.EscapeString(text) + `</pre></body></html>`)
 }

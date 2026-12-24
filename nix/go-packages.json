@@ -10635,7 +10635,8 @@
       "lib/render",
       "lib/third_party/gomath",
       "lib/third_party/onerender",
-      "lib/third_party/typesetting/font"
+      "lib/third_party/typesetting/font",
+      "lib/third_party/typesetting/harfbuzz"
     ],
     "external": [
       "bytes",
@@ -10654,6 +10655,7 @@
       "sort",
       "strconv",
       "strings",
+      "unicode",
       "unicode/utf8"
     ]
   },
@@ -12924,7 +12926,9 @@
       "fmt",
       "html",
       "io",
-      "time"
+      "strings",
+      "time",
+      "unicode"
     ],
     "testImports": [
       "desktop/config",
@@ -12942,7 +12946,6 @@
       "log",
       "maps",
       "slices",
-      "strings",
       "testing"
     ]
   },

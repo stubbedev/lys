@@ -37,7 +37,7 @@ func (r *renderer) drawLysRun(i int, it *onerender.Item, rd *onerender.RunData, 
 		return
 	}
 	col := render.RGBA(c.R, c.G, c.B, c.A)
-	ids, xs, ys, _ := r.l.GlyphsOf(i)
+	ids, xs, ys, cls := r.l.GlyphsOf(i)
 	m := r.devM()
 	scale := float64(rd.Size*m[0]) / float64(rd.Face.Face.UnitsPerEm())
 	t := r.glyphTarget(it.Rect)
@@ -49,6 +49,9 @@ func (r *renderer) drawLysRun(i int, it *onerender.Item, rd *onerender.RunData, 
 		bold = max(1, int(math.Round(boldGrowth(rd.Size)*m[0])))
 	}
 	for gi, g := range ids {
+		if !drawnGlyph(rd.Text, cls, gi, g) {
+			continue
+		}
 		px, py := rd.Origin[0]+xs[gi], rd.Origin[1]
 		if ys != nil {
 			py += ys[gi]

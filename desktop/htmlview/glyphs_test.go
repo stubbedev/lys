@@ -67,3 +67,40 @@ func TestTextIsDrawnAsLysDrawsALabelsText(t *testing.T) {
 		}
 	}
 }
+
+func hasInk(t *testing.T, text, family string) bool {
+	t.Helper()
+	d := prepare(t, `<body style="margin:0"><pre style="margin:0;font:15px `+family+`">`+text+`</pre>`, nil, Viewport{Width: 300, DPR: 1.5})
+	tile, err := d.Tile(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paper := d.paper.nrgba()
+	for i := 0; i < len(tile.Pix); i += 4 {
+		if tile.Pix[i] != paper.R || tile.Pix[i+1] != paper.G || tile.Pix[i+2] != paper.B {
+			return true
+		}
+	}
+	return false
+}
+
+func TestOnlyACharacterThatShowsIsDrawnWhereTheFontHasNoGlyph(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		ink        bool
+	}{
+		{"tabs", "&#9;&#9;", false},
+		{"empty lines", " \n\n\n ", false},
+		{"empty lines ended by CRLF", " \r\n\r\n ", false},
+		{"a right-to-left line's end", `<span dir="rtl">` + "&#x200F; \n</span>", false},
+		{"a word joiner and a direction mark", "&#x2060;&#x200E;", false},
+		{"an unassigned character", "&#x0378;", true},
+		{"a letter", "a", true},
+	} {
+		for _, family := range generics {
+			if got := hasInk(t, tc.text, family); got != tc.ink {
+				t.Errorf("%s in %s draws something %v, want %v", tc.name, family, got, tc.ink)
+			}
+		}
+	}
+}

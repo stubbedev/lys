@@ -55,6 +55,14 @@ synthesised at CSS's 14 degrees is lib/render's `Oblique`. A blurred
 shadow, a transform beyond a uniform scale and a move, another slant and
 a palette of font-palette are still filled from the outlines.
 
+### A missing glyph shows only for a character that does
+
+`raster/text.go`, `raster/lysglyphs.go`: one function, `drawnGlyph`, says
+whether a glyph is drawn, for the outlines and for lib/render's glyphs. A
+tab, a line break, a space and a default ignorable character draw nothing
+where the face has no glyph for them, and any other character the face's
+missing-glyph shape, which upstream left out except for controls.
+
 ### Selection painted as the host says
 
 `paint.go`, `paged_paint.go`, `paint_text.go`: `PaintOptions.Selection`

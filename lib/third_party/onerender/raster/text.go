@@ -4,9 +4,11 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/third_party/onerender"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/harfbuzz"
 	"recursiveai.org/go/onefont"
 	"recursiveai.org/go/oneimage"
 )
@@ -64,10 +66,10 @@ func (r *renderer) drawRun(i int, it *onerender.Item) {
 	any := false
 	slant := rd.SynthSlant
 	for gi, g := range ids {
-		ctl := controlGlyph(rd.Text, cls, gi)
-		if g == 0 && !ctl {
+		if !drawnGlyph(rd.Text, cls, gi, g) {
 			continue
 		}
+		ctl := controlGlyph(rd.Text, cls, gi)
 		px, py := rd.Origin[0]+xs[gi], rd.Origin[1]+ys[gi]
 		if bm != nil {
 			if bg := bm.glyph(r, g); bg != nil {
@@ -178,17 +180,35 @@ func boldGrowth(size float64) float64 {
 // character, which is drawn with the face's missing-glyph shape so that it
 // stays visible (CSS Text 3 section 4.1.3 asks for control characters other
 // than segment breaks, tabs and spaces to be rendered), as is U+FFFD. Other
-// missing glyphs draw nothing.
+// missing glyphs draw the face's shape for them alone (drawnGlyph).
 func controlGlyph(text string, cls []int32, gi int) bool {
-	if gi >= len(cls) {
-		return false
+	r, ok := glyphRune(text, cls, gi)
+	return ok && (r < 0x20 && !shifts(r) || r >= 0x7f && r < 0xa0 || r == utf8.RuneError)
+}
+
+// drawnGlyph reports whether g, glyph gi of a run, is drawn: every glyph
+// the face has, and its missing-glyph shape for a character that shows. A
+// tab, a line break, a space and a default ignorable character the face
+// lacks show as nothing (CSS Text 3 section 4.2, UAX 44).
+func drawnGlyph(text string, cls []int32, gi int, g uint16) bool {
+	if g != 0 {
+		return true
 	}
-	c := int(cls[gi])
-	if c < 0 || c >= len(text) {
-		return false
+	r, ok := glyphRune(text, cls, gi)
+	return !ok || !shifts(r) && !unicode.Is(unicode.Z, r) && !harfbuzz.IsDefaultIgnorable(r)
+}
+
+// shifts reports whether r only moves what follows it: a tab or a break.
+func shifts(r rune) bool { return r == '\t' || r == '\n' || r == '\f' || r == '\r' }
+
+// glyphRune is the first character of the cluster glyph gi of a run stands
+// for.
+func glyphRune(text string, cls []int32, gi int) (rune, bool) {
+	if gi >= len(cls) || cls[gi] < 0 || int(cls[gi]) >= len(text) {
+		return 0, false
 	}
-	r, _ := utf8.DecodeRuneInString(text[c:])
-	return r < 0x20 && r != '\t' && r != '\n' && r != '\f' && r != '\r' || r >= 0x7f && r < 0xa0 || r == utf8.RuneError
+	r, _ := utf8.DecodeRuneInString(text[cls[gi]:])
+	return r, true
 }
 
 // hollowBox adds a box outline of about half an em wide and seven tenths of
