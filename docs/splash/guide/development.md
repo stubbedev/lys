@@ -36,7 +36,7 @@ Paths are under `splash/` in the repository.
 | `just lint` | `just fmt-check`, then `golangci-lint run` with `.golangci.yml` |
 | `just fmt-check` | Fails on a float product added unrounded (`ci/fusefix -check`), on formatters that differ from the other components' (`ci/formatters`) and on unformatted sources (`golangci-lint fmt --diff`) |
 | `just no-fused` | Fails on float products fused into FMA, which round differently from amd64; `just fmt` rounds them |
-| `just test` | `go test ./...` |
+| `just test` | `go test -shuffle=on ./...` |
 | `just build` | Compile-checks every package |
 | `just fmt` | Rounds every float product before it is added (`ci/fusefix`), then `golangci-lint fmt` (gofumpt and gci, `.golangci.yml`) |
 | `just plymouth-client` | Runs the `plymouth-client` check |

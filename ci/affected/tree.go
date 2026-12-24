@@ -19,22 +19,19 @@ import (
 	"github.com/stubbedev/lys/ci/internal/manifest"
 )
 
-const (
-	testPackages = "LYS_TEST_PACKAGES"
-	testRun      = "LYS_TEST_RUN"
-	testSkip     = "LYS_TEST_SKIP"
-)
+// testScript is what a recipe runs tests with: it reads which ones.
+const testScript = "scripts/test.sh"
 
 func checkTree(tree fs.FS, cfg Config) error {
 	var errs []error
 	for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
 		c := cfg.Components[name]
 		errs = append(errs, checkGateRecipes(tree, name, c)...)
+		errs = append(errs, checkTestRecipes(tree, name, c, cfg.ShardedGates)...)
 		if len(c.Shards) == 0 {
 			continue
 		}
 		errs = append(errs, checkShardPackages(tree, name, c)...)
-		errs = append(errs, checkShardedRecipes(tree, name, c, cfg.ShardedGates)...)
 	}
 	return errors.Join(errs...)
 }
@@ -179,31 +176,28 @@ func checkGateRecipes(tree fs.FS, name string, c Component) []error {
 	return errs
 }
 
-func checkShardedRecipes(tree fs.FS, name string, c Component, shardedGates []string) []error {
+// checkTestRecipes refuses a recipe that runs tests another way than with
+// testScript, since the choice of tests would not reach it.
+func checkTestRecipes(tree fs.FS, name string, c Component, shardedGates []string) []error {
+	recipes := testRecipes(c, shardedGates)
+	if len(recipes) == 0 {
+		return nil
+	}
 	data, err := fs.ReadFile(tree, justfilePath(name))
 	if err != nil {
-		return []error{fmt.Errorf("%s has shards, but its justfile does not read: %w", name, err)}
-	}
-	want := []string{testPackages}
-	if len(c.selectedPackages()) > 0 {
-		want = append(want, testRun, testSkip)
+		return []error{fmt.Errorf("%s has tests, but its justfile does not read: %w", name, err)}
 	}
 	var errs []error
-	for _, recipe := range shardedRecipes(c, shardedGates) {
+	for _, recipe := range recipes {
 		body := justfile.RecipeBody(string(data), recipe)
-		for _, v := range want {
-			if !strings.Contains(body, v) {
-				errs = append(errs, fmt.Errorf("%s/justfile's %s recipe does not read $%s, so %s's shards would not split it", name, recipe, v, name))
-			}
-		}
-		if strings.Contains(body, " ./...") {
-			errs = append(errs, fmt.Errorf("%s/justfile's %s recipe tests ./... rather than $%s, so %s's shards would not split it", name, recipe, testPackages, name))
+		if !strings.Contains(body, testScript) || strings.Contains(body, "go test") {
+			errs = append(errs, fmt.Errorf("%s/justfile's %s recipe does not run its tests with %s, so nothing can choose them", name, recipe, testScript))
 		}
 	}
 	return errs
 }
 
-func shardedRecipes(c Component, shardedGates []string) []string {
+func testRecipes(c Component, shardedGates []string) []string {
 	var recipes []string
 	for _, g := range shardedGates {
 		if slices.Contains(c.Gates, g) {

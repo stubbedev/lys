@@ -20,6 +20,20 @@ just in wm pace-gate vulkan  # a recipe with its arguments
 Inside a shell, `just <component>::<recipe>` runs the same recipe:
 `just login::check`. `just --list --list-submodules` lists every recipe.
 
+The `test` and `race` recipes of every component run `scripts/test.sh`, on the
+host and in the component's `docker` recipe alike. Four variables narrow a run:
+
+| Variable | Effect |
+| --- | --- |
+| `LYS_TEST_PACKAGES` | The packages to test, `./...` unless set |
+| `LYS_TEST_RUN` | The pattern of `go test -run` |
+| `LYS_TEST_SKIP` | The pattern of `go test -skip`, beside what the recipe always skips |
+| `LYS_TEST_ARGS` | Flags in place of the recipe's own, which is `-shuffle=on` for most: a random order fails a test that leans on what an earlier one left behind |
+
+```sh
+LYS_TEST_PACKAGES=./internal/harness LYS_TEST_RUN=Cursor just wm::docker test
+```
+
 ## Repository recipes
 
 | Recipe | Effect |
@@ -471,8 +485,8 @@ first runners. The jobs on the builds:
      `-run` for all its packages, so `just gates` runs a part's recipe once
      for its whole packages and once more for each package it splits, each in
      a process of its own, with the packages in `$LYS_TEST_PACKAGES` and the
-     patterns in `$LYS_TEST_RUN` and `$LYS_TEST_SKIP`, which the sharded
-     recipes of a component test instead of `./...` and every test. wm splits
+     patterns in `$LYS_TEST_RUN` and `$LYS_TEST_SKIP`, which `scripts/test.sh`
+     tests instead of `./...` and every test. wm splits
      its race suite: the harness, about thirty-six minutes of test time as one
      part, runs in four groups equal in measured test time, `wm/1` to `wm/4`,
      and `wm/5` runs every other wm package. ui splits its test and lysdebug suites (`ui/1`, the

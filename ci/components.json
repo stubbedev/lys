@@ -1,7 +1,7 @@
 {
   "components": {
     "repository": {
-      "paths": ["go.mod", "go.sum", "flake.nix", "flake.lock", "justfile", "nix/", "ci/", ".github/actions/", ".github/workflows/ci.yml", ".github/workflows/build.yml", ".github/workflows/run.yml", ".github/workflows/lane.yml", ".github/workflows/package.yml", ".github/ISSUE_TEMPLATE/", ".github/workflows/issue-labeler.yml", ".github/labeler.yml"],
+      "paths": ["go.mod", "go.sum", "flake.nix", "flake.lock", "justfile", "nix/", "ci/", "scripts/", ".github/actions/", ".github/workflows/ci.yml", ".github/workflows/build.yml", ".github/workflows/run.yml", ".github/workflows/lane.yml", ".github/workflows/package.yml", ".github/ISSUE_TEMPLATE/", ".github/workflows/issue-labeler.yml", ".github/labeler.yml"],
       "go-packages": "nix/go-packages.json",
       "affects-all": true,
       "checks": ["x86_64"],

@@ -11,20 +11,36 @@ import (
 
 const containerScript = "../../scripts/container.sh"
 
+// The variables that choose tests.
+const (
+	testPackages = "LYS_TEST_PACKAGES"
+	testRun      = "LYS_TEST_RUN"
+	testSkip     = "LYS_TEST_SKIP"
+	testArgs     = "LYS_TEST_ARGS"
+)
+
+// stub is a directory with a script for each program in bodies.
+func stub(t *testing.T, bodies map[string]string) string {
+	t.Helper()
+	bin := t.TempDir()
+	for name, body := range bodies {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return bin
+}
+
 // dockerArgs is what container.sh hands docker to run a recipe under env,
 // with git, nix and docker stubbed.
 func dockerArgs(t *testing.T, env []string, args ...string) []string {
 	t.Helper()
-	bin, asked := t.TempDir(), filepath.Join(t.TempDir(), "asked")
-	for name, body := range map[string]string{
+	asked := filepath.Join(t.TempDir(), "asked")
+	bin := stub(t, map[string]string{
 		"git":    `echo /src`,
 		"nix":    `echo /nix/store/x`,
 		"docker": `printf '%s\n' "$@" > "$ASKED"`,
-	} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil { //nolint:gosec // a stub to run
-			t.Fatal(err)
-		}
-	}
+	})
 	run := exec.Command("bash", append([]string{containerScript}, args...)...)
 	run.Env = append(env, "PATH="+bin+":"+os.Getenv("PATH"), "TMPDIR="+t.TempDir(), "ASKED="+asked)
 	if out, err := run.CombinedOutput(); err != nil {
@@ -43,7 +59,7 @@ func forwards(args []string, name string) bool {
 }
 
 func TestAContainerGetsTheChoiceOfTests(t *testing.T) {
-	names := []string{testPackages, testRun, testSkip, "LYS_TEST_ARGS"}
+	names := []string{testPackages, testRun, testSkip, testArgs}
 	var env []string
 	for _, name := range names {
 		env = append(env, name+"=x")

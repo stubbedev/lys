@@ -22,15 +22,14 @@ lint: fmt-check
 no-fused:
     no-fused
 
-# Run the test suite for every package, or for $LYS_TEST_PACKAGES, the tests
-# $LYS_TEST_RUN picks and $LYS_TEST_SKIP leaves of one CI part.
+# Run the test suite, or the part of it that scripts/test.sh is told to.
 test:
-    go test -run "${LYS_TEST_RUN-}" -skip "${LYS_TEST_SKIP-}" ${LYS_TEST_ARGS--count=1 -shuffle=on} ${LYS_TEST_PACKAGES:-./...}
+    ../scripts/test.sh
 
 # Every package under the race detector, which needs cgo, or one CI part of
 # them, as the test recipe picks it.
 race:
-    CGO_ENABLED=1 go test -race -run "${LYS_TEST_RUN-}" -skip "${LYS_TEST_SKIP-}" ${LYS_TEST_ARGS--count=1 -shuffle=on} ${LYS_TEST_PACKAGES:-./...}
+    CGO_ENABLED=1 ../scripts/test.sh -race
 
 # Compile-check every package; the output is discarded.
 build:

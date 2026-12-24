@@ -19,10 +19,10 @@ no-fused:
     no-fused
 
 test *args:
-    go test ${LYS_TEST_ARGS--shuffle=on} ./... {{ args }}
+    ../scripts/test.sh {{ args }}
 
 race:
-    CGO_ENABLED=1 go test -race ${LYS_TEST_ARGS--shuffle=on} ./...
+    CGO_ENABLED=1 ../scripts/test.sh -race
 
 build:
     go build -o /dev/null ./...

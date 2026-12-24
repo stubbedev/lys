@@ -21,9 +21,9 @@ no-fused:
 lint: fmt-check
     golangci-lint run
 
-# Run the test suite for every package.
+# Run the test suite, or the part of it that scripts/test.sh is told to.
 test:
-    go test ./...
+    ../scripts/test.sh
 
 # Compile-check every package; the output is discarded.
 build:

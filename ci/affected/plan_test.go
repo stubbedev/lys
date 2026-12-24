@@ -833,7 +833,7 @@ func TestAFlakeChangeAffectsEveryComponentOfTheRepository(t *testing.T) {
 
 func TestEveryGateIsARecipeOfItsComponent(t *testing.T) {
 	root := writeTree(map[string]string{
-		"a/justfile": "lint:\n    golangci-lint run\ntest *args:\n    go test ./...\nrace:\n    go test -race ./...\n",
+		"a/justfile": "lint:\n    golangci-lint run\ntest *args:\n    ../scripts/test.sh {{ args }}\nrace:\n    ../scripts/test.sh -race\n",
 		"b/justfile": "lint:\n    golangci-lint run\n",
 	})
 	cfg := Config{Components: map[string]Component{
@@ -964,11 +964,11 @@ func writeTree(files map[string]string) fstest.MapFS {
 	return tree
 }
 
-const splitJustfile = "test:\n    go test -run \"${LYS_TEST_RUN-}\" -skip \"${LYS_TEST_SKIP-}\" ${LYS_TEST_PACKAGES:-./...}\n"
+const testedJustfile = "test:\n    ../scripts/test.sh\n"
 
 func TestTheTreeHoldsEveryTestAShardSelects(t *testing.T) {
 	root := writeTree(map[string]string{
-		"a/justfile":           splitJustfile,
+		"a/justfile":           testedJustfile,
 		"a/x/x_test.go":        "package x\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n\nfunc TestB(t *testing.T) {}\n\nfunc helper() {}\n\ntype s struct{}\n\nfunc (s) TestC(t *testing.T) {}\n",
 		"a/x/y_test.go":        "package x_test\n\nimport \"testing\"\n\nfunc TestD(t *testing.T) {}\n",
 		"a/y/y.go":             "package y\n",
@@ -1002,7 +1002,7 @@ func TestTheTreeHoldsEveryTestAShardSelects(t *testing.T) {
 // named in none would run where the split did not put it.
 func TestTheTreeRefusesATestASplitNamesInNoneOfItsShards(t *testing.T) {
 	root := writeTree(map[string]string{
-		"a/justfile":    splitJustfile,
+		"a/justfile":    testedJustfile,
 		"a/x/x_test.go": "package x\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n\nfunc TestB(t *testing.T) {}\n\nfunc TestC(t *testing.T) {}\n",
 	})
 	split := func(shards ...[]ShardEntry) Config {
@@ -1026,33 +1026,22 @@ func TestTheTreeRefusesATestASplitNamesInNoneOfItsShards(t *testing.T) {
 	}
 }
 
-func TestEveryShardedRecipeReadsTheShardVariables(t *testing.T) {
-	whole := Component{Gates: []string{"test", "vet"}, Race: true, Shards: [][]ShardEntry{packages("./x")}}
-	split := Component{Gates: []string{"test", "vet"}, Race: true, Shards: [][]ShardEntry{{selection("./x", "TestA")}}}
-	packagesOnly := "test:\n    go test ${LYS_TEST_PACKAGES:-./...}\nrace:\n    go test -race ${LYS_TEST_PACKAGES:-./...}\nvet:\n    go vet ./...\n"
-	both := strings.ReplaceAll(packagesOnly, "go test", "go test -run \"${LYS_TEST_RUN-}\" -skip \"${LYS_TEST_SKIP-}\"")
-	justfile := func(body string) fstest.MapFS { return writeTree(map[string]string{"a/justfile": body}) }
-	wholeJustfile := "test:\n    go test ./...\nrace:\n    go test -race -run \"$LYS_TEST_RUN\" ${LYS_TEST_PACKAGES}\n"
-	for _, tc := range []struct {
-		justfile string
-		c        Component
-	}{{packagesOnly, whole}, {both, whole}, {both, split}} {
-		if errs := checkShardedRecipes(justfile(tc.justfile), "a", tc.c, []string{"test"}); len(errs) != 0 {
-			t.Errorf("%q refused for %+v: %v", tc.justfile, tc.c.Shards, errs)
-		}
+func TestEveryTestRecipeRunsTheScriptThatChoosesTests(t *testing.T) {
+	component := Component{Gates: []string{"test", "vet"}, Race: true}
+	check := func(justfile string, c Component) error {
+		return checkTree(writeTree(map[string]string{"a/justfile": justfile}), Config{ShardedGates: []string{"test"}, Components: map[string]Component{"a": c}})
 	}
-	wantErrors(t, errors.Join(checkShardedRecipes(justfile(packagesOnly), "a", split, []string{"test"})...), []string{
-		"a/justfile's test recipe does not read $LYS_TEST_RUN, so a's shards would not split it",
-		"a/justfile's test recipe does not read $LYS_TEST_SKIP",
-		"a/justfile's race recipe does not read $LYS_TEST_RUN",
-		"a/justfile's race recipe does not read $LYS_TEST_SKIP",
-	})
-	wantErrors(t, errors.Join(checkShardedRecipes(justfile(wholeJustfile), "a", split, []string{"test"})...), []string{
-		"a/justfile's test recipe does not read $LYS_TEST_PACKAGES",
-		"a/justfile's test recipe tests ./... rather than $LYS_TEST_PACKAGES",
-		"a/justfile's race recipe does not read $LYS_TEST_SKIP",
-	})
-	wantErrors(t, errors.Join(checkShardedRecipes(fstest.MapFS{}, "a", split, nil)...), []string{"a has shards, but its justfile does not read"})
+	const race, vet = "race:\n    CGO_ENABLED=1 ../scripts/test.sh -race\n", "vet:\n    go vet ./...\n"
+	if err := check(testedJustfile+race+vet, component); err != nil {
+		t.Errorf("recipes that run the script were refused: %v", err)
+	}
+	if err := check(vet, Component{Gates: []string{"vet"}}); err != nil {
+		t.Errorf("a component without tests was refused: %v", err)
+	}
+	const refused = " recipe does not run its tests with scripts/test.sh, so nothing can choose them"
+	wantErrors(t, check("test:\n    go test ./...\n"+race+vet, component), []string{"a/justfile's test" + refused})
+	wantErrors(t, check(testedJustfile+"race:\n    ../scripts/test.sh -race\n    go test ./x\n"+vet, component), []string{"a/justfile's race" + refused})
+	wantErrors(t, errors.Join(checkTestRecipes(fstest.MapFS{}, "a", component, nil)...), []string{"a has tests, but its justfile does not read"})
 }
 
 func TestAComponentIsPackagedOnlyWhenAChangeTouchesWhatItsPackagesAreBuiltFrom(t *testing.T) {

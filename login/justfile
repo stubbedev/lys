@@ -22,14 +22,13 @@ no-fused:
 lint: fmt-check
     golangci-lint run
 
-# Run the test suite in a random order, so a test that leans on state an
-# earlier one left behind fails instead of passing by declaration order.
+# Run the test suite, or the part of it that scripts/test.sh is told to.
 test *args:
-    go test ${LYS_TEST_ARGS--shuffle=on} ./... {{ args }}
+    ../scripts/test.sh {{ args }}
 
 # Run the test suite under the race detector, which needs cgo.
 race:
-    CGO_ENABLED=1 go test -race ${LYS_TEST_ARGS--shuffle=on} ./...
+    CGO_ENABLED=1 ../scripts/test.sh -race
 
 # Compile-check every package; the output is discarded.
 build:

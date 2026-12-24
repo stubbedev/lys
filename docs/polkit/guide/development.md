@@ -14,7 +14,7 @@ contract is lys-lib's `portaldialogs`.
 | `just check` | `vet`, `lint`, `test`, `build` in order |
 | `just vet` | `go vet ./...` |
 | `just lint` | `golangci-lint run` with `.golangci.yml` |
-| `just test` | `go test ./...` |
+| `just test` | `go test -shuffle=on ./...` |
 | `just build` | Compile-checks every package |
 | `just fmt` | `gofmt -w .` |
 
