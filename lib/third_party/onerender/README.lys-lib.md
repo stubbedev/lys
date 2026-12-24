@@ -375,3 +375,13 @@ by the ascent and descent of the line's first font, and what reached past
 that was cut off and left out of the damage: the hook of an italic f, a
 second mark over a letter, a symbol of a taller font (#1176).
 `paint_part.go`: whether a line shows in a part goes by the same ink.
+
+### An installed variable font has every value of its axes
+
+`fonts.go`, `fontface.go`, `fontmatch.go`: `takeAxisRanges` gives a face the
+ranges of its font's `wght`, `wdth` and `slnt` axes, and the style of an
+`ital` one, unless the font was registered with a value or an @font-face
+descriptor states it (CSS Fonts 4 sections 4.4 and 5.2). Upstream did so for
+@font-face alone and kept an installed font at its file's default, which is
+the thinnest weight of Noto Sans CJK (#1175). A slope an axis gives is not
+synthesised on top of it.

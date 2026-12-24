@@ -34,7 +34,7 @@ func (s *systemFiles) Fallback(cluster string) *SystemFace {
 	if !ok {
 		return nil
 	}
-	return &SystemFace{Open: func() ([]byte, error) { return data, nil }}
+	return &SystemFace{FaceOptions: FaceOptions{Weight: 400, Stretch: 100}, Open: func() ([]byte, error) { return data, nil }}
 }
 
 // textRun is a painted glyph run: its text, the file it is drawn with and
@@ -45,7 +45,7 @@ type textRun struct {
 	whole bool
 }
 
-func paintedRuns(t *testing.T, html string, fonts *Fonts) []textRun {
+func paintedList(t *testing.T, html string, fonts *Fonts) *DisplayList {
 	t.Helper()
 	doc, err := onehtml.Parse(strings.NewReader("<!DOCTYPE html><meta charset=utf-8>" + html))
 	if err != nil {
@@ -59,6 +59,12 @@ func paintedRuns(t *testing.T, html string, fonts *Fonts) []textRun {
 	if err := p.Paint(&l, PaintOptions{}); err != nil {
 		t.Fatal(err)
 	}
+	return &l
+}
+
+func paintedRuns(t *testing.T, html string, fonts *Fonts) []textRun {
+	t.Helper()
+	l := paintedList(t, html, fonts)
 	var out []textRun
 	for i := range l.Len() {
 		if l.Item(i).Kind != ItemGlyphRun {

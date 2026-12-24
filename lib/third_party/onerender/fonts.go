@@ -13,9 +13,9 @@ import (
 type FaceOptions struct {
 	// Family is the name the face answers to in font-family.
 	Family string
-	// Weight is the face's weight, 1 to 1000. A variable font keeps the one
-	// weight it is registered with; only an @font-face rule with a weight
-	// range opens the axis.
+	// Weight is the face's weight, 1 to 1000: a variable font keeps the one
+	// weight it is registered with. Zero reads it from the font, and a
+	// variable font then has every weight of its axis.
 	Weight float64
 	// Style is the face's font-style, used when StyleSet is true; otherwise
 	// the style is read from the font's own tables.
@@ -23,7 +23,8 @@ type FaceOptions struct {
 	// StyleSet says Style is meant, so that an explicit normal can differ
 	// from "read it from the font".
 	StyleSet bool
-	// Stretch is the face's width as a percentage (100 is normal).
+	// Stretch is the face's width as a percentage (100 is normal); zero reads
+	// it from the font as Weight does.
 	Stretch float64
 }
 
@@ -293,9 +294,39 @@ func newFontFace(face *onefont.Face, file sfntFile, o FaceOptions) *FontFace {
 		ff.oMin, ff.oMax = a, a
 	}
 	ff.varAxes = face.Axes()
+	ff.takeAxisRanges(o.Weight <= 0, o.Stretch <= 0, !o.StyleSet)
 	ff.colored = hasColorGlyphs(face)
 	ff.sync()
 	return ff
+}
+
+// takeAxisRanges gives the face the ranges of its font's own axes, for those
+// of its weight, its width and its style nothing else states (CSS Fonts 4
+// section 5.2): a bold request sets the wght axis instead of being clamped to
+// the file's default, a stretch request the wdth axis, and a slnt axis makes
+// an upright face oblique over its angles (the axis runs opposite to the CSS
+// angle) or an ital axis makes it italic.
+func (ff *FontFace) takeAxisRanges(weight, stretch, style bool) {
+	style = style && ff.style == FontStyleNormal
+	for _, ax := range ff.varAxes {
+		switch ax.Tag.String() {
+		case "wght":
+			if weight {
+				ff.wMin, ff.wMax = float64(ax.Min), float64(ax.Max)
+			}
+		case "wdth":
+			if stretch {
+				ff.sMin, ff.sMax = float64(ax.Min), float64(ax.Max)
+			}
+		case "slnt":
+			if style {
+				ff.style, ff.oMin, ff.oMax = FontStyleOblique, float64(-ax.Max), float64(-ax.Min)
+			}
+		}
+	}
+	if style && ff.style == FontStyleNormal && hasAxis(ff.varAxes, "ital") {
+		ff.style = FontStyleItalic
+	}
 }
 
 // sync derives the exported summary fields from the ranges.

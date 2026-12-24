@@ -543,30 +543,22 @@ func (ff *FontFace) instance(st *Style) (onefont.Font, bool) {
 		case "wdth":
 			vars = append(vars, onefont.Variation{Tag: ax.Tag, Value: float32(clampF(st.FontStretch, ff.sMin, ff.sMax))})
 		case "ital":
-			// A face from an @font-face rule uses an axis only when its
-			// font-style descriptor says so (CSS Fonts 4 section 4.4); a
-			// registered font is judged by the request alone.
-			if ff.webFont {
-				if ff.style == FontStyleItalic && st.FontStyle == FontStyleItalic {
-					vars = append(vars, onefont.Variation{Tag: ax.Tag, Value: 1})
-				}
-			} else if st.FontStyle == FontStyleItalic && ff.style == FontStyleNormal {
+			// A face uses an axis only when its font-style descriptor, or
+			// without one the font, says so (CSS Fonts 4 section 4.4). An
+			// installed font is asked for by slant only (styleRank).
+			if ff.style == FontStyleItalic && (st.FontStyle == FontStyleItalic || st.FontStyle == FontStyleOblique && !ff.webFont) {
 				vars = append(vars, onefont.Variation{Tag: ax.Tag, Value: 1})
 			}
 		case "slnt":
-			if ff.webFont {
-				if ff.style == FontStyleOblique {
-					angle := 0.0
-					switch st.FontStyle {
-					case FontStyleItalic:
-						angle = 14
-					case FontStyleOblique:
-						angle = st.FontObliqueAngle
-					}
-					vars = append(vars, onefont.Variation{Tag: ax.Tag, Value: float32(-clampF(angle, ff.oMin, ff.oMax))})
+			if ff.style == FontStyleOblique {
+				angle := 0.0
+				switch st.FontStyle {
+				case FontStyleItalic:
+					angle = defaultOblique
+				case FontStyleOblique:
+					angle = st.FontObliqueAngle
 				}
-			} else if st.FontStyle != FontStyleNormal && ff.style == FontStyleNormal && !hasAxis(ff.varAxes, "ital") {
-				vars = append(vars, onefont.Variation{Tag: ax.Tag, Value: -14})
+				vars = append(vars, onefont.Variation{Tag: ax.Tag, Value: float32(-clampF(angle, ff.oMin, ff.oMax))})
 			}
 		case "opsz":
 			if !st.FontOpticalNone {

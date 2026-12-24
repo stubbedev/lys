@@ -81,6 +81,8 @@ func (sf *SystemFace) read() (*FontFace, error) {
 	opts := sf.FaceOptions
 	opts.StyleSet = true
 	ff := newFontFace(face, sfntFile{data: sfnt, index: sf.Index}, opts)
+	ff.takeAxisRanges(true, true, true)
+	ff.sync()
 	ff.sys = sf
 	return ff, nil
 }

@@ -343,30 +343,9 @@ func (d *docFace) load(s *fontSet) *FontFace {
 		ff.insts = nil
 		ff.fallback, ff.webFont = false, true
 		// A descriptor that is missing or auto takes its range from the
-		// font's own axes (CSS Fonts 4 section 4.4): a bold request sets the
-		// wght axis instead of being clamped to normal, a stretch request
-		// the wdth axis, and a slnt axis makes the face oblique over its
-		// angles (the axis runs opposite to the CSS angle) or an ital axis
-		// makes it italic.
-		for _, ax := range ff.varAxes {
-			switch ax.Tag.String() {
-			case "wght":
-				if !d.wSet {
-					ff.wMin, ff.wMax, ff.autoWeight = float64(ax.Min), float64(ax.Max), true
-				}
-			case "wdth":
-				if !d.sSet {
-					ff.sMin, ff.sMax = float64(ax.Min), float64(ax.Max)
-				}
-			case "slnt":
-				if !d.stSet {
-					ff.style, ff.oMin, ff.oMax = FontStyleOblique, float64(-ax.Max), float64(-ax.Min)
-				}
-			}
-		}
-		if !d.stSet && ff.style == FontStyleNormal && hasAxis(ff.varAxes, "ital") {
-			ff.style = FontStyleItalic
-		}
+		// font's own axes (CSS Fonts 4 section 4.4).
+		ff.takeAxisRanges(!d.wSet, !d.sSet, !d.stSet)
+		ff.autoWeight = !d.wSet && hasAxis(ff.varAxes, "wght")
 		ff.sync()
 		d.face, d.state = &ff, 1
 		return d.face
