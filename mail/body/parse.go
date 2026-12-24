@@ -2,12 +2,9 @@ package body
 
 import (
 	"bytes"
-	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"mime"
-	"mime/quotedprintable"
 	"net/textproto"
 	"strconv"
 	"strings"
@@ -84,22 +81,6 @@ func mediaType(h textproto.MIMEHeader) (string, map[string]string) {
 		return mediatype.Bytes, map[string]string{}
 	}
 	return media, params
-}
-
-func transferDecoded(encoding string, b []byte) []byte {
-	var r io.Reader
-	switch strings.ToLower(strings.TrimSpace(encoding)) {
-	case "base64":
-		clean := bytes.Join(bytes.Fields(b), nil)
-		clean = clean[:len(clean)/4*4]
-		r = base64.NewDecoder(base64.StdEncoding, bytes.NewReader(clean))
-	case "quoted-printable":
-		r = quotedprintable.NewReader(bytes.NewReader(b))
-	default:
-		return b
-	}
-	out, _ := io.ReadAll(r)
-	return out
 }
 
 func utf8Text(charset string, b []byte) []byte {
