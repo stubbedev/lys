@@ -52,6 +52,33 @@ func TestBoxShadowStretchesItsCore(t *testing.T) {
 	}
 }
 
+func TestABoxShadowThatEndsBeforeTheMiddleOfItsBoxPaintsTheRest(t *testing.T) {
+	box, col := Rect{X: 20, Y: 20, W: 12, H: 12}, RGBA(0, 0, 0, 255)
+	for _, tc := range []struct {
+		name string
+		s    BoxShadow
+		want Rect
+	}{
+		{"left", BoxShadow{X: -8, Spread: -2, Color: col}, Rect{X: 14, Y: 22, W: 6, H: 8}},
+		{"right", BoxShadow{X: 8, Spread: -2, Color: col}, Rect{X: 32, Y: 22, W: 6, H: 8}},
+		{"away", BoxShadow{X: -20, Spread: -2, Color: col}, Rect{X: 2, Y: 22, W: 8, H: 8}},
+		{"nothing left of it", BoxShadow{X: -8, Spread: -6, Color: col}, Rect{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const side = 60
+			cv := New(make([]byte, Stride(side)*side), Stride(side), side, side)
+			cv.BoxShadow(box, Corners{}, tc.s)
+			for y := range side {
+				for x := range side {
+					if got := cv.get(x, y) != 0; got != tc.want.Contains(x, y) {
+						t.Fatalf("(%d, %d) is shaded %v, want the shadow at %v", x, y, got, tc.want)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestABoxShadowCacheHoldsMoreThanThirtyTwoLiveMasks(t *testing.T) {
 	box := Rect{W: 60, H: 40}
 	shadow := func(blur int) BoxShadow { return BoxShadow{Y: 2, Blur: blur, Color: RGBA(0, 0, 0, 90)} }

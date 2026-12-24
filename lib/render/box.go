@@ -608,8 +608,10 @@ func (c *Canvas) blendStretched(dev Rect, ras *ShadowMask, kw, kh int, full Rect
 		row := ras.cov[sy*ras.w : (sy+1)*ras.w]
 		at := func(x int) int { return stretch(x-dev.X, dev.W, kw, midX) - ras.x0 }
 		c.blendMask(area.X, y, row[at(area.X):at(area.X)+m0-area.X], col)
-		if q := row[midX-ras.x0]; q != 0 && m1 > m0 {
-			c.blendRun(m0, m1, y, col.Scale(q))
+		if m1 > m0 {
+			if q := row[midX-ras.x0]; q != 0 {
+				c.blendRun(m0, m1, y, col.Scale(q))
+			}
 		}
 		if end := area.X + area.W; end > m1 {
 			c.blendMask(m1, y, row[at(m1):at(m1)+end-m1], col)
