@@ -14,6 +14,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -112,12 +113,13 @@ type Config struct {
 // for as long as it is open. Its reading runs on one goroutine of its
 // own; Search and Lines are safe from any.
 type Index struct {
-	cfg    Config
-	store  *Store
-	shots  *fsd.Watcher
-	cancel context.CancelFunc
-	done   chan struct{}
-	once   sync.Once
+	cfg      Config
+	store    *Store
+	shots    *fsd.Watcher
+	shotDirs map[string]string
+	cancel   context.CancelFunc
+	done     chan struct{}
+	once     sync.Once
 
 	mu      sync.Mutex
 	pending work
@@ -125,10 +127,11 @@ type Index struct {
 }
 
 // work is what waits to be read again: every root, every screenshot
-// folder, or the directories named.
+// folder, or the directories and screenshots named.
 type work struct {
 	files, shots bool
 	dirs         map[string]struct{}
+	shotPaths    map[string]struct{}
 }
 
 // Open opens the index at cfg.Path and starts reading behind it: every
@@ -145,13 +148,15 @@ func Open(cfg Config) (*Index, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("contentindex: watch the screenshot folders: %w", err), store.Close())
 	}
+	shotDirs := make(map[string]string, len(cfg.ShotDirs))
 	for _, dir := range cfg.ShotDirs {
+		shotDirs[filepath.Clean(dir)] = dir
 		if err := shots.Add(fsd.Literal(dir) + "/*"); err != nil {
 			log.Printf("contentindex: screenshots added to %s later stay unread until lys-shell restarts: %v", dir, err)
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	ix := &Index{cfg: cfg, store: store, shots: shots, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1)}
+	ix := &Index{cfg: cfg, store: store, shots: shots, shotDirs: shotDirs, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1)}
 	ix.pending = work{files: len(cfg.Roots) > 0, shots: len(cfg.ShotDirs) > 0}
 	ix.notify()
 	go ix.followShots(ctx, shots.Events(), shots.Errors())
@@ -210,18 +215,24 @@ func (ix *Index) notify() {
 	}
 }
 
-// followShots reads the screenshot folders again whenever their watch
-// sees a screenshot made, removed, or closed after writing, so one being
-// written is read once it is whole.
+// followShots reads a screenshot again when it is made, removed, or
+// closed after writing, so one being written is read once it is whole,
+// and the screenshot folders whole when the watch lost events.
 func (ix *Index) followShots(ctx context.Context, events <-chan fsd.Event, errs <-chan error) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case _, open := <-events:
+		case ev, open := <-events:
 			if !open {
 				return
 			}
+			ix.mu.Lock()
+			if ix.pending.shotPaths == nil {
+				ix.pending.shotPaths = map[string]struct{}{}
+			}
+			ix.pending.shotPaths[ev.Path] = struct{}{}
+			ix.mu.Unlock()
 		case err, open := <-errs:
 			if !open {
 				errs = nil
@@ -231,10 +242,10 @@ func (ix *Index) followShots(ctx context.Context, events <-chan fsd.Event, errs 
 				log.Printf("contentindex: %v", err)
 				continue
 			}
+			ix.mu.Lock()
+			ix.pending.shots = true
+			ix.mu.Unlock()
 		}
-		ix.mu.Lock()
-		ix.pending.shots = true
-		ix.mu.Unlock()
 		ix.notify()
 	}
 }
@@ -278,6 +289,13 @@ func (r *reading) do(ctx context.Context, w work) error {
 	var errs []error
 	if w.shots {
 		errs = append(errs, r.sweep(ctx, Shots, r.ix.shotCandidates))
+	} else {
+		for _, path := range slices.Sorted(maps.Keys(w.shotPaths)) {
+			if ctx.Err() != nil {
+				break
+			}
+			errs = append(errs, r.syncShot(ctx, path))
+		}
 	}
 	if w.files {
 		errs = append(errs, r.sweep(ctx, Files, r.ix.fileCandidates))
@@ -335,17 +353,24 @@ func (ix *Index) addCandidates(out map[string]candidate, kind Kind, folder strin
 		if c.Dir {
 			continue
 		}
-		format := ix.cfg.Format(c.Name)
-		if !kind.reads(format) {
-			continue
+		if cand, ok := ix.candidateOf(kind, folder, c.Name); ok {
+			out[cand.path()] = cand
 		}
-		info, err := os.Lstat(filepath.Join(folder, c.Name))
-		if err != nil || !info.Mode().IsRegular() {
-			continue
-		}
-		cand := candidate{folder: folder, name: c.Name, stamp: stampOf(info), format: format}
-		out[cand.path()] = cand
 	}
+}
+
+// candidateOf is folder/name as a document of kind is read from, if it is
+// a regular file of a format kind reads.
+func (ix *Index) candidateOf(kind Kind, folder, name string) (candidate, bool) {
+	format := ix.cfg.Format(name)
+	if !kind.reads(format) {
+		return candidate{}, false
+	}
+	info, err := os.Lstat(filepath.Join(folder, name))
+	if err != nil || !info.Mode().IsRegular() {
+		return candidate{}, false
+	}
+	return candidate{folder: folder, name: name, stamp: stampOf(info), format: format}, true
 }
 
 // reads reports whether a document of k is read in format.
@@ -402,6 +427,28 @@ func (r *reading) sweep(ctx context.Context, kind Kind, candidates func(context.
 		}
 	}
 	return nil
+}
+
+// syncShot brings the screenshot at path up to the disk: read again when
+// it changed, forgotten when it is gone.
+func (r *reading) syncShot(ctx context.Context, path string) error {
+	folder, ok := r.ix.shotDirs[filepath.Dir(path)]
+	if !ok {
+		return fmt.Errorf("%s is in no screenshot folder", path)
+	}
+	name := filepath.Base(path)
+	held, isHeld, err := r.ix.store.Doc(ctx, Shots, folder, name)
+	if err != nil {
+		return err
+	}
+	c, ok := r.ix.candidateOf(Shots, folder, name)
+	switch {
+	case !ok && isHeld:
+		return r.ix.store.Drop(ctx, []int64{held.ID})
+	case !ok, isHeld && held.Stamp == c.stamp:
+		return nil
+	}
+	return r.read(ctx, Shots, c)
 }
 
 // syncDir brings the files of dir up to the disk, forgets dir's tree

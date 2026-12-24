@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/fsd"
 
@@ -208,10 +207,13 @@ func TestScreenshotsAreReadOnceAndFoundByTheirText(t *testing.T) {
 }
 
 // A screenshot is read when it is made and once its writer closed it,
-// never for a write in between.
+// never for a write in between, though another screenshot is made then.
 func TestAScreenshotIsReadAgainOnceItsWriterClosedIt(t *testing.T) {
 	shots := t.TempDir()
 	ix := openTestIndex(t, Config{ShotDirs: []string{shots}})
+	first := filepath.Join(shots, "Screenshot 0.png")
+	write(t, first, "shot:receipt")
+	ix.until(t, Shots, "receipt", first)
 	shot := filepath.Join(shots, "Screenshot 1.png")
 	f, err := os.Create(shot)
 	if err != nil {
@@ -221,7 +223,9 @@ func TestAScreenshotIsReadAgainOnceItsWriterClosedIt(t *testing.T) {
 	if _, err := f.WriteString("shot:Invoice"); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(100 * time.Millisecond)
+	another := filepath.Join(shots, "Screenshot 2.png")
+	write(t, another, "shot:ticket")
+	ix.until(t, Shots, "ticket", another)
 	if n := ix.read.readsOf(shot); n != 1 {
 		t.Errorf("a write to a screenshot still open read it %d times, want only when it was made", n)
 	}

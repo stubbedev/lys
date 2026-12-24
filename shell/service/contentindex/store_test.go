@@ -195,6 +195,7 @@ func TestEveryQueryUsesItsIndexAtAHomesSize(t *testing.T) {
 		{"text drop", textDropSQL, []any{1}, []string{"SCAN document_text VIRTUAL TABLE INDEX"}},
 		{"text", textSQL, []any{1}, []string{"SCAN document_text VIRTUAL TABLE INDEX"}},
 		{"total", totalSQL, nil, []string{"SEARCH totals USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"doc", docSQL, []any{Files, "/home/u/d7", "f7.md"}, []string{"SEARCH documents USING INDEX documents_by_path (kind=? AND folder=? AND name=?)"}},
 		{"folder", folderSQL, []any{Files, "/home/u/d7", 100}, []string{"SEARCH documents USING INDEX documents_by_path (kind=? AND folder=?)"}},
 		{"in folder", inFolderSQL, []any{Files, "/home/u/d7"}, []string{"SEARCH documents USING COVERING INDEX documents_by_path (kind=? AND folder=?)"}},
 		{"under", underSQL, []any{Files, "/home/u/", "/home/u0"}, []string{"SEARCH documents USING COVERING INDEX documents_by_path (kind=? AND folder>? AND folder<?)"}},

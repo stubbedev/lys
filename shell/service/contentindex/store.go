@@ -75,6 +75,7 @@ const (
 	textSQL     = `SELECT body FROM document_text WHERE rowid = ?`
 	totalSQL    = `SELECT bytes FROM totals WHERE id = 1`
 
+	docSQL      = `SELECT ` + docColumns + ` FROM documents WHERE kind = ? AND folder = ? AND name = ?`
 	folderSQL   = `SELECT ` + docColumns + ` FROM documents WHERE kind = ? AND folder = ? ORDER BY name LIMIT ?`
 	inFolderSQL = `SELECT 1 FROM documents WHERE kind = ? AND folder = ? LIMIT 1`
 	underSQL    = `SELECT 1 FROM documents WHERE kind = ? AND folder >= ? AND folder < ? LIMIT 1`
@@ -225,6 +226,18 @@ func (s *Store) Total(ctx context.Context) (int64, error) {
 		return 0, fmt.Errorf("the content index's size: %w", err)
 	}
 	return total, nil
+}
+
+// Doc is the document of kind at folder/name, if the index holds it.
+func (s *Store) Doc(ctx context.Context, kind Kind, folder, name string) (Doc, bool, error) {
+	docs, err := s.docs(ctx, docSQL, kind, folder, name)
+	if err != nil {
+		return Doc{}, false, fmt.Errorf("the indexed document %s: %w", filepath.Join(folder, name), err)
+	}
+	if len(docs) == 0 {
+		return Doc{}, false, nil
+	}
+	return docs[0], true, nil
 }
 
 // Folder is the documents of kind in folder itself, at most limit.
