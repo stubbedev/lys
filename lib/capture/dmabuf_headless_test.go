@@ -250,7 +250,7 @@ func TestHeadlessDmabufTransformedOutput(t *testing.T) {
 	if !c.HasDmabuf() {
 		t.Skip("compositor offers no linux-dmabuf (CPU renderer)")
 	}
-	socks, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "sway-ipc.*.sock"))
+	socks, _ := filepath.Glob(filepath.Join(os.Getenv(xdg.RuntimeDirEnv), "sway-ipc.*.sock"))
 	swaymsg, err := exec.LookPath("swaymsg")
 	if len(socks) == 0 || err != nil {
 		t.Skip("needs sway's IPC socket and swaymsg to turn the output")

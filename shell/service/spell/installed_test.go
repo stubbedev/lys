@@ -13,7 +13,7 @@ import (
 func env(vars map[string]string) xdg.Env { return func(name string) string { return vars[name] } }
 
 func TestSearchDirsLookUnderTheDataDirectoriesThenTheSystemOnes(t *testing.T) {
-	got := SearchDirs(env(map[string]string{"HOME": "/home/u", "XDG_DATA_DIRS": "/run/current-system/sw/share:relative:/usr/share"}))
+	got := SearchDirs(env(map[string]string{"HOME": "/home/u", xdg.DataDirsEnv: "/run/current-system/sw/share:relative:/usr/share"}))
 	want := []string{
 		"/home/u/.local/share/hunspell", "/run/current-system/sw/share/hunspell", "/usr/share/hunspell",
 		"/usr/share/myspell", "/usr/share/myspell/dicts",
@@ -21,7 +21,7 @@ func TestSearchDirsLookUnderTheDataDirectoriesThenTheSystemOnes(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("SearchDirs = %q, want %q", got, want)
 	}
-	got = SearchDirs(env(map[string]string{"XDG_DATA_HOME": "/data", "HOME": "/home/u"}))
+	got = SearchDirs(env(map[string]string{xdg.DataHomeEnv: "/data", "HOME": "/home/u"}))
 	want = []string{"/data/hunspell", "/usr/local/share/hunspell", "/usr/share/hunspell", "/usr/share/myspell", "/usr/share/myspell/dicts"}
 	if !slices.Equal(got, want) {
 		t.Errorf("without XDG_DATA_DIRS, SearchDirs = %q, want %q", got, want)

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/login/program"
 )
 
@@ -19,7 +20,7 @@ func TestLoginOpensAndClosesItsSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(env, "XDG_SESSION_CLASS=user") || !slices.Contains(env, "XDG_SESSION_ID=7") {
+	if !slices.Contains(env, "XDG_SESSION_CLASS=user") || !slices.Contains(env, logind.SessionIDEnv+"=7") {
 		t.Errorf("session env = %v, want the handed and the opened entries", env)
 	}
 	if err := l.Close(); err != nil {

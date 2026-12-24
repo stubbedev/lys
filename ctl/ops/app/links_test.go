@@ -24,8 +24,8 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/isolation",
 		"lib/mediatype",
 		"lib/portalrequest",
+		"lib/posixlocale",
 		"lib/systemd1",
 		"lib/urischeme",
-		"lib/xdg",
 	)
 }

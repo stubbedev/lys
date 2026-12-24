@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -40,7 +41,7 @@ func TestFirstFrameReadsWithinBudget(t *testing.T) {
 	if icons == "" {
 		icons = treetest.IconThemeFixture(t, firstFrameIconDirs)
 	}
-	env := []string{"XDG_CACHE_HOME=" + t.TempDir(), firstFrameIcons + "=" + icons}
+	env := []string{xdg.CacheHomeEnv + "=" + t.TempDir(), firstFrameIcons + "=" + icons}
 	runs, traced := treetest.Syscalls(t, env, 2, func(t *testing.T) func() {
 		widget.SetIconSearchPaths([]string{icons})
 		t.Cleanup(func() { widget.SetIconSearchPaths(nil) })
@@ -83,7 +84,7 @@ func TestACachedBackdropIsOneReadOfTheCache(t *testing.T) {
 	if background == "" {
 		background = copiedPhoto(t)
 	}
-	env := []string{"XDG_CACHE_HOME=" + t.TempDir(), firstFrameBackground + "=" + background}
+	env := []string{xdg.CacheHomeEnv + "=" + t.TempDir(), firstFrameBackground + "=" + background}
 	runs, traced := treetest.Syscalls(t, env, 2, func(t *testing.T) func() {
 		b, err := SystemBackdrops()
 		if err != nil {

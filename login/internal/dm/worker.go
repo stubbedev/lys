@@ -101,7 +101,7 @@ const greeterSessionType = "wayland"
 // sessionEnv is the environment pam_systemd registers a session with.
 func (o WorkerOptions) sessionEnv(class, sessionType string) []string {
 	return []string{
-		auth.SessionTypeEnv + "=" + sessionType,
+		logind.SessionTypeEnv + "=" + sessionType,
 		"XDG_SESSION_CLASS=" + class,
 		"XDG_SEAT=" + Seat,
 		"XDG_VTNR=" + strconv.Itoa(o.VT),
@@ -111,9 +111,9 @@ func (o WorkerOptions) sessionEnv(class, sessionType string) []string {
 // loginEnv is sessionEnv for a login whose start request carries
 // startEnv, which names the type of the session the user picked.
 func (o WorkerOptions) loginEnv(startEnv []string) ([]string, error) {
-	sessionType := lookupIn(startEnv)(auth.SessionTypeEnv)
+	sessionType := lookupIn(startEnv)(logind.SessionTypeEnv)
 	if sessionType == "" {
-		return nil, fmt.Errorf("the start request names no %s: %q", auth.SessionTypeEnv, startEnv)
+		return nil, fmt.Errorf("the start request names no %s: %q", logind.SessionTypeEnv, startEnv)
 	}
 	return o.sessionEnv("user", sessionType), nil
 }
@@ -190,7 +190,7 @@ const activeWait = 10 * time.Second
 // openedSession is the logind session pam_systemd registered for the
 // session PAM opened with pamEnv.
 func openedSession(pamEnv []string) (logind.SessionID, error) {
-	id := lookupIn(pamEnv)("XDG_SESSION_ID")
+	id := lookupIn(pamEnv)(logind.SessionIDEnv)
 	if id == "" {
 		return "", errors.New("PAM opened a session without XDG_SESSION_ID: pam_systemd registered none with logind")
 	}

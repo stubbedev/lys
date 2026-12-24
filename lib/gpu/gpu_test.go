@@ -48,7 +48,7 @@ func openDeviceIn(t testing.TB, env xdg.Env) *Device {
 	d, err := Open(env)
 	if errors.Is(err, ErrNoVulkan) || errors.Is(err, ErrNoDevice) {
 		if gputest.Enabled() {
-			t.Fatalf("no GPU device for LYS_TEST_GPU=%s: %v", os.Getenv("LYS_TEST_GPU"), err)
+			t.Fatalf("no GPU device for LYS_TEST_GPU=%s: %v", os.Getenv(gputest.Env), err)
 		}
 		t.Skipf("no Vulkan device: %v", err)
 	}
@@ -313,7 +313,7 @@ func TestExportsIsProven(t *testing.T) {
 		t.Skip("no /dev/udmabuf to hide")
 	}
 	cmd := exec.Command(unshare, "-rm", "sh", "-c", `mount --bind /dev/null /dev/udmabuf && exec "$0" -test.run '^TestExportsIsProven$' -test.v`, os.Args[0])
-	cmd.Env = append(os.Environ(), exportProofEnv+"=1", "LYS_TEST_GPU=lavapipe")
+	cmd.Env = append(os.Environ(), exportProofEnv+"=1", gputest.Env+"=lavapipe")
 	out, err := cmd.CombinedOutput()
 	if err != nil && strings.Contains(string(out), "unshare:") {
 		t.Skipf("no user namespace: %s", strings.TrimSpace(string(out)))
@@ -392,7 +392,7 @@ func TestDevicesShareTheProcessInstance(t *testing.T) {
 // lavapipe from a later CPU open (#380).
 func TestEachDriverSetHasItsOwnProcessInstance(t *testing.T) {
 	cpuDevice, err := OpenCPU(noEnv)
-	if errors.Is(err, ErrNoDevice) && os.Getenv("LYS_TEST_GPU") != "lavapipe" {
+	if errors.Is(err, ErrNoDevice) && os.Getenv(gputest.Env) != "lavapipe" {
 		t.Skipf("no Vulkan device on the CPU exports dmabufs here: %v", err)
 	}
 	if err != nil {
@@ -427,7 +427,7 @@ func TestEachDriverSetHasItsOwnProcessInstance(t *testing.T) {
 
 func TestOpenCPUOpensOnlyADeviceOnTheCPU(t *testing.T) {
 	d, err := OpenCPU(noEnv)
-	if errors.Is(err, ErrNoDevice) && os.Getenv("LYS_TEST_GPU") != "lavapipe" {
+	if errors.Is(err, ErrNoDevice) && os.Getenv(gputest.Env) != "lavapipe" {
 		t.Skipf("no Vulkan device on the CPU exports dmabufs here: %v", err)
 	}
 	if err != nil {

@@ -24,12 +24,12 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/isolation",
 		"lib/mediatype",
 		"lib/portalrequest",
+		"lib/posixlocale",
 		"lib/shellbus",
 		"lib/systemd1",
 		"lib/timerfd",
 		"lib/urischeme",
 		"lib/wallclock",
-		"lib/xdg",
 		"shell/service/calendaripc",
 	)
 }

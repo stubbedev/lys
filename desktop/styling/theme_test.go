@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // The testdata/theme_*.css goldens are ThemeCSS's output for the
@@ -146,7 +147,7 @@ func TestPaletteFromHex(t *testing.T) {
 }
 
 func TestConfigPalette(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	s := config.DefaultsStyling()
 	configured, err := PaletteFromHex(s.ActivePalette())
 	if err != nil {

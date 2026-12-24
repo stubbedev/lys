@@ -7,13 +7,14 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
 
 func lysWMActions(t *testing.T) []wmconfig.Action {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	w, err := testKit(t, "").wmBackend()
 	if err != nil {
 		t.Fatal(err)

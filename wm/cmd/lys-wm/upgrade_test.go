@@ -22,8 +22,10 @@ import (
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/wm/internal/handover"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/looptest"
@@ -102,7 +104,7 @@ func launch(t *testing.T, binary, config string, extra ...string) *running {
 	cmd := exec.Command(binary, append([]string{"--backend", "headless", "--config", path}, extra...)...)
 	cmd.Stderr, cmd.Stdout = logs, logs
 	env := os.Environ()
-	cmd.Env = append(slicesWithout(env, "WAYLAND_DISPLAY", wmipc.SocketEnv, "XDG_RUNTIME_DIR"), "XDG_RUNTIME_DIR="+runtime)
+	cmd.Env = append(slicesWithout(env, wldisplay.Env, wmipc.SocketEnv, xdg.RuntimeDirEnv), xdg.RuntimeDirEnv+"="+runtime)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

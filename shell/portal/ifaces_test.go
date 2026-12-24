@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/secretstest"
 )
@@ -196,7 +197,7 @@ func stored(t *testing.T, r *rig, appID string) ([]byte, bool) {
 
 func TestSecretIsStablePerAppAndKeptInTheKeyring(t *testing.T) {
 	data := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv(xdg.DataHomeEnv, data)
 	r := newRig(t, nil)
 	withKeyring(t, r)
 	code, first := r.retrieveSecret(t, "org.app")
@@ -221,7 +222,7 @@ func TestSecretIsStablePerAppAndKeptInTheKeyring(t *testing.T) {
 // its value, and is removed.
 func TestSecretMigratesThePlainFile(t *testing.T) {
 	data := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv(xdg.DataHomeEnv, data)
 	path := filepath.Join(data, "lys-shell/portal/secrets/org.app")
 	old := bytes.Repeat([]byte{7}, secretLen)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -251,7 +252,7 @@ func TestSecretMigratesThePlainFile(t *testing.T) {
 // keyring undecryptable for good.
 func TestSecretNeverReplacesABrokenPlainFile(t *testing.T) {
 	data := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv(xdg.DataHomeEnv, data)
 	r := newRig(t, nil)
 	withKeyring(t, r)
 	path := filepath.Join(data, "lys-shell/portal/secrets/org.app")
@@ -287,7 +288,7 @@ func TestSecretNeverReplacesABrokenPlainFile(t *testing.T) {
 
 // Concurrent first uses agree on one secret.
 func TestSecretCreationAgreesUnderConcurrency(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, t.TempDir())
 	r := newRig(t, nil)
 	withKeyring(t, r)
 	got := make([][]byte, 8)
@@ -306,7 +307,7 @@ func TestSecretCreationAgreesUnderConcurrency(t *testing.T) {
 // A locked keyring is unlocked through the provider's prompt; a
 // dismissed prompt fails the request and hands out nothing.
 func TestSecretUnlocksTheKeyringThroughItsPrompt(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, t.TempDir())
 	r := newRig(t, nil)
 	keyring := withKeyring(t, r)
 	_, first := r.retrieveSecret(t, "org.app")
@@ -325,7 +326,7 @@ func TestSecretUnlocksTheKeyringThroughItsPrompt(t *testing.T) {
 // clear instead.
 func TestSecretFailsWithoutAKeyring(t *testing.T) {
 	data := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv(xdg.DataHomeEnv, data)
 	r := newRig(t, nil)
 	if code, got := r.retrieveSecret(t, "org.app"); code != portalrequest.ResponseOther || len(got) != 0 {
 		t.Errorf("no keyring = %d, %d bytes", code, len(got))
@@ -336,7 +337,7 @@ func TestSecretFailsWithoutAKeyring(t *testing.T) {
 }
 
 func TestSecretRefusesAnAppWithoutAnID(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, t.TempDir())
 	r := newRig(t, nil)
 	withKeyring(t, r)
 	if code, got := r.retrieveSecret(t, ""); code != portalrequest.ResponseOther || len(got) != 0 {
@@ -348,7 +349,7 @@ func TestSecretRefusesAnAppWithoutAnID(t *testing.T) {
 }
 
 func TestSecretFailsWithoutAHome(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", "relative")
+	t.Setenv(xdg.DataHomeEnv, "relative")
 	t.Setenv("HOME", "")
 	_ = os.Unsetenv("HOME")
 	r := newRig(t, nil)

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -55,8 +56,8 @@ func TestOpenInTerminalStartsTheTerminalOffTheLoop(t *testing.T) {
 	if len(cmds) != 1 || onLoop != 0 {
 		t.Fatalf("Open in Terminal started %d programs, %d of them on the loop, want one off it", len(cmds), onLoop)
 	}
-	if cmds[0].Dir != dir || !slices.Contains(cmds[0].Env, "XDG_ACTIVATION_TOKEN=the-token") {
-		t.Fatalf("the terminal starts in %q with the token %v, want %q with the-token", cmds[0].Dir, slices.Contains(cmds[0].Env, "XDG_ACTIVATION_TOKEN=the-token"), dir)
+	if cmds[0].Dir != dir || !slices.Contains(cmds[0].Env, xdg.ActivationTokenEnv+"=the-token") {
+		t.Fatalf("the terminal starts in %q with the token %v, want %q with the-token", cmds[0].Dir, slices.Contains(cmds[0].Env, xdg.ActivationTokenEnv+"=the-token"), dir)
 	}
 }
 

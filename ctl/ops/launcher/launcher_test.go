@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 	"github.com/stubbedev/lys/shell/service/launcherbus"
 )
@@ -175,7 +176,7 @@ func TestAnEmptyAnswerSaysSo(t *testing.T) {
 }
 
 func TestTheOptionsOfRofi(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	on := noun(clitest.Service[launcher](newFakeLauncher()))
 	for _, name := range []string{"lysctl launcher", "rofi"} {
 		for _, tc := range []struct {

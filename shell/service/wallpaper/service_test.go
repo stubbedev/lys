@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 )
 
@@ -501,7 +502,7 @@ func fakeExtractor(t *testing.T) (log string) {
 	script := "#!/bin/sh\necho \"$2\" >> " + log + "\necho '{}'\n"
 	fdtest.WriteExecutable(t, filepath.Join(bin, "matugen"), []byte(script))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	return log
 }
 
@@ -593,7 +594,7 @@ func TestRunReExtractsOnExtractorChange(t *testing.T) {
 
 func TestMaterialExtractionSamplesTheThemingOutput(t *testing.T) {
 	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv(xdg.CacheHomeEnv, cache)
 	t.Setenv("PATH", "")
 	dir := imageDir(t, "a.png")
 	var sampled []string
@@ -644,7 +645,7 @@ func TestMaterialExtractionSamplesTheThemingOutput(t *testing.T) {
 }
 
 func TestMaterialExtractionFailsLoudlyWithoutRasters(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	s := New(Options{Extractor: extract.Config{Tool: extract.Material}, Rand: seeded()})
 	s.AddOutput("DP-1")
 	if err := s.Set("", filepath.Join(imageDir(t, "a.png"), "a.png")); err != nil {
@@ -665,7 +666,7 @@ func TestMaterialExtractionFailsLoudlyWithoutRasters(t *testing.T) {
 }
 
 func TestPreviewShowsOverTheSetImageAndThemesFromIt(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	dir := imageDir(t, "a.png", "b.png")
 	sampled := 0
 	s := New(Options{
@@ -722,20 +723,20 @@ func TestPicturesDirIsTheUserPicturesDirectory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(config, "user-dirs.dirs"), []byte("XDG_DOCUMENTS_DIR=\"/docs\"\nXDG_PICTURES_DIR=\"/srv/pics\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := PicturesDir(fakeEnv{"XDG_CONFIG_HOME": config}.get); err != nil || got != "/srv/pics" {
+	if got, err := PicturesDir(fakeEnv{xdg.ConfigHomeEnv: config}.get); err != nil || got != "/srv/pics" {
 		t.Errorf("pictures dir = %q, %v; want the one user-dirs.dirs sets", got, err)
 	}
-	if got, err := PicturesDir(fakeEnv{"XDG_CONFIG_HOME": t.TempDir()}.get); err != nil || got != "" {
+	if got, err := PicturesDir(fakeEnv{xdg.ConfigHomeEnv: t.TempDir()}.get); err != nil || got != "" {
 		t.Errorf("pictures dir without user-dirs.dirs = %q, %v; want none", got, err)
 	}
 }
 
 func TestPicturesDirReportsAUserDirsItCannotRead(t *testing.T) {
 	config := t.TempDir()
-	if err := os.WriteFile(filepath.Join(config, "user-dirs.dirs"), []byte("XDG_PICTURES_DIR=Pictures\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(config, "user-dirs.dirs"), []byte(xdg.PicturesDirEnv+"=Pictures\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := PicturesDir(fakeEnv{"XDG_CONFIG_HOME": config}.get); err == nil || got != "" {
+	if got, err := PicturesDir(fakeEnv{xdg.ConfigHomeEnv: config}.get); err == nil || got != "" {
 		t.Errorf("pictures dir from an unquoted value = %q, %v; want no folder and the error", got, err)
 	}
 }

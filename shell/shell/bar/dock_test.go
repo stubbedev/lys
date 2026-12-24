@@ -13,9 +13,11 @@ import (
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/focus"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -296,7 +298,7 @@ func TestADockLaunchesAPinnedTerminalAppInTheTerminal(t *testing.T) {
 // for the dock to show it, and clicks it.
 func clickPinned(t *testing.T, lines string, global *config.Config) eventLoop {
 	t.Helper()
-	t.Setenv("DBUS_SESSION_BUS_ADDRESS", dbustest.Start(t).Address)
+	t.Setenv(dbusx.SessionBusEnv, dbustest.Start(t).Address)
 	data := t.TempDir()
 	entry := "[Desktop Entry]\nType=Application\nName=Touch Probe\nIcon=touch-probe\n" + lines
 	if err := os.MkdirAll(filepath.Join(data, "applications"), 0o755); err != nil {
@@ -305,8 +307,8 @@ func clickPinned(t *testing.T, lines string, global *config.Config) eventLoop {
 	if err := os.WriteFile(filepath.Join(data, "applications", "org.example.TouchProbe.desktop"), []byte(entry), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("XDG_DATA_HOME", data)
-	t.Setenv("XDG_DATA_DIRS", t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, data)
+	t.Setenv(xdg.DataDirsEnv, t.TempDir())
 	cfg := config.DefaultsDock()
 	cfg.Pinned = []string{"org.example.TouchProbe"}
 	ctx := newTestContext(t, global)

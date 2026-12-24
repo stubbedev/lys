@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/wltest"
 )
 
@@ -89,7 +90,7 @@ func TestHyprInstanceDirPrefersTheEnvAndThenTheOnlyLiveOne(t *testing.T) {
 	}
 	// A signature leaked from another session names nothing in this
 	// dir; discovery must see through it, not follow it.
-	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "leaked-from-the-host-session")
+	t.Setenv(compositor.HyprlandSocketEnv, "leaked-from-the-host-session")
 	got, err = hyprInstanceDir(dir)
 	if err != nil || filepath.Base(got) != "inst-a" {
 		t.Fatalf("hyprInstanceDir with a leaked sig = %s, %v; want inst-a", got, err)
@@ -99,12 +100,12 @@ func TestHyprInstanceDirPrefersTheEnvAndThenTheOnlyLiveOne(t *testing.T) {
 		t.Fatal("hyprInstanceDir picked one of two live instances")
 	}
 	// Separator-bearing garbage never resolves, env or not.
-	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "../elsewhere")
+	t.Setenv(compositor.HyprlandSocketEnv, "../elsewhere")
 	if _, err := hyprInstanceDir(dir); err == nil {
 		t.Fatal("hyprInstanceDir followed a path-walking signature")
 	}
 	// And the env still wins when it does name a live instance here.
-	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "inst-b")
+	t.Setenv(compositor.HyprlandSocketEnv, "inst-b")
 	got, err = hyprInstanceDir(dir)
 	if err != nil || filepath.Base(got) != "inst-b" {
 		t.Fatalf("hyprInstanceDir with env = %s, %v; want inst-b", got, err)

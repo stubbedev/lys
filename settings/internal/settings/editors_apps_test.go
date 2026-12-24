@@ -10,8 +10,10 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -27,10 +29,10 @@ func dockAppsFixture(t *testing.T) {
 	app("org.gnome.Nautilus.desktop", "Name=Files\nName[fr]=Fichiers\nIcon=org.gnome.Nautilus\n")
 	app("org.gnome.Calculator.desktop", "Name=Calculator\nIcon=accessories-calculator\n")
 	app("hidden.desktop", "Name=Hidden\nNoDisplay=true\n")
-	t.Setenv("XDG_DATA_HOME", data)
-	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "none"))
-	t.Setenv("XDG_CURRENT_DESKTOP", wmipc.Program)
-	t.Setenv("LC_ALL", "fr_FR.UTF-8")
+	t.Setenv(xdg.DataHomeEnv, data)
+	t.Setenv(xdg.DataDirsEnv, filepath.Join(root, "none"))
+	t.Setenv(xdg.CurrentDesktopEnv, wmipc.Program)
+	t.Setenv(posixlocale.AllEnv, "fr_FR.UTF-8")
 }
 
 func dockPinnedStrip(t *testing.T, k *kit) *appIDStrip {
@@ -330,8 +332,8 @@ func TestAnAppPickerWithNoAppSaysNoneIsInstalled(t *testing.T) {
 func TestInstalledAppsAreScannedOncePerChange(t *testing.T) {
 	k := testKit(t, "")
 	data := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", data)
-	t.Setenv("XDG_DATA_DIRS", t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, data)
+	t.Setenv(xdg.DataDirsEnv, t.TempDir())
 	apps := filepath.Join(data, "applications")
 	writeDesktop := func(name string) {
 		if err := os.MkdirAll(apps, 0o755); err != nil {
@@ -376,7 +378,7 @@ func TestTheCategoryListsShareTheWindowsScanOfTheApps(t *testing.T) {
 	if scans != 1 {
 		t.Errorf("building the launcher-modes page twice scanned the apps %d times, want once", scans)
 	}
-	put(t, filepath.Join(os.Getenv("XDG_DATA_HOME"), "applications", "gimp.desktop"), "[Desktop Entry]\nType=Application\nExec=true\nName=GIMP\nCategories=Graphics;Photography;\n")
+	put(t, filepath.Join(os.Getenv(xdg.DataHomeEnv), "applications", "gimp.desktop"), "[Desktop Entry]\nType=Application\nExec=true\nName=GIMP\nCategories=Graphics;Photography;\n")
 	buildPage(k, spec).close()
 	if scans != 2 {
 		t.Errorf("a build after an app was installed scanned the apps %d times in all, want a second scan", scans)

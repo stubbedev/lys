@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -42,7 +43,7 @@ func solidImage(w, h int, c color.RGBA) *image.RGBA {
 
 func wallpaperGridOf(t *testing.T, configYAML string) (*kit, *wallpaperGrid) {
 	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	k := testKit(t, configYAML)
 	return k, fieldControl(k, k.store, pageRow(t, "wallpaper", "wallpaper.wallpaper")).(*wallpaperGrid)
 }
@@ -87,7 +88,7 @@ func TestTheWallpaperGridShowsThePickerFoldersPicturesAndSetsOne(t *testing.T) {
 	if name := widget.Describe(failed).Name; name != "broken.jpg: "+locale.T().Get("settings-wallpaper-thumb-failed") || rawError(name) {
 		t.Errorf("the broken tile is named %q, want its name and the app's summary", name)
 	}
-	cached, err := filepath.Glob(filepath.Join(os.Getenv("XDG_CACHE_HOME"), "thumbnails", "large", "*.png"))
+	cached, err := filepath.Glob(filepath.Join(os.Getenv(xdg.CacheHomeEnv), "thumbnails", "large", "*.png"))
 	if err != nil || len(cached) != 1 {
 		t.Errorf("the thumbnail cache holds %v (%v), want the one readable picture's thumbnail", cached, err)
 	}
@@ -133,17 +134,17 @@ func TestTheWallpaperGridSaysWhyItShowsNoPictures(t *testing.T) {
 
 func TestTheWallpaperGridSaysWhenUserDirsCannotNameThePicturesFolder(t *testing.T) {
 	config := t.TempDir()
-	if err := os.WriteFile(filepath.Join(config, "user-dirs.dirs"), []byte("XDG_PICTURES_DIR=Pictures\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(config, "user-dirs.dirs"), []byte(xdg.PicturesDirEnv+"=Pictures\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv(xdg.ConfigHomeEnv, config)
 	dir := t.TempDir()
 	savePNG(t, filepath.Join(dir, "a.png"), solidImage(8, 8, color.RGBA{R: 0xff, A: 0xff}))
 	_, g := wallpaperGridOf(t, "wallpaper:\n  picker-directories: ["+dir+"]\n")
 	if got := tilePaths(g); !slices.Equal(got, []string{filepath.Join(dir, "a.png")}) {
 		t.Errorf("the grid shows %v, want the configured folder's picture", got)
 	}
-	if !failedWith(g.problem, locale.T().Get("settings-wallpaper-grid-failed"), "XDG_PICTURES_DIR") {
+	if !failedWith(g.problem, locale.T().Get("settings-wallpaper-grid-failed"), xdg.PicturesDirEnv) {
 		t.Errorf("an unreadable user-dirs.dirs shows the problem %q over %q (shown %v)", g.problem.Text(), g.problem.detail.Text(), g.problem.Visible())
 	}
 }

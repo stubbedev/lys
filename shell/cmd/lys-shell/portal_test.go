@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/portal"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
@@ -66,7 +67,7 @@ func TestSharePickerCancelAndNoShell(t *testing.T) {
 func TestPortalBackendRefusesAnOwnedName(t *testing.T) {
 	t.Setenv(wmipc.SocketEnv, "")
 	dbustest.Session(t)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	if _, err := dbustest.SessionConn(t).RequestName(portal.BusName, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmtest"
@@ -168,7 +169,7 @@ func TestAScratchpadSizeIsTwoPercentages(t *testing.T) {
 func TestWorkspaceAndScratchpadCardsWriteWhatLysWMAccepts(t *testing.T) {
 	wmtest.Need(t)
 	k := testKit(t, "")
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	w, err := openWM(k, installedLysWM())
 	if err != nil {
 		t.Fatal(err)

@@ -70,7 +70,7 @@ func TestHeadlessPickerPreviewsAndReadsItsThumbnailsBack(t *testing.T) {
 		f.Close()
 		images = append(images, path)
 	}
-	t.Setenv("XDG_CACHE_HOME", dir)
+	t.Setenv(xdg.CacheHomeEnv, dir)
 	walls := &headlessWalls{images: images, thumbs: thumbnail.New(thumbnail.Defaults(xdg.OS, mime.Load(xdg.OS.DataSearchPath())))}
 	cfg := config.Defaults()
 	sheet := apptheme.New(cfg).Sheet

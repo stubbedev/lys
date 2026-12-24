@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/compositor"
+	"github.com/stubbedev/lys/lib/compositor"
 )
 
 func TestAWorkspaceKeyIsHonouredOnlyWhereItsCompositorReadsIt(t *testing.T) {

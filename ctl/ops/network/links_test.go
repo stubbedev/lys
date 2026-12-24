@@ -31,9 +31,9 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/mediatype",
 		"lib/networkmanager",
 		"lib/portalrequest",
+		"lib/posixlocale",
 		"lib/systemd1",
 		"lib/urischeme",
 		"lib/userdb",
-		"lib/xdg",
 	)
 }

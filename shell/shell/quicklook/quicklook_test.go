@@ -157,7 +157,7 @@ func newHarness(t *testing.T, o options) *harness {
 		d.OpenFile = func(path string) { h.opened = append(h.opened, path) }
 	}
 	if o.thumbnails {
-		t.Setenv("XDG_CACHE_HOME", t.TempDir())
+		t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 		h.thumbs = thumbnail.New(thumbnail.Defaults(xdg.OS, h.db))
 		d.Thumbnails = h.thumbs
 		d.ForgetImage = func(id render.ImageID) { h.forgot = append(h.forgot, id) }

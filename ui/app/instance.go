@@ -44,7 +44,7 @@ type Invocation struct {
 // every single-instance app understands --open without parsing it
 // twice.
 func OSInvocation(args []string) Invocation {
-	inv := Invocation{Token: os.Getenv("XDG_ACTIVATION_TOKEN")}
+	inv := Invocation{Token: os.Getenv(xdg.ActivationTokenEnv)}
 	for i := 0; i+1 < len(args); i++ {
 		if args[i] == "--open" {
 			inv.Open = append(inv.Open, args[i+1])

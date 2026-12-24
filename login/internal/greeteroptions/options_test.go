@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/internal/greeterstate"
 )
@@ -32,14 +33,14 @@ func TestParse(t *testing.T) {
 		t.Errorf("default dirs: %v %v", o.SessionDirs, o.XSessionDirs)
 	}
 
-	o, err = Parse(UserDefaults(envOf(map[string]string{"XDG_DATA_DIRS": "/data", "XDG_STATE_HOME": "/state", "HOME": "/home/g"})), []string{
-		"--config", "/tmp/c.yaml", "--runtime", "/tmp/r.yaml", "--env", "XDG_SESSION_TYPE=wayland",
+	o, err = Parse(UserDefaults(envOf(map[string]string{xdg.DataDirsEnv: "/data", xdg.StateHomeEnv: "/state", "HOME": "/home/g"})), []string{
+		"--config", "/tmp/c.yaml", "--runtime", "/tmp/r.yaml", "--env", logind.SessionTypeEnv + "=wayland",
 		"--sessions", "/a", "--sessions", "/b", "--xsessions", "/x", "--state", "/run/g/last", "--", "sway",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.ConfigPath != "/tmp/c.yaml" || o.RuntimePath != "/tmp/r.yaml" || !reflect.DeepEqual(o.Env, []string{"XDG_SESSION_TYPE=wayland"}) ||
+	if o.ConfigPath != "/tmp/c.yaml" || o.RuntimePath != "/tmp/r.yaml" || !reflect.DeepEqual(o.Env, []string{logind.SessionTypeEnv + "=wayland"}) ||
 		!reflect.DeepEqual(o.SessionDirs, []string{"/a", "/b"}) || !reflect.DeepEqual(o.XSessionDirs, []string{"/x"}) ||
 		o.StatePath != "/run/g/last" || !reflect.DeepEqual(o.Command, []string{"sway"}) {
 		t.Errorf("full parse: %+v", o)
@@ -73,9 +74,9 @@ func TestAGreeterOfItsOwnAccountKeepsItsStateUnderItsStateDirectory(t *testing.T
 		env  map[string]string
 		want string
 	}{
-		{"XDG_STATE_HOME", map[string]string{"XDG_STATE_HOME": "/state", "HOME": "/var/lib/greetd"}, "/state/lys-greeter/last-session"},
+		{xdg.StateHomeEnv, map[string]string{xdg.StateHomeEnv: "/state", "HOME": "/var/lib/greetd"}, "/state/lys-greeter/last-session"},
 		{"HOME", map[string]string{"HOME": "/var/lib/greetd"}, "/var/lib/greetd/.local/state/lys-greeter/last-session"},
-		{"a relative XDG_STATE_HOME", map[string]string{"XDG_STATE_HOME": "state", "HOME": "/var/lib/greetd"}, "/var/lib/greetd/.local/state/lys-greeter/last-session"},
+		{"a relative XDG_STATE_HOME", map[string]string{xdg.StateHomeEnv: "state", "HOME": "/var/lib/greetd"}, "/var/lib/greetd/.local/state/lys-greeter/last-session"},
 	} {
 		o, err := Parse(UserDefaults(envOf(c.env)), nil)
 		if err != nil || o.StatePath != c.want {
@@ -85,7 +86,7 @@ func TestAGreeterOfItsOwnAccountKeepsItsStateUnderItsStateDirectory(t *testing.T
 }
 
 func TestAGreeterWithNoStateDirectoryIsRefusedUnlessStateIsGiven(t *testing.T) {
-	for _, env := range []map[string]string{nil, {"XDG_STATE_HOME": "state", "HOME": "greetd"}} {
+	for _, env := range []map[string]string{nil, {xdg.StateHomeEnv: "state", "HOME": "greetd"}} {
 		homeless := UserDefaults(envOf(env))
 		requireUsageError(t, homeless, nil, "--state is not given, and neither XDG_STATE_HOME nor HOME holds an absolute path")
 		o, err := Parse(homeless, []string{"--state", "/var/lib/lys-greeter/last-session"})
@@ -96,7 +97,7 @@ func TestAGreeterWithNoStateDirectoryIsRefusedUnlessStateIsGiven(t *testing.T) {
 }
 
 func TestTheDisplayManagersGreeterKeepsItsStateInItsOwnAccountsDirectory(t *testing.T) {
-	for _, env := range []map[string]string{nil, {"HOME": "/root", "XDG_STATE_HOME": "/root/.local/state"}} {
+	for _, env := range []map[string]string{nil, {"HOME": "/root", xdg.StateHomeEnv: "/root/.local/state"}} {
 		o, err := Parse(SystemDefaults(envOf(env)), nil)
 		if err != nil || o.StatePath != "/var/lib/lys-greeter/last-session" {
 			t.Errorf("%v: state default = %s, %v; want the greeter account's, never the display manager's own", env, o.StatePath, err)
@@ -106,8 +107,8 @@ func TestTheDisplayManagersGreeterKeepsItsStateInItsOwnAccountsDirectory(t *test
 
 func TestTheSessionDefaultsAreTheSystemDataDirectories(t *testing.T) {
 	env := envOf(map[string]string{
-		"XDG_DATA_DIRS": "/run/current-system/sw/share:relative::/usr/share",
-		"XDG_DATA_HOME": "/var/lib/greetd/data",
+		xdg.DataDirsEnv: "/run/current-system/sw/share:relative::/usr/share",
+		xdg.DataHomeEnv: "/var/lib/greetd/data",
 		"HOME":          "/var/lib/greetd",
 	})
 	for name, d := range map[string]Defaults{"its own account's": UserDefaults(env), "the display manager's": SystemDefaults(env)} {
@@ -125,7 +126,7 @@ func TestTheSessionDefaultsAreTheSystemDataDirectories(t *testing.T) {
 }
 
 func TestNoSessionDirectoriesCanBeSaid(t *testing.T) {
-	d := SystemDefaults(envOf(map[string]string{"XDG_DATA_DIRS": "/data"}))
+	d := SystemDefaults(envOf(map[string]string{xdg.DataDirsEnv: "/data"}))
 	o, err := Parse(d, []string{"--no-sessions", "--xsessions", "/x", "--", "sway"})
 	if err != nil {
 		t.Fatal(err)
@@ -156,7 +157,7 @@ func TestTheCommandLineAnOptionsWritesParsesBackToItInAnyEnvironment(t *testing.
 	greeters := map[string]Defaults{
 		"the display manager's environment": daemon,
 		"a PAM session's environment": UserDefaults(envOf(map[string]string{
-			"XDG_DATA_DIRS": "/run/current-system/sw/share", "HOME": "/var/empty", "XDG_STATE_HOME": "/var/empty/state",
+			xdg.DataDirsEnv: "/run/current-system/sw/share", "HOME": "/var/empty", xdg.StateHomeEnv: "/var/empty/state",
 		})),
 		"an environment with no home": UserDefaults(envOf(nil)),
 	}
@@ -181,7 +182,7 @@ func TestTheCommandLineAnOptionsWritesParsesBackToItInAnyEnvironment(t *testing.
 
 func TestCachesLiveBesideTheStateAndNotInTheHome(t *testing.T) {
 	t.Setenv("HOME", "/var/empty")
-	t.Setenv("XDG_CACHE_HOME", "/inherited/cache")
+	t.Setenv(xdg.CacheHomeEnv, "/inherited/cache")
 	if err := ApplyCacheDir("/var/lib/lys-greeter/last-session"); err != nil {
 		t.Fatal(err)
 	}

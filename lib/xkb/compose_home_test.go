@@ -3,6 +3,8 @@ package xkb
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestComposeReadsTheUserFilesOnlyUnderAbsolutePaths(t *testing.T) {
@@ -17,10 +19,10 @@ func TestComposeReadsTheUserFilesOnlyUnderAbsolutePaths(t *testing.T) {
 	}{
 		"absolute home":                     {map[string]string{"HOME": filepath.Join(cwd, "home")}, "home"},
 		"absolute home with a config":       {map[string]string{"HOME": filepath.Join(cwd, "configured")}, "config"},
-		"absolute config":                   {map[string]string{"HOME": filepath.Join(cwd, "home"), "XDG_CONFIG_HOME": filepath.Join(cwd, "config")}, "relative config"},
-		"relative config, absolute home":    {map[string]string{"HOME": filepath.Join(cwd, "home"), "XDG_CONFIG_HOME": "config"}, "home"},
+		"absolute config":                   {map[string]string{"HOME": filepath.Join(cwd, "home"), xdg.ConfigHomeEnv: filepath.Join(cwd, "config")}, "relative config"},
+		"relative config, absolute home":    {map[string]string{"HOME": filepath.Join(cwd, "home"), xdg.ConfigHomeEnv: "config"}, "home"},
 		"relative home":                     {map[string]string{"HOME": "home"}, "é"},
-		"relative home and relative config": {map[string]string{"HOME": "home", "XDG_CONFIG_HOME": "config"}, "é"},
+		"relative home and relative config": {map[string]string{"HOME": "home", xdg.ConfigHomeEnv: "config"}, "é"},
 	} {
 		tc.vars["XLOCALEDIR"] = t.TempDir()
 		table, err := composeEnv(t, tc.vars).NewComposeTableFromLocale("C")

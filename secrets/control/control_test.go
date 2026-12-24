@@ -158,7 +158,7 @@ func TestReadPassword(t *testing.T) {
 func TestSocketPath(t *testing.T) {
 	runtimeDir := func(dir string) xdg.Env {
 		return func(key string) string {
-			if key == "XDG_RUNTIME_DIR" {
+			if key == xdg.RuntimeDirEnv {
 				return dir
 			}
 			return ""
@@ -169,7 +169,7 @@ func TestSocketPath(t *testing.T) {
 	}
 	for _, bad := range []string{"", "run/user/1000"} {
 		if got, err := SocketPath(runtimeDir(bad)); err == nil {
-			t.Errorf("XDG_RUNTIME_DIR=%q: SocketPath = %q, want an error", bad, got)
+			t.Errorf(xdg.RuntimeDirEnv+"=%q: SocketPath = %q, want an error", bad, got)
 		}
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs/netfs"
 	"github.com/stubbedev/lys/desktop/vfs/passwords"
 	"github.com/stubbedev/lys/lib/recentfiles"
+	"github.com/stubbedev/lys/lib/sshagent"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
@@ -159,7 +160,7 @@ func (s filesService) Reveal(ctx context.Context, locations []string) error {
 	if err != nil {
 		return err
 	}
-	return filemanager.ShowItems(ctx, conn, shown, os.Getenv(desktopentry.ActivationTokenEnv))
+	return filemanager.ShowItems(ctx, conn, shown, os.Getenv(xdg.ActivationTokenEnv))
 }
 
 // reach connects to every server among locations. Closing what it returns
@@ -198,7 +199,7 @@ func (s filesService) server(ctx context.Context, at vfs.Location, password stri
 			login = kept
 		}
 	}
-	conn, err := netfs.Connect(ctx, at, vfs.Access{Credentials: login, Trust: netfs.SystemTrust(s.home)}, netfs.Options{AgentSocket: os.Getenv("SSH_AUTH_SOCK")})
+	conn, err := netfs.Connect(ctx, at, vfs.Access{Credentials: login, Trust: netfs.SystemTrust(s.home)}, netfs.Options{AgentSocket: os.Getenv(sshagent.SocketEnv)})
 	if errors.Is(err, vfs.ErrAuth) {
 		return nil, op.Errorf(op.Refused, "%w; give the password, or let the file manager keep it", errors.Join(err, unread))
 	}

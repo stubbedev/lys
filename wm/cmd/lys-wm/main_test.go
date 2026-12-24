@@ -14,10 +14,16 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/configfile"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/inter"
+	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
+	"github.com/stubbedev/lys/lib/xcursor"
+	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/config"
 	"github.com/stubbedev/lys/wm/internal/systemd"
@@ -87,8 +93,8 @@ func TestConfigPath(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		{map[string]string{"XDG_CONFIG_HOME": "/cfg", "HOME": "/home/u"}, "/cfg/lys-wm/config.yaml"},
-		{map[string]string{"XDG_CONFIG_HOME": "relative", "HOME": "/home/u"}, "/home/u/.config/lys-wm/config.yaml"},
+		{map[string]string{xdg.ConfigHomeEnv: "/cfg", "HOME": "/home/u"}, "/cfg/lys-wm/config.yaml"},
+		{map[string]string{xdg.ConfigHomeEnv: "relative", "HOME": "/home/u"}, "/home/u/.config/lys-wm/config.yaml"},
 		{map[string]string{"HOME": "/home/u"}, "/home/u/.config/lys-wm/config.yaml"},
 	}
 	for _, c := range cases {
@@ -179,9 +185,9 @@ func TestLoadingTheConfig(t *testing.T) {
 
 func TestTheConfigEnvChoosesTheCursor(t *testing.T) {
 	process := func(name string) string {
-		return map[string]string{"XCURSOR_SIZE": "32", "XCURSOR_PATH": t.TempDir()}[name]
+		return map[string]string{xcursor.SizeEnv: "32", xcursor.PathEnv: t.TempDir()}[name]
 	}
-	cursor, err := cursorConfig(withEnv([][2]string{{"XCURSOR_SIZE", "48"}}, process))
+	cursor, err := cursorConfig(withEnv([][2]string{{xcursor.SizeEnv, "48"}}, process))
 	if err != nil || cursor.Size != 48 {
 		t.Fatalf("cursor %+v (%v), want the size 48 the config env sets over the process's 32", cursor, err)
 	}
@@ -192,30 +198,30 @@ func TestTheConfigEnvChoosesTheCursor(t *testing.T) {
 
 func TestExportsSetDisplayOnlyForARunningXwayland(t *testing.T) {
 	withX := exports("wayland-1", "/run/t.sock", ":2")
-	want := systemd.Environment{Set: [][2]string{{"WAYLAND_DISPLAY", "wayland-1"}, {wmipc.SocketEnv, "/run/t.sock"}, {"DISPLAY", ":2"}}}
+	want := systemd.Environment{Set: [][2]string{{wldisplay.Env, "wayland-1"}, {wmipc.SocketEnv, "/run/t.sock"}, {xdisplay.Env, ":2"}}}
 	if !slices.Equal(withX.Set, want.Set) || len(withX.Unset) != 0 {
 		t.Fatalf("with Xwayland: %+v, want %+v", withX, want)
 	}
 	without := exports("wayland-1", "/run/t.sock", "")
-	want = systemd.Environment{Set: [][2]string{{"WAYLAND_DISPLAY", "wayland-1"}, {wmipc.SocketEnv, "/run/t.sock"}}, Unset: []string{"DISPLAY"}}
+	want = systemd.Environment{Set: [][2]string{{wldisplay.Env, "wayland-1"}, {wmipc.SocketEnv, "/run/t.sock"}}, Unset: []string{xdisplay.Env}}
 	if !slices.Equal(without.Set, want.Set) || !slices.Equal(without.Unset, want.Unset) {
 		t.Fatalf("without Xwayland: %+v, want %+v: an inherited DISPLAY is another X server's", without, want)
 	}
 }
 
 func TestSessionVars(t *testing.T) {
-	env := map[string]string{"PATH": "/nix/bin:/usr/bin", "WAYLAND_DISPLAY": "stale", "DISPLAY": ":9"}
-	got := sessionVars([][2]string{{"XDG_CURRENT_DESKTOP", wmipc.Program}}, exports("wayland-1", "/run/t.sock", ":2"), func(k string) string { return env[k] })
-	want := [][2]string{{"XDG_CURRENT_DESKTOP", wmipc.Program}, {"WAYLAND_DISPLAY", "wayland-1"}, {wmipc.SocketEnv, "/run/t.sock"}, {"DISPLAY", ":2"}, {"PATH", "/nix/bin:/usr/bin"}}
+	env := map[string]string{"PATH": "/nix/bin:/usr/bin", wldisplay.Env: "stale", xdisplay.Env: ":9"}
+	got := sessionVars([][2]string{{xdg.CurrentDesktopEnv, wmipc.Program}}, exports("wayland-1", "/run/t.sock", ":2"), func(k string) string { return env[k] })
+	want := [][2]string{{xdg.CurrentDesktopEnv, wmipc.Program}, {wldisplay.Env, "wayland-1"}, {wmipc.SocketEnv, "/run/t.sock"}, {xdisplay.Env, ":2"}, {"PATH", "/nix/bin:/usr/bin"}}
 	if !slices.Equal(got.Set, want) || len(got.Unset) != 0 {
 		t.Fatalf("%+v, want set %v and nothing unset", got, want)
 	}
 }
 
 func TestSessionVarsUnsetAnInheritedDisplayWithoutXwayland(t *testing.T) {
-	env := map[string]string{"PATH": "/usr/bin", "DISPLAY": ":9"}
+	env := map[string]string{"PATH": "/usr/bin", xdisplay.Env: ":9"}
 	got := sessionVars(nil, exports("wayland-1", "/run/t.sock", ""), func(k string) string { return env[k] })
-	if slices.ContainsFunc(got.Set, func(kv [2]string) bool { return kv[0] == "DISPLAY" }) || !slices.Equal(got.Unset, []string{"DISPLAY"}) {
+	if slices.ContainsFunc(got.Set, func(kv [2]string) bool { return kv[0] == xdisplay.Env }) || !slices.Equal(got.Unset, []string{xdisplay.Env}) {
 		t.Fatalf("%+v: the inherited DISPLAY :9 must be unset in the activation environment, not exported", got)
 	}
 }
@@ -223,7 +229,7 @@ func TestSessionVarsUnsetAnInheritedDisplayWithoutXwayland(t *testing.T) {
 func TestSessionVarsLetTheConfigEnvWin(t *testing.T) {
 	env := map[string]string{"PATH": "/usr/bin"}
 	got := sessionVars([][2]string{{"PATH", "/opt/bin"}}, exports("wayland-1", "/run/t.sock", ""), func(k string) string { return env[k] })
-	want := [][2]string{{"PATH", "/opt/bin"}, {"WAYLAND_DISPLAY", "wayland-1"}, {wmipc.SocketEnv, "/run/t.sock"}}
+	want := [][2]string{{"PATH", "/opt/bin"}, {wldisplay.Env, "wayland-1"}, {wmipc.SocketEnv, "/run/t.sock"}}
 	if !slices.Equal(got.Set, want) {
 		t.Fatalf("%v, want %v: the config's PATH once, the process's dropped", got.Set, want)
 	}
@@ -247,17 +253,17 @@ func startSession(t *testing.T, config string) (string, string, <-chan error) {
 
 func startSessionOnBus(t *testing.T, config, bus string) (string, string, <-chan error) {
 	t.Helper()
-	t.Setenv("DBUS_SESSION_BUS_ADDRESS", bus)
+	t.Setenv(dbusx.SessionBusEnv, bus)
 	testenv.XKBCompiler(t)
 	dir := testenv.SocketDir(t)
 	runtime := filepath.Join(dir, "runtime")
 	if err := os.Mkdir(runtime, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"WAYLAND_DISPLAY", wmipc.SocketEnv, "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"} {
+	for _, name := range []string{wldisplay.Env, wmipc.SocketEnv, xdg.CurrentDesktopEnv, logind.SessionTypeEnv} {
 		t.Setenv(name, "")
 	}
-	t.Setenv("XDG_RUNTIME_DIR", runtime)
+	t.Setenv(xdg.RuntimeDirEnv, runtime)
 	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(noXwayland+config), 0o600); err != nil {
 		t.Fatal(err)
@@ -280,7 +286,7 @@ func startSessionOnBus(t *testing.T, config, bus string) (string, string, <-chan
 
 func answeringSocket(runtime string) (string, bool) {
 	socket, err := wmclient.Find(func(k string) string {
-		if k == "XDG_RUNTIME_DIR" {
+		if k == xdg.RuntimeDirEnv {
 			return runtime
 		}
 		return ""
@@ -450,7 +456,7 @@ func TestCheckConfigAcceptsWhatAReloadWouldAndRefusesTheRest(t *testing.T) {
 	testenv.XKBCompiler(t)
 	dir := t.TempDir()
 	getenv := func(name string) string {
-		if name == "XDG_CONFIG_HOME" {
+		if name == xdg.ConfigHomeEnv {
 			return dir
 		}
 		return os.Getenv(name)
@@ -493,7 +499,7 @@ func TestCheckConfigWithACandidateOverrideJudgesItAsAReloadWould(t *testing.T) {
 	testenv.XKBCompiler(t)
 	dir := t.TempDir()
 	getenv := func(name string) string {
-		if name == "XDG_CONFIG_HOME" {
+		if name == xdg.ConfigHomeEnv {
 			return dir
 		}
 		return os.Getenv(name)
@@ -562,7 +568,7 @@ func TestAReadOnlyLinkedConfigLoadsWithItsOverrides(t *testing.T) {
 func TestEffectiveConfigNamesEachKeysLayer(t *testing.T) {
 	dir := t.TempDir()
 	getenv := func(name string) string {
-		if name == "XDG_CONFIG_HOME" {
+		if name == xdg.ConfigHomeEnv {
 			return dir
 		}
 		return ""
@@ -601,7 +607,7 @@ func TestCheckConfigPrintsNothingWhenItAcceptsTheBuiltInConfig(t *testing.T) {
 	testenv.XKBCompiler(t)
 	dir := t.TempDir()
 	getenv := func(name string) string {
-		if name == "XDG_CONFIG_HOME" {
+		if name == xdg.ConfigHomeEnv {
 			return dir
 		}
 		return os.Getenv(name)

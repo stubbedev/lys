@@ -16,10 +16,14 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	compositors "github.com/stubbedev/lys/lib/compositor"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/gpu"
@@ -52,11 +56,11 @@ func startSway(t *testing.T) *sway {
 		t.Fatal(err)
 	}
 	s := &sway{dir: dir, env: append(os.Environ(),
-		"XDG_RUNTIME_DIR="+dir,
+		xdg.RuntimeDirEnv+"="+dir,
 		"WLR_BACKENDS=headless",
 		"WLR_LIBINPUT_NO_DEVICES=1",
 		"WLR_RENDERER=pixman",
-		"DBUS_SESSION_BUS_ADDRESS=disabled:",
+		dbusx.SessionBusEnv+"=disabled:",
 	)}
 	var log bytes.Buffer
 	cmd := exec.CommandContext(context.Background(), bin, "-c", cfg)
@@ -77,7 +81,7 @@ func startSway(t *testing.T) *sway {
 		for _, p := range sockets {
 			if !strings.HasSuffix(p, ".lock") && len(ipc) > 0 {
 				s.socket = p
-				s.env = append(s.env, "WAYLAND_DISPLAY="+p, "SWAYSOCK="+ipc[0])
+				s.env = append(s.env, wldisplay.Env+"="+p, compositors.SwaySocketEnv+"="+ipc[0])
 				return true
 			}
 		}

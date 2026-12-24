@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/wmipc/wmschema"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 type tools struct {
@@ -85,7 +86,7 @@ func openIn(t *testing.T, s *tools) (f *File, config, runtime string) {
 	t.Helper()
 	dir := t.TempDir()
 	f, err := Open(func(name string) string {
-		if name == "XDG_CONFIG_HOME" {
+		if name == xdg.ConfigHomeEnv {
 			return dir
 		}
 		return ""

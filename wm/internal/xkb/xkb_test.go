@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/evdev"
+	libxkb "github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/internal/xkb"
 )
@@ -209,7 +210,7 @@ func TestLayoutsBeyondWhatTheRulesNameAreIgnoredAsInLibxkbcommon(t *testing.T) {
 
 func TestNamesIgnoreTheEnvironment(t *testing.T) {
 	env := map[string]string{"XKB_DEFAULT_LAYOUT": "dk", "XKB_DEFAULT_OPTIONS": "grp:toggle"}
-	for _, k := range []string{"XKB_CONFIG_ROOT", "HOME"} {
+	for _, k := range []string{libxkb.ConfigRootEnv, "HOME"} {
 		env[k] = os.Getenv(k)
 	}
 	km, err := xkb.NewCompiler(func(k string) string { return env[k] }).Compile(xkb.Names{Layout: "us"})

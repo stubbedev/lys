@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/icons/icontest"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const homeSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 12l9-9 9 9" stroke="#000" stroke-width="2" fill="none"/></svg>`
@@ -22,7 +23,7 @@ const homeSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><pa
 // newTestManager is a manager over a fresh registry and the fake CDN.
 func newTestManager(t *testing.T, cdn *icontest.CDN) *Manager {
 	t.Helper()
-	t.Setenv("XDG_DATA_DIRS", "")
+	t.Setenv(xdg.DataDirsEnv, "")
 	return NewManagerWith(RegistryAt(t.TempDir()), cdn.Client())
 }
 
@@ -132,7 +133,7 @@ func TestManagerListMergesSystemIcons(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("XDG_DATA_DIRS", "/nonexistent:"+data)
+	t.Setenv(xdg.DataDirsEnv, "/nonexistent:"+data)
 	writeIcon(t, user, "tb-b-symbolic.svg", "")
 	writeIcon(t, user, "shared-symbolic.svg", "")
 	writeIcon(t, user, "notes.txt", "")

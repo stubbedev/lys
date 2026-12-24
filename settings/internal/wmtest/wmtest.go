@@ -18,8 +18,12 @@ import (
 	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
 
@@ -55,12 +59,12 @@ func Private(t *testing.T) (config, runtime string) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", dir)
-	t.Setenv("XDG_CONFIG_HOME", config)
-	t.Setenv("XDG_RUNTIME_DIR", runtime)
-	t.Setenv("WAYLAND_DISPLAY", "")
-	t.Setenv("DISPLAY", "")
-	t.Setenv("LYS_WM_SOCKET", "")
-	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(dir, "no-bus"))
+	t.Setenv(xdg.ConfigHomeEnv, config)
+	t.Setenv(xdg.RuntimeDirEnv, runtime)
+	t.Setenv(wldisplay.Env, "")
+	t.Setenv(xdisplay.Env, "")
+	t.Setenv(wmipc.SocketEnv, "")
+	t.Setenv(dbusx.SessionBusEnv, "unix:path="+filepath.Join(dir, "no-bus"))
 	return config, runtime
 }
 
@@ -174,7 +178,7 @@ func (s *Session) Display() {
 	}
 	for _, d := range displays {
 		if !strings.HasSuffix(d, ".lock") {
-			s.t.Setenv("WAYLAND_DISPLAY", filepath.Base(d))
+			s.t.Setenv(wldisplay.Env, filepath.Base(d))
 			return
 		}
 	}

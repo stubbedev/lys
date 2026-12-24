@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/ui/widget"
 )
 

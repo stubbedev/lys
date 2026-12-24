@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -47,7 +48,7 @@ func (f *fakeIconSearch) state() ([]string, int) {
 }
 
 func TestInitIcons(t *testing.T) {
-	t.Setenv("XDG_DATA_DIRS", "")
+	t.Setenv(xdg.DataDirsEnv, "")
 	base := t.TempDir()
 	r := icons.RegistryAt(base)
 	fake := &fakeIconSearch{paths: []string{"/usr/share/icons"}}
@@ -81,7 +82,7 @@ func TestInitIcons(t *testing.T) {
 }
 
 func TestInitIconsMigratesStaleIcons(t *testing.T) {
-	t.Setenv("XDG_DATA_DIRS", "")
+	t.Setenv(xdg.DataDirsEnv, "")
 	r := icons.RegistryAt(t.TempDir())
 	if err := r.EnsureSetup(); err != nil {
 		t.Fatal(err)

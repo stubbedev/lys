@@ -21,9 +21,11 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/fprint"
@@ -244,7 +246,9 @@ func serveWith(t *testing.T, r greeterRequests) (net.Conn, <-chan *pendingLogin,
 // hands the daemon the session to start, which then runs.
 func TestGreeterLogsInThroughTheDaemon(t *testing.T) {
 	client, logins, errs := serve(t)
-	g := auth.NewGreetd(client, auth.Start{Session: func() auth.Session { return auth.Session{Cmd: []string{"Hyprland"}, Env: []string{"LANG=C"}} }})
+	g := auth.NewGreetd(client, auth.Start{Session: func() auth.Session {
+		return auth.Session{Cmd: []string{"Hyprland"}, Env: []string{posixlocale.LangEnv + "=C"}}
+	}})
 	var prompts []auth.Prompt
 	err := g.Run("alice", func(p auth.Prompt) (string, bool) {
 		prompts = append(prompts, p)
@@ -260,7 +264,7 @@ func TestGreeterLogsInThroughTheDaemon(t *testing.T) {
 	if len(prompts) != 1 || prompts[0].Text != "Password:" {
 		t.Errorf("prompts = %+v", prompts)
 	}
-	if !slices.Equal(login.cmd, []string{"Hyprland"}) || !slices.Equal(login.env, []string{"LANG=C"}) {
+	if !slices.Equal(login.cmd, []string{"Hyprland"}) || !slices.Equal(login.env, []string{posixlocale.LangEnv + "=C"}) {
 		t.Errorf("session = %v %v", login.cmd, login.env)
 	}
 	started := finishLogin(t, login)
@@ -422,7 +426,7 @@ func TestUnlockKeyringAsRefusedCredentials(t *testing.T) {
 	}
 	other := account{name: "other", uid: uint32(os.Getuid()) + 1, gid: uint32(os.Getgid()) + 1}
 	password := []byte("pw")
-	err := <-unlockKeyringAs(other, []string{"XDG_RUNTIME_DIR=" + t.TempDir()}, auth.Secret{Password: password})
+	err := <-unlockKeyringAs(other, []string{xdg.RuntimeDirEnv + "=" + t.TempDir()}, auth.Secret{Password: password})
 	if err == nil || !strings.Contains(err.Error(), "other") {
 		t.Errorf("unlock as another user = %v, want the credentials refused", err)
 	}

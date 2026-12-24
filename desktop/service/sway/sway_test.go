@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/ipcsock/ipcsocktest"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -44,7 +45,7 @@ func newFakeSway(t *testing.T, workspaces []Workspace, tree string) *fakeSway {
 	f := &fakeSway{ln: ln, workspaces: workspaces, tree: tree}
 	t.Cleanup(func() { _ = ln.Close() })
 	go f.accept()
-	t.Setenv("SWAYSOCK", path)
+	t.Setenv(compositor.SwaySocketEnv, path)
 	return f
 }
 
@@ -122,11 +123,11 @@ const fixtureTree = `{"id":1,"type":"root","nodes":[
 const quietWindow = 200 * time.Millisecond
 
 func TestSocketPath(t *testing.T) {
-	_ = os.Unsetenv("SWAYSOCK")
+	_ = os.Unsetenv(compositor.SwaySocketEnv)
 	if SocketPath() != "" || IsRunning() {
 		t.Fatal("unset SWAYSOCK reads running")
 	}
-	t.Setenv("SWAYSOCK", "/run/sway.sock")
+	t.Setenv(compositor.SwaySocketEnv, "/run/sway.sock")
 	if got := SocketPath(); got != "/run/sway.sock" || !IsRunning() {
 		t.Errorf("path = %q", got)
 	}
@@ -363,7 +364,7 @@ func TestSubscribeToNamesItsStreams(t *testing.T) {
 }
 
 func TestARequestGivesUpOnACompositorThatNeverAnswers(t *testing.T) {
-	t.Setenv("SWAYSOCK", ipcsocktest.Silent(t))
+	t.Setenv(compositor.SwaySocketEnv, ipcsocktest.Silent(t))
 	c, err := connect(ipcsocktest.Fast)
 	if err != nil {
 		t.Fatal(err)
@@ -376,7 +377,7 @@ func TestARequestGivesUpOnACompositorThatNeverAnswers(t *testing.T) {
 }
 
 func TestSubscribeGivesUpOnACompositorThatNeverAcknowledges(t *testing.T) {
-	t.Setenv("SWAYSOCK", ipcsocktest.Silent(t))
+	t.Setenv(compositor.SwaySocketEnv, ipcsocktest.Silent(t))
 	ipcsocktest.GivesUp(t, func() error {
 		_, _, err := subscribeTo(ipcsocktest.Fast, []string{"workspace"}, notTitleChange)
 		return err

@@ -51,7 +51,7 @@ type headlessPanel struct {
 // startHeadlessPanel opens the panel on a private headless sway.
 func startHeadlessPanel(t *testing.T) *headlessPanel {
 	t.Helper()
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	cfg := config.Defaults()
 	// The theme installs before the loop runs, as the shell does it: the
@@ -159,7 +159,7 @@ func TestHeadlessDesktopReducedMotionReachesThePanel(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "gtk-4.0", "settings.ini"), []byte("[Settings]\ngtk-enable-animations=false\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv(xdg.ConfigHomeEnv, dir)
 	t.Cleanup(func() { widget.SetMediaReducedMotion(false) })
 	h := startHeadlessPanel(t)
 	a, s := h.a, h.s

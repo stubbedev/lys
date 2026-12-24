@@ -169,7 +169,7 @@ func TestTheHelperRefusesABadRequest(t *testing.T) {
 // The thumbnailer runs the helper as a child process for PDFs and
 // EPUBs, and its failures reach the caller as their errors.
 func TestTheThumbnailerRunsTheHelper(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	th := thumbnail.New(helperConfig())
 	for _, c := range []struct{ file, mimeType string }{{"cairo.pdf", mediatype.PDF}, {"blocks.epub", mediatype.EPUB}} {
 		img, err := th.Image(context.Background(), fixture(c.file), c.mimeType, 128)
@@ -348,7 +348,7 @@ func TestTheHelperDecodesAPhotoshopDocument(t *testing.T) {
 	if _, err := dochelper.DecodePicture(ctx, helperPath, dochelper.Picture{Input: damaged, MaxPixels: 1 << 20}, dochelper.RequestTimeout, heapRaster); !errors.Is(err, dochelper.ErrDamaged) {
 		t.Errorf("a damaged document = %v, want ErrDamaged", err)
 	}
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	th := thumbnail.New(helperConfig())
 	thumb, err := th.Image(ctx, psd, "image/vnd.adobe.photoshop", 64)
 	if err != nil {
@@ -417,7 +417,7 @@ func TestTheHelperDrawsAModel(t *testing.T) {
 // the model's shape within the box; a damaged model's thumbnail fails
 // as ErrDamaged.
 func TestTheThumbnailerRunsTheHelperForAModel(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	dir := t.TempDir()
 	tri, damaged := filepath.Join(dir, "tri.obj"), filepath.Join(dir, "damaged.obj")
 	for path, data := range map[string]string{tri: "v -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", damaged: "v 0 0 0\nf 1 2 3\n"} {
@@ -476,7 +476,7 @@ func dark(r, g, b uint8) bool { return r < 128 && g < 128 && b < 128 }
 // shows it: an HTML message's picture named by Content-ID drawn, a
 // plain message's text inked, and nothing past its few lines.
 func TestTheThumbnailerRunsTheHelperForAMessage(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	th := thumbnail.New(helperConfig())
 	var pic bytes.Buffer
 	square := image.NewRGBA(image.Rect(0, 0, 40, 40))

@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wltest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // deadSocketSession returns a Session wired to a real unix socket whose
@@ -217,7 +218,7 @@ func TestCloseIsIdempotent(t *testing.T) {
 // closes it, so a closed session refuses buffers instead of drawing
 // into a pool nobody shows.
 func TestEachSessionOwnsItsArena(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	s, other := &Session{}, &Session{}
 	t.Cleanup(other.Close)
 	first := s.Arena()

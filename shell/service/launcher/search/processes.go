@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/peercred"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -30,8 +31,6 @@ const (
 	// the command name.
 	procParentField    = 1
 	procStartTimeField = 19
-	// waylandDefaultDisplay is the socket libwayland falls back to.
-	waylandDefaultDisplay = "wayland-0"
 	// waylandDialTimeout bounds asking who the compositor is.
 	waylandDialTimeout = time.Second
 )
@@ -118,16 +117,10 @@ func readProcess(dir string, uid uint32, pageSize uint64) (process, bool, error)
 // waylandCompositorPid asks the kernel who listens on the display's socket
 // (libwayland's rules for finding it): that process is the compositor, and
 // no name has to be guessed.
-func waylandCompositorPid(ctx context.Context, runtimeDir, display string) (int, error) {
-	if display == "" {
-		display = waylandDefaultDisplay
-	}
-	path := display
-	if !filepath.IsAbs(path) {
-		if !filepath.IsAbs(runtimeDir) {
-			return 0, fmt.Errorf("display %q: XDG_RUNTIME_DIR %q is not an absolute path", display, runtimeDir)
-		}
-		path = filepath.Join(runtimeDir, display)
+func waylandCompositorPid(ctx context.Context, getenv func(string) string) (int, error) {
+	path, err := wldisplay.Socket(getenv)
+	if err != nil {
+		return 0, err
 	}
 	dialer := net.Dialer{Timeout: waylandDialTimeout}
 	conn, err := dialer.DialContext(ctx, "unix", path)
@@ -287,7 +280,7 @@ func processesLevel(getenv func(string) string) *Level {
 	return &Level{Title: i18n.T("launcher-picker-processes"), Placeholder: i18n.T("launcher-placeholder-filter"), Providers: []Provider{&Processes{
 		root: kernfs.Proc,
 		compositor: func(ctx context.Context) (int, error) {
-			return waylandCompositorPid(ctx, getenv("XDG_RUNTIME_DIR"), getenv("WAYLAND_DISPLAY"))
+			return waylandCompositorPid(ctx, getenv)
 		},
 	}}}
 }

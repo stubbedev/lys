@@ -20,6 +20,8 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestParseProcStat(t *testing.T) {
@@ -188,6 +190,12 @@ func TestTheProcessesPickerListsARealProcess(t *testing.T) {
 	}
 }
 
+func sessionEnv(runtimeDir, display string) func(string) string {
+	return func(name string) string {
+		return map[string]string{xdg.RuntimeDirEnv: runtimeDir, wldisplay.Env: display}[name]
+	}
+}
+
 func TestTheCompositorIsWhoListensOnTheDisplay(t *testing.T) {
 	dir := t.TempDir()
 	listener, err := net.Listen("unix", filepath.Join(dir, "wayland-7"))
@@ -197,7 +205,7 @@ func TestTheCompositorIsWhoListensOnTheDisplay(t *testing.T) {
 	defer func() { _ = listener.Close() }()
 	ctx := context.Background()
 	for name, display := range map[string]string{"relative": "wayland-7", "absolute": filepath.Join(dir, "wayland-7")} {
-		pid, err := waylandCompositorPid(ctx, dir, display)
+		pid, err := waylandCompositorPid(ctx, sessionEnv(dir, display))
 		if err != nil || pid != os.Getpid() {
 			t.Errorf("%s display: pid %d, err %v", name, pid, err)
 		}
@@ -206,13 +214,13 @@ func TestTheCompositorIsWhoListensOnTheDisplay(t *testing.T) {
 
 func TestNoCompositorToFindIsAnError(t *testing.T) {
 	ctx := context.Background()
-	if _, err := waylandCompositorPid(ctx, t.TempDir(), "wayland-7"); err == nil {
+	if _, err := waylandCompositorPid(ctx, sessionEnv(t.TempDir(), "wayland-7")); err == nil {
 		t.Error("no socket: no error")
 	}
-	if _, err := waylandCompositorPid(ctx, "", "wayland-7"); err == nil {
+	if _, err := waylandCompositorPid(ctx, sessionEnv("", "wayland-7")); err == nil {
 		t.Error("no runtime directory: no error")
 	}
-	if _, err := waylandCompositorPid(ctx, t.TempDir(), ""); err == nil {
+	if _, err := waylandCompositorPid(ctx, sessionEnv(t.TempDir(), "")); err == nil {
 		t.Error("no default socket: no error")
 	}
 }

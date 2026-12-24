@@ -6,7 +6,10 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/srcroot"
+	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // ComponentDir is lys-ui's directory in the source tree, found from the
@@ -61,9 +64,9 @@ func (e *Env) StartClientEnv(bin, name, categories string, env []string, args ..
 	cmd.Stdout = log
 	cmd.Stderr = log
 	cmd.Env = append(privateEnv(
-		"WAYLAND_DISPLAY="+e.Display,
-		"XDG_RUNTIME_DIR="+e.Dir,
-		"LYS_DEBUG="+categories,
+		wldisplay.Env+"="+e.Display,
+		xdg.RuntimeDirEnv+"="+e.Dir,
+		debug.Env+"="+categories,
 	), env...)
 	if err := cmd.Start(); err != nil {
 		_ = log.Close()

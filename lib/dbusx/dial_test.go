@@ -26,8 +26,8 @@ type dialedBus struct {
 }
 
 var dialedBuses = []dialedBus{
-	{"system", "DBUS_SYSTEM_BUS_ADDRESS", dbusx.DialSystem, (*dbustest.Bus).UseAsSystemBus},
-	{"session", "DBUS_SESSION_BUS_ADDRESS", dbusx.DialSession, (*dbustest.Bus).UseAsSessionBus},
+	{"system", dbusx.SystemBusEnv, dbusx.DialSystem, (*dbustest.Bus).UseAsSystemBus},
+	{"session", dbusx.SessionBusEnv, dbusx.DialSession, (*dbustest.Bus).UseAsSessionBus},
 }
 
 func eachBus(t *testing.T, test func(t *testing.T, bus dialedBus)) {
@@ -122,7 +122,7 @@ func TestTheSystemBusAddressIsTheOneTheEnvironmentNamesOrTheWellKnownSocket(t *t
 	if got, want := dbusx.SystemBusAddress(getenv), "unix:path=/run/dbus/system_bus_socket"; got != want {
 		t.Fatalf("without DBUS_SYSTEM_BUS_ADDRESS the system bus is %q, want %q", got, want)
 	}
-	env["DBUS_SYSTEM_BUS_ADDRESS"] = "unix:path=/elsewhere"
+	env[dbusx.SystemBusEnv] = "unix:path=/elsewhere"
 	if got := dbusx.SystemBusAddress(getenv); got != "unix:path=/elsewhere" {
 		t.Fatalf("with DBUS_SYSTEM_BUS_ADDRESS set the system bus is %q", got)
 	}

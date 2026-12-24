@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestARelativeConfigHomeFallsBackToHome(t *testing.T) {
@@ -19,7 +21,7 @@ func TestARelativeConfigHomeFallsBackToHome(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		"relative config home": {map[string]string{"XDG_CONFIG_HOME": "config", "HOME": home}, filepath.Join(home, ".config", "xkb")},
+		"relative config home": {map[string]string{xdg.ConfigHomeEnv: "config", "HOME": home}, filepath.Join(home, ".config", "xkb")},
 		"relative home":        {map[string]string{"HOME": "home"}, ""},
 	} {
 		ctx := NewContextFlags(func(n string) string { return c.env[n] }, OSFiles{}, ContextNoDefaultIncludes)

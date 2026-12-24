@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // deviceFreeSeat is a seat udev tags no device for, so the kiosk under
@@ -21,8 +22,8 @@ func kioskCommand(t *testing.T, runtimeDir, compositor string, greetArgs ...stri
 	t.Helper()
 	cmd := exec.Command(os.Args[0], append([]string{"kiosk", "--compositor", compositor, "--"}, greetArgs...)...)
 	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(e string) bool {
-		return strings.HasPrefix(e, "XDG_RUNTIME_DIR=") || strings.HasPrefix(e, "XDG_SEAT=")
-	}), "LYS_LOGIN_TEST_MAIN=1", "XDG_RUNTIME_DIR="+runtimeDir, "XDG_SEAT="+deviceFreeSeat, "GREETD_SOCK=/run/greetd-test.sock")
+		return strings.HasPrefix(e, xdg.RuntimeDirEnv+"=") || strings.HasPrefix(e, "XDG_SEAT=")
+	}), "LYS_LOGIN_TEST_MAIN=1", xdg.RuntimeDirEnv+"="+runtimeDir, "XDG_SEAT="+deviceFreeSeat, "GREETD_SOCK=/run/greetd-test.sock")
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	return cmd, &stderr
@@ -91,7 +92,7 @@ func TestKioskWithoutARuntimeDirIsALoudError(t *testing.T) {
 	_, greetArgs := greetArgsIn(t)
 	cmd, stderr := kioskCommand(t, "", "/nonexistent/lys-wm", greetArgs...)
 	_ = cmd.Run()
-	if code := cmd.ProcessState.ExitCode(); code != 1 || !strings.Contains(stderr.String(), "XDG_RUNTIME_DIR") {
+	if code := cmd.ProcessState.ExitCode(); code != 1 || !strings.Contains(stderr.String(), xdg.RuntimeDirEnv) {
 		t.Errorf("exit %d, stderr %q; want 1 and XDG_RUNTIME_DIR named", code, stderr.String())
 	}
 }

@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/compositor"
 )
 
 // advertise sets exactly the named compositor variables, hiding the

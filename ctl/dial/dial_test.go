@@ -54,7 +54,7 @@ func TestTheServicesOfABusShareItsConnection(t *testing.T) {
 }
 
 func TestABusThatIsNotThereIsAnError(t *testing.T) {
-	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent")
+	t.Setenv(dbusx.SystemBusEnv, "unix:path=/nonexistent")
 	c := New()
 	if _, err := System(c, Identity{}, func(conn *dbus.Conn) *dbus.Conn { return conn }).Dial(t.Context()); err == nil {
 		t.Error("a bus that is not there was reached")

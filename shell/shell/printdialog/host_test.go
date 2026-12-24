@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/printipc"
@@ -102,7 +103,7 @@ func newHarness(t *testing.T) *harness {
 	face := treetest.Font(t)
 	cfg := config.Defaults()
 	cfg.Animations.Enabled = false
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	hs := &harness{fakeScheduler: &fakeScheduler{}, opened: make(chan app.LayerConfig, 4), home: t.TempDir(), clock: fakeclock.New()}
 	hs.printers = []ipp.Printer{{Name: "office", Location: "Hall", State: ipp.StateIdle, Accepting: true}}
 	hs.h = New(Deps{

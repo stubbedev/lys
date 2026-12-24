@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 	"github.com/stubbedev/lys/ui/gtksettings"
@@ -56,11 +57,11 @@ func (r *rig) serveShell(t *testing.T, exports ...shellbustest.Export) {
 
 // processDataHome is XDG_DATA_HOME as the test process started with
 // it: a test that points it elsewhere keeps its own.
-var processDataHome = os.Getenv("XDG_DATA_HOME")
+var processDataHome = os.Getenv(xdg.DataHomeEnv)
 
 // processConfigHome is XDG_CONFIG_HOME as the test process started
 // with it: a test that points it elsewhere keeps its own.
-var processConfigHome = os.Getenv("XDG_CONFIG_HOME")
+var processConfigHome = os.Getenv(xdg.ConfigHomeEnv)
 
 // sessionRequestsOf is b's requests and sessions, which a test builds an
 // interface of its own over.
@@ -100,15 +101,15 @@ func newRigOn(t *testing.T, bus *dbustest.Bus, edit func(*Backend)) *rig {
 
 func newRigBounded(t *testing.T, bus *dbustest.Bus, bound time.Duration, edit func(*Backend)) *rig {
 	t.Helper()
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	t.Setenv(wmipc.SocketEnv, "")
-	if os.Getenv("XDG_DATA_HOME") == processDataHome {
-		t.Setenv("XDG_DATA_HOME", t.TempDir())
+	if os.Getenv(xdg.DataHomeEnv) == processDataHome {
+		t.Setenv(xdg.DataHomeEnv, t.TempDir())
 	}
-	if os.Getenv("XDG_CONFIG_HOME") == processConfigHome {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		t.Setenv("XDG_CONFIG_DIRS", t.TempDir())
+	if os.Getenv(xdg.ConfigHomeEnv) == processConfigHome {
+		t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
+		t.Setenv(xdg.ConfigDirsEnv, t.TempDir())
 	}
 	cfg := config.Load(t.TempDir(), config.DiscardDiagnostics)
 	client := bus.Conn(t)
@@ -196,7 +197,7 @@ func (r *rig) changed(t *testing.T) []string {
 func settingsRig(t *testing.T, gtk gtksettings.Settings, env map[string]string) *rig {
 	t.Helper()
 	return newRig(t, func(b *Backend) {
-		vars := map[string]string{"XDG_CONFIG_DIRS": t.TempDir()}
+		vars := map[string]string{xdg.ConfigDirsEnv: t.TempDir()}
 		maps.Copy(vars, env)
 		b.settings.gtk = gtk
 		b.settings.env = func(k string) string { return vars[k] }
@@ -283,7 +284,7 @@ func TestSettingsReadAndUnknownKeys(t *testing.T) {
 // or is not served.
 func TestSettingsServeTheGTKInterfaceKeys(t *testing.T) {
 	r := settingsRig(t, gtksettings.Settings{IconThemeName: "Papirus", CursorThemeName: "Vimix", CursorThemeSize: 22, FontName: "Inter 11", XftDPI: 98304 * 5 / 4},
-		map[string]string{"XCURSOR_THEME": "Bibata", "XCURSOR_SIZE": "28"})
+		map[string]string{xcursor.ThemeEnv: "Bibata", xcursor.SizeEnv: "28"})
 	got := r.readAll(t, portalsettings.GNOMEInterfaceNamespace)[portalsettings.GNOMEInterfaceNamespace]
 	want := map[string]any{
 		portalsettings.ColorSchemeKey: "prefer-dark", "gtk-theme": "Adwaita-dark", portalsettings.IconThemeKey: "Papirus",
@@ -769,8 +770,8 @@ func TestOptions(t *testing.T) {
 // config home: the gtk-4.0 file, not gtk-3.0's.
 func TestHostGTKSettingsReadGTK4sFiles(t *testing.T) {
 	config := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", config)
-	t.Setenv("XDG_CONFIG_DIRS", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, config)
+	t.Setenv(xdg.ConfigDirsEnv, t.TempDir())
 	write := func(dir, body string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Join(config, dir), 0o700); err != nil {
@@ -793,10 +794,10 @@ func TestHostGTKSettingsReadGTK4sFiles(t *testing.T) {
 // The backend follows the notification daemon and the wallpaper service
 // through watches on its connection, and takes them off when it stops.
 func TestAStoppedBackendLeavesItsConnectionWithoutMatchRules(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	t.Setenv(wmipc.SocketEnv, "")
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)

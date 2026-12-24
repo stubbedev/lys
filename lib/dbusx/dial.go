@@ -8,15 +8,18 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
+// The variables that hold the address of each bus.
 const (
-	systemBusVar     = "DBUS_SYSTEM_BUS_ADDRESS"
-	defaultSystemBus = "unix:path=/run/dbus/system_bus_socket"
+	SessionBusEnv = "DBUS_SESSION_BUS_ADDRESS"
+	SystemBusEnv  = "DBUS_SYSTEM_BUS_ADDRESS"
 )
+
+const defaultSystemBus = "unix:path=/run/dbus/system_bus_socket"
 
 // SystemBusAddress is the address of the system bus getenv names, or
 // the well-known socket when it names none.
 func SystemBusAddress(getenv func(string) string) string {
-	if a := getenv(systemBusVar); a != "" {
+	if a := getenv(SystemBusEnv); a != "" {
 		return a
 	}
 	return defaultSystemBus

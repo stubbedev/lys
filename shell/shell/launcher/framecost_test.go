@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -50,11 +51,11 @@ func frameApps240(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize
 	t.Helper()
 	useBundledIcons(t)
 	h := newPanelHarness(t)
-	apps := filepath.Join(os.Getenv("XDG_DATA_HOME"), "applications")
+	apps := filepath.Join(os.Getenv(xdg.DataHomeEnv), "applications")
 	if err := os.MkdirAll(apps, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("XDG_DATA_DIRS", t.TempDir())
+	t.Setenv(xdg.DataDirsEnv, t.TempDir())
 	n := 0
 	for _, a := range frameApps[0] {
 		for _, b := range frameApps[1] {

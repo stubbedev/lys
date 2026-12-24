@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/ipc"
@@ -470,9 +472,9 @@ func TestARealGTKHeaderBarDragMovesItsWindow(t *testing.T) {
 				clientDragConfig(cfg)
 				cfg.HoldBound = gtkHoldBound
 			}, xReport(t), desktop)
-			env := []string{"env", "GDK_BACKEND=" + backend, "GTK_A11Y=none", "NO_AT_BRIDGE=1", "DBUS_SESSION_BUS_ADDRESS=disabled:"}
+			env := []string{"env", "GDK_BACKEND=" + backend, "GTK_A11Y=none", "NO_AT_BRIDGE=1", dbusx.SessionBusEnv + "=disabled:"}
 			if backend == "x11" {
-				env = append(env, "DISPLAY="+h.xSocket())
+				env = append(env, xdisplay.Env+"="+h.xSocket())
 			}
 			gtk := h.Run(env[0], append(env[1:], demo)...)
 			defer func() {

@@ -224,7 +224,7 @@ func (d *Frames) Start(t testing.TB, root widget.Widget, w, h, num int, bg rende
 	d.root, d.content, d.bg, d.t = app.WindowRoot(root), root, bg, t
 	if d.mode == DrawGPU {
 		if _, err := gputest.SetupTest(t); err != nil {
-			t.Fatalf("GPU for LYS_TEST_GPU=%s: %v", os.Getenv("LYS_TEST_GPU"), err)
+			t.Fatalf("GPU for LYS_TEST_GPU=%s: %v", os.Getenv(gputest.Env), err)
 		}
 		dev, err := gpu.Open(xdg.OS)
 		if err != nil {

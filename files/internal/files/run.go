@@ -34,6 +34,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/sshagent"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
@@ -79,7 +80,7 @@ func (m Mode) args() []string {
 // a file manager runs hands its paths to that one.
 func Run(paths []string, mode Mode) error {
 	var forwarded func(paths []string, args []string)
-	inv := app.Invocation{Open: paths, Token: os.Getenv("XDG_ACTIVATION_TOKEN"), Args: mode.args()}
+	inv := app.Invocation{Open: paths, Token: os.Getenv(xdg.ActivationTokenEnv), Args: mode.args()}
 	ins, primary, err := app.ClaimInstance(app.InstanceConfig{
 		AppID:         AppID,
 		OnOpen:        func(paths []string, _ string) { forwarded(paths, nil) },
@@ -328,7 +329,7 @@ func newNetwork(home string, session *dbus.Conn) *filebrowser.Network {
 	if session != nil {
 		keyring = client.NewKeychain(session)
 	}
-	return filebrowser.NewSystemNetwork(home, os.Getenv("SSH_AUTH_SOCK"), keyring, stateFile("servers"))
+	return filebrowser.NewSystemNetwork(home, os.Getenv(sshagent.SocketEnv), keyring, stateFile("servers"))
 }
 
 // cacheDir is the folder name in the app's cache: files on network
@@ -542,7 +543,7 @@ func (h *host) openTerminal(configured, dir, token string) error {
 	}
 	cmd := exec.Command(term) //nolint:gosec // the user's own terminal, as configured or found on $PATH
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "XDG_ACTIVATION_TOKEN="+token)
+	cmd.Env = append(os.Environ(), xdg.ActivationTokenEnv+"="+token)
 	if err := h.start(cmd, term); err != nil {
 		return fmt.Errorf("start %s: %w", term, err)
 	}

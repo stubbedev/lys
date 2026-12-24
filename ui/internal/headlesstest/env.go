@@ -6,6 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/compositor"
+	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // Env is the private headless compositor session the tests run
@@ -37,7 +42,7 @@ type Env struct {
 // fails with the fix in the message instead of a connection timeout
 // deep inside the first test.
 func Attach() (*Env, error) {
-	display, dir := os.Getenv("WAYLAND_DISPLAY"), os.Getenv("XDG_RUNTIME_DIR")
+	display, dir := os.Getenv(wldisplay.Env), os.Getenv(xdg.RuntimeDirEnv)
 	if display == "" || dir == "" {
 		return nil, errors.New("headlesstest: WAYLAND_DISPLAY or XDG_RUNTIME_DIR is unset; boot the test compositor first (just test-env) or run under just headless")
 	}
@@ -97,15 +102,15 @@ func (e *Env) RestartCompositor() error {
 // the test process into a harness child: a stray XDG_RUNTIME_DIR would
 // point the child at the developer's live desktop.
 var strippedEnv = []string{
-	"XDG_RUNTIME_DIR",
-	"WAYLAND_DISPLAY",
-	"WAYLAND_SOCKET",
-	"SWAYSOCK",
+	xdg.RuntimeDirEnv,
+	wldisplay.Env,
+	wldisplay.SocketEnv,
+	compositor.SwaySocketEnv,
 	"I3SOCK",
 	"WLR_BACKENDS",
 	"WLR_LIBINPUT_NO_DEVICES",
 	"WLR_RENDERER",
-	"LYS_DEBUG",
+	debug.Env,
 }
 
 // privateEnv returns os.Environ() with every strippedEnv entry removed

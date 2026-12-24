@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
@@ -220,7 +221,7 @@ func startService(t *testing.T, cfg config.MailConfig, b *fakeBackend, notifier 
 // ticks.
 func run(t *testing.T, svc *Service) <-chan struct{} {
 	t.Helper()
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, t.TempDir())
 	ticks, stop := svc.Subscribe()
 	t.Cleanup(stop)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -533,7 +534,7 @@ func TestBatchOrdersNewestFirst(t *testing.T) {
 
 func TestNotifyIconArgPrefersTheRegistrySVG(t *testing.T) {
 	data := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv(xdg.DataHomeEnv, data)
 	dir := filepath.Join(data, identity.Name, "icons", "hicolor", "scalable", "actions")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)

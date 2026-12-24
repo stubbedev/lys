@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/strftime"
 	"github.com/stubbedev/lys/lib/glibclocale"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -261,7 +262,7 @@ func newClockCard(k *kit) *clockCard {
 // timeLocale is the LC_TIME of the session's time locale, C's as glibc
 // falls back to when it cannot be read, which is logged.
 func (h host) timeLocale() *glibclocale.Time {
-	name := glibclocale.CategoryLocale(h.env, glibclocale.CategoryTime)
+	name := glibclocale.CategoryLocale(h.env, posixlocale.Time)
 	names, err := h.locales.Time(name)
 	if err != nil {
 		log.Printf("settings: the time locale %s, using C's as glibc does: %v", name, err)

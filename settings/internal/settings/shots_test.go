@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vinput"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/vault"
 	"github.com/stubbedev/lys/settings/internal/accounts"
 	"github.com/stubbedev/lys/settings/internal/wmtest"
@@ -111,7 +112,7 @@ func TestShots(t *testing.T) {
 	defer sess.Close()
 	application := app.NewApplication(sess, app.WithoutMotion())
 	if shell := os.Getenv("LYS_SETTINGS_SHOTS_SHELL_ICONS"); shell != "" {
-		dir := filepath.Join(os.Getenv("XDG_DATA_HOME"), identity.Name)
+		dir := filepath.Join(os.Getenv(xdg.DataHomeEnv), identity.Name)
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			t.Fatal(err)
 		}

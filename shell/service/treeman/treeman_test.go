@@ -32,7 +32,7 @@ func envOf(vars map[string]string) xdg.Env {
 func socketAt(socket string) xdg.Env { return envOf(map[string]string{"TREEMAN_SOCKET": socket}) }
 
 func TestSocketPathLookup(t *testing.T) {
-	vars := map[string]string{"TREEMAN_SOCKET": "/custom/treeman.sock", "XDG_RUNTIME_DIR": "/run/user/1000"}
+	vars := map[string]string{"TREEMAN_SOCKET": "/custom/treeman.sock", xdg.RuntimeDirEnv: "/run/user/1000"}
 	env := envOf(vars)
 	if p, ok := socketPath(env); !ok || p != "/custom/treeman.sock" {
 		t.Errorf("env override = %q ok=%v", p, ok)
@@ -41,12 +41,12 @@ func TestSocketPathLookup(t *testing.T) {
 	if p, ok := socketPath(env); !ok || p != "/run/user/1000/treeman.sock" {
 		t.Errorf("runtime dir = %q ok=%v", p, ok)
 	}
-	delete(vars, "XDG_RUNTIME_DIR")
-	vars["XDG_DATA_HOME"] = "/data"
+	delete(vars, xdg.RuntimeDirEnv)
+	vars[xdg.DataHomeEnv] = "/data"
 	if p, _ := socketPath(env); p != "/data/treeman/treeman.sock" {
 		t.Errorf("data home = %q", p)
 	}
-	delete(vars, "XDG_DATA_HOME")
+	delete(vars, xdg.DataHomeEnv)
 	vars["HOME"] = "/home/u"
 	if p, _ := socketPath(env); p != "/home/u/.local/share/treeman/treeman.sock" {
 		t.Errorf("home fallback = %q", p)
@@ -57,16 +57,16 @@ func TestSocketPathLookup(t *testing.T) {
 // specification reads it: the lookup moves on instead of naming a socket
 // relative to the working directory, and ends without a path.
 func TestSocketPathIgnoresRelativeXDGDirectories(t *testing.T) {
-	vars := map[string]string{"XDG_RUNTIME_DIR": "run", "XDG_DATA_HOME": "data", "HOME": "/home/u"}
+	vars := map[string]string{xdg.RuntimeDirEnv: "run", xdg.DataHomeEnv: "data", "HOME": "/home/u"}
 	env := envOf(vars)
 	if p, ok := socketPath(env); !ok || p != "/home/u/.local/share/treeman/treeman.sock" {
 		t.Errorf("relative XDG directories = %q ok=%v, want the home fallback", p, ok)
 	}
-	vars["XDG_RUNTIME_DIR"] = "/run/user/1000"
+	vars[xdg.RuntimeDirEnv] = "/run/user/1000"
 	if p, ok := socketPath(env); !ok || p != "/run/user/1000/treeman.sock" {
 		t.Errorf("an absolute runtime dir = %q ok=%v", p, ok)
 	}
-	vars["XDG_RUNTIME_DIR"] = ""
+	vars[xdg.RuntimeDirEnv] = ""
 	vars["HOME"] = "home"
 	if p, ok := socketPath(env); ok {
 		t.Errorf("nothing absolute = %q, want no path", p)

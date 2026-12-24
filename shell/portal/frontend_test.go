@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
@@ -85,13 +86,13 @@ func startFrontend(t *testing.T, r *rig, dataHome string) *frontend {
 	log := &lockedBuffer{}
 	cmd := exec.Command(bin, "--verbose")
 	cmd.Env = append(os.Environ(),
-		"DBUS_SESSION_BUS_ADDRESS="+r.bus.Address,
+		dbusx.SessionBusEnv+"="+r.bus.Address,
 		"XDG_DESKTOP_PORTAL_DIR="+portals,
-		"XDG_CURRENT_DESKTOP=lys-shell",
-		"XDG_DATA_HOME="+dataHome,
-		"XDG_DATA_DIRS="+t.TempDir(),
-		"XDG_CONFIG_HOME="+t.TempDir(),
-		"XDG_CONFIG_DIRS="+t.TempDir(),
+		xdg.CurrentDesktopEnv+"=lys-shell",
+		xdg.DataHomeEnv+"="+dataHome,
+		xdg.DataDirsEnv+"="+t.TempDir(),
+		xdg.ConfigHomeEnv+"="+t.TempDir(),
+		xdg.ConfigDirsEnv+"="+t.TempDir(),
 	)
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
@@ -429,8 +430,8 @@ func TestFrontendRelaysANewAccentToApps(t *testing.T) {
 
 func TestFrontendServesTheToolkitKeys(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", home)
-	t.Setenv("XDG_CONFIG_DIRS", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, home)
+	t.Setenv(xdg.ConfigDirsEnv, t.TempDir())
 	writeAtomically(t, filepath.Join(home, "gtk-4.0", "settings.ini"), toolkitIni)
 	f := startFrontend(t, newRig(t, nil), t.TempDir())
 	for _, k := range toolkitKeys {

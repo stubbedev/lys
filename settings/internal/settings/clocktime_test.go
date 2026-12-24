@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/glibclocale/glibclocaletest"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -53,7 +54,7 @@ func TestATwelveHourClockNamesTheHoursSo(t *testing.T) {
 	for locale, want := range map[string]string{"en_US.utf8": "10 PM", "C": "10 PM"} {
 		k := testKit(t, "modules:\n  clock:\n    format: \"%I:%M %p\"\n")
 		k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
-		t.Setenv("LC_ALL", locale)
+		t.Setenv(posixlocale.AllEnv, locale)
 		var held any = "22:00"
 		e := newClockTimeEditor(k, memorySlot(&held, nil), "From", everyFiveMinutes, anyClockTime)
 		if got := e.hour.Items()[22]; got != want {
@@ -68,7 +69,7 @@ func TestATwelveHourClockNamesTheHoursSo(t *testing.T) {
 func TestATwentyFourHourClockNamesTheHoursAsDigits(t *testing.T) {
 	k := testKit(t, "modules:\n  clock:\n    format: \"%H:%M\"\n")
 	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
-	t.Setenv("LC_ALL", "en_US.utf8")
+	t.Setenv(posixlocale.AllEnv, "en_US.utf8")
 	var held any = "22:00"
 	e := newClockTimeEditor(k, memorySlot(&held, nil), "From", everyFiveMinutes, anyClockTime)
 	if got := e.hour.Items()[22]; got != "22" {
@@ -99,7 +100,7 @@ func TestAScheduleWindowSaysWhenItRunsIntoTheNextDay(t *testing.T) {
 	tr := locale.T()
 	k := testKit(t, "modules:\n  clock:\n    format: \"%H:%M\"\n")
 	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
-	t.Setenv("LC_ALL", "en_US.utf8")
+	t.Setenv(posixlocale.AllEnv, "en_US.utf8")
 	overnight := scheduleTitle(k, map[string]any{"from": "22:00", "to": "07:00"})
 	if want := tr.Get("settings-schedule-range", i18n.Str("from", "22:00"), i18n.Str("to", "07:00"), i18n.Str("overnight", "true")); overnight != want {
 		t.Errorf("22:00-07:00 reads %q, want %q", overnight, want)
@@ -121,7 +122,7 @@ func TestAScheduleWindowSaysWhenItRunsIntoTheNextDay(t *testing.T) {
 func TestAScheduleWindowReadsItsTimesAsTheClockDoes(t *testing.T) {
 	k := testKit(t, "modules:\n  clock:\n    format: \"%I:%M %p\"\n")
 	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
-	t.Setenv("LC_ALL", "en_US.utf8")
+	t.Setenv(posixlocale.AllEnv, "en_US.utf8")
 	got := scheduleTitle(k, map[string]any{"from": "22:00", "to": "07:00"})
 	want := locale.T().Get("settings-schedule-range", i18n.Str("from", "10:00 PM"), i18n.Str("to", "7:00 AM"), i18n.Str("overnight", "true"))
 	if got != want {

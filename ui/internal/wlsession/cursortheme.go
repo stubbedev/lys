@@ -102,11 +102,11 @@ type cursorPrefs struct {
 }
 
 func cursorPrefsFrom(env xdg.Env) cursorPrefs {
-	p := cursorPrefs{theme: env("XCURSOR_THEME"), size: cursorThemeSize, searchPath: cursorSearchPath(env)}
+	p := cursorPrefs{theme: env(xcursor.ThemeEnv), size: cursorThemeSize, searchPath: cursorSearchPath(env)}
 	if p.theme == "" {
 		p.theme = fallbackCursorTheme
 	}
-	if v, err := strconv.ParseUint(env("XCURSOR_SIZE"), 10, 32); err == nil {
+	if v, err := strconv.ParseUint(env(xcursor.SizeEnv), 10, 32); err == nil {
 		p.size = uint32(v)
 	}
 	return p
@@ -129,7 +129,7 @@ func (r *cursorReader) frames(name string) ([]xcursor.Image, error) {
 // replaces it, the two legacy directories libXcursor also looks in.
 func cursorSearchPath(env xdg.Env) []string {
 	dirs := xcursor.SearchPath(env)
-	if env("XCURSOR_PATH") != "" {
+	if env(xcursor.PathEnv) != "" {
 		return dirs
 	}
 	if home, ok := env.Home(); ok {

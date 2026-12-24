@@ -10,11 +10,11 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/service/sway"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/lib/compositor"
 )
 
 // ErrNotListed is a compositor whose workspaces this package does not read.

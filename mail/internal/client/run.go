@@ -76,7 +76,7 @@ func Run(mode Mode, uri string) error {
 	if uri != "" {
 		args = append(args, uri)
 	}
-	inv := app.Invocation{Token: os.Getenv("XDG_ACTIVATION_TOKEN"), Args: args}
+	inv := app.Invocation{Token: os.Getenv(xdg.ActivationTokenEnv), Args: args}
 	ins, primary, err := app.ClaimInstance(app.InstanceConfig{
 		AppID:         mailapi.AppID,
 		OnCommandLine: func(args []string, token string) { forwarded(args, token) },

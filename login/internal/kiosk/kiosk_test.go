@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/login/cursorrecord"
@@ -107,14 +108,14 @@ func TestKioskConfigCarriesTheCursor(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(Config{Greet: []string{program.Login, "greet"}, Cursor: cursorrecord.Cursor{Theme: `Bibata "Ice"`, Size: 48}}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
-	if want := map[string]string{"XCURSOR_THEME": `Bibata "Ice"`, "XCURSOR_SIZE": "48"}; !reflect.DeepEqual(cfg.Env, want) {
+	if want := map[string]string{xcursor.ThemeEnv: `Bibata "Ice"`, xcursor.SizeEnv: "48"}; !reflect.DeepEqual(cfg.Env, want) {
 		t.Errorf("env = %v, want %v", cfg.Env, want)
 	}
 	cfg.Env = nil
 	if err := yaml.Unmarshal([]byte(Config{Greet: []string{program.Login, "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
-	if want := map[string]string{"XCURSOR_SIZE": "24"}; !reflect.DeepEqual(cfg.Env, want) {
+	if want := map[string]string{xcursor.SizeEnv: "24"}; !reflect.DeepEqual(cfg.Env, want) {
 		t.Errorf("no theme: env = %v, want %v, lys-wm's own theme", cfg.Env, want)
 	}
 }
@@ -267,7 +268,7 @@ func TestExecOfAMissingCompositorWritesNothing(t *testing.T) {
 
 func runtimeEnv(dir string) xdg.Env {
 	return func(name string) string {
-		if name == "XDG_RUNTIME_DIR" {
+		if name == xdg.RuntimeDirEnv {
 			return dir
 		}
 		return ""
@@ -327,8 +328,8 @@ func TestTheKioskShowsTheRememberedUsersRecordedCursor(t *testing.T) {
 	if _, err := cursorrecord.Write(records, ada.UID, cursorrecord.Cursor{Theme: "Bibata", Size: 48}); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("XCURSOR_THEME", "")
-	t.Setenv("XCURSOR_SIZE", "")
+	t.Setenv(xcursor.ThemeEnv, "")
+	t.Setenv(xcursor.SizeEnv, "")
 	cursorOf := func(last string, settings config.LoginGreeterConfig) cursorrecord.Cursor {
 		t.Helper()
 		state := filepath.Join(t.TempDir(), "last-session")

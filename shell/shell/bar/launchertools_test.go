@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestTheLauncherMeasuresColorsAgainstThePalettesBackground(t *testing.T) {
@@ -28,7 +29,7 @@ func TestTheCalculatorHistoryNeedsAStateDirectory(t *testing.T) {
 	}
 	dir := t.TempDir()
 	env := func(name string) string {
-		if name == "XDG_STATE_HOME" {
+		if name == xdg.StateHomeEnv {
 			return dir
 		}
 		return ""

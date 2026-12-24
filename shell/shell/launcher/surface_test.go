@@ -164,7 +164,7 @@ func (h *harness) look() *lookWindow {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, t.TempDir())
 	face := treetest.Font(t)
 	h := &harness{t: t, loop: &fakeLoop{}, cfg: config.Defaults()}
 	h.cfg.Launcher.History.Enable = false

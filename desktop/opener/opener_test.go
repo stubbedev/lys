@@ -37,7 +37,7 @@ func testSpawner(t *testing.T) *spawn.Spawner {
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	f := fixture{Desktop: openertest.New(t), tools: map[string]openertest.Tool{}}
-	t.Setenv("XDG_CURRENT_DESKTOP", wmipc.Program)
+	t.Setenv(xdg.CurrentDesktopEnv, wmipc.Program)
 	f.Write(t, "data/mime/globs2", "50:text/x-python:*.py\n50:image/png:*.png\n")
 	f.Write(t, "data/mime/subclasses", "text/x-python text/x-script\n")
 	for _, name := range []string{"browser", "otherbrowser", "files", "editor", "viewer", "term"} {
@@ -59,7 +59,7 @@ func (f fixture) ran(t *testing.T, name string) string {
 }
 
 func testResolver() Resolver {
-	return NewResolver(xdg.OS, mime.Load([]string{os.Getenv("XDG_DATA_HOME")}), desktopentry.AllApps(desktopentry.ApplicationDirs(xdg.OS), nil))
+	return NewResolver(xdg.OS, mime.Load([]string{os.Getenv(xdg.DataHomeEnv)}), desktopentry.AllApps(desktopentry.ApplicationDirs(xdg.OS), nil))
 }
 
 func TestParseTarget(t *testing.T) {
@@ -164,7 +164,7 @@ func TestHandlerFollowsTheListsAndTheTypeLineage(t *testing.T) {
 			t.Errorf("handler(%s) = %s %s %v, want %s %s", target, app.ID, mimeType, err, want.app, want.mime)
 		}
 	}
-	t.Setenv("XDG_CURRENT_DESKTOP", "")
+	t.Setenv(xdg.CurrentDesktopEnv, "")
 	if app, _, err := testResolver().Handler(Target{uri: "https://example.com", scheme: "https"}); err != nil || app.ID != "browser.desktop" {
 		t.Errorf("outside lys-wm https = %s %v, want the plain mimeapps.list default", app.ID, err)
 	}

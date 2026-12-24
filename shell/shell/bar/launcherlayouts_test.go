@@ -4,14 +4,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/compositor"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/layouts"
 )
 
 func stateEnv(state string) func(string) string {
 	return func(name string) string {
-		if name == "XDG_STATE_HOME" {
+		if name == xdg.StateHomeEnv {
 			return state
 		}
 		return ""

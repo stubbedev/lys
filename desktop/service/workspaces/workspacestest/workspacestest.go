@@ -15,9 +15,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/compositor"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const (
@@ -106,7 +107,7 @@ func Hyprland(t testing.TB, workspaces string) {
 		}
 		_, _ = io.WriteString(conn, reply+"\x04")
 	})
-	t.Setenv("XDG_RUNTIME_DIR", runtime)
+	t.Setenv(xdg.RuntimeDirEnv, runtime)
 	t.Setenv(compositor.HyprlandSocketEnv, hyprlandSignature)
 }
 

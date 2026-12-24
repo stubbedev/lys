@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/drm"
+	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/login/internal/auth"
@@ -109,7 +110,7 @@ func TestAutologinRunsOncePerBootWithoutAPassword(t *testing.T) {
 	var calls consoleCalls
 	d := recordingSeat(&calls)
 	d.o.RuntimeDir = t.TempDir()
-	d.o.Autologin = &Autologin{User: "alice", Session: auth.Session{Cmd: []string{"niri"}, Env: []string{auth.SessionTypeEnv + "=wayland"}}}
+	d.o.Autologin = &Autologin{User: "alice", Session: auth.Session{Cmd: []string{"niri"}, Env: []string{logind.SessionTypeEnv + "=wayland"}}}
 	if !d.autologin() {
 		t.Fatal("the first autologin of the boot did not start")
 	}
@@ -172,7 +173,7 @@ func (s splashSeat) quitSoFar() int {
 func TestAutologinQuitsTheSplashOnceTheSessionReplacesItsFrame(t *testing.T) {
 	d := newSplashSeat(t)
 	d.o.RuntimeDir = t.TempDir()
-	d.o.Autologin = &Autologin{User: "alice", Session: auth.Session{Cmd: []string{"niri"}, Env: []string{auth.SessionTypeEnv + "=wayland"}}}
+	d.o.Autologin = &Autologin{User: "alice", Session: auth.Session{Cmd: []string{"niri"}, Env: []string{logind.SessionTypeEnv + "=wayland"}}}
 	d.frames <- 40
 	if !d.autologin() {
 		t.Fatal("the autologin did not start")

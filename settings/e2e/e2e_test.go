@@ -20,9 +20,11 @@ import (
 
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/settingspage"
+	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmtest"
 	"github.com/stubbedev/lys/ui/app"
@@ -393,7 +395,7 @@ func (s *session) launch(t *testing.T, bin string, args ...string) {
 	t.Helper()
 	var appLog bytes.Buffer
 	app := exec.Command(bin, args...)
-	app.Env = append(os.Environ(), "LYS_DEBUG=input,settings")
+	app.Env = append(os.Environ(), debug.Env+"=input,settings")
 	app.Stdout, app.Stderr = &appLog, &appLog
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
@@ -610,7 +612,7 @@ func TestARecordedAppShortcutPressesWhatTheAppRegistered(t *testing.T) {
 		t.Fatalf("the dev shell provides wtype: %v", err)
 	}
 	state := filepath.Join(os.Getenv("HOME"), "state")
-	t.Setenv("XDG_STATE_HOME", state)
+	t.Setenv(xdg.StateHomeEnv, state)
 	if err := os.MkdirAll(filepath.Join(state, identity.Name), 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -46,7 +46,7 @@ func TestAUUIDThatCouldEscapeTheDirectoryIsRefused(t *testing.T) {
 }
 
 func TestARealUUIDLandsInsideTheStateDirectory(t *testing.T) {
-	c := stateCache(envOf(map[string]string{"XDG_STATE_HOME": "/state"}))
+	c := stateCache(envOf(map[string]string{xdg.StateHomeEnv: "/state"}))
 	path, ok := c.path("6a1c-uuid", "cookie")
 	if !ok || path != "/state/lys-shell/vpn/6a1c-uuid.cookie" {
 		t.Errorf("path = %q, %v", path, ok)
@@ -55,9 +55,9 @@ func TestARealUUIDLandsInsideTheStateDirectory(t *testing.T) {
 
 func TestTheStateDirectoryFallsBackToHomeForARelativeXDGStateHome(t *testing.T) {
 	for _, state := range []string{"", "relative/state"} {
-		c := stateCache(envOf(map[string]string{"HOME": "/home/ada", "XDG_STATE_HOME": state}))
+		c := stateCache(envOf(map[string]string{"HOME": "/home/ada", xdg.StateHomeEnv: state}))
 		if c.dir != "/home/ada/.local/state/lys-shell/vpn" {
-			t.Errorf("XDG_STATE_HOME=%q: dir = %q", state, c.dir)
+			t.Errorf(xdg.StateHomeEnv+"=%q: dir = %q", state, c.dir)
 		}
 	}
 }

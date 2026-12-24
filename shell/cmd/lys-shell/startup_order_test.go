@@ -24,15 +24,19 @@ import (
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/lib/sockdir"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/program"
 	"github.com/stubbedev/lys/shell/service/mango"
 	"github.com/stubbedev/lys/shell/service/sharepreview"
@@ -95,7 +99,7 @@ func shellConfig(wallpaper string, monitors []monitorWallpaper, external bool) s
 
 func writeShellConfig(t *testing.T, config string) {
 	t.Helper()
-	configDir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), identity.Name)
+	configDir := filepath.Join(os.Getenv(xdg.ConfigHomeEnv), identity.Name)
 	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +254,7 @@ func isBlack(c color.RGBA) bool { return c.R == 0 && c.G == 0 && c.B == 0 }
 
 func startBareSession(t *testing.T, services ...dbustest.Service) (loginCalls string) {
 	t.Helper()
-	for _, name := range []string{wmipc.SocketEnv, "HYPRLAND_INSTANCE_SIGNATURE", niri.SocketEnv, mango.SocketEnv, "SWAYSOCK", "XDG_SESSION_ID"} {
+	for _, name := range []string{wmipc.SocketEnv, compositor.HyprlandSocketEnv, niri.SocketEnv, mango.SocketEnv, compositor.SwaySocketEnv, logind.SessionIDEnv} {
 		t.Setenv(name, "")
 	}
 	swaytest.Start(t)
@@ -402,7 +406,7 @@ func TestWallpaperDoesNotWaitForServices(t *testing.T) {
 	if err := os.WriteFile(image, redJPEG(t), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	startShellProcess(t, image, "DBUS_SYSTEM_BUS_ADDRESS="+silentBus(t))
+	startShellProcess(t, image, dbusx.SystemBusEnv+"="+silentBus(t))
 	waittest.UntilSlow(t, func() bool { return isRed(captureCenter(t)) }, "the wallpaper to show while a service hangs")
 	if barMapped(t) {
 		t.Error("the bar mapped before the services it waits for")

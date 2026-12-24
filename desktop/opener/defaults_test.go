@@ -23,8 +23,8 @@ import (
 func defaultsRig(t *testing.T) (config string, r Resolver, store permissions.Store, conn *dbus.Conn) {
 	t.Helper()
 	config = t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", config)
-	t.Setenv("XDG_CURRENT_DESKTOP", "")
+	t.Setenv(xdg.ConfigHomeEnv, config)
+	t.Setenv(xdg.CurrentDesktopEnv, "")
 	data := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(data, "mime"), 0o700); err != nil {
 		t.Fatal(err)
@@ -94,7 +94,7 @@ func TestADefaultIsTheListsAndThePortalsChoice(t *testing.T) {
 func TestADefaultTheListRefusesLeavesThePortalAlone(t *testing.T) {
 	_, r, store, conn := defaultsRig(t)
 	t.Setenv("HOME", "")
-	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv(xdg.ConfigHomeEnv, "")
 	err := r.SetDefaults(context.Background(), store, "org.a.App.desktop", []string{mediatype.PDF}, permissions.HostApp)
 	if err == nil || !strings.Contains(err.Error(), "org.a.App.desktop") {
 		t.Errorf("SetDefaults without a config home: %v, want an error naming the app", err)

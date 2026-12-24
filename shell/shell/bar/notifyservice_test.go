@@ -6,14 +6,15 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 func TestNotificationServiceRunsOnlyWhenEnabled(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, t.TempDir())
 	cfg := config.Defaults().Notification
 	cfg.Enabled = false
 	if svc := startNotifications(cfg, testWall(t)); svc != nil {
@@ -47,8 +48,8 @@ func TestNotificationServiceRunsOnlyWhenEnabled(t *testing.T) {
 // store that cannot open leaves the service running in memory.
 func TestNotificationHistorySurvivesARestart(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, t.TempDir())
 	cfg := config.Defaults().Notification
 	cfg.Enabled = true
 	first := startNotifications(cfg, testWall(t))

@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/anim"
 )
 
@@ -33,7 +34,7 @@ func (p fontPortal) ReadAll(namespaces []string) (map[string]map[string]dbus.Var
 func desktopFontApp(t *testing.T, p fontPortal, ini string) *Application {
 	t.Helper()
 	home := t.TempDir()
-	env := mapEnv(map[string]string{"XDG_CONFIG_DIRS": t.TempDir(), "XDG_CONFIG_HOME": home})
+	env := mapEnv(map[string]string{xdg.ConfigDirsEnv: t.TempDir(), xdg.ConfigHomeEnv: home})
 	if ini != "" {
 		path := filepath.Join(home, "gtk-4.0", "settings.ini")
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

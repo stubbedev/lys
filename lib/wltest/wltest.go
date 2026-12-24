@@ -15,6 +15,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // HeadlessEnv is set by the recipes that boot a headless compositor
@@ -42,7 +44,7 @@ func RuntimeDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	t.Setenv("XDG_RUNTIME_DIR", dir)
+	t.Setenv(xdg.RuntimeDirEnv, dir)
 	return dir
 }
 
@@ -58,7 +60,7 @@ func LoopbackDisplay(t *testing.T, display string) (*net.UnixListener, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("WAYLAND_DISPLAY", display)
+	t.Setenv(wldisplay.Env, display)
 	return ln, sock
 }
 

@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -27,7 +28,7 @@ const tallStack = 8
 func mappedSurface(t *testing.T, ncfg config.NotificationConfig, outputH int32) *surface {
 	t.Helper()
 	p, svc, clock := newClockedPopups(t, ncfg)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	p.sheet = apptheme.New(p.cfg).Sheet
 	p.cfg.Animations.Enabled = false
 	p.outputs = func() []*app.Output { return []*app.Output{{Name: "DP-1", LogicalW: surfaceW, LogicalH: outputH}} }

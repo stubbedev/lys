@@ -12,16 +12,17 @@ import (
 
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestDirFollowsXDGStateHome(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", "/xdg/state")
+	t.Setenv(xdg.StateHomeEnv, "/xdg/state")
 	if got, _ := Dir(); got != "/xdg/state/lys-shell" {
 		t.Errorf("Dir = %q", got)
 	}
 	t.Setenv("HOME", "/home/u")
 	for _, ignored := range []string{"", "relative/state"} {
-		t.Setenv("XDG_STATE_HOME", ignored)
+		t.Setenv(xdg.StateHomeEnv, ignored)
 		if got, _ := Dir(); got != "/home/u/.local/state/lys-shell" {
 			t.Errorf("XDG_STATE_HOME %q: fallback = %q", ignored, got)
 		}
@@ -76,7 +77,7 @@ func TestDailyFileRollsAndPrunes(t *testing.T) {
 }
 
 func TestSetupRoutesTheStandardLogger(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	logtest.Capture(t)
 	var console bytes.Buffer
 	closer, err := Setup(identity.Name, &console)

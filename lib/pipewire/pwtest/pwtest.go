@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/pipewire/remote"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -51,12 +52,6 @@ context.objects = [
 ]
 `
 
-const (
-	runtimeDirEnv = "PIPEWIRE_RUNTIME_DIR"
-	remoteEnv     = "PIPEWIRE_REMOTE"
-	remote        = "pipewire-0"
-)
-
 // Daemon is a private pipewire a test runs.
 type Daemon struct {
 	cmd  *exec.Cmd
@@ -79,17 +74,17 @@ func Start(t *testing.T) *Daemon {
 	if err := os.WriteFile(conf, []byte(daemonConf), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(runtimeDirEnv, dir)
-	t.Setenv(remoteEnv, remote)
+	t.Setenv(remote.RuntimeDirEnv, dir)
+	t.Setenv(remote.Env, remote.Default)
 	cmd := exec.Command(bin, "-c", conf) //nolint:gosec
-	cmd.Env = append(os.Environ(), "XDG_RUNTIME_DIR="+dir)
+	cmd.Env = append(os.Environ(), xdg.RuntimeDirEnv+"="+dir)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	d := &Daemon{cmd: cmd, dir: dir}
 	t.Cleanup(d.Kill)
-	sock := filepath.Join(dir, remote)
+	sock := filepath.Join(dir, remote.Default)
 	waittest.Until(t, func() bool {
 		conn, err := net.Dial("unix", sock)
 		if err != nil {
@@ -105,9 +100,9 @@ func Start(t *testing.T) *Daemon {
 func (d *Daemon) Env() xdg.Env {
 	return func(name string) string {
 		switch name {
-		case remoteEnv:
-			return remote
-		case runtimeDirEnv:
+		case remote.Env:
+			return remote.Default
+		case remote.RuntimeDirEnv:
 			return d.dir
 		}
 		return ""

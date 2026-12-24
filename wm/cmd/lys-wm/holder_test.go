@@ -108,7 +108,7 @@ func holdDevices(t *testing.T) (*holder, *logindtest.Logind, int) {
 	current := &holderWorker{pid: -1, fd: pair[0]}
 	h := &holder{l: l, current: current, workers: map[int]*holderWorker{current.pid: current}, devices: map[session.Device]heldDevice{}}
 	if h.lg, err = session.Open(l, fake.Bus.Address, func(k string) string {
-		if k == "XDG_SESSION_ID" {
+		if k == logind.SessionIDEnv {
 			return string(holderSession)
 		}
 		return ""

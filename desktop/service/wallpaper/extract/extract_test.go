@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // goldenCases are the Config each directory under testdata/golden
@@ -73,8 +74,8 @@ func fakeTools(t *testing.T, out string) (root string) {
 		}
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
-	t.Setenv("XDG_DATA_HOME", filepath.Join(root, "data"))
+	t.Setenv(xdg.CacheHomeEnv, filepath.Join(root, "cache"))
+	t.Setenv(xdg.DataHomeEnv, filepath.Join(root, "data"))
 	t.Setenv("GOLDEN_OUT", out)
 	t.Setenv("FAKE_FAIL", "")
 	return root
@@ -124,7 +125,7 @@ func TestExtractFailureCarriesTrimmedStderr(t *testing.T) {
 
 func TestExtractMissingToolIsACommandError(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	cfg := DefaultConfig()
 	cfg.Tool = Matugen
 	err := Extract(context.Background(), cfg, "/walls/a.png")
@@ -156,7 +157,7 @@ func TestExtractNoneRunsNothing(t *testing.T) {
 }
 
 func TestWallustPathErrorWithoutHome(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv(xdg.DataHomeEnv, "")
 	t.Setenv("HOME", "")
 	cfg := DefaultConfig()
 	err := Extract(context.Background(), cfg, "/walls/a.png")
@@ -168,7 +169,7 @@ func TestWallustPathErrorWithoutHome(t *testing.T) {
 
 func TestColorsPaths(t *testing.T) {
 	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv(xdg.CacheHomeEnv, cache)
 	for tool, want := range map[Tool]string{
 		Matugen: filepath.Join(cache, identity.Name, "matugen-colors.json"),
 		Wallust: filepath.Join(cache, identity.Name, "wallust-colors.json"),
@@ -184,7 +185,7 @@ func TestColorsPaths(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_CACHE_HOME", "relative/cache")
+	t.Setenv(xdg.CacheHomeEnv, "relative/cache")
 	for tool, want := range map[Tool]string{
 		Matugen: filepath.Join(home, ".cache", identity.Name, "matugen-colors.json"),
 		Pywal:   filepath.Join(home, ".cache", "wal", "colors.json"),
@@ -193,7 +194,7 @@ func TestColorsPaths(t *testing.T) {
 			t.Errorf("a relative XDG_CACHE_HOME: ColorsPath(%v) = %q %v %v, want the HOME fallback %q", tool, got, ok, err, want)
 		}
 	}
-	t.Setenv("XDG_CACHE_HOME", "")
+	t.Setenv(xdg.CacheHomeEnv, "")
 	t.Setenv("HOME", "relative/home")
 	if _, ok, err := ColorsPath(Pywal); ok || err == nil {
 		t.Error("a path resolved with neither XDG_CACHE_HOME nor HOME absolute")

@@ -12,8 +12,10 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/ipcsock/ipcsocktest"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // fakeHyprland is a scriptable IPC server: it answers command-socket
@@ -225,8 +227,8 @@ func TestParseEventRejectsMissingSeparator(t *testing.T) {
 }
 
 func TestPathsFromEnvironment(t *testing.T) {
-	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "sig_1")
-	t.Setenv("XDG_RUNTIME_DIR", "/run/user/1000")
+	t.Setenv(compositor.HyprlandSocketEnv, "sig_1")
+	t.Setenv(xdg.RuntimeDirEnv, "/run/user/1000")
 	command, events, err := Paths()
 	if err != nil {
 		t.Fatal(err)
@@ -238,12 +240,12 @@ func TestPathsFromEnvironment(t *testing.T) {
 		t.Errorf("event path = %q, want %q", events, want)
 	}
 
-	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+	t.Setenv(compositor.HyprlandSocketEnv, "")
 	if _, _, err := Paths(); err == nil {
 		t.Error("missing signature: want an error, got nil")
 	}
-	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "sig_1")
-	t.Setenv("XDG_RUNTIME_DIR", "")
+	t.Setenv(compositor.HyprlandSocketEnv, "sig_1")
+	t.Setenv(xdg.RuntimeDirEnv, "")
 	if _, _, err := Paths(); err == nil {
 		t.Error("missing XDG_RUNTIME_DIR: want an error, got nil")
 	}

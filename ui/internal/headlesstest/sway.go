@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // ipcMagic fronts every i3/sway IPC message and reply.
@@ -56,7 +58,7 @@ func restartSway(dir string) error {
 	} else {
 		cmd = exec.Command("nix", "develop", "-c", "sway", "-c", cfg) //nolint:gosec // the recipe's own boot line
 	}
-	cmd.Env = privateEnv("XDG_RUNTIME_DIR="+dir, "WLR_BACKENDS=headless", "WLR_LIBINPUT_NO_DEVICES=1", "WLR_RENDERER=pixman")
+	cmd.Env = privateEnv(xdg.RuntimeDirEnv+"="+dir, "WLR_BACKENDS=headless", "WLR_LIBINPUT_NO_DEVICES=1", "WLR_RENDERER=pixman")
 	log, err := os.OpenFile(filepath.Join(dir, "sway.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600) //nolint:gosec // the recipe's private runtime dir
 	if err != nil {
 		return err
@@ -68,7 +70,7 @@ func restartSway(dir string) error {
 	}
 	_ = os.WriteFile(filepath.Join(dir, "sway.pid"), []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o600)
 	_ = cmd.Process.Release()
-	display := os.Getenv("WAYLAND_DISPLAY")
+	display := os.Getenv(wldisplay.Env)
 	deadline := time.Now().Add(15 * time.Second)
 	for {
 		if c, err := net.Dial("unix", filepath.Join(dir, display)); err == nil { //nolint:gosec // the session's own display socket

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -25,7 +26,7 @@ func TestStartupToTheFirstFrameReadsWithinBudget(t *testing.T) {
 	if icons == "" {
 		icons = treetest.IconThemeFixture(t, startupIconDirs)
 	}
-	env := []string{"XDG_CACHE_HOME=" + t.TempDir(), startupIcons + "=" + icons}
+	env := []string{xdg.CacheHomeEnv + "=" + t.TempDir(), startupIcons + "=" + icons}
 	runs, traced := treetest.Syscalls(t, env, 2, func(t *testing.T) func() {
 		noPrograms(t)
 		widget.SetIconSearchPaths([]string{icons})

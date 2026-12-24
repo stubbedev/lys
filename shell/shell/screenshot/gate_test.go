@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/shell/colorpicker"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
@@ -102,7 +103,7 @@ func newGateRig(t *testing.T) *gateRig {
 // let through fails, and no test reaches a developer's screen.
 func guardCompositor(t *testing.T) {
 	t.Helper()
-	t.Setenv("WAYLAND_DISPLAY", "lys-shell-test-no-such-display")
+	t.Setenv(wldisplay.Env, "lys-shell-test-no-such-display")
 }
 
 // capture runs a region capture for handle; its path and error arrive on the

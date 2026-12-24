@@ -275,11 +275,18 @@ func readRun(r io.ReaderAt, size int64, first uint32, positions []uint32, side i
 	return frames, true, nil
 }
 
+// The variables a session names its cursor theme in, and where themes are.
+const (
+	ThemeEnv = "XCURSOR_THEME"
+	SizeEnv  = "XCURSOR_SIZE"
+	PathEnv  = "XCURSOR_PATH"
+)
+
 // SearchPath lists the directories a theme is looked for in: XCURSOR_PATH,
 // else the XDG data home's icons, ~/.icons, each XDG system data
 // directory's icons and /usr/share/pixmaps.
 func SearchPath(env xdg.Env) []string {
-	if p := env("XCURSOR_PATH"); p != "" {
+	if p := env(PathEnv); p != "" {
 		return filepath.SplitList(p)
 	}
 	system := env.DataDirs()

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmtest"
@@ -170,7 +171,7 @@ func TestEventsAreIndentedUnderTheEventTheyInherit(t *testing.T) {
 func TestEveryPublishedEventStyleAndCurveIsNamed(t *testing.T) {
 	wmtest.Need(t)
 	k := testKit(t, "")
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	w, err := openWM(k, installedLysWM())
 	if err != nil {
 		t.Fatal(err)
@@ -197,7 +198,7 @@ func TestEveryPublishedEventStyleAndCurveIsNamed(t *testing.T) {
 func TestTheMotionEditorsWriteWhatLysWMAccepts(t *testing.T) {
 	wmtest.Need(t)
 	k := testKit(t, "")
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	w, err := openWM(k, installedLysWM())
 	if err != nil {
 		t.Fatal(err)

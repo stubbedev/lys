@@ -98,11 +98,11 @@ func defaultAppsFixture(t *testing.T) (config string, choices *fakeChoices) {
 	app("chromium.desktop", "Chromium", "x-scheme-handler/http;x-scheme-handler/https;text/html;image/png;")
 	app("evince.desktop", "Evince", "application/pdf;")
 	put(t, filepath.Join(config, "mimeapps.list"), "# mine\n[Added Associations]\nimage/png=chromium.desktop;\n\n[Default Applications]\nx-scheme-handler/https=firefox.desktop;\n")
-	t.Setenv("XDG_DATA_HOME", data)
-	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "none"))
-	t.Setenv("XDG_CONFIG_HOME", config)
-	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "none"))
-	t.Setenv("XDG_CURRENT_DESKTOP", wmipc.Program)
+	t.Setenv(xdg.DataHomeEnv, data)
+	t.Setenv(xdg.DataDirsEnv, filepath.Join(root, "none"))
+	t.Setenv(xdg.ConfigHomeEnv, config)
+	t.Setenv(xdg.ConfigDirsEnv, filepath.Join(root, "none"))
+	t.Setenv(xdg.CurrentDesktopEnv, wmipc.Program)
 	return config, choices
 }
 
@@ -232,7 +232,7 @@ func TestPickingABrowserWritesItsThreeKeysAtOnceFromOneScan(t *testing.T) {
 
 func TestTheTerminalIsATileWritingTheLaunchersTerminal(t *testing.T) {
 	defaultAppsFixture(t)
-	data := os.Getenv("XDG_DATA_HOME")
+	data := os.Getenv(xdg.DataHomeEnv)
 	bin := t.TempDir()
 	for _, program := range []string{"foot", "footclient"} {
 		put(t, filepath.Join(bin, program), "")
@@ -358,7 +358,7 @@ func TestAMalformedUserListIsSaidAndOffersNoReset(t *testing.T) {
 // add though it declares nothing, and not one they remove.
 func TestAPickerOffersTheAppsTheListsAssociate(t *testing.T) {
 	config, _ := defaultAppsFixture(t)
-	data := os.Getenv("XDG_DATA_HOME")
+	data := os.Getenv(xdg.DataHomeEnv)
 	put(t, filepath.Join(data, "applications", "okular.desktop"), "[Desktop Entry]\nType=Application\nName=Okular\nExec=true\n")
 	put(t, filepath.Join(config, "mimeapps.list"), "[Added Associations]\napplication/pdf=okular.desktop;\n[Removed Associations]\napplication/pdf=evince.desktop;\n")
 	ix := indexApps(desktopentry.AllApps, xdg.OS, nil, mime.Load(xdg.OS.DataSearchPath()))
@@ -376,7 +376,7 @@ func TestAPickerOffersTheAppsTheListsAssociate(t *testing.T) {
 
 func TestAFileTypeReadsAsItsDescription(t *testing.T) {
 	defaultAppsFixture(t)
-	data := os.Getenv("XDG_DATA_HOME")
+	data := os.Getenv(xdg.DataHomeEnv)
 	put(t, filepath.Join(data, "mime", "application", "pdf.xml"), `<mime-type type="application/pdf"><comment>PDF document</comment><comment xml:lang="zz">ZZ</comment></mime-type>`)
 	ix := indexApps(desktopentry.AllApps, xdg.OS, nil, mime.Load(xdg.OS.DataSearchPath()))
 	if got := ix.names[mediatype.PDF]; got != "PDF document" {

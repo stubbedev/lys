@@ -209,7 +209,7 @@ func compareRegistry(t *testing.T, flags Flags, cflags int32, dirs []string, rul
 
 func dataRoot(t *testing.T) string {
 	t.Helper()
-	root := os.Getenv("XKB_CONFIG_ROOT")
+	root := os.Getenv(xkb.ConfigRootEnv)
 	if root == "" {
 		t.Fatal("XKB_CONFIG_ROOT is not set: the dev shell points it at xkeyboard-config")
 	}

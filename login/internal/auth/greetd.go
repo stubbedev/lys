@@ -35,10 +35,6 @@ type greetdFrame struct {
 	err  error
 }
 
-// SessionTypeEnv is the variable pam_systemd registers a session's type
-// with, and sessions read to tell what they run on.
-const SessionTypeEnv = "XDG_SESSION_TYPE"
-
 // Session is the command and the environment a login starts.
 type Session struct {
 	Cmd, Env []string

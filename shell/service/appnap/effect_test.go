@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/power/nap"
 	"github.com/stubbedev/lys/shell/service/appnap"
+	"github.com/stubbedev/lys/shell/service/brightness"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -120,8 +121,8 @@ func systemd(t *testing.T, units ...string) (*appnap.Napper, *journal) {
 
 func TestAppNapIsInertOutsideTheLoginSession(t *testing.T) {
 	j, conn := serveSystemd(t, string(chrome))
-	t.Setenv("LYS_SHELL_ROOT", "")
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(brightness.SessionRootEnv, "")
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	s := appnap.NewSystemd(conn, slacker{j}, t.TempDir())
 	s.Efficiency = func() ([]byte, error) { return []byte{0xf0}, nil }
 	n := appnap.NewNapper(s)
@@ -135,8 +136,8 @@ func TestAppNapIsInertOutsideTheLoginSession(t *testing.T) {
 
 func TestAppNapUsesTheSessionsSystemdInTheLoginSession(t *testing.T) {
 	j, conn := serveSystemd(t, string(chrome))
-	t.Setenv("LYS_SHELL_ROOT", "")
-	t.Setenv("XDG_RUNTIME_DIR", xdg.LoginRuntimeDir(os.Getuid()))
+	t.Setenv(brightness.SessionRootEnv, "")
+	t.Setenv(xdg.RuntimeDirEnv, xdg.LoginRuntimeDir(os.Getuid()))
 	s := appnap.NewSystemd(conn, slacker{j}, t.TempDir())
 	s.Efficiency = func() ([]byte, error) { return []byte{0xf0}, nil }
 	n := appnap.NewNapper(s)
@@ -159,8 +160,8 @@ func TestSourcesReadUnitsFromTheSessionsProcRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	var want int32 = 999999999
-	t.Setenv("LYS_SHELL_ROOT", root)
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(brightness.SessionRootEnv, root)
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	windows := []wmipc.Window{{ID: 1, AppID: "google-chrome", PID: want, Asleep: true}}
 	src := appnap.Sources{
 		Windows: func() []wmipc.Window { return windows },
@@ -181,8 +182,8 @@ func TestSourcesReadUnitsFromTheSessionsProcRoot(t *testing.T) {
 
 func TestSourcesInAPrivateRuntimeFindNoHostUnits(t *testing.T) {
 	const pid int32 = 999999998
-	t.Setenv("LYS_SHELL_ROOT", "")
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(brightness.SessionRootEnv, "")
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	windows := []wmipc.Window{{ID: 1, AppID: "google-chrome", PID: pid, Asleep: true}}
 	src := appnap.Sources{
 		Windows: func() []wmipc.Window { return windows },

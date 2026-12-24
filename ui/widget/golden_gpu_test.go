@@ -34,7 +34,7 @@ func checkGoldenGPU(t *testing.T, name string, l *render.List, want []byte, w, h
 	t.Helper()
 	d, err := goldenDevice()
 	if err != nil {
-		t.Fatalf("%s: GPU for LYS_TEST_GPU=%s: %v", name, os.Getenv("LYS_TEST_GPU"), err)
+		t.Fatalf("%s: GPU for LYS_TEST_GPU=%s: %v", name, os.Getenv(gputest.Env), err)
 	}
 	tg, err := d.NewOffscreen(w, h)
 	if err != nil {

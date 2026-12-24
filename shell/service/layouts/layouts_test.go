@@ -382,7 +382,7 @@ func TestNothingToSaveIsRefused(t *testing.T) {
 func TestADocumentRoundTripsThroughTheFile(t *testing.T) {
 	state := t.TempDir()
 	path, err := StatePath(xdg.Env(func(name string) string {
-		if name == "XDG_STATE_HOME" {
+		if name == xdg.StateHomeEnv {
 			return state
 		}
 		return ""

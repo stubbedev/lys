@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/login/internal/auth"
 )
 
@@ -162,6 +163,6 @@ func parseExec(exec string) []string {
 
 func (s Session) Started(extra []string) auth.Session {
 	env := make([]string, 0, 1+len(extra))
-	env = append(env, auth.SessionTypeEnv+"="+s.Kind.sessionType())
+	env = append(env, logind.SessionTypeEnv+"="+s.Kind.sessionType())
 	return auth.Session{Cmd: s.Exec, Env: append(env, extra...)}
 }

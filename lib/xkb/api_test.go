@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/kernfs"
+	"github.com/stubbedev/lys/lib/posixlocale"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestRMLVOBuilderMatchesLibxkbcommon(t *testing.T) {
@@ -170,7 +172,7 @@ func TestFromFileAndFormatErrors(t *testing.T) {
 
 func TestIncludePathAPI(t *testing.T) {
 	dir := t.TempDir()
-	xdg := filepath.Join(dir, "config")
+	config := filepath.Join(dir, "config")
 	root := os.Getenv("XKB_CONFIG_ROOT")
 	for _, sub := range []string{"config/xkb", "home/.xkb", "extra", "ver/one", "ver/two", "unver/two", "unver/three"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o750); err != nil {
@@ -178,7 +180,7 @@ func TestIncludePathAPI(t *testing.T) {
 		}
 	}
 	env := map[string]string{
-		"XDG_CONFIG_HOME":                        xdg,
+		xdg.ConfigHomeEnv:                        config,
 		"HOME":                                   filepath.Join(dir, "home"),
 		"XKB_CONFIG_EXTRA_PATH":                  filepath.Join(dir, "extra"),
 		"XKB_CONFIG_ROOT":                        root,
@@ -188,7 +190,7 @@ func TestIncludePathAPI(t *testing.T) {
 	c := NewContext(func(n string) string { return env[n] }, OSFiles{})
 	c.SetLogLevel(LogCritical)
 	want := []string{
-		filepath.Join(xdg, "xkb"), filepath.Join(dir, "home/.xkb"), filepath.Join(dir, "extra"),
+		filepath.Join(config, "xkb"), filepath.Join(dir, "home/.xkb"), filepath.Join(dir, "extra"),
 		filepath.Join(dir, "ver/one"), filepath.Join(dir, "ver/two"), filepath.Join(dir, "unver/three"), root,
 	}
 	if got := c.IncludePaths(); !slices.Equal(got, want) {
@@ -365,7 +367,7 @@ func TestLocaleInstalledCheck(t *testing.T) {
 	if err := os.MkdirAll(loc, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(loc, "LC_CTYPE"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(loc, posixlocale.Character), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	getenv := func(name string) string {

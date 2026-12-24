@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/shell/service/brightness"
 )
 
 type unitProperty struct {
@@ -71,7 +72,7 @@ func TestAHeadlessShellTouchesNoHostHardwareOrSystemd(t *testing.T) {
 	if err := os.WriteFile(image, redJPEG(t), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := startShellWithConfig(t, shellConfig(image, nil, true), "LYS_SHELL_ROOT="+root)
+	s := startShellWithConfig(t, shellConfig(image, nil, true), brightness.SessionRootEnv+"="+root)
 	waittest.UntilSlow(t, func() bool {
 		return strings.Contains(s.logs(t), "cannot read "+filepath.Join(root, "dev")+" to find i2c buses")
 	}, "the DDC scan to look in the session root")

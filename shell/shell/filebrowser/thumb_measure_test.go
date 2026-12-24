@@ -19,6 +19,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // TestMeasureThumbnailScroll measures a grid scrolled through a folder
@@ -29,7 +30,7 @@ func TestMeasureThumbnailScroll(t *testing.T) {
 	if os.Getenv("LYS_MEASURE_THUMBS") == "" {
 		t.Skip("LYS_MEASURE_THUMBS=1 measures the thumbnail scroll")
 	}
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	hs := newHarness(t, "")
 	dir := filepath.Join(hs.root, "photos")
 	if err := os.Mkdir(dir, 0o700); err != nil {

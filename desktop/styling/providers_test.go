@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func writeJSON(t *testing.T, path, body string) {
@@ -170,7 +171,7 @@ func TestProviderLoadFailures(t *testing.T) {
 
 func TestResolvePalette(t *testing.T) {
 	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv(xdg.CacheHomeEnv, cache)
 	fallback := config.DefaultsStyling().ActivePalette()
 	writeJSON(t, filepath.Join(cache, identity.Name, "matugen-colors.json"), matugenOld)
 	writeJSON(t, filepath.Join(cache, "wal", "colors.json"), `{"special": {"background": "#e0e0e0", "foreground": "#101010"},
@@ -213,7 +214,7 @@ func TestResolvePalette(t *testing.T) {
 }
 
 func TestResolvePaletteWithoutCacheHome(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", "")
+	t.Setenv(xdg.CacheHomeEnv, "")
 	t.Setenv("HOME", "")
 	fallback := config.DefaultsStyling().ActivePalette()
 	s := config.DefaultsStyling()
@@ -225,7 +226,7 @@ func TestResolvePaletteWithoutCacheHome(t *testing.T) {
 
 func TestResolvePaletteFromTheWallpaperProvider(t *testing.T) {
 	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv(xdg.CacheHomeEnv, cache)
 	fallback := config.DefaultsStyling().ActivePalette()
 	s := config.DefaultsStyling()
 	s.ColorExtractor.ThemeProvider = config.ThemeProviderWallpaper

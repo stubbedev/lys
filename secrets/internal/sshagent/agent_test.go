@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/lib/sshagent"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
@@ -223,7 +224,7 @@ func TestSshAddListsAKeyOfDotSSHAndSshLogsInWithIt(t *testing.T) {
 	public, _ := writeKey(t, filepath.Join(home, ".ssh"), "")
 	a := New(Config{Dir: filepath.Join(home, ".ssh"), Prompter: &fakePrompter{}, Passphrases: noPassphrases{}, Memory: lockedmem.NewMemory(t.Logf), Logf: t.Logf})
 	sock := serve(t, a)
-	env := []string{"SSH_AUTH_SOCK=" + sock, "HOME=" + home}
+	env := []string{sshagent.SocketEnv + "=" + sock, "HOME=" + home}
 	out, err := runTool(t, env, sshAdd, "-l")
 	if err != nil || !strings.Contains(out, ssh.FingerprintSHA256(public)) || !strings.Contains(out, "test@key") {
 		t.Fatalf("ssh-add -l = %q, %v", out, err)

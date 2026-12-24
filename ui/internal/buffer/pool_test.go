@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func newTestBuffer(w, h int) *Buffer {
@@ -171,7 +172,7 @@ func TestResizeRebuildsAtNewSize(t *testing.T) {
 // slot) across the resize, and its release - not the resize - is what
 // returns the storage.
 func TestResizePreservesHandedOutBuffers(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	arena := NewArena(nil)
 	defer arena.Close()
 
@@ -321,7 +322,7 @@ func TestPoolCloseReturnsSlots(t *testing.T) {
 // nothing is left tracked. A buffer whose release already landed is not
 // returned twice.
 func TestReclaimReturnsWhatTheDestroyedSurfaceHeld(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	arena := NewArena(nil)
 	defer arena.Close()
 	p := New(arenaBuffer(arena, 100, 20), 3)
@@ -353,7 +354,7 @@ func TestReclaimReturnsWhatTheDestroyedSurfaceHeld(t *testing.T) {
 // buffers retire at the next acquire, so their slots serve the new size
 // instead of the arena growing.
 func TestRetiredSweepFreesSlotsForReuse(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	arena := NewArena(nil)
 	defer arena.Close()
 

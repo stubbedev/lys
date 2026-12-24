@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/formercommand"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -201,7 +202,7 @@ func TestAPowerButtonsCommandOffersNoNoneAndNoTryingIt(t *testing.T) {
 func monitorHost(t *testing.T) host {
 	t.Helper()
 	data := t.TempDir()
-	h := fakeHost(t, map[string]string{"XDG_DATA_HOME": data, "XDG_DATA_DIRS": t.TempDir()})
+	h := fakeHost(t, map[string]string{xdg.DataHomeEnv: data, xdg.DataDirsEnv: t.TempDir()})
 	put(t, filepath.Join(data, "applications/missioncenter.desktop"), "[Desktop Entry]\nName=Mission Center\nExec=missioncenter\nCategories=GTK;System;Monitor;\n")
 	put(t, filepath.Join(data, "applications/htop.desktop"), "[Desktop Entry]\nName=Htop\nExec=htop\nTerminal=true\nCategories=System;Monitor;ConsoleOnly;\n")
 	put(t, filepath.Join(data, "applications/nemo.desktop"), "[Desktop Entry]\nName=Nemo\nExec=nemo %U\nCategories=System;FileManager;\n")
@@ -214,7 +215,7 @@ func TestTheSystemMonitorsAreTheWindowedMonitorApps(t *testing.T) {
 	if !slices.Equal(values(got), []string{"missioncenter", "gnome-system-monitor"}) {
 		t.Fatalf("system monitors %+v, want Mission Center and System Monitor without htop or Nemo", got)
 	}
-	if got := fakeHost(t, map[string]string{"XDG_DATA_HOME": t.TempDir(), "XDG_DATA_DIRS": t.TempDir()}).systemMonitors(); len(got) != 0 {
+	if got := fakeHost(t, map[string]string{xdg.DataHomeEnv: t.TempDir(), xdg.DataDirsEnv: t.TempDir()}).systemMonitors(); len(got) != 0 {
 		t.Errorf("with no apps installed the system monitors are %+v", got)
 	}
 }

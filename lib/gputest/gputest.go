@@ -18,7 +18,11 @@ import (
 
 	"github.com/stubbedev/lys/lib/gpu/vkenv"
 	"github.com/stubbedev/lys/lib/third_party/vk"
+	"github.com/stubbedev/lys/lib/xdg"
 )
+
+// Env is what the GPU tests run on: lavapipe, or host.
+const Env = "LYS_TEST_GPU"
 
 // mode is the device LYS_TEST_GPU asks the GPU tests to run on.
 type mode int
@@ -52,19 +56,19 @@ func parseMode(v string) (mode, error) {
 // CPU: a session that points the loader at lavapipe would otherwise
 // run every host test on llvmpipe.
 func Setup(setenv func(key, value string) error) (required bool, err error) {
-	v := os.Getenv("LYS_TEST_GPU")
+	v := os.Getenv(Env)
 	m, err := parseMode(v)
 	required = v != ""
 	if err != nil {
 		return required, err
 	}
-	env := [][2]string{{"XDG_CACHE_HOME", filepath.Join(os.TempDir(), "lys-gputest-cache")}}
+	env := [][2]string{{xdg.CacheHomeEnv, filepath.Join(os.TempDir(), "lys-gputest-cache")}}
 	if m == lavapipe {
 		icd := os.Getenv("LYS_TEST_LAVAPIPE")
 		if icd == "" {
-			return required, errors.New("LYS_TEST_GPU=lavapipe without LYS_TEST_LAVAPIPE (the dev shell sets it)")
+			return required, errors.New(Env + "=lavapipe without LYS_TEST_LAVAPIPE (the dev shell sets it)")
 		}
-		env = append(env, [2]string{"VK_DRIVER_FILES", icd})
+		env = append(env, [2]string{vkenv.DriverFiles, icd})
 	}
 	if layers := os.Getenv("LYS_TEST_VULKAN_LAYERS"); layers != "" {
 		env = append(env,
@@ -94,7 +98,7 @@ func SetupTest(t testing.TB) (required bool, err error) {
 
 // Enabled reports whether LYS_TEST_GPU asks for the GPU tests, which
 // the suites outside package gpu run only then.
-func Enabled() bool { return os.Getenv("LYS_TEST_GPU") != "" }
+func Enabled() bool { return os.Getenv(Env) != "" }
 
 // device is a Vulkan device the loader enumerates.
 type device struct {

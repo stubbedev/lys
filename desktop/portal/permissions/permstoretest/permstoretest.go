@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // Binary is xdg-permission-store, which ships in xdg-desktop-portal's
@@ -61,7 +62,7 @@ func Start(t testing.TB, bus *dbustest.Bus, dataHome string) {
 	t.Helper()
 	log := &lockedBuffer{}
 	cmd := exec.Command(Binary(t), "--replace") //nolint:gosec // the dev shell's xdg-permission-store
-	cmd.Env = append(os.Environ(), "DBUS_SESSION_BUS_ADDRESS="+bus.Address, "XDG_DATA_HOME="+dataHome)
+	cmd.Env = append(os.Environ(), dbusx.SessionBusEnv+"="+bus.Address, xdg.DataHomeEnv+"="+dataHome)
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start xdg-permission-store: %v", err)

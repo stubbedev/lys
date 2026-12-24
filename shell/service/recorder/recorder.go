@@ -28,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/desktopnotify"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // Status is the lifecycle gate, updated
@@ -678,7 +679,7 @@ func outputFile(dir, stem string, format config.RecorderFormat) (string, error) 
 // VideosDir is videos_dir as getenv reads it: $XDG_VIDEOS_DIR, else
 // $HOME/Videos, else ErrNoOutputDirectory.
 func VideosDir(getenv func(string) string) (string, error) {
-	if dir := getenv("XDG_VIDEOS_DIR"); dir != "" {
+	if dir := getenv(xdg.VideosDirEnv); dir != "" {
 		return dir, nil
 	}
 	if home := getenv("HOME"); home != "" {

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/pam"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -108,7 +109,7 @@ func (t *fakeTxn) openSession() int32 {
 	if t.f.openRC != 0 {
 		return t.f.openRC
 	}
-	t.f.env = append(t.f.env, "XDG_SESSION_ID=7")
+	t.f.env = append(t.f.env, logind.SessionIDEnv+"=7")
 	return pamSuccess
 }
 

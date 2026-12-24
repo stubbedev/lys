@@ -11,13 +11,14 @@ import (
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // FlushWrites waits for every detached change still running and for the
 // write it queues, however late the change gets to it: the flag a
 // detached SetDND saves is on disk when the flush returns.
 func TestFlushWritesWaitsForDetachedChangesAndTheirWrites(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	synctest.Test(t, func(t *testing.T) {
 		s := NewService(fakeclock.New())
 		first, second := make(chan struct{}), make(chan struct{})
@@ -50,7 +51,7 @@ func TestFlushWritesWaitsForDetachedChangesAndTheirWrites(t *testing.T) {
 // A detached change that hangs holds FlushWrites for its timeout and no
 // longer, and the log says what did not finish.
 func TestFlushWritesGivesUpOnADetachedChangeThatHangs(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	synctest.Test(t, func(t *testing.T) {
 		logged := logtest.Capture(t)
 		s := NewService(fakeclock.New())
@@ -129,7 +130,7 @@ func TestAFailedDNDSaveIsLogged(t *testing.T) {
 	if err := os.WriteFile(notADir, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("XDG_STATE_HOME", notADir)
+	t.Setenv(xdg.StateHomeEnv, notADir)
 	s := restartedService(t)
 	logged := logtest.Capture(t)
 	s.SetDND(true)

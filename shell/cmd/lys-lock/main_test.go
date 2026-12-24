@@ -9,7 +9,10 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
+	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 )
 
@@ -24,9 +27,9 @@ func runCaptured(args ...string) (stdout, stderr string, code int) {
 func noSession(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("XDG_RUNTIME_DIR", dir)
-	t.Setenv("WAYLAND_DISPLAY", "no-such-wayland")
-	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+dir+"/no-such-bus")
+	t.Setenv(xdg.RuntimeDirEnv, dir)
+	t.Setenv(wldisplay.Env, "no-such-wayland")
+	t.Setenv(dbusx.SessionBusEnv, "unix:path="+dir+"/no-such-bus")
 }
 
 // -h, --help and --version print and exit 0 without the session.

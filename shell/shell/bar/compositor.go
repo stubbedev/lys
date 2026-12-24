@@ -3,7 +3,7 @@ package bar
 import (
 	"fmt"
 
-	"github.com/stubbedev/lys/desktop/compositor"
+	"github.com/stubbedev/lys/lib/compositor"
 )
 
 // compositorBackend is what the bar reads a compositor through: its

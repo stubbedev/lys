@@ -22,8 +22,12 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/configfile"
+	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
+	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/frametrace"
 	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -102,12 +106,12 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 }
 
 func refuseLiveSession(getenv func(string) string) error {
-	for _, name := range []string{"WAYLAND_DISPLAY", "DISPLAY"} {
+	for _, name := range []string{wldisplay.Env, xdisplay.Env} {
 		if v := getenv(name); v != "" {
 			return fmt.Errorf("-backend drm would take the display from the session at %s=%s: run it from a text console with no compositor running", name, v)
 		}
 	}
-	if t := getenv("XDG_SESSION_TYPE"); t == "wayland" || t == "x11" {
+	if t := getenv(logind.SessionTypeEnv); t == "wayland" || t == "x11" {
 		return fmt.Errorf("-backend drm would take the display from this %s session: run it from a text console with no compositor running", t)
 	}
 	return nil
@@ -182,9 +186,9 @@ func childEnv(environ []string, run string) []string {
 		if name == glibcTunables && value != "" {
 			tunables = []string{value, fixedMmapThreshold}
 		}
-		return slices.Contains([]string{"WAYLAND_DISPLAY", "DISPLAY", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CACHE_HOME", glibcTunables}, name)
+		return slices.Contains([]string{wldisplay.Env, xdisplay.Env, xdg.RuntimeDirEnv, xdg.StateHomeEnv, xdg.CacheHomeEnv, glibcTunables}, name)
 	})
-	return append(env, "XDG_RUNTIME_DIR="+run, "XDG_STATE_HOME="+filepath.Join(run, "state"), "XDG_CACHE_HOME="+filepath.Join(run, "cache"), glibcTunables+"="+strings.Join(tunables, ":"))
+	return append(env, xdg.RuntimeDirEnv+"="+run, xdg.StateHomeEnv+"="+filepath.Join(run, "state"), xdg.CacheHomeEnv+"="+filepath.Join(run, "cache"), glibcTunables+"="+strings.Join(tunables, ":"))
 }
 
 func startCompositor(o options, binary, run string) (*compositor, error) {

@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -176,7 +177,7 @@ func TestQuicklookShowsTextHighlighted(t *testing.T) {
 // the dialog lets its pixels go.
 func TestQuicklookShowsTheWholeImage(t *testing.T) {
 	hs := newHarness(t, "")
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	dir := filepath.Join(hs.root, "pics")
 	f, err := os.Create(filepath.Join(dir, "pano.png"))
 	if err != nil {
@@ -527,7 +528,7 @@ func TestQuicklookIsTheBarePreview(t *testing.T) {
 // resized larger and keeps its aspect.
 func TestQuicklookFitsTheWindow(t *testing.T) {
 	hs := newHarness(t, "")
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	dir := filepath.Join(hs.root, "pics")
 	f, err := os.Create(filepath.Join(dir, "wide.png"))
 	if err != nil {

@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/peercred"
 	"github.com/stubbedev/lys/lib/procstat"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const (
@@ -54,7 +55,7 @@ func Find(getenv func(string) string) (string, error) {
 	if path := getenv(wmipc.SocketEnv); path != "" {
 		return path, nil
 	}
-	runtime := getenv("XDG_RUNTIME_DIR")
+	runtime := getenv(xdg.RuntimeDirEnv)
 	if !filepath.IsAbs(runtime) {
 		return "", fmt.Errorf("%w: neither %s nor XDG_RUNTIME_DIR is set", ErrNotRunning, wmipc.SocketEnv)
 	}

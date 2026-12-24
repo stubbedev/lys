@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // record-cursor records nothing for a session that names no cursor
@@ -20,10 +22,10 @@ func TestRecordCursor(t *testing.T) {
 	}{
 		{"an argument", []string{"x"}, nil, 2, "unexpected argument"},
 		{"no cursor", nil, nil, 0, ""},
-		{"a path for a theme", nil, []string{"XCURSOR_THEME=../../etc"}, 1, "not a directory name"},
+		{"a path for a theme", nil, []string{xcursor.ThemeEnv + "=../../etc"}, 1, "not a directory name"},
 	} {
 		cmd := exec.Command(os.Args[0], append([]string{"record-cursor"}, c.args...)...)
-		cmd.Env = append(os.Environ(), "LYS_LOGIN_TEST_MAIN=1", "XCURSOR_THEME=", "XCURSOR_SIZE=", "HYPRCURSOR_SIZE=")
+		cmd.Env = append(os.Environ(), "LYS_LOGIN_TEST_MAIN=1", xcursor.ThemeEnv+"=", xcursor.SizeEnv+"=", "HYPRCURSOR_SIZE=")
 		cmd.Env = append(cmd.Env, c.env...)
 		var stderr strings.Builder
 		cmd.Stderr = &stderr

@@ -13,6 +13,5 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/internal/goroutine",
 		"lib/pulse/native",
 		"lib/shellbus",
-		"lib/xdg",
 	)
 }

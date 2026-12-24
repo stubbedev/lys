@@ -14,8 +14,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/ipcsock"
+	"github.com/stubbedev/lys/lib/compositor"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // endOfTransmission terminates every command-socket reply.
@@ -30,7 +31,7 @@ func Paths() (command, events string, err error) {
 	if his == "" {
 		return "", "", errors.New("hyprland: HYPRLAND_INSTANCE_SIGNATURE is not set")
 	}
-	runtime := os.Getenv("XDG_RUNTIME_DIR")
+	runtime := os.Getenv(xdg.RuntimeDirEnv)
 	if runtime == "" {
 		return "", "", errors.New("hyprland: XDG_RUNTIME_DIR is not set")
 	}

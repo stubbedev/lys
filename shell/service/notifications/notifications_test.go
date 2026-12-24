@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
@@ -248,12 +249,12 @@ func TestDNDPersistence(t *testing.T) {
 
 func TestDNDIsSavedWhereTheServiceReadIt(t *testing.T) {
 	read := t.TempDir()
-	t.Setenv("XDG_STATE_HOME", read)
+	t.Setenv(xdg.StateHomeEnv, read)
 	s := restartedService(t)
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	s.SetDND(true)
 	settle(s)
-	t.Setenv("XDG_STATE_HOME", read)
+	t.Setenv(xdg.StateHomeEnv, read)
 	if !restartedService(t).DND() {
 		t.Fatal("dnd turned on after the state dir moved did not reach the dir the service read")
 	}
@@ -453,7 +454,7 @@ func TestHistoryChangesSurviveAFullFeed(t *testing.T) {
 }
 
 func BenchmarkDismiss(b *testing.B) {
-	b.Setenv("XDG_STATE_HOME", b.TempDir())
+	b.Setenv(xdg.StateHomeEnv, b.TempDir())
 	for _, n := range []int{1000, 5000} {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {
 			memory, err := notifypolicy.NewMemoryLimit(notifypolicy.MaxHistoryMemory)

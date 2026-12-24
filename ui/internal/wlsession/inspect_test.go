@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // TestGlobalsRecordsVersions drives the registry handler with a fake
@@ -83,7 +84,7 @@ func TestInspectSnapshot(t *testing.T) {
 }
 
 func TestCursorThemeReportsTheEnvironment(t *testing.T) {
-	s := &Session{shm: &wl.Shm{}, cursorPrefs: cursorPrefsFrom(mapEnv(map[string]string{"XCURSOR_THEME": "Sentinel", "XCURSOR_SIZE": "32"}))}
+	s := &Session{shm: &wl.Shm{}, cursorPrefs: cursorPrefsFrom(mapEnv(map[string]string{xcursor.ThemeEnv: "Sentinel", xcursor.SizeEnv: "32"}))}
 	name, size, err := s.CursorTheme()
 	if err != nil || name != "Sentinel" || size != 32 {
 		t.Errorf("CursorTheme = (%q, %d, %v), want (Sentinel, 32, nil)", name, size, err)

@@ -28,13 +28,33 @@ type system struct {
 	fallback []string
 }
 
+// The variables the base directories are read from.
+const (
+	StateHomeEnv  = "XDG_STATE_HOME"
+	CacheHomeEnv  = "XDG_CACHE_HOME"
+	DataHomeEnv   = "XDG_DATA_HOME"
+	ConfigHomeEnv = "XDG_CONFIG_HOME"
+	DataDirsEnv   = "XDG_DATA_DIRS"
+	ConfigDirsEnv = "XDG_CONFIG_DIRS"
+	RuntimeDirEnv = "XDG_RUNTIME_DIR"
+)
+
+const (
+	// CurrentDesktopEnv lists the names of the desktop that runs, most
+	// specific first.
+	CurrentDesktopEnv = "XDG_CURRENT_DESKTOP"
+	// ActivationTokenEnv hands a program that is started the token its first
+	// window takes the focus with.
+	ActivationTokenEnv = "XDG_ACTIVATION_TOKEN"
+)
+
 var (
-	stateHome  = home{"XDG_STATE_HOME", ".local/state"}
-	cacheHome  = home{"XDG_CACHE_HOME", ".cache"}
-	dataHome   = home{"XDG_DATA_HOME", ".local/share"}
-	configHome = home{"XDG_CONFIG_HOME", ".config"}
-	dataDirs   = system{"XDG_DATA_DIRS", []string{"/usr/local/share", "/usr/share"}}
-	configDirs = system{"XDG_CONFIG_DIRS", []string{"/etc/xdg"}}
+	stateHome  = home{StateHomeEnv, ".local/state"}
+	cacheHome  = home{CacheHomeEnv, ".cache"}
+	dataHome   = home{DataHomeEnv, ".local/share"}
+	configHome = home{ConfigHomeEnv, ".config"}
+	dataDirs   = system{DataDirsEnv, []string{"/usr/local/share", "/usr/share"}}
+	configDirs = system{ConfigDirsEnv, []string{"/etc/xdg"}}
 )
 
 // Pixmaps is the last directory an icon and a cursor are looked for in,
@@ -111,7 +131,7 @@ func (e Env) RuntimeDir(app string) (string, bool) {
 // RuntimeHome is the user's runtime directory itself, $XDG_RUNTIME_DIR;
 // false when it holds no absolute path.
 func (e Env) RuntimeHome() (string, bool) {
-	dir := e.abs("XDG_RUNTIME_DIR")
+	dir := e.abs(RuntimeDirEnv)
 	return dir, dir != ""
 }
 

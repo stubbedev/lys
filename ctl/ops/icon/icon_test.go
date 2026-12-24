@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -50,9 +51,9 @@ type desk struct {
 func newDesk(t *testing.T, configFile string) desk {
 	t.Helper()
 	root := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", filepath.Join(root, "data"))
-	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "system"))
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
+	t.Setenv(xdg.DataHomeEnv, filepath.Join(root, "data"))
+	t.Setenv(xdg.DataDirsEnv, filepath.Join(root, "system"))
+	t.Setenv(xdg.ConfigHomeEnv, filepath.Join(root, "config"))
 	d := desk{t, root, icontest.NewCDN(map[string]string{
 		icons.Tabler.CDNURL("home"): svg,
 		icons.Lucide.CDNURL("bell"): svg,

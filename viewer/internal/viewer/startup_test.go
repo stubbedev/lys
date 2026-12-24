@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // The startup gate's picture is a JPEG of startupWidth by startupHeight,
@@ -65,7 +66,7 @@ func TestStartupToTheFirstFrameReadsWithinBudget(t *testing.T) {
 	if photo == "" {
 		photo = startupJPEG(t)
 	}
-	runs, traced := treetest.Syscalls(t, []string{startupPhoto + "=" + photo, "XDG_CACHE_HOME=" + t.TempDir()}, 2, func(t *testing.T) func() {
+	runs, traced := treetest.Syscalls(t, []string{startupPhoto + "=" + photo, xdg.CacheHomeEnv + "=" + t.TempDir()}, 2, func(t *testing.T) func() {
 		h := newHarness(t)
 		return func() {
 			v := h.viewer()

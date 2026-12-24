@@ -10,10 +10,12 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	libpolkit "github.com/stubbedev/lys/lib/polkit"
 	"github.com/stubbedev/lys/lib/polkit/polkittest"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
@@ -51,7 +53,7 @@ func startAgent(t *testing.T, auth *polkittest.Authority) (*exec.Cmd, *bytes.Buf
 	auth.Serve(t, system.Conn(t))
 	cmd := exec.Command(os.Args[0])
 	cmd.Env = append(os.Environ(), processEnv+"=1",
-		"DBUS_SYSTEM_BUS_ADDRESS="+system.Address, "DBUS_SESSION_BUS_ADDRESS="+session.Address, "LANGUAGE=", "LC_ALL=", "LC_MESSAGES=", "LANG=da_DK.UTF-8")
+		dbusx.SystemBusEnv+"="+system.Address, dbusx.SessionBusEnv+"="+session.Address, "LANGUAGE=", posixlocale.AllEnv+"=", posixlocale.Messages+"=", posixlocale.LangEnv+"=da_DK.UTF-8")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {

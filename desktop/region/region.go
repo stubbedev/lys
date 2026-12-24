@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/glibclocale"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -22,12 +23,12 @@ type Prefs struct {
 
 // Read is the region of the locale env names, its data read from src.
 func Read(src glibclocale.Source, env xdg.Env) (Prefs, error) {
-	measurement := glibclocale.CategoryLocale(env, glibclocale.CategoryMeasurement)
+	measurement := glibclocale.CategoryLocale(env, posixlocale.Measurement)
 	m, err := src.Measurement(measurement)
 	if err != nil {
 		return Prefs{}, fmt.Errorf("region: the measurement of %s: %w", measurement, err)
 	}
-	clock := glibclocale.CategoryLocale(env, glibclocale.CategoryTime)
+	clock := glibclocale.CategoryLocale(env, posixlocale.Time)
 	t, err := src.Time(clock)
 	if err != nil {
 		return Prefs{}, fmt.Errorf("region: the time of %s: %w", clock, err)

@@ -22,6 +22,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/spawn"
 	"github.com/stubbedev/lys/wm/internal/testenv"
@@ -401,11 +403,11 @@ func TestALaunchedCommandInheritsTheEnvironmentAndCarriesItsToken(t *testing.T) 
 	base := make([]string, 1, 4)
 	base[0] = "HOME=/home/u"
 	got := launchEnv(base, "/run/user/1/wayland-1", "tok")
-	want := []string{"HOME=/home/u", "WAYLAND_DISPLAY=/run/user/1/wayland-1", "XDG_ACTIVATION_TOKEN=tok", "DESKTOP_STARTUP_ID=tok"}
+	want := []string{"HOME=/home/u", wldisplay.Env + "=/run/user/1/wayland-1", xdg.ActivationTokenEnv + "=tok", "DESKTOP_STARTUP_ID=tok"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("launch environment %q, want %q", got, want)
 	}
-	if again := launchEnv(base, "/run/user/1/wayland-2", "other"); again[1] != "WAYLAND_DISPLAY=/run/user/1/wayland-2" || got[1] != want[1] {
+	if again := launchEnv(base, "/run/user/1/wayland-2", "other"); again[1] != wldisplay.Env+"=/run/user/1/wayland-2" || got[1] != want[1] {
 		t.Fatalf("a second launch rewrote the first one's environment: %q, %q", got, again)
 	}
 	if len(base) != 1 {

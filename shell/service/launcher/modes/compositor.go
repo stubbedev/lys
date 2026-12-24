@@ -4,7 +4,7 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/stubbedev/lys/desktop/compositor"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 

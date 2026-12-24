@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -66,7 +67,7 @@ func runGreetd(t *testing.T, username string, ask Ask, cmd func() []string, serv
 		defer close(done)
 		serve(f)
 	}()
-	g := NewGreetd(client, Start{Session: func() Session { return Session{Cmd: cmd(), Env: []string{"XDG_SESSION_TYPE=wayland"}} }})
+	g := NewGreetd(client, Start{Session: func() Session { return Session{Cmd: cmd(), Env: []string{logind.SessionTypeEnv + "=wayland"}} }})
 	err := g.Run(username, ask)
 	waittest.For(t, done, "the fake greetd to finish")
 	f.awaitClosed()

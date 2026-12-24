@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -281,7 +282,7 @@ const recorderShortcuts = `{"org.example.Recorder":[{"id":"start","description":
 func registerAppShortcuts(t *testing.T, registered string) {
 	t.Helper()
 	state := t.TempDir()
-	t.Setenv("XDG_STATE_HOME", state)
+	t.Setenv(xdg.StateHomeEnv, state)
 	writeFile(t, filepath.Join(state, identity.Name, "portal-shortcuts.json"), registered)
 }
 

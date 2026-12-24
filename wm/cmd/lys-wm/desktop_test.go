@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/appearance"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/portalsettings"
@@ -102,7 +103,7 @@ func TestFollowingTheSameAccentAgainAsksForNoReload(t *testing.T) {
 
 func TestTheLidFollowsTheSleepTheDesktopPublishes(t *testing.T) {
 	address := dbustest.Start(t).Address
-	t.Setenv("DBUS_SESSION_BUS_ADDRESS", address)
+	t.Setenv(dbusx.SessionBusEnv, address)
 	portal := publishPortal(t, address, rgb{0.2, 0.4, 0.6})
 	portal.mu.Lock()
 	portal.sleep = "hibernate"

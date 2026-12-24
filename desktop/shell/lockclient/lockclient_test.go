@@ -494,7 +494,7 @@ func TestReplacementsAreBounded(t *testing.T) {
 // runtimeEnv is an environment whose XDG_RUNTIME_DIR is dir.
 func runtimeEnv(dir string) xdg.Env {
 	return func(name string) string {
-		if name == "XDG_RUNTIME_DIR" {
+		if name == xdg.RuntimeDirEnv {
 			return dir
 		}
 		return ""
@@ -512,7 +512,7 @@ func TestClaimLockOnStart(t *testing.T) {
 	for _, none := range []string{"", "relative"} {
 		for start := range 2 {
 			if !claimLockOnStart(runtimeEnv(none)) {
-				t.Errorf("XDG_RUNTIME_DIR=%q: start %d did not lock; every start must fail secure and lock", none, start+1)
+				t.Errorf(xdg.RuntimeDirEnv+"=%q: start %d did not lock; every start must fail secure and lock", none, start+1)
 			}
 		}
 	}

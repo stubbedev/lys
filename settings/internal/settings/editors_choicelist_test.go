@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -60,7 +61,7 @@ func TestAScriptModeNamesItsExecutableFile(t *testing.T) {
 
 func TestAppCategoriesArePickedFromTheMainOnesAndTheInstalledApps(t *testing.T) {
 	dockAppsFixture(t)
-	put(t, filepath.Join(os.Getenv("XDG_DATA_HOME"), "applications", "gimp.desktop"), "[Desktop Entry]\nType=Application\nExec=true\nName=GIMP\nCategories=Graphics;RasterGraphics;\n")
+	put(t, filepath.Join(os.Getenv(xdg.DataHomeEnv), "applications", "gimp.desktop"), "[Desktop Entry]\nType=Application\nExec=true\nName=GIMP\nCategories=Graphics;RasterGraphics;\n")
 	k := testKit(t, "launcher:\n  drun:\n    categories: [Office, X-Unlisted]\n")
 	c := choiceList(t, k, "launcher-modes", "launcher.drun.categories")
 	if !containsLabel(c, locale.T().Get("settings-desktop-category-office")) {

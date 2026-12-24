@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/glibclocale"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -93,7 +94,7 @@ func localeDirs(t *testing.T, names []string) string {
 		if err := os.Mkdir(filepath.Join(dir, n), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, n, "LC_IDENTIFICATION"), nil, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, n, posixlocale.Identification), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

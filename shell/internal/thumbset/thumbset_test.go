@@ -51,7 +51,7 @@ func (l *loop) pump() {
 
 func newSet(t *testing.T) (*Set, *loop, *thumbnail.Thumbnailer) {
 	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	th := thumbnail.New(thumbnail.Defaults(xdg.OS, mime.Load(xdg.OS.DataSearchPath())))
 	l := &loop{}
 	s := New(Deps{

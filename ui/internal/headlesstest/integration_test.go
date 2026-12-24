@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/clienttest"
@@ -139,7 +140,7 @@ func parseCenter(msg string) (string, [2]int, error) {
 // newInput connects a synthetic seat to the test compositor.
 func newInput(t *testing.T) *VirtualInput {
 	t.Helper()
-	v, err := Dial(os.Getenv("WAYLAND_DISPLAY"))
+	v, err := Dial(os.Getenv(wldisplay.Env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +151,7 @@ func newInput(t *testing.T) *VirtualInput {
 // newPointerOnlyInput connects a synthetic seat with no keyboard.
 func newPointerOnlyInput(t *testing.T) *VirtualInput {
 	t.Helper()
-	v, err := DialPointerOnly(os.Getenv("WAYLAND_DISPLAY"))
+	v, err := DialPointerOnly(os.Getenv(wldisplay.Env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1688,7 +1689,7 @@ xkb_symbols "(unnamed)" {
 func TestHeadlessVirtualKeyboardKeymapWithIncludes(t *testing.T) {
 	requireEnv(t)
 	c, w, _ := startShowcase(t)
-	in, err := DialKeymap(os.Getenv("WAYLAND_DISPLAY"), wtypeStyleKeymap)
+	in, err := DialKeymap(os.Getenv(wldisplay.Env), wtypeStyleKeymap)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}

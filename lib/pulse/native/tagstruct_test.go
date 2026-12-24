@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // The golden bytes are hand-assembled from tagstruct.c's writers, so
@@ -207,7 +209,7 @@ func TestSubscribeEventDecoding(t *testing.T) {
 }
 
 func TestServerAddresses(t *testing.T) {
-	env := map[string]string{"XDG_RUNTIME_DIR": "/run/user/7"}
+	env := map[string]string{xdg.RuntimeDirEnv: "/run/user/7"}
 	getenv := func(name string) string { return env[name] }
 	addrs, err := serverAddresses(getenv, "")
 	if err != nil || len(addrs) != 2 || addrs[0].String() != "unix:/run/user/7/pulse/native" ||
@@ -223,12 +225,12 @@ func TestServerAddresses(t *testing.T) {
 	delete(env, "PULSE_RUNTIME_PATH")
 	// No per-user directory at all: the system socket alone, not an
 	// error (libpulse still tries it).
-	delete(env, "XDG_RUNTIME_DIR")
+	delete(env, xdg.RuntimeDirEnv)
 	addrs, err = serverAddresses(getenv, "")
 	if err != nil || len(addrs) != 1 || addrs[0].String() != "unix:/var/run/pulse/native" {
 		t.Errorf("no runtime dir = %v, %v; want the system socket", addrs, err)
 	}
-	env["XDG_RUNTIME_DIR"] = "/run/user/7"
+	env[xdg.RuntimeDirEnv] = "/run/user/7"
 	env["PULSE_SERVER"] = "unix:/tmp/a /tmp/b tcp:host tcp6:[::1]:99 {not-this-machine}unix:/skip"
 	addrs, err = serverAddresses(getenv, "")
 	if err != nil {

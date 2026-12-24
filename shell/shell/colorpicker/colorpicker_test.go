@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/loupe"
 	"github.com/stubbedev/lys/ui/app"
@@ -70,13 +71,13 @@ func TestHistoryPersistence(t *testing.T) {
 }
 
 func TestHistoryPath(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", "/data")
+	t.Setenv(xdg.DataHomeEnv, "/data")
 	if got := HistoryPath(); got != "/data/lys-shell/color-history" {
 		t.Errorf("xdg = %q", got)
 	}
 	t.Setenv("HOME", "/home/u")
 	for _, ignored := range []string{"", "relative/data"} {
-		t.Setenv("XDG_DATA_HOME", ignored)
+		t.Setenv(xdg.DataHomeEnv, ignored)
 		if got := HistoryPath(); got != "/home/u/.local/share/lys-shell/color-history" {
 			t.Errorf("XDG_DATA_HOME %q: home = %q", ignored, got)
 		}

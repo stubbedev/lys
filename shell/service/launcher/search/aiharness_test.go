@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func writeFakeHarness(t *testing.T, dir string) string {
@@ -30,7 +31,7 @@ func writeFakeHarness(t *testing.T, dir string) string {
 func harnessTestBackend(t *testing.T, dir string) *harnessChatBackend {
 	t.Helper()
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(dir, "claude"))
-	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(dir, "run"))
+	t.Setenv(xdg.RuntimeDirEnv, filepath.Join(dir, "run"))
 	b, err := newHarnessChatBackend(config.LauncherAIBackend{
 		Name: "agent", Kind: config.BackendHarness, Command: writeFakeHarness(t, dir),
 	}, 2*time.Second)
@@ -372,7 +373,7 @@ func TestHarnessBackendSessionsAppearInChatModeAndOpenAttached(t *testing.T) {
 	dir := shortTempDir(t)
 	harness := writeFakeHarness(t, dir)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(dir, "claude"))
-	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(dir, "run"))
+	t.Setenv(xdg.RuntimeDirEnv, filepath.Join(dir, "run"))
 	targetSock, ln := fakePeerSocket(t, dir, "target.sock")
 	writeHarnessRecord(t, dir, map[string]any{
 		"pid": os.Getpid(), "sessionId": "sess-1", "name": "api-worker", "cwd": "/work/api",

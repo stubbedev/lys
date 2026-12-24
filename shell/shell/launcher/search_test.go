@@ -60,7 +60,7 @@ func (w *panelFakeWindows) Close(context.Context, string) error { return nil }
 func newPanelHarness(t *testing.T) *panelHarness {
 	t.Helper()
 	h := newHarness(t)
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	ph := &panelHarness{harness: h, windows: &panelFakeWindows{}}
 	h.cfg.Launcher.Search.Providers = []config.LauncherSearchProvider{

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/isolation"
 	"github.com/stubbedev/lys/lib/testhome"
 )
 
@@ -24,7 +25,7 @@ func TestTheSocketTestsPassUnderATMPDIRTooLongForASocket(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^("+strings.Join(socketTests, "|")+")$", "-test.count=1", "-test.v")
 	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		key, _, _ := strings.Cut(kv, "=")
-		return slices.Contains([]string{"LYS_TESTHOME", "TMPDIR", "GOTMPDIR"}, key)
+		return slices.Contains([]string{isolation.Env, "TMPDIR", "GOTMPDIR"}, key)
 	}), "TMPDIR="+tmp, "GOTMPDIR="+tmp)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

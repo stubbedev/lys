@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/service/printipc"
 	"github.com/stubbedev/lys/shell/service/screenshotipc"
@@ -138,7 +139,7 @@ func (p prompts) Authenticate(c portaldialogs.Caller, r portaldialogs.AuthReques
 func onABus(t *testing.T) func(args ...string) clitest.Outcome {
 	t.Helper()
 	dbustest.Session(t)
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	connections := dial.New()
 	t.Cleanup(func() { _ = connections.Close() })
 	return func(args ...string) clitest.Outcome {

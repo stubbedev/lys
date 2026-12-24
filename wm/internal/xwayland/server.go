@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/data"
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -471,8 +472,8 @@ func (s *Server) start() error {
 		Args: xwaylandArgs(s.opts.Binary, s.Display().String()),
 		Env: append(slices.DeleteFunc(slices.Clone(s.opts.Env), func(kv string) bool {
 			name, _, _ := strings.Cut(kv, "=")
-			return name == "WAYLAND_DISPLAY" || name == "WAYLAND_SOCKET" || name == "DISPLAY"
-		}), "WAYLAND_SOCKET=7"),
+			return name == wldisplay.Env || name == wldisplay.SocketEnv || name == xdisplay.Env
+		}), wldisplay.SocketEnv+"=7"),
 		Stdout:     s.opts.Log,
 		Stderr:     s.opts.Log,
 		ExtraFiles: files,

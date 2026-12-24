@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestAMsgToAStoppedSwayReportsItsStateAndCPU(t *testing.T) {
@@ -20,7 +21,7 @@ func TestAMsgToAStoppedSwayReportsItsStateAndCPU(t *testing.T) {
 	if err := sway.Signal(syscall.SIGSTOP); err != nil {
 		t.Fatal(err)
 	}
-	_, err := msg(os.Getenv("XDG_RUNTIME_DIR"), "-t", "get_version")
+	_, err := msg(os.Getenv(xdg.RuntimeDirEnv), "-t", "get_version")
 	if err == nil {
 		t.Fatal("a stopped sway answered swaymsg")
 	}
@@ -65,7 +66,7 @@ func TestASocketThatAcceptsButNeverRepliesIsNotReady(t *testing.T) {
 
 func TestAStartedSwayAnswersIPCAtOnce(t *testing.T) {
 	Start(t)
-	dir := os.Getenv("XDG_RUNTIME_DIR")
+	dir := os.Getenv(xdg.RuntimeDirEnv)
 	pid, err := readPID(dir)
 	if err != nil {
 		t.Fatal(err)

@@ -9,13 +9,14 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/program"
 )
 
 func greeterHost(files hostFiles, missing string) host {
 	return host{
-		env:   func(name string) string { return map[string]string{"XDG_STATE_HOME": "/state"}[name] },
+		env:   func(name string) string { return map[string]string{xdg.StateHomeEnv: "/state"}[name] },
 		files: files,
 		lookPath: func(program string) (string, error) {
 			if program == missing {

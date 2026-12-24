@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/nixstore"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -413,11 +414,11 @@ func TestDebounceCeiling(t *testing.T) {
 func noEnv(string) string { return "" }
 
 func TestIsImmutableStore(t *testing.T) {
-	if !isImmutableStore("/nix/store", noEnv) || isImmutableStore("/nix/store/abc-source", noEnv) || isImmutableStore("/home/u/.config/lys-shell", noEnv) {
+	if !isImmutableStore(nixstore.Dir, noEnv) || isImmutableStore(nixstore.Dir+"/abc-source", noEnv) || isImmutableStore("/home/u/.config/lys-shell", noEnv) {
 		t.Error("only the store root is immutable")
 	}
 	other := func(k string) string { return map[string]string{"NIX_STORE_DIR": "/gnu/store"}[k] }
-	if !isImmutableStore("/gnu/store", other) || isImmutableStore("/nix/store", other) {
+	if !isImmutableStore("/gnu/store", other) || isImmutableStore(nixstore.Dir, other) {
 		t.Error("$NIX_STORE_DIR does not name the store")
 	}
 }

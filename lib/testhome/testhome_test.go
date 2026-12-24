@@ -12,11 +12,17 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/isolation"
 	"github.com/stubbedev/lys/lib/kernfs"
+	"github.com/stubbedev/lys/lib/pipewire/remote"
+	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/pulse/pulsetest"
 	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -24,7 +30,7 @@ import (
 
 func TestMain(m *testing.M) { Run(m) }
 
-var isolatedKeys = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", runtimeEnv, sessionBusEnv, systemBusEnv, pulseEnv, isolatedEnv}
+var isolatedKeys = []string{"HOME", xdg.ConfigHomeEnv, xdg.DataHomeEnv, xdg.StateHomeEnv, xdg.CacheHomeEnv, xdg.RuntimeDirEnv, dbusx.SessionBusEnv, dbusx.SystemBusEnv, native.ServerEnv, isolation.Env}
 
 func restoreAfter(t *testing.T) {
 	t.Helper()
@@ -91,10 +97,10 @@ func TestIsolatePointsEveryUserDirAndBusUnderHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"HOME": home, "XDG_CONFIG_HOME": home + "/config", "XDG_DATA_HOME": home + "/data",
-		"XDG_STATE_HOME": home + "/state", "XDG_CACHE_HOME": home + "/cache", runtimeEnv: home + "/run",
-		sessionBusEnv: busAddress(home + "/run/bus"), systemBusEnv: busAddress(home + "/system-bus"),
-		pulseEnv: "unix:" + home + "/run/pulse/native", isolatedEnv: home,
+		"HOME": home, xdg.ConfigHomeEnv: home + "/config", xdg.DataHomeEnv: home + "/data",
+		xdg.StateHomeEnv: home + "/state", xdg.CacheHomeEnv: home + "/cache", xdg.RuntimeDirEnv: home + "/run",
+		dbusx.SessionBusEnv: busAddress(home + "/run/bus"), dbusx.SystemBusEnv: busAddress(home + "/system-bus"),
+		native.ServerEnv: "unix:" + home + "/run/pulse/native", isolation.Env: home,
 	}
 	for _, k := range isolatedKeys {
 		if got := os.Getenv(k); got != want[k] {
@@ -141,9 +147,9 @@ func TestIsolateKeepsTheSessionAHeadlessRecipeBooted(t *testing.T) {
 	restoreAfter(t)
 	recipe := t.TempDir()
 	t.Setenv(wltest.HeadlessEnv, "1")
-	t.Setenv(runtimeEnv, recipe)
-	t.Setenv(sessionBusEnv, "unix:path="+recipe+"/bus")
-	t.Setenv(systemBusEnv, "unix:path=/run/dbus/system_bus_socket")
+	t.Setenv(xdg.RuntimeDirEnv, recipe)
+	t.Setenv(dbusx.SessionBusEnv, "unix:path="+recipe+"/bus")
+	t.Setenv(dbusx.SystemBusEnv, "unix:path=/run/dbus/system_bus_socket")
 	for _, k := range sessionEnv {
 		t.Setenv(k, "recipe-"+k)
 	}
@@ -157,8 +163,8 @@ func TestIsolateKeepsTheSessionAHeadlessRecipeBooted(t *testing.T) {
 		}
 	}
 	for k, want := range map[string]string{
-		runtimeEnv: recipe, sessionBusEnv: "unix:path=" + recipe + "/bus", pulseEnv: "unix:" + recipe + "/pulse/native",
-		systemBusEnv: busAddress(home + "/system-bus"), "HOME": home, "XDG_CONFIG_HOME": home + "/config",
+		xdg.RuntimeDirEnv: recipe, dbusx.SessionBusEnv: "unix:path=" + recipe + "/bus", native.ServerEnv: "unix:" + recipe + "/pulse/native",
+		dbusx.SystemBusEnv: busAddress(home + "/system-bus"), "HOME": home, xdg.ConfigHomeEnv: home + "/config",
 	} {
 		if got := os.Getenv(k); got != want {
 			t.Errorf("%s = %q, want %q", k, got, want)
@@ -188,7 +194,7 @@ func TestIsolateKeepsTheGoCommandsCachesWhereTheyWere(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(telemetry, "mode"), []byte("off"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for k, v := range map[string]string{"HOME": real, "XDG_CONFIG_HOME": real + "/config", "XDG_CACHE_HOME": real + "/cache", "GOENV": "", "GOCACHE": "", "GOMODCACHE": "", "GOPATH": real + "/gopath"} {
+	for k, v := range map[string]string{"HOME": real, xdg.ConfigHomeEnv: real + "/config", xdg.CacheHomeEnv: real + "/cache", "GOENV": "", "GOCACHE": "", "GOMODCACHE": "", "GOPATH": real + "/gopath"} {
 		t.Setenv(k, v)
 	}
 	if err := isolate(t.TempDir()); err != nil {
@@ -267,7 +273,7 @@ func TestIsolateFailsWhenTheGoCommandCannotSay(t *testing.T) {
 
 func TestMainIsolatesRunsAndRemovesTheHome(t *testing.T) {
 	restoreAfter(t)
-	t.Setenv(isolatedEnv, "")
+	t.Setenv(isolation.Env, "")
 	t.Setenv(wltest.HeadlessEnv, "")
 	outer := os.Getenv("HOME")
 	var home string
@@ -276,8 +282,8 @@ func TestMainIsolatesRunsAndRemovesTheHome(t *testing.T) {
 		if info, err := os.Stat(filepath.Join(home, "run")); err != nil || !info.IsDir() {
 			t.Errorf("the runtime dir during the run: %v, %v", info, err)
 		}
-		if got := os.Getenv(isolatedEnv); got != home {
-			t.Errorf("%s = %q during the run, want the home %q", isolatedEnv, got, home)
+		if got := os.Getenv(isolation.Env); got != home {
+			t.Errorf("%s = %q during the run, want the home %q", isolation.Env, got, home)
 		}
 		return 7
 	})
@@ -294,7 +300,7 @@ func TestMainIsolatesRunsAndRemovesTheHome(t *testing.T) {
 
 func TestMainKeepsTheHomeAndEveryTemporaryOnATmpfs(t *testing.T) {
 	restoreAfter(t)
-	t.Setenv(isolatedEnv, "")
+	t.Setenv(isolation.Env, "")
 	t.Setenv(wltest.HeadlessEnv, "")
 	t.Setenv(goTmpEnv, os.TempDir())
 	var scratch string
@@ -318,7 +324,7 @@ func TestMainKeepsTheHomeAndEveryTemporaryOnATmpfs(t *testing.T) {
 
 func TestMainRefusesAScratchFileSystemThatIsNoTmpfs(t *testing.T) {
 	restoreAfter(t)
-	t.Setenv(isolatedEnv, "")
+	t.Setenv(isolation.Env, "")
 	ran := false
 	if code := mainOn(kernfs.Proc, func() int { ran = true; return 0 }); code == 0 || ran {
 		t.Fatalf("mainOn(/proc) = %d, ran %v: want a failure before the tests run", code, ran)
@@ -344,9 +350,9 @@ func TestAScratchFileSystemMustBeAnExecutableTmpfs(t *testing.T) {
 func TestMainRunsTheChildOfAnIsolatedTestAsItIs(t *testing.T) {
 	restoreAfter(t)
 	parent := t.TempDir()
-	t.Setenv(isolatedEnv, parent)
+	t.Setenv(isolation.Env, parent)
 	t.Setenv("HOME", parent)
-	t.Setenv(displayEnv, "wayland-of-the-parent")
+	t.Setenv(wldisplay.Env, "wayland-of-the-parent")
 	before := os.Environ()
 	code := Main(func() int {
 		if got := os.Environ(); !slices.Equal(got, before) {
@@ -364,7 +370,7 @@ func TestMainRunsTheChildOfAnIsolatedTestAsItIs(t *testing.T) {
 
 func TestMainReadsEnglishWhateverTheHostSpeaks(t *testing.T) {
 	restoreAfter(t)
-	t.Setenv(isolatedEnv, "")
+	t.Setenv(isolation.Env, "")
 	t.Setenv(wltest.HeadlessEnv, "")
 	t.Setenv(languageEnv, "de_DE:fr")
 	var during string
@@ -378,7 +384,7 @@ func TestMainReadsEnglishWhateverTheHostSpeaks(t *testing.T) {
 
 func TestMainKeepsTheLanguageAnIsolatedParentChose(t *testing.T) {
 	restoreAfter(t)
-	t.Setenv(isolatedEnv, t.TempDir())
+	t.Setenv(isolation.Env, t.TempDir())
 	t.Setenv(languageEnv, "fr")
 	var during string
 	if code := Main(func() int { during = os.Getenv(languageEnv); return 0 }); code != 0 {
@@ -396,12 +402,12 @@ func TestTheIsolatedTestBinaryReadsEnglish(t *testing.T) {
 }
 
 func TestWithoutSessionKeepsOnlyTheRest(t *testing.T) {
-	environ := []string{"PATH=/bin", "WAYLAND_DISPLAY=wayland-1", wmipc.SocketEnv + "=/run/lys.sock", "WAYLAND_DISPLAYS=x", "SWAYSOCK", "PIPEWIRE_REMOTE=pipewire-0", "HOME=/home/u"}
+	environ := []string{"PATH=/bin", wldisplay.Env + "=wayland-1", wmipc.SocketEnv + "=/run/lys.sock", "WAYLAND_DISPLAYS=x", compositor.SwaySocketEnv, remote.Env + "=pipewire-0", "HOME=/home/u"}
 	got := WithoutSession(environ)
 	if want := []string{"PATH=/bin", "WAYLAND_DISPLAYS=x", "HOME=/home/u"}; !slices.Equal(got, want) {
 		t.Errorf("WithoutSession = %q, want %q", got, want)
 	}
-	if environ[1] != "WAYLAND_DISPLAY=wayland-1" {
+	if environ[1] != wldisplay.Env+"=wayland-1" {
 		t.Errorf("WithoutSession changed its argument: %q", environ)
 	}
 }
@@ -428,12 +434,12 @@ func TestTheGuardFailsACompositorThatAnswers(t *testing.T) {
 }
 
 func TestTheGuardFailsASoundServerThatAnswers(t *testing.T) {
-	t.Setenv(pulseEnv, pulsetest.New(t).Addr())
+	t.Setenv(native.ServerEnv, pulsetest.New(t).Addr())
 	wantOnly(t, guard(t), "a sound server answers")
 }
 
 func TestTheGuardFailsAnEndpointLeftToGuess(t *testing.T) {
-	for _, k := range []string{runtimeEnv, sessionBusEnv, systemBusEnv, pulseEnv} {
+	for _, k := range []string{xdg.RuntimeDirEnv, dbusx.SessionBusEnv, dbusx.SystemBusEnv, native.ServerEnv} {
 		t.Run(k, func(t *testing.T) {
 			t.Setenv(k, "")
 			wantOnly(t, guard(t), k+" is unset")
@@ -444,14 +450,14 @@ func TestTheGuardFailsAnEndpointLeftToGuess(t *testing.T) {
 func TestTheGuardFailsAnEndpointInTheHostsRuntimeDir(t *testing.T) {
 	host := hostRuntimeDir()
 	for _, c := range [][2]string{
-		{runtimeEnv, host},
-		{sessionBusEnv, "unix:path=" + host + "/bus"},
-		{systemBusEnv, "unix:path=" + host + "/system-bus"},
-		{pulseEnv, "unix:" + host + "/pulse/native"},
-		{displayEnv, host + "/wayland-1"},
-		{"PIPEWIRE_REMOTE", host + "/pipewire-0"},
-		{"PIPEWIRE_RUNTIME_DIR", host},
-		{"PULSE_RUNTIME_PATH", host + "/pulse"},
+		{xdg.RuntimeDirEnv, host},
+		{dbusx.SessionBusEnv, "unix:path=" + host + "/bus"},
+		{dbusx.SystemBusEnv, "unix:path=" + host + "/system-bus"},
+		{native.ServerEnv, "unix:" + host + "/pulse/native"},
+		{wldisplay.Env, host + "/wayland-1"},
+		{remote.Env, host + "/pipewire-0"},
+		{remote.RuntimeDirEnv, host},
+		{native.RuntimePathEnv, host + "/pulse"},
 	} {
 		t.Run(c[0], func(t *testing.T) {
 			t.Setenv(c[0], c[1])
@@ -463,21 +469,21 @@ func TestTheGuardFailsAnEndpointInTheHostsRuntimeDir(t *testing.T) {
 func TestTheGuardFailsAHeadlessRunOnTheHostsSession(t *testing.T) {
 	t.Setenv(wltest.HeadlessEnv, "1")
 	t.Setenv(SessionEnv, "")
-	t.Setenv(runtimeEnv, hostRuntimeDir())
+	t.Setenv(xdg.RuntimeDirEnv, hostRuntimeDir())
 	wantOnly(t, verdictOf(t), "is in the host's runtime directory")
 }
 
 func recipeSession(t *testing.T, dir string, env map[string]string) (home string) {
 	t.Helper()
 	restoreAfter(t)
-	for _, k := range slices.Concat(sessionEnv[:], []string{sessionBusEnv, wltest.HeadlessEnv}) {
+	for _, k := range slices.Concat(sessionEnv[:], []string{dbusx.SessionBusEnv, wltest.HeadlessEnv}) {
 		t.Setenv(k, "")
 		if err := os.Unsetenv(k); err != nil {
 			t.Fatal(err)
 		}
 	}
 	t.Setenv(SessionEnv, dir)
-	t.Setenv(runtimeEnv, dir)
+	t.Setenv(xdg.RuntimeDirEnv, dir)
 	for k, v := range env {
 		t.Setenv(k, v)
 	}
@@ -494,11 +500,11 @@ func TestASessionARecipeNamedStaysAndPassesTheGuardWhereverItLies(t *testing.T) 
 		{"the runtime directory of the user, as in a VM", hostRuntimeDir()},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			home := recipeSession(t, c.dir, map[string]string{displayEnv: "wayland-1", "HYPRLAND_INSTANCE_SIGNATURE": "recipe"})
+			home := recipeSession(t, c.dir, map[string]string{wldisplay.Env: "wayland-1", compositor.HyprlandSocketEnv: "recipe"})
 			for k, want := range map[string]string{
-				runtimeEnv: c.dir, displayEnv: "wayland-1", "HYPRLAND_INSTANCE_SIGNATURE": "recipe",
-				sessionBusEnv: busAddress(home + "/session-bus"), systemBusEnv: busAddress(home + "/system-bus"),
-				pulseEnv: "unix:" + c.dir + "/pulse/native", "HOME": home,
+				xdg.RuntimeDirEnv: c.dir, wldisplay.Env: "wayland-1", compositor.HyprlandSocketEnv: "recipe",
+				dbusx.SessionBusEnv: busAddress(home + "/session-bus"), dbusx.SystemBusEnv: busAddress(home + "/system-bus"),
+				native.ServerEnv: "unix:" + c.dir + "/pulse/native", "HOME": home,
 			} {
 				if got := os.Getenv(k); got != want {
 					t.Errorf("%s = %q, want %q", k, got, want)
@@ -514,9 +520,9 @@ func TestASessionARecipeNamedStaysAndPassesTheGuardWhereverItLies(t *testing.T) 
 func TestIsolateKeepsTheSessionBusARecipeNamed(t *testing.T) {
 	dir := t.TempDir()
 	bus := "unix:path=" + dir + "/bus,guid=0123"
-	recipeSession(t, dir, map[string]string{sessionBusEnv: bus})
-	if got := os.Getenv(sessionBusEnv); got != bus {
-		t.Errorf("%s = %q, want the recipe's %q", sessionBusEnv, got, bus)
+	recipeSession(t, dir, map[string]string{dbusx.SessionBusEnv: bus})
+	if got := os.Getenv(dbusx.SessionBusEnv); got != bus {
+		t.Errorf("%s = %q, want the recipe's %q", dbusx.SessionBusEnv, got, bus)
 	}
 	if errs := verdictOf(t); len(errs) != 0 {
 		t.Errorf("the guard fails the recipe's own session bus: %q", errs)
@@ -528,17 +534,17 @@ func TestTheGuardHoldsEveryEndpointToTheSessionARecipeNamed(t *testing.T) {
 	for _, c := range []struct {
 		key, value, want string
 	}{
-		{runtimeEnv, host, runtimeEnv + "=" + strconv.Quote(host) + " is not the session"},
-		{sessionBusEnv, "unix:path=" + host + "/bus", "lies outside the session"},
-		{systemBusEnv, "unix:path=/run/dbus/system_bus_socket", "lies outside the session"},
-		{pulseEnv, "unix:" + host + "/pulse/native", "lies outside the session"},
-		{displayEnv, host + "/wayland-0", "lies outside the session"},
-		{"PIPEWIRE_REMOTE", host + "/pipewire-0", "lies outside the session"},
-		{"PIPEWIRE_RUNTIME_DIR", host, "lies outside the session"},
-		{"PULSE_RUNTIME_PATH", host + "/pulse", "lies outside the session"},
-		{sessionBusEnv, "", sessionBusEnv + " is unset"},
-		{systemBusEnv, "", systemBusEnv + " is unset"},
-		{pulseEnv, "", pulseEnv + " is unset"},
+		{xdg.RuntimeDirEnv, host, xdg.RuntimeDirEnv + "=" + strconv.Quote(host) + " is not the session"},
+		{dbusx.SessionBusEnv, "unix:path=" + host + "/bus", "lies outside the session"},
+		{dbusx.SystemBusEnv, "unix:path=/run/dbus/system_bus_socket", "lies outside the session"},
+		{native.ServerEnv, "unix:" + host + "/pulse/native", "lies outside the session"},
+		{wldisplay.Env, host + "/wayland-0", "lies outside the session"},
+		{remote.Env, host + "/pipewire-0", "lies outside the session"},
+		{remote.RuntimeDirEnv, host, "lies outside the session"},
+		{native.RuntimePathEnv, host + "/pulse", "lies outside the session"},
+		{dbusx.SessionBusEnv, "", dbusx.SessionBusEnv + " is unset"},
+		{dbusx.SystemBusEnv, "", dbusx.SystemBusEnv + " is unset"},
+		{native.ServerEnv, "", native.ServerEnv + " is unset"},
 	} {
 		t.Run(c.key+"="+c.value, func(t *testing.T) {
 			dir := t.TempDir()
@@ -552,25 +558,25 @@ func TestTheGuardHoldsEveryEndpointToTheSessionARecipeNamed(t *testing.T) {
 func TestTheGuardTakesASessionDirectoryThatOnlyStartsLikeTheNamedOneForAnother(t *testing.T) {
 	dir := t.TempDir()
 	recipeSession(t, dir, nil)
-	t.Setenv(sessionBusEnv, "unix:path="+dir+"-of-the-desktop/bus")
+	t.Setenv(dbusx.SessionBusEnv, "unix:path="+dir+"-of-the-desktop/bus")
 	wantOnly(t, verdictOf(t), "lies outside the session")
-	t.Setenv(sessionBusEnv, "unix:path=/elsewhere"+dir+"/bus")
+	t.Setenv(dbusx.SessionBusEnv, "unix:path=/elsewhere"+dir+"/bus")
 	wantOnly(t, verdictOf(t), "lies outside the session")
 }
 
 func TestTheGuardFailsASystemBusThatAnswersInASessionARecipeNamed(t *testing.T) {
 	dir := sockdir.Dir(t)
 	recipeSession(t, dir, nil)
-	t.Setenv(systemBusEnv, dbustest.StartAt(t, filepath.Join(dir, "system-bus")).Address)
+	t.Setenv(dbusx.SystemBusEnv, dbustest.StartAt(t, filepath.Join(dir, "system-bus")).Address)
 	wantOnly(t, verdictOf(t), "a system bus answers")
 }
 
 func TestASessionARecipeNamedWithNoTestHomeOwnsOnlyItsDirectory(t *testing.T) {
 	dir := t.TempDir()
 	recipeSession(t, dir, nil)
-	t.Setenv(isolatedEnv, "")
+	t.Setenv(isolation.Env, "")
 	errs := verdictOf(t)
-	if len(errs) != 2 || !strings.Contains(errs[0], sessionBusEnv) || !strings.Contains(errs[1], systemBusEnv) {
+	if len(errs) != 2 || !strings.Contains(errs[0], dbusx.SessionBusEnv) || !strings.Contains(errs[1], dbusx.SystemBusEnv) {
 		t.Errorf("without a test home the guard said %q, want the buses Main pinned there refused", errs)
 	}
 }

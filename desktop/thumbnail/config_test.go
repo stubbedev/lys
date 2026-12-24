@@ -10,7 +10,7 @@ import (
 
 func cacheEnv(cache string) xdg.Env {
 	return func(name string) string {
-		if name == "XDG_CACHE_HOME" {
+		if name == xdg.CacheHomeEnv {
 			return cache
 		}
 		return ""

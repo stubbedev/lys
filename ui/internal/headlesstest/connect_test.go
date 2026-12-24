@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -13,9 +15,9 @@ import (
 // XDG_RUNTIME_DIR names (#369).
 func TestHeadlessConnectsToAnAbsoluteDisplay(t *testing.T) {
 	requireEnv(t)
-	sock := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), os.Getenv("WAYLAND_DISPLAY"))
-	t.Setenv("WAYLAND_DISPLAY", sock)
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	sock := filepath.Join(os.Getenv(xdg.RuntimeDirEnv), os.Getenv(wldisplay.Env))
+	t.Setenv(wldisplay.Env, sock)
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	sess, err := app.Connect()
 	if err != nil {
 		t.Fatalf("connect with WAYLAND_DISPLAY=%s: %v", sock, err)

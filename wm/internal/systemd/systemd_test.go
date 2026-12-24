@@ -13,7 +13,11 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xcursor"
+	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 )
 
@@ -133,7 +137,7 @@ func systemd(t *testing.T, address, fail string, prior map[string]string) *fakeM
 	return m
 }
 
-var env = Environment{Set: [][2]string{{"WAYLAND_DISPLAY", "wayland-1"}, {"XDG_CURRENT_DESKTOP", wmipc.Program}, {"LYS_WM_SOCKET", "/run/user/1000/lys-wm/wayland-1.sock"}}}
+var env = Environment{Set: [][2]string{{wldisplay.Env, "wayland-1"}, {xdg.CurrentDesktopEnv, wmipc.Program}, {wmipc.SocketEnv, "/run/user/1000/lys-wm/wayland-1.sock"}}}
 
 func TestSessionLifecycle(t *testing.T) {
 	address := dbustest.Start(t).Address
@@ -147,7 +151,7 @@ func TestSessionLifecycle(t *testing.T) {
 		"UnsetAndSetEnvironment  | WAYLAND_DISPLAY=wayland-1 XDG_CURRENT_DESKTOP=lys-wm LYS_WM_SOCKET=/run/user/1000/lys-wm/wayland-1.sock",
 		"StartUnit lys-wm-session.target replace",
 	}
-	if !slices.Equal(calls, wantCalls) || got["XDG_CURRENT_DESKTOP"] != wmipc.Program {
+	if !slices.Equal(calls, wantCalls) || got[xdg.CurrentDesktopEnv] != wmipc.Program {
 		t.Fatalf("calls %q, env %v", calls, got)
 	}
 	if err := s.Close(); err != nil {
@@ -180,13 +184,13 @@ func TestAFailedStartLeavesNoEnvironment(t *testing.T) {
 
 func TestCloseRestoresWhatTheManagerHadBefore(t *testing.T) {
 	address := dbustest.Start(t).Address
-	prior := map[string]string{"KEEP": "1", "PATH": "/usr/bin", "XCURSOR_SIZE": "32"}
+	prior := map[string]string{"KEEP": "1", "PATH": "/usr/bin", xcursor.SizeEnv: "32"}
 	m := systemd(t, address, "", maps.Clone(prior))
-	s, err := Start(address, Environment{Set: [][2]string{{"PATH", "/nix/bin:/usr/bin"}, {"XCURSOR_SIZE", "24"}, {"WAYLAND_DISPLAY", "wayland-1"}}})
+	s, err := Start(address, Environment{Set: [][2]string{{"PATH", "/nix/bin:/usr/bin"}, {xcursor.SizeEnv, "24"}, {wldisplay.Env, "wayland-1"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	during := map[string]string{"KEEP": "1", "PATH": "/nix/bin:/usr/bin", "XCURSOR_SIZE": "24", "WAYLAND_DISPLAY": "wayland-1"}
+	during := map[string]string{"KEEP": "1", "PATH": "/nix/bin:/usr/bin", xcursor.SizeEnv: "24", wldisplay.Env: "wayland-1"}
 	if _, got := m.state(); !maps.Equal(got, during) {
 		t.Fatalf("while running: env %v, want %v", got, during)
 	}
@@ -200,13 +204,13 @@ func TestCloseRestoresWhatTheManagerHadBefore(t *testing.T) {
 
 func TestUnsetNamesLeaveTheManagerWhileRunningAndComeBackOnClose(t *testing.T) {
 	address := dbustest.Start(t).Address
-	prior := map[string]string{"KEEP": "1", "DISPLAY": ":7"}
+	prior := map[string]string{"KEEP": "1", xdisplay.Env: ":7"}
 	m := systemd(t, address, "", maps.Clone(prior))
-	s, err := Start(address, Environment{Set: [][2]string{{"WAYLAND_DISPLAY", "wayland-1"}}, Unset: []string{"DISPLAY", "XAUTHORITY"}})
+	s, err := Start(address, Environment{Set: [][2]string{{wldisplay.Env, "wayland-1"}}, Unset: []string{xdisplay.Env, "XAUTHORITY"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	during := map[string]string{"KEEP": "1", "WAYLAND_DISPLAY": "wayland-1"}
+	during := map[string]string{"KEEP": "1", wldisplay.Env: "wayland-1"}
 	if _, got := m.state(); !maps.Equal(got, during) {
 		t.Fatalf("while running: env %v, want %v without the inherited DISPLAY", got, during)
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/i18n"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -31,7 +32,7 @@ func write(t *testing.T, dir, rel, body string) string {
 
 func setLocale(t *testing.T, env map[string]string) {
 	t.Helper()
-	for _, k := range []string{"LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"} {
+	for _, k := range []string{"LANGUAGE", posixlocale.AllEnv, posixlocale.Messages, posixlocale.LangEnv} {
 		t.Setenv(k, env[k])
 	}
 }
@@ -50,10 +51,10 @@ func localizedName(t *testing.T, env map[string]string, body string) string {
 }
 
 func TestKeyFileStringsListsAndLocales(t *testing.T) {
-	if v := localizedName(t, map[string]string{"LANG": "de_DE.UTF-8"}, "Name[de]=Dateien\n"); v != "Dateien" {
+	if v := localizedName(t, map[string]string{posixlocale.LangEnv: "de_DE.UTF-8"}, "Name[de]=Dateien\n"); v != "Dateien" {
 		t.Errorf("localized name = %q", v)
 	}
-	if v := localizedName(t, map[string]string{"LANG": "fr_FR"}, "Name[de]=Dateien\n"); v != "Files" {
+	if v := localizedName(t, map[string]string{posixlocale.LangEnv: "fr_FR"}, "Name[de]=Dateien\n"); v != "Files" {
 		t.Errorf("fallback name = %q", v)
 	}
 	kf, err := ParseKeyFile([]byte("# c\n[Desktop Entry]\nComment=a\\sb\\nc\nKeywords=one;two\\;half;three;\nNoDisplay=true\n"), nil)
@@ -81,7 +82,7 @@ func TestMalformedKeyFilesAreRefused(t *testing.T) {
 
 func TestLanguagesWiden(t *testing.T) {
 	localesOf := func(lang string) []string {
-		return i18n.LocalesOf(i18n.Languages(func(k string) string { return map[string]string{"LANG": lang}[k] }))
+		return i18n.LocalesOf(i18n.Languages(func(k string) string { return map[string]string{posixlocale.LangEnv: lang}[k] }))
 	}
 	if got := localesOf("sr_RS.UTF-8@latin"); !reflect.DeepEqual(got, []string{"sr_RS@latin", "sr_RS", "sr@latin", "sr"}) {
 		t.Errorf("got %q", got)
@@ -95,13 +96,13 @@ func TestLanguagesWiden(t *testing.T) {
 
 func TestEntryNamesFollowLANGUAGEBeforeLANG(t *testing.T) {
 	const names = "Name[de]=Dateien\nName[en_US]=Files (US)\nName[nl]=Bestanden\n"
-	if v := localizedName(t, map[string]string{"LANGUAGE": "de:en", "LANG": "en_US.UTF-8"}, names); v != "Dateien" {
+	if v := localizedName(t, map[string]string{"LANGUAGE": "de:en", posixlocale.LangEnv: "en_US.UTF-8"}, names); v != "Dateien" {
 		t.Errorf("LANGUAGE=de:en, LANG=en_US: name = %q, want the German one", v)
 	}
-	if v := localizedName(t, map[string]string{"LANGUAGE": "ja:nl_BE", "LANG": "en_US.UTF-8"}, names); v != "Bestanden" {
+	if v := localizedName(t, map[string]string{"LANGUAGE": "ja:nl_BE", posixlocale.LangEnv: "en_US.UTF-8"}, names); v != "Bestanden" {
 		t.Errorf("LANGUAGE=ja:nl_BE, LANG=en_US: name = %q, want the Dutch one", v)
 	}
-	if v := localizedName(t, map[string]string{"LANGUAGE": "ja", "LANG": "en_US.UTF-8"}, names); v != "Files (US)" {
+	if v := localizedName(t, map[string]string{"LANGUAGE": "ja", posixlocale.LangEnv: "en_US.UTF-8"}, names); v != "Files (US)" {
 		t.Errorf("LANGUAGE=ja, LANG=en_US: name = %q, want LANG's after the untranslated ja", v)
 	}
 }
@@ -112,10 +113,10 @@ func TestEntryNamesWithoutLANGUAGEFollowTheFirstSetCategory(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		{map[string]string{"LC_ALL": "nl_NL.UTF-8", "LC_MESSAGES": "de_DE.UTF-8", "LANG": "en_US.UTF-8"}, "Bestanden"},
-		{map[string]string{"LC_MESSAGES": "de_DE.UTF-8", "LANG": "en_US.UTF-8"}, "Dateien"},
-		{map[string]string{"LANG": "en_US.UTF-8"}, "Files (US)"},
-		{map[string]string{"LC_ALL": "C", "LANG": "de_DE.UTF-8"}, "Files"},
+		{map[string]string{posixlocale.AllEnv: "nl_NL.UTF-8", posixlocale.Messages: "de_DE.UTF-8", posixlocale.LangEnv: "en_US.UTF-8"}, "Bestanden"},
+		{map[string]string{posixlocale.Messages: "de_DE.UTF-8", posixlocale.LangEnv: "en_US.UTF-8"}, "Dateien"},
+		{map[string]string{posixlocale.LangEnv: "en_US.UTF-8"}, "Files (US)"},
+		{map[string]string{posixlocale.AllEnv: "C", posixlocale.LangEnv: "de_DE.UTF-8"}, "Files"},
 		{map[string]string{}, "Files"},
 	} {
 		if v := localizedName(t, c.env, names); v != c.want {
@@ -749,7 +750,7 @@ func TestLocalizedChoosesAmongLocalesNamedOutright(t *testing.T) {
 // the environment asks for, and given German, German, under an English
 // environment.
 func TestAKeyFileReadsTheLocalesItIsGiven(t *testing.T) {
-	setLocale(t, map[string]string{"LANGUAGE": "de", "LANG": "de_DE.UTF-8"})
+	setLocale(t, map[string]string{"LANGUAGE": "de", posixlocale.LangEnv: "de_DE.UTF-8"})
 	body := []byte("[Desktop Entry]\nName=Files\nName[de]=Dateien\n")
 	kf, err := ParseKeyFile(body, nil)
 	if err != nil {
@@ -758,7 +759,7 @@ func TestAKeyFileReadsTheLocalesItIsGiven(t *testing.T) {
 	if v, _ := kf.LocaleString(DesktopGroup, "Name"); v != "Files" {
 		t.Errorf("read for no locales the name is %q, want Files", v)
 	}
-	setLocale(t, map[string]string{"LANG": "en_US.UTF-8"})
+	setLocale(t, map[string]string{posixlocale.LangEnv: "en_US.UTF-8"})
 	kf, err = ParseKeyFile(body, []string{"de"})
 	if err != nil {
 		t.Fatal(err)

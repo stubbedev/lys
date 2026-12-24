@@ -24,8 +24,10 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
+	"github.com/stubbedev/lys/lib/sshagent"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/urischeme"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/secretstest"
 	"github.com/stubbedev/lys/shell/service/mtp"
@@ -44,8 +46,8 @@ func newComputer(t *testing.T) computer {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
-	t.Setenv("SSH_AUTH_SOCK", "")
+	t.Setenv(xdg.DataHomeEnv, filepath.Join(home, "data"))
+	t.Setenv(sshagent.SocketEnv, "")
 	dbustest.Session(t)
 	connections := dial.New()
 	t.Cleanup(func() { _ = connections.Close() })

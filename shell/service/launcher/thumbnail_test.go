@@ -60,7 +60,7 @@ func sizeOf(t *testing.T, path string) image.Point {
 // reused, and once it changes it is made anew.
 func TestGenerateDecodesAPictureAndCaches(t *testing.T) {
 	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv(xdg.CacheHomeEnv, cache)
 	file := writeTemp(t, "pic.png", pngOf(t, 40, 30))
 	types := testTypes(t)
 	thumbs := NewThumbnailer(thumbnail.New(thumbnail.Defaults(xdg.OS, types)), types)
@@ -100,7 +100,7 @@ func TestGenerateDecodesAPictureAndCaches(t *testing.T) {
 // A document's thumbnail is lys-docthumb's page; without lys-docthumb
 // it has none, and the row keeps its icon.
 func TestGenerateRunsTheDocumentHelper(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	doc := writeTemp(t, "paper.pdf", []byte("%PDF-1.4\x00\x01"))
 	types := testTypes(t)
 	files := helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Page), types)
@@ -111,7 +111,7 @@ func TestGenerateRunsTheDocumentHelper(t *testing.T) {
 	if got := sizeOf(t, out); got.Y != thumbnail.NormalPx {
 		t.Errorf("the PDF's thumbnail is %v, want the helper's page fitted to %d", got, thumbnail.NormalPx)
 	}
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	if _, ok := NewThumbnailer(thumbnail.New(thumbnail.Defaults(xdg.OS, types)), types).Generate(ctx, doc); ok {
 		t.Error("a PDF got a thumbnail without lys-docthumb")
 	}
@@ -121,7 +121,7 @@ func TestGenerateRunsTheDocumentHelper(t *testing.T) {
 // unchanged the helper is not run for it again.
 func TestAFailedThumbnailIsNotRetried(t *testing.T) {
 	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv(xdg.CacheHomeEnv, cache)
 	doc := writeTemp(t, "paper.pdf", []byte("%PDF-1.4\x00\x01"))
 	types := testTypes(t)
 	failing := helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Fail), types)

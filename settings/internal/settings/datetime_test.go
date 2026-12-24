@@ -21,8 +21,10 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/glibclocale/glibclocaletest"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -252,10 +254,10 @@ func TestEachDateControlIsOneInteractiveCallAndARefusalRevertsIt(t *testing.T) {
 
 func TestWithoutLocaleDataTheRegionPageSaysWhy(t *testing.T) {
 	bus := dbustest.Start(t)
-	lc := &fakeSys{props: map[string]any{"Locale": []string{"LANG=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
+	lc := &fakeSys{props: map[string]any{"Locale": []string{posixlocale.LangEnv + "=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
 	serveFake(t, bus, localeName, localePath, lc, fakeLocaled{lc})
 	none := filepath.Join(t.TempDir(), "none")
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	k, l := systemKit(t, bus)
 	k.host.locales = glibclocale.NewSource(filepath.Join(none, "locale-archive"), none)
 	footer := regionFooter(k).(*closingBox)
@@ -274,9 +276,9 @@ func TestWithoutLocaleDataTheRegionPageSaysWhy(t *testing.T) {
 // the formats' dropdowns and the system section read the one listing.
 func TestTheRegionPageListsTheInstalledLocalesOnce(t *testing.T) {
 	bus := dbustest.Start(t)
-	lc := &fakeSys{props: map[string]any{"Locale": []string{"LANG=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
+	lc := &fakeSys{props: map[string]any{"Locale": []string{posixlocale.LangEnv + "=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
 	serveFake(t, bus, localeName, localePath, lc, fakeLocaled{lc})
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	k, _ := systemKit(t, bus)
 	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
 	k.host.root = t.TempDir()
@@ -293,7 +295,7 @@ func TestTheRegionPageListsTheInstalledLocalesOnce(t *testing.T) {
 // the returned run, so a test releases the page before it lands.
 func heldRegionPage(t *testing.T) (*settingsPage, func()) {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	k := testKit(t, "")
 	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
 	k.host.root = t.TempDir()
@@ -332,10 +334,10 @@ func TestTheRegionPageAppendsItsFormatsWhenTheyLandWhileItIsOpen(t *testing.T) {
 
 func TestTheFormatsWriteLocaleConfAndChangeThePreview(t *testing.T) {
 	bus := dbustest.Start(t)
-	lc := &fakeSys{props: map[string]any{"Locale": []string{"LANG=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
+	lc := &fakeSys{props: map[string]any{"Locale": []string{posixlocale.LangEnv + "=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
 	serveFake(t, bus, localeName, localePath, lc, fakeLocaled{lc})
 	config := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv(xdg.ConfigHomeEnv, config)
 	put(t, filepath.Join(config, "locale.conf"), "# mine\nLC_NUMERIC=en_US.UTF-8\n")
 	h := host{root: t.TempDir(), files: osFiles{}}
 	put(t, h.path("usr/share/kbd/keymaps/i386/qwerty/dk.map.gz"), "")
@@ -358,7 +360,7 @@ func TestTheFormatsWriteLocaleConfAndChangeThePreview(t *testing.T) {
 	if !strings.Contains(first, "$1,234.50") {
 		t.Fatalf("the preview %q is not the language's money", first)
 	}
-	dropdownNamed(t, footer, "LC_MONETARY").SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
+	dropdownNamed(t, footer, posixlocale.Monetary).SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
 	if got := fileText(t, filepath.Join(config, "locale.conf")); got != "# mine\nLC_NUMERIC=en_US.UTF-8\nLC_MONETARY=en_GB.utf8\n" {
 		t.Fatalf("locale.conf %q", got)
 	}
@@ -378,15 +380,15 @@ func TestTheFormatsWriteLocaleConfAndChangeThePreview(t *testing.T) {
 	if got := unitsLine(); got != us {
 		t.Fatalf("the units read %q, want the language's %q", got, us)
 	}
-	dropdownNamed(t, footer, "LC_PAPER").SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
-	dropdownNamed(t, footer, "LC_MEASUREMENT").SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
+	dropdownNamed(t, footer, posixlocale.Paper).SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
+	dropdownNamed(t, footer, posixlocale.Measurement).SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
 	metric := tr.Get("settings-region-preview-units", i18n.Str("measurement", tr.Get("settings-region-measurement-metric")), i18n.Str("paper", "A4"))
 	if got := unitsLine(); got != metric {
 		t.Fatalf("the units did not follow LC_PAPER and LC_MEASUREMENT: %q, want %q", got, metric)
 	}
-	dropdownNamed(t, footer, "LC_PAPER").SetSelected(0)
-	dropdownNamed(t, footer, "LC_MEASUREMENT").SetSelected(0)
-	dropdownNamed(t, footer, "LC_NUMERIC").SetSelected(0)
+	dropdownNamed(t, footer, posixlocale.Paper).SetSelected(0)
+	dropdownNamed(t, footer, posixlocale.Measurement).SetSelected(0)
+	dropdownNamed(t, footer, posixlocale.Numeric).SetSelected(0)
 	if got := fileText(t, filepath.Join(config, "locale.conf")); got != "# mine\nLC_MONETARY=en_GB.utf8\n" {
 		t.Fatalf("locale.conf %q after the same-as-language choice", got)
 	}
@@ -402,14 +404,14 @@ func TestTheFormatsWriteLocaleConfAndChangeThePreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(config, 0o700) })
-	dropdownNamed(t, footer, "LC_PAPER").SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
+	dropdownNamed(t, footer, posixlocale.Paper).SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
 	if st := notSaved(); st == nil || st.kind != stateError || !strings.Contains(st.detail.Text(), config) || st.detail.Visible() {
 		t.Fatalf("a locale.conf that cannot be written says %v", st)
 	}
 	if err := os.Chmod(config, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	dropdownNamed(t, footer, "LC_PAPER").SetSelected(0)
+	dropdownNamed(t, footer, posixlocale.Paper).SetSelected(0)
 	if st := notSaved(); st != nil {
 		t.Fatalf("a written format still says %q", st.Text())
 	}
@@ -434,7 +436,7 @@ func TestTheFormatsWriteLocaleConfAndChangeThePreview(t *testing.T) {
 
 func TestCopyMyLayoutSendsLysWMsKeyboardInOneCall(t *testing.T) {
 	bus := dbustest.Start(t)
-	lc := &fakeSys{props: map[string]any{"Locale": []string{"LANG=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
+	lc := &fakeSys{props: map[string]any{"Locale": []string{posixlocale.LangEnv + "=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
 	serveFake(t, bus, localeName, localePath, lc, fakeLocaled{lc})
 	k, w, _, _ := wmKit(t, "input:\n  keyboard:\n    layout: us,dk\n    variant: \",nodeadkeys\"\n    options: caps:escape\n    model: pc105\n")
 	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
@@ -472,14 +474,14 @@ func TestAPageWithoutTheServiceSaysSoAndOffersNothing(t *testing.T) {
 
 func TestTheLocaleConfPathIsAbsoluteOrAnError(t *testing.T) {
 	for want, env := range map[string]map[string]string{
-		"/cfg/locale.conf":             {"XDG_CONFIG_HOME": "/cfg", "HOME": "/home/me"},
-		"/home/me/.config/locale.conf": {"XDG_CONFIG_HOME": "cfg", "HOME": "/home/me"},
+		"/cfg/locale.conf":             {xdg.ConfigHomeEnv: "/cfg", "HOME": "/home/me"},
+		"/home/me/.config/locale.conf": {xdg.ConfigHomeEnv: "cfg", "HOME": "/home/me"},
 	} {
 		if got, err := fakeHost(t, env).localeConf(); err != nil || got.path != want {
 			t.Errorf("%v: %q, %v, want %q", env, got.path, err, want)
 		}
 	}
-	for _, env := range []map[string]string{{}, {"XDG_CONFIG_HOME": "cfg", "HOME": "me"}} {
+	for _, env := range []map[string]string{{}, {xdg.ConfigHomeEnv: "cfg", "HOME": "me"}} {
 		if got, err := fakeHost(t, env).localeConf(); !errors.Is(err, errNoConfigHome) || !strings.Contains(err.Error(), localeConfName) {
 			t.Errorf("%v: %q, %v, want an error naming %s and both variables", env, got.path, err, localeConfName)
 		}
@@ -491,7 +493,7 @@ func TestWithoutAHomeTheFormatsSayWhyAndTouchNoRelativeLocaleConf(t *testing.T) 
 	t.Chdir(cwd)
 	k := testKit(t, "")
 	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
-	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv(xdg.ConfigHomeEnv, "")
 	t.Setenv("HOME", "")
 	footer := regionFooter(k).(*closingBox)
 	t.Cleanup(footer.close)
@@ -510,7 +512,7 @@ func TestWithoutAHomeTheFormatsSayWhyAndTouchNoRelativeLocaleConf(t *testing.T) 
 
 func TestTheSystemBusDialReachesTheBusAndNamesItselfOnceWhenItCannot(t *testing.T) {
 	bus := dbustest.Start(t)
-	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", bus.Address)
+	t.Setenv(dbusx.SystemBusEnv, bus.Address)
 	conn, err := dialSystemBus()
 	if err != nil {
 		t.Fatal(err)
@@ -521,7 +523,7 @@ func TestTheSystemBusDialReachesTheBusAndNamesItselfOnceWhenItCannot(t *testing.
 	if err := conn.Close(); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path="+filepath.Join(t.TempDir(), "none"))
+	t.Setenv(dbusx.SystemBusEnv, "unix:path="+filepath.Join(t.TempDir(), "none"))
 	k := testKit(t, "")
 	k.systemBus = dialSystemBus
 	footer := dateTimeLead(k).(*closingBox)
@@ -575,7 +577,7 @@ func TestThe24HourSwitchIsDisabledForAClockFormatWithoutAnHour(t *testing.T) {
 
 func clockCardAt(t *testing.T, config, timeLocale string) *clockCard {
 	t.Helper()
-	t.Setenv("LC_ALL", timeLocale)
+	t.Setenv(posixlocale.AllEnv, timeLocale)
 	k := testKit(t, config)
 	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
 	k.clock = fakeclock.At(time.Date(2026, time.November, 19, 14, 5, 0, 0, time.UTC))
@@ -644,7 +646,7 @@ func TestTheClockCardShowsTheZoneAndWhetherTheTimeIsSynchronized(t *testing.T) {
 // says so, the locale's error only in the closed detail.
 func TestTheClockCardSaysADateItCannotFormatInTheAppsWords(t *testing.T) {
 	dirs := glibclocaletest.Dirs(t)
-	lcTime := filepath.Join(dirs, "en_US.utf8", "LC_TIME")
+	lcTime := filepath.Join(dirs, "en_US.utf8", posixlocale.Time)
 	raw, err := os.ReadFile(lcTime)
 	if err != nil {
 		t.Fatal(err)
@@ -656,7 +658,7 @@ func TestTheClockCardSaysADateItCannotFormatInTheAppsWords(t *testing.T) {
 	if err := os.WriteFile(lcTime, broken, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("LC_ALL", "en_US.utf8")
+	t.Setenv(posixlocale.AllEnv, "en_US.utf8")
 	k := testKit(t, "")
 	k.host.locales = glibclocale.NewSource("", dirs)
 	k.clock = fakeclock.At(time.Date(2026, time.November, 19, 14, 5, 0, 0, time.UTC))
@@ -766,7 +768,7 @@ func TestAPaperSizeIsNamedOrMeasured(t *testing.T) {
 
 func TestALocaleWithoutPaperDataIsAnError(t *testing.T) {
 	dir := glibclocaletest.Dirs(t)
-	if err := os.Remove(filepath.Join(dir, "de_DE.utf8", "LC_PAPER")); err != nil {
+	if err := os.Remove(filepath.Join(dir, "de_DE.utf8", posixlocale.Paper)); err != nil {
 		t.Fatal(err)
 	}
 	src := glibclocale.NewSource("", dir)
@@ -797,18 +799,18 @@ func TestThe24HourSampleReadsTheTimeEveryFormatPreviewReads(t *testing.T) {
 // choice row's does.
 func TestTheFormatsDropdownsAreAsWideAsTheirValues(t *testing.T) {
 	bus := dbustest.Start(t)
-	lc := &fakeSys{props: map[string]any{"Locale": []string{"LANG=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
+	lc := &fakeSys{props: map[string]any{"Locale": []string{posixlocale.LangEnv + "=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
 	serveFake(t, bus, localeName, localePath, lc, fakeLocaled{lc})
 	config := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", config)
-	put(t, filepath.Join(config, "locale.conf"), "LC_NUMERIC=en_US.UTF-8\n")
+	t.Setenv(xdg.ConfigHomeEnv, config)
+	put(t, filepath.Join(config, "locale.conf"), posixlocale.Numeric+"=en_US.UTF-8\n")
 	k, l := systemKit(t, bus)
 	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
 	k.host.root = t.TempDir()
 	footer := regionFooter(k).(*closingBox)
 	t.Cleanup(footer.close)
 	untilFormats(t, l, footer)
-	same, numeric := dropdownNamed(t, footer, "LC_TIME").Bounds(), dropdownNamed(t, footer, "LC_NUMERIC").Bounds()
+	same, numeric := dropdownNamed(t, footer, posixlocale.Time).Bounds(), dropdownNamed(t, footer, posixlocale.Numeric).Bounds()
 	if same.W == numeric.W {
 		t.Errorf("the dropdown reading the language and the one reading a locale are both %dpx wide", same.W)
 	}
@@ -836,9 +838,9 @@ func TestTheRegionLanguageIsTheClosedChoice(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bus := dbustest.Start(t)
-			lc := &fakeSys{props: map[string]any{"Locale": []string{"LANG=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
+			lc := &fakeSys{props: map[string]any{"Locale": []string{posixlocale.LangEnv + "=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
 			serveFake(t, bus, localeName, localePath, lc, fakeLocaled{lc})
-			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 			k, l := systemKit(t, bus)
 			k.host.locales = tc.source(t)
 			k.host.root = t.TempDir()

@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/internal/atspi/proto"
 )
 
@@ -66,7 +67,7 @@ func Start(t *testing.T) *Core {
 	// socket activation and so dies on this private bus. The switch
 	// lives in memory, never in the desktop's own settings.
 	launcher := exec.Command(filepath.Join(libexec, "at-spi-bus-launcher"), "--launch-immediately")
-	launcher.Env = append(os.Environ(), "XDG_RUNTIME_DIR="+runtime, "ATSPI_DBUS_IMPLEMENTATION=dbus-daemon", "GSETTINGS_BACKEND=memory", "GSETTINGS_SCHEMA_DIR="+schemas)
+	launcher.Env = append(os.Environ(), xdg.RuntimeDirEnv+"="+runtime, "ATSPI_DBUS_IMPLEMENTATION=dbus-daemon", "GSETTINGS_BACKEND=memory", "GSETTINGS_SCHEMA_DIR="+schemas)
 	// The accessibility bus's dbus-daemon outlives a killed launcher:
 	// the launcher leads a process group, and the whole group goes.
 	launcher.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -84,7 +85,7 @@ func Start(t *testing.T) *Core {
 	// manager the accessibility bus would activate the desktop
 	// session's unit instead of one on this private bus.
 	registryd := exec.Command(filepath.Join(libexec, "at-spi2-registryd"))
-	registryd.Env = append(os.Environ(), "XDG_RUNTIME_DIR="+runtime, "DBUS_SESSION_BUS_ADDRESS="+bus.Address)
+	registryd.Env = append(os.Environ(), xdg.RuntimeDirEnv+"="+runtime, dbusx.SessionBusEnv+"="+bus.Address)
 	if err := registryd.Start(); err != nil {
 		t.Fatalf("atspitest: start at-spi2-registryd: %v", err)
 	}

@@ -19,10 +19,12 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -108,9 +110,9 @@ func TestAutostartNamesFollowTheHostsLocales(t *testing.T) {
 	d, _ := autostartFixture(t)
 	put(t, filepath.Join(d.user, "files.desktop"), "[Desktop Entry]\nType=Application\nName=Files\nName[de]=Dateien\nExec=true\n")
 	t.Setenv("LANGUAGE", "")
-	t.Setenv("LC_ALL", "en_US.UTF-8")
+	t.Setenv(posixlocale.AllEnv, "en_US.UTF-8")
 	for lang, want := range map[string]string{"de_DE.UTF-8": "Dateien", "C.UTF-8": "Files"} {
-		h := fakeHost(t, map[string]string{"LANG": lang})
+		h := fakeHost(t, map[string]string{posixlocale.LangEnv: lang})
 		entries, err := autostart{files: h.files, dirs: d, locales: h.entryLocales()}.read(nil)
 		if err != nil {
 			t.Fatal(err)
@@ -371,8 +373,8 @@ func TestALongLoginItemNameStaysInsideThePage(t *testing.T) {
 		t.Run("scale "+scale, func(t *testing.T) {
 			d, root := autostartFixture(t)
 			put(t, filepath.Join(d.user, "long.desktop"), "[Desktop Entry]\nType=Application\nName="+strings.Repeat("x", 400)+"\nExec=true\n")
-			t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))
-			t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
+			t.Setenv(xdg.ConfigHomeEnv, filepath.Dir(d.user))
+			t.Setenv(xdg.ConfigDirsEnv, filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
 			k := testKit(t, "styling:\n  scale: "+scale+"\n")
 			k.userManager = fixedUserManager(&staticManager{})
 			win := laidOutPageOf(k, loginItemsID, windowWidth)
@@ -398,8 +400,8 @@ func TestALongLoginItemNameStaysInsideThePage(t *testing.T) {
 
 func TestTabReachesEveryLoginItemSwitch(t *testing.T) {
 	d, root := autostartFixture(t)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))
-	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
+	t.Setenv(xdg.ConfigHomeEnv, filepath.Dir(d.user))
+	t.Setenv(xdg.ConfigDirsEnv, filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
 	manager := &staticManager{units_: []userUnit{
 		{name: "syncthing.service", active: "active", fileState: "enabled", path: "/home/me/.config/systemd/user/syncthing.service"},
 		{name: "lys-shell.service", active: "active", fileState: "enabled", path: "/nix/store/x/lys-shell.service"},
@@ -442,10 +444,10 @@ func TestTabReachesEveryLoginItemSwitch(t *testing.T) {
 
 func TestTheAddAppPickerOffersShownAppsAndAddsThePickedOne(t *testing.T) {
 	d, root := autostartFixture(t)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))
-	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
-	t.Setenv("XDG_DATA_HOME", root)
-	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "none"))
+	t.Setenv(xdg.ConfigHomeEnv, filepath.Dir(d.user))
+	t.Setenv(xdg.ConfigDirsEnv, filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
+	t.Setenv(xdg.DataHomeEnv, root)
+	t.Setenv(xdg.DataDirsEnv, filepath.Join(root, "none"))
 	put(t, filepath.Join(root, "applications", "org.example.Notes.desktop"), "[Desktop Entry]\nType=Application\nName=Notes\nExec=true\nIcon=notes\n")
 	put(t, filepath.Join(root, "applications", "secret.desktop"), "[Desktop Entry]\nType=Application\nName=Secret\nExec=true\nNoDisplay=true\n")
 	k := testKit(t, "")
@@ -478,9 +480,9 @@ func TestTheAutostartDirectoriesAreAbsoluteOrAnError(t *testing.T) {
 		user   string
 		system []string
 	}{
-		{"the config home and dirs", map[string]string{"XDG_CONFIG_HOME": "/cfg", "HOME": "/home/me", "XDG_CONFIG_DIRS": "/a:relative::/b"}, "/cfg/autostart", []string{"/a/autostart", "/b/autostart"}},
+		{"the config home and dirs", map[string]string{xdg.ConfigHomeEnv: "/cfg", "HOME": "/home/me", xdg.ConfigDirsEnv: "/a:relative::/b"}, "/cfg/autostart", []string{"/a/autostart", "/b/autostart"}},
 		{"the home alone", map[string]string{"HOME": "/home/me"}, "/home/me/.config/autostart", []string{"/etc/xdg/autostart"}},
-		{"a relative config home", map[string]string{"XDG_CONFIG_HOME": "cfg", "HOME": "/home/me", "XDG_CONFIG_DIRS": "relative"}, "/home/me/.config/autostart", []string{"/etc/xdg/autostart"}},
+		{"a relative config home", map[string]string{xdg.ConfigHomeEnv: "cfg", "HOME": "/home/me", xdg.ConfigDirsEnv: "relative"}, "/home/me/.config/autostart", []string{"/etc/xdg/autostart"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d, err := fakeHost(t, c.env).autostartDirs()
@@ -493,8 +495,8 @@ func TestTheAutostartDirectoriesAreAbsoluteOrAnError(t *testing.T) {
 		})
 	}
 	for name, env := range map[string]map[string]string{
-		"nothing set":     {"XDG_CONFIG_DIRS": "/etc/xdg"},
-		"a relative home": {"XDG_CONFIG_HOME": "cfg", "HOME": "me"},
+		"nothing set":     {xdg.ConfigDirsEnv: "/etc/xdg"},
+		"a relative home": {xdg.ConfigHomeEnv: "cfg", "HOME": "me"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d, err := fakeHost(t, env).autostartDirs()
@@ -511,7 +513,7 @@ func TestWithoutAHomeTheLoginAppsSayWhyAndReadNoRelativeDirectory(t *testing.T) 
 	t.Chdir(cwd)
 	k := testKit(t, "")
 	k.userManager = fixedUserManager(&staticManager{})
-	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv(xdg.ConfigHomeEnv, "")
 	t.Setenv("HOME", "")
 	footer := loginItemsLead(k)
 	if labels := treetest.Labels(footer); !slices.ContainsFunc(labels, func(text string) bool { return strings.Contains(text, errNoConfigHome.Error()) }) {
@@ -532,8 +534,8 @@ func TestWithoutAHomeTheLoginAppsSayWhyAndReadNoRelativeDirectory(t *testing.T) 
 func heldLoginPage(t *testing.T) (*settingsPage, func()) {
 	t.Helper()
 	d, root := autostartFixture(t)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))
-	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
+	t.Setenv(xdg.ConfigHomeEnv, filepath.Dir(d.user))
+	t.Setenv(xdg.ConfigDirsEnv, filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
 	k := testKit(t, "")
 	k.userManager = fixedUserManager(&staticManager{})
 	run := holdAsync(k)
@@ -560,8 +562,8 @@ func TestTheLoginPageListsItsEntriesWhenTheyAreReadWhileItIsOpen(t *testing.T) {
 
 func TestANixUnitShowsALockAndTheCommandsFoldAwayAfterTheApps(t *testing.T) {
 	d, root := autostartFixture(t)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))
-	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
+	t.Setenv(xdg.ConfigHomeEnv, filepath.Dir(d.user))
+	t.Setenv(xdg.ConfigDirsEnv, filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
 	manager := &staticManager{units_: []userUnit{
 		{name: "syncthing.service", active: "active", fileState: "enabled", path: "/home/me/.config/systemd/user/syncthing.service"},
 		{name: "lys-shell.service", active: "active", fileState: "enabled", path: "/nix/store/x/lys-shell.service"},
@@ -598,8 +600,8 @@ func TestANixUnitShowsALockAndTheCommandsFoldAwayAfterTheApps(t *testing.T) {
 
 func TestAServiceThatFailedAtLoginSaysSo(t *testing.T) {
 	d, root := autostartFixture(t)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))
-	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
+	t.Setenv(xdg.ConfigHomeEnv, filepath.Dir(d.user))
+	t.Setenv(xdg.ConfigDirsEnv, filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
 	manager := &staticManager{units_: []userUnit{
 		{name: "syncthing.service", description: "Syncthing", active: "failed", fileState: "enabled", path: "/home/me/.config/systemd/user/syncthing.service"},
 		{name: "mpd.service", description: "Music Player Daemon", active: "active", fileState: "enabled", path: "/home/me/.config/systemd/user/mpd.service"},
@@ -650,8 +652,8 @@ func TestAUnitsStateIsOneOfFourStatuses(t *testing.T) {
 func servicesPage(t *testing.T, units []userUnit) (widget.Widget, *widget.SearchEntry) {
 	t.Helper()
 	d, root := autostartFixture(t)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))
-	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
+	t.Setenv(xdg.ConfigHomeEnv, filepath.Dir(d.user))
+	t.Setenv(xdg.ConfigDirsEnv, filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
 	k := testKit(t, "")
 	k.userManager = fixedUserManager(&staticManager{units_: units})
 	content := loginItemsLead(k)
@@ -710,10 +712,10 @@ func TestWithoutServicesThereIsNothingToFilter(t *testing.T) {
 // nothing and says why.
 func TestRemovingALoginItemAsksBeforeDeletingItsFile(t *testing.T) {
 	d, root := autostartFixture(t)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))
-	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
-	t.Setenv("XDG_DATA_HOME", root)
-	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "none"))
+	t.Setenv(xdg.ConfigHomeEnv, filepath.Dir(d.user))
+	t.Setenv(xdg.ConfigDirsEnv, filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
+	t.Setenv(xdg.DataHomeEnv, root)
+	t.Setenv(xdg.DataDirsEnv, filepath.Join(root, "none"))
 	file := filepath.Join(d.user, "syncthing.desktop")
 	k := testKit(t, "")
 	k.userManager = fixedUserManager(&staticManager{})
@@ -753,8 +755,8 @@ func TestRemovingALoginItemAsksBeforeDeletingItsFile(t *testing.T) {
 // does: its empty line, then its end leading with Add app.
 func TestAnEmptyLoginAppsListEndsAsEveryListDoes(t *testing.T) {
 	empty := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", empty)
-	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(empty, "none"))
+	t.Setenv(xdg.ConfigHomeEnv, empty)
+	t.Setenv(xdg.ConfigDirsEnv, filepath.Join(empty, "none"))
 	win := laidOutPage(t, "", loginItemsID, windowWidth)
 	l := treetest.First[*loginItems](t, win.page)
 	if shown(l.appsState) {

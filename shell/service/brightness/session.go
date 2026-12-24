@@ -17,7 +17,7 @@ func SessionRoot() string {
 	if root := os.Getenv(SessionRootEnv); filepath.IsAbs(root) {
 		return filepath.Clean(root)
 	}
-	if runtime := os.Getenv("XDG_RUNTIME_DIR"); filepath.IsAbs(runtime) {
+	if runtime := os.Getenv(xdg.RuntimeDirEnv); filepath.IsAbs(runtime) {
 		if clean := filepath.Clean(runtime); clean != xdg.LoginRuntimeDir(os.Getuid()) {
 			return clean
 		}

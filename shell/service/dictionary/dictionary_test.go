@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // testChunk is the dictzip chunk length of the fixtures: small, so a
@@ -517,7 +518,7 @@ func TestFindListsEachInstalledDictionary(t *testing.T) {
 
 func TestSearchDirsFollowTheDataDirectories(t *testing.T) {
 	env := func(vars map[string]string) func(string) string { return func(k string) string { return vars[k] } }
-	got := SearchDirs(env(map[string]string{"XDG_DATA_HOME": "/home/u/.local/share", "XDG_DATA_DIRS": "/nix/share:relative:/usr/share:/nix/share"}), "/home/u")
+	got := SearchDirs(env(map[string]string{xdg.DataHomeEnv: "/home/u/.local/share", xdg.DataDirsEnv: "/nix/share:relative:/usr/share:/nix/share"}), "/home/u")
 	want := []string{
 		"/home/u/.local/share/dictd", "/home/u/.local/share/stardict/dic",
 		"/nix/share/dictd", "/nix/share/stardict/dic",

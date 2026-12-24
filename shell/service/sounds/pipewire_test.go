@@ -13,9 +13,11 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/sounds/soundpolicy"
+	"github.com/stubbedev/lys/lib/pipewire/remote"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/notifications"
 )
@@ -89,7 +91,7 @@ func startPipeWirePulse(t *testing.T) string {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(bin, "-c", conf)
-	cmd.Env = append(os.Environ(), "XDG_RUNTIME_DIR="+dir, "PIPEWIRE_RUNTIME_DIR="+dir, "PIPEWIRE_REMOTE=pipewire-0")
+	cmd.Env = append(os.Environ(), xdg.RuntimeDirEnv+"="+dir, remote.RuntimeDirEnv+"="+dir, remote.Env+"="+remote.Default)
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

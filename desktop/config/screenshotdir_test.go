@@ -1,6 +1,10 @@
 package config
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/xdg"
+)
 
 func TestTheScreenshotDirectoryIsTheConfiguredOneThenThePicturesFolder(t *testing.T) {
 	for _, c := range []struct {
@@ -8,8 +12,8 @@ func TestTheScreenshotDirectoryIsTheConfiguredOneThenThePicturesFolder(t *testin
 		env        map[string]string
 		want       string
 	}{
-		{"/custom", map[string]string{"XDG_PICTURES_DIR": "/pics", "HOME": "/home/u"}, "/custom"},
-		{"", map[string]string{"XDG_PICTURES_DIR": "/pics", "HOME": "/home/u"}, "/pics"},
+		{"/custom", map[string]string{xdg.PicturesDirEnv: "/pics", "HOME": "/home/u"}, "/custom"},
+		{"", map[string]string{xdg.PicturesDirEnv: "/pics", "HOME": "/home/u"}, "/pics"},
 		{"", map[string]string{"HOME": "/home/u"}, "/home/u/Pictures"},
 		{"", nil, "."},
 	} {

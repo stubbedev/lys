@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/shell/colorpicker"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 )
@@ -423,7 +424,7 @@ func TestHostPickColor(t *testing.T) {
 // leaves the user's directory, clipboard and notifications alone.
 func TestHostCapturePrivate(t *testing.T) {
 	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv(xdg.CacheHomeEnv, cache)
 	h, notified, copies := testHost(t, &fakeRegion{sel: regionoverlay.Selection{Output: "DP-1", Width: 5, Height: 5}, ok: true})
 	first, err := h.CapturePrivate(portaldialogs.Caller{Handle: "/r/1"}, config.ScreenshotRegion, "", capture.CursorHidden)
 	if err != nil {
@@ -456,7 +457,7 @@ func TestHostCapturePrivate(t *testing.T) {
 // for it: the frames are taken with it then, never for the user's own
 // capture or a color pick.
 func TestHostCapturesThePointerOnlyWhenAsked(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	h, _, _ := testHost(t, &fakeRegion{sel: regionoverlay.Selection{Output: "DP-1", Width: 5, Height: 5}, ok: true})
 	frozen := h.frozen
 	var asked []capture.CursorMode

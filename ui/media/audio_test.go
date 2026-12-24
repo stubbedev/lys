@@ -44,7 +44,7 @@ func openTestPulseAs(t *testing.T, pcm io.Reader, format AudioFormat) pulseHarne
 		Volume:     native.CVolume{native.VolumeNorm, native.VolumeNorm}, Card: native.InvalidIndex,
 	})
 	srv.SetDefaults("speakers", "")
-	t.Setenv("PULSE_SERVER", srv.Addr())
+	t.Setenv(native.ServerEnv, srv.Addr())
 	out, err := openPulse(pcm, format, "clip")
 	if err != nil {
 		t.Fatal(err)
@@ -145,7 +145,7 @@ func TestPlayedSubtractsTheBufferedLatency(t *testing.T) {
 }
 
 func TestNoAudioServerIsAnError(t *testing.T) {
-	t.Setenv("PULSE_SERVER", "unix:"+filepath.Join(t.TempDir(), "absent"))
+	t.Setenv(native.ServerEnv, "unix:"+filepath.Join(t.TempDir(), "absent"))
 	if _, err := openPulse(strings.NewReader(""), stereo, "test"); err == nil || !strings.Contains(err.Error(), "PulseAudio") {
 		t.Errorf("without a server: %v", err)
 	}

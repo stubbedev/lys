@@ -37,7 +37,7 @@ func findXKBData(t *testing.T) string {
 func usKeymap(t *testing.T) *Session {
 	t.Helper()
 	root := findXKBData(t)
-	ctx := xkb.NewContext(mapEnv(map[string]string{"XKB_CONFIG_ROOT": root}), xkb.OSFiles{})
+	ctx := xkb.NewContext(mapEnv(map[string]string{xkb.ConfigRootEnv: root}), xkb.OSFiles{})
 	km, err := ctx.NewKeymapFromNames(xkb.Names{Layout: "us"})
 	if err != nil {
 		t.Skip("us keymap unavailable:", err)
@@ -293,7 +293,7 @@ func TestLocksFollowTheCompositor(t *testing.T) {
 }
 
 func TestKeyboardLayoutFollowsTheKeymapAndTheGroup(t *testing.T) {
-	t.Setenv("XKB_CONFIG_ROOT", findXKBData(t))
+	t.Setenv(xkb.ConfigRootEnv, findXKBData(t))
 	km, err := xkb.NewContext(os.Getenv, xkb.OSFiles{}).NewKeymapFromNames(xkb.Names{Layout: "us,de"})
 	if err != nil {
 		t.Fatalf("compile us,de: %v", err)

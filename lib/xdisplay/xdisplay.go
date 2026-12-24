@@ -9,6 +9,9 @@ import (
 	"strings"
 )
 
+// Env names the display a client connects to.
+const Env = "DISPLAY"
+
 const (
 	// SocketDirName is the directory of the servers' sockets, in the one
 	// that holds their lock files.

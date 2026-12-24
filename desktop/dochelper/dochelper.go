@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/tzdb"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
 
@@ -140,11 +141,9 @@ type Memory struct {
 // a third of it, as Memory's Limit does.
 func LimitMemory(limit int64) error { return Memory{Hard: limit, Soft: limit / softShare}.Limit() }
 
-// procStatus is the calling process's status, whose VmData line is the
-// data it maps as RLIMIT_DATA counts it.
-const procStatus = "/proc/self/status"
-
 var (
+	// vmDataField begins the line of the data a process maps, as RLIMIT_DATA
+	// counts it.
 	vmDataField = []byte("VmData:")
 	kibUnit     = []byte(" kB")
 )
@@ -159,18 +158,18 @@ func mappedData(status []byte) (uint64, error) {
 		}
 		kib, ok := bytes.CutSuffix(bytes.TrimSpace(rest), kibUnit)
 		if !ok {
-			return 0, fmt.Errorf("%s: %s says %q, not a size in kB", Program, procStatus, bytes.TrimSpace(line))
+			return 0, fmt.Errorf("%s: %s says %q, not a size in kB", Program, kernfs.SelfStatus, bytes.TrimSpace(line))
 		}
 		n, err := strconv.ParseUint(string(bytes.TrimSpace(kib)), 10, 64)
 		if err != nil {
-			return 0, fmt.Errorf("%s: %s says %q: %w", Program, procStatus, bytes.TrimSpace(line), err)
+			return 0, fmt.Errorf("%s: %s says %q: %w", Program, kernfs.SelfStatus, bytes.TrimSpace(line), err)
 		}
 		if n > math.MaxUint64>>10 {
-			return 0, fmt.Errorf("%s: %s says %d kB, past what 64 bits of bytes hold", Program, procStatus, n)
+			return 0, fmt.Errorf("%s: %s says %d kB, past what 64 bits of bytes hold", Program, kernfs.SelfStatus, n)
 		}
 		return n << 10, nil
 	}
-	return 0, fmt.Errorf("%s: %s has no %s line", Program, procStatus, vmDataField)
+	return 0, fmt.Errorf("%s: %s has no %s line", Program, kernfs.SelfStatus, vmDataField)
 }
 
 func (m Memory) validate() error {

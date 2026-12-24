@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -79,7 +80,7 @@ func TestKeybindModeModuleRequiresHyprlandOrLysWM(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
 	ctx.Hyprland = nil
-	advertise(t, "SWAYSOCK")
+	advertise(t, compositor.SwaySocketEnv)
 	if _, err := createOnHeadlessLoop(config.ModuleKeybindMode, ctx); err == nil {
 		t.Fatal("under sway: want an error, got a module")
 	}

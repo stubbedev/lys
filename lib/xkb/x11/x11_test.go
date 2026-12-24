@@ -167,9 +167,9 @@ func TestKeymapsFromAnXServerMatchLibxkbcommonX11(t *testing.T) {
 	if err != nil {
 		t.Fatalf("setxkbmap is not on PATH: the dev shell provides it: %v", err)
 	}
-	root := os.Getenv("XKB_CONFIG_ROOT")
+	root := os.Getenv(xkb.ConfigRootEnv)
 	getenv := func(name string) string {
-		if name == "XKB_CONFIG_ROOT" {
+		if name == xkb.ConfigRootEnv {
 			return os.Getenv(name)
 		}
 		return ""

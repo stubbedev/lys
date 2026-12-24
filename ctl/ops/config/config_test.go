@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/schema"
 )
 
@@ -34,7 +35,7 @@ func TestLinksTheConfigAndTheSchema(t *testing.T) {
 
 func home(t *testing.T, configFile string) string {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	dir, err := config.Dir(os.Getenv)
 	if err != nil {
 		t.Fatal(err)

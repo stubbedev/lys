@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 
 	"golang.org/x/sys/unix"
 
@@ -26,21 +25,6 @@ type Display struct {
 	next    wire.ObjectID
 	served  wire.ObjectID
 	display *wayland.WlDisplay
-}
-
-func SocketPath(getenv func(string) string) (string, error) {
-	name := getenv("WAYLAND_DISPLAY")
-	if name == "" {
-		name = "wayland-0"
-	}
-	if filepath.IsAbs(name) {
-		return name, nil
-	}
-	dir := getenv("XDG_RUNTIME_DIR")
-	if dir == "" {
-		return "", fmt.Errorf("wlclient: WAYLAND_DISPLAY %q is relative and XDG_RUNTIME_DIR is not set", name)
-	}
-	return filepath.Join(dir, name), nil
 }
 
 func Connect(path string) (*Display, error) {

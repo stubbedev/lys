@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func writeCookie(t *testing.T, path string, b byte) {
@@ -27,10 +29,10 @@ func TestTheCookieComesFromTheXDGConfigHomeThenHome(t *testing.T) {
 		env  map[string]string
 		want byte
 	}{
-		"config home":                  {map[string]string{"HOME": home, "XDG_CONFIG_HOME": filepath.Join(dir, "xdg")}, 3},
+		"config home":                  {map[string]string{"HOME": home, xdg.ConfigHomeEnv: filepath.Join(dir, "xdg")}, 3},
 		"home's .config":               {map[string]string{"HOME": home}, 1},
-		"a relative config home":       {map[string]string{"HOME": home, "XDG_CONFIG_HOME": "xdg"}, 1},
-		"the legacy file":              {map[string]string{"HOME": home, "XDG_CONFIG_HOME": filepath.Join(dir, "none")}, 2},
+		"a relative config home":       {map[string]string{"HOME": home, xdg.ConfigHomeEnv: "xdg"}, 1},
+		"the legacy file":              {map[string]string{"HOME": home, xdg.ConfigHomeEnv: filepath.Join(dir, "none")}, 2},
 		"no home and no config home":   {map[string]string{}, 0},
 		"PULSE_COOKIE before the rest": {map[string]string{"HOME": home, "PULSE_COOKIE": filepath.Join(home, ".pulse-cookie")}, 2},
 	} {

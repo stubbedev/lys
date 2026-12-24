@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/sshagent"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
@@ -225,7 +226,7 @@ func newChooserNetwork(conn *dbus.Conn, home string) chooserNetwork {
 	}
 	n := chooserNetwork{
 		mounts:  vfs.NewMounts(),
-		network: filebrowser.NewSystemNetwork(home, os.Getenv("SSH_AUTH_SOCK"), client.NewKeychain(conn), servers),
+		network: filebrowser.NewSystemNetwork(home, os.Getenv(sshagent.SocketEnv), client.NewKeychain(conn), servers),
 	}
 	if dir, ok := xdg.OS.CacheDir(identity.Name); ok {
 		cache, err := localcopy.NewCache(filepath.Join(dir, "network-copies"), chooserCopiesMax)

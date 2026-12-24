@@ -102,14 +102,14 @@ func TestDefaultPathIsAbsoluteOrAnError(t *testing.T) {
 		return func(name string) string { return vars[name] }
 	}
 	for want, vars := range map[string]map[string]string{
-		"/data/recently-used.xbel":                 {"XDG_DATA_HOME": "/data", "HOME": "/home/me"},
-		"/home/me/.local/share/recently-used.xbel": {"XDG_DATA_HOME": "data", "HOME": "/home/me"},
+		"/data/recently-used.xbel":                 {xdg.DataHomeEnv: "/data", "HOME": "/home/me"},
+		"/home/me/.local/share/recently-used.xbel": {xdg.DataHomeEnv: "data", "HOME": "/home/me"},
 	} {
 		if got, err := DefaultPath(env(vars)); err != nil || got != want {
 			t.Errorf("%v: %q, %v, want %q", vars, got, err, want)
 		}
 	}
-	for _, vars := range []map[string]string{nil, {"XDG_DATA_HOME": "data", "HOME": "me"}} {
+	for _, vars := range []map[string]string{nil, {xdg.DataHomeEnv: "data", "HOME": "me"}} {
 		if got, err := DefaultPath(env(vars)); !errors.Is(err, ErrNoDataHome) || got != "" {
 			t.Errorf("%v: %q, %v, want ErrNoDataHome", vars, got, err)
 		}

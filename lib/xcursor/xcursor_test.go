@@ -193,19 +193,19 @@ func TestSearchPath(t *testing.T) {
 		t.Fatalf("XCURSOR_PATH gives %v", got)
 	}
 	want := []string{"/h/.local/share/icons", "/h/.icons", "/d/icons", xdg.Pixmaps}
-	if got := SearchPath(env(map[string]string{"HOME": "/h", "XDG_DATA_DIRS": "/d"})); !slices.Equal(got, want) {
+	if got := SearchPath(env(map[string]string{"HOME": "/h", xdg.DataDirsEnv: "/d"})); !slices.Equal(got, want) {
 		t.Fatalf("defaults give %v, want %v", got, want)
 	}
 	want = []string{"/x/icons", "/h/.icons", "/d/icons", "/e/icons", xdg.Pixmaps}
-	if got := SearchPath(env(map[string]string{"HOME": "/h", "XDG_DATA_HOME": "/x", "XDG_DATA_DIRS": "/d:relative::/e"})); !slices.Equal(got, want) {
+	if got := SearchPath(env(map[string]string{"HOME": "/h", xdg.DataHomeEnv: "/x", xdg.DataDirsEnv: "/d:relative::/e"})); !slices.Equal(got, want) {
 		t.Fatalf("a relative data dir gives %v, want %v", got, want)
 	}
 	want = []string{"/h/.local/share/icons", "/h/.icons", "/usr/local/share/icons", "/usr/share/icons", xdg.Pixmaps}
-	if got := SearchPath(env(map[string]string{"HOME": "/h", "XDG_DATA_HOME": "relative"})); !slices.Equal(got, want) {
+	if got := SearchPath(env(map[string]string{"HOME": "/h", xdg.DataHomeEnv: "relative"})); !slices.Equal(got, want) {
 		t.Fatalf("a relative data home gives %v, want %v", got, want)
 	}
 	want = []string{"/x/icons", "/d/icons", xdg.Pixmaps}
-	if got := SearchPath(env(map[string]string{"XDG_DATA_HOME": "/x", "XDG_DATA_DIRS": "/d"})); !slices.Equal(got, want) {
+	if got := SearchPath(env(map[string]string{xdg.DataHomeEnv: "/x", xdg.DataDirsEnv: "/d"})); !slices.Equal(got, want) {
 		t.Fatalf("no home gives %v, want %v", got, want)
 	}
 }

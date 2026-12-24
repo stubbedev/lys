@@ -7,13 +7,14 @@ import (
 
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/glibclocale/glibclocaletest"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
 func manualTimeAt(t *testing.T, config, timeLocale string, now time.Time) *manualTime {
 	t.Helper()
-	t.Setenv("LC_ALL", timeLocale)
+	t.Setenv(posixlocale.AllEnv, timeLocale)
 	k := testKit(t, config)
 	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
 	return newManualTime(k, now)

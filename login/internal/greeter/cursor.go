@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/login/cursorrecord"
 	"github.com/stubbedev/lys/login/internal/accounts"
 	"github.com/stubbedev/lys/ui/gtksettings"
@@ -90,9 +91,9 @@ func detectLastCursor(init Init) cursorrecord.Cursor {
 // ApplyCursor exports the resolved cursor for lys-ui's theme loader.
 func ApplyCursor(c cursorrecord.Cursor) {
 	if c.Theme != "" {
-		_ = os.Setenv("XCURSOR_THEME", c.Theme)
+		_ = os.Setenv(xcursor.ThemeEnv, c.Theme)
 	}
-	_ = os.Setenv("XCURSOR_SIZE", strconv.FormatUint(uint64(c.Size), 10))
+	_ = os.Setenv(xcursor.SizeEnv, strconv.FormatUint(uint64(c.Size), 10))
 }
 
 const environmentDDir = ".config/environment.d"
@@ -136,14 +137,14 @@ func parseEnvironmentD(text string) (cursorrecord.Cursor, error) {
 		if !ok || key == "" || strings.ContainsAny(key, " \t") {
 			return cursorrecord.Cursor{}, fmt.Errorf("line %d: %q is no KEY=VALUE assignment", i+1, line)
 		}
-		if key != "XCURSOR_THEME" && key != "XCURSOR_SIZE" {
+		if key != xcursor.ThemeEnv && key != xcursor.SizeEnv {
 			continue
 		}
 		value = unquote(strings.TrimSpace(value))
 		if strings.Contains(value, "$") {
 			return cursorrecord.Cursor{}, fmt.Errorf("line %d: %s=%s references a variable", i+1, key, value)
 		}
-		if key == "XCURSOR_THEME" {
+		if key == xcursor.ThemeEnv {
 			c.Theme = value
 			continue
 		}

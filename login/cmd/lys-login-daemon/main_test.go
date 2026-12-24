@@ -9,11 +9,12 @@ import (
 
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const testMainEnv = "LYS_LOGIN_DAEMON_TEST_MAIN"
 
-var realHome, realCacheHome = os.Getenv("HOME"), os.Getenv("XDG_CACHE_HOME")
+var realHome, realCacheHome = os.Getenv("HOME"), os.Getenv(xdg.CacheHomeEnv)
 
 // TestMain lets the test binary be lys-login-daemon: the tests re-exec it
 // with testMainEnv set, against a scratch home either way.
@@ -32,7 +33,7 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 
 func TestTheDaemonLinksNoScreen(t *testing.T) {
 	const lys = "github.com/stubbedev/lys/"
-	deps := testbuild.Dependencies(t, ".", "HOME="+realHome, "XDG_CACHE_HOME="+realCacheHome)
+	deps := testbuild.Dependencies(t, ".", "HOME="+realHome, xdg.CacheHomeEnv+"="+realCacheHome)
 	for _, dep := range deps {
 		if slices.ContainsFunc([]string{"ui", "lib/gpu", "desktop/imagedecode", "desktop/styling", "desktop/i18n", "login/internal/greeter", "login/internal/lock"}, func(screen string) bool {
 			return dep == lys+screen || strings.HasPrefix(dep, lys+screen+"/")

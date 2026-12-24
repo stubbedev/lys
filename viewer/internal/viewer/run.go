@@ -38,7 +38,7 @@ func Run(paths []string) error {
 	ins, primary, err := app.ClaimInstance(app.InstanceConfig{
 		AppID:  AppID,
 		OnOpen: func(paths []string, _ string) { reopen(paths) },
-	}, app.Invocation{Open: paths, Token: os.Getenv("XDG_ACTIVATION_TOKEN")})
+	}, app.Invocation{Open: paths, Token: os.Getenv(xdg.ActivationTokenEnv)})
 	switch {
 	case err != nil:
 		log.Printf("viewer: single instance: %v", err)

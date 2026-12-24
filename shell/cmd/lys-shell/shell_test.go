@@ -15,12 +15,13 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 )
 
 func TestStartingTheShellRefreshesASchemaFromAnotherVersion(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv(xdg.ConfigHomeEnv, home)
 	dir, err := config.Dir(os.Getenv)
 	if err != nil {
 		t.Fatal(err)

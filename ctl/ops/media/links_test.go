@@ -16,7 +16,6 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/buildinfo",
 		"lib/mpris2",
 		"lib/shellbus",
-		"lib/xdg",
 		"shell/service/lyrics",
 	)
 }

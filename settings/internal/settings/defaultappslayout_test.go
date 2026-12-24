@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -48,8 +49,8 @@ func TestACategoryTileTitlesItsStatus(t *testing.T) {
 // With no file type to list, the File Types card ended in a separator
 // along its bottom edge: a separator shows only between two rows.
 func TestTheFileTypesCardEndsInNoSeparator(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	t.Setenv("XDG_DATA_DIRS", t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, t.TempDir())
+	t.Setenv(xdg.DataDirsEnv, t.TempDir())
 	w := laidOutPage(t, "", defaultAppsID, 1000)
 	d := treetest.First[*defaultApps](t, w.page)
 	for _, sep := range treetest.All[*widget.Separator](d.types) {

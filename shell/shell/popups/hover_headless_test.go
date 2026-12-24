@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/vinput"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/notifications"
@@ -32,7 +33,7 @@ func openHeadlessStack(t *testing.T, position config.ScreenPosition) *headlessSt
 	t.Helper()
 	a := apptest.Run(t)
 	svc := notifytest.NewService(t)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	cfg := config.Defaults()
 	cfg.Notification.PopupPosition = position
 	sheet := apptheme.New(cfg).Sheet

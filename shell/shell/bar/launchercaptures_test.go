@@ -14,13 +14,14 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/ui/transfer"
 )
 
 func TestCapturesAreReadFromTheScreenshotAndRecordingDirectories(t *testing.T) {
 	cfg := config.Defaults()
-	env := map[string]string{"HOME": "/home/u", "XDG_PICTURES_DIR": "/home/u/Bilder"}
+	env := map[string]string{"HOME": "/home/u", xdg.PicturesDirEnv: "/home/u/Bilder"}
 	dirs := captureDirs(cfg, func(name string) string { return env[name] })
 	if len(dirs) != 2 || dirs[0].Path != "/home/u/Bilder" || dirs[0].Kind != search.CaptureScreenshot || dirs[1].Path != "/home/u/Videos" || dirs[1].Kind != search.CaptureRecording {
 		t.Fatalf("dirs %+v", dirs)

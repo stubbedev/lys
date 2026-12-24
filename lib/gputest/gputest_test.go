@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/gpu/vkenv"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -26,7 +27,7 @@ func TestParseModeRefusesAnUnknownDevice(t *testing.T) {
 func TestGPUAmongTakesOnlyADeviceOffTheCPU(t *testing.T) {
 	llvmpipe := device{name: "llvmpipe (LLVM 21.1.8, 256 bits)", cpu: true}
 	nvidia := device{name: "NVIDIA GeForce RTX 3060 Ti"}
-	pins := []string{"VK_DRIVER_FILES=/mesa/lvp_icd.x86_64.json"}
+	pins := []string{vkenv.DriverFiles + "=/mesa/lvp_icd.x86_64.json"}
 	tests := []struct {
 		name    string
 		devices []device
@@ -60,12 +61,12 @@ func TestHostModeFailsWhenTheLoaderIsPinnedToLavapipe(t *testing.T) {
 		t.Skip("LYS_TEST_LAVAPIPE is unset (the dev shell sets it)")
 	}
 	t.Setenv("LYS_TEST_GPU", "host")
-	t.Setenv("VK_DRIVER_FILES", icd)
+	t.Setenv(vkenv.DriverFiles, icd)
 	required, err := SetupTest(t)
 	if !required || err == nil {
 		t.Fatalf("host mode pinned to %s: required %v, %v, want a failure", icd, required, err)
 	}
-	for _, want := range []string{"only devices on the CPU: llvmpipe", "VK_DRIVER_FILES=" + icd, "run host mode without"} {
+	for _, want := range []string{"only devices on the CPU: llvmpipe", vkenv.DriverFiles + "=" + icd, "run host mode without"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("host mode pinned to lavapipe: %v, want it to say %q", err, want)
 		}

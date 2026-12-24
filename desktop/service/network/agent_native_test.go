@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 	"github.com/stubbedev/lys/desktop/service/network/openconnect/openconnecttest"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // The agent's withdrawal and budget contracts against the real
@@ -20,7 +21,7 @@ func serveNative(t *testing.T, budget time.Duration) (*agentFixture, *openconnec
 	t.Helper()
 	state := t.TempDir()
 	signer := openconnect.New(func(name string) string {
-		if name == "XDG_STATE_HOME" {
+		if name == xdg.StateHomeEnv {
 			return state
 		}
 		return ""

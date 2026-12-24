@@ -5,8 +5,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/service/outputs"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 

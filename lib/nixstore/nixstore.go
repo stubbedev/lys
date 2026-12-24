@@ -4,9 +4,8 @@ package nixstore
 
 import "strings"
 
-// under begins every path in the store, of every Nix that is not told of
-// another store.
-const under = "/nix/store/"
+// Dir is the store of every Nix that is not told of another.
+const Dir = "/nix/store"
 
 // Holds reports whether path is in the store.
-func Holds(path string) bool { return strings.HasPrefix(path, under) }
+func Holds(path string) bool { return strings.HasPrefix(path, Dir+"/") }

@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/sockdir"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -244,14 +245,14 @@ func (b *Bus) Conn(t testing.TB, opts ...dbus.ConnOption) *dbus.Conn {
 // test, for code that dials the session bus itself.
 func (b *Bus) UseAsSessionBus(t testing.TB) {
 	t.Helper()
-	t.Setenv("DBUS_SESSION_BUS_ADDRESS", b.Address)
+	t.Setenv(dbusx.SessionBusEnv, b.Address)
 }
 
 // UseAsSystemBus points DBUS_SYSTEM_BUS_ADDRESS at the bus for the
 // test, for code that dials the system bus itself.
 func (b *Bus) UseAsSystemBus(t testing.TB) {
 	t.Helper()
-	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", b.Address)
+	t.Setenv(dbusx.SystemBusEnv, b.Address)
 }
 
 // Session starts a private bus and makes it the test's session bus,

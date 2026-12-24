@@ -17,7 +17,10 @@ import (
 
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/frametrace"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 )
@@ -41,12 +44,12 @@ func TestOptionsAreCheckedAtTheBoundary(t *testing.T) {
 }
 
 func TestDRMRefusesARunningSession(t *testing.T) {
-	for _, env := range []map[string]string{{"WAYLAND_DISPLAY": "wayland-1"}, {"DISPLAY": ":0"}, {"XDG_SESSION_TYPE": "wayland"}, {"XDG_SESSION_TYPE": "x11"}} {
+	for _, env := range []map[string]string{{wldisplay.Env: "wayland-1"}, {xdisplay.Env: ":0"}, {logind.SessionTypeEnv: "wayland"}, {logind.SessionTypeEnv: "x11"}} {
 		if err := refuseLiveSession(func(name string) string { return env[name] }); err == nil {
 			t.Errorf("%v was not refused", env)
 		}
 	}
-	if err := refuseLiveSession(func(name string) string { return map[string]string{"XDG_SESSION_TYPE": "tty"}[name] }); err != nil {
+	if err := refuseLiveSession(func(name string) string { return map[string]string{logind.SessionTypeEnv: "tty"}[name] }); err != nil {
 		t.Errorf("a text console was refused: %v", err)
 	}
 }
@@ -223,13 +226,13 @@ func TestTheCompositorsMallocHandsLargeBlocksBackOnFree(t *testing.T) {
 		{"empty tunables", []string{"GLIBC_TUNABLES="}, "GLIBC_TUNABLES=glibc.malloc.mmap_threshold=131072"},
 		{"the caller's tunables", []string{"GLIBC_TUNABLES=glibc.malloc.arena_max=2"}, "GLIBC_TUNABLES=glibc.malloc.arena_max=2:glibc.malloc.mmap_threshold=131072"},
 	} {
-		env := childEnv(append(c.environ, "WAYLAND_DISPLAY=wayland-1"), "/run/pace")
+		env := childEnv(append(c.environ, wldisplay.Env+"=wayland-1"), "/run/pace")
 		var tunables []string
 		for _, kv := range env {
 			if strings.HasPrefix(kv, "GLIBC_TUNABLES=") {
 				tunables = append(tunables, kv)
 			}
-			if strings.HasPrefix(kv, "WAYLAND_DISPLAY=") {
+			if strings.HasPrefix(kv, wldisplay.Env+"=") {
 				t.Errorf("%s: the compositor inherits %s", c.name, kv)
 			}
 		}

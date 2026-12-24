@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/service/mango"
@@ -135,7 +136,7 @@ func TestKeyboardLayoutModuleRenders(t *testing.T) {
 // advertises, so each test names the one it fakes.
 func clearCompositorEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{wmipc.SocketEnv, "HYPRLAND_INSTANCE_SIGNATURE", niri.SocketEnv, mango.SocketEnv, "SWAYSOCK"} {
+	for _, name := range []string{wmipc.SocketEnv, compositor.HyprlandSocketEnv, niri.SocketEnv, mango.SocketEnv, compositor.SwaySocketEnv} {
 		t.Setenv(name, "")
 	}
 }
@@ -211,7 +212,7 @@ func fakeSwayInputs(t *testing.T, inputs string, events chan string) {
 		}
 	})
 	clearCompositorEnv(t)
-	t.Setenv("SWAYSOCK", path)
+	t.Setenv(compositor.SwaySocketEnv, path)
 }
 
 func TestKeyboardLayoutFollowsSwayInputEvents(t *testing.T) {

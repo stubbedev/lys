@@ -6,11 +6,14 @@ package vkenv
 // (manifests, by file name glob) an instance loads.
 const DriversSelect = "VK_LOADER_DRIVERS_SELECT"
 
+// DriverFiles is the loader variable that lists the only manifests to load.
+const DriverFiles = "VK_DRIVER_FILES"
+
 // driverChoices are the loader variables that pick the drivers.
 var driverChoices = [...]string{
 	DriversSelect,
 	"VK_LOADER_DRIVERS_DISABLE",
-	"VK_DRIVER_FILES",
+	DriverFiles,
 	"VK_ICD_FILENAMES",
 	"VK_ADD_DRIVER_FILES",
 }

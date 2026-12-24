@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // The art lys draws for its own animated icons is authored in Inkscape
@@ -263,7 +264,7 @@ func (a artFile) export(ctx context.Context, dir, inkscape string) (exported []b
 	defer cancel()
 	args := []string{filepath.Join(dir, a.name+".svg"), "--actions=" + actions, "--export-plain-svg", "--export-filename=" + out}
 	cmd := exec.CommandContext(ctx, inkscape, args...) //nolint:gosec // the inkscape the caller names, on the art sources, argv only
-	cmd.Env = append(os.Environ(), "HOME="+tmp, "XDG_CONFIG_HOME="+tmp, "XDG_CACHE_HOME="+tmp)
+	cmd.Env = append(os.Environ(), "HOME="+tmp, xdg.ConfigHomeEnv+"="+tmp, xdg.CacheHomeEnv+"="+tmp)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err = cmd.Run(); err != nil {

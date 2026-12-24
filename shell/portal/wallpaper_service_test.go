@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
 	"github.com/stubbedev/lys/lib/portalsettings"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 	"github.com/stubbedev/lys/ui/gtksettings"
@@ -20,7 +21,7 @@ import (
 // primary as the dark accent.
 func writeWallpaperPalette(t *testing.T, primary string) {
 	t.Helper()
-	palette := filepath.Join(os.Getenv("XDG_CACHE_HOME"), identity.Name, "wallpaper-colors.json")
+	palette := filepath.Join(os.Getenv(xdg.CacheHomeEnv), identity.Name, "wallpaper-colors.json")
 	data := `{"colors": {` +
 		`"background": {"dark": "#101418", "light": "#f8f9ff"},` +
 		`"on_background": {"dark": "#e0e2e8", "light": "#191c20"},` +

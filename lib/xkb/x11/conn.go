@@ -53,7 +53,7 @@ func (e *Error) Error() string {
 // empty. getenv reads DISPLAY, XAUTHORITY and HOME.
 func Dial(display string, getenv func(string) string) (*Conn, error) {
 	if display == "" {
-		display = getenv("DISPLAY")
+		display = getenv(xdisplay.Env)
 	}
 	number, err := xdisplay.Parse(display)
 	if err != nil {

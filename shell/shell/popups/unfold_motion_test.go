@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
@@ -50,7 +51,7 @@ func newMotionStage(t *testing.T, position config.ScreenPosition) *motionStage {
 	cfg := config.DefaultsNotification()
 	cfg.PopupPosition = position
 	p, svc, fc := newClockedPopups(t, cfg)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	p.sheet = apptheme.New(p.cfg).Sheet
 	s := &motionStage{t: t, p: p, position: position, now: time.Unix(1750000000, 0)}
 	s.clock = anim.NewClock(func() time.Time { return s.now })

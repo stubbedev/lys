@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/internal/daemon"
 )
@@ -18,7 +19,7 @@ func runOnPrivateBus(t *testing.T, ready func() error) (stop context.CancelFunc,
 
 func runFixtureOn(t *testing.T, f *fixture, bus *dbustest.Bus, ready func() error) (stop context.CancelFunc, done <-chan error) {
 	t.Helper()
-	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", bus.Address)
+	t.Setenv(dbusx.SystemBusEnv, bus.Address)
 	ctx, cancel := context.WithCancel(context.Background())
 	ended, finished := make(chan error, 1), make(chan struct{})
 	go func() {

@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/login/internal/sessions"
 )
 
@@ -22,15 +24,15 @@ func TestAutologinPicksTheNamedTheLastOrTheFirstSession(t *testing.T) {
 		{"", "", []string{"niri-session"}},
 		{"", "gone", []string{"niri-session"}},
 	} {
-		a, err := autologinFlags{user: "alice", session: tc.session}.target(offered, tc.last, []string{"LANG=C"})
+		a, err := autologinFlags{user: "alice", session: tc.session}.target(offered, tc.last, []string{posixlocale.LangEnv + "=C"})
 		if err != nil {
 			t.Fatalf("%+v: %v", tc, err)
 		}
-		if a.User != "alice" || !slices.Equal(a.Session.Cmd, tc.want) || !slices.Contains(a.Session.Env, "LANG=C") {
+		if a.User != "alice" || !slices.Equal(a.Session.Cmd, tc.want) || !slices.Contains(a.Session.Env, posixlocale.LangEnv+"=C") {
 			t.Errorf("%+v: %+v", tc, a)
 		}
 	}
-	if a, _ := (autologinFlags{user: "alice", session: "plasma-x11"}).target(offered, "", nil); !slices.Contains(a.Session.Env, "XDG_SESSION_TYPE=x11") {
+	if a, _ := (autologinFlags{user: "alice", session: "plasma-x11"}).target(offered, "", nil); !slices.Contains(a.Session.Env, logind.SessionTypeEnv+"=x11") {
 		t.Errorf("an X11 session starts as %v", a.Session.Env)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/portalrequest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/vault"
 )
 
@@ -109,7 +110,7 @@ func (h *portalVault) snapshot() (created []vault.NewLogin, calls int) {
 // lys-secrets' vault in the state given, and portal-folder "Apps".
 func vaultRig(t *testing.T, state vault.State, yes bool) (*rig, *portalVault, *fakeDialogs) {
 	t.Helper()
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, t.TempDir())
 	r := newRig(t, nil)
 	withKeyring(t, r)
 	dialogs := serveDialogs(t, r, yes)

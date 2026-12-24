@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/handover"
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -208,7 +209,7 @@ func TestSocketLockAndCleanup(t *testing.T) {
 	if err != nil || len(left) != 0 {
 		t.Fatalf("Close left %v behind (%v)", left, err)
 	}
-	if _, err := New(l, Options{Now: time.Now, Report: func(error) {}}); err == nil || !strings.Contains(err.Error(), "XDG_RUNTIME_DIR") {
+	if _, err := New(l, Options{Now: time.Now, Report: func(error) {}}); err == nil || !strings.Contains(err.Error(), xdg.RuntimeDirEnv) {
 		t.Fatalf("New without a runtime dir = %v", err)
 	}
 	if _, err := New(l, Options{Now: time.Now, RuntimeDir: dir}); err == nil || !strings.Contains(err.Error(), "Report is required") {

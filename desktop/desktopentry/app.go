@@ -392,7 +392,7 @@ func (kf *KeyFile) ShownIn(desktops []string) bool {
 // CurrentDesktops splits env's $XDG_CURRENT_DESKTOP.
 func CurrentDesktops(env xdg.Env) []string {
 	var out []string
-	for d := range strings.SplitSeq(env("XDG_CURRENT_DESKTOP"), ":") {
+	for d := range strings.SplitSeq(env(xdg.CurrentDesktopEnv), ":") {
 		if d != "" {
 			out = append(out, d)
 		}
@@ -520,10 +520,6 @@ func (a App) expandExec(execLine string, targets []launchTarget) ([]string, int,
 	}
 	return argv, n, nil
 }
-
-// ActivationTokenEnv carries the XDG activation token into a program that
-// is started.
-const ActivationTokenEnv = "XDG_ACTIVATION_TOKEN"
 
 // LaunchContext is what an app is opened with beside its file: the
 // XDG activation token that lets it raise its window ("" for none), and
@@ -689,7 +685,7 @@ func (a App) run(argv []string, ctx LaunchContext) error {
 	}
 	cmd.Env = append(os.Environ(), "GIO_LAUNCHED_DESKTOP_FILE="+a.Path)
 	if activationToken != "" {
-		cmd.Env = append(cmd.Env, ActivationTokenEnv+"="+activationToken)
+		cmd.Env = append(cmd.Env, xdg.ActivationTokenEnv+"="+activationToken)
 	}
 	return ctx.Spawner.Detached(cmd, a.AppID())
 }

@@ -14,6 +14,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/wm/internal/binds"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/spawn"
@@ -173,7 +175,7 @@ func (c *Compositor) spawn(command string, target launchTarget) error {
 }
 
 func launchEnv(base []string, display, token string) []string {
-	return slices.Concat(base, []string{"WAYLAND_DISPLAY=" + display, "XDG_ACTIVATION_TOKEN=" + token, "DESKTOP_STARTUP_ID=" + token})
+	return slices.Concat(base, []string{wldisplay.Env + "=" + display, xdg.ActivationTokenEnv + "=" + token, "DESKTOP_STARTUP_ID=" + token})
 }
 
 func (c *Compositor) ScopeCommands(scope func(pid int, command string) error) {

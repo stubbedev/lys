@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -16,7 +17,7 @@ const frostApart = 4
 func newMovingSurface(t *testing.T) (*surface, func(time.Duration)) {
 	t.Helper()
 	p, svc, fake := newClockedPopups(t, config.DefaultsNotification())
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	p.sheet = apptheme.New(p.cfg).Sheet
 	s := &surface{t: t, p: p, svc: svc, clock: fake}
 	host, list := p.newHost()

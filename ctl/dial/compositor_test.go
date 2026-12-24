@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // asked is what `noun do` says when it asks lys-wm for the outputs.
@@ -60,7 +61,7 @@ func TestWhatTheErrorsOfLysWMMean(t *testing.T) {
 
 func TestWithoutOneLysWMThereIsNothingToAsk(t *testing.T) {
 	runtime := sockdir.Dir(t)
-	t.Setenv("XDG_RUNTIME_DIR", runtime)
+	t.Setenv(xdg.RuntimeDirEnv, runtime)
 	t.Setenv(wmipc.SocketEnv, "")
 	if err := asked(t); op.KindOf(err) != op.NotRunning {
 		t.Errorf("no socket: got %v of kind %d, want %d", err, op.KindOf(err), op.NotRunning)

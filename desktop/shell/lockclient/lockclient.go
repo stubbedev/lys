@@ -594,7 +594,7 @@ func shouldRelock(locked bool, err error) bool {
 func claimLockOnStart(env xdg.Env) bool {
 	dir, ok := env.RuntimeDir(identity.Name)
 	if !ok {
-		log.Printf("lock: XDG_RUNTIME_DIR is %q, not an absolute path; lock-on-start locks on every start of the shell", env("XDG_RUNTIME_DIR"))
+		log.Printf("lock: XDG_RUNTIME_DIR is %q, not an absolute path; lock-on-start locks on every start of the shell", env(xdg.RuntimeDirEnv))
 		return true
 	}
 	marker := filepath.Join(dir, "lock-on-start.done")

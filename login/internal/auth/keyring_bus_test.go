@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/testhome"
@@ -50,7 +51,7 @@ func fakeKeyringMain(kind, answer string) error {
 	if err := os.WriteFile(filepath.Join(marks, kind+"-started"), nil, 0o600); err != nil {
 		return err
 	}
-	conn, err := dbus.Connect(os.Getenv("DBUS_STARTER_ADDRESS"))
+	conn, err := dbus.Connect(os.Getenv(dbustest.StarterEnv))
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}
@@ -169,7 +170,7 @@ const activatableBusConfig = `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-
 func startActivatableBus(t *testing.T, services ...fakeService) *activatableBus {
 	t.Helper()
 	b := &activatableBus{runtime: sockdir.Dir(t), marks: t.TempDir()}
-	b.env = sessionEnv(map[string]string{"XDG_RUNTIME_DIR": b.runtime})
+	b.env = sessionEnv(map[string]string{xdg.RuntimeDirEnv: b.runtime})
 	b.startDaemon(t, filepath.Join(b.runtime, "bus"), services...)
 	return b
 }
@@ -200,7 +201,7 @@ func (b *activatableBus) startDaemon(t *testing.T, sock string, services ...fake
 	cmd.Env = []string{
 		"PATH=" + os.Getenv("PATH"),
 		"HOME=" + t.TempDir(),
-		"XDG_RUNTIME_DIR=" + b.runtime,
+		xdg.RuntimeDirEnv + "=" + b.runtime,
 		"FAKE_KEYRING_MARKS=" + b.marks,
 	}
 	cmd.Stderr = os.Stderr
@@ -314,7 +315,7 @@ func TestAwaitActivatesOnTheNamedBus(t *testing.T) {
 	b := &activatableBus{runtime: sockdir.Dir(t), marks: t.TempDir()}
 	elsewhere := filepath.Join(sockdir.Dir(t), "elsewhere")
 	b.startDaemon(t, elsewhere, fakeService{secretbus.BusName, "gnome", "ok"})
-	env := sessionEnv(map[string]string{"XDG_RUNTIME_DIR": b.runtime, "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + elsewhere})
+	env := sessionEnv(map[string]string{xdg.RuntimeDirEnv: b.runtime, dbusx.SessionBusEnv: "unix:path=" + elsewhere})
 	if err := AwaitLoginKeyring(testDeadline(t, 15*time.Second), env, Secret{Password: []byte("pw")}); err != nil {
 		t.Fatalf("AwaitLoginKeyring = %v", err)
 	}
@@ -325,7 +326,7 @@ func TestAwaitActivatesOnTheNamedBus(t *testing.T) {
 
 func TestAwaitWaitsForASessionBusThatStartsLate(t *testing.T) {
 	runtime := sockdir.Dir(t)
-	b := &activatableBus{runtime: runtime, marks: t.TempDir(), env: sessionEnv(map[string]string{"XDG_RUNTIME_DIR": runtime})}
+	b := &activatableBus{runtime: runtime, marks: t.TempDir(), env: sessionEnv(map[string]string{xdg.RuntimeDirEnv: runtime})}
 	errs := make(chan error, 1)
 	go func() {
 		errs <- AwaitLoginKeyring(testDeadline(t, 15*time.Second), b.env, Secret{Password: []byte("pw")})
@@ -385,7 +386,7 @@ func TestAwaitWithoutAnyKeyringSaysSo(t *testing.T) {
 
 func TestAwaitWithoutASessionBusNamesIt(t *testing.T) {
 	runtime := sockdir.Dir(t)
-	err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), sessionEnv(map[string]string{"XDG_RUNTIME_DIR": runtime}), Secret{Password: []byte("pw")})
+	err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), sessionEnv(map[string]string{xdg.RuntimeDirEnv: runtime}), Secret{Password: []byte("pw")})
 	if !errors.Is(err, errNoKeyring) || !strings.Contains(err.Error(), "no session bus at unix:path="+runtime) {
 		t.Errorf("no bus = %v, want the derived address named", err)
 	}
@@ -540,7 +541,7 @@ func TestLockScreenWaitOnlyForWhatActivationStarted(t *testing.T) {
 		}
 	})
 	t.Run("no bus ends at once", func(t *testing.T) {
-		env := sessionEnv(map[string]string{"XDG_RUNTIME_DIR": sockdir.Dir(t)})
+		env := sessionEnv(map[string]string{xdg.RuntimeDirEnv: sockdir.Dir(t)})
 		err := awaitKeyring(testDeadline(t, unlockKeyringWait), env, Secret{Password: []byte("pw")}, waitForActivation)
 		if !errors.Is(err, errNoKeyring) || !strings.Contains(err.Error(), "no session bus") || errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("no bus = %v, want it said before the deadline", err)
@@ -574,15 +575,15 @@ func TestSessionBusAddress(t *testing.T) {
 		vars map[string]string
 		want string
 	}{
-		{map[string]string{"DBUS_SESSION_BUS_ADDRESS": "unix:path=/x", "XDG_RUNTIME_DIR": "/run/user/1"}, "unix:path=/x"},
-		{map[string]string{"XDG_RUNTIME_DIR": "/run/user/1"}, "unix:path=/run/user/1/bus"},
+		{map[string]string{dbusx.SessionBusEnv: "unix:path=/x", xdg.RuntimeDirEnv: "/run/user/1"}, "unix:path=/x"},
+		{map[string]string{xdg.RuntimeDirEnv: "/run/user/1"}, "unix:path=/run/user/1/bus"},
 	}
 	for _, c := range cases {
 		if got, err := sessionBusAddress(sessionEnv(c.vars)); err != nil || got != c.want {
 			t.Errorf("%v: %q, %v; want %q", c.vars, got, err, c.want)
 		}
 	}
-	if got, err := sessionBusAddress(sessionEnv(map[string]string{"XDG_RUNTIME_DIR": "relative"})); err == nil {
+	if got, err := sessionBusAddress(sessionEnv(map[string]string{xdg.RuntimeDirEnv: "relative"})); err == nil {
 		t.Errorf("no absolute runtime dir = %q, want an error", got)
 	}
 }

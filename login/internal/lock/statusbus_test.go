@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/mpris2"
 	"github.com/stubbedev/lys/lib/mpris2/mpristest"
 	"github.com/stubbedev/lys/lib/sockdir"
@@ -196,8 +197,8 @@ func TestStoppingAWatchEndsItsDialOfASilentBus(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
-	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path="+sock)
-	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+sock)
+	t.Setenv(dbusx.SystemBusEnv, "unix:path="+sock)
+	t.Setenv(dbusx.SessionBusEnv, "unix:path="+sock)
 	watches := &busWatches{invoke: func(func()) { t.Error("a silent bus posted to the lock") }}
 	stopFingerprint := watches.fingerprint("ada")(func(fprint.Result) {})
 	stopMedia := newSessionMedia(watches, config.MediaConfig{}).Watch(func(nowPlaying, bool) {})

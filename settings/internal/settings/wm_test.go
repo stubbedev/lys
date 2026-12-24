@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/ui/widget"
@@ -93,7 +94,7 @@ func wmKitWith(t *testing.T, config, runtime string) (*kit, *wmBackend, *fakeWM,
 	t.Helper()
 	k := testKit(t, "")
 	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv(xdg.ConfigHomeEnv, dir)
 	files := wmFiles{filepath.Join(dir, wmipc.Program, "config.yaml"), filepath.Join(dir, wmipc.Program, "runtime.yaml")}
 	if config != "" {
 		writeFile(t, files.config, config)
@@ -257,7 +258,7 @@ func TestARefusedChangeShowsWhyAndTheRowGoesBack(t *testing.T) {
 func TestAHomeManagerConfigTakesChangesAsOverrides(t *testing.T) {
 	k := testKit(t, "")
 	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv(xdg.ConfigHomeEnv, dir)
 	store := filepath.Join(t.TempDir(), "abc-home-manager-files", "config.yaml")
 	if err := os.MkdirAll(filepath.Dir(store), 0o755); err != nil {
 		t.Fatal(err)
@@ -307,7 +308,7 @@ func TestAHomeManagerConfigTakesChangesAsOverrides(t *testing.T) {
 func TestAReadOnlyOverrideFileShowsOnThePage(t *testing.T) {
 	k := testKit(t, "")
 	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv(xdg.ConfigHomeEnv, dir)
 	runtime := filepath.Join(dir, wmipc.Program, "runtime.yaml")
 	writeFile(t, runtime, "tearing: false\n")
 	if err := os.Chmod(runtime, 0o444); err != nil {
@@ -821,7 +822,7 @@ func TestResetAllDropsTheWMOverridesToo(t *testing.T) {
 func TestResetAllReachesTheWMOverridesBeforeAnyWMPageOpened(t *testing.T) {
 	k := testKit(t, "")
 	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
+	t.Setenv(xdg.ConfigHomeEnv, filepath.Join(dir, "config"))
 	fake := &fakeWM{}
 	k.wmConfigured = fake.lysWM()
 	runtime := filepath.Join(dir, "config", wmipc.Program, "runtime.yaml")
@@ -858,7 +859,7 @@ func TestResetAllWithoutLysWMTouchesNoWMFile(t *testing.T) {
 	k := testKit(t, "")
 	k.parts = parts{shell: true}
 	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv(xdg.ConfigHomeEnv, dir)
 	runtime := filepath.Join(dir, wmipc.Program, "runtime.yaml")
 	writeFile(t, runtime, "tearing: true\n")
 	k.resetAll()
@@ -869,7 +870,7 @@ func TestResetAllWithoutLysWMTouchesNoWMFile(t *testing.T) {
 
 func TestASchemaThatCannotBeReadFailsThePageNotTheApp(t *testing.T) {
 	k := testKit(t, "")
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	if _, err := openWM(k, wmconfig.LysWM{Run: func(context.Context, ...string) ([]byte, error) { return nil, errors.New("lys-wm is too old") }}); err == nil || !strings.Contains(err.Error(), "too old") {
 		t.Fatalf("%v", err)
 	}
@@ -959,7 +960,7 @@ func TestAWMPageBuildsItsRowsAndStatus(t *testing.T) {
 func TestAWMPageWhoseSchemaFailsSaysSoAndStillBuilds(t *testing.T) {
 	k := testKit(t, "")
 	t.Setenv("PATH", t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	page := buildPage(k, wmPage("wm-test", symbolic.Monitor))
 	if page.Scroll == nil || len(page.rows) != 0 {
 		t.Fatalf("%+v", page)
@@ -1114,7 +1115,7 @@ func TestEveryWMConfigKeyHasARow(t *testing.T) {
 // too: the title bar's buttons read as their raw close, minimize and
 // maximize while a list's element took its type from the list marker.
 func TestEveryLysWMChoiceOnAPageIsNamed(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	w, err := testKit(t, "").wmBackend()
 	if err != nil {
 		t.Fatal(err)
@@ -1150,7 +1151,7 @@ func TestEveryLysWMChoiceOnAPageIsNamed(t *testing.T) {
 }
 
 func TestTheTitleBarSideIsPickedFromPictures(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	k := testKit(t, "")
 	w, err := k.wmBackend()
 	if err != nil {
@@ -1245,7 +1246,7 @@ func TestTheSplitIsTheStoredFormAndARefusalReturnsToIt(t *testing.T) {
 }
 
 func TestLysWMSpeedsAndRepeatSlideOverTheirUsualRange(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	k := testKit(t, "")
 	w, err := k.wmBackend()
 	if err != nil {
@@ -1273,7 +1274,7 @@ func TestLysWMSpeedsAndRepeatSlideOverTheirUsualRange(t *testing.T) {
 }
 
 func TestHotCornersArePickedOnAScreen(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	k := testKit(t, "")
 	if _, err := k.wmBackend(); err != nil {
 		t.Fatal(err)

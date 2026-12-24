@@ -18,9 +18,12 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const (
@@ -61,7 +64,7 @@ func Start(t *testing.T, env ...string) *os.Process {
 	defer log.Close()
 	cmd := exec.Command("sway", "-d", "-c", config) //nolint:gosec // sway from PATH, for a test
 	cmd.Stdout, cmd.Stderr = log, log
-	cmd.Env = append(testhome.WithoutSession(os.Environ()), "XDG_RUNTIME_DIR="+dir, "DBUS_SESSION_BUS_ADDRESS="+dbustest.Start(t).Address, "WLR_BACKENDS=headless", "WLR_RENDERER=pixman", "WLR_LIBINPUT_NO_DEVICES=1")
+	cmd.Env = append(testhome.WithoutSession(os.Environ()), xdg.RuntimeDirEnv+"="+dir, dbusx.SessionBusEnv+"="+dbustest.Start(t).Address, "WLR_BACKENDS=headless", "WLR_RENDERER=pixman", "WLR_LIBINPUT_NO_DEVICES=1")
 	cmd.Env = append(cmd.Env, env...)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -95,8 +98,8 @@ func Start(t *testing.T, env ...string) *os.Process {
 	if len(sockets) == 0 {
 		t.Fatalf("sway answers IPC but has no Wayland socket in %s\n%s", dir, w.report(dir))
 	}
-	t.Setenv("XDG_RUNTIME_DIR", dir)
-	t.Setenv("WAYLAND_DISPLAY", filepath.Base(sockets[0]))
+	t.Setenv(xdg.RuntimeDirEnv, dir)
+	t.Setenv(wldisplay.Env, filepath.Base(sockets[0]))
 	return cmd.Process
 }
 
@@ -139,7 +142,7 @@ func answers(socket string, deadline time.Time) (err error) {
 // log.
 func Msg(t *testing.T, args ...string) []byte {
 	t.Helper()
-	out, err := msg(os.Getenv("XDG_RUNTIME_DIR"), args...)
+	out, err := msg(os.Getenv(xdg.RuntimeDirEnv), args...)
 	if err != nil {
 		t.Fatal(err)
 	}

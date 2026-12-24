@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/locale1"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -29,7 +30,7 @@ const (
 
 var regionLinks = []pageLink{{"wm-keyboard", "settings-region-link-keyboard-detail"}}
 
-var userFormats = []string{"LC_TIME", "LC_NUMERIC", "LC_MONETARY", "LC_MEASUREMENT", "LC_PAPER"}
+var userFormats = []string{posixlocale.Time, posixlocale.Numeric, posixlocale.Monetary, posixlocale.Measurement, posixlocale.Paper}
 
 func regionPage(*config.Config) pageSpec {
 	return pageSpec{
@@ -161,7 +162,7 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 			return
 		}
 		pick := func(key string) string { return cmp.Or(values[key], lang(), "C") }
-		pv, err := previewFormats(k.host.locales, formatLocales{pick("LC_TIME"), pick("LC_NUMERIC"), pick("LC_MONETARY"), pick("LC_MEASUREMENT"), pick("LC_PAPER")}, k.clock.Now())
+		pv, err := previewFormats(k.host.locales, formatLocales{pick(posixlocale.Time), pick(posixlocale.Numeric), pick(posixlocale.Monetary), pick(posixlocale.Measurement), pick(posixlocale.Paper)}, k.clock.Now())
 		head.SetVisible(err == nil)
 		if err != nil {
 			state.Error(t.Get("settings-region-preview-failed"), err, nil)
@@ -209,7 +210,7 @@ func regionFooter(k *kit) widget.Widget {
 	p := newSysPanel(k, localeName, localePath, symbolic.Globe)
 	lang := func() string {
 		for _, kv := range p.props.strs("Locale") {
-			if v, ok := strings.CutPrefix(kv, "LANG="); ok {
+			if v, ok := strings.CutPrefix(kv, posixlocale.LangEnv+"="); ok {
 				return v
 			}
 		}
@@ -225,7 +226,7 @@ func regionFooter(k *kit) widget.Widget {
 		language.SetAccessibleName(t.Get("settings-region-language"))
 		language.OnSelect = func(i int) {
 			if i >= 0 && i < len(locales.names) {
-				p.do("SetLocale", []string{"LANG=" + locales.names[i]}, interactive)
+				p.do("SetLocale", []string{posixlocale.LangEnv + "=" + locales.names[i]}, interactive)
 			}
 		}
 		keymap := newChoiceEditor(k, slot{

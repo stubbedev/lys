@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/terminal"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/launchertest"
 )
@@ -50,7 +51,7 @@ func terminalApp(t *testing.T) *Drun {
 	if err := os.WriteFile(filepath.Join(dir, "tui.desktop"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("XDG_CURRENT_DESKTOP", "")
+	t.Setenv(xdg.CurrentDesktopEnv, "")
 	d := NewDrun(DefaultDrunConfig(testSpawner(t), testTerminal()), nil, systemResolver)
 	d.dirs = []string{dir}
 	return d

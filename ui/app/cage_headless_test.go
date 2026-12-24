@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -25,7 +26,7 @@ func TestHeadlessToplevelRunsOnCage(t *testing.T) {
 	done := filepath.Join(t.TempDir(), "done")
 	t.Setenv(cageClientEnv, done)
 	wltest.RuntimeDir(t)
-	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv(wldisplay.Env, "")
 	t.Setenv("WLR_BACKENDS", "headless")
 	t.Setenv("WLR_RENDERER", "pixman")
 	t.Setenv("WLR_LIBINPUT_NO_DEVICES", "1")

@@ -9,13 +9,15 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 const noHostDir = "/nonexistent/lys-settings-test"
 
-var messageLocaleEnv = [...]string{"LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"}
+var messageLocaleEnv = [...]string{"LANGUAGE", posixlocale.AllEnv, posixlocale.Messages, posixlocale.LangEnv}
 
 // TestMain runs the package against a scratch home and no session:
 // building a theme or a config reads, and the shell scaffolds, the
@@ -25,7 +27,7 @@ var messageLocaleEnv = [...]string{"LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"}
 // that sets LC_ALL for a time locale would otherwise pick it for the
 // rest of the run.
 func TestMain(m *testing.M) {
-	for _, key := range []string{"XDG_CONFIG_DIRS", "XDG_DATA_DIRS"} {
+	for _, key := range []string{xdg.ConfigDirsEnv, xdg.DataDirsEnv} {
 		if err := os.Setenv(key, noHostDir); err != nil {
 			panic(err)
 		}

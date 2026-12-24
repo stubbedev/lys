@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 )
 
@@ -20,7 +21,7 @@ func TestTheContentIndexOpensForWhatItsSourcesRead(t *testing.T) {
 		switch name {
 		case "HOME":
 			return home
-		case "XDG_CACHE_HOME":
+		case xdg.CacheHomeEnv:
 			return cache
 		}
 		return ""

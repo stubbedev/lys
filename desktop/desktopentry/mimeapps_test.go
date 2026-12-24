@@ -9,12 +9,13 @@ import (
 
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestSetDefaultKeepsTheFile(t *testing.T) {
 	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
-	t.Setenv("XDG_CURRENT_DESKTOP", "")
+	t.Setenv(xdg.ConfigHomeEnv, cfg)
+	t.Setenv(xdg.CurrentDesktopEnv, "")
 	path := filepath.Join(cfg, "mimeapps.list")
 	_ = os.WriteFile(path, []byte("# mine\n[Default Applications]\ntext/plain=old.desktop;\nimage/png=keep.desktop;\n\n[Added Associations]\nimage/png=a.desktop;b.desktop;\n"), 0o600)
 	if err := SetDefaults("b.desktop", []string{mediatype.PNG}); err != nil {
@@ -38,8 +39,8 @@ func TestSetDefaultKeepsTheFile(t *testing.T) {
 
 func TestSetDefaultsWritesEveryTypeAndLeavesTheRestByteForByte(t *testing.T) {
 	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
-	t.Setenv("XDG_CURRENT_DESKTOP", wmipc.Program)
+	t.Setenv(xdg.ConfigHomeEnv, cfg)
+	t.Setenv(xdg.CurrentDesktopEnv, wmipc.Program)
 	path := filepath.Join(cfg, "mimeapps.list")
 	before := "# my associations\n[Added Associations]\nimage/png=imv.desktop;\n\n[Default Applications]\n# browsers\ntext/html=old.desktop;\nimage/png=imv.desktop;\n\n\n"
 	_ = os.WriteFile(path, []byte(before), 0o600)
@@ -83,9 +84,9 @@ func TestSetKeyReplacesOrAddsOneLine(t *testing.T) {
 func TestSetDefaultWithoutAConfigHomeWritesNoSystemList(t *testing.T) {
 	system := t.TempDir()
 	t.Setenv("HOME", "")
-	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("XDG_CONFIG_DIRS", system)
-	t.Setenv("XDG_CURRENT_DESKTOP", "")
+	t.Setenv(xdg.ConfigHomeEnv, "")
+	t.Setenv(xdg.ConfigDirsEnv, system)
+	t.Setenv(xdg.CurrentDesktopEnv, "")
 	err := SetDefaults("b.desktop", []string{mediatype.PNG})
 	if err == nil || !strings.Contains(err.Error(), "b.desktop") || !strings.Contains(err.Error(), mediatype.PNG) {
 		t.Errorf("SetDefault without a config home: err = %v, want one naming the app and the type", err)
@@ -97,7 +98,7 @@ func TestSetDefaultWithoutAConfigHomeWritesNoSystemList(t *testing.T) {
 
 func TestResetForgetsTheUsersAssociationsOfTheTypesAndNothingElse(t *testing.T) {
 	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Setenv(xdg.ConfigHomeEnv, cfg)
 	path := filepath.Join(cfg, "mimeapps.list")
 	before := "# mine\n[Default Applications]\ntext/html=firefox.desktop;\nimage/png=imv.desktop;\n\n[Added Associations]\ntext/html=firefox.desktop;\n\n[Removed Associations]\ntext/html=old.desktop;\n"
 	_ = os.WriteFile(path, []byte(before), 0o600)
@@ -126,13 +127,13 @@ func TestResetForgetsTheUsersAssociationsOfTheTypesAndNothingElse(t *testing.T) 
 }
 
 func TestWithoutAUserListNothingIsOverriddenAndResetNeedsAConfigHome(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	user, err := ReadUserAssociations()
 	if err != nil || user.Overrides([]string{mediatype.HTML}) {
 		t.Fatalf("without a list text/html is overridden %v (%v)", user.Overrides([]string{mediatype.HTML}), err)
 	}
 	t.Setenv("HOME", "")
-	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv(xdg.ConfigHomeEnv, "")
 	if err := ResetTypeAssociations([]string{mediatype.HTML}); err == nil || !strings.Contains(err.Error(), mediatype.HTML) {
 		t.Errorf("a reset without a config home: %v, want an error naming the type", err)
 	}
@@ -140,7 +141,7 @@ func TestWithoutAUserListNothingIsOverriddenAndResetNeedsAConfigHome(t *testing.
 
 func TestAMalformedUserListIsAnError(t *testing.T) {
 	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Setenv(xdg.ConfigHomeEnv, cfg)
 	_ = os.WriteFile(filepath.Join(cfg, "mimeapps.list"), []byte("text/html=firefox.desktop;\n"), 0o600)
 	if _, err := ReadUserAssociations(); !errors.Is(err, ErrMalformed) {
 		t.Errorf("a key before any group read as %v, want ErrMalformed", err)

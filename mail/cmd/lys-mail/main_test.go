@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/secrets/client"
@@ -22,9 +23,9 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 
 func TestParseDefaultsToTheXDGDirectories(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
-	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
+	t.Setenv(xdg.ConfigHomeEnv, filepath.Join(home, "config"))
+	t.Setenv(xdg.DataHomeEnv, filepath.Join(home, "data"))
+	t.Setenv(xdg.CacheHomeEnv, filepath.Join(home, "cache"))
 	o, err := parse(nil, io.Discard)
 	if err != nil {
 		t.Fatal(err)

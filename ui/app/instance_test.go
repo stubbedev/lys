@@ -247,7 +247,7 @@ func TestInstanceDiesWithLoop(t *testing.T) {
 // through, --open pairs move into Open, and the activation token rides
 // along from the environment.
 func TestOSInvocation(t *testing.T) {
-	t.Setenv("XDG_ACTIVATION_TOKEN", "tok-1")
+	t.Setenv(xdg.ActivationTokenEnv, "tok-1")
 	inv := OSInvocation([]string{"--verbose", "--open", "/a", "positional", "--open", "/b"})
 	if len(inv.Args) != 2 || inv.Args[0] != "--verbose" || inv.Args[1] != "positional" {
 		t.Errorf("args = %v, want --open pairs stripped", inv.Args)
@@ -266,7 +266,7 @@ func TestOSInvocation(t *testing.T) {
 func TestInstanceSocketPathIsAbsolute(t *testing.T) {
 	env := func(runtime string) xdg.Env {
 		return func(name string) string {
-			if name == "XDG_RUNTIME_DIR" {
+			if name == xdg.RuntimeDirEnv {
 				return runtime
 			}
 			return ""
@@ -279,7 +279,7 @@ func TestInstanceSocketPathIsAbsolute(t *testing.T) {
 		"run":         filepath.Join(os.TempDir(), sock),
 	} {
 		if got, err := instanceSocketPath(env(runtime), "dev.stubbe.test"); err != nil || got != want {
-			t.Errorf("XDG_RUNTIME_DIR=%q: %q, %v, want %q", runtime, got, err, want)
+			t.Errorf(xdg.RuntimeDirEnv+"=%q: %q, %v, want %q", runtime, got, err, want)
 		}
 	}
 }

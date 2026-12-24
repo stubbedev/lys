@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/login/cursorrecord"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/dmsocket/dmsockettest"
@@ -31,7 +32,7 @@ func staged(t *testing.T, text string) string {
 
 func TestTheDisplayManagerIsAsked(t *testing.T) {
 	dir := sockdir.Dir(t)
-	bibata := map[string]string{"XCURSOR_THEME": "Bibata", "XCURSOR_SIZE": "32"}
+	bibata := map[string]string{xcursor.ThemeEnv: "Bibata", xcursor.SizeEnv: "32"}
 	change := staged(t, "login:\n  show-clock: false\n")
 
 	switches := dmsockettest.Serve(t, dmsocket.Switch, dir, dmsocket.Answer("", nil))

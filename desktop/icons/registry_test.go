@@ -16,24 +16,25 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const quietWindow = 300 * time.Millisecond
 
 func TestDefaultPath(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", "/data")
+	t.Setenv(xdg.DataHomeEnv, "/data")
 	t.Setenv("HOME", "/home/u")
 	if got, _ := DefaultPath(); got != "/data/lys-shell/icons" {
 		t.Errorf("with XDG_DATA_HOME: %q", got)
 	}
 	// Empty or relative is ignored, as the XDG spec says.
 	for _, ignored := range []string{"", "relative/data"} {
-		t.Setenv("XDG_DATA_HOME", ignored)
+		t.Setenv(xdg.DataHomeEnv, ignored)
 		if got, _ := DefaultPath(); got != "/home/u/.local/share/lys-shell/icons" {
 			t.Errorf("with XDG_DATA_HOME %q: %q, want the HOME fallback", ignored, got)
 		}
 	}
-	_ = os.Unsetenv("XDG_DATA_HOME")
+	_ = os.Unsetenv(xdg.DataHomeEnv)
 	if got, _ := DefaultPath(); got != "/home/u/.local/share/lys-shell/icons" {
 		t.Errorf("from HOME: %q", got)
 	}
@@ -79,7 +80,7 @@ func TestThemeSearchPaths(t *testing.T) {
 	if err := os.MkdirAll(system, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("XDG_DATA_DIRS", data+"::/nonexistent")
+	t.Setenv(xdg.DataDirsEnv, data+"::/nonexistent")
 	r := RegistryAt("/user/icons")
 
 	got := r.ThemeSearchPaths([]string{"/usr/share/icons", system, "/user/icons", "/home/u/.icons"})
@@ -273,7 +274,7 @@ func TestSystemIconRootsFollowTheSystemDataDirectories(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			env := func(name string) string {
-				if name == "XDG_DATA_DIRS" {
+				if name == xdg.DataDirsEnv {
 					return c.dataDirs
 				}
 				return ""
@@ -294,7 +295,7 @@ func TestSystemIconPathsAreTheExistingAbsoluteRoots(t *testing.T) {
 		}
 	}
 	t.Chdir(cwd)
-	t.Setenv("XDG_DATA_DIRS", "relative:/nonexistent:"+data)
+	t.Setenv(xdg.DataDirsEnv, "relative:/nonexistent:"+data)
 	got := SystemIconPaths()
 	if len(got) == 0 || got[0] != system {
 		t.Fatalf("SystemIconPaths = %q, want %s first", got, system)

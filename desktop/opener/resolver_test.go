@@ -28,7 +28,7 @@ func entry(mimes string, extra ...string) string {
 func resolverOver(t *testing.T, desktop string, files map[string]string) Resolver {
 	t.Helper()
 	d := openertest.New(t)
-	t.Setenv("XDG_CURRENT_DESKTOP", desktop)
+	t.Setenv(xdg.CurrentDesktopEnv, desktop)
 	d.Write(t, "data/mime/aliases", "application/x-pdf application/pdf\n")
 	d.Write(t, "data/mime/subclasses", "text/x-python text/x-script\ntext/x-script text/plain\n")
 	for _, rel := range slices.Sorted(maps.Keys(files)) {
@@ -237,11 +237,11 @@ func TestResolverFollowsTheMimeAppsSpec(t *testing.T) {
 func TestResolverReadsTheListsOfTheSearchPath(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HOME", filepath.Join(root, "home"))
-	t.Setenv("XDG_CONFIG_HOME", "relative")
-	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":relative::"+filepath.Join(root, "etc2"))
-	t.Setenv("XDG_DATA_HOME", filepath.Join(root, "data"))
-	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "usr"))
-	t.Setenv("XDG_CURRENT_DESKTOP", "")
+	t.Setenv(xdg.ConfigHomeEnv, "relative")
+	t.Setenv(xdg.ConfigDirsEnv, filepath.Join(root, "etc")+":relative::"+filepath.Join(root, "etc2"))
+	t.Setenv(xdg.DataHomeEnv, filepath.Join(root, "data"))
+	t.Setenv(xdg.DataDirsEnv, filepath.Join(root, "usr"))
+	t.Setenv(xdg.CurrentDesktopEnv, "")
 	got := make([]string, 0, 5)
 	for _, l := range readLevels(xdg.OS, mime.Load(nil)) {
 		rel, err := filepath.Rel(root, l.dir)
@@ -254,7 +254,7 @@ func TestResolverReadsTheListsOfTheSearchPath(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("levels = %q, want %q", got, want)
 	}
-	t.Setenv("XDG_CONFIG_DIRS", "")
+	t.Setenv(xdg.ConfigDirsEnv, "")
 	if levels := readLevels(xdg.OS, mime.Load(nil)); len(levels) != 4 || levels[1].dir != "/etc/xdg" {
 		t.Errorf("without XDG_CONFIG_DIRS the levels are %v, want /etc/xdg second", levels)
 	}

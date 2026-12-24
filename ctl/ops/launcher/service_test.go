@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/sockdir"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcherbus"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
 )
@@ -69,7 +70,7 @@ func serve(t *testing.T) *served {
 func onABus(t *testing.T) func(args string) clitest.Outcome {
 	t.Helper()
 	dbustest.Session(t)
-	t.Setenv("XDG_RUNTIME_DIR", sockdir.Dir(t))
+	t.Setenv(xdg.RuntimeDirEnv, sockdir.Dir(t))
 	connections := dial.New()
 	t.Cleanup(func() { _ = connections.Close() })
 	return func(args string) clitest.Outcome {

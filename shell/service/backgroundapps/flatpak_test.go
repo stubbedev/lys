@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func instanceID(t *testing.T, s string) InstanceID {
@@ -45,7 +46,7 @@ type instance struct {
 func startInstance(t *testing.T, id string) *instance {
 	t.Helper()
 	runtime := t.TempDir()
-	t.Setenv("XDG_RUNTIME_DIR", runtime)
+	t.Setenv(xdg.RuntimeDirEnv, runtime)
 	cmd := exec.Command("sleep", "60")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -146,8 +147,8 @@ func TestKillInstanceNamesTheInstanceWhenItCannot(t *testing.T) {
 	}
 	in.alive(t)
 
-	t.Setenv("XDG_RUNTIME_DIR", "relative")
-	if err := killInstance(instanceID(t, "42"), in.proc); err == nil || !strings.Contains(err.Error(), "XDG_RUNTIME_DIR") {
+	t.Setenv(xdg.RuntimeDirEnv, "relative")
+	if err := killInstance(instanceID(t, "42"), in.proc); err == nil || !strings.Contains(err.Error(), xdg.RuntimeDirEnv) {
 		t.Errorf("no runtime dir = %v, want an error naming it", err)
 	}
 }

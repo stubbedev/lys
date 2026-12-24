@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 )
@@ -199,7 +200,7 @@ func TestXComposeFileBeatsTheUserFile(t *testing.T) {
 }
 
 func TestLoadWithoutLocaleDataComposesThroughTheBuiltinTable(t *testing.T) {
-	tb := Load(envOf(map[string]string{"XCOMPOSEFILE": "", "HOME": t.TempDir(), "XDG_CONFIG_HOME": "", "XLOCALEDIR": t.TempDir(), "LC_ALL": "C"}))
+	tb := Load(envOf(map[string]string{"XCOMPOSEFILE": "", "HOME": t.TempDir(), xdg.ConfigHomeEnv: "", "XLOCALEDIR": t.TempDir(), posixlocale.AllEnv: "C"}))
 	if tb == nil {
 		t.Fatal("Load() = nil without X locale data")
 	}
@@ -209,7 +210,7 @@ func TestLoadWithoutLocaleDataComposesThroughTheBuiltinTable(t *testing.T) {
 }
 
 func TestLoadForAnUninstalledLocaleIsDisabled(t *testing.T) {
-	if tb := Load(envOf(map[string]string{"XCOMPOSEFILE": "", "HOME": t.TempDir(), "XDG_CONFIG_HOME": "", "XLOCALEDIR": t.TempDir(), "LOCPATH": t.TempDir(), "LC_ALL": "zz_ZZ.UTF-8"})); tb != nil {
+	if tb := Load(envOf(map[string]string{"XCOMPOSEFILE": "", "HOME": t.TempDir(), xdg.ConfigHomeEnv: "", "XLOCALEDIR": t.TempDir(), "LOCPATH": t.TempDir(), posixlocale.AllEnv: "zz_ZZ.UTF-8"})); tb != nil {
 		t.Fatal("Load() should be nil for a locale that is not installed")
 	}
 }

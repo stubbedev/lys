@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/stubbedev/lys/lib/compositor"
 )
 
 // hyprCommandTimeout bounds one control-socket roundtrip; like sway
@@ -68,7 +70,7 @@ func hyprCloseWindowRequest(appID string) string {
 // falls back to discovery: a single instance dir with a control socket
 // is the live one, and a private test session never hosts two.
 func hyprInstanceDir(dir string) (string, error) {
-	if sig := os.Getenv("HYPRLAND_INSTANCE_SIGNATURE"); sig != "" && validInstanceName(sig) {
+	if sig := os.Getenv(compositor.HyprlandSocketEnv); sig != "" && validInstanceName(sig) {
 		instance := filepath.Join(dir, "hypr", sig)
 		// sig is a single path element: validInstanceName rejects
 		// separators and dot segments.

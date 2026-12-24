@@ -450,14 +450,14 @@ func TestNightlightLiveEnvNeedsAStateDir(t *testing.T) {
 	vars := func(values map[string]string) xdg.Env {
 		return func(name string) string { return values[name] }
 	}
-	env, err := liveSunsetEnv(vars(map[string]string{"XDG_STATE_HOME": "/state"}), testWall(t))
+	env, err := liveSunsetEnv(vars(map[string]string{xdg.StateHomeEnv: "/state"}), testWall(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := filepath.Join("/state", identity.Name); env.stateDir != want {
 		t.Errorf("stateDir = %q, want %q", env.stateDir, want)
 	}
-	for _, values := range []map[string]string{nil, {"HOME": "relative"}, {"XDG_STATE_HOME": "relative"}} {
+	for _, values := range []map[string]string{nil, {"HOME": "relative"}, {xdg.StateHomeEnv: "relative"}} {
 		if _, err := liveSunsetEnv(vars(values), testWall(t)); err == nil || !strings.Contains(err.Error(), "no state directory") {
 			t.Errorf("%v: err = %v, want no state directory", values, err)
 		}

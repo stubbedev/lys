@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/nixstore"
 )
 
 // Hot reload over file watches: the config directory is watched
@@ -74,7 +75,7 @@ func watchParent(dir string) *fsd.Watcher {
 func isImmutableStore(dir string, getenv func(string) string) bool {
 	store := getenv("NIX_STORE_DIR")
 	if store == "" {
-		store = "/nix/store"
+		store = nixstore.Dir
 	}
 	return dir == store
 }

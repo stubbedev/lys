@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/clock/clocktest"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
@@ -28,7 +29,7 @@ type Store struct {
 // before the directory goes.
 func NewService(tb testing.TB) *notifications.Service {
 	tb.Helper()
-	tb.Setenv("XDG_STATE_HOME", tb.TempDir())
+	tb.Setenv(xdg.StateHomeEnv, tb.TempDir())
 	svc := notifications.NewService(clocktest.Wall(tb, filepath.Join(tb.TempDir(), "localtime")))
 	tb.Cleanup(func() { svc.FlushWrites(settleTimeout) })
 	return svc

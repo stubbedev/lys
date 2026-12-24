@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // Desktop is the scratch desktop: Root holds config/ (the user's
@@ -34,11 +35,11 @@ func New(t *testing.T) Desktop {
 		}
 	}
 	t.Setenv("HOME", root)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
-	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "sysconfig"))
-	t.Setenv("XDG_DATA_HOME", filepath.Join(root, "data"))
-	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "sysdata"))
-	t.Setenv("XDG_CURRENT_DESKTOP", "")
+	t.Setenv(xdg.ConfigHomeEnv, filepath.Join(root, "config"))
+	t.Setenv(xdg.ConfigDirsEnv, filepath.Join(root, "sysconfig"))
+	t.Setenv(xdg.DataHomeEnv, filepath.Join(root, "data"))
+	t.Setenv(xdg.DataDirsEnv, filepath.Join(root, "sysdata"))
+	t.Setenv(xdg.CurrentDesktopEnv, "")
 	t.Setenv("PATH", d.bin+":/bin:/usr/bin:"+os.Getenv("PATH"))
 	return d
 }

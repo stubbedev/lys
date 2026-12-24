@@ -16,6 +16,7 @@ import (
 	libpolkit "github.com/stubbedev/lys/lib/polkit"
 	"github.com/stubbedev/lys/lib/polkit/polkittest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -565,7 +566,7 @@ msgid "Caller"
 msgstr "Aufrufer (Test)"
 `
 	catalog, err := locale.Load(fstest.MapFS{"de/LC_MESSAGES/" + locale.Domain + ".po": {Data: []byte(po)}}, func(k string) string {
-		return map[string]string{"LANG": "de_DE.UTF-8"}[k]
+		return map[string]string{posixlocale.LangEnv: "de_DE.UTF-8"}[k]
 	})
 	if err != nil {
 		t.Fatalf("load the fixture catalog: %v", err)

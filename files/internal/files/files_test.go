@@ -855,7 +855,7 @@ func azerty(t *testing.T) func(code uint32) xkb.Keysym {
 	t.Helper()
 	km, err := xkb.NewContext(os.Getenv, xkb.OSFiles{}).NewKeymapFromNames(xkb.Names{Layout: "fr"})
 	if err != nil {
-		t.Fatalf("compile the French keymap (XKB_CONFIG_ROOT %q): %v", os.Getenv("XKB_CONFIG_ROOT"), err)
+		t.Fatalf("compile the French keymap (XKB_CONFIG_ROOT %q): %v", os.Getenv(xkb.ConfigRootEnv), err)
 	}
 	state := km.NewState()
 	return func(code uint32) xkb.Keysym { return state.KeyGetOneSym(xkb.FromEvdev(code)) }

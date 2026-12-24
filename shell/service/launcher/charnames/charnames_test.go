@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/launchermatch"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
@@ -171,7 +172,7 @@ func TestMeasureHelper(t *testing.T) {
 
 func TestTheTableCostsLessThanTheEmojiTables(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestMeasureHelper$", "-test.count=1")
-	cmd.Env = append(os.Environ(), measureEnv+"=1", "LANG=C")
+	cmd.Env = append(os.Environ(), measureEnv+"=1", posixlocale.LangEnv+"=C")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)

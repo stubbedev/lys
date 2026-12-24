@@ -15,8 +15,8 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/ipcsock"
+	"github.com/stubbedev/lys/lib/compositor"
 )
 
 // SocketEnv names the variable that locates the mango instance.

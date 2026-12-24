@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/gtksettings"
 )
 
@@ -182,8 +183,8 @@ func count(keys []string, key string) int {
 // the portal started; rewriting the same value emits nothing.
 func TestSettingsIniEditsEmitOnceForTheMovedKey(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", home)
-	t.Setenv("XDG_CONFIG_DIRS", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, home)
+	t.Setenv(xdg.ConfigDirsEnv, t.TempDir())
 	r := newRig(t, nil)
 	ini := filepath.Join(home, "gtk-4.0", "settings.ini")
 	layout := gnomeWMPreferencesNS + " button-layout"

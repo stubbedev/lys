@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+
+	"github.com/stubbedev/lys/lib/posixlocale"
 )
 
 type category uint32
@@ -22,19 +24,19 @@ const (
 func (c category) String() string {
 	switch c {
 	case lcCtype:
-		return "LC_CTYPE"
+		return posixlocale.Character
 	case lcNumeric:
-		return "LC_NUMERIC"
+		return posixlocale.Numeric
 	case lcTime:
-		return "LC_TIME"
+		return posixlocale.Time
 	case lcMonetary:
-		return "LC_MONETARY"
+		return posixlocale.Monetary
 	case lcPaper:
-		return "LC_PAPER"
+		return posixlocale.Paper
 	case lcMeasurement:
-		return "LC_MEASUREMENT"
+		return posixlocale.Measurement
 	case lcIdentification:
-		return "LC_IDENTIFICATION"
+		return posixlocale.Identification
 	}
 	return fmt.Sprintf("category %d", uint32(c))
 }

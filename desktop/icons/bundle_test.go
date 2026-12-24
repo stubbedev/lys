@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/icons/icontest"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func write(t *testing.T, path, content string) {
@@ -50,7 +51,7 @@ func TestInstallingTheBundleWritesAnIconOnce(t *testing.T) {
 func TestExportCopiesTheIconsOfEveryRoot(t *testing.T) {
 	m := newTestManager(t, icontest.NewCDN(nil))
 	data, dir := t.TempDir(), filepath.Join(t.TempDir(), "out")
-	t.Setenv("XDG_DATA_DIRS", data)
+	t.Setenv(xdg.DataDirsEnv, data)
 	if names, err := m.Export(dir); err != nil || len(names) != 0 {
 		t.Errorf("with no icons: got %q, %v", names, err)
 	}

@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/pipewire/remote"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -35,13 +36,13 @@ type fakeServer struct {
 func serveFake(t *testing.T, start func(env xdg.Env)) *fakeServer {
 	t.Helper()
 	dir := sockdir.Dir(t)
-	env := map[string]string{"PIPEWIRE_RUNTIME_DIR": dir, "PIPEWIRE_REMOTE": "pipewire-0"}
+	env := map[string]string{remote.RuntimeDirEnv: dir, remote.Env: remote.Default}
 	ln, err := unix.Socket(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer unix.Close(ln)
-	if err := unix.Bind(ln, &unix.SockaddrUnix{Name: filepath.Join(dir, "pipewire-0")}); err != nil {
+	if err := unix.Bind(ln, &unix.SockaddrUnix{Name: filepath.Join(dir, remote.Default)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := unix.Listen(ln, 1); err != nil {
@@ -109,7 +110,7 @@ func (s *fakeServer) handshake(version string) {
 // info is the server's core info, with its version.
 func (s *fakeServer) info(version string) {
 	s.event(coreID, coreEventInfo, podStruct(podInt(0), podInt(1), podString("user"), podString("host"),
-		podString(version), podString("pipewire-0"), podLong(0), podDict(nil)))
+		podString(version), podString(remote.Default), podLong(0), podDict(nil)))
 }
 
 // syncSeq waits for a sync and returns its seq.

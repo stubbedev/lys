@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // dialRaw connects the socket without sending an open frame.
@@ -31,12 +32,12 @@ func dialRaw() (net.Conn, error) {
 // else: both fail naming XDG_RUNTIME_DIR.
 func TestNoRuntimeDirIsAnError(t *testing.T) {
 	for _, dir := range []string{"", "relative"} {
-		t.Setenv("XDG_RUNTIME_DIR", dir)
-		if _, err := NewServer(newRecordingHandler()).Listen(); err == nil || !strings.Contains(err.Error(), "XDG_RUNTIME_DIR") {
-			t.Errorf("XDG_RUNTIME_DIR=%q: Listen = %v, want an error naming the variable", dir, err)
+		t.Setenv(xdg.RuntimeDirEnv, dir)
+		if _, err := NewServer(newRecordingHandler()).Listen(); err == nil || !strings.Contains(err.Error(), xdg.RuntimeDirEnv) {
+			t.Errorf(xdg.RuntimeDirEnv+"=%q: Listen = %v, want an error naming the variable", dir, err)
 		}
-		if _, err := Open(SessionOptions{}, false); err == nil || !strings.Contains(err.Error(), "XDG_RUNTIME_DIR") {
-			t.Errorf("XDG_RUNTIME_DIR=%q: Open = %v, want an error naming the variable", dir, err)
+		if _, err := Open(SessionOptions{}, false); err == nil || !strings.Contains(err.Error(), xdg.RuntimeDirEnv) {
+			t.Errorf(xdg.RuntimeDirEnv+"=%q: Open = %v, want an error naming the variable", dir, err)
 		}
 	}
 }
@@ -166,7 +167,7 @@ func (h *recordingHandler) ClientGone(id uint64) { h.gone <- id }
 
 func serve(t *testing.T) *recordingHandler {
 	t.Helper()
-	t.Setenv("XDG_RUNTIME_DIR", sockdir.Dir(t))
+	t.Setenv(xdg.RuntimeDirEnv, sockdir.Dir(t))
 	h := newRecordingHandler()
 	stop, err := NewServer(h).Listen()
 	if err != nil {
@@ -289,7 +290,7 @@ func TestRowsToAShellThatNeverReadsFail(t *testing.T) {
 
 func TestASessionWaitsPastTheDeadlineOnceTheShellAnswered(t *testing.T) {
 	dir := sockdir.Dir(t)
-	t.Setenv("XDG_RUNTIME_DIR", dir)
+	t.Setenv(xdg.RuntimeDirEnv, dir)
 	path, err := SocketPath()
 	if err != nil {
 		t.Fatal(err)
@@ -365,7 +366,7 @@ func TestRunRowSaysHowItEnded(t *testing.T) {
 }
 
 func TestRunRowWithoutAShell(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", sockdir.Dir(t))
+	t.Setenv(xdg.RuntimeDirEnv, sockdir.Dir(t))
 	if err := RunRow(t.Context(), "apps/a"); !errors.Is(err, dbusx.ErrNotRunning) || !strings.Contains(err.Error(), "launcher socket") {
 		t.Errorf("without a socket: %v", err)
 	}
@@ -390,7 +391,7 @@ func TestTheEndOfARunCancelsItsSession(t *testing.T) {
 func silentShell(t *testing.T) {
 	t.Helper()
 	silent := ipcsocktest.Silent(t)
-	t.Setenv("XDG_RUNTIME_DIR", filepath.Dir(silent))
+	t.Setenv(xdg.RuntimeDirEnv, filepath.Dir(silent))
 	path, err := SocketPath()
 	if err != nil {
 		t.Fatal(err)

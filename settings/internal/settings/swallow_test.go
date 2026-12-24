@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -21,9 +22,9 @@ func terminalAppsFixture(t *testing.T) {
 	app("foot.desktop", "Name=Foot\nIcon=foot\nCategories=System;TerminalEmulator;\n")
 	app("org.wezfurlong.wezterm.desktop", "Name=WezTerm\nIcon=wezterm\nCategories=System;TerminalEmulator;Utility;\n")
 	app("firefox.desktop", "Name=Firefox\nIcon=firefox\nCategories=Network;WebBrowser;\n")
-	t.Setenv("XDG_DATA_HOME", data)
-	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "none"))
-	t.Setenv("XDG_CURRENT_DESKTOP", wmipc.Program)
+	t.Setenv(xdg.DataHomeEnv, data)
+	t.Setenv(xdg.DataDirsEnv, filepath.Join(root, "none"))
+	t.Setenv(xdg.CurrentDesktopEnv, wmipc.Program)
 }
 
 func swallowOf(t *testing.T, p *settingsPage) *swallowTerminals {

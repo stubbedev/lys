@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/sockdir"
 )
 
@@ -98,7 +99,7 @@ func fakeI3(t *testing.T, workspaces, tree string) {
 		}
 	})
 	clearCompositorEnv(t)
-	t.Setenv("SWAYSOCK", path)
+	t.Setenv(compositor.SwaySocketEnv, path)
 }
 
 func TestSwayBackendMapsTheSnapshot(t *testing.T) {
@@ -164,7 +165,7 @@ func fakeNiriSocket(t *testing.T, workspaces, windows string) {
 		}
 	})
 	clearCompositorEnv(t)
-	t.Setenv("NIRI_SOCKET", path)
+	t.Setenv(compositor.NiriSocketEnv, path)
 }
 
 func TestNiriBackendMapsTheSnapshot(t *testing.T) {

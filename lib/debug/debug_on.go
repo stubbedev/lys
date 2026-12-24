@@ -29,7 +29,7 @@ var start = time.Now()
 // LYS_DEBUG admits the category: "<offset>s <category>: <message>"
 // on stderr.
 func Log(category, format string, args ...any) {
-	parseOnce.Do(func() { filter = parseCategories(os.Getenv("LYS_DEBUG")) })
+	parseOnce.Do(func() { filter = parseCategories(os.Getenv(Env)) })
 	if !filter.admits(category) {
 		return
 	}

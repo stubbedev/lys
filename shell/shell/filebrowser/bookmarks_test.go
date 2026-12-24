@@ -71,7 +71,7 @@ func TestLocationCompletes(t *testing.T) {
 // bookmarks file left as it was.
 func TestBookmarksAreEditable(t *testing.T) {
 	config := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv(xdg.ConfigHomeEnv, config)
 	file := BookmarksFile(xdg.OS)
 	original := "# kept as is\nsftp://host/srv  Server  \nfile:///nonexistent%20dir odd\n"
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {

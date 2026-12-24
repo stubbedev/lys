@@ -9,3 +9,6 @@
 // or "*" traces everything, a comma-separated list traces those
 // categories, and a "-name" entry excludes one.
 package debug
+
+// Env selects the categories a tagged build traces.
+const Env = "LYS_DEBUG"

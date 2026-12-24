@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/login/program"
 )
 
@@ -32,8 +33,8 @@ func fakeLysLogin(t *testing.T, script string) string {
 // environment, where the session's cursor is.
 func TestRecordCursorRunsLysLoginWithTheSessionsCursor(t *testing.T) {
 	out := fakeLysLogin(t, `printf '%s|%s|%s\n' "$*" "$XCURSOR_THEME" "$XCURSOR_SIZE" > "$out"; echo wrote /var/lib/lys-login/cursor/1000`)
-	t.Setenv("XCURSOR_THEME", "Bibata-Modern-Ice")
-	t.Setenv("XCURSOR_SIZE", "32")
+	t.Setenv(xcursor.ThemeEnv, "Bibata-Modern-Ice")
+	t.Setenv(xcursor.SizeEnv, "32")
 	if err := recordCursor(context.Background()); err != nil {
 		t.Fatalf("record: %v", err)
 	}

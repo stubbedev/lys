@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portalrequest"
@@ -125,12 +126,12 @@ type desktop struct {
 func newDesktop(t *testing.T) *desktop {
 	t.Helper()
 	d := &desktop{Desktop: openertest.New(t)}
-	t.Setenv("XDG_CURRENT_DESKTOP", wmipc.Program)
+	t.Setenv(xdg.CurrentDesktopEnv, wmipc.Program)
 	d.Write(t, "data/mime/globs2", "50:text/markdown:*.md\n50:text/plain:*.txt\n")
 	d.Write(t, "data/mime/subclasses", "text/markdown text/plain\n")
 	d.session = session{
 		resolve: func() opener.Resolver {
-			return opener.NewResolver(xdg.OS, mime.Load([]string{os.Getenv("XDG_DATA_HOME")}), desktopentry.AllApps(desktopentry.ApplicationDirs(xdg.OS), nil))
+			return opener.NewResolver(xdg.OS, mime.Load([]string{os.Getenv(xdg.DataHomeEnv)}), desktopentry.AllApps(desktopentry.ApplicationDirs(xdg.OS), nil))
 		},
 		terminal: func() (string, error) {
 			t.Error("the terminal was asked")
@@ -345,7 +346,7 @@ func TestNoPortalIsAMissingTool(t *testing.T) {
 		t.Errorf("xdg-open without a portal = %d, stderr %q; want 3 saying %q", code, stderr, errNoPortal)
 	}
 
-	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(d.Root, "no-such-bus"))
+	t.Setenv(dbusx.SessionBusEnv, "unix:path="+filepath.Join(d.Root, "no-such-bus"))
 	stderr, code = d.run(t, "lys-test:thing")
 	if code != statusNoTool || !strings.Contains(stderr, errNoPortal.Error()) {
 		t.Errorf("xdg-open without a session bus = %d, stderr %q; want 3 saying %q", code, stderr, errNoPortal)

@@ -5,12 +5,13 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestTheFrecencyFileLiesUnderTheGivenEnvironmentsStateDirectory(t *testing.T) {
 	state := t.TempDir()
 	env := func(name string) string {
-		if name == "XDG_STATE_HOME" {
+		if name == xdg.StateHomeEnv {
 			return state
 		}
 		return ""

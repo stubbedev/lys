@@ -743,7 +743,7 @@ func TestDialEndsWithItsContextOnASilentBus(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
-	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path="+sock)
+	t.Setenv(dbusx.SystemBusEnv, "unix:path="+sock)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
@@ -765,7 +765,7 @@ func TestDialEndsWithItsContextOnASilentBus(t *testing.T) {
 }
 
 func TestDialWithoutABusNamesLogindAndTheSystemBus(t *testing.T) {
-	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path="+filepath.Join(sockdir.Dir(t), "absent"))
+	t.Setenv(dbusx.SystemBusEnv, "unix:path="+filepath.Join(sockdir.Dir(t), "absent"))
 	conn, err := logind.Dial(t.Context())
 	if err == nil {
 		_ = conn.Close()

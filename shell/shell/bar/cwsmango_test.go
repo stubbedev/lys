@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -54,7 +55,7 @@ func fakeMangoSocket(t *testing.T, monitors, clients string) chan string {
 		}
 	})
 	clearCompositorEnv(t)
-	t.Setenv("MANGO_INSTANCE_SIGNATURE", path)
+	t.Setenv(compositor.MangoSocketEnv, path)
 	return dispatched
 }
 

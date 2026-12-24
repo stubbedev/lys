@@ -5,13 +5,14 @@ import (
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
 func storedHotCorners(t *testing.T) (*kit, *hotCorners, map[string]any, []string) {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	k := testKit(t, "")
 	if _, err := k.wmBackend(); err != nil {
 		t.Fatal(err)
@@ -31,7 +32,7 @@ func storedHotCorners(t *testing.T) (*kit, *hotCorners, map[string]any, []string
 // description again, word for word under the section's own heading.
 // The row names what it holds, the corners, in its own words.
 func TestTheHotCornersRowDoesNotRepeatItsSection(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	win := laidOutPage(t, "", motionPageID, sweepW)
 	tr := locale.T()
 	for _, r := range win.page.rows {

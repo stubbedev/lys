@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
@@ -254,7 +255,7 @@ func TestRingingCategoriesStayUpAtCriticalUrgency(t *testing.T) {
 }
 
 func TestTheSoundOptionMapsOntoTheDaemonsSoundHints(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	r := newRig(t, nil)
 	d := serveCapsNotifyd(t, r, notifications.Capabilities)
 	add := func(id string, sound dbus.Variant) notifyCall {
@@ -286,7 +287,7 @@ func TestTheSoundOptionMapsOntoTheDaemonsSoundHints(t *testing.T) {
 	first := add("f1", fileSound()).hints["sound-file"].Value()
 	second := add("f2", fileSound()).hints["sound-file"].Value()
 	path, _ := first.(string)
-	if path == "" || second != first || filepath.Dir(path) != filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), identity.Name, "sounds") {
+	if path == "" || second != first || filepath.Dir(path) != filepath.Join(os.Getenv(xdg.RuntimeDirEnv), identity.Name, "sounds") {
 		t.Fatalf("sound-file = %v then %v", first, second)
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != string(chirp) {

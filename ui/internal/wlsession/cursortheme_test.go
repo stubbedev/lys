@@ -21,14 +21,14 @@ import (
 func mapEnv(vars map[string]string) xdg.Env { return func(name string) string { return vars[name] } }
 
 func TestCursorPrefsComeFromTheEnvironment(t *testing.T) {
-	p := cursorPrefsFrom(mapEnv(map[string]string{"XCURSOR_THEME": "Sentinel", "XCURSOR_SIZE": "32", "XCURSOR_PATH": "/a:/b"}))
+	p := cursorPrefsFrom(mapEnv(map[string]string{xcursor.ThemeEnv: "Sentinel", xcursor.SizeEnv: "32", xcursor.PathEnv: "/a:/b"}))
 	if p.theme != "Sentinel" || p.size != 32 || !slices.Equal(p.searchPath, []string{"/a", "/b"}) {
 		t.Errorf("prefs %+v, want Sentinel at 32 from /a:/b", p)
 	}
 }
 
 func TestCursorPrefsWithoutTheEnvironmentAreTheDefaults(t *testing.T) {
-	for _, vars := range []map[string]string{{}, {"XCURSOR_SIZE": "large"}, {"XCURSOR_SIZE": "-4"}} {
+	for _, vars := range []map[string]string{{}, {xcursor.SizeEnv: "large"}, {xcursor.SizeEnv: "-4"}} {
 		if p := cursorPrefsFrom(mapEnv(vars)); p.theme != fallbackCursorTheme || p.size != cursorThemeSize {
 			t.Errorf("%v gave %s at %d, want %s at %d", vars, p.theme, p.size, fallbackCursorTheme, cursorThemeSize)
 		}
@@ -119,7 +119,7 @@ func loadedTheme(t *testing.T, base, theme string) *loadedCursors {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = pool.file.Close() })
-	return &loadedCursors{cursorTheme: pool, reader: newCursorReader(cursorPrefsFrom(mapEnv(map[string]string{"XCURSOR_PATH": base, "XCURSOR_THEME": theme})))}
+	return &loadedCursors{cursorTheme: pool, reader: newCursorReader(cursorPrefsFrom(mapEnv(map[string]string{xcursor.PathEnv: base, xcursor.ThemeEnv: theme})))}
 }
 
 // An animated shape reaches the pool frame by frame at the size asked
@@ -279,7 +279,7 @@ func TestCursorSearchPathAddsTheLegacyDirectories(t *testing.T) {
 			t.Errorf("%v lacks %s", dirs, want)
 		}
 	}
-	env["XCURSOR_PATH"] = "/a:/b"
+	env[xcursor.PathEnv] = "/a:/b"
 	if dirs := cursorSearchPath(mapEnv(env)); !slices.Equal(dirs, []string{"/a", "/b"}) {
 		t.Errorf("XCURSOR_PATH gave %v", dirs)
 	}

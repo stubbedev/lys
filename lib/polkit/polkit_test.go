@@ -126,7 +126,7 @@ func TestCheckAuthorizationWithoutPolkitNamesTheActionAndTheSubject(t *testing.T
 }
 
 func TestDialErrorsNamePolkit(t *testing.T) {
-	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path="+filepath.Join(sockdir.Dir(t), "absent"))
+	t.Setenv(dbusx.SystemBusEnv, "unix:path="+filepath.Join(sockdir.Dir(t), "absent"))
 	conn, err := polkit.Dial(t.Context())
 	if err == nil {
 		_ = conn.Close()

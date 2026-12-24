@@ -11,13 +11,14 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func setXDGHomes(t *testing.T, configHome, cacheHome, dataHome string) {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", configHome)
-	t.Setenv("XDG_CACHE_HOME", cacheHome)
-	t.Setenv("XDG_DATA_HOME", dataHome)
+	t.Setenv(xdg.ConfigHomeEnv, configHome)
+	t.Setenv(xdg.CacheHomeEnv, cacheHome)
+	t.Setenv(xdg.DataHomeEnv, dataHome)
 }
 
 // The root's directories are the XDG ones: the variable where it is an
@@ -82,9 +83,9 @@ func TestARootWithoutItsDirectoriesLeavesTheirSourcesOut(t *testing.T) {
 }
 
 func TestTheRootReadsTheEnvironmentItIsGivenWithItsHome(t *testing.T) {
-	given := map[string]string{"XDG_DATA_HOME": "/given/data", "HOME": "/elsewhere"}
+	given := map[string]string{xdg.DataHomeEnv: "/given/data", "HOME": "/elsewhere"}
 	env := rootEnv(func(k string) string { return given[k] }, "/h")
-	if got := env("XDG_DATA_HOME"); got != "/given/data" {
+	if got := env(xdg.DataHomeEnv); got != "/given/data" {
 		t.Errorf("XDG_DATA_HOME reads %q, want the given environment's", got)
 	}
 	if got := env("HOME"); got != "/h" {

@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/clock/clocktest"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
@@ -38,7 +39,7 @@ func openTestStore(t *testing.T) (*Store, string) {
 // st: no expiry fires unless the test advances the clock.
 func newStoredService(t *testing.T, st *Store) *Service {
 	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	svc := newTestService(t)
 	if err := svc.AttachStore(st); err != nil {
 		t.Fatal(err)
@@ -641,7 +642,7 @@ func TestHintsAreParsedNotKept(t *testing.T) {
 		}
 	}
 	svc := newTestService(t)
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	id := svc.Receive(Request{AppName: "mail", Summary: "s", Actions: []string{"default", "Open", "reply", "Reply"}, Hints: map[string]dbus.Variant{
 		"urgency":       dbus.MakeVariant(byte(0)),
 		"desktop-entry": dbus.MakeVariant("org.mail"),
@@ -863,15 +864,15 @@ func TestRestoredExpiryStillFires(t *testing.T) {
 func TestStorePathFollowsTheDataDirectory(t *testing.T) {
 	data, home := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv(xdg.DataHomeEnv, data)
 	if got, err := StorePath(); err != nil || got != filepath.Join(data, identity.Name, "notifications.db") {
 		t.Errorf("StorePath = %q %v, want it under XDG_DATA_HOME", got, err)
 	}
-	t.Setenv("XDG_DATA_HOME", "relative/data")
+	t.Setenv(xdg.DataHomeEnv, "relative/data")
 	if got, err := StorePath(); err != nil || got != filepath.Join(home, ".local", "share", identity.Name, "notifications.db") {
 		t.Errorf("a relative XDG_DATA_HOME: StorePath = %q %v, want the HOME fallback", got, err)
 	}
-	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv(xdg.DataHomeEnv, "")
 	t.Setenv("HOME", "")
 	if got, err := StorePath(); err == nil {
 		t.Errorf("StorePath = %q with neither base absolute, want an error", got)
@@ -957,7 +958,7 @@ func settle(svc *Service) { svc.FlushWrites(10 * time.Second) }
 
 func newService(tb testing.TB) *Service {
 	tb.Helper()
-	tb.Setenv("XDG_STATE_HOME", tb.TempDir())
+	tb.Setenv(xdg.StateHomeEnv, tb.TempDir())
 	return restartedService(tb)
 }
 
@@ -969,7 +970,7 @@ func restartedService(tb testing.TB) *Service {
 }
 
 func TestShutdownLandsTheWritesAndClosesTheStore(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	st, path := openTestStore(t)
 	svc := newStoredService(t, st)
 	svc.Receive(Request{AppName: "mail", Summary: "Kept"})

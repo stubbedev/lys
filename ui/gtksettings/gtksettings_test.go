@@ -74,12 +74,12 @@ func TestParseIgnoresWhatGTKCannotUse(t *testing.T) {
 }
 
 func TestPathsLoadSystemDirsLeastImportantFirstThenTheUser(t *testing.T) {
-	got := Paths(env(map[string]string{"XDG_CONFIG_DIRS": "/a:relative:/b", "XDG_CONFIG_HOME": "/home/u/cfg", "HOME": "/home/u"}))
+	got := Paths(env(map[string]string{xdg.ConfigDirsEnv: "/a:relative:/b", xdg.ConfigHomeEnv: "/home/u/cfg", "HOME": "/home/u"}))
 	want := []string{"/b/gtk-4.0/settings.ini", "/a/gtk-4.0/settings.ini", "/home/u/cfg/gtk-4.0/settings.ini"}
 	if !slices.Equal(got, want) {
 		t.Errorf("paths = %q, want %q", got, want)
 	}
-	got = Paths(env(map[string]string{"XDG_CONFIG_DIRS": "relative", "XDG_CONFIG_HOME": "relative", "HOME": "/home/u"}))
+	got = Paths(env(map[string]string{xdg.ConfigDirsEnv: "relative", xdg.ConfigHomeEnv: "relative", "HOME": "/home/u"}))
 	want = []string{"/etc/xdg/gtk-4.0/settings.ini", "/home/u/.config/gtk-4.0/settings.ini"}
 	if !slices.Equal(got, want) {
 		t.Errorf("default paths = %q, want %q", got, want)
@@ -116,12 +116,12 @@ func TestLoadLetsLaterFilesOverrideKeyByKey(t *testing.T) {
 	writeSettings(t, low, "gtk-4.0", "[Settings]\ngtk-font-name=Low Sans 9\ngtk-theme-name=Low\ngtk-cursor-theme-size=48\n")
 	writeSettings(t, high, "gtk-4.0", "[Settings]\ngtk-font-name=System Sans 10\ngtk-xft-dpi=98304\n")
 	writeSettings(t, user, "gtk-4.0", "[Settings]\ngtk-font-name=User Sans 13\ngtk-xft-dpi=-1\n")
-	vars := map[string]string{"XDG_CONFIG_DIRS": high + ":" + low, "XDG_CONFIG_HOME": user}
+	vars := map[string]string{xdg.ConfigDirsEnv: high + ":" + low, xdg.ConfigHomeEnv: user}
 	want := Settings{ThemeName: "Low", CursorThemeSize: 48, FontName: "User Sans 13", XftDPI: 98304}
 	if got := load(t, vars); got != want {
 		t.Errorf("Load = %+v, want %+v", got, want)
 	}
-	vars["XDG_CONFIG_HOME"] = t.TempDir()
+	vars[xdg.ConfigHomeEnv] = t.TempDir()
 	want.FontName = "System Sans 10"
 	if got := load(t, vars); got != want {
 		t.Errorf("Load without a user file = %+v, want %+v", got, want)
@@ -131,7 +131,7 @@ func TestLoadLetsLaterFilesOverrideKeyByKey(t *testing.T) {
 func TestLoadNeverReadsGTK3Settings(t *testing.T) {
 	user := t.TempDir()
 	writeSettings(t, user, "gtk-3.0", "[Settings]\ngtk-icon-theme-name=Old\n")
-	if got := load(t, map[string]string{"XDG_CONFIG_DIRS": t.TempDir(), "XDG_CONFIG_HOME": user}); got != (Settings{}) {
+	if got := load(t, map[string]string{xdg.ConfigDirsEnv: t.TempDir(), xdg.ConfigHomeEnv: user}); got != (Settings{}) {
 		t.Errorf("Load = %+v, want nothing from gtk-3.0", got)
 	}
 }
@@ -142,7 +142,7 @@ func TestLoadReportsAnUnreadableFileAndKeepsTheRest(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(user, "gtk-4.0", "settings.ini"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	got, err := Load(env(map[string]string{"XDG_CONFIG_DIRS": system, "XDG_CONFIG_HOME": user}))
+	got, err := Load(env(map[string]string{xdg.ConfigDirsEnv: system, xdg.ConfigHomeEnv: user}))
 	if err == nil || !strings.Contains(err.Error(), filepath.Join(user, "gtk-4.0", "settings.ini")) {
 		t.Errorf("Load error = %v, want one naming the user's settings.ini", err)
 	}

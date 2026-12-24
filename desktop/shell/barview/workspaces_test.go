@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/ui/widget"
 )
 

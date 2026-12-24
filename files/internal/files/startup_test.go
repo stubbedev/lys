@@ -127,7 +127,7 @@ func TestStartupToTheFirstFrameReadsWithinBudget(t *testing.T) {
 	}
 	env := []string{
 		startupHomeEnv + "=" + home, startupDataEnv + "=" + data, startupIconsEnv + "=" + icons,
-		"XDG_CACHE_HOME=" + t.TempDir(), "XDG_DATA_DIRS=" + data, "XDG_CONFIG_DIRS=" + t.TempDir(),
+		xdg.CacheHomeEnv + "=" + t.TempDir(), xdg.DataDirsEnv + "=" + data, xdg.ConfigDirsEnv + "=" + t.TempDir(),
 	}
 	runs, traced := treetest.Syscalls(t, env, 2, startupWork(home, icons))
 	if !traced {

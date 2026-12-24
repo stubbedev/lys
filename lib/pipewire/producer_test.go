@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
+	"github.com/stubbedev/lys/lib/pipewire/remote"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -23,7 +24,7 @@ const (
 // before anything connects, with the missing field named; none falls
 // back to a default.
 func TestStartRefusesAConfigMissingARequiredField(t *testing.T) {
-	env := map[string]string{"PIPEWIRE_RUNTIME_DIR": t.TempDir(), "PIPEWIRE_REMOTE": "no-server-here"}
+	env := map[string]string{remote.RuntimeDirEnv: t.TempDir(), remote.Env: "no-server-here"}
 	for _, c := range []struct {
 		cfg  Config
 		want string

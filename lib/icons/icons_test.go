@@ -722,11 +722,11 @@ func TestDefaultSearchPaths(t *testing.T) {
 			[]string{"/h/.icons", "/h/.local/share/icons", "/usr/local/share/icons", "/usr/share/icons", xdg.Pixmaps},
 		},
 		{
-			map[string]string{"HOME": "/h", "XDG_DATA_HOME": "/x", "XDG_DATA_DIRS": "/d:relative::/x:/d:/e"},
+			map[string]string{"HOME": "/h", xdg.DataHomeEnv: "/x", xdg.DataDirsEnv: "/d:relative::/x:/d:/e"},
 			[]string{"/h/.icons", "/x/icons", "/d/icons", "/e/icons", xdg.Pixmaps},
 		},
 		{
-			map[string]string{"HOME": "h", "XDG_DATA_HOME": "x", "XDG_DATA_DIRS": "/usr/share"},
+			map[string]string{"HOME": "h", xdg.DataHomeEnv: "x", xdg.DataDirsEnv: "/usr/share"},
 			[]string{"/usr/share/icons", xdg.Pixmaps},
 		},
 	} {
@@ -738,7 +738,7 @@ func TestDefaultSearchPaths(t *testing.T) {
 }
 
 func TestCacheSearchPaths(t *testing.T) {
-	env := xdg.Env(func(name string) string { return map[string]string{"HOME": "/h", "XDG_DATA_DIRS": "/d"}[name] })
+	env := xdg.Env(func(name string) string { return map[string]string{"HOME": "/h", xdg.DataDirsEnv: "/d"}[name] })
 	c := New(env, "hicolor")
 	if got, want := c.SearchPaths(), []string{"/h/.icons", "/h/.local/share/icons", "/d/icons", xdg.Pixmaps}; !slices.Equal(got, want) {
 		t.Errorf("unset paths = %v, want the XDG default %v", got, want)

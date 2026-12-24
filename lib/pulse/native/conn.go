@@ -37,6 +37,14 @@ const MinServerVersion = 24
 // wedged server cannot hang a caller forever.
 const defaultTimeout = 5 * time.Second
 
+// The variables that name the server, the directory its socket is in and the
+// file of the cookie that opens it.
+const (
+	ServerEnv      = "PULSE_SERVER"
+	RuntimePathEnv = "PULSE_RUNTIME_PATH"
+	CookieEnv      = "PULSE_COOKIE"
+)
+
 // ErrClosed is the terminal error of a connection closed by Close.
 var ErrClosed = errors.New("pulse: connection closed")
 
@@ -513,13 +521,13 @@ const systemSocket = "/var/run/pulse/native"
 // host name is id.
 func serverAddresses(env xdg.Env, server string) ([]address, error) {
 	if server == "" {
-		server = env("PULSE_SERVER")
+		server = env(ServerEnv)
 	}
 	if server == "" {
 		var out []address
-		if dir := env("PULSE_RUNTIME_PATH"); dir != "" {
+		if dir := env(RuntimePathEnv); dir != "" {
 			out = append(out, address{network: "unix", address: filepath.Join(dir, "native")})
-		} else if runtime := env("XDG_RUNTIME_DIR"); runtime != "" {
+		} else if runtime := env(xdg.RuntimeDirEnv); runtime != "" {
 			out = append(out, address{network: "unix", address: filepath.Join(runtime, "pulse", "native")})
 		}
 		return append(out, address{network: "unix", address: systemSocket}), nil
@@ -595,7 +603,7 @@ func isLocalMachine(id string) bool {
 // auth-anonymous) accept it.
 func loadCookie(env xdg.Env) []byte {
 	var paths []string
-	if p := env("PULSE_COOKIE"); p != "" {
+	if p := env(CookieEnv); p != "" {
 		paths = append(paths, p)
 	}
 	if config, ok := env.ConfigHome(); ok {

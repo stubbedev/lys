@@ -34,10 +34,10 @@ func indexDirs(t *testing.T) (apps, config, bin string) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("XDG_DATA_HOME", data)
-	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "nodata"))
-	t.Setenv("XDG_CONFIG_HOME", config)
-	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "noconfig"))
+	t.Setenv(xdg.DataHomeEnv, data)
+	t.Setenv(xdg.DataDirsEnv, filepath.Join(root, "nodata"))
+	t.Setenv(xdg.ConfigHomeEnv, config)
+	t.Setenv(xdg.ConfigDirsEnv, filepath.Join(root, "noconfig"))
 	t.Setenv("PATH", bin)
 	if err := os.WriteFile(filepath.Join(bin, "prog"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
@@ -443,8 +443,8 @@ func TestAnIndexWatchesTheSourcesItsEnvironmentNames(t *testing.T) {
 	env := func(name string) string {
 		return map[string]string{
 			"HOME": "/home/ada", "PATH": "/opt/bin:/usr/bin",
-			"XDG_DATA_HOME": "/data", "XDG_DATA_DIRS": "/share",
-			"XDG_CONFIG_HOME": "/config", "XDG_CONFIG_DIRS": "/etc/xdg",
+			xdg.DataHomeEnv: "/data", xdg.DataDirsEnv: "/share",
+			xdg.ConfigHomeEnv: "/config", xdg.ConfigDirsEnv: "/etc/xdg",
 		}[name]
 	}
 	got := sourcesOf(env)

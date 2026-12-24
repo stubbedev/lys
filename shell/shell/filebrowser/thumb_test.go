@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/thumbset"
 )
 
@@ -21,7 +22,7 @@ import (
 // and their paths.
 func photoFolder(t *testing.T, hs *harness, n int) (string, []string) {
 	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	dir := filepath.Join(hs.root, "photos")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)

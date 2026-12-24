@@ -86,7 +86,7 @@ func ScreenshotDirectory(configured string, env xdg.Env) string {
 	if configured != "" {
 		return configured
 	}
-	if dir := env("XDG_PICTURES_DIR"); dir != "" {
+	if dir := env(xdg.PicturesDirEnv); dir != "" {
 		return dir
 	}
 	if home := env("HOME"); home != "" {

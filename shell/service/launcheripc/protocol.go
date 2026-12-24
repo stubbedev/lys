@@ -36,7 +36,7 @@ func SocketPath() (string, error) { return socketPath(xdg.OS) }
 func socketPath(env xdg.Env) (string, error) {
 	dir, ok := env.RuntimeDir(identity.Name)
 	if !ok {
-		return "", fmt.Errorf("launcher socket: XDG_RUNTIME_DIR is %q, not an absolute path", env("XDG_RUNTIME_DIR"))
+		return "", fmt.Errorf("launcher socket: XDG_RUNTIME_DIR is %q, not an absolute path", env(xdg.RuntimeDirEnv))
 	}
 	return filepath.Join(dir, "launcher.sock"), nil
 }

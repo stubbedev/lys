@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wldisplay"
 )
 
 // TestMain lets the test binary be lys-login: the tests re-exec it with
@@ -143,7 +144,7 @@ func TestLockRefusesArguments(t *testing.T) {
 // locked line, and the status is the generic failure, neither held nor
 // refused.
 func TestLockWithoutACompositorFails(t *testing.T) {
-	t.Setenv("WAYLAND_DISPLAY", "lys-login-test-no-such-display")
+	t.Setenv(wldisplay.Env, "lys-login-test-no-such-display")
 	p := startLock(t)
 	if code := p.exit(t); code != 1 {
 		t.Errorf("exit = %d, want 1", code)

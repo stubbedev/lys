@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 func env(vars map[string]string) func(string) string {
@@ -20,10 +22,10 @@ func TestFromEnv(t *testing.T) {
 		want Cursor
 		ok   bool
 	}{
-		{"theme and size", map[string]string{"XCURSOR_THEME": "Bibata", "XCURSOR_SIZE": "32"}, Cursor{"Bibata", 32}, true},
-		{"Hyprland's size", map[string]string{"XCURSOR_THEME": "Adwaita", "HYPRCURSOR_SIZE": "28"}, Cursor{"Adwaita", 28}, true},
-		{"XCURSOR_SIZE over Hyprland's", map[string]string{"XCURSOR_SIZE": "24", "HYPRCURSOR_SIZE": "28"}, Cursor{Size: 24}, true},
-		{"a size that is no number", map[string]string{"XCURSOR_THEME": "Adwaita", "XCURSOR_SIZE": "big"}, Cursor{Theme: "Adwaita"}, true},
+		{"theme and size", map[string]string{xcursor.ThemeEnv: "Bibata", xcursor.SizeEnv: "32"}, Cursor{"Bibata", 32}, true},
+		{"Hyprland's size", map[string]string{xcursor.ThemeEnv: "Adwaita", "HYPRCURSOR_SIZE": "28"}, Cursor{"Adwaita", 28}, true},
+		{"XCURSOR_SIZE over Hyprland's", map[string]string{xcursor.SizeEnv: "24", "HYPRCURSOR_SIZE": "28"}, Cursor{Size: 24}, true},
+		{"a size that is no number", map[string]string{xcursor.ThemeEnv: "Adwaita", xcursor.SizeEnv: "big"}, Cursor{Theme: "Adwaita"}, true},
 		{"nothing", map[string]string{"HOME": "/home/ada"}, Cursor{}, false},
 	} {
 		got, ok, err := FromEnv(env(c.vars))
@@ -35,8 +37,8 @@ func TestFromEnv(t *testing.T) {
 
 func TestFromEnvRefusesAThemeThatIsNoDirectoryName(t *testing.T) {
 	for _, theme := range []string{"../../etc", "a/b", "..", "line\nbreak"} {
-		if got, ok, err := FromEnv(env(map[string]string{"XCURSOR_THEME": theme})); err == nil || ok {
-			t.Errorf("XCURSOR_THEME=%q: FromEnv = %+v, %v, %v; want an error", theme, got, ok, err)
+		if got, ok, err := FromEnv(env(map[string]string{xcursor.ThemeEnv: theme})); err == nil || ok {
+			t.Errorf(xcursor.ThemeEnv+"=%q: FromEnv = %+v, %v, %v; want an error", theme, got, ok, err)
 		}
 	}
 }

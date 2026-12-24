@@ -17,7 +17,9 @@ import (
 	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/backend/nested"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -170,7 +172,7 @@ func (r *startup) prepare() error {
 		return err
 	}
 	r.held(func() error { return stopProfile() })
-	if r.kind, err = chooseBackend(r.opts.backend, os.Getenv("WAYLAND_DISPLAY")); err != nil {
+	if r.kind, err = chooseBackend(r.opts.backend, os.Getenv(wldisplay.Env)); err != nil {
 		return err
 	}
 	if r.renderer, err = rendererFor(r.opts.renderer, os.Getenv, r.kind); err != nil {
@@ -272,7 +274,7 @@ func (r *startup) openDisplay() error {
 	if r.incoming != nil {
 		r.display, err = server.Adopt(r.l, server.Options{Now: time.Now, Trace: r.trace, Report: r.cfg.Report}, r.incoming.state.Compositor.Display, r.incoming.fds)
 	} else {
-		r.display, err = server.New(r.l, server.Options{Now: time.Now, RuntimeDir: os.Getenv("XDG_RUNTIME_DIR"), Trace: r.trace, Report: r.cfg.Report})
+		r.display, err = server.New(r.l, server.Options{Now: time.Now, RuntimeDir: os.Getenv(xdg.RuntimeDirEnv), Trace: r.trace, Report: r.cfg.Report})
 	}
 	if err != nil {
 		return err
@@ -317,7 +319,7 @@ func (r *startup) startCompositor() error {
 
 func (r *startup) serveIPC() error {
 	var err error
-	if r.socket, err = ipc.SocketPath(os.Getenv("XDG_RUNTIME_DIR"), r.display.Name()); err != nil {
+	if r.socket, err = ipc.SocketPath(os.Getenv(xdg.RuntimeDirEnv), r.display.Name()); err != nil {
 		return err
 	}
 	if r.incoming != nil {
@@ -404,7 +406,7 @@ func (r *startup) exportSession() error {
 	if !r.opts.systemd {
 		return nil
 	}
-	sess, err := systemd.Start(os.Getenv("DBUS_SESSION_BUS_ADDRESS"), sessionVars(r.first.env, r.exported, os.Getenv))
+	sess, err := systemd.Start(os.Getenv(dbusx.SessionBusEnv), sessionVars(r.first.env, r.exported, os.Getenv))
 	if err != nil {
 		r.cfg.Report(fmt.Errorf("start %s: %w", systemd.Target, err))
 		return nil

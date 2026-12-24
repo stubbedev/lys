@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -209,12 +210,7 @@ func composeLocale(getenv func(string) string, locale string) string {
 	if locale != "" {
 		return locale
 	}
-	for _, name := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
-		if v := getenv(name); v != "" {
-			return v
-		}
-	}
-	return "C"
+	return cmp.Or(posixlocale.Name(getenv, posixlocale.Character), "C")
 }
 
 // NewComposeTableFromLocale finds and parses the active Compose file the

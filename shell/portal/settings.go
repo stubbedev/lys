@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 	"github.com/stubbedev/lys/ui/gtksettings"
@@ -194,14 +195,14 @@ func gtkTheme(d desktop) any {
 // cursorTheme is the session's XCURSOR_THEME (what the compositor
 // draws), else settings.ini's.
 func cursorTheme(d desktop) string {
-	if theme := d.getenv("XCURSOR_THEME"); theme != "" {
+	if theme := d.getenv(xcursor.ThemeEnv); theme != "" {
 		return theme
 	}
 	return d.gtk.CursorThemeName
 }
 
 func cursorSize(d desktop) (any, bool) {
-	if size, err := strconv.ParseInt(strings.TrimSpace(d.getenv("XCURSOR_SIZE")), 10, 32); err == nil && size > 0 {
+	if size, err := strconv.ParseInt(strings.TrimSpace(d.getenv(xcursor.SizeEnv)), 10, 32); err == nil && size > 0 {
 		return int32(size), true
 	}
 	if size, err := intconv.Exact[int32](d.gtk.CursorThemeSize); err == nil && size > 0 {

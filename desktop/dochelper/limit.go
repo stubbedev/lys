@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 // Limit caps the data the calling process maps at m.Hard bytes past
@@ -32,7 +33,7 @@ func (m Memory) Limit() error {
 	if err != nil {
 		return fmt.Errorf("%s: a memory limit of %d bytes: %w", Program, m.Hard, err)
 	}
-	status, err := os.ReadFile(procStatus)
+	status, err := os.ReadFile(kernfs.SelfStatus)
 	if err != nil {
 		return fmt.Errorf("%s: reading the data it maps: %w", Program, err)
 	}

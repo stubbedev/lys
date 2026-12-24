@@ -94,7 +94,7 @@ func sessionEnv(vars map[string]string) xdg.Env {
 }
 
 func TestKeyringSockets(t *testing.T) {
-	vars := map[string]string{"XDG_RUNTIME_DIR": "/run/user/1000", "GNOME_KEYRING_CONTROL": "/run/user/1000/keyring-x"}
+	vars := map[string]string{xdg.RuntimeDirEnv: "/run/user/1000", "GNOME_KEYRING_CONTROL": "/run/user/1000/keyring-x"}
 	secrets, gnome, err := keyringSockets(sessionEnv(vars))
 	if err != nil || secrets != "/run/user/1000/lys-secrets/control" || gnome != "/run/user/1000/keyring-x/control" {
 		t.Errorf("with GNOME_KEYRING_CONTROL: %q, %q, %v", secrets, gnome, err)
@@ -106,9 +106,9 @@ func TestKeyringSockets(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"", "run/user/1000"} {
-		vars["XDG_RUNTIME_DIR"] = bad
+		vars[xdg.RuntimeDirEnv] = bad
 		if secrets, gnome, err := keyringSockets(sessionEnv(vars)); err == nil {
-			t.Errorf("XDG_RUNTIME_DIR=%q: %q, %q, want an error", bad, secrets, gnome)
+			t.Errorf(xdg.RuntimeDirEnv+"=%q: %q, %q, want an error", bad, secrets, gnome)
 		}
 	}
 }
@@ -193,7 +193,7 @@ func serveSecrets(t *testing.T, env xdg.Env, u control.Login) {
 // A login hands the password over before the session's keyring runs:
 // AwaitLoginKeyring waits for lys-secrets to start, then unlocks it.
 func TestAwaitLoginKeyringWaitsForLysSecrets(t *testing.T) {
-	env := sessionEnv(map[string]string{"XDG_RUNTIME_DIR": sockdir.Dir(t)})
+	env := sessionEnv(map[string]string{xdg.RuntimeDirEnv: sockdir.Dir(t)})
 	u := secretsUnlocker{got: make(chan string, 1)}
 	errs := make(chan error, 1)
 	go func() { errs <- AwaitLoginKeyring(t.Context(), env, Secret{Password: []byte("pw")}) }()
@@ -215,7 +215,7 @@ func TestAwaitLoginKeyringWaitsForLysSecrets(t *testing.T) {
 // A keyring that refuses the password ends the wait at once; none
 // running ends it when the context does, saying so.
 func TestAwaitLoginKeyringGivesUp(t *testing.T) {
-	env := sessionEnv(map[string]string{"XDG_RUNTIME_DIR": sockdir.Dir(t)})
+	env := sessionEnv(map[string]string{xdg.RuntimeDirEnv: sockdir.Dir(t)})
 	ctx, cancel := context.WithTimeout(t.Context(), 2*keyringPoll)
 	defer cancel()
 	if err := AwaitLoginKeyring(ctx, env, Secret{Password: []byte("pw")}); !errors.Is(err, errNoKeyring) || !errors.Is(err, context.DeadlineExceeded) {

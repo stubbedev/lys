@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/locale1"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xkb"
 )
@@ -24,7 +25,7 @@ func (l localed) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
 		"X11Layout":  dbus.MakeVariant(l.names.Layout),
 		"X11Variant": dbus.MakeVariant(l.names.Variant),
 		"X11Options": dbus.MakeVariant(l.names.Options),
-		"Locale":     dbus.MakeVariant([]string{"LANG=de_DE.UTF-8"}),
+		"Locale":     dbus.MakeVariant([]string{posixlocale.LangEnv + "=de_DE.UTF-8"}),
 	}, nil
 }
 
@@ -51,12 +52,12 @@ func NoLocaled() (xkb.Names, error) {
 
 func NoSystemBus(t *testing.T) {
 	t.Helper()
-	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path="+filepath.Join(t.TempDir(), "absent"))
+	t.Setenv(dbusx.SystemBusEnv, "unix:path="+filepath.Join(t.TempDir(), "absent"))
 }
 
 func XKBData(t *testing.T) {
 	t.Helper()
-	root := os.Getenv("XKB_CONFIG_ROOT")
+	root := os.Getenv(xkb.ConfigRootEnv)
 	if root == "" {
 		matches, _ := filepath.Glob("/nix/store/*xkeyboard-config*/share/X11/xkb")
 		if len(matches) == 0 {
@@ -67,5 +68,5 @@ func XKBData(t *testing.T) {
 		}
 		root = matches[0]
 	}
-	t.Setenv("XKB_CONFIG_ROOT", root)
+	t.Setenv(xkb.ConfigRootEnv, root)
 }

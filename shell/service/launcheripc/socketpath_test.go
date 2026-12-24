@@ -3,6 +3,8 @@ package launcheripc
 import (
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestTheSocketIsInTheRuntimeDir(t *testing.T) {
@@ -15,13 +17,13 @@ func TestTheSocketIsInTheRuntimeDir(t *testing.T) {
 func TestTheSocketRefusesAMissingOrRelativeRuntimeDir(t *testing.T) {
 	for _, dir := range []string{"", "run/user/1000"} {
 		got, err := socketPath(func(name string) string {
-			if name == "XDG_RUNTIME_DIR" {
+			if name == xdg.RuntimeDirEnv {
 				return dir
 			}
 			return "/home/u"
 		})
-		if err == nil || !strings.Contains(err.Error(), "XDG_RUNTIME_DIR") || !strings.Contains(err.Error(), "launcher socket") {
-			t.Errorf("XDG_RUNTIME_DIR=%q: socketPath = %q, %v; want an error naming the variable and the socket", dir, got, err)
+		if err == nil || !strings.Contains(err.Error(), xdg.RuntimeDirEnv) || !strings.Contains(err.Error(), "launcher socket") {
+			t.Errorf(xdg.RuntimeDirEnv+"=%q: socketPath = %q, %v; want an error naming the variable and the socket", dir, got, err)
 		}
 	}
 }

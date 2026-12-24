@@ -31,7 +31,7 @@ func TestDriverGlob(t *testing.T) {
 	cpu := selection{cpu: true}
 	unset := func(string) string { return "" }
 	chosen := func(k string) string {
-		if k == "VK_DRIVER_FILES" {
+		if k == vkenv.DriverFiles {
 			return "/lvp_icd.json"
 		}
 		return ""

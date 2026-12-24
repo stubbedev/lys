@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // firstOpenBudget is what a first-frame gate of #492 allows: file-system
@@ -121,7 +122,7 @@ func programsDir(t *testing.T) string {
 // #492: from Shift+Space on a selected text file to the frame that shows
 // its text. It counts work, never time.
 func TestFirstQuickLookReadsWithinBudget(t *testing.T) {
-	runs, traced := treetest.Syscalls(t, []string{"XDG_DATA_DIRS=" + t.TempDir()}, 2, func(t *testing.T) func() {
+	runs, traced := treetest.Syscalls(t, []string{xdg.DataDirsEnv + "=" + t.TempDir()}, 2, func(t *testing.T) func() {
 		h, p, d, path := quickLookFrames(t, treetest.DrawRaster, treetest.ReportSizes[1])
 		return func() {
 			if open := lookOpen(t, h, p, d, path); len(open.Frames) == 0 {

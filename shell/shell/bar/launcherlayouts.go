@@ -3,7 +3,7 @@ package bar
 import (
 	"log"
 
-	"github.com/stubbedev/lys/desktop/compositor"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"

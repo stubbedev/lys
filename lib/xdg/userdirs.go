@@ -25,15 +25,22 @@ const (
 	Videos
 )
 
+// The names user-dirs.dirs, and an environment that overrules it, give two of
+// the directories.
+const (
+	PicturesDirEnv = "XDG_PICTURES_DIR"
+	VideosDirEnv   = "XDG_VIDEOS_DIR"
+)
+
 var userDirKeys = [...]string{
 	Desktop:     "XDG_DESKTOP_DIR",
 	Documents:   "XDG_DOCUMENTS_DIR",
 	Download:    "XDG_DOWNLOAD_DIR",
 	Music:       "XDG_MUSIC_DIR",
-	Pictures:    "XDG_PICTURES_DIR",
+	Pictures:    PicturesDirEnv,
 	PublicShare: "XDG_PUBLICSHARE_DIR",
 	Templates:   "XDG_TEMPLATES_DIR",
-	Videos:      "XDG_VIDEOS_DIR",
+	Videos:      VideosDirEnv,
 }
 
 func (d UserDirectory) key() string { return userDirKeys[d] }

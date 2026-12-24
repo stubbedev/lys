@@ -265,7 +265,7 @@ func TestPrinterStatusAndDetail(t *testing.T) {
 func TestSuggestedOutput(t *testing.T) {
 	home, cfg := t.TempDir(), t.TempDir()
 	env := xdg.Env(func(name string) string {
-		return map[string]string{"HOME": home, "XDG_CONFIG_HOME": cfg}[name]
+		return map[string]string{"HOME": home, xdg.ConfigHomeEnv: cfg}[name]
 	})
 	userDirs := func(body string) {
 		t.Helper()

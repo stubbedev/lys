@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/internal/headlesstest"
@@ -126,7 +127,7 @@ func TestHeadlessPopoverResizesFromItsFreeCorner(t *testing.T) {
 		}
 		return nil
 	})
-	in, err := headlesstest.Dial(os.Getenv("WAYLAND_DISPLAY"))
+	in, err := headlesstest.Dial(os.Getenv(wldisplay.Env))
 	if err != nil {
 		t.Fatal(err)
 	}

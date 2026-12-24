@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const acknowledged = `{"version":2}`
@@ -48,6 +49,7 @@ func TestTheClientLinksOnlyWhatItNeeds(t *testing.T) {
 		"github.com/stubbedev/lys/lib/procstat",
 		"github.com/stubbedev/lys/lib/wmipc",
 		"github.com/stubbedev/lys/lib/wmipc/wmclient",
+		"github.com/stubbedev/lys/lib/xdg",
 		"golang.org/x/sys/unix",
 	}
 	if !slices.Equal(linked, want) {
@@ -77,11 +79,11 @@ func TestFind(t *testing.T) {
 		path    string
 		stopped bool
 	}{
-		{"named", map[string]string{wmipc.SocketEnv: "/elsewhere.sock", "XDG_RUNTIME_DIR": one}, "/elsewhere.sock", false},
-		{"the only one", map[string]string{"XDG_RUNTIME_DIR": one}, only, false},
-		{"none", map[string]string{"XDG_RUNTIME_DIR": none}, "", true},
+		{"named", map[string]string{wmipc.SocketEnv: "/elsewhere.sock", xdg.RuntimeDirEnv: one}, "/elsewhere.sock", false},
+		{"the only one", map[string]string{xdg.RuntimeDirEnv: one}, only, false},
+		{"none", map[string]string{xdg.RuntimeDirEnv: none}, "", true},
 		{"no runtime directory", nil, "", true},
-		{"two", map[string]string{"XDG_RUNTIME_DIR": two}, "", false},
+		{"two", map[string]string{xdg.RuntimeDirEnv: two}, "", false},
 	} {
 		got, err := Find(getenv(c.env))
 		if got != c.path || (err == nil) != (c.path != "") || errors.Is(err, ErrNotRunning) != c.stopped {
@@ -91,7 +93,7 @@ func TestFind(t *testing.T) {
 }
 
 func TestSessionIsOnlyTheNamedSocket(t *testing.T) {
-	elsewhere := Session(getenv(map[string]string{"XDG_RUNTIME_DIR": t.TempDir()}))
+	elsewhere := Session(getenv(map[string]string{xdg.RuntimeDirEnv: t.TempDir()}))
 	if elsewhere.Found() {
 		t.Errorf("without %s a socket is found at %q", wmipc.SocketEnv, elsewhere.addr.Name)
 	}

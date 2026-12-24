@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
 )
 
@@ -246,7 +247,7 @@ func TestLocalCommands(t *testing.T) {
 
 func writeConfig(t *testing.T, settings string) {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	dir, err := config.Dir(os.Getenv)
 	if err != nil {
 		t.Fatal(err)

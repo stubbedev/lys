@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/cursorrecord"
 	"github.com/stubbedev/lys/login/internal/accounts"
@@ -27,14 +28,14 @@ func envOf(vars map[string]string) xdg.Env {
 }
 
 func TestTheIconsGoUnderTheRuntimeDir(t *testing.T) {
-	got, err := iconsDir(envOf(map[string]string{"XDG_RUNTIME_DIR": "/run/user/7"}))
+	got, err := iconsDir(envOf(map[string]string{xdg.RuntimeDirEnv: "/run/user/7"}))
 	if err != nil || got != "/run/user/7/lys-greeter-icons" {
 		t.Errorf("with a runtime dir: %s, %v", got, err)
 	}
 	for _, runtime := range []string{"", "run"} {
-		got, err := iconsDir(envOf(map[string]string{"XDG_RUNTIME_DIR": runtime}))
+		got, err := iconsDir(envOf(map[string]string{xdg.RuntimeDirEnv: runtime}))
 		if err == nil || !strings.Contains(err.Error(), strconv.Quote(runtime)) {
-			t.Errorf("XDG_RUNTIME_DIR=%q: %q, %v; want an error naming it", runtime, got, err)
+			t.Errorf(xdg.RuntimeDirEnv+"=%q: %q, %v; want an error naming it", runtime, got, err)
 		}
 	}
 }
@@ -74,7 +75,7 @@ func TestDetectCursorOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(".config/environment.d/10-cursor.conf", "XCURSOR_THEME=HyprTheme\nXCURSOR_SIZE=30\n")
+	write(".config/environment.d/10-cursor.conf", xcursor.ThemeEnv+"=HyprTheme\nXCURSOR_SIZE=30\n")
 	write(".config/niri/config.kdl", "xcursor-theme \"NiriTheme\"\nxcursor-size 40\n")
 	if got := DetectCursor(records, ada, "hyprland"); got != (cursorrecord.Cursor{Theme: "HyprTheme", Size: 30}) {
 		t.Errorf("hyprland session: %+v", got)
@@ -103,9 +104,9 @@ func TestParseEnvironmentDRejectsWhatItCannotRead(t *testing.T) {
 	for _, text := range []string{
 		"XCURSOR_THEME\n",
 		"export XCURSOR_THEME=Bibata\n",
-		"XCURSOR_SIZE=big\n",
-		"XCURSOR_SIZE=0\n",
-		"XCURSOR_THEME=${CURSOR}\n",
+		xcursor.SizeEnv + "=big\n",
+		xcursor.SizeEnv + "=0\n",
+		xcursor.ThemeEnv + "=${CURSOR}\n",
 	} {
 		if c, err := parseEnvironmentD(text); err == nil || !strings.Contains(err.Error(), "line 1") {
 			t.Errorf("%q: %+v, %v; want an error naming line 1", text, c, err)
@@ -132,15 +133,15 @@ func TestDetectCursorFromEnvironmentD(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("10-cursor.conf", "XCURSOR_THEME=Early\nXCURSOR_SIZE=24\n")
-	write("20-cursor.conf", "XCURSOR_THEME=Bibata\n")
+	write("10-cursor.conf", xcursor.ThemeEnv+"=Early\nXCURSOR_SIZE=24\n")
+	write("20-cursor.conf", xcursor.ThemeEnv+"=Bibata\n")
 	write("ignored.txt", "not an assignment\n")
 	if got := DetectCursor(records, ada, "hyprland"); got != (cursorrecord.Cursor{Theme: "Bibata", Size: 24}) {
 		t.Errorf("hyprland session: %+v, want the later file's theme over the earlier's size", got)
 	}
 
 	logs := logtest.Capture(t)
-	write("30-broken.conf", "XCURSOR_SIZE=huge\n")
+	write("30-broken.conf", xcursor.SizeEnv+"=huge\n")
 	if got := DetectCursor(records, ada, "hyprland"); got != (cursorrecord.Cursor{}) {
 		t.Errorf("a malformed file: %+v, want nothing from environment.d", got)
 	}

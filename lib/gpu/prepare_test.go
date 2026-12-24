@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func awaitPrepared(t *testing.T, d *Device) {
@@ -337,7 +338,7 @@ func TestAPassBeforeItsPipelineExistsSkipsTheDrawAndSaysSo(t *testing.T) {
 
 func TestThePipelineCachePersistsAcrossDevices(t *testing.T) {
 	dir := t.TempDir()
-	d := openDeviceIn(t, func(name string) string { return map[string]string{"XDG_CACHE_HOME": dir}[name] })
+	d := openDeviceIn(t, func(name string) string { return map[string]string{xdg.CacheHomeEnv: dir}[name] })
 	path := d.prep.path
 	if err := d.Prepare(fourcc.ARGB8888); err != nil {
 		t.Fatal(err)

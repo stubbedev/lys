@@ -103,7 +103,7 @@ type Options struct {
 // fails without a cache directory.
 func ApplyCacheDir(statePath string) error {
 	dir := filepath.Join(filepath.Dir(statePath), "cache")
-	if err := os.Setenv("XDG_CACHE_HOME", dir); err != nil {
+	if err := os.Setenv(xdg.CacheHomeEnv, dir); err != nil {
 		return fmt.Errorf("greeter: cache dir %q: %w", dir, err)
 	}
 	return nil

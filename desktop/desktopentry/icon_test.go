@@ -48,8 +48,8 @@ func TestDirsFollowXDG(t *testing.T) {
 		{"", "", "relative", []string{"/usr/local/share/applications", "/usr/share/applications"}},
 	} {
 		t.Setenv("HOME", c.home)
-		t.Setenv("XDG_DATA_HOME", c.dataHome)
-		t.Setenv("XDG_DATA_DIRS", c.dataDirs)
+		t.Setenv(xdg.DataHomeEnv, c.dataHome)
+		t.Setenv(xdg.DataDirsEnv, c.dataDirs)
 		if got := ApplicationDirs(xdg.OS); !slices.Equal(got, c.want) {
 			t.Errorf("HOME=%q XDG_DATA_HOME=%q XDG_DATA_DIRS=%q: ApplicationDirs = %q, want %q", c.home, c.dataHome, c.dataDirs, got, c.want)
 		}

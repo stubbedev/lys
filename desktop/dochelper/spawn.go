@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // waitDelay is how long a helper's output may stay open after it was
@@ -89,7 +90,7 @@ func ocrCommand(ctx context.Context, path string, args []string) *exec.Cmd {
 	return command(ctx, path, args, env)
 }
 
-var fontEnv = []string{"HOME", "XDG_DATA_HOME", "XDG_DATA_DIRS", "XDG_CACHE_HOME", "FONTCONFIG_FILE", "FONTCONFIG_PATH", "FONTCONFIG_SYSROOT"}
+var fontEnv = []string{"HOME", xdg.DataHomeEnv, xdg.DataDirsEnv, xdg.CacheHomeEnv, "FONTCONFIG_FILE", "FONTCONFIG_PATH", "FONTCONFIG_SYSROOT"}
 
 func command(ctx context.Context, path string, args, env []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, path, args...) //nolint:gosec // lys-docthumb, the one program lys runs to read documents

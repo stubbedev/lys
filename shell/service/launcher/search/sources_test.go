@@ -338,8 +338,8 @@ func writeDesktop(t *testing.T, dir, name, title string) string {
 
 func TestDesktopFilesAreParsedOnlyInTheFirstSession(t *testing.T) {
 	data := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", data)
-	t.Setenv("XDG_DATA_DIRS", t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, data)
+	t.Setenv(xdg.DataDirsEnv, t.TempDir())
 	path := writeDesktop(t, data, "zed.desktop", "Zebra Editor")
 	w := &fakeWatch{}
 	src := NewSources(w, time.Now)
@@ -373,8 +373,8 @@ func TestDesktopFilesAreParsedOnlyInTheFirstSession(t *testing.T) {
 }
 
 func TestARootWithoutASourceStopsItsWatch(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	t.Setenv("XDG_DATA_DIRS", t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, t.TempDir())
+	t.Setenv(xdg.DataDirsEnv, t.TempDir())
 	w := &fakeWatch{}
 	src := NewSources(w, time.Now)
 	cfg := config.DefaultsLauncher().Search

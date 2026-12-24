@@ -108,7 +108,7 @@ func (a Apps) Run(command []string) error {
 
 func (a Apps) context() desktopentry.LaunchContext {
 	return desktopentry.LaunchContext{
-		ActivationToken: os.Getenv(desktopentry.ActivationTokenEnv),
+		ActivationToken: os.Getenv(xdg.ActivationTokenEnv),
 		Spawner:         a.spawner,
 		Terminal:        func() (string, error) { return terminal.Detect("", os.Getenv) },
 	}

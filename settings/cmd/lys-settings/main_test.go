@@ -12,9 +12,12 @@ import (
 
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/inotify"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func runCaptured(t *testing.T, args ...string) (stdout, stderr string, code appcli.Status) {
@@ -27,11 +30,11 @@ func runCaptured(t *testing.T, args ...string) (stdout, stderr string, code appc
 func noSession(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("XDG_RUNTIME_DIR", dir)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
+	t.Setenv(xdg.RuntimeDirEnv, dir)
+	t.Setenv(xdg.ConfigHomeEnv, filepath.Join(dir, "config"))
 	t.Setenv("HOME", dir)
-	t.Setenv("WAYLAND_DISPLAY", "no-such-wayland")
-	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+dir+"/no-such-bus")
+	t.Setenv(wldisplay.Env, "no-such-wayland")
+	t.Setenv(dbusx.SessionBusEnv, "unix:path="+dir+"/no-such-bus")
 	bin := filepath.Join(dir, "bin")
 	if err := os.Mkdir(bin, 0o755); err != nil {
 		t.Fatal(err)
@@ -80,14 +83,14 @@ func TestListPagesPrintsJSONWithoutASession(t *testing.T) {
 	if len(pages) == 0 || pages[0].ID == "" || pages[0].Title == "" {
 		t.Fatalf("%+v", pages)
 	}
-	if entries, err := os.ReadDir(os.Getenv("XDG_CONFIG_HOME")); err == nil && len(entries) != 0 {
+	if entries, err := os.ReadDir(os.Getenv(xdg.ConfigHomeEnv)); err == nil && len(entries) != 0 {
 		t.Fatalf("listing the pages wrote %v", entries)
 	}
 }
 
 func TestListPagesDoesNotReadTheConfig(t *testing.T) {
 	noSession(t)
-	dir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), identity.Name)
+	dir := filepath.Join(os.Getenv(xdg.ConfigHomeEnv), identity.Name)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +118,7 @@ func TestAnUnknownSettingIsAUsageErrorNamingIt(t *testing.T) {
 
 func TestListPagesOpensNoConfigFile(t *testing.T) {
 	noSession(t)
-	home := os.Getenv("XDG_CONFIG_HOME")
+	home := os.Getenv(xdg.ConfigHomeEnv)
 	watch, err := inotify.New()
 	if err != nil {
 		t.Fatal(err)

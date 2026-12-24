@@ -10,7 +10,7 @@ import (
 
 func runtimeEnv(dir string) xdg.Env {
 	return func(name string) string {
-		if name == "XDG_RUNTIME_DIR" {
+		if name == xdg.RuntimeDirEnv {
 			return dir
 		}
 		return ""
@@ -48,11 +48,11 @@ func TestHoldSessionWithoutARuntimeDir(t *testing.T) {
 	for _, dir := range []string{"", "run/user/1000"} {
 		first, err := holdSession(runtimeEnv(dir))
 		if err != nil {
-			t.Fatalf("XDG_RUNTIME_DIR=%q: %v", dir, err)
+			t.Fatalf(xdg.RuntimeDirEnv+"=%q: %v", dir, err)
 		}
 		second, err := holdSession(runtimeEnv(dir))
 		if err != nil {
-			t.Fatalf("XDG_RUNTIME_DIR=%q: a second hold = %v", dir, err)
+			t.Fatalf(xdg.RuntimeDirEnv+"=%q: a second hold = %v", dir, err)
 		}
 		first()
 		second()

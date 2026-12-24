@@ -74,7 +74,7 @@ const iconsDirName = "lys-greeter-icons"
 func iconsDir(env xdg.Env) (string, error) {
 	dir, ok := env.RuntimeDir(iconsDirName)
 	if !ok {
-		return "", fmt.Errorf("greeter: icon dir: XDG_RUNTIME_DIR=%q is not an absolute path", env("XDG_RUNTIME_DIR"))
+		return "", fmt.Errorf("greeter: icon dir: XDG_RUNTIME_DIR=%q is not an absolute path", env(xdg.RuntimeDirEnv))
 	}
 	return dir, nil
 }

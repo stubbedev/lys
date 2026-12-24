@@ -106,7 +106,7 @@ func TestLogoutEndsTheSessionOnce(t *testing.T) {
 
 func TestLogoutWithoutAnyoneToAsk(t *testing.T) {
 	t.Setenv(wmipc.SocketEnv, "")
-	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path="+os.DevNull)
+	t.Setenv(dbusx.SystemBusEnv, "unix:path="+os.DevNull)
 	if got := run(t, "logout", "--yes"); got.Status != 3 {
 		t.Errorf("got %+v, want status 3", got)
 	}

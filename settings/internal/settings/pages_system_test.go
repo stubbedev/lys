@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/dmsocket/dmsockettest"
 	"github.com/stubbedev/lys/login/greeterconfig"
@@ -108,7 +109,7 @@ func clickGreeterApply(t *testing.T, runtimeDir string) *greeterFooter {
 	t.Helper()
 	k := testKit(t, "")
 	k.greeter.runtimeDir = runtimeDir
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	footer := newGreeterFooter(k)
 	greeterApplyButton(t, footer.Box).ClickAt(widget.Point{})
 	return footer
@@ -160,7 +161,7 @@ func TestGreeterApplyWithoutTheDisplayManagerOrRoot(t *testing.T) {
 }
 
 func TestGreeterApplyAsRootWhenNoDisplayManagerRuns(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	var argv []string
 	var staged string
 	k := testKit(t, "")
@@ -230,7 +231,7 @@ func TestGreeterApplyAsRootNamesWhatItSaid(t *testing.T) {
 
 func TestGreeterApplyFooterStartsWithWhatApplyingChanges(t *testing.T) {
 	tr := locale.T()
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	f := newGreeterFooter(testKit(t, ""))
 	if f.status.Text() != tr.Get(greeterPending) || f.row.Description() != tr.Get(greeterApplyHint) || f.outcome.Visible() {
 		t.Errorf("the footer says %q, its description %q, outcome shown %v", f.status.Text(), f.row.Description(), f.outcome.Visible())
@@ -256,7 +257,7 @@ func TestTheLockPageLinksToWhenItLocksAndTheFingerprints(t *testing.T) {
 
 func TestTheLoginScreenSaysWhetherItsSettingsWereApplied(t *testing.T) {
 	noPrograms(t)
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	tr := locale.T()
 	k := testKit(t, "")
 	spec, _ := pageByID(layout(k.store.svc.Config(), bothParts), "lock")
@@ -371,7 +372,7 @@ func TestTheGreeterApplyHintReadsAsADescription(t *testing.T) {
 // the line and a hint, on no card. It is an action's row on a card of
 // its own: its button ends on the control edge with the page's switches.
 func TestApplyToLoginScreenIsAnActionsRowOnTheControlEdge(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	win := laidOutPage(t, "", "lock", sweepW)
 	f := treetest.First[*greeterFooter](t, win.page)
 	var shownButtons []*widget.Button

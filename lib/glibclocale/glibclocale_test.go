@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/glibclocale/glibclocaletest"
+	"github.com/stubbedev/lys/lib/posixlocale"
 )
 
 var at = time.Date(2026, time.March, 4, 13, 5, 6, 0, time.UTC)
@@ -336,7 +337,7 @@ func TestMissingDataIsAnErrorNamingIt(t *testing.T) {
 		t.Fatalf("an unknown locale in the archive: %v", err)
 	}
 	dir := f.dirs.dirs[0]
-	if err := os.Remove(filepath.Join(dir, "en_US.utf8", "LC_TIME")); err != nil {
+	if err := os.Remove(filepath.Join(dir, "en_US.utf8", posixlocale.Time)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.dirs.Time("en_US.UTF-8"); err == nil || !strings.Contains(err.Error(), "has no LC_TIME") {
@@ -475,16 +476,16 @@ func TestTheWeekStartsWhereTheLocaleSays(t *testing.T) {
 
 func TestACategorysLocaleIsPickedAsGlibcPicksIt(t *testing.T) {
 	for _, c := range []struct {
-		category Category
+		category posixlocale.Category
 		env      map[string]string
 		want     string
 	}{
-		{CategoryTime, map[string]string{"LC_ALL": "fa_IR.UTF-8", "LC_TIME": "de_DE.UTF-8", "LANG": "en_US.UTF-8"}, "fa_IR.UTF-8"},
-		{CategoryTime, map[string]string{"LC_TIME": "de_DE.UTF-8", "LANG": "en_US.UTF-8"}, "de_DE.UTF-8"},
-		{CategoryTime, map[string]string{"LANG": "en_US.UTF-8", "LC_NUMERIC": "de_DE.UTF-8"}, "en_US.UTF-8"},
-		{CategoryTime, map[string]string{"LC_MEASUREMENT": "de_DE.UTF-8"}, "C"},
-		{CategoryMeasurement, map[string]string{"LC_MEASUREMENT": "de_DE.UTF-8", "LC_TIME": "en_US.UTF-8"}, "de_DE.UTF-8"},
-		{CategoryMeasurement, map[string]string{}, "C"},
+		{posixlocale.Time, map[string]string{posixlocale.AllEnv: "fa_IR.UTF-8", posixlocale.Time: "de_DE.UTF-8", posixlocale.LangEnv: "en_US.UTF-8"}, "fa_IR.UTF-8"},
+		{posixlocale.Time, map[string]string{posixlocale.Time: "de_DE.UTF-8", posixlocale.LangEnv: "en_US.UTF-8"}, "de_DE.UTF-8"},
+		{posixlocale.Time, map[string]string{posixlocale.LangEnv: "en_US.UTF-8", posixlocale.Numeric: "de_DE.UTF-8"}, "en_US.UTF-8"},
+		{posixlocale.Time, map[string]string{posixlocale.Measurement: "de_DE.UTF-8"}, "C"},
+		{posixlocale.Measurement, map[string]string{posixlocale.Measurement: "de_DE.UTF-8", posixlocale.Time: "en_US.UTF-8"}, "de_DE.UTF-8"},
+		{posixlocale.Measurement, map[string]string{}, "C"},
 	} {
 		if got := CategoryLocale(func(k string) string { return c.env[k] }, c.category); got != c.want {
 			t.Errorf("%s under %v: %q, want %q", c.category, c.env, got, c.want)
@@ -493,7 +494,7 @@ func TestACategorysLocaleIsPickedAsGlibcPicksIt(t *testing.T) {
 }
 
 func TestAWeekStartThatIsNoDayIsRefused(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join(glibclocaletest.Dirs(t), "de_DE.utf8", "LC_TIME"))
+	raw, err := os.ReadFile(filepath.Join(glibclocaletest.Dirs(t), "de_DE.utf8", posixlocale.Time))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -532,7 +533,7 @@ func TestAWeekStartThatIsNoDayIsRefused(t *testing.T) {
 func TestInstalledIsWhatNewlocaleWouldFind(t *testing.T) {
 	f := fixtures(t)
 	dir := f.dirs.dirs[0]
-	if err := os.WriteFile(filepath.Join(dir, "en_US.utf8", "LC_CTYPE"), nil, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "en_US.utf8", posixlocale.Character), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	missing := filepath.Join(t.TempDir(), "missing")

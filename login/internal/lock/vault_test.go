@@ -183,7 +183,7 @@ func TestLockAfterUnlockHonouredWhileVaultUnlockInFlight(t *testing.T) {
 	f := &fakeVault{state: vault.StateLocked, block: make(chan struct{})}
 	t.Cleanup(func() { close(f.block) })
 	serveVault(t, f)
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	first := startLockProcess(t)
 	if err := first.Wait(); err != nil {
 		t.Fatalf("the unlocked lock process: %v", err)

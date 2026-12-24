@@ -164,7 +164,7 @@ func activatedShell(t *testing.T) dbustest.Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const start = "DBUS_SESSION_BUS_ADDRESS=$" + dbustest.StarterEnv + ` LYS_SHELL_TEST_CLI=1 LYS_UI_RENDERER=cpu exec "$0" shell`
+	const start = dbusx.SessionBusEnv + "=$" + dbustest.StarterEnv + ` LYS_SHELL_TEST_CLI=1 LYS_UI_RENDERER=cpu exec "$0" shell`
 	return dbustest.Service{Name: shellbus.Name, Exec: []string{sh, "-c", start, os.Args[0]}}
 }
 
@@ -217,7 +217,7 @@ func TestAWallpaperCallThatStartsTheShellFindsItsOutputs(t *testing.T) {
 func TestADialogCallWhileTheShellStartsIsAnswered(t *testing.T) {
 	startBareSession(t, activatedShell(t))
 	conn := dbustest.SessionConn(t)
-	s := startShellProcess(t, redImage(t), "DBUS_SYSTEM_BUS_ADDRESS="+silentBus(t))
+	s := startShellProcess(t, redImage(t), dbusx.SystemBusEnv+"="+silentBus(t))
 	waittest.UntilSlow(t, func() bool { return ownerOf(t, conn, shellipc.AppID) != "" }, "the shell to claim its application id")
 	if owner := ownerOf(t, conn, shellbus.Name); owner != "" {
 		t.Fatalf("%s has the owner %s before the shell's services are up", shellbus.Name, owner)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func watchPool(t *testing.T, a *Arena) fdtest.Watch {
@@ -43,7 +44,7 @@ func requirePoolClosed(t *testing.T, pool fdtest.Watch, after string) {
 // else holds it, with every slot accounted for. A per-buffer memfd scheme (or a pool whose
 // resizes orphan storage) shows up here immediately.
 func TestCreateResizeCloseWindowsReturnsFds(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 
 	arena := NewArena(nil) // one per session, in production
 	var pool fdtest.Watch
@@ -102,7 +103,7 @@ func TestCreateResizeCloseWindowsReturnsFds(t *testing.T) {
 // callers, windows, or resizes happen - and one-shot buffers give
 // their slots back. (With a nil shm the arena runs wire-free.)
 func TestOneShotsShareTheArenaPool(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	a := NewArena(nil)
 
 	var oneShots []*Buffer
@@ -140,7 +141,7 @@ func TestOneShotsShareTheArenaPool(t *testing.T) {
 // TestArenaGrowthReusesFreedSlots: release-then-acquire at the same size
 // must recycle slots, so steady-state frames never grow the pool.
 func TestArenaGrowthReusesFreedSlots(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	arena := NewArena(nil)
 	defer arena.Close()
 
@@ -175,7 +176,7 @@ func TestArenaGrowthReusesFreedSlots(t *testing.T) {
 // and remaps; the arena keeps the one pool file it opened and every
 // generation's mapping is usable.
 func TestArenaGrowKeepsOneFdAndWritableMemory(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	arena := NewArena(nil)
 	defer arena.Close()
 
@@ -211,7 +212,7 @@ func TestArenaGrowKeepsOneFdAndWritableMemory(t *testing.T) {
 // hand out buffers whose views point at the CURRENT mapping - a resize
 // storm that reuses a pre-remap view writes into unmapped memory.
 func TestPoolReuseAcrossGrowthKeepsDataValid(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	arena := NewArena(nil)
 	defer arena.Close()
 
@@ -248,7 +249,7 @@ func TestPoolReuseAcrossGrowthKeepsDataValid(t *testing.T) {
 // one slot, so shrink-then-grow cycles hit the free list instead of
 // growing the pool again.
 func TestRetireMergesAdjacentSlots(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	arena := NewArena(nil)
 	defer arena.Close()
 
@@ -285,7 +286,7 @@ func TestRetireMergesAdjacentSlots(t *testing.T) {
 
 // TestArenaAcquireAfterCloseErrors guards use-after-teardown.
 func TestArenaAcquireAfterCloseErrors(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	arena := NewArena(nil)
 	if err := arena.Close(); err != nil {
 		t.Fatal(err)
@@ -308,7 +309,7 @@ func TestArenaAcquireAfterCloseErrors(t *testing.T) {
 // out is reclaimed immediately, since no release can arrive; pool
 // buffers rotate instead, and arena-less buffers are safe no-ops.
 func TestCancelPinsTheOneShotContract(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	arena := NewArena(nil)
 	defer arena.Close()
 
@@ -356,7 +357,7 @@ func TestCancelPinsTheOneShotContract(t *testing.T) {
 // TestTakeSplitsAndErrors pins the slot math directly: oversized slots
 // split, and growth beyond the wayland int32 range is refused.
 func TestTakeSplitsAndErrors(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	a := &Arena{} // size 0: the first take goes through a real file
 	s, err := a.take(100)
 	if err != nil {
@@ -401,7 +402,7 @@ func TestCopyRectAfterArenaGrowth(t *testing.T) {
 // its content at the origin, takes any content the storage holds in
 // place, and keeps the whole storage across the arena's growth.
 func TestABucketedShmBufferSpansItsStorage(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	a := NewArena(nil)
 	t.Cleanup(func() {
 		if err := a.Close(); err != nil {

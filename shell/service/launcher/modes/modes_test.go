@@ -23,7 +23,9 @@ import (
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/launchertest"
@@ -276,7 +278,7 @@ func TestDrunListsAppsAndLinks(t *testing.T) {
 	bin := t.TempDir()
 	fdtest.WriteExecutable(t, filepath.Join(bin, "mytool"), []byte("#!/bin/sh\n"))
 	t.Setenv("PATH", bin)
-	t.Setenv("XDG_CURRENT_DESKTOP", "")
+	t.Setenv(xdg.CurrentDesktopEnv, "")
 	dir := t.TempDir()
 	write := func(name, body string) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
@@ -755,14 +757,14 @@ func TestEmojiLanguagesWiden(t *testing.T) {
 		"fr_CA.UTF-8": {"fr-ca", "fr", "en"}, "de_DE@euro": {"de-de", "de", "en"}, "fr": {"fr", "en"},
 		"C": {"en"}, "C.UTF-8": {"en"}, "POSIX": {"en"}, "": {"en"}, "en_GB.UTF-8": {"en-gb", "en"},
 	} {
-		if got := emojiLanguages(func(k string) string { return map[string]string{"LANG": locale}[k] }); !reflect.DeepEqual(got, want) {
-			t.Errorf("LANG=%q = %q, want %q", locale, got, want)
+		if got := emojiLanguages(func(k string) string { return map[string]string{posixlocale.LangEnv: locale}[k] }); !reflect.DeepEqual(got, want) {
+			t.Errorf(posixlocale.LangEnv+"=%q = %q, want %q", locale, got, want)
 		}
 	}
 }
 
 func TestEmojiLanguagesPutLANGUAGEBeforeLANG(t *testing.T) {
-	env := map[string]string{"LANGUAGE": "de:pt_BR", "LANG": "en_US.UTF-8"}
+	env := map[string]string{"LANGUAGE": "de:pt_BR", posixlocale.LangEnv: "en_US.UTF-8"}
 	want := []string{"de", "pt-br", "pt", "en-us", "en"}
 	if got := emojiLanguages(func(k string) string { return env[k] }); !reflect.DeepEqual(got, want) {
 		t.Errorf("%v = %q, want %q", env, got, want)
@@ -774,9 +776,9 @@ func TestEmojiLanguagesWithoutLANGUAGETakeTheFirstSetCategory(t *testing.T) {
 		env  map[string]string
 		want []string
 	}{
-		{map[string]string{"LC_ALL": "fr_FR.UTF-8", "LC_MESSAGES": "de_DE.UTF-8", "LANG": "nl_NL.UTF-8"}, []string{"fr-fr", "fr", "en"}},
-		{map[string]string{"LC_ALL": "", "LC_MESSAGES": "de_DE.UTF-8", "LANG": "nl_NL.UTF-8"}, []string{"de-de", "de", "en"}},
-		{map[string]string{"LC_ALL": "C", "LANG": "de_DE.UTF-8"}, []string{"en"}},
+		{map[string]string{posixlocale.AllEnv: "fr_FR.UTF-8", posixlocale.Messages: "de_DE.UTF-8", posixlocale.LangEnv: "nl_NL.UTF-8"}, []string{"fr-fr", "fr", "en"}},
+		{map[string]string{posixlocale.AllEnv: "", posixlocale.Messages: "de_DE.UTF-8", posixlocale.LangEnv: "nl_NL.UTF-8"}, []string{"de-de", "de", "en"}},
+		{map[string]string{posixlocale.AllEnv: "C", posixlocale.LangEnv: "de_DE.UTF-8"}, []string{"en"}},
 	} {
 		if got := emojiLanguages(func(k string) string { return c.env[k] }); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%v = %q, want %q", c.env, got, c.want)
@@ -788,10 +790,10 @@ func TestEmojiLanguagesWithoutLANGUAGETakeTheFirstSetCategory(t *testing.T) {
 // by, so a host LANGUAGE, LC_ALL or LC_MESSAGES cannot override it.
 func englishLocale(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{"LANGUAGE", "LC_ALL", "LC_MESSAGES"} {
+	for _, k := range []string{"LANGUAGE", posixlocale.AllEnv, posixlocale.Messages} {
 		t.Setenv(k, "")
 	}
-	t.Setenv("LANG", "C")
+	t.Setenv(posixlocale.LangEnv, "C")
 }
 
 func TestTheEmbeddedEmojiTableLoads(t *testing.T) {

@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/shell/service/recorder/recordertest"
 )
@@ -364,7 +365,7 @@ func TestTheVideosDirectoryIsXDGsThenHomesAndNoneIsAnError(t *testing.T) {
 		vars map[string]string
 		want string
 	}{
-		{map[string]string{"XDG_VIDEOS_DIR": "/vids", "HOME": "/home/u"}, "/vids"},
+		{map[string]string{xdg.VideosDirEnv: "/vids", "HOME": "/home/u"}, "/vids"},
 		{map[string]string{"HOME": "/home/u"}, "/home/u/Videos"},
 	} {
 		if got, err := recorder.VideosDir(env(c.vars)); err != nil || got != c.want {

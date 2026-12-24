@@ -78,8 +78,8 @@ func (r *stopRecorder) recorded() []string {
 func followBackgroundApps(t *testing.T, serve bool) (*fakeMonitor, *stopRecorder, ModuleContext) {
 	t.Helper()
 	data := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", data)
-	t.Setenv("XDG_DATA_DIRS", t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, data)
+	t.Setenv(xdg.DataDirsEnv, t.TempDir())
 	if err := os.MkdirAll(filepath.Join(data, "applications"), 0o700); err != nil {
 		t.Fatal(err)
 	}

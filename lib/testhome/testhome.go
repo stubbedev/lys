@@ -24,15 +24,19 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/isolation"
 	"github.com/stubbedev/lys/lib/kernfs"
+	"github.com/stubbedev/lys/lib/pipewire/remote"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/lib/xdisplay"
 )
 
 // SessionEnv is how a recipe that boots a session for a test run (a
@@ -44,15 +48,9 @@ import (
 const SessionEnv = "LYS_TEST_SESSION"
 
 const (
-	isolatedEnv   = isolation.Env
-	runtimeEnv    = "XDG_RUNTIME_DIR"
-	sessionBusEnv = "DBUS_SESSION_BUS_ADDRESS"
-	systemBusEnv  = "DBUS_SYSTEM_BUS_ADDRESS"
-	pulseEnv      = "PULSE_SERVER"
-	displayEnv    = "WAYLAND_DISPLAY"
-	tmpEnv        = "TMPDIR"
-	goTmpEnv      = "GOTMPDIR"
-	languageEnv   = "LANGUAGE"
+	tmpEnv      = "TMPDIR"
+	goTmpEnv    = "GOTMPDIR"
+	languageEnv = "LANGUAGE"
 
 	probeTimeout     = 2 * time.Second
 	toolchainTimeout = 30 * time.Second
@@ -62,20 +60,20 @@ const (
 // display, desktop or media server.
 var sessionEnv = [...]string{
 	wmipc.SocketEnv,
-	displayEnv,
-	"WAYLAND_SOCKET",
-	"DISPLAY",
-	"HYPRLAND_INSTANCE_SIGNATURE",
-	"NIRI_SOCKET",
-	"MANGO_INSTANCE_SIGNATURE",
-	"SWAYSOCK",
+	wldisplay.Env,
+	wldisplay.SocketEnv,
+	xdisplay.Env,
+	compositor.HyprlandSocketEnv,
+	compositor.NiriSocketEnv,
+	compositor.MangoSocketEnv,
+	compositor.SwaySocketEnv,
 	"I3SOCK",
-	"XDG_CURRENT_DESKTOP",
-	"XDG_ACTIVATION_TOKEN",
-	"PIPEWIRE_REMOTE",
-	"PIPEWIRE_RUNTIME_DIR",
-	"PULSE_RUNTIME_PATH",
-	"PULSE_COOKIE",
+	xdg.CurrentDesktopEnv,
+	xdg.ActivationTokenEnv,
+	remote.Env,
+	remote.RuntimeDirEnv,
+	native.RuntimePathEnv,
+	native.CookieEnv,
 }
 
 // testLanguage is the language every isolated test binary reads its
@@ -131,7 +129,7 @@ const scratchFS = kernfs.SharedMemory
 func Main(run func() int) int { return mainOn(scratchFS, run) }
 
 func mainOn(fsDir string, run func() int) int {
-	if os.Getenv(isolatedEnv) != "" {
+	if os.Getenv(isolation.Env) != "" {
 		return run()
 	}
 	scratch, err := scratchDir(fsDir)
@@ -199,15 +197,15 @@ func isolate(home string) error {
 	}
 	env = append(env,
 		[2]string{"HOME", home},
-		[2]string{"XDG_CONFIG_HOME", filepath.Join(home, "config")},
-		[2]string{"XDG_DATA_HOME", filepath.Join(home, "data")},
-		[2]string{"XDG_STATE_HOME", filepath.Join(home, "state")},
-		[2]string{"XDG_CACHE_HOME", filepath.Join(home, "cache")},
-		[2]string{systemBusEnv, busAddress(filepath.Join(home, "system-bus"))},
-		[2]string{isolatedEnv, home},
+		[2]string{xdg.ConfigHomeEnv, filepath.Join(home, "config")},
+		[2]string{xdg.DataHomeEnv, filepath.Join(home, "data")},
+		[2]string{xdg.StateHomeEnv, filepath.Join(home, "state")},
+		[2]string{xdg.CacheHomeEnv, filepath.Join(home, "cache")},
+		[2]string{dbusx.SystemBusEnv, busAddress(filepath.Join(home, "system-bus"))},
+		[2]string{isolation.Env, home},
 		[2]string{languageEnv, testLanguage},
 	)
-	runtime := os.Getenv(runtimeEnv)
+	runtime := os.Getenv(xdg.RuntimeDirEnv)
 	switch {
 	case !sessionProvided():
 		for _, key := range sessionEnv {
@@ -220,13 +218,13 @@ func isolate(home string) error {
 			return fmt.Errorf("create the runtime dir: %w", err)
 		}
 		env = append(env,
-			[2]string{runtimeEnv, runtime},
-			[2]string{sessionBusEnv, busAddress(filepath.Join(runtime, "bus"))},
+			[2]string{xdg.RuntimeDirEnv, runtime},
+			[2]string{dbusx.SessionBusEnv, busAddress(filepath.Join(runtime, "bus"))},
 		)
-	case os.Getenv(sessionBusEnv) == "":
-		env = append(env, [2]string{sessionBusEnv, busAddress(filepath.Join(home, "session-bus"))})
+	case os.Getenv(dbusx.SessionBusEnv) == "":
+		env = append(env, [2]string{dbusx.SessionBusEnv, busAddress(filepath.Join(home, "session-bus"))})
 	}
-	env = append(env, [2]string{pulseEnv, "unix:" + filepath.Join(runtime, "pulse", "native")})
+	env = append(env, [2]string{native.ServerEnv, "unix:" + filepath.Join(runtime, "pulse", "native")})
 	for _, kv := range env {
 		if err := os.Setenv(kv[0], kv[1]); err != nil {
 			return fmt.Errorf("set %s: %w", kv[0], err)
@@ -318,13 +316,13 @@ func RequireNoHostSession(t testing.TB) {
 	}
 	host := xdg.LoginRuntimeDir(os.Getuid())
 	reachable := false
-	for _, key := range []string{runtimeEnv, sessionBusEnv, systemBusEnv, pulseEnv} {
+	for _, key := range []string{xdg.RuntimeDirEnv, dbusx.SessionBusEnv, dbusx.SystemBusEnv, native.ServerEnv} {
 		if os.Getenv(key) == "" {
 			reachable = true
 			t.Errorf("%s is unset: a client guesses the host's", key)
 		}
 	}
-	for _, key := range []string{runtimeEnv, sessionBusEnv, systemBusEnv, pulseEnv, displayEnv, "PIPEWIRE_REMOTE", "PIPEWIRE_RUNTIME_DIR", "PULSE_RUNTIME_PATH"} {
+	for _, key := range []string{xdg.RuntimeDirEnv, dbusx.SessionBusEnv, dbusx.SystemBusEnv, native.ServerEnv, wldisplay.Env, remote.Env, remote.RuntimeDirEnv, native.RuntimePathEnv} {
 		if v := os.Getenv(key); v == host || strings.Contains(v, host+"/") {
 			reachable = true
 			t.Errorf("%s=%q is in the host's runtime directory %s", key, v, host)
@@ -337,34 +335,34 @@ func RequireNoHostSession(t testing.TB) {
 	defer cancel()
 	if conn, err := dbusx.DialSystem(ctx, probeTimeout); err == nil {
 		_ = conn.Close()
-		t.Errorf("a system bus answers at %s", os.Getenv(systemBusEnv))
+		t.Errorf("a system bus answers at %s", os.Getenv(dbusx.SystemBusEnv))
 	}
 	if os.Getenv(wltest.HeadlessEnv) != "" {
 		return
 	}
-	for _, key := range []string{displayEnv, "WAYLAND_SOCKET", "DISPLAY"} {
+	for _, key := range []string{wldisplay.Env, wldisplay.SocketEnv, xdisplay.Env} {
 		if v, set := os.LookupEnv(key); set {
 			t.Errorf("%s=%q names a display the tests did not start", key, v)
 		}
 	}
 	if conn, err := dbusx.DialSession(ctx, probeTimeout); err == nil {
 		_ = conn.Close()
-		t.Errorf("a session bus answers at %s", os.Getenv(sessionBusEnv))
+		t.Errorf("a session bus answers at %s", os.Getenv(dbusx.SessionBusEnv))
 	}
 	if display, err := wl.Connect(""); err == nil {
 		_ = display.Context().Close()
-		t.Errorf("a compositor answers at %s in %s", cmp.Or(os.Getenv(displayEnv), "wayland-0"), os.Getenv(runtimeEnv))
+		t.Errorf("a compositor answers at %s in %s", cmp.Or(os.Getenv(wldisplay.Env), wldisplay.Default), os.Getenv(xdg.RuntimeDirEnv))
 	}
 	if conn, err := native.Dial(ctx, os.Getenv, native.Options{ClientName: "lys testhome", Timeout: probeTimeout}); err == nil {
 		_ = conn.Close()
-		t.Errorf("a sound server answers at %s", os.Getenv(pulseEnv))
+		t.Errorf("a sound server answers at %s", os.Getenv(native.ServerEnv))
 	}
 }
 
 func requireSession(t testing.TB, session string) {
 	t.Helper()
 	owned := []string{session, dbus.EscapeBusAddressValue(session)}
-	if home := os.Getenv(isolatedEnv); home != "" {
+	if home := os.Getenv(isolation.Env); home != "" {
 		owned = append(owned, home, dbus.EscapeBusAddressValue(home))
 	}
 	ok := true
@@ -372,21 +370,21 @@ func requireSession(t testing.TB, session string) {
 		ok = false
 		t.Errorf(format, args...)
 	}
-	if runtime := os.Getenv(runtimeEnv); filepath.Clean(runtime) != session {
-		fail("%s=%q is not the session %s names, %s", runtimeEnv, runtime, SessionEnv, session)
+	if runtime := os.Getenv(xdg.RuntimeDirEnv); filepath.Clean(runtime) != session {
+		fail("%s=%q is not the session %s names, %s", xdg.RuntimeDirEnv, runtime, SessionEnv, session)
 	}
-	for _, key := range []string{sessionBusEnv, systemBusEnv, pulseEnv} {
+	for _, key := range []string{dbusx.SessionBusEnv, dbusx.SystemBusEnv, native.ServerEnv} {
 		if os.Getenv(key) == "" {
 			fail("%s is unset: a client guesses the host's", key)
 		}
 	}
-	for _, key := range []string{sessionBusEnv, systemBusEnv, pulseEnv, "PIPEWIRE_REMOTE", "PIPEWIRE_RUNTIME_DIR", "PULSE_RUNTIME_PATH"} {
+	for _, key := range []string{dbusx.SessionBusEnv, dbusx.SystemBusEnv, native.ServerEnv, remote.Env, remote.RuntimeDirEnv, native.RuntimePathEnv} {
 		if v := os.Getenv(key); v != "" && !slices.ContainsFunc(owned, func(dir string) bool { return liesIn(v, dir) }) {
 			fail("%s=%q lies outside the session %s names (%s) and the test home", key, v, SessionEnv, session)
 		}
 	}
-	if display := os.Getenv(displayEnv); filepath.IsAbs(display) && !liesIn(display, session) {
-		fail("%s=%q lies outside the session %s names, %s", displayEnv, display, SessionEnv, session)
+	if display := os.Getenv(wldisplay.Env); filepath.IsAbs(display) && !liesIn(display, session) {
+		fail("%s=%q lies outside the session %s names, %s", wldisplay.Env, display, SessionEnv, session)
 	}
 	if !ok {
 		return
@@ -395,7 +393,7 @@ func requireSession(t testing.TB, session string) {
 	defer cancel()
 	if conn, err := dbusx.DialSystem(ctx, probeTimeout); err == nil {
 		_ = conn.Close()
-		t.Errorf("a system bus answers at %s", os.Getenv(systemBusEnv))
+		t.Errorf("a system bus answers at %s", os.Getenv(dbusx.SystemBusEnv))
 	}
 }
 

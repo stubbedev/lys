@@ -348,8 +348,12 @@ func (c *Context) extraPath() string {
 	return defaultExtraPath
 }
 
+// ConfigRootEnv names the directory of keyboard data to read instead of the
+// system's.
+const ConfigRootEnv = "XKB_CONFIG_ROOT"
+
 func (c *Context) systemPath() string {
-	if root := c.getenv("XKB_CONFIG_ROOT"); root != "" {
+	if root := c.getenv(ConfigRootEnv); root != "" {
 		return root
 	}
 	if defaultRoot != "" {

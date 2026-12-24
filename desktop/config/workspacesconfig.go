@@ -3,8 +3,8 @@ package config
 import (
 	"slices"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/compositor"
 )
 
 // DisplayMode is part of the workspaces module's configuration.

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func writeFile(t *testing.T, dir, name, content string) string {
@@ -289,11 +290,11 @@ func TestDiscoverMainIsYAMLOnly(t *testing.T) {
 func TestDirFollowsXDG(t *testing.T) {
 	t.Parallel()
 	env := func(vars map[string]string) func(string) string { return func(k string) string { return vars[k] } }
-	if got, err := Dir(env(map[string]string{"XDG_CONFIG_HOME": "/xdg", "HOME": "/home/u"})); err != nil || got != "/xdg/lys-shell" {
+	if got, err := Dir(env(map[string]string{xdg.ConfigHomeEnv: "/xdg", "HOME": "/home/u"})); err != nil || got != "/xdg/lys-shell" {
 		t.Errorf("xdg: %q %v", got, err)
 	}
 	for _, ignored := range []string{"", "relative/config"} {
-		if got, err := Dir(env(map[string]string{"XDG_CONFIG_HOME": ignored, "HOME": "/home/u"})); err != nil || got != "/home/u/.config/lys-shell" {
+		if got, err := Dir(env(map[string]string{xdg.ConfigHomeEnv: ignored, "HOME": "/home/u"})); err != nil || got != "/home/u/.config/lys-shell" {
 			t.Errorf("XDG_CONFIG_HOME %q: %q %v, want the HOME fallback", ignored, got, err)
 		}
 	}

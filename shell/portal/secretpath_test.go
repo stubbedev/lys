@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // The legacy secret file is under the XDG data directory: XDG_DATA_HOME
@@ -13,12 +14,12 @@ import (
 // directory.
 func TestSecretPathFollowsXDG(t *testing.T) {
 	data, home := t.TempDir(), t.TempDir()
-	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv(xdg.DataHomeEnv, data)
 	t.Setenv("HOME", home)
 	if got, err := secretPath("org.app"); err != nil || got != filepath.Join(data, identity.Name, "portal", "secrets", "org.app") {
 		t.Errorf("with XDG_DATA_HOME: %q (%v)", got, err)
 	}
-	t.Setenv("XDG_DATA_HOME", "relative")
+	t.Setenv(xdg.DataHomeEnv, "relative")
 	if got, err := secretPath("org.app"); err != nil || got != filepath.Join(home, ".local", "share", identity.Name, "portal", "secrets", "org.app") {
 		t.Errorf("with a relative XDG_DATA_HOME: %q (%v), want it under the home", got, err)
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestParseActions(t *testing.T) {
@@ -215,7 +216,7 @@ func TestDefaultAction(t *testing.T) {
 
 // The D-Bus Notify call carries its hints into the stored notification.
 func TestServerNotifyDecodesHints(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	bus := dbustest.Start(t)
 	svc := newService(t)
 	server, err := Serve(bus.Conn(t), svc)

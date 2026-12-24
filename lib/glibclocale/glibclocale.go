@@ -29,6 +29,7 @@ import (
 	"syscall"
 
 	"github.com/stubbedev/lys/lib/assetfile"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -51,20 +52,11 @@ type Source struct {
 	dirs    []string
 }
 
-// Category is a locale category glibc picks a locale for on its own.
-type Category string
-
-// The categories lys reads.
-const (
-	CategoryTime        Category = "LC_TIME"
-	CategoryMeasurement Category = "LC_MEASUREMENT"
-)
-
 // CategoryLocale is the locale env names for c, as glibc picks it:
 // LC_ALL, then the category's own variable, then LANG, and C when none
 // is set.
-func CategoryLocale(env xdg.Env, c Category) string {
-	return cmp.Or(env("LC_ALL"), env(string(c)), env("LANG"), "C")
+func CategoryLocale(env xdg.Env, c posixlocale.Category) string {
+	return cmp.Or(posixlocale.Name(env, c), "C")
 }
 
 // NewSource reads the locale-archive at archive, "" for none, and then

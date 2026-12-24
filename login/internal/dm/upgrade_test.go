@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
@@ -539,7 +540,7 @@ func (d *fakeDM) login() (worker int, generation string) {
 	d.t.Helper()
 	before := len(d.lines("workers"))
 	g := auth.NewGreetd(d.dial(), auth.Start{Session: func() auth.Session {
-		return auth.Session{Cmd: []string{"fake-session"}, Env: []string{"XDG_SESSION_TYPE=wayland"}}
+		return auth.Session{Cmd: []string{"fake-session"}, Env: []string{logind.SessionTypeEnv + "=wayland"}}
 	}})
 	if err := g.Run("alice", func(auth.Prompt) (string, bool) { return "pw", true }); err != nil {
 		d.t.Fatalf("login: %v", err)
@@ -939,7 +940,7 @@ func TestALoginUnderWayFinishesBeforeTheUpgrade(t *testing.T) {
 	authenticated, release := make(chan struct{}), make(chan struct{})
 	g := auth.NewGreetd(d.dial(), auth.Start{
 		Session: func() auth.Session {
-			return auth.Session{Cmd: []string{"fake-session"}, Env: []string{"XDG_SESSION_TYPE=wayland"}}
+			return auth.Session{Cmd: []string{"fake-session"}, Env: []string{logind.SessionTypeEnv + "=wayland"}}
 		},
 		Before: func() {
 			close(authenticated)

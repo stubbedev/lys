@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -266,12 +267,7 @@ func Languages(getenv func(string) string) []string {
 	for name := range strings.SplitSeq(getenv("LANGUAGE"), ":") {
 		add(name)
 	}
-	for _, v := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
-		if s := getenv(v); s != "" {
-			add(s)
-			break
-		}
-	}
+	add(posixlocale.Name(getenv, posixlocale.Messages))
 	return out
 }
 

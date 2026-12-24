@@ -24,7 +24,7 @@ func TestSessionRootFollowsTheLoginRuntimeOrAConfiguredRoot(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(SessionRootEnv, tc.root)
-			t.Setenv("XDG_RUNTIME_DIR", tc.runtime)
+			t.Setenv(xdg.RuntimeDirEnv, tc.runtime)
 			if got := SessionRoot(); got != tc.want {
 				t.Errorf("SessionRoot = %q, want %q", got, tc.want)
 			}
@@ -56,10 +56,10 @@ func TestDDCScansTheDeviceRootOfItsSession(t *testing.T) {
 			root := t.TempDir()
 			if configured {
 				t.Setenv(SessionRootEnv, root)
-				t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+				t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 			} else {
 				t.Setenv(SessionRootEnv, "")
-				t.Setenv("XDG_RUNTIME_DIR", root)
+				t.Setenv(xdg.RuntimeDirEnv, root)
 			}
 			dev := filepath.Join(root, "dev")
 			if err := os.MkdirAll(dev, 0o755); err != nil {
@@ -87,7 +87,7 @@ func TestDDCScansTheDeviceRootOfItsSession(t *testing.T) {
 
 func TestDDCScansNothingInAPrivateRuntimeWithoutADeviceTree(t *testing.T) {
 	t.Setenv(SessionRootEnv, "")
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, t.TempDir())
 	hw := linuxHardware(SessionRoot())
 	var opened []string
 	hw.openBus = func(path string) (i2cBus, error) {
@@ -104,7 +104,7 @@ func TestDDCScansNothingInAPrivateRuntimeWithoutADeviceTree(t *testing.T) {
 
 func TestTheLoginSessionKeepsHostDevices(t *testing.T) {
 	t.Setenv(SessionRootEnv, "")
-	t.Setenv("XDG_RUNTIME_DIR", xdg.LoginRuntimeDir(os.Getuid()))
+	t.Setenv(xdg.RuntimeDirEnv, xdg.LoginRuntimeDir(os.Getuid()))
 	hw := linuxHardware(SessionRoot())
 	if hw.devDir != kernfs.Dev || hw.i2cAdapterDir != "/sys/bus/i2c/devices" {
 		t.Errorf("login session hardware = %+v, want host /dev and /sys", hw)

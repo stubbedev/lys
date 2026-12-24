@@ -1,4 +1,4 @@
-package dbusx
+package dbusx_test
 
 import (
 	"fmt"
@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -19,7 +20,7 @@ func (benchItem) Lock(a []dbus.ObjectPath) ([]dbus.ObjectPath, *dbus.Error) { re
 func BenchmarkExportItems(b *testing.B) {
 	bus := dbustest.Start(b)
 	conn := bus.Conn(b)
-	getters := Getters{"Label": func() any { return "x" }, "Locked": func() any { return false }, "Created": func() any { return uint64(1) }}
+	getters := dbusx.Getters{"Label": func() any { return "x" }, "Locked": func() any { return false }, "Created": func() any { return uint64(1) }}
 	n := 0
 	var before, after runtime.MemStats
 	runtime.GC()
@@ -28,7 +29,7 @@ func BenchmarkExportItems(b *testing.B) {
 	for b.Loop() {
 		n++
 		path := dbus.ObjectPath(fmt.Sprintf("/org/freedesktop/secrets/collection/login/%d", n))
-		if _, err := Export(conn, path, Interface{Name: "dev.stubbe.lys.Bench1", Methods: &benchItem{}, Properties: getters}); err != nil {
+		if _, err := dbusx.Export(conn, path, dbusx.Interface{Name: "dev.stubbe.lys.Bench1", Methods: &benchItem{}, Properties: getters}); err != nil {
 			b.Fatal(err)
 		}
 	}

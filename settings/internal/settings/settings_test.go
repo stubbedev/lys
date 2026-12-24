@@ -2497,7 +2497,7 @@ func TestLayoutEditorRefresh(t *testing.T) {
 // instead of opening another window; once the first is gone, a launch
 // is the primary again.
 func TestSettingsIsSingleInstance(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", sockdir.Dir(t))
+	t.Setenv(xdg.RuntimeDirEnv, sockdir.Dir(t))
 	first, primary, err := claimInstance(app.Invocation{}, func([]string) {})
 	if err != nil || !primary {
 		t.Fatalf("first launch: primary %v, %v", primary, err)

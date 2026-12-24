@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/testclient"
@@ -162,7 +164,7 @@ func TestARealGTKWindowAnswersItsHolds(t *testing.T) {
 	}, xReport(t), desktop)
 	xc := xDial(t, h)
 	socket := h.xSocket()
-	gtk := h.Run("env", "GDK_BACKEND=x11", "DISPLAY="+socket, "GTK_A11Y=none", "NO_AT_BRIDGE=1", "DBUS_SESSION_BUS_ADDRESS=disabled:", demo)
+	gtk := h.Run("env", "GDK_BACKEND=x11", xdisplay.Env+"="+socket, "GTK_A11Y=none", "NO_AT_BRIDGE=1", dbusx.SessionBusEnv+"=disabled:", demo)
 	defer func() {
 		if t.Failed() {
 			t.Logf("gtk3-demo said:\n%s", gtk.output.String())

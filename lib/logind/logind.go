@@ -211,6 +211,13 @@ func (m Manager) SelfSession() Session {
 	return m.session(SessionPath(SelfSession))
 }
 
+// The variables pam_systemd gives a session: its ID, and the type it is
+// registered with, which programs read to tell what they run on.
+const (
+	SessionIDEnv   = "XDG_SESSION_ID"
+	SessionTypeEnv = "XDG_SESSION_TYPE"
+)
+
 // SelfUserPath is logind's alias object for the calling user.
 const SelfUserPath = ManagerPath + "/user/self"
 

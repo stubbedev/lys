@@ -290,7 +290,7 @@ func homeEnv(home string) xdg.Env {
 		switch name {
 		case "HOME":
 			return home
-		case "XDG_CONFIG_HOME":
+		case xdg.ConfigHomeEnv:
 			return filepath.Join(home, ".config")
 		}
 		return ""

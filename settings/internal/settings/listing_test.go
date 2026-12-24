@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
@@ -111,7 +113,7 @@ func TestTheInterfacesSensorsAndPAMServicesAreListed(t *testing.T) {
 func TestTheThemesComeFromTheIconDirectories(t *testing.T) {
 	home := t.TempDir()
 	system := t.TempDir()
-	h := fakeHost(t, map[string]string{"HOME": home, "XDG_DATA_DIRS": system})
+	h := fakeHost(t, map[string]string{"HOME": home, xdg.DataDirsEnv: system})
 	put(t, filepath.Join(system, "icons/Papirus/index.theme"), "[Icon Theme]\nName=Papirus Dark\nDirectories=16x16/apps\n")
 	put(t, filepath.Join(system, "icons/Bibata/index.theme"), "[Icon Theme]\nName=Bibata\n")
 	put(t, filepath.Join(system, "icons/Bibata/cursors/left_ptr"), "")
@@ -129,7 +131,7 @@ func TestTheThemesComeFromTheIconDirectories(t *testing.T) {
 func TestTheProgramsAndAppsOfACategoryAreListed(t *testing.T) {
 	bin := t.TempDir()
 	data := t.TempDir()
-	h := fakeHost(t, map[string]string{"PATH": bin, "XDG_DATA_HOME": data, "XDG_DATA_DIRS": t.TempDir()})
+	h := fakeHost(t, map[string]string{"PATH": bin, xdg.DataHomeEnv: data, xdg.DataDirsEnv: t.TempDir()})
 	put(t, filepath.Join(bin, "foot"), "")
 	put(t, filepath.Join(bin, "notes.txt"), "")
 	if err := os.Chmod(filepath.Join(bin, "foot"), 0o755); err != nil {
@@ -173,7 +175,7 @@ func TestTheSSHClientsAreTheInstalledOnes(t *testing.T) {
 
 func TestTheSpellingDictionariesAreTheInstalledHunspellOnes(t *testing.T) {
 	data := t.TempDir()
-	h := fakeHost(t, map[string]string{"XDG_DATA_HOME": data, "XDG_DATA_DIRS": filepath.Join(t.TempDir(), "none")})
+	h := fakeHost(t, map[string]string{xdg.DataHomeEnv: data, xdg.DataDirsEnv: filepath.Join(t.TempDir(), "none")})
 	for _, name := range []string{"de_DE.aff", "de_DE.dic", "en_US.aff", "en_US.dic", "fr_FR.dic"} {
 		put(t, filepath.Join(data, "hunspell", name), "")
 	}
@@ -184,7 +186,7 @@ func TestTheSpellingDictionariesAreTheInstalledHunspellOnes(t *testing.T) {
 
 func TestTheKeyboardListsComeFromTheXKBRegistry(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	h := fakeHost(t, map[string]string{"HOME": home, "XKB_CONFIG_ROOT": root, "XKB_CONFIG_EXTRA_PATH": filepath.Join(home, "none")})
+	h := fakeHost(t, map[string]string{"HOME": home, xkb.ConfigRootEnv: root, "XKB_CONFIG_EXTRA_PATH": filepath.Join(home, "none")})
 	put(t, filepath.Join(root, "rules/evdev.xml"), `<?xml version="1.0"?>
 <xkbConfigRegistry version="1.1">
 <modelList><model><configItem><name>pc105</name><description>Generic 105-key PC</description></configItem></model></modelList>
@@ -207,7 +209,7 @@ func TestTheKeyboardListsComeFromTheXKBRegistry(t *testing.T) {
 	if !slices.Contains(values(x.rules), "evdev") || slices.Contains(values(x.rules), "evdev.extras") {
 		t.Fatalf("rules %+v", x.rules)
 	}
-	empty := fakeHost(t, map[string]string{"HOME": t.TempDir(), "XKB_CONFIG_ROOT": t.TempDir(), "XKB_CONFIG_EXTRA_PATH": t.TempDir()})
+	empty := fakeHost(t, map[string]string{"HOME": t.TempDir(), xkb.ConfigRootEnv: t.TempDir(), "XKB_CONFIG_EXTRA_PATH": t.TempDir()})
 	if x := empty.xkb(); len(x.layouts) != 0 {
 		t.Fatalf("no registry lists %+v", x.layouts)
 	}
@@ -215,7 +217,7 @@ func TestTheKeyboardListsComeFromTheXKBRegistry(t *testing.T) {
 
 func TestTheSoundNamesComeFromEverySoundThemesStereoDirectory(t *testing.T) {
 	home, system := t.TempDir(), t.TempDir()
-	h := fakeHost(t, map[string]string{"HOME": home, "XDG_DATA_DIRS": system})
+	h := fakeHost(t, map[string]string{"HOME": home, xdg.DataDirsEnv: system})
 	put(t, filepath.Join(system, "sounds/freedesktop/stereo/message-new-instant.oga"), "")
 	put(t, filepath.Join(home, ".local/share/sounds/mine/stereo/bell.wav"), "")
 	put(t, filepath.Join(system, "sounds/freedesktop/stereo/index.theme"), "")
@@ -229,7 +231,7 @@ func TestTheListingsReadNoDirectoryRelativeToTheWorkingDirectory(t *testing.T) {
 	cwd := t.TempDir()
 	t.Chdir(cwd)
 	system := t.TempDir()
-	h := fakeHost(t, map[string]string{"HOME": "home", "XDG_DATA_HOME": "data", "XDG_DATA_DIRS": "share::" + system})
+	h := fakeHost(t, map[string]string{"HOME": "home", xdg.DataHomeEnv: "data", xdg.DataDirsEnv: "share::" + system})
 	browser := func(name string) string {
 		return "[Desktop Entry]\nName=" + name + "\nExec=" + name + "\nCategories=WebBrowser;\n"
 	}

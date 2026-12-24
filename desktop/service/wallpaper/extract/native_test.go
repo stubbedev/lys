@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling/material"
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func solid(c material.ARGB, n int) []material.ARGB {
@@ -46,7 +47,7 @@ func readPalette(t *testing.T) map[string]map[string]string {
 }
 
 func TestNativeWritesTheSchemeWithoutAnyTool(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	t.Setenv("PATH", "")
 	var n Native
 	sample := solid(material.RGB(0x20, 0x60, 0xd0), 64)
@@ -69,7 +70,7 @@ func TestNativeWritesTheSchemeWithoutAnyTool(t *testing.T) {
 }
 
 func TestNativeDoesNotExtractAWallpaperSeenLately(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	var n Native
 	a, b := solid(material.RGB(0xd0, 0x40, 0x30), 64), solid(material.RGB(0x30, 0xa0, 0x40), 64)
 	for _, sample := range [][]material.ARGB{a, a, b, a, b} {
@@ -94,7 +95,7 @@ func TestNativeDoesNotExtractAWallpaperSeenLately(t *testing.T) {
 }
 
 func TestNativeClearRemovesThePalette(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	var n Native
 	sample := solid(material.RGB(0xd0, 0x40, 0x30), 64)
 	if err := n.Extract(nativeConfig(), sample); err != nil {
@@ -171,7 +172,7 @@ func TestSourceColorIndexPicksWhatTheExtractorUses(t *testing.T) {
 }
 
 func TestNativeThemesFromTheConfiguredCandidate(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	sample := twoHues()
 	cfg := nativeConfig()
 	cfg.MatugenSourceColor = 1

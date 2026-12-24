@@ -3,6 +3,8 @@ package i18n
 import (
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/posixlocale"
 )
 
 func langs(ids []LangID) string {
@@ -45,17 +47,17 @@ func TestRequestedLanguagesFromEnvironment(t *testing.T) {
 		want string
 	}{
 		{map[string]string{}, ""},
-		{map[string]string{"LANG": "fr_FR.UTF-8"}, "fr-FR"},
-		{map[string]string{"LANG": "de_DE.UTF-8@euro"}, "de-DE"},
-		{map[string]string{"LANG": "C.UTF-8"}, ""},
-		{map[string]string{"LANG": "POSIX"}, ""},
-		{map[string]string{"LC_ALL": "fr_FR", "LC_MESSAGES": "de_DE", "LANG": "en_US"}, "fr-FR"},
-		{map[string]string{"LC_MESSAGES": "de_DE", "LANG": "en_US"}, "de-DE"},
-		{map[string]string{"LANGUAGE": "de:en", "LANG": "en_US.UTF-8"}, "de,en,en-US"},
-		{map[string]string{"LANGUAGE": "de_DE", "LANG": "de_DE.UTF-8"}, "de-DE"},
-		{map[string]string{"LANGUAGE": "fr:de_DE:fr", "LANG": "en_US.UTF-8"}, "fr,de-DE,en-US"},
-		{map[string]string{"LC_ALL": "en_US", "LANG": "en_US.UTF-8"}, "en-US"},
-		{map[string]string{"LANGUAGE": "fr::de", "LANG": ""}, "fr,de"},
+		{map[string]string{posixlocale.LangEnv: "fr_FR.UTF-8"}, "fr-FR"},
+		{map[string]string{posixlocale.LangEnv: "de_DE.UTF-8@euro"}, "de-DE"},
+		{map[string]string{posixlocale.LangEnv: "C.UTF-8"}, ""},
+		{map[string]string{posixlocale.LangEnv: "POSIX"}, ""},
+		{map[string]string{posixlocale.AllEnv: "fr_FR", posixlocale.Messages: "de_DE", posixlocale.LangEnv: "en_US"}, "fr-FR"},
+		{map[string]string{posixlocale.Messages: "de_DE", posixlocale.LangEnv: "en_US"}, "de-DE"},
+		{map[string]string{"LANGUAGE": "de:en", posixlocale.LangEnv: "en_US.UTF-8"}, "de,en,en-US"},
+		{map[string]string{"LANGUAGE": "de_DE", posixlocale.LangEnv: "de_DE.UTF-8"}, "de-DE"},
+		{map[string]string{"LANGUAGE": "fr:de_DE:fr", posixlocale.LangEnv: "en_US.UTF-8"}, "fr,de-DE,en-US"},
+		{map[string]string{posixlocale.AllEnv: "en_US", posixlocale.LangEnv: "en_US.UTF-8"}, "en-US"},
+		{map[string]string{"LANGUAGE": "fr::de", posixlocale.LangEnv: ""}, "fr,de"},
 	}
 	for _, c := range cases {
 		got := langs(requestedLanguages(func(k string) string { return c.env[k] }))
@@ -105,22 +107,22 @@ func TestSystemLocalesResolveToTheirCatalogue(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		{map[string]string{"LANG": "de_DE.UTF-8"}, "de,en-US"},
-		{map[string]string{"LANG": "de_AT.UTF-8"}, "de,en-US"},
-		{map[string]string{"LANG": "de_CH"}, "de,en-US"},
-		{map[string]string{"LANG": "es_ES.UTF-8"}, "es,en-US"},
-		{map[string]string{"LANG": "es_MX.UTF-8"}, "es,en-US"},
-		{map[string]string{"LANG": "it_IT.UTF-8"}, "it,en-US"},
-		{map[string]string{"LANG": "pt_PT.UTF-8"}, "pt,en-US"},
-		{map[string]string{"LANG": "pt_BR.UTF-8"}, "pt,en-US"},
-		{map[string]string{"LANG": "nl_NL.UTF-8"}, "nl,en-US"},
-		{map[string]string{"LANG": "nl_BE.UTF-8@euro"}, "nl,en-US"},
-		{map[string]string{"LANG": "fr_CA.UTF-8"}, "fr,en-US"},
-		{map[string]string{"LANG": "en_GB.UTF-8"}, "en-US"},
-		{map[string]string{"LANG": "ja_JP.UTF-8"}, "en-US"},
-		{map[string]string{"LANG": "C.UTF-8"}, "en-US"},
+		{map[string]string{posixlocale.LangEnv: "de_DE.UTF-8"}, "de,en-US"},
+		{map[string]string{posixlocale.LangEnv: "de_AT.UTF-8"}, "de,en-US"},
+		{map[string]string{posixlocale.LangEnv: "de_CH"}, "de,en-US"},
+		{map[string]string{posixlocale.LangEnv: "es_ES.UTF-8"}, "es,en-US"},
+		{map[string]string{posixlocale.LangEnv: "es_MX.UTF-8"}, "es,en-US"},
+		{map[string]string{posixlocale.LangEnv: "it_IT.UTF-8"}, "it,en-US"},
+		{map[string]string{posixlocale.LangEnv: "pt_PT.UTF-8"}, "pt,en-US"},
+		{map[string]string{posixlocale.LangEnv: "pt_BR.UTF-8"}, "pt,en-US"},
+		{map[string]string{posixlocale.LangEnv: "nl_NL.UTF-8"}, "nl,en-US"},
+		{map[string]string{posixlocale.LangEnv: "nl_BE.UTF-8@euro"}, "nl,en-US"},
+		{map[string]string{posixlocale.LangEnv: "fr_CA.UTF-8"}, "fr,en-US"},
+		{map[string]string{posixlocale.LangEnv: "en_GB.UTF-8"}, "en-US"},
+		{map[string]string{posixlocale.LangEnv: "ja_JP.UTF-8"}, "en-US"},
+		{map[string]string{posixlocale.LangEnv: "C.UTF-8"}, "en-US"},
 		{map[string]string{}, "en-US"},
-		{map[string]string{"LANGUAGE": "ja:es_MX:it", "LANG": "de_DE.UTF-8"}, "es,it,de,en-US"},
+		{map[string]string{"LANGUAGE": "ja:es_MX:it", posixlocale.LangEnv: "de_DE.UTF-8"}, "es,it,de,en-US"},
 	}
 	english, err := Select(domains["shell"], nil)
 	if err != nil {

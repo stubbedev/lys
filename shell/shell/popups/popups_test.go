@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/ui/anim"
@@ -86,7 +87,7 @@ const (
 func newSurface(t *testing.T, ncfg config.NotificationConfig) *surface {
 	t.Helper()
 	p, svc, clock := newClockedPopups(t, ncfg)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	p.sheet = apptheme.New(p.cfg).Sheet
 	p.cfg.Animations.Enabled = false
 	s := &surface{t: t, p: p, svc: svc, clock: clock}

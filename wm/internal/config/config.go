@@ -25,9 +25,12 @@ import (
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/icontheme"
+	"github.com/stubbedev/lys/lib/logind"
 	gtext "github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/virtual"
@@ -42,9 +45,9 @@ import (
 	"github.com/stubbedev/lys/wm/internal/xkb"
 )
 
-var reservedEnv = []string{"WAYLAND_DISPLAY", "DISPLAY", wmipc.SocketEnv}
+var reservedEnv = []string{wldisplay.Env, xdisplay.Env, wmipc.SocketEnv}
 
-var sessionEnv = map[string]string{"XDG_CURRENT_DESKTOP": wmipc.Program, "XDG_SESSION_DESKTOP": wmipc.Program, "XDG_SESSION_TYPE": "wayland"}
+var sessionEnv = map[string]string{xdg.CurrentDesktopEnv: wmipc.Program, "XDG_SESSION_DESKTOP": wmipc.Program, logind.SessionTypeEnv: "wayland"}
 
 //go:embed default.yaml
 var Default []byte

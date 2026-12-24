@@ -105,7 +105,7 @@ func run(t *testing.T, l *loop.Loop) {
 }
 
 func TestLogindSession(t *testing.T) {
-	fake, l, lg, ev := openLogind(t, map[string]string{"XDG_SESSION_ID": string(own)})
+	fake, l, lg, ev := openLogind(t, map[string]string{logind.SessionIDEnv: string(own)})
 	run(t, l)
 	if !lg.Active() || lg.Seat() != string(logindtest.Seat) {
 		t.Fatalf("active %v on seat %q", lg.Active(), lg.Seat())
@@ -197,7 +197,7 @@ var acUnplug = [][]byte{
 
 func suspendOnPowerChanges(t *testing.T) (*logindtest.Logind, *events, func(msgs ...[]byte)) {
 	t.Helper()
-	f, l, lg, ev := openLogind(t, map[string]string{"XDG_SESSION_ID": string(own)})
+	f, l, lg, ev := openLogind(t, map[string]string{logind.SessionIDEnv: string(own)})
 	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -308,7 +308,7 @@ func TestEachLidActionSleepsThroughItsLogindMethod(t *testing.T) {
 			if !ok || action.String() != name {
 				t.Fatalf("lid action %q sleeps through nothing", name)
 			}
-			fake, _, lg, _ := openLogind(t, map[string]string{"XDG_SESSION_ID": string(own)})
+			fake, _, lg, _ := openLogind(t, map[string]string{logind.SessionIDEnv: string(own)})
 			t.Cleanup(func() {
 				if err := lg.Close(); err != nil {
 					t.Error(err)

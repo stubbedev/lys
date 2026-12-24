@@ -12,11 +12,13 @@ import (
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/swaytest"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/mango"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -27,11 +29,11 @@ import (
 // Sway is the compositor the workspaces module detects, whatever session
 // the test runs inside.
 func TestHeadlessAClickBesideTheWorkspacePreviewReachesTheBar(t *testing.T) {
-	for _, name := range []string{wmipc.SocketEnv, "HYPRLAND_INSTANCE_SIGNATURE", niri.SocketEnv, mango.SocketEnv} {
+	for _, name := range []string{wmipc.SocketEnv, compositor.HyprlandSocketEnv, niri.SocketEnv, mango.SocketEnv} {
 		t.Setenv(name, "")
 	}
 	sway := swaytest.Start(t)
-	t.Setenv("SWAYSOCK", filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "sway-ipc."+strconv.Itoa(os.Getuid())+"."+strconv.Itoa(sway.Pid)+".sock"))
+	t.Setenv(compositor.SwaySocketEnv, filepath.Join(os.Getenv(xdg.RuntimeDirEnv), "sway-ipc."+strconv.Itoa(os.Getuid())+"."+strconv.Itoa(sway.Pid)+".sock"))
 	startProbeProcess(t, "org.example.Probe", "probe title")
 	layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: config.ModuleWorkspaces}}, Right: []config.BarItem{{Module: config.ModuleClock}}}
 	cfg := config.Defaults()

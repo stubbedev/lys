@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/lib/sshagent"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -110,9 +111,9 @@ func (d *daemon) waitLog(t *testing.T, want string) {
 func setup(t *testing.T) {
 	t.Helper()
 	dbustest.Session(t)
-	t.Setenv("XDG_RUNTIME_DIR", sockdir.Dir(t))
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.RuntimeDirEnv, sockdir.Dir(t))
+	t.Setenv(xdg.DataHomeEnv, t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 }
 
 func secretTool(t *testing.T, stdin string, args ...string) (string, error) {
@@ -137,7 +138,7 @@ func TestLoginPasswordUnlocksAndTheLockScreenRelocks(t *testing.T) {
 	if got, err := secretTool(t, "", "lookup", "app", "a"); err != nil || got != "v1" {
 		t.Fatalf("lookup = %q, %v", got, err)
 	}
-	files, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_DATA_HOME"), secretbus.Program, "*.keyring"))
+	files, _ := filepath.Glob(filepath.Join(os.Getenv(xdg.DataHomeEnv), secretbus.Program, "*.keyring"))
 	if len(files) != 1 || filepath.Base(files[0]) != "login.keyring" {
 		t.Errorf("collection files = %v", files)
 	}
@@ -466,7 +467,7 @@ func TestTheSSHAgentListsTheKeysOfDotSSH(t *testing.T) {
 	d := start(t, "pw", "--ssh-agent")
 	d.waitLog(t, "serving the SSH agent")
 	cmd := exec.Command(sshAdd, "-l")
-	cmd.Env = append(os.Environ(), "SSH_AUTH_SOCK="+filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), secretbus.Program, "ssh"))
+	cmd.Env = append(os.Environ(), sshagent.SocketEnv+"="+filepath.Join(os.Getenv(xdg.RuntimeDirEnv), secretbus.Program, "ssh"))
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "agent@test") || !strings.Contains(string(out), "ED25519") {
 		t.Errorf("ssh-add -l = %q, %v", out, err)

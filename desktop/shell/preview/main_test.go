@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/testhome"
 )
 
@@ -17,7 +18,7 @@ import (
 func TestMain(m *testing.M) {
 	dochelpertest.RunIfServing()
 	thumbnailtest.RunIfFake()
-	for _, kv := range [][2]string{{"TZ", "UTC"}, {"LC_ALL", "en_US.UTF-8"}} {
+	for _, kv := range [][2]string{{"TZ", "UTC"}, {posixlocale.AllEnv, "en_US.UTF-8"}} {
 		if err := os.Setenv(kv[0], kv[1]); err != nil {
 			panic(err)
 		}

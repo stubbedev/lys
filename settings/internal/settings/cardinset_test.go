@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -132,8 +133,8 @@ func TestTheCaptureTilesHoldTheirContentInset(t *testing.T) {
 // inset in its card too.
 func TestLoginItemsAddAppAndFilterAreInsetInTheirCards(t *testing.T) {
 	d, root := autostartFixture(t)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))
-	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
+	t.Setenv(xdg.ConfigHomeEnv, filepath.Dir(d.user))
+	t.Setenv(xdg.ConfigDirsEnv, filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
 	k := testKit(t, "")
 	k.userManager = fixedUserManager(&staticManager{units_: []userUnit{{name: "mpd.service", active: "active", fileState: "enabled"}}})
 	win := laidOutPageOf(k, loginItemsID, windowWidth)

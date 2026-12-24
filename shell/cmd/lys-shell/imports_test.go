@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // lys-shell links no login screen: locking runs in `lys-login lock`, and
@@ -14,10 +15,10 @@ import (
 // come into its import graph (lys-login imports lys-shell, so that would
 // be a cycle) beyond the names of its programs, nor lys-secrets' keys (its
 // internals, or the test server that serves them).
-var realHome, realCacheHome = os.Getenv("HOME"), os.Getenv("XDG_CACHE_HOME")
+var realHome, realCacheHome = os.Getenv("HOME"), os.Getenv(xdg.CacheHomeEnv)
 
 func TestShellLinksNoLoginScreen(t *testing.T) {
-	deps := testbuild.Dependencies(t, ".", "HOME="+realHome, "XDG_CACHE_HOME="+realCacheHome)
+	deps := testbuild.Dependencies(t, ".", "HOME="+realHome, xdg.CacheHomeEnv+"="+realCacheHome)
 	forbidden := []string{"github.com/stubbedev/lys/login/", "github.com/stubbedev/lys/secrets/internal/", "github.com/stubbedev/lys/secrets/secretstest"}
 	for _, dep := range deps {
 		if dep == "github.com/stubbedev/lys/login/program" {

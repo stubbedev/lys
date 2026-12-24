@@ -186,8 +186,8 @@ func Start(t testing.TB, cfg Config) *Logind {
 // D-Bus client the test runs dialling the fake for the system bus.
 func StartUnit(t testing.TB, cfg Config) *Logind {
 	t.Helper()
-	t.Setenv("XDG_SESSION_ID", "")
-	if err := os.Unsetenv("XDG_SESSION_ID"); err != nil {
+	t.Setenv(logind.SessionIDEnv, "")
+	if err := os.Unsetenv(logind.SessionIDEnv); err != nil {
 		t.Fatalf("logindtest: unset XDG_SESSION_ID: %v", err)
 	}
 	l := Start(t, cfg)

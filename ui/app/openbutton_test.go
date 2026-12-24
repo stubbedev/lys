@@ -10,6 +10,7 @@ import (
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/internal/recentfiles"
@@ -22,7 +23,7 @@ func openButtonApp(t *testing.T) *Application {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &Application{anim: anim.NewClock(time.Now), env: mapEnv(map[string]string{"XDG_DATA_HOME": t.TempDir()})}
+	a := &Application{anim: anim.NewClock(time.Now), env: mapEnv(map[string]string{xdg.DataHomeEnv: t.TempDir()})}
 	a.SetTooltipFace(face)
 	t.Cleanup(func() {
 		a.watchers.shutdown()
@@ -268,7 +269,7 @@ func TestWithoutADataHomeAChoiceIsDeliveredAndNoListIsKept(t *testing.T) {
 	path := openButtonFiles(t, "one.txt")[0]
 	cwd := t.TempDir()
 	t.Chdir(cwd)
-	a.env = mapEnv(map[string]string{"XDG_DATA_HOME": "share"})
+	a.env = mapEnv(map[string]string{xdg.DataHomeEnv: "share"})
 	var got []string
 	ob, err := a.NewOpenButton(nil, OpenButtonConfig{OnOpen: func(p string) { got = append(got, p) }})
 	if err != nil {

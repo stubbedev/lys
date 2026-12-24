@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -56,7 +56,7 @@ type headlessPreview struct {
 
 func startHeadlessPreview(t *testing.T) *headlessPreview {
 	t.Helper()
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	if err := os.WriteFile(filepath.Join(home, "greet.go"), []byte(previewCode), 0o600); err != nil {
@@ -68,11 +68,11 @@ func startHeadlessPreview(t *testing.T) *headlessPreview {
 	t.Cleanup(func() { widget.SetFaceResolver(nil) })
 	sheet := apptheme.New(cfg).Sheet
 	a := apptest.Run(t)
-	sockets, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "sway-ipc.*.sock"))
+	sockets, _ := filepath.Glob(filepath.Join(os.Getenv(xdg.RuntimeDirEnv), "sway-ipc.*.sock"))
 	if len(sockets) != 1 {
 		t.Fatalf("sway's IPC sockets: %v", sockets)
 	}
-	t.Setenv("SWAYSOCK", sockets[0])
+	t.Setenv(compositor.SwaySocketEnv, sockets[0])
 	font, err := app.Font("sans", 14)
 	if err != nil {
 		t.Fatal(err)

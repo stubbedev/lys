@@ -10,13 +10,14 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 func lysWMKit(t *testing.T, configYAML string) *kit {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv(xdg.ConfigHomeEnv, dir)
 	if configYAML != "" {
 		writeFile(t, filepath.Join(dir, wmipc.Program, "config.yaml"), configYAML)
 	}

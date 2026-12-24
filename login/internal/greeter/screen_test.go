@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -138,7 +139,7 @@ func buildRig(t *testing.T, edit func(*Init), r *rig) *rig {
 		},
 		Users:      []accounts.User{{Name: "ada", DisplayName: "Ada", Home: "/home/ada"}, {Name: "bob", DisplayName: "Bob", Home: "/home/bob"}},
 		StatePath:  state,
-		SessionEnv: []string{"LANG=C"},
+		SessionEnv: []string{posixlocale.LangEnv + "=C"},
 	}
 	init.Config.Login.Greeter.ShowUserList = true
 	init.Config.Login.Greeter.ShowPowerButtons = true
@@ -413,7 +414,7 @@ func TestGreeterLoginSucceeds(t *testing.T) {
 	if h.username != "ada" || r.s.prompt.Username.Enabled() || r.s.prompt.Entry.Enabled() {
 		t.Fatalf("a submit starts a conversation for the trimmed user with the form locked: %+v", h)
 	}
-	if got := r.starts[0].Session().Env; !slices.Equal(got, []string{"XDG_SESSION_TYPE=wayland", "LANG=C"}) {
+	if got := r.starts[0].Session().Env; !slices.Equal(got, []string{logind.SessionTypeEnv + "=wayland", posixlocale.LangEnv + "=C"}) {
 		t.Errorf("session env = %v", got)
 	}
 	// The command is read when greetd starts the session: a change of
@@ -686,7 +687,7 @@ func TestAnX11SessionStartsWithItsOwnType(t *testing.T) {
 	if !slices.Equal(got.Cmd, []string{"startx", "/usr/bin/env", "startplasma-x11"}) {
 		t.Errorf("cmd = %v", got.Cmd)
 	}
-	if !slices.Equal(got.Env, []string{"XDG_SESSION_TYPE=x11", "LANG=C"}) {
+	if !slices.Equal(got.Env, []string{logind.SessionTypeEnv + "=x11", posixlocale.LangEnv + "=C"}) {
 		t.Errorf("env = %v", got.Env)
 	}
 }

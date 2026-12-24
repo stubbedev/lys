@@ -235,7 +235,7 @@ func TestAVideoStopsDecodingWhenThePreviewCloses(t *testing.T) {
 // without a thumbnailer show the type's icon, never a blank.
 func TestAFileFallsBackToItsThumbnailThenItsIcon(t *testing.T) {
 	h := newHarness(t)
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	h.src.Thumbnails = helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Page), h.src.MIME)
 	dir := t.TempDir()
 	doc := writeFile(t, filepath.Join(dir, "paper.pdf"), []byte("%PDF-1.4"))

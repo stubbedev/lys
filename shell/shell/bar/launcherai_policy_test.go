@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
@@ -48,7 +49,7 @@ func TestLauncherAIPolicyLoadsTheMCPConfigFileWhenPresent(t *testing.T) {
 	}
 	env := func(key string) string {
 		switch key {
-		case "XDG_CONFIG_HOME":
+		case xdg.ConfigHomeEnv:
 			return dir
 		case "HOME":
 			return dir
@@ -80,7 +81,7 @@ func TestLauncherAIPolicyFallsBackOnAMalformedMCPConfigFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := func(key string) string {
-		if key == "XDG_CONFIG_HOME" {
+		if key == xdg.ConfigHomeEnv {
 			return dir
 		}
 		return ""

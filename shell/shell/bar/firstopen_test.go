@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wallclock"
+	"github.com/stubbedev/lys/lib/xdg"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -48,7 +49,7 @@ func TestDropdownFirstOpenReadsWithinBudget(t *testing.T) {
 			if icons == "" {
 				icons = treetest.IconThemeFixture(t, firstOpenIconDirs)
 			}
-			env := []string{"XDG_CACHE_HOME=" + t.TempDir(), firstOpenIcons + "=" + icons}
+			env := []string{xdg.CacheHomeEnv + "=" + t.TempDir(), firstOpenIcons + "=" + icons}
 			runs, traced := treetest.Syscalls(t, env, 2, func(t *testing.T) func() {
 				widget.SetIconSearchPaths([]string{icons})
 				t.Cleanup(func() { widget.SetIconSearchPaths(nil) })

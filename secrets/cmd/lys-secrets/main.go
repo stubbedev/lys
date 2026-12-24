@@ -52,6 +52,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logind"
+	sshauth "github.com/stubbedev/lys/lib/sshagent"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/timerfd"
@@ -260,7 +261,7 @@ func serveAgent(ctx context.Context, conn *dbus.Conn, svc *service.Service, cfg 
 	a := sshagent.New(cfg)
 	current.Store(a)
 	go a.Serve(ctx, ln)
-	unexport := exportEnv(conn, "SSH_AUTH_SOCK", path)
+	unexport := exportEnv(conn, sshauth.SocketEnv, path)
 	log.Printf("lys-secrets: serving the SSH agent on %s", path)
 	return func() {
 		unexport()

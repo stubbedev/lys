@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
 
@@ -55,7 +56,7 @@ func (c *countingWM) runner(ctx context.Context, argv ...string) ([]byte, error)
 // of one row listed.
 func wmOpenWindow(t *testing.T, run wmconfig.Runner) (*window, *fakeAfter, *countingWM, *queuedLoop) {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	k := testKit(t, "")
 	c := &countingWM{run: run}
 	k.wmConfigured.Run = c.runner

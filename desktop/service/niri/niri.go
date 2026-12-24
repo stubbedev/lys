@@ -13,8 +13,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/ipcsock"
+	"github.com/stubbedev/lys/lib/compositor"
 )
 
 // SocketEnv is niri_ipc::socket::SOCKET_PATH_ENV.

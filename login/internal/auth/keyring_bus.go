@@ -40,7 +40,7 @@ var kwalletServices = []struct {
 }
 
 func sessionBusAddress(env xdg.Env) (string, error) {
-	if address := env("DBUS_SESSION_BUS_ADDRESS"); address != "" {
+	if address := env(dbusx.SessionBusEnv); address != "" {
 		return address, nil
 	}
 	runtime, ok := env.RuntimeHome()

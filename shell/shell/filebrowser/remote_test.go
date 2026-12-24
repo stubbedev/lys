@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs/localcopy"
 	"github.com/stubbedev/lys/desktop/vfs/vfstest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // connectMem mounts an in-memory filesystem holding files at the
@@ -129,7 +130,7 @@ func withCopies(t *testing.T) func(*Deps) {
 // and a folder of two, and shows /pics in the grid.
 func remotePics(t *testing.T, hs *harness) *vfstest.MemFS {
 	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	mem := connectMem(t, hs.mounts, "sftp://bob@nas/", "/pics/sub/x", "/pics/sub/y")
 	mem.WriteFile("/pics/a.png", pngBytes(t))
 	mem.WriteFile("/pics/notes.txt", []byte("hello from the server\n"))

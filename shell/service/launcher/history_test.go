@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func memHistory(t *testing.T) *History {
@@ -99,7 +100,7 @@ func TestModesAreIsolated(t *testing.T) {
 }
 
 func TestHistoryPersistsInItsFileLayout(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, t.TempDir())
 	h, err := OpenHistory(time.Now)
 	if err != nil {
 		t.Fatal(err)
@@ -122,11 +123,11 @@ func TestHistoryPersistsInItsFileLayout(t *testing.T) {
 func TestDataDirIgnoresARelativeXDGDataHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_DATA_HOME", "relative/data")
+	t.Setenv(xdg.DataHomeEnv, "relative/data")
 	if got, err := DataDir(); err != nil || got != filepath.Join(home, ".local", "share", identity.Name) {
 		t.Errorf("DataDir = %q %v, want the HOME fallback", got, err)
 	}
-	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv(xdg.DataHomeEnv, "")
 	t.Setenv("HOME", "relative/home")
 	if got, err := DataDir(); err == nil {
 		t.Errorf("DataDir = %q with no absolute base, want an error", got)

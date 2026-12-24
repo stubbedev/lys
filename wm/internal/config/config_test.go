@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/shell/layers"
+	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/binds"
@@ -192,7 +194,7 @@ func TestExampleConfig(t *testing.T) {
 	if !cfg.Tearing {
 		t.Error("tearing: true left tearing off")
 	}
-	if !slices.Equal(cfg.Env, [][2]string{{"XDG_CURRENT_DESKTOP", "Hyprland"}, {"XDG_SESSION_DESKTOP", wmipc.Program}, {"XDG_SESSION_TYPE", "wayland"}}) || !slices.Equal(cfg.Autostart, []string{"waybar"}) || cfg.Font != "/usr/share/fonts/DejaVuSans.ttf" {
+	if !slices.Equal(cfg.Env, [][2]string{{xdg.CurrentDesktopEnv, "Hyprland"}, {"XDG_SESSION_DESKTOP", wmipc.Program}, {logind.SessionTypeEnv, "wayland"}}) || !slices.Equal(cfg.Autostart, []string{"waybar"}) || cfg.Font != "/usr/share/fonts/DejaVuSans.ttf" {
 		t.Errorf("env %v autostart %v font %q", cfg.Env, cfg.Autostart, cfg.Font)
 	}
 	if cfg.IconTheme != "Papirus" {
@@ -227,7 +229,7 @@ func TestEmptyConfigIsTheDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(cfg.Env, [][2]string{{"XDG_CURRENT_DESKTOP", wmipc.Program}, {"XDG_SESSION_DESKTOP", wmipc.Program}, {"XDG_SESSION_TYPE", "wayland"}}) {
+	if !slices.Equal(cfg.Env, [][2]string{{xdg.CurrentDesktopEnv, wmipc.Program}, {"XDG_SESSION_DESKTOP", wmipc.Program}, {logind.SessionTypeEnv, "wayland"}}) {
 		t.Fatalf("session env %v", cfg.Env)
 	}
 	if !cfg.Xwayland || !cfg.ZeroScaling {

@@ -25,6 +25,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // harnessChatBackend talks to the peer sessions of stubbedev/harness and
@@ -494,7 +495,7 @@ func (s *harnessChatSession) SessionID() string {
 }
 
 func (s *harnessChatSession) inboxDir() (string, error) {
-	if runtime := strings.TrimSpace(os.Getenv("XDG_RUNTIME_DIR")); runtime != "" && filepath.IsAbs(runtime) {
+	if runtime := strings.TrimSpace(os.Getenv(xdg.RuntimeDirEnv)); runtime != "" && filepath.IsAbs(runtime) {
 		return filepath.Join(runtime, "cc-socks"), nil
 	}
 	uid := os.Getuid()

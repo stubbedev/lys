@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -19,7 +20,7 @@ import (
 // settings files at the config dir cfg.
 func settingsApp(cfg string) *Application {
 	a := testApp(nil)
-	a.env = mapEnv(map[string]string{"XDG_CONFIG_HOME": cfg})
+	a.env = mapEnv(map[string]string{xdg.ConfigHomeEnv: cfg})
 	return a
 }
 
@@ -340,7 +341,7 @@ func TestSettingsFailedWriteStaysOwed(t *testing.T) {
 
 func TestSettingsNeedAConfigDirectory(t *testing.T) {
 	a := testApp(nil)
-	a.env = mapEnv(map[string]string{"XDG_CONFIG_HOME": "relative", "HOME": ""})
+	a.env = mapEnv(map[string]string{xdg.ConfigHomeEnv: "relative", "HOME": ""})
 	if s, err := NewSettings(a, "dev.stubbe.test.nowhere"); err == nil || s != nil || !strings.Contains(err.Error(), "dev.stubbe.test.nowhere") {
 		t.Errorf("NewSettings with no config directory = %v, %v; want an error naming the app", s, err)
 	}

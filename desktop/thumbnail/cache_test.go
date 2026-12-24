@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 type fileInfo struct{ size int64 }
@@ -37,7 +39,7 @@ func TestTheCachePathIsTheMd5OfTheFileURI(t *testing.T) {
 		t.Errorf("Thumb::MTime %s, Thumb::Size %s", tc.mtime, tc.size)
 	}
 	relative := func(name string) string {
-		return map[string]string{"XDG_CACHE_HOME": "relative", "HOME": "/home/u"}[name]
+		return map[string]string{xdg.CacheHomeEnv: "relative", "HOME": "/home/u"}[name]
 	}
 	if root := cacheRootOf(relative); root != "/home/u/.cache/thumbnails" {
 		t.Errorf("a relative cache home = %s", root)

@@ -70,7 +70,7 @@ func (hs *harness) openRows(t *testing.T, dir string, paths []string) int {
 func TestDecodedThumbnailsAreCached(t *testing.T) {
 	hs := newHarness(t, "")
 	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv(xdg.CacheHomeEnv, cache)
 	dir := filepath.Join(hs.root, "photos")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -149,7 +149,7 @@ func TestDecodedThumbnailsAreCached(t *testing.T) {
 // lys-docthumb is the fake doing mode.
 func installThumbnailer(t *testing.T, hs *harness, mode string) {
 	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	switchThumbnailer(t, hs, mode, hostThumbnails())
 }
 
@@ -191,7 +191,7 @@ func TestThumbnailersMakeThumbnailsOnce(t *testing.T) {
 func TestHangingThumbnailerFailsOnce(t *testing.T) {
 	hs := newHarness(t, "")
 	doc := pdfFile(t, hs)
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	switchThumbnailer(t, hs, thumbnailtest.Hang, withRunTimeout(hostThumbnails(), 500*time.Millisecond))
 	if hs.openRows(t, filepath.Dir(doc), []string{doc}) != 0 {
 		t.Error("a hung lys-docthumb made a thumbnail")
@@ -214,7 +214,7 @@ func TestHangingThumbnailerFailsOnce(t *testing.T) {
 func TestNoHelperMakesNoDocumentThumbnail(t *testing.T) {
 	hs := newHarness(t, "")
 	doc := pdfFile(t, hs)
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	hs.c.thumbnailer = thumbnail.New(withHelper(hostThumbnails(), filepath.Join(t.TempDir(), dochelper.Program)))
 	logged := logtest.Capture(t)
 	for range 2 {

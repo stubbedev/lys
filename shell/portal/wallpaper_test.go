@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // wallpaperRig is a rig whose data directory is a temporary one, with
@@ -21,7 +22,7 @@ import (
 func wallpaperRig(t *testing.T) (*rig, *fakeWallpaperd, string) {
 	t.Helper()
 	data := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv(xdg.DataHomeEnv, data)
 	r := newRig(t, nil)
 	return r, serveWallpaperd(t, r), filepath.Join(data, identity.Name, "wallpapers")
 }
@@ -141,7 +142,7 @@ func TestWallpaperPreview(t *testing.T) {
 // Without the shell's wallpaper service, or with nowhere to keep the
 // copy, the call fails.
 func TestWallpaperFailsWithoutTheShellOrADataDir(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv(xdg.DataHomeEnv, t.TempDir())
 	uri, _ := picture(t, t.TempDir(), "x")
 	if code := newRig(t, nil).setWallpaper(t, uri, Vardict{}); code != portalrequest.ResponseOther {
 		t.Errorf("without the shell = %d", code)

@@ -1,9 +1,13 @@
 package session
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/logind"
+)
 
 func TestLidClosedIsLogindsManagerLidClosed(t *testing.T) {
-	fake, _, lg, _ := openLogind(t, map[string]string{"XDG_SESSION_ID": string(own)})
+	fake, _, lg, _ := openLogind(t, map[string]string{logind.SessionIDEnv: string(own)})
 	t.Cleanup(func() {
 		if err := lg.Close(); err != nil {
 			t.Error(err)

@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -86,11 +87,11 @@ func (c *Cursor) UnmarshalJSON(data []byte) error {
 // compositor exported. False when env names neither; an error when it
 // names a theme that cannot be recorded.
 func FromEnv(env xdg.Env) (Cursor, bool, error) {
-	size := env("XCURSOR_SIZE")
+	size := env(xcursor.SizeEnv)
 	if size == "" {
 		size = env("HYPRCURSOR_SIZE")
 	}
-	c := Cursor{Theme: env("XCURSOR_THEME"), Size: ParseSize(size)}
+	c := Cursor{Theme: env(xcursor.ThemeEnv), Size: ParseSize(size)}
 	if c == (Cursor{}) {
 		return Cursor{}, false, nil
 	}

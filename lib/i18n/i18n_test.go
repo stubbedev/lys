@@ -6,6 +6,9 @@ import (
 	"slices"
 	"testing"
 	"testing/fstest"
+
+	"github.com/stubbedev/lys/lib/posixlocale"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func catalogs(t *testing.T) map[string]*Catalog {
@@ -89,7 +92,7 @@ func TestPluralExpressions(t *testing.T) {
 }
 
 func TestLanguagesPutLANGUAGEBeforeTheMessageLocale(t *testing.T) {
-	env := map[string]string{"LANGUAGE": "de:fr_CA::de", "LANG": "en_US.UTF-8"}
+	env := map[string]string{"LANGUAGE": "de:fr_CA::de", posixlocale.LangEnv: "en_US.UTF-8"}
 	want := []string{"de", "fr_CA", "en_US.UTF-8"}
 	if got := Languages(func(k string) string { return env[k] }); !slices.Equal(got, want) {
 		t.Errorf("Languages(%v) = %v, want %v", env, got, want)
@@ -101,9 +104,9 @@ func TestLanguagesWithoutLANGUAGETakeTheFirstSetCategory(t *testing.T) {
 		env  map[string]string
 		want []string
 	}{
-		{map[string]string{"LC_ALL": "fr_FR", "LC_MESSAGES": "de_DE", "LANG": "en_US"}, []string{"fr_FR"}},
-		{map[string]string{"LC_ALL": "", "LC_MESSAGES": "de_DE.UTF-8@euro", "LANG": "en_US"}, []string{"de_DE.UTF-8@euro"}},
-		{map[string]string{"LANG": "en_GB.UTF-8"}, []string{"en_GB.UTF-8"}},
+		{map[string]string{posixlocale.AllEnv: "fr_FR", posixlocale.Messages: "de_DE", posixlocale.LangEnv: "en_US"}, []string{"fr_FR"}},
+		{map[string]string{posixlocale.AllEnv: "", posixlocale.Messages: "de_DE.UTF-8@euro", posixlocale.LangEnv: "en_US"}, []string{"de_DE.UTF-8@euro"}},
+		{map[string]string{posixlocale.LangEnv: "en_GB.UTF-8"}, []string{"en_GB.UTF-8"}},
 		{map[string]string{}, nil},
 	} {
 		if got := Languages(func(k string) string { return c.env[k] }); !slices.Equal(got, c.want) {
@@ -117,11 +120,11 @@ func TestLanguagesDropTheLocalesNamingNoLanguage(t *testing.T) {
 		env  map[string]string
 		want []string
 	}{
-		{map[string]string{"LANG": "C"}, nil},
-		{map[string]string{"LANG": "C.UTF-8"}, nil},
-		{map[string]string{"LANG": "POSIX"}, nil},
-		{map[string]string{"LC_ALL": "C", "LANG": "de_DE.UTF-8"}, nil},
-		{map[string]string{"LANGUAGE": "C:POSIX.UTF-8:nl", "LANG": "C.UTF-8"}, []string{"nl"}},
+		{map[string]string{posixlocale.LangEnv: "C"}, nil},
+		{map[string]string{posixlocale.LangEnv: "C.UTF-8"}, nil},
+		{map[string]string{posixlocale.LangEnv: "POSIX"}, nil},
+		{map[string]string{posixlocale.AllEnv: "C", posixlocale.LangEnv: "de_DE.UTF-8"}, nil},
+		{map[string]string{"LANGUAGE": "C:POSIX.UTF-8:nl", posixlocale.LangEnv: "C.UTF-8"}, []string{"nl"}},
 	} {
 		if got := Languages(func(k string) string { return c.env[k] }); !slices.Equal(got, c.want) {
 			t.Errorf("Languages(%v) = %v, want %v", c.env, got, c.want)
@@ -130,13 +133,13 @@ func TestLanguagesDropTheLocalesNamingNoLanguage(t *testing.T) {
 }
 
 func TestLocalesExpandFromTheEnvironment(t *testing.T) {
-	env := map[string]string{"LANGUAGE": "nb_NO:de", "LC_MESSAGES": "fr_FR.UTF-8@euro", "LANG": "en_US.UTF-8"}
+	env := map[string]string{"LANGUAGE": "nb_NO:de", posixlocale.Messages: "fr_FR.UTF-8@euro", posixlocale.LangEnv: "en_US.UTF-8"}
 	getenv := func(k string) string { return env[k] }
 	want := []string{"nb_NO", "nb", "de", "fr_FR@euro", "fr_FR", "fr@euro", "fr"}
 	if got := LocalesOf(Languages(getenv)); !slices.Equal(got, want) {
 		t.Errorf("LocalesOf(Languages(%v)) = %v, want %v", env, got, want)
 	}
-	env = map[string]string{"LC_MESSAGES": "C.UTF-8", "LANG": "en_US.UTF-8"}
+	env = map[string]string{posixlocale.Messages: "C.UTF-8", posixlocale.LangEnv: "en_US.UTF-8"}
 	if got := LocalesOf(Languages(getenv)); len(got) != 0 {
 		t.Errorf("the C locale gave %v", got)
 	}
@@ -179,7 +182,7 @@ func TestLoadSystemSearchesTheDataHomeBeforeTheSystemDataDirs(t *testing.T) {
 	}
 	write := func(dataDir string, po []byte) {
 		t.Helper()
-		dir := filepath.Join(dataDir, "locale", "pl", "LC_MESSAGES")
+		dir := filepath.Join(dataDir, "locale", "pl", posixlocale.Messages)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -195,13 +198,13 @@ func TestLoadSystemSearchesTheDataHomeBeforeTheSystemDataDirs(t *testing.T) {
 		{empty, "System"},
 		{"relative", "System"},
 	} {
-		env := map[string]string{"XDG_DATA_DIRS": "relative:" + empty + ":" + system, "XDG_DATA_HOME": c.dataHome, "HOME": empty}
+		env := map[string]string{xdg.DataDirsEnv: "relative:" + empty + ":" + system, xdg.DataHomeEnv: c.dataHome, "HOME": empty}
 		cat, err := LoadSystem(func(name string) string { return env[name] }, "app", []string{"pl"})
 		if err != nil {
-			t.Fatalf("XDG_DATA_HOME=%s: %v", c.dataHome, err)
+			t.Fatalf(xdg.DataHomeEnv+"=%s: %v", c.dataHome, err)
 		}
 		if got := cat.Get("Open"); got != c.want {
-			t.Errorf("XDG_DATA_HOME=%s: Get(Open) = %q, want %q", c.dataHome, got, c.want)
+			t.Errorf(xdg.DataHomeEnv+"=%s: Get(Open) = %q, want %q", c.dataHome, got, c.want)
 		}
 	}
 }

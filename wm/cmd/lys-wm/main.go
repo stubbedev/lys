@@ -21,9 +21,11 @@ import (
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/inter"
 	gtext "github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/backend/nested"
@@ -36,7 +38,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/report"
 	"github.com/stubbedev/lys/wm/internal/session"
 	"github.com/stubbedev/lys/wm/internal/systemd"
-	"github.com/stubbedev/lys/wm/internal/wlclient"
 	"github.com/stubbedev/lys/wm/internal/xkb"
 )
 
@@ -214,7 +215,7 @@ func openOther(kind backendKind, renderer rendererKind, l *loop.Loop, report fun
 		return err
 	}
 	if kind == nestedBackend {
-		host, err := wlclient.SocketPath(os.Getenv)
+		host, err := wldisplay.Socket(os.Getenv)
 		if err != nil {
 			return nil, err
 		}
@@ -418,11 +419,11 @@ func printEffectiveConfig(files configFiles, getenv func(string) string, out io.
 }
 
 func exports(wayland, socket, xDisplay string) systemd.Environment {
-	set := [][2]string{{"WAYLAND_DISPLAY", wayland}, {wmipc.SocketEnv, socket}}
+	set := [][2]string{{wldisplay.Env, wayland}, {wmipc.SocketEnv, socket}}
 	if xDisplay == "" {
-		return systemd.Environment{Set: set, Unset: []string{"DISPLAY"}}
+		return systemd.Environment{Set: set, Unset: []string{xdisplay.Env}}
 	}
-	return systemd.Environment{Set: append(set, [2]string{"DISPLAY", xDisplay})}
+	return systemd.Environment{Set: append(set, [2]string{xdisplay.Env, xDisplay})}
 }
 
 func sessionVars(config [][2]string, exported systemd.Environment, getenv func(string) string) systemd.Environment {
@@ -497,14 +498,14 @@ func withEnv(env [][2]string, getenv func(string) string) func(string) string {
 
 func cursorConfig(getenv func(string) string) (compositor.CursorConfig, error) {
 	cfg := compositor.CursorConfig{Size: compositor.DefaultCursorSize}
-	if v := getenv("XCURSOR_SIZE"); v != "" {
+	if v := getenv(xcursor.SizeEnv); v != "" {
 		size, err := strconv.Atoi(v)
 		if err != nil || size <= 0 {
 			return cfg, fmt.Errorf("XCURSOR_SIZE %q is not a positive integer", v)
 		}
 		cfg.Size = size
 	}
-	name := getenv("XCURSOR_THEME")
+	name := getenv(xcursor.ThemeEnv)
 	if name == "" {
 		name = "default"
 	}

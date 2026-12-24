@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/swaytest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/internal/ipp/ipptest"
@@ -96,7 +97,7 @@ func (g *gtkPrintRig) print(t *testing.T, gtk string, choose func(root widget.Wi
 	var stdout, stderr lockedBuffer
 	cmd := exec.CommandContext(ctx, "python3", "-I", "testdata/gtkprint.py", gtk, strconv.Itoa(gtkPages))
 	cmd.Env = append(os.Environ(),
-		"DBUS_SESSION_BUS_ADDRESS="+g.r.bus.Address,
+		dbusx.SessionBusEnv+"="+g.r.bus.Address,
 		"GDK_BACKEND=wayland", "GDK_DEBUG=portals", "GTK_USE_PORTAL=1",
 		"GSK_RENDERER=cairo", "GTK_A11Y=none", "NO_AT_BRIDGE=1",
 	)

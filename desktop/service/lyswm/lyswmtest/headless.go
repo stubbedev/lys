@@ -11,11 +11,14 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/configfile"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const headlessConfig = "xwayland:\n  enabled: false\nanimations:\n  enabled: false\n"
@@ -51,7 +54,7 @@ func HeadlessWith(t *testing.T, config string) *wmclient.Client {
 	})
 	cmd := exec.Command(wm, "-backend", "headless", "-renderer", "soft", "-config", path) //nolint:gosec // the lys-wm Binaries built, for a test
 	cmd.Stdout, cmd.Stderr = out, out
-	cmd.Env = append(testhome.WithoutSession(os.Environ()), "XDG_RUNTIME_DIR="+dir, "DBUS_SESSION_BUS_ADDRESS=unix:path="+filepath.Join(dir, "no-bus"))
+	cmd.Env = append(testhome.WithoutSession(os.Environ()), xdg.RuntimeDirEnv+"="+dir, dbusx.SessionBusEnv+"=unix:path="+filepath.Join(dir, "no-bus"))
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -86,9 +89,9 @@ func HeadlessWith(t *testing.T, config string) *wmclient.Client {
 		if len(sockets) == 0 {
 			return false
 		}
-		t.Setenv("XDG_RUNTIME_DIR", dir)
+		t.Setenv(xdg.RuntimeDirEnv, dir)
 		t.Setenv(wmipc.SocketEnv, sockets[0])
-		t.Setenv("WAYLAND_DISPLAY", strings.TrimSuffix(filepath.Base(sockets[0]), ".sock"))
+		t.Setenv(wldisplay.Env, strings.TrimSuffix(filepath.Base(sockets[0]), ".sock"))
 		client = wmclient.New(sockets[0])
 		_, err := client.Outputs(t.Context())
 		return err == nil

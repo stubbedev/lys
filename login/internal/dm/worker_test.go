@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
@@ -51,11 +52,11 @@ func TestStopGroupStopsTheCompositorBeforeItsClients(t *testing.T) {
 func TestALoginRegistersTheTypeOfTheSessionItStarts(t *testing.T) {
 	o := WorkerOptions{VT: 7}
 	for _, sessionType := range []string{"wayland", "x11"} {
-		got, err := o.loginEnv([]string{"LANG=C", "XDG_SESSION_TYPE=" + sessionType})
+		got, err := o.loginEnv([]string{posixlocale.LangEnv + "=C", logind.SessionTypeEnv + "=" + sessionType})
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := []string{"XDG_SESSION_TYPE=" + sessionType, "XDG_SESSION_CLASS=user", "XDG_SEAT=seat0", "XDG_VTNR=7"}
+		want := []string{logind.SessionTypeEnv + "=" + sessionType, "XDG_SESSION_CLASS=user", "XDG_SEAT=seat0", "XDG_VTNR=7"}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: %q, want %q", sessionType, got, want)
 		}
@@ -63,17 +64,17 @@ func TestALoginRegistersTheTypeOfTheSessionItStarts(t *testing.T) {
 }
 
 func TestTheLastSessionTypeInAStartRequestWins(t *testing.T) {
-	got, err := WorkerOptions{VT: 1}.loginEnv([]string{"XDG_SESSION_TYPE=wayland", "XDG_SESSION_TYPE=x11"})
+	got, err := WorkerOptions{VT: 1}.loginEnv([]string{logind.SessionTypeEnv + "=wayland", logind.SessionTypeEnv + "=x11"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(got, "XDG_SESSION_TYPE=x11") {
+	if !slices.Contains(got, logind.SessionTypeEnv+"=x11") {
 		t.Errorf("%q takes the first type, not the --env override after it", got)
 	}
 }
 
 func TestAStartRequestWithoutASessionTypeIsRefused(t *testing.T) {
-	if _, err := (WorkerOptions{VT: 1}).loginEnv([]string{"LANG=C"}); err == nil || !strings.Contains(err.Error(), "XDG_SESSION_TYPE") {
+	if _, err := (WorkerOptions{VT: 1}).loginEnv([]string{posixlocale.LangEnv + "=C"}); err == nil || !strings.Contains(err.Error(), logind.SessionTypeEnv) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -193,11 +194,11 @@ func TestAWaitForAnUnknownSessionFails(t *testing.T) {
 }
 
 func TestTheOpenedSessionIsTheOnePAMNames(t *testing.T) {
-	got, err := openedSession([]string{"XDG_SESSION_ID=3", "LANG=C", "XDG_SESSION_ID=42"})
+	got, err := openedSession([]string{logind.SessionIDEnv + "=3", posixlocale.LangEnv + "=C", logind.SessionIDEnv + "=42"})
 	if err != nil || got != workerSession {
 		t.Errorf("openedSession = %q, %v; want %q, the last XDG_SESSION_ID", got, err, workerSession)
 	}
-	if got, err := openedSession([]string{"LANG=C"}); err == nil || !strings.Contains(err.Error(), "XDG_SESSION_ID") {
+	if got, err := openedSession([]string{posixlocale.LangEnv + "=C"}); err == nil || !strings.Contains(err.Error(), logind.SessionIDEnv) {
 		t.Errorf("openedSession without XDG_SESSION_ID = %q, %v; want an error naming it", got, err)
 	}
 }
@@ -294,10 +295,10 @@ func TestASessionOpensOnlyWhenTheDaemonSaysSo(t *testing.T) {
 
 func TestASessionThatCannotBePreparedSaysWhy(t *testing.T) {
 	o := WorkerOptions{VT: 7, UserDB: userdbtest.Serve(t, userdbtest.DB{Users: []userdb.User{{Name: "carol", UID: 70001, GID: 70001, Home: "/home/carol"}}})}
-	if _, err := o.prepareSession("the session of carol", "carol", []string{"LANG=C"}); err == nil || !strings.Contains(err.Error(), "XDG_SESSION_TYPE") {
+	if _, err := o.prepareSession("the session of carol", "carol", []string{posixlocale.LangEnv + "=C"}); err == nil || !strings.Contains(err.Error(), logind.SessionTypeEnv) {
 		t.Errorf("preparing a session of no type = %v, want an error naming XDG_SESSION_TYPE", err)
 	}
-	if _, err := o.prepareSession("the session of mallory", "mallory", []string{"XDG_SESSION_TYPE=wayland"}); err == nil || !strings.Contains(err.Error(), "mallory") {
+	if _, err := o.prepareSession("the session of mallory", "mallory", []string{logind.SessionTypeEnv + "=wayland"}); err == nil || !strings.Contains(err.Error(), "mallory") {
 		t.Errorf("preparing the session of an unknown user = %v, want an error naming them", err)
 	}
 }

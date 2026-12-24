@@ -91,7 +91,7 @@ func Open(l *loop.Loop, address string, getenv func(string) string, listener Lis
 }
 
 func ownSession(ctx context.Context, m logind.Manager, getenv func(string) string) (logind.Session, error) {
-	if id := getenv("XDG_SESSION_ID"); id != "" {
+	if id := getenv(logind.SessionIDEnv); id != "" {
 		return m.GetSession(ctx, logind.SessionID(id))
 	}
 	pid, err := intconv.Exact[uint32](os.Getpid())

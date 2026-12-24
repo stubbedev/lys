@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
@@ -149,7 +150,7 @@ func TestASwitchWhoseTimeCannotBeShownSaysWhy(t *testing.T) {
 }
 
 func TestTheDoNotDisturbClientFollowsLysShellOnItsBus(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	bus := dbustest.Start(t)
 	svc := notifications.NewService(fakeclock.New())
 	t.Cleanup(func() { svc.FlushWrites(10 * time.Second) })

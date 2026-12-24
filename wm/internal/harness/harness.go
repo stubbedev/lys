@@ -20,7 +20,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/ui/clienttest"
 	"github.com/stubbedev/lys/wm/internal/backend"
@@ -711,7 +713,7 @@ func (h *Harness) xSocket() string {
 
 func (h *Harness) RunX(binary string, args ...string) *Client {
 	h.t.Helper()
-	return h.run(h.RuntimeDir, h.display.Name(), []string{"DISPLAY=" + h.xSocket()}, binary, args...)
+	return h.run(h.RuntimeDir, h.display.Name(), []string{xdisplay.Env + "=" + h.xSocket()}, binary, args...)
 }
 
 func (h *Harness) RunOn(runtimeDir, display, binary string, args ...string) *Client {
@@ -726,7 +728,7 @@ func (h *Harness) run(runtimeDir, display string, env []string, binary string, a
 	if err != nil {
 		h.t.Fatalf("harness: %v", err)
 	}
-	cmd.Env = append(append(os.Environ(), "XDG_RUNTIME_DIR="+runtimeDir, "WAYLAND_DISPLAY="+display, wmipc.SocketEnv+"="+socket), env...)
+	cmd.Env = append(append(os.Environ(), xdg.RuntimeDirEnv+"="+runtimeDir, wldisplay.Env+"="+display, wmipc.SocketEnv+"="+socket), env...)
 	c := &Client{cmd: cmd, exited: make(chan error, 1)}
 	cmd.Stdout, cmd.Stderr = &c.output, &c.output
 	if err := cmd.Start(); err != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/offheap"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func sourceFile(t *testing.T) string {
@@ -204,7 +205,7 @@ func TestAnUnpackedRasterIsNotStored(t *testing.T) {
 }
 
 func TestOpenMakesTheDirectory(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	c, err := Open("lys-test", "rasters")
 	if err != nil {
 		t.Fatal(err)
@@ -212,7 +213,7 @@ func TestOpenMakesTheDirectory(t *testing.T) {
 	if info, err := os.Stat(c.dir); err != nil || !info.IsDir() {
 		t.Errorf("%s: %v", c.dir, err)
 	}
-	t.Setenv("XDG_CACHE_HOME", "relative")
+	t.Setenv(xdg.CacheHomeEnv, "relative")
 	t.Setenv("HOME", "relative")
 	if _, err := Open("lys-test", "rasters"); err == nil {
 		t.Error("opened a cache with no absolute cache directory")

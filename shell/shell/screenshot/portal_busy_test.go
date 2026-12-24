@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/portal"
 	"github.com/stubbedev/lys/shell/shell/colorpicker"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
@@ -35,8 +36,8 @@ func (busyPicker) Request(context.Context, regionoverlay.Frames, colorpicker.Opt
 // The real portal backend in front of the real daemon: an app asking while a
 // capture overlay is open gets a failed request, with no result.
 func TestPortalAnswersARefusedRequestAsFailed(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	bus := dbustest.Start(t)
 	host := &screenshot.Host{Region: busyRegion{}, Picker: busyPicker{}}
 	shellbustest.Serve(t, bus.Conn(t), screenshot.NewDaemon(host).Export)

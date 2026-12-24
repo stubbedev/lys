@@ -4,11 +4,11 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/workspaces"
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmstate"
 	"github.com/stubbedev/lys/ui/widget"

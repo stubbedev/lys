@@ -4,12 +4,12 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"sync"
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/pipewire/remote"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -25,10 +25,6 @@ const (
 	// maxFdsPerMessage is what the server receives per recvmsg
 	// (MAX_FDS_MSG): a message with more would arrive truncated.
 	maxFdsPerMessage = 28
-	// defaultRemote is the socket name libpipewire connects to.
-	defaultRemote = "pipewire-0"
-	// systemRuntimeDir is where a system-wide daemon puts its socket.
-	systemRuntimeDir = "/run/pipewire"
 )
 
 // message is one received message. It owns its fds until a handler
@@ -75,32 +71,11 @@ type conn struct {
 	oob   []byte
 }
 
-// remotePaths are the sockets to try, in libpipewire's order: env's
-// $PIPEWIRE_REMOTE (a name, an absolute path, or @ for an abstract
-// socket) or pipewire-0, under $PIPEWIRE_RUNTIME_DIR or
-// $XDG_RUNTIME_DIR and then the system daemon's directory.
-func remotePaths(env xdg.Env) []string {
-	name := env("PIPEWIRE_REMOTE")
-	if name == "" {
-		name = defaultRemote
-	}
-	if filepath.IsAbs(name) || strings.HasPrefix(name, "@") {
-		return []string{name}
-	}
-	var paths []string
-	if dir := env("PIPEWIRE_RUNTIME_DIR"); dir != "" {
-		paths = append(paths, filepath.Join(dir, name))
-	} else if dir := env("XDG_RUNTIME_DIR"); dir != "" {
-		paths = append(paths, filepath.Join(dir, name))
-	}
-	return append(paths, filepath.Join(systemRuntimeDir, name))
-}
-
 // dial connects to the first remote socket of env that accepts,
 // joining every failure when none does.
 func dial(env xdg.Env) (*conn, error) {
 	var errs []error
-	for _, path := range remotePaths(env) {
+	for _, path := range remote.Paths(env) {
 		c, err := dialPath(path)
 		if err == nil {
 			return c, nil

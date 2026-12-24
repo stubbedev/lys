@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/ui/internal/headlesstest"
 )
 
@@ -30,7 +31,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	in, err := headlesstest.Dial(os.Getenv("WAYLAND_DISPLAY"))
+	in, err := headlesstest.Dial(os.Getenv(wldisplay.Env))
 	if err != nil {
 		return err
 	}

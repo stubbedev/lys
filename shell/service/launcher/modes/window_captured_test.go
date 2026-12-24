@@ -12,7 +12,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/mango"
 )
@@ -97,8 +99,8 @@ func serveHyprland(t *testing.T, replies map[string]string) *replay {
 	if err := os.MkdirAll(base, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("XDG_RUNTIME_DIR", runtime)
-	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", signature)
+	t.Setenv(xdg.RuntimeDirEnv, runtime)
+	t.Setenv(compositor.HyprlandSocketEnv, signature)
 	r := &replay{}
 	serve(t, filepath.Join(base, ".socket.sock"), func(conn net.Conn) {
 		buf := make([]byte, 4096)
@@ -239,12 +241,12 @@ func TestCapturedHyprland057RefusesLegacyDispatch(t *testing.T) {
 }
 
 func TestCapturedNiriWindows(t *testing.T) {
-	const compositor = "niri-26.04"
+	const release = "niri-26.04"
 	socket := filepath.Join(sockdir.Dir(t), "niri.sock")
-	t.Setenv("NIRI_SOCKET", socket)
+	t.Setenv(compositor.NiriSocketEnv, socket)
 	r := serveLines(t, socket, map[string]string{
-		`"Windows"`:                           captured(t, compositor, "windows.json"),
-		`"Workspaces"`:                        captured(t, compositor, "workspaces.json"),
+		`"Windows"`:                           captured(t, release, "windows.json"),
+		`"Workspaces"`:                        captured(t, release, "workspaces.json"),
 		`{"Action":{"FocusWindow":{"id":2}}}`: `{"Ok":"Handled"}` + "\n",
 		`{"Action":{"CloseWindow":{"id":2}}}`: `{"Ok":"Handled"}` + "\n",
 	})

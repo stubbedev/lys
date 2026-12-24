@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/thumbset"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -25,7 +26,7 @@ const thumbPictures = 2000
 // own file to decode.
 func thumbFolder(t *testing.T, root string) string {
 	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	dir := filepath.Join(root, "camera")
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
