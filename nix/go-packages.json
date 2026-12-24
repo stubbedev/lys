@@ -24997,6 +24997,7 @@
       "ctl/cli",
       "ctl/dial",
       "ctl/identity",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops",
       "lib/evdev",
