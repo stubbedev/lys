@@ -28,6 +28,7 @@ dropdown-weather-refresh = Vernieuwen
 dropdown-weather-loading = Weergegevens ophalen...
 dropdown-weather-error-title = Kan weer niet laden
 dropdown-weather-error-api-key = { $provider } vereist een API-sleutel.
+dropdown-weather-error-api-key-rejected = { $provider } heeft de geconfigureerde API-sleutel geweigerd.
 dropdown-weather-coordinates = { $latitude }°, { $longitude }°
 dropdown-weather-error-network = Kan de weerdienst niet bereiken.
 dropdown-weather-error-rate-limit = Te veel verzoeken. Probeer het later opnieuw.

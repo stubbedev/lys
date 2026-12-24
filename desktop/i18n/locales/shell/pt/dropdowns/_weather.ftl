@@ -28,6 +28,7 @@ dropdown-weather-refresh = Atualizar
 dropdown-weather-loading = A obter dados meteorológicos...
 dropdown-weather-error-title = Não foi possível carregar a meteorologia
 dropdown-weather-error-api-key = { $provider } requer uma chave de API.
+dropdown-weather-error-api-key-rejected = { $provider } rejeitou a chave de API configurada.
 dropdown-weather-coordinates = { $latitude }°, { $longitude }°
 dropdown-weather-error-network = Não é possível contactar o serviço meteorológico.
 dropdown-weather-error-rate-limit = Demasiados pedidos. Tente novamente mais tarde.
