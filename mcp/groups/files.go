@@ -80,7 +80,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				limit := capped(a.Limit, 50, 200)
+				limit := capped(a.Limit, 200)
 				hits, err := g.fs.Search(ctx, a.Query, int(limit))
 				if err != nil {
 					return mcp.Result{}, err

@@ -1156,6 +1156,7 @@
       "ctl/dial",
       "ctl/op",
       "desktop/config",
+      "desktop/desktopentry",
       "lib/third_party/godbus",
       "shell/service/launcher/rofi",
       "shell/service/launcher/rowid",
@@ -1166,10 +1167,12 @@
       "context",
       "os",
       "os/signal",
+      "slices",
       "syscall"
     ],
     "testImports": [
       "ctl/cli/clitest",
+      "ctl/ops/opstest",
       "lib/dbustest",
       "lib/dbusx",
       "lib/shellbus/shellbustest",
@@ -1180,7 +1183,6 @@
     "testExternal": [
       "errors",
       "fmt",
-      "slices",
       "strings",
       "testing"
     ]
@@ -13365,10 +13367,12 @@
       "ctl/op",
       "desktop/config",
       "desktop/configfile",
+      "desktop/desktopentry",
       "desktop/identity",
       "lib/third_party/godbus",
       "lib/xdg",
-      "shell/service/dialogqueueipc"
+      "shell/service/dialogqueueipc",
+      "shell/service/launcher/rowid"
     ],
     "external": [
       "bufio",
@@ -13414,11 +13418,13 @@
     "imports": [
       "ctl/dial",
       "ctl/op",
+      "ctl/ops/app",
       "ctl/ops/audio",
       "ctl/ops/calendar",
       "ctl/ops/capture",
       "ctl/ops/clipboard",
       "ctl/ops/config",
+      "ctl/ops/launcher",
       "ctl/ops/media",
       "ctl/ops/network",
       "ctl/ops/notification",
@@ -13438,8 +13444,7 @@
       "lib/third_party/godbus",
       "lib/wmipc/wmclient",
       "mcp",
-      "mcp/groups",
-      "shell/service/launcherbus"
+      "mcp/groups"
     ],
     "external": [
       "context",
@@ -13464,7 +13469,6 @@
     "imports": [
       "ctl/op",
       "desktop/compositor",
-      "desktop/config",
       "desktop/desktopentry",
       "desktop/filemanager",
       "desktop/fileops",
@@ -13480,8 +13484,6 @@
       "mail/mailapi",
       "mcp",
       "shell/service/fileindex",
-      "shell/service/launcher/rowid",
-      "shell/service/launcherbus",
       "shell/service/udisks",
       "shell/service/udisks/volumename"
     ],
@@ -13496,7 +13498,6 @@
       "net/mail",
       "net/url",
       "os",
-      "os/exec",
       "path/filepath",
       "slices",
       "strconv",
@@ -13506,9 +13507,6 @@
       "unicode/utf8"
     ],
     "testImports": [
-      "ctl/cli/clitest",
-      "ctl/dial",
-      "ctl/ops/session",
       "lib/waittest",
       "lib/wmipc",
       "shell/service/dialogqueueipc"

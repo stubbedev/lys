@@ -68,6 +68,9 @@ func operationTool(operation op.Operation) Tool {
 		}
 		unhidden.Arguments = append(unhidden.Arguments, name)
 	}
+	if t.Name == rowTool {
+		t.ScopeArgs[rowArg] = op.LauncherRow
+	}
 	if operation.Public {
 		t.Public.Arguments = unhidden.Arguments
 	}
@@ -79,12 +82,16 @@ func operationTool(operation op.Operation) Tool {
 		if err := c.Check(); err != nil {
 			return call{}, err
 		}
+		route, err := routeOf(t.Name, args)
+		if err != nil {
+			return call{}, c.Misuse(err)
+		}
 		question := op.Clean(c.Question())
 		action := question
 		if action == "" {
 			action = t.Name + " " + string(unhidden.hide(args))
 		}
-		return call{question: question, action: action, eachTime: outlastsChat(t.Name, args), run: c.run}, nil
+		return call{question: question, action: action, eachTime: outlastsChat(t.Name, args), route: route, run: c.run}, nil
 	}
 	return t
 }
@@ -93,8 +100,10 @@ func operationTool(operation op.Operation) Tool {
 type operationCall struct {
 	*op.Call
 
-	paged  bool
-	cursor cursor
+	paged bool
+	// limited says that the limits hold even while no rule keeps anything off.
+	limited bool
+	cursor  cursor
 }
 
 const (
@@ -117,7 +126,7 @@ func (c *cursor) UnmarshalText(text []byte) error {
 // begin is a call of the operation. A list that is only read comes in pages:
 // the next one reads it again, which for any other would do it all again.
 func begin(operation op.Operation) *operationCall {
-	c := &operationCall{Call: operation.Call(), paged: operation.Effect == op.Read && isList(operation.Returns)}
+	c := &operationCall{Call: operation.Call(), limited: operation.Path()[0] == launcherNoun, paged: operation.Effect == op.Read && isList(operation.Returns)}
 	if c.paged {
 		c.Params = append(c.Params, op.Flag(cursorParam, &c.cursor, "The next_cursor of the page before; leave it out for the first page"))
 	}
@@ -131,7 +140,7 @@ func isList(t reflect.Type) bool {
 func (c *operationCall) run(ctx context.Context) (Result, error) {
 	policy := PolicyOf(ctx)
 	ctx = op.ForClient(ctx, cmp.Or(policy.Client, serverName))
-	if policy.keepsOff() {
+	if c.limited || policy.keepsOff() {
 		ctx = op.WithLimits(ctx, policy.Limits())
 	}
 	result, err := c.Run(ctx)

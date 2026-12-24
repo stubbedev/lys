@@ -8,7 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mcp"
-	"github.com/stubbedev/lys/shell/service/launcherbus"
 )
 
 var snakeCase = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
@@ -53,8 +52,6 @@ func TestToolOutputTypesUseSnakeCaseKeys(t *testing.T) {
 		mailapi.Saved{},
 		mailapi.Resumed{},
 		mcp.Page[mailapi.Summary]{},
-		launcherbus.Row{},
-		launcherbus.Result{},
 	} {
 		checkWireKeys(t, reflect.TypeOf(v), seen)
 	}

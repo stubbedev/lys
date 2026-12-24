@@ -19,8 +19,7 @@ import (
 )
 
 const (
-	mailDefaultLimit = 50
-	mailMaxLimit     = 100
+	mailMaxLimit = 100
 )
 
 type MailBackend interface {
@@ -103,7 +102,7 @@ func (g *MailGroup) ListResources(ctx context.Context) ([]mcp.Resource, error) {
 				Account:  accountCopy,
 				Folder:   folder,
 				Read: func(ctx context.Context) (mcp.Result, error) {
-					msgs, err := g.backend.Page(ctx, accountCopy, folder, mailapi.Cursor{}, mailDefaultLimit)
+					msgs, err := g.backend.Page(ctx, accountCopy, folder, mailapi.Cursor{}, defaultLimit)
 					if err != nil {
 						return mcp.Result{}, err
 					}
@@ -484,7 +483,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				limit := capped(a.Limit, mailDefaultLimit, mailMaxLimit)
+				limit := capped(a.Limit, mailMaxLimit)
 				msgs, err := g.backend.Page(ctx, a.Account, a.Folder, mailCursor(after), limit)
 				if err != nil {
 					return mcp.Result{}, err
@@ -510,7 +509,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				limit := capped(a.Limit, mailDefaultLimit, mailMaxLimit)
+				limit := capped(a.Limit, mailMaxLimit)
 				msgs, err := g.backend.Inboxes(ctx, mailCursor(after), limit)
 				if err != nil {
 					return mcp.Result{}, err
@@ -537,7 +536,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 				if a.Folder == "" {
 					a.Folder = mailapi.Inbox
 				}
-				limit := capped(a.Limit, mailDefaultLimit, mailMaxLimit)
+				limit := capped(a.Limit, mailMaxLimit)
 				msgs, err := g.backend.NewestUnread(ctx, a.Account, a.Folder, limit)
 				if err != nil {
 					return mcp.Result{}, err
@@ -564,7 +563,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				limit := capped(a.Limit, mailDefaultLimit, mailMaxLimit)
+				limit := capped(a.Limit, mailMaxLimit)
 				msgs, err := g.backend.Search(ctx, a.Terms, a.Before, limit)
 				if err != nil {
 					return mcp.Result{}, err
@@ -588,7 +587,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				limit := capped(a.Limit, mailDefaultLimit, mailMaxLimit)
+				limit := capped(a.Limit, mailMaxLimit)
 				msgs, err := g.backend.Thread(ctx, a.Thread, limit)
 				if err != nil {
 					return mcp.Result{}, err
@@ -1003,7 +1002,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				limit := capped(a.Limit, mailDefaultLimit, mailMaxLimit)
+				limit := capped(a.Limit, mailMaxLimit)
 				accounts, err := g.backend.Accounts(ctx)
 				if err != nil {
 					return mcp.Result{}, err
@@ -1123,7 +1122,7 @@ func (g *MailGroup) ReadResource(ctx context.Context, uri string) (mcp.Result, e
 		if !p.FolderAllowed(folder) {
 			return mcp.Result{}, mcp.Unknown("folder", folder)
 		}
-		msgs, err := g.backend.Page(ctx, account, folder, mailapi.Cursor{}, mailDefaultLimit)
+		msgs, err := g.backend.Page(ctx, account, folder, mailapi.Cursor{}, defaultLimit)
 		if err != nil {
 			return mcp.Result{}, err
 		}

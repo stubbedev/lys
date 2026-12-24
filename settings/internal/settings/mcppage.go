@@ -40,7 +40,7 @@ var mcpKnownTools = map[string][]string{
 	"notification": {"notification_list", "notification_show", "notification_status", "notification_create", "notification_ask", "notification_invoke", "notification_dismiss", "notification_clear", "notification_dnd"},
 	"clipboard":    {"clipboard_list", "clipboard_status", "clipboard_get", "clipboard_copy", "clipboard_restore", "clipboard_pin", "clipboard_unpin", "clipboard_remove", "clipboard_clear"},
 	"files":        {"files.search", "files.read", "files.write", "files.list", "files.move", "files.copy", "files.trash", "files.trash_list", "files.restore", "files.empty_trash", "files.reveal", "files.open", "files.drives", "files.mount", "files.unmount", "files.eject"},
-	"apps":         {"apps.list", "apps.launch", "apps.run"},
+	"app":          {"app_list", "app_show", "app_start", "app_run", "app_openers", "app_default", "app_reset_default"},
 	"power":        {"power_status", "power_profile", "power_limit", "power_full", "power_energy", "power_paused", "power_resume", "power_sleeps", "power_devices", "power_wakers"},
 	"session":      {"session_lock", "session_logout", "session_suspend", "session_reboot", "session_shutdown"},
 	"capture":      {"capture_output", "capture_window", "capture_screen", "capture_text", "capture_qr", "capture_color", "capture_start", "capture_stop", "capture_pause", "capture_resume", "capture_status", "capture_replay", "capture_save_replay"},
@@ -54,7 +54,7 @@ var mcpKnownTools = map[string][]string{
 	"vault":        {"vault_status", "vault_list", "vault_get", "vault_lock", "vault_sync"},
 	"config":       {"config_list", "config_get", "config_set", "config_reset", "config_reset_all", "config_sections", "config_default"},
 	"system":       {"system_status", "system_cpu", "system_memory", "system_disks"},
-	"launcher":     {"launcher.search", "launcher.run", "launcher.history", "launcher.clear_history"},
+	"launcher":     {"launcher_search", "launcher_run", "launcher_history", "launcher_clear"},
 }
 
 func mcpPage(*config.Config) pageSpec {

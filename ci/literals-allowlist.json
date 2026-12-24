@@ -23,6 +23,7 @@
   "icon": {"packages": ["desktop/config", "ui/widget/css"], "reason": "how a button shows and a CSS class"},
   "idle": {"packages": ["desktop/config", "desktop/service/pulse", "shell/service/recorderipc"], "reason": "the bell's icon, a sound device and the recorder"},
   "image": {"packages": ["desktop/config", "shell/service/clipboardipc"], "reason": "the lock screen's background and a kind of clipboard entry"},
+  "launcher": {"packages": ["mcp"], "reason": "the noun of lysctl's operations on the launcher, not the shortcut that opens it"},
   "left": {"packages": ["desktop/config", "settings/internal/settings"], "reason": "an edge of the bar, the dock and a border, and the side of the window buttons"},
   "lock": {"packages": ["desktop/config", "desktop/shell/lockclient", "lib/logind/logindtest", "settings/internal/settings"], "reason": "the session action, an idle stage, a line of the lock screen's protocol and the call that a test's logind notes"},
   "mail": {"packages": ["desktop/config", "mail/oauth/oauthtest", "shell/shell/bar"], "reason": "the bar module, its dropdown, the search source, the fallback, an OAuth scope and a directory"},

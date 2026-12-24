@@ -16,6 +16,8 @@ const (
 	Path Scope = "path"
 	// Tree is a file on this computer with all that is below it.
 	Tree Scope = "tree"
+	// LauncherRow is what the launcher finds, by its id.
+	LauncherRow Scope = "launcher row"
 )
 
 // Limits reports whether whoever runs an operation may reach what is called

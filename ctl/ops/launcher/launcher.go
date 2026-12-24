@@ -20,6 +20,7 @@ import (
 func Noun(c *dial.Connections) op.Noun { return noun(onLauncher1(c)) }
 
 func noun(on op.Service[launcher]) op.Noun {
+	on = op.Within(on, func(l launcher, limits op.Limits) launcher { return limited{launcher: l, limits: limits} })
 	return op.Noun{
 		Name:    "launcher",
 		Area:    op.Shell,

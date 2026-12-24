@@ -21,9 +21,11 @@ func decode[T any](raw json.RawMessage) (T, error) {
 	return v, nil
 }
 
-func capped(limit, def, max uint32) uint32 {
+const defaultLimit = 50
+
+func capped(limit, max uint32) uint32 {
 	if limit == 0 {
-		limit = def
+		limit = defaultLimit
 	}
 	if limit > max {
 		return max
@@ -39,26 +41,6 @@ func mustID(id int64) error {
 }
 
 var cursorArg = mcp.Str("next_cursor of the previous page; omit for the first page")
-
-func pageSlice[T any](items []T, limit uint32, cursor string) (mcp.Page[T], error) {
-	offset := 0
-	if cursor != "" {
-		n, err := strconv.Atoi(cursor)
-		if err != nil || n < 0 {
-			return mcp.Page[T]{}, fmt.Errorf("invalid cursor: %q", cursor)
-		}
-		offset = n
-	}
-	if offset >= len(items) {
-		return mcp.Page[T]{Items: []T{}}, nil
-	}
-	end := min(offset+int(limit), len(items))
-	page := mcp.Page[T]{Items: items[offset:end]}
-	if end < len(items) {
-		page.NextCursor = strconv.Itoa(end)
-	}
-	return page, nil
-}
 
 type keyset struct {
 	Major int64

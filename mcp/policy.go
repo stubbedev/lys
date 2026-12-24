@@ -314,6 +314,8 @@ func (p Policy) Limits() op.Limits {
 			return p.FolderAllowed(name)
 		case op.App:
 			return p.AppAllowed(name)
+		case op.LauncherRow:
+			return p.RowAllowed(name)
 		case op.Path, op.Tree:
 			if name == "" {
 				return true

@@ -49,11 +49,7 @@ type Tool struct {
 	Public    *Public
 	ScopeArgs map[string]op.Scope
 	Summary   func(json.RawMessage) string
-	// Route is the call of another tool that these arguments amount to,
-	// nil for none. The registry admits it under that tool's rules after
-	// this tool's own, whose effect then is the other's.
-	Route func(json.RawMessage) (*Route, error)
-	Call  func(context.Context, json.RawMessage) (Result, error)
+	Call      func(context.Context, json.RawMessage) (Result, error)
 
 	// begin reads the arguments of a call of an operation, nil for a tool
 	// that is none.
@@ -69,7 +65,9 @@ type call struct {
 	// eachTime says that the user is asked about each such call, whatever
 	// they allow for a chat.
 	eachTime bool
-	// route is the call of another tool that it amounts to, nil for none.
+	// route is the call of another tool that it amounts to, nil for none. The
+	// registry admits it under that tool's rules after this tool's own, whose
+	// effect then is the other's.
 	route *Route
 	run   func(context.Context) (Result, error)
 }
@@ -78,13 +76,7 @@ func (t Tool) call(args json.RawMessage) (call, error) {
 	if t.begin != nil {
 		return t.begin(args)
 	}
-	c := call{action: buildAction(t, args), run: func(ctx context.Context) (Result, error) { return t.Call(ctx, args) }}
-	if t.Route == nil {
-		return c, nil
-	}
-	route, err := t.Route(args)
-	c.route = route
-	return c, err
+	return call{action: buildAction(t, args), run: func(ctx context.Context) (Result, error) { return t.Call(ctx, args) }}, nil
 }
 
 // scopeOf is the scope of the argument called name, empty for none. A tool

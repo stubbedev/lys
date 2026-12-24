@@ -11,11 +11,13 @@ import (
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/app"
 	"github.com/stubbedev/lys/ctl/ops/audio"
 	"github.com/stubbedev/lys/ctl/ops/calendar"
 	"github.com/stubbedev/lys/ctl/ops/capture"
 	"github.com/stubbedev/lys/ctl/ops/clipboard"
 	"github.com/stubbedev/lys/ctl/ops/config"
+	"github.com/stubbedev/lys/ctl/ops/launcher"
 	"github.com/stubbedev/lys/ctl/ops/media"
 	"github.com/stubbedev/lys/ctl/ops/network"
 	"github.com/stubbedev/lys/ctl/ops/notification"
@@ -36,7 +38,6 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/mcp/groups"
-	"github.com/stubbedev/lys/shell/service/launcherbus"
 )
 
 type logger struct{ l *log.Logger }
@@ -104,8 +105,9 @@ func main() {
 
 func desktopGroups(connections *dial.Connections, sessionBus, systemBus *dbus.Conn) []mcp.Group {
 	operations := mcp.NounGroups([]op.Noun{
-		audio.Noun(connections), calendar.Noun(connections), capture.Noun(connections), clipboard.Noun(connections),
+		app.Noun(connections), audio.Noun(connections), calendar.Noun(connections), capture.Noun(connections), clipboard.Noun(connections),
 		config.Noun(shellconfig.DiscardDiagnostics), media.Noun(connections), network.Noun(connections),
+		launcher.Noun(connections),
 		notification.Noun(connections), output.Noun(connections), power.Noun(connections), secret.Noun(connections),
 		session.Noun(connections), system.Noun(), tray.Noun(connections), vault.Noun(connections),
 		vpn.Noun(connections), wifi.Noun(connections), window.Noun(), wm.Noun(), workspace.Noun(),
@@ -113,8 +115,6 @@ func desktopGroups(connections *dial.Connections, sessionBus, systemBus *dbus.Co
 	return append(operations,
 		groups.NewMailGroup(groups.NewRealMail(sessionBus)),
 		groups.NewFilesGroup(groups.NewRealFiles(sessionBus, systemBus)),
-		groups.NewAppsGroup(groups.NewRealApps()),
 		groups.NewDisplaysGroup(groups.NewRealDisplays(wmclient.Session(os.Getenv))),
-		groups.NewLauncherGroup(launcherbus.NewClient(sessionBus)),
 	)
 }

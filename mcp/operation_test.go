@@ -295,6 +295,9 @@ func TestNoOperationRepeatsWhatItDoesNotCallPublic(t *testing.T) {
 				if !slices.Contains(tool.Public.Arguments, name) {
 					args[name] = canary
 				}
+				if tool.scopeOf(name) == op.LauncherRow {
+					args[name] = "links/" + canary
+				}
 			}
 			raw, err := json.Marshal(args)
 			if err != nil {
