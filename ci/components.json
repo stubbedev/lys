@@ -15,6 +15,7 @@
       ]
     },
     "packaging": {
+      "checks": ["x86_64"],
       "jobs": [
         {
           "name": "licences, literals, shell and Nix format",
