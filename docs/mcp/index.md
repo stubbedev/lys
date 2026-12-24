@@ -108,8 +108,17 @@ shell's dialog, `DialogQueue1.Decide`, offers all three, and without a chat
 Allow and Deny. It names the MCP client as the one that asks, by the
 `clientInfo.name` of its `initialize`. A shell that does not answer denies the
 call with an error, and the dialog of a call that was cancelled or waited two
-minutes goes away. The global deny lists in `Settings` remain a hard floor: neither Allow once nor Allow for this chat can grant a globally
-denied tool or group, and `GrantForChat`/`RecordDecision` refuse it with
+minutes goes away.
+
+For a tool that changes files, Allow for this chat holds for the folders the call
+changes files in, which the dialog names, and what is below them. A change elsewhere
+asks again, and a link counts as where it leads. A file in the home folder itself, in a
+hidden folder there, or in the config, data and runtime folders may be run later without
+a question (a start-up file, an autostart entry, a systemd unit): a change there asks
+each time, and the dialog does not offer to allow it for the chat.
+
+The global deny lists in `Settings` remain a hard floor: neither Allow once nor Allow for this chat can grant a globally
+denied tool or group, and `RecordDecision` refuses it with
 `ErrPolicyDenied`; a live reload that adds a deny also removes a previously
 chat-granted tool. Every decision is appended to the audit log and logged
 with the tool, chat, decision and outcome, and with what may be repeated of the

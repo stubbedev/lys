@@ -18,19 +18,13 @@ func TestPerChatAllowChatCannotOverrideGlobalDeny(t *testing.T) {
 	if chat.AllowedForChat("secrets.read") {
 		t.Fatal("a fresh chat already allows secrets.read")
 	}
-	if err := p.GrantForChat("secrets.read"); !errors.Is(err, ErrPolicyDenied) {
-		t.Fatalf("GrantForChat error = %v, want ErrPolicyDenied", err)
-	}
-	if chat.AllowedForChat("secrets.read") || p.ChatAllowed("secrets.read") {
-		t.Fatal("a globally denied tool was stored for the chat")
-	}
 
 	args := json.RawMessage(`{"item":"vault","value":"topsecret","body":"secret body"}`)
 	err := p.RecordDecision("secrets.read", dialogqueueipc.AllowChat, RedactArgs("secrets.read", args))
 	if !errors.Is(err, ErrPolicyDenied) {
 		t.Fatalf("RecordDecision = %v, want ErrPolicyDenied", err)
 	}
-	if p.ChatAllowed("secrets.read") {
+	if chat.AllowedForChat("secrets.read") || p.ChatAllowed("secrets.read") {
 		t.Fatal("AllowChat made a globally denied tool callable")
 	}
 	entries := audit.Entries()
@@ -63,10 +57,6 @@ func TestAllowOnceIsNotRememberedAndAllowChatPersistsOnlyAllowedTools(t *testing
 	}
 	if !p.ChatAllowed("mail.send") {
 		t.Fatal("Allow for this chat was not remembered")
-	}
-	chat.Forget("mail.send")
-	if p.ChatAllowed("mail.send") {
-		t.Fatal("Forget left mail.send allowed")
 	}
 
 	entries := audit.Entries()

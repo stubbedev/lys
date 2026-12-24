@@ -81,16 +81,16 @@ func (l *AuditLog) Entries() []AuditEntry {
 }
 
 // ChatPermissions holds the tools allowed for one chat by an "Always
-// for this chat" decision. The global settings deny list stays a hard
-// floor above it.
+// for this chat" decision, each with the folders it may change files in. The
+// global settings deny list stays a hard floor above it.
 type ChatPermissions struct {
 	mu      sync.Mutex
 	chatID  string
-	allowed map[string]bool
+	allowed map[string][]string
 }
 
 func NewChatPermissions(chatID string) *ChatPermissions {
-	return &ChatPermissions{chatID: chatID, allowed: map[string]bool{}}
+	return &ChatPermissions{chatID: chatID, allowed: map[string][]string{}}
 }
 
 func (c *ChatPermissions) ChatID() string {
@@ -100,30 +100,26 @@ func (c *ChatPermissions) ChatID() string {
 	return c.chatID
 }
 
-func (c *ChatPermissions) AllowedForChat(tool string) bool {
+// AllowedForChat reports whether tool was allowed, for a call that changes the
+// files at changes in the folders that it was allowed for.
+func (c *ChatPermissions) AllowedForChat(tool string, changes ...string) bool {
 	if c == nil {
 		return false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.allowed[tool]
+	folders, ok := c.allowed[tool]
+	return ok && !slices.ContainsFunc(changes, func(path string) bool {
+		return !slices.ContainsFunc(folders, func(folder string) bool { return within(filepath.Dir(path), folder) })
+	})
 }
 
-func (c *ChatPermissions) remember(tool string) {
+func (c *ChatPermissions) remember(tool string, folders ...string) {
 	if c == nil {
 		return
 	}
 	c.mu.Lock()
-	c.allowed[tool] = true
-	c.mu.Unlock()
-}
-
-func (c *ChatPermissions) Forget(tool string) {
-	if c == nil {
-		return
-	}
-	c.mu.Lock()
-	delete(c.allowed, tool)
+	c.allowed[tool] = append(c.allowed[tool], folders...)
 	c.mu.Unlock()
 }
 
@@ -169,20 +165,10 @@ type Policy struct {
 	Audit *AuditLog
 }
 
-// ChatAllowed reports whether tool was allowed for this chat and is not
-// denied by the global settings.
-func (p Policy) ChatAllowed(tool string) bool {
-	return p.Settings.ToolAllowed(tool) && p.Chat != nil && p.Chat.AllowedForChat(tool)
-}
-
-// GrantForChat remembers tool as allowed for this chat. A tool the
-// global settings deny is refused and never stored.
-func (p Policy) GrantForChat(tool string) error {
-	if !p.Settings.ToolAllowed(tool) {
-		return fmt.Errorf("%w: %s", ErrPolicyDenied, tool)
-	}
-	p.Chat.remember(tool)
-	return nil
+// ChatAllowed reports whether tool was allowed for this chat, where it changes
+// the files at changes, and is not denied by the global settings.
+func (p Policy) ChatAllowed(tool string, changes ...string) bool {
+	return p.Settings.ToolAllowed(tool) && p.Chat.AllowedForChat(tool, changes...)
 }
 
 // AuditDecision records one decision.
@@ -200,9 +186,9 @@ func (p Policy) AuditDecision(tool string, decision dialogqueueipc.Decision, out
 }
 
 // RecordDecision applies a confirmation decision and audits it. AllowChat
-// persists the grant for this chat; the global deny list is a hard floor
-// that neither AllowOnce nor AllowChat can override.
-func (p Policy) RecordDecision(tool string, decision dialogqueueipc.Decision, args Masked) error {
+// persists the grant for this chat, to change files in folders alone; the global
+// deny list is a hard floor that neither AllowOnce nor AllowChat can override.
+func (p Policy) RecordDecision(tool string, decision dialogqueueipc.Decision, args Masked, folders ...string) error {
 	if !decision.Known() {
 		p.AuditDecision(tool, dialogqueueipc.Deny, OutcomeDenied, args)
 		return fmt.Errorf("%w: unknown decision %q", ErrPolicyDenied, decision)
@@ -216,7 +202,7 @@ func (p Policy) RecordDecision(tool string, decision dialogqueueipc.Decision, ar
 		outcome = OutcomeDenied
 	}
 	if decision == dialogqueueipc.AllowChat {
-		p.Chat.remember(tool)
+		p.Chat.remember(tool, folders...)
 	}
 	p.AuditDecision(tool, decision, outcome, args)
 	return nil

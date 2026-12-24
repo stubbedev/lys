@@ -65,10 +65,9 @@ type call struct {
 	// details is the whole call without its secrets, for one that asks each
 	// time.
 	details string
-	// eachTime reports that the user is asked about each such call, whatever
-	// they allow for a chat; nil for never. A call of which it cannot be told
-	// is not made.
-	eachTime func(context.Context) (bool, error)
+	// extent tells how far a permission for the call goes; nil for as far as the
+	// tool. A call of which it cannot be told is not made.
+	extent func(context.Context) (extent, error)
 	// route is the call of another tool that it amounts to, nil for none. The
 	// registry admits it under that tool's rules after this tool's own, whose
 	// effect then is the other's.

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -89,14 +88,14 @@ func operationTool(operation op.Operation, getenv func(string) string) Tool {
 		}
 		question := op.Clean(c.Question())
 		details := t.Name + " " + string(unhidden.hide(args))
-		eachTime := func(ctx context.Context) (bool, error) {
+		reach := func(ctx context.Context) (extent, error) {
 			if outlastsChat(t.Name, args) {
-				return true, nil
+				return extent{eachTime: true}, nil
 			}
 			files, err := c.Files(c.within(ctx, PolicyOf(ctx)))
-			return touches(slices.Concat(files.Reads, files.Changes), ownFiles(getenv)), err
+			return extentOf(files, getenv), err
 		}
-		return call{question: question, action: cmp.Or(question, details), details: details, eachTime: eachTime, route: route, run: c.run}, nil
+		return call{question: question, action: cmp.Or(question, details), details: details, extent: reach, route: route, run: c.run}, nil
 	}
 	return t
 }

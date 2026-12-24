@@ -166,24 +166,33 @@ func (r *Registry) admit(ctx context.Context, tool string, args json.RawMessage)
 	if err := checkScopes(policy, t, args); err != nil {
 		return refuse(OutcomeDenied, t.Public.reason(err), err)
 	}
-	var eachTime bool
-	if c.eachTime != nil {
-		if eachTime, err = c.eachTime(ctx); err != nil {
+	var reach extent
+	if c.extent != nil {
+		if reach, err = c.extent(ctx); err != nil {
 			r.logCall(t, args, OutcomeError, t.Public.reason(err))
 			return Tool{}, call{}, OutcomeError, err
 		}
 	}
-	if eachTime && c.details != c.action {
-		c.action += "\n\n" + c.details
-	}
-	byItself := eachTime || (c.route == nil && (unheeded != "" || asks(t.Effect)))
+	byItself := reach.eachTime || (c.route == nil && (unheeded != "" || asks(t.Effect)))
 	if !byItself && c.question == "" && !settings.NeedsConfirm(tool) {
 		policy.AuditDecision(tool, dialogqueueipc.AllowOnce, OutcomeOK, repeated)
 		return t, c, OutcomeOK, nil
 	}
-	if !eachTime && policy.ChatAllowed(tool) {
+	if !reach.eachTime && policy.ChatAllowed(tool, reach.changes...) {
 		policy.AuditDecision(tool, dialogqueueipc.AllowChat, OutcomeOK, repeated)
 		return t, c, OutcomeOK, nil
+	}
+	asked, folders := ctx, reach.folders()
+	switch {
+	case reach.eachTime:
+		if c.details != c.action {
+			c.action += "\n\n" + c.details
+		}
+		once := policy
+		once.Chat = nil
+		asked = WithPolicy(ctx, once)
+	case policy.Chat != nil && len(folders) > 0:
+		c.action += "\n\nAllowed for this chat, " + tool + " may change what is in " + strings.Join(folders, " and in ") + ", and nothing elsewhere."
 	}
 	if confirmer == nil {
 		err := errors.New("confirmation unavailable: no shell dialog")
@@ -192,7 +201,7 @@ func (r *Registry) admit(ctx context.Context, tool string, args json.RawMessage)
 	if unheeded != "" {
 		c.action += "\n\n" + unheeded
 	}
-	confirmCtx, cancel := context.WithTimeout(ctx, r.opts.ConfirmTimeout)
+	confirmCtx, cancel := context.WithTimeout(asked, r.opts.ConfirmTimeout)
 	defer cancel()
 	decision, err := confirmer.Confirm(confirmCtx, tool, c.action)
 	if err != nil {
@@ -203,7 +212,10 @@ func (r *Registry) admit(ctx context.Context, tool string, args json.RawMessage)
 		err = fmt.Errorf("confirmation %s: %w", what, err)
 		return refuse(outcome, err.Error(), err)
 	}
-	if err := policy.RecordDecision(tool, decision, repeated); err != nil {
+	if reach.eachTime && decision == dialogqueueipc.AllowChat {
+		decision = dialogqueueipc.AllowOnce
+	}
+	if err := policy.RecordDecision(tool, decision, repeated, folders...); err != nil {
 		r.logCall(t, args, OutcomeDenied, err.Error())
 		return Tool{}, call{}, OutcomeDenied, err
 	}

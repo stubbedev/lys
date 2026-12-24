@@ -1,9 +1,11 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/file"
 	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/lib/urischeme"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
@@ -37,7 +40,7 @@ func newPerson(t *testing.T) person {
 		p.own(shellDir, configfile.Main): p.stored,
 		p.at("linked"):                   p.own(shellDir, ""),
 		p.at("alias.yaml"):               p.own(shellDir, configfile.Main),
-		p.at("nowhere.yaml"):             p.own(shellDir, configfile.Runtime),
+		p.at("from/nowhere.yaml"):        p.own(shellDir, configfile.Runtime),
 	} {
 		if err := os.Symlink(to, at); err != nil {
 			t.Fatal(err)
@@ -102,15 +105,14 @@ func TestTouchingAnOwnFileAsksEachTime(t *testing.T) {
 
 		{"reading another file", "file_read", read(p.at("notes.txt")), false},
 		{"reading a file beside", "file_read", read(p.own(shellDir, "icons/a.svg")), false},
-		{"a link that is replaced", "file_write", write(p.at("nowhere.yaml")), false},
-		{"a file beside", "file_write", write(p.own(shellDir, "notes.yaml")), false},
-		{"a file that starts the same", "file_write", write(p.own(ownDir+"-notes", "x")), false},
-		{"another copy", "file_copy", put(p.at("notes.txt"), p.own(shellDir, "")), false},
-		{"another move", "file_move", put(p.at("notes.txt"), p.at("from")), false},
+		{"a link that is replaced", "file_write", write(p.at("from/nowhere.yaml")), false},
+		{"a file that starts the same", "file_write", write(p.at("from/" + ownDir)), false},
+		{"another copy", "file_copy", put(p.at("notes.txt"), p.at("from")), false},
+		{"another move", "file_move", put(p.at("from/"+shellDir), p.at("store")), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chat, confirmer := NewChatPermissions("chat"), &fakeConfirmer{}
-			chat.remember(tc.tool)
+			chat.remember(tc.tool, "/")
 			log, audit := &logged{}, NewAuditLog()
 			reg := NewRegistry(NounGroups([]op.Noun{file.Noun(dial.New())}, os.Getenv), confirming(), confirmer, log)
 			args := jsonArgs(t, tc.args)
@@ -158,14 +160,14 @@ func TestAnOwnFileComesBackFromTheTrashOnlyWhenTheUserSaysSo(t *testing.T) {
 		_, _, err := reg.Call(WithPolicy(t.Context(), Policy{Chat: chat}), tool, jsonArgs(t, args))
 		return err
 	}
-	path, notes := p.own(shellDir, configfile.Runtime), p.at("notes.txt")
+	path, notes := p.own(shellDir, configfile.Runtime), p.at("from/"+shellDir+"/x")
 	if err := os.WriteFile(path, []byte("denies nothing"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := call("file_trash", map[string]any{"path": []string{path, notes}}); err != nil {
 		t.Fatal(err)
 	}
-	chat.remember("file_restore")
+	chat.remember("file_restore", "/")
 	confirmer.decision, confirmer.calls = dialogqueueipc.Deny, 0
 	for _, name := range []string{path, configfile.Runtime} {
 		if err := call("file_restore", map[string]any{"file": []string{notes, name}}); err == nil {
@@ -180,5 +182,123 @@ func TestAnOwnFileComesBackFromTheTrashOnlyWhenTheUserSaysSo(t *testing.T) {
 	}
 	if err := call("file_restore", map[string]any{"file": []string{notes}}); err != nil || confirmer.calls != 2 {
 		t.Errorf("another file: %v, asked %d times", err, confirmer.calls)
+	}
+}
+
+// TestAPermissionForAChatIsForTheFoldersItWasGivenFor allows one call for a
+// chat and wants the next one asked about where it goes elsewhere.
+func TestAPermissionForAChatIsForTheFoldersItWasGivenFor(t *testing.T) {
+	p := newPerson(t)
+	for _, dir := range []string{"work/deep", "work2", "other"} {
+		if err := os.MkdirAll(p.at(dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for at, to := range map[string]string{"work/out": p.at("other"), "work/rc": p.at(".profile"), "way": p.at("work")} {
+		if err := os.Symlink(to, p.at(at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(p.at(".profile"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	write := func(path string) map[string]any { return map[string]any{"path": path, "text": "a"} }
+	put := func(source, to string) map[string]any { return map[string]any{"file": []string{source}, "to": to} }
+	for _, tc := range []struct {
+		name, tool   string
+		first, again map[string]any
+		asks         bool
+	}{
+		{"the same file", "file_write", write(p.at("work/a")), write(p.at("work/a")), false},
+		{"one beside", "file_write", write(p.at("work/a")), write(p.at("work/b")), false},
+		{"one below", "file_write", write(p.at("work/a")), write(p.at("work/deep/er/b")), false},
+		{"the folder by a link", "file_write", write(p.at("work/a")), write(p.at("way/b")), false},
+		{"one above", "file_write", write(p.at("work/deep/a")), write(p.at("work/b")), true},
+		{"a folder that starts the same", "file_write", write(p.at("work/a")), write(p.at("work2/b")), true},
+		{"a way out", "file_write", write(p.at("work/a")), write(p.at("work/../other/b")), true},
+		{"a linked folder elsewhere", "file_write", write(p.at("work/a")), write(p.at("work/out/b")), true},
+		{"a linked file elsewhere", "file_write", write(p.at("work/a")), write(p.at("work/rc")), true},
+		{"a copy", "file_copy", put(p.at("notes.txt"), p.at("work")), put(p.at("store/lys.yaml"), p.at("work/deep")), true},
+		{"a copy to the same folder", "file_copy", put(p.at("notes.txt"), p.at("work")), put(p.at("from/x"), p.at("work/deep")), false},
+		{"a move from elsewhere", "file_move", put(p.at("work/a"), p.at("work/deep")), put(p.at("other/a"), p.at("work/deep")), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, path := range []string{"work/a", "other/a", "from/x"} {
+				if err := os.WriteFile(p.at(path), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			chat, confirmer := NewChatPermissions("chat"), &fakeConfirmer{decision: dialogqueueipc.AllowChat}
+			reg := NewRegistry(NounGroups([]op.Noun{file.Noun(dial.New())}, os.Getenv), confirming(), confirmer, nil)
+			call := func(args map[string]any) (Outcome, error) {
+				_, outcome, err := reg.Call(WithPolicy(t.Context(), Policy{Chat: chat}), tc.tool, jsonArgs(t, args))
+				return outcome, err
+			}
+			if _, err := call(tc.first); err != nil || confirmer.calls != 1 {
+				t.Fatalf("asked %d times: %v", confirmer.calls, err)
+			}
+			if !strings.Contains(confirmer.act, tc.tool+" may change what is in "+p.home) {
+				t.Errorf("the dialog does not tell what is allowed for the chat: %s", confirmer.act)
+			}
+			confirmer.decision = dialogqueueipc.Deny
+			outcome, err := call(tc.again)
+			if asked := confirmer.calls == 2; asked != tc.asks || (outcome == OutcomeDenied) != tc.asks || (err != nil) != tc.asks {
+				t.Errorf("asked %d times: %s, %v", confirmer.calls, outcome, err)
+			}
+		})
+	}
+}
+
+// chatConfirmer allows for the chat that a question names, or once.
+type chatConfirmer struct{ chats []string }
+
+func (c *chatConfirmer) Confirm(ctx context.Context, _, _ string) (dialogqueueipc.Decision, error) {
+	c.chats = append(c.chats, PolicyOf(ctx).Chat.ChatID())
+	return dialogqueueipc.AllowChat, nil
+}
+
+// TestWhatRunsLaterIsNeverAllowedForAChat allows each call for the chat and
+// wants no question about it to offer that, and the next one asked as well.
+func TestWhatRunsLaterIsNeverAllowedForAChat(t *testing.T) {
+	p := newPerson(t)
+	runtime, ok := xdg.OS.RuntimeHome()
+	data, found := xdg.OS.DataHome()
+	if !ok || !found {
+		t.Fatal("the test has no base directories")
+	}
+	for path, never := range map[string]bool{
+		p.at(".bashrc"):                             true,
+		p.at("notes.md"):                            true,
+		p.at(".ssh/config"):                         true,
+		p.at("from/../.ssh/rc"):                     true,
+		p.own("autostart", "a.desktop"):             true,
+		p.own("systemd/user", "a.service"):          true,
+		p.at(".local/share/applications/a.desktop"): true,
+		filepath.Join(runtime, "systemd/user/a"):    true,
+		filepath.Join(data, "systemd/user/a"):       true,
+		p.at("from/a"):                              false,
+		p.at("from/.hidden/a"):                      false,
+	} {
+		chat, confirmer := NewChatPermissions("chat"), &chatConfirmer{}
+		reg := NewRegistry(NounGroups([]op.Noun{file.Noun(dial.New())}, os.Getenv), confirming(), confirmer, nil)
+		for range 2 {
+			if _, _, err := reg.Call(WithPolicy(t.Context(), Policy{Chat: chat}), "file_write", jsonArgs(t, map[string]any{"path": path, "text": "a"})); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := []string{"chat"}
+		if never {
+			want = []string{"", ""}
+		}
+		if !slices.Equal(confirmer.chats, want) {
+			t.Errorf("%s was asked about in %q, want %q", path, confirmer.chats, want)
+		}
+	}
+}
+
+func TestWithoutAHomeEveryChangeAsksEachTime(t *testing.T) {
+	nowhere := func(string) string { return "" }
+	if !extentOf(op.Files{Changes: []string{"/srv/a"}}, nowhere).eachTime || extentOf(op.Files{Reads: []string{"/srv/a"}}, nowhere).eachTime {
+		t.Error("a change asks each time exactly when the home folder is not known")
 	}
 }
