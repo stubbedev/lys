@@ -201,7 +201,7 @@ func TestADraftIsSavedResumedReplacedAndSent(t *testing.T) {
 		t.Fatalf("the sent draft is still a draft: %v", got)
 	}
 	sent := c.smtp.Delivered()
-	if len(sent) != 1 || !bytes.Contains(sent[0].Data, []byte("filename=notes.txt")) || !bytes.Contains(sent[0].Data, []byte("multipart/alternative")) || !slices.Contains(sent[0].To, "alan@example.net") {
+	if len(sent) != 1 || !bytes.Contains(sent[0].Data, []byte("filename=notes.txt")) || !bytes.Contains(sent[0].Data, []byte(mediatype.Alternative)) || !slices.Contains(sent[0].To, "alan@example.net") {
 		t.Fatalf("delivered %+v", sent)
 	}
 }

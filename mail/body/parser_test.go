@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/buildtest"
 	"github.com/stubbedev/lys/lib/posixsh"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/mail/body/bodytest"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
@@ -96,7 +97,7 @@ func TestAFailedRequestRestartsTheWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := p.warm(t)
-	if _, err := p.Display(ctx, []byte(damaged), nil); !errors.Is(err, ErrDamaged) {
+	if _, err := p.Body(ctx, bodytest.Damaged()); !errors.Is(err, ErrDamaged) {
 		t.Fatalf("a damaged message: %v", err)
 	}
 	if got := p.warm(t); got != 0 {
@@ -159,7 +160,7 @@ func TestTheHelperAnswersABatchOfExcerpts(t *testing.T) {
 
 func TestTheHelpersFailuresAreTold(t *testing.T) {
 	p := parser(t, DefaultMemory)
-	_, err := p.Display(context.Background(), []byte(damaged), nil)
+	_, err := p.Body(context.Background(), bodytest.Damaged())
 	if !errors.Is(err, ErrDamaged) {
 		t.Errorf("a damaged message: %v", err)
 	}

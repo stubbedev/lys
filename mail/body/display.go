@@ -158,18 +158,22 @@ func Show(raw []byte, resources []Resource) (Display, error) {
 	}
 	d.field("MIME-Version", "1.0")
 	text := mime.FormatMediaType(mediatype.Text, map[string]string{"charset": "utf-8"})
-	if w.html == nil {
+	if !slices.ContainsFunc(w.content.rich, func(b block) bool { return b.isHTML() || b.isPicture() }) {
 		d.field("Content-Type", text)
 		d.field("Content-Transfer-Encoding", "base64")
 		d.buf.WriteString("\r\n")
-		d.base64(w.text)
+		d.base64([]byte(textOf(w.content.rich, MaxText)))
 		return finish(d, w, nil, nil)
 	}
 	allowed := make(map[string]string, len(resources))
 	for i, r := range resources {
 		allowed[strings.TrimSpace(r.URL)] = remoteID(i)
 	}
-	s, err := sanitize(w.html, allowed)
+	page, err := w.page()
+	if err != nil {
+		return Display{}, err
+	}
+	s, err := sanitize(page, allowed)
 	if err != nil {
 		return Display{}, fmt.Errorf("%w: its HTML: %w", ErrDamaged, err)
 	}

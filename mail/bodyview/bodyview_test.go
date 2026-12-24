@@ -52,7 +52,7 @@ func TestAPlainMessagesControlCharactersAreLeftOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page := string(src.HTML); !strings.Contains(page, ">a\tb\r\nc\nd[1me</pre>") {
+	if page := string(src.HTML); !strings.Contains(page, ">a\tb\nc\nd[1me</pre>") {
 		t.Errorf("the page is %q, want the text with its tab and breaks and no other control character", page)
 	}
 }

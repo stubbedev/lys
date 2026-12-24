@@ -516,7 +516,7 @@ func TestTheThumbnailerRunsTheHelperForAMessage(t *testing.T) {
 // largest message mail reads is ErrTooLarge, each writing nothing.
 func TestAMessageThatDoesNotReadOrIsTooLargeFails(t *testing.T) {
 	head := "Message-ID: <1@example.com>\r\nFrom: a@example.com\r\nSubject: Broken\r\n"
-	damaged := writeMessage(t, "damaged.eml", []byte(head+"Content-Type: multipart/mixed\r\n\r\nno boundary\r\n"))
+	damaged := writeMessage(t, "damaged.eml", append([]byte(head), bodytest.Damaged()...))
 	requireHelperFails(t, request(t, damaged, 128, thumbnail.DocumentMemory), dochelper.ErrDamaged)
 	large := head + "Content-Type: text/plain\r\n\r\n" + strings.Repeat("x", body.MaxMessage)
 	requireHelperFails(t, request(t, writeMessage(t, "large.eml", []byte(large)), 128, thumbnail.DocumentMemory), dochelper.ErrTooLarge)

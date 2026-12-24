@@ -5,13 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/textproto"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
-	"golang.org/x/net/html"
-	"golang.org/x/net/html/atom"
 	"golang.org/x/text/encoding/htmlindex"
 
 	"github.com/stubbedev/lys/lib/mailheader"
@@ -60,7 +59,9 @@ type inline struct {
 }
 
 type walker struct {
-	text, html  []byte
+	content     content
+	file        content
+	room        int
 	attachments []Attachment
 	inline      []inline
 	parts       int
@@ -133,41 +134,83 @@ func isAttachment(h textproto.MIMEHeader) bool {
 	return parseStructured(h.Get("Content-Disposition")).value == "attachment"
 }
 
-func (w *walker) walk(h textproto.MIMEHeader, body []byte, part string, depth int) error {
-	w.parts++
-	if w.parts > maxParts {
-		return fmt.Errorf("%w: more than %d parts", ErrTooLarge, maxParts)
-	}
-	if depth > maxDepth {
-		return fmt.Errorf("%w: parts nested deeper than %d", ErrTooLarge, maxDepth)
-	}
-	declared := typeOf(h)
-	if strings.HasPrefix(declared.value, "multipart/") {
-		return w.multipart(declared.params["boundary"], body, part, depth)
-	}
-	return w.leaf(h, declared, body, part)
+func isInline(h textproto.MIMEHeader) bool {
+	return parseStructured(h.Get("Content-Disposition")).value == "inline"
 }
 
-// leaf takes in a part that holds no others.
-func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, part string) error {
-	media, params := declared.value, declared.params
+// place is where a part stands among those of the multipart it is in.
+type place uint8
+
+const (
+	// shownInOrder is a part shown after the ones before it.
+	shownInOrder place = iota
+	// oneVersion is a version of one text, or the root of a related whole.
+	oneVersion
+	// beside is a part of a related whole that its root may name.
+	beside
+)
+
+func (w *walker) walk(h textproto.MIMEHeader, body []byte, part string, depth int, at place) (content, error) {
+	w.parts++
+	if w.parts > maxParts {
+		return content{}, fmt.Errorf("%w: more than %d parts", ErrTooLarge, maxParts)
+	}
+	if depth > maxDepth {
+		return content{}, fmt.Errorf("%w: parts nested deeper than %d", ErrTooLarge, maxDepth)
+	}
+	declared := typeOf(h)
+	if strings.HasPrefix(declared.value, multipartPrefix) {
+		return w.multipart(declared, body, part, depth, at)
+	}
+	return w.leaf(h, declared, body, part, at), nil
+}
+
+// leaf takes in a part that holds no others. One that is not shown in its
+// place is listed as an attachment, and so is every file: text with a name,
+// unless it is a version of the message, and a picture, drawn or not.
+func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, part string, at place) content {
+	media := declared.value
 	decoded := transferDecoded(h.Get("Content-Transfer-Encoding"), body)
 	if w.want != nil && part == *w.want {
 		w.found, w.located = decoded, true
 	}
-	cid := contentID(h.Get("Content-ID"))
-	if cid != "" && !isAttachment(h) && !strings.HasPrefix(media, "text/") {
+	name, cid, attached := fileName(h, declared.params), contentID(h.Get("Content-ID")), isAttachment(h)
+	limit := textLimit(media)
+	if limit > 0 && !attached && at != beside && w.room > 0 {
+		b := block{media: media, data: clip(utf8Text(declared.params["charset"], decoded), min(limit, w.room))}
+		if name == "" || at == oneVersion {
+			w.room -= len(b.data)
+			return both(b)
+		}
+		if w.file.rich == nil {
+			w.file = both(b)
+		}
+	}
+	if len(w.attachments) < maxAttachment {
+		w.attachments = append(w.attachments, Attachment{Part: part, Type: media, Name: name, Size: int64(len(decoded)), ContentID: cid})
+	}
+	if limit > 0 || attached {
+		return content{}
+	}
+	if cid != "" {
 		w.inline = append(w.inline, inline{part: part, cid: cid, media: media, data: decoded})
 	}
-	switch {
-	case !isAttachment(h) && media == mediatype.Text && w.text == nil:
-		w.text = clip(utf8Text(params["charset"], decoded), MaxText)
-	case !isAttachment(h) && media == mediatype.HTML && w.html == nil:
-		w.html = clip(utf8Text(params["charset"], decoded), MaxHTML)
-	case len(w.attachments) < maxAttachment:
-		w.attachments = append(w.attachments, Attachment{Part: part, Type: media, Name: fileName(h, params), Size: int64(len(decoded)), ContentID: cid})
+	if IsPicture(media) && at != beside && (name == "" || isInline(h)) {
+		return content{rich: []block{{media: media, data: decoded, part: part, cid: cid}}}
 	}
-	return nil
+	return content{}
+}
+
+// textLimit is the most bytes of a text of type media that are shown, 0 for
+// a type that is no text of a message.
+func textLimit(media string) int {
+	switch media {
+	case mediatype.Text:
+		return MaxText
+	case mediatype.HTML:
+		return MaxHTML
+	}
+	return 0
 }
 
 func child(part string, i int) string {
@@ -177,42 +220,102 @@ func child(part string, i int) string {
 	return fmt.Sprintf("%s.%d", part, i)
 }
 
-// multipart takes in the parts of body between the lines of boundary. Where
-// no line of it is there, the first line that looks like a delimiter and
-// comes again stands in for it, and a body with none is shown as it is.
-func (w *walker) multipart(boundary string, body []byte, part string, depth int) error {
-	if boundary != "" {
-		if n, err := w.split(boundary, body, part, depth); n > 0 || err != nil || w.truncated {
-			return err
+const multipartPrefix = "multipart/"
+
+// multipart takes in the parts of body between the lines of its boundary.
+// Where no line of it is there, the first line that looks like a delimiter
+// and comes again stands in for it, and a body with none is shown as it is.
+func (w *walker) multipart(declared structured, body []byte, part string, depth int, at place) (content, error) {
+	boundary := declared.params["boundary"]
+	if boundary == "" || !hasParts(body, boundary) {
+		var ok bool
+		if boundary, ok = recurringDelimiter(body); !ok {
+			return w.leaf(nil, structured{value: mediatype.Text}, body, part, at), nil
 		}
 	}
-	if found, ok := recurringDelimiter(body); ok && found != boundary {
-		_, err := w.split(found, body, part, depth)
-		return err
+	places := func(int) place { return at }
+	switch declared.value {
+	case mediatype.Alternative:
+		places = func(int) place { return oneVersion }
+	case mediatype.Related:
+		root := rootOf(body, boundary, contentID(declared.params["start"]))
+		places = func(i int) place {
+			if i == root {
+				return oneVersion
+			}
+			return beside
+		}
+	default:
+		if at == oneVersion {
+			places = func(int) place { return shownInOrder }
+		}
 	}
-	return w.leaf(nil, structured{value: mediatype.Text}, body, part)
+	parts, err := w.split(boundary, body, part, depth, places)
+	if err != nil {
+		return content{}, err
+	}
+	if declared.value == mediatype.Alternative {
+		return version(parts), nil
+	}
+	var out content
+	for _, p := range parts {
+		out = out.then(p)
+	}
+	return out, nil
 }
 
-// split takes in the parts of body and reports how many there are.
-func (w *walker) split(boundary string, body []byte, part string, depth int) (n int, err error) {
+func hasParts(body []byte, boundary string) bool {
+	for _, err := range mailpart.Split(body, boundary) {
+		return err == nil || errors.Is(err, mailpart.ErrCut)
+	}
+	return false
+}
+
+// rootOf is the number of the part of a multipart/related that the others
+// belong to (RFC 2387): the one start names, or the first that is text or a
+// multipart, or the first.
+func rootOf(body []byte, boundary, start string) int {
+	i, text := 0, 0
+	for p, err := range mailpart.Split(body, boundary) {
+		if errors.Is(err, mailheader.ErrTooLarge) {
+			break
+		}
+		i++
+		if start != "" && contentID(p.Header.Fields.Get("Content-ID")) == start {
+			return i
+		}
+		media := typeOf(p.Header.Fields).value
+		if text == 0 && (textLimit(media) > 0 || strings.HasPrefix(media, multipartPrefix)) {
+			text = i
+		}
+	}
+	return max(text, 1)
+}
+
+// split takes in the parts of body, each in its place, and is what each
+// shows.
+func (w *walker) split(boundary string, body []byte, part string, depth int, places func(i int) place) ([]content, error) {
+	var out []content
 	for p, cut := range mailpart.Split(body, boundary) {
 		if errors.Is(cut, mailheader.ErrTooLarge) {
 			w.truncated = true
-			return n, nil
+			return out, nil
 		}
-		n++
 		w.skipped = append(w.skipped, p.Header.Skipped...)
-		if err := w.walk(p.Header.Fields, p.Body, child(part, n), depth+1); err != nil {
-			return n, err
+		i := len(out) + 1
+		c, err := w.walk(p.Header.Fields, p.Body, child(part, i), depth+1, places(i))
+		if err != nil {
+			return nil, err
 		}
+		out = append(out, c)
 		if cut != nil {
 			w.truncated = true
 		}
 		if w.truncated {
-			return n, nil
+			return out, nil
 		}
 	}
-	return n, nil
+	return out, nil
 }
 
 // recurringDelimiter is the boundary of the first line of body to come a
@@ -242,11 +345,38 @@ func walk(raw []byte, want *string) (*walker, textproto.MIMEHeader, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", ErrTooLarge, err)
 	}
-	w := &walker{want: want, skipped: h.Skipped}
-	if err := w.walk(h.Fields, rest, "", 0); err != nil {
+	w := &walker{want: want, skipped: h.Skipped, room: MaxText + MaxHTML}
+	c, err := w.walk(h.Fields, rest, "", 0, shownInOrder)
+	if err != nil {
 		return nil, nil, err
 	}
+	if !slices.ContainsFunc(c.rich, block.visible) && w.file.rich != nil {
+		c = w.file
+	}
+	w.content = content{rich: shownBlocks(c.rich), plain: shownBlocks(c.plain)}
 	return w, h.Fields, nil
+}
+
+// page is what the message shows as one page of HTML, each picture in it
+// under a Content-ID.
+func (w *walker) page() ([]byte, error) {
+	blocks := withoutNamed(w.content.rich)
+	for i, b := range blocks {
+		if !b.isPicture() || ValidContentID(b.cid) {
+			continue
+		}
+		cid := "part-" + b.part + "@lys.invalid"
+		blocks[i].cid = cid
+		w.inline = append(w.inline, inline{part: b.part, cid: cid, media: b.media, data: b.data})
+		if at := slices.IndexFunc(w.attachments, func(a Attachment) bool { return a.Part == b.part }); at >= 0 {
+			w.attachments[at].ContentID = cid
+		}
+	}
+	doc, err := document(blocks)
+	if err != nil {
+		return nil, fmt.Errorf("%w: its HTML: %w", ErrDamaged, err)
+	}
+	return clip(doc, MaxHTML), nil
 }
 
 func Parse(raw []byte) (Body, error) {
@@ -254,46 +384,19 @@ func Parse(raw []byte) (Body, error) {
 	if err != nil {
 		return Body{}, err
 	}
-	b := Body{Text: string(w.text), HTML: string(w.html), Attachments: w.attachments}
+	b := Body{Text: textOf(w.content.plain, MaxText)}
+	if slices.ContainsFunc(w.content.rich, block.isHTML) {
+		page, err := w.page()
+		if err != nil {
+			return Body{}, err
+		}
+		b.HTML = string(page)
+	}
+	b.Attachments = w.attachments
 	if b.Attachments == nil {
 		b.Attachments = []Attachment{}
 	}
-	if b.Text == "" && b.HTML != "" {
-		b.Text = htmlText([]byte(b.HTML), MaxText)
-	}
 	return b, nil
-}
-
-func htmlText(doc []byte, limit int) string {
-	z := html.NewTokenizer(bytes.NewReader(doc))
-	var b strings.Builder
-	skip := 0
-	for b.Len() < limit {
-		switch z.Next() {
-		case html.ErrorToken:
-			return b.String()
-		case html.StartTagToken:
-			name, _ := z.TagName()
-			switch atom.Lookup(name) {
-			case atom.Script, atom.Style, atom.Head, atom.Title:
-				skip++
-			case atom.Br, atom.P, atom.Div, atom.Tr, atom.Li:
-				b.WriteByte('\n')
-			}
-		case html.EndTagToken:
-			name, _ := z.TagName()
-			switch atom.Lookup(name) {
-			case atom.Script, atom.Style, atom.Head, atom.Title:
-				skip = max(0, skip-1)
-			}
-		case html.TextToken:
-			if skip == 0 {
-				b.Write(z.Text())
-				b.WriteByte(' ')
-			}
-		}
-	}
-	return string(clip([]byte(b.String()), limit))
 }
 
 var ErrNoPart = errors.New("the message has no such part")
@@ -333,9 +436,5 @@ func Excerpt(raw []byte) string {
 	if err != nil {
 		return ""
 	}
-	text := string(w.text)
-	if text == "" && w.html != nil {
-		text = htmlText(w.html, MaxExcerpt*4)
-	}
-	return envelope.Text(text, MaxExcerpt)
+	return envelope.Text(textOf(w.content.plain, MaxExcerpt*4), MaxExcerpt)
 }

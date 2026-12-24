@@ -378,7 +378,7 @@ func (w *writer) body(m Message) error {
 		return w.text(mediatype.Text, m.Text)
 	}
 	b := boundary(m.MessageID + "/alternative")
-	w.field("Content-Type", mime.FormatMediaType("multipart/alternative", map[string]string{"boundary": b}))
+	w.field("Content-Type", mime.FormatMediaType(mediatype.Alternative, map[string]string{"boundary": b}))
 	w.put("\r\n--" + b + "\r\n")
 	if err := w.text(mediatype.Text, m.Text); err != nil {
 		return err

@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/body/bodytest"
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/imapsync"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -351,7 +352,7 @@ func TestEnvelopeAndBodyByID(t *testing.T) {
 	if b.Text != "plain text" || b.HTML != "<p>html</p>" || len(b.Attachments) != 0 {
 		t.Fatalf("body %+v", b)
 	}
-	f.engine.set([]byte("Content-Type: multipart/mixed\r\n\r\nno boundary"), nil)
+	f.engine.set(bodytest.Damaged(), nil)
 	err := f.call(&b, "Body", int64(f.ids[0]))
 	if errorName(err) != dbusx.NameFailed {
 		t.Fatalf("a damaged body: %v", err)

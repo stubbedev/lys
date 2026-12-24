@@ -99,3 +99,11 @@ func wrapped(s string) string {
 	}
 	return strings.Join(append(lines, s), "\r\n")
 }
+
+// Damaged is a message of two HTML parts that each nest deeper than an HTML
+// parser follows, so neither its text nor its page can be made.
+func Damaged() []byte {
+	const part = "--b\r\nContent-Type: text/html\r\n\r\n"
+	deep := strings.Repeat("<div>", 600) + "\r\n"
+	return []byte("Content-Type: multipart/mixed; boundary=b\r\n\r\n" + part + "x" + deep + part + "y" + deep + "--b--\r\n")
+}

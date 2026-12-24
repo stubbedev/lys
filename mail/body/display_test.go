@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/mailheader"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/urischeme"
+	"github.com/stubbedev/lys/mail/body/bodytest"
 )
 
 const hostile = "From: Grace <grace@navy.example>\r\n" +
@@ -40,9 +41,6 @@ const hostile = "From: Grace <grace@navy.example>\r\n" +
 	"Content-Transfer-Encoding: base64\r\n\r\n" +
 	"iVBORw0KGgo=\r\n" +
 	"--r--\r\n"
-
-// damaged is a message whose HTML nests deeper than an HTML parser follows.
-var damaged = "Content-Type: text/html\r\n\r\n" + strings.Repeat("<div>", 600)
 
 type shown struct {
 	header mail.Header
@@ -217,7 +215,7 @@ func TestShowAPlainMessageAsItsText(t *testing.T) {
 	if got := s.header.Get("Subject"); got != "one two" {
 		t.Fatalf("a folded subject reads %q", got)
 	}
-	if _, err := Show([]byte(damaged), nil); !errors.Is(err, ErrDamaged) {
+	if _, err := Show(bodytest.Damaged(), nil); !errors.Is(err, ErrDamaged) {
 		t.Fatalf("a damaged message: %v", err)
 	}
 }

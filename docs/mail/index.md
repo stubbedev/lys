@@ -57,8 +57,9 @@ message with them; that holds for the message until the client closes. lys-mail
 fetches only pictures (PNG, JPEG, GIF or WebP, told by their content), at most
 64 of at most 2 MiB each and 16 MiB in all, over HTTP or HTTPS, from addresses
 on the public internet, never the local network or the machine itself, and
-sends no cookies. The pictures a message carries itself, by `cid:`, show
-without asking. A picture appears in its place shortly after the text around
+sends no cookies. The pictures a message carries itself show without asking:
+those its HTML names by `cid:`, and those its sender set between two texts.
+Every other part is listed under the message as a file. A picture appears in its place shortly after the text around
 it. One that does not decode shows as its alternative text, as do those past
 the 200 megapixels the pictures of one message may have together.
 

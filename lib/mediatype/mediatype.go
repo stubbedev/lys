@@ -103,8 +103,8 @@ const (
 // The types of what programs send each other. Bytes is contents of which
 // nothing more is known, Form the fields of a web form, IPP a request of the
 // Internet Printing Protocol or its answer, Mail an Internet message as an
-// .eml file holds one, and Related a part of a message with the parts it
-// shows inside it.
+// .eml file holds one, Alternative the versions of one text in a message,
+// and Related a part of a message with the parts it shows inside it.
 const (
 	Bytes = "application/octet-stream"
 
@@ -113,8 +113,9 @@ const (
 	JSON = "application/json"
 	XML  = "application/xml"
 
-	Mail    = "message/rfc822"
-	Related = "multipart/related"
+	Mail        = "message/rfc822"
+	Alternative = "multipart/alternative"
+	Related     = "multipart/related"
 )
 
 // MailtoLink is the type by which an app says that it opens mailto: links.

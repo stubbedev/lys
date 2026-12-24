@@ -12896,6 +12896,7 @@
       "golang.org/x/sys/unix",
       "golang.org/x/text/encoding/htmlindex",
       "io",
+      "iter",
       "maps",
       "math",
       "mime",
@@ -12919,6 +12920,7 @@
       "lib/posixsh",
       "lib/testbuild",
       "lib/testhome",
+      "mail/body/bodytest",
       "mail/imapsync/imaptest",
       "mail/mailapi"
     ],
@@ -12945,11 +12947,8 @@
       "context",
       "errors",
       "fmt",
-      "html",
       "io",
-      "strings",
-      "time",
-      "unicode"
+      "time"
     ],
     "testImports": [
       "desktop/config",
@@ -12967,6 +12966,7 @@
       "log",
       "maps",
       "slices",
+      "strings",
       "testing"
     ]
   },
@@ -13434,6 +13434,7 @@
       "lib/third_party/godbus/introspect",
       "lib/urischeme",
       "lib/waittest",
+      "mail/body/bodytest",
       "mail/imapsync/imaptest",
       "mail/mailtest",
       "mail/oauth/oauthtest",
