@@ -295,7 +295,9 @@
   "ctl/cli": {
     "imports": [
       "ctl/internal/markdown",
-      "ctl/op"
+      "ctl/locale",
+      "ctl/op",
+      "desktop/i18n"
     ],
     "external": [
       "bufio",
@@ -329,6 +331,7 @@
       "maps",
       "os/exec",
       "regexp",
+      "sync",
       "testing"
     ]
   },
@@ -348,7 +351,9 @@
     "imports": [
       "ctl/cli",
       "ctl/identity",
+      "ctl/locale",
       "ctl/op",
+      "desktop/i18n",
       "lib/golden"
     ],
     "external": [
@@ -393,6 +398,7 @@
       "ctl/cli",
       "ctl/dial",
       "ctl/identity",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops",
       "lib/buildinfo"
@@ -420,6 +426,7 @@
   },
   "ctl/dial": {
     "imports": [
+      "ctl/locale",
       "ctl/op",
       "lib/dbusx",
       "lib/third_party/godbus",
@@ -448,7 +455,11 @@
       "testing"
     ]
   },
-  "ctl/identity": {},
+  "ctl/identity": {
+    "imports": [
+      "ctl/locale"
+    ]
+  },
   "ctl/internal/markdown": {
     "external": [
       "bytes",
@@ -457,7 +468,40 @@
       "strings"
     ]
   },
+  "ctl/locale": {
+    "imports": [
+      "desktop/i18n"
+    ],
+    "external": [
+      "embed",
+      "io/fs",
+      "sync"
+    ],
+    "embeds": [
+      "ctl/locale/locales"
+    ],
+    "testImports": [
+      "desktop/i18n/i18ntest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "errors",
+      "go/ast",
+      "go/parser",
+      "go/token",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strconv",
+      "strings",
+      "testing"
+    ]
+  },
   "ctl/op": {
+    "imports": [
+      "ctl/locale",
+      "desktop/i18n"
+    ],
     "external": [
       "bytes",
       "cmp",
@@ -531,6 +575,7 @@
     ],
     "testImports": [
       "ctl/identity",
+      "ctl/locale",
       "desktop/dochelper",
       "desktop/identity",
       "desktop/settingspage",
@@ -561,6 +606,7 @@
   "ctl/ops/app": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/launch",
       "ctl/ops/internal/named",
@@ -573,8 +619,8 @@
     ],
     "external": [
       "context",
-      "fmt",
       "slices",
+      "strconv",
       "strings"
     ],
     "testImports": [
@@ -590,6 +636,7 @@
     ],
     "testExternal": [
       "errors",
+      "fmt",
       "os",
       "path/filepath",
       "reflect",
@@ -599,6 +646,7 @@
   "ctl/ops/audio": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/distinct",
       "ctl/ops/internal/latest",
@@ -610,7 +658,6 @@
     ],
     "external": [
       "context",
-      "fmt",
       "iter",
       "math",
       "slices",
@@ -620,6 +667,7 @@
     "testImports": [
       "ctl/cli/clitest",
       "ctl/ops/opstest",
+      "desktop/i18n",
       "lib/dbustest",
       "lib/pulse/native",
       "lib/pulse/pulsetest",
@@ -637,14 +685,15 @@
   "ctl/ops/auth": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "lib/third_party/godbus",
       "polkit/retained"
     ],
     "external": [
       "context",
-      "fmt",
       "slices",
+      "strconv",
       "time"
     ],
     "testImports": [
@@ -663,6 +712,7 @@
   "ctl/ops/bar": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/changed",
       "ctl/ops/internal/latest",
@@ -694,6 +744,7 @@
   "ctl/ops/bluetooth": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/distinct",
       "ctl/ops/internal/named",
@@ -727,6 +778,7 @@
   "ctl/ops/calendar": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/distinct",
       "ctl/ops/internal/launch",
@@ -738,10 +790,10 @@
     ],
     "external": [
       "context",
-      "fmt",
       "iter",
       "path/filepath",
       "slices",
+      "strconv",
       "strings",
       "time"
     ],
@@ -763,6 +815,7 @@
   "ctl/ops/capture": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/action",
       "ctl/ops/internal/distinct",
@@ -806,6 +859,7 @@
   "ctl/ops/clipboard": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/distinct",
       "ctl/ops/internal/latest",
@@ -816,8 +870,8 @@
     ],
     "external": [
       "context",
-      "fmt",
-      "iter"
+      "iter",
+      "strconv"
     ],
     "testImports": [
       "ctl/cli/clitest",
@@ -833,6 +887,7 @@
     ],
     "testExternal": [
       "errors",
+      "fmt",
       "io",
       "reflect",
       "slices",
@@ -843,6 +898,7 @@
   },
   "ctl/ops/config": {
     "imports": [
+      "ctl/locale",
       "ctl/op",
       "desktop/config",
       "shell/schema"
@@ -851,7 +907,6 @@
       "context",
       "encoding/json/jsontext",
       "errors",
-      "fmt",
       "os",
       "strconv",
       "strings"
@@ -872,6 +927,7 @@
   "ctl/ops/file": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/changed",
       "ctl/ops/internal/launch",
@@ -879,6 +935,7 @@
       "desktop/desktopentry",
       "desktop/filemanager",
       "desktop/fileops",
+      "desktop/i18n",
       "desktop/mounttable",
       "desktop/vfs",
       "desktop/vfs/netfs",
@@ -898,13 +955,13 @@
     "external": [
       "context",
       "errors",
-      "fmt",
       "io",
       "io/fs",
       "iter",
       "os",
       "path/filepath",
       "slices",
+      "strconv",
       "strings",
       "time",
       "unicode/utf8"
@@ -927,15 +984,16 @@
     ],
     "testExternal": [
       "cmp",
+      "fmt",
       "golang.org/x/crypto/ssh/knownhosts",
       "golang.org/x/sys/unix",
-      "strconv",
       "testing"
     ]
   },
   "ctl/ops/focus": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/latest",
       "ctl/ops/internal/switched",
@@ -970,6 +1028,7 @@
   "ctl/ops/icon": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/launch",
       "desktop/config",
@@ -980,7 +1039,6 @@
     "external": [
       "context",
       "errors",
-      "fmt",
       "net/http",
       "os",
       "slices",
@@ -1007,6 +1065,7 @@
   "ctl/ops/idle": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/latest",
       "ctl/ops/internal/switched",
@@ -1017,9 +1076,9 @@
     ],
     "external": [
       "context",
-      "fmt",
       "iter",
       "slices",
+      "strconv",
       "strings",
       "time"
     ],
@@ -1036,12 +1095,14 @@
     ],
     "testExternal": [
       "errors",
+      "fmt",
       "testing"
     ]
   },
   "ctl/ops/input": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/action",
       "ctl/ops/internal/named",
@@ -1051,7 +1112,6 @@
     ],
     "external": [
       "context",
-      "fmt",
       "math",
       "slices",
       "strconv",
@@ -1071,6 +1131,7 @@
   },
   "ctl/ops/internal/action": {
     "imports": [
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/named",
       "lib/wmipc"
@@ -1126,6 +1187,7 @@
   },
   "ctl/ops/internal/launch": {
     "imports": [
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/named",
       "desktop/desktopentry",
@@ -1139,7 +1201,6 @@
     ],
     "external": [
       "context",
-      "errors",
       "os",
       "os/exec",
       "strings",
@@ -1148,16 +1209,18 @@
   },
   "ctl/ops/internal/named": {
     "imports": [
+      "ctl/locale",
       "ctl/op"
     ],
     "external": [
       "context",
-      "fmt"
+      "strconv"
     ]
   },
   "ctl/ops/internal/nm": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/named",
       "desktop/service/network",
@@ -1168,7 +1231,6 @@
     "external": [
       "cmp",
       "context",
-      "fmt",
       "iter",
       "slices",
       "strings"
@@ -1185,6 +1247,7 @@
   },
   "ctl/ops/internal/switched": {
     "imports": [
+      "ctl/locale",
       "ctl/op"
     ],
     "external": [
@@ -1194,6 +1257,7 @@
   "ctl/ops/launcher": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "desktop/config",
       "desktop/desktopentry",
@@ -1231,7 +1295,9 @@
   },
   "ctl/ops/login": {
     "imports": [
+      "ctl/locale",
       "ctl/op",
+      "desktop/identity",
       "lib/xdg",
       "login/cursorrecord",
       "login/dmsocket",
@@ -1241,7 +1307,6 @@
     "external": [
       "context",
       "errors",
-      "fmt",
       "os",
       "os/exec",
       "strings"
@@ -1264,8 +1329,10 @@
   "ctl/ops/mail": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/named",
+      "desktop/i18n",
       "lib/dbusx",
       "lib/third_party/godbus",
       "mail/answer",
@@ -1303,6 +1370,7 @@
   "ctl/ops/media": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/distinct",
       "ctl/ops/internal/latest",
@@ -1318,9 +1386,9 @@
     "external": [
       "cmp",
       "context",
-      "fmt",
       "iter",
       "slices",
+      "strconv",
       "strings",
       "time"
     ],
@@ -1337,14 +1405,17 @@
     "testExternal": [
       "encoding/json/jsontext",
       "errors",
+      "fmt",
       "testing"
     ]
   },
   "ctl/ops/network": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/distinct",
+      "ctl/ops/internal/named",
       "ctl/ops/internal/nm",
       "ctl/ops/internal/switched",
       "desktop/service/network",
@@ -1355,7 +1426,6 @@
       "cmp",
       "context",
       "errors",
-      "fmt",
       "iter",
       "strconv",
       "strings"
@@ -1379,6 +1449,7 @@
     "imports": [
       "ctl/dial",
       "ctl/identity",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/distinct",
       "ctl/ops/internal/latest",
@@ -1397,7 +1468,6 @@
       "cmp",
       "context",
       "errors",
-      "fmt",
       "iter",
       "slices",
       "strconv",
@@ -1418,6 +1488,7 @@
     ],
     "testExternal": [
       "encoding/json",
+      "fmt",
       "path/filepath",
       "sync",
       "testing"
@@ -1441,10 +1512,12 @@
   "ctl/ops/output": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/action",
       "ctl/ops/internal/named",
       "ctl/ops/internal/switched",
+      "desktop/i18n",
       "desktop/identity",
       "lib/third_party/godbus",
       "lib/wmipc",
@@ -1486,6 +1559,7 @@
   "ctl/ops/portal": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "desktop/config",
       "desktop/identity",
@@ -1529,6 +1603,7 @@
   "ctl/ops/power": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "lib/dbusx",
       "lib/intconv",
@@ -1544,7 +1619,6 @@
     "external": [
       "context",
       "errors",
-      "fmt",
       "os",
       "slices",
       "strconv",
@@ -1560,6 +1634,7 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "fmt",
       "reflect",
       "sync/atomic",
       "testing"
@@ -1568,6 +1643,7 @@
   "ctl/ops/secret": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "lib/third_party/godbus",
       "secrets/client",
@@ -1576,10 +1652,10 @@
     "external": [
       "context",
       "errors",
-      "fmt",
       "maps",
       "math",
       "slices",
+      "strconv",
       "strings",
       "time",
       "unicode/utf8"
@@ -1599,6 +1675,7 @@
   "ctl/ops/session": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "desktop/identity",
       "lib/logind",
@@ -1610,8 +1687,8 @@
     "external": [
       "context",
       "errors",
-      "fmt",
-      "os"
+      "os",
+      "strconv"
     ],
     "testImports": [
       "ctl/cli/clitest",
@@ -1634,6 +1711,7 @@
   "ctl/ops/shell": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "desktop/identity",
       "lib/dbusx",
@@ -1662,12 +1740,12 @@
   },
   "ctl/ops/system": {
     "imports": [
+      "ctl/locale",
       "ctl/op",
       "shell/service/sysinfo"
     ],
     "external": [
       "context",
-      "fmt",
       "os",
       "strconv",
       "time"
@@ -1690,6 +1768,7 @@
   "ctl/ops/tray": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/changed",
       "ctl/ops/internal/latest",
@@ -1724,7 +1803,9 @@
   "ctl/ops/vault": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
+      "ctl/ops/internal/named",
       "lib/third_party/godbus",
       "secrets/secretbus",
       "secrets/vault"
@@ -1732,7 +1813,6 @@
     "external": [
       "context",
       "errors",
-      "fmt",
       "slices",
       "strings",
       "time"
@@ -1754,8 +1834,10 @@
   "ctl/ops/vpn": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/distinct",
+      "ctl/ops/internal/named",
       "ctl/ops/internal/nm",
       "desktop/identity",
       "desktop/service/network",
@@ -1785,6 +1867,7 @@
   "ctl/ops/wallpaper": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/latest",
       "ctl/ops/internal/named",
@@ -1823,6 +1906,7 @@
   "ctl/ops/widget": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/named",
       "desktop/identity",
@@ -1832,6 +1916,7 @@
     ],
     "external": [
       "context",
+      "fmt",
       "math",
       "time"
     ],
@@ -1855,6 +1940,7 @@
   "ctl/ops/wifi": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/distinct",
       "ctl/ops/internal/named",
@@ -1866,7 +1952,6 @@
     "external": [
       "context",
       "errors",
-      "fmt",
       "iter",
       "slices",
       "strings",
@@ -1887,10 +1972,12 @@
   "ctl/ops/window": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/action",
       "ctl/ops/internal/named",
       "ctl/ops/internal/switched",
+      "desktop/i18n",
       "lib/wmipc",
       "lib/wmipc/wmclient"
     ],
@@ -1916,6 +2003,7 @@
   "ctl/ops/wm": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/action",
       "ctl/ops/internal/switched",
@@ -1947,6 +2035,7 @@
   "ctl/ops/workspace": {
     "imports": [
       "ctl/dial",
+      "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/action",
       "lib/wmipc",
@@ -1956,7 +2045,6 @@
       "context",
       "encoding/json/v2",
       "errors",
-      "fmt",
       "slices"
     ],
     "testImports": [
@@ -1977,6 +2065,7 @@
       "ctl/dial",
       "ctl/identity",
       "ctl/internal/markdown",
+      "ctl/locale",
       "ctl/ops",
       "desktop/formercommand",
       "lib/atomicfile",
@@ -13679,10 +13768,12 @@
   },
   "mcp": {
     "imports": [
+      "ctl/locale",
       "ctl/op",
       "desktop/config",
       "desktop/configfile",
       "desktop/desktopentry",
+      "desktop/i18n",
       "desktop/identity",
       "desktop/imagedecode",
       "lib/exif",
