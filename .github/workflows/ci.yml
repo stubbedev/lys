@@ -64,9 +64,9 @@ jobs:
           done > "${RUNNER_TEMP}/caches.json"
       - id: plan
         env:
+          GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PUSH_BASE: ${{ github.event.before }}
           DEFAULT_REF: ${{ steps.caches.outputs.default-ref }}
           PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           CACHE_TOKEN: ${{ secrets.XILO_TOKEN != '' }}
@@ -75,7 +75,17 @@ jobs:
           caches=(-github -caches "${RUNNER_TEMP}/caches.json" -cache-ref "$GITHUB_REF" -default-ref "$DEFAULT_REF" -repository "$GITHUB_REPOSITORY" "-cache-token=${CACHE_TOKEN}")
           case "$EVENT" in
             pull_request) go run ./ci/affected "${caches[@]}" -head-repository "$PR_HEAD_REPOSITORY" -base "$PR_BASE" ;;
-            push) go run ./ci/affected "${caches[@]}" -head-repository "$GITHUB_REPOSITORY" -base "$PUSH_BASE" ;;
+            push)
+              passed=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=${GITHUB_REF_NAME}&status=success&per_page=50" --jq '.workflow_runs[].head_sha')
+              scope=(-all)
+              for sha in $passed; do
+                if git merge-base --is-ancestor "$sha" HEAD; then
+                  scope=(-base "$sha")
+                  break
+                fi
+              done
+              go run ./ci/affected "${caches[@]}" -head-repository "$GITHUB_REPOSITORY" "${scope[@]}"
+              ;;
             *) go run ./ci/affected "${caches[@]}" -head-repository "$GITHUB_REPOSITORY" -all ;;
           esac
       - id: modules

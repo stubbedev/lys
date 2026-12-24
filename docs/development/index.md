@@ -217,6 +217,10 @@ only from inside the component, where its `just fmt` and `just fmt-check` run.
 targets run together by one `just gates`. On every push and pull request the
 plan job runs `ci/affected`, which takes the changed files, adds every
 component importing or depending on a changed one, and plans only their work.
+A push to `main` takes the files changed since the last commit a full run passed
+on, not since the push before it: what a failed run or one a later push
+cancelled has not shown to work is planned again, so a green run speaks for the
+whole commit, which `just release-patch` goes by.
 A change to the shared files (`go.mod`, the flake, `nix/`, `ci/`, the root
 justfile, the CI workflow and its setup action) plans every component, as do
 the weekly scheduled run and a manual one, with one exception: the repository
