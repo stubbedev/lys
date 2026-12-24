@@ -82,5 +82,5 @@ func (l Look) style() string {
 		inkProperty + `:` + l.ink().css() + `;` + linkProperty + `:` + l.Link.css() + `;` +
 		textProperty + `:` + strconv.FormatFloat(l.TextPx, 'f', -1, 64) + `px;` + leadingProperty + `:1.5;` +
 		`color:var(` + inkProperty + `);font-size:var(` + textProperty + `);line-height:var(` + leadingProperty + `)}` +
-		`a{color:var(` + linkProperty + `)}`
+		`a:link{color:var(` + linkProperty + `)}`
 }

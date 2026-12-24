@@ -449,7 +449,7 @@ func TestTheSanitiserKeepsWhatShowsAndNothingThatActs(t *testing.T) {
 		"a drawing's style":                 {`<svg><style>path{fill:url(` + remote + `)}@import "` + remote + `";</style></svg>`, `<svg><style>path{fill:none}</style></svg>`, []string{remote}},
 		"a drawing's style that breaks out": {`<svg><style>&lt;/style&gt;&lt;script&gt;x()</style></svg>`, `<svg></svg>`, nil},
 	} {
-		s, err := sanitize([]byte(c.html), nil, locations{})
+		s, err := sanitize([]byte(c.html), nil, locationsOf(&walker{}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -463,8 +463,43 @@ func TestTheSanitiserKeepsWhatShowsAndNothingThatActs(t *testing.T) {
 	}
 }
 
+func TestALinkOpensWhatItsAddressSays(t *testing.T) {
+	for name, c := range map[string]struct{ base, at, href, want string }{
+		"web":                               {"", "", "https://x.example/a", "https://x.example/a"},
+		"mail":                              {"", "", " mailto:a@x.example ", "mailto:a@x.example"},
+		"a text message":                    {"", "", "sms:+4512345678", "sms:+4512345678"},
+		"a calendar":                        {"", "", "WEBCAL://x.example/a.ics", "WEBCAL://x.example/a.ics"},
+		"a part of the message":             {"https://x.example/", "", "#top", "#top"},
+		"a host without its scheme":         {"", "", "www.x.example/a?b=1", "https://www.x.example/a?b=1"},
+		"without its scheme":                {"", "", "//x.example/a", "https://x.example/a"},
+		"relative to the base":              {"https://x.example/d/e", "", "page?a=1", "https://x.example/d/page?a=1"},
+		"up from the base":                  {"http://x.example/d/e", "", "../page", "http://x.example/page"},
+		"relative to where the message was": {"", "https://x.example/d/", "page", "https://x.example/d/page"},
+		"relative to nothing":               {"", "", "page", ""},
+		"relative to a script":              {"javascript:x()//", "", "page", ""},
+		"relative to a file":                {"file:///etc/", "", "passwd", ""},
+		"a script":                          {"https://x.example/", "", "javascript:alert(1)", ""},
+		"a script behind a tab":             {"https://x.example/", "", "java\tscript:alert(1)", ""},
+		"a file":                            {"https://x.example/", "", "file:///etc/passwd", ""},
+		"data":                              {"https://x.example/", "", "data:text/html,x", ""},
+		"nothing":                           {"", "", "", ""},
+	} {
+		s, err := sanitize([]byte(`<base href="`+c.base+`"><a href="`+c.href+`">x</a>`), nil, locationsOf(&walker{base: c.at}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := `<a href="` + c.want + `">x</a>`
+		if c.want == "" {
+			want = `<a>x</a>`
+		}
+		if !strings.Contains(string(s.markup), want) {
+			t.Errorf("%s: %s, want %s", name, s.markup, want)
+		}
+	}
+}
+
 func TestOnlyPictureDataStaysInline(t *testing.T) {
-	s, err := sanitize([]byte(`<img src="DATA:image/PNG;base64,iVBO"><img src="data:text/html;base64,PHNjcmlwdD4="><img src=" data:image/webp;base64,UklG">`), nil, locations{})
+	s, err := sanitize([]byte(`<img src="DATA:image/PNG;base64,iVBO"><img src="data:text/html;base64,PHNjcmlwdD4="><img src=" data:image/webp;base64,UklG">`), nil, locationsOf(&walker{}))
 	if err != nil {
 		t.Fatal(err)
 	}

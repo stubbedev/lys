@@ -400,7 +400,12 @@ func (c *Client) sync() {
 // compose writes the message s seeds in a pane below the reader.
 func (c *Client) compose(s Seed) { openComposer(c.cfg, s, c, c.composed) }
 
-var webSchemes = []string{"http", "https"}
+// The schemes of the addresses that name a host, and of those that name a
+// phone number.
+var (
+	hostSchemes  = []string{"http", "https", "webcal"}
+	phoneSchemes = []string{"tel", "sms"}
+)
 
 func (c *Client) follow(href string) {
 	u, err := url.Parse(href)
@@ -414,12 +419,10 @@ func (c *Client) follow(href string) {
 			return
 		}
 		c.compose(NewMessage(m))
-	case slices.Contains(webSchemes, u.Scheme) && u.Host != "":
-		c.cfg.OpenURI(u.String())
-	case u.Scheme == "tel" && u.Opaque != "":
+	case slices.Contains(hostSchemes, u.Scheme) && u.Host != "", slices.Contains(phoneSchemes, u.Scheme) && u.Opaque != "":
 		c.cfg.OpenURI(u.String())
 	default:
-		c.cfg.Log.Printf("mail: a link to %q is not to the web, a phone or mail", href)
+		c.cfg.Log.Printf("mail: a link to %q is not to the web, a calendar, a phone or mail", href)
 	}
 }
 

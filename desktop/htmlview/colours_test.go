@@ -130,6 +130,15 @@ func TestTextOnABackgroundOfItsOwnReadsOnIt(t *testing.T) {
 	}
 }
 
+func TestOnlyWhatOpensSomethingLooksLikeALink(t *testing.T) {
+	d := prepareIn(t, darkTheme, `<a id="link" href="https://x.example/">x</a> <a id="name" name="top">x</a> <a id="dead">x</a>`)
+	for id, want := range map[string]RGB{"link": darkTheme.Link, "name": darkTheme.Ink, "dead": darkTheme.Ink} {
+		if got := inkOf(t, d, id); got != want {
+			t.Errorf("#%s is %v, want %v", id, got, want)
+		}
+	}
+}
+
 func TestADocumentWithPanelsIsDrawnOnWhiteAsWritten(t *testing.T) {
 	for name, panel := range map[string]string{
 		"a coloured cell":     `<table style="background-color:#eee"><tr><td>x</td></tr></table>`,

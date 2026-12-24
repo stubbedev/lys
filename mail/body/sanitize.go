@@ -38,7 +38,13 @@ const pictureData = urischeme.Data + "image/"
 // fragment begins the address of a part of the document itself.
 const fragment = "#"
 
-var linkSchemes = []string{"http:", "https:", urischeme.Mailto, urischeme.Tel, fragment}
+// linkSchemes begin the addresses a link may have, bareHost one written
+// without its scheme.
+var linkSchemes = []string{
+	urischeme.HTTP, urischeme.HTTPS, urischeme.Mailto, urischeme.Tel, urischeme.SMS, urischeme.Webcal, fragment,
+}
+
+const bareHost = "www."
 
 var (
 	cssImport = regexp.MustCompile(`(?i)@import[^;]*;?`)
@@ -72,6 +78,23 @@ func remoteURL(v string) (string, bool) {
 func hasPrefixFold(v string, prefixes []string) bool {
 	v = strings.ToLower(strings.TrimSpace(v))
 	return slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(v, p) })
+}
+
+// link is the address a link to v opens, relative to the document's own, and
+// false for one that opens nothing.
+func (s *sanitizer) link(v string) (string, bool) {
+	v = strings.TrimSpace(v)
+	switch {
+	case hasPrefixFold(v, linkSchemes):
+		return v, true
+	case hasPrefixFold(v, []string{bareHost}):
+		return urischeme.HTTPS + v, true
+	}
+	if u, ok := remoteURL(v); ok {
+		return u, true
+	}
+	at := s.located.absolute(v)
+	return at, hasPrefixFold(at, []string{urischeme.HTTP, urischeme.HTTPS})
 }
 
 func (s *sanitizer) resource(v string) (string, bool) {
@@ -131,9 +154,11 @@ func (s *sanitizer) attrs(n *html.Node) {
 		case a.Namespace != "", strings.HasPrefix(key, "on"), key == "srcset", key == "action", strings.HasPrefix(key, "form"), key == "ping":
 			continue
 		case key == "href":
-			if !hasPrefixFold(a.Val, linkSchemes) {
+			v, ok := s.link(a.Val)
+			if !ok {
 				continue
 			}
+			a.Val = v
 		case fetched[key]:
 			v, ok := s.resource(a.Val)
 			if !ok {
