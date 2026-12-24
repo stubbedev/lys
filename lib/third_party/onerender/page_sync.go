@@ -339,7 +339,6 @@ func (p *Page) styleFrom(n onehtml.Node, cs *onehtml.ComputedStyle, parent NodeI
 		// in (CSS Text 3 section 4.2).
 		st.TabSize, st.TabSizeIsLength = ps.TabSize, ps.TabSizeIsLength
 	}
-	fixWebkitAlign(st, cs, ps, p.styles, n)
 	if st.TextAlign == TextAlignMatchParent {
 		// match-parent is the parent's alignment; start and end are resolved
 		// against the parent's direction, so they swap when this element's
@@ -347,7 +346,7 @@ func (p *Page) styleFrom(n onehtml.Node, cs *onehtml.ComputedStyle, parent NodeI
 		// the child restyle when the parent's alignment changes.
 		st.TextAlign = TextAlignStart
 		if ps != nil && ps.TextAlign != TextAlignAuto {
-			st.TextAlign = ps.TextAlign
+			st.TextAlign, st.WebkitAlign = ps.TextAlign, ps.WebkitAlign
 			// An inherited match-parent is the parent's computed value as it
 			// stands (a logical start or end); only a declaration swaps.
 			if ps.Direction != st.Direction && authorSets(p.styles, n, propIs("text-align")) {

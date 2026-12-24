@@ -365,11 +365,11 @@ func (c *layoutCtx) layoutTable(b *Box, in flowIn) blockOut {
 		case e.mlAuto:
 			ml = math.Max(free, 0)
 		default:
-			if in.dir == DirectionRTL {
-				ml += free
-			} else if !st.Flex.JustifySelf.sizesToContent() {
-				ml += webkitShift(b.Parent, &e, free)
+			container := b.Parent
+			if st.Flex.JustifySelf.sizesToContent() {
+				container = nil
 			}
+			ml += startShift(container, &e, in.dir, free)
 			if !in.forceNewBFC && !in.hasFixedW && !b.OutOfFlow && !e.mlAuto && !e.mrAuto {
 				ml += justifySelfShift(st, free, in.dir)
 			}

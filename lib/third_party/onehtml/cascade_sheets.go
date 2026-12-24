@@ -250,7 +250,7 @@ var (
 )
 
 // userAgentSets returns the parsed default style sheet and its quirks-mode
-// additions. They depend only on whether scripting is on, so they are built
+// additions, whose rules come after it. They depend only on whether scripting is on, so they are built
 // once and shared.
 func userAgentSets(scripting bool) (std, quirks *ruleSet) {
 	i := 0
@@ -261,6 +261,9 @@ func userAgentSets(scripting bool) (std, quirks *ruleSet) {
 		for k, text := range [2]string{ua.Standard + "\n" + ua.Prose, ua.Quirks} {
 			g := &gather{env: cond.Env{Scripting: scripting}, lim: StyleLimits{}.effective()}
 			set := newRuleSet(OriginUserAgent)
+			if k == 1 {
+				set.order = uaSets[i][0].order
+			}
 			if sh, err := css.ParseStylesheet(text, nil); err == nil {
 				g.sheets = append(g.sheets, SheetInfo{Origin: OriginUserAgent, ImportedBy: -1})
 				g.buildSheet(set, sh, 0, set.layers, 0, nil)

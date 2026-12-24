@@ -238,3 +238,10 @@ instead of wrapping around.
 `style_hints.go`: a table with a `bordercolor` keeps the plain borders
 its hints gave it, where a `border` attribute alone is drawn raised and
 sunken in grey, and a rule of `size=1` is one line (#1182).
+
+### Alignment that moves blocks
+
+`style_computed.go`, `style_hints.go`: `Style.WebkitAlign` is the
+computed `text-align`, with nothing worked out from attributes here, and
+`startShift` places a table, a block or a block picture by it in both
+directions (#1180, #1181).

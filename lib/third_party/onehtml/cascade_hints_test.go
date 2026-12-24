@@ -120,3 +120,24 @@ func TestACellFollowsAChangeOfItsTablesBorderAttributes(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAlignAttributeIsTheTextAlignBrowsersGiveIt(t *testing.T) {
+	for value, want := range map[string]string{
+		"left": "-webkit-left", "RIGHT": "-webkit-right", "center": "-webkit-center", "middle": "-webkit-center",
+		"justify": "justify", " center ": "center", "": "start", "char": "start",
+	} {
+		for _, html := range []string{
+			`<div id=x ALIGN>`, `<p id=x ALIGN>`, `<table><tr id=x ALIGN><td>x</table>`, `<table><td id=x ALIGN></table>`,
+			`<table><thead id=x ALIGN><td></table>`, `<table><tbody id=x ALIGN><td></table>`, `<table><tfoot id=x ALIGN><td></table>`,
+		} {
+			html = standardDoctype + strings.Replace(html, "ALIGN", `align="`+value+`"`, 1)
+			if got := computed(t, styled(t, html), "x", "text-align"); got != want {
+				t.Errorf("%s has text-align %s, want %s", html, got, want)
+			}
+		}
+	}
+	const aligned = `<style>#x{text-align:left}</style><div id=x align=right>`
+	if got := computed(t, styled(t, aligned), "x", "text-align"); got != "left" {
+		t.Errorf("under a style sheet's left it is %s", got)
+	}
+}

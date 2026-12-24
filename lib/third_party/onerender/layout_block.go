@@ -2588,7 +2588,7 @@ func (c *layoutCtx) layoutReplacedBlock(b *Box, in flowIn) blockOut {
 	case e.mlAuto && !in.shrink:
 		ml = math.Max(free, 0)
 	case !in.shrink && !e.mlAuto && !e.mrAuto:
-		ml += webkitShift(b.Parent, &e, free)
+		ml += startShift(b.Parent, &e, in.dir, free)
 	}
 	_ = mr
 	s0 := in.strut.add(e.mt)

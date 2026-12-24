@@ -230,6 +230,7 @@ func parseComputedWith(st *Style, cs *onehtml.ComputedStyle, get func(string) st
 	st.TextIndentEachLine = hasWord(ti, "each-line")
 	st.TextIndent = lengthOr(firstWord(ti), PxLength(0))
 	st.TextAlign = parseTextAlign(get("text-align"), st.Direction)
+	st.WebkitAlign = WebkitAlign(enumIndex(get("text-align"), "", "-webkit-left", "-webkit-right", "-webkit-center"))
 	st.TextAlignLast = parseTextAlign(get("text-align-last"), st.Direction)
 	if get("text-align") == "justify-all" {
 		// justify-all justifies every line, the last one too (CSS Text 3

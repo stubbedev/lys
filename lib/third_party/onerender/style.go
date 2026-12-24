@@ -614,11 +614,7 @@ type Style struct {
 	TextIndentHanging, TextIndentEachLine bool
 	TextAlign                             TextAlign
 	// WebkitAlign is the -webkit- keyword of text-align, if it is one.
-	WebkitAlign WebkitAlign
-	// WebkitOwn is set when the box itself sets that keyword; only then does
-	// it move its block-level children (observed in browsers: a table inside
-	// a centred cell is centred, an image inside a table nested in it is not).
-	WebkitOwn         bool
+	WebkitAlign       WebkitAlign
 	TextAlignLast     TextAlign
 	TextJustifyNone   bool // text-justify: none turns justification off (inherited)
 	Collapse          WhiteSpaceCollapse

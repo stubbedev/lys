@@ -751,12 +751,12 @@ func (c *layoutCtx) resolveInlineSize(b *Box, e *edgeSet, in *flowIn, shrink boo
 	default:
 		// Over-constrained: in a right-to-left containing block the left margin
 		// absorbs the difference (CSS 2.2 section 10.3.3).
-		if in.dir == DirectionRTL {
-			ml += free
-		} else if !in.shrink && !st.Flex.JustifySelf.sizesToContent() {
+		container := b.Parent
+		if in.shrink || st.Flex.JustifySelf.sizesToContent() {
 			// justify-self takes over from a -webkit- text-align keyword.
-			ml += webkitShift(b.Parent, e, free)
+			container = nil
 		}
+		ml += startShift(container, e, in.dir, free)
 	}
 	return bw, ml, mr
 }

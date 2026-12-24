@@ -58,7 +58,7 @@ func init() {
 			propTable[i].initial = "auto"
 		case "text-align":
 			propTable[i].longhands = ""
-			propTable[i].kws = "start end left right center justify match-parent justify-all -webkit-left -webkit-right -webkit-center -internal-center"
+			propTable[i].kws = "start end left right center justify match-parent justify-all -webkit-left -webkit-right -webkit-center -internal-center -internal-table"
 		case "vertical-align":
 			propTable[i].longhands = ""
 		}

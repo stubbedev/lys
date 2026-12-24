@@ -371,15 +371,25 @@ func (s *Style) computeValue(p Prop, v value) (string, bool) {
 	switch h.kind {
 	case hKeyword:
 		out, ok := keywordValue(v, h.kws)
-		if ok && out == "-internal-center" {
-			// An engine-internal keyword (browsers hide it from pages, this
-			// library takes it from any source): centred unless the parent
-			// aligns text some other way, as th is in the HTML rendering rules.
-			out = "center"
-			if s.parent != nil {
-				if pa := s.parent.GetProp(p); pa != "start" {
-					out = pa
+		if ok && strings.HasPrefix(out, "-internal-") {
+			// Engine-internal keywords (browsers hide them from pages, this
+			// library takes them from any source).
+			pa := "start"
+			for up := s.parent; up != nil; up = up.parent {
+				if pa = up.GetProp(p); pa != "match-parent" {
+					break
 				}
+			}
+			switch {
+			case out == "-internal-center" && pa == "start":
+				// Centred unless the parent aligns text some other way, as th
+				// is in the HTML rendering rules.
+				out = "center"
+			case out == "-internal-table" && strings.HasPrefix(pa, "-webkit-"):
+				// A -webkit- keyword moves the table and stops there.
+				out = "start"
+			default:
+				out = pa
 			}
 		}
 		return out, ok

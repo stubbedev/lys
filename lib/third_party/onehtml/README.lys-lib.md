@@ -77,3 +77,12 @@ without its hash, for the properties the Quirks Mode Standard lists
 parser knows of the quirk. A value with a `var()` is read as in standards
 mode. `clipValue` in `typed.go` takes a zero without a unit in every
 mode, so `clip:rect(0,0,0,0)` hides its box.
+
+### Alignment by attribute
+
+`cascade_hints.go`: `align` on `div`, `p` and the parts of a table is a
+presentational hint for the `-webkit-` values of `text-align`, which
+move tables as well as text. The user agent sheet's rule for `table`,
+`-internal-table`, ends such a value there and lets any other inherit
+(#1180, #1181). The rules of quirks mode are ordered after the standard
+ones.

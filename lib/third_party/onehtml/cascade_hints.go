@@ -16,11 +16,12 @@ import (
 //   - bgcolor on body, table parts and marquee; text and link on body;
 //   - background on body and table parts, bordercolor on table;
 //   - color, face and size on font; color and noshade on hr;
+//   - align on div, p and the parts of a table;
 //   - width and height on img, video, canvas, iframe, embed, object, table, td and th;
 //   - nowrap on td and th.
 //
-// Hints that need layout (border, cellpadding, hspace) are left out. align and
-// valign are in the user agent style sheet already.
+// Hints that need layout (border, cellpadding, hspace) are left out. The other
+// uses of align, and valign, are in the user agent style sheet already.
 func hints(n Node, add func(prop, val string)) {
 	d := n.doc
 	r := n.rec()
@@ -53,6 +54,12 @@ func hints(n Node, add func(prop, val string)) {
 	case "body", "table", "thead", "tbody", "tfoot", "tr", "td", "th":
 		if v, ok := get("background"); ok && strings.TrimSpace(v) != "" {
 			add("background-image", "url("+css.SerializeString(strings.TrimSpace(v))+")")
+		}
+	}
+	switch name {
+	case "div", "p", "thead", "tbody", "tfoot", "tr", "td", "th":
+		if v, ok := get("align"); ok {
+			add("text-align", alignKeyword(v))
 		}
 	}
 	switch name {
@@ -117,6 +124,21 @@ func hints(n Node, add func(prop, val string)) {
 			}
 		}
 	}
+}
+
+// alignKeyword is the text-align an align attribute stands for: the keywords
+// that also move block children, or else the value as CSS reads it (observed
+// in browsers).
+func alignKeyword(v string) string {
+	switch asciiLowerString(v) {
+	case "left":
+		return "-webkit-left"
+	case "right":
+		return "-webkit-right"
+	case "center", "middle":
+		return "-webkit-center"
+	}
+	return v
 }
 
 // PlainBorders reports whether a table with a border attribute has a

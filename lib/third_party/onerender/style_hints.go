@@ -343,69 +343,23 @@ func applyHints(st *Style, n onehtml.Node, styles *onehtml.Styles, dpr float64) 
 	}
 }
 
-// fixWebkitAlign sets Style.WebkitAlign: from the computed text-align when it
-// is one of the -webkit- keywords, from the align attribute of a table cell
-// (HTML Standard section 15.3.10, which maps it to those keywords), or
-// inherited from the parent, since text-align inherits.
-func fixWebkitAlign(st *Style, cs *onehtml.ComputedStyle, parent *Style, styles *onehtml.Styles, n onehtml.Node) {
-	set := func(k WebkitAlign) {
-		st.WebkitAlign = k
-		st.WebkitOwn = true
-		switch k {
+// startShift returns how far from the left a block-level box begins in the
+// free space of its container: at the start of the container's direction, or
+// where the container's text-align puts it when that is a -webkit- keyword and
+// the box has no auto margins (observed in browsers). free is the container
+// width less the box and its margins; a nil container aligns nothing.
+func startShift(container *Box, e *edgeSet, dir Direction, free float64) float64 {
+	if container != nil && container.Style != nil && free > 0 && !e.mlAuto && !e.mrAuto {
+		switch container.Style.WebkitAlign {
 		case WebkitAlignLeft:
-			st.TextAlign = TextAlignLeft
-		case WebkitAlignRight:
-			st.TextAlign = TextAlignRight
+			return 0
 		case WebkitAlignCenter:
-			st.TextAlign = TextAlignCenter
+			return free / 2
+		case WebkitAlignRight:
+			return free
 		}
 	}
-	switch cs.Get("text-align") {
-	case "-webkit-left":
-		set(WebkitAlignLeft)
-		return
-	case "-webkit-right":
-		set(WebkitAlignRight)
-		return
-	case "-webkit-center":
-		set(WebkitAlignCenter)
-		return
-	}
-	if name := n.Name(); name == "td" || name == "th" {
-		if v, ok := n.Get("align"); ok && !authorSets(styles, n, propIs("text-align")) {
-			switch asciiLower(trimSpace(v)) {
-			case "left":
-				set(WebkitAlignLeft)
-				return
-			case "right":
-				set(WebkitAlignRight)
-				return
-			case "center", "middle":
-				set(WebkitAlignCenter)
-				return
-			}
-		}
-	}
-	// A table starts text-align over (observed in browsers), so the keyword
-	// reaches nothing below a table nested in an aligned cell.
-	if src, ok := cs.Source("text-align"); ok && src.Inherited && parent != nil && parent.WebkitAlign != 0 && n.Name() != "table" {
-		set(parent.WebkitAlign)
-		st.WebkitOwn = false
-	}
-}
-
-// webkitShift returns how far a block-level box moves in the free space of
-// its container when the container's text-align is a -webkit- keyword and the
-// box has no auto margins (observed in browsers). free is the container width
-// less the box and its margins.
-func webkitShift(parent *Box, e *edgeSet, free float64) float64 {
-	if parent == nil || parent.Style == nil || !parent.Style.WebkitOwn || free <= 0 || e.mlAuto || e.mrAuto {
-		return 0
-	}
-	switch parent.Style.WebkitAlign {
-	case WebkitAlignCenter:
-		return free / 2
-	case WebkitAlignRight:
+	if dir == DirectionRTL {
 		return free
 	}
 	return 0
@@ -413,9 +367,7 @@ func webkitShift(parent *Box, e *edgeSet, free float64) float64 {
 
 func parentWebkit(b *Box) WebkitAlign {
 	if b.Parent != nil && b.Parent.Style != nil {
-		if b.Parent.Style.WebkitOwn {
-			return b.Parent.Style.WebkitAlign
-		}
+		return b.Parent.Style.WebkitAlign
 	}
 	return 0
 }
