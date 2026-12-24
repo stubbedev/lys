@@ -93,41 +93,44 @@ func (p *Page) imageInfo(id NodeID) *replacedInfo {
 	n.img, n.imgSrc = info, key
 	// A natural size a builder gave stands in for content that cannot be read:
 	// the image's own size wins when it loads.
-	natural := func() *replacedInfo {
-		info.broken = false
+	broken := func() *replacedInfo {
+		if !n.hasNat {
+			info.broken = true
+			return info
+		}
 		info.w, info.h = n.natW, n.natH
 		info.hasW, info.hasH, info.ratio = true, true, n.natW/n.natH
 		return info
 	}
 	if src == "" {
-		info.broken = true
-		if n.hasNat {
-			return natural()
-		}
-		return info
+		return broken()
 	}
 	if hi, found := p.hostImage(src); found {
 		info.w, info.h = hi.w, hi.h
 		info.hasW, info.hasH, info.ratio = true, true, hi.w/hi.h
 		return info
 	}
+	if p.opts.Pictures != nil {
+		pic, found := p.picture(src, stored)
+		if !found {
+			p.noteUnreadableImage(src)
+			return broken()
+		}
+		w, h := pic.Size()
+		nat := rasterNatural(float64(w), float64(h))
+		info.w, info.h = nat.w/density, nat.h/density
+		info.hasW, info.hasH, info.ratio = nat.hasW, nat.hasH, nat.ratio
+		return info
+	}
 	data, mime, ok := p.resource(src)
 	if !ok {
 		p.noteMissing(src)
-		info.broken = true
-		if n.hasNat {
-			return natural()
-		}
-		return info
+		return broken()
 	}
 	nat, ok := imageNatural(data, mime, stored)
 	if !ok {
 		p.noteUnreadableImage(src)
-		info.broken = true
-		if n.hasNat {
-			return natural()
-		}
-		return info
+		return broken()
 	}
 	if !nat.hasW && !nat.hasH && nat.ratio == 0 && n.parent != NoNode {
 		// An svg with no size and no ratio is, as a marker image, one em

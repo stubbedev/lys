@@ -1,0 +1,350 @@
+package htmlview
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"image"
+	"sync"
+
+	"github.com/stubbedev/memory-go"
+
+	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/lib/exif"
+	"github.com/stubbedev/lys/lib/third_party/onerender"
+)
+
+// pictureBudget is the most the pictures of one document cost together:
+// pixels at their own sizes, which are what a decode reads, the bytes any
+// one decode works in, and the bytes the decoded ones hold.
+type pictureBudget struct {
+	pixels  int64
+	working int64
+	held    int64
+}
+
+// perDocument is every document's budget. Ordinary mail stays under it:
+// sixty photos of 1600x1200 and one of 48 megapixels are 164 megapixels
+// together, the sixty hold 440 MiB drawn at their full size, and the one
+// works in 350 MiB where it is a progressive JPEG.
+var perDocument = pictureBudget{pixels: 3 << 26, working: 512 << 20, held: 512 << 20}
+
+// Why a picture that decodes shows as its alternative text.
+var (
+	errPastBudget = errors.New("htmlview: past what a document's pictures may cost")
+	errNotHeld    = errors.New("htmlview: the document does not hold the picture")
+)
+
+const bytesPerPixel = 4
+
+func area(size image.Point) int64 { return int64(size.X) * int64(size.Y) }
+
+func covers(have, want image.Point) bool { return have.X >= want.X && have.Y >= want.Y }
+
+func larger(a, b image.Point) image.Point { return image.Pt(max(a.X, b.X), max(a.Y, b.Y)) }
+
+// bitmap is a decoded picture and what frees it.
+type bitmap struct {
+	pix  *image.NRGBA
+	held imagedecode.Decoded
+}
+
+func (b bitmap) size() image.Point {
+	if b.pix == nil {
+		return image.Point{}
+	}
+	return b.pix.Rect.Size()
+}
+
+func (b bitmap) bytes() int64 { return bytesPerPixel * area(b.size()) }
+
+// picture is a picture the document names, as an onerender.Picture: turned
+// as it shows, size large so.
+type picture struct {
+	of      *pictures
+	name    onerender.PictureName
+	encoded imagedecode.Encoded
+	turned  exif.Orientation
+	size    image.Point
+	// shown is what is decoded of it and want the largest it has been drawn
+	// since the document was fitted; queued says it waits for its decode.
+	shown  bitmap
+	want   image.Point
+	queued bool
+	// capped says it stays as large as shown is, and lost why it shows as
+	// its alternative text, nil for one that does not.
+	capped bool
+	lost   error
+}
+
+// Size implements onerender.Picture.
+func (p *picture) Size() (w, h int) { return p.size.X, p.size.Y }
+
+// Pixels implements onerender.Picture: what is decoded of the picture,
+// which waits for a larger decode when it has none as large as w by h.
+func (p *picture) Pixels(w, h int) (onerender.PicturePixels, bool) {
+	if size := image.Pt(w, h); !covers(p.shown.size(), size) && !p.capped {
+		p.want = larger(p.want, size)
+		p.of.wait(p)
+	}
+	if p.shown.pix == nil {
+		return onerender.PicturePixels{}, false
+	}
+	have := p.shown.size()
+	return onerender.PicturePixels{W: have.X, H: have.Y, Pix: p.shown.pix.Pix}, true
+}
+
+// decode is the decode under way: of picture, at size, until stop.
+type decode struct {
+	picture *picture
+	size    image.Point
+	stop    context.CancelFunc
+}
+
+// pictures are the pictures a document names. They decode one at a time,
+// off the goroutine the document belongs to, each at the size it is drawn
+// at, into mem, where they stay until drop. All but the bench is that
+// goroutine's own.
+type pictures struct {
+	mem     *memory.Shared
+	budget  pictureBudget
+	named   map[onerender.PictureName]*picture
+	waiting []*picture
+	running *decode
+	// admitted are the pixels of the pictures the budget let in, read those
+	// decoded since the document was fitted, and held the bytes of what is
+	// decoded.
+	admitted, read, held int64
+	// unlaid says a picture was lost since the document was laid out.
+	unlaid bool
+	bench  bench
+}
+
+func newPictures(mem *memory.Shared) *pictures {
+	return &pictures{mem: mem, budget: perDocument, named: map[onerender.PictureName]*picture{}, bench: bench{news: make(chan struct{}, 1)}}
+}
+
+// open implements onerender.PictureSource. The header of a picture is read
+// when it is first named, and its place in the budget taken then.
+func (ps *pictures) open(name onerender.PictureName, read func() ([]byte, bool)) (onerender.Picture, bool) {
+	p, ok := ps.named[name]
+	if !ok {
+		p = &picture{of: ps, name: name}
+		ps.named[name] = p
+		p.lost = ps.admit(p, read)
+	}
+	return p, p.lost == nil
+}
+
+func (ps *pictures) admit(p *picture, read func() ([]byte, bool)) error {
+	data, ok := read()
+	if !ok {
+		return errNotHeld
+	}
+	encoded, err := imagedecode.ReadEncoded(data)
+	if err != nil {
+		return err
+	}
+	p.encoded, p.turned = encoded, encoded.Orientation
+	if p.name.Stored {
+		p.turned = exif.TopLeft
+	}
+	p.size = image.Pt(p.turned.Size(encoded.Size.X, encoded.Size.Y))
+	if ps.admitted+area(p.size) > ps.budget.pixels || encoded.DecodeBytes > ps.budget.working {
+		return errPastBudget
+	}
+	ps.admitted += area(p.size)
+	return nil
+}
+
+func (ps *pictures) wait(p *picture) {
+	if p.queued || ps.running != nil && ps.running.picture == p && covers(ps.running.size, p.want) {
+		return
+	}
+	p.queued = true
+	ps.waiting = append(ps.waiting, p)
+}
+
+// next starts the decode of the picture that waited longest and is within
+// the budget, unless one is under way.
+func (ps *pictures) next() {
+	for ps.running == nil && len(ps.waiting) > 0 {
+		p := ps.waiting[0]
+		ps.waiting = ps.waiting[1:]
+		p.queued = false
+		size := larger(p.want, p.shown.size())
+		if ps.read+area(p.size) > ps.budget.pixels || ps.held-p.shown.bytes()+bytesPerPixel*area(size) > ps.budget.held {
+			ps.refuse(p, errPastBudget)
+			continue
+		}
+		ps.read += area(p.size)
+		ctx, stop := context.WithCancel(context.Background())
+		ps.running = &decode{picture: p, size: size, stop: stop}
+		go ps.bench.decode(ctx, ps.mem, p, size)
+	}
+}
+
+// start is next, for a tile just drawn: where it lost a picture and nothing
+// is under way that would tell of it, the document's host hears of it now.
+func (ps *pictures) start() {
+	ps.next()
+	if ps.running == nil && ps.unlaid {
+		ps.bench.tell()
+	}
+}
+
+// refuse gives up decoding p, larger than it is or at all: a picture with
+// nothing decoded is lost.
+func (ps *pictures) refuse(p *picture, why error) {
+	p.capped = true
+	if p.shown.pix == nil {
+		p.lost, ps.unlaid = why, true
+	}
+}
+
+// land puts what the bench has done in its picture, which it returns: nil
+// when nothing is done or the picture did not decode, and why it did not.
+func (ps *pictures) land() (landed *picture, failed, err error) {
+	done, ok := ps.bench.take()
+	if !ok {
+		return nil, nil, nil
+	}
+	p := ps.running.picture
+	ps.running.stop()
+	ps.running = nil
+	if done.err != nil {
+		failed = fmt.Errorf("htmlview: the picture %.64q: %w", p.name.Address, done.err)
+		ps.refuse(p, failed)
+		return nil, failed, nil
+	}
+	ps.held += done.bitmap.bytes() - p.shown.bytes()
+	err = p.shown.held.Free()
+	p.shown = done.bitmap
+	return p, nil, err
+}
+
+// refit forgets the sizes the pictures were drawn at, for a document laid
+// out at another viewport: what is decoded of them stays.
+func (ps *pictures) refit() {
+	for _, p := range ps.named {
+		p.want, p.queued, p.capped = image.Point{}, false, false
+	}
+	ps.waiting, ps.read = nil, 0
+}
+
+// drop gives up the decode under way and frees what is decoded. What that
+// decode works in is freed as it ends, which rest waits for.
+func (ps *pictures) drop() error {
+	ps.refit()
+	if ps.running != nil {
+		ps.running.stop()
+		ps.running = nil
+	}
+	done, _ := ps.bench.take()
+	errs := []error{done.bitmap.held.Free()}
+	for _, p := range ps.named {
+		errs = append(errs, p.shown.held.Free())
+		p.shown = bitmap{}
+	}
+	ps.held = 0
+	return errors.Join(errs...)
+}
+
+// done is a decode that ended.
+type done struct {
+	bitmap bitmap
+	err    error
+}
+
+// bench is where the pictures of a document decode: one at a time, each on
+// a goroutine of its own, which leaves what it did there for take.
+type bench struct {
+	// working is held by the goroutine that writes to the document's memory.
+	working sync.Mutex
+	// news holds a token once there is something to take.
+	news chan struct{}
+
+	mu     sync.Mutex
+	done   *done
+	told   func()
+	unfree error
+}
+
+// decode decodes p at size, unless stopped, into mem.
+func (b *bench) decode(ctx context.Context, mem *memory.Shared, p *picture, size image.Point) {
+	b.working.Lock()
+	defer b.working.Unlock()
+	if ctx.Err() != nil {
+		return
+	}
+	got := decoded(ctx, mem, p.encoded, p.turned, size)
+	if b.leave(ctx, got) {
+		b.tell()
+	}
+}
+
+// leave leaves got to take; a decode stopped meanwhile is freed, as nobody
+// takes it.
+func (b *bench) leave(ctx context.Context, got done) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if ctx.Err() != nil {
+		b.unfree = errors.Join(b.unfree, got.bitmap.held.Free())
+		return false
+	}
+	b.done = &got
+	return true
+}
+
+func (b *bench) take() (done, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.done == nil {
+		return done{}, false
+	}
+	got := *b.done
+	b.done = nil
+	return got, true
+}
+
+func (b *bench) tell() {
+	select {
+	case b.news <- struct{}{}:
+	default:
+	}
+	b.mu.Lock()
+	told := b.told
+	b.mu.Unlock()
+	if told != nil {
+		told()
+	}
+}
+
+func (b *bench) onNews(told func()) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.told = told
+}
+
+// rest waits for the decode stopped last to end.
+func (b *bench) rest() error {
+	b.working.Lock()
+	defer b.working.Unlock()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.unfree
+}
+
+// errPanicked is a picture whose decoder panicked, which costs the
+// document that picture and not the program.
+var errPanicked = errors.New("its decoder panicked")
+
+func decoded(ctx context.Context, mem *memory.Shared, e imagedecode.Encoded, o exif.Orientation, size image.Point) (got done) {
+	defer func() {
+		if p := recover(); p != nil {
+			got = done{err: fmt.Errorf("%w: %v", errPanicked, p)}
+		}
+	}()
+	held, pix, err := e.Decode(ctx, mem, o, size)
+	return done{bitmap: bitmap{pix: pix, held: held}, err: err}
+}

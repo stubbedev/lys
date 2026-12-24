@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -150,6 +151,9 @@ func (hs *harness) pictureShows(t *testing.T) bool {
 		doc := hs.c.reader.view.Document()
 		if doc == nil {
 			return
+		}
+		if err := doc.Settle(context.Background(), 0, 1); err != nil {
+			t.Fatal(err)
 		}
 		tile, err := doc.Tile(0)
 		if err != nil {

@@ -56,6 +56,31 @@ func (r *renderer) texture(h onerender.ImageHandle) *tex {
 	return nil
 }
 
+// picture returns the pixels of a [PictureDrawer]'s image drawn w by h device
+// pixels large, nil while there are none, and the part of them the item shows;
+// false for an image of another source. The pixels behind a handle are the
+// same for the whole drawing, so their texture is made once.
+func (r *renderer) picture(d *onerender.ImageData, w, h float64) (*tex, onerender.Rect, bool) {
+	pd, ok := r.opt.Images.(PictureDrawer)
+	if !ok {
+		return nil, onerender.Rect{}, false
+	}
+	pic, ok := pd.PictureToDraw(d, w, h)
+	if !ok || pic.Pix == nil {
+		return nil, onerender.Rect{}, ok
+	}
+	k := imgKey{h: d.Image}
+	e, found := r.images[k]
+	if !found {
+		if r.images == nil {
+			r.images = map[imgKey]*imgEntry{}
+		}
+		e = &imgEntry{t: &tex{w: pic.W, h: pic.H, pix: pic.Pix}, ok: true}
+		r.images[k] = e
+	}
+	return e.t, pic.Src, true
+}
+
 // svgDoc parses the SVG behind a handle once.
 type svgEntry struct {
 	doc *svg.Document
@@ -204,24 +229,25 @@ func (r *renderer) drawImage(i int, it *onerender.Item) {
 		return
 	}
 	sx, sy := r.scales()
-	src := d.Src
-	t := r.texture(d.Image)
-	if t == nil {
-		t, src = r.svgTexture(d, it.Rect, sx, sy)
-		if t == nil {
-			return
+	var tl *tileSpec
+	dst := it.Rect
+	if d.Tiled {
+		tl = &tileSpec{area: d.TileArea, gap: d.Gap}
+	} else {
+		dst = r.snapRect(dst)
+	}
+	t, src, ok := r.picture(d, dst.W*sx, dst.H*sy)
+	if !ok {
+		src = d.Src
+		if t = r.texture(d.Image); t == nil {
+			t, src = r.svgTexture(d, it.Rect, sx, sy)
 		}
+	}
+	if t == nil {
+		return
 	}
 	if !(src.W > 0 && src.H > 0) {
 		src = onerender.Rect{W: float64(t.w), H: float64(t.h)}
-	}
-	var tl *tileSpec
-	if d.Tiled {
-		tl = &tileSpec{area: d.TileArea, gap: d.Gap}
-	}
-	dst := r.snapRect(it.Rect)
-	if tl != nil {
-		dst = it.Rect
 	}
 	r.drawTexture(t, src, dst, d.Sampling == onerender.SampleSmooth, tl)
 }

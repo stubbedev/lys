@@ -137,6 +137,20 @@ rectangle under a clip that is one, is filled with each pixel's covered
 area, blended source-over by lib/render's arithmetic, building no path
 through oneimage.
 
+### Pictures decoded by the host
+
+`pictures_lys.go`, `page.go`, `paint_misc.go`, `replaced_more.go`,
+`shapes.go`, `fontface.go`, `raster/raster.go`, `raster/image.go`: with
+`Options.Pictures` set, every picture a document names, in an `img`, a
+background, a list marker, a border image or generated content, is the
+host's: the page asks it for the natural size to lay out with, and the
+rasterizer for the pixels at the size they are drawn at, which may not be
+there yet (`Page.PictureToDraw`). `Page.PictureDamage` is where a picture is
+drawn, for when they are. The page then decodes nothing itself: an SVG
+image, an `@font-face` font, whose glyphs may be pictures, and an image in
+`shape-outside`, whose pixels the layout would wait for, do not load.
+Without the option nothing changes.
+
 ### Integers parsed at the width they are stored in
 
 `style_paint.go` (`--host-scope`), `paged_links.go` (`parseLeaderKey`)

@@ -3,6 +3,7 @@
 package htmlwidget
 
 import (
+	"errors"
 	"image"
 	"log"
 	"math"
@@ -23,6 +24,9 @@ type Config struct {
 	Scale func() float64
 	// OnLink opens the address of a link clicked.
 	OnLink func(href string)
+	// Invoke runs fn on the view's loop, from any goroutine: a picture
+	// decoded off it comes back to be drawn through Invoke.
+	Invoke func(fn func())
 	// Log hears what could not be drawn.
 	Log *log.Logger
 	// Font labels the view's context menu.
@@ -87,7 +91,28 @@ func (v *View) Show(doc *htmlview.Document) {
 		}
 	}
 	v.doc = doc
+	if doc != nil {
+		doc.OnPicture(func() { v.cfg.Invoke(func() { v.land(doc) }) })
+	}
 	v.InvalidateLayout()
+}
+
+// land draws what has been decoded of doc's pictures, while the view still
+// shows doc.
+func (v *View) land(doc *htmlview.Document) {
+	if v.doc != doc {
+		return
+	}
+	landing, err := doc.Land()
+	if err := errors.Join(err, landing.Failed); err != nil {
+		v.cfg.Log.Printf("htmlwidget: %v", err)
+	}
+	if landing.Relaid {
+		v.InvalidateLayout()
+	}
+	for _, box := range landing.Boxes {
+		v.InvalidateRect(v.rect(box).Intersect(v.Bounds()))
+	}
 }
 
 // Document is the document shown, nil for none.

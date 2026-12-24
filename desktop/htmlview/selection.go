@@ -402,6 +402,7 @@ func (d *Document) redraw(band image.Rectangle) error {
 			return err
 		}
 	}
+	d.pictures.start()
 	return nil
 }
 

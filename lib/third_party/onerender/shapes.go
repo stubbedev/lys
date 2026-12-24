@@ -628,7 +628,7 @@ func (p *Page) shapeRowsFor(url string, thr, w, h float64) *shapeImgRows {
 		return r
 	}
 	var out *shapeImgRows
-	if data, mime, ok := p.resource(url); ok && len(data) > 0 {
+	if data, mime, ok := p.resource(url); ok && len(data) > 0 && p.opts.Pictures == nil {
 		var img image.Image
 		if mime == "image/svg+xml" || svgLike(data) {
 			sw, sh := int(math.Ceil(w)), int(math.Ceil(h))

@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/media/internal/riffwave"
 	"github.com/stubbedev/lys/lib/media/lpcm"
 )
 
 const (
-	riffMagic        = "RIFF"
 	rf64Magic        = "RF64"
 	bw64Magic        = "BW64"
 	waveMagic        = "WAVE"
@@ -42,7 +42,7 @@ var waveInfoTags = [...]struct {
 // BW64 WAVE file.
 func isWAV(head []byte) bool {
 	switch string(head[:4]) {
-	case riffMagic, rf64Magic, bw64Magic:
+	case filemagic.RIFF, rf64Magic, bw64Magic:
 		return string(head[8:12]) == waveMagic
 	}
 	return false

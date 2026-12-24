@@ -18,7 +18,8 @@ import (
 // source row read at a time), and the cubic pass keeps only the
 // horizontally filtered rows its vertical taps span. Any source model
 // reads through a row converter, YCbCr and NRGBA without a per-pixel
-// interface call.
+// interface call, and any other image.RGBA64Image, as those of package
+// image are, without a per-pixel allocation.
 func Resample(src image.Image, srcRect image.Rectangle, dstW, dstH int) *image.RGBA {
 	if dstW <= 0 || dstH <= 0 {
 		return image.NewRGBA(image.Rectangle{})
@@ -176,6 +177,15 @@ func rowReader(src image.Image, r image.Rectangle) func(y int) []uint8 {
 			for x := range w {
 				v := s.Pix[o+x]
 				buf[x*4], buf[x*4+1], buf[x*4+2], buf[x*4+3] = v, v, v, 0xff
+			}
+			return buf
+		}
+	}
+	if s, ok := src.(image.RGBA64Image); ok {
+		return func(y int) []uint8 {
+			for x := range w {
+				c := s.RGBA64At(r.Min.X+x, r.Min.Y+y)
+				buf[x*4], buf[x*4+1], buf[x*4+2], buf[x*4+3] = uint8(c.R>>8), uint8(c.G>>8), uint8(c.B>>8), uint8(c.A>>8)
 			}
 			return buf
 		}

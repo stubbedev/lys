@@ -281,7 +281,7 @@ func New(cfg Config) (*View, error) {
 	v.pages.scroll.FillY = cfg.Sizing.fromTop()
 	v.pageIndicator = newPageIndicator(cfg.Font)
 	if cfg.Scale != nil {
-		v.mail = newMessageView(cfg.Font, cfg.Scale, cfg.OpenURI)
+		v.mail = newMessageView(cfg.Font, cfg.Scale, cfg.OpenURI, cfg.Invoke)
 	}
 	switch cfg.Frame {
 	case Stacked:

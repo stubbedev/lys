@@ -1,8 +1,10 @@
 package render
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+	"image/draw"
 	"math"
 	"runtime"
 	"testing"
@@ -77,6 +79,35 @@ func TestResamplePremultipliesNRGBA(t *testing.T) {
 	got := Resample(src, src.Bounds(), 4, 4).RGBAAt(1, 1)
 	if got.A != 0x80 || got.R != 0x80 || got.G != 0x40 {
 		t.Errorf("resampled %v, want the premultiplied {128 64 0 128}", got)
+	}
+}
+
+// onlyAt is an image read through At alone.
+type onlyAt struct{ image.Image }
+
+// A source of a model with no reader of its own resamples as reading each
+// of its pixels through At does, without allocating for each.
+func TestResampleReadsEveryStandardModelWithoutAllocatingAPixel(t *testing.T) {
+	r := image.Rect(0, 0, 60, 40)
+	photo := wallpaper()
+	for name, src := range map[string]draw.Image{
+		"NRGBA64": image.NewNRGBA64(r), "RGBA64": image.NewRGBA64(r), "Gray16": image.NewGray16(r), "CMYK": image.NewCMYK(r),
+		"Paletted": image.NewPaletted(r, color.Palette{color.NRGBA{R: 0xff, A: 0x80}, color.Gray{Y: 0x40}}),
+	} {
+		draw.Draw(src, r, photo, image.Point{}, draw.Src)
+		got, want := Resample(src, r, 20, 14), Resample(onlyAt{src}, r, 20, 14)
+		if !bytes.Equal(got.Pix, want.Pix) {
+			t.Errorf("%s resamples otherwise than through At", name)
+		}
+		dst := image.NewRGBA(image.Rect(0, 0, 20, 14))
+		n := testing.AllocsPerRun(3, func() {
+			if err := ResampleTo(dst, src, r); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if n > 60 {
+			t.Errorf("%s of %d pixels resamples in %v allocations", name, r.Dx()*r.Dy(), n)
+		}
 	}
 }
 

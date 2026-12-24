@@ -76,7 +76,8 @@ func OpenPage(r io.ReaderAt, size int64, n int) (Page, error) {
 // Measure is the MIME type of the page's format and what decoding it
 // allocates, as MeasureData measures a picture's bytes.
 func (p Page) Measure() (string, int64, error) {
-	return measure(p.reader())
+	m, err := measure(p.reader())
+	return m.mimeType, m.bytes, err
 }
 
 // Orientation is the orientation the page records, as Orientation reads

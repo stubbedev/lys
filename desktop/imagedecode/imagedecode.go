@@ -247,7 +247,7 @@ func DecodeStored(data []byte) (image.Image, []byte, error) {
 // lys-docthumb converts by.
 func Decode(data []byte) (image.Image, error) {
 	r := bytes.NewReader(data)
-	img, err := decodeImage(r, r, fmt.Sprintf("a picture of %d bytes", len(data)))
+	img, err := decodeImage(r, r, nameOf(data))
 	if err == nil || errors.Is(err, ErrNeedsHelper) {
 		return img, err
 	}

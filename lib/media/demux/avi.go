@@ -6,6 +6,8 @@ import (
 	"io"
 	"sort"
 	"time"
+
+	"github.com/stubbedev/lys/lib/filemagic"
 )
 
 const (
@@ -94,7 +96,7 @@ type aviFile struct {
 func openAVI(src *source) (*aviFile, error) {
 	f := &aviFile{src: src}
 	err := eachChunk(src, 0, binary.LittleEndian, headerSize, func(c riffChunk) (bool, error) {
-		if c.id != riffMagic || c.size < aviListHeader {
+		if c.id != filemagic.RIFF || c.size < aviListHeader {
 			return false, nil
 		}
 		form, err := src.view(c.data, aviListHeader)

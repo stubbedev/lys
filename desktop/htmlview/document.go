@@ -45,7 +45,8 @@ type Source struct {
 }
 
 // Host is what a document's host lends it: the fonts it is set in, and
-// the memory its tiles are drawn in, off the Go heap until Drop.
+// the memory its tiles are drawn in and its pictures decoded in, off the
+// Go heap until Drop. A host that closes that memory calls Close first.
 type Host struct {
 	Fonts  *Fonts
 	Memory *memory.Shared
@@ -83,6 +84,12 @@ func (v Viewport) zoomed(content float64) Viewport {
 // far. Prepare makes one on any goroutine; after that it belongs to the
 // one goroutine that shows it.
 //
+// Its pictures decode as tiles that show them are drawn, off that goroutine
+// and within a budget (perDocument): the box of one is laid out at its final
+// size and drawn empty until Land, or Settle, draws the picture in it. One
+// that does not decode, or is past the budget, shows as its alternative
+// text, as one that does not load does.
+//
 // A document whose content is wider than the viewport it is shown at is
 // laid out as wide as its content and drawn smaller to fit, as a mail
 // reader shows a newsletter: at is the viewport it is shown at, laid the
@@ -104,6 +111,7 @@ type Document struct {
 	shiftMem memory.Slice[byte]
 	sel      selecting
 	hover    onerender.NodeID
+	pictures *pictures
 }
 
 // Prepare parses src and lays it out at the viewport, reading its
@@ -122,11 +130,12 @@ func Prepare(ctx context.Context, src Source, host Host, at Viewport) (*Document
 		return nil, fmt.Errorf("htmlview: parsing the document: %w", err)
 	}
 	look := src.Look.styled(doc)
+	pictures := newPictures(host.Memory)
 	source := laidSource{
 		doc: doc, sheet: look.sheet,
-		options: onerender.Options{Fonts: set, Resources: resolver(src.Resources), DarkScheme: src.Look.Dark},
+		options: onerender.Options{Fonts: set, Resources: resolver(src.Resources), Pictures: pictures.open, DarkScheme: src.Look.Dark},
 	}
-	d := &Document{source: source, paper: look.paper, at: at, mem: host.Memory, tiles: map[int]*tile{}, hover: onerender.NoNode}
+	d := &Document{source: source, paper: look.paper, at: at, mem: host.Memory, tiles: map[int]*tile{}, hover: onerender.NoNode, pictures: pictures}
 	if err := d.layout(ctx); err != nil {
 		return nil, err
 	}
@@ -177,7 +186,7 @@ func (d *Document) layOut(ctx context.Context, v Viewport) error {
 	if err != nil {
 		return err
 	}
-	d.page, d.laid = page, v
+	d.page, d.laid, d.top = page, v, 0
 	return nil
 }
 
@@ -313,6 +322,7 @@ func (d *Document) Fit(at Viewport) error {
 		return nil
 	}
 	d.at = at
+	d.pictures.refit()
 	return d.layout(context.Background())
 }
 
@@ -361,6 +371,7 @@ func (d *Document) tile(k int) (*tile, error) {
 		return nil, errors.Join(err, d.letGo(t))
 	}
 	d.tiles[k] = t
+	d.pictures.start()
 	return t, nil
 }
 

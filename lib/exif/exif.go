@@ -44,7 +44,7 @@ func Read(r io.ReaderAt) (Orientation, error) {
 		return readJPEG(r)
 	case strings.HasPrefix(h, tiffLittle), strings.HasPrefix(h, tiffBig):
 		return readTIFF(io.NewSectionReader(r, 0, 1<<62), "TIFF")
-	case len(h) == len(head) && h[:4] == "RIFF" && h[8:] == "WEBP":
+	case len(h) == len(head) && h[:4] == filemagic.RIFF && h[8:] == filemagic.WebP:
 		return readWebP(r, int64(binary.LittleEndian.Uint32(head[4:8]))+8)
 	case strings.HasPrefix(h, filemagic.PNG):
 		return readPNG(r)

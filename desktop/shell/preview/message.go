@@ -26,12 +26,13 @@ type messageView struct {
 }
 
 // newMessageView is the view a message shows in, laid out at scale in
-// font, its links opening through openURI (nil leaves them inert).
-func newMessageView(font render.Font, scale func() float64, openURI func(string)) *messageView {
+// font, its links opening through openURI (nil leaves them inert) and its
+// pictures coming back to the loop through invoke.
+func newMessageView(font render.Font, scale func() float64, openURI func(string), invoke func(fn func())) *messageView {
 	if openURI == nil {
 		openURI = func(href string) { log.Printf("preview: a message's link %q leads nowhere here", href) }
 	}
-	m := &messageView{doc: htmlwidget.New(htmlwidget.Config{Scale: scale, OnLink: openURI, Log: log.Default(), Font: font})}
+	m := &messageView{doc: htmlwidget.New(htmlwidget.Config{Scale: scale, OnLink: openURI, Invoke: invoke, Log: log.Default(), Font: font})}
 	m.page = widget.NewScroll(m.doc)
 	m.page.VerticalOnly, m.page.FillY = true, true
 	m.page.AddClass("preview-message-page")

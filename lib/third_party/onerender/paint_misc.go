@@ -38,6 +38,8 @@ type pageImage struct {
 	svg bool
 	// host is what the host's image source answered, when it did.
 	host *hostImageInfo
+	// pic is what the host's picture source answered, when it did.
+	pic Picture
 }
 
 type imageTable struct {
@@ -73,6 +75,13 @@ func (p *Page) imageNamed(url string, stored bool) (h ImageHandle, nat naturalDi
 	im := pageImage{url: url, stored: stored}
 	if hi, found := p.hostImage(url); found {
 		im.nat, im.host, im.loaded = rasterNatural(hi.w, hi.h), hi, true
+	} else if p.opts.Pictures != nil {
+		if pic, found := p.picture(url, stored); found {
+			w, h := pic.Size()
+			im.nat, im.pic, im.loaded = rasterNatural(float64(w), float64(h)), pic, true
+		} else {
+			p.noteUnreadableImage(url)
+		}
 	} else if data, mime, found := p.resource(url); found {
 		if nat, good := imageNatural(data, mime, stored); good {
 			im.nat, im.data, im.mime, im.loaded = nat, data, mime, true
@@ -153,8 +162,8 @@ func (p *Page) imageFitted(h ImageHandle, w, hgt float64) (hd ImageHandle, sw, s
 
 // ImagePixels decodes the image behind a handle of the last paint to
 // straight-alpha RGBA, 4 bytes per pixel, row by row. ok is false when the
-// image could not be decoded (SVG images are not rasterized here). The
-// result is cached.
+// image could not be decoded (SVG images are not rasterized here, and a
+// [PictureSource]'s come from [Page.PictureToDraw]). The result is cached.
 func (p *Page) ImagePixels(h ImageHandle) (w, hgt int, rgba []byte, ok bool) {
 	if h > 0xffff {
 		// An image of a nested document.

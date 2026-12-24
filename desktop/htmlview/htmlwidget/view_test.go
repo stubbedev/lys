@@ -2,6 +2,7 @@ package htmlwidget
 
 import (
 	"context"
+	"errors"
 	"image/color"
 	"log"
 	"strings"
@@ -27,29 +28,40 @@ var look = htmlview.Look{Paper: htmlview.RGB{R: 0xfa, G: 0xfa, B: 0xf8}, Ink: ht
 
 func prepare(t *testing.T, html string, at htmlview.Viewport) *htmlview.Document {
 	t.Helper()
+	return prepareWith(t, html, nil, at)
+}
+
+func prepareWith(t *testing.T, html string, pictures map[string][]byte, at htmlview.Viewport) *htmlview.Document {
+	t.Helper()
 	fonts := htmlview.NewFonts(htmlviewtest.Geist{}, func() htmlview.Families {
 		return htmlview.Families{Sans: htmlviewtest.Family, Mono: htmlviewtest.Family}
 	}, log.New(&logtest.Log{}, "", 0))
 	mem := new(memory.Shared)
-	t.Cleanup(func() {
-		if err := mem.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	d, err := htmlview.Prepare(context.Background(), htmlview.Source{HTML: []byte(html), Look: look}, htmlview.Host{Fonts: fonts, Memory: mem}, at)
+	d, err := htmlview.Prepare(context.Background(), htmlview.Source{HTML: []byte(html), Resources: pictures, Look: look}, htmlview.Host{Fonts: fonts, Memory: mem}, at)
 	if err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
+	t.Cleanup(func() {
+		if err := errors.Join(d.Close(), mem.Close()); err != nil {
+			t.Error(err)
+		}
+	})
 	return d
 }
 
+// host is what a view's application does for it: posted is what it was
+// handed to run on its loop.
 type host struct {
-	links []string
+	links  []string
+	posted chan func()
 }
+
+// posts is a host whose loop the test is.
+func posts() *host { return &host{posted: make(chan func(), 16)} }
 
 func newView(t *testing.T, h *host, scale float64) *View {
 	t.Helper()
-	return New(Config{Scale: func() float64 { return scale }, OnLink: func(href string) { h.links = append(h.links, href) }, Log: log.New(&logtest.Log{}, "", 0)})
+	return New(Config{Scale: func() float64 { return scale }, OnLink: func(href string) { h.links = append(h.links, href) }, Invoke: func(fn func()) { h.posted <- fn }, Log: log.New(&logtest.Log{}, "", 0)})
 }
 
 func shown(t *testing.T, v *View, html string, width int) {

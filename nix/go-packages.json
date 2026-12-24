@@ -2604,7 +2604,10 @@
     ],
     "testImports": [
       "desktop/docrender/specimentest",
+      "desktop/htmlview/htmlviewtest",
+      "desktop/imagedecode/imagedecodetest",
       "lib/iwa/iwatest",
+      "lib/logtest",
       "lib/render/fonttest",
       "lib/third_party/folio/html/icstest",
       "lib/third_party/typesetting/font",
@@ -2612,7 +2615,9 @@
       "mail/body/bodytest"
     ],
     "testExternal": [
+      "image/color",
       "image/png",
+      "log",
       "path/filepath",
       "reflect",
       "testing"
@@ -2782,7 +2787,9 @@
   "desktop/htmlview": {
     "imports": [
       "desktop/config",
+      "desktop/imagedecode",
       "desktop/offheap",
+      "lib/exif",
       "lib/render",
       "lib/text",
       "lib/third_party/onehtml",
@@ -2799,6 +2806,7 @@
       "image",
       "image/color",
       "log",
+      "maps",
       "math",
       "slices",
       "strconv",
@@ -2809,12 +2817,20 @@
     ],
     "testImports": [
       "desktop/htmlview/htmlviewtest",
+      "desktop/imagedecode/imagedecodetest",
+      "lib/filemagic",
       "lib/logtest",
       "lib/testbuild",
       "lib/third_party/typesetting/font"
     ],
     "testExternal": [
       "bytes",
+      "encoding/base64",
+      "encoding/binary",
+      "golang.org/x/image/font/gofont/gomono",
+      "image/draw",
+      "image/gif",
+      "image/jpeg",
       "image/png",
       "testing"
     ]
@@ -2837,12 +2853,14 @@
       "ui/widget"
     ],
     "external": [
+      "errors",
       "image",
       "log",
       "math"
     ],
     "testImports": [
       "desktop/htmlview/htmlviewtest",
+      "desktop/imagedecode/imagedecodetest",
       "desktop/shell/treetest",
       "lib/gputest",
       "lib/logtest",
@@ -3170,6 +3188,7 @@
       "os",
       "slices",
       "strconv",
+      "strings",
       "time"
     ],
     "testImports": [
@@ -3185,7 +3204,6 @@
       "reflect",
       "runtime",
       "runtime/metrics",
-      "strings",
       "syscall",
       "testing"
     ]
@@ -8045,6 +8063,7 @@
   },
   "lib/media/demux": {
     "imports": [
+      "lib/filemagic",
       "lib/intconv",
       "lib/internal/isobmff",
       "lib/internal/matroska",

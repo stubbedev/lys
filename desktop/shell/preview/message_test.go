@@ -1,6 +1,7 @@
 package preview
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"log"
@@ -17,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/body/bodytest"
 	"github.com/stubbedev/lys/ui/fontfiles"
@@ -169,4 +171,19 @@ func TestAMessageFilesInlinePictureIsNoAttachment(t *testing.T) {
 	if v.Renderer() != Message || v.mail.files.Visible() || len(attachmentButtons(v)) != 0 {
 		t.Errorf("a message drawing its one picture inline shows %v, its row %v with %d buttons, want none", v.Renderer(), v.mail.files.Visible(), len(attachmentButtons(v)))
 	}
+}
+
+func TestAMessagesPictureComesToTheViewThatShowsIt(t *testing.T) {
+	h := newHarness(t)
+	h.src.Fonts = messageFonts(t)
+	v := h.view(nil)
+	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "menu.eml"), bodytest.Sample(pngData(t, gradient(400, 400)))))
+	v.mail.doc.Arrange(render.Rect{W: 320, H: 200})
+	paint := func() []byte {
+		buf := make([]byte, render.Stride(320)*200)
+		v.mail.doc.Paint(render.New(buf, render.Stride(320), 320, 200))
+		return buf
+	}
+	empty := paint()
+	h.until("the message's picture", func() bool { return !bytes.Equal(paint(), empty) })
 }

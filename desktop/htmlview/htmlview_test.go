@@ -45,13 +45,22 @@ func prepare(t *testing.T, html string, resources map[string][]byte, at Viewport
 	return d
 }
 
+// pixel is the pixel of the document once the pictures beside it are drawn.
 func pixel(t *testing.T, d *Document, x, y int) color.RGBA {
 	t.Helper()
+	settle(t, d, y, y+1)
 	img, err := d.Tile(y / tileRows)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return img.RGBAAt(x, y%tileRows)
+}
+
+func settle(t *testing.T, d *Document, from, to int) {
+	t.Helper()
+	if err := d.Settle(context.Background(), from, to); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func pngOf(t *testing.T, c color.NRGBA) []byte {

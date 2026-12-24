@@ -62,6 +62,13 @@ type Options struct {
 	// data: URLs. It answers with the natural size and either an opaque handle
 	// (a GPU host that keeps its own textures) or the pixels. See [ImageInfo].
 	ImageSource func(address string) (ImageInfo, bool)
+	// Pictures, when set, decodes every picture the document names that
+	// ImageSource does not answer for: the page itself decodes none, and
+	// reads no file that would have it decode one, neither an SVG image nor
+	// an @font-face font. An image that shapes a float (shape-outside),
+	// whose pixels the layout itself needs, is one that does not load. See
+	// [PictureSource].
+	Pictures PictureSource
 	// Scrollbars chooses whether scrollbars take room in layout (default
 	// [ScrollbarsHidden]).
 	Scrollbars ScrollbarMode

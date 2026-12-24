@@ -95,7 +95,7 @@ type reader struct {
 func newReader(c *Client) *reader {
 	r := &reader{c: c, stop: func() {}}
 	cfg := c.cfg
-	r.view = htmlwidget.New(htmlwidget.Config{Scale: func() float64 { return cfg.Scale }, OnLink: c.follow, Log: cfg.Log, Font: cfg.Font})
+	r.view = htmlwidget.New(htmlwidget.Config{Scale: func() float64 { return cfg.Scale }, OnLink: c.follow, Invoke: cfg.Host.Invoke, Log: cfg.Log, Font: cfg.Font})
 	r.view.AddClass("mail-reader-view")
 	r.page = widget.NewScroll(widget.NewClamp(cfg.space(measure), r.view))
 	r.page.VerticalOnly, r.page.FillY = true, true

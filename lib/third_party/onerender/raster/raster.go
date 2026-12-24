@@ -112,6 +112,16 @@ type PixelSource interface {
 	ImagePixels(h onerender.ImageHandle) (w, hgt int, rgba []byte, ok bool)
 }
 
+// PictureDrawer is a [PixelSource] that has the pixels of some of its images,
+// those of an [onerender.PictureSource], for the size they are drawn at.
+type PictureDrawer interface {
+	PixelSource
+	// PictureToDraw is the picture an image item shows w by h device pixels
+	// large, its pixels nil while there are none; false for an image that
+	// ImagePixels or ImageSVG has.
+	PictureToDraw(d *onerender.ImageData, w, h float64) (onerender.DrawnPicture, bool)
+}
+
 // SVGSource is a [PixelSource] that can also hand out SVG documents.
 type SVGSource interface {
 	PixelSource

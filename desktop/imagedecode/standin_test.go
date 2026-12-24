@@ -42,7 +42,7 @@ func TestAtLeastShiftKeepsBothSides(t *testing.T) {
 		{image.Pt(1020, 1020), 256, jpegCodec.maxShift, 1},
 		{image.Pt(100, 100), 256, jpegCodec.maxShift, 0},
 	} {
-		if got := atLeastShift(c.size, c.side, c.max); got != c.shift {
+		if got := atLeastShift(c.size, image.Pt(c.side, c.side), c.max); got != c.shift {
 			t.Errorf("a %v picture for %d pixels decodes at 1/%d, want 1/%d", c.size, c.side, 1<<got, 1<<c.shift)
 		}
 	}

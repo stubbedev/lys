@@ -82,7 +82,10 @@ func MessageThumbnail(path string, size int, fonts *htmlview.Fonts) (_ *image.RG
 	if err != nil {
 		return nil, classify(what, err)
 	}
-	defer func() { err = errors.Join(err, msg.Document.Drop()) }()
+	defer func() { err = errors.Join(err, msg.Document.Close()) }()
+	if err := msg.Document.Settle(context.Background(), 0, size); err != nil {
+		return nil, fmt.Errorf("docrender: %s: %w", what, err)
+	}
 	img := image.NewRGBA(image.Rect(0, 0, int(math.Ceil(messagePageWidth*scale)), size))
 	if err := msg.Document.Draw(0, size, func(tile image.Image, top int) {
 		draw.Draw(img, tile.Bounds().Add(image.Pt(0, top)), tile, tile.Bounds().Min, draw.Src)

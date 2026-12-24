@@ -71,7 +71,7 @@ func OpenAtLeast(ctx context.Context, mem *memory.Shared, path string, side int)
 	head, _ := br.Peek(len(filemagic.PNG))
 	if codec, ok := offHeapCodecOf(head); ok {
 		scaled, _, err := codec.decodeScaled(mem, st, br, path, func(size image.Point) (uint, bool) {
-			return atLeastShift(size, side, codec.maxShift), true
+			return atLeastShift(size, image.Pt(side, side), codec.maxShift), true
 		})
 		return scaled, err
 	}
@@ -118,13 +118,13 @@ func (c offHeapCodec) decodeScaled(mem *memory.Shared, s *stream, br *bufio.Read
 	return Scaled{d, size}, true, nil
 }
 
-// atLeastShift is the largest scale-down, 0 to maxShift, that keeps both
-// sides of a picture of size at least side pixels.
-func atLeastShift(size image.Point, side int, maxShift uint) uint {
+// atLeastShift is the largest scale-down, 0 to maxShift, that keeps a
+// picture of size at least as wide and as tall as least.
+func atLeastShift(size, least image.Point, maxShift uint) uint {
 	shift := uint(0)
 	for shift < maxShift {
 		next := shift + 1
-		if (size.X+(1<<next)-1)>>next < side || (size.Y+(1<<next)-1)>>next < side {
+		if (size.X+(1<<next)-1)>>next < least.X || (size.Y+(1<<next)-1)>>next < least.Y {
 			break
 		}
 		shift = next

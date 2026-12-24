@@ -50,6 +50,9 @@ type fontSrc struct {
 func (p *Page) collectFontFaces() {
 	fs := newFontSet(p.opts.Fonts)
 	fs.res = func(u string) ([]byte, bool) {
+		if p.opts.Pictures != nil {
+			return nil, false
+		}
 		d, _, ok := p.resource(u)
 		return d, ok
 	}

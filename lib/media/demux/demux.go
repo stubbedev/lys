@@ -36,6 +36,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/media/lpcm"
 )
 
@@ -379,14 +380,14 @@ func Open(r io.ReaderAt, size int64, name string) (*File, error) {
 			return nil, fmt.Errorf("demux: %s: %w", name, err)
 		}
 		f.c, f.format = c, NativeFLAC
-	case string(head[:4]) == riffMagic && string(head[8:12]) == aviForm:
+	case string(head[:4]) == filemagic.RIFF && string(head[8:12]) == aviForm:
 		c, err := openAVI(src)
 		if err != nil {
 			return nil, fmt.Errorf("demux: %s: %w", name, err)
 		}
 		f.c, f.format = c, AVI
 	case isWAV(head[:]):
-		c, err := openWAV(src, string(head[:4]) != riffMagic)
+		c, err := openWAV(src, string(head[:4]) != filemagic.RIFF)
 		if err != nil {
 			return nil, fmt.Errorf("demux: %s: %w", name, err)
 		}

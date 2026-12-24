@@ -78,10 +78,18 @@ func (d *Document) free(tiles ...*tile) error {
 	return offheap.Free(d.mem, bufs...)
 }
 
-// Drop lets go of every tile drawn of the document and frees the memory
-// it drew them in. The document draws again into new memory.
+// Close drops the document and waits for a decode it gave up to let go of
+// the document's memory, for a host that closes that next.
+func (d *Document) Close() error {
+	return errors.Join(d.Drop(), d.pictures.bench.rest())
+}
+
+// Drop lets go of every tile drawn of the document and every picture
+// decoded of it, and frees the memory they lie in: at once, but for what a
+// decode under way works in, which is freed as it ends. The document draws
+// and decodes again into new memory.
 func (d *Document) Drop() error {
-	var errs []error
+	errs := []error{d.pictures.drop()}
 	for k, t := range d.tiles {
 		errs = append(errs, d.free(t))
 		delete(d.tiles, k)
