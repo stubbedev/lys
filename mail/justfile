@@ -47,7 +47,7 @@ build:
 dist:
     just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-mail ./cmd/lys-mail-body ./cmd/lys-mail-client
     just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build-in ../desktop/dochelper/goenv.json dist ../desktop/cmd/lys-docthumb
-    go tool install-icons dist/icons/hicolor/scalable/actions $(cat resources/icons.txt)
+    mapfile -t icons < resources/icons.txt && go tool install-icons dist/icons/hicolor/scalable/actions "${icons[@]}"
 
 # Run the mail client.
 run-client *args:

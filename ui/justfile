@@ -97,6 +97,7 @@ headless:
     dir="{{ headless_test_dir }}"
     just test-env "$dir" || exit 1
     trap 'just test-env-stop "$dir"' EXIT INT TERM
+    # shellcheck source=/dev/null
     . "$dir/client.env"
     export WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$dir" LYS_TEST_SESSION="$dir" LYS_TEST_HEADLESS=1
     # The client-side cursor path needs a theme; the dev shell supplies
@@ -188,6 +189,7 @@ demo-headless LYS_DEBUG="input,frame": test-env test-build
     if [ ! -f "$dir/client.env" ]; then
         echo "test compositor env missing; run just test-env"; exit 1
     fi
+    # shellcheck source=/dev/null
     . "$dir/client.env"
     export WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$dir" LYS_DEBUG="{{ LYS_DEBUG }}"
     "$dir/lys-ui-hello" >"$dir/demo.log" 2>&1 &
@@ -220,6 +222,7 @@ docshots dir="../docs/public/ui-widgets":
     # output is centered over its edges, cropping the shot.
     just test-env "$env" "mode 2560x1600 scale 2" || exit 1
     trap 'just test-env-stop "$env"' EXIT INT TERM
+    # shellcheck source=/dev/null
     . "$env/client.env"
     export WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$env"
     go run ./cmd/lys-ui-gallery -shots "{{ dir }}"
@@ -236,6 +239,7 @@ multi-headless LYS_DEBUG="input,frame": test-env test-build
     if [ ! -f "$dir/client.env" ]; then
         echo "test compositor env missing; run just test-env"; exit 1
     fi
+    # shellcheck source=/dev/null
     . "$dir/client.env"
     export WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$dir" LYS_DEBUG="{{ LYS_DEBUG }}"
     go build -tags lysdebug -o "$dir/lys-ui-multi" ./cmd/lys-ui-multi || exit 1
@@ -320,12 +324,12 @@ test-env dir=test_dir output="mode 1280x800 scale 1":
         WLR_RENDERER=pixman sh -c "echo \$\$ > '$dir/sway.pid'; $boot" \
         >"$dir/sway.log" 2>&1 &
     sock=""
-    for i in $(seq 1 50); do
-        sock=$(ls "$dir"/wayland-[0-9]* 2>/dev/null | head -1)
-        [ -n "$sock" ] && break
+    for _ in $(seq 1 50); do
+        for sock in "$dir"/wayland-[0-9]*; do break; done
+        [ -e "$sock" ] && break
         sleep 0.2
     done
-    if [ -z "$sock" ]; then
+    if [ ! -e "$sock" ]; then
         echo "sway failed to start; log: $dir/sway.log"
         tail -n 40 "$dir/sway.log"
         exit 1
@@ -340,7 +344,7 @@ test-env-stop dir=test_dir:
     if [ -f "$dir/sway.pid" ]; then
         pid="$(cat "$dir/sway.pid")"
         kill "$pid" 2>/dev/null
-        for i in $(seq 1 20); do
+        for _ in $(seq 1 20); do
             kill -0 "$pid" 2>/dev/null || break
             sleep 0.1
         done
@@ -361,26 +365,32 @@ test-env-stop dir=test_dir:
 test-log:
     tail -n 40 -f {{ test_dir }}/demo.log
 
+[private]
+[positional-arguments]
+[script("sh")]
+wlpointer +args: test-env test-build
+    set -eu
+    set -a
+    # shellcheck source=/dev/null
+    . {{ test_dir }}/client.env
+    set +a
+    XDG_RUNTIME_DIR={{ test_dir }} exec {{ test_dir }}/wlpointer "$@"
+
 # Move the virtual pointer to compositor coordinates in the test env.
-move x="220" y="120": test-env test-build
-    env XDG_RUNTIME_DIR={{ test_dir }} $(cat {{ test_dir }}/client.env) {{ test_dir }}/wlpointer move {{ x }} {{ y }}
+move x="220" y="120": (wlpointer "move" x y)
 
 # Click the virtual pointer at compositor coordinates (optional button code).
-click x="220" y="120" button="272": test-env test-build
-    env XDG_RUNTIME_DIR={{ test_dir }} $(cat {{ test_dir }}/client.env) {{ test_dir }}/wlpointer click {{ x }} {{ y }} {{ button }}
+click x="220" y="120" button="272": (wlpointer "click" x y button)
 
 # Rest the pointer on compositor coordinates for a duration, so
 # dwell-dependent behavior (tooltip delay) can trigger.
-dwell x="150" y="80" ms="900": test-env test-build
-    env XDG_RUNTIME_DIR={{ test_dir }} $(cat {{ test_dir }}/client.env) {{ test_dir }}/wlpointer dwell {{ x }} {{ y }} {{ ms }}
+dwell x="150" y="80" ms="900": (wlpointer "dwell" x y ms)
 
 # Send a vertical wheel tick at compositor coordinates (positive down).
-axis x="450" y="350" dy="60": test-env test-build
-    env XDG_RUNTIME_DIR={{ test_dir }} $(cat {{ test_dir }}/client.env) {{ test_dir }}/wlpointer axis {{ x }} {{ y }} {{ dy }}
+axis x="450" y="350" dy="60": (wlpointer "axis" x y dy)
 
 # Sweep the pointer along a row (y0 == y1) or column through the test env.
-sweep x0="100" y0="100" x1="600" y1="100" step="40": test-env test-build
-    env XDG_RUNTIME_DIR={{ test_dir }} $(cat {{ test_dir }}/client.env) {{ test_dir }}/wlpointer sweep {{ x0 }} {{ y0 }} {{ x1 }} {{ y1 }} {{ step }}
+sweep x0="100" y0="100" x1="600" y1="100" step="40": (wlpointer "sweep" x0 y0 x1 y1 step)
 
 # Run the layer-shell panel (lys-ui-panel): right-anchored widgets with live input.
 panel:

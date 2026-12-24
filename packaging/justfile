@@ -17,7 +17,7 @@ maintainer := env("DEBFULLNAME", "Alexander Bugge Stage") + " <" + env("DEBEMAIL
 [script("bash")]
 go-build out +packages:
     set -euo pipefail
-    go="${LYS_DIST_GO:?go-build: LYS_DIST_GO names no Go; run it in a packaged component's dev shell, which sets it to the flake's dist-go}"
+    go="${LYS_DIST_GO:?go-build: LYS_DIST_GO names no Go; run it in the dev shell of a packaged component, which sets it to dist-go of the flake}"
     out="$1"
     shift
     CGO_ENABLED=0 "${go}" build -trimpath -ldflags "-s -w" -o "${out}/" "$@"
@@ -145,7 +145,7 @@ store-check-test:
 # packaging/debian/copyright, both written by `go run ./ci/licenses` from
 # packaging/licenses.json and what the component's binaries link.
 [script("bash")]
-build component archive version format="":
+build component archive version $format="":
     set -euo pipefail
     name="lys-{{ component }}"
     archive="$(readlink -f "{{ archive }}")"
@@ -200,11 +200,11 @@ build component archive version format="":
         render "packaging/rpm/${name}.spec.in" "${topdir}/SPECS/${name}.spec" "$(LC_ALL=C date -u '+%a %b %d %Y')"
         rpmbuild --define "_topdir ${topdir}" -bb "${topdir}/SPECS/${name}.spec"
     }
-    case "{{ format }}" in
+    case "${format}" in
     "") deb; rpm ;;
     deb) deb ;;
     rpm) rpm ;;
-    *) echo "unknown package format: {{ format }}" >&2; exit 1 ;;
+    *) echo "unknown package format: ${format}" >&2; exit 1 ;;
     esac
 
 # The other components whose packages component's cannot be installed without,

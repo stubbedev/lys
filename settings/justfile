@@ -45,7 +45,7 @@ build:
 # Build the release binary into dist/, as the archive and the packages ship it.
 dist:
     just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-settings ./cmd/lys-users
-    go tool install-icons dist/icons/hicolor/scalable/actions $(cat resources/icons.txt)
+    mapfile -t icons < resources/icons.txt && go tool install-icons dist/icons/hicolor/scalable/actions "${icons[@]}"
 
 # Run the settings app.
 run *args:
@@ -87,7 +87,8 @@ shots-in:
     set -euo pipefail
     icons="$(mktemp -d)"
     trap 'rm -rf "${icons}"' EXIT
-    go tool install-icons "${icons}/settings/hicolor/scalable/actions" $(cat resources/icons.txt)
+    mapfile -t names < resources/icons.txt
+    go tool install-icons "${icons}/settings/hicolor/scalable/actions" "${names[@]}"
     go tool install-icons "${icons}/lys-shell/hicolor/scalable/actions"
     mkdir -p shots
     LYS_SETTINGS_HEADLESS=1 LYS_SETTINGS_SHOTS="$PWD/shots" \

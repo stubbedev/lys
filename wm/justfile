@@ -38,19 +38,18 @@ hardware_tests := "TestAlphaCut|TestABlurAlphaThreshold|TestACaptureRepaintsOnly
 # whatever the hardware tests say. The drm backend takes the display: run it
 # from a text console. /run/opengl-driver holds the real drivers where it exists, and
 # elsewhere the environment says, as VK_DRIVER_FILES does on other distros.
-pace backend="headless" renderer="vulkan" rounds="10" args="":
+pace $backend="headless" renderer="vulkan" rounds="10" args="":
     #!/usr/bin/env bash
     set -euo pipefail
-    if [[ "${LYS_WM_CONTAINER-}" != 1 && {{ quote(backend) }} != drm ]]; then
-        echo "pace: the {{ backend }} backend renders on the GPU beside the session; run it as \`just docker pace\`, or with backend=drm from a text console" >&2
+    if [[ "${LYS_WM_CONTAINER-}" != 1 && "${backend}" != drm ]]; then
+        echo "pace: the ${backend} backend renders on the GPU beside the session; run it as \`just docker pace\`, or with backend=drm from a text console" >&2
         exit 1
     fi
     unset {{ shell_drivers }}
     dir=$(mktemp -d)
     trap 'rm -rf "$dir"' EXIT
     go build -o "$dir/" ./cmd/lys-wm ./cmd/lys-wm-pace
-    # shellcheck disable=SC2086
-    "$dir/lys-wm-pace" -backend {{ quote(backend) }} -renderer {{ quote(renderer) }} -rounds {{ quote(rounds) }} {{ args }}
+    "$dir/lys-wm-pace" -backend "${backend}" -renderer {{ quote(renderer) }} -rounds {{ quote(rounds) }} {{ args }}
 
 # Run the GPU tests on the container's /run/opengl-driver instead of the dev
 # shell's llvmpipe, failing when any of them skips, then report frame rate and
@@ -334,6 +333,7 @@ start issue:
         echo "start: issue must be a number, got '$issue'" >&2
         exit 1
     fi
+    # shellcheck disable=SC2016
     item=$(gh api graphql -F number="$issue" \
         -f query='query($number: Int!) { repository(owner: "stubbedev", name: "lys") { issue(number: $number) { projectItems(first: 20) { nodes { id project { number } } } } } }' \
         --jq '.data.repository.issue.projectItems.nodes[] | select(.project.number == 3) | .id')
@@ -371,9 +371,9 @@ package version format="": (archive version)
 
 # Install a .deb or .rpm built by package (as root) and check it runs.
 [script("bash")]
-smoke-test package:
+smoke-test $package:
     set -euo pipefail
-    just --justfile ../packaging/justfile install "$(readlink -f "{{ package }}")"
+    just --justfile ../packaging/justfile install "$(readlink -f "${package}")"
     fail() {
         echo "smoke test: $*" >&2
         exit 1
@@ -410,12 +410,13 @@ smoke-test package:
     status=0
     out="$("${session}" 2>&1)" || status=$?
     [[ ${status} -eq 2 && ${out} == "usage: lys-session COMMAND"* ]] || fail "${session} without a command exited ${status}: ${out@Q}"
+    # shellcheck disable=SC2016
     out="$(env -i PATH=/usr/bin:/bin "${session}" "${session}" /bin/sh -c 'printf %s "${PATH}"')"
     [[ ${out} == "/usr/libexec/lys/bin:/usr/bin:/bin" ]] || fail "the session's PATH is ${out@Q}, want /usr/libexec/lys/bin first, once"
     out="$(env -i PATH=/usr/bin:/bin "${session}" /bin/sh -c 'command -v xdg-open')"
     [[ ${out} == "${helper}" ]] || fail "xdg-open in the session is ${out@Q}, want ${helper}"
 
-    case "{{ package }}" in
+    case "${package}" in
     *.deb) apt-get install -y --no-install-recommends dbus-daemon dbus-bin ;;
     *.rpm) dnf -y --setopt=install_weak_deps=False install dbus-daemon dbus-tools ;;
     esac
@@ -477,4 +478,4 @@ smoke-test package:
     within "xdg-open ${target} asking the OpenURI portal" grep -qF "string \"${target}\"" "${work}/monitor"
     grep -q 'member=OpenURI' "${work}/monitor" || fail "the portal was asked, but not through OpenURI: $(<"${work}/monitor")"
 
-    echo "smoke test: {{ package }} installs and runs"
+    echo "smoke test: ${package} installs and runs"

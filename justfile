@@ -32,26 +32,28 @@ in component +args:
 
 # Build Nix checks for this machine's system, one after another so each VM test
 # has the machine to itself: `just checks login-vms-greeter wm-module`.
+[positional-arguments]
 [script("bash")]
 checks +names:
     set -euo pipefail
-    for name in {{ names }}; do
+    for name in "$@"; do
         nix build -L --no-link ".#checks.{{ arch() }}-linux.${name}"
     done
 
 # Run NixOS VM checks, one after another, on closures built beforehand: their
 # drivers first, which CI's max-jobs = 0 only lets come from the binary cache
 # their components' build jobs filled, then each test alone: `just vm-checks login-vms-greeter`.
+[positional-arguments]
 [script("bash")]
 vm-checks +names:
     set -euo pipefail
     drivers=()
-    for name in {{ names }}; do drivers+=(".#checks.{{ arch() }}-linux.${name}.driver"); done
+    for name in "$@"; do drivers+=(".#checks.{{ arch() }}-linux.${name}.driver"); done
     if ! nix build -L --no-link "${drivers[@]}"; then
-        echo "vm-checks: the closures of {{ names }} neither built nor came from a substituter; in CI their component's build job builds and pushes them" >&2
+        echo "vm-checks: the closures of $* neither built nor came from a substituter; in CI their component's build job builds and pushes them" >&2
         exit 1
     fi
-    NIX_CONFIG="max-jobs = 1" just checks {{ names }}
+    NIX_CONFIG="max-jobs = 1" just checks "$@"
 
 # A CI build job for this machine's system, in one nix build that keeps going
 # past a failure: every package and non-VM check of the named components, and
@@ -438,11 +440,12 @@ gates *targets:
     (( ${#failed[@]} == 0 ))
 
 # Build flake packages: `just packages lys-wm lys-shell`.
+[positional-arguments]
 [script("bash")]
 packages +names:
     set -euo pipefail
     attrs=()
-    for name in {{ names }}; do attrs+=(".#${name}"); done
+    for name in "$@"; do attrs+=(".#${name}"); done
     nix build -L --no-link "${attrs[@]}"
 
 # The components and CI jobs a change since base touches, imports included.
