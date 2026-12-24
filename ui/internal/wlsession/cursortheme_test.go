@@ -274,7 +274,7 @@ func TestCursorSearchPathAddsTheLegacyDirectories(t *testing.T) {
 	}
 	env["HOME"] = "/h"
 	dirs := cursorSearchPath(mapEnv(env))
-	for _, want := range []string{"/h/.local/share/icons", "/h/.icons", "/usr/share/icons", "/usr/share/pixmaps", "/h/.cursors", "/usr/share/cursors/xorg-x11"} {
+	for _, want := range []string{"/h/.local/share/icons", "/h/.icons", "/usr/share/icons", xdg.Pixmaps, "/h/.cursors", "/usr/share/cursors/xorg-x11"} {
 		if !slices.Contains(dirs, want) {
 			t.Errorf("%v lacks %s", dirs, want)
 		}

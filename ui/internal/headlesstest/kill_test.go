@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -93,7 +94,7 @@ func clientSocketPeers(clientPid int) string {
 	if len(sockets) == 0 {
 		return "client holds no unix sockets"
 	}
-	entries, err := os.ReadDir("/proc")
+	entries, err := os.ReadDir(kernfs.Proc)
 	if err != nil {
 		return fmt.Sprintf("procfs: %v", err)
 	}
@@ -103,12 +104,12 @@ func clientSocketPeers(clientPid int) string {
 		if !e.IsDir() || !isDigits(pid) {
 			continue
 		}
-		fds, err := os.ReadDir("/proc/" + pid + "/fd")
+		fds, err := os.ReadDir(kernfs.Proc + "/" + pid + "/fd")
 		if err != nil {
 			continue
 		}
 		for _, fd := range fds {
-			target, err := os.Readlink("/proc/" + pid + "/fd/" + fd.Name())
+			target, err := os.Readlink(kernfs.Proc + "/" + pid + "/fd/" + fd.Name())
 			if err != nil {
 				continue
 			}

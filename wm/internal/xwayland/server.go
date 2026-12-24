@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/data"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/server"
@@ -138,9 +139,7 @@ func serve(l *loop.Loop, d *server.Display, opts Options, socks *sockets) (*Serv
 	return s, nil
 }
 
-func (s *Server) Display() string {
-	return ":" + strconv.Itoa(s.socks.n)
-}
+func (s *Server) Display() xdisplay.Number { return s.socks.n }
 
 func (s *Server) Pid() int {
 	if s.proc == nil {
@@ -469,7 +468,7 @@ func (s *Server) start() error {
 	}
 	child, err := s.opts.Spawner.Spawn(spawn.Command{
 		Path: s.opts.Binary,
-		Args: xwaylandArgs(s.opts.Binary, s.Display()),
+		Args: xwaylandArgs(s.opts.Binary, s.Display().String()),
 		Env: append(slices.DeleteFunc(slices.Clone(s.opts.Env), func(kv string) bool {
 			name, _, _ := strings.Cut(kv, "=")
 			return name == "WAYLAND_DISPLAY" || name == "WAYLAND_SOCKET" || name == "DISPLAY"
@@ -561,7 +560,7 @@ func (s *Server) notified(p *process) error {
 	if !bytes.ContainsRune(p.line, '\n') {
 		return nil
 	}
-	if got := strings.TrimSpace(string(p.line)); got != strconv.Itoa(s.socks.n) {
+	if got := strings.TrimSpace(string(p.line)); got != strconv.Itoa(int(s.socks.n)) {
 		return errors.Join(fmt.Errorf("xwayland: started on display %q, want %s", got, s.Display()), s.stopNotify(p))
 	}
 	p.up = true

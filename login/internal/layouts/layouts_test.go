@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/login/internal/layouts"
 )
 
@@ -75,7 +76,7 @@ func TestOneLayoutReadsNothing(t *testing.T) {
 func TestTheSystemRulesNameTheUsualLayouts(t *testing.T) {
 	matches, _ := filepath.Glob("/nix/store/*xkeyboard-config*/share/X11/xkb")
 	if len(matches) == 0 {
-		matches = []string{"/usr/share/X11/xkb"}
+		matches = []string{xkb.LegacyRoot}
 	}
 	got, err := layouts.Labeled([]string{"English (US)", "German"}, matches[:1])
 	if err != nil {

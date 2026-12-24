@@ -1,6 +1,7 @@
 package compositor
 
 import (
+	"path"
 	"slices"
 	"strconv"
 	"testing"
@@ -38,7 +39,7 @@ func TestTheAncestryWalkReadsOneFilePerLevelUpToItsBound(t *testing.T) {
 
 	deep := &countingProc{MapFS: fstest.MapFS{}}
 	for pid := 100; pid < 120; pid++ {
-		deep.MapFS[strconv.Itoa(pid)+"/status"] = status(strconv.Itoa(pid+1), strconv.Itoa(pid))
+		deep.MapFS[path.Join(strconv.Itoa(pid), "status")] = status(strconv.Itoa(pid+1), strconv.Itoa(pid))
 	}
 	if n, err := ancestors(deep, 100, 1, &line); err != nil || n != swallowDepth || deep.reads != swallowDepth {
 		t.Fatalf("a deep line gave %d ancestors in %d reads, %v; want the bound %d", n, deep.reads, err, swallowDepth)
@@ -67,7 +68,7 @@ func TestTheLaunchAncestryWalksTheInjectedProcUpToInit(t *testing.T) {
 
 	loop := fstest.MapFS{}
 	for pid := 100; pid < 200; pid++ {
-		loop[strconv.Itoa(pid)+"/status"] = status(strconv.Itoa(pid+1), strconv.Itoa(pid))
+		loop[path.Join(strconv.Itoa(pid), "status")] = status(strconv.Itoa(pid+1), strconv.Itoa(pid))
 	}
 	c.proc = loop
 	if got := c.ancestry(100); len(got) != maxAncestry {

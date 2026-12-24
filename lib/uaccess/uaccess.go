@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/inotify"
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 // Roots are where udev's tag database, its device database, sysfs and
@@ -28,7 +29,7 @@ type Roots struct {
 }
 
 // SystemRoots are the running system's udev databases, sysfs and /dev.
-var SystemRoots = Roots{Tags: "/run/udev/tags/uaccess", Data: "/run/udev/data", Sys: "/sys", Dev: "/dev"}
+var SystemRoots = Roots{Tags: "/run/udev/tags/uaccess", Data: "/run/udev/data", Sys: kernfs.Sys, Dev: kernfs.Dev}
 
 // DefaultSeat is the seat of a device udev names no seat for.
 const DefaultSeat = "seat0"

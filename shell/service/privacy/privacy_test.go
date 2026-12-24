@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/inotify"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -146,7 +147,7 @@ func (s *scansOf) wantFree(t *testing.T) {
 }
 
 func TestCamerasFollowOpensAndClosesOfTheVideoNodes(t *testing.T) {
-	c, node := watchCounted(t, "/proc")
+	c, node := watchCounted(t, kernfs.Proc)
 	ticks, stop := c.Subscribe()
 	defer stop()
 	c.wantScans(t, "nothing happening", 0)
@@ -162,7 +163,7 @@ func TestCamerasFollowOpensAndClosesOfTheVideoNodes(t *testing.T) {
 }
 
 func TestOtherDevicesDoNotScanTheCameras(t *testing.T) {
-	c, node := watchCounted(t, "/proc")
+	c, node := watchCounted(t, kernfs.Proc)
 	dev := filepath.Dir(node)
 	for _, name := range []string{"sda1", "null", "media0"} {
 		touch(t, filepath.Join(dev, name))
@@ -175,7 +176,7 @@ func TestOtherDevicesDoNotScanTheCameras(t *testing.T) {
 }
 
 func TestACloseThatLeavesTheHoldersHoldingDoesNotScan(t *testing.T) {
-	c, node := watchCounted(t, "/proc")
+	c, node := watchCounted(t, kernfs.Proc)
 	f, second := openNode(t, node), openNode(t, node)
 	c.wantHeld(t, node)
 	c.wantScans(t, "two opens by one process", 3)
@@ -189,7 +190,7 @@ func TestACloseThatLeavesTheHoldersHoldingDoesNotScan(t *testing.T) {
 // An unplugged camera's node is made anew when it is back: it is
 // another inode, which the watch on the old one says nothing of.
 func TestACameraPluggedInLaterOrAgainIsFollowed(t *testing.T) {
-	c, node := watchCounted(t, "/proc")
+	c, node := watchCounted(t, kernfs.Proc)
 	for _, at := range []string{node, filepath.Join(filepath.Dir(node), "video1")} {
 		if err := os.Remove(at); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			t.Fatal(err)
@@ -206,7 +207,7 @@ func TestACameraPluggedInLaterOrAgainIsFollowed(t *testing.T) {
 }
 
 func TestACameraThisUserIsGrantedLaterIsFollowed(t *testing.T) {
-	c, node := watchCounted(t, "/proc")
+	c, node := watchCounted(t, kernfs.Proc)
 	second := filepath.Join(filepath.Dir(node), "video1")
 	if err := os.WriteFile(second, nil, 0o000); err != nil {
 		t.Fatal(err)
@@ -290,7 +291,7 @@ func TestTheKernelTellsOfPermissionsOnlyWhileACameraIsDenied(t *testing.T) {
 }
 
 func TestAnUnpluggedCameraIsHeldByNobody(t *testing.T) {
-	c, node := watchCounted(t, "/proc")
+	c, node := watchCounted(t, kernfs.Proc)
 	f := openNode(t, node)
 	defer closeNode(t, f)
 	c.wantHeld(t, node)
@@ -394,7 +395,7 @@ func TestLostEventsMayHaveBeenAnything(t *testing.T) {
 }
 
 func TestScanCamerasSkipsOtherUsersAndNoDevices(t *testing.T) {
-	if users, err := ScanCameras("/proc", os.Getuid(), nil, unnamed); err != nil || users != nil {
+	if users, err := ScanCameras(kernfs.Proc, os.Getuid(), nil, unnamed); err != nil || users != nil {
 		t.Errorf("no devices: %v, %v", users, err)
 	}
 	dev := filepath.Join(t.TempDir(), "video0")
@@ -406,7 +407,7 @@ func TestScanCamerasSkipsOtherUsersAndNoDevices(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if users, err := ScanCameras("/proc", os.Getuid()+1, []string{dev}, unnamed); err != nil || len(users) != 0 {
+	if users, err := ScanCameras(kernfs.Proc, os.Getuid()+1, []string{dev}, unnamed); err != nil || len(users) != 0 {
 		t.Errorf("another uid's view: %v, %v", users, err)
 	}
 	if _, err := ScanCameras(filepath.Join(t.TempDir(), "missing"), 0, []string{dev}, unnamed); err == nil {

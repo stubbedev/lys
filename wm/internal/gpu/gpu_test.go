@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 )
@@ -30,7 +31,7 @@ func TestAMissingLibgbmNamesItsVariable(t *testing.T) {
 
 func renderNode(t *testing.T) (int, string) {
 	t.Helper()
-	nodes, err := filepath.Glob("/dev/dri/renderD*")
+	nodes, err := filepath.Glob(drm.RenderNodeGlob)
 	if err != nil || len(nodes) == 0 {
 		t.Skip("no DRM render node")
 	}

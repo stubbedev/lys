@@ -1,10 +1,12 @@
 package greeter
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/login/internal/greeteroptions"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -95,11 +97,11 @@ func TestTheLoginRemembersTheLayoutItWasTypedIn(t *testing.T) {
 
 func TestAnAccountNameThatIsNoFileNameRemembersNoLayout(t *testing.T) {
 	for _, user := range []string{"", ".", "..", "a/b", "a\x00b"} {
-		if _, ok := LastLayoutPath("/var/lib/lys-greeter/last-session", user); ok {
+		if _, ok := LastLayoutPath(greeteroptions.SystemStatePath, user); ok {
 			t.Errorf("%q names a layout file", user)
 		}
 	}
-	if p, ok := LastLayoutPath("/var/lib/lys-greeter/last-session", "ada"); !ok || p != "/var/lib/lys-greeter/last-layout/ada" {
+	if p, ok := LastLayoutPath(greeteroptions.SystemStatePath, "ada"); !ok || p != filepath.Join(filepath.Dir(greeteroptions.SystemStatePath), "last-layout", "ada") {
 		t.Errorf("ada's layout file = %q, %v", p, ok)
 	}
 }

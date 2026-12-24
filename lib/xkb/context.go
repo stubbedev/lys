@@ -29,16 +29,17 @@ var (
 
 var rootCandidates = []string{
 	"/usr/share/xkeyboard-config-2",
-	"/usr/share/X11/xkb",
+	LegacyRoot,
 	"/run/current-system/sw/share/X11/xkb",
 	"/usr/local/share/X11/xkb",
 	"/etc/X11/xkb",
 }
 
-const (
-	defaultExtraPath  = "/etc/xkb"
-	defaultLegacyRoot = "/usr/share/X11/xkb"
-)
+const defaultExtraPath = "/etc/xkb"
+
+// LegacyRoot is where xkeyboard-config installed its data before its second
+// version, and where most programs still look for it.
+const LegacyRoot = "/usr/share/X11/xkb"
 
 // ErrNoData reports that no xkeyboard-config data directory was found, so
 // nothing that includes a system file can compile.
@@ -147,7 +148,7 @@ func NewContext(getenv func(string) string, files Files) *Context {
 // XKB_LOG_LEVEL and XKB_LOG_VERBOSITY set the logging. Every file the
 // context reads, it reads from files.
 func NewContextFlags(getenv func(string) string, files Files, flags ContextFlags) *Context {
-	c := &Context{files: files, flags: flags, legacyRoot: defaultLegacyRoot, pending: flags&ContextNoDefaultIncludes == 0, logLevel: LogError}
+	c := &Context{files: files, flags: flags, legacyRoot: LegacyRoot, pending: flags&ContextNoDefaultIncludes == 0, logLevel: LogError}
 	c.getenv = getenv
 	if flags&ContextNoSecureGetenv == 0 && (os.Getuid() != os.Geteuid() || os.Getgid() != os.Getegid()) {
 		c.getenv = func(string) string { return "" }

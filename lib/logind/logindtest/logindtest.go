@@ -29,8 +29,6 @@ const (
 	SeatPath dbus.ObjectPath = logind.ManagerPath + "/seat/seat0"
 )
 
-const userSelfPath = logind.ManagerPath + "/user/self"
-
 // The errors the fake answers a challenged call with: polkit's refusal
 // of a call that may not prompt, and its refusal of a prompt the user
 // dismissed.
@@ -217,7 +215,7 @@ func Serve(t testing.TB, bus *dbustest.Bus, cfg Config) *Logind {
 	}{
 		{logind.ManagerPath, dbusx.Interface{Name: logind.ManagerInterface, Methods: manager{l}, Properties: dbusx.Getters{"LidClosed": l.lidClosedNow}, Signals: []dbusx.SignalDecl{logind.PrepareForSleep, logind.SessionNew, logind.SessionRemoved}}},
 		{SeatPath, dbusx.Interface{Name: logind.SeatInterface, Methods: seat{l}, Properties: dbusx.Getters{"Id": func() any { return string(Seat) }}}},
-		{userSelfPath, dbusx.Interface{Name: logind.UserInterface, Methods: user{}, Properties: dbusx.Getters{"Display": l.display}}},
+		{logind.SelfUserPath, dbusx.Interface{Name: logind.UserInterface, Methods: user{}, Properties: dbusx.Getters{"Display": l.display}}},
 	}
 	for _, e := range exports {
 		if _, err := dbusx.Export(l.conn, e.path, e.iface); err != nil {

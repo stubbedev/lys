@@ -19,13 +19,12 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/peercred"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
 const (
-	// procDir is where the kernel lists processes.
-	procDir = "/proc"
 	// procParentField and procStartTimeField are ppid's and starttime's
 	// places in /proc/pid/stat, counted from the state field that follows
 	// the command name.
@@ -286,7 +285,7 @@ func (p *Processes) Actions(e Entry) []Action {
 // the socket getenv names.
 func processesLevel(getenv func(string) string) *Level {
 	return &Level{Title: i18n.T("launcher-picker-processes"), Placeholder: i18n.T("launcher-placeholder-filter"), Providers: []Provider{&Processes{
-		root: procDir,
+		root: kernfs.Proc,
 		compositor: func(ctx context.Context) (int, error) {
 			return waylandCompositorPid(ctx, getenv("XDG_RUNTIME_DIR"), getenv("WAYLAND_DISPLAY"))
 		},

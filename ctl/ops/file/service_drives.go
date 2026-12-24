@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/kernfs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/mtp"
 	"github.com/stubbedev/lys/shell/service/udisks"
@@ -187,7 +188,7 @@ func (s drivesService) busy(v udisks.Volume, err error) error {
 	}
 	var by []string
 	for _, at := range v.MountPoints {
-		holders, listErr := udisks.Holders(udisks.ProcRoot, at)
+		holders, listErr := udisks.Holders(kernfs.Proc, at)
 		if listErr != nil {
 			return errors.Join(err, listErr)
 		}

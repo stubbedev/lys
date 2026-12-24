@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/nixstore"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -31,7 +32,6 @@ const (
 	desktopSuffix     = ".desktop"
 	keyHidden         = "Hidden"
 	keySkip           = "X-systemd-skip"
-	nixStore          = "/nix/store/"
 	loginItemsTimeout = 5 * time.Second
 	statusDotPx       = 8
 )
@@ -238,7 +238,7 @@ func statusDot(status unitStatus, words string) *widget.DrawingArea {
 	return dot
 }
 
-func (u userUnit) nix() bool { return strings.HasPrefix(u.path, nixStore) }
+func (u userUnit) nix() bool { return nixstore.Holds(u.path) }
 
 func (u userUnit) switchable() bool {
 	return !u.nix() && (u.fileState == "enabled" || u.fileState == "disabled")

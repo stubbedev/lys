@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
 	"github.com/stubbedev/lys/lib/icc/icctest"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -280,7 +281,7 @@ func gone(pid int) bool {
 	if err := syscall.Kill(pid, 0); errors.Is(err, syscall.ESRCH) {
 		return true
 	}
-	stat, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+	stat, err := os.ReadFile(filepath.Join(kernfs.Proc, strconv.Itoa(pid), "stat"))
 	if err != nil {
 		return true
 	}

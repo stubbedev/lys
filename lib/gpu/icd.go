@@ -38,10 +38,6 @@ func driverManifests(driver string) string {
 	return ""
 }
 
-// sysDevChar is where sysfs links a character device number to its
-// device.
-const sysDevChar = "/sys/dev/char"
-
 // kernelDriver names the kernel driver behind node, read from sysfs
 // under root.
 func kernelDriver(root string, node drmNode) (string, error) {

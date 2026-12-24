@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 func TestNodesAreTheVideoNodesInNumberOrder(t *testing.T) {
@@ -16,7 +18,7 @@ func TestNodesAreTheVideoNodesInNumberOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := Nodes(list, "/dev")
+	got, err := Nodes(list, kernfs.Dev)
 	want := []string{"/dev/video0", "/dev/video2", "/dev/video10"}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("Nodes = %q, %v; want %q", got, err, want)
@@ -25,7 +27,7 @@ func TestNodesAreTheVideoNodesInNumberOrder(t *testing.T) {
 
 func TestNodesOfAMissingDirectoryIsAnErrorNamingIt(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "missing")
-	got, err := Nodes(dir, "/dev")
+	got, err := Nodes(dir, kernfs.Dev)
 	if !errors.Is(err, fs.ErrNotExist) || got != nil {
 		t.Errorf("Nodes(%s) = %q, %v; want fs.ErrNotExist", dir, got, err)
 	}

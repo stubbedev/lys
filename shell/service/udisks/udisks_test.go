@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/kernfs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/udisks"
@@ -73,7 +74,7 @@ func TestVolumesListWhatTheUserSees(t *testing.T) {
 		t.Fatalf("volumes %+v, want the stick and the vault", vols)
 	}
 	s, _ := find(vols, stickPart)
-	if s.Label != "STICK" || s.Device != "/dev/"+path.Base(string(stickPart)) || !s.Removable || s.Locked || s.Mounted() || s.Icon != "" {
+	if s.Label != "STICK" || s.Device != kernfs.Dev+"/"+path.Base(string(stickPart)) || !s.Removable || s.Locked || s.Mounted() || s.Icon != "" {
 		t.Errorf("the stick reads %+v", s)
 	}
 	v, _ := find(vols, vault)

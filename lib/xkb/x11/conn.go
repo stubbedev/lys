@@ -13,16 +13,16 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
+
+	"github.com/stubbedev/lys/lib/xdisplay"
 )
 
 const (
 	replyError   = 0
 	replyReply   = 1
 	headerLen    = 32
-	socketDir    = "/tmp/.X11-unix"
 	authProtocol = "MIT-MAGIC-COOKIE-1"
 	familyLocal  = 256
 	dialTimeout  = 5 * time.Second
@@ -55,32 +55,20 @@ func Dial(display string, getenv func(string) string) (*Conn, error) {
 	if display == "" {
 		display = getenv("DISPLAY")
 	}
-	number, err := displayNumber(display)
+	number, err := xdisplay.Parse(display)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("x11: %w", err)
 	}
-	path := filepath.Join(socketDir, "X"+number)
+	path := filepath.Join(xdisplay.SocketDir, number.SocketName())
 	nc, err := net.DialTimeout("unix", path, dialTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("x11: connect to %s: %w", display, err)
 	}
 	c := &Conn{conn: nc}
-	if err := c.setup(number, getenv); err != nil {
+	if err := c.setup(strconv.Itoa(int(number)), getenv); err != nil {
 		return nil, errors.Join(fmt.Errorf("x11: set up %s: %w", display, err), nc.Close())
 	}
 	return c, nil
-}
-
-func displayNumber(display string) (string, error) {
-	_, rest, ok := strings.Cut(display, ":")
-	if !ok {
-		return "", fmt.Errorf("x11: bad display %q", display)
-	}
-	number, _, _ := strings.Cut(rest, ".")
-	if _, err := strconv.Atoi(number); err != nil {
-		return "", fmt.Errorf("x11: bad display %q: %w", display, err)
-	}
-	return number, nil
 }
 
 // Close closes the connection.

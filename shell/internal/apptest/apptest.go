@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/swaytest"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
@@ -160,7 +161,7 @@ func Answer[T any](t *testing.T, what string, answered <-chan T) T {
 // stay in the file.
 func ShmHeld(t *testing.T) int {
 	t.Helper()
-	const fds = "/proc/self/fd"
+	const fds = kernfs.SelfDescriptors
 	entries, err := os.ReadDir(fds)
 	if err != nil {
 		t.Fatal(err)

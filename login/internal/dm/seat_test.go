@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/login/internal/auth"
 )
 
@@ -276,7 +277,10 @@ func TestAnEndedSessionHasItsStaleXDisplaysCleared(t *testing.T) {
 	var calls consoleCalls
 	d := recordingSeat(&calls)
 	var cleared []uint32
-	d.c.clearX = func(uid uint32) ([]int, error) { cleared = append(cleared, uid); return []int{0}, nil }
+	d.c.clearX = func(uid uint32) ([]xdisplay.Number, error) {
+		cleared = append(cleared, uid)
+		return []xdisplay.Number{0}, nil
+	}
 	alice := pipedSession(t, d, "alice", d.o.VT, "1")
 	if len(cleared) != 0 {
 		t.Fatalf("cleared %v while the session runs", cleared)

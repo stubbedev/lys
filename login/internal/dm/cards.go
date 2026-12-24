@@ -13,7 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/drm"
 )
 
-const cardGlob = "/dev/dri/card[0-9]*"
+const cardGlob = drm.NodeDir + "/card[0-9]*"
 
 type openCard interface {
 	FD() int

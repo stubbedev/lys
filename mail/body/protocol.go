@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 const Program = "lys-mail-body"
@@ -247,7 +248,7 @@ func LimitMemory(limit int64) error {
 	if err != nil || extra == 0 {
 		return fmt.Errorf("%s: a memory limit of %d bytes is not positive", Program, limit)
 	}
-	status, err := os.ReadFile("/proc/self/status")
+	status, err := os.ReadFile(kernfs.SelfStatus)
 	if err != nil {
 		return fmt.Errorf("%s: read the data it maps: %w", Program, err)
 	}

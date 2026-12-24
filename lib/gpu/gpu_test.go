@@ -15,9 +15,11 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/third_party/vk"
+	"github.com/stubbedev/lys/lib/udmabuf"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -177,7 +179,7 @@ func TestTargetModifiersMeetTheDevices(t *testing.T) {
 // instead, and refuses one no device is; a host without DRM nodes
 // (lavapipe alone) skips (#330).
 func TestOpenNode(t *testing.T) {
-	render, _ := filepath.Glob("/dev/dri/renderD*")
+	render, _ := filepath.Glob(drm.RenderNodeGlob)
 	primary, _ := filepath.Glob("/dev/dri/card*")
 	if _, err := OpenNode(noEnv, 0); err == nil {
 		t.Error("device number 0 opened a device")
@@ -307,7 +309,7 @@ func TestExportsIsProven(t *testing.T) {
 	if lavapipe == "" || err != nil {
 		t.Skip("needs the dev shell's lavapipe and unshare")
 	}
-	if _, err := os.Stat("/dev/udmabuf"); err != nil {
+	if _, err := os.Stat(udmabuf.Device); err != nil {
 		t.Skip("no /dev/udmabuf to hide")
 	}
 	cmd := exec.Command(unshare, "-rm", "sh", "-c", `mount --bind /dev/null /dev/udmabuf && exec "$0" -test.run '^TestExportsIsProven$' -test.v`, os.Args[0])

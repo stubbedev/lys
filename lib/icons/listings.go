@@ -81,10 +81,6 @@ type listings struct {
 	dirty bool
 }
 
-// storeStable reports a real path inside the Nix store, whose contents
-// never change once a path exists.
-func storeStable(real string) bool { return strings.HasPrefix(real, "/nix/store/") }
-
 func newListings(path string, stable func(string) bool) *listings {
 	l := &listings{path: path, stable: stable}
 	l.forget()

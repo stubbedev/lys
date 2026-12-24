@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/procstat"
 )
 
@@ -118,7 +119,7 @@ func threadLine(dir string, tid int) string {
 }
 
 func procPath(pid int, name string) string {
-	return filepath.Join("/proc", strconv.Itoa(pid), name)
+	return filepath.Join(kernfs.Proc, strconv.Itoa(pid), name)
 }
 
 func readTrimmed(name string) (string, error) {

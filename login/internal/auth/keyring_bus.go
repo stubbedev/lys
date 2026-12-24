@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/kernfs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/secretbus"
@@ -248,7 +249,7 @@ func (b *keyringBus) describe(ctx context.Context, owner string) string {
 	if err != nil {
 		return owner
 	}
-	comm, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm")
+	comm, err := os.ReadFile(kernfs.Proc + "/" + strconv.Itoa(pid) + "/comm")
 	if err != nil {
 		return fmt.Sprintf("%s (pid %d)", owner, pid)
 	}

@@ -12,8 +12,10 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
 	lgpu "github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/render"
@@ -255,7 +257,7 @@ func opened(s source) (*Renderer, error) {
 }
 
 func OpenDefault() (*Renderer, error) {
-	nodes, err := filepath.Glob("/dev/dri/renderD*")
+	nodes, err := filepath.Glob(drm.RenderNodeGlob)
 	if err != nil {
 		return nil, fmt.Errorf("vulkan: list render nodes: %w", err)
 	}
@@ -844,7 +846,7 @@ func (r *Renderer) RenderNode() (string, bool, error) {
 	if r.source.node == 0 {
 		return "", false, nil
 	}
-	nodes, err := filepath.Glob("/dev/dri/renderD*")
+	nodes, err := filepath.Glob(drm.RenderNodeGlob)
 	if err != nil {
 		return "", false, fmt.Errorf("vulkan: list the render nodes of %s: %w", r.d.Name(), err)
 	}
@@ -859,7 +861,7 @@ func (r *Renderer) RenderNode() (string, bool, error) {
 
 func sameGPU(renderNode string, node uint64) bool {
 	device := func(major, minor uint32) string {
-		p, err := filepath.EvalSymlinks(fmt.Sprintf("/sys/dev/char/%d:%d/device", major, minor))
+		p, err := filepath.EvalSymlinks(fmt.Sprintf(kernfs.CharDevices+"/%d:%d/device", major, minor))
 		if err != nil {
 			return ""
 		}

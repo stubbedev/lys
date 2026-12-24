@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"slices"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/v4l2"
 )
 
@@ -53,7 +54,7 @@ func NoCameras() []DeviceChoice { return []DeviceChoice{{"", "Automatic"}} }
 // probes them in /dev.
 func cameras(sysDir string, probe func(path string) (string, bool)) ([]DeviceChoice, error) {
 	choices := NoCameras()
-	nodes, err := v4l2.Nodes(sysDir, "/dev")
+	nodes, err := v4l2.Nodes(sysDir, kernfs.Dev)
 	if errors.Is(err, fs.ErrNotExist) {
 		return choices, nil
 	}

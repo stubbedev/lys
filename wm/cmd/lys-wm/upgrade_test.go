@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -162,7 +163,7 @@ type sessionProcess struct {
 }
 
 func (s *running) processes() ([]sessionProcess, error) {
-	entries, err := os.ReadDir("/proc")
+	entries, err := os.ReadDir(kernfs.Proc)
 	if err != nil {
 		return nil, fmt.Errorf("list the processes: %w", err)
 	}
@@ -172,7 +173,7 @@ func (s *running) processes() ([]sessionProcess, error) {
 		if err != nil {
 			continue
 		}
-		stat, err := os.ReadFile("/proc/" + e.Name() + "/stat")
+		stat, err := os.ReadFile(kernfs.Proc + "/" + e.Name() + "/stat")
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, unix.ESRCH) {
 			continue
 		}
@@ -205,7 +206,7 @@ func (s *running) processes() ([]sessionProcess, error) {
 		if group != s.cmd.Process.Pid && exe != s.binary {
 			continue
 		}
-		cmdline, err := os.ReadFile("/proc/" + e.Name() + "/cmdline")
+		cmdline, err := os.ReadFile(kernfs.Proc + "/" + e.Name() + "/cmdline")
 		if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, unix.ESRCH) {
 			return nil, fmt.Errorf("read the command line of process %d: %w", pid, err)
 		}
@@ -335,7 +336,7 @@ func buildCopy(t *testing.T, binary string) string {
 }
 
 func filepathProcExe(pid int) string {
-	return "/proc/" + strconv.Itoa(pid) + "/exe"
+	return kernfs.Proc + "/" + strconv.Itoa(pid) + "/exe"
 }
 
 func (s *running) upgrade(binary string) (wmipc.UpgradeResult, error) {
@@ -683,7 +684,7 @@ func TestUpgradeKeepsAWindowOfDMABUFs(t *testing.T) {
 func TestWithoutTheSwitchNoHolderRunsAndUpgradeSaysHowToTurnItOn(t *testing.T) {
 	binary := buildLysWM(t)
 	s := startBare(t, binary, "")
-	tasks, err := filepath.Glob("/proc/" + strconv.Itoa(s.cmd.Process.Pid) + "/task/*/children")
+	tasks, err := filepath.Glob(kernfs.Proc + "/" + strconv.Itoa(s.cmd.Process.Pid) + "/task/*/children")
 	if err != nil || len(tasks) == 0 {
 		t.Fatalf("the process's tasks: %v, %v", tasks, err)
 	}
@@ -693,7 +694,7 @@ func TestWithoutTheSwitchNoHolderRunsAndUpgradeSaysHowToTurnItOn(t *testing.T) {
 			t.Fatal(err)
 		}
 		for child := range strings.FieldsSeq(string(data)) {
-			environ, err := os.ReadFile("/proc/" + child + "/environ")
+			environ, err := os.ReadFile(kernfs.Proc + "/" + child + "/environ")
 			if err != nil {
 				t.Fatalf("the environment of child %s: %v", child, err)
 			}
@@ -1062,7 +1063,7 @@ func TestAFailedAckPutsTheSurvivingLysWMBackInTheXDisplayLock(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	lock := filepath.Join(dir, ".X"+strings.TrimPrefix(xw.Display(), ":")+"-lock")
+	lock := filepath.Join(dir, xw.Display().LockName())
 	lockOf := func(pid int) string { return fmt.Sprintf("%10d\n", pid) }
 
 	child := exec.Command(shellPath(t), "-c", "read line")

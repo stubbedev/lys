@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 // Compositor is the compositor-specific slice of the harness. Every
@@ -89,7 +91,7 @@ func procPIDsMatching(pattern string) []int {
 // forEachProcPID walks /proc and calls fn with every numeric pid and
 // its NUL-separated cmdline; unreadable entries are skipped.
 func forEachProcPID(fn func(pid int, cmdline string)) {
-	entries, err := os.ReadDir("/proc")
+	entries, err := os.ReadDir(kernfs.Proc)
 	if err != nil {
 		return
 	}
@@ -101,7 +103,7 @@ func forEachProcPID(fn func(pid int, cmdline string)) {
 		if err != nil {
 			continue
 		}
-		cmd, err := os.ReadFile("/proc/" + e.Name() + "/cmdline")
+		cmd, err := os.ReadFile(kernfs.Proc + "/" + e.Name() + "/cmdline")
 		if err != nil {
 			continue
 		}

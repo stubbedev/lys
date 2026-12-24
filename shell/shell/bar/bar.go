@@ -48,6 +48,7 @@ import (
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/glibclocale"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/shellbus"
@@ -551,7 +552,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		s.sounds = announcer
 		s.down.add(stopSounds)
 	}
-	if cams, err := privacy.WatchCameras("/dev", "/proc", os.Getuid(), opener.Describer(s.ctx.Apps.Wait)); err == nil {
+	if cams, err := privacy.WatchCameras(kernfs.Dev, kernfs.Proc, os.Getuid(), opener.Describer(s.ctx.Apps.Wait)); err == nil {
 		s.ctx.Cameras = cams
 		s.down.add(func() { _ = cams.Close() })
 	} else {

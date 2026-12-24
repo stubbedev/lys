@@ -115,7 +115,7 @@ func (r *fakeRenderer) Finish() error {
 
 func fakeStack(world *blitWorld, name string, native bool) *gpuAllocator {
 	r := &fakeRenderer{Renderer: soft.New(), world: world, name: name, native: native, rows: 1}
-	return &gpuAllocator{dev: device{kernel: &fakeDevice{}}, path: "/dev/dri/" + name, mem: gbmMemory{gbm: fakeGBM{world}, gpu: r}, gpu: r, closeGPU: func() error { return nil }}
+	return &gpuAllocator{dev: device{kernel: &fakeDevice{}}, path: kdrm.NodeDir + "/" + name, mem: gbmMemory{gbm: fakeGBM{world}, gpu: r}, gpu: r, closeGPU: func() error { return nil }}
 }
 
 func TestABlitShowsTheFrameThePrimaryDrewWhicheverRendererEachCardRuns(t *testing.T) {

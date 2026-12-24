@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/xdisplay"
 )
 
 func stderrFile(t *testing.T) (*os.File, string) {
@@ -109,7 +111,7 @@ func testSeat(warnings *log.Logger) *seat {
 		c: console{
 			warnings: warnings,
 			activate: quiet, showText: func(int, bool) error { return nil }, stop: quiet,
-			say: func(int, string) error { return nil }, clearX: func(uint32) ([]int, error) { return nil, nil }, clock: systemClock, fbcon: &framebufferConsole{},
+			say: func(int, string) error { return nil }, clearX: func(uint32) ([]xdisplay.Number, error) { return nil, nil }, clock: systemClock, fbcon: &framebufferConsole{},
 		},
 		events: make(chan sessionEvent), switches: make(chan struct{}), shown: make(chan struct{}),
 	}

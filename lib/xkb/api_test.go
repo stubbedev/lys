@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 func TestRMLVOBuilderMatchesLibxkbcommon(t *testing.T) {
@@ -394,7 +396,7 @@ func TestTheLocaleRuleIsTheRunningProcesssLibc(t *testing.T) {
 			t.Errorf("localeRuleOf(%q) = %v, want %v", interp, got, want)
 		}
 	}
-	interp, err := programInterpreter(selfExe)
+	interp, err := programInterpreter(kernfs.SelfExecutable)
 	if err != nil {
 		t.Fatal(err)
 	}

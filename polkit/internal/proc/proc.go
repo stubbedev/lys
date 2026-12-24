@@ -7,12 +7,13 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/polkit/internal/polkit"
 )
 
 type FS string
 
-const System FS = "/proc"
+const System FS = kernfs.Proc
 
 func (root FS) Name(pid polkit.PID) (string, error) {
 	dir := filepath.Join(string(root), strconv.FormatUint(uint64(pid), 10))

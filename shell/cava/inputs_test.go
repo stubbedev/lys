@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -123,7 +124,7 @@ func writeVisArea(t *testing.T, running bool, rate uint32, fill func(i int) int1
 	for i := range visBufSamples {
 		binary.LittleEndian.PutUint16(area[visBufferOff+2*i:], uint16(fill(i)))
 	}
-	path := "/dev/shm" + name
+	path := kernfs.SharedMemory + name
 	if err := os.WriteFile(path, area, 0o600); err != nil {
 		t.Skipf("no /dev/shm: %v", err)
 	}

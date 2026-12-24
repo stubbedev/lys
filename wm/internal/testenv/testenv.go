@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/inter"
 	gtext "github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/udmabuf"
 	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/wm/internal/render/vulkan"
 	"github.com/stubbedev/lys/wm/internal/xkb"
@@ -114,19 +115,17 @@ func VulkanCPU(t testing.TB, card uint64) *vulkan.Renderer {
 	return r
 }
 
-const udmabufNode = "/dev/udmabuf"
-
 func VulkanDMABUFs(t testing.TB) *vulkan.Renderer {
 	t.Helper()
 	r := Vulkan(t)
 	if r.Device().Exports() {
 		return r
 	}
-	f, err := os.OpenFile(udmabufNode, os.O_RDWR, 0)
+	f, err := os.OpenFile(udmabuf.Device, os.O_RDWR, 0)
 	if err == nil {
 		err = f.Close()
 	}
-	missing(t, "%s shares no dmabufs; lavapipe exports and imports them only through %s (open: %v)", r.Device().Name(), udmabufNode, err)
+	missing(t, "%s shares no dmabufs; lavapipe exports and imports them only through %s (open: %v)", r.Device().Name(), udmabuf.Device, err)
 	return r
 }
 

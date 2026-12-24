@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/backend/nested"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/config"
@@ -351,7 +352,7 @@ func (r *startup) startXwayland() error {
 	if !r.first.xwayland {
 		return nil
 	}
-	opts := xwayland.Options{Binary: xwayland.Path(os.Getenv), Dir: "/tmp", Env: os.Environ(), Log: os.Stderr, Report: r.cfg.Report, Listener: r.s.comp, TransferTimeout: 30 * time.Second, IdleGrace: xwayland.IdleGrace, Spawner: r.spawner}
+	opts := xwayland.Options{Binary: xwayland.Path(os.Getenv), Dir: xdisplay.Root(), Env: os.Environ(), Log: os.Stderr, Report: r.cfg.Report, Listener: r.s.comp, TransferTimeout: 30 * time.Second, IdleGrace: xwayland.IdleGrace, Spawner: r.spawner}
 	opts.Tray = traysni.New(func(err error) { r.l.Hand("a tray icon's error", func() error { r.cfg.Report(err); return nil }) })
 	if r.incoming != nil && r.incoming.state.X != nil {
 		xw, err := xwayland.Adopt(r.l, r.display, opts, *r.incoming.state.X, r.incoming.fds)
@@ -384,7 +385,7 @@ func (r *startup) xDisplay() string {
 	if r.xw == nil {
 		return ""
 	}
-	return r.xw.Display()
+	return r.xw.Display().String()
 }
 
 func (r *startup) exportSession() error {

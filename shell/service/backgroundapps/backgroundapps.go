@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -66,7 +67,7 @@ type Apps struct {
 // app with describe.
 func Follow(conn *dbus.Conn, describe Describe) (*Apps, error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	a := &Apps{conn: conn, describe: describe, proc: procRoot, cancel: cancel}
+	a := &Apps{conn: conn, describe: describe, proc: kernfs.Proc, cancel: cancel}
 	watch, err := dbusx.WatchSignals(ctx, conn, dbusx.FromOwner(BusName),
 		logutil.Logged("background apps"),
 		dbusx.OnOthers(dbusx.PropertiesInterface, Path, func(sig *dbus.Signal) error {

@@ -35,11 +35,14 @@ type Buffer struct {
 	memfd int
 }
 
+// Device is the node that makes dma-bufs of memfds.
+const Device = "/dev/udmabuf"
+
 // New allocates size bytes, rounded up to whole pages. It fails when
 // /dev/udmabuf is missing or not accessible.
 func New(size int) (*Buffer, error) {
 	size = (size + os.Getpagesize() - 1) &^ (os.Getpagesize() - 1)
-	dev, err := os.OpenFile("/dev/udmabuf", os.O_RDWR, 0)
+	dev, err := os.OpenFile(Device, os.O_RDWR, 0)
 	if err != nil {
 		return nil, fmt.Errorf("udmabuf: %w", err)
 	}

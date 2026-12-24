@@ -207,3 +207,9 @@ func TestOSReadsTheProcessEnvironment(t *testing.T) {
 		t.Errorf("OS.ConfigDir = %q, %v", got, ok)
 	}
 }
+
+func TestLoginRuntimeDirIsLoginds(t *testing.T) {
+	if got := LoginRuntimeDir(1000); got != "/run/user/1000" {
+		t.Errorf("LoginRuntimeDir(1000) = %s", got)
+	}
+}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/ebitengine/purego"
 
+	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -17,7 +18,7 @@ import (
 // opening reports it. Where the host has a VA driver this exercises
 // every call up to the encode itself.
 func TestOpenListsEncoders(t *testing.T) {
-	nodes, _ := filepath.Glob("/dev/dri/renderD*")
+	nodes, _ := filepath.Glob(drm.RenderNodeGlob)
 	if len(nodes) == 0 {
 		t.Skip("no DRM render node")
 	}

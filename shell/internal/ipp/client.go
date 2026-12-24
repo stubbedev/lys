@@ -153,8 +153,11 @@ func operation(printerURI string, extra ...Attr) Group {
 	return Group{Tag: GroupOperation, Attrs: append(attrs, extra...)}
 }
 
+// QueuePath begins the path of every queue's URI, before its escaped name.
+const QueuePath = "/printers/"
+
 // PrinterURI is the queue's URI as CUPS names it.
-func PrinterURI(name string) string { return "ipp://localhost/printers/" + url.PathEscape(name) }
+func PrinterURI(name string) string { return "ipp://localhost" + QueuePath + url.PathEscape(name) }
 
 // Printers lists the queues (CUPS-Get-Printers).
 func (c *Client) Printers(ctx context.Context) ([]Printer, error) {
@@ -221,7 +224,7 @@ func (c *Client) CreateLocalPrinter(ctx context.Context, deviceURI, name string)
 		if err != nil {
 			continue
 		}
-		if queue, ok := strings.CutPrefix(u.Path, "/printers/"); ok && queue != "" {
+		if queue, ok := strings.CutPrefix(u.Path, QueuePath); ok && queue != "" {
 			return url.PathUnescape(queue)
 		}
 	}
@@ -508,7 +511,7 @@ func (c *Client) Print(ctx context.Context, j Job) (int32, error) {
 	if len(j.Attrs) > 0 {
 		groups = append(groups, Group{Tag: GroupJob, Attrs: j.Attrs})
 	}
-	resp, err := c.do(ctx, "/printers/"+url.PathEscape(j.Printer), Message{Code: OpPrintJob, Groups: groups}, j.Document)
+	resp, err := c.do(ctx, QueuePath+url.PathEscape(j.Printer), Message{Code: OpPrintJob, Groups: groups}, j.Document)
 	if err != nil {
 		return 0, err
 	}

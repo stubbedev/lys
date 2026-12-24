@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/udevmonitor"
 	"github.com/stubbedev/lys/wm/internal/loop"
 )
@@ -97,7 +98,7 @@ func sendUevents(t *testing.T, fd int, msgs ...[]byte) {
 
 func TestParseUdevMessages(t *testing.T) {
 	msg := udevmonitor.Frame("ACTION=change", "DEVPATH=/devices/pci/drm/card0", "SUBSYSTEM=drm", "DEVNAME=/dev/dri/card0", "MAJOR=226", "MINOR=0", "HOTPLUG=1")
-	ev, err := parseUdevMessage(msg, "/sys")
+	ev, err := parseUdevMessage(msg, kernfs.Sys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,15 +107,15 @@ func TestParseUdevMessages(t *testing.T) {
 	}
 	bad := slices.Clone(msg)
 	bad[8] = 0
-	if _, err := parseUdevMessage(bad, "/sys"); !errors.Is(err, errNotUdev) {
+	if _, err := parseUdevMessage(bad, kernfs.Sys); !errors.Is(err, errNotUdev) {
 		t.Fatalf("a wrong magic: %v", err)
 	}
 	short := slices.Clone(msg)
 	binary.NativeEndian.PutUint32(short[20:], 1<<20)
-	if _, err := parseUdevMessage(short, "/sys"); err == nil || errors.Is(err, errNotUdev) {
+	if _, err := parseUdevMessage(short, kernfs.Sys); err == nil || errors.Is(err, errNotUdev) {
 		t.Fatalf("properties past the end: %v", err)
 	}
-	if _, err := parseUdevMessage(udevmonitor.Frame("ACTION=add", "SUBSYSTEM=input", "DEVPATH=/x"), "/sys"); !errors.Is(err, errNotUdev) {
+	if _, err := parseUdevMessage(udevmonitor.Frame("ACTION=add", "SUBSYSTEM=input", "DEVPATH=/x"), kernfs.Sys); !errors.Is(err, errNotUdev) {
 		t.Fatalf("a nodeless device: %v", err)
 	}
 }
@@ -131,7 +132,7 @@ func TestMonitorDeliversTrustedSeatEvents(t *testing.T) {
 	}
 	defer l.Close()
 	var got []UdevEvent
-	m, err := watch(l, fds[0], &Monitor{filter: UdevFilter{Seat: DefaultSeat, Subsystems: []Subsystem{DRM, Input}}, sysRoot: "/sys", trusted: trustSelf, handle: func(ev UdevEvent) error {
+	m, err := watch(l, fds[0], &Monitor{filter: UdevFilter{Seat: DefaultSeat, Subsystems: []Subsystem{DRM, Input}}, sysRoot: kernfs.Sys, trusted: trustSelf, handle: func(ev UdevEvent) error {
 		got = append(got, ev)
 		if len(got) == 2 {
 			l.Stop()
@@ -158,7 +159,7 @@ func TestMonitorDeliversTrustedSeatEvents(t *testing.T) {
 }
 
 func TestPowerSupplyEventsNeedNoDeviceNode(t *testing.T) {
-	ev, err := parseUdevMessage(udevmonitor.Frame("ACTION=change", "SUBSYSTEM=power_supply", "DEVPATH=/devices/ac/power_supply/AC", "POWER_SUPPLY_ONLINE=0"), "/sys")
+	ev, err := parseUdevMessage(udevmonitor.Frame("ACTION=change", "SUBSYSTEM=power_supply", "DEVPATH=/devices/ac/power_supply/AC", "POWER_SUPPLY_ONLINE=0"), kernfs.Sys)
 	if err != nil || ev.Subsystem != PowerSupply || ev.Action != Change || ev.Syspath != "/sys/devices/ac/power_supply/AC" {
 		t.Fatalf("a power_supply change parsed to %+v, %v", ev, err)
 	}

@@ -9,8 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/devicepower"
 	"github.com/stubbedev/lys/power/internal/meter"
@@ -21,13 +23,13 @@ const (
 	DefaultStateDir    = "/var/lib/lys-power"
 	DefaultRuntimeDir  = "/run/battery-charge"
 	DefaultIIODir      = "/sys/bus/iio/devices"
-	DefaultDevDir      = "/dev"
+	DefaultDevDir      = kernfs.Dev
 	DefaultCgroupDir   = "/sys/fs/cgroup"
-	DefaultProcDir     = "/proc"
+	DefaultProcDir     = kernfs.Proc
 	DefaultPowercapDir = "/sys/class/powercap"
 	DefaultDRIDebugDir = "/sys/kernel/debug/dri"
-	DefaultUserRunDir  = "/run/user"
-	DefaultSysDir      = "/sys"
+	DefaultUserRunDir  = xdg.LoginRuntimeDirs
+	DefaultSysDir      = kernfs.Sys
 )
 
 // LegacyStateDirs are where lys-power's predecessors kept their state,

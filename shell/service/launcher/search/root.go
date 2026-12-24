@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/recentfiles"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/contentindex"
@@ -483,7 +484,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		}
 	}
 	if has(config.SearchSystemInfo) && d.Machine != nil {
-		r.add(config.SearchSystemInfo, NewSystemInfo(*d.Machine, procDir, func() *Level { return processesLevel(d.Getenv) }))
+		r.add(config.SearchSystemInfo, NewSystemInfo(*d.Machine, kernfs.Proc, func() *Level { return processesLevel(d.Getenv) }))
 	}
 	if has(config.SearchUserServices) && d.UserUnits != nil {
 		r.add(config.SearchUserServices, NewUserServices(d.UserUnits, d.PausedUnits, d.Env))

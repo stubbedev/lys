@@ -60,6 +60,9 @@
       "strconv",
       "strings"
     ],
+    "testImports": [
+      "lib/kernfs"
+    ],
     "testExternal": [
       "reflect",
       "testing",
@@ -852,6 +855,7 @@
       "desktop/vfs/netfs",
       "desktop/vfs/passwords",
       "lib/dbusx",
+      "lib/kernfs",
       "lib/recentfiles",
       "lib/third_party/godbus",
       "lib/xdg",
@@ -4362,6 +4366,7 @@
   },
   "desktop/service/recorder/devicechoice": {
     "imports": [
+      "lib/kernfs",
       "lib/v4l2"
     ],
     "external": [
@@ -5015,6 +5020,7 @@
     "imports": [
       "lib/gpu",
       "lib/gputest",
+      "lib/kernfs",
       "lib/procwait",
       "lib/render",
       "lib/testbuild",
@@ -5142,6 +5148,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/kernfs",
       "lib/logtest",
       "lib/testhome",
       "lib/waittest"
@@ -5267,6 +5274,7 @@
   "desktop/swaytest": {
     "imports": [
       "lib/dbustest",
+      "lib/kernfs",
       "lib/procstat",
       "lib/sockdir",
       "lib/testhome",
@@ -5408,6 +5416,7 @@
       "desktop/imagedecode/imagedecodetest",
       "desktop/thumbnail/thumbnailtest",
       "lib/icc/icctest",
+      "lib/kernfs",
       "lib/logtest",
       "lib/media/demux/demuxtest",
       "lib/media/prores",
@@ -6711,6 +6720,7 @@
   },
   "lib/fdtest": {
     "imports": [
+      "lib/kernfs",
       "lib/waittest"
     ],
     "external": [
@@ -6847,6 +6857,7 @@
       "lib/internal/nal",
       "lib/internal/va",
       "lib/internal/vp9",
+      "lib/kernfs",
       "lib/media/demux",
       "lib/parallel",
       "lib/render",
@@ -6875,6 +6886,7 @@
       "path/filepath",
       "runtime",
       "slices",
+      "strconv",
       "strings",
       "sync",
       "sync/atomic",
@@ -6929,7 +6941,6 @@
       "math/rand/v2",
       "os/exec",
       "reflect",
-      "strconv",
       "testing"
     ],
     "testEmbeds": [
@@ -7088,6 +7099,7 @@
       "lib/icons/iconname",
       "lib/logutil",
       "lib/lru",
+      "lib/nixstore",
       "lib/render",
       "lib/xdg"
     ],
@@ -7353,6 +7365,7 @@
       "unsafe"
     ],
     "testImports": [
+      "lib/drm",
       "lib/testbuild"
     ],
     "testExternal": [
@@ -7465,6 +7478,7 @@
       "unsafe"
     ],
     "testImports": [
+      "lib/kernfs",
       "lib/testbuild"
     ],
     "testExternal": [
@@ -7475,6 +7489,7 @@
       "testing"
     ]
   },
+  "lib/kernfs": {},
   "lib/keymapfd": {
     "external": [
       "errors",
@@ -8293,6 +8308,14 @@
       "testing"
     ]
   },
+  "lib/nixstore": {
+    "external": [
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/pam": {
     "imports": [
       "lib/clib"
@@ -8641,7 +8664,8 @@
   "lib/procstat": {
     "imports": [
       "lib/intconv",
-      "lib/kernfile"
+      "lib/kernfile",
+      "lib/kernfs"
     ],
     "external": [
       "bytes",
@@ -9083,7 +9107,8 @@
   },
   "lib/testbuild": {
     "imports": [
-      "lib/debug"
+      "lib/debug",
+      "lib/kernfs"
     ],
     "external": [
       "bytes",
@@ -9109,11 +9134,13 @@
     "imports": [
       "lib/dbusx",
       "lib/isolation",
+      "lib/kernfs",
       "lib/pulse/native",
       "lib/third_party/godbus",
       "lib/third_party/wayland/wl",
       "lib/wltest",
-      "lib/wmipc"
+      "lib/wmipc",
+      "lib/xdg"
     ],
     "external": [
       "cmp",
@@ -9126,7 +9153,6 @@
       "path/filepath",
       "regexp",
       "slices",
-      "strconv",
       "strings",
       "testing",
       "time"
@@ -9136,6 +9162,9 @@
       "lib/fdtest",
       "lib/pulse/pulsetest",
       "lib/sockdir"
+    ],
+    "testExternal": [
+      "strconv"
     ]
   },
   "lib/text": {
@@ -10960,7 +10989,8 @@
   },
   "lib/uaccess": {
     "imports": [
-      "lib/inotify"
+      "lib/inotify",
+      "lib/kernfs"
     ],
     "external": [
       "errors",
@@ -11145,6 +11175,7 @@
       "unsafe"
     ],
     "testImports": [
+      "lib/kernfs",
       "lib/testbuild",
       "lib/waittest"
     ],
@@ -11450,6 +11481,7 @@
       "io/fs",
       "os",
       "path/filepath",
+      "strconv",
       "strings"
     ],
     "testImports": [
@@ -11460,9 +11492,21 @@
       "testing"
     ]
   },
+  "lib/xdisplay": {
+    "external": [
+      "fmt",
+      "path/filepath",
+      "strconv",
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/xkb": {
     "imports": [
       "lib/glibclocale",
+      "lib/kernfs",
       "lib/xdg"
     ],
     "external": [
@@ -11554,6 +11598,9 @@
     ]
   },
   "lib/xkb/x11": {
+    "imports": [
+      "lib/xdisplay"
+    ],
     "external": [
       "encoding/binary",
       "errors",
@@ -11563,7 +11610,6 @@
       "os",
       "path/filepath",
       "strconv",
-      "strings",
       "sync",
       "time"
     ],
@@ -11577,6 +11623,7 @@
       "bytes",
       "github.com/ebitengine/purego",
       "os/exec",
+      "strings",
       "testing",
       "unsafe"
     ]
@@ -11795,6 +11842,7 @@
     "imports": [
       "lib/dbusx",
       "lib/intconv",
+      "lib/kernfs",
       "lib/pam",
       "lib/third_party/godbus",
       "lib/xdg",
@@ -11849,12 +11897,14 @@
       "desktop/splashframe",
       "lib/dbusx",
       "lib/drm",
+      "lib/kernfs",
       "lib/logind",
       "lib/peercred",
       "lib/polkit",
       "lib/userdb",
       "lib/vtconsole",
       "lib/xdg",
+      "lib/xdisplay",
       "login/cursorrecord",
       "login/dmsocket",
       "login/greeterconfig",
@@ -12019,6 +12069,7 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
+      "login/internal/greeteroptions",
       "ui/anim"
     ],
     "testExternal": [
@@ -12353,6 +12404,7 @@
   "mail/body": {
     "imports": [
       "lib/intconv",
+      "lib/kernfs",
       "lib/mailheader",
       "lib/mailpart",
       "lib/mediatype",
@@ -13645,6 +13697,7 @@
   },
   "polkit/internal/proc": {
     "imports": [
+      "lib/kernfs",
       "polkit/internal/polkit"
     ],
     "external": [
@@ -13819,6 +13872,10 @@
       "syscall",
       "time"
     ],
+    "testImports": [
+      "lib/kernfs",
+      "lib/xdg"
+    ],
     "testExternal": [
       "bufio",
       "io",
@@ -13943,6 +14000,7 @@
       "sync"
     ],
     "testImports": [
+      "lib/kernfs",
       "lib/v4l2"
     ],
     "testExternal": [
@@ -14038,8 +14096,10 @@
   },
   "power/internal/config": {
     "imports": [
+      "lib/kernfs",
       "lib/third_party/godbus",
       "lib/upower",
+      "lib/xdg",
       "power/device",
       "power/internal/devicepower",
       "power/internal/meter",
@@ -14263,6 +14323,7 @@
   "power/internal/meter": {
     "imports": [
       "lib/dirent",
+      "lib/drm",
       "lib/kernfile",
       "lib/procstat",
       "power/energy",
@@ -14284,6 +14345,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/kernfs",
       "lib/testbuild",
       "lib/testhome",
       "lib/upower",
@@ -14774,6 +14836,7 @@
   "secrets/cmd/lys-secrets": {
     "imports": [
       "lib/dbusx",
+      "lib/kernfs",
       "lib/logind",
       "lib/systemd1",
       "lib/third_party/godbus",
@@ -15112,6 +15175,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/kernfs",
       "lib/testhome",
       "lib/urischeme",
       "lib/waittest",
@@ -15169,6 +15233,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/kernfs",
       "lib/sockdir",
       "lib/testhome",
       "lib/waittest",
@@ -15218,6 +15283,7 @@
   },
   "secrets/secretstest": {
     "imports": [
+      "lib/kernfs",
       "lib/third_party/godbus",
       "secrets/internal/attempt",
       "secrets/internal/keyring",
@@ -15578,11 +15644,13 @@
       "lib/i18n",
       "lib/icons",
       "lib/intconv",
+      "lib/kernfs",
       "lib/locale1",
       "lib/logind",
       "lib/logutil",
       "lib/mediatype",
       "lib/mpris2",
+      "lib/nixstore",
       "lib/pam",
       "lib/pulse/native",
       "lib/render",
@@ -15758,6 +15826,7 @@
       "lib/busauth",
       "lib/dbusx",
       "lib/intconv",
+      "lib/kernfs",
       "lib/polkit",
       "lib/third_party/godbus",
       "lib/userdb",
@@ -15892,6 +15961,7 @@
     "imports": [
       "desktop/service/pulse",
       "lib/intconv",
+      "lib/kernfs",
       "lib/third_party/gomath",
       "shell/third_party/fourier"
     ],
@@ -16099,6 +16169,7 @@
   "shell/internal/apptest": {
     "imports": [
       "desktop/swaytest",
+      "lib/kernfs",
       "lib/third_party/wayland/wl",
       "lib/waittest",
       "ui/app",
@@ -16221,6 +16292,7 @@
   },
   "shell/internal/gpuhost": {
     "imports": [
+      "lib/drm",
       "lib/gpu",
       "lib/gputest",
       "lib/xdg"
@@ -16787,6 +16859,7 @@
   },
   "shell/service/appnap": {
     "imports": [
+      "lib/kernfs",
       "lib/systemd1",
       "lib/third_party/godbus",
       "lib/wmipc",
@@ -16811,7 +16884,8 @@
       "lib/dbusx",
       "lib/testbuild",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "lib/xdg"
     ],
     "testExternal": [
       "maps",
@@ -16856,6 +16930,7 @@
       "desktop/desktopentry",
       "desktop/feed",
       "lib/dbusx",
+      "lib/kernfs",
       "lib/logutil",
       "lib/third_party/godbus",
       "lib/xdg"
@@ -16969,8 +17044,10 @@
       "desktop/service/backlight",
       "lib/dbusx",
       "lib/intconv",
+      "lib/kernfs",
       "lib/third_party/godbus",
       "lib/udevmonitor",
+      "lib/xdg",
       "power/autobrightness",
       "shell/service/brightnessipc"
     ],
@@ -17898,6 +17975,7 @@
       "lib/fileuri",
       "lib/i18n",
       "lib/intconv",
+      "lib/kernfs",
       "lib/peercred",
       "lib/recentfiles",
       "lib/third_party/gomath",
@@ -18560,6 +18638,7 @@
       "time"
     ],
     "testImports": [
+      "lib/kernfs",
       "lib/waittest"
     ],
     "testExternal": [
@@ -18955,6 +19034,7 @@
   "shell/service/sysinfo": {
     "imports": [
       "lib/intconv",
+      "lib/kernfs",
       "lib/procstat"
     ],
     "external": [
@@ -19114,6 +19194,7 @@
       "desktop/i18n",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
+      "lib/kernfs",
       "lib/testhome",
       "lib/waittest",
       "shell/service/udisks/udiskstest",
@@ -19131,6 +19212,7 @@
       "lib/dbustest",
       "lib/dbusx",
       "lib/dbusx/dbusxtest",
+      "lib/kernfs",
       "lib/third_party/godbus",
       "shell/service/udisks"
     ],
@@ -19412,6 +19494,7 @@
       "lib/i18n",
       "lib/icons/iconname",
       "lib/intconv",
+      "lib/kernfs",
       "lib/logind",
       "lib/logutil",
       "lib/mediatype",
@@ -19834,6 +19917,7 @@
       "desktop/vfs/sftpfs/sftptest",
       "desktop/vfs/vfstest",
       "lib/icons/stock",
+      "lib/kernfs",
       "lib/logtest",
       "lib/testbuild",
       "lib/testhome",
@@ -20790,6 +20874,7 @@
       "desktop/gcpolicy",
       "desktop/splashframe",
       "lib/atomicfile",
+      "lib/kernfs",
       "lib/sdnotify",
       "lib/vtconsole",
       "splash/internal/asynclog",
@@ -20895,6 +20980,7 @@
   },
   "splash/internal/console": {
     "imports": [
+      "lib/kernfs",
       "lib/vtconsole",
       "splash/internal/theme"
     ],
@@ -20990,6 +21076,7 @@
   },
   "splash/internal/kms": {
     "imports": [
+      "desktop/drmconn",
       "lib/drm",
       "lib/fourcc",
       "lib/inotify",
@@ -21251,6 +21338,7 @@
       "lib/fdnotify",
       "lib/fdtest",
       "lib/gputest",
+      "lib/kernfs",
       "lib/media/demux",
       "lib/mediatype",
       "lib/testbuild",
@@ -22142,6 +22230,7 @@
   "ui/internal/headlesstest": {
     "imports": [
       "lib/intconv",
+      "lib/kernfs",
       "lib/srcroot",
       "lib/vinput",
       "lib/waittest",
@@ -23086,6 +23175,7 @@
       "lib/drm",
       "lib/fdnotify",
       "lib/inter",
+      "lib/kernfs",
       "lib/logind",
       "lib/portalsettings",
       "lib/render",
@@ -23094,6 +23184,7 @@
       "lib/wmipc",
       "lib/xcursor",
       "lib/xdg",
+      "lib/xdisplay",
       "wm/internal/backend",
       "wm/internal/backend/drm",
       "wm/internal/backend/headless",
@@ -23217,6 +23308,7 @@
       "wm/cmd/lys-wm-pace/baseline.json"
     ],
     "testImports": [
+      "lib/drm",
       "lib/fdtest",
       "lib/testhome",
       "wm/internal/testenv"
@@ -23294,6 +23386,7 @@
       "lib/edid",
       "lib/fourcc",
       "lib/gpu",
+      "lib/kernfs",
       "lib/wmipc",
       "wm/internal/backend",
       "wm/internal/gpu",
@@ -23320,6 +23413,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/drmconn",
       "lib/fdtest",
       "lib/testbuild",
       "lib/testhome",
@@ -23562,6 +23656,7 @@
       "lib/gpu",
       "lib/icontheme",
       "lib/intconv",
+      "lib/kernfs",
       "lib/render",
       "lib/third_party/gomath",
       "lib/wmipc",
@@ -23664,6 +23759,7 @@
       "math",
       "os",
       "os/exec",
+      "path",
       "path/filepath",
       "regexp",
       "runtime",
@@ -23709,6 +23805,7 @@
   "wm/internal/config": {
     "imports": [
       "desktop/formercommand",
+      "lib/drm",
       "lib/icontheme",
       "lib/render",
       "lib/wmipc",
@@ -23878,6 +23975,7 @@
   },
   "wm/internal/frametrace": {
     "imports": [
+      "lib/kernfs",
       "wm/internal/backend",
       "wm/internal/render"
     ],
@@ -23957,6 +24055,7 @@
       "sync"
     ],
     "testImports": [
+      "lib/drm",
       "lib/fdtest",
       "lib/testhome"
     ],
@@ -23982,6 +24081,7 @@
     "imports": [
       "lib/waittest",
       "lib/wmipc",
+      "lib/xdisplay",
       "ui/clienttest",
       "wm/internal/backend",
       "wm/internal/backend/headless",
@@ -24228,6 +24328,7 @@
       "ctl/dial",
       "ctl/op",
       "ctl/ops",
+      "lib/kernfs",
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
@@ -25314,9 +25415,11 @@
   },
   "wm/internal/render/vulkan": {
     "imports": [
+      "lib/drm",
       "lib/fourcc",
       "lib/gpu",
       "lib/intconv",
+      "lib/kernfs",
       "lib/xdg",
       "wm/internal/gpu",
       "wm/internal/render",
@@ -25524,8 +25627,10 @@
     "imports": [
       "lib/clib",
       "lib/intconv",
+      "lib/kernfs",
       "lib/logind",
       "lib/third_party/godbus",
+      "lib/uaccess",
       "lib/udevmonitor",
       "wm/internal/backend",
       "wm/internal/fdmsg",
@@ -25697,6 +25802,7 @@
   },
   "wm/internal/spawn": {
     "imports": [
+      "lib/kernfs",
       "wm/internal/fdmsg"
     ],
     "external": [
@@ -25884,7 +25990,9 @@
   "wm/internal/testenv": {
     "imports": [
       "lib/inter",
+      "lib/kernfs",
       "lib/render",
+      "lib/udmabuf",
       "lib/xcursor",
       "wm/internal/render/vulkan",
       "wm/internal/xkb"
@@ -25993,7 +26101,9 @@
   },
   "wm/internal/wlclient/feedback": {
     "imports": [
+      "lib/drm",
       "lib/fourcc",
+      "lib/kernfs",
       "wm/internal/gpu",
       "wm/internal/protocol/client/linuxdmabuf",
       "wm/internal/wlclient"
@@ -26123,6 +26233,7 @@
   "wm/internal/xwayland": {
     "imports": [
       "lib/mediatype",
+      "lib/xdisplay",
       "wm/internal/data",
       "wm/internal/handover",
       "wm/internal/loop",

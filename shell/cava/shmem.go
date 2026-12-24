@@ -8,6 +8,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 // squeezelite's vis_t, the shared visualization area libcava's shmem
@@ -58,7 +60,7 @@ func (s *ShmemInput) Start() error {
 	if s.stop != nil {
 		return errors.New("cava: input already running")
 	}
-	path := "/dev/shm/" + strings.TrimPrefix(s.name, "/")
+	path := kernfs.SharedMemory + "/" + strings.TrimPrefix(s.name, "/")
 	fd, err := syscall.Open(path, syscall.O_RDWR|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		return fmt.Errorf("cava: could not open source '%s': %w", s.name, err)

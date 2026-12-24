@@ -25,7 +25,7 @@ func findXKBData(t *testing.T) string {
 	}
 	matches, _ := filepath.Glob("/nix/store/*xkeyboard-config*/share/X11/xkb")
 	if len(matches) == 0 {
-		matches, _ = filepath.Glob("/usr/share/X11/xkb")
+		matches, _ = filepath.Glob(xkb.LegacyRoot)
 	}
 	if len(matches) == 0 {
 		t.Skip("no xkeyboard-config data found")

@@ -377,7 +377,7 @@ func renderNode(t *testing.T) *drm.Device {
 
 func openRenderNode(t *testing.T) *drm.Device {
 	t.Helper()
-	nodes, err := filepath.Glob("/dev/dri/renderD*")
+	nodes, err := filepath.Glob(drm.RenderNodeGlob)
 	if err != nil || len(nodes) == 0 {
 		t.Skip("no DRM render node")
 	}

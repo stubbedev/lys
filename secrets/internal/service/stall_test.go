@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -77,7 +78,7 @@ func newStallFixture(t *testing.T) *stallFixture {
 		}
 		return keyring.Argon2id(password, salt, kdf)
 	}
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: stretch, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf})
+	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: stretch, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, Now: time.Now, Proc: kernfs.Proc, Self: testSelf, Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}

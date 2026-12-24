@@ -8,17 +8,18 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/systemd1"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/power/nap"
 	"github.com/stubbedev/lys/shell/service/appnap"
 )
@@ -135,7 +136,7 @@ func TestAppNapIsInertOutsideTheLoginSession(t *testing.T) {
 func TestAppNapUsesTheSessionsSystemdInTheLoginSession(t *testing.T) {
 	j, conn := serveSystemd(t, string(chrome))
 	t.Setenv("LYS_SHELL_ROOT", "")
-	t.Setenv("XDG_RUNTIME_DIR", filepath.Join("/run/user", strconv.Itoa(os.Getuid())))
+	t.Setenv("XDG_RUNTIME_DIR", xdg.LoginRuntimeDir(os.Getuid()))
 	s := appnap.NewSystemd(conn, slacker{j}, t.TempDir())
 	s.Efficiency = func() ([]byte, error) { return []byte{0xf0}, nil }
 	n := appnap.NewNapper(s)
@@ -167,7 +168,7 @@ func TestSourcesReadUnitsFromTheSessionsProcRoot(t *testing.T) {
 		Holds:   func() []appnap.Hold { return nil },
 		Supply:  func() nap.Supply { return nap.SupplyBattery },
 		Levels:  func() (map[string]nap.Level, error) { return nil, nil },
-		Units:   unitsUnder(t, "/proc"),
+		Units:   unitsUnder(t, kernfs.Proc),
 	}
 	in, err := src.Inputs()
 	if err != nil {
@@ -189,7 +190,7 @@ func TestSourcesInAPrivateRuntimeFindNoHostUnits(t *testing.T) {
 		Holds:   func() []appnap.Hold { return nil },
 		Supply:  func() nap.Supply { return nap.SupplyBattery },
 		Levels:  func() (map[string]nap.Level, error) { return nil, nil },
-		Units:   unitsUnder(t, "/proc"),
+		Units:   unitsUnder(t, kernfs.Proc),
 	}
 	in, err := src.Inputs()
 	if err != nil {

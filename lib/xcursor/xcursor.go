@@ -293,7 +293,7 @@ func SearchPath(env xdg.Env) []string {
 	for _, d := range system {
 		dirs = append(dirs, filepath.Join(d, "icons"))
 	}
-	return append(dirs, "/usr/share/pixmaps")
+	return append(dirs, xdg.Pixmaps)
 }
 
 // Theme is a cursor theme resolved through its Inherits.

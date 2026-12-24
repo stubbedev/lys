@@ -277,7 +277,7 @@ func queueOf(req ipp.Message) string {
 		if err != nil {
 			return ""
 		}
-		name, _ := url.PathUnescape(strings.TrimPrefix(u.Path, "/printers/"))
+		name, _ := url.PathUnescape(strings.TrimPrefix(u.Path, ipp.QueuePath))
 		return name
 	}
 	return ""

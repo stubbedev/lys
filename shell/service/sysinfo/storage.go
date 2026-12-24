@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/procstat"
 )
 
@@ -73,7 +74,7 @@ func (k Kernel) disks(wanted func(mount string) bool) []Disk {
 			continue
 		}
 		spec, file, fstype := fields[0], procstat.UnescapeMount(fields[1]), fields[2]
-		if ignoredFilesystems[fstype] || strings.HasPrefix(file, "/sys") || strings.HasPrefix(file, "/proc") ||
+		if ignoredFilesystems[fstype] || strings.HasPrefix(file, kernfs.Sys) || strings.HasPrefix(file, kernfs.Proc) ||
 			(strings.HasPrefix(file, "/run") && !strings.HasPrefix(file, "/run/media")) || strings.HasPrefix(spec, "sunrpc") {
 			continue
 		}

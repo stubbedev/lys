@@ -14,10 +14,12 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/pulse/pulsetest"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestMain(m *testing.M) { Run(m) }
@@ -69,7 +71,7 @@ func wantOnly(t *testing.T, errs []string, about string) {
 	}
 }
 
-func hostRuntimeDir() string { return filepath.Join("/run/user", strconv.Itoa(os.Getuid())) }
+func hostRuntimeDir() string { return xdg.LoginRuntimeDir(os.Getuid()) }
 
 func TestTheIsolatedTestBinaryReachesNoHostSession(t *testing.T) {
 	RequireNoHostSession(t)
@@ -318,7 +320,7 @@ func TestMainRefusesAScratchFileSystemThatIsNoTmpfs(t *testing.T) {
 	restoreAfter(t)
 	t.Setenv(isolatedEnv, "")
 	ran := false
-	if code := mainOn("/proc", func() int { ran = true; return 0 }); code == 0 || ran {
+	if code := mainOn(kernfs.Proc, func() int { ran = true; return 0 }); code == 0 || ran {
 		t.Fatalf("mainOn(/proc) = %d, ran %v: want a failure before the tests run", code, ran)
 	}
 }

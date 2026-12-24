@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/power/nap"
 	"github.com/stubbedev/lys/shell/service/brightness"
 )
@@ -29,7 +30,7 @@ func UnitOf(cgroup string) (nap.Unit, bool) {
 
 // ProcCgroup reads a process's cgroup file under proc.
 func ProcCgroup(proc string) func(pid int32) ([]byte, error) {
-	if proc == "/proc" {
+	if proc == kernfs.Proc {
 		proc = brightness.SessionPath(proc)
 	}
 	return func(pid int32) ([]byte, error) {

@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/drm"
 	lgpu "github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/render"
@@ -340,7 +341,7 @@ func TestChromaSitingReachesTheDevice(t *testing.T) {
 
 func hardware(t testing.TB) (*vulkan.Renderer, string) {
 	t.Helper()
-	nodes, err := filepath.Glob("/dev/dri/renderD*")
+	nodes, err := filepath.Glob(drm.RenderNodeGlob)
 	if err != nil {
 		t.Fatal(err)
 	}

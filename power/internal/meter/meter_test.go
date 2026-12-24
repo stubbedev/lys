@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/drm"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/procstat"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/upower"
@@ -315,7 +317,7 @@ func TestAMalformedThreadStatusIsAnError(t *testing.T) {
 
 func TestAFailedSampleLeavesNoDescriptorOpen(t *testing.T) {
 	descriptors := func() int {
-		fds, err := os.ReadDir("/proc/self/fd")
+		fds, err := os.ReadDir(kernfs.SelfDescriptors)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -381,7 +383,7 @@ func TestOnlyDescriptorsOnADRMDeviceAreGPUClients(t *testing.T) {
 	mc.process("40", "app")
 	mc.thread("40", "40", "app", "0", "0")
 	info := "drm-driver:\ti915\ndrm-client-id:\t%s\ndrm-engine-render:\t20 ns\n"
-	for fd, target := range map[string]string{"3": "/dev/dri", "4": "/dev/drink/x", "5": "/dev/dr", "6": "/dev/dri/card0"} {
+	for fd, target := range map[string]string{"3": drm.NodeDir, "4": "/dev/drink/x", "5": "/dev/dr", "6": "/dev/dri/card0"} {
 		mc.proc.link("40/fd/"+fd, target)
 		mc.proc.write("40/fdinfo/"+fd, fmt.Sprintf(info, fd))
 	}

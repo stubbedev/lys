@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/kernfile"
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 // Stat is what /proc/<pid>/stat says of a process: its command name, its
@@ -35,7 +36,7 @@ const (
 
 // Of is the Stat of process pid.
 func Of(pid int) (Stat, error) {
-	return Read("/proc/" + strconv.Itoa(pid) + "/stat")
+	return Read(kernfs.Proc + "/" + strconv.Itoa(pid) + "/stat")
 }
 
 // Read is the Stat in the procfs stat file at path, a process's or a

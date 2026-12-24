@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/drmconn"
 	"github.com/stubbedev/lys/desktop/service/backlight"
+	"github.com/stubbedev/lys/lib/kernfs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/udevmonitor"
 )
@@ -44,7 +45,7 @@ type hardware struct {
 
 func linuxHardware(root string) hardware {
 	return hardware{
-		devDir:        sessionPath(root, "/dev"),
+		devDir:        sessionPath(root, kernfs.Dev),
 		drmDir:        sessionPath(root, drmconn.Dir),
 		i2cAdapterDir: sessionPath(root, "/sys/bus/i2c/devices"),
 		openBus:       openI2C,

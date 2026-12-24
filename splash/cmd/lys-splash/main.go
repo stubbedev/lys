@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/sdnotify"
 	"github.com/stubbedev/lys/lib/vtconsole"
 	"github.com/stubbedev/lys/splash/internal/asynclog"
@@ -48,7 +49,6 @@ const (
 	daemonizedEnv = "LYS_SPLASH_DAEMONIZED"
 	readyTimeout  = 30 * time.Second
 	logFlushWait  = 2 * time.Second
-	selfExe       = "/proc/self/exe"
 	shutdownHook  = "lys-splash-shutdown-hook"
 )
 
@@ -232,7 +232,7 @@ func runDaemon(argv []string, plymouthd bool) int {
 	}
 	if daemon.NeedsReexec(o.mode, argv[0], initrd, closeBeforeRemoval) {
 		marked := append([]string{string(daemon.RootStorageMarker) + argv[0]}, argv[1:]...)
-		err := unix.Exec(selfExe, marked, os.Environ())
+		err := unix.Exec(kernfs.SelfExecutable, marked, os.Environ())
 		log.Error("re-executing with argv[0] marked for systemd to spare the splash", "err", err)
 		return 1
 	}
@@ -288,7 +288,7 @@ func detachedStderr(path string, log *slog.Logger) (stderr *os.File, target logT
 func startDetached(argv []string, addr string, ready *net.UnixConn, log *slog.Logger) (err error) {
 	stderr, target, closeStderr := detachedStderr(kmsg.Path, log)
 	defer func() { err = errors.Join(err, closeStderr()) }()
-	cmd := exec.Command(selfExe, argv[1:]...) //nolint:gosec // the daemon re-runs itself with its own arguments
+	cmd := exec.Command(kernfs.SelfExecutable, argv[1:]...) //nolint:gosec // the daemon re-runs itself with its own arguments
 	cmd.Args[0] = argv[0]
 	cmd.Stderr = stderr
 	cmd.Env = append(os.Environ(), daemonizedEnv+"="+target.String(), sdnotify.Env+"="+addr)

@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/inotify"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -208,7 +209,7 @@ func TestWatchFilesCallsOncePerTurnOfTheLoop(t *testing.T) {
 
 func openFiles(t *testing.T) map[string]int {
 	t.Helper()
-	const own = "/proc/self/fd"
+	const own = kernfs.SelfDescriptors
 	fds, err := os.ReadDir(own)
 	if err != nil {
 		t.Fatal(err)

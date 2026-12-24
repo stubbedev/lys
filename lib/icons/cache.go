@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/lru"
+	"github.com/stubbedev/lys/lib/nixstore"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -122,7 +123,7 @@ func Default() *Cache {
 	defaultOnce.Do(func() {
 		defaultCache = New(xdg.OS, DefaultTheme)
 		if dir, ok := xdg.OS.CacheDir("lys-lib"); ok {
-			defaultCache.listings = newListings(filepath.Join(dir, "icon-listings.bin"), storeStable)
+			defaultCache.listings = newListings(filepath.Join(dir, "icon-listings.bin"), nixstore.Holds)
 		}
 	})
 	return defaultCache

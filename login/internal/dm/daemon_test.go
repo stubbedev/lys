@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/fprint"
 	"github.com/stubbedev/lys/login/internal/greeteroptions"
@@ -442,7 +443,7 @@ func TestLookupIn(t *testing.T) {
 
 func TestTheGreeterWorkerTakesTheScreenFromTheSplash(t *testing.T) {
 	o := testOptions()
-	o.GreeterUser, o.RuntimeDir, o.Compositor = "lys-greeter", "/run/lys-login", []string{"lys-wm"}
+	o.GreeterUser, o.RuntimeDir, o.Compositor = "lys-greeter", dmsocket.DefaultRuntimeDir, []string{"lys-wm"}
 	o.Splash = "/usr/bin/lys-splash"
 	got := o.greeterWorkerArgs("/run/lys-login/greeter.sock", "/run/lys-login/kiosk.yaml", o.VT)
 	want := []string{
@@ -457,7 +458,7 @@ func TestTheGreeterWorkerTakesTheScreenFromTheSplash(t *testing.T) {
 
 func TestWithoutASplashTheGreeterWorkerNamesNone(t *testing.T) {
 	o := testOptions()
-	o.GreeterUser, o.RuntimeDir, o.Compositor = "lys-greeter", "/run/lys-login", []string{"lys-wm"}
+	o.GreeterUser, o.RuntimeDir, o.Compositor = "lys-greeter", dmsocket.DefaultRuntimeDir, []string{"lys-wm"}
 	if got := o.greeterWorkerArgs("/run/lys-login/greeter.sock", "/run/lys-login/kiosk.yaml", o.VT); slices.Contains(got, "--splash") {
 		t.Errorf("greeter worker args = %q, want no --splash: the machine has none", got)
 	}
@@ -465,7 +466,7 @@ func TestWithoutASplashTheGreeterWorkerNamesNone(t *testing.T) {
 
 func TestGreeterKnowsTheRuntimeDir(t *testing.T) {
 	o := testOptions()
-	o.GreeterUser, o.RuntimeDir, o.Compositor = "lys-greeter", "/run/lys-login", []string{"lys-wm"}
+	o.GreeterUser, o.RuntimeDir, o.Compositor = "lys-greeter", dmsocket.DefaultRuntimeDir, []string{"lys-wm"}
 	got := o.greeterWorkerArgs("/run/lys-login/greeter.sock", "/run/lys-login/kiosk.yaml", o.VT)
 	want := []string{
 		"worker", "greeter", "--service", "lys-login", "--vt", "7", "--user", "lys-greeter",
@@ -484,7 +485,7 @@ func TestTheGreeterHandsOverToTheDisplayManager(t *testing.T) {
 	}
 	o := Options{Self: "/bin/lys-login-daemon", Login: "/bin/lys-login", Greeter: greet}
 	want := []string{
-		"/bin/lys-login", "greet", "--config", "/etc/lys-shell/config.yaml", "--runtime", "/var/lib/lys-login/greeter/runtime.yaml", "--state", "/var/lib/lys-greeter/last-session",
+		"/bin/lys-login", "greet", "--config", config.GreeterConfigPath, "--runtime", config.GreeterRuntimePath, "--state", greeteroptions.SystemStatePath,
 		"--sessions", "/usr/local/share/wayland-sessions", "--sessions", "/usr/share/wayland-sessions",
 		"--xsessions", "/usr/local/share/xsessions", "--xsessions", "/usr/share/xsessions",
 		"--system-account", "spare", "--hand-over", "--", "fallback-session",
@@ -901,7 +902,7 @@ func TestWithTheFingerprintOffOnlyThePasswordLogsIn(t *testing.T) {
 
 func TestEachLoginMethodStartsItsWorker(t *testing.T) {
 	o := testOptions()
-	o.RuntimeDir = "/run/lys-login"
+	o.RuntimeDir = dmsocket.DefaultRuntimeDir
 	for _, c := range []struct {
 		method loginMethod
 		want   []string
@@ -914,7 +915,7 @@ func TestEachLoginMethodStartsItsWorker(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := append([]string{"worker", "session", "--vt", "7", "--runtime-dir", "/run/lys-login"}, c.want...)
+		want := append([]string{"worker", "session", "--vt", "7", "--runtime-dir", dmsocket.DefaultRuntimeDir}, c.want...)
 		if !slices.Equal(got, want) {
 			t.Errorf("method %d: %q, want %q", c.method, got, want)
 		}

@@ -12,13 +12,11 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/xdg"
 )
-
-// renderNodes are the host's DRM render nodes.
-const renderNodes = "/dev/dri/renderD*"
 
 // Node is the host's first render node, its device number, and the
 // Vulkan device behind it, with the Vulkan loader set up as LYS_TEST_GPU
@@ -30,12 +28,12 @@ func Node(t testing.TB) (path string, dev uint64, d *gpu.Device) {
 	if _, err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
-	nodes, err := filepath.Glob(renderNodes)
+	nodes, err := filepath.Glob(drm.RenderNodeGlob)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(nodes) == 0 {
-		Absent(t, "no DRM render node matches %s", renderNodes)
+		Absent(t, "no DRM render node matches %s", drm.RenderNodeGlob)
 	}
 	var st unix.Stat_t
 	if err := unix.Stat(nodes[0], &st); err != nil {

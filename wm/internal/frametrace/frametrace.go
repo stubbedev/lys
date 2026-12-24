@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/render"
 )
@@ -119,7 +120,7 @@ func Self() Process {
 }
 
 func openThreadIO() (ThreadCounters, error) {
-	return os.Open(ioStatPath)
+	return os.Open(kernfs.ThreadIO)
 }
 
 type Env struct {
@@ -152,7 +153,6 @@ const (
 	chunkFrames  = 512
 	writerChunks = 4
 	closeFenceMS = 1000
-	ioStatPath   = "/proc/thread-self/io"
 	ioStatSize   = 256
 	ownIOReads   = 2
 )

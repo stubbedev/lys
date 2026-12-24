@@ -7,6 +7,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/kernfs"
+	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/power/internal/config"
 )
 
 type sandboxMount struct {
@@ -27,7 +31,7 @@ var unitKeysWithoutMounts = []string{
 }
 
 var kernelTunables = []string{
-	"/proc/sys", "/sys", "/proc/sysrq-trigger", "/proc/acpi", "/proc/fs",
+	"/proc/sys", kernfs.Sys, "/proc/sysrq-trigger", "/proc/acpi", "/proc/fs",
 	"/proc/irq", "/proc/latency_stats", "/proc/timer_stats",
 }
 
@@ -103,17 +107,17 @@ func sandboxOf(t *testing.T, file string) []sandboxMount {
 				t.Fatalf("ProtectSystem=%s is not modelled", value)
 			}
 			add(false, "/")
-			add(true, "/dev", "/proc", "/sys")
+			add(true, kernfs.Dev, kernfs.Proc, kernfs.Sys)
 		case "ProtectKernelTunables":
 			if unitBool(t, key, value) {
 				add(false, kernelTunables...)
 			}
 		case "ProtectControlGroups":
 			if unitBool(t, key, value) {
-				add(false, "/sys/fs/cgroup")
+				add(false, config.DefaultCgroupDir)
 			}
 		case "ProtectHome":
-			homes := []string{"/home", "/root", "/run/user"}
+			homes := []string{"/home", "/root", xdg.LoginRuntimeDirs}
 			if value == "read-only" {
 				add(false, homes...)
 				continue

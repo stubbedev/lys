@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -52,7 +53,7 @@ func startSleeper(t *testing.T) *exec.Cmd {
 
 func listedPids(t *testing.T, self int) map[int]process {
 	t.Helper()
-	list, err := listProcesses(procDir, uint32(os.Getuid()), map[int]bool{self: true})
+	list, err := listProcesses(kernfs.Proc, uint32(os.Getuid()), map[int]bool{self: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +87,7 @@ func TestListsTheUsersProcessesButNotTheShell(t *testing.T) {
 }
 
 func TestAnotherUsersProcessIsNotListed(t *testing.T) {
-	dir := procDir + "/" + strconv.Itoa(os.Getpid())
+	dir := kernfs.Proc + "/" + strconv.Itoa(os.Getpid())
 	if _, ok, err := readProcess(dir, uint32(os.Getuid())+1, 4096); ok || err != nil {
 		t.Errorf("ok %v err %v", ok, err)
 	}
@@ -95,7 +96,7 @@ func TestAnotherUsersProcessIsNotListed(t *testing.T) {
 func TestEndingAProcessEndsIt(t *testing.T) {
 	cmd := startSleeper(t)
 	p := sleeperListed(t, cmd.Process.Pid)
-	if err := signalProcess(procDir, p, unix.SIGTERM); err != nil {
+	if err := signalProcess(kernfs.Proc, p, unix.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
 	if err := cmd.Wait(); err == nil || !strings.Contains(err.Error(), "terminated") {
@@ -107,7 +108,7 @@ func TestAReusedPidIsNotSignalled(t *testing.T) {
 	cmd := startSleeper(t)
 	p := sleeperListed(t, cmd.Process.Pid)
 	p.startTime = "1"
-	err := signalProcess(procDir, p, unix.SIGKILL)
+	err := signalProcess(kernfs.Proc, p, unix.SIGKILL)
 	if err == nil || !strings.Contains(err.Error(), "exited") {
 		t.Errorf("err = %v", err)
 	}
@@ -125,7 +126,7 @@ func TestSignallingAGoneProcessIsAnError(t *testing.T) {
 	if err := cmd.Wait(); err == nil {
 		t.Fatal("expected the kill to show")
 	}
-	if err := signalProcess(procDir, p, unix.SIGTERM); err == nil {
+	if err := signalProcess(kernfs.Proc, p, unix.SIGTERM); err == nil {
 		t.Error("no error")
 	}
 }
@@ -133,7 +134,7 @@ func TestSignallingAGoneProcessIsAnError(t *testing.T) {
 func TestEndingAProcessAsksFirst(t *testing.T) {
 	cmd := startSleeper(t)
 	p := sleeperListed(t, cmd.Process.Pid)
-	actions := (&Processes{root: procDir}).Actions(Entry{Data: p})
+	actions := (&Processes{root: kernfs.Proc}).Actions(Entry{Data: p})
 	if len(actions) != 2 {
 		t.Fatalf("actions = %d", len(actions))
 	}
@@ -178,7 +179,7 @@ func TestTheProcessesPickerListsARealProcess(t *testing.T) {
 	cmd := startSleeper(t)
 	sleeperListed(t, cmd.Process.Pid)
 	var entries []Entry
-	(&Processes{root: procDir, compositor: func(context.Context) (int, error) { return 0, errors.New("no compositor here") }}).Load(context.Background(), func(e []Entry) { entries = e })
+	(&Processes{root: kernfs.Proc, compositor: func(context.Context) (int, error) { return 0, errors.New("no compositor here") }}).Load(context.Background(), func(e []Entry) { entries = e })
 	found := slices.ContainsFunc(entries, func(e Entry) bool {
 		return e.ID == "process:"+strconv.Itoa(cmd.Process.Pid) && strings.Contains(e.Subtitle, strconv.Itoa(cmd.Process.Pid))
 	})
@@ -246,7 +247,7 @@ func startFamily(t *testing.T) (parent, child int) {
 func TestSessionPidsFollowEveryoneWhoStartedThem(t *testing.T) {
 	parent, child := startFamily(t)
 	other := startSleeper(t)
-	session := sessionPids(procDir, child)
+	session := sessionPids(kernfs.Proc, child)
 	for name, pid := range map[string]int{"the process": child, "its parent": parent, "this test": os.Getpid(), "this test's parent": os.Getppid()} {
 		if !session[pid] {
 			t.Errorf("%s (%d) is not in %v", name, pid, session)
@@ -260,7 +261,7 @@ func TestSessionPidsFollowEveryoneWhoStartedThem(t *testing.T) {
 func loadedProcessIDs(t *testing.T, compositor func(context.Context) (int, error)) []string {
 	t.Helper()
 	var entries []Entry
-	(&Processes{root: procDir, compositor: compositor}).Load(context.Background(), func(e []Entry) { entries = e })
+	(&Processes{root: kernfs.Proc, compositor: compositor}).Load(context.Background(), func(e []Entry) { entries = e })
 	ids := make([]string, len(entries))
 	for i, e := range entries {
 		ids[i] = e.ID

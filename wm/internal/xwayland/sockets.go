@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/handover"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/server"
@@ -19,14 +20,14 @@ import (
 const maxDisplays = 32
 
 type sockets struct {
-	n        int
+	n        xdisplay.Number
 	lockPath string
 	path     string
 	fds      [2]int
 }
 
 func bindDisplay(dir string, first int, remove func(string) error) (*sockets, []error, error) {
-	socketDir := filepath.Join(dir, ".X11-unix")
+	socketDir := filepath.Join(dir, xdisplay.SocketDirName)
 	switch err := os.Mkdir(socketDir, 0o700); {
 	case errors.Is(err, os.ErrExist):
 	case err != nil:
@@ -37,10 +38,10 @@ func bindDisplay(dir string, first int, remove func(string) error) (*sockets, []
 		}
 	}
 	var skipped []error
-	for n := first; n < maxDisplays; n++ {
-		s, err := claimDisplay(n, filepath.Join(dir, fmt.Sprintf(".X%d-lock", n)), filepath.Join(socketDir, fmt.Sprintf("X%d", n)), remove)
+	for n := xdisplay.Number(first); n < maxDisplays; n++ {
+		s, err := claimDisplay(n, filepath.Join(dir, n.LockName()), filepath.Join(socketDir, n.SocketName()), remove)
 		if _, ok := errors.AsType[*foreignError](err); ok {
-			skipped = append(skipped, fmt.Errorf(":%d %w", n, err))
+			skipped = append(skipped, fmt.Errorf("%s %w", n, err))
 			continue
 		}
 		if errors.Is(err, unix.EADDRINUSE) {
@@ -56,7 +57,7 @@ func bindDisplay(dir string, first int, remove func(string) error) (*sockets, []
 	return nil, nil, errors.Join(append([]error{fmt.Errorf("xwayland: displays :0 to :%d in %s are all in use", maxDisplays-1, dir)}, skipped...)...)
 }
 
-func claimDisplay(n int, lock, path string, remove func(string) error) (*sockets, error) {
+func claimDisplay(n xdisplay.Number, lock, path string, remove func(string) error) (*sockets, error) {
 	taken, err := takeLock(lock, os.ReadFile, remove)
 	if err != nil || !taken {
 		return nil, err
@@ -173,10 +174,10 @@ func lockHolder(lock string, read func(string) ([]byte, error)) (lockState, erro
 func (s *sockets) own() error {
 	tmp, err := writeLockTemp(s.lockPath)
 	if err != nil {
-		return fmt.Errorf("xwayland: own display :%d: %w", s.n, err)
+		return fmt.Errorf("xwayland: own display %s: %w", s.n, err)
 	}
 	if err := os.Rename(tmp, s.lockPath); err != nil {
-		return errors.Join(fmt.Errorf("xwayland: own display :%d: put %s at %s: %w", s.n, tmp, s.lockPath, err), os.Remove(tmp))
+		return errors.Join(fmt.Errorf("xwayland: own display %s: put %s at %s: %w", s.n, tmp, s.lockPath, err), os.Remove(tmp))
 	}
 	return nil
 }
@@ -226,13 +227,13 @@ func (s *sockets) close() error {
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
-		return fmt.Errorf("xwayland: release display :%d: %w", s.n, err)
+		return fmt.Errorf("xwayland: release display %s: %w", s.n, err)
 	}
 	return nil
 }
 
 type HandoverState struct {
-	N        int
+	N        xdisplay.Number
 	LockPath string
 	Path     string
 	FDs      [2]int

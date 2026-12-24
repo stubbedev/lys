@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/desktop/drmconn"
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/udevmonitor"
 )
@@ -35,7 +36,7 @@ type Paths struct {
 }
 
 // SystemPaths are the kernel's: /dev/dri and /sys/class/drm.
-var SystemPaths = Paths{Dev: "/dev/dri", Sysfs: "/sys/class/drm"}
+var SystemPaths = Paths{Dev: drm.NodeDir, Sysfs: drmconn.Dir}
 
 // Event is something that happened to the display: a card's page flip, a
 // uevent, something failing off the loop, or a card worker's result.

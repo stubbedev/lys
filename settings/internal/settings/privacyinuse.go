@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/kernfs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/privacy"
@@ -36,7 +37,7 @@ type shareSource interface {
 // apps.
 func watchCameras(apps *opener.Index) func() (cameraSource, func(), error) {
 	return func() (cameraSource, func(), error) {
-		c, err := privacy.WatchCameras("/dev", "/proc", os.Getuid(), opener.Describer(apps.Wait))
+		c, err := privacy.WatchCameras(kernfs.Dev, kernfs.Proc, os.Getuid(), opener.Describer(apps.Wait))
 		if err != nil {
 			return nil, nil, err
 		}

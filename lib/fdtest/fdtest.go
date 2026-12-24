@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -27,7 +28,7 @@ var numberedInode = regexp.MustCompile(`^(socket|pipe):\[\d+\]$`)
 // open rather than by which descriptor numbers hold it.
 func Held(t testing.TB, pid int) []string {
 	t.Helper()
-	dir := "/proc/" + strconv.Itoa(pid) + "/fd"
+	dir := kernfs.Proc + "/" + strconv.Itoa(pid) + "/fd"
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)

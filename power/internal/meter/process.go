@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/dirent"
+	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/kernfile"
 	"github.com/stubbedev/lys/lib/procstat"
 	"github.com/stubbedev/lys/power/energy"
@@ -245,7 +246,7 @@ func (s *sampler) descriptors(dir int, visit func(fds int, fd []byte) error) err
 }
 
 // driPrefix starts the link of a descriptor open on a DRM device.
-const driPrefix = "/dev/dri/"
+const driPrefix = drm.NodeDir + "/"
 
 func (s *sampler) client(p *energy.Process, dir, fds int, fd []byte) error {
 	target, err := s.ReadLinkAt(fds, fd)

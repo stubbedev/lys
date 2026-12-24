@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 const kcmpFile = 0
@@ -107,7 +109,7 @@ func naming(t testing.TB, pid, fd, in int, candidates []int) []int {
 
 func descriptorsOf(t testing.TB, pid int) []int {
 	t.Helper()
-	dir := "/proc/" + strconv.Itoa(pid) + "/fd"
+	dir := kernfs.Proc + "/" + strconv.Itoa(pid) + "/fd"
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatalf("list the descriptors of process %d: %v", pid, err)

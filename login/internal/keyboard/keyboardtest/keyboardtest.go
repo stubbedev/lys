@@ -60,7 +60,7 @@ func XKBData(t *testing.T) {
 	if root == "" {
 		matches, _ := filepath.Glob("/nix/store/*xkeyboard-config*/share/X11/xkb")
 		if len(matches) == 0 {
-			matches, _ = filepath.Glob("/usr/share/X11/xkb")
+			matches, _ = filepath.Glob(xkb.LegacyRoot)
 		}
 		if len(matches) == 0 {
 			t.Fatal("no xkeyboard-config data: set XKB_CONFIG_ROOT")

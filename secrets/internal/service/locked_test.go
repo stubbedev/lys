@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/timerfd"
@@ -391,7 +392,7 @@ func TestUnlockingLetsTheAliasMove(t *testing.T) {
 func idleService(t *testing.T, lock *LockIdle) *fixture {
 	t.Helper()
 	f := &fixture{bus: dbustest.Session(t), dir: t.TempDir(), prompter: &fakePrompter{}}
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, LockIdle: lock, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf})
+	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, LockIdle: lock, Now: time.Now, Proc: kernfs.Proc, Self: testSelf, Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}

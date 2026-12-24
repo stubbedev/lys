@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/nap"
@@ -33,7 +34,7 @@ type Systemd struct {
 // NewSystemd is the user's systemd on the session bus when the session
 // is the login session, finding the efficiency cores under sys.
 func NewSystemd(session *dbus.Conn, slack Slacker, sys string) Systemd {
-	if sys == "/sys" {
+	if sys == kernfs.Sys {
 		sys = brightness.SessionPath(sys)
 	}
 	if session == nil || brightness.SessionRoot() != "/" {

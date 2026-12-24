@@ -3,6 +3,7 @@ package kms
 import (
 	"strings"
 
+	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/udevmonitor"
 )
 
@@ -15,7 +16,7 @@ func card(ev udevmonitor.Event) (string, bool) {
 	if ev.Subsystem != "drm" {
 		return "", false
 	}
-	name, ok := strings.CutPrefix(ev.Props["DEVNAME"], "/dev/dri/")
+	name, ok := strings.CutPrefix(ev.Props["DEVNAME"], drm.NodeDir+"/")
 	if !ok || !isCard(name) {
 		return "", false
 	}

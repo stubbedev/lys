@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/internal/wm"
 	"github.com/stubbedev/lys/wm/third_party/xgb"
@@ -50,7 +51,7 @@ func (s *running) xDisplay() string {
 
 func (s *running) xDial() *xsession {
 	s.t.Helper()
-	conn, err := net.DialTimeout("unix", "/tmp/.X11-unix/X"+s.xDisplay(), testenv.HangLimit)
+	conn, err := net.DialTimeout("unix", xdisplay.SocketDir+"/X"+s.xDisplay(), testenv.HangLimit)
 	if err != nil {
 		s.t.Fatal(err)
 	}

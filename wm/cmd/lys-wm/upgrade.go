@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/handover"
@@ -252,7 +253,7 @@ func (u *upgrader) noticed(binary string, done func(wmipc.UpgradeResult, error))
 }
 
 func runsBinary(binary string) (bool, error) {
-	self, err := os.Stat("/proc/self/exe")
+	self, err := os.Stat(kernfs.SelfExecutable)
 	if err != nil {
 		return false, fmt.Errorf("find the binary this lys-wm runs: %w", err)
 	}

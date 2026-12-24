@@ -14,6 +14,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
+	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/udevmonitor"
 	"github.com/stubbedev/lys/wm/internal/loop"
 )
@@ -82,7 +84,7 @@ func device(subsystem Subsystem, syspath string, props map[string]string) (UdevD
 		return UdevDevice{}, false, fmt.Errorf("session: %s has device number %s:%s: %w", syspath, props["MAJOR"], props["MINOR"], err)
 	}
 	if !strings.HasPrefix(name, "/") {
-		name = "/dev/" + name
+		name = kernfs.Dev + "/" + name
 	}
 	if subsystem == Input && !strings.HasPrefix(name, "/dev/input/event") {
 		return UdevDevice{}, false, nil
@@ -119,7 +121,7 @@ type Roots struct {
 }
 
 func SystemRoots() Roots {
-	return Roots{Sys: "/sys", UdevData: "/run/udev/data"}
+	return Roots{Sys: kernfs.Sys, UdevData: uaccess.SystemRoots.Data}
 }
 
 func Enumerate(roots Roots, seat string, subsystems ...Subsystem) ([]UdevDevice, error) {

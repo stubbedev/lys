@@ -11,28 +11,15 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/kernfs"
+	"github.com/stubbedev/lys/lib/xdisplay"
 )
 
 const (
-	sharedTmp     = "/tmp"
-	xSocketDir    = ".X11-unix"
 	xLockMaxBytes = 32
 	dirBatch      = 256
 )
-
-func xLockName(display int) string   { return ".X" + strconv.Itoa(display) + "-lock" }
-func xSocketName(display int) string { return "X" + strconv.Itoa(display) }
-
-func xLockDisplay(name string) (int, bool) {
-	digits, ok := strings.CutPrefix(name, ".X")
-	if !ok {
-		return 0, false
-	}
-	if digits, ok = strings.CutSuffix(digits, "-lock"); !ok {
-		return 0, false
-	}
-	return decimal(digits)
-}
 
 func decimal(s string) (int, bool) {
 	if s == "" || len(s) > 9 || (len(s) > 1 && s[0] == '0') {
@@ -54,7 +41,7 @@ func xLockPID(content []byte) (int, bool) {
 
 func pidAlive(pid int) bool { return !errors.Is(unix.Kill(pid, 0), unix.ESRCH) }
 
-func clearStaleX(tmp string, uid uint32, alive func(int) bool) ([]int, error) {
+func clearStaleX(tmp string, uid uint32, alive func(int) bool) ([]xdisplay.Number, error) {
 	dir, err := os.OpenFile(tmp, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0) //nolint:gosec // the daemon's fixed X directory root, opened as a directory without following links
 	if err != nil {
 		return nil, fmt.Errorf("open %s to clear the X displays of uid %d: %w", tmp, uid, err)
@@ -75,12 +62,12 @@ func clearStaleX(tmp string, uid uint32, alive func(int) bool) ([]int, error) {
 		defer func() { _ = sockets.Close() }()
 	}
 	x := staleX{tmp: dir, sockets: sockets, uid: uid, alive: alive}
-	var cleared []int
+	var cleared []xdisplay.Number
 	var errs []error
 	for _, n := range displays {
 		ok, err := x.clearDisplay(n)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("clear X display :%d of uid %d: %w", n, uid, err))
+			errs = append(errs, fmt.Errorf("clear X display %s of uid %d: %w", n, uid, err))
 		}
 		if ok {
 			cleared = append(cleared, n)
@@ -89,12 +76,12 @@ func clearStaleX(tmp string, uid uint32, alive func(int) bool) ([]int, error) {
 	return cleared, errors.Join(errs...)
 }
 
-func xLockDisplays(dir *os.File) ([]int, error) {
-	var displays []int
+func xLockDisplays(dir *os.File) ([]xdisplay.Number, error) {
+	var displays []xdisplay.Number
 	for {
 		names, err := dir.Readdirnames(dirBatch)
 		for _, name := range names {
-			if n, ok := xLockDisplay(name); ok {
+			if n, ok := xdisplay.OfLock(name); ok {
 				displays = append(displays, n)
 			}
 		}
@@ -110,8 +97,8 @@ func xLockDisplays(dir *os.File) ([]int, error) {
 }
 
 func openSocketDir(tmp *os.File) (*os.File, error) {
-	fd, err := unix.Openat(int(tmp.Fd()), xSocketDir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	path := filepath.Join(tmp.Name(), xSocketDir)
+	fd, err := unix.Openat(int(tmp.Fd()), xdisplay.SocketDirName, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	path := filepath.Join(tmp.Name(), xdisplay.SocketDirName)
 	switch {
 	case errors.Is(err, unix.ENOENT), errors.Is(err, unix.ELOOP), errors.Is(err, unix.ENOTDIR):
 		return nil, nil
@@ -127,8 +114,8 @@ type staleX struct {
 	alive        func(pid int) bool
 }
 
-func (x staleX) clearDisplay(n int) (bool, error) {
-	held, st, err := openOwned(x.tmp, xLockName(n), unix.S_IFREG, x.uid)
+func (x staleX) clearDisplay(n xdisplay.Number) (bool, error) {
+	held, st, err := openOwned(x.tmp, n.LockName(), unix.S_IFREG, x.uid)
 	if err != nil || held == nil {
 		return false, err
 	}
@@ -143,9 +130,9 @@ func (x staleX) clearDisplay(n int) (bool, error) {
 	}
 	var errs []error
 	if x.sockets != nil {
-		errs = append(errs, clearSocket(x.sockets, xSocketName(n), x.uid))
+		errs = append(errs, clearSocket(x.sockets, n.SocketName(), x.uid))
 	}
-	errs = append(errs, removeVerified(x.tmp, xLockName(n), st))
+	errs = append(errs, removeVerified(x.tmp, n.LockName(), st))
 	if err := errors.Join(errs...); err != nil {
 		return false, err
 	}
@@ -162,7 +149,7 @@ func clearSocket(dir *os.File, name string, uid uint32) error {
 }
 
 func readHeld(held *os.File) ([]byte, error) {
-	f, err := os.Open("/proc/self/fd/" + strconv.Itoa(int(held.Fd())))
+	f, err := os.Open(kernfs.SelfDescriptors + "/" + strconv.Itoa(int(held.Fd())))
 	if err != nil {
 		return nil, fmt.Errorf("reopen %s to read it: %w", held.Name(), err)
 	}

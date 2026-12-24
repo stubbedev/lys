@@ -12,7 +12,6 @@ const (
 	stdFiles    = 3
 	spawnerEnv  = "LYS_WM_SPAWNER_FD"
 	spawnerName = "lys-wm-spawner"
-	spawnerExec = "/proc/self/exe"
 )
 
 type eventKind string

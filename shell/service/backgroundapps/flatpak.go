@@ -31,9 +31,6 @@ func ParseInstanceID(s string) (InstanceID, error) {
 // String is the id as Flatpak writes it.
 func (i InstanceID) String() string { return i.id }
 
-// procRoot is where the kernel lists processes.
-const procRoot = "/proc"
-
 // killInstance does what `flatpak kill` does: SIGKILL to the sandbox's
 // first process, the child-pid of the instance's bwrapinfo.json.
 func killInstance(id InstanceID, proc string) error {

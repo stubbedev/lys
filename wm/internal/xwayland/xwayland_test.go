@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/data"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
@@ -42,7 +43,7 @@ func deadPid(t *testing.T) int {
 func TestDisplaysSkipLiveLocksAndReclaimStaleOnes(t *testing.T) {
 	dir := testenv.SocketDir(t)
 	for n, pid := range []int{os.Getpid(), deadPid(t)} {
-		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf(".X%d-lock", n)), fmt.Appendf(nil, "%10d\n", pid), 0o444); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, xdisplay.Number(n).LockName()), fmt.Appendf(nil, "%10d\n", pid), 0o444); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -60,7 +61,7 @@ func TestDisplaysSkipLiveLocksAndReclaimStaleOnes(t *testing.T) {
 	if err != nil || string(lock) != fmt.Sprintf("%10d\n", os.Getpid()) {
 		t.Fatalf("lock %q, %v", lock, err)
 	}
-	if info, err := os.Stat(filepath.Join(dir, ".X11-unix")); err != nil || info.Mode()&os.ModeSticky == 0 || info.Mode().Perm() != 0o777 {
+	if info, err := os.Stat(filepath.Join(dir, xdisplay.SocketDirName)); err != nil || info.Mode()&os.ModeSticky == 0 || info.Mode().Perm() != 0o777 {
 		t.Fatalf("socket directory %v, %v", info.Mode(), err)
 	}
 	for _, name := range []string{s.path, "@" + s.path} {
@@ -161,9 +162,9 @@ func TestOwningADisplayPutsThisProcessInItsLock(t *testing.T) {
 	}
 }
 
-func writeLock(t *testing.T, dir string, n, pid int, mode os.FileMode) string {
+func writeLock(t *testing.T, dir string, n xdisplay.Number, pid int, mode os.FileMode) string {
 	t.Helper()
-	lock := filepath.Join(dir, fmt.Sprintf(".X%d-lock", n))
+	lock := filepath.Join(dir, n.LockName())
 	if err := os.WriteFile(lock, fmt.Appendf(nil, "%10d\n", pid), mode); err != nil {
 		t.Fatal(err)
 	}
@@ -181,11 +182,11 @@ func failingRemove(fail error, paths ...string) func(string) error {
 
 func TestDisplaysPassOverStaleFilesAnotherUserOwns(t *testing.T) {
 	dir := testenv.SocketDir(t)
-	if err := os.Mkdir(filepath.Join(dir, ".X11-unix"), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, xdisplay.SocketDirName), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	staleLock := writeLock(t, dir, 0, deadPid(t), 0o444)
-	strandedSocket := filepath.Join(dir, ".X11-unix", "X1")
+	strandedSocket := filepath.Join(dir, xdisplay.SocketDirName, xdisplay.Number(1).SocketName())
 	if err := os.WriteFile(strandedSocket, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +210,7 @@ func TestDisplaysPassOverStaleFilesAnotherUserOwns(t *testing.T) {
 			t.Fatalf("%s: %v", p, err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".X1-lock")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(dir, xdisplay.Number(1).LockName())); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the lock on :1 outlived passing it over: %v", err)
 	}
 }
@@ -303,7 +304,7 @@ func TestALockThatKeepsVanishingIsPassedOverAfterTwoTries(t *testing.T) {
 func TestDisplaysSkipLocksStillBeingWritten(t *testing.T) {
 	dir := testenv.SocketDir(t)
 	for n, content := range []string{"", "     "} {
-		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf(".X%d-lock", n)), []byte(content), 0o444); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, xdisplay.Number(n).LockName()), []byte(content), 0o444); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -320,7 +321,7 @@ func TestDisplaysSkipLocksStillBeingWritten(t *testing.T) {
 		t.Fatalf("took display :%d skipping %v, want :2 past the two locks still being written", s.n, skipped)
 	}
 	for n := range 2 {
-		if _, err := os.Stat(filepath.Join(dir, fmt.Sprintf(".X%d-lock", n))); err != nil {
+		if _, err := os.Stat(filepath.Join(dir, xdisplay.Number(n).LockName())); err != nil {
 			t.Fatalf("the lock on :%d was taken from its owner: %v", n, err)
 		}
 	}
@@ -567,7 +568,7 @@ func TestAnXwaylandThatCannotStartIsTriedAgainNextTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	sock := filepath.Join(dir, ".X11-unix", "X"+strings.TrimPrefix(s.Display(), ":"))
+	sock := filepath.Join(dir, xdisplay.SocketDirName, s.Display().SocketName())
 	for attempt := 1; attempt <= 2; attempt++ {
 		fd, err := unix.Socket(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 		if err != nil {
@@ -657,7 +658,7 @@ func TestXwaylandStartsFromTheSpawnerWithItsLogAndItsExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unix.Close(fd)
-	if err := unix.Connect(fd, &unix.SockaddrUnix{Name: filepath.Join(dir, ".X11-unix", "X"+strings.TrimPrefix(s.Display(), ":"))}); err != nil {
+	if err := unix.Connect(fd, &unix.SockaddrUnix{Name: filepath.Join(dir, xdisplay.SocketDirName, s.Display().SocketName())}); err != nil {
 		t.Fatal(err)
 	}
 	hang, err := l.AddTimer(func() error { return errors.New("the fake Xwayland's exit was not reported") })

@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/lib/glibclocale"
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 type localeRule uint8
@@ -18,8 +19,6 @@ const (
 	installedLocales localeRule = iota
 	everyLocale
 )
-
-const selfExe = "/proc/self/exe"
 
 var processLibc struct {
 	once sync.Once
@@ -30,7 +29,7 @@ var processLibc struct {
 func processLocaleRule() (localeRule, error) {
 	processLibc.once.Do(func() {
 		var interp string
-		interp, processLibc.err = programInterpreter(selfExe)
+		interp, processLibc.err = programInterpreter(kernfs.SelfExecutable)
 		processLibc.rule = localeRuleOf(interp)
 	})
 	return processLibc.rule, processLibc.err

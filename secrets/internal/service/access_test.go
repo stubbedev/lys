@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/client"
@@ -303,7 +304,7 @@ func TestAFlatpakAppIsItsAppID(t *testing.T) {
 	if app, err := flatpakApp([]byte("[Instance]\nname=org.not.This\n")); err == nil {
 		t.Errorf("an info naming no application = %q", app)
 	}
-	self, err := programOf(testProc, uint32(os.Getpid()))
+	self, err := programOf(kernfs.Proc, uint32(os.Getpid()))
 	exe, _ := os.Executable()
 	if err != nil || string(self) != exe {
 		t.Errorf("programOf(the test) = %q, %v, want %q", self, err, exe)

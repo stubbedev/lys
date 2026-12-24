@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/kernfs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
@@ -41,7 +42,7 @@ func TestTheLeaverWatchLeavesNoMatchRule(t *testing.T) {
 	bus := dbustest.Session(t)
 	conn := bus.Conn(t)
 	before := dbustest.MatchRules(t, conn)
-	svc, err := Start(conn, Config{Dir: t.TempDir(), Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: &fakePrompter{}, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf})
+	svc, err := Start(conn, Config{Dir: t.TempDir(), Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: &fakePrompter{}, Now: time.Now, Proc: kernfs.Proc, Self: testSelf, Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +57,7 @@ func TestTheLeaverWatchLeavesNoMatchRule(t *testing.T) {
 	if _, err := other.RequestName(secretbus.BusName, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Start(conn, Config{Dir: t.TempDir(), Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: &fakePrompter{}, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf}); err == nil {
+	if _, err := Start(conn, Config{Dir: t.TempDir(), Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: &fakePrompter{}, Now: time.Now, Proc: kernfs.Proc, Self: testSelf, Logf: t.Logf}); err == nil {
 		t.Fatal("Start beside another provider succeeded")
 	}
 	if got := dbustest.MatchRules(t, conn); !slices.Equal(got, before) {

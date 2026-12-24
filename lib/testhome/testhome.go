@@ -18,7 +18,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -27,11 +26,13 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/isolation"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // SessionEnv is how a recipe that boots a session for a test run (a
@@ -92,7 +93,7 @@ var toolchainEnv = [...]string{"GOENV", "GOCACHE", "GOMODCACHE", "GOPATH"}
 func Run(m *testing.M) { os.Exit(Main(m.Run)) }
 
 // scratchFS is the tmpfs every isolated test binary's files live on.
-const scratchFS = "/dev/shm"
+const scratchFS = kernfs.SharedMemory
 
 // Main is Run for a TestMain with work of its own around the tests: it
 // isolates the process, calls run, and returns its code.
@@ -315,7 +316,7 @@ func RequireNoHostSession(t testing.TB) {
 		requireSession(t, filepath.Clean(session))
 		return
 	}
-	host := filepath.Join("/run/user", strconv.Itoa(os.Getuid()))
+	host := xdg.LoginRuntimeDir(os.Getuid())
 	reachable := false
 	for _, key := range []string{runtimeEnv, sessionBusEnv, systemBusEnv, pulseEnv} {
 		if os.Getenv(key) == "" {

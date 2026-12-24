@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"path"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -19,6 +20,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/spawn"
@@ -186,7 +188,7 @@ func toBatch(t *testing.T, tid int) {
 
 func blockedSignals(t *testing.T, tid int) uint64 {
 	t.Helper()
-	status, err := os.ReadFile("/proc/self/task/" + strconv.Itoa(tid) + "/status")
+	status, err := os.ReadFile(path.Join(kernfs.Proc, "self/task", strconv.Itoa(tid), "status"))
 	if err != nil {
 		t.Fatal(err)
 	}

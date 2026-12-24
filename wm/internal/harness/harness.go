@@ -21,6 +21,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/ui/clienttest"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -705,7 +706,7 @@ func (h *Harness) Run(binary string, args ...string) *Client {
 }
 
 func (h *Harness) xSocket() string {
-	return filepath.Join(h.RuntimeDir, ".X11-unix", "X"+strings.TrimPrefix(h.xwayland.Display(), ":"))
+	return filepath.Join(h.RuntimeDir, xdisplay.SocketDirName, h.xwayland.Display().SocketName())
 }
 
 func (h *Harness) RunX(binary string, args ...string) *Client {

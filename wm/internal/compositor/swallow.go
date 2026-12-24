@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
@@ -25,7 +27,7 @@ type procEntry struct {
 }
 
 func readProc(proc fs.ReadFileFS, pid string) (procEntry, error) {
-	data, err := proc.ReadFile(pid + "/status")
+	data, err := proc.ReadFile(path.Join(pid, "status"))
 	if err != nil {
 		return procEntry{}, fmt.Errorf("compositor: read the status of process %s: %w", pid, err)
 	}
@@ -101,7 +103,7 @@ func (c *Compositor) swallowTarget(t toplevel, float bool) wm.WindowID {
 }
 
 func hostProc() fs.ReadFileFS {
-	proc, ok := os.DirFS("/proc").(fs.ReadFileFS)
+	proc, ok := os.DirFS(kernfs.Proc).(fs.ReadFileFS)
 	if !ok {
 		panic("compositor: os.DirFS no longer reads whole files")
 	}

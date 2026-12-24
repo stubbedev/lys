@@ -11,9 +11,6 @@ import (
 	"strings"
 )
 
-// ProcRoot is the kernel's process table, which Holders reads.
-const ProcRoot = "/proc"
-
 // processLinks are the links of a process that name a file it holds:
 // its working directory, its root and its executable; its open files
 // are the links under fd/.

@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/procwait"
 )
 
@@ -55,9 +56,9 @@ type SyscallCount struct {
 // /proc, /sys or /dev, but not /dev/shm, where files are a test's own.
 func kernelFile(path string) bool {
 	switch {
-	case path == "/dev/shm", strings.HasPrefix(path, "/dev/shm/"):
+	case path == kernfs.SharedMemory, strings.HasPrefix(path, kernfs.SharedMemory+"/"):
 		return false
-	case strings.HasPrefix(path, "/proc/"), strings.HasPrefix(path, "/sys/"), strings.HasPrefix(path, "/dev/"):
+	case strings.HasPrefix(path, kernfs.Proc+"/"), strings.HasPrefix(path, kernfs.Sys+"/"), strings.HasPrefix(path, kernfs.Dev+"/"):
 		return true
 	}
 	return false
@@ -187,7 +188,7 @@ func endGroup(pgid int) error {
 }
 
 func groupMembers(pgid int) ([]int, error) {
-	entries, err := os.ReadDir("/proc")
+	entries, err := os.ReadDir(kernfs.Proc)
 	if err != nil {
 		return nil, err
 	}

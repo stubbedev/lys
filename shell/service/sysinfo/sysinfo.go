@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 // Kernel is where the counters are read: the procfs and sysfs mounts,
@@ -20,7 +22,7 @@ type Kernel struct {
 }
 
 // Linux is the running kernel's procfs and sysfs.
-func Linux() Kernel { return Mounted("/proc", "/sys") }
+func Linux() Kernel { return Mounted(kernfs.Proc, kernfs.Sys) }
 
 // Mounted is the kernel whose procfs and sysfs are mounted at proc and
 // sys.

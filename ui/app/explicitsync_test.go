@@ -244,7 +244,7 @@ func TestADeviceWithoutARenderNodeSyncsImplicitly(t *testing.T) {
 }
 
 func TestDRMTimelinesHandAReleaseToTheLoop(t *testing.T) {
-	nodes, _ := filepath.Glob("/dev/dri/renderD*")
+	nodes, _ := filepath.Glob(drm.RenderNodeGlob)
 	if len(nodes) == 0 {
 		t.Skip("no DRM render node")
 	}

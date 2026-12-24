@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/v4l2"
 	"github.com/stubbedev/lys/power/attention"
 	"github.com/stubbedev/lys/power/internal/facecam"
@@ -211,7 +212,7 @@ func TestAFailureIsAnErrorNotAPresence(t *testing.T) {
 }
 
 func TestWithoutACameraEveryCheckAnswersNoCamera(t *testing.T) {
-	check := noCamera("/dev")
+	check := noCamera(kernfs.Dev)
 	for range 2 {
 		if seen, err := check(t.Context()); !errors.Is(err, attention.ErrNoCamera) || seen != 0 {
 			t.Errorf("no camera answered %v, %v, want attention.ErrNoCamera", seen, err)

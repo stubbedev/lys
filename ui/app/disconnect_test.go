@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wltest"
@@ -59,12 +60,12 @@ func disconnectApp(t *testing.T, sess *wlsession.Session, opts ...Option) (*Appl
 // socketFDOpen reports whether any open fd still points at the display
 // socket.
 func socketFDOpen(sock string) bool {
-	entries, err := os.ReadDir("/proc/self/fd")
+	entries, err := os.ReadDir(kernfs.SelfDescriptors)
 	if err != nil {
 		return false
 	}
 	for _, e := range entries {
-		if target, err := os.Readlink("/proc/self/fd/" + e.Name()); err == nil && target == sock {
+		if target, err := os.Readlink(kernfs.SelfDescriptors + "/" + e.Name()); err == nil && target == sock {
 			return true
 		}
 	}

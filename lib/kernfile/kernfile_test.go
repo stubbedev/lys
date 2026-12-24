@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -71,7 +72,7 @@ func TestAShortReadIsNotTheEndOfAFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	var r Reader
-	if got, err := r.Read("/proc/self/fd/" + strconv.Itoa(p[0])); err != nil || string(got) != "one at a time" {
+	if got, err := r.Read(kernfs.SelfDescriptors + "/" + strconv.Itoa(p[0])); err != nil || string(got) != "one at a time" {
 		t.Errorf("three packets read as %q, %v", got, err)
 	}
 }
@@ -173,7 +174,7 @@ func TestAnErrorNamesTheFileAndItsReason(t *testing.T) {
 
 func descriptors(t *testing.T) int {
 	t.Helper()
-	fds, err := os.ReadDir("/proc/self/fd")
+	fds, err := os.ReadDir(kernfs.SelfDescriptors)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +205,7 @@ func TestTheRuntimesPollerNeverSeesTheDescriptor(t *testing.T) {
 // polledDescriptors is what the process's epoll sets hold.
 func polledDescriptors(t *testing.T) map[int]bool {
 	t.Helper()
-	const fds = "/proc/self/fd"
+	const fds = kernfs.SelfDescriptors
 	entries, err := os.ReadDir(fds)
 	if err != nil {
 		t.Fatal(err)
@@ -238,10 +239,10 @@ func TestAWarmReaderAllocatesNothing(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	var r Reader
 	if allocs := testing.AllocsPerRun(100, func() {
-		if _, err := r.ReadAt(unix.AT_FDCWD, []byte("/proc/self/status")); err != nil {
+		if _, err := r.ReadAt(unix.AT_FDCWD, []byte(kernfs.SelfStatus)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.ReadLinkAt(unix.AT_FDCWD, []byte("/proc/self/exe")); err != nil {
+		if _, err := r.ReadLinkAt(unix.AT_FDCWD, []byte(kernfs.SelfExecutable)); err != nil {
 			t.Fatal(err)
 		}
 	}); allocs != 0 {

@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/kernfs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/udisks"
 )
@@ -125,7 +126,7 @@ func (u *UDisks) AddVolume(t *testing.T, path dbus.ObjectPath, v Volume) {
 
 // device is the file in /dev of the block device at p.
 func device(p dbus.ObjectPath) dbus.Variant {
-	return dbus.MakeVariant(append([]byte("/dev/"+gopath.Base(string(p))), 0))
+	return dbus.MakeVariant(append([]byte(kernfs.Dev+"/"+gopath.Base(string(p))), 0))
 }
 
 func drivePath(p dbus.ObjectPath) dbus.ObjectPath {

@@ -211,9 +211,12 @@ func (m Manager) SelfSession() Session {
 	return m.session(SessionPath(SelfSession))
 }
 
+// SelfUserPath is logind's alias object for the calling user.
+const SelfUserPath = ManagerPath + "/user/self"
+
 // SelfUser is logind's alias object for the calling user.
 func (m Manager) SelfUser() User {
-	return User{obj: object{conn: m.obj.conn, path: ManagerPath + "/user/self"}}
+	return User{obj: object{conn: m.obj.conn, path: SelfUserPath}}
 }
 
 // LidClosed reads whether the lid is closed: the switch state logind

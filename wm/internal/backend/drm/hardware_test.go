@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/drmconn"
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/gpu"
@@ -30,7 +31,7 @@ func (a *added) OutputRemoved(backend.Output) error { return nil }
 
 func connected(t *testing.T, card string) int {
 	t.Helper()
-	statuses, err := filepath.Glob(filepath.Join("/sys/class/drm", card+"-*", "status"))
+	statuses, err := filepath.Glob(filepath.Join(drmconn.Dir, card+"-*", "status"))
 	if err != nil {
 		t.Fatal(err)
 	}

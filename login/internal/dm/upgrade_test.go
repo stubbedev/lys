@@ -26,7 +26,9 @@ import (
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/login/cursorrecord"
+	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/greeteroptions"
 	"github.com/stubbedev/lys/login/internal/keyboard"
@@ -116,7 +118,7 @@ func fakeConsole(dir string) console {
 				return nil
 			},
 		},
-		clearX:   func(uint32) ([]int, error) { return nil, nil },
+		clearX:   func(uint32) ([]xdisplay.Number, error) { return nil, nil },
 		clock:    systemClock,
 		warnings: newWarningLogger(os.Stderr, os.Getenv(journalStreamEnv)),
 		cards: &heldCards{
@@ -1139,7 +1141,7 @@ func goodHandover() handover {
 	return handover{
 		Version:    handoverVersion,
 		From:       "/nix/store/old/bin/lys-login",
-		RuntimeDir: "/run/lys-login",
+		RuntimeDir: dmsocket.DefaultRuntimeDir,
 		Client:     3,
 		Listeners:  handedListeners{Apply: 4, Cursor: 5, Splash: 6, Upgrade: 7, Switch: 11},
 		Cards:      []handedCard{{Path: "/dev/dri/card0", FD: 8}},
@@ -1406,7 +1408,7 @@ func stoppedDaemon(t *testing.T, dir string, ready func() error) ([]int, error) 
 		activate: func(int) error { t.Error("a stopped daemon took the VT"); return nil },
 		showText: func(int, bool) error { return nil },
 		say:      func(int, string) error { t.Error("a stopped daemon wrote to the VT"); return nil },
-		clearX:   func(uint32) ([]int, error) { return nil, nil },
+		clearX:   func(uint32) ([]xdisplay.Number, error) { return nil, nil },
 		clock:    systemClock,
 		cards:    newHeldCards(),
 		fbcon:    &framebufferConsole{},

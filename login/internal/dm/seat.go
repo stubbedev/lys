@@ -520,7 +520,7 @@ func (d *seat) ended(s *session) {
 func (d *seat) clearX(user string, uid uint32) {
 	cleared, err := d.c.clearX(uid)
 	for _, n := range cleared {
-		log.Printf("dm: cleared X display :%d, whose server in the ended session of %s (uid %d) left its lock behind", n, user, uid)
+		log.Printf("dm: cleared X display %s, whose server in the ended session of %s (uid %d) left its lock behind", n, user, uid)
 	}
 	if err != nil {
 		log.Printf("dm: %v", err)

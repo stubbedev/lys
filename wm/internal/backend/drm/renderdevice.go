@@ -9,9 +9,8 @@ import (
 	"golang.org/x/sys/unix"
 
 	kdrm "github.com/stubbedev/lys/lib/drm"
+	"github.com/stubbedev/lys/lib/kernfs"
 )
-
-const sysDevChar = "/sys/dev/char"
 
 func renderNodeOf(root string, major, minor uint32) (string, error) {
 	nodes, err := filepath.Glob(filepath.Join(root, fmt.Sprintf("%d:%d", major, minor), "device", "drm", "renderD*"))
@@ -22,7 +21,7 @@ func renderNodeOf(root string, major, minor uint32) (string, error) {
 		return "", nil
 	}
 	slices.Sort(nodes)
-	return filepath.Join("/dev/dri", filepath.Base(nodes[0])), nil
+	return filepath.Join(kdrm.NodeDir, filepath.Base(nodes[0])), nil
 }
 
 func renderFiles(dev device) ([]func() (*kdrm.Device, error), error) {
@@ -30,7 +29,7 @@ func renderFiles(dev device) ([]func() (*kdrm.Device, error), error) {
 	if err := unix.Fstat(dev.FD(), &st); err != nil {
 		return nil, fmt.Errorf("drm: stat %s: %w", dev.Path(), err)
 	}
-	node, err := renderNodeOf(sysDevChar, unix.Major(st.Rdev), unix.Minor(st.Rdev))
+	node, err := renderNodeOf(kernfs.CharDevices, unix.Major(st.Rdev), unix.Minor(st.Rdev))
 	if err != nil {
 		return nil, fmt.Errorf("drm: %w", err)
 	}

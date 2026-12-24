@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/wm/internal/fdmsg"
 )
 
@@ -97,7 +98,7 @@ func Start() (*Spawner, error) {
 
 func (s *Spawner) run(child *os.File, started chan<- error) {
 	runtime.LockOSThread()
-	cmd := exec.Command(spawnerExec)
+	cmd := exec.Command(kernfs.SelfExecutable) //nolint:gosec // lys-wm runs itself again as its spawner
 	cmd.Args = []string{spawnerName}
 	cmd.Env = append(os.Environ(), spawnerEnv+"="+strconv.Itoa(socketFD))
 	cmd.ExtraFiles = []*os.File{child}
@@ -106,7 +107,7 @@ func (s *Spawner) run(child *os.File, started chan<- error) {
 	err := cmd.Start()
 	_ = child.Close()
 	if err != nil {
-		started <- fmt.Errorf("spawn: start the spawner from %s: %w", spawnerExec, err)
+		started <- fmt.Errorf("spawn: start the spawner from %s: %w", kernfs.SelfExecutable, err)
 		return
 	}
 	s.process = cmd.Process

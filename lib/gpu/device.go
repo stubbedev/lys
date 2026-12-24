@@ -18,6 +18,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"unsafe"
@@ -26,9 +27,11 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/gpu/vkenv"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
@@ -276,7 +279,7 @@ func physicalDeviceCount(cmds *vk.Commands, instance vk.Instance) uint32 {
 // exports dmabufs, else, with none named, the first with a graphics
 // queue.
 func open(env xdg.Env, sel selection) (*Device, error) {
-	instance, cmds, err := processInstance(driverGlob(sysDevChar, sel, os.Getenv))
+	instance, cmds, err := processInstance(driverGlob(kernfs.CharDevices, sel, os.Getenv))
 	if err != nil {
 		return nil, err
 	}
@@ -367,19 +370,19 @@ func (d *Device) pick(p vk.PhysicalDevice, exporting bool, sel selection) error 
 			}
 		}
 	}
-	var drm vk.PhysicalDeviceDrmPropertiesEXT
+	var nodes vk.PhysicalDeviceDrmPropertiesEXT
 	if have["VK_EXT_physical_device_drm"] {
-		drm.SType = vk.StructureTypePhysicalDeviceDrmPropertiesExt
-		props2 := vk.PhysicalDeviceProperties2{SType: vk.StructureTypePhysicalDeviceProperties2, PNext: (*uintptr)(unsafe.Pointer(&drm))}
+		nodes.SType = vk.StructureTypePhysicalDeviceDrmPropertiesExt
+		props2 := vk.PhysicalDeviceProperties2{SType: vk.StructureTypePhysicalDeviceProperties2, PNext: (*uintptr)(unsafe.Pointer(&nodes))}
 		d.cmds.GetPhysicalDeviceProperties2(p, &props2)
-		runtime.KeepAlive(&drm)
+		runtime.KeepAlive(&nodes)
 	}
 	if node := sel.node; node != nil {
 		if !have["VK_EXT_physical_device_drm"] {
 			return fmt.Errorf("%s cannot name its DRM node (no VK_EXT_physical_device_drm)", name)
 		}
-		render := drm.HasRender != 0 && drm.RenderMajor == node.major && drm.RenderMinor == node.minor
-		primary := drm.HasPrimary != 0 && drm.PrimaryMajor == node.major && drm.PrimaryMinor == node.minor
+		render := nodes.HasRender != 0 && nodes.RenderMajor == node.major && nodes.RenderMinor == node.minor
+		primary := nodes.HasPrimary != 0 && nodes.PrimaryMajor == node.major && nodes.PrimaryMinor == node.minor
 		if !render && !primary {
 			return fmt.Errorf("%s is not DRM node %d:%d", name, node.major, node.minor)
 		}
@@ -399,9 +402,9 @@ func (d *Device) pick(p vk.PhysicalDevice, exporting bool, sel selection) error 
 				d.work = processCPUTime
 			}
 			d.renderNode, d.renderDev = "", 0
-			if drm.HasRender != 0 {
-				d.renderNode = fmt.Sprintf("/dev/dri/renderD%d", drm.RenderMinor)
-				d.renderDev = unix.Mkdev(intconv.Must[uint32](drm.RenderMajor), intconv.Must[uint32](drm.RenderMinor))
+			if nodes.HasRender != 0 {
+				d.renderNode = drm.RenderNodePrefix + strconv.FormatInt(nodes.RenderMinor, 10)
+				d.renderDev = unix.Mkdev(intconv.Must[uint32](nodes.RenderMajor), intconv.Must[uint32](nodes.RenderMinor))
 			}
 			d.sync2 = d.probeSync2(p, props.ApiVersion)
 			d.vulkan13 = props.ApiVersion >= vkVersion(1, 3)

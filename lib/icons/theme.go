@@ -333,7 +333,7 @@ func defaultSearchPaths(env xdg.Env) []string {
 	for _, dir := range system {
 		add(filepath.Join(dir, "icons"))
 	}
-	add("/usr/share/pixmaps")
+	add(xdg.Pixmaps)
 	return dirs
 }
 

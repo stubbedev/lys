@@ -11,17 +11,18 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/power/energy"
 )
 
 func TestAProcessThatGoesAwayBehindItsOpenDirectoryIsGone(t *testing.T) {
-	child := exec.Command("/proc/self/exe", "-test.run=^$")
+	child := exec.Command(kernfs.SelfExecutable, "-test.run=^$")
 	if err := child.Start(); err != nil {
 		t.Fatal(err)
 	}
-	s := sampler{files: newFiles(), m: Meter{Proc: "/proc"}, texts: texts{}, seen: map[energy.DRMClient]bool{}}
+	s := sampler{files: newFiles(), m: Meter{Proc: kernfs.Proc}, texts: texts{}, seen: map[energy.DRMClient]bool{}}
 	pid := uint32(child.Process.Pid)
-	dir, err := s.OpenDirAt(unix.AT_FDCWD, []byte("/proc/"+strconv.Itoa(child.Process.Pid)))
+	dir, err := s.OpenDirAt(unix.AT_FDCWD, []byte(kernfs.Proc+"/"+strconv.Itoa(child.Process.Pid)))
 	if waitErr := child.Wait(); err != nil || waitErr != nil {
 		t.Fatal(errors.Join(err, waitErr))
 	}

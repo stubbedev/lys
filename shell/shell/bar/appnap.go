@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
@@ -23,11 +24,6 @@ import (
 	"github.com/stubbedev/lys/power/nap"
 	"github.com/stubbedev/lys/shell/service/appnap"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
-)
-
-const (
-	procDir = "/proc"
-	sysDir  = "/sys"
 )
 
 // napChanges are the events that change what a plan reads of a window.
@@ -91,7 +87,7 @@ func runAppNap(ctx context.Context, d appNapDeps) error {
 	if err != nil {
 		return fmt.Errorf("the pid of the shell: %w", err)
 	}
-	units, err := appnap.NewUnits(appnap.ProcCgroup(procDir), self)
+	units, err := appnap.NewUnits(appnap.ProcCgroup(kernfs.Proc), self)
 	if err != nil {
 		return err
 	}
@@ -103,7 +99,7 @@ func runAppNap(ctx context.Context, d appNapDeps) error {
 		Levels:  func() (map[string]nap.Level, error) { return napLevels(d.config().Battery.AppNap) },
 		Units:   units,
 	}
-	n := appnap.NewNapper(appnap.NewSystemd(d.session, nap.NewClient(d.system), sysDir))
+	n := appnap.NewNapper(appnap.NewSystemd(d.session, nap.NewClient(d.system), kernfs.Sys))
 	ticks := mergeTicks(ctx, windows.Ticks(), audio, inhibits, supplyTicks, d.reloads)
 	appnap.Run(ctx, appnap.Deps{Napper: n, Sources: src, Ticks: ticks, Report: logutil.Logged("app nap")})
 	return nil

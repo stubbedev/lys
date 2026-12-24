@@ -14,7 +14,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	ld "github.com/stubbedev/lys/wm/internal/protocol/client/linuxdmabuf"
 	"github.com/stubbedev/lys/wm/internal/wlclient"
@@ -146,14 +148,14 @@ func Default(d *wlclient.Display, linux *ld.ZwpLinuxDmabufV1) (Feedback, error) 
 }
 
 func RenderNode(dev uint64) (string, error) {
-	dir := fmt.Sprintf("/sys/dev/char/%d:%d/device/drm", unix.Major(dev), unix.Minor(dev))
+	dir := fmt.Sprintf(kernfs.CharDevices+"/%d:%d/device/drm", unix.Major(dev), unix.Minor(dev))
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return "", fmt.Errorf("feedback: find the render node of device %d:%d: %w", unix.Major(dev), unix.Minor(dev), err)
 	}
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), "renderD") {
-			return filepath.Join("/dev/dri", e.Name()), nil
+			return filepath.Join(drm.NodeDir, e.Name()), nil
 		}
 	}
 	return "", fmt.Errorf("feedback: device %d:%d has no render node", unix.Major(dev), unix.Minor(dev))

@@ -22,6 +22,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/stubbedev/lys/desktop/formercommand"
+	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/icontheme"
 	gtext "github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -831,7 +832,7 @@ func (p *parser) fail(line int, key string, format string, args ...any) {
 var cardName = regexp.MustCompile(`^card[0-9]+$`)
 
 func (p *parser) card(a At[string]) string {
-	name := strings.TrimPrefix(a.V, "/dev/dri/")
+	name := strings.TrimPrefix(a.V, drm.NodeDir+"/")
 	if !cardName.MatchString(name) {
 		p.fail(a.Line, "gpu", "%q is not a DRM card such as card1 or /dev/dri/card1", a.V)
 	}

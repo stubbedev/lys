@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -107,7 +108,7 @@ func heapBytes() uint64 {
 
 func rssBytes(t *testing.T) uint64 {
 	t.Helper()
-	f, err := os.Open("/proc/self/status")
+	f, err := os.Open(kernfs.SelfStatus)
 	if err != nil {
 		t.Fatal(err)
 	}

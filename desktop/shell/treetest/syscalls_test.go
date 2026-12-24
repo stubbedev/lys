@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/icons"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -285,10 +286,10 @@ func TestSyscallsCountKernelFilesApart(t *testing.T) {
 			if _, err := os.Stat("/dev/null"); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := os.Stat("/dev/shm"); err != nil {
+			if _, err := os.Stat(kernfs.SharedMemory); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := os.ReadDir("/proc/self/fd"); err != nil {
+			if _, err := os.ReadDir(kernfs.SelfDescriptors); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -296,20 +297,20 @@ func TestSyscallsCountKernelFilesApart(t *testing.T) {
 	if !traced {
 		return
 	}
-	if c := counts[0]; c.Kernel < 5 || c.Files != 1 || c.Opened != 0 || slices.ContainsFunc(c.Paths, kernelFile) || kernelFile("/dev/shm") || kernelFile("/dev/shm/lys-test/x") {
+	if c := counts[0]; c.Kernel < 5 || c.Files != 1 || c.Opened != 0 || slices.ContainsFunc(c.Paths, kernelFile) || kernelFile(kernfs.SharedMemory) || kernelFile("/dev/shm/lys-test/x") {
 		t.Errorf("reading and listing /proc and stat'ing /dev counted %d kernel calls, %d file calls, %d opens: %v; want /dev/shm's stat the one file call", c.Kernel, c.Files, c.Opened, c.Paths)
 	}
 }
 
 func TestSyscallPathResolvesTheDescriptorItActsOn(t *testing.T) {
 	for _, tc := range []struct{ args, want string }{
-		{`9</sys/class/power_supply>, 0x1 /* 7 entries */, 8192) = 208`, "/sys/class/power_supply"},
+		{`9</sys/class/hwmon>, 0x1 /* 7 entries */, 8192) = 208`, "/sys/class/hwmon"},
 		{`11</proc/self/stat>, {st_mode=S_IFREG|0444, st_size=0, ...}) = 0`, "/proc/self/stat"},
 		{`3</dev/shm/x>, "", {st_mode=S_IFDIR|0755, ...}, AT_EMPTY_PATH) = 0`, "/dev/shm/x"},
 		{`AT_FDCWD</home/t>, "/dev/null", {st_mode=S_IFCHR|0666, ...}, 0) = 0`, "/dev/null"},
 		{`AT_FDCWD</home/t>, "rel/file", O_RDONLY|O_CLOEXEC) = 7</home/t/rel/file>`, "/home/t/rel/file"},
 		{`7</sys/devices>, "uevent", O_RDONLY) = 8</sys/devices/uevent>`, "/sys/devices/uevent"},
-		{`"/etc/localtime", O_RDONLY) = 3`, "/etc/localtime"},
+		{`"/etc/hosts", O_RDONLY) = 3`, "/etc/hosts"},
 		{`0x1, 8192) = 0`, ""},
 	} {
 		if got := syscallPath(tc.args); got != tc.want {

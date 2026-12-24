@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 // ReadCalls is how many read system calls f makes on the calling
@@ -28,7 +30,7 @@ func readCalls(t testing.TB, f func()) uint64 {
 
 func threadReads(t testing.TB) uint64 {
 	t.Helper()
-	const name = "/proc/thread-self/io"
+	const name = kernfs.ThreadIO
 	io, err := os.ReadFile(name)
 	if err != nil {
 		t.Fatalf("testbuild: %v", err)

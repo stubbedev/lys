@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/kernfs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
@@ -80,7 +81,7 @@ func vaultFixture(t *testing.T) (*fixture, *fakeVault) {
 		passwords: map[string]string{"0b6c9e1a-0000-4000-8000-000000000001": "mail-pw", "0b6c9e1a-0000-4000-8000-000000000002": "chat-pw"},
 	}
 	f := &fixture{bus: dbustest.Session(t), dir: t.TempDir(), prompter: &fakePrompter{}}
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf, Vault: v})
+	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, Now: time.Now, Proc: kernfs.Proc, Self: testSelf, Logf: t.Logf, Vault: v})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +224,7 @@ func TestVaultCollectionRefusesAClash(t *testing.T) {
 	}
 	f.svc.mu.Unlock()
 	f.svc.Close()
-	_, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf, Vault: &fakeVault{changed: func() {}}})
+	_, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, Now: time.Now, Proc: kernfs.Proc, Self: testSelf, Logf: t.Logf, Vault: &fakeVault{changed: func() {}}})
 	if err == nil || !strings.Contains(err.Error(), VaultID) {
 		t.Errorf("Start = %v, want the clash", err)
 	}
@@ -289,7 +290,7 @@ func TestVaultSearchMatchesTheExportedAttributes(t *testing.T) {
 func TestLockServiceLocksAVaultNotShownAsACollection(t *testing.T) {
 	v := &fakeVault{hidden: true, open: true, changed: func() {}}
 	bus := dbustest.Session(t)
-	svc, err := Start(bus.Conn(t), Config{Dir: t.TempDir(), Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: &fakePrompter{}, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf, Vault: v})
+	svc, err := Start(bus.Conn(t), Config{Dir: t.TempDir(), Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: &fakePrompter{}, Now: time.Now, Proc: kernfs.Proc, Self: testSelf, Logf: t.Logf, Vault: v})
 	if err != nil {
 		t.Fatal(err)
 	}

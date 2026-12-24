@@ -22,6 +22,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
@@ -243,7 +244,7 @@ func loginService(t *testing.T, bus *dbustest.Bus, dir string, a *atomic.Pointer
 	t.Helper()
 	svc, err := service.Start(bus.Conn(t), service.Config{
 		Dir: dir, Derivation: keyring.Derivation{KDF: keyring.KDF{Time: 1, MemKiB: 64, Threads: 1}, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: nil,
-		Now: time.Now, Proc: "/proc", Self: "/usr/libexec/lys-secrets", Logf: t.Logf,
+		Now: time.Now, Proc: kernfs.Proc, Self: "/usr/libexec/lys-secrets", Logf: t.Logf,
 		Locked: func(id string) {
 			if agent := a.Load(); agent != nil && id == service.LoginID {
 				agent.Forget()

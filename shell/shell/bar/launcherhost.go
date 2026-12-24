@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
+	"github.com/stubbedev/lys/lib/kernfs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mcp"
@@ -38,7 +39,6 @@ import (
 	"github.com/stubbedev/lys/shell/service/layouts"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/shell/service/timers"
-	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/shell/shell/launcher"
 	"github.com/stubbedev/lys/shell/shell/notifyui"
@@ -300,7 +300,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 			d.Tray = launcherTray{store: ctx.SNI, tray: ctx.Tray}
 		}
 		if ctx.Drives != nil || ctx.MTP != nil {
-			d.Drives = launcherDrives{client: ctx.Drives, proc: udisks.ProcRoot, mtp: ctx.MTP}
+			d.Drives = launcherDrives{client: ctx.Drives, proc: kernfs.Proc, mtp: ctx.MTP}
 		}
 		d.Trash = extras.trash
 		if ctx.Calendar != nil && ctx.Calendar.Configured() {

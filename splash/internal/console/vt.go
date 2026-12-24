@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/vtconsole"
 )
 
@@ -34,7 +35,7 @@ type Paths struct {
 }
 
 // SystemPaths are the kernel's: /sys/class/tty and /dev.
-var SystemPaths = Paths{Sysfs: "/sys/class/tty", Dev: "/dev"}
+var SystemPaths = Paths{Sysfs: "/sys/class/tty", Dev: kernfs.Dev}
 
 // ErrNoVT is what OpenActive wraps on a kernel without virtual terminals.
 var ErrNoVT = errors.New("console: the kernel has no virtual terminals")

@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/vtconsole"
+	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/login/greeterconfig"
 	"github.com/stubbedev/lys/login/internal/accounts"
 	"github.com/stubbedev/lys/login/internal/auth"
@@ -143,7 +144,7 @@ type console struct {
 	// hides the cursor (false).
 	showText func(vt int, on bool) error
 	say      func(vt int, text string) error
-	clearX   func(uid uint32) ([]int, error)
+	clearX   func(uid uint32) ([]xdisplay.Number, error)
 	clock    clock
 	cards    *heldCards
 	fbcon    *framebufferConsole
@@ -164,8 +165,8 @@ func systemConsole() console {
 	}
 }
 
-func clearSharedX(uid uint32) ([]int, error) {
-	return clearStaleX(sharedTmp, uid, pidAlive)
+func clearSharedX(uid uint32) ([]xdisplay.Number, error) {
+	return clearStaleX(xdisplay.Root(), uid, pidAlive)
 }
 
 // hideText leaves nothing on the kernel's console to see, should it show while

@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/settings/internal/accounts"
 	"github.com/stubbedev/lys/settings/internal/pwfiles"
@@ -44,7 +45,7 @@ type system struct {
 }
 
 func liveSystem(n *nixos) system {
-	return system{etc: "/etc", avatars: useraccount.AvatarsDir, proc: "/proc", nscd: nscdSocket, nixos: n, directory: dialUserDB, now: time.Now}
+	return system{etc: "/etc", avatars: useraccount.AvatarsDir, proc: kernfs.Proc, nscd: nscdSocket, nixos: n, directory: dialUserDB, now: time.Now}
 }
 
 // locked is what a request reads under the hold on the account files:

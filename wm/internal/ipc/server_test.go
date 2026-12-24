@@ -22,6 +22,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -338,7 +339,7 @@ func TestBinaryAnswersTheFileThisProcessRuns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("binary answered %q: %v", path, err)
 	}
-	self, err := os.Stat("/proc/self/exe")
+	self, err := os.Stat(kernfs.SelfExecutable)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/splash/internal/client"
 	"github.com/stubbedev/lys/splash/internal/daemon"
 	"github.com/stubbedev/lys/splash/internal/protocol"
@@ -331,7 +332,7 @@ func TestMemoryLockHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	lockMemoryFor(mode, unix.Mlockall, slog.New(slog.NewTextHandler(os.Stderr, nil)))
-	status, err := os.ReadFile("/proc/self/status")
+	status, err := os.ReadFile(kernfs.SelfStatus)
 	if err != nil {
 		t.Fatal(err)
 	}

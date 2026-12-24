@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 const testModule = "example.com/m"
@@ -216,7 +218,7 @@ func TestProcessStartsResolveTheirProgramThroughAliasesAndConstants(t *testing.T
 		"app/cmd/lys-app/main.go:17": with(main, "lys-other"),
 		"app/cmd/lys-app/main.go:18": with(main, dynamic),
 		"app/cmd/lys-app/main.go:19": with(main, "/bin/true"),
-		"app/cmd/lys-app/main.go:20": with(main, "/proc/self/exe"),
+		"app/cmd/lys-app/main.go:20": with(main, kernfs.SelfExecutable),
 		"app/cmd/lys-app/main.go:27": with(start, "local-tool"),
 		"app/cmd/lys-app/main.go:28": with(start, dynamic),
 		"app/cmd/lys-app/main.go:29": with(start, "helper"),

@@ -50,6 +50,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -189,7 +190,7 @@ func run(o options) error {
 	}
 	svc, err := service.Start(conn, service.Config{
 		Dir: filepath.Join(data, "lys-secrets"), Derivation: keyring.Derivation{KDF: keyring.DefaultKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: memory}}, Prompter: dialogs,
-		Now: time.Now, Proc: "/proc", Self: keyring.Owner(self), Logf: log.Printf,
+		Now: time.Now, Proc: kernfs.Proc, Self: keyring.Owner(self), Logf: log.Printf,
 		Vault:    vaultCollection{bw: bw, folder: o.vaultFolder},
 		LockIdle: lockIdle, ConfirmForeignReads: o.confirmForeignReads,
 		Locked: func(id string) {

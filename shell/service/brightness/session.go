@@ -3,15 +3,12 @@ package brightness
 import (
 	"os"
 	"path/filepath"
-	"strconv"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // SessionRootEnv names a configured root for the session's devices.
 const SessionRootEnv = "LYS_SHELL_ROOT"
-
-func hostRuntimeDir() string {
-	return filepath.Join("/run/user", strconv.Itoa(os.Getuid()))
-}
 
 // SessionRoot is the file-tree root the shell's hardware services read
 // devices from: $LYS_SHELL_ROOT when set, the private runtime directory
@@ -21,7 +18,7 @@ func SessionRoot() string {
 		return filepath.Clean(root)
 	}
 	if runtime := os.Getenv("XDG_RUNTIME_DIR"); filepath.IsAbs(runtime) {
-		if clean := filepath.Clean(runtime); clean != hostRuntimeDir() {
+		if clean := filepath.Clean(runtime); clean != xdg.LoginRuntimeDir(os.Getuid()) {
 			return clean
 		}
 	}

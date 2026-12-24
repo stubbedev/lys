@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -395,7 +396,7 @@ func TestCustomWatchStopsItsScriptWithTheModule(t *testing.T) {
 	})
 	t.Cleanup(func() { _ = syscall.Kill(child, syscall.SIGKILL) })
 	running := func() bool {
-		stat, err := os.ReadFile("/proc/" + strconv.Itoa(child) + "/stat")
+		stat, err := os.ReadFile(kernfs.Proc + "/" + strconv.Itoa(child) + "/stat")
 		return err == nil && !strings.Contains(string(stat), ") Z ")
 	}
 	if !running() {

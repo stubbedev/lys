@@ -21,6 +21,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/peercred"
 	"github.com/stubbedev/lys/login/dmsocket"
 )
@@ -206,7 +207,7 @@ func (a *upgradeAttempt) collect(sessions []*session) error {
 	if a.base.Cards, err = a.dupCards(); err != nil {
 		return err
 	}
-	exe, err := unix.Open("/proc/self/exe", unix.O_RDONLY|unix.O_CLOEXEC, 0)
+	exe, err := unix.Open(kernfs.SelfExecutable, unix.O_RDONLY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return fmt.Errorf("keep the running program to roll back to: %w", err)
 	}

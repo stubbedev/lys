@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -35,6 +36,20 @@ var (
 	dataDirs   = system{"XDG_DATA_DIRS", []string{"/usr/local/share", "/usr/share"}}
 	configDirs = system{"XDG_CONFIG_DIRS", []string{"/etc/xdg"}}
 )
+
+// Pixmaps is the last directory an icon and a cursor are looked for in,
+// after those of the base directories.
+const Pixmaps = "/usr/share/pixmaps"
+
+// LoginRuntimeDirs is where logind makes the runtime directory of each user
+// who is logged in.
+const LoginRuntimeDirs = "/run/user"
+
+// LoginRuntimeDir is the runtime directory logind makes for uid, whatever
+// $XDG_RUNTIME_DIR says.
+func LoginRuntimeDir(uid int) string {
+	return filepath.Join(LoginRuntimeDirs, strconv.Itoa(uid))
+}
 
 // Home is the user's home directory, $HOME; false when it holds no
 // absolute path.

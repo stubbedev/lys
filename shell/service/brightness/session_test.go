@@ -3,12 +3,15 @@ package brightness
 import (
 	"os"
 	"path/filepath"
-	"strconv"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/service/backlight"
+	"github.com/stubbedev/lys/lib/kernfs"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestSessionRootFollowsTheLoginRuntimeOrAConfiguredRoot(t *testing.T) {
-	host := filepath.Join("/run/user", strconv.Itoa(os.Getuid()))
+	host := xdg.LoginRuntimeDir(os.Getuid())
 	configured := t.TempDir()
 	private := t.TempDir()
 	for name, tc := range map[string]struct {
@@ -32,14 +35,14 @@ func TestSessionRootFollowsTheLoginRuntimeOrAConfiguredRoot(t *testing.T) {
 func TestSessionPathPlacesHostPathsUnderTheSessionRoot(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv(SessionRootEnv, root)
-	if got, want := SessionPath("/dev"), filepath.Join(root, "dev"); got != want {
+	if got, want := SessionPath(kernfs.Dev), filepath.Join(root, "dev"); got != want {
 		t.Errorf("SessionPath(/dev) = %q, want %q", got, want)
 	}
-	if got, want := SessionPath("/sys/class/backlight"), filepath.Join(root, "sys/class/backlight"); got != want {
+	if got, want := SessionPath(string(backlight.System)), filepath.Join(root, "sys/class/backlight"); got != want {
 		t.Errorf("SessionPath(/sys/class/backlight) = %q, want %q", got, want)
 	}
 	t.Setenv(SessionRootEnv, "/")
-	if got := SessionPath("/dev"); got != "/dev" {
+	if got := SessionPath(kernfs.Dev); got != kernfs.Dev {
 		t.Errorf("host SessionPath(/dev) = %q, want /dev", got)
 	}
 }
@@ -101,9 +104,9 @@ func TestDDCScansNothingInAPrivateRuntimeWithoutADeviceTree(t *testing.T) {
 
 func TestTheLoginSessionKeepsHostDevices(t *testing.T) {
 	t.Setenv(SessionRootEnv, "")
-	t.Setenv("XDG_RUNTIME_DIR", filepath.Join("/run/user", strconv.Itoa(os.Getuid())))
+	t.Setenv("XDG_RUNTIME_DIR", xdg.LoginRuntimeDir(os.Getuid()))
 	hw := linuxHardware(SessionRoot())
-	if hw.devDir != "/dev" || hw.i2cAdapterDir != "/sys/bus/i2c/devices" {
+	if hw.devDir != kernfs.Dev || hw.i2cAdapterDir != "/sys/bus/i2c/devices" {
 		t.Errorf("login session hardware = %+v, want host /dev and /sys", hw)
 	}
 }
