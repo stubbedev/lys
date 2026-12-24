@@ -3,3 +3,4 @@ message-notice-encrypted = Dit bericht is versleuteld en kan hier niet worden ge
 message-notice-signed = Dit bericht is ondertekend; de handtekening wordt niet gecontroleerd
 message-notice-cut = Dit bericht gaat verder; alleen het begin wordt getoond
 message-notice-empty = Dit bericht heeft geen tekst
+message-notice-text-only = De opmaak van dit bericht kon niet worden getoond; dit is het begin van de tekst

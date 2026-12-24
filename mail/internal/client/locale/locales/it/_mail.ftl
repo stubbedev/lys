@@ -43,6 +43,7 @@ mail-no-accounts-detail = Aggiungi un account in Posta nelle Impostazioni.
 mail-empty-folder = Nessun messaggio
 mail-no-message = Nessun messaggio selezionato
 mail-message-failed = Non è stato possibile mostrare il messaggio
+mail-message-too-large = Il messaggio è troppo grande per essere mostrato
 mail-message-gone = Questo messaggio non esiste più
 mail-envelope-from = Da: { $who }
 mail-envelope-to = A: { $who }

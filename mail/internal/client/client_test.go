@@ -249,6 +249,18 @@ func (hs *harness) readerLabels() []string {
 	return out
 }
 
+func TestWhyAMessageIsNotLaidOutStaysInTheLog(t *testing.T) {
+	for want, err := range map[string]error{
+		"":                                 fmt.Errorf("show: %w", &unshown{id: 7, err: &undrawn{errors.New("htmlview: laying the document out")}}),
+		"The message is too large to show": &unshown{id: 7, err: &undrawn{fmt.Errorf("bodyview: %w", body.ErrTooLarge)}},
+		"offline":                          &unshown{id: 7, err: errors.New("offline")},
+	} {
+		if got := said(err); got != want {
+			t.Errorf("%v is said as %q, want %q", err, got, want)
+		}
+	}
+}
+
 func TestAMessageThatIsGoneOrFailsSaysSo(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()

@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mail/answer"
+	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/bodyview"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -264,15 +265,18 @@ func (r *reader) open(ctx context.Context, at showing, display func(context.Cont
 		return opened{}, r.unshown(ctx, mail, at.id, snippet, err)
 	}
 	defer func() { _ = shown.Message.Close() }()
-	doc, err := bodyview.Display(ctx, shown.Message, at.layout)
+	laid, err := bodyview.Display(ctx, shown.Message, at.layout)
 	if err != nil {
-		return opened{}, r.unshown(ctx, mail, at.id, snippet, fmt.Errorf("message %d: %w", at.id, err))
+		return opened{}, r.unshown(ctx, mail, at.id, snippet, &undrawn{err})
+	}
+	if laid.LayoutErr != nil {
+		r.c.cfg.Log.Printf("mail: message %d shows the beginning of its text: %v", at.id, laid.LayoutErr)
 	}
 	env, err := mail.Envelope(ctx, at.id)
 	if err != nil {
 		return opened{}, r.unshown(ctx, mail, at.id, snippet, fmt.Errorf("message %d: its envelope: %w", at.id, err))
 	}
-	return opened{envelope: env, doc: doc, remote: shown.Remote, attachments: shown.Attachments}, nil
+	return opened{envelope: env, doc: laid.Document, remote: shown.Remote, attachments: shown.Attachments}, nil
 }
 
 func snippetOf(rows []msgRow, id int64) string {
@@ -325,7 +329,22 @@ func (r *reader) failed(err error) {
 	r.reveal(r.failure)
 }
 
+// undrawn is why a message that came from lys-mail could not be laid out.
+type undrawn struct{ err error }
+
+func (u *undrawn) Error() string { return u.err.Error() }
+
+func (u *undrawn) Unwrap() error { return u.err }
+
+// said is what the reader is told of err: what lys-mail says, or, of a
+// message that could not be laid out, what that means; the log has the rest.
 func said(err error) string {
+	if errors.Is(err, body.ErrTooLarge) {
+		return locale.T().Get("mail-message-too-large")
+	}
+	if _, ok := errors.AsType[*undrawn](err); ok {
+		return ""
+	}
 	if de, ok := errors.AsType[dbus.Error](err); ok {
 		return de.Error()
 	}

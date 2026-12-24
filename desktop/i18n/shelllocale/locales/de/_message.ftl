@@ -3,3 +3,4 @@ message-notice-encrypted = Diese Nachricht ist verschlüsselt und kann hier nich
 message-notice-signed = Diese Nachricht ist signiert; die Signatur wird nicht geprüft
 message-notice-cut = Diese Nachricht geht weiter; nur der Anfang wird angezeigt
 message-notice-empty = Diese Nachricht hat keinen Text
+message-notice-text-only = Das Layout dieser Nachricht konnte nicht angezeigt werden; dies ist der Anfang ihres Textes

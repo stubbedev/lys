@@ -19,8 +19,11 @@ import (
 )
 
 // Deadline is the longest a message takes to lay out before it is
-// given up on.
+// given up on, and the beginning of its text shown instead.
 const Deadline = 5 * time.Second
+
+// beginningBytes is the most text of a message shown in place of its layout.
+const beginningBytes = 32 << 10
 
 // ErrPanicked is a message whose showing panicked.
 var ErrPanicked = errors.New("bodyview: showing the message panicked")
@@ -33,12 +36,14 @@ type Layout struct {
 	At   htmlview.Viewport
 }
 
-// Message is a message file laid out: the document it shows as and
-// the attachments it carries, as lys-mail lists those of the messages
-// it holds.
+// Message is a message laid out: the document it shows as and, of a message
+// file, the attachments it carries, as lys-mail lists those of the messages
+// it holds. LayoutErr is why the document is the beginning of the message's
+// text and not its own layout, nil for its own.
 type Message struct {
 	Document    *htmlview.Document
 	Attachments []body.Attachment
+	LayoutErr   error
 }
 
 // File lays out a message file: a whole RFC 5322 message, made safe to
@@ -49,17 +54,13 @@ func File(ctx context.Context, r io.Reader, l Layout) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
-	return guarded(ctx, func(ctx context.Context) (Message, error) {
-		d, err := body.Show(raw, nil)
-		if err != nil {
-			return Message{}, fmt.Errorf("bodyview: %w", err)
-		}
-		doc, err := display(ctx, d.Message, l)
-		if err != nil {
-			return Message{}, err
-		}
-		return Message{Document: doc, Attachments: d.Attachments}, nil
-	})
+	d, err := guarded(ctx, func(context.Context) (body.Display, error) { return body.Show(raw, nil) })
+	if err != nil {
+		return Message{}, fmt.Errorf("bodyview: %w", err)
+	}
+	m, err := display(ctx, d.Message, l)
+	m.Attachments = d.Attachments
+	return m, err
 }
 
 // Attachment is the attachment of the message file r holds at part, as
@@ -82,12 +83,12 @@ func Attachment(ctx context.Context, r io.Reader, part string) ([]byte, error) {
 // Display lays out a message in the display form lys-mail shows its
 // messages in (body.Show), reading at most body.MaxDisplay bytes of it
 // from r.
-func Display(ctx context.Context, r io.Reader, l Layout) (*htmlview.Document, error) {
+func Display(ctx context.Context, r io.Reader, l Layout) (Message, error) {
 	raw, err := readCapped(r, body.MaxDisplay)
 	if err != nil {
-		return nil, err
+		return Message{}, err
 	}
-	return guarded(ctx, func(ctx context.Context) (*htmlview.Document, error) { return display(ctx, raw, l) })
+	return display(ctx, raw, l)
 }
 
 func readCapped(r io.Reader, limit int) ([]byte, error) {
@@ -113,16 +114,40 @@ func guarded[T any](ctx context.Context, show func(context.Context) (T, error)) 
 	return show(ctx)
 }
 
-func display(ctx context.Context, raw []byte, l Layout) (*htmlview.Document, error) {
+func display(ctx context.Context, raw []byte, l Layout) (Message, error) {
 	shown, err := body.ReadDisplay(raw)
 	if err != nil {
-		return nil, fmt.Errorf("bodyview: %w", err)
+		return Message{}, fmt.Errorf("bodyview: %w", err)
 	}
-	src, err := Source(shown, l.Look)
-	if err != nil {
-		return nil, err
+	return laidOut(ctx, shown, func(ctx context.Context, shown body.Shown) (*htmlview.Document, error) {
+		src, err := Source(shown, l.Look)
+		if err != nil {
+			return nil, err
+		}
+		return htmlview.Prepare(ctx, src, l.Host, l.At)
+	})
+}
+
+// laidOut is shown as lay lays it out, or, where that takes longer than
+// Deadline or panics, the beginning of its text.
+func laidOut(ctx context.Context, shown body.Shown, lay func(context.Context, body.Shown) (*htmlview.Document, error)) (Message, error) {
+	whole := func(ctx context.Context) (*htmlview.Document, error) { return lay(ctx, shown) }
+	doc, err := guarded(ctx, whole)
+	late := errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil
+	if !late && !errors.Is(err, ErrPanicked) {
+		return Message{Document: doc}, err
 	}
-	return htmlview.Prepare(ctx, src, l.Host, l.At)
+	beginning, textErr := guarded(ctx, func(ctx context.Context) (*htmlview.Document, error) {
+		text, err := body.Beginning(shown, beginningBytes)
+		if err != nil {
+			return nil, err
+		}
+		return lay(ctx, text)
+	})
+	if textErr != nil {
+		return Message{}, errors.Join(err, textErr)
+	}
+	return Message{Document: beginning, LayoutErr: err}, nil
 }
 
 // noticeMessages are the messages saying each notice.
@@ -131,6 +156,7 @@ var noticeMessages = map[body.Notice]string{
 	body.NoticeSigned:    "message-notice-signed",
 	body.NoticeCut:       "message-notice-cut",
 	body.NoticeEmpty:     "message-notice-empty",
+	body.NoticeTextOnly:  "message-notice-text-only",
 }
 
 func notesOf(notices []body.Notice) []string {

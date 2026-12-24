@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/htmlview"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/mail/body"
@@ -189,5 +192,58 @@ func TestShowingIsBoundedByTheDeadlineAndAPanicIsTheMessagesError(t *testing.T) 
 	}
 	if doc, err := guarded(context.Background(), func(context.Context) (*htmlview.Document, error) { return &htmlview.Document{}, nil }); err != nil || doc == nil {
 		t.Errorf("a showing that does not panic gave %v, %v", doc, err)
+	}
+}
+
+func TestAMessageThatIsNotLaidOutShowsTheBeginningOfItsText(t *testing.T) {
+	long := strings.Repeat("word ", beginningBytes)
+	whole := body.Markup{HTML: []byte("<h1>Title</h1><p>" + long + "</p>"), Notices: []body.Notice{body.NoticeSigned}}
+	doc := &htmlview.Document{}
+	for name, first := range map[string]func() error{
+		"out of time": func() error { return fmt.Errorf("laying out: %w", context.DeadlineExceeded) },
+		"a panic":     func() error { panic("bad table") },
+	} {
+		var laid []body.Shown
+		m, err := laidOut(context.Background(), whole, func(_ context.Context, shown body.Shown) (*htmlview.Document, error) {
+			laid = append(laid, shown)
+			if len(laid) == 1 {
+				return nil, first()
+			}
+			return doc, nil
+		})
+		if err != nil || m.Document != doc || m.LayoutErr == nil || len(laid) != 2 {
+			t.Fatalf("%s: %+v, %v after %d layouts", name, m, err, len(laid))
+		}
+		text, ok := laid[1].(body.Text)
+		if !ok || !strings.HasPrefix(string(text.Text), "Title\n\nword word") || len(text.Text) > beginningBytes || !slices.Equal(text.Notices, []body.Notice{body.NoticeSigned, body.NoticeTextOnly}) {
+			t.Errorf("%s: then laid out %.60q of %d bytes with %q", name, text.Text, len(text.Text), text.Notices)
+		}
+	}
+}
+
+func TestAMessageItsReaderLeftOrThatDoesNotReadIsNotLaidOutAgain(t *testing.T) {
+	left, leave := context.WithCancel(context.Background())
+	leave()
+	for name, c := range map[string]struct {
+		ctx context.Context
+		err error
+	}{"left": {left, context.Canceled}, "damaged": {context.Background(), body.ErrDamaged}} {
+		n := 0
+		_, err := laidOut(c.ctx, body.Text{}, func(context.Context, body.Shown) (*htmlview.Document, error) { n++; return nil, c.err })
+		if !errors.Is(err, c.err) || n != 1 {
+			t.Errorf("%s: %v after %d layouts", name, err, n)
+		}
+	}
+}
+
+func TestEveryNoticeHasItsWords(t *testing.T) {
+	for _, n := range body.Notices {
+		src, err := Source(body.Text{Text: []byte("hello"), Notices: []body.Notice{n}}, look)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if noticeMessages[n] == "" || !strings.Contains(string(src.HTML), shelllocale.T(noticeMessages[n])) || strings.Contains(string(src.HTML), noticeMessages[n]) {
+			t.Errorf("%s says %q", n, src.HTML)
+		}
 	}
 }

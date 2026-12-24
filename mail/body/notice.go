@@ -1,6 +1,7 @@
 package body
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -20,10 +21,13 @@ const (
 	NoticeCut Notice = "cut"
 	// NoticeEmpty is one that has nothing to show.
 	NoticeEmpty Notice = "no-text"
+	// NoticeTextOnly is one of which the beginning of its text stands in for
+	// the layout it has.
+	NoticeTextOnly Notice = "text-only"
 )
 
 // Notices are all of them.
-var Notices = []Notice{NoticeEncrypted, NoticeSigned, NoticeCut, NoticeEmpty}
+var Notices = []Notice{NoticeEncrypted, NoticeSigned, NoticeCut, NoticeEmpty, NoticeTextOnly}
 
 const (
 	noticeField     = "X-Lys-Notice"
@@ -48,6 +52,23 @@ func readNotices(v string) []Notice {
 		}
 	}
 	return out
+}
+
+// Beginning is up to limit bytes of the text of shown, in place of the page
+// it makes.
+func Beginning(shown Shown, limit int) (Text, error) {
+	switch s := shown.(type) {
+	case Markup:
+		text, err := htmlText(s.HTML, toRead, limit)
+		if err != nil {
+			return Text{}, fmt.Errorf("%w: its HTML: %w", ErrDamaged, err)
+		}
+		return Text{Text: []byte(text), Notices: append(slices.Clone(s.Notices), NoticeTextOnly)}, nil
+	case Text:
+		return Text{Text: clip(s.Text, limit), Notices: append(slices.Clone(s.Notices), NoticeTextOnly)}, nil
+	default:
+		return Text{}, fmt.Errorf("the beginning of a %T", shown)
+	}
 }
 
 // note is a notice of the message itself, once.
