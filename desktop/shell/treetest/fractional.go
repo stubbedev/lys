@@ -38,7 +38,7 @@ func FractionalFirstPaint(t *testing.T, num int, makeIcon func(post func(func())
 	t.Helper()
 	posted := make(chan func(), 8)
 	root := widget.NewBox(widget.Row, 0, 0)
-	widget.SetDeviceScale(root, render.DeviceScale{Num: num, Denom: 120})
+	widget.SetDeviceScale(root, render.FractionalScale(num))
 	icon := makeIcon(func(fn func()) { posted <- fn })
 	root.Append(icon, false)
 	widget.ArrangeOwn(root, render.Rect{W: 16, H: 16})
@@ -46,12 +46,12 @@ func FractionalFirstPaint(t *testing.T, num int, makeIcon func(post func(func())
 		waittest.ForSlow(t, posted, "the icon to show its file")()
 	}
 	path := icon.Name()
-	if !widget.ThemeIconPreloaded(path, 16, render.DeviceScale{Num: num, Denom: 120}) {
+	if !widget.ThemeIconPreloaded(path, 16, render.FractionalScale(num)) {
 		t.Fatal("the icon shows before it is decoded at its tree's scale: the first paint would decode on the loop")
 	}
-	dev := (16*num + 119) / 120
+	dev := (16*num + render.FractionalDenom - 1) / render.FractionalDenom
 	data := make([]byte, render.Stride(dev)*dev)
-	widget.PaintRoot(render.NewScaled(data, render.Stride(dev), dev, dev, render.DeviceScale{Num: num, Denom: 120}), icon)
+	widget.PaintRoot(render.NewScaled(data, render.Stride(dev), dev, dev, render.FractionalScale(num)), icon)
 	at := (dev/2)*render.Stride(dev) + (dev/2)*4
 	return data[at : at+4]
 }

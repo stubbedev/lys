@@ -367,7 +367,7 @@ func TestDrawPNGRoundTrip(t *testing.T) {
 }
 
 func TestMapBoxKeepsALogicalSizeOneDeviceSizeWhereverItLies(t *testing.T) {
-	for _, s := range []DeviceScale{{Num: 120, Denom: 120}, {Num: 150, Denom: 120}, {Num: 180, Denom: 120}, {Num: 210, Denom: 120}, {Num: 240, Denom: 120}} {
+	for _, s := range []DeviceScale{FractionalScale(120), FractionalScale(150), FractionalScale(180), FractionalScale(210), FractionalScale(240)} {
 		cv := NewScaled(nil, 0, 0, 0, s)
 		for _, size := range []int{1, 7, 33, 48} {
 			want := (size*s.Num + s.Denom - 1) / s.Denom

@@ -690,10 +690,10 @@ func wholePaint(h *paintHarness) []byte {
 	front := h.wnd.pool.Front()
 	num := int(h.wnd.frac120)
 	if num == 0 {
-		num = scale.Denom
+		num = render.FractionalDenom
 	}
 	buf := make([]byte, front.Stride*front.Height)
-	cv := render.NewScaled(buf, front.Stride, front.Width, front.Height, render.DeviceScale{Num: num, Denom: scale.Denom})
+	cv := render.NewScaled(buf, front.Stride, front.Width, front.Height, render.FractionalScale(num))
 	h.wnd.paintTree(cv, render.Rect{W: front.Width, H: front.Height})
 	return buf
 }
@@ -821,7 +821,7 @@ func TestScrollStepAtAFractionalScaleMatchesAWholePaint(t *testing.T) {
 	front := h.wnd.pool.Front()
 	w, ht := front.Width, front.Height
 	buf := make([]byte, front.Stride*ht)
-	cv := render.NewScaled(buf, front.Stride, w, ht, render.DeviceScale{Num: 180, Denom: scale.Denom})
+	cv := render.NewScaled(buf, front.Stride, w, ht, render.FractionalScale(180))
 	h.wnd.paintTree(cv, render.Rect{W: w, H: ht})
 	for at := range buf {
 		if buf[at] != front.Data[at] {

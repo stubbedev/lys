@@ -605,11 +605,11 @@ func TestIconAtScaleCoversItsLogicalSize(t *testing.T) {
 		m     Affine
 		want  Rect
 	}{
-		{"native 1.5x", solidIcon(30).AtScale(DeviceScale{Num: 180, Denom: 120}), DeviceScale{Num: 180, Denom: 120}, Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
-		{"native 1.5x turned", solidIcon(30).AtScale(DeviceScale{Num: 180, Denom: 120}), DeviceScale{Num: 180, Denom: 120}, Scale(1.0001, 1.0001), Rect{X: 15, Y: 15, W: 30, H: 30}},
-		{"2x raster on 1.5x", solidIcon(40).AtScale(DeviceScale{Num: 240, Denom: 120}), DeviceScale{Num: 180, Denom: 120}, Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
-		{"logical 20 on 1.5x", solidIcon(20), DeviceScale{Num: 180, Denom: 120}, Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
-		{"native 1x", solidIcon(20).AtScale(DeviceScale{Num: 120, Denom: 120}), DeviceScale{Num: 120, Denom: 120}, Identity, Rect{X: 10, Y: 10, W: 20, H: 20}},
+		{"native 1.5x", solidIcon(30).AtScale(FractionalScale(180)), FractionalScale(180), Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
+		{"native 1.5x turned", solidIcon(30).AtScale(FractionalScale(180)), FractionalScale(180), Scale(1.0001, 1.0001), Rect{X: 15, Y: 15, W: 30, H: 30}},
+		{"2x raster on 1.5x", solidIcon(40).AtScale(FractionalScale(240)), FractionalScale(180), Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
+		{"logical 20 on 1.5x", solidIcon(20), FractionalScale(180), Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
+		{"native 1x", solidIcon(20).AtScale(FractionalScale(120)), FractionalScale(120), Identity, Rect{X: 10, Y: 10, W: 20, H: 20}},
 	} {
 		for _, recorded := range []bool{false, true} {
 			data := make([]byte, Stride(w)*h)
@@ -626,10 +626,10 @@ func TestIconAtScaleCoversItsLogicalSize(t *testing.T) {
 			}
 		}
 	}
-	if lw, lh := solidIcon(17).AtScale(DeviceScale{Num: 150, Denom: 120}).LogicalSize(); lw != 13 || lh != 13 {
+	if lw, lh := solidIcon(17).AtScale(FractionalScale(150)).LogicalSize(); lw != 13 || lh != 13 {
 		t.Errorf("a 17px raster at 1.25x covers %dx%d logical, want the 13 it was made for", lw, lh)
 	}
-	if got := solidIcon(30).AtScale(DeviceScale{Num: 180, Denom: 120}).Tint(0xff102030); !got.native(DeviceScale{Num: 3, Denom: 2}) {
+	if got := solidIcon(30).AtScale(FractionalScale(180)).Tint(0xff102030); !got.native(DeviceScale{Num: 3, Denom: 2}) {
 		t.Error("Tint dropped the raster scale")
 	}
 }

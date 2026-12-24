@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/repaint"
-	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -311,11 +310,11 @@ func TestAScrolledViewBeneathAToastRepaintsWhole(t *testing.T) {
 		var r repaint.Region
 		b := &buffer.Buffer{Width: w, Height: h}
 		collectWindowDamage(&r, l, win)
-		r.Plan(b, scale.Denom, render.Rect{})
+		r.Plan(b, render.FractionalDenom, render.Rect{})
 		sc.SetOffset(0, step)
 		l.Arrange(win)
 		collectWindowDamage(&r, l, win)
-		rects, _, _ := r.Plan(b, scale.Denom, render.Rect{})
+		rects, _, _ := r.Plan(b, render.FractionalDenom, render.Rect{})
 		toast := l.slots[0].Bounds()
 		if over == toast.Intersect(sc.Bounds()).Empty() {
 			t.Fatalf("toast at %v, view at %v: the toast is over the view %v, want %v", toast, sc.Bounds(), !over, over)

@@ -256,7 +256,7 @@ func TestIconRescalesWithCanvas(t *testing.T) {
 	if w1, h1 := w.ic.Size(); w1 != 16 || h1 != 16 {
 		t.Errorf("1x raster = %dx%d, want 16x16", w1, h1)
 	}
-	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 240, Denom: 120})
+	data, dev := paintIcon(w, 16, render.FractionalScale(240))
 	if w2, h2 := w.ic.Size(); w2 != 32 || h2 != 32 {
 		t.Errorf("2x raster = %dx%d, want 32x32", w2, h2)
 	}
@@ -513,7 +513,7 @@ func TestIconCoversItsDeviceBox(t *testing.T) {
 				"theme": NewThemeIcon("flag", 20),
 				"svg":   NewSVGIcon([]byte(testGreenSVG), 20),
 			} {
-				data, dev := paintIcon(w, 40, render.DeviceScale{Num: frac, Denom: 120})
+				data, dev := paintIcon(w, 40, render.FractionalScale(frac))
 				box := icons.DeviceBox(20, uint32(frac))
 				at := 10 * frac / 120
 				if got, want := inkedRect(data, dev), (render.Rect{X: at, Y: at, W: box, H: box}); got != want {

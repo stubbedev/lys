@@ -15520,7 +15520,8 @@
   },
   "settings/internal/displays": {
     "imports": [
-      "desktop/service/outputs"
+      "desktop/service/outputs",
+      "lib/render"
     ],
     "external": [
       "maps",
@@ -18766,6 +18767,7 @@
       "lib/media/mux",
       "lib/media/opus",
       "lib/portaldialogs",
+      "lib/render",
       "lib/v4l2",
       "lib/xdg",
       "shell/service/recorderipc",
@@ -22623,7 +22625,6 @@
       "lib/gpu",
       "lib/render",
       "ui/internal/buffer",
-      "ui/internal/scale",
       "ui/widget"
     ],
     "external": [
@@ -22640,6 +22641,7 @@
   "ui/internal/scale": {
     "imports": [
       "lib/intconv",
+      "lib/render",
       "lib/third_party/wayland/wl",
       "lib/wlr",
       "ui/internal/wlsession"
@@ -24545,6 +24547,7 @@
   },
   "wm/internal/output": {
     "imports": [
+      "lib/render",
       "wm/internal/backend",
       "wm/internal/protocol/server/wayland",
       "wm/internal/protocol/server/xdgoutput",
@@ -25996,6 +25999,7 @@
   },
   "wm/internal/surface": {
     "imports": [
+      "lib/render",
       "wm/internal/protocol/server/fractionalscale",
       "wm/internal/protocol/server/presentationtime",
       "wm/internal/protocol/server/viewporter",
@@ -26120,6 +26124,7 @@
       "lib/dmabuf",
       "lib/fdtest",
       "lib/fourcc",
+      "lib/render",
       "lib/udmabuf",
       "wm/internal/gpu",
       "wm/internal/protocol/client/cursorshape",

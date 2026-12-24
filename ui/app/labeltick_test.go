@@ -29,7 +29,7 @@ func TestALabelTickRepaintsTheGlyphsThatChanged(t *testing.T) {
 		root := widget.NewBox(widget.Column, 4, 8).Append(clock, false).Append(count, false).Append(pct, false).Append(media, false)
 		h := newPaintHarness(root, 400, 200)
 		h.wnd.frac120 = frac
-		widget.SetDeviceScale(root, render.DeviceScale{Num: int(frac), Denom: 120})
+		widget.SetDeviceScale(root, render.FractionalScale(int(frac)))
 		h.warm(func() { media.SetText(media.Text()) }, 3)
 		h.frame()
 		dev := func(r render.Rect) int { return r.W * r.H * int(frac) * int(frac) / (120 * 120) }

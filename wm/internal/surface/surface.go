@@ -9,6 +9,7 @@ import (
 	"iter"
 	"slices"
 
+	gtext "github.com/stubbedev/lys/lib/render"
 	sfs "github.com/stubbedev/lys/wm/internal/protocol/server/fractionalscale"
 	spt "github.com/stubbedev/lys/wm/internal/protocol/server/presentationtime"
 	svp "github.com/stubbedev/lys/wm/internal/protocol/server/viewporter"
@@ -584,7 +585,7 @@ func (s *Surface) SetPreferredScale(scale120 uint32) error {
 		}
 	}
 	if s.resource.Base().Version() >= 6 {
-		return s.resource.SendPreferredBufferScale(int32((scale120 + 119) / 120)) //nolint:gosec // at most 2^32/120
+		return s.resource.SendPreferredBufferScale(int32((scale120 + gtext.FractionalDenom - 1) / gtext.FractionalDenom)) //nolint:gosec // at most 2^32/120
 	}
 	return nil
 }

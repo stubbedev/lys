@@ -28,7 +28,7 @@ func revealedCard(t *testing.T) (c *animClock, rev *Revealer, root *Box, card *s
 	rev.SetDuration(100 * time.Millisecond)
 	root = NewBox(Column, 0, 0)
 	root.Append(rev, false)
-	SetDeviceScale(root, render.DeviceScale{Num: 120, Denom: 120})
+	SetDeviceScale(root, render.FractionalScale(120))
 	c.host(t, root)
 	rev.SetRevealed(true)
 	layoutRoot(root, 80, 60)

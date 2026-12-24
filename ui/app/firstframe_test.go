@@ -127,7 +127,7 @@ func TestAWindowsFirstFrameWaitsForTheIconsItsTreeAskedFor(t *testing.T) {
 	if got := r.h.surf.commits; got != 1 {
 		t.Fatalf("%d commits once the icon landed, want the first frame", got)
 	}
-	if !widget.ThemeIconPreloaded(r.path, 16, render.DeviceScale{Num: 120, Denom: 120}) {
+	if !widget.ThemeIconPreloaded(r.path, 16, render.FractionalScale(120)) {
 		t.Error("the first frame went out without the icon decoded")
 	}
 }

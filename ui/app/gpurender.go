@@ -22,7 +22,6 @@ import (
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/imgcache"
 	"github.com/stubbedev/lys/ui/internal/popup"
-	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -513,7 +512,7 @@ const refusedRetry = 4 * time.Millisecond
 const maxHeld = 25
 
 // Frame renders paint into b's target at device scale num over
-// scale.Denom, after the copies carry makes into it (repaint.Region.Blit),
+// render.FractionalDenom, after the copies carry makes into it (repaint.Region.Blit),
 // in the same submission. A device too far behind refuses the frame, having
 // done nothing, and the loop wakes to retry it: no commit went out, so
 // no frame callback will. A frame drawn without an image still on its way
@@ -525,7 +524,7 @@ const maxHeld = 25
 // the error.
 func (r *gpuRenderer) Frame(b *buffer.Buffer, num int, carry []gpu.Carry, paint func(cv *render.Canvas)) (buffer.FrameOutcome, error) {
 	r.drawn, r.trimmed = true, false
-	cv := r.rec.ResetRecorder(b.Width, b.Height, render.DeviceScale{Num: num, Denom: scale.Denom})
+	cv := r.rec.ResetRecorder(b.Width, b.Height, render.FractionalScale(num))
 	paint(cv)
 	if b.Held() >= maxHeld {
 		r.whole()

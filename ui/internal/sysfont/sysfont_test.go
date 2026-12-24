@@ -197,7 +197,7 @@ func TestFallbackChain(t *testing.T) {
 			w, h = 120, 40
 		)
 		data := make([]byte, render.Stride(w)*h)
-		cv := render.NewScaled(data, render.Stride(w), w, h, render.DeviceScale{Num: 240, Denom: 120}) // 2x device scale
+		cv := render.NewScaled(data, render.Stride(w), w, h, render.FractionalScale(240)) // 2x device scale
 		ch.Draw(cv, s, 4, 28, render.RGB(255, 255, 255))
 
 		xs := s.CaretPositions()

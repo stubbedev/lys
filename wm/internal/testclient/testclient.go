@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/render"
 	ccs "github.com/stubbedev/lys/wm/internal/protocol/client/cursorshape"
 	cfs "github.com/stubbedev/lys/wm/internal/protocol/client/fractionalscale"
 	cps "github.com/stubbedev/lys/wm/internal/protocol/client/primaryselection"
@@ -403,7 +404,7 @@ func (c *Client) ScaledWindow(title string, scaling Scaling, paint Painter) *Win
 
 func (c *Client) window(title string, scaling Scaling, paint Painter, setup func(*Window) error) *Window {
 	c.t.Helper()
-	w := &Window{c: c, paint: paint, scaling: scaling, BufferScale: 1, Preferred120: 120}
+	w := &Window{c: c, paint: paint, scaling: scaling, BufferScale: 1, Preferred120: render.FractionalDenom}
 	var err error
 	w.Surface, err = c.Compositor.CreateSurface(surfaceEvents{w})
 	c.must(err)
@@ -454,7 +455,7 @@ type Grab struct {
 
 func (c *Client) Popup(parent *Window, p Placement, grab *Grab, paint Painter) *Window {
 	c.t.Helper()
-	w := &Window{c: c, paint: paint, BufferScale: 1, Preferred120: 120}
+	w := &Window{c: c, paint: paint, BufferScale: 1, Preferred120: render.FractionalDenom}
 	var err error
 	w.Surface, err = c.Compositor.CreateSurface(surfaceEvents{w})
 	c.must(err)
@@ -486,7 +487,7 @@ type LayerSpec struct {
 
 func (c *Client) Layer(spec LayerSpec, paint Painter) *Window {
 	c.t.Helper()
-	w := &Window{c: c, paint: paint, BufferScale: 1, Preferred120: 120}
+	w := &Window{c: c, paint: paint, BufferScale: 1, Preferred120: render.FractionalDenom}
 	var err error
 	w.Surface, err = c.Compositor.CreateSurface(surfaceEvents{w})
 	c.must(err)
@@ -650,6 +651,10 @@ func (e layerEvents) Closed(*cwlr.ZwlrLayerSurfaceV1) error {
 	return nil
 }
 
+func devicePx(logical int, scale120 uint32) int {
+	return (logical*int(scale120) + render.FractionalDenom/2) / render.FractionalDenom
+}
+
 func (w *Window) configured() error {
 	logical := w.pending
 	if logical.X == 0 || logical.Y == 0 {
@@ -658,7 +663,7 @@ func (w *Window) configured() error {
 	w.Logical = logical
 	size := logical.Mul(int(w.BufferScale))
 	if w.scaling == FractionalScale {
-		size = image.Pt((logical.X*int(w.Preferred120)+60)/120, (logical.Y*int(w.Preferred120)+60)/120)
+		size = image.Pt(devicePx(logical.X, w.Preferred120), devicePx(logical.Y, w.Preferred120))
 		if err := w.viewport.SetDestination(int32(logical.X), int32(logical.Y)); err != nil { //nolint:gosec // test sizes are small
 			return err
 		}

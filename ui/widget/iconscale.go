@@ -44,9 +44,9 @@ func prepareShown(w Widget, frac uint32) {
 func DeviceScaleOf(w Widget) render.DeviceScale {
 	n := nodeOf(w)
 	if n == nil {
-		return render.DeviceScale{Denom: iconScaleDenom}
+		return render.FractionalScale(0)
 	}
-	return render.DeviceScale{Num: int(styleRootOf(n).deviceScale()), Denom: iconScaleDenom}
+	return render.FractionalScale(int(styleRootOf(n).deviceScale()))
 }
 
 type scalePreparer interface{ prepare(frac uint32) }

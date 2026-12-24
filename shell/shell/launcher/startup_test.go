@@ -53,7 +53,7 @@ func TestFirstOpenReadsWithinBudget(t *testing.T) {
 		h, d := frameApps240(t, treetest.DrawRaster, size)
 		return func() {
 			p, _ := h.openPanel()
-			p.v.list.setScale(render.DeviceScale{Num: size.Num, Denom: 120})
+			p.v.list.setScale(render.FractionalScale(size.Num))
 			settleFrames(t, h, p, d)
 			h.typed(p, "e")
 			h.until("the applications", func() bool { return len(p.frame.Rows) >= 8 })
@@ -81,7 +81,7 @@ func TestASecondOpenReadsNoDesktopEntry(t *testing.T) {
 		h.s = New(deps)
 		openAndType := func() {
 			p, _ := h.openPanel()
-			p.v.list.setScale(render.DeviceScale{Num: size.Num, Denom: 120})
+			p.v.list.setScale(render.FractionalScale(size.Num))
 			settleFrames(t, h, p, d)
 			h.typed(p, "e")
 			h.until("the applications", func() bool { return len(p.frame.Rows) >= 8 })

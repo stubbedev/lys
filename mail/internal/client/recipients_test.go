@@ -42,7 +42,7 @@ func (hs *harness) showPopover(t *testing.T, p *shownPopover) shownCard {
 		shown.at = render.Rect{X: anchor.X, Y: anchor.Y + anchor.H + widget.PopoverGap(), W: size.W, H: size.H}
 		widget.ArrangeAsChild(card, render.Rect{W: size.W, H: size.H})
 		buf := make([]byte, render.Stride(size.W)*size.H)
-		widget.PaintRoot(render.NewScaled(buf, render.Stride(size.W), size.W, size.H, render.DeviceScale{Num: 120, Denom: 120}), card)
+		widget.PaintRoot(render.NewScaled(buf, render.Stride(size.W), size.W, size.H, render.FractionalScale(120)), card)
 		shown.img = image.NewRGBA(image.Rect(shown.at.X, shown.at.Y, shown.at.X+size.W, shown.at.Y+size.H))
 		for i := 0; i < len(buf); i += 4 {
 			shown.img.Pix[i], shown.img.Pix[i+1], shown.img.Pix[i+2], shown.img.Pix[i+3] = buf[i+2], buf[i+1], buf[i], buf[i+3]

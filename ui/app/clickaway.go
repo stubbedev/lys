@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/ui/internal/buffer"
@@ -301,7 +302,7 @@ func (c *layerCatcher) configured() {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	err := c.sc.Apply(scale.Denom, w, h)
+	err := c.sc.Apply(render.FractionalDenom, w, h)
 	if err == nil && !c.attached {
 		err = c.surf.Attach(c.buf.WL, 0, 0)
 		c.attached = err == nil

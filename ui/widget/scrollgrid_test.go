@@ -24,7 +24,7 @@ func TestAScrollStepAtAFractionalScaleMovesItsPixels(t *testing.T) {
 
 func TestScrollOffsetsKeepToTheDeviceGrid(t *testing.T) {
 	sc, _ := longScroll(t, 400)
-	SetDeviceScale(sc, render.DeviceScale{Num: 180, Denom: 120})
+	SetDeviceScale(sc, render.FractionalScale(180))
 	r := render.Rect{W: 400, H: 300}
 	SizeWithin(sc, Size{W: r.W, H: r.H})
 	sc.Arrange(r)
@@ -53,7 +53,7 @@ func TestScrollOffsetsKeepToTheDeviceGrid(t *testing.T) {
 
 func TestScrollOffsetsAtAWholeScaleMoveByThePixel(t *testing.T) {
 	sc, _ := longScroll(t, 400)
-	SetDeviceScale(sc, render.DeviceScale{Num: 240, Denom: 120})
+	SetDeviceScale(sc, render.FractionalScale(240))
 	r := render.Rect{W: 400, H: 300}
 	SizeWithin(sc, Size{W: r.W, H: r.H})
 	sc.Arrange(r)
@@ -90,7 +90,7 @@ func offGridColumn(t *testing.T) (*Scroll, *Box) {
 func TestAScrollStepOntoAnOffGridEndMovesItsPixels(t *testing.T) {
 	const num = 180
 	sc, col := offGridColumn(t)
-	SetDeviceScale(sc, render.DeviceScale{Num: num, Denom: 120})
+	SetDeviceScale(sc, render.FractionalScale(num))
 	r := render.Rect{W: 400, H: 300}
 	SizeWithin(sc, Size{W: r.W, H: r.H})
 	sc.Arrange(r)
@@ -117,7 +117,7 @@ func TestAScrollStepOntoAnOffGridEndMovesItsPixels(t *testing.T) {
 // rounds the extent past it.
 func TestAScrollAtAWholeScaleEndsAtItsContent(t *testing.T) {
 	sc, col := offGridColumn(t)
-	SetDeviceScale(sc, render.DeviceScale{Num: 120, Denom: 120})
+	SetDeviceScale(sc, render.FractionalScale(120))
 	r := render.Rect{W: 400, H: 300}
 	SizeWithin(sc, Size{W: r.W, H: r.H})
 	sc.Arrange(r)
@@ -140,7 +140,7 @@ func TestTheDeviceGridIsTheLeastWholeStepInDevicePixels(t *testing.T) {
 	}
 	for _, tc := range []struct{ num, want int }{{120, 1}, {240, 1}, {180, 2}, {150, 4}, {160, 3}, {210, 4}} {
 		b := NewBox(Column, 0, 0)
-		SetDeviceScale(b, render.DeviceScale{Num: tc.num, Denom: 120})
+		SetDeviceScale(b, render.FractionalScale(tc.num))
 		if got := DeviceGrid(b); got != tc.want {
 			t.Errorf("scale %d/120 steps %d px, want %d", tc.num, got, tc.want)
 		}

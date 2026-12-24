@@ -92,7 +92,7 @@ func TestAClampResizedInPlaceMovesItsChildByWholeDevicePixels(t *testing.T) {
 	inner.Append(newStub(100, 40), false)
 	clamp := NewClamp(100, inner)
 	root.Append(clamp, true)
-	SetDeviceScale(root, render.DeviceScale{Num: 180, Denom: 120})
+	SetDeviceScale(root, render.FractionalScale(180))
 	arrangeTree(t, root, 301, 200)
 	var c DamageCollector
 	c.CollectFrame(root)

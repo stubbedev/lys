@@ -169,10 +169,7 @@ func (c *Compositor) spacing() wm.Spacing {
 	return wm.Spacing{TabBar: c.decor.Tab.Height + c.decor.Tab.Padding, Gaps: c.settings.Gaps}
 }
 
-const (
-	tabIconRoom = 4
-	iconScale   = 120
-)
+const tabIconRoom = 4
 
 type labelKey struct {
 	text     string
@@ -328,7 +325,7 @@ func labelIcon(key labelKey, pad int) (*gtext.Icon, int, error) {
 
 func tabIcon(key labelKey, side int) (*gtext.Icon, error) {
 	if key.icon.Name != "" {
-		ic, err := key.theme.Icon(key.icon.Name, side, iconScale)
+		ic, err := key.theme.Icon(key.icon.Name, side, gtext.FractionalDenom)
 		if err == nil {
 			return ic, nil
 		}

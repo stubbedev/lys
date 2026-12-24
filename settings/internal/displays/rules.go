@@ -8,12 +8,10 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/service/outputs"
+	"github.com/stubbedev/lys/lib/render"
 )
 
-const (
-	descPrefix = "desc:"
-	scaleSteps = 120
-)
+const descPrefix = "desc:"
 
 // Match is the outputs-rule match that names h: its description when the
 // compositor knows one beyond the connector, so the rule follows the
@@ -44,7 +42,9 @@ func ModeText(m outputs.Mode) string {
 }
 
 // ScaleValue is a scale on lys-wm's 1/120 grid.
-func ScaleValue(s float64) float64 { return math.Round(s*scaleSteps) / scaleSteps }
+func ScaleValue(s float64) float64 {
+	return math.Round(s*render.FractionalDenom) / render.FractionalDenom
+}
 
 // Rules is existing with each head's rule carrying its setting's mode,
 // position, scale and enabled state: a rule that names the head is

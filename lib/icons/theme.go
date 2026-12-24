@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -337,19 +338,15 @@ func defaultSearchPaths(env xdg.Env) []string {
 	return dirs
 }
 
-// fracDenom is the 120-based fractional-scale denominator:
-// a scale of 150 is 1.25, 240 is 2.
-const fracDenom = 120
-
 // DeviceBox rounds a logical icon size up to device pixels at the
 // 120-based scale frac120:
 // an icon requested at 16 px on a 1.25x
 // surface rasterizes into a 20 px box.
 func DeviceBox(size int, frac120 uint32) int {
 	if frac120 == 0 {
-		frac120 = fracDenom
+		frac120 = render.FractionalDenom
 	}
-	return (size*int(frac120) + fracDenom - 1) / fracDenom
+	return (size*int(frac120) + render.FractionalDenom - 1) / render.FractionalDenom
 }
 
 // dirScale rounds frac120 to the integer directory scale the spec
@@ -357,7 +354,7 @@ func DeviceBox(size int, frac120 uint32) int {
 // rasterizes them at the larger device box.
 func dirScale(frac120 uint32) int {
 	if frac120 == 0 {
-		frac120 = fracDenom
+		frac120 = render.FractionalDenom
 	}
-	return max(int((frac120+fracDenom/2)/fracDenom), 1)
+	return max(int((frac120+render.FractionalDenom/2)/render.FractionalDenom), 1)
 }

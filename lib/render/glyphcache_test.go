@@ -142,7 +142,7 @@ func TestGlyphAtlasWarmDrawAllocatesNothing(t *testing.T) {
 // origin offset shifts the whole line and fails here.
 func TestGlyphDrawPlacesInkAroundBaseline(t *testing.T) {
 	tf := testTypeface(t)
-	for _, dev := range []DeviceScale{{Num: 1, Denom: 1}, {Num: 240, Denom: 120}} {
+	for _, dev := range []DeviceScale{{Num: 1, Denom: 1}, FractionalScale(240)} {
 		lw, lh := 200, 120 // logical canvas
 		dw, lhDev := lw*dev.Num/dev.Denom, lh*dev.Num/dev.Denom
 		data := make([]byte, Stride(dw)*lhDev)

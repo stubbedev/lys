@@ -24,7 +24,7 @@ const extentW, extentH = 420, 360
 
 func extentCanvas(num int) *Canvas {
 	w, h := extentW*num/120, extentH*num/120
-	return NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: num, Denom: 120})
+	return NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, FractionalScale(num))
 }
 
 func declaredInk(c *Canvas, r Rect, s BoxShadow) Rect {

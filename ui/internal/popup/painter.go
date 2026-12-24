@@ -110,7 +110,7 @@ func (b blurSurface) SetBlurRegion(rects []render.Rect) error {
 // to is the first Pass's error.
 func (p *Popup) NewPainter(sess *wlsession.Session, gpu Renderer, frac120 uint32, root widget.Widget, bg render.Color) *Painter {
 	if frac120 == 0 {
-		frac120 = scale.Denom
+		frac120 = render.FractionalDenom
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -534,7 +534,7 @@ func (pc *Painter) paint(b *buffer.Buffer, carry []gpu.Carry, regions []render.R
 		}
 	}
 	if b.Target == nil {
-		draw(render.NewScaled(b.Data, b.Stride, b.Width, b.Height, render.DeviceScale{Num: int(pc.frac120), Denom: scale.Denom}))
+		draw(render.NewScaled(b.Data, b.Stride, b.Width, b.Height, render.FractionalScale(int(pc.frac120))))
 		return buffer.FrameDrawn, nil
 	}
 	outcome, err := pc.gpu.Frame(b, int(pc.frac120), carry, draw)

@@ -15,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/popup"
-	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -855,7 +854,7 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 	// next pass, and nothing paints from a second goroutine.
 	widget.SetSurfaceHost(cfg.Content, surfaceHost{a: a, host: host, parent: p, router: router})
 	p.frac = a.fracFor(host)
-	widget.SetDeviceScale(cfg.Content, render.DeviceScale{Num: int(p.frac), Denom: scale.Denom})
+	widget.SetDeviceScale(cfg.Content, render.FractionalScale(int(p.frac)))
 	op = &openPopover{
 		host:       host,
 		pop:        pop,
@@ -921,7 +920,7 @@ func (a *Application) fracFor(host Host) uint32 {
 	if w := a.hostWindowOf(host); w != nil {
 		return w.frac120
 	}
-	return scale.Denom
+	return render.FractionalDenom
 }
 
 // EnsureUsable implements Host for the toplevel handle.

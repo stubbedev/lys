@@ -276,7 +276,7 @@ func (a *Application) newHostWindow(host surfaceOwner, initialScale int, root wi
 	w := &hostWindow{
 		host: host, sess: sess, cfg: hooks,
 		afterSync: sess.AfterSync,
-		frac120:   uint32(initialScale * 120),
+		frac120:   uint32(initialScale * render.FractionalDenom),
 		scale:     initialScale,
 		router:    &widget.Router{Root: root},
 		dnd:       dnd,
@@ -792,7 +792,7 @@ func (w *hostWindow) allocator() func() (*buffer.Buffer, error) {
 // by, normalizing the zero value of wire-free test windows to 1x.
 func (w *hostWindow) devNum() int {
 	if w.frac120 == 0 {
-		return scale.Denom
+		return render.FractionalDenom
 	}
 	return int(w.frac120)
 }
@@ -1290,7 +1290,7 @@ func (w *hostWindow) draw() bool {
 		}
 		w.paintedPixels = repaint.Area(regions)
 	} else {
-		cv := w.canvas.Reset(b.Data, b.Stride, b.Width, b.Height, render.DeviceScale{Num: w.devNum(), Denom: scale.Denom})
+		cv := w.canvas.Reset(b.Data, b.Stride, b.Width, b.Height, render.FractionalScale(w.devNum()))
 		w.paintRegions(cv, regions)
 		w.paintedPixels = cv.Touched()
 	}

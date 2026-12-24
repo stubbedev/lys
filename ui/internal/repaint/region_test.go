@@ -7,7 +7,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/internal/buffer"
-	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -24,7 +23,7 @@ func TestPlan(t *testing.T) {
 	r.Add(bounds, render.Rect{X: 10, Y: 10, W: 20, H: 10})
 	stale := render.Rect{X: 100, Y: 0, W: 50, H: 50}
 	b := &buffer.Buffer{Width: 200, Height: 100, Stale: buffer.RegionOf(stale)}
-	rects, changed, regions := r.Plan(b, 2*scale.Denom, render.Rect{})
+	rects, changed, regions := r.Plan(b, 2*render.FractionalDenom, render.Rect{})
 	if want := (render.Rect{X: 20, Y: 20, W: 40, H: 20}); len(changed.Rects()) != 1 || changed.Rects()[0] != want {
 		t.Errorf("changed %v, want the owed rect at device scale %v", changed.Rects(), want)
 	}
@@ -56,7 +55,7 @@ func TestCollectAllocatesNothing(t *testing.T) {
 		if !r.Collect(root, bounds) {
 			t.Fatal("an invalidated bar left nothing to collect")
 		}
-		r.Plan(b, scale.Denom, render.Rect{})
+		r.Plan(b, render.FractionalDenom, render.Rect{})
 	}
 	frame()
 	if allocs := testing.AllocsPerRun(50, frame); allocs != 0 {
@@ -72,7 +71,7 @@ func TestDisjointDamagePaintsApart(t *testing.T) {
 	left, right := render.Rect{X: 0, W: 40, H: 30}, render.Rect{X: 960, W: 40, H: 30}
 	r.Add(bounds, left, right)
 	b := &buffer.Buffer{Width: 1000, Height: 30}
-	_, _, regions := r.Plan(b, scale.Denom, render.Rect{})
+	_, _, regions := r.Plan(b, render.FractionalDenom, render.Rect{})
 	if len(regions) != 2 || regions[0] != left || regions[1] != right {
 		t.Errorf("regions %v, want the two rects", regions)
 	}
@@ -89,7 +88,7 @@ func TestDropCovered(t *testing.T) {
 	b := &buffer.Buffer{Width: 200, Height: 200, Stale: buffer.RegionOf(past)}
 	b.Stale.Add(render.Rect{X: 40, Y: 40, W: 10, H: 10})
 	b.Stale.Add(render.Rect{X: 120, Y: 120, W: 10, H: 10})
-	r.DropCovered(b, 2*scale.Denom)
+	r.DropCovered(b, 2*render.FractionalDenom)
 	got := b.Stale.Rects()
 	if len(got) == 0 || slices.Contains(got, render.Rect{X: 40, Y: 40, W: 10, H: 10}) {
 		t.Errorf("stale %v, want the rect inside the owed one at device scale gone", got)
@@ -105,12 +104,12 @@ func TestAPlanCarryingPaintsNoStaleness(t *testing.T) {
 	owed := render.Rect{X: 10, Y: 10, W: 5, H: 5}
 	r.Add(bounds, owed)
 	b := &buffer.Buffer{Width: 100, Height: 100, Stale: buffer.RegionOf(render.Rect{X: 80, Y: 80, W: 5, H: 5})}
-	rects, _, regions := r.Plan(b, scale.Denom, bounds)
+	rects, _, regions := r.Plan(b, render.FractionalDenom, bounds)
 	if len(rects) != 1 || rects[0] != owed || len(regions) != 1 || regions[0] != owed {
 		t.Errorf("rects %v, regions %v: want the owed rect alone, the carry brings the rest", rects, regions)
 	}
 	b.Stale = buffer.RegionOf(bounds)
-	if rects, _, _ := r.Plan(b, scale.Denom, render.Rect{W: 80, H: 60}); area(rects) != 100*100-80*60 {
+	if rects, _, _ := r.Plan(b, render.FractionalDenom, render.Rect{W: 80, H: 60}); area(rects) != 100*100-80*60 {
 		t.Errorf("a carry from a smaller buffer leaves rects %v, want the bands past 80x60", rects)
 	}
 	if b.Stale.Empty() {
@@ -124,7 +123,7 @@ func TestRefuseOwesThePlanAgain(t *testing.T) {
 	owed := render.Rect{X: 10, Y: 10, W: 5, H: 5}
 	r.Add(bounds, owed)
 	b := &buffer.Buffer{Width: 100, Height: 100}
-	r.Plan(b, scale.Denom, render.Rect{})
+	r.Plan(b, render.FractionalDenom, render.Rect{})
 	if !r.Empty() {
 		t.Fatal("a plan left its rects owed")
 	}
@@ -132,13 +131,13 @@ func TestRefuseOwesThePlanAgain(t *testing.T) {
 	if r.Empty() {
 		t.Fatal("a refused plan owes nothing")
 	}
-	if rects, _, _ := r.Plan(b, scale.Denom, render.Rect{}); len(rects) != 1 || rects[0] != owed {
+	if rects, _, _ := r.Plan(b, render.FractionalDenom, render.Rect{}); len(rects) != 1 || rects[0] != owed {
 		t.Errorf("rects %v after the refusal, want %v", rects, owed)
 	}
 	r.Refuse()
 	r.Refuse()
-	r.Plan(b, scale.Denom, render.Rect{})
-	if rects, _, _ := r.Plan(b, scale.Denom, render.Rect{}); len(rects) != 0 {
+	r.Plan(b, render.FractionalDenom, render.Rect{})
+	if rects, _, _ := r.Plan(b, render.FractionalDenom, render.Rect{}); len(rects) != 0 {
 		t.Errorf("a second refusal owed the plan twice: %v", rects)
 	}
 }
@@ -174,7 +173,7 @@ func TestAShiftCopiesTheSurfaceAndOwesTheExposedBands(t *testing.T) {
 		front.Data[i] = byte(i / 4)
 	}
 	b := &buffer.Buffer{Width: 10, Height: 8, Stride: 40, Data: make([]byte, 320)}
-	r.PlanBlits(b, front, scale.Denom)
+	r.PlanBlits(b, front, render.FractionalDenom)
 	r.Blit(b, front, nil)
 	for y := range 6 {
 		for x := 3; x < 10; x++ {

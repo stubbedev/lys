@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/internal/buffer"
-	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -116,11 +115,11 @@ func (r *Region) PlanBlits(b, front *buffer.Buffer, num int) {
 	copies := front != nil && (b.Data != nil && front.Data != nil && front.Width == b.Width && front.Height == b.Height ||
 		b.Target != nil && front.Target != nil)
 	for _, m := range r.moves {
-		if !copies || m.DX*num%scale.Denom != 0 || m.DY*num%scale.Denom != 0 {
+		if !copies || m.DX*num%render.FractionalDenom != 0 || m.DY*num%render.FractionalDenom != 0 {
 			r.pending = append(r.pending, m.View)
 			continue
 		}
-		r.blits = append(r.blits, blit{m.View, render.MapRect(m.View, render.DeviceScale{Num: num, Denom: scale.Denom}), m.DX * num / scale.Denom, m.DY * num / scale.Denom})
+		r.blits = append(r.blits, blit{m.View, render.MapRect(m.View, render.FractionalScale(num)), m.DX * num / render.FractionalDenom, m.DY * num / render.FractionalDenom})
 	}
 	r.moves = r.moves[:0]
 }
@@ -226,7 +225,7 @@ func (r *Region) Full(bounds render.Rect) { r.Add(bounds, bounds) }
 // buffer entirely.
 func (r *Region) Empty() bool { return len(r.pending) == 0 && len(r.moves) == 0 }
 
-// Plan maps the owed rects onto b at device scale num/scale.Denom and
+// Plan maps the owed rects onto b at device scale num/render.FractionalDenom and
 // takes them off the region. rects is what the frame repaints and damages on the
 // wire: the owed rects plus whatever b is stale in. changed is only
 // what differs on screen after the commit, the owed rects without b's
@@ -243,7 +242,7 @@ func (r *Region) Plan(b *buffer.Buffer, num int, carried render.Rect) (rects []r
 	r.changed.Clear()
 	r.regions.Clear()
 	for _, d := range r.pending {
-		if d = render.MapRect(d, render.DeviceScale{Num: num, Denom: scale.Denom}).Intersect(bounds); !d.Empty() {
+		if d = render.MapRect(d, render.FractionalScale(num)).Intersect(bounds); !d.Empty() {
 			rects = append(rects, d)
 			r.changed.Add(d)
 			r.regions.Add(d)
@@ -278,11 +277,11 @@ func (r *Region) Refuse() {
 }
 
 // DropCovered takes off b's staleness every rect one owed rect, at
-// device scale num/scale.Denom, holds whole: the frame repaints those
+// device scale num/render.FractionalDenom, holds whole: the frame repaints those
 // anyway, so copying them forward first is work thrown away.
 func (r *Region) DropCovered(b *buffer.Buffer, num int) {
 	for i := range r.pending {
-		owed := render.MapRect(r.pending[i], render.DeviceScale{Num: num, Denom: scale.Denom})
+		owed := render.MapRect(r.pending[i], render.FractionalScale(num))
 		for at := 0; at < len(b.Stale.Rects()); {
 			if stale := b.Stale.Rects()[at]; owed.Intersect(stale) == stale {
 				b.Stale.Remove(at)

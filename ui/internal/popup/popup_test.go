@@ -59,7 +59,7 @@ func newTweenView(t *testing.T, reveal float64, g Gravity) (*animView, *inkProbe
 
 func TestAnimViewFirstFramePaintsNothing(t *testing.T) {
 	v, probe := newTweenView(t, 0, GravityBottom)
-	cv := render.NewScaled(make([]byte, render.Stride(64)*24), render.Stride(64), 64, 24, render.DeviceScale{Num: 1, Denom: 120})
+	cv := render.NewScaled(make([]byte, render.Stride(64)*24), render.Stride(64), 64, 24, render.FractionalScale(1))
 	before := cv.Touched()
 	v.morph.Paint(cv)
 	if probe.paints != 0 || cv.Touched() != before {

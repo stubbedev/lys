@@ -44,5 +44,5 @@ func (s *ScaleWatch) prepare(frac uint32) {
 		return
 	}
 	s.seen = frac
-	s.onScale(render.DeviceScale{Num: int(frac), Denom: iconScaleDenom})
+	s.onScale(render.FractionalScale(int(frac)))
 }

@@ -110,6 +110,13 @@ func New(data []byte, stride, width, height int) *Canvas {
 // (240/120 doubles). Both are positive in a valid scale.
 type DeviceScale struct{ Num, Denom int }
 
+// FractionalDenom is the denominator of the scales a compositor gives:
+// wp_fractional_scale_v1 counts in 120ths, 150 being 1.25.
+const FractionalDenom = 120
+
+// FractionalScale is the device scale of num 120ths.
+func FractionalScale(num int) DeviceScale { return DeviceScale{Num: num, Denom: FractionalDenom} }
+
 func (s DeviceScale) valid() bool { return s.Num > 0 && s.Denom > 0 }
 
 func (s DeviceScale) float32() float32 { return float32(s.Num) / float32(s.Denom) }

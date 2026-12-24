@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/internal/buffer"
-	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -228,7 +227,7 @@ func TestARevealerLayerRecordedInAnIncompleteGPUFrameIsRecordedAgain(t *testing.
 		dmabufs: buffer.NewDmabufs(time.Now),
 		name:    "test", rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), wake: func(time.Duration) {},
 		render: func(l *render.List, _ *gpu.Target, _ []gpu.Carry, _ bool) (gpuFrame, error) {
-			l.Raster(render.NewScaled(make([]byte, render.Stride(120)*60), render.Stride(120), 120, 60, render.DeviceScale{Num: scale.Denom, Denom: scale.Denom}))
+			l.Raster(render.NewScaled(make([]byte, render.Stride(120)*60), render.Stride(120), 120, 60, render.FractionalScale(render.FractionalDenom)))
 			return gpuFrame{incomplete: incomplete, syncFile: -1}, nil
 		},
 	}

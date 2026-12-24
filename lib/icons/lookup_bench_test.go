@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -120,14 +121,14 @@ func benchLookups(b *testing.B, c *Cache, names []string, frac uint32) {
 func BenchmarkLookup72(b *testing.B) {
 	paths, names := benchTree(b)
 	for _, frac := range []uint32{120, 240} {
-		b.Run(fmt.Sprintf("cold/scale%d", frac/fracDenom), func(b *testing.B) {
+		b.Run(fmt.Sprintf("cold/scale%d", frac/render.FractionalDenom), func(b *testing.B) {
 			for b.Loop() {
 				c := New(xdg.OS, DefaultTheme)
 				c.SetSearchPaths(paths)
 				benchLookups(b, c, names, frac)
 			}
 		})
-		b.Run(fmt.Sprintf("warm/scale%d", frac/fracDenom), func(b *testing.B) {
+		b.Run(fmt.Sprintf("warm/scale%d", frac/render.FractionalDenom), func(b *testing.B) {
 			c := New(xdg.OS, DefaultTheme)
 			c.SetSearchPaths(paths)
 			benchLookups(b, c, names, frac)

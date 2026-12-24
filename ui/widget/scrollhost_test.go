@@ -46,7 +46,7 @@ func movedFrames(t *testing.T, root Widget, w, h, num int, changes ...func()) []
 		}
 	}
 	layout := func() {
-		SetDeviceScale(root, render.DeviceScale{Num: num, Denom: 120})
+		SetDeviceScale(root, render.FractionalScale(num))
 		for range 2 {
 			SizeWithin(root, Size{W: w, H: h})
 			root.Arrange(render.Rect{W: w, H: h})
@@ -54,7 +54,7 @@ func movedFrames(t *testing.T, root Widget, w, h, num int, changes ...func()) []
 	}
 	full := []render.Rect{{W: dw, H: dh}}
 	buf := make([]byte, stride*dh)
-	cv := render.NewScaled(buf, stride, dw, dh, render.DeviceScale{Num: num, Denom: 120})
+	cv := render.NewScaled(buf, stride, dw, dh, render.FractionalScale(num))
 	var damage DamageCollector
 	layout()
 	damage.CollectFrame(root)
@@ -69,7 +69,7 @@ func movedFrames(t *testing.T, root Widget, w, h, num int, changes ...func()) []
 		moves := append([]ScrollMove(nil), frameMoves...)
 		var owed []render.Rect
 		for _, m := range moves {
-			view := render.MapRect(m.View, render.DeviceScale{Num: num, Denom: 120})
+			view := render.MapRect(m.View, render.FractionalScale(num))
 			if m.DX*num%120 != 0 || m.DY*num%120 != 0 {
 				owed = append(owed, view)
 				continue
@@ -77,7 +77,7 @@ func movedFrames(t *testing.T, root Widget, w, h, num int, changes ...func()) []
 			moveDevice(buf, stride, view, m.DX*num/120, m.DY*num/120)
 		}
 		for _, r := range rects {
-			if d := render.MapRect(r, render.DeviceScale{Num: num, Denom: 120}).Intersect(full[0]); !d.Empty() {
+			if d := render.MapRect(r, render.FractionalScale(num)).Intersect(full[0]); !d.Empty() {
 				owed = append(owed, d)
 			}
 		}
@@ -85,7 +85,7 @@ func movedFrames(t *testing.T, root Widget, w, h, num int, changes ...func()) []
 		stats = append(stats, movedFrameStat{moves: moves, painted: coveredArea(owed, dw, dh)})
 
 		clear(want)
-		paint(render.NewScaled(want, stride, dw, dh, render.DeviceScale{Num: num, Denom: 120}), full)
+		paint(render.NewScaled(want, stride, dw, dh, render.FractionalScale(num)), full)
 		if !bytes.Equal(buf, want) {
 			for i := range buf {
 				if buf[i] != want[i] {

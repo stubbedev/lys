@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -42,7 +41,7 @@ func (a *Application) scaleOf(h Host) render.DeviceScale {
 }
 
 func deviceScale(frac120 uint32) render.DeviceScale {
-	return render.DeviceScale{Num: int(frac120), Denom: scale.Denom}
+	return render.FractionalScale(int(frac120))
 }
 
 func (a *Application) onScaleChanged(h Host, fn func(render.DeviceScale)) (cancel func()) {

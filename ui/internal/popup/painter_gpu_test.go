@@ -10,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/internal/buffer"
-	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
 
@@ -34,7 +33,7 @@ func (g *gpuFrames) Frame(b *buffer.Buffer, num int, _ []gpu.Carry, paint func(c
 		g.failed = true
 		return buffer.FrameLost, nil
 	}
-	rec := render.NewRecorder(b.Width, b.Height, render.DeviceScale{Num: num, Denom: scale.Denom})
+	rec := render.NewRecorder(b.Width, b.Height, render.FractionalScale(num))
 	paint(rec)
 	return buffer.FrameDrawn, g.dev.Render(rec.Recording(), b.Target)
 }
@@ -70,12 +69,12 @@ func TestPopupFramesDrawOnTheGPU(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(tg.Close)
-		pc := &Painter{gpu: &gpuFrames{dev: dev}, frac120: scale.Denom, visual: v.morph}
+		pc := &Painter{gpu: &gpuFrames{dev: dev}, frac120: render.FractionalDenom, visual: v.morph}
 		if outcome, err := pc.paint(&buffer.Buffer{Width: w, Height: h, Target: tg}, nil, []render.Rect{{W: w, H: h}}); outcome != buffer.FrameDrawn || err != nil {
 			t.Fatalf("reveal %v: GPU frame outcome %v, %v", reveal, outcome, err)
 		}
 		cpu := &buffer.Buffer{Width: w, Height: h, Stride: render.Stride(w), Data: make([]byte, render.Stride(w)*h)}
-		if outcome, err := (&Painter{frac120: scale.Denom, visual: v.morph}).paint(cpu, nil, []render.Rect{{W: w, H: h}}); outcome != buffer.FrameDrawn || err != nil {
+		if outcome, err := (&Painter{frac120: render.FractionalDenom, visual: v.morph}).paint(cpu, nil, []render.Rect{{W: w, H: h}}); outcome != buffer.FrameDrawn || err != nil {
 			t.Fatalf("reveal %v: CPU frame outcome %v, %v", reveal, outcome, err)
 		}
 		got, err := tg.ReadPixels()
@@ -103,7 +102,7 @@ func TestPopupGPUFrameFailureFallsBackToCPU(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(tg.Close)
-	pc := &Painter{gpu: &gpuFrames{dev: dev, lost: true}, frac120: scale.Denom, visual: v.morph}
+	pc := &Painter{gpu: &gpuFrames{dev: dev, lost: true}, frac120: render.FractionalDenom, visual: v.morph}
 	pc.pool = buffer.New(pc.create, 2)
 	b := &buffer.Buffer{Width: 64, Height: 24, Target: tg}
 	if outcome, err := pc.paint(b, nil, []render.Rect{{W: b.Width, H: b.Height}}); outcome != buffer.FrameLost || err != nil {
@@ -120,7 +119,7 @@ func TestPopupGPUFrameFailureFallsBackToCPU(t *testing.T) {
 func TestPopupFrameTheGPURefusedStaysOwedOnTheGPU(t *testing.T) {
 	v, _ := newTweenView(t, 1, GravityBottom)
 	frames := &gpuFrames{refused: true}
-	pc := &Painter{gpu: frames, frac120: scale.Denom, visual: v.morph}
+	pc := &Painter{gpu: frames, frac120: render.FractionalDenom, visual: v.morph}
 	bounds := render.Rect{W: 64, H: 24}
 	pc.damage.Full(bounds)
 	pool := buffer.New(func() (*buffer.Buffer, error) {
@@ -130,7 +129,7 @@ func TestPopupFrameTheGPURefusedStaysOwedOnTheGPU(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, regions := pc.damage.Plan(b, scale.Denom, render.Rect{})
+	_, _, regions := pc.damage.Plan(b, render.FractionalDenom, render.Rect{})
 	outcome, err := pc.paint(b, nil, regions)
 	if outcome != buffer.FrameRefused || err != nil {
 		t.Fatalf("refused frame reported %v, %v", outcome, err)

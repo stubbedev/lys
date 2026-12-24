@@ -33,7 +33,7 @@ func TestAWindowsIconsDecodeAtItsScaleBeforeItsFirstFrame(t *testing.T) {
 			t.Errorf("Scale = %d/%d, want %d/120", scale.Num, scale.Denom, frac)
 		}
 		widget.WaitAssetLoads()
-		if !widget.ThemeIconPreloaded(path, 16, render.DeviceScale{Num: frac, Denom: 120}) {
+		if !widget.ThemeIconPreloaded(path, 16, render.FractionalScale(frac)) {
 			t.Errorf("at %d/120 the icon was not decoded before the frame", frac)
 		}
 		a.pump(time.Now())

@@ -18,16 +18,13 @@ import (
 	"image"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
 
 var errNoSurface = errors.New("scale: no wl_surface to scale")
-
-// Denom is the fixed denominator of the 120-based fractional-scale wire
-// units.
-const Denom = 120
 
 // surfaceWire is the wl_surface half of the scale state; an interface so
 // tests can record the requests.
@@ -245,13 +242,13 @@ func (a *Applier) Show(src image.Rectangle) error {
 // wp_fractional_scale_v1 specifies.
 func DeviceSize(v int, frac120 uint32) int {
 	if frac120 == 0 {
-		frac120 = Denom
+		frac120 = render.FractionalDenom
 	}
-	return (v*int(frac120) + Denom/2) / Denom
+	return (v*int(frac120) + render.FractionalDenom/2) / render.FractionalDenom
 }
 
 // IntegerScale rounds a 120-based scale up to the integer fallback:
 // 150 (1.25) needs a 2x integer buffer scale without the viewporter.
 func IntegerScale(frac120 uint32) int {
-	return max(1, (int(frac120)+Denom-1)/Denom)
+	return max(1, (int(frac120)+render.FractionalDenom-1)/render.FractionalDenom)
 }

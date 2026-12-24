@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/icons/stock"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -167,7 +168,7 @@ func assertEquivalent(t *testing.T, theme string, paths []string) int {
 	wg.Wait()
 	for i, cs := range cases {
 		if got[i] != want[i] {
-			t.Errorf("theme %q: %q at %d scale %d = %q, the reference walk gives %q", theme, cs.name, cs.size, cs.frac/fracDenom, got[i], want[i])
+			t.Errorf("theme %q: %q at %d scale %d = %q, the reference walk gives %q", theme, cs.name, cs.size, cs.frac/render.FractionalDenom, got[i], want[i])
 		}
 	}
 	return len(cases)

@@ -9,6 +9,7 @@ import (
 	"math"
 	"slices"
 
+	gtext "github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	sxo "github.com/stubbedev/lys/wm/internal/protocol/server/xdgoutput"
@@ -25,7 +26,7 @@ const (
 type Scale uint32
 
 const (
-	Unit     Scale = 120
+	Unit     Scale = gtext.FractionalDenom
 	MinScale Scale = Unit / 4
 	MaxScale Scale = Unit * 10
 )

@@ -44,7 +44,7 @@ func TestFirstFrameReadsWithinBudget(t *testing.T) {
 	runs, traced := treetest.Syscalls(t, env, 2, func(t *testing.T) func() {
 		widget.SetIconSearchPaths([]string{icons})
 		t.Cleanup(func() { widget.SetIconSearchPaths(nil) })
-		if err := widget.PreloadThemeIcon("fixture-0", 8, render.DeviceScale{Num: 120, Denom: 120}); err != nil {
+		if err := widget.PreloadThemeIcon("fixture-0", 8, render.FractionalScale(120)); err != nil {
 			t.Fatalf("the shell's icons, looked up as it starts: %v", err)
 		}
 		font := treetest.Font(t)

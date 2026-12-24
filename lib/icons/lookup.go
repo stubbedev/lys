@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/lib/icons/iconname"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // ErrNotFound reports that no theme in the chain, nor any unthemed
@@ -656,7 +657,7 @@ func (c *Cache) fallbackOf(name string) string {
 		tail = iconname.SymbolicSuffix
 	}
 	for n := base; n != ""; {
-		if _, err := c.resolve(n+tail, 16, 120); err == nil {
+		if _, err := c.resolve(n+tail, 16, render.FractionalDenom); err == nil {
 			return n + tail
 		}
 		i := strings.LastIndexByte(n, '-')

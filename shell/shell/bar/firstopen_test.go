@@ -53,7 +53,7 @@ func TestDropdownFirstOpenReadsWithinBudget(t *testing.T) {
 				widget.SetIconSearchPaths([]string{icons})
 				t.Cleanup(func() { widget.SetIconSearchPaths(nil) })
 				ctx := styledContext(t, config.Defaults())
-				if err := widget.PreloadThemeIcon("fixture-0", 8, render.DeviceScale{Num: 120, Denom: 120}); err != nil {
+				if err := widget.PreloadThemeIcon("fixture-0", 8, render.FractionalScale(120)); err != nil {
 					t.Fatalf("the bar's icons, looked up as it starts: %v", err)
 				}
 				clk, err := timeclock.NewWall(wallclock.LocaltimePath)

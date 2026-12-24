@@ -46,7 +46,7 @@ func TestTheTabulatedBlurEdgeIsTheTruncatedGaussianOne(t *testing.T) {
 // blurs at every scale.
 func TestABoxShadowsBoundsAreItsMasksSpan(t *testing.T) {
 	for _, num := range []int{120, 180, 240} {
-		c := Canvas{scale: DeviceScale{Num: num, Denom: 120}}
+		c := Canvas{scale: FractionalScale(num)}
 		for _, s := range []BoxShadow{
 			{Y: 8, Blur: 32, Color: RGBA(0, 0, 0, 90)},
 			{X: -3, Y: 2, Blur: 6, Spread: 4, Color: RGBA(0, 0, 0, 90)},
@@ -69,7 +69,7 @@ func TestABoxShadowsBoundsAreItsMasksSpan(t *testing.T) {
 func TestRecordingABoxShadowBuildsNoMask(t *testing.T) {
 	boxShadows.TakeCounts()
 	t.Cleanup(func() { boxShadows.TakeCounts() })
-	rec := NewRecorder(400, 300, DeviceScale{Num: 180, Denom: 120})
+	rec := NewRecorder(400, 300, FractionalScale(180))
 	rec.BoxShadow(Rect{X: 40, Y: 30, W: 300, H: 200}, UniformCorners(16), BoxShadow{Y: 8, Blur: 32, Color: RGBA(0, 0, 0, 90)})
 	l := rec.Recording()
 	defer l.End()

@@ -250,7 +250,7 @@ func TestRowPassesMatchThePerPixelPasses(t *testing.T) {
 }
 
 func TestCompositeCrossFadeRecordsOneOpThatPlaysAsTheRasterOne(t *testing.T) {
-	rec := NewRecorder(compositeW, compositeH, DeviceScale{Num: 120, Denom: 120})
+	rec := NewRecorder(compositeW, compositeH, FractionalScale(120))
 	whole := rec.Rect()
 	from, to := rec.Layer(nil, whole), rec.Layer(nil, whole)
 	from.Canvas().FillRect(Rect{W: 20, H: 10}, RGB(200, 10, 10))
@@ -512,7 +512,7 @@ func TestARecordingsClearInFollowsWhatItRecorded(t *testing.T) {
 		{"under the fill", func(*Canvas) {}, Rect{X: 18, Y: 18, W: 4, H: 4}, false},
 		{"after a clear to a color", func(cv *Canvas) { cv.ClearDevice(Rect{W: 12, H: 12}, RGB(9, 9, 9)) }, Rect{X: 2, Y: 2, W: 8, H: 8}, false},
 	}
-	rec := NewRecorder(compositeW, compositeH, DeviceScale{Num: 120, Denom: 120})
+	rec := NewRecorder(compositeW, compositeH, FractionalScale(120))
 	raster := New(make([]byte, Stride(compositeW)*compositeH), Stride(compositeW), compositeW, compositeH)
 	raster.ClearDevice(raster.Rect(), RGB(1, 2, 3))
 	for _, s := range steps {

@@ -253,12 +253,12 @@ func (a *Application) reportTransfer(err error) {
 // one-shot surfaces; 1x when unset (wire-free tests).
 func (in *surfaceInput) deviceScale() uint32 {
 	if in.frac == nil {
-		return scale.Denom
+		return render.FractionalDenom
 	}
 	if f := in.frac(); f != 0 {
 		return f
 	}
-	return scale.Denom
+	return render.FractionalDenom
 }
 
 // dropPoint maps surface coordinates into router (root) coordinates,

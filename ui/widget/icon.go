@@ -164,15 +164,13 @@ func (p *iconPlay) stop() {
 
 func (r *iconRetint) draw(cv *render.Canvas, base *render.Icon, frac uint32, x, y int) {
 	sc := cv.DeviceScale()
-	if int(frac)*sc.Denom == sc.Num*iconScaleDenom {
+	if int(frac)*sc.Denom == sc.Num*render.FractionalDenom {
 		cv.DrawImageDevice(r.drawn, floorDiv(x*sc.Num, sc.Denom), floorDiv(y*sc.Num, sc.Denom))
 		return
 	}
 	w, h := base.LogicalSize()
 	cv.DrawImageRect(r.drawn, render.Rect{X: x, Y: y, W: w, H: h})
 }
-
-const iconScaleDenom = 120
 
 func floorDiv(a, b int) int {
 	q := a / b
@@ -219,7 +217,7 @@ func ThemeIconExists(name string) bool {
 	}
 	// The spec's nearest pass accepts any size, so one lookup at the
 	// common 16px request at 1x (frac 120) answers for every size.
-	_, err := icons.Lookup(name, 16, 120)
+	_, err := icons.Lookup(name, 16, render.FractionalDenom)
 	return err == nil
 }
 
@@ -487,7 +485,7 @@ func (i *Icon) paintState(cv *render.Canvas, x, y int, v *style.Values) {
 		if err != nil {
 			panic(err)
 		}
-		frame.AtScale(render.DeviceScale{Num: int(i.resolvedFrac), Denom: iconScaleDenom}).DrawXformed(cv, x, y, v.IconXform.M)
+		frame.AtScale(render.FractionalScale(int(i.resolvedFrac))).DrawXformed(cv, x, y, v.IconXform.M)
 		return
 	}
 	i.retint.draw(cv, i.base, i.resolvedFrac, x, y)
@@ -706,7 +704,7 @@ func fracOf(scale render.DeviceScale) uint32 {
 	if scale.Num <= 0 || scale.Denom <= 0 {
 		return 0
 	}
-	return intconv.Clamp[uint32]((scale.Num*120 + scale.Denom/2) / scale.Denom)
+	return intconv.Clamp[uint32]((scale.Num*render.FractionalDenom + scale.Denom/2) / scale.Denom)
 }
 
 // PreloadThemeIcon decodes the icon NewThemeIconFallback(name, size)

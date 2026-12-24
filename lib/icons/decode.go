@@ -63,14 +63,14 @@ func DecodeImage(data []byte, fileName string, w, h int, weight render.StrokeWei
 // anywhere. A symbolic icon's strokes are drawn at weight.
 func DecodeIcon(data []byte, fileName string, size int, frac120 uint32, weight render.StrokeWeight) (*render.Icon, error) {
 	if frac120 == 0 {
-		frac120 = fracDenom
+		frac120 = render.FractionalDenom
 	}
 	dev := DeviceBox(size, frac120)
 	ic, err := DecodeImage(data, fileName, dev, dev, weight)
 	if err != nil {
 		return nil, err
 	}
-	return ic.AtScale(render.DeviceScale{Num: int(frac120), Denom: fracDenom}), nil
+	return ic.AtScale(render.FractionalScale(int(frac120))), nil
 }
 
 // hasJPEGMagic reports whether data starts with the JPEG SOI marker.

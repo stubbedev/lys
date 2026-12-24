@@ -6,16 +6,13 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/render"
 )
-
-// scaleDenominator is the granularity of fractional output scales
-// (wp-fractional-scale-v1 counts in 120ths).
-const scaleDenominator = 120
 
 // outputScale is the output's scale: its upright pixel width over its
 // logical width, snapped to 120ths, the steps fractional scales come in.
 func outputScale(upright, logical image.Point) float64 {
-	return math.Round(float64(upright.X)/float64(logical.X)*scaleDenominator) / scaleDenominator
+	return math.Round(float64(upright.X)/float64(logical.X)*render.FractionalDenom) / render.FractionalDenom
 }
 
 // uprightSize is a buffer's size once the output's transform turns it.
