@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/backlight"
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/udevmonitor"
 	"github.com/stubbedev/lys/lib/udevmonitor/udevmonitortest"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -48,12 +49,12 @@ func ddcNames(t *testing.T, sys *System) []string {
 }
 
 func TestOnlyADRMChangeWithHotplugIsAHotplug(t *testing.T) {
-	if !isDRMHotplug(udevmonitor.Event{Action: udevmonitor.Change, Subsystem: "drm", Props: map[string]string{"HOTPLUG": "1"}}) {
+	if !isDRMHotplug(udevmonitor.Event{Action: udevmonitor.Change, Subsystem: kernfs.DRM, Props: map[string]string{"HOTPLUG": "1"}}) {
 		t.Error("a DRM change with HOTPLUG=1 is no hotplug")
 	}
 	for name, ev := range map[string]udevmonitor.Event{
-		"mode set":         {Action: udevmonitor.Change, Subsystem: "drm", Props: map[string]string{}},
-		"connector add":    {Action: udevmonitor.Add, Subsystem: "drm", Props: map[string]string{"HOTPLUG": "1"}},
+		"mode set":         {Action: udevmonitor.Change, Subsystem: kernfs.DRM, Props: map[string]string{}},
+		"connector add":    {Action: udevmonitor.Add, Subsystem: kernfs.DRM, Props: map[string]string{"HOTPLUG": "1"}},
 		"backlight change": {Action: udevmonitor.Change, Subsystem: "backlight", Props: map[string]string{"HOTPLUG": "1"}},
 	} {
 		if isDRMHotplug(ev) {

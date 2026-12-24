@@ -23,9 +23,9 @@ import (
 type Subsystem string
 
 const (
-	DRM         Subsystem = "drm"
+	DRM         Subsystem = kernfs.DRM
 	Input       Subsystem = "input"
-	PowerSupply Subsystem = "power_supply"
+	PowerSupply Subsystem = kernfs.PowerSupply
 )
 
 type UdevDevice struct {

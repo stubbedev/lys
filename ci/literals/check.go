@@ -96,8 +96,8 @@ func (f finding) advice(dir string) string {
 	}
 }
 
-// check is what disagrees between the findings and the lists.
-func check(findings map[string]finding, allowed allowlist, old backlog) []string {
+// check is what disagrees between the findings and the allowlist.
+func check(findings map[string]finding, allowed allowlist) []string {
 	var problems []string
 	for _, value := range slices.Sorted(maps.Keys(allowed)) {
 		for _, dir := range allowed[value].Packages {
@@ -106,24 +106,16 @@ func check(findings map[string]finding, allowed allowlist, old backlog) []string
 			}
 		}
 	}
-	owed := allowed.owed(findings)
-	for _, value := range slices.Sorted(maps.Keys(owed)) {
-		f := owed[value]
+	for _, value := range slices.Sorted(maps.Keys(findings)) {
+		f := findings[value]
 		for _, dir := range slices.Sorted(maps.Keys(f.at)) {
-			if len(f.at[dir]) <= old[value][dir] {
+			if slices.Contains(allowed[value].Packages, dir) {
 				continue
 			}
 			for _, at := range slices.SortedFunc(slices.Values(f.at[dir]), func(a, b position) int {
 				return cmp.Or(cmp.Compare(a.file, b.file), cmp.Compare(a.line, b.line))
 			}) {
 				problems = append(problems, fmt.Sprintf("%s: %s", at, f.advice(dir)))
-			}
-		}
-	}
-	for _, value := range slices.Sorted(maps.Keys(old)) {
-		for _, dir := range slices.Sorted(maps.Keys(old[value])) {
-			if listed, left := old[value][dir], len(owed[value].at[dir]); left < listed {
-				problems = append(problems, fmt.Sprintf("%s: %q in %s is down from %d to %d: %s", backlogFile, value, dir, listed, left, shrinkCommand))
 			}
 		}
 	}

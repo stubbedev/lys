@@ -4,16 +4,17 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/drm"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/udevmonitor"
 )
 
 // subsystems are the devices whose events the display follows.
-var subsystems = []string{"drm"}
+var subsystems = []string{kernfs.DRM}
 
 // card is the card node's name under /dev/dri, such as "card0", when ev is
 // about a DRM card.
 func card(ev udevmonitor.Event) (string, bool) {
-	if ev.Subsystem != "drm" {
+	if ev.Subsystem != kernfs.DRM {
 		return "", false
 	}
 	name, ok := strings.CutPrefix(ev.Props["DEVNAME"], drm.NodeDir+"/")

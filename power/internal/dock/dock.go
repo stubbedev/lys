@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/power/internal/sysfs"
 )
@@ -24,7 +25,7 @@ var notExternal = []string{"eDP-", "LVDS-", "DSI-", "Writeback-", "Virtual-"}
 // docked while an external connector is connected, unknown without any
 // connector to tell by.
 func Read(sysDir string) (charge.Dock, error) {
-	dir := filepath.Join(sysDir, "class", "drm")
+	dir := filepath.Join(sysDir, "class", kernfs.DRM)
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return charge.DockUnknown, nil

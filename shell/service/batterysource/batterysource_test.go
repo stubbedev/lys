@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/lib/upower/upowertest"
@@ -176,7 +177,7 @@ func TestTheSourceOpensNoPowerSupplyClass(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(string(raw), "power_supply") {
+		if strings.Contains(string(raw), kernfs.PowerSupply) {
 			t.Errorf("%s names the power_supply class: the bar reads UPower, which is its one poller", entry)
 		}
 	}

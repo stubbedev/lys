@@ -7,13 +7,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/power/internal/history"
 )
 
 func (f *fixture) display(t *testing.T, connector, status string) {
 	t.Helper()
-	dir := filepath.Join(f.root, "sys", "class", "drm", connector)
+	dir := filepath.Join(f.root, "sys", "class", kernfs.DRM, connector)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

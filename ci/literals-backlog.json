@@ -1,6 +1,0 @@
-{
-  "disabled": {"lib/wmipc": 1},
-  "power_supply": {"power/internal/daemon": 1},
-  "release": {"lib/wmipc": 1, "wm/internal/session": 1},
-  "scratchpads": {"settings/internal/settings": 1}
-}

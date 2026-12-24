@@ -19,6 +19,16 @@ const (
 	CharDevices = Sys + "/dev/char"
 )
 
+// The subsystems of devices that lys follows, as udev's events and the
+// directories below Classes name them.
+const (
+	DRM         = "drm"
+	PowerSupply = "power_supply"
+)
+
+// Classes is where sysfs lists the devices of each subsystem.
+const Classes = Sys + "/class"
+
 // What procfs shows a process, and a thread, of itself.
 const (
 	SelfExecutable  = Proc + "/self/exe"

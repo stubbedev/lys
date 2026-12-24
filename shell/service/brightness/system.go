@@ -31,7 +31,7 @@ const (
 )
 
 // subsystems are the devices whose events re-scan DDC.
-var subsystems = []string{"drm"}
+var subsystems = []string{kernfs.DRM}
 
 type hardware struct {
 	devDir        string
@@ -65,7 +65,7 @@ func udevListener(root string) func(subsystems []string) (*udevmonitor.Listener,
 }
 
 func isDRMHotplug(ev udevmonitor.Event) bool {
-	return ev.Subsystem == "drm" && ev.Action == udevmonitor.Change && ev.Props["HOTPLUG"] == "1"
+	return ev.Subsystem == kernfs.DRM && ev.Action == udevmonitor.Change && ev.Props["HOTPLUG"] == "1"
 }
 
 // System is the real source: the kernel's backlights, plus, when

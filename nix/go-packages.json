@@ -263,16 +263,12 @@
   "ci/literals": {
     "imports": [
       "ci/internal/gograph",
-      "lib/atomicfile",
       "lib/srcroot"
     ],
     "external": [
-      "bytes",
       "cmp",
-      "encoding/json/jsontext",
       "encoding/json/v2",
       "errors",
-      "flag",
       "fmt",
       "go/ast",
       "go/parser",
@@ -14418,6 +14414,7 @@
     "imports": [
       "lib/busauth",
       "lib/dbusx",
+      "lib/kernfs",
       "lib/logind",
       "lib/polkit",
       "lib/third_party/godbus",
@@ -14516,6 +14513,7 @@
   },
   "power/internal/dock": {
     "imports": [
+      "lib/kernfs",
       "power/charge",
       "power/internal/sysfs"
     ],
@@ -14885,6 +14883,7 @@
   "power/internal/supply": {
     "imports": [
       "lib/intconv",
+      "lib/kernfs",
       "lib/upower",
       "power/charge",
       "power/internal/sysfs"
@@ -17402,6 +17401,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/kernfs",
       "lib/testhome",
       "lib/upower/upowertest"
     ],
@@ -21518,6 +21518,7 @@
       "lib/fourcc",
       "lib/inotify",
       "lib/intconv",
+      "lib/kernfs",
       "lib/third_party/gomath",
       "lib/udevmonitor"
     ],

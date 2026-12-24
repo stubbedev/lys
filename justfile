@@ -646,11 +646,6 @@ source-check:
 go-packages:
     go run ./ci/gopackages nix/go-packages.json
 
-# Take the literals that the tree no longer spells out off the list of those
-# ci/literals still puts up with, ci/literals-backlog.json.
-literals-shrink:
-    go run ./ci/literals -shrink
-
 # Write the issue forms' area dropdown and the labeler's map from the
 # issue-areas of ci/components.json.
 issue-forms:

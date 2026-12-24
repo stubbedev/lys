@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/glibclocale"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -89,12 +90,12 @@ func (h host) entries(dir string) []fs.DirEntry {
 
 func (h host) outputs() []choice {
 	var out []choice
-	for _, e := range h.entries(h.path("sys", "class", "drm")) {
+	for _, e := range h.entries(h.path("sys", "class", kernfs.DRM)) {
 		card, connector, ok := strings.Cut(e.Name(), "-")
 		if !ok || !strings.HasPrefix(card, "card") {
 			continue
 		}
-		if h.readTrimmed(h.path("sys", "class", "drm", e.Name(), "status")) == "connected" {
+		if h.readTrimmed(h.path("sys", "class", kernfs.DRM, e.Name(), "status")) == "connected" {
 			out = append(out, choice{value: connector, label: connector})
 		}
 	}
@@ -109,7 +110,7 @@ func (h host) drmDevices() []choice {
 			continue
 		}
 		label := name
-		if driver, err := h.files.Readlink(h.path("sys", "class", "drm", name, "device", "driver")); err == nil {
+		if driver, err := h.files.Readlink(h.path("sys", "class", kernfs.DRM, name, "device", "driver")); err == nil {
 			label = name + " (" + filepath.Base(driver) + ")"
 		}
 		out = append(out, choice{value: name, label: label})

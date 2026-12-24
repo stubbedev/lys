@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/busauth"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/polkit"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/udevmonitor"
@@ -220,8 +221,8 @@ func (c *charges) SetDeparture(ctx context.Context, caller charge.Caller, at tim
 // connected or disconnected moves the dock state, and a power supply's
 // event is an AC edge or a battery's status.
 const (
-	displaySubsystem = "drm"
-	supplySubsystem  = "power_supply"
+	displaySubsystem = kernfs.DRM
+	supplySubsystem  = kernfs.PowerSupply
 )
 
 // watchUdev wakes on udev's events from subsystem; the kernel drops

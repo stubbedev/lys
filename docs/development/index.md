@@ -34,7 +34,6 @@ Inside a shell, `just <component>::<recipe>` runs the same recipe:
 | `just affected [base]` | The components and CI jobs a change since `base` (default `origin/main`) touches. |
 | `just repository-check` | At the same time: a tidy `go.mod`, the CI helpers' tests and lint, `nix/go-packages.json` matching the tree, every literal that names a fact declared once (`ci/literals`), the issue forms and labelers matching the `issue-areas` of `ci/components.json`, the reference of lysctl in `docs/ctl/reference` matching what its nouns declare, every flake output evaluating in nix-eval-jobs workers that share one 8 GiB budget, the `vms` lists of `ci/components.json` naming every VM check of the flake once, the caches job's layers matching the ones the packages take, and each package hashing only its own sources (touching `docs/` changes no package, touching a Go package changes exactly its importers and what is built on them); prints each part's result and the wall clock. |
 | `just go-packages` | Rewrite `nix/go-packages.json` after a change to the imports, the embedded files or the set of Go packages. |
-| `just literals-shrink` | Take what the tree no longer spells out off `ci/literals-backlog.json`, the list of literals written out again where a constant should be imported. It adds nothing. |
 | `just issue-forms` | Rewrite the issue forms' area dropdown (`.github/ISSUE_TEMPLATE/`) and the issue labeler's map from each area to its label (`.github/workflows/issue-labeler.yml`) after a change to the `issue-areas` of `ci/components.json` or to the forms' templates in `ci/issueforms/templates/`. |
 | `just issue-labels` | Print the `gh label create` commands that give each issue area's label its colour and description on GitHub. |
 | `just update` | Update every Go dependency, then the vendor hash. |
@@ -250,10 +249,8 @@ constant to import, or of a value that several packages spell and none exports.
 Of any other value it only refuses that two packages declare it as a constant.
 A test of the package that exports a constant may spell it, to pin it. Values
 that are alike by chance have an entry with their packages and a `reason` in
-`ci/literals-allowlist.json`. `ci/literals-backlog.json` counts, for each value
-and package, the spellings from before the check; it may only shrink, so the
-change that removes one, or gives it an entry, runs `just literals-shrink`, and
-it goes once it is empty.
+`ci/literals-allowlist.json`, and the change that removes the last spelling of a
+package deletes the package from its entry.
 
 The same job holds `docs/ctl/reference`, `docs/mcp/tools.md` and the names of the
 MCP tools that lys-settings shows to what the nouns of lysctl declare:

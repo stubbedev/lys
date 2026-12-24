@@ -9,11 +9,12 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/power/internal/sysfs"
 )
 
 // ClassDir is where the kernel lists its power supplies.
-const ClassDir = "/sys/class/power_supply"
+const ClassDir = kernfs.Classes + "/" + kernfs.PowerSupply
 
 // preferred is the battery to manage on a machine that has several.
 const preferred = "BAT0"

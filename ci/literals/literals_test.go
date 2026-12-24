@@ -1,7 +1,6 @@
 package main
 
 import (
-	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -24,10 +23,10 @@ func findingsIn(t *testing.T, files map[string]string) map[string]finding {
 	return judgeAll(found)
 }
 
-// problemsIn is what the check says of a tree of these files with no lists.
+// problemsIn is what the check says of a tree of these files with no allowlist.
 func problemsIn(t *testing.T, files map[string]string) string {
 	t.Helper()
-	return strings.Join(check(findingsIn(t, files), nil, nil), "\n")
+	return strings.Join(check(findingsIn(t, files), nil), "\n")
 }
 
 func TestASecondSpellingIsFound(t *testing.T) {
@@ -206,42 +205,6 @@ func TestWhatNamesAFactByItsForm(t *testing.T) {
 	}
 }
 
-func twoUses() map[string]string {
-	return map[string]string{
-		"a/a.go": "package a\n\nconst Dir = \"/somewhere/else\"\n",
-		"b/b.go": "package b\n\nvar one, two = \"/somewhere/else\", \"/somewhere/else\"\n",
-	}
-}
-
-func TestTheBacklogOnlyShrinks(t *testing.T) {
-	findings := findingsIn(t, twoUses())
-	for _, tc := range []struct {
-		name   string
-		old    backlog
-		want   int
-		shrunk string
-	}{
-		{"holds what is there", backlog{"/somewhere/else": {"b": 2}}, 0, "{\n  \"/somewhere/else\": {\"b\": 2}\n}\n"},
-		{"misses a use", backlog{"/somewhere/else": {"b": 1}}, 2, "{\n  \"/somewhere/else\": {\"b\": 1}\n}\n"},
-		{"is empty", backlog{}, 2, "{\n}\n"},
-		{"holds more than is there", backlog{"/somewhere/else": {"b": 3}}, 1, "{\n  \"/somewhere/else\": {\"b\": 2}\n}\n"},
-		{"holds what is gone", backlog{"/somewhere/else": {"b": 2, "c": 1}, "/gone": {"b": 1}}, 2, "{\n  \"/somewhere/else\": {\"b\": 2}\n}\n"},
-	} {
-		if got := check(findings, nil, tc.old); len(got) != tc.want {
-			t.Errorf("a backlog that %s: %d problems, want %d: %q", tc.name, len(got), tc.want, got)
-		}
-		text, err := tc.old.shrunk(findings).text()
-		if err != nil || string(text) != tc.shrunk {
-			t.Errorf("a backlog that %s shrinks to %s (%v), want %s", tc.name, text, err, tc.shrunk)
-			continue
-		}
-		again, err := parse[backlog](backlogFile, text)
-		if err != nil || !maps.EqualFunc(again, tc.old.shrunk(findings), maps.Equal) {
-			t.Errorf("a backlog that %s reads back as %v (%v)", tc.name, again, err)
-		}
-	}
-}
-
 func TestTheAllowListKeepsFactsApart(t *testing.T) {
 	findings := findingsIn(t, map[string]string{
 		"a/a.go": "package a\n\nconst none = \"none\"\n",
@@ -249,31 +212,12 @@ func TestTheAllowListKeepsFactsApart(t *testing.T) {
 		"c/c.go": "package c\n\nconst none = \"none\"\n",
 	})
 	allowed := allowlist{"none": {Packages: []string{"a", "b"}, Reason: "a border and a proxy"}}
-	if got := check(findings, allowed, nil); len(got) != 1 || !strings.HasPrefix(got[0], "c/c.go:3: ") {
+	if got := check(findings, allowed); len(got) != 1 || !strings.HasPrefix(got[0], "c/c.go:3: ") {
 		t.Errorf("a third package that no entry names: %q", got)
 	}
 	allowed["none"] = apart{Packages: []string{"a", "b", "c", "d"}, Reason: "a border and a proxy"}
-	if got := check(findings, allowed, nil); !slices.Equal(got, []string{allowlistFile + `: "none" needs no entry for d: delete it`}) {
+	if got := check(findings, allowed); !slices.Equal(got, []string{allowlistFile + `: "none" needs no entry for d: delete it`}) {
 		t.Errorf("an entry for a package without the value: %q", got)
-	}
-}
-
-func TestAValueKeptApartIsNoDebt(t *testing.T) {
-	findings := findingsIn(t, map[string]string{
-		"a/a.go": "package a\n\nconst none = \"none\"\n",
-		"b/b.go": "package b\n\nconst none = \"none\"\n",
-	})
-	allowed := allowlist{"none": {Packages: []string{"a"}, Reason: "a border and a proxy"}}
-	old := backlog{"none": {"a": 1, "b": 1}}
-	if got := check(findings, allowed, old); len(got) != 1 || !strings.Contains(got[0], `"none" in a is down from 1 to 0`) {
-		t.Errorf("a backlog with a value that is kept apart: %q", got)
-	}
-	shrunk := old.shrunk(allowed.owed(findings))
-	if want := (backlog{"none": {"b": 1}}); !maps.EqualFunc(shrunk, want, maps.Equal) {
-		t.Errorf("the backlog shrinks to %v, want %v", shrunk, want)
-	}
-	if got := check(findings, allowed, shrunk); len(got) != 0 {
-		t.Errorf("the shrunk backlog: %q", got)
 	}
 }
 
@@ -285,7 +229,7 @@ func TestAListThatSaysTooLittleIsRefused(t *testing.T) {
 		{"a value twice", `{"none": {"packages": ["a"], "reason": "why"}, "none": {"packages": ["b"], "reason": "why"}}`, "none"},
 		{"no JSON", `{`, allowlistFile},
 	} {
-		list, err := parse[allowlist](allowlistFile, []byte(tc.text))
+		list, err := parse([]byte(tc.text))
 		if err == nil {
 			err = list.check()
 		}
@@ -293,7 +237,7 @@ func TestAListThatSaysTooLittleIsRefused(t *testing.T) {
 			t.Errorf("%s: got %v, want an error with %q", tc.name, err, tc.want)
 		}
 	}
-	list, err := parse[allowlist](allowlistFile, []byte(`{"none": {"packages": ["a", "b"], "reason": "two facts"}}`))
+	list, err := parse([]byte(`{"none": {"packages": ["a", "b"], "reason": "two facts"}}`))
 	if err != nil || list.check() != nil {
 		t.Errorf("a list with a reason: %v, %v", err, list.check())
 	}
