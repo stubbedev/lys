@@ -1,6 +1,9 @@
 package htmlview
 
 import (
+	"bytes"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -55,5 +58,32 @@ func TestARedrawVersionsOnlyTheRowsItDrew(t *testing.T) {
 	band := d.selectionBand()
 	if tile.shown.Version == version || tile.shown.DirtySince != tile.shown.Version-1 || !band.In(tile.shown.Dirty) || tile.shown.Dirty.Dy() >= tileRows {
 		t.Errorf("a selection redrawn in rows %v left the tile at version %d since %d dirty %v", band, tile.shown.Version, tile.shown.DirtySince, tile.shown.Dirty)
+	}
+}
+
+func TestTheLastTileOfATallDocumentLiesOnItsPaperAndRedrawsTheSame(t *testing.T) {
+	d := prepare(t, `<body style="margin:0;color:#222">`+strings.Repeat(paragraph, 40), nil, Viewport{Width: 200, DPR: 1})
+	last := (int(d.Height()) - 1) / tileRows
+	if last == 0 || int(d.Height())%tileRows == 0 {
+		t.Fatalf("the document is %v tall, want it to end inside a tile after the first", d.Height())
+	}
+	tile, err := d.tile(last)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 3; i < len(tile.pix.Pix); i += 4 {
+		if tile.pix.Pix[i] != 0xff {
+			t.Fatalf("pixel %d of the last tile has alpha %d, want every one opaque", i/4, tile.pix.Pix[i])
+		}
+	}
+	if got, want := tile.shown.RGBAAt(199, tileRows-1), webPaper.rgba(); got != want {
+		t.Errorf("below the text the last tile is %v, want the paper %v", got, want)
+	}
+	drawn := slices.Clone(tile.pix.Pix)
+	if err := d.draw(last, tile, tile.pix.Rect); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(tile.pix.Pix, drawn) {
+		t.Error("the last tile drawn again differs from the first drawing")
 	}
 }

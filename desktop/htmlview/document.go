@@ -405,7 +405,7 @@ func (d *Document) draw(k int, t *tile, region image.Rectangle) error {
 		}
 	}
 	full := d.shift
-	if err := raster.Draw(full, &d.list, opts); err != nil {
+	if err := raster.DrawRegion(full, full.Rect, &d.list, opts); err != nil {
 		return wrap(k, err)
 	}
 	fill(img, region, d.paper.nrgba())
