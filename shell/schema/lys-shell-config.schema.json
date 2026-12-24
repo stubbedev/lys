@@ -12193,7 +12193,7 @@
         "icon-mappings": {
           "$ref": "#/$defs/Map_of_string",
           "default": {},
-          "description": "Icon mappings. Glob patterns to icon names.\n\nKeys are patterns matching the window class (default) or title (when\nprefixed with `title:`). Values are icon names from the installed icon\nset. User mappings are checked before built-in mappings.\n\n## Example\n\n```yaml\nmodules:\n  window-title:\n    icon-mappings:\n      \"*firefox*\": ld-globe-symbolic\n      \"org.mozilla.*\": ld-globe-symbolic\n      \"title:*YouTube*\": si-youtube-symbolic\n```"
+          "description": "Icon mappings. Glob patterns to icon names.\n\nValues are icon names from the installed icon set. Keys are patterns:\n- No prefix: matches the window class (e.g. `\"*firefox*\"`)\n- `app:` prefix: explicit window class match (e.g. `\"app:org.mozilla.*\"`)\n- `title:` prefix: matches the window title (e.g. `\"title:*YouTube*\"`)\n\nMappings of the title are checked first, then those of the class, then\nthe built-in ones.\n\n## Example\n\n```yaml\nmodules:\n  window-title:\n    icon-mappings:\n      \"*firefox*\": ld-globe-symbolic\n      \"org.mozilla.*\": ld-globe-symbolic\n      \"title:*YouTube*\": si-youtube-symbolic\n```"
         },
         "icon-name": {
           "$ref": "#/$defs/string",

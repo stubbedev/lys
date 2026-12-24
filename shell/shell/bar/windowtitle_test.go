@@ -99,14 +99,15 @@ func TestWindowTitleModuleFollowsTheFocusedWindow(t *testing.T) {
 }
 
 // The icon order: the user's title: patterns against the title,
-// the user's class patterns (pattern order) and then the built-ins
+// the user's class patterns, with app: or without (pattern order), and then the built-ins
 // against the class, then icon-name.
 func TestWindowTitleIcon(t *testing.T) {
 	cfg := config.DefaultsWindowTitle()
 	cfg.IconMappings = map[string]string{
-		"title:*YouTube*": "yt",
-		"*fire*":          "user-fire",
-		"*firefox*":       "user-firefox",
+		"title:*YouTube*":  "yt",
+		"app:org.sketch.*": "user-sketch",
+		"*fire*":           "user-fire",
+		"*firefox*":        "user-firefox",
 	}
 	for _, tc := range []struct{ title, app, want string }{
 		{"Cats - YouTube", "firefox", "yt"},
@@ -114,8 +115,12 @@ func TestWindowTitleIcon(t *testing.T) {
 		{"term", "foot", symbolic.Terminal},
 		{"x", "unknown-app", cfg.IconName},
 		{"YouTube", "", "yt"},
+		{"Untitled", "org.sketch.Pad", "user-sketch"},
+		{"org.sketch.Pad", "unknown-app", cfg.IconName},
+		{"x", "app:org.sketch.Pad", cfg.IconName},
 	} {
-		if got := windowTitleIcon(cfg, tc.title, tc.app); got != tc.want {
+		window := focusedWindow{title: tc.title, appID: tc.app}
+		if got := windowTitleIcons(cfg).Resolve(window.app()); got != tc.want {
 			t.Errorf("%q/%q = %q, want %q", tc.title, tc.app, got, tc.want)
 		}
 	}

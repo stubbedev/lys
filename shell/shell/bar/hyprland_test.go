@@ -160,7 +160,7 @@ func TestHyprClassesAndStates(t *testing.T) {
 
 func TestHyprIconsFollowTheSharedRule(t *testing.T) {
 	user := map[string]string{"title:*YouTube*": "yt", "app:steam": "steam", "foot": "term"}
-	icons := appicons.NewResolver(user, "fb")
+	icons := appicons.NewResolver(user, appicons.Default, "fb")
 	for _, tc := range []struct {
 		class, title, want string
 	}{
@@ -192,12 +192,12 @@ func TestHyprWorkspaceIconsDedupeByClass(t *testing.T) {
 	}
 	clients[3].Workspace.ID = 2
 	cfg := config.DefaultsWorkspaces().View(compositor.Hyprland)
-	icons := hyprWindows{clients: clients, urgent: map[string]bool{"b": true}}.workspaceIcons(1, cfg, appicons.NewResolver(nil, "fb"))
+	icons := hyprWindows{clients: clients, urgent: map[string]bool{"b": true}}.workspaceIcons(1, cfg, appicons.NewResolver(nil, appicons.Default, "fb"))
 	if len(icons) != 2 || len(icons[0].WindowIDs) != 2 || !icons[0].Urgent || icons[1].Urgent {
 		t.Fatalf("deduped = %+v", icons)
 	}
 	cfg.AppIconsDedupe = false
-	if icons := (hyprWindows{clients: clients}).workspaceIcons(1, cfg, appicons.NewResolver(nil, "fb")); len(icons) != 3 {
+	if icons := (hyprWindows{clients: clients}).workspaceIcons(1, cfg, appicons.NewResolver(nil, appicons.Default, "fb")); len(icons) != 3 {
 		t.Fatalf("no dedupe = %+v", icons)
 	}
 }

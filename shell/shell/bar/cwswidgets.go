@@ -14,7 +14,7 @@ import (
 // and the wheel bind on each segment, and, with window previews on, a
 // rest on one previews the windows previewOf lists.
 func newCwsRow(m *cwsView, previewOf func(ws barview.Workspace) []previewWindow) {
-	m.icons = appicons.NewResolver(m.cfg.AppIconMap, m.cfg.AppIconsFallback)
+	m.icons = appicons.NewResolver(m.cfg.AppIconMap, appicons.Default, m.cfg.AppIconsFallback)
 	m.strip = barview.NewWorkspaceStrip(m.ctx.Config, m.cfg, barview.StripCompositor{Kind: m.kind, OtherMonitor: m.otherMonitor}, cwsBoldFace(m.ctx), barview.WorkspaceHandlers{
 		Select:  func(i int) { m.dispatchClick(m.cfg.Click.LeftClick, m.strip.Shown()[i].WS) },
 		Pointer: m.pointer,

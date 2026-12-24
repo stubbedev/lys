@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/glob"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
@@ -37,33 +36,20 @@ func windowTitleVars(title, appID string) map[string]any {
 	return map[string]any{"title": title, "app": appID}
 }
 
-// windowTitleIcon picks the icon: the user's title:
-// mappings against the title, then the user's other mappings and the
-// built-in ones against the app id, then icon-name.
-func windowTitleIcon(cfg config.WindowTitleConfig, title, appID string) string {
-	user := cfg.IconMappingsSorted()
-	for _, m := range user {
-		if pattern, ok := strings.CutPrefix(m.Pattern, appicons.TitlePrefix); ok && glob.Wildcard(pattern, title) {
-			return m.Icon
-		}
-	}
-	for _, m := range user {
-		if !strings.HasPrefix(m.Pattern, appicons.TitlePrefix) && glob.Wildcard(m.Pattern, appID) {
-			return m.Icon
-		}
-	}
-	for _, m := range config.WindowTitleBuiltinIcons {
-		if glob.Wildcard(m.Pattern, appID) {
-			return m.Icon
-		}
-	}
-	return cfg.IconName
+// windowTitleIcons picks the icon of a window: the user's mappings, then the
+// built-in ones, then icon-name.
+func windowTitleIcons(cfg config.WindowTitleConfig) *appicons.Resolver {
+	return appicons.NewResolver(cfg.IconMappings, config.WindowTitleBuiltinIcons, cfg.IconName)
 }
 
 // focusedWindow is the focused window's
 // title and app id, either possibly unset.
 type focusedWindow struct {
 	title, appID string
+}
+
+func (w focusedWindow) app() appicons.Window {
+	return appicons.Window{AppID: w.appID, HasAppID: true, Title: w.title, HasTitle: true}
 }
 
 // focusSource: read is the focused window now
@@ -224,6 +210,7 @@ type windowTitleModule struct {
 	ctx    ModuleContext
 	btn    *barButton
 	icon   *widget.Icon
+	icons  *appicons.Resolver
 	window focusedWindow
 	firstRead
 }
@@ -232,7 +219,7 @@ func newWindowTitle(ctx ModuleContext) (Module, error) {
 	if !focusAvailable(ctx) {
 		return nil, errors.New("window-title: unsupported compositor")
 	}
-	m := &windowTitleModule{ctx: ctx}
+	m := &windowTitleModule{ctx: ctx, icons: windowTitleIcons(ctx.Config.WindowTitle)}
 	m.icon = barview.Icon(ctx.Config.WindowTitle.Icon())
 	m.btn = newBarButton(ctx, m.icon, "")
 	mountOffLoop(ctx, func() {
@@ -274,7 +261,7 @@ func (m *windowTitleModule) render() {
 	text := windowTitleLabel(cfg.Format, m.window.title, m.window.appID)
 	m.btn.SetLabel(text)
 	if m.icon != nil {
-		m.icon.SetThemeName(windowTitleIcon(cfg, m.window.title, m.window.appID))
+		m.icon.SetThemeName(m.icons.Resolve(m.window.app()))
 	}
 }
 

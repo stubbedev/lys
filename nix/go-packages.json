@@ -16518,6 +16518,7 @@
   },
   "shell/internal/appicons": {
     "imports": [
+      "desktop/config",
       "desktop/glob",
       "desktop/resources/symbolic"
     ],

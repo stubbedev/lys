@@ -11,14 +11,14 @@ func app(id string) Window { return Window{AppID: id, HasAppID: true} }
 
 func TestResolveUnprefixedMatchesAppID(t *testing.T) {
 	user := map[string]string{"*firefox*": "user-firefox"}
-	if got := NewResolver(user, "fb").Resolve(app("org.mozilla.firefox")); got != "user-firefox" {
+	if got := NewResolver(user, Default, "fb").Resolve(app("org.mozilla.firefox")); got != "user-firefox" {
 		t.Errorf("got %q", got)
 	}
 }
 
 func TestResolveAppPrefixMatchesAppID(t *testing.T) {
 	user := map[string]string{"app:*firefox*": "user-firefox"}
-	if got := NewResolver(user, "fb").Resolve(app("org.mozilla.firefox")); got != "user-firefox" {
+	if got := NewResolver(user, Default, "fb").Resolve(app("org.mozilla.firefox")); got != "user-firefox" {
 		t.Errorf("got %q", got)
 	}
 }
@@ -26,11 +26,11 @@ func TestResolveAppPrefixMatchesAppID(t *testing.T) {
 func TestResolveTitlePrefixMatchesTitle(t *testing.T) {
 	user := map[string]string{"title:*YouTube*": "yt"}
 	w := Window{AppID: "firefox", HasAppID: true, Title: "Music - YouTube", HasTitle: true}
-	if got := NewResolver(user, "fb").Resolve(w); got != "yt" {
+	if got := NewResolver(user, Default, "fb").Resolve(w); got != "yt" {
 		t.Errorf("got %q", got)
 	}
 	// A title pattern never matches the app id.
-	if got := NewResolver(map[string]string{"title:YouTube": "yt"}, "fb").Resolve(app("YouTube")); got == "yt" {
+	if got := NewResolver(map[string]string{"title:YouTube": "yt"}, Default, "fb").Resolve(app("YouTube")); got == "yt" {
 		t.Error("title: pattern matched the app id")
 	}
 }
@@ -38,35 +38,35 @@ func TestResolveTitlePrefixMatchesTitle(t *testing.T) {
 func TestResolveTitleTakesPriorityOverApp(t *testing.T) {
 	user := map[string]string{"app:firefox": "app-icon", "title:*Docs*": "title-icon"}
 	w := Window{AppID: "firefox", HasAppID: true, Title: "Docs", HasTitle: true}
-	if got := NewResolver(user, "fb").Resolve(w); got != "title-icon" {
+	if got := NewResolver(user, Default, "fb").Resolve(w); got != "title-icon" {
 		t.Errorf("got %q", got)
 	}
 }
 
 func TestResolveFallsBack(t *testing.T) {
-	if got := NewResolver(nil, "fb").Resolve(app("zz-unknown-app")); got != "fb" {
+	if got := NewResolver(nil, Default, "fb").Resolve(app("zz-unknown-app")); got != "fb" {
 		t.Errorf("got %q", got)
 	}
-	if got := NewResolver(map[string]string{"*": "any"}, "fb").Resolve(Window{}); got != "fb" {
+	if got := NewResolver(map[string]string{"*": "any"}, Default, "fb").Resolve(Window{}); got != "fb" {
 		t.Errorf("missing app id: got %q, want the fallback", got)
 	}
 }
 
 func TestResolveBuiltinDefaultAndUserOverride(t *testing.T) {
-	if got := NewResolver(nil, "fb").Resolve(app("firefox")); got != symbolic.LogoFirefox {
+	if got := NewResolver(nil, Default, "fb").Resolve(app("firefox")); got != symbolic.LogoFirefox {
 		t.Errorf("builtin: got %q", got)
 	}
-	if got := NewResolver(map[string]string{"firefox": "mine"}, "fb").Resolve(app("firefox")); got != "mine" {
+	if got := NewResolver(map[string]string{"firefox": "mine"}, Default, "fb").Resolve(app("firefox")); got != "mine" {
 		t.Errorf("user override: got %q", got)
 	}
 	// The builtin table is case-sensitive.
-	if got := NewResolver(nil, "fb").Resolve(app("Firefox")); got == symbolic.LogoFirefox {
+	if got := NewResolver(nil, Default, "fb").Resolve(app("Firefox")); got == symbolic.LogoFirefox {
 		t.Error("builtin matched with different case")
 	}
 }
 
 func TestResolverAnswersARepeatedWindowWithoutAllocating(t *testing.T) {
-	r := NewResolver(map[string]string{"app:*kitty*": "cat", "*vim*": "vim"}, "fb")
+	r := NewResolver(map[string]string{"app:*kitty*": "cat", "*vim*": "vim"}, Default, "fb")
 	w := app("firefox")
 	if got := r.Resolve(w); got != symbolic.LogoFirefox {
 		t.Fatalf("got %q", got)
@@ -86,14 +86,14 @@ func TestResolverAnswersARepeatedWindowWithoutAllocating(t *testing.T) {
 func TestResolverFollowsTitlesOnlyWithTitlePatterns(t *testing.T) {
 	titled := Window{AppID: "firefox", HasAppID: true, Title: "Music - YouTube", HasTitle: true}
 	plain := Window{AppID: "firefox", HasAppID: true, Title: "Docs", HasTitle: true}
-	r := NewResolver(map[string]string{"title:*YouTube*": "yt"}, "fb")
+	r := NewResolver(map[string]string{"title:*YouTube*": "yt"}, Default, "fb")
 	if got := r.Resolve(titled); got != "yt" {
 		t.Errorf("titled = %q, want yt", got)
 	}
 	if got := r.Resolve(plain); got != symbolic.LogoFirefox {
 		t.Errorf("another title of the same app = %q, want the app's icon", got)
 	}
-	r = NewResolver(map[string]string{"firefox": "fox"}, "fb")
+	r = NewResolver(map[string]string{"firefox": "fox"}, Default, "fb")
 	r.Resolve(titled)
 	r.Resolve(plain)
 	if len(r.resolved) != 1 {
@@ -102,7 +102,7 @@ func TestResolverFollowsTitlesOnlyWithTitlePatterns(t *testing.T) {
 }
 
 func TestResolverMemoStaysBounded(t *testing.T) {
-	r := NewResolver(map[string]string{"title:*YouTube*": "yt"}, "fb")
+	r := NewResolver(map[string]string{"title:*YouTube*": "yt"}, Default, "fb")
 	for i := range 3 * resolvedLimit {
 		w := Window{AppID: "firefox", HasAppID: true, Title: fmt.Sprintf("tab %d", i), HasTitle: true}
 		if got := r.Resolve(w); got != symbolic.LogoFirefox {

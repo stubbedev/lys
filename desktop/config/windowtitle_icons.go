@@ -69,9 +69,3 @@ var WindowTitleBuiltinIcons = []IconMapping{
 	{"*lutris*", symbolic.LogoLutris},
 	{"*qbittorrent*", symbolic.LogoQbittorrent},
 }
-
-// IconMappingsSorted is icon-mappings in pattern order, the order the
-// lookup walks.
-func (c WindowTitleConfig) IconMappingsSorted() []IconMapping {
-	return sortedIconMappings(c.IconMappings)
-}

@@ -17,9 +17,13 @@ type WindowTitleConfig struct {
 	IconName string `cfg:"icon-name"`
 	// Icon mappings. Glob patterns to icon names.
 	//
-	// Keys are patterns matching the window class (default) or title (when
-	// prefixed with `title:`). Values are icon names from the installed icon
-	// set. User mappings are checked before built-in mappings.
+	// Values are icon names from the installed icon set. Keys are patterns:
+	// - No prefix: matches the window class (e.g. `"*firefox*"`)
+	// - `app:` prefix: explicit window class match (e.g. `"app:org.mozilla.*"`)
+	// - `title:` prefix: matches the window title (e.g. `"title:*YouTube*"`)
+	//
+	// Mappings of the title are checked first, then those of the class, then
+	// the built-in ones.
 	//
 	// ## Example
 	//

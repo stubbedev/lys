@@ -3,16 +3,17 @@ package appicons
 import (
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/glob"
 )
 
 // lowered is Default with every pattern lowercased: Lookup lowercases the name, so the table must match in
 // the same case or a mixed-case entry ("Slack", "Tor Browser") never
 // does.
-var lowered = func() []Entry {
-	out := make([]Entry, len(Default))
+var lowered = func() []config.IconMapping {
+	out := make([]config.IconMapping, len(Default))
 	for i, e := range Default {
-		out[i] = Entry{Pattern: strings.ToLower(e.Pattern), Icon: e.Icon}
+		out[i] = config.IconMapping{Pattern: strings.ToLower(e.Pattern), Icon: e.Icon}
 	}
 	return out
 }()

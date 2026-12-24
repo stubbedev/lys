@@ -4,13 +4,14 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/glob"
 )
 
-// The prefixes of the patterns that a user maps to an icon: TitlePrefix
+// The prefixes of the patterns that a user maps to an icon: titlePrefix
 // matches the window title, app: (or no prefix) the app id.
 const (
-	TitlePrefix = "title:"
+	titlePrefix = "title:"
 	appPrefix   = "app:"
 )
 
@@ -27,16 +28,13 @@ type Window struct {
 	HasTitle bool
 }
 
-type userPattern struct {
-	pattern string
-	icon    string
-}
-
-// Resolver picks windows' icons under one user map, its patterns split
-// and sorted once and every answer memoized. It belongs to one goroutine.
+// Resolver picks windows' icons under one user map and one built-in table,
+// the user's patterns split and sorted once and every answer memoized. It
+// belongs to one goroutine.
 type Resolver struct {
-	titles   []userPattern
-	apps     []userPattern
+	titles   []config.IconMapping
+	apps     []config.IconMapping
+	builtin  []config.IconMapping
 	fallback string
 	resolved map[Window]string
 }
@@ -45,34 +43,35 @@ type Resolver struct {
 // so a title change can change an icon.
 func HasTitlePatterns(userMap map[string]string) bool {
 	for key := range userMap {
-		if strings.HasPrefix(key, TitlePrefix) {
+		if strings.HasPrefix(key, titlePrefix) {
 			return true
 		}
 	}
 	return false
 }
 
-// NewResolver is the resolver for userMap, falling back to fallback.
-func NewResolver(userMap map[string]string, fallback string) *Resolver {
+// NewResolver is the resolver for userMap before builtin, whose patterns
+// match the app id, falling back to fallback.
+func NewResolver(userMap map[string]string, builtin []config.IconMapping, fallback string) *Resolver {
 	keys := make([]string, 0, len(userMap))
 	for key := range userMap {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	r := &Resolver{fallback: fallback, resolved: map[Window]string{}}
+	r := &Resolver{builtin: builtin, fallback: fallback, resolved: map[Window]string{}}
 	for _, key := range keys {
-		if pattern, ok := strings.CutPrefix(key, TitlePrefix); ok {
-			r.titles = append(r.titles, userPattern{pattern, userMap[key]})
+		if pattern, ok := strings.CutPrefix(key, titlePrefix); ok {
+			r.titles = append(r.titles, config.IconMapping{Pattern: pattern, Icon: userMap[key]})
 			continue
 		}
-		r.apps = append(r.apps, userPattern{strings.TrimPrefix(key, appPrefix), userMap[key]})
+		r.apps = append(r.apps, config.IconMapping{Pattern: strings.TrimPrefix(key, appPrefix), Icon: userMap[key]})
 	}
 	return r
 }
 
 // Resolve picks a window's icon: title-prefixed user patterns against
 // the title first, then app- or un-prefixed user patterns against the
-// app id, then the Default table, then the fallback. User patterns are
+// app id, then the built-in table, then the fallback. User patterns are
 // tried in sorted key order. Matching is glob.Wildcard: case-sensitive.
 func (r *Resolver) Resolve(w Window) string {
 	if len(r.titles) == 0 {
@@ -101,18 +100,16 @@ func (r *Resolver) resolve(w Window) string {
 	if icon, ok := match(r.apps, w.AppID); ok {
 		return icon
 	}
-	for _, entry := range Default {
-		if glob.Wildcard(entry.Pattern, w.AppID) {
-			return entry.Icon
-		}
+	if icon, ok := match(r.builtin, w.AppID); ok {
+		return icon
 	}
 	return r.fallback
 }
 
-func match(patterns []userPattern, query string) (string, bool) {
+func match(patterns []config.IconMapping, query string) (string, bool) {
 	for _, p := range patterns {
-		if glob.Wildcard(p.pattern, query) {
-			return p.icon, true
+		if glob.Wildcard(p.Pattern, query) {
+			return p.Icon, true
 		}
 	}
 	return "", false

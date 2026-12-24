@@ -1847,7 +1847,7 @@ var schemaDocs = [...]schemaDocEntry{
 	{"WindowTitleConfig.Format", "Format string for the label.\n\n## Examples\n\n- `\"{{ title }}\"` - \"README.md - VSCode\"\n- `\"{{ app }}: {{ title }}\"` - \"firefox: GitHub\""},
 	{"WindowTitleConfig.IconBgColor", "Icon container background color token."},
 	{"WindowTitleConfig.IconColor", "Icon foreground color."},
-	{"WindowTitleConfig.IconMappings", "Icon mappings. Glob patterns to icon names.\n\nKeys are patterns matching the window class (default) or title (when\nprefixed with `title:`). Values are icon names from the installed icon\nset. User mappings are checked before built-in mappings.\n\n## Example\n\n```yaml\nmodules:\n  window-title:\n    icon-mappings:\n      \"*firefox*\": ld-globe-symbolic\n      \"org.mozilla.*\": ld-globe-symbolic\n      \"title:*YouTube*\": si-youtube-symbolic\n```"},
+	{"WindowTitleConfig.IconMappings", "Icon mappings. Glob patterns to icon names.\n\nValues are icon names from the installed icon set. Keys are patterns:\n- No prefix: matches the window class (e.g. `\"*firefox*\"`)\n- `app:` prefix: explicit window class match (e.g. `\"app:org.mozilla.*\"`)\n- `title:` prefix: matches the window title (e.g. `\"title:*YouTube*\"`)\n\nMappings of the title are checked first, then those of the class, then\nthe built-in ones.\n\n## Example\n\n```yaml\nmodules:\n  window-title:\n    icon-mappings:\n      \"*firefox*\": ld-globe-symbolic\n      \"org.mozilla.*\": ld-globe-symbolic\n      \"title:*YouTube*\": si-youtube-symbolic\n```"},
 	{"WindowTitleConfig.IconName", "Fallback icon when no mapping matches."},
 	{"WindowTitleConfig.IconShow", "Display module icon."},
 	{"WindowTitleConfig.LabelColor", "Label text color token."},
