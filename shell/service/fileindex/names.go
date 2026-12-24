@@ -43,11 +43,16 @@ func (n Names) Len() int { return len(n.ends) }
 
 // At is the i-th child, its name lying in n's memory.
 func (n Names) At(i int) Child {
-	start := uint32(0)
+	start, end := span(n.ends, i)
+	return Child{Name: n.text[start:end], Dir: n.ends[i]&isDir != 0}
+}
+
+// span is where the i-th name lies in the text ends mark.
+func span(ends []uint32, i int) (start, end uint32) {
 	if i > 0 {
-		start = n.ends[i-1] &^ isDir
+		start = ends[i-1] &^ isDir
 	}
-	return Child{Name: n.text[start : n.ends[i]&^isDir], Dir: n.ends[i]&isDir != 0}
+	return start, ends[i] &^ isDir
 }
 
 // All are the children with their places.
@@ -87,6 +92,12 @@ func (p *packer) reset() { p.text, p.ends = p.text[:0], p.ends[:0] }
 func (p *packer) add(name string, dir bool) {
 	p.text = append(p.text, name...)
 	p.end(dir)
+}
+
+// name is the i-th name gathered.
+func (p *packer) name(i int) []byte {
+	start, end := span(p.ends, i)
+	return p.text[start:end]
 }
 
 func (p *packer) end(dir bool) {

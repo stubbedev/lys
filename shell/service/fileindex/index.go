@@ -589,7 +589,6 @@ func (t *tree) relist(ctx context.Context, p string, n *node) bool {
 	for _, c := range n.folder.All() {
 		if i, ok := places[c.Name]; ok && l.At(i).Dir == c.Dir && !t.replaced(p, c, l.inos[i]) {
 			held[i] = true
-			kept.add(c.Name, c.Dir)
 			if c.Dir && !t.listed(p, c.Name) {
 				changed = t.note(n.below(p, c.Name, l.inos[i])) || changed
 			}
@@ -604,11 +603,12 @@ func (t *tree) relist(ctx context.Context, p string, n *node) bool {
 	var fresh []start
 	for i, c := range l.All() {
 		if held[i] {
+			kept.add(c.Name, c.Dir)
 			continue
 		}
 		if t.count >= t.cfg.Max {
 			t.noteFull()
-			break
+			continue
 		}
 		kept.add(c.Name, c.Dir)
 		t.count++

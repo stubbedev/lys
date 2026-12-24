@@ -7,6 +7,7 @@ package fileindex
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -69,16 +70,37 @@ type Listing struct {
 	inos []uint64
 }
 
-// lister is what List works in.
+// lister is what List works in: the children as read, and as sorted.
 type lister struct {
-	buf  []byte
-	kept packer
-	inos []uint64
+	buf          []byte
+	kept, sorted packer
+	inos, moved  []uint64
+	order        []int
+}
+
+// sortByName puts the children kept in byte order of their names, the
+// order a listing has whatever the filesystem's own.
+func (s *lister) sortByName() {
+	s.order = s.order[:0]
+	for i := range s.kept.ends {
+		s.order = append(s.order, i)
+	}
+	slices.SortFunc(s.order, func(a, b int) int { return bytes.Compare(s.kept.name(a), s.kept.name(b)) })
+	s.sorted.reset()
+	s.moved = s.moved[:0]
+	for _, i := range s.order {
+		s.sorted.text = append(s.sorted.text, s.kept.name(i)...)
+		s.sorted.end(s.kept.ends[i]&isDir != 0)
+		s.moved = append(s.moved, s.inos[i])
+	}
+	s.kept, s.sorted = s.sorted, s.kept
+	s.inos, s.moved = s.moved, s.inos
 }
 
 var listers = sync.Pool{New: func() any { return &lister{buf: make([]byte, dirent.BufSize)} }}
 
-// List reads dir once and keeps what r does not leave out.
+// List reads dir once and keeps what r does not leave out, in byte order
+// of the names.
 func (r Rules) List(dir string) (Listing, error) {
 	fd, err := dirent.Open(dir)
 	if err != nil {
@@ -112,6 +134,7 @@ func (r Rules) List(dir string) (Listing, error) {
 	if err != nil {
 		return Listing{}, fmt.Errorf("list %s: %w", dir, err)
 	}
+	s.sortByName()
 	l := Listing{Names: s.kept.names(), Mtime: st.Mtim.Nano(), Dev: uint64(st.Dev), repository: repository, inos: slices.Clone(s.inos)} //nolint:unconvert // Dev is uint32 on some architectures
 	if hides {
 		return l.without(readHidden(join(dir, hiddenList))), nil

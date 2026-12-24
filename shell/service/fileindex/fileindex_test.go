@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -102,9 +101,9 @@ func TestShowHiddenKeepsHiddenNamesOnly(t *testing.T) {
 	}
 }
 
-func TestListingKeepsNamesTheirKindAndTheirInode(t *testing.T) {
+func TestListingKeepsNamesTheirKindAndTheirInodeInByteOrder(t *testing.T) {
 	root := t.TempDir()
-	touch(t, root, "Report.PDF", "plain", "Sub/", "secret", ".dot")
+	touch(t, root, "secret", "plain", "Sub/", "Report.PDF", ".dot")
 	if err := os.WriteFile(filepath.Join(root, ".hidden"), []byte("secret\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +111,10 @@ func TestListingKeepsNamesTheirKindAndTheirInode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	children := slices.SortedFunc(maps.Values(maps.Collect(l.All())), func(a, b Child) int { return strings.Compare(a.Name, b.Name) })
+	var children []Child
+	for _, c := range l.All() {
+		children = append(children, c)
+	}
 	if want := []Child{{Name: "Report.PDF"}, {Name: "Sub", Dir: true}, {Name: "plain"}}; !slices.Equal(children, want) {
 		t.Errorf("children = %+v, want %+v", children, want)
 	}
@@ -231,6 +233,35 @@ func testIndexFollows(t *testing.T, root string) {
 	waittest.Until(t, func() bool { return !holds(ix, root+"/notes.txt") && !holds(ix, root+"/fresh/inner/deep.txt") }, "the deleted files to leave")
 	if got, want := sortedCopy(paths(ix.Snapshot())), []string{root + "/sub", root + "/sub/new.txt", root + "/sub/old.txt"}; !slices.Equal(got, want) {
 		t.Errorf("after the deletions = %v, want %v", got, want)
+	}
+}
+
+// Each folder of a snapshot lists its names in byte order, whatever order
+// the filesystem lists them in or they were made in, and a name made later
+// takes its place among them rather than coming last.
+func TestASnapshotListsEachFolderInByteOrder(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "z.txt", "b/2", "b/1", "a/x", "B")
+	ix := openIndex(t, Config{Roots: []string{root}})
+	at := func(names ...string) []string {
+		out := make([]string, len(names))
+		for i, n := range names {
+			out[i] = root + "/" + n
+		}
+		return out
+	}
+	if got, want := paths(ix.Snapshot()), at("B", "a", "b", "z.txt", "a/x", "b/1", "b/2"); !slices.Equal(got, want) {
+		t.Fatalf("first walk = %v, want %v", got, want)
+	}
+	touch(t, root, "A.txt", "b/0")
+	want := at("A.txt", "B", "a", "b", "z.txt", "a/x", "b/0", "b/1", "b/2")
+	var got []string
+	waittest.Until(t, func() bool {
+		got = paths(ix.Snapshot())
+		return len(got) == len(want)
+	}, "the names made after the walk")
+	if !slices.Equal(got, want) {
+		t.Errorf("after the new names = %v, want %v", got, want)
 	}
 }
 

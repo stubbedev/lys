@@ -41,7 +41,7 @@ var fixtureFiles = []string{
 func fixtureRoot(t *testing.T) (*Level, func() (*Frecency, error)) {
 	t.Helper()
 	home := t.TempDir()
-	for _, p := range fixtureFiles {
+	for _, p := range slices.Backward(fixtureFiles) {
 		full := filepath.Join(home, p)
 		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
 			t.Fatal(err)
