@@ -755,6 +755,7 @@ settings-privacy-resource-apps = { $count ->
     [0] Keine App
     [one] Eine App
    *[other] { $count } Apps
+}
 settings-section-privacy-in-use = Gerade in Verwendung
     .description = Die Apps, die gerade das Mikrofon, eine Kamera oder den Bildschirm aufnehmen
 settings-privacy-in-use-none = Nichts verwendet das Mikrofon, eine Kamera oder den Bildschirm
@@ -767,7 +768,6 @@ settings-privacy-in-use-no-microphone = Wer das Mikrofon verwendet, kann nicht g
 settings-privacy-in-use-no-camera = Wer eine Kamera verwendet, kann nicht gelesen werden
 settings-privacy-in-use-no-screen = Wer den Bildschirm teilt, kann nicht gelesen werden
 settings-privacy-in-use-failed = Die Aufnahme wurde nicht geändert
-}
 settings-nav-idle = Leerlauf & Energie
 settings-page-idle = Leerlauf & Energie
 settings-section-idle-keyboard-backlight = Tastaturbeleuchtung aus
