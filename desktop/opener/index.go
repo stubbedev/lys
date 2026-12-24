@@ -14,11 +14,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/fsd"
-	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/mime"
-	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -171,48 +169,30 @@ func (c change) turned() bool {
 	return false
 }
 
-// watchedDir is why a directory is watched: for the programs in it, the
-// mimeapps.list files in it, or the names in it a source path goes
-// through that are a symlink or missing.
-type watchedDir struct {
-	programs, lists bool
-	anchors         []string
+// sourceDirs are the directories watched: roots, each directory a
+// pattern starts at, and anchored, the names in a directory a source
+// path goes through that are a symlink or missing.
+type sourceDirs struct {
+	roots    map[string]struct{}
+	anchored map[string][]string
 }
 
-const (
-	entryMoved = unix.IN_CREATE | unix.IN_DELETE | unix.IN_MOVED_FROM | unix.IN_MOVED_TO
-	dirGone    = unix.IN_MOVE_SELF | unix.IN_IGNORED
-
-	watchAnchors  = entryMoved | unix.IN_MOVE_SELF
-	watchPrograms = watchAnchors | unix.IN_ATTRIB
-	watchLists    = watchAnchors | unix.IN_CLOSE_WRITE
-	watchRoot     = unix.IN_MOVE_SELF
-)
-
-// entryChange is one name in a watched directory something happened to.
-type entryChange struct {
-	dir  *watchedDir
-	name string
-	// gone: it was the directory itself that went, or events were lost.
-	gone bool
-}
-
-// mark notes on c what the entry means to an index whose last build
-// asked for programs, and says whether it means anything.
-func (e entryChange) mark(c *change, asked desktopentry.Programs) bool {
-	if e.gone || slices.Contains(e.dir.anchors, e.name) {
-		c.moved = true
+// moved says whether ev means a source path may lead elsewhere: a
+// watched directory itself came or went, or an anchored name did.
+func (d sourceDirs) moved(ev fsd.Event) bool {
+	if _, ok := d.roots[ev.Path]; ok {
 		return true
 	}
+	return slices.Contains(d.anchored[filepath.Dir(ev.Path)], filepath.Base(ev.Path))
+}
+
+// program notes on c a program a build that asked for programs found or
+// missed, whose file ev is of, and says whether it was one.
+func (c *change) program(ev fsd.Event, asked desktopentry.Programs) bool {
+	name := filepath.Base(ev.Path)
 	marked := false
-	if e.dir.lists && strings.HasSuffix(e.name, desktopentry.MimeAppsList) {
-		c.read, marked = true, true
-	}
-	if !e.dir.programs {
-		return marked
-	}
 	for program, installed := range asked {
-		if filepath.Base(program) == e.name {
+		if filepath.Base(program) == name {
 			if c.programs == nil {
 				c.programs = desktopentry.Programs{}
 			}
@@ -222,59 +202,51 @@ func (e entryChange) mark(c *change, asked desktopentry.Programs) bool {
 	return marked
 }
 
-// sourceWatch follows the sources: the trees whole, every other
-// directory by its entries.
+// sourceWatch follows the sources, each watch for what a build reads
+// there: files, the application directories and the mimeapps.list files,
+// for files written whole, created or removed; programs, the $PATH
+// directories, for programs created, removed or with their permissions
+// changed; anchors, the directories a source path goes through, for names
+// created or removed.
 type sourceWatch struct {
-	trees   *fsd.Watcher
-	flat    *inotify.Watch
-	dirs    map[inotify.Descriptor]*watchedDir
-	entries chan entryChange
-	closing chan struct{}
-	reading sync.WaitGroup
+	files, programs, anchors *fsd.Watcher
+	sourceDirs
 }
 
 func watchSources(src indexSources) (*sourceWatch, error) {
-	trees, err := fsd.New()
+	files, err := fsd.New(fsd.WithKinds(fsd.Create, fsd.Delete, fsd.CloseWrite))
 	if err != nil {
-		return nil, fmt.Errorf("opener: watch the application directories: %w", err)
+		return nil, fmt.Errorf("opener: watch the application directories and mimeapps.list: %w", err)
 	}
-	flat, err := inotify.New()
+	programs, err := fsd.New(fsd.WithKinds(fsd.Create, fsd.Delete, fsd.Attrib))
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("opener: watch the mimeapps.list and $PATH directories: %w", err), trees.Close())
+		return nil, errors.Join(fmt.Errorf("opener: watch the $PATH directories: %w", err), files.Close())
 	}
-	w := &sourceWatch{trees: trees, flat: flat, dirs: map[inotify.Descriptor]*watchedDir{}, entries: make(chan entryChange), closing: make(chan struct{})}
+	anchors, err := fsd.New(fsd.WithKinds(fsd.Create, fsd.Delete))
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("opener: watch the directories the sources go through: %w", err), files.Close(), programs.Close())
+	}
+	w := &sourceWatch{
+		files: files, programs: programs, anchors: anchors,
+		roots: map[string]struct{}{}, anchored: map[string][]string{},
+	}
 	if err := w.addAll(src); err != nil {
-		return nil, errors.Join(err, trees.Close(), flat.Close())
+		return nil, errors.Join(err, w.close())
 	}
-	w.reading.Go(w.read)
 	return w, nil
 }
 
 func (w *sourceWatch) addAll(src indexSources) error {
-	for _, dir := range src.trees {
-		root, err := w.resolve(dir)
-		if err != nil {
-			return err
-		}
-		if root == "" {
-			continue
-		}
-		if err := unlessGone(w.trees.Add(fsd.Literal(root))); err != nil {
-			return fmt.Errorf("opener: watch %s: %w", root, err)
-		}
-		if err := w.watchDir(root, watchRoot, func(*watchedDir) {}); err != nil {
-			return err
-		}
-	}
-	for _, flat := range []struct {
-		dirs []string
-		mask uint32
-		as   func(*watchedDir)
+	for _, set := range []struct {
+		dirs    []string
+		watch   *fsd.Watcher
+		pattern func(dir string) string
 	}{
-		{src.programs, watchPrograms, func(d *watchedDir) { d.programs = true }},
-		{src.lists, watchLists, func(d *watchedDir) { d.lists = true }},
+		{src.trees, w.files, fsd.Literal},
+		{src.lists, w.files, func(dir string) string { return entries(dir) + desktopentry.MimeAppsList }},
+		{src.programs, w.programs, entries},
 	} {
-		for _, dir := range flat.dirs {
+		for _, dir := range set.dirs {
 			real, err := w.resolve(dir)
 			if err != nil {
 				return err
@@ -282,12 +254,18 @@ func (w *sourceWatch) addAll(src indexSources) error {
 			if real == "" {
 				continue
 			}
-			if err := w.watchDir(real, flat.mask, flat.as); err != nil {
+			if err := w.watch(set.watch, real, set.pattern(real)); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// entries is the pattern of the names in dir that begin with what
+// follows it.
+func entries(dir string) string {
+	return strings.TrimSuffix(fsd.Literal(dir), "/") + "/*"
 }
 
 // resolve is dir through the symlinks on the way, which a recursive walk
@@ -309,7 +287,7 @@ func (w *sourceWatch) resolve(dir string) (string, error) {
 			return "", nil //nolint:nilerr // a path this user cannot look into holds nothing a build reads
 		}
 		if missing || info.Mode()&fs.ModeSymlink != 0 {
-			if err := w.watchDir(at, watchAnchors, func(d *watchedDir) { d.anchors = append(d.anchors, name) }); err != nil {
+			if err := w.anchor(at, name); err != nil {
 				return "", err
 			}
 		}
@@ -325,18 +303,24 @@ func (w *sourceWatch) resolve(dir string) (string, error) {
 	return real, nil
 }
 
-// watchDir watches dir for the events of mask and notes why, unless it
-// went since it was looked at or this user cannot read it: then a build
-// reads nothing there either.
-func (w *sourceWatch) watchDir(dir string, mask uint32, note func(*watchedDir)) error {
-	at, err := w.flat.Add(dir, mask|unix.IN_ONLYDIR)
-	if err != nil {
-		return unlessGone(err)
+// anchor watches the names in dir for name to come or go.
+func (w *sourceWatch) anchor(dir, name string) error {
+	names, watched := w.anchored[dir]
+	w.anchored[dir] = append(names, name)
+	if watched {
+		return nil
 	}
-	if w.dirs[at] == nil {
-		w.dirs[at] = &watchedDir{}
+	return w.watch(w.anchors, dir, entries(dir))
+}
+
+// watch has watch follow pattern, which starts at dir, unless dir went
+// since it was looked at or this user cannot read it: then a build reads
+// nothing there either.
+func (w *sourceWatch) watch(watch *fsd.Watcher, dir, pattern string) error {
+	if err := unlessGone(watch.Add(pattern)); err != nil {
+		return fmt.Errorf("opener: watch %s: %w", dir, err)
 	}
-	note(w.dirs[at])
+	w.roots[dir] = struct{}{}
 	return nil
 }
 
@@ -345,27 +329,6 @@ func unlessGone(err error) error {
 		return nil
 	}
 	return err
-}
-
-// read hands on what happens in the flat directories until the watch is
-// closed.
-func (w *sourceWatch) read() {
-	for {
-		events, err := w.flat.Read()
-		if err != nil {
-			if !errors.Is(err, os.ErrClosed) {
-				log.Printf("opener: the installed apps stop following $PATH and mimeapps.list: %v", err)
-			}
-			return
-		}
-		for e := range events {
-			select {
-			case w.entries <- entryChange{dir: w.dirs[e.Watch], name: string(e.Name), gone: e.Lost() || e.Mask&dirGone != 0}:
-			case <-w.closing:
-				return
-			}
-		}
-	}
 }
 
 // A burst of changes, a package installing or a program being copied
@@ -380,39 +343,61 @@ const (
 // programs, and for the burst it is part of to be over; false when stop
 // ends it.
 func (w *sourceWatch) wait(stop <-chan struct{}, asked desktopentry.Programs) (change, bool) {
-	return waitOn(stop, w.trees.Events(), w.trees.Errors(), w.entries, asked)
+	return waitOn(stop, sourceFeeds{
+		files: feedOf(w.files), programs: feedOf(w.programs), anchors: feedOf(w.anchors),
+	}, w.sourceDirs, asked)
 }
 
-func waitOn(stop <-chan struct{}, trees <-chan fsd.Event, treeErrs <-chan error, entries <-chan entryChange, asked desktopentry.Programs) (change, bool) {
+// feed is what one watch hands on.
+type feed struct {
+	events <-chan fsd.Event
+	errs   <-chan error
+}
+
+func feedOf(w *fsd.Watcher) feed { return feed{events: w.Events(), errs: w.Errors()} }
+
+// sourceFeeds are the feeds of a sourceWatch's watches.
+type sourceFeeds struct {
+	files, programs, anchors feed
+}
+
+func waitOn(stop <-chan struct{}, in sourceFeeds, dirs sourceDirs, asked desktopentry.Programs) (change, bool) {
 	var c change
 	var limit time.Time
 	settled := time.NewTimer(0)
 	settled.Stop()
 	defer settled.Stop()
 	for {
-		marked := false
+		var marked bool
 		select {
 		case <-stop:
 			return change{}, false
 		case <-settled.C:
 			return c, true
-		case _, ok := <-trees:
-			if !ok {
-				trees = nil
-				continue
-			}
-			c.read, marked = true, true
-		case err, ok := <-treeErrs:
+		case ev := <-in.files.events:
 			switch {
-			case !ok:
-				treeErrs = nil
-			case errors.Is(err, fsd.ErrOverflow):
+			case dirs.moved(ev):
 				c.moved, marked = true, true
 			default:
-				log.Printf("opener: file watch: %v", err)
+				c.read, marked = true, true
 			}
-		case e := <-entries:
-			marked = e.mark(&c, asked)
+		case ev := <-in.programs.events:
+			switch {
+			case dirs.moved(ev):
+				c.moved, marked = true, true
+			default:
+				marked = c.program(ev, asked)
+			}
+		case ev := <-in.anchors.events:
+			if dirs.moved(ev) {
+				c.moved, marked = true, true
+			}
+		case err := <-in.files.errs:
+			marked = c.fault(err)
+		case err := <-in.programs.errs:
+			marked = c.fault(err)
+		case err := <-in.anchors.errs:
+			marked = c.fault(err)
 		}
 		if !marked {
 			continue
@@ -424,9 +409,17 @@ func waitOn(stop <-chan struct{}, trees <-chan fsd.Event, treeErrs <-chan error,
 	}
 }
 
+// fault notes on c an error a watch handed on, and says whether it lost
+// events, which may have moved anything.
+func (c *change) fault(err error) bool {
+	if errors.Is(err, fsd.ErrOverflow) {
+		c.moved = true
+		return true
+	}
+	log.Printf("opener: file watch: %v", err)
+	return false
+}
+
 func (w *sourceWatch) close() error {
-	close(w.closing)
-	err := errors.Join(w.trees.Close(), w.flat.Close())
-	w.reading.Wait()
-	return err
+	return errors.Join(w.files.Close(), w.programs.Close(), w.anchors.Close())
 }

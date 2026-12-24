@@ -355,7 +355,7 @@ func TestABurstThatNeverSettlesIsBuiltForAtItsLimit(t *testing.T) {
 			}
 		}()
 		start := time.Now()
-		c, ok := waitOn(nil, events, nil, nil, nil)
+		c, ok := waitOn(nil, sourceFeeds{files: feed{events: events}}, sourceDirs{}, nil)
 		if !ok || !c.read {
 			t.Fatalf("wait = %+v, %v; want a file read whole", c, ok)
 		}
@@ -366,17 +366,18 @@ func TestABurstThatNeverSettlesIsBuiltForAtItsLimit(t *testing.T) {
 }
 
 func TestLostEventsSetTheWatchesUpAnew(t *testing.T) {
-	for name, lose := range map[string]func(errs chan<- error, entries chan<- entryChange){
-		"trees": func(errs chan<- error, _ chan<- entryChange) { errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow) },
-		"flat":  func(_ chan<- error, entries chan<- entryChange) { entries <- entryChange{gone: true} },
+	for name, of := range map[string]func(errs <-chan error) sourceFeeds{
+		"files":    func(errs <-chan error) sourceFeeds { return sourceFeeds{files: feed{errs: errs}} },
+		"programs": func(errs <-chan error) sourceFeeds { return sourceFeeds{programs: feed{errs: errs}} },
+		"anchors":  func(errs <-chan error) sourceFeeds { return sourceFeeds{anchors: feed{errs: errs}} },
 	} {
 		synctest.Test(t, func(t *testing.T) {
-			errs, entries := make(chan error), make(chan entryChange)
+			errs := make(chan error)
 			go func() {
 				errs <- errors.New("watch broke")
-				lose(errs, entries)
+				errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
 			}()
-			if c, ok := waitOn(nil, nil, errs, entries, nil); !ok || !c.moved {
+			if c, ok := waitOn(nil, of(errs), sourceDirs{}, nil); !ok || !c.moved {
 				t.Errorf("%s losing events = %+v, %v; want the watches set up anew", name, c, ok)
 			}
 		})
@@ -391,10 +392,31 @@ func TestAWatchErrorThatLostNoEventsIsNoChange(t *testing.T) {
 			time.Sleep(time.Hour)
 			close(stop)
 		}()
-		if c, ok := waitOn(stop, nil, errs, nil, nil); ok {
+		if c, ok := waitOn(stop, sourceFeeds{files: feed{errs: errs}}, sourceDirs{}, nil); ok {
 			t.Errorf("a watch error alone = %+v", c)
 		}
 	})
+}
+
+// A watched directory itself coming or going, or a name a source path
+// goes through, may lead a source path elsewhere; any other name does not.
+func TestWhatMovesASourcePath(t *testing.T) {
+	dirs := sourceDirs{
+		roots:    map[string]struct{}{"/usr/bin": {}},
+		anchored: map[string][]string{"/run": {"current-system"}},
+	}
+	for path, want := range map[string]bool{
+		"/usr/bin":                true,
+		"/run/current-system":     true,
+		"/usr/bin/prog":           false,
+		"/run/media":              false,
+		"/run/current-system/bin": false,
+		"/usr":                    false,
+	} {
+		if got := dirs.moved(fsd.Event{Kind: fsd.Delete, Path: path}); got != want {
+			t.Errorf("a change at %s moves = %t, want %t", path, got, want)
+		}
+	}
 }
 
 func TestWaitWaitsForTheFirstBuildAndResolverNever(t *testing.T) {
