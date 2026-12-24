@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -14,11 +15,13 @@ import (
 )
 
 // FontFiles hands out installed faces: those of a family, the face for a
-// grapheme cluster no other font draws whole, and the family a CSS generic
-// keyword resolves to on the system. fontfiles.Installed is the desktop's.
+// grapheme cluster no other font draws whole, the kind of font a family is
+// whether it is installed or not, and the family a CSS generic keyword
+// resolves to on the system. fontfiles.Installed is the desktop's.
 type FontFiles interface {
 	Family(name string) ([]fontfiles.Face, error)
 	Fallback(cluster string) (fontfiles.Face, bool, error)
+	Class(family string) (generic string, ok bool)
 	Generic(keyword string) (string, error)
 }
 
@@ -45,6 +48,8 @@ const (
 	monospace = "monospace"
 )
 
+var generics = []string{sansSerif, serif, monospace}
+
 var keywords = []struct{ keyword, generic string }{
 	{sansSerif, sansSerif},
 	{serif, serif},
@@ -69,7 +74,7 @@ type Fonts struct {
 	faces     map[fontscan.Location]*onerender.SystemFace
 	families  map[string][]*onerender.SystemFace
 	fallbacks map[string]*onerender.SystemFace
-	serif     string
+	system    map[string]string
 }
 
 // NewFonts reads fonts from files, resolving sans-serif and monospace to
@@ -81,24 +86,60 @@ func NewFonts(files FontFiles, desktop func() Families, l *log.Logger) *Fonts {
 		faces:     map[fontscan.Location]*onerender.SystemFace{},
 		families:  map[string][]*onerender.SystemFace{},
 		fallbacks: map[string]*onerender.SystemFace{},
+		system:    map[string]string{},
 	}
 }
 
 // genericFamilies is the family each generic keyword resolves to: the
-// desktop's sans and mono families, and the system's serif, which the
-// desktop does not name.
+// desktop's sans and mono families, and the system's where the desktop names
+// none, as for serif, or one that is not installed.
 func (f *Fonts) genericFamilies() (map[string]string, error) {
+	d := f.desktop()
+	families := map[string]string{sansSerif: d.Sans, monospace: d.Mono}
+	for _, g := range generics {
+		if family, named := families[g]; named && len(f.Family(family)) > 0 {
+			continue
+		}
+		family, err := f.systemFamily(g)
+		if err != nil {
+			return nil, err
+		}
+		families[g] = family
+	}
+	return families, nil
+}
+
+func (f *Fonts) systemFamily(generic string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.serif == "" {
-		family, err := f.files.Generic(serif)
-		if err != nil {
-			return nil, fmt.Errorf("htmlview: the %s family: %w", serif, err)
-		}
-		f.serif = family
+	if family, ok := f.system[generic]; ok {
+		return family, nil
 	}
-	d := f.desktop()
-	return map[string]string{sansSerif: d.Sans, serif: f.serif, monospace: d.Mono}, nil
+	family, err := f.files.Generic(generic)
+	if err != nil {
+		return "", fmt.Errorf("htmlview: the %s family: %w", generic, err)
+	}
+	f.system[generic] = family
+	return family, nil
+}
+
+// Default implements onerender.SystemFonts: the generic keyword of the list,
+// else the kind of the first family of a known one, else sans-serif, as a
+// mail reader shows a message that names no font (see baseStyle).
+func (f *Fonts) Default(families []string) string {
+	for _, name := range families {
+		for _, k := range keywords {
+			if strings.EqualFold(name, k.keyword) {
+				return k.generic
+			}
+		}
+	}
+	for _, name := range families {
+		if generic, ok := f.files.Class(name); ok {
+			return generic
+		}
+	}
+	return sansSerif
 }
 
 // Family implements onerender.SystemFonts.
@@ -171,6 +212,9 @@ func (f *Fonts) set() (*onerender.Fonts, error) {
 	set := onerender.NewFonts()
 	for _, k := range keywords {
 		set.SetGeneric(k.keyword, families[k.generic])
+	}
+	for _, name := range fontfiles.InterfaceFamilies {
+		set.SetAlias(name, families[sansSerif])
 	}
 	set.SetSystemFonts(f)
 	return set, nil

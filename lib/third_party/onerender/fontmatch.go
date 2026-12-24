@@ -465,9 +465,11 @@ func (s *fontSet) build(st *Style) (*fontChain, bool) {
 			}
 		}
 	}
-	// Default faces after the author's list: serif (the standard font browsers use when no listed family exists), sans-serif, monospace,
-	// then every other registered family in registration order.
-	for _, g := range []string{"serif", "sans-serif", "monospace"} {
+	// Default faces after the author's list: the host's default, or serif (the
+	// standard font browsers use when no listed family exists), then serif,
+	// sans-serif, monospace, then every other registered family in
+	// registration order.
+	for _, g := range s.defaultGenerics(st.FontFamily) {
 		if fs := s.host.hostFaces(g); len(fs) > 0 {
 			add(matchStyle(fs, st), false)
 		}
@@ -528,6 +530,20 @@ func (s *fontSet) build(st *Style) (*fontChain, bool) {
 		}
 	}
 	return c, sized
+}
+
+// defaultGenerics is the generic families whose faces follow those of an
+// author's list, first the one the host names for it.
+func (s *fontSet) defaultGenerics(families []string) []string {
+	order := []string{"serif", "sans-serif", "monospace"}
+	if s.host.sys == nil {
+		return order
+	}
+	names := make([]string, len(families))
+	for i, f := range families {
+		names[i] = strings.TrimPrefix(f, string(quotedGeneric))
+	}
+	return slices.Insert(order, 0, s.host.sys.Default(names))
 }
 
 // instance returns the face at the design the style asks for, and whether the

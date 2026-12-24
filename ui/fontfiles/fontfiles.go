@@ -20,14 +20,22 @@ type Face = sysfont.Face
 // Installed is the font faces lys-ui draws with.
 type Installed struct{}
 
-// Family returns the faces of the named family, and none for a family that
-// is not installed.
+// InterfaceFamilies are the names a document asks for the interface font of
+// another system by.
+var InterfaceFamilies = sysfont.InterfaceFamilies
+
+// Family returns the faces of the named family, or of an installed one of
+// the same metrics, and none where neither is installed.
 func (Installed) Family(name string) ([]Face, error) { return sysfont.FamilyFaces(name) }
 
 // Fallback returns the face that draws cluster, one grapheme cluster, best,
 // and false when no installed or embedded face has a glyph for its first
 // character.
 func (Installed) Fallback(cluster string) (Face, bool, error) { return sysfont.FallbackFace(cluster) }
+
+// Class is the generic keyword (sans-serif, serif, monospace) of the kind of
+// font the named family is, installed or not, and false for one unknown.
+func (Installed) Class(family string) (generic string, ok bool) { return sysfont.Class(family) }
 
 // Generic is the family the CSS generic keyword (sans-serif, serif,
 // monospace) resolves to.

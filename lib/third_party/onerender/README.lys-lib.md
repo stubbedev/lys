@@ -78,6 +78,15 @@ default as with a selector, and a font of the other kind counts as not
 having it, where onefont preferred a colour font for sequences only and took
 any font a page had loaded for a single emoji (#1174).
 
+### The host names the default font
+
+`fonts.go`, `fontmatch.go`, `fontsys.go`: text of no installed family, and a
+character the list lacks, went to serif first. `SystemFonts.Default` names the
+generic family to try before it, by the list the author wrote, and
+`Fonts.SetAlias` a registered family for a name, for the interface fonts of
+other systems. A family `SetGeneric` or `SetAlias` names may be the
+provider's, not only a registered one (#1178).
+
 ### Selection painted as the host says
 
 `paint.go`, `paged_paint.go`, `paint_text.go`: `PaintOptions.Selection`

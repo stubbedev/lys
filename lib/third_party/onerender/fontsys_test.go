@@ -31,6 +31,7 @@ type installed struct {
 
 func (i *installed) Family(name string) []*SystemFace { return i.families[name] }
 func (i *installed) Fallback(string) *SystemFace      { return i.fallback }
+func (i *installed) Default([]string) string          { return "sans-serif" }
 
 var errGone = errors.New("the file is gone")
 

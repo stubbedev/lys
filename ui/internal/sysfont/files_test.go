@@ -72,17 +72,24 @@ func TestAFamilyNotInstalledHasNoFaces(t *testing.T) {
 }
 
 // fixtureStore is a store of the fixture fonts written to files, the first
-// preferred.
+// preferred, and installed under the families they state.
 func fixtureStore(t *testing.T, fonts ...[]byte) *store {
 	t.Helper()
 	dir := t.TempDir()
 	return newStore(func(context.Context) (scanned, error) {
-		db := scanned{fm: fontscan.NewFontMap(quietLogger{})}
+		db := scanned{fm: fontscan.NewFontMap(quietLogger{}), installed: map[string][]Face{}}
 		for i, data := range fonts {
 			path := writeFile(t, dir, fmt.Sprintf("%d.ttf", i), data)
 			if err := db.fm.AddFont(opentype.NewMapped(data), path, ""); err != nil {
 				return scanned{}, err
 			}
+			ld, err := opentype.NewLoader(opentype.NewMapped(data))
+			if err != nil {
+				return scanned{}, err
+			}
+			desc, _ := font.Describe(ld, nil)
+			family := font.NormalizeFamily(desc.Family)
+			db.installed[family] = append(db.installed[family], Face{Location: fontscan.Location{File: path}, Aspect: desc.Aspect})
 		}
 		return db, nil
 	}, func(context.Context) ([]fontscan.Footprint, error) { return nil, nil })

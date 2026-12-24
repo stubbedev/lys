@@ -398,6 +398,14 @@ does not pay for a heap-backed file: the file buffer would be kept whole
 pays only over an mmapped file (0.4 MB of heap per `Font`), which needs
 a mapping that lives as long as the face and a file nobody truncates.
 
+### The stand-ins of a family are asked for by name
+
+`fontscan/standins.go`: `StandIns` gives the families fontconfig's rules put
+in another's place for their metrics, without those only of the same generic
+family, and that generic. `FontMap` applies the rules to a query as a whole,
+which cannot tell Liberation Sans for Arial from any sans-serif font for it.
+Pinned by `fontscan/lys_standins_test.go`.
+
 ### A directory linked into a font directory is walked
 
 `fontscan/scandir.go`: `filepath.WalkDir` does not follow links, and a link to a

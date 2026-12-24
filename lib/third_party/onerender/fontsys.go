@@ -24,6 +24,11 @@ type SystemFonts interface {
 	// first character. It is asked for the clusters no face of the page's
 	// fonts draws whole, and for none more than once.
 	Fallback(cluster string) *SystemFace
+	// Default returns the generic keyword whose family draws text set in
+	// families, in the order the style sheet lists them, where none of them
+	// is installed or has the character: the first of the page's default
+	// fonts, which without a provider is serif.
+	Default(families []string) string
 }
 
 // SystemFace is an installed face as a provider describes it. Of a family's

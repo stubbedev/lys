@@ -45,6 +45,9 @@ func (Geist) Family(name string) ([]fontfiles.Face, error) {
 // Fallback implements htmlview.FontFiles.
 func (Geist) Fallback(string) (fontfiles.Face, bool, error) { return fontfiles.Face{}, false, nil }
 
+// Class implements htmlview.FontFiles.
+func (Geist) Class(string) (string, bool) { return "", false }
+
 // Generic implements htmlview.FontFiles.
 func (Geist) Generic(string) (string, error) { return Family, nil }
 

@@ -126,7 +126,8 @@ type Fonts struct {
 	byName   map[string][]*FontFace
 	fallback []*FontFace
 	generic  map[string]string
-	files    map[string]bool // package files added, by name
+	aliases  map[string]string // see SetAlias
+	files    map[string]bool   // package files added, by name
 	gen      int
 
 	// sys is the host's provider of installed fonts; sysFam holds what it
@@ -393,6 +394,17 @@ func (f *Fonts) SetGeneric(keyword, family string) {
 	f.gen++
 }
 
+// SetAlias has text set in the family name, when it is neither registered nor
+// installed, drawn with another family, before any the library knows a
+// stand-in of. Names compare ASCII case-insensitively.
+func (f *Fonts) SetAlias(name, family string) {
+	if f.aliases == nil {
+		f.aliases = map[string]string{}
+	}
+	f.aliases[asciiLower(name)] = asciiLower(family)
+	f.gen++
+}
+
 // defaultAliases are the names that stand for a Liberation, Carlito or
 // Caladea family when nothing the host registered answers to them: the
 // generic keywords of the base set and the common metric-compatible names.
@@ -404,18 +416,30 @@ var defaultAliases = map[string]string{
 	"calibri": "carlito", "cambria": "caladea",
 }
 
-// hostFaces returns the registered faces a family name selects: a generic
-// mapping first, then the family itself, then the default aliases.
+// mappedFaces returns the faces of the family m maps key to: those
+// registered, else those the provider has.
+func (f *Fonts) mappedFaces(m map[string]string, key string) []*FontFace {
+	family, ok := m[key]
+	if !ok {
+		return nil
+	}
+	if fs := f.byName[family]; len(fs) > 0 {
+		return fs
+	}
+	return f.systemFaces(family)
+}
+
+// hostFaces returns the faces a family name selects among those registered:
+// a generic mapping first, then the family itself, then the host's alias of
+// it, then the default aliases.
 func (f *Fonts) hostFaces(key string) []*FontFace {
-	if g, ok := f.generic[key]; ok {
-		if fs := f.byName[g]; len(fs) > 0 {
-			return fs
-		}
-		if fs := f.systemFaces(g); len(fs) > 0 {
-			return fs
-		}
+	if fs := f.mappedFaces(f.generic, key); len(fs) > 0 {
+		return fs
 	}
 	if fs := f.byName[key]; len(fs) > 0 {
+		return fs
+	}
+	if fs := f.mappedFaces(f.aliases, key); len(fs) > 0 {
 		return fs
 	}
 	if a, ok := defaultAliases[key]; ok {
