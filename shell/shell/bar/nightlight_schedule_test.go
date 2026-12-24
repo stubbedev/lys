@@ -221,8 +221,8 @@ func busNightlight(t *testing.T, cfg *config.Config, env sunsetEnv) (*nightlight
 	ctx := newTestContext(t, cfg)
 	var m *nightlightModule
 	ctx.NightlightBus = nightlightipc.NewDaemon(nightlightControl{loop: ctx.loop, current: func() *nightlightService { return m.svc }})
-	shellbustest.Serve(t, bus.Conn(t), ctx.NightlightBus.Export)
 	m = onHeadlessLoop(ctx.loop, func() *nightlightModule { return newNightlightWith(ctx, env) })
+	shellbustest.Serve(t, bus.Conn(t), ctx.NightlightBus.Export)
 	return m, nightlightipc.NewClient(bus.Conn(t))
 }
 
@@ -237,20 +237,21 @@ func TestTheNightlightBusSwitchesTheFilterAndSaysWhatItShows(t *testing.T) {
 	cfg := sunsetConfig(false)
 	fake := &fakeSunset{clock: sunsetDay}
 	m, client := busNightlight(t, cfg, fake.env(t))
+	filter := func() fakeSunset { return onHeadlessLoop(m.ctx.loop, func() fakeSunset { return *fake }) }
 	on := nightlightipc.Status{Enabled: true, Temperature: cfg.Nightlight.Temperature}
 	requireNightlight(t, client, "resting", nightlightipc.Status{})
-	m.RunAction(config.ParseClickAction(":toggle"))
+	m.ctx.loop.Invoke(func() { m.RunAction(config.ParseClickAction(":toggle")) })
 	requireNightlight(t, client, "toggled on", on)
-	if err := client.SetEnabled(t.Context(), false); err != nil || fake.running {
-		t.Errorf("switching off: %v, the filter runs %v", err, fake.running)
+	if err := client.SetEnabled(t.Context(), false); err != nil || filter().running {
+		t.Errorf("switching off: %v, the filter runs %v", err, filter().running)
 	}
 	requireNightlight(t, client, "switched off", nightlightipc.Status{})
-	if err := client.Preview(t.Context(), 2000); err != nil || fake.applied.Temp() != 2000 {
-		t.Errorf("a preview: %v, the filter shows %dK", err, fake.applied.Temp())
+	if err := client.Preview(t.Context(), 2000); err != nil || filter().applied.Temp() != 2000 {
+		t.Errorf("a preview: %v, the filter shows %dK", err, filter().applied.Temp())
 	}
 	requireNightlight(t, client, "previewing", nightlightipc.Status{})
-	if err := client.SetEnabled(t.Context(), true); err != nil || fake.applied.Temp() != on.Temperature {
-		t.Errorf("switching on: %v, the filter shows %dK", err, fake.applied.Temp())
+	if err := client.SetEnabled(t.Context(), true); err != nil || filter().applied.Temp() != on.Temperature {
+		t.Errorf("switching on: %v, the filter shows %dK", err, filter().applied.Temp())
 	}
 	requireNightlight(t, client, "switched on", on)
 }
