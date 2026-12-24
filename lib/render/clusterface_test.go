@@ -7,16 +7,19 @@ import (
 )
 
 // drawnFaces are faces that have glyphs for the characters of a string
-// each, a leading '*' marking one with colour glyphs.
+// each, a leading '*' marking one with colour glyphs and a leading '+' one
+// the text names.
 type drawnFaces []string
 
 func (f drawnFaces) Len() int { return len(f) }
 
 func (f drawnFaces) Covers(i int, r rune) bool {
-	return strings.ContainsRune(strings.TrimPrefix(f[i], "*"), r)
+	return strings.ContainsRune(strings.TrimLeft(f[i], "+*"), r)
 }
 
-func (f drawnFaces) Color(i int) bool { return strings.HasPrefix(f[i], "*") }
+func (f drawnFaces) Color(i int) bool { return strings.HasPrefix(strings.TrimPrefix(f[i], "+"), "*") }
+
+func (f drawnFaces) Named(i int) bool { return strings.HasPrefix(f[i], "+") }
 
 func TestTheFaceThatDrawsAClusterWholeGoesFirst(t *testing.T) {
 	for _, c := range []struct {
@@ -39,6 +42,15 @@ func TestTheFaceThatDrawsAClusterWholeGoesFirst(t *testing.T) {
 		{"a keycap whose digit the text font has", drawnFaces{"1", "*1\u20e3"}, "1\ufe0f\u20e3", 1, true},
 		{"a heart that wants emoji", drawnFaces{"\u2764", "*\u2764"}, "\u2764\ufe0f", 1, true},
 		{"a heart that wants emoji with no emoji font", drawnFaces{"Z", "\u2764"}, "\u2764\ufe0f", 1, false},
+		{"an emoji a text font has first", drawnFaces{"\u26a1", "*\u26a1"}, "\u26a1", 1, true},
+		{"an emoji with the text selector", drawnFaces{"*\u26a1", "\u26a1"}, "\u26a1\ufe0e", 1, true},
+		{"an emoji only a text font has", drawnFaces{"a", "\u26a1"}, "\u26a1", 1, false},
+		{"a frown, text by default, a colour font has first", drawnFaces{"*\u2639", "\u2639"}, "\u2639", 1, true},
+		{"a frown only a colour font has", drawnFaces{"a", "*\u2639"}, "\u2639", 1, false},
+		{"a frown in a colour font the text names", drawnFaces{"+a", "+*\u2639", "\u2639"}, "\u2639", 1, true},
+		{"a frown with the text selector in a colour font the text names", drawnFaces{"+*\u2639", "\u2639"}, "\u2639\ufe0e", 1, true},
+		{"an emoji in a text font the text names", drawnFaces{"+\u26a1", "*\u26a1"}, "\u26a1", 1, true},
+		{"a letter a colour font has first", drawnFaces{"*a", "a"}, "a", 0, true},
 		{"a letter a colour font has too", drawnFaces{"a", "*a"}, "a", 0, true},
 	} {
 		face, fit := FaceFor(c.faces, []rune(c.cluster))

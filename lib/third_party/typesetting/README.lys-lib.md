@@ -384,8 +384,11 @@ per subtable for every `Font`.
 
 `fontscan/fontmap.go`, `rune_coverage.go`: `FontMap.ResolveFaceForAny` is
 `ResolveFace` for several runes at once, so that a letter and its marks come
-from one face (#1177). It answers nil when no face has them all, where
-`ResolveFace` hands out an arbitrary one.
+from one face (#1177), among the faces its caller accepts, so that an emoji
+comes from an emoji font (#1174). It answers nil when no face has them all,
+where `ResolveFace` hands out an arbitrary one. `font/font.go`:
+`Font.HasColorGlyphs` tells an emoji font by `ColorTables`, which onerender
+reads its own faces by too.
 
 ## Not patched
 

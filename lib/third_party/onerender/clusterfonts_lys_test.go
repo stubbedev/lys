@@ -1,6 +1,7 @@
 package onerender
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -138,6 +139,73 @@ func TestAFontThatDrawsAClusterNoBetterIsNotKept(t *testing.T) {
 		}
 		if len(sys.asked) != 1 || len(fonts.sysFB) != 0 {
 			t.Errorf("the system was asked %d times and gave %d fonts with %s, want once and none kept", len(sys.asked), len(fonts.sysFB), name)
+		}
+	}
+}
+
+func TestAnEmojiIsDrawnInTheFormItAsksForWhateverComesBeforeIt(t *testing.T) {
+	const (
+		star  = "\u2726"
+		grin  = "\U0001f601"
+		smile = "\u263a"
+	)
+	symbols := recoded(t, "Cantarell-Regular.ttf", map[rune]rune{'\u2726': 'x', '\U0001f601': 'o', '\u263a': 'c'})
+	emoji := fontFixture(t, "color/twemoji_smiley-sbix.ttf")
+	drawnWith := map[string][]byte{
+		star:             symbols,
+		grin:             emoji,
+		smile:            symbols,
+		grin + "\ufe0e":  symbols,
+		smile + "\ufe0e": symbols,
+		smile + "\ufe0f": emoji,
+	}
+	clusters := slices.Sorted(maps.Keys(drawnWith))
+	for _, first := range clusters {
+		for _, second := range clusters {
+			fonts := listFonts(t, &systemFiles{files: drawnWith}, fontFixture(t, "Cantarell-Regular.ttf"))
+			runs := paintedRuns(t, "<span>"+first+"</span> <b style=\"font-weight:400\">"+second+"</b>", fonts)
+			for i, cluster := range []string{first, second} {
+				at := slices.IndexFunc(runs[i:], func(r textRun) bool { return strings.TrimSpace(r.text) == cluster })
+				if at < 0 {
+					t.Errorf("%+q beside %+q is drawn in no run of its own: %+v", cluster, first+second, runs)
+					continue
+				}
+				if want := drawnWith[cluster]; runs[i+at].file != &want[0] {
+					t.Errorf("%+q in %+q is drawn in the other font", cluster, first+" "+second)
+				}
+			}
+		}
+	}
+}
+
+func TestAnEmojiWithNoEmojiFontIsDrawnAsText(t *testing.T) {
+	const grin = "\U0001f601"
+	symbols := recoded(t, "Cantarell-Regular.ttf", map[rune]rune{'\U0001f601': 'o'})
+	runs := paintedRuns(t, grin, listFonts(t, &systemFiles{}, fontFixture(t, "Cantarell-Regular.ttf"), symbols))
+	if len(runs) != 1 || !runs[0].whole {
+		t.Errorf("an emoji only a text font has is drawn as %+v, want its glyph there", runs)
+	}
+}
+
+func TestAnEmojiFontTheStyleNamesDrawsASmileThatIsTextByDefault(t *testing.T) {
+	const smile = "\u263a"
+	symbols := recoded(t, "Cantarell-Regular.ttf", map[rune]rune{'\u263a': 'c'})
+	emoji := fontFixture(t, "color/twemoji_smiley-sbix.ttf")
+	for _, c := range []struct {
+		family, cluster string
+		want            []byte
+	}{
+		{"list, emoji", smile, emoji},
+		{"list, emoji", smile + "\ufe0e", symbols},
+		{"list", smile, symbols},
+	} {
+		fonts := listFonts(t, &systemFiles{files: map[string][]byte{smile: symbols, smile + "\ufe0e": symbols}}, fontFixture(t, "Cantarell-Regular.ttf"))
+		if err := fonts.AddFace(emoji, FaceOptions{Family: "emoji"}); err != nil {
+			t.Fatal(err)
+		}
+		runs := paintedRuns(t, `<p style="font-family:`+c.family+`">`+c.cluster+`</p>`, fonts)
+		if len(runs) != 1 || runs[0].file != &c.want[0] {
+			t.Errorf("%+q in %q is drawn in the other font: %+v", c.cluster, c.family, runs)
 		}
 	}
 }

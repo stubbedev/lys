@@ -63,7 +63,7 @@ tab, a line break, a space and a default ignorable character draw nothing
 where the face has no glyph for them, and any other character the face's
 missing-glyph shape, which upstream left out except for controls.
 
-### A letter and its marks are drawn from one font
+### A grapheme cluster is drawn from one font, in the form it asks for
 
 `clusterfonts_lys.go`, `fontmatch.go`, `fontsys.go`, `text.go`: a chain
 picks a font for each grapheme cluster through `render.FaceFor`, which
@@ -73,6 +73,10 @@ the font lacks as a box over the letter (#1177). `SystemFonts.Fallback` is
 asked for a cluster, not a character, and a font it answers with is kept
 only when it draws the cluster better than those there are. A space takes
 the font of its marks the same way, so `fallbackSegments` is gone.
+`text.PresentationOf` says whether a cluster is text or emoji (UTS #51), by
+default as with a selector, and a font of the other kind counts as not
+having it, where onefont preferred a colour font for sequences only and took
+any font a page had loaded for a single emoji (#1174).
 
 ### Selection painted as the host says
 

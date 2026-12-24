@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/assetfile"
+	"github.com/stubbedev/lys/lib/render/fonttest"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font/opentype"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
@@ -96,6 +97,23 @@ func fixture(t *testing.T, name string) []byte {
 	return data
 }
 
+// checkFallback checks that s draws cluster with the face of the file want,
+// and with none for no file.
+func checkFallback(t *testing.T, s *store, name, cluster string, want []byte) {
+	t.Helper()
+	face, ok, err := s.coveringFace(cluster)
+	if err != nil || ok != (want != nil) {
+		t.Errorf("%s: a face %v (%v), want one %v", name, ok, err, want != nil)
+		return
+	}
+	if !ok {
+		return
+	}
+	if got, err := face.Data(); err != nil || !bytes.Equal(got, want) {
+		t.Errorf("%s: a face of a %d-byte file (%v), want the %d-byte one", name, len(got), err, len(want))
+	}
+}
+
 func TestAFallbackFaceDrawsAsMuchOfAClusterAsAnyDoes(t *testing.T) {
 	letters, marks := fixture(t, "Cantarell-Regular.ttf"), fixture(t, "Quicksand-VF.ttf")
 	s := fixtureStore(t, letters, marks)
@@ -111,20 +129,32 @@ func TestAFallbackFaceDrawsAsMuchOfAClusterAsAnyDoes(t *testing.T) {
 		{"a letter with a selector", "l\ufe0f", letters},
 		{"a character none has", "\u4e2d", nil},
 	} {
-		face, ok, err := s.coveringFace(c.cluster)
-		if err != nil || ok != (c.want != nil) {
-			t.Errorf("%s: a face %v (%v), want one %v", c.name, ok, err, c.want != nil)
-			continue
-		}
-		if !ok {
-			continue
-		}
-		if got, err := face.Data(); err != nil || !bytes.Equal(got, c.want) {
-			t.Errorf("%s: a face of a %d-byte file (%v), want the %d-byte one", c.name, len(got), err, len(c.want))
-		}
+		checkFallback(t, s, c.name, c.cluster, c.want)
 	}
 	if _, _, err := s.coveringFace(""); err == nil {
 		t.Error("an empty cluster has a fallback")
+	}
+}
+
+func TestAFallbackFaceIsOfThePresentationAskedFor(t *testing.T) {
+	symbols, err := fonttest.Recoded(fixture(t, "Cantarell-Regular.ttf"), map[rune]rune{'\U0001f601': 'o', '\u263a': 'c', '\u2764': 'v'})
+	if err != nil {
+		t.Fatal(err)
+	}
+	emoji := fixture(t, filepath.Join("..", "..", "..", "..", "lib", "render", "testdata", "color", "twemoji_smiley-sbix.ttf"))
+	for _, s := range []*store{fixtureStore(t, symbols, emoji), fixtureStore(t, emoji, symbols)} {
+		for _, c := range []struct {
+			name, cluster string
+			want          []byte
+		}{
+			{"an emoji", "\U0001f601", emoji},
+			{"an emoji with the text selector", "\U0001f601\ufe0e", symbols},
+			{"a smile, text by default", "\u263a", symbols},
+			{"a smile with the emoji selector", "\u263a\ufe0f", emoji},
+			{"a heart for an emoji the emoji font lacks", "\u2764\ufe0f", symbols},
+		} {
+			checkFallback(t, s, c.name, c.cluster, c.want)
+		}
 	}
 }
 

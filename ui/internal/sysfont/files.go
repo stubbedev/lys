@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/text"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
 )
@@ -117,14 +118,24 @@ func (s *store) coveringFace(cluster string) (Face, bool, error) {
 
 // clusterFace is the first face, of families and then of any in fm, that has a
 // glyph for every character of cluster, as it is written or composed, else for
-// its first character, and nil when none has. Caller holds the store's mu.
+// its first character, and nil when none has. A face of the presentation
+// cluster asks for goes before any other. Caller holds the store's mu.
 func clusterFace(fm *fontscan.FontMap, families []string, cluster []rune) *font.Face {
 	setQuery(fm, families, cluster[0], regAspect)
 	written, composed := render.ClusterGlyphs(cluster), render.ClusterGlyphs(render.ComposedCluster(cluster))
-	if face := fm.ResolveFaceForAny(written, composed); face != nil {
-		return face
+	form := text.PresentationOf(cluster)
+	for _, fits := range [...]func(*font.Face) bool{
+		func(f *font.Face) bool { return form.Suits(f.HasColorGlyphs()) },
+		func(*font.Face) bool { return true },
+	} {
+		if face := fm.ResolveFaceForAny(fits, written, composed); face != nil {
+			return face
+		}
+		if face := fm.ResolveFaceForAny(fits, cluster[:1]); face != nil {
+			return face
+		}
 	}
-	return fm.ResolveFaceForAny(cluster[:1])
+	return nil
 }
 
 var generics = []string{fontscan.SansSerif, fontscan.Serif, fontscan.Monospace}

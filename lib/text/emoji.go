@@ -1,9 +1,26 @@
 package text
 
-import (
-	"slices"
-	"unicode"
+import "unicode"
+
+// Presentation is the form a grapheme cluster asks to be drawn in (UTS #51
+// section 2).
+type Presentation uint8
+
+// The presentations. A cluster that holds no emoji asks for none, and one
+// whose emoji is shown as text unless a selector says otherwise asks for text
+// by default.
+const (
+	AnyPresentation Presentation = iota
+	DefaultTextPresentation
+	TextPresentation
+	EmojiPresentation
 )
+
+// Suits reports whether a font draws its characters in the form p asks for:
+// an emoji font, which has colour glyphs, as emoji, and any other as text.
+func (p Presentation) Suits(color bool) bool {
+	return p == AnyPresentation || color == (p == EmojiPresentation)
+}
 
 // The characters of emoji sequences (UTS #51 section 1.4).
 const (
@@ -11,32 +28,36 @@ const (
 	textSelector     = '\ufe0e'
 	enclosingKeycap  = '\u20e3'
 	zeroWidthJoiner  = '\u200d'
-	firstRegional    = '\U0001f1e6'
-	lastRegional     = '\U0001f1ff'
 	lightestSkinTone = '\U0001f3fb'
 	darkestSkinTone  = '\U0001f3ff'
 )
 
-// WantsEmoji reports whether cluster, one grapheme cluster, is a sequence
-// that asks for the emoji form of its characters (UTS #51 section 1.4): one
-// with the emoji selector or a keycap, a skin tone, a joiner after an emoji,
-// or a flag. The text selector takes the request back.
-func WantsEmoji(cluster []rune) bool {
-	if len(cluster) < 2 || slices.Contains(cluster, textSelector) {
-		return false
+// PresentationOf is the form cluster, one grapheme cluster, asks for (UTS #51
+// section 2, which CSS calls font-variant-emoji: normal): the one its
+// selector names, emoji for a sequence of emoji, else the one its first
+// character is shown in by default.
+func PresentationOf(cluster []rune) Presentation {
+	if len(cluster) == 0 {
+		return AnyPresentation
 	}
-	regionals := 0
-	for i, r := range cluster {
+	emoji := unicode.Is(emojiPresentation, cluster[0])
+	for i, r := range cluster[1:] {
 		switch {
+		case r == textSelector:
+			return TextPresentation
 		case r == emojiSelector, r == enclosingKeycap, r >= lightestSkinTone && r <= darkestSkinTone:
-			return true
-		case r == zeroWidthJoiner && i > 0 && unicode.In(cluster[i-1], emojiPresentation, emojiText):
-			return true
-		case r >= firstRegional && r <= lastRegional:
-			regionals++
+			emoji = true
+		case r == zeroWidthJoiner && unicode.Is(emojiText, cluster[i]):
+			emoji = true
 		}
 	}
-	return regionals == 2
+	switch {
+	case emoji:
+		return EmojiPresentation
+	case unicode.Is(emojiText, cluster[0]):
+		return DefaultTextPresentation
+	}
+	return AnyPresentation
 }
 
 // emojiPresentation are the characters shown as emoji unless a text selector

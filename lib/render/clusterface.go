@@ -14,6 +14,9 @@ type Faces interface {
 	Covers(i int, r rune) bool
 	// Color reports whether face i has colour glyphs, as an emoji font has.
 	Color(i int) bool
+	// Named reports whether whoever wrote the text named face i for it,
+	// rather than it being one to fall back on.
+	Named(i int) bool
 }
 
 // FaceFit is how well a face draws a grapheme cluster, the best last.
@@ -36,11 +39,12 @@ const (
 // the first of those that fit it best, and the first of all when none has a
 // glyph for it. A cluster is drawn from one face, so one that has a letter
 // and its marks goes before one that has the letter alone (CSS Fonts 4
-// section 5.3), and a colour face before the others for a sequence that
-// wants emoji.
+// section 5.3), and a face of the presentation the cluster asks for before
+// any other. An emoji font the text names draws an emoji that is text only by
+// default.
 func FaceFor(faces Faces, cluster []rune) (int, FaceFit) {
 	best, fit := 0, FitNone
-	c := needs{cluster: cluster, emoji: text.WantsEmoji(cluster)}
+	c := needs{cluster: cluster, form: text.PresentationOf(cluster)}
 	for i := range faces.Len() {
 		if f := c.fitOf(faces, i); f > fit {
 			best, fit = i, f
@@ -74,12 +78,12 @@ func ComposedCluster(cluster []rune) []rune { return []rune(norm.NFC.String(stri
 type needs struct {
 	cluster  []rune
 	composed []rune
-	emoji    bool
+	form     text.Presentation
 }
 
 func (n *needs) fitOf(faces Faces, i int) FaceFit {
 	whole, base := fitOtherWhole, fitOtherBase
-	if !n.emoji || faces.Color(i) {
+	if n.form.Suits(faces.Color(i)) || n.form == text.DefaultTextPresentation && faces.Named(i) {
 		whole, base = FitWhole, fitBase
 	}
 	if coversAll(faces, i, n.cluster) {

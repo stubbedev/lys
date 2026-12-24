@@ -35,7 +35,7 @@ func TestAFaceForATextHasEveryRuneOfIt(t *testing.T) {
 			texts = append(texts, []rune(s))
 		}
 		got := ""
-		if face := fm.ResolveFaceForAny(texts...); face != nil {
+		if face := fm.ResolveFaceForAny(anyFace, texts...); face != nil {
 			got = fm.FontLocation(face.Font).File
 		}
 		if got != c.want {

@@ -499,12 +499,15 @@ func (s *fontSet) build(st *Style) (*fontChain, bool) {
 		}
 	}
 	c := &fontChain{adj: st.FontSizeAdjust, set: s}
-	fonts := make([]onefont.Font, len(ents))
+	fonts, named := make([]onefont.Font, len(ents)), 0
 	for i, e := range ents {
 		c.faces = append(c.faces, e.ff)
 		fonts[i] = e.font
+		if e.list {
+			named++
+		}
 	}
-	c.chain = &clusterFonts{faces: c.faces, fonts: fonts}
+	c.chain = &clusterFonts{faces: c.faces, fonts: fonts, named: named}
 	// The first available font (CSS Fonts 4 section 5.1): the first listed
 	// family whose face covers U+0020.
 	for _, e := range ents {

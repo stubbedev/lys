@@ -577,11 +577,13 @@ func (fm *FontMap) buildCandidates() {
 
 // returns nil if not candidates supports the rune `r`
 func (fm *FontMap) resolveForRune(candidates []int, r rune) *font.Face {
-	return fm.resolveForAny(candidates, []rune{r})
+	return fm.resolveForAny(candidates, anyFace, []rune{r})
 }
 
-// returns nil if no candidate supports every rune of one of `texts`
-func (fm *FontMap) resolveForAny(candidates []int, texts ...[]rune) *font.Face {
+func anyFace(*font.Face) bool { return true }
+
+// returns nil if no candidate `fits` accepts supports every rune of one of `texts`
+func (fm *FontMap) resolveForAny(candidates []int, fits func(*font.Face) bool, texts ...[]rune) *font.Face {
 	for _, footprintIndex := range candidates {
 		fm.realize(footprintIndex)
 		// check the coverage
@@ -593,7 +595,9 @@ func (fm *FontMap) resolveForAny(candidates []int, texts ...[]rune) *font.Face {
 				continue
 			}
 
-			return face
+			if fits(face) {
+				return face
+			}
 		}
 	}
 
@@ -699,13 +703,13 @@ func (fm *FontMap) ResolveFace(r rune) (face *font.Face) {
 }
 
 // ResolveFaceForAny is [ResolveFace] for a grapheme cluster, given as the
-// texts it can be drawn as: the first face, in the order that tries them,
-// with a glyph for every rune of one of them. It returns nil, not an
-// arbitrary face, when there is none.
-func (fm *FontMap) ResolveFaceForAny(texts ...[]rune) *font.Face {
+// texts it can be drawn as: the first face fits accepts, in the order that
+// tries them, with a glyph for every rune of one of them. It returns nil, not
+// an arbitrary face, when there is none.
+func (fm *FontMap) ResolveFaceForAny(fits func(*font.Face) bool, texts ...[]rune) *font.Face {
 	fm.buildCandidates()
 	for _, candidates := range [...][]int{fm.candidates.withoutFallback, fm.candidates.withFallback, fm.candidates.manual, fm.scriptMap[fm.script]} {
-		if face := fm.resolveForAny(candidates, texts...); face != nil {
+		if face := fm.resolveForAny(candidates, fits, texts...); face != nil {
 			return face
 		}
 	}

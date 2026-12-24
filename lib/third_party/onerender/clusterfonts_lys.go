@@ -2,10 +2,12 @@ package onerender
 
 import (
 	"iter"
+	"slices"
 
 	"recursiveai.org/go/onefont"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 )
 
 // clusterFonts is the fonts of a chain in order of preference. It picks a
@@ -15,6 +17,7 @@ import (
 type clusterFonts struct {
 	faces []*FontFace
 	fonts []onefont.Font
+	named int // how many of them, the first, are of the style's font-family
 	seg   onefont.Segmenter
 	ends  []int
 	rs    []rune
@@ -27,6 +30,8 @@ func (c *clusterFonts) Len() int { return len(c.fonts) }
 func (c *clusterFonts) Covers(i int, r rune) bool { return c.fonts[i].GlyphIndex(r) != 0 }
 
 func (c *clusterFonts) Color(i int) bool { return c.faces[i].colored }
+
+func (c *clusterFonts) Named(i int) bool { return i < c.named }
 
 // fontRuns are the stretches of text each drawn with one font. A cluster
 // that shows nothing takes the font of the one before it. The slice is good
@@ -43,16 +48,16 @@ func (c *clusterFonts) fontRuns(text string) []onefont.FontRun {
 	start := 0
 	for cl, end := range c.clusters(text) {
 		n := len(c.runs)
-		var font int
+		var picked int
 		if n > 0 && showsNothing(cl[0]) {
-			font = c.runs[n-1].Font
+			picked = c.runs[n-1].Font
 		} else {
-			font, _ = render.FaceFor(c, cl)
+			picked, _ = render.FaceFor(c, cl)
 		}
-		if n > 0 && c.runs[n-1].Font == font {
+		if n > 0 && c.runs[n-1].Font == picked {
 			c.runs[n-1].End = end
 		} else {
-			c.runs = append(c.runs, onefont.FontRun{Start: start, End: end, Font: font})
+			c.runs = append(c.runs, onefont.FontRun{Start: start, End: end, Font: picked})
 		}
 		start = end
 	}
@@ -115,16 +120,8 @@ func showsNothing(r rune) bool {
 	return false
 }
 
-// colorGlyphTables are the tables that hold a font's colour glyphs.
-var colorGlyphTables = [...]string{"CBDT", "COLR", "sbix", "SVG "}
-
 func hasColorGlyphs(f *onefont.Face) bool {
-	for _, t := range colorGlyphTables {
-		if f.HasTable(onefont.MakeTag(t)) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(font.ColorTables[:], func(table string) bool { return f.HasTable(onefont.MakeTag(table)) })
 }
 
 // faceList is faces as they are in their files.
@@ -135,3 +132,6 @@ func (l faceList) Len() int { return len(l) }
 func (l faceList) Covers(i int, r rune) bool { return l[i].Face.GlyphIndex(r) != 0 }
 
 func (l faceList) Color(i int) bool { return l[i].colored }
+
+// Named is false: they are what the system answered with.
+func (l faceList) Named(int) bool { return false }

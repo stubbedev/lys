@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font/cff"
 	ot "github.com/stubbedev/lys/lib/third_party/typesetting/font/opentype"
@@ -193,7 +194,15 @@ type Font struct {
 
 	upem    uint16 // cached value
 	nGlyphs int
+	colored bool // has one of [ColorTables]
 }
+
+// ColorTables are the tables that hold a font's colour glyphs.
+var ColorTables = [...]string{"CBDT", "COLR", "sbix", "SVG "}
+
+// HasColorGlyphs reports whether the font has colour glyphs, as an emoji
+// font has.
+func (f *Font) HasColorGlyphs() bool { return f.colored }
 
 // NewFont loads all the font tables, sanitizing them.
 // An error is returned only when required tables 'cmap', 'head', 'maxp' are invalid (or missing).
@@ -204,6 +213,7 @@ func NewFont(ld *ot.Loader) (*Font, error) {
 		err error
 	)
 	out.Flavor = ld.Type
+	out.colored = slices.ContainsFunc(ColorTables[:], func(table string) bool { return ld.HasTable(ot.MustNewTag(table)) })
 
 	// 'cmap' handling depend on os2
 	raw, _ := ld.RawTable(ot.Tag('O'<<24 | 'S'<<16 | '/'<<8 | '2'))
