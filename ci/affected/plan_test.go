@@ -1144,6 +1144,25 @@ func TestPackageInputsMustNameGoModAndPaths(t *testing.T) {
 // A job covering other components runs for a change to any of them, its
 // own component unaffected, once, with its component's dev shell built;
 // a change to none of them runs it not at all.
+func TestTheChecksOfAJobAreBuiltWheneverItRuns(t *testing.T) {
+	cfg := testConfig
+	cfg.Components = maps.Clone(testComponents)
+	cfg.Components["packaging"] = Component{Checks: []Runner{X86_64}, Jobs: []Job{{Name: "format", Runners: []Runner{X86_64}, Run: "just checks packaging-format", Covers: []string{"wm"}}}}
+	builds := func(name string, names ...string) bool {
+		return slices.ContainsFunc(plan(cfg, names, everything).Builds, func(m Matrix) bool {
+			return slices.Contains(strings.Fields(m.Run), name)
+		})
+	}
+	for _, tc := range []struct {
+		names []string
+		want  bool
+	}{{[]string{"wm"}, true}, {[]string{"packaging"}, true}, {[]string{"login"}, false}} {
+		if got := builds("packaging", tc.names...); got != tc.want {
+			t.Errorf("a change to %v builds packaging's checks: %v, want %v", tc.names, got, tc.want)
+		}
+	}
+}
+
 func TestAJobRunsForTheComponentsItCovers(t *testing.T) {
 	cfg := testConfig
 	cfg.Components = maps.Clone(testComponents)

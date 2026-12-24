@@ -1012,11 +1012,15 @@ func goJobID(job []Target, r Runner) string {
 	return matrixID(goJobKey(job), r)
 }
 
+// sharedBuild builds the packages and checks of the components names on r
+// outside the lanes, and the checks of a component whose job runs for one it
+// covers: the job only substitutes what a build pushed.
 func (cfg Config) sharedBuild(names []string, r Runner) (Matrix, bool) {
 	var shared []string
-	for _, name := range names {
+	for _, name := range cfg.jobComponents(names) {
 		c := cfg.Components[name]
-		if len(c.vmChecks(r)) == 0 && (len(cfg.suites(c, r)) > 0 || slices.Contains(c.Checks, r)) {
+		suites := len(cfg.suites(c, r)) > 0 && slices.Contains(names, name)
+		if len(c.vmChecks(r)) == 0 && (suites || slices.Contains(c.Checks, r)) {
 			shared = append(shared, name)
 		}
 	}
