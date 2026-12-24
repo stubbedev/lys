@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 )
@@ -118,7 +119,7 @@ func TestTheSystemReadsOnlyKeyboardLEDsAndSetsThemThroughLogind(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := fake.CallsTo("Session.SetBrightness")
-	if len(calls) != 1 || !slices.Equal(calls[0].Args, []any{"leds", "tpacpi::kbd_backlight", uint32(0)}) {
+	if len(calls) != 1 || !slices.Equal(calls[0].Args, []any{kernfs.LEDs, "tpacpi::kbd_backlight", uint32(0)}) {
 		t.Errorf("SetBrightness calls %+v, want one for leds tpacpi::kbd_backlight 0", calls)
 	}
 	if err := os.Remove(filepath.Join(dir, "tpacpi::kbd_backlight", "max_brightness")); err != nil {

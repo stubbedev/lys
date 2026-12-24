@@ -8,11 +8,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logind"
 )
 
 // SysfsDir is where the kernel lists the LEDs.
-const SysfsDir = "/sys/class/leds"
+const SysfsDir = kernfs.Classes + "/" + kernfs.LEDs
 
 // keyboardSuffix names the LEDs that light a keyboard, tpacpi::kbd_backlight
 // or dell::kbd_backlight among them.

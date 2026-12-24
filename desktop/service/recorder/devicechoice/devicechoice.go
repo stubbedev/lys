@@ -44,7 +44,7 @@ func MicrophoneChoices(sources []Source) []DeviceChoice {
 // name at its lowest capture node. A system without the video4linux
 // class has no cameras; any other failure to list them is an error.
 func Cameras() ([]DeviceChoice, error) {
-	return cameras("/sys/class/video4linux", v4l2.CaptureCard)
+	return cameras(kernfs.Classes+"/"+kernfs.Video4Linux, v4l2.CaptureCard)
 }
 
 // NoCameras is the camera list before any camera is known: automatic alone.

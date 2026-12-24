@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/backlight"
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 func TestEnumerateReadsSysfs(t *testing.T) {
@@ -121,7 +122,7 @@ func TestBacklightConnectorFollowsTheSysfsLink(t *testing.T) {
 		"acpi_video0":     {Type: "firmware", Brightness: 50, Max: 100},
 	})
 	dir := string(class)
-	connector := filepath.Join(t.TempDir(), "devices", "pci0000:00", "0000:00:02.0", "drm", "card1", "card1-eDP-1")
+	connector := filepath.Join(t.TempDir(), "devices", "pci0000:00", "0000:00:02.0", kernfs.DRM, "card1", "card1-eDP-1")
 	if err := os.MkdirAll(connector, 0o755); err != nil {
 		t.Fatal(err)
 	}

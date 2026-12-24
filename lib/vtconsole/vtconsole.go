@@ -17,6 +17,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 // Class is where the kernel lists its consoles and framebuffers.
@@ -26,7 +28,7 @@ type Class struct {
 }
 
 // System is the running kernel's.
-var System = Class{Consoles: "/sys/class/vtconsole", Framebuffers: "/sys/class/graphics"}
+var System = Class{Consoles: kernfs.Classes + "/" + kernfs.VTConsole, Framebuffers: kernfs.Classes + "/" + kernfs.Graphics}
 
 const framebufferConsole = "frame buffer device"
 

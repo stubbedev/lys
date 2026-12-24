@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/backlight"
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -91,7 +92,7 @@ func TestSetGoesThroughLogindWhenItAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := fake.CallsTo("Session.SetBrightness")
-	if len(calls) != 1 || !slices.Equal(calls[0].Args, []any{"backlight", "intel_backlight", uint32(6000)}) {
+	if len(calls) != 1 || !slices.Equal(calls[0].Args, []any{kernfs.Backlight, "intel_backlight", uint32(6000)}) {
 		t.Fatalf("SetBrightness calls %v, want one for 6000", calls)
 	}
 	if got := level(t, class, "intel_backlight"); got != 3000 {
@@ -260,7 +261,7 @@ func TestLogindWriterResolvesTheDisplaySessionOnce(t *testing.T) {
 		t.Fatalf("SetBrightness calls %v, want two", calls)
 	}
 	for i, value := range []uint32{300, 600} {
-		want := []any{"backlight", "intel_backlight", value}
+		want := []any{kernfs.Backlight, "intel_backlight", value}
 		if calls[i].Path != logind.SessionPath("2") || !slices.Equal(calls[i].Args, want) {
 			t.Errorf("SetBrightness call %d: %v, want %v on %s", i, calls[i], want, logind.SessionPath("2"))
 		}

@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/drmconn"
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 // Class is a sysfs class directory of backlight devices, a directory
@@ -22,7 +23,7 @@ import (
 type Class string
 
 // System is the kernel's backlight class.
-const System Class = "/sys/class/backlight"
+const System Class = kernfs.Classes + "/" + kernfs.Backlight
 
 func (c Class) device(name string, attr ...string) string {
 	return filepath.Join(append([]string{string(c), name}, attr...)...)

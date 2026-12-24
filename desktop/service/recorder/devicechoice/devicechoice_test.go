@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 func TestMicrophoneChoices(t *testing.T) {
@@ -44,7 +46,7 @@ func TestCameras(t *testing.T) {
 }
 
 func TestCamerasThatCannotBeListedAreAnError(t *testing.T) {
-	notADir := filepath.Join(t.TempDir(), "video4linux")
+	notADir := filepath.Join(t.TempDir(), kernfs.Video4Linux)
 	if err := os.WriteFile(notADir, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}

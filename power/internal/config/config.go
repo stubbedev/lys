@@ -26,7 +26,7 @@ const (
 	DefaultDevDir      = kernfs.Dev
 	DefaultCgroupDir   = "/sys/fs/cgroup"
 	DefaultProcDir     = kernfs.Proc
-	DefaultPowercapDir = "/sys/class/powercap"
+	DefaultPowercapDir = kernfs.Classes + "/" + kernfs.Powercap
 	DefaultDRIDebugDir = "/sys/kernel/debug/dri"
 	DefaultUserRunDir  = xdg.LoginRuntimeDirs
 	DefaultSysDir      = kernfs.Sys

@@ -5,10 +5,12 @@ package drmconn
 import (
 	"path/filepath"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 // Dir is the sysfs class directory of DRM cards and connectors.
-const Dir = "/sys/class/drm"
+const Dir = kernfs.Classes + "/" + kernfs.DRM
 
 // Name is the connector a sysfs entry such as card1-DP-3 is, DP-3; an
 // entry that is no connector (a card, a render node) is not ok.

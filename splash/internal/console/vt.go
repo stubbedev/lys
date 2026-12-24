@@ -35,7 +35,7 @@ type Paths struct {
 }
 
 // SystemPaths are the kernel's: /sys/class/tty and /dev.
-var SystemPaths = Paths{Sysfs: "/sys/class/tty", Dev: kernfs.Dev}
+var SystemPaths = Paths{Sysfs: kernfs.Classes + "/" + kernfs.TTY, Dev: kernfs.Dev}
 
 // ErrNoVT is what OpenActive wraps on a kernel without virtual terminals.
 var ErrNoVT = errors.New("console: the kernel has no virtual terminals")

@@ -22,8 +22,15 @@ const (
 // The subsystems of devices that lys follows, as udev's events and the
 // directories below Classes name them.
 const (
+	Backlight   = "backlight"
 	DRM         = "drm"
+	Graphics    = "graphics"
+	LEDs        = "leds"
 	PowerSupply = "power_supply"
+	Powercap    = "powercap"
+	TTY         = "tty"
+	Video4Linux = "video4linux"
+	VTConsole   = "vtconsole"
 )
 
 // Classes is where sysfs lists the devices of each subsystem.
