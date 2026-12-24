@@ -162,7 +162,12 @@ type painter struct {
 	sx   float64
 	sy   float64
 	used map[ItemID]struct{}
-	pool *paintPool
+	// nextSub is the sub-index the search for a free id of a part goes on
+	// from, by the part's first id; spare counts the ids given out of
+	// spareOwner.
+	nextSub map[ItemID]int
+	spare   ItemID
+	pool    *paintPool
 	// bgNode is the element whose background paints on the canvas.
 	canvasFrom NodeID
 	// pageBox is the page being painted, nil outside paged output.
@@ -357,18 +362,44 @@ func (p *Page) paintMarkFor(l *DisplayList, opts PaintOptions) (paintMark, bool)
 	return paintMark{p.layouts, p.scrollGen, gen, l.stamp, opts, p.opts.DevicePixelRatio, p.opts.Width, p.opts.Height, p.controlSig(), len(p.imgs.list), p.repaints}, true
 }
 
+// spareOwner owns the item ids of what a node paints past the 65536 repeats
+// one part has room for; no node is numbered so high.
+const spareOwner = math.MaxUint32
+
 // uid makes an item id for an owner and part, bumping the sub-index when the
-// id is taken so an id is never used twice in a list.
+// id is taken so an id is never used twice in a list. The search goes on from
+// where the part's last one ended, so a part that repeats n times, as the
+// lines of one text do, costs n steps.
 func (q *painter) uid(owner NodeID, part int, sub int) ItemID {
-	id := MakeItemID(uint32(owner), uint16(part), uint16(sub)) ^ q.salt
-	for {
-		if _, dup := q.used[id]; !dup && !(q.l.frames && q.l.Find(id) >= 0) {
-			q.used[id] = struct{}{}
+	first := MakeItemID(uint32(owner), uint16(part), 0)
+	if id, ok := q.take(first | ItemID(uint16(sub))); ok {
+		return id
+	}
+	next := max(q.nextSub[first], int(uint16(sub))+1)
+	for ; next <= math.MaxUint16; next++ {
+		if id, ok := q.take(first | ItemID(next)); ok {
+			q.nextSub[first] = next + 1
 			return id
 		}
-		sub++
-		id = MakeItemID(uint32(owner), uint16(part), uint16(sub)) ^ q.salt
 	}
+	q.nextSub[first] = next
+	for {
+		q.spare++
+		if id, ok := q.take(ItemID(spareOwner)<<32 | q.spare); ok {
+			return id
+		}
+	}
+}
+
+// take claims id, as the painted document salts it, unless an item of the
+// list has it.
+func (q *painter) take(id ItemID) (ItemID, bool) {
+	id ^= q.salt
+	if _, dup := q.used[id]; dup || q.l.frames && q.l.Find(id) >= 0 {
+		return 0, false
+	}
+	q.used[id] = struct{}{}
+	return id, true
 }
 
 // layoutUnit is v as a browser's layout stores it: a multiple of 1/64 device
@@ -1609,6 +1640,7 @@ type paintPool struct {
 	frames  [][]paintStackFrame
 	lists   []*scLists2
 	used    map[ItemID]struct{}
+	nextSub map[ItemID]int
 	seen    []bool
 	seq     []uint16
 	rank    []int32
@@ -1644,11 +1676,12 @@ func (pp *paintPool) begin(q *painter, n int) {
 		clear(pp.seq)
 	}
 	if pp.used == nil {
-		pp.used = map[ItemID]struct{}{}
+		pp.used, pp.nextSub = map[ItemID]struct{}{}, map[ItemID]int{}
 	} else {
 		clear(pp.used)
+		clear(pp.nextSub)
 	}
-	q.seen, q.seq, q.used = pp.seen, pp.seq, pp.used
+	q.seen, q.seq, q.used, q.nextSub = pp.seen, pp.seq, pp.used, pp.nextSub
 }
 
 func (pp *paintPool) blendBuf(n int) []bool {

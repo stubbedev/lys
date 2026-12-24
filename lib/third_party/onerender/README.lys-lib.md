@@ -87,6 +87,13 @@ part of the class key there. `page.go`, `scrollbutton.go`,
 can generate a box: a `::before`, `::after` or scroll button with
 content, a marker of a list item.
 
+### Item ids of a part that repeats
+
+`paint.go`: the search for a free item id goes on from where the part's
+last one ended, and past the 65536 a part has room for takes ids of an
+owner no node has. It began at the repeat's own index each time, which
+cost the square of the lines of a selected text.
+
 ### Restyles that follow the interaction state
 
 `form_input.go`, `page_sync.go`: a hover, press or focus move restyles
