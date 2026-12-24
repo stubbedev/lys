@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -38,10 +39,10 @@ func values(cs []choice) []string {
 
 func TestTheOutputsAreTheConnectedConnectors(t *testing.T) {
 	h := fakeHost(t, nil)
-	put(t, h.path("sys/class/drm/card0-DP-1/status"), "connected\n")
-	put(t, h.path("sys/class/drm/card0-HDMI-A-1/status"), "disconnected\n")
-	put(t, h.path("sys/class/drm/card1-eDP-1/status"), "connected\n")
-	put(t, h.path("sys/class/drm/renderD128/status"), "connected\n")
+	put(t, h.path(kernfs.Classes, kernfs.DRM, "card0-DP-1/status"), "connected\n")
+	put(t, h.path(kernfs.Classes, kernfs.DRM, "card0-HDMI-A-1/status"), "disconnected\n")
+	put(t, h.path(kernfs.Classes, kernfs.DRM, "card1-eDP-1/status"), "connected\n")
+	put(t, h.path(kernfs.Classes, kernfs.DRM, "renderD128/status"), "connected\n")
 	if got := values(h.outputs()); !slices.Equal(got, []string{"DP-1", "eDP-1"}) {
 		t.Fatalf("%q", got)
 	}
@@ -55,10 +56,10 @@ func TestTheDRMDevicesAreTheCardsWithTheirDrivers(t *testing.T) {
 	put(t, h.path("dev/dri/card0"), "")
 	put(t, h.path("dev/dri/renderD128"), "")
 	put(t, h.path("sys/bus/pci/drivers/amdgpu/x"), "")
-	if err := os.MkdirAll(h.path("sys/class/drm/card0/device"), 0o755); err != nil {
+	if err := os.MkdirAll(h.path(kernfs.Classes, kernfs.DRM, "card0/device"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(h.path("sys/bus/pci/drivers/amdgpu"), h.path("sys/class/drm/card0/device/driver")); err != nil {
+	if err := os.Symlink(h.path("sys/bus/pci/drivers/amdgpu"), h.path(kernfs.Classes, kernfs.DRM, "card0/device/driver")); err != nil {
 		t.Fatal(err)
 	}
 	put(t, h.path("dev/dri/card1"), "")
@@ -71,7 +72,7 @@ func TestTheDRMDevicesAreTheCardsWithTheirDrivers(t *testing.T) {
 func TestTheInterfacesSensorsAndPAMServicesAreListed(t *testing.T) {
 	h := fakeHost(t, nil)
 	for n, state := range map[string]string{"lo": "unknown", "wlan0": "up", "eth0": "down", "tun0": "unknown"} {
-		put(t, h.path("sys/class/net", n, "operstate"), state+"\n")
+		put(t, h.path(kernfs.Classes, kernfs.Net, n, "operstate"), state+"\n")
 	}
 	tr := locale.T()
 	nets := h.interfaces()
@@ -83,12 +84,12 @@ func TestTheInterfacesSensorsAndPAMServicesAreListed(t *testing.T) {
 	if !maps.Equal(states, want) {
 		t.Fatalf("interfaces %v, want %v", states, want)
 	}
-	put(t, h.path("sys/class/hwmon/hwmon0/name"), "k10temp\n")
-	put(t, h.path("sys/class/hwmon/hwmon0/temp1_input"), "45000")
-	put(t, h.path("sys/class/hwmon/hwmon0/temp1_label"), "Tctl\n")
-	put(t, h.path("sys/class/hwmon/hwmon1/name"), "nvme\n")
-	put(t, h.path("sys/class/hwmon/hwmon1/temp1_input"), "40000")
-	put(t, h.path("sys/class/hwmon/hwmon1/fan1_input"), "900")
+	put(t, h.path(kernfs.Classes, kernfs.HWMon, "hwmon0/name"), "k10temp\n")
+	put(t, h.path(kernfs.Classes, kernfs.HWMon, "hwmon0/temp1_input"), "45000")
+	put(t, h.path(kernfs.Classes, kernfs.HWMon, "hwmon0/temp1_label"), "Tctl\n")
+	put(t, h.path(kernfs.Classes, kernfs.HWMon, "hwmon1/name"), "nvme\n")
+	put(t, h.path(kernfs.Classes, kernfs.HWMon, "hwmon1/temp1_input"), "40000")
+	put(t, h.path(kernfs.Classes, kernfs.HWMon, "hwmon1/fan1_input"), "900")
 	got := h.sensors()
 	if !slices.Equal(values(got), []string{"Tctl", "temp1"}) || got[0].group != "k10temp" || got[1].group != "nvme" {
 		t.Fatalf("sensors %+v", got)
@@ -96,7 +97,7 @@ func TestTheInterfacesSensorsAndPAMServicesAreListed(t *testing.T) {
 	if want := tr.Get("settings-sensor-reading", i18n.Str("sensor", "Tctl"), i18n.Int("celsius", 45)); got[0].label != want {
 		t.Errorf("the sensor reads %q, want %q", got[0].label, want)
 	}
-	put(t, h.path("sys/class/hwmon/hwmon1/temp1_input"), "")
+	put(t, h.path(kernfs.Classes, kernfs.HWMon, "hwmon1/temp1_input"), "")
 	if got := h.sensors(); got[1].label != "temp1" {
 		t.Errorf("a sensor with no reading reads %q", got[1].label)
 	}

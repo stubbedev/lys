@@ -24,7 +24,7 @@ type Subsystem string
 
 const (
 	DRM         Subsystem = kernfs.DRM
-	Input       Subsystem = "input"
+	Input       Subsystem = kernfs.Input
 	PowerSupply Subsystem = kernfs.PowerSupply
 )
 
@@ -123,7 +123,7 @@ func SystemRoots() Roots {
 func Enumerate(roots Roots, seat string, subsystems ...Subsystem) ([]UdevDevice, error) {
 	var out []UdevDevice
 	for _, sub := range subsystems {
-		dir := filepath.Join(roots.Sys, "class", string(sub))
+		dir := filepath.Join(roots.Sys, kernfs.ClassDir, string(sub))
 		entries, err := os.ReadDir(dir)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue

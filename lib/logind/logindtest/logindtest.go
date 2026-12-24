@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/uaccess"
@@ -871,7 +872,7 @@ func (o sessionObject) SetBrightness(subsystem, name string, value uint32) *dbus
 	if err := o.enter("SetBrightness", subsystem, name, value); err != nil {
 		return err
 	}
-	if subsystem != "backlight" && subsystem != "leds" {
+	if subsystem != kernfs.Backlight && subsystem != kernfs.LEDs {
 		return dbusx.InvalidArgs("Subsystem type " + subsystem + " not supported")
 	}
 	return nil

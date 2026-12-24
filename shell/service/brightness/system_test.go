@@ -55,7 +55,7 @@ func TestOnlyADRMChangeWithHotplugIsAHotplug(t *testing.T) {
 	for name, ev := range map[string]udevmonitor.Event{
 		"mode set":         {Action: udevmonitor.Change, Subsystem: kernfs.DRM, Props: map[string]string{}},
 		"connector add":    {Action: udevmonitor.Add, Subsystem: kernfs.DRM, Props: map[string]string{"HOTPLUG": "1"}},
-		"backlight change": {Action: udevmonitor.Change, Subsystem: "backlight", Props: map[string]string{"HOTPLUG": "1"}},
+		"backlight change": {Action: udevmonitor.Change, Subsystem: kernfs.Backlight, Props: map[string]string{"HOTPLUG": "1"}},
 	} {
 		if isDRMHotplug(ev) {
 			t.Errorf("a %s counted as a DRM hotplug", name)

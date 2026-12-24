@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/kernfs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -145,9 +146,9 @@ const (
 func (s Subsystem) String() string {
 	switch s {
 	case Backlight:
-		return "backlight"
+		return kernfs.Backlight
 	case LEDs:
-		return "leds"
+		return kernfs.LEDs
 	}
 	return fmt.Sprintf("Subsystem(%d)", uint8(s))
 }

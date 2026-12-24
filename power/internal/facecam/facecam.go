@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/v4l2"
 	"github.com/stubbedev/lys/power/internal/presence"
 	"github.com/stubbedev/lys/power/internal/sysfs"
@@ -191,7 +192,7 @@ func (V4L2) Capture(path string) bool {
 // USB is the USB device a capture node belongs to; false for a camera
 // on another bus.
 func (v V4L2) USB(path string) (USB, bool, error) {
-	link := filepath.Join(v.SysDir, "class", "video4linux", filepath.Base(path), "device")
+	link := filepath.Join(v.SysDir, kernfs.ClassDir, kernfs.Video4Linux, filepath.Base(path), "device")
 	iface, err := filepath.EvalSymlinks(link)
 	if err != nil {
 		return USB{}, false, fmt.Errorf("find the device of %s: %w", path, err)

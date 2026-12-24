@@ -90,12 +90,12 @@ func (h host) entries(dir string) []fs.DirEntry {
 
 func (h host) outputs() []choice {
 	var out []choice
-	for _, e := range h.entries(h.path("sys", "class", kernfs.DRM)) {
+	for _, e := range h.entries(h.path(kernfs.Classes, kernfs.DRM)) {
 		card, connector, ok := strings.Cut(e.Name(), "-")
 		if !ok || !strings.HasPrefix(card, "card") {
 			continue
 		}
-		if h.readTrimmed(h.path("sys", "class", kernfs.DRM, e.Name(), "status")) == "connected" {
+		if h.readTrimmed(h.path(kernfs.Classes, kernfs.DRM, e.Name(), "status")) == "connected" {
 			out = append(out, choice{value: connector, label: connector})
 		}
 	}
@@ -110,7 +110,7 @@ func (h host) drmDevices() []choice {
 			continue
 		}
 		label := name
-		if driver, err := h.files.Readlink(h.path("sys", "class", kernfs.DRM, name, "device", "driver")); err == nil {
+		if driver, err := h.files.Readlink(h.path(kernfs.Classes, kernfs.DRM, name, "device", "driver")); err == nil {
 			label = name + " (" + filepath.Base(driver) + ")"
 		}
 		out = append(out, choice{value: name, label: label})
@@ -120,11 +120,11 @@ func (h host) drmDevices() []choice {
 
 func (h host) interfaces() []choice {
 	var out []choice
-	for _, e := range h.entries(h.path("sys", "class", "net")) {
+	for _, e := range h.entries(h.path(kernfs.Classes, kernfs.Net)) {
 		if e.Name() == "lo" {
 			continue
 		}
-		state := h.readTrimmed(h.path("sys", "class", "net", e.Name(), "operstate"))
+		state := h.readTrimmed(h.path(kernfs.Classes, kernfs.Net, e.Name(), "operstate"))
 		out = append(out, choice{value: e.Name(), label: e.Name(), group: interfaceState(state)})
 	}
 	return sortedChoices(out)
@@ -151,7 +151,7 @@ func sensorReading(label, millidegrees string) string {
 
 func (h host) sensors() []choice {
 	var out []choice
-	base := h.path("sys", "class", "hwmon")
+	base := h.path(kernfs.Classes, kernfs.HWMon)
 	for _, chip := range h.entries(base) {
 		dir := filepath.Join(base, chip.Name())
 		name := h.readTrimmed(filepath.Join(dir, "name"))

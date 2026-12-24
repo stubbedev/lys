@@ -12,7 +12,7 @@ import (
 func connectors(t *testing.T, statuses map[string]string) string {
 	t.Helper()
 	sys := t.TempDir()
-	drm := filepath.Join(sys, "class", kernfs.DRM)
+	drm := filepath.Join(sys, kernfs.ClassDir, kernfs.DRM)
 	for _, dir := range []string{"card0", "renderD128"} {
 		if err := os.MkdirAll(filepath.Join(drm, dir), 0o700); err != nil {
 			t.Fatal(err)
@@ -66,7 +66,7 @@ func TestReadWithoutDRMIsUnknown(t *testing.T) {
 func TestAnUnreadableConnectorIsAnError(t *testing.T) {
 	t.Parallel()
 	sys := connectors(t, map[string]string{})
-	if err := os.MkdirAll(filepath.Join(sys, "class", kernfs.DRM, "card1-DP-1"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(sys, kernfs.ClassDir, kernfs.DRM, "card1-DP-1"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Read(sys); err == nil {

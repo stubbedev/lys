@@ -70,7 +70,7 @@ func newMachine(t testing.TB) machine {
 	mc := machine{
 		cgroup:   tree{t, filepath.Join(dir, "cgroup")},
 		proc:     tree{t, filepath.Join(dir, "proc")},
-		powercap: tree{t, filepath.Join(dir, "powercap")},
+		powercap: tree{t, filepath.Join(dir, kernfs.Powercap)},
 		dri:      tree{t, filepath.Join(dir, "dri")},
 	}
 	bus := dbustest.Start(t)
@@ -516,7 +516,7 @@ func TestTheBatteryIsUnknownRatherThanZeroWithoutUPower(t *testing.T) {
 
 func TestTheOldPowerSupplyIsNotReadForTheBattery(t *testing.T) {
 	mc := newMachine(t)
-	supplies := tree{t, filepath.Join(t.TempDir(), "power_supply")}
+	supplies := tree{t, filepath.Join(t.TempDir(), kernfs.PowerSupply)}
 	supplies.write("BAT0/type", "Battery\n")
 	supplies.write("BAT0/status", "Discharging\n")
 	supplies.write("BAT0/power_now", "16500000\n")

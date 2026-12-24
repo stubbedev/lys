@@ -8,6 +8,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logind"
 )
 
@@ -69,7 +70,7 @@ func OnBattery(roots Roots) (bool, error) {
 }
 
 func onBattery(sys fs.FS) (bool, error) {
-	dir := path.Join("class", string(PowerSupply))
+	dir := path.Join(kernfs.ClassDir, string(PowerSupply))
 	entries, err := fs.ReadDir(sys, dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil

@@ -38,8 +38,8 @@ func TestSessionPathPlacesHostPathsUnderTheSessionRoot(t *testing.T) {
 	if got, want := SessionPath(kernfs.Dev), filepath.Join(root, "dev"); got != want {
 		t.Errorf("SessionPath(/dev) = %q, want %q", got, want)
 	}
-	if got, want := SessionPath(string(backlight.System)), filepath.Join(root, "sys/class/backlight"); got != want {
-		t.Errorf("SessionPath(/sys/class/backlight) = %q, want %q", got, want)
+	if got, want := SessionPath(string(backlight.System)), filepath.Join(root, string(backlight.System)); got != want {
+		t.Errorf("SessionPath(%s) = %q, want %q", backlight.System, got, want)
 	}
 	t.Setenv(SessionRootEnv, "/")
 	if got := SessionPath(kernfs.Dev); got != kernfs.Dev {

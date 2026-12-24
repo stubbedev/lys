@@ -25,7 +25,7 @@ var notExternal = []string{"eDP-", "LVDS-", "DSI-", "Writeback-", "Virtual-"}
 // docked while an external connector is connected, unknown without any
 // connector to tell by.
 func Read(sysDir string) (charge.Dock, error) {
-	dir := filepath.Join(sysDir, "class", kernfs.DRM)
+	dir := filepath.Join(sysDir, kernfs.ClassDir, kernfs.DRM)
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return charge.DockUnknown, nil

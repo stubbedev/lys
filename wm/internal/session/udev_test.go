@@ -43,17 +43,17 @@ func TestEnumerateFiltersBySeatAndSkipsNodelessEntries(t *testing.T) {
 	write(t, filepath.Join(devices, "card0/uevent"), "MAJOR=226\nMINOR=0\nDEVNAME=dri/card0\nDEVTYPE=drm_minor\n")
 	write(t, filepath.Join(devices, "card0-DP-1/uevent"), "DEVTYPE=drm_connector\n")
 	write(t, filepath.Join(devices, "renderD128/uevent"), "MAJOR=226\nMINOR=128\nDEVNAME=dri/renderD128\n")
-	link(t, filepath.Join(devices, "card0"), filepath.Join(roots.Sys, "class/drm/card0"))
-	link(t, filepath.Join(devices, "card0-DP-1"), filepath.Join(roots.Sys, "class/drm/card0-DP-1"))
-	link(t, filepath.Join(devices, "renderD128"), filepath.Join(roots.Sys, "class/drm/renderD128"))
+	link(t, filepath.Join(devices, "card0"), filepath.Join(roots.Sys, kernfs.ClassDir, kernfs.DRM, "card0"))
+	link(t, filepath.Join(devices, "card0-DP-1"), filepath.Join(roots.Sys, kernfs.ClassDir, kernfs.DRM, "card0-DP-1"))
+	link(t, filepath.Join(devices, "renderD128"), filepath.Join(roots.Sys, kernfs.ClassDir, kernfs.DRM, "renderD128"))
 	inputs := filepath.Join(roots.Sys, "devices/usb/input")
 	write(t, filepath.Join(inputs, "event3/uevent"), "MAJOR=13\nMINOR=67\nDEVNAME=input/event3\n")
 	write(t, filepath.Join(inputs, "event4/uevent"), "MAJOR=13\nMINOR=68\nDEVNAME=input/event4\n")
-	write(t, filepath.Join(roots.Sys, "class/drm/version"), "drm 1.1.0 20060810\n")
+	write(t, filepath.Join(roots.Sys, kernfs.ClassDir, kernfs.DRM, "version"), "drm 1.1.0 20060810\n")
 	write(t, filepath.Join(inputs, "mice/uevent"), "MAJOR=13\nMINOR=63\nDEVNAME=input/mice\n")
-	link(t, filepath.Join(inputs, "mice"), filepath.Join(roots.Sys, "class/input/mice"))
-	link(t, filepath.Join(inputs, "event3"), filepath.Join(roots.Sys, "class/input/event3"))
-	link(t, filepath.Join(inputs, "event4"), filepath.Join(roots.Sys, "class/input/event4"))
+	link(t, filepath.Join(inputs, "mice"), filepath.Join(roots.Sys, kernfs.ClassDir, kernfs.Input, "mice"))
+	link(t, filepath.Join(inputs, "event3"), filepath.Join(roots.Sys, kernfs.ClassDir, kernfs.Input, "event3"))
+	link(t, filepath.Join(inputs, "event4"), filepath.Join(roots.Sys, kernfs.ClassDir, kernfs.Input, "event4"))
 	write(t, filepath.Join(roots.UdevData, "c13:67"), "S:input/by-id/kbd\nE:ID_INPUT=1\nE:ID_INPUT_KEYBOARD=1\nG:seat\n")
 	write(t, filepath.Join(roots.UdevData, "c13:68"), "E:ID_INPUT=1\nE:ID_SEAT=seat1\n")
 
@@ -77,7 +77,7 @@ func TestEnumerateFiltersBySeatAndSkipsNodelessEntries(t *testing.T) {
 		t.Fatalf("seat1: %+v, %v", seat1, err)
 	}
 	write(t, filepath.Join(devices, "card1/uevent"), "MAJOR=226\nMINOR=x\nDEVNAME=dri/card1\n")
-	link(t, filepath.Join(devices, "card1"), filepath.Join(roots.Sys, "class/drm/card1"))
+	link(t, filepath.Join(devices, "card1"), filepath.Join(roots.Sys, kernfs.ClassDir, kernfs.DRM, "card1"))
 	if _, err := Enumerate(roots, uaccess.DefaultSeat, DRM); err == nil {
 		t.Fatal("a bad device number was accepted")
 	}
@@ -183,7 +183,7 @@ func TestWatchBindsTheUdevGroup(t *testing.T) {
 
 func TestEnumerateWithoutAClassDirectory(t *testing.T) {
 	sys := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(sys, "class", string(Input)), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(sys, kernfs.ClassDir, string(Input)), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	devices, err := Enumerate(Roots{Sys: sys, UdevData: t.TempDir()}, uaccess.DefaultSeat, DRM, Input)
@@ -193,7 +193,7 @@ func TestEnumerateWithoutAClassDirectory(t *testing.T) {
 	if os.Geteuid() == 0 {
 		return
 	}
-	class := filepath.Join(sys, "class", string(Input))
+	class := filepath.Join(sys, kernfs.ClassDir, string(Input))
 	if err := os.Chmod(class, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -229,9 +229,9 @@ func TestCardsReportBootVGAAndRenderNodes(t *testing.T) {
 	write(t, filepath.Join(gpu, "drm/renderD128/uevent"), "MAJOR=226\nMINOR=128\nDEVNAME=dri/renderD128\n")
 	display := filepath.Join(roots.Sys, "devices/platform/vkms")
 	write(t, filepath.Join(display, "drm/card1/uevent"), "MAJOR=226\nMINOR=1\nDEVNAME=dri/card1\n")
-	link(t, filepath.Join(gpu, "drm/card0"), filepath.Join(roots.Sys, "class/drm/card0"))
-	link(t, filepath.Join(gpu, "drm/renderD128"), filepath.Join(roots.Sys, "class/drm/renderD128"))
-	link(t, filepath.Join(display, "drm/card1"), filepath.Join(roots.Sys, "class/drm/card1"))
+	link(t, filepath.Join(gpu, "drm/card0"), filepath.Join(roots.Sys, kernfs.ClassDir, kernfs.DRM, "card0"))
+	link(t, filepath.Join(gpu, "drm/renderD128"), filepath.Join(roots.Sys, kernfs.ClassDir, kernfs.DRM, "renderD128"))
+	link(t, filepath.Join(display, "drm/card1"), filepath.Join(roots.Sys, kernfs.ClassDir, kernfs.DRM, "card1"))
 	devices, err := Enumerate(roots, uaccess.DefaultSeat, DRM)
 	if err != nil {
 		t.Fatal(err)

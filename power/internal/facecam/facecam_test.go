@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/v4l2"
 	"github.com/stubbedev/lys/power/internal/presence"
 )
@@ -274,7 +275,7 @@ func usbTree(t *testing.T, vendor, product string) string {
 			t.Fatal(err)
 		}
 	}
-	class := filepath.Join(sys, "class", "video4linux", "video2")
+	class := filepath.Join(sys, kernfs.ClassDir, kernfs.Video4Linux, "video2")
 	if err := os.MkdirAll(class, 0o700); err != nil {
 		t.Fatal(err)
 	}

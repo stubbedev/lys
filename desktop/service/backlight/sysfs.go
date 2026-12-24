@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/fsd"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/udevmonitor"
@@ -61,7 +62,7 @@ func newSysfs(class Class, bus *dbus.Conn, w watching) *Sysfs {
 	} else {
 		log.Printf("backlight: %v", err)
 	}
-	if reader, err := w.listen([]string{"backlight"}); err == nil {
+	if reader, err := w.listen([]string{kernfs.Backlight}); err == nil {
 		s.events = reader
 	} else {
 		log.Printf("backlight: no hotplug: %v", err)
@@ -120,7 +121,7 @@ func (s *Sysfs) rescan(probe *levelProbe) {
 // rescans, or one whose level changed, which reads the levels; ok is
 // false for neither.
 func rescanOn(ev udevmonitor.Event) (rescan, ok bool) {
-	if ev.Subsystem != "backlight" {
+	if ev.Subsystem != kernfs.Backlight {
 		return false, false
 	}
 	switch ev.Action {

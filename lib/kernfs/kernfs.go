@@ -25,7 +25,10 @@ const (
 	Backlight   = "backlight"
 	DRM         = "drm"
 	Graphics    = "graphics"
+	HWMon       = "hwmon"
+	Input       = "input"
 	LEDs        = "leds"
+	Net         = "net"
 	PowerSupply = "power_supply"
 	Powercap    = "powercap"
 	TTY         = "tty"
@@ -33,8 +36,12 @@ const (
 	VTConsole   = "vtconsole"
 )
 
-// Classes is where sysfs lists the devices of each subsystem.
-const Classes = Sys + "/class"
+// ClassDir is where below a sysfs root it lists the devices of each
+// subsystem, and Classes is that directory in the system's sysfs.
+const (
+	ClassDir = "class"
+	Classes  = Sys + "/" + ClassDir
+)
 
 // What procfs shows a process, and a thread, of itself.
 const (

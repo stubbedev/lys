@@ -16,7 +16,7 @@ func supplies(t *testing.T, kinds map[string][2]string) Roots {
 	t.Helper()
 	root := t.TempDir()
 	for name, attrs := range kinds {
-		dir := filepath.Join(root, "class", kernfs.PowerSupply, name)
+		dir := filepath.Join(root, kernfs.ClassDir, kernfs.PowerSupply, name)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -67,7 +67,7 @@ func (v vanishing) ReadDir(name string) ([]fs.DirEntry, error) {
 
 func TestASupplyThatVanishesWhileItIsReadIsSkipped(t *testing.T) {
 	roots := supplies(t, map[string][2]string{"BAT0": {"Battery", ""}, "AC": {"Mains", "0"}, "ucsi-source-psy-1": {"USB", "1"}})
-	sys := vanishing{FS: os.DirFS(roots.Sys), gone: filepath.Join(roots.Sys, "class", kernfs.PowerSupply, "ucsi-source-psy-1")}
+	sys := vanishing{FS: os.DirFS(roots.Sys), gone: filepath.Join(roots.Sys, kernfs.ClassDir, kernfs.PowerSupply, "ucsi-source-psy-1")}
 	got, err := onBattery(sys)
 	if err != nil || !got {
 		t.Fatalf("onBattery = %v, %v; want on battery once the plugged USB-C charger is gone", got, err)
@@ -76,7 +76,7 @@ func TestASupplyThatVanishesWhileItIsReadIsSkipped(t *testing.T) {
 
 func TestAPowerSupplyReadErrorIsReturned(t *testing.T) {
 	roots := supplies(t, map[string][2]string{"AC": {"Mains", ""}})
-	if err := os.Mkdir(filepath.Join(roots.Sys, "class", kernfs.PowerSupply, "AC", "online"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(roots.Sys, kernfs.ClassDir, kernfs.PowerSupply, "AC", "online"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	_, err := OnBattery(roots)

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/vtconsole"
 )
 
@@ -29,7 +30,7 @@ type Kernel struct {
 func New(t testing.TB, framebuffers ...string) Kernel {
 	t.Helper()
 	root := t.TempDir()
-	k := Kernel{vtconsole.Class{Consoles: filepath.Join(root, "vtconsole"), Framebuffers: filepath.Join(root, "graphics")}}
+	k := Kernel{vtconsole.Class{Consoles: filepath.Join(root, kernfs.VTConsole), Framebuffers: filepath.Join(root, kernfs.Graphics)}}
 	for _, name := range framebuffers {
 		if err := os.MkdirAll(filepath.Join(k.Framebuffers, name), 0o750); err != nil {
 			t.Fatal(err)
