@@ -64,6 +64,9 @@ was read and set again does not lose the one it has: leave the key out. The resu
 `config_set` and `config_reset` tells what of a change had no effect, such as a key of
 a section that lys no longer has.
 
+`notification_create` and `notification_ask` show the name of the client as the app
+unless `app` says another.
+
 A `deny` or `confirm` rule that names no group or tool there is, such as one for
 a tool that has another name now, keeps nothing off. Until it is changed every
 call asks, and the dialog and the log name the rule. Every call asks as well while

@@ -2,6 +2,7 @@ package notification
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"iter"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/identity"
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -364,5 +366,48 @@ func TestOnATerminal(t *testing.T) {
 	for _, args := range [][]string{{"list"}, {"show", "12"}, {"status"}, {"dnd"}, {"incoming"}} {
 		got := clitest.Terminal.Run(noun(clitest.Service[notifications](newFakeNotifications())), append([]string{"notification"}, args...)...)
 		clitest.Golden(t, args[0]+".golden", got.Out)
+	}
+}
+
+func TestANotificationComesFromWhoeverSendsIt(t *testing.T) {
+	for _, tc := range []struct {
+		ctx  context.Context
+		app  string
+		want string
+	}{
+		{t.Context(), "", identity.Name},
+		{op.ForClient(t.Context(), "Codex"), "", "Codex"},
+		{op.ForClient(t.Context(), "Codex"), "df", "df"},
+	} {
+		for _, send := range []struct{ verb, call string }{{"create", "offer"}, {"ask", "ask"}} {
+			fake := newFakeNotifications()
+			for _, operation := range noun(clitest.Service[notifications](fake)).Operations() {
+				if operation.Verb != send.verb {
+					continue
+				}
+				arguments := map[string]any{"summary": "Done"}
+				want := desktopnotify.Question{AppName: tc.want, Summary: "Done"}
+				if send.verb == "ask" {
+					arguments["action"], want.Actions, want.Timeout = []string{"Yes"}, []desktopnotify.Action{{Key: "Yes", Label: "Yes"}}, -1
+				}
+				if tc.app != "" {
+					arguments["app"] = tc.app
+				}
+				raw, err := json.Marshal(arguments)
+				if err != nil {
+					t.Fatal(err)
+				}
+				call := operation.Call()
+				if err := call.Decode(raw); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := call.Run(tc.ctx); err != nil {
+					t.Fatal(err)
+				}
+				if calls := []string{question(send.call, want)}; !slices.Equal(fake.calls, calls) {
+					t.Errorf("%s of %q called %q, want %q", send.verb, tc.app, fake.calls, calls)
+				}
+			}
+		}
 	}
 }

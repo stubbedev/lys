@@ -96,7 +96,7 @@ A critical one stays until it is dismissed, and passes do-not-disturb unless the
 
 | Option | Meaning |
 | --- | --- |
-| `-a, --app STRING` | The name of the app it comes from (lysctl when left out) |
+| `-a, --app STRING` | The name of the app it comes from, instead of the program that sends it |
 | `-i, --icon STRING` | The name of an icon, or the path of an image |
 | `-t, --timeout STRING` | How long it stays, instead of as long as the settings say |
 | `-u, --urgency STRING` | How much it matters (low, normal, critical) (normal when left out) |
@@ -132,7 +132,7 @@ A notification that is closed instead, or not answered in time, ends the command
 | Option | Meaning |
 | --- | --- |
 | `--action STRING` | A button, as KEY=LABEL or a label alone |
-| `-a, --app STRING` | The name of the app it comes from (lysctl when left out) |
+| `-a, --app STRING` | The name of the app it comes from, instead of the program that sends it |
 | `-i, --icon STRING` | The name of an icon, or the path of an image |
 | `-t, --timeout STRING` | How long to wait for an answer, instead of until there is one |
 | `-u, --urgency STRING` | How much it matters (low, normal, critical) (normal when left out) |

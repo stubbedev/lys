@@ -81,11 +81,11 @@ type notice struct {
 }
 
 func (p *notice) params(timeoutHelp string) []op.Param {
-	p.App, p.Urgency = identity.Name, Normal
+	p.Urgency = Normal
 	return []op.Param{
 		op.Arg("summary", &p.Summary, "Its title, on one line"),
 		op.OptionalArg("body", &p.Body, "What it says below the title"),
-		op.Flag("app", &p.App, "The name of the app it comes from").Short('a'),
+		op.Flag("app", &p.App, "The name of the app it comes from, instead of the program that sends it").Short('a'),
 		op.Flag("icon", &p.Icon, "The name of an icon, or the path of an image").Short('i'),
 		op.Flag("urgency", &p.Urgency, "How much it matters").Short('u'),
 		op.Flag("timeout", &p.Timeout, timeoutHelp).Short('t'),
@@ -94,15 +94,16 @@ func (p *notice) params(timeoutHelp string) []op.Param {
 
 // question is p as a notification to post. Without a timeout it stays up
 // as long as whenUnset says.
-func (p notice) question(whenUnset time.Duration) (desktopnotify.Question, error) {
+func (p notice) question(ctx context.Context, whenUnset time.Duration) (desktopnotify.Question, error) {
 	timeout := whenUnset
 	if p.Timeout != nil {
 		if timeout = *p.Timeout; timeout <= 0 {
 			return desktopnotify.Question{}, op.Errorf(op.Misused, "the timeout %s is not longer than nothing", timeout)
 		}
 	}
+	client, _ := op.ClientOf(ctx)
 	return desktopnotify.Question{
-		AppName: p.App, Summary: p.Summary, Body: p.Body, Icon: string(p.Icon), Urgency: p.Urgency.sent(),
+		AppName: cmp.Or(p.App, client, identity.Name), Summary: p.Summary, Body: p.Body, Icon: string(p.Icon), Urgency: p.Urgency.sent(),
 		Timeout: timeout,
 	}, nil
 }
@@ -129,7 +130,7 @@ func create(on op.Service[notifications]) op.Operation {
 			return p.params("How long it stays, instead of as long as the settings say")
 		},
 		Run: func(ctx context.Context, n notifications, p notice) (Created, error) {
-			q, err := p.question(byTheDaemon)
+			q, err := p.question(ctx, byTheDaemon)
 			if err != nil {
 				return Created{}, err
 			}
@@ -178,7 +179,7 @@ func askUser(ctx context.Context, n notifications, p askParams) (Answer, error) 
 	if len(p.Actions) == 0 {
 		return Answer{}, op.Errorf(op.Misused, "it needs an action, which is a button to press")
 	}
-	q, err := p.question(untilAnswered)
+	q, err := p.question(ctx, untilAnswered)
 	if err != nil {
 		return Answer{}, err
 	}
