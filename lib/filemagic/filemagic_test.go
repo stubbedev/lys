@@ -36,3 +36,19 @@ func TestAPictureIsKnownByItsFirstBytes(t *testing.T) {
 		}
 	}
 }
+
+func TestAnSVGDocumentIsMarkupWithItsElement(t *testing.T) {
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg"/>`
+	for data, want := range map[string]bool{
+		svg: true,
+		"\ufeff\n<?xml version=\"1.0\"?>\n<!-- drawn -->" + svg: true,
+		"see <svg> for more": false,
+		"<html></html>":      false,
+		"":                   false,
+		"<!--" + strings.Repeat("x", svgHead) + "-->" + svg: false,
+	} {
+		if got := SVG([]byte(data)); got != want {
+			t.Errorf("%.40q is an SVG document %v, want %v", data, got, want)
+		}
+	}
+}

@@ -43,6 +43,10 @@ type Options struct {
 	// HostCanvas says that the host paints what the document lies on: a
 	// dark root without a background then paints no canvas of its own.
 	HostCanvas bool
+	// HostControls says that a user style sheet of the host colours the
+	// controls of forms: they are drawn in the background and border it gives
+	// them, not in a native face.
+	HostControls bool
 	// NoUserAgentStyles lays the document out without the user-agent style
 	// sheet.
 	NoUserAgentStyles bool

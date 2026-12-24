@@ -45,7 +45,9 @@ type Look struct {
 var baseStyle = `html{font-family:sans-serif;overflow-wrap:anywhere}body{margin:` + strconv.Itoa(bodyMarginPx) + `px;overflow-wrap:anywhere}` +
 	`pre{white-space:pre-wrap!important;overflow-wrap:anywhere!important}` +
 	`td,th,code{overflow-wrap:anywhere!important}` +
-	`:focus-visible{outline:none}`
+	`:focus-visible{outline:none}` +
+	`button:disabled,input:disabled,select:disabled,textarea:disabled{color:inherit;background-color:transparent;font:inherit;border:1px solid;border-radius:3px}` +
+	`button:disabled,input[type=button]:disabled,input[type=submit]:disabled,input[type=reset]:disabled{color:inherit;background-color:transparent;padding:4px 12px}`
 
 // wordClaim is how much of a long word a table column makes room for, in CSS
 // px: about 22 letters of a message's usual text, so that the words of a

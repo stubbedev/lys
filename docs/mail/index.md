@@ -49,21 +49,23 @@ newest message and shows it in the reading pane.
 A message picked shows in the reading pane, laid out the way Quick Look shows
 a message, in lys-docthumb, never in the client's own process. lys-mail-body
 first makes the message safe to show: of its HTML only the markup that lays out
-text and pictures is kept (no scripts, frames, forms, embedded objects, event
-handlers or `javascript:` links), and every picture or style it would fetch
+text, pictures and drawings (SVG) is kept (no scripts, frames, embedded
+objects, event handlers or `javascript:` links; the buttons and fields of a
+form show and do nothing), and every picture or style it would fetch
 from the internet is taken out. A message that had any says so over it, with
 **Show Pictures**, which fetches those pictures through lys-mail and shows the
-message with them; that holds for the message until the client closes. lys-mail
-fetches only pictures (PNG, JPEG, GIF, WebP or BMP, told by their content), at most
-64 of at most 2 MiB each and 16 MiB in all, over HTTP or HTTPS, from addresses
-on the public internet, never the local network or the machine itself, and
-sends no cookies. The pictures a message carries itself show without asking:
+message with them; until then the text a picture has stands in its place, as
+large as the picture where the message says how large that is. Once fetched they show
+until the client closes. lys-mail fetches only pictures (PNG, JPEG, GIF, WebP
+or BMP, told by their content), at most 64 of at most 2 MiB each and 16 MiB in
+all, over HTTP or HTTPS, from addresses on the public internet, never the local
+network or the machine itself, and sends no cookies. The pictures a message carries itself show without asking:
 those its HTML names by `cid:` or by their location, whatever type they
 declare, and those its sender set between two texts. A message of nothing but
 attached pictures shows them. Every other part is listed under the message as a
 file, and so is a picture its sender attached, shown or not. A picture appears
-in its place shortly after the text around it. One that does not decode shows as its alternative text, as do those past
-the 200 megapixels the pictures of one message may have together.
+in its place shortly after the text around it. One that does not decode shows
+as its alternative text, as do those past the 200 megapixels the pictures of one message may have together.
 
 A message is drawn on the theme's paper. One that colours its text but has no
 backgrounds of its own is too: a colour that would not read there is made

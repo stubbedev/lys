@@ -172,6 +172,27 @@ counts whole up to it (#1154). Without the option nothing changes.
 paint no #121212 of its own where it has no background, for a host that chose
 the paper itself (#1155). Without the option nothing changes.
 
+### SVG pictures beside the host's
+
+`pictures_lys.go`, `paint_misc.go`, `replaced_more.go`, `paint_svg.go`,
+`tree.go`: with `Options.Pictures` set the page still draws SVG documents
+itself, which the host does not decode (#1162). Pictures inside a drawing are
+bounded by nothing there: a document with one is not drawn, and a drawing in
+the page goes without them.
+
+### A missing picture keeps its place
+
+`pictures_lys.go` (`altBoxStyle`), `box.go`, `replaced_more.go`: the
+alternative text of a picture whose size is known stands in a box of that
+size, cut to it and with an edge, where it took the text's own size (#1164).
+The gap for an icon that nothing drew is gone.
+
+### The host colours the controls of forms
+
+`page.go`, `page_sync.go`: `Options.HostControls` has form controls drawn in
+the background and border of the host's user style sheet, not in a native face,
+which knows no theme (#1162).
+
 ### Integers parsed at the width they are stored in
 
 `style_paint.go` (`--host-scope`), `paged_links.go` (`parseLeaderKey`)

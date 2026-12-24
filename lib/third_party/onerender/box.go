@@ -857,12 +857,8 @@ func (p *Page) buildChildren(a *Box) {
 			c.Display = DisplayInline
 			st = &c
 		}
-		if cn.altMode && st.Display == DisplayInline {
-			// A broken image showing its alternative text is an atomic box
-			// of its own size, whatever width and height say.
-			c := *st
-			c.Display, c.Width, c.Height = DisplayInlineBlock, Length{}, Length{}
-			st = &c
+		if cn.altMode {
+			st = p.altBoxStyle(cid, st)
 		}
 		if p.runInSeen && st.Display == DisplayTableCaption && f.inline && f.id != NoNode && t.nodes[f.id].style != nil && t.nodes[f.id].style.RunIn {
 			// A caption has no table to belong to inside a run-in box, which

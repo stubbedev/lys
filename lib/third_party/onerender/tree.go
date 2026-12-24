@@ -110,6 +110,9 @@ type Tree struct {
 	// builds a deep tree from the bottom up cannot make the depth limit cost
 	// more than a fixed amount in all.
 	walkBudget int
+	// hostPictures says that a host decodes the page's pictures
+	// ([Options].Pictures).
+	hostPictures bool
 }
 
 func newTree(lim Limits, note func(DiagnosticKind, string)) *Tree {

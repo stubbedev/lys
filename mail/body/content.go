@@ -221,9 +221,14 @@ func element(tag atom.Atom, attrs ...html.Attribute) *html.Node {
 	return &html.Node{Type: html.ElementNode, DataAtom: tag, Data: tag.String(), Attr: attrs}
 }
 
+// parseHTML is doc's tree, that of a page whose scripts do not run.
+func parseHTML(doc []byte) (*html.Node, error) {
+	return html.ParseWithOptions(bytes.NewReader(doc), html.ParseOptionEnableScripting(false))
+}
+
 // parsePage is doc's tree and its body, one put there for a page of frames.
 func parsePage(doc []byte) (page, body *html.Node, err error) {
-	page, err = html.Parse(bytes.NewReader(doc))
+	page, err = parseHTML(doc)
 	if err != nil {
 		return nil, nil, err
 	}

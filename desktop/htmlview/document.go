@@ -134,7 +134,7 @@ func Prepare(ctx context.Context, src Source, host Host, at Viewport) (*Document
 	pictures := newPictures(host.Memory)
 	source := laidSource{
 		doc: doc, sheet: src.Look.style(),
-		options: onerender.Options{Fonts: set, Resources: resolver(src.Resources), Pictures: pictures.open, DarkScheme: src.Look.Dark, WordClaim: wordClaim, HostCanvas: true},
+		options: onerender.Options{Fonts: set, Resources: resolver(src.Resources), Pictures: pictures.open, DarkScheme: src.Look.Dark, WordClaim: wordClaim, HostCanvas: true, HostControls: true},
 	}
 	page, colours, err := source.coloured(src.Look, at)
 	if err != nil {

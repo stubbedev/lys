@@ -1,6 +1,9 @@
 package onerender
 
-import "math"
+import (
+	"math"
+	"regexp"
+)
 
 // PictureName names a picture a document shows: its address, resolved
 // against the document's base, and whether it shows as stored, whatever
@@ -40,6 +43,61 @@ func (p *Page) picture(url string, stored bool) (Picture, bool) {
 		data, _, ok := p.resource(url)
 		return data, ok
 	})
+}
+
+// vector is the SVG document at url, which the page draws itself also where a
+// host decodes its pictures.
+func (p *Page) vector(url string) (data []byte, mime string, ok bool) {
+	const inline = "data:"
+	if hasPrefix(asciiLower(url[:min(len(url), len(inline))]), inline) && !hasPrefix(asciiLower(url[:min(len(url), len(inline)+len(svgMIME))]), inline+svgMIME) {
+		return nil, "", false
+	}
+	data, mime, ok = p.resource(url)
+	return data, mime, ok && len(data) > 0 && (mime == svgMIME || svgLike(data)) && (p.opts.Pictures == nil || !svgPictureTag.Match(data))
+}
+
+const svgMIME = "image/svg+xml"
+
+// svgPicture are the SVG elements that name a picture, svgPictureTag one of
+// them in a document. Where a host decodes the page's pictures nothing would
+// bound those: a drawing in the page goes without them, and a document with
+// one is not drawn.
+var (
+	svgPicture    = map[string]bool{"image": true, "feimage": true}
+	svgPictureTag = regexp.MustCompile(`(?i)<(?:[\w.-]+:)?(?:fe)?image\b`)
+)
+
+// altEdge is how much of the text's colour the edge of a missing picture's
+// box has.
+const altEdge = 0.35
+
+// altBoxStyle is the style of the box that shows the alternative text of the
+// image element id in place of its picture: as large as the text, or as the
+// picture where st or its attributes say how large that is, for the page not
+// to move when it loads. That one has an edge, and its text is cut to it.
+func (p *Page) altBoxStyle(id NodeID, st *Style) *Style {
+	c := *st
+	if c.Display == DisplayInline {
+		c.Display = DisplayInlineBlock
+	}
+	ratio := p.attrRatio(id)
+	auto := func(l Length) bool { return l.Kind == LengthAuto }
+	if auto(st.Width) && auto(st.Height) || ratio == 0 && (auto(st.Width) || auto(st.Height)) {
+		if st.Display == DisplayInline {
+			c.Width, c.Height = Length{}, Length{}
+		}
+		return &c
+	}
+	if auto(st.Width) || auto(st.Height) {
+		c.AspectRatio, c.AspectAuto = ratio, false
+	}
+	c.OverflowX, c.OverflowY = OverflowHidden, OverflowHidden
+	if c.BorderWidth == ([4]float64{}) && c.Paint.Outline == (OutlineSpec{}) {
+		edge := c.Color
+		edge.A *= altEdge
+		c.Paint.Outline = OutlineSpec{Style: BorderSolid, Width: 1, Offset: -1, Color: edge}
+	}
+	return &c
 }
 
 // pictureBehind is the host's picture behind a handle of the last paint, a

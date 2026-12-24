@@ -203,7 +203,7 @@ func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, 
 	if len(w.attachments) < maxAttachment {
 		w.attachments = append(w.attachments, Attachment{Part: part, Type: media, Name: name, Size: int64(len(decoded)), ContentID: cid})
 	}
-	kind, ok := filemagic.Picture(decoded)
+	kind, ok := pictureType(decoded)
 	if !ok {
 		return content{}
 	}
@@ -224,6 +224,18 @@ func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, 
 		return content{}
 	}
 	return content{rich: []block{p}}
+}
+
+// maxSVG is the most bytes of an SVG document that is drawn: it is, unlike
+// the other pictures, where the message shows.
+const maxSVG = 1 << 20
+
+// pictureType is the type of the picture data is.
+func pictureType(data []byte) (string, bool) {
+	if len(data) <= maxSVG && filemagic.SVG(data) {
+		return mediatype.SVG, true
+	}
+	return filemagic.Picture(data)
 }
 
 // location is the address the part of h has beside its Content-ID, without

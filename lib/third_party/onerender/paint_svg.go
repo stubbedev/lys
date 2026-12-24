@@ -58,6 +58,9 @@ func svgMarkupStyled(t *Tree, id NodeID, styler func(NodeID) (string, string), c
 			svgEscape(&b, n.text, false)
 			continue
 		case NodeElement:
+			if t.hostPictures && svgPicture[n.tag] {
+				continue
+			}
 		default:
 			continue
 		}

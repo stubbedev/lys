@@ -13,24 +13,32 @@ import (
 	"github.com/stubbedev/lys/lib/urischeme"
 )
 
+// dropped are the elements that go with all they hold.
 var dropped = map[atom.Atom]bool{
-	atom.Script: true, atom.Noscript: true, atom.Template: true, atom.Iframe: true, atom.Frame: true,
-	atom.Frameset: true, atom.Object: true, atom.Embed: true, atom.Applet: true, atom.Meta: true,
-	atom.Link: true, atom.Base: true, atom.Svg: true, atom.Math: true, atom.Audio: true, atom.Video: true,
-	atom.Source: true, atom.Track: true, atom.Input: true, atom.Button: true, atom.Select: true,
-	atom.Textarea: true, atom.Dialog: true,
+	atom.Script: true, atom.Template: true, atom.Iframe: true, atom.Frame: true, atom.Frameset: true,
+	atom.Embed: true, atom.Meta: true, atom.Link: true, atom.Base: true, atom.Source: true, atom.Track: true,
+	atom.Param: true, atom.Dialog: true, atom.Annotation: true, atom.AnnotationXml: true,
 }
 
-var unwrapped = map[atom.Atom]bool{atom.Form: true, atom.Picture: true}
+// unwrapped are the elements that leave what they hold: a form, and what
+// stands in for a script, a film, a sound or an object that is not run.
+var unwrapped = map[atom.Atom]bool{
+	atom.Form: true, atom.Picture: true, atom.Noscript: true, atom.Object: true, atom.Applet: true,
+	atom.Audio: true, atom.Video: true, atom.Math: true,
+}
+
+// controls are the elements of a form, which show and cannot be used.
+var controls = map[atom.Atom]bool{atom.Input: true, atom.Button: true, atom.Select: true, atom.Textarea: true}
 
 var fetched = map[string]bool{"src": true, "background": true, "poster": true, "lowsrc": true, "dynsrc": true}
 
 // pictureData begins the address of a picture written in the HTML itself.
 const pictureData = urischeme.Data + "image/"
 
-const transparentPixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+// fragment begins the address of a part of the document itself.
+const fragment = "#"
 
-var linkSchemes = []string{"http:", "https:", urischeme.Mailto, urischeme.Tel, "#"}
+var linkSchemes = []string{"http:", "https:", urischeme.Mailto, urischeme.Tel, fragment}
 
 var (
 	cssImport = regexp.MustCompile(`(?i)@import[^;]*;?`)
@@ -101,47 +109,31 @@ func (s *sanitizer) css(text string) string {
 	text = cssImport.ReplaceAllString(text, "")
 	return cssURL.ReplaceAllStringFunc(text, func(m string) string {
 		sub := cssURL.FindStringSubmatch(m)
-		if v, ok := s.resource(sub[1] + sub[2] + sub[3]); ok {
+		address := sub[1] + sub[2] + sub[3]
+		if strings.HasPrefix(address, fragment) {
+			return m
+		}
+		if v, ok := s.resource(address); ok {
 			return `url("` + strings.ReplaceAll(v, `"`, `%22`) + `")`
 		}
 		return "none"
 	})
 }
 
-func sizedImage(n *html.Node) bool {
-	if n.DataAtom != atom.Img {
-		return false
-	}
-	var w, h bool
-	for _, a := range n.Attr {
-		switch strings.ToLower(a.Key) {
-		case "width":
-			w = true
-		case "height":
-			h = true
-		}
-	}
-	return w && h
-}
-
 func (s *sanitizer) attrs(n *html.Node) {
+	if n.DataAtom == atom.Img {
+		sourced(n)
+	}
 	kept := n.Attr[:0]
-	sized := sizedImage(n)
 	for _, a := range n.Attr {
 		key := strings.ToLower(a.Key)
 		switch {
-		case a.Namespace != "", strings.HasPrefix(key, "on"), key == "srcset", key == "action", key == "formaction", key == "ping":
+		case a.Namespace != "", strings.HasPrefix(key, "on"), key == "srcset", key == "action", strings.HasPrefix(key, "form"), key == "ping":
 			continue
 		case key == "href":
 			if !hasPrefixFold(a.Val, linkSchemes) {
 				continue
 			}
-		case key == "src" && sized:
-			v, ok := s.resource(a.Val)
-			if !ok {
-				v = transparentPixel
-			}
-			a.Val = v
 		case fetched[key]:
 			v, ok := s.resource(a.Val)
 			if !ok {
@@ -154,6 +146,31 @@ func (s *sanitizer) attrs(n *html.Node) {
 		kept = append(kept, a)
 	}
 	n.Attr = kept
+}
+
+// sourced has img, one with only a set of sources, take the first of them.
+func sourced(img *html.Node) {
+	at := -1
+	for i, a := range img.Attr {
+		switch a.Key {
+		case "src":
+			return
+		case "srcset":
+			at = i
+		}
+	}
+	if at < 0 {
+		return
+	}
+	if first := strings.Fields(img.Attr[at].Val); len(first) > 0 {
+		img.Attr[at] = html.Attribute{Key: "src", Val: strings.TrimSuffix(first[0], ",")}
+	}
+}
+
+// inert has the control n of a form show and do nothing.
+func inert(n *html.Node) {
+	n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool { return a.Key == "name" || a.Key == "autofocus" || a.Key == "disabled" })
+	n.Attr = append(n.Attr, html.Attribute{Key: "disabled"})
 }
 
 // namesColorScheme reports a meta element that says which colour schemes the
@@ -177,9 +194,11 @@ func (s *sanitizer) clean(n *html.Node) {
 			n.RemoveChild(c)
 		case c.Type != html.ElementNode:
 		case c.DataAtom == atom.Meta && namesColorScheme(c):
-		case dropped[c.DataAtom], c.Namespace != "":
+		case c.Namespace == "svg" && c.DataAtom == atom.Svg:
+			s.svg(c)
+		case dropped[c.DataAtom]:
 			n.RemoveChild(c)
-		case unwrapped[c.DataAtom]:
+		case unwrapped[c.DataAtom], c.Namespace != "":
 			s.clean(c)
 			for k := c.FirstChild; k != nil; k = c.FirstChild {
 				c.RemoveChild(k)
@@ -193,6 +212,10 @@ func (s *sanitizer) clean(n *html.Node) {
 				}
 			}
 			s.attrs(c)
+		case controls[c.DataAtom]:
+			s.attrs(c)
+			s.clean(c)
+			inert(c)
 		default:
 			s.attrs(c)
 			s.clean(c)
@@ -217,7 +240,7 @@ func baseOf(root *html.Node) (string, bool) {
 }
 
 func sanitize(doc []byte, allowed map[string]string, located locations) (sanitized, error) {
-	root, err := html.Parse(bytes.NewReader(doc))
+	root, err := parseHTML(doc)
 	if err != nil {
 		return sanitized{}, err
 	}

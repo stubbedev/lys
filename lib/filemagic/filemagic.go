@@ -3,6 +3,7 @@
 package filemagic
 
 import (
+	"bytes"
 	"encoding/binary"
 	"slices"
 	"strings"
@@ -29,6 +30,17 @@ const (
 // FontCollection is the tag of a TrueType or OpenType collection, which a
 // WOFF2 file that packs one has as its flavor.
 const FontCollection = "ttcf"
+
+// svgHead is how far into an SVG document its root element begins, past the
+// XML declaration, a comment and a doctype.
+const svgHead = 512
+
+// SVG reports whether data is an SVG document: markup whose head has the
+// element of one.
+func SVG(data []byte) bool {
+	head := bytes.TrimPrefix(data[:min(len(data), svgHead)], []byte("\ufeff"))
+	return bytes.HasPrefix(bytes.TrimSpace(head), []byte("<")) && bytes.Contains(head, []byte("<svg"))
+}
 
 // PictureHead is the most bytes Picture reads of a picture.
 const PictureHead = bmpInfoSize + 4

@@ -75,6 +75,8 @@ func (p *Page) imageNamed(url string, stored bool) (h ImageHandle, nat naturalDi
 	im := pageImage{url: url, stored: stored}
 	if hi, found := p.hostImage(url); found {
 		im.nat, im.host, im.loaded = rasterNatural(hi.w, hi.h), hi, true
+	} else if data, mime, found := p.vector(url); found {
+		im.nat, im.data, im.mime, im.svg, im.loaded = svgNatural(data), data, mime, true, true
 	} else if p.opts.Pictures != nil {
 		if pic, found := p.picture(url, stored); found {
 			w, h := pic.Size()

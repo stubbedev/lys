@@ -111,12 +111,12 @@ func TestShowSanitisesTheHTMLAndBlocksItsRemoteContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantRemote := []string{"https://track.example/bg.png", "https://track.example/pixel.gif", "https://cdn.example/logo.png", "https://track.example/div.png"}
+	wantRemote := []string{"https://track.example/bg.png", "https://track.example/pixel.gif", "https://cdn.example/logo.png", "https://track.example/2x.png", "https://track.example/div.png"}
 	if !slices.Equal(d.Remote, wantRemote) {
 		t.Errorf("remote %q, want %q", d.Remote, wantRemote)
 	}
 	s := readShown(t, d)
-	for _, gone := range []string{"<script", "steal", "onload", "onclick", "javascript:", "<iframe", "<meta", "<base", "<svg", "@import", "track.example", "evil.example", urischeme.AnyFile, "srcset", "<form", "<input", "comment.png"} {
+	for _, gone := range []string{"<script", "steal", "onload", "onclick", "javascript:", "<iframe", "<meta", "<base", "@import", "track.example", "evil.example", urischeme.AnyFile, "srcset", "<form", "comment.png"} {
 		if strings.Contains(s.html, gone) {
 			t.Errorf("the HTML shown holds %q:\n%s", gone, s.html)
 		}
@@ -167,8 +167,8 @@ func TestShowKeepsASizedBlockedPictureAndAPhoneLink(t *testing.T) {
 	if strings.Contains(s.html, "track.example") {
 		t.Errorf("the blocked picture's URL stayed in the HTML: %s", s.html)
 	}
-	if !strings.Contains(s.html, `src="`+transparentPixel+`"`) {
-		t.Errorf("a sized blocked picture kept no placeholder box: %s", s.html)
+	if !strings.Contains(s.html, `<img alt="Logo" width="100" height="40"/>`) {
+		t.Errorf("a blocked picture lost its size or its text: %s", s.html)
 	}
 	if !strings.Contains(s.html, `href="tel:+4512345678"`) {
 		t.Errorf("the phone link was dropped: %s", s.html)
@@ -184,7 +184,7 @@ func TestShowInlinesTheRemoteResourcesAllowed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"https://track.example/bg.png", "https://track.example/div.png"}; !slices.Equal(d.Remote, want) {
+	if want := []string{"https://track.example/bg.png", "https://track.example/2x.png", "https://track.example/div.png"}; !slices.Equal(d.Remote, want) {
 		t.Errorf("remote still blocked %q, want %q", d.Remote, want)
 	}
 	s := readShown(t, d)
@@ -273,7 +273,7 @@ func TestTheHelperShowsAMessageAndReadsAPart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := readShown(t, d); !strings.Contains(s.html, "cid:remote-1@lys.invalid") || len(d.Remote) != 3 {
+	if s := readShown(t, d); !strings.Contains(s.html, "cid:remote-1@lys.invalid") || len(d.Remote) != 4 {
 		t.Fatalf("shown %q, remote %v", s.html, d.Remote)
 	}
 	pdf, err := p.Part(ctx, []byte(alternative), "2")
@@ -334,14 +334,16 @@ func TestAPictureIsShownWhereTheHTMLNamesItsLocation(t *testing.T) {
 func TestAPictureTheHTMLNamesIsKnownByItsBytes(t *testing.T) {
 	bmp := filemagic.BMP + "\x3a\x00\x00\x00\x00\x00\x00\x00\x36\x00\x00\x00\x28\x00\x00\x00"
 	for name, c := range map[string]struct{ declared, data, shown string }{
-		"image/jpg":              {"image/jpg", filemagic.JPEG, mediatype.JPEG},
-		"image/pjpeg":            {"image/pjpeg", filemagic.JPEG, mediatype.JPEG},
-		"image/x-png":            {"image/x-png", filemagic.PNG, mediatype.PNG},
-		"bytes":                  {"application/octet-stream; name=a.png", filemagic.PNG, mediatype.PNG},
-		"another picture's type": {mediatype.PNG, "GIF89a", mediatype.GIF},
-		"BMP":                    {mediatype.BMP, bmp, mediatype.BMP},
-		"text called a picture":  {"image/png; name=x.png", "just text", ""},
-		"a page called one":      {mediatype.PNG, "<html><script>x</script></html>", ""},
+		"image/jpg":                {"image/jpg", filemagic.JPEG, mediatype.JPEG},
+		"image/pjpeg":              {"image/pjpeg", filemagic.JPEG, mediatype.JPEG},
+		"image/x-png":              {"image/x-png", filemagic.PNG, mediatype.PNG},
+		"bytes":                    {"application/octet-stream; name=a.png", filemagic.PNG, mediatype.PNG},
+		"another picture's type":   {mediatype.PNG, "GIF89a", mediatype.GIF},
+		"BMP":                      {mediatype.BMP, bmp, mediatype.BMP},
+		"SVG":                      {mediatype.SVG, `<svg xmlns="http://www.w3.org/2000/svg"/>`, mediatype.SVG},
+		"an SVG too large to draw": {mediatype.SVG, "<svg>" + strings.Repeat(" ", maxSVG) + "</svg>", ""},
+		"text called a picture":    {"image/png; name=x.png", "just text", ""},
+		"a page called one":        {mediatype.PNG, "<html><script>x</script></html>", ""},
 	} {
 		raw := "Content-Type: multipart/related; boundary=r\r\n\r\n--r\r\nContent-Type: text/html\r\n\r\n<img src=\"cid:pic@x\">\r\n--r\r\n" +
 			"Content-Type: " + c.declared + "\r\nContent-ID: <pic@x>\r\n\r\n" + c.data + "\r\n--r--\r\n"
@@ -410,6 +412,55 @@ func firstPart(body []byte) []byte {
 	}
 	part, _, _ := bytes.Cut(rest, []byte("--"+boundary))
 	return part
+}
+
+func TestTheSanitiserKeepsWhatShowsAndNothingThatActs(t *testing.T) {
+	const remote = "https://x.example/r"
+	for name, c := range map[string]struct {
+		html, want string
+		remote     []string
+	}{
+		"a button": {
+			`<form action="` + remote + `"><button name="b" type="submit" formaction="` + remote + `" onclick="x()" style="color:red">Confirm <b>address</b></button></form>`,
+			`<button type="submit" style="color:red" disabled="">Confirm <b>address</b></button>`, nil,
+		},
+		"a checkbox": {
+			`<input type="checkbox" name="n" checked autofocus> done`,
+			`<input type="checkbox" checked="" disabled=""/> done`, nil,
+		},
+		"a choice":        {`<select name="s"><option selected>one</option></select>`, `<select disabled=""><option selected="">one</option></select>`, nil},
+		"a text field":    {`<textarea name="t" disabled>some</textarea>`, `<textarea disabled="">some</textarea>`, nil},
+		"no script":       {`<noscript><p>text</p><img src="` + remote + `"></noscript>`, `<p>text</p><img/>`, []string{remote}},
+		"a film":          {`<video poster="` + remote + `" src="` + remote + `"><source src="` + remote + `"><track src="x">no film</video>`, `no film`, nil},
+		"an object":       {`<object data="` + remote + `"><param name="x" value="` + remote + `">no object</object>`, `no object`, nil},
+		"a formula":       {`<math><semantics><mrow><mi>E</mi><mo>=</mo><mi>m</mi></mrow><annotation encoding="x">E=m latex</annotation></semantics></math>`, `E=m`, nil},
+		"a frame":         {`a<iframe src="` + remote + `">b</iframe>c`, `ac`, nil},
+		"only a set":      {`<img srcset="` + remote + ` 2x, x 1x">`, `<img/>`, []string{remote}},
+		"a set beside it": {`<img src="cid:a" srcset="` + remote + ` 2x">`, `<img src="cid:a"/>`, nil},
+		"a drawing": {
+			`<svg viewBox="0 0 9 9" onload="x()"><linearGradient id="g"/><path d="M0 0h9" fill="url(#g)" style="stroke:url(#g);mask:url(` + remote + `)" onclick="x()"/><use xlink:href="#g"/></svg>`,
+			`<svg viewBox="0 0 9 9"><linearGradient id="g"></linearGradient><path d="M0 0h9" fill="url(#g)" style="stroke:url(#g);mask:none"></path><use xlink:href="#g"></use></svg>`,
+			[]string{remote},
+		},
+		"what a drawing may not": {
+			`<svg><script>x()</script><foreignObject><p>html</p></foreignObject><image href="` + remote + `"/><use href="` + remote + `#a"/><animate attributeName="x"/><set/><title><b>x</b></title><a xlink:href="javascript:x()"><text>t</text></a></svg>`,
+			`<svg><use></use><a><text>t</text></a></svg>`, nil,
+		},
+		"a drawing's style":                 {`<svg><style>path{fill:url(` + remote + `)}@import "` + remote + `";</style></svg>`, `<svg><style>path{fill:none}</style></svg>`, []string{remote}},
+		"a drawing's style that breaks out": {`<svg><style>&lt;/style&gt;&lt;script&gt;x()</style></svg>`, `<svg></svg>`, nil},
+	} {
+		s, err := sanitize([]byte(c.html), nil, locations{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, got, _ := strings.Cut(strings.TrimSuffix(string(s.markup), "</body></html>"), "<body>")
+		if got != c.want {
+			t.Errorf("%s is\n%s\nwant\n%s", name, got, c.want)
+		}
+		if !slices.Equal(s.remote, c.remote) {
+			t.Errorf("%s: %q can be fetched, want %q", name, s.remote, c.remote)
+		}
+	}
 }
 
 func TestOnlyPictureDataStaysInline(t *testing.T) {

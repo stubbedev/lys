@@ -41,6 +41,7 @@ func (p *Page) loadDocument(doc *onehtml.Document, opts ...onehtml.StyleOption) 
 	}
 	oldForms, oldDOM, oldDoc := p.forms, p.nodeDOM, p.doc
 	p.tree = newTree(p.limits, p.note)
+	p.tree.hostPictures = p.opts.Pictures != nil
 	p.scrollGroups = nil
 	// The tree holds about a node per DOM node; making room once avoids
 	// copying the arrays while they double.
@@ -298,6 +299,7 @@ func (p *Page) styleFrom(n onehtml.Node, cs *onehtml.ComputedStyle, parent NodeI
 		metaColorScheme(st, n)
 	}
 	applyNative(st, cs, n, p.styles)
+	st.nat.css = st.nat.css || p.opts.HostControls && isFormControlName(n.Name())
 	applyBase(st, ps, n, p.styles)
 	applyOutlineAccent(st, cs, n, p.styles)
 	fixRubyDisplay(st, ps, n, p.styles)

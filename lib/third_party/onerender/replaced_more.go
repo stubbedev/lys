@@ -110,7 +110,8 @@ func (p *Page) imageInfo(id NodeID) *replacedInfo {
 		info.hasW, info.hasH, info.ratio = true, true, hi.w/hi.h
 		return info
 	}
-	if p.opts.Pictures != nil {
+	data, mime, ok := p.vector(src)
+	if !ok && p.opts.Pictures != nil {
 		pic, found := p.picture(src, stored)
 		if !found {
 			p.noteUnreadableImage(src)
@@ -122,7 +123,9 @@ func (p *Page) imageInfo(id NodeID) *replacedInfo {
 		info.hasW, info.hasH, info.ratio = nat.hasW, nat.hasH, nat.ratio
 		return info
 	}
-	data, mime, ok := p.resource(src)
+	if !ok {
+		data, mime, ok = p.resource(src)
+	}
 	if !ok {
 		p.noteMissing(src)
 		return broken()
@@ -332,8 +335,8 @@ func (p *Page) replacedSpecified(b *Box, vertical bool) (w, h Length) {
 
 // syncImageFallback decides how an image element that cannot be shown
 // appears (HTML Standard section 15.4.4, the img element: alternative text).
-// With non-empty alt text it is an inline element holding an icon and the
-// text; with none, it is an empty inline element unless both its width and
+// With non-empty alt text it is an inline element holding the text
+// (altBoxStyle); with none, it is an empty inline element unless both its width and
 // height are given, in which case it keeps its box.
 func (p *Page) syncImageFallback(id NodeID) {
 	t := p.tree
@@ -352,20 +355,12 @@ func (p *Page) syncImageFallback(id NodeID) {
 		n.altMode, n.emptyImg = mode, empty
 		t.mark(id, dirtyAttrs)
 	}
-	var want []genPart
-	if mode && alt != "" {
-		want = []genPart{{image: "icon"}, {text: alt}}
-	}
 	sig := ""
-	for _, g := range want {
-		if g.image != "" {
-			sig += "i"
-		} else {
-			sig += "t"
-		}
+	if mode {
+		sig = "t"
 	}
 	if n.gen.set && n.gen.sig == sig {
-		if len(want) == 2 {
+		if mode {
 			t.SetText(n.last, alt)
 		}
 		return
@@ -377,17 +372,9 @@ func (p *Page) syncImageFallback(id NodeID) {
 		c = nx
 	}
 	n.gen.sig, n.gen.set = sig, true
-	if len(want) == 0 {
-		return
+	if mode {
+		t.AppendChild(id, t.newTxt(alt))
 	}
-	ist := NewStyle()
-	ist.InheritFrom(n.style)
-	ist.Display = DisplayInlineBlock
-	ist.Width, ist.Height = PxLength(16), PxLength(16)
-	ist.VerticalAlign = VerticalAlign{Kind: VerticalAlignMiddle}
-	icon := t.newElem("::icon", ist)
-	t.AppendChild(id, icon)
-	t.AppendChild(id, t.newTxt(alt))
 }
 
 // svgShapes adds a fragment for each basic shape inside an inline svg, its

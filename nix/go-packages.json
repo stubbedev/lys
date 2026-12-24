@@ -7068,6 +7068,7 @@
       "lib/mediatype"
     ],
     "external": [
+      "bytes",
       "encoding/binary",
       "slices",
       "strings"
