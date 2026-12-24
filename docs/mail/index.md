@@ -530,7 +530,8 @@ plain text, HTML (undecoded markup) and attachments; a batch of excerpts for
 snippets and the index; one attachment's bytes; or the message to show, which
 it builds afresh: the header's From, To, Cc, Date and Subject, and either the
 text or the HTML sanitised, with the pictures the message carries and the
-remote ones it was handed, as the mail client describes. lys-mail reads
+remote ones named by their place in the list of them, as the mail client
+describes. lys-mail reads
 envelopes and the few header fields it needs itself.
 
 ## D-Bus API
@@ -553,6 +554,7 @@ the date in Unix seconds, the flags among `seen`, `answered`, `flagged`,
 | `Thread(x thread, u limit)` | `a(xxxssssssasb)` | a conversation's messages, oldest first, in whatever folder |
 | `Display(x id)` | `(has a(sssxs))` | the message made safe to show, as a sealed memfd, the remote pictures it blocks, and its attachments |
 | `DisplayWithRemote(x id)` | `(has a(sssxs))` | as `Display`, with the remote pictures fetched and shown; those it could not fetch it still lists as blocked |
+| `RemotePictures(x id, as addresses)` | `h` | the pictures at the addresses, the blocked ones of message `id` as `Display` lists them, fetched, by themselves in a sealed memfd, for a message that is shown already; those it could not fetch are left out, and an address that is no web address or more than 64 of them are `org.freedesktop.DBus.Error.InvalidArgs` |
 | `Source(x id)` | `h` | the message as the server has it, unparsed, as a sealed memfd, for a reader to show as text when it cannot be shown |
 | `Attachment(x id, s part)` | `h` | an attachment's bytes, as a sealed memfd, by its part as `Display` and `Body` list it |
 | `Flag(ax ids, b flagged)` | | sets or clears `\Flagged` on the server, then in the store |

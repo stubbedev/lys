@@ -98,24 +98,24 @@ func TestHoveringAMessageShowsAndReadsNothingAndAClickShowsIt(t *testing.T) {
 	f.shown[4] = shownMail{raw: "Subject: Dinner\r\n\r\nsoup"}
 	hs := newHarness(t, f)
 	hs.start()
-	if shown, read := hs.mail.called("Display"), hs.mail.called("MarkRead"); !slices.Equal(shown, []string{"Display 3", "DisplayWithRemote 3"}) || !slices.Equal(read, []string{"MarkRead [3] true"}) {
+	if shown, read := hs.mail.called("Display", "RemotePictures"), hs.mail.called("MarkRead"); !slices.Equal(shown, []string{"Display 3", "RemotePictures 3"}) || !slices.Equal(read, []string{"MarkRead [3] true"}) {
 		t.Fatalf("opening mail showed %v and marked %v, want its first message", shown, read)
 	}
 	list := hs.c.messages.list
 	p := hs.pointer()
 	p.hover(t, list, 0)
 	p.hover(t, list, 1)
-	if shown, read := hs.mail.called("Display"), hs.mail.called("MarkRead"); len(shown) != 2 || len(read) != 1 {
+	if shown, read := hs.mail.called("Display", "RemotePictures"), hs.mail.called("MarkRead"); len(shown) != 2 || len(read) != 1 {
 		t.Fatalf("hovering messages showed %v and marked %v", shown, read)
 	}
 	p.click(t, list, 1)
-	if shown, read := hs.mail.called("Display"), hs.mail.called("MarkRead"); !slices.Equal(shown, []string{"Display 3", "DisplayWithRemote 3", "Display 4"}) || !slices.Equal(read, []string{"MarkRead [3] true", "MarkRead [4] true"}) {
+	if shown, read := hs.mail.called("Display", "RemotePictures"), hs.mail.called("MarkRead"); !slices.Equal(shown, []string{"Display 3", "RemotePictures 3", "Display 4"}) || !slices.Equal(read, []string{"MarkRead [3] true", "MarkRead [4] true"}) {
 		t.Fatalf("clicking the second message showed %v and marked %v", shown, read)
 	}
 	p.key(t, list, widget.KeyUp)
 	var current int64
 	hs.run(func() { current = hs.c.reader.current })
-	if shown := hs.mail.called("Display"); !slices.Equal(shown, []string{"Display 3", "DisplayWithRemote 3", "Display 4"}) || current != 3 {
+	if shown := hs.mail.called("Display", "RemotePictures"); !slices.Equal(shown, []string{"Display 3", "RemotePictures 3", "Display 4"}) || current != 3 {
 		t.Fatalf("Up showed message %d asking %v, want the kept display of 3 without asking again", current, shown)
 	}
 }

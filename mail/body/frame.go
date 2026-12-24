@@ -15,7 +15,7 @@ import (
 const (
 	frameHeader       = 4
 	maxRequestHeader  = 8 << 20
-	maxRequest        = MaxMessage + MaxResources
+	maxRequest        = MaxMessage
 	maxResponseHeader = 32 << 20
 	maxResponse       = MaxDisplay
 )
@@ -23,15 +23,9 @@ const (
 var ErrFrame = errors.New("a malformed frame")
 
 type requestHeader struct {
-	Kind      Kind             `json:"kind"`
-	Messages  []int64          `json:"messages"`
-	Part      string           `json:"part,omitempty"`
-	Resources []resourceHeader `json:"resources,omitempty"`
-}
-
-type resourceHeader struct {
-	Resource
-	Size int64 `json:"size"`
+	Kind     Kind    `json:"kind"`
+	Messages []int64 `json:"messages"`
+	Part     string  `json:"part,omitempty"`
 }
 
 type responseHeader struct {
@@ -157,12 +151,9 @@ func WriteRequest(w *bufio.Writer, req Request) error {
 }
 
 func writeRequest(w *bufio.Writer, req Request) error {
-	h := requestHeader{Kind: req.Kind, Part: req.Part, Messages: make([]int64, len(req.Messages)), Resources: make([]resourceHeader, len(req.Resources))}
+	h := requestHeader{Kind: req.Kind, Part: req.Part, Messages: make([]int64, len(req.Messages))}
 	for i, m := range req.Messages {
 		h.Messages[i] = int64(m.size())
-	}
-	for i, r := range req.Resources {
-		h.Resources[i] = resourceHeader{Resource: r, Size: int64(len(r.Data))}
 	}
 	if err := writeHeader(w, h); err != nil {
 		return err
@@ -172,11 +163,6 @@ func writeRequest(w *bufio.Writer, req Request) error {
 			if _, err := w.Write(piece); err != nil {
 				return err
 			}
-		}
-	}
-	for _, r := range req.Resources {
-		if _, err := w.Write(r.Data); err != nil {
-			return err
 		}
 	}
 	return w.Flush()
@@ -196,21 +182,13 @@ func readRequest(r *bufio.Reader) (Request, error) {
 		return Request{}, err
 	}
 	p := payload{r: r, left: maxRequest}
-	req := Request{Kind: h.Kind, Part: h.Part, Messages: make([]Message, len(h.Messages)), Resources: make([]Resource, len(h.Resources))}
+	req := Request{Kind: h.Kind, Part: h.Part, Messages: make([]Message, len(h.Messages))}
 	for i, size := range h.Messages {
 		raw, err := p.bytes(size)
 		if err != nil {
 			return Request{}, fmt.Errorf("message %d: %w", i, err)
 		}
 		req.Messages[i] = Message{raw}
-	}
-	for i, resource := range h.Resources {
-		data, err := p.bytes(resource.Size)
-		if err != nil {
-			return Request{}, fmt.Errorf("remote resource %d: %w", i, err)
-		}
-		req.Resources[i] = resource.Resource
-		req.Resources[i].Data = data
 	}
 	return req, nil
 }

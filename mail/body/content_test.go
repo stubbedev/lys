@@ -172,7 +172,7 @@ func TestAMessageShowsEveryPartOnceInItsPlace(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			raw := []byte(strings.ReplaceAll(c.raw, "\n", "\r\n"))
-			d, err := Show(raw, nil)
+			d, err := Show(raw)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -214,7 +214,7 @@ func TestAMessageShowsEveryPartOnceInItsPlace(t *testing.T) {
 
 func TestAPictureDrawnInItsPlaceTravelsWithTheDisplay(t *testing.T) {
 	raw := []byte(strings.ReplaceAll(tree("mixed", "m", plainPart, picture), "\n", "\r\n"))
-	d, err := Show(raw, nil)
+	d, err := Show(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func TestAPictureDrawnInItsPlaceTravelsWithTheDisplay(t *testing.T) {
 
 func TestALaterPageCannotSwallowTheOnesAround(t *testing.T) {
 	raw := tree("mixed", "m", "Content-Type: text/html\n\n<table><tr><td>open cell", footer)
-	d, err := Show([]byte(strings.ReplaceAll(raw, "\n", "\r\n")), nil)
+	d, err := Show([]byte(strings.ReplaceAll(raw, "\n", "\r\n")))
 	if err != nil {
 		t.Fatal(err)
 	}

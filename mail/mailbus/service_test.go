@@ -489,6 +489,7 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 		"Thread":            "xu->a(xxxssssssasb)",
 		"Display":           "x->hasa(sssxs)",
 		"DisplayWithRemote": "x->hasa(sssxs)",
+		"RemotePictures":    "xas->h",
 		"Attachment":        "xs->h",
 		"Source":            "x->h",
 		"Flag":              "axb->",

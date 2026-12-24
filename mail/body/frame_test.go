@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -51,8 +50,7 @@ func TestARequestCrossesAsItWasSentWithItsPiecesJoined(t *testing.T) {
 	large := bytes.Repeat(everyByte, 64)
 	sent := Request{
 		Kind: KindDisplay, Part: "1.2",
-		Messages:  []Message{{large, []byte("\r\n"), everyByte}, {}, {nil, []byte("x")}},
-		Resources: []Resource{{URL: "https://example.org/a?b=<&>", Type: mediatype.PNG, Data: large}, {URL: "https://example.org/b", Type: mediatype.GIF, Data: []byte{}}},
+		Messages: []Message{{large, []byte("\r\n"), everyByte}, {}, {nil, []byte("x")}},
 	}
 	in := bufio.NewReader(bytes.NewReader(append(requestFrame(t, sent), requestFrame(t, Request{Kind: KindBody})...)))
 	want := sent
@@ -94,7 +92,7 @@ func TestAResponseCrossesAsItWasSent(t *testing.T) {
 }
 
 func TestAFrameCutAnywhereIsMalformed(t *testing.T) {
-	request := requestFrame(t, Request{Kind: KindDisplay, Messages: []Message{{[]byte("message")}}, Resources: []Resource{{URL: "u", Type: "t", Data: []byte("data")}}})
+	request := requestFrame(t, Request{Kind: KindDisplay, Messages: []Message{{[]byte("message")}}})
 	response := responseFrame(t, Response{Excerpts: []string{"one", "two"}, Display: &Display{Message: []byte("shown")}, Part: []byte("part")})
 	for name, c := range map[string]struct {
 		frame []byte
@@ -134,8 +132,6 @@ func TestAMalformedFrameIsRefusedBeforeItsBytesAreRead(t *testing.T) {
 		"a size past 64 bits":      {frameOf(`{"kind":"body","messages":[99999999999999999999]}`, ""), ErrFrame},
 		"a message past the most":  {frameOf(`{"kind":"body","messages":[`+tooMany+`]}`, ""), ErrTooLarge},
 		"sizes past it together":   {frameOf(`{"kind":"body","messages":[0,1,`+strconv.Itoa(maxRequest)+`]}`, "x"), ErrTooLarge},
-		"a resource past the most": {frameOf(`{"kind":"display","messages":[],"resources":[{"size":`+tooMany+`}]}`, ""), ErrTooLarge},
-		"a negative resource":      {frameOf(`{"kind":"display","messages":[],"resources":[{"size":-9223372036854775808}]}`, ""), ErrFrame},
 		"a header past the most":   {binary.BigEndian.AppendUint32(nil, maxRequestHeader+1), ErrTooLarge},
 	} {
 		if _, err := ReadRequest(bufio.NewReader(bytes.NewReader(c.frame))); !errors.Is(err, c.want) {

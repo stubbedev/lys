@@ -3,6 +3,7 @@ package onerender
 import (
 	"math"
 	"regexp"
+	"slices"
 )
 
 // PictureName names a picture a document shows: its address, resolved
@@ -21,7 +22,8 @@ type PictureSource func(name PictureName, read func() ([]byte, bool)) (Picture, 
 
 // Picture is a picture of a [PictureSource].
 type Picture interface {
-	// Size is the picture's natural size in px, both sides positive.
+	// Size is the picture's natural size in px, both sides positive; 0, 0 while
+	// a picture that is to come has none. [Page.PicturesCame] takes it up.
 	Size() (w, h int)
 	// Pixels are the picture's pixels to draw it w by h device pixels
 	// large, at most its natural size; false while there are none, and
@@ -98,6 +100,86 @@ func (p *Page) altBoxStyle(id NodeID, st *Style) *Style {
 		c.Paint.Outline = OutlineSpec{Style: BorderSolid, Width: 1, Offset: -1, Color: edge}
 	}
 	return &c
+}
+
+// givenSize is the size the content of the image element id has whatever its
+// picture is: what its style says in px, where nothing around it asks for a
+// picture's own.
+func (p *Page) givenSize(id NodeID) (w, h float64, ok bool) {
+	t := p.tree
+	st := t.nodes[id].style
+	if st == nil || t.nodes[id].tag != "img" || st.Width.Kind != LengthPx || st.Height.Kind != LengthPx || !(st.Width.Px > 0 && st.Height.Px > 0) {
+		return 0, 0, false
+	}
+	if parent := t.nodes[id].parent; parent != NoNode && t.nodes[parent].style != nil {
+		switch t.nodes[parent].style.Display {
+		case DisplayFlex, DisplayInlineFlex, DisplayGrid, DisplayInlineGrid:
+			return 0, 0, false
+		}
+	}
+	return st.Width.Px, st.Height.Px, true
+}
+
+// take is the image being of pic, which has loaded once its size is known.
+func (im *pageImage) take(pic Picture) {
+	w, h := pic.Size()
+	im.pic, im.loaded = pic, w > 0 && h > 0
+	if im.loaded {
+		im.nat = rasterNatural(float64(w), float64(h))
+		im.w, im.h = im.nat.w, im.nat.h
+	}
+}
+
+// PicturesCame takes up the size of every picture that had none
+// ([Picture.Size]) and has one now, for the next paint to draw it. It reports
+// whether that is all there is to do: false where one shows as its alternative
+// text, in a box that takes its size or as a mask, for which the host makes
+// another page.
+func (p *Page) PicturesCame() bool {
+	placed := true
+	came := func(pic Picture) bool {
+		w, h := pic.Size()
+		return w > 0 && h > 0
+	}
+	for i := range p.imgs.list {
+		if im := &p.imgs.list[i]; im.pic != nil && !im.loaded && came(im.pic) {
+			im.take(im.pic)
+			p.repaints++
+			placed = placed && !p.imgs.shownWithout
+		}
+	}
+	for id := range p.tree.nodes {
+		n := &p.tree.nodes[id]
+		if n.img == nil || n.img.toCome == nil || !came(n.img.toCome) {
+			continue
+		}
+		if _, _, given := p.givenSize(NodeID(id)); !given || n.img.broken {
+			placed = false
+			continue
+		}
+		n.img = nil
+		if id < len(p.boxOf) && p.boxOf[id] != nil {
+			p.boxOf[id].replaced = nil
+		}
+	}
+	return placed
+}
+
+// masksShow reports whether the masks of st have the pictures they name. One
+// that a host blocks or has yet to fetch would hide what it masks, text and
+// all, so the box shows without its masks.
+func (p *Page) masksShow(st *Style) bool {
+	if p.opts.Pictures == nil {
+		return true
+	}
+	return !slices.ContainsFunc(st.Paint.Masks, func(m MaskLayerSpec) bool {
+		if u := m.Image.URL; u != "" && !hasPrefix(u, "#") {
+			h, _, ok := p.imageNamed(u, st.ImageOrientationNone)
+			p.imgs.shownWithout = p.imgs.shownWithout || !ok && p.pictureBehind(h) != nil
+			return !ok
+		}
+		return false
+	})
 }
 
 // pictureBehind is the host's picture behind a handle of the last paint, a

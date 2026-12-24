@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"mime"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/filemagic"
+	"github.com/stubbedev/lys/lib/mailheader"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
 
@@ -22,9 +24,10 @@ const (
 	MaxDisplay   = (MaxMessage+MaxResources)/3*4 + 1<<20
 	maxField     = 4 << 10
 	// maxPartHeader is room for the header of a part to show.
-	maxPartHeader = 256
-	displayParts  = "lys-display"
-	unencoded     = "binary"
+	maxPartHeader  = 256
+	displayParts   = "lys-display"
+	unencoded      = "binary"
+	contentIDField = "Content-ID"
 )
 
 var shownFields = []string{"From", "To", "Cc", "Date", "Subject"}
@@ -36,9 +39,9 @@ var pictures = []string{mediatype.PNG, mediatype.JPEG, mediatype.GIF, mediatype.
 func IsPicture(media string) bool { return slices.Contains(pictures, media) }
 
 type Resource struct {
-	URL  string `json:"url"`
-	Type string `json:"type"`
-	Data []byte `json:"-"`
+	URL  string
+	Type string
+	Data []byte
 }
 
 type Display struct {
@@ -59,15 +62,23 @@ func RemoteURL(v string) (*url.URL, error) {
 	return u, nil
 }
 
-func checkResources(resources []Resource) error {
-	if len(resources) > MaxRemote {
-		return fmt.Errorf("%d remote resources, past %d", len(resources), MaxRemote)
+// CheckRemote reports why addresses, as Display.Remote lists them, cannot be
+// fetched for a message to show.
+func CheckRemote(addresses []string) error {
+	if len(addresses) > MaxRemote {
+		return fmt.Errorf("%d remote resources, past %d", len(addresses), MaxRemote)
 	}
-	total := 0
-	for _, r := range resources {
-		if _, err := RemoteURL(r.URL); err != nil {
+	for _, a := range addresses {
+		if _, err := RemoteURL(a); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func checkResources(resources []Resource) error {
+	total := 0
+	for _, r := range resources {
 		if kind, ok := filemagic.Picture(r.Data); !ok || kind != r.Type {
 			return fmt.Errorf("remote resource %q: it is no picture of the type %q", r.URL, r.Type)
 		}
@@ -158,7 +169,7 @@ func (d *displayWriter) related(parts []displayPart) {
 		d.buf.WriteString("--" + boundary + "\r\n")
 		d.field("Content-Type", p.media)
 		if p.cid != "" {
-			d.field("Content-ID", "<"+p.cid+">")
+			d.field(contentIDField, "<"+p.cid+">")
 		}
 		d.whole(p.data)
 		d.buf.WriteString("\r\n")
@@ -168,10 +179,13 @@ func (d *displayWriter) related(parts []displayPart) {
 
 func remoteID(i int) string { return "remote-" + strconv.Itoa(i+1) + "@lys.invalid" }
 
-func Show(raw []byte, resources []Resource) (Display, error) {
-	if err := checkResources(resources); err != nil {
-		return Display{}, err
-	}
+// RemotePicture is the URL a message to show names the remote picture at i of
+// its list by.
+func RemotePicture(i int) string { return ContentURL(remoteID(i)) }
+
+// Show makes the message raw safe to show. Its remote pictures are left out:
+// Display.Remote lists them, and the message names each by RemotePicture.
+func Show(raw []byte) (Display, error) {
 	w, h, err := walk(raw, nil)
 	if err != nil {
 		return Display{}, err
@@ -194,15 +208,11 @@ func Show(raw []byte, resources []Resource) (Display, error) {
 		d.whole([]byte(text))
 		return finish(d, w, nil, nil)
 	}
-	allowed := make(map[string]string, len(resources))
-	for i, r := range resources {
-		allowed[strings.TrimSpace(r.URL)] = remoteID(i)
-	}
 	page, err := w.page()
 	if err != nil {
 		return Display{}, err
 	}
-	s, err := sanitize(page, allowed, locationsOf(w))
+	s, err := sanitize(page, locationsOf(w))
 	if err != nil {
 		return Display{}, fmt.Errorf("%w: its HTML: %w", ErrDamaged, err)
 	}
@@ -214,16 +224,13 @@ func Show(raw []byte, resources []Resource) (Display, error) {
 			drawn[p.part] = !w.files[p.part]
 		}
 	}
-	for i, r := range resources {
-		parts = append(parts, displayPart{r.Type, remoteID(i), r.Data})
-	}
 	d.related(parts)
 	return finish(d, w, s.remote, drawn)
 }
 
 func finish(d *displayWriter, w *walker, remote []string, drawn map[string]bool) (Display, error) {
-	if d.buf.Len() > MaxDisplay {
-		return Display{}, fmt.Errorf("%w: a message to show of %d bytes, past %d", ErrTooLarge, d.buf.Len(), MaxDisplay)
+	if err := d.checkSize(); err != nil {
+		return Display{}, err
 	}
 	if remote == nil {
 		remote = []string{}
@@ -237,4 +244,70 @@ func finish(d *displayWriter, w *walker, remote []string, drawn map[string]bool)
 		skipped = []string{}
 	}
 	return Display{Message: d.buf.Bytes(), Remote: remote, Attachments: attachments, Skipped: skipped}, nil
+}
+
+func (d *displayWriter) checkSize() error {
+	if d.buf.Len() > MaxDisplay {
+		return fmt.Errorf("%w: a message to show of %d bytes, past %d", ErrTooLarge, d.buf.Len(), MaxDisplay)
+	}
+	return nil
+}
+
+// remoteParts are the pictures fetched of the remote ones, each by the name a
+// message to show has for it, and the addresses that nothing came of.
+func remoteParts(remote []string, fetched []Resource) (parts []displayPart, missing []string, err error) {
+	if err := errors.Join(CheckRemote(remote), checkResources(fetched)); err != nil {
+		return nil, nil, err
+	}
+	missing = []string{}
+	for i, address := range remote {
+		at := slices.IndexFunc(fetched, func(r Resource) bool { return r.URL == address })
+		if at < 0 {
+			missing = append(missing, address)
+			continue
+		}
+		parts = append(parts, displayPart{fetched[at].Type, remoteID(i), fetched[at].Data})
+	}
+	if len(parts) != len(fetched) {
+		return nil, nil, fmt.Errorf("%d remote resources fetched for %d of the addresses asked for", len(fetched), len(parts))
+	}
+	return parts, missing, nil
+}
+
+// WithRemote is the message to show with the remote pictures fetched in it. It
+// lists the others as left out still.
+func (d Display) WithRemote(fetched []Resource) (Display, error) {
+	remote, missing, err := remoteParts(d.Remote, fetched)
+	if err != nil || len(remote) == 0 {
+		return d, err
+	}
+	h, rest, err := mailheader.Split(d.Message)
+	if err != nil {
+		return Display{}, fmt.Errorf("%w: its header: %w", ErrNoDisplay, err)
+	}
+	var parts []displayPart
+	for p, err := range partsOf(h, rest) {
+		if err != nil {
+			return Display{}, err
+		}
+		parts = append(parts, p)
+	}
+	w := &displayWriter{}
+	own := bytes.Index(d.Message, []byte("\r\nContent-Type"))
+	w.buf.Write(d.Message[:own+len("\r\n")])
+	w.related(append(parts, remote...))
+	d.Message, d.Remote = w.buf.Bytes(), missing
+	return d, w.checkSize()
+}
+
+// RemotePictures writes the pictures fetched of the remote ones of a message
+// to show, for ReadPictures.
+func RemotePictures(remote []string, fetched []Resource) ([]byte, error) {
+	parts, _, err := remoteParts(remote, fetched)
+	if err != nil {
+		return nil, err
+	}
+	w := &displayWriter{}
+	w.related(parts)
+	return w.buf.Bytes(), nil
 }

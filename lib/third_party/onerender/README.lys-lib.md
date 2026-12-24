@@ -180,6 +180,15 @@ itself, which the host does not decode (#1162). Pictures inside a drawing are
 bounded by nothing there: a document with one is not drawn, and a drawing in
 the page goes without them.
 
+### Pictures that come later
+
+`pictures_lys.go`, `replaced_more.go`, `paint_misc.go`, `generated.go`:
+a picture of a `PictureSource` may have no size yet. An `img` whose style
+gives its size keeps its box, empty, and any other shows as a missing one.
+`Page.PicturesCame` takes the sizes up and says whether the page has to
+be made again (#1199). A mask whose picture is not there masks nothing
+where a host serves the pictures, so a blocked one hides no text.
+
 ### A missing picture keeps its place
 
 `pictures_lys.go` (`altBoxStyle`), `box.go`, `replaced_more.go`: the

@@ -233,6 +233,9 @@ type replacedInfo struct {
 	hasW   bool
 	hasH   bool
 	broken bool
+	// toCome is the picture it will be of, while the size of that is not known
+	// ([Picture.Size]).
+	toCome Picture
 	// pctW is the percentage of the containing block's width an embedded
 	// SVG document's width asks for when it has no absolute one.
 	pctW float64

@@ -330,7 +330,7 @@ func TestAPictureDraftedInlineStaysInlineAndIsSentDrawnNotListed(t *testing.T) {
 	if len(sent) != 1 {
 		t.Fatalf("delivered %+v", sent)
 	}
-	shown, err := body.Show(sent[0].Data, nil)
+	shown, err := body.Show(sent[0].Data)
 	if err != nil {
 		t.Fatal(err)
 	}

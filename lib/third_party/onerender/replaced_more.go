@@ -118,6 +118,14 @@ func (p *Page) imageInfo(id NodeID) *replacedInfo {
 			return broken()
 		}
 		w, h := pic.Size()
+		if w == 0 || h == 0 {
+			info.toCome = pic
+			if w, h, ok := p.givenSize(id); ok {
+				info.w, info.h, info.hasW, info.hasH, info.ratio = w, h, true, true, w/h
+				return info
+			}
+			return broken()
+		}
 		nat := rasterNatural(float64(w), float64(h))
 		info.w, info.h = nat.w/density, nat.h/density
 		info.hasW, info.hasH, info.ratio = nat.hasW, nat.hasH, nat.ratio

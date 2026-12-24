@@ -52,7 +52,6 @@ var (
 )
 
 type sanitizer struct {
-	allowed map[string]string
 	located locations
 	remote  []string
 	cids    map[string]bool
@@ -107,13 +106,7 @@ func (s *sanitizer) resource(v string) (string, bool) {
 		return ContentURL(cid), true
 	}
 	if u, ok := remoteURL(v); ok {
-		if cid, ok := s.allowed[u]; ok {
-			return ContentURL(cid), true
-		}
-		if _, err := RemoteURL(u); err == nil && len(s.remote) < MaxRemote && !slices.Contains(s.remote, u) {
-			s.remote = append(s.remote, u)
-		}
-		return "", false
+		return s.remotePicture(u)
 	}
 	switch {
 	case hasPrefixFold(v, []string{urischeme.CID}):
@@ -126,6 +119,19 @@ func (s *sanitizer) resource(v string) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+// remotePicture names the picture at the address u, which is listed for that.
+func (s *sanitizer) remotePicture(u string) (string, bool) {
+	at := slices.Index(s.remote, u)
+	if at < 0 {
+		if _, err := RemoteURL(u); err != nil || len(s.remote) == MaxRemote {
+			return "", false
+		}
+		at = len(s.remote)
+		s.remote = append(s.remote, u)
+	}
+	return RemotePicture(at), true
 }
 
 func (s *sanitizer) css(text string) string {
@@ -264,12 +270,12 @@ func baseOf(root *html.Node) (string, bool) {
 	return "", false
 }
 
-func sanitize(doc []byte, allowed map[string]string, located locations) (sanitized, error) {
+func sanitize(doc []byte, located locations) (sanitized, error) {
 	root, err := parseHTML(doc)
 	if err != nil {
 		return sanitized{}, err
 	}
-	s := &sanitizer{allowed: allowed, located: located, cids: map[string]bool{}}
+	s := &sanitizer{located: located, cids: map[string]bool{}}
 	if base, ok := baseOf(root); ok {
 		s.located.rebase(base)
 	}

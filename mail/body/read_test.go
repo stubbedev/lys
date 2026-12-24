@@ -14,7 +14,10 @@ import (
 
 func TestReadDisplayGivesTheHTMLAndEveryPictureByItsURL(t *testing.T) {
 	gif := []byte("GIF89a")
-	d, err := Show([]byte(hostile), []Resource{{URL: "https://track.example/pixel.gif", Type: mediatype.GIF, Data: gif}})
+	d, err := Show([]byte(hostile))
+	if err == nil {
+		d, err = d.WithRemote([]Resource{{URL: hostileRemote[1], Type: mediatype.GIF, Data: gif}})
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +32,7 @@ func TestReadDisplayGivesTheHTMLAndEveryPictureByItsURL(t *testing.T) {
 	if want := readShown(t, d).html; string(m.HTML) != want {
 		t.Errorf("the HTML reads\n%s\nwant\n%s", m.HTML, want)
 	}
-	for url, want := range map[string][]byte{"cid:logo@x": []byte("\x89PNG\r\n\x1a\n"), "cid:remote-1@lys.invalid": gif} {
+	for url, want := range map[string][]byte{"cid:logo@x": []byte("\x89PNG\r\n\x1a\n"), RemotePicture(1): gif} {
 		if !bytes.Equal(m.Pictures[url], want) {
 			t.Errorf("%s reads %q, want %q", url, m.Pictures[url], want)
 		}
@@ -43,7 +46,7 @@ func TestReadDisplayGivesTheHTMLAndEveryPictureByItsURL(t *testing.T) {
 }
 
 func TestReadDisplayGivesAPlainMessagesText(t *testing.T) {
-	d, err := Show([]byte("From: a@x\r\n\r\nplain <b>text</b>\r\n"), nil)
+	d, err := Show([]byte("From: a@x\r\n\r\nplain <b>text</b>\r\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +77,7 @@ func TestReadDisplayRefusesWhatShowDoesNotWrite(t *testing.T) {
 
 func TestTheSanitiserNamesAPartByOneURLHoweverTheMailWroteIt(t *testing.T) {
 	msg := "Content-Type: text/html\r\n\r\n" + `<img src="CID:logo%40x"><img src=" cid:logo@x"><img src="cid:%zz">`
-	d, err := Show([]byte(msg), nil)
+	d, err := Show([]byte(msg))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +109,7 @@ const png = "\x89PNG\r\n\x1a\n"
 // Every byte of a picture arrives, whatever of the message around it the
 // picture holds.
 func TestAPictureShowsAsItIsWhateverIsInIt(t *testing.T) {
-	first, err := Show(withPicture([]byte(png+"\r\n--"+displayParts+"--\r\n")), nil)
+	first, err := Show(withPicture([]byte(png + "\r\n--" + displayParts + "--\r\n")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +120,7 @@ func TestAPictureShowsAsItIsWhateverIsInIt(t *testing.T) {
 		"many like it":          strings.Repeat("\r\n--"+displayParts+"-", 100),
 		"another message whole": string(first.Message),
 	} {
-		d, err := Show(withPicture([]byte(png+data)), nil)
+		d, err := Show(withPicture([]byte(png + data)))
 		if err != nil {
 			t.Fatal(name, err)
 		}
@@ -133,7 +136,7 @@ func TestAMessageToShowIsReadWithoutCopyingItsPictures(t *testing.T) {
 	raw := withPicture(append([]byte(png), make([]byte, size)...))
 	var d Display
 	var err error
-	if got := testbuild.Allocated(func() { d, err = Show(raw, nil) }).Bytes; err != nil || got > 3*size {
+	if got := testbuild.Allocated(func() { d, err = Show(raw) }).Bytes; err != nil || got > 3*size {
 		t.Errorf("a picture of %d bytes allocates %d, %v", size, got, err)
 	}
 	var data []byte

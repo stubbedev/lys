@@ -204,7 +204,7 @@ func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, 
 	if w.want != nil && part == *w.want {
 		w.found, w.located = decoded, true
 	}
-	name, cid, attached := fileName(h, declared.params), contentID(h.Get("Content-ID")), isAttachment(h)
+	name, cid, attached := fileName(h, declared.params), contentID(h.Get(contentIDField)), isAttachment(h)
 	switch {
 	case IsSignature(media), sealing[media]:
 		return content{}
@@ -405,7 +405,7 @@ func rootOf(body []byte, boundary, start string) int {
 			break
 		}
 		i++
-		if start != "" && contentID(p.Header.Fields.Get("Content-ID")) == start {
+		if start != "" && contentID(p.Header.Fields.Get(contentIDField)) == start {
 			return i
 		}
 		media := typeOf(p.Header.Fields).value

@@ -217,7 +217,7 @@ func (r *reader) show(id int64, subj string) {
 	}
 	snippet := snippetOf(r.c.messages.rows, id)
 	off(r.c, func(ctx context.Context) (opened, error) {
-		return r.open(ctx, at, r.c.cfg.Mail.Display, snippet)
+		return r.open(ctx, at, snippet)
 	}, func(o opened, err error) {
 		if err != nil {
 			if at.gen == r.gen {
@@ -240,22 +240,28 @@ func (r *reader) land(at showing, o opened) {
 	r.attach(at.id, o.attachments)
 	r.c.markRead(at.id)
 	if len(o.remote) > 0 {
-		r.withRemote(at)
+		r.withRemote(at.id, o)
 	}
 }
 
-func (r *reader) withRemote(at showing) {
-	off(r.c, func(ctx context.Context) (opened, error) {
-		return r.open(ctx, at, r.c.cfg.Mail.DisplayWithRemote, "")
-	}, func(o opened, err error) {
+// withRemote gives the message id, open as o, its remote pictures. Those that
+// cannot be fetched are asked for again when the message is next shown.
+func (r *reader) withRemote(id int64, o opened) {
+	mail := r.c.cfg.Mail
+	off(r.c, func(ctx context.Context) (map[string][]byte, error) {
+		f, err := mail.RemotePictures(ctx, id, o.remote)
 		if err != nil {
-			r.c.cfg.Log.Printf("mail: message %d: its remote pictures: %v", at.id, err)
-			return
+			return nil, err
 		}
-		o.remote = nil
-		r.shown.put(at.id, o)
-		if at.gen == r.gen {
-			r.draw(at.id, o.doc)
+		defer func() { _ = f.Close() }()
+		return bodyview.Pictures(ctx, f)
+	}, func(pictures map[string][]byte, err error) {
+		if err == nil {
+			o.remote = nil
+			r.shown.put(id, o)
+		}
+		if err := errors.Join(err, o.doc.Supply(pictures)); err != nil {
+			r.c.cfg.Log.Printf("mail: message %d: its remote pictures: %v", id, err)
 		}
 	})
 }
@@ -265,14 +271,14 @@ func (r *reader) draw(id int64, doc *htmlview.Document) {
 	r.view.Show(doc)
 }
 
-func (r *reader) open(ctx context.Context, at showing, display func(context.Context, int64) (mailapi.Shown, error), snippet string) (opened, error) {
+func (r *reader) open(ctx context.Context, at showing, snippet string) (opened, error) {
 	mail := r.c.cfg.Mail
-	shown, err := display(ctx, at.id)
+	shown, err := mail.Display(ctx, at.id)
 	if err != nil {
 		return opened{}, r.unshown(ctx, mail, at.id, snippet, err)
 	}
 	defer func() { _ = shown.Message.Close() }()
-	laid, err := bodyview.Display(ctx, shown.Message, at.layout)
+	laid, err := bodyview.Display(ctx, shown.Message, shown.Remote, at.layout)
 	if err != nil {
 		return opened{}, r.unshown(ctx, mail, at.id, snippet, &undrawn{err})
 	}

@@ -82,6 +82,16 @@ func (c Client) DisplayWithRemote(ctx context.Context, id int64) (Shown, error) 
 	return c.display(ctx, id, "DisplayWithRemote", "show message %d with its remote pictures")
 }
 
+// RemotePictures are the pictures lys-mail fetches from addresses, the Remote
+// of message id as Display shows it, for body.ReadPictures.
+func (c Client) RemotePictures(ctx context.Context, id int64, addresses []string) (*os.File, error) {
+	fd, err := ask[dbus.UnixFD](ctx, c, fmt.Sprintf("the remote pictures of message %d", id), "RemotePictures", id, addresses)
+	if err != nil {
+		return nil, err
+	}
+	return file(fd, fmt.Sprintf("message %d pictures", id))
+}
+
 func (c Client) display(ctx context.Context, id int64, method, what string) (Shown, error) {
 	var fd dbus.UnixFD
 	var blocked []string

@@ -130,7 +130,7 @@ func TestAPictureDroppedOnTheTextGoesInItAndShowsDrawnNotListed(t *testing.T) {
 	if !strings.Contains(d.HTML, `src="cid:`+pics[0].ID()+`"`) || !strings.Contains(d.Text, "[picture: cat.png]") {
 		t.Fatalf("the HTML %q and the text %q do not show the picture", d.HTML, d.Text)
 	}
-	shown, err := body.Show(built(t, d.Draft, d.files), nil)
+	shown, err := body.Show(built(t, d.Draft, d.files))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -43,7 +43,7 @@ type Engine interface {
 
 type Parser interface {
 	Body(ctx context.Context, raw []byte) (body.Body, error)
-	Display(ctx context.Context, raw []byte, resources []body.Resource) (body.Display, error)
+	Display(ctx context.Context, raw []byte) (body.Display, error)
 	Part(ctx context.Context, raw []byte, part string) ([]byte, error)
 }
 

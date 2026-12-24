@@ -130,7 +130,7 @@ func (d *Document) landLayout() (bool, error) {
 		return false, r.err
 	}
 	if r.err != nil {
-		d.reflowing, d.lost = d.asIs(), d.pictures.losses()
+		d.reflowing, d.changes = d.asIs(), d.pictures.changes()
 		return false, r.err
 	}
 	if d.at != r.at {
@@ -138,6 +138,9 @@ func (d *Document) landLayout() (bool, error) {
 	}
 	before := d.page
 	d.layout = r.into
+	if !d.page.PicturesCame() {
+		d.pictures.change()
+	}
 	err := errors.Join(d.take(before), d.restart())
 	d.page.ReleaseWorkspace()
 	return true, err

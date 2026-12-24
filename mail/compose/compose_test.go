@@ -408,7 +408,7 @@ func TestPicturesGoRelatedToTheHTMLAndShowDrawnNotListed(t *testing.T) {
 		if got, err := body.Part(r.raw, PicturePart(m, 0)); err != nil || !bytes.Equal(got, m.Pictures[0].Data) {
 			t.Errorf("part %s reads %q, %v; want the picture", PicturePart(m, 0), got, err)
 		}
-		d, err := body.Show(r.raw, nil)
+		d, err := body.Show(r.raw)
 		if err != nil {
 			t.Fatal(err)
 		}

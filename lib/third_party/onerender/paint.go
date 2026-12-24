@@ -711,7 +711,7 @@ func (q *painter) paintCtx(f *Fragment, ox, oy float64, sc *scopeNode, pl *plane
 	}
 	border := q.snapRect(x, y, f.W, f.H)
 	maskOpen := false
-	if len(ps.Masks) > 0 {
+	if len(ps.Masks) > 0 && q.p.masksShow(st) {
 		maskOpen = q.openMask(f, st, x, y)
 		push(ItemPushMask, maskOpen)
 	}

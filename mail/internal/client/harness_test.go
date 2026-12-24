@@ -84,12 +84,12 @@ func (f *fakeMail) record(format string, args ...any) error {
 	return f.err
 }
 
-func (f *fakeMail) called(prefix string) []string {
+func (f *fakeMail) called(prefixes ...string) []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []string
 	for _, c := range f.calls {
-		if strings.HasPrefix(c, prefix) {
+		if slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(c, p) }) {
 			out = append(out, c)
 		}
 	}
@@ -207,24 +207,7 @@ func (f *fakeMail) file(name, data string) (*os.File, error) {
 }
 
 func (f *fakeMail) Display(_ context.Context, id int64) (mailapi.Shown, error) {
-	return f.display(id, "Display", false)
-}
-
-func (f *fakeMail) DisplayWithRemote(_ context.Context, id int64) (mailapi.Shown, error) {
-	f.mu.Lock()
-	failure := f.failingRemote
-	f.mu.Unlock()
-	if failure != nil {
-		if err := f.record("DisplayWithRemote %d", id); err != nil {
-			return mailapi.Shown{}, err
-		}
-		return mailapi.Shown{}, failure
-	}
-	return f.display(id, "DisplayWithRemote", true)
-}
-
-func (f *fakeMail) display(id int64, method string, remote bool) (mailapi.Shown, error) {
-	if err := f.record("%s %d", method, id); err != nil {
+	if err := f.record("Display %d", id); err != nil {
 		return mailapi.Shown{}, err
 	}
 	f.mu.Lock()
@@ -237,11 +220,7 @@ func (f *fakeMail) display(id int64, method string, remote bool) (mailapi.Shown,
 	if !ok {
 		return mailapi.Shown{}, fmt.Errorf("show message %d: %w", id, mailapi.ErrNoSuchMessage)
 	}
-	var fetched []body.Resource
-	if remote {
-		fetched = s.pictures
-	}
-	d, err := body.Show([]byte(s.raw), fetched)
+	d, err := body.Show([]byte(s.raw))
 	if err != nil {
 		return mailapi.Shown{}, fmt.Errorf("show message %d: %w", id, err)
 	}
@@ -250,6 +229,23 @@ func (f *fakeMail) display(id int64, method string, remote bool) (mailapi.Shown,
 		return mailapi.Shown{}, err
 	}
 	return mailapi.Shown{Message: file, Remote: d.Remote, Attachments: s.attachments}, nil
+}
+
+func (f *fakeMail) RemotePictures(_ context.Context, id int64, addresses []string) (*os.File, error) {
+	if err := f.record("RemotePictures %d", id); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	pictures, failure := f.shown[id].pictures, f.failingRemote
+	f.mu.Unlock()
+	if failure != nil {
+		return nil, failure
+	}
+	form, err := body.RemotePictures(addresses, pictures)
+	if err != nil {
+		return nil, err
+	}
+	return f.file("pictures", string(form))
 }
 
 func (f *fakeMail) Attachment(_ context.Context, id int64, part string) (*os.File, error) {

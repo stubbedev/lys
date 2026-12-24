@@ -56,11 +56,11 @@ func File(ctx context.Context, r io.Reader, l Layout) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
-	d, err := guarded(ctx, func(context.Context) (body.Display, error) { return body.Show(raw, nil) })
+	d, err := guarded(ctx, func(context.Context) (body.Display, error) { return body.Show(raw) })
 	if err != nil {
 		return Message{}, fmt.Errorf("bodyview: %w", err)
 	}
-	m, err := display(ctx, d.Message, l)
+	m, err := display(ctx, d.Message, nil, l)
 	m.Attachments = d.Attachments
 	return m, err
 }
@@ -84,13 +84,30 @@ func Attachment(ctx context.Context, r io.Reader, part string) ([]byte, error) {
 
 // Display lays out a message in the display form lys-mail shows its
 // messages in (body.Show), reading at most body.MaxDisplay bytes of it
-// from r.
-func Display(ctx context.Context, r io.Reader, l Layout) (Message, error) {
+// from r. The document leaves room for its remote pictures, at the addresses
+// remote, until its Supply is given them as Pictures reads them.
+func Display(ctx context.Context, r io.Reader, remote []string, l Layout) (Message, error) {
 	raw, err := readCapped(r, body.MaxDisplay)
 	if err != nil {
 		return Message{}, err
 	}
-	return display(ctx, raw, l)
+	return display(ctx, raw, remote, l)
+}
+
+// Pictures are the remote pictures lys-mail fetched of a message in the
+// display form (body.RemotePictures), by the URLs the message names them by.
+func Pictures(ctx context.Context, r io.Reader) (map[string][]byte, error) {
+	raw, err := readCapped(r, body.MaxDisplay)
+	if err != nil {
+		return nil, err
+	}
+	return guarded(ctx, func(context.Context) (map[string][]byte, error) {
+		pictures, err := body.ReadPictures(raw)
+		if err != nil {
+			return nil, fmt.Errorf("bodyview: the remote pictures: %w", err)
+		}
+		return pictures, nil
+	})
 }
 
 func readCapped(r io.Reader, limit int) ([]byte, error) {
@@ -123,7 +140,7 @@ func guarded[T any](ctx context.Context, show func(context.Context) (T, error)) 
 	return show(ctx)
 }
 
-func display(ctx context.Context, raw []byte, l Layout) (Message, error) {
+func display(ctx context.Context, raw []byte, remote []string, l Layout) (Message, error) {
 	shown, err := body.ReadDisplay(raw)
 	if err != nil {
 		return Message{}, fmt.Errorf("bodyview: %w", err)
@@ -132,6 +149,9 @@ func display(ctx context.Context, raw []byte, l Layout) (Message, error) {
 		src, err := Source(shown, l.Look)
 		if err != nil {
 			return nil, err
+		}
+		for i := range remote {
+			src.ToCome = append(src.ToCome, body.RemotePicture(i))
 		}
 		return htmlview.Prepare(ctx, src, l.Host, l.At)
 	})

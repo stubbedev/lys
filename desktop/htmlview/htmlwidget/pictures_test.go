@@ -88,6 +88,7 @@ func TestAPictureLandsInTheViewThatShowsItsDocumentNow(t *testing.T) {
 	show(v, prepare(t, `<body style="margin:0"><div style="height:50px;background:#f00"></div>`, v.Viewport(200)), 200)
 	at := frame(v)
 	show(now, moved, 200)
+	(<-other.posted)()
 	frame(now)
 	land := <-other.posted
 	widget.CollectDamage(v)

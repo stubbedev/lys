@@ -142,14 +142,38 @@ func blocked(_ context.Context, _ fetched, shown body.Display) (body.Display, er
 }
 
 func (m methods) withRemote(ctx context.Context, f fetched, shown body.Display) (body.Display, error) {
-	if len(shown.Remote) == 0 {
-		return shown, nil
+	return shown.WithRemote(m.fetchRemote(ctx, f.what, shown.Remote))
+}
+
+// fetchRemote is the pictures that come of addresses, for what is shown; the
+// log has why others did not.
+func (m methods) fetchRemote(ctx context.Context, what string, addresses []string) []body.Resource {
+	if len(addresses) == 0 {
+		return nil
 	}
-	resources, err := m.s.remote.Fetch(ctx, shown.Remote)
+	pictures, err := m.s.remote.Fetch(ctx, addresses)
 	if err != nil {
-		m.s.log.Printf("lys-mail: %s: its remote content: %v", f.what, err)
+		m.s.log.Printf("lys-mail: %s: its remote content: %v", what, err)
 	}
-	return m.s.parser.Display(ctx, f.raw, resources)
+	return pictures
+}
+
+func (m methods) RemotePictures(id int64, addresses []string) (*os.File, *dbus.Error) {
+	if err := body.CheckRemote(addresses); err != nil {
+		return nil, dbusx.InvalidArgs(err.Error())
+	}
+	ctx, cancel := callContext()
+	defer cancel()
+	what := fmt.Sprintf("message %d", id)
+	pictures, err := body.RemotePictures(addresses, m.fetchRemote(ctx, what, addresses))
+	if err != nil {
+		return nil, failed(fmt.Errorf("%s: its remote pictures: %w", what, err))
+	}
+	file, err := sealed(fmt.Sprintf("lys-mail pictures of message %d", id), pictures)
+	if err != nil {
+		return nil, failed(fmt.Errorf("%s: its remote pictures: %w", what, err))
+	}
+	return file, nil
 }
 
 func (m methods) Display(id int64) (*os.File, []string, []mailapi.Attachment, *dbus.Error) {
@@ -167,7 +191,7 @@ func (m methods) display(id int64, then refine) (*os.File, []string, []mailapi.A
 	if derr != nil {
 		return nil, nil, nil, derr
 	}
-	shown, err := m.s.parser.Display(ctx, f.raw, nil)
+	shown, err := m.s.parser.Display(ctx, f.raw)
 	if err == nil {
 		shown, err = then(ctx, f, shown)
 	}

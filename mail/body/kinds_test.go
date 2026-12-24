@@ -13,7 +13,7 @@ import (
 
 func shownOf(t *testing.T, raw string) (Display, string, []Notice) {
 	t.Helper()
-	d, err := Show([]byte(raw), nil)
+	d, err := Show([]byte(raw))
 	if err != nil {
 		t.Fatal(err)
 	}

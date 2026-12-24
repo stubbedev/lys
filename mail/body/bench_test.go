@@ -10,7 +10,7 @@ import (
 func BenchmarkShow(b *testing.B) {
 	raw := imaptest.Newsletter()
 	for b.Loop() {
-		if _, err := Show(raw, nil); err != nil {
+		if _, err := Show(raw); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -24,7 +24,7 @@ func BenchmarkParserDisplay(b *testing.B) {
 	b.Cleanup(p.Close)
 	ctx, raw := context.Background(), imaptest.Newsletter()
 	for b.Loop() {
-		if _, err := p.Display(ctx, raw, nil); err != nil {
+		if _, err := p.Display(ctx, raw); err != nil {
 			b.Fatal(err)
 		}
 	}

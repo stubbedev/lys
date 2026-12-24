@@ -183,6 +183,16 @@ func TestDisplayHandsOverTheSanitisedMessageAndFetchesRemoteContentOnRequest(t *
 	if msg := readAll(t, allowed.Message); !strings.Contains(msg, "Content-ID: <remote-1@lys.invalid>") {
 		t.Errorf("the message shown with its remote content:\n%s", msg)
 	}
+	form, err := c.RemotePictures(ctx, int64(f.ids[0]), blocked.Remote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pictures, err := body.ReadPictures([]byte(readAll(t, form))); err != nil || len(pictures) != 1 || string(pictures[body.RemotePicture(0)]) != "\x89PNG\r\n\x1a\n" {
+		t.Errorf("the pictures by themselves %q, %v; want the first of the two", pictures, err)
+	}
+	if _, err := c.RemotePictures(ctx, int64(f.ids[0]), []string{"file:///etc/passwd"}); errorName(err) != dbusx.NameInvalidArgs {
+		t.Errorf("a picture that is no web address: %v, want InvalidArgs", err)
+	}
 	f.engine.set(nil, fmt.Errorf("account work: read: %w", imapsync.ErrOffline))
 	if _, err := c.Display(ctx, int64(f.ids[0])); !errors.Is(err, mailapi.ErrOffline) {
 		t.Fatalf("a message shown while offline: %v", err)

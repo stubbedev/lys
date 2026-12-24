@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"mime/multipart"
 	"net/mail"
@@ -110,13 +112,12 @@ func transferReader(t *testing.T, encoding string, r io.Reader) io.Reader {
 }
 
 func TestShowSanitisesTheHTMLAndBlocksItsRemoteContent(t *testing.T) {
-	d, err := Show([]byte(hostile), nil)
+	d, err := Show([]byte(hostile))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantRemote := []string{"https://track.example/bg.png", "https://track.example/pixel.gif", "https://cdn.example/logo.png", "https://track.example/2x.png", "https://track.example/div.png"}
-	if !slices.Equal(d.Remote, wantRemote) {
-		t.Errorf("remote %q, want %q", d.Remote, wantRemote)
+	if !slices.Equal(d.Remote, hostileRemote) {
+		t.Errorf("remote %q, want %q", d.Remote, hostileRemote)
 	}
 	s := readShown(t, d)
 	for _, gone := range []string{"<script", "steal", "onload", "onclick", "javascript:", "<iframe", "<meta", "<base", "@import", "track.example", "evil.example", urischeme.AnyFile, "srcset", "<form", "comment.png"} {
@@ -144,7 +145,7 @@ func TestShowKeepsTheColourSchemesAMessageNamesAndNoOtherMeta(t *testing.T) {
 	const raw = "From: a@x\r\nSubject: s\r\nContent-Type: text/html\r\n\r\n" +
 		`<head><meta http-equiv="refresh" content="0;url=https://evil.example/"><meta name="viewport" content="width=device-width">` +
 		`<META NAME="Color-Scheme" CONTENT="light dark" http-equiv="refresh" onload="steal()"></head><body>Hello</body>`
-	d, err := Show([]byte(raw), nil)
+	d, err := Show([]byte(raw))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +163,7 @@ func TestShowKeepsTheColourSchemesAMessageNamesAndNoOtherMeta(t *testing.T) {
 func TestShowKeepsASizedBlockedPictureAndAPhoneLink(t *testing.T) {
 	const raw = "From: a@x\r\nSubject: s\r\nContent-Type: text/html\r\n\r\n" +
 		`<body><img src="https://track.example/logo.png" alt="Logo" width="100" height="40"><a href="tel:+4512345678">call</a></body>`
-	d, err := Show([]byte(raw), nil)
+	d, err := Show([]byte(raw))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +171,7 @@ func TestShowKeepsASizedBlockedPictureAndAPhoneLink(t *testing.T) {
 	if strings.Contains(s.html, "track.example") {
 		t.Errorf("the blocked picture's URL stayed in the HTML: %s", s.html)
 	}
-	if !strings.Contains(s.html, `<img alt="Logo" width="100" height="40"/>`) {
+	if !strings.Contains(s.html, `<img src="`+RemotePicture(0)+`" alt="Logo" width="100" height="40"/>`) {
 		t.Errorf("a blocked picture lost its size or its text: %s", s.html)
 	}
 	if !strings.Contains(s.html, `href="tel:+4512345678"`) {
@@ -178,57 +179,115 @@ func TestShowKeepsASizedBlockedPictureAndAPhoneLink(t *testing.T) {
 	}
 }
 
-func TestShowInlinesTheRemoteResourcesAllowed(t *testing.T) {
+// hostileRemote are the pictures hostile asks for, in the order it does.
+var hostileRemote = []string{"https://track.example/bg.png", "https://track.example/pixel.gif", "https://cdn.example/logo.png", "https://track.example/2x.png", "https://track.example/div.png"}
+
+func TestAMessageNamesItsRemotePicturesAndTheFetchedOnesGoInIt(t *testing.T) {
 	gif := []byte("GIF89a")
-	d, err := Show([]byte(hostile), []Resource{
-		{URL: "https://track.example/pixel.gif", Type: mediatype.GIF, Data: gif},
-		{URL: "https://cdn.example/logo.png", Type: mediatype.PNG, Data: []byte(filemagic.PNG)},
-	})
+	blocked, err := Show([]byte(hostile))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"https://track.example/bg.png", "https://track.example/2x.png", "https://track.example/div.png"}; !slices.Equal(d.Remote, want) {
+	fetched := []Resource{
+		{URL: hostileRemote[2], Type: mediatype.PNG, Data: []byte(filemagic.PNG)},
+		{URL: hostileRemote[1], Type: mediatype.GIF, Data: gif},
+	}
+	d, err := blocked.WithRemote(fetched)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{hostileRemote[0], hostileRemote[3], hostileRemote[4]}; !slices.Equal(d.Remote, want) {
 		t.Errorf("remote still blocked %q, want %q", d.Remote, want)
 	}
-	s := readShown(t, d)
-	for _, ref := range []string{`src="cid:remote-1@lys.invalid"`, `src="cid:remote-2@lys.invalid"`} {
-		if !strings.Contains(s.html, ref) {
-			t.Errorf("the HTML shown lacks %s:\n%s", ref, s.html)
+	before, after := readShown(t, blocked), readShown(t, d)
+	for _, ref := range []string{`src="` + RemotePicture(1) + `"`, `src="` + RemotePicture(2) + `"`} {
+		if !strings.Contains(before.html, ref) {
+			t.Errorf("the HTML shown lacks %s:\n%s", ref, before.html)
 		}
 	}
-	if s.parts["<remote-1@lys.invalid> image/gif"] != string(gif) || s.parts["<remote-2@lys.invalid> image/png"] != filemagic.PNG {
-		t.Errorf("parts %v", s.parts)
+	if before.html != after.html || fmt.Sprint(before.header) != fmt.Sprint(after.header) {
+		t.Errorf("with its pictures the message shows as\n%v\n%s\nwant\n%v\n%s", after.header, after.html, before.header, before.html)
+	}
+	if len(after.parts) != len(before.parts)+2 || after.parts["<remote-2@lys.invalid> image/gif"] != string(gif) || after.parts["<remote-3@lys.invalid> image/png"] != filemagic.PNG {
+		t.Errorf("parts %v", after.parts)
+	}
+	form, err := RemotePictures(hostileRemote, fetched)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alone, err := ReadPictures(form)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string][]byte{RemotePicture(1): gif, RemotePicture(2): []byte(filemagic.PNG)}; !maps.EqualFunc(alone, want, bytes.Equal) {
+		t.Errorf("the pictures by themselves read %q, want %q", alone, want)
 	}
 }
 
-func TestShowRefusesResourcesItWasNotMadeFor(t *testing.T) {
+func TestAPictureAMessageAsksForTwiceIsListedOnce(t *testing.T) {
+	d, err := Show([]byte("Content-Type: text/html\r\n\r\n" + `<img src="https://x.example/a.png"><img src="https://x.example/b.png"><img src=" https://x.example/a.png">`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := readShown(t, d).html
+	if want := []string{"https://x.example/a.png", "https://x.example/b.png"}; !slices.Equal(d.Remote, want) || strings.Count(html, RemotePicture(0)) != 2 || strings.Count(html, RemotePicture(1)) != 1 {
+		t.Errorf("remote %q of\n%s", d.Remote, html)
+	}
+}
+
+func TestAMessageNamesNoMoreRemotePicturesThanAreFetched(t *testing.T) {
+	var html strings.Builder
+	for i := range MaxRemote + 2 {
+		fmt.Fprintf(&html, `<img src="https://x.example/%d.png">`, i)
+	}
+	html.WriteString(`<img src="https://x.example/0.png">`)
+	d, err := Show([]byte("Content-Type: text/html\r\n\r\n" + html.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(readShown(t, d).html, "src="); len(d.Remote) != MaxRemote || got != MaxRemote+1 {
+		t.Errorf("%d pictures are listed and %d named, want %d and %d", len(d.Remote), got, MaxRemote, MaxRemote+1)
+	}
+}
+
+func TestResourcesAMessageDidNotAskForAreRefused(t *testing.T) {
 	ok := Resource{URL: "https://x.example/a.png", Type: mediatype.PNG, Data: []byte(filemagic.PNG)}
-	many := make([]Resource, MaxRemote+1)
-	for i := range many {
-		many[i] = ok
+	var huge []Resource
+	var addresses []string
+	for i := range MaxResources/MaxResource + 1 {
+		addresses = append(addresses, fmt.Sprintf("https://x.example/%d.png", i))
+		huge = append(huge, Resource{URL: addresses[i], Type: ok.Type, Data: append([]byte(filemagic.PNG), make([]byte, MaxResource-len(filemagic.PNG))...)})
 	}
-	huge := make([]Resource, MaxResources/MaxResource+1)
-	for i := range huge {
-		huge[i] = Resource{URL: ok.URL, Type: ok.Type, Data: append([]byte(filemagic.PNG), make([]byte, MaxResource-len(filemagic.PNG))...)}
-	}
-	for name, rs := range map[string][]Resource{
-		"svg":        {{URL: ok.URL, Type: mediatype.SVG, Data: []byte("<svg/>")}},
-		"file url":   {{URL: "file:///etc/passwd", Type: mediatype.PNG}},
-		"user":       {{URL: "https://me:pw@x.example/a.png", Type: mediatype.PNG}},
-		"too big":    {{URL: ok.URL, Type: ok.Type, Data: make([]byte, MaxResource+1)}},
-		"too many":   many,
-		"too much":   huge,
-		"no host":    {{URL: "https:///a.png", Type: mediatype.PNG}},
-		"bad scheme": {{URL: "ftp://x.example/a.png", Type: mediatype.PNG}},
+	for name, c := range map[string]struct {
+		remote  []string
+		fetched []Resource
+	}{
+		"svg":                    {[]string{ok.URL}, []Resource{{URL: ok.URL, Type: mediatype.SVG, Data: []byte("<svg/>")}}},
+		"too big":                {[]string{ok.URL}, []Resource{{URL: ok.URL, Type: ok.Type, Data: append([]byte(filemagic.PNG), make([]byte, MaxResource)...)}}},
+		"too much":               {addresses, huge},
+		"another":                {[]string{"https://x.example/b.png"}, []Resource{ok}},
+		"one twice":              {[]string{ok.URL}, []Resource{ok, ok}},
+		"too many":               {make([]string, MaxRemote+1), nil},
+		"a file":                 {[]string{"file:///etc/passwd"}, nil},
+		"a user":                 {[]string{"https://me:pw@x.example/a.png"}, nil},
+		"no host":                {[]string{"https:///a.png"}, nil},
+		"an address of no fetch": {[]string{"ftp://x.example/a.png"}, nil},
 	} {
-		if _, err := Show([]byte(hostile), rs); err == nil {
-			t.Errorf("%s: shown", name)
+		if _, err := RemotePictures(c.remote, c.fetched); err == nil {
+			t.Errorf("%s: written", name)
 		}
+	}
+	d, err := Show([]byte(hostile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.WithRemote([]Resource{ok}); err == nil {
+		t.Error("a message took a picture it does not ask for")
 	}
 }
 
 func TestShowAPlainMessageAsItsText(t *testing.T) {
-	d, err := Show([]byte("From: a@x\r\nSubject: one\r\n\ttwo\r\n\r\nplain <b>text</b>\r\n"), nil)
+	d, err := Show([]byte("From: a@x\r\nSubject: one\r\n\ttwo\r\n\r\nplain <b>text</b>\r\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +298,7 @@ func TestShowAPlainMessageAsItsText(t *testing.T) {
 	if got := s.header.Get("Subject"); got != "one two" {
 		t.Fatalf("a folded subject reads %q", got)
 	}
-	if _, err := Show(bodytest.Damaged(), nil); !errors.Is(err, ErrDamaged) {
+	if _, err := Show(bodytest.Damaged()); !errors.Is(err, ErrDamaged) {
 		t.Fatalf("a damaged message: %v", err)
 	}
 }
@@ -272,11 +331,11 @@ func TestPartIsTheDecodedBytesOfThePartNamed(t *testing.T) {
 func TestTheHelperShowsAMessageAndReadsAPart(t *testing.T) {
 	p := parser(t, DefaultMemory)
 	ctx := context.Background()
-	d, err := p.Display(ctx, []byte(hostile), []Resource{{URL: "https://track.example/pixel.gif", Type: mediatype.GIF, Data: []byte("GIF89a")}})
+	d, err := p.Display(ctx, []byte(hostile))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := readShown(t, d); !strings.Contains(s.html, "cid:remote-1@lys.invalid") || len(d.Remote) != 4 {
+	if s := readShown(t, d); !strings.Contains(s.html, RemotePicture(0)) || !slices.Equal(d.Remote, hostileRemote) {
 		t.Fatalf("shown %q, remote %v", s.html, d.Remote)
 	}
 	pdf, err := p.Part(ctx, []byte(alternative), "2")
@@ -285,9 +344,6 @@ func TestTheHelperShowsAMessageAndReadsAPart(t *testing.T) {
 	}
 	if _, err := p.Part(ctx, []byte(alternative), "7"); !errors.Is(err, ErrNoPart) {
 		t.Fatalf("a missing part through the helper: %v", err)
-	}
-	if _, err := p.Display(ctx, []byte(hostile), []Resource{{URL: "ftp://x/a", Type: mediatype.PNG}}); err == nil {
-		t.Fatal("a bad resource was sent to the helper")
 	}
 }
 
@@ -321,7 +377,7 @@ func TestAPictureIsShownWhereTheHTMLNamesItsLocation(t *testing.T) {
 		"a location that is no URL":    {`<img src="a.png">`, "", "%zz", false},
 		"a picture without a location": {`<img src="a.png">`, "https://x.example/p.html", "", false},
 	} {
-		d, err := Show(located(c.html, c.base, c.location), nil)
+		d, err := Show(located(c.html, c.base, c.location))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -350,11 +406,11 @@ func TestABackgroundAttributeNamesNothingButAPictureOfTheMessage(t *testing.T) {
 				html = "<body>x"
 			}
 			html = strings.Replace(html, "<"+element, "<"+element+` background="`+address+`"`, 1)
-			d, err := Show([]byte("Content-Type: text/html\r\n\r\n"+html), nil)
+			d, err := Show([]byte("Content-Type: text/html\r\n\r\n" + html))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if s := readShown(t, d); strings.Contains(s.html, "background") {
+			if s := readShown(t, d); strings.Contains(s.html, address) || strings.Contains(s.html, "background=") != (remote != nil) {
 				t.Errorf("%s of <%s> is shown in %s", address, element, s.html)
 			}
 			if !slices.Equal(d.Remote, remote) {
@@ -380,7 +436,7 @@ func TestAPictureTheHTMLNamesIsKnownByItsBytes(t *testing.T) {
 	} {
 		raw := "Content-Type: multipart/related; boundary=r\r\n\r\n--r\r\nContent-Type: text/html\r\n\r\n<img src=\"cid:pic@x\">\r\n--r\r\n" +
 			"Content-Type: " + c.declared + "\r\nContent-ID: <pic@x>\r\n\r\n" + c.data + "\r\n--r--\r\n"
-		d, err := Show([]byte(raw), nil)
+		d, err := Show([]byte(raw))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -399,15 +455,11 @@ func TestAPictureTheHTMLNamesIsKnownByItsBytes(t *testing.T) {
 }
 
 func FuzzShow(f *testing.F) {
-	f.Add([]byte(hostile), "https://track.example/pixel.gif")
-	f.Add([]byte(alternative), "")
-	f.Add([]byte("Content-Type: text/html\r\n\r\n<img src=//x/y style=\"background:url(http://z)\">"), "https://x/y")
-	f.Fuzz(func(t *testing.T, raw []byte, allowed string) {
-		var rs []Resource
-		if _, err := RemoteURL(allowed); err == nil {
-			rs = []Resource{{URL: allowed, Type: mediatype.PNG, Data: []byte(filemagic.PNG)}}
-		}
-		d, err := Show(raw, rs)
+	f.Add([]byte(hostile))
+	f.Add([]byte(alternative))
+	f.Add([]byte("Content-Type: text/html\r\n\r\n<img src=//x/y style=\"background:url(http://z)\">"))
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		d, err := Show(raw)
 		if err != nil {
 			if !errors.Is(err, ErrDamaged) && !errors.Is(err, ErrTooLarge) {
 				t.Fatalf("an error that is neither damaged nor too large: %v", err)
@@ -421,6 +473,13 @@ func FuzzShow(f *testing.F) {
 			if _, err := RemoteURL(u); err != nil {
 				t.Fatalf("a remote resource that cannot be fetched: %v", err)
 			}
+		}
+		var fetched []Resource
+		for _, u := range d.Remote {
+			fetched = append(fetched, Resource{URL: u, Type: mediatype.PNG, Data: []byte(filemagic.PNG)})
+		}
+		if d, err = d.WithRemote(fetched); err != nil || len(d.Remote) != 0 {
+			t.Fatalf("the remote pictures do not go in the message: %v, still blocked %q", err, d.Remote)
 		}
 		msg, err := mail.ReadMessage(bytes.NewReader(d.Message))
 		if err != nil {
@@ -477,26 +536,26 @@ func TestTheSanitiserKeepsWhatShowsAndNothingThatActs(t *testing.T) {
 		},
 		"a choice":        {`<select name="s"><option selected>one</option></select>`, `<select disabled=""><option selected="">one</option></select>`, nil},
 		"a text field":    {`<textarea name="t" disabled>some</textarea>`, `<textarea disabled="">some</textarea>`, nil},
-		"no script":       {`<noscript><p>text</p><img src="` + remote + `"></noscript>`, `<p>text</p><img/>`, []string{remote}},
+		"no script":       {`<noscript><p>text</p><img src="` + remote + `"></noscript>`, `<p>text</p><img src="` + RemotePicture(0) + `"/>`, []string{remote}},
 		"a film":          {`<video poster="` + remote + `" src="` + remote + `"><source src="` + remote + `"><track src="x">no film</video>`, `no film`, nil},
 		"an object":       {`<object data="` + remote + `"><param name="x" value="` + remote + `">no object</object>`, `no object`, nil},
 		"a formula":       {`<math><semantics><mrow><mi>E</mi><mo>=</mo><mi>m</mi></mrow><annotation encoding="x">E=m latex</annotation></semantics></math>`, `E=m`, nil},
 		"a frame":         {`a<iframe src="` + remote + `">b</iframe>c`, `ac`, nil},
-		"only a set":      {`<img srcset="` + remote + ` 2x, x 1x">`, `<img/>`, []string{remote}},
+		"only a set":      {`<img srcset="` + remote + ` 2x, x 1x">`, `<img src="` + RemotePicture(0) + `"/>`, []string{remote}},
 		"a set beside it": {`<img src="cid:a" srcset="` + remote + ` 2x">`, `<img src="cid:a"/>`, nil},
 		"a drawing": {
 			`<svg viewBox="0 0 9 9" onload="x()"><linearGradient id="g"/><path d="M0 0h9" fill="url(#g)" style="stroke:url(#g);mask:url(` + remote + `)" onclick="x()"/><use xlink:href="#g"/></svg>`,
-			`<svg viewBox="0 0 9 9"><linearGradient id="g"></linearGradient><path d="M0 0h9" fill="url(#g)" style="stroke:url(#g);mask:none"></path><use xlink:href="#g"></use></svg>`,
+			`<svg viewBox="0 0 9 9"><linearGradient id="g"></linearGradient><path d="M0 0h9" fill="url(#g)" style="stroke:url(#g);mask:url(&#34;` + RemotePicture(0) + `&#34;)"></path><use xlink:href="#g"></use></svg>`,
 			[]string{remote},
 		},
 		"what a drawing may not": {
 			`<svg><script>x()</script><foreignObject><p>html</p></foreignObject><image href="` + remote + `"/><use href="` + remote + `#a"/><animate attributeName="x"/><set/><title><b>x</b></title><a xlink:href="javascript:x()"><text>t</text></a></svg>`,
 			`<svg><use></use><a><text>t</text></a></svg>`, nil,
 		},
-		"a drawing's style":                 {`<svg><style>path{fill:url(` + remote + `)}@import "` + remote + `";</style></svg>`, `<svg><style>path{fill:none}</style></svg>`, []string{remote}},
+		"a drawing's style":                 {`<svg><style>path{fill:url(` + remote + `)}@import "` + remote + `";</style></svg>`, `<svg><style>path{fill:url(&#34;` + RemotePicture(0) + `&#34;)}</style></svg>`, []string{remote}},
 		"a drawing's style that breaks out": {`<svg><style>&lt;/style&gt;&lt;script&gt;x()</style></svg>`, `<svg></svg>`, nil},
 	} {
-		s, err := sanitize([]byte(c.html), nil, locationsOf(&walker{}))
+		s, err := sanitize([]byte(c.html), locationsOf(&walker{}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -531,7 +590,7 @@ func TestALinkOpensWhatItsAddressSays(t *testing.T) {
 		"data":                              {"https://x.example/", "", "data:text/html,x", ""},
 		"nothing":                           {"", "", "", ""},
 	} {
-		s, err := sanitize([]byte(`<base href="`+c.base+`"><a href="`+c.href+`">x</a>`), nil, locationsOf(&walker{base: c.at}))
+		s, err := sanitize([]byte(`<base href="`+c.base+`"><a href="`+c.href+`">x</a>`), locationsOf(&walker{base: c.at}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -546,7 +605,7 @@ func TestALinkOpensWhatItsAddressSays(t *testing.T) {
 }
 
 func TestOnlyPictureDataStaysInline(t *testing.T) {
-	s, err := sanitize([]byte(`<img src="DATA:image/PNG;base64,iVBO"><img src="data:text/html;base64,PHNjcmlwdD4="><img src=" data:image/webp;base64,UklG">`), nil, locationsOf(&walker{}))
+	s, err := sanitize([]byte(`<img src="DATA:image/PNG;base64,iVBO"><img src="data:text/html;base64,PHNjcmlwdD4="><img src=" data:image/webp;base64,UklG">`), locationsOf(&walker{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -562,7 +621,7 @@ func TestOnlyPictureDataStaysInline(t *testing.T) {
 }
 
 func TestShowShowsAMessageOfAnyRFC5322FieldName(t *testing.T) {
-	d, err := Show([]byte(ftextNames), nil)
+	d, err := Show([]byte(ftextNames))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -576,7 +635,7 @@ func TestShowShowsAMessageOfAnyRFC5322FieldName(t *testing.T) {
 }
 
 func TestShowReportsTheHeaderLinesThatAreNoField(t *testing.T) {
-	d, err := Show([]byte("From: a@x\r\nno colon\r\nSubject: hi\r\n\r\nthe body"), nil)
+	d, err := Show([]byte("From: a@x\r\nno colon\r\nSubject: hi\r\n\r\nthe body"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -587,7 +646,7 @@ func TestShowReportsTheHeaderLinesThatAreNoField(t *testing.T) {
 	if want := []string{"no colon"}; !slices.Equal(d.Skipped, want) {
 		t.Errorf("skipped %q, want %q", d.Skipped, want)
 	}
-	if _, err := Show([]byte("X: "+strings.Repeat("a", mailheader.Max)+"\r\n\r\nbody"), nil); !errors.Is(err, ErrTooLarge) {
+	if _, err := Show([]byte("X: " + strings.Repeat("a", mailheader.Max) + "\r\n\r\nbody")); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("a header past %d bytes shows with %v, want ErrTooLarge", mailheader.Max, err)
 	}
 }
@@ -622,7 +681,7 @@ func TestShowListsAPictureAsAnAttachmentUnlessTheHTMLDrawsItInline(t *testing.T)
 		"inline in a message of text": {[]byte("From: a@example.org\r\nContent-Type: multipart/related; boundary=r\r\n\r\n--r\r\nContent-Type: text/plain\r\n\r\nhi\r\n--r\r\nContent-Type: image/png\r\nContent-ID: <pic@x>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n--r--\r\n"), picture, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			d, err := Show(c.raw, nil)
+			d, err := Show(c.raw)
 			if err != nil {
 				t.Fatal(err)
 			}

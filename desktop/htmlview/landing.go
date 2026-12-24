@@ -42,27 +42,33 @@ type Landing struct {
 }
 
 // OnNews has told called whenever Land has something to do, on any
-// goroutine: the host comes back to the document's own to call Land.
+// goroutine: the host comes back to the document's own to call Land. News
+// there is already is told at once.
 func (d *Document) OnNews(told func()) {
 	d.news.mu.Lock()
-	defer d.news.mu.Unlock()
 	d.news.told = told
+	d.news.mu.Unlock()
+	if len(d.news.ready) > 0 {
+		told()
+	}
 }
 
 // Land puts in place what was made for the document since the last Land. A
 // layout for the viewport asked for takes that of the one shown. A picture is
 // drawn where the tiles drawn so far show it, and the next decoded; once none
-// waits, a document that lost pictures is laid out again, one time for them
-// all.
+// waits, a document whose pictures changed is laid out again, one time for
+// them all.
 func (d *Document) Land() (Landing, error) {
+	select {
+	case <-d.news.ready:
+	default:
+	}
 	relaid, layoutErr := d.landLayout()
 	p, failed, err := d.pictures.land()
 	d.pictures.next()
 	out := Landing{Relaid: relaid, Failed: failed}
 	err = errors.Join(layoutErr, err)
-	if d.pictures.running == nil && d.lost != d.pictures.losses() {
-		d.layOut(d.another())
-	}
+	d.keepUp()
 	if p == nil {
 		return out, err
 	}
@@ -71,9 +77,33 @@ func (d *Document) Land() (Landing, error) {
 	return out, errors.Join(err, repaintErr)
 }
 
+// keepUp lays the document out again where its pictures are not what it is
+// laid out with, once none decodes.
+func (d *Document) keepUp() {
+	if d.pictures.running == nil && d.changes != d.pictures.changes() {
+		d.layOut(d.another())
+	}
+}
+
+// Supply gives the document the pictures that were to come ([Source.ToCome]),
+// by their URLs: one that is not in got shows as its alternative text. One
+// whose box has its size already is drawn there once Land puts it in place;
+// for the others the document is laid out again, one time for them all. A
+// picture left out may come with a later call.
+func (d *Document) Supply(got map[string][]byte) error {
+	came := d.pictures.arrive(got)
+	if !d.page.PicturesCame() {
+		d.pictures.change()
+	}
+	_, err := d.repaint(came...)
+	d.pictures.start()
+	d.keepUp()
+	return err
+}
+
 // settled reports whether nothing is being made for the document.
 func (d *Document) settled() bool {
-	return d.reflow == nil && d.pictures.running == nil && d.lost == d.pictures.losses()
+	return d.reflow == nil && d.pictures.running == nil && d.changes == d.pictures.changes()
 }
 
 // Settle draws the tiles of part of the document, in device pixels, laid out
@@ -114,12 +144,15 @@ func (d *Document) drawn(part image.Rectangle) error {
 	return nil
 }
 
-// repaint draws p again where the tiles drawn so far show it.
-func (d *Document) repaint(p *picture) ([]Box, error) {
+// repaint draws the pictures again where the tiles drawn so far show them.
+func (d *Document) repaint(shown ...*picture) ([]Box, error) {
+	if len(shown) == 0 {
+		return nil, nil
+	}
 	var boxes []Box
 	for _, at := range d.held() {
 		t := d.tiles[at]
-		region, err := d.shows(at, p)
+		region, err := d.shows(at, shown)
 		if err != nil {
 			return boxes, err
 		}
@@ -134,13 +167,15 @@ func (d *Document) repaint(p *picture) ([]Box, error) {
 	return boxes, nil
 }
 
-// shows is what p covers of the tile at, in the tile's pixels.
-func (d *Document) shows(at place, p *picture) (image.Rectangle, error) {
+// shows is what the pictures cover of the tile at, in the tile's pixels.
+func (d *Document) shows(at place, shown []*picture) (image.Rectangle, error) {
 	if err := d.paint(at); err != nil {
 		return image.Rectangle{}, err
 	}
 	var damage onerender.DamageRegion
-	d.page.PictureDamage(&d.list, p, &damage)
+	for _, p := range shown {
+		d.page.PictureDamage(&d.list, p, &damage)
+	}
 	x0, y0, x1, y1 := damage.Device(d.laid.DPR)
 	return image.Rect(x0, y0, x1, y1), nil
 }

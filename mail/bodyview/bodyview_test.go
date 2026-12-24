@@ -154,14 +154,14 @@ func TestAnAttachmentTheMessageDoesNotHoldIsRefused(t *testing.T) {
 }
 
 func TestADisplayMessageIsLaidOutAndAnythingElseIsRefused(t *testing.T) {
-	d, err := body.Show([]byte(htmlMessage), nil)
+	d, err := body.Show([]byte(htmlMessage))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Display(context.Background(), bytes.NewReader(d.Message), layout(t)); err != nil {
+	if _, err := Display(context.Background(), bytes.NewReader(d.Message), nil, layout(t)); err != nil {
 		t.Errorf("the display form: %v", err)
 	}
-	if _, err := Display(context.Background(), strings.NewReader(htmlMessage), layout(t)); !errors.Is(err, body.ErrNoDisplay) {
+	if _, err := Display(context.Background(), strings.NewReader(htmlMessage), nil, layout(t)); !errors.Is(err, body.ErrNoDisplay) {
 		t.Errorf("a message not in display form: %v, want ErrNoDisplay", err)
 	}
 }

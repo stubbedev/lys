@@ -27,7 +27,10 @@ func TestInlinePicturesShowFromAFileAndFromWhatLysMailShelved(t *testing.T) {
 	_ = png.Encode(&b, img)
 	pic := base64.StdEncoding.EncodeToString(b.Bytes())
 	raw := "From: a@x\r\nSubject: s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=B\r\n\r\n--B\r\nContent-Type: text/html\r\n\r\n<img src=\"cid:pic@x\"><img src=\"https://example.com/r.png\">\r\n--B\r\nContent-Type: image/png\r\nContent-ID: <pic@x>\r\nContent-Transfer-Encoding: base64\r\n\r\n" + pic + "\r\n--B--\r\n"
-	once, err := body.Show([]byte(raw), []body.Resource{{URL: "https://example.com/r.png", Type: mediatype.PNG, Data: b.Bytes()}})
+	once, err := body.Show([]byte(raw))
+	if err == nil {
+		once, err = once.WithRemote([]body.Resource{{URL: "https://example.com/r.png", Type: mediatype.PNG, Data: b.Bytes()}})
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,10 +40,10 @@ func TestInlinePicturesShowFromAFileAndFromWhatLysMailShelved(t *testing.T) {
 		want []string
 	}{
 		{"a message file", []byte(raw), []string{"cid:pic@x"}},
-		{"a shelved message", once.Message, []string{"cid:pic@x", "cid:remote-1@lys.invalid"}},
+		{"a shelved message", once.Message, []string{"cid:pic@x", body.RemotePicture(0)}},
 	} {
 		name, msg := c.name, c.msg
-		twice, err := body.Show(msg, nil)
+		twice, err := body.Show(msg)
 		if err != nil {
 			t.Fatal(name, err)
 		}

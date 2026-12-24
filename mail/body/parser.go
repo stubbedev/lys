@@ -224,8 +224,8 @@ func (p *Parser) Excerpts(ctx context.Context, raws []Message) ([]string, error)
 	return resp.Excerpts, nil
 }
 
-func (p *Parser) Display(ctx context.Context, raw []byte, resources []Resource) (Display, error) {
-	resp, err := p.run(ctx, Request{Kind: KindDisplay, Messages: []Message{{raw}}, Resources: resources})
+func (p *Parser) Display(ctx context.Context, raw []byte) (Display, error) {
+	resp, err := p.run(ctx, Request{Kind: KindDisplay, Messages: []Message{{raw}}})
 	if err != nil {
 		return Display{}, err
 	}

@@ -32,10 +32,12 @@ const spareTiles = 2*keptTiles + 2
 
 // Source is an HTML document in UTF-8 that is safe to lay out, already
 // sanitised, with the resources it names by URL (cid: pictures) and the
-// desktop's look it takes where it says nothing of its own.
+// desktop's look it takes where it says nothing of its own. ToCome are the
+// URLs of the pictures it names that Supply gives it later.
 type Source struct {
 	HTML      []byte
 	Resources map[string][]byte
+	ToCome    []string
 	Look      Look
 }
 
@@ -116,10 +118,10 @@ func Prepare(ctx context.Context, src Source, host Host, at Viewport) (*Document
 	if err != nil {
 		return nil, fmt.Errorf("htmlview: parsing the document: %w", err)
 	}
-	pictures := newPictures(host.Memory)
+	pictures := newPictures(host.Memory, src.Resources, src.ToCome)
 	source := laidSource{
 		doc: doc, look: src.Look, fonts: host.Fonts.set, pictures: pictures,
-		options: onerender.Options{Resources: resolver(src.Resources), Pictures: pictures.open, WordClaim: wordClaim, HostCanvas: true, HostControls: true, NoMotion: true, Whole: true},
+		options: onerender.Options{Resources: pictures.resource, Pictures: pictures.open, WordClaim: wordClaim, HostCanvas: true, HostControls: true, NoMotion: true, Whole: true},
 	}
 	d := &Document{layout: &layout{source: source}, mem: host.Memory, tiles: map[place]*tile{}, pictures: pictures, news: pictures.bench.news}
 	if err := d.fit(ctx, at); err != nil {
@@ -143,13 +145,6 @@ func (d *Document) restart() error {
 	}
 	d.sel.texts = nil
 	return errors.Join(errs...)
-}
-
-func resolver(resources map[string][]byte) onerender.Resolver {
-	return func(url string) ([]byte, bool) {
-		b, ok := resources[url]
-		return b, ok
-	}
 }
 
 // zoom is how many of at's CSS px one laid CSS px covers.

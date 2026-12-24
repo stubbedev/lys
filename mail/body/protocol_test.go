@@ -36,7 +36,6 @@ func TestAnswerRefusesWhatItsKindDoesNotTake(t *testing.T) {
 	}{
 		"part on a body":       {Request{Kind: KindBody, Messages: msg, Part: "1"}, `a body request naming part "1"`},
 		"part on an unknown":   {Request{Kind: "x", Messages: msg, Part: "1"}, `a x request naming part "1"`},
-		"resources on a part":  {Request{Kind: KindPart, Messages: msg, Part: "1", Resources: []Resource{{}}}, "a part request with 1 remote resources"},
 		"unknown kind":         {Request{Kind: "x", Messages: msg}, `a request of kind "x"`},
 		"two bodies":           {Request{Kind: KindBody, Messages: []Message{nil, nil}}, "a body request of 2 messages, want 1"},
 		"no display":           {Request{Kind: KindDisplay}, "a display request of 0 messages, want 1"},

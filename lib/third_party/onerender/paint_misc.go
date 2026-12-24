@@ -45,6 +45,9 @@ type pageImage struct {
 type imageTable struct {
 	byURL map[string]ImageHandle
 	list  []pageImage
+	// shownWithout says that a marker or a mask is left out for want of its
+	// image, a picture that is to come.
+	shownWithout bool
 }
 
 const maxPageImages = 4096
@@ -79,8 +82,7 @@ func (p *Page) imageNamed(url string, stored bool) (h ImageHandle, nat naturalDi
 		im.nat, im.data, im.mime, im.svg, im.loaded = svgNatural(data), data, mime, true, true
 	} else if p.opts.Pictures != nil {
 		if pic, found := p.picture(url, stored); found {
-			w, h := pic.Size()
-			im.nat, im.pic, im.loaded = rasterNatural(float64(w), float64(h)), pic, true
+			im.take(pic)
 		} else {
 			p.noteUnreadableImage(url)
 		}

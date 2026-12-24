@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"maps"
 	"sync"
 
 	"github.com/stubbedev/memory-go"
@@ -72,13 +73,18 @@ type picture struct {
 	want   image.Point
 	queued bool
 	// capped says it stays as large as shown is, and lost why it shows as
-	// its alternative text, nil for one that does not.
-	capped bool
-	lost   error
+	// its alternative text, nil for one that does not. One to come has no size
+	// yet.
+	capped, toCome bool
+	lost           error
 }
 
 // Size implements onerender.Picture.
-func (p *picture) Size() (w, h int) { return p.size.X, p.size.Y }
+func (p *picture) Size() (w, h int) {
+	p.of.mu.Lock()
+	defer p.of.mu.Unlock()
+	return p.size.X, p.size.Y
+}
 
 // Pixels implements onerender.Picture: what is decoded of the picture,
 // which waits for a larger decode when it has none as large as w by h.
@@ -115,25 +121,99 @@ type pictures struct {
 	read, held int64
 	bench      bench
 
-	// mu guards what a layout reads and adds to: the pictures named so far,
-	// why each is lost, the pixels of those the budget let in, and how many
-	// were lost after they were let in.
+	files *files
+
+	// mu guards what a layout reads and adds to: the pictures named so far, in
+	// order, the size of each and why it is lost, the pixels of those the
+	// budget let in, and how many times a picture turned out not to be what a
+	// page was laid out with: lost after it was let in, or come after the page
+	// showed its alternative text.
 	mu       sync.Mutex
 	named    map[onerender.PictureName]*picture
+	order    []*picture
 	admitted int64
-	gone     int
+	changed  int
 }
 
-// losses is how many pictures gave way to their alternative text since they
-// were let in.
-func (ps *pictures) losses() int {
+// files are the pictures a document names, encoded, by their URLs, and the
+// URLs of those to come. They are read by the layouts made of it.
+type files struct {
+	mu     sync.Mutex
+	held   map[string][]byte
+	toCome map[string]bool
+}
+
+func (f *files) read(url string) ([]byte, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	data, ok := f.held[url]
+	return data, ok
+}
+
+func (f *files) awaits(url string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.toCome[url]
+}
+
+// add adds the files got, after which none is to come.
+func (f *files) add(got map[string][]byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	maps.Copy(f.held, got)
+	f.toCome = nil
+}
+
+// changes is how many times a picture turned out not to be what a page was
+// laid out with.
+func (ps *pictures) changes() int {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
-	return ps.gone
+	return ps.changed
 }
 
-func newPictures(mem *memory.Shared) *pictures {
-	return &pictures{mem: mem, budget: perDocument, named: map[onerender.PictureName]*picture{}, bench: bench{news: &news{ready: make(chan struct{}, 1)}}}
+// change notes that a picture turned out not to be what a page was laid out
+// with.
+func (ps *pictures) change() {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	ps.changed++
+}
+
+func newPictures(mem *memory.Shared, held map[string][]byte, toCome []string) *pictures {
+	f := &files{held: map[string][]byte{}, toCome: map[string]bool{}}
+	maps.Copy(f.held, held)
+	for _, url := range toCome {
+		f.toCome[url] = true
+	}
+	return &pictures{mem: mem, budget: perDocument, files: f, named: map[onerender.PictureName]*picture{}, bench: bench{news: &news{ready: make(chan struct{}, 1)}}}
+}
+
+// resource implements onerender.Resolver.
+func (ps *pictures) resource(url string) ([]byte, bool) { return ps.files.read(url) }
+
+// arrive takes up the files got: it returns the pictures named so far that
+// came with them, of those that were to come.
+func (ps *pictures) arrive(got map[string][]byte) []*picture {
+	ps.files.add(got)
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	var came []*picture
+	for _, p := range ps.order {
+		if !p.toCome && !errors.Is(p.lost, errNotHeld) {
+			continue
+		}
+		wasToCome := p.toCome
+		p.toCome = false
+		p.lost = ps.admit(p, func() ([]byte, bool) { return ps.files.read(p.name.Address) })
+		switch {
+		case wasToCome && p.lost == nil:
+			came = append(came, p)
+		case wasToCome || p.lost == nil:
+			ps.changed++
+		}
+	}
+	return came
 }
 
 // open implements onerender.PictureSource. The header of a picture is read
@@ -144,8 +224,10 @@ func (ps *pictures) open(name onerender.PictureName, read func() ([]byte, bool))
 	p, ok := ps.named[name]
 	if !ok {
 		p = &picture{of: ps, name: name}
-		ps.named[name] = p
-		p.lost = ps.admit(p, read)
+		ps.named[name], ps.order = p, append(ps.order, p)
+		if p.toCome = ps.files.awaits(name.Address); !p.toCome {
+			p.lost = ps.admit(p, read)
+		}
 	}
 	return p, p.lost == nil
 }
@@ -201,9 +283,9 @@ func (ps *pictures) next() {
 // start is next, for a tile just drawn: where it lost a picture and nothing
 // is under way that would tell of it, the document's host hears of it now.
 func (ps *pictures) start() {
-	before := ps.losses()
+	before := ps.changes()
 	ps.next()
-	if ps.running == nil && ps.losses() != before {
+	if ps.running == nil && ps.changes() != before {
 		ps.bench.news.tell()
 	}
 }
@@ -215,7 +297,7 @@ func (ps *pictures) refuse(p *picture, why error) {
 	if p.shown.pix == nil {
 		ps.mu.Lock()
 		defer ps.mu.Unlock()
-		p.lost, ps.gone = why, ps.gone+1
+		p.lost, ps.changed = why, ps.changed+1
 	}
 }
 

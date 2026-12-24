@@ -52,10 +52,9 @@ func (m Message) Whole() []byte {
 }
 
 type Request struct {
-	Kind      Kind
-	Messages  []Message
-	Part      string
-	Resources []Resource
+	Kind     Kind
+	Messages []Message
+	Part     string
 }
 
 type Response struct {
@@ -66,15 +65,15 @@ type Response struct {
 }
 
 type handling struct {
-	part, resources bool
-	check           func(Request) error
-	answer          func(Request) (Response, error)
+	part   bool
+	check  func(Request) error
+	answer func(Request) (Response, error)
 }
 
 var handlings = map[Kind]handling{
 	KindBody:     {check: Request.one, answer: answerBody},
 	KindExcerpts: {check: Request.excerpts, answer: answerExcerpts},
-	KindDisplay:  {resources: true, check: Request.display, answer: answerDisplay},
+	KindDisplay:  {check: Request.one, answer: answerDisplay},
 	KindPart:     {part: true, check: Request.one, answer: answerPart},
 }
 
@@ -86,13 +85,6 @@ func (r Request) one() error {
 		return fmt.Errorf("%w: %d bytes, past %d", ErrTooLarge, n, MaxMessage)
 	}
 	return nil
-}
-
-func (r Request) display() error {
-	if err := r.one(); err != nil {
-		return err
-	}
-	return checkResources(r.Resources)
 }
 
 func (r Request) excerpts() error {
@@ -112,9 +104,6 @@ func (r Request) handling() (handling, error) {
 	if r.Part != "" && !h.part {
 		return handling{}, fmt.Errorf("a %s request naming part %q", r.Kind, r.Part)
 	}
-	if len(r.Resources) > 0 && !h.resources {
-		return handling{}, fmt.Errorf("a %s request with %d remote resources", r.Kind, len(r.Resources))
-	}
 	if !known {
 		return handling{}, fmt.Errorf("a request of kind %q, want %q, %q, %q or %q", r.Kind, KindBody, KindExcerpts, KindDisplay, KindPart)
 	}
@@ -130,7 +119,7 @@ func answerBody(r Request) (Response, error) {
 }
 
 func answerDisplay(r Request) (Response, error) {
-	d, err := Show(r.Messages[0].Whole(), r.Resources)
+	d, err := Show(r.Messages[0].Whole())
 	if err != nil {
 		return Response{}, err
 	}

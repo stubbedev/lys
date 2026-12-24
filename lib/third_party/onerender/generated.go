@@ -550,7 +550,8 @@ func (p *Page) markerImageURL(ist *Style) (string, bool) {
 	if !ok || len(items) != 1 || items[0].kind != contentURL {
 		return "", false
 	}
-	if _, _, loaded := p.imageNamed(items[0].s, false); !loaded {
+	if h, _, loaded := p.imageNamed(items[0].s, false); !loaded {
+		p.imgs.shownWithout = p.imgs.shownWithout || p.pictureBehind(h) != nil
 		return "", false
 	}
 	return items[0].s, true

@@ -183,7 +183,7 @@ func TestParseReadsAPartWhoseHeaderHasAnyRFC5322FieldName(t *testing.T) {
 	if err != nil || b.HTML != "<p>the part</p>" || len(b.Attachments) != 1 {
 		t.Fatalf("Parse = %+v, %v, want the HTML part and the attachment", b, err)
 	}
-	d, err := Show([]byte(raw), nil)
+	d, err := Show([]byte(raw))
 	if err != nil || !slices.Equal(d.Skipped, []string{"no colon"}) {
 		t.Fatalf("Show skipped %q, %v, want the part's line that is no field", d.Skipped, err)
 	}

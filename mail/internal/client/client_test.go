@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -170,7 +171,7 @@ func TestSelectingAMessageShowsItAndThenItsPicturesFromTheInternet(t *testing.T)
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()
 	hs.pickMessage(t, "Re: Compilers")
-	if calls := hs.mail.called("Display"); !slices.Equal(calls, []string{"Display 3", "DisplayWithRemote 3"}) {
+	if calls := hs.mail.called("Display", "RemotePictures"); !slices.Equal(calls, []string{"Display 3", "RemotePictures 3"}) {
 		t.Fatalf("display calls %v, want the message and then its remote pictures", calls)
 	}
 	if !hs.pictureShows(t) {
@@ -181,16 +182,50 @@ func TestSelectingAMessageShowsItAndThenItsPicturesFromTheInternet(t *testing.T)
 	}
 	hs.pickSource(t, FolderOf("work", "Lists"))
 	hs.pickMessage(t, "Digest")
-	if calls := hs.mail.called("Display"); calls[len(calls)-1] != "Display 5" {
+	if calls := hs.mail.called("Display", "RemotePictures"); calls[len(calls)-1] != "Display 5" {
 		t.Fatalf("a message without remote pictures: display calls %v, want no fetch of pictures", calls)
 	}
-	before := len(hs.mail.called("Display"))
+	before := len(hs.mail.called("Display", "RemotePictures"))
 	hs.do(func() { hs.c.reader.show(3, "Re: Compilers") })
-	if calls := hs.mail.called("Display"); len(calls) != before {
+	if calls := hs.mail.called("Display", "RemotePictures"); len(calls) != before {
 		t.Fatalf("going back asked the service again: %v", calls[before:])
 	}
 	if !hs.pictureShows(t) {
 		t.Error("going back, the picture from the internet does not show")
+	}
+}
+
+// The pictures go in the document that is open, which keeps what is selected
+// in it, and those that could not be fetched are asked for again.
+func TestPicturesFromTheInternetGoInTheMessageThatIsOpen(t *testing.T) {
+	f := twoAccounts(t)
+	f.set(func() { f.failingRemote = errors.New("pics.example: no route to host") })
+	hs := newHarness(t, f)
+	hs.start()
+	hs.pickMessage(t, "Re: Compilers")
+	var open *htmlview.Document
+	hs.run(func() {
+		open = hs.c.reader.view.Document()
+		if err := open.SelectAll(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if hs.pictureShows(t) {
+		t.Error("a picture that could not be fetched shows")
+	}
+	f.set(func() { f.failingRemote = nil })
+	hs.do(func() { hs.c.reader.show(3, "Re: Compilers") })
+	if !hs.pictureShows(t) {
+		t.Error("the picture from the internet does not show")
+	}
+	hs.run(func() {
+		now := hs.c.reader.view.Document()
+		if selected, _ := now.SelectedText(); now != open || strings.TrimSpace(selected) != "hello" {
+			t.Errorf("another document is open %v, with %q selected; want the same one and hello", now != open, selected)
+		}
+	})
+	if calls := hs.mail.called("Display", "RemotePictures"); !slices.Equal(calls, []string{"Display 3", "RemotePictures 3", "RemotePictures 3"}) {
+		t.Errorf("display calls %v, want the message shown once and its pictures asked for twice", calls)
 	}
 }
 

@@ -58,10 +58,10 @@ type layout struct {
 	// colours its text had before that restyled it.
 	hover   onerender.NodeID
 	passing []styled
-	// lost is how many pictures were when the page was made, which shows them
-	// as their alternative text, and passes how many times the document was
+	// changes is how many its pictures had when the page was made, which shows
+	// them as they are after those, and passes how many times the document was
 	// laid out by then.
-	lost, passes int
+	changes, passes int
 }
 
 // lay lays the document out at laid, its wide pictures fitted to that, unless
@@ -95,8 +95,8 @@ func (l *layout) dress(at Viewport) error {
 	if l.serves(at) {
 		return nil
 	}
-	lost := l.source.pictures.losses()
-	if lost != l.lost {
+	changes := l.source.pictures.changes()
+	if changes != l.changes {
 		l.photos, l.spans = nil, nil
 	}
 	var page *onerender.Page
@@ -112,21 +112,21 @@ func (l *layout) dress(at Viewport) error {
 			return err
 		}
 	}
-	l.page, l.colours, l.lost, l.laid = page, colours, lost, Viewport{}
+	l.page, l.colours, l.changes, l.laid = page, colours, changes, Viewport{}
 	return nil
 }
 
 // serves reports whether the page is one for at: made for its device pixel
-// ratio, with every picture that was lost, and coloured under the rules that
+// ratio, with its pictures as they are now, and coloured under the rules that
 // hold there.
 func (l *layout) serves(at Viewport) bool {
-	return l.page != nil && l.page.DevicePixelRatio() == at.DPR && l.lost == l.source.pictures.losses() && at.media(l.page) == l.colours.media
+	return l.page != nil && l.page.DevicePixelRatio() == at.DPR && l.changes == l.source.pictures.changes() && at.media(l.page) == l.colours.media
 }
 
 // another is a layout of the document yet to be made, which knows what this
 // one found of its content.
 func (l *layout) another() *layout {
-	return &layout{source: l.source, colours: l.colours, photos: slices.Clone(l.photos), spans: maps.Clone(l.spans), lost: l.lost, passes: l.passes}
+	return &layout{source: l.source, colours: l.colours, photos: slices.Clone(l.photos), spans: maps.Clone(l.spans), changes: l.changes, passes: l.passes}
 }
 
 // isAt reports whether the document is laid out for at.
