@@ -8,14 +8,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/fsd"
 	"golang.org/x/sys/unix"
-
-	"github.com/stubbedev/lys/lib/inotify"
 )
 
 // A card another process is master of is tried again for this long. No event
 // says master was dropped, but a compositor that exits closes the card, which
-// inotify reports at once; the retries that back off cover a master dropped
+// the kernel reports at once; the retries that back off cover a master dropped
 // without a close: a display manager's service can stop before the compositor
 // in its session lets the card go.
 const (
@@ -303,43 +302,23 @@ func (d *Display) prepareNode(name string) (node, error) {
 // closeWatch reports someone closing a file opened for writing, which is how a
 // master that exits lets go of a card.
 type closeWatch struct {
-	watch *inotify.Watch
-	fired chan struct{}
-	ended chan struct{}
+	watch *fsd.Watcher
 }
 
 func newCloseWatch(path string) (*closeWatch, error) {
-	watch, err := inotify.New()
+	watch, err := fsd.New(fsd.WithPaths(fsd.Literal(path)), fsd.WithKinds(fsd.CloseWrite))
 	if err != nil {
 		return nil, fmt.Errorf("kms: follow the closes of %s: %w", path, err)
 	}
-	if _, err := watch.Add(path, unix.IN_CLOSE_WRITE); err != nil {
-		return nil, errors.Join(fmt.Errorf("kms: follow the closes of a card: %w", err), watch.Close())
-	}
-	c := &closeWatch{watch: watch, fired: make(chan struct{}, 1), ended: make(chan struct{})}
-	go c.read()
-	return c, nil
-}
-
-func (c *closeWatch) read() {
-	defer close(c.ended)
-	for {
-		if _, err := c.watch.Read(); err != nil {
-			return
-		}
-		select {
-		case c.fired <- struct{}{}:
-		default:
-		}
-	}
+	return &closeWatch{watch: watch}, nil
 }
 
 // events is nil, which never delivers, without a watch.
-func (c *closeWatch) events() <-chan struct{} {
+func (c *closeWatch) events() <-chan fsd.Event {
 	if c == nil {
 		return nil
 	}
-	return c.fired
+	return c.watch.Events()
 }
 
 func (c *closeWatch) stop() {
@@ -347,5 +326,4 @@ func (c *closeWatch) stop() {
 		return
 	}
 	_ = c.watch.Close()
-	<-c.ended
 }

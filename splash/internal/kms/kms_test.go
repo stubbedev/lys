@@ -1097,6 +1097,37 @@ func TestAMasterThatClosesTheCardLightsItWithoutAnyTimer(t *testing.T) {
 	}
 }
 
+// Only a close of the card opened for writing, as a master holds it, tries
+// it again: one that only read it holds no master.
+func TestOnlyAWriterClosingTheCardTriesItAgain(t *testing.T) {
+	t.Parallel()
+	d, devs := busyFake()
+	wc := newWaitedClock()
+	disp, paths := fakeDisplayAt(t, devs, nil, wc.clock())
+	node := filepath.Join(paths.Dev, "card0")
+	closeOpened := func(flag int) {
+		t.Helper()
+		f, err := os.OpenFile(node, flag, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.setMasterErr(nil)
+	closeOpened(os.O_RDONLY)
+	time.Sleep(quietWindow)
+	if got := d.triesAtMaster(); got != 1 {
+		t.Fatalf("%d tries for master after a reader closed the card, want the first alone", got)
+	}
+	closeOpened(os.O_WRONLY)
+	pump(t, disp, outputsAre(disp, 1))
+	if err := disp.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDisplayStopsTryingABusyCardWhileDeactivated(t *testing.T) {
 	t.Parallel()
 	_, devs := busyFake()
