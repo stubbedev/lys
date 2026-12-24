@@ -35,11 +35,16 @@ func sentAt(env mailapi.Envelope, zone *time.Location) string {
 	return dateTime(time.Unix(env.Date, 0), zone)
 }
 
-func answerWords(zone *time.Location) answer.Words {
-	t := locale.T()
+// answerWords are the words an answer is written with, in the desktop's
+// language, dates as in zone.
+func answerWords(zone *time.Location) answer.Words { return wordsOf(locale.T(), zone) }
+
+// wordsOf are the words of t. Others read them, in programs that may draw the
+// marks that isolate what a label interpolates, so they go without.
+func wordsOf(t *i18n.Loader, zone *time.Location) answer.Words {
 	return answer.Words{
 		Wrote: func(date, name string) string {
-			return t.Get("mail-reply-attribution", i18n.Str("date", date), i18n.Str("name", name))
+			return i18n.Unisolated(t.Get("mail-reply-attribution", i18n.Str("date", date), i18n.Str("name", name)))
 		},
 		Forwarded: t.Get("mail-forward-header"),
 		Subject:   t.Get("mail-field-subject"),

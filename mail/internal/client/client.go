@@ -448,5 +448,5 @@ func (c *Client) search(text string) {
 		return
 	}
 	c.messages.load(Search(text))
-	c.cfg.Host.SetTitle(locale.T().Get("mail-search-title", i18n.Str("terms", text)))
+	c.cfg.Host.SetTitle(i18n.Unisolated(locale.T().Get("mail-search-title", i18n.Str("terms", text))))
 }

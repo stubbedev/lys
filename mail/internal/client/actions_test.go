@@ -147,7 +147,7 @@ func TestSearchListsWhatTheStoreFindsAndClearingGoesBack(t *testing.T) {
 	hs := newHarness(t, withArchive(t))
 	hs.start()
 	hs.do(func() { hs.c.search("compilers") })
-	if got := hs.messageSubjects(); !slices.Equal(got, []string{"Re: Compilers"}) || hs.title != locale.T().Get("mail-search-title", i18n.Str("terms", "compilers")) {
+	if got := hs.messageSubjects(); !slices.Equal(got, []string{"Re: Compilers"}) || hs.title != i18n.Unisolated(locale.T().Get("mail-search-title", i18n.Str("terms", "compilers"))) {
 		t.Fatalf("search shows %q, titled %q", got, hs.title)
 	}
 	if got := hs.mail.called("Search"); !slices.Equal(got, []string{"Search compilers 0"}) {
