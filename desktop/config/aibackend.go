@@ -21,7 +21,7 @@ type LauncherAIBackend struct {
 	// `harness` backend, resolved on `$PATH` when the backend is used.
 	Command string `cfg:"command,type=Program"`
 	// Arguments of a `command` backend, passed literally.
-	Args []string `cfg:"args"`
+	Args []string `cfg:"args,program"`
 	// Unix socket of a `socket` backend, connected when a turn is sent.
 	Socket string `cfg:"socket"`
 	// Peer file of a `peer` backend; the file holds the socket path of a

@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -148,5 +149,23 @@ func TestASecretIsMaskedWhereverItIsShown(t *testing.T) {
 	}
 	if location, err := DefaultSetting("bar.location"); err != nil || location.Masked().String() != "top" {
 		t.Errorf("got %s, %v; want a setting that is no secret as it is", location.Masked(), err)
+	}
+}
+
+func TestAMaskNeverTakesThePlaceOfItsSecret(t *testing.T) {
+	const key, secret = "modules.weather.visual-crossing-key", "hunter2"
+	svc := Load(t.TempDir(), DiscardDiagnostics)
+	if err := svc.SetByPath(key, secret); err != nil {
+		t.Fatal(err)
+	}
+	for path, value := range map[string]any{key: maskedSecret, "modules.weather": map[string]any{"visual-crossing-key": maskedSecret, "format": "{temp}"}} {
+		err := svc.SetByPath(path, value)
+		held, getErr := svc.GetByPath(key)
+		if !errors.Is(err, errMaskedSecret) || getErr != nil || held != secret {
+			t.Errorf("%s set to %v: got %v and left %v, %v", path, value, err, held, getErr)
+		}
+	}
+	if err := svc.SetByPath("modules.weather.format", maskedSecret); err != nil {
+		t.Errorf("a setting that is no secret: %v", err)
 	}
 }

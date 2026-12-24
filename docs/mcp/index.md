@@ -51,9 +51,18 @@ others.
 A call that asks runs only after the user presses Allow on a shell dialog showing
 the action; denial, timeout or no shell fails with the reason.
 
-`config_set` and `config_reset` ask each time for a setting under `mcp`, which this
-policy is: "allow for this chat" does not hold for it. The result of both tells what
-of a change had no effect, such as a key of a section that lys no longer has.
+Some changes of the settings last longer than the chat, so they ask each time and
+"allow for this chat" does not hold for them: `config_set` and `config_reset` of a
+setting under `mcp`, which this policy is; `config_set` of a value that holds a
+command or a program for lys to run, such as a click action, the terminal, a launcher
+script or the command of an AI backend, at the path itself or anywhere in the section;
+and `config_reset_all`. The dialog shows the whole value.
+
+`config_get` answers an API key as `(hidden)`, on its own and in its section, while
+`$NAME` stays. `config_set` refuses `(hidden)` as an API key, so that a section that
+was read and set again does not lose the one it has: leave the key out. The result of
+`config_set` and `config_reset` tells what of a change had no effect, such as a key of
+a section that lys no longer has.
 
 A `deny` or `confirm` rule that names no group or tool there is, such as one for
 a tool that has another name now, keeps nothing off. Until it is changed every

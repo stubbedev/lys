@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -73,6 +74,10 @@ const (
 	secretType   = "Secret"
 	maskedSecret = "(hidden)"
 )
+
+// errMaskedSecret keeps a section that was read with Masked from putting the
+// mask in the place of its secret.
+var errMaskedSecret = errors.New(maskedSecret + " stands for the secret that is set; leave it out to keep that one")
 
 var secretPaths = sync.OnceValue(func() []string {
 	return slices.DeleteFunc(LeafPaths(), func(path string) bool {

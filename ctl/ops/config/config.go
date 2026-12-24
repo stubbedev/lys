@@ -74,7 +74,13 @@ func get(on op.Service[settings]) op.Operation {
 		Params: func(p *pathParams) []op.Param {
 			return []op.Param{op.Arg("path", &p.Path, "The setting or the section").Completing(anyCandidates)}
 		},
-		Run:  func(ctx context.Context, s settings, p pathParams) (Setting, error) { return s.Get(ctx, p.Path) },
+		Run: func(ctx context.Context, s settings, p pathParams) (Setting, error) {
+			setting, err := s.Get(ctx, p.Path)
+			if _, ok := op.ClientOf(ctx); ok {
+				setting.Value = setting.Value.Masked()
+			}
+			return setting, err
+		},
 		View: func(s Setting) op.Document { return asText(s.Value) },
 	})
 }

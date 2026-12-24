@@ -66,9 +66,9 @@ type call struct {
 	question string
 	// action tells the user what the call does.
 	action string
-	// loosens says that it can change what a client may do, which the user is
-	// asked about each time.
-	loosens bool
+	// eachTime says that the user is asked about each such call, whatever
+	// they allow for a chat.
+	eachTime bool
 	// route is the call of another tool that it amounts to, nil for none.
 	route *Route
 	run   func(context.Context) (Result, error)

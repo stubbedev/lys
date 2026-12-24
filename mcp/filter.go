@@ -207,12 +207,12 @@ func (r *Registry) admit(ctx context.Context, tool string, args json.RawMessage)
 	if err := checkScopes(policy, t, args); err != nil {
 		return refuse(OutcomeDenied, t.Public.reason(err), err)
 	}
-	byItself := c.loosens || (c.route == nil && (unheeded != "" || asks(t.Effect)))
+	byItself := c.eachTime || (c.route == nil && (unheeded != "" || asks(t.Effect)))
 	if !byItself && c.question == "" && !settings.NeedsConfirm(tool) {
 		policy.AuditDecision(tool, dialogqueueipc.AllowOnce, OutcomeOK, repeated)
 		return t, c, OutcomeOK, nil
 	}
-	if !c.loosens && policy.ChatAllowed(tool) {
+	if !c.eachTime && policy.ChatAllowed(tool) {
 		policy.AuditDecision(tool, dialogqueueipc.AllowChat, OutcomeOK, repeated)
 		return t, c, OutcomeOK, nil
 	}

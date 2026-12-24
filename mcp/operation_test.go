@@ -326,9 +326,10 @@ type unlocked struct {
 }
 
 // vault is a noun whose operations record what runs.
+var aVault = op.Service[struct{}]{Name: "the vault", Dial: func(context.Context) (struct{}, error) { return struct{}{}, nil }}
+
 func vault(ran *[]string) op.Noun {
 	return op.Noun{Name: "vault", Declare: func() []op.Operation {
-		on := op.Service[struct{}]{Name: "the vault", Dial: func(context.Context) (struct{}, error) { return struct{}{}, nil }}
 		unlock := op.Spec[struct{}, unlockParams, unlocked]{
 			Verb: "unlock-now", Effect: op.Write, Summary: "Unlock", Help: "It asks.",
 			Params: func(p *unlockParams) []op.Param {
@@ -361,7 +362,7 @@ func vault(ran *[]string) op.Noun {
 		}
 		empty := list
 		empty.Verb, empty.Effect = "empty", op.Write
-		return []op.Operation{op.New(on, unlock), op.New(on, list), op.New(on, empty)}
+		return []op.Operation{op.New(aVault, unlock), op.New(aVault, list), op.New(aVault, empty)}
 	}}
 }
 
@@ -469,9 +470,9 @@ func TestAResultReachesTheClientAsLysctlPrintsIt(t *testing.T) {
 	}
 }
 
-// The policy is in the settings that config_set changes, so that a client could
-// lift it.
-func TestAChangeOfThePolicyAsksEachTime(t *testing.T) {
+// The settings hold the policy, which a client could lift, and commands that
+// lys runs later, when nobody is asked any more.
+func TestAChangeThatOutlastsTheChatAsksEachTime(t *testing.T) {
 	for _, tc := range []struct {
 		tool, args string
 		asks       bool
@@ -481,8 +482,17 @@ func TestAChangeOfThePolicyAsksEachTime(t *testing.T) {
 		{"config_set", `{"path":"mcp.deny.tools","value":"[]"}`, true},
 		{"config_set", `{"path":"","value":"{mcp: {confirm: []}}"}`, true},
 		{"config_reset", `{"path":"mcp.apps.deny"}`, true},
+		{"config_reset_all", `{}`, true},
+		{"config_set", `{"path":"launcher.terminal","value":"reboot"}`, true},
+		{"config_set", `{"path":"modules.audio.left-click","value":"reboot"}`, true},
+		{"config_set", `{"path":"modules.audio","value":"{left-click: reboot}"}`, true},
+		{"config_set", `{"path":"launcher.scripts","value":"{mine: reboot}"}`, true},
+		{"config_set", `{"path":"launcher.search.ai.backends","value":"{mine: {kind: command, command: reboot}}"}`, true},
+		{"config_set", `{"path":"bar.location","value":"nowhere"}`, true},
+		{"config_set", `{"path":"modules.audio","value":"{icon-show: false}"}`, false},
 		{"config_set", `{"path":"bar.location","value":"left"}`, false},
 		{"config_reset", `{"path":"bar.location"}`, false},
+		{"config_reset", `{"path":"launcher.terminal"}`, false},
 		{"config_get", `{"path":"mcp.confirm"}`, false},
 	} {
 		chat, asked := NewChatPermissions("chat"), &fakeConfirmer{}
@@ -492,9 +502,37 @@ func TestAChangeOfThePolicyAsksEachTime(t *testing.T) {
 		if tc.asks != (asked.calls == 1) || tc.asks != (outcome == OutcomeDenied) || tc.asks != (err != nil) {
 			t.Errorf("%s %s: asked %d times and ended with %s, %v", tc.tool, tc.args, asked.calls, outcome, err)
 		}
-		if tc.asks && asked.act != tc.tool+" "+tc.args {
+		if tc.asks && tc.tool != "config_reset_all" && asked.act != tc.tool+" "+tc.args {
 			t.Errorf("the user is asked about %s", asked.act)
 		}
+	}
+}
+
+func TestAClientReadsNoSecretOfTheSettings(t *testing.T) {
+	const key = "modules.weather.visual-crossing-key"
+	reg := NewRegistry(NounGroups([]op.Noun{config.Noun(settings.DiscardDiagnostics)}), confirming(), nil, nil)
+	call := func(tool string, args map[string]string) string {
+		t.Helper()
+		raw, err := json.Marshal(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, _, err := reg.Call(t.Context(), tool, raw)
+		if err != nil {
+			t.Fatalf("%s %s: %v", tool, raw, err)
+		}
+		return string(result.Data.(json.RawMessage))
+	}
+	for value, hides := range map[string]bool{canary: true, "$WEATHER_KEY": false} {
+		call("config_set", map[string]string{"path": key, "value": value})
+		for path, below := key, true; below; path, _, below = strings.CutLast(path, ".") {
+			if got := call("config_get", map[string]string{"path": path}); strings.Contains(got, value) == hides {
+				t.Errorf("%s with %s answers %s", path, value, got)
+			}
+		}
+	}
+	if _, _, err := reg.Call(t.Context(), "config_get", json.RawMessage(`{"path":""}`)); err == nil {
+		t.Error("the settings can be read as a whole, where nothing is masked")
 	}
 }
 
@@ -526,6 +564,26 @@ type slide struct {
 
 func (s slide) Picture() ([]byte, any, error) {
 	return []byte(s.image), slide{Name: s.Name}, s.err
+}
+
+func TestAnOperationKnowsTheClientItRunsFor(t *testing.T) {
+	for given, want := range map[string]string{"Codex": "Codex", "": serverName} {
+		var client string
+		noun := op.Noun{Name: "demo", Declare: func() []op.Operation {
+			return []op.Operation{op.New(aVault, op.Spec[struct{}, op.None, op.None]{
+				Verb: "show", Effect: op.Read, Summary: "Show",
+				Run: func(ctx context.Context, _ struct{}, _ op.None) (op.None, error) {
+					client, _ = op.ClientOf(ctx)
+					return op.None{}, nil
+				},
+				View: op.Done,
+			})}
+		}}
+		reg := NewRegistry(NounGroups([]op.Noun{noun}), confirming(), nil, nil)
+		if _, _, err := reg.Call(WithPolicy(t.Context(), Policy{Settings: confirming(), Client: given}), "demo_show", nil); err != nil || client != want {
+			t.Errorf("a client called %q is %q, %v, want %q", given, client, err, want)
+		}
+	}
 }
 
 func TestAPictureIsShownBesideTheRestOfItsResult(t *testing.T) {

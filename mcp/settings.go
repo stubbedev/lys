@@ -62,7 +62,9 @@ func (s Settings) ConfirmPatterns() []string {
 }
 
 const (
-	ownDir   = "lys-mcp"
+	serverName = "lys-mcp"
+
+	ownDir   = serverName
 	shellDir = identity.Name
 
 	explicitFile = "LYS_MCP_CONFIG"
@@ -148,18 +150,33 @@ func LoadSettings(getenv func(string) string) (Settings, string) {
 // section is the part of the shell's settings that the policy is in.
 const section = "mcp"
 
-// changesPolicy reports a call that changes a setting of the policy.
-func changesPolicy(tool string, args json.RawMessage) bool {
-	if tool != "config_set" && tool != "config_reset" {
+// outlastsChat reports a call that lets a client do more than the user allowed
+// it: one that changes a setting of the policy, or puts a command in the
+// settings that lys runs later.
+func outlastsChat(tool string, args json.RawMessage) bool {
+	switch tool {
+	case "config_reset_all":
+		return true
+	case "config_set", "config_reset":
+	default:
 		return false
 	}
 	var setting struct {
-		Path string `json:"path"`
+		Path  string `json:"path"`
+		Value string `json:"value"`
 	}
-	_ = json.Unmarshal(args, &setting)
+	if json.Unmarshal(args, &setting) != nil {
+		return true
+	}
 	top, _, _ := strings.Cut(setting.Path, ".")
-	named, err := config.DefaultSetting(top)
-	return err != nil || named.Path() == section
+	if named, err := config.DefaultSetting(top); err != nil || named.Path() == section {
+		return true
+	}
+	if tool == "config_reset" {
+		return false
+	}
+	executes, err := config.Executes(setting.Path, config.ParseSetting(setting.Path, setting.Value))
+	return err != nil || executes
 }
 
 func matchPattern(name, pattern string) bool {

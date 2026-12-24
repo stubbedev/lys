@@ -328,40 +328,46 @@ func (s *Service) set(c Change, report DiagnosticSink) error {
 		if !set {
 			return nil, nil
 		}
-		path := c.Path
-		leaf, sub, _ := LeafPath(path)
-		if sub != "" {
-			path, value = leaf, withField(plainAt(cur.cfg, leaf), sub, value)
-		}
-		root := map[string]any{}
-		if err := InsertPath(root, path, value); err != nil {
+		cfg, touched, err := changed(cur.cfg, c.Path, value, report)
+		if err != nil {
 			return nil, err
 		}
-		cfg := *cur.cfg
-		touched := newTable()
-		ra := &layerApply{kind: runtimeChange, sink: report, staged: touched}
-		ra.applyContainer(valueOf(&cfg), root, "")
-		if err := ra.changeError(c.Path); err != nil {
-			return nil, err
-		}
-		cur.cfg, cur.staged = &cfg, withStaged(cur.staged, touched, typeOf[Config]())
+		leaf, sub, _ := LeafPath(c.Path)
+		cur.cfg, cur.staged = cfg, withStaged(cur.staged, touched, typeOf[Config]())
 		paths := stagedPaths(touched, typeOf[Config]())
 		for _, at := range paths {
 			cur.replaceRefused(at)
 		}
 		if sub != "" {
-			field, _ := PathValue(plainAt(&cfg, leaf), sub)
+			field, _ := PathValue(plainAt(cfg, leaf), sub)
 			s.unsaved.add(edit{joinPath(leaf, sub), setField(leaf, sub, field)})
 		} else {
 			edits := make([]edit, len(paths))
 			for i, at := range paths {
 				encoded, _ := stagedLeaf(touched, at)
-				edits[i] = edit{at, setLeaf(at, encoded, fieldAt(valueOf(&cfg), at))}
+				edits[i] = edit{at, setLeaf(at, encoded, fieldAt(valueOf(cfg), at))}
 			}
 			s.unsaved.add(edits...)
 		}
 		return &revision{layers: cur, touched: []*table{touched}}, nil
 	})
+}
+
+// changed is cfg with value at a dot path, and the leaves that this touched.
+func changed(cfg *Config, path string, value any, report DiagnosticSink) (*Config, *table, error) {
+	at := path
+	if leaf, sub, _ := LeafPath(path); sub != "" {
+		at, value = leaf, withField(plainAt(cfg, leaf), sub, value)
+	}
+	root := map[string]any{}
+	if err := InsertPath(root, at, value); err != nil {
+		return nil, nil, err
+	}
+	next := *cfg
+	touched := newTable()
+	ra := &layerApply{kind: runtimeChange, sink: report, staged: touched}
+	ra.applyContainer(valueOf(&next), root, "")
+	return &next, touched, ra.changeError(path)
 }
 
 // changeError is why the change at path that a applied is refused, nil for

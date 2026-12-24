@@ -106,7 +106,7 @@ func (a *layerApply) applyContainer(dst reflect.Value, v any, path string) {
 			var err error
 			switch {
 			case !isContainer(f.typ):
-				err = a.applyLeaf(field, val, child, f.semantic)
+				err = a.applyLeaf(field, val, child, &f)
 			case isTable(val):
 				a.applyContainer(field, val, child)
 			default:
@@ -159,12 +159,15 @@ func (a *layerApply) refuse(r refusal, err error) {
 	a.refused = append(a.refused, r)
 }
 
-func (a *layerApply) applyLeaf(dst reflect.Value, v any, path, semantic string) error {
+func (a *layerApply) applyLeaf(dst reflect.Value, v any, path string, f *fieldInfo) error {
+	if a.kind == runtimeChange && f.semantic == secretType && v == maskedSecret {
+		return errMaskedSecret
+	}
 	decoded, err := decodeLeaf(dst.Type(), v)
 	if err != nil {
 		return err
 	}
-	if err := a.replaceFormerCommands(decoded, path, semantic); err != nil {
+	if err := a.replaceFormerCommands(decoded, path, f.runs); err != nil {
 		return err
 	}
 	dst.Set(decoded)

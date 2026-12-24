@@ -55,7 +55,7 @@ type LauncherConfig struct {
 	// `drun: apps`.
 	DisplayNames map[string]string `cfg:"display-names"`
 	// Custom script modes: name → executable (rofi `name:script`).
-	Scripts map[string]string `cfg:"scripts"`
+	Scripts map[string]string `cfg:"scripts,program"`
 	// Keybinding overrides: action (rofi `kb-` name without the prefix,
 	// e.g. `accept`, `cancel`, `mode-next`, `custom-1`, or lys's own
 	// `quick-look`, Shift+Space by default, which previews the selected
@@ -294,7 +294,7 @@ type LauncherSearchConfig struct {
 	ContentRoots []string `cfg:"content-roots"`
 	// Directory of script commands. Empty uses `launcher/commands` in the
 	// config directory.
-	CommandsDir string `cfg:"commands-dir,type=Directory"`
+	CommandsDir string `cfg:"commands-dir,type=Directory,program"`
 	// Fetch the European Central Bank's daily reference rates (at most once a day, cached) for currency answers such as `100 usd in eur`.
 	CurrencyRates bool `cfg:"currency-rates"`
 	// Show the side pane for files, snippets, windows and clipboard entries, in the search panel and the window and clipboard modes.

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -83,7 +84,7 @@ func operationTool(operation op.Operation) Tool {
 		if action == "" {
 			action = t.Name + " " + string(unhidden.hide(args))
 		}
-		return call{question: question, action: action, loosens: changesPolicy(t.Name, args), run: c.run}, nil
+		return call{question: question, action: action, eachTime: outlastsChat(t.Name, args), run: c.run}, nil
 	}
 	return t
 }
@@ -128,7 +129,9 @@ func isList(t reflect.Type) bool {
 }
 
 func (c *operationCall) run(ctx context.Context) (Result, error) {
-	if policy := PolicyOf(ctx); policy.keepsOff() {
+	policy := PolicyOf(ctx)
+	ctx = op.ForClient(ctx, cmp.Or(policy.Client, serverName))
+	if policy.keepsOff() {
 		ctx = op.WithLimits(ctx, policy.Limits())
 	}
 	result, err := c.Run(ctx)

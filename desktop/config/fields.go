@@ -28,6 +28,8 @@ import (
 //	noi18n            no settings label of its own
 //	type=<T>          a string field holding a T (semanticStrings): the
 //	                  type an editor and the schema name it by
+//	program           lys runs the strings of this field, or gives them to
+//	                  what it runs, as it does those of a type=Program
 //
 // `cfg:"-"` marks an exported field that is not part of the schema.
 // Every exported field of a schema struct carries one of the two; the
@@ -69,6 +71,7 @@ type fieldInfo struct {
 	nolayer    bool
 	noI18n     bool
 	semantic   string
+	runs       execution
 	typ        reflect.Type
 	// goName is the Go field name, for docs lookup.
 	goName string
@@ -155,10 +158,13 @@ func collectFields(t reflect.Type, prefix []int) []fieldInfo {
 			case "deprecated":
 				info.deprecated = append(info.deprecated, value)
 			case "type":
-				if _, ok := semanticStrings.Get()[value]; !ok || !isPlainString(sf.Type) && !encodesAsString(sf.Type) {
+				declared, ok := semanticStrings.Get()[value]
+				if !ok || !isPlainString(sf.Type) && !encodesAsString(sf.Type) {
 					panic(fmt.Sprintf("config: %s.%s: type=%s needs a declared semantic string type on a string field", t.Name(), sf.Name, value))
 				}
-				info.semantic = value
+				info.semantic, info.runs = value, max(info.runs, declared.runs)
+			case "program":
+				info.runs = asProgram
 			default:
 				panic(fmt.Sprintf("config: %s.%s: unknown cfg option %q", t.Name(), sf.Name, name))
 			}

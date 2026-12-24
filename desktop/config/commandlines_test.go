@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -146,7 +147,7 @@ func TestTheDefaultsNameNoFormerCommand(t *testing.T) {
 	}
 }
 
-// The walk passes over maps, whose values it could not write back.
+// A value of a map cannot be written back, as replacing a former command does.
 func TestNoMapOfTheConfigHoldsACommand(t *testing.T) {
 	var walk func(t reflect.Type, in string, inMap bool, seen map[reflect.Type]bool) []string
 	walk = func(typ reflect.Type, in string, inMap bool, seen map[reflect.Type]bool) []string {
@@ -162,14 +163,14 @@ func TestNoMapOfTheConfigHoldsACommand(t *testing.T) {
 		case reflect.Map:
 			return walk(typ.Elem(), in, true, seen)
 		case reflect.Struct:
-			if seen[typ] || typ.Implements(marshalerType) || reflect.PointerTo(typ).Implements(marshalerType) {
+			if seen[typ] || closed(typ) {
 				return nil
 			}
 			seen[typ] = true
 			defer delete(seen, typ)
 			var found []string
 			for _, f := range fieldsOf(typ) {
-				if inMap && f.semantic == commandSemantic {
+				if inMap && f.runs == asLine {
 					found = append(found, joinPath(in, f.key))
 				}
 				found = append(found, walk(f.typ, joinPath(in, f.key), inMap, seen)...)
@@ -180,5 +181,102 @@ func TestNoMapOfTheConfigHoldsACommand(t *testing.T) {
 	}
 	if found := walk(typeOf[Config](), "", false, map[reflect.Type]bool{}); len(found) > 0 {
 		t.Errorf("commands in maps: %q", found)
+	}
+}
+
+func TestAValueExecutesWhenLysRunsAnyOfIt(t *testing.T) {
+	const program = "mine"
+	for _, tc := range []struct {
+		path  string
+		value any
+		want  bool
+	}{
+		{"modules.audio.left-click", program, true},
+		{"modules.audio", map[string]any{"left-click": program}, true},
+		{"modules", map[string]any{"audio": map[string]any{"left-click": program}}, true},
+		{"modules.power.lock-command", program, true},
+		{"modules.custom", []any{map[string]any{"id": "mine", "command": program}}, true},
+		{"launcher.terminal", program, true},
+		{"launcher.scripts", map[string]any{"mine": program}, true},
+		{"launcher.scripts.mine", program, true},
+		{"launcher.search.commands-dir", "mine", true},
+		{"launcher.search.ai.backends", map[string]any{"mine": map[string]any{"kind": "command", "command": program}}, true},
+		{"launcher.search.ai.backends.mine", map[string]any{"kind": "harness", "args": []any{program}}, true},
+		{"launcher.search.ai.backends.mine", map[string]any{"kind": "socket", "socket": program}, false},
+		{"launcher.terminal", "", false},
+		{"launcher.scripts", map[string]any{}, false},
+		{"modules.audio.icon-show", false, false},
+		{"modules.audio", map[string]any{"icon-show": false}, false},
+		{"bar.location", "left", false},
+	} {
+		if got, err := Executes(tc.path, tc.value); err != nil || got != tc.want {
+			t.Errorf("%s set to %v: got %v, %v, want %v", tc.path, tc.value, got, err, tc.want)
+		}
+	}
+	for path, value := range map[string]any{"bar.nope": program, "bar.location": program, "": map[string]any{}, "launcher.terminal": map[string]any{}} {
+		if got, err := Executes(path, value); err == nil {
+			t.Errorf("%q set to %v: got %v, want an error", path, value, got)
+		}
+	}
+}
+
+func TestEveryCommandOfTheDefaultsExecutes(t *testing.T) {
+	for path, line := range Commands(Defaults()) {
+		if strings.Contains(path, "[") {
+			continue
+		}
+		for value, below := any(line), true; below; {
+			if got, err := Executes(path, value); err != nil || !got {
+				t.Errorf("%s set to %v: got %v, %v", path, value, got, err)
+			}
+			var key string
+			path, key, below = strings.CutLast(path, ".")
+			value = map[string]any{key: value}
+		}
+	}
+}
+
+// What lys runs is told by the type of a field. The name of one that is not
+// told gives it away.
+func TestEveryFieldNamedForWhatItRunsIsToldByItsType(t *testing.T) {
+	named := regexp.MustCompile(`command|script|program|exec|args|hook`)
+	seen, ran := map[reflect.Type]bool{}, 0
+	var walk func(typ reflect.Type)
+	walk = func(typ reflect.Type) {
+		switch typ.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Map:
+			walk(typ.Elem())
+		case reflect.Struct:
+			if seen[typ] {
+				return
+			}
+			seen[typ] = true
+			for field := range typ.Fields() {
+				if _, tagged := field.Tag.Lookup("cfg"); !tagged {
+					return
+				}
+			}
+			for _, f := range fieldsOf(typ) {
+				holds := f.typ
+				for slices.Contains([]reflect.Kind{reflect.Pointer, reflect.Slice, reflect.Map}, holds.Kind()) {
+					holds = holds.Elem()
+				}
+				runs := f.runs != never || holds.Implements(commandHolderType)
+				if holds.Kind() == reflect.String && named.MatchString(f.key) && !runs {
+					t.Errorf("%s.%s is not told to hold what lys runs", typ, f.goName)
+				}
+				if runs {
+					ran++
+					if closed(typ) {
+						t.Errorf("%s hides %s, which lys runs, from the walk", typ, f.goName)
+					}
+				}
+				walk(f.typ)
+			}
+		}
+	}
+	walk(typeOf[Config]())
+	if ran < 20 {
+		t.Errorf("only %d fields hold what lys runs", ran)
 	}
 }
