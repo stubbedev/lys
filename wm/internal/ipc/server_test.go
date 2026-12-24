@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -40,6 +41,8 @@ type fake struct {
 	fills      int
 	created    []OutputSpec
 	removed    []string
+	modes      []wmipc.OutputModes
+	changed    []OutputChange
 	captures   []*fakeCapture
 	pick       func(*wm.WindowID, error)
 	cancelled  int
@@ -60,6 +63,13 @@ func (f *fake) RemoveOutput(name string) error {
 	}
 	f.removed = append(f.removed, name)
 	return nil
+}
+
+func (f *fake) OutputModes() []wmipc.OutputModes { return f.modes }
+
+func (f *fake) SetOutput(change OutputChange) error {
+	f.changed = append(f.changed, change)
+	return f.refusal
 }
 
 func (f *fake) Icon(id wm.WindowID, _ int) (*image.RGBA, int, error) {
@@ -884,6 +894,28 @@ func TestOutputsAreCreatedAndRemovedOnTheLoop(t *testing.T) {
 			t.Errorf("created %+v, removed %v", f.created, f.removed)
 		}
 	})
+}
+
+func TestAnOutputIsAskedForItsModesAndChanged(t *testing.T) {
+	r := start(t)
+	if modes, err := r.client().OutputModes(t.Context()); err != nil || modes == nil || len(modes) != 0 {
+		t.Fatalf("the modes of no output are %+v, %v", modes, err)
+	}
+	offered := []wmipc.OutputModes{{Output: "DP-1", Enabled: true, Modes: []wmipc.OfferedMode{{Width: 800, Height: 600, RefreshMHz: 60000, Current: true}}}}
+	r.do(func(f *fake) { f.modes = offered })
+	if modes, err := r.client().OutputModes(t.Context()); err != nil || !reflect.DeepEqual(modes, offered) {
+		t.Fatalf("the modes are %+v, %v; want %+v", modes, err, offered)
+	}
+	if err := r.client().SetOutput(t.Context(), wmipc.SetOutputParams{Name: "DP-1", Scale: 2}); err != nil {
+		t.Fatal(err)
+	}
+	r.do(func(f *fake) {
+		if want := []OutputChange{{Name: "DP-1", Scale: 2}}; !slices.Equal(f.changed, want) {
+			t.Errorf("changed %+v, want %+v", f.changed, want)
+		}
+		f.refusal = wmipc.ErrNoOutputLit
+	})
+	r.refuses(`{"request":"set_output","params":{"name":"DP-1","enabled":false}}`, wmipc.CodeNoOutputLit, wmipc.ErrNoOutputLit.Message)
 }
 
 func TestABatchRunsInOrderAndStopsAtTheFirstFailure(t *testing.T) {

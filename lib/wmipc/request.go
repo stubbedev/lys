@@ -69,6 +69,17 @@ type CreatedOutput struct {
 	Name string `json:"name"`
 }
 
+// SetOutputParams are the params of KindSetOutput: the output, and what of it
+// changes. A Mode without a refresh rate is the fastest of its size, Scale 0
+// and Transform "" change nothing.
+type SetOutputParams struct {
+	Name      string    `json:"name"`
+	Enabled   *bool     `json:"enabled,omitempty"`
+	Mode      *Mode     `json:"mode,omitempty"`
+	Scale     float64   `json:"scale,omitempty"`
+	Transform Transform `json:"transform,omitempty"`
+}
+
 // RemoveOutputParams name the virtual output KindRemoveOutput removes.
 type RemoveOutputParams struct {
 	Name string `json:"name"`

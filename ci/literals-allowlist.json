@@ -31,7 +31,7 @@
   "muted": {"packages": ["desktop/config", "ui/widget/css"], "reason": "the speaker's icon and a CSS class"},
   "name": {"packages": ["desktop/config", "settings/internal/settings"], "reason": "a field of a window, a sort order, a hole of a command and a key of a list item"},
   "none": {"packages": ["desktop/config", "shell/shell/bar", "ui/internal/wlsession"], "reason": "the choice against an animation, a shadow, a skin tone, an urgency, a list and a pointer, one of each"},
-  "normal": {"packages": ["desktop/config"], "reason": "a font weight, a direction, a way to match and an urgency threshold"},
+  "normal": {"packages": ["desktop/config", "lib/wmipc"], "reason": "a font weight, a direction, a way to match, an urgency threshold and an output that is not turned"},
   "notes": {"packages": ["desktop/config", "shell/service/notes"], "reason": "the search source and the directory of the notes"},
   "notifications": {"packages": ["desktop/config", "desktop/portal/permissions"], "reason": "the bar module, the search source and a table of the permission store"},
   "offline": {"packages": ["desktop/config", "desktop/service/pulse", "mail/mailapi"], "reason": "the network icon, a sound device and a mail account"},

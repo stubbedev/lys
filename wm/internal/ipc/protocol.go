@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/virtual"
 	"github.com/stubbedev/lys/wm/internal/binds"
+	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
@@ -53,6 +54,27 @@ type binaryRequest struct{}
 type dispatchRequest struct{ actions []wm.Action }
 
 type createOutputRequest struct{ spec OutputSpec }
+
+// OutputChange is what of an output changes: a nil field, and a scale of 0,
+// for nothing.
+type OutputChange struct {
+	Name      string
+	Enabled   *bool
+	Mode      *OutputMode
+	Scale     float64
+	Transform *render.Transform
+}
+
+// OutputMode is a mode to look for among those of an output, a rate of 0 for
+// its fastest.
+type OutputMode struct {
+	Size       image.Point
+	RefreshMHz int32
+}
+
+type setOutputRequest struct{ change OutputChange }
+
+type outputModesRequest struct{}
 
 type removeOutputRequest wmipc.RemoveOutputParams
 
@@ -112,6 +134,8 @@ var requestKinds = []requestKind{
 	query(wmipc.KindCastTarget, func(s Snapshot) any { return s.CastTarget }),
 	query(wmipc.KindFlips, func(s Snapshot) any { return nonNil(s.Flips) }),
 	plain(wmipc.KindBinary, binaryRequest{}),
+	plain(wmipc.KindOutputModes, outputModesRequest{}),
+	with(wmipc.KindSetOutput, parseSetOutput),
 	plain(wmipc.KindWorkspaceLayouts, workspaceLayoutsRequest{}),
 	with(wmipc.KindSetWorkspaceLayout, parseSetWorkspaceLayout),
 }
@@ -217,9 +241,37 @@ func parseCreateOutput(p wmipc.CreateOutputParams) (request, error) {
 	return createOutputRequest{spec: OutputSpec{Name: p.Name, Size: image.Pt(m.Width, m.Height), RefreshMHz: m.RefreshMHz, Scale: p.Scale}}, nil
 }
 
+func parseSetOutput(p wmipc.SetOutputParams) (request, error) {
+	change := OutputChange{Name: p.Name, Enabled: p.Enabled, Scale: p.Scale}
+	switch {
+	case p.Name == "":
+		return nil, errNoOutputNamed
+	case p.Enabled == nil && p.Mode == nil && p.Scale == 0 && p.Transform == "":
+		return nil, errors.New("needs an enabled, a mode, a scale or a transform to change")
+	case p.Scale < 0:
+		return nil, fmt.Errorf("scale %g is negative", p.Scale)
+	}
+	if m := p.Mode; m != nil {
+		if m.Width <= 0 || m.Height <= 0 || m.RefreshMHz < 0 {
+			return nil, errors.New("needs a mode with a width and a height above 0, and no refresh_mhz below it")
+		}
+		change.Mode = &OutputMode{Size: image.Pt(m.Width, m.Height), RefreshMHz: m.RefreshMHz}
+	}
+	if p.Transform != "" {
+		t, ok := render.ParseTransform(p.Transform)
+		if !ok {
+			return nil, fmt.Errorf("transform %q is not one of %s", p.Transform, strings.Join(p.Transform.Values(), ", "))
+		}
+		change.Transform = &t
+	}
+	return setOutputRequest{change}, nil
+}
+
+var errNoOutputNamed = errors.New("needs the name of the output")
+
 func parseRemoveOutput(p wmipc.RemoveOutputParams) (request, error) {
 	if p.Name == "" {
-		return nil, errors.New("needs the name of the output")
+		return nil, errNoOutputNamed
 	}
 	return removeOutputRequest(p), nil
 }

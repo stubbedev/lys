@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
+	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
@@ -95,6 +97,61 @@ func (c *Compositor) unmirror(a wm.UnmirrorAction) error {
 	rule.Mirror = nil
 	overrides := c.overridesToChange()
 	overrides[b.Name()] = rule
+	return c.applyOverrides(overrides)
+}
+
+// OutputModes tells what every connected output can show, mirrors and those
+// that are off included.
+func (c *Compositor) OutputModes() []wmipc.OutputModes {
+	connected := c.connected()
+	off := c.unplaced()
+	out := make([]wmipc.OutputModes, len(connected))
+	for i, b := range connected {
+		enabled, current := !slices.Contains(off, b), b.State().Mode
+		modes := make([]wmipc.OfferedMode, len(b.Modes()))
+		for j, m := range b.Modes() {
+			modes[j] = wmipc.OfferedMode{
+				Width: m.Size.X, Height: m.Size.Y, RefreshMHz: m.RefreshMHz,
+				Preferred: m.Preferred,
+				Current:   enabled && m.Size == current.Size && m.RefreshMHz == current.RefreshMHz,
+			}
+		}
+		out[i] = wmipc.OutputModes{Output: b.Name(), Description: b.Description(), Enabled: enabled, Modes: modes}
+	}
+	slices.SortFunc(out, func(a, b wmipc.OutputModes) int { return strings.Compare(a.Output, b.Output) })
+	return out
+}
+
+// SetOutput changes an output's rule until the next reload.
+func (c *Compositor) SetOutput(change ipc.OutputChange) error {
+	b, err := c.connectedNamed(change.Name)
+	if err != nil {
+		return err
+	}
+	rule := c.configuredRule(b)
+	if change.Enabled != nil {
+		rule.Disabled = !*change.Enabled
+	}
+	if change.Mode != nil {
+		mode := ExactMode(*change.Mode)
+		if _, err := mode.choose(b.Modes(), b.State().Mode); err != nil {
+			return fmt.Errorf("output %s: %w", change.Name, err)
+		}
+		rule.Mode = mode
+	}
+	if change.Scale != 0 {
+		if rule.Scale, err = output.ParseScale(change.Scale); err != nil {
+			return fmt.Errorf("output %s: %w", change.Name, err)
+		}
+	}
+	if change.Transform != nil {
+		rule.Transform = change.Transform
+	}
+	overrides := c.overridesToChange()
+	overrides[b.Name()] = rule
+	if err := c.keepsAnOutputLit(overrides); err != nil {
+		return err
+	}
 	return c.applyOverrides(overrides)
 }
 

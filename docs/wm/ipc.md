@@ -31,6 +31,7 @@ response line, and the server closes the connection (except `watch` and
 | `upgrade` | `binary` (absolute path), optional `notice` |
 | `create_output` | `mode` (`width`, `height`, `refresh_mhz`), optional `name`, `scale` |
 | `remove_output` | `name` |
+| `set_output` | `name`, and at least one of `enabled`, `mode` (`width`, `height`, optional `refresh_mhz`), `scale`, `transform`; see [Changing an output](#changing-an-output) |
 | `set_workspace_layout` | The [workspace layout](#workspace-layouts) |
 | `watch` | optional `snapshot`, `kinds`; see [Events](#events) |
 | `set_watch_kinds` | `stream` (as `watch` answered it), optional `kinds` |
@@ -87,6 +88,14 @@ result and event, and its client `lib/wmipc/wmclient`.
 | `mirror_of` | The output this one [mirrors](./config#outputs), or the `mirror` [action](./actions) made it mirror until the next reload |
 | `primary` | Present and true on the one output [`primary_output`](./config#primary_output) names: the first placed output it matches. No output has it while the key is unset or matches no placed output, and a mirror never does. The `primaryoutput` and `clearprimaryoutput` [actions](./actions) set and clear it until the next reload |
 | `capabilities` | What the output can do, whatever its rule asks: `hdr`, an HDR signal (the panel's EDID and the connector allow one and the renderer has the float targets HDR composites in); `vrr`, adaptive sync; `max_bitdepth`, `8` or `10`, the deepest frames its primary plane scans out; `oled`, an organic LED panel, as its EDID's DisplayID data says, and false where the EDID does not say. Every output takes every `transform`, as lys-wm rotates in its renderer |
+
+**`output_modes`**: what every connected output can show, by name, one that is
+off or mirrors another included. `enabled` is false for one that is off.
+
+```json
+{"output":"DP-1","description":"LG Electronics 27GL850","enabled":true,
+ "modes":[{"width":2560,"height":1440,"refresh_mhz":143912,"preferred":true,"current":true},{"width":1920,"height":1080,"refresh_mhz":60000}]}
+```
 
 **`workspaces`**: open workspaces in ID order;
 `name` only when a rule names it.
@@ -301,6 +310,19 @@ move as when a monitor is unplugged, and its captures stop. Virtual outputs
 last until removed or until lys-wm exits, and block an
 [upgrade](./guide/upgrade). For permanent ones, use
 [`virtual_outputs`](./config#virtual_outputs).
+
+## Changing an output
+
+`set_output` changes one output until the next reload, as wlr-output-management
+tools do, and leaves what it does not name.
+
+- `mode` is one of the output's own: the nearest refresh rate within 1 Hz, the
+  fastest of its size without `refresh_mhz`.
+- `scale` is 0.25 to 10, and `transform` one of those of the
+  [output rules](./config#outputs).
+- An output that is off keeps what it is given for when it is enabled.
+- A mode it does not have is `refused`, and turning off the last output that
+  shows the desktop is `no_output_lit`.
 
 ## Debugging a running session
 

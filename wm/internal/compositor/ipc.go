@@ -353,9 +353,9 @@ func (c *Compositor) showWindowMenu(w *window, t *shell.Toplevel, r shell.ShowWi
 	return nil
 }
 
-func ipcTransform(t render.Transform) string {
+func ipcTransform(t render.Transform) wmipc.Transform {
 	if t == render.Normal {
 		return ""
 	}
-	return t.String()
+	return wmipc.Transform(t.String())
 }

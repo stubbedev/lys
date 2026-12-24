@@ -165,6 +165,12 @@ var everyRequest = []struct {
 		return c.CreateOutput(ctx, wmipc.CreateOutputParams{Mode: wmipc.Mode{Width: 800, Height: 600, RefreshMHz: 60000}, Scale: 1.5})
 	}, "VIRT-1"},
 	{`{"request":"remove_output","params":{"name":"VIRT-1"}}`, ``, func(ctx context.Context, c *Client) (any, error) { return nil, c.RemoveOutput(ctx, "VIRT-1") }, nil},
+	{`{"request":"output_modes"}`, `[{"output":"DP-1","enabled":true,"modes":[{"width":800,"height":600,"refresh_mhz":60000,"current":true}]}]`, func(ctx context.Context, c *Client) (any, error) { return c.OutputModes(ctx) }, []wmipc.OutputModes{
+		{Output: "DP-1", Enabled: true, Modes: []wmipc.OfferedMode{{Width: 800, Height: 600, RefreshMHz: 60000, Current: true}}},
+	}},
+	{`{"request":"set_output","params":{"name":"DP-1","enabled":false,"scale":1.5,"transform":"flipped-90"}}`, ``, func(ctx context.Context, c *Client) (any, error) {
+		return nil, c.SetOutput(ctx, wmipc.SetOutputParams{Name: "DP-1", Enabled: new(false), Scale: 1.5, Transform: wmipc.TransformFlipped90})
+	}, nil},
 	{`{"request":"upgrade","params":{"binary":"/run/lys-wm","notice":true}}`, `{"pid":4,"binary":"/run/lys-wm","clients":2,"windows":3}`, func(ctx context.Context, c *Client) (any, error) {
 		return c.Upgrade(ctx, wmipc.UpgradeParams{Binary: "/run/lys-wm", Notice: true})
 	}, wmipc.UpgradeResult{PID: 4, Binary: "/run/lys-wm", Clients: 2, Windows: 3}},

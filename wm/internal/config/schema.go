@@ -13,6 +13,7 @@ import (
 	"time"
 
 	gtext "github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmschema"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
@@ -325,7 +326,7 @@ func annotations() map[string]annotation {
 		"rules[].tag":                            formatAnn(regexFormat),
 		"outputs[].vrr":                          {enum: slices.Sorted(maps.Keys(vrrPolicies))},
 		"outputs[].hdr":                          {enum: slices.Sorted(maps.Keys(hdrPolicies)), booleans: true},
-		"outputs[].transform":                    {enum: render.TransformNames()},
+		"outputs[].transform":                    {enum: wmipc.Transform.Values("")},
 		"focus.on_activate":                      {enum: slices.Sorted(maps.Keys(focusActivations)), def: "focus"},
 		"focus.follows_mouse":                    {enum: slices.Sorted(maps.Keys(followsMouse)), def: "loose"},
 		"focus.raise_on_hover":                   {def: false},

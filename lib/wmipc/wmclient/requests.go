@@ -191,6 +191,18 @@ func (c *Client) RemoveOutput(ctx context.Context, name string) error {
 	return command(ctx, c, wmipc.KindRemoveOutput, wmipc.RemoveOutputParams{Name: name})
 }
 
+// OutputModes is what every connected output can show, one that is off too.
+func (c *Client) OutputModes(ctx context.Context) ([]wmipc.OutputModes, error) {
+	return state[[]wmipc.OutputModes](ctx, c, wmipc.KindOutputModes)
+}
+
+// SetOutput changes an output until lys-wm reads its config again. lys-wm
+// refuses a change that no output would show the desktop after with
+// wmipc.ErrNoOutputLit.
+func (c *Client) SetOutput(ctx context.Context, change wmipc.SetOutputParams) error {
+	return command(ctx, c, wmipc.KindSetOutput, change)
+}
+
 // OffersVirtualOutputs reports whether the running lys-wm makes virtual
 // outputs: it asks for one without a mode, which a lys-wm that knows the
 // request refuses.

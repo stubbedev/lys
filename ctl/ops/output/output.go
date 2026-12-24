@@ -24,6 +24,8 @@ type outputs interface {
 	Flips(context.Context) ([]wmipc.OutputFlips, error)
 	CreateOutput(context.Context, wmipc.CreateOutputParams) (string, error)
 	RemoveOutput(ctx context.Context, name string) error
+	OutputModes(context.Context) ([]wmipc.OutputModes, error)
+	SetOutput(context.Context, wmipc.SetOutputParams) error
 }
 
 // Noun is `lysctl output`.
@@ -54,6 +56,7 @@ func noun(s services) op.Noun {
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				list(on), show(on), focus(on), power(on),
+				modes(on), setMode(on), setScale(on), rotate(on), enable(on), disable(on),
 				primary(on), clearPrimary(on), mirror(on), unmirror(on),
 				create(on), remove(on),
 				zoom(on), cast(on), frames(on),
@@ -66,8 +69,11 @@ func noun(s services) op.Noun {
 
 func focused(o wmipc.Output) bool { return o.Focused }
 
-func modeText(m wmipc.Mode) op.Value {
-	return op.Text(fmt.Sprintf("%dx%d@%s", m.Width, m.Height, strconv.FormatFloat(float64(m.RefreshMHz)/1000, 'f', -1, 64)))
+func modeText(m wmipc.Mode) op.Value { return op.Text(modeName(m)) }
+
+// modeName is m as wmipc.ParseMode reads it.
+func modeName(m wmipc.Mode) string {
+	return fmt.Sprintf("%dx%d@%s", m.Width, m.Height, strconv.FormatFloat(float64(m.RefreshMHz)/1000, 'f', -1, 64))
 }
 
 func scaleText(scale float64) op.Value {
@@ -99,7 +105,7 @@ func state(o wmipc.Output) op.Value {
 
 var detailFields = op.Fields[wmipc.Output]{
 	{Label: "Position", Value: func(o wmipc.Output) op.Value { return op.Text(fmt.Sprintf("%d,%d", o.Rect.X, o.Rect.Y)) }},
-	{Label: "Rotation", Value: func(o wmipc.Output) op.Value { return op.Text(cmp.Or(o.Transform, "none")) }},
+	{Label: "Rotation", Value: func(o wmipc.Output) op.Value { return op.Text(cmp.Or(o.Transform, wmipc.TransformNormal)) }},
 	{Label: "Zoom", Value: func(o wmipc.Output) op.Value { return scaleText(cmp.Or(o.Zoom, 1)) }},
 	{Label: "HDR", Value: func(o wmipc.Output) op.Value { return able(o.HDR, o.Capabilities.HDR) }},
 	{Label: "Shader", Value: func(o wmipc.Output) op.Value { return op.Text(o.Shader) }},
@@ -248,7 +254,7 @@ func unmirror(on op.Service[outputs]) op.Operation {
 	})
 }
 
-// mode is a size in pixels and a refresh rate, which may be left out.
+// mode is a size in pixels and a refresh rate, 0 when it was left out.
 type mode wmipc.Mode
 
 // UnmarshalText reads a mode such as 1920x1080 or 2560x1440@144.
@@ -257,7 +263,6 @@ func (m *mode) UnmarshalText(text []byte) error {
 	if err != nil {
 		return err
 	}
-	parsed.RefreshMHz = cmp.Or(parsed.RefreshMHz, wmipc.DefaultRefreshMHz)
 	*m = mode(parsed)
 	return nil
 }
@@ -297,7 +302,9 @@ func create(on op.Service[outputs]) op.Operation {
 			}
 		},
 		Run: func(ctx context.Context, s outputs, p createParams) (wmipc.CreatedOutput, error) {
-			name, err := s.CreateOutput(ctx, wmipc.CreateOutputParams{Name: p.Name, Mode: wmipc.Mode(p.Mode), Scale: float64(p.Scale)})
+			created := wmipc.CreateOutputParams{Name: p.Name, Mode: wmipc.Mode(p.Mode), Scale: float64(p.Scale)}
+			created.Mode.RefreshMHz = cmp.Or(created.Mode.RefreshMHz, wmipc.DefaultRefreshMHz)
+			name, err := s.CreateOutput(ctx, created)
 			return wmipc.CreatedOutput{Name: name}, err
 		},
 		View: func(o wmipc.CreatedOutput) op.Document { return op.Answer(op.Text(o.Name)) },

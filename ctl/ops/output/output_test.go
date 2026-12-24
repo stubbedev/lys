@@ -2,6 +2,7 @@ package output
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,22 @@ type fakeOutputs struct {
 
 	created []wmipc.CreateOutputParams
 	removed []string
+	changed []wmipc.SetOutputParams
+}
+
+func (f *fakeOutputs) OutputModes(context.Context) ([]wmipc.OutputModes, error) {
+	return []wmipc.OutputModes{
+		{Output: "DP-1", Description: "Monitor", Modes: []wmipc.OfferedMode{{Width: 2560, Height: 1440, RefreshMHz: 143912, Preferred: true}}},
+		{Output: "eDP-1", Description: "Panel", Enabled: true, Modes: []wmipc.OfferedMode{
+			{Width: 2560, Height: 1600, RefreshMHz: 59940, Preferred: true, Current: true},
+			{Width: 1280, Height: 800, RefreshMHz: 59940},
+		}},
+	}, f.Failure
+}
+
+func (f *fakeOutputs) SetOutput(_ context.Context, change wmipc.SetOutputParams) error {
+	f.changed = append(f.changed, change)
+	return f.Failure
 }
 
 func (f *fakeOutputs) Outputs(context.Context) ([]wmipc.Output, error) {
@@ -56,9 +73,12 @@ func run(fake *fakeOutputs, args string) clitest.Outcome {
 func TestReading(t *testing.T) {
 	for args, want := range map[string]clitest.Outcome{
 		"list":          {Out: "*\teDP-1\t2560x1600@59.94\t1.5\t1\tprimary\tPanel\n-\tHDMI-A-1\t1920x1080@60\t1\t\toff, mirrors eDP-1\tProjector\n"},
-		"show":          {Out: "Output\teDP-1\nMode\t2560x1600@59.94\nScale\t1.5\nWorkspace\t1\nState\tprimary\nDescription\tPanel\nPosition\t0,0\nRotation\tnone\nZoom\t1\nHDR\toff\nShader\t\nShader error\t\n"},
+		"show":          {Out: "Output\teDP-1\nMode\t2560x1600@59.94\nScale\t1.5\nWorkspace\t1\nState\tprimary\nDescription\tPanel\nPosition\t0,0\nRotation\tnormal\nZoom\t1\nHDR\toff\nShader\t\nShader error\t\n"},
 		"show HDMI-A-1": {Out: "Output\tHDMI-A-1\nMode\t1920x1080@60\nScale\t1\nWorkspace\t\nState\toff, mirrors eDP-1\nDescription\tProjector\nPosition\t1707,0\nRotation\t90\nZoom\t2\nHDR\tnot supported\nShader\t\nShader error\t\n"},
 		"show DP-9":     {Status: 1, Err: "lysctl output show: the fake service: no output is called \"DP-9\"\n"},
+		"modes":         {Out: "-\tDP-1\t2560x1440@143.912\tdisabled, preferred\tMonitor\n*\teDP-1\t2560x1600@59.94\tpreferred\tPanel\n-\teDP-1\t1280x800@59.94\t\tPanel\n"},
+		"modes DP-1":    {Out: "-\tDP-1\t2560x1440@143.912\tdisabled, preferred\tMonitor\n"},
+		"modes DP-9":    {Status: 1, Err: "lysctl output modes: the fake service: no output is called \"DP-9\"\n"},
 		"frames":        {Out: "eDP-1\t120\n"},
 		"frames --json": {Out: `[{"output":"eDP-1","flips":120}]` + "\n"},
 	} {
@@ -98,6 +118,13 @@ func TestMisusedCommandsRunNothing(t *testing.T) {
 		{"create", "800x600", "--scale", "-1"},
 		{"create", "800x600", "600x800"},
 		{"remove"},
+		{"mode", "DP-1"},
+		{"mode", "DP-1", "2560"},
+		{"scale", "DP-1"},
+		{"scale", "DP-1", "0"},
+		{"rotate", "DP-1", "45"},
+		{"enable"},
+		{"disable"},
 	})
 }
 
@@ -120,5 +147,49 @@ func TestAVirtualOutputIsMadeAndRemoved(t *testing.T) {
 	}
 	if !slices.Equal(fake.created, want) || !slices.Equal(fake.removed, []string{"VIRT-1"}) {
 		t.Errorf("made %+v and removed %q, want %+v", fake.created, fake.removed, want)
+	}
+}
+
+func TestAnOutputIsChanged(t *testing.T) {
+	for args, want := range map[string]wmipc.SetOutputParams{
+		"mode DP-1 1920x1080":        {Name: "DP-1", Mode: &wmipc.Mode{Width: 1920, Height: 1080}},
+		"mode DP-1 2560x1440@59.951": {Name: "DP-1", Mode: &wmipc.Mode{Width: 2560, Height: 1440, RefreshMHz: 59951}},
+		"scale DP-1 1.5":             {Name: "DP-1", Scale: 1.5},
+		"rotate DP-1 flipped-90":     {Name: "DP-1", Transform: wmipc.TransformFlipped90},
+		"rotate DP-1 normal":         {Name: "DP-1", Transform: wmipc.TransformNormal},
+		"enable DP-1":                {Name: "DP-1", Enabled: new(true)},
+		"disable DP-1":               {Name: "DP-1", Enabled: new(false)},
+	} {
+		fake := &fakeOutputs{}
+		if got := run(fake, args); got != (clitest.Outcome{}) || !reflect.DeepEqual(fake.changed, []wmipc.SetOutputParams{want}) {
+			t.Errorf("%s: %+v and asked for %+v, want %+v", args, got, fake.changed, want)
+		}
+	}
+}
+
+func TestARefusedChangeSaysWhy(t *testing.T) {
+	fake := &fakeOutputs{}
+	fake.Failure = wmipc.ErrNoOutputLit
+	if got := run(fake, "disable eDP-1"); got.Status == 0 || !strings.Contains(got.Err, wmipc.ErrNoOutputLit.Message) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestAModeIsCompletedWithThoseOfItsOutput(t *testing.T) {
+	for args, want := range map[string][]string{
+		"mode ":      {"DP-1", "eDP-1"},
+		"enable ":    {"DP-1", "eDP-1"},
+		"mode DP-1 ": {"2560x1440@143.912"},
+	} {
+		got := clitest.Run(onOutputs(&fakeOutputs{}), append([]string{"__complete", "output"}, strings.Split(args, " ")...)...)
+		var offered []string
+		for line := range strings.Lines(got.Out) {
+			if name, _, _ := strings.Cut(strings.TrimSpace(line), "\t"); !strings.HasPrefix(name, ":") {
+				offered = append(offered, name)
+			}
+		}
+		if !slices.Equal(offered, want) {
+			t.Errorf("%soffers %q, want %q", args, offered, want)
+		}
 	}
 }

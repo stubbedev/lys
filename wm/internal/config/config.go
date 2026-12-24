@@ -1296,9 +1296,9 @@ func (p *parser) output(i int, at At[rawOutput], corners compositor.HotCornerSet
 		rule.Mode = p.mode(r.Mode, key+".mode")
 	}
 	if r.Transform != nil {
-		t, ok := render.ParseTransform(r.Transform.V)
+		t, ok := render.ParseTransform(wmipc.Transform(r.Transform.V))
 		if !ok {
-			p.fail(r.Transform.Line, key+".transform", "%q is not one of %s", r.Transform.V, strings.Join(render.TransformNames(), ", "))
+			p.fail(r.Transform.Line, key+".transform", "%q is not one of %s", r.Transform.V, strings.Join(wmipc.Transform.Values(""), ", "))
 		}
 		rule.Transform = &t
 	}

@@ -62,14 +62,14 @@ func TestAnOutputTakesItsPanelsTransform(t *testing.T) {
 	t.Parallel()
 	h := startMounted(t, render.Rotate270, func(*compositor.Config) {})
 	o := shownOutput(t, h)
-	if o.Transform != "270" || o.Rect != (wmipc.Rect{Width: small.Size.Y, Height: small.Size.X}) {
+	if o.Transform != wmipc.Transform270 || o.Rect != (wmipc.Rect{Width: small.Size.Y, Height: small.Size.X}) {
 		t.Fatalf("an output on a panel mounted right side up shows %+v, want transform 270 at %vx%v", o, small.Size.Y, small.Size.X)
 	}
 }
 
 func TestAnOutputRuleTransformOverridesThePanels(t *testing.T) {
 	t.Parallel()
-	for rule, shown := range map[render.Transform]string{render.Normal: "", render.Rotate90: "90"} {
+	for rule, shown := range map[render.Transform]wmipc.Transform{render.Normal: "", render.Rotate90: wmipc.Transform90} {
 		t.Run(rule.String(), func(t *testing.T) {
 			t.Parallel()
 			h := startMounted(t, render.Rotate270, transformed(rule))

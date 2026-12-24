@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
@@ -34,6 +35,11 @@ func TestParseRequest(t *testing.T) {
 		`{"request":"create_output","params":{"mode":{"width":800,"height":600,"refresh_mhz":30000}}}`: createOutputRequest{spec: OutputSpec{Size: image.Pt(800, 600), RefreshMHz: 30000}},
 		`{"request":"remove_output","params":{"name":"VIRT-2"}}`:                                       removeOutputRequest{Name: "VIRT-2"},
 		`{"request":"upgrade","params":{"binary":"/run/lys-wm","notice":true}}`:                        upgradeRequest{Binary: "/run/lys-wm", Notice: true},
+		`{"request":"output_modes"}`:                                                                   outputModesRequest{},
+		`{"request":"set_output","params":{"name":"DP-1","enabled":false}}`:                            setOutputRequest{OutputChange{Name: "DP-1", Enabled: new(false)}},
+		`{"request":"set_output","params":{"name":"DP-1","mode":{"width":800,"height":600},"scale":1.5,"transform":"flipped-90"}}`: setOutputRequest{OutputChange{
+			Name: "DP-1", Mode: &OutputMode{Size: image.Pt(800, 600)}, Scale: 1.5, Transform: new(render.Flipped90),
+		}},
 	} {
 		if r, err := parseRequest([]byte(text)); err != nil || !reflect.DeepEqual(r, want) {
 			t.Fatalf("%s parsed to %+v, %v; want %+v", text, r, err, want)
@@ -65,6 +71,12 @@ func TestARequestThatDoesNotParseSaysWhy(t *testing.T) {
 		`{"request":"create_output","params":{"mode":{"width":800,"height":600,"refresh_mhz":60000},"scale":-1}}`: "scale -1 is negative",
 		`{"request":"remove_output"}`:                                                                             bad + "remove_output: needs the name of the output",
 		`{"request":"remove_output","params":{"name":"VIRT-1","scale":2}}`:                                        `unknown field "scale"`,
+		`{"request":"set_output","params":{"scale":2}}`:                                                           bad + "set_output: needs the name of the output",
+		`{"request":"set_output","params":{"name":"DP-1"}}`:                                                       bad + "set_output: needs an enabled, a mode, a scale or a transform",
+		`{"request":"set_output","params":{"name":"DP-1","scale":-1}}`:                                            bad + "set_output: scale -1 is negative",
+		`{"request":"set_output","params":{"name":"DP-1","mode":{"width":800}}}`:                                  bad + "set_output: needs a mode with a width and a height",
+		`{"request":"set_output","params":{"name":"DP-1","mode":{"width":800,"height":600,"refresh_mhz":-1}}}`:    bad + "set_output: needs a mode with a width and a height",
+		`{"request":"set_output","params":{"name":"DP-1","transform":"45"}}`:                                      bad + `set_output: transform "45" is not one of normal, 90, 180, 270, flipped, flipped-90`,
 		`{"request":"upgrade","params":{"notice":true}}`:                                                          bad + "upgrade: needs a binary",
 	} {
 		_, err := parseRequest([]byte(text))

@@ -1424,6 +1424,7 @@
       "ctl/dial",
       "ctl/op",
       "ctl/ops/internal/action",
+      "ctl/ops/internal/named",
       "ctl/ops/internal/switched",
       "desktop/identity",
       "lib/third_party/godbus",
@@ -1459,6 +1460,7 @@
     ],
     "testExternal": [
       "errors",
+      "reflect",
       "testing"
     ]
   },
@@ -24364,6 +24366,7 @@
       "maps",
       "math",
       "net",
+      "reflect",
       "regexp",
       "runtime/debug",
       "strconv",
@@ -24426,6 +24429,7 @@
       "wm/internal/backend/virtual",
       "wm/internal/binds",
       "wm/internal/loop",
+      "wm/internal/render",
       "wm/internal/wm"
     ],
     "external": [
@@ -25460,6 +25464,7 @@
       "lib/intconv",
       "lib/render",
       "lib/third_party/gomath",
+      "lib/wmipc",
       "wm/internal/region",
       "wm/internal/shader"
     ],

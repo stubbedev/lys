@@ -22,6 +22,48 @@ type Mode struct {
 	RefreshMHz int32 `json:"refresh_mhz"`
 }
 
+// OfferedMode is a mode that an output can show. Preferred is what the
+// monitor says it shows best, and Current what it shows now.
+type OfferedMode struct {
+	Mode
+
+	Preferred bool `json:"preferred,omitempty"`
+	Current   bool `json:"current,omitempty"`
+}
+
+// OutputModes is what an output can show. Enabled is false for one that is
+// connected and has no part in the layout.
+type OutputModes struct {
+	Output      string        `json:"output"`
+	Description string        `json:"description"`
+	Enabled     bool          `json:"enabled"`
+	Modes       []OfferedMode `json:"modes"`
+}
+
+// Transform is how an output is turned: counter-clockwise by so many degrees,
+// after a flip around the vertical axis for the flipped ones.
+type Transform string
+
+// The transforms.
+const (
+	TransformNormal     Transform = "normal"
+	Transform90         Transform = "90"
+	Transform180        Transform = "180"
+	Transform270        Transform = "270"
+	TransformFlipped    Transform = "flipped"
+	TransformFlipped90  Transform = "flipped-90"
+	TransformFlipped180 Transform = "flipped-180"
+	TransformFlipped270 Transform = "flipped-270"
+)
+
+// Values are the transforms, in the order wl_output numbers them.
+func (Transform) Values() []string {
+	return []string{
+		string(TransformNormal), string(Transform90), string(Transform180), string(Transform270),
+		string(TransformFlipped), string(TransformFlipped90), string(TransformFlipped180), string(TransformFlipped270),
+	}
+}
+
 // Layout is the active keyboard layout group.
 type Layout struct {
 	Index uint32 `json:"index"`
@@ -91,7 +133,7 @@ type Output struct {
 	ShaderError  string             `json:"shader_error,omitempty"`
 	HDR          bool               `json:"hdr,omitempty"`
 	Zoom         float64            `json:"zoom,omitempty"`
-	Transform    string             `json:"transform,omitempty"`
+	Transform    Transform          `json:"transform,omitempty"`
 	MirrorOf     string             `json:"mirror_of,omitempty"`
 	Capabilities OutputCapabilities `json:"capabilities"`
 	Primary      bool               `json:"primary,omitempty"`

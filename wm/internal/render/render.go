@@ -14,6 +14,7 @@ import (
 	lgpu "github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/intconv"
 	lrender "github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/region"
 	"github.com/stubbedev/lys/wm/internal/shader"
 )
@@ -550,24 +551,19 @@ func (t Transform) Unit(x, y float64) (float64, float64) {
 	return t.fpoint(x, y, image.Pt(1, 1))
 }
 
-var transformNames = [...]string{Normal: "normal", Rotate90: "90", Rotate180: "180", Rotate270: "270", Flipped: "flipped", Flipped90: "flipped-90", Flipped180: "flipped-180", Flipped270: "flipped-270"}
-
-func TransformNames() []string {
-	return transformNames[:]
+var transformNames = [...]wmipc.Transform{
+	Normal: wmipc.TransformNormal, Rotate90: wmipc.Transform90, Rotate180: wmipc.Transform180, Rotate270: wmipc.Transform270,
+	Flipped: wmipc.TransformFlipped, Flipped90: wmipc.TransformFlipped90, Flipped180: wmipc.TransformFlipped180, Flipped270: wmipc.TransformFlipped270,
 }
 
 func (t Transform) String() string {
 	if int(t) < len(transformNames) {
-		return transformNames[t]
+		return string(transformNames[t])
 	}
 	return fmt.Sprintf("Transform(%d)", uint8(t))
 }
 
-func ParseTransform(s string) (Transform, bool) {
-	for t, name := range transformNames {
-		if name == s {
-			return Transform(t), true
-		}
-	}
-	return 0, false
+func ParseTransform(name wmipc.Transform) (Transform, bool) {
+	t := slices.Index(transformNames[:], name)
+	return Transform(max(t, 0)), t >= 0 //nolint:gosec // one of the eight
 }

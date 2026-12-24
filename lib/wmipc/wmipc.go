@@ -69,6 +69,11 @@ const (
 	// KindSetWatchKinds changes the events of an open watch stream, which
 	// carries the new ones once it is answered.
 	KindSetWatchKinds Kind = "set_watch_kinds"
+	// KindOutputModes answers every connected output, one that is off
+	// too, as an OutputModes, in the order of their names.
+	KindOutputModes Kind = "output_modes"
+	// KindSetOutput changes an output until lys-wm reads its config again.
+	KindSetOutput Kind = "set_output"
 )
 
 // ActionReload has lys-wm read its config again.

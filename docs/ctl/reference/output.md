@@ -40,7 +40,7 @@ With `--json` it prints an array of objects:
 | `[].shader_error` | string, left out when empty |
 | `[].hdr` | boolean, left out when empty |
 | `[].zoom` | number, left out when empty |
-| `[].transform` | string, left out when empty |
+| `[].transform` | string (normal, 90, 180, 270, flipped, flipped-90, flipped-180, flipped-270), left out when empty |
 | `[].mirror_of` | string, left out when empty |
 | `[].capabilities` | object |
 | `[].capabilities.hdr` | boolean |
@@ -84,7 +84,7 @@ With `--json` it prints an object:
 | `shader_error` | string, left out when empty |
 | `hdr` | boolean, left out when empty |
 | `zoom` | number, left out when empty |
-| `transform` | string, left out when empty |
+| `transform` | string (normal, 90, 180, 270, flipped, flipped-90, flipped-180, flipped-270), left out when empty |
 | `mirror_of` | string, left out when empty |
 | `capabilities` | object |
 | `capabilities.hdr` | boolean |
@@ -128,6 +128,134 @@ lysctl output power off
 # turn one off, or on again
 lysctl output power toggle DP-1
 ```
+
+With `--json` it prints an empty object.
+
+## modes
+
+List the modes the outputs can show and mark the current ones. It changes nothing.
+
+```sh
+lysctl output modes [OUTPUT] [OPTION]...
+```
+
+It lists the outputs that are disabled as well.
+
+| Argument | Meaning |
+| --- | --- |
+| `OUTPUT` | The name of the output, all of them when left out |
+
+With `--json` it prints an array of objects:
+
+| JSON | Holds |
+| --- | --- |
+| `[].output` | string |
+| `[].description` | string |
+| `[].enabled` | boolean |
+| `[].modes` | array of objects |
+| `[].modes[].width` | integer |
+| `[].modes[].height` | integer |
+| `[].modes[].refresh_mhz` | integer |
+| `[].modes[].preferred` | boolean, left out when empty |
+| `[].modes[].current` | boolean, left out when empty |
+
+## mode
+
+Set the size and the refresh rate of an output. It changes what can be changed back.
+
+```sh
+lysctl output mode OUTPUT MODE [OPTION]...
+```
+
+Modes lists what an output can show. An output that is disabled has it once it is enabled. This lasts until lys-wm reads its config again.
+
+| Argument | Meaning |
+| --- | --- |
+| `OUTPUT` | The name of the output |
+| `MODE` | Its size in pixels, and after an @ its refresh rate in hertz, the fastest when left out |
+
+```sh
+# show that size at 144 hertz
+lysctl output mode DP-1 2560x1440@144
+# show that size as fast as the output can
+lysctl output mode DP-1 1920x1080
+```
+
+With `--json` it prints an empty object.
+
+## scale
+
+Set how large an output draws. It changes what can be changed back.
+
+```sh
+lysctl output scale OUTPUT SCALE [OPTION]...
+```
+
+An output that is disabled has it once it is enabled. This lasts until lys-wm reads its config again.
+
+| Argument | Meaning |
+| --- | --- |
+| `OUTPUT` | The name of the output |
+| `SCALE` | How many times the size of its pixels, from 0.25 to 10 |
+
+```sh
+# draw half as large again
+lysctl output scale eDP-1 1.5
+```
+
+With `--json` it prints an empty object.
+
+## rotate
+
+Turn or flip what an output shows. It changes what can be changed back.
+
+```sh
+lysctl output rotate OUTPUT ROTATION [OPTION]...
+```
+
+An output that is disabled has it once it is enabled. This lasts until lys-wm reads its config again.
+
+| Argument | Meaning |
+| --- | --- |
+| `OUTPUT` | The name of the output |
+| `ROTATION` | How far it is turned counter-clockwise, in degrees, a flipped one after it is mirrored left to right (normal, 90, 180, 270, flipped, flipped-90, flipped-180, flipped-270) |
+
+```sh
+# show it on a monitor that stands on its side
+lysctl output rotate DP-1 90
+```
+
+With `--json` it prints an empty object.
+
+## enable
+
+Bring a disabled output back into the layout. It changes what can be changed back.
+
+```sh
+lysctl output enable OUTPUT [OPTION]...
+```
+
+This lasts until lys-wm reads its config again.
+
+| Argument | Meaning |
+| --- | --- |
+| `OUTPUT` | The name of the output |
+
+With `--json` it prints an empty object.
+
+## disable
+
+Take an output out of the layout. It changes what can be changed back.
+
+```sh
+lysctl output disable OUTPUT [OPTION]...
+```
+
+Its workspaces move to another output, which power off does not do. The last output that shows the desktop stays. This lasts until lys-wm reads its config again.
+
+| Argument | Meaning |
+| --- | --- |
+| `OUTPUT` | The name of the output |
 
 With `--json` it prints an empty object.
 

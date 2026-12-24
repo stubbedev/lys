@@ -47,6 +47,8 @@ type Handler interface {
 	Icon(w wm.WindowID, size int) (*image.RGBA, int, error)
 	CreateOutput(spec OutputSpec) (wmipc.CreatedOutput, error)
 	RemoveOutput(name string) error
+	OutputModes() []wmipc.OutputModes
+	SetOutput(change OutputChange) error
 	Capture(send func(wmipc.CaptureEvent)) (CaptureSession, error)
 	PickWindow(answer func(*wm.WindowID, error)) (cancel func(), err error)
 	WorkspaceLayouts() []wm.WorkspaceLayout
@@ -463,6 +465,16 @@ func (c createOutputRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reade
 
 func (o removeOutputRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
 	_, err := onLoop(s, func() (any, error) { return nil, s.handler.RemoveOutput(o.Name) })
+	s.reply(conn, nil, err)
+}
+
+func (outputModesRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
+	result, err := onLoop(s, func() ([]wmipc.OutputModes, error) { return s.handler.OutputModes(), nil })
+	s.reply(conn, nonNil(result), err)
+}
+
+func (o setOutputRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
+	_, err := onLoop(s, func() (any, error) { return nil, s.handler.SetOutput(o.change) })
 	s.reply(conn, nil, err)
 }
 
