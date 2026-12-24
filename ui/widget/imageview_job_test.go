@@ -236,6 +236,11 @@ func (p *countedPicture) At(x, y int) color.Color {
 	return p.Gray.At(x, y)
 }
 
+func (p *countedPicture) RGBA64At(x, y int) color.RGBA64 {
+	p.reads.Add(1)
+	return p.Gray.RGBA64At(x, y)
+}
+
 // settledView paints v, lets the work its paint started land, and paints
 // it again, as a view whose level has come.
 func settledView(t *testing.T, loop *imageViewLoop, v *ImageView, w, h int) *image.NRGBA {
