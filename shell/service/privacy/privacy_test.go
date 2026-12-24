@@ -2,6 +2,7 @@ package privacy
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,11 +13,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/pulse"
-	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -224,17 +224,14 @@ func TestACameraThisUserIsGrantedLaterIsFollowed(t *testing.T) {
 	c.wantFree(t)
 }
 
-// told is the names in the first events there are of the device directory.
+// told is the names of the video nodes the device directory told of
+// since it was last asked.
 func told(t *testing.T, c *Cameras) []string {
 	t.Helper()
-	events, err := c.watch.Read()
-	if err != nil {
-		t.Fatal(err)
-	}
 	var names []string
-	for e := range events {
-		if e.Watch == c.dir {
-			names = append(names, string(e.Name))
+	for _, w := range []*fsd.Watcher{c.entries, c.access} {
+		if err := w.Flush(func(ev fsd.Event) { names = append(names, filepath.Base(ev.Path)) }); err != nil {
+			t.Fatal(err)
 		}
 	}
 	return names
@@ -285,6 +282,7 @@ func TestTheKernelTellsOfPermissionsOnlyWhileACameraIsDenied(t *testing.T) {
 
 	rescan()
 	change(null, 0o600)
+	change(later, 0o640)
 	if err := os.Remove(camera); err != nil {
 		t.Fatal(err)
 	}
@@ -388,10 +386,20 @@ func TestSightsScanAtOnceAndABurstOnceMore(t *testing.T) {
 	}
 }
 
-func TestLostEventsMayHaveBeenAnything(t *testing.T) {
-	c := &Cameras{dir: 1}
-	if got, want := c.sightOf(inotify.Event{Watch: inotify.NoDescriptor, Mask: unix.IN_Q_OVERFLOW}), (sight{opened: true, closed: true, held: true}); got != want {
-		t.Errorf("lost events = %+v, want %+v", got, want)
+func TestWhatTheEventsOfTheCamerasSay(t *testing.T) {
+	for name, tc := range map[string]struct{ got, want sight }{
+		"a node opened":                {nodeSight(fsd.Open), sight{opened: true, held: true}},
+		"a node closed after writing":  {nodeSight(fsd.CloseWrite), sight{closed: true}},
+		"a node closed after reading":  {nodeSight(fsd.CloseNoWrite), sight{closed: true}},
+		"a node made":                  {entrySight(fsd.Create), sight{opened: true}},
+		"a node's permissions changed": {entrySight(fsd.Attrib), sight{opened: true}},
+		"a node gone":                  {entrySight(fsd.Delete), sight{closed: true}},
+		"events lost":                  {faultSight(fmt.Errorf("read: %w", fsd.ErrOverflow)), sight{opened: true, closed: true, held: true}},
+		"an error that lost no events": {faultSight(errors.New("broke")), sight{}},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s = %+v, want %+v", name, tc.got, tc.want)
+		}
 	}
 }
 

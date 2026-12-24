@@ -1,7 +1,7 @@
 // Package privacy follows what records the user: the applications
 // capturing a microphone, from the audio server's record streams, and
-// the processes holding a camera open, from inotify on the video
-// devices and a /proc scan when that says a holder may have come or
+// the processes holding a camera open, from the opens and closes of the
+// video devices and a /proc scan when that says a holder may have come or
 // gone.
 package privacy
 
@@ -20,11 +20,10 @@ import (
 	"syscall"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/service/pulse"
-	"github.com/stubbedev/lys/lib/inotify"
 )
 
 // MicUser is one application recording a microphone.
@@ -170,7 +169,7 @@ func videoDevices(devDir string) ([]string, error) {
 }
 
 // Cameras follows which processes hold a camera open. Nothing runs
-// between events: inotify reports opens and closes of the video nodes
+// between events: the kernel reports opens and closes of the video nodes
 // and nodes appearing in the device directory. An open scans /proc at
 // once; a close does only when a known holder no longer holds its
 // camera, which reading that process alone says. An application probing
@@ -180,15 +179,16 @@ type Cameras struct {
 	devDir, procRoot string
 	describe         func(appID string) (name, icon string)
 	uid              int
-	watch            *inotify.Watch
-	dir              inotify.Descriptor
-	// denied: this user may not open one of the nodes, so the directory is
-	// also watched for permissions. Only the scanning goroutine uses it.
-	denied    bool
-	changes   feed.Tick
-	done      chan struct{}
-	closeOnce sync.Once
-	wg        sync.WaitGroup
+	// nodes follows the opens and closes of each video node, entries the
+	// nodes coming and going, and access their permissions, which it
+	// follows only while this user may not open one of them (denied): no
+	// node can be watched then. Only the scanning goroutine uses denied.
+	nodes, entries, access *fsd.Watcher
+	denied                 bool
+	changes                feed.Tick
+	done                   chan struct{}
+	closeOnce              sync.Once
+	wg                     sync.WaitGroup
 
 	mu    sync.Mutex
 	users []CameraUser
@@ -210,19 +210,26 @@ func WatchCameras(devDir, procRoot string, uid int, describe func(appID string) 
 }
 
 func openCameras(devDir, procRoot string, uid int, describe func(appID string) (name, icon string)) (*Cameras, error) {
-	watch, err := inotify.New()
-	if err != nil {
+	c := &Cameras{devDir: devDir, procRoot: procRoot, describe: describe, uid: uid, done: make(chan struct{})}
+	var err error
+	if c.nodes, err = fsd.New(fsd.WithKinds(fsd.Open, fsd.CloseWrite, fsd.CloseNoWrite)); err != nil {
 		return nil, fmt.Errorf("privacy: watching the cameras: %w", err)
 	}
-	dir, err := watch.Add(devDir, nodesComeAndGo)
-	if err != nil {
-		return nil, errors.Join(fmt.Errorf("privacy: watching the cameras: %w", err), watch.Close())
+	if c.access, err = fsd.New(fsd.WithKinds(fsd.Attrib)); err != nil {
+		return nil, errors.Join(fmt.Errorf("privacy: watching the cameras' permissions: %w", err), c.nodes.Close())
 	}
-	c := &Cameras{devDir: devDir, procRoot: procRoot, describe: describe, uid: uid, watch: watch, dir: dir, done: make(chan struct{})}
+	if c.entries, err = fsd.New(fsd.WithPaths(c.videoNodes()), fsd.WithKinds(fsd.Create, fsd.Delete)); err != nil {
+		return nil, errors.Join(fmt.Errorf("privacy: watching the cameras: %w", err), c.nodes.Close(), c.access.Close())
+	}
 	if _, err := c.scan(); err != nil {
 		return nil, errors.Join(err, c.Close())
 	}
 	return c, nil
+}
+
+// videoNodes is the pattern of the video nodes of the device directory.
+func (c *Cameras) videoNodes() string {
+	return fsd.Literal(c.devDir) + "/" + videoPrefix + "*"
 }
 
 func (c *Cameras) follow(h holders) {
@@ -245,39 +252,56 @@ func (s sight) then(next sight) sight {
 	return sight{opened: s.opened || next.opened, closed: s.closed || next.closed, held: next.held || s.held && !next.closed}
 }
 
-// sightOf is what one event says, nothing for another device's.
-func (c *Cameras) sightOf(e inotify.Event) sight {
-	switch {
-	case e.Lost():
-		return sight{opened: true, closed: true, held: true}
-	case e.Watch == c.dir && !strings.HasPrefix(string(e.Name), videoPrefix):
-		return sight{}
-	case e.Watch == c.dir && e.Mask&(unix.IN_DELETE|unix.IN_MOVED_FROM) != 0:
-		return sight{closed: true}
-	case e.Watch == c.dir:
-		return sight{opened: true}
-	case e.Mask&unix.IN_OPEN != 0:
+// nodeSight is what an open or close of a node says.
+func nodeSight(kind fsd.EventKind) sight {
+	if kind == fsd.Open {
 		return sight{opened: true, held: true}
-	case e.Mask&cameraClosed != 0:
+	}
+	return sight{closed: true}
+}
+
+// entrySight is what a node coming, going or changing its permissions
+// says: one that came may be opened already.
+func entrySight(kind fsd.EventKind) sight {
+	if kind == fsd.Delete {
 		return sight{closed: true}
 	}
+	return sight{opened: true}
+}
+
+// lostSight is what events lost say: anything.
+var lostSight = sight{opened: true, closed: true, held: true}
+
+// faultSight is what an error of a watch says: anything when it lost
+// events, nothing else.
+func faultSight(err error) sight {
+	if errors.Is(err, fsd.ErrOverflow) {
+		return lostSight
+	}
+	log.Printf("privacy: following the cameras: %v", err)
 	return sight{}
 }
 
-// read hands on what the camera nodes' events say until the watch is
+// read hands on what the camera nodes' events say until the cameras are
 // closed.
 func (c *Cameras) read(sights chan<- sight) {
 	for {
-		events, err := c.watch.Read()
-		if err != nil {
-			if !errors.Is(err, os.ErrClosed) {
-				log.Printf("privacy: the cameras are no longer followed: %v", err)
-			}
-			return
-		}
 		var seen sight
-		for e := range events {
-			seen = seen.then(c.sightOf(e))
+		select {
+		case <-c.done:
+			return
+		case ev := <-c.nodes.Events():
+			seen = nodeSight(ev.Kind)
+		case ev := <-c.entries.Events():
+			seen = entrySight(ev.Kind)
+		case ev := <-c.access.Events():
+			seen = entrySight(ev.Kind)
+		case err := <-c.nodes.Errors():
+			seen = faultSight(err)
+		case err := <-c.entries.Errors():
+			seen = faultSight(err)
+		case err := <-c.access.Errors():
+			seen = faultSight(err)
 		}
 		if seen == (sight{}) {
 			continue
@@ -335,11 +359,6 @@ func followSights(done <-chan struct{}, sights <-chan sight, h holders) {
 	}
 }
 
-const (
-	cameraClosed   = unix.IN_CLOSE_WRITE | unix.IN_CLOSE_NOWRITE
-	nodesComeAndGo = unix.IN_CREATE | unix.IN_DELETE | unix.IN_MOVED_FROM | unix.IN_MOVED_TO
-)
-
 // watchNodes watches devices. A node this user may not open cannot be: the
 // directory then tells when its permissions change, and only then, since
 // udevd sets those of every device it handles an event of.
@@ -347,7 +366,7 @@ func (c *Cameras) watchNodes(devices []string) error {
 	for {
 		denied := false
 		for _, d := range devices {
-			_, err := c.watch.Add(d, unix.IN_OPEN|cameraClosed)
+			err := c.nodes.Add(fsd.Literal(d))
 			switch {
 			case errors.Is(err, fs.ErrPermission):
 				denied = true
@@ -358,12 +377,12 @@ func (c *Cameras) watchNodes(devices []string) error {
 		if denied == c.denied {
 			return nil
 		}
-		mask := uint32(nodesComeAndGo)
+		follow := c.access.Remove
 		if denied {
-			mask |= unix.IN_ATTRIB
+			follow = c.access.Add
 		}
-		if _, err := c.watch.Set(c.devDir, mask); err != nil {
-			return fmt.Errorf("privacy: watching the cameras: %w", err)
+		if err := follow(c.videoNodes()); err != nil {
+			return fmt.Errorf("privacy: watching the cameras' permissions: %w", err)
 		}
 		c.denied = denied
 	}
@@ -412,7 +431,6 @@ func (c *Cameras) Subscribe() (<-chan struct{}, func()) { return c.changes.Subsc
 // Close stops following the cameras.
 func (c *Cameras) Close() error {
 	c.closeOnce.Do(func() { close(c.done) })
-	err := c.watch.Close()
 	c.wg.Wait()
-	return err
+	return errors.Join(c.nodes.Close(), c.entries.Close(), c.access.Close())
 }
