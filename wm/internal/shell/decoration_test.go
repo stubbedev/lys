@@ -121,7 +121,7 @@ func kdeManager(t *testing.T, c *client) (*ckd.OrgKdeKwinServerDecorationManager
 	c.roundtrip()
 	mev := &kdeManagerEvents{}
 	m, err := ckd.NewOrgKdeKwinServerDecorationManager(c.d, 1, mev)
-	must(t, err, reg.Bind(globals["org_kde_kwin_server_decoration_manager"], m))
+	must(t, err, reg.Bind(globals[ckd.OrgKdeKwinServerDecorationManagerInterface.Name], m))
 	c.roundtrip()
 	return m, mev
 }

@@ -25,7 +25,6 @@ const (
 	textInputVersion   = 1
 	textInputV1Version = 1
 	inputMethodVersion = 1
-	popupRole          = "zwp_input_popup_surface_v2"
 )
 
 var Interface = sim.ZwpInputMethodManagerV2Interface
@@ -467,7 +466,7 @@ type popup struct {
 	sent   bool
 }
 
-func (*popup) RoleName() string { return popupRole }
+func (*popup) RoleName() string { return sim.ZwpInputPopupSurfaceV2Interface.Name }
 
 func (*popup) Committed(*surface.Surface) error { return nil }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
+	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	cxdg "github.com/stubbedev/lys/wm/internal/protocol/client/xdgshell"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/testenv"
@@ -378,7 +379,7 @@ func TestAnObjectThatCannotBeCreatedClosesItsFDs(t *testing.T) {
 	var shmName, shmVersion uint32
 	if err := r.sync(time.Now().Add(testenv.HangLimit), func(m *wire.Message) {
 		if m.ID == registry && m.Opcode == registryGlobal {
-			if name, iface, version := m.Uint(), m.Str(), m.Uint(); iface == "wl_shm" {
+			if name, iface, version := m.Uint(), m.Str(), m.Uint(); iface == cw.WlShmInterface.Name {
 				shmName, shmVersion = name, version
 			}
 		}
@@ -388,7 +389,7 @@ func TestAnObjectThatCannotBeCreatedClosesItsFDs(t *testing.T) {
 	shm := r.newID()
 	if err := r.send(registry, registryBind, func(e *wire.Encoder) {
 		e.Uint(shmName)
-		e.Str("wl_shm")
+		e.Str(cw.WlShmInterface.Name)
 		e.Uint(shmVersion)
 		e.Uint(uint32(shm))
 	}); err != nil {

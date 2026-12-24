@@ -179,7 +179,7 @@ func TestNoClientHotkeyFiresWhileLocked(t *testing.T) {
 func TestClientHotkeysAreOptIn(t *testing.T) {
 	t.Parallel()
 	off := Start(t, small)
-	if testclient.Connect(t, off.Socket()).HasGlobal("xx_hotkey_manager_v1") {
+	if testclient.Connect(t, off.Socket()).HasGlobal(cxh.XxHotkeyManagerV1Interface.Name) {
 		t.Fatal("xx_hotkey_manager_v1 is offered without client_hotkeys")
 	}
 	var cfg compositor.Config
@@ -192,7 +192,7 @@ func TestClientHotkeysAreOptIn(t *testing.T) {
 	cfg.ClientHotkeys = false
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error { return comp.Reconfigure(cfg) })
 	until(t, app.p.c, "turning client hotkeys off revokes them", &f9.log, "bound", "revoked")
-	if testclient.Connect(t, h.Socket()).HasGlobal("xx_hotkey_manager_v1") {
+	if testclient.Connect(t, h.Socket()).HasGlobal(cxh.XxHotkeyManagerV1Interface.Name) {
 		t.Fatal("xx_hotkey_manager_v1 stayed after client_hotkeys was turned off")
 	}
 	h.tap(evdev.KeyF9)

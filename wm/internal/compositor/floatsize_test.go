@@ -113,7 +113,7 @@ func floatingRig(t *testing.T, configure ...func(*Config)) (*rig, *cxdg.XdgWmBas
 	r.on(func() { err = r.comp.SetOutputScale(b.Outputs()[0], 240) })
 	must(t, err)
 	base, err := cxdg.NewXdgWmBase(r.client, 6, pongs{})
-	must(t, err, r.registry.Bind(r.globals["xdg_wm_base"], base))
+	must(t, err, r.registry.Bind(r.globals[cxdg.XdgWmBaseInterface.Name], base))
 	return r, base
 }
 
@@ -137,7 +137,7 @@ func (f *floater) serverDecorated() error {
 	if err != nil {
 		return err
 	}
-	if err := f.r.registry.Bind(f.r.globals["zxdg_decoration_manager_v1"], m); err != nil {
+	if err := f.r.registry.Bind(f.r.globals[cxd.ZxdgDecorationManagerV1Interface.Name], m); err != nil {
 		return err
 	}
 	f.decoration, err = m.GetToplevelDecoration(decorationModes{}, f.top)
@@ -149,7 +149,7 @@ func (f *floater) kdeDecorated() error {
 	if err != nil {
 		return err
 	}
-	if err := f.r.registry.Bind(f.r.globals["org_kde_kwin_server_decoration_manager"], m); err != nil {
+	if err := f.r.registry.Bind(f.r.globals[ckd.OrgKdeKwinServerDecorationManagerInterface.Name], m); err != nil {
 		return err
 	}
 	f.kde, err = m.Create(kdeModes{}, f.surface)

@@ -59,7 +59,7 @@ type registry struct {
 }
 
 func (r *registry) Global(_ *cw.WlRegistry, name uint32, iface string, version uint32) error {
-	if iface == "wl_output" {
+	if iface == cw.WlOutputInterface.Name {
 		r.outputs = append(r.outputs, name)
 	}
 	r.byName[iface] = global{name, version}
@@ -113,16 +113,16 @@ func Connect(t testing.TB, socket string) *Client {
 	c.PrimarySelection, err = cps.NewZwpPrimarySelectionDeviceManagerV1(d, 1)
 	c.must(err)
 	c.must(errors.Join(
-		reg.Bind(globals.byName["wl_compositor"].name, c.Compositor),
-		reg.Bind(globals.byName["wl_subcompositor"].name, c.Subcompositor),
-		reg.Bind(globals.byName["wl_shm"].name, c.Shm),
-		reg.Bind(globals.byName["xdg_wm_base"].name, c.WM),
-		reg.Bind(globals.byName["wp_viewporter"].name, c.Viewporter),
-		reg.Bind(globals.byName["wp_fractional_scale_manager_v1"].name, c.Fractional),
-		reg.Bind(globals.byName["wp_cursor_shape_manager_v1"].name, c.CursorShape),
-		reg.Bind(globals.byName["zwlr_layer_shell_v1"].name, c.LayerShell),
-		reg.Bind(globals.byName["wl_data_device_manager"].name, c.DataDevices),
-		reg.Bind(globals.byName["zwp_primary_selection_device_manager_v1"].name, c.PrimarySelection),
+		reg.Bind(globals.byName[cw.WlCompositorInterface.Name].name, c.Compositor),
+		reg.Bind(globals.byName[cw.WlSubcompositorInterface.Name].name, c.Subcompositor),
+		reg.Bind(globals.byName[cw.WlShmInterface.Name].name, c.Shm),
+		reg.Bind(globals.byName[cxdg.XdgWmBaseInterface.Name].name, c.WM),
+		reg.Bind(globals.byName[cvp.WpViewporterInterface.Name].name, c.Viewporter),
+		reg.Bind(globals.byName[cfs.WpFractionalScaleManagerV1Interface.Name].name, c.Fractional),
+		reg.Bind(globals.byName[ccs.WpCursorShapeManagerV1Interface.Name].name, c.CursorShape),
+		reg.Bind(globals.byName[cwlr.ZwlrLayerShellV1Interface.Name].name, c.LayerShell),
+		reg.Bind(globals.byName[cw.WlDataDeviceManagerInterface.Name].name, c.DataDevices),
+		reg.Bind(globals.byName[cps.ZwpPrimarySelectionDeviceManagerV1Interface.Name].name, c.PrimarySelection),
 	))
 	for _, name := range globals.outputs {
 		o, err := cw.NewWlOutput(d, 4, outputEvents{})

@@ -13,10 +13,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/wire"
 )
 
-const (
-	lockVersion = 1
-	lockRole    = "ext_session_lock_surface_v1"
-)
+const lockVersion = 1
 
 type lockPhase uint8
 
@@ -214,7 +211,7 @@ func (s *LockSurface) AckConfigure(obj *sel.ExtSessionLockSurfaceV1, serial uint
 }
 
 func (*LockSurface) RoleName() string {
-	return lockRole
+	return sel.ExtSessionLockSurfaceV1Interface.Name
 }
 
 func (*LockSurface) Placement() image.Rectangle {

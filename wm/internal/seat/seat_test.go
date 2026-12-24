@@ -214,8 +214,8 @@ func (e *env) connect() *client {
 	if c.comp, err = cw.NewWlCompositor(d, 6); err != nil {
 		e.t.Fatal(err)
 	}
-	c.bind("wl_seat", c.seat)
-	c.bind("wl_compositor", c.comp)
+	c.bind(cw.WlSeatInterface.Name, c.seat)
+	c.bind(cw.WlCompositorInterface.Name, c.comp)
 	c.roundtrip()
 	return c
 }

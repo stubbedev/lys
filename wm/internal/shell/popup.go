@@ -55,7 +55,7 @@ type Popup struct {
 }
 
 func (xs *XdgSurface) GetPopup(obj *sxdg.XdgSurface, res *sxdg.XdgPopup, parent *sxdg.XdgSurface, pos *sxdg.XdgPositioner) (sxdg.XdgPopupHandler, error) {
-	if err := xs.setSubRole(obj, "xdg_popup"); err != nil {
+	if err := xs.setSubRole(obj, sxdg.XdgPopupInterface.Name); err != nil {
 		return nil, err
 	}
 	rules, err := xs.base.rules(pos)

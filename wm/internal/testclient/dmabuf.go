@@ -255,7 +255,7 @@ type dmabufGlobal struct {
 
 func (c *Client) bindDMABUF() dmabufGlobal {
 	c.t.Helper()
-	g, ok := c.globals.byName["zwp_linux_dmabuf_v1"]
+	g, ok := c.globals.byName[cld.ZwpLinuxDmabufV1Interface.Name]
 	if !ok {
 		c.t.Fatal("testclient: the compositor offers no zwp_linux_dmabuf_v1")
 	}

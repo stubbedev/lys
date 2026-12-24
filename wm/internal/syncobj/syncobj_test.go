@@ -232,7 +232,7 @@ func setup(t *testing.T) *env {
 	e.cmp, errs[0] = cw.NewWlCompositor(e.c, 6)
 	e.buf, errs[1] = cld.NewZwpLinuxDmabufV1(e.c, 3, noEvents{})
 	e.mgr, errs[2] = cls.NewWpLinuxDrmSyncobjManagerV1(e.c, 1)
-	if err := errors.Join(errors.Join(errs[:]...), reg.Bind(globals["wl_compositor"], e.cmp), reg.Bind(globals["zwp_linux_dmabuf_v1"], e.buf), reg.Bind(globals["wp_linux_drm_syncobj_manager_v1"], e.mgr)); err != nil {
+	if err := errors.Join(errors.Join(errs[:]...), reg.Bind(globals[cw.WlCompositorInterface.Name], e.cmp), reg.Bind(globals[cld.ZwpLinuxDmabufV1Interface.Name], e.buf), reg.Bind(globals[cls.WpLinuxDrmSyncobjManagerV1Interface.Name], e.mgr)); err != nil {
 		t.Fatal(err)
 	}
 	e.roundtrip()

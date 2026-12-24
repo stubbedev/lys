@@ -48,7 +48,7 @@ func (c *Client) Seat() (*cw.WlSeat, *Input) {
 	var caps cw.WlSeatCapability
 	seat, err := cw.NewWlSeat(c.Display, 9, seatEvents{&caps})
 	c.must(err)
-	c.must(c.registry.Bind(c.globals.byName["wl_seat"].name, seat))
+	c.must(c.registry.Bind(c.globals.byName[cw.WlSeatInterface.Name].name, seat))
 	c.must(c.Display.Roundtrip())
 	in := &Input{Surfaces: map[wire.ObjectID]string{}}
 	if caps.Has(cw.WlSeatCapabilityPointer) {

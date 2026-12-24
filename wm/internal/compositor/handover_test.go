@@ -142,7 +142,7 @@ func TestAnUpgradeKeepsAClientsInputObjectsThoughTheNextCompositorsDevicesComeLa
 	old.connect()
 	seen := &seatLog{}
 	seat, err := cw.NewWlSeat(old.client, 9, seen)
-	must(t, err, old.registry.Bind(old.globals["wl_seat"], seat))
+	must(t, err, old.registry.Bind(old.globals[cw.WlSeatInterface.Name], seat))
 	keyboard, err := seat.GetKeyboard(keymapTaker{})
 	must(t, err)
 	pointer, err := seat.GetPointer(struct{ cw.WlPointerHandler }{})
@@ -160,13 +160,13 @@ func TestAnUpgradeKeepsAClientsInputObjectsThoughTheNextCompositorsDevicesComeLa
 	var kept []string
 	next.on(func() {
 		for _, o := range next.comp.display.Clients()[0].Objects() {
-			if name := o.Base().Interface().Name; name == "wl_keyboard" || name == "wl_pointer" || name == "wl_touch" {
+			if name := o.Base().Interface().Name; name == cw.WlKeyboardInterface.Name || name == cw.WlPointerInterface.Name || name == cw.WlTouchInterface.Name {
 				kept = append(kept, name)
 			}
 		}
 	})
 	slices.Sort(kept)
-	if want := []string{"wl_keyboard", "wl_pointer", "wl_touch"}; !slices.Equal(kept, want) {
+	if want := []string{cw.WlKeyboardInterface.Name, cw.WlPointerInterface.Name, cw.WlTouchInterface.Name}; !slices.Equal(kept, want) {
 		t.Fatalf("the next compositor rebuilt %v, want %v", kept, want)
 	}
 	must(t, keyboard.Release(), pointer.Release(), touch.Release())
@@ -197,7 +197,7 @@ func TestTheOldDisplayClosingLeavesTheNextCompositorsSocketAccepting(t *testing.
 	}
 	next.connect()
 	next.roundtrip()
-	if _, ok := next.globals["wl_compositor"]; !ok {
+	if _, ok := next.globals[cw.WlCompositorInterface.Name]; !ok {
 		t.Fatalf("a client connecting after the old display closed saw globals %v", next.globals)
 	}
 }
@@ -237,9 +237,9 @@ func TestAnUpgradeKeepsAnXdgOutputOfAnOutputThatWentAway(t *testing.T) {
 	must(t, err)
 	old.roundtrip()
 	out, err := cw.NewWlOutput(old.client, 4, outputEvents{})
-	must(t, err, old.registry.Bind(old.globals["wl_output"], out))
+	must(t, err, old.registry.Bind(old.globals[cw.WlOutputInterface.Name], out))
 	manager, err := cxo.NewZxdgOutputManagerV1(old.client, 3)
-	must(t, err, old.registry.Bind(old.globals["zxdg_output_manager_v1"], manager))
+	must(t, err, old.registry.Bind(old.globals[cxo.ZxdgOutputManagerV1Interface.Name], manager))
 	xdgOutput, err := manager.GetXdgOutput(xdgOutputEvents{}, out)
 	must(t, err)
 	old.on(func() { err = old.comp.RemoveOutput(created.Name) })
@@ -254,7 +254,7 @@ func TestAnUpgradeKeepsAnXdgOutputOfAnOutputThatWentAway(t *testing.T) {
 			kept = append(kept, o.Base().Interface().Name)
 		}
 	})
-	if !slices.Contains(kept, "zxdg_output_v1") || !slices.Contains(kept, "zxdg_output_manager_v1") {
+	if !slices.Contains(kept, cxo.ZxdgOutputV1Interface.Name) || !slices.Contains(kept, cxo.ZxdgOutputManagerV1Interface.Name) {
 		t.Fatalf("the next compositor rebuilt %v, without the xdg-output of the output that went away", kept)
 	}
 	must(t, xdgOutput.Destroy(), manager.Destroy(), out.Release())
@@ -368,9 +368,9 @@ func TestAnUpgradeHandsOutTheNextServerIDTheClientExpects(t *testing.T) {
 	old.on(func() { old.comp.display.KeepHandoverJournal() })
 	old.connect()
 	seat, err := cw.NewWlSeat(old.client, 9, &seatLog{})
-	must(t, err, old.registry.Bind(old.globals["wl_seat"], seat))
+	must(t, err, old.registry.Bind(old.globals[cw.WlSeatInterface.Name], seat))
 	manager, err := cwdc.NewZwlrDataControlManagerV1(old.client, 2)
-	must(t, err, old.registry.Bind(old.globals["zwlr_data_control_manager_v1"], manager))
+	must(t, err, old.registry.Bind(old.globals[cwdc.ZwlrDataControlManagerV1Interface.Name], manager))
 	seen := &controlOffers{}
 	_, err = manager.GetDataDevice(seen, seat)
 	must(t, err)
@@ -526,13 +526,13 @@ func handoverBoot(t *testing.T) *rig {
 func TestAnUpgradeKeepsASelectionSetThroughADataDevice(t *testing.T) {
 	old := handoverBoot(t)
 	seat, err := cw.NewWlSeat(old.client, 9, &seatLog{})
-	must(t, err, old.registry.Bind(old.globals["wl_seat"], seat))
+	must(t, err, old.registry.Bind(old.globals[cw.WlSeatInterface.Name], seat))
 	manager, err := cw.NewWlDataDeviceManager(old.client, 3)
-	must(t, err, old.registry.Bind(old.globals["wl_data_device_manager"], manager))
+	must(t, err, old.registry.Bind(old.globals[cw.WlDataDeviceManagerInterface.Name], manager))
 	device, err := manager.GetDataDevice(&dataDeviceSink{}, seat)
 	must(t, err)
 	primary, err := cps.NewZwpPrimarySelectionDeviceManagerV1(old.client, 1)
-	must(t, err, old.registry.Bind(old.globals["zwp_primary_selection_device_manager_v1"], primary))
+	must(t, err, old.registry.Bind(old.globals[cps.ZwpPrimarySelectionDeviceManagerV1Interface.Name], primary))
 	primaryDevice, err := primary.GetDevice(&primaryDeviceSink{}, seat)
 	must(t, err)
 	sourceSink := &dataSourceSink{}
@@ -569,9 +569,9 @@ func TestAnUpgradeKeepsASelectionSetThroughADataDevice(t *testing.T) {
 func TestAnUpgradeKeepsASelectionSetThroughDataControl(t *testing.T) {
 	old := handoverBoot(t)
 	seat, err := cw.NewWlSeat(old.client, 9, &seatLog{})
-	must(t, err, old.registry.Bind(old.globals["wl_seat"], seat))
+	must(t, err, old.registry.Bind(old.globals[cw.WlSeatInterface.Name], seat))
 	manager, err := cwdc.NewZwlrDataControlManagerV1(old.client, 2)
-	must(t, err, old.registry.Bind(old.globals["zwlr_data_control_manager_v1"], manager))
+	must(t, err, old.registry.Bind(old.globals[cwdc.ZwlrDataControlManagerV1Interface.Name], manager))
 	seen := &controlOffers{}
 	device, err := manager.GetDataDevice(seen, seat)
 	must(t, err)
@@ -605,9 +605,9 @@ func TestAnUpgradeKeepsASelectionSetThroughDataControl(t *testing.T) {
 func TestAnUpgradeDoesNotResurrectADestroyedSelection(t *testing.T) {
 	old := handoverBoot(t)
 	seat, err := cw.NewWlSeat(old.client, 9, &seatLog{})
-	must(t, err, old.registry.Bind(old.globals["wl_seat"], seat))
+	must(t, err, old.registry.Bind(old.globals[cw.WlSeatInterface.Name], seat))
 	manager, err := cwdc.NewZwlrDataControlManagerV1(old.client, 2)
-	must(t, err, old.registry.Bind(old.globals["zwlr_data_control_manager_v1"], manager))
+	must(t, err, old.registry.Bind(old.globals[cwdc.ZwlrDataControlManagerV1Interface.Name], manager))
 	seen := &controlOffers{}
 	device, err := manager.GetDataDevice(seen, seat)
 	must(t, err)
@@ -640,7 +640,7 @@ func TestAnUpgradeRebuildsAShownSurfaceOfACompositorBoundBeforeDamageBuffer(t *t
 	old.on(func() { old.comp.display.KeepHandoverJournal() })
 	old.connect()
 	compositor, err := cw.NewWlCompositor(old.client, 3)
-	must(t, err, old.registry.Bind(old.globals["wl_compositor"], compositor))
+	must(t, err, old.registry.Bind(old.globals[cw.WlCompositorInterface.Name], compositor))
 	_, pool := old.pool(4 * 4 * 4)
 	buffer, err := pool.CreateBuffer(&releases{}, 0, 4, 4, 16, cw.WlShmFormatXrgb8888)
 	must(t, err)
@@ -677,7 +677,7 @@ func TestAnUpgradeRebuildsASurfaceShowingABufferItsClientDestroyedOnceItWasRelea
 	old.on(func() { old.comp.display.KeepHandoverJournal() })
 	old.connect()
 	compositor, err := cw.NewWlCompositor(old.client, 4)
-	must(t, err, old.registry.Bind(old.globals["wl_compositor"], compositor))
+	must(t, err, old.registry.Bind(old.globals[cw.WlCompositorInterface.Name], compositor))
 	const side, stride = 4, 4 * 4
 	mem, pool := old.pool(2 * side * stride)
 	want := make([]byte, side*stride)
@@ -741,9 +741,9 @@ func TestAnUpgradeRebuildsAnIconWhoseDestroyedBufferIDNowNamesAnotherBuffer(t *t
 	old.on(func() { old.comp.display.KeepHandoverJournal() })
 	old.connect()
 	base, err := cxdg.NewXdgWmBase(old.client, 6, pongs{})
-	must(t, err, old.registry.Bind(old.globals["xdg_wm_base"], base))
+	must(t, err, old.registry.Bind(old.globals[cxdg.XdgWmBaseInterface.Name], base))
 	icons, err := cxti.NewXdgToplevelIconManagerV1(old.client, 1, iconSizesIgnored{})
-	must(t, err, old.registry.Bind(old.globals["xdg_toplevel_icon_manager_v1"], icons))
+	must(t, err, old.registry.Bind(old.globals[cxti.XdgToplevelIconManagerV1Interface.Name], icons))
 	s, err := old.wlComp.CreateSurface(struct{ cw.WlSurfaceHandler }{})
 	must(t, err)
 	seen := &configures{}
@@ -774,7 +774,7 @@ func TestAnUpgradeRebuildsAnIconWhoseDestroyedBufferIDNowNamesAnotherBuffer(t *t
 	var toplevels int
 	next.on(func() {
 		for _, o := range next.comp.display.Clients()[0].Objects() {
-			if o.Base().Interface().Name == "xdg_toplevel" {
+			if o.Base().Interface().Name == cxdg.XdgToplevelInterface.Name {
 				toplevels++
 			}
 		}
@@ -793,9 +793,9 @@ func TestAnUpgradeKeepsAnIconsImageFromABufferItsClientDestroyed(t *testing.T) {
 	old.on(func() { old.comp.display.KeepHandoverJournal() })
 	old.connect()
 	base, err := cxdg.NewXdgWmBase(old.client, 6, pongs{})
-	must(t, err, old.registry.Bind(old.globals["xdg_wm_base"], base))
+	must(t, err, old.registry.Bind(old.globals[cxdg.XdgWmBaseInterface.Name], base))
 	icons, err := cxti.NewXdgToplevelIconManagerV1(old.client, 1, iconSizesIgnored{})
-	must(t, err, old.registry.Bind(old.globals["xdg_toplevel_icon_manager_v1"], icons))
+	must(t, err, old.registry.Bind(old.globals[cxti.XdgToplevelIconManagerV1Interface.Name], icons))
 	s, err := old.wlComp.CreateSurface(struct{ cw.WlSurfaceHandler }{})
 	must(t, err)
 	seen := &configures{}

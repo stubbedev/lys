@@ -8,8 +8,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/server"
 )
 
-const subsurfaceRole = "wl_subsurface"
-
 type Subsurface struct {
 	resource        *sw.WlSubsurface
 	surface         *Surface
@@ -20,7 +18,7 @@ type Subsurface struct {
 }
 
 func (sub *Subsurface) RoleName() string {
-	return subsurfaceRole
+	return sw.WlSubsurfaceInterface.Name
 }
 
 func (sub *Subsurface) Committed(*Surface) error {

@@ -13,6 +13,7 @@ import (
 	cfs "github.com/stubbedev/lys/wm/internal/protocol/client/fractionalscale"
 	cvp "github.com/stubbedev/lys/wm/internal/protocol/client/viewporter"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
+	cxdg "github.com/stubbedev/lys/wm/internal/protocol/client/xdgshell"
 	sfs "github.com/stubbedev/lys/wm/internal/protocol/server/fractionalscale"
 	svp "github.com/stubbedev/lys/wm/internal/protocol/server/viewporter"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
@@ -139,8 +140,8 @@ func setup(t *testing.T, compositorVersion uint32) *env {
 	if e.fractional, err = cfs.NewWpFractionalScaleManagerV1(e.client, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(reg.Bind(globals["wl_compositor"], e.comp), reg.Bind(globals["wl_subcompositor"], e.subcomp),
-		reg.Bind(globals["wp_viewporter"], e.viewporter), reg.Bind(globals["wp_fractional_scale_manager_v1"], e.fractional)); err != nil {
+	if err := errors.Join(reg.Bind(globals[cw.WlCompositorInterface.Name], e.comp), reg.Bind(globals[cw.WlSubcompositorInterface.Name], e.subcomp),
+		reg.Bind(globals[cvp.WpViewporterInterface.Name], e.viewporter), reg.Bind(globals[cfs.WpFractionalScaleManagerV1Interface.Name], e.fractional)); err != nil {
 		t.Fatal(err)
 	}
 	e.roundtrip()
@@ -389,7 +390,7 @@ func TestSurfaceProtocolErrors(t *testing.T) {
 		{"bad transform", 6, func(_ *env, s *cw.WlSurface) error { return s.SetBufferTransform(9) }, sw.WlSurfaceErrorInvalidTransform},
 		{"attach offset at v5", 6, func(e *env, s *cw.WlSurface) error { return s.Attach(e.buffer(4, 4), 1, 0) }, sw.WlSurfaceErrorInvalidOffset},
 		{"size not a multiple of scale", 6, func(e *env, s *cw.WlSurface) error {
-			e.withRole(s, "xdg_toplevel")
+			e.withRole(s, cxdg.XdgToplevelInterface.Name)
 			return errors.Join(s.Attach(e.buffer(5, 4), 0, 0), s.SetBufferScale(2), s.Commit())
 		}, sw.WlSurfaceErrorInvalidSize},
 	}
@@ -740,7 +741,7 @@ func (r fakeRole) Committed(*Surface) error { return nil }
 
 type refusingRole struct{}
 
-func (refusingRole) RoleName() string { return "xdg_toplevel" }
+func (refusingRole) RoleName() string { return cxdg.XdgToplevelInterface.Name }
 func (refusingRole) Committed(s *Surface) error {
 	return s.Resource().ProtocolError(sw.WlSurfaceErrorInvalidSize, "refused")
 }
@@ -798,18 +799,18 @@ func TestRolesAreExclusive(t *testing.T) {
 	e.roundtrip()
 	e.on(func() {
 		surf := find(t, e.rec.commits, s).s
-		first := fakeRole{"xdg_toplevel"}
+		first := fakeRole{cxdg.XdgToplevelInterface.Name}
 		if err := surf.SetRole(first); err != nil {
 			t.Error(err)
 		}
-		if err := surf.SetRole(fakeRole{"xdg_toplevel"}); err == nil {
+		if err := surf.SetRole(fakeRole{cxdg.XdgToplevelInterface.Name}); err == nil {
 			t.Error("a second live role object was accepted")
 		}
-		if err := surf.SetRole(fakeRole{"wl_subsurface"}); err == nil {
+		if err := surf.SetRole(fakeRole{cw.WlSubsurfaceInterface.Name}); err == nil {
 			t.Error("a different role was accepted")
 		}
 		surf.ClearRole(first)
-		if err := surf.SetRole(fakeRole{"xdg_toplevel"}); err != nil {
+		if err := surf.SetRole(fakeRole{cxdg.XdgToplevelInterface.Name}); err != nil {
 			t.Errorf("the same role after its object died: %v", err)
 		}
 	})
@@ -1421,7 +1422,7 @@ func TestABufferNotAMultipleOfItsScaleIsAcceptedWhereTheSpecAllowsIt(t *testing.
 		role string
 		do   func(s *cw.WlSurface, vp *cvp.WpViewport) error
 	}{
-		{"under a viewport", "xdg_toplevel", func(_ *cw.WlSurface, vp *cvp.WpViewport) error { return vp.SetDestination(4, 3) }},
+		{"under a viewport", cxdg.XdgToplevelInterface.Name, func(_ *cw.WlSurface, vp *cvp.WpViewport) error { return vp.SetDestination(4, 3) }},
 		{"as a cursor", CursorRole, func(*cw.WlSurface, *cvp.WpViewport) error { return nil }},
 		{"without a role", "", func(*cw.WlSurface, *cvp.WpViewport) error { return nil }},
 	}

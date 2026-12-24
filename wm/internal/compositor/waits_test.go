@@ -104,7 +104,7 @@ func setupWaits(t *testing.T) *waitRig {
 	})
 	var err error
 	w.dmabufs, err = cld.NewZwpLinuxDmabufV1(r.client, 3, noDmabufEvents{})
-	must(t, err, r.registry.Bind(r.globals["zwp_linux_dmabuf_v1"], w.dmabufs))
+	must(t, err, r.registry.Bind(r.globals[cld.ZwpLinuxDmabufV1Interface.Name], w.dmabufs))
 	r.roundtrip()
 	return w
 }
@@ -415,7 +415,7 @@ func setupExplicit(t *testing.T, kernel func(*drm.Device) syncobj.Device, fencer
 	})
 	w.roundtrip()
 	mgr, err := cls.NewWpLinuxDrmSyncobjManagerV1(w.client, 1)
-	must(t, err, w.registry.Bind(w.globals["wp_linux_drm_syncobj_manager_v1"], mgr))
+	must(t, err, w.registry.Bind(w.globals[cls.WpLinuxDrmSyncobjManagerV1Interface.Name], mgr))
 	e := &explicitRig{waitRig: w, dev: dev}
 	e.acquire, e.atl = e.timeline(mgr)
 	e.release, e.rtl = e.timeline(mgr)

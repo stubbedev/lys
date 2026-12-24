@@ -31,7 +31,6 @@ import (
 
 const (
 	wmBaseVersion = 7
-	xdgRole       = "xdg_surface"
 	PingTimeout   = 5 * time.Second
 )
 
@@ -338,7 +337,7 @@ type XdgSurface struct {
 }
 
 func (xs *XdgSurface) RoleName() string {
-	return xdgRole
+	return sxdg.XdgSurfaceInterface.Name
 }
 
 func (xs *XdgSurface) Destroy(obj *sxdg.XdgSurface) error {
@@ -366,7 +365,7 @@ func (xs *XdgSurface) setSubRole(obj *sxdg.XdgSurface, role string) error {
 }
 
 func (xs *XdgSurface) GetToplevel(obj *sxdg.XdgSurface, res *sxdg.XdgToplevel) (sxdg.XdgToplevelHandler, error) {
-	if err := xs.setSubRole(obj, "xdg_toplevel"); err != nil {
+	if err := xs.setSubRole(obj, sxdg.XdgToplevelInterface.Name); err != nil {
 		return nil, err
 	}
 	t := &Toplevel{xs: xs, resource: res}

@@ -220,7 +220,7 @@ func (r *outputRig) bind(t *testing.T, wlVersion, xdgVersion uint32, oe *outputE
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(r.reg.Bind(r.globals["wl_output"], wl), r.reg.Bind(r.globals["zxdg_output_manager_v1"], mgr)); err != nil {
+	if err := errors.Join(r.reg.Bind(r.globals[cw.WlOutputInterface.Name], wl), r.reg.Bind(r.globals[cxo.ZxdgOutputManagerV1Interface.Name], mgr)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := mgr.GetXdgOutput(xe, wl); err != nil {

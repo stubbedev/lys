@@ -10,9 +10,27 @@ import (
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
+	cedc "github.com/stubbedev/lys/wm/internal/protocol/client/extdatacontrol"
+	cel "github.com/stubbedev/lys/wm/internal/protocol/client/extforeigntoplevellist"
+	ceic "github.com/stubbedev/lys/wm/internal/protocol/client/extimagecopycapture"
+	csl "github.com/stubbedev/lys/wm/internal/protocol/client/extsessionlock"
+	cim "github.com/stubbedev/lys/wm/internal/protocol/client/inputmethod"
+	cld "github.com/stubbedev/lys/wm/internal/protocol/client/linuxdmabuf"
+	clch "github.com/stubbedev/lys/wm/internal/protocol/client/lyscapturehint"
+	clcd "github.com/stubbedev/lys/wm/internal/protocol/client/lyscommitdeadline"
+	cle "github.com/stubbedev/lys/wm/internal/protocol/client/lysescape"
 	cwsc "github.com/stubbedev/lys/wm/internal/protocol/client/securitycontext"
+	cvk "github.com/stubbedev/lys/wm/internal/protocol/client/virtualkeyboard"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
+	cwdc "github.com/stubbedev/lys/wm/internal/protocol/client/wlrdatacontrol"
+	cwft "github.com/stubbedev/lys/wm/internal/protocol/client/wlrforeigntoplevel"
+	cgc "github.com/stubbedev/lys/wm/internal/protocol/client/wlrgammacontrol"
+	cwlr "github.com/stubbedev/lys/wm/internal/protocol/client/wlrlayershell"
+	cwom "github.com/stubbedev/lys/wm/internal/protocol/client/wlroutputmanagement"
 	cwsc2 "github.com/stubbedev/lys/wm/internal/protocol/client/wlrscreencopy"
+	cvp "github.com/stubbedev/lys/wm/internal/protocol/client/wlrvirtualpointer"
+	cxa "github.com/stubbedev/lys/wm/internal/protocol/client/xdgactivation"
+	cxdg "github.com/stubbedev/lys/wm/internal/protocol/client/xdgshell"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/internal/wire"
@@ -90,7 +108,7 @@ func TestSandboxedClientsDoNotSeePrivilegedGlobals(t *testing.T) {
 
 	_, _, hostNames := sandboxedGlobals(t, h.Socket())
 	d, reg, names := sandboxedGlobals(t, path)
-	for _, ordinary := range []string{"wl_compositor", "xdg_wm_base", "wl_seat", "wl_data_device_manager", "zwp_linux_dmabuf_v1", "xdg_activation_v1"} {
+	for _, ordinary := range []string{cw.WlCompositorInterface.Name, cxdg.XdgWmBaseInterface.Name, cw.WlSeatInterface.Name, cw.WlDataDeviceManagerInterface.Name, cld.ZwpLinuxDmabufV1Interface.Name, cxa.XdgActivationV1Interface.Name} {
 		if _, ok := hostNames[ordinary]; ok {
 			if _, ok := names[ordinary]; !ok {
 				t.Errorf("a sandboxed client lacks %s", ordinary)
@@ -98,9 +116,9 @@ func TestSandboxedClientsDoNotSeePrivilegedGlobals(t *testing.T) {
 		}
 	}
 	for _, privileged := range []string{
-		"zwlr_screencopy_manager_v1", "ext_image_copy_capture_manager_v1", "zwlr_data_control_manager_v1", "ext_data_control_manager_v1",
-		"zwlr_foreign_toplevel_manager_v1", "ext_foreign_toplevel_list_v1", "zwlr_output_manager_v1", "zwp_virtual_keyboard_manager_v1", "zwlr_virtual_pointer_manager_v1",
-		"ext_session_lock_manager_v1", "zwlr_layer_shell_v1", "wp_security_context_manager_v1", "zwlr_gamma_control_manager_v1", "zwp_input_method_manager_v2", "lys_escape_manager_v1", "lys_capture_hint_manager_v1", "lys_commit_deadline_manager_v1",
+		cwsc2.ZwlrScreencopyManagerV1Interface.Name, ceic.ExtImageCopyCaptureManagerV1Interface.Name, cwdc.ZwlrDataControlManagerV1Interface.Name, cedc.ExtDataControlManagerV1Interface.Name,
+		cwft.ZwlrForeignToplevelManagerV1Interface.Name, cel.ExtForeignToplevelListV1Interface.Name, cwom.ZwlrOutputManagerV1Interface.Name, cvk.ZwpVirtualKeyboardManagerV1Interface.Name, cvp.ZwlrVirtualPointerManagerV1Interface.Name,
+		csl.ExtSessionLockManagerV1Interface.Name, cwlr.ZwlrLayerShellV1Interface.Name, cwsc.WpSecurityContextManagerV1Interface.Name, cgc.ZwlrGammaControlManagerV1Interface.Name, cim.ZwpInputMethodManagerV2Interface.Name, cle.LysEscapeManagerV1Interface.Name, clch.LysCaptureHintManagerV1Interface.Name, clcd.LysCommitDeadlineManagerV1Interface.Name,
 	} {
 		if _, ok := hostNames[privileged]; !ok {
 			t.Errorf("the host lacks %s, so the test proves nothing about it", privileged)
@@ -113,7 +131,7 @@ func TestSandboxedClientsDoNotSeePrivilegedGlobals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := reg.Bind(hostNames["zwlr_screencopy_manager_v1"], screencopy); err != nil {
+	if err := reg.Bind(hostNames[cwsc2.ZwlrScreencopyManagerV1Interface.Name], screencopy); err != nil {
 		t.Fatal(err)
 	}
 	var pe *wire.ProtocolError

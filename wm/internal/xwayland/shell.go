@@ -11,10 +11,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/wire"
 )
 
-const (
-	shellVersion = 1
-	surfaceRole  = "xwayland_surface_v1"
-)
+const shellVersion = 1
 
 type Shell struct {
 	global      *server.Global
@@ -82,7 +79,7 @@ type xsurface struct {
 }
 
 func (*xsurface) RoleName() string {
-	return surfaceRole
+	return sxs.XwaylandSurfaceV1Interface.Name
 }
 
 func (*xsurface) Placement() image.Rectangle {

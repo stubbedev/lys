@@ -157,7 +157,7 @@ func (e *env) connect() *client {
 	if c.comp, err = cw.NewWlCompositor(d, 6); err != nil {
 		e.t.Fatal(err)
 	}
-	if err := errors.Join(reg.Bind(globals["wl_shm"], c.shm), reg.Bind(globals["wl_compositor"], c.comp)); err != nil {
+	if err := errors.Join(reg.Bind(globals[cw.WlShmInterface.Name], c.shm), reg.Bind(globals[cw.WlCompositorInterface.Name], c.comp)); err != nil {
 		e.t.Fatal(err)
 	}
 	c.roundtrip()

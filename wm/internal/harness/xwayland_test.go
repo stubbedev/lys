@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/ipc"
+	cxs "github.com/stubbedev/lys/wm/internal/protocol/client/xwaylandshell"
 	"github.com/stubbedev/lys/wm/internal/spawn"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/internal/wm"
@@ -66,7 +67,7 @@ func TestXwaylandStartsOnTheFirstXClientAndAfterACrash(t *testing.T) {
 	})
 	xConnect(t, h)
 	h.Eventually("Xwayland ready", func(*headless.Backend, *compositor.Compositor) bool { return h.xwayland.Running() })
-	if !strings.Contains(h.Trace(), "xwayland_shell_v1") {
+	if !strings.Contains(h.Trace(), cxs.XwaylandShellV1Interface.Name) {
 		t.Fatal("Xwayland never bound xwayland_shell_v1")
 	}
 	var pid int

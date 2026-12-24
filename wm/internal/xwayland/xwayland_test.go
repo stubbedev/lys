@@ -432,7 +432,7 @@ func startShell(t *testing.T) *shellRig {
 	if r.xs, err = cxs.NewXwaylandShellV1(r.d, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(reg.Bind(globals["wl_compositor"], r.comp), reg.Bind(globals["xwayland_shell_v1"], r.xs)); err != nil {
+	if err := errors.Join(reg.Bind(globals[cw.WlCompositorInterface.Name], r.comp), reg.Bind(globals[cxs.XwaylandShellV1Interface.Name], r.xs)); err != nil {
 		t.Fatal(err)
 	}
 	return r

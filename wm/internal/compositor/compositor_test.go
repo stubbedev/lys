@@ -202,7 +202,7 @@ func (r *rig) connect() {
 	if r.wlComp, err = cw.NewWlCompositor(r.client, 6); err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(r.registry.Bind(r.globals["wl_shm"], r.shm), r.registry.Bind(r.globals["wl_compositor"], r.wlComp)); err != nil {
+	if err := errors.Join(r.registry.Bind(r.globals[cw.WlShmInterface.Name], r.shm), r.registry.Bind(r.globals[cw.WlCompositorInterface.Name], r.wlComp)); err != nil {
 		t.Fatal(err)
 	}
 	r.roundtrip()

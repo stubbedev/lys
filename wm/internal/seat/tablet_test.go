@@ -117,7 +117,7 @@ func (c *client) tabletManager() *ctab.ZwpTabletManagerV2 {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	c.bind("zwp_tablet_manager_v2", manager)
+	c.bind(ctab.ZwpTabletManagerV2Interface.Name, manager)
 	return manager
 }
 

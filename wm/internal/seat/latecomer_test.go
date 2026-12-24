@@ -282,7 +282,7 @@ func TestAGestureObjectMadeDuringItsGestureSeesItBegin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.bind("zwp_pointer_gestures_v1", gestures)
+	c.bind(cpg.ZwpPointerGesturesV1Interface.Name, gestures)
 	ptr, err := c.seat.GetPointer(&pointerEvents{})
 	if err != nil {
 		t.Fatal(err)
@@ -334,7 +334,7 @@ func TestATabletSeatMadeWhileAToolIsOverItsClientSeesTheToolIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.bind("zwp_tablet_manager_v2", manager)
+	c.bind(ctab.ZwpTabletManagerV2Interface.Name, manager)
 	c.surface()
 	device, tool := "tablet", &tabletinput.Tool{Type: tabletinput.Pen}
 	e.do(

@@ -14,10 +14,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/wire"
 )
 
-const (
-	layerShellVersion = 5
-	layerRole         = "zwlr_layer_surface_v1"
-)
+const layerShellVersion = 5
 
 type (
 	Layer         = swlr.ZwlrLayerShellV1Layer
@@ -98,7 +95,7 @@ func (m layerShell) GetLayerSurface(obj *swlr.ZwlrLayerShellV1, res *swlr.ZwlrLa
 }
 
 func (l *LayerSurface) RoleName() string {
-	return layerRole
+	return swlr.ZwlrLayerSurfaceV1Interface.Name
 }
 
 func (*LayerSurface) Placement() image.Rectangle {

@@ -258,9 +258,9 @@ func (e *env) connect(wmVersion uint32) *client {
 	must(e.t, err)
 	c.deco, err = cxd.NewZxdgDecorationManagerV1(d, 1)
 	must(e.t, err)
-	must(e.t, reg.Bind(globals["wl_compositor"], c.comp), reg.Bind(globals["wl_subcompositor"], c.sub),
-		reg.Bind(globals["wl_shm"], c.shm), reg.Bind(globals["xdg_wm_base"], c.wm), reg.Bind(globals["wl_seat"], c.seat),
-		reg.Bind(globals["zwlr_layer_shell_v1"], c.lsh), reg.Bind(globals["zxdg_decoration_manager_v1"], c.deco))
+	must(e.t, reg.Bind(globals[cw.WlCompositorInterface.Name], c.comp), reg.Bind(globals[cw.WlSubcompositorInterface.Name], c.sub),
+		reg.Bind(globals[cw.WlShmInterface.Name], c.shm), reg.Bind(globals[cxdg.XdgWmBaseInterface.Name], c.wm), reg.Bind(globals[cw.WlSeatInterface.Name], c.seat),
+		reg.Bind(globals[cwlr.ZwlrLayerShellV1Interface.Name], c.lsh), reg.Bind(globals[cxd.ZxdgDecorationManagerV1Interface.Name], c.deco))
 	c.roundtrip()
 	return c
 }

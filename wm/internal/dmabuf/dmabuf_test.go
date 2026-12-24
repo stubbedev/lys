@@ -183,7 +183,7 @@ func (c *client) surface() *cw.WlSurface {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	if err := c.reg.Bind(c.globals["wl_compositor"], cmp); err != nil {
+	if err := c.reg.Bind(c.globals[cw.WlCompositorInterface.Name], cmp); err != nil {
 		c.t.Fatal(err)
 	}
 	s, err := cmp.CreateSurface(struct{ cw.WlSurfaceHandler }{})
@@ -210,7 +210,7 @@ func (e *env) connect(version uint32) *client {
 	if c.linux, err = cld.NewZwpLinuxDmabufV1(d, version, c.legacy); err != nil {
 		e.t.Fatal(err)
 	}
-	if err := reg.Bind(globals["zwp_linux_dmabuf_v1"], c.linux); err != nil {
+	if err := reg.Bind(globals[cld.ZwpLinuxDmabufV1Interface.Name], c.linux); err != nil {
 		e.t.Fatal(err)
 	}
 	c.roundtrip()

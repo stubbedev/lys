@@ -481,7 +481,7 @@ func TestARealGTKHeaderBarDragMovesItsWindow(t *testing.T) {
 				if t.Failed() {
 					t.Logf("gtk3-demo said:\n%s", gtk.Output())
 					for l := range strings.SplitSeq(h.Trace(), "\n") {
-						if strings.Contains(l, "xdg_toplevel") || strings.Contains(l, "button") || strings.Contains(l, "pointer") || strings.Contains(l, "decoration") {
+						if strings.Contains(l, cxdg.XdgToplevelInterface.Name) || strings.Contains(l, "button") || strings.Contains(l, "pointer") || strings.Contains(l, "decoration") {
 							t.Log(l)
 						}
 					}
