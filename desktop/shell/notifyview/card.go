@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -204,7 +205,7 @@ func NewCard(env Env, c Content, h Handlers) *Card {
 	k.SetFull(false)
 
 	if h.Open != nil {
-		k.Root.SetCursorName("pointer")
+		k.Root.SetCursorName(xcursor.ShapePointer)
 		k.Head.SetOnActivate(h.Open)
 		k.Root.SetOnClickWithin(h.Open)
 	}

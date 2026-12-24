@@ -99,12 +99,12 @@ func TestACursorMissShowsWhatIsThereAndLoadsOffTheLoop(t *testing.T) {
 		<-release
 		return xcursor.Builtin(px), nil
 	}
-	ct, err := c.cursorTextureAt("text", 24)
+	ct, err := c.cursorTextureAt(xcursor.ShapeText, 24)
 	if err != nil || ct == nil {
 		t.Fatalf("a cursor miss returned %v, %v", ct, err)
 	}
 	<-entered
-	if _, ok := c.pointers[cursorKey{"text", 24}]; ok {
+	if _, ok := c.pointers[cursorKey{xcursor.ShapeText, 24}]; ok {
 		t.Fatal("the cursor was stored before its load finished")
 	}
 	c.cursorLoader = nil
@@ -119,7 +119,7 @@ func TestACursorMissShowsWhatIsThereAndLoadsOffTheLoop(t *testing.T) {
 	if err := l.Run(); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := c.pointers[cursorKey{"text", 24}]; !ok {
+	if _, ok := c.pointers[cursorKey{xcursor.ShapeText, 24}]; !ok {
 		t.Fatal("the loaded cursor never reached the cache")
 	}
 }

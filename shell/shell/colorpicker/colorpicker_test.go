@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/loupe"
@@ -288,7 +289,7 @@ func TestClickingARecentSwatchPicksItAgain(t *testing.T) {
 	rects := stripRects(l.Bounds(), 2)
 	at := widget.Point{X: rects[1].X + 3, Y: rects[1].Y + 3}
 	l.HoverMove(at)
-	if l.hoverSwatch != 1 || l.CursorName() != "default" {
+	if l.hoverSwatch != 1 || l.CursorName() != xcursor.ShapeDefault {
 		t.Fatalf("over the swatch: hover %d, cursor %q", l.hoverSwatch, l.CursorName())
 	}
 	l.ClickAt(at)
@@ -304,7 +305,7 @@ func TestClickingARecentSwatchPicksItAgain(t *testing.T) {
 		t.Errorf("off the strip: hover %d, cursor %q", l.hoverSwatch, l.CursorName())
 	}
 	p.noLoupe = true
-	if l.CursorName() != "crosshair" {
+	if l.CursorName() != xcursor.ShapeCrosshair {
 		t.Errorf("without the loupe the cursor is %q", l.CursorName())
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -324,14 +325,14 @@ func TestAPenInProximitySetsTheCursor(t *testing.T) {
 	send(t, func() error { return device.SetShape(l.enter+1000, ccs.WpCursorShapeDeviceV1ShapeCrosshair) }, p.c.Display.Flush)
 	p.c.Sync()
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
-		if got := c.Seat().Cursor(); got == (seat.ShapeCursor{Shape: "crosshair"}) {
+		if got := c.Seat().Cursor(); got == (seat.ShapeCursor{Shape: xcursor.ShapeCrosshair}) {
 			return errors.New("a stale serial set the pen's cursor")
 		}
 		return nil
 	})
 	send(t, func() error { return device.SetShape(l.enter, ccs.WpCursorShapeDeviceV1ShapeCrosshair) }, p.c.Display.Flush)
 	h.Eventually("the pen's shape", func(_ *headless.Backend, c *compositor.Compositor) bool {
-		return c.Seat().Cursor() == seat.ShapeCursor{Shape: "crosshair"}
+		return c.Seat().Cursor() == seat.ShapeCursor{Shape: xcursor.ShapeCrosshair}
 	})
 	send(t, func() error { return l.tools[0].SetCursor(l.enter, nil, 0, 0) }, p.c.Display.Flush)
 	h.Eventually("the pen's cursor hidden", func(_ *headless.Backend, c *compositor.Compositor) bool {

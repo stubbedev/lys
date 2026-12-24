@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -167,7 +168,7 @@ func newPrompt(o Options, onSubmit func(string)) *Prompt {
 	p.Layout.AddClass("lock-layout", css.Pill, css.Ghost, css.Small)
 	p.Layout.SetVisible(false)
 	if o.NextLayout != nil {
-		p.Layout.SetCursorName("pointer")
+		p.Layout.SetCursorName(xcursor.ShapePointer)
 		p.Layout.OnClick = o.NextLayout
 	}
 
@@ -234,7 +235,7 @@ func newFingerprintPrompt(font render.Font, px float64, f Fingerprint, entry *wi
 	b := widget.NewButton(widget.NewButtonContent(widget.TextFace{Font: font, Px: px}, fingerprintIcon, f.Text), 0, 0)
 	b.AddClass("lock-fingerprint", css.Pill, css.Ghost)
 	b.SetAccessibleName(f.Text)
-	b.SetCursorName("pointer")
+	b.SetCursorName(xcursor.ShapePointer)
 	b.OnClick = f.OnPassword
 	b.SetVisible(false)
 	return &FingerprintPrompt{Button: b, typed: func(r rune) {

@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/internal/style"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -104,7 +105,7 @@ func (l *ListBox) Append(w Widget) *ListBoxRow { return l.Insert(len(l.rows), w)
 func (l *ListBox) Insert(i int, w Widget) *ListBoxRow {
 	r := &ListBoxRow{box: l, child: w, selectable: true, activatable: true}
 	r.AddClass(css.Activatable)
-	r.cursorName = cursorPointer
+	r.cursorName = xcursor.ShapePointer
 	i = min(max(i, 0), len(l.rows))
 	l.rows = append(l.rows, nil)
 	copy(l.rows[i+1:], l.rows[i:])
@@ -530,7 +531,7 @@ func (r *ListBoxRow) SetActivatable(on bool) {
 	r.activatable = on
 	r.cursorName = ""
 	if on {
-		r.cursorName = cursorPointer
+		r.cursorName = xcursor.ShapePointer
 		r.AddClass(css.Activatable)
 	} else {
 		r.RemoveClass(css.Activatable)

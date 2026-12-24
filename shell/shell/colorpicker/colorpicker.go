@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/keys"
@@ -330,9 +331,9 @@ func (l *surface) HitTest(p widget.Point) widget.Widget { return l.HitLeaf(l, p)
 func (l *surface) CursorName() string {
 	switch {
 	case l.hoverSwatch >= 0:
-		return "default"
+		return xcursor.ShapeDefault
 	case l.p.noLoupe:
-		return "crosshair"
+		return xcursor.ShapeCrosshair
 	}
 	return "none"
 }

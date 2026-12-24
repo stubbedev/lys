@@ -1,26 +1,6 @@
 {
-  "VIRT-": {"settings/internal/settings": 1, "wm/internal/compositor": 1},
-  "accent": {"desktop/config": 1, "settings/internal/settings": 1, "ui/widget/css": 1, "wm/internal/config": 1},
-  "background": {"desktop/config": 2, "desktop/portal/permissions": 1, "lib/wmipc": 1, "ui/app": 1, "ui/widget/css": 1},
-  "binds": {"lib/wmipc": 1, "settings/internal/settings": 1},
-  "bottom": {"desktop/config": 4, "lib/wmipc": 1},
-  "capture": {"lib/wmipc": 1},
-  "desc:": {"settings/internal/displays": 1, "wm/internal/config": 1},
   "disabled": {"lib/wmipc": 1},
-  "focus": {"lib/wmipc": 1},
-  "icon": {"lib/wmipc": 2},
-  "mirror": {"lib/wmipc": 1},
-  "output": {"lib/wmipc": 2},
-  "outputs": {"lib/wmipc": 1},
-  "overlay": {"desktop/config": 1, "lib/wmipc": 1},
-  "pointer": {"desktop/dochelper/pagetext": 1, "desktop/htmlview": 1, "lib/wmipc": 2, "shell/portal": 1, "ui/widget": 1},
   "power_supply": {"power/internal/daemon": 1},
   "release": {"lib/wmipc": 1, "wm/internal/session": 1},
-  "scratchpads": {"settings/internal/settings": 1},
-  "submap": {"desktop/service/hyprland": 1, "lib/wmipc": 2, "settings/internal/settings": 1},
-  "title": {"lib/wmipc": 1},
-  "watch": {"lib/wmipc": 1},
-  "window": {"lib/wmipc": 1},
-  "windows": {"lib/wmipc": 1},
-  "workspaces": {"lib/wmipc": 1}
+  "scratchpads": {"settings/internal/settings": 1}
 }

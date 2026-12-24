@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // toolSpec is what makes a tool what it is: its toolbar icon and label,
@@ -123,7 +124,7 @@ var (
 	spanGesture = gesture{
 		points: func(p image.Point) []image.Point { return []image.Point{p, p} },
 		drag:   func(m *Mark, p image.Point) { m.Points[1] = p },
-		cursor: "crosshair",
+		cursor: xcursor.ShapeCrosshair,
 	}
 	strokeGesture = gesture{
 		points: pressPoint,
@@ -132,8 +133,8 @@ var (
 				m.Points = append(m.Points, p)
 			}
 		},
-		cursor: "crosshair",
+		cursor: xcursor.ShapeCrosshair,
 	}
-	textGesture  = gesture{points: pressPoint, pressed: pressedTyping, drag: noDrag, cursor: "text"}
-	stampGesture = gesture{points: pressPoint, pressed: pressedApplied, drag: noDrag, cursor: "crosshair", preview: true}
+	textGesture  = gesture{points: pressPoint, pressed: pressedTyping, drag: noDrag, cursor: xcursor.ShapeText}
+	stampGesture = gesture{points: pressPoint, pressed: pressedApplied, drag: noDrag, cursor: xcursor.ShapeCrosshair, preview: true}
 )

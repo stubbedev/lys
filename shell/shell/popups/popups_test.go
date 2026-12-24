@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/notifications"
@@ -1280,7 +1281,7 @@ func TestCardIsAnItemInACard(t *testing.T) {
 	if len(buttons) != 2 || !widget.HasClass(buttons[0], css.Outline) {
 		t.Errorf("%d action buttons, want the two non-default actions as outline buttons", len(buttons))
 	}
-	if widget.CursorNameOf(c.Root) != "pointer" {
+	if widget.CursorNameOf(c.Root) != xcursor.ShapePointer {
 		t.Error("a card with a default action shows the pointer")
 	}
 	if widget.CursorNameOf(cardOf(t, p, plain).Root) != "" {

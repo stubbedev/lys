@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/style"
 	"github.com/stubbedev/lys/ui/internal/surfx"
@@ -470,7 +471,7 @@ func (t *Toast) ClickAt(p Point) {
 // CursorName is the hand over the action button.
 func (t *Toast) CursorName() string {
 	if t.action != "" && t.actionRect.Contains(t.hoverPt.X, t.hoverPt.Y) {
-		return cursorPointer
+		return xcursor.ShapePointer
 	}
 	return ""
 }

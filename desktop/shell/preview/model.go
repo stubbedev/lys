@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -216,7 +217,7 @@ func (s *modelSlot) SetPressed(on bool) {
 // dragged.
 func (s *modelSlot) CursorName() string {
 	if s.v.rotation.dragging {
-		return "grabbing"
+		return xcursor.ShapeGrabbing
 	}
-	return "grab"
+	return xcursor.ShapeGrab
 }

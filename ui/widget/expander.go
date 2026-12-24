@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
@@ -393,7 +394,7 @@ func (e *Expander) HoverMove(p Point) { e.hoverAt = p }
 // CursorName is the hand over the header, the part a click toggles.
 func (e *Expander) CursorName() string {
 	if e.headerRect().Contains(e.hoverAt.X, e.hoverAt.Y) {
-		return cursorPointer
+		return xcursor.ShapePointer
 	}
 	return ""
 }

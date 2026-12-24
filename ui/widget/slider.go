@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -47,7 +48,7 @@ type Slider struct {
 // the hand over it, the way wayle's slider primitives ask.
 func NewSlider(min, max, step, value float64) *Slider {
 	s := &Slider{min: min, max: max, step: step}
-	s.cursorName = cursorPointer
+	s.cursorName = xcursor.ShapePointer
 	s.value = s.clamp(value)
 	s.AddClass("horizontal")
 	s.trough.SetElement("trough")

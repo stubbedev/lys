@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -95,10 +96,10 @@ func TestSurfaceInputPinCursor(t *testing.T) {
 
 	// The pin survives leave - an active grab must keep its cursor -
 	// and re-applies on re-entry.
-	in.pinCursor("grabbing")
+	in.pinCursor(xcursor.ShapeGrabbing)
 	in.HandlePointerLeave()
 	in.move(10, 10)
-	if in.lastCursor != "grabbing" {
+	if in.lastCursor != xcursor.ShapeGrabbing {
 		t.Errorf("the pinned shape did not re-apply after leave: %q", in.lastCursor)
 	}
 }
@@ -123,8 +124,8 @@ func TestSetCursorName(t *testing.T) {
 	if got := widget.HoverCursor(b); got != "" {
 		t.Errorf("fresh box cursor = %q, want the arrow", got)
 	}
-	b.SetCursorName("pointer")
-	if got := widget.HoverCursor(b); got != "pointer" {
+	b.SetCursorName(xcursor.ShapePointer)
+	if got := widget.HoverCursor(b); got != xcursor.ShapePointer {
 		t.Errorf("SetCursorName cursor = %q, want pointer", got)
 	}
 	if got := widget.CursorNameOf(widget.NewSpacer(4, 4)); got != "" {
@@ -137,7 +138,7 @@ func TestSetCursorName(t *testing.T) {
 func TestCursorForCSS(t *testing.T) {
 	b := widget.NewBox(widget.Row, 0, 0)
 	b.SetInlineStyle("cursor: crosshair")
-	if got := widget.HoverCursor(b); got != "crosshair" {
+	if got := widget.HoverCursor(b); got != xcursor.ShapeCrosshair {
 		t.Errorf("css cursor = %q, want crosshair", got)
 	}
 	face, err := render.NewFixtureTypeface()
@@ -149,7 +150,7 @@ func TestCursorForCSS(t *testing.T) {
 		t.Fatalf("entry cursor = %q, want its own xterm", got)
 	}
 	e.SetInlineStyle("cursor: pointer")
-	if got := widget.HoverCursor(e); got != "pointer" {
+	if got := widget.HoverCursor(e); got != xcursor.ShapePointer {
 		t.Errorf("css cursor over the widget shape = %q, want pointer", got)
 	}
 }

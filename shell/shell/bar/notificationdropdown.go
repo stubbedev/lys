@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
 	"github.com/stubbedev/lys/shell/shell/notifyui"
@@ -611,7 +612,7 @@ func newNotifItem(v *notificationView, n *notifications.Notification) *notifItem
 	// keyboard activation.
 	if _, ok := n.DefaultAction(); ok {
 		it.main.AddClass("notification-dropdown-item-default")
-		it.SetCursorName("pointer")
+		it.SetCursorName(xcursor.ShapePointer)
 		it.main.SetOnActivate(it.invokeDefault)
 		it.SetOnClickWithin(it.invokeDefault)
 	}

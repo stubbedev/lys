@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -66,7 +67,7 @@ type columnGrip struct {
 
 func newColumnGrip() *columnGrip {
 	g := &columnGrip{}
-	g.SetCursorName("col-resize")
+	g.SetCursorName(xcursor.ShapeColResize)
 	return g
 }
 

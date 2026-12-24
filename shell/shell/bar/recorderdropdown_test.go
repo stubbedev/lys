@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/pulse/pulsetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/shell/service/recorder/recordertest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -57,7 +58,7 @@ func TestWebcamPreviewDrag(t *testing.T) {
 	// Grab 5px into the frame, drag right by half the travel.
 	p.HoverMove(widget.Point{X: 100 + int(margin) + 5, Y: 50 + int(margin) + 5})
 	p.SetPressed(true)
-	if p.CursorName() != "grabbing" {
+	if p.CursorName() != xcursor.ShapeGrabbing {
 		t.Error("no grabbing cursor while dragging")
 	}
 	p.DragMove(widget.Point{X: 100 + int(margin) + 5 + int(tw/2), Y: 50 + int(margin) + 5})
@@ -78,7 +79,7 @@ func TestWebcamPreviewDrag(t *testing.T) {
 	if p.camX != margin+tw || len(moved) != 1 {
 		t.Error("an unpressed move dragged the frame")
 	}
-	if p.CursorName() != "grab" {
+	if p.CursorName() != xcursor.ShapeGrab {
 		t.Error("cursor after release")
 	}
 	p.place(50, 0)

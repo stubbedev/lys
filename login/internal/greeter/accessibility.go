@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/login/internal/greeterstate"
 	"github.com/stubbedev/lys/ui/app"
@@ -111,7 +112,7 @@ func (s *screen) a11yButton(font render.Font) *widget.Box {
 	m.button = widget.NewButton(widget.NewThemeIcon(accessibilityIcon, lockview.PowerIconPx), 0, 0)
 	m.button.AddClass("lock-a11y-button", css.Ghost, css.Icon, css.Large)
 	m.button.SetAccessibleName(t("greeter-accessibility"))
-	m.button.SetCursorName("pointer")
+	m.button.SetCursorName(xcursor.ShapePointer)
 	m.button.OnClick = s.toggleA11yMenu
 	px := widgets.TextPx(styling.Body, 1)
 	m.content = widget.NewBox(widget.Column, th.Spacing/2, 0)

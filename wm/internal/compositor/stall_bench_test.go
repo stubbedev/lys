@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/testenv"
@@ -162,7 +163,7 @@ func BenchmarkStallCursorThemeMiss(b *testing.B) {
 							dropPageCache(b, file)
 						}
 						at := time.Now()
-						if _, err := c.cursorTextureAt("default", s.px); err != nil {
+						if _, err := c.cursorTextureAt(xcursor.ShapeDefault, s.px); err != nil {
 							b.Fatal(fmt.Errorf("the %s cursor: %w", s.name, err))
 						}
 						stalls = append(stalls, time.Since(at))
@@ -176,7 +177,7 @@ func BenchmarkStallCursorThemeMiss(b *testing.B) {
 						if err := l.Run(); err != nil {
 							b.Fatal(err)
 						}
-						if _, ok := c.pointers[cursorKey{"default", s.px}]; !ok {
+						if _, ok := c.pointers[cursorKey{xcursor.ShapeDefault, s.px}]; !ok {
 							b.Fatal("the themed cursor never landed")
 						}
 						landings = append(landings, time.Since(at))

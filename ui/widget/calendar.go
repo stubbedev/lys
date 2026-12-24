@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -775,7 +776,7 @@ func (c *Calendar) CursorName() string {
 	if c.hover.IsZero() {
 		return ""
 	}
-	return cursorPointer
+	return xcursor.ShapePointer
 }
 
 func (c *Calendar) elementName() (Widget, string) { return c, "calendar" }

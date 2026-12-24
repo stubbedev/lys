@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/shell/service/sharepreview"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
@@ -326,7 +327,7 @@ func TestSurfaceTree(t *testing.T) {
 	}
 	for _, name := range []string{pageWindows, pageOutputs, pageRegion} {
 		l, ok := nbs[0].TabLabel(name).(*widget.Label)
-		if !ok || l.Text() != name || !widget.HasClass(l, "share-picker-tab-label") || widget.CursorNameOf(l) != "pointer" || l.Color() != 0 {
+		if !ok || l.Text() != name || !widget.HasClass(l, "share-picker-tab-label") || widget.CursorNameOf(l) != xcursor.ShapePointer || l.Color() != 0 {
 			t.Errorf("tab %q label %v, want page_label's pointer .share-picker-tab-label", name, nbs[0].TabLabel(name))
 		}
 	}

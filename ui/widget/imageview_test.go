@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/internal/imgcache"
 )
 
@@ -240,14 +241,14 @@ func TestImageViewWheelKeysAndDrag(t *testing.T) {
 	if gx, gy := v.sourceAt(centre); gx != cx+step || gy != cy+float64(wheelStep(150)) {
 		t.Errorf("the arrows panned to (%v,%v) from (%v,%v)", gx, gy, cx, cy)
 	}
-	if v.CursorName() != "grab" {
+	if v.CursorName() != xcursor.ShapeGrab {
 		t.Errorf("a pannable picture shows cursor %q", v.CursorName())
 	}
 
 	cx, cy = v.sourceAt(centre)
 	r.Press(evdev.BTNLeft, Point{X: 100, Y: 75}, 0, NoInputTime)
 	r.Move(Point{X: 80, Y: 65})
-	if v.CursorName() != "grabbing" {
+	if v.CursorName() != xcursor.ShapeGrabbing {
 		t.Errorf("dragging shows cursor %q", v.CursorName())
 	}
 	r.Release(evdev.BTNLeft, Point{X: 80, Y: 65}, NoInputTime)

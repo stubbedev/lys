@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/layersurface"
 	"github.com/stubbedev/lys/ui/internal/scale"
@@ -339,7 +340,7 @@ func (c *layerCatcher) destroy() {
 
 // HandlePointerEnter implements wlsession.SurfacePointerHandler.
 func (c *layerCatcher) HandlePointerEnter(float64, float64) {
-	if err := c.sess.SetCursor("default"); err != nil {
+	if err := c.sess.SetCursor(xcursor.ShapeDefault); err != nil {
 		debug.Log("input", "click-away catcher cursor: %v", err)
 	}
 }

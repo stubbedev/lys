@@ -4,6 +4,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -25,7 +26,7 @@ func (p *Picker) dynamicPage() widget.Widget {
 	card.Append(body, false)
 	button := widget.NewButton(card, 0, 0)
 	button.AddClass(css.Flat, "share-picker-dynamic-button", choiceClass)
-	button.SetCursorName("pointer")
+	button.SetCursorName(xcursor.ShapePointer)
 	payload := sharepickeripc.Target{Kind: sharepickeripc.TargetDynamic}.Payload()
 	button.OnClick = func() { p.selectPayload(payload) }
 	box := widget.NewBox(widget.Column, 0, 0)

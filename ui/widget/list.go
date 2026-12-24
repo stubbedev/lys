@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
@@ -1331,7 +1332,7 @@ func (r *listRow) CursorName() string {
 		return name
 	}
 	if r.list.mode != SelectionNone || r.list.singleClick {
-		return cursorPointer
+		return xcursor.ShapePointer
 	}
 	return ""
 }

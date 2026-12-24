@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -523,7 +524,7 @@ func TestMediaTransportButtonsAreUnpaddedPointers(t *testing.T) {
 		if got := onLoopOf(ctx, func() widget.Size { return widget.SizeWithin(tc.b, availSize(200, 200)) }); got != want {
 			t.Errorf("%s measures %v, want an unpadded button's %v (programmatic padding)", tc.glyph, got, want)
 		}
-		if got := widget.HoverCursor(tc.b); got != "pointer" {
+		if got := widget.HoverCursor(tc.b); got != xcursor.ShapePointer {
 			t.Errorf("%s cursor = %q, want pointer", tc.glyph, got)
 		}
 	}

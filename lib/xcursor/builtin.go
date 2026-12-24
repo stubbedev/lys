@@ -12,40 +12,60 @@ type Shape struct {
 	Legacy []string
 }
 
+// The CSS cursor names the components ask for.
+const (
+	ShapeDefault    = "default"
+	ShapePointer    = "pointer"
+	ShapeText       = "text"
+	ShapeWait       = "wait"
+	ShapeCrosshair  = "crosshair"
+	ShapeMove       = "move"
+	ShapeNotAllowed = "not-allowed"
+	ShapeGrab       = "grab"
+	ShapeGrabbing   = "grabbing"
+	ShapeSeResize   = "se-resize"
+	ShapeEwResize   = "ew-resize"
+	ShapeNsResize   = "ns-resize"
+	ShapeNeswResize = "nesw-resize"
+	ShapeNwseResize = "nwse-resize"
+	ShapeColResize  = "col-resize"
+	ShapeRowResize  = "row-resize"
+)
+
 // Shapes is cursor-shape-v1's shapes in protocol order, the first being
 // its value 1.
 var Shapes = []Shape{
-	{"default", []string{"left_ptr"}},
+	{ShapeDefault, []string{"left_ptr"}},
 	{"context-menu", []string{"left_ptr"}},
 	{"help", []string{"question_arrow", "left_ptr"}},
-	{"pointer", []string{"hand2", "hand1"}},
+	{ShapePointer, []string{"hand2", "hand1"}},
 	{"progress", []string{"left_ptr_watch", "watch"}},
-	{"wait", []string{"watch"}},
+	{ShapeWait, []string{"watch"}},
 	{"cell", []string{"plus"}},
-	{"crosshair", []string{"cross", "tcross"}},
-	{"text", []string{"xterm"}},
+	{ShapeCrosshair, []string{"cross", "tcross"}},
+	{ShapeText, []string{"xterm"}},
 	{"vertical-text", []string{"xterm"}},
 	{"alias", []string{"dnd-link"}},
 	{"copy", []string{"dnd-copy"}},
-	{"move", []string{"fleur", "dnd-move"}},
+	{ShapeMove, []string{"fleur", "dnd-move"}},
 	{"no-drop", []string{"dnd-none", "crossed_circle"}},
-	{"not-allowed", []string{"crossed_circle"}},
-	{"grab", []string{"openhand", "hand1"}},
-	{"grabbing", []string{"closedhand", "fleur"}},
+	{ShapeNotAllowed, []string{"crossed_circle"}},
+	{ShapeGrab, []string{"openhand", "hand1"}},
+	{ShapeGrabbing, []string{"closedhand", "fleur"}},
 	{"e-resize", []string{"right_side"}},
 	{"n-resize", []string{"top_side"}},
 	{"ne-resize", []string{"top_right_corner"}},
 	{"nw-resize", []string{"top_left_corner"}},
 	{"s-resize", []string{"bottom_side"}},
-	{"se-resize", []string{"bottom_right_corner"}},
+	{ShapeSeResize, []string{"bottom_right_corner"}},
 	{"sw-resize", []string{"bottom_left_corner"}},
 	{"w-resize", []string{"left_side"}},
-	{"ew-resize", []string{"sb_h_double_arrow"}},
-	{"ns-resize", []string{"sb_v_double_arrow"}},
-	{"nesw-resize", []string{"fd_double_arrow"}},
-	{"nwse-resize", []string{"bd_double_arrow"}},
-	{"col-resize", []string{"sb_h_double_arrow"}},
-	{"row-resize", []string{"sb_v_double_arrow"}},
+	{ShapeEwResize, []string{"sb_h_double_arrow"}},
+	{ShapeNsResize, []string{"sb_v_double_arrow"}},
+	{ShapeNeswResize, []string{"fd_double_arrow"}},
+	{ShapeNwseResize, []string{"bd_double_arrow"}},
+	{ShapeColResize, []string{"sb_h_double_arrow"}},
+	{ShapeRowResize, []string{"sb_v_double_arrow"}},
 	{"all-scroll", []string{"fleur"}},
 	{"zoom-in", []string{"left_ptr"}},
 	{"zoom-out", []string{"left_ptr"}},

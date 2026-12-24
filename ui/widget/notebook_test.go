@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -232,7 +233,7 @@ func TestNotebookTabHoverAndCursor(t *testing.T) {
 	n.AppendTab("one", NewSpacer(20, 20))
 	n.AppendTab("two", NewSpacer(20, 20))
 	label := NewLabel(TextFace{Font: face, Px: 12}, "One", 0)
-	label.SetCursorName("pointer")
+	label.SetCursorName(xcursor.ShapePointer)
 	n.SetTabLabel("one", label)
 	frame(t, n, 300, 100)
 	center := func(r render.Rect) Point { return Point{X: r.X + r.W/2, Y: r.Y + r.H/2} }
@@ -242,11 +243,11 @@ func TestNotebookTabHoverAndCursor(t *testing.T) {
 	}
 
 	n.HoverMove(center(n.tabRect(0)))
-	if !hovered(0) || hovered(1) || n.CursorName() != "pointer" {
+	if !hovered(0) || hovered(1) || n.CursorName() != xcursor.ShapePointer {
 		t.Errorf("over the first tab: hover %v/%v, cursor %q", hovered(0), hovered(1), n.CursorName())
 	}
 	n.HoverMove(center(n.tabRect(1)))
-	if hovered(0) || !hovered(1) || n.CursorName() != "pointer" {
+	if hovered(0) || !hovered(1) || n.CursorName() != xcursor.ShapePointer {
 		t.Errorf("over the second tab: hover %v/%v, cursor %q", hovered(0), hovered(1), n.CursorName())
 	}
 	n.SetHovered(false)

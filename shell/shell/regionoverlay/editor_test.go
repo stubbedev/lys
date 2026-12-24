@@ -3,6 +3,8 @@ package regionoverlay
 import (
 	"image"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 func newEditor() *editor { return &editor{bounds: image.Rect(0, 0, 1000, 800)} }
@@ -96,7 +98,7 @@ func TestEditorNudges(t *testing.T) {
 // The cursor says what a press would do there.
 func TestEditorCursor(t *testing.T) {
 	e := newEditor()
-	if got := e.cursor(image.Pt(5, 5)); got != "crosshair" {
+	if got := e.cursor(image.Pt(5, 5)); got != xcursor.ShapeCrosshair {
 		t.Errorf("no selection = %q", got)
 	}
 	e.sel = image.Rect(100, 100, 300, 200)
@@ -114,7 +116,7 @@ func TestEditorCursor(t *testing.T) {
 		}
 	}
 	e.press(image.Pt(500, 500))
-	if got := e.cursor(image.Pt(200, 150)); got != "crosshair" {
+	if got := e.cursor(image.Pt(200, 150)); got != xcursor.ShapeCrosshair {
 		t.Errorf("while drawing = %q", got)
 	}
 }

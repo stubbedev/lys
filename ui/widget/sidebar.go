@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/anim"
 )
 
@@ -375,7 +376,7 @@ func (s *Sidebar) HitTest(p Point) Widget {
 }
 
 // CursorName is the resize cursor over the handle.
-func (s *Sidebar) CursorName() string { return "col-resize" }
+func (s *Sidebar) CursorName() string { return xcursor.ShapeColResize }
 
 // PressAt starts a resize on the handle.
 func (s *Sidebar) PressAt(p Point) {

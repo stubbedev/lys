@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -212,7 +213,7 @@ func TestA3DModelTurnsAsItIsDragged(t *testing.T) {
 	inFlight := h.loads - loads
 	h.hold = nil
 	h.mu.Unlock()
-	if inFlight != 1 || v.shown.picture.img != first || slot.CursorName() != "grabbing" {
+	if inFlight != 1 || v.shown.picture.img != first || slot.CursorName() != xcursor.ShapeGrabbing {
 		t.Errorf("%d drawings asked while one was held, the drawing shown changed %v, cursor %q; want one, the first showing", inFlight, v.shown.picture.img != first, slot.CursorName())
 	}
 	close(hold)

@@ -30,7 +30,7 @@ type cursorTexture struct {
 	pixels  []byte
 }
 
-var commonCursorShapes = []string{"default", "text", "pointer", "grabbing", "grab", "crosshair", "wait", "ew-resize", "ns-resize", "nwse-resize", "nesw-resize", "not-allowed"}
+var commonCursorShapes = []string{xcursor.ShapeDefault, xcursor.ShapeText, xcursor.ShapePointer, xcursor.ShapeGrabbing, xcursor.ShapeGrab, xcursor.ShapeCrosshair, xcursor.ShapeWait, xcursor.ShapeEwResize, xcursor.ShapeNsResize, xcursor.ShapeNwseResize, xcursor.ShapeNeswResize, xcursor.ShapeNotAllowed}
 
 func loadCursorImage(theme *xcursor.Theme, name string, px int) (xcursor.Image, error) {
 	if theme == nil {
@@ -40,7 +40,7 @@ func loadCursorImage(theme *xcursor.Theme, name string, px int) (xcursor.Image, 
 	if err == nil || name == "default" {
 		return img, err
 	}
-	return loadCursorImage(theme, "default", px)
+	return loadCursorImage(theme, xcursor.ShapeDefault, px)
 }
 
 type loadedCursor struct {
@@ -166,7 +166,7 @@ func (c *Compositor) nearestCursor(name string, px int) *cursorTexture {
 		d, b := max(k.px-px, px-k.px), max(bestKey.px-px, px-bestKey.px)
 		return best == nil || d < b || d == b && k.px < bestKey.px
 	}
-	for _, want := range [...]string{name, "default", builtinCursor} {
+	for _, want := range [...]string{name, xcursor.ShapeDefault, builtinCursor} {
 		for k, ct := range c.pointers {
 			if k.name == want && better(k) {
 				best, bestKey = ct, k
@@ -321,15 +321,15 @@ func (c *Compositor) placeCursor(o *output.Output) (bool, error) {
 
 func (c *Compositor) cursorShape() string {
 	if c.picking != nil {
-		return "crosshair"
+		return xcursor.ShapeCrosshair
 	}
 	if c.overviewDragging() {
-		return "grabbing"
+		return xcursor.ShapeGrabbing
 	}
 	if cur, ok := c.seat.Cursor().(seat.ShapeCursor); ok {
 		return cur.Shape
 	}
-	return "default"
+	return xcursor.ShapeDefault
 }
 
 func (c *Compositor) themePixels(o *output.Output) (cursorPixels, bool) {

@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/shell/shell/keys"
@@ -235,9 +236,9 @@ func (a *windowArea) global(p widget.Point) image.Point {
 // click picks.
 func (a *windowArea) CursorName() string {
 	if _, ok := a.o.Hovered(); ok {
-		return "pointer"
+		return xcursor.ShapePointer
 	}
-	return "default"
+	return xcursor.ShapeDefault
 }
 
 // HoverMove implements widget.HoverMover: the window under the pointer

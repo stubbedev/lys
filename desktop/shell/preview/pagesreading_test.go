@@ -31,6 +31,7 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/folio/html/wordtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/xlsbtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/xlstest"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -152,7 +153,7 @@ func TestALinkOnAPageLeadsToItsPageOrOutOfTheDocument(t *testing.T) {
 	default:
 		t.Error("the page reads as the link it leads to and nothing marked it")
 	}
-	if slot.CursorName() != "pointer" || slot.TooltipText() != "https://example.org/" {
+	if slot.CursorName() != xcursor.ShapePointer || slot.TooltipText() != "https://example.org/" {
 		t.Errorf("over the link out the cursor is %q and the tooltip %q", slot.CursorName(), slot.TooltipText())
 	}
 	if a := slot.TooltipAnchor(); a.H > 30 || a.W < 200 {
@@ -188,7 +189,7 @@ func TestLinksOutOfADocumentAreInertWithoutAnOpener(t *testing.T) {
 	r := f.pointer()
 	out := f.at(0, dochelper.Box{X0: 72, Y0: 104, X1: 300, Y1: 126})
 	r.Move(out)
-	if c := f.v.pages.slots[0].CursorName(); c == "pointer" {
+	if c := f.v.pages.slots[0].CursorName(); c == xcursor.ShapePointer {
 		t.Errorf("over the inert link the cursor is %q", c)
 	}
 	click(r, out)

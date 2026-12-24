@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/recorder/webcamframe"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/ui/widget"
@@ -193,9 +194,9 @@ func (p *webcamPreview) DragMove(pt widget.Point) {
 // CursorName is the grab and grabbing cursors.
 func (p *webcamPreview) CursorName() string {
 	if p.dragging {
-		return "grabbing"
+		return xcursor.ShapeGrabbing
 	}
-	return "grab"
+	return xcursor.ShapeGrab
 }
 
 // recorderView is the recorder dropdown: the live status in the

@@ -2458,7 +2458,8 @@
   "desktop/dochelper/pagetext": {
     "imports": [
       "desktop/dochelper",
-      "lib/render"
+      "lib/render",
+      "lib/xcursor"
     ],
     "external": [
       "math",
@@ -2695,6 +2696,7 @@
       "lib/third_party/onehtml",
       "lib/third_party/onerender",
       "lib/third_party/onerender/raster",
+      "lib/xcursor",
       "ui/fontfiles"
     ],
     "external": [
@@ -2752,6 +2754,7 @@
       "desktop/shell/treetest",
       "lib/gputest",
       "lib/logtest",
+      "lib/xcursor",
       "ui/anim",
       "ui/fontfiles"
     ],
@@ -4879,6 +4882,7 @@
       "lib/logind",
       "lib/parallel",
       "lib/render",
+      "lib/xcursor",
       "login/program",
       "ui/app",
       "ui/widget",
@@ -4936,6 +4940,7 @@
       "lib/fileuri",
       "lib/icons/iconname",
       "lib/render",
+      "lib/xcursor",
       "ui/app",
       "ui/widget",
       "ui/widget/css"
@@ -5011,6 +5016,7 @@
       "lib/mediatype",
       "lib/render",
       "lib/urischeme",
+      "lib/xcursor",
       "lib/xkb",
       "mail/bodyview",
       "mail/shelf",
@@ -5199,6 +5205,7 @@
       "lib/portaldialogs",
       "lib/render",
       "lib/urischeme",
+      "lib/xcursor",
       "ui/highlight",
       "ui/widget",
       "ui/widget/css"
@@ -19880,6 +19887,7 @@
       "lib/wlr",
       "lib/wmipc",
       "lib/wmipc/wmclient",
+      "lib/xcursor",
       "lib/xdg",
       "login/program",
       "mail/mailapi",
@@ -20070,7 +20078,6 @@
       "lib/vinput",
       "lib/waittest",
       "lib/wallclock/wallclocktest",
-      "lib/xcursor",
       "secrets/secretstest",
       "shell/internal/apptest",
       "shell/internal/clock/clocktest",
@@ -20107,6 +20114,7 @@
       "desktop/identity",
       "desktop/shell/layers",
       "lib/render",
+      "lib/xcursor",
       "lib/xdg",
       "lib/xkb",
       "shell/shell/keys",
@@ -20248,6 +20256,7 @@
       "lib/render",
       "lib/text",
       "lib/third_party/godbus",
+      "lib/xcursor",
       "lib/xdg",
       "lib/xkb",
       "shell/internal/handoff",
@@ -20544,6 +20553,7 @@
       "desktop/resources/symbolic",
       "lib/intconv",
       "lib/render",
+      "lib/xcursor",
       "lib/xkb",
       "ui/app",
       "ui/widget"
@@ -20720,6 +20730,7 @@
       "lib/third_party/godbus",
       "lib/vinput",
       "lib/waittest",
+      "lib/xcursor",
       "lib/xdg",
       "shell/internal/apptest",
       "shell/internal/notifytest",
@@ -20974,6 +20985,7 @@
       "lib/dbusx",
       "lib/render",
       "lib/third_party/wayland/wl",
+      "lib/xcursor",
       "lib/xkb",
       "shell/service/sharepickeripc",
       "shell/shell/keys",
@@ -21099,6 +21111,7 @@
       "lib/intconv",
       "lib/portaldialogs",
       "lib/render",
+      "lib/xcursor",
       "lib/xkb",
       "shell/service/sharepickeripc",
       "shell/service/sharepreview",
@@ -21659,6 +21672,7 @@
       "lib/threadprio",
       "lib/udmabuf",
       "lib/wlr",
+      "lib/xcursor",
       "lib/xdg",
       "lib/xkb",
       "ui/anim",
@@ -23393,6 +23407,7 @@
       "lib/text",
       "lib/third_party/gomath",
       "lib/urischeme",
+      "lib/xcursor",
       "lib/xdg",
       "lib/xkb",
       "ui/anim",
@@ -23595,6 +23610,7 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
+      "lib/xcursor",
       "ui/menutest"
     ],
     "testExternal": [

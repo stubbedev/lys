@@ -32,6 +32,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/shell/service/sharepreview"
@@ -673,7 +674,7 @@ func (p *Picker) appendPage(nb *widget.Notebook, name, title string, page widget
 	l.AddClass("share-picker-tab-label")
 	l.SetHExpand(true)
 	l.SetAlignment(render.AlignCenter)
-	l.SetCursorName("pointer")
+	l.SetCursorName(xcursor.ShapePointer)
 	nb.AppendTab(name, page)
 	nb.SetTabLabel(name, l)
 }
@@ -758,7 +759,7 @@ func (p *Picker) windowCard(tl sharepreview.Toplevel) widget.Widget {
 	button.AddClass(css.Flat, "share-picker-window-button", choiceClass)
 	button.SetVAlign(widget.AlignStart)
 	button.SetTooltip(tl.Title + "\n" + tl.Class)
-	button.SetCursorName("pointer")
+	button.SetCursorName(xcursor.ShapePointer)
 	payload := windowPayload(tl)
 	button.OnClick = func() { p.selectPayload(payload) }
 	grab := p.windowPreview
@@ -852,7 +853,7 @@ func (p *Picker) outputCard(o outputInfo, thumb <-chan outputThumbResult) widget
 	}
 	button := widget.NewButton(card, 0, 0)
 	button.AddClass(css.Flat, "share-picker-output-button", choiceClass)
-	button.SetCursorName("pointer")
+	button.SetCursorName(xcursor.ShapePointer)
 	payload := sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: o.name}.Payload()
 	button.OnClick = func() { p.selectPayload(payload) }
 	p.loadPreview(previewCard{image: preview, card: card}, func(int) (*image.RGBA, error) {
@@ -871,7 +872,7 @@ func (p *Picker) regionPage() widget.Widget {
 	lbl.SetAlignment(render.AlignCenter)
 	btn := widget.NewButton(lbl, 0, 0)
 	btn.AddClass(css.SuggestedAction, "share-picker-region-button", choiceClass)
-	btn.SetCursorName("pointer")
+	btn.SetCursorName(xcursor.ShapePointer)
 	btn.OnClick = func() {
 		p.hide()
 		reply := p.reply

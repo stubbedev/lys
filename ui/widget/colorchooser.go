@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // colorStep is the keyboard step for saturation, value, and hue: one
@@ -100,7 +101,7 @@ func (c *ColorChooser) SetEyedropper(start func()) {
 	c.eyedrop = start
 	if start != nil && c.pickFrom == nil {
 		c.pickFrom = NewButton(NewSymbol(SymbolCrosshair, int(c.sizePx)), atScale(6), atScale(4))
-		c.pickFrom.SetCursorName("crosshair")
+		c.pickFrom.SetCursorName(xcursor.ShapeCrosshair)
 	}
 	c.InvalidateLayout()
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // Page is a page's text in reading order: its characters, the line
@@ -146,22 +147,15 @@ func LinkAt(links []dochelper.Link, x, y float64) (dochelper.Link, bool) {
 	return dochelper.Link{}, false
 }
 
-// The pointer shapes over a page: a hand over a link, the text beam
-// over a character.
-const (
-	CursorLink = "pointer"
-	CursorText = "text"
-)
-
 // Cursor is the pointer's shape over the page point x, y of p, whose
-// links are links: CursorLink over a link, CursorText over a
+// links are links: xcursor.ShapePointer over a link, xcursor.ShapeText over a
 // character, "" elsewhere.
 func Cursor(p Page, links []dochelper.Link, x, y float64) string {
 	if _, ok := LinkAt(links, x, y); ok {
-		return CursorLink
+		return xcursor.ShapePointer
 	}
 	if i := p.CharAt(x, y); i >= 0 && p.chars[i].Box.Contains(x, y) {
-		return CursorText
+		return xcursor.ShapeText
 	}
 	return ""
 }

@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
@@ -369,7 +370,7 @@ func TestNotificationItemCursor(t *testing.T) {
 			plain = g.items[0]
 		}
 	}
-	if widget.CursorNameOf(chat.main) != "pointer" {
+	if widget.CursorNameOf(chat.main) != xcursor.ShapePointer {
 		t.Error("the default-action item does not ask for the pointer")
 	}
 	if widget.CursorNameOf(plain.main) != "" {

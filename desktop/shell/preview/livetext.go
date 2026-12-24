@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -179,7 +180,7 @@ func (l *liveText) pageAt(at widget.Point) (float64, float64) {
 // overText reports the point x, y of the picture read lying on a
 // character read off it.
 func (l *liveText) overText(x, y float64) bool {
-	return pagetext.Cursor(l.read[0].text, nil, x, y) == pagetext.CursorText
+	return pagetext.Cursor(l.read[0].text, nil, x, y) == xcursor.ShapeText
 }
 
 // pictureText shows the picture with its text's selection and search

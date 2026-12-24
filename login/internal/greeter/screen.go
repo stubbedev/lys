@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/login/internal/accounts"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/fprint"
@@ -188,7 +189,7 @@ func newScreen(init Init, font render.Font, sheet *widget.Stylesheet, d deps) *s
 	}
 	s.drop = widget.NewDropdown(widget.TextFace{Font: font, Px: textPx}, names, s.selected)
 	s.drop.AddClass("lock-session")
-	s.drop.SetCursorName("pointer")
+	s.drop.SetCursorName(xcursor.ShapePointer)
 	s.drop.SetHAlign(widget.AlignCenter)
 	s.drop.OnSelect = func(i int) {
 		s.mu.Lock()

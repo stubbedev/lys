@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -101,7 +102,7 @@ func (s *pressSlider) HitTest(p widget.Point) widget.Widget { return s.HitLeaf(s
 
 // CursorName is the hover pointer: the hand, like the wrapped slider
 // asks (the wrapper is the input leaf, so its own answer wins).
-func (s *pressSlider) CursorName() string { return "pointer" }
+func (s *pressSlider) CursorName() string { return xcursor.ShapePointer }
 
 // SetPressed tracks the drag; the release commits the final value.
 func (s *pressSlider) SetPressed(on bool) {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/text"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -536,7 +537,7 @@ func (e *Entry) rejectEdit() {
 // instead of placing it: a clickable icon or the completion list.
 func (e *Entry) CursorName() string {
 	if e.iconClickAt(e.hoverAt) != nil || (e.completionOpen() && e.completionListRect().Contains(e.hoverAt.X, e.hoverAt.Y)) {
-		return cursorPointer
+		return xcursor.ShapePointer
 	}
 	return cursorText
 }

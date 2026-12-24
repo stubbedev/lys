@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/internal/imgcache"
 )
 
@@ -587,9 +588,9 @@ func (v *ImageView) CursorName() string {
 	case !v.pannable():
 		return ""
 	case v.grab.on:
-		return "grabbing"
+		return xcursor.ShapeGrabbing
 	}
-	return "grab"
+	return xcursor.ShapeGrab
 }
 
 func (v *ImageView) detach() {

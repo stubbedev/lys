@@ -1,6 +1,10 @@
 package regionoverlay
 
-import "image"
+import (
+	"image"
+
+	"github.com/stubbedev/lys/lib/xcursor"
+)
 
 // gesture is what the press under way does to the selection.
 type gesture uint8
@@ -169,19 +173,19 @@ func (e *editor) cursor(p image.Point) string {
 	}
 	switch {
 	case e.gesture == gestureCreate:
-		return "crosshair"
+		return xcursor.ShapeCrosshair
 	case g == edgeLeft|edgeTop, g == edgeRight|edgeBottom:
-		return "nwse-resize"
+		return xcursor.ShapeNwseResize
 	case g == edgeRight|edgeTop, g == edgeLeft|edgeBottom:
-		return "nesw-resize"
+		return xcursor.ShapeNeswResize
 	case g&(edgeLeft|edgeRight) != 0:
-		return "ew-resize"
+		return xcursor.ShapeEwResize
 	case g != 0:
-		return "ns-resize"
+		return xcursor.ShapeNsResize
 	case e.gesture == gestureMove || p.In(e.sel):
-		return "move"
+		return xcursor.ShapeMove
 	}
-	return "crosshair"
+	return xcursor.ShapeCrosshair
 }
 
 func abs(v int) int {

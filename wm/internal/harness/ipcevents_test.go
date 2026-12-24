@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -287,7 +288,9 @@ func TestPickWindowAnswersTheClickedWindowAndEscapeCancels(t *testing.T) {
 			}
 			answer <- fmt.Sprint(got)
 		}()
-		h.Eventually("the crosshair", func(_ *headless.Backend, comp *compositor.Compositor) bool { return comp.CursorShape() == "crosshair" })
+		h.Eventually("the crosshair", func(_ *headless.Backend, comp *compositor.Compositor) bool {
+			return comp.CursorShape() == xcursor.ShapeCrosshair
+		})
 		return answer
 	}
 	answer := pick()
@@ -295,14 +298,18 @@ func TestPickWindowAnswersTheClickedWindowAndEscapeCancels(t *testing.T) {
 	if got := <-answer; got != fmt.Sprint(idLeft) {
 		t.Fatalf("picking the left window answered %s, want %d", got, idLeft)
 	}
-	h.Eventually("the default cursor back", func(_ *headless.Backend, comp *compositor.Compositor) bool { return comp.CursorShape() != "crosshair" })
+	h.Eventually("the default cursor back", func(_ *headless.Backend, comp *compositor.Compositor) bool {
+		return comp.CursorShape() != xcursor.ShapeCrosshair
+	})
 
 	answer = pick()
 	h.tap(evdev.KeyEsc)
 	if got := <-answer; !strings.Contains(got, compositor.ErrPickCancelled.Error()) {
 		t.Fatalf("escape answered %s", got)
 	}
-	h.Eventually("the default cursor back", func(_ *headless.Backend, comp *compositor.Compositor) bool { return comp.CursorShape() != "crosshair" })
+	h.Eventually("the default cursor back", func(_ *headless.Backend, comp *compositor.Compositor) bool {
+		return comp.CursorShape() != xcursor.ShapeCrosshair
+	})
 }
 
 func (h *Harness) stateChanges() int {

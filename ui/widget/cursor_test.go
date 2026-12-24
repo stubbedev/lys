@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // Regression: the client never told the compositor which cursor to
@@ -38,7 +39,7 @@ func TestCursorNames(t *testing.T) {
 			NewCheckButton(false),
 			NewSlider(0, 1, 0, 0.5),
 		} {
-			if got := HoverCursor(w); got != "pointer" {
+			if got := HoverCursor(w); got != xcursor.ShapePointer {
 				t.Errorf("%T cursor = %q, want pointer", w, got)
 			}
 		}
@@ -54,7 +55,7 @@ func TestHoverCursorFollowsWhereAClickLands(t *testing.T) {
 		box.Append(leaf, false)
 		box.SetOnClickWithin(func() {})
 		arrangeTree(t, box, 100, 40)
-		if got := HoverCursor(leaf); got != "pointer" {
+		if got := HoverCursor(leaf); got != xcursor.ShapePointer {
 			t.Errorf("leaf cursor = %q, want pointer", got)
 		}
 	})
@@ -76,7 +77,7 @@ func TestHoverCursorFollowsWhereAClickLands(t *testing.T) {
 	})
 
 	t.Run("a clicker that names nothing asks for the hand", func(t *testing.T) {
-		if got := HoverCursor(NewDropdown(TextFace{Font: entryFace(t), Px: 12}, []string{"a"}, 0)); got != "pointer" {
+		if got := HoverCursor(NewDropdown(TextFace{Font: entryFace(t), Px: 12}, []string{"a"}, 0)); got != xcursor.ShapePointer {
 			t.Errorf("dropdown cursor = %q, want pointer", got)
 		}
 	})
@@ -113,7 +114,7 @@ func TestEntryIconAsksForTheHand(t *testing.T) {
 		t.Fatal("no trailing icon rect")
 	}
 	e.HoverMove(Point{X: r.X + 1, Y: r.Y + 1})
-	if got := HoverCursor(e); got != "pointer" {
+	if got := HoverCursor(e); got != xcursor.ShapePointer {
 		t.Errorf("icon cursor = %q, want pointer", got)
 	}
 }

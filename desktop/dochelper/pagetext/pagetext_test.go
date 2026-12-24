@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 func line(text string, y float64) dochelper.Line {
@@ -66,7 +67,7 @@ func TestTheCursorIsAHandOverALinkAndABeamOverText(t *testing.T) {
 	for _, c := range []struct {
 		x, y float64
 		want string
-	}{{5, 5, CursorLink}, {15, 5, CursorText}, {50, 5, ""}, {15, 50, ""}} {
+	}{{5, 5, xcursor.ShapePointer}, {15, 5, xcursor.ShapeText}, {50, 5, ""}, {15, 50, ""}} {
 		if got := Cursor(p, links, c.x, c.y); got != c.want {
 			t.Errorf("at %g, %g the cursor is %q, want %q", c.x, c.y, got, c.want)
 		}

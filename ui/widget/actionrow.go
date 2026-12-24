@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // ActionRow is the preferences vocabulary's row (#93): a title with
@@ -106,7 +107,7 @@ func (r *ActionRow) SetActivatable(on bool) {
 	r.activatable = on
 	r.cursorName = ""
 	if on {
-		r.cursorName = cursorPointer
+		r.cursorName = xcursor.ShapePointer
 	}
 	r.Invalidate()
 }

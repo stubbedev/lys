@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -74,7 +75,7 @@ func TestAClickOnALinkOpensItAndADragOrAClickBesideItDoesNot(t *testing.T) {
 	if len(h.links) != 1 || h.links[0] != "https://example.com/x" {
 		t.Fatalf("a click on the link opened %q", h.links)
 	}
-	if got := v.CursorName(); got != "pointer" {
+	if got := v.CursorName(); got != xcursor.ShapePointer {
 		t.Errorf("over the link the cursor is %q, want pointer", got)
 	}
 	click(widget.Point{X: 20, Y: 50}, widget.Point{X: 20, Y: 50})

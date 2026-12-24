@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -166,7 +167,7 @@ func TestAPicturesTextIsReadOnAPressThenSelectsCopiesAndFinds(t *testing.T) {
 	if n := tr.reads.Load(); n != 0 || f.v.Renderer() != Image {
 		t.Fatalf("opening the picture read its text %d times, shows %v", n, f.v.Renderer())
 	}
-	if c := hovered(r, q); c == pagetext.CursorText {
+	if c := hovered(r, q); c == xcursor.ShapeText {
 		t.Error("the beam shows over text not read")
 	}
 	click(r, q)
@@ -177,7 +178,7 @@ func TestAPicturesTextIsReadOnAPressThenSelectsCopiesAndFinds(t *testing.T) {
 	if got := f.v.live.read[0].text; got.Text(pagetext.Span{From: 0, To: got.Len()}) != textLine {
 		t.Fatalf("the picture reads %q", got.Text(pagetext.Span{From: 0, To: got.Len()}))
 	}
-	if c := hovered(r, q); c != pagetext.CursorText {
+	if c := hovered(r, q); c != xcursor.ShapeText {
 		t.Errorf("the pointer over the text read is %q, want the beam", c)
 	}
 	drag(r, q, f.charAt(t, len("Disk quota")-1))
@@ -262,7 +263,7 @@ func TestAPictureWithoutTextOrWhoseReadingFailsSelectsNothing(t *testing.T) {
 			if n := tr.reads.Load(); n != 1 || f.v.live.state != textRead {
 				t.Fatalf("a press read the text %d times, leaving it %v", n, f.v.live.state)
 			}
-			if cur := hovered(r, from); cur == pagetext.CursorText {
+			if cur := hovered(r, from); cur == xcursor.ShapeText {
 				t.Error("the beam shows over a picture with no text read")
 			}
 			drag(r, from, to)

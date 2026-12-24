@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // panedFrame measures and arranges a paned into w x h and returns it.
@@ -232,10 +233,10 @@ func TestPanedChildrenKeepTheirInput(t *testing.T) {
 	if got := len(p.Children()); got != 2 {
 		t.Errorf("Children = %d entries, want both panes", got)
 	}
-	if p.CursorName() != "col-resize" {
+	if p.CursorName() != xcursor.ShapeColResize {
 		t.Errorf("row cursor = %q, want col-resize", p.CursorName())
 	}
-	if v := NewPaned(Column, nil, nil).CursorName(); v != "row-resize" {
+	if v := NewPaned(Column, nil, nil).CursorName(); v != xcursor.ShapeRowResize {
 		t.Errorf("column cursor = %q, want row-resize", v)
 	}
 }

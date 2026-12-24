@@ -2,6 +2,7 @@ package widget
 
 import (
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -456,9 +457,9 @@ func (p *Paned) KeyAction(a KeyAction, mods Mods) {
 // handle's hit zone, so being hovered is being on the handle).
 func (p *Paned) CursorName() string {
 	if p.axis == Column {
-		return "row-resize"
+		return xcursor.ShapeRowResize
 	}
-	return "col-resize"
+	return xcursor.ShapeColResize
 }
 
 func (p *Paned) hoverState() style.State {

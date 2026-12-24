@@ -4,6 +4,7 @@ import (
 	"image"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // ScreenPick displays one captured screen and reports the pixel color
@@ -36,7 +37,7 @@ type screenPlacement struct {
 // NewScreenPick returns a pick view over img, handed over read-only.
 func NewScreenPick(img image.Image) *ScreenPick {
 	s := &ScreenPick{img: heldImage(img)}
-	s.cursorName = "crosshair"
+	s.cursorName = xcursor.ShapeCrosshair
 	return s
 }
 

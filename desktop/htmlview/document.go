@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/onehtml"
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 	"github.com/stubbedev/lys/lib/third_party/onerender/raster"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // tileRows is how many device pixel rows one cached tile holds. The
@@ -471,16 +472,8 @@ func (d *Document) viewAt(x, y float64) (float64, float64) {
 	return x, y - at
 }
 
-// The cursors a document shows: the arrow, the beam over text, and the
-// hand over a link.
-const (
-	arrowCursor = "default"
-	textCursor  = "text"
-	linkCursor  = "pointer"
-)
-
-// Cursor is the pointer shape at the document point (x, y): linkCursor
-// over a link, textCursor over text that asks for no shape of its own,
+// Cursor is the pointer shape at the document point (x, y): xcursor.ShapePointer
+// over a link, xcursor.ShapeText over text that asks for no shape of its own,
 // empty for the arrow.
 func (d *Document) Cursor(x, y float64) string {
 	vx, vy := d.atPoint(x, y)
@@ -488,11 +481,11 @@ func (d *Document) Cursor(x, y float64) string {
 	switch {
 	case !ok:
 		return ""
-	case c.Kind == linkCursor:
-		return linkCursor
-	case c.Kind == arrowCursor:
+	case c.Kind == xcursor.ShapePointer:
+		return xcursor.ShapePointer
+	case c.Kind == xcursor.ShapeDefault:
 		if hit, ok := d.page.HitTest(vx, vy); ok && hit.IsText {
-			return textCursor
+			return xcursor.ShapeText
 		}
 	}
 	return ""

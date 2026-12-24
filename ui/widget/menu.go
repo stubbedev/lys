@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/text"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
@@ -1030,7 +1031,7 @@ func (m *Menu) appendStyleKids(buf []Widget) []Widget {
 // CursorName is the hand over an activatable row.
 func (m *Menu) CursorName() string {
 	if m.hovered >= 0 {
-		return cursorPointer
+		return xcursor.ShapePointer
 	}
 	return ""
 }

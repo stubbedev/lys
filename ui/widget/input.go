@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/doubleclick"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/internal/style"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -123,10 +124,7 @@ type PixelClaimer interface {
 	ClaimPixels(dx, dy float64) bool
 }
 
-const (
-	cursorPointer = "pointer"
-	cursorText    = "xterm"
-)
+const cursorText = "xterm"
 
 // CursorNamer lets a widget request a pointer shape while hovered,
 // using xcursor names. An empty name asks for none, which is how a
@@ -153,10 +151,10 @@ func HoverCursor(hover Widget) string {
 		return name
 	}
 	if _, clicks := hover.(Clicker); clicks && !shaped {
-		return cursorPointer
+		return xcursor.ShapePointer
 	}
 	if clickWithinOf(hover) != nil {
-		return cursorPointer
+		return xcursor.ShapePointer
 	}
 	return ""
 }

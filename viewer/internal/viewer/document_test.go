@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/viewer/internal/locale"
 )
@@ -314,7 +315,7 @@ func TestALinkLeadsToItsPageOrOutOfTheDocument(t *testing.T) {
 	}
 	_, out := h.pointerAt(v, d.links[1].Box)
 	r.Move(out)
-	if d.area.CursorName() != "pointer" {
+	if d.area.CursorName() != xcursor.ShapePointer {
 		t.Errorf("over a link the cursor is %q", d.area.CursorName())
 	}
 	r.Press(evdev.BTNLeft, out, 0, widget.NoInputTime)

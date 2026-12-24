@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/keytest"
 	"github.com/stubbedev/lys/ui/app"
@@ -264,9 +265,9 @@ func TestPointerShapeAndMarkerPreviewFollowTheTool(t *testing.T) {
 		return apptest.On(a, func() string { h.e.SetTool(tool); return h.e.view.CursorName() })
 	}
 	for _, tool := range Tools {
-		want := "crosshair"
+		want := xcursor.ShapeCrosshair
 		if tool == ToolText {
-			want = "text"
+			want = xcursor.ShapeText
 		}
 		if got := cursor(tool); got != want {
 			t.Fatalf("tool %d shows cursor %q, want %q", tool, got, want)

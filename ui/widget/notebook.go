@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -788,7 +789,7 @@ func (n *Notebook) CursorName() string {
 				return name
 			}
 		}
-		return cursorPointer
+		return xcursor.ShapePointer
 	}
 	return CursorNameOf(n)
 }

@@ -339,7 +339,7 @@ func (r *cursorRig) readsOnLoop(t *testing.T) {
 
 func TestCursorShapeReadsStayOffTheLoop(t *testing.T) {
 	r := newCursorRig(t)
-	if err := r.s.SetCursor("text"); err != nil {
+	if err := r.s.SetCursor(xcursor.ShapeText); err != nil {
 		t.Fatal(err)
 	}
 	if len(r.pushed) != 0 {
@@ -360,7 +360,7 @@ func TestCursorShapeReadsStayOffTheLoop(t *testing.T) {
 		t.Errorf("shown %q, want the arrow", r.s.crs.shown)
 	}
 	r.readsOnLoop(t)
-	if err := r.s.SetCursor("text"); err != nil {
+	if err := r.s.SetCursor(xcursor.ShapeText); err != nil {
 		t.Fatal(err)
 	}
 	if len(r.reads) != 0 {
@@ -377,10 +377,10 @@ func TestCursorReadForAnOldShapeShowsTheNewOne(t *testing.T) {
 		<-r.release
 		return []xcursor.Image{{Size: image.Pt(8, 8), Pixels: make([]byte, 8*8*4)}}, nil
 	}
-	if err := r.s.SetCursor("text"); err != nil {
+	if err := r.s.SetCursor(xcursor.ShapeText); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.s.SetCursor("pointer"); err != nil {
+	if err := r.s.SetCursor(xcursor.ShapePointer); err != nil {
 		t.Fatal(err)
 	}
 	close(r.release)
@@ -431,7 +431,7 @@ func TestCursorPreloadFillsThePool(t *testing.T) {
 	if reads == 0 {
 		t.Error("the preload read nothing")
 	}
-	if err := r.s.SetCursor("text"); err != nil {
+	if err := r.s.SetCursor(xcursor.ShapeText); err != nil {
 		t.Fatal(err)
 	}
 	if r.s.crs.shown != "xterm" {

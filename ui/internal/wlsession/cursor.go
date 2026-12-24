@@ -348,7 +348,7 @@ func (s *Session) readCursorFrames(name string) ([]xcursor.Image, error) {
 	return s.crs.reader.frames(name)
 }
 
-var preloadedCursors = []string{"", "pointer", "text", "resize_n", "resize_s", "resize_e", "resize_w", "resize_nw", "resize_ne", "resize_sw", "resize_se"}
+var preloadedCursors = []string{"", xcursor.ShapePointer, xcursor.ShapeText, "resize_n", "resize_s", "resize_e", "resize_w", "resize_nw", "resize_ne", "resize_sw", "resize_se"}
 
 func (s *Session) preloadCursors() {
 	if s.shapeDevice != nil || s.shm == nil {

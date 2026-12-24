@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
@@ -859,7 +860,7 @@ func (it *Item) SetOnActivate(fn func()) {
 		return
 	}
 	it.AddClass(css.Activatable)
-	it.SetCursorName(cursorPointer)
+	it.SetCursorName(xcursor.ShapePointer)
 }
 
 // focusable implements focusOptOut: only an activatable item takes the

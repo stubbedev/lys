@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -79,7 +80,7 @@ func NewMediaRow(font render.Font, onPlayPause, onNext func()) *MediaRow {
 func mediaControl(icon *widget.Icon, onClick func()) *widget.Button {
 	b := widget.NewButton(icon, 0, 0)
 	b.AddClass("lock-media-control", css.Ghost, css.Icon)
-	b.SetCursorName("pointer")
+	b.SetCursorName(xcursor.ShapePointer)
 	b.OnClick = onClick
 	return b
 }
@@ -161,7 +162,7 @@ func SwitchUserButton(font render.Font, onClick func()) *widget.Button {
 	label := widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Body, 1)}, i18n.T("lock-switch-user"), 0)
 	b := widget.NewButton(label, 0, 0)
 	b.AddClass("lock-switch-user", css.Pill, css.Ghost)
-	b.SetCursorName("pointer")
+	b.SetCursorName(xcursor.ShapePointer)
 	b.OnClick = onClick
 	return b
 }

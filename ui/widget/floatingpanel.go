@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // InputRegioner is a window's content that takes input only inside its
@@ -90,7 +91,7 @@ func NewFloatingPanel(header, body Widget) *FloatingPanel {
 	}
 	f.panel.Append(body, true)
 	f.grip = &panelGrip{f: f}
-	f.grip.SetCursorName("se-resize")
+	f.grip.SetCursorName(xcursor.ShapeSeResize)
 	return f
 }
 
@@ -357,7 +358,7 @@ func (h *panelHandle) DragMove(p Point) {
 func (h *panelHandle) PressEnd() { h.f.settled() }
 
 // CursorName is the move cursor.
-func (h *panelHandle) CursorName() string { return "grab" }
+func (h *panelHandle) CursorName() string { return xcursor.ShapeGrab }
 
 // panelGrip is a panel's corner resize grip: it takes presses from the
 // panel's outer corner to its mark, which it paints inside the panel's
