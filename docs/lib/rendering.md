@@ -218,6 +218,13 @@ Drawing:
 
 - `Render` draws a recorded `List`. `RenderExplicit` does the same and returns a
   `sync_file` instead of waiting.
+- A large border or shadow is drawn as bands around the middle it leaves
+  untouched, all in one draw call; a small one is one quad.
+- `LastFrameStats` counts what the last `Render` did: primitives, draw calls,
+  render passes, uploads, allocations. `ShadedPixels` is the pixels it handed
+  to the fragment shader, a pixel under several primitives counted once for
+  each; divided by the target's area it is how many times over the frame
+  painted itself.
 - `Begin` opens a `Pass` clipped to damage: `Clear`, `FillRect`,
   `FillGradient`, `DrawTexture`, `DrawFrame` (a [decoded video
   frame](/lib/media#video-decoding)), `DrawGlass`, `DrawFragmentShader`, `FillGoo`,

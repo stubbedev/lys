@@ -41,7 +41,10 @@ type step struct {
 	first, count uint32
 	offset       int
 	region       image.Rectangle
-	covers       bool
+	// pixels is how many the draw's prims cover of dst, overlaps counted
+	// each time.
+	pixels int
+	covers bool
 	// reads is the part of tex and tex2 the draws sample, when
 	// readsKnown; otherwise they may sample anywhere.
 	reads      image.Rectangle
@@ -205,7 +208,7 @@ func (d *Device) render(l *render.List, t *Target, fence fencing, carry []Carry)
 	}
 	f.stats.memoryAllocations = int(d.memoryAllocations.Load() - allocated)
 	if debug.Enabled {
-		debug.Log("gpu", "frame %dx%d: %d prims, %d drawn, %d segments, %d readbacks, %d texture uploads, sprite pixels %v, %d bytes of device memory held", t.s.w, t.s.h, f.stats.prims, f.stats.drawn, f.stats.segments, f.stats.readbacks, f.stats.textureUploads, f.stats.sprites, d.MemoryBytes())
+		debug.Log("gpu", "frame %dx%d: %d prims, %d drawn over %d pixels, %d segments, %d readbacks, %d texture uploads, sprite pixels %v, %d bytes of device memory held", t.s.w, t.s.h, f.stats.prims, f.stats.drawn, f.stats.shadedPixels, f.stats.segments, f.stats.readbacks, f.stats.textureUploads, f.stats.sprites, d.MemoryBytes())
 	}
 	return err
 }
@@ -216,6 +219,9 @@ func (d *Device) render(l *render.List, t *Target, fence fencing, carry []Carry)
 // pixels of CPU sprites, in all and, debugging, per call.
 type frameStats struct {
 	prims, drawn, segments, readbacks, textureUploads, imageBytes, maskBytes, carryBarriers, spritePixels int
+	// shadedPixels is the pixels of the surfaces drawn into that the drawn
+	// primitives cover.
+	shadedPixels int
 	// draws, passes, pipelineBinds and textureBinds are the commands
 	// its draws recorded; memoryAllocations the device memory it
 	// allocated.
@@ -230,11 +236,19 @@ type frameStats struct {
 // readbacks, the image textures and atlas masks uploaded and their
 // bytes, the device memory allocations, and the pixels the CPU
 // rasterized into sprites. A gate counts it.
+//
+// ShadedPixels is the pixels handed to the fragment shader: for each
+// primitive drawn, the area of its quad within its clip and the surface it
+// draws into, the target or a layer. A pixel under several primitives
+// counts once for each, one the shader then leaves untouched counts too,
+// and copies count none, so it over the target's area is how many times
+// over the frame painted itself. It is computed from the quads as they are
+// recorded, not measured on the GPU, and is the same on every device.
 type FrameStats struct {
 	Prims, Drawn, Draws, Passes, PipelineBinds, TextureBinds int
 	Segments, Readbacks                                      int
 	TextureUploads, ImageBytes, MaskBytes, MemoryAllocations int
-	SpritePixels                                             int
+	SpritePixels, ShadedPixels                               int
 }
 
 // LastFrameStats is what the last Render did.
@@ -244,7 +258,7 @@ func (d *Device) LastFrameStats() FrameStats {
 		Prims: s.prims, Drawn: s.drawn, Draws: s.draws, Passes: s.passes, PipelineBinds: s.pipelineBinds, TextureBinds: s.textureBinds,
 		Segments: s.segments, Readbacks: s.readbacks,
 		TextureUploads: s.textureUploads, ImageBytes: s.imageBytes, MaskBytes: s.maskBytes, MemoryAllocations: s.memoryAllocations,
-		SpritePixels: s.spritePixels,
+		SpritePixels: s.spritePixels, ShadedPixels: s.shadedPixels,
 	}
 }
 
@@ -390,9 +404,11 @@ func (f *frame) drawRounded(dst *surface, round render.RoundedClip, tex, tex2 *s
 		}
 	}
 	area := image.Rect(int(p.quad[0]), int(p.quad[1]), int(p.quad[2]), int(p.quad[3]))
-	if area.Intersect(dst.extent()).Empty() {
+	on := area.Intersect(dst.extent())
+	if on.Empty() {
 		return
 	}
+	pixels := on.Dx() * on.Dy()
 	if !f.roomFor(1, 0) {
 		return
 	}
@@ -406,13 +422,14 @@ func (f *frame) drawRounded(dst *surface, round render.RoundedClip, tex, tex2 *s
 			last.region = last.region.Union(area)
 			last.reads, last.readsKnown = last.reads.Union(reads), last.readsKnown && known
 			last.count++
+			last.pixels += pixels
 			if last.only != p.info[0] {
 				last.only = kindAny
 			}
 			return
 		}
 	}
-	f.steps = append(f.steps, step{kind: stepDraw, dst: dst, round: round, tex: tex, tex2: tex2, pipe: pp, only: p.info[0], first: count(f.prims) - 1, count: 1, region: area, covers: covers, reads: reads, readsKnown: known, at: dst.origin, texAt: originOr(nil, image.Point{}, tex), tex2At: originOr(nil, image.Point{}, tex2)})
+	f.steps = append(f.steps, step{kind: stepDraw, dst: dst, round: round, tex: tex, tex2: tex2, pipe: pp, only: p.info[0], first: count(f.prims) - 1, count: 1, region: area, pixels: pixels, covers: covers, reads: reads, readsKnown: known, at: dst.origin, texAt: originOr(nil, image.Point{}, tex), tex2At: originOr(nil, image.Point{}, tex2)})
 }
 
 // kindsJoin reports whether a prim of kind joins a draw of only (kindAny
@@ -839,6 +856,7 @@ func (f *frame) record(cb vk.CommandBuffer) {
 			d.cmds.CmdDraw(cb, 4, st.count, 0, st.first)
 			f.stats.draws++
 			f.stats.drawn += int(st.count)
+			f.stats.shadedPixels += st.pixels
 		}
 	}
 	end()
@@ -1084,28 +1102,40 @@ func (f *frame) Shadow(s render.State, r render.Rect, cornerRadius, blur int, co
 	if f.err != nil || col.A() == 0 {
 		return
 	}
+	area, n := around(s.Bounds, render.RectShadowHollow(r, cornerRadius, f.scale))
+	if n == 0 {
+		return
+	}
 	m, box, kw, kh, ok := render.RectShadow(r, cornerRadius, blur, f.scale)
 	if !ok {
 		return
 	}
-	if !f.stretched(s, m, box, kw, kh, col) {
+	if !f.stretched(s, area[:n], m, box, kw, kh, col) {
 		f.sprite(s, "Shadow", func(cv *render.Canvas) { cv.Shadow(r, cornerRadius, blur, col) })
 	}
 }
 
 // stretched draws col through m, the mask of a kw x kh core box, over
-// the device box; false when no atlas page holds m.
-func (f *frame) stretched(s render.State, m *render.ShadowMask, box render.Rect, kw, kh int, col render.Color) bool {
+// the device box, within area; false when no atlas page holds m.
+func (f *frame) stretched(s render.State, area []render.Rect, m *render.ShadowMask, box render.Rect, kw, kh int, col render.Color) bool {
 	pos, ok := f.maskSlot(m)
 	if !ok {
 		return false
 	}
 	x0, y0 := m.Origin()
 	p := shaded(kindStretch, s, 0)
-	p.quad, p.box, p.cols[0] = quadOf(s.Bounds), [4]float32{float32(box.X), float32(box.Y), float32(box.W), float32(box.H)}, uint32(col)
+	p.box, p.cols[0] = [4]float32{float32(box.X), float32(box.Y), float32(box.W), float32(box.H)}, uint32(col)
 	p.radii, p.inner = [4]float32{float32(kw), float32(kh)}, [4]float32{float32(pos.X - x0), float32(pos.Y - y0)}
-	f.drawOn(s, f.d.masks.page, pipeOver, p)
+	f.drawWithin(s, area, f.d.masks.page, p)
 	return true
+}
+
+// drawWithin draws p, sampling tex, over each rect of area.
+func (f *frame) drawWithin(s render.State, area []render.Rect, tex *surface, p prim) {
+	for _, r := range area {
+		p.quad = quadOf(r)
+		f.drawOn(s, tex, pipeOver, p)
+	}
 }
 
 func (f *frame) DrawImage(s render.State, img image.Image, x, y int) {
@@ -1267,8 +1297,12 @@ func (f *frame) BoxShadow(s render.State, r render.Rect, radii render.Corners, s
 	if f.err != nil || sh.Color.A() == 0 {
 		return
 	}
+	area, n := around(s.Bounds, render.BoxShadowHollow(r, radii, sh, f.scale))
+	if n == 0 {
+		return
+	}
 	m, box, kw, kh := render.BoxShadowMask(r, radii, sh, f.scale)
-	if !f.stretched(s, m, box, kw, kh, sh.Color) {
+	if !f.stretched(s, area[:n], m, box, kw, kh, sh.Color) {
 		f.sprite(s, "BoxShadow", func(cv *render.Canvas) { cv.BoxShadow(r, radii, sh) })
 	}
 }
@@ -1290,10 +1324,11 @@ func (f *frame) RoundedBorderSides(s render.State, r render.Rect, radii render.C
 		return
 	}
 	outer, oradii, inner, iradii, w := render.BorderRing(r, radii, widths, f.scale)
+	area, n := around(s.Bounds, render.SolidOf(inner, iradii))
 	p := shaded(kindBorder, s, 0)
-	p.quad, p.box, p.radii, p.inner, p.iradii, p.widths = quadOf(s.Bounds), outer, oradii, inner, iradii, render.SideReciprocals(w)
+	p.box, p.radii, p.inner, p.iradii, p.widths = outer, oradii, inner, iradii, render.SideReciprocals(w)
 	p.cols = [4]uint32{uint32(cols[0]), uint32(cols[1]), uint32(cols[2]), uint32(cols[3])}
-	f.drawOn(s, nil, pipeOver, p)
+	f.drawWithin(s, area[:n], nil, p)
 }
 
 func (f *frame) RoundedRectCorners(s render.State, r render.Rect, radii render.Corners, col render.Color) {

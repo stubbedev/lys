@@ -67,11 +67,26 @@ func RectShadow(r Rect, cornerRadius, blur int, scale DeviceScale) (m *ShadowMas
 		return nil, Rect{}, 0, 0, false
 	}
 	devBlur := shadowInset(blur, scale) - 1
-	devRadius := max(0, min(divCeil(cornerRadius*scale.Num, scale.Denom), min(box.W, box.H)/2))
+	devRadius := rectShadowRadius(box, cornerRadius, scale)
 	coreW, coreH = rectShadowCore(box.W, devRadius), rectShadowCore(box.H, devRadius)
 	key := shadowKey{w: coreW, h: coreH, radius: devRadius, blur: devBlur}
 	m = shadows.Fetch(key, func() (*ShadowMask, int) { return costed(buildRectShadow(key)) })
 	return m, box, coreW, coreH, true
+}
+
+// RectShadowHollow is the part of the device plane the shadow Shadow paints
+// around the logical rect r with cornerRadius at scale leaves untouched: r's
+// box.
+func RectShadowHollow(r Rect, cornerRadius int, scale DeviceScale) Solid {
+	box := MapRect(r, scale)
+	rad := float32(rectShadowRadius(box, cornerRadius, scale))
+	return SolidOf(box.box(), [4]float32{rad, rad, rad, rad})
+}
+
+// rectShadowRadius is cornerRadius in device pixels, at most half box's
+// shorter side.
+func rectShadowRadius(box Rect, cornerRadius int, scale DeviceScale) int {
+	return max(0, min(divCeil(cornerRadius*scale.Num, scale.Denom), min(box.W, box.H)/2))
 }
 
 func rectShadowCore(side, devRadius int) int { return min(side, 2*devRadius+3) }

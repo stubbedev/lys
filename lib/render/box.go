@@ -666,6 +666,20 @@ func BoxShadowMask(r Rect, radii Corners, s BoxShadow, scale DeviceScale) (m *Sh
 	return m, box, coreW, coreH
 }
 
+// BoxShadowHollow is the part of the device plane the shadow BoxShadow
+// paints for the box r at scale goes around and leaves untouched: the box
+// under an outer shadow, what the blur does not reach under an inset one.
+func BoxShadowHollow(r Rect, radii Corners, s BoxShadow, scale DeviceScale) Solid {
+	c := Canvas{scale: scale}
+	dev := c.MapRect(r)
+	rc := clampRadii(frect{0, 0, float32(dev.W), float32(dev.H)}, deviceRadii(radii, scale.float32()))
+	if !s.Inset {
+		return SolidOf(dev.box(), rc)
+	}
+	b, brc := shadowGeometryOf(dev.W, dev.H, rc, s, scale).unshaded()
+	return SolidOf(b.array(), brc).shifted(dev.X, dev.Y)
+}
+
 var boxShadows = lru.New[boxShadowKey, *ShadowMask](rasterCacheBudget)
 
 // buildBoxShadow rasterizes one shadow layer's coverage for a w x h
@@ -707,14 +721,7 @@ func buildBoxShadow(w, h int, rc fcorners, s BoxShadow, scale DeviceScale) *Shad
 		return ras
 	}
 	hole, hrc := g.shape(-1)
-	// Deeper than the blur's reach inside the hole, the shadow is
-	// nothing: the hole shrunk by the reach is skipped whole.
-	reach := g.reach
-	deep := frect{hole.x0 + reach, hole.y0 + reach, hole.x1 - reach, hole.y1 - reach}
-	var drc fcorners
-	for i := range hrc {
-		drc[i] = max(0, hrc[i]-reach)
-	}
+	deep, drc := g.unshaded()
 	deepOK := deep.x1 > deep.x0 && deep.y1 > deep.y0
 	for y := y0; y < y0+ras.h; y++ {
 		py := float32(y) + 0.5
@@ -790,6 +797,17 @@ func (g shadowGeometry) shape(sign float32) (frect, fcorners) {
 		sb.y0, sb.y1 = m, m
 	}
 	return sb, clampRadii(sb, src)
+}
+
+// unshaded is the rounded box inside an inset shadow's hole deeper than the
+// blur reaches, where the shadow is nothing; its edges cross where the blur
+// reaches the middle.
+func (g shadowGeometry) unshaded() (frect, fcorners) {
+	hole, rc := g.shape(-1)
+	for i := range rc {
+		rc[i] = max(0, rc[i]-g.reach)
+	}
+	return frect{hole.x0 + g.reach, hole.y0 + g.reach, hole.x1 - g.reach, hole.y1 - g.reach}, rc
 }
 
 // blurEdgeStep is the distance, in device pixels, between a blur

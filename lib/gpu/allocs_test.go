@@ -48,6 +48,10 @@ func TestAFramesAllocations(t *testing.T) {
 			}
 		}},
 		{"shadow", 0, func(cv *render.Canvas) { cv.Shadow(box, 8, 24, render.RGBA(0, 0, 0, 128)) }},
+		{"box shadow and border", 0, func(cv *render.Canvas) {
+			cv.BoxShadow(box, render.UniformCorners(8), render.BoxShadow{Blur: 24, Color: render.RGBA(0, 0, 0, 128)})
+			cv.RoundedBorder(box, render.UniformCorners(8), render.UniformInsets(1), render.RGB(16, 32, 48))
+		}},
 		{"path", 0, func(cv *render.Canvas) { cv.FillPath(&curve, render.RGB(16, 32, 48)) }},
 		{"image upload, the caller boxing one image", 1, func(cv *render.Canvas) {
 			version++
