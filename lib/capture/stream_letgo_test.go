@@ -70,21 +70,29 @@ func TestAStoppedFillLetsGoOfTheSource(t *testing.T) {
 	}
 
 	fill.Start()
-	waittest.Until(t, func() bool { return len(f.waitingNow()) == 1 }, "the new session's frame")
+	waittest.Until(t, func() bool { return len(f.waitingNow()) == 1 }, "the capture to wait for the new session's second frame")
 	if o, _ := f.sessionCounts(); o != opened+1 {
 		t.Fatalf("started again, the capture opened %d sessions, want one more than the %d before", o, opened)
 	}
 	if err := claims.exclusive(s.key); !errors.Is(err, ErrSourceClaimed) {
 		t.Fatalf("a zero-copy claim on a window the fill reads again = %v, want ErrSourceClaimed", err)
 	}
+	takeFrame := func(which string) {
+		t.Helper()
+		if !fill.Changed() {
+			t.Fatalf("%s does not count as a change", which)
+		}
+		if _, ok := fill.Fill(dst); !ok {
+			t.Fatalf("the fill did not find %s", which)
+		}
+		if fill.Changed() {
+			t.Fatalf("%s still counts as a change once filled", which)
+		}
+	}
+	takeFrame("the new session's first frame")
 	f.land()
-	waittest.Until(t, func() bool { return fill.Changed() }, "the new session's frame to be published")
-	if _, ok := fill.Fill(dst); !ok {
-		t.Fatal("started again, the fill found no frame")
-	}
-	if fill.Changed() {
-		t.Fatal("the frame just filled counts as a change")
-	}
+	waittest.Until(t, func() bool { return fill.Changed() }, "the new session's second frame to be published")
+	takeFrame("the new session's second frame")
 }
 
 // A capture that the stream itself reads, or another fill, holds on to the
