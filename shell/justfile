@@ -114,7 +114,8 @@ lys-wm-vm:
     nix build -L .#checks.{{ arch() }}-{{ os() }}.desktop-vms-session
 
 # The wall-clock jump watcher on a real kernel in a NixOS VM (needs KVM):
-# clock steps and the kernel's suspend and resume, the last scenario of the
+# clock steps and the kernel's suspend and resume, and a lib/timerfd deadline
+# that passes in a suspend and rings on the resume; the last scenario of the
 # shared system VM.
 clockwatch-vm:
     nix build -L .#checks.{{ arch() }}-{{ os() }}.desktop-vms-system
