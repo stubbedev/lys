@@ -95,7 +95,11 @@ func operationTool(operation op.Operation, getenv func(string) string) Tool {
 			files, err := c.Files(ctx)
 			return extentOf(files, getenv), err
 		}
-		return call{question: question, action: cmp.Or(question, details), details: details, extent: reach, route: route, run: c.run}, nil
+		subject := func(ctx context.Context) (string, error) {
+			subject, err := c.Subject(c.within(ctx, PolicyOf(ctx)))
+			return op.Clean(subject), err
+		}
+		return call{question: question, action: cmp.Or(question, details), details: details, extent: reach, subject: subject, route: route, run: c.run}, nil
 	}
 	return t
 }

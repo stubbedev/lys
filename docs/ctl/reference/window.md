@@ -245,7 +245,7 @@ With `--json` it prints an empty object.
 
 ## float
 
-Print or set whether the focused window floats. It changes what can be changed back.
+Print or set whether a window floats. It changes what can be changed back.
 
 ```sh
 lysctl window float [STATE] [OPTION]...
@@ -257,6 +257,10 @@ Without STATE it is printed.
 | --- | --- |
 | `STATE` | Turn it on, off, or to the other of the two (on, off, toggle) |
 
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
+
 With `--json` it prints an object:
 
 | JSON | Holds |
@@ -265,7 +269,7 @@ With `--json` it prints an object:
 
 ## fullscreen
 
-Print or set whether the focused window covers its output. It changes what can be changed back.
+Print or set whether a window covers its output. It changes what can be changed back.
 
 ```sh
 lysctl window fullscreen [STATE] [OPTION]...
@@ -280,6 +284,7 @@ Without STATE it is printed.
 | Option | Meaning |
 | --- | --- |
 | `--fake` | Leave the window where it is and only tell it that it is fullscreen |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
 
 ```sh
 # make the window fullscreen, or end that
@@ -296,7 +301,7 @@ With `--json` it prints an object:
 
 ## maximize
 
-Print or set whether the focused window fills the usable area. It changes what can be changed back.
+Print or set whether a window fills the usable area. It changes what can be changed back.
 
 ```sh
 lysctl window maximize [STATE] [OPTION]...
@@ -308,6 +313,10 @@ Without STATE it is printed. A maximized window leaves the bars in sight.
 | --- | --- |
 | `STATE` | Turn it on, off, or to the other of the two (on, off, toggle) |
 
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
+
 With `--json` it prints an object:
 
 | JSON | Holds |
@@ -316,7 +325,7 @@ With `--json` it prints an object:
 
 ## pin
 
-Print or set whether the focused window stays on every workspace. It changes what can be changed back.
+Print or set whether a window stays on every workspace. It changes what can be changed back.
 
 ```sh
 lysctl window pin [STATE] [OPTION]...
@@ -328,6 +337,10 @@ Without STATE it is printed. A tiled window floats first.
 | --- | --- |
 | `STATE` | Turn it on, off, or to the other of the two (on, off, toggle) |
 
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
+
 With `--json` it prints an object:
 
 | JSON | Holds |
@@ -336,7 +349,7 @@ With `--json` it prints an object:
 
 ## swallow
 
-Print or set whether the focused window hides its terminal. It changes what can be changed back.
+Print or set whether a window hides its terminal. It changes what can be changed back.
 
 ```sh
 lysctl window swallow [STATE] [OPTION]...
@@ -348,6 +361,10 @@ Without STATE it is printed. It is on for a window shown in place of the termina
 | --- | --- |
 | `STATE` | Turn it on, off, or to the other of the two (on, off, toggle) |
 
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
+
 With `--json` it prints an object:
 
 | JSON | Holds |
@@ -356,7 +373,7 @@ With `--json` it prints an object:
 
 ## move
 
-Move the focused window. It changes what can be changed back.
+Move a window. It changes what can be changed back.
 
 ```sh
 lysctl window move WAY [OPTION]...
@@ -368,11 +385,15 @@ At the edge of its workspace the window crosses to the neighbouring output. Out 
 | --- | --- |
 | `WAY` | Which way, or out of its group (left, right, up, down, out) |
 
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
+
 With `--json` it prints an empty object.
 
 ## swap
 
-Exchange the focused window with its neighbour. It changes what can be changed back.
+Exchange a window with its neighbour. It changes what can be changed back.
 
 ```sh
 lysctl window swap DIRECTION [OPTION]...
@@ -384,11 +405,15 @@ Each place keeps its size.
 | --- | --- |
 | `DIRECTION` | Which way (left, right, up, down) |
 
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
+
 With `--json` it prints an empty object.
 
 ## resize
 
-Grow or shrink the focused window. It changes what can be changed back.
+Grow or shrink a window. It changes what can be changed back.
 
 ```sh
 lysctl window resize WIDTH HEIGHT [OPTION]...
@@ -399,6 +424,10 @@ lysctl window resize WIDTH HEIGHT [OPTION]...
 | `WIDTH` | The pixels to add to its width |
 | `HEIGHT` | The pixels to add to its height |
 
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
+
 ```sh
 # make it 40 pixels wider and 20 lower
 lysctl window resize 40 -20
@@ -408,7 +437,7 @@ With `--json` it prints an empty object.
 
 ## place
 
-Float the focused window onto a part of the screen. It changes what can be changed back.
+Float a window onto a part of the screen. It changes what can be changed back.
 
 ```sh
 lysctl window place POSITION [OPTION]...
@@ -420,11 +449,15 @@ Restore returns the window to where it was before, floating or tiled.
 | --- | --- |
 | `POSITION` | The part of the usable area (left, right, top, bottom, top-left, top-right, bottom-left, bottom-right, left-third, center-third, right-third, left-two-thirds, right-two-thirds, fill, almost-fill, center, restore) |
 
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
+
 With `--json` it prints an empty object.
 
 ## move-to-workspace
 
-Move the focused window to a workspace. It changes what can be changed back.
+Move a window to a workspace. It changes what can be changed back.
 
 ```sh
 lysctl window move-to-workspace WORKSPACE [OPTION]...
@@ -439,6 +472,7 @@ A workspace is its number, the name a workspace rule gives it, e+1 or e-1 for th
 | Option | Meaning |
 | --- | --- |
 | `-f, --follow` | Show that workspace, with the window focused |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
 
 ```sh
 # send the window to workspace 3
@@ -451,7 +485,7 @@ With `--json` it prints an empty object.
 
 ## move-to-output
 
-Move the focused window to an output and focus it there. It changes what can be changed back.
+Move a window to an output and focus it there. It changes what can be changed back.
 
 ```sh
 lysctl window move-to-output OUTPUT [OPTION]...
@@ -461,11 +495,15 @@ lysctl window move-to-output OUTPUT [OPTION]...
 | --- | --- |
 | `OUTPUT` | The output: its name, a direction from the focused one, or next |
 
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
+
 With `--json` it prints an empty object.
 
 ## move-to-scratchpad
 
-Move the focused window into a scratchpad. It changes what can be changed back.
+Move a window into a scratchpad. It changes what can be changed back.
 
 ```sh
 lysctl window move-to-scratchpad SCRATCHPAD [OPTION]...
@@ -475,11 +513,15 @@ lysctl window move-to-scratchpad SCRATCHPAD [OPTION]...
 | --- | --- |
 | `SCRATCHPAD` | The name of the scratchpad |
 
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
+
 With `--json` it prints an empty object.
 
 ## group
 
-Wrap the focused window in a new group. It changes what can be changed back.
+Wrap a window in a new group. It changes what can be changed back.
 
 ```sh
 lysctl window group LAYOUT [OPTION]...
@@ -492,12 +534,13 @@ lysctl window group LAYOUT [OPTION]...
 | Option | Meaning |
 | --- | --- |
 | `--ephemeral` | Dissolve the group when one window is left |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
 
 With `--json` it prints an empty object.
 
 ## regroup
 
-Change the layout of the focused window's group. It changes what can be changed back.
+Change the layout of a window's group. It changes what can be changed back.
 
 ```sh
 lysctl window regroup LAYOUT [OPTION]...
@@ -508,6 +551,10 @@ Toggle-tabs goes between tabs and the split before them, opposite between the tw
 | Argument | Meaning |
 | --- | --- |
 | `LAYOUT` | The new layout (horizontal, vertical, tabs, toggle-tabs, opposite) |
+
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
 
 With `--json` it prints an empty object.
 
@@ -531,7 +578,7 @@ With `--json` it prints an empty object.
 
 ## lock-tabs
 
-Keep new windows out of the nearest tab group around the focused window. It changes what can be changed back.
+Keep new windows out of the nearest tab group around a window. It changes what can be changed back.
 
 ```sh
 lysctl window lock-tabs STATE [OPTION]...
@@ -541,11 +588,15 @@ lysctl window lock-tabs STATE [OPTION]...
 | --- | --- |
 | `STATE` | Lock the group, unlock it, or switch between the two (on, off, toggle) |
 
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
+
 With `--json` it prints an empty object.
 
 ## equalize
 
-Give the windows of the focused window's group equal shares. It changes what can be changed back.
+Give the windows of a window's group equal shares. It changes what can be changed back.
 
 ```sh
 lysctl window equalize [OPTION]...
@@ -554,12 +605,13 @@ lysctl window equalize [OPTION]...
 | Option | Meaning |
 | --- | --- |
 | `-a, --all` | Do so for every group of the workspace |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
 
 With `--json` it prints an empty object.
 
 ## consume
 
-Move the focused window into the column beside it. It changes what can be changed back.
+Move a window into the column beside it. It changes what can be changed back.
 
 ```sh
 lysctl window consume SIDE [OPTION]...
@@ -571,11 +623,15 @@ It is for a scrolling workspace.
 | --- | --- |
 | `SIDE` | The side the column is on (left, right) |
 
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
+
 With `--json` it prints an empty object.
 
 ## expel
 
-Take the focused window out into a column of its own. It changes what can be changed back.
+Take a window out into a column of its own. It changes what can be changed back.
 
 ```sh
 lysctl window expel [OPTION]...
@@ -583,11 +639,15 @@ lysctl window expel [OPTION]...
 
 It is for a scrolling workspace.
 
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
+
 With `--json` it prints an empty object.
 
 ## center
 
-Scroll the focused column to the middle of the output. It changes what can be changed back.
+Scroll a window's column to the middle of the output. It changes what can be changed back.
 
 ```sh
 lysctl window center [OPTION]...
@@ -595,11 +655,15 @@ lysctl window center [OPTION]...
 
 It is for a scrolling workspace.
 
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
+
 With `--json` it prints an empty object.
 
 ## column-width
 
-Set the width of the focused column. It changes what can be changed back.
+Set the width of a window's column. It changes what can be changed back.
 
 ```sh
 lysctl window column-width WIDTH [OPTION]...
@@ -610,6 +674,10 @@ WIDTH is a share of the output such as 50%, pixels such as 800px, either with + 
 | Argument | Meaning |
 | --- | --- |
 | `WIDTH` | The width, or the change |
+
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
 
 ```sh
 # take half of the output
@@ -624,7 +692,7 @@ With `--json` it prints an empty object.
 
 ## column-layout
 
-Show the windows of the focused column stacked or as tabs. It changes what can be changed back.
+Show the windows of a window's column stacked or as tabs. It changes what can be changed back.
 
 ```sh
 lysctl window column-layout LAYOUT [OPTION]...
@@ -635,6 +703,10 @@ It is for a scrolling workspace.
 | Argument | Meaning |
 | --- | --- |
 | `LAYOUT` | How to show them (stack, tabs) |
+
+| Option | Meaning |
+| --- | --- |
+| `-w, --window INTEGER` | The ID of the window, the focused one when left out |
 
 With `--json` it prints an empty object.
 

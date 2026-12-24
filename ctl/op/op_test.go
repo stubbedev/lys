@@ -459,44 +459,54 @@ func TestACallTellsWhichFilesItTouches(t *testing.T) {
 	}
 }
 
-func TestACallAsksForConsentAsThingsAreAndDoesWhatWasAskedAbout(t *testing.T) {
-	var opened string
-	opening := func(on op.Service[string], failure error) *op.Call {
-		return onlyOperation(op.New(on, op.Spec[string, string, op.None]{
-			Verb: "open", Effect: op.Write, View: op.Done,
-			Params: func(name *string) []op.Param { return []op.Param{op.Arg("name", name, "A door")} },
-			Consent: func(_ context.Context, client string, name *string) (string, error) {
+func TestACallAsksAsThingsAreAndDoesWhatWasAskedAbout(t *testing.T) {
+	type ask = func(context.Context, string, *string) (string, error)
+	for hook, h := range map[string]struct {
+		set  func(*op.Spec[string, string, op.None], ask)
+		asks func(*op.Call, context.Context) (string, error)
+	}{
+		"consent": {func(s *op.Spec[string, string, op.None], a ask) { s.Consent = a }, (*op.Call).Consent},
+		"subject": {func(s *op.Spec[string, string, op.None], a ask) { s.Subject = a }, (*op.Call).Subject},
+	} {
+		var opened string
+		opening := func(on op.Service[string], failure error) *op.Call {
+			spec := op.Spec[string, string, op.None]{
+				Verb: "open", Effect: op.Write, View: op.Done,
+				Params: func(name *string) []op.Param { return []op.Param{op.Arg("name", name, "A door")} },
+				Run:    func(_ context.Context, _ string, name string) (op.None, error) { opened = name; return op.None{}, nil },
+			}
+			h.set(&spec, func(_ context.Context, client string, name *string) (string, error) {
 				*name = client + " " + *name
 				return "Open " + *name + "?", failure
-			},
-			Run: func(_ context.Context, _ string, name string) (op.None, error) { opened = name; return op.None{}, nil },
-		})).Call()
-	}
-	unreached := func(context.Context) (string, error) { return "", errors.New("gone") }
-	for name, tc := range map[string]struct {
-		call      *op.Call
-		want, err string
-	}{
-		"asked":      {opening(service(reached), nil), "Open client door?", ""},
-		"failed":     {opening(service(reached), errors.New("no such door")), "", "no such door"},
-		"no service": {opening(service(unreached), nil), "", "gone"},
-	} {
-		if err := tc.call.Decode([]byte(`{"name":"door"}`)); err != nil {
-			t.Fatal(err)
+			})
+			return onlyOperation(op.New(on, spec)).Call()
 		}
-		question, err := tc.call.Consent(t.Context())
-		if question != tc.want || (err != nil) != (tc.err != "") || (err != nil && !strings.Contains(err.Error(), tc.err)) {
-			t.Errorf("%s: %q, %v, want %q and %q", name, question, err, tc.want, tc.err)
+		unreached := func(context.Context) (string, error) { return "", errors.New("gone") }
+		for name, tc := range map[string]struct {
+			call      *op.Call
+			want, err string
+		}{
+			"asked":      {opening(service(reached), nil), "Open client door?", ""},
+			"failed":     {opening(service(reached), errors.New("no such door")), "", "no such door"},
+			"no service": {opening(service(unreached), nil), "", "gone"},
+		} {
+			if err := tc.call.Decode([]byte(`{"name":"door"}`)); err != nil {
+				t.Fatal(err)
+			}
+			said, err := h.asks(tc.call, t.Context())
+			if said != tc.want || (err != nil) != (tc.err != "") || (err != nil && !strings.Contains(err.Error(), tc.err)) {
+				t.Errorf("%s, %s: %q, %v, want %q and %q", hook, name, said, err, tc.want, tc.err)
+			}
+			if err != nil {
+				continue
+			}
+			if _, err := tc.call.Run(t.Context()); err != nil || opened != "client door" {
+				t.Errorf("%s, %s: opened %q, %v", hook, name, opened, err)
+			}
 		}
-		if err != nil {
-			continue
+		if said, err := h.asks(echo().Call(), t.Context()); said != "" || err != nil {
+			t.Errorf("%s of an operation that needs none: %q, %v", hook, said, err)
 		}
-		if _, err := tc.call.Run(t.Context()); err != nil || opened != "client door" {
-			t.Errorf("%s: opened %q, %v", name, opened, err)
-		}
-	}
-	if question, err := echo().Call().Consent(t.Context()); question != "" || err != nil {
-		t.Errorf("an operation that needs none: %q, %v", question, err)
 	}
 }
 

@@ -31,6 +31,7 @@ type Call struct {
 	question func() string
 	files    func(context.Context) (Files, error)
 	consent  func(context.Context) (string, error)
+	subject  func(context.Context) (string, error)
 	// decoded says that the parameters go by their names in JSON.
 	decoded bool
 	run     func(context.Context) (Result, error)
@@ -60,14 +61,20 @@ func (c *Call) Files(ctx context.Context) (Files, error) {
 
 // Consent is what to ask a person each time a program makes the call for them,
 // empty for nothing. The parameters have their values by then.
-func (c *Call) Consent(ctx context.Context) (string, error) {
-	if c.consent == nil {
+func (c *Call) Consent(ctx context.Context) (string, error) { return c.ask(ctx, c.consent) }
+
+// Subject names the thing the call acts on, empty for nothing to name, and
+// fixes the parameters to it. The parameters have their values by then.
+func (c *Call) Subject(ctx context.Context) (string, error) { return c.ask(ctx, c.subject) }
+
+func (c *Call) ask(ctx context.Context, ask func(context.Context) (string, error)) (string, error) {
+	if ask == nil {
 		return "", nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, answerTimeout)
 	defer cancel()
-	question, err := c.consent(ctx)
-	return question, c.explain(err)
+	said, err := ask(ctx)
+	return said, c.explain(err)
 }
 
 // Run runs the operation once.

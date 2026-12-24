@@ -67,6 +67,9 @@ type call struct {
 	// extent tells how far a permission for the call goes. A call of which it
 	// cannot be told is not made.
 	extent func(context.Context) (extent, error)
+	// subject names what the call acts on, for the user asked about it, and
+	// fixes the call to that; nil for a call that names nothing.
+	subject func(context.Context) (string, error)
 	// route is the call of another tool that it amounts to, nil for none. The
 	// registry admits it under that tool's rules after this tool's own, whose
 	// effect then is the other's.

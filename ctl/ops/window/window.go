@@ -18,8 +18,9 @@ import (
 
 // windows is what the operations need of lys-wm.
 type windows interface {
-	// Dispatch runs actions on the focused window.
-	action.Runner
+	// DispatchOn runs actions on the window, nil for the focused one; a
+	// named window does not take the focus.
+	DispatchOn(ctx context.Context, window *wmipc.WindowID, actions ...string) error
 	// DispatchTo runs the action that act makes for a window, nil for the
 	// focused one.
 	DispatchTo(ctx context.Context, window *wmipc.WindowID, act func(*wmipc.WindowID) string) error
@@ -42,6 +43,13 @@ func Noun() op.Noun {
 
 // service is lys-wm over its socket.
 type service struct{ *wmclient.Client }
+
+func (s service) DispatchOn(ctx context.Context, window *wmipc.WindowID, actions ...string) error {
+	if window == nil {
+		return s.Dispatch(ctx, actions...)
+	}
+	return s.Client.DispatchOn(ctx, *window, actions...)
+}
 
 func (s service) DispatchTo(ctx context.Context, window *wmipc.WindowID, act func(*wmipc.WindowID) string) error {
 	return s.Dispatch(ctx, act(window))
@@ -138,8 +146,76 @@ var placeFields = op.Fields[wmipc.WindowDetails]{
 
 type windowParams struct{ Window *wmipc.WindowID }
 
+func (p *windowParams) target() **wmipc.WindowID { return &p.Window }
+
+// targeting is the parameters of an operation on one window.
+type targeting[P any] interface {
+	*P
+	target() **wmipc.WindowID
+}
+
 func windowArg(on op.Service[windows], into **wmipc.WindowID) op.Param {
-	return op.OptionalArg("window", into, "The ID of the window, the focused one when left out").Completing(action.Windows(on))
+	return windowParam(on, into, op.OptionalArg[*wmipc.WindowID])
+}
+
+func windowFlag(on op.Service[windows], into **wmipc.WindowID) op.Param {
+	return windowParam(on, into, op.Flag[*wmipc.WindowID]).Short('w')
+}
+
+func windowParam(on op.Service[windows], into **wmipc.WindowID, declare func(string, **wmipc.WindowID, string) op.Param) op.Param {
+	return declare("window", into, "The ID of the window, the focused one when left out").Completing(action.Windows(on))
+}
+
+// at declares the operation that runs its action on the window that
+// --window names, the focused one without it.
+func at[P any, T targeting[P]](on op.Service[windows], spec action.Spec[P]) op.Operation {
+	own := spec.Params
+	spec.Params = func(p *P) []op.Param {
+		var params []op.Param
+		if own != nil {
+			params = own(p)
+		}
+		return append(params, windowFlag(on, T(p).target()))
+	}
+	return aimed[P, T](on, spec, func(ctx context.Context, s windows, p P, act func(P) string) error {
+		return s.DispatchOn(ctx, *T(&p).target(), act(p))
+	})
+}
+
+// aimed declares the operation that run makes run its action, which names
+// the window it acts on to a person asked about it.
+func aimed[P any, T targeting[P]](on op.Service[windows], spec action.Spec[P], run func(ctx context.Context, s windows, p P, act func(P) string) error) op.Operation {
+	declared := action.SpecOf(spec, run)
+	declared.Subject = subject[P, T]
+	return op.New(on, declared)
+}
+
+// subject names the window that p targets, the focused one when it names
+// none, and fixes p to it.
+func subject[P any, T targeting[P]](ctx context.Context, s windows, p *P) (string, error) {
+	window := T(p).target()
+	w, err := find(ctx, s, *window)
+	if err != nil {
+		return "", err
+	}
+	*window = &w.ID
+	return described(w), nil
+}
+
+// subjectGiven names the window, nothing for nil.
+func subjectGiven(ctx context.Context, s windows, window *wmipc.WindowID) (string, error) {
+	if window == nil {
+		return "", nil
+	}
+	w, err := find(ctx, s, window)
+	if err != nil {
+		return "", err
+	}
+	return described(w), nil
+}
+
+func described(w wmipc.WindowDetails) string {
+	return fmt.Sprintf("window %d of %s, %q", w.ID, w.AppID, w.Title)
 }
 
 func show(on op.Service[windows]) op.Operation {

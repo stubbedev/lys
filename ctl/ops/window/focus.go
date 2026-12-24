@@ -61,7 +61,7 @@ func anywhere[P any](ctx context.Context, s windows, p P, act func(P) string) er
 }
 
 func focus(on op.Service[windows]) op.Operation {
-	return action.Through(on, action.Spec[focusParams]{
+	declared := action.SpecOf(action.Spec[focusParams]{
 		Verb: "focus", Public: true,
 		Summary: "Focus a window",
 		Help:    "A window on another workspace is shown there, and a minimized one comes back. Besides an ID, WINDOW is left, right, up or down, last for the window focused before, urgent for one that asks for attention, floating or tiled for the windows of that kind on the workspace, or parent and child for the group around the focused window and back.",
@@ -91,10 +91,14 @@ func focus(on op.Service[windows]) op.Operation {
 		}
 		return s.DispatchTo(ctx, p.Window.window, func(*wmipc.WindowID) string { return act(p) })
 	})
+	declared.Subject = func(ctx context.Context, s windows, p *focusParams) (string, error) {
+		return subjectGiven(ctx, s, p.Window.window)
+	}
+	return op.New(on, declared)
 }
 
 func closeWindow(on op.Service[windows]) op.Operation {
-	return action.Through(on, action.Spec[windowParams]{
+	return aimed(on, action.Spec[windowParams]{
 		Verb: "close", Public: true,
 		Summary: "Ask a window to close",
 		Params:  func(p *windowParams) []op.Param { return []op.Param{windowArg(on, &p.Window)} },
@@ -108,7 +112,7 @@ func closeWindow(on op.Service[windows]) op.Operation {
 }
 
 func minimize(on op.Service[windows]) op.Operation {
-	return action.Through(on, action.Spec[windowParams]{
+	return aimed(on, action.Spec[windowParams]{
 		Verb: "minimize", Public: true,
 		Summary: "Hide a window with its dialogs",
 		Params:  func(p *windowParams) []op.Param { return []op.Param{windowArg(on, &p.Window)} },
@@ -117,7 +121,7 @@ func minimize(on op.Service[windows]) op.Operation {
 }
 
 func restore(on op.Service[windows]) op.Operation {
-	return action.Through(on, action.Spec[windowParams]{
+	declared := action.SpecOf(action.Spec[windowParams]{
 		Verb: "restore", Public: true,
 		Summary: "Bring a minimized window back and focus it",
 		Params: func(p *windowParams) []op.Param {
@@ -130,6 +134,10 @@ func restore(on op.Service[windows]) op.Operation {
 		}
 		return to(ctx, s, p, act)
 	})
+	declared.Subject = func(ctx context.Context, s windows, p *windowParams) (string, error) {
+		return subjectGiven(ctx, s, p.Window)
+	}
+	return op.New(on, declared)
 }
 
 func minimized(on op.Service[windows]) func(context.Context) ([]op.Candidate, error) {
@@ -157,14 +165,16 @@ func summon(on op.Service[windows]) op.Operation {
 }
 
 type workspaceParams struct {
+	windowParams
+
 	Workspace string
 	Follow    bool
 }
 
 func moveToWorkspace(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[workspaceParams]{
+	return at(on, action.Spec[workspaceParams]{
 		Verb: "move-to-workspace", Public: true,
-		Summary: "Move the focused window to a workspace",
+		Summary: "Move a window to a workspace",
 		Help:    action.WorkspaceHelp,
 		Examples: []op.Example{
 			{Args: "3", Does: "send the window to workspace 3"},
@@ -182,12 +192,16 @@ func moveToWorkspace(on op.Service[windows]) op.Operation {
 	})
 }
 
-type outputParams struct{ Output string }
+type outputParams struct {
+	windowParams
+
+	Output string
+}
 
 func moveToOutput(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[outputParams]{
+	return at(on, action.Spec[outputParams]{
 		Verb: "move-to-output", Public: true,
-		Summary: "Move the focused window to an output and focus it there",
+		Summary: "Move a window to an output and focus it there",
 		Params: func(p *outputParams) []op.Param {
 			return []op.Param{action.TowardOutput(on, "output", &p.Output, "The output")}
 		},
@@ -195,12 +209,16 @@ func moveToOutput(on op.Service[windows]) op.Operation {
 	})
 }
 
-type scratchpadParams struct{ Scratchpad string }
+type scratchpadParams struct {
+	windowParams
+
+	Scratchpad string
+}
 
 func moveToScratchpad(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[scratchpadParams]{
+	return at(on, action.Spec[scratchpadParams]{
 		Verb: "move-to-scratchpad", Public: true,
-		Summary: "Move the focused window into a scratchpad",
+		Summary: "Move a window into a scratchpad",
 		Params: func(p *scratchpadParams) []op.Param {
 			return []op.Param{op.Arg("scratchpad", &p.Scratchpad, "The name of the scratchpad").Completing(action.Scratchpads(on))}
 		},

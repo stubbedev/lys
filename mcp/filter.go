@@ -277,6 +277,16 @@ func (r *Registry) decide(ctx context.Context, rules rules, a *admitted) (Outcom
 	case policy.Chat != nil && len(folders) > 0:
 		c.action += "\n\nAllowed for this chat, " + t.Name + " may change what is in " + strings.Join(folders, " and in ") + ", and nothing elsewhere."
 	}
+	if c.subject != nil {
+		subject, err := c.subject(ctx)
+		if err != nil {
+			r.logCall(t, a.args, OutcomeError, t.Public.reason(err))
+			return OutcomeError, err
+		}
+		if subject != "" {
+			c.action += "\n\nIt acts on " + subject + "."
+		}
+	}
 	if rules.confirmer == nil {
 		err := fmt.Errorf("%w: no shell dialog", ErrUnconfirmed)
 		return refuse(OutcomeDenied, err.Error(), err)

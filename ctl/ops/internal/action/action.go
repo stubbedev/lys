@@ -41,14 +41,19 @@ func New[S Runner, P any](on op.Service[S], spec Spec[P]) op.Operation {
 // Through declares the command on a service that run makes run the action,
 // which act makes of the parameters.
 func Through[S, P any](on op.Service[S], spec Spec[P], run func(ctx context.Context, s S, p P, act func(P) string) error) op.Operation {
-	return op.New(on, op.Spec[S, P, op.None]{
+	return op.New(on, SpecOf(spec, run))
+}
+
+// SpecOf is the operation that Through declares, for one that adds to it.
+func SpecOf[S, P any](spec Spec[P], run func(ctx context.Context, s S, p P, act func(P) string) error) op.Spec[S, P, op.None] {
+	return op.Spec[S, P, op.None]{
 		Verb: spec.Verb, Effect: cmp.Or(spec.Effect, op.Write), Public: spec.Public,
 		Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples, Params: spec.Params,
 		Run: func(ctx context.Context, s S, p P) (op.None, error) {
 			return op.None{}, run(ctx, s, p, spec.Action)
 		},
 		View: op.Done,
-	})
+	}
 }
 
 // With is the action name with its arguments, leaving out the empty ones.

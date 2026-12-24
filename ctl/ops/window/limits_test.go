@@ -66,9 +66,9 @@ func TestNothingIsDoneToAWindowPastTheLimits(t *testing.T) {
 		{Verb: "minimize", Denied: foot, Fails: focused},
 		{Verb: "cast", Denied: foot, Fails: focused},
 		{Verb: "move", Args: `{"way":"left"}`, Denied: foot, Fails: focused},
-		{Verb: "move", Args: `{"way":"left"}`, Denied: editor, Want: "{}", did: []string{"move left"}},
+		{Verb: "move", Args: `{"way":"left"}`, Denied: editor, Want: "{}", did: []string{on(3, "move left")}},
 		{Verb: "fullscreen", Args: `{"state":"on"}`, Denied: foot, Fails: focused},
-		{Verb: "maximize", Args: `{"state":"on"}`, Denied: editor, Want: `{"on":true}`, did: []string{"maximize on"}},
+		{Verb: "maximize", Args: `{"state":"on"}`, Denied: editor, Want: `{"on":true}`, did: []string{on(3, "maximize on")}},
 	} {
 		fake := newFake()
 		tc.Run(t, noun(clitest.Service[windows](fake)))
@@ -78,17 +78,16 @@ func TestNothingIsDoneToAWindowPastTheLimits(t *testing.T) {
 	}
 }
 
+func needed(verb string) *wmipc.WindowID {
+	if verb == "focus" || verb == "set" {
+		return new(wmipc.WindowID(3))
+	}
+	return nil
+}
+
 // Every operation that takes nothing but the focused window is refused while
 // that is past the limits, with none of them named here.
 func TestNoOperationActsWhileAWindowPastTheLimitsHasTheFocus(t *testing.T) {
-	arguments := map[string]string{
-		"focus": `{"window":"3"}`, "summon": `{"app":"foot","command":"foot"}`, "set": `{"window":3,"key":"a","value":"b"}`,
-		"move": `{"way":"left"}`, "swap": `{"direction":"left"}`, "resize": `{"width":1,"height":1}`, "place": `{"position":"left"}`,
-		"move-to-workspace": `{"workspace":"3"}`, "move-to-output": `{"output":"next"}`, "move-to-scratchpad": `{"scratchpad":"a"}`,
-		"group": `{"layout":"tabs"}`, "regroup": `{"layout":"tabs"}`, "tab": `{"tab":"1"}`, "lock-tabs": `{"state":"on"}`,
-		"consume": `{"side":"left"}`, "column-width": `{"width":"50%"}`, "column-layout": `{"layout":"tabs"}`,
-		"float": `{"state":"off"}`, "fullscreen": `{"state":"on"}`, "maximize": `{"state":"on"}`, "pin": `{"state":"on"}`, "swallow": `{"state":"on"}`,
-	}
 	denied := func(_ op.Scope, name string) bool { return name != "foot" }
 	fake := newFake()
 	for _, o := range noun(clitest.Service[windows](fake)).Operations() {
@@ -96,7 +95,7 @@ func TestNoOperationActsWhileAWindowPastTheLimitsHasTheFocus(t *testing.T) {
 			continue
 		}
 		call := o.Call()
-		if err := call.Decode(jsontext.Value(arguments[o.Verb])); err != nil {
+		if err := call.Decode(jsontext.Value(arguments(o.Verb, needed(o.Verb)))); err != nil {
 			t.Errorf("%s: %v", o.Verb, err)
 			continue
 		}

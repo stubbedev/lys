@@ -52,15 +52,17 @@ func (l limited) Icon(ctx context.Context, window wmipc.WindowID, size int) (wmi
 	return l.windows.Icon(ctx, window, size)
 }
 
-func (l limited) Dispatch(ctx context.Context, actions ...string) error {
-	if _, err := l.ActiveWindowDetails(ctx); err != nil {
+// DispatchOn names the focused window too, so that the actions are not done
+// to another one that gets the focus meanwhile.
+func (l limited) DispatchOn(ctx context.Context, window *wmipc.WindowID, actions ...string) error {
+	w, err := find(ctx, l, window)
+	if err != nil {
 		return err
 	}
-	return l.windows.Dispatch(ctx, actions...)
+	return l.windows.DispatchOn(ctx, &w.ID, actions...)
 }
 
-// DispatchTo names the focused window too, so that the action is not done to
-// another one that gets the focus meanwhile.
+// DispatchTo is DispatchOn for an action that names its window.
 func (l limited) DispatchTo(ctx context.Context, window *wmipc.WindowID, act func(*wmipc.WindowID) string) error {
 	w, err := find(ctx, l, window)
 	if err != nil {

@@ -9,6 +9,8 @@ import (
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/ops"
+	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
@@ -23,6 +25,7 @@ func (r *refusing) Confirm(context.Context, string, string) (dialogqueueipc.Deci
 // Every tool that asked before it was an operation still asks, by its own
 // effect or by a default rule.
 func TestWhatAskedBeforeItWasAnOperationStillAsks(t *testing.T) {
+	lyswmtest.Start(t).Result(wmipc.KindWindows, `[{"id":7,"app_id":"foot","title":"~"}]`)
 	asked := &refusing{}
 	reg := mcp.NewRegistry(mcp.NounGroups(ops.Nouns(dial.New()), os.Getenv), mcp.DefaultSettings(), asked, nil)
 	for i, tool := range []struct{ before, now, args string }{

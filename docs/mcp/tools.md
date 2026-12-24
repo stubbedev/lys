@@ -509,28 +509,28 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `window_minimize` | write | Hide a window with its dialogs. |
 | `window_restore` | write | Bring a minimized window back and focus it. |
 | `window_summon` | destructive | Bring an app's window here and focus it, or start the app. |
-| `window_float` | write | Print or set whether the focused window floats. Without STATE it is printed. |
-| `window_fullscreen` | write | Print or set whether the focused window covers its output. Without STATE it is printed. |
-| `window_maximize` | write | Print or set whether the focused window fills the usable area. Without STATE it is printed. A maximized window leaves the bars in sight. |
-| `window_pin` | write | Print or set whether the focused window stays on every workspace. Without STATE it is printed. A tiled window floats first. |
-| `window_swallow` | write | Print or set whether the focused window hides its terminal. Without STATE it is printed. It is on for a window shown in place of the terminal it was started from. |
-| `window_move` | write | Move the focused window. At the edge of its workspace the window crosses to the neighbouring output. Out lifts it out of its group. |
-| `window_swap` | write | Exchange the focused window with its neighbour. Each place keeps its size. |
-| `window_resize` | write | Grow or shrink the focused window. |
-| `window_place` | write | Float the focused window onto a part of the screen. Restore returns the window to where it was before, floating or tiled. |
-| `window_move_to_workspace` | write | Move the focused window to a workspace. A workspace is its number, the name a workspace rule gives it, e+1 or e-1 for the next or previous open one of every output, m+1 or m-1 for that of the focused output, empty for the lowest free number, or previous for the one shown before. |
-| `window_move_to_output` | write | Move the focused window to an output and focus it there. |
-| `window_move_to_scratchpad` | write | Move the focused window into a scratchpad. |
-| `window_group` | write | Wrap the focused window in a new group. |
-| `window_regroup` | write | Change the layout of the focused window's group. Toggle-tabs goes between tabs and the split before them, opposite between the two splits. |
+| `window_float` | write | Print or set whether a window floats. Without STATE it is printed. |
+| `window_fullscreen` | write | Print or set whether a window covers its output. Without STATE it is printed. |
+| `window_maximize` | write | Print or set whether a window fills the usable area. Without STATE it is printed. A maximized window leaves the bars in sight. |
+| `window_pin` | write | Print or set whether a window stays on every workspace. Without STATE it is printed. A tiled window floats first. |
+| `window_swallow` | write | Print or set whether a window hides its terminal. Without STATE it is printed. It is on for a window shown in place of the terminal it was started from. |
+| `window_move` | write | Move a window. At the edge of its workspace the window crosses to the neighbouring output. Out lifts it out of its group. |
+| `window_swap` | write | Exchange a window with its neighbour. Each place keeps its size. |
+| `window_resize` | write | Grow or shrink a window. |
+| `window_place` | write | Float a window onto a part of the screen. Restore returns the window to where it was before, floating or tiled. |
+| `window_move_to_workspace` | write | Move a window to a workspace. A workspace is its number, the name a workspace rule gives it, e+1 or e-1 for the next or previous open one of every output, m+1 or m-1 for that of the focused output, empty for the lowest free number, or previous for the one shown before. |
+| `window_move_to_output` | write | Move a window to an output and focus it there. |
+| `window_move_to_scratchpad` | write | Move a window into a scratchpad. |
+| `window_group` | write | Wrap a window in a new group. |
+| `window_regroup` | write | Change the layout of a window's group. Toggle-tabs goes between tabs and the split before them, opposite between the two splits. |
 | `window_tab` | write | Show a tab of the nearest tab group around the focused window. |
-| `window_lock_tabs` | write | Keep new windows out of the nearest tab group around the focused window. |
-| `window_equalize` | write | Give the windows of the focused window's group equal shares. |
-| `window_consume` | write | Move the focused window into the column beside it. It is for a scrolling workspace. |
-| `window_expel` | write | Take the focused window out into a column of its own. It is for a scrolling workspace. |
-| `window_center` | write | Scroll the focused column to the middle of the output. It is for a scrolling workspace. |
-| `window_column_width` | write | Set the width of the focused column. WIDTH is a share of the output such as 50%, pixels such as 800px, either with + or - to change it by that much, or next and prev for the presets of the config. It is for a scrolling workspace. |
-| `window_column_layout` | write | Show the windows of the focused column stacked or as tabs. It is for a scrolling workspace. |
+| `window_lock_tabs` | write | Keep new windows out of the nearest tab group around a window. |
+| `window_equalize` | write | Give the windows of a window's group equal shares. |
+| `window_consume` | write | Move a window into the column beside it. It is for a scrolling workspace. |
+| `window_expel` | write | Take a window out into a column of its own. It is for a scrolling workspace. |
+| `window_center` | write | Scroll a window's column to the middle of the output. It is for a scrolling workspace. |
+| `window_column_width` | write | Set the width of a window's column. WIDTH is a share of the output such as 50%, pixels such as 800px, either with + or - to change it by that much, or next and prev for the presets of the config. It is for a scrolling workspace. |
+| `window_column_layout` | write | Show the windows of a window's column stacked or as tabs. It is for a scrolling workspace. |
 | `window_set` | write | Give a window a rule of its own until it closes. KEY and VALUE are those of a window rule in lys-wm's config, and win over every rule there. |
 | `window_cast` | write | Show a window in the dynamic screencasts. A dynamic screencast goes on without a stop when it is pointed at something else. |
 

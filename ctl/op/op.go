@@ -117,6 +117,10 @@ type Spec[S, P, R any] struct {
 	// call for them, as things are now; empty for no question. It may change P
 	// to what it asked about, which Run then does that to and nothing else.
 	Consent func(context.Context, S, *P) (string, error)
+	// Subject names the thing a run acts on, as things are now, for a person
+	// asked about the call; empty for nothing to name. It may change P to that
+	// thing, which Run then acts on and nothing else.
+	Subject func(context.Context, S, *P) (string, error)
 	// WaitsForUser marks an operation that ends when the person has done
 	// something, such as picking a region, so no answer is overdue.
 	WaitsForUser bool
@@ -189,7 +193,7 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 	if spec.WaitsForUser {
 		timeout = 0
 	}
-	params, confirm, touched, consent, run, view := spec.Params, spec.Confirm, spec.Files, spec.Consent, spec.Run, spec.View
+	params, confirm, touched, run, view := spec.Params, spec.Confirm, spec.Files, spec.Run, spec.View
 	return Operation{
 		Verb: spec.Verb, Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples,
 		Effect: spec.Effect, Confirms: spec.Confirm != nil, TellsFiles: spec.Files != nil, Public: spec.Public, Limited: service.limited, Returns: reflect.TypeFor[R](),
@@ -208,19 +212,8 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 					return touched(ctx, client, *values)
 				}
 			}
-			if consent != nil {
-				call.consent = func(ctx context.Context) (string, error) {
-					client, err := service.dial(ctx)
-					if err != nil {
-						return "", err
-					}
-					question, err := consent(ctx, client, values)
-					if err != nil {
-						return "", service.explain(err)
-					}
-					return question, nil
-				}
-			}
+			call.consent = asking(service, values, spec.Consent)
+			call.subject = asking(service, values, spec.Subject)
 			call.run = func(ctx context.Context) (Result, error) {
 				client, err := service.dial(ctx)
 				if err != nil {
@@ -234,6 +227,25 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 			}
 			return call
 		},
+	}
+}
+
+// asking is what ask says of the call's values on the service, nil for no
+// ask.
+func asking[S, P any](service Service[S], values *P, ask func(context.Context, S, *P) (string, error)) func(context.Context) (string, error) {
+	if ask == nil {
+		return nil
+	}
+	return func(ctx context.Context) (string, error) {
+		client, err := service.dial(ctx)
+		if err != nil {
+			return "", err
+		}
+		said, err := ask(ctx, client, values)
+		if err != nil {
+			return "", service.explain(err)
+		}
+		return said, nil
 	}
 }
 

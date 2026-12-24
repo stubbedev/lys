@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -822,6 +823,77 @@ func TestARuleForNoToolMakesEveryCallAsk(t *testing.T) {
 		}
 		if tc.rule != "" && !strings.Contains(strings.Join(log.lines, "\n"), tc.rule) {
 			t.Errorf("%s: logged %q", name, log.lines)
+		}
+	}
+}
+
+// doors is a noun of one operation, open, on the door with the focus unless
+// it names one: the focus moves to door 4 while the user is asked.
+type doors struct {
+	focused int
+	opened  []int
+}
+
+type doorParams struct{ Door *int }
+
+type movingConfirmer struct {
+	fakeConfirmer
+
+	doors *doors
+}
+
+func (m *movingConfirmer) Confirm(ctx context.Context, tool, action string) (dialogqueueipc.Decision, error) {
+	m.doors.focused = 4
+	return m.fakeConfirmer.Confirm(ctx, tool, action)
+}
+
+func (d *doors) noun() op.Noun {
+	on := op.Service[*doors]{Name: "the doors", Dial: func(context.Context) (*doors, error) { return d, nil }}
+	target := func(p doorParams) int { return *cmp.Or(p.Door, &d.focused) }
+	return op.Noun{Name: "door", Declare: func() []op.Operation {
+		return []op.Operation{op.New(on, op.Spec[*doors, doorParams, op.None]{
+			Verb: "open", Effect: op.Write, Public: true, Summary: "Open", View: op.Done,
+			Params: func(p *doorParams) []op.Param { return []op.Param{op.Flag("door", &p.Door, "The door")} },
+			Subject: func(_ context.Context, d *doors, p *doorParams) (string, error) {
+				door := target(*p)
+				if door == 0 {
+					return "", errors.New("no door has the focus")
+				}
+				p.Door = &door
+				return fmt.Sprintf("door %d\u202e", door), nil
+			},
+			Run: func(_ context.Context, d *doors, p doorParams) (op.None, error) {
+				d.opened = append(d.opened, target(p))
+				return op.None{}, nil
+			},
+		})}
+	}}
+}
+
+func TestTheDialogNamesWhatTheCallActsOnAndThatIsWhatIsDone(t *testing.T) {
+	for _, tc := range []struct {
+		confirm []string
+		focused int
+		args    string
+		asked   string
+		opened  []int
+		fails   string
+	}{
+		{[]string{"door_open"}, 3, `{}`, "door_open {}\n\nIt acts on door 3.", []int{3}, ""},
+		{[]string{"door_open"}, 3, `{"door":5}`, "door_open {\"door\":5}\n\nIt acts on door 5.", []int{5}, ""},
+		{nil, 3, `{}`, "", []int{3}, ""},
+		{[]string{"door_open"}, 0, `{}`, "", nil, "no door has the focus"},
+	} {
+		d := &doors{focused: tc.focused}
+		conf := &movingConfirmer{doors: d}
+		conf.allow = true
+		reg := NewRegistry(NounGroups([]op.Noun{d.noun()}, os.Getenv), confirming(tc.confirm...), conf, nil)
+		_, _, err := reg.Call(t.Context(), "door_open", json.RawMessage(tc.args))
+		if (err != nil) != (tc.fails != "") || (err != nil && !strings.Contains(err.Error(), tc.fails)) {
+			t.Errorf("%v %s: %v, want %q", tc.confirm, tc.args, err, tc.fails)
+		}
+		if conf.act != tc.asked || !slices.Equal(d.opened, tc.opened) {
+			t.Errorf("%v %s: asked %q and opened %v, want %q and %v", tc.confirm, tc.args, conf.act, d.opened, tc.asked, tc.opened)
 		}
 	}
 }

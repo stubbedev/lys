@@ -12,13 +12,17 @@ import (
 
 const (
 	onScrolling = "It is for a scrolling workspace."
-	nearestTabs = "the nearest tab group around the focused window"
+	nearestTabs = "the nearest tab group around "
 )
 
-type directionParams struct{ Direction action.Direction }
+type directionParams struct {
+	windowParams
+
+	Direction action.Direction
+}
 
 func directional(on op.Service[windows], verb, summary, help string) op.Operation {
-	return action.New(on, action.Spec[directionParams]{
+	return at(on, action.Spec[directionParams]{
 		Verb: verb, Public: true, Summary: summary, Help: help,
 		Params: func(p *directionParams) []op.Param {
 			return []op.Param{op.Arg("direction", &p.Direction, "Which way")}
@@ -28,7 +32,7 @@ func directional(on op.Service[windows], verb, summary, help string) op.Operatio
 }
 
 func swap(on op.Service[windows]) op.Operation {
-	return directional(on, "swap", "Exchange the focused window with its neighbour", "Each place keeps its size.")
+	return directional(on, "swap", "Exchange a window with its neighbour", "Each place keeps its size.")
 }
 
 // way is where move takes a window: a direction, or out of its group.
@@ -38,12 +42,16 @@ const out way = "out"
 
 func (way) Values() []string { return append(action.Direction("").Values(), string(out)) }
 
-type moveParams struct{ Way way }
+type moveParams struct {
+	windowParams
+
+	Way way
+}
 
 func move(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[moveParams]{
+	return at(on, action.Spec[moveParams]{
 		Verb: "move", Public: true,
-		Summary: "Move the focused window",
+		Summary: "Move a window",
 		Help:    "At the edge of its workspace the window crosses to the neighbouring output. Out lifts it out of its group.",
 		Params: func(p *moveParams) []op.Param {
 			return []op.Param{op.Arg("way", &p.Way, "Which way, or out of its group")}
@@ -57,12 +65,16 @@ func move(on op.Service[windows]) op.Operation {
 	})
 }
 
-type resizeParams struct{ Width, Height int }
+type resizeParams struct {
+	windowParams
+
+	Width, Height int
+}
 
 func resize(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[resizeParams]{
+	return at(on, action.Spec[resizeParams]{
 		Verb: "resize", Public: true,
-		Summary:  "Grow or shrink the focused window",
+		Summary:  "Grow or shrink a window",
 		Examples: []op.Example{{Args: "40 -20", Does: "make it 40 pixels wider and 20 lower"}},
 		Params: func(p *resizeParams) []op.Param {
 			return []op.Param{
@@ -88,12 +100,16 @@ func (position) Values() []string {
 	}
 }
 
-type placeParams struct{ Position position }
+type placeParams struct {
+	windowParams
+
+	Position position
+}
 
 func place(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[placeParams]{
+	return at(on, action.Spec[placeParams]{
 		Verb: "place", Public: true,
-		Summary: "Float the focused window onto a part of the screen",
+		Summary: "Float a window onto a part of the screen",
 		Help:    "Restore returns the window to where it was before, floating or tiled.",
 		Params: func(p *placeParams) []op.Param {
 			return []op.Param{op.Arg("position", &p.Position, "The part of the usable area")}
@@ -129,14 +145,16 @@ func (l groupLayout) wire() string {
 }
 
 type groupParams struct {
+	windowParams
+
 	Layout    groupLayout
 	Ephemeral bool
 }
 
 func group(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[groupParams]{
+	return at(on, action.Spec[groupParams]{
 		Verb: "group", Public: true,
-		Summary: "Wrap the focused window in a new group",
+		Summary: "Wrap a window in a new group",
 		Params: func(p *groupParams) []op.Param {
 			return []op.Param{
 				op.Arg("layout", &p.Layout, "How the group lays out its windows"),
@@ -172,12 +190,16 @@ func (c groupChange) wire() string {
 	}
 }
 
-type regroupParams struct{ Layout groupChange }
+type regroupParams struct {
+	windowParams
+
+	Layout groupChange
+}
 
 func regroup(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[regroupParams]{
+	return at(on, action.Spec[regroupParams]{
 		Verb: "regroup", Public: true,
-		Summary: "Change the layout of the focused window's group",
+		Summary: "Change the layout of a window's group",
 		Help:    "Toggle-tabs goes between tabs and the split before them, opposite between the two splits.",
 		Params: func(p *regroupParams) []op.Param {
 			return []op.Param{op.Arg("layout", &p.Layout, "The new layout")}
@@ -194,7 +216,7 @@ type tabParams struct {
 func tab(on op.Service[windows]) op.Operation {
 	return action.Through(on, action.Spec[tabParams]{
 		Verb: "tab", Public: true,
-		Summary: "Show a tab of " + nearestTabs,
+		Summary: "Show a tab of " + nearestTabs + "the focused window",
 		Params: func(p *tabParams) []op.Param {
 			return []op.Param{
 				op.Arg("tab", &p.Tab, "The number of the tab from 1, next or prev"),
@@ -205,12 +227,16 @@ func tab(on op.Service[windows]) op.Operation {
 	}, anywhere)
 }
 
-type lockParams struct{ State op.Switch }
+type lockParams struct {
+	windowParams
+
+	State op.Switch
+}
 
 func lockTabs(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[lockParams]{
+	return at(on, action.Spec[lockParams]{
 		Verb: "lock-tabs", Public: true,
-		Summary: "Keep new windows out of " + nearestTabs,
+		Summary: "Keep new windows out of " + nearestTabs + "a window",
 		Params: func(p *lockParams) []op.Param {
 			return []op.Param{op.Arg("state", &p.State, "Lock the group, unlock it, or switch between the two")}
 		},
@@ -218,12 +244,16 @@ func lockTabs(on op.Service[windows]) op.Operation {
 	})
 }
 
-type equalizeParams struct{ All bool }
+type equalizeParams struct {
+	windowParams
+
+	All bool
+}
 
 func equalize(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[equalizeParams]{
+	return at(on, action.Spec[equalizeParams]{
 		Verb: "equalize", Public: true,
-		Summary: "Give the windows of the focused window's group equal shares",
+		Summary: "Give the windows of a window's group equal shares",
 		Params: func(p *equalizeParams) []op.Param {
 			return []op.Param{op.Flag("all", &p.All, "Do so for every group of the workspace").Short('a')}
 		},
@@ -236,12 +266,16 @@ type side string
 
 func (side) Values() []string { return []string{string(action.Left), string(action.Right)} }
 
-type consumeParams struct{ Side side }
+type consumeParams struct {
+	windowParams
+
+	Side side
+}
 
 func consume(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[consumeParams]{
+	return at(on, action.Spec[consumeParams]{
 		Verb: "consume", Public: true,
-		Summary: "Move the focused window into the column beside it",
+		Summary: "Move a window into the column beside it",
 		Help:    onScrolling,
 		Params: func(p *consumeParams) []op.Param {
 			return []op.Param{op.Arg("side", &p.Side, "The side the column is on")}
@@ -251,29 +285,33 @@ func consume(on op.Service[windows]) op.Operation {
 }
 
 func expel(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[op.None]{
+	return at(on, action.Spec[windowParams]{
 		Verb: "expel", Public: true,
-		Summary: "Take the focused window out into a column of its own",
+		Summary: "Take a window out into a column of its own",
 		Help:    onScrolling,
-		Action:  func(op.None) string { return "expel" },
+		Action:  func(windowParams) string { return "expel" },
 	})
 }
 
 func center(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[op.None]{
+	return at(on, action.Spec[windowParams]{
 		Verb: "center", Public: true,
-		Summary: "Scroll the focused column to the middle of the output",
+		Summary: "Scroll a window's column to the middle of the output",
 		Help:    onScrolling,
-		Action:  func(op.None) string { return "center" },
+		Action:  func(windowParams) string { return "center" },
 	})
 }
 
-type columnWidthParams struct{ Width string }
+type columnWidthParams struct {
+	windowParams
+
+	Width string
+}
 
 func columnWidth(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[columnWidthParams]{
+	return at(on, action.Spec[columnWidthParams]{
 		Verb: "column-width", Public: true,
-		Summary: "Set the width of the focused column",
+		Summary: "Set the width of a window's column",
 		Help:    "WIDTH is a share of the output such as 50%, pixels such as 800px, either with + or - to change it by that much, or next and prev for the presets of the config. " + onScrolling,
 		Examples: []op.Example{
 			{Args: "50%", Does: "take half of the output"},
@@ -299,12 +337,16 @@ const (
 
 func (columnView) Values() []string { return []string{string(stacked), string(tabbed)} }
 
-type columnLayoutParams struct{ Layout columnView }
+type columnLayoutParams struct {
+	windowParams
+
+	Layout columnView
+}
 
 func columnLayout(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[columnLayoutParams]{
+	return at(on, action.Spec[columnLayoutParams]{
 		Verb: "column-layout", Public: true,
-		Summary: "Show the windows of the focused column stacked or as tabs",
+		Summary: "Show the windows of a window's column stacked or as tabs",
 		Help:    onScrolling,
 		Params: func(p *columnLayoutParams) []op.Param {
 			return []op.Param{op.Arg("layout", &p.Layout, "How to show them")}
@@ -324,7 +366,7 @@ type setParams struct {
 }
 
 func set(on op.Service[windows]) op.Operation {
-	return action.Through(on, action.Spec[setParams]{
+	declared := action.SpecOf(action.Spec[setParams]{
 		Verb: "set", Public: true,
 		Summary: "Give a window a rule of its own until it closes",
 		Help:    "KEY and VALUE are those of a window rule in lys-wm's config, and win over every rule there.",
@@ -345,10 +387,14 @@ func set(on op.Service[windows]) op.Operation {
 	}, func(ctx context.Context, s windows, p setParams, act func(setParams) string) error {
 		return s.DispatchTo(ctx, &p.Window, func(*wmipc.WindowID) string { return act(p) })
 	})
+	declared.Subject = func(ctx context.Context, s windows, p *setParams) (string, error) {
+		return subjectGiven(ctx, s, &p.Window)
+	}
+	return op.New(on, declared)
 }
 
 func cast(on op.Service[windows]) op.Operation {
-	return action.Through(on, action.Spec[windowParams]{
+	return aimed(on, action.Spec[windowParams]{
 		Verb: "cast", Public: true,
 		Summary: "Show a window in the dynamic screencasts",
 		Help:    "A dynamic screencast goes on without a stop when it is pointed at something else.",

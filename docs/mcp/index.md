@@ -81,6 +81,11 @@ that leads to it. The dialog shows the whole call.
 one is paired first, and if it is a keyboard it then types into the session. The dialog
 names the device, what it calls itself and its address.
 
+The dialog of a `window_` tool names the window the call acts on, by its ID, app and
+title: the focused one when the call names none, taken as the user is asked. The call
+then acts on that window even if another has the focus by then, and fails with
+`not_found` and does nothing when it is gone.
+
 `config_get` answers an API key as `(hidden)`, on its own and in its section, while
 `$NAME` stays. `config_set` refuses `(hidden)` as an API key, so that a section that
 was read and set again does not lose the one it has: leave the key out. The header
