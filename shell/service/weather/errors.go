@@ -13,6 +13,7 @@ type ErrorKind int
 const (
 	ErrOther ErrorKind = iota
 	ErrAPIKeyMissing
+	ErrAPIKeyRejected
 	ErrNetwork
 	ErrRateLimited
 )
@@ -68,6 +69,10 @@ func rateLimited(provider string) *Error {
 
 func apiKeyMissing(provider string) *Error {
 	return &Error{Kind: ErrAPIKeyMissing, Provider: provider, msg: provider + " requires an API key in config"}
+}
+
+func apiKeyRejected(provider string, status int) *Error {
+	return &Error{Kind: ErrAPIKeyRejected, Provider: provider, Status: status, msg: fmt.Sprintf("%s refused the configured API key (HTTP %d)", provider, status)}
 }
 
 // kindOf is the UI category of any error.

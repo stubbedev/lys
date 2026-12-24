@@ -201,15 +201,16 @@ func TestHTTPStatusesMapToTheirErrors(t *testing.T) {
 		status    int
 		access    access
 		kind      ErrorKind
+		status    int
 		retryable bool
 	}{
-		{429, openAccess, ErrRateLimited, true},
-		{503, openAccess, ErrOther, true},
-		{404, openAccess, ErrOther, false},
-		{401, keyedAccess, ErrAPIKeyMissing, false},
-		{403, keyedAccess, ErrAPIKeyMissing, false},
+		{429, openAccess, ErrRateLimited, 0, true},
+		{503, openAccess, ErrOther, 503, true},
+		{404, openAccess, ErrOther, 404, false},
+		{401, keyedAccess, ErrAPIKeyRejected, 401, false},
+		{403, keyedAccess, ErrAPIKeyRejected, 403, false},
 		// Open-Meteo has no key: its 401 is an ordinary status error.
-		{401, openAccess, ErrOther, false},
+		{401, openAccess, ErrOther, 401, false},
 	} {
 		url := serveJSON(t, tc.status, `{}`, nil)
 		err := At(url).getJSON(context.Background(), api{"p", url, tc.access}, nil, &struct{}{})

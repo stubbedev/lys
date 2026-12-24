@@ -96,6 +96,8 @@ func weatherErrorText(st weather.Status) string {
 	switch st.Error {
 	case weather.ErrAPIKeyMissing:
 		return i18n.T("dropdown-weather-error-api-key", i18n.Str("provider", st.Provider))
+	case weather.ErrAPIKeyRejected:
+		return i18n.T("dropdown-weather-error-api-key-rejected", i18n.Str("provider", st.Provider))
 	case weather.ErrNetwork:
 		return i18n.T("dropdown-weather-error-network")
 	case weather.ErrRateLimited:

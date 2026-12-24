@@ -138,6 +138,12 @@ func TestWeatherErrorTextNamesTheCause(t *testing.T) {
 	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrAPIKeyMissing, Provider: "weatherapi"}); got != i18n.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi")) {
 		t.Errorf("api key = %q", got)
 	}
+	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrAPIKeyRejected, Provider: "weatherapi"}); got != i18n.T("dropdown-weather-error-api-key-rejected", i18n.Str("provider", "weatherapi")) {
+		t.Errorf("rejected api key = %q", got)
+	}
+	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrAPIKeyRejected, Provider: "weatherapi"}); got != i18n.T("dropdown-weather-error-api-key-rejected", i18n.Str("provider", "weatherapi")) {
+		t.Errorf("api key rejected = %q", got)
+	}
 	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrNetwork}); got != i18n.T("dropdown-weather-error-network") {
 		t.Errorf("network = %q", got)
 	}

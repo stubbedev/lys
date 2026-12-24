@@ -52,7 +52,7 @@ type api struct {
 }
 
 // getJSON GETs a's endpoint with query and decodes the reply into into.
-// A keyed API's 401/403 reports ErrAPIKeyMissing. 429 is a rate limit,
+// A keyed API's 401/403 reports ErrAPIKeyRejected. 429 is a rate limit,
 // any other non-2xx a status error.
 func (p *Providers) getJSON(ctx context.Context, a api, query url.Values, into any) error {
 	provider, u := a.provider, a.endpoint
@@ -70,7 +70,7 @@ func (p *Providers) getJSON(ctx context.Context, a api, query url.Values, into a
 	defer resp.Body.Close()
 	switch {
 	case a.access == keyedAccess && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden):
-		return apiKeyMissing(provider)
+		return apiKeyRejected(provider, resp.StatusCode)
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return rateLimited(provider)
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
