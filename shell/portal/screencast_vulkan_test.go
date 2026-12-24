@@ -182,7 +182,8 @@ func TestOutputStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 	}
 }
 
-// zeroCopy starts target's stream, which must take the GPU.
+// zeroCopy starts target's stream, which must take the GPU and show on a
+// PipeWire node.
 func zeroCopy(t *testing.T, streams screenStreams, target sharepickeripc.Target) screenStream {
 	t.Helper()
 	s, err := streams.start(target, cursorHidden, 30)
@@ -192,6 +193,10 @@ func zeroCopy(t *testing.T, streams screenStreams, target sharepickeripc.Target)
 	if src := s.(*pipewireStream).source; !isGPU(src) {
 		s.Close()
 		t.Fatalf("%s streams from %T, not zero-copy", target.Payload(), src)
+	}
+	if w, h := s.Size(); w <= 0 || h <= 0 || s.NodeID() == 0 {
+		s.Close()
+		t.Fatalf("%s streams %dx%d on node %d", target.Payload(), w, h, s.NodeID())
 	}
 	return s
 }
@@ -267,9 +272,6 @@ func TestWindowStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 	streams := screenStreams{openDevice: openVulkanAllocator, now: time.Now}
 	s := zeroCopy(t, streams, window)
 	w, h := s.Size()
-	if w <= 0 || h <= 0 || s.NodeID() == 0 {
-		t.Fatalf("the GPU stream is %dx%d on node %d", w, h, s.NodeID())
-	}
 	consumer := pwtest.Consume(t, screencastNode)
 	for range 2 {
 		if size := consumer.Frame(t); size != uint32(w*h*4) {

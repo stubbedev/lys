@@ -1,37 +1,40 @@
 package portal
 
 import (
-	"os"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
-// The real capture-to-PipeWire path against a private headless
-// compositor; runs only with LYS_SHELL_CAPTURE_HEADLESS=1 and
-// WAYLAND_DISPLAY/XDG_RUNTIME_DIR pointing at that session (it must
-// never stream a developer's screen). The PipeWire daemon is private.
-func TestHeadlessScreenStreams(t *testing.T) {
-	if os.Getenv("LYS_SHELL_CAPTURE_HEADLESS") == "" {
-		t.Skip("LYS_SHELL_CAPTURE_HEADLESS is not set")
-	}
+// firstOutput is the first output the test's compositor lists.
+func firstOutput(t *testing.T) capture.Output {
+	t.Helper()
 	c, err := capture.Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer c.Close()
 	outs := c.Outputs()
-	_ = c.Close()
 	if len(outs) == 0 || outs[0].Name == "" {
 		t.Fatalf("outputs = %v", outs)
 	}
+	return outs[0]
+}
+
+// The real capture-to-PipeWire path, through shared memory, on a private
+// headless sway and a private PipeWire daemon.
+func TestHeadlessScreenStreams(t *testing.T) {
+	swaytest.Start(t)
 	pwtest.Start(t)
+	output := firstOutput(t).Name
 	streams := screenStreams{openDevice: openVulkanAllocator, now: time.Now}
 	for _, target := range []sharepickeripc.Target{
-		{Kind: sharepickeripc.TargetOutput, Name: outs[0].Name},
-		{Kind: sharepickeripc.TargetRegion, Name: outs[0].Name, X: 10, Y: 20, Width: 200, Height: 100},
+		{Kind: sharepickeripc.TargetOutput, Name: output},
+		{Kind: sharepickeripc.TargetRegion, Name: output, X: 10, Y: 20, Width: 200, Height: 100},
 	} {
 		s, err := streams.start(target, cursorEmbedded, defaultFPS)
 		if err != nil {
@@ -51,39 +54,5 @@ func TestHeadlessScreenStreams(t *testing.T) {
 	}
 	if _, err := streams.start(sharepickeripc.Target{Kind: sharepickeripc.TargetWindow, Name: "no-such-window"}, cursorHidden, defaultFPS); err == nil {
 		t.Error("a missing window streamed")
-	}
-}
-
-// TestHeadlessGPUStream takes the zero-copy path against a private
-// compositor that renders on the GPU (WLR_RENDERER=gles2 on a render
-// node); LYS_SHELL_CAPTURE_DMABUF=1 asks for it, with the same rule as
-// above: never a developer's screen.
-func TestHeadlessGPUStream(t *testing.T) {
-	if os.Getenv("LYS_SHELL_CAPTURE_DMABUF") == "" {
-		t.Skip("LYS_SHELL_CAPTURE_DMABUF is not set")
-	}
-	c, err := capture.Connect()
-	if err != nil {
-		t.Fatal(err)
-	}
-	outs := c.Outputs()
-	_ = c.Close()
-	if len(outs) == 0 {
-		t.Fatal("no outputs")
-	}
-	pwtest.Start(t)
-	streams := screenStreams{openDevice: openVulkanAllocator, now: time.Now}
-	s, err := streams.start(sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: outs[0].Name}, cursorHidden, 30)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	if src := s.(*pipewireStream).source; src == nil {
-		t.Fatal("no source")
-	} else if _, ok := src.(*gpuSource); !ok {
-		t.Fatalf("the output streams from %T, not the zero-copy source", src)
-	}
-	if w, h := s.Size(); w <= 0 || h <= 0 || s.NodeID() == 0 {
-		t.Errorf("stream %dx%d node %d", w, h, s.NodeID())
 	}
 }

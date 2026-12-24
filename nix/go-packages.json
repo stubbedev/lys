@@ -20947,6 +20947,7 @@
       "desktop/i18n/locales/shell",
       "desktop/opener",
       "desktop/spawn",
+      "desktop/swaytest",
       "lib/dbustest",
       "lib/portalrequest",
       "lib/shellbus/shellbustest",
@@ -21005,6 +21006,7 @@
     "testImports": [
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
+      "desktop/swaytest",
       "lib/evdev",
       "lib/logtest",
       "lib/testhome",
@@ -21017,7 +21019,6 @@
     ],
     "testExternal": [
       "bytes",
-      "os",
       "sync/atomic",
       "testing"
     ]

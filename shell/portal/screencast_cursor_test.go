@@ -42,16 +42,7 @@ func newCursorRig(t *testing.T) *cursorRig {
 		t.Fatal(err)
 	}
 	t.Cleanup(pointer.Close)
-	c, err := capture.Connect()
-	if err != nil {
-		t.Fatal(err)
-	}
-	outs := c.Outputs()
-	_ = c.Close()
-	if len(outs) == 0 {
-		t.Fatal("lys-wm lists no output")
-	}
-	o := outs[0]
+	o := firstOutput(t)
 	r := &cursorRig{
 		t: t, painter: p, pointer: pointer, target: sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: o.Name},
 		w: uint32(o.Width), h: uint32(o.Height),

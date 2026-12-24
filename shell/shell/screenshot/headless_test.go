@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
@@ -22,20 +23,10 @@ import (
 	"github.com/stubbedev/lys/ui/app"
 )
 
-// The compositor-in-the-loop half: real captures against a private
-// headless compositor (sway on the pixman renderer). It runs only with
-// LYS_SHELL_CAPTURE_HEADLESS=1 and WAYLAND_DISPLAY/XDG_RUNTIME_DIR pointing
-// at that private session - it must never capture a developer's
-// screen.
-func requireHeadless(t *testing.T) {
-	t.Helper()
-	if os.Getenv("LYS_SHELL_CAPTURE_HEADLESS") == "" {
-		t.Skip("LYS_SHELL_CAPTURE_HEADLESS is not set")
-	}
-}
-
+// Real captures of a private headless sway's output: whole by name, frozen
+// with every other, and the errors that name what is not there.
 func TestHeadlessCaptureOutput(t *testing.T) {
-	requireHeadless(t)
+	swaytest.Start(t)
 	img, err := captureOutput("", capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
@@ -66,8 +57,10 @@ func TestHeadlessCaptureOutput(t *testing.T) {
 	}
 }
 
+// A region request on a private headless sway saves the crop of the frozen
+// output as a picture of the region's size.
 func TestHeadlessHostRegionSavesTheCrop(t *testing.T) {
-	requireHeadless(t)
+	swaytest.Start(t)
 	var mem memory.Shared
 	frozen, err := captureAllOutputs(&mem, capture.CursorHidden)
 	if err != nil {

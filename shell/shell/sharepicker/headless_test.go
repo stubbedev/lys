@@ -1,19 +1,16 @@
 package sharepicker
 
 import (
-	"os"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/shell/service/sharepreview"
 )
 
-// Real previews against a private headless compositor; runs only with
-// LYS_SHELL_CAPTURE_HEADLESS=1 and the session variables pointing at it.
+// Real previews of a private headless sway without a window.
 func TestHeadlessPreviews(t *testing.T) {
-	if os.Getenv("LYS_SHELL_CAPTURE_HEADLESS") == "" {
-		t.Skip("LYS_SHELL_CAPTURE_HEADLESS is not set")
-	}
+	swaytest.Start(t)
 	c, err := capture.Connect()
 	if err != nil {
 		t.Fatal(err)
@@ -36,5 +33,7 @@ func TestHeadlessPreviews(t *testing.T) {
 	if _, err := sharepreview.WindowThumb(sharepreview.Toplevel{Class: "no.such.app", Title: "x"}, 100); err == nil {
 		t.Fatal("a missing window previewed")
 	}
-	_ = fallbackToplevels() // must not fail on a compositor with no windows
+	if got := fallbackToplevels(); len(got) != 0 {
+		t.Errorf("a compositor without a window lists %+v", got)
+	}
 }
