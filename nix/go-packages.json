@@ -3556,7 +3556,6 @@
       "desktop/spawn",
       "lib/fileuri",
       "lib/i18n",
-      "lib/inotify",
       "lib/xdg"
     ],
     "external": [
@@ -3564,7 +3563,6 @@
       "errors",
       "fmt",
       "github.com/stubbedev/fsd",
-      "golang.org/x/sys/unix",
       "io/fs",
       "log",
       "os",
@@ -5768,8 +5766,7 @@
   },
   "desktop/vfs/localcopy": {
     "imports": [
-      "desktop/vfs",
-      "lib/inotify"
+      "desktop/vfs"
     ],
     "external": [
       "context",
@@ -5778,10 +5775,9 @@
       "encoding/hex",
       "errors",
       "fmt",
-      "golang.org/x/sys/unix",
+      "github.com/stubbedev/fsd",
       "io",
       "io/fs",
-      "iter",
       "log",
       "os",
       "path",
@@ -7386,33 +7382,6 @@
     "testExternal": [
       "math",
       "runtime",
-      "testing"
-    ]
-  },
-  "lib/inotify": {
-    "imports": [
-      "lib/intconv"
-    ],
-    "external": [
-      "bytes",
-      "encoding/binary",
-      "errors",
-      "fmt",
-      "golang.org/x/sys/unix",
-      "iter",
-      "os",
-      "sync/atomic",
-      "syscall",
-      "time"
-    ],
-    "testImports": [
-      "lib/testbuild",
-      "lib/waittest"
-    ],
-    "testExternal": [
-      "io/fs",
-      "path/filepath",
-      "slices",
       "testing"
     ]
   },
@@ -11239,12 +11208,12 @@
   },
   "lib/uaccess": {
     "imports": [
-      "lib/inotify",
       "lib/kernfs"
     ],
     "external": [
       "errors",
       "fmt",
+      "github.com/stubbedev/fsd",
       "golang.org/x/sys/unix",
       "io/fs",
       "os",
@@ -11537,17 +11506,14 @@
   },
   "lib/wallclock": {
     "imports": [
-      "lib/inotify",
       "lib/timerfd"
     ],
     "external": [
       "errors",
       "fmt",
-      "golang.org/x/sys/unix",
-      "iter",
+      "github.com/stubbedev/fsd",
       "log",
       "os",
-      "path/filepath",
       "strings",
       "sync",
       "sync/atomic",
@@ -11559,6 +11525,8 @@
       "lib/wallclock/wallclocktest"
     ],
     "testExternal": [
+      "golang.org/x/sys/unix",
+      "path/filepath",
       "testing"
     ]
   },
@@ -13795,7 +13763,9 @@
       "time"
     ],
     "testImports": [
+      "desktop/service/lyswm/lyswmtest",
       "lib/testbuild",
+      "lib/wmipc",
       "shell/service/dialogqueueipc"
     ],
     "testExternal": [
@@ -14473,7 +14443,6 @@
     "testImports": [
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
-      "lib/inotify",
       "lib/logind/logindtest",
       "lib/polkit/polkittest",
       "lib/systemd1",
@@ -14491,7 +14460,8 @@
       "maps",
       "path/filepath",
       "reflect",
-      "testing"
+      "testing",
+      "unsafe"
     ]
   },
   "power/internal/devicepower": {
@@ -15716,7 +15686,6 @@
       "desktop/identity",
       "lib/dbusx",
       "lib/fdtest",
-      "lib/inotify",
       "lib/testhome",
       "lib/wldisplay",
       "lib/wmipc",
@@ -15725,7 +15694,7 @@
     "testExternal": [
       "bytes",
       "encoding/json",
-      "golang.org/x/sys/unix",
+      "github.com/stubbedev/fsd",
       "path/filepath",
       "strings",
       "testing"
@@ -17685,7 +17654,8 @@
       "lib/waittest"
     ],
     "testExternal": [
-      "testing"
+      "testing",
+      "time"
     ]
   },
   "shell/service/dialogqueueipc": {
@@ -19027,14 +18997,13 @@
   "shell/service/privacy": {
     "imports": [
       "desktop/feed",
-      "desktop/service/pulse",
-      "lib/inotify"
+      "desktop/service/pulse"
     ],
     "external": [
       "cmp",
       "errors",
       "fmt",
-      "golang.org/x/sys/unix",
+      "github.com/stubbedev/fsd",
       "io/fs",
       "log",
       "os",
@@ -21531,7 +21500,6 @@
       "desktop/drmconn",
       "lib/drm",
       "lib/fourcc",
-      "lib/inotify",
       "lib/intconv",
       "lib/kernfs",
       "lib/third_party/gomath",
@@ -21542,6 +21510,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/fsd",
       "golang.org/x/sys/unix",
       "image",
       "io/fs",
@@ -21705,7 +21674,6 @@
       "lib/fourcc",
       "lib/gpu",
       "lib/icons",
-      "lib/inotify",
       "lib/intconv",
       "lib/logutil",
       "lib/portalrequest",
@@ -21766,6 +21734,7 @@
       "encoding/json",
       "errors",
       "fmt",
+      "github.com/stubbedev/fsd",
       "golang.org/x/sys/unix",
       "image",
       "io",
