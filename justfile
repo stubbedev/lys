@@ -555,7 +555,7 @@ cold-path-check:
             failed=1
         fi
     done < "$dir/staged"
-    for required in lys-go-module-cache lys-go-modules; do
+    for required in lys-go-module-cache lys-go-modules lys-go-base-module-cache lys-go-base-modules; do
         if ! grep -q -- "-$required\(-\|\.drv$\)" <<< "$requisites"; then
             echo "cold-path-check: the caches stage does not build $required, which every layer reads" >&2
             failed=1
@@ -669,8 +669,9 @@ update:
     go mod tidy
     just vendor-hash
 
-# Set nix/go.nix's vendorHash to the hash of the modules go.sum pins.
+# Set the vendorHash of nix/go.nix and nix/go-base-modules.nix to the hashes of the modules go.sum pins.
 vendor-hash:
+    nix run github:stubbedev/lys-ci#vendor-hash -- nix/go-base-modules.nix .#lys-polkit.baseGoModules
     nix run github:stubbedev/lys-ci#vendor-hash -- nix/go.nix .#lys-polkit.goModules
 
 # A release tag's workflow builds every component's packages. Each recipe tags

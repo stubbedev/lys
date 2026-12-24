@@ -45,10 +45,21 @@
       goMod)
     .paths;
 
+  base = import ./go-base-modules.nix;
+  baseRequirements = map (path: let
+    requirement = lib.findFirst (required: required != null) (throw "lysGo: nix/go-base-modules.nix names ${path}, which go.mod does not require") (map (builtins.match "(require )?[[:space:]]*${lib.escapeRegex path} (v[^ ]+)( // indirect)?") goMod);
+  in "require ${path} ${lib.elemAt requirement 1}")
+  base.modules;
+  baseGoMod = lib.concatLines (lib.filter (line: builtins.match "(module|go|toolchain) .*" line != null) goMod ++ baseRequirements);
+  baseGoSum = lib.concatLines (lib.filter (line: lib.any (path: lib.hasPrefix "${path} " line) base.modules) (lib.splitString "\n" (builtins.readFile ../go.sum)));
+  isExternal = import': lib.hasInfix "." (lib.head (lib.splitString "/" import'));
+  isBase = import': !isExternal import' || lib.any (path: import' == path || lib.hasPrefix "${path}/" import') base.modules;
+
   goPackages = lib.importJSON ./go-packages.json;
   goPackageDirs = lib.attrNames goPackages;
   externalImports =
     lib.unique (lib.concatMap (entry: (entry.external or []) ++ (entry.testExternal or [])) (lib.attrValues goPackages));
+  baseImports = lib.filter (import': isExternal import' && isBase import') externalImports;
   goPackage = consumer: dir:
     goPackages.${dir} or (throw "lysGo: ${consumer} names the Go package ${dir}, which nix/go-packages.json does not list; run just go-packages");
   expandPattern = consumer: pattern: let
@@ -156,36 +167,77 @@ in {
       proxyVendor = true;
       env.CGO_ENABLED = "0";
     };
-    goModules =
+    goModules = downloadModules {
+      name = "lys-go-modules";
+      src = modulesSource;
+      vendorHash = "sha256-I46dCpu7dmr7bGB3iJVNYoQPL5e+BWdCwiiwQ8yaEJY=";
+    };
+    moduleCache = extractModules {
+      name = "lys-go-module-cache";
+      src = modulesSource;
+      modules = requiredModules;
+      inherit goModules;
+    };
+    baseSource =
+      pkgs.runCommand "lys-go-base-module-source" {
+        inherit baseGoMod baseGoSum;
+        passAsFile = ["baseGoMod" "baseGoSum"];
+      } ''
+        mkdir "$out"
+        cp "$baseGoModPath" "$out/go.mod"
+        cp "$baseGoSumPath" "$out/go.sum"
+      '';
+    baseGoModules = downloadModules {
+      name = "lys-go-base-modules";
+      src = baseSource;
+      inherit (base) vendorHash;
+    };
+    baseModuleCache = extractModules {
+      name = "lys-go-base-module-cache";
+      src = baseSource;
+      goModules = baseGoModules;
+      inherit (base) modules;
+    };
+    downloadModules = {
+      name,
+      src,
+      vendorHash,
+    }:
       (buildGoModule (goEnv
         // {
-          pname = "lys-go-modules";
+          pname = name;
           version = "0";
-          src = modulesSource;
-          vendorHash = "sha256-I46dCpu7dmr7bGB3iJVNYoQPL5e+BWdCwiiwQ8yaEJY=";
-          overrideModAttrs = _: {name = "lys-go-modules";};
+          inherit src vendorHash;
+          overrideModAttrs = _: {inherit name;};
         }))
       .goModules;
-    moduleCache = pkgs.runCommand "lys-go-module-cache" {nativeBuildInputs = [go];} ''
-      export HOME="$TMPDIR" GOMODCACHE="$out" GOPROXY=file://${goModules} GOSUMDB=off GOTOOLCHAIN=local
-      mkdir module
-      cd module
-      cp ${modulesSource}/go.mod ${modulesSource}/go.sum .
-      go mod download ${lib.escapeShellArgs requiredModules}
-      find "$out/cache/download" -name '*.zip' -delete
-    '';
+    extractModules = {
+      name,
+      src,
+      goModules,
+      modules,
+    }:
+      pkgs.runCommand name {nativeBuildInputs = [go];} ''
+        export HOME="$TMPDIR" GOMODCACHE="$out" GOPROXY=file://${goModules} GOSUMDB=off GOTOOLCHAIN=local
+        mkdir module
+        cd module
+        cp ${src}/go.mod ${src}/go.sum .
+        go mod download ${lib.escapeShellArgs modules}
+        find "$out/cache/download" -name '*.zip' -delete
+      '';
     buildConfig =
       goEnv
       // {
         vendorHash = null;
         src = modulesSource;
       };
-    seedBuildCache = layers:
+    baseBuildConfig = buildConfig // {src = baseSource;};
+    seedBuildCache = modules: layers:
       ''
         mkdir -p "$GOCACHE"
       ''
       + lib.optionalString (layers != []) ''
-        export GOMODCACHE=${moduleCache} GOPROXY=off
+        export GOMODCACHE=${modules} GOPROXY=off
         cp -rs --no-preserve=mode --remove-destination ${lib.concatMapStringsSep " " (layer: "${layer}/.") layers} "$GOCACHE"
       ''
       + ''
@@ -269,23 +321,45 @@ in {
             '';
           };
         packages = ["std"];
-        configure = seedBuildCache [];
+        configure = seedBuildCache moduleCache [];
+      };
+      baseModules = buildCacheLayer {
+        name = "base-modules${suffix}";
+        config = baseBuildConfig // {inherit env;};
+        packages = baseImports;
+        configure = seedBuildCache baseModuleCache [std];
       };
       thirdParty = buildCacheLayer {
         name = "modules${suffix}";
         config = buildConfig // {inherit env;};
         packages = externalImports;
-        configure = seedBuildCache [std];
+        configure = seedBuildCache moduleCache baseSeeds;
       };
+      baseSeeds = [std baseModules];
+      seeds = baseSeeds ++ [thirdParty];
       dependencies = dir: let
         members = layerMembers dir;
       in
         lib.subtractLists members (importClosure dir members);
-      lysPackage = dir: layers:
+      lysPackage = dir: layers: let
+        needsBaseAlone = lib.all (dir: lib.all isBase ((goPackage dir dir).external or [])) (layerMembers dir ++ dependencies dir);
+        modules =
+          if needsBaseAlone
+          then {
+            config = baseBuildConfig;
+            cache = baseModuleCache;
+            layers = baseSeeds;
+          }
+          else {
+            config = buildConfig;
+            cache = moduleCache;
+            layers = seeds;
+          };
+      in
         buildCacheLayer {
           name = "${lib.replaceStrings ["/"] ["-"] dir}${suffix}";
           config =
-            buildConfig
+            modules.config
             // {
               inherit env;
               postUnpack = ''
@@ -294,11 +368,12 @@ in {
               postBuild = requireCompiledOnly;
             };
           packages = map importPath (layerMembers dir);
-          configure = seedBuildCache layers;
+          configure = seedBuildCache modules.cache (modules.layers ++ layers);
         };
-      lysPackages = lib.mapAttrs (dir: _: lysPackage dir (seeded (dependencies dir))) libraries;
-      seeded = dirs: [std thirdParty] ++ map (dir: lysPackages.${dir}) (layerTops dirs);
-      layered = dirs: cached: seedBuildCache (seeded dirs) + requireCached cached;
+      lysLayers = dirs: map (dir: lysPackages.${dir}) (layerTops dirs);
+      lysPackages = lib.mapAttrs (dir: _: lysPackage dir (lysLayers (dependencies dir))) libraries;
+      seeded = dirs: seeds ++ lysLayers dirs;
+      layered = dirs: cached: seedBuildCache moduleCache (seeded dirs) + requireCached cached;
       configure = dirs: layered dirs (lib.filter isLibrary dirs);
     in {
       inherit layered configure seeded requireImported lysPackage;
@@ -346,7 +421,7 @@ in {
           postConfigure = sharedCaches.layered [] (lib.filter isLibrary built);
           doCheck = false;
         }));
-      unlayeredLayer = pkgs.testers.testBuildFailure (sharedCaches.lysPackage "lib/upower" (sharedCaches.seeded []));
+      unlayeredLayer = pkgs.testers.testBuildFailure (sharedCaches.lysPackage "lib/upower" []);
       expectFailure = what: failure: messages:
         lib.concatMapStrings (message: ''
           grep -qF ${lib.escapeShellArg message} ${failure}/testBuildFailure.log || {
@@ -414,7 +489,7 @@ in {
                 passthru =
                   (args.passthru or {})
                   // {
-                    inherit goModules;
+                    inherit goModules baseGoModules;
                     goBuildCaches = caches.seeded built;
                   };
                 version = "0-unstable-${lib.substring 0 8 (builtins.unsafeDiscardStringContext (baseNameOf finalAttrs.src))}";

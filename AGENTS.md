@@ -23,7 +23,7 @@ Tests that start a compositor, a bus or a session run in a container
 (`just <component>::docker <recipe>`), a NixOS VM (`just checks <name>`) or CI,
 never against the desktop session on the host.
 
-After a `go.mod` change, refresh the one `vendorHash` with `just vendor-hash`.
+After a `go.mod` change, refresh the `vendorHash`es with `just vendor-hash`.
 A new component, or a new CI job, is an entry in `ci/components.json`.
 
 Verify locally before pushing, push, and check CI once when pushes stop. A red

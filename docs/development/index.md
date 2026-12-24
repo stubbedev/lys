@@ -51,15 +51,15 @@ LYS_TEST_PACKAGES=./internal/harness LYS_TEST_RUN=Cursor just wm::docker test
 | `just issue-forms` | Rewrite the issue forms' area dropdown (`.github/ISSUE_TEMPLATE/`) and the issue labeler's map from each area to its label (`.github/workflows/issue-labeler.yml`) after a change to the `issue-areas` of `ci/components.json` or to the forms' templates in `ci/issueforms/templates/`. |
 | `just issue-labels` | Print the `gh label create` commands that give each issue area's label its colour and description on GitHub. |
 | `just update` | Update every Go dependency, then the vendor hash. |
-| `just vendor-hash` | Recompute the one `vendorHash` in `nix/go.nix` after a `go.mod` change. |
+| `just vendor-hash` | Recompute the `vendorHash` of `nix/go.nix` and of `nix/go-base-modules.nix` after a `go.mod` change. |
 | `just release-patch`, `release-minor`, `release-major` | Tag the next release once CI passed on the commit. |
 
 ## Nix
 
-The root flake builds every component from one source tree with one
-`vendorHash`, so a `go.mod` change needs one `just vendor-hash`. The hash
-covers the module cache `go.mod` and `go.sum` pin, and nothing else of the
-tree. Each package's source is only what it builds from: `go.mod`, `go.sum`,
+The root flake builds every component from one source tree and one download of
+its modules, so a `go.mod` change needs one `just vendor-hash`. The `vendorHash`
+of `nix/go.nix` covers the module cache `go.mod` and `go.sum` pin, and nothing
+else of the tree. Each package's source is only what it builds from: `go.mod`, `go.sum`,
 the Go packages its `subPackages` and `goPackages` import (with the test files
 and test imports of its `goTests`), the files they embed, and the `resources`
 its install steps read, all repository paths. `lysGo.build` in `nix/go.nix`
@@ -72,7 +72,9 @@ needs it, and holding only the entries it compiled:
 `lys-go-build-cache-std`, the whole standard library, a derivation of the Go
 toolchain alone; `lys-go-build-cache-modules`, every package of every module
 `go.mod` requires that the tree imports, a derivation of `go.mod` and
-`go.sum` alone, so a new import of a module lys already requires rebuilds
+`go.sum` alone, over `lys-go-build-cache-base-modules`, the same of the modules
+`nix/go-base-modules.nix` names (`golang.org/x/sys`) and of their lines in
+`go.mod` and `go.sum` alone, so a new import of a module lys already requires rebuilds
 nothing (keyed on the set of third-party packages lys imported, folio's first
 import of `golang.org/x/text/encoding/htmlindex` rebuilt it and every Go
 package of every lane cold, past the lane builds' 6 minutes); and one
@@ -86,7 +88,10 @@ anyway, and every layer is a derivation whose Nix overhead outweighs
 compiling a small package, so the 739 layers of run 49097938233 are 550. Every build after
 the standard library's reads the modules from `lys-go-module-cache`, the
 modules `go.mod` requires extracted once from the `vendorHash` download, read
-only. A program's build links the layers of its packages into its `GOCACHE`
+only. The layer of a lys package that imports no module but the base ones, itself
+or through another, is built from those alone (`lys-go-base-module-cache`), so a
+bump of any other module leaves it: that is two thirds of the layers, and a bump
+of fsd, which rebuilt all 784, rebuilds 240. A program's build links the layers of its packages into its `GOCACHE`
 and compiles only its `main` packages and tests before it links: lys-shell's
 build phase took 4 s on its layers on twelve x86_64 cores, where compiling its
 380 packages itself had taken 3 to 4 minutes on four CI cores. Every program first asks `go list`
@@ -391,7 +396,10 @@ another lane's build:
    the x86_64 cold path outgrew them (run 49097938233: 8m47s of layers, timed
    out); layers only for packages that more than one package or a test imports,
    each compiled with one `go` command instead of three, brought it to 550
-   layers and two thirds of the time on the same machine.
+   layers and two thirds of the time on the same machine. At 784 it timed out
+   again (run 51588526419); a `go.mod` change now rebuilds only the layers that
+   need more than the base modules. A layer that is built is in the binary cache
+   even when its job times out, so the next run goes on from there.
 3. **Shared build**, per architecture: every other component with Go suites
    or `checks` there builds in one job, `just build-stage lib ui ...`, its
    packages and non-VM checks. Building a check is running it, so a component

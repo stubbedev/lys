@@ -19,8 +19,8 @@ just shell::clockwatch-vm   # on a real kernel in the shared system VM (KVM): th
 ```
 
 After a `go.mod` change, or the first import of a module package nothing
-imported before (only imported packages are vendored), refresh the one
-`vendorHash` with `just vendor-hash` at the repository root.
+imported before (only imported packages are vendored), refresh the
+`vendorHash`es with `just vendor-hash` at the repository root.
 
 ## Tests define behavior
 
