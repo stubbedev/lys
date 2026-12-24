@@ -15,6 +15,7 @@
   "auto": {"packages": ["ctl/ops/network", "desktop/config", "lib/logind", "power/internal/devicepower", "shell/service/sysinfo"], "reason": "each setting that leaves its own choice to lys, a session of logind, a power control file, a sensor name and how lysctl sets a proxy"},
   "background": {"packages": ["desktop/config", "desktop/portal/permissions", "lib/wmipc", "ui/widget/css"], "reason": "how the active workspace is marked, a permission to run without a window, a layer of lys-wm and a CSS class"},
   "battery": {"packages": ["desktop/config", "settings/internal/settings"], "reason": "the dropdown, the search source and what an idle stage runs on"},
+  "binary": {"packages": ["mail/body"], "reason": "a request of lys-wm, and the transfer encoding of a message to show"},
   "binds": {"packages": ["lib/wmipc", "settings/internal/settings"], "reason": "a request and an event of lys-wm, and a path in its settings"},
   "bitwarden": {"packages": ["desktop/config", "secrets/internal/service"], "reason": "the bar module, its dropdown and the collection of the secret service"},
   "bottom": {"packages": ["desktop/config", "lib/wmipc"], "reason": "an edge of the screen or of a window, and a layer of lys-wm"},

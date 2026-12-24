@@ -1,7 +1,6 @@
 package body
 
 import (
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"mime"
@@ -38,7 +37,7 @@ var ErrNoDisplay = errors.New("not a display message")
 // ContentURL is the URL a document names the part with Content-ID cid by.
 func ContentURL(cid string) string { return urischeme.CID + cid }
 
-// ReadDisplay reads what a display message Show wrote shows.
+// ReadDisplay reads what a display message Show wrote shows, in slices of it.
 func ReadDisplay(message []byte) (Shown, error) {
 	h, rest, err := mailheader.Split(message)
 	if err != nil {
@@ -51,7 +50,7 @@ func ReadDisplay(message []byte) (Shown, error) {
 	notices := readNotices(h.Fields.Get(noticeField))
 	switch media {
 	case mediatype.Text:
-		text, err := decoded(h, rest)
+		text, err := written(h, rest)
 		if err != nil {
 			return nil, err
 		}
@@ -69,7 +68,7 @@ func readRelated(rest []byte, boundary string, notices []Notice) (Shown, error) 
 		if err != nil {
 			return nil, fmt.Errorf("%w: its parts: %w", ErrNoDisplay, err)
 		}
-		data, err := decoded(part.Header, part.Body)
+		data, err := written(part.Header, part.Body)
 		if err != nil {
 			return nil, err
 		}
@@ -90,24 +89,10 @@ func readRelated(rest []byte, boundary string, notices []Notice) (Shown, error) 
 	return m, nil
 }
 
-func decoded(h mailheader.Header, body []byte) ([]byte, error) {
-	if enc := h.Fields.Get("Content-Transfer-Encoding"); enc != "base64" {
-		return nil, fmt.Errorf("%w: a part encoded %q, not base64", ErrNoDisplay, enc)
+// written is the body Show wrote under h.
+func written(h mailheader.Header, body []byte) ([]byte, error) {
+	if enc := h.Fields.Get("Content-Transfer-Encoding"); enc != unencoded {
+		return nil, fmt.Errorf("%w: a part encoded %q, not %s", ErrNoDisplay, enc, unencoded)
 	}
-	out := make([]byte, base64.StdEncoding.DecodedLen(len(body)))
-	n, err := base64.StdEncoding.Decode(out, stripLines(body))
-	if err != nil {
-		return nil, fmt.Errorf("%w: a part's base64: %w", ErrNoDisplay, err)
-	}
-	return out[:n], nil
-}
-
-func stripLines(b []byte) []byte {
-	out := make([]byte, 0, len(b))
-	for _, c := range b {
-		if c != '\r' && c != '\n' {
-			out = append(out, c)
-		}
-	}
-	return out
+	return body, nil
 }

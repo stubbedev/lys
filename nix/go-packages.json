@@ -2850,6 +2850,7 @@
   "desktop/htmlview/htmlwidget": {
     "imports": [
       "desktop/htmlview",
+      "desktop/i18n/shelllocale",
       "desktop/shell/widgets",
       "desktop/styling",
       "lib/evdev",
@@ -12924,8 +12925,9 @@
       "bufio",
       "bytes",
       "context",
-      "encoding/base64",
+      "crypto/sha256",
       "encoding/binary",
+      "encoding/hex",
       "encoding/json",
       "errors",
       "fmt",
@@ -12963,6 +12965,7 @@
       "mail/imapsync/imaptest"
     ],
     "testExternal": [
+      "encoding/base64",
       "mime/multipart",
       "net/mail",
       "reflect",
@@ -12982,10 +12985,12 @@
       "mail/body"
     ],
     "external": [
+      "bytes",
       "context",
       "errors",
       "fmt",
       "io",
+      "io/fs",
       "time"
     ],
     "testImports": [
@@ -12996,7 +13001,6 @@
       "ui/fontfiles"
     ],
     "testExternal": [
-      "bytes",
       "encoding/base64",
       "github.com/stubbedev/memory-go",
       "image",
@@ -13004,6 +13008,8 @@
       "image/png",
       "log",
       "maps",
+      "os",
+      "path/filepath",
       "slices",
       "strings",
       "testing"

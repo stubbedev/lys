@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -245,5 +247,22 @@ func TestEveryNoticeHasItsWords(t *testing.T) {
 		if noticeMessages[n] == "" || !strings.Contains(string(src.HTML), shelllocale.T(noticeMessages[n])) || strings.Contains(string(src.HTML), noticeMessages[n]) {
 			t.Errorf("%s says %q", n, src.HTML)
 		}
+	}
+}
+
+func TestAMessageFileIsReadIntoOneBuffer(t *testing.T) {
+	const size = 4 << 20
+	path := filepath.Join(t.TempDir(), "message.eml")
+	if err := os.WriteFile(path, make([]byte, size), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	var raw []byte
+	if got := testbuild.Allocated(func() { raw, err = readCapped(f, size) }).Bytes; err != nil || len(raw) != size || got > size+size/8 {
+		t.Errorf("reading %d bytes allocates %d and gives %d, %v", size, got, len(raw), err)
 	}
 }

@@ -7,10 +7,12 @@
 package bodyview
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/htmlview"
@@ -92,14 +94,21 @@ func Display(ctx context.Context, r io.Reader, l Layout) (Message, error) {
 }
 
 func readCapped(r io.Reader, limit int) ([]byte, error) {
-	raw, err := io.ReadAll(io.LimitReader(r, int64(limit)+1))
-	if err != nil {
+	var buf bytes.Buffer
+	if f, ok := r.(fs.File); ok {
+		st, err := f.Stat()
+		if err != nil {
+			return nil, fmt.Errorf("bodyview: reading the message: %w", err)
+		}
+		buf.Grow(int(min(st.Size(), int64(limit))) + bytes.MinRead)
+	}
+	if _, err := buf.ReadFrom(io.LimitReader(r, int64(limit)+1)); err != nil {
 		return nil, fmt.Errorf("bodyview: reading the message: %w", err)
 	}
-	if len(raw) > limit {
+	if buf.Len() > limit {
 		return nil, fmt.Errorf("bodyview: %w: past %d bytes", body.ErrTooLarge, limit)
 	}
-	return raw, nil
+	return buf.Bytes(), nil
 }
 
 func guarded[T any](ctx context.Context, show func(context.Context) (T, error)) (out T, err error) {

@@ -103,8 +103,8 @@ func transferReader(t *testing.T, encoding string, r io.Reader) io.Reader {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if encoding != "base64" {
-		t.Fatalf("a part encoded %q, want base64", encoding)
+	if encoding != unencoded {
+		t.Fatalf("a part encoded %q, want %s", encoding, unencoded)
 	}
 	return bytes.NewReader(transfer.Decoded(encoding, b))
 }

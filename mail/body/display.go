@@ -2,7 +2,8 @@ package body
 
 import (
 	"bytes"
-	"encoding/base64"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"mime"
 	"net/url"
@@ -20,8 +21,10 @@ const (
 	MaxResources = 16 << 20
 	MaxDisplay   = (MaxMessage+MaxResources)/3*4 + 1<<20
 	maxField     = 4 << 10
-	boundary     = "lys-display"
-	lineLength   = 76
+	// maxPartHeader is room for the header of a part to show.
+	maxPartHeader = 256
+	displayParts  = "lys-display"
+	unencoded     = "binary"
 )
 
 var shownFields = []string{"From", "To", "Cc", "Date", "Subject"}
@@ -115,26 +118,52 @@ func (d *displayWriter) field(name, value string) {
 	d.buf.WriteString("\r\n")
 }
 
-func (d *displayWriter) base64(data []byte) {
-	enc := base64.StdEncoding.EncodeToString(data)
-	for len(enc) > lineLength {
-		d.buf.WriteString(enc[:lineLength])
-		d.buf.WriteString("\r\n")
-		enc = enc[lineLength:]
-	}
-	d.buf.WriteString(enc)
+// whole writes data as it is: the message never goes over SMTP, so nothing of
+// it is encoded.
+func (d *displayWriter) whole(data []byte) {
+	d.field("Content-Transfer-Encoding", unencoded)
 	d.buf.WriteString("\r\n")
+	d.buf.Write(data)
 }
 
-func (d *displayWriter) part(media, cid string, data []byte) {
-	d.buf.WriteString("--" + boundary + "\r\n")
-	d.field("Content-Type", media)
-	d.field("Content-Transfer-Encoding", "base64")
-	if cid != "" {
-		d.field("Content-ID", "<"+cid+">")
+// displayPart is a part of a message to show: its HTML, or a picture that
+// names by cid.
+type displayPart struct {
+	media, cid string
+	data       []byte
+}
+
+// boundaryOf is a boundary nothing in the parts holds: where one names the
+// usual, their digest, which none of them can.
+func boundaryOf(parts []displayPart) string {
+	if !slices.ContainsFunc(parts, func(p displayPart) bool { return bytes.Contains(p.data, []byte(displayParts)) }) {
+		return displayParts
 	}
+	sum := sha256.New()
+	for _, p := range parts {
+		sum.Write(p.data)
+	}
+	return displayParts + "-" + hex.EncodeToString(sum.Sum(nil)[:16])
+}
+
+func (d *displayWriter) related(parts []displayPart) {
+	boundary, size := boundaryOf(parts), 0
+	for _, p := range parts {
+		size += len(p.data) + maxPartHeader
+	}
+	d.buf.Grow(size)
+	d.field("Content-Type", mime.FormatMediaType(mediatype.Related, map[string]string{"boundary": boundary, "type": mediatype.HTML}))
 	d.buf.WriteString("\r\n")
-	d.base64(data)
+	for _, p := range parts {
+		d.buf.WriteString("--" + boundary + "\r\n")
+		d.field("Content-Type", p.media)
+		if p.cid != "" {
+			d.field("Content-ID", "<"+p.cid+">")
+		}
+		d.whole(p.data)
+		d.buf.WriteString("\r\n")
+	}
+	d.buf.WriteString("--" + boundary + "--\r\n")
 }
 
 func remoteID(i int) string { return "remote-" + strconv.Itoa(i+1) + "@lys.invalid" }
@@ -158,13 +187,11 @@ func Show(raw []byte, resources []Resource) (Display, error) {
 	writeNotices(d, w.notices)
 	if !slices.ContainsFunc(w.content.rich, func(b block) bool { return !b.isText() }) {
 		d.field("Content-Type", text)
-		d.field("Content-Transfer-Encoding", "base64")
-		d.buf.WriteString("\r\n")
 		text, err := textOf(w.content.rich, toRead, MaxText)
 		if err != nil {
 			return Display{}, err
 		}
-		d.base64([]byte(text))
+		d.whole([]byte(text))
 		return finish(d, w, nil, nil)
 	}
 	allowed := make(map[string]string, len(resources))
@@ -179,20 +206,18 @@ func Show(raw []byte, resources []Resource) (Display, error) {
 	if err != nil {
 		return Display{}, fmt.Errorf("%w: its HTML: %w", ErrDamaged, err)
 	}
-	d.field("Content-Type", mime.FormatMediaType(mediatype.Related, map[string]string{"boundary": boundary, "type": mediatype.HTML}))
-	d.buf.WriteString("\r\n")
-	d.part(mime.FormatMediaType(mediatype.HTML, map[string]string{"charset": "utf-8"}), "", s.markup)
+	parts := []displayPart{{media: mime.FormatMediaType(mediatype.HTML, map[string]string{"charset": "utf-8"}), data: s.markup}}
 	drawn := map[string]bool{}
 	for _, p := range w.pictures {
 		if s.cids[p.cid] {
-			d.part(p.media, p.cid, p.data)
+			parts = append(parts, displayPart{p.media, p.cid, p.data})
 			drawn[p.part] = !w.files[p.part]
 		}
 	}
 	for i, r := range resources {
-		d.part(r.Type, remoteID(i), r.Data)
+		parts = append(parts, displayPart{r.Type, remoteID(i), r.Data})
 	}
-	d.buf.WriteString("--" + boundary + "--\r\n")
+	d.related(parts)
 	return finish(d, w, s.remote, drawn)
 }
 
