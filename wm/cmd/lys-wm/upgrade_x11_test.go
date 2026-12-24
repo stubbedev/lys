@@ -522,10 +522,11 @@ func TestAFailedUpgradeWithAnXWindowLeavesItAlone(t *testing.T) {
 	win := x.send("XTerm", "kept through a failed upgrade", true)
 	s.windowTitled("kept through a failed upgrade")
 	before := s.windows()[0]
-	geom, mapped := x.geometry(win)
-	if !mapped {
-		t.Fatal("the X window is not mapped before the failed upgrade")
-	}
+	geom := image.Rect(before.Rect.X, before.Rect.Y, before.Rect.X+before.Rect.Width, before.Rect.Y+before.Rect.Height)
+	waittest.Until(t, func() bool {
+		g, mapped := x.geometry(win)
+		return mapped && g == geom
+	}, "the X window mapped where lys-wm places it")
 	x.watch(win)
 	_ = x.drain()
 	next := buildCopy(t, binary)
