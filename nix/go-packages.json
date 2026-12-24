@@ -7330,7 +7330,8 @@
     "external": [
       "encoding/binary",
       "fmt",
-      "io"
+      "io",
+      "slices"
     ],
     "testImports": [
       "lib/testbuild"
