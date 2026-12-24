@@ -3,12 +3,14 @@ package xcursor
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/xml"
 	"errors"
 	"image"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/xdg"
@@ -355,6 +357,46 @@ func TestALyingSizeAllocatesNothingLarge(t *testing.T) {
 func TestReadWidestReportsAMissingFile(t *testing.T) {
 	if _, err := ReadWidest(filepath.Join(t.TempDir(), "gone")); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestTheShapesAreThoseOfTheProtocolInItsOrder(t *testing.T) {
+	data, err := os.ReadFile("../protocols/cursor-shape-v1.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var protocol struct {
+		Enums []struct {
+			Name    string `xml:"name,attr"`
+			Entries []struct {
+				Name  string `xml:"name,attr"`
+				Value int    `xml:"value,attr"`
+			} `xml:"entry"`
+		} `xml:"interface>enum"`
+	}
+	if err := xml.Unmarshal(data, &protocol); err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, enum := range protocol.Enums {
+		if enum.Name != "shape" {
+			continue
+		}
+		for _, e := range enum.Entries {
+			name := strings.ReplaceAll(e.Name, "_", "-")
+			if i := slices.IndexFunc(Shapes, func(s Shape) bool { return s.Name == name }); i != e.Value-1 {
+				t.Errorf("%s is shape %d of the protocol and at %d of Shapes", name, e.Value, i)
+			}
+			checked++
+		}
+	}
+	if checked != len(Shapes) {
+		t.Errorf("the protocol has %d shapes, Shapes %d", checked, len(Shapes))
+	}
+	for _, s := range Shapes {
+		if len(s.Legacy) == 0 {
+			t.Errorf("%s has no legacy name", s.Name)
+		}
 	}
 }
 

@@ -11759,6 +11759,7 @@
     ],
     "testExternal": [
       "bytes",
+      "encoding/xml",
       "testing"
     ]
   },

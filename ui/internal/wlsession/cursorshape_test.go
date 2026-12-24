@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // fakeShapeDevice records set_shape requests.
@@ -56,11 +57,45 @@ func TestCursorShapeProtocol(t *testing.T) {
 // draws cursors.
 func TestCursorShapeCoversToolkit(t *testing.T) {
 	for name := range cursorAliases {
-		if _, ok := cursorShapes[name]; !ok {
+		if _, ok := cursorShape(name); !ok {
 			t.Errorf("toolkit cursor %q has no protocol shape", name)
 		}
 	}
-	if _, ok := cursorShapes[effectiveCursor("")]; !ok {
+	if _, ok := cursorShape(effectiveCursor("")); !ok {
 		t.Error("the default cursor has no protocol shape")
+	}
+}
+
+func TestACursorIsTheShapeOfTheProtocolWithItsName(t *testing.T) {
+	for i, s := range xcursor.Shapes {
+		want := uint32(wlr.WpCursorShapeDeviceV1ShapeDefault + i)
+		since2 := want == wlr.WpCursorShapeDeviceV1ShapeDndAsk || want == wlr.WpCursorShapeDeviceV1ShapeAllResize
+		if got, ok := cursorShape(s.Name); ok == since2 || ok && got != want {
+			t.Errorf("%s is %d, %t: want %d, but for a shape of version 2", s.Name, got, ok, want)
+		}
+	}
+	for name, want := range map[string]uint32{
+		"arrow": wlr.WpCursorShapeDeviceV1ShapeDefault, "left_ptr": wlr.WpCursorShapeDeviceV1ShapeDefault,
+		"question_arrow": wlr.WpCursorShapeDeviceV1ShapeHelp,
+		"hand1":          wlr.WpCursorShapeDeviceV1ShapePointer, "hand2": wlr.WpCursorShapeDeviceV1ShapePointer,
+		"left_ptr_watch": wlr.WpCursorShapeDeviceV1ShapeProgress, "watch": wlr.WpCursorShapeDeviceV1ShapeWait,
+		"cross": wlr.WpCursorShapeDeviceV1ShapeCrosshair, "xterm": wlr.WpCursorShapeDeviceV1ShapeText,
+		"fleur": wlr.WpCursorShapeDeviceV1ShapeMove, "crossed_circle": wlr.WpCursorShapeDeviceV1ShapeNotAllowed,
+		"closedhand": wlr.WpCursorShapeDeviceV1ShapeGrabbing,
+		"resize_e":   wlr.WpCursorShapeDeviceV1ShapeEResize, "right_side": wlr.WpCursorShapeDeviceV1ShapeEResize,
+		"resize_nw": wlr.WpCursorShapeDeviceV1ShapeNwResize, "top_left_corner": wlr.WpCursorShapeDeviceV1ShapeNwResize,
+		"resize_ew": wlr.WpCursorShapeDeviceV1ShapeEwResize, "sb_h_double_arrow": wlr.WpCursorShapeDeviceV1ShapeEwResize,
+		"resize_ns": wlr.WpCursorShapeDeviceV1ShapeNsResize, "sb_v_double_arrow": wlr.WpCursorShapeDeviceV1ShapeNsResize,
+		"resize_nesw": wlr.WpCursorShapeDeviceV1ShapeNeswResize, "fd_double_arrow": wlr.WpCursorShapeDeviceV1ShapeNeswResize,
+		"resize_nwse": wlr.WpCursorShapeDeviceV1ShapeNwseResize, "bd_double_arrow": wlr.WpCursorShapeDeviceV1ShapeNwseResize,
+	} {
+		if got, ok := cursorShape(name); !ok || got != want {
+			t.Errorf("%s is %d, %t: want %d", name, got, ok, want)
+		}
+	}
+	for _, name := range []string{"", CursorHidden, "resize_", "resize_middle", "my_theme_only_shape"} {
+		if got, ok := cursorShape(name); ok {
+			t.Errorf("%q is %d, want none", name, got)
+		}
 	}
 }
