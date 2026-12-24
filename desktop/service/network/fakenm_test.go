@@ -698,8 +698,8 @@ func vpnConnection(uuid, name, service string, data map[string]string) Connectio
 
 func wifiConnection(uuid, name string, ssid []byte) ConnectionDict {
 	return ConnectionDict{
-		"connection":      connectionSection(uuid, name, "802-11-wireless"),
-		"802-11-wireless": {"ssid": dbus.MakeVariant(ssid)},
+		"connection": connectionSection(uuid, name, TypeWifi),
+		TypeWifi:     {"ssid": dbus.MakeVariant(ssid)},
 	}
 }
 

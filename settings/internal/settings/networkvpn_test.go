@@ -68,7 +68,7 @@ func kindPicker(t *testing.T, f *vpnForm) *widget.Dropdown {
 func fillWireGuard(t *testing.T, f *vpnForm, pair network.KeyPair) {
 	t.Helper()
 	for key, value := range map[string]string{
-		"interface": "wg9", "private-key": pair.Private, "address": "10.0.0.2/24",
+		"interface": "wg9", network.WireGuardPrivateKey: pair.Private, "address": "10.0.0.2/24",
 		"peer-public-key": pair.Public, "peer-endpoint": "vpn.example.com:51820", "peer-allowed-ips": "0.0.0.0/0",
 	} {
 		formEntry(t, f, key).entry.SetText(value)
@@ -85,7 +85,7 @@ func TestAddVPNOffersEveryKindAndWireGuardFirst(t *testing.T) {
 	if !form.importBtn.Visible() || form.raw.Visible() || !form.rawToggle.Visible() {
 		t.Errorf("WireGuard: import %v, raw editor %v, toggle %v", form.importBtn.Visible(), form.raw.Visible(), form.rawToggle.Visible())
 	}
-	if formEntry(t, form, "private-key").entry.Echo() != widget.EchoPassword || formEntry(t, form, "interface").entry.Echo() == widget.EchoPassword {
+	if formEntry(t, form, network.WireGuardPrivateKey).entry.Echo() != widget.EchoPassword || formEntry(t, form, "interface").entry.Echo() == widget.EchoPassword {
 		t.Error("a secret is shown or a plain field masked")
 	}
 	labels := strings.Join(treetest.Labels(form), "|")
@@ -136,7 +136,7 @@ func TestANewVPNIsRefusedFieldByFieldAndSavedWhenWhole(t *testing.T) {
 		t.Error("an edited field still shows its refusal")
 	}
 	clickText(t, form, save, 0)
-	if len(f.added) != 1 || f.added[0].kind != network.WireGuard || f.added[0].name != "Office" || f.added[0].values["private-key"] != pair.Private || f.added[0].values["interface"] != "wg9" {
+	if len(f.added) != 1 || f.added[0].kind != network.WireGuard || f.added[0].name != "Office" || f.added[0].values[network.WireGuardPrivateKey] != pair.Private || f.added[0].values["interface"] != "wg9" {
 		t.Fatalf("saved %+v", f.added)
 	}
 	if form.row.Visible() {

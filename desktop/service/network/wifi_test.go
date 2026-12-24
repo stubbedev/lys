@@ -68,7 +68,7 @@ func TestANewNetworkGetsAProfileWithItsKey(t *testing.T) {
 	if variantString(security["key-mgmt"]) != "wpa-psk" || variantString(security["psk"]) != "correct horse" {
 		t.Errorf("security = %v", security)
 	}
-	if _, locked := dict["802-11-wireless"]["bssid"]; locked {
+	if _, locked := dict[TypeWifi]["bssid"]; locked {
 		t.Error("an ordinary SSID was locked to its BSSID")
 	}
 	if dictReader(dict).str("connection", "id") != "cafe" {
@@ -85,10 +85,10 @@ func TestAManufacturerDefaultSSIDIsLockedToItsRouter(t *testing.T) {
 	fx.nm.mu.Lock()
 	dict := fx.nm.addAndActive[0]
 	fx.nm.mu.Unlock()
-	if got, _ := dict["802-11-wireless"]["bssid"].Value().([]byte); !slices.Equal(got, []byte{0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF}) {
-		t.Errorf("bssid = %v", dict["802-11-wireless"]["bssid"])
+	if got, _ := dict[TypeWifi]["bssid"].Value().([]byte); !slices.Equal(got, []byte{0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF}) {
+		t.Errorf("bssid = %v", dict[TypeWifi]["bssid"])
 	}
-	if _, ok := dict["802-11-wireless-security"]; ok {
+	if _, ok := dict[SettingWifiSecurity]; ok {
 		t.Error("an open network got a security section")
 	}
 }
@@ -107,7 +107,7 @@ func TestASavedNetworkReusesItsProfileAndTakesANewPassword(t *testing.T) {
 		t.Errorf("created %d, activated %v; the saved profile must be reused", created, activated)
 	}
 	stored, _ := fx.nm.profile(settingPath(1))
-	if sec := stored["802-11-wireless-security"]; variantString(sec["key-mgmt"]) != "sae" || variantString(sec["psk"]) != "new-pass" {
+	if sec := stored[SettingWifiSecurity]; variantString(sec["key-mgmt"]) != "sae" || variantString(sec["psk"]) != "new-pass" {
 		t.Errorf("stored security = %v", sec)
 	}
 	// Without a password the saved one is left alone.
@@ -116,7 +116,7 @@ func TestASavedNetworkReusesItsProfileAndTakesANewPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, _ := fx.nm.profile(settingPath(1))
-	if variantString(after["802-11-wireless-security"]["psk"]) != variantString(before["802-11-wireless-security"]["psk"]) {
+	if variantString(after[SettingWifiSecurity]["psk"]) != variantString(before[SettingWifiSecurity]["psk"]) {
 		t.Error("connecting without a password rewrote the saved one")
 	}
 }
@@ -265,14 +265,14 @@ func TestAHiddenNetworkGetsAProfileNMProbesForByName(t *testing.T) {
 		t.Fatalf("added %d profiles for %v, want one with no access point named", len(added), specifics)
 	}
 	dict := added[0]
-	wireless := dict["802-11-wireless"]
+	wireless := dict[TypeWifi]
 	if ssid, _ := wireless["ssid"].Value().([]byte); string(ssid) != "lab" {
 		t.Errorf("ssid = %q", ssid)
 	}
 	if hidden, _ := wireless["hidden"].Value().(bool); !hidden {
 		t.Error("the profile is not marked hidden, so NM never probes for it")
 	}
-	security := dict["802-11-wireless-security"]
+	security := dict[SettingWifiSecurity]
 	if variantString(security["key-mgmt"]) != "wpa-psk" || variantString(security["psk"]) != "correct horse" {
 		t.Errorf("security = %v", security)
 	}
@@ -289,7 +289,7 @@ func TestAnOpenHiddenNetworkGetsNoSecurity(t *testing.T) {
 	fx.nm.mu.Lock()
 	dict := fx.nm.addAndActive[0]
 	fx.nm.mu.Unlock()
-	if _, ok := dict["802-11-wireless-security"]; ok {
+	if _, ok := dict[SettingWifiSecurity]; ok {
 		t.Error("an open hidden network got a security section")
 	}
 }
@@ -337,7 +337,7 @@ func TestASavedEnterpriseNetworkConnectsByItsProfile(t *testing.T) {
 		t.Errorf("created %d, activated %v on %v; want the saved profile on its access point", created, activated, specifics)
 	}
 	stored, _ := fx.nm.profile(settingPath(1))
-	if _, rewritten := stored["802-11-wireless-security"]; rewritten {
+	if _, rewritten := stored[SettingWifiSecurity]; rewritten {
 		t.Error("connecting a saved enterprise network rewrote its security")
 	}
 }

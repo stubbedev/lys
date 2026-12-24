@@ -108,8 +108,8 @@ func pluginProfile(service, name, uuid string, values map[string]string) Connect
 		vpn["persistent"] = dbus.MakeVariant(true)
 	}
 	return ConnectionDict{
-		"connection": connectionSettings(name, uuid, "vpn", ""),
-		"vpn":        vpn,
+		"connection": connectionSettings(name, uuid, TypeVPN, ""),
+		TypeVPN:      vpn,
 		"ipv4":       ipMethod("auto"),
 		"ipv6":       ipMethod("auto"),
 	}
@@ -118,7 +118,7 @@ func pluginProfile(service, name, uuid string, values map[string]string) Connect
 // wireGuardProfile is a native WireGuard profile: no plugin, the kernel
 // carries it.
 func wireGuardProfile(name, uuid string, values map[string]string) ConnectionDict {
-	tunnel := map[string]dbus.Variant{"private-key": dbus.MakeVariant(values["private-key"])}
+	tunnel := map[string]dbus.Variant{WireGuardPrivateKey: dbus.MakeVariant(values[WireGuardPrivateKey])}
 	if peer, ok := wireGuardPeer(values); ok {
 		tunnel["peers"] = dbus.MakeVariant([]map[string]dbus.Variant{peer})
 	}
@@ -126,7 +126,7 @@ func wireGuardProfile(name, uuid string, values map[string]string) ConnectionDic
 	dns4, dns6 := splitServers(values["dns"])
 	return ConnectionDict{
 		"connection": connectionSettings(name, uuid, WireGuard, values["interface"]),
-		"wireguard":  tunnel,
+		WireGuard:    tunnel,
 		"ipv4":       ipConfig(v4, dns4),
 		"ipv6":       ipConfig(v6, dns6),
 	}
@@ -242,7 +242,7 @@ func splitServers(raw string) (v4, v6 []string) {
 // off the form.
 func ReadProfileValues(dict ConnectionDict) map[string]string {
 	values := map[string]string{}
-	if data, ok := dict["vpn"]["data"].Value().(map[string]string); ok {
+	if data, ok := dict[TypeVPN]["data"].Value().(map[string]string); ok {
 		for key, value := range data {
 			if !strings.HasSuffix(key, "-flags") {
 				values[key] = value
@@ -265,7 +265,7 @@ func KindOf(dict ConnectionDict) string {
 	case "":
 		return ""
 	}
-	return r.str("vpn", "service-type")
+	return r.str(TypeVPN, "service-type")
 }
 
 // ownedBy makes a profile its user's own: connection.permissions names

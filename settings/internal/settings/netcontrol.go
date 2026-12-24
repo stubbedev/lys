@@ -39,13 +39,7 @@ type vpnRow struct {
 	up      bool
 }
 
-func (v vpnRow) wireguard() bool { return v.profile.Type == vpnTypeWireGuard }
-
-const (
-	vpnTypeVPN       = "vpn"
-	vpnTypeWireGuard = "wireguard"
-	wifiProfileType  = "802-11-wireless"
-)
+func (v vpnRow) wireguard() bool { return v.profile.Kind() == network.ConnectionWireGuard }
 
 type netControl interface {
 	read(ctx context.Context) (netState, error)
@@ -144,7 +138,7 @@ func (c *nmControl) vpns(ctx context.Context) ([]vpnRow, error) {
 	}
 	var out []vpnRow
 	for _, prof := range c.svc.Settings.Profiles() {
-		if prof.Type != vpnTypeVPN && prof.Type != vpnTypeWireGuard {
+		if !prof.IsVPN() {
 			continue
 		}
 		state, up := states[prof.UUID]
@@ -157,7 +151,7 @@ func (c *nmControl) vpns(ctx context.Context) ([]vpnRow, error) {
 func savedWifi(profiles []network.Profile) []network.Profile {
 	var out []network.Profile
 	for _, p := range profiles {
-		if p.Type == wifiProfileType {
+		if p.Kind() == network.ConnectionWifi {
 			out = append(out, p)
 		}
 	}

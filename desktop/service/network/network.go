@@ -77,19 +77,31 @@ const (
 	ConnectionOther
 )
 
+// What connection.type holds, beside WireGuard, and the setting of a profile
+// that holds what is particular to the type.
+const (
+	TypeWifi     = "802-11-wireless"
+	TypeEthernet = "802-3-ethernet"
+	// TypeVPN is a VPN that a plugin carries.
+	TypeVPN = "vpn"
+)
+
+// SettingWifiSecurity is the setting that holds how a Wi-Fi network is secured.
+const SettingWifiSecurity = "802-11-wireless-security"
+
 // connectionTypeOf parses a PrimaryConnectionType; "" is no primary
 // connection.
 func connectionTypeOf(nm string) ConnectionType {
 	switch nm {
 	case "":
 		return ConnectionNone
-	case "802-11-wireless":
+	case TypeWifi:
 		return ConnectionWifi
-	case "802-3-ethernet":
+	case TypeEthernet:
 		return ConnectionWired
-	case "vpn":
+	case TypeVPN:
 		return ConnectionVPN
-	case "wireguard":
+	case WireGuard:
 		return ConnectionWireGuard
 	case "bluetooth":
 		return ConnectionBluetooth

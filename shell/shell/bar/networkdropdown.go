@@ -1069,7 +1069,7 @@ func secretFieldLabel(field secrets.Field) string {
 		return i18n.T("dropdown-network-secret-domain")
 	case "wep-key0", "wep-key1", "wep-key2", "wep-key3":
 		return i18n.T("dropdown-network-secret-wep-key")
-	case "private-key":
+	case network.WireGuardPrivateKey:
 		return i18n.T("dropdown-network-secret-private-key")
 	case "private-key-password":
 		return i18n.T("dropdown-network-secret-private-key-password")

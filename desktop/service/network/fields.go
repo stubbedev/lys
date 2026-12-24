@@ -29,12 +29,12 @@ var machineOnly = []string{
 // hints at nothing.
 func defaultKey(setting string) (string, bool) {
 	switch setting {
-	case "802-11-wireless-security":
+	case SettingWifiSecurity:
 		return "psk", true
-	case "802-1x", "vpn", "pppoe", "gsm", "cdma":
+	case "802-1x", TypeVPN, "pppoe", "gsm", "cdma":
 		return "password", true
-	case "wireguard":
-		return "private-key", true
+	case WireGuard:
+		return WireGuardPrivateKey, true
 	}
 	return "", false
 }
@@ -60,7 +60,7 @@ func describe(key string) (label string, secret bool) {
 		return "WEP key", true
 	case "private-key-password":
 		return "Private key password", true
-	case "private-key":
+	case WireGuardPrivateKey:
 		return "Private key", true
 	case "pin":
 		return "PIN", true

@@ -371,12 +371,12 @@ func permissions(dict ConnectionDict) []string {
 func TestAWireGuardProfileMadeHereIsItsUsersOwn(t *testing.T) {
 	fx := startService(t, nil)
 	values := map[string]string{
-		"interface":        "wgtest0",
-		"private-key":      "6HeTLQTdIcJHFmwCNBjMFR/nGiEBDSQMCsBcgWJZ7Fk=",
-		"address":          "10.123.45.2/24",
-		"peer-public-key":  "Kx3AZBHm3vDJXPGRAJfvTvUEHY1c2Jw4qYE9nR6qEXY=",
-		"peer-endpoint":    "vpn.invalid:51820",
-		"peer-allowed-ips": "10.123.45.0/24",
+		"interface":         "wgtest0",
+		WireGuardPrivateKey: "6HeTLQTdIcJHFmwCNBjMFR/nGiEBDSQMCsBcgWJZ7Fk=",
+		"address":           "10.123.45.2/24",
+		"peer-public-key":   "Kx3AZBHm3vDJXPGRAJfvTvUEHY1c2Jw4qYE9nR6qEXY=",
+		"peer-endpoint":     "vpn.invalid:51820",
+		"peer-allowed-ips":  "10.123.45.0/24",
 	}
 	must(t, fx.svc.VPN.Add(t.Context(), VPNInput{Kind: WireGuard, Name: "lys-shell-test-wireguard", Values: values}))
 	added := fx.lastAdded(t)

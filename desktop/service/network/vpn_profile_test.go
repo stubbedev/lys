@@ -22,26 +22,26 @@ func dataOf(t *testing.T, dict ConnectionDict) map[string]string {
 
 func TestAWireGuardProfileNeedsNoPluginSection(t *testing.T) {
 	p := BuildProfile(VPNInput{Kind: WireGuard, Name: "Home", Values: map[string]string{
-		"interface":        "wg0",
-		"private-key":      "PRIVATE",
-		"address":          "10.0.0.2/24",
-		"peer-public-key":  "PUBLIC",
-		"peer-endpoint":    "vpn.example.com:51820",
-		"peer-allowed-ips": "0.0.0.0/0",
+		"interface":         "wg0",
+		WireGuardPrivateKey: "PRIVATE",
+		"address":           "10.0.0.2/24",
+		"peer-public-key":   "PUBLIC",
+		"peer-endpoint":     "vpn.example.com:51820",
+		"peer-allowed-ips":  "0.0.0.0/0",
 	}}, "uuid-1")
 	r := dictReader(p)
 	if r.str("connection", "type") != WireGuard || r.str("connection", "interface-name") != "wg0" {
 		t.Errorf("connection = %v", p["connection"])
 	}
-	if _, ok := p["wireguard"]; !ok {
+	if _, ok := p[WireGuard]; !ok {
 		t.Error("no wireguard section")
 	}
 	if _, ok := p["vpn"]; ok {
 		t.Error("a WireGuard profile with a vpn section is two connection types at once")
 	}
-	peers, _ := p["wireguard"]["peers"].Value().([]map[string]dbus.Variant)
+	peers, _ := p[WireGuard]["peers"].Value().([]map[string]dbus.Variant)
 	if len(peers) != 1 || variantString(peers[0]["public-key"]) != "PUBLIC" {
-		t.Errorf("peers = %v", p["wireguard"]["peers"])
+		t.Errorf("peers = %v", p[WireGuard]["peers"])
 	}
 }
 
@@ -299,14 +299,14 @@ func TestEveryFieldTheFormAsksForComesOutOfTheFile(t *testing.T) {
 		t.Fatal("not read as a wg-quick config")
 	}
 	want := map[string]string{
-		"interface":        "wg0",
-		"private-key":      "6HeTLQTdIcJHFmwCNBjMFR/nGiEBDSQMCsBcgWJZ7Fk=",
-		"address":          "10.0.0.2/24, fd00::2/64",
-		"dns":              "10.0.0.1",
-		"peer-public-key":  "Kx3AZBHm3vDJXPGRAJfvTvUEHY1c2Jw4qYE9nR6qEXY=",
-		"peer-allowed-ips": "0.0.0.0/0, ::/0",
-		"peer-endpoint":    "vpn.example.com:51820",
-		"peer-keepalive":   "25",
+		"interface":         "wg0",
+		WireGuardPrivateKey: "6HeTLQTdIcJHFmwCNBjMFR/nGiEBDSQMCsBcgWJZ7Fk=",
+		"address":           "10.0.0.2/24, fd00::2/64",
+		"dns":               "10.0.0.1",
+		"peer-public-key":   "Kx3AZBHm3vDJXPGRAJfvTvUEHY1c2Jw4qYE9nR6qEXY=",
+		"peer-allowed-ips":  "0.0.0.0/0, ::/0",
+		"peer-endpoint":     "vpn.example.com:51820",
+		"peer-keepalive":    "25",
 	}
 	if !maps.Equal(values, want) {
 		t.Errorf("values = %v\nwant %v", values, want)
@@ -332,7 +332,7 @@ func TestOnlyTheFirstPeerIsTaken(t *testing.T) {
 func TestCommentsAndBlankLinesAreNotSettings(t *testing.T) {
 	noisy := "[Interface]\n\n  # PrivateKey = not-this-one\nPrivateKey = 6HeTLQTdIcJHFmwCNBjMFR/nGiEBDSQMCsBcgWJZ7Fk=\nAddress = 10.0.0.2/24 # the tunnel address\n"
 	values, _ := ParseWgQuick(noisy, "wg0.conf")
-	if values["private-key"] != "6HeTLQTdIcJHFmwCNBjMFR/nGiEBDSQMCsBcgWJZ7Fk=" || values["address"] != "10.0.0.2/24" {
+	if values[WireGuardPrivateKey] != "6HeTLQTdIcJHFmwCNBjMFR/nGiEBDSQMCsBcgWJZ7Fk=" || values["address"] != "10.0.0.2/24" {
 		t.Errorf("values = %v", values)
 	}
 }

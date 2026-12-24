@@ -126,7 +126,7 @@ func TestTheActiveFeedTicksForAConnectionMovingToAnotherState(t *testing.T) {
 }
 
 func TestTheVPNProfilesAreThePluginsAndWireGuards(t *testing.T) {
-	for kind, want := range map[string]bool{"vpn": true, WireGuard: true, "802-11-wireless": false, "802-3-ethernet": false, "loopback": false, "": false} {
+	for kind, want := range map[string]bool{TypeVPN: true, WireGuard: true, TypeWifi: false, TypeEthernet: false, "loopback": false, "": false} {
 		if got := (Profile{Type: kind}).IsVPN(); got != want {
 			t.Errorf("%q: got %v, want %v", kind, got, want)
 		}

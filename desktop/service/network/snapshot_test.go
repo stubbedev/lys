@@ -24,7 +24,7 @@ func TestReadSnapshotWifiAndWired(t *testing.T) {
 	ap := f.wifi.addAP(fakeAP{ssid: "home", strength: 71})
 	f.wifi.associate(ap, "192.168.1.20")
 	f.exportWired(1000, "10.0.0.5")
-	f.setPrimary("802-11-wireless")
+	f.setPrimary(TypeWifi)
 	snap, err = sys.Read(context.Background())
 	if err != nil {
 		t.Fatal(err)

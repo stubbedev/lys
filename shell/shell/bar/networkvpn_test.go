@@ -449,7 +449,7 @@ func TestVPNFormWireGuard(t *testing.T) {
 	f := v.vpnForm
 	doOnLoopOf(v.ctx, v.vpnAdd)
 	// The private key's generate button and live public key.
-	priv := typedEntry(t, f, wireGuardPrivateKey)
+	priv := typedEntry(t, f, network.WireGuardPrivateKey)
 	var pub *widget.RichLabel
 	for _, w := range treetest.WithClass(f.fields, "network-vpn-public-key") {
 		pub, _ = w.(*widget.RichLabel)
@@ -472,7 +472,7 @@ func TestVPNFormWireGuard(t *testing.T) {
 	// Import fills the form and names it after the interface.
 	doOnLoopOf(v.ctx, f.importFile)
 	waitHeadless(t, v.ctx.loop, "the import", func() bool { return f.name.Text() == "office" })
-	if typedEntry(t, f, "peer-endpoint").Text() != "vpn.example.com:51820" || typedEntry(t, f, wireGuardPrivateKey).Text() != pair.Private {
+	if typedEntry(t, f, "peer-endpoint").Text() != "vpn.example.com:51820" || typedEntry(t, f, network.WireGuardPrivateKey).Text() != pair.Private {
 		t.Error("import did not fill the fields")
 	}
 	// A typed name is kept; a file that is no config says so.

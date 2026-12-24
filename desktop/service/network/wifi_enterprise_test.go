@@ -111,10 +111,10 @@ func TestAPEAPJoinWithACABuildsTheExpectedProfile(t *testing.T) {
 	if !slices.Equal(specifics, []dbus.ObjectPath{ap}) {
 		t.Errorf("activated on %v, want the access point", specifics)
 	}
-	if ssid, _ := dict["802-11-wireless"]["ssid"].Value().([]byte); string(ssid) != "eduroam" {
+	if ssid, _ := dict[TypeWifi]["ssid"].Value().([]byte); string(ssid) != "eduroam" {
 		t.Errorf("ssid = %q", ssid)
 	}
-	if security := dict["802-11-wireless-security"]; variantString(security["key-mgmt"]) != "wpa-eap" || len(security) != 1 {
+	if security := dict[SettingWifiSecurity]; variantString(security["key-mgmt"]) != "wpa-eap" || len(security) != 1 {
 		t.Errorf("security = %v, want wpa-eap key management only", security)
 	}
 	eap := dict["802-1x"]
@@ -174,7 +174,7 @@ func TestAnEnterpriseJoinGivesASavedProfileTheNewSignIn(t *testing.T) {
 		t.Errorf("created %d, activated %v; want the saved profile reused", created, activated)
 	}
 	stored, _ := fx.nm.profile(settingPath(1))
-	if variantString(stored["802-11-wireless-security"]["key-mgmt"]) != "wpa-eap" || variantString(stored["802-1x"]["password"]) != "correct horse" {
+	if variantString(stored[SettingWifiSecurity]["key-mgmt"]) != "wpa-eap" || variantString(stored["802-1x"]["password"]) != "correct horse" {
 		t.Errorf("stored = %v, want the typed sign-in written over the saved profile", stored)
 	}
 }
@@ -205,14 +205,14 @@ func TestAHiddenPEAPJoinBuildsAHiddenProfileWithItsSignIn(t *testing.T) {
 	if !slices.Equal(specifics, []dbus.ObjectPath{rootPath}) {
 		t.Errorf("activated on %v, want no access point named", specifics)
 	}
-	wireless := dict["802-11-wireless"]
+	wireless := dict[TypeWifi]
 	if ssid, _ := wireless["ssid"].Value().([]byte); string(ssid) != "corp" {
 		t.Errorf("ssid = %q", ssid)
 	}
 	if hidden, _ := wireless["hidden"].Value().(bool); !hidden {
 		t.Error("the profile is not marked hidden, so NM never probes for it")
 	}
-	if security := dict["802-11-wireless-security"]; variantString(security["key-mgmt"]) != "wpa-eap" || len(security) != 1 {
+	if security := dict[SettingWifiSecurity]; variantString(security["key-mgmt"]) != "wpa-eap" || len(security) != 1 {
 		t.Errorf("security = %v, want wpa-eap key management only", security)
 	}
 	eap := dict["802-1x"]
@@ -251,7 +251,7 @@ func TestAHiddenEnterpriseNetworkJoinsBySignInOrSavedProfileOnly(t *testing.T) {
 		t.Errorf("created %d, activated %v; want the saved profile reused", created, activated)
 	}
 	stored, _ := fx.nm.profile(settingPath(1))
-	if _, rewritten := stored["802-11-wireless-security"]; rewritten {
+	if _, rewritten := stored[SettingWifiSecurity]; rewritten {
 		t.Error("joining a saved hidden enterprise network rewrote its security")
 	}
 }

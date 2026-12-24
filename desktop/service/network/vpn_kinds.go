@@ -30,6 +30,10 @@ var pluginDirectories = []string{
 // type, not a VPN plugin.
 const WireGuard = "wireguard"
 
+// WireGuardPrivateKey is the field and the setting that hold the key of this
+// end of a WireGuard tunnel.
+const WireGuardPrivateKey = "private-key"
+
 // VPNFormat is what a field's value has to look like to be worth
 // sending to NetworkManager. NM validates too but refuses with a raw
 // D-Bus error, and the address builder silently drops what it cannot
@@ -252,7 +256,7 @@ func AvailableKinds() []VPNKind {
 func wireGuardKind() VPNKind {
 	return VPNKind{ID: WireGuard, Label: "WireGuard", Fields: []VPNField{
 		field("interface", "Interface", "wg0").required().section("interface"),
-		field("private-key", "Private key", "").required().secret().format(FormatKey).section("interface"),
+		field(WireGuardPrivateKey, "Private key", "").required().secret().format(FormatKey).section("interface"),
 		field("address", "Addresses", "10.0.0.2/24").required().format(FormatCIDRList).section("addressing"),
 		field("dns", "DNS", "10.0.0.1").format(FormatIPList).section("addressing"),
 		field("peer-public-key", "Peer public key", "").required().format(FormatKey).section("peer"),

@@ -105,7 +105,7 @@ func ParseWgQuick(text, fileName string) (values map[string]string, ok bool) {
 		section map[string]string
 		key     string
 	}{
-		"private-key":        {iface, "privatekey"},
+		WireGuardPrivateKey:  {iface, "privatekey"},
 		"address":            {iface, "address"},
 		"dns":                {iface, "dns"},
 		"peer-public-key":    {peer, "publickey"},

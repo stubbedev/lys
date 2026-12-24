@@ -70,7 +70,7 @@ func TestNoProxyCarriesOnlyTheMethodAndAutomaticKeepsTheOtherKeys(t *testing.T) 
 	if want := (map[string]dbus.Variant{proxyMethod: dbus.MakeVariant(int32(0))}); !reflect.DeepEqual(none[proxySection], want) {
 		t.Errorf("no proxy wrote %v, want %v", none[proxySection], want)
 	}
-	if !reflect.DeepEqual(none["802-11-wireless"], dict["802-11-wireless"]) {
+	if !reflect.DeepEqual(none[TypeWifi], dict[TypeWifi]) {
 		t.Errorf("setting the proxy changed another setting: %v", none)
 	}
 	discover, _ := AutoProxy("")
@@ -118,7 +118,7 @@ func TestTheProxyOfThePrimaryProfileReachesNetworkManager(t *testing.T) {
 	if got := saved[proxySection]; got[proxyMethod].Value() != int32(1) || got[proxyPACURL].Value() != "http://wpad.home/proxy.pac" {
 		t.Fatalf("NetworkManager holds the proxy %v", got)
 	}
-	if string(saved["802-11-wireless"]["ssid"].Value().([]byte)) != "home" || saved["ipv6"]["method"].Value() != "auto" {
+	if string(saved[TypeWifi]["ssid"].Value().([]byte)) != "home" || saved["ipv6"]["method"].Value() != "auto" {
 		t.Errorf("setting the proxy lost the rest of the profile: %v", saved)
 	}
 	if _, ok := saved["ipv6"]["address-data"]; !ok {

@@ -469,7 +469,7 @@ func (o *agentObject) secretsFor(ctx context.Context, connection ConnectionDict,
 	// connect it: it is no longer worth keeping.
 	o.agent.unwatch(uuid)
 
-	if setting == "vpn" && o.signIn != nil {
+	if setting == TypeVPN && o.signIn != nil {
 		if vpn, ok := openconnect.ProfileFrom(connection, uuid, name); ok {
 			return o.vpnSecrets(ctx, setting, openconnect.Request{Profile: vpn, Cached: cachedFrom(flags), Attendance: attendance})
 		}
@@ -609,7 +609,7 @@ func cachedFrom(flags uint32) openconnect.Cached {
 // dict; flat, they read to NM as "the agent returned nothing".
 func replyMap(setting string, values map[string]string) ConnectionDict {
 	section := make(map[string]dbus.Variant)
-	if setting == "vpn" {
+	if setting == TypeVPN {
 		nested := maps.Clone(values)
 		if nested == nil {
 			nested = map[string]string{}

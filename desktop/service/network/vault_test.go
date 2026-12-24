@@ -47,7 +47,7 @@ func TestVaultValues(t *testing.T) {
 	if got, ok := vaultValues(VaultEntry{Password: "p"}, fields("psk")); !ok || got["psk"] != "p" {
 		t.Errorf("a PSK from the login's password: %v %v", got, ok)
 	}
-	for _, missing := range [][]secrets.Field{fields("psk", "domain"), fields("user"), fields("private-key")} {
+	for _, missing := range [][]secrets.Field{fields("psk", "domain"), fields("user"), fields(WireGuardPrivateKey)} {
 		if got, ok := vaultValues(VaultEntry{Password: "p"}, missing); ok {
 			t.Errorf("%+v answered %v from an entry without them all", missing, got)
 		}
@@ -59,15 +59,15 @@ func TestVaultValues(t *testing.T) {
 func TestAgentAnswersFromTheVaultFirst(t *testing.T) {
 	fx := serveFixtureWith(t, RequestBudget, fakeVault{"Home": {Password: "from the vault"}})
 	fx.agent.ExpectUnattended("home")
-	a := await(t, fx.ask(wifiConnection("home", "Home", []byte("home")), 1, "802-11-wireless-security"))
-	if a.err != nil || variantString(a.reply["802-11-wireless-security"]["psk"]) != "from the vault" {
+	a := await(t, fx.ask(wifiConnection("home", "Home", []byte("home")), 1, SettingWifiSecurity))
+	if a.err != nil || variantString(a.reply[SettingWifiSecurity]["psk"]) != "from the vault" {
 		t.Fatalf("reply = %v %v, want the vault's password as the psk", a.reply, a.err)
 	}
 	if _, ok := fx.agent.Request(); ok {
 		t.Error("a prompt went up for secrets the vault had")
 	}
 
-	pending := fx.ask(wifiConnection("cafe", "Cafe", []byte("cafe")), 2, "802-11-wireless-security")
+	pending := fx.ask(wifiConnection("cafe", "Cafe", []byte("cafe")), 2, SettingWifiSecurity)
 	if req := fx.shown(t); req.UUID != "cafe" {
 		t.Errorf("request = %+v", req)
 	}
@@ -81,14 +81,14 @@ func TestAgentAsksWhenTheVaultsSecretsWereRejected(t *testing.T) {
 	fx := serveFixtureWith(t, RequestBudget, fakeVault{"Home": {Password: "stale"}})
 	pending := make(chan answer, 1)
 	go func() {
-		reply, err := fx.nm.getSecrets(context.Background(), fx.name, wifiConnection("home", "Home", []byte("home")), settingPath(1), "802-11-wireless-security", nil, flagAllowInteraction|flagRequestNew)
+		reply, err := fx.nm.getSecrets(context.Background(), fx.name, wifiConnection("home", "Home", []byte("home")), settingPath(1), SettingWifiSecurity, nil, flagAllowInteraction|flagRequestNew)
 		pending <- answer{reply, err}
 	}()
 	if req := fx.shown(t); req.UUID != "home" {
 		t.Errorf("request = %+v", req)
 	}
 	fx.agent.Submit(map[string]string{"psk": "typed"})
-	if a := await(t, pending); variantString(a.reply["802-11-wireless-security"]["psk"]) != "typed" {
+	if a := await(t, pending); variantString(a.reply[SettingWifiSecurity]["psk"]) != "typed" {
 		t.Errorf("reply = %v %v, want what the user typed", a.reply, a.err)
 	}
 }
@@ -118,7 +118,7 @@ func noOffer(t *testing.T, a *Agent, what string) {
 // connected with it, and dismissing takes the offer down.
 func TestAgentOffersATypedSignInOnceConnected(t *testing.T) {
 	fx := serveFixtureWith(t, RequestBudget, fakeVault{})
-	pending := fx.ask(wifiConnection("cafe", "Cafe", []byte("cafe")), 1, "802-11-wireless-security")
+	pending := fx.ask(wifiConnection("cafe", "Cafe", []byte("cafe")), 1, SettingWifiSecurity)
 	fx.shown(t)
 	fx.agent.Submit(map[string]string{"psk": "espresso"})
 	await(t, pending)
@@ -158,14 +158,14 @@ func TestAgentOffersOnlyWhatTheVaultCanKeep(t *testing.T) {
 
 	closed := serveFixtureWith(t, RequestBudget, closedVault{})
 	closed.states.set("cafe", ActiveActivated)
-	typed(closed, wifiConnection("cafe", "Cafe", []byte("cafe")), "802-11-wireless-security", map[string]string{"psk": "espresso"})
+	typed(closed, wifiConnection("cafe", "Cafe", []byte("cafe")), SettingWifiSecurity, map[string]string{"psk": "espresso"})
 	noOffer(t, closed.agent, "a vault that takes nothing")
 
 	again := serveFixtureWith(t, RequestBudget, fakeVault{})
-	typed(again, wifiConnection("cafe", "Cafe", []byte("cafe")), "802-11-wireless-security", map[string]string{"psk": "wrong"})
+	typed(again, wifiConnection("cafe", "Cafe", []byte("cafe")), SettingWifiSecurity, map[string]string{"psk": "wrong"})
 	pending := make(chan answer, 1)
 	go func() {
-		reply, err := again.nm.getSecrets(context.Background(), again.name, wifiConnection("cafe", "Cafe", []byte("cafe")), settingPath(1), "802-11-wireless-security", nil, flagAllowInteraction|flagRequestNew)
+		reply, err := again.nm.getSecrets(context.Background(), again.name, wifiConnection("cafe", "Cafe", []byte("cafe")), settingPath(1), SettingWifiSecurity, nil, flagAllowInteraction|flagRequestNew)
 		pending <- answer{reply, err}
 	}()
 	again.shown(t)
@@ -176,6 +176,6 @@ func TestAgentOffersOnlyWhatTheVaultCanKeep(t *testing.T) {
 
 	known := serveFixtureWith(t, RequestBudget, fakeVault{"Home": {Password: "kept"}})
 	known.states.set("home", ActiveActivated)
-	await(t, known.ask(wifiConnection("home", "Home", []byte("home")), 1, "802-11-wireless-security"))
+	await(t, known.ask(wifiConnection("home", "Home", []byte("home")), 1, SettingWifiSecurity))
 	noOffer(t, known.agent, "secrets the vault answered")
 }

@@ -20,7 +20,7 @@ import (
 )
 
 func workVPN(f *fakeNet) {
-	f.state.vpns = []vpnRow{{profile: network.Profile{Path: "/p/1", UUID: "u1", ID: "Work", Type: vpnTypeVPN}}}
+	f.state.vpns = []vpnRow{{profile: network.Profile{Path: "/p/1", UUID: "u1", ID: "Work", Type: network.TypeVPN}}}
 	f.profiles = map[dbus.ObjectPath]vpnProfile{"/p/1": {kind: examplePlugin, values: map[string]string{"gateway": "vpn.example.com", "protocol": "gp", "mtu": "1400"}}}
 }
 
@@ -122,7 +122,7 @@ func TestATypedKindKeepsItsRawEditorBehindTheToggle(t *testing.T) {
 
 func TestTheWireGuardPrivateKeyShowsItsPublicKey(t *testing.T) {
 	_, p := openVPNAdd(t, vpnNets())
-	private := formEntry(t, p.vpnForm, "private-key")
+	private := formEntry(t, p.vpnForm, network.WireGuardPrivateKey)
 	pair := network.GenerateKeyPair()
 	readout := treetest.WithClass(p.vpnForm, "vpn-public-key")
 	if len(readout) != 1 {
@@ -183,7 +183,7 @@ func TestAWgQuickFileFillsTheWireGuardForm(t *testing.T) {
 		t.Errorf("a missing file says %q over %q", form.problem.Text(), form.problem.detail.Text())
 	}
 	pick(conf)
-	if form.problem.Visible() || form.name.Text() != "office" || formEntry(t, form, "peer-endpoint").entry.Text() != "vpn.example.com:51820" || formEntry(t, form, "private-key").entry.Text() != pair.Private {
+	if form.problem.Visible() || form.name.Text() != "office" || formEntry(t, form, "peer-endpoint").entry.Text() != "vpn.example.com:51820" || formEntry(t, form, network.WireGuardPrivateKey).entry.Text() != pair.Private {
 		t.Errorf("the import left problem %q, name %q", form.problem.Text(), form.name.Text())
 	}
 	form.name.SetText("Mine")

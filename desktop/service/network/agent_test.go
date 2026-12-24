@@ -304,7 +304,7 @@ func TestAnNMThatAppearedBeforeARegistrationWasAnsweredIsNotAskedAgain(t *testin
 
 func TestAgentWithoutInteractionHasNoSecrets(t *testing.T) {
 	fx := serveFixture(t, RequestBudget)
-	_, err := fx.nm.getSecrets(context.Background(), fx.name, wifiConnection("home", "Home", []byte("home")), settingPath(1), "802-11-wireless-security", nil, 0)
+	_, err := fx.nm.getSecrets(context.Background(), fx.name, wifiConnection("home", "Home", []byte("home")), settingPath(1), SettingWifiSecurity, nil, 0)
 	if errName(err) != errNoSecrets {
 		t.Fatalf("err = %v, want NoSecrets", err)
 	}
@@ -315,9 +315,9 @@ func TestAgentWithoutInteractionHasNoSecrets(t *testing.T) {
 
 func TestAgentAsksForAWifiKeyAndAnswersFlat(t *testing.T) {
 	fx := serveFixture(t, RequestBudget)
-	pending := fx.ask(wifiConnection("home", "Home", []byte("home")), 2, "802-11-wireless-security")
+	pending := fx.ask(wifiConnection("home", "Home", []byte("home")), 2, SettingWifiSecurity)
 	req := fx.shown(t)
-	if req.UUID != "home" || req.Name != "Home" || req.Setting != "802-11-wireless-security" {
+	if req.UUID != "home" || req.Name != "Home" || req.Setting != SettingWifiSecurity {
 		t.Errorf("request = %+v", req)
 	}
 	if len(req.Fields) != 1 || req.Fields[0].Key != "psk" || !req.Fields[0].Secret {
@@ -328,7 +328,7 @@ func TestAgentAsksForAWifiKeyAndAnswersFlat(t *testing.T) {
 	if a.err != nil {
 		t.Fatal(a.err)
 	}
-	if got := variantString(a.reply["802-11-wireless-security"]["psk"]); got != "correct horse" {
+	if got := variantString(a.reply[SettingWifiSecurity]["psk"]); got != "correct horse" {
 		t.Errorf("psk = %q", got)
 	}
 	if _, ok := fx.agent.Request(); ok {
@@ -338,7 +338,7 @@ func TestAgentAsksForAWifiKeyAndAnswersFlat(t *testing.T) {
 
 func TestAgentAsksForTheHintedEnterpriseKeys(t *testing.T) {
 	fx := serveFixture(t, RequestBudget)
-	conn := ConnectionDict{"connection": connectionSection("corp", "Corp", "802-11-wireless")}
+	conn := ConnectionDict{"connection": connectionSection("corp", "Corp", TypeWifi)}
 	pending := fx.ask(conn, 3, "802-1x", "identity", "password")
 	req := fx.shown(t)
 	if len(req.Fields) != 2 || req.Fields[1].Key != "password" || !req.Fields[1].Secret {
@@ -374,7 +374,7 @@ func TestAgentNestsAVPNFormsSecretsUnderTheSecretsKey(t *testing.T) {
 
 func TestAgentDismissedPromptIsUserCanceled(t *testing.T) {
 	fx := serveFixture(t, RequestBudget)
-	pending := fx.ask(wifiConnection("home", "Home", []byte("home")), 2, "802-11-wireless-security")
+	pending := fx.ask(wifiConnection("home", "Home", []byte("home")), 2, SettingWifiSecurity)
 	fx.shown(t)
 	fx.agent.Cancel()
 	a := await(t, pending)
@@ -507,7 +507,7 @@ func TestWithdrawingOneRequestLeavesTheOthersAlone(t *testing.T) {
 	fx.signIn.onAuthenticate(silentGateway(reached))
 	vpn := fx.ask(gpConnection("work"), 1, "vpn")
 	<-reached
-	wifi := fx.ask(wifiConnection("home-wifi", "Home", []byte("home")), 2, "802-11-wireless-security")
+	wifi := fx.ask(wifiConnection("home-wifi", "Home", []byte("home")), 2, SettingWifiSecurity)
 	fx.shown(t)
 
 	fx.nm.cancelSecrets(fx.name, settingPath(1), "vpn")
@@ -526,9 +526,9 @@ func TestWithdrawingOneRequestLeavesTheOthersAlone(t *testing.T) {
 
 func TestAWithdrawnPromptComesDown(t *testing.T) {
 	fx := serveFixture(t, RequestBudget)
-	pending := fx.ask(wifiConnection("home", "Home", []byte("home")), 2, "802-11-wireless-security")
+	pending := fx.ask(wifiConnection("home", "Home", []byte("home")), 2, SettingWifiSecurity)
 	fx.shown(t)
-	fx.nm.cancelSecrets(fx.name, settingPath(2), "802-11-wireless-security")
+	fx.nm.cancelSecrets(fx.name, settingPath(2), SettingWifiSecurity)
 	if a := await(t, pending); errName(a.err) != errAgentCanceled {
 		t.Fatalf("err = %v", a.err)
 	}
@@ -537,9 +537,9 @@ func TestAWithdrawnPromptComesDown(t *testing.T) {
 
 func TestANewRequestForTheSameSettingSupersedesTheOld(t *testing.T) {
 	fx := serveFixture(t, RequestBudget)
-	first := fx.ask(wifiConnection("home", "Home", []byte("home")), 2, "802-11-wireless-security")
+	first := fx.ask(wifiConnection("home", "Home", []byte("home")), 2, SettingWifiSecurity)
 	fx.shown(t)
-	second := fx.ask(wifiConnection("home", "Home", []byte("home")), 2, "802-11-wireless-security")
+	second := fx.ask(wifiConnection("home", "Home", []byte("home")), 2, SettingWifiSecurity)
 	if a := await(t, first); errName(a.err) != errAgentCanceled {
 		t.Fatalf("superseded err = %v", a.err)
 	}
@@ -574,7 +574,7 @@ func TestASignInThatOutlastsNetworkManagersPatienceIsEndedAndSaysWhy(t *testing.
 
 func TestAPromptNobodyAnswersComesDownWhenTimeRunsOut(t *testing.T) {
 	fx := serveFixture(t, 200*time.Millisecond)
-	_, err := fx.nm.getSecrets(context.Background(), fx.name, wifiConnection("home", "Home", []byte("home")), settingPath(2), "802-11-wireless-security", nil, flagAllowInteraction)
+	_, err := fx.nm.getSecrets(context.Background(), fx.name, wifiConnection("home", "Home", []byte("home")), settingPath(2), SettingWifiSecurity, nil, flagAllowInteraction)
 	if errName(err) != errUserCanceled || errText(err) != "no answer in time" {
 		t.Fatalf("err = %v", err)
 	}
@@ -583,7 +583,7 @@ func TestAPromptNobodyAnswersComesDownWhenTimeRunsOut(t *testing.T) {
 	}
 	// Nor does the next prompt queue behind it, and an answer in time
 	// is still an answer.
-	pending := fx.ask(wifiConnection("office", "Office", []byte("office")), 3, "802-11-wireless-security")
+	pending := fx.ask(wifiConnection("office", "Office", []byte("office")), 3, SettingWifiSecurity)
 	if req := fx.shown(t); req.UUID != "office" {
 		t.Errorf("next prompt = %+v", req)
 	}
@@ -595,11 +595,11 @@ func TestAPromptNobodyAnswersComesDownWhenTimeRunsOut(t *testing.T) {
 
 func TestPromptsAreServedOneAtATime(t *testing.T) {
 	fx := serveFixture(t, RequestBudget)
-	first := fx.ask(wifiConnection("a", "A", []byte("a")), 1, "802-11-wireless-security")
+	first := fx.ask(wifiConnection("a", "A", []byte("a")), 1, SettingWifiSecurity)
 	if req := fx.shown(t); req.UUID != "a" {
 		t.Fatalf("first = %+v", req)
 	}
-	second := fx.ask(wifiConnection("b", "B", []byte("b")), 2, "802-11-wireless-security")
+	second := fx.ask(wifiConnection("b", "B", []byte("b")), 2, SettingWifiSecurity)
 	time.Sleep(quietWindow)
 	if req, _ := fx.agent.Request(); req.UUID != "a" {
 		t.Fatalf("the second prompt took over the form: %+v", req)
@@ -608,7 +608,7 @@ func TestPromptsAreServedOneAtATime(t *testing.T) {
 	await(t, first)
 	waittest.Until(t, func() bool { req, ok := fx.agent.Request(); return ok && req.UUID == "b" }, "the second prompt")
 	fx.agent.Submit(map[string]string{"psk": "2"})
-	if a := await(t, second); variantString(a.reply["802-11-wireless-security"]["psk"]) != "2" {
+	if a := await(t, second); variantString(a.reply[SettingWifiSecurity]["psk"]) != "2" {
 		t.Errorf("second reply = %v %v", a.reply, a.err)
 	}
 }
@@ -692,11 +692,11 @@ func TestReplyMapShapes(t *testing.T) {
 	if _, ok := vpn["vpn"]["password"]; ok {
 		t.Error("a flat vpn password reads to NM as no secrets")
 	}
-	wifi := replyMap("802-11-wireless-security", map[string]string{"psk": "hunter2"})
-	if got := variantString(wifi["802-11-wireless-security"]["psk"]); got != "hunter2" {
+	wifi := replyMap(SettingWifiSecurity, map[string]string{"psk": "hunter2"})
+	if got := variantString(wifi[SettingWifiSecurity]["psk"]); got != "hunter2" {
 		t.Errorf("psk = %q", got)
 	}
-	if _, ok := wifi["802-11-wireless-security"]["secrets"]; ok {
+	if _, ok := wifi[SettingWifiSecurity]["secrets"]; ok {
 		t.Error("a non-VPN setting grew a secrets sub-dict")
 	}
 }
@@ -706,7 +706,7 @@ func TestFieldsForRequests(t *testing.T) {
 	if len(fields) != 2 || fields[0].Key != "user" || fields[0].Secret || !fields[1].Secret {
 		t.Errorf("hinted fields = %+v", fields)
 	}
-	if f := fieldsFor("802-11-wireless-security", nil); len(f) != 1 || f[0].Key != "psk" || f[0].Label != "Password" {
+	if f := fieldsFor(SettingWifiSecurity, nil); len(f) != 1 || f[0].Key != "psk" || f[0].Label != "Password" {
 		t.Errorf("hintless wifi = %+v", f)
 	}
 	if f := fieldsFor("vpn", []string{"cookie", "gateway", "gwcert"}); f != nil {

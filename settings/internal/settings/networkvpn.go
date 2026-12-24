@@ -16,8 +16,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
-const wireGuardPrivateKey = "private-key"
-
 type vpnProfile struct {
 	kind   string
 	values map[string]string
@@ -199,7 +197,7 @@ func (f *vpnForm) entry(kind network.VPNKind, field network.VPNField, current st
 	entry.OnActivate = func(string) { f.save() }
 	control := widget.Widget(entry)
 	var readout *widget.Label
-	if kind.ID == network.WireGuard && field.Key == wireGuardPrivateKey {
+	if kind.ID == network.WireGuard && field.Key == network.WireGuardPrivateKey {
 		entry.SetLeadingIcon(symbolic.RefreshCw, k.textPx(), func() {
 			entry.SetText(network.GenerateKeyPair().Private)
 		})

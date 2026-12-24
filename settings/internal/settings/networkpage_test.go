@@ -362,8 +362,8 @@ func TestClosingThePageClosesTheConnection(t *testing.T) {
 func TestTheVPNsSwitchOnAndOffAndAreRemoved(t *testing.T) {
 	f := homeNets()
 	f.state.vpns = []vpnRow{
-		{profile: network.Profile{Path: "/p/1", UUID: "u1", ID: "Work", Type: vpnTypeVPN}, up: true, state: network.ActiveActivated},
-		{profile: network.Profile{Path: "/p/2", UUID: "u2", ID: "Home tunnel", Type: vpnTypeWireGuard}},
+		{profile: network.Profile{Path: "/p/1", UUID: "u1", ID: "Work", Type: network.TypeVPN}, up: true, state: network.ActiveActivated},
+		{profile: network.Profile{Path: "/p/2", UUID: "u2", ID: "Home tunnel", Type: network.WireGuard}},
 	}
 	_, p := netPanel(t, f)
 	if !p.vpnSec.Visible() {
@@ -433,10 +433,10 @@ type autojoinWrite struct {
 func savedNets() *fakeNet {
 	f := homeNets()
 	f.state.saved = savedWifi([]network.Profile{
-		{Path: "/p/3", UUID: "u3", ID: "Office VPN", Type: vpnTypeVPN},
-		{Path: "/p/2", UUID: "u2", ID: "Home", Type: wifiProfileType, SSID: []byte("Home"), Autoconnect: true},
-		{Path: "/p/1", UUID: "u1", ID: "Beach house", Type: wifiProfileType, SSID: []byte("Beach"), Autoconnect: false},
-		{Path: "/p/4", UUID: "u4", ID: "Cafe", Type: wifiProfileType, SSID: []byte("Cafe"), Autoconnect: true},
+		{Path: "/p/3", UUID: "u3", ID: "Office VPN", Type: network.TypeVPN},
+		{Path: "/p/2", UUID: "u2", ID: "Home", Type: network.TypeWifi, SSID: []byte("Home"), Autoconnect: true},
+		{Path: "/p/1", UUID: "u1", ID: "Beach house", Type: network.TypeWifi, SSID: []byte("Beach"), Autoconnect: false},
+		{Path: "/p/4", UUID: "u4", ID: "Cafe", Type: network.TypeWifi, SSID: []byte("Cafe"), Autoconnect: true},
 	})
 	return f
 }

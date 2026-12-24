@@ -26,7 +26,7 @@ type Profile struct {
 	UUID string
 	// ID is the user-facing name.
 	ID string
-	// Type is connection.type: "vpn", "wireguard", "802-11-wireless", ...
+	// Type is connection.type: TypeWifi, TypeVPN, WireGuard, ...
 	Type string
 	// SSID is 802-11-wireless.ssid for a wifi profile, nil otherwise.
 	SSID []byte
@@ -134,7 +134,7 @@ func profileOf(path dbus.ObjectPath, dict ConnectionDict) (Profile, error) {
 		ID:   r.str("connection", "id"),
 		Type: r.str("connection", "type"),
 	}
-	if ssid, ok := dict["802-11-wireless"]["ssid"].Value().([]byte); ok {
+	if ssid, ok := dict[TypeWifi]["ssid"].Value().([]byte); ok {
 		p.SSID = ssid
 	}
 	auto, err := autoconnectOf(dict)

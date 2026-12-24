@@ -145,7 +145,7 @@ func (f *NetworkManager) AddWired(speed uint32) {
 	f.mu.Lock()
 	f.devices = append(f.devices, wiredPath)
 	f.mu.Unlock()
-	f.primary("802-3-ethernet")
+	f.primary(network.TypeEthernet)
 }
 
 // AddWifi adds a wireless device that hears points.
@@ -194,17 +194,12 @@ func (f *NetworkManager) SaveWifi(uuid, name, password string) {
 	f.t.Helper()
 	f.save(network.ConnectionDict{
 		"connection": {
-			"uuid": dbus.MakeVariant(uuid), "id": dbus.MakeVariant(name), "type": dbus.MakeVariant(wifiType),
+			"uuid": dbus.MakeVariant(uuid), "id": dbus.MakeVariant(name), "type": dbus.MakeVariant(network.TypeWifi),
 		},
-		wifiType:     {"ssid": dbus.MakeVariant([]byte(name))},
-		wifiSecurity: {"psk": dbus.MakeVariant(password)},
+		network.TypeWifi:            {"ssid": dbus.MakeVariant([]byte(name))},
+		network.SettingWifiSecurity: {"psk": dbus.MakeVariant(password)},
 	})
 }
-
-const (
-	wifiType     = "802-11-wireless"
-	wifiSecurity = "802-11-wireless-security"
-)
 
 func (f *NetworkManager) save(dict network.ConnectionDict) dbus.ObjectPath {
 	path := f.next("Settings")
@@ -281,7 +276,7 @@ func (f *NetworkManager) activate(saved dbus.ObjectPath) (dbus.ObjectPath, *dbus
 	f.mu.Unlock()
 	f.publishActive()
 	kind := text(dict, "connection", "type")
-	if kind == wifiType && !f.associate(dict, path) {
+	if kind == network.TypeWifi && !f.associate(dict, path) {
 		f.end(path, network.ReasonNoSecrets)
 		return path, nil
 	}
@@ -294,14 +289,14 @@ func (f *NetworkManager) activate(saved dbus.ObjectPath) (dbus.ObjectPath, *dbus
 // associate takes the wireless device to the network of dict, and reports
 // whether its password let it in.
 func (f *NetworkManager) associate(dict network.ConnectionDict, active dbus.ObjectPath) bool {
-	ssid, _ := dict[wifiType]["ssid"].Value().([]byte)
+	ssid, _ := dict[network.TypeWifi]["ssid"].Value().([]byte)
 	at, heard := f.heard(string(ssid))
 	f.move(network.DevicePrepare, network.DeviceReasonNone)
 	switch {
 	case !heard:
 		f.move(network.DeviceFailed, network.DeviceReasonSSIDNotFound)
 		return false
-	case at.Password != text(dict, wifiSecurity, "psk"):
+	case at.Password != text(dict, network.SettingWifiSecurity, "psk"):
 		f.move(network.DeviceFailed, network.DeviceReasonNoSecrets)
 		return false
 	}
@@ -379,7 +374,7 @@ func (p profile) GetSettings() (network.ConnectionDict, *dbus.Error) {
 	defer p.f.mu.Unlock()
 	shown := make(network.ConnectionDict, len(p.f.profiles[p.path]))
 	for section, values := range p.f.profiles[p.path] {
-		if section != wifiSecurity {
+		if section != network.SettingWifiSecurity {
 			shown[section] = values
 		}
 	}
@@ -389,9 +384,9 @@ func (p profile) GetSettings() (network.ConnectionDict, *dbus.Error) {
 func (p profile) Update(dict network.ConnectionDict) *dbus.Error {
 	p.f.mu.Lock()
 	defer p.f.mu.Unlock()
-	if _, given := dict[wifiSecurity]; !given {
-		if kept, ok := p.f.profiles[p.path][wifiSecurity]; ok {
-			dict[wifiSecurity] = kept
+	if _, given := dict[network.SettingWifiSecurity]; !given {
+		if kept, ok := p.f.profiles[p.path][network.SettingWifiSecurity]; ok {
+			dict[network.SettingWifiSecurity] = kept
 		}
 	}
 	p.f.profiles[p.path] = dict

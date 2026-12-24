@@ -60,12 +60,8 @@ func openFileOnSessionBus(ctx context.Context, title string, filters ...portal.F
 // past the popover, so the form scrolls past this instead.
 const vpnFieldsMaxHeight = 260
 
-// The WireGuard field holding this end's private key, and the glyph of
-// the button that generates one.
-const (
-	wireGuardPrivateKey = "private-key"
-	iconGenerateKey     = symbolic.RefreshCw
-)
+// iconGenerateKey is the glyph of the button that generates a WireGuard key.
+const iconGenerateKey = symbolic.RefreshCw
 
 // vpnLook is how a VPN state shows: its row's icon (the dropdown's own,
 // not the bar icon the user themes), caption and class, and the mark it
@@ -443,7 +439,7 @@ func (f *netVPNForm) entry(kind network.VPNKind, field network.VPNField, current
 	entry.SetText(current)
 	entry.OnActivate = func(string) { f.save() }
 	var readout *widget.RichLabel
-	if kind.ID == network.WireGuard && field.Key == wireGuardPrivateKey {
+	if kind.ID == network.WireGuard && field.Key == network.WireGuardPrivateKey {
 		// The entry's primary icon generates a keypair; the reveal
 		// toggle keeps the secondary slot.
 		entry.SetLeadingIcon(iconGenerateKey, f.v.px, func() {

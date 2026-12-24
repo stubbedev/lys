@@ -79,7 +79,7 @@ func problemKeys(problems []VPNProblem) (missing, malformed []string) {
 func TestACheckNamesEveryMissingFieldThenEveryMalformedOne(t *testing.T) {
 	wg := wireGuardKind()
 	missing, malformed := problemKeys(wg.Check(map[string]string{"interface": "wg0", "peer-keepalive": "soon"}))
-	if !slices.Equal(missing, []string{"private-key", "address", "peer-public-key", "peer-endpoint", "peer-allowed-ips"}) || !slices.Equal(malformed, []string{"peer-keepalive"}) {
+	if !slices.Equal(missing, []string{WireGuardPrivateKey, "address", "peer-public-key", "peer-endpoint", "peer-allowed-ips"}) || !slices.Equal(malformed, []string{"peer-keepalive"}) {
 		t.Errorf("missing %v, malformed %v, want every problem at once, in drawing order", missing, malformed)
 	}
 	if p := wg.Check(map[string]string{"interface": "wg0", "peer-keepalive": "soon"}); p[0].Fault != FaultMissing || p[len(p)-1].Fault != FaultMalformed {
@@ -87,7 +87,7 @@ func TestACheckNamesEveryMissingFieldThenEveryMalformedOne(t *testing.T) {
 	}
 	key := GenerateKeyPair()
 	good := map[string]string{
-		"interface": "wg0", "private-key": key.Private, "address": "10.0.0.2/24",
+		"interface": "wg0", WireGuardPrivateKey: key.Private, "address": "10.0.0.2/24",
 		"peer-public-key": key.Public, "peer-endpoint": "vpn.example.com:51820", "peer-allowed-ips": "0.0.0.0/0",
 	}
 	if p := wg.Check(good); len(p) != 0 {
@@ -95,9 +95,9 @@ func TestACheckNamesEveryMissingFieldThenEveryMalformedOne(t *testing.T) {
 	}
 	bad := maps.Clone(good)
 	bad["peer-endpoint"] = "https://vpn.example.com"
-	bad["private-key"] = "   "
+	bad[WireGuardPrivateKey] = "   "
 	missing, malformed = problemKeys(wg.Check(bad))
-	if !slices.Equal(missing, []string{"private-key"}) || !slices.Equal(malformed, []string{"peer-endpoint"}) {
+	if !slices.Equal(missing, []string{WireGuardPrivateKey}) || !slices.Equal(malformed, []string{"peer-endpoint"}) {
 		t.Errorf("missing %v, malformed %v: a blank value is missing, a wrong one malformed", missing, malformed)
 	}
 	if p := (VPNKind{ID: "raw"}).Check(map[string]string{"anything": "goes"}); len(p) != 0 {

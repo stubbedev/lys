@@ -172,12 +172,12 @@ func TestAVPNProfileIsWrittenWithoutTheVPNServiceAsItsUsersOwn(t *testing.T) {
 	svc, err := startConnections(t.Context(), f.client(), testOwner)
 	must(t, err)
 	values := map[string]string{
-		"interface":        "wgtest0",
-		"private-key":      "6HeTLQTdIcJHFmwCNBjMFR/nGiEBDSQMCsBcgWJZ7Fk=",
-		"address":          "10.123.45.2/24",
-		"peer-public-key":  "Kx3AZBHm3vDJXPGRAJfvTvUEHY1c2Jw4qYE9nR6qEXY=",
-		"peer-endpoint":    "vpn.invalid:51820",
-		"peer-allowed-ips": "10.123.45.0/24",
+		"interface":         "wgtest0",
+		WireGuardPrivateKey: "6HeTLQTdIcJHFmwCNBjMFR/nGiEBDSQMCsBcgWJZ7Fk=",
+		"address":           "10.123.45.2/24",
+		"peer-public-key":   "Kx3AZBHm3vDJXPGRAJfvTvUEHY1c2Jw4qYE9nR6qEXY=",
+		"peer-endpoint":     "vpn.invalid:51820",
+		"peer-allowed-ips":  "10.123.45.0/24",
 	}
 	must(t, svc.Settings.AddVPN(t.Context(), VPNInput{Kind: WireGuard, Name: "Office", Values: values}))
 	var saved Profile
@@ -239,7 +239,7 @@ func TestAProfileSaysAndSetsWhetherItJoinsByItself(t *testing.T) {
 	must(t, svc.Settings.SetAutoconnect(t.Context(), homePath, false))
 	waittest.Until(t, func() bool { on, _ := auto("u-home"); return !on }, "the profile to stop joining by itself")
 	saved, _ := f.profile(homePath)
-	if string(saved["802-11-wireless"]["ssid"].Value().([]byte)) != "home" || dictReader(saved).str("connection", "id") != "Home" {
+	if string(saved[TypeWifi]["ssid"].Value().([]byte)) != "home" || dictReader(saved).str("connection", "id") != "Home" {
 		t.Errorf("setting autoconnect lost the rest of the profile: %v", saved)
 	}
 	if err := svc.Settings.SetAutoconnect(t.Context(), settingPath(99), true); err == nil || !strings.Contains(err.Error(), string(settingPath(99))) {

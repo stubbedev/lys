@@ -445,10 +445,10 @@ func hiddenWifiProfile(net HiddenNetwork) ConnectionDict {
 func wifiProfile(name string, wireless map[string]dbus.Variant) ConnectionDict {
 	return ConnectionDict{
 		"connection": {
-			"type": dbus.MakeVariant("802-11-wireless"),
+			"type": dbus.MakeVariant(TypeWifi),
 			"id":   dbus.MakeVariant(name),
 		},
-		"802-11-wireless": wireless,
+		TypeWifi: wireless,
 	}
 }
 
@@ -468,10 +468,10 @@ func passwordSecurity(security SecurityType, password string) func(ConnectionDic
 // securitySection is the profile's 802-11-wireless-security setting,
 // added when it has none.
 func securitySection(dict ConnectionDict) map[string]dbus.Variant {
-	section := dict["802-11-wireless-security"]
+	section := dict[SettingWifiSecurity]
 	if section == nil {
 		section = map[string]dbus.Variant{}
-		dict["802-11-wireless-security"] = section
+		dict[SettingWifiSecurity] = section
 	}
 	return section
 }

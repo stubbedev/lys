@@ -84,7 +84,7 @@ func TestWithdrawingANativeSignInLeavesTheWifiPromptAlone(t *testing.T) {
 	gateway := openconnecttest.NewSilentGateway(t)
 	vpn := fx.ask(signedInBefore("withdraw-one", gateway.Addr), 1, "vpn")
 	gateway.Reached(t)
-	wifi := fx.ask(wifiConnection("home-wifi", "Home", []byte("home")), 2, "802-11-wireless-security")
+	wifi := fx.ask(wifiConnection("home-wifi", "Home", []byte("home")), 2, SettingWifiSecurity)
 	fx.shown(t)
 	fx.nm.cancelSecrets(fx.name, settingPath(1), "vpn")
 	if a := await(t, vpn); errName(a.err) != errAgentCanceled {

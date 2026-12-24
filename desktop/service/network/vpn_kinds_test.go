@@ -113,7 +113,7 @@ func TestWireGuardIsOfferedWithoutAnyPluginAndGrouped(t *testing.T) {
 		return -1
 	}
 	for key, want := range map[string]VPNFormat{
-		"private-key": FormatKey, "address": FormatCIDRList, "dns": FormatIPList,
+		WireGuardPrivateKey: FormatKey, "address": FormatCIDRList, "dns": FormatIPList,
 		"peer-endpoint": FormatHostPort, "peer-keepalive": FormatNumber, "interface": FormatText,
 	} {
 		if got := format(key); got != want {
