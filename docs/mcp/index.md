@@ -43,6 +43,13 @@ that had the focus when it was looked up. lys-wm takes no ID for the other actio
 on the focused window, such as `window_move`: they go to the window that has it when
 they arrive, which can be one that got it in that moment.
 
+A screenshot of an output, and text or a QR code read off the screen, is refused
+while a window of a denied app shows there, which is every window in the overview.
+`capture_window` takes its picture of a window that is not denied, whatever covers it.
+No recording or instant replay starts, goes on or is saved while a denied app has a
+window open. One that was started before is not stopped, and what the instant replay
+already holds is not looked at.
+
 `confirm` defaults to `mail.send`, `mail.delete`, `network_proxy`, `session_suspend`,
 `secret_get`, `vault_get` and `window_close`. A destructive tool, which loses or
 sends something for good, asks whether it is listed or not, and so does one whose
@@ -123,7 +130,7 @@ no tools are in `mcp/leftout.go` with the reason for each.
 | apps | `apps.list`, `apps.launch`, `apps.run` |
 | power | `power_status`, `power_profile`, `power_limit`, `power_full`, `power_energy`, `power_paused`, `power_resume`, `power_sleeps`, `power_devices`, `power_wakers` |
 | session | `session_lock`, `session_logout`, `session_suspend`, `session_reboot`, `session_shutdown` |
-| capture | `capture.output`, `capture.region`, `capture.window`, `capture.ocr`, `capture.qr`, `capture.pick_color`, `capture.record_start`, `capture.record_stop`, `capture.record_pause`, `capture.record_resume`, `capture.replay_start`, `capture.replay_stop`, `capture.replay_save` |
+| capture | `capture_output`, `capture_window`, `capture_screen`, `capture_text`, `capture_qr`, `capture_color`, `capture_start`, `capture_stop`, `capture_pause`, `capture_resume`, `capture_status`, `capture_replay`, `capture_save_replay` |
 | tray | `tray_list`, `tray_activate`, `tray_menu`, `tray_choose` |
 | calendar | `calendar_list`, `calendar_events`, `calendar_show`, `calendar_next`, `calendar_join` |
 | displays | `displays.list`, `displays.set_mode`, `displays.set_scale`, `displays.set_rotation`, `displays.set_enabled` |

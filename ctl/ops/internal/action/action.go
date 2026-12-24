@@ -5,6 +5,7 @@ package action
 import (
 	"cmp"
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -153,6 +154,24 @@ func Outputs[S OutputLister](on op.Service[S]) func(context.Context) ([]op.Candi
 	return named.Completing(on,
 		func(ctx context.Context, s S) ([]wmipc.Output, error) { return s.Outputs(ctx) },
 		func(o wmipc.Output) op.Candidate { return op.Candidate{Value: o.Name, Help: o.Description} })
+}
+
+// FindOutput is the output called name, the focused one for nil.
+func FindOutput(ctx context.Context, s OutputLister, name *string) (wmipc.Output, error) {
+	all, err := s.Outputs(ctx)
+	if err != nil {
+		return wmipc.Output{}, err
+	}
+	wanted, missing := func(o wmipc.Output) bool { return o.Focused }, wmipc.NotFound("no output has the focus")
+	if name != nil {
+		wanted = func(o wmipc.Output) bool { return o.Name == *name }
+		missing = wmipc.NotFound("no output is called %q", *name)
+	}
+	i := slices.IndexFunc(all, wanted)
+	if i < 0 {
+		return wmipc.Output{}, missing
+	}
+	return all[i], nil
 }
 
 // TowardOutput is an argument for an output, by its name or by where it is

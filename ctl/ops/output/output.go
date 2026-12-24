@@ -147,27 +147,10 @@ func show(on op.Service[outputs]) op.Operation {
 		Summary: "Show an output",
 		Params:  func(p *optionalParams) []op.Param { return []op.Param{p.param(on, orFocused)} },
 		Run: func(ctx context.Context, s outputs, p optionalParams) (wmipc.Output, error) {
-			return find(ctx, s, p.Output)
+			return action.FindOutput(ctx, s, p.Output)
 		},
 		View: slices.Concat(listFields, detailFields).Record,
 	})
-}
-
-func find(ctx context.Context, s outputs, name *string) (wmipc.Output, error) {
-	all, err := s.Outputs(ctx)
-	if err != nil {
-		return wmipc.Output{}, err
-	}
-	wanted, missing := focused, wmipc.NotFound("no output has the focus")
-	if name != nil {
-		wanted = func(o wmipc.Output) bool { return o.Name == *name }
-		missing = wmipc.NotFound("no output is called %q", *name)
-	}
-	i := slices.IndexFunc(all, wanted)
-	if i < 0 {
-		return wmipc.Output{}, missing
-	}
-	return all[i], nil
 }
 
 type nameParams struct{ Output string }

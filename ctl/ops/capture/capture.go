@@ -4,6 +4,7 @@ package capture
 
 import (
 	"context"
+	"os"
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
@@ -18,6 +19,7 @@ import (
 func Noun(c *dial.Connections) op.Noun { return noun(reached(c)) }
 
 func noun(on services) op.Noun {
+	on = on.within()
 	return op.Noun{
 		Name:    "capture",
 		Area:    op.Media,
@@ -40,20 +42,29 @@ type File struct {
 
 func (f File) view() op.Document { return op.Answer(op.Text(f.Path)) }
 
+// Screenshot is the file of a picture.
+type Screenshot struct{ File }
+
+// Picture is the picture, and its file beside it.
+func (s Screenshot) Picture() (image []byte, beside any, err error) {
+	image, err = os.ReadFile(s.Path)
+	return image, s.File, err
+}
+
 const savedAs = "It is saved, copied and announced as the settings say. "
 
 // screenshot declares a command that takes the shot its parameters make.
-func screenshot[P any](on op.Service[screenshots], spec op.Spec[screenshots, P, File], shot func(P) screenshotipc.Shot) op.Operation {
-	spec.Effect, spec.View = op.Write, File.view
-	spec.Run = func(ctx context.Context, s screenshots, p P) (File, error) {
+func screenshot[P any](on op.Service[screenshots], spec op.Spec[screenshots, P, Screenshot], shot func(P) screenshotipc.Shot) op.Operation {
+	spec.Effect, spec.View = op.Write, Screenshot.view
+	spec.Run = func(ctx context.Context, s screenshots, p P) (Screenshot, error) {
 		path, err := s.Capture(ctx, portaldialogs.Caller{}, shot(p))
-		return File{Path: path}, err
+		return Screenshot{File{Path: path}}, err
 	}
 	return op.New(on, spec)
 }
 
 func region(on op.Service[screenshots]) op.Operation {
-	return screenshot(on, op.Spec[screenshots, op.None, File]{
+	return screenshot(on, op.Spec[screenshots, op.None, Screenshot]{
 		Verb: "region", WaitsForUser: true,
 		Summary: "Take a screenshot of a region that is dragged, or of a window that is clicked, and print its file",
 		Help:    savedAs + "Escape cancels it, which ends the command with status 4.",
@@ -61,7 +72,7 @@ func region(on op.Service[screenshots]) op.Operation {
 }
 
 func screen(on op.Service[screenshots]) op.Operation {
-	return screenshot(on, op.Spec[screenshots, op.None, File]{
+	return screenshot(on, op.Spec[screenshots, op.None, Screenshot]{
 		Verb:    "screen",
 		Summary: "Take a screenshot of every output side by side, and print its file",
 		Help:    savedAs,
@@ -71,7 +82,7 @@ func screen(on op.Service[screenshots]) op.Operation {
 type outputParams struct{ Output string }
 
 func output(on services) op.Operation {
-	return screenshot(on.screenshots, op.Spec[screenshots, outputParams, File]{
+	return screenshot(on.screenshots, op.Spec[screenshots, outputParams, Screenshot]{
 		Verb:    "output",
 		Summary: "Take a screenshot of an output, and print its file",
 		Help:    savedAs,
@@ -86,7 +97,7 @@ func output(on services) op.Operation {
 type windowParams struct{ Window *wmipc.WindowID }
 
 func window(on services) op.Operation {
-	return screenshot(on.screenshots, op.Spec[screenshots, windowParams, File]{
+	return screenshot(on.screenshots, op.Spec[screenshots, windowParams, Screenshot]{
 		Verb:    "window",
 		Summary: "Take a screenshot of a window, and print its file",
 		Help:    savedAs,

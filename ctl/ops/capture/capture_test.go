@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -32,10 +34,14 @@ func began() time.Time { return time.Date(2026, 3, 4, 12, 45, 0, 0, time.UTC) }
 // fakeShell takes pictures and records without a screen. It keeps the calls
 // that change something.
 type fakeShell struct {
-	status  recorderipc.Status
-	follows []recorderipc.Status
-	failure error
-	calls   []string
+	windows []wmipc.Window
+	// opens is a window that opens during the first call.
+	opens    *wmipc.Window
+	overview bool
+	status   recorderipc.Status
+	follows  []recorderipc.Status
+	failure  error
+	calls    []string
 	// unlimited is whether the last call may take as long as it likes.
 	unlimited bool
 }
@@ -99,12 +105,25 @@ func (f *fakeShell) SaveReplay(ctx context.Context) (string, error) {
 func (*fakeShell) Now() time.Time { return began().Add(100 * time.Second) }
 
 func (*fakeShell) Outputs(context.Context) ([]wmipc.Output, error) {
-	return []wmipc.Output{{Name: "DP-1", Description: "Left"}, {Name: "DP-2"}}, nil
+	return []wmipc.Output{
+		{Name: "DP-1", Description: "Left", Rect: wmipc.Rect{Width: 100, Height: 100}, Focused: true},
+		{Name: "DP-2", Rect: wmipc.Rect{X: 100, Width: 100, Height: 100}},
+		{Name: "HDMI-A-1", MirrorOf: "DP-2"},
+	}, nil
 }
 
-func (*fakeShell) Windows(context.Context) ([]wmipc.Window, error) {
-	return []wmipc.Window{{ID: 42, AppID: "foot", Title: "~"}}, nil
+func (f *fakeShell) Windows(context.Context) ([]wmipc.Window, error) {
+	if f.windows == nil {
+		return []wmipc.Window{{ID: 42, AppID: "foot", Title: "~"}}, nil
+	}
+	windows := slices.Clone(f.windows)
+	if f.opens != nil && len(f.calls) != 0 {
+		windows = append(windows, *f.opens)
+	}
+	return windows, nil
 }
+
+func (f *fakeShell) Overview(context.Context) (bool, error) { return f.overview, nil }
 
 func (f *fakeShell) services() services {
 	return services{
@@ -171,6 +190,20 @@ func TestCommands(t *testing.T) {
 	}
 }
 
+func TestAScreenshotIsItsPictureAndItsFile(t *testing.T) {
+	png := filepath.Join(t.TempDir(), "shot.png")
+	if err := os.WriteFile(png, []byte("a picture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	image, beside, err := Screenshot{File{Path: png}}.Picture()
+	if string(image) != "a picture" || beside != any(File{Path: png}) || err != nil {
+		t.Errorf("got %q beside %+v, %v", image, beside, err)
+	}
+	if _, _, err := (Screenshot{File{Path: png + "gone"}}).Picture(); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("without the file: %v", err)
+	}
+}
+
 func TestAMalformedArgumentReachesNothing(t *testing.T) {
 	for _, args := range []string{"window foot", "window -1", "color --format lab", "replay maybe", "region DP-1", "output DP-1 DP-2"} {
 		fake := &fakeShell{}
@@ -225,7 +258,7 @@ func TestOnlyWhatWaitsForThePersonOrAFileHasNoLimit(t *testing.T) {
 }
 
 func TestAnOutputAndAWindowAreCompleted(t *testing.T) {
-	for verb, want := range map[string]string{"output": "DP-1\tLeft\nDP-2\n:4\n", "window": "42\tfoot ~\n:4\n"} {
+	for verb, want := range map[string]string{"output": "DP-1\tLeft\nDP-2\nHDMI-A-1\n:4\n", "window": "42\tfoot ~\n:4\n"} {
 		if got := clitest.Run(noun((&fakeShell{}).services()), "__complete", "capture", verb, ""); got.Out != want {
 			t.Errorf("%s: got %q, want %q", verb, got.Out, want)
 		}

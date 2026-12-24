@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/audio"
 	"github.com/stubbedev/lys/ctl/ops/calendar"
+	"github.com/stubbedev/lys/ctl/ops/capture"
 	"github.com/stubbedev/lys/ctl/ops/clipboard"
 	"github.com/stubbedev/lys/ctl/ops/config"
 	"github.com/stubbedev/lys/ctl/ops/media"
@@ -36,8 +37,6 @@ import (
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/mcp/groups"
 	"github.com/stubbedev/lys/shell/service/launcherbus"
-	"github.com/stubbedev/lys/shell/service/recorderipc"
-	"github.com/stubbedev/lys/shell/service/screenshotipc"
 )
 
 type logger struct{ l *log.Logger }
@@ -105,7 +104,7 @@ func main() {
 
 func desktopGroups(connections *dial.Connections, sessionBus, systemBus *dbus.Conn) []mcp.Group {
 	operations := mcp.NounGroups([]op.Noun{
-		audio.Noun(connections), calendar.Noun(connections), clipboard.Noun(connections),
+		audio.Noun(connections), calendar.Noun(connections), capture.Noun(connections), clipboard.Noun(connections),
 		config.Noun(shellconfig.DiscardDiagnostics), media.Noun(connections), network.Noun(connections),
 		notification.Noun(connections), output.Noun(connections), power.Noun(connections), secret.Noun(connections),
 		session.Noun(connections), system.Noun(), tray.Noun(connections), vault.Noun(connections),
@@ -115,7 +114,6 @@ func desktopGroups(connections *dial.Connections, sessionBus, systemBus *dbus.Co
 		groups.NewMailGroup(groups.NewRealMail(sessionBus)),
 		groups.NewFilesGroup(groups.NewRealFiles(sessionBus, systemBus)),
 		groups.NewAppsGroup(groups.NewRealApps()),
-		groups.NewCaptureGroup(screenshotipc.NewClient(sessionBus), recorderipc.NewClient(sessionBus)),
 		groups.NewDisplaysGroup(groups.NewRealDisplays(wmclient.Session(os.Getenv))),
 		groups.NewLauncherGroup(launcherbus.NewClient(sessionBus)),
 	)

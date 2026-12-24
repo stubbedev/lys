@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/internal/action"
 	"github.com/stubbedev/lys/ctl/ops/internal/switched"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/autobrightness"
@@ -147,7 +148,7 @@ func focusedOutput(ctx context.Context, from op.Service[outputs]) (string, error
 }
 
 func nameOfFocused(ctx context.Context, compositor outputs) (string, error) {
-	output, err := find(ctx, compositor, nil)
+	output, err := action.FindOutput(ctx, compositor, nil)
 	return output.Name, err
 }
 

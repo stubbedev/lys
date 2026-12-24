@@ -43,6 +43,8 @@ type recorder interface {
 type desk interface {
 	action.WindowLister
 	action.OutputLister
+	// Overview is whether the windows of every workspace are shown at once.
+	Overview(context.Context) (bool, error)
 }
 
 type services struct {

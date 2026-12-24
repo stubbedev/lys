@@ -43,7 +43,7 @@ var mcpKnownTools = map[string][]string{
 	"apps":         {"apps.list", "apps.launch", "apps.run"},
 	"power":        {"power_status", "power_profile", "power_limit", "power_full", "power_energy", "power_paused", "power_resume", "power_sleeps", "power_devices", "power_wakers"},
 	"session":      {"session_lock", "session_logout", "session_suspend", "session_reboot", "session_shutdown"},
-	"capture":      {"capture.output", "capture.region", "capture.window", "capture.ocr", "capture.qr", "capture.pick_color", "capture.record_start", "capture.record_stop", "capture.record_pause", "capture.record_resume", "capture.replay_start", "capture.replay_stop", "capture.replay_save"},
+	"capture":      {"capture_output", "capture_window", "capture_screen", "capture_text", "capture_qr", "capture_color", "capture_start", "capture_stop", "capture_pause", "capture_resume", "capture_status", "capture_replay", "capture_save_replay"},
 	"tray":         {"tray_list", "tray_activate", "tray_menu", "tray_choose"},
 	"calendar":     {"calendar_list", "calendar_events", "calendar_show", "calendar_next", "calendar_join"},
 	"displays":     {"displays.list", "displays.set_mode", "displays.set_scale", "displays.set_rotation", "displays.set_enabled"},

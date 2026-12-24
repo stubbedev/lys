@@ -8,6 +8,12 @@ type Rect struct {
 	Height int `json:"height"`
 }
 
+// Overlaps reports whether r and other have a part in common.
+func (r Rect) Overlaps(other Rect) bool {
+	return r.X < other.X+other.Width && other.X < r.X+r.Width && r.Y < other.Y+other.Height && other.Y < r.Y+r.Height &&
+		min(r.Width, r.Height, other.Width, other.Height) > 0
+}
+
 // Mode is an output mode: its size in pixels and its refresh rate in
 // millihertz.
 type Mode struct {

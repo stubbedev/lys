@@ -759,6 +759,8 @@
       "errors",
       "iter",
       "math",
+      "os",
+      "slices",
       "time"
     ],
     "testImports": [
@@ -772,7 +774,7 @@
     ],
     "testExternal": [
       "fmt",
-      "slices",
+      "path/filepath",
       "strings",
       "testing"
     ]
@@ -13414,6 +13416,7 @@
       "ctl/op",
       "ctl/ops/audio",
       "ctl/ops/calendar",
+      "ctl/ops/capture",
       "ctl/ops/clipboard",
       "ctl/ops/config",
       "ctl/ops/media",
@@ -13436,9 +13439,7 @@
       "lib/wmipc/wmclient",
       "mcp",
       "mcp/groups",
-      "shell/service/launcherbus",
-      "shell/service/recorderipc",
-      "shell/service/screenshotipc"
+      "shell/service/launcherbus"
     ],
     "external": [
       "context",
@@ -13473,8 +13474,6 @@
       "desktop/service/outputs",
       "desktop/spawn",
       "desktop/terminal",
-      "lib/dbusx",
-      "lib/portaldialogs",
       "lib/third_party/godbus",
       "lib/wmipc/wmclient",
       "lib/xdg",
@@ -13483,7 +13482,6 @@
       "shell/service/fileindex",
       "shell/service/launcher/rowid",
       "shell/service/launcherbus",
-      "shell/service/screenshotipc",
       "shell/service/udisks",
       "shell/service/udisks/volumename"
     ],
