@@ -79,7 +79,9 @@ backgrounds of its own is too: a colour that would not read there is made
 lighter or darker until it does, keeping its hue. A message with coloured
 panels or background pictures is drawn on white, as it was written for, unless
 it says it is written for dark themes and the theme is dark. Text that sets no
-size of its own has the desktop's.
+size of its own has the desktop's. **Original Colors** in the menu of a right
+click on the message draws it on white in every color it is written in, and
+back; it holds for that message until the window closes. Quick Look has it too.
 
 A picture wider than the pane is fitted to it. A message laid out wider than
 the pane, as some newsletters are, is drawn smaller to fit, down to 70% of its

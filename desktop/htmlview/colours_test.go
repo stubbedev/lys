@@ -3,6 +3,7 @@ package htmlview
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"testing"
 
@@ -273,5 +274,56 @@ func TestALinkReadsUnderThePointerAndTakesItsColourBackAfter(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestADocumentIsShownAsWrittenAndBackAgain(t *testing.T) {
+	const html = `<div style="color:#8a6d3b">stray <span id="x" style="color:#c0c0c0">pale</span></div><p style="color:#1f497d">text</p>`
+	asWritten := func(look Look) Look { look.AsWritten = true; return look }
+	for name, look := range map[string]Look{"dark": darkTheme, "light": lightTheme, "black": blackTheme} {
+		t.Run(name, func(t *testing.T) {
+			d := prepareIn(t, look, html)
+			for _, on := range []bool{true, false, true} {
+				want := prepareIn(t, look, html)
+				if on {
+					want = prepareIn(t, asWritten(look), html)
+				}
+				d.ShowAsWritten(on)
+				settle(t, d, 0, 1)
+				if d.AsWritten() != on || !slices.Equal(whole(t, d).Pix, whole(t, want).Pix) {
+					t.Errorf("as written %v the document is not drawn as one opened so", on)
+				}
+			}
+			if got := inkOf(t, d, "x"); d.colours.paper != webPaper || got != (RGB{R: 0xc0, G: 0xc0, B: 0xc0}) {
+				t.Errorf("as written the text is %v on %v", got, d.colours.paper)
+			}
+		})
+	}
+}
+
+// What is asked for while a layout is under way shows in the end, whichever
+// of the two changed.
+func TestTheColoursAndTheWidthAskedForLastShow(t *testing.T) {
+	d := prepare(t, `<p style="color:#1f497d">text</p>`, nil, reading)
+	narrow := Viewport{Width: 400, DPR: 1}
+	d.ShowAsWritten(true)
+	if err := d.Fit(narrow); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, d, 0, 1)
+	if d.colours.paper != webPaper || d.at != narrow {
+		t.Errorf("the document is on %v at %+v", d.colours.paper, d.at)
+	}
+	if err := d.Fit(reading); err != nil {
+		t.Fatal(err)
+	}
+	d.ShowAsWritten(false)
+	settle(t, d, 0, 1)
+	if d.colours.paper != darkTheme.Paper || d.at != reading {
+		t.Errorf("the document is on %v at %+v", d.colours.paper, d.at)
+	}
+	d.ShowAsWritten(false)
+	if d.reflow != nil {
+		t.Error("asking for what is shown lays the document out")
 	}
 }

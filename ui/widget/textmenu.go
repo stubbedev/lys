@@ -45,15 +45,20 @@ type textEditor interface {
 
 // OpenTextMenu opens t's standard text menu at the pointer's pixel at,
 // labelled in face: Cut, Copy and Paste through the host's clipboard,
-// each row enabled exactly when its command applies.
-func OpenTextMenu(t TextMenuTarget, face render.Font, at Point) {
+// each row enabled exactly when its command applies, then the rows of more
+// under a rule.
+func OpenTextMenu(t TextMenuTarget, face render.Font, at Point, more ...MenuItem) {
 	var clip TextClipboard
 	if h, ok := hostOf(t, "widget.OpenTextMenu").(ClipboardHost); ok {
 		if c, ok := h.Clipboard(); ok {
 			clip = c
 		}
 	}
-	OpenContextMenuAt(t, face, at, textMenuItems(t, clip))
+	items := textMenuItems(t, clip)
+	if len(more) > 0 {
+		items = append(append(items, MenuSeparator()), more...)
+	}
+	OpenContextMenuAt(t, face, at, items)
 }
 
 func textMenuItems(t TextMenuTarget, clip TextClipboard) []MenuItem {

@@ -73,7 +73,7 @@ func (s laidSource) coloured(at Viewport) (*onerender.Page, *coloring, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	look := s.look
+	look := s.look.drawn()
 	c := &coloring{look: look, media: at.media(page), paper: look.Paper, ink: look.ink(), link: look.Link, written: []RGB{webPaper}, fits: map[RGB]RGB{}}
 	schemes := schemesOf(page)
 	dark := slices.Contains(schemes, "dark")

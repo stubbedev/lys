@@ -32,12 +32,14 @@ func (r *reflow) over() bool {
 
 // reflowing is how a document comes to be laid out at another viewport:
 // asked is the one its host asked for last, and reflow the layout being made
-// for one, nil when none is. pressed says a press holds the document as it is
+// for one, nil when none is. asWritten is whether its host asked for the
+// colours it is written in ([Look.AsWritten]). pressed says a press holds the document as it is
 // laid out, under the pointer.
 type reflowing struct {
-	asked   Viewport
-	reflow  *reflow
-	pressed bool
+	asked     Viewport
+	asWritten bool
+	reflow    *reflow
+	pressed   bool
 }
 
 // Fit has the document shown at the viewport. Where its layout serves that,
@@ -68,11 +70,32 @@ func (d *Document) Fit(at Viewport) error {
 	return d.restart()
 }
 
-// layOut makes a layout for the viewport asked for on into, unless one is
-// being made.
+// AsWritten reports whether the document is drawn, or about to be, in the
+// colours it is written in.
+func (d *Document) AsWritten() bool { return d.asWritten }
+
+// ShowAsWritten has the document drawn on white in the colours it is written
+// in, or in those that read on the theme's paper. It stays as it is until Land
+// puts that in place.
+func (d *Document) ShowAsWritten(on bool) {
+	if d.asWritten = on; !d.isAsAsked() {
+		d.layOut(d.another())
+	}
+}
+
+// isAsAsked reports whether the document shows as its host asked for last.
+func (d *Document) isAsAsked() bool {
+	return d.isAt(d.asked) && d.source.look.AsWritten == d.asWritten
+}
+
+// layOut makes a layout as asked for on into, unless one is being made.
 func (d *Document) layOut(into *layout) {
 	if d.reflow != nil {
 		return
+	}
+	if into.source.look.AsWritten != d.asWritten {
+		into.source.look.AsWritten = d.asWritten
+		into.page, into.colours = nil, nil
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	r := &reflow{into: into, at: d.asked, stop: stop, done: make(chan struct{})}
@@ -100,14 +123,14 @@ func (d *Document) landLayout() (bool, error) {
 	}
 	r.stop()
 	d.reflow = nil
-	if r.at != d.asked {
-		if !d.isAt(d.asked) {
+	if r.at != d.asked || r.into.source.look.AsWritten != d.asWritten {
+		if !d.isAsAsked() {
 			d.layOut(r.into)
 		}
 		return false, r.err
 	}
 	if r.err != nil {
-		d.asked, d.lost = d.at, d.pictures.losses()
+		d.reflowing, d.lost = d.asIs(), d.pictures.losses()
 		return false, r.err
 	}
 	if d.at != r.at {
@@ -152,5 +175,10 @@ func (d *Document) forget() {
 	if d.reflow != nil {
 		d.reflow.stop()
 	}
-	d.reflowing = reflowing{asked: d.at}
+	d.reflowing = d.asIs()
+}
+
+// asIs asks for nothing but what is shown.
+func (d *Document) asIs() reflowing {
+	return reflowing{asked: d.at, asWritten: d.source.look.AsWritten}
 }

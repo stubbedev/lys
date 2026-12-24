@@ -90,13 +90,15 @@ type reader struct {
 	subject  string
 	gen      int
 	shown    displays
+	// original are the messages shown in the colours they are written in.
+	original map[int64]bool
 	stop     func()
 }
 
 func newReader(c *Client) *reader {
-	r := &reader{c: c, stop: func() {}}
+	r := &reader{c: c, stop: func() {}, original: map[int64]bool{}}
 	cfg := c.cfg
-	r.view = htmlwidget.New(htmlwidget.Config{Scale: func() float64 { return cfg.Scale }, OnLink: c.follow, Invoke: cfg.Host.Invoke, Log: cfg.Log, Font: cfg.Font})
+	r.view = htmlwidget.New(htmlwidget.Config{Scale: func() float64 { return cfg.Scale }, OnLink: c.follow, OnAsWritten: func(on bool) { r.original[r.current] = on }, Invoke: cfg.Host.Invoke, Log: cfg.Log, Font: cfg.Font})
 	r.view.AddClass("mail-reader-view")
 	r.page = htmlwidget.NewPage(r.view, cfg.space(measure))
 	actions := widget.NewBox(widget.Row, cfg.space(tokens.SpaceXS), 0)
@@ -233,7 +235,7 @@ func (r *reader) show(id int64, subj string) {
 func (r *reader) land(at showing, o opened) {
 	r.reveal(r.page)
 	r.head(o.envelope)
-	r.view.Show(o.doc)
+	r.draw(at.id, o.doc)
 	r.page.SetOffset(0, 0)
 	r.attach(at.id, o.attachments)
 	r.c.markRead(at.id)
@@ -253,9 +255,14 @@ func (r *reader) withRemote(at showing) {
 		o.remote = nil
 		r.shown.put(at.id, o)
 		if at.gen == r.gen {
-			r.view.Show(o.doc)
+			r.draw(at.id, o.doc)
 		}
 	})
+}
+
+func (r *reader) draw(id int64, doc *htmlview.Document) {
+	doc.ShowAsWritten(r.original[id])
+	r.view.Show(doc)
 }
 
 func (r *reader) open(ctx context.Context, at showing, display func(context.Context, int64) (mailapi.Shown, error), snippet string) (opened, error) {

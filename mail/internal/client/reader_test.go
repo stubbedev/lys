@@ -415,3 +415,38 @@ func TestAMessageDrawsWhereItsViewLies(t *testing.T) {
 		}
 	}
 }
+
+// The colours chosen for a message stay with it while the client runs, also
+// once its layout was let go of, and with it alone.
+func TestAMessageKeepsTheColoursChosenForIt(t *testing.T) {
+	f := withLongInbox(t)
+	for id := range int64(keptDisplays + 2) {
+		f.shown[id+1] = shownMail{raw: "Subject: x\r\n\r\nhello\r\n"}
+	}
+	hs := newHarness(t, f)
+	hs.start()
+	hs.pickSource(t, workInbox)
+	r := hs.c.reader
+	asWritten := func(subject string) (on bool) {
+		hs.pickMessage(t, subject)
+		hs.run(func() { on = r.view.Document().AsWritten() })
+		return on
+	}
+	if asWritten("Message 1") {
+		t.Error("a message shows as written unasked")
+	}
+	hs.do(func() { r.view.ShowAsWritten(true) })
+	for i := range keptDisplays + 1 {
+		if subject := fmt.Sprintf("Message %d", i+2); asWritten(subject) {
+			t.Errorf("%q shows as written", subject)
+		}
+	}
+	if !asWritten("Message 1") {
+		t.Error("the message lost the colours chosen for it")
+	}
+	hs.do(func() { r.view.ShowAsWritten(false) })
+	asWritten("Message 2")
+	if asWritten("Message 1") {
+		t.Error("the message does not go back to the theme's colours")
+	}
+}

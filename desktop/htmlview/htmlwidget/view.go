@@ -9,6 +9,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/desktop/htmlview"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -30,6 +31,9 @@ type Config struct {
 	Invoke func(fn func())
 	// Log hears what could not be drawn.
 	Log *log.Logger
+	// OnAsWritten hears that the reader chose the colours the document is
+	// written in, or the theme's again, for a host that lays it out anew later.
+	OnAsWritten func(on bool)
 	// Font labels the view's context menu.
 	Font render.Font
 }
@@ -366,9 +370,30 @@ func (v *View) SelectAll() {
 	v.Invalidate()
 }
 
-// OpenContextMenu opens the text menu of a text widget at: Copy and
-// Select All.
-func (v *View) OpenContextMenu(at widget.Point) { widget.OpenTextMenu(v, v.cfg.Font, at) }
+// OpenContextMenu opens the text menu of a text widget at, Copy and Select
+// All, with the choice of the document's own colours.
+func (v *View) OpenContextMenu(at widget.Point) {
+	if v.doc == nil {
+		return
+	}
+	written := v.doc.AsWritten()
+	widget.OpenTextMenu(v, v.cfg.Font, at, widget.MenuItem{
+		Kind: widget.ItemCheck, Label: shelllocale.T("message-original-colours"), Checked: written,
+		OnClick: func() { v.ShowAsWritten(!written) },
+	})
+}
+
+// ShowAsWritten shows the document in the colours it is written in, or in the
+// theme's.
+func (v *View) ShowAsWritten(on bool) {
+	if v.doc == nil {
+		return
+	}
+	v.doc.ShowAsWritten(on)
+	if v.cfg.OnAsWritten != nil {
+		v.cfg.OnAsWritten(on)
+	}
+}
 
 // KeyAction takes focus, so a copy reads the view's selection: Enter
 // opens the focused link; with shift held the motion keys extend the selection as they do a text

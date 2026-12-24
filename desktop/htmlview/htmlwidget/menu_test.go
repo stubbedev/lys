@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
@@ -37,9 +38,11 @@ func (h *menuHost) CopyText(s string) bool {
 
 func (h *menuHost) PasteText(func(string)) {}
 
+var originalColours = shelllocale.T("message-original-colours")
+
 func (h *menuHost) HoldsText() bool { return false }
 
-func TestARightClickOnTheBodyOpensCopyAndSelectAllEnabledBySelection(t *testing.T) {
+func TestARightClickOnTheBodyOpensItsMenu(t *testing.T) {
 	files, err := fontfiles.Installed{}.Family(htmlviewtest.Family)
 	if err != nil || len(files) == 0 {
 		t.Fatalf("the test family: %v", err)
@@ -48,7 +51,8 @@ func TestARightClickOnTheBodyOpensCopyAndSelectAllEnabledBySelection(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := New(Config{Scale: func() float64 { return 1 }, OnLink: func(string) {}, Log: log.New(&logtest.Log{}, "", 0), Font: face})
+	var chosen []bool
+	v := New(Config{Scale: func() float64 { return 1 }, OnLink: func(string) {}, OnAsWritten: func(on bool) { chosen = append(chosen, on) }, Invoke: func(func()) {}, Log: log.New(&logtest.Log{}, "", 0), Font: face})
 	shown(t, v, wordsDoc, 400)
 	h := &menuHost{}
 	widget.SetSurfaceHost(v, h)
@@ -64,8 +68,8 @@ func TestARightClickOnTheBodyOpensCopyAndSelectAllEnabledBySelection(t *testing.
 		for _, it := range h.menus[len(h.menus)-1] {
 			items[it.Label], labels = it, append(labels, it.Label)
 		}
-		if !slices.Equal(labels, []string{widget.Tr("Copy"), widget.Tr("Select All")}) {
-			t.Fatalf("the body's menu is %v, want Copy and Select All", labels)
+		if !slices.Equal(labels, []string{widget.Tr("Copy"), widget.Tr("Select All"), "", originalColours}) {
+			t.Fatalf("the body's menu is %v, want Copy, Select All and the original colours", labels)
 		}
 		return items
 	}
@@ -86,5 +90,18 @@ func TestARightClickOnTheBodyOpensCopyAndSelectAllEnabledBySelection(t *testing.
 	items[widget.Tr("Select All")].OnClick()
 	if all, _ := v.SelectedText(); len(all) <= len(want) {
 		t.Errorf("Select All selected %q", all)
+	}
+	for _, on := range []bool{true, false} {
+		row := menu()[originalColours]
+		if row.Checked == on || row.Kind != widget.ItemCheck || !row.Enabled() {
+			t.Fatalf("before choosing %v the row is %+v", on, row)
+		}
+		row.OnClick()
+		if v.Document().AsWritten() != on {
+			t.Errorf("the row leaves the document as written %v, want %v", v.Document().AsWritten(), on)
+		}
+	}
+	if !slices.Equal(chosen, []bool{true, false}) {
+		t.Errorf("the host hears %v", chosen)
 	}
 }

@@ -119,12 +119,13 @@ func Prepare(ctx context.Context, src Source, host Host, at Viewport) (*Document
 	pictures := newPictures(host.Memory)
 	source := laidSource{
 		doc: doc, look: src.Look, fonts: host.Fonts.set, pictures: pictures,
-		options: onerender.Options{Resources: resolver(src.Resources), Pictures: pictures.open, DarkScheme: src.Look.Dark, WordClaim: wordClaim, HostCanvas: true, HostControls: true, NoMotion: true, Whole: true},
+		options: onerender.Options{Resources: resolver(src.Resources), Pictures: pictures.open, WordClaim: wordClaim, HostCanvas: true, HostControls: true, NoMotion: true, Whole: true},
 	}
-	d := &Document{layout: &layout{source: source}, mem: host.Memory, tiles: map[place]*tile{}, pictures: pictures, news: pictures.bench.news, asked: at}
+	d := &Document{layout: &layout{source: source}, mem: host.Memory, tiles: map[place]*tile{}, pictures: pictures, news: pictures.bench.news}
 	if err := d.fit(ctx, at); err != nil {
 		return nil, err
 	}
+	d.reflowing = d.asIs()
 	d.page.ReleaseWorkspace()
 	return d, nil
 }

@@ -33,10 +33,10 @@ func (s laidSource) loaded(doc *onehtml.Document, v Viewport) (*onerender.Page, 
 		return nil, err
 	}
 	o := s.options
-	o.Fonts = set
+	o.Fonts, o.DarkScheme = set, s.look.drawn().Dark
 	o.Width, o.Height, o.DevicePixelRatio = v.Width, viewHeight, v.DPR
 	page := onerender.NewPage(o)
-	if err := page.LoadDocument(doc, onehtml.WithUserStylesheet(s.look.style())); err != nil {
+	if err := page.LoadDocument(doc, onehtml.WithUserStylesheet(s.look.drawn().style())); err != nil {
 		return nil, fmt.Errorf("htmlview: loading the document at %+v: %w", v, err)
 	}
 	return page, nil

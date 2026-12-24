@@ -4,3 +4,4 @@ message-notice-signed = Dit bericht is ondertekend; de handtekening wordt niet g
 message-notice-cut = Dit bericht gaat verder; alleen het begin wordt getoond
 message-notice-empty = Dit bericht heeft geen tekst
 message-notice-text-only = De opmaak van dit bericht kon niet worden getoond; dit is het begin van de tekst
+message-original-colours = Oorspronkelijke kleuren

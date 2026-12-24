@@ -24,11 +24,21 @@ var (
 
 // Look is the desktop's look a document takes where it says nothing of its
 // own: the theme's paper, ink and link colours, whether the theme is dark,
-// and the size of its body text in CSS px.
+// and the size of its body text in CSS px. AsWritten has the document drawn on
+// white in the colours it is written in, whatever the theme.
 type Look struct {
 	Paper, Ink, Link RGB
 	Dark             bool
 	TextPx           float64
+	AsWritten        bool
+}
+
+// drawn is the look a document in l is drawn in.
+func (l Look) drawn() Look {
+	if l.AsWritten {
+		l.Paper, l.Ink, l.Link, l.Dark = webPaper, webInk, webLink, false
+	}
+	return l
 }
 
 // baseStyle is the user style sheet every document is laid out with: text in
