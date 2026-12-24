@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/desktop/styling/material"
@@ -607,7 +608,7 @@ func TestMaterialExtractionSamplesTheThemingOutput(t *testing.T) {
 	s.AddOutput("DP-2")
 	s.AddOutput("DP-1")
 	ctx := context.Background()
-	palette := filepath.Join(cache, "lys-shell", "wallpaper-colors.json")
+	palette := filepath.Join(cache, identity.Name, "wallpaper-colors.json")
 	if err := s.ExtractColors(ctx); err != nil {
 		t.Fatal(err)
 	}

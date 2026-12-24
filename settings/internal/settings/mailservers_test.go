@@ -159,7 +159,7 @@ func (s *fakeMailService) SignIn(_ context.Context, id string) (string, error) {
 func newMailFiles(t *testing.T) (mailFiles, *fakeMailKeyring, *fakeMailService) {
 	t.Helper()
 	keyring, service := &fakeMailKeyring{}, &fakeMailService{}
-	return mailFiles{path: filepath.Join(t.TempDir(), "lys-mail", account.FileName), keyring: keyring, service: service}, keyring, service
+	return mailFiles{path: filepath.Join(t.TempDir(), mailapi.Program, account.FileName), keyring: keyring, service: service}, keyring, service
 }
 
 func TestSavingAMailAccountStoresItsPasswordsAndWritesTheFileLysMailFollows(t *testing.T) {

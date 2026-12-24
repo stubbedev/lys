@@ -464,7 +464,6 @@ func TestLaunchActionRunsATerminalEntrysActionInTheTerminal(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "ran")
 	record := []byte("#!/bin/sh\nfor a; do printf '[%s]' \"$a\"; done > \"" + marker + "\"\necho \"|$PWD|$XDG_ACTIVATION_TOKEN\" >> \"" + marker + "\"\n")
 	fdtest.WriteExecutable(t, filepath.Join(bin, "termtool"), record)
-	fdtest.WriteExecutable(t, filepath.Join(bin, "top"), record)
 	t.Setenv("PATH", bin+":/bin:/usr/bin:"+os.Getenv("PATH"))
 	dir := t.TempDir()
 	write(t, dir, "top.desktop", "[Desktop Entry]\nType=Application\nName=Top\nTerminal=true\nPath="+work+"\nExec=top\nActions=tree;\n\n[Desktop Action tree]\nName=Tree\nExec=top --tree %f\n")

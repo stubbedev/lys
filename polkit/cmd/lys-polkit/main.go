@@ -66,7 +66,7 @@ const (
 
 // parseArgs reads the command line, without the program name.
 func parseArgs(args []string) (command, error) {
-	fs := flag.NewFlagSet("lys-polkit", flag.ContinueOnError)
+	fs := flag.NewFlagSet(retained.Program, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	showVersion := fs.Bool("version", false, "")
 	showHelp := fs.Bool("help", false, "")
@@ -98,7 +98,7 @@ func main() {
 	}
 	switch cmd {
 	case printVersion:
-		fmt.Println("lys-polkit", buildinfo.Version())
+		fmt.Println(retained.Program, buildinfo.Version())
 	case printHelp:
 		fmt.Print(usage)
 	case serve:

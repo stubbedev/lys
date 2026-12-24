@@ -26,8 +26,6 @@ import (
 )
 
 const (
-	// Program is lys-wm, which checks every change.
-	Program   = "lys-wm"
 	toolLimit = 10 * time.Second
 	// A file edited by hand between the read and the write is read again.
 	maxAttempts = 3
@@ -141,7 +139,7 @@ type File struct {
 
 // Open names the files lys-wm reads under this environment.
 func Open(getenv func(string) string, wm LysWM) (*File, error) {
-	dir, ok := xdg.Env(getenv).ConfigDir(Program)
+	dir, ok := xdg.Env(getenv).ConfigDir(wmipc.Program)
 	if !ok {
 		return nil, errors.New("wmconfig: neither XDG_CONFIG_HOME nor HOME is an absolute path")
 	}
@@ -161,7 +159,7 @@ func (f *File) tool(argv ...string) ([]byte, error) {
 
 // BuiltIn is the config lys-wm runs without a config file.
 func (f *File) BuiltIn() ([]byte, error) {
-	out, err := f.tool(Program, "--default-config")
+	out, err := f.tool(wmipc.Program, "--default-config")
 	if err != nil {
 		return nil, fmt.Errorf("wmconfig: ask lys-wm for its built-in config: %w", err)
 	}
@@ -170,7 +168,7 @@ func (f *File) BuiltIn() ([]byte, error) {
 
 // Schema is the installed lys-wm's description of its config.
 func (f *File) Schema() (*Schema, error) {
-	out, err := f.tool(Program, "--config-schema")
+	out, err := f.tool(wmipc.Program, "--config-schema")
 	if err != nil {
 		return nil, fmt.Errorf("wmconfig: ask lys-wm for its config schema: %w", err)
 	}
@@ -433,7 +431,7 @@ func (f *File) check(t target, data []byte) error {
 	if err = errors.Join(err, tmp.Close()); err != nil {
 		return fmt.Errorf("wmconfig: write %s: %w", tmp.Name(), err)
 	}
-	argv := []string{Program, "--check-config", "--runtime", tmp.Name()}
+	argv := []string{wmipc.Program, "--check-config", "--runtime", tmp.Name()}
 	if _, err := os.Stat(f.path); err == nil {
 		argv = append(argv, "--config", f.path)
 	}

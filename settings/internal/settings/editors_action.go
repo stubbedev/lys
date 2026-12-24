@@ -3,6 +3,7 @@ package settings
 import (
 	"slices"
 
+	"github.com/stubbedev/lys/desktop/boundcommand"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -204,8 +205,8 @@ func actionChoices(module config.BarModule) []actionChoice {
 		return []actionChoice{dropdown("settings-action-open-network", config.DropdownNetwork)}
 	case config.ModuleMedia:
 		return []actionChoice{
-			shell("settings-action-media-play-pause", "lysctl media toggle"), shell("settings-action-media-next", "lysctl media next"),
-			shell("settings-action-media-previous", "lysctl media previous"), dropdown("settings-action-open-media", config.DropdownMedia),
+			shell("settings-action-media-play-pause", boundcommand.MediaToggle), shell("settings-action-media-next", boundcommand.MediaNext),
+			shell("settings-action-media-previous", boundcommand.MediaPrevious), dropdown("settings-action-open-media", config.DropdownMedia),
 		}
 	case config.ModuleNotifications:
 		return []actionChoice{shell("settings-action-dnd-toggle", config.ShellBuiltinDndToggle.String()), dropdown("settings-action-open-notifications", config.DropdownNotification)}
@@ -231,7 +232,7 @@ func actionChoices(module config.BarModule) []actionChoice {
 		return []actionChoice{shell("settings-action-open-power-menu", ":menu")}
 	case config.ModuleKeybindMode:
 		return []actionChoice{
-			shell("settings-action-leave-mode-lys-wm", "lysctl wm submap reset"),
+			shell("settings-action-leave-mode-lys-wm", boundcommand.LeaveSubmap),
 			shell("settings-action-leave-mode-hyprland", "hyprctl dispatch submap reset"),
 		}
 	case config.ModuleKeyboardInput:
@@ -245,13 +246,13 @@ func actionChoices(module config.BarModule) []actionChoice {
 		}
 	case config.ModuleAudio:
 		return []actionChoice{
-			shell("settings-action-speaker-mute", config.SpeakerMuteCommand), shell("settings-action-speaker-up", config.SpeakerVolumeUpCommand),
-			shell("settings-action-speaker-down", config.SpeakerVolumeDownCommand), dropdown("settings-action-open-audio", config.DropdownAudio),
+			shell("settings-action-speaker-mute", boundcommand.SpeakerMute), shell("settings-action-speaker-up", boundcommand.SpeakerVolumeUp),
+			shell("settings-action-speaker-down", boundcommand.SpeakerVolumeDown), dropdown("settings-action-open-audio", config.DropdownAudio),
 		}
 	case config.ModuleMicrophone:
 		return []actionChoice{
-			shell("settings-action-mic-mute", config.MicMuteCommand), shell("settings-action-mic-up", config.MicVolumeUpCommand),
-			shell("settings-action-mic-down", config.MicVolumeDownCommand), dropdown("settings-action-open-audio", config.DropdownAudio),
+			shell("settings-action-mic-mute", boundcommand.MicMute), shell("settings-action-mic-up", boundcommand.MicVolumeUp),
+			shell("settings-action-mic-down", boundcommand.MicVolumeDown), dropdown("settings-action-open-audio", config.DropdownAudio),
 		}
 	case config.ModuleCava:
 		return []actionChoice{dropdown("settings-action-open-audio", config.DropdownAudio)}

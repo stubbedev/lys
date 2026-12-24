@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -152,12 +153,12 @@ func TestTheReminderOpensThePrivacySettings(t *testing.T) {
 	if code, g := replied(t, done); code != portalrequest.ResponseSuccess || !g.issued.Equal(issued) {
 		t.Errorf("Open Settings: Start %d, issued %v; want the share and the age kept", code, g.issued)
 	}
-	if got := s.argv.Load(); len(got) != 1 || !slices.Equal(got[0], []string{"lys-settings", "--page", "privacy"}) {
+	if got := s.argv.Load(); len(got) != 1 || !slices.Equal(got[0], []string{settingspage.Program, "--page", "privacy"}) {
 		t.Errorf("spawned %q, want lys-settings on the Privacy page", got)
 	}
 	r.closeSession(t, sessA)
 
-	s.failOn("lys-settings")
+	s.failOn(settingspage.Program)
 	done = r.replay(t, token)
 	waitNotify(t, d, 2)
 	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", d.next.Load(), reminderSettings)

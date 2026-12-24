@@ -33,6 +33,7 @@ import (
 	"github.com/stubbedev/lys/login/internal/greeteroptions"
 	"github.com/stubbedev/lys/login/internal/keyboard"
 	"github.com/stubbedev/lys/login/internal/keyboard/keyboardtest"
+	"github.com/stubbedev/lys/login/program"
 )
 
 const (
@@ -146,7 +147,7 @@ func fakeOptions(dir, runtime string) Options {
 		panic(err)
 	}
 	return Options{
-		Service:     "lys-login",
+		Service:     program.Login,
 		VT:          7,
 		Self:        self,
 		Login:       self,
@@ -154,7 +155,7 @@ func fakeOptions(dir, runtime string) Options {
 		Compositor:  []string{"sh"},
 		RuntimeDir:  runtime,
 		HandOverDir: filepath.Join(runtime, "handover"),
-		Greeter:     greeteroptions.Options{ConfigPath: filepath.Join(dir, "etc", "config.yaml"), RuntimePath: filepath.Join(dir, "lys-login", "greeter", "runtime.yaml"), StatePath: filepath.Join(dir, "last-session")},
+		Greeter:     greeteroptions.Options{ConfigPath: filepath.Join(dir, "etc", "config.yaml"), RuntimePath: filepath.Join(dir, program.Login, "greeter", "runtime.yaml"), StatePath: filepath.Join(dir, "last-session")},
 		CursorDir:   filepath.Join(dir, "cursor"),
 		Keyboard:    keyboard.Sources{Localed: keyboardtest.NoLocaled},
 		Args:        []string{"fake"},
@@ -1198,7 +1199,7 @@ func TestHandoverRefusesWhatItCannotTrust(t *testing.T) {
 		"no version":       {[]byte(`{"from":"/x"}`), "version 0"},
 		"an unknown field": {append(good[:len(good)-1], []byte(`,"extra":1}`)...), "extra"},
 		"data after":       {append(slices.Clone(good), []byte(` {}`)...), "handed-over state"},
-		"relative program": {mutate(func(h *handover) { h.From = "lys-login" }), "absolute"},
+		"relative program": {mutate(func(h *handover) { h.From = program.Login }), "absolute"},
 		"no rollback args": {mutate(func(h *handover) { h.Rollback.Args = nil }), "roll back"},
 		"bad rollback env": {mutate(func(h *handover) { h.Rollback.Env = []string{"A"} }), "KEY=value"},
 		"relative runtime": {mutate(func(h *handover) { h.RuntimeDir = "run" }), "runtime directory"},

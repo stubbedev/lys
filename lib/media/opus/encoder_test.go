@@ -100,7 +100,7 @@ func encodeOgg(t *testing.T, enc *Encoder, pcm []int16) ([]byte, int) {
 	w.page(enc.AppendHead(nil), 0, 0x02)
 	tags := []byte("OpusTags")
 	tags = binary.LittleEndian.AppendUint32(tags, 6)
-	tags = append(tags, "lys-ui"...)
+	tags = append(tags, "vendor"...)
 	tags = binary.LittleEndian.AppendUint32(tags, 0)
 	w.page(tags, 0, 0)
 	var pkt []byte

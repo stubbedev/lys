@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/desktop/service/pulse"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/render"
@@ -170,7 +171,7 @@ func playTestTone(ctx context.Context, svc *pulse.Service, sink string, s speake
 		Name:   s.toneName(),
 		Sink:   sink,
 		Volume: native.VolumeNorm,
-		Props:  native.PropList{"media.role": "test", "media.name": "Test tone", "application.name": "lys-settings"},
+		Props:  native.PropList{"media.role": "test", "media.name": "Test tone", "application.name": settingspage.Program},
 	}
 	return svc.PlaySample(ctx, play, s.tone)
 }

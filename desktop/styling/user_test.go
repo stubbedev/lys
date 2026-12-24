@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/logtest"
 )
 
@@ -113,7 +114,7 @@ func TestUserStylesDir(t *testing.T) {
 }
 
 func TestEnsureUserStylesScaffoldCreatesTheTemplate(t *testing.T) {
-	config := filepath.Join(t.TempDir(), "lys-shell")
+	config := filepath.Join(t.TempDir(), identity.Name)
 	EnsureUserStylesScaffold(config)
 	got, err := os.ReadFile(filepath.Join(config, "styles", "index.css"))
 	if err != nil {

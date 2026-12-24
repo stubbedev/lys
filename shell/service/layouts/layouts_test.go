@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -400,7 +401,7 @@ func TestADocumentRoundTripsThroughTheFile(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, recorded(t)) {
 		t.Fatalf("loaded %+v, %v", got, err)
 	}
-	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 || filepath.Base(filepath.Dir(path)) != "lys-shell" {
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 || filepath.Base(filepath.Dir(path)) != identity.Name {
 		t.Fatalf("the file %s: %v, %v", path, info, err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
@@ -25,7 +26,7 @@ type inhibition interface {
 }
 
 func onIdleInhibit1(c *dial.Connections) op.Service[inhibition] {
-	return dial.Session(c, dial.Identity{Name: "the idle inhibition", Provider: "lys-shell"},
+	return dial.Session(c, dial.Identity{Name: "the idle inhibition", Provider: identity.Name},
 		func(conn *dbus.Conn) inhibition { return service{idleinhibitipc.NewClient(conn)} })
 }
 

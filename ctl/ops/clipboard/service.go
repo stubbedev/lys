@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
+	"github.com/stubbedev/lys/desktop/identity"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/clipboardipc"
 )
@@ -28,7 +29,7 @@ type clipboard interface {
 }
 
 func onClipboard1(c *dial.Connections) op.Service[clipboard] {
-	return dial.Session(c, dial.Identity{Name: "the clipboard service", Provider: "lys-shell"},
+	return dial.Session(c, dial.Identity{Name: "the clipboard service", Provider: identity.Name},
 		func(conn *dbus.Conn) clipboard { return service{clipboardipc.NewClient(conn)} })
 }
 

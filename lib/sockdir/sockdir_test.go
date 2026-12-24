@@ -13,7 +13,7 @@ func TestADirHoldsASocketWhateverTheTestIsCalledAndGoesAwayAfterwards(t *testing
 	var dir string
 	t.Run(strings.Repeat("a test name far longer than any socket path may be ", 4), func(t *testing.T) {
 		dir = Dir(t)
-		ln, err := net.Listen("unix", filepath.Join(dir, "lys-shell", "..", "widget.sock"))
+		ln, err := net.Listen("unix", filepath.Join(dir, "app", "..", "widget.sock"))
 		if err != nil {
 			t.Fatalf("bind in %s: %v", dir, err)
 		}

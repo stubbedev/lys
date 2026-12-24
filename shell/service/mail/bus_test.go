@@ -105,7 +105,7 @@ func TestTheBusSaysWhenTheClientCannotStart(t *testing.T) {
 	if err := missing.Open(ctx, 7, ""); !errors.Is(err, ErrNoClient) || !strings.Contains(err.Error(), mailapi.AppAddress.Name) {
 		t.Errorf("open without a client = %v, want ErrNoClient naming the client", err)
 	}
-	broken := NewBus(dbustest.Start(t, dbustest.Service{Name: mailapi.AppAddress.Name, Exec: []string{filepath.Join(t.TempDir(), "lys-mail-client")}}).Conn(t))
+	broken := NewBus(dbustest.Start(t, dbustest.Service{Name: mailapi.AppAddress.Name, Exec: []string{filepath.Join(t.TempDir(), mailapi.ClientProgram)}}).Conn(t))
 	err := broken.Open(ctx, 7, "")
 	if err == nil || errors.Is(err, ErrNoClient) || errors.Is(err, ErrMessageGone) {
 		t.Errorf("open in a client that fails to start = %v, want the bus's failure, neither missing nor gone", err)

@@ -21,9 +21,7 @@ import (
 )
 
 const (
-	wmChordFormat  = "lys-wm-chord"
-	wmActionFormat = "lys-wm-action"
-	chordKey       = "chord"
+	chordKey = "chord"
 )
 
 // chordIdentity is what two lys-wm chords pressing the same keys share: the

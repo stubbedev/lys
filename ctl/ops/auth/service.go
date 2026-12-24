@@ -16,7 +16,7 @@ type agent interface {
 }
 
 func onPolkit1(c *dial.Connections) op.Service[agent] {
-	return dial.Session(c, dial.Identity{Name: "the authentication agent", Provider: "lys-polkit"},
+	return dial.Session(c, dial.Identity{Name: "the authentication agent", Provider: retained.Program},
 		func(conn *dbus.Conn) agent { return service{retained.NewClient(conn)} })
 }
 

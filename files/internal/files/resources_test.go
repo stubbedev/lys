@@ -32,7 +32,7 @@ func TestTheDesktopFileClaimsFolders(t *testing.T) {
 	if got := kf.List(desktopentry.DesktopGroup, "MimeType"); !slices.Equal(got, []string{mediatype.Directory, "x-scheme-handler/mtp", "x-scheme-handler/trash"}) {
 		t.Errorf("MimeType= lists %v, want folders and the mtp and trash schemes", got)
 	}
-	for key, want := range map[string]string{"StartupWMClass": AppID, "Icon": "lys-files", "Exec": "lys-files %U", "Type": "Application"} {
+	for key, want := range map[string]string{"StartupWMClass": AppID, "Icon": Program, "Exec": "lys-files %U", "Type": "Application"} {
 		if got, _ := kf.String(desktopentry.DesktopGroup, key); got != want {
 			t.Errorf("%s=%q, want %q", key, got, want)
 		}

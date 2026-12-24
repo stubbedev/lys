@@ -70,7 +70,7 @@ import (
 )
 
 // vaultDevice is the name the Bitwarden account's device list shows.
-const vaultDevice = "lys-secrets"
+const vaultDevice = secretbus.Program
 
 // options are the command line's settings.
 type options struct {
@@ -138,7 +138,7 @@ func run(o options) error {
 	if !ok {
 		return errors.New("neither XDG_DATA_HOME nor HOME is set")
 	}
-	state, ok := xdg.OS.StateDir("lys-secrets")
+	state, ok := xdg.OS.StateDir(secretbus.Program)
 	if !ok {
 		return errors.New("neither XDG_STATE_HOME nor HOME is set")
 	}
@@ -189,7 +189,7 @@ func run(o options) error {
 		lockIdle = &service.LockIdle{After: o.collectionLockAfter, Timer: alarm}
 	}
 	svc, err := service.Start(conn, service.Config{
-		Dir: filepath.Join(data, "lys-secrets"), Derivation: keyring.Derivation{KDF: keyring.DefaultKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: memory}}, Prompter: dialogs,
+		Dir: filepath.Join(data, secretbus.Program), Derivation: keyring.Derivation{KDF: keyring.DefaultKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: memory}}, Prompter: dialogs,
 		Now: time.Now, Proc: kernfs.Proc, Self: keyring.Owner(self), Logf: log.Printf,
 		Vault:    vaultCollection{bw: bw, folder: o.vaultFolder},
 		LockIdle: lockIdle, ConfirmForeignReads: o.confirmForeignReads,

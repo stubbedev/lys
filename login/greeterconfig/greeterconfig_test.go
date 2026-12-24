@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/login/program"
 )
 
 func readRuntime(t *testing.T, path string) map[string]any {
@@ -164,7 +165,7 @@ func formerFiles(t *testing.T, runtime string, background []byte) (configPath, r
 	if err := os.WriteFile(filepath.Join(etc, "runtime.yaml"), []byte(runtime), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return filepath.Join(etc, "config.yaml"), filepath.Join(t.TempDir(), "lys-login", "greeter", "runtime.yaml")
+	return filepath.Join(etc, "config.yaml"), filepath.Join(t.TempDir(), program.Login, "greeter", "runtime.yaml")
 }
 
 func exists(t *testing.T, path string) bool {
@@ -222,7 +223,7 @@ func TestMigrateLeavesABackgroundItDidNotWrite(t *testing.T) {
 
 func TestMigrateWithNothingToMoveWritesNothing(t *testing.T) {
 	root := t.TempDir()
-	runtimePath := filepath.Join(root, "lys-login", "greeter", "runtime.yaml")
+	runtimePath := filepath.Join(root, program.Login, "greeter", "runtime.yaml")
 	if moved, err := Migrate(filepath.Join(root, "etc", "config.yaml"), runtimePath); err != nil || moved {
 		t.Fatalf("Migrate = %v, %v; want nothing to move", moved, err)
 	}

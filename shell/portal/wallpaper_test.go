@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -22,7 +23,7 @@ func wallpaperRig(t *testing.T) (*rig, *fakeWallpaperd, string) {
 	data := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", data)
 	r := newRig(t, nil)
-	return r, serveWallpaperd(t, r), filepath.Join(data, "lys-shell", "wallpapers")
+	return r, serveWallpaperd(t, r), filepath.Join(data, identity.Name, "wallpapers")
 }
 
 // picture writes a picture at a path that needs URI escaping and

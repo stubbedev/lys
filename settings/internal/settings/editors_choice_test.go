@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/wmipc/wmschema"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -20,7 +21,7 @@ var listFixtures = map[string][]choice{
 	"ReplayOutput":        {{value: "DP-1", label: "DP-1"}},
 	"PopupMonitor":        {{value: "DP-1", label: "DP-1"}},
 	"IconTheme":           {{value: "Adwaita", label: "Adwaita"}, {value: "Papirus", label: "Papirus"}},
-	"lys-wm-icon-theme":   {{value: "Adwaita", label: "Adwaita"}},
+	wmschema.IconTheme:    {{value: "Adwaita", label: "Adwaita"}},
 	"CursorTheme":         {{value: "Bibata", label: "Bibata Modern"}},
 	"Program":             {{value: "foot", label: "foot"}, {value: "ssh", label: "ssh"}, {value: "xdg-open", label: "xdg-open"}},
 	listBrowsers:          {{value: "firefox", label: "Firefox"}},
@@ -34,12 +35,12 @@ var listFixtures = map[string][]choice{
 	"TempSensor":          {{value: "Tctl", label: "Tctl", group: "k10temp"}},
 	"AudioSource":         {{value: "speakers.monitor", label: "Speakers monitor"}},
 	"PamService":          {{value: "login", label: "login"}, {value: "lys-lock", label: "lys-lock"}},
-	"lys-wm-drm-device":   {{value: "card0", label: "card0 (amdgpu)"}},
-	wmLayoutFormat:        {{value: "dk", label: "Danish"}, {value: "us", label: "English (US)"}},
-	wmVariantFormat:       {{value: "nodeadkeys", label: "Danish (no dead keys)", group: "dk"}, {value: "intl", label: "English (US, intl.)", group: "us"}},
-	wmOptionsFormat:       {{value: "caps:escape", label: "Caps Lock is Escape", group: "Caps Lock behavior"}, {value: "grp:alt_shift_toggle", label: "Alt+Shift", group: "Switching layout"}},
-	wmModelFormat:         {{value: "pc105", label: "Generic 105-key PC"}},
-	wmRulesFormat:         {{value: "evdev", label: "evdev"}},
+	wmschema.DRMDevice:    {{value: "card0", label: "card0 (amdgpu)"}},
+	wmschema.Layout:       {{value: "dk", label: "Danish"}, {value: "us", label: "English (US)"}},
+	wmschema.Variant:      {{value: "nodeadkeys", label: "Danish (no dead keys)", group: "dk"}, {value: "intl", label: "English (US, intl.)", group: "us"}},
+	wmschema.Options:      {{value: "caps:escape", label: "Caps Lock is Escape", group: "Caps Lock behavior"}, {value: "grp:alt_shift_toggle", label: "Alt+Shift", group: "Switching layout"}},
+	wmschema.Model:        {{value: "pc105", label: "Generic 105-key PC"}},
+	wmschema.Rules:        {{value: "evdev", label: "evdev"}},
 	listLayoutNames: {
 		{value: "English (US)", label: "English (US)", group: "us"},
 		{value: "German", label: "German", group: "de"},
@@ -585,7 +586,7 @@ func TestAFormatFieldInsertsItsPlaceholdersWithAPreview(t *testing.T) {
 }
 
 func TestToggleListAddsAndRemovesInOrder(t *testing.T) {
-	items := listFixtures[wmLayoutFormat]
+	items := listFixtures[wmschema.Layout]
 	got := toggleList("us", items)
 	if got[0].value != "us,dk" || strings.HasPrefix(got[0].label, checkMark) {
 		t.Fatalf("%+v", got[0])
@@ -596,14 +597,14 @@ func TestToggleListAddsAndRemovesInOrder(t *testing.T) {
 	if !allListed("us,dk", items) || allListed("us,xx", items) || !allListed("", items) {
 		t.Fatal("known")
 	}
-	opts := toggleList("", listFixtures[wmOptionsFormat])
+	opts := toggleList("", listFixtures[wmschema.Options])
 	if opts[0].label != "Caps Lock behavior: Caps Lock is Escape" || opts[0].value != "caps:escape" {
 		t.Fatalf("%+v", opts[0])
 	}
 }
 
 func TestVariantsFollowTheChosenLayouts(t *testing.T) {
-	items := listFixtures[wmVariantFormat]
+	items := listFixtures[wmschema.Variant]
 	layouts := func() []string { return []string{"us", "dk"} }
 	got := variantChoices(layouts)("", items)
 	values := make([]string, len(got))

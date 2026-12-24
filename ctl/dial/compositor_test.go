@@ -65,11 +65,11 @@ func TestWithoutOneLysWMThereIsNothingToAsk(t *testing.T) {
 	if err := asked(t); op.KindOf(err) != op.NotRunning {
 		t.Errorf("no socket: got %v of kind %d, want %d", err, op.KindOf(err), op.NotRunning)
 	}
-	if err := os.Mkdir(filepath.Join(runtime, "lys-wm"), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(runtime, wmipc.Program), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"a.sock", "b.sock"} {
-		if err := os.WriteFile(filepath.Join(runtime, "lys-wm", name), nil, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(runtime, wmipc.Program, name), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

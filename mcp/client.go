@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"sync"
+
+	"github.com/stubbedev/lys/desktop/identity"
 )
 
 type ClientTool struct {
@@ -210,7 +212,7 @@ func (c *Client) Initialize(ctx context.Context) error {
 	if _, err := c.request(ctx, "initialize", map[string]any{
 		"protocolVersion": latestProtocolVersion,
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "lys-shell", "version": "0.1.0"},
+		"clientInfo":      map[string]any{"name": identity.Name, "version": "0.1.0"},
 	}); err != nil {
 		return fmt.Errorf("initialize: %w", err)
 	}

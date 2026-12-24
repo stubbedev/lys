@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
@@ -73,7 +74,7 @@ func TestShowMapsTheOverlay(t *testing.T) {
 	cfg := h.opened[0]
 	all := app.AnchorTop | app.AnchorBottom | app.AnchorLeft | app.AnchorRight
 	if cfg.Layer != app.LayerOverlay || cfg.Anchor != all || cfg.Keyboard != app.KeyboardExclusive ||
-		cfg.ExclusiveZone != -1 || cfg.Namespace != "lys-shell-power-menu" {
+		cfg.ExclusiveZone != -1 || cfg.Namespace != string(layers.PowerMenu) {
 		t.Errorf("layer config = %+v", cfg)
 	}
 	if got := len(h.buttons(t)); got != 5 {

@@ -32,10 +32,7 @@ import (
 	"github.com/stubbedev/lys/secrets/client"
 )
 
-const (
-	App      = "lys-mail"
-	FileName = "accounts.yaml"
-)
+const FileName = "accounts.yaml"
 
 type ID string
 
@@ -514,7 +511,7 @@ func Save(path string, cfg Config) error {
 var ErrLinked = errors.New("the accounts file is a link")
 
 func Path(env xdg.Env) (string, error) {
-	dir, ok := env.ConfigDir(App)
+	dir, ok := env.ConfigDir(mailapi.Program)
 	if !ok {
 		return "", errors.New("neither XDG_CONFIG_HOME nor HOME is an absolute path")
 	}

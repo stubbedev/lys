@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -37,7 +38,7 @@ type media interface {
 }
 
 func onMedia1(c *dial.Connections) op.Service[media] {
-	return dial.Session(c, dial.Identity{Name: "the media service", Provider: "lys-shell"},
+	return dial.Session(c, dial.Identity{Name: "the media service", Provider: identity.Name},
 		func(conn *dbus.Conn) media { return service{mpris.NewClient(conn)} })
 }
 

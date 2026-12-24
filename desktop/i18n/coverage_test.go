@@ -11,6 +11,7 @@ import (
 	greeterlocales "github.com/stubbedev/lys/desktop/i18n/locales/greeter"
 	settingslocales "github.com/stubbedev/lys/desktop/i18n/locales/settings"
 	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/desktop/identity"
 )
 
 var trees = map[string]Assets{
@@ -237,7 +238,7 @@ func TestDomainsInitialize(t *testing.T) {
 	if Shell() == nil || Settings() == nil {
 		t.Fatal("domain loaders are nil")
 	}
-	if got := Settings().Get("app-name"); got != "lys-shell" && !strings.Contains(got, "lys-shell") {
+	if got := Settings().Get("app-name"); got != identity.Name && !strings.Contains(got, identity.Name) {
 		t.Errorf("app-name = %q", got)
 	}
 }

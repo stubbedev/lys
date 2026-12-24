@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
@@ -19,7 +20,7 @@ import (
 )
 
 func TestBundleCarriesStaticThemeAndUserCSS(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "lys-shell")
+	dir := filepath.Join(t.TempDir(), identity.Name)
 	cfg := config.Defaults()
 	theme := NewWithUserStyles(cfg, dir)
 	bundle := theme.Bundle()
@@ -63,7 +64,7 @@ func TestBundleCarriesStaticThemeAndUserCSS(t *testing.T) {
 }
 
 func TestUserStylesStampFollowsEdits(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "lys-shell")
+	dir := filepath.Join(t.TempDir(), identity.Name)
 	if userStylesStamp("") != "" {
 		t.Error("stamp without a config dir")
 	}
@@ -102,7 +103,7 @@ func TestUserStylesStampFollowsEdits(t *testing.T) {
 }
 
 func TestUserStylesReloadOnAWatchedChange(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "lys-shell")
+	dir := filepath.Join(t.TempDir(), identity.Name)
 	styles := filepath.Join(dir, "styles")
 	if err := os.MkdirAll(styles, 0o700); err != nil {
 		t.Fatal(err)
@@ -140,7 +141,7 @@ func TestUserStylesReloadOnAWatchedChange(t *testing.T) {
 }
 
 func TestUserStylesAppearingLaterAreWatchedWithoutPolling(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "lys-shell")
+	dir := filepath.Join(t.TempDir(), identity.Name)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

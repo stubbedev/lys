@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/security"
 	"github.com/stubbedev/lys/secrets/client"
@@ -252,7 +253,7 @@ func TestEncodeRefusesWhatParseRefuses(t *testing.T) {
 }
 
 func TestSaveWritesAtomicallyAndPrivately(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "lys-mail", FileName)
+	path := filepath.Join(t.TempDir(), mailapi.Program, FileName)
 	cfg := Config{Accounts: []Account{{ID: "a", Identity: Identity{Address: "a@b.example"}, IMAP: Server{Host: "h"}, SMTP: Server{Host: "h"}}}}
 	if err := Save(path, cfg); err != nil {
 		t.Fatal(err)

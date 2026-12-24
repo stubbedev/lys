@@ -27,7 +27,7 @@ func resource(t *testing.T, name string) *desktopentry.KeyFile {
 
 func TestTheDesktopFileStartsTheClientMatchedToItsWindow(t *testing.T) {
 	kf := resource(t, mailapi.AppID+".desktop")
-	for key, want := range map[string]string{"StartupWMClass": mailapi.AppID, "Icon": Program, "Exec": Program + " %u", "Type": "Application"} {
+	for key, want := range map[string]string{"StartupWMClass": mailapi.AppID, "Icon": mailapi.ClientProgram, "Exec": mailapi.ClientProgram + " %u", "Type": "Application"} {
 		if got, _ := kf.String(desktopentry.DesktopGroup, key); got != want {
 			t.Errorf("%s=%q, want %q", key, got, want)
 		}
@@ -46,8 +46,8 @@ func TestTheActivationFileStartsTheService(t *testing.T) {
 	if name, _ := kf.String(group, "Name"); name != mailapi.AppAddress.Name {
 		t.Errorf("Name=%q, want %q", name, mailapi.AppAddress.Name)
 	}
-	if exec, _ := kf.String(group, "Exec"); exec != "/usr/bin/"+Program+" "+ServiceArg {
-		t.Errorf("Exec=%q, want /usr/bin/%s %s", exec, Program, ServiceArg)
+	if exec, _ := kf.String(group, "Exec"); exec != "/usr/bin/"+mailapi.ClientProgram+" "+ServiceArg {
+		t.Errorf("Exec=%q, want /usr/bin/%s %s", exec, mailapi.ClientProgram, ServiceArg)
 	}
 }
 

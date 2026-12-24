@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/desktop/boundcommand"
 )
 
 // ClickAction is one module input binding, parsed from the schema's
@@ -62,15 +64,15 @@ const (
 )
 
 var shellBuiltinCommands = [...]string{
-	ShellBuiltinIdleToggle:           "lysctl idle toggle",
-	ShellBuiltinIdleToggleIndefinite: "lysctl idle toggle forever",
-	ShellBuiltinDndToggle:            "lysctl notification dnd toggle",
-	ShellBuiltinRecorderToggle:       "lysctl capture toggle",
-	ShellBuiltinRecorderStart:        "lysctl capture start",
-	ShellBuiltinRecorderStop:         "lysctl capture stop",
-	ShellBuiltinRecorderPause:        "lysctl capture pause",
-	ShellBuiltinRecorderResume:       "lysctl capture resume",
-	ShellBuiltinFocusEnd:             "lysctl focus stop",
+	ShellBuiltinIdleToggle:           boundcommand.IdleToggle,
+	ShellBuiltinIdleToggleIndefinite: boundcommand.IdleToggleForever,
+	ShellBuiltinDndToggle:            boundcommand.DNDToggle,
+	ShellBuiltinRecorderToggle:       boundcommand.CaptureToggle,
+	ShellBuiltinRecorderStart:        boundcommand.CaptureStart,
+	ShellBuiltinRecorderStop:         boundcommand.CaptureStop,
+	ShellBuiltinRecorderPause:        boundcommand.CapturePause,
+	ShellBuiltinRecorderResume:       boundcommand.CaptureResume,
+	ShellBuiltinFocusEnd:             boundcommand.FocusStop,
 }
 
 // ShellBuiltins are every ShellBuiltin.
@@ -89,16 +91,6 @@ func (b ShellBuiltin) String() string {
 	}
 	return shellBuiltinCommands[b]
 }
-
-// The command lines of the bar's volume bindings.
-const (
-	SpeakerMuteCommand       = "lysctl audio mute toggle"
-	SpeakerVolumeUpCommand   = "lysctl audio volume +5"
-	SpeakerVolumeDownCommand = "lysctl audio volume -5"
-	MicMuteCommand           = "lysctl audio mute toggle --input"
-	MicVolumeUpCommand       = "lysctl audio volume --input +5"
-	MicVolumeDownCommand     = "lysctl audio volume --input -5"
-)
 
 // ParseClickAction parses a built-in default's action. It panics on a
 // string that does not parse, which only a mistaken default can be:

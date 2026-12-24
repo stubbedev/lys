@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/mail/internal/client"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
 )
 
@@ -31,7 +32,7 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer, show func(mode client.Mode, uri string) error) appcli.Status {
-	cmd := appcli.New(client.Program, usage, stdout, stderr)
+	cmd := appcli.New(mailapi.ClientProgram, usage, stdout, stderr)
 	service := cmd.Flags.Bool(client.ServiceArg[2:], false, "")
 	if status, done := cmd.Parse(args); done {
 		return status

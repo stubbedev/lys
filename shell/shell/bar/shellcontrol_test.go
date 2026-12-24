@@ -15,12 +15,13 @@ import (
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/login/program"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 )
 
 func TestShell1AnswersHowTheLockWent(t *testing.T) {
 	bin := t.TempDir()
-	program := filepath.Join(bin, "lys-login")
+	command := filepath.Join(bin, program.Login)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	locks := "echo " + lockclient.LockedLine
 	for _, tc := range []struct {
@@ -35,7 +36,7 @@ func TestShell1AnswersHowTheLockWent(t *testing.T) {
 		{"disabled", false, locks, dbusx.ErrRefused},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fdtest.WriteExecutable(t, program, []byte("#!/bin/sh\n"+tc.script+"\n"))
+			fdtest.WriteExecutable(t, command, []byte("#!/bin/sh\n"+tc.script+"\n"))
 			cfg := config.Defaults()
 			cfg.Login.Lock.Enabled = tc.enabled
 			cfg.Login.Lock.LockOnStart = false

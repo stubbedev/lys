@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/vaultserver"
+	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/vault"
 )
 
@@ -59,7 +60,7 @@ func testClient(f *fakeServer) *Client {
 	if err != nil {
 		panic(err)
 	}
-	return NewClient(server, Device{ID: "dev-1", Name: "lys-secrets"})
+	return NewClient(server, Device{ID: "dev-1", Name: secretbus.Program})
 }
 
 var testNow = time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
@@ -127,7 +128,7 @@ func TestPasswordLogin(t *testing.T) {
 	form := f.forms[0]
 	for k, want := range map[string]string{
 		"grant_type": "password", "username": "a@b.c", "password": "hash", "scope": "api offline_access",
-		"client_id": "desktop", "deviceType": "8", "deviceIdentifier": "dev-1", "deviceName": "lys-secrets",
+		"client_id": "desktop", "deviceType": "8", "deviceIdentifier": "dev-1", "deviceName": secretbus.Program,
 		"twoFactorToken": "123456", "twoFactorProvider": "0", "twoFactorRemember": "0",
 	} {
 		if form.Get(k) != want {

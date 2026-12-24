@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/internal/recentfiles"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -264,7 +265,7 @@ func (a *Application) addRecents(paths []string) {
 		return
 	}
 	postRecents(m, func() {
-		if err := m.Add("lys-ui", paths...); err != nil {
+		if err := m.Add(identity.Name, paths...); err != nil {
 			debug.Log("config", "recents add %v: %v", paths, err)
 		}
 	})

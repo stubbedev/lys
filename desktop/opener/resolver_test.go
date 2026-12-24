@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -84,7 +85,7 @@ func TestResolverFollowsTheMimeAppsSpec(t *testing.T) {
 		},
 		{
 			name:     "the current desktop's list before the plain one of its directory",
-			desktop:  "lys-wm",
+			desktop:  wmipc.Program,
 			files:    with(pdfApps, map[string]string{userDesktop: "[Default Applications]\napplication/pdf=b.desktop;\n", user: "[Default Applications]\napplication/pdf=a.desktop;\n"}),
 			mimeType: mediatype.PDF, want: "b.desktop",
 		},
@@ -102,13 +103,13 @@ func TestResolverFollowsTheMimeAppsSpec(t *testing.T) {
 		},
 		{
 			name:     "a desktop list of a lower directory loses to a plain list above it",
-			desktop:  "lys-wm",
+			desktop:  wmipc.Program,
 			files:    with(pdfApps, map[string]string{"sysconfig/lys-wm-mimeapps.list": "[Default Applications]\napplication/pdf=a.desktop;\n", user: "[Default Applications]\napplication/pdf=b.desktop;\n"}),
 			mimeType: mediatype.PDF, want: "b.desktop",
 		},
 		{
 			name:    "a desktop list neither adds nor removes associations",
-			desktop: "lys-wm",
+			desktop: wmipc.Program,
 			files: with(pdfApps, map[string]string{
 				userApps + "c.desktop": entry(""),
 				userDesktop:            "[Added Associations]\napplication/pdf=c.desktop;\n[Removed Associations]\napplication/pdf=a.desktop;\n",

@@ -18,8 +18,10 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/urischeme"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/component"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/ui"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -345,7 +347,7 @@ func (g *gallery) sidebarDemo() ui.Node {
 				{Label: "General"}, {Label: "Team"}, {Label: "Billing"},
 			}},
 		).
-		Footer(ui.Label("lys-ui").Classes(css.Muted)).
+		Footer(ui.Label(identity.Name).Classes(css.Muted)).
 		Ref(&g.sidebar).Classes("sidebar-demo")
 }
 
@@ -599,7 +601,7 @@ func (g *gallery) demos(send func(galleryMsg)) []demo {
 		section("Color Picker", ui.Aligned(ui.ColorButton(render.RGB(0x3b, 0x82, 0xf6)).Ref(&colorButton), widget.AlignStart)).
 			opens(click, center(&colorButton)).room(360, 240),
 		section("Combobox", ui.Aligned(ui.Combobox[string]("Select compositor...",
-			widget.ComboboxOption[string]{Value: "lys-wm", Label: "lys-wm"},
+			widget.ComboboxOption[string]{Value: wmipc.Program, Label: wmipc.Program},
 			widget.ComboboxOption[string]{Value: "sway", Label: "sway"},
 			widget.ComboboxOption[string]{Value: "hyprland", Label: "Hyprland"},
 			widget.ComboboxOption[string]{Value: "niri", Label: "niri"},
@@ -633,7 +635,7 @@ func (g *gallery) demos(send func(galleryMsg)) []demo {
 		section("Hover Card", ui.Aligned(ui.HoverCard(
 			ui.Button(ui.Label("@lys-ui"), 0, 0).Classes(css.Link).Ref(&hoverTrigger),
 			ui.Column(
-				ui.Label("lys-ui").Classes(css.Heading),
+				ui.Label(identity.Name).Classes(css.Heading),
 				ui.Label("A pure-Go widget toolkit for Wayland desktops, no cgo.").Wrap(true),
 				ui.Label("Part of the lys desktop since 2026").Classes(css.Caption, css.DimLabel),
 			).Spacing(4),
@@ -688,7 +690,7 @@ func (g *gallery) demos(send func(galleryMsg)) []demo {
 		section("Scroll Area", ui.Aligned(g.scrollArea(), widget.AlignStart)),
 		section("Select", ui.Aligned(ui.Dropdown([]string{"Apple", "Banana", "Blueberry", "Grapes", "Pineapple"}, 0).Ref(&selectMenu), widget.AlignStart)).opens(click, center(&selectMenu)).room(320, 320),
 		section("Separator", ui.Column(
-			ui.Label("lys-ui").Classes(css.Heading),
+			ui.Label(identity.Name).Classes(css.Heading),
 			ui.Label("A pure-Go widget toolkit for Wayland.").Classes(css.Muted),
 			ui.Separator(widget.Horizontal),
 			ui.Row(ui.Label("Blog"), ui.Label("Docs"), ui.Label("Source")).Spacing(16),

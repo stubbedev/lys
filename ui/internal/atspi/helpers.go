@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/internal/atspi/proto"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -219,7 +220,7 @@ func nameOf(n *anode) string {
 	case n == nil:
 		return ""
 	case n.id == 0:
-		return "lys-ui"
+		return identity.Name
 	default:
 		return n.st.Name
 	}
@@ -321,7 +322,7 @@ func (b *Bridge) properties(id int32, iface string) map[string]dbus.Variant {
 		appID := b.appID
 		b.mu.Unlock()
 		return map[string]dbus.Variant{
-			"ToolkitName":      dbus.MakeVariant("lys-ui"),
+			"ToolkitName":      dbus.MakeVariant(identity.Name),
 			"ToolkitVersion":   dbus.MakeVariant(toolkitVersion),
 			"Version":          dbus.MakeVariant(toolkitVersion),
 			"AtspiVersion":     dbus.MakeVariant("2.1"),

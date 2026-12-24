@@ -11,8 +11,8 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/settingspage"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/settings/internal/locale"
-	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
 
 // initialPage is the page the window opens on (INITIAL_PAGE_ID), or
@@ -46,7 +46,7 @@ type parts struct {
 }
 
 func (h host) installedParts() parts {
-	return parts{shell: h.onPath(identity.Name), wm: h.onPath(wmconfig.Program), treeman: h.onPath(treemanBinary), session: compositor.Detect(h.env)}
+	return parts{shell: h.onPath(identity.Name), wm: h.onPath(wmipc.Program), treeman: h.onPath(treemanBinary), session: compositor.Detect(h.env)}
 }
 
 func (h host) onPath(program string) bool {

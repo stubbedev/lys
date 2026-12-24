@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/identity"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/widgetipc"
 )
@@ -19,6 +20,6 @@ type widgets interface {
 }
 
 func onWidget1(c *dial.Connections) op.Service[widgets] {
-	return dial.Session(c, dial.Identity{Name: "the shell", Provider: "lys-shell"},
+	return dial.Session(c, dial.Identity{Name: "the shell", Provider: identity.Name},
 		func(conn *dbus.Conn) widgets { return widgetipc.NewClient(conn) })
 }

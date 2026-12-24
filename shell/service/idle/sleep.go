@@ -12,10 +12,11 @@ import (
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/shell/internal/clock"
+	"github.com/stubbedev/lys/ui/identity"
 )
 
 // sleepWho is the inhibitor's owner as `systemd-inhibit --list` shows it.
-const sleepWho = "lys-shell"
+const sleepWho = identity.Name
 
 const sleepWhy = "Lock the screen before sleep"
 

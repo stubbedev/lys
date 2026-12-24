@@ -26,6 +26,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/internal/atspi/proto"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -320,7 +321,7 @@ func TestRegistrationAndEmbed(t *testing.T) {
 	if err := f.obj(proto.RootPath).Call("org.a11y.atspi.Application.GetToolkitName", 0).Store(&toolkit); err != nil {
 		t.Fatalf("GetToolkitName: %v", err)
 	}
-	if toolkit != "lys-ui" {
+	if toolkit != identity.Name {
 		t.Errorf("toolkit = %q, want lys-ui", toolkit)
 	}
 	var props map[string]dbus.Variant

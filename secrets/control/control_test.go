@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/secrets/secretbus"
 )
 
 type fakeLogin struct {
@@ -50,7 +51,7 @@ func (f *fakeLogin) RekeyLogin(old, next []byte) error {
 
 func serve(t *testing.T, u Login) string {
 	t.Helper()
-	path := filepath.Join(sockdir.Dir(t), "lys-secrets", "control")
+	path := filepath.Join(sockdir.Dir(t), secretbus.Program, "control")
 	ln, err := Listen(path, t.Logf)
 	if err != nil {
 		t.Fatal(err)

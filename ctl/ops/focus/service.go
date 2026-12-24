@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
+	"github.com/stubbedev/lys/desktop/identity"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/focusipc"
 )
@@ -28,7 +29,7 @@ type sessions interface {
 }
 
 func onFocus1(c *dial.Connections) op.Service[sessions] {
-	return dial.Session(c, dial.Identity{Name: "the Focus service", Provider: "lys-shell"},
+	return dial.Session(c, dial.Identity{Name: "the Focus service", Provider: identity.Name},
 		func(conn *dbus.Conn) sessions { return service{focusipc.NewClient(conn)} })
 }
 

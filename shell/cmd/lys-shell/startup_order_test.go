@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/capture"
@@ -32,6 +33,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/login/program"
 	"github.com/stubbedev/lys/shell/service/mango"
 	"github.com/stubbedev/lys/shell/service/sharepreview"
 	"github.com/stubbedev/lys/shell/service/sni"
@@ -93,7 +95,7 @@ func shellConfig(wallpaper string, monitors []monitorWallpaper, external bool) s
 
 func writeShellConfig(t *testing.T, config string) {
 	t.Helper()
-	configDir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "lys-shell")
+	configDir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), identity.Name)
 	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +259,7 @@ func startBareSession(t *testing.T, services ...dbustest.Service) (loginCalls st
 	bin := t.TempDir()
 	loginCalls = filepath.Join(bin, "calls")
 	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> %s\nexit 1\n", strconv.Quote(loginCalls))
-	fdtest.WriteExecutable(t, filepath.Join(bin, "lys-login"), []byte(script))
+	fdtest.WriteExecutable(t, filepath.Join(bin, program.Login), []byte(script))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return loginCalls
 }

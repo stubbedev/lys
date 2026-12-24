@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/configfile"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -25,7 +26,7 @@ func testEnvGetenv(env map[string]string) func(string) string {
 
 func TestLoadSettingsMergesShellRuntimeOverlayOnBaseConfig(t *testing.T) {
 	dir := t.TempDir()
-	shellDir := filepath.Join(dir, "lys-shell")
+	shellDir := filepath.Join(dir, identity.Name)
 	if err := os.MkdirAll(shellDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +76,7 @@ func TestWatchSettingsReloadsTheShellRuntimeOverlay(t *testing.T) {
 }
 
 func testWatchSettingsReloads(t *testing.T, dir string) {
-	shellDir := filepath.Join(dir, "lys-shell")
+	shellDir := filepath.Join(dir, identity.Name)
 	if err := os.MkdirAll(shellDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

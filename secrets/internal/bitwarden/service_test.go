@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/internal/deadline"
 	"github.com/stubbedev/lys/secrets/internal/deadline/deadlinetest"
+	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/vault"
 )
 
@@ -265,7 +266,7 @@ func openService(t *testing.T, h home) *counted {
 func openServiceWith(t *testing.T, h home, edit func(*Config)) *counted {
 	t.Helper()
 	c := &counted{}
-	cfg := Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() { c.changes++ }, Now: time.Now, Logf: t.Logf, Timer: deadlinetest.NewTimer()}
+	cfg := Config{Dir: h.dir, DeviceName: secretbus.Program, Keychain: h.keys, Changed: func() { c.changes++ }, Now: time.Now, Logf: t.Logf, Timer: deadlinetest.NewTimer()}
 	edit(&cfg)
 	s, err := Open(cfg)
 	if err != nil {
@@ -346,7 +347,7 @@ func login(a *account) vault.LoginRequest {
 // survives a reopen.
 func TestOpenRegistersADevice(t *testing.T) {
 	h := newHome(t)
-	s, err := Open(Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, Timer: deadlinetest.NewTimer()})
+	s, err := Open(Config{Dir: h.dir, DeviceName: secretbus.Program, Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, Timer: deadlinetest.NewTimer()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +358,7 @@ func TestOpenRegistersADevice(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("device file %v, %v", info, err)
 	}
-	again, err := Open(Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, Timer: deadlinetest.NewTimer()})
+	again, err := Open(Config{Dir: h.dir, DeviceName: secretbus.Program, Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, Timer: deadlinetest.NewTimer()})
 	if err != nil || again.device.ID != s.device.ID || len(s.device.ID) != 36 {
 		t.Errorf("device id %q then %q", s.device.ID, again.device.ID)
 	}

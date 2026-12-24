@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/capture"
@@ -383,20 +384,20 @@ func TestQuickLookShowsOverTheLauncherOnLysWM(t *testing.T) {
 	output := rectOf(outs[0].Rect)
 	scrim := render.RGBA(0x20, 0xa0, 0x40, 0xff)
 	keys := make(chan struct{}, 8)
-	layers := make(chan error, 1)
+	mapped := make(chan error, 1)
 	launcherRoot := widget.NewBox(widget.Column, 0, 0)
 	var launcher *app.LayerWindow
 	l.a.Invoke(func() {
 		var err error
 		launcher, err = l.a.NewLayer(app.LayerConfig{
 			Layer: app.LayerOverlay, Anchor: app.AnchorTop | app.AnchorBottom | app.AnchorLeft | app.AnchorRight,
-			ExclusiveZone: -1, Keyboard: app.KeyboardExclusive, Namespace: "lys-shell-launcher",
+			ExclusiveZone: -1, Keyboard: app.KeyboardExclusive, Namespace: string(layers.Launcher),
 			Root: launcherRoot, Background: scrim,
 			OnKey: func(*widget.Router, uint32, app.Mods) { keys <- struct{}{} },
 		})
-		layers <- err
+		mapped <- err
 	})
-	if err := waittest.For(t, layers, "the launcher's layer"); err != nil {
+	if err := waittest.For(t, mapped, "the launcher's layer"); err != nil {
 		t.Fatal(err)
 	}
 	apptest.Drawn(t, l.a, apptest.On(l.a, launcher.HostSurface), launcherRoot.Invalidate)

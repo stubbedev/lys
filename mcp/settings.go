@@ -62,9 +62,11 @@ func (s Settings) ConfirmPatterns() []string {
 }
 
 const (
-	serverName = "lys-mcp"
+	// Program is the server's executable, and the directory of its own
+	// config.
+	Program = "lys-mcp"
 
-	ownDir   = serverName
+	ownDir   = Program
 	shellDir = identity.Name
 
 	explicitFile = "LYS_MCP_CONFIG"

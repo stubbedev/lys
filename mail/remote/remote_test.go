@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -26,7 +27,7 @@ func anywhere(netip.Addr) bool { return true }
 func server(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Cookie") != "" || r.Header.Get("User-Agent") != userAgent {
+		if r.Header.Get("Cookie") != "" || r.Header.Get("User-Agent") != mailapi.Program {
 			http.Error(w, "unexpected request headers", http.StatusBadRequest)
 			return
 		}

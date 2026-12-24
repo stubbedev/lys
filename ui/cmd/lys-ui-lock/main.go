@@ -12,10 +12,11 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-const password = "lys-ui"
+const password = "open sesame"
 
 func main() {
 	if err := run(); err != nil && !errors.Is(err, app.ErrClosed) {
@@ -65,7 +66,7 @@ func run() error {
 			entry.OnActivate = submit(entry)
 			card := widget.NewBox(widget.Column, 10, 24)
 			card.Append(widget.NewThemeIcon("system-lock-screen", 32), false)
-			card.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 17}, "lys-ui", theme.Text), false)
+			card.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 17}, identity.Name, theme.Text), false)
 			card.Append(entry, false)
 			card.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 12}, "type "+password+" and press Enter", theme.TextMuted), false)
 			centered := widget.NewCenterBox(nil, card, nil)

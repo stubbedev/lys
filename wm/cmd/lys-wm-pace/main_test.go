@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/frametrace"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 )
@@ -136,7 +137,7 @@ func buildCompositor(t *testing.T) string {
 	t.Helper()
 	testenv.Keymap(t)
 	goTool := testenv.Require(t, "go")
-	binary := filepath.Join(t.TempDir(), "lys-wm")
+	binary := filepath.Join(t.TempDir(), wmipc.Program)
 	out, err := exec.Command(goTool, "build", "-o", binary, "../lys-wm").CombinedOutput()
 	if err != nil {
 		t.Fatalf("build lys-wm: %v\n%s", err, out)
@@ -187,7 +188,7 @@ func TestMeasuringASoftwareRendererEndToEnd(t *testing.T) {
 }
 
 func TestAMissingCompositorFailsWithItsLog(t *testing.T) {
-	script := filepath.Join(t.TempDir(), "lys-wm")
+	script := filepath.Join(t.TempDir(), wmipc.Program)
 	fdtest.WriteExecutable(t, script, []byte("#!/bin/sh\necho 'no render node for you' >&2\nexit 3\n"))
 	err := measure(options{backend: "headless", renderer: "vulkan", compositor: script, rounds: 1}, io.Discard, os.Getenv)
 	if err == nil || !strings.Contains(err.Error(), "did not start") || !strings.Contains(err.Error(), "no render node for you") || !strings.Contains(err.Error(), drm.NodeDir) {

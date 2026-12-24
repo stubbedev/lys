@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
@@ -38,7 +39,7 @@ func TestLauncherAIPolicyFallsBackToTheShellConfigWithoutAnMCPFile(t *testing.T)
 
 func TestLauncherAIPolicyLoadsTheMCPConfigFileWhenPresent(t *testing.T) {
 	dir := t.TempDir()
-	mcpDir := filepath.Join(dir, "lys-mcp")
+	mcpDir := filepath.Join(dir, mcp.Program)
 	if err := os.MkdirAll(mcpDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +72,7 @@ func TestLauncherAIPolicyLoadsTheMCPConfigFileWhenPresent(t *testing.T) {
 
 func TestLauncherAIPolicyFallsBackOnAMalformedMCPConfigFile(t *testing.T) {
 	dir := t.TempDir()
-	mcpDir := filepath.Join(dir, "lys-mcp")
+	mcpDir := filepath.Join(dir, mcp.Program)
 	if err := os.MkdirAll(mcpDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

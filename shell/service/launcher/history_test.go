@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/desktop/identity"
 )
 
 func memHistory(t *testing.T) *History {
@@ -121,7 +123,7 @@ func TestDataDirIgnoresARelativeXDGDataHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_DATA_HOME", "relative/data")
-	if got, err := DataDir(); err != nil || got != filepath.Join(home, ".local", "share", "lys-shell") {
+	if got, err := DataDir(); err != nil || got != filepath.Join(home, ".local", "share", identity.Name) {
 		t.Errorf("DataDir = %q %v, want the HOME fallback", got, err)
 	}
 	t.Setenv("XDG_DATA_HOME", "")

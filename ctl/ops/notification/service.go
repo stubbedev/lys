@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
@@ -38,7 +39,7 @@ type notifications interface {
 }
 
 func onNotifications1(c *dial.Connections) op.Service[notifications] {
-	return dial.Session(c, dial.Identity{Name: "the notification service", Provider: "lys-shell"},
+	return dial.Session(c, dial.Identity{Name: "the notification service", Provider: identity.Name},
 		func(conn *dbus.Conn) notifications {
 			return service{Client: notificationsipc.NewClient(conn), Sender: desktopnotify.NewSender(conn)}
 		})

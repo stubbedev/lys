@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/pam"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -153,7 +154,7 @@ func answering(answer string, seen *[]Prompt) Ask {
 }
 
 func newTestPAM(f *fakePAM, unlocked *[]string) *PAM {
-	return &PAM{Service: "lys-shell", lib: f, verified: &Verified{hooks: []func([]byte){func(pw []byte) { *unlocked = append(*unlocked, string(pw)) }}, keyring: noKeyring}}
+	return &PAM{Service: identity.Name, lib: f, verified: &Verified{hooks: []func([]byte){func(pw []byte) { *unlocked = append(*unlocked, string(pw)) }}, keyring: noKeyring}}
 }
 
 // TestPAMConversationHandling pins the conversation: an echo-off
@@ -192,7 +193,7 @@ func TestPAMConversationHandling(t *testing.T) {
 	if f.replies[1][0].set || !f.replies[1][1].set || f.replies[1][1].text != "hunter2" {
 		t.Errorf("replies = %+v: an error message answers NULL, the prompt the password", f.replies[1])
 	}
-	if f.user != "alice" || f.service != "lys-shell" {
+	if f.user != "alice" || f.service != identity.Name {
 		t.Errorf("transaction opened for %q on %q", f.user, f.service)
 	}
 	if got := strings.Join(f.calls, ","); got != "authenticate,acct_mgmt,end" || f.endStatus != pamSuccess {
@@ -231,7 +232,7 @@ func TestPAMVerifiedHooksRunOnceEachOnlyOnSuccess(t *testing.T) {
 			return func(pw []byte) { got = append(got, name+":"+string(pw)) }
 		}
 		f := &fakePAM{password: "right", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: "Password: "}}}}
-		p := &PAM{Service: "lys-shell", lib: f, verified: &Verified{hooks: []func([]byte){hook("first"), hook("second")}, keyring: noKeyring}}
+		p := &PAM{Service: identity.Name, lib: f, verified: &Verified{hooks: []func([]byte){hook("first"), hook("second")}, keyring: noKeyring}}
 		var seen []Prompt
 		_ = p.Run("alice", answering(tc.answer, &seen))
 		p.verified.Wait()
@@ -242,7 +243,7 @@ func TestPAMVerifiedHooksRunOnceEachOnlyOnSuccess(t *testing.T) {
 }
 
 func TestNewPAMRunsHooksBeforeTheKeyring(t *testing.T) {
-	p := NewPAM("lys-shell", NewVerified(func([]byte) {}))
+	p := NewPAM(identity.Name, NewVerified(func([]byte) {}))
 	if len(p.verified.hooks) != 1 || reflect.ValueOf(p.verified.keyring).Pointer() != reflect.ValueOf(unlockOrRekey).Pointer() {
 		t.Errorf("NewPAM hooks = %d, want the extra hook and then the keyring", len(p.verified.hooks))
 	}
@@ -257,7 +258,7 @@ func TestAnExpiredPasswordIsChangedAndTheKeyringMoved(t *testing.T) {
 		changeBatches: [][]pamMessage{{{style: pamPromptEchoOff, text: "New password: "}}, {{style: pamPromptEchoOff, text: "Retype new password: "}}},
 	}
 	var moved []string
-	p := &PAM{Service: "lys-shell", lib: f, verified: &Verified{keyring: func(s Secret) { moved = append(moved, string(s.Previous)+" -> "+string(s.Password)) }}}
+	p := &PAM{Service: identity.Name, lib: f, verified: &Verified{keyring: func(s Secret) { moved = append(moved, string(s.Previous)+" -> "+string(s.Password)) }}}
 	answers := map[string]string{"Password: ": "old", "New password: ": "new", "Retype new password: ": "new"}
 	if err := p.Run("alice", func(pr Prompt) (string, bool) { return answers[pr.Text], true }); err != nil {
 		t.Fatal(err)
@@ -433,7 +434,7 @@ func TestSuccessDoesNotWaitForTheKeyring(t *testing.T) {
 		entered <- pw
 		<-release
 	}}, keyring: noKeyring}
-	p := &PAM{Service: "lys-shell", lib: f, verified: v}
+	p := &PAM{Service: identity.Name, lib: f, verified: v}
 	events := make(chan Event, 4)
 	handle := make(chan *Handle, 1)
 	handle <- Spawn(p, "alice", func(ev Event) {

@@ -241,7 +241,7 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 				"tools":     map[string]any{"listChanged": true},
 				"resources": map[string]any{"listChanged": false},
 			},
-			"serverInfo": map[string]any{"name": serverName, "version": "0.1.0"},
+			"serverInfo": map[string]any{"name": Program, "version": "0.1.0"},
 		}, nil
 	case "ping":
 		return map[string]any{}, nil

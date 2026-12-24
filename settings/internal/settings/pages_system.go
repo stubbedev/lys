@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/greeterconfig"
@@ -249,7 +250,7 @@ func greeterDocument(s store) (string, error) {
 const greeterAppliedFile = "greeter-applied.yaml"
 
 func greeterAppliedPath(h host) (string, error) {
-	dir, ok := h.env.StateDir("lys-settings")
+	dir, ok := h.env.StateDir(settingspage.Program)
 	if !ok {
 		return "", errors.New("no state directory to remember the applied login screen settings in")
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/icons/icontest"
+	"github.com/stubbedev/lys/desktop/identity"
 )
 
 func write(t *testing.T, path, content string) {
@@ -56,7 +57,7 @@ func TestExportCopiesTheIconsOfEveryRoot(t *testing.T) {
 	if exists(dir) {
 		t.Error("a directory was made for no icons")
 	}
-	system := filepath.Join(data, "lys-shell", "icons", IconsSubdir)
+	system := filepath.Join(data, identity.Name, "icons", IconsSubdir)
 	write(t, filepath.Join(system, "tb-both.svg"), "the system's")
 	write(t, filepath.Join(system, "tb-system.svg"), "the system's")
 	write(t, filepath.Join(m.Registry().IconsDir(), "tb-both.svg"), "the user's")

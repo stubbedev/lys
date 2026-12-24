@@ -9,6 +9,10 @@ package wmipc
 
 import "strconv"
 
+// Program is the compositor's executable, and the name of what it keeps: the
+// directories of its config and its sockets, and the desktop of its session.
+const Program = "lys-wm"
+
 // SocketEnv is the variable lys-wm exports its socket path in.
 const SocketEnv = "LYS_WM_SOCKET"
 
@@ -87,5 +91,5 @@ type WindowID uint64
 // ToplevelIdentifier is the ext-foreign-toplevel-list identifier lys-wm
 // gives the window.
 func (id WindowID) ToplevelIdentifier() string {
-	return "lys-wm-" + strconv.FormatUint(uint64(id), 10)
+	return Program + "-" + strconv.FormatUint(uint64(id), 10)
 }

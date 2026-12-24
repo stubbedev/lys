@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/uaccess"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/login/cursorrecord"
@@ -21,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/login/internal/greeterstate"
 	"github.com/stubbedev/lys/login/internal/keyboard"
 	"github.com/stubbedev/lys/login/internal/keyboard/keyboardtest"
+	"github.com/stubbedev/lys/login/program"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -41,7 +43,7 @@ func TestKioskConfigDrawsNoBorder(t *testing.T) {
 			Width *int `yaml:"width"`
 		} `yaml:"borders"`
 	}
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{program.Login, "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Borders.Width == nil || *cfg.Borders.Width != 0 {
@@ -67,7 +69,7 @@ func TestKioskConfigTurnsOffTheDefaultLook(t *testing.T) {
 			Enabled *bool `yaml:"enabled"`
 		} `yaml:"animations"`
 	}
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{program.Login, "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Gaps.Inner == nil || *cfg.Gaps.Inner != 0 || cfg.Gaps.Outer == nil || *cfg.Gaps.Outer != 0 {
@@ -88,7 +90,7 @@ func TestKioskConfigLeavesTheLidToLogind(t *testing.T) {
 	var cfg struct {
 		LidAction *string `yaml:"lid_action"`
 	}
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{program.Login, "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if cfg.LidAction == nil || *cfg.LidAction != "logind" {
@@ -102,14 +104,14 @@ func TestKioskConfigCarriesTheCursor(t *testing.T) {
 	var cfg struct {
 		Env map[string]string `yaml:"env"`
 	}
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Theme: `Bibata "Ice"`, Size: 48}}.YAML()), &cfg); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{program.Login, "greet"}, Cursor: cursorrecord.Cursor{Theme: `Bibata "Ice"`, Size: 48}}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if want := map[string]string{"XCURSOR_THEME": `Bibata "Ice"`, "XCURSOR_SIZE": "48"}; !reflect.DeepEqual(cfg.Env, want) {
 		t.Errorf("env = %v, want %v", cfg.Env, want)
 	}
 	cfg.Env = nil
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{program.Login, "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if want := map[string]string{"XCURSOR_SIZE": "24"}; !reflect.DeepEqual(cfg.Env, want) {
@@ -127,7 +129,7 @@ type kioskKeyboard struct {
 func greeterKiosk(t *testing.T, s Sources) kioskKeyboard {
 	t.Helper()
 	var cfg kioskKeyboard
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}, Keyboard: s.KeyboardNames()}.YAML()), &cfg); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{program.Login, "greet"}, Cursor: cursorrecord.Cursor{Size: 24}, Keyboard: s.KeyboardNames()}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	return cfg
@@ -180,7 +182,7 @@ func TestALayoutLysWMCannotCompileLeavesTheKioskOnItsDefault(t *testing.T) {
 }
 
 func TestNoSystemLayoutLeavesInputOut(t *testing.T) {
-	if got := (Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}).YAML(); strings.Contains(got, "input:") {
+	if got := (Config{Greet: []string{program.Login, "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}).YAML(); strings.Contains(got, "input:") {
 		t.Errorf("a kiosk without a system layout names one:\n%s", got)
 	}
 }
@@ -192,7 +194,7 @@ func TestTheRememberedStickyAndSlowKeysReachTheKiosk(t *testing.T) {
 	}
 	s := Sources{StatePath: state}
 	var cfg kioskKeyboard
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}, Keyboard: xkb.Names{Layout: "de"}, A11y: s.Accessibility()}.YAML()), &cfg); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{program.Login, "greet"}, Cursor: cursorrecord.Cursor{Size: 24}, Keyboard: xkb.Names{Layout: "de"}, A11y: s.Accessibility()}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{"layout": "de", "sticky_keys": "true", "slow_keys": "300"}
@@ -200,7 +202,7 @@ func TestTheRememberedStickyAndSlowKeysReachTheKiosk(t *testing.T) {
 		t.Errorf("input.keyboard = %v, want %v", cfg.Input.Keyboard, want)
 	}
 	var bare kioskKeyboard
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}, A11y: greeterstate.Accessibility{greeterstate.StickyKeys: true}}.YAML()), &bare); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{program.Login, "greet"}, Cursor: cursorrecord.Cursor{Size: 24}, A11y: greeterstate.Accessibility{greeterstate.StickyKeys: true}}.YAML()), &bare); err != nil {
 		t.Fatal(err)
 	}
 	if want := map[string]string{"sticky_keys": "true"}; !reflect.DeepEqual(bare.Input.Keyboard, want) {
@@ -210,7 +212,7 @@ func TestTheRememberedStickyAndSlowKeysReachTheKiosk(t *testing.T) {
 
 func TestWriteReplacesTheKioskConfigReadableByAll(t *testing.T) {
 	dir := t.TempDir()
-	c := Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}
+	c := Config{Greet: []string{program.Login, "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}
 	if err := os.WriteFile(filepath.Join(dir, FileName), []byte("stale"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +248,7 @@ func TestWriteIntoAMissingDirectoryIsAnError(t *testing.T) {
 
 func TestExecWithoutARuntimeDirIsALoudError(t *testing.T) {
 	for _, dir := range []string{"", "run/user/1000"} {
-		if err := Exec(runtimeEnv(dir), "lys-wm", Config{}); !errors.Is(err, ErrNoRuntimeDir) {
+		if err := Exec(runtimeEnv(dir), wmipc.Program, Config{}); !errors.Is(err, ErrNoRuntimeDir) {
 			t.Errorf("Exec with XDG_RUNTIME_DIR=%q = %v, want %v", dir, err, ErrNoRuntimeDir)
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/identity"
 )
 
 // goldenCases are the Config each directory under testdata/golden
@@ -97,7 +98,7 @@ func TestExtractMatchesTheGoldens(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(out, "result"), []byte(resultLine(err)), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if cache := filepath.Join(root, "cache", "lys-shell", "matugen-colors.json"); fileExists(cache) {
+			if cache := filepath.Join(root, "cache", identity.Name, "matugen-colors.json"); fileExists(cache) {
 				copyFile(t, cache, filepath.Join(out, "matugen-colors.json"))
 			}
 			compareDir(t, filepath.Join("testdata", "golden", name), out, root)
@@ -169,8 +170,8 @@ func TestColorsPaths(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
 	for tool, want := range map[Tool]string{
-		Matugen: filepath.Join(cache, "lys-shell", "matugen-colors.json"),
-		Wallust: filepath.Join(cache, "lys-shell", "wallust-colors.json"),
+		Matugen: filepath.Join(cache, identity.Name, "matugen-colors.json"),
+		Wallust: filepath.Join(cache, identity.Name, "wallust-colors.json"),
 		Pywal:   filepath.Join(cache, "wal", "colors.json"),
 	} {
 		got, ok, err := ColorsPath(tool)
@@ -185,7 +186,7 @@ func TestColorsPaths(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CACHE_HOME", "relative/cache")
 	for tool, want := range map[Tool]string{
-		Matugen: filepath.Join(home, ".cache", "lys-shell", "matugen-colors.json"),
+		Matugen: filepath.Join(home, ".cache", identity.Name, "matugen-colors.json"),
 		Pywal:   filepath.Join(home, ".cache", "wal", "colors.json"),
 	} {
 		if got, ok, err := ColorsPath(tool); err != nil || !ok || got != want {

@@ -13,12 +13,12 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/systemd1"
-	"github.com/stubbedev/lys/lib/third_party/godbus"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 const (
 	Target      = "lys-wm-session.target"
-	Launcher    = "lys-wm"
 	callTimeout = 5 * time.Second
 )
 
@@ -128,7 +128,7 @@ func (s *Session) Close() error {
 func (s *Session) Scope(pid int, command string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	if err := spawn.StartScope(ctx, s.conn, spawn.Scope{Launcher: Launcher, Name: spawn.Program(command), PID: pid, Slice: spawn.AppSlice}); err != nil {
+	if err := spawn.StartScope(ctx, s.conn, spawn.Scope{Launcher: wmipc.Program, Name: spawn.Program(command), PID: pid, Slice: spawn.AppSlice}); err != nil {
 		return fmt.Errorf("systemd: %w", err)
 	}
 	return nil

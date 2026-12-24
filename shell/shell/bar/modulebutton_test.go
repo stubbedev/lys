@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/boundcommand"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -30,7 +31,7 @@ func TestParseClickActionForms(t *testing.T) {
 	if action := config.ParseClickAction("brightness:toggle"); action.Kind != config.ClickBrightnessToggle {
 		t.Errorf("toggle = %+v", action)
 	}
-	if action := config.ParseClickAction("lysctl audio mute toggle"); action.Kind != config.ClickShell || action.Command != "lysctl audio mute toggle" {
+	if action := config.ParseClickAction(boundcommand.SpeakerMute); action.Kind != config.ClickShell || action.Command != boundcommand.SpeakerMute {
 		t.Errorf("shell = %+v", action)
 	}
 	// Round trip.
@@ -56,10 +57,10 @@ func TestModuleClickDefaultsMatchSchema(t *testing.T) {
 	if got := cfg.Brightness.Clicks().ScrollDown.String(); got != "brightness:-5" {
 		t.Errorf("brightness scroll-down = %q", got)
 	}
-	if got := cfg.Audio.Clicks().MiddleClick.String(); got != "lysctl audio mute toggle" {
+	if got := cfg.Audio.Clicks().MiddleClick.String(); got != boundcommand.SpeakerMute {
 		t.Errorf("audio middle-click = %q", got)
 	}
-	if got := cfg.Audio.Clicks().ScrollUp.String(); got != "lysctl audio volume +5" {
+	if got := cfg.Audio.Clicks().ScrollUp.String(); got != boundcommand.SpeakerVolumeUp {
 		t.Errorf("audio scroll-up = %q", got)
 	}
 	if got := cfg.Clock.Clicks().RightClick.String(); got != "dropdown:weather" {

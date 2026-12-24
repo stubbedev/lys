@@ -1,6 +1,9 @@
 package config
 
-import "github.com/stubbedev/lys/desktop/tokens"
+import (
+	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/tokens"
+)
 
 // StylingConfig is the [styling] section.
 //
@@ -173,7 +176,7 @@ type ThemeProvider string
 // Theme providers; lys-shell is the default.
 const (
 	// Static theming using lys-shell's built-in palettes.
-	ThemeProviderLysShell ThemeProvider = "lys-shell"
+	ThemeProviderLysShell ThemeProvider = identity.Name
 	// Dynamic theming via Matugen.
 	ThemeProviderMatugen ThemeProvider = "matugen"
 	// Dynamic theming via Pywal.

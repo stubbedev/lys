@@ -13,6 +13,9 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
+// Program is the executable that serves it.
+const Program = "lys-polkit"
+
 const (
 	ServiceName = "dev.stubbe.lys.Polkit1"
 	ServicePath = dbus.ObjectPath("/dev/stubbe/lys/Polkit")

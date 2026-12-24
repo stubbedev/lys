@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/identity"
+	"github.com/stubbedev/lys/desktop/boundcommand"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -372,12 +374,12 @@ func TestAudioActionsTargetTheirDevice(t *testing.T) {
 
 func TestAudioBuiltinsParse(t *testing.T) {
 	for line, target := range map[string]audioTarget{
-		config.SpeakerMuteCommand:        audioSpeaker,
-		config.SpeakerVolumeUpCommand:    audioSpeaker,
-		config.SpeakerVolumeDownCommand:  audioSpeaker,
-		config.MicMuteCommand:            audioMic,
-		config.MicVolumeUpCommand:        audioMic,
-		config.MicVolumeDownCommand:      audioMic,
+		boundcommand.SpeakerMute:         audioSpeaker,
+		boundcommand.SpeakerVolumeUp:     audioSpeaker,
+		boundcommand.SpeakerVolumeDown:   audioSpeaker,
+		boundcommand.MicMute:             audioMic,
+		boundcommand.MicVolumeUp:         audioMic,
+		boundcommand.MicVolumeDown:       audioMic,
 		"lysctl audio volume 30 --input": audioMic,
 		"lysctl  audio -i mute toggle":   audioMic,
 	} {
@@ -387,8 +389,8 @@ func TestAudioBuiltinsParse(t *testing.T) {
 		}
 	}
 	for _, line := range []string{
-		"", "lysctl", "lysctl audio", "lysctl audio volume", "lysctl audio volume --input", "lysctl audio volume --help", "lysctl audio list", "lysctl audio status",
-		"lysctl audio mute", "lysctl audio mute on", "lysctl audio mute toggle now", "lysctl audio volume 30 --device Dock", "lysctl media toggle", "audio volume 30",
+		"", identity.Name, "lysctl audio", "lysctl audio volume", "lysctl audio volume --input", "lysctl audio volume --help", "lysctl audio list", "lysctl audio status",
+		"lysctl audio mute", "lysctl audio mute on", "lysctl audio mute toggle now", "lysctl audio volume 30 --device Dock", boundcommand.MediaToggle, "audio volume 30",
 	} {
 		if _, ok, err := parseAudioBuiltin(line); ok || err != nil {
 			t.Errorf("%q read as an in-process audio builtin: %v", line, err)

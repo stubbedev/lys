@@ -55,7 +55,7 @@ func Detect(getenv func(string) string) Kind {
 func (k Kind) String() string {
 	switch k {
 	case LysWM:
-		return "lys-wm"
+		return wmipc.Program
 	case Hyprland:
 		return "Hyprland"
 	case Niri:

@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/internal/recentfiles"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -79,7 +80,7 @@ func TestOpenButtonChoose(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := m.List()
-	if len(entries) != 1 || entries[0].Path != path || entries[0].App != "lys-ui" {
+	if len(entries) != 1 || entries[0].Path != path || entries[0].App != identity.Name {
 		t.Fatalf("round trip = %+v, want the path under lys-ui", entries)
 	}
 }
@@ -95,12 +96,12 @@ func TestOpenButtonRecentsDropdown(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range paths {
-		if err := m.Add("lys-ui", p); err != nil {
+		if err := m.Add(identity.Name, p); err != nil {
 			t.Fatal(err)
 		}
 	}
 	missing := filepath.Join(t.TempDir(), "gone.txt")
-	if err := m.Add("lys-ui", missing); err != nil {
+	if err := m.Add(identity.Name, missing); err != nil {
 		t.Fatal(err)
 	}
 	a.recentFiles = m
@@ -141,7 +142,7 @@ func TestOpenButtonDropdownPick(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range paths {
-		if err := m.Add("lys-ui", p); err != nil {
+		if err := m.Add(identity.Name, p); err != nil {
 			t.Fatal(err)
 		}
 	}

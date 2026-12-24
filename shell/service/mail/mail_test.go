@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -533,7 +534,7 @@ func TestBatchOrdersNewestFirst(t *testing.T) {
 func TestNotifyIconArgPrefersTheRegistrySVG(t *testing.T) {
 	data := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", data)
-	dir := filepath.Join(data, "lys-shell", "icons", "hicolor", "scalable", "actions")
+	dir := filepath.Join(data, identity.Name, "icons", "hicolor", "scalable", "actions")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/logtest"
 )
 
@@ -45,7 +46,7 @@ func TestDailyFileRollsAndPrunes(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 9, 30, 23, 59, 0, 0, time.UTC)
-	w := &dailyFile{dir: dir, prefix: "lys-shell", now: func() time.Time { return now }}
+	w := &dailyFile{dir: dir, prefix: identity.Name, now: func() time.Time { return now }}
 	defer w.Close()
 	if _, err := w.Write([]byte("one\n")); err != nil {
 		t.Fatal(err)
@@ -78,7 +79,7 @@ func TestSetupRoutesTheStandardLogger(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	logtest.Capture(t)
 	var console bytes.Buffer
-	closer, err := Setup("lys-shell", &console)
+	closer, err := Setup(identity.Name, &console)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +97,7 @@ func TestSetupRoutesTheStandardLogger(t *testing.T) {
 
 	// File-only (the CLI): nothing on the console.
 	console.Reset()
-	closer, err = Setup("lys-shell", nil)
+	closer, err = Setup(identity.Name, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

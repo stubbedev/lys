@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
@@ -191,7 +192,7 @@ func TestExampleConfig(t *testing.T) {
 	if !cfg.Tearing {
 		t.Error("tearing: true left tearing off")
 	}
-	if !slices.Equal(cfg.Env, [][2]string{{"XDG_CURRENT_DESKTOP", "Hyprland"}, {"XDG_SESSION_DESKTOP", "lys-wm"}, {"XDG_SESSION_TYPE", "wayland"}}) || !slices.Equal(cfg.Autostart, []string{"waybar"}) || cfg.Font != "/usr/share/fonts/DejaVuSans.ttf" {
+	if !slices.Equal(cfg.Env, [][2]string{{"XDG_CURRENT_DESKTOP", "Hyprland"}, {"XDG_SESSION_DESKTOP", wmipc.Program}, {"XDG_SESSION_TYPE", "wayland"}}) || !slices.Equal(cfg.Autostart, []string{"waybar"}) || cfg.Font != "/usr/share/fonts/DejaVuSans.ttf" {
 		t.Errorf("env %v autostart %v font %q", cfg.Env, cfg.Autostart, cfg.Font)
 	}
 	if cfg.IconTheme != "Papirus" {
@@ -201,8 +202,8 @@ func TestExampleConfig(t *testing.T) {
 
 func TestTheSessionDesktopIsLysWMUnlessTheConfigSetsIt(t *testing.T) {
 	for src, want := range map[string]string{
-		"":                                    "lys-wm",
-		"env:\n  XDG_CURRENT_DESKTOP: sway\n": "lys-wm",
+		"":                                    wmipc.Program,
+		"env:\n  XDG_CURRENT_DESKTOP: sway\n": wmipc.Program,
 		"env:\n  XDG_SESSION_DESKTOP: sway\n": "sway",
 	} {
 		cfg, err := Parse("t.yaml", []byte(src))
@@ -226,7 +227,7 @@ func TestEmptyConfigIsTheDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(cfg.Env, [][2]string{{"XDG_CURRENT_DESKTOP", "lys-wm"}, {"XDG_SESSION_DESKTOP", "lys-wm"}, {"XDG_SESSION_TYPE", "wayland"}}) {
+	if !slices.Equal(cfg.Env, [][2]string{{"XDG_CURRENT_DESKTOP", wmipc.Program}, {"XDG_SESSION_DESKTOP", wmipc.Program}, {"XDG_SESSION_TYPE", "wayland"}}) {
 		t.Fatalf("session env %v", cfg.Env)
 	}
 	if !cfg.Xwayland || !cfg.ZeroScaling {
@@ -1258,7 +1259,7 @@ func TestBlockOutFrom(t *testing.T) {
 	if d := wm.Decide(c.Rules, wm.Subject{AppID: "keepassxc"}); d.BlockOutFrom != wm.BlockCapture {
 		t.Errorf("window rule: %v", d.BlockOutFrom)
 	}
-	if p := wm.DecideLayer(c.LayerRules, "lys-shell-notification-popup"); p.BlockOutFrom != wm.BlockScreencast {
+	if p := wm.DecideLayer(c.LayerRules, string(layers.NotificationPopup)); p.BlockOutFrom != wm.BlockScreencast {
 		t.Errorf("layer rule: %v", p.BlockOutFrom)
 	}
 	for text, want := range map[string]string{
@@ -1280,7 +1281,7 @@ func TestLayerRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := wm.DecideLayer(c.LayerRules, "lys-shell-notification-popup")
+	p := wm.DecideLayer(c.LayerRules, string(layers.NotificationPopup))
 	if p.Animation == nil || p.Animation.In.Kind != anim.Slide || p.Animation.Out != (anim.Style{Kind: anim.Popin, Percent: 108}) || p.BlockOutFrom != wm.BlockScreencast {
 		t.Errorf("notification: %+v", p)
 	}
@@ -1288,7 +1289,7 @@ func TestLayerRules(t *testing.T) {
 	if p.Blur == nil || !*p.Blur || p.BlurAlpha == nil || *p.BlurAlpha != 0.2 || p.Shadow == nil || p.Rounding == nil || *p.Rounding != 12 || p.Opacity == nil || *p.Opacity != 0.9 || !p.DimAround {
 		t.Errorf("bar: %+v", p)
 	}
-	if p := wm.DecideLayer(c.LayerRules, "lys-shell-wallpaper"); p.Animation == nil || !p.Animation.Off {
+	if p := wm.DecideLayer(c.LayerRules, string(layers.Wallpaper)); p.Animation == nil || !p.Animation.Off {
 		t.Errorf("wallpaper: %+v", p)
 	}
 	c, err = Parse("t.yaml", []byte("decoration:\n  blur: {layers: [waybar]}\n"))

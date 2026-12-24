@@ -18,8 +18,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmtest"
@@ -111,7 +113,7 @@ func effective(t *testing.T) []effectiveKey {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), bound)
 	defer cancel()
-	out, err := wmconfig.Exec(ctx, "lys-wm", "--effective-config")
+	out, err := wmconfig.Exec(ctx, wmipc.Program, "--effective-config")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +327,7 @@ func TestTheBuiltInConfigAndSchemaAreWhatThisAppExpects(t *testing.T) {
 
 func buildApp(t *testing.T) string {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "lys-settings")
+	bin := filepath.Join(t.TempDir(), settingspage.Program)
 	out, err := exec.Command("go", "build", "-tags", "lysdebug", "-o", bin, "github.com/stubbedev/lys/settings/cmd/lys-settings").CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
@@ -609,10 +611,10 @@ func TestARecordedAppShortcutPressesWhatTheAppRegistered(t *testing.T) {
 	}
 	state := filepath.Join(os.Getenv("HOME"), "state")
 	t.Setenv("XDG_STATE_HOME", state)
-	if err := os.MkdirAll(filepath.Join(state, "lys-shell"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(state, identity.Name), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(state, "lys-shell", "portal-shortcuts.json"), []byte(`{"org.example.Recorder":[{"id":"start","description":"Start recording"}]}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(state, identity.Name, "portal-shortcuts.json"), []byte(`{"org.example.Recorder":[{"id":"start","description":"Start recording"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.file.Apply([]wmconfig.Edit{{Path: []string{"binds"}, Value: []any{map[string]any{"chord": "SUPER + SHIFT + K", "action": "kill"}}}, {Path: []string{"submaps"}, Value: nil}}); err != nil {

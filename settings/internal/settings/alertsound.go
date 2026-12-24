@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -176,7 +177,7 @@ func playAlertSound(k *kit, name string, volume float64) error {
 	play := native.SamplePlay{
 		Name:   "lys-settings:alert:" + path,
 		Volume: native.LinearVolume(volume),
-		Props:  native.PropList{"media.role": "event", "event.id": name, "media.name": name, "application.name": "lys-settings"},
+		Props:  native.PropList{"media.role": "event", "event.id": name, "media.name": name, "application.name": settingspage.Program},
 	}
 	return svc.PlaySample(ctx, play, func() (native.Sample, error) { return sounds.Decode(path) })
 }

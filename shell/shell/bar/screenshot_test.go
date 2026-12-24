@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/boundcommand"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/logtest"
@@ -25,7 +26,7 @@ func TestScreenshotBindingRunsInProcess(t *testing.T) {
 	if !slices.Equal(shots, []string{"output|", "output|HDMI-A-1", "region|", "screen|"}) || !slices.Equal(reads, config.ScreenReadings) {
 		t.Fatalf("captured %v, read %v", shots, reads)
 	}
-	runClickAction(ctx, config.ParseClickAction(config.SpeakerMuteCommand))
+	runClickAction(ctx, config.ParseClickAction(boundcommand.SpeakerMute))
 	runClickAction(ctx, config.ParseClickAction("lysctl capture color"))
 	if len(shots) != 4 || len(reads) != 2 {
 		t.Fatalf("a foreign binding reached the screenshot host: %v %v", shots, reads)

@@ -25,7 +25,7 @@ func TestLabelMeasure(t *testing.T) {
 	face := testFace(t)
 
 	t.Run("nonempty text wants positive space", func(t *testing.T) {
-		got := SizeWithin(NewLabel(TextFace{Font: face, Px: 14}, "lys-ui", render.RGB(255, 255, 255)), Size{W: 500, H: 100})
+		got := SizeWithin(NewLabel(TextFace{Font: face, Px: 14}, "Label", render.RGB(255, 255, 255)), Size{W: 500, H: 100})
 		if got.W <= 0 || got.H <= 0 {
 			t.Errorf("measure = %v, want positive", got)
 		}

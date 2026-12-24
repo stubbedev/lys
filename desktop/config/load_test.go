@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/identity"
 )
 
 func writeFile(t *testing.T, dir, name, content string) string {
@@ -23,7 +25,7 @@ func writeFile(t *testing.T, dir, name, content string) string {
 }
 
 func TestLoadFileMissingCreatesTheStub(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "lys-shell", "config.yaml")
+	path := filepath.Join(t.TempDir(), identity.Name, "config.yaml")
 	cfg, err := LoadFile(path)
 	if err != nil {
 		t.Fatalf("missing file: %v", err)

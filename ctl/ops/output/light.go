@@ -11,8 +11,10 @@ import (
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/action"
 	"github.com/stubbedev/lys/ctl/ops/internal/switched"
+	"github.com/stubbedev/lys/desktop/identity"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/autobrightness"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/shell/service/brightnessipc"
 	"github.com/stubbedev/lys/shell/service/nightlightipc"
 )
@@ -26,7 +28,7 @@ type backlights interface {
 }
 
 func onBrightness1(c *dial.Connections) op.Service[backlights] {
-	return dial.Session(c, dial.Identity{Name: "the brightness service", Provider: "lys-shell"},
+	return dial.Session(c, dial.Identity{Name: "the brightness service", Provider: identity.Name},
 		func(conn *dbus.Conn) backlights { return brightnessipc.NewClient(conn) })
 }
 
@@ -34,7 +36,7 @@ func onBrightness1(c *dial.Connections) op.Service[backlights] {
 type autoBrightness interface{ Resume(context.Context) error }
 
 func onAutoBrightness1(c *dial.Connections) op.Service[autoBrightness] {
-	return dial.Session(c, dial.Identity{Name: "automatic brightness", Provider: "lys-power"},
+	return dial.Session(c, dial.Identity{Name: "automatic brightness", Provider: powerbus.Program},
 		func(conn *dbus.Conn) autoBrightness { return autobrightness.NewClient(conn) })
 }
 
@@ -46,7 +48,7 @@ type nightLight interface {
 }
 
 func onNightlight1(c *dial.Connections) op.Service[nightLight] {
-	return dial.Session(c, dial.Identity{Name: "the night light", Provider: "lys-shell"},
+	return dial.Session(c, dial.Identity{Name: "the night light", Provider: identity.Name},
 		func(conn *dbus.Conn) nightLight { return nightlightipc.NewClient(conn) })
 }
 

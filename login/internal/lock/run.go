@@ -34,6 +34,7 @@ import (
 	"github.com/stubbedev/lys/login/internal/accounts"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/layouts"
+	"github.com/stubbedev/lys/login/program"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -350,7 +351,7 @@ func (r runtimeTimer) Stop()                 { r.t.Stop() }
 // holder is ErrHeld. Without a runtime dir there is no session to share
 // it with: the lock goes ahead unguarded, and the log says so.
 func holdSession(env xdg.Env) (release func(), err error) {
-	dir, ok := env.RuntimeDir("lys-login")
+	dir, ok := env.RuntimeDir(program.Login)
 	if !ok {
 		log.Print("lock: XDG_RUNTIME_DIR is not an absolute path; locking without the one-lock-per-session guard")
 		return func() {}, nil

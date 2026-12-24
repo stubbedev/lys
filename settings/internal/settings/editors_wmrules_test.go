@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/ui/widget"
@@ -165,7 +166,7 @@ func TestALayerRuleNamesTheShellSurfaceItAppliesTo(t *testing.T) {
 		t.Error("the add menu offers the namespace a rule applies to")
 	}
 	effects.addEffect("shadow")
-	got, err := os.ReadFile(filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "lys-wm", "runtime.yaml"))
+	got, err := os.ReadFile(filepath.Join(os.Getenv("XDG_CONFIG_HOME"), wmipc.Program, "runtime.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +209,7 @@ func TestALayerRuleCardSwitchesItsRuleOff(t *testing.T) {
 	k := lysWMKit(t, "layer_rules:\n  - {namespace: '^lys-shell-bar-', blur: true}\n")
 	c := cardListFor(t, k, k.wm, wmRules(layerRules))
 	c.cards[0].toggle.SetOn(false)
-	got, err := os.ReadFile(filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "lys-wm", "runtime.yaml"))
+	got, err := os.ReadFile(filepath.Join(os.Getenv("XDG_CONFIG_HOME"), wmipc.Program, "runtime.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +223,7 @@ func TestALayerRuleCardSwitchesItsRuleOff(t *testing.T) {
 // neither.
 func TestARuleRemembersItsPlaceAndShowsAboveLayersAsLysWMTakesThem(t *testing.T) {
 	k := lysWMKit(t, "rules:\n  - {app_id: viewer, float: true}\n")
-	runtime := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "lys-wm", "runtime.yaml")
+	runtime := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), wmipc.Program, "runtime.yaml")
 	c := cardListFor(t, k, k.wm, wmRules(windowRules))
 	_, effects := openRule(t, c, 0)
 	for _, key := range []string{"remember", "above_layers"} {

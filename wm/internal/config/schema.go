@@ -13,6 +13,7 @@ import (
 	"time"
 
 	gtext "github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc/wmschema"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/binds"
@@ -24,20 +25,8 @@ import (
 )
 
 const (
-	colorFormat     = "lys-wm-color"
-	fontFileFormat  = "lys-wm-font-file"
-	iconThemeFormat = "lys-wm-icon-theme"
-	layoutFormat    = "lys-wm-xkb-layout"
-	variantFormat   = "lys-wm-xkb-variant"
-	optionsFormat   = "lys-wm-xkb-options"
-	modelFormat     = "lys-wm-xkb-model"
-	rulesFormat     = "lys-wm-xkb-rules"
-	drmDeviceFormat = "lys-wm-drm-device"
-	regexFormat     = "regex"
-	actionFormat    = "lys-wm-action"
-	chordFormat     = "lys-wm-chord"
-	commandFormat   = "lys-wm-command"
-	pixelsPattern   = "^[1-9][0-9]*px$"
+	regexFormat   = "regex"
+	pixelsPattern = "^[1-9][0-9]*px$"
 )
 
 type schemaNode struct {
@@ -86,7 +75,7 @@ func atLeastAnn(lo float64, def any) annotation {
 	return annotation{minimum: new(lo), def: def}
 }
 
-func colorAnn(def any) annotation { return annotation{format: colorFormat, def: def} }
+func colorAnn(def any) annotation { return annotation{format: wmschema.Color, def: def} }
 
 func formatAnn(format string) annotation { return annotation{format: format} }
 
@@ -109,7 +98,7 @@ func builtInPalette() map[string]string {
 
 var bindFlags = annotation{enum: binds.FlagNames()}
 
-var actionAnn = annotation{format: actionFormat, actions: true}
+var actionAnn = annotation{format: wmschema.Action, actions: true}
 
 var overviewScopes = annotation{enum: wm.OverviewScopeNames()}
 
@@ -316,9 +305,9 @@ func annotations() map[string]annotation {
 		"hold_opening":                           {def: false},
 		"tearing":                                {def: false},
 		"lid_action":                             {enum: lidActionNames(), def: session.DefaultLidAction.String()},
-		"gpu":                                    formatAnn(drmDeviceFormat),
-		"tabs.font":                              formatAnn(fontFileFormat),
-		"tabs.icon_theme":                        formatAnn(iconThemeFormat),
+		"gpu":                                    formatAnn(wmschema.DRMDevice),
+		"tabs.font":                              formatAnn(wmschema.FontFile),
+		"tabs.icon_theme":                        formatAnn(wmschema.IconTheme),
 		"decoration.blur.mica.tint":              colorAnn(nil),
 		"decoration.blur.mica.enabled":           {def: false},
 		"decoration.blur.mica.size":              atLeastAnn(1, d.Blur.Mica.Size),
@@ -355,8 +344,8 @@ func annotations() map[string]annotation {
 		"workspaces[].layout":                    {enum: slices.Sorted(maps.Keys(layoutKinds))},
 		"workspaces[].default":                   {def: false},
 		"workspaces[].persistent":                {def: false},
-		"workspaces[].on_created_empty":          formatAnn(commandFormat),
-		"scratchpads.*.exec":                     formatAnn(commandFormat),
+		"workspaces[].on_created_empty":          formatAnn(wmschema.Command),
+		"scratchpads.*.exec":                     formatAnn(wmschema.Command),
 		"scratchpads.*.hide_on_workspace_switch": {def: true},
 		"swallow.terminals":                      formatAnn(regexFormat),
 		"swallow.except_title":                   formatAnn(regexFormat),
@@ -364,8 +353,8 @@ func annotations() map[string]annotation {
 		"rules[].content":                        {enum: slices.Sorted(maps.Keys(contentTypes))},
 		"binds[].flags[]":                        bindFlags,
 		"submaps.*[].flags[]":                    bindFlags,
-		"binds[].chord":                          formatAnn(chordFormat),
-		"submaps.*[].chord":                      formatAnn(chordFormat),
+		"binds[].chord":                          formatAnn(wmschema.Chord),
+		"submaps.*[].chord":                      formatAnn(wmschema.Chord),
 		"binds[].action":                         actionAnn,
 		"submaps.*[].action":                     actionAnn,
 		"gestures.swipe[].action":                actionAnn,
@@ -384,7 +373,7 @@ func annotations() map[string]annotation {
 		out["outputs[].hot_corners."+k.String()+".action"] = actionAnn
 	}
 	for _, key := range []string{"input.keyboard", "input.devices.*.keyboard"} {
-		for field, format := range map[string]string{"layout": layoutFormat, "variant": variantFormat, "options": optionsFormat, "model": modelFormat, "rules": rulesFormat} {
+		for field, format := range map[string]string{"layout": wmschema.Layout, "variant": wmschema.Variant, "options": wmschema.Options, "model": wmschema.Model, "rules": wmschema.Rules} {
 			out[key+"."+field] = formatAnn(format)
 		}
 	}
@@ -453,7 +442,7 @@ func schemaFor(t reflect.Type, path string, notes map[string]annotation) *schema
 		n.OneOf = []*schemaNode{{Type: "number", ExclusiveMinimum: new(0.0), Maximum: new(1.0)}, {Type: "string", Pattern: pixelsPattern}}
 	case t == borderType:
 		object := objectSchema(t, path, notes)
-		n.OneOf = []*schemaNode{{Type: "string", Format: colorFormat}, object}
+		n.OneOf = []*schemaNode{{Type: "string", Format: wmschema.Color}, object}
 	case reflect.PointerTo(t).Implements(switchableType):
 		n.OneOf = []*schemaNode{{Type: "boolean", Enum: []any{false}}, objectSchema(t, path, notes)}
 	case t.Kind() == reflect.Struct:

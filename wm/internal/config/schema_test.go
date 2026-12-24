@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/wmipc/wmschema"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/wm"
@@ -195,15 +196,15 @@ func TestTheStringKeysFromASetTheSystemListsCarryTheirFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{
-		"tabs.font":              fontFileFormat,
-		"tabs.icon_theme":        iconThemeFormat,
-		"input.keyboard.layout":  layoutFormat,
-		"input.keyboard.variant": variantFormat,
-		"input.keyboard.options": optionsFormat,
-		"input.keyboard.model":   modelFormat,
-		"input.keyboard.rules":   rulesFormat,
-		"gpu":                    drmDeviceFormat,
-		"tabs.urgent.text":       colorFormat,
+		"tabs.font":              wmschema.FontFile,
+		"tabs.icon_theme":        wmschema.IconTheme,
+		"input.keyboard.layout":  wmschema.Layout,
+		"input.keyboard.variant": wmschema.Variant,
+		"input.keyboard.options": wmschema.Options,
+		"input.keyboard.model":   wmschema.Model,
+		"input.keyboard.rules":   wmschema.Rules,
+		"gpu":                    wmschema.DRMDevice,
+		"tabs.urgent.text":       wmschema.Color,
 		"rules[].app_id":         regexFormat,
 	} {
 		if got := schemaAt(t, root, path)["format"]; got != want {
@@ -213,22 +214,22 @@ func TestTheStringKeysFromASetTheSystemListsCarryTheirFormat(t *testing.T) {
 }
 
 var formatValues = map[string]struct{ accepted, refused []string }{
-	fontFileFormat:  {accepted: []string{"", "/usr/share/fonts/TTF/DejaVuSans.ttf", "fonts/Inter.otf"}},
-	iconThemeFormat: {accepted: []string{"", "Papirus-Dark", "hicolor"}, refused: []string{"themes/Papirus", ".."}},
-	layoutFormat:    {accepted: []string{"", "us", "us,dk,es"}, refused: []string{"us, dk", "us,,dk", "us,"}},
-	variantFormat:   {accepted: []string{"", "dvorak", ",nodeadkeys"}, refused: []string{"intl, dvorak"}},
-	optionsFormat:   {accepted: []string{"", "grp:alt_shift_toggle", "grp:alt_shift_toggle,caps:escape"}, refused: []string{"grp:toggle, caps:escape", "caps:escape,"}},
-	modelFormat:     {accepted: []string{"", "pc105"}, refused: []string{"pc105,pc104", "pc 105"}},
-	rulesFormat:     {accepted: []string{"", "evdev"}, refused: []string{"evdev,base", "ev dev"}},
-	drmDeviceFormat: {accepted: []string{"card0", "card1", "/dev/dri/card1"}, refused: []string{"renderD128", "/dev/dri/renderD128", ""}},
-	regexFormat:     {accepted: []string{"^foot$", "fire.*"}, refused: []string{"(", "[a-"}},
-	commandFormat:   {accepted: []string{"foot", "firefox --new-window 'https://example.org'"}},
+	wmschema.FontFile:  {accepted: []string{"", "/usr/share/fonts/TTF/DejaVuSans.ttf", "fonts/Inter.otf"}},
+	wmschema.IconTheme: {accepted: []string{"", "Papirus-Dark", "hicolor"}, refused: []string{"themes/Papirus", ".."}},
+	wmschema.Layout:    {accepted: []string{"", "us", "us,dk,es"}, refused: []string{"us, dk", "us,,dk", "us,"}},
+	wmschema.Variant:   {accepted: []string{"", "dvorak", ",nodeadkeys"}, refused: []string{"intl, dvorak"}},
+	wmschema.Options:   {accepted: []string{"", "grp:alt_shift_toggle", "grp:alt_shift_toggle,caps:escape"}, refused: []string{"grp:toggle, caps:escape", "caps:escape,"}},
+	wmschema.Model:     {accepted: []string{"", "pc105"}, refused: []string{"pc105,pc104", "pc 105"}},
+	wmschema.Rules:     {accepted: []string{"", "evdev"}, refused: []string{"evdev,base", "ev dev"}},
+	wmschema.DRMDevice: {accepted: []string{"card0", "card1", "/dev/dri/card1"}, refused: []string{"renderD128", "/dev/dri/renderD128", ""}},
+	regexFormat:        {accepted: []string{"^foot$", "fire.*"}, refused: []string{"(", "[a-"}},
+	wmschema.Command:   {accepted: []string{"foot", "firefox --new-window 'https://example.org'"}},
 }
 
 func TestEveryPublishedFormatIsWhatTheParserAccepts(t *testing.T) {
 	for _, path := range slices.Sorted(maps.Keys(annotations())) {
 		format := annotations()[path].format
-		if format == "" || format == colorFormat || format == actionFormat || format == chordFormat {
+		if format == "" || format == wmschema.Color || format == wmschema.Action || format == wmschema.Chord {
 			continue
 		}
 		values, ok := formatValues[format]
@@ -340,7 +341,7 @@ func TestEveryPublishedItemCountIsWhatTheParserEnforces(t *testing.T) {
 
 func TestEveryPublishedColourFieldTakesAColourAndRefusesAnythingElse(t *testing.T) {
 	for _, path := range slices.Sorted(maps.Keys(annotations())) {
-		if annotations()[path].format != colorFormat {
+		if annotations()[path].format != wmschema.Color {
 			continue
 		}
 		for _, v := range []string{"#112233", "#11223344", "mauve"} {
@@ -497,8 +498,8 @@ func TestTheActionFormatListsEveryActionTheParserKnows(t *testing.T) {
 	for _, path := range []string{"binds[].action", "submaps.*[].action", "gestures.swipe[].action", "gestures.pinch[].action", "gestures.hold[].action"} {
 		node := schemaAt(t, root, path)
 		listed, _ := node["x-lys-wm-actions"].([]any)
-		if node["format"] != actionFormat || len(listed) != len(wm.Actions) {
-			t.Fatalf("%s: format %v with %d actions, want %s with %d", path, node["format"], len(listed), actionFormat, len(wm.Actions))
+		if node["format"] != wmschema.Action || len(listed) != len(wm.Actions) {
+			t.Fatalf("%s: format %v with %d actions, want %s with %d", path, node["format"], len(listed), wmschema.Action, len(wm.Actions))
 		}
 	}
 	for _, a := range schemaActions() {
@@ -521,8 +522,8 @@ func TestTheChordFormatIsWhatABindsChordTakes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"binds[].chord", "submaps.*[].chord"} {
-		if got := schemaAt(t, root, path)["format"]; got != chordFormat {
-			t.Errorf("%s: format %v, want %s", path, got, chordFormat)
+		if got := schemaAt(t, root, path)["format"]; got != wmschema.Chord {
+			t.Errorf("%s: format %v, want %s", path, got, wmschema.Chord)
 		}
 	}
 	for _, chord := range []string{"SUPER + SHIFT + K", "CTRL + ALT + Delete", "SUPER + mouse:272", "XF86AudioRaiseVolume"} {

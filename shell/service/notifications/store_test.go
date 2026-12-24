@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	"github.com/stubbedev/lys/lib/fdnotify"
@@ -24,7 +25,7 @@ import (
 
 func openTestStore(t *testing.T) (*Store, string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "lys-shell", "notifications.db")
+	path := filepath.Join(t.TempDir(), identity.Name, "notifications.db")
 	st, err := OpenStore(path)
 	if err != nil {
 		t.Fatal(err)
@@ -863,11 +864,11 @@ func TestStorePathFollowsTheDataDirectory(t *testing.T) {
 	data, home := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_DATA_HOME", data)
-	if got, err := StorePath(); err != nil || got != filepath.Join(data, "lys-shell", "notifications.db") {
+	if got, err := StorePath(); err != nil || got != filepath.Join(data, identity.Name, "notifications.db") {
 		t.Errorf("StorePath = %q %v, want it under XDG_DATA_HOME", got, err)
 	}
 	t.Setenv("XDG_DATA_HOME", "relative/data")
-	if got, err := StorePath(); err != nil || got != filepath.Join(home, ".local", "share", "lys-shell", "notifications.db") {
+	if got, err := StorePath(); err != nil || got != filepath.Join(home, ".local", "share", identity.Name, "notifications.db") {
 		t.Errorf("a relative XDG_DATA_HOME: StorePath = %q %v, want the HOME fallback", got, err)
 	}
 	t.Setenv("XDG_DATA_HOME", "")

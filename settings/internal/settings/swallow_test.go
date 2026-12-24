@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -22,7 +23,7 @@ func terminalAppsFixture(t *testing.T) {
 	app("firefox.desktop", "Name=Firefox\nIcon=firefox\nCategories=Network;WebBrowser;\n")
 	t.Setenv("XDG_DATA_HOME", data)
 	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "none"))
-	t.Setenv("XDG_CURRENT_DESKTOP", "lys-wm")
+	t.Setenv("XDG_CURRENT_DESKTOP", wmipc.Program)
 }
 
 func swallowOf(t *testing.T, p *settingsPage) *swallowTerminals {

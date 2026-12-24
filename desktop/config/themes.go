@@ -8,6 +8,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/tokens"
 )
 
@@ -50,7 +51,7 @@ var builtinThemes = []struct {
 	name    string
 	palette Palette
 }{
-	{"lys-shell", lysShellTheme},
+	{identity.Name, lysShellTheme},
 	{"catppuccin-mocha", palette("#11111b", "#181825", "#1e1e2e", "#cdd6f4", "#bac2de", "#b4befe", "#f38ba8", "#f9e2af", "#a6e3a1", "#74c7ec")},
 	{"catppuccin-macchiato", palette("#181926", "#1e2030", "#24273a", "#cad3f5", "#b8c0e0", "#b7bdf8", "#ed8796", "#eed49f", "#a6da95", "#8aadf4")},
 	{"catppuccin-frappe", palette("#232634", "#292c3c", "#303446", "#c6d0f5", "#b5bfe2", "#babbf1", "#e78284", "#e5c890", "#a6d189", "#8caaee")},

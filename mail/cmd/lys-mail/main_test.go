@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/secretstest"
 )
@@ -28,7 +29,7 @@ func TestParseDefaultsToTheXDGDirectories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.config != filepath.Join(home, "config", "lys-mail", "accounts.yaml") || o.store != filepath.Join(home, "data", "lys-mail", "mail.db") || o.cache != filepath.Join(home, "cache", "lys-mail", "messages") || o.parser != "" {
+	if o.config != filepath.Join(home, "config", mailapi.Program, "accounts.yaml") || o.store != filepath.Join(home, "data", mailapi.Program, "mail.db") || o.cache != filepath.Join(home, "cache", mailapi.Program, "messages") || o.parser != "" {
 		t.Fatalf("defaults %+v", o)
 	}
 	o, err = parse([]string{"-config", "/a.yaml", "-store", "/m.db", "-cache", "/c", "-body-parser", "/x/lys-mail-body"}, io.Discard)

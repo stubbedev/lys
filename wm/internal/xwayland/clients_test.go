@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/xres"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
@@ -23,7 +24,7 @@ func withWindows(windows map[xproto.Window]props) *wm {
 
 func TestTheServerAndTheWindowManagerAreNoClient(t *testing.T) {
 	m := withWindows(map[xproto.Window]props{
-		testWMBase | 1: {class: Class{"lys-wm", "lys-wm"}},
+		testWMBase | 1: {class: Class{wmipc.Program, wmipc.Program}},
 		0x00000020:     {},
 	})
 	if got := m.foreignClients([]xres.Client{{Base: 0}, {Base: testWMBase, Pid: 1}}); len(got) != 0 {

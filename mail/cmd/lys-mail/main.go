@@ -40,7 +40,7 @@ type options struct {
 }
 
 func parse(args []string, stderr io.Writer) (options, error) {
-	fs := flag.NewFlagSet(account.App, flag.ContinueOnError)
+	fs := flag.NewFlagSet(mailapi.Program, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var o options
 	fs.StringVar(&o.config, "config", "", "the accounts file; default $XDG_CONFIG_HOME/lys-mail/accounts.yaml")
@@ -61,14 +61,14 @@ func parse(args []string, stderr io.Writer) (options, error) {
 		o.config = path
 	}
 	if o.store == "" {
-		dir, ok := xdg.OS.DataDir(account.App)
+		dir, ok := xdg.OS.DataDir(mailapi.Program)
 		if !ok {
 			return options{}, errors.New("neither XDG_DATA_HOME nor HOME is an absolute path")
 		}
 		o.store = filepath.Join(dir, "mail.db")
 	}
 	if o.cache == "" {
-		dir, ok := xdg.OS.CacheDir(account.App)
+		dir, ok := xdg.OS.CacheDir(mailapi.Program)
 		if !ok {
 			return options{}, errors.New("neither XDG_CACHE_HOME nor HOME is an absolute path")
 		}

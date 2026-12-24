@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/control"
+	"github.com/stubbedev/lys/secrets/secretbus"
 )
 
 // fakeKeyring serves one control-socket exchange: it captures the
@@ -133,7 +134,7 @@ func (u secretsUnlocker) UnlockLogin(pw []byte) error {
 // lys-secrets, when it runs, gets the password and gnome-keyring is not
 // asked; without it gnome-keyring is.
 func TestLoginKeyringPrefersLysSecrets(t *testing.T) {
-	secrets := filepath.Join(sockdir.Dir(t), "lys-secrets", "control")
+	secrets := filepath.Join(sockdir.Dir(t), secretbus.Program, "control")
 	ln, err := control.Listen(secrets, t.Logf)
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +151,7 @@ func TestLoginKeyringPrefersLysSecrets(t *testing.T) {
 	if got := <-u.got; got != "pw" {
 		t.Errorf("lys-secrets got %q", got)
 	}
-	if err := unlockLoginKeyring(secrets, gnome, Secret{Password: []byte("other")}); err == nil || !strings.Contains(err.Error(), "lys-secrets") {
+	if err := unlockLoginKeyring(secrets, gnome, Secret{Password: []byte("other")}); err == nil || !strings.Contains(err.Error(), secretbus.Program) {
 		t.Errorf("a wrong password = %v, want lys-secrets' refusal", err)
 	}
 	select {
@@ -232,7 +233,7 @@ func TestAwaitLoginKeyringGivesUp(t *testing.T) {
 }
 
 func TestAChangedPasswordMovesTheLoginCollectionThenUnlocksIt(t *testing.T) {
-	secrets := filepath.Join(sockdir.Dir(t), "lys-secrets", "control")
+	secrets := filepath.Join(sockdir.Dir(t), secretbus.Program, "control")
 	ln, err := control.Listen(secrets, t.Logf)
 	if err != nil {
 		t.Fatal(err)

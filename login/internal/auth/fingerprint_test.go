@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/login/program"
 )
 
 type servicesPAM struct {
@@ -24,7 +25,7 @@ func (s *servicesPAM) start(service, user string, converse func([]pamMessage) ([
 	return f.start(service, user, converse)
 }
 
-var raceServices = FingerprintServices{Typed: "lys-login", Fingerprint: "lys-login-fingerprint"}
+var raceServices = FingerprintServices{Typed: program.Login, Fingerprint: program.FingerprintService}
 
 func racePAM() (*servicesPAM, *fakePAM, *fakePAM) {
 	password := &fakePAM{password: "pw", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: "Password: "}}}}

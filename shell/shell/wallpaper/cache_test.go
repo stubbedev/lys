@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/rastercache"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/lib/logtest"
@@ -189,7 +190,7 @@ func builtinHarness(t *testing.T, dir, program string) *harness {
 }
 
 func TestTheBuiltinWallpaperIsCachedForItsProgram(t *testing.T) {
-	dir, program := t.TempDir(), filepath.Join(t.TempDir(), "lys-shell")
+	dir, program := t.TempDir(), filepath.Join(t.TempDir(), identity.Name)
 	if err := os.WriteFile(program, []byte("one"), 0o600); err != nil {
 		t.Fatal(err)
 	}

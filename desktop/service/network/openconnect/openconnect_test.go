@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/network/openconnect/openconnecttest"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -93,7 +94,7 @@ func TestAProfileCanHandItselfBackToThePluginsAuthDialog(t *testing.T) {
 		t.Errorf("profile = %+v", opted)
 	}
 	// Any other value, and the absent key, mean the default: lys-shell.
-	for _, value := range []string{"lys-shell", "", "yes"} {
+	for _, value := range []string{identity.Name, "", "yes"} {
 		normal := mustProfile(t, map[string]string{"gateway": "vpn.example.com", "protocol": "f5", SignInKey: value})
 		if normal.PluginSignIn || !IsSupported(normal) {
 			t.Errorf("%q opted out: %+v", value, normal)

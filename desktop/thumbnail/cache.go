@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/memory-go"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/lib/atomicfile"
@@ -26,7 +27,7 @@ import (
 // software is the Software a cache PNG made here carries, and the
 // directory under the cache's fail/ that records the files the
 // installed thumbnailers and in-process decodes could not thumbnail.
-const software = "lys-shell"
+const software = identity.Name
 
 // The edges of the cache's normal and large sizes.
 const (

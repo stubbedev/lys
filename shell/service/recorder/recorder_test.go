@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -224,7 +225,7 @@ func TestFailedStartsResetWithTheirReason(t *testing.T) {
 		log.mu.Lock()
 		app := log.apps[0]
 		log.mu.Unlock()
-		if want := i18n.T("notification-source-recorder"); app != want || app == "lys-shell" {
+		if want := i18n.T("notification-source-recorder"); app != want || app == identity.Name {
 			t.Errorf("%s: notified as %q, want %q", name, app, want)
 		}
 		engine.OpenErr, engine.StartErr = nil, nil

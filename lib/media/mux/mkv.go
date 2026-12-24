@@ -8,6 +8,7 @@ import (
 	"math/bits"
 	"time"
 
+	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/internal/matroska"
 )
@@ -16,7 +17,7 @@ const (
 	mkvSizeLen     = 8
 	mkvUnknownSize = 1<<(7*mkvSizeLen) - 1
 	mkvTickScale   = time.Millisecond
-	mkvApp         = "lys-lib"
+	mkvApp         = buildinfo.Library
 	mkvDurationLen = 2 + 1 + 8
 )
 

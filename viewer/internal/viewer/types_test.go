@@ -70,7 +70,7 @@ func TestTheDesktopFileClaimsTheTypesTheViewerShows(t *testing.T) {
 	if got, want := kf.List(desktopentry.DesktopGroup, "MimeType"), MimeTypes(); !slices.Equal(got, want) {
 		t.Errorf("MimeType= lists\n%v\nwant the types the viewer claims\n%v", got, want)
 	}
-	for key, want := range map[string]string{"StartupWMClass": AppID, "Icon": "lys-viewer", "Exec": "lys-viewer %U", "Type": "Application"} {
+	for key, want := range map[string]string{"StartupWMClass": AppID, "Icon": Program, "Exec": "lys-viewer %U", "Type": "Application"} {
 		if got, _ := kf.String(desktopentry.DesktopGroup, key); got != want {
 			t.Errorf("%s=%q, want %q", key, got, want)
 		}

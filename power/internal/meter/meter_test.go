@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/lib/upower/upowertest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/power/internal/meter"
 	"github.com/stubbedev/lys/power/internal/supply"
@@ -192,13 +193,13 @@ func TestProcessesThreadsAndTheirSwitches(t *testing.T) {
 func TestEachProcessCarriesItsCPUTimeAndStart(t *testing.T) {
 	mc := newMachine(t)
 	mc.unit(session, "1", "7356\n7826\n")
-	mc.statOf("7356", ".lys-login-wrap", "1701", "1", "1", "500")
-	mc.proc.write("7356/cmdline", "/nix/store/ks59-lys-login/bin/lys-login\x00worker\x00session\x00")
-	mc.proc.link("7356/exe", "/nix/store/ks59-lys-login/bin/.lys-login-wrapped")
-	mc.thread("7356", "7356", ".lys-login-wrap", "0", "0")
-	mc.statOf("7826", "lys-wm", "7356", "15000", "8367", "900")
+	mc.statOf("7356", ".tty-login-wrap", "1701", "1", "1", "500")
+	mc.proc.write("7356/cmdline", "/nix/store/ks59-tty-login/bin/tty-login\x00worker\x00session\x00")
+	mc.proc.link("7356/exe", "/nix/store/ks59-tty-login/bin/.tty-login-wrapped")
+	mc.thread("7356", "7356", ".tty-login-wrap", "0", "0")
+	mc.statOf("7826", wmipc.Program, "7356", "15000", "8367", "900")
 	mc.proc.link("7826/exe", "/nix/store/3caj-lys-wm/bin/lys-wm")
-	mc.thread("7826", "7826", "lys-wm", "0", "0")
+	mc.thread("7826", "7826", wmipc.Program, "0", "0")
 	s := mc.sample(t)
 	g := find(t, s, session)
 	worker, err := procstat.Stat{CPUTicks: 2}.CPU()
@@ -211,12 +212,12 @@ func TestEachProcessCarriesItsCPUTimeAndStart(t *testing.T) {
 	}
 	want := []energy.Process{
 		{
-			ID: energy.ProcessID{PID: 7356, Start: 500}, Parent: 1701, Command: "lys-login", Exe: "/nix/store/ks59-lys-login/bin/.lys-login-wrapped",
-			CPU: worker, Threads: []energy.Thread{{TID: 7356, Name: ".lys-login-wrap"}}, GPU: map[energy.DRMClient]map[string]energy.Engine{},
+			ID: energy.ProcessID{PID: 7356, Start: 500}, Parent: 1701, Command: "tty-login", Exe: "/nix/store/ks59-tty-login/bin/.tty-login-wrapped",
+			CPU: worker, Threads: []energy.Thread{{TID: 7356, Name: ".tty-login-wrap"}}, GPU: map[energy.DRMClient]map[string]energy.Engine{},
 		},
 		{
-			ID: energy.ProcessID{PID: 7826, Start: 900}, Parent: 7356, Command: "lys-wm", Exe: "/nix/store/3caj-lys-wm/bin/lys-wm",
-			CPU: wm, Threads: []energy.Thread{{TID: 7826, Name: "lys-wm"}}, GPU: map[energy.DRMClient]map[string]energy.Engine{},
+			ID: energy.ProcessID{PID: 7826, Start: 900}, Parent: 7356, Command: wmipc.Program, Exe: "/nix/store/3caj-lys-wm/bin/lys-wm",
+			CPU: wm, Threads: []energy.Thread{{TID: 7826, Name: wmipc.Program}}, GPU: map[energy.DRMClient]map[string]energy.Engine{},
 		},
 	}
 	if !reflect.DeepEqual(g.Processes, want) {
@@ -228,7 +229,7 @@ func TestAProcessIsNamedForItsProgramWhereItsCommandNameIsShortened(t *testing.T
 	for _, tc := range []struct {
 		comm, cmdline, want string
 	}{
-		{".lys-login-wrap", "/nix/store/x-lys-login/bin/lys-login\x00daemon\x00", "lys-login"},
+		{".tty-login-wrap", "/nix/store/x-tty-login/bin/tty-login\x00daemon\x00", "tty-login"},
 		{".claude-unwrapp", "/nix/store/x-claude-code/bin/claude\x00", "claude"},
 		{".gh-wrapped", "/nix/store/x-gh/bin/gh\x00pr\x00", "gh"},
 		{".xdg-desktop-po", "/nix/store/x-portal/libexec/xdg-desktop-portal\x00", "xdg-desktop-portal"},

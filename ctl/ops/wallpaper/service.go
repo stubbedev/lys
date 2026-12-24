@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/wallpaperipc"
@@ -30,7 +31,7 @@ type wallpapers interface {
 }
 
 func onWallpaper1(c *dial.Connections) op.Service[wallpapers] {
-	return dial.Session(c, dial.Identity{Name: "the wallpaper service", Provider: "lys-shell"},
+	return dial.Session(c, dial.Identity{Name: "the wallpaper service", Provider: identity.Name},
 		func(conn *dbus.Conn) wallpapers { return service{wallpaperipc.NewClient(conn)} })
 }
 

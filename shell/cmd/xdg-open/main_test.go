@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/lib/systemd1"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -124,7 +125,7 @@ type desktop struct {
 func newDesktop(t *testing.T) *desktop {
 	t.Helper()
 	d := &desktop{Desktop: openertest.New(t)}
-	t.Setenv("XDG_CURRENT_DESKTOP", "lys-wm")
+	t.Setenv("XDG_CURRENT_DESKTOP", wmipc.Program)
 	d.Write(t, "data/mime/globs2", "50:text/markdown:*.md\n50:text/plain:*.txt\n")
 	d.Write(t, "data/mime/subclasses", "text/markdown text/plain\n")
 	d.session = session{

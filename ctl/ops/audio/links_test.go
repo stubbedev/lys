@@ -8,6 +8,7 @@ import (
 
 func TestLinksOnlyItsClient(t *testing.T) {
 	opstest.RequireLinks(t,
+		"desktop/identity",
 		"desktop/service/pulse",
 		"lib/internal/goroutine",
 		"lib/pulse/native",

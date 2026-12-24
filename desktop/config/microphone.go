@@ -1,6 +1,9 @@
 package config
 
-import "github.com/stubbedev/lys/desktop/resources/symbolic"
+import (
+	"github.com/stubbedev/lys/desktop/boundcommand"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+)
 
 // MicrophoneConfig is the microphone module.
 //
@@ -95,9 +98,9 @@ func DefaultsMicrophone() MicrophoneConfig {
 		ButtonBgColor:     TokenBgSurfaceElevated.Color(),
 		LeftClick:         OpenDropdown(DropdownAudio),
 		RightClick:        ClickAction{},
-		MiddleClick:       ParseClickAction(MicMuteCommand),
-		ScrollUp:          ParseClickAction(MicVolumeUpCommand),
-		ScrollDown:        ParseClickAction(MicVolumeDownCommand),
+		MiddleClick:       ParseClickAction(boundcommand.MicMute),
+		ScrollUp:          ParseClickAction(boundcommand.MicVolumeUp),
+		ScrollDown:        ParseClickAction(boundcommand.MicVolumeDown),
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/internal/action"
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -55,9 +56,9 @@ type services struct {
 
 func reached(c *dial.Connections) services {
 	return services{
-		screenshots: dial.Session(c, dial.Identity{Name: "the screenshot service", Provider: "lys-shell"},
+		screenshots: dial.Session(c, dial.Identity{Name: "the screenshot service", Provider: identity.Name},
 			func(conn *dbus.Conn) screenshots { return screenshotipc.NewClient(conn) }),
-		recorder: dial.Session(c, dial.Identity{Name: "the recorder", Provider: "lys-shell"},
+		recorder: dial.Session(c, dial.Identity{Name: "the recorder", Provider: identity.Name},
 			func(conn *dbus.Conn) recorder { return recorder1{recorderipc.NewClient(conn)} }),
 		desk: dial.Compositor(func(c *wmclient.Client) desk { return c }),
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/recentfiles"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/internal/worker"
 )
 
@@ -107,7 +108,7 @@ func (m *Manager) Load() error {
 // writes an empty xbel, not a deletion, so a shared desktop list does
 // not flap between present and absent.
 func (m *Manager) Save() error {
-	body, err := recentfiles.Marshal(m.entries, "lys-ui")
+	body, err := recentfiles.Marshal(m.entries, identity.Name)
 	if err != nil {
 		return err
 	}

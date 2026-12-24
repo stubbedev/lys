@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/boundcommand"
 	"github.com/stubbedev/lys/desktop/settingspage"
 )
 
@@ -29,18 +30,18 @@ var alone = []string{""}
 // Commands is every command that is gone and has a replacement.
 var Commands = []Command{
 	{Former: "lys-shell audio output-volume", Current: "lysctl audio volume", Rewritten: []string{"+5", "-5"}},
-	{Former: "lys-shell audio output-mute", Current: "lysctl audio mute toggle", Rewritten: alone},
+	{Former: "lys-shell audio output-mute", Current: boundcommand.SpeakerMute, Rewritten: alone},
 	{Former: "lys-shell audio input-volume", Current: "lysctl audio volume --input", Rewritten: []string{"+5", "-5"}},
-	{Former: "lys-shell audio input-mute", Current: "lysctl audio mute toggle --input", Rewritten: alone},
+	{Former: "lys-shell audio input-mute", Current: boundcommand.MicMute, Rewritten: alone},
 	{Former: "lys-shell audio sinks", Current: "lysctl audio list"},
 	{Former: "lys-shell audio sources", Current: "lysctl audio list --input"},
 	{Former: "lys-shell audio status", Current: "lysctl audio status"},
 
 	{Former: "lys-shell media list", Current: "lysctl media list"},
-	{Former: "lys-shell media play-pause", Current: "lysctl media toggle", Rewritten: alone},
+	{Former: "lys-shell media play-pause", Current: boundcommand.MediaToggle, Rewritten: alone},
 	{Former: "lys-shell media stop", Current: "lysctl media stop"},
-	{Former: "lys-shell media next", Current: "lysctl media next", Rewritten: alone},
-	{Former: "lys-shell media previous", Current: "lysctl media previous", Rewritten: alone},
+	{Former: "lys-shell media next", Current: boundcommand.MediaNext, Rewritten: alone},
+	{Former: "lys-shell media previous", Current: boundcommand.MediaPrevious, Rewritten: alone},
 	{Former: "lys-shell media shuffle", Current: "lysctl media shuffle"},
 	{Former: "lys-shell media loop", Current: "lysctl media loop"},
 	{Former: "lys-shell media active", Current: "lysctl media use"},
@@ -48,14 +49,14 @@ var Commands = []Command{
 
 	{Former: "lys-shell idle on", Current: "lysctl idle on"},
 	{Former: "lys-shell idle off", Current: "lysctl idle off"},
-	{Former: "lys-shell idle toggle", Current: "lysctl idle toggle", Rewritten: alone},
-	{Former: "lys-shell idle toggle --indefinite", Current: "lysctl idle toggle forever", Rewritten: alone},
-	{Former: "lys-shell idle toggle -i", Current: "lysctl idle toggle forever"},
+	{Former: "lys-shell idle toggle", Current: boundcommand.IdleToggle, Rewritten: alone},
+	{Former: "lys-shell idle toggle --indefinite", Current: boundcommand.IdleToggleForever, Rewritten: alone},
+	{Former: "lys-shell idle toggle -i", Current: boundcommand.IdleToggleForever},
 	{Former: "lys-shell idle duration", Current: "lysctl idle duration"},
 	{Former: "lys-shell idle remaining", Current: "lysctl idle status"},
 	{Former: "lys-shell idle status", Current: "lysctl idle status"},
 
-	{Former: "lys-shell focus end", Current: "lysctl focus stop", Rewritten: alone},
+	{Former: "lys-shell focus end", Current: boundcommand.FocusStop, Rewritten: alone},
 	{Former: "lys-shell focus status", Current: "lysctl focus status"},
 
 	{Former: "lys-shell power status", Current: "lysctl power profile"},
@@ -67,7 +68,7 @@ var Commands = []Command{
 	{Former: "lys-shell notify status", Current: "lysctl notification status"},
 	{Former: "lys-shell notify dismiss", Current: "lysctl notification dismiss"},
 	{Former: "lys-shell notify dismiss-all", Current: "lysctl notification clear"},
-	{Former: "lys-shell notify dnd", Current: "lysctl notification dnd toggle", Rewritten: alone},
+	{Former: "lys-shell notify dnd", Current: boundcommand.DNDToggle, Rewritten: alone},
 	{Former: "lys-shell notify dnd --until", Current: "lysctl notification dnd --until"},
 	{Former: "lys-shell notify dnd -u", Current: "lysctl notification dnd --until"},
 
@@ -83,11 +84,11 @@ var Commands = []Command{
 	{Former: "lys-shell wallpaper info", Current: "lysctl wallpaper status"},
 	{Former: "lys-shell wallpaper theming-monitor", Current: "lysctl wallpaper theming"},
 
-	{Former: "lys-shell recorder start", Current: "lysctl capture start", Rewritten: alone},
-	{Former: "lys-shell recorder stop", Current: "lysctl capture stop", Rewritten: alone},
-	{Former: "lys-shell recorder toggle", Current: "lysctl capture toggle", Rewritten: alone},
-	{Former: "lys-shell recorder pause", Current: "lysctl capture pause", Rewritten: alone},
-	{Former: "lys-shell recorder resume", Current: "lysctl capture resume", Rewritten: alone},
+	{Former: "lys-shell recorder start", Current: boundcommand.CaptureStart, Rewritten: alone},
+	{Former: "lys-shell recorder stop", Current: boundcommand.CaptureStop, Rewritten: alone},
+	{Former: "lys-shell recorder toggle", Current: boundcommand.CaptureToggle, Rewritten: alone},
+	{Former: "lys-shell recorder pause", Current: boundcommand.CapturePause, Rewritten: alone},
+	{Former: "lys-shell recorder resume", Current: boundcommand.CaptureResume, Rewritten: alone},
 	{Former: "lys-shell recorder status", Current: "lysctl capture status"},
 	{Former: "lys-shell recorder replay start", Current: "lysctl capture replay on"},
 	{Former: "lys-shell recorder replay stop", Current: "lysctl capture replay off"},
@@ -154,7 +155,7 @@ var Commands = []Command{
 
 	{Former: "lys-polkit revoke", Current: "lysctl auth revoke"},
 
-	{Former: "lys-wmctl dispatch submap reset", Current: "lysctl wm submap reset", Rewritten: alone},
+	{Former: "lys-wmctl dispatch submap reset", Current: boundcommand.LeaveSubmap, Rewritten: alone},
 	{Former: "lys-wmctl dispatch", Current: "lysctl wm dispatch"},
 	{Former: "lys-wmctl batch", Current: "lysctl wm dispatch"},
 	{Former: "lys-wmctl reload", Current: "lysctl wm reload"},

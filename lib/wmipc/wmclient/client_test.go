@@ -61,7 +61,7 @@ func getenv(env map[string]string) func(string) string {
 func TestFind(t *testing.T) {
 	one, two, none := sockdir.Dir(t), sockdir.Dir(t), sockdir.Dir(t)
 	socket := func(runtime, name string) string {
-		path := filepath.Join(runtime, "lys-wm", name)
+		path := filepath.Join(runtime, wmipc.Program, name)
 		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, nil, 0o600)); err != nil {
 			t.Fatal(err)
 		}

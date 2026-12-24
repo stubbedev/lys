@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -42,7 +43,7 @@ func (l lockScreen) Lock(context.Context) error { return l.err }
 func TestLockAnswersWhatTheShellSays(t *testing.T) {
 	system := logindtest.StartUnit(t, logindtest.Config{Display: "2"})
 	bus := dbustest.Session(t)
-	if got := run(t, "lock"); got.Status != 3 || !strings.Contains(got.Err, "lys-shell") {
+	if got := run(t, "lock"); got.Status != 3 || !strings.Contains(got.Err, identity.Name) {
 		t.Errorf("without a shell: %+v, want status 3 naming lys-shell", got)
 	}
 	screen := &lockScreen{err: dbusx.ErrRefused.Errorf("locking is disabled")}

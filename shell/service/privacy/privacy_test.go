@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/kernfs"
@@ -44,7 +45,7 @@ func TestMicUsersAreTheAppsRecordingAMicrophone(t *testing.T) {
 		record(2, 11, 200, "OBS"),
 		meter,
 		paused,
-		record(7, 10, 999, "lys-shell"),
+		record(7, 10, 999, identity.Name),
 		{Key: pulse.StreamKey{Index: 8, Type: pulse.StreamPlayback}, DeviceIndex: 10, ApplicationName: "Music"},
 		{Key: pulse.StreamKey{Index: 1, Type: pulse.StreamRecord}, DeviceIndex: 10, Binary: "arecord", Muted: true},
 	}

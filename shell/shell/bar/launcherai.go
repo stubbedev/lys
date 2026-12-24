@@ -35,7 +35,7 @@ func harnessExecutable() string {
 type launcherAITools struct{}
 
 func (launcherAITools) Open(ctx context.Context) (search.AIToolSession, error) {
-	path, err := exec.LookPath("lys-mcp")
+	path, err := exec.LookPath(mcp.Program)
 	if err != nil {
 		return nil, errors.Join(search.ErrAIToolsMissing, err)
 	}

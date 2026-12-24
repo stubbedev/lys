@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/login/internal/fprint"
 )
 
@@ -295,7 +296,7 @@ func TestGreetdRunsBeforeAfterAuthenticationAndBeforeStartSession(t *testing.T) 
 		order <- "start_session"
 		f.reply(`{"type":"success"}`)
 	}()
-	g := NewGreetd(client, Start{Session: func() Session { return Session{Cmd: []string{"lys-wm"}} }, Before: func() { order <- "before" }})
+	g := NewGreetd(client, Start{Session: func() Session { return Session{Cmd: []string{wmipc.Program}} }, Before: func() { order <- "before" }})
 	err := g.Run("alice", func(Prompt) (string, bool) { return "pw", true })
 	<-done
 	_ = server.Close()

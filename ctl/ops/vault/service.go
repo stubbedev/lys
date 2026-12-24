@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/vault"
 )
 
@@ -19,7 +20,7 @@ type bitwarden interface {
 }
 
 func onVault1(c *dial.Connections) op.Service[bitwarden] {
-	return dial.Session(c, dial.Identity{Name: "the vault", Provider: "lys-secrets"},
+	return dial.Session(c, dial.Identity{Name: "the vault", Provider: secretbus.Program},
 		func(conn *dbus.Conn) bitwarden { return service{vault.NewClient(conn)} })
 }
 

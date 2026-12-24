@@ -94,7 +94,7 @@ func wmKitWith(t *testing.T, config, runtime string) (*kit, *wmBackend, *fakeWM,
 	k := testKit(t, "")
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	files := wmFiles{filepath.Join(dir, "lys-wm", "config.yaml"), filepath.Join(dir, "lys-wm", "runtime.yaml")}
+	files := wmFiles{filepath.Join(dir, wmipc.Program, "config.yaml"), filepath.Join(dir, wmipc.Program, "runtime.yaml")}
 	if config != "" {
 		writeFile(t, files.config, config)
 	}
@@ -265,7 +265,7 @@ func TestAHomeManagerConfigTakesChangesAsOverrides(t *testing.T) {
 	if err := os.WriteFile(store, []byte("tearing: false\n"), 0o444); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "lys-wm", "config.yaml")
+	path := filepath.Join(dir, wmipc.Program, "config.yaml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func TestAHomeManagerConfigTakesChangesAsOverrides(t *testing.T) {
 	if w.notice.kind != stateNone || fake.checks != 1 || fake.reloads != 1 {
 		t.Fatalf("%q over %v, %d checks, %d reloads", w.notice.summary, w.notice.err, fake.checks, fake.reloads)
 	}
-	if got := fileText(t, filepath.Join(dir, "lys-wm", "runtime.yaml")); got != "tearing: true\n" {
+	if got := fileText(t, filepath.Join(dir, wmipc.Program, "runtime.yaml")); got != "tearing: true\n" {
 		t.Fatalf("%q", got)
 	}
 	if fileText(t, store) != "tearing: false\n" {
@@ -308,7 +308,7 @@ func TestAReadOnlyOverrideFileShowsOnThePage(t *testing.T) {
 	k := testKit(t, "")
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	runtime := filepath.Join(dir, "lys-wm", "runtime.yaml")
+	runtime := filepath.Join(dir, wmipc.Program, "runtime.yaml")
 	writeFile(t, runtime, "tearing: false\n")
 	if err := os.Chmod(runtime, 0o444); err != nil {
 		t.Fatal(err)
@@ -824,7 +824,7 @@ func TestResetAllReachesTheWMOverridesBeforeAnyWMPageOpened(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
 	fake := &fakeWM{}
 	k.wmConfigured = fake.lysWM()
-	runtime := filepath.Join(dir, "config", "lys-wm", "runtime.yaml")
+	runtime := filepath.Join(dir, "config", wmipc.Program, "runtime.yaml")
 	writeFile(t, runtime, "tearing: true\n")
 	k.resetAll()
 	if got := fileText(t, runtime); strings.TrimSpace(got) != "" {
@@ -859,7 +859,7 @@ func TestResetAllWithoutLysWMTouchesNoWMFile(t *testing.T) {
 	k.parts = parts{shell: true}
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	runtime := filepath.Join(dir, "lys-wm", "runtime.yaml")
+	runtime := filepath.Join(dir, wmipc.Program, "runtime.yaml")
 	writeFile(t, runtime, "tearing: true\n")
 	k.resetAll()
 	if got := fileText(t, runtime); got != "tearing: true\n" {

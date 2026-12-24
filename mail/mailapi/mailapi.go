@@ -9,6 +9,9 @@ import (
 )
 
 const (
+	Program       = "lys-mail"
+	ClientProgram = "lys-mail-client"
+
 	Unit      = "lys-mail.service"
 	Interface = "dev.stubbe.lys.Mail1"
 )

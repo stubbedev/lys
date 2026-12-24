@@ -47,7 +47,7 @@ func sessionCardTree(t *testing.T, card widget.Widget) (row *widget.Item, avatar
 // configured action, in order, with i18n tooltips.
 func TestUserSessionIsAnItem(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("USER", "lys-shell")
+	t.Setenv("USER", "alice")
 	t.Setenv("HOME", home)
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
@@ -85,7 +85,7 @@ func TestUserSessionIsAnItem(t *testing.T) {
 // builds one button with that action's tooltip, and an empty list
 // builds none.
 func TestUserSessionButtonsFollowTheConfig(t *testing.T) {
-	t.Setenv("USER", "lys-shell")
+	t.Setenv("USER", "alice")
 	t.Setenv("HOME", t.TempDir())
 	cfg := config.Defaults()
 	cfg.Dashboard.UserSession.Actions = []config.SessionAction{config.SessionActionLock}
@@ -129,7 +129,7 @@ func writeFace(t *testing.T, home string) {
 // shows.
 func TestUserSessionAvatarTakesTheFaceAsItsBackground(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("USER", "lys-shell")
+	t.Setenv("USER", "alice")
 	t.Setenv("HOME", home)
 	writeFace(t, home)
 	cfg := config.Defaults()
@@ -200,7 +200,7 @@ type sessionHarness struct {
 
 func newSessionHarness(t *testing.T, actions ...config.SessionAction) *sessionHarness {
 	t.Helper()
-	t.Setenv("USER", "lys-shell")
+	t.Setenv("USER", "alice")
 	t.Setenv("HOME", t.TempDir())
 	h := &sessionHarness{cfg: config.Defaults()}
 	h.cfg.Animations.Enabled = false

@@ -11,6 +11,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/atspitest"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/internal/atspi/proto"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -67,7 +68,7 @@ func TestRealAtSpi2Core(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The real registry lists the application under its desktop.
-	if listed := core.Application(t, "lys-ui"); listed.Bus != owner && listed.Bus != br.name {
+	if listed := core.Application(t, identity.Name); listed.Bus != owner && listed.Bus != br.name {
 		t.Fatalf("the desktop lists the application as %s, want %s or %s", listed.Bus, owner, br.name)
 	}
 

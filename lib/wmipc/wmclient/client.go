@@ -58,7 +58,7 @@ func Find(getenv func(string) string) (string, error) {
 	if !filepath.IsAbs(runtime) {
 		return "", fmt.Errorf("%w: neither %s nor XDG_RUNTIME_DIR is set", ErrNotRunning, wmipc.SocketEnv)
 	}
-	dir := filepath.Join(runtime, "lys-wm")
+	dir := filepath.Join(runtime, wmipc.Program)
 	sockets, err := filepath.Glob(filepath.Join(dir, "*.sock"))
 	if err != nil {
 		return "", fmt.Errorf("lys-wm: look for sockets in %s: %w", dir, err)

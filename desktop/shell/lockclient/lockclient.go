@@ -33,6 +33,7 @@ import (
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/login/program"
 )
 
 // The `lys-login lock` contract: the lines it prints on stdout, and its
@@ -163,7 +164,7 @@ type standby struct {
 // package installs, started through spawner.
 func New(spawner *spawn.Spawner, enabled func() bool, onLocked func(), locked func() (bool, error)) *Client {
 	return &Client{
-		program: "lys-login", enabled: enabled, onLocked: onLocked, locked: locked,
+		program: program.Login, enabled: enabled, onLocked: onLocked, locked: locked,
 		start: func(cmd *exec.Cmd) (io.Reader, error) { return startScoped(spawner, cmd) }, now: time.Now,
 	}
 }
@@ -178,7 +179,7 @@ func startScoped(spawner *spawn.Spawner, cmd *exec.Cmd) (io.Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := spawner.Scoped(cmd, "lys-login", spawn.SessionSlice); err != nil {
+	if err := spawner.Scoped(cmd, program.Login, spawn.SessionSlice); err != nil {
 		return nil, err
 	}
 	return out, nil

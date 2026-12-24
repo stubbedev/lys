@@ -6,6 +6,7 @@ import (
 	"time"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/ui/identity"
 )
 
 // TestPortalDict pins the AddNotification vardict: title, body,
@@ -75,7 +76,7 @@ func TestClassicWire(t *testing.T) {
 		Priority:      Low,
 	}
 	args := classicMessage(nf).Args()
-	if args[0] != "lys-ui" || args[1] != uint32(0) || args[2] != "dialog-error" || args[3] != "Upload failed" || args[4] != "disk full" {
+	if args[0] != identity.Name || args[1] != uint32(0) || args[2] != "dialog-error" || args[3] != "Upload failed" || args[4] != "disk full" {
 		t.Errorf("Notify args = %v", args)
 	}
 	if got := args[5].([]string); strings.Join(got, "|") != "default|Show|retry|Retry" {

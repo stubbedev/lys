@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/component"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/ui"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -71,7 +72,7 @@ func newBar() (*bar, error) {
 
 func (b *bar) view() ui.Node {
 	return ui.Row(
-		ui.Aligned(ui.Button(ui.Row(ui.Icon(b.logo), ui.Label("lys-ui").Ink(labelColor)).Spacing(6), 4, 6).
+		ui.Aligned(ui.Button(ui.Row(ui.Icon(b.logo), ui.Label(identity.Name).Ink(labelColor)).Spacing(6), 4, 6).
 			Bg(pillColor).BgHover(render.RGB(0x18, 0x18, 0x25)).BgPressed(render.RGB(0x0c, 0x0c, 0x14)), widget.AlignCenter),
 		ui.Expand(ui.Spacer(0, 0)),
 		ui.Aligned(ui.Label("").Font(widget.TextFace{Font: nil, Px: 17}).WatchText(func() string { return b.now.Format("15:04") }), widget.AlignCenter),

@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -67,7 +68,7 @@ func (r dirReads) ReadDir(dir string) ([]fs.DirEntry, error) {
 func TestAutostartIsReadOnceADirectoryAndMergedByName(t *testing.T) {
 	d, _ := autostartFixture(t)
 	reads := map[string]int{}
-	entries, err := autostart{files: dirReads{osFiles{}, reads}, dirs: d}.read([]string{"lys-wm"})
+	entries, err := autostart{files: dirReads{osFiles{}, reads}, dirs: d}.read([]string{wmipc.Program})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +352,7 @@ func TestTestsNeverReadTheHostsAutostartEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	read := map[string]int{}
-	if _, err := (autostart{files: dirReads{newMemFiles(nil), read}, dirs: dirs}).read([]string{"lys-wm"}); err != nil {
+	if _, err := (autostart{files: dirReads{newMemFiles(nil), read}, dirs: dirs}).read([]string{wmipc.Program}); err != nil {
 		t.Fatal(err)
 	}
 	if len(read) == 0 {

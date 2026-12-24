@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 const notifyTimeout = 5 * time.Second
@@ -19,6 +20,6 @@ func notify(summary string) error {
 	if err != nil {
 		return fmt.Errorf("notify %q: session bus: %w", summary, err)
 	}
-	_, err = fdnotify.Notify(ctx, conn, fdnotify.Message{AppName: "lys-wm", Summary: summary})
+	_, err = fdnotify.Notify(ctx, conn, fdnotify.Message{AppName: wmipc.Program, Summary: summary})
 	return errors.Join(err, conn.Close())
 }

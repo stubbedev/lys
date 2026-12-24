@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/ui/identity"
 )
 
 var stamp = time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC)
@@ -16,11 +18,11 @@ func clock() time.Time { return stamp }
 func TestAddStampsWithTheManagersClock(t *testing.T) {
 	now := stamp
 	m := New(filepath.Join(t.TempDir(), "recently-used.xbel"), func() time.Time { return now })
-	if err := m.Add("lys-ui", "/tmp/old.txt", "/tmp/kept.txt"); err != nil {
+	if err := m.Add(identity.Name, "/tmp/old.txt", "/tmp/kept.txt"); err != nil {
 		t.Fatal(err)
 	}
 	now = stamp.Add(time.Hour)
-	if err := m.Add("lys-ui", "/tmp/old.txt"); err != nil {
+	if err := m.Add(identity.Name, "/tmp/old.txt"); err != nil {
 		t.Fatal(err)
 	}
 	list := m.List()
@@ -39,7 +41,7 @@ func TestRecentFilesRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "recently-used.xbel")
 	m := New(path, clock)
 	for i := range 5 {
-		if err := m.Add("lys-ui", filepath.Join("/tmp", string(rune('a'+i))+".txt")); err != nil {
+		if err := m.Add(identity.Name, filepath.Join("/tmp", string(rune('a'+i))+".txt")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -59,7 +61,7 @@ func TestRecentFilesRoundTrip(t *testing.T) {
 	if got[0].Path != "/tmp/e.txt" || got[4].Path != "/tmp/a.txt" {
 		t.Errorf("reload order = %v, want newest first", got)
 	}
-	if got[0].App != "lys-ui" {
+	if got[0].App != identity.Name {
 		t.Errorf("app attribution lost: %q", got[0].App)
 	}
 }
@@ -68,9 +70,9 @@ func TestRecentFilesRoundTrip(t *testing.T) {
 // existing path moves it, it does not duplicate.
 func TestRecentFilesReAddMovesToFront(t *testing.T) {
 	m := New(filepath.Join(t.TempDir(), "recently-used.xbel"), clock)
-	_ = m.Add("lys-ui", "/tmp/one")
-	_ = m.Add("lys-ui", "/tmp/two")
-	_ = m.Add("lys-ui", "/tmp/one")
+	_ = m.Add(identity.Name, "/tmp/one")
+	_ = m.Add(identity.Name, "/tmp/two")
+	_ = m.Add(identity.Name, "/tmp/one")
 	list := m.List()
 	if len(list) != 2 || list[0].Path != "/tmp/one" {
 		t.Fatalf("list = %v, want one first without duplicates", list)
@@ -82,9 +84,9 @@ func TestRecentFilesReAddMovesToFront(t *testing.T) {
 func TestRecentFilesBounded(t *testing.T) {
 	m := New(filepath.Join(t.TempDir(), "recently-used.xbel"), clock)
 	for i := range maxEntries + 5 {
-		_ = m.Add("lys-ui", fmt.Sprintf("/tmp/file-%03d", i))
+		_ = m.Add(identity.Name, fmt.Sprintf("/tmp/file-%03d", i))
 	}
-	_ = m.Add("lys-ui", "/tmp/newest")
+	_ = m.Add(identity.Name, "/tmp/newest")
 	if got := len(m.List()); got != maxEntries {
 		t.Errorf("list grew to %d, want the bound %d", got, maxEntries)
 	}
@@ -117,7 +119,7 @@ func TestRecentFilesCorruptAndMissing(t *testing.T) {
 	if len(corrupt.List()) != 0 {
 		t.Error("corrupt file yielded entries")
 	}
-	if err := corrupt.Add("lys-ui", "/tmp/x"); err != nil {
+	if err := corrupt.Add(identity.Name, "/tmp/x"); err != nil {
 		t.Fatal(err)
 	}
 	if err := New(path, clock).Load(); err != nil {
@@ -171,7 +173,7 @@ func TestSaveEmptyListWritesEmptyXbel(t *testing.T) {
 func TestAddManyPersistsTheBatch(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "recently-used.xbel")
 	m := New(path, clock)
-	if err := m.Add("lys-ui", "/tmp/a", "/tmp/b", "/tmp/c"); err != nil {
+	if err := m.Add(identity.Name, "/tmp/a", "/tmp/b", "/tmp/c"); err != nil {
 		t.Fatal(err)
 	}
 	fresh := New(path, clock)

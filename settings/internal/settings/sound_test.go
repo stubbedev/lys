@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/pulse/native"
@@ -553,7 +554,7 @@ func TestTheAppsRecordingTheMicrophoneAreListedAndMuted(t *testing.T) {
 
 func TestTheSettingsOwnLevelMeterIsNotAnAppRecording(t *testing.T) {
 	srv := soundServer(t)
-	meter := recorder(63, 10, "lys-settings")
+	meter := recorder(63, 10, settingspage.Program)
 	meter.Props["application.process.id"] = strconv.Itoa(os.Getpid())
 	srv.PutSourceOutput(meter)
 	srv.PutSourceOutput(recorder(64, 10, "Recorder"))

@@ -13,7 +13,7 @@ import (
 )
 
 func TestAStateFileRemembersTheWindowAndSaysNothingIsRememberedBeforeItWasWritten(t *testing.T) {
-	f := StateIn(filepath.Join(t.TempDir(), "state", "lys-mail-client"))
+	f := StateIn(filepath.Join(t.TempDir(), "state", mailapi.ClientProgram))
 	got, err := f.Recall()
 	if !errors.Is(err, fs.ErrNotExist) || !reflect.DeepEqual(got, Remembered{}) {
 		t.Fatalf("with no file the window remembers %+v, %v; want nothing and an error saying the file does not exist", got, err)

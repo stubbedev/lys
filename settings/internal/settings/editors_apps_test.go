@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -28,7 +29,7 @@ func dockAppsFixture(t *testing.T) {
 	app("hidden.desktop", "Name=Hidden\nNoDisplay=true\n")
 	t.Setenv("XDG_DATA_HOME", data)
 	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "none"))
-	t.Setenv("XDG_CURRENT_DESKTOP", "lys-wm")
+	t.Setenv("XDG_CURRENT_DESKTOP", wmipc.Program)
 	t.Setenv("LC_ALL", "fr_FR.UTF-8")
 }
 

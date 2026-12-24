@@ -133,7 +133,7 @@ func startReading(t *testing.T, readTimeout time.Duration) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &rig{t: t, loop: l, fake: &fake{}, path: filepath.Join(testenv.SocketDir(t), "lys-wm", "wayland-9.sock"), errs: make(chan error, 16)}
+	r := &rig{t: t, loop: l, fake: &fake{}, path: filepath.Join(testenv.SocketDir(t), wmipc.Program, "wayland-9.sock"), errs: make(chan error, 16)}
 	if r.server, err = listen(r.path, &Server{loop: l, handler: r.fake, report: func(err error) { r.errs <- err }, readTimeout: readTimeout}); err != nil {
 		t.Fatal(err)
 	}
@@ -478,7 +478,7 @@ func adoptedReads(t *testing.T, watch Watch, want string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ours, theirs := os.NewFile(uintptr(pair[0]), "watcher"), os.NewFile(uintptr(pair[1]), "lys-wm")
+	ours, theirs := os.NewFile(uintptr(pair[0]), "watcher"), os.NewFile(uintptr(pair[1]), wmipc.Program)
 	defer ours.Close()
 	r.do(func(f *fake) {
 		if err := errors.Join(r.server.AdoptWatcher(theirs, watch), theirs.Close()); err != nil {

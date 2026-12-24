@@ -499,7 +499,7 @@ func TestOpenWithListsEveryOtherAppForTheType(t *testing.T) {
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"lys-viewer", "paint", "player"} {
+	for _, name := range []string{Program, "paint", "player"} {
 		fdtest.WriteExecutable(t, filepath.Join(bin, name), []byte("#!/bin/sh\n"))
 	}
 	t.Setenv("PATH", bin)

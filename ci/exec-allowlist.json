@@ -20,7 +20,7 @@
     {"package": "login/internal/dm", "function": "Options.greet", "program": "dynamic", "class": "own", "reason": "Starts lys-login-daemon itself as the greeter worker."},
     {"package": "login/internal/dm", "function": "Options.startSessionWorker", "program": "dynamic", "class": "own", "reason": "Starts lys-login-daemon itself as the session worker."},
     {"package": "login/internal/dm", "function": "quitSplash", "program": "dynamic", "class": "own", "reason": "Runs lys-splash quit --retain-splash to hand the VT from the splash to the greeter."},
-    {"package": "login/internal/dm", "function": "program.execKeeping", "program": "dynamic", "class": "own", "reason": "Execs the new lys-login-daemon in a live upgrade."},
+    {"package": "login/internal/dm", "function": "executable.execKeeping", "program": "dynamic", "class": "own", "reason": "Execs the new lys-login-daemon in a live upgrade."},
     {"package": "login/internal/dm", "function": "preflight", "program": "dynamic", "class": "own", "reason": "Runs the new lys-login-daemon daemon-resume --check before an upgrade."},
     {"package": "login/internal/dm", "function": "Options.CheckLogin", "program": "dynamic", "class": "own", "reason": "Looks up lys-login, the greeter the daemon starts, beside itself."},
     {"package": "login/internal/dm", "function": "CheckResume", "program": "dynamic", "class": "own", "reason": "Looks up the greeter compositor, lys-wm by default, before an upgrade."},

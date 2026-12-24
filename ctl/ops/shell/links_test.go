@@ -7,5 +7,5 @@ import (
 )
 
 func TestLinksOnlyItsClient(t *testing.T) {
-	opstest.RequireLinks(t, "lib/procwait", "lib/shellbus", "shell/service/shellipc")
+	opstest.RequireLinks(t, "desktop/identity", "lib/procwait", "lib/shellbus", "shell/service/shellipc")
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/ui/identity"
 )
 
 // Config is what the watcher reads from the user's configuration on
@@ -39,9 +40,6 @@ const lowPowerAction = "low-power"
 
 // callTimeout bounds each D-Bus round trip one change causes.
 const callTimeout = 5 * time.Second
-
-// appName is the notifications' application name.
-const appName = "lys-shell"
 
 type watcher struct {
 	battery     powersupply.Source
@@ -158,7 +156,7 @@ func (w *watcher) stepOffer(life, call context.Context, notify bool, cur Reading
 func (w *watcher) offerLowPower(ctx context.Context, cur Reading) {
 	actions := []desktopnotify.Action{{Key: lowPowerAction, Label: i18n.T("battery-offer-low-power-action")}}
 	answer, err := w.notifier.Ask(ctx, desktopnotify.Question{
-		AppName: appName, Summary: i18n.T("battery-offer-low-power"), Body: i18n.T("battery-offer-low-power-body", percentArg(cur)), Icon: symbolic.BatteryLow,
+		AppName: identity.Name, Summary: i18n.T("battery-offer-low-power"), Body: i18n.T("battery-offer-low-power-body", percentArg(cur)), Icon: symbolic.BatteryLow,
 		Actions: actions,
 	})
 	if err != nil {
@@ -220,7 +218,7 @@ func (w *watcher) readPeripherals(ctx context.Context) {
 }
 
 func (w *watcher) send(ctx context.Context, summary, body, icon string) {
-	if _, err := w.notifier.Send(ctx, desktopnotify.Notice{AppName: appName, Summary: summary, Body: body, Icon: icon, Urgency: fdnotify.UrgencyCritical}); err != nil {
+	if _, err := w.notifier.Send(ctx, desktopnotify.Notice{AppName: identity.Name, Summary: summary, Body: body, Icon: icon, Urgency: fdnotify.UrgencyCritical}); err != nil {
 		log.Printf("battery alerts: %v", err)
 	}
 }

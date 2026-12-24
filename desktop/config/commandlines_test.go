@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/boundcommand"
 	"github.com/stubbedev/lys/desktop/formercommand"
 )
 
@@ -55,12 +56,12 @@ func TestTheShellStillRunsItsOwnActionsUnderTheFormerNames(t *testing.T) {
 		"lys-shell screenshot":               {Kind: ClickScreenshot, Screenshot: ScreenshotBinding{Mode: ScreenshotRegion}},
 		"lys-shell screenshot output":        {Kind: ClickScreenshot, Screenshot: ScreenshotBinding{Mode: ScreenshotOutput}},
 		"lys-shell screenshot qr":            {Kind: ClickScreenRead, Reading: ScreenReadQR},
-		"lys-shell audio output-mute":        {Kind: ClickShell, Command: SpeakerMuteCommand},
-		"lys-shell audio output-volume +5":   {Kind: ClickShell, Command: SpeakerVolumeUpCommand},
-		"lys-shell audio output-volume -5":   {Kind: ClickShell, Command: SpeakerVolumeDownCommand},
-		"lys-shell audio input-mute":         {Kind: ClickShell, Command: MicMuteCommand},
-		"lys-shell audio input-volume +5":    {Kind: ClickShell, Command: MicVolumeUpCommand},
-		"lys-shell audio input-volume -5":    {Kind: ClickShell, Command: MicVolumeDownCommand},
+		"lys-shell audio output-mute":        {Kind: ClickShell, Command: boundcommand.SpeakerMute},
+		"lys-shell audio output-volume +5":   {Kind: ClickShell, Command: boundcommand.SpeakerVolumeUp},
+		"lys-shell audio output-volume -5":   {Kind: ClickShell, Command: boundcommand.SpeakerVolumeDown},
+		"lys-shell audio input-mute":         {Kind: ClickShell, Command: boundcommand.MicMute},
+		"lys-shell audio input-volume +5":    {Kind: ClickShell, Command: boundcommand.MicVolumeUp},
+		"lys-shell audio input-volume -5":    {Kind: ClickShell, Command: boundcommand.MicVolumeDown},
 	} {
 		cfg, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "modules:\n  clock:\n    left-click: "+line+"\n"))
 		if cfg.Clock.LeftClick != want {

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -111,7 +112,7 @@ func TestShots(t *testing.T) {
 	defer sess.Close()
 	application := app.NewApplication(sess, app.WithoutMotion())
 	if shell := os.Getenv("LYS_SETTINGS_SHOTS_SHELL_ICONS"); shell != "" {
-		dir := filepath.Join(os.Getenv("XDG_DATA_HOME"), "lys-shell")
+		dir := filepath.Join(os.Getenv("XDG_DATA_HOME"), identity.Name)
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			t.Fatal(err)
 		}

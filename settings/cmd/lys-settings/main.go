@@ -34,7 +34,7 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) appcli.Status {
-	cmd := appcli.New("lys-settings", usage, stdout, stderr)
+	cmd := appcli.New(settingspage.Program, usage, stdout, stderr)
 	page := cmd.Flags.String("page", "", "")
 	setting := cmd.Flags.String("setting", "", "")
 	list := cmd.Flags.Bool("list-pages", false, "")

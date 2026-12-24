@@ -64,7 +64,7 @@ func fakeKeyringMain(kind, answer string) error {
 			return err
 		}
 		return ownAndWait(conn, secretbus.BusName, gnomeKeyringName)
-	case "lys-secrets":
+	case secretbus.Program:
 		sock, err := control.SocketPath(xdg.OS)
 		if err != nil {
 			return err
@@ -347,14 +347,14 @@ func TestAwaitWaitsForASessionBusThatStartsLate(t *testing.T) {
 
 func TestAwaitActivatesLysSecretsBeforeGnomeKeyring(t *testing.T) {
 	b := startActivatableBus(t,
-		fakeService{vault.ServiceName, "lys-secrets", "ok"},
+		fakeService{vault.ServiceName, secretbus.Program, "ok"},
 		fakeService{secretbus.BusName, "gnome", "ok"},
 		fakeService{gnomeKeyringName, "gnome", "ok"},
 	)
 	if err := AwaitLoginKeyring(testDeadline(t, 15*time.Second), b.env, Secret{Password: []byte("pw")}); err != nil {
 		t.Fatalf("AwaitLoginKeyring = %v", err)
 	}
-	if got := b.got(t, "lys-secrets"); got != "pw" {
+	if got := b.got(t, secretbus.Program); got != "pw" {
 		t.Errorf("lys-secrets got %q", got)
 	}
 	if b.started("gnome") {

@@ -401,7 +401,7 @@ func TestAnOpenconnectProfileIsSystemWideAndPersistent(t *testing.T) {
 	fx := startService(t, nil)
 	fx.svc.Settings.pluginDirs = nil
 	must(t, fx.svc.VPN.Add(t.Context(), VPNInput{Kind: openconnect.ServiceType, Name: "lys-shell-test-openconnect", Values: map[string]string{
-		"gateway": "vpn.invalid", "protocol": "gp", "lys-shell-username": "tester",
+		"gateway": "vpn.invalid", "protocol": "gp", openconnect.UsernameKey: "tester",
 	}}))
 	added := fx.lastAdded(t)
 	if got := permissions(added); got != nil {
@@ -411,7 +411,7 @@ func TestAnOpenconnectProfileIsSystemWideAndPersistent(t *testing.T) {
 		t.Error("openconnect profile not persistent")
 	}
 	read := ReadProfileValues(added)
-	if read["lys-shell-username"] != "tester" || read["protocol"] != "gp" {
+	if read[openconnect.UsernameKey] != "tester" || read["protocol"] != "gp" {
 		t.Errorf("read back = %v", read)
 	}
 }

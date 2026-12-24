@@ -6,6 +6,7 @@ import (
 	"io/fs"
 
 	"github.com/stubbedev/lys/lib/i18n"
+	"github.com/stubbedev/lys/polkit/retained"
 )
 
 type Message string
@@ -22,7 +23,7 @@ const (
 
 var Messages = [...]Message{Action, Vendor, Website, Program, CommandLine, Caller, AuthenticationFailed}
 
-const Domain = "lys-polkit"
+const Domain = retained.Program
 
 //go:embed */LC_MESSAGES/*.po
 var Embedded embed.FS

@@ -21,6 +21,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/pause"
 	"github.com/stubbedev/lys/shell/service/powerprop"
+	"github.com/stubbedev/lys/ui/identity"
 )
 
 // The notification's buttons.
@@ -30,8 +31,7 @@ const (
 )
 
 const (
-	appName = "lys-shell"
-	icon    = symbolic.CirclePause
+	icon = symbolic.CirclePause
 )
 
 // Monitor is the state lys-power publishes, as much of it as the user
@@ -162,7 +162,7 @@ func (m *Monitor) ask(ctx context.Context, n Notifier, units []pause.Unit) {
 		{Key: ActionKeep, Label: i18n.T("battery-paused-keep")},
 	}
 	answer, err := n.Ask(ctx, desktopnotify.Question{
-		AppName: appName, Summary: i18n.T("battery-paused"), Body: i18n.T("battery-paused-body", i18n.Str("units", strings.Join(names, ", "))), Icon: icon,
+		AppName: identity.Name, Summary: i18n.T("battery-paused"), Body: i18n.T("battery-paused-body", i18n.Str("units", strings.Join(names, ", "))), Icon: icon,
 		Actions: actions,
 	})
 	if err != nil {

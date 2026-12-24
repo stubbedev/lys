@@ -88,7 +88,7 @@ func (drawn) Read(p []byte) (int, error) {
 func startService(t testing.TB, hc *http.Client, servers ...*imaptest.Server) *followed {
 	t.Helper()
 	f := &followed{
-		path: filepath.Join(t.TempDir(), "lys-mail", account.FileName), keyring: oauthtest.NewKeyring(), logs: &logBuffer{},
+		path: filepath.Join(t.TempDir(), mailapi.Program, account.FileName), keyring: oauthtest.NewKeyring(), logs: &logBuffer{},
 		servers: map[uint16]*imaptest.Server{}, smtp: smtptest.Start(t, 0), lists: make(chan []mailapi.Account, 16),
 	}
 	for _, s := range servers {

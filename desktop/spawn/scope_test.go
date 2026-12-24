@@ -13,11 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/login/program"
 )
 
 type unitProp struct {
@@ -101,7 +104,7 @@ func TestDetachedRunsInItsOwnScope(t *testing.T) {
 	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}}
 	s := onBus(t, m)
 	cmd := running(t, s, "/usr/bin/my-app")
-	name := Scope{Launcher: shellLauncher, Name: "my-app", PID: cmd.Process.Pid, Slice: AppSlice}.unit()
+	name := Scope{Launcher: identity.Name, Name: "my-app", PID: cmd.Process.Pid, Slice: AppSlice}.unit()
 	scope, ok := m.scope(name)
 	if !ok {
 		t.Fatalf("no scope %s; asked for %v", name, m.scopes)
@@ -119,7 +122,7 @@ func TestScopedRunsUnderTheSliceItIsGiven(t *testing.T) {
 	s := onBus(t, m)
 	for _, slice := range []Slice{SessionSlice, AppSlice} {
 		cmd := exec.Command("sleep", "30")
-		if err := s.Scoped(cmd, "lys-login", slice); err != nil {
+		if err := s.Scoped(cmd, program.Login, slice); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
@@ -197,7 +200,7 @@ func TestScopeMoveEndsAtItsDeadline(t *testing.T) {
 	t.Cleanup(sync.OnceFunc(func() { close(m.hold) }))
 	mover := &scopeMover{timeout: 50 * time.Millisecond}
 	t.Cleanup(func() { _ = mover.conn.Close() })
-	if err := mover.move(Scope{Launcher: shellLauncher, Name: "held", PID: os.Getpid(), Slice: AppSlice}); !errors.Is(err, context.DeadlineExceeded) {
+	if err := mover.move(Scope{Launcher: identity.Name, Name: "held", PID: os.Getpid(), Slice: AppSlice}); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("move against a silent manager: %v, want its deadline", err)
 	}
 	if !mover.conn.Connected() {
@@ -209,13 +212,13 @@ func TestScopeMoverReconnectsAfterTheBusCloses(t *testing.T) {
 	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}}
 	onBus(t, m)
 	mover := &scopeMover{timeout: 5 * time.Second}
-	if err := mover.move(Scope{Launcher: shellLauncher, Name: "first", PID: os.Getpid(), Slice: AppSlice}); err != nil {
+	if err := mover.move(Scope{Launcher: identity.Name, Name: "first", PID: os.Getpid(), Slice: AppSlice}); err != nil {
 		t.Fatal(err)
 	}
 	first := mover.conn
 	_ = first.Close()
 	t.Cleanup(func() { _ = mover.conn.Close() })
-	if err := mover.move(Scope{Launcher: shellLauncher, Name: "second", PID: os.Getpid(), Slice: AppSlice}); err != nil {
+	if err := mover.move(Scope{Launcher: identity.Name, Name: "second", PID: os.Getpid(), Slice: AppSlice}); err != nil {
 		t.Fatalf("move after the connection closed: %v", err)
 	}
 	if mover.conn == first {
@@ -230,7 +233,7 @@ func TestScopeMoverAsksOnTheConnectionItIsGiven(t *testing.T) {
 	mover := &scopeMover{timeout: 5 * time.Second}
 	mover.use(given)
 	for _, name := range []string{"first", "second"} {
-		if err := mover.move(Scope{Launcher: shellLauncher, Name: name, PID: os.Getpid(), Slice: AppSlice}); err != nil {
+		if err := mover.move(Scope{Launcher: identity.Name, Name: name, PID: os.Getpid(), Slice: AppSlice}); err != nil {
 			t.Fatalf("move %s: %v", name, err)
 		}
 	}
@@ -252,7 +255,7 @@ func TestScopeMoverOpensItsOwnConnectionOnceTheGivenOneCloses(t *testing.T) {
 	mover := &scopeMover{timeout: 5 * time.Second}
 	mover.use(given)
 	_ = given.Close()
-	if err := mover.move(Scope{Launcher: shellLauncher, Name: "after", PID: os.Getpid(), Slice: AppSlice}); err != nil {
+	if err := mover.move(Scope{Launcher: identity.Name, Name: "after", PID: os.Getpid(), Slice: AppSlice}); err != nil {
 		t.Fatalf("move after the given connection closed: %v", err)
 	}
 	own := mover.conn
@@ -275,12 +278,12 @@ func TestScopeName(t *testing.T) {
 		slice          Slice
 		want           string
 	}{
-		{shellLauncher, "org.mozilla.firefox", AppSlice, `app-lys\x2dshell-org.mozilla.firefox-7.scope`},
-		{shellLauncher, "/usr/bin/my-app", AppSlice, `app-lys\x2dshell-my\x2dapp-7.scope`},
-		{shellLauncher, ".hidden", AppSlice, `app-lys\x2dshell-\x2ehidden-7.scope`},
-		{shellLauncher, "a b", AppSlice, `app-lys\x2dshell-a\x20b-7.scope`},
-		{"lys-wm", "ghostty", AppSlice, `app-lys\x2dwm-ghostty-7.scope`},
-		{shellLauncher, "lys-login", SessionSlice, `session-lys\x2dshell-lys\x2dlogin-7.scope`},
+		{identity.Name, "org.mozilla.firefox", AppSlice, `app-lys\x2dshell-org.mozilla.firefox-7.scope`},
+		{identity.Name, "/usr/bin/my-app", AppSlice, `app-lys\x2dshell-my\x2dapp-7.scope`},
+		{identity.Name, ".hidden", AppSlice, `app-lys\x2dshell-\x2ehidden-7.scope`},
+		{identity.Name, "a b", AppSlice, `app-lys\x2dshell-a\x20b-7.scope`},
+		{wmipc.Program, "ghostty", AppSlice, `app-lys\x2dwm-ghostty-7.scope`},
+		{identity.Name, program.Login, SessionSlice, `session-lys\x2dshell-lys\x2dlogin-7.scope`},
 	} {
 		if got := (Scope{Launcher: c.launcher, Name: c.name, PID: 7, Slice: c.slice}).unit(); got != c.want {
 			t.Errorf("unit of %q, %q, %s = %s, want %s", c.launcher, c.name, c.slice, got, c.want)
@@ -290,7 +293,7 @@ func TestScopeName(t *testing.T) {
 
 func TestStartScopeRefusesAnUnknownSliceBeforeAskingTheBus(t *testing.T) {
 	for _, slice := range []Slice{0, SessionSlice + 1} {
-		if err := StartScope(t.Context(), nil, Scope{Launcher: shellLauncher, Name: "x", PID: 7, Slice: slice}); err == nil || !strings.Contains(err.Error(), "is not a slice") {
+		if err := StartScope(t.Context(), nil, Scope{Launcher: identity.Name, Name: "x", PID: 7, Slice: slice}); err == nil || !strings.Contains(err.Error(), "is not a slice") {
 			t.Errorf("a scope under %s: %v, want refused as no slice", slice, err)
 		}
 	}
@@ -325,7 +328,7 @@ func TestSettleReturnsOnceEveryStartedCommandIsInItsScope(t *testing.T) {
 		release()
 	}()
 	s.Settle()
-	if _, ok := m.scope(Scope{Launcher: shellLauncher, Name: "held", PID: cmd.Process.Pid, Slice: AppSlice}.unit()); !ok {
+	if _, ok := m.scope(Scope{Launcher: identity.Name, Name: "held", PID: cmd.Process.Pid, Slice: AppSlice}.unit()); !ok {
 		t.Error("Settle returned before the scope of the started command was made")
 	}
 }

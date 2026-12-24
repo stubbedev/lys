@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/login/internal/dm"
+	"github.com/stubbedev/lys/login/program"
 )
 
 func TestAWorkerOfNoKnownKindIsAUsageError(t *testing.T) {
@@ -16,7 +17,7 @@ func TestAWorkerOfNoKnownKindIsAUsageError(t *testing.T) {
 }
 
 func TestAGreeterWorkerWithoutACompositorIsAUsageError(t *testing.T) {
-	if got := worker([]string{string(dm.GreeterWorker), "--service", "lys-login"}); got != 2 {
+	if got := worker([]string{string(dm.GreeterWorker), "--service", program.Login}); got != 2 {
 		t.Errorf("a greeter worker without a compositor command = %d, want 2", got)
 	}
 }

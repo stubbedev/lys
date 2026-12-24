@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -33,7 +34,7 @@ type cache struct{ dir string }
 // stateCache is the cache in env's $XDG_STATE_HOME/lys-shell/vpn, or the
 // default state directory under $HOME; none when env has neither.
 func stateCache(env xdg.Env) cache {
-	dir, ok := env.StateDir("lys-shell")
+	dir, ok := env.StateDir(identity.Name)
 	if !ok {
 		return cache{}
 	}

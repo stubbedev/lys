@@ -13,6 +13,7 @@ import (
 	"testing/iotest"
 
 	"github.com/stubbedev/lys/desktop/icons/icontest"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
@@ -125,7 +126,7 @@ func TestManagerListMergesSystemIcons(t *testing.T) {
 	m := newTestManager(t, icontest.NewCDN(nil))
 	user := m.Registry().IconsDir()
 	data := t.TempDir()
-	system := filepath.Join(data, "lys-shell", "icons", "hicolor", "scalable", "actions")
+	system := filepath.Join(data, identity.Name, "icons", "hicolor", "scalable", "actions")
 	for _, d := range []string{user, system} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)

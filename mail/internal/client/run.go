@@ -39,7 +39,6 @@ import (
 )
 
 const (
-	Program                   = "lys-mail-client"
 	ServiceArg                = "--service"
 	windowWidth, windowHeight = 1200, 760
 	fontPx                    = 14
@@ -98,7 +97,7 @@ func Run(mode Mode, uri string) error {
 	db := mime.Load(xdg.OS.DataSearchPath())
 	apps := opener.NewIndex(xdg.OS, db)
 	defer apps.Close()
-	started, err := apptheme.Start(Program, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawn.New())))
+	started, err := apptheme.Start(mailapi.ClientProgram, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawn.New())))
 	if err != nil {
 		return fmt.Errorf("mail: %w", err)
 	}
@@ -111,11 +110,11 @@ func Run(mode Mode, uri string) error {
 		return fmt.Errorf("mail: connect to the session bus: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
-	root, ok := xdg.OS.RuntimeDir(Program)
+	root, ok := xdg.OS.RuntimeDir(mailapi.ClientProgram)
 	if !ok {
 		return errors.New("mail: XDG_RUNTIME_DIR is not an absolute path, so no message can be shown")
 	}
-	state, ok := xdg.OS.StateDir(Program)
+	state, ok := xdg.OS.StateDir(mailapi.ClientProgram)
 	if !ok {
 		return errors.New("mail: neither XDG_STATE_HOME nor HOME is an absolute path, so the window cannot remember its layout")
 	}

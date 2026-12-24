@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/login/program"
 )
 
 const packagedPAM = "../../resources/pam"
@@ -70,7 +71,7 @@ func packagedService(t *testing.T, distro, name string) string {
 }
 
 func TestTheDebianPasswordStackHasNoFingerprint(t *testing.T) {
-	modules, err := authModules(packagedService(t, "debian", "lys-login"))
+	modules, err := authModules(packagedService(t, "debian", program.Login))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +81,7 @@ func TestTheDebianPasswordStackHasNoFingerprint(t *testing.T) {
 }
 
 func TestTheFedoraPasswordStackHasNoFingerprint(t *testing.T) {
-	modules, err := authModules(packagedService(t, "fedora", "lys-login"))
+	modules, err := authModules(packagedService(t, "fedora", program.Login))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +92,7 @@ func TestTheFedoraPasswordStackHasNoFingerprint(t *testing.T) {
 
 func TestTheFingerprintServicesAuthenticateNothingAgain(t *testing.T) {
 	for _, distro := range []string{"debian", "fedora"} {
-		modules, err := authModules(packagedService(t, distro, "lys-login-fingerprint"))
+		modules, err := authModules(packagedService(t, distro, program.FingerprintService))
 		if err != nil {
 			t.Fatalf("%s: %v", distro, err)
 		}

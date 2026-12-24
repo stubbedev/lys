@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/parallel"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/login/program"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -77,7 +78,7 @@ type Backdrops struct {
 // SystemBackdrops are lys-login's backdrops, kept in its cache
 // directory; on an error they are made without a cache.
 func SystemBackdrops() (Backdrops, error) {
-	cache, err := rastercache.Open("lys-login", "backdrop")
+	cache, err := rastercache.Open(program.Login, "backdrop")
 	return Backdrops{Decode: imagedecode.OpenOffHeapOriented, Cache: cache}, err
 }
 

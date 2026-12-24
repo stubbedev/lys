@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/boundcommand"
+
 // AppIconSource is part of the audio module's configuration.
 //
 // Icon source for app volume entries in the dropdown.
@@ -121,9 +123,9 @@ func DefaultsAudio() AudioConfig {
 		ButtonBgColor:    TokenBgSurfaceElevated.Color(),
 		LeftClick:        OpenDropdown(DropdownAudio),
 		RightClick:       ClickAction{},
-		MiddleClick:      ParseClickAction(SpeakerMuteCommand),
-		ScrollUp:         ParseClickAction(SpeakerVolumeUpCommand),
-		ScrollDown:       ParseClickAction(SpeakerVolumeDownCommand),
+		MiddleClick:      ParseClickAction(boundcommand.SpeakerMute),
+		ScrollUp:         ParseClickAction(boundcommand.SpeakerVolumeUp),
+		ScrollDown:       ParseClickAction(boundcommand.SpeakerVolumeDown),
 		DropdownAppIcons: AppIconSourceMapped,
 		Thresholds:       []ThresholdEntry{},
 	}

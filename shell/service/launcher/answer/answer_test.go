@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -135,7 +136,7 @@ func TestRatesFetchAtMostOncePerDay(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := &clock{now: time.Date(2026, 11, 7, 0, 30, 0, 0, cph)}
-	cache := filepath.Join(t.TempDir(), "lys-shell", "fx.xml")
+	cache := filepath.Join(t.TempDir(), identity.Name, "fx.xml")
 	r := NewRates(f.srv.URL, cache, c.Now)
 	if _, ok := r.Snapshot(); ok {
 		t.Fatal("rates before any refresh")

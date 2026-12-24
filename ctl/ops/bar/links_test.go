@@ -7,5 +7,5 @@ import (
 )
 
 func TestLinksOnlyItsClient(t *testing.T) {
-	opstest.RequireLinks(t, "lib/shellbus", "shell/service/baripc")
+	opstest.RequireLinks(t, "desktop/identity", "lib/shellbus", "shell/service/baripc")
 }

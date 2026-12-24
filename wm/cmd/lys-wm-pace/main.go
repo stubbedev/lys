@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/configfile"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/frametrace"
 	"github.com/stubbedev/lys/wm/internal/ipc"
@@ -33,7 +34,6 @@ const (
 	startTimeout = 15 * time.Second
 	stopTimeout  = 5 * time.Second
 	logTailBytes = 4096
-	compositorID = "lys-wm"
 
 	glibcTunables      = "GLIBC_TUNABLES"
 	fixedMmapThreshold = "glibc.malloc.mmap_threshold=131072"
@@ -118,12 +118,12 @@ func compositorPath(configured string) (string, error) {
 		return configured, nil
 	}
 	if self, err := os.Executable(); err == nil {
-		sibling := filepath.Join(filepath.Dir(self), compositorID)
+		sibling := filepath.Join(filepath.Dir(self), wmipc.Program)
 		if _, err := os.Stat(sibling); err == nil {
 			return sibling, nil
 		}
 	}
-	path, err := exec.LookPath(compositorID)
+	path, err := exec.LookPath(wmipc.Program)
 	if err != nil {
 		return "", fmt.Errorf("find lys-wm (pass -compositor): %w", err)
 	}

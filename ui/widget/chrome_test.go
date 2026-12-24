@@ -7,6 +7,7 @@ import (
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/identity"
 )
 
 // chromeFace builds the test font.
@@ -26,9 +27,9 @@ func TestHeaderBarPacksAndControls(t *testing.T) {
 	face := chromeFace(t)
 	th := DarkTheme()
 	bar := NewHeaderBar(TextFace{Font: face, Px: 14})
-	bar.SetTitle("lys-ui")
+	bar.SetTitle(identity.Name)
 	bar.SetSubtitle("fourth pass")
-	if bar.title.Text() != "lys-ui" || bar.sub.Text() != "fourth pass" {
+	if bar.title.Text() != identity.Name || bar.sub.Text() != "fourth pass" {
 		t.Fatalf("title/subtitle = %q/%q", bar.title.Text(), bar.sub.Text())
 	}
 
@@ -168,7 +169,7 @@ func TestGoldenChrome(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
 	header := NewHeaderBar(TextFace{Font: face, Px: 14})
-	header.SetTitle("lys-ui")
+	header.SetTitle(identity.Name)
 	header.SetSubtitle("window chrome")
 	controls := header.Controls()
 	controls.ShowClose(true)

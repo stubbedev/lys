@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/distinct"
 	"github.com/stubbedev/lys/ctl/ops/internal/launch"
+	"github.com/stubbedev/lys/desktop/identity"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/shell/service/calendaripc"
@@ -28,7 +29,7 @@ type agenda interface {
 }
 
 func onCalendar1(c *dial.Connections) op.Service[agenda] {
-	return dial.Session(c, dial.Identity{Name: "the calendar service", Provider: "lys-shell"},
+	return dial.Session(c, dial.Identity{Name: "the calendar service", Provider: identity.Name},
 		func(conn *dbus.Conn) agenda { return service{calendaripc.NewClient(conn)} })
 }
 

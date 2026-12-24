@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/cli/linetest"
+	"github.com/stubbedev/lys/desktop/boundcommand"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/formercommand"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -36,7 +37,7 @@ func TestKeybindModeOffersToLeaveTheMode(t *testing.T) {
 	for _, ch := range actionChoices(config.ModuleKeybindMode) {
 		commands[ch.command] = true
 	}
-	for _, want := range []string{"lysctl wm submap reset", "hyprctl dispatch submap reset"} {
+	for _, want := range []string{boundcommand.LeaveSubmap, "hyprctl dispatch submap reset"} {
 		if !commands[want] {
 			t.Errorf("keybind-mode does not offer %q", want)
 		}
@@ -48,8 +49,8 @@ func TestKeybindModeOffersToLeaveTheMode(t *testing.T) {
 
 func TestTheAudioAndMicrophoneOfferTheirOwnDevicesActions(t *testing.T) {
 	for module, own := range map[config.BarModule][]string{
-		config.ModuleAudio:      {config.SpeakerMuteCommand, config.SpeakerVolumeUpCommand, config.SpeakerVolumeDownCommand, "dropdown:audio"},
-		config.ModuleMicrophone: {config.MicMuteCommand, config.MicVolumeUpCommand, config.MicVolumeDownCommand, "dropdown:audio"},
+		config.ModuleAudio:      {boundcommand.SpeakerMute, boundcommand.SpeakerVolumeUp, boundcommand.SpeakerVolumeDown, "dropdown:audio"},
+		config.ModuleMicrophone: {boundcommand.MicMute, boundcommand.MicVolumeUp, boundcommand.MicVolumeDown, "dropdown:audio"},
 	} {
 		var offered []string
 		for _, ch := range actionChoices(module) {

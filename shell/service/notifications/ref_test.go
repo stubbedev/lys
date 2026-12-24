@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -20,7 +21,7 @@ func answering(s *Service) *[]answered {
 }
 
 func referring(ref string) Request {
-	return Request{AppName: "lys-shell", Summary: "New mail", Actions: []string{notifymodel.DefaultActionID, "Open", notifymodel.LookActionID, "Quick Look"}, Hints: map[string]dbus.Variant{fdnotify.RefHint: dbus.MakeVariant(ref)}}
+	return Request{AppName: identity.Name, Summary: "New mail", Actions: []string{notifymodel.DefaultActionID, "Open", notifymodel.LookActionID, "Quick Look"}, Hints: map[string]dbus.Variant{fdnotify.RefHint: dbus.MakeVariant(ref)}}
 }
 
 func TestDismissRefClosesOnlyNotificationsAboutThatReference(t *testing.T) {

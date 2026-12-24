@@ -33,7 +33,7 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer, show func(paths []string, mode files.Mode) error) appcli.Status {
-	cmd := appcli.New("lys-files", usage, stdout, stderr)
+	cmd := appcli.New(files.Program, usage, stdout, stderr)
 	service := cmd.Flags.Bool(files.ServiceArg[2:], false, "")
 	if status, done := cmd.Parse(args); done {
 		return status

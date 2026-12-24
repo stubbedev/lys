@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/backend/nested"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -57,7 +58,7 @@ type options struct {
 
 func parseOptions(args []string) (options, error) {
 	var o options
-	flags := flag.NewFlagSet("lys-wm", flag.ContinueOnError)
+	flags := flag.NewFlagSet(wmipc.Program, flag.ContinueOnError)
 	flags.StringVar(&o.files.config, "config", "", "config file (default: $XDG_CONFIG_HOME/lys-wm/config.yaml)")
 	flags.StringVar(&o.files.runtime, "runtime", "", "runtime overrides merged over the config, which must exist when given (default: "+configfile.Runtime+" beside the config file, when it exists)")
 	flags.BoolVar(&o.systemd, "systemd", false, "export the session environment to D-Bus activation and the systemd user manager, and run "+systemd.Target+" while lys-wm runs")

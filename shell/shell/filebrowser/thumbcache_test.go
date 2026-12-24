@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
@@ -214,7 +215,7 @@ func TestNoHelperMakesNoDocumentThumbnail(t *testing.T) {
 	hs := newHarness(t, "")
 	doc := pdfFile(t, hs)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	hs.c.thumbnailer = thumbnail.New(withHelper(hostThumbnails(), filepath.Join(t.TempDir(), "lys-docthumb")))
+	hs.c.thumbnailer = thumbnail.New(withHelper(hostThumbnails(), filepath.Join(t.TempDir(), dochelper.Program)))
 	logged := logtest.Capture(t)
 	for range 2 {
 		if hs.openRows(t, filepath.Dir(doc), []string{doc}) != 0 {

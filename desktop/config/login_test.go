@@ -9,12 +9,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/login/program"
 )
 
 func TestLoginDefaults(t *testing.T) {
 	l := DefaultsLogin()
 	if !l.Lock.Enabled || l.Lock.LockOnStart || l.Background.Mode != BackgroundColor || l.Background.Color.String() != "#000000" ||
-		l.Lock.PamService != "lys-shell" || !l.Greeter.ShowUserList || l.Greeter.CursorSize != 24 {
+		l.Lock.PamService != identity.Name || !l.Greeter.ShowUserList || l.Greeter.CursorSize != 24 {
 		t.Errorf("defaults = %+v", l)
 	}
 	at := time.Date(2026, 3, 5, 9, 7, 0, 0, time.UTC)
@@ -183,8 +186,8 @@ func TestLoadGreeterLayers(t *testing.T) {
 // is the defaults with no error, and nothing is created for it.
 func TestLoadGreeterWithoutFilesIsTheDefaultsAndWritesNothing(t *testing.T) {
 	root := t.TempDir()
-	dir := filepath.Join(root, "lys-shell")
-	cfg, err := LoadGreeter(filepath.Join(dir, "config.yaml"), filepath.Join(root, "lys-login", "greeter", "runtime.yaml"), func(Diagnostic) {})
+	dir := filepath.Join(root, identity.Name)
+	cfg, err := LoadGreeter(filepath.Join(dir, "config.yaml"), filepath.Join(root, program.Login, "greeter", "runtime.yaml"), func(Diagnostic) {})
 	if err != nil {
 		t.Fatalf("missing greeter config: %v", err)
 	}

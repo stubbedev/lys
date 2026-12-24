@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/ctl/op"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/client"
+	"github.com/stubbedev/lys/secrets/secretbus"
 )
 
 type keyring interface {
@@ -23,7 +24,7 @@ type keyring interface {
 }
 
 func onKeyring(c *dial.Connections) op.Service[keyring] {
-	return dial.Session(c, dial.Identity{Name: "the keyring", Provider: "lys-secrets"},
+	return dial.Session(c, dial.Identity{Name: "the keyring", Provider: secretbus.Program},
 		func(conn *dbus.Conn) keyring { return service{conn} })
 }
 

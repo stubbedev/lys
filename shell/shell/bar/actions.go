@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
@@ -202,7 +203,7 @@ type audioBuiltin struct {
 // any other command), and err names a level that does not parse.
 func parseAudioBuiltin(line string) (b audioBuiltin, ok bool, err error) {
 	args := strings.Fields(line)
-	if len(args) < 2 || args[0] != "lysctl" || args[1] != "audio" {
+	if len(args) < 2 || args[0] != identity.Name || args[1] != "audio" {
 		return audioBuiltin{}, false, nil
 	}
 	args = slices.DeleteFunc(args[2:], func(arg string) bool {

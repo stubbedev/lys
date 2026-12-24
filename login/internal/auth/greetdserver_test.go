@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 // The server half speaks to the client half: a login through a prompt,
@@ -44,7 +45,7 @@ func TestGreetdServerAndClientAgree(t *testing.T) {
 			return WriteGreetdSuccess(server)
 		}()
 	}()
-	g := NewGreetd(client, Start{Session: func() Session { return Session{Cmd: []string{"lys-wm", "--systemd"}, Env: []string{"A=1"}} }})
+	g := NewGreetd(client, Start{Session: func() Session { return Session{Cmd: []string{wmipc.Program, "--systemd"}, Env: []string{"A=1"}} }})
 	var seen []Prompt
 	if err := g.Run("alice", answering("pw", &seen)); err != nil {
 		t.Fatal(err)
@@ -52,7 +53,7 @@ func TestGreetdServerAndClientAgree(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if started.Type != GreetdStartSession || !slices.Equal(started.Cmd, []string{"lys-wm", "--systemd"}) || !slices.Equal(started.Env, []string{"A=1"}) {
+	if started.Type != GreetdStartSession || !slices.Equal(started.Cmd, []string{wmipc.Program, "--systemd"}) || !slices.Equal(started.Env, []string{"A=1"}) {
 		t.Errorf("start_session = %+v", started)
 	}
 	if len(seen) != 1 || seen[0].Kind != PromptSecret {

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/testhome"
 )
 
@@ -705,9 +706,9 @@ func installAt(t *testing.T, path string) {
 // libexec directory, and with neither the error names both.
 func TestTheHelperBesideAProgramIsNextToItThenInItsLibexec(t *testing.T) {
 	prefix := t.TempDir()
-	exe := filepath.Join(prefix, "bin", "lys-files")
-	next, private := filepath.Join(prefix, "bin", Program), filepath.Join(prefix, "libexec", "lys-files", Program)
-	installAt(t, filepath.Join(prefix, "libexec", "lys-shell", Program))
+	exe := filepath.Join(prefix, "bin", "an-app")
+	next, private := filepath.Join(prefix, "bin", Program), filepath.Join(prefix, "libexec", "an-app", Program)
+	installAt(t, filepath.Join(prefix, "libexec", identity.Name, Program))
 
 	_, err := Beside(exe)
 	for _, want := range []string{next, private} {

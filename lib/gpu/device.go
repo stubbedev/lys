@@ -26,6 +26,7 @@ import (
 	memory "github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
@@ -285,7 +286,7 @@ func open(env xdg.Env, sel selection) (*Device, error) {
 	}
 	d := &Device{cmds: cmds, instance: instance, masks: newAtlas(maskTexels), stills: newAtlas(stillTexels), targets: map[*Target]struct{}{}, buffers: map[*Buffer]struct{}{}, textures: map[*Texture]struct{}{}, linears: map[*Linear]struct{}{}, readbacks: map[*Readback]struct{}{}, decoders: map[*VideoDecoder]struct{}{}, hosts: map[*HostBuffer]struct{}{}}
 	d.waitLimit = fenceTimeout
-	if dir, ok := env.CacheDir("lys-lib"); ok {
+	if dir, ok := env.CacheDir(buildinfo.Library); ok {
 		d.prep.dir = dir
 	}
 	d.inflight = make([]inflight, 0, queryRing)

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 func TestSetDefaultKeepsTheFile(t *testing.T) {
@@ -38,7 +39,7 @@ func TestSetDefaultKeepsTheFile(t *testing.T) {
 func TestSetDefaultsWritesEveryTypeAndLeavesTheRestByteForByte(t *testing.T) {
 	cfg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", cfg)
-	t.Setenv("XDG_CURRENT_DESKTOP", "lys-wm")
+	t.Setenv("XDG_CURRENT_DESKTOP", wmipc.Program)
 	path := filepath.Join(cfg, "mimeapps.list")
 	before := "# my associations\n[Added Associations]\nimage/png=imv.desktop;\n\n[Default Applications]\n# browsers\ntext/html=old.desktop;\nimage/png=imv.desktop;\n\n\n"
 	_ = os.WriteFile(path, []byte(before), 0o600)

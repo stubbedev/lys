@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -137,7 +138,7 @@ func run() error {
 	}))
 	dialogs.Append(button("about", func() error {
 		_, err := application.AboutDialog(w, app.AboutConfig{
-			Name:     "lys-ui",
+			Name:     identity.Name,
 			Version:  "0.1.0",
 			Comments: "a pure-Go Wayland toolkit",
 			Website:  "https://github.com/stubbedev/lys/tree/main/ui",

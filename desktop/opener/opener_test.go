@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/urischeme"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -36,7 +37,7 @@ func testSpawner(t *testing.T) *spawn.Spawner {
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	f := fixture{Desktop: openertest.New(t), tools: map[string]openertest.Tool{}}
-	t.Setenv("XDG_CURRENT_DESKTOP", "lys-wm")
+	t.Setenv("XDG_CURRENT_DESKTOP", wmipc.Program)
 	f.Write(t, "data/mime/globs2", "50:text/x-python:*.py\n50:image/png:*.png\n")
 	f.Write(t, "data/mime/subclasses", "text/x-python text/x-script\n")
 	for _, name := range []string{"browser", "otherbrowser", "files", "editor", "viewer", "term"} {

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/internal/deadline"
 	"github.com/stubbedev/lys/secrets/internal/deadline/deadlinetest"
+	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/vault"
 )
 
@@ -106,7 +107,7 @@ func TestUpkeepReport(t *testing.T) {
 func kept(t *testing.T, p Policy) (*Service, *account, *deadlinetest.Timer) {
 	t.Helper()
 	a, timer := newAccount(t), deadlinetest.NewTimer()
-	s, err := Open(Config{Dir: t.TempDir(), DeviceName: "lys-secrets", Keychain: newKeychain(), Changed: func() {}, Now: time.Now, Logf: t.Logf, Timer: timer})
+	s, err := Open(Config{Dir: t.TempDir(), DeviceName: secretbus.Program, Keychain: newKeychain(), Changed: func() {}, Now: time.Now, Logf: t.Logf, Timer: timer})
 	if err != nil {
 		t.Fatal(err)
 	}

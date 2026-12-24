@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/loupe"
@@ -51,7 +52,7 @@ func TestPushHistory(t *testing.T) {
 }
 
 func TestHistoryPersistence(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "lys-shell", "color-history")
+	path := filepath.Join(t.TempDir(), identity.Name, "color-history")
 	saveHistory(path, []colorformat.RGB{{R: 1, G: 2, B: 3}, {R: 255, G: 255, B: 255}})
 	if got := loadHistory(path); len(got) != 2 || got[0] != (colorformat.RGB{R: 1, G: 2, B: 3}) {
 		t.Fatalf("round trip = %v", got)

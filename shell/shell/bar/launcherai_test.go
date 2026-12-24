@@ -26,7 +26,7 @@ func fakeMCPOnPath(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
 	script := "#!/bin/sh\nexec \"" + os.Args[0] + "\" -test.run='^TestFakeMCPHelperProcess$'\n"
-	if err := os.WriteFile(filepath.Join(dir, "lys-mcp"), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, mcp.Program), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/buildtest"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 var (
@@ -196,10 +197,10 @@ func TestNewParserRunsOnlyTheHelper(t *testing.T) {
 	if _, err := NewParser(helperPath, 0, time.Second); err == nil {
 		t.Error("no memory was accepted")
 	}
-	if got, err := Beside(filepath.Join(helperDir.Path(), "lys-mail")); err != nil || got != helperPath {
+	if got, err := Beside(filepath.Join(helperDir.Path(), mailapi.Program)); err != nil || got != helperPath {
 		t.Errorf("beside lys-mail: %q %v", got, err)
 	}
-	if _, err := Beside(filepath.Join(t.TempDir(), "bin", "lys-mail")); err == nil {
+	if _, err := Beside(filepath.Join(t.TempDir(), "bin", mailapi.Program)); err == nil {
 		t.Error("a helper was found where there is none")
 	}
 }

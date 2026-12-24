@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
+	"github.com/stubbedev/lys/lib/wmipc/wmschema"
 )
 
 type tools struct {
@@ -92,7 +93,7 @@ func openIn(t *testing.T, s *tools) (f *File, config, runtime string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return f, filepath.Join(dir, "lys-wm", "config.yaml"), filepath.Join(dir, "lys-wm", "runtime.yaml")
+	return f, filepath.Join(dir, wmipc.Program, "config.yaml"), filepath.Join(dir, wmipc.Program, "runtime.yaml")
 }
 
 func write(t *testing.T, path, content string, perm fs.FileMode) {
@@ -691,7 +692,7 @@ func TestSchemaReadsKindsBoundsAndDefaults(t *testing.T) {
 	if f := field("f", "g"); f.Kind != Text || f.Format != "" {
 		t.Errorf("f.g: %+v", f)
 	}
-	if f := field("f", "c"); f.Kind != Text || f.Format != "lys-wm-color" {
+	if f := field("f", "c"); f.Kind != Text || f.Format != wmschema.Color {
 		t.Errorf("f.c: %+v", f)
 	}
 	if f := field("h"); f.Kind != Composite {

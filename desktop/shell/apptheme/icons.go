@@ -62,6 +62,8 @@ func Setup(a *app.Application) (stop func()) {
 	return initIcons(registry, lysUIIcons)
 }
 
+const syncIcons = "lysctl icon sync"
+
 // missingIconDiagnostics warns, in name order, about each lys-shell
 // icon cfg names that exists cannot find, rather than letting it paint
 // nothing unexplained: one a CDN source serves points at `lysctl
@@ -83,10 +85,10 @@ func missingIconDiagnostics(cfg *config.Config, exists func(string) bool) []conf
 			d.Hint = "lysctl icon import <file.svg> " + icon.Slug
 		case icons.FromBundle:
 			d.Fields = append(d.Fields, [2]string{"Source", "bundled"})
-			d.Hint = "lysctl icon sync"
+			d.Hint = syncIcons
 		case icons.FromCDN:
 			d.Fields = append(d.Fields, [2]string{"Source", icon.Source})
-			d.Hint = "lysctl icon sync"
+			d.Hint = syncIcons
 		}
 		out = append(out, d)
 	}

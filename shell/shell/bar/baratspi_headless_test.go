@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/ui/atspitest"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -115,7 +116,7 @@ func readEveryModuleOverAtSpi(t *testing.T, loc string) {
 		return exact, titled
 	}
 
-	app := core.Application(t, "lys-ui")
+	app := core.Application(t, identity.Name)
 	heard := func(exact map[string]int, titled []string) error {
 		names, err := app.Names()
 		if err != nil {

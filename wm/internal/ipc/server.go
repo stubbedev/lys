@@ -37,7 +37,7 @@ func SocketPath(runtimeDir, display string) (string, error) {
 	if !filepath.IsAbs(runtimeDir) {
 		return "", fmt.Errorf("ipc: XDG_RUNTIME_DIR %q is not an absolute path", runtimeDir)
 	}
-	return filepath.Join(runtimeDir, "lys-wm", display+".sock"), nil
+	return filepath.Join(runtimeDir, wmipc.Program, display+".sock"), nil
 }
 
 type Handler interface {

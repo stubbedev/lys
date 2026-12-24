@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/shell/service/privacy"
 	"github.com/stubbedev/lys/shell/service/screenshare"
@@ -117,7 +118,7 @@ func TestTheMicrophoneModuleFollowsTheServerAndWhatCaptures(t *testing.T) {
 		t.Fatal("the capture indicator lights with nothing capturing")
 	}
 
-	srv.PutSourceOutput(recording(41, 3, "lys-shell", os.Getpid()))
+	srv.PutSourceOutput(recording(41, 3, identity.Name, os.Getpid()))
 	srv.PutSourceOutput(recording(40, 2, "OBS", 4242))
 	srv.PutSourceOutput(recording(42, 3, "Firefox", 4343))
 	waitHeadless(t, m.ctx.loop, "the microphone lit", func() bool { return lit(m.mic) && strings.Contains(m.mic.InlineStyle(), cfg.CaptureColor.ToCSS()) })

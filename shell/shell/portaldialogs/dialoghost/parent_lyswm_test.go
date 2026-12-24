@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
@@ -11,7 +12,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-const dialogAppID = "lys-shell-portal-dialog"
+const dialogAppID = string(layers.PortalDialog)
 
 // On lys-wm, an Access request naming the app's window maps the dialog
 // as that window's transient, on its output, and leaves the keyboard

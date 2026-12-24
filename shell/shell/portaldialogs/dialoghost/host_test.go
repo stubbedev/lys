@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -202,7 +203,7 @@ func TestConfirmDialogsAnswer(t *testing.T) {
 		}
 		// Unanchored and unsized: the compositor centers the
 		// content-sized dialog, as the GTK window is.
-		if c.Layer != app.LayerOverlay || c.Namespace != "lys-shell-portal-dialog" || c.Keyboard != app.KeyboardExclusive ||
+		if c.Layer != app.LayerOverlay || c.Namespace != string(layers.PortalDialog) || c.Keyboard != app.KeyboardExclusive ||
 			c.Anchor != 0 || c.Width != 0 || c.Height != 0 {
 			t.Errorf("surface = %+v", c)
 		}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/desktop/rastercache"
@@ -375,7 +376,7 @@ func TestLockRefusals(t *testing.T) {
 // TestUnlockWithPassword: the typed password answers PAM's first
 // prompt, success unlocks, and the hint goes false.
 func TestUnlockWithPassword(t *testing.T) {
-	h := newHarness(t, func(l *config.LoginConfig) { l.Lock.PamService = "lys-shell" })
+	h := newHarness(t, func(l *config.LoginConfig) { l.Lock.PamService = identity.Name })
 	h.lock(t)
 	h.s.Submit("")
 	if len(h.convs) != 0 {
@@ -383,7 +384,7 @@ func TestUnlockWithPassword(t *testing.T) {
 	}
 	h.s.Submit("hunter2")
 	c := h.conv(t)
-	if c.service != "lys-shell" {
+	if c.service != identity.Name {
 		t.Errorf("conversation service = %q", c.service)
 	}
 	h.eachFace(t, func(f *face) {

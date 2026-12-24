@@ -17,11 +17,11 @@ import (
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/internal/sleepcheck"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/power/sleep"
 )
 
 const (
-	who = "lys-power"
 	why = "Measures how deeply the system sleeps"
 )
 
@@ -118,7 +118,7 @@ func (s *Reporter) Run(ctx context.Context) error {
 }
 
 func (s *Reporter) hold(ctx context.Context) error {
-	f, err := s.manager.Inhibit(ctx, logind.InhibitSleep, who, why, logind.InhibitDelay)
+	f, err := s.manager.Inhibit(ctx, logind.InhibitSleep, powerbus.Program, why, logind.InhibitDelay)
 	if err != nil {
 		return fmt.Errorf("holding sleep until it is measured: %w", err)
 	}

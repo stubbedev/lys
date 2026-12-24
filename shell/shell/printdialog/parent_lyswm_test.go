@@ -3,6 +3,7 @@ package printdialog
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/shell/service/printipc"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface/surfacetest"
@@ -24,6 +25,6 @@ func TestThePrintDialogIsTransientForTheAppWindow(t *testing.T) {
 		defer close(answered)
 		h.Prepare(portaldialogs.Caller{Handle: handle, ParentWindow: r.Parent, Modal: true}, printipc.PrepareRequest{Title: "Doc"})
 	}()
-	r.AwaitParented(t, "lys-shell-print")
+	r.AwaitParented(t, string(layers.Print))
 	r.AwaitOtherFocused(t)
 }

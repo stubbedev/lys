@@ -137,7 +137,7 @@ func TestLoginPasswordUnlocksAndTheLockScreenRelocks(t *testing.T) {
 	if got, err := secretTool(t, "", "lookup", "app", "a"); err != nil || got != "v1" {
 		t.Fatalf("lookup = %q, %v", got, err)
 	}
-	files, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_DATA_HOME"), "lys-secrets", "*.keyring"))
+	files, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_DATA_HOME"), secretbus.Program, "*.keyring"))
 	if len(files) != 1 || filepath.Base(files[0]) != "login.keyring" {
 		t.Errorf("collection files = %v", files)
 	}
@@ -466,7 +466,7 @@ func TestTheSSHAgentListsTheKeysOfDotSSH(t *testing.T) {
 	d := start(t, "pw", "--ssh-agent")
 	d.waitLog(t, "serving the SSH agent")
 	cmd := exec.Command(sshAdd, "-l")
-	cmd.Env = append(os.Environ(), "SSH_AUTH_SOCK="+filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "lys-secrets", "ssh"))
+	cmd.Env = append(os.Environ(), "SSH_AUTH_SOCK="+filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), secretbus.Program, "ssh"))
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "agent@test") || !strings.Contains(string(out), "ED25519") {
 		t.Errorf("ssh-add -l = %q, %v", out, err)

@@ -8,7 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
-	"github.com/stubbedev/lys/settings/internal/wmconfig"
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 func pageIDs(installed parts) []string {
@@ -115,7 +115,7 @@ func TestTheInstalledPartsAreWhatThePathHolds(t *testing.T) {
 	if got := h.installedParts(); got != (parts{shell: true}) {
 		t.Fatalf("lys-shell on the PATH: %+v", got)
 	}
-	on[wmconfig.Program], on[treemanBinary] = true, true
+	on[wmipc.Program], on[treemanBinary] = true, true
 	if got := h.installedParts(); got != (parts{shell: true, wm: true, treeman: true}) {
 		t.Fatalf("every part on the PATH: %+v", got)
 	}

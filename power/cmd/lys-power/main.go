@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/power/internal/config"
 	"github.com/stubbedev/lys/power/internal/daemon"
 	"github.com/stubbedev/lys/power/internal/supply"
+	"github.com/stubbedev/lys/power/powerbus"
 )
 
 const usage = `lys-power: power profile swapping and adaptive battery charging
@@ -100,7 +101,7 @@ func dispatch(args []string, getenv config.Getenv, log *slog.Logger) error {
 	command := args[0]
 	switch command {
 	case "version", "--version":
-		fmt.Println("lys-power", buildinfo.Version())
+		fmt.Println(powerbus.Program, buildinfo.Version())
 		return nil
 	case "-h", "--help", "help":
 		fmt.Print(usage)

@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 type posted struct {
@@ -37,7 +38,7 @@ func TestANotificationReachesTheDaemonOnTheSessionBus(t *testing.T) {
 	if err := notify("Copied the selection"); err != nil {
 		t.Fatal(err)
 	}
-	if got := <-d.got; got.app != "lys-wm" || got.summary != "Copied the selection" || got.body != "" || got.icon != "" || got.replaces != 0 || len(got.actions) != 0 || got.timeout != -1 {
+	if got := <-d.got; got.app != wmipc.Program || got.summary != "Copied the selection" || got.body != "" || got.icon != "" || got.replaces != 0 || len(got.actions) != 0 || got.timeout != -1 {
 		t.Fatalf("the daemon got %+v", got)
 	}
 }

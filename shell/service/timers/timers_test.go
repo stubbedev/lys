@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/identity"
 )
 
 // notes records the notifications posted, and a reminder's Snooze to
@@ -205,7 +206,7 @@ func TestATimerOffersNoSnooze(t *testing.T) {
 
 func remindersAt(t *testing.T) FileStore {
 	t.Helper()
-	return NewFileStore(filepath.Join(t.TempDir(), "lys-shell", RemindersFileName))
+	return NewFileStore(filepath.Join(t.TempDir(), identity.Name, RemindersFileName))
 }
 
 func TestRemindersOutliveARestartAndTimersDoNot(t *testing.T) {

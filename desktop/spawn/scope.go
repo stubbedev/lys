@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/isolation"
@@ -77,7 +78,7 @@ func (s *Spawner) Scoped(cmd *exec.Cmd, name string, slice Slice) error {
 	}
 	pid := cmd.Process.Pid
 	s.scopes.moves.Go(func() {
-		if err := s.scopes.move(Scope{Launcher: shellLauncher, Name: name, PID: pid, Slice: slice}); err != nil {
+		if err := s.scopes.move(Scope{Launcher: identity.Name, Name: name, PID: pid, Slice: slice}); err != nil {
 			log.Printf("spawn: %s runs in the shell's cgroup and stops with it: %v", name, err)
 		}
 	})
@@ -199,8 +200,6 @@ func StartScope(ctx context.Context, conn *dbus.Conn, sc Scope) error {
 	}
 	return nil
 }
-
-const shellLauncher = "lys-shell"
 
 // unit is the scope's unit name: <slice>-<launcher>-<name>-<pid>.scope,
 // app-… for an application and session-… for a session component,

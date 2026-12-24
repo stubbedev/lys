@@ -12,6 +12,10 @@ import (
 
 var version string
 
+// Library is the name lys's shared code goes by where it has no program's:
+// the directory of its caches, and the files it writes.
+const Library = "lys-lib"
+
 // Dev is the version of a binary built from a checkout without a stamp.
 const Dev = "dev"
 

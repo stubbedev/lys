@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/pulse"
+	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/osdview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -131,7 +132,7 @@ func TestQuietPeriodDropsEvents(t *testing.T) {
 		t.Fatalf("%d surfaces after the quiet period, want 1", len(h.opened))
 	}
 	lc := h.opened[0].cfg
-	if lc.Namespace != "lys-shell-osd" || lc.Keyboard != app.KeyboardNone || lc.Output != h.outputs[0] {
+	if lc.Namespace != string(layers.OSD) || lc.Keyboard != app.KeyboardNone || lc.Output != h.outputs[0] {
 		t.Errorf("surface %+v, want lys-shell-osd on the primary without keyboard", lc)
 	}
 	if lc.Width != 0 || lc.Height != 0 {

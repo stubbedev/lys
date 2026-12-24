@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -285,7 +286,7 @@ func TestTheSoundOptionMapsOntoTheDaemonsSoundHints(t *testing.T) {
 	first := add("f1", fileSound()).hints["sound-file"].Value()
 	second := add("f2", fileSound()).hints["sound-file"].Value()
 	path, _ := first.(string)
-	if path == "" || second != first || filepath.Dir(path) != filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "lys-shell", "sounds") {
+	if path == "" || second != first || filepath.Dir(path) != filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), identity.Name, "sounds") {
 		t.Fatalf("sound-file = %v then %v", first, second)
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != string(chirp) {

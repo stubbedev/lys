@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/power/pause"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/power/profile"
 	"github.com/stubbedev/lys/power/sleep"
 )
@@ -42,7 +43,7 @@ type power interface {
 }
 
 func onPower1(c *dial.Connections) op.Service[power] {
-	return dial.System(c, dial.Identity{Name: "the power service", Provider: "lys-power"}, func(conn *dbus.Conn) power {
+	return dial.System(c, dial.Identity{Name: "the power service", Provider: powerbus.Program}, func(conn *dbus.Conn) power {
 		return service{
 			profile: profile.NewClient(conn),
 			charge:  charge.NewClient(conn),

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
@@ -349,7 +350,7 @@ func TestThePipelineCachePersistsAcrossDevices(t *testing.T) {
 	if err != nil || first.Size() == 0 {
 		t.Fatalf("the cache file: %v, %v", first, err)
 	}
-	if rel, err := filepath.Rel(dir, path); err != nil || filepath.Dir(rel) != "lys-lib" {
+	if rel, err := filepath.Rel(dir, path); err != nil || filepath.Dir(rel) != buildinfo.Library {
 		t.Errorf("the cache lands at %s", path)
 	}
 	leftovers, err := os.ReadDir(filepath.Dir(path))

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/inotify"
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 func runCaptured(t *testing.T, args ...string) (stdout, stderr string, code appcli.Status) {
@@ -35,7 +36,7 @@ func noSession(t *testing.T) {
 	if err := os.Mkdir(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{identity.Name, "lys-wm"} {
+	for _, name := range []string{identity.Name, wmipc.Program} {
 		fdtest.WriteExecutable(t, filepath.Join(bin, name), []byte("#!/bin/sh\nexit 1\n"))
 	}
 	t.Setenv("PATH", bin)
@@ -86,7 +87,7 @@ func TestListPagesPrintsJSONWithoutASession(t *testing.T) {
 
 func TestListPagesDoesNotReadTheConfig(t *testing.T) {
 	noSession(t)
-	dir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "lys-shell")
+	dir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), identity.Name)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +121,7 @@ func TestListPagesOpensNoConfigFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = watch.Close() })
-	for _, dir := range []string{home, filepath.Join(home, "lys-shell"), filepath.Join(home, "lys-wm")} {
+	for _, dir := range []string{home, filepath.Join(home, identity.Name), filepath.Join(home, wmipc.Program)} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}

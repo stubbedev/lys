@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/power/internal/config"
+	"github.com/stubbedev/lys/power/powerbus"
 )
 
 type legacyFixture struct {
@@ -22,7 +23,7 @@ func newLegacyFixture(t *testing.T) legacyFixture {
 	t.Helper()
 	root := t.TempDir()
 	return legacyFixture{
-		history: config.HistoryIn(filepath.Join(root, "lys-power")),
+		history: config.HistoryIn(filepath.Join(root, powerbus.Program)),
 		apm:     filepath.Join(root, "adaptive-power-manager"),
 		bash:    filepath.Join(root, "power-source"),
 	}

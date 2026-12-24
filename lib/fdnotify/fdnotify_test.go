@@ -72,7 +72,7 @@ func TestNotifyHandsTheDaemonTheWholeMessage(t *testing.T) {
 	bus := dbustest.Start(t)
 	d := serve(t, bus)
 	p, err := fdnotify.Notify(context.Background(), bus.Conn(t), fdnotify.Message{
-		AppName:    "lys-shell",
+		AppName:    "Messages",
 		AppIcon:    stock.HelpAbout,
 		Summary:    "Alice",
 		Body:       "Lunch?",
@@ -88,7 +88,7 @@ func TestNotifyHandsTheDaemonTheWholeMessage(t *testing.T) {
 		t.Errorf("posted %+v, want the daemon's id 7 and the reply's sequence", p)
 	}
 	got := <-d.got
-	if got.app != "lys-shell" || got.icon != stock.HelpAbout || got.summary != "Alice" || got.body != "Lunch?" || got.replaces != 3 || got.timeout != 3000 {
+	if got.app != "Messages" || got.icon != stock.HelpAbout || got.summary != "Alice" || got.body != "Lunch?" || got.replaces != 3 || got.timeout != 3000 {
 		t.Errorf("the daemon got %+v", got)
 	}
 	if want := []string{"reply", "Reply", "default", "Open"}; !slices.Equal(got.actions, want) {

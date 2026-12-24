@@ -17,11 +17,11 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/sleep"
 	"github.com/stubbedev/lys/shell/service/powerprop"
+	"github.com/stubbedev/lys/ui/identity"
 )
 
 const (
-	appName = "lys-shell"
-	icon    = symbolic.BatteryWarning
+	icon = symbolic.BatteryWarning
 )
 
 // Monitor is the reports lys-power publishes.
@@ -221,7 +221,7 @@ func (a *announcer) tell(ctx context.Context, n Notifier, r sleep.Report) {
 	summary, body := Message(r)
 	call, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	if _, err := n.Send(call, desktopnotify.Notice{AppName: appName, Summary: summary, Body: body, Icon: icon}); err != nil {
+	if _, err := n.Send(call, desktopnotify.Notice{AppName: identity.Name, Summary: summary, Body: body, Icon: icon}); err != nil {
 		log.Printf("sleep report: tell of the sleep from %s: %v", r.Slept, err)
 	}
 }

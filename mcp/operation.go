@@ -152,7 +152,7 @@ func (c *operationCall) within(ctx context.Context, policy Policy) context.Conte
 
 func (c *operationCall) run(ctx context.Context) (Result, error) {
 	policy := PolicyOf(ctx)
-	ctx = op.ForClient(ctx, cmp.Or(policy.Client, serverName))
+	ctx = op.ForClient(ctx, cmp.Or(policy.Client, Program))
 	result, err := c.Run(c.within(ctx, policy))
 	if err != nil {
 		return Result{}, err

@@ -28,6 +28,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/login/program"
 )
 
 const quietWindow = 50 * time.Millisecond
@@ -700,7 +701,7 @@ func TestAStoppedClientStartsNoStandby(t *testing.T) {
 func TestStartKeepsNoStandbyUntilItsCallerWarms(t *testing.T) {
 	bin := t.TempDir()
 	calls := filepath.Join(bin, "calls")
-	fdtest.WriteExecutable(t, filepath.Join(bin, "lys-login"), []byte("#!/bin/sh\necho \"$*\" >> "+strconv.Quote(calls)+"\nexec cat\n"))
+	fdtest.WriteExecutable(t, filepath.Join(bin, program.Login), []byte("#!/bin/sh\necho \"$*\" >> "+strconv.Quote(calls)+"\nexec cat\n"))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	cfg := config.Defaults()
 	cfg.Login.Lock.LockOnStart = false

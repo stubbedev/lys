@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/thumbnail"
@@ -127,7 +128,7 @@ func TestAFailedThumbnailIsNotRetried(t *testing.T) {
 	if _, ok := NewThumbnailer(failing, types).Generate(ctx, doc); ok {
 		t.Fatal("a failing helper made a thumbnail")
 	}
-	if failed, err := os.ReadDir(filepath.Join(cache, "thumbnails", "fail", "lys-shell")); err != nil || len(failed) != 1 {
+	if failed, err := os.ReadDir(filepath.Join(cache, "thumbnails", "fail", identity.Name)); err != nil || len(failed) != 1 {
 		t.Fatalf("the failing helper left %d fail records (%v), want one", len(failed), err)
 	}
 	working := helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Page), types)

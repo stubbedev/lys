@@ -13,11 +13,14 @@ import (
 	"bytes"
 	"fmt"
 	"go/ast"
+	"go/build"
 	"go/format"
 	"go/parser"
 	"go/token"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -71,7 +74,9 @@ func extractPackage(dir string, docs map[string]string) error {
 			case token.TYPE:
 				extractTypes(gd, docs)
 			case token.CONST:
-				extractConsts(gd, docs)
+				if err := extractConsts(gd, dir, file.Imports, docs); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -111,7 +116,9 @@ func extractTypes(gd *ast.GenDecl, docs map[string]string) {
 	}
 }
 
-func extractConsts(gd *ast.GenDecl, docs map[string]string) {
+// extractConsts records the enum constants gd declares in a file of the
+// package in dir with imports.
+func extractConsts(gd *ast.GenDecl, dir string, imports []*ast.ImportSpec, docs map[string]string) error {
 	for _, spec := range gd.Specs {
 		vs, ok := spec.(*ast.ValueSpec)
 		if !ok {
@@ -121,7 +128,14 @@ func extractConsts(gd *ast.GenDecl, docs map[string]string) {
 		if !ok || len(vs.Values) != 1 || vs.Doc == nil {
 			continue
 		}
-		lit, ok := vs.Values[0].(*ast.BasicLit)
+		literal := vs.Values[0]
+		if sel, ok := literal.(*ast.SelectorExpr); ok {
+			var err error
+			if literal, err = importedConst(sel, dir, imports); err != nil {
+				return fmt.Errorf("the value of %s: %w", vs.Names[0].Name, err)
+			}
+		}
+		lit, ok := literal.(*ast.BasicLit)
 		if !ok || lit.Kind != token.STRING {
 			continue
 		}
@@ -133,6 +147,62 @@ func extractConsts(gd *ast.GenDecl, docs map[string]string) {
 			docs[ident.Name+"="+value] = text
 		}
 	}
+	return nil
+}
+
+// importedConst is what the constant sel names is declared as, in one of
+// imports.
+func importedConst(sel *ast.SelectorExpr, dir string, imports []*ast.ImportSpec) (ast.Expr, error) {
+	pkg, ok := sel.X.(*ast.Ident)
+	if !ok {
+		return nil, fmt.Errorf("%s is no constant of a package", sel.Sel.Name)
+	}
+	for _, spec := range imports {
+		importPath, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			return nil, err
+		}
+		name := path.Base(importPath)
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		if name != pkg.Name {
+			continue
+		}
+		home, err := build.Import(importPath, dir, 0)
+		if err != nil {
+			return nil, err
+		}
+		for _, file := range home.GoFiles {
+			parsed, err := parser.ParseFile(token.NewFileSet(), filepath.Join(home.Dir, file), nil, 0)
+			if err != nil {
+				return nil, err
+			}
+			if value := constIn(parsed, sel.Sel.Name); value != nil {
+				return value, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("no import declares the constant %s.%s", pkg.Name, sel.Sel.Name)
+}
+
+func constIn(file *ast.File, name string) ast.Expr {
+	for _, decl := range file.Decls {
+		gd, ok := decl.(*ast.GenDecl)
+		if !ok || gd.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gd.Specs {
+			vs, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			if i := slices.IndexFunc(vs.Names, func(n *ast.Ident) bool { return n.Name == name }); i >= 0 && i < len(vs.Values) {
+				return vs.Values[i]
+			}
+		}
+	}
+	return nil
 }
 
 // commentText returns a comment group's lines verbatim, "//" and one

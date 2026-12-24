@@ -570,7 +570,7 @@ func (s slide) Picture() ([]byte, any, error) {
 }
 
 func TestAnOperationKnowsTheClientItRunsFor(t *testing.T) {
-	for given, want := range map[string]string{"Codex": "Codex", "": serverName} {
+	for given, want := range map[string]string{"Codex": "Codex", "": Program} {
 		var client string
 		noun := op.Noun{Name: "demo", Declare: func() []op.Operation {
 			return []op.Operation{op.New(aVault, op.Spec[struct{}, op.None, op.None]{

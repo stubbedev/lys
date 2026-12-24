@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -432,7 +433,7 @@ func TestHostCapturePrivate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(cache, "lys-shell", "portal-screenshots")
+	dir := filepath.Join(cache, identity.Name, "portal-screenshots")
 	if filepath.Dir(first) != dir || filepath.Dir(second) != dir || first == second {
 		t.Errorf("private captures at %q and %q, want two files in %s", first, second, dir)
 	}

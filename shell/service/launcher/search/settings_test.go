@@ -35,7 +35,7 @@ func TestSettingsOffersThePagesAndOpensTheOneChosen(t *testing.T) {
 		t.Fatalf("%d actions", len(actions))
 	}
 	actions[0].Run(context.Background())
-	if len(spawned) != 1 || !slices.Equal(spawned[0], []string{"lys-settings", "--page", "wm-input"}) {
+	if len(spawned) != 1 || !slices.Equal(spawned[0], []string{settingspage.Program, "--page", "wm-input"}) {
 		t.Fatalf("%q", spawned)
 	}
 }
@@ -97,7 +97,7 @@ func TestSettingsOffersEachSettingAndOpensItFocused(t *testing.T) {
 		t.Fatalf("%d actions", len(actions))
 	}
 	actions[0].Run(context.Background())
-	if len(spawned) != 1 || !slices.Equal(spawned[0], []string{"lys-settings", "--setting", "wm:input.touchpad.natural_scroll"}) {
+	if len(spawned) != 1 || !slices.Equal(spawned[0], []string{settingspage.Program, "--setting", "wm:input.touchpad.natural_scroll"}) {
 		t.Fatalf("%q", spawned)
 	}
 	if p.Actions(Entry{Data: "not a page"}) != nil {

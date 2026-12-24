@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/dmabuf"
 	"github.com/stubbedev/lys/wm/internal/gpu"
@@ -209,7 +210,7 @@ func (w *waitRig) dumps() (count uint64, prefix string) {
 	w.on(func() {
 		w.comp.recorders.dumps.Wait()
 		count = w.comp.waits.dump.count
-		prefix = filepath.Join(filepath.Dir(w.comp.display.Path()), "lys-wm", w.comp.display.Name()+".stall-")
+		prefix = filepath.Join(filepath.Dir(w.comp.display.Path()), wmipc.Program, w.comp.display.Name()+".stall-")
 	})
 	return count, prefix
 }

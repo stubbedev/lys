@@ -255,7 +255,7 @@ func tabFont(configured string) (*gtext.Typeface, error) {
 }
 
 func configPath(getenv func(string) string) (string, error) {
-	dir, ok := xdg.Env(getenv).ConfigDir("lys-wm")
+	dir, ok := xdg.Env(getenv).ConfigDir(wmipc.Program)
 	if !ok {
 		return "", errors.New("neither XDG_CONFIG_HOME nor HOME is an absolute path; pass --config")
 	}

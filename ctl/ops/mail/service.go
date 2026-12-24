@@ -53,7 +53,7 @@ type window interface {
 }
 
 func onMail1(c *dial.Connections) op.Service[mailbox] {
-	return dial.Session(c, dial.Identity{Name: "the mail service", Provider: "lys-mail"},
+	return dial.Session(c, dial.Identity{Name: "the mail service", Provider: mailapi.Program},
 		func(conn *dbus.Conn) mailbox { return service{Client: mailapi.NewClient(conn), conn: conn} })
 }
 
@@ -130,6 +130,6 @@ func every[T any](ctx context.Context, s service, signal dbusx.Signal[T]) iter.S
 }
 
 func onMailClient1(c *dial.Connections) op.Service[window] {
-	return dial.Session(c, dial.Identity{Name: "the mail client", Provider: "lys-mail-client"},
+	return dial.Session(c, dial.Identity{Name: "the mail client", Provider: mailapi.ClientProgram},
 		func(conn *dbus.Conn) window { return mailapi.NewApp(conn) })
 }

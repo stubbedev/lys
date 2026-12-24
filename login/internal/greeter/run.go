@@ -36,6 +36,7 @@ import (
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/greeterstate"
 	"github.com/stubbedev/lys/login/internal/layouts"
+	"github.com/stubbedev/lys/login/program"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -286,7 +287,7 @@ func windowConfig(root widget.Widget, onPresented func(), capture func(app.Accel
 	cfg := app.WindowConfig{
 		KeyCapture: capture,
 		OnOutputs:  onOutputs,
-		Title:      "lys-greeter",
+		Title:      program.Greeter,
 		AppID:      "dev.stubbe.lys.greeter",
 		Root:       root,
 		Background: render.RGB(0, 0, 0),

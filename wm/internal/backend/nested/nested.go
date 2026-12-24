@@ -300,7 +300,7 @@ func (b *Backend) AddOutput() (_ *Output, err error) {
 	if o.toplevel, err = o.xdgSurface.GetToplevel(toplevelEvents{o}); err != nil {
 		return nil, err
 	}
-	if err := errors.Join(o.toplevel.SetTitle("lys-wm "+o.name), o.toplevel.SetAppID("lys-wm"), o.surface.Commit()); err != nil {
+	if err := errors.Join(o.toplevel.SetTitle(wmipc.Program+" "+o.name), o.toplevel.SetAppID(wmipc.Program), o.surface.Commit()); err != nil {
 		return nil, err
 	}
 	b.outputs = append(b.outputs, o)

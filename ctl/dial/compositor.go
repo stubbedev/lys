@@ -15,7 +15,7 @@ import (
 // has its own.
 func Compositor[S any](client func(*wmclient.Client) S) op.Service[S] {
 	return op.Service[S]{
-		Name: "the compositor", Provider: "lys-wm", Kind: compositorKindOf,
+		Name: "the compositor", Provider: wmipc.Program, Kind: compositorKindOf,
 		Dial: func(context.Context) (S, error) {
 			path, err := wmclient.Find(os.Getenv)
 			if err != nil {

@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
+	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -393,7 +394,7 @@ func TestDmenuSessionFiltersAndAccepts(t *testing.T) {
 		t.Fatalf("windows = %d", len(h.windows))
 	}
 	w := h.windows[0]
-	if w.cfg.Namespace != "lys-shell-launcher" || w.cfg.Keyboard != app.KeyboardExclusive || w.cfg.Anchor != app.AnchorTop|app.AnchorBottom|app.AnchorLeft|app.AnchorRight || w.cfg.Layer != app.LayerOverlay {
+	if w.cfg.Namespace != string(layers.Launcher) || w.cfg.Keyboard != app.KeyboardExclusive || w.cfg.Anchor != app.AnchorTop|app.AnchorBottom|app.AnchorLeft|app.AnchorRight || w.cfg.Layer != app.LayerOverlay {
 		t.Errorf("layer = %+v", w.cfg)
 	}
 	if w.focused() != widget.Widget(h.s.cur.views.Entry) || h.s.sel != 0 {

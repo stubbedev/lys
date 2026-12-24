@@ -8,6 +8,9 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 )
 
+// Program is the daemon's executable.
+const Program = "lys-power"
+
 // Name is lys-power's one name on the system bus.
 const Name = "dev.stubbe.lys.Power1"
 

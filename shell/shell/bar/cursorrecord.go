@@ -7,11 +7,9 @@ import (
 	"os/exec"
 	"strings"
 	"time"
-)
 
-// lysLoginCommand is lys-login's CLI, which speaks to its display
-// manager.
-const lysLoginCommand = "lys-login"
+	"github.com/stubbedev/lys/login/program"
+)
 
 // lysLoginTimeout bounds a lys-login command: one exchange on the
 // display manager's socket.
@@ -24,13 +22,13 @@ func lysLogin(ctx context.Context, subcommand string) error {
 	ctx, cancel := context.WithTimeout(ctx, lysLoginTimeout)
 	defer cancel()
 	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, lysLoginCommand, subcommand) //nolint:gosec // one of lys-login's subcommands this file names
+	cmd := exec.CommandContext(ctx, program.Login, subcommand) //nolint:gosec // one of lys-login's subcommands this file names
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return fmt.Errorf("%s %s: %w: %s", lysLoginCommand, subcommand, err, msg)
+			return fmt.Errorf("%s %s: %w: %s", program.Login, subcommand, err, msg)
 		}
-		return fmt.Errorf("%s %s: %w", lysLoginCommand, subcommand, err)
+		return fmt.Errorf("%s %s: %w", program.Login, subcommand, err)
 	}
 	return nil
 }
@@ -50,7 +48,7 @@ func recordCursor(ctx context.Context) error {
 // free VT, keeping this session running, locked: `lys-login
 // switch-user`. Nil while lys-login is not on the path lookPath reads.
 func switchUser(lookPath func(string) (string, error)) func(ctx context.Context) error {
-	if _, err := lookPath(lysLoginCommand); err != nil {
+	if _, err := lookPath(program.Login); err != nil {
 		return nil
 	}
 	return func(ctx context.Context) error { return lysLogin(ctx, "switch-user") }

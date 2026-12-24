@@ -3,6 +3,7 @@ package notify
 import (
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/ui/identity"
 )
 
 // The wire builders, pure and table-tested: the same Notification
@@ -68,7 +69,7 @@ func classicMessage(nf Notification) fdnotify.Message {
 		actions = append(actions, fdnotify.Action{Key: a.Key, Label: a.Label})
 	}
 	return fdnotify.Message{
-		AppName: "lys-ui",
+		AppName: identity.Name,
 		AppIcon: nf.Icon,
 		Summary: nf.Title,
 		Body:    nf.Body,

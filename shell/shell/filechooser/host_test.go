@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -406,7 +407,7 @@ func (hs *harness) uri(rel string) string { return urischeme.File + filepath.Joi
 func TestOpenAnswersTheSelectedFile(t *testing.T) {
 	hs := newHarness(t, "")
 	got := hs.open(t, filechooseripc.OpenRequest{Title: "Pick one"})
-	if hs.cfg.Layer != app.LayerOverlay || hs.cfg.Namespace != "lys-shell-file-chooser" || hs.cfg.Keyboard != app.KeyboardExclusive {
+	if hs.cfg.Layer != app.LayerOverlay || hs.cfg.Namespace != string(layers.FileChooser) || hs.cfg.Keyboard != app.KeyboardExclusive {
 		t.Errorf("surface = %+v", hs.cfg)
 	}
 	var l []string

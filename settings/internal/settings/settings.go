@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -69,7 +70,7 @@ func Run(page, setting string) error {
 			return fmt.Errorf("settings: no page %q", page)
 		}
 	}
-	started, err := apptheme.Start("lys-settings", svc, fontPx)
+	started, err := apptheme.Start(settingspage.Program, svc, fontPx)
 	if err != nil {
 		return fmt.Errorf("settings: %w", err)
 	}

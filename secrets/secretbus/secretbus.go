@@ -8,6 +8,9 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
+// Program is the executable of the service, and the name of its directories.
+const Program = "lys-secrets"
+
 // BusName is the Secret Service's well-known name, ServicePath its
 // service object and NoObject the path that names no prompt, collection
 // or item.

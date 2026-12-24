@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/fsd"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -74,7 +75,7 @@ func TestEnsureSetup(t *testing.T) {
 
 func TestThemeSearchPaths(t *testing.T) {
 	data := t.TempDir()
-	system := filepath.Join(data, "lys-shell", "icons")
+	system := filepath.Join(data, identity.Name, "icons")
 	if err := os.MkdirAll(system, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -286,8 +287,8 @@ func TestSystemIconRootsFollowTheSystemDataDirectories(t *testing.T) {
 
 func TestSystemIconPathsAreTheExistingAbsoluteRoots(t *testing.T) {
 	cwd, data := t.TempDir(), t.TempDir()
-	system := filepath.Join(data, "lys-shell", "icons")
-	for _, dir := range []string{system, filepath.Join(cwd, "relative", "lys-shell", "icons")} {
+	system := filepath.Join(data, identity.Name, "icons")
+	for _, dir := range []string{system, filepath.Join(cwd, "relative", identity.Name, "icons")} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}

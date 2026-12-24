@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/tokens"
 )
 
@@ -171,7 +172,7 @@ func TestResolvePalette(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
 	fallback := config.DefaultsStyling().ActivePalette()
-	writeJSON(t, filepath.Join(cache, "lys-shell", "matugen-colors.json"), matugenOld)
+	writeJSON(t, filepath.Join(cache, identity.Name, "matugen-colors.json"), matugenOld)
 	writeJSON(t, filepath.Join(cache, "wal", "colors.json"), `{"special": {"background": "#e0e0e0", "foreground": "#101010"},
   "colors": {"color1": "#1", "color2": "#2", "color3": "#3", "color4": "#4", "color7": "#7"}}`)
 
@@ -231,7 +232,7 @@ func TestResolvePaletteFromTheWallpaperProvider(t *testing.T) {
 	if got, err := ResolvePalette(fallback, s); err != nil || got != fallback {
 		t.Errorf("no wallpaper palette = %+v, %v; want the fallback and no error", got, err)
 	}
-	writeJSON(t, filepath.Join(cache, "lys-shell", "wallpaper-colors.json"), matugenOld)
+	writeJSON(t, filepath.Join(cache, identity.Name, "wallpaper-colors.json"), matugenOld)
 	if got, err := ResolvePalette(fallback, s); err != nil || got.Primary != "#4090ff" {
 		t.Errorf("wallpaper palette = %+v, %v; want its dark primary", got, err)
 	}
@@ -239,7 +240,7 @@ func TestResolvePaletteFromTheWallpaperProvider(t *testing.T) {
 	if got, _ := ResolvePalette(fallback, s); got.Primary != "#2060cc" {
 		t.Errorf("wallpaper palette, light = %s, want its light primary", got.Primary)
 	}
-	writeJSON(t, filepath.Join(cache, "lys-shell", "wallpaper-colors.json"), `{"colors": 3}`)
+	writeJSON(t, filepath.Join(cache, identity.Name, "wallpaper-colors.json"), `{"colors": 3}`)
 	if got, err := ResolvePalette(fallback, s); err == nil || got != fallback {
 		t.Errorf("a broken wallpaper palette = %+v, %v; want the fallback and the error", got, err)
 	}

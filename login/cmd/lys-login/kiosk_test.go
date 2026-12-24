@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 // deviceFreeSeat is a seat udev tags no device for, so the kiosk under
@@ -43,7 +45,7 @@ func TestKioskBecomesTheCompositorWithTheGreeterAsItsOneProgram(t *testing.T) {
 	dir, greetArgs := greetArgsIn(t)
 	runtimeDir := t.TempDir()
 	seen := filepath.Join(dir, "seen")
-	compositor := filepath.Join(dir, "lys-wm")
+	compositor := filepath.Join(dir, wmipc.Program)
 	if err := os.WriteFile(compositor, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" \"GREETD_SOCK=$GREETD_SOCK\" \"XDG_CACHE_HOME=$XDG_CACHE_HOME\" > "+seen+"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}

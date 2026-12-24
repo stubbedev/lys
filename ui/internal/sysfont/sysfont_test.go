@@ -164,7 +164,7 @@ func TestFallbackChain(t *testing.T) {
 	ch := Fallback(primary, nil)
 
 	t.Run("fully covered text never consults the store", func(t *testing.T) {
-		s := ch.Shape("lys-ui", 14)
+		s := ch.Shape("Label", 14)
 		if s.Runs() != 1 {
 			t.Errorf("Runs = %d, want 1", s.Runs())
 		}

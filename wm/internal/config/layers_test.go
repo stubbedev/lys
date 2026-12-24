@@ -15,7 +15,7 @@ import (
 
 var noFiles = Host{ReadFile: func(path string) ([]byte, error) { return nil, fmt.Errorf("open %s: %w", path, fs.ErrNotExist) }}
 
-func layers(config, runtime string) []Layer {
+func configAndRuntime(config, runtime string) []Layer {
 	return []Layer{
 		{Source: SourceConfig, File: "config.yaml", Data: []byte(config)},
 		{Source: SourceRuntime, File: configfile.Runtime, Data: []byte(runtime)},
@@ -23,7 +23,7 @@ func layers(config, runtime string) []Layer {
 }
 
 func TestARuntimeOverrideWinsAndWhatItLeavesOutFallsThrough(t *testing.T) {
-	cfg, err := ParseLayers(compositor.DefaultAccent, noFiles, layers("gaps:\n  inner: 3\nborders:\n  width: 5\n", "gaps:\n  inner: 7\n")...)
+	cfg, err := ParseLayers(compositor.DefaultAccent, noFiles, configAndRuntime("gaps:\n  inner: 3\nborders:\n  width: 5\n", "gaps:\n  inner: 7\n")...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestARuntimeOverrideWinsAndWhatItLeavesOutFallsThrough(t *testing.T) {
 }
 
 func TestARuntimeOverrideReplacesAListWhole(t *testing.T) {
-	cfg, err := ParseLayers(compositor.DefaultAccent, noFiles, layers("autostart: [a, b]\n", "autostart: [c]\n")...)
+	cfg, err := ParseLayers(compositor.DefaultAccent, noFiles, configAndRuntime("autostart: [a, b]\n", "autostart: [c]\n")...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,29 +69,29 @@ func TestARuntimeOverrideAppliesOverTheBuiltInConfig(t *testing.T) {
 }
 
 func TestABadOverrideNamesItsOwnFileLineAndKey(t *testing.T) {
-	_, err := ParseLayers(compositor.DefaultAccent, noFiles, layers("borders:\n  width: 2\n", "\ngaps:\n  inner: -1\n")...)
+	_, err := ParseLayers(compositor.DefaultAccent, noFiles, configAndRuntime("borders:\n  width: 2\n", "\ngaps:\n  inner: -1\n")...)
 	if err == nil || !strings.Contains(err.Error(), configfile.Runtime+":3: gaps.inner: -1 is not zero or more") {
 		t.Fatalf("%v", err)
 	}
-	_, err = ParseLayers(compositor.DefaultAccent, noFiles, layers("gaps:\n  inner: -1\n", "borders:\n  width: 2\n")...)
+	_, err = ParseLayers(compositor.DefaultAccent, noFiles, configAndRuntime("gaps:\n  inner: -1\n", "borders:\n  width: 2\n")...)
 	if err == nil || !strings.Contains(err.Error(), "config.yaml:2: gaps.inner") {
 		t.Fatalf("a bad config.yaml key below an override: %v", err)
 	}
 }
 
 func TestAnOverrideThatDoesNotDecodeNamesItsOwnFileAndLine(t *testing.T) {
-	_, err := ParseLayers(compositor.DefaultAccent, noFiles, layers("gaps:\n  inner: 1\n", "\ntabs:\n  height: tall\n")...)
+	_, err := ParseLayers(compositor.DefaultAccent, noFiles, configAndRuntime("gaps:\n  inner: 1\n", "\ntabs:\n  height: tall\n")...)
 	if err == nil || !strings.Contains(err.Error(), configfile.Runtime+": yaml: unmarshal errors:\n  line 3: cannot unmarshal") {
 		t.Fatalf("%v", err)
 	}
-	_, err = ParseLayers(compositor.DefaultAccent, noFiles, layers("", "gaps: [\n")...)
+	_, err = ParseLayers(compositor.DefaultAccent, noFiles, configAndRuntime("", "gaps: [\n")...)
 	if err == nil || !strings.HasPrefix(err.Error(), configfile.Runtime+": ") {
 		t.Fatalf("an override that is not YAML: %v", err)
 	}
 }
 
 func TestAnUnknownKeyInAnOverrideWarnsAtItsLine(t *testing.T) {
-	cfg, err := ParseLayers(compositor.DefaultAccent, noFiles, layers("gaps:\n  inner: 1\n", "gaps:\n  wide: 1\n")...)
+	cfg, err := ParseLayers(compositor.DefaultAccent, noFiles, configAndRuntime("gaps:\n  inner: 1\n", "gaps:\n  wide: 1\n")...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestAnUnknownKeyInAnOverrideWarnsAtItsLine(t *testing.T) {
 }
 
 func TestEachBindRemembersTheFileItCameFrom(t *testing.T) {
-	cfg, err := ParseLayers(compositor.DefaultAccent, noFiles, layers("binds:\n  - {chord: SUPER + Q, action: kill}\n", "submaps:\n  resize:\n    - {chord: SUPER + Q, action: kill}\n")...)
+	cfg, err := ParseLayers(compositor.DefaultAccent, noFiles, configAndRuntime("binds:\n  - {chord: SUPER + Q, action: kill}\n", "submaps:\n  resize:\n    - {chord: SUPER + Q, action: kill}\n")...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestEachBindRemembersTheFileItCameFrom(t *testing.T) {
 }
 
 func TestSourcesSayWhichLayerEachKeyComesFrom(t *testing.T) {
-	keys, err := Sources(layers("gaps:\n  inner: 3\n  outer: 4\ninput:\n  devices:\n    \"Mouse.v2\": {tap: true}\n", "gaps:\n  inner: 7\n")...)
+	keys, err := Sources(configAndRuntime("gaps:\n  inner: 3\n  outer: 4\ninput:\n  devices:\n    \"Mouse.v2\": {tap: true}\n", "gaps:\n  inner: 7\n")...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func warnings(cfg Config) []string {
 }
 
 func TestACommandLysSettingsWroteRunsWhatTookOver(t *testing.T) {
-	cfg, err := ParseLayers(compositor.DefaultAccent, noFiles, layers("", formerCommands)...)
+	cfg, err := ParseLayers(compositor.DefaultAccent, noFiles, configAndRuntime("", formerCommands)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestACommandLysSettingsWroteRunsWhatTookOver(t *testing.T) {
 }
 
 func TestAPersonsFormerCommandIsWarnedOfAndLeftAlone(t *testing.T) {
-	cfg, err := ParseLayers(compositor.DefaultAccent, noFiles, layers(formerCommands, "")...)
+	cfg, err := ParseLayers(compositor.DefaultAccent, noFiles, configAndRuntime(formerCommands, "")...)
 	if err != nil {
 		t.Fatal(err)
 	}

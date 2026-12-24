@@ -23,10 +23,12 @@ import (
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/fprint"
 	"github.com/stubbedev/lys/login/internal/greeteroptions"
+	"github.com/stubbedev/lys/login/program"
 )
 
 const quietWindow = 100 * time.Millisecond
@@ -52,7 +54,7 @@ func fakeSessionWorker() int {
 		return 1
 	}
 	if slices.Contains(os.Args, "--autologin") {
-		if !slices.Contains(os.Args, AutologinService) || slices.Contains(os.Args, "--fingerprint-service") {
+		if !slices.Contains(os.Args, program.AutologinService) || slices.Contains(os.Args, "--fingerprint-service") {
 			_ = ch.send(event{Kind: evFailed, Text: "not the autologin service"})
 			return 0
 		}
@@ -66,7 +68,7 @@ func fakeSessionWorker() int {
 	}
 	fingerprint := false
 	if i := slices.Index(os.Args, "--fingerprint-service"); i >= 0 {
-		if i+1 >= len(os.Args) || os.Args[i+1] != FingerprintService {
+		if i+1 >= len(os.Args) || os.Args[i+1] != program.FingerprintService {
 			_ = ch.send(event{Kind: evFailed, Text: "not the fingerprint service"})
 			return 0
 		}
@@ -215,7 +217,7 @@ func finishLogin(t *testing.T, login *pendingLogin) []uint32 {
 }
 
 func testOptions() Options {
-	return Options{Service: "lys-login", VT: 7, Self: os.Args[0]}
+	return Options{Service: program.Login, VT: 7, Self: os.Args[0]}
 }
 
 // serve runs the daemon's side of one greeter connection.
@@ -443,13 +445,13 @@ func TestLookupIn(t *testing.T) {
 
 func TestTheGreeterWorkerTakesTheScreenFromTheSplash(t *testing.T) {
 	o := testOptions()
-	o.GreeterUser, o.RuntimeDir, o.Compositor = "lys-greeter", dmsocket.DefaultRuntimeDir, []string{"lys-wm"}
+	o.GreeterUser, o.RuntimeDir, o.Compositor = program.Greeter, dmsocket.DefaultRuntimeDir, []string{wmipc.Program}
 	o.Splash = "/usr/bin/lys-splash"
 	got := o.greeterWorkerArgs("/run/lys-login/greeter.sock", "/run/lys-login/kiosk.yaml", o.VT)
 	want := []string{
-		"worker", "greeter", "--splash", "/usr/bin/lys-splash", "--service", "lys-login", "--vt", "7", "--user", "lys-greeter",
+		"worker", "greeter", "--splash", "/usr/bin/lys-splash", "--service", program.Login, "--vt", "7", "--user", program.Greeter,
 		"--env", auth.GreetdSockEnv + "=/run/lys-login/greeter.sock", "--env", RuntimeDirEnv + "=/run/lys-login", "--",
-		"lys-wm", "--config", "/run/lys-login/kiosk.yaml",
+		wmipc.Program, "--config", "/run/lys-login/kiosk.yaml",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("greeter worker args = %q, want %q", got, want)
@@ -458,7 +460,7 @@ func TestTheGreeterWorkerTakesTheScreenFromTheSplash(t *testing.T) {
 
 func TestWithoutASplashTheGreeterWorkerNamesNone(t *testing.T) {
 	o := testOptions()
-	o.GreeterUser, o.RuntimeDir, o.Compositor = "lys-greeter", dmsocket.DefaultRuntimeDir, []string{"lys-wm"}
+	o.GreeterUser, o.RuntimeDir, o.Compositor = program.Greeter, dmsocket.DefaultRuntimeDir, []string{wmipc.Program}
 	if got := o.greeterWorkerArgs("/run/lys-login/greeter.sock", "/run/lys-login/kiosk.yaml", o.VT); slices.Contains(got, "--splash") {
 		t.Errorf("greeter worker args = %q, want no --splash: the machine has none", got)
 	}
@@ -466,12 +468,12 @@ func TestWithoutASplashTheGreeterWorkerNamesNone(t *testing.T) {
 
 func TestGreeterKnowsTheRuntimeDir(t *testing.T) {
 	o := testOptions()
-	o.GreeterUser, o.RuntimeDir, o.Compositor = "lys-greeter", dmsocket.DefaultRuntimeDir, []string{"lys-wm"}
+	o.GreeterUser, o.RuntimeDir, o.Compositor = program.Greeter, dmsocket.DefaultRuntimeDir, []string{wmipc.Program}
 	got := o.greeterWorkerArgs("/run/lys-login/greeter.sock", "/run/lys-login/kiosk.yaml", o.VT)
 	want := []string{
-		"worker", "greeter", "--service", "lys-login", "--vt", "7", "--user", "lys-greeter",
+		"worker", "greeter", "--service", program.Login, "--vt", "7", "--user", program.Greeter,
 		"--env", auth.GreetdSockEnv + "=/run/lys-login/greeter.sock", "--env", RuntimeDirEnv + "=/run/lys-login", "--",
-		"lys-wm", "--config", "/run/lys-login/kiosk.yaml",
+		wmipc.Program, "--config", "/run/lys-login/kiosk.yaml",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("greeter worker args = %q, want %q", got, want)
@@ -907,9 +909,9 @@ func TestEachLoginMethodStartsItsWorker(t *testing.T) {
 		method loginMethod
 		want   []string
 	}{
-		{passwordLogin, []string{"--service", "lys-login"}},
-		{passwordOrFingerprintLogin, []string{"--service", "lys-login", "--fingerprint-service", FingerprintService}},
-		{autoLogin, []string{"--service", AutologinService, "--autologin"}},
+		{passwordLogin, []string{"--service", program.Login}},
+		{passwordOrFingerprintLogin, []string{"--service", program.Login, "--fingerprint-service", program.FingerprintService}},
+		{autoLogin, []string{"--service", program.AutologinService, "--autologin"}},
 	} {
 		got, err := o.sessionWorkerArgs(7, c.method)
 		if err != nil {

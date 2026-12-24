@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
@@ -112,8 +113,8 @@ func TestPackagesRecommendWhatTheBuiltInBindsRun(t *testing.T) {
 }
 
 func portalPackage(backend string) string {
-	if backend == "lys-shell" || strings.HasPrefix(backend, "lys-shell-") {
-		return "lys-shell"
+	if backend == identity.Name || strings.HasPrefix(backend, "lys-shell-") {
+		return identity.Name
 	}
 	return "xdg-desktop-portal-" + backend
 }

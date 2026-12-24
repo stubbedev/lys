@@ -26,6 +26,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/sdnotify"
 	"github.com/stubbedev/lys/lib/userdb"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/cursorrecord"
 	"github.com/stubbedev/lys/login/dmsocket"
@@ -73,7 +74,7 @@ func main() {
 // workerFlags are the flags every worker takes.
 func workerFlags(fs *flag.FlagSet) *dm.WorkerOptions {
 	o := &dm.WorkerOptions{UserDB: userdb.SocketPath}
-	fs.StringVar(&o.Service, "service", "lys-login", "PAM service")
+	fs.StringVar(&o.Service, "service", program.Login, "PAM service")
 	fs.IntVar(&o.VT, "vt", 1, "virtual terminal")
 	fs.StringVar(&o.Splash, "splash", "", "lys-splash, which the greeter takes the screen from")
 	return o
@@ -82,8 +83,8 @@ func workerFlags(fs *flag.FlagSet) *dm.WorkerOptions {
 func parseDaemonArgs(args []string) (dm.Options, int) {
 	fs := flag.NewFlagSet("lys-login-daemon run", flag.ContinueOnError)
 	wo := workerFlags(fs)
-	greeterUser := fs.String("greeter-user", "lys-greeter", "account the greeter runs as")
-	compositor := fs.String("compositor", "lys-wm", "the greeter's compositor")
+	greeterUser := fs.String("greeter-user", program.Greeter, "account the greeter runs as")
+	compositor := fs.String("compositor", wmipc.Program, "the greeter's compositor")
 	runtimeDir := fs.String("runtime-dir", dmsocket.DefaultRuntimeDir, "directory for the greeter's socket and the display manager's")
 	autologinUser := fs.String("autologin", "", "log this user in once per boot, before the first greeter")
 	autologinSession := fs.String("autologin-session", "", "the session id the autologin starts, else the last session or the first offered")
@@ -223,7 +224,7 @@ func worker(args []string) int {
 	kind := dm.WorkerKind(args[0])
 	fs := flag.NewFlagSet("lys-login-daemon worker "+string(kind), flag.ContinueOnError)
 	wo := workerFlags(fs)
-	user := fs.String("user", "lys-greeter", "the greeter's account")
+	user := fs.String("user", program.Greeter, "the greeter's account")
 	var env multiFlag
 	fs.Var(&env, "env", "KEY=value for the greeter's compositor (repeatable)")
 	fs.StringVar(&wo.RuntimeDir, "runtime-dir", dmsocket.DefaultRuntimeDir, "directory for the lock a session holds while it runs")

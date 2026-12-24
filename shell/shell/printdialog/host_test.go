@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
+	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
@@ -209,7 +210,7 @@ func document(t *testing.T, body string) *os.File {
 func TestPrepareListsQueuesAndAnswersTheForm(t *testing.T) {
 	hs := newHarness(t)
 	got, c := hs.prepare(t)
-	if c.Namespace != "lys-shell-print" || c.Layer != app.LayerOverlay {
+	if c.Namespace != string(layers.Print) || c.Layer != app.LayerOverlay {
 		t.Errorf("surface = %+v", c)
 	}
 	labels := treetest.Labels(c.Root)

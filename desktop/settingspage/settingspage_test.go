@@ -65,7 +65,7 @@ func TestEncodeRefusesAPageThatCouldNotOpen(t *testing.T) {
 }
 
 func TestArgvOpensThePage(t *testing.T) {
-	if got := (Page{ID: "wm-input"}).Argv(); !slices.Equal(got, []string{"lys-settings", "--page", "wm-input"}) {
+	if got := (Page{ID: "wm-input"}).Argv(); !slices.Equal(got, []string{Program, "--page", "wm-input"}) {
 		t.Fatalf("%q", got)
 	}
 }
@@ -147,7 +147,7 @@ func TestAListerAsksAgainAfterAFailure(t *testing.T) {
 }
 
 func TestASettingsArgvOpensTheSetting(t *testing.T) {
-	if got := (Setting{Path: "wm:input.touchpad.natural_scroll"}).Argv(); !slices.Equal(got, []string{"lys-settings", "--setting", "wm:input.touchpad.natural_scroll"}) {
+	if got := (Setting{Path: "wm:input.touchpad.natural_scroll"}).Argv(); !slices.Equal(got, []string{Program, "--setting", "wm:input.touchpad.natural_scroll"}) {
 		t.Fatalf("%q", got)
 	}
 }

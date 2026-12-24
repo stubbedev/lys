@@ -28,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/login/internal/greeteroptions"
 	"github.com/stubbedev/lys/login/internal/keyboard"
 	"github.com/stubbedev/lys/login/internal/kiosk"
+	"github.com/stubbedev/lys/login/program"
 )
 
 // Options configure the daemon.
@@ -65,11 +66,6 @@ type Autologin struct {
 	User    string
 	Session auth.Session
 }
-
-const (
-	AutologinService   = "lys-login-autologin"
-	FingerprintService = "lys-login-fingerprint"
-)
 
 // WorkerMode is the mode the display manager starts itself in for a worker
 // that runs a WorkerKind.
@@ -873,9 +869,9 @@ func (o Options) sessionWorkerArgs(vt int, method loginMethod) ([]string, error)
 	args := []string{WorkerMode, string(SessionWorker), "--vt", strconv.Itoa(vt), "--runtime-dir", o.RuntimeDir}
 	switch method {
 	case autoLogin:
-		return append(args, "--service", AutologinService, "--autologin"), nil
+		return append(args, "--service", program.AutologinService, "--autologin"), nil
 	case passwordOrFingerprintLogin:
-		return append(args, "--service", o.Service, "--fingerprint-service", FingerprintService), nil
+		return append(args, "--service", o.Service, "--fingerprint-service", program.FingerprintService), nil
 	case passwordLogin:
 		return append(args, "--service", o.Service), nil
 	}

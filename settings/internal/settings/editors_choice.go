@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc/wmschema"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/ui/widget"
@@ -25,14 +26,6 @@ import (
 const (
 	choiceListPx    = 320
 	checkMark       = "✓ "
-	wmColorFormat   = "lys-wm-color"
-	wmFontFormat    = "lys-wm-font-file"
-	wmLayoutFormat  = "lys-wm-xkb-layout"
-	wmVariantFormat = "lys-wm-xkb-variant"
-	wmOptionsFormat = "lys-wm-xkb-options"
-	wmModelFormat   = "lys-wm-xkb-model"
-	wmRulesFormat   = "lys-wm-xkb-rules"
-	wmCommandFormat = "lys-wm-command"
 	listBrowsers    = "browser"
 	listFileManager = "file-manager"
 	listSSHClients  = "ssh-client"
@@ -49,7 +42,7 @@ func hostLists(h host, clock widgets.Clock) map[string]lister {
 		"PopupMonitor":        h.outputs,
 		"ReplayOutput":        h.outputs,
 		"IconTheme":           h.iconThemes,
-		"lys-wm-icon-theme":   h.iconThemes,
+		wmschema.IconTheme:    h.iconThemes,
 		"CursorTheme":         h.cursorThemes,
 		"Program":             h.programs,
 		listBrowsers:          h.browsers,
@@ -63,12 +56,12 @@ func hostLists(h host, clock widgets.Clock) map[string]lister {
 		"TempSensor":          h.sensors,
 		"AudioSource":         audioSources,
 		"PamService":          h.pamServices,
-		"lys-wm-drm-device":   h.drmDevices,
-		wmLayoutFormat:        func() []choice { return x().layouts },
-		wmVariantFormat:       func() []choice { return x().variants },
-		wmOptionsFormat:       func() []choice { return x().options },
-		wmModelFormat:         func() []choice { return x().models },
-		wmRulesFormat:         func() []choice { return x().rules },
+		wmschema.DRMDevice:    h.drmDevices,
+		wmschema.Layout:       func() []choice { return x().layouts },
+		wmschema.Variant:      func() []choice { return x().variants },
+		wmschema.Options:      func() []choice { return x().options },
+		wmschema.Model:        func() []choice { return x().models },
+		wmschema.Rules:        func() []choice { return x().rules },
 		listLayoutNames:       func() []choice { return layoutNames(x()) },
 		listXKBSource:         func() []choice { return xkbSources(x()) },
 	}
@@ -148,15 +141,15 @@ func semanticEditor(k *kit, s slot, path string, meta config.FieldMeta) (control
 		return newChoiceEditor(k, s, choiceSpec{list: fixed(bitwardenServers...), free: true}), true
 	case "IdleTimeout":
 		return newIdleTimes(k, s), true
-	case wmColorFormat:
+	case wmschema.Color:
 		return wmColorEditor(k, s, meta.Optional), true
-	case wmFontFormat:
+	case wmschema.FontFile:
 		return newWMFontEditor(k, s), true
-	case wmChordFormat:
+	case wmschema.Chord:
 		return newChordEditor(k, s), true
-	case wmCommandFormat:
+	case wmschema.Command:
 		return newChoiceEditor(k, s, choiceSpec{list: k.appCommands, unset: optionalUnset(meta.Optional)}), true
-	case wmActionFormat:
+	case wmschema.Action:
 		f, _ := k.wm.fieldOf(path)
 		return newWMActionEditor(k, s, f.Actions), true
 	}
@@ -174,9 +167,9 @@ func semanticEditor(k *kit, s slot, path string, meta config.FieldMeta) (control
 	}
 	spec := choiceSpec{list: list, special: meta.Variants, unset: optionalUnset(meta.Optional)}
 	switch meta.Type {
-	case wmLayoutFormat, wmOptionsFormat:
+	case wmschema.Layout, wmschema.Options:
 		spec.expand, spec.known = toggleList, allListed
-	case wmVariantFormat:
+	case wmschema.Variant:
 		layouts := func() []string { return splitList(wmSibling(k, path, "layout")) }
 		spec.expand, spec.known = variantChoices(layouts), variantsListed(layouts)
 	case "Program":

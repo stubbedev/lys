@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -101,7 +102,7 @@ func defaultAppsFixture(t *testing.T) (config string, choices *fakeChoices) {
 	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "none"))
 	t.Setenv("XDG_CONFIG_HOME", config)
 	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "none"))
-	t.Setenv("XDG_CURRENT_DESKTOP", "lys-wm")
+	t.Setenv("XDG_CURRENT_DESKTOP", wmipc.Program)
 	return config, choices
 }
 

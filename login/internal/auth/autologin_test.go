@@ -3,6 +3,8 @@ package auth
 import (
 	"errors"
 	"testing"
+
+	"github.com/stubbedev/lys/login/program"
 )
 
 func diskKey(secret string) diskPassphraseFunc {
@@ -16,20 +18,20 @@ func diskKey(secret string) diskPassphraseFunc {
 
 func TestAutologinTakesTheDiskPassphraseAsTheSecret(t *testing.T) {
 	f := &fakePAM{permit: true}
-	l, err := logins{pam: f, diskKey: diskKey("luks passphrase")}.passwordless("lys-login-autologin", "alice")
+	l, err := logins{pam: f, diskKey: diskKey("luks passphrase")}.passwordless(program.AutologinService, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := string(l.TakeSecret().Password); got != "luks passphrase" {
 		t.Errorf("the secret is %q, want the passphrase systemd-cryptsetup cached", got)
 	}
-	if f.service != "lys-login-autologin" || f.user != "alice" {
+	if f.service != program.AutologinService || f.user != "alice" {
 		t.Errorf("transaction %s for %s", f.service, f.user)
 	}
 }
 
 func TestAutologinWithoutAKeyHasNoSecret(t *testing.T) {
-	l, err := logins{pam: &fakePAM{permit: true}, diskKey: diskKey("")}.passwordless("lys-login-autologin", "alice")
+	l, err := logins{pam: &fakePAM{permit: true}, diskKey: diskKey("")}.passwordless(program.AutologinService, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +42,7 @@ func TestAutologinWithoutAKeyHasNoSecret(t *testing.T) {
 
 func TestAutologinFailsWhenTheKeyringCannotBeRead(t *testing.T) {
 	broken := errors.New("keyctl read: permission denied")
-	_, err := logins{pam: &fakePAM{permit: true}, diskKey: func() ([]byte, error) { return nil, broken }}.passwordless("lys-login-autologin", "alice")
+	_, err := logins{pam: &fakePAM{permit: true}, diskKey: func() ([]byte, error) { return nil, broken }}.passwordless(program.AutologinService, "alice")
 	if !errors.Is(err, broken) {
 		t.Fatalf("an unreadable keyring: %v, want it reported", err)
 	}
@@ -48,7 +50,7 @@ func TestAutologinFailsWhenTheKeyringCannotBeRead(t *testing.T) {
 
 func TestAutologinRefusesAStackThatAsks(t *testing.T) {
 	f := &fakePAM{password: "pw", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: "Password: "}}}}
-	_, err := logins{pam: f, diskKey: diskKey("unused")}.passwordless("lys-login-autologin", "alice")
+	_, err := logins{pam: f, diskKey: diskKey("unused")}.passwordless(program.AutologinService, "alice")
 	if _, ok := errors.AsType[*RefusedError](err); !ok {
 		t.Fatalf("a prompting stack: %v, want a refusal", err)
 	}

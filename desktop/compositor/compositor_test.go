@@ -1,6 +1,10 @@
 package compositor
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/wmipc"
+)
 
 func TestDetectTakesTheFirstAdvertisedSocketInOrder(t *testing.T) {
 	for _, tc := range []struct {
@@ -36,7 +40,7 @@ func TestAnEmptyVariableAdvertisesNothing(t *testing.T) {
 }
 
 func TestEveryKindHasItsName(t *testing.T) {
-	for k, want := range map[Kind]string{Unknown: "unknown", LysWM: "lys-wm", Hyprland: "Hyprland", Niri: "niri", Mango: "mango", Sway: "sway"} {
+	for k, want := range map[Kind]string{Unknown: "unknown", LysWM: wmipc.Program, Hyprland: "Hyprland", Niri: "niri", Mango: "mango", Sway: "sway"} {
 		if got := k.String(); got != want {
 			t.Errorf("%d: %q, want %q", k, got, want)
 		}

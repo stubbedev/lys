@@ -16,7 +16,7 @@ import (
 
 var yesNoActions = []Action{{Key: "deny", Label: "Deny"}, {Key: "allow", Label: "Allow"}}
 
-var yesNoQuestion = Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: time.Minute}
+var yesNoQuestion = Question{AppName: "Messages", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: time.Minute}
 
 var unanswered = Answer{ID: fdnotifytest.DaemonID}
 
@@ -223,7 +223,7 @@ func TestAskHearsADaemonOnItsOwnConnection(t *testing.T) {
 
 func TestOfferPostsTheButtonsAndReferenceWithoutWaiting(t *testing.T) {
 	bus, d := fdnotifytest.StartDaemon(t)
-	q := Question{AppName: "lys-shell", Summary: "s", Ref: "lys-mail:message:7", Actions: yesNoActions}
+	q := Question{AppName: "Messages", Summary: "s", Ref: "lys-mail:message:7", Actions: yesNoActions}
 	id, err := NewSender(bus.Conn(t)).Offer(context.Background(), q)
 	if err != nil || id != fdnotifytest.DaemonID {
 		t.Fatalf("offer: id %d, %v; want 9", id, err)

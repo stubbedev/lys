@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/internal/atspi/proto"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -445,7 +446,7 @@ type applicationIface struct {
 	b *Bridge
 }
 
-func (o *applicationIface) GetToolkitName() string           { return "lys-ui" }
+func (o *applicationIface) GetToolkitName() string           { return identity.Name }
 func (o *applicationIface) GetVersion() string               { return toolkitVersion }
 func (o *applicationIface) GetAtspiVersion() string          { return "2.1" }
 func (o *applicationIface) GetLocale(lctype uint32) string   { return "" }

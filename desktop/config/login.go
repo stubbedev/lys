@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/configfile"
+	"github.com/stubbedev/lys/desktop/identity"
 )
 
 // LoginConfig is the login screen: one screen, run as the greeter before
@@ -132,7 +133,7 @@ func DefaultsLogin() LoginConfig {
 		ClockFormat:        mustStrftime("%H:%M"),
 		DateFormat:         mustStrftime("%A, %B %-d"),
 		ShowFailedAttempts: true,
-		Lock:               LoginLockConfig{Enabled: true, PamService: "lys-shell", ShowMedia: true, ShowBattery: true, Fingerprint: true, ShowSwitchUser: true},
+		Lock:               LoginLockConfig{Enabled: true, PamService: identity.Name, ShowMedia: true, ShowBattery: true, Fingerprint: true, ShowSwitchUser: true},
 		Greeter:            LoginGreeterConfig{ShowUserList: true, ShowPowerButtons: true, MatchCursor: true, CursorSize: 24, ScreenReader: "orca", Fingerprint: true},
 	}
 }

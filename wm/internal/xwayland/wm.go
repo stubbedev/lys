@@ -10,6 +10,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/wire"
 	"github.com/stubbedev/lys/wm/internal/xdamage"
 	"github.com/stubbedev/lys/wm/internal/xres"
@@ -283,7 +284,7 @@ func (c *xconn) own(reuse *WMState) error {
 	for _, name := range supported {
 		support = binary.LittleEndian.AppendUint32(support, uint32(c.atoms[name]))
 	}
-	const name = "lys-wm"
+	const name = wmipc.Program
 	events := uint32(xproto.EventMaskSubstructureRedirect | xproto.EventMaskSubstructureNotify | xproto.EventMaskPropertyChange)
 	checks := []interface{ Check() error }{
 		xproto.ChangeWindowAttributesChecked(x, c.root, xproto.CwEventMask, []uint32{events}),

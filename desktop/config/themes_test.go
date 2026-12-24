@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/tokens"
 )
 
@@ -15,7 +16,7 @@ func TestBuiltinThemesTable(t *testing.T) {
 	if len(themes) != 45 {
 		t.Fatalf("builtins = %d, want 45", len(themes))
 	}
-	if themes[0].Name != "lys-shell" || themes[0].Palette != lysShellTheme {
+	if themes[0].Name != identity.Name || themes[0].Palette != lysShellTheme {
 		t.Errorf("first builtin = %+v, want the lys-shell theme", themes[0])
 	}
 	seen := map[string]bool{}

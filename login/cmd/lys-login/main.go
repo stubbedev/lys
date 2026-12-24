@@ -51,6 +51,7 @@ import (
 	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
 	"github.com/stubbedev/lys/lib/uaccess"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/cursorrecord"
 	"github.com/stubbedev/lys/login/dmsocket"
@@ -148,7 +149,7 @@ func greet(args []string) int {
 
 func kioskMode(args []string) int {
 	fs := flag.NewFlagSet("lys-login kiosk", flag.ContinueOnError)
-	compositor := fs.String("compositor", "lys-wm", "the greeter's compositor, started with the kiosk config")
+	compositor := fs.String("compositor", wmipc.Program, "the greeter's compositor, started with the kiosk config")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}

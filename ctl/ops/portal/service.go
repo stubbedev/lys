@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -39,7 +40,7 @@ type dialogs struct {
 }
 
 func onDialogs(c *dial.Connections) op.Service[dialogs] {
-	return dial.Session(c, dial.Identity{Name: "the portal dialogs", Provider: "lys-shell"},
+	return dial.Session(c, dial.Identity{Name: "the portal dialogs", Provider: identity.Name},
 		func(conn *dbus.Conn) dialogs {
 			return dialogs{
 				files:   filechooseripc.NewClient(conn),

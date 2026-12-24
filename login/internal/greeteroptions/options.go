@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/internal/sessions"
+	"github.com/stubbedev/lys/login/program"
 )
 
 // The directories of session files under a data directory.
@@ -25,13 +26,12 @@ const (
 const GreetMode = "greet"
 
 const (
-	stateApp        = "lys-greeter"
 	lastSessionFile = "last-session"
 )
 
 // SystemStatePath is the state file of the greeter the display manager
 // runs: under the directory every package gives the greeter's account.
-const SystemStatePath = "/var/lib/" + stateApp + "/" + lastSessionFile
+const SystemStatePath = "/var/lib/" + program.Greeter + "/" + lastSessionFile
 
 // Defaults are what a command line leaves unsaid: the session
 // directories and the state file.
@@ -49,7 +49,7 @@ type Defaults struct {
 // is refused.
 func UserDefaults(env xdg.Env) Defaults {
 	d := Defaults{dataDirs: env.DataDirs()}
-	dir, ok := env.StateDir(stateApp)
+	dir, ok := env.StateDir(program.Greeter)
 	if !ok {
 		d.stateErr = UsageError{"--state is not given, and neither XDG_STATE_HOME nor HOME holds an absolute path to keep the last session under"}
 		return d

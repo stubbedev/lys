@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
+	"github.com/stubbedev/lys/desktop/identity"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/baripc"
 )
@@ -26,7 +27,7 @@ type bars interface {
 }
 
 func onBar1(c *dial.Connections) op.Service[bars] {
-	return dial.Session(c, dial.Identity{Name: "the bar", Provider: "lys-shell"},
+	return dial.Session(c, dial.Identity{Name: "the bar", Provider: identity.Name},
 		func(conn *dbus.Conn) bars { return service{baripc.NewClient(conn)} })
 }
 

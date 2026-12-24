@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -36,7 +37,7 @@ func newFramePrompt(t *testing.T, mode treetest.DrawMode, num int, kind string) 
 		t.Cleanup(func() { hs.h.Dismiss(authHandle) })
 	case "secret":
 		const handle = "/r/secret"
-		go hs.h.Password(portaldialogs.Caller{Handle: handle, AppID: "lys-secrets"}, portaldialogs.PasswordRequest{Title: "Unlock the login keyring", Body: "An application wants a secret from the locked keyring."})
+		go hs.h.Password(portaldialogs.Caller{Handle: handle, AppID: secretbus.Program}, portaldialogs.PasswordRequest{Title: "Unlock the login keyring", Body: "An application wants a secret from the locked keyring."})
 		t.Cleanup(func() { hs.h.Dismiss(handle) })
 	default:
 		t.Fatalf("no prompt %q", kind)

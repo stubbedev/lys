@@ -46,8 +46,10 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
+// Program is the file manager's executable, and its icon.
+const Program = "lys-files"
+
 const (
-	program                   = "lys-files"
 	windowWidth, windowHeight = 1100, 720
 	fontPx                    = 14
 	toastLife                 = 5 * time.Second
@@ -104,7 +106,7 @@ func Run(paths []string, mode Mode) error {
 	db := mime.Load(xdg.OS.DataSearchPath())
 	apps := opener.NewIndex(xdg.OS, db)
 	defer apps.Close()
-	started, err := apptheme.Start(program, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawner)))
+	started, err := apptheme.Start(Program, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawner)))
 	if err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
@@ -335,7 +337,7 @@ func newNetwork(home string, session *dbus.Conn) *filebrowser.Network {
 // their thumbnails and previews, archives extracted to "archives" to be
 // browsed. "" without a cache directory, which keeps none of them.
 func cacheDir(name string) string {
-	dir, ok := xdg.OS.CacheDir(program)
+	dir, ok := xdg.OS.CacheDir(Program)
 	if !ok {
 		log.Printf("files: no cache directory; nothing is kept in %s", name)
 		return ""
@@ -366,7 +368,7 @@ func copies() *localcopy.Cache {
 // layout are kept across runs in "view", the servers connected to in
 // "servers". "" without a state directory, which keeps neither.
 func stateFile(name string) string {
-	dir, ok := xdg.OS.StateDir(program)
+	dir, ok := xdg.OS.StateDir(Program)
 	if !ok {
 		log.Printf("files: no state directory; nothing is kept in %s", name)
 		return ""

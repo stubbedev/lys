@@ -74,10 +74,10 @@ func TestLoadRefusesWhatIsNotAListAndAcceptsNone(t *testing.T) {
 func TestMarshalRoundTripsThroughLoad(t *testing.T) {
 	at := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
 	in := []Entry{
-		{Path: "/tmp/new file #1.txt", App: "lys-files", When: at.Add(time.Hour)},
-		{Path: "/tmp/old", App: "lys-ui", When: at},
+		{Path: "/tmp/new file #1.txt", App: "file-manager", When: at.Add(time.Hour)},
+		{Path: "/tmp/old", App: "text-editor", When: at},
 	}
-	data, err := Marshal(in, "lys-ui")
+	data, err := Marshal(in, "text-editor")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestMarshalRoundTripsThroughLoad(t *testing.T) {
 	if !slices.Equal(out, in) {
 		t.Errorf("round trip = %+v, want %+v", out, in)
 	}
-	empty, err := Marshal(nil, "lys-ui")
+	empty, err := Marshal(nil, "text-editor")
 	if err != nil || !strings.Contains(string(empty), "<xbel") {
 		t.Errorf("an empty list = %s, %v", empty, err)
 	}

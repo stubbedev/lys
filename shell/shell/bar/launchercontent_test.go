@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 )
@@ -37,7 +38,7 @@ func TestTheContentIndexOpensForWhatItsSourcesRead(t *testing.T) {
 	if first == nil || c.current.Load() == nil {
 		t.Fatal("no index for a content root")
 	}
-	if _, err := os.Stat(filepath.Join(cache, "lys-shell", "content-index.db")); err != nil {
+	if _, err := os.Stat(filepath.Join(cache, identity.Name, "content-index.db")); err != nil {
 		t.Errorf("the index is not under the cache directory: %v", err)
 	}
 	c.Touched(fileindex.Touched{All: true})

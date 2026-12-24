@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
@@ -13,7 +14,7 @@ func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 func TestEveryFormerCommandIsNamedOnce(t *testing.T) {
 	seen := map[string]bool{}
 	for _, c := range Commands {
-		if seen[c.Former] || c.Former != strings.Join(strings.Fields(c.Former), " ") || (c.Current != settingspage.Program && !strings.HasPrefix(c.Current, "lysctl ")) {
+		if seen[c.Former] || c.Former != strings.Join(strings.Fields(c.Former), " ") || (c.Current != settingspage.Program && !strings.HasPrefix(c.Current, identity.Name+" ")) {
 			t.Errorf("%+v", c)
 		}
 		seen[c.Former] = true

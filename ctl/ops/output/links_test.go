@@ -16,8 +16,10 @@ func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 
 func TestLinksOnlyItsClients(t *testing.T) {
 	opstest.RequireLinks(t,
+		"desktop/identity",
 		"lib/shellbus",
 		"power/autobrightness",
+		"power/powerbus",
 		"shell/service/brightnessipc",
 		"shell/service/nightlightipc",
 	)

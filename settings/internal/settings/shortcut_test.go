@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -281,7 +282,7 @@ func registerAppShortcuts(t *testing.T, registered string) {
 	t.Helper()
 	state := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", state)
-	writeFile(t, filepath.Join(state, "lys-shell", "portal-shortcuts.json"), registered)
+	writeFile(t, filepath.Join(state, identity.Name, "portal-shortcuts.json"), registered)
 }
 
 func TestAnAppShortcutRecordedBecomesAGlobalBind(t *testing.T) {

@@ -34,7 +34,7 @@ func Headless(t *testing.T) *wmclient.Client {
 // configuration, after its own.
 func HeadlessWith(t *testing.T, config string) *wmclient.Client {
 	t.Helper()
-	wm := filepath.Join(Binaries(t), "lys-wm")
+	wm := filepath.Join(Binaries(t), wmipc.Program)
 	dir := sockdir.Dir(t)
 	path := filepath.Join(dir, configfile.Main)
 	if err := os.WriteFile(path, []byte(headlessConfig+config), 0o600); err != nil {
@@ -82,7 +82,7 @@ func HeadlessWith(t *testing.T, config string) *wmclient.Client {
 			t.Fatalf("lys-wm exited: %v", waitErr)
 		default:
 		}
-		sockets, _ := filepath.Glob(filepath.Join(dir, "lys-wm", "*.sock"))
+		sockets, _ := filepath.Glob(filepath.Join(dir, wmipc.Program, "*.sock"))
 		if len(sockets) == 0 {
 			return false
 		}

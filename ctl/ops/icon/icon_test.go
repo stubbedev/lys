@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/opstest"
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/icons/icontest"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -215,7 +216,7 @@ func TestOpenGivesTheDirectoryToTheFileManager(t *testing.T) {
 		t.Errorf("without a file manager: got %+v", got)
 	}
 	manager := desktop.Handler(t, "files", "inode/directory")
-	base := filepath.Join(desktop.Root, "data", "lys-shell", "icons")
+	base := filepath.Join(desktop.Root, "data", identity.Name, "icons")
 	if got := clitest.Run(Noun(), "icon", "open"); got != (clitest.Outcome{Out: base + "\topened\n"}) {
 		t.Errorf("got %+v", got)
 	}

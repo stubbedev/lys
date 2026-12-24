@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/login/program"
 )
 
 // fakeLysLogin puts a lys-login on PATH that runs script with $out set
@@ -22,7 +23,7 @@ func fakeLysLogin(t *testing.T, script string) string {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "out")
 	body := "#!" + sh + "\nout=" + out + "\n" + script + "\n"
-	fdtest.WriteExecutable(t, filepath.Join(dir, "lys-login"), []byte(body))
+	fdtest.WriteExecutable(t, filepath.Join(dir, program.Login), []byte(body))
 	t.Setenv("PATH", dir)
 	return out
 }

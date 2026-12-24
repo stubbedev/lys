@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -75,7 +76,7 @@ func TestManifestsMatchTheMountedInterfaces(t *testing.T) {
 	var routed []string
 	for line := range strings.Lines(conf) {
 		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), implPrefix); ok {
-			if name, target, ok := strings.Cut(rest, "="); ok && strings.TrimSpace(target) == "lys-shell" {
+			if name, target, ok := strings.Cut(rest, "="); ok && strings.TrimSpace(target) == identity.Name {
 				routed = append(routed, name)
 			}
 		}

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/loop"
 )
 
@@ -178,7 +179,7 @@ func (lg *Logind) ReleaseDevice(d Device) error {
 }
 
 func (lg *Logind) InhibitLidSwitch() (*os.File, error) {
-	f, err := lg.manager.Inhibit(context.Background(), logind.InhibitLidSwitch, "lys-wm", "lys-wm applies the lid policy itself", logind.InhibitBlock)
+	f, err := lg.manager.Inhibit(context.Background(), logind.InhibitLidSwitch, wmipc.Program, "lys-wm applies the lid policy itself", logind.InhibitBlock)
 	if err != nil {
 		return nil, fmt.Errorf("session: %w", err)
 	}

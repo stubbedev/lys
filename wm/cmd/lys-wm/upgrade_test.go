@@ -43,7 +43,7 @@ import (
 
 func buildLysWM(t *testing.T) string {
 	t.Helper()
-	out := filepath.Join(t.TempDir(), "lys-wm")
+	out := filepath.Join(t.TempDir(), wmipc.Program)
 	goBuild(t, "-o", out, ".")
 	return out
 }
@@ -1234,7 +1234,7 @@ func TestUpgradeToTheFileTheSessionRunsChangesNothing(t *testing.T) {
 		"without a holder": startBare,
 	} {
 		binary := buildCopy(t, built)
-		link := filepath.Join(t.TempDir(), "lys-wm")
+		link := filepath.Join(t.TempDir(), wmipc.Program)
 		if err := os.Symlink(binary, link); err != nil {
 			t.Fatal(err)
 		}

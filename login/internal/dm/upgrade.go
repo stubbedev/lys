@@ -304,15 +304,15 @@ func (a *upgradeAttempt) exec() error {
 	}
 	h := a.state(sessions, unread)
 	log.Printf("dm: upgrading in place from %s to %s", a.u.o.Self, a.req.Exec)
-	return program{path: a.req.Exec, argv0: a.req.Exec, args: a.req.Args, env: forwardEnv(os.Environ())}.execKeeping(h)
+	return executable{path: a.req.Exec, argv0: a.req.Exec, args: a.req.Args, env: forwardEnv(os.Environ())}.execKeeping(h)
 }
 
-type program struct {
+type executable struct {
 	path, argv0 string
 	args, env   []string
 }
 
-func (p program) execKeeping(h handover) error {
+func (e executable) execKeeping(h handover) error {
 	data, err := h.encode()
 	if err != nil {
 		return err
@@ -322,7 +322,7 @@ func (p program) execKeeping(h handover) error {
 		return err
 	}
 	defer func() { _ = unix.Close(state) }()
-	argv := append([]string{p.argv0, ResumeMode, "--" + ResumeStateFlag, strconv.Itoa(state), "--"}, p.args...)
+	argv := append([]string{e.argv0, ResumeMode, "--" + ResumeStateFlag, strconv.Itoa(state), "--"}, e.args...)
 	fds := make([]int, 0, len(h.descriptors())+1)
 	fds = append(fds, state)
 	for _, f := range h.descriptors() {
@@ -335,8 +335,8 @@ func (p program) execKeeping(h handover) error {
 			return errors.Join(fmt.Errorf("keep descriptor %d across the exec: %w", fd, err), closeOnExec(fds))
 		}
 	}
-	err = syscall.Exec(p.path, argv, p.env) //nolint:gosec // root named this program, and preflight ran it
-	return errors.Join(fmt.Errorf("exec %s: %w", p.path, err), closeOnExec(fds))
+	err = syscall.Exec(e.path, argv, e.env) //nolint:gosec // root named this program, and preflight ran it
+	return errors.Join(fmt.Errorf("exec %s: %w", e.path, err), closeOnExec(fds))
 }
 
 func closeOnExec(fds []int) error {
@@ -487,7 +487,7 @@ func (dh host) resume(ctx context.Context, stateFD int) error {
 func rollBack(h handover, self string, cause error) error {
 	log.Printf("dm: %s cannot resume, going back to %s: %v", self, h.From, cause)
 	h.Failure = fmt.Sprintf("%s could not resume: %v", self, cause)
-	back := program{path: fmt.Sprintf("/proc/self/fd/%d", h.Rollback.Exe), argv0: h.From, args: h.Rollback.Args, env: h.Rollback.Env}
+	back := executable{path: fmt.Sprintf("/proc/self/fd/%d", h.Rollback.Exe), argv0: h.From, args: h.Rollback.Args, env: h.Rollback.Env}
 	return errors.Join(cause, back.execKeeping(h))
 }
 

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/power/energy"
 )
 
@@ -150,10 +151,10 @@ func TestAProcessMovedIntoAScopeKeepsItsThreadCounts(t *testing.T) {
 const session = "user.slice/user-1000.slice/session-3.scope"
 
 func TestAnAppIsNamedAfterItsBusiestProcessNotItsFirst(t *testing.T) {
-	prev := sample(0, processes(session, 0, process(10, ".lys-login-wrap", 20*time.Millisecond), process(20, "lys-wm", time.Second), process(30, "Xwayland", time.Second)))
-	cur := sample(time.Second, processes(session, 150*time.Millisecond, process(10, ".lys-login-wrap", 20*time.Millisecond), process(20, "lys-wm", 1100*time.Millisecond), process(30, "Xwayland", 1050*time.Millisecond)))
+	prev := sample(0, processes(session, 0, process(10, ".tty-login-wrap", 20*time.Millisecond), process(20, wmipc.Program, time.Second), process(30, "Xwayland", time.Second)))
+	cur := sample(time.Second, processes(session, 150*time.Millisecond, process(10, ".tty-login-wrap", 20*time.Millisecond), process(20, wmipc.Program, 1100*time.Millisecond), process(30, "Xwayland", 1050*time.Millisecond)))
 	a := app(t, energy.Attribute([]energy.Interval{measure(t, prev, cur)}), session)
-	if a.Command != "lys-wm" {
+	if a.Command != wmipc.Program {
 		t.Errorf("command = %q, want lys-wm, the busiest process, not the session worker with the lowest PID", a.Command)
 	}
 	if len(a.PIDs) != 3 || a.PIDs[0] != 10 {

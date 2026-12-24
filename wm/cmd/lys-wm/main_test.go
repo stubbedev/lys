@@ -205,8 +205,8 @@ func TestExportsSetDisplayOnlyForARunningXwayland(t *testing.T) {
 
 func TestSessionVars(t *testing.T) {
 	env := map[string]string{"PATH": "/nix/bin:/usr/bin", "WAYLAND_DISPLAY": "stale", "DISPLAY": ":9"}
-	got := sessionVars([][2]string{{"XDG_CURRENT_DESKTOP", "lys-wm"}}, exports("wayland-1", "/run/t.sock", ":2"), func(k string) string { return env[k] })
-	want := [][2]string{{"XDG_CURRENT_DESKTOP", "lys-wm"}, {"WAYLAND_DISPLAY", "wayland-1"}, {wmipc.SocketEnv, "/run/t.sock"}, {"DISPLAY", ":2"}, {"PATH", "/nix/bin:/usr/bin"}}
+	got := sessionVars([][2]string{{"XDG_CURRENT_DESKTOP", wmipc.Program}}, exports("wayland-1", "/run/t.sock", ":2"), func(k string) string { return env[k] })
+	want := [][2]string{{"XDG_CURRENT_DESKTOP", wmipc.Program}, {"WAYLAND_DISPLAY", "wayland-1"}, {wmipc.SocketEnv, "/run/t.sock"}, {"DISPLAY", ":2"}, {"PATH", "/nix/bin:/usr/bin"}}
 	if !slices.Equal(got.Set, want) || len(got.Unset) != 0 {
 		t.Fatalf("%+v, want set %v and nothing unset", got, want)
 	}
@@ -567,14 +567,14 @@ func TestEffectiveConfigNamesEachKeysLayer(t *testing.T) {
 		}
 		return ""
 	}
-	main := filepath.Join(dir, "lys-wm", "config.yaml")
+	main := filepath.Join(dir, wmipc.Program, "config.yaml")
 	if err := os.MkdirAll(filepath.Dir(main), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(main, []byte("gaps:\n  inner: 3\n  outer: 2\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	override := filepath.Join(dir, "lys-wm", configfile.Runtime)
+	override := filepath.Join(dir, wmipc.Program, configfile.Runtime)
 	if err := os.WriteFile(override, []byte("gaps:\n  inner: 6\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

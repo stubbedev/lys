@@ -14,13 +14,13 @@ import (
 
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 const (
 	Timeout      = 20 * time.Second
 	workers      = 4
 	maxRedirects = 3
-	userAgent    = "lys-mail"
 )
 
 var (
@@ -84,7 +84,7 @@ func (f *Fetcher) one(ctx context.Context, raw string) (body.Resource, error) {
 	if err != nil {
 		return body.Resource{}, fmt.Errorf("fetch %s: %w", raw, err)
 	}
-	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("User-Agent", mailapi.Program)
 	req.Header.Set("Accept", mediatype.AnyImage)
 	resp, err := f.client.Do(req)
 	if err != nil {

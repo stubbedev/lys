@@ -20,6 +20,9 @@ import (
 	"github.com/stubbedev/lys/viewer/internal/locale"
 )
 
+// Program is the viewer's executable, and its icon.
+const Program = "lys-viewer"
+
 const AppID = "dev.stubbe.lys.viewer"
 
 const (

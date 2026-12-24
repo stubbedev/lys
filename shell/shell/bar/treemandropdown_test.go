@@ -20,12 +20,12 @@ import (
 
 func treemanFixture() *treeman.Status {
 	return &treeman.Status{Total: 3, Stable: 2, Failed: 1, Repos: []treeman.Repo{
-		{Repo: "lys-shell", Total: 2, Worktrees: []treeman.Worktree{
-			{Branch: "master", Slug: "lys-shell-master", State: treeman.StateReady, Bucket: treeman.BucketStable, IsMain: true, Path: "/w/lys-shell"},
-			{Branch: "feat", Slug: "lys-shell-feat", State: treeman.StateError, Bucket: treeman.BucketFailed, Path: "/w/feat"},
+		{Repo: "acme-shell", Total: 2, Worktrees: []treeman.Worktree{
+			{Branch: "master", Slug: "acme-shell-master", State: treeman.StateReady, Bucket: treeman.BucketStable, IsMain: true, Path: "/w/acme-shell"},
+			{Branch: "feat", Slug: "acme-shell-feat", State: treeman.StateError, Bucket: treeman.BucketFailed, Path: "/w/feat"},
 		}},
-		{Repo: "lys-ui", Total: 1, Worktrees: []treeman.Worktree{
-			{Branch: "main", State: treeman.StateReady, Bucket: treeman.BucketStable, IsMain: true, Path: "/w/lys-ui"},
+		{Repo: "acme-ui", Total: 1, Worktrees: []treeman.Worktree{
+			{Branch: "main", State: treeman.StateReady, Bucket: treeman.BucketStable, IsMain: true, Path: "/w/acme-ui"},
 		}},
 	}}
 }
@@ -107,7 +107,7 @@ func TestTreemanDropdownListAndCollapse(t *testing.T) {
 	header := treetest.WithClass(card, "treeman-repo-header")[0].(*widget.Item)
 	fold := treetest.First[*widget.Revealer](t, card)
 	if n := len(treetest.WithClass(fold, "treeman-wt")); n != 2 || !fold.Revealed() {
-		t.Fatalf("lys-shell rows = %d revealed %v", n, fold.Revealed())
+		t.Fatalf("acme-shell rows = %d revealed %v", n, fold.Revealed())
 	}
 	// A fresh card shows its open fold at once: a status refresh
 	// rebuilds every card, so an animated fold would slide in on each.
@@ -119,7 +119,7 @@ func TestTreemanDropdownListAndCollapse(t *testing.T) {
 		t.Fatal("an open fold takes no height")
 	}
 	doOnLoopOf(ctx, func() { header.ClickAt(widget.Point{}) })
-	if fold.Revealed() || !v.collapsed["lys-shell"] {
+	if fold.Revealed() || !v.collapsed["acme-shell"] {
 		t.Error("the header did not fold the card")
 	}
 	if h := onLoopOf(ctx, func() int { fold.Finish(); return fold.Measure(widget.Column, 300).Nat }); h != 0 {
@@ -144,7 +144,7 @@ func TestTreemanDropdownListAndCollapse(t *testing.T) {
 	// A row is the worktree's Item, its path as the tooltip and its
 	// trailing slot showing the state badge at rest.
 	row := treetest.WithClass(treetest.WithClass(v.list, "treeman-repo")[1], "treeman-wt")[0].(*revealItem)
-	if row.TooltipText() != "/w/lys-ui" {
+	if row.TooltipText() != "/w/acme-ui" {
 		t.Errorf("tooltip = %q", row.TooltipText())
 	}
 	slot := treetest.First[*widget.Stack](t, row)
@@ -344,7 +344,7 @@ func TestTreemanPrepareButtonFinalizesAFailedWorktree(t *testing.T) {
 	v := openView(t, ctx, treemanDropdown).(*treemanView)
 	for _, tc := range []struct{ path, label, ran string }{
 		{"/w/feat", i18n.T("dropdown-treeman-action-finalize"), "worktree setup /w/feat"},
-		{"/w/lys-ui", i18n.T("dropdown-treeman-action-prepare"), "db prepare /w/lys-ui"},
+		{"/w/acme-ui", i18n.T("dropdown-treeman-action-prepare"), "db prepare /w/acme-ui"},
 	} {
 		before := len(src.ran())
 		doOnLoopOf(ctx, func() {
@@ -391,11 +391,11 @@ func TestTreemanFilter(t *testing.T) {
 		repos       []shownRepo
 		counts      map[treeman.Bucket]uint32
 	}{
-		{"none", "", []shownRepo{{"lys-shell", []string{"master", "feat"}, 2}, {"lys-ui", []string{"main"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketStable: 2, treeman.BucketFailed: 1}},
-		{"branch", "feat", []shownRepo{{"lys-shell", []string{"feat"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketFailed: 1}},
-		{"branch alone", "master", []shownRepo{{"lys-shell", []string{"master"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketStable: 1}},
-		{"repo, any case", treemanQuery(" LYS-UI "), []shownRepo{{"lys-ui", []string{"main"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketStable: 1}},
-		{"path", "w/lys", []shownRepo{{"lys-shell", []string{"master"}, 1}, {"lys-ui", []string{"main"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketStable: 2}},
+		{"none", "", []shownRepo{{"acme-shell", []string{"master", "feat"}, 2}, {"acme-ui", []string{"main"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketStable: 2, treeman.BucketFailed: 1}},
+		{"branch", "feat", []shownRepo{{"acme-shell", []string{"feat"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketFailed: 1}},
+		{"branch alone", "master", []shownRepo{{"acme-shell", []string{"master"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketStable: 1}},
+		{"repo, any case", treemanQuery(" ACME-UI "), []shownRepo{{"acme-ui", []string{"main"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketStable: 1}},
+		{"path", "w/acme", []shownRepo{{"acme-shell", []string{"master"}, 1}, {"acme-ui", []string{"main"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketStable: 2}},
 		{"nothing", "nope", nil, map[treeman.Bucket]uint32{}},
 	} {
 		shown := treemanFilter(s, tc.query)
@@ -446,7 +446,7 @@ func TestTreemanSearchFiltersTheList(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Treeman = src
 	v := openView(t, ctx, treemanDropdown).(*treemanView)
-	shell := v.cards["lys-shell"]
+	shell := v.cards["acme-shell"]
 	head := treetest.WithClass(shell, "treeman-repo-header")[0].(*widget.Item)
 	doOnLoopOf(ctx, func() { head.ClickAt(widget.Point{}) })
 	if shell.fold.Revealed() {
@@ -456,7 +456,7 @@ func TestTreemanSearchFiltersTheList(t *testing.T) {
 	searchTreeman(ctx, v, "FEAT")
 	cards := shownCards(v)
 	if len(cards) != 1 || cards[0] != shell || !slices.Equal(rowBranches(shell), []string{"feat"}) {
-		t.Fatalf("query feat shows %d cards, lys-shell rows %q, want lys-shell with feat alone", len(cards), rowBranches(shell))
+		t.Fatalf("query feat shows %d cards, acme-shell rows %q, want acme-shell with feat alone", len(cards), rowBranches(shell))
 	}
 	if !shell.fold.Revealed() || shell.count.Text() != "1" {
 		t.Errorf("a matching card: open %v count %q, want open with 1", shell.fold.Revealed(), shell.count.Text())
@@ -477,9 +477,9 @@ func TestTreemanSearchFiltersTheList(t *testing.T) {
 
 	searchTreeman(ctx, v, "")
 	if n := len(shownCards(v)); n != 2 || !slices.Equal(rowBranches(shell), []string{"master", "feat"}) {
-		t.Errorf("cleared: %d cards, lys-shell rows %q, want both cards and every row", n, rowBranches(shell))
+		t.Errorf("cleared: %d cards, acme-shell rows %q, want both cards and every row", n, rowBranches(shell))
 	}
-	if shell.fold.Revealed() || !v.cards["lys-ui"].fold.Revealed() {
+	if shell.fold.Revealed() || !v.cards["acme-ui"].fold.Revealed() {
 		t.Error("clearing the query lost the folds as they were")
 	}
 	if chips := treetest.WithClass(v.list, "treeman-stat"); len(chips) != 2 {

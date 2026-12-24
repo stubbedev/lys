@@ -1,5 +1,6 @@
 // Package program names lys-login's two programs, installed side by side:
-// the screens, and the display manager that starts them.
+// the screens, and the display manager that starts them. It has the names of
+// the PAM services and the account they run with too.
 package program
 
 import (
@@ -13,6 +14,14 @@ const (
 	Login = "lys-login"
 	// Daemon is the display manager and its workers.
 	Daemon = "lys-login-daemon"
+	// Greeter is the account the greeter runs as, and the name of its state.
+	Greeter = "lys-greeter"
+)
+
+// The PAM services besides the one of Login, which reads a password.
+const (
+	AutologinService   = "lys-login-autologin"
+	FingerprintService = "lys-login-fingerprint"
 )
 
 // Self is the path to start the running program, name, again by: the

@@ -31,7 +31,7 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer, show func([]string) error) appcli.Status {
-	cmd := appcli.New("lys-viewer", usage, stdout, stderr)
+	cmd := appcli.New(viewer.Program, usage, stdout, stderr)
 	if status, done := cmd.Parse(args); done {
 		return status
 	}

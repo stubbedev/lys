@@ -56,7 +56,7 @@ func Run(paths []string) error {
 		return fmt.Errorf("viewer: load the desktop config: %w", err)
 	}
 	defer svc.Close()
-	started, err := apptheme.Start("lys-viewer", svc, fontPx)
+	started, err := apptheme.Start(Program, svc, fontPx)
 	if err != nil {
 		return fmt.Errorf("viewer: %w", err)
 	}
@@ -81,7 +81,7 @@ func Run(paths []string) error {
 	defer v.Close()
 	theme.Attach(v.Root())
 	h.win, err = application.NewWindow(app.WindowConfig{
-		Title: "lys-viewer", AppID: AppID, Width: windowWidth, Height: windowHeight,
+		Title: Program, AppID: AppID, Width: windowWidth, Height: windowHeight,
 		Root: v.Root(), Background: theme.RenderPalette().Surface,
 		ContentType: app.ContentPhoto, KeyCapture: v.Key,
 	})

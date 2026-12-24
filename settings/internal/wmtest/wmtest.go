@@ -15,9 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
 
@@ -96,14 +98,14 @@ func Start(t *testing.T, config string) *Session {
 	t.Helper()
 	Need(t)
 	home, runtime := Private(t)
-	s := &Session{t: t, Path: filepath.Join(home, "lys-wm", configfile.Main), Runtime: runtime}
+	s := &Session{t: t, Path: filepath.Join(home, wmipc.Program, configfile.Main), Runtime: runtime}
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(s.Path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("lys-wm", "-backend", "headless", "-renderer", "soft")
+	cmd := exec.Command(wmipc.Program, "-backend", "headless", "-renderer", "soft") //nolint:gosec // the compositor by its name, with fixed arguments
 	cmd.Stdout, cmd.Stderr = &s.logs, &s.logs
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -159,7 +161,7 @@ func (s *Session) Stop() { s.stop() }
 func (s *Session) Ctl(args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), Bound)
 	defer cancel()
-	out, err := wmconfig.Exec(ctx, append([]string{"lysctl"}, args...)...)
+	out, err := wmconfig.Exec(ctx, append([]string{identity.Name}, args...)...)
 	return strings.TrimSpace(string(out)), err
 }
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -30,7 +31,7 @@ func launcherOverlay(c *testclient.Client) *testclient.Window {
 		Layer:         cwlr.ZwlrLayerShellV1LayerOverlay,
 		Anchor:        cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorBottom | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight,
 		Interactivity: cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityExclusive,
-		Namespace:     "lys-shell-launcher",
+		Namespace:     string(layers.Launcher),
 	}, fill(launcherColor))
 }
 
@@ -127,7 +128,7 @@ func TestQuickLookStaysUnderNotificationsAndTheLockAndLeavesTheKeysToTheLauncher
 		Anchor:        cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorRight,
 		Size:          image.Pt(60, 30),
 		Interactivity: cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityOnDemand,
-		Namespace:     "lys-shell-notification-popup",
+		Namespace:     string(layers.NotificationPopup),
 	}, fill(notificationColor))
 	note.AwaitMapped("the notification to map")
 	h.Eventually("the notification over Quick Look", showing(105, 20, notificationColor))
