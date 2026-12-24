@@ -2,7 +2,6 @@ package wltest
 
 import (
 	"encoding/binary"
-	"errors"
 	"net"
 	"slices"
 	"sync"
@@ -148,7 +147,7 @@ func (f *DmabufFeedback) send(id uint32, opcode uint16, fd int, args ...[]byte) 
 	if fd >= 0 {
 		oob = unix.UnixRights(fd)
 	}
-	if _, _, err := f.conn.WriteMsgUnix(msg, oob, nil); err != nil && !errors.Is(err, unix.EPIPE) && !errors.Is(err, net.ErrClosed) {
+	if _, _, err := f.conn.WriteMsgUnix(msg, oob, nil); err != nil && !HungUp(err) {
 		f.t.Errorf("wltest: send event %d of %d: %v", opcode, id, err)
 	}
 }

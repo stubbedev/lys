@@ -234,7 +234,7 @@ func (f *fakeCompositor) sendFd(id uint32, opcode uint16, fd int, args ...[]byte
 	}
 	f.writeMu.Lock()
 	defer f.writeMu.Unlock()
-	if _, _, err := f.conn.WriteMsgUnix(msg, oob, nil); err != nil && !errors.Is(err, unix.EPIPE) {
+	if _, _, err := f.conn.WriteMsgUnix(msg, oob, nil); err != nil && !wltest.HungUp(err) {
 		f.t.Errorf("fake compositor: send event %d of %d: %v", opcode, id, err)
 	}
 }
