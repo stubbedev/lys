@@ -28,7 +28,9 @@ func trash(on op.Service[files]) op.Operation {
 		Summary: "Put files in the trash",
 		Help:    "Each goes to the trash of the drive it is on, and restore brings it back.",
 		Params:  func(paths *[]op.File) []op.Param { return []op.Param{op.Arg("path", paths, "A file or a folder")} },
-		Changes: func(_ context.Context, _ files, paths []op.File) ([]string, error) { return op.Strings(paths), nil },
+		Files: func(_ context.Context, _ files, paths []op.File) (op.Files, error) {
+			return op.Files{Changes: op.Strings(paths)}, nil
+		},
 		Run: func(ctx context.Context, f files, paths []op.File) (Paths, error) {
 			gone := Paths{Paths: op.Strings(paths)}
 			return gone, f.Trash(ctx, gone.Paths)
@@ -96,13 +98,13 @@ func restore(on op.Service[files]) op.Operation {
 			return []op.Param{op.Arg("file", names, "Its name in the trash, as list-trash shows it, or the path it had").
 				Completing(named.Completing(on, func(ctx context.Context, f files) ([]Trashed, error) { return f.Trashed(ctx) }, Trashed.candidate))}
 		},
-		Changes: func(ctx context.Context, f files, names []string) ([]string, error) {
+		Files: func(ctx context.Context, f files, names []string) (op.Files, error) {
 			found, err := trashedCalled(ctx, f, names)
 			paths := make([]string, len(found))
 			for i, item := range found {
 				paths[i] = item.Path
 			}
-			return paths, err
+			return op.Files{Changes: paths}, err
 		},
 		Run: func(ctx context.Context, f files, names []string) (Paths, error) {
 			found, err := trashedCalled(ctx, f, names)

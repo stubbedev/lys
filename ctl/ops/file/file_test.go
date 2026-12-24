@@ -364,32 +364,34 @@ func TestCompletions(t *testing.T) {
 	}
 }
 
-func TestChangedFiles(t *testing.T) {
+func TestTouchedFiles(t *testing.T) {
 	for _, tc := range []struct {
 		verb, args string
-		want       []string
+		want       op.Files
 		fails      string
 	}{
-		{"write", `{"path":"/srv/../a","text":"a"}`, []string{"/a"}, ""},
-		{"copy", `{"file":["/a","sftp://host/srv/b","file:///c%20d"],"to":"/to"}`, []string{"/to/a", "/to/b", "/to/c d"}, ""},
-		{"copy", `{"file":["/a"],"to":"sftp://host/srv"}`, nil, ""},
-		{"move", `{"file":["/a","sftp://host/srv/b"],"to":"/to"}`, []string{"/to/a", "/to/b", "/a"}, ""},
-		{"move", `{"file":["/a"],"to":"sftp://host/srv"}`, []string{"/a"}, ""},
-		{"trash", `{"path":["/a","/b"]}`, []string{"/a", "/b"}, ""},
-		{"restore", `{"file":["notes.2.txt","/home/ann/notes.txt"]}`, []string{"/home/ann/work/notes.txt", "/home/ann/notes.txt"}, ""},
-		{"restore", `{"file":["gone.txt"]}`, nil, `no trashed file is called "gone.txt"`},
-		{"read", `{"location":"/a"}`, nil, ""},
+		{"read", `{"location":"/srv/../a"}`, op.Files{Reads: []string{"/a"}}, ""},
+		{"read", `{"location":"file:///c%20d"}`, op.Files{Reads: []string{"/c d"}}, ""},
+		{"read", `{"location":"sftp://host/a"}`, op.Files{}, ""},
+		{"write", `{"path":"/srv/../a","text":"a"}`, op.Files{Changes: []string{"/a"}}, ""},
+		{"copy", `{"file":["/a","sftp://host/srv/b","file:///c%20d"],"to":"/to"}`, op.Files{Reads: []string{"/a", "/c d"}, Changes: []string{"/to/a", "/to/b", "/to/c d"}}, ""},
+		{"copy", `{"file":["/a"],"to":"sftp://host/srv"}`, op.Files{Reads: []string{"/a"}}, ""},
+		{"move", `{"file":["/a","sftp://host/srv/b"],"to":"/to"}`, op.Files{Reads: []string{"/a"}, Changes: []string{"/to/a", "/to/b", "/a"}}, ""},
+		{"move", `{"file":["/a"],"to":"sftp://host/srv"}`, op.Files{Reads: []string{"/a"}, Changes: []string{"/a"}}, ""},
+		{"trash", `{"path":["/a","/b"]}`, op.Files{Changes: []string{"/a", "/b"}}, ""},
+		{"restore", `{"file":["notes.2.txt","/home/ann/notes.txt"]}`, op.Files{Changes: []string{"/home/ann/work/notes.txt", "/home/ann/notes.txt"}}, ""},
+		{"restore", `{"file":["gone.txt"]}`, op.Files{}, `no trashed file is called "gone.txt"`},
 	} {
 		f := newFakes()
-		got, err := opstest.Changes(t, noun(clitest.Service[files](f.files), clitest.Service[drives](f.drives)), tc.verb, tc.args)
+		got, err := opstest.Files(t, noun(clitest.Service[files](f.files), clitest.Service[drives](f.drives)), tc.verb, tc.args)
 		if tc.fails != "" {
 			if err == nil || !strings.Contains(err.Error(), tc.fails) {
 				t.Errorf("%s %s: %v, want %s", tc.verb, tc.args, err, tc.fails)
 			}
 			continue
 		}
-		if err != nil || !slices.Equal(got, tc.want) || len(f.did()) > 0 {
-			t.Errorf("%s %s changes %q, %v, want %q; did %q", tc.verb, tc.args, got, err, tc.want, f.did())
+		if err != nil || !slices.Equal(got.Reads, tc.want.Reads) || !slices.Equal(got.Changes, tc.want.Changes) || len(f.did()) > 0 {
+			t.Errorf("%s %s touches %q, %v, want %q; did %q", tc.verb, tc.args, got, err, tc.want, f.did())
 		}
 	}
 }

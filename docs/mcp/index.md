@@ -63,12 +63,13 @@ Some changes of the settings last longer than the chat, so they ask each time an
 setting under `mcp`, which this policy is; `config_set` of a value that holds a
 command or a program for lys to run, such as a click action, the terminal, a launcher
 script or the command of an AI backend, at the path itself or anywhere in the section;
-and `config_reset_all`. So does a tool that changes a file which holds such settings:
-`config.yaml` and `runtime.yaml` of lys-shell, the file that `LYS_MCP_CONFIG` names,
-and anything in lys-mcp's own config directory. That is `file_write` and `mail_save`
-to it, `file_copy`, `file_move` and `file_restore` onto it or onto a folder that holds
-it, and `file_move` and `file_trash` of it or of such a folder, by whatever path or
-link it is named. The dialog shows the whole call.
+and `config_reset_all`. So does a tool that changes a file which holds such settings, or that
+hands on what is in one, API keys and all: `config.yaml` and `runtime.yaml` of
+lys-shell, the file that `LYS_MCP_CONFIG` names, and anything in lys-mcp's own config
+directory. That is `file_write`, `file_trash`, `file_restore` and `mail_save` of it,
+`file_copy` and `file_move` of it or onto it, `file_read`, and a mail tool that
+attaches it. A folder that holds it counts as well, and so does every path or link
+that leads to it. The dialog shows the whole call.
 
 `config_get` answers an API key as `(hidden)`, on its own and in its section, while
 `$NAME` stays. `config_set` refuses `(hidden)` as an API key, so that a section that

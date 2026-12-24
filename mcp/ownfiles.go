@@ -13,9 +13,9 @@ func settingsIn(dir string) []string {
 	return []string{filepath.Join(dir, configfile.Main), filepath.Join(dir, configfile.Runtime)}
 }
 
-// ownFiles is what a client changes the policy by, or what lys runs: the
-// files the settings are in, whichever of them is read now, and all of
-// lys-mcp's own directory.
+// ownFiles is what a client changes the policy by, or what lys runs, and what
+// the secrets in the settings are in: the files the settings are in, whichever
+// of them is read now, and all of lys-mcp's own directory.
 func ownFiles(getenv func(string) string) []string {
 	var own []string
 	if explicit := getenv(explicitFile); explicit != "" {
@@ -36,8 +36,8 @@ func placesOf(path string) []string {
 	return []string{filepath.Join(resolvePhysical(filepath.Dir(path), ""), filepath.Base(path)), resolvePhysical(path, "")}
 }
 
-// touches reports whether a change of the files at paths is one of a file in
-// own: of itself, of a folder that holds it or of what a folder of own holds.
+// touches reports whether one of the files at paths is one in own: itself, a
+// folder that holds it or what a folder of own holds.
 func touches(paths, own []string) bool {
 	if len(paths) == 0 {
 		return false

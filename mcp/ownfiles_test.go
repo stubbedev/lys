@@ -58,13 +58,14 @@ func jsonArgs(t *testing.T, args map[string]any) json.RawMessage {
 	return text
 }
 
-// TestAChangeOfAnOwnFileAsksEachTime calls the file tools in a chat that is
+// TestTouchingAnOwnFileAsksEachTime calls the tools in a chat that is
 // allowed all of them, with a user who says no from then on.
-func TestAChangeOfAnOwnFileAsksEachTime(t *testing.T) {
+func TestTouchingAnOwnFileAsksEachTime(t *testing.T) {
 	p := newPerson(t)
 	write := func(path string) map[string]any { return map[string]any{"path": path, "text": "deny nothing"} }
 	put := func(source, to string) map[string]any { return map[string]any{"file": []string{source}, "to": to} }
 	paths := func(path string) map[string]any { return map[string]any{"path": []string{p.at("notes.txt"), path}} }
+	read := func(location string) map[string]any { return map[string]any{"location": location} }
 	for _, tc := range []struct {
 		name, tool string
 		args       map[string]any
@@ -88,10 +89,22 @@ func TestAChangeOfAnOwnFileAsksEachTime(t *testing.T) {
 		{"a trashed file", "file_trash", paths(p.own(shellDir, configfile.Main)), true},
 		{"a trashed folder", "file_trash", paths(p.config), true},
 
+		{"reading the settings", "file_read", read(p.own(shellDir, configfile.Main)), true},
+		{"reading where they are linked to", "file_read", read(p.stored), true},
+		{"reading the named settings", "file_read", read(p.at("explicit.yaml")), true},
+		{"reading a file of its own", "file_read", read(p.own(ownDir, "x")), true},
+		{"reading by a way round", "file_read", read(p.at("from/../linked/./" + configfile.Main)), true},
+		{"reading by a link", "file_read", read(p.at("alias.yaml")), true},
+		{"reading by URI", "file_read", read(urischeme.File + p.config + "/%6cys-shell/" + configfile.Main), true},
+		{"a copy elsewhere", "file_copy", put(p.own(shellDir, configfile.Main), p.at("from")), true},
+		{"a copy of the folder elsewhere", "file_copy", put(p.config, p.at("from")), true},
+		{"a copy to a server", "file_copy", put(p.at("alias.yaml"), "sftp://host/srv"), true},
+
+		{"reading another file", "file_read", read(p.at("notes.txt")), false},
+		{"reading a file beside", "file_read", read(p.own(shellDir, "icons/a.svg")), false},
 		{"a link that is replaced", "file_write", write(p.at("nowhere.yaml")), false},
 		{"a file beside", "file_write", write(p.own(shellDir, "notes.yaml")), false},
 		{"a file that starts the same", "file_write", write(p.own(ownDir+"-notes", "x")), false},
-		{"a copy elsewhere", "file_copy", put(p.own(shellDir, configfile.Main), p.at("from")), false},
 		{"another copy", "file_copy", put(p.at("notes.txt"), p.own(shellDir, "")), false},
 		{"another move", "file_move", put(p.at("notes.txt"), p.at("from")), false},
 	} {

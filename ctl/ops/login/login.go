@@ -49,6 +49,9 @@ func applyConfig(on op.Service[displayManager]) op.Operation {
 		Help:     "The file holds a login table, or its keys at the top level. It answers with the file the change was written to. Without a session started from the login screen, polkit asks for an administrator. Where greetd runs the login screen, root changes it with lys-login apply-config.",
 		Examples: []op.Example{{Args: "greeter.yaml", Does: "show what greeter.yaml sets on the next login screen"}},
 		Params:   func(file *op.File) []op.Param { return []op.Param{op.Arg("file", file, "The YAML file")} },
+		Files: func(_ context.Context, _ displayManager, file op.File) (op.Files, error) {
+			return op.Files{Reads: []string{string(file)}}, nil
+		},
 		Run: func(ctx context.Context, d displayManager, file op.File) (Written, error) {
 			path, err := d.ApplyConfig(ctx, string(file))
 			return Written{Path: path}, err

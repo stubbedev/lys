@@ -225,8 +225,9 @@ func transfer(on op.Service[files], verb, summary, help string, changed func(Tra
 			}
 			return fmt.Sprintf("Replace what has the same name in %s?", p.To)
 		},
-		Changes: func(_ context.Context, _ files, p transferParams) ([]string, error) {
-			return local(changed(p.transfer())), nil
+		Files: func(_ context.Context, _ files, p transferParams) (op.Files, error) {
+			t := p.transfer()
+			return op.Files{Reads: local(t.Sources), Changes: local(changed(t))}, nil
 		},
 		Run: func(ctx context.Context, f files, p transferParams) (Transferred, error) {
 			return do(f, ctx, p.transfer())

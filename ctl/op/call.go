@@ -29,7 +29,7 @@ type Call struct {
 	provider string
 	timeout  time.Duration
 	question func() string
-	changes  func(context.Context) ([]string, error)
+	files    func(context.Context) (Files, error)
 	// decoded says that the parameters go by their names in JSON.
 	decoded bool
 	run     func(context.Context) (Result, error)
@@ -45,16 +45,16 @@ func (c *Call) Question() string {
 	return c.question()
 }
 
-// Changes is the files on this computer that Run would change now, for an
-// operation that ChangesFiles. The parameters have their values by then.
-func (c *Call) Changes(ctx context.Context) ([]string, error) {
-	if c.changes == nil {
-		return nil, nil
+// Files is the files that Run would touch now, for an operation that
+// TellsFiles. The parameters have their values by then.
+func (c *Call) Files(ctx context.Context) (Files, error) {
+	if c.files == nil {
+		return Files{}, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, answerTimeout)
 	defer cancel()
-	paths, err := c.changes(ctx)
-	return paths, c.explain(err)
+	files, err := c.files(ctx)
+	return files, c.explain(err)
 }
 
 // Run runs the operation once.

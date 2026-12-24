@@ -455,13 +455,13 @@ func save(on op.Service[mailbox]) op.Operation {
 				op.Flag("into", &p.Into, "The folder to save to, the current one unless given"),
 			}
 		},
-		Changes: func(ctx context.Context, m mailbox, p saveParams) ([]string, error) {
+		Files: func(ctx context.Context, m mailbox, p saveParams) (op.Files, error) {
 			chosen, into, err := p.chosen(ctx, m)
 			paths := make([]string, len(chosen))
 			for i, a := range chosen {
 				paths[i] = filepath.Join(into, shelf.FileName(a.Name, a.Part))
 			}
-			return paths, err
+			return op.Files{Changes: paths}, err
 		},
 		Run:  saveAttachments,
 		View: savedFields.Table("Nothing was saved.", nil),

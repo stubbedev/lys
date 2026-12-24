@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -92,8 +93,8 @@ func operationTool(operation op.Operation, getenv func(string) string) Tool {
 			if outlastsChat(t.Name, args) {
 				return true, nil
 			}
-			paths, err := c.Changes(c.within(ctx, PolicyOf(ctx)))
-			return touches(paths, ownFiles(getenv)), err
+			files, err := c.Files(c.within(ctx, PolicyOf(ctx)))
+			return touches(slices.Concat(files.Reads, files.Changes), ownFiles(getenv)), err
 		}
 		return call{question: question, action: cmp.Or(question, details), details: details, eachTime: eachTime, route: route, run: c.run}, nil
 	}

@@ -110,10 +110,9 @@ type Spec[S, P, R any] struct {
 	// Confirm is the question a person answers before the operation runs,
 	// for one that loses something for good; empty for no question.
 	Confirm func(P) string
-	// Changes is the files on this computer that a run puts somewhere, writes
-	// over or takes away because its arguments name them or where they go. A
-	// folder stands for all that is in it.
-	Changes func(context.Context, S, P) ([]string, error)
+	// Files is the files that a run touches because its arguments name them or
+	// where they go.
+	Files func(context.Context, S, P) (Files, error)
 	// WaitsForUser marks an operation that ends when the person has done
 	// something, such as picking a region, so no answer is overdue.
 	WaitsForUser bool
@@ -136,6 +135,14 @@ type WatchSpec[S, P, R any] struct {
 	View     func(R) Document
 }
 
+// Files is files on this computer. A folder stands for all that is in it.
+type Files struct {
+	// Reads is those whose content a run hands on, to its caller or elsewhere.
+	Reads []string
+	// Changes is those that a run puts somewhere, writes over or takes away.
+	Changes []string
+}
+
 // Operation is a declared operation, whatever its parameters and result.
 type Operation struct {
 	Verb     string
@@ -148,9 +155,8 @@ type Operation struct {
 	Streams bool
 	// Confirms reports an operation whose calls may have a question.
 	Confirms bool
-	// ChangesFiles reports an operation whose calls tell which files they
-	// change.
-	ChangesFiles bool
+	// TellsFiles reports an operation whose calls tell which files they touch.
+	TellsFiles bool
 	// Public reports that a log may repeat the arguments and the result.
 	Public bool
 	// Limited reports an operation that keeps to the limits of WithLimits.
@@ -179,23 +185,23 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 	if spec.WaitsForUser {
 		timeout = 0
 	}
-	params, confirm, changes, run, view := spec.Params, spec.Confirm, spec.Changes, spec.Run, spec.View
+	params, confirm, touched, run, view := spec.Params, spec.Confirm, spec.Files, spec.Run, spec.View
 	return Operation{
 		Verb: spec.Verb, Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples,
-		Effect: spec.Effect, Confirms: spec.Confirm != nil, ChangesFiles: spec.Changes != nil, Public: spec.Public, Limited: service.limited, Returns: reflect.TypeFor[R](),
+		Effect: spec.Effect, Confirms: spec.Confirm != nil, TellsFiles: spec.Files != nil, Public: spec.Public, Limited: service.limited, Returns: reflect.TypeFor[R](),
 		call: func() *Call {
 			values, call := bind(service, params)
 			call.timeout = timeout
 			if confirm != nil {
 				call.question = func() string { return confirm(*values) }
 			}
-			if changes != nil {
-				call.changes = func(ctx context.Context) ([]string, error) {
+			if touched != nil {
+				call.files = func(ctx context.Context) (Files, error) {
 					client, err := service.dial(ctx)
 					if err != nil {
-						return nil, err
+						return Files{}, err
 					}
-					return changes(ctx, client, *values)
+					return touched(ctx, client, *values)
 				}
 			}
 			call.run = func(ctx context.Context) (Result, error) {

@@ -45,6 +45,13 @@ func attachParam(files *[]op.File) op.Param {
 	return op.Flag("attach", files, "A file to attach, as often as needed")
 }
 
+// attaching is the files of an operation that attaches some.
+func attaching[S, P any](attached func(P) []op.File) func(context.Context, S, P) (op.Files, error) {
+	return func(_ context.Context, _ S, p P) (op.Files, error) {
+		return op.Files{Reads: op.Strings(attached(p))}, nil
+	}
+}
+
 // writing is what a message says.
 type writing struct {
 	Text   string
@@ -148,6 +155,7 @@ func send(on op.Service[mailbox]) op.Operation {
 		Confirm: func(p letterParams) string {
 			return fmt.Sprintf("Send %q to %s?", p.Subject, mailto.Format(p.recipients()))
 		},
+		Files: attaching[mailbox](func(p letterParams) []op.File { return p.Attach }),
 		Run: func(ctx context.Context, m mailbox, p letterParams) (Sent, error) {
 			from, err := identityOf(ctx, m, p.From)
 			if err != nil {
@@ -230,6 +238,7 @@ func sendReply(on op.Service[mailbox]) op.Operation {
 			}
 			return fmt.Sprintf("Send a reply to message %d?", p.Message)
 		},
+		Files: attaching[mailbox](func(p answerParams) []op.File { return p.Attach }),
 		Run: func(ctx context.Context, m mailbox, p answerParams) (Sent, error) {
 			return sendAnswer(ctx, m, replying(p.All), p)
 		},
@@ -248,6 +257,7 @@ func sendForward(on op.Service[mailbox]) op.Operation {
 		Confirm: func(p answerParams) string {
 			return fmt.Sprintf("Forward message %d to %s?", p.Message, mailto.Format(plain(p.To)))
 		},
+		Files: attaching[mailbox](func(p answerParams) []op.File { return p.Attach }),
 		Run: func(ctx context.Context, m mailbox, p answerParams) (Sent, error) {
 			return sendAnswer(ctx, m, mailapi.AnswerForward, p)
 		},
@@ -319,6 +329,7 @@ func compose(shown op.Service[window]) op.Operation {
 				attachParam(&p.Attach),
 			}
 		},
+		Files: attaching[window](func(p composeParams) []op.File { return p.Attach }),
 		Run: func(ctx context.Context, w window, p composeParams) (Composed, error) {
 			files, opened, err := mailapi.OpenFiles(op.Strings(p.Attach))
 			if err != nil {

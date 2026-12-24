@@ -419,13 +419,13 @@ func TestWhatAProgramReadsActsOnNobody(t *testing.T) {
 	}
 }
 
-func TestACallTellsWhichFilesItChanges(t *testing.T) {
-	changing := func(on op.Service[string], failure error) *op.Call {
+func TestACallTellsWhichFilesItTouches(t *testing.T) {
+	touching := func(on op.Service[string], failure error) *op.Call {
 		return onlyOperation(op.New(on, op.Spec[string, op.File, op.None]{
-			Verb: "change", Effect: op.Write, View: op.Done,
+			Verb: "touch", Effect: op.Write, View: op.Done,
 			Params: func(file *op.File) []op.Param { return []op.Param{op.Arg("file", file, "A file")} },
-			Changes: func(_ context.Context, client string, file op.File) ([]string, error) {
-				return []string{client, string(file)}, failure
+			Files: func(_ context.Context, client string, file op.File) (op.Files, error) {
+				return op.Files{Reads: []string{client}, Changes: []string{string(file)}}, failure
 			},
 			Run: func(context.Context, string, op.File) (op.None, error) { panic("it ran") },
 		})).Call()
@@ -436,24 +436,24 @@ func TestACallTellsWhichFilesItChanges(t *testing.T) {
 		want string
 		err  string
 	}{
-		"told":            {changing(service(reached), nil), "[client /a/c]", ""},
-		"failed":          {changing(service(reached), errors.New("no such mail")), "", "no such mail"},
-		"no service":      {changing(service(unreached), nil), "", "gone"},
-		"changes no file": {echo().Call(), "[]", ""},
+		"told":            {touching(service(reached), nil), "{[client] [/a/c]}", ""},
+		"failed":          {touching(service(reached), errors.New("no such mail")), "", "no such mail"},
+		"no service":      {touching(service(unreached), nil), "", "gone"},
+		"touches no file": {echo().Call(), "{[] []}", ""},
 	} {
-		if name != "changes no file" {
+		if name != "touches no file" {
 			if err := tc.call.Decode([]byte(`{"file":"/a/b/../c"}`)); err != nil {
 				t.Fatal(err)
 			}
 		}
-		paths, err := tc.call.Changes(t.Context())
+		files, err := tc.call.Files(t.Context())
 		if tc.err != "" {
 			if err == nil || !strings.Contains(err.Error(), tc.err) {
 				t.Errorf("%s: %v, want %s", name, err, tc.err)
 			}
 			continue
 		}
-		if got := fmt.Sprint(paths); err != nil || got != tc.want {
+		if got := fmt.Sprint(files); err != nil || got != tc.want {
 			t.Errorf("%s: %s, %v, want %s", name, got, err, tc.want)
 		}
 	}

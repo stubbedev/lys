@@ -82,22 +82,18 @@ func TestAnAreaIsNamed(t *testing.T) {
 	}
 }
 
-// TestAnOperationTellsWhichFilesItChanges holds every operation that takes a
-// file and does more than to read to telling which files it changes: what
-// guards a file, as the MCP server does with its policy, goes by that.
-func TestAnOperationTellsWhichFilesItChanges(t *testing.T) {
+// TestAnOperationTellsWhichFilesItTouches holds every operation that takes a
+// file to telling which files it reads and which it changes: what guards a
+// file, as the MCP server does with its policy, goes by that.
+func TestAnOperationTellsWhichFilesItTouches(t *testing.T) {
 	left := map[string]string{
 		"app start":          "hands the file to the app",
+		"file list":          "tells the names of the files",
 		"file open":          "hands the file to its app",
 		"file reveal":        "shows the file",
+		"file search":        "tells the names of the files",
 		"icon export":        "writes images named after their icons and nothing else",
-		"icon import":        "reads the images",
-		"login apply-config": "reads the file; what it changes belongs to the system",
-		"mail compose":       "attaches the file",
-		"mail save-draft":    "attaches the file",
-		"mail send":          "attaches the file",
-		"mail send-forward":  "attaches the file",
-		"mail send-reply":    "attaches the file",
+		"icon import":        "keeps images and nothing else",
 		"portal show-dialog": "shows the image",
 		"wallpaper cycle":    "shows the images",
 		"wallpaper set":      "shows the image",
@@ -106,13 +102,13 @@ func TestAnOperationTellsWhichFilesItChanges(t *testing.T) {
 	for _, noun := range Nouns(dial.New()) {
 		for _, operation := range noun.Operations() {
 			where := strings.Join(operation.Path(), " ")
-			changes := operation.Effect != op.Read && slices.ContainsFunc(operation.Call().Params, func(p op.Param) bool { return p.Files })
+			takes := slices.ContainsFunc(operation.Call().Params, func(p op.Param) bool { return p.Files })
 			_, excused := left[where]
 			delete(left, where)
 			switch {
-			case changes && !operation.ChangesFiles && !excused:
-				t.Errorf("%s takes a file and does not tell whether it changes it", where)
-			case excused && (operation.ChangesFiles || !changes):
+			case takes && !operation.TellsFiles && !excused:
+				t.Errorf("%s takes a file and does not tell which it touches", where)
+			case excused && (operation.TellsFiles || !takes):
 				t.Errorf("%s needs no excuse", where)
 			}
 		}

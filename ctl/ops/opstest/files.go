@@ -18,13 +18,13 @@ func called(t *testing.T, noun op.Noun, verb string) op.Operation {
 	return operations[i]
 }
 
-// Changes is the files that a call of an operation tells that it would
-// change, with its arguments as a JSON object.
-func Changes(t *testing.T, noun op.Noun, verb, args string) ([]string, error) {
+// Files is the files that a call of an operation tells that it would touch,
+// with its arguments as a JSON object.
+func Files(t *testing.T, noun op.Noun, verb, args string) (op.Files, error) {
 	t.Helper()
 	call := called(t, noun, verb).Call()
 	if err := call.Decode(jsontext.Value(args)); err != nil {
 		t.Fatal(err)
 	}
-	return call.Changes(t.Context())
+	return call.Files(t.Context())
 }

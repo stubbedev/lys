@@ -121,6 +121,7 @@ func saveDraft(on op.Service[mailbox]) op.Operation {
 			{Args: `ann@example.org --text "Done." --replaces 4711`, Does: "write a draft anew"},
 		},
 		Params: func(p *letterParams) []op.Param { return p.params(on, op.OptionalArg("to", &p.To, addressHelp)) },
+		Files:  attaching[mailbox](func(p letterParams) []op.File { return p.Attach }),
 		Run: func(ctx context.Context, m mailbox, p letterParams) (Kept, error) {
 			from, err := identityOf(ctx, m, p.From)
 			if err != nil {

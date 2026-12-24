@@ -68,6 +68,9 @@ func read(on op.Service[files]) op.Operation {
 				passwordFlag(&p.Password),
 			}
 		},
+		Files: func(_ context.Context, _ files, p readParams) (op.Files, error) {
+			return op.Files{Reads: local([]string{string(p.Location)})}, nil
+		},
 		Run: func(ctx context.Context, f files, p readParams) (Read, error) {
 			if p.Offset < 0 || p.Length < 0 || p.Length > longestRead {
 				return Read{}, op.Errorf(op.Misused, "read a part from 0 on and of up to %d bytes", longestRead)
@@ -109,8 +112,8 @@ func write(on op.Service[files]) op.Operation {
 		Confirm: func(p writeParams) string {
 			return fmt.Sprintf("Write %s to %s, in place of what it holds?", p.written().size(), p.Path)
 		},
-		Changes: func(_ context.Context, _ files, p writeParams) ([]string, error) {
-			return []string{string(p.Path)}, nil
+		Files: func(_ context.Context, _ files, p writeParams) (op.Files, error) {
+			return op.Files{Changes: []string{string(p.Path)}}, nil
 		},
 		Run: func(ctx context.Context, f files, p writeParams) (Written, error) {
 			return p.written(), f.Write(ctx, string(p.Path), p.Text)

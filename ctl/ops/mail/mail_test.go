@@ -466,8 +466,25 @@ func TestSaveTellsTheFilesItMakes(t *testing.T) {
 		`{"message":12,"part":["9"],"into":"/a"}`: nil,
 	} {
 		fake := newFakeMail()
-		if got, err := opstest.Changes(t, on(fake, &fakeWindow{}), "save", args); !slices.Equal(got, want) || (err != nil) != (want == nil) {
+		if got, err := opstest.Files(t, on(fake, &fakeWindow{}), "save", args); !slices.Equal(got.Changes, want) || (err != nil) != (want == nil) {
 			t.Errorf("%s: %q, %v, want %q", args, got, err, want)
+		}
+	}
+}
+
+func TestAnAttachedFileIsRead(t *testing.T) {
+	for verb, args := range map[string]string{
+		"send":         `"to":["ann@example.org"]`,
+		"send-reply":   `"message":12`,
+		"send-forward": `"message":12,"to":["ann@example.org"]`,
+		"save-draft":   `"to":["ann@example.org"]`,
+		"compose":      `"to":["ann@example.org"]`,
+	} {
+		for attached, want := range map[string][]string{"": nil, `,"attach":["/srv/../a","/b"]`: {"/a", "/b"}} {
+			got, err := opstest.Files(t, on(newFakeMail(), &fakeWindow{}), verb, "{"+args+attached+"}")
+			if err != nil || !slices.Equal(got.Reads, want) || len(got.Changes) > 0 {
+				t.Errorf("%s with %q touches %q, %v, want %q read", verb, attached, got, err, want)
+			}
 		}
 	}
 }
