@@ -480,28 +480,26 @@ func (s *selection) clearAll() bool {
 	return had
 }
 
-// inserted shifts the model past a new item at i.
-func (s *selection) inserted(i int) {
-	shift := func(j int) int {
-		if j >= i {
-			return j + 1
-		}
-		return j
+// movedIndex is where the item at index i is once gone items left from
+// index at on and come items joined there: -1 for one that left.
+func movedIndex(i, at, gone, come int) int {
+	switch {
+	case i < at:
+		return i
+	case i < at+gone:
+		return -1
 	}
-	s.sel, s.cursor = shift(s.sel), shift(s.cursor)
-	if s.multi != nil {
-		set := make(map[int]struct{}, len(s.multi))
-		for j := range s.multi {
-			set[shift(j)] = struct{}{}
-		}
-		s.multi = set
-	}
-	s.host.selectionSync()
+	return i + come - gone
+}
+
+// inserted shifts the model past n new items at i.
+func (s *selection) inserted(i, n int) {
+	s.reindexed(func(j int) int { return movedIndex(j, i, 0, n) })
 }
 
 // moved follows item from to index to, shifting the items between.
 func (s *selection) moved(from, to int) {
-	shift := func(j int) int {
+	s.reindexed(func(j int) int {
 		switch {
 		case j == from:
 			return to
@@ -511,43 +509,34 @@ func (s *selection) moved(from, to int) {
 			return j + 1
 		}
 		return j
-	}
-	s.sel, s.cursor = shift(s.sel), shift(s.cursor)
-	if s.multi != nil {
-		set := make(map[int]struct{}, len(s.multi))
-		for j := range s.multi {
-			set[shift(j)] = struct{}{}
-		}
-		s.multi = set
-	}
-	s.host.selectionSync()
+	})
 }
 
-// removed drops item i and shifts the rest down, notifying when the
-// removed item was selected.
-func (s *selection) removed(i int) {
-	was := s.isSelected(i)
-	shift := func(j int) int {
-		switch {
-		case j == i:
-			return -1
-		case j > i:
-			return j - 1
-		}
-		return j
+// removed drops the n items from i on and shifts the rest down,
+// notifying when one of them was selected.
+func (s *selection) removed(i, n int) {
+	was := false
+	for j := i; j < i+n && !was; j++ {
+		was = s.isSelected(j)
 	}
-	s.sel, s.cursor = shift(s.sel), shift(s.cursor)
+	s.reindexed(func(j int) int { return movedIndex(j, i, n, 0) })
+	if was {
+		s.notify()
+	}
+}
+
+// reindexed follows each item to the index to gives it, dropping one it
+// gives none.
+func (s *selection) reindexed(to func(int) int) {
+	s.sel, s.cursor = to(s.sel), to(s.cursor)
 	if s.multi != nil {
 		set := make(map[int]struct{}, len(s.multi))
 		for j := range s.multi {
-			if k := shift(j); k >= 0 {
+			if k := to(j); k >= 0 {
 				set[k] = struct{}{}
 			}
 		}
 		s.multi = set
 	}
 	s.host.selectionSync()
-	if was {
-		s.notify()
-	}
 }

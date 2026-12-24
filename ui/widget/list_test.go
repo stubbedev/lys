@@ -360,8 +360,8 @@ func TestListRowIsGtkRowBox(t *testing.T) {
 		t.Errorf("label at (%d, %d), want inside the row's 4/8 padding", b.X, b.Y)
 	}
 	natural := SizeWithin(NewLabel(TextFace{Font: face, Px: 12}, "x", 0), Size{W: 100, H: 100})
-	if l.rowH != natural.H+8 {
-		t.Errorf("row height %d, want the label's %d plus the padding", l.rowH, natural.H)
+	if l.even.rowH != natural.H+8 {
+		t.Errorf("row height %d, want the label's %d plus the padding", l.even.rowH, natural.H)
 	}
 }
 
@@ -429,7 +429,7 @@ func TestListRowThemeFallbackFills(t *testing.T) {
 	if got := l.rowFill(1); got != want {
 		t.Errorf("selected row fill %v, want the theme's accent band %v", got, want)
 	}
-	l.HoverMove(Point{X: 1, Y: l.rowH*2 + 5})
+	l.HoverMove(Point{X: 1, Y: l.even.rowH*2 + 5})
 	want = render.RGBA(th.SurfaceHover.R(), th.SurfaceHover.G(), th.SurfaceHover.B(), 120)
 	if got := l.rowFill(2); got != want {
 		t.Errorf("hovered row fill %v, want the theme's hover band %v", got, want)
@@ -458,11 +458,11 @@ func TestListAutoRowHeightIsStyled(t *testing.T) {
 		}
 		return l, host
 	}
-	if l, _ := mk(0); l.rowH != 30 || SizeWithin(l, Size{W: 100, H: 200}).H != 90 {
-		t.Errorf("auto row height %d (list %v), want the styled 30", l.rowH, SizeWithin(l, Size{W: 100, H: 200}))
+	if l, _ := mk(0); l.even.rowH != 30 || SizeWithin(l, Size{W: 100, H: 200}).H != 90 {
+		t.Errorf("auto row height %d (list %v), want the styled 30", l.even.rowH, SizeWithin(l, Size{W: 100, H: 200}))
 	}
-	if l, _ := mk(12); l.rowH != 12 {
-		t.Errorf("fixed row height %d, want 12", l.rowH)
+	if l, _ := mk(12); l.even.rowH != 12 {
+		t.Errorf("fixed row height %d, want 12", l.even.rowH)
 	}
 }
 

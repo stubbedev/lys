@@ -113,7 +113,7 @@ func (l *ListBox) Insert(i int, w Widget) *ListBoxRow {
 	l.hidden = append(l.hidden, false)
 	copy(l.hidden[i+1:], l.hidden[i:])
 	l.hidden[i] = false
-	l.inserted(i)
+	l.inserted(i, 1)
 	setParents(l, r)
 	setParents(r, w)
 	l.recompute()
@@ -132,7 +132,7 @@ func (l *ListBox) RemoveAt(i int) {
 	r := l.rows[i]
 	l.rows = append(l.rows[:i], l.rows[i+1:]...)
 	l.hidden = append(l.hidden[:i], l.hidden[i+1:]...)
-	l.removed(i)
+	l.removed(i, 1)
 	if r.header != nil {
 		clearParents(r.header)
 	}

@@ -229,7 +229,7 @@ func (f *FlowBox) Insert(i int, w Widget) *FlowBoxChild {
 	f.kids = append(f.kids, nil)
 	copy(f.kids[i+1:], f.kids[i:])
 	f.kids[i] = c
-	f.inserted(i)
+	f.inserted(i, 1)
 	setParents(f, c)
 	setParents(c, w)
 	f.InvalidateLayout()
@@ -246,7 +246,7 @@ func (f *FlowBox) RemoveAt(i int) {
 	}
 	c := f.kids[i]
 	f.kids = append(f.kids[:i], f.kids[i+1:]...)
-	f.removed(i)
+	f.removed(i, 1)
 	notifyRemoved(c.child)
 	clearParents(c, c.child)
 	f.InvalidateLayout()

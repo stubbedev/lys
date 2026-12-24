@@ -30,6 +30,14 @@ func onGrid(v, g, limit int) int {
 	return min(limit, (v+g/2)/g*g)
 }
 
+// onSteps is the distance d as the nearest whole number of steps of g.
+func onSteps(d, g int) int {
+	if d < 0 {
+		return -onSteps(-d, g)
+	}
+	return (d + g/2) / g * g
+}
+
 // scrollSpan is how far content scrolls past view, rounded up onto the
 // grid g: the offset showing the content's end is then a step a frame
 // can copy, the content ending less than g px short of the view's end,

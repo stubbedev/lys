@@ -140,3 +140,14 @@ func TestGoldenScrollbar(t *testing.T) {
 		NewGolden(t, row, shot.name, goldenTheme(shot.th), goldenFrame(108, 100))
 	}
 }
+
+// A grab taken along one range lies as far along another the content
+// grew or shrank to, and where it was along the same.
+func TestScrollRangeSinceAnotherExtent(t *testing.T) {
+	was := ScrollRange{Offset: 150, Page: 100, Total: 400}
+	for _, tc := range []struct{ total, want int }{{400, 150}, {700, 300}, {250, 75}, {100, 0}} {
+		if got := (ScrollRange{Page: 100, Total: tc.total}).since(was); got != tc.want {
+			t.Errorf("a grab at 150 of 300 lies at %d of a content of %d, want %d", got, tc.total, tc.want)
+		}
+	}
+}

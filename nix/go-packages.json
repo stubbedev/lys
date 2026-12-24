@@ -23669,6 +23669,7 @@
       "io/fs",
       "log",
       "log/slog",
+      "math/rand/v2",
       "net/http/httptest",
       "regexp",
       "testing",

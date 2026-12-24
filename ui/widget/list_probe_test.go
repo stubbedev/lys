@@ -35,8 +35,8 @@ func TestASettledAutosizedListStopsArranging(t *testing.T) {
 	first := &countedRow{stub: *newStub(20, 10)}
 	l, host := probedList(first, newStub(20, 10))
 	settleList(host)
-	if l.rowH != 10 {
-		t.Fatalf("row height %d, want the first row's 10", l.rowH)
+	if l.even.rowH != 10 {
+		t.Fatalf("row height %d, want the first row's 10", l.even.rowH)
 	}
 	if host.arrangeStale {
 		t.Error("a list nothing changed in left its host marked for another arrange")
@@ -69,8 +69,8 @@ func TestAnAutosizedListFollowsItsFirstRowsSize(t *testing.T) {
 	first.nat.H = 25
 	first.InvalidateLayout()
 	settleList(host)
-	if l.rowH != 25 {
-		t.Errorf("row height %d after the first row grew, want 25", l.rowH)
+	if l.even.rowH != 25 {
+		t.Errorf("row height %d after the first row grew, want 25", l.even.rowH)
 	}
 }
 
@@ -79,8 +79,8 @@ func TestAnAutosizedListFollowsItsRowsStyle(t *testing.T) {
 	settleList(host)
 	loadCSS(t, `row { padding: 5px 0; }`)
 	settleList(host)
-	if l.rowH != 20 {
-		t.Errorf("row height %d after a stylesheet padded the rows, want 20", l.rowH)
+	if l.even.rowH != 20 {
+		t.Errorf("row height %d after a stylesheet padded the rows, want 20", l.even.rowH)
 	}
 }
 
@@ -105,8 +105,8 @@ func TestAnAutosizedListScrolledPastItsFirstRowStillMeasuresIt(t *testing.T) {
 	rows[0].(*stub).nat.H = 25
 	rows[0].(*stub).InvalidateLayout()
 	settleList(host)
-	if l.rowH != 25 {
-		t.Errorf("row height %d, want the first row's 25 with it out of view", l.rowH)
+	if l.even.rowH != 25 {
+		t.Errorf("row height %d, want the first row's 25 with it out of view", l.even.rowH)
 	}
 	l.setOffset(0)
 	settleList(host)
@@ -169,8 +169,8 @@ func TestAnAutosizedListsRowHeightDoesNotFollowTheSelection(t *testing.T) {
 	l.SetSelectionMode(SelectionSingle)
 	l.Select(0)
 	settleList(host)
-	if l.rowH != 10 {
-		t.Errorf("row height %d with the first row selected as the probe was made, want the plain row's 10", l.rowH)
+	if l.even.rowH != 10 {
+		t.Errorf("row height %d with the first row selected as the probe was made, want the plain row's 10", l.even.rowH)
 	}
 	if !l.rows[0].HasState(StateSelected) {
 		t.Error("the realized first row is not selected")
@@ -180,12 +180,12 @@ func TestAnAutosizedListsRowHeightDoesNotFollowTheSelection(t *testing.T) {
 	}
 	l.Select(-1)
 	settleList(host)
-	if l.rowH != 10 {
-		t.Errorf("row height %d after clearing the selection, want 10", l.rowH)
+	if l.even.rowH != 10 {
+		t.Errorf("row height %d after clearing the selection, want 10", l.even.rowH)
 	}
 	l.Select(0)
 	settleList(host)
-	if l.rowH != 10 {
-		t.Errorf("row height %d after selecting the first row again, want 10", l.rowH)
+	if l.even.rowH != 10 {
+		t.Errorf("row height %d after selecting the first row again, want 10", l.even.rowH)
 	}
 }

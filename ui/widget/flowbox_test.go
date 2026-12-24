@@ -218,11 +218,11 @@ func TestListShrinks(t *testing.T) {
 	col := NewBox(Column, 0, 0)
 	col.Append(l, true)
 	full := SizeWithin(col, Size{W: 200, H: 5000}).H
-	if heightGive(l) != full-l.rowH || l.rowH == 0 {
-		t.Fatalf("shrinkable %d of %d (row %d)", heightGive(l), full, l.rowH)
+	if heightGive(l) != full-l.even.rowH || l.even.rowH == 0 {
+		t.Fatalf("shrinkable %d of %d (row %d)", heightGive(l), full, l.even.rowH)
 	}
-	col.Arrange(render.Rect{W: 200, H: 3 * l.rowH})
-	if b := l.Bounds(); b.H != 3*l.rowH {
+	col.Arrange(render.Rect{W: 200, H: 3 * l.even.rowH})
+	if b := l.Bounds(); b.H != 3*l.even.rowH {
 		t.Errorf("list in a short column: %v, want three rows tall", b)
 	}
 }

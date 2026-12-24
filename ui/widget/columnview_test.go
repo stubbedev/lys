@@ -352,8 +352,8 @@ func TestColumnViewRowsFitTheirCells(t *testing.T) {
 	v := NewColumnView(TextFace{Font: face, Px: 14}, SliceModel[tableRow]{{"a", 1}, {"b", 2}}, tableCols(face))
 	arrangeTree(t, v, 300, 200)
 	cell := SizeWithin(NewLabel(TextFace{Font: face, Px: 14}, "a", 0), Size{W: 300, H: 200})
-	if want := cell.H + 2*cellInsetY + 1; v.list.rowH < want {
-		t.Errorf("rows are %d tall, want at least %d for the padded cell and its rule", v.list.rowH, want)
+	if want := cell.H + 2*cellInsetY + 1; v.list.even.rowH < want {
+		t.Errorf("rows are %d tall, want at least %d for the padded cell and its rule", v.list.even.rowH, want)
 	}
 }
 

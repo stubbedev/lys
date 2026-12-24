@@ -151,10 +151,10 @@ func TestGridViewPadding(t *testing.T) {
 	if got, ok := g.HitTest(Point{X: 14, Y: 14}).(*listRow); !ok || got.idx != 0 {
 		t.Errorf("a point just inside the padding hit %v, want the first cell", got)
 	}
-	if want := g.contentH(g.lines(100)) - 76; g.scrollMax() != want {
+	if want := g.lines.extent() - 76; g.scrollMax() != want {
 		t.Errorf("scroll range %d, want %d against the 76px viewport", g.scrollMax(), want)
 	}
-	if got := g.Measure(Column, 184).Nat; got != g.contentH(g.lines(100))+24 {
+	if got := g.Measure(Column, 184).Nat; got != g.lines.extent()+24 {
 		t.Errorf("natural height %d, want the content and the padding", got)
 	}
 }

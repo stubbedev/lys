@@ -5101,6 +5101,18 @@ func (b *GridViewBuilder) WatchSingleClickActivate(get func() bool) *GridViewBui
 	return b
 }
 
+// VariedHeights calls (*widget.GridView).SetVariedHeights.
+func (b *GridViewBuilder) VariedHeights(on bool) *GridViewBuilder {
+	b.do(func(s *Scope, w *widget.GridView) { w.SetVariedHeights(on) })
+	return b
+}
+
+// WatchVariedHeights re-applies SetVariedHeights with get's value after every update.
+func (b *GridViewBuilder) WatchVariedHeights(get func() bool) *GridViewBuilder {
+	b.watch(func(w *widget.GridView) { w.SetVariedHeights(get()) })
+	return b
+}
+
 // SelectionMode calls (*widget.GridView).SetSelectionMode.
 func (b *GridViewBuilder) SelectionMode(mode widget.SelectionMode) *GridViewBuilder {
 	b.do(func(s *Scope, w *widget.GridView) { w.SetSelectionMode(mode) })
@@ -6144,6 +6156,18 @@ func (b *ListBuilder) SingleClickActivate(on bool) *ListBuilder {
 // WatchSingleClickActivate re-applies SetSingleClickActivate with get's value after every update.
 func (b *ListBuilder) WatchSingleClickActivate(get func() bool) *ListBuilder {
 	b.watch(func(w *widget.List) { w.SetSingleClickActivate(get()) })
+	return b
+}
+
+// VariedHeights calls (*widget.List).SetVariedHeights.
+func (b *ListBuilder) VariedHeights(on bool) *ListBuilder {
+	b.do(func(s *Scope, w *widget.List) { w.SetVariedHeights(on) })
+	return b
+}
+
+// WatchVariedHeights re-applies SetVariedHeights with get's value after every update.
+func (b *ListBuilder) WatchVariedHeights(get func() bool) *ListBuilder {
+	b.watch(func(w *widget.List) { w.SetVariedHeights(get()) })
 	return b
 }
 
@@ -10144,6 +10168,18 @@ func (b *TypedGridBuilder[T]) WatchSingleClickActivate(get func() bool) *TypedGr
 	return b
 }
 
+// VariedHeights calls (*widget.TypedGrid).SetVariedHeights.
+func (b *TypedGridBuilder[T]) VariedHeights(on bool) *TypedGridBuilder[T] {
+	b.do(func(s *Scope, w *widget.TypedGrid[T]) { w.SetVariedHeights(on) })
+	return b
+}
+
+// WatchVariedHeights re-applies SetVariedHeights with get's value after every update.
+func (b *TypedGridBuilder[T]) WatchVariedHeights(get func() bool) *TypedGridBuilder[T] {
+	b.watch(func(w *widget.TypedGrid[T]) { w.SetVariedHeights(get()) })
+	return b
+}
+
 // SelectionMode calls (*widget.TypedGrid).SetSelectionMode.
 func (b *TypedGridBuilder[T]) SelectionMode(mode widget.SelectionMode) *TypedGridBuilder[T] {
 	b.do(func(s *Scope, w *widget.TypedGrid[T]) { w.SetSelectionMode(mode) })
@@ -10297,6 +10333,18 @@ func (b *TypedListBuilder[T]) SingleClickActivate(on bool) *TypedListBuilder[T] 
 // WatchSingleClickActivate re-applies SetSingleClickActivate with get's value after every update.
 func (b *TypedListBuilder[T]) WatchSingleClickActivate(get func() bool) *TypedListBuilder[T] {
 	b.watch(func(w *widget.TypedList[T]) { w.SetSingleClickActivate(get()) })
+	return b
+}
+
+// VariedHeights calls (*widget.TypedList).SetVariedHeights.
+func (b *TypedListBuilder[T]) VariedHeights(on bool) *TypedListBuilder[T] {
+	b.do(func(s *Scope, w *widget.TypedList[T]) { w.SetVariedHeights(on) })
+	return b
+}
+
+// WatchVariedHeights re-applies SetVariedHeights with get's value after every update.
+func (b *TypedListBuilder[T]) WatchVariedHeights(get func() bool) *TypedListBuilder[T] {
+	b.watch(func(w *widget.TypedList[T]) { w.SetVariedHeights(get()) })
 	return b
 }
 

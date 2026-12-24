@@ -69,9 +69,18 @@ type List struct {
 	node
 	selection
 	model listModel
-	rowH  int
-	// autoH derives rowH from a styled row (a zero rowHeight): probe is
-	// that row, parented below the list so the stylesheets reach it.
+	// lines is where the rows lie: even, or heights once they vary
+	// (SetVariedHeights), nil until then.
+	lines   lineLayout
+	even    evenLines
+	heights *lineHeights
+	// asked is the content height the list last asked for (naturalH), and
+	// corrected how far heights that turned out other than estimated moved
+	// the offset under rows that stood still, all of them added up.
+	asked, corrected int
+	// autoH derives the even row height from a styled row (a zero
+	// rowHeight): probe is that row, parented below the list so the
+	// stylesheets reach it.
 	autoH bool
 	probe *listRow
 	// maxH caps the natural height (SetMaxHeight).
@@ -207,7 +216,8 @@ func (a modelAdapter[W]) unbind(i int) {
 }
 
 // NewList wraps a model with a uniform row height in pixels; zero
-// derives the height from measuring the first row.
+// derives the height from measuring the first row. SetVariedHeights gives
+// each row its own.
 func NewList[W Widget](model ListModel[W], rowHeight int) *List {
 	l := &List{}
 	initList(l, model, rowHeight)
@@ -216,7 +226,8 @@ func NewList[W Widget](model ListModel[W], rowHeight int) *List {
 
 func initList[W Widget](l *List, model ListModel[W], rowHeight int) {
 	l.model = modelAdapter[W]{m: model}
-	l.rowH = rowHeight
+	l.even.rowH = rowHeight
+	l.lines = &l.even
 	l.autoH = rowHeight <= 0
 	l.hover, l.dropRow = -1, -1
 	l.rows = make(map[int]*listRow)
@@ -246,11 +257,15 @@ func (l *List) SetCellWidth(w int) {
 // columns is how many items share a line.
 func (l *List) columns() int { return max(1, l.cols) }
 
-// lines is how many lines n items take.
-func (l *List) lines(n int) int {
+// linesOf is how many lines n items take.
+func (l *List) linesOf(n int) int {
 	c := l.columns()
 	return (n + c - 1) / c
 }
+
+// countLines makes the layout as many lines long as the model's rows
+// take.
+func (l *List) countLines() { l.lines.resize(l.linesOf(l.model.len())) }
 
 // spacing is the gap between columns and between lines: the
 // programmatic spacing plus the stylesheet's border-spacing, as GTK's
@@ -262,18 +277,6 @@ func (l *List) spacing() (col, row int) {
 		row += v.BorderSpacingV
 	}
 	return col, row
-}
-
-// pitch is the distance from one line's top to the next's.
-func (l *List) pitch() int {
-	_, row := l.spacing()
-	return l.rowH + row
-}
-
-// contentH is the height lines of rows take, gaps between them.
-func (l *List) contentH(lines int) int {
-	_, row := l.spacing()
-	return lines*l.rowH + max(0, lines-1)*row
 }
 
 // fitColumns is how many cells of the grid's cell width, with the
@@ -302,13 +305,20 @@ func (l *List) stride() (w, step int) {
 // cellRect is item i's rect in root coordinates; the last column
 // takes the width's remainder.
 func (l *List) cellRect(i int) render.Rect {
+	line := i / l.columns()
+	x, w := l.cellSpan(i)
+	return render.Rect{X: x, Y: l.view.Y + l.lines.top(line) - l.offY, W: w, H: l.lines.height(line)}
+}
+
+// cellSpan is where item i's cell starts across and how wide it is.
+func (l *List) cellSpan(i int) (x, w int) {
 	c := l.columns()
 	w, step := l.stride()
-	x := l.view.X + (i%c)*step
+	x = l.view.X + (i%c)*step
 	if i%c == c-1 {
 		w = l.view.X + l.view.W - x
 	}
-	return render.Rect{X: x, Y: l.view.Y + (i/c)*l.pitch() - l.offY, W: w, H: l.rowH}
+	return x, w
 }
 
 // syncSelected mirrors membership into the cached row proxies'
@@ -403,7 +413,8 @@ func (l *List) changed() {
 		}
 	}
 	clear(l.parked)
-	l.offY = min(l.offY, l.scrollMax())
+	l.countLines()
+	l.offY = min(max(0, l.offY), l.scrollMax())
 	l.clampTo(n)
 	l.syncChecks()
 	l.InvalidateLayout()
@@ -421,10 +432,92 @@ func (l *List) RowsChanged(stale func(i int) bool) {
 	l.changed()
 }
 
+// RowsInserted tells the list that the model now holds n new rows from
+// row i on. The rows after them keep their widgets, their selection and
+// their heights, and what is in view stays where it is, except at the
+// very top, where a new first row comes into view.
+func (l *List) RowsInserted(i, n int) {
+	l.reindex(i, 0, n)
+	l.inserted(i, n)
+}
+
+// RowsRemoved tells the list that the n rows from row i on left the
+// model. The other rows keep their widgets, their selection and their
+// heights, and what is in view of them stays where it is, as far as the
+// content still reaches; at the very top they move up.
+func (l *List) RowsRemoved(i, n int) {
+	l.reindex(i, n, 0)
+	l.removed(i, n)
+}
+
+// reindex follows gone rows having left the model from row at on and
+// come rows having joined it there: every row the list holds or names by
+// its index keeps to its row, and the first of them in view to its
+// place.
+func (l *List) reindex(at, gone, come int) {
+	to := func(i int) int { return movedIndex(i, at, gone, come) }
+	n, c := l.model.len(), l.columns()
+	was := n + gone - come
+	l.lines.resize(l.linesOf(was))
+	held := l.lines.at(l.offY) * c
+	if held >= at && held < at+gone {
+		held = at + gone
+	}
+	stood := l.lines.top(held/c) - l.offY
+	if lines := l.linesOf(n) - l.linesOf(was); lines > 0 {
+		l.lines.insert(at/c, lines)
+	} else {
+		l.lines.remove(at/c, -lines)
+	}
+	if l.offY > 0 && held < was {
+		l.carry(l.lines.top(to(held)/c) - stood - l.offY)
+	}
+	l.offY = min(max(0, l.offY), l.scrollMax())
+	l.rekey(at, to)
+	l.hover, l.dropRow, l.gestureRow = to(l.hover), to(l.dropRow), to(l.gestureRow)
+	if l.revealAt > 0 {
+		l.revealAt = to(l.revealAt-1) + 1
+	}
+	restyleChildren(l)
+	l.InvalidateLayout()
+}
+
+// rekey files the cached proxies under the index to gives their row,
+// dropping those of rows gone; a recycling model, which knows its bound
+// rows by the old index, gets back all it bound from row at on.
+func (l *List) rekey(at int, to func(int) int) {
+	if at == 0 {
+		l.probe = nil
+	}
+	if a, ok := l.model.(modelRecycler); ok && a.recycles() {
+		for i := range l.rows {
+			if i >= at {
+				l.evict(i)
+			}
+		}
+		return
+	}
+	l.rows, l.parked = rekeyed(l.rows, to), rekeyed(l.parked, to)
+	l.order = nil
+}
+
+// rekeyed is rows filed under the index to gives each, less those gone.
+func rekeyed(rows map[int]*listRow, to func(int) int) map[int]*listRow {
+	out := make(map[int]*listRow, len(rows))
+	for i, r := range rows {
+		if j := to(i); j >= 0 {
+			r.idx = j
+			out[j] = r
+		}
+	}
+	return out
+}
+
 // Refresh re-queries the length and every row widget, keeping the
 // selection and the scroll: rows were inserted, removed, reordered or
 // changed in place, so no cached widget is known to still show the row
-// at its index.
+// at its index. RowsInserted and RowsRemoved say which rows came or went,
+// and keep the others.
 func (l *List) Refresh() {
 	l.evictAll()
 	l.probe = nil
@@ -439,6 +532,9 @@ func (l *List) Reset() {
 	l.evictAll()
 	l.probe = nil
 	l.offY, l.hover, l.dropRow = 0, -1, -1
+	if l.heights != nil {
+		l.heights.forget()
+	}
 	had := l.clearAll()
 	l.changed()
 	if had {
@@ -446,38 +542,78 @@ func (l *List) Reset() {
 	}
 }
 
-// scrollTo nudges the offset so row i is inside the viewport.
+// scrollTo nudges the offset so row i is inside the viewport, one taller
+// than it with its top showing. A row never measured is measured first,
+// so it lands where it belongs however far off the estimates were.
 func (l *List) scrollTo(i int) {
-	top, bottom := l.offY, l.offY+l.view.H
-	y := (i / l.columns()) * l.pitch()
-	if y < top {
-		l.setOffset(y)
-	} else if y+l.rowH > bottom {
-		l.setOffset(y + l.rowH - l.view.H)
+	line := i / l.columns()
+	if l.heights != nil {
+		above := line < l.lines.at(l.offY)
+		if grew := l.measureLine(line); above {
+			l.carry(grew)
+		}
+	}
+	top, h := l.lines.top(line)-l.offY, l.lines.height(line)
+	switch {
+	case top <= 0 && top+h >= l.view.H:
+	case top < 0:
+		l.place(line, 0)
+	case top+h > l.view.H:
+		l.place(line, max(0, l.view.H-h))
 	}
 }
 
 // setOffset scrolls to y, clamped to the content and on the device
-// grid, and lays the rows now in view out.
-func (l *List) setOffset(y int) {
-	from := l.offY
-	end := l.scrollMax()
-	l.offY = onGrid(min(max(0, y), end), DeviceGrid(l), end)
-	if l.offY == from {
-		return
+// grid, and lays the rows now in view out, reporting whether they moved.
+// Rows a step brings in from either side take their own height without
+// moving those already in view, which move by the step alone; past a
+// view's height no row stays to measure by, and y is taken as it stands.
+func (l *List) setOffset(y int) bool {
+	line := l.lines.at(l.offY)
+	if far := y - l.offY; max(far, -far) > l.view.H {
+		line = l.lines.at(max(0, y))
 	}
+	return l.place(line, l.lines.top(line)-y)
+}
+
+// place scrolls so that line stands at px below the top of the view, as
+// far as the content's ends and the device grid let it, and lays the
+// rows now in view out. It reports whether the rows moved.
+func (l *List) place(line, at int) bool {
+	l.countLines()
+	end, grid := l.scrollMax(), DeviceGrid(l)
+	to := l.lines.top(line) - at
+	if to <= 0 && l.offY == 0 || to >= end && l.offY == end {
+		return false
+	}
+	if l.heights != nil {
+		to = l.offY + onSteps(to-l.offY, grid)
+	} else {
+		to = onGrid(min(max(0, to), end), grid, end)
+	}
+	if to == l.offY {
+		return false
+	}
+	held := l.lines.at(l.offY)
+	stood := l.lines.top(held) - l.offY
+	l.offY = to
 	t := l.scratch()
 	st := t.beginShift(l.view, false)
-	l.layoutRows()
+	l.layoutRows(line)
 	defer l.notifyRange()
-	if t.endShift(st) {
+	moved := l.lines.top(held) - l.offY - stood
+	if t.endShift(st) || moved%grid != 0 {
 		l.Invalidate()
-		return
+		return true
 	}
-	l.shift.dy += from - l.offY
+	if moved == 0 {
+		return false
+	}
+	l.shift.dy += moved
 	l.markBranchStale()
 	markDamage()
 	l.markSub(damageState)
+	return true
 }
 
 // AxisRange implements Adjustable: the list scrolls vertically only,
@@ -516,10 +652,14 @@ func (l *List) notifyRange() {
 
 // layoutRows realizes the rows in view and arranges each in its cell:
 // virtualization is layout's work, so Paint only paints, and Children
-// lists the rows on screen.
-func (l *List) layoutRows() {
-	if l.rowH <= 0 {
+// lists the rows on screen. Where the heights vary, line keeps its place
+// in the view while the lines in view take theirs (settleLines).
+func (l *List) layoutRows(line int) {
+	switch {
+	case l.heights == nil && l.even.rowH <= 0:
 		return
+	case l.heights != nil && l.view.W > 0:
+		l.settleLines(line)
 	}
 	first, last := l.visible()
 	for i := first; i < last; i++ {
@@ -531,16 +671,17 @@ func (l *List) layoutRows() {
 	}
 }
 
-// measureRowH settles the row height: the fixed one, or the first
-// row's as styled - measured on a probe row parented below the list, so
-// the stylesheet's padding and fonts count (GTK sizes rows by their
-// styled natural height), and re-measured as they change.
+// measureRowH settles the height the rows of an even list share: the
+// fixed one, or the first row's as styled - measured on a probe row
+// parented below the list, so the stylesheet's padding and fonts count
+// (GTK sizes rows by their styled natural height), and re-measured as
+// they change.
 func (l *List) measureRowH() {
 	if !l.autoH {
 		return
 	}
 	if l.model.len() == 0 {
-		l.rowH = 1
+		l.even.rowH = 1
 		return
 	}
 	if l.probe == nil {
@@ -551,7 +692,7 @@ func (l *List) measureRowH() {
 	if w <= 0 {
 		w = Unknown // not arranged yet: the natural width
 	}
-	l.rowH = max(1, l.probe.Measure(Column, w).Nat)
+	l.even.rowH = max(1, l.probe.Measure(Column, w).Nat)
 }
 
 // Measure reports a cell's width (or 120 for rows) by the full content
@@ -574,18 +715,33 @@ func (l *List) Measure(axis Axis, forSize int) Sizes {
 		if forSize != Unknown {
 			w = forSize
 		}
-		lines := l.model.len()
-		if l.cellW > 0 {
-			c := l.fitColumns(w)
-			lines = (lines + c - 1) / c
+		if l.heights != nil {
+			l.measureUnplaced(w)
+			l.asked = l.naturalH()
+			if l.asked == 0 {
+				return Sizes{}
+			}
+			return Sizes{Min: min(l.asked, l.lines.height(0)), Nat: l.asked}
 		}
 		l.measureRowH()
-		h := l.contentH(lines)
-		if l.maxH > 0 {
-			h = min(h, l.maxH)
-		}
-		return Sizes{Min: min(h, l.rowH), Nat: h}
+		_, gap := l.spacing()
+		c := l.fitColumns(w)
+		even := evenLines{rowH: l.even.rowH, gap: gap, n: (l.model.len() + c - 1) / c}
+		h := l.capped(even.extent())
+		return Sizes{Min: min(h, even.rowH), Nat: h}
 	}))
+}
+
+// naturalH is the height the list asks for: its content's, held to the
+// max height.
+func (l *List) naturalH() int { return l.capped(l.lines.extent()) }
+
+// capped is h held to the max height.
+func (l *List) capped(h int) int {
+	if l.maxH > 0 {
+		return min(h, l.maxH)
+	}
+	return h
 }
 
 // SetMaxHeight caps the list's natural height at h pixels (0 lifts the
@@ -605,25 +761,46 @@ func (l *List) Arrange(r render.Rect) {
 	border, inner := boxRects(boxOf(l.style(l), render.Insets{}), r)
 	l.node.Arrange(border)
 	l.view = inner
-	l.cols = l.fitColumns(inner.W)
-	l.measureRowH()
-	l.offY = min(l.offY, l.scrollMax())
+	line := l.settleLayout()
 	if i := l.revealAt - 1; i >= 0 && l.view.H > 0 {
 		l.revealAt = 0
 		if i < l.model.len() {
 			l.scrollTo(i)
+			line = i / l.columns()
 		}
 	}
-	l.layoutRows()
+	l.layoutRows(line)
+	if l.heights != nil {
+		l.askAgain()
+	}
 	l.notifyRange()
+}
+
+// settleLayout brings the columns, the gap, the line count and the row
+// height up to what the view and the model are now, the offset with
+// them, and returns the line that keeps its place in the view.
+func (l *List) settleLayout() int {
+	was := l.columns()
+	_, gap := l.spacing()
+	l.cols = l.fitColumns(l.view.W)
+	if l.heights != nil {
+		return l.resettle(was, gap)
+	}
+	l.measureRowH()
+	l.even.setGap(gap)
+	l.offY = min(l.offY, l.scrollMax())
+	return l.lines.at(l.offY)
 }
 
 // visible returns the half-open range of rows inside the viewport and
 // caches their proxy widgets, evicting everything off-screen.
 func (l *List) visible() (first, last int) {
 	n, c := l.model.len(), l.columns()
-	first = min(l.offY/l.pitch()*c, max(0, n-1))
-	last = min(n, (l.offY+l.view.H+l.pitch()-1)/l.pitch()*c)
+	first = min(l.lines.at(l.offY)*c, max(0, n-1))
+	last = first
+	if l.view.H > 0 {
+		last = min(n, (l.lines.at(l.offY+l.view.H-1)+1)*c)
+	}
 	for i, r := range l.rows {
 		if i < first || i >= last {
 			l.parkOrEvict(i, r, first, last)
@@ -631,20 +808,28 @@ func (l *List) visible() (first, last int) {
 	}
 	l.orderBuf = l.orderBuf[:0]
 	for i := first; i < last; i++ {
-		r, ok := l.rows[i]
-		if !ok {
-			if r, ok = l.parked[i]; ok {
-				delete(l.parked, i)
-			} else {
-				r = l.newRow(i)
-			}
-			l.rows[i] = r
-		}
+		r := l.realize(i)
 		r.SetClass(listRowLast, i == n-1)
 		l.orderBuf = append(l.orderBuf, r)
 	}
 	l.order = l.orderBuf
 	return first, last
+}
+
+// realize is row i's cached proxy: the one in view, else one parked,
+// else a new one.
+func (l *List) realize(i int) *listRow {
+	if r, ok := l.rows[i]; ok {
+		return r
+	}
+	r, ok := l.parked[i]
+	if ok {
+		delete(l.parked, i)
+	} else {
+		r = l.newRow(i)
+	}
+	l.rows[i] = r
+	return r
 }
 
 // listRowLast marks the model's last row, which the cascade cannot
@@ -875,7 +1060,7 @@ func (l *List) emptyAt(p Point) bool {
 // rowAt maps a point to a row index, clamped into the model; a gap
 // counts toward the item before it.
 func (l *List) rowAt(p Point) int {
-	line := max((p.Y-l.view.Y+l.offY)/l.pitch(), 0)
+	line := max(l.lines.at(p.Y-l.view.Y+l.offY), 0)
 	return min(line*l.columns()+l.columnAt(p), l.model.len()-1)
 }
 
@@ -893,7 +1078,7 @@ func (l *List) rowAtExact(p Point) (int, bool) {
 	if y < 0 {
 		return 0, false
 	}
-	i := (y/l.pitch())*l.columns() + l.columnAt(p)
+	i := l.lines.at(y)*l.columns() + l.columnAt(p)
 	if i >= l.model.len() {
 		return 0, false
 	}
@@ -1005,7 +1190,8 @@ func (l *List) stopAutoScroll() {
 
 // scrollMax is the largest viewport offset, on the device grid.
 func (l *List) scrollMax() int {
-	return scrollSpan(l.contentH(l.lines(l.model.len())), l.view.H, DeviceGrid(l))
+	l.countLines()
+	return scrollSpan(l.lines.extent(), l.view.H, DeviceGrid(l))
 }
 
 // updateAutoScroll runs or stops the edge auto-scroll for the current
@@ -1025,7 +1211,7 @@ func (l *List) updateAutoScroll() {
 	case l.dragPoint.Y >= l.view.Y+l.view.H-edge:
 		dir = 1
 	}
-	row := l.pitch()
+	row := l.lines.step()
 	if dir == 0 || l.offY == min(max(0, l.offY+dir*row), l.scrollMax()) {
 		l.stopAutoScroll()
 		return
@@ -1040,9 +1226,9 @@ func (l *List) updateAutoScroll() {
 	}
 	l.stopAutoScroll()
 	l.scrollDir = dir
-	base := l.offY
+	base := l.offY - l.corrected
 	l.scrollAnim = anim.Play(l, anim.Animate(listScrollStep, func(t float64) {
-		l.setOffset(base + int(float64(dir*row)*t))
+		l.setOffset(base + l.corrected + int(float64(dir*row)*t))
 		l.applyDragSelection()
 		if t >= 1 {
 			l.scrollAnim = nil
@@ -1134,7 +1320,7 @@ func (l *List) KeyAction(a KeyAction, mods Mods) {
 // item sideways in a grid, a viewport of lines per page.
 func (l *List) navigate(from int, a KeyAction) (int, bool) {
 	line, item := l.steps()
-	page := max(1, l.view.H/l.pitch()) * line
+	page := func(h int) int { return max(1, l.lines.page(max(0, from)/l.columns(), h)) * line }
 	switch a {
 	case KeyUp:
 		return from - line, true
@@ -1145,9 +1331,9 @@ func (l *List) navigate(from int, a KeyAction) (int, bool) {
 	case KeyRight:
 		return from + item, item > 0
 	case KeyPriorPage:
-		return from - page, true
+		return from - page(-l.view.H), true
 	case KeyNextPage:
-		return from + page, true
+		return from + page(l.view.H), true
 	}
 	return 0, false
 }
@@ -1191,6 +1377,18 @@ func (r *listRow) Measure(axis Axis, forSize int) Sizes {
 	return measureBox(v, boxOf(v, render.Insets{}), axis, forSize, func(axis Axis, forSize int) Sizes {
 		return r.row.Measure(axis, forSize)
 	})
+}
+
+// tall is the row's height at the width w, at least a pixel, measured
+// once until something in it changes. Measure keeps no such answer: the
+// height probe asks it of a row another proxy holds, whose changes never
+// reach the probe.
+func (r *listRow) tall(w int) int {
+	s, ok := r.measureHit(Column, w)
+	if !ok {
+		s = r.measureStore(Column, w, measureOwn(r, Column, w))
+	}
+	return max(1, s.Nat)
 }
 
 func (r *listRow) claimRow() {
@@ -1438,12 +1636,7 @@ func (l *List) movePixels(dy float64) bool {
 	if w == 0 {
 		return true
 	}
-	off := min(max(0, l.offY+w), l.scrollMax())
-	if off == l.offY {
-		return false
-	}
-	l.setOffset(off)
-	return true
+	return l.setOffset(l.offY + w)
 }
 
 // CursorName asks for no shape of its own: only part of it is clickable.

@@ -38,6 +38,16 @@ func (r ScrollRange) dragged(start, delta, n int) int {
 	return start + delta*r.Max()/max(1, n-length)
 }
 
+// since is where the offset of the range r was lies along r: as far as it
+// was between the two ends, which a content still measuring its rows
+// moves under a grabbed thumb.
+func (r ScrollRange) since(was ScrollRange) int {
+	if r.Max() == was.Max() {
+		return was.Offset
+	}
+	return was.Offset * r.Max() / max(1, was.Max())
+}
+
 // paged is the offset after a track click at pixel at: one page toward
 // the click, unchanged on the thumb itself.
 func (r ScrollRange) paged(at, n int) int {
@@ -157,7 +167,7 @@ type Scrollbar struct {
 	target   Adjustable
 	axis     Axis
 	drag     dragGesture
-	dragFrom int
+	dragFrom ScrollRange
 	moved    bool
 }
 
@@ -202,7 +212,7 @@ func (b *Scrollbar) PressAt(p Point) {
 	r := b.target.AxisRange(b.axis)
 	if r.Overflows() && r.thumbRect(b.bounds, b.axis).Contains(p.X, p.Y) {
 		b.drag.begin(p)
-		b.dragFrom = r.Offset
+		b.dragFrom = r
 	}
 }
 
@@ -218,7 +228,8 @@ func (b *Scrollbar) DragMove(p Point) {
 		delta = dx
 	}
 	_, n := along(p, b.bounds, b.axis)
-	b.target.SetAxisOffset(b.axis, b.target.AxisRange(b.axis).dragged(b.dragFrom, delta, n))
+	r := b.target.AxisRange(b.axis)
+	b.target.SetAxisOffset(b.axis, r.dragged(r.since(b.dragFrom), delta, n))
 }
 
 // PressEnd releases the thumb.
