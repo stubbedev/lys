@@ -13,14 +13,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/fsd"
 	"golang.org/x/crypto/ssh/knownhosts"
-	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/sftpfs"
 	"github.com/stubbedev/lys/desktop/vfs/sftpfs/sftptest"
 	"github.com/stubbedev/lys/desktop/vfs/vfstest"
-	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -290,13 +289,16 @@ func TestAFollowedCopyGoesBack(t *testing.T) {
 	}
 }
 
-// A copy not touched, or a file beside it written, sends nothing; one
-// closed sends nothing more.
+// A copy not touched, only read, or a file beside it written, sends
+// nothing; one closed sends nothing more.
 func TestAFollowedCopySendsOnlyItsChanges(t *testing.T) {
 	mem := vfstest.NewMemFS()
 	mem.WriteFile("/d/f.txt", []byte("v1"))
 	fo := follow(t, mem, func() (vfs.FS, string, error) { return mem, "/d/f.txt", nil }, "/d/f.txt")
 	write(t, filepath.Join(filepath.Dir(fo.local), "other"), "x")
+	if _, err := os.ReadFile(fo.local); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Chtimes(fo.local, time.Time{}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -338,28 +340,14 @@ func TestAFollowedCopyUnderGlobCharactersGoesBack(t *testing.T) {
 
 func TestACopySettlesByWhatItsLastEventSays(t *testing.T) {
 	s := settling{closed: 1, open: 2}
-	of := func(name string, mask uint32) inotify.Event {
-		return inotify.Event{Mask: mask, Name: []byte(name)}
-	}
-	lost := inotify.Event{Watch: inotify.NoDescriptor, Mask: unix.IN_Q_OVERFLOW}
-	for name, c := range map[string]struct {
-		events []inotify.Event
-		wait   time.Duration
-		seen   bool
-	}{
-		"made and not closed":      {[]inotify.Event{of("f", unix.IN_CREATE)}, s.open, true},
-		"made, written and closed": {[]inotify.Event{of("f", unix.IN_CREATE), of("f", unix.IN_MODIFY), of("f", unix.IN_CLOSE_WRITE)}, s.closed, true},
-		"closed and written again": {[]inotify.Event{of("f", unix.IN_CLOSE_WRITE), of("f", unix.IN_MODIFY)}, s.open, true},
-		"another renamed over it":  {[]inotify.Event{of("f.part", unix.IN_CLOSE_WRITE), of("f", unix.IN_MOVED_TO)}, s.closed, true},
-		"another written after it": {[]inotify.Event{of("f", unix.IN_CLOSE_WRITE), of("other", unix.IN_MODIFY)}, s.closed, true},
-		"events lost":              {[]inotify.Event{lost}, s.closed, true},
-		"only another written":     {[]inotify.Event{of("other", unix.IN_CLOSE_WRITE)}, 0, false},
+	for kind, want := range map[fsd.EventKind]time.Duration{
+		fsd.Create:     s.open,
+		fsd.Modify:     s.open,
+		fsd.CloseWrite: s.closed,
 	} {
-		t.Run(name, func(t *testing.T) {
-			if wait, seen := s.after(slices.Values(c.events), "f"); wait != c.wait || seen != c.seen {
-				t.Errorf("settles after %d, %v, want %d, %v", wait, seen, c.wait, c.seen)
-			}
-		})
+		if got := s.after(kind); got != want {
+			t.Errorf("after %v the copy settles for %v, want %v", kind, got, want)
+		}
 	}
 }
 

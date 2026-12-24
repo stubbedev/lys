@@ -5,16 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"iter"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/vfs"
-	"github.com/stubbedev/lys/lib/inotify"
 )
 
 // Outcome is what became of a change to a followed copy.
@@ -47,7 +44,8 @@ const uploadTimeout = 30 * time.Minute
 // settling is how long after its last event a copy is read: closed once an
 // app is done with the file, which it may open again to go on, and open
 // while an app may still be writing it. An app that keeps its file open
-// says never that it is done.
+// says never that it is done. A file renamed into place is made, as one
+// made empty is, so it waits as long as one open.
 type settling struct {
 	closed time.Duration
 	open   time.Duration
@@ -55,22 +53,12 @@ type settling struct {
 
 var saveSettling = settling{closed: 50 * time.Millisecond, open: 2 * time.Second}
 
-// folderEvents is what a copy's folder is watched for.
-const folderEvents = unix.IN_CLOSE_WRITE | unix.IN_MOVED_TO | unix.IN_CREATE | unix.IN_MODIFY
-
-// after is how long the copy named name has to settle after the last of
-// events that is of it, if one is.
-func (s settling) after(events iter.Seq[inotify.Event], name string) (wait time.Duration, seen bool) {
-	for e := range events {
-		switch {
-		case !e.Lost() && string(e.Name) != name:
-		case e.Mask&(unix.IN_CREATE|unix.IN_MODIFY) != 0:
-			wait, seen = s.open, true
-		default:
-			wait, seen = s.closed, true
-		}
+// after is how long the copy has to settle after an event of kind.
+func (s settling) after(kind fsd.EventKind) time.Duration {
+	if kind == fsd.CloseWrite {
+		return s.closed
 	}
-	return wait, seen
+	return s.open
 }
 
 // Follower follows a local copy of a file on a network location and
@@ -79,7 +67,7 @@ type Follower struct {
 	local     string
 	reach     Reach
 	report    func(Report)
-	w         *inotify.Watch
+	w         *fsd.Watcher
 	settling  settling
 	overwrite chan struct{}
 	ctx       context.Context
@@ -132,21 +120,16 @@ func followSettling(local string, reach Reach, want Expect, report func(Report),
 	if err != nil {
 		return nil, fmt.Errorf("follow %s: %w", local, err)
 	}
-	w, err := inotify.New()
+	w, err := fsd.New(fsd.WithPaths(fsd.Literal(local)), fsd.WithKinds(fsd.Create, fsd.Modify, fsd.CloseWrite))
 	if err != nil {
 		return nil, fmt.Errorf("follow %s: %w", local, err)
-	}
-	if _, err := w.Add(filepath.Dir(local), folderEvents); err != nil {
-		return nil, errors.Join(fmt.Errorf("follow %s: %w", local, err), w.Close())
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	f := &Follower{
 		local: local, reach: reach, report: report, w: w, settling: settling, overwrite: make(chan struct{}, 1),
 		ctx: ctx, cancel: cancel, want: want, sent: sent, attempted: noCopy,
 	}
-	settle, broken := make(chan time.Duration), make(chan error)
-	f.done.Go(func() { f.read(settle, broken) })
-	f.done.Go(func() { f.loop(settle, broken) })
+	f.done.Go(f.loop)
 	return f, nil
 }
 
@@ -167,50 +150,49 @@ func (f *Follower) Close() error {
 	return err
 }
 
-// read tells settle how long the copy has to settle after each read of
-// events that is of it, and broken why it reads no more, unless the
-// follower is closed.
-func (f *Follower) read(settle chan<- time.Duration, broken chan<- error) {
-	name := filepath.Base(f.local)
+// loop uploads the copy once it settled after its events, or when told
+// to overwrite, until the follower is closed. Events lost count as the
+// app being done with the file; a watch that ends under it is a failure.
+func (f *Follower) loop() {
+	settled := time.NewTimer(0)
+	settled.Stop()
+	defer settled.Stop()
+	events, errs := f.w.Events(), f.w.Errors()
 	for {
-		events, err := f.w.Read()
-		if err != nil {
-			select {
-			case broken <- err:
-			case <-f.ctx.Done():
-			}
-			return
-		}
-		wait, seen := f.settling.after(events, name)
-		if !seen {
-			continue
-		}
 		select {
-		case settle <- wait:
+		case ev, ok := <-events:
+			if !ok {
+				events = nil
+				continue
+			}
+			settled.Reset(f.settling.after(ev.Kind))
+		case err, ok := <-errs:
+			switch {
+			case !ok:
+				errs = nil
+				f.broken(fsd.ErrClosed)
+			case errors.Is(err, fsd.ErrOverflow):
+				settled.Reset(f.settling.closed)
+			default:
+				f.broken(err)
+			}
+		case <-settled.C:
+			f.sync(false)
+		case <-f.overwrite:
+			f.sync(true)
 		case <-f.ctx.Done():
 			return
 		}
 	}
 }
 
-func (f *Follower) loop(settle <-chan time.Duration, broken <-chan error) {
-	settled := time.NewTimer(0)
-	settled.Stop()
-	defer settled.Stop()
-	for {
-		select {
-		case wait := <-settle:
-			settled.Reset(wait)
-		case <-settled.C:
-			f.sync(false)
-		case <-f.overwrite:
-			f.sync(true)
-		case err := <-broken:
-			f.report(Report{Outcome: Failed, Err: fmt.Errorf("follow %s: %w", f.local, err)})
-		case <-f.ctx.Done():
-			return
-		}
+// broken reports that the copy is not followed as it should be, unless
+// the follower is closing.
+func (f *Follower) broken(err error) {
+	if f.ctx.Err() != nil {
+		return
 	}
+	f.report(Report{Outcome: Failed, Err: fmt.Errorf("follow %s: %w", f.local, err)})
 }
 
 // sync uploads the copy when it changed since it was last sent, or
