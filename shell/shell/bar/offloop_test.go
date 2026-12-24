@@ -317,10 +317,12 @@ func TestHeadlessLoopRunsWhileLysWMIsBlocked(t *testing.T) {
 		t.Run(string(tc.module), func(t *testing.T) {
 			f := newFakeLysWM(t)
 			ctx.WM = f.Client()
-			if r := apptest.On(a, func() moduleResult { return createResult(tc.module, ctx) }); r.err != nil {
+			r := apptest.On(a, func() moduleResult { return createResult(tc.module, ctx) })
+			if r.err != nil {
 				t.Fatal(r.err)
 			}
 			f.AwaitWatch(t)
+			awaitFirstRead(t, a, r.module)
 			free := f.Hold(tc.request)
 			t.Cleanup(free)
 			before := countRequests(f, tc.request)
@@ -345,6 +347,13 @@ func createResult(name config.BarModule, ctx ModuleContext) moduleResult {
 }
 
 func (r moduleResult) unpack() (Module, error) { return r.module, r.err }
+
+func (f *firstRead) landed() bool { return f.read }
+
+func awaitFirstRead(t *testing.T, a *app.Application, m Module) {
+	t.Helper()
+	apptest.Until(t, a, "the module's first read landed", m.(interface{ landed() bool }).landed)
+}
 
 func countRequests(f *lyswmtest.WM, request wmipc.Kind) int {
 	n := 0
@@ -372,8 +381,7 @@ func lysWMTitleBar(t *testing.T, edit func(*config.Config)) *lyswmtest.WM {
 		t.Fatal(r.err)
 	}
 	f.AwaitWatch(t)
-	m := r.module.(*cwsModule)
-	apptest.Until(t, a, "the first read is on the row", func() bool { return m.firstRead.read })
+	awaitFirstRead(t, a, r.module)
 	return f
 }
 
