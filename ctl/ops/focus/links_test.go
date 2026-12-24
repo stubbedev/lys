@@ -10,7 +10,6 @@ func TestLinksOnlyItsClient(t *testing.T) {
 	opstest.RequireLinks(t,
 		"desktop/daytime",
 		"desktop/identity",
-		"lib/inotify",
 		"lib/shellbus",
 		"lib/timerfd",
 		"lib/wallclock",
