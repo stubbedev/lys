@@ -164,8 +164,8 @@ func TestAMonthIsExpandedOnceUntilAFileChanges(t *testing.T) {
 	}
 	now, _ := s.counts()
 	reparsed := now - parses
-	if reparsed < 1 || reparsed > 2 {
-		t.Errorf("an edit of one file parsed %d files, want only that one", reparsed)
+	if reparsed != 1 {
+		t.Errorf("an edit of one file parsed %d times, want that one once", reparsed)
 	}
 
 	if err := os.Remove(filepath.Join(dir, "b.ics")); err != nil {
@@ -173,6 +173,38 @@ func TestAMonthIsExpandedOnceUntilAFileChanges(t *testing.T) {
 	}
 	for len(s.Month(2026, time.November).Day(11)) != 0 {
 		waittest.For(t, changes, "the removed file's event to go")
+	}
+}
+
+// A file is parsed once its writer closed it, however it was written.
+func TestAFileIsParsedOnceItsWriterClosedIt(t *testing.T) {
+	s, dir := newFixtureStore(t, map[string]string{"a.ics": vevent("UID:a", "SUMMARY:Before", "DTSTART:20261110T090000Z")})
+	changes, stop := s.Changes()
+	defer stop()
+	parses, _ := s.counts()
+	f, err := os.OpenFile(filepath.Join(dir, "a.ics"), os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(vevent("UID:a", "SUMMARY:After", "DTSTART:20261110T090000Z")) {
+		if _, err := f.WriteString(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case <-changes:
+		t.Error("a file still being written was taken")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waittest.For(t, changes, "the store to take the file once closed")
+	if got := s.Month(2026, time.November).Day(10); len(got) != 1 || got[0].Summary != "After" {
+		t.Errorf("the closed file holds %+v", got)
+	}
+	if now, _ := s.counts(); now-parses != 1 {
+		t.Errorf("a file written line by line was parsed %d times, want once", now-parses)
 	}
 }
 

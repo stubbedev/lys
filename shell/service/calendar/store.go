@@ -164,7 +164,7 @@ func (s *Store) Configure(sources []Source) error {
 			errs = append(errs, err)
 			continue
 		}
-		w, err := fsd.New(fsd.WithBaseDir(dir), fsd.WithPaths("*"), fsd.WithKinds(fsd.Create, fsd.Modify, fsd.Delete))
+		w, err := fsd.New(fsd.WithBaseDir(dir), fsd.WithPaths("*"), fsd.WithKinds(fsd.Create, fsd.Delete, fsd.CloseWrite))
 		if err != nil {
 			errs = append(errs, fmt.Errorf("calendar: watch %s: %w", dir, err))
 			continue
