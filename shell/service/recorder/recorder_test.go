@@ -89,7 +89,19 @@ func newState(t *testing.T, engine *recordertest.Engine, edit func(*config.Recor
 		edit(&cfg)
 	}
 	log := &hookLog{}
-	return recorder.NewState(engine, func() config.RecorderConfig { return cfg }, log.hooks(), time.Now), log
+	s := recorder.NewState(engine, func() config.RecorderConfig { return cfg }, log.hooks(), time.Now)
+	finishesFirst(t, s)
+	return s, log
+}
+
+// finishesFirst has the test's cleanup wait for a recording that is stopping:
+// Stop returns before the file is finished, in a folder made before this call,
+// which is removed after it.
+func finishesFirst(t *testing.T, s *recorder.State) {
+	t.Helper()
+	t.Cleanup(func() {
+		waittest.Until(t, func() bool { return s.Snapshot().Status != recorder.StatusStopping }, "the stopped recording to be finished")
+	})
 }
 
 func TestRecordPauseStopSaves(t *testing.T) {
@@ -287,6 +299,7 @@ func TestElapsedSkipsPausedSeconds(t *testing.T) {
 	cfg := config.Defaults().Recorder
 	cfg.OutputDirectory, cfg.StartDelayMs = t.TempDir(), 0
 	s := recorder.NewState(&recordertest.Engine{WriteOutput: true}, func() config.RecorderConfig { return cfg }, recorder.Hooks{}, func() time.Time { return time.Unix(now.Load(), 0) })
+	finishesFirst(t, s)
 	require := func(when string, elapsed, pausedFor time.Duration, pausedSince time.Time) {
 		t.Helper()
 		snap := s.Snapshot()
