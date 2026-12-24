@@ -11452,18 +11452,23 @@
   "lib/upower/upowertest": {
     "imports": [
       "lib/dbusx",
-      "lib/dbusx/dbusxtest",
       "lib/third_party/godbus",
       "lib/upower"
     ],
     "external": [
       "fmt",
+      "maps",
       "slices",
       "sync",
       "testing"
     ],
     "testImports": [
-      "lib/dbustest"
+      "lib/dbustest",
+      "lib/dbusx/dbusxtest",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "reflect"
     ]
   },
   "lib/urischeme": {},
