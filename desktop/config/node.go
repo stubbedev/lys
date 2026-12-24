@@ -111,8 +111,10 @@ const maskedSecret = "(hidden)"
 // that holds it is not.
 func (n node) masked(v any) any {
 	return n.replaceSecrets(v, func(_ node, secret any) any {
-		if text, ok := secret.(string); ok && (text == "" || namesVariable(text)) {
-			return secret
+		if text, ok := secret.(string); ok {
+			if _, refers := referredVariable(text); refers || text == "" {
+				return secret
+			}
 		}
 		return maskedSecret
 	})

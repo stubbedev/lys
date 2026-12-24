@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -367,6 +368,45 @@ func TestAIFollowUpKeepsTheConversationAndCallsTools(t *testing.T) {
 	}
 	if step := chats[0].Messages[2]; step.Role != "tool" || step.Name != "mail.archive" || step.Status != aiToolStatusOK || step.Content != "archived 3 messages" {
 		t.Errorf("stored tool step %+v", step)
+	}
+}
+
+func TestAIProviderReadsAHeaderThatNamesAVariableForEachRequest(t *testing.T) {
+	var got []http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Clone())
+		_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n")
+	}))
+	defer srv.Close()
+	const variable = "LYS_SHELL_TEST_GATEWAY_KEY"
+	cfg := config.LauncherAIProvider{
+		Name: "gw", Kind: config.ProviderOpenAICompat, URL: srv.URL + "/v1", Model: "m",
+		Headers: map[string]string{"Authorization": "$" + variable, "X-Price": "$5 a month"},
+	}
+	p, err := newHTTPAIProvider(cfg, time.Second, func(context.Context) (string, error) { return "k", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func() error {
+		_, err := p.stream(context.Background(), []AIMessage{{Role: "user", Content: "hello"}}, nil, nil)
+		return err
+	}
+	unset, ok := errors.AsType[*config.UnsetHeaderError](ask())
+	if !ok || unset.Header != "Authorization" || unset.Variable != variable || len(got) != 0 {
+		t.Fatalf("an unset variable: got %v and %d requests, want none sent", unset, len(got))
+	}
+	want := i18n.T("launcher-ai-header-unset", i18n.Str("header", "Authorization"), i18n.Str("variable", variable))
+	if text := aiChatErrorText(fmt.Errorf("ask: %w", unset)); !strings.HasSuffix(text, want) || !strings.Contains(text, variable) {
+		t.Errorf("the chat says %q, want %q", text, want)
+	}
+	for _, value := range []string{"Bearer one", "Bearer two"} {
+		t.Setenv(variable, value)
+		if err := ask(); err != nil {
+			t.Fatal(err)
+		}
+		if sent := got[len(got)-1]; sent.Get("Authorization") != value || sent.Get("X-Price") != "$5 a month" {
+			t.Errorf("sent %v, want the variable's %q and the other header as written", sent, value)
+		}
 	}
 }
 

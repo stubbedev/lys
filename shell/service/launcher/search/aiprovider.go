@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -91,10 +90,11 @@ type aiResourceProvider interface {
 }
 
 type httpAIProvider struct {
-	kind    config.LauncherProviderType
-	url     string
-	model   string
-	headers map[string]string
+	kind  config.LauncherProviderType
+	url   string
+	model string
+	// headers are those the config adds to a request, read for each one.
+	headers func() (map[string]string, error)
 	http    *http.Client
 	key     func(context.Context) (string, error)
 }
@@ -143,11 +143,7 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key
 	if timeout <= 0 {
 		timeout = aiDefaultTimeout
 	}
-	headers := maps.Clone(cfg.Headers)
-	if headers == nil {
-		headers = map[string]string{}
-	}
-	return &httpAIProvider{kind: kind, url: target, model: model, headers: headers, http: &http.Client{Timeout: timeout}, key: key}, nil
+	return &httpAIProvider{kind: kind, url: target, model: model, headers: cfg.RequestHeaders, http: &http.Client{Timeout: timeout}, key: key}, nil
 }
 
 func (p *httpAIProvider) stream(ctx context.Context, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {
@@ -163,6 +159,10 @@ func (p *httpAIProvider) stream(ctx context.Context, messages []AIMessage, tools
 }
 
 func (p *httpAIProvider) post(ctx context.Context, body any, headers map[string]string) (*http.Response, error) {
+	configured, err := p.headers()
+	if err != nil {
+		return nil, err
+	}
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
@@ -180,7 +180,7 @@ func (p *httpAIProvider) post(ctx context.Context, body any, headers map[string]
 			req.Header.Set(name, aiSessionKey(chatID))
 		}
 	}
-	for k, v := range p.headers {
+	for k, v := range configured {
 		req.Header.Set(k, v)
 	}
 	resp, err := p.http.Do(req)

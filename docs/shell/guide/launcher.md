@@ -268,7 +268,7 @@ Providers are keyed by id under `providers`. Each has a `type` — `anthropic`, 
 
 `provider` chooses the default provider's id, `default-model` the model asked by default (`provider/model`, or a model id of the default provider), and `recent-models` the models picked recently, newest first. The model id may contain slashes. The former list shape of `providers` (`name`, `kind`, `url`, `model`) is migrated when the config loads: `name` becomes the key, `kind` becomes `type`, `url` becomes `base-url` and `model` becomes a one-model `default-model` list.
 
-API keys are never in the config file and no config value is shell-expanded. Keys are read from the Secret Service when a request is made, under the attributes `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`:
+API keys are never in the config file. A header whose whole value is `$NAME` is read from that environment variable when a request is made, and one that is not set fails the request naming the header and the variable. Any other config text is used as written, never shell-expanded. Keys are read from the Secret Service when a request is made, under the attributes `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`:
 
 ```sh
 secret-tool store --label='lys-shell AI: claude' xdg:schema dev.stubbe.lys.Launcher.AI provider claude

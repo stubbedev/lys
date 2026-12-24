@@ -218,6 +218,17 @@ func TestTheProviderTestListsModelsWithTheStoredKeyAndExtraHeaders(t *testing.T)
 	if gotPath != "/v1/models" || gotKey != "sk-ant" || gotTitle != "lys" {
 		t.Errorf("request path %q key %q title %q", gotPath, gotKey, gotTitle)
 	}
+	const variable = "LYS_SETTINGS_TEST_TITLE"
+	p.Headers["X-Title"] = "$" + variable
+	gotTitle = ""
+	_, err = fetchAIProviderModels(context.Background(), k, "claude", p, time.Second)
+	if unset, ok := errors.AsType[*config.UnsetHeaderError](err); !ok || unset.Header != "X-Title" || unset.Variable != variable || gotTitle != "" {
+		t.Errorf("a header whose variable is not set: got %v and sent %q", err, gotTitle)
+	}
+	t.Setenv(variable, "from the environment")
+	if _, err := fetchAIProviderModels(context.Background(), k, "claude", p, time.Second); err != nil || gotTitle != "from the environment" {
+		t.Errorf("a header that names a variable: got %v and sent %q", err, gotTitle)
+	}
 	// A missing key is reported precisely, without making a request.
 	p.BaseURL = "http://127.0.0.1:1"
 	if _, err := fetchAIProviderModels(context.Background(), k, "other", p, time.Second); !errors.Is(err, client.ErrNoPassword) {

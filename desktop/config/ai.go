@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"reflect"
 	"slices"
@@ -43,8 +44,8 @@ type LauncherAIConfig struct {
 //
 // One AI provider to ask, keyed in `launcher.search.ai.providers` by its id.
 // Its API key is no part of the config: it is kept in the Secret Service
-// under `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`, and
-// config text is never shell-expanded.
+// under `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`. No
+// config text but the `$NAME` of a header is expanded.
 type LauncherAIProvider struct {
 	// Type: `anthropic`, `openai`, an OpenAI-compatible endpoint
 	// (`openai-compat`) or local Ollama (`ollama`).
@@ -52,8 +53,10 @@ type LauncherAIProvider struct {
 	// Base URL of the endpoint; empty uses the type's default, except
 	// `openai-compat`, which needs one.
 	BaseURL string `cfg:"base-url"`
-	// Extra HTTP headers sent with every request. A value is hidden where an
-	// API key is.
+	// Extra HTTP headers sent with every request. A value of `$NAME` alone is
+	// read from that environment variable, as `.*.env` files in the config
+	// directory set it. Any other is sent as written, and hidden where an API
+	// key is.
 	Headers map[string]string `cfg:"headers,secret"`
 	// Discover the provider's models when models are listed.
 	DiscoverModels bool `cfg:"discover-models"`
@@ -244,6 +247,29 @@ func (p LauncherAIProvider) MarshalConfig() any {
 		out["timeout-seconds"] = int64(p.TimeoutSeconds)
 	}
 	return out
+}
+
+// UnsetHeaderError is a header of a provider whose environment variable is
+// not set.
+type UnsetHeaderError struct{ Header, Variable string }
+
+func (e *UnsetHeaderError) Error() string {
+	return fmt.Sprintf("header %s: the environment variable %s is not set", e.Header, e.Variable)
+}
+
+// RequestHeaders are the headers to send, each "$NAME" resolved as
+// ResolveSecret does. One that cannot be is an *UnsetHeaderError.
+func (p LauncherAIProvider) RequestHeaders() (map[string]string, error) {
+	headers := make(map[string]string, len(p.Headers))
+	for _, name := range slices.Sorted(maps.Keys(p.Headers)) {
+		value, ok := ResolveSecret(p.Headers[name])
+		if !ok {
+			variable, _ := referredVariable(p.Headers[name])
+			return nil, &UnsetHeaderError{Header: name, Variable: variable}
+		}
+		headers[name] = value
+	}
+	return headers, nil
 }
 
 func (p LauncherAIProvider) providerID() string {

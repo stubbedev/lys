@@ -755,7 +755,11 @@ func fetchAIProviderModels(ctx context.Context, k *kit, id string, p config.Laun
 	if err != nil {
 		return nil, err
 	}
-	for name, value := range p.Headers {
+	headers, err := p.RequestHeaders()
+	if err != nil {
+		return nil, fmt.Errorf("provider %q: %w", id, err)
+	}
+	for name, value := range headers {
 		req.Header.Set(name, value)
 	}
 	switch p.Type {

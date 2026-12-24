@@ -798,11 +798,14 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 	}
 }
 
-func aiRequestFailed(why string) string {
-	return i18n.T("launcher-ai-request-failed") + " — " + i18n.T(why)
+func aiRequestFailed(why string, args ...i18n.Arg) string {
+	return i18n.T("launcher-ai-request-failed") + " — " + i18n.T(why, args...)
 }
 
 func aiChatErrorText(err error) string {
+	if unset, ok := errors.AsType[*config.UnsetHeaderError](err); ok {
+		return aiRequestFailed("launcher-ai-header-unset", i18n.Str("header", unset.Header), i18n.Str("variable", unset.Variable))
+	}
 	switch {
 	case errors.Is(err, errAINoProvider):
 		return i18n.T("launcher-ai-no-provider")

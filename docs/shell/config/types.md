@@ -792,14 +792,14 @@ One model an AI provider offers.
 
 One AI provider to ask, keyed in `launcher.search.ai.providers` by its id.
 Its API key is no part of the config: it is kept in the Secret Service
-under `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`, and
-config text is never shell-expanded.
+under `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`. No
+config text but the `$NAME` of a header is expanded.
 
 | Field | Description |
 |---|---|
 | `type` | Type: `anthropic`, `openai`, an OpenAI-compatible endpoint (`openai-compat`) or local Ollama (`ollama`). |
 | `base-url` | Base URL of the endpoint; empty uses the type's default, except `openai-compat`, which needs one. |
-| `headers` | Extra HTTP headers sent with every request. A value is hidden where an API key is. |
+| `headers` | Extra HTTP headers sent with every request. A value of `$NAME` alone is read from that environment variable, as `.*.env` files in the config directory set it. Any other is sent as written, and hidden where an API key is. |
 | `discover-models` | Discover the provider's models when models are listed. |
 | `models` | Models known for this provider. |
 | `default-model` | Default model id for this provider; empty uses the first. |

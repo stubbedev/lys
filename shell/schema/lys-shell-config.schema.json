@@ -4299,7 +4299,7 @@
       "type": "object"
     },
     "LauncherAIProvider": {
-      "description": "One AI provider to ask, keyed in `launcher.search.ai.providers` by its id.\nIts API key is no part of the config: it is kept in the Secret Service\nunder `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`, and\nconfig text is never shell-expanded.",
+      "description": "One AI provider to ask, keyed in `launcher.search.ai.providers` by its id.\nIts API key is no part of the config: it is kept in the Secret Service\nunder `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`. No\nconfig text but the `$NAME` of a header is expanded.",
       "properties": {
         "base-url": {
           "default": "",
@@ -4321,7 +4321,7 @@
             "type": "string"
           },
           "default": {},
-          "description": "Extra HTTP headers sent with every request. A value is hidden where an\nAPI key is.",
+          "description": "Extra HTTP headers sent with every request. A value of `$NAME` alone is\nread from that environment variable, as `.*.env` files in the config\ndirectory set it. Any other is sent as written, and hidden where an API\nkey is.",
           "type": "object"
         },
         "models": {
