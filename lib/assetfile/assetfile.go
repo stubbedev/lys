@@ -5,6 +5,7 @@
 package assetfile
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -51,17 +52,18 @@ func Read(path string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	buf := bytes.NewBuffer(make([]byte, 0, size+bytes.MinRead))
+	_, err = buf.ReadFrom(io.LimitReader(f, limit+1))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
 		return nil, fmt.Errorf("assetfile: read %s: %w", path, err)
 	}
-	if int64(len(data)) > limit {
+	if int64(buf.Len()) > limit {
 		return nil, fmt.Errorf("assetfile: %s grew past %d bytes while read (from %d): %w", path, limit, size, ErrTooLarge)
 	}
-	return data, nil
+	return buf.Bytes(), nil
 }
 
 // Map maps the regular file at path, at most limit bytes, read-only

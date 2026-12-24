@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -108,5 +109,18 @@ func TestMapMapsARegularFileWithinTheLimit(t *testing.T) {
 	within(t, func() { _, ferr = Map(fifo, 6) })
 	if !errors.Is(ferr, ErrNotRegular) {
 		t.Errorf("named pipe: %v, want ErrNotRegular", ferr)
+	}
+}
+
+func TestAFileIsReadIntoOneBuffer(t *testing.T) {
+	const size = 4 << 20
+	path := filepath.Join(t.TempDir(), "asset")
+	if err := os.WriteFile(path, make([]byte, size), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var data []byte
+	var err error
+	if got := testbuild.Allocated(func() { data, err = Read(path, size) }).Bytes; err != nil || len(data) != size || got > size+size/8 {
+		t.Errorf("reading %d bytes allocates %d and gives %d, %v", size, got, len(data), err)
 	}
 }
