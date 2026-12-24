@@ -73,7 +73,7 @@ from a pipe.
 
 `lys-login lock` locks at once. lys-desktop's `shell/lockclient` is the other
 side; `cmd/lys-login/lock_test.go` tests the contract against the binary.
-`lysctl session lock`, `lys-lock` and lys-mcp's `power.lock` answer once `locked` came or another lys-login
+`lysctl session lock`, `lys-lock` and the MCP tool `session_lock` answer once `locked` came or another lys-login
 turns out to hold the session (exit 3), and fail when the process ends before
 that line.
 

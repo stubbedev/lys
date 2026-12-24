@@ -15,8 +15,8 @@ Architecture: amd64 arm64
 Depends:
  ${misc:Depends}
 Description: MCP stdio server for the lys desktop
- lys-mcp exposes the lys desktop's services (mail, windows, audio, media,
+ lys-mcp serves what lysctl does (mail, windows, audio, media,
  notifications, clipboard, files, apps, power, capture, tray, calendar,
- displays, network, secrets, settings, system and launcher) to MCP clients
- over stdio, with deny and confirmation settings that bar parts of the
- surface.
+ outputs, network, secrets, settings, system, launcher and more) to MCP
+ clients over stdio, with deny and confirmation settings that bar parts
+ of it.

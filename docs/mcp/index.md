@@ -1,7 +1,11 @@
 # lys-mcp
 
-`lys-mcp` is an MCP server over stdio. It is a thin client of the services
-`lys` already runs and keeps no data of its own.
+`lys-mcp` is an MCP server over stdio. It serves the operations of
+[`lysctl`](/ctl/reference/) as tools: a thin client of the services `lys` already
+runs, which keeps no data of its own.
+
+The [AI chat of the launcher](/shell/guide/launcher) has the same tools and follows
+the same settings, without `lys-mcp`: lys-shell runs them itself.
 
 ## Configuration
 
@@ -129,8 +133,9 @@ arguments.
 The tools named `<noun>_<verb>`, such as `tray_list`, are the operations of
 [`lysctl`](/ctl/reference/): `lysctl tray list` does the same, and
 `lysctl tray list --help` describes it. A list comes in pages of 100 with a
-`next_cursor`, which the `cursor` of the next call takes. The operations that are
-no tools are in `mcp/leftout.go` with the reason for each.
+`next_cursor`, which the `cursor` of the next call takes. An operation that goes on
+until it is stopped, such as `lysctl clipboard watch`, is no tool; the others that are
+none are in `mcp/leftout.go` with the reason for each.
 
 [Tools](/mcp/tools) lists them by group, with what each does.
 
