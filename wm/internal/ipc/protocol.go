@@ -85,11 +85,13 @@ type requestKind struct {
 
 func with[P any](k wmipc.Kind, parse func(P) (request, error)) requestKind {
 	return requestKind{k, func(raw jsontext.Value) (request, error) {
+		if len(raw) == 0 {
+			var none P
+			return parse(none)
+		}
 		var params P
-		if len(raw) > 0 {
-			if err := decodeStrictly(raw, &params); err != nil {
-				return nil, fmt.Errorf("the params: %w", err)
-			}
+		if err := decodeStrictly(raw, &params); err != nil {
+			return nil, fmt.Errorf("the params: %w", err)
 		}
 		return parse(params)
 	}}
