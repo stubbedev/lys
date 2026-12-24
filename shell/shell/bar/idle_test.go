@@ -241,11 +241,11 @@ func TestTheIdleTimeoutsFollowUPowersPowerSource(t *testing.T) {
 	if got := readPowerSource(t.Context(), battery); got != idlepolicy.AC {
 		t.Errorf("UPower reporting no battery arms the %v timeouts, want AC", got)
 	}
-	fake.SetOnBattery(t, true)
+	fake.SetOnBattery(true)
 	if got := readPowerSource(t.Context(), battery); got != idlepolicy.Battery {
 		t.Errorf("a machine on its battery arms the %v timeouts, want battery", got)
 	}
-	fake.SetOnBattery(t, false)
+	fake.SetOnBattery(false)
 	if got := readPowerSource(t.Context(), battery); got != idlepolicy.AC {
 		t.Errorf("a machine back on mains arms the %v timeouts, want AC", got)
 	}
@@ -275,7 +275,7 @@ func TestAPowerSourceChangeOnTheBusReReadsTheIdleTimeouts(t *testing.T) {
 		t.Fatalf("following UPower: %v", err)
 	}
 	defer func() { _ = stop() }()
-	fake.SetOnBattery(t, true)
+	fake.SetOnBattery(true)
 	waittest.For(t, ticks, "the power source change")
 	if got := readPowerSource(ctx, battery); got != idlepolicy.Battery {
 		t.Errorf("after the change the timeouts are %v, want battery", got)

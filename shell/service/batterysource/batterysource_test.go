@@ -34,7 +34,7 @@ func source(t *testing.T, devices ...func(*upowertest.Fake)) *batterysource.Sour
 func TestTheMachineBatteryIsUPowersSampleOfIt(t *testing.T) {
 	src := source(t, func(fake *upowertest.Fake) {
 		fake.Add(t, upowertest.BatteryPath, upowertest.Battery(80, upower.StateDischarging))
-		fake.SetOnBattery(t, true)
+		fake.SetOnBattery(true)
 	})
 	device, err := src.Read(t.Context())
 	if err != nil {

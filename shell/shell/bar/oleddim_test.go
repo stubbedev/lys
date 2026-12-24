@@ -52,13 +52,13 @@ func onLoop(fn func()) { fn() }
 func TestTheWallpapersPowerSourceFollowsUPower(t *testing.T) {
 	bus := dbustest.Start(t)
 	fake := upowertest.Serve(t, bus.Conn(t))
-	fake.SetOnBattery(t, true)
+	fake.SetOnBattery(true)
 	dim := &fakeDimmer{}
 	stop := followPowerSourceForWallpaper(newOnBattery(bus.Conn(t)), dim.SetOnBattery, onLoop)
 	defer stop()
 	waittest.Until(t, func() bool { on, ok := dim.last(); return ok && on }, "the wallpaper told the machine is on its battery")
 
-	fake.SetOnBattery(t, false)
+	fake.SetOnBattery(false)
 	waittest.Until(t, func() bool { on, ok := dim.last(); return ok && !on }, "the wallpaper told the machine is back on mains")
 }
 
@@ -79,13 +79,13 @@ func TestAMachineWithoutUPowerDimsNoWallpaper(t *testing.T) {
 func TestAStoppedWallpaperFollowReadsNothingMore(t *testing.T) {
 	bus := dbustest.Start(t)
 	fake := upowertest.Serve(t, bus.Conn(t))
-	fake.SetOnBattery(t, true)
+	fake.SetOnBattery(true)
 	dim := &fakeDimmer{}
 	stop := followPowerSourceForWallpaper(newOnBattery(bus.Conn(t)), dim.SetOnBattery, onLoop)
 	waittest.Until(t, func() bool { on, ok := dim.last(); return ok && on }, "the wallpaper told the machine is on its battery")
 	stop()
 	told := dim.count()
-	fake.SetOnBattery(t, false)
+	fake.SetOnBattery(false)
 	time.Sleep(quietWindow)
 	if got := dim.count(); got != told {
 		t.Errorf("a stopped follow told the wallpaper %d more times", got-told)
@@ -97,7 +97,7 @@ func TestAStoppedWallpaperFollowReadsNothingMore(t *testing.T) {
 func TestAWallpaperThereIsNoneOfIsNeverTold(t *testing.T) {
 	bus := dbustest.Start(t)
 	fake := upowertest.Serve(t, bus.Conn(t))
-	fake.SetOnBattery(t, true)
+	fake.SetOnBattery(true)
 	followPowerSourceForWallpaper(newOnBattery(bus.Conn(t)), nil, func(func()) {
 		t.Error("a follow with no wallpaper invoked on the loop")
 	})()

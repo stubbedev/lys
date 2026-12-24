@@ -494,13 +494,13 @@ func TestUnreadableEnergyIsAGapNotAnError(t *testing.T) {
 func TestTheBatteryIsUPowersAndEndsWhileTheMachineCharges(t *testing.T) {
 	mc := newMachine(t)
 	mc.fake.Add(t, upowertest.BatteryPath, upowertest.Battery(80, upower.StateDischarging))
-	mc.fake.SetOnBattery(t, true)
+	mc.fake.SetOnBattery(true)
 	s := mc.sample(t)
 	if s.Battery == nil || *s.Battery != 8120000 {
 		t.Errorf("battery = %v, want UPower's 8.12 W", s.Battery)
 	}
 	mc.fake.Set(t, upowertest.BatteryPath, map[string]any{"State": uint32(upower.StateCharging)})
-	mc.fake.SetOnBattery(t, false)
+	mc.fake.SetOnBattery(false)
 	if s = mc.sample(t); s.Battery != nil {
 		t.Errorf("charging, battery = %v, want none", *s.Battery)
 	}
@@ -521,7 +521,7 @@ func TestTheOldPowerSupplyIsNotReadForTheBattery(t *testing.T) {
 	supplies.write("BAT0/status", "Discharging\n")
 	supplies.write("BAT0/power_now", "16500000\n")
 	mc.fake.Add(t, upowertest.BatteryPath, upowertest.Battery(80, upower.StateDischarging))
-	mc.fake.SetOnBattery(t, true)
+	mc.fake.SetOnBattery(true)
 	if s := mc.sample(t); s.Battery == nil || *s.Battery != 8120000 {
 		t.Errorf("battery = %v, want UPower's 8.12 W rather than the 16.5 W of %s", s.Battery, supplies.root)
 	}

@@ -32,7 +32,9 @@ const (
 	DisplayPath = dbus.ObjectPath("/org/freedesktop/UPower/devices/DisplayDevice")
 )
 
-const onBattery = dbusx.Plain[bool]("OnBattery")
+// OnBattery is the manager's property that says whether the machine runs
+// on its battery.
+const OnBattery = dbusx.Plain[bool]("OnBattery")
 
 // ErrUnavailable is UPower not being on the bus, or no bus at all.
 var ErrUnavailable = errors.New("upower: not on the bus")
@@ -194,7 +196,7 @@ func (c *Client) Manager(ctx context.Context) (Manager, error) {
 	if !c.on() {
 		return Manager{}, ErrUnavailable
 	}
-	on, err := dbusx.Get[bool](ctx, c.object(ServicePath), Interface, string(onBattery))
+	on, err := dbusx.Get[bool](ctx, c.object(ServicePath), Interface, string(OnBattery))
 	if err != nil {
 		return Manager{}, unavailable(err)
 	}
@@ -211,7 +213,7 @@ func (c *Client) FollowOnBattery(ctx context.Context, handle func(bool), failed 
 		return nil, ErrUnavailable
 	}
 	manager := dbusx.NewRemote(c.conn, dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface})
-	watch, err := dbusx.Follow(ctx, manager, onBattery, handle, func(err error) { failed(unavailable(err)) })
+	watch, err := dbusx.Follow(ctx, manager, OnBattery, handle, func(err error) { failed(unavailable(err)) })
 	if err != nil {
 		return nil, fmt.Errorf("upower: %w", err)
 	}

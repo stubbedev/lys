@@ -23,7 +23,7 @@ func TestUPowerPublishesTheBatteryTheLinePowerAndTheManagersOwnView(t *testing.T
 	fake := upowertest.Serve(t, bus.Conn(t))
 	fake.Add(t, upowertest.BatteryPath, upowertest.Battery(80, upower.StateDischarging))
 	fake.Add(t, upowertest.LinePowerPath, upowertest.LinePower(true))
-	fake.SetOnBattery(t, true)
+	fake.SetOnBattery(true)
 
 	client := upower.New(bus.Conn(t))
 	devices, err := client.Devices(t.Context())
@@ -144,7 +144,7 @@ func TestAChangeOnTheBusTicksTheSubscription(t *testing.T) {
 	fake.Set(t, upowertest.BatteryPath, map[string]any{"Percentage": 79.0, "State": uint32(upower.StateDischarging)})
 	waittest.For(t, ticks, "a tick for the battery's change")
 
-	fake.SetOnBattery(t, true)
+	fake.SetOnBattery(true)
 	waittest.For(t, ticks, "a tick for the manager's change")
 
 	fake.Add(t, upowertest.LinePowerPath, upowertest.LinePower(true))

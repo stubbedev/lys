@@ -41,7 +41,7 @@ func TestAppNapTakesThePowerSourceFromWhatUPowerAnnounces(t *testing.T) {
 	bus := dbustest.Start(t)
 	fake := upowertest.Serve(t, bus.Conn(t))
 	fake.Add(t, upowertest.BatteryPath, upowertest.Battery(80, upower.StateDischarging))
-	fake.SetOnBattery(t, true)
+	fake.SetOnBattery(true)
 	supply, ticks, stop, err := followSupply(t.Context(), bus.Conn(t))
 	if err != nil {
 		t.Fatalf("following UPower: %v", err)
@@ -52,7 +52,7 @@ func TestAppNapTakesThePowerSourceFromWhatUPowerAnnounces(t *testing.T) {
 	}
 	asked := fake.Asked()
 	fake.Set(t, upowertest.BatteryPath, map[string]any{"Percentage": 79.0})
-	fake.SetOnBattery(t, false)
+	fake.SetOnBattery(false)
 	waittest.For(t, ticks, "the power source change")
 	if got := supply(); got != nap.SupplyMains {
 		t.Errorf("a machine back on mains naps as on %v", got)
@@ -93,7 +93,7 @@ func TestAppNapHearsOfUPowerComingLate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = stop() }()
-	upowertest.Serve(t, bus.Conn(t)).SetOnBattery(t, true)
+	upowertest.Serve(t, bus.Conn(t)).SetOnBattery(true)
 	waittest.For(t, ticks, "the power source of a UPower that came late")
 	if got := supply(); got != nap.SupplyBattery {
 		t.Errorf("a machine on its battery naps as on %v", got)

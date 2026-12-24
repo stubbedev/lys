@@ -76,25 +76,20 @@ func Peripheral(model string, percentage float64) map[string]any {
 
 // Fake is one UPower on a test's bus.
 type Fake struct {
-	conn *dbus.Conn
+	conn      *dbus.Conn
+	onBattery *dbusx.Published[bool, bool]
 
-	mu        sync.Mutex
-	onBattery bool
-	asked     int
-	devices   map[dbus.ObjectPath]map[string]any
-	exports   map[dbus.ObjectPath]func()
+	mu      sync.Mutex
+	asked   int
+	devices map[dbus.ObjectPath]map[string]any
+	exports map[dbus.ObjectPath]func()
 }
 
 // Serve owns org.freedesktop.UPower on conn, with no device on it yet.
 func Serve(t testing.TB, conn *dbus.Conn) *Fake {
 	t.Helper()
-	f := &Fake{conn: conn, devices: map[dbus.ObjectPath]map[string]any{}, exports: map[dbus.ObjectPath]func(){}}
-	export, err := dbusx.Export(conn, upower.ServicePath, dbusx.Interface{
-		Name:       upower.Interface,
-		Methods:    manager{f: f},
-		Properties: dbusx.Getters{"OnBattery": func() any { return f.battery() }},
-		Signals:    []dbusx.SignalDecl{upower.DeviceAdded, upower.DeviceRemoved},
-	})
+	f := newFake(conn)
+	export, err := dbusx.Export(conn, upower.ServicePath, f.managerInterface())
 	if err != nil {
 		t.Fatalf("serve %s: %v", upower.ServiceName, err)
 	}
@@ -108,6 +103,40 @@ func Serve(t testing.TB, conn *dbus.Conn) *Fake {
 		export()
 	})
 	return f
+}
+
+func newFake(conn *dbus.Conn) *Fake {
+	return &Fake{
+		conn:      conn,
+		onBattery: dbusx.NewPublished(upower.OnBattery, false),
+		devices:   map[dbus.ObjectPath]map[string]any{},
+		exports:   map[dbus.ObjectPath]func(){},
+	}
+}
+
+// managerInterface is UPower's manager interface as the fake serves it.
+// OnBattery is published, so a read and an announcement of it reach a
+// client in the order UPower's one main loop sends them.
+func (f *Fake) managerInterface() dbusx.Interface {
+	return dbusx.Interface{
+		Name:      upower.Interface,
+		Methods:   manager{f: f},
+		Published: []dbusx.PublishedProperty{counted{PublishedProperty: f.onBattery, f: f}},
+		Signals:   []dbusx.SignalDecl{upower.DeviceAdded, upower.DeviceRemoved},
+	}
+}
+
+// counted is a published property whose reads Asked counts.
+type counted struct {
+	dbusx.PublishedProperty
+	f *Fake
+}
+
+func (c counted) Shown() any {
+	c.f.mu.Lock()
+	c.f.asked++
+	c.f.mu.Unlock()
+	return c.PublishedProperty.Shown()
 }
 
 // manager answers UPower's manager interface.
@@ -181,22 +210,9 @@ func (f *Fake) Remove(t testing.TB, path dbus.ObjectPath) {
 }
 
 // SetOnBattery says whether the machine runs on its battery and, when
-// that changed, announces it.
-func (f *Fake) SetOnBattery(t testing.TB, on bool) {
-	t.Helper()
-	f.mu.Lock()
-	same := f.onBattery == on
-	f.onBattery = on
-	f.mu.Unlock()
-	if same {
-		return
-	}
-	if err := dbusxtest.EmitPropertiesChanged(f.conn, upower.ServicePath, dbusx.ChangedProperties{
-		Interface: upower.Interface,
-		Changed:   map[string]dbus.Variant{"OnBattery": dbus.MakeVariant(on)},
-	}); err != nil {
-		t.Fatalf("announce OnBattery: %v", err)
-	}
+// that changed, announces it. It returns without waiting on the bus.
+func (f *Fake) SetOnBattery(on bool) {
+	f.onBattery.Set(on)
 }
 
 // serve exports one device's properties at path, which reads them as
@@ -232,13 +248,6 @@ func (f *Fake) Asked() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.asked
-}
-
-func (f *Fake) battery() bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.asked++
-	return f.onBattery
 }
 
 func (f *Fake) paths() []dbus.ObjectPath {

@@ -359,7 +359,7 @@ func TestABatteryChangeOnTheBusRepaintsTheModule(t *testing.T) {
 	waitForText(t, m.ctx.loop, m.btn.Label(), "80%")
 
 	fake.Set(t, upowertest.BatteryPath, map[string]any{"Percentage": 79.0, "State": uint32(upower.StateDischarging)})
-	fake.SetOnBattery(t, true)
+	fake.SetOnBattery(true)
 	waitForText(t, m.ctx.loop, m.btn.Label(), "79%")
 	if got := onHeadlessLoop(m.ctx.loop, func() string { return m.btn.InlineStyle() }); len(got) == 0 {
 		t.Error("the repainted button carries no style")
