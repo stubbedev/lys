@@ -261,7 +261,7 @@ fuzz duration="5m":
 # turns a missing dev-shell program into a failure instead of a skip.
 # scripts/test.sh may be told to run a part of them.
 race:
-    CGO_ENABLED=1 LYS_WM_HEADLESS=1 ../scripts/test.sh --skip "{{ host_skip }}" --default -count=1 -race
+    CGO_ENABLED=1 LYS_WM_HEADLESS=1 ../scripts/test.sh --skip "{{ host_skip }}" -race
 
 # Run every release gate in order: vet, lint, test, build.
 check: vet lint no-fused test build
@@ -287,7 +287,7 @@ lint:
 # included. LYS_WM_HEADLESS=1 turns a missing dev-shell program into a failure
 # instead of a skip.
 test:
-    LYS_WM_HEADLESS=1 ../scripts/test.sh --skip "{{ host_skip }}" --default -count=1
+    LYS_WM_HEADLESS=1 ../scripts/test.sh --skip "{{ host_skip }}"
 
 # Compile-check every package; the output is discarded.
 build:

@@ -73,7 +73,7 @@ gpu-host:
 # (LYS_UI_RACE_CC); allocation budgets skip under -race, whose
 # instrumentation allocates.
 race:
-    CC="$LYS_UI_RACE_CC" CGO_ENABLED=1 ../scripts/test.sh --default '' -race
+    CC="$LYS_UI_RACE_CC" CGO_ENABLED=1 ../scripts/test.sh -race
 
 # The bridge against real at-spi2-core (#114) - the scripted
 # accerciser pass: at-spi-bus-launcher on a private session bus, the
@@ -137,11 +137,11 @@ lint:
 
 # Run the test suite, or the part of it that scripts/test.sh is told to.
 test:
-    ../scripts/test.sh --default ''
+    ../scripts/test.sh
 
 # Run the test suite as lys-wm builds lys-ui, with the lysdebug tag.
 test-lysdebug:
-    ../scripts/test.sh --default '' -tags lysdebug
+    ../scripts/test.sh -tags lysdebug
 
 # Run every benchmark once, tests skipped: Measure/Arrange/Paint over
 # the showcase tree. CI archives the numbers as an artifact for trend

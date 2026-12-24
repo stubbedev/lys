@@ -28,8 +28,7 @@ func TestTheTestScriptRunsWhatTheVariablesChoose(t *testing.T) {
 		},
 		{"no flags", []string{testArgs + "="}, nil, []string{"test", "-run", "", "-skip", "", "./..."}},
 		{"a pattern the shell could expand", []string{testRun + "=Test*", testArgs + "=-bench=*"}, nil, []string{"test", "-run", "Test*", "-skip", "", "-bench=*", "./..."}},
-		{"the recipe's own flags", nil, []string{"--default", "-count=1", "-timeout", "20m"}, []string{"test", "-run", "", "-skip", "", "-count=1", "./...", "-timeout", "20m"}},
-		{"no flags of the recipe's own", nil, []string{"--default", ""}, []string{"test", "-run", "", "-skip", "", "./..."}},
+		{"the recipe's flags after the packages", nil, []string{"-count=1", "-timeout", "20m"}, []string{"test", "-run", "", "-skip", "", "-shuffle=on", "./...", "-count=1", "-timeout", "20m"}},
 		{"what the recipe always skips", nil, []string{"--skip", "OnHardware|OnASeat"}, []string{"test", "-run", "", "-skip", "OnHardware|OnASeat", "-shuffle=on", "./..."}},
 		{"a skip beside it", []string{testSkip + "=TestC"}, []string{"--skip", "OnASeat"}, []string{"test", "-run", "", "-skip", "OnASeat|TestC", "-shuffle=on", "./..."}},
 	} {
@@ -40,7 +39,7 @@ func TestTheTestScriptRunsWhatTheVariablesChoose(t *testing.T) {
 			t.Errorf("%s: go gets %q (%v), want %q", tc.name, got, err, tc.want)
 		}
 	}
-	for _, option := range []string{"--skip", "--default"} {
+	for _, option := range []string{"--skip"} {
 		if out, err := exec.Command("bash", testScriptPath, option).CombinedOutput(); err == nil || !strings.Contains(string(out), "usage: "+filepath.Base(testScript)) {
 			t.Errorf("%s without a value: %v, %s", option, err, out)
 		}

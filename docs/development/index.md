@@ -28,7 +28,7 @@ host and in the component's `docker` recipe alike. Four variables narrow a run:
 | `LYS_TEST_PACKAGES` | The packages to test, `./...` unless set |
 | `LYS_TEST_RUN` | The pattern of `go test -run` |
 | `LYS_TEST_SKIP` | The pattern of `go test -skip`, beside what the recipe always skips |
-| `LYS_TEST_ARGS` | Flags in place of the recipe's own, which is `-shuffle=on` for most: a random order fails a test that leans on what an earlier one left behind |
+| `LYS_TEST_ARGS` | Flags in place of `-shuffle=on`, which every test recipe runs with: a random order fails a test that leans on what an earlier one left behind |
 
 ```sh
 LYS_TEST_PACKAGES=./internal/harness LYS_TEST_RUN=Cursor just wm::docker test
