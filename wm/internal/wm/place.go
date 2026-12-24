@@ -189,7 +189,7 @@ func entering(r, area image.Rectangle, d Direction) image.Rectangle {
 	return r.Add(d.axis().Mul(d.trail(area) - d.trail(r)))
 }
 
-func (s State) stepFloating(w *Workspace, id WindowID, d Direction, step int) (State, error) {
+func (s State) stepFloating(on Target, w *Workspace, id WindowID, d Direction, step int) (State, error) {
 	o := s.output(w.Output)
 	if o == nil {
 		return s, nil
@@ -202,7 +202,7 @@ func (s State) stepFloating(w *Workspace, id WindowID, d Direction, step int) (S
 	if !ok {
 		return s, nil
 	}
-	next, err := s.MoveWindowToOutput(id, name, Autotile{})
+	next, err := s.carryToOutput(on, id, name)
 	if err != nil {
 		return State{}, err
 	}
@@ -290,9 +290,13 @@ func (a PlaceAction) String() string         { return "place " + a.Target.String
 func (a FocusFloatingAction) String() string { return switched("focusfloating", a.Switch) }
 
 func (a PlaceAction) apply(s State, settings Settings) (State, []Effect, error) {
-	id, ok := s.Focused()
-	if !ok {
-		return s, nil, nil
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a PlaceAction) applyOn(s State, on Target, settings Settings) (State, []Effect, error) {
+	id, ok, err := s.windowOf(on)
+	if err != nil || !ok {
+		return s, nil, err
 	}
 	next, err := s.Place(id, a.Target, settings)
 	return next, nil, err

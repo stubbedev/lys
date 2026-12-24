@@ -39,10 +39,10 @@ func (s State) SetPinned(id WindowID, on bool) (State, error) {
 	return s, nil
 }
 
-func (s State) SwitchPin(sw Switch) (State, error) {
-	id, ok := s.Focused()
-	if !ok {
-		return s, nil
+func (s State) SwitchPin(on Target, sw Switch) (State, error) {
+	id, ok, err := s.windowOf(on)
+	if err != nil || !ok {
+		return s, err
 	}
 	return s.SetPinned(id, sw.From(s.Pinned(id)))
 }
@@ -84,7 +84,11 @@ type PinAction struct{ Switch Switch }
 
 func (a PinAction) String() string { return switched("pin", a.Switch) }
 
-func (a PinAction) apply(s State, _ Settings) (State, []Effect, error) {
-	next, err := s.SwitchPin(a.Switch)
+func (a PinAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a PinAction) applyOn(s State, on Target, _ Settings) (State, []Effect, error) {
+	next, err := s.SwitchPin(on, a.Switch)
 	return next, nil, err
 }

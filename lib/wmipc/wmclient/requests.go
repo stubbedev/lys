@@ -157,10 +157,20 @@ func (c *Client) SetWorkspaceLayout(ctx context.Context, l wmipc.WorkspaceLayout
 // lys-wm's event loop; it stops at the first that fails, the ones before
 // it applied.
 func (c *Client) Dispatch(ctx context.Context, actions ...string) error {
-	if len(actions) == 0 {
+	return c.dispatch(ctx, wmipc.DispatchParams{Actions: actions})
+}
+
+// DispatchOn is Dispatch on the window in place of the focused one, which
+// keeps the focus. It fails with wmipc.ErrNotFound when the window is gone.
+func (c *Client) DispatchOn(ctx context.Context, window wmipc.WindowID, actions ...string) error {
+	return c.dispatch(ctx, wmipc.DispatchParams{Window: &window, Actions: actions})
+}
+
+func (c *Client) dispatch(ctx context.Context, params wmipc.DispatchParams) error {
+	if len(params.Actions) == 0 {
 		return about(wmipc.KindDispatch, errors.New("no action to run"))
 	}
-	return command(ctx, c, wmipc.KindDispatch, wmipc.DispatchParams{Actions: actions})
+	return command(ctx, c, wmipc.KindDispatch, params)
 }
 
 // Reload has lys-wm read its config again and answers what of it was not

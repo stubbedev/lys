@@ -111,9 +111,22 @@ func (f *fake) PrepareDispatch(wm.Action) func() error { return nil }
 
 func (f *fake) DispatchPrepared(a wm.Action, _ func() error) error { return f.Dispatch(a) }
 
+func namedWindow(a wm.Action) (wm.WindowID, bool) {
+	switch a := a.(type) {
+	case wm.FocusWindowAction:
+		return a.ID, true
+	case wm.OnWindowAction:
+		return a.Window, true
+	}
+	return 0, false
+}
+
 func (f *fake) Dispatch(a wm.Action) error {
 	if _, ok := a.(wm.KillAction); ok {
 		return errors.New("nothing to kill")
+	}
+	if id, named := namedWindow(a); named && !slices.ContainsFunc(f.snap.Windows, func(w wmipc.WindowDetails) bool { return w.ID == id }) {
+		return fmt.Errorf("window %d: %w", id, wm.ErrUnknownWindow)
 	}
 	if f.refusal != nil {
 		return f.refusal
@@ -377,10 +390,11 @@ func TestSubmapLayoutsAndLocksAreQueries(t *testing.T) {
 
 func (r *rig) follow(kind wmipc.Kind) (net.Conn, <-chan string) {
 	r.t.Helper()
-	return r.asking(`{"request":"` + string(kind) + `"}`)
+	c, _, lines := r.asking(`{"request":"` + string(kind) + `"}`)
+	return c, lines
 }
 
-func (r *rig) asking(request string) (net.Conn, <-chan string) {
+func (r *rig) asking(request string) (net.Conn, string, <-chan string) {
 	r.t.Helper()
 	c, err := net.Dial("unix", r.path)
 	if err != nil {
@@ -405,7 +419,17 @@ func (r *rig) asking(request string) (net.Conn, <-chan string) {
 			lines <- strings.TrimSpace(line)
 		}
 	}()
-	return c, lines
+	return c, strings.TrimSpace(first), lines
+}
+
+func (r *rig) watching(params string) (net.Conn, wmipc.StreamID, <-chan string) {
+	r.t.Helper()
+	c, first, lines := r.asking(`{"request":"watch","params":` + params + `}`)
+	var answer wmipc.Response[wmipc.WatchResult]
+	if err := json.Unmarshal([]byte(first), &answer); err != nil || answer.Result == nil || answer.Result.Stream == "" {
+		r.t.Fatalf("a watch was answered %s, %v; want the ID of its stream", first, err)
+	}
+	return c, answer.Result.Stream, lines
 }
 
 func (r *rig) watch() (<-chan string, func()) {
@@ -443,6 +467,30 @@ func TestIconsArePNGs(t *testing.T) {
 		t.Fatalf("the half-transparent red pixel came back as %v", decoded.At(1, 0))
 	}
 	r.refuses(`{"request":"icon","params":{"window":8,"size":64}}`, wmipc.CodeRefused, "no icon for window 8")
+}
+
+func TestADispatchActsOnTheWindowItNames(t *testing.T) {
+	r := start(t)
+	r.do(func(f *fake) { f.snap.Windows = []wmipc.WindowDetails{{ID: 1, Focused: true}, {ID: 2}} })
+	if resp := r.raw(`{"request":"dispatch","params":{"window":2,"actions":["togglefloating","pin"]}}`); resp.Error != nil || resp.Result != nil {
+		t.Fatalf("a dispatch to window 2 answered %+v", resp)
+	}
+	r.refuses(`{"request":"dispatch","params":{"window":5,"actions":["togglefloating"]}}`, wmipc.CodeNotFound, "window 5: wm: unknown window")
+	r.refuses(`{"request":"dispatch","params":{"actions":["focuswindow 5"]}}`, wmipc.CodeNotFound, "window 5: wm: unknown window")
+	r.refuses(`{"request":"dispatch","params":{"window":2,"actions":["exec foot"]}}`, wmipc.CodeInvalid, "exec foot acts on no window")
+	r.do(func(f *fake) {
+		var want []wm.Action
+		for _, text := range []string{"togglefloating", "pin"} {
+			a, err := wm.ParseAction(text)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want = append(want, wm.OnWindowAction{Window: 2, Action: a.(wm.WindowAction)})
+		}
+		if !reflect.DeepEqual(f.dispatched, want) {
+			t.Errorf("dispatched %v, want %v", f.dispatched, want)
+		}
+	})
 }
 
 func TestWatchStreamsDiffsAndDispatches(t *testing.T) {
@@ -522,8 +570,12 @@ func TestAWatchCarriesTheEventsItNames(t *testing.T) {
 		f.snap.Outputs = []wmipc.Output{{Name: "DP-1", Workspace: 1, Focused: true}}
 		f.snap.Windows = []wmipc.WindowDetails{{ID: 1}}
 	})
-	conn, lines := r.asking(`{"request":"watch","params":{"snapshot":true,"kinds":["workspace","open"]}}`)
+	conn, stream, lines := r.watching(`{"snapshot":true,"kinds":["workspace","open"]}`)
 	defer conn.Close()
+	other, otherStream, _ := r.watching(`{"kinds":["output"]}`)
+	if err := other.Close(); err != nil || otherStream == stream {
+		t.Fatalf("two watches are both called %q, %v", stream, err)
+	}
 	for _, want := range []string{`{"event":"workspace","output":"DP-1","workspace":1}`, `{"event":"open",`} {
 		if got := next(t, lines); !strings.HasPrefix(got, want) {
 			t.Fatalf("the snapshot has %s, want %s", got, want)
@@ -538,11 +590,9 @@ func TestAWatchCarriesTheEventsItNames(t *testing.T) {
 	if got := next(t, lines); got != `{"event":"workspace","output":"DP-1","workspace":2}` {
 		t.Fatalf("a watch of workspaces read %s", got)
 	}
-	r.do(func(f *fake) {
-		if err := r.server.setWatchKinds(r.server.watchers[0].Stream, wmipc.Kinds{wmipc.EventRect}); err != nil {
-			t.Error(err)
-		}
-	})
+	if resp := r.raw(`{"request":"set_watch_kinds","params":{"stream":"` + string(stream) + `","kinds":["rect"]}}`); resp.Error != nil || resp.Result != nil {
+		t.Fatalf("set_watch_kinds of the stream a watch answered was answered %+v", resp)
+	}
 	move(3)
 	if got := next(t, lines); !strings.HasPrefix(got, `{"event":"rect","window":1,`) {
 		t.Fatalf("the watch changed to rects read %s", got)
@@ -606,7 +656,7 @@ func TestAnEventNoWatcherFollowsIsNotEncoded(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	r := start(t)
 	r.do(func(f *fake) { f.snap.Windows = stacked(twentyWindows()[:1]) })
-	conn, lines := r.asking(`{"request":"watch","params":{"kinds":["submap"]}}`)
+	conn, _, lines := r.watching(`{"kinds":["submap"]}`)
 	defer conn.Close()
 	r.do(func(f *fake) {
 		publish := func() {

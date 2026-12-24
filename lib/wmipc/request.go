@@ -22,9 +22,12 @@ type Response[R any] struct {
 type None struct{}
 
 // DispatchParams are the actions of KindDispatch, run in order in one
-// pass until one fails.
+// pass until one fails. Window, when given, is the window they act on in
+// place of the focused one, which keeps the focus; every action then has to
+// be one that acts on a window.
 type DispatchParams struct {
-	Actions []string `json:"actions"`
+	Window  *WindowID `json:"window,omitempty"`
+	Actions []string  `json:"actions"`
 }
 
 // WatchParams are the params of KindWatch: Snapshot starts the stream

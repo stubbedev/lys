@@ -32,16 +32,22 @@ func (t Tree) LiftedGroup() (*Group, bool) {
 	return g, ok
 }
 
-func (t Tree) innermostGroup() *Group {
-	groups, idx := t.focusPath()
-	if g, ok := t.nodeAt(groups, idx).(*Group); ok {
+func (t Tree) innermostGroup(on Target) *Group {
+	groups, idx, ok := t.at(on)
+	if !ok {
+		return nil
+	}
+	if g, isGroup := t.nodeAt(groups, idx).(*Group); isGroup {
 		return g
 	}
 	return groups[len(groups)-1]
 }
 
-func (t Tree) nearestTabs() *Group {
+func (t Tree) nearestTabs(on Target) *Group {
 	id, ok := t.Focused()
+	if on.named() {
+		id, ok = on.window, true
+	}
 	if !ok {
 		return nil
 	}
@@ -94,10 +100,12 @@ func appendWindows(out []WindowID, n Node) []WindowID {
 	return out
 }
 
-func (t *Tree) detachFocused() Node {
-	groups, idx := t.focusPath()
+func (t *Tree) detach(on Target) Node {
+	groups, idx, _ := t.at(on)
 	node := t.nodeAt(groups, idx)
-	t.lift = 0
+	if !on.named() {
+		t.lift = 0
+	}
 	if len(groups) == 0 {
 		t.root = nil
 		return node
@@ -141,12 +149,15 @@ func (g *Group) setLayout(l Layout) bool {
 	return true
 }
 
-func (t Tree) ChangeGroup(c GroupChange) (Tree, bool) {
+func (t Tree) ChangeGroup(on Target, c GroupChange) (Tree, bool) {
 	if t.root == nil {
 		return t, false
 	}
 	t = t.clone()
-	g := t.innermostGroup()
+	g := t.innermostGroup(on)
+	if g == nil {
+		return t, false
+	}
 	switch c {
 	case ChangeToH:
 		return t, g.setLayout(SplitH)
@@ -212,7 +223,7 @@ func (i TabIndex) pick(_, n int) (int, bool) {
 
 func (t Tree) FocusTab(target TabTarget) (Tree, bool) {
 	t = t.clone()
-	g := t.nearestTabs()
+	g := t.nearestTabs(Focus)
 	if g == nil {
 		return t, false
 	}
@@ -266,11 +277,12 @@ func enteredSlot(g *Group, j int, d Direction) (*Group, int) {
 	}
 }
 
-func (t Tree) Swap(d Direction) (Tree, bool) {
+func (t Tree) Swap(on Target, d Direction) (Tree, bool) {
 	original := t
 	t = t.clone()
-	groups, idx := t.focusPath()
-	if len(groups) == 0 {
+	had := t.focusedNode()
+	groups, idx, ok := t.at(on)
+	if !ok || len(groups) == 0 {
 		return original, false
 	}
 	level := breakout(groups, idx, d)
@@ -282,15 +294,17 @@ func (t Tree) Swap(d Direction) (Tree, bool) {
 	node := parent.Children[i].Node
 	parent.Children[i].Node, g.Children[j].Node = g.Children[j].Node, node
 	t.focusNode(node)
+	t.keepFocus(on, had)
 	return t, true
 }
 
-func (t Tree) MoveOut() (Tree, bool) {
+func (t Tree) MoveOut(on Target) (Tree, bool) {
 	original := t
 	t = t.clone()
-	groups, idx := t.focusPath()
+	had := t.focusedNode()
+	groups, idx, ok := t.at(on)
 	leaf := len(groups) - 1
-	if leaf < 1 || groups[leaf].Locked {
+	if !ok || leaf < 1 || groups[leaf].Locked {
 		return original, false
 	}
 	parent := groups[leaf]
@@ -299,6 +313,7 @@ func (t Tree) MoveOut() (Tree, bool) {
 	parent.remove(idx[leaf])
 	t.collapseAt(parent, CollapseInvalid)
 	t.focusNode(node)
+	t.keepFocus(on, had)
 	return t, true
 }
 
@@ -322,12 +337,13 @@ func equalizeAll(g *Group) bool {
 	return changed
 }
 
-func (t Tree) EqualizeGroup() (Tree, bool) {
+func (t Tree) EqualizeGroup(on Target) (Tree, bool) {
 	if t.root == nil {
 		return t, false
 	}
 	t = t.clone()
-	return t, equalizeGroup(t.innermostGroup())
+	g := t.innermostGroup(on)
+	return t, g != nil && equalizeGroup(g)
 }
 
 func (t Tree) EqualizeAll() (Tree, bool) {
@@ -338,9 +354,9 @@ func (t Tree) EqualizeAll() (Tree, bool) {
 	return t, equalizeAll(t.root)
 }
 
-func (t Tree) LockTabs(sw Switch) (Tree, bool) {
+func (t Tree) LockTabs(on Target, sw Switch) (Tree, bool) {
 	t = t.clone()
-	g := t.nearestTabs()
+	g := t.nearestTabs(on)
 	if g == nil {
 		return t, false
 	}
@@ -352,16 +368,18 @@ func (t Tree) LockTabs(sw Switch) (Tree, bool) {
 	return t, true
 }
 
-func (t Tree) WrapFocused(layout Layout, ephemeral bool) (Tree, bool) {
+func (t Tree) WrapNode(on Target, layout Layout, ephemeral bool) (Tree, bool) {
 	if t.root == nil {
 		return t, false
 	}
 	t = t.clone()
-	groups, idx := t.focusPath()
-	if len(groups) == 0 && t.scroll {
+	had := t.focusedNode()
+	groups, idx, ok := t.at(on)
+	if !ok || len(groups) == 0 && t.scroll {
 		return t, false
 	}
 	t.wrapAt(groups, idx, layout, ephemeral)
+	t.keepFocus(on, had)
 	return t, true
 }
 
@@ -382,9 +400,9 @@ func (s State) lifted() (*Workspace, *Group) {
 	return w, g
 }
 
-func (w *Workspace) detachFocused() (Node, error) {
+func (w *Workspace) detach(on Target) (Node, error) {
 	tree := w.Tree.clone()
-	node := tree.detachFocused()
+	node := tree.detach(on)
 	w.Tree = tree
 	gone := appendWindows(nil, node)
 	if slices.Contains(gone, w.Cover.ID) {
@@ -398,20 +416,33 @@ func (w *Workspace) detachFocused() (Node, error) {
 	return node, nil
 }
 
-func (s State) withFocusedTree(op func(Tree) (Tree, bool)) State {
-	w := s.activeWorkspace()
-	if w == nil || !w.treeFocused() {
-		return s
+func (s State) withTree(on Target, op func(Tree) (Tree, bool)) (State, error) {
+	w, err := s.treeOf(on)
+	if err != nil || w == nil {
+		return s, err
 	}
 	tree, changed := op(w.Tree)
 	if !changed {
-		return s
+		return s, nil
 	}
 	s = s.clone()
-	active := s.activeWorkspace()
-	active.Tree = tree
-	active.record()
-	return s
+	held := s.workspace(w.ID)
+	held.Tree = tree
+	held.record()
+	return s, nil
+}
+
+func (s State) treeOf(on Target) (*Workspace, error) {
+	w, err := s.workspaceOf(on)
+	switch {
+	case err != nil || w == nil:
+		return nil, err
+	case !on.named() && !w.treeFocused():
+		return nil, nil
+	case on.named() && !w.Tree.Contains(on.window):
+		return nil, nil
+	}
+	return w, nil
 }
 
 func (s State) moveFocusedNode(id WorkspaceID) (State, error) {
@@ -424,7 +455,7 @@ func (s State) moveFocusedNode(id WorkspaceID) (State, error) {
 		return s, nil
 	}
 	fromID := from.ID
-	node, err := from.detachFocused()
+	node, err := from.detach(Focus)
 	if err != nil {
 		return State{}, err
 	}
@@ -444,21 +475,29 @@ func (s State) moveFocusedNode(id WorkspaceID) (State, error) {
 	return s, nil
 }
 
-func (s State) moveFocusedToOutputEdge(output string, d Direction) (State, error) {
+func (s State) moveNodeToOutputEdge(on Target, output string, d Direction) (State, error) {
 	s = s.clone()
-	from := s.activeWorkspace()
+	from, err := s.workspaceOf(on)
+	if err != nil {
+		return State{}, err
+	}
 	fromID := from.ID
-	node, err := from.detachFocused()
+	node, err := from.detach(on)
 	if err != nil {
 		return State{}, err
 	}
 	o := s.output(output)
 	to := s.workspace(o.Active)
 	to.Tree = to.Tree.clone()
+	had := to.Tree.focusedNode()
 	to.Tree.insertEdge(node, d, o.Area)
-	to.floatFocus = 0
-	to.record()
-	s.focused = output
+	if on.named() {
+		to.Tree.keepFocus(on, had)
+	} else {
+		to.floatFocus = 0
+		to.record()
+		s.focused = output
+	}
 	s.vacated(fromID)
 	return s, nil
 }
@@ -507,39 +546,64 @@ func (a EqualizeAction) String() string {
 
 func (a LockTabAction) String() string { return switched("locktab", a.Switch) }
 
-func (a ChangeGroupAction) apply(s State, _ Settings) (State, []Effect, error) {
-	return s.withFocusedTree(func(t Tree) (Tree, bool) { return t.ChangeGroup(a.Change) }), nil, nil
+func onTree(s State, on Target, op func(Tree) (Tree, bool)) (State, []Effect, error) {
+	next, err := s.withTree(on, op)
+	return next, nil, err
+}
+
+func (a ChangeGroupAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a ChangeGroupAction) applyOn(s State, on Target, _ Settings) (State, []Effect, error) {
+	return onTree(s, on, func(t Tree) (Tree, bool) { return t.ChangeGroup(on, a.Change) })
 }
 
 func (a FocusTabAction) apply(s State, _ Settings) (State, []Effect, error) {
-	return s.withFocusedTree(func(t Tree) (Tree, bool) { return t.FocusTab(a.Target) }), nil, nil
+	return onTree(s, Focus, func(t Tree) (Tree, bool) { return t.FocusTab(a.Target) })
 }
 
 func (FocusParentAction) apply(s State, _ Settings) (State, []Effect, error) {
-	return s.withFocusedTree(Tree.FocusParent), nil, nil
+	return onTree(s, Focus, Tree.FocusParent)
 }
 
 func (FocusChildAction) apply(s State, _ Settings) (State, []Effect, error) {
-	return s.withFocusedTree(Tree.FocusChild), nil, nil
+	return onTree(s, Focus, Tree.FocusChild)
 }
 
-func (a SwapAction) apply(s State, _ Settings) (State, []Effect, error) {
-	return s.withFocusedTree(func(t Tree) (Tree, bool) { return t.Swap(a.Dir) }), nil, nil
+func (a SwapAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
 }
 
-func (MoveOutAction) apply(s State, _ Settings) (State, []Effect, error) {
-	return s.withFocusedTree(Tree.MoveOut), nil, nil
+func (a SwapAction) applyOn(s State, on Target, _ Settings) (State, []Effect, error) {
+	return onTree(s, on, func(t Tree) (Tree, bool) { return t.Swap(on, a.Dir) })
 }
 
-func (a EqualizeAction) apply(s State, _ Settings) (State, []Effect, error) {
+func (a MoveOutAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (MoveOutAction) applyOn(s State, on Target, _ Settings) (State, []Effect, error) {
+	return onTree(s, on, func(t Tree) (Tree, bool) { return t.MoveOut(on) })
+}
+
+func (a EqualizeAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a EqualizeAction) applyOn(s State, on Target, _ Settings) (State, []Effect, error) {
 	if a.All {
-		return s.withFocusedTree(Tree.EqualizeAll), nil, nil
+		return onTree(s, on, Tree.EqualizeAll)
 	}
-	return s.withFocusedTree(Tree.EqualizeGroup), nil, nil
+	return onTree(s, on, func(t Tree) (Tree, bool) { return t.EqualizeGroup(on) })
 }
 
-func (a LockTabAction) apply(s State, _ Settings) (State, []Effect, error) {
-	return s.withFocusedTree(func(t Tree) (Tree, bool) { return t.LockTabs(a.Switch) }), nil, nil
+func (a LockTabAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a LockTabAction) applyOn(s State, on Target, _ Settings) (State, []Effect, error) {
+	return onTree(s, on, func(t Tree) (Tree, bool) { return t.LockTabs(on, a.Switch) })
 }
 
 func parseChangeGroup(spec ActionSpec, args []string, _ string) (Action, error) {

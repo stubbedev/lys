@@ -139,12 +139,16 @@ func (s State) HideScratchpadOf(id WorkspaceID) (State, error) {
 	return s, nil
 }
 
-func (s State) MoveToScratchpad(name ScratchpadName, spec ScratchpadSpec, at Autotile) (State, error) {
-	win, ok := s.Focused()
-	if !ok {
-		return s, nil
+func (s State) MoveToScratchpad(on Target, name ScratchpadName, spec ScratchpadSpec, at Autotile) (State, error) {
+	win, ok, err := s.windowOf(on)
+	if err != nil || !ok {
+		return s, err
 	}
-	return s.MoveWindowToScratchpad(win, name, spec, at)
+	move := func(s State) (State, error) { return s.MoveWindowToScratchpad(win, name, spec, at) }
+	if w := s.scratchpad(name); w != nil {
+		return s.keepingFocusOf(on, w.ID, move)
+	}
+	return move(s)
 }
 
 func (s State) MoveWindowToScratchpad(win WindowID, name ScratchpadName, spec ScratchpadSpec, at Autotile) (State, error) {
@@ -213,7 +217,11 @@ func (a ScratchpadAction) apply(s State, settings Settings) (State, []Effect, er
 }
 
 func (a MoveToScratchpadAction) apply(s State, settings Settings) (State, []Effect, error) {
-	next, err := s.MoveToScratchpad(a.Name, settings.Scratchpads[a.Name], settings.Autotile)
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a MoveToScratchpadAction) applyOn(s State, on Target, settings Settings) (State, []Effect, error) {
+	next, err := s.MoveToScratchpad(on, a.Name, settings.Scratchpads[a.Name], settings.Autotile)
 	return next, nil, err
 }
 

@@ -208,13 +208,15 @@ func (t Tree) Move(id WindowID, d Direction, policy CollapsePolicy) (Tree, bool,
 	return t, true, nil
 }
 
-func (t Tree) MoveFocused(d Direction, policy CollapsePolicy) (Tree, moveResult) {
+func (t Tree) MoveNode(on Target, d Direction, policy CollapsePolicy) (Tree, moveResult) {
 	original := t
 	t = t.clone()
-	groups, idx := t.focusPath()
+	had := t.focusedNode()
+	groups, idx, _ := t.at(on)
 	if r := t.moveAt(groups, idx, d, policy); r != moveDone {
 		return original, r
 	}
+	t.keepFocus(on, had)
 	return t, moveDone
 }
 
@@ -357,18 +359,18 @@ func (s State) FocusDirection(d Direction) (State, error) {
 	return s.FocusOutput(name)
 }
 
-func (s State) MoveDirection(d Direction, policy CollapsePolicy, step int) (State, error) {
-	w := s.activeWorkspace()
-	if w == nil {
-		return s, nil
+func (s State) MoveDirection(on Target, d Direction, policy CollapsePolicy, step int) (State, error) {
+	w, err := s.workspaceOf(on)
+	if err != nil || w == nil {
+		return s, err
 	}
-	if id, ok := w.focused(); ok && w.floatingIndex(id) >= 0 {
-		return s.stepFloating(w, id, d, step)
+	if id, ok, _ := s.windowOf(on); ok && w.floatingIndex(id) >= 0 {
+		return s.stepFloating(on, w, id, d, step)
 	}
-	if !w.treeFocused() {
-		return s, nil
+	if w, err = s.treeOf(on); err != nil || w == nil {
+		return s, err
 	}
-	tree, result := w.Tree.MoveFocused(d, policy)
+	tree, result := w.Tree.MoveNode(on, d, policy)
 	switch result {
 	case moveBlocked:
 		return s, nil
@@ -377,12 +379,12 @@ func (s State) MoveDirection(d Direction, policy CollapsePolicy, step int) (Stat
 		if !ok {
 			return s, nil
 		}
-		return s.moveFocusedToOutputEdge(name, d)
+		return s.moveNodeToOutputEdge(on, name, d)
 	}
 	s = s.clone()
-	active := s.activeWorkspace()
-	active.Tree = tree
-	active.record()
+	held := s.workspace(w.ID)
+	held.Tree = tree
+	held.record()
 	return s, nil
 }
 

@@ -108,11 +108,16 @@ func (s *State) swallowAt(w *Workspace, child, terminal WindowID) error {
 	return nil
 }
 
-func (s State) SwitchSwallow(sw Switch) (State, error) {
-	id, ok := s.Focused()
-	if !ok {
-		return s, nil
+func (s State) SwitchSwallow(on Target, sw Switch) (State, error) {
+	id, ok, err := s.windowOf(on)
+	if err != nil || !ok {
+		return s, err
 	}
+	ws, _ := s.WorkspaceOf(id)
+	return s.keepingFocusOf(on, ws, func(s State) (State, error) { return s.switchSwallow(id, sw) })
+}
+
+func (s State) switchSwallow(id WindowID, sw Switch) (State, error) {
 	i := s.swallowIndex(id)
 	if i < 0 {
 		return s, nil
@@ -188,8 +193,12 @@ type SwallowAction struct{ Switch Switch }
 
 func (a SwallowAction) String() string { return switched("swallow", a.Switch) }
 
-func (a SwallowAction) apply(s State, _ Settings) (State, []Effect, error) {
-	next, err := s.SwitchSwallow(a.Switch)
+func (a SwallowAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a SwallowAction) applyOn(s State, on Target, _ Settings) (State, []Effect, error) {
+	next, err := s.SwitchSwallow(on, a.Switch)
 	return next, nil, err
 }
 

@@ -10,7 +10,7 @@ func TestAPinnedWindowStaysOnScreenThroughWorkspaceSwitches(t *testing.T) {
 	s = must(s.AddOutput("B", right, right))
 	s = must(s.MapWindow(1, Autotile{}))
 	s = must(s.MapWindow(2, Autotile{}))
-	s = must(s.SwitchPin(SwitchToggle))
+	s = must(s.SwitchPin(Focus, SwitchToggle))
 	pip, _ := placementOf(s, Spacing{}, 2)
 	if !pip.Pinned || pip.Layer != LayerFloating {
 		t.Fatalf("pinning a tiled window: %+v, want it floating and pinned", pip)

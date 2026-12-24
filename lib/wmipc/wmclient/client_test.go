@@ -163,6 +163,7 @@ var everyRequest = []struct {
 	{`{"request":"workspace_layouts"}`, `[{"workspace":3,"output":"DP-1"}]`, func(ctx context.Context, c *Client) (any, error) { return c.WorkspaceLayouts(ctx) }, []wmipc.WorkspaceLayout{layout}},
 	{`{"request":"set_workspace_layout","params":{"workspace":3,"output":"DP-1"}}`, ``, func(ctx context.Context, c *Client) (any, error) { return nil, c.SetWorkspaceLayout(ctx, layout) }, nil},
 	{`{"request":"dispatch","params":{"actions":["workspace 2","kill"]}}`, ``, func(ctx context.Context, c *Client) (any, error) { return nil, c.Dispatch(ctx, "workspace 2", "kill") }, nil},
+	{`{"request":"dispatch","params":{"window":7,"actions":["togglefloating"]}}`, ``, func(ctx context.Context, c *Client) (any, error) { return nil, c.DispatchOn(ctx, 7, "togglefloating") }, nil},
 	{`{"request":"create_output","params":{"mode":{"width":800,"height":600,"refresh_mhz":60000},"scale":1.5}}`, `{"name":"VIRT-1"}`, func(ctx context.Context, c *Client) (any, error) {
 		return c.CreateOutput(ctx, wmipc.CreateOutputParams{Mode: wmipc.Mode{Width: 800, Height: 600, RefreshMHz: 60000}, Scale: 1.5})
 	}, "VIRT-1"},

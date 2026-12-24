@@ -153,13 +153,13 @@ func (s State) MapFloating(id WindowID, rect image.Rectangle) (State, error) {
 	return s.Open(id, Opening{Float: true, Rect: rect})
 }
 
-func (s State) ToggleFloating(at Autotile) (State, error) {
-	if w, g := s.lifted(); g != nil {
+func (s State) ToggleFloating(on Target, at Autotile) (State, error) {
+	if w, g := s.liftedOf(on); g != nil {
 		return s.floatLifted(w, g)
 	}
-	id, ok := s.Focused()
-	if !ok {
-		return s, nil
+	id, ok, err := s.windowOf(on)
+	if err != nil || !ok {
+		return s, err
 	}
 	if s.Floats(id) {
 		return s.Tile(id, at)
@@ -338,10 +338,10 @@ func (s State) ResizeTiled(id WindowID, d Direction, delta int) (State, error) {
 	return s, nil
 }
 
-func (s State) ResizeFocused(dx, dy int) (State, error) {
-	id, ok := s.Focused()
-	if !ok {
-		return s, nil
+func (s State) Resize(on Target, dx, dy int) (State, error) {
+	id, ok, err := s.windowOf(on)
+	if err != nil || !ok {
+		return s, err
 	}
 	s = s.sharingWorkspaces()
 	w := s.windowWorkspace(id)

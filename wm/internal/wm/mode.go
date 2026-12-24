@@ -148,10 +148,10 @@ func (s State) SetMode(id WindowID, mode WindowMode, on bool) (State, error) {
 	return s, nil
 }
 
-func (s State) SwitchMode(mode WindowMode, sw Switch) (State, error) {
-	id, ok := s.Focused()
-	if !ok {
-		return s, nil
+func (s State) SwitchMode(on Target, mode WindowMode, sw Switch) (State, error) {
+	id, ok, err := s.windowOf(on)
+	if err != nil || !ok {
+		return s, err
 	}
 	return s.SetMode(id, mode, sw.From(s.Mode(id) == mode))
 }
@@ -180,10 +180,10 @@ func (s State) SetFakeFullscreen(id WindowID, on bool) (State, error) {
 	return s, nil
 }
 
-func (s State) SwitchFakeFullscreen(sw Switch) (State, error) {
-	id, ok := s.Focused()
-	if !ok {
-		return s, nil
+func (s State) SwitchFakeFullscreen(on Target, sw Switch) (State, error) {
+	id, ok, err := s.windowOf(on)
+	if err != nil || !ok {
+		return s, err
 	}
 	return s.SetFakeFullscreen(id, sw.From(s.FakeFullscreen(id)))
 }

@@ -357,8 +357,12 @@ func (a DismissConfigNoticeAction) apply(s State, _ Settings) (State, []Effect, 
 
 func (a ResizeAction) String() string { return fmt.Sprintf("resizeactive %d %d", a.DX, a.DY) }
 
-func (a ResizeAction) apply(s State, _ Settings) (State, []Effect, error) {
-	next, err := s.ResizeFocused(a.DX, a.DY)
+func (a ResizeAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a ResizeAction) applyOn(s State, on Target, _ Settings) (State, []Effect, error) {
+	next, err := s.Resize(on, a.DX, a.DY)
 	return next, nil, err
 }
 
@@ -386,22 +390,34 @@ func (a DragAction) String() string {
 	return "movewindow"
 }
 
-func (FloatAction) apply(s State, settings Settings) (State, []Effect, error) {
-	next, err := s.ToggleFloating(settings.Autotile)
+func (a FloatAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (FloatAction) applyOn(s State, on Target, settings Settings) (State, []Effect, error) {
+	next, err := s.ToggleFloating(on, settings.Autotile)
 	return next, nil, err
 }
 
-func (a FullscreenAction) apply(s State, _ Settings) (State, []Effect, error) {
+func (a FullscreenAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a FullscreenAction) applyOn(s State, on Target, _ Settings) (State, []Effect, error) {
 	if a.Fake {
-		next, err := s.SwitchFakeFullscreen(a.Switch)
+		next, err := s.SwitchFakeFullscreen(on, a.Switch)
 		return next, nil, err
 	}
-	next, err := s.SwitchMode(ModeFullscreen, a.Switch)
+	next, err := s.SwitchMode(on, ModeFullscreen, a.Switch)
 	return next, nil, err
 }
 
-func (a MaximizeAction) apply(s State, _ Settings) (State, []Effect, error) {
-	next, err := s.SwitchMode(ModeMaximized, a.Switch)
+func (a MaximizeAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a MaximizeAction) applyOn(s State, on Target, _ Settings) (State, []Effect, error) {
+	next, err := s.SwitchMode(on, ModeMaximized, a.Switch)
 	return next, nil, err
 }
 
@@ -452,7 +468,11 @@ func (a FocusAction) apply(s State, _ Settings) (State, []Effect, error) {
 }
 
 func (a MoveAction) apply(s State, settings Settings) (State, []Effect, error) {
-	next, err := s.MoveDirection(a.Dir, settings.Collapse, settings.FloatStep)
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a MoveAction) applyOn(s State, on Target, settings Settings) (State, []Effect, error) {
+	next, err := s.MoveDirection(on, a.Dir, settings.Collapse, settings.FloatStep)
 	return next, nil, err
 }
 
@@ -466,18 +486,25 @@ func (a WorkspaceAction) apply(s State, _ Settings) (State, []Effect, error) {
 }
 
 func (a MoveToWorkspaceAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a MoveToWorkspaceAction) applyOn(s State, on Target, settings Settings) (State, []Effect, error) {
 	id, err := a.Target.resolve(s)
 	if err != nil {
 		return State{}, nil, err
 	}
-	if _, ok := s.Focused(); !ok {
-		return s, nil, nil
+	win, ok, err := s.windowOf(on)
+	if err != nil || !ok {
+		return s, nil, err
 	}
 	var next State
-	if _, g := s.lifted(); g != nil {
+	if _, g := s.liftedOf(on); g != nil {
 		next, err = s.moveFocusedNode(id)
+	} else if a.Follow {
+		next, err = s.MoveWindowToWorkspace(win, id, settings.Autotile)
 	} else {
-		next, err = s.MoveToWorkspace(id, settings.Autotile)
+		next, err = s.keepingFocusOf(on, id, func(s State) (State, error) { return s.MoveWindowToWorkspace(win, id, settings.Autotile) })
 	}
 	if err != nil || !a.Follow {
 		return next, nil, err
@@ -525,8 +552,13 @@ func (a CopyPrimaryAction) apply(s State, _ Settings) (State, []Effect, error) {
 	return emit(s, a)
 }
 
-func (a MakeGroupAction) apply(s State, _ Settings) (State, []Effect, error) {
-	return s.withFocusedTree(func(t Tree) (Tree, bool) { return t.WrapFocused(a.Layout, a.Ephemeral) }), nil, nil
+func (a MakeGroupAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a MakeGroupAction) applyOn(s State, on Target, _ Settings) (State, []Effect, error) {
+	next, err := s.withTree(on, func(t Tree) (Tree, bool) { return t.WrapNode(on, a.Layout, a.Ephemeral) })
+	return next, nil, err
 }
 
 func Dispatch(s State, a Action, settings Settings) (State, []Effect, error) {

@@ -41,8 +41,8 @@ func TestAMaximizedWindowFillsTheUsableAreaInsideTheOuterGapsAndComesBackToItsTi
 	if p, _ := placementOf(s, sp, 2); p != tile {
 		t.Fatalf("unmaximized to %+v, want its tile %+v", p, tile)
 	}
-	s = must(s.SwitchMode(ModeMaximized, SwitchToggle))
-	s = must(s.SwitchMode(ModeFullscreen, SwitchOn))
+	s = must(s.SwitchMode(Focus, ModeMaximized, SwitchToggle))
+	s = must(s.SwitchMode(Focus, ModeFullscreen, SwitchOn))
 	if p, _ := placementOf(s, sp, 2); p.Rect != full || p.Layer != LayerFullscreen {
 		t.Fatalf("fullscreen over maximized: %+v", p)
 	}
@@ -50,7 +50,7 @@ func TestAMaximizedWindowFillsTheUsableAreaInsideTheOuterGapsAndComesBackToItsTi
 
 func TestFakeFullscreenKeepsTheTileAndTellsTheClientFullscreen(t *testing.T) {
 	must := ok(t)
-	s := must(minimizable(t).SwitchFakeFullscreen(SwitchToggle))
+	s := must(minimizable(t).SwitchFakeFullscreen(Focus, SwitchToggle))
 	p, _ := placementOf(s, Spacing{}, 2)
 	if p.Layer != LayerTiled || p.Told() != LayerFullscreen || p.Rect != image.Rect(960, 0, 1920, 1080) {
 		t.Fatalf("fake fullscreen window: %+v", p)

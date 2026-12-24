@@ -370,10 +370,10 @@ func TestGroupOperations(t *testing.T) {
 		want    string
 		changed bool
 	}{
-		{"changegroup turns the innermost group", split3, func(t Tree) (Tree, bool) { return t.ChangeGroup(ChangeToH) }, "h[1 *h[2 *3]]", true},
-		{"changegroup to the layout it has", split3, func(t Tree) (Tree, bool) { return t.ChangeGroup(ChangeToV) }, "h[1 *v[2 *3]]", false},
-		{"changegroup opposite", split3, func(t Tree) (Tree, bool) { return t.ChangeGroup(ChangeOpposite) }, "h[1 *h[2 *3]]", true},
-		{"changegroup on a lifted group", func(t *testing.T) Tree { return lifted(t, lifted(t, split3(t))) }, func(t Tree) (Tree, bool) { return t.ChangeGroup(ChangeToTab) }, "tab[1 *v[2 *3]]", true},
+		{"changegroup turns the innermost group", split3, func(t Tree) (Tree, bool) { return t.ChangeGroup(Focus, ChangeToH) }, "h[1 *h[2 *3]]", true},
+		{"changegroup to the layout it has", split3, func(t Tree) (Tree, bool) { return t.ChangeGroup(Focus, ChangeToV) }, "h[1 *v[2 *3]]", false},
+		{"changegroup opposite", split3, func(t Tree) (Tree, bool) { return t.ChangeGroup(Focus, ChangeOpposite) }, "h[1 *h[2 *3]]", true},
+		{"changegroup on a lifted group", func(t *testing.T) Tree { return lifted(t, lifted(t, split3(t))) }, func(t Tree) (Tree, bool) { return t.ChangeGroup(Focus, ChangeToTab) }, "tab[1 *v[2 *3]]", true},
 		{"focustab next", func(t *testing.T) Tree { return on(t)(on(t)(build(t, 1, 2, 3).Wrap(1, Tabbed, false)).Focus(1)) }, func(t Tree) (Tree, bool) { return t.FocusTab(TabStep{By: 1}) }, "h[*tab[*1] 2 3]", false},
 		{"focustab wraps", func(t *testing.T) Tree { return tabs(t, 1, 2, 3) }, func(t Tree) (Tree, bool) { return t.FocusTab(TabStep{By: 1, Wrap: true}) }, "tab[*1 2 3]", true},
 		{"focustab stops at the end", func(t *testing.T) Tree { return tabs(t, 1, 2, 3) }, func(t Tree) (Tree, bool) { return t.FocusTab(TabStep{By: 1}) }, "tab[1 2 *3]", false},
@@ -384,21 +384,21 @@ func TestGroupOperations(t *testing.T) {
 			tree = on(t)(tree.Focus(2))
 			return on(t)(tree.Insert(3, SplitH))
 		}, func(t Tree) (Tree, bool) { return t.FocusTab(TabStep{By: -1}) }, "tab[*1 v[2 *3]]", true},
-		{"swap keeps the slots", split3, func(t Tree) (Tree, bool) { return t.Swap(Left) }, "h[*3 v[2 *1]]", true},
-		{"swap at the edge", split3, func(t Tree) (Tree, bool) { return t.Swap(Right) }, "h[1 *v[2 *3]]", false},
-		{"swap a lifted group", func(t *testing.T) Tree { return lifted(t, split3(t)) }, func(t Tree) (Tree, bool) { return t.Swap(Left) }, "h[*v[2 *3] 1]", true},
-		{"moveout lifts a window after its group", split3, Tree.MoveOut, "h[1 v[*2] *3]", true},
-		{"moveout of an ephemeral group dissolves it", ephemeralNested, Tree.MoveOut, "h[1 2 *3]", true},
-		{"moveout at the root", func(t *testing.T) Tree { return build(t, 1, 2) }, Tree.MoveOut, "h[1 *2]", false},
+		{"swap keeps the slots", split3, func(t Tree) (Tree, bool) { return t.Swap(Focus, Left) }, "h[*3 v[2 *1]]", true},
+		{"swap at the edge", split3, func(t Tree) (Tree, bool) { return t.Swap(Focus, Right) }, "h[1 *v[2 *3]]", false},
+		{"swap a lifted group", func(t *testing.T) Tree { return lifted(t, split3(t)) }, func(t Tree) (Tree, bool) { return t.Swap(Focus, Left) }, "h[*v[2 *3] 1]", true},
+		{"moveout lifts a window after its group", split3, func(t Tree) (Tree, bool) { return t.MoveOut(Focus) }, "h[1 v[*2] *3]", true},
+		{"moveout of an ephemeral group dissolves it", ephemeralNested, func(t Tree) (Tree, bool) { return t.MoveOut(Focus) }, "h[1 2 *3]", true},
+		{"moveout at the root", func(t *testing.T) Tree { return build(t, 1, 2) }, func(t Tree) (Tree, bool) { return t.MoveOut(Focus) }, "h[1 *2]", false},
 		{"moveout of a lifted group", func(t *testing.T) Tree {
 			tree := on(t)(split3(t).Wrap(3, SplitH, false))
 			tree = on(t)(tree.Focus(3))
 			tree = on(t)(tree.Insert(4, SplitH))
 			return lifted(t, tree)
-		}, Tree.MoveOut, "h[1 v[*2] *h[3 *4]]", true},
+		}, func(t Tree) (Tree, bool) { return t.MoveOut(Focus) }, "h[1 v[*2] *h[3 *4]]", true},
 		{"focuschild without a lift", split3, Tree.FocusChild, "h[1 *v[2 *3]]", false},
 		{"focusparent at the root", func(t *testing.T) Tree { return lifted(t, lifted(t, split3(t))) }, Tree.FocusParent, "h[1 *v[2 *3]]", false},
-		{"locktab on no tabs", split3, func(t Tree) (Tree, bool) { return t.LockTabs(SwitchToggle) }, "h[1 *v[2 *3]]", false},
+		{"locktab on no tabs", split3, func(t Tree) (Tree, bool) { return t.LockTabs(Focus, SwitchToggle) }, "h[1 *v[2 *3]]", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -439,16 +439,16 @@ func TestToggleTabTwiceRestoresTheSplitAndItsRatios(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := ratios(tree.Root())
-	tree, _ = tree.ChangeGroup(ChangeToggleTab)
+	tree, _ = tree.ChangeGroup(Focus, ChangeToggleTab)
 	if tree.String() != "tab[1 2 *3]" {
 		t.Fatalf("toggletab gave %s", tree)
 	}
-	tree, _ = tree.ChangeGroup(ChangeToggleTab)
+	tree, _ = tree.ChangeGroup(Focus, ChangeToggleTab)
 	if tree.String() != "h[1 2 *3]" || !slices.Equal(ratios(tree.Root()), want) {
 		t.Fatalf("toggletab twice gave %s with ratios %v, want h with %v", tree, ratios(tree.Root()), want)
 	}
 	made := tabs(t, 1, 2)
-	if made, _ = made.ChangeGroup(ChangeToggleTab); made.String() != "h[1 *2]" {
+	if made, _ = made.ChangeGroup(Focus, ChangeToggleTab); made.String() != "h[1 *2]" {
 		t.Fatalf("a group made as tabs toggled to %s", made)
 	}
 }
@@ -462,7 +462,7 @@ func TestEqualizeResetsTheFocusedGroupOrTheWholeTree(t *testing.T) {
 	if slices.Equal(ratios(inner), []float64{1, 1}) || slices.Equal(ratios(tree.Root()), []float64{1, 1}) {
 		t.Fatal("the resizes did not change the ratios")
 	}
-	one, changed := tree.EqualizeGroup()
+	one, changed := tree.EqualizeGroup(Focus)
 	oneInner, _ := one.Root().Children[1].Node.(*Group)
 	if !changed || !slices.Equal(ratios(oneInner), []float64{1, 1}) || slices.Equal(ratios(one.Root()), []float64{1, 1}) {
 		t.Fatalf("equalize gave %v inside %v", ratios(oneInner), ratios(one.Root()))
@@ -481,7 +481,7 @@ func TestALockedTabGroupKeepsWindowsOutAndIn(t *testing.T) {
 	tree := on(t)(build(t, 1, 2).Wrap(2, Tabbed, false))
 	tree = on(t)(tree.Focus(2))
 	tree = on(t)(tree.Insert(3, SplitH))
-	tree, changed := tree.LockTabs(SwitchOn)
+	tree, changed := tree.LockTabs(Focus, SwitchOn)
 	if !changed {
 		t.Fatal("locktab on changed nothing")
 	}
@@ -496,21 +496,21 @@ func TestALockedTabGroupKeepsWindowsOutAndIn(t *testing.T) {
 	if moved, ok, _ := tree.Move(3, Left, CollapseEmptySplits); !ok || moved.String() != "h[1 *tab[*3 2] 4]" {
 		t.Fatalf("reordering inside a locked group gave %s", moved)
 	}
-	if _, result := tree.MoveFocused(Up, CollapseEmptySplits); result != moveBlocked {
+	if _, result := tree.MoveNode(Focus, Up, CollapseEmptySplits); result != moveBlocked {
 		t.Fatalf("leaving a locked group gave %d, want blocked", result)
 	}
-	if _, changed := tree.MoveOut(); changed {
+	if _, changed := tree.MoveOut(Focus); changed {
 		t.Fatal("moveout left a locked group")
 	}
-	if _, changed := tree.Swap(Right); changed {
+	if _, changed := tree.Swap(Focus, Right); changed {
 		t.Fatal("swap left a locked group")
 	}
 	tree = on(t)(tree.Focus(1))
-	if swapped, _ := tree.Swap(Right); swapped.String() != "h[tab[2 *3] *1 4]" {
+	if swapped, _ := tree.Swap(Focus, Right); swapped.String() != "h[tab[2 *3] *1 4]" {
 		t.Fatalf("swapping with a locked group gave %s, want the whole group exchanged", swapped)
 	}
 	root := tabs(t, 1, 2)
-	root, _ = root.LockTabs(SwitchToggle)
+	root, _ = root.LockTabs(Focus, SwitchToggle)
 	if root = on(t)(root.Insert(3, SplitH)); root.String() != "h[tab[1 *2] *3]" {
 		t.Fatalf("a window opened from a locked root landed in %s", root)
 	}
@@ -518,14 +518,14 @@ func TestALockedTabGroupKeepsWindowsOutAndIn(t *testing.T) {
 
 func TestAMoveOfALiftedGroupCarriesItWhole(t *testing.T) {
 	tree := lifted(t, split3(t))
-	moved, result := tree.MoveFocused(Left, CollapseEmptySplits)
+	moved, result := tree.MoveNode(Focus, Left, CollapseEmptySplits)
 	if result != moveDone || moved.String() != "h[*v[2 *3] 1]" {
 		t.Fatalf("moving the lifted group gave %s (%d)", moved, result)
 	}
 	if g, ok := moved.LiftedGroup(); !ok || describe(g) != "v[2 *3]" {
 		t.Fatal("the moved group lost its focus")
 	}
-	if _, result := moved.MoveFocused(Left, CollapseEmptySplits); result != moveAtEdge {
+	if _, result := moved.MoveNode(Focus, Left, CollapseEmptySplits); result != moveAtEdge {
 		t.Fatalf("moving the group off the edge gave %d", result)
 	}
 }

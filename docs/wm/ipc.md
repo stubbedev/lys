@@ -26,7 +26,7 @@ response line, and the server closes the connection (except `watch` and
 
 | `request` | `params` |
 | --- | --- |
-| `dispatch` | `actions`, a list of at least one [action](./actions); see [Batches](#batches) |
+| `dispatch` | `actions`, a list of at least one [action](./actions), optional `window` (ID); see [Batches](#batches) |
 | `icon` | `window` (ID), `size` (pixels, above 0) |
 | `upgrade` | `binary` (absolute path), optional `notice` |
 | `create_output` | `mode` (`width`, `height`, `refresh_mhz`), optional `name`, `scale` |
@@ -240,10 +240,25 @@ floating window, in ID order, as `set_workspace_layout` takes it; see
 `dispatch` runs its `actions` in order in one pass of the event loop, so they
 land as one transaction: watchers see one burst, each window's `rect`
 once. It stops at the first failure with `action <index> (<text>): ...`
-(index from 0); earlier actions stay applied.
+(index from 0); earlier actions stay applied. An action on a window that is
+gone, such as `closewindow 7`, fails with `not_found`.
 
 ```json
 {"request":"dispatch","params":{"actions":["workspace 2","exec foot","togglefloating"]}}
+```
+
+With `window`, the batch acts on that window in place of the focused one,
+which keeps the focus: no workspace is switched to show it, and a window in a
+hidden scratchpad is acted on where it is. Every action must be one that acts
+on a window, or the request is refused with `invalid`. A window that is gone
+is refused with `not_found`, a swallowed or minimized one with `refused`, and
+nothing changes. `movetooutput` focuses the window there, as it does without
+`window`, and `movetoworkspace ... follow` shows it. A window that
+turns fullscreen or maximized covers its workspace and takes that workspace's
+focus, so that keys do not go to a window hidden behind it.
+
+```json
+{"request":"dispatch","params":{"window":7,"actions":["togglefloating"]}}
 ```
 
 ### Workspace layouts

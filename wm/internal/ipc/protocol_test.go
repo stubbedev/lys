@@ -28,6 +28,7 @@ func TestParseRequest(t *testing.T) {
 	for text, want := range map[string]request{
 		`{"request":"icon","params":{"window":7,"size":32}}`:                                           iconRequest{Window: 7, Size: 32},
 		`{"request":"binary"}`:                                                                         binaryRequest{},
+		`{"request":"dispatch","params":{"window":2,"actions":["togglefloating"]}}`:                    dispatchRequest{actions: []wm.Action{wm.OnWindowAction{Window: 2, Action: wm.FloatAction{}}}},
 		`{"request":"watch"}`:                                                                          watchRequest{},
 		`{"request":"watch","params":{"snapshot":true}}`:                                               watchRequest{Snapshot: true},
 		`{"request":"watch","params":{"kinds":["output"]}}`:                                            watchRequest{Kinds: wmipc.Kinds{wmipc.EventOutput}},
@@ -60,6 +61,7 @@ func TestARequestThatDoesNotParseSaysWhy(t *testing.T) {
 		`{"request":"dispatch"}`:                                                                                  bad + "dispatch: needs at least one action",
 		`{"request":"dispatch","params":{"actions":[]}}`:                                                          bad + "dispatch: needs at least one action",
 		`{"request":"dispatch","params":{"actions":["fly up"]}}`:                                                  `unknown action "fly"`,
+		`{"request":"dispatch","params":{"window":2,"actions":["workspace 3"]}}`:                                  bad + "dispatch: workspace 3 acts on no window",
 		`{"request":"icon","params":{"window":7}}`:                                                                bad + "icon: needs a window and a size above 0",
 		`{"request":"icon","params":{"window":7,"size":-1}}`:                                                      bad + "icon: needs a window and a size above 0",
 		`{"request":"icon","params":{"size":32}}`:                                                                 bad + "icon: needs a window and a size above 0",

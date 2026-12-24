@@ -70,7 +70,7 @@ func TestMovingWindowsIntoAndOutOfAScratchpad(t *testing.T) {
 	must := ok(t)
 	s := scratchState(t)
 	s = must(s.MapWindow(2, Autotile{}))
-	s = must(s.MoveToScratchpad("notes", ScratchpadSpec{}, Autotile{}))
+	s = must(s.MoveToScratchpad(Focus, "notes", ScratchpadSpec{}, Autotile{}))
 	if p, _ := placementOf(s, Spacing{}, 2); !p.Scratch || p.Visible {
 		t.Fatalf("a window moved to a hidden scratchpad: %+v", p)
 	}

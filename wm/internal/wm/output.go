@@ -10,22 +10,22 @@ import (
 
 type OutputTarget interface {
 	fmt.Stringer
-	outputFrom(s State) (string, bool, error)
+	outputFrom(s State, from string) (string, bool, error)
 }
 
 type OutputName string
 
 func (n OutputName) String() string { return string(n) }
 
-func (n OutputName) outputFrom(s State) (string, bool, error) {
+func (n OutputName) outputFrom(s State, _ string) (string, bool, error) {
 	if s.output(string(n)) == nil {
 		return "", false, fmt.Errorf("output %s: %w", n, ErrUnknownOutput)
 	}
 	return string(n), true, nil
 }
 
-func (d Direction) outputFrom(s State) (string, bool, error) {
-	name, ok := s.outputToward(s.focused, d)
+func (d Direction) outputFrom(s State, from string) (string, bool, error) {
+	name, ok := s.outputToward(from, d)
 	return name, ok, nil
 }
 
@@ -33,7 +33,7 @@ type OutputNext struct{}
 
 func (OutputNext) String() string { return wmipc.NextOutput }
 
-func (OutputNext) outputFrom(s State) (string, bool, error) {
+func (OutputNext) outputFrom(s State, from string) (string, bool, error) {
 	if len(s.outputs) < 2 {
 		return "", false, nil
 	}
@@ -44,7 +44,7 @@ func (OutputNext) outputFrom(s State) (string, bool, error) {
 		}
 		return a.Area.Min.Y - b.Area.Min.Y
 	})
-	i := slices.IndexFunc(ordered, func(o Output) bool { return o.Name == s.focused })
+	i := slices.IndexFunc(ordered, func(o Output) bool { return o.Name == from })
 	return ordered[(i+1)%len(ordered)].Name, true, nil
 }
 
@@ -211,7 +211,7 @@ func (a SwapWorkspacesAction) String() string {
 }
 
 func (a FocusOutputAction) apply(s State, _ Settings) (State, []Effect, error) {
-	name, found, err := a.Target.outputFrom(s)
+	name, found, err := a.Target.outputFrom(s, s.focused)
 	if err != nil || !found {
 		return s, nil, err
 	}
@@ -220,20 +220,24 @@ func (a FocusOutputAction) apply(s State, _ Settings) (State, []Effect, error) {
 }
 
 func (a MoveToOutputAction) apply(s State, settings Settings) (State, []Effect, error) {
-	name, found, err := a.Target.outputFrom(s)
-	if err != nil || !found {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a MoveToOutputAction) applyOn(s State, on Target, settings Settings) (State, []Effect, error) {
+	win, ok, err := s.windowOf(on)
+	if err != nil || !ok {
 		return s, nil, err
 	}
-	win, ok := s.Focused()
-	if !ok {
-		return s, nil, nil
+	name, found, err := a.Target.outputFrom(s, s.windowWorkspace(win).Output)
+	if err != nil || !found {
+		return s, nil, err
 	}
 	next, err := s.MoveWindowToOutput(win, name, settings.Autotile)
 	return next, nil, err
 }
 
 func (a MoveWorkspaceToOutputAction) apply(s State, _ Settings) (State, []Effect, error) {
-	name, found, err := a.Target.outputFrom(s)
+	name, found, err := a.Target.outputFrom(s, s.focused)
 	if err != nil || !found {
 		return s, nil, err
 	}
@@ -246,11 +250,11 @@ func (a MoveWorkspaceToOutputAction) apply(s State, _ Settings) (State, []Effect
 }
 
 func (a SwapWorkspacesAction) apply(s State, _ Settings) (State, []Effect, error) {
-	first, foundA, err := a.A.outputFrom(s)
+	first, foundA, err := a.A.outputFrom(s, s.focused)
 	if err != nil {
 		return State{}, nil, err
 	}
-	second, foundB, err := a.B.outputFrom(s)
+	second, foundB, err := a.B.outputFrom(s, s.focused)
 	if err != nil || !foundA || !foundB {
 		return s, nil, err
 	}

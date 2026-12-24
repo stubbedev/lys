@@ -21,7 +21,7 @@ func TestFloatingAndFullscreen(t *testing.T) {
 	s := ok(t)(State{}.AddOutput("DP-1", full, area))
 	s = ok(t)(s.MapWindow(1, Autotile{}))
 	s = ok(t)(s.MapWindow(2, Autotile{}))
-	s = ok(t)(s.ToggleFloating(Autotile{}))
+	s = ok(t)(s.ToggleFloating(Focus, Autotile{}))
 	if layer, rect, visible := layerOf(s, 2); layer != LayerFloating || rect != image.Rect(250, 172, 750, 457) || !visible {
 		t.Fatalf("floated window 2: layer %d at %v visible %t", layer, rect, visible)
 	}
@@ -42,7 +42,7 @@ func TestFloatingAndFullscreen(t *testing.T) {
 	if f, _ := s.Focused(); f != 3 {
 		t.Fatalf("a new floating window is not focused: %d", f)
 	}
-	s = ok(t)(s.SwitchMode(ModeFullscreen, SwitchToggle))
+	s = ok(t)(s.SwitchMode(Focus, ModeFullscreen, SwitchToggle))
 	if layer, rect, visible := layerOf(s, 3); layer != LayerFullscreen || rect != full || !visible {
 		t.Fatalf("fullscreen window 3: layer %d at %v visible %t", layer, rect, visible)
 	}
@@ -54,7 +54,7 @@ func TestFloatingAndFullscreen(t *testing.T) {
 		t.Fatal("closing the fullscreen window did not uncover the others")
 	}
 	s = ok(t)(s.FocusWindow(2, Raise))
-	s = ok(t)(s.ToggleFloating(Autotile{}))
+	s = ok(t)(s.ToggleFloating(Focus, Autotile{}))
 	if layer, _, _ := layerOf(s, 2); layer != LayerTiled {
 		t.Fatal("toggling a floating window did not tile it again")
 	}
@@ -95,21 +95,21 @@ func TestResizeFocused(t *testing.T) {
 		s = ok(t)(s.MapWindow(id, Autotile{}))
 	}
 	s = ok(t)(s.FocusWindow(1, Raise))
-	s = ok(t)(s.ResizeFocused(50, 0))
+	s = ok(t)(s.Resize(Focus, 50, 0))
 	if _, rect, _ := layerOf(s, 1); rect.Dx() != 350 {
 		t.Fatalf("growing the first window by 50: %v", rect)
 	}
 	s = ok(t)(s.FocusWindow(3, Raise))
-	s = ok(t)(s.ResizeFocused(50, 0))
+	s = ok(t)(s.Resize(Focus, 50, 0))
 	if _, rect, _ := layerOf(s, 3); rect != image.Rect(550, 0, 900, 600) {
 		t.Fatalf("the last window has no right neighbour, so it grows left: %v", rect)
 	}
-	s = ok(t)(s.ResizeFocused(0, 40))
+	s = ok(t)(s.Resize(Focus, 0, 40))
 	if _, rect, _ := layerOf(s, 3); rect.Dy() != 600 {
 		t.Fatal("a vertical resize without a vertical split changed the window")
 	}
-	s = ok(t)(s.ToggleFloating(Autotile{}))
-	s = ok(t)(s.ResizeFocused(-10, 20))
+	s = ok(t)(s.ToggleFloating(Focus, Autotile{}))
+	s = ok(t)(s.Resize(Focus, -10, 20))
 	if _, rect, _ := layerOf(s, 3); rect.Size() != image.Pt(440, 320) {
 		t.Fatalf("a floating 450x300 window resized by -10,20: %v", rect.Size())
 	}
@@ -183,8 +183,8 @@ func TestFloatingWindowsKeepTheirLimits(t *testing.T) {
 		change func(State) (State, error)
 		want   image.Rectangle
 	}{
-		"shrunk by the keyboard": {func(s State) (State, error) { return s.ResizeFocused(-300, -300) }, image.Rect(100, 100, 400, 300)},
-		"grown by the keyboard":  {func(s State) (State, error) { return s.ResizeFocused(500, 500) }, image.Rect(100, 100, 700, 500)},
+		"shrunk by the keyboard": {func(s State) (State, error) { return s.Resize(Focus, -300, -300) }, image.Rect(100, 100, 400, 300)},
+		"grown by the keyboard":  {func(s State) (State, error) { return s.Resize(Focus, 500, 500) }, image.Rect(100, 100, 700, 500)},
 		"dragged from the left past min": {func(s State) (State, error) {
 			return s.ResizeFloating(1, EdgeDrag{image.Rect(100, 100, 500, 400), image.Pt(300, 0), EdgeLeft | EdgeBottom})
 		}, image.Rect(200, 100, 500, 400)},
@@ -210,7 +210,7 @@ func TestFloatingWindowsKeepTheirLimits(t *testing.T) {
 	s := ok(t)(State{}.AddOutput("DP-1", area, area))
 	s = ok(t)(s.MapWindow(1, Autotile{}))
 	s = ok(t)(s.SetLimits(1, Limits{Min: image.Pt(700, 500)}))
-	s = ok(t)(s.ToggleFloating(Autotile{}))
+	s = ok(t)(s.ToggleFloating(Focus, Autotile{}))
 	if _, rect, _ := layerOf(s, 1); rect != image.Rect(150, 50, 850, 550) {
 		t.Fatalf("toggled to float with a 700x500 minimum on a 1000x600 output: %v", rect)
 	}

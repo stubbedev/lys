@@ -97,11 +97,20 @@ func spanOf(g *Group, span, inner, target int) columnSpan {
 	return c
 }
 
-func (t Tree) focusedColumn() (int, bool) {
+func (t Tree) focusedColumn() (int, bool) { return t.column(Focus) }
+
+func (t Tree) column(on Target) (int, bool) {
 	if !t.scroll || t.root == nil || len(t.root.Children) == 0 {
 		return 0, false
 	}
-	return t.root.Focus, true
+	if !on.named() {
+		return t.root.Focus, true
+	}
+	_, idx, ok := t.path(on.window)
+	if !ok {
+		return 0, false
+	}
+	return idx[0], true
 }
 
 func followedView(view, width int, c columnSpan, mode CenterMode) int {
@@ -153,25 +162,25 @@ func (t Tree) withView(view int) Tree {
 	return t
 }
 
-func (s State) withScrollTree(settings Settings, op func(t Tree, area image.Rectangle, inner int) (Tree, bool)) State {
-	w := s.activeWorkspace()
-	if w == nil || !w.Tree.scroll || !w.treeFocused() {
-		return s
+func (s State) withScrollTree(on Target, settings Settings, op func(t Tree, area image.Rectangle, inner int) (Tree, bool)) (State, []Effect, error) {
+	w, err := s.treeOf(on)
+	if err != nil || w == nil || !w.Tree.scroll {
+		return s, nil, err
 	}
 	o := s.output(w.Output)
 	if o == nil {
-		return s
+		return s, nil, nil
 	}
 	_, sp := s.spacingFor(w, Spacing{Gaps: settings.Gaps})
 	tree, changed := op(w.Tree, sp.Gaps.Outer.shrink(o.Area), sp.Gaps.Inner)
 	if !changed {
-		return s
+		return s, nil, nil
 	}
 	s = s.clone()
-	active := s.activeWorkspace()
-	active.Tree = tree
-	active.record()
-	return s
+	held := s.workspace(w.ID)
+	held.Tree = tree
+	held.record()
+	return s, nil, nil
 }
 
 type ColumnWidth struct {
@@ -292,8 +301,8 @@ func (w WidthTo) next(ColumnWidth, int, int, []ColumnWidth) (ColumnWidth, bool) 
 
 const minColumnWidth = 0.05
 
-func (t Tree) ColumnWidth(c WidthChange, presets []ColumnWidth, area, inner int) (Tree, bool) {
-	col, ok := t.focusedColumn()
+func (t Tree) ColumnWidth(on Target, c WidthChange, presets []ColumnWidth, area, inner int) (Tree, bool) {
+	col, ok := t.column(on)
 	if !ok {
 		return t, false
 	}
@@ -312,8 +321,8 @@ func (t Tree) ColumnWidth(c WidthChange, presets []ColumnWidth, area, inner int)
 	return t, true
 }
 
-func (t Tree) Consume(d Direction) (Tree, bool) {
-	col, ok := t.focusedColumn()
+func (t Tree) Consume(on Target, d Direction) (Tree, bool) {
+	col, ok := t.column(on)
 	if !ok || d.vertical() {
 		return t, false
 	}
@@ -324,7 +333,11 @@ func (t Tree) Consume(d Direction) (Tree, bool) {
 	original := t
 	t = t.clone()
 	root := t.root
+	had := t.focusedNode()
 	id, _ := t.Focused()
+	if on.named() {
+		id = on.window
+	}
 	target, isGroup := root.Children[j].Node.(*Group)
 	if !isGroup {
 		target = t.newGroup(SplitV)
@@ -339,22 +352,23 @@ func (t Tree) Consume(d Direction) (Tree, bool) {
 	target.insert(len(target.Children), Window{ID: id})
 	t.collapse(groups, idx, CollapseInvalid)
 	t.focusNode(Window{ID: id})
+	t.keepFocus(on, had)
 	return t, true
 }
 
-func (t Tree) Expel() (Tree, bool) {
+func (t Tree) Expel(on Target) (Tree, bool) {
 	if !t.scroll || t.root == nil {
 		return t, false
 	}
-	groups, _ := t.focusPath()
-	if len(groups) < 2 || groups[len(groups)-1].Locked {
+	groups, _, ok := t.at(on)
+	if !ok || len(groups) < 2 || groups[len(groups)-1].Locked {
 		return t, false
 	}
-	return t.MoveOut()
+	return t.MoveOut(on)
 }
 
-func (t Tree) Center(area image.Rectangle, inner int) (Tree, bool) {
-	col, ok := t.focusedColumn()
+func (t Tree) Center(on Target, area image.Rectangle, inner int) (Tree, bool) {
+	col, ok := t.column(on)
 	if !ok {
 		return t, false
 	}
@@ -365,8 +379,8 @@ func (t Tree) Center(area image.Rectangle, inner int) (Tree, bool) {
 	return t.withView(view), true
 }
 
-func (t Tree) ColumnDisplay(l Layout) (Tree, bool) {
-	col, ok := t.focusedColumn()
+func (t Tree) ColumnDisplay(on Target, l Layout) (Tree, bool) {
+	col, ok := t.column(on)
 	if !ok || l != SplitV && l != Tabbed {
 		return t, false
 	}
@@ -524,27 +538,47 @@ func (a SetLayoutAction) apply(s State, _ Settings) (State, []Effect, error) {
 }
 
 func (a ColumnWidthAction) apply(s State, settings Settings) (State, []Effect, error) {
-	return s.withScrollTree(settings, func(t Tree, area image.Rectangle, inner int) (Tree, bool) {
-		return t.ColumnWidth(a.Change, settings.Scroll.Presets, area.Dx(), inner)
-	}), nil, nil
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a ColumnWidthAction) applyOn(s State, on Target, settings Settings) (State, []Effect, error) {
+	return s.withScrollTree(on, settings, func(t Tree, area image.Rectangle, inner int) (Tree, bool) {
+		return t.ColumnWidth(on, a.Change, settings.Scroll.Presets, area.Dx(), inner)
+	})
 }
 
 func (a ConsumeAction) apply(s State, settings Settings) (State, []Effect, error) {
-	return s.withScrollTree(settings, func(t Tree, _ image.Rectangle, _ int) (Tree, bool) { return t.Consume(a.Dir) }), nil, nil
+	return a.applyOn(s, Focus, settings)
 }
 
-func (ExpelAction) apply(s State, settings Settings) (State, []Effect, error) {
-	return s.withScrollTree(settings, func(t Tree, _ image.Rectangle, _ int) (Tree, bool) { return t.Expel() }), nil, nil
+func (a ConsumeAction) applyOn(s State, on Target, settings Settings) (State, []Effect, error) {
+	return s.withScrollTree(on, settings, func(t Tree, _ image.Rectangle, _ int) (Tree, bool) { return t.Consume(on, a.Dir) })
 }
 
-func (CenterAction) apply(s State, settings Settings) (State, []Effect, error) {
-	return s.withScrollTree(settings, func(t Tree, area image.Rectangle, inner int) (Tree, bool) {
-		return t.Center(area, inner)
-	}), nil, nil
+func (a ExpelAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (ExpelAction) applyOn(s State, on Target, settings Settings) (State, []Effect, error) {
+	return s.withScrollTree(on, settings, func(t Tree, _ image.Rectangle, _ int) (Tree, bool) { return t.Expel(on) })
+}
+
+func (a CenterAction) apply(s State, settings Settings) (State, []Effect, error) {
+	return a.applyOn(s, Focus, settings)
+}
+
+func (CenterAction) applyOn(s State, on Target, settings Settings) (State, []Effect, error) {
+	return s.withScrollTree(on, settings, func(t Tree, area image.Rectangle, inner int) (Tree, bool) {
+		return t.Center(on, area, inner)
+	})
 }
 
 func (a ColumnDisplayAction) apply(s State, settings Settings) (State, []Effect, error) {
-	return s.withScrollTree(settings, func(t Tree, _ image.Rectangle, _ int) (Tree, bool) { return t.ColumnDisplay(a.Layout) }), nil, nil
+	return a.applyOn(s, Focus, settings)
+}
+
+func (a ColumnDisplayAction) applyOn(s State, on Target, settings Settings) (State, []Effect, error) {
+	return s.withScrollTree(on, settings, func(t Tree, _ image.Rectangle, _ int) (Tree, bool) { return t.ColumnDisplay(on, a.Layout) })
 }
 
 func parseSetLayout(spec ActionSpec, args []string, _ string) (Action, error) {

@@ -394,6 +394,15 @@ One typed `wm.Action` set and one `wm.Dispatch`. Keybinds,
 `lysctl wm dispatch`, the IPC socket and protocol requests such as
 foreign-toplevel activate all call it. Nothing else mutates WM state.
 
+An action on a window (`wm.WindowAction`) takes the window it acts on as a
+`wm.Target`, resolved once when it runs: the focused node, or the window an
+IPC dispatch names (`wm.OnWindowAction`). It acts on a named window where that
+window is, and leaves the focus, the shown workspaces and the scratchpads as
+they were. Focus follows only when the action is defined to move it
+(`movetooutput`, `movetoworkspace ... follow`) or when the window covers its
+workspace (fullscreen, maximized), which keeps keys off a window hidden behind
+it. A named window that is swallowed or minimized is refused.
+
 ## Opening floating
 
 A new toplevel floats when a rule says so, or, unless a rule tiles it, when it

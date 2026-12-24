@@ -458,6 +458,13 @@ func (d dispatchRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
 	s.reply(conn, nil, err)
 }
 
+func gone(err error) error {
+	if errors.Is(err, wm.ErrUnknownWindow) {
+		return wmipc.NotFound("%s", err)
+	}
+	return err
+}
+
 func (c createOutputRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
 	result, err := onLoop(s, func() (wmipc.CreatedOutput, error) { return s.handler.CreateOutput(c.spec) })
 	s.reply(conn, result, err)
@@ -704,7 +711,7 @@ func (s *Server) encode(buf []byte, e wmipc.Event) []byte {
 func (s *Server) dispatch(actions []wm.Action, loaded []func() error) error {
 	for i, a := range actions {
 		if err := s.handler.DispatchPrepared(a, loaded[i]); err != nil {
-			return batchError(len(actions), i, a.String(), err)
+			return batchError(len(actions), i, a.String(), gone(err))
 		}
 	}
 	return nil

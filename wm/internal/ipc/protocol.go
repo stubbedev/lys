@@ -187,12 +187,23 @@ func parseDispatch(p wmipc.DispatchParams) (request, error) {
 	actions := make([]wm.Action, len(p.Actions))
 	for i, text := range p.Actions {
 		a, err := wm.ParseAction(text)
+		if err == nil && p.Window != nil {
+			a, err = onWindow(*p.Window, a)
+		}
 		if err != nil {
 			return nil, batchError(len(p.Actions), i, text, err)
 		}
 		actions[i] = a
 	}
 	return dispatchRequest{actions: actions}, nil
+}
+
+func onWindow(window wm.WindowID, a wm.Action) (wm.Action, error) {
+	on, ok := a.(wm.WindowAction)
+	if !ok {
+		return nil, fmt.Errorf("%s acts on no window", a)
+	}
+	return wm.OnWindowAction{Window: window, Action: on}, nil
 }
 
 func parseWatch(p wmipc.WatchParams) (request, error) {
