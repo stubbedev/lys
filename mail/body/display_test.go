@@ -136,6 +136,25 @@ func TestShowSanitisesTheHTMLAndBlocksItsRemoteContent(t *testing.T) {
 	}
 }
 
+func TestShowKeepsTheColourSchemesAMessageNamesAndNoOtherMeta(t *testing.T) {
+	const raw = "From: a@x\r\nSubject: s\r\nContent-Type: text/html\r\n\r\n" +
+		`<head><meta http-equiv="refresh" content="0;url=https://evil.example/"><meta name="viewport" content="width=device-width">` +
+		`<META NAME="Color-Scheme" CONTENT="light dark" http-equiv="refresh" onload="steal()"></head><body>Hello</body>`
+	d, err := Show([]byte(raw), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := readShown(t, d)
+	if !strings.Contains(s.html, `<meta name="Color-Scheme" content="light dark"/>`) {
+		t.Errorf("the HTML shown does not say which colour schemes the message is written for:\n%s", s.html)
+	}
+	for _, gone := range []string{"refresh", "viewport", "evil.example", "onload"} {
+		if strings.Contains(s.html, gone) {
+			t.Errorf("the HTML shown holds %q:\n%s", gone, s.html)
+		}
+	}
+}
+
 func TestShowKeepsASizedBlockedPictureAndAPhoneLink(t *testing.T) {
 	const raw = "From: a@x\r\nSubject: s\r\nContent-Type: text/html\r\n\r\n" +
 		`<body><img src="https://track.example/logo.png" alt="Logo" width="100" height="40"><a href="tel:+4512345678">call</a></body>`

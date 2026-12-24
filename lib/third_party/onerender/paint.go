@@ -556,7 +556,7 @@ func (q *painter) paintCanvasIn(area Rect) {
 	q.canvasFrom = NoNode
 	// A nested document whose scheme is the one of its embedding element
 	// leaves the canvas transparent (CSS Color Adjust 1 section 2.2).
-	if usedDarkScheme(st.ColorScheme, p.opts.DarkScheme) && !hasBackground(st) && !(p.fdepth > 0 && p.opts.DarkScheme) {
+	if !p.opts.HostCanvas && usedDarkScheme(st.ColorScheme, p.opts.DarkScheme) && !hasBackground(st) && !(p.fdepth > 0 && p.opts.DarkScheme) {
 		// A dark root with no background of its own paints the dark canvas
 		// colour over the whole canvas (CSS Color Adjust 1 section 2.2;
 		// Canvas is #121212 in the browser's dark scheme).

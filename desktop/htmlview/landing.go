@@ -32,7 +32,7 @@ func (d *Document) Land() (Landing, error) {
 	if d.pictures.unlaid && d.pictures.running == nil {
 		d.pictures.unlaid = false
 		out.Relaid = true
-		return out, errors.Join(err, d.layout(context.Background()))
+		return out, errors.Join(err, d.layoutAnew())
 	}
 	if p == nil {
 		return out, err

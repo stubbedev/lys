@@ -76,7 +76,7 @@ func TestTheLastTileOfATallDocumentLiesOnItsPaperAndRedrawsTheSame(t *testing.T)
 			t.Fatalf("pixel %d of the last tile has alpha %d, want every one opaque", i/4, tile.pix.Pix[i])
 		}
 	}
-	if got, want := tile.shown.RGBAAt(199, tileRows-1), webPaper.rgba(); got != want {
+	if got, want := tile.shown.RGBAAt(199, tileRows-1), darkTheme.Paper.rgba(); got != want {
 		t.Errorf("below the text the last tile is %v, want the paper %v", got, want)
 	}
 	drawn := slices.Clone(tile.pix.Pix)

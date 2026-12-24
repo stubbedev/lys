@@ -98,7 +98,8 @@ var ErrViewport = errors.New("htmlview: the viewport's width and device pixel ra
 type Document struct {
 	source   laidSource
 	page     *onerender.Page
-	paper    RGB
+	colours  *coloring
+	passing  []styled
 	at       Viewport
 	laid     Viewport
 	width    float64
@@ -130,14 +131,17 @@ func Prepare(ctx context.Context, src Source, host Host, at Viewport) (*Document
 	if err != nil {
 		return nil, fmt.Errorf("htmlview: parsing the document: %w", err)
 	}
-	look := src.Look.styled(doc)
 	pictures := newPictures(host.Memory)
 	source := laidSource{
-		doc: doc, sheet: look.sheet,
-		options: onerender.Options{Fonts: set, Resources: resolver(src.Resources), Pictures: pictures.open, DarkScheme: src.Look.Dark, WordClaim: wordClaim},
+		doc: doc, sheet: src.Look.style(),
+		options: onerender.Options{Fonts: set, Resources: resolver(src.Resources), Pictures: pictures.open, DarkScheme: src.Look.Dark, WordClaim: wordClaim, HostCanvas: true},
 	}
-	d := &Document{source: source, paper: look.paper, at: at, mem: host.Memory, tiles: map[place]*tile{}, hover: onerender.NoNode, pictures: pictures}
-	if err := d.layout(ctx); err != nil {
+	page, colours, err := source.coloured(src.Look, at)
+	if err != nil {
+		return nil, err
+	}
+	d := &Document{source: source, colours: colours, at: at, mem: host.Memory, tiles: map[place]*tile{}, pictures: pictures}
+	if err := d.layout(ctx, page); err != nil {
 		return nil, err
 	}
 	return d, nil
@@ -162,14 +166,31 @@ func (d *Document) restart() error {
 	return errors.Join(append(errs, d.measure())...)
 }
 
-// layOut lays doc, the document or a fitted one, out at v on a page of its
-// own.
-func (d *Document) layOut(ctx context.Context, doc *onehtml.Document, v Viewport) error {
-	page, err := d.source.page(ctx, doc, v)
+// layoutAnew lays the document out at its viewport from its source.
+func (d *Document) layoutAnew() error {
+	page, err := d.source.loaded(d.source.doc, d.at)
 	if err != nil {
 		return err
 	}
-	d.page, d.laid, d.scrolled = page, v, offset{}
+	return d.layout(context.Background(), page)
+}
+
+// layOut lays doc, the document or a fitted one, out at v on a page of its
+// own.
+func (d *Document) layOut(ctx context.Context, doc *onehtml.Document, v Viewport) error {
+	page, err := d.source.loaded(doc, v)
+	if err != nil {
+		return err
+	}
+	return d.show(ctx, page, v)
+}
+
+// show lays page, the document's at v, out and has the document show it.
+func (d *Document) show(ctx context.Context, page *onerender.Page, v Viewport) error {
+	if err := page.LayoutContext(ctx); err != nil {
+		return fmt.Errorf("htmlview: laying the document out at %+v: %w", v, err)
+	}
+	d.page, d.laid, d.scrolled, d.hover, d.passing = page, v, offset{}, onerender.NoNode, nil
 	return nil
 }
 
@@ -187,15 +208,13 @@ type laidSource struct {
 	options onerender.Options
 }
 
-func (s laidSource) page(ctx context.Context, doc *onehtml.Document, v Viewport) (*onerender.Page, error) {
+// loaded is doc on a page of its own, styled and not yet laid out.
+func (s laidSource) loaded(doc *onehtml.Document, v Viewport) (*onerender.Page, error) {
 	o := s.options
 	o.Width, o.Height, o.DevicePixelRatio = v.Width, v.tileCSS(), v.DPR
 	page := onerender.NewPage(o)
 	if err := page.LoadDocument(doc, onehtml.WithUserStylesheet(s.sheet)); err != nil {
 		return nil, fmt.Errorf("htmlview: loading the document at %+v: %w", v, err)
-	}
-	if err := page.LayoutContext(ctx); err != nil {
-		return nil, fmt.Errorf("htmlview: laying the document out at %+v: %w", v, err)
 	}
 	return page, nil
 }
@@ -335,7 +354,7 @@ func (d *Document) Fit(at Viewport) error {
 	}
 	d.at = at
 	d.pictures.refit()
-	return d.layout(context.Background())
+	return d.layoutAnew()
 }
 
 // Tiles is how many tiles of the document are held drawn.
@@ -447,7 +466,7 @@ func (d *Document) draw(p place, t *tile, region image.Rectangle) error {
 	if err := d.page.Paint(&d.list, onerender.PaintOptions{Selection: d.sel.paint}); err != nil {
 		return fmt.Errorf("htmlview: painting tile %+v: %w", p, err)
 	}
-	opts := raster.Options{DevicePixelRatio: d.laid.DPR, Background: d.paper.nrgba(), Images: d.page}
+	opts := raster.Options{DevicePixelRatio: d.laid.DPR, Background: d.colours.paper.nrgba(), Images: d.page}
 	if short == (image.Point{}) {
 		return wrap(p, raster.DrawRegion(img, region, &d.list, opts))
 	}
@@ -460,7 +479,7 @@ func (d *Document) draw(p place, t *tile, region image.Rectangle) error {
 	if err := raster.DrawRegion(full, full.Rect, &d.list, opts); err != nil {
 		return wrap(p, err)
 	}
-	fill(img, region, d.paper.nrgba())
+	fill(img, region, d.colours.paper.nrgba())
 	held := region.Intersect(full.Rect.Sub(short))
 	for y := held.Min.Y; y < held.Max.Y; y++ {
 		copy(img.Pix[img.PixOffset(held.Min.X, y):img.PixOffset(held.Max.X, y)], full.Pix[full.PixOffset(held.Min.X+short.X, y+short.Y):])

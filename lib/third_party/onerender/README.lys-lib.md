@@ -166,6 +166,12 @@ beside a wide one is a letter wide; under `break-word` it counts whole, so a
 URL widens the table. `Options.WordClaim` is a limit between the two: a word
 counts whole up to it (#1154). Without the option nothing changes.
 
+### The host paints the canvas
+
+`page.go`, `paint.go`: `Options.HostCanvas` has a root in the dark scheme
+paint no #121212 of its own where it has no background, for a host that chose
+the paper itself (#1155). Without the option nothing changes.
+
 ### Integers parsed at the width they are stored in
 
 `style_paint.go` (`--host-scope`), `paged_links.go` (`parseLeaderKey`)

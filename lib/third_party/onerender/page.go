@@ -40,6 +40,9 @@ type Options struct {
 	Print bool
 	// DarkScheme, ReducedMotion select the matching media preferences.
 	DarkScheme, ReducedMotion bool
+	// HostCanvas says that the host paints what the document lies on: a
+	// dark root without a background then paints no canvas of its own.
+	HostCanvas bool
 	// NoUserAgentStyles lays the document out without the user-agent style
 	// sheet.
 	NoUserAgentStyles bool

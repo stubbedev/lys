@@ -12,7 +12,7 @@ const (
 	dragAllocs    = 64
 	hoverAllocs   = 120
 	repaintAllocs = 16
-	layoutAllocs  = 40_000
+	layoutAllocs  = 54_000
 )
 
 func TestADragWithinAParagraphAllocatesAtMostItsBudget(t *testing.T) {

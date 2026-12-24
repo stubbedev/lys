@@ -147,6 +147,19 @@ func (s *sanitizer) attrs(n *html.Node) {
 	n.Attr = kept
 }
 
+// namesColorScheme reports a meta element that says which colour schemes the
+// message is written for, and cuts it down to that.
+func namesColorScheme(meta *html.Node) bool {
+	name := func(a html.Attribute) bool {
+		return a.Key == "name" && strings.EqualFold(strings.TrimSpace(a.Val), "color-scheme")
+	}
+	if !slices.ContainsFunc(meta.Attr, name) {
+		return false
+	}
+	meta.Attr = slices.DeleteFunc(meta.Attr, func(a html.Attribute) bool { return !name(a) && a.Key != "content" })
+	return true
+}
+
 func (s *sanitizer) clean(n *html.Node) {
 	for c := n.FirstChild; c != nil; {
 		next := c.NextSibling
@@ -154,6 +167,7 @@ func (s *sanitizer) clean(n *html.Node) {
 		case c.Type == html.CommentNode:
 			n.RemoveChild(c)
 		case c.Type != html.ElementNode:
+		case c.DataAtom == atom.Meta && namesColorScheme(c):
 		case dropped[c.DataAtom], c.Namespace != "":
 			n.RemoveChild(c)
 		case unwrapped[c.DataAtom]:

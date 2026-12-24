@@ -2786,6 +2786,7 @@
   },
   "desktop/htmlview": {
     "imports": [
+      "desktop/colorformat",
       "desktop/config",
       "desktop/imagedecode",
       "desktop/offheap",

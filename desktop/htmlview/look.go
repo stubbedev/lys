@@ -3,11 +3,7 @@ package htmlview
 import (
 	"fmt"
 	"image/color"
-	"slices"
 	"strconv"
-	"strings"
-
-	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // RGB is an opaque colour.
@@ -17,14 +13,18 @@ func (c RGB) nrgba() color.NRGBA { return color.NRGBA{R: c.R, G: c.G, B: c.B, A:
 
 func (c RGB) css() string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
 
-// webPaper is what a document that colours itself is drawn on, as a
-// browser draws it: white.
-var webPaper = RGB{R: 0xff, G: 0xff, B: 0xff}
+// What a browser draws a document with: on white, or on darkCanvas where the
+// document is written for the dark alone, black text and blue links.
+var (
+	webPaper   = RGB{R: 0xff, G: 0xff, B: 0xff}
+	darkCanvas = RGB{R: 0x12, G: 0x12, B: 0x12}
+	webInk     = RGB{}
+	webLink    = RGB{B: 0xee}
+)
 
-// Look is the desktop's look a document takes where it says nothing of
-// its own: the theme's paper, ink and link colours for a document that
-// sets no colours, whether the theme is dark, and the size of its body
-// text in CSS px.
+// Look is the desktop's look a document takes where it says nothing of its
+// own: the theme's paper, ink and link colours, whether the theme is dark,
+// and the size of its body text in CSS px.
 type Look struct {
 	Paper, Ink, Link RGB
 	Dark             bool
@@ -55,92 +55,30 @@ const wordClaim = 160
 // bodyMarginPx is the margin a message is inset by, in CSS px.
 const bodyMarginPx = 16
 
-// colourProperties are the CSS properties by which a document colours
-// itself.
-var colourProperties = []string{"color", "background", "background-color", "background-image"}
+// The custom properties of the root element that give a document's text its
+// colours, size and leading where it sets none, so that one edit of the root
+// changes them all (coloring).
+const (
+	inkProperty     = "--lys-ink"
+	linkProperty    = "--lys-link"
+	textProperty    = "--lys-text"
+	leadingProperty = "--lys-leading"
+)
 
-// colourAttributes are the presentational attributes by which a
-// document colours itself.
-var colourAttributes = []string{"bgcolor", "background", "color", "text", "link", "vlink", "alink"}
-
-// darkQuery is the media feature a document that styles itself for a
-// dark theme names.
-const darkQuery = "prefers-color-scheme"
-
-// drawing is how a document is drawn in a look: on which paper, with
-// which user style sheet.
-type drawing struct {
-	paper RGB
-	sheet string
-}
-
-// styled decides how doc is drawn in l. A document that colours
-// nothing of its own takes the theme's paper, ink and links and the
-// desktop's text size; one that colours itself is drawn on white, as it
-// was written for, unless the theme is dark and the document styles
-// itself for a dark theme too.
-func (l Look) styled(doc *onehtml.Document) drawing {
-	switch {
-	case !colours(doc):
-		return drawing{paper: l.Paper, sheet: baseStyle + l.plainStyle()}
-	case l.Dark && darkAware(doc):
-		return drawing{paper: l.Paper, sheet: baseStyle}
-	default:
-		return drawing{paper: webPaper, sheet: baseStyle}
+// ink is the theme's ink, a step off white where it is white, for the white
+// a document colours text in itself to be told from it.
+func (l Look) ink() RGB {
+	if l.Ink == webPaper {
+		return RGB{R: 0xff, G: 0xff, B: 0xfe}
 	}
+	return l.Ink
 }
 
-// plainStyle is the theme for a document that sets no colours.
-func (l Look) plainStyle() string {
-	return `html{color:` + l.Ink.css() + `;font-size:` + strconv.FormatFloat(l.TextPx, 'f', -1, 64) + `px;line-height:1.5}a{color:` + l.Link.css() + `}`
-}
-
-// colours reports whether doc colours any of itself: in a style sheet,
-// a style attribute or a presentational attribute.
-func colours(doc *onehtml.Document) bool {
-	if slices.ContainsFunc(doc.Stylesheets(), sheetColours) {
-		return true
-	}
-	for n := range doc.Nodes() {
-		if n.Name() == "" {
-			continue
-		}
-		for _, a := range colourAttributes {
-			if _, ok := n.Get(a); ok {
-				return true
-			}
-		}
-		if style, ok := n.Get("style"); ok && inlineColours(style) {
-			return true
-		}
-	}
-	return false
-}
-
-func sheetColours(sheet *onehtml.Stylesheet) bool {
-	for r := range sheet.Rules() {
-		for d := range r.Declarations() {
-			if slices.Contains(colourProperties, strings.ToLower(d.Name)) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func inlineColours(style string) bool {
-	sheet, err := onehtml.ParseStylesheet([]byte("*{" + style + "}"))
-	return err == nil && sheetColours(sheet)
-}
-
-// darkAware reports whether doc styles itself for a dark theme.
-func darkAware(doc *onehtml.Document) bool {
-	for _, sheet := range doc.Stylesheets() {
-		for r := range sheet.Rules() {
-			if slices.ContainsFunc(r.AtRules(), func(at string) bool { return strings.Contains(strings.ToLower(at), darkQuery) }) {
-				return true
-			}
-		}
-	}
-	return false
+// style is the user style sheet of a document drawn in l.
+func (l Look) style() string {
+	return baseStyle + `html{` +
+		inkProperty + `:` + l.ink().css() + `;` + linkProperty + `:` + l.Link.css() + `;` +
+		textProperty + `:` + strconv.FormatFloat(l.TextPx, 'f', -1, 64) + `px;` + leadingProperty + `:1.5;` +
+		`color:var(` + inkProperty + `);font-size:var(` + textProperty + `);line-height:var(` + leadingProperty + `)}` +
+		`a{color:var(` + linkProperty + `)}`
 }

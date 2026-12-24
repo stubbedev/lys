@@ -63,6 +63,13 @@ Every other part is listed under the message as a file. A picture appears in its
 it. One that does not decode shows as its alternative text, as do those past
 the 200 megapixels the pictures of one message may have together.
 
+A message is drawn on the theme's paper. One that colours its text but has no
+backgrounds of its own is too: a colour that would not read there is made
+lighter or darker until it does, keeping its hue. A message with coloured
+panels or background pictures is drawn on white, as it was written for, unless
+it says it is written for dark themes and the theme is dark. Text that sets no
+size of its own has the desktop's.
+
 A picture wider than the pane is fitted to it. A message laid out wider than
 the pane, as some newsletters are, is drawn smaller to fit, down to 70% of its
 size; what reaches past the pane even so is scrolled to sideways: with two

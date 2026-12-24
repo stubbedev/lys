@@ -8,22 +8,24 @@ import (
 )
 
 const (
-	paintHoverAllocs  = 192
-	layoutHoverAllocs = 256
+	paintHoverAllocs    = 192
+	layoutHoverAllocs   = 256
+	recolourHoverAllocs = 320
 )
 
 var hoverRules = []struct {
 	name, rule string
 	laysOut    bool
+	recolours  bool
 }{
-	{"color", "color:#c00", false},
-	{"background-color", "background-color:#ff0", false},
-	{"text-decoration-color", "text-decoration:underline;text-decoration-color:#00f", false},
-	{"outline", "outline:2px solid #0a0", false},
-	{"box-shadow", "box-shadow:3px 3px #000", false},
-	{"font-weight", "font-weight:700", true},
-	{"padding", "padding:0 12px", true},
-	{"display", "display:inline-block;width:80px", true},
+	{"color", "color:#c00", false, true},
+	{"background-color", "background-color:#ff0", false, true},
+	{"text-decoration-color", "text-decoration:underline;text-decoration-color:#00f", false, false},
+	{"outline", "outline:2px solid #0a0", false, false},
+	{"box-shadow", "box-shadow:3px 3px #000", false, false},
+	{"font-weight", "font-weight:700", true, false},
+	{"padding", "padding:0 12px", true, false},
+	{"display", "display:inline-block;width:80px", true, false},
 }
 
 func hoverPage(rule string) string {
@@ -88,8 +90,11 @@ func TestAHoverAllocatesWithinTheBudgetOfWhatItChanges(t *testing.T) {
 				}
 			})
 			budget := paintHoverAllocs
-			if c.laysOut {
+			switch {
+			case c.laysOut:
 				budget = layoutHoverAllocs
+			case c.recolours:
+				budget = recolourHoverAllocs
 			}
 			if n > float64(budget) {
 				t.Errorf("hovering on and off to %s allocates %v times, past its budget of %d", c.rule, n, budget)

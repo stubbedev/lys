@@ -47,42 +47,6 @@ func TestADocumentThatColoursNothingTakesTheThemesColours(t *testing.T) {
 	}
 }
 
-func TestADocumentThatColoursItselfIsDrawnOnWhiteAsWritten(t *testing.T) {
-	white := webPaper.rgba()
-	for name, html := range map[string]string{
-		"style sheet":     `<style>p{color:#333}</style><body style="margin:0">` + inkRule,
-		"style attribute": `<body style="margin:0"><p style="color:#333">x</p>` + inkRule,
-		"bgcolor":         `<body style="margin:0" bgcolor="#ffffff">` + inkRule,
-		"font colour":     `<body style="margin:0"><font color="#333">x</font>` + inkRule,
-		"background":      `<body style="margin:0"><table style="background-color:#eee"><tr><td>x</td></tr></table>` + inkRule,
-	} {
-		t.Run(name, func(t *testing.T) {
-			d := prepareIn(t, darkTheme, html)
-			if got := pixel(t, d, 50, 190); got != white {
-				t.Errorf("the paper is %v, want white", got)
-			}
-		})
-	}
-}
-
-func TestADarkAwareDocumentKeepsTheDarkThemesPaperAndItsOwnDarkStyles(t *testing.T) {
-	const html = `<style>div{color:#111;border-top:4px solid}@media (prefers-color-scheme: dark){div{color:#0f0}}</style><body style="margin:0"><div style="height:10px"></div>`
-	d := prepareIn(t, darkTheme, html)
-	if got := pixel(t, d, 50, 1); got != (color.RGBA{G: 0xff, A: 0xff}) {
-		t.Errorf("in the dark theme the rule is %v, want its dark style's green", got)
-	}
-	if got := pixel(t, d, 50, 100); got != darkTheme.Paper.rgba() {
-		t.Errorf("in the dark theme the paper is %v, want the theme's", got)
-	}
-	l := prepareIn(t, lightTheme, html)
-	if got := pixel(t, l, 50, 1); got != (color.RGBA{R: 0x11, G: 0x11, B: 0x11, A: 0xff}) {
-		t.Errorf("in the light theme the rule is %v, want its own #111", got)
-	}
-	if got := pixel(t, l, 50, 100); got != webPaper.rgba() {
-		t.Errorf("in the light theme the paper is %v, want white", got)
-	}
-}
-
 func TestEveryDocumentIsSetInTheDesktopsSansSerifUnlessItSaysOtherwise(t *testing.T) {
 	d := prepareIn(t, darkTheme, `<body><p id="p">x</p><pre id="pre">x</pre><p id="own" style="font-family:serif">x</p>`)
 	for id, want := range map[string]string{"p": "sans-serif", "pre": "monospace", "own": "serif"} {

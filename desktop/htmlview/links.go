@@ -20,6 +20,9 @@ func (d *Document) Hover(x, y float64) (bool, error) {
 		to = hit.Element
 	}
 	from := d.hover
+	if to == from {
+		return false, nil
+	}
 	d.hover = to
 	return d.restyle(from, to, func() onerender.Change {
 		return d.page.Pointer(onerender.PointerInput{Action: onerender.PointerMove, X: vx, Y: vy})
@@ -84,8 +87,10 @@ func (d *Document) FocusedLink() (string, Box, bool) {
 }
 
 func (d *Document) restyle(from, to onerender.NodeID, apply func() onerender.Change) (bool, error) {
-	change := apply()
+	change, err := d.recoloured(apply)
 	switch {
+	case err != nil:
+		return false, err
 	case change >= onerender.ChangeRelayout:
 		return true, d.relayOut()
 	case change < onerender.ChangePatch:

@@ -32,12 +32,12 @@ func (v Viewport) zoomed(content float64) Viewport {
 	return v
 }
 
-// layout lays the document out as written; where its content overflows the
+// layout lays page, the document's at its viewport, out as written; where its content overflows the
 // viewport, with its wide pictures fitted to that; and where that overflows
 // still, zoomed out. It measures what it laid out.
-func (d *Document) layout(ctx context.Context) error {
+func (d *Document) layout(ctx context.Context, page *onerender.Page) error {
 	doc := d.source.doc
-	if err := d.layOut(ctx, doc, d.at); err != nil {
+	if err := d.show(ctx, page, d.at); err != nil {
 		return err
 	}
 	e := d.reach()

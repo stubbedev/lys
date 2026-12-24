@@ -14,7 +14,7 @@ func labelDrawn(t *testing.T, d *Document, size image.Point) *image.RGBA {
 	t.Helper()
 	data := make([]byte, size.X*size.Y*4)
 	cv := render.New(data, size.X*4, size.X, size.Y)
-	cv.ClearDevice(render.Rect{W: size.X, H: size.Y}, render.RGB(d.paper.R, d.paper.G, d.paper.B))
+	cv.ClearDevice(render.Rect{W: size.X, H: size.Y}, render.RGB(d.colours.paper.R, d.colours.paper.G, d.colours.paper.B))
 	runs := 0
 	for i := range d.list.Len() {
 		if d.list.Item(i).Kind != onerender.ItemGlyphRun {
@@ -75,7 +75,7 @@ func hasInk(t *testing.T, text, family string) bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	paper := d.paper.nrgba()
+	paper := d.colours.paper.nrgba()
 	for i := 0; i < len(tile.Pix); i += 4 {
 		if tile.Pix[i] != paper.R || tile.Pix[i+1] != paper.G || tile.Pix[i+2] != paper.B {
 			return true
