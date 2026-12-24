@@ -24,6 +24,10 @@
       "lys-power"
     ]
   },
+  "requests": {
+    "count": 10,
+    "wakeups_per_request": 25
+  },
   "gpu_seconds": {
     "lys-wm": 0.1,
     "lys-shell": 0.1,

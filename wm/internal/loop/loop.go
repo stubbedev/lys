@@ -68,6 +68,7 @@ type Loop struct {
 	due      []*Timer
 	seq      uint64
 	noPwait2 bool
+	timeout  unix.Timespec
 	busy     time.Duration
 	read     time.Duration
 
@@ -368,20 +369,60 @@ func (l *Loop) fireTimers() (bool, error) {
 	return true, nil
 }
 
+//go:linkname entersyscallblock runtime.entersyscallblock
+func entersyscallblock()
+
+//go:linkname exitsyscall runtime.exitsyscall
+func exitsyscall()
+
+// blockingSyscall6 gives the processor up as it enters the kernel. An
+// ordinary syscall leaves that to the runtime's sysmon, which wakes some
+// 57 times over the 10ms before it does, for every wait of an idle loop.
+// Nothing between the two calls may grow the stack.
+//
+//go:nosplit
+func blockingSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, unix.Errno) {
+	entersyscallblock()
+	r, _, errno := unix.RawSyscall6(trap, a1, a2, a3, a4, a5, a6)
+	exitsyscall()
+	return r, errno
+}
+
+func shortSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, unix.Errno) {
+	r, _, errno := unix.Syscall6(trap, a1, a2, a3, a4, a5, a6)
+	return r, errno
+}
+
+// sysmonRetake is how long the runtime leaves the processor with a
+// syscall (runtime/proc.go, retake): a shorter wait keeps it.
+const sysmonRetake = 10 * time.Millisecond
+
 func (l *Loop) wait(block time.Duration) (int, error) {
-	if block <= 0 || l.noPwait2 {
-		ms := -1
+	call := blockingSyscall6
+	if block >= 0 && block < sysmonRetake {
+		call = shortSyscall6
+	}
+	events := uintptr(unsafe.Pointer(&l.events[0])) //nolint:gosec // the kernel fills the loop's events during the call
+	if !l.noPwait2 {
+		var timeout uintptr
 		if block >= 0 {
-			ms = int((block + time.Millisecond - 1) / time.Millisecond)
+			l.timeout = unix.NsecToTimespec(block.Nanoseconds())
+			timeout = uintptr(unsafe.Pointer(&l.timeout)) //nolint:gosec // the kernel reads the loop's timeout during the call
 		}
-		return unix.EpollWait(l.epfd, l.events, ms)
-	}
-	ts := unix.NsecToTimespec(block.Nanoseconds())
-	n, _, errno := unix.Syscall6(unix.SYS_EPOLL_PWAIT2, uintptr(l.epfd), uintptr(unsafe.Pointer(&l.events[0])), uintptr(len(l.events)), uintptr(unsafe.Pointer(&ts)), 0, 0) //nolint:gosec // the kernel reads and fills these during the call
-	if errno == unix.ENOSYS {
+		n, errno := call(unix.SYS_EPOLL_PWAIT2, uintptr(l.epfd), events, uintptr(len(l.events)), timeout, 0, 0)
+		if errno != unix.ENOSYS {
+			return waited(n, errno)
+		}
 		l.noPwait2 = true
-		return l.wait(block)
 	}
+	ms := -1
+	if block >= 0 {
+		ms = int((block + time.Millisecond - 1) / time.Millisecond)
+	}
+	return waited(call(unix.SYS_EPOLL_PWAIT, uintptr(l.epfd), events, uintptr(len(l.events)), uintptr(ms), 0, 0))
+}
+
+func waited(n uintptr, errno unix.Errno) (int, error) {
 	if errno != 0 {
 		return 0, errno
 	}

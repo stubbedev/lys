@@ -131,20 +131,28 @@ gate(f"startup, the first {PROBE}s once lys-power and lys-shell said they starte
 for window in range(FIRST_WINDOWS):
     gate(f"idle baseline, the first minute after startup, window {window + 1} of {FIRST_WINDOWS}")
 
+def fire(name, count, step):
+    tally = f"/tmp/{name}"
+    clear_of_the_clock(PROBE)
+    machine.succeed(f"touch {tally}; sh -c 'for i in $(seq {count}); do {step} && echo >> {tally}; done' > {tally}.log 2>&1 & echo $! > {tally}.pid")
+    seconds, found = measure(PROBE)
+    machine.succeed(f"while kill -0 $(cat {tally}.pid) 2>/dev/null; do sleep 0.1; done")
+    fired = int(machine.succeed(f"wc -l < {tally}").strip())
+    assert fired == count, f"{fired} of {count} {name} fired: {machine.succeed(f'cat {tally}.log')}"
+    print(f"{fired} {name} over {seconds:.1f}s: " + ", ".join(f"{process} {found[process]['wakeups']} wakeups" for process in sorted(found)))
+    return found
+
+
 UNRELATED = BUDGETS["unrelated_uevents"]
-clear_of_the_clock(PROBE)
-machine.succeed(
-    f"sh -c 'for i in $(seq {UNRELATED['count']}); do udevadm trigger --settle --action=change /sys/devices/virtual/mem/null && echo >> /tmp/unrelated-uevents; done'"
-    " >/dev/null 2>&1 & echo $! > /tmp/unrelated-uevents.pid"
-)
-seconds, found = measure(PROBE)
-machine.succeed("while kill -0 $(cat /tmp/unrelated-uevents.pid) 2>/dev/null; do sleep 0.1; done")
-fired = int(machine.succeed("wc -l < /tmp/unrelated-uevents").strip())
-assert fired == UNRELATED["count"], f"{fired} of {UNRELATED['count']} unrelated uevents fired"
+found = fire("unrelated-uevents", UNRELATED["count"], "udevadm trigger --settle --action=change /sys/devices/virtual/mem/null")
 unrelated = {name: idle_wakeups(PROBE)[name] for name in UNRELATED["processes"]}
-print(f"{fired} unrelated uevents over {seconds:.1f}s: " + ", ".join(f"{name} {found[name]['wakeups']} wakeups" for name in sorted(found)))
 problems = over_budget({name: found[name] for name in unrelated}, PROBE, unrelated)
 assert not problems, f"uevents of a subsystem nothing acts on woke lys: {'; '.join(problems)}"
+
+REQUESTS = BUDGETS["requests"]
+found = fire("requests", REQUESTS["count"], f"runuser -u {USER} -- env XDG_RUNTIME_DIR={RUNTIME} DBUS_SESSION_BUS_ADDRESS=unix:path={RUNTIME}/bus lysctl output frames --json >/dev/null")
+problems = over_budget({"lys-wm": found["lys-wm"]}, PROBE, {"lys-wm": REQUESTS["count"] * REQUESTS["wakeups_per_request"]})
+assert not problems, f"requests to an idle lys-wm woke it more than their work: {'; '.join(problems)}"
 
 BUSY = "app-busy-1.scope"
 WINDOWS = as_alice("lysctl window list --json")
