@@ -97,6 +97,11 @@ func (p *Page) classOf(n onehtml.Node, cs *onehtml.ComputedStyle) (id uint32, tm
 		}
 		kb = append(kb, 0)
 		kb = append(kb, name...)
+		// The attributes of an element and of its table give way to what an
+		// author sets, also where that is the user agent's own value.
+		if src, ok := cs.Source(name); ok && src.Kind == onehtml.SourceSheet && src.Origin == onehtml.OriginUserAgent {
+			kb = append(kb, 2)
+		}
 		kb = append(kb, 1)
 		kb = append(kb, v...)
 	}
@@ -178,11 +183,11 @@ type finalStyle struct {
 }
 
 // finalSharable says whether elements of the tag may share a final style:
-// plain content and table structure, never a form control, a replaced
-// element or a tag whose hints read more than its own attributes.
+// plain content, pictures and tables, never a form control or a tag whose
+// hints read more than its own attributes and its table's.
 func finalSharable(name string) bool {
 	switch name {
-	case "tr", "td", "th", "tbody", "thead", "tfoot", "div", "span", "p", "li", "ul", "ol", "dl", "dt", "dd",
+	case "table", "tr", "td", "th", "tbody", "thead", "tfoot", "center", "font", "img", "div", "span", "p", "li", "ul", "ol", "dl", "dt", "dd",
 		"h1", "h2", "h3", "h4", "h5", "h6", "b", "i", "u", "em", "strong", "code", "pre", "small", "sub", "sup",
 		"section", "article", "header", "footer", "nav", "main", "aside", "blockquote", "a", "label", "br":
 		return true
@@ -193,7 +198,7 @@ func finalSharable(name string) bool {
 // attrIgnored says an attribute no style adjustment reads.
 func attrIgnored(name string) bool {
 	switch name {
-	case "id", "class", "style", "title", "href", "lang":
+	case "id", "class", "style", "title", "href", "lang", "src", "srcset", "alt":
 		return true
 	}
 	return len(name) > 5 && (name[:5] == "data-" || name[:5] == "aria-")
