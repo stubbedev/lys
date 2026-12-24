@@ -162,7 +162,7 @@ func TestTextAndNamesBeyondASCIIAreEncodedAndReadBack(t *testing.T) {
 	if got := r.subject(t); got != m.Subject {
 		t.Errorf("subject %q, want %q", got, m.Subject)
 	}
-	if want := strings.ReplaceAll(strings.ReplaceAll(m.Text, "\r\n", "\n"), "\n", "\r\n"); r.body.Text != want {
+	if want := "Grüße,\r\n" + strings.Repeat("x", 1200) + "\r\nline\r\n=_lys_ boundary-looking\r\n"; r.body.Text != want {
 		t.Errorf("text %q, want %q", r.body.Text, want)
 	}
 }
@@ -230,7 +230,7 @@ func TestHTMLGoesAsTheAlternativeToTheTextBesideTheAttachments(t *testing.T) {
 		t.Errorf("a message with HTML is a %q", media)
 	}
 	m.HTML = ""
-	if media := build(t, m, Submission).header.Get("Content-Type"); media != "text/plain; charset=utf-8" {
+	if media := build(t, m, Submission).header.Get("Content-Type"); media != "text/plain; charset=utf-8; format=flowed" {
 		t.Errorf("a message without HTML is a %q", media)
 	}
 }
@@ -241,6 +241,7 @@ func TestWhatCannotBeSentIsRefusedWithWhy(t *testing.T) {
 		"no from":                         func(m *Message) { m.From.Address = "" },
 		"recipient not an address":        func(m *Message) { m.To[0].Address = "grace" },
 		"recipient beyond ascii":          func(m *Message) { m.Cc[0].Address = "jürgen@example.de" },
+		"an address without end":          func(m *Message) { m.Cc[0].Address = "a@" + strings.Repeat("d", envelope.MaxAddress) },
 		"a newline in a name":             func(m *Message) { m.To[0].Name = "Grace\r\nBcc: x@y" },
 		"text not utf-8":                  func(m *Message) { m.Text = "\xff\xfe" },
 		"html not utf-8":                  func(m *Message) { m.HTML = "<b>\xff</b>" },
@@ -322,6 +323,31 @@ func TestAMessageIDIsRandomAtTheSendersDomain(t *testing.T) {
 	}
 }
 
+// joined is text as a reader of its flowed lines has it: a space behind the
+// marks of a quote, and none at the end of a line.
+func joined(text string) string {
+	var b strings.Builder
+	for line := range strings.SplitSeq(strings.TrimSuffix(lines(text), "\r\n"), "\r\n") {
+		said := strings.TrimLeft(line, ">")
+		marks := line[:len(line)-len(said)]
+		if marks != "" {
+			said = strings.TrimPrefix(said, " ")
+		}
+		if said != mailapi.SignatureMark {
+			said = strings.TrimRight(said, " ")
+		}
+		b.WriteString(marks)
+		if marks != "" && said != "" {
+			b.WriteByte(' ')
+		}
+		b.WriteString(said + "\r\n")
+	}
+	if text == "" {
+		return ""
+	}
+	return b.String()
+}
+
 func FuzzBuild(f *testing.F) {
 	f.Add("Ada", "grace@navy.example", "Engines", "Dear Grace,\nthe engine runs.\n", "notes.pdf", []byte("%PDF"))
 	f.Add("Grâce, \"Q\"", "a@b.c", "Über =?utf-8?q?x?=", "\r\r\n\x00=_lys_\xe2\x82", "../ü/x", []byte{})
@@ -348,7 +374,7 @@ func FuzzBuild(f *testing.F) {
 		if err != nil || len(from) != 1 || from[0].Name != name {
 			t.Fatalf("From %v (%v), want the name %q", from, err, name)
 		}
-		if want := lines(text); r.body.Text != want {
+		if want := joined(text); r.body.Text != want {
 			t.Fatalf("text %q, want %q", r.body.Text, want)
 		}
 		if file == "" {
@@ -400,6 +426,81 @@ func TestPicturesGoRelatedToTheHTMLAndShowDrawnNotListed(t *testing.T) {
 		markup, ok := shown.(body.Markup)
 		if !ok || !bytes.Equal(markup.Pictures[body.ContentURL("cat.1@lys.example")], m.Pictures[0].Data) {
 			t.Errorf("with %d attachments the message shows %T without the picture drawn", len(attached), shown)
+		}
+	}
+}
+
+func TestTextGoesInLinesThatJoinAgain(t *testing.T) {
+	long := strings.Repeat("a paragraph of words  and gaps ", 30) + "end"
+	for name, text := range map[string]string{
+		"a paragraph":           long,
+		"a quote":               ">> " + long + "\n> short\n>\nmine",
+		"marks at a line start": " indented\n  twice\nFrom here on " + long + "\nfrom",
+		"a mark after a break":  strings.Repeat("x", 76) + " > " + strings.Repeat("y", 60) + " From " + strings.Repeat("z", 90),
+		"a signature":           "Bye\n-- \nAda",
+		"a long word":           "see " + strings.Repeat("w", 300) + " there",
+		"beyond ASCII":          strings.Repeat("blåbærgrød på en tallerken ", 30) + "slut",
+		"quotes past breaking":  strings.Repeat(">", 200) + " " + long,
+		"nothing":               "",
+	} {
+		m := message()
+		m.Text = text
+		r := build(t, m, Submission)
+		if got, want := strings.TrimSuffix(strings.ReplaceAll(r.body.Text, "\r\n", "\n"), "\n"), text; got != want {
+			t.Errorf("%s reads back as %q, want %q", name, got, want)
+		}
+	}
+	for line := range strings.SplitSeq(flowed(long+"\n>> "+long), "\r\n") {
+		if len(line) > lineLimit {
+			t.Errorf("a line of %d characters: %q", len(line), line)
+		}
+	}
+}
+
+func TestALongLineIsBrokenInOnePass(t *testing.T) {
+	text := strings.Repeat("word ", body.MaxText/5-1) + "word"
+	if got := strings.Count(flowed(text), "\r\n"); got < len(text)/lineLimit || got > len(text)/(lineLimit-5)+1 {
+		t.Errorf("%d bytes are %d lines", len(text), got)
+	}
+}
+
+func TestLongFileNamesGoInPieces(t *testing.T) {
+	m := message()
+	for _, name := range []string{"short.pdf", strings.Repeat("n", 251) + ".pdf", strings.Repeat("ß", 200) + ".pdf", "a 'b' (c); *d=100%" + strings.Repeat(" e", 60) + ".pdf"} {
+		m.Attachments = []Attachment{{Name: name, Type: mediatype.PDF, Data: []byte("%PDF")}}
+		r := build(t, m, Submission)
+		if len(r.body.Attachments) != 1 || r.body.Attachments[0].Name != name {
+			t.Errorf("%q reads back as %+v", name, r.body.Attachments)
+		}
+		header, _, _ := bytes.Cut(r.raw[bytes.Index(r.raw, []byte("Content-Type: application/pdf")):], []byte("\r\n\r\n"))
+		for line := range bytes.SplitSeq(header, []byte("\r\n")) {
+			if len(line) > 2*lineLimit {
+				t.Errorf("a header line of %d bytes: %s", len(line), line)
+			}
+		}
+	}
+}
+
+func TestAMessageGoesAsOneOnlyUnencoded(t *testing.T) {
+	const simple = "From: a@example.org\r\nSubject: x\r\n\r\nhello\r\n"
+	for name, c := range map[string]struct{ data, media, encoding string }{
+		"plain":           {simple, mediatype.Mail, "7bit"},
+		"without an end":  {strings.TrimSuffix(simple, "\r\n"), mediatype.Mail, "7bit"},
+		"beyond ASCII":    {simple + "blåbær\r\n", mediatype.Bytes, "base64"},
+		"a long line":     {simple + strings.Repeat("x", textLineLimit+1) + "\r\n", mediatype.Bytes, "base64"},
+		"bare line feeds": {strings.ReplaceAll(simple, "\r\n", "\n"), mediatype.Bytes, "base64"},
+	} {
+		m := message()
+		m.Attachments = []Attachment{{Name: "x.eml", Type: mediatype.Mail, Data: []byte(c.data)}}
+		r := build(t, m, Submission)
+		if len(r.body.Attachments) != 1 || r.body.Attachments[0].Type != c.media || r.body.Attachments[0].Name != "x.eml" {
+			t.Fatalf("%s: the attachments %+v, want a %s", name, r.body.Attachments, c.media)
+		}
+		if !bytes.Contains(r.raw, []byte("filename=x.eml\r\nContent-Transfer-Encoding: "+c.encoding)) {
+			t.Errorf("%s: not sent %s:\n%s", name, c.encoding, r.raw)
+		}
+		if got, err := body.Part(r.raw, AttachmentPart(0)); err != nil || string(got) != c.data {
+			t.Errorf("%s: read back as %q, %v", name, got, err)
 		}
 	}
 }

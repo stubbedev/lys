@@ -35,6 +35,7 @@ const (
 	wordBytes      = 45
 	defaultType    = mediatype.Bytes
 	boundaryPrefix = "=_lys_"
+	htmlType       = mediatype.HTML + "; charset=utf-8"
 	// headerRoom is the most a message's header, its parts' headers and
 	// their boundaries take beside the bodies.
 	headerRoom = 1 << 20
@@ -103,6 +104,9 @@ func checkAddress(what string, a mail.Address) error {
 	parsed, err := mail.ParseAddress(a.Address)
 	if err != nil || parsed.Address != a.Address || parsed.Name != "" {
 		return fmt.Errorf("%s %q: want a bare address", what, a.Address)
+	}
+	if len(a.Address) > envelope.MaxAddress {
+		return fmt.Errorf("%s %.40q…: an address of %d bytes, past %d", what, a.Address, len(a.Address), envelope.MaxAddress)
 	}
 	if strings.ContainsFunc(a.Address, func(r rune) bool { return r >= utf8.RuneSelf }) {
 		return fmt.Errorf("%s %q: an address of letters beyond ASCII cannot be sent", what, a.Address)
@@ -346,9 +350,15 @@ func plain(text string) bool {
 	return true
 }
 
-func (w *writer) text(media, text string) error {
+// plainText writes the plain text of a message, its lines broken to be joined
+// again.
+func (w *writer) plainText(text string) error {
+	return w.text(mediatype.Text+"; charset=utf-8; format=flowed", flowed(text))
+}
+
+func (w *writer) text(contentType, text string) error {
 	text = lines(text)
-	w.field("Content-Type", media+"; charset=utf-8")
+	w.field("Content-Type", contentType)
 	if plain(text) {
 		w.field("Content-Transfer-Encoding", "7bit")
 		w.put("\r\n")
@@ -375,12 +385,12 @@ func (w *writer) text(media, text string) error {
 // the richer one.
 func (w *writer) body(m Message) error {
 	if m.HTML == "" {
-		return w.text(mediatype.Text, m.Text)
+		return w.plainText(m.Text)
 	}
 	b := boundary(m.MessageID + "/alternative")
 	w.field("Content-Type", mime.FormatMediaType(mediatype.Alternative, map[string]string{"boundary": b}))
 	w.put("\r\n--" + b + "\r\n")
-	if err := w.text(mediatype.Text, m.Text); err != nil {
+	if err := w.plainText(m.Text); err != nil {
 		return err
 	}
 	w.put("\r\n--" + b + "\r\n")
@@ -395,44 +405,93 @@ func (w *writer) body(m Message) error {
 // of RFC 2387 holding it before them.
 func (w *writer) html(m Message) error {
 	if len(m.Pictures) == 0 {
-		return w.text(mediatype.HTML, m.HTML)
+		return w.text(htmlType, m.HTML)
 	}
 	b := boundary(m.MessageID + "/related")
 	w.field("Content-Type", mime.FormatMediaType(mediatype.Related, map[string]string{"boundary": b, "type": mediatype.HTML}))
 	w.put("\r\n--" + b + "\r\n")
-	if err := w.text(mediatype.HTML, m.HTML); err != nil {
+	if err := w.text(htmlType, m.HTML); err != nil {
 		return err
 	}
 	for _, p := range m.Pictures {
 		w.put("\r\n--" + b + "\r\n")
 		w.file(p.Attachment, "inline")
 		w.field("Content-ID", "<"+p.ContentID+">")
-		w.data(p.Data)
+		w.encoded(p.Data)
 	}
 	w.put("\r\n--" + b + "--\r\n")
 	return nil
 }
 
+// attachment writes a as a part. A message goes as one only where it needs no
+// encoding, which RFC 2046 section 5.2.1 does not allow it, and else as a file.
 func (w *writer) attachment(a Attachment) {
+	if media, _, _ := mime.ParseMediaType(a.Type); media == mediatype.Mail {
+		if plain(string(a.Data)) {
+			w.file(a, "attachment")
+			w.field("Content-Transfer-Encoding", "7bit")
+			w.put("\r\n")
+			w.b = append(w.b, a.Data...)
+			return
+		}
+		a.Type = defaultType
+	}
 	w.file(a, "attachment")
-	w.data(a.Data)
+	w.encoded(a.Data)
 }
 
-// file writes the fields naming a file's type, name and disposition,
-// and its base64 encoding.
+// file writes the fields naming a file's type, name and disposition.
 func (w *writer) file(a Attachment, disposition string) {
 	name := envelope.FileName(a.Name)
 	media := defaultType
 	if a.Type != "" {
 		media, _, _ = mime.ParseMediaType(a.Type)
 	}
-	w.field("Content-Type", mime.FormatMediaType(media, map[string]string{"name": name}))
-	w.field("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
-	w.field("Content-Transfer-Encoding", "base64")
+	w.field("Content-Type", named(media, "name", name))
+	w.field("Content-Disposition", named(disposition, "filename", name))
 }
 
-// data ends a part's header and writes its data in base64 lines.
-func (w *writer) data(data []byte) {
+// maxNamePiece is the most bytes of one parameter's value on a line.
+const maxNamePiece = 60
+
+// named is value with name as its parameter key: in pieces on lines of their
+// own where it is long (RFC 2231 section 3).
+func named(value, key, name string) string {
+	whole := mime.FormatMediaType(value, map[string]string{key: name})
+	if len(whole) <= maxNamePiece+len(value)+len(key) {
+		return whole
+	}
+	var b strings.Builder
+	b.WriteString(value)
+	piece := "utf-8''"
+	pieces := 0
+	flush := func() {
+		fmt.Fprintf(&b, "; %s*%d*=%s", key, pieces, piece)
+		pieces, piece = pieces+1, ""
+	}
+	for _, c := range []byte(name) {
+		if len(piece)+len("%00") > maxNamePiece {
+			flush()
+		}
+		if isAttributeChar(c) {
+			piece += string(rune(c))
+		} else {
+			piece += fmt.Sprintf("%%%02X", c)
+		}
+	}
+	flush()
+	return b.String()
+}
+
+// isAttributeChar reports a byte an extended parameter holds as it is (RFC
+// 5987 section 3.2.1).
+func isAttributeChar(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || strings.IndexByte("!#$&+-.^_`|~", c) >= 0
+}
+
+// encoded ends a part's header and writes its data in base64 lines.
+func (w *writer) encoded(data []byte) {
+	w.field("Content-Transfer-Encoding", "base64")
 	w.put("\r\n")
 	enc := base64.StdEncoding
 	encoded := make([]byte, enc.EncodedLen(len(data)))

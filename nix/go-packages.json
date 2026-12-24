@@ -12915,6 +12915,7 @@
       "mail/charset",
       "mail/envelope",
       "mail/header",
+      "mail/mailapi",
       "mail/transfer"
     ],
     "external": [
@@ -12956,8 +12957,7 @@
       "lib/testbuild",
       "lib/testhome",
       "mail/body/bodytest",
-      "mail/imapsync/imaptest",
-      "mail/mailapi"
+      "mail/imapsync/imaptest"
     ],
     "testExternal": [
       "mime/multipart",
@@ -12987,6 +12987,7 @@
     "testImports": [
       "desktop/config",
       "lib/mediatype",
+      "lib/testbuild",
       "mail/body/bodytest",
       "ui/fontfiles"
     ],
@@ -13178,6 +13179,7 @@
   "mail/imapsync": {
     "imports": [
       "lib/intconv",
+      "lib/mediatype",
       "mail/account",
       "mail/body",
       "mail/envelope",
@@ -13707,6 +13709,7 @@
       "mail/store/sqlcount"
     ],
     "testExternal": [
+      "maps",
       "testing"
     ]
   },

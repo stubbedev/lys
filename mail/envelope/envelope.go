@@ -18,9 +18,12 @@ import (
 const (
 	maxName      = 256
 	maxFileName  = 255
-	maxAddrLen   = 320
 	maxAddresses = 100
 )
+
+// MaxAddress is the most bytes of an address: 64 before the @ and 255 behind
+// it (RFC 5321 section 4.5.3.1).
+const MaxAddress = 64 + 1 + 255
 
 type Address struct {
 	Name string `json:"name,omitempty"`

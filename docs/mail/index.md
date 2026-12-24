@@ -460,10 +460,13 @@ the flags: …`).
 A message is written by lys-mail, never by the client: the client hands it
 the identity, the recipients, the subject, the text, the files to attach as
 descriptors, and which attachments of stored messages to carry, and lys-mail
-builds the MIME message (`mail/compose`): UTF-8 text, quoted-printable when it
-is not plain ASCII or has a line past 998 bytes, the HTML a draft has as the
+builds the MIME message (`mail/compose`): UTF-8 text in lines of up to 78
+characters that a reader joins again (`format=flowed`, RFC 3676),
+quoted-printable when it is not plain ASCII or has a line past 998 bytes, the
+HTML a draft has as the
 `multipart/alternative` after it, header fields encoded and
-folded, attachments in base64 named by their file names, a new `Message-ID`
+folded, attachments in base64 named by their file names, an attached message
+as it is where it needs no encoding and else as a file, a new `Message-ID`
 at the sender's domain and the date in UTC. A reply carries `In-Reply-To` and
 `References`, read from the header of the message replied to. A message is at
 most 64 MiB, what lys-mail itself reads back, its attachments at most what
