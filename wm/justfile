@@ -384,8 +384,9 @@ smoke-test package:
         [[ -f ${file} ]] || fail "${file} is missing"
     done
 
+    libraries="$(ldconfig -p)"
     for soname in libvulkan.so.1 libgbm.so.1 libinput.so.10; do
-        ldconfig -p | grep -qF "${soname} " || fail "${soname}, which lys-wm loads, is not on the library path"
+        grep -qF "${soname} " <<<"${libraries}" || fail "${soname}, which lys-wm loads, is not on the library path"
     done
 
     expect_error() {
