@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -132,7 +133,7 @@ func (v *PreferencesView) filter(text string) {
 			if !strings.Contains(strings.ToLower(title), query) && !strings.Contains(strings.ToLower(subtitle), query) {
 				return
 			}
-			result := NewActionRow(TextFace{Font: v.face, Px: v.sizePx}, title, joinPath(p.title, subtitle))
+			result := NewActionRow(TextFace{Font: v.face, Px: v.sizePx}, title, PrefsPath(p.title, subtitle))
 			result.SetActivatable(true)
 			result.OnActivate = func() {
 				v.search.SetText("")
@@ -150,14 +151,10 @@ func (v *PreferencesView) filter(text string) {
 	v.stack.Show("search")
 }
 
-func joinPath(page, subtitle string) string {
-	switch {
-	case page == "":
-		return subtitle
-	case subtitle == "":
-		return page
-	}
-	return page + " › " + subtitle
+// PrefsPath is where a setting is, from the outermost place in, as a search
+// result shows it. An empty place is left out.
+func PrefsPath(places ...string) string {
+	return strings.Join(slices.DeleteFunc(slices.Clone(places), func(place string) bool { return place == "" }), " › ")
 }
 
 func walkRows(w Widget, fn func(row Widget, title, subtitle string)) {

@@ -540,7 +540,7 @@ func (l *loginItems) serviceRow(u userUnit) widget.Widget {
 	status := t.Get("settings-login-services-status", i18n.Str("active", u.active))
 	file := t.Get("settings-login-services-file", i18n.Str("file", cmp.Or(u.fileState, "-")))
 	detail := t.Get("settings-login-services-state", i18n.Str("status", status), i18n.Str("file", file))
-	row := l.itemRow("", cmp.Or(u.description, u.name), u.name+" · "+detail)
+	row := l.itemRow("", cmp.Or(u.description, u.name), i18n.Detail(u.name, detail))
 	row.SetMedia(statusDot(u.status(), status), widget.MediaTile)
 	if u.active == "failed" {
 		failed := l.k.badge(t.Get("settings-login-services-failed"), css.Error)

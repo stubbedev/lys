@@ -252,7 +252,7 @@ func regionFooter(k *kit) widget.Widget {
 				language.show(i)
 			}
 			keymap.refresh()
-			layout.SetText(strings.Join(slices.DeleteFunc([]string{p.props.str("X11Layout"), p.props.str("X11Variant"), p.props.str("X11Options")}, func(s string) bool { return s == "" }), " · "))
+			layout.SetText(i18n.Detail(p.props.str("X11Layout"), p.props.str("X11Variant"), p.props.str("X11Options")))
 			showPreview()
 		}
 		p.refresh = refresh

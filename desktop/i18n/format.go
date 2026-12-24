@@ -359,3 +359,22 @@ func (l *Loader) DateTime(t time.Time) string {
 	f := l.formats()
 	return f.date(t) + f.dateTimeSeparator + f.time(t)
 }
+
+// Detail is the line that tells more of what a title names: its parts, set
+// apart, without the empty ones.
+func Detail(parts ...string) string {
+	var line strings.Builder
+	for _, part := range parts {
+		if part == "" {
+			continue
+		}
+		if line.Len() > 0 {
+			line.WriteString(" · ")
+		}
+		line.WriteString(part)
+	}
+	return line.String()
+}
+
+// Range is from one value to another, as a person reads it.
+func Range(from, to string) string { return from + " – " + to }

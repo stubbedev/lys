@@ -252,10 +252,7 @@ func (s controlSources) mediaControls(context.Context) []search.Control {
 	controls := mediaControlsOf(player)
 	subtitle := player.Identity
 	if player.Title != "" {
-		subtitle = player.Title
-		if player.Artist != "" {
-			subtitle += " · " + player.Artist
-		}
+		subtitle = i18n.Detail(player.Title, player.Artist)
 	}
 	bus := player.BusName
 	row := func(id, titleKey, keywords, icon string, do func(context.Context, string) error) search.Control {

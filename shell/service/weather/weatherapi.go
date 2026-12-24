@@ -12,6 +12,9 @@ import (
 
 const weatherAPIProvider = "weatherapi"
 
+// waMinute is how the reply writes a time.
+const waMinute = "2006-01-02 15:04"
+
 type waCondition struct {
 	Code int `json:"code"`
 }
@@ -96,7 +99,7 @@ func parseWeatherAPI(data *waResponse, place geo.Place, now time.Time) (*Weather
 			if len(hourly) >= 24 {
 				break
 			}
-			at, err := parseLocal(weatherAPIProvider, "2006-01-02 15:04", h.Time, zone)
+			at, err := parseLocal(weatherAPIProvider, waMinute, h.Time, zone)
 			if err != nil {
 				return nil, err
 			}
@@ -130,7 +133,7 @@ func parseWeatherAPI(data *waResponse, place geo.Place, now time.Time) (*Weather
 // and the instant it names, to the minute.
 func waZone(data *waResponse) (*time.Location, error) {
 	loc := data.Location
-	wall, err := time.ParseInLocation("2006-01-02 15:04", loc.Localtime, time.UTC)
+	wall, err := time.ParseInLocation(waMinute, loc.Localtime, time.UTC)
 	if err != nil {
 		return nil, parseError(weatherAPIProvider, "location localtime "+strconv.Quote(loc.Localtime)+": "+err.Error())
 	}
@@ -180,7 +183,7 @@ func waDaily(fd waForecastDay, zone *time.Location) (Daily, error) {
 		return Daily{}, errs.err
 	}
 	var err error
-	if out.Date, err = parseLocal(p, "2006-01-02", fd.Date, zone); err != nil {
+	if out.Date, err = parseLocal(p, time.DateOnly, fd.Date, zone); err != nil {
 		return Daily{}, err
 	}
 	if out.Sunrise, err = wa12h(fd.Astro.Sunrise); err != nil {

@@ -95,11 +95,11 @@ func TestRestoreLayoutSaysWhatItPlacedLaunchedAndMoved(t *testing.T) {
 		Moves: []layouts.OutputMove{{From: "DP-2", To: "eDP-1", Workspaces: []int{3, 4}}},
 	}}
 	o, ok := runLayout(t, k, 1).(Stay)
-	want := strings.Join([]string{
+	want := i18n.Detail(
 		i18n.T("launcher-layout-placed", i18n.Int("windows", 4)),
 		i18n.T("launcher-layout-launched", i18n.Str("apps", "Chat, foot")),
 		i18n.T("launcher-layout-moved", i18n.Int("workspaces", 2), i18n.Str("from", "DP-2"), i18n.Str("to", "eDP-1")),
-	}, layoutPartSeparator)
+	)
 	if !ok || o.Message != want || k.restores != 1 {
 		t.Errorf("Restore gave %#v after %d restores, want it to say %q", o, k.restores, want)
 	}
@@ -115,13 +115,13 @@ func TestRestoreLayoutSaysWhatItLeftOut(t *testing.T) {
 	refused := &layouts.WorkspaceError{Workspace: 5, Err: errors.New("lys-wm: no such window")}
 	k := &fakeKeeper{report: layouts.Report{Placed: 1, Launched: []string{"chat"}, Apps: []*layouts.AppError{late, missing}, Workspaces: []*layouts.WorkspaceError{refused}}}
 	f, ok := runLayout(t, k, 1).(Failed)
-	want := strings.Join([]string{
+	want := i18n.Detail(
 		i18n.T("launcher-layout-placed", i18n.Int("windows", 1)),
 		i18n.T("launcher-layout-launched", i18n.Str("apps", "Chat")),
 		i18n.T("launcher-layout-app-late", i18n.Str("app", "Chat"), i18n.Int("windows", 2)),
 		i18n.T("launcher-layout-app-not-installed", i18n.Str("app", "gone.app")),
 		i18n.T("launcher-layout-workspace-refused", i18n.Int("workspace", 5)),
-	}, layoutPartSeparator)
+	)
 	if !ok || f.Summary != want {
 		t.Fatalf("an incomplete restore gave %#v, want it to say %q", f, want)
 	}
@@ -149,11 +149,11 @@ func TestRestoreLayoutThatCannotRunSaysWhy(t *testing.T) {
 	gone := fmt.Errorf("restore the layout: %w", layouts.ErrWMGone)
 	k := &fakeKeeper{restoreErr: gone, report: layouts.Report{Placed: 2, Apps: []*layouts.AppError{{AppID: "foot", Missing: 1, Err: layouts.ErrWMGone}}}}
 	f, _ := runLayout(t, k, 1).(Failed)
-	want := strings.Join([]string{
+	want := i18n.Detail(
 		i18n.T("launcher-layout-wm-gone"),
 		i18n.T("launcher-layout-placed", i18n.Int("windows", 2)),
 		i18n.T("launcher-layout-app-left-out", i18n.Str("app", "foot"), i18n.Int("windows", 1)),
-	}, layoutPartSeparator)
+	)
 	if f.Summary != want {
 		t.Errorf("a restore cut short said %q, want %q", f.Summary, want)
 	}

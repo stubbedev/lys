@@ -28,7 +28,6 @@ const (
 	repromptPath     = "passwords.reveal-reprompt-minutes"
 	schemaAttribute  = "xdg:schema"
 	hiddenText       = "••••••••"
-	itemTimeLayout   = "2006-01-02 15:04"
 )
 
 type keyringSchema struct{ name, icon string }
@@ -90,7 +89,7 @@ func shownAttributes(attrs map[string]string) []string {
 }
 
 func itemTime(unix uint64, zone *time.Location) string {
-	return time.Unix(intconv.Must[int64](unix), 0).In(zone).Format(itemTimeLayout)
+	return locale.T().DateTime(time.Unix(intconv.Must[int64](unix), 0).In(zone))
 }
 
 func keyringItemTexts(it client.Item) []string {
@@ -530,7 +529,7 @@ func itemSummary(attrs map[string]string) string {
 	if len(parts) == 0 {
 		return storedBy(attrs)
 	}
-	return strings.Join(parts, " · ")
+	return i18n.Detail(parts...)
 }
 
 func (p *passwordsPanel) toggleDetail(it client.Item) {

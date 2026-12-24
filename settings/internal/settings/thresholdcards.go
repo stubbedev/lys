@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -98,7 +99,7 @@ func thresholdTitle(item map[string]any, _ int) string {
 	below, hasBelow := num(item["below"])
 	switch {
 	case hasAbove && hasBelow:
-		return above + " – " + below
+		return i18n.Range(above, below)
 	case hasAbove:
 		return "≥ " + above
 	case hasBelow:

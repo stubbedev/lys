@@ -455,7 +455,7 @@ func TestAGrantNamesTheAppReadablyEvenWithoutAnID(t *testing.T) {
 func TestAGrantReadsAsWordsNotTheStoresValues(t *testing.T) {
 	tr := locale.T()
 	word := func(v string) string { return tr.Get("settings-privacy-value", i18n.Str("value", v)) }
-	lastUsed := tr.Get("settings-privacy-last-used", i18n.Str("date", time.Unix(1700000000, 0).Format(time.DateOnly)))
+	lastUsed := tr.Get("settings-privacy-last-used", i18n.Str("date", tr.Date(time.Unix(1700000000, 0))))
 	for _, c := range []struct {
 		grant permissions.Grant
 		want  string

@@ -304,10 +304,7 @@ func (s *aiCommandSession) providerLabel() string {
 	if s.provider == nil {
 		return i18n.T("launcher-ai-unknown-provider")
 	}
-	if s.provider.model == "" {
-		return s.provider.name
-	}
-	return s.provider.name + " · " + s.provider.model
+	return i18n.Detail(s.provider.name, s.provider.model)
 }
 
 func (s *aiCommandSession) generate(ctx context.Context, show func(string)) error {

@@ -38,9 +38,6 @@ var layoutRows = [...]struct {
 	layoutRestore: {"launcher-layout-restore", "launcher-layout-restore-subtitle", symbolic.LayoutDashboard, (*WorkspaceLayouts).restore},
 }
 
-// layoutPartSeparator joins the parts of what a save or a restore did.
-const layoutPartSeparator = " · "
-
 // WorkspaceLayouts offers, from two typed letters, Save Layout and,
 // while a layout is saved, Restore Layout: each says in the footer what
 // it did, a restore what it placed, launched and moved and what it left
@@ -105,19 +102,19 @@ func (w *WorkspaceLayouts) save(ctx context.Context, title string) Outcome {
 	if saved.Unnamed > 0 {
 		parts = append(parts, i18n.T("launcher-layout-unnamed", i18n.Int("windows", int64(saved.Unnamed))))
 	}
-	return Stay{Message: strings.Join(parts, layoutPartSeparator)}
+	return Stay{Message: i18n.Detail(parts...)}
 }
 
 func (w *WorkspaceLayouts) restore(ctx context.Context, title string) Outcome {
 	report, err := w.keeper.Restore(ctx)
 	if err != nil {
-		return Failed{Summary: strings.Join(append([]string{restoreFailure(title, err)}, w.reportParts(report)...), layoutPartSeparator), Err: err}
+		return Failed{Summary: i18n.Detail(append([]string{restoreFailure(title, err)}, w.reportParts(report)...)...), Err: err}
 	}
 	parts := w.reportParts(report)
 	if len(parts) == 0 {
 		parts = []string{i18n.T("launcher-layout-placed", i18n.Int("windows", 0))}
 	}
-	says := strings.Join(parts, layoutPartSeparator)
+	says := i18n.Detail(parts...)
 	if !report.Complete() {
 		return Failed{Summary: says, Err: reportErr(report)}
 	}

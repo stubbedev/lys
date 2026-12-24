@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/geo"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/tzdb"
 	"github.com/stubbedev/lys/lib/render"
@@ -26,7 +27,6 @@ const (
 	landAlpha        = 0.2
 	pinsAcross       = 240
 	minPinPx         = 2
-	zoneDetailSep    = " · "
 )
 
 type tzZone struct {
@@ -115,7 +115,7 @@ func (z tzZone) detail() string {
 	if z.abbr != "" {
 		parts = append(parts, z.abbr)
 	}
-	return strings.Join(append(parts, z.offset), zoneDetailSep)
+	return i18n.Detail(append(parts, z.offset)...)
 }
 
 func (z tzZone) searchText() string {
@@ -127,7 +127,7 @@ func (c zoneCatalog) label(name string) string {
 	if !ok {
 		return name
 	}
-	return z.city + zoneDetailSep + z.detail()
+	return i18n.Detail(z.city, z.detail())
 }
 
 func degreeDistance(a geo.Coordinates, latitude, longitude float64) float64 {

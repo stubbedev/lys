@@ -3,8 +3,6 @@ package search
 import (
 	"context"
 	"errors"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -70,9 +68,8 @@ func (p *Passwords) Load(ctx context.Context, publish func([]Entry)) {
 	entries := make([]Entry, len(items))
 	for i, it := range items {
 		id := "keyring:" + it.ID
-		subtitle := strings.Join(slices.DeleteFunc([]string{it.Account, it.Service}, func(s string) bool { return s == "" }), " · ")
 		entries[i] = Entry{
-			ID: id, Learn: id, Title: it.Label, Subtitle: subtitle,
+			ID: id, Learn: id, Title: it.Label, Subtitle: i18n.Detail(it.Account, it.Service),
 			Keywords: "password login keyring secret", Icon: iconKeyring, Data: it,
 		}
 	}

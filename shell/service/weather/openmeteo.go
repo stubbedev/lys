@@ -12,6 +12,9 @@ import (
 
 const openMeteoProvider = "open-meteo"
 
+// openMeteoMinute is how the reply writes a time.
+const openMeteoMinute = "2006-01-02T15:04"
+
 const (
 	openMeteoHourlyParams = "temperature_2m,relative_humidity_2m,apparent_temperature," +
 		"precipitation_probability,precipitation,weather_code,cloud_cover,pressure_msl," +
@@ -103,7 +106,7 @@ func parseOpenMeteo(data *openMeteoResponse, place geo.Place, now time.Time) (*W
 		if err != nil {
 			return nil, err
 		}
-		if hour.Time, err = parseLocal(openMeteoProvider, "2006-01-02T15:04", h.Time[i], zone); err != nil {
+		if hour.Time, err = parseLocal(openMeteoProvider, openMeteoMinute, h.Time[i], zone); err != nil {
 			return nil, err
 		}
 		hourly = append(hourly, hour)
@@ -131,7 +134,7 @@ func (h Hourly) current() Current {
 // stamps are wall times in zone, the location's.
 func currentHourIndex(times []string, now time.Time, zone *time.Location) int {
 	for i, stamp := range times {
-		t, err := time.ParseInLocation("2006-01-02T15:04", stamp, zone)
+		t, err := time.ParseInLocation(openMeteoMinute, stamp, zone)
 		if err == nil && t.After(now) {
 			return max(i-1, 0)
 		}
@@ -189,7 +192,7 @@ func openMeteoDays(data *openMeteoResponse, count int, zone *time.Location) ([]D
 			return nil, r.err
 		}
 		var err error
-		if day.Date, err = parseLocal(openMeteoProvider, "2006-01-02", d.Time[i], zone); err != nil {
+		if day.Date, err = parseLocal(openMeteoProvider, time.DateOnly, d.Time[i], zone); err != nil {
 			return nil, err
 		}
 		if day.Sunrise, err = openMeteoTimeOfDay(d.Sunrise, i); err != nil {
@@ -208,7 +211,7 @@ func openMeteoTimeOfDay(values []string, i int) (TimeOfDay, error) {
 		return TimeOfDay{}, parseError(openMeteoProvider, "missing data")
 	}
 	// Only the wall clock is read, so the zone does not matter.
-	t, err := parseLocal(openMeteoProvider, "2006-01-02T15:04", values[i], time.UTC)
+	t, err := parseLocal(openMeteoProvider, openMeteoMinute, values[i], time.UTC)
 	if err != nil {
 		return TimeOfDay{}, err
 	}

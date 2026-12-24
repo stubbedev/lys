@@ -1021,9 +1021,9 @@ func twoDigits(n int) string {
 func formatDate(t time.Time, pattern string) string {
 	if pattern == "" {
 		if t.Hour() == 0 && t.Minute() == 0 && t.Second() == 0 {
-			return t.Format("2006-01-02")
+			return t.Format(time.DateOnly)
 		}
-		return t.Format("2006-01-02 15:04:05")
+		return t.Format(time.DateTime)
 	}
 	var b strings.Builder
 	for i := 0; i < len(pattern); {

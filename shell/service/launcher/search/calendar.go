@@ -115,12 +115,6 @@ func (c *CalendarSource) eventEntry(o calendar.Occurrence, now time.Time) Entry 
 	ev.link, ev.hasLink = calendar.MeetingLinkOf(o)
 	ev.suggested = ev.hasLink && !o.AllDay && !now.Before(o.Start.Add(-meetingLead)) && now.Before(o.Start.Add(meetingGrace))
 	when := eventWhen(o, now)
-	parts := []string{when}
-	for _, part := range []string{o.Calendar, o.Location} {
-		if part != "" {
-			parts = append(parts, part)
-		}
-	}
 	var keywords strings.Builder
 	keywords.WriteString(o.Location)
 	keywords.WriteString(" ")
@@ -140,7 +134,7 @@ func (c *CalendarSource) eventEntry(o calendar.Occurrence, now time.Time) Entry 
 		title = i18n.T("launcher-calendar-untitled")
 	}
 	return Entry{
-		ID: "calendar:" + o.UID + "@" + strconv.FormatInt(o.Start.Unix(), 10), Title: title, Subtitle: strings.Join(parts, " · "),
+		ID: "calendar:" + o.UID + "@" + strconv.FormatInt(o.Start.Unix(), 10), Title: title, Subtitle: i18n.Detail(when, o.Calendar, o.Location),
 		Keywords: keywords.String(), Icon: icon, Preview: eventPreview(ev, when), Data: ev,
 	}
 }

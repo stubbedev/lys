@@ -77,15 +77,9 @@ func renderChatMarkdown(chat AIChat) string {
 }
 
 func chatRowSubtitle(chat AIChat) string {
-	parts := []string{}
+	parts := []string{i18n.T("launcher-ai-chat-subtitle")}
 	if chat.Provider != "" {
-		p := chat.Provider
-		if chat.Model != "" {
-			p += " · " + chat.Model
-		}
-		parts = append(parts, p)
-	} else {
-		parts = append(parts, i18n.T("launcher-ai-chat-subtitle"))
+		parts = []string{chat.Provider, chat.Model}
 	}
 	if chat.Pinned {
 		parts = append(parts, i18n.T("launcher-clipboard-pinned"))
@@ -93,5 +87,5 @@ func chatRowSubtitle(chat AIChat) string {
 	if !chat.Updated.IsZero() {
 		parts = append(parts, i18n.Shell().DateTime(chat.Updated))
 	}
-	return strings.Join(parts, " · ")
+	return i18n.Detail(parts...)
 }

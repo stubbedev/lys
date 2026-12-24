@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -225,6 +224,6 @@ func joinedStatus(parts ...tileStatus) tileStatus {
 		if len(texts) == 0 {
 			return "", errors.Join(errs...)
 		}
-		return strings.Join(texts, " · "), nil
+		return i18n.Detail(texts...), nil
 	}
 }

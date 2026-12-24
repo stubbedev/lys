@@ -1,4 +1,6 @@
 {
+  "2006-01-02T15:04": {"packages": ["shell/service/launcher/search", "shell/service/weather"], "reason": "a date and a time as a query is typed, and as Open-Meteo replies with them"},
+  "20060102-150405": {"packages": ["shell/service/notes", "shell/service/recorder"], "reason": "the time in the file name of a note and in that of a recording"},
   "active": {"packages": ["desktop/config", "lib/logind", "shell/service/trayipc", "ui/widget"], "reason": "an idle inhibitor icon, a login session, a tray item and a segment's style"},
   "always": {"packages": ["desktop/config", "secrets/internal/prompt"], "reason": "when a label or the media popup shows, and the answer to a secrets prompt"},
   "auto": {"packages": ["desktop/config", "lib/logind", "power/internal/devicepower", "shell/service/sysinfo"], "reason": "each setting that leaves its own choice to lys, a session of logind, a power control file and a sensor name"},

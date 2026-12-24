@@ -42,17 +42,17 @@ func bwSendCaption(s vault.Send) string {
 	if s.MaxAccessCount > 0 {
 		accesses = i18n.T("dropdown-bitwarden-send-accesses-of", i18n.Int("opened", int64(s.AccessCount)), i18n.Int("max", int64(s.MaxAccessCount)))
 	}
-	line := accesses
+	parts := []string{accesses}
 	if !s.Deletion.IsZero() {
-		line += " · " + i18n.T("dropdown-bitwarden-send-deletes", i18n.Str("date", i18n.Shell().DateTime(s.Deletion.Local())))
+		parts = append(parts, i18n.T("dropdown-bitwarden-send-deletes", i18n.Str("date", i18n.Shell().DateTime(s.Deletion.Local()))))
 	}
 	if s.HasPassword {
-		line += " · " + i18n.T("dropdown-bitwarden-send-protected")
+		parts = append(parts, i18n.T("dropdown-bitwarden-send-protected"))
 	}
 	if s.Disabled {
-		line += " · " + i18n.T("dropdown-bitwarden-send-disabled")
+		parts = append(parts, i18n.T("dropdown-bitwarden-send-disabled"))
 	}
-	return line
+	return i18n.Detail(parts...)
 }
 
 // bwSendName is a Send's title, which lys-secrets may not have been

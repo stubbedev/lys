@@ -586,10 +586,7 @@ func (s *aiChatSession) providerLabel() string {
 	if name == "" {
 		return i18n.T("launcher-ai-unknown-provider")
 	}
-	if model == "" {
-		return name
-	}
-	return name + " · " + model
+	return i18n.Detail(name, model)
 }
 
 func (s *aiChatSession) pendingLocked() bool {
@@ -801,6 +798,10 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 	}
 }
 
+func aiRequestFailed(why string) string {
+	return i18n.T("launcher-ai-request-failed") + " — " + i18n.T(why)
+}
+
 func aiChatErrorText(err error) string {
 	switch {
 	case errors.Is(err, errAINoProvider):
@@ -812,15 +813,15 @@ func aiChatErrorText(err error) string {
 		}
 		return i18n.T("launcher-ai-context-exhausted", i18n.Int("tokens", int64(exhausted.Tokens)), i18n.Int("budget", int64(exhausted.Budget)))
 	case errors.Is(err, context.DeadlineExceeded):
-		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-timeout")
+		return aiRequestFailed("launcher-ai-timeout")
 	case errors.Is(err, errAIKeyMissing):
-		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-key-missing")
+		return aiRequestFailed("launcher-ai-key-missing")
 	case errors.Is(err, errAIBackendUnavailable):
-		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-backend-unavailable")
+		return aiRequestFailed("launcher-ai-backend-unavailable")
 	case errors.Is(err, errAIBackendDisconnected):
-		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-backend-disconnected")
+		return aiRequestFailed("launcher-ai-backend-disconnected")
 	case errors.Is(err, errAIBackendFailed):
-		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-backend-failed")
+		return aiRequestFailed("launcher-ai-backend-failed")
 	default:
 		return i18n.T("launcher-ai-request-failed")
 	}
@@ -1108,9 +1109,9 @@ func aiSessionSubtitle(info ChatSessionInfo) string {
 		parts = append(parts, info.WorkingDir)
 	}
 	if !info.LastActivity.IsZero() {
-		parts = append(parts, info.LastActivity.Local().Format("2006-01-02 15:04"))
+		parts = append(parts, i18n.Shell().DateTime(info.LastActivity.Local()))
 	}
-	return strings.Join(parts, " · ")
+	return i18n.Detail(parts...)
 }
 
 // chatSearchKeywords is the searchable text of a chat: its title and

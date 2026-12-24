@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -460,5 +461,29 @@ func TestEveryCatalogueHasItsFormats(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), unknown) {
 			t.Errorf("%s: err = %v, want one naming it", unknown, err)
 		}
+	}
+}
+
+func TestADetailSetsItsPartsApartWithoutTheEmptyOnes(t *testing.T) {
+	for _, tc := range []struct {
+		parts []string
+		want  string
+	}{
+		{nil, ""},
+		{[]string{"", ""}, ""},
+		{[]string{"PNG image"}, "PNG image"},
+		{[]string{"PNG image", "", "64 × 32"}, "PNG image · 64 × 32"},
+		{[]string{"", "a", "b", "c", ""}, "a · b · c"},
+	} {
+		given := slices.Clone(tc.parts)
+		if got := Detail(tc.parts...); got != tc.want || !slices.Equal(tc.parts, given) {
+			t.Errorf("%q: got %q and left %q, want %q", given, got, tc.parts, tc.want)
+		}
+	}
+}
+
+func TestARangeReadsFromOneValueToTheOther(t *testing.T) {
+	if got := Range("09:00", "10:30"); got != "09:00 – 10:30" {
+		t.Errorf("got %q", got)
 	}
 }

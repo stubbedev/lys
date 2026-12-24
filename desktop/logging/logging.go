@@ -83,7 +83,7 @@ func (d *dailyFile) name(day string) string { return d.prefix + "." + day + ".lo
 func (d *dailyFile) Write(p []byte) (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	day := d.now().UTC().Format("2006-01-02")
+	day := d.now().UTC().Format(time.DateOnly)
 	if d.file == nil || day != d.day {
 		if d.file != nil {
 			_ = d.file.Close()
@@ -111,7 +111,7 @@ func (d *dailyFile) prune() {
 		if !ok || !strings.HasSuffix(day, ".log") {
 			continue
 		}
-		if _, err := time.Parse("2006-01-02", strings.TrimSuffix(day, ".log")); err == nil {
+		if _, err := time.Parse(time.DateOnly, strings.TrimSuffix(day, ".log")); err == nil {
 			logs = append(logs, name)
 		}
 	}

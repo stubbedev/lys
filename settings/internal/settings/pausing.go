@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/systemd1"
@@ -218,7 +219,7 @@ func entryText(st pause.State, u pause.Unit) (text string, failed rowProblem) {
 	e := st.Entries[i]
 	switch e.Status {
 	case pause.StatusPaused:
-		return text + " · " + t.Get("settings-power-pause-paused"), rowProblem{}
+		return i18n.Detail(text, t.Get("settings-power-pause-paused")), rowProblem{}
 	case pause.StatusPauseFailed:
 		return text, rowProblem{summary: t.Get("settings-power-pause-failed"), err: errors.New(e.Err)}
 	case pause.StatusResumeFailed:
@@ -233,7 +234,7 @@ func (s *pausing) row(st pause.State, u pause.Unit) widget.Widget {
 		name = cmp.Or(s.listing.candidates[i].description, name)
 	}
 	text, failed := entryText(st, u)
-	row := s.k.row(name, u.Name()+" · "+text)
+	row := s.k.row(name, i18n.Detail(u.Name(), text))
 	row.AddClass("pause-unit")
 	row.showProblem(failed)
 	if slices.Contains(st.Picks, u) {
@@ -281,7 +282,7 @@ func (s *pausing) openPicker() {
 	}
 	text := func(key string) string {
 		c := byKey[key]
-		return cmp.Or(c.description, c.unit.Name()) + " · " + c.unit.Name() + " · " + scopeText(c.unit)
+		return i18n.Detail(cmp.Or(c.description, c.unit.Name()), c.unit.Name(), scopeText(c.unit))
 	}
 	openSearchPicker(s.k, s.add, keys, pickerSpec{
 		class: "choice-popover", placeholder: "settings-power-pause-search", maxH: choiceListPx,

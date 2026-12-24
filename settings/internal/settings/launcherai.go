@@ -132,14 +132,7 @@ func (a *aiProviders) show() {
 
 func (a *aiProviders) providerRow(id string, p config.LauncherAIProvider) *settingRow {
 	t := locale.T()
-	detail := string(p.Type)
-	if base := p.BaseURLOrDefault(); base != "" {
-		detail += " · " + base
-	}
-	if model := p.DefaultModelID(); model != "" {
-		detail += " · " + model
-	}
-	row := a.k.row(id, detail)
+	row := a.k.row(id, i18n.Detail(string(p.Type), p.BaseURLOrDefault(), p.DefaultModelID()))
 	row.AddClass("ai-provider")
 	row.SetMedia(a.k.icon(symbolic.MessageCircle), widget.MediaTile)
 	row.withActions(

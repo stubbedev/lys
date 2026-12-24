@@ -237,7 +237,7 @@ func (l *grantsList) render() {
 	for _, app := range l.apps {
 		group.Append(l.appHeader(app.ID))
 		for _, g := range app.Grants {
-			group.Append(l.grantRow(app.ID, g, t.Get("settings-privacy-table-"+string(g.Table))+" · "+g.ID))
+			group.Append(l.grantRow(app.ID, g, i18n.Detail(t.Get("settings-privacy-table-"+string(g.Table)), g.ID)))
 		}
 	}
 }
@@ -360,7 +360,7 @@ func grantWords(g permissions.Grant) string {
 	words := make([]string, 0, len(tokens))
 	for _, token := range tokens {
 		if at, err := strconv.ParseInt(token, 10, 64); err == nil && g.Table == permissions.Location {
-			words = append(words, t.Get("settings-privacy-last-used", i18n.Str("date", time.Unix(at, 0).Format(time.DateOnly))))
+			words = append(words, t.Get("settings-privacy-last-used", i18n.Str("date", t.Date(time.Unix(at, 0)))))
 			continue
 		}
 		words = append(words, t.Get("settings-privacy-value", i18n.Str("value", strings.ToLower(token))))

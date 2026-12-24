@@ -86,7 +86,7 @@ func eventTimeText(o calendar.Occurrence, clock clockTimes, names strftime.Names
 	if o.End.Equal(o.Start) {
 		return clockText(o.Start, clock, names)
 	}
-	return clockText(o.Start, clock, names) + " – " + clockText(o.End, clock, names)
+	return i18n.Range(clockText(o.Start, clock, names), clockText(o.End, clock, names))
 }
 
 func reminderBody(o calendar.Occurrence, clock clockTimes, names strftime.Names) string {

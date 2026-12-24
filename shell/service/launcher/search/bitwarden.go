@@ -83,12 +83,8 @@ func (v *VerificationCodes) Load(ctx context.Context, publish func([]Entry)) {
 			continue
 		}
 		id := "vault-code:" + it.ID
-		subtitle := i18n.T("launcher-vault-code")
-		if it.Username != "" {
-			subtitle += " · " + it.Username
-		}
 		entries = append(entries, Entry{
-			ID: id, Learn: id, Title: it.Name, Subtitle: subtitle,
+			ID: id, Learn: id, Title: it.Name, Subtitle: i18n.Detail(i18n.T("launcher-vault-code"), it.Username),
 			Keywords: "totp otp 2fa code verification authenticator " + strings.Join(it.URIs, " "), Icon: iconVerificationCode, Data: it,
 		})
 	}

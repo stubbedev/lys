@@ -60,7 +60,7 @@ func displaysName(devices []brightness.Device) string {
 			names = append(names, name)
 		}
 	}
-	return strings.Join(names, " · ")
+	return i18n.Detail(names...)
 }
 
 // brightnessView is the brightness dropdown: a header, automatic

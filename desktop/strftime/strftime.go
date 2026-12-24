@@ -228,7 +228,7 @@ var custom = map[byte]func(time.Time) string{
 		}
 	},
 	'w': func(t time.Time) string { return strconv.Itoa(int(t.Weekday())) },
-	'F': func(t time.Time) string { return t.Format("2006-01-02") },
-	'T': func(t time.Time) string { return t.Format("15:04:05") },
+	'F': func(t time.Time) string { return t.Format(time.DateOnly) },
+	'T': func(t time.Time) string { return t.Format(time.TimeOnly) },
 	's': func(t time.Time) string { return strconv.FormatInt(t.Unix(), 10) },
 }

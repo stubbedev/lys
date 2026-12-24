@@ -80,13 +80,9 @@ func (u *UserServices) Load(ctx context.Context, publish func([]Entry)) {
 		case s.paused:
 			state, icon = i18n.T("launcher-service-paused"), iconServicePaused
 		}
-		subtitle := state
-		if unit.Description != "" {
-			subtitle = state + " · " + unit.Description
-		}
 		id := "service:" + unit.Name
 		entries[i] = Entry{
-			ID: id, Learn: id, Title: strings.TrimSuffix(unit.Name, ".service"), Subtitle: subtitle,
+			ID: id, Learn: id, Title: strings.TrimSuffix(unit.Name, ".service"), Subtitle: i18n.Detail(state, unit.Description),
 			Keywords: unit.Name + " service unit systemd daemon " + unit.Active, Icon: icon, Rank: rank, Data: s,
 		}
 	}

@@ -79,7 +79,7 @@ func definitionRows(books []DefinitionBook, word string) []Entry {
 			first, _, _ := strings.Cut(def.Text, "\n")
 			rows = append(rows, Entry{
 				ID: "define:" + b.Name() + ":" + def.Headword + ":" + strconv.Itoa(i), Title: def.Headword,
-				Subtitle: def.Dictionary + " · " + first, Icon: iconDefine, Preview: launcher.Preview{Text: def.Text},
+				Subtitle: i18n.Detail(def.Dictionary, first), Icon: iconDefine, Preview: launcher.Preview{Text: def.Text},
 				LargeType: largeType(def.Text), Data: textResult{text: def.Text},
 			})
 		}

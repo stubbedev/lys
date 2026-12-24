@@ -22,7 +22,10 @@ const (
 
 // isoLayouts are the dates with a time a query may be, the zone-less
 // ones read in the local zone.
-var isoLayouts = []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04:05", "2006-01-02 15:04"}
+var isoLayouts = []string{time.RFC3339Nano, "2006-01-02T15:04:05", isoMinute, time.DateTime, "2006-01-02 15:04"}
+
+// isoMinute is the shortest of them.
+const isoMinute = "2006-01-02T15:04"
 
 // iconTimestamp leads every timestamp row.
 var iconTimestamp launcher.Icon = launcher.IconName(symbolic.Clock)
@@ -79,10 +82,10 @@ func unixTime(q string) (time.Time, bool) {
 	return time.Unix(n, 0), true
 }
 
-// looksISO is a query shaped as a date and a time: 2006-01-02T15:04
-// or with a space, at least.
+// looksISO is a query shaped as a date and a time: isoMinute or that
+// with a space, at least.
 func looksISO(q string) bool {
-	return len(q) >= len("2006-01-02T15:04") && q[4] == '-' && q[7] == '-' && (q[10] == 'T' || q[10] == ' ')
+	return len(q) >= len(isoMinute) && q[4] == '-' && q[7] == '-' && (q[10] == 'T' || q[10] == ' ')
 }
 
 func (t *Timestamps) isoTime(q string) (time.Time, bool) {

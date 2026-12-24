@@ -78,7 +78,7 @@ func settingIndex(sections []navSection) []settingEntry {
 	for _, sec := range sections {
 		group := t.Get(sec.key)
 		for _, p := range sec.pages {
-			place := group + " › " + t.Get(p.navKey)
+			place := widget.PrefsPath(group, t.Get(p.navKey))
 			row := 0
 			for _, s := range p.sections {
 				for _, r := range s.flatRows() {
@@ -86,12 +86,12 @@ func settingIndex(sections []navSection) []settingEntry {
 					section := t.Get(s.title)
 					out = append(out, settingEntry{
 						page: p.id, row: row, path: settingPath(p, r), label: t.Get(key), description: description(key), keywords: keywords(key),
-						section: section, place: place + " › " + section, order: len(out),
+						section: section, place: widget.PrefsPath(place, section), order: len(out),
 					})
 					for _, also := range r.also {
 						out = append(out, settingEntry{
 							page: p.id, row: row, path: also, label: t.Get(key), description: description(key), keywords: keywords(key),
-							section: section, place: place + " › " + section, order: len(out),
+							section: section, place: widget.PrefsPath(place, section), order: len(out),
 						})
 					}
 					row++
@@ -101,7 +101,7 @@ func settingIndex(sections []navSection) []settingEntry {
 				section := t.Get(ps.section)
 				out = append(out, settingEntry{
 					page: p.id, row: -1, path: ps.path, label: t.Get(ps.key), description: description(ps.key), keywords: keywords(ps.key),
-					section: section, place: place + " › " + section, order: len(out),
+					section: section, place: widget.PrefsPath(place, section), order: len(out),
 				})
 			}
 		}

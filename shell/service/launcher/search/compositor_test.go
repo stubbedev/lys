@@ -373,7 +373,7 @@ func TestKeybindingsAreFoundByChordOrActionAndShowTheirSubmap(t *testing.T) {
 		t.Errorf("row %+v", rows[1])
 	}
 	described := keybindingEntry(modes.Keybinding{Submap: "resize", Chord: "Right", Action: "resizeactive 20 0", Description: "Wider"})
-	if want := "resizeactive 20 0" + keybindingAboutSeparator + i18n.T("launcher-keybinding-in-submap", i18n.Str("submap", "resize")); described.Subtitle != want {
+	if want := i18n.Detail("resizeactive 20 0", i18n.T("launcher-keybinding-in-submap", i18n.Str("submap", "resize"))); described.Subtitle != want {
 		t.Errorf("subtitle %q, want %q", described.Subtitle, want)
 	}
 	s := &sink{}

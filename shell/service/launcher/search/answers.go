@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/daytime"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher/answer"
@@ -137,7 +138,7 @@ func (c *Calculator) answerCurrency(q string) (Entry, bool) {
 // abbreviation; the value a row copies and continues with stays the
 // 24-hour clock a query reads back.
 func (c *Calculator) timeEntry(q string, t answer.TimeAnswer) Entry {
-	clock := t.At.Format("15:04")
+	clock := daytime.Of(t.At).String()
 	shown := c.d.Loader.Time(t.At) + " " + t.At.Format("MST")
 	if t.DayOffset != 0 {
 		sign, days := "+", t.DayOffset

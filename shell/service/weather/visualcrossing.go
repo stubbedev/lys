@@ -69,7 +69,7 @@ func parseVisualCrossing(data *vcResponse, place geo.Place, now time.Time) (*Wea
 	}
 	var hourly []Hourly
 	for _, day := range data.Days {
-		date, err := parseLocal(visualCrossingProvider, "2006-01-02", day.Datetime, zone)
+		date, err := parseLocal(visualCrossingProvider, time.DateOnly, day.Datetime, zone)
 		if err != nil {
 			return nil, err
 		}
@@ -148,7 +148,7 @@ func vcDaily(day vcDay, zone *time.Location) (Daily, error) {
 		return Daily{}, errs.err
 	}
 	var err error
-	if out.Date, err = parseLocal(p, "2006-01-02", day.Datetime, zone); err != nil {
+	if out.Date, err = parseLocal(p, time.DateOnly, day.Datetime, zone); err != nil {
 		return Daily{}, err
 	}
 	if out.Sunrise, err = vcTime(day.Sunrise); err != nil {
@@ -162,7 +162,7 @@ func vcDaily(day vcDay, zone *time.Location) (Daily, error) {
 
 // vcTime parses HH:MM:SS or HH:MM.
 func vcTime(s string) (TimeOfDay, error) {
-	for _, layout := range []string{"15:04:05", "15:04"} {
+	for _, layout := range []string{time.TimeOnly, "15:04"} {
 		if t, err := time.Parse(layout, s); err == nil {
 			return TimeOfDay{Hour: t.Hour(), Minute: t.Minute()}, nil
 		}

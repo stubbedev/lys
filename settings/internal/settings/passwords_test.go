@@ -257,11 +257,11 @@ func TestAnItemsTimesReadInTheLocalZone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := itemTime(at, copenhagen); got != "2025-11-07 13:00" {
-		t.Errorf("in Copenhagen the time reads %q", got)
-	}
-	if got := itemTime(at, time.UTC); got != "2025-11-07 12:00" {
-		t.Errorf("in UTC the time reads %q", got)
+	for zone, hour := range map[*time.Location]int{copenhagen: 13, time.UTC: 12} {
+		want := locale.T().DateTime(time.Date(2025, time.November, 7, hour, 0, 0, 0, zone))
+		if got := itemTime(at, zone); got != want {
+			t.Errorf("in %v the time reads %q, want %q", zone, got, want)
+		}
 	}
 }
 

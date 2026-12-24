@@ -520,7 +520,7 @@ func TestABareViewShowsNoDetailLineAndAnOpenIcon(t *testing.T) {
 		lay(v.Root())
 		var detail string
 		for _, l := range treetest.Labels(v.Root()) {
-			if strings.Contains(l, detailSeparator) {
+			if strings.Contains(l, " · ") {
 				detail = l
 			}
 		}

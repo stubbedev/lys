@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/displays"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -112,7 +113,7 @@ func (c *displaysCanvas) Paint(cv *render.Canvas) {
 		c.p.k.face.DrawAligned(cv, cmp.Or(c.labels[name], name), tile, c.p.k.textPx(), ink, render.AlignCenter)
 		if marks := c.marks(i); len(marks) > 0 {
 			third := tile.H / 3
-			c.p.k.face.DrawAligned(cv, strings.Join(marks, " · "), render.Rect{X: tile.X, Y: tile.Y + tile.H - third, W: tile.W, H: third}, c.p.k.textPx(), ink, render.AlignCenter)
+			c.p.k.face.DrawAligned(cv, i18n.Detail(marks...), render.Rect{X: tile.X, Y: tile.Y + tile.H - third, W: tile.W, H: third}, c.p.k.textPx(), ink, render.AlignCenter)
 		}
 	}
 }

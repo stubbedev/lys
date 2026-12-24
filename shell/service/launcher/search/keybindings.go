@@ -50,9 +50,6 @@ func (k *Keybindings) Load(ctx context.Context, publish func([]Entry)) {
 	publish(entries)
 }
 
-// keybindingAboutSeparator joins what a keybinding row's subtitle says.
-const keybindingAboutSeparator = " · "
-
 // keybindingEntry is b's row: its description, else its action, over its
 // action and submap, its chord at the end, found by any of them.
 func keybindingEntry(b modes.Keybinding) Entry {
@@ -64,9 +61,8 @@ func keybindingEntry(b modes.Keybinding) Entry {
 	if b.Submap != "" {
 		about = append(about, i18n.T("launcher-keybinding-in-submap", i18n.Str("submap", b.Submap)))
 	}
-	subtitle := strings.Join(about, keybindingAboutSeparator)
 	return Entry{
-		ID: key, Learn: key, Title: title, Subtitle: subtitle, Hint: b.Chord,
+		ID: key, Learn: key, Title: title, Subtitle: i18n.Detail(about...), Hint: b.Chord,
 		Keywords: strings.Join([]string{b.Chord, b.Action, b.Submap}, " "),
 		Icon:     iconKeybinding, Data: b,
 		Preview: launcher.Preview{Facts: keybindingFacts(b)},

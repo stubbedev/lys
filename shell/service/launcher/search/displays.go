@@ -150,7 +150,7 @@ func displayEntry(r displayRow, mode outputs.Mode) Entry {
 		says = append(says, i18n.T("launcher-display-primary"))
 	}
 	e := Entry{
-		ID: "display:" + r.name, Learn: "display:" + r.name, Title: r.title, Subtitle: strings.Join(says, " · "),
+		ID: "display:" + r.name, Learn: "display:" + r.name, Title: r.title, Subtitle: i18n.Detail(says...),
 		Keywords: "display monitor screen output resolution scale rotate mirror primary " + r.name, Icon: iconDisplay, Data: r,
 	}
 	if r.on && r.mirrorOf == "" {

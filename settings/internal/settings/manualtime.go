@@ -11,8 +11,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-const clockTimeLayout = "15:04"
-
 type localeCalendar struct {
 	names *glibclocale.Time
 	first time.Weekday
@@ -47,7 +45,7 @@ type manualTime struct {
 
 func newManualTime(k *kit, now time.Time) *manualTime {
 	t := locale.T()
-	m := &manualTime{time: now.Format(clockTimeLayout)}
+	m := &manualTime{time: daytime.Of(now).String()}
 	m.calendar = widget.NewCalendar(widget.TextFace{Font: k.face, Px: k.textPx()}, widget.DateOf(now), widget.DateOf(now))
 	names := k.host.timeLocale()
 	m.calendar.SetNames(localeCalendar{names: names, first: k.store.svc.Config().Clock.CalendarWeekdayStart.Weekday(names.FirstWeekday())})

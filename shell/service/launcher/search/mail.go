@@ -214,7 +214,7 @@ func (p *messages) entry(s mailapi.Summary) Entry {
 	sender := cmp.Or(s.FromName, s.FromAddr)
 	at := i18n.Shell().Date(time.Unix(s.Date, 0).In(p.m.Zone))
 	e := Entry{
-		ID: "mail:" + strconv.FormatInt(s.ID, 10), Title: d.subject(), Subtitle: sender + " · " + at + " · " + s.Account,
+		ID: "mail:" + strconv.FormatInt(s.ID, 10), Title: d.subject(), Subtitle: i18n.Detail(sender, at, s.Account),
 		Keywords: s.FromAddr, Icon: iconMailRead, Data: d,
 		Preview: launcher.Preview{
 			File: p.previewFile(d), Message: &launcher.PreviewMessage{ID: s.ID, Subject: d.subject(), Read: d.has(mailapi.FlagSeen)}, Facts: []launcher.PreviewFact{

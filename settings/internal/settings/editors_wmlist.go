@@ -94,7 +94,7 @@ func wmCardTitle(item map[string]any, number int, keys []string, apps map[string
 	if len(parts) == 0 {
 		return locale.T().Get("wm-card-number", i18n.Int("number", int64(number)))
 	}
-	return strings.Join(parts, " · ")
+	return i18n.Detail(parts...)
 }
 
 // wmObjectAt is an object of a lys-wm item: its schema, the keys from

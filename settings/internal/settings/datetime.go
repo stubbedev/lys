@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/daytime"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/strftime"
@@ -318,7 +319,7 @@ func timeOfDayText(names *glibclocale.Time, s store, at, now time.Time) (string,
 func shownTimeOfDay(names *glibclocale.Time, s store, at, now time.Time) (string, error) {
 	text, err := timeOfDayText(names, s, at, now)
 	if err != nil {
-		return at.Format("15:04"), err
+		return daytime.Of(at).String(), err
 	}
 	return text, nil
 }
@@ -348,7 +349,7 @@ func zoneLine(zone string, now time.Time) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read the time zone %q: %w", zone, err)
 	}
-	return zone + zoneDetailSep + utcOffset(now.In(loc)), nil
+	return i18n.Detail(zone, utcOffset(now.In(loc))), nil
 }
 
 func syncKey(ntp, synchronized bool) string {

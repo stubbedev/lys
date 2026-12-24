@@ -72,12 +72,8 @@ func (s *Snippets) Load(_ context.Context, publish func([]Entry)) {
 		sn := &s.read[i]
 		id := "snippet:" + sn.Name
 		first, _, _ := strings.Cut(sn.Text, "\n")
-		subtitle, keywords := first, sn.Keyword
-		if sn.Folder != "" {
-			subtitle = sn.Folder + " · " + first
-			keywords = strings.TrimSpace(sn.Keyword + " " + sn.Folder)
-		}
-		e := Entry{ID: id, Learn: id, Title: sn.Name, Subtitle: subtitle, Keywords: keywords, Icon: iconSnippet, LargeType: largeType(sn.Text), Data: sn}
+		keywords := strings.TrimSpace(sn.Keyword + " " + sn.Folder)
+		e := Entry{ID: id, Learn: id, Title: sn.Name, Subtitle: i18n.Detail(sn.Folder, first), Keywords: keywords, Icon: iconSnippet, LargeType: largeType(sn.Text), Data: sn}
 		if s.d.Previews {
 			e.Preview = launcher.Preview{Text: sn.Text}
 		}

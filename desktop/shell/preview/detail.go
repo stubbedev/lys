@@ -12,9 +12,6 @@ import (
 	"github.com/stubbedev/lys/lib/media/demux"
 )
 
-// detailSeparator joins the parts of a detail line.
-const detailSeparator = " · "
-
 // detail is the line under a loaded file's name: a folder's kind, item
 // count and size, a file's kind, an archive's item count or a table's
 // rows, a picture's pixel size, the file's
@@ -25,7 +22,7 @@ func detail(name string, c Content) string { return presentationOf(c.renderer).d
 
 // folderDetail is a folder's kind, item count, size and modification.
 func folderDetail(_ string, c Content) string {
-	return joinDetail(i18n.T("preview-kind-folder"), folderItems(c.folder), folderBytes(c.folder), Modified(c.info.Modified))
+	return i18n.Detail(i18n.T("preview-kind-folder"), folderItems(c.folder), folderBytes(c.folder), Modified(c.info.Modified))
 }
 
 // plainDetail, tableDetail and archiveDetail are a file's line, a
@@ -41,7 +38,7 @@ func fileDetail(name string, c Content, items string) string {
 	if info.Modified.IsZero() && info.Size == 0 {
 		return kind
 	}
-	return joinDetail(kind, items, pixelSize(c.picture.size), ByteSize(info.Size), Modified(info.Modified))
+	return i18n.Detail(kind, items, pixelSize(c.picture.size), ByteSize(info.Size), Modified(info.Modified))
 }
 
 // kindOf names a file's type: its MIME type's description, else its
@@ -101,20 +98,6 @@ func Modified(t time.Time) string {
 		return ""
 	}
 	return i18n.Shell().DateTime(t.Local())
-}
-
-func joinDetail(parts ...string) string {
-	var b strings.Builder
-	for _, p := range parts {
-		if p == "" {
-			continue
-		}
-		if b.Len() > 0 {
-			b.WriteString(detailSeparator)
-		}
-		b.WriteString(p)
-	}
-	return b.String()
 }
 
 // tagLines are the title, artist and album a sound file names, a line

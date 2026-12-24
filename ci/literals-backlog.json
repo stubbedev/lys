@@ -1,6 +1,5 @@
 {
   "\r\u001b[K": {"lib/vtconsole": 1, "splash/internal/console": 1},
-  " · ": {"desktop/shell/preview": 1, "settings/internal/settings": 1, "shell/service/launcher/search": 2, "splash/internal/theme": 1},
   "\"\\x00\\x00\\x00\\x00\\x10\\x00\\x80\\x00\\x00\\xaa\\x008\\x9bq\"": {"lib/media/demux": 1, "lib/media/demux/demuxtest": 1},
   "\"\\x89PNG\\r\\n\\x1a\\n\"": {"desktop/thumbnail": 1, "lib/exif": 1},
   "\"\\xff\\xd8\"": {"desktop/imagedecode": 1, "lib/exif": 1},
@@ -16,7 +15,6 @@
   "/proc/self/status": {"desktop/dochelper": 1},
   "0123456789ABCDEF": {"secrets/internal/pinentry": 1, "shell/service/launcher/charnames": 1},
   "0123456789abcdef": {"desktop/styling": 1, "lib/metafile": 1, "lib/wmipc": 1},
-  "15:04": {"ctl/ops/calendar": 1, "settings/internal/settings": 1},
   "ALT_L": {"settings/internal/keys": 1, "wm/internal/binds": 1},
   "ALT_R": {"settings/internal/keys": 2, "wm/internal/binds": 1},
   "Active": {"power/profile": 1, "shell/service/sni": 1},

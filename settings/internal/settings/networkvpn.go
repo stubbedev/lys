@@ -394,5 +394,5 @@ func vpnDetail(v vpnRow) string {
 	case v.up && v.state == network.ActiveDeactivating:
 		state = "settings-vpn-disconnecting"
 	}
-	return kind + " · " + t.Get(state)
+	return i18n.Detail(kind, t.Get(state))
 }

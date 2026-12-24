@@ -529,7 +529,7 @@ func btDetail(r btRow) string {
 	if r.hasBattery {
 		parts = append(parts, t.Get("settings-bluetooth-battery", i18n.Int("percent", int64(r.battery))))
 	}
-	return strings.Join(parts, " · ")
+	return i18n.Detail(parts...)
 }
 
 func (p *bluetoothPanel) deviceRow(r btRow) widget.Widget {
