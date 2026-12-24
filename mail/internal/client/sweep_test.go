@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
@@ -168,6 +169,49 @@ func TestAFailedAccountShowsItsReasonWhenItsStateIsClicked(t *testing.T) {
 			t.Errorf("an offline account without a reason reads %q", got)
 		}
 	})
+}
+
+func TestAFailedAccountsReasonShowsInFullAndMovesTheRowsBelow(t *testing.T) {
+	f := twoAccounts(t)
+	f.accounts[0].State, f.accounts[0].Error = mailapi.StateFailed, strings.Repeat("the server refused the password ", 6)
+	hs := newHarness(t, f)
+	hs.start()
+	hs.showSidebar(t)
+	rows := func() (out []render.Rect) {
+		hs.run(func() {
+			hs.layout()
+			for _, w := range hs.c.side.list.Children() {
+				out = append(out, w.(widget.Boundser).Bounds())
+			}
+		})
+		return out
+	}
+	closed := rows()
+	hs.do(func() { hs.c.side.explain("work") })
+	open := rows()
+	if len(open) < 3 || open[0] != closed[0] {
+		t.Fatalf("the rows lie at %v with the reason open, %v without it", open, closed)
+	}
+	hs.run(func() {
+		reasons := treetest.WithClass(hs.c.side.list, "mail-account-reason")
+		if len(reasons) != 1 {
+			t.Fatalf("%d reasons are on screen, want 1", len(reasons))
+		}
+		at := reasons[0].(widget.Boundser).Bounds()
+		if need := reasons[0].Measure(widget.Column, at.W).Nat; at.H < need {
+			t.Errorf("the reason is %d px tall, and needs %d", at.H, need)
+		}
+		if row := open[1]; at.Y < row.Y || at.Y+at.H > row.Y+row.H {
+			t.Errorf("the reason at %v leaves its row at %v", at, row)
+		}
+	})
+	if open[2].Y != open[1].Y+open[1].H+closed[2].Y-closed[1].Y-closed[1].H {
+		t.Errorf("the row below the reason lies at %v, under a row at %v", open[2], open[1])
+	}
+	hs.do(func() { hs.c.side.explain("work") })
+	if again := rows(); !slices.Equal(again, closed) {
+		t.Errorf("with the reason closed again the rows lie at %v, want %v as before", again, closed)
+	}
 }
 
 func TestDatesReadRelativeToTodayAndThisWeek(t *testing.T) {

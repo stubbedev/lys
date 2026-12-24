@@ -36,14 +36,15 @@ const (
 )
 
 type sideRow struct {
-	kind    sideKind
-	src     Source
-	account mailapi.Account
-	folder  mailapi.Folder
-	leaf    string
-	depth   int
-	unread  uint32
-	folded  bool
+	kind      sideKind
+	src       Source
+	account   mailapi.Account
+	folder    mailapi.Folder
+	leaf      string
+	depth     int
+	unread    uint32
+	folded    bool
+	explained bool
 }
 
 type folderRole struct {
@@ -128,13 +129,13 @@ func nest(own []mailapi.Folder) folderTree {
 	return t
 }
 
-func sideRows(accounts []mailapi.Account, folders map[string][]mailapi.Folder, folded map[string]bool) []sideRow {
+func sideRows(accounts []mailapi.Account, folders map[string][]mailapi.Folder, folded, explained map[string]bool) []sideRow {
 	rows := make([]sideRow, 0, 1+len(accounts)*8)
 	rows = append(rows, sideRow{kind: sideUnified, src: Unified()})
 	for _, a := range accounts {
 		tree := nest(folders[a.ID])
 		at := len(rows)
-		rows = append(rows, sideRow{kind: sideAccount, src: FolderOf(a.ID, mailapi.Inbox), account: a, folded: folded[a.ID]})
+		rows = append(rows, sideRow{kind: sideAccount, src: FolderOf(a.ID, mailapi.Inbox), account: a, folded: folded[a.ID], explained: explained[a.ID]})
 		var add func(f mailapi.Folder, depth int)
 		add = func(f mailapi.Folder, depth int) {
 			if folded[a.ID] {

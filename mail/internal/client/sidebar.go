@@ -73,6 +73,7 @@ func newSidebar(c *Client, folded []string) *sidebar {
 		s.folded[account] = true
 	}
 	s.list = widget.NewList(sideModel{s: s}, 0)
+	s.list.SetVariedHeights(true)
 	s.list.AddClass("mail-folders")
 	s.list.SetAccessibleName(locale.T().Get("mail-folders"))
 	s.list.SetSelectionMode(widget.SelectionBrowse)
@@ -177,7 +178,7 @@ func (s *sidebar) row(row sideRow) widget.Widget {
 			if row.account.Error != "" {
 				parts = append(parts, row.account.Error)
 			}
-			if s.explained[row.account.ID] && row.account.Error != "" {
+			if row.explained && row.account.Error != "" {
 				reason := widget.NewLabel(cfg.face(styling.Caption), row.account.Error, 0)
 				reason.SetWrap(true)
 				reason.AddClass(css.Caption, css.DimLabel, "mail-account-reason")
@@ -258,7 +259,7 @@ func joinA11y(parts []string) string { return strings.Join(parts, ", ") }
 
 func (s *sidebar) refresh() {
 	old := s.rows
-	s.rows = sideRows(s.c.accounts, s.c.folders, s.folded)
+	s.rows = sideRows(s.c.accounts, s.c.folders, s.folded, s.explained)
 	rowsChanged(s.list, old, s.rows)
 	at := rowOf(s.rows, s.cur)
 	switch {
