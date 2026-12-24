@@ -262,7 +262,7 @@ func (e *Engine) connect(ctx context.Context) (*conn, error) {
 	changed := make(chan struct{}, 1)
 	notify := func() { signal(changed) }
 	opts := &imapclient.Options{
-		WordDecoder: envelope.NewWordDecoder(),
+		DecodeText: envelope.Words,
 		UnilateralDataHandler: &imapclient.UnilateralDataHandler{
 			Expunge:  func(uint32) { notify() },
 			Vanished: func(imap.UIDSet, bool) { notify() },

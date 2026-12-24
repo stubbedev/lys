@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/mail/body/bodytest"
+	"github.com/stubbedev/lys/mail/transfer"
 )
 
 const hostile = "From: Grace <grace@navy.example>\r\n" +
@@ -101,7 +102,7 @@ func transferReader(t *testing.T, encoding string, r io.Reader) io.Reader {
 	if encoding != "base64" {
 		t.Fatalf("a part encoded %q, want base64", encoding)
 	}
-	return bytes.NewReader(transferDecoded(encoding, b))
+	return bytes.NewReader(transfer.Decoded(encoding, b))
 }
 
 func TestShowSanitisesTheHTMLAndBlocksItsRemoteContent(t *testing.T) {
@@ -301,7 +302,7 @@ func FuzzShow(f *testing.F) {
 			}
 		}
 		b, _ := io.ReadAll(msg.Body)
-		if html := strings.ToLower(string(transferDecoded("base64", firstPart(b)))); strings.Contains(html, "<script") || strings.Contains(html, "<iframe") {
+		if html := strings.ToLower(string(transfer.Decoded("base64", firstPart(b)))); strings.Contains(html, "<script") || strings.Contains(html, "<iframe") {
 			t.Fatalf("the HTML shown holds a script or a frame: %s", html)
 		}
 	})

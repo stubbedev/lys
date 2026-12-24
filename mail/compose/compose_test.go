@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"mime"
 	"net/mail"
 	"slices"
 	"strings"
@@ -86,7 +87,7 @@ func (r readBack) addresses(t *testing.T, key string) []mail.Address {
 
 func (r readBack) subject(t *testing.T) string {
 	t.Helper()
-	s, err := envelope.NewWordDecoder().DecodeHeader(r.header.Get("Subject"))
+	s, err := new(mime.WordDecoder).DecodeHeader(r.header.Get("Subject"))
 	if err != nil {
 		t.Fatal(err)
 	}

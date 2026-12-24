@@ -2,7 +2,6 @@ package envelope
 
 import (
 	"fmt"
-	"io"
 	"mime"
 	"net/mail"
 	"strings"
@@ -10,8 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"golang.org/x/text/encoding/htmlindex"
-
+	"github.com/stubbedev/lys/mail/charset"
 	"github.com/stubbedev/lys/mail/header"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
@@ -45,16 +43,12 @@ type Envelope struct {
 	Recipients Recipients
 }
 
-func NewWordDecoder() *mime.WordDecoder { return &mime.WordDecoder{CharsetReader: charsetReader} }
+// embeds reports a mark that sets the direction of the text after it, up to
+// one that ends it: a sender could turn around what is written behind.
+func embeds(r rune) bool { return r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 }
 
-func charsetReader(charset string, input io.Reader) (io.Reader, error) {
-	enc, err := htmlindex.Get(charset)
-	if err != nil {
-		return nil, fmt.Errorf("charset %q: %w", charset, err)
-	}
-	return enc.NewDecoder().Reader(input), nil
-}
-
+// Text is s on one line of up to limit characters, for a name, a subject or
+// an excerpt among others.
 func Text(s string, limit int) string {
 	s = strings.ToValidUTF8(s, "�")
 	var b strings.Builder
@@ -66,6 +60,9 @@ func Text(s string, limit int) string {
 		}
 		if unicode.IsSpace(r) || unicode.IsControl(r) {
 			space = b.Len() > 0
+			continue
+		}
+		if embeds(r) {
 			continue
 		}
 		if space {
@@ -83,9 +80,17 @@ func Text(s string, limit int) string {
 }
 
 // FileName is the name an attachment is shown and saved under: the last
-// element of name, whichever system's separators it holds.
+// element of name, whichever system's separators it holds, without the
+// characters nobody sees, which could make it read as another. The joiners
+// some scripts are spelled with stay.
 func FileName(name string) string {
-	return Text(name[strings.LastIndexAny(name, `/\`)+1:], maxFileName)
+	seen := strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) && !unicode.In(r, unicode.Join_Control, unicode.Prepended_Concatenation_Mark) {
+			return -1
+		}
+		return r
+	}, name[strings.LastIndexAny(name, `/\`)+1:])
+	return Text(seen, maxFileName)
 }
 
 func address(name, addr string) (Address, bool) {
@@ -108,7 +113,7 @@ func addresses(list []imap.Address) []Address {
 	return out
 }
 
-var addressParser = mail.AddressParser{WordDecoder: NewWordDecoder()}
+var addressParser = mail.AddressParser{WordDecoder: &mime.WordDecoder{CharsetReader: charset.NewReader}}
 
 func AddressList(raw []byte, name string) ([]Address, error) {
 	v := header.Field(raw, name)

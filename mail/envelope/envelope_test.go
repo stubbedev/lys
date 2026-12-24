@@ -59,19 +59,6 @@ func TestFromIMAPCleansTheEnvelope(t *testing.T) {
 	}
 }
 
-func TestWordDecoderReadsLegacyCharsets(t *testing.T) {
-	got, err := NewWordDecoder().DecodeHeader("=?iso-8859-15?q?caf=E9_=A4?= =?windows-1252?q?=93q=94?=")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "café €“q”" {
-		t.Fatalf("decoded %q", got)
-	}
-	if _, err := NewWordDecoder().DecodeHeader("=?x-no-such?q?a?="); err == nil {
-		t.Fatal("an unknown charset decoded")
-	}
-}
-
 func checkText(t *testing.T, s string, limit int) {
 	got := Text(s, limit)
 	if !utf8.ValidString(got) {
@@ -88,15 +75,18 @@ func checkText(t *testing.T, s string, limit int) {
 func TestFileNameIsTheLastElementOfAPath(t *testing.T) {
 	long := strings.Repeat("d", maxFileName) + "/"
 	for name, want := range map[string]string{
-		"cat.png":                "cat.png",
-		"/srv/photos/dog.png":    "dog.png",
-		`C:\pictures\cat.png`:    "cat.png",
-		`a\b/cat.png`:            "cat.png",
-		" a\r\n b.txt ":          "a b.txt",
-		"dir/":                   "",
-		"":                       "",
-		long + "cat.png":         "cat.png",
-		strings.Repeat("n", 300): strings.Repeat("n", maxFileName),
+		"cat.png":                         "cat.png",
+		"/srv/photos/dog.png":             "dog.png",
+		`C:\pictures\cat.png`:             "cat.png",
+		`a\b/cat.png`:                     "cat.png",
+		" a\r\n b.txt ":                   "a b.txt",
+		"dir/":                            "",
+		"":                                "",
+		long + "cat.png":                  "cat.png",
+		strings.Repeat("n", 300):          strings.Repeat("n", maxFileName),
+		"invoice\u202Efdp.exe":            "invoicefdp.exe",
+		"a\u200Fb\u2067c\uFEFF\u200B.txt": "abc.txt",
+		"نامه\u200Cها.pdf":                "نامه\u200Cها.pdf",
 	} {
 		if got := FileName(name); got != want {
 			t.Errorf("FileName(%q) = %q, want %q", name, got, want)
@@ -104,16 +94,18 @@ func TestFileNameIsTheLastElementOfAPath(t *testing.T) {
 	}
 }
 
+func TestTextCannotTurnWhatFollowsIt(t *testing.T) {
+	if got := Text("a\u202Eb\u2067c\u200Fd\u202C", 10); got != "abc\u200Fd" {
+		t.Errorf("Text = %q", got)
+	}
+}
+
 func FuzzEnvelope(f *testing.F) {
 	f.Add("subject", "name", "user", "host", "id@x", "parent@x", []byte("References: <a@x>\r\n"))
 	f.Add("=?utf-8?b?w6k=?=", "\x00", "", "", "<>", "", []byte{})
 	f.Fuzz(func(t *testing.T, subject, name, mailbox, host, id, parent string, raw []byte) {
-		decoded, err := NewWordDecoder().DecodeHeader(subject)
-		if err != nil {
-			decoded = subject
-		}
 		e := FromIMAP(&imap.Envelope{
-			Subject: decoded, MessageID: id, InReplyTo: []string{parent},
+			Subject: Words(subject), MessageID: id, InReplyTo: []string{parent},
 			From: []imap.Address{{Name: name, Mailbox: mailbox, Host: host}},
 			To:   []imap.Address{{Name: name, Mailbox: mailbox, Host: host}},
 		}, time.Unix(0, 0), raw)

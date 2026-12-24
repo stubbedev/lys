@@ -38,6 +38,9 @@ Drop the copy once upstream carries every change below.
   literal. `fetchLiteralReader` keeps returning its first error, since the
   read goroutine has the connection's buffer from then on. Pinned by
   `imapclient/lys_literal_test.go`, the second under the race detector.
+- `Options.DecodeText` in `imapclient/client.go`, in place of a
+  `mime.WordDecoder`: that one gives a field up at the first word it cannot
+  read, and lys-mail reads the others.
 
 QRESYNC is pinned by `imapclient/lys_qresync_test.go` and, end to end against the
 test server, by lys-mail's

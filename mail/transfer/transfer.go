@@ -1,70 +1,31 @@
-package body
+// Package transfer reads the octets a message writes as base64 or
+// quoted-printable, whatever is wrong with how they are written.
+package transfer
 
 import (
 	"bytes"
 	"strings"
+
+	"github.com/stubbedev/lys/mail/header"
 )
 
-// transferDecoded is b decoded from its Content-Transfer-Encoding. No input
+// Decoded is b decoded from its Content-Transfer-Encoding. No input
 // fails or ends it early: what an encoding does not allow is read past as
 // RFC 2045 has a tolerant decoder do.
-func transferDecoded(encoding string, b []byte) []byte {
-	switch strings.ToLower(firstToken(encoding)) {
+func Decoded(encoding string, b []byte) []byte {
+	switch strings.ToLower(header.FirstToken(encoding)) {
 	case "base64":
-		return base64Decoded(b)
+		return Base64(b)
 	case "quoted-printable":
-		return quotedPrintableDecoded(b)
+		return QuotedPrintable(b)
 	}
 	return b
 }
 
-// firstToken is the token a structured header value starts with, less the
-// comments around it.
-func firstToken(v string) string {
-	v = strings.TrimSpace(withoutComments(v))
-	if end := strings.IndexAny(v, "; \t"); end >= 0 {
-		return v[:end]
-	}
-	return v
-}
-
-// withoutComments is v less its comments (RFC 5322 section 3.2.2), which
-// may nest; a parenthesis in a quoted string begins none.
-func withoutComments(v string) string {
-	if !strings.Contains(v, "(") {
-		return v
-	}
-	var b strings.Builder
-	depth, quoted := 0, false
-	for i := 0; i < len(v); i++ {
-		c := v[i]
-		switch {
-		case c == '\\' && i+1 < len(v) && (quoted || depth > 0):
-			if depth == 0 {
-				b.WriteString(v[i : i+2])
-			}
-			i++
-			continue
-		case c == '"' && depth == 0:
-			quoted = !quoted
-		case c == '(' && !quoted:
-			depth++
-			continue
-		case c == ')' && depth > 0:
-			depth--
-			continue
-		}
-		if depth == 0 {
-			b.WriteByte(c)
-		}
-	}
-	return b.String()
-}
-
-// base64Decoded reads past every byte outside the alphabet (RFC 2045
+// Base64 reads past every byte outside the alphabet (RFC 2045
 // section 6.8). Padding ends a run of base64 and the next one may follow, as
 // where a sender joined two; the last may lack its padding.
-func base64Decoded(b []byte) []byte {
+func Base64(b []byte) []byte {
 	out := make([]byte, 0, len(b)/4*3+3)
 	var quad [4]byte
 	n := 0
@@ -78,7 +39,7 @@ func base64Decoded(b []byte) []byte {
 			flush()
 			continue
 		}
-		v, ok := sextet(c)
+		v, ok := Sextet(c)
 		if !ok {
 			continue
 		}
@@ -91,7 +52,8 @@ func base64Decoded(b []byte) []byte {
 	return out
 }
 
-func sextet(c byte) (byte, bool) {
+// Sextet is the six bits a letter of the base64 alphabet stands for.
+func Sextet(c byte) (byte, bool) {
 	switch {
 	case 'A' <= c && c <= 'Z':
 		return c - 'A', true
@@ -107,10 +69,10 @@ func sextet(c byte) (byte, bool) {
 	return 0, false
 }
 
-// quotedPrintableDecoded reads lines of any length, passes bytes the
+// QuotedPrintable reads lines of any length, passes bytes the
 // encoding does not allow through, and keeps an equals sign that begins no
 // octet as text (RFC 2045 section 6.7).
-func quotedPrintableDecoded(b []byte) []byte {
+func QuotedPrintable(b []byte) []byte {
 	out := make([]byte, 0, len(b))
 	for len(b) > 0 {
 		var line []byte
@@ -123,7 +85,7 @@ func quotedPrintableDecoded(b []byte) []byte {
 		ending := line[len(text):]
 		text = bytes.TrimRight(text, " \t")
 		text, soft := bytes.CutSuffix(text, []byte("="))
-		out = appendOctets(out, text, '=')
+		out = AppendOctets(out, text, '=')
 		if !soft {
 			out = append(out, ending...)
 		}
@@ -131,9 +93,9 @@ func quotedPrintableDecoded(b []byte) []byte {
 	return out
 }
 
-// appendOctets appends text to out, each octet that mark and two
+// AppendOctets appends text to out, each octet that mark and two
 // hexadecimal digits write as that octet, and a mark without them as it is.
-func appendOctets(out, text []byte, mark byte) []byte {
+func AppendOctets(out, text []byte, mark byte) []byte {
 	for {
 		i := bytes.IndexByte(text, mark)
 		if i < 0 {

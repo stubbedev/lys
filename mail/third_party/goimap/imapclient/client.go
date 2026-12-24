@@ -2,21 +2,8 @@
 //
 // # Charset decoding
 //
-// By default, only basic charset decoding is performed. For non-UTF-8 decoding
-// of message subjects and e-mail address names, users can set
-// Options.WordDecoder. For instance, to use go-message's collection of
-// charsets:
-//
-//	import (
-//		"mime"
-//
-//		"github.com/emersion/go-message/charset"
-//	)
-//
-//	options := &imapclient.Options{
-//		WordDecoder: &mime.WordDecoder{CharsetReader: charset.Reader},
-//	}
-//	client, err := imapclient.DialTLS("imap.example.org:993", options)
+// Message subjects and e-mail address names are left encoded, unless
+// Options.DecodeText decodes them.
 package imapclient
 
 import (
@@ -25,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net"
 	"runtime/debug"
 	"strconv"
@@ -75,8 +61,9 @@ type Options struct {
 	DebugWriter io.Writer
 	// Unilateral data handler.
 	UnilateralDataHandler *UnilateralDataHandler
-	// Decoder for RFC 2047 words.
-	WordDecoder *mime.WordDecoder
+	// DecodeText decodes the RFC 2047 words of a header field. If nil, the
+	// field is left as it is.
+	DecodeText func(string) string
 	// Dialer to use when establishing connections with the Dial* functions.
 	// If nil, a default dialer with a 30 second timeout is used.
 	Dialer *net.Dialer
@@ -95,16 +82,11 @@ func (options *Options) wrapReadWriter(rw io.ReadWriter) io.ReadWriter {
 	}
 }
 
-func (options *Options) decodeText(s string) (string, error) {
-	wordDecoder := options.WordDecoder
-	if wordDecoder == nil {
-		wordDecoder = &mime.WordDecoder{}
+func (options *Options) decodeText(s string) string {
+	if options.DecodeText == nil {
+		return s
 	}
-	out, err := wordDecoder.DecodeHeader(s)
-	if err != nil {
-		return s, err
-	}
-	return out, nil
+	return options.DecodeText(s)
 }
 
 func (options *Options) unilateralDataHandler() *UnilateralDataHandler {

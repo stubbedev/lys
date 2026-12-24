@@ -5,6 +5,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/mail/charset"
+	"github.com/stubbedev/lys/mail/header"
+	"github.com/stubbedev/lys/mail/transfer"
 )
 
 // structured is a header value of the shape MIME gives Content-Type and
@@ -19,7 +23,7 @@ type structured struct {
 // up to the next semicolon being it then, parentheses too, and of a
 // parameter given twice the first counts.
 func parseStructured(v string) structured {
-	token := firstToken(v)
+	token := header.FirstToken(v)
 	out := structured{value: strings.ToLower(token)}
 	_, rest, _ := strings.Cut(v, token)
 	var written parameters
@@ -128,7 +132,7 @@ func (p *parameters) decoded() map[string]string {
 // joinedPieces are the pieces in the order of their numbers, up to a gap.
 // The first, if encoded, says which charset the whole is in.
 func joinedPieces(pieces map[int]piece) string {
-	var charset string
+	var label string
 	var octets []byte
 	for i, n := range slices.Sorted(maps.Keys(pieces)) {
 		if i != n {
@@ -141,10 +145,10 @@ func joinedPieces(pieces map[int]piece) string {
 		}
 		if n == 0 {
 			if parts := strings.SplitN(p.text, "'", 3); len(parts) == 3 {
-				charset, p.text = parts[0], parts[2]
+				label, p.text = parts[0], parts[2]
 			}
 		}
-		octets = appendOctets(octets, []byte(p.text), '%')
+		octets = transfer.AppendOctets(octets, []byte(p.text), '%')
 	}
-	return string(utf8Text(charset, octets))
+	return string(charset.Decode(label, octets, charset.Western))
 }

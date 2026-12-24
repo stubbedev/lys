@@ -1,6 +1,8 @@
 package body
 
 import (
+	"bytes"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"slices"
@@ -200,5 +202,24 @@ func TestParseNamesThePartsContentIDs(t *testing.T) {
 		if a.ContentID != "" {
 			t.Errorf("the attachment %+v without a Content-ID names %q", a, a.ContentID)
 		}
+	}
+}
+
+func TestAFaultyPartKeepsItsBytes(t *testing.T) {
+	data := bytes.Repeat([]byte("0123456789"), 2000)
+	encoded := base64.StdEncoding.EncodeToString(data)
+	raw := "Content-Type: multipart/mixed; boundary=b\r\n\r\n" +
+		"--b\r\nContent-Type: text/html\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>" + strings.Repeat("word ", 2000) + "last</p>\r\n" +
+		"--b\r\nContent-Type: application/pdf; name=a.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n" + encoded[:5000] + "!" + strings.TrimRight(encoded[5000:], "=") + "\r\n--b--\r\n"
+	b, err := Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(b.HTML, "last</p>") {
+		t.Errorf("the HTML ends in %q after %d bytes", b.HTML[max(0, len(b.HTML)-20):], len(b.HTML))
+	}
+	got, err := Part([]byte(raw), "2")
+	if err != nil || !bytes.Equal(got, data) {
+		t.Errorf("the attachment is saved as %d bytes, %v, want %d", len(got), err, len(data))
 	}
 }

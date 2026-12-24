@@ -11,12 +11,15 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"golang.org/x/text/encoding/htmlindex"
+	htmlcharset "golang.org/x/net/html/charset"
 
 	"github.com/stubbedev/lys/lib/mailheader"
 	"github.com/stubbedev/lys/lib/mailpart"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/mail/charset"
 	"github.com/stubbedev/lys/mail/envelope"
+	"github.com/stubbedev/lys/mail/header"
+	"github.com/stubbedev/lys/mail/transfer"
 )
 
 const (
@@ -91,16 +94,24 @@ func typeOf(h textproto.MIMEHeader) structured {
 	return t
 }
 
-func utf8Text(charset string, b []byte) []byte {
-	charset = firstToken(charset)
-	if charset != "" && !strings.EqualFold(charset, "utf-8") && !strings.EqualFold(charset, "us-ascii") {
-		if enc, err := htmlindex.Get(charset); err == nil {
-			if out, err := enc.NewDecoder().Bytes(b); err == nil {
-				b = out
-			}
-		}
+// utf8Text is b, text of the type declared, in UTF-8.
+func utf8Text(declared structured, b []byte) []byte {
+	guess := charset.Western
+	if declared.value == mediatype.HTML {
+		guess = metaCharset
 	}
-	return bytes.ToValidUTF8(b, []byte("�"))
+	return charset.Decode(header.FirstToken(declared.params["charset"]), b, guess)
+}
+
+// metaCharset is the charset the head of an HTML document names, or
+// windows-1252 where it names none, or UTF-8, which text whose charset must
+// be guessed is not (the HTML Standard, section 13.2.3.2).
+func metaCharset(doc []byte) charset.Charset {
+	set, name, _ := htmlcharset.DetermineEncoding(doc, "")
+	if _, known := charset.Lookup(name); !known || name == "utf-8" {
+		return charset.Western(doc)
+	}
+	return set
 }
 
 func clip(b []byte, limit int) []byte {
@@ -124,10 +135,7 @@ func fileName(h textproto.MIMEHeader, params map[string]string) string {
 	if given := parseStructured(h.Get("Content-Disposition")).params["filename"]; given != "" {
 		name = given
 	}
-	if decoded, err := envelope.NewWordDecoder().DecodeHeader(name); err == nil {
-		name = decoded
-	}
-	return envelope.FileName(name)
+	return envelope.FileName(envelope.Words(name))
 }
 
 func isAttachment(h textproto.MIMEHeader) bool {
@@ -170,14 +178,14 @@ func (w *walker) walk(h textproto.MIMEHeader, body []byte, part string, depth in
 // unless it is a version of the message, and a picture, drawn or not.
 func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, part string, at place) content {
 	media := declared.value
-	decoded := transferDecoded(h.Get("Content-Transfer-Encoding"), body)
+	decoded := transfer.Decoded(h.Get("Content-Transfer-Encoding"), body)
 	if w.want != nil && part == *w.want {
 		w.found, w.located = decoded, true
 	}
 	name, cid, attached := fileName(h, declared.params), contentID(h.Get("Content-ID")), isAttachment(h)
 	limit := textLimit(media)
 	if limit > 0 && !attached && at != beside && w.room > 0 {
-		b := block{media: media, data: clip(utf8Text(declared.params["charset"], decoded), min(limit, w.room))}
+		b := block{media: media, data: clip(utf8Text(declared, decoded), min(limit, w.room))}
 		if name == "" || at == oneVersion {
 			w.room -= len(b.data)
 			return both(b)

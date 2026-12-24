@@ -866,7 +866,7 @@ func readEnvelope(dec *imapwire.Decoder, options *Options) (*imap.Envelope, erro
 	}
 	// TODO: handle error
 	envelope.Date, _ = netmail.ParseDate(date)
-	envelope.Subject, _ = options.decodeText(subject)
+	envelope.Subject = options.decodeText(subject)
 
 	addrLists := []struct {
 		name string
@@ -931,7 +931,7 @@ func readAddress(dec *imapwire.Decoder, options *Options) (*imap.Address, error)
 		return nil, fmt.Errorf("in address: %w", dec.Err())
 	}
 	// TODO: handle error
-	addr.Name, _ = options.decodeText(name)
+	addr.Name = options.decodeText(name)
 	return &addr, nil
 }
 
@@ -1006,7 +1006,7 @@ func readBodyType1part(dec *imapwire.Decoder, typ string, options *Options) (*im
 	}
 
 	// TODO: handle errors
-	bs.Description, _ = options.decodeText(description)
+	bs.Description = options.decodeText(description)
 
 	// Some servers don't include the extra fields for message and text
 	// (see https://github.com/emersion/go-imap/issues/557)
@@ -1205,7 +1205,7 @@ func readBodyFldParam(dec *imapwire.Decoder, options *Options) (map[string]strin
 			if params == nil {
 				params = make(map[string]string)
 			}
-			decoded, _ := options.decodeText(s)
+			decoded := options.decodeText(s)
 			// TODO: handle error
 
 			params[strings.ToLower(k)] = decoded

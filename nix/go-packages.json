@@ -12880,7 +12880,10 @@
       "lib/mailpart",
       "lib/mediatype",
       "lib/urischeme",
-      "mail/envelope"
+      "mail/charset",
+      "mail/envelope",
+      "mail/header",
+      "mail/transfer"
     ],
     "external": [
       "bufio",
@@ -12893,8 +12896,8 @@
       "fmt",
       "golang.org/x/net/html",
       "golang.org/x/net/html/atom",
+      "golang.org/x/net/html/charset",
       "golang.org/x/sys/unix",
-      "golang.org/x/text/encoding/htmlindex",
       "io",
       "iter",
       "maps",
@@ -12926,7 +12929,6 @@
     ],
     "testExternal": [
       "mime/multipart",
-      "mime/quotedprintable",
       "net/mail",
       "reflect",
       "testing"
@@ -12968,6 +12970,32 @@
       "slices",
       "strings",
       "testing"
+    ]
+  },
+  "mail/charset": {
+    "imports": [
+      "mail/transfer"
+    ],
+    "external": [
+      "bytes",
+      "encoding/binary",
+      "golang.org/x/text/encoding",
+      "golang.org/x/text/encoding/charmap",
+      "golang.org/x/text/encoding/htmlindex",
+      "golang.org/x/text/encoding/japanese",
+      "golang.org/x/text/encoding/korean",
+      "golang.org/x/text/encoding/simplifiedchinese",
+      "golang.org/x/text/encoding/traditionalchinese",
+      "golang.org/x/text/encoding/unicode",
+      "golang.org/x/text/encoding/unicode/utf32",
+      "golang.org/x/text/transform",
+      "io",
+      "strings",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "testing",
+      "testing/iotest"
     ]
   },
   "mail/cmd/lys-mail": {
@@ -13084,14 +13112,14 @@
   },
   "mail/envelope": {
     "imports": [
+      "mail/charset",
       "mail/header",
       "mail/mailapi",
-      "mail/third_party/goimap"
+      "mail/third_party/goimap",
+      "mail/transfer"
     ],
     "external": [
       "fmt",
-      "golang.org/x/text/encoding/htmlindex",
-      "io",
       "mime",
       "net/mail",
       "strings",
@@ -13739,7 +13767,6 @@
       "github.com/emersion/go-message/mail",
       "github.com/emersion/go-sasl",
       "io",
-      "mime",
       "net",
       "net/mail",
       "runtime/debug",
@@ -13850,6 +13877,20 @@
       "strings",
       "unicode/utf16",
       "unicode/utf8"
+    ]
+  },
+  "mail/transfer": {
+    "imports": [
+      "mail/header"
+    ],
+    "external": [
+      "bytes",
+      "strings"
+    ],
+    "testExternal": [
+      "encoding/base64",
+      "mime/quotedprintable",
+      "testing"
     ]
   },
   "mcp": {
