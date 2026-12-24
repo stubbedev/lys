@@ -99,6 +99,48 @@ func TestADiagnosticShowsNoSecret(t *testing.T) {
 	}
 }
 
+func TestADiagnosticShowsNoValueOfAnUnknownKey(t *testing.T) {
+	for _, tc := range []struct{ yaml, field, shown string }{
+		{"launcher:\n  search:\n    ai:\n      providers:\n        gw: {type: openai, api-key: hunter2, base-url: https://gw.example}\n", AIProvidersPath + ".gw.api-key", "https://gw.example"},
+		{"launcher:\n  search:\n    ai:\n      providers:\n        gw: {type: openai, auth: {token: hunter2}, base-url: https://gw.example}\n", AIProvidersPath + ".gw.auth", "token: (hidden)"},
+		{"launcher:\n  search:\n    translate: {api_key: hunter2}\n", "launcher.search.translate.api_key", "api_key"},
+		{"api-key: hunter2\n", "api-key", "api-key"},
+	} {
+		_, err := LoadFile(writeConfig(t, tc.yaml))
+		d, ok := errors.AsType[Diagnostic](err)
+		if !ok || d.Field("Field") != tc.field || !strings.Contains(d.Field("Error"), "unknown field") {
+			t.Errorf("got %v, want an unknown field at %s", err, tc.field)
+			continue
+		}
+		if shown := d.Plain(); strings.Contains(shown, "hunter2") || !strings.Contains(shown, tc.shown) {
+			t.Errorf("%s: want %q and no value of the key: %s", tc.field, tc.shown, shown)
+		}
+	}
+}
+
+func TestOnlySecretsAreMaskedInTheConfigInEffect(t *testing.T) {
+	svc := Load(t.TempDir(), DiscardDiagnostics)
+	parsed, err := ParseYAML(aiConfigYAML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetByPath("launcher", parsed["launcher"]); err != nil {
+		t.Fatal(err)
+	}
+	backends := map[string]any{"mine": map[string]any{"kind": "command", "command": "mine", "args": []any{"--stdio"}}}
+	if err := svc.SetByPath("launcher.search.ai.backends", backends); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"X-Title", "HTTP-Referer"} {
+		svc.Config().Launcher.Search.AI.Providers[0].Headers[name] = "$" + strings.ReplaceAll(name, "-", "_")
+	}
+	for _, all := range []Setting{DefaultSettings(), {value: encode(svc.Config())}} {
+		if got, want := all.Masked().String(), all.String(); got != want {
+			t.Errorf("a value that is no secret is hidden:\n%s", got)
+		}
+	}
+}
+
 func TestARefusedChangeQuotesNoSecret(t *testing.T) {
 	svc := Load(t.TempDir(), DiscardDiagnostics)
 	for path, value := range map[string]any{

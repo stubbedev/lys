@@ -12,7 +12,7 @@ import (
 
 // node is somewhere in the tree of a config: its dot path, the type of its
 // value, nil below what the config describes, and whether what it holds is
-// secret.
+// secret, as it may be under a key that its section does not know.
 type node struct {
 	path   string
 	typ    reflect.Type
@@ -43,6 +43,7 @@ func (n node) at(key string) node {
 			return below
 		}
 	}
+	below.secret = true
 	return below
 }
 
