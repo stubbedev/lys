@@ -71,7 +71,7 @@ fmt-check:
 # the tests start reaches the desktop session: no host runtime dir, display, bus
 # or DRM node.
 docker recipe="check" memory="6g":
-    @{{ quote(source_directory() / ".." / "scripts" / "container.sh") }} --forward LYS_TEST_ARGS --forward LYS_SETTINGS_SHOTS_PAGES settings {{ quote(recipe) }} {{ quote(memory) }} -- --cap-add SYS_PTRACE
+    @{{ quote(source_directory() / ".." / "scripts" / "container.sh") }} --forward LYS_SETTINGS_SHOTS_PAGES settings {{ quote(recipe) }} {{ quote(memory) }} -- --cap-add SYS_PTRACE
 
 # Screenshot every settings page, scrolled through, and every dialog, popover
 # and menu a click on it opens, into shots/ (or only the comma-separated pages

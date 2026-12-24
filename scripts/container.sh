@@ -8,7 +8,7 @@ usage() {
 
 gpu=0
 nodes=()
-forward=()
+forward=(LYS_TEST_PACKAGES LYS_TEST_RUN LYS_TEST_SKIP LYS_TEST_ARGS)
 aliases=()
 while (($# > 0)); do
 	case $1 in

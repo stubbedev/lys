@@ -214,7 +214,7 @@ docker recipe="gates" memory="10g":
     #!/usr/bin/env bash
     set -euo pipefail
     recipe={{ quote(recipe) }}
-    options=(--gpu --node /dev/udmabuf --forward LYS_TEST_ARGS --forward LYS_TEST_PACKAGES --forward LYS_FRAMECOST)
+    options=(--gpu --node /dev/udmabuf --forward LYS_FRAMECOST)
     if [[ "$recipe" == hardware ]]; then
         for card in /dev/dri/card*; do
             options+=(--node "$card")

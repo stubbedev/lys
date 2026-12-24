@@ -116,7 +116,7 @@ headless:
 # packaging grants, which the loop priority tests need. `just docker gpu-host`
 # renders on the host's GPU. Memory is capped, as the race suite runs many binaries.
 docker recipe="check" memory="10g":
-    @{{ quote(source_directory() / ".." / "scripts" / "container.sh") }} --gpu --forward LYS_TEST_ARGS --forward LYS_TEST_PACKAGES --alias FONTCONFIG_FILE=LYS_UI_TEST_FONTCONFIG ui {{ quote(recipe) }} {{ quote(memory) }} -- --cap-add SYS_PTRACE --device /dev/kvm --ulimit nice=30:30 --ulimit rtprio=1:1
+    @{{ quote(source_directory() / ".." / "scripts" / "container.sh") }} --gpu --alias FONTCONFIG_FILE=LYS_UI_TEST_FONTCONFIG ui {{ quote(recipe) }} {{ quote(memory) }} -- --cap-add SYS_PTRACE --device /dev/kvm --ulimit nice=30:30 --ulimit rtprio=1:1
 
 # `check` plus the headless input gate - what CI runs. The gate is
 # required there: LYS_TEST_HEADLESS=1 turns every skip into a failure.
