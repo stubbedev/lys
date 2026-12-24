@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/fsd"
 	"golang.org/x/sys/unix"
 
-	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/kernfs"
 )
 
@@ -112,33 +112,30 @@ func Await(nodes []string, limit time.Duration) error {
 	if len(nodes) == 0 {
 		return nil
 	}
-	watch, err := inotify.New()
+	patterns := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		patterns = append(patterns, fsd.Literal(filepath.Dir(n))+"/*")
+	}
+	slices.Sort(patterns)
+	watch, err := fsd.New(fsd.WithPaths(slices.Compact(patterns)...), fsd.WithKinds(fsd.Attrib, fsd.Create))
 	if err != nil {
-		return fmt.Errorf("uaccess: watch the seat's devices: %w", err)
+		return fmt.Errorf("uaccess: watch the permissions of the seat's devices: %w", err)
 	}
 	defer func() { _ = watch.Close() }()
-	dirs := make([]string, 0, len(nodes))
-	for _, n := range nodes {
-		dirs = append(dirs, filepath.Dir(n))
-	}
-	slices.Sort(dirs)
-	for _, dir := range slices.Compact(dirs) {
-		if _, err := watch.Add(dir, unix.IN_ATTRIB|unix.IN_CREATE); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("uaccess: watch the permissions of the devices in %s: %w", dir, err)
-		}
-	}
-	if err := watch.SetReadDeadline(time.Now().Add(limit)); err != nil {
-		return fmt.Errorf("uaccess: wait for the seat's devices: %w", err)
-	}
+	deadline := time.NewTimer(limit)
+	defer deadline.Stop()
 	for {
 		if len(Closed(nodes)) == 0 {
 			return nil
 		}
-		if _, err := watch.Read(); err != nil {
-			if errors.Is(err, os.ErrDeadlineExceeded) {
-				return fmt.Errorf("uaccess: %s not granted to this session in %v: %w", strings.Join(Closed(nodes), ", "), limit, ErrNotGranted)
+		select {
+		case <-watch.Events():
+		case err := <-watch.Errors():
+			if !errors.Is(err, fsd.ErrOverflow) {
+				return fmt.Errorf("uaccess: wait for the seat's devices: %w", err)
 			}
-			return fmt.Errorf("uaccess: wait for the seat's devices: %w", err)
+		case <-deadline.C:
+			return fmt.Errorf("uaccess: %s not granted to this session in %v: %w", strings.Join(Closed(nodes), ", "), limit, ErrNotGranted)
 		}
 	}
 }

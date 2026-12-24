@@ -124,6 +124,24 @@ func TestAwaitReturnsOnceTheDeviceIsGranted(t *testing.T) {
 	}
 }
 
+func TestAwaitReturnsOnceAGrantedNodeReplacesAClosedOne(t *testing.T) {
+	requireUnprivileged(t)
+	f := newFixture(t)
+	node := f.device("10:125", "udmabuf", "", 0o000)
+	done := make(chan error, 1)
+	go func() { done <- Await([]string{node}, time.Hour) }()
+	made := filepath.Join(t.TempDir(), "udmabuf")
+	if err := os.WriteFile(made, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(made, node); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Errorf("Await once a granted node replaced the closed one: %v", err)
+	}
+}
+
 func TestAwaitOnADeviceNeverGrantedFailsNamingIt(t *testing.T) {
 	requireUnprivileged(t)
 	f := newFixture(t)
