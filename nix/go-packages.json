@@ -2320,6 +2320,8 @@
     "testImports": [
       "desktop/config/internal/schemadoc",
       "desktop/i18n",
+      "desktop/i18n/settingslocale",
+      "desktop/i18n/shelllocale",
       "desktop/icons",
       "desktop/resources",
       "desktop/resources/symbolic/symbolictest",
@@ -2563,7 +2565,7 @@
       "desktop/dochelper",
       "desktop/htmlview",
       "desktop/i18n",
-      "desktop/i18n/locales/shell",
+      "desktop/i18n/shelllocale",
       "lib/i18n",
       "lib/intconv",
       "lib/inter",
@@ -2862,9 +2864,6 @@
   },
   "desktop/i18n": {
     "imports": [
-      "desktop/i18n/locales/greeter",
-      "desktop/i18n/locales/settings",
-      "desktop/i18n/locales/shell",
       "lib/i18n",
       "lib/intconv"
     ],
@@ -2879,6 +2878,7 @@
       "math",
       "math/big",
       "os",
+      "reflect",
       "slices",
       "strconv",
       "strings",
@@ -2887,16 +2887,34 @@
       "time"
     ],
     "testImports": [
+      "desktop/i18n/greeterlocale",
       "desktop/i18n/i18ntest",
-      "desktop/identity",
+      "desktop/i18n/settingslocale",
+      "desktop/i18n/shelllocale",
       "lib/posixlocale",
       "lib/testbuild"
     ],
     "testExternal": [
-      "reflect",
       "testing",
-      "testing/fstest",
-      "unicode"
+      "testing/fstest"
+    ]
+  },
+  "desktop/i18n/greeterlocale": {
+    "imports": [
+      "desktop/i18n"
+    ],
+    "external": [
+      "embed",
+      "io/fs"
+    ],
+    "embeds": [
+      "desktop/i18n/greeterlocale/locales"
+    ],
+    "testImports": [
+      "desktop/i18n/i18ntest"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "desktop/i18n/i18ntest": {
@@ -2921,28 +2939,46 @@
       "testing/fstest"
     ]
   },
-  "desktop/i18n/locales/greeter": {
+  "desktop/i18n/settingslocale": {
+    "imports": [
+      "desktop/i18n"
+    ],
     "external": [
-      "embed"
+      "embed",
+      "io/fs",
+      "sync"
     ],
     "embeds": [
-      "desktop/i18n/locales/greeter"
+      "desktop/i18n/settingslocale/locales"
+    ],
+    "testImports": [
+      "desktop/i18n/i18ntest",
+      "desktop/identity"
+    ],
+    "testExternal": [
+      "slices",
+      "strings",
+      "testing",
+      "unicode"
     ]
   },
-  "desktop/i18n/locales/settings": {
+  "desktop/i18n/shelllocale": {
+    "imports": [
+      "desktop/i18n"
+    ],
     "external": [
-      "embed"
+      "embed",
+      "io/fs"
     ],
     "embeds": [
-      "desktop/i18n/locales/settings"
-    ]
-  },
-  "desktop/i18n/locales/shell": {
-    "external": [
-      "embed"
+      "desktop/i18n/shelllocale/locales"
     ],
-    "embeds": [
-      "desktop/i18n/locales/shell"
+    "testImports": [
+      "desktop/i18n/i18ntest"
+    ],
+    "testExternal": [
+      "strings",
+      "testing"
     ]
   },
   "desktop/icons": {
@@ -4265,7 +4301,7 @@
   },
   "desktop/service/network/eaptext": {
     "imports": [
-      "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/service/network"
     ],
     "external": [
@@ -4378,6 +4414,7 @@
   "desktop/service/network/vpntext": {
     "imports": [
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/service/network"
     ],
     "external": [
@@ -4801,6 +4838,7 @@
       "desktop/config",
       "desktop/glob",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/jinja",
       "desktop/strftime",
       "desktop/styling",
@@ -4821,7 +4859,6 @@
       "time"
     ],
     "testImports": [
-      "desktop/i18n/locales/shell",
       "desktop/resources",
       "desktop/resources/symbolic",
       "desktop/shell/treetest",
@@ -4882,7 +4919,7 @@
   "desktop/shell/launcherview": {
     "imports": [
       "desktop/config",
-      "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/pango",
       "desktop/resources/symbolic",
       "desktop/shell/widgets",
@@ -4961,6 +4998,8 @@
     "imports": [
       "desktop/config",
       "desktop/i18n",
+      "desktop/i18n/greeterlocale",
+      "desktop/i18n/shelllocale",
       "desktop/imagedecode",
       "desktop/offheap",
       "desktop/rastercache",
@@ -5020,6 +5059,7 @@
     "imports": [
       "desktop/config",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/identity",
       "desktop/resources/symbolic",
       "desktop/service/notifications/notifymodel",
@@ -5059,6 +5099,7 @@
     "imports": [
       "desktop/config",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
       "desktop/shell/reveal",
       "desktop/shell/widgets",
@@ -5089,6 +5130,7 @@
       "desktop/htmlview",
       "desktop/htmlview/htmlwidget",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/imagedecode",
       "desktop/mime",
       "desktop/resources/symbolic",
@@ -5152,7 +5194,6 @@
       "desktop/dochelper/dochelpertest",
       "desktop/docrender",
       "desktop/docrender/specimentest",
-      "desktop/i18n/locales/shell",
       "desktop/imagedecode/imagedecodetest",
       "desktop/ocr",
       "desktop/shell/apptheme",
@@ -5276,6 +5317,7 @@
   "desktop/shell/vaultlogin": {
     "imports": [
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "secrets/vault"
     ],
     "external": [
@@ -6173,6 +6215,7 @@
     ],
     "testImports": [
       "desktop/filemanager",
+      "desktop/i18n/shelllocale",
       "desktop/mime/mimetest",
       "desktop/mtp/usb",
       "desktop/resources/symbolic/symbolictest",
@@ -12379,7 +12422,7 @@
     "imports": [
       "desktop/config",
       "desktop/geo",
-      "desktop/i18n",
+      "desktop/i18n/greeterlocale",
       "desktop/imagedecode",
       "desktop/logging",
       "desktop/outputsize",
@@ -12610,6 +12653,7 @@
     "imports": [
       "desktop/config",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/imagedecode",
       "desktop/logging",
       "desktop/outputsize",
@@ -12691,7 +12735,8 @@
   },
   "login/internal/screen": {
     "imports": [
-      "desktop/i18n",
+      "desktop/i18n/greeterlocale",
+      "desktop/i18n/shelllocale",
       "desktop/shell/lockview",
       "login/internal/auth",
       "login/internal/fprint",
@@ -13141,6 +13186,7 @@
       "desktop/htmlview",
       "desktop/htmlview/htmlwidget",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/mime",
       "desktop/opener",
       "desktop/resources/symbolic",
@@ -15934,7 +15980,8 @@
   },
   "settings/internal/locale": {
     "imports": [
-      "desktop/i18n"
+      "desktop/i18n",
+      "desktop/i18n/settingslocale"
     ],
     "external": [
       "embed",
@@ -16002,6 +16049,7 @@
       "desktop/desktopentry",
       "desktop/geo",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/identity",
       "desktop/imagedecode",
       "desktop/imagedecode/helped",
@@ -16180,6 +16228,8 @@
       "desktop/feed",
       "desktop/formercommand",
       "desktop/gcpolicy",
+      "desktop/i18n/greeterlocale",
+      "desktop/i18n/settingslocale",
       "desktop/icons",
       "desktop/resources",
       "desktop/resources/symbolic/symbolictest",
@@ -16483,7 +16533,7 @@
       "time"
     ],
     "testImports": [
-      "desktop/i18n",
+      "desktop/i18n/settingslocale",
       "desktop/service/mpris",
       "desktop/service/niri",
       "desktop/service/pulse",
@@ -16704,7 +16754,7 @@
   "shell/internal/configdocs": {
     "imports": [
       "desktop/config",
-      "desktop/i18n"
+      "desktop/i18n/settingslocale"
     ],
     "external": [
       "fmt",
@@ -16775,7 +16825,7 @@
   "shell/internal/i18nids": {
     "testImports": [
       "desktop/i18n",
-      "desktop/i18n/locales/shell"
+      "desktop/i18n/shelllocale"
     ],
     "testExternal": [
       "go/ast",
@@ -16980,7 +17030,7 @@
   "shell/internal/tools/configref": {
     "imports": [
       "desktop/config",
-      "desktop/i18n",
+      "desktop/i18n/settingslocale",
       "lib/atomicfile",
       "lib/srcroot",
       "shell/internal/configdocs",
@@ -17117,6 +17167,7 @@
       "desktop/desktopentry",
       "desktop/drmconn",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/identity",
       "desktop/imagedecode/helped",
       "desktop/logging",
@@ -17266,7 +17317,7 @@
     ],
     "testImports": [
       "desktop/config",
-      "desktop/i18n"
+      "desktop/i18n/settingslocale"
     ],
     "testExternal": [
       "testing"
@@ -17345,6 +17396,7 @@
   "shell/service/automount": {
     "imports": [
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
       "desktop/service/notifications/notifymodel",
       "lib/desktopnotify",
@@ -17433,6 +17485,7 @@
   "shell/service/batteryalert": {
     "imports": [
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
       "desktop/service/powerprofiles",
       "desktop/service/powersupply",
@@ -17555,6 +17608,7 @@
     "imports": [
       "desktop/feed",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
       "lib/third_party/godbus",
       "lib/urischeme",
@@ -17929,6 +17983,7 @@
       "desktop/feed",
       "desktop/glob",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "lib/atomicfile",
       "lib/wallclock",
       "shell/internal/clock",
@@ -18272,6 +18327,7 @@
       "desktop/config",
       "desktop/desktopentry",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/opener",
       "desktop/pango",
       "desktop/resources/symbolic",
@@ -18326,7 +18382,6 @@
       "shell/service/launcher/modes/emojidata"
     ],
     "testImports": [
-      "desktop/i18n/locales/shell",
       "desktop/launchermatch",
       "desktop/mime",
       "desktop/opener/openertest",
@@ -18417,6 +18472,8 @@
       "desktop/desktopentry",
       "desktop/feed",
       "desktop/i18n",
+      "desktop/i18n/settingslocale",
+      "desktop/i18n/shelllocale",
       "desktop/identity",
       "desktop/launchermatch",
       "desktop/opener",
@@ -18540,7 +18597,6 @@
       "ctl/ops",
       "desktop/config/configtest",
       "desktop/fakeclock",
-      "desktop/i18n/locales/shell",
       "desktop/service/clipboard/historybudget",
       "desktop/shell/treetest",
       "desktop/terminal",
@@ -18731,6 +18787,7 @@
       "desktop/config",
       "desktop/feed",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/icons",
       "desktop/jinja",
       "desktop/service/notifications/notifymodel",
@@ -18757,7 +18814,6 @@
       "time"
     ],
     "testImports": [
-      "desktop/i18n/locales/shell",
       "desktop/identity",
       "desktop/resources/symbolic",
       "lib/dbustest",
@@ -19020,6 +19076,7 @@
     "imports": [
       "desktop/feed",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
       "lib/dbusx",
       "lib/desktopnotify",
@@ -19121,7 +19178,7 @@
     "imports": [
       "desktop/config",
       "desktop/feed",
-      "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/identity",
       "desktop/resources/symbolic",
       "desktop/service/pulse",
@@ -19367,6 +19424,7 @@
   "shell/service/sleepreport": {
     "imports": [
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
       "lib/desktopnotify",
       "lib/third_party/godbus",
@@ -19540,6 +19598,7 @@
     "imports": [
       "desktop/feed",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "lib/atomicfile",
       "lib/wallclock",
       "shell/internal/clock"
@@ -19667,6 +19726,7 @@
     ],
     "testImports": [
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/kernfs",
@@ -19712,10 +19772,10 @@
   "shell/service/udisks/volumename": {
     "imports": [
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "shell/service/udisks"
     ],
     "testImports": [
-      "desktop/i18n/locales/shell",
       "lib/testhome"
     ],
     "testExternal": [
@@ -19908,6 +19968,7 @@
       "desktop/glob",
       "desktop/htmlview",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/identity",
       "desktop/jinja",
       "desktop/logging",
@@ -20147,7 +20208,6 @@
       "desktop/config/configtest",
       "desktop/configfile",
       "desktop/fakeclock",
-      "desktop/i18n/locales/shell",
       "desktop/icons",
       "desktop/mime/mimetest",
       "desktop/mtp/usb",
@@ -20339,6 +20399,7 @@
       "desktop/glob",
       "desktop/htmlview",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/mime",
       "desktop/mounttable",
       "desktop/resources/symbolic",
@@ -20459,6 +20520,7 @@
       "desktop/config",
       "desktop/glob",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/mime",
       "desktop/shell/layers",
       "desktop/shell/reveal",
@@ -20534,6 +20596,7 @@
       "desktop/dochelper",
       "desktop/htmlview",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/launchermatch",
       "desktop/mime",
       "desktop/opener",
@@ -20654,6 +20717,7 @@
   "shell/shell/markup": {
     "imports": [
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
       "lib/intconv",
       "lib/render",
@@ -20687,7 +20751,7 @@
   },
   "shell/shell/notewindow": {
     "imports": [
-      "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/shell/widgets",
       "desktop/styling",
       "lib/render",
@@ -20720,7 +20784,7 @@
   "shell/shell/notifyui": {
     "imports": [
       "desktop/config",
-      "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/service/notifications/notifymodel",
       "desktop/shell/notifyview",
       "lib/fileuri",
@@ -20751,7 +20815,7 @@
   "shell/shell/osd": {
     "imports": [
       "desktop/config",
-      "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
       "desktop/service/mpris",
       "desktop/service/pulse",
@@ -20800,7 +20864,7 @@
     "imports": [
       "desktop/config",
       "desktop/feed",
-      "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/service/notifications/notifymodel",
       "desktop/shell/layers",
       "desktop/shell/notifyview",
@@ -20824,6 +20888,7 @@
     ],
     "testImports": [
       "desktop/fakeclock",
+      "desktop/i18n",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "lib/evdev",
@@ -20854,6 +20919,7 @@
       "desktop/config",
       "desktop/desktopentry",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/imagedecode/helped",
       "desktop/opener",
       "desktop/resources/symbolic",
@@ -20912,7 +20978,7 @@
   "shell/shell/powermenu": {
     "imports": [
       "desktop/config",
-      "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
       "desktop/shell/layers",
       "desktop/shell/reveal",
@@ -20943,6 +21009,7 @@
     "imports": [
       "desktop/config",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/shell/layers",
       "desktop/shell/reveal",
       "desktop/shell/widgets",
@@ -21016,6 +21083,7 @@
       "desktop/dochelper",
       "desktop/htmlview",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/mime",
       "desktop/resources/symbolic",
       "desktop/shell/preview",
@@ -21082,7 +21150,7 @@
   },
   "shell/shell/regionoverlay": {
     "imports": [
-      "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
       "desktop/shell/layers",
       "desktop/shell/widgets",
@@ -21128,7 +21196,7 @@
   "shell/shell/screenshot": {
     "imports": [
       "desktop/config",
-      "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/identity",
       "desktop/offheap",
       "desktop/resources/symbolic",
@@ -21180,7 +21248,7 @@
     "testImports": [
       "desktop/colorformat",
       "desktop/dochelper",
-      "desktop/i18n/locales/shell",
+      "desktop/i18n",
       "desktop/opener",
       "desktop/spawn",
       "desktop/swaytest",
@@ -21207,6 +21275,7 @@
     "imports": [
       "desktop/config",
       "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
       "desktop/shell/layers",
       "desktop/shell/reveal",
@@ -23709,6 +23778,7 @@
     ],
     "testImports": [
       "desktop/dochelper/dochelpertest",
+      "desktop/i18n/shelllocale",
       "desktop/mime/mimetest",
       "desktop/resources/symbolic/symbolictest",
       "desktop/shell/treetest",
