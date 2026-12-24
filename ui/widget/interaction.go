@@ -60,19 +60,20 @@ func pointerEventsNone(w Widget) bool {
 // widget.
 func clippedOut(w Widget, p Point) bool {
 	for ; w != nil; w = parentOf(w) {
-		n := nodeOf(w)
-		if n == nil {
-			continue
-		}
-		v := n.style(w)
-		if !v.Has(style.PropClipPath) || v.Clip.Empty() {
-			continue
-		}
-		if path, ok := clipShapePath(&v.Clip, n.bounds, radiusOr(v, 0)); ok && !path.Contains(float64(p.X)+0.5, float64(p.Y)+0.5) {
+		if n := nodeOf(w); n != nil && n.clipsOut(n.style(w), p) {
 			return true
 		}
 	}
 	return false
+}
+
+// clipsOut reports whether the clip-path of n, styled v, hides p.
+func (n *node) clipsOut(v *style.Values, p Point) bool {
+	if !v.Has(style.PropClipPath) || v.Clip.Empty() {
+		return false
+	}
+	path, ok := clipShapePath(&v.Clip, n.bounds, radiusOr(v, 0))
+	return ok && !path.Contains(float64(p.X)+0.5, float64(p.Y)+0.5)
 }
 
 // userSelectOf returns w's used user-select (CSS UI 4 §7.1): its own

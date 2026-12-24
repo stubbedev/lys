@@ -91,6 +91,12 @@ func NewCubicBezier(x1, y1, x2, y2 float64) CubicBezier {
 	return CubicBezier{ax: ax, bx: bx, cx: cx, ay: 1 - cy - by, by: by, cy: cy, sa: float64(3 * ax), sb: float64(2 * bx)}
 }
 
+// Controls are the curve's control points, x1, y1, x2 and y2.
+func (b CubicBezier) Controls() [4]float64 {
+	x1, y1 := b.cx/3, b.cy/3
+	return [4]float64{x1, y1, float64((b.bx+b.cx)/3) + x1, float64((b.by+b.cy)/3) + y1}
+}
+
 func clampUnit(v float64) float64 {
 	switch {
 	case v < 0:

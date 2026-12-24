@@ -169,6 +169,7 @@ func (a *Application) adoptSession(sess *wlsession.Session) {
 // themselves.
 func (a *Application) planRebuild() []*hostWindow {
 	plan := append([]*hostWindow(nil), a.windows...)
+	a.leaveInspected()
 	// Toasts are the application's widgets: they ride over to the
 	// rebuilt windows (rebuildWindows) instead of stopping.
 	a.carriedToasts = map[*hostWindow]movedToasts{}

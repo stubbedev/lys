@@ -27,7 +27,7 @@ Details: [Application model](application-model.md),
 | gettext (`gettext`, `ngettext`, `pgettext`, catalogs, locales) | `i18n`: pure-Go `.mo`/`.po` parsing, Plural-Forms, contexts, `Locales()`, `Load`/`LoadSystem`; `widget.SetMessageCatalog`, `Tr`, `TrN`, `TrCtx` for built-in and app strings |
 | `RelmAction`, `RelmActionGroup`, `menu!`, `set_accels_for_action` | typed `widget.Action`, `ParamAction[P]` and `StateAction[S]` (`Toggle`, `Target`); `ActionItem`/`CheckItem`/`RadioItem` menu rows; `BindAction` on buttons and toggles; `AddAccel` (chords) and subtree-scoped `AddScopedAccel` |
 | library logging | injectable `*slog.Logger` (`app.SetLogger`), silent by default |
-| GTK inspector | `LYS_UI_INSPECT=1`, `Application.SetInspect`, `widget.DumpTree` |
+| GTK inspector | `LYS_UI_INSPECT=1`, `Application.SetInspect` (what each frame cost, picking a widget), `widget.DumpTree` |
 
 ## Widgets
 

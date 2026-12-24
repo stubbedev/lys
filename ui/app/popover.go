@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/popup"
+	"github.com/stubbedev/lys/ui/internal/repaint"
 	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -955,6 +956,9 @@ type popSurface interface {
 	MarkFrame()
 	// RequestedSize, Gutter and Resize fit the surface to its content.
 	RequestedSize() (int, int)
+	// Size is the size it has, on HostSurface.
+	Size() (int, int)
+	HostSurface() *wl.Surface
 	// Position is where the compositor placed the surface relative to
 	// its parent, false before it did.
 	Position() (x, y int, ok bool)
@@ -981,6 +985,10 @@ type popPainter interface {
 	// false where it cannot fade the surface.
 	SetContentFade(alpha float64) bool
 	Shown() bool
+	// Watch has o hear the surface's frame passes, nil no one, and
+	// OweState has it commit state it was sent though nothing repaints.
+	Watch(o repaint.Observer)
+	OweState()
 	Close()
 }
 

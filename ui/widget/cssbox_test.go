@@ -569,7 +569,7 @@ func TestFirstLayoutResolvesScopedStyles(t *testing.T) {
 	}
 }
 
-// passthrough is a cache-less wrapper, as the inspector overlay is.
+// passthrough is a cache-less wrapper, as a window's root host is.
 type passthrough struct {
 	Nodeless
 	child Widget
@@ -641,7 +641,7 @@ func TestInvalidationClimbsPastAnUncachedWidget(t *testing.T) {
 }
 
 // A tree's top that is an uncached Base wrapper, as a window's
-// inspector overlay is, settles once what it holds is laid out: its own
+// root host is, settles once what it holds is laid out: its own
 // flags, which its Measure never clears, keep no layout pending for
 // good; a change inside it still does.
 func TestLayoutPendingUnderAnUncachedTopSettles(t *testing.T) {

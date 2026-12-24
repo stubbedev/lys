@@ -1,6 +1,7 @@
 package wlsession
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"sync"
@@ -35,6 +36,7 @@ type cursorState struct {
 	mu sync.Mutex
 
 	desired string // requested shape, as SetCursor received it
+	pinned  string // shape shown in place of desired (GrabInput), "" for none
 	shown   string // theme name the last apply resolved to
 	surface *wl.Surface
 
@@ -108,6 +110,15 @@ func (s *Session) SetCursor(name string) error {
 // onto whichever surface the pointer enters next.
 func (s *Session) restoreCursor() error { return s.SetCursor("") }
 
+// pinCursor shows name whatever SetCursor asks for, until it is pinned to
+// "": the shape asked for last shows again then.
+func (s *Session) pinCursor(name string) error {
+	s.crs.mu.Lock()
+	s.crs.pinned = name
+	s.crs.mu.Unlock()
+	return s.applyCursor()
+}
+
 // applyCursor pushes the current cursor shape to the compositor: one
 // shm buffer from the theme, attached to a dedicated cursor surface.
 // Animated cursors leave a frame timer armed behind it.
@@ -129,11 +140,12 @@ func (s *Session) applyCursor() error {
 		debug.Log("input", "cursor surface %d created", surf.Id())
 	}
 	c.gen++
-	if fc, ok := parseFileCursor(c.desired); ok {
-		c.shown, c.cur = c.desired, nil
+	shape := cmp.Or(c.pinned, c.desired)
+	if fc, ok := parseFileCursor(shape); ok {
+		c.shown, c.cur = shape, nil
 		return s.pushFileCursorLocked(fc)
 	}
-	return s.applyNamedCursorLocked(c.desired)
+	return s.applyNamedCursorLocked(shape)
 }
 
 // applyNamedCursorLocked shows the named shape: through the

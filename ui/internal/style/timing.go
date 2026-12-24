@@ -183,17 +183,16 @@ func parseSteps(args [][]token, cx *ctx) (Timing, bool) {
 // timingJump reads the steps() jump-position keyword.
 func timingJump(s string) (anim.StepPos, bool) {
 	switch s {
-	case "jump-start", "start":
+	case "start":
 		return anim.JumpStart, true
-	case "jump-end", "end":
+	case "end":
 		return anim.JumpEnd, true
-	case "jump-none":
-		return anim.JumpNone, true
-	case "jump-both":
-		return anim.JumpBoth, true
 	}
-	return 0, false
+	return keywordNamed[anim.StepPos](s, jumpNames)
 }
+
+// jumpNames spells each anim.StepPos.
+var jumpNames = []string{"jump-end", "jump-start", "jump-none", "jump-both"}
 
 // parseLinearPoints parses a linear() argument list (CSS Easing 2
 // §2.1): at least two points, each a number with up to two input

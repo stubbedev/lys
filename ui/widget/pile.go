@@ -94,6 +94,13 @@ func (p *Pile) Children() []Widget { return slices.Clone(p.kids) }
 // AppendChildren is Children into buf.
 func (p *Pile) AppendChildren(buf []Widget) []Widget { return append(buf, p.kids...) }
 
+func (p *Pile) appendPaintOrder(buf []Widget) []Widget {
+	from := len(buf)
+	buf = append(buf, p.kids...)
+	slices.Reverse(buf[from:])
+	return buf
+}
+
 // SetExpanded lays the cards out as a column (true) or stacks them.
 func (p *Pile) SetExpanded(on bool) {
 	if p.expanded == on {

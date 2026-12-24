@@ -759,7 +759,7 @@ func IsVisible(w Widget) bool {
 // children reads it alone — its own visibility is settled by its being
 // laid out, painted, or hit at all.
 func ownVisible(w Widget) bool {
-	if n, ok := w.(interface{ Visible() bool }); ok && !n.Visible() {
+	if turnedInvisible(w) {
 		return false
 	}
 	n := nodeOf(w)
@@ -773,6 +773,18 @@ func ownVisible(w Widget) bool {
 	if n.parent != nil || n.styleRoot {
 		v = n.style(w)
 	}
+	return displays(v)
+}
+
+// turnedInvisible reports whether SetVisible hid w.
+func turnedInvisible(w Widget) bool {
+	s, ok := w.(interface{ Visible() bool })
+	return ok && !s.Visible()
+}
+
+// displays reports whether a widget styled v has a box: anything but
+// display: none.
+func displays(v *style.Values) bool {
 	return !v.Has(style.PropDisplay) || v.Layout.Display != style.DisplayNone
 }
 
@@ -1461,6 +1473,7 @@ func PaintChild(cv *render.Canvas, w Widget) {
 		n.paintMoving(cv, w)
 	case effectsUnseen(cv, n.style(w), n.bounds):
 	default:
+		n.notePaint()
 		w.Paint(cv)
 	}
 	themeReader.Store(prev)
@@ -1488,6 +1501,7 @@ func paintOwn(cv *render.Canvas, w Widget) {
 		return
 	}
 	prev, shaper := n.readTheme(), n.shapeAs()
+	n.notePaint()
 	w.Paint(cv)
 	themeReader.Store(prev)
 	n.shapedAs(shaper)

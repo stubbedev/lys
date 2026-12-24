@@ -3,13 +3,11 @@ package app
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
-	"github.com/stubbedev/lys/ui/internal/inspect"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -39,6 +37,8 @@ func TestInspectKey(t *testing.T) {
 		{"ctrl+shift+i toggles", 'i', wlsession.ModCtrl | wlsession.ModShift, inspectToggle, true},
 		{"ctrl+shift+I toggles", 'I', wlsession.ModCtrl | wlsession.ModShift, inspectToggle, true},
 		{"ctrl+shift+d dumps", 'd', wlsession.ModCtrl | wlsession.ModShift, inspectDump, true},
+		{"ctrl+shift+c picks", 'c', wlsession.ModCtrl | wlsession.ModShift, inspectPick, true},
+		{"ctrl+c is not a chord", 'c', wlsession.ModCtrl, 0, false},
 		{"plain i is not a chord", 'i', 0, 0, false},
 		{"ctrl+i is not a chord", 'i', wlsession.ModCtrl, 0, false},
 		{"shift+i is not a chord", 'i', wlsession.ModShift, 0, false},
@@ -50,58 +50,6 @@ func TestInspectKey(t *testing.T) {
 		if ok != c.ok || got != c.want {
 			t.Errorf("%s: inspectKey = (%v, %v), want (%v, %v)", c.name, got, ok, c.want, c.ok)
 		}
-	}
-}
-
-// TestWindowInspectToggle builds a wire-free hostWindow around an
-// overlaid tree (the same wiring newWindow performs) and pins what
-// the toggle does to the overlay and the damage state.
-func TestWindowInspectToggle(t *testing.T) {
-	root, _ := chordTree(t)
-	w := &hostWindow{
-		host:   &fakeHost{w: 300, h: 200},
-		scale:  1,
-		router: &widget.Router{Root: root},
-		tip:    &tooltipCtl{since: time.Now()},
-		lastW:  300, lastH: 200,
-		dirty:     true,
-		inspector: inspect.NewOverlay(root),
-	}
-	w.inspector.SetRouter(w.router)
-
-	if w.inspector.On() {
-		t.Fatal("overlay starts on")
-	}
-	widget.CollectDamage(w.router.Root) // drain fixture invalidations
-
-	w.setInspect(true)
-	if !w.inspector.On() {
-		t.Error("setInspect(true) left the overlay off")
-	}
-	if !w.dirty {
-		t.Error("toggling did not mark the window dirty")
-	}
-	// The full-window rect must be pending, so the annotations
-	// actually appear even though no widget invalidated.
-	if _, any := widget.CollectDamage(w.router.Root); !any && w.damage.Empty() {
-		t.Error("no full-repaint rect queued; toggle would paint nothing")
-	}
-
-	w.setInspect(false)
-	if w.inspector.On() {
-		t.Error("setInspect(false) left the overlay on")
-	}
-}
-
-// TestOverlayWrappingIsTransparent pins that the app's overlay
-// wrapping keeps hit tests landing on real widgets.
-func TestOverlayWrappingIsTransparent(t *testing.T) {
-	root, entry := chordTree(t)
-	ov := inspect.NewOverlay(root)
-	ov.SetOn(true)
-	hit := ov.HitTest(widget.Point{X: 10, Y: 10})
-	if hit != widget.Widget(entry) {
-		t.Errorf("hit = %T, want the entry through the overlay", hit)
 	}
 }
 

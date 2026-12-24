@@ -91,6 +91,13 @@ func (c *ClipShape) Equal(o *ClipShape) bool {
 // Empty reports a shape that clips nothing.
 func (c ClipShape) Empty() bool { return c.Kind == ClipNone }
 
+// amountFilters are the filter functions of one number or percentage.
+var amountFilters = map[string]render.FilterKind{
+	"brightness": render.FilterBrightness, "contrast": render.FilterContrast, "grayscale": render.FilterGrayscale,
+	"invert": render.FilterInvert, "opacity": render.FilterOpacity, "saturate": render.FilterSaturate,
+	"sepia": render.FilterSepia,
+}
+
 // parseFilterList parses a filter or backdrop-filter value: `none` or
 // a function list, every function CSS's filter-effects defines here.
 // brightness() also folds its product into Values.Brightness, the
@@ -140,30 +147,6 @@ func parseFilterList(ts []token, cx *ctx, v *Values, out *render.Filters) bool {
 				return false
 			}
 			out.Append(render.FilterOp{Kind: render.FilterBlur, Amount: r})
-		case "brightness", "contrast", "grayscale", "invert", "opacity", "saturate", "sepia":
-			amt, ok := one(0)
-			if !ok {
-				return false
-			}
-			var kind render.FilterKind
-			switch name {
-			case "brightness":
-				kind = render.FilterBrightness
-				bright *= amt
-			case "contrast":
-				kind = render.FilterContrast
-			case "grayscale":
-				kind = render.FilterGrayscale
-			case "invert":
-				kind = render.FilterInvert
-			case "opacity":
-				kind = render.FilterOpacity
-			case "saturate":
-				kind = render.FilterSaturate
-			case "sepia":
-				kind = render.FilterSepia
-			}
-			out.Append(render.FilterOp{Kind: kind, Amount: amt})
 		case "hue-rotate":
 			if len(args) != 1 {
 				return false
@@ -202,7 +185,18 @@ func parseFilterList(ts []token, cx *ctx, v *Values, out *render.Filters) bool {
 			}
 			out.Append(render.FilterOp{Kind: render.FilterDropShadow, Shadow: sh})
 		default:
-			return false
+			kind, ok := amountFilters[name]
+			if !ok {
+				return false
+			}
+			amt, ok := one(0)
+			if !ok {
+				return false
+			}
+			if kind == render.FilterBrightness {
+				bright *= amt
+			}
+			out.Append(render.FilterOp{Kind: kind, Amount: amt})
 		}
 	}
 	if out.N > render.MaxFilters {
@@ -296,23 +290,6 @@ func parseMixBlendMode(ts []token, cx *ctx, v *Values) bool {
 		return false
 	}
 	v.Blend = m
-	return true
-}
-
-// parseIsolation parses isolation: isolate or auto.
-func parseIsolation(ts []token, cx *ctx, v *Values) bool {
-	comps := components(ts)
-	if len(comps) != 1 {
-		return false
-	}
-	switch rawName(comps[0]) {
-	case "isolate":
-		v.Isolate = true
-	case "auto":
-		v.Isolate = false
-	default:
-		return false
-	}
 	return true
 }
 
@@ -520,62 +497,5 @@ func parsePerspective(ts []token, cx *ctx, v *Values) bool {
 		return false
 	}
 	v.Perspective = n.v
-	return true
-}
-
-// parseTransformStyle parses transform-style: flat or preserve-3d.
-func parseTransformStyle(ts []token, cx *ctx, v *Values) bool {
-	comps := components(ts)
-	if len(comps) != 1 {
-		return false
-	}
-	switch rawName(comps[0]) {
-	case "preserve-3d":
-		v.Preserve3D = true
-	case "flat":
-		v.Preserve3D = false
-	default:
-		return false
-	}
-	return true
-}
-
-// parseBackfaceVisibility parses backface-visibility: visible or
-// hidden.
-func parseBackfaceVisibility(ts []token, cx *ctx, v *Values) bool {
-	comps := components(ts)
-	if len(comps) != 1 {
-		return false
-	}
-	switch rawName(comps[0]) {
-	case "hidden":
-		v.BackfaceHidden = true
-	case "visible":
-		v.BackfaceHidden = false
-	default:
-		return false
-	}
-	return true
-}
-
-// parseLayoutMotion parses lys-ui's -lys-layout-motion: none, or the
-// spring a change of the box's laid-out rect animates on.
-func parseLayoutMotion(ts []token, _ *ctx, v *Values) bool {
-	comps := components(ts)
-	if len(comps) != 1 {
-		return false
-	}
-	switch rawName(comps[0]) {
-	case "none":
-		v.LayoutMotion = LayoutMotionNone
-	case "smooth":
-		v.LayoutMotion = LayoutMotionSmooth
-	case "snappy":
-		v.LayoutMotion = LayoutMotionSnappy
-	case "bouncy":
-		v.LayoutMotion = LayoutMotionBouncy
-	default:
-		return false
-	}
 	return true
 }

@@ -248,6 +248,9 @@ func BounceSpring(bounce float64) (zeta, omega float64) {
 	return zeta, 7 / zeta
 }
 
+// SpringBounce is the bounce BounceSpring gave damping ratio zeta for.
+func SpringBounce(zeta float64) float64 { return 1 - zeta }
+
 // Bezier is a cubic-bezier curve's control points (x1, y1, x2, y2), as
 // data: the theme hands the same curves to stylesheets.
 type Bezier [4]float64

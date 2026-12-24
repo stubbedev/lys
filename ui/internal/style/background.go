@@ -215,13 +215,10 @@ func parseMaskRepeat(ts []token, _ *ctx, v *Values) bool {
 // maskModeNamed is the mask mode a mask-mode keyword names:
 // match-source masks as alpha does, for a mask that is an image.
 func maskModeNamed(s string) (render.MaskMode, bool) {
-	switch s {
-	case "match-source", "alpha":
+	if s == "match-source" {
 		return render.MaskAlpha, true
-	case "luminance":
-		return render.MaskLuminance, true
 	}
-	return 0, false
+	return keywordNamed[render.MaskMode](s, keywords[PropMaskMode])
 }
 
 // parseMaskMode parses mask-mode: match-source, alpha or luminance.

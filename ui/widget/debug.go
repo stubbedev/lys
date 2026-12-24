@@ -1,9 +1,10 @@
 // Debug plumbing shared by every widget: optional names plus the live
-// tree snapshot the inspector's dump and overlay render. This is the
-// always-available half of the inspector (see docs/inspector.md): the
-// dump only reads state, so it ships in prod binaries; the app-level
-// overlay and its keybindings live in internal/inspect and the app
-// package, gated behind LYS_UI_INSPECT or an explicit opt-in.
+// tree snapshot the inspector's dump renders. This is the
+// always-available half of the inspector (see docs/ui/inspector.md): the
+// dump only reads state, so it ships in prod binaries; the overlay, the
+// panel and their keybindings live in internal/inspect and the app
+// package, gated behind LYS_UI_INSPECT or an explicit opt-in, and read
+// the tree through Inspection.
 package widget
 
 import (

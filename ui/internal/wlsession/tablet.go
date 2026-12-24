@@ -193,7 +193,7 @@ func (t *toolState) HandleZwpTabletToolV2Frame(ev wlr.ZwpTabletToolV2FrameEvent)
 
 // frame routes the accumulated sample.
 func (t *toolState) frame() {
-	if h, ok := t.s.surfaceHandlers[t.surface].(SurfaceTabletHandler); ok {
+	if h, ok := t.s.receiver(t.surface).(SurfaceTabletHandler); ok {
 		h.HandleTabletFrame(t.sample)
 	}
 	if t.sample.ProximityOut {

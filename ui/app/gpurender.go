@@ -56,6 +56,8 @@ type gpuRenderer struct {
 	// render draws a frame on the device, a seam for tests: explicit for a
 	// consumer told when it is done through its sync_file, which never waits.
 	render func(l *render.List, t *gpu.Target, carry []gpu.Carry, explicit bool) (gpuFrame, error)
+	// stats is the device's LastFrameStats, a seam for tests.
+	stats func() gpu.FrameStats
 	// whole is the device's CopyStills, a seam for tests.
 	whole func()
 	// timelines are the device's timeline syncobjs where the compositor takes
@@ -348,7 +350,8 @@ func openRenderer(plan rendererPlan) (*gpuRenderer, error) {
 		return nil, err
 	}
 	r := &gpuRenderer{dev: dev, name: dev.Name(), modifiers: mods, rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), plan: plan, dmabufs: buffer.NewDmabufs(plan.now)}
-	r.render, r.whole, r.prepare, r.video = r.deviceFrame, dev.CopyStills, r.deviceTarget, r.deviceVideo
+	r.render, r.stats, r.whole = r.deviceFrame, dev.LastFrameStats, dev.CopyStills
+	r.prepare, r.video = r.deviceTarget, r.deviceVideo
 	if err := r.prepareDraw(); err != nil {
 		dev.Close()
 		return nil, err
@@ -561,6 +564,9 @@ func (r *gpuRenderer) Frame(b *buffer.Buffer, num int, carry []gpu.Carry, paint 
 	r.fault(err)
 	return buffer.FrameLost, nil
 }
+
+// FrameStats is what drawing the last frame took the device.
+func (r *gpuRenderer) FrameStats() gpu.FrameStats { return r.stats() }
 
 // Failed reports whether a frame failed, turning every surface to the
 // CPU.

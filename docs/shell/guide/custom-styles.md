@@ -47,9 +47,10 @@ The built-in rules are in lys-desktop's [`styling/css`](https://github.com/stubb
 
 | Key | Does |
 | --- | --- |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | Toggle the overlay |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | Toggle the inspector |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> | Pick a widget by click: its CSS node, classes and computed style show in the panel. <kbd>Escape</kbd> ends the pick |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | Print the focused surface's tree (bounds, role, hover, focus and press state) to the shell's stdout |
 
 Under systemd, stdout is in `journalctl --user -u lys-shell`. `LYS_UI_INSPECT=1` arms the inspector at startup.
 
-A dropdown closes on a click outside it. Set `bar.dropdown-autohide: false` to keep one open while inspecting it.
+A dropdown closes on a click outside it, except while picking. Set `bar.dropdown-autohide: false` to keep one open while inspecting it.

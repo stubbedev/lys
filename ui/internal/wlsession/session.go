@@ -277,6 +277,10 @@ type Session struct {
 	dropHandlers    map[*wl.Surface]SurfaceDropHandler
 	pointerFocus    *wl.Surface
 	grabSurface     *wl.Surface
+	// pointerAt is where the pointer was last on pointerFocus, and
+	// inputGrab takes the events of every surface while set (GrabInput).
+	pointerAt [2]float64
+	inputGrab *inputGrab
 
 	// keyboardFocus is the surface the compositor gives keyboard input
 	// to; keyboard events route through KeyboardFocus().
@@ -963,7 +967,7 @@ func (s *Session) pointerLost() {
 	focus := s.pointerFocus
 	s.pointerFocus = nil
 	if focus != nil {
-		if h := s.surfaceHandlers[focus]; h != nil {
+		if h := s.receiver(focus); h != nil {
 			h.HandlePointerLeave()
 		}
 	}
@@ -971,7 +975,7 @@ func (s *Session) pointerLost() {
 	// focus: a drag whose pointer died must end on the surface that
 	// holds it, not only on wherever focus had drifted.
 	if grab != nil && grab != focus {
-		if h := s.surfaceHandlers[grab]; h != nil {
+		if h := s.receiver(grab); h != nil {
 			h.HandlePointerLeave()
 		}
 	}
@@ -1122,7 +1126,7 @@ func (s *Session) pointerTarget() SurfacePointerHandler {
 	if surf == nil {
 		return nil
 	}
-	return s.surfaceHandlers[surf]
+	return s.receiver(surf)
 }
 
 // HandleSeatName implements wl.SeatNameHandler.
@@ -1149,9 +1153,10 @@ func (s *Session) HandlePointerEnter(ev wl.PointerEnterEvent) {
 	s.crs.mu.Unlock()
 	_ = s.applyCursor()
 	s.pointerFocus = ev.Surface
+	s.pointerAt = [2]float64{float64(ev.SurfaceX), float64(ev.SurfaceY)}
 	debug.Log("input", "wire enter surf=%d (%.1f,%.1f)",
 		surfaceID(ev.Surface), ev.SurfaceX, ev.SurfaceY)
-	if h := s.surfaceHandlers[ev.Surface]; h != nil {
+	if h := s.receiver(ev.Surface); h != nil {
 		h.HandlePointerEnter(float64(ev.SurfaceX), float64(ev.SurfaceY))
 	}
 }
@@ -1176,7 +1181,7 @@ func (s *Session) HandlePointerLeave(ev wl.PointerLeaveEvent) {
 	if !grabbed {
 		_ = s.restoreCursor()
 	}
-	if h := s.surfaceHandlers[ev.Surface]; h != nil {
+	if h := s.receiver(ev.Surface); h != nil {
 		h.HandlePointerLeave()
 	}
 }
@@ -1184,6 +1189,7 @@ func (s *Session) HandlePointerLeave(ev wl.PointerLeaveEvent) {
 // HandlePointerMotion implements wl.PointerMotionHandler: routed to
 // the grabbed surface during a drag, else the focused surface.
 func (s *Session) HandlePointerMotion(ev wl.PointerMotionEvent) {
+	s.pointerAt = [2]float64{float64(ev.SurfaceX), float64(ev.SurfaceY)}
 	if h := s.pointerTarget(); h != nil {
 		h.HandlePointerMotion(float64(ev.SurfaceX), float64(ev.SurfaceY))
 	}

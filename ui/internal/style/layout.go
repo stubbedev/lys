@@ -10,7 +10,6 @@ package style
 
 import (
 	"math"
-	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -320,7 +319,7 @@ var textWideProps = setOf(PropTextOverflow, PropLineClamp)
 func layoutPropDefs() map[string]propDef {
 	return map[string]propDef{
 		"display":  {setOf(PropDisplay), parseDisplay},
-		"position": enumInto[Position](PropPosition, "static", "relative", "absolute", "fixed", "sticky"),
+		"position": enumInto[Position](PropPosition),
 		"top":      sizingInto(PropTop, insetForms),
 		"right":    sizingInto(PropRight, insetForms),
 		"bottom":   sizingInto(PropBottom, insetForms),
@@ -334,15 +333,15 @@ func layoutPropDefs() map[string]propDef {
 		"min-height":   sizingInto(PropMinHeight, sizeForms),
 		"max-width":    sizingInto(PropMaxWidth, maxForms),
 		"max-height":   sizingInto(PropMaxHeight, maxForms),
-		"box-sizing":   enumInto[BoxSizing](PropBoxSizing, "content-box", "border-box"),
+		"box-sizing":   enumInto[BoxSizing](PropBoxSizing),
 		"aspect-ratio": {setOf(PropAspectRatio), parseAspectRatio},
 
 		"flex":            {setOf(PropFlexGrow, PropFlexShrink, PropFlexBasis), parseFlex},
 		"flex-grow":       factorInto(PropFlexGrow),
 		"flex-shrink":     factorInto(PropFlexShrink),
 		"flex-basis":      sizingInto(PropFlexBasis, basisForms),
-		"flex-direction":  enumInto[FlexDirection](PropFlexDirection, flexDirectionNames...),
-		"flex-wrap":       enumInto[FlexWrap](PropFlexWrap, flexWrapNames...),
+		"flex-direction":  enumInto[FlexDirection](PropFlexDirection),
+		"flex-wrap":       enumInto[FlexWrap](PropFlexWrap),
 		"flex-flow":       {setOf(PropFlexDirection, PropFlexWrap), parseFlexFlow},
 		"order":           intInto(PropOrder),
 		"justify-content": alignInto(PropJustifyContent, justifyContentKinds),
@@ -355,50 +354,15 @@ func layoutPropDefs() map[string]propDef {
 		"column-gap":      gapInto(PropColumnGap),
 
 		"overflow":   {setOf(PropOverflowX, PropOverflowY), parseOverflow},
-		"overflow-x": enumInto[Overflow](PropOverflowX, overflowNames...),
-		"overflow-y": enumInto[Overflow](PropOverflowY, overflowNames...),
-		"visibility": enumInto[Visibility](PropVisibility, "visible", "hidden", "collapse"),
-		"float":      enumInto[Float](PropFloat, "none", "left", "right", "inline-start", "inline-end"),
-		"clear":      enumInto[Clear](PropClear, "none", "left", "right", "both", "inline-start", "inline-end"),
+		"overflow-x": enumInto[Overflow](PropOverflowX),
+		"overflow-y": enumInto[Overflow](PropOverflowY),
+		"visibility": enumInto[Visibility](PropVisibility),
+		"float":      enumInto[Float](PropFloat),
+		"clear":      enumInto[Clear](PropClear),
 
 		"object-fit":      {setOf(PropObjectFit), parseObjectFit},
 		"object-position": {setOf(PropObjectPosition), parseObjectPosition},
 	}
-}
-
-// The keyword tables whose order is the enum's.
-var (
-	flexDirectionNames = []string{"row", "row-reverse", "column", "column-reverse"}
-	flexWrapNames      = []string{"nowrap", "wrap", "wrap-reverse"}
-	overflowNames      = []string{"visible", "hidden", "clip", "scroll", "auto"}
-)
-
-// enumInto parses one keyword out of names, the enum's values in
-// order: names[i] computes to T(i).
-//
-//go:noinline
-func enumInto[T ~uint8](p Prop, names ...string) propDef {
-	get := fieldOf[T](p)
-	return propDef{setOf(p), func(ts []token, _ *ctx, v *Values) bool {
-		k, ok := keywordOf[T](components(ts), names)
-		if ok {
-			*get(v) = k
-		}
-		return ok
-	}}
-}
-
-// keywordOf finds the single identifier comps holds in names.
-func keywordOf[E ~uint8](comps [][]token, names []string) (E, bool) {
-	s, ok := identOf(comps)
-	if !ok {
-		return 0, false
-	}
-	i := slices.Index(names, s)
-	if i < 0 || i > math.MaxUint8 {
-		return 0, false
-	}
-	return E(i), true
 }
 
 // lengthPctOf evaluates one <length-percentage> component: a length
@@ -695,11 +659,11 @@ func parseFlexFlow(ts []token, _ *ctx, v *Values) bool {
 	haveDir, haveWrap := false, false
 	for _, c := range comps {
 		one := [][]token{c}
-		if k, ok := keywordOf[FlexDirection](one, flexDirectionNames); ok && !haveDir {
+		if k, ok := keywordOf[FlexDirection](one, keywords[PropFlexDirection]); ok && !haveDir {
 			dir, haveDir = k, true
 			continue
 		}
-		if k, ok := keywordOf[FlexWrap](one, flexWrapNames); ok && !haveWrap {
+		if k, ok := keywordOf[FlexWrap](one, keywords[PropFlexWrap]); ok && !haveWrap {
 			wrap, haveWrap = k, true
 			continue
 		}
@@ -841,28 +805,7 @@ func parseDisplay(ts []token, _ *ctx, v *Values) bool {
 func displayOf(words []string) (Display, bool) {
 	switch len(words) {
 	case 1:
-		switch words[0] {
-		case "block":
-			return DisplayBlock, true
-		case "inline":
-			return DisplayInline, true
-		case "inline-block":
-			return DisplayInlineBlock, true
-		case "flow-root":
-			return DisplayFlowRoot, true
-		case "flex":
-			return DisplayFlex, true
-		case "inline-flex":
-			return DisplayInlineFlex, true
-		case "grid":
-			return DisplayGrid, true
-		case "inline-grid":
-			return DisplayInlineGrid, true
-		case "contents":
-			return DisplayContents, true
-		case "none":
-			return DisplayNone, true
-		}
+		return keywordNamed[Display](words[0], keywords[PropDisplay])
 	case 2:
 		outer, inner := words[0], words[1]
 		if outer == "flow" || outer == "flow-root" || outer == "flex" || outer == "grid" {

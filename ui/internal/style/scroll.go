@@ -87,23 +87,6 @@ const (
 	GutterBothEdges
 )
 
-// parseScrollBehavior parses scroll-behavior: auto or smooth.
-func parseScrollBehavior(ts []token, cx *ctx, v *Values) bool {
-	comps := components(ts)
-	if len(comps) != 1 || comps[0][0].kind != tkIdent {
-		return false
-	}
-	switch strings.ToLower(comps[0][0].s) {
-	case "auto":
-		v.ScrollSmooth = false
-	case "smooth":
-		v.ScrollSmooth = true
-	default:
-		return false
-	}
-	return true
-}
-
 // parseScrollSnapType parses scroll-snap-type: none, or an axis
 // (x, y, block, inline, both) with an optional strictness
 // (proximity, mandatory).
@@ -146,26 +129,19 @@ func parseScrollSnapType(ts []token, cx *ctx, v *Values) bool {
 	return true
 }
 
+// snapEdgeNames spells each SnapAlignK.
+var snapEdgeNames = []string{"none", "start", "end", "center"}
+
 // parseScrollSnapAlign parses scroll-snap-align: one value for both
 // axes, or the block then inline value.
 func parseScrollSnapAlign(ts []token, cx *ctx, v *Values) bool {
 	var ks []SnapAlignK
 	for _, c := range components(ts) {
-		if c[0].kind != tkIdent {
+		k, ok := keywordOf[SnapAlignK]([][]token{c}, snapEdgeNames)
+		if !ok {
 			return false
 		}
-		switch strings.ToLower(c[0].s) {
-		case "none":
-			ks = append(ks, SnapNone)
-		case "start":
-			ks = append(ks, SnapStart)
-		case "end":
-			ks = append(ks, SnapEnd)
-		case "center":
-			ks = append(ks, SnapCenter)
-		default:
-			return false
-		}
+		ks = append(ks, k)
 	}
 	switch len(ks) {
 	case 1:
@@ -178,53 +154,19 @@ func parseScrollSnapAlign(ts []token, cx *ctx, v *Values) bool {
 	return true
 }
 
-// parseScrollSnapStop parses scroll-snap-stop: normal or always.
-func parseScrollSnapStop(ts []token, cx *ctx, v *Values) bool {
+// parseOverscroll parses the overscroll-behavior shorthand: auto,
+// contain or none for both axes, or for x then y.
+func parseOverscroll(ts []token, _ *ctx, v *Values) bool {
 	comps := components(ts)
-	if len(comps) != 1 || comps[0][0].kind != tkIdent {
+	if len(comps) < 1 || len(comps) > 2 {
 		return false
 	}
-	switch strings.ToLower(comps[0][0].s) {
-	case "normal":
-		v.SnapStopAlways = false
-	case "always":
-		v.SnapStopAlways = true
-	default:
-		return false
+	x, okX := keywordOf[Overscroll](comps[:1], overscrollNames)
+	y, okY := keywordOf[Overscroll](comps[len(comps)-1:], overscrollNames)
+	if okX && okY {
+		v.Overscroll = [2]Overscroll{x, y}
 	}
-	return true
-}
-
-// parseOverscroll parses overscroll-behavior or one axis longhand:
-// auto, contain or none, one value or the x then y pair.
-func parseOverscroll(ts []token, _ *ctx, v *Values, axis int) bool {
-	var vals []Overscroll
-	for _, c := range components(ts) {
-		if c[0].kind != tkIdent {
-			return false
-		}
-		switch strings.ToLower(c[0].s) {
-		case "auto":
-			vals = append(vals, OverscrollAuto)
-		case "contain":
-			vals = append(vals, OverscrollContain)
-		case "none":
-			vals = append(vals, OverscrollNone)
-		default:
-			return false
-		}
-	}
-	if len(vals) < 1 || len(vals) > 2 {
-		return false
-	}
-	if axis == 0 {
-		// The shorthand: one value covers both axes, the second is y.
-		v.Overscroll[0] = vals[0]
-		v.Overscroll[1] = vals[len(vals)-1]
-	} else {
-		v.Overscroll[1] = vals[0]
-	}
-	return true
+	return okX && okY
 }
 
 // parseScrollbarColor parses scrollbar-color: auto or two colors
@@ -249,25 +191,6 @@ func parseScrollbarColor(ts []token, cx *ctx, v *Values) bool {
 	}
 	v.BarColorAuto = false
 	v.BarThumb, v.BarTrack = cx.resolve(thumb), cx.resolve(track)
-	return true
-}
-
-// parseScrollbarWidth parses scrollbar-width: auto, thin or none.
-func parseScrollbarWidth(ts []token, cx *ctx, v *Values) bool {
-	comps := components(ts)
-	if len(comps) != 1 || comps[0][0].kind != tkIdent {
-		return false
-	}
-	switch strings.ToLower(comps[0][0].s) {
-	case "auto":
-		v.BarWidth = BarWidthAuto
-	case "thin":
-		v.BarWidth = BarWidthThin
-	case "none":
-		v.BarWidth = BarWidthNone
-	default:
-		return false
-	}
 	return true
 }
 

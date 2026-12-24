@@ -898,6 +898,13 @@ func (b *Box) stackAt(k int) int {
 	return k
 }
 
+func (b *Box) appendPaintOrder(buf []Widget) []Widget {
+	for k := range b.child {
+		buf = append(buf, b.child[b.stackAt(k)].w)
+	}
+	return buf
+}
+
 // restack orders the children by their CSS stacking keys; with every
 // key zero the order is the tree's and the buffer stays empty.
 func (b *Box) restack(mode layoutMode) {

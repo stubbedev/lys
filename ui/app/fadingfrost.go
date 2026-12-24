@@ -162,7 +162,7 @@ type wirePlane struct {
 const clearPixel = 4
 
 func (a *Application) openFrostPlane(subc *wl.Subcompositor, parent *wl.Surface) (frostPlane, error) {
-	ss, err := a.newSubsurface(subc, parent, subsurfaceSynced)
+	ss, err := a.newSubsurface(subc, parent, subsurfaceBelow, subsurfaceSynced)
 	if err != nil {
 		return nil, err
 	}

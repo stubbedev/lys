@@ -89,7 +89,7 @@ func parseTextDecoration(ts []token, cx *ctx, v *Values) bool {
 				lines = true
 				continue
 			}
-			if st, ok := decorationStyles[name]; ok && !style {
+			if st, ok := keywordNamed[render.DecorationStyle](name, keywords[PropTextDecorationStyle]); ok && !style {
 				d.Style, style = st, true
 				continue
 			}
@@ -144,28 +144,7 @@ func parseTextDecorationLine(ts []token, _ *ctx, v *Values) bool {
 	return true
 }
 
-// parseTextDecorationStyle parses text-decoration-style: solid,
-// double, dotted, dashed or wavy.
-func parseTextDecorationStyle(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	st, ok := decorationStyles[s]
-	if !ok {
-		return false
-	}
-	v.Decoration.Style = st
-	return true
+// decorationLines are text-decoration-line's keywords.
+var decorationLines = map[string]render.DecorationLine{
+	"underline": render.Underline, "overline": render.Overline, "line-through": render.LineThrough,
 }
-
-// decorationLines and decorationStyles are text-decoration's keywords.
-var (
-	decorationLines = map[string]render.DecorationLine{
-		"underline": render.Underline, "overline": render.Overline, "line-through": render.LineThrough,
-	}
-	decorationStyles = map[string]render.DecorationStyle{
-		"solid": render.DecorationSolid, "double": render.DecorationDouble, "dotted": render.DecorationDotted,
-		"dashed": render.DecorationDashed, "wavy": render.DecorationWavy,
-	}
-)

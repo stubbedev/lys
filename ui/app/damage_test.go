@@ -19,7 +19,6 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/buffer"
-	"github.com/stubbedev/lys/ui/internal/inspect"
 	"github.com/stubbedev/lys/ui/internal/presentpace"
 	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -762,37 +761,6 @@ func TestScrollStepPaintsOnlyItsStrip(t *testing.T) {
 	}
 	if got := render.UnionAll(damage); got.Intersect(sc.Bounds()) != got || got.W*got.H < 300*300 {
 		t.Errorf("wire damage %+v, want the viewport %+v, which moved", got, sc.Bounds())
-	}
-}
-
-// A window hosts its tree behind the inspector overlay: while it is off
-// a scroll step moves its pixels through it and paints only its strip;
-// while it is on, painting over the whole tree, the step repaints its
-// view.
-func TestAScrollStepMovesThroughTheInspectorOverlayOnlyWhileItIsOff(t *testing.T) {
-	for _, on := range []bool{false, true} {
-		h, sc, _ := scrollWindow(t)
-		ov, ok := h.wnd.router.Root.(*inspect.Overlay)
-		if !ok {
-			t.Fatalf("the window hosts its tree in a %T, want the inspector overlay", h.wnd.router.Root)
-		}
-		ov.SetOn(on)
-		h.frame()
-		y := 0
-		nudge := func() { y += 10; sc.SetOffset(0, y) }
-		h.warm(nudge, 4)
-		nudge()
-		painted, _ := h.frame()
-		view := sc.Bounds()
-		switch strip := 400 * 10 * 2; {
-		case !on && painted > strip:
-			t.Errorf("a 10 px step behind the inspector at rest painted %d px, want its strip, at most %d", painted, strip)
-		case on && painted < view.W*view.H:
-			t.Errorf("a 10 px step under the inspector's annotations painted %d px, want its whole view, %d", painted, view.W*view.H)
-		}
-		if !on {
-			assertShowsWholePaint(t, h, 0)
-		}
 	}
 }
 

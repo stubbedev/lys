@@ -34,6 +34,8 @@ import (
 type Renderer interface {
 	NewBuffer(sess *wlsession.Session, ext buffer.Extent, scale int) (*buffer.Buffer, error)
 	Frame(b *buffer.Buffer, num int, carry []gpu.Carry, paint func(cv *render.Canvas)) (buffer.FrameOutcome, error)
+	// FrameStats is what drawing the last frame took.
+	FrameStats() gpu.FrameStats
 	Failed() bool
 }
 
@@ -77,12 +79,15 @@ type Painter struct {
 	mapped bool
 	dirty  atomic.Bool
 	// blur is the compositor blur behind the content; fade is the
-	// surface opacity last sent, fading set whether one went out, and
-	// fadeOwed set while it waits for a commit.
-	blur     blursync.Sync
-	fade     float64
-	fading   bool
-	fadeOwed bool
+	// surface opacity last sent and fading set whether one went out.
+	blur   blursync.Sync
+	fade   float64
+	fading bool
+	// stateOwed is set while surface state waits for a commit: an opacity
+	// sent, or what an owner sent (OweState).
+	stateOwed bool
+	// watcher hears the popup's frame passes (Watch), nil without one.
+	watcher repaint.Observer
 	// contentFade is the fade the content hands the compositor
 	// (SetContentFade), 1 until it does.
 	contentFade float64
@@ -331,7 +336,10 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 		pc.damage.Full(bounds)
 	}
 	if pc.damage.Empty() {
-		if !pc.fadeOwed {
+		if pc.watcher != nil {
+			pc.watcher.Passed(repaint.Pass{})
+		}
+		if !pc.stateOwed {
 			return false, true, nil
 		}
 		return pc.commitState()
@@ -355,6 +363,9 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 	carryFrom := pc.pool.CopyForward(b)
 	carry := pc.damage.Blit(b, front, carryFrom)
 	rects, changed, regions := pc.damage.Plan(b, int(pc.frac120), buffer.Carried(b, carryFrom))
+	if pc.watcher != nil {
+		pc.watcher.Painting()
+	}
 	outcome, err := pc.paint(b, carry, regions)
 	if err != nil {
 		return false, false, err
@@ -403,9 +414,12 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 	if feedback != nil {
 		feedback.Plan(plan)
 	}
-	pc.fadeOwed = false
+	pc.stateOwed = false
 	if err := pc.presented(b, changed); err != nil {
 		return false, false, err
+	}
+	if pc.watcher != nil {
+		pc.watcher.Passed(repaint.DrawnPass(b, pc.gpu, rects, repaint.Area(regions)))
 	}
 	if debug.Enabled {
 		painted := 0
@@ -453,7 +467,7 @@ func (pc *Painter) syncSurface() {
 			morph.SetCompositorFade(false)
 			return
 		}
-		pc.fade, pc.fading, pc.fadeOwed = fade, true, true
+		pc.fade, pc.fading, pc.stateOwed = fade, true, true
 	}
 	morph.SetCompositorFade(motionFades)
 }
@@ -494,6 +508,16 @@ func (pc *Painter) SetContentFade(alpha float64) bool {
 	return true
 }
 
+// Watch has o hear the popup's frame passes, nil no one.
+func (pc *Painter) Watch(o repaint.Observer) { pc.watcher = o }
+
+// OweState has the next pass commit surface state sent from outside the
+// painter, such as where a subsurface stands, though nothing repaints.
+func (pc *Painter) OweState() {
+	pc.stateOwed = true
+	pc.dirty.Store(true)
+}
+
 // commitState commits the surface state frame owes with no new
 // buffer: an opacity that changed while nothing repainted.
 func (pc *Painter) commitState() (committed, live bool, err error) {
@@ -508,7 +532,7 @@ func (pc *Painter) commitState() (committed, live bool, err error) {
 	if err := pc.surf.Commit(); err != nil {
 		return false, false, err
 	}
-	pc.fadeOwed = false
+	pc.stateOwed = false
 	pc.framePending = true
 	return true, true, nil
 }

@@ -60,7 +60,7 @@ func (a *Application) gpuSurfaceFor(area *widget.GPUArea) (widget.GPUSurface, er
 		return nil, ErrNoSubsurfaces
 	}
 	parent := hw.host.HostSurface()
-	ss, err := a.newSubsurface(sub, parent, subsurfaceDesync)
+	ss, err := a.newSubsurface(sub, parent, subsurfaceBelow, subsurfaceDesync)
 	if err != nil {
 		return nil, fmt.Errorf("app: GPUArea: %w", err)
 	}
@@ -107,11 +107,8 @@ type gpuSurface struct {
 const gpuImageBuffers = 3
 
 func (s *gpuSurface) deviceSize() widget.Size {
-	if s.vp == nil {
-		k := scale.IntegerScale(s.hw.frac120)
-		return widget.Size{W: s.bounds.W * k, H: s.bounds.H * k}
-	}
-	return widget.Size{W: scale.DeviceSize(s.bounds.W, s.hw.frac120), H: scale.DeviceSize(s.bounds.H, s.hw.frac120)}
+	size := s.subsurface.deviceSize(s.bounds.W, s.bounds.H, s.hw.frac120)
+	return widget.Size{W: size.W, H: size.H}
 }
 
 func (s *gpuSurface) Place(r render.Rect) {

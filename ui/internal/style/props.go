@@ -49,7 +49,7 @@ func init() {
 		"filter":                {setOf(PropFilter), parseFilter},
 		"backdrop-filter":       {setOf(PropBackdropFilter), parseBackdropFilter},
 		"mix-blend-mode":        {setOf(PropMixBlendMode), parseMixBlendMode},
-		"isolation":             {setOf(PropIsolation), parseIsolation},
+		"isolation":             flagInto(PropIsolation),
 		"clip-path":             {setOf(PropClipPath), parseClipPath},
 		"mask":                  {setOf(PropMaskImage, PropMaskPosition, PropMaskSize, PropMaskRepeat, PropMaskMode), parseMask},
 		"mask-image":            {setOf(PropMaskImage), parseMaskImage},
@@ -58,10 +58,10 @@ func init() {
 		"mask-repeat":           {setOf(PropMaskRepeat), parseMaskRepeat},
 		"mask-mode":             {setOf(PropMaskMode), parseMaskMode},
 		"perspective":           {setOf(PropPerspective), parsePerspective},
-		"transform-style":       {setOf(PropTransformStyle), parseTransformStyle},
-		"backface-visibility":   {setOf(PropBackfaceVisibility), parseBackfaceVisibility},
-		"-lys-layout-motion":    {setOf(PropLayoutMotion), parseLayoutMotion},
-		"container-type":        {setOf(PropContainerType), parseContainerType},
+		"transform-style":       flagInto(PropTransformStyle),
+		"backface-visibility":   flagInto(PropBackfaceVisibility),
+		"-lys-layout-motion":    enumInto[LayoutMotion](PropLayoutMotion),
+		"container-type":        enumInto[ContainerType](PropContainerType),
 		"container-name":        {setOf(PropContainerName), parseContainerName},
 		"container":             {setOf(PropContainerName, PropContainerType), parseContainer},
 
@@ -125,7 +125,7 @@ func init() {
 		"font-style":              {setOf(PropFontStyle), parseFontStyle},
 		"font":                    {setOf(PropFontFamily, PropFontSize, PropFontWeight, PropFontStyle, PropLineHeight), parseFont},
 		"letter-spacing":          {setOf(PropLetterSpacing), parseLetterSpacing},
-		"text-transform":          {setOf(PropTextTransform), parseTextTransform},
+		"text-transform":          enumInto[TextTransform](PropTextTransform),
 		"line-height":             {setOf(PropLineHeight), parseLineHeight},
 		"transform":               {setOf(PropTransform), parseTransform},
 		"transform-origin":        {setOf(PropTransformOrigin), parseTransformOrigin},
@@ -151,7 +151,7 @@ func init() {
 		"animation-play-state":      {setOf(PropAnimationPlayState), parseAnimationPlayState},
 		"animation-composition":     keywordListInto(PropAnimComposition, animCompositions),
 
-		"scroll-behavior":       {setOf(PropScrollBehavior), parseScrollBehavior},
+		"scroll-behavior":       flagInto(PropScrollBehavior),
 		"scroll-margin":         sidesInto(PropScrollMarginTop, true),
 		"scroll-margin-top":     lengthInto(PropScrollMarginTop, true),
 		"scroll-margin-right":   lengthInto(PropScrollMarginRight, true),
@@ -164,12 +164,12 @@ func init() {
 		"scroll-padding-left":   lengthInto(PropScrollPaddingLeft, false),
 		"scroll-snap-type":      {setOf(PropScrollSnapType), parseScrollSnapType},
 		"scroll-snap-align":     {setOf(PropScrollSnapAlign), parseScrollSnapAlign},
-		"scroll-snap-stop":      {setOf(PropScrollSnapStop), parseScrollSnapStop},
-		"overscroll-behavior":   {setOf(PropOverscrollX, PropOverscrollY), func(ts []token, cx *ctx, v *Values) bool { return parseOverscroll(ts, cx, v, 0) }},
-		"overscroll-behavior-x": {setOf(PropOverscrollX), func(ts []token, cx *ctx, v *Values) bool { return parseOverscroll(ts, cx, v, 0) }},
-		"overscroll-behavior-y": {setOf(PropOverscrollY), func(ts []token, cx *ctx, v *Values) bool { return parseOverscroll(ts, cx, v, 1) }},
+		"scroll-snap-stop":      flagInto(PropScrollSnapStop),
+		"overscroll-behavior":   {setOf(PropOverscrollX, PropOverscrollY), parseOverscroll},
+		"overscroll-behavior-x": enumInto[Overscroll](PropOverscrollX),
+		"overscroll-behavior-y": enumInto[Overscroll](PropOverscrollY),
 		"scrollbar-color":       {setOf(PropScrollbarColor), parseScrollbarColor},
-		"scrollbar-width":       {setOf(PropScrollbarWidth), parseScrollbarWidth},
+		"scrollbar-width":       enumInto[uint8](PropScrollbarWidth),
 		"scrollbar-gutter":      {setOf(PropScrollbarGutter), parseScrollbarGutter},
 		"-gtk-icon-transform":   {setOf(PropIconTransform), parseIconTransform},
 		"-gtk-icon-source":      {setOf(PropIconSource), parseIconSource},
@@ -177,47 +177,51 @@ func init() {
 		"caret-color":           {setOf(PropCaretColor), parseCaretColor},
 		"text-decoration":       {textDecorationProps, parseTextDecoration},
 		"text-decoration-line":  {setOf(PropTextDecorationLine), parseTextDecorationLine},
-		"text-decoration-style": {setOf(PropTextDecorationStyle), parseTextDecorationStyle},
+		"text-decoration-style": enumInto[render.DecorationStyle](PropTextDecorationStyle),
 		"text-decoration-color": colorInto(PropTextDecorationColor),
 		"text-shadow":           {setOf(PropTextShadow), parseTextShadow},
 		"cursor":                {setOf(PropCursor), parseCursor},
-		"pointer-events":        {setOf(PropPointerEvents), parsePointerEvents},
-		"user-select":           {setOf(PropUserSelect), parseUserSelect},
-		"caret-shape":           {setOf(PropCaretShape), parseCaretShape},
+		"pointer-events":        enumInto[PointerEvents](PropPointerEvents),
+		"user-select":           enumInto[UserSelect](PropUserSelect),
+		"caret-shape":           enumInto[CaretShape](PropCaretShape),
 		"accent-color":          {setOf(PropAccentColor), parseAccentColor},
-		"appearance":            {setOf(PropAppearance), parseAppearance},
+		"appearance":            enumInto[Appearance](PropAppearance),
 		"touch-action":          {setOf(PropTouchAction), parseTouchAction},
 
 		"text-align":              {setOf(PropTextAlign), parseTextAlign},
 		"text-indent":             {setOf(PropTextIndent), parseTextIndent},
-		"white-space":             {setOf(PropWhiteSpace), parseWhiteSpace},
-		"word-break":              {setOf(PropWordBreak), parseWordBreak},
-		"line-break":              {setOf(PropLineBreak), parseLineBreak},
-		"hyphens":                 {setOf(PropHyphens), parseHyphens},
+		"white-space":             enumInto[WhiteSpace](PropWhiteSpace),
+		"word-break":              enumInto[WordBreak](PropWordBreak),
+		"line-break":              enumInto[LineBreakK](PropLineBreak),
+		"hyphens":                 enumInto[HyphensK](PropHyphens),
 		"word-spacing":            {setOf(PropWordSpacing), parseWordSpacing},
 		"vertical-align":          {setOf(PropVerticalAlign), parseVerticalAlign},
 		"line-clamp":              {setOf(PropLineClamp), parseLineClamp},
-		"-webkit-line-clamp":      {setOf(PropLineClamp), parseLineClamp},
-		"text-overflow":           {setOf(PropTextOverflow), parseTextOverflow},
-		"font-variant-caps":       {setOf(PropFontVariantCaps), parseFontVariantCaps},
+		"text-overflow":           enumInto[TextOverflowK](PropTextOverflow),
+		"font-variant-caps":       enumInto[FontVariantCaps](PropFontVariantCaps),
 		"font-variant-numeric":    {setOf(PropFontVariantNumeric), parseFontVariantNumeric},
 		"font-variant-ligatures":  {setOf(PropFontVariantLigatures), parseFontVariantLigatures},
 		"font-variant-east-asian": {setOf(PropFontVariantEastAsian), parseFontVariantEastAsian},
-		"font-variant-position":   {setOf(PropFontVariantPosition), parseFontVariantPosition},
-		"font-variant-alternates": {setOf(PropFontVariantAlternates), parseFontVariantAlternates},
+		"font-variant-position":   enumInto[FontVariantPosition](PropFontVariantPosition),
+		"font-variant-alternates": enumInto[FontVariantAlternates](PropFontVariantAlternates),
 		"font-variant":            {fontVariantProps, parseFontVariant},
 		"font-synthesis":          {setOf(PropFontSynthesis), parseFontSynthesis},
-		"font-optical-sizing":     {setOf(PropFontOpticalSizing), parseFontOpticalSizing},
-		"font-palette":            {setOf(PropFontPalette), parseFontPalette},
-		"overflow-wrap":           {setOf(PropOverflowWrap), parseOverflowWrap},
-		"word-wrap":               {setOf(PropOverflowWrap), parseOverflowWrap},
-		"direction":               {setOf(PropDirection), parseDirection},
-		"unicode-bidi":            {setOf(PropUnicodeBidi), parseUnicodeBidi},
-		"writing-mode":            {setOf(PropWritingMode), parseWritingMode},
+		"font-optical-sizing":     flagInto(PropFontOpticalSizing),
+		"font-palette":            enumInto[FontPalette](PropFontPalette),
+		"overflow-wrap":           enumInto[OverflowWrapK](PropOverflowWrap),
+		"direction":               enumInto[uint8](PropDirection),
+		"unicode-bidi":            enumInto[UnicodeBidi](PropUnicodeBidi),
+		"writing-mode":            enumInto[WritingMode](PropWritingMode),
 	}
 	maps.Copy(propTable, layoutPropDefs())
 	maps.Copy(propTable, gridPropDefs())
+	for alias, name := range propAliases {
+		propTable[alias] = propTable[name]
+	}
 }
+
+// propAliases are the legacy names of properties CSS renamed.
+var propAliases = map[string]string{"word-wrap": "overflow-wrap", "-webkit-line-clamp": "line-clamp"}
 
 var (
 	borderWidths = setOf(PropBorderTopWidth, PropBorderRightWidth, PropBorderBottomWidth, PropBorderLeftWidth)
@@ -392,32 +396,7 @@ func parseBorderRadius(ts []token, cx *ctx, v *Values) bool {
 
 // borderStyleOf parses a line style keyword.
 func borderStyleOf(ts []token) (BorderStyle, bool) {
-	if len(ts) != 1 || ts[0].kind != tkIdent {
-		return 0, false
-	}
-	switch strings.ToLower(ts[0].s) {
-	case "none":
-		return BorderNone, true
-	case "hidden":
-		return BorderHidden, true
-	case "solid":
-		return BorderSolid, true
-	case "dashed":
-		return BorderDashed, true
-	case "dotted":
-		return BorderDotted, true
-	case "double":
-		return BorderDouble, true
-	case "groove":
-		return BorderGroove, true
-	case "ridge":
-		return BorderRidge, true
-	case "inset":
-		return BorderInset, true
-	case "outset":
-		return BorderOutset, true
-	}
-	return 0, false
+	return keywordNamed[BorderStyle](rawName(ts), lineStyleNames)
 }
 
 //go:noinline
@@ -563,10 +542,7 @@ func parseOutline(ts []token, cx *ctx, v *Values) bool {
 // outlineStyleOf reads an outline style: the border styles but hidden,
 // and auto (css-ui-4 §3.3).
 func outlineStyleOf(ts []token) (BorderStyle, bool) {
-	if len(ts) == 1 && ts[0].ident("auto") {
-		return BorderAuto, true
-	}
-	st, ok := borderStyleOf(ts)
+	st, ok := keywordNamed[BorderStyle](rawName(ts), keywords[PropOutlineStyle])
 	return st, ok && st != BorderHidden
 }
 
@@ -652,12 +628,21 @@ func backgroundImageURL(ts []token) (string, bool) {
 	return fileuri.PathOf(strings.Trim(strings.TrimSpace(args[0].s), "\"'"))
 }
 
-// gradientFuncs maps the gradient functions onto their kind and
-// whether they repeat.
-var gradientFuncs = map[string]struct {
+// gradientFunc is what a gradient function draws: its kind and whether
+// it repeats.
+type gradientFunc struct {
 	kind   render.GradientKind
 	repeat bool
-}{
+}
+
+// radialSizeNames are a radial gradient's size keywords.
+var radialSizeNames = map[string]render.RadialSize{
+	"closest-side": render.ClosestSide, "closest-corner": render.ClosestCorner,
+	"farthest-side": render.FarthestSide, "farthest-corner": render.FarthestCorner,
+}
+
+// gradientFuncs are the gradient functions.
+var gradientFuncs = map[string]gradientFunc{
 	"linear-gradient":           {render.GradientLinear, false},
 	"repeating-linear-gradient": {render.GradientLinear, true},
 	"radial-gradient":           {render.GradientRadial, false},
@@ -760,20 +745,15 @@ func (g *Gradient) linearPrelude(first [][]token, cx *ctx) bool {
 func (g *Gradient) radialPrelude(first [][]token, cx *ctx) bool {
 	var lengths []float64
 	for i, c := range first {
+		size, sized := radialSizeNames[rawName(c)]
 		switch {
 		case c[0].ident("at"):
 			return g.position(first[i+1:], cx) && g.radialLengths(lengths)
 		case c[0].ident("circle"):
 			g.Circle = true
 		case c[0].ident("ellipse"):
-		case c[0].ident("closest-side"):
-			g.Size = render.ClosestSide
-		case c[0].ident("closest-corner"):
-			g.Size = render.ClosestCorner
-		case c[0].ident("farthest-side"):
-			g.Size = render.FarthestSide
-		case c[0].ident("farthest-corner"):
-			g.Size = render.FarthestCorner
+		case sized:
+			g.Size = size
 		default:
 			n, ok := evalNumeric(c, cx)
 			if !ok || n.kind != numLength {
@@ -1707,26 +1687,6 @@ func parseLetterSpacing(ts []token, cx *ctx, v *Values) bool {
 	return true
 }
 
-func parseTextTransform(ts []token, _ *ctx, v *Values) bool {
-	comps := components(ts)
-	if len(comps) != 1 || comps[0][0].kind != tkIdent {
-		return false
-	}
-	switch strings.ToLower(comps[0][0].s) {
-	case "none":
-		v.TextTransform = TransformNone
-	case "uppercase":
-		v.TextTransform = TransformUppercase
-	case "lowercase":
-		v.TextTransform = TransformLowercase
-	case "capitalize":
-		v.TextTransform = TransformCapitalize
-	default:
-		return false
-	}
-	return true
-}
-
 // identOf returns comps' single identifier, lowercased, if the value
 // is exactly one identifier.
 func identOf(comps [][]token) (string, bool) {
@@ -1736,69 +1696,19 @@ func identOf(comps [][]token) (string, bool) {
 	return strings.ToLower(comps[0][0].s), true
 }
 
-// parseFontPalette parses font-palette: normal, light or dark.
-func parseFontPalette(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "normal":
-		v.Palette = PaletteNormal
-	case "light":
-		v.Palette = PaletteLight
-	case "dark":
-		v.Palette = PaletteDark
-	default:
-		return false
-	}
-	return true
-}
-
-// parseOverflowWrap parses overflow-wrap (and word-wrap): normal,
-// break-word or anywhere.
-func parseOverflowWrap(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "normal":
-		v.OverflowWrap = OverflowWrapNormal
-	case "break-word":
-		v.OverflowWrap = OverflowWrapBreakWord
-	case "anywhere":
-		v.OverflowWrap = OverflowWrapAnywhere
-	default:
-		return false
-	}
-	return true
-}
-
 // parseTextAlign parses text-align: start, end, left, right, center,
 // justify (and GTK's fill, which reads as justify).
 func parseTextAlign(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "start":
-		v.TextAlign = AlignStart
-	case "end":
-		v.TextAlign = AlignEnd
-	case "left":
-		v.TextAlign = AlignLeft
-	case "right":
-		v.TextAlign = AlignRight
-	case "center":
-		v.TextAlign = AlignCenter
-	case "justify", "fill":
+	comps := components(ts)
+	if s, ok := identOf(comps); ok && s == "fill" {
 		v.TextAlign = AlignJustify
-	default:
-		return false
+		return true
 	}
-	return true
+	k, ok := keywordOf[TextAlign](comps, keywords[PropTextAlign])
+	if ok {
+		v.TextAlign = k
+	}
+	return ok
 }
 
 // parseTextIndent parses text-indent: a length (percentages need the
@@ -1814,94 +1724,6 @@ func parseTextIndent(ts []token, cx *ctx, v *Values) bool {
 		return false
 	}
 	v.TextIndent = n.v
-	return true
-}
-
-// parseWhiteSpace parses white-space: normal, pre, nowrap,
-// pre-wrap, pre-line, break-spaces.
-func parseWhiteSpace(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "normal":
-		v.WhiteSpace = WhiteSpaceNormal
-	case "pre":
-		v.WhiteSpace = WhiteSpacePre
-	case "nowrap":
-		v.WhiteSpace = WhiteSpaceNowrap
-	case "pre-wrap":
-		v.WhiteSpace = WhiteSpacePreWrap
-	case "pre-line":
-		v.WhiteSpace = WhiteSpacePreLine
-	case "break-spaces":
-		v.WhiteSpace = WhiteSpaceBreakSpaces
-	default:
-		return false
-	}
-	return true
-}
-
-// parseWordBreak parses word-break: normal, break-all, keep-all.
-func parseWordBreak(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "normal":
-		v.WordBreak = WordBreakNormal
-	case "break-all":
-		v.WordBreak = WordBreakBreakAll
-	case "keep-all":
-		v.WordBreak = WordBreakKeepAll
-	default:
-		return false
-	}
-	return true
-}
-
-// parseLineBreak parses line-break: auto, loose, normal, strict,
-// anywhere.
-func parseLineBreak(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "auto":
-		v.LineBreak = LineBreakAuto
-	case "loose":
-		v.LineBreak = LineBreakLoose
-	case "normal":
-		v.LineBreak = LineBreakNormal
-	case "strict":
-		v.LineBreak = LineBreakStrict
-	case "anywhere":
-		v.LineBreak = LineBreakAnywhere
-	default:
-		return false
-	}
-	return true
-}
-
-// parseHyphens parses hyphens: none, manual, auto.
-func parseHyphens(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "none":
-		v.Hyphens = HyphensNone
-	case "manual":
-		v.Hyphens = HyphensManual
-	case "auto":
-		v.Hyphens = HyphensAuto
-	default:
-		return false
-	}
 	return true
 }
 
@@ -1924,6 +1746,9 @@ func parseWordSpacing(ts []token, cx *ctx, v *Values) bool {
 	return true
 }
 
+// verticalAlignNames spells each VerticalAlignK but the length.
+var verticalAlignNames = []string{"baseline", "sub", "super", "text-top", "text-bottom", "top", "middle", "bottom"}
+
 // parseVerticalAlign parses vertical-align: baseline, sub, super,
 // text-top, text-bottom, top, middle, bottom, or a length/percentage
 // (against the computed line-height).
@@ -1933,27 +1758,11 @@ func parseVerticalAlign(ts []token, cx *ctx, v *Values) bool {
 		return false
 	}
 	if comps[0][0].kind == tkIdent {
-		switch strings.ToLower(comps[0][0].s) {
-		case "baseline":
-			v.VerticalAlign = VerticalAlignBaseline
-		case "sub":
-			v.VerticalAlign = VerticalAlignSub
-		case "super":
-			v.VerticalAlign = VerticalAlignSuper
-		case "text-top":
-			v.VerticalAlign = VerticalAlignTextTop
-		case "text-bottom":
-			v.VerticalAlign = VerticalAlignTextBottom
-		case "top":
-			v.VerticalAlign = VerticalAlignTop
-		case "middle":
-			v.VerticalAlign = VerticalAlignMiddle
-		case "bottom":
-			v.VerticalAlign = VerticalAlignBottom
-		default:
+		k, ok := keywordOf[VerticalAlignK](comps, verticalAlignNames)
+		if !ok {
 			return false
 		}
-		v.VerticalAlignPx = 0
+		v.VerticalAlign, v.VerticalAlignPx, v.VerticalAlignPct = k, 0, false
 		return true
 	}
 	n, ok := evalNumeric(comps[0], cx)
@@ -1990,50 +1799,6 @@ func parseLineClamp(ts []token, cx *ctx, v *Values) bool {
 		return false
 	}
 	v.LineClamp = int(n.v)
-	return true
-}
-
-// parseTextOverflow parses text-overflow: clip or ellipsis.
-func parseTextOverflow(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "clip":
-		v.Overflow = TextOverflowClip
-	case "ellipsis":
-		v.Overflow = TextOverflowEllipsis
-	default:
-		return false
-	}
-	return true
-}
-
-// parseFontVariantCaps parses font-variant-caps.
-func parseFontVariantCaps(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "normal":
-		v.VariantCaps = CapsNormal
-	case "small-caps":
-		v.VariantCaps = CapsSmallCaps
-	case "all-small-caps":
-		v.VariantCaps = CapsAllSmallCaps
-	case "petite-caps":
-		v.VariantCaps = CapsPetiteCaps
-	case "all-petite-caps":
-		v.VariantCaps = CapsAllPetiteCaps
-	case "unicase":
-		v.VariantCaps = CapsUnicase
-	case "titling-caps":
-		v.VariantCaps = CapsTitlingCaps
-	default:
-		return false
-	}
 	return true
 }
 
@@ -2134,49 +1899,12 @@ func parseFontVariantEastAsian(ts []token, _ *ctx, v *Values) bool {
 	return ok
 }
 
-// parseFontVariantPosition parses font-variant-position.
-func parseFontVariantPosition(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "normal":
-		v.VariantPos = PositionNormal
-	case "sub":
-		v.VariantPos = PositionSub
-	case "super":
-		v.VariantPos = PositionSuper
-	default:
-		return false
-	}
-	return true
-}
-
-// parseFontVariantAlternates parses font-variant-alternates: normal
-// or historical-forms (the functional forms need per-glyph knowledge
-// the font stack does not expose).
-func parseFontVariantAlternates(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "normal":
-		v.VariantAlt = AlternatesNormal
-	case "historical-forms":
-		v.VariantAlt = AlternatesHistorical
-	default:
-		return false
-	}
-	return true
-}
-
 // fontVariantParsers are the font-variant shorthand's longhand parsers,
 // in the order the shorthand offers a keyword to them.
 var fontVariantParsers = [...]func([]token, *ctx, *Values) bool{
-	parseFontVariantCaps, parseFontVariantNumeric, parseFontVariantLigatures,
-	parseFontVariantEastAsian, parseFontVariantPosition, parseFontVariantAlternates,
+	enumInto[FontVariantCaps](PropFontVariantCaps).parse, parseFontVariantNumeric, parseFontVariantLigatures,
+	parseFontVariantEastAsian, enumInto[FontVariantPosition](PropFontVariantPosition).parse,
+	enumInto[FontVariantAlternates](PropFontVariantAlternates).parse,
 }
 
 // parseFontVariant parses the font-variant shorthand: normal, none
@@ -2225,6 +1953,9 @@ func parseFontVariant(ts []token, cx *ctx, v *Values) bool {
 	return true
 }
 
+// synthesisWords are font-synthesis' keywords besides none.
+var synthesisWords = map[string]FontSynthesis{"weight": SynthWeight, "style": SynthStyle, "small-caps": SynthSmallCaps}
+
 // parseFontSynthesis parses font-synthesis: none or weight, style,
 // small-caps.
 func parseFontSynthesis(ts []token, _ *ctx, v *Values) bool {
@@ -2234,103 +1965,18 @@ func parseFontSynthesis(ts []token, _ *ctx, v *Values) bool {
 	}
 	var flags FontSynthesis
 	for _, c := range comps {
-		s, ok := identOf([][]token{c})
+		s := rawName(c)
+		if s == "none" {
+			flags = 0
+			continue
+		}
+		flag, ok := synthesisWords[s]
 		if !ok {
 			return false
 		}
-		switch s {
-		case "none":
-			flags = 0
-		case "weight":
-			flags |= SynthWeight
-		case "style":
-			flags |= SynthStyle
-		case "small-caps":
-			flags |= SynthSmallCaps
-		default:
-			return false
-		}
+		flags |= flag
 	}
 	v.Synthesis = flags
-	return true
-}
-
-// parseFontOpticalSizing parses font-optical-sizing: auto or none.
-func parseFontOpticalSizing(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "auto":
-		v.OpticalSizing = true
-	case "none":
-		v.OpticalSizing = false
-	default:
-		return false
-	}
-	return true
-}
-
-// parseDirection parses direction: ltr or rtl.
-func parseDirection(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "ltr":
-		v.Direction = 1
-	case "rtl":
-		v.Direction = 2
-	default:
-		return false
-	}
-	return true
-}
-
-// parseUnicodeBidi parses unicode-bidi.
-func parseUnicodeBidi(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "normal":
-		v.UnicodeBidi = BidiNormal
-	case "embed":
-		v.UnicodeBidi = BidiEmbed
-	case "isolate":
-		v.UnicodeBidi = BidiIsolate
-	case "bidi-override":
-		v.UnicodeBidi = BidiOverride
-	case "isolate-override":
-		v.UnicodeBidi = BidiIsolateOverride
-	case "plaintext":
-		v.UnicodeBidi = BidiPlaintext
-	default:
-		return false
-	}
-	return true
-}
-
-// parseWritingMode parses writing-mode: horizontal-tb, vertical-rl,
-// vertical-lr.
-func parseWritingMode(ts []token, _ *ctx, v *Values) bool {
-	s, ok := identOf(components(ts))
-	if !ok {
-		return false
-	}
-	switch s {
-	case "horizontal-tb":
-		v.WritingMode = WritingHorizontalTB
-	case "vertical-rl":
-		v.WritingMode = WritingVerticalRL
-	case "vertical-lr":
-		v.WritingMode = WritingVerticalLR
-	default:
-		return false
-	}
 	return true
 }
 

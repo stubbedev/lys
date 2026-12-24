@@ -7,6 +7,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/internal/buffer"
+	"github.com/stubbedev/lys/ui/internal/repaint"
+	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -184,5 +186,52 @@ func TestAStreamingCPUPopupReusesItsBuffersWithinABucket(t *testing.T) {
 	pc.SetStreaming(false)
 	if b := frame(); b.Cropped() || b.Width != 239 {
 		t.Errorf("at rest the popup drew into %v of %dx%d, want an exact buffer", b.Storage, b.Width, b.Height)
+	}
+}
+
+// passes records what a popup reports of its frames.
+type passes struct {
+	painting int
+	passed   []repaint.Pass
+}
+
+func (p *passes) Painting()             { p.painting++ }
+func (p *passes) Passed(q repaint.Pass) { p.passed = append(p.passed, q) }
+
+// A watched popup reports the pass that found nothing to draw, and the
+// state it was asked to commit stays owed until it is on screen; watched
+// no more it reports nothing.
+func TestAWatchedPopupReportsItsPasses(t *testing.T) {
+	p, _ := wireFreePopup(t, surfx.KindMenu)
+	p.w, p.h = 40, 20
+	pc := p.NewPainter(wlsession.Unconnected(), nil, 0, widget.NewSpacer(40, 20), render.RGB(0, 0, 0))
+	pc.mapped = true
+	p.sc = &scale.Controller{}
+	settle := func() {
+		pc.collect(render.Rect{W: 40, H: 20})
+		pc.damage = repaint.Region{}
+	}
+	var heard passes
+	pc.Watch(&heard)
+	pc.arrange(40, 20)
+	settle()
+	if _, _, err := pc.frame(); err != nil {
+		t.Fatal(err)
+	}
+	if len(heard.passed) != 1 || heard.passed[0].Drawn || heard.painting != 0 {
+		t.Errorf("a pass with nothing to draw reports %+v, painting %d times", heard.passed, heard.painting)
+	}
+	pc.Watch(nil)
+	settle()
+	if _, _, err := pc.frame(); err != nil {
+		t.Fatal(err)
+	}
+	if len(heard.passed) != 1 {
+		t.Error("a popup watched no more still reports")
+	}
+	pc.dirty.Store(false)
+	pc.OweState()
+	if !pc.stateOwed || !pc.Owes() {
+		t.Error("state owed does not owe a pass")
 	}
 }

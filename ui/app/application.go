@@ -118,11 +118,11 @@ type Application struct {
 	// (datacontrol.go); nil until DataControl first succeeds.
 	dataControl *datacontrol.Device
 
-	// inspector state: armed enables the chords (ctrl+shift+i/d), on
-	// paints the widget-tree overlay. Armed by LYS_UI_INSPECT=1 or an
-	// explicit SetInspect/ToggleInspect; see inspect.go.
+	// inspectArmed enables the inspector's chords, by LYS_UI_INSPECT=1 or
+	// an explicit SetInspect/ToggleInspect (inspect.go); inspector is the
+	// inspector while it is on.
 	inspectArmed bool
-	inspectOn    bool
+	inspector    *inspector
 
 	// stopTrim cancels the buffer trim timer; nil while no window
 	// holds a spare buffer (armTrim).
@@ -871,9 +871,8 @@ func (h *layerHost) Size() (int, int) {
 // surfaces) and KindDialog get enter/exit tweens whose exit keeps the
 // loop alive until it lands.
 func (a *Application) newWindow(host surfaceOwner, scale int, root widget.Widget, hooks windowHooks, animKind surfx.Kind) (*hostWindow, error) {
-	ov := windowRoot(root)
-	ov.SetOn(a.inspectOn)
-	w, err := a.newHostWindow(host, scale, ov, hooks, animKind)
+	hosted := windowRoot(root)
+	w, err := a.newHostWindow(host, scale, hosted, hooks, animKind)
 	if err != nil {
 		return nil, err
 	}
@@ -888,28 +887,12 @@ func (a *Application) newWindow(host surfaceOwner, scale int, root widget.Widget
 		w.input.transferError = a.reportTransfer
 		w.input.dismissPopover = func() bool { return a.dismissAutohide(host) }
 	}
-	ov.SetRouter(w.router)
-	widget.SetSurfaceHost(ov, surfaceHost{a: a, host: host, router: w.router})
-	w.inspector = ov
+	widget.SetSurfaceHost(hosted, surfaceHost{a: a, host: host, router: w.router})
 	a.windows = append(a.windows, w)
 	widget.MarkA11yChanged()
 	// Wake the parked loop so a new window paints promptly.
 	a.sess.WakeAfter(0)
 	return w, nil
-}
-
-// WindowRoot is root as every window hosts it, for a harness that draws
-// a tree headless the way a window draws it.
-func WindowRoot(root widget.Widget) widget.Widget { return windowRoot(root) }
-
-// windowRoot puts root behind the inspector overlay, which is pure
-// passthrough while off (measure, arrange, hit test, damage and scroll
-// moves), so toggling it on never changes layout or which widget input
-// lands on. The tree styles as its own root: the overlay and the morph
-// above it are layout plumbing, never a style ancestor.
-func windowRoot(root widget.Widget) *inspect.Overlay {
-	widget.SetStyleRoot(root)
-	return inspect.NewOverlay(root)
 }
 
 // outputWire maps an application-level output to its wl_output; nil
@@ -937,6 +920,7 @@ func (a *Application) teardown() {
 	a.queues.shutdown()
 	a.watchers.shutdown()
 	a.endLoop()
+	a.leaveInspected()
 	a.stopAccessibility()
 	if a.stopMotionFollow != nil {
 		a.stopMotionFollow()
@@ -1146,6 +1130,7 @@ func (a *Application) tick(step func() error, now time.Time) error {
 		return ErrClosed
 	}
 	a.syncShortcutsInhibit()
+	a.followSurfaces()
 
 	for _, w := range a.windows {
 		w.takeFrame()
@@ -1188,6 +1173,7 @@ func (a *Application) tick(step func() error, now time.Time) error {
 	if err := a.drivePopovers(now); err != nil {
 		return a.loopError(err)
 	}
+	a.drawInspector()
 	widget.AttachAnimations(a.anim)
 	if a.quit {
 		return ErrClosed
@@ -1438,6 +1424,12 @@ func (a *Application) deliverKey(tr keyTranslator, keycode uint32, mods wlsessio
 		w.input.flushMotion()
 	}
 	sym := tr.KeySym(keycode)
+	// The inspector's keys run before everything else - popovers, widget
+	// routing, accelerators, and text - but only while it is armed, so
+	// unarmed apps never lose their ctrl+shift bindings.
+	if a.inspectArmed && a.inspectorKey(sym, mods) {
+		return
+	}
 	if a.cancelDragKey(sym) {
 		return
 	}
@@ -1457,20 +1449,6 @@ func (a *Application) deliverKey(tr keyTranslator, keycode uint32, mods wlsessio
 	extra := target.keyChain
 	if extra == nil {
 		extra = a.combineOnKey(target.cfg.onKey)
-	}
-	// The inspector's chords run before everything else - widget
-	// routing, accelerators, and text - but only while it is armed,
-	// so unarmed apps never lose their ctrl+shift bindings.
-	if a.inspectArmed {
-		if act, ok := inspectKey(sym, mods); ok {
-			switch act {
-			case inspectToggle:
-				a.ToggleInspect()
-			case inspectDump:
-				a.dumpTree(target)
-			}
-			return
-		}
 	}
 	if captureKey(tr, target.cfg.keyCapture, keycode, mods) {
 		return

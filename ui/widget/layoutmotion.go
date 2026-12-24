@@ -193,6 +193,7 @@ func (n *node) paintMoving(cv *render.Canvas, w Widget) {
 	}
 	ArrangeOwn(w, c)
 	prev := cv.PushClip(n.ink.Grow(c))
+	n.notePaint()
 	w.Paint(cv)
 	cv.PopClip(prev)
 	ArrangeOwn(w, t)

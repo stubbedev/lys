@@ -136,7 +136,7 @@ func (s *Session) handleTouchCapability(has bool) {
 
 // touchHandler is the touch handler registered for surf, if any.
 func (s *Session) touchHandler(surf *wl.Surface) SurfaceTouchHandler {
-	h, _ := s.surfaceHandlers[surf].(SurfaceTouchHandler)
+	h, _ := s.receiver(surf).(SurfaceTouchHandler)
 	return h
 }
 
@@ -266,7 +266,7 @@ func (s *Session) routeGesture(g PointerGesture) {
 	if g.Phase == GestureBegin {
 		s.gestureSurface = s.pointerFocus
 	}
-	if h, ok := s.surfaceHandlers[s.gestureSurface].(SurfaceGestureHandler); ok {
+	if h, ok := s.receiver(s.gestureSurface).(SurfaceGestureHandler); ok {
 		h.HandlePointerGesture(g)
 	}
 	if g.Phase == GestureEnd || g.Phase == GestureCancel {

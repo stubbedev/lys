@@ -152,69 +152,6 @@ func intComponent(ts []token) (int, bool) {
 	return int(ts[0].num), true
 }
 
-// parsePointerEvents parses pointer-events: auto or none.
-func parsePointerEvents(ts []token, _ *ctx, v *Values) bool {
-	comps := components(ts)
-	if len(comps) != 1 || comps[0][0].kind != tkIdent {
-		return false
-	}
-	switch strings.ToLower(comps[0][0].s) {
-	case "auto":
-		v.PointerEvents = PointerAuto
-	case "none":
-		v.PointerEvents = PointerNone
-	default:
-		return false
-	}
-	return true
-}
-
-// parseUserSelect parses user-select: none, text, all, or auto (as
-// text).
-func parseUserSelect(ts []token, _ *ctx, v *Values) bool {
-	comps := components(ts)
-	if len(comps) != 1 || comps[0][0].kind != tkIdent {
-		return false
-	}
-	switch strings.ToLower(comps[0][0].s) {
-	case "auto":
-		v.UserSelect = SelectAuto
-	case "text":
-		v.UserSelect = SelectText
-	case "contain":
-		v.UserSelect = SelectContain
-	case "none":
-		v.UserSelect = SelectNone
-	case "all":
-		v.UserSelect = SelectAll
-	default:
-		return false
-	}
-	return true
-}
-
-// parseCaretShape parses caret-shape: auto, bar, block, or
-// underscore.
-func parseCaretShape(ts []token, _ *ctx, v *Values) bool {
-	comps := components(ts)
-	if len(comps) != 1 || comps[0][0].kind != tkIdent {
-		return false
-	}
-	switch strings.ToLower(comps[0][0].s) {
-	case "auto":
-		v.CaretShape = CaretAuto
-	case "bar":
-		v.CaretShape = CaretBar
-	case "block":
-		v.CaretShape = CaretBlock
-	case "underscore":
-		v.CaretShape = CaretUnderscore
-	default:
-		return false
-	}
-	return true
-}
-
 // parseAccentColor parses accent-color: auto or a color.
 func parseAccentColor(ts []token, cx *ctx, v *Values) bool {
 	first := splitTop(ts, tkComma)[0]
@@ -229,23 +166,6 @@ func parseAccentColor(ts []token, cx *ctx, v *Values) bool {
 	}
 	v.AccentAuto = false
 	v.AccentColor = cx.resolve(cv)
-	return true
-}
-
-// parseAppearance parses appearance: none or auto.
-func parseAppearance(ts []token, _ *ctx, v *Values) bool {
-	comps := components(ts)
-	if len(comps) != 1 || comps[0][0].kind != tkIdent {
-		return false
-	}
-	switch strings.ToLower(comps[0][0].s) {
-	case "auto":
-		v.Appearance = AppearanceAuto
-	case "none":
-		v.Appearance = AppearanceNone
-	default:
-		return false
-	}
 	return true
 }
 

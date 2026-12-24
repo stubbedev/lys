@@ -22966,6 +22966,8 @@
       "lib/render",
       "lib/xdg",
       "ui/internal/buffer",
+      "ui/internal/repaint",
+      "ui/internal/style",
       "ui/internal/sysfont",
       "ui/internal/wlsession",
       "ui/widget"
@@ -22973,14 +22975,18 @@
     "external": [
       "fmt",
       "maps",
+      "math",
+      "reflect",
       "runtime",
       "slices",
       "strconv",
       "strings",
-      "sync"
+      "sync",
+      "unicode"
     ],
     "testImports": [
       "lib/evdev",
+      "lib/gpu",
       "lib/third_party/wayland/wlclient"
     ],
     "testExternal": [
@@ -23205,6 +23211,7 @@
       "ui/anim"
     ],
     "external": [
+      "cmp",
       "encoding/binary",
       "fmt",
       "hash/maphash",
@@ -23375,6 +23382,7 @@
       "ui/internal/worker"
     ],
     "external": [
+      "cmp",
       "errors",
       "fmt",
       "golang.org/x/sys/unix",

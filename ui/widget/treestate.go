@@ -56,6 +56,9 @@ type treeState struct {
 	styleBusy  bool
 	styling    int
 	pinnedGen  uint64
+	// paints counts the paints of an inspected tree's widgets, nil while
+	// none looks (Inspection).
+	paints paintCounts
 }
 
 type styleWork struct {

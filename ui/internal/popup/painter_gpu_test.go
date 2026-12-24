@@ -38,6 +38,8 @@ func (g *gpuFrames) Frame(b *buffer.Buffer, num int, _ []gpu.Carry, paint func(c
 	return buffer.FrameDrawn, g.dev.Render(rec.Recording(), b.Target)
 }
 
+func (g *gpuFrames) FrameStats() gpu.FrameStats { return g.dev.LastFrameStats() }
+
 func (g *gpuFrames) Failed() bool { return g.failed }
 
 func openGPU(t *testing.T) *gpu.Device {

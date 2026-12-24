@@ -212,26 +212,6 @@ func cqUnit(unit string, conts []Container, vpW, vpH float64) (float64, bool) {
 	return 0, false
 }
 
-// parseContainerType parses container-type: normal (no query
-// container), inline-size (the inline axis queries), or size (both).
-func parseContainerType(ts []token, _ *ctx, v *Values) bool {
-	comps := components(ts)
-	if len(comps) != 1 || len(comps[0]) != 1 || comps[0][0].kind != tkIdent {
-		return false
-	}
-	switch strings.ToLower(comps[0][0].s) {
-	case "normal":
-		v.ContainerType = ContainerNormal
-	case "inline-size":
-		v.ContainerType = ContainerInlineSize
-	case "size":
-		v.ContainerType = ContainerSize
-	default:
-		return false
-	}
-	return true
-}
-
 // parseContainerName parses container-name: none, or a
 // space-separated custom-ident list a @container name filter
 // matches against.
@@ -272,5 +252,9 @@ func parseContainer(ts []token, cx *ctx, v *Values) bool {
 		v.ContainerType = ContainerNormal
 		return true
 	}
-	return parseContainerType(typ, cx, v)
+	t, ok := keywordOf[ContainerType](components(typ), keywords[PropContainerType])
+	if ok {
+		v.ContainerType = t
+	}
+	return ok
 }

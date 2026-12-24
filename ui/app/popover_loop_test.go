@@ -10,9 +10,11 @@ import (
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/popup"
+	"github.com/stubbedev/lys/ui/internal/repaint"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -30,7 +32,11 @@ type fakePopSurface struct {
 	side     Gravity
 	holds    []popup.Hold
 	catchAll bool
+	surf     wl.Surface
 }
+
+func (f *fakePopSurface) Size() (int, int)         { return f.w, f.h }
+func (f *fakePopSurface) HostSurface() *wl.Surface { return &f.surf }
 
 func (f *fakePopSurface) Hold(h popup.Hold) { f.holds = append(f.holds, h) }
 func (f *fakePopSurface) Side() Gravity     { return f.side }
@@ -63,7 +69,14 @@ type fakePopPainter struct {
 	// what the last one was told.
 	streamed  int
 	streaming bool
+	// watcher hears the passes, and states counts the state it was asked
+	// to commit.
+	watcher repaint.Observer
+	states  int
 }
+
+func (f *fakePopPainter) Watch(o repaint.Observer) { f.watcher = o }
+func (f *fakePopPainter) OweState()                { f.states++ }
 
 func (f *fakePopPainter) SetStreaming(on bool) {
 	f.streaming = on

@@ -121,6 +121,7 @@ func (n *node) paintShared(cv *render.Canvas, w Widget) {
 		return
 	}
 	shot.layer = cv.Layer(shot.layer, dev)
+	n.notePaint()
 	w.Paint(shot.layer.Canvas())
 	shot.rect, shot.dev = n.bounds, dev
 	shot.root = root

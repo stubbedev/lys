@@ -387,6 +387,8 @@ func (s *Sheet) AppendChildren(buf []Widget) []Widget {
 // it before it slides in.
 func (s *Sheet) appendStyleKids(buf []Widget) []Widget { return append(buf, s.root, s.panel) }
 
+func (s *Sheet) showsChild(kid Widget) bool { return s.showing() || !sameWidget(s.panel, kid) }
+
 // Content returns the widget the sheet slides over.
 func (s *Sheet) Content() Widget { return s.root }
 

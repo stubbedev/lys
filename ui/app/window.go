@@ -38,7 +38,6 @@ import (
 	"github.com/stubbedev/lys/ui/internal/blursync"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/dragdrop"
-	"github.com/stubbedev/lys/ui/internal/inspect"
 	"github.com/stubbedev/lys/ui/internal/presentpace"
 	"github.com/stubbedev/lys/ui/internal/repaint"
 	"github.com/stubbedev/lys/ui/internal/scale"
@@ -183,10 +182,9 @@ type hostWindow struct {
 	// edge handles also go passive while maximized/fullscreen; nil for
 	// hosts without states (layer surfaces).
 	state func() window.State
-	// inspector is the window's debug overlay (internal/inspect) the
-	// tree wraps in; nil only in wire-free tests that build hostWindow
-	// by hand. The app toggles it through setInspect.
-	inspector *inspect.Overlay
+	// watcher hears the window's frame passes: the inspector's view of it,
+	// nil while the inspector is off.
+	watcher repaint.Observer
 	// lastRing is the rect the focus ring last covered: a ring that
 	// moved - another widget focused, or one that steers its ring (a
 	// code input's active slot) - repaints both rects.
@@ -1229,6 +1227,9 @@ func (w *hostWindow) draw() bool {
 	w.damage.Add(bufBounds, w.focusChangeRects()...)
 	if w.damage.Empty() && !w.resized {
 		debug.Log("frame", "draw skipped: nothing damaged")
+		if w.watcher != nil {
+			w.watcher.Passed(repaint.Pass{})
+		}
 		if w.stateOwed && w.pool.Front() != nil {
 			return w.commitState()
 		}
@@ -1266,6 +1267,9 @@ func (w *hostWindow) draw() bool {
 	debug.Log("frame", "draw %dx%d at %d/120: %d damage rect(s), %d region(s)",
 		bw, bh, w.frac120, len(rects), len(regions))
 
+	if w.watcher != nil {
+		w.watcher.Painting()
+	}
 	if b.Target != nil {
 		outcome, err := w.renderer.Frame(b, w.devNum(), carry, func(cv *render.Canvas) { w.paintRegions(cv, regions) })
 		if err != nil {
@@ -1363,6 +1367,9 @@ func (w *hostWindow) draw() bool {
 
 	debug.Log("frame", "frame committed, waiting for callback")
 	w.framePending = true
+	if w.watcher != nil {
+		w.watcher.Passed(repaint.DrawnPass(b, w.renderer, w.lastDamage, w.paintedPixels))
+	}
 	return true
 }
 

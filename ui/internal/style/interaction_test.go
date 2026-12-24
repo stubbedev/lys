@@ -83,7 +83,7 @@ func TestPointerEvents(t *testing.T) {
 	}
 	for _, bad := range []string{"fill", "stroke", "visible"} {
 		var v Values
-		if parsePointerEvents(tokenize(bad), &ctx{}, &v) {
+		if propTable["pointer-events"].parse(tokenize(bad), &ctx{}, &v) {
 			t.Errorf("%q parsed", bad)
 		}
 	}
@@ -107,7 +107,7 @@ func TestUserSelect(t *testing.T) {
 		}
 	}
 	var v Values
-	if parseUserSelect(tokenize("element"), &ctx{}, &v) {
+	if propTable["user-select"].parse(tokenize("element"), &ctx{}, &v) {
 		t.Error("element parsed")
 	}
 }
@@ -127,7 +127,7 @@ func TestCaretShape(t *testing.T) {
 		}
 	}
 	var v Values
-	if parseCaretShape(tokenize("blink"), &ctx{}, &v) {
+	if propTable["caret-shape"].parse(tokenize("blink"), &ctx{}, &v) {
 		t.Error("blink parsed")
 	}
 }
@@ -166,7 +166,7 @@ func TestAppearance(t *testing.T) {
 		t.Errorf("auto = %d", ap)
 	}
 	var v Values
-	if parseAppearance(tokenize("button"), &ctx{}, &v) {
+	if propTable["appearance"].parse(tokenize("button"), &ctx{}, &v) {
 		t.Error("button parsed")
 	}
 }
