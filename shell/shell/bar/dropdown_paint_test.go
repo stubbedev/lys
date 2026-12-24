@@ -152,7 +152,7 @@ func TestStatRingPaintsTheThresholdColor(t *testing.T) {
 	}
 	green := func(c render.Color) bool { return c.A() > 200 && c.G() > 150 && c.R() < 150 }
 	red := func(c render.Color) bool { return c.A() > 200 && c.R() > 150 && c.G() < 150 }
-	statusError := config.ColorValue{Kind: config.ColorToken, Token: config.TokenStatusError}
+	statusError := config.TokenStatusError.Color()
 	r.set(0.75, "75", nil)
 	if n := countColor(paintRing(), green); n == 0 {
 		t.Error("a ring under every threshold painted no green")

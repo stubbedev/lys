@@ -80,7 +80,7 @@ func TestKeybindModeModuleRequiresHyprlandOrLysWM(t *testing.T) {
 	ctx := newTestContext(t, cfg)
 	ctx.Hyprland = nil
 	advertise(t, "SWAYSOCK")
-	if _, err := createOnHeadlessLoop("keybind-mode", ctx); err == nil {
+	if _, err := createOnHeadlessLoop(config.ModuleKeybindMode, ctx); err == nil {
 		t.Fatal("under sway: want an error, got a module")
 	}
 }
@@ -91,7 +91,7 @@ func TestKeybindModeModuleFollowsSubmaps(t *testing.T) {
 	eventLn := startFakeEventStream(t, []string{"submap>>resize\n"})
 	ctx.Hyprland = hyprland.ConnectTo(filepath.Join(sockdir.Dir(t), "unused.sock"), eventLn)
 
-	module, err := createOnHeadlessLoop("keybind-mode", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleKeybindMode, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestKeybindModeHidesTheModuleRoot(t *testing.T) {
 	ctx := newTestContext(t, cfg)
 	f, conn := startFakeHypr(t, map[string]string{})
 	ctx.Hyprland = conn
-	module, err := createOnHeadlessLoop("keybind-mode", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleKeybindMode, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -141,7 +141,7 @@ func TestKeybindModeMountsWhileItsFirstSubmapArrives(t *testing.T) {
 	ctx := newTestContext(t, cfg)
 	ctx.Hyprland = hyprland.ConnectTo(filepath.Join(sockdir.Dir(t), "unused.sock"), startFakeEventStream(t, []string{"submap>>resize\n"}))
 	row := widget.NewBox(widget.Row, 0, 0)
-	if err := mountInto(row, ctx, "keybind-mode"); err != nil {
+	if err := mountInto(row, ctx, config.ModuleKeybindMode); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
 	waitHeadless(t, ctx.loop, "the resize submap to show the module under auto-hide", func() bool {

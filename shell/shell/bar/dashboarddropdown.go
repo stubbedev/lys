@@ -431,7 +431,7 @@ func (v *dashboardView) network() (widget.Widget, *widget.Box) {
 
 func dashboardTempColor(celsius float32, cfg config.DashboardConfig) *config.ColorValue {
 	status := func(token config.CssToken) *config.ColorValue {
-		return &config.ColorValue{Kind: config.ColorToken, Token: token}
+		return new(token.Color())
 	}
 	switch {
 	case celsius >= cfg.TempError:

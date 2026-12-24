@@ -110,6 +110,12 @@ const (
 	ColorTransparent
 )
 
+// The colour keywords, which name no token and no fixed colour.
+const (
+	ColorAutoName        = "auto"
+	ColorTransparentName = "transparent"
+)
+
 // ColorValue is the config color union: "bg-surface" | "#414868" |
 // "transparent" | "auto".
 type ColorValue struct {
@@ -127,9 +133,9 @@ func (c ColorValue) String() string {
 	case ColorCustom:
 		return c.Hex
 	case ColorTransparent:
-		return "transparent"
+		return ColorTransparentName
 	case ColorAuto:
-		return "auto"
+		return ColorAutoName
 	}
 	return string(c.Token)
 }
@@ -138,9 +144,9 @@ func (c ColorValue) String() string {
 // and malformed hex are errors.
 func ParseColorValue(s string) (ColorValue, error) {
 	switch s {
-	case "transparent":
+	case ColorTransparentName:
 		return ColorValue{Kind: ColorTransparent}, nil
-	case "auto":
+	case ColorAutoName:
 		return ColorValue{Kind: ColorAuto}, nil
 	}
 	if len(s) > 0 && s[0] == '#' {
@@ -189,21 +195,14 @@ func (ColorValue) configSchema(*schemaGen) Schema {
 		"description": "CSS token, hex color (#rgb, #rgba, #rrggbb, or #rrggbbaa), 'transparent', or 'auto'",
 		"anyOf": []any{
 			Schema{"oneOf": tokens},
-			Schema{"enum": []any{"transparent", "auto"}},
+			Schema{"enum": []any{ColorTransparentName, ColorAutoName}},
 			Schema{"type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"},
 		},
 	}
 }
 
-// mustColor panics only on a typo in literal defaults; user config
-// never flows through it.
-func mustColor(s string) ColorValue {
-	cv, err := ParseColorValue(s)
-	if err != nil {
-		panic(err)
-	}
-	return cv
-}
+// Color is the color that follows the token.
+func (t CssToken) Color() ColorValue { return ColorValue{Kind: ColorToken, Token: t} }
 
 // CSSVar is the token's CSS variable reference, "var(--accent)".
 func (t CssToken) CSSVar() string { return "var(--" + string(t) + ")" }
@@ -218,7 +217,7 @@ func (c ColorValue) ToCSS() string {
 	case ColorCustom:
 		return c.Hex
 	case ColorTransparent:
-		return "transparent"
+		return ColorTransparentName
 	default: // ColorAuto
 		return TokenAccent.CSSVar()
 	}

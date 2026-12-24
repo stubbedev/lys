@@ -80,7 +80,7 @@ func actionFromName(name string) (keyAction, uint8, bool) {
 	case "quick-look":
 		return keyQuickLook, 0, true
 	}
-	if n, ok := strings.CutPrefix(name, "custom-"); ok {
+	if n, ok := strings.CutPrefix(name, config.LauncherCustomActionPrefix); ok {
 		if v, err := strconv.ParseUint(n, 10, 8); err == nil && v >= 1 && v <= 19 {
 			return keyCustom, uint8(v), true
 		}

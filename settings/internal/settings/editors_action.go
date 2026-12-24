@@ -166,91 +166,96 @@ func workspaceChoices() []actionChoice {
 // actionChoices is choices_for: each module's preset click actions.
 func actionChoices(module config.BarModule) []actionChoice {
 	shell := func(key, command string) actionChoice { return actionChoice{key: key, command: command} }
-	dropdown := func(key, id string) actionChoice { return actionChoice{key: key, command: "dropdown:" + id} }
+	dropdown := func(key string, name config.Dropdown) actionChoice {
+		return actionChoice{key: key, command: config.OpenDropdown(name).String()}
+	}
+	brightness := func(key string, delta int32) actionChoice {
+		return actionChoice{key: key, command: config.ClickAction{Kind: config.ClickBrightness, Brightness: delta}.String()}
+	}
 	switch module {
-	case "recorder":
+	case config.ModuleRecorder:
 		return []actionChoice{
 			shell("settings-action-recording-toggle", config.ShellBuiltinRecorderToggle.String()), shell("settings-action-recording-start", config.ShellBuiltinRecorderStart.String()),
 			shell("settings-action-recording-stop", config.ShellBuiltinRecorderStop.String()), shell("settings-action-recording-pause", config.ShellBuiltinRecorderPause.String()),
-			shell("settings-action-recording-resume", config.ShellBuiltinRecorderResume.String()), dropdown("settings-action-open-recorder", "recorder"),
+			shell("settings-action-recording-resume", config.ShellBuiltinRecorderResume.String()), dropdown("settings-action-open-recorder", config.DropdownRecorder),
 		}
-	case "screenshot":
+	case config.ModuleScreenshot:
 		out := make([]actionChoice, len(screenshotCaptures))
 		for i, c := range screenshotCaptures {
 			out[i] = shell(c.key, c.command)
 		}
 		return out
-	case "background-apps":
-		return []actionChoice{dropdown("settings-action-open-background-apps", "background-apps")}
-	case "battery":
-		return []actionChoice{dropdown("settings-action-open-battery", "battery")}
-	case "bitwarden":
-		return []actionChoice{dropdown("settings-action-open-vault", "bitwarden")}
-	case "bluetooth":
-		return []actionChoice{dropdown("settings-action-open-bluetooth", "bluetooth")}
-	case "brightness":
+	case config.ModuleBackgroundApps:
+		return []actionChoice{dropdown("settings-action-open-background-apps", config.DropdownBackgroundApps)}
+	case config.ModuleBattery:
+		return []actionChoice{dropdown("settings-action-open-battery", config.DropdownBattery)}
+	case config.ModuleBitwarden:
+		return []actionChoice{dropdown("settings-action-open-vault", config.DropdownBitwarden)}
+	case config.ModuleBluetooth:
+		return []actionChoice{dropdown("settings-action-open-bluetooth", config.DropdownBluetooth)}
+	case config.ModuleBrightness:
 		return []actionChoice{
-			{key: "settings-action-brightness-up", command: "brightness:5"},
-			{key: "settings-action-brightness-down", command: "brightness:-5"},
-			{key: "settings-action-brightness-blackout", command: "brightness:toggle"},
-			dropdown("settings-action-open-brightness", "brightness"),
+			brightness("settings-action-brightness-up", 5),
+			brightness("settings-action-brightness-down", -5),
+			{key: "settings-action-brightness-blackout", command: config.ClickAction{Kind: config.ClickBrightnessToggle}.String()},
+			dropdown("settings-action-open-brightness", config.DropdownBrightness),
 		}
-	case "network":
-		return []actionChoice{dropdown("settings-action-open-network", "network")}
-	case "media":
+	case config.ModuleNetwork:
+		return []actionChoice{dropdown("settings-action-open-network", config.DropdownNetwork)}
+	case config.ModuleMedia:
 		return []actionChoice{
 			shell("settings-action-media-play-pause", "lysctl media toggle"), shell("settings-action-media-next", "lysctl media next"),
-			shell("settings-action-media-previous", "lysctl media previous"), dropdown("settings-action-open-media", "media"),
+			shell("settings-action-media-previous", "lysctl media previous"), dropdown("settings-action-open-media", config.DropdownMedia),
 		}
-	case "notifications":
-		return []actionChoice{shell("settings-action-dnd-toggle", config.ShellBuiltinDndToggle.String()), dropdown("settings-action-open-notifications", "notification")}
-	case "mail":
-		return []actionChoice{dropdown("settings-action-open-mail", "mail")}
-	case "weather":
-		return []actionChoice{dropdown("settings-action-open-weather", "weather")}
-	case "treeman":
-		return []actionChoice{dropdown("settings-action-open-treeman", "treeman")}
-	case "control-center":
-		return []actionChoice{dropdown("settings-action-open-control-center", "control-center")}
-	case "dashboard", "cpu", "ram", "storage", "netstat":
-		return []actionChoice{dropdown("settings-action-open-dashboard", "dashboard")}
-	case "clock":
-		return []actionChoice{dropdown("settings-action-open-calendar", "calendar"), dropdown("settings-action-open-weather", "weather")}
-	case "world-clock":
-		return []actionChoice{dropdown("settings-action-open-calendar", "calendar")}
-	case "nightlight":
+	case config.ModuleNotifications:
+		return []actionChoice{shell("settings-action-dnd-toggle", config.ShellBuiltinDndToggle.String()), dropdown("settings-action-open-notifications", config.DropdownNotification)}
+	case config.ModuleMail:
+		return []actionChoice{dropdown("settings-action-open-mail", config.DropdownMail)}
+	case config.ModuleWeather:
+		return []actionChoice{dropdown("settings-action-open-weather", config.DropdownWeather)}
+	case config.ModuleTreeman:
+		return []actionChoice{dropdown("settings-action-open-treeman", config.DropdownTreeman)}
+	case config.ModuleControlCenter:
+		return []actionChoice{dropdown("settings-action-open-control-center", config.DropdownControlCenter)}
+	case config.ModuleDashboard, config.ModuleCPU, config.ModuleRAM, config.ModuleStorage, config.ModuleNetstat:
+		return []actionChoice{dropdown("settings-action-open-dashboard", config.DropdownDashboard)}
+	case config.ModuleClock:
+		return []actionChoice{dropdown("settings-action-open-calendar", config.DropdownCalendar), dropdown("settings-action-open-weather", config.DropdownWeather)}
+	case config.ModuleWorldClock:
+		return []actionChoice{dropdown("settings-action-open-calendar", config.DropdownCalendar)}
+	case config.ModuleNightlight:
 		return []actionChoice{shell("settings-action-nightlight-toggle", ":toggle")}
-	case "power-profiles":
+	case config.ModulePowerProfiles:
 		return []actionChoice{shell("settings-action-profile-cycle", ":cycle")}
-	case "power":
+	case config.ModulePower:
 		return []actionChoice{shell("settings-action-open-power-menu", ":menu")}
-	case "keybind-mode":
+	case config.ModuleKeybindMode:
 		return []actionChoice{
 			shell("settings-action-leave-mode-lys-wm", "lysctl wm submap reset"),
 			shell("settings-action-leave-mode-hyprland", "hyprctl dispatch submap reset"),
 		}
-	case "keyboard-input":
+	case config.ModuleKeyboardInput:
 		return []actionChoice{shell("settings-action-layout-next", config.KeyboardNextLayoutAction)}
-	case "focus":
+	case config.ModuleFocus:
 		return []actionChoice{shell("settings-action-focus-end", config.ShellBuiltinFocusEnd.String())}
-	case "idle-inhibit":
+	case config.ModuleIdleInhibit:
 		return []actionChoice{
 			shell("settings-action-keep-awake-toggle", config.ShellBuiltinIdleToggle.String()),
 			shell("settings-action-keep-awake-toggle-indefinite", config.ShellBuiltinIdleToggleIndefinite.String()),
 		}
-	case "audio":
+	case config.ModuleAudio:
 		return []actionChoice{
 			shell("settings-action-speaker-mute", config.SpeakerMuteCommand), shell("settings-action-speaker-up", config.SpeakerVolumeUpCommand),
-			shell("settings-action-speaker-down", config.SpeakerVolumeDownCommand), dropdown("settings-action-open-audio", "audio"),
+			shell("settings-action-speaker-down", config.SpeakerVolumeDownCommand), dropdown("settings-action-open-audio", config.DropdownAudio),
 		}
-	case "microphone":
+	case config.ModuleMicrophone:
 		return []actionChoice{
 			shell("settings-action-mic-mute", config.MicMuteCommand), shell("settings-action-mic-up", config.MicVolumeUpCommand),
-			shell("settings-action-mic-down", config.MicVolumeDownCommand), dropdown("settings-action-open-audio", "audio"),
+			shell("settings-action-mic-down", config.MicVolumeDownCommand), dropdown("settings-action-open-audio", config.DropdownAudio),
 		}
-	case "cava":
-		return []actionChoice{dropdown("settings-action-open-audio", "audio")}
-	case "workspaces":
+	case config.ModuleCava:
+		return []actionChoice{dropdown("settings-action-open-audio", config.DropdownAudio)}
+	case config.ModuleWorkspaces:
 		return workspaceChoices()
 	}
 	return nil

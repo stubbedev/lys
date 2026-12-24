@@ -119,7 +119,7 @@ const notificationBellID = "notification-bell"
 // notificationBellPage is the notifications' bar item: the bell.
 func notificationBellPage(*config.Config) pageSpec {
 	const m = "modules.notifications"
-	return barItemPage(config.ModuleNotifications, pageSpec{id: notificationBellID, navKey: "settings-nav-notification-bell", icon: symbolic.Bell, header: "settings-page-notification-bell"}, barItemParts{
+	return barItemPage(config.ModuleNotifications, pageSpec{navKey: "settings-nav-notification-bell", icon: symbolic.Bell, header: "settings-page-notification-bell"}, barItemParts{
 		icons:      iconPerState(m+".icon-name", m+".icon-unread", m+".icon-dnd"),
 		thresholds: []rowSpec{field(m+".thresholds", thresholdList)},
 	})
@@ -221,7 +221,7 @@ func launcherModesPage(*config.Config) pageSpec {
 			field("launcher.search.quicklinks", cardRow(quicklinkCards)),
 			field("launcher.search.snippets", cardRow(snippetCards)),
 			field("launcher.search.focus-profiles", cardRow(focusProfileCards)),
-			field(launcherHotkeysPath, launcherHotkeysRow, shownWhen(launcherHotkeysPath, holdsItems)),
+			field(config.LauncherHotkeysPath, launcherHotkeysRow, shownWhen(config.LauncherHotkeysPath, holdsItems)),
 			field("launcher.search.contacts.folder"),
 			field(carddavURLPath),
 			field(carddavUsernamePath),

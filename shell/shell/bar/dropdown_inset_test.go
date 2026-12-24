@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -132,7 +133,7 @@ func TestDropdownContentInsetsSeeATrailingMargin(t *testing.T) {
 		last := content.Children()[len(content.Children())-1]
 		last.(interface{ SetMargin(render.Insets) }).SetMargin(render.Insets{Bottom: 12})
 	})
-	_, _, _, root := paintPreview(ctx, v, "brightness")
+	_, _, _, root := paintPreview(ctx, v, config.DropdownBrightness)
 	in := contentInsets(t, root)
 	if _, ok := uniformInset(in); ok || in.Bottom != in.Top+12 {
 		t.Errorf("a 12px trailing margin left the insets %+v, want the foot 12px deeper than the top", in)

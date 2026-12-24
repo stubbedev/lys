@@ -46,7 +46,7 @@ func TestNotificationModuleFollowsService(t *testing.T) {
 	ctx := newTestContext(t, cfg)
 	ctx.Notifications = notifytest.NewService(t)
 
-	module, err := createOnHeadlessLoop("notifications", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleNotifications, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestNotificationModuleRequiresService(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
 	ctx.Notifications = nil
-	if _, err := createOnHeadlessLoop("notifications", ctx); err == nil {
+	if _, err := createOnHeadlessLoop(config.ModuleNotifications, ctx); err == nil {
 		t.Fatal("nil notification service: want an error, got a module")
 	}
 }

@@ -24,7 +24,6 @@ import (
 
 const (
 	launcherAIPageID          = "launcher-ai"
-	launcherAIProvidersPath   = "launcher.search.ai.providers"
 	launcherAIProviderPath    = "launcher.search.ai.provider"
 	launcherAIBackendPath     = "launcher.search.ai.backend"
 	launcherAIDefaultModel    = "launcher.search.ai.default-model"
@@ -68,7 +67,7 @@ func launcherAIPage(*config.Config) pageSpec {
 }
 
 func launcherAIProvidersRow() rowSpec {
-	return field(launcherAIProvidersPath, withKey("settings-launcher-ai-providers"), func(r *rowSpec) {
+	return field(config.AIProvidersPath, withKey("settings-launcher-ai-providers"), func(r *rowSpec) {
 		r.fullWidth, r.action = true, true
 		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newAIProviders(k, s) }
 	})
@@ -314,7 +313,7 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 	k := owner.k
 	f := &aiProviderForm{
 		Box: gapBox(widget.Column), owner: owner, k: k, editing: editing,
-		kinds: []config.LauncherProviderType{config.ProviderAnthropic, config.ProviderOpenAI, config.ProviderOpenAICompat, config.ProviderOllama},
+		kinds: config.LauncherProviderTypes(),
 	}
 	f.AddClass("ai-provider-form")
 	rows := widget.NewItemGroup()
@@ -726,7 +725,7 @@ func (k *kit) deleteAIProviderKey(id string) error {
 // address, headers and Secret Service API key. It never includes the key in
 // an error.
 func fetchAIProviderModels(ctx context.Context, k *kit, id string, p config.LauncherAIProvider, timeout time.Duration) ([]string, error) {
-	if p.Type != config.ProviderAnthropic && p.Type != config.ProviderOpenAI && p.Type != config.ProviderOpenAICompat && p.Type != config.ProviderOllama {
+	if !slices.Contains(config.LauncherProviderTypes(), p.Type) {
 		return nil, fmt.Errorf("provider %q: unknown type %q", id, p.Type)
 	}
 	base := strings.TrimRight(p.BaseURLOrDefault(), "/")
@@ -748,7 +747,7 @@ func fetchAIProviderModels(ctx context.Context, k *kit, id string, p config.Laun
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var key string
-	if p.Type != config.ProviderOllama {
+	if p.Type.NeedsKey() {
 		kr, release, err := k.keyring(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("provider %q: cannot open the Secret Service: %w", id, err)

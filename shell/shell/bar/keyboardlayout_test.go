@@ -118,7 +118,7 @@ func TestKeyboardLayoutModuleRenders(t *testing.T) {
 	ctx := newTestContext(t, cfg)
 	ctx.Hyprland = newFakeDevicesConn(t, devicesJSON)
 
-	module, err := createOnHeadlessLoop("keyboard-input", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleKeyboardInput, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -143,7 +143,7 @@ func clearCompositorEnv(t *testing.T) {
 func newTestKeyboardLayout(t *testing.T, cfg *config.Config) (*widget.Label, eventLoop) {
 	t.Helper()
 	ctx := newTestContext(t, cfg)
-	module, err := createOnHeadlessLoop("keyboard-input", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleKeyboardInput, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -153,7 +153,7 @@ func newTestKeyboardLayout(t *testing.T, cfg *config.Config) (*widget.Label, eve
 func TestNewKeyboardLayoutRefusesAnUnknownCompositor(t *testing.T) {
 	clearCompositorEnv(t)
 	ctx := newTestContext(t, config.Defaults())
-	if _, err := createOnHeadlessLoop("keyboard-input", ctx); err == nil {
+	if _, err := createOnHeadlessLoop(config.ModuleKeyboardInput, ctx); err == nil {
 		t.Fatal("no supported compositor: want an error, got a module")
 	}
 }
@@ -251,7 +251,7 @@ func TestKeyboardLayoutStartsUnknownWithoutAKeyboard(t *testing.T) {
 func TestKeyboardLayoutSurvivesAFailedFirstRead(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Hyprland = newFakeDevicesConn(t, `{"keyboards": not json`)
-	module, err := createOnHeadlessLoop("keyboard-input", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleKeyboardInput, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -331,7 +331,7 @@ func TestKeyboardLayoutHidesWithLabelShowOff(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.KeyboardInput.LabelShow = false
 	row := widget.NewBox(widget.Row, 0, 0)
-	if err := mountInto(row, newTestContext(t, cfg), "keyboard-input"); err != nil {
+	if err := mountInto(row, newTestContext(t, cfg), config.ModuleKeyboardInput); err != nil {
 		t.Fatal(err)
 	}
 	btn := treetest.WithClass(row, "bar-button")[0].(*barButton)

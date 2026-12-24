@@ -21,7 +21,7 @@ func TestNewCavaBuildsEveryStyleAndStereo(t *testing.T) {
 		cfg.Cava.Style = style
 		cfg.Cava.Stereo = true
 		cfg.Cava.Bars = 9
-		module, err := createOnHeadlessLoop("cava", newTestContext(t, cfg))
+		module, err := createOnHeadlessLoop(config.ModuleCava, newTestContext(t, cfg))
 		if err != nil {
 			t.Fatalf("%s: %v", style, err)
 		}
@@ -44,7 +44,7 @@ func TestNewCavaRejectsAnUnsupportedInput(t *testing.T) {
 	} {
 		cfg := config.Defaults()
 		cfg.Cava.Input = input
-		_, err := createOnHeadlessLoop("cava", newTestContext(t, cfg))
+		_, err := createOnHeadlessLoop(config.ModuleCava, newTestContext(t, cfg))
 		if (err == nil) != ok {
 			t.Errorf("input %q: err %v", input, err)
 		}
@@ -146,7 +146,7 @@ func TestCavaInputPicksTheCapture(t *testing.T) {
 	if _, err := openCava(t, ctx, cfg); err == nil {
 		t.Error("pipe-wire without an audio connection built a capture")
 	}
-	if _, ok := cavaInput("alsa"); ok {
+	if _, ok := cavaInput(config.CavaInputAlsa); ok {
 		t.Error("an input the shell does not capture has an opener")
 	}
 }

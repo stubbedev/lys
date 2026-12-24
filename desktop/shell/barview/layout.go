@@ -3,7 +3,6 @@ package barview
 import (
 	"fmt"
 	"math"
-	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -186,28 +185,28 @@ func OwnChrome(root widget.Widget, item config.BarItem, cfg *config.Config) {
 		n.AddClass("module", item.Class)
 	}
 	if n, ok := root.(interface{ SetAccessibleName(string) }); ok {
-		n.SetAccessibleName(ModuleTitle(string(item.Module), cfg))
+		n.SetAccessibleName(ModuleTitle(item.Module, cfg))
 	}
 }
 
 // CustomDefinition is the [modules.custom] definition a custom-<id>
 // layout name refers to.
-func CustomDefinition(name string, cfg *config.Config) (config.CustomModuleDefinition, bool) {
-	const prefix = "custom-"
-	if !strings.HasPrefix(name, prefix) {
+func CustomDefinition(module config.BarModule, cfg *config.Config) (config.CustomModuleDefinition, bool) {
+	id, ok := module.CustomID()
+	if !ok {
 		return config.CustomModuleDefinition{}, false
 	}
-	return cfg.CustomByID(name[len(prefix):])
+	return cfg.CustomByID(id)
 }
 
 // ModuleButton is the bar-button view a layout item's module carries;
 // a module without the key set (or no config) gets the neutral set.
-func ModuleButton(name string, cfg *config.Config) config.ButtonConfig {
+func ModuleButton(module config.BarModule, cfg *config.Config) config.ButtonConfig {
 	if cfg != nil {
-		if b, ok := cfg.ModuleButton(name); ok {
+		if b, ok := cfg.ModuleButton(module); ok {
 			return b
 		}
-		if def, ok := CustomDefinition(name, cfg); ok {
+		if def, ok := CustomDefinition(module, cfg); ok {
 			return def.Button()
 		}
 	}
@@ -216,13 +215,13 @@ func ModuleButton(name string, cfg *config.Config) config.ButtonConfig {
 
 // ModuleTitle is the name a module's button gives assistive technology
 // and its tooltip: bar-module-<name> translated, a custom module's id.
-func ModuleTitle(name string, cfg *config.Config) string {
+func ModuleTitle(module config.BarModule, cfg *config.Config) string {
 	if cfg != nil {
-		if def, ok := CustomDefinition(name, cfg); ok {
+		if def, ok := CustomDefinition(module, cfg); ok {
 			return def.Id
 		}
 	}
-	return i18n.T("bar-module-" + name)
+	return i18n.T("bar-module-" + string(module))
 }
 
 // GroupSpacing spaces the items of a bar zone, in pixels.

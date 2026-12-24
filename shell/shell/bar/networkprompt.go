@@ -138,7 +138,7 @@ func (p *netPrompts) raise(req secrets.Request) {
 	switch {
 	case p.locked():
 		p.held = true
-	case p.reg.shown("network"):
+	case p.reg.shown(config.DropdownNetwork):
 	case p.fullscreen():
 		p.notice(req)
 	default:
@@ -164,11 +164,11 @@ func (p *netPrompts) unlocked() {
 // bar shows it or it cannot open.
 func (p *netPrompts) openDropdown() bool {
 	preferred, _ := p.focused()
-	connector, anchor, ok := p.reg.anchor("network", "", preferred)
+	connector, anchor, ok := p.reg.anchor(config.ModuleNetwork, "", preferred)
 	if !ok {
 		return false
 	}
-	pop, err := p.reg.popup(connector, "network", anchor, openedByRequest)
+	pop, err := p.reg.popup(connector, config.DropdownNetwork, anchor, openedByRequest)
 	if err != nil || pop == nil {
 		log.Printf("bar: network prompt: cannot open the network dropdown on %s, so a notification asks instead: %v", connector, err)
 		return false
@@ -276,7 +276,7 @@ func openNetPromptSurface(ctx ModuleContext, agent secretAgent, req secrets.Requ
 	card := widget.NewBox(widget.Column, 0, 0)
 	card.AddClass("dropdown", "network-dropdown", "network-prompt")
 	card.Append(content, true)
-	s.rev = dropdownTree(dropdownPanel("network", ctx.Config, card).content, ctx.Config)
+	s.rev = dropdownTree(dropdownPanel(config.DropdownNetwork, ctx.Config, card).content, ctx.Config)
 	root := widget.NewBox(widget.Column, 0, 0)
 	if ctx.Theme != nil {
 		ctx.Theme.Attach(root)

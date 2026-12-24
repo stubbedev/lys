@@ -62,7 +62,7 @@ func newTestMango(t *testing.T, cfg *config.Config, connector string) *cwsModule
 	t.Helper()
 	ctx := newTestContext(t, cfg)
 	ctx.Connector = connector
-	module, err := createOnHeadlessLoop("workspaces", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleWorkspaces, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}

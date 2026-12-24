@@ -96,7 +96,7 @@ func lit(icon *widget.Icon) bool { return icon.Visible() && icon.HasClass("captu
 // newMicrophoneOnHeadlessLoop mounts the module with its chrome.
 func newMicrophoneOnHeadlessLoop(t *testing.T, ctx ModuleContext) (*microphoneModule, *widget.Box) {
 	t.Helper()
-	mod, err := createOnHeadlessLoop("microphone", ctx)
+	mod, err := createOnHeadlessLoop(config.ModuleMicrophone, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestTheMicrophoneModuleFollowsTheServerAndWhatCaptures(t *testing.T) {
 
 func TestTheMicrophoneModuleNeedsItsSourceAndHidesOnAFailedRead(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
-	if _, err := createOnHeadlessLoop("microphone", ctx); err == nil || !strings.Contains(err.Error(), "microphone: no audio source") {
+	if _, err := createOnHeadlessLoop(config.ModuleMicrophone, ctx); err == nil || !strings.Contains(err.Error(), "microphone: no audio source") {
 		t.Fatalf("no audio source: %v, want an error", err)
 	}
 	buf := logtest.Capture(t)

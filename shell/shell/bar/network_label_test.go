@@ -39,7 +39,7 @@ func networkLinkStates() []networkLinkState {
 func configuredNetworkModule(t *testing.T, cfg *config.Config, snap network.Snapshot) *networkModule {
 	t.Helper()
 	m := newTestNetworkModule(t, cfg, snap)
-	m.btn.configure(barview.ModuleTitle("network", cfg), barview.ModuleButton("network", cfg), config.ClickConfig{}, nil)
+	m.btn.configure(barview.ModuleTitle(config.ModuleNetwork, cfg), barview.ModuleButton(config.ModuleNetwork, cfg), config.ClickConfig{}, nil)
 	if err := readAndApply(m.read, m.apply); err != nil {
 		t.Fatal(err)
 	}

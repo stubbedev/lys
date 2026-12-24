@@ -50,13 +50,26 @@ func (l allowlist) check() error {
 	return errors.Join(errs...)
 }
 
-// shrunk is b without what the tree no longer writes out. What it writes out
-// anew stays out of it.
-func (b backlog) shrunk(findings map[string]finding) backlog {
+// owed is findings without the packages that l keeps apart.
+func (l allowlist) owed(findings map[string]finding) map[string]finding {
+	out := make(map[string]finding, len(findings))
+	for value, f := range findings {
+		at := maps.Clone(f.at)
+		for _, dir := range l[value].Packages {
+			delete(at, dir)
+		}
+		out[value] = finding{value: f.value, owners: f.owners, at: at}
+	}
+	return out
+}
+
+// shrunk is b without what the tree no longer owes. What it writes out anew
+// stays out of it.
+func (b backlog) shrunk(owed map[string]finding) backlog {
 	out := backlog{}
 	for value, packages := range b {
 		for dir, listed := range packages {
-			left := min(listed, len(findings[value].at[dir]))
+			left := min(listed, len(owed[value].at[dir]))
 			if left == 0 {
 				continue
 			}

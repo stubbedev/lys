@@ -52,7 +52,7 @@ func countingFixture(t *testing.T, format string) (*idleInhibitModule, fakeWall)
 	clock := fakeWallAt(time.Unix(1_800_000_000, 0))
 	ctx.Clock = clock
 	ctx.IdleInhibit = idleinhibit.NewState(clock, inhibitMinutes(t, 60))
-	module, err := createOnHeadlessLoop("idle-inhibit", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleIdleInhibit, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestIdleInhibitModuleFollowsState(t *testing.T) {
 	state := idleinhibit.NewState(fakeclock.New(), inhibitMinutes(t, 60))
 	ctx.IdleInhibit = state
 
-	module, err := createOnHeadlessLoop("idle-inhibit", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleIdleInhibit, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestIdleInhibitModuleFollowsState(t *testing.T) {
 	waitForText(t, ctx.loop, label, i18n.T("bar-idle-inhibit-off"))
 
 	// A module built without the shared state still works standalone.
-	standalone, err := createOnHeadlessLoop("idle-inhibit", newTestContext(t, cfg))
+	standalone, err := createOnHeadlessLoop(config.ModuleIdleInhibit, newTestContext(t, cfg))
 	if err != nil {
 		t.Fatalf("standalone Create: %v", err)
 	}
@@ -190,15 +190,12 @@ func TestIdleInhibitModuleFollowsState(t *testing.T) {
 // button's variables only: neither pins an ink, on or off.
 func TestIdleInhibitKeepsTheStylesheetInk(t *testing.T) {
 	cfg := config.Defaults()
-	red, err := config.ParseColorValue("red")
-	if err != nil {
-		t.Fatal(err)
-	}
+	red := config.TokenRed.Color()
 	cfg.IdleInhibit.LabelColor = red
 	ctx := newTestContext(t, cfg)
 	state := idleinhibit.NewState(fakeclock.New(), inhibitMinutes(t, 60))
 	ctx.IdleInhibit = state
-	module, err := createOnHeadlessLoop("idle-inhibit", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleIdleInhibit, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}

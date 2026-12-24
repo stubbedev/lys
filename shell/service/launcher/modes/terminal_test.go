@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/pango"
@@ -71,7 +72,7 @@ func TestRunInATerminalWithoutOneStaysAndSaysSo(t *testing.T) {
 	if st := a.(launcher.ActionReload).State; len(st.Items) != 1 {
 		t.Errorf("the list after the refusal = %+v, want it kept", st.Items)
 	}
-	if got, _ := h.Recent("run"); len(got) != 0 {
+	if got, _ := h.Recent(config.LauncherModeRun); len(got) != 0 {
 		t.Errorf("history = %v, want nothing recorded of a command that did not run", got)
 	}
 }
@@ -98,7 +99,7 @@ func TestSSHWithoutATerminalStaysAndSaysSo(t *testing.T) {
 	defer func() { _ = h.Close() }()
 	s := NewSSH(DefaultSSHConfig(testSpawner(t), t.TempDir(), testTerminal()), h)
 	wantNoTerminalMessage(t, s.Activate(bg, launcher.NoRow, launcher.ActivateCustom{Text: "build.example"}, ""), "build.example")
-	if got, _ := h.Recent("ssh"); len(got) != 0 {
+	if got, _ := h.Recent(config.LauncherModeSSH); len(got) != 0 {
 		t.Errorf("history = %v, want nothing recorded of a host not connected to", got)
 	}
 }

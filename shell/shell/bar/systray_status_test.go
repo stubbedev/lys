@@ -279,7 +279,7 @@ func TestSystrayFollowsTheItemSignals(t *testing.T) {
 
 	ctx := newTestContext(t, config.Defaults())
 	ctx.SNI, ctx.Tray = store, NewTrayService(host)
-	module, err := createOnHeadlessLoop("systray", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleSystray, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

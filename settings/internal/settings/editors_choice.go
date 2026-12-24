@@ -317,8 +317,8 @@ type choiceEditor struct {
 // takes besides its open set, each one config's semantic types declare.
 var specialKeys = map[string]string{
 	"":                         "settings-choice-default",
-	"auto":                     "settings-choice-auto",
-	"primary":                  "settings-choice-primary",
+	config.Automatic:           "settings-choice-auto",
+	config.PrimaryMonitor:      "settings-choice-primary",
 	config.ReplayOutputFocused: "settings-choice-focused",
 }
 

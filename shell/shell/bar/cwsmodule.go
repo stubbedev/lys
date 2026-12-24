@@ -190,7 +190,7 @@ func (m *cwsView) dispatchScroll(action config.WorkspaceClickAction) {
 		m.run(m.actions.last())
 	case config.WorkspaceClickDropdown:
 		if m.ctx.Dropdowns != nil {
-			if err := m.ctx.Dropdowns.open(m.ctx.Connector, action.Arg, m.strip.Segments(), openedByAnchor); err != nil {
+			if err := m.ctx.Dropdowns.open(m.ctx.Connector, config.Dropdown(action.Arg), m.strip.Segments(), openedByAnchor); err != nil {
 				log.Printf("%s-workspaces: dropdown %q: %v", m.kind, action.Arg, err)
 			}
 		}

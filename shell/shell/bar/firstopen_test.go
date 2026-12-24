@@ -20,10 +20,10 @@ import (
 // anything, the time zone being loaded as the bar's wall clock starts. The
 // hardware quick settings reads and lists from /proc and /sys is the
 // machine's, logged and not counted.
-var firstOpenBudgets = map[string]struct{ files, opened int }{
-	"calendar":  {files: 0, opened: 0},
-	"dashboard": {files: 0, opened: 0},
-	"audio":     {files: 0, opened: 0},
+var firstOpenBudgets = map[config.Dropdown]struct{ files, opened int }{
+	config.DropdownCalendar:  {files: 0, opened: 0},
+	config.DropdownDashboard: {files: 0, opened: 0},
+	config.DropdownAudio:     {files: 0, opened: 0},
 }
 
 // firstOpenIcons names, to the traced runs, the icon theme they look
@@ -43,7 +43,7 @@ const (
 // Go runtime. It counts work, never time.
 func TestDropdownFirstOpenReadsWithinBudget(t *testing.T) {
 	for _, dd := range frameDropdowns {
-		t.Run(dd.name, func(t *testing.T) {
+		t.Run(string(dd.name), func(t *testing.T) {
 			icons := os.Getenv(firstOpenIcons)
 			if icons == "" {
 				icons = treetest.IconThemeFixture(t, firstOpenIconDirs)

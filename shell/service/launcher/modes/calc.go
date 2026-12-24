@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -37,7 +38,7 @@ func NewCalc() *Calc { return newCalcIn(i18n.Shell()) }
 func newCalcIn(l *i18n.Loader) *Calc { return &Calc{l: l} }
 
 // Name is "calc".
-func (*Calc) Name() string { return "calc" }
+func (*Calc) Name() string { return config.LauncherModeCalc }
 
 func (c *Calc) state() launcher.ModeState {
 	var items []launcher.Item
@@ -48,7 +49,7 @@ func (c *Calc) state() launcher.ModeState {
 		// moment it appeared.
 		items = []launcher.Item{{Display: "= " + r.shown, MatchText: r.shown, Info: &r.value, Flags: launcher.FlagPermanent}}
 	}
-	return launcher.ModeState{Items: items, Prompt: "calc"}
+	return launcher.ModeState{Items: items, Prompt: config.LauncherModeCalc}
 }
 
 // Load shows the current result, if any.

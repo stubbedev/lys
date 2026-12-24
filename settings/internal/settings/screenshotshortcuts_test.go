@@ -92,7 +92,7 @@ func TestTheScreenshotShortcutsAreLysWMsAndLeaveWithoutIt(t *testing.T) {
 
 func TestTheScreenshotButtonOffersEveryCapture(t *testing.T) {
 	var got []string
-	for _, c := range actionChoices("screenshot") {
+	for _, c := range actionChoices(config.ModuleScreenshot) {
 		got = append(got, c.command)
 	}
 	want := []string{"lysctl capture region", "lysctl capture output", "lysctl capture window", "lysctl capture text", "lysctl capture qr"}

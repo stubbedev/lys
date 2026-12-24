@@ -16,7 +16,7 @@ import (
 func hotkeysKit(t *testing.T) (*kit, *wmBackend, wmFiles) {
 	t.Helper()
 	k, w, _, files := wmKit(t, "binds:\n  - {chord: SUPER + F, action: global dev.stubbe.lys.shell:apps/foot.desktop}\n  - {chord: SUPER + Q, action: kill}\n")
-	if err := k.store.set(launcherHotkeysPath, []any{
+	if err := k.store.set(config.LauncherHotkeysPath, []any{
 		map[string]any{"row": "apps/foot.desktop", "title": "Foot"},
 		map[string]any{"row": "files//home/me/a b.txt", "title": "a b.txt"},
 		map[string]any{"row": "nosuch/x", "title": "Nothing"},
@@ -28,7 +28,7 @@ func hotkeysKit(t *testing.T) (*kit, *wmBackend, wmFiles) {
 
 func TestEachHotkeyRecordsTheBindThatRunsItsRow(t *testing.T) {
 	k, _, files := hotkeysKit(t)
-	e := fieldControl(k, k.store, field(launcherHotkeysPath, launcherHotkeysRow)).(*launcherHotkeysEditor)
+	e := fieldControl(k, k.store, field(config.LauncherHotkeysPath, launcherHotkeysRow)).(*launcherHotkeysEditor)
 	if len(e.chords) != 2 {
 		t.Fatalf("%d hotkeys listed, want Foot and the file, not the row naming none", len(e.chords))
 	}
@@ -46,12 +46,12 @@ func TestEachHotkeyRecordsTheBindThatRunsItsRow(t *testing.T) {
 
 func TestRemovingAHotkeyUnbindsItAndDropsItsRow(t *testing.T) {
 	k, _, files := hotkeysKit(t)
-	e := fieldControl(k, k.store, field(launcherHotkeysPath, launcherHotkeysRow)).(*launcherHotkeysEditor)
+	e := fieldControl(k, k.store, field(config.LauncherHotkeysPath, launcherHotkeysRow)).(*launcherHotkeysEditor)
 	e.remove(rowid.New(config.SearchApps, "foot.desktop"))
 	if got := fileText(t, files.runtime); strings.Contains(got, "apps/foot.desktop") || !strings.Contains(got, "kill") {
 		t.Fatalf("removing Foot's hotkey left lys-wm with %q", got)
 	}
-	left := launcherHotkeysOf(k.store.value(launcherHotkeysPath))
+	left := launcherHotkeysOf(k.store.value(config.LauncherHotkeysPath))
 	if len(left) != 1 || left[0].title != "a b.txt" {
 		t.Fatalf("the hotkeys left are %v", left)
 	}
@@ -63,7 +63,7 @@ func TestRemovingAHotkeyUnbindsItAndDropsItsRow(t *testing.T) {
 
 func TestNoHotkeyListsNothing(t *testing.T) {
 	k, _, _, _ := wmKit(t, "")
-	e := fieldControl(k, k.store, field(launcherHotkeysPath, launcherHotkeysRow)).(*launcherHotkeysEditor)
+	e := fieldControl(k, k.store, field(config.LauncherHotkeysPath, launcherHotkeysRow)).(*launcherHotkeysEditor)
 	if recorders := treetest.All[*widget.ShortcutRecorder](e); len(e.chords) != 0 || len(recorders) != 0 {
 		t.Errorf("no hotkey lists %d hotkeys and %d recorders", len(e.chords), len(recorders))
 	}
@@ -73,12 +73,12 @@ func TestTheSearchPanelPageShowsTheHotkeysOnceOneIsSet(t *testing.T) {
 	var spec rowSpec
 	for _, s := range launcherModesPage(config.Defaults()).sections {
 		for _, r := range s.rows {
-			if r.path == launcherHotkeysPath {
+			if r.path == config.LauncherHotkeysPath {
 				spec = r
 			}
 		}
 	}
-	if spec.shownWhen.path != launcherHotkeysPath {
+	if spec.shownWhen.path != config.LauncherHotkeysPath {
 		t.Fatalf("the search panel page has no hotkeys row shown by its hotkeys: %+v", spec.shownWhen)
 	}
 	if spec.shownWhen.holds([]any{}) || spec.shownWhen.holds(nil) {

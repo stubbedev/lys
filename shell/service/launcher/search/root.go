@@ -521,7 +521,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		r.level.Providers = append(r.level.Providers, pickers)
 	}
 	r.level.Scopes, r.level.prefixScopes = r.scopes(cfg.Providers)
-	r.level.Shortcuts = NewShortcuts(cfg, d.Config, func() { d.Env.Spawn(settingspage.Setting{Path: HotkeysPath}.Argv()) })
+	r.level.Shortcuts = NewShortcuts(cfg, d.Config, func() { d.Env.Spawn(settingspage.Setting{Path: config.LauncherHotkeysPath}.Argv()) })
 	if has(config.SearchWeb) {
 		fc := FallbacksConfig{
 			Env: d.Env, Order: cfg.Fallbacks, Web: NewWeb(cfg.WebEngine, cfg.WebURL), Quicklinks: cfg.Quicklinks,

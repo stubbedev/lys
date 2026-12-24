@@ -221,7 +221,7 @@ func TestNightLightSwitchJoinsTheTemperatureCard(t *testing.T) {
 	}
 	var temperature *fieldRow
 	for _, r := range p.rows {
-		if r.path == nightlightPath+".temperature" {
+		if r.path == config.ModuleNightlight.Path()+".temperature" {
 			temperature = r
 		}
 	}

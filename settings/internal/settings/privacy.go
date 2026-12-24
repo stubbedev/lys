@@ -144,7 +144,7 @@ const unidentifiedApp = "[Invalid UTF-8]"
 var privacyLinks = []pageLink{
 	{"lock", "settings-privacy-link-lock-detail"},
 	{"launcher-modes", "settings-privacy-link-launcher-detail"},
-	{"media", "settings-privacy-link-media-detail"},
+	{string(config.ModuleMedia), "settings-privacy-link-media-detail"},
 }
 
 func grantsFooter(k *kit) widget.Widget {

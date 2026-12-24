@@ -45,7 +45,7 @@ func newGridHarness(t *testing.T, tone config.LauncherSkinTone) *gridHarness {
 		h.s.d.Invoke(func() { h.typed = append(h.typed, text) })
 		return nil
 	}
-	mode := EmojiMode
+	mode := config.LauncherModeEmoji
 	_, h.reply = h.open(launcheripc.SessionOptions{Mode: &mode}, false)
 	h.until("the grid", func() bool { return h.s.emojiGrid != nil && h.s.emojiGrid.win != nil })
 	g := h.s.emojiGrid
@@ -127,7 +127,7 @@ func TestTheEmojiGridCopiesWithControlEnterAndEscapeCancels(t *testing.T) {
 
 func TestTheEmojiBindTogglesTheGrid(t *testing.T) {
 	h := newGridHarness(t, config.SkinToneNone)
-	mode := EmojiMode
+	mode := config.LauncherModeEmoji
 	_, second := h.open(launcheripc.SessionOptions{Mode: &mode}, false)
 	if f := h.frame(second); f.Type != launcheripc.FrameCancelled {
 		t.Errorf("the second bind answered %+v", f)

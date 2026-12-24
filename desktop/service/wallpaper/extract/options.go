@@ -25,11 +25,11 @@ const (
 func (t Tool) String() string {
 	switch t {
 	case Wallust:
-		return "wallust"
+		return string(config.ThemeProviderWallust)
 	case Matugen:
-		return "matugen"
+		return string(config.ThemeProviderMatugen)
 	case Pywal:
-		return "pywal"
+		return string(config.ThemeProviderPywal)
 	case None:
 		return "none"
 	case Material:

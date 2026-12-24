@@ -228,7 +228,7 @@ func newCava(ctx ModuleContext) (Module, error) {
 // sharedCavaAnalyzer is the snapshot's one analyzer, its capture starting on
 // the first bar that asks.
 func sharedCavaAnalyzer(ctx ModuleContext, cfg config.CavaConfig, setup cavaSetup) (*cavaAnalyzer, error) {
-	key := configKey("cava", ctx.Config)
+	key := configKey(config.ModuleCava, ctx.Config)
 	build := func() (*cavaAnalyzer, error) {
 		source, err := setup.open(ctx, cfg, setup.channels, setup.plan.InputSize())
 		if err != nil {

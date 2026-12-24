@@ -269,7 +269,7 @@ func TestARofiModeLooksByShiftSpaceAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.s.d.Vault = func() engine.Mode { return &filedMode{path: path} }
-	h.open(launcheripc.SessionOptions{Modes: []string{VaultModeName}}, false)
+	h.open(launcheripc.SessionOptions{Modes: []string{config.LauncherModeVault}}, false)
 	h.until("the rows", func() bool { return h.s.cur != nil && h.s.model.len() == 2 })
 	a := h.s.cur
 	q := a.views.ql
@@ -348,7 +348,7 @@ func TestARofiModesQuickLookOpensTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.s.d.Vault = func() engine.Mode { return &filedMode{path: path} }
-	_, reply := h.open(launcheripc.SessionOptions{Modes: []string{VaultModeName}}, false)
+	_, reply := h.open(launcheripc.SessionOptions{Modes: []string{config.LauncherModeVault}}, false)
 	h.until("the rows", func() bool { return h.s.cur != nil && h.s.model.len() == 2 })
 	q := h.s.cur.views.ql
 	h.key("Shift+space")
@@ -495,7 +495,7 @@ func TestARofiModesQuickLookClosedByTheCompositorStaysClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.s.d.Vault = func() engine.Mode { return &filedMode{path: path} }
-	h.open(launcheripc.SessionOptions{Modes: []string{VaultModeName}}, false)
+	h.open(launcheripc.SessionOptions{Modes: []string{config.LauncherModeVault}}, false)
 	h.until("the rows", func() bool { return h.s.cur != nil && h.s.model.len() == 2 })
 	a := h.s.cur
 	h.key("Shift+space")

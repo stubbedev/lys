@@ -62,9 +62,9 @@ func DefaultsPower() PowerConfig {
 	return PowerConfig{
 		IconName:        symbolic.Power,
 		BorderShow:      false,
-		BorderColor:     mustColor("red"),
-		IconColor:       mustColor("auto"),
-		IconBgColor:     mustColor("red"),
+		BorderColor:     TokenRed.Color(),
+		IconColor:       ColorValue{Kind: ColorAuto},
+		IconBgColor:     TokenRed.Color(),
 		RightClick:      ClickAction{},
 		MiddleClick:     ClickAction{},
 		ScrollUp:        ClickAction{},

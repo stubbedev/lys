@@ -6,6 +6,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/shell/internal/walltimer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -34,7 +35,7 @@ func newWorldClock(ctx ModuleContext) (Module, error) {
 	template := barview.NewWorldClock(cfg.Format, shellClockNames(), time.LoadLocation)
 	var lastErr error
 	spec := samplerSpec[worldClockShown]{
-		key:   configKey("world-clock", ctx.Config),
+		key:   configKey(config.ModuleWorldClock, ctx.Config),
 		pause: pauseLocked,
 		source: func(life context.Context, spawn func(func()), fire func(), _ func(time.Duration) time.Duration) error {
 			changes, stop := ctx.Clock.Changes()

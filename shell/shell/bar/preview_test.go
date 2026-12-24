@@ -65,8 +65,9 @@ func TestDropdownPreviews(t *testing.T) {
 // dropdown names its registry entry (its configured size), build its
 // content as its builder returns it.
 type dropdownFixture struct {
-	name, dropdown string
-	build          func(*testing.T, *ModuleContext) widget.Widget
+	name     string
+	dropdown config.Dropdown
+	build    func(*testing.T, *ModuleContext) widget.Widget
 }
 
 // fixtureContext is the styled context a fixture builds in, with the
@@ -85,11 +86,11 @@ func fixtureContext(t *testing.T) ModuleContext {
 func dropdownFixtures() []dropdownFixture {
 	btOff := bluetooth.State{Available: true, Primary: &bluetooth.Adapter{}}
 	return []dropdownFixture{
-		{"audio", "audio", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"audio", config.DropdownAudio, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			_, ctx.Pulse = audioFixture(t)
 			return openView(t, *ctx, audioDropdown)
 		}},
-		{"audio-picker", "audio", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"audio-picker", config.DropdownAudio, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			_, ctx.Pulse = audioFixture(t)
 			v := openView(t, *ctx, audioDropdown).(*audioView)
 			hostStill(t, *ctx, v)
@@ -99,53 +100,53 @@ func dropdownFixtures() []dropdownFixture {
 			})
 			return v
 		}},
-		{"battery", "battery", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"battery", config.DropdownBattery, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			ctx.Battery = newFakeBattery(presentBattery())
 			return openView(t, *ctx, batteryDropdown)
 		}},
-		{"bitwarden-vault", "bitwarden", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"bitwarden-vault", config.DropdownBitwarden, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			v := &fakeVault{status: vault.Status{State: vault.StateUnlocked, Items: 2}, entries: bitwardenPreviewItems()}
 			ctx.Bitwarden = testBitwardenHost(v, ctx.Config, &[]copied{})
 			view := openView(t, *ctx, bitwardenDropdown).(*bitwardenView)
 			doOnLoopOf(*ctx, func() { widget.SetSurfaceHost(view.Box, focusHost{}) })
 			return view
 		}},
-		{"bitwarden-login", "bitwarden", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"bitwarden-login", config.DropdownBitwarden, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			ctx.Bitwarden = testBitwardenHost(&fakeVault{}, ctx.Config, &[]copied{})
 			view := openView(t, *ctx, bitwardenDropdown).(*bitwardenView)
 			doOnLoopOf(*ctx, func() { widget.SetSurfaceHost(view.Box, focusHost{}) })
 			return view
 		}},
-		{"bluetooth", "bluetooth", func(_ *testing.T, ctx *ModuleContext) widget.Widget {
+		{"bluetooth", config.DropdownBluetooth, func(_ *testing.T, ctx *ModuleContext) widget.Widget {
 			return newBtDropdown(*ctx, newFakeBluetooth(btWorld())).root
 		}},
-		{"bluetooth-passkey", "bluetooth", func(_ *testing.T, ctx *ModuleContext) widget.Widget {
+		{"bluetooth-passkey", config.DropdownBluetooth, func(_ *testing.T, ctx *ModuleContext) widget.Widget {
 			st := btWorld()
 			st.Pairing = bluetooth.RequestPasskey{Device: pathSpeaker}
 			return newBtDropdown(*ctx, newFakeBluetooth(st)).root
 		}},
-		{"bluetooth-confirm", "bluetooth", func(_ *testing.T, ctx *ModuleContext) widget.Widget {
+		{"bluetooth-confirm", config.DropdownBluetooth, func(_ *testing.T, ctx *ModuleContext) widget.Widget {
 			st := btWorld()
 			st.Pairing = bluetooth.RequestConfirmation{Device: pathHeadset, Passkey: 42}
 			return newBtDropdown(*ctx, newFakeBluetooth(st)).root
 		}},
-		{"bluetooth-pin", "bluetooth", func(_ *testing.T, ctx *ModuleContext) widget.Widget {
+		{"bluetooth-pin", config.DropdownBluetooth, func(_ *testing.T, ctx *ModuleContext) widget.Widget {
 			st := btWorld()
 			st.Pairing = bluetooth.RequestPinCode{Device: pathSpeaker}
 			return newBtDropdown(*ctx, newFakeBluetooth(st)).root
 		}},
-		{"bluetooth-off", "bluetooth", func(_ *testing.T, ctx *ModuleContext) widget.Widget {
+		{"bluetooth-off", config.DropdownBluetooth, func(_ *testing.T, ctx *ModuleContext) widget.Widget {
 			return newBtDropdown(*ctx, newFakeBluetooth(btOff)).root
 		}},
-		{"brightness", "brightness", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"brightness", config.DropdownBrightness, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			ctx.Brightness = backlighttest.NewSource(
 				brightness.Device{Name: "intel_backlight", Type: brightness.TypeFirmware, Brightness: 50, Max: 100},
 				brightness.Device{Name: "ddcci5", Type: brightness.TypeDDC, Brightness: 10, Max: 100},
 			)
 			return openView(t, *ctx, brightnessDropdown)
 		}},
-		{"calendar", "calendar", func(t *testing.T, ctx *ModuleContext) widget.Widget { return openView(t, *ctx, calendarDropdown) }},
-		{"calendar-agenda", "calendar", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"calendar", config.DropdownCalendar, func(t *testing.T, ctx *ModuleContext) widget.Widget { return openView(t, *ctx, calendarDropdown) }},
+		{"calendar-agenda", config.DropdownCalendar, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			_, ctx.Calendar = calendarOf(t, map[string]string{
 				"standup.ics": icsEventAt("standup", "Standup", calendarCallLink, "20270310T090000", "20270310T091500"),
 				"review.ics":  icsEvent("review", "Review", "20270310T140000", "20270310T150000"),
@@ -157,25 +158,25 @@ func dropdownFixtures() []dropdownFixture {
 			})
 			return v
 		}},
-		{"dashboard", "dashboard", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"dashboard", config.DropdownDashboard, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			ctx.Notifications = notifytest.NewService(t)
 			ctx.IdleInhibit = idleinhibit.NewState(fakeclock.New(), inhibitduration.Duration{})
 			ctx.Media = newFakeMedia(mpris.Player{BusName: "org.mpris.MediaPlayer2.x", Title: "Song", Artist: "Band", State: mpris.StatePlaying, Length: time.Minute, CanGoNext: true, CanSeek: true})
 			ctx.PowerMenu = powermenu.New(powermenu.Deps{Config: func() *config.Config { return ctx.Config }, Font: ctx.Font})
 			return openView(t, *ctx, dashboardDropdown)
 		}},
-		{"mail", "mail", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"mail", config.DropdownMail, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			ctx.Mail = seededMailWith(t, ctx.Config.Mail, staticMail{unread: 3, accounts: []mailapi.Account{{ID: "work", Name: "Work"}, {ID: "personal", Name: "Personal"}}})
 			return openView(t, *ctx, mailDropdown)
 		}},
-		{"media", "media", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"media", config.DropdownMedia, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			ctx.Media = newFakeMedia(mpris.Player{
 				BusName: "org.mpris.MediaPlayer2.vlc", Identity: "VLC", Title: "Song", Artist: "Band", State: mpris.StatePlaying,
 				Length: time.Minute, CanGoNext: true, CanSeek: true,
 			})
 			return openView(t, *ctx, mediaDropdown)
 		}},
-		{"media-picker", "media", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"media-picker", config.DropdownMedia, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			ctx.Media = newFakeMedia(
 				mpris.Player{BusName: "org.mpris.MediaPlayer2.vlc", Identity: "VLC", State: mpris.StatePlaying},
 				mpris.Player{BusName: "org.mpris.MediaPlayer2.mpv", Identity: "mpv"},
@@ -188,7 +189,7 @@ func dropdownFixtures() []dropdownFixture {
 			})
 			return v
 		}},
-		{"network", "network", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"network", config.DropdownNetwork, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			wifi := &fakeWifiCtl{aps: []network.AccessPoint{
 				netAP("home", 80, network.SecurityWPA2, "/ap/1"), netAP("cafe", 60, network.SecurityNone, "/ap/2"),
 			}}
@@ -197,7 +198,7 @@ func dropdownFixtures() []dropdownFixture {
 			}, ticks: make(chan struct{}, 2)}
 			return openView(t, *ctx, netView(netDeps{wifiCtl: wifi}))
 		}},
-		{"network-password", "network", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"network-password", config.DropdownNetwork, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			wifi := &fakeWifiCtl{aps: []network.AccessPoint{netAP("home", 80, network.SecurityWPA2, "/ap/1")}}
 			ctx.Network = &fakeNetworkSource{snap: network.Snapshot{WifiEnabled: true, HasWifi: true}, ticks: make(chan struct{}, 2)}
 			v := openView(t, *ctx, netView(netDeps{wifiCtl: wifi}))
@@ -207,7 +208,7 @@ func dropdownFixtures() []dropdownFixture {
 			})
 			return v
 		}},
-		{"network-secret", "network", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"network-secret", config.DropdownNetwork, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			agent := &fakeAgent{req: &secrets.Request{
 				UUID: "u1", Name: "Work VPN", Setting: "vpn", Message: "Enter the code from your authenticator",
 				Fields: []secrets.Field{{Key: "password", Label: "Pass", Secret: true}, {Key: "otp", Label: "Code"}},
@@ -217,7 +218,7 @@ func dropdownFixtures() []dropdownFixture {
 			doOnLoopOf(*ctx, func() { v.attachPopover(&fakePopover{}) })
 			return v
 		}},
-		{"network-vpn", "network", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"network-vpn", config.DropdownNetwork, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			vpn := &fakeVPN{entries: []network.VPN{
 				{UUID: "u1", Name: "Work", State: network.VPNConnected},
 				{UUID: "u2", Name: "Home", State: network.VPNFailed, Detail: "wrong username or password"},
@@ -227,7 +228,7 @@ func dropdownFixtures() []dropdownFixture {
 			doOnLoopOf(*ctx, func() { v.apply(v.read(context.Background())) })
 			return v
 		}},
-		{"network-vpn-edit", "network", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"network-vpn-edit", config.DropdownNetwork, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			ctx.Network = &fakeNetworkSource{snap: network.Snapshot{}, ticks: make(chan struct{}, 2)}
 			v := openView(t, *ctx, netView(netDeps{vpn: &fakeVPN{}, vpnKinds: testKinds}))
 			doOnLoopOf(*ctx, func() {
@@ -236,19 +237,19 @@ func dropdownFixtures() []dropdownFixture {
 			})
 			return v
 		}},
-		{"notification", "notification", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"notification", config.DropdownNotification, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			svc := newNotifTestService(t)
 			svc.Receive(notifications.Request{AppName: "mail", Summary: "Mail", Body: "<b>body</b> text"})
 			svc.Receive(notifications.Request{AppName: "chat", Summary: "Ping", Body: "are you there?", Actions: []string{"reply", "Reply", "default", "Open"}})
 			ctx.Notifications = svc
 			return openView(t, *ctx, notificationDropdown)
 		}},
-		{"recorder", "recorder", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"recorder", config.DropdownRecorder, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			rc, _, _ := recorderTestCtx(t, []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}})
 			ctx.Config, ctx.WriteConfig, ctx.Recorder = rc.Config, rc.WriteConfig, rc.Recorder
 			return openView(t, *ctx, recorderDropdown)
 		}},
-		{"weather", "weather", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"weather", config.DropdownWeather, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			now := time.Now()
 			hourly := make([]weather.Hourly, 8)
 			for i := range hourly {
@@ -269,11 +270,11 @@ func dropdownFixtures() []dropdownFixture {
 			waitHeadless(t, ctx.loop, "the loaded weather", func() bool { return svc.Status().Kind == weather.Loaded })
 			return openView(t, *ctx, weatherDropdown)
 		}},
-		{"treeman", "treeman", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"treeman", config.DropdownTreeman, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			ctx.Treeman = &fakeTreeman{status: treemanFixture()}
 			return openView(t, *ctx, treemanDropdown)
 		}},
-		{"treeman-detail", "treeman", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+		{"treeman-detail", config.DropdownTreeman, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			ctx.Treeman = &fakeTreeman{status: treemanFixture()}
 			v := openView(t, *ctx, treemanDropdown).(*treemanView)
 			doOnLoopOf(*ctx, func() { v.openDetail("/w/feat") })
@@ -298,7 +299,7 @@ type previewPaint struct {
 	root *widget.Revealer
 }
 
-func paintPreview(ctx ModuleContext, content widget.Widget, name string) ([]byte, int, int, *widget.Revealer) {
+func paintPreview(ctx ModuleContext, content widget.Widget, name config.Dropdown) ([]byte, int, int, *widget.Revealer) {
 	p := onLoopOf(ctx, func() previewPaint {
 		bar := widget.NewBox(widget.Row, 0, 0)
 		ctx.Theme.Attach(bar)

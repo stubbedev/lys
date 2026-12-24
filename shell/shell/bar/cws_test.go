@@ -133,7 +133,7 @@ func TestCwsRefreshMovesTheStates(t *testing.T) {
 // size; it returns the bar and its size.
 func cwsBar(t *testing.T, ctx ModuleContext, m Module) (*widget.Bar, widget.Size) {
 	t.Helper()
-	ctx.factories = map[string]Factory{"test-cws": func(ModuleContext) (Module, error) { return m, nil }}
+	ctx.factories = map[config.BarModule]Factory{"test-cws": func(ModuleContext) (Module, error) { return m, nil }}
 	bar := buildRootOnHeadlessLoop(ctx, config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: "test-cws"}}}, "DP-1")
 	size := settleBar(bar, widget.Size{W: 600, H: 200})
 	return bar, size
@@ -179,7 +179,7 @@ func TestCwsPaintsTheConfiguredColors(t *testing.T) {
 	resolve := func(cv config.ColorValue) render.Color { c, _ := styling.ResolveColor(cv, palette); return c }
 	wcfg := config.DefaultsWorkspaces().View(compositor.Niri)
 	wcfg.HideTrailingEmpty = false
-	wcfg.EmptyColor = mustToken(config.TokenYellow)
+	wcfg.EmptyColor = config.TokenYellow.Color()
 	red, _ := config.ParseColorValue("#ff0000")
 	wcfg.WorkspaceMap = map[string]config.WorkspaceStyle{"4": {Color: &red}}
 	active := occupiedWS(1, 1, "DP-1")
@@ -187,7 +187,7 @@ func TestCwsPaintsTheConfiguredColors(t *testing.T) {
 	m := newCwsModuleOnHeadlessLoop(ctx, cwsSpec{kind: compositor.Niri, flavor: barview.FlavorWorkspaces, cfg: wcfg}, newFakeCws([]barview.Workspace{active, occupiedWS(2, 2, "DP-1"), emptyWS(3, 3, "DP-1"), occupiedWS(4, 4, "DP-1")}, nil))
 	bar, size := cwsBar(t, ctx, m)
 	has, rest := paintCwsBar(m, bar, size)
-	accent, onAccent := resolve(wcfg.ActiveColor), resolve(mustToken(config.TokenFgOnAccent))
+	accent, onAccent := resolve(wcfg.ActiveColor), resolve(config.TokenFgOnAccent.Color())
 	occupied, empty := resolve(wcfg.OccupiedColor), resolve(wcfg.EmptyColor)
 	if got := rest(0); got != accent || !has(0, onAccent) {
 		t.Errorf("active: filled %#08x with fg-on-accent ink %v, want the active color %#08x", uint32(got), has(0, onAccent), uint32(accent))
@@ -289,8 +289,8 @@ func TestCwsSegmentsCenterInASideBar(t *testing.T) {
 	palette := ctx.Theme.RenderPalette()
 	wcfg := config.DefaultsWorkspaces().View(compositor.Niri)
 	m := newCwsModuleOnHeadlessLoop(ctx, cwsSpec{kind: compositor.Niri, flavor: barview.FlavorWorkspaces, cfg: wcfg}, newFakeCws([]barview.Workspace{occupiedWS(1, 1, "DP-1"), occupiedWS(2, 2, "DP-1")}, nil))
-	ctx.factories = map[string]Factory{"test-cws": func(ModuleContext) (Module, error) { return m, nil }}
-	bar := buildRootOnHeadlessLoop(ctx, config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: "test-cws"}, {Module: "clock"}}}, "DP-1")
+	ctx.factories = map[config.BarModule]Factory{"test-cws": func(ModuleContext) (Module, error) { return m, nil }}
+	bar := buildRootOnHeadlessLoop(ctx, config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: "test-cws"}, {Module: config.ModuleClock}}}, "DP-1")
 	size := settleBar(bar, widget.Size{W: 200, H: 400})
 	widget.SizeWithin(bar, availSize(size.W, size.H))
 	bar.Arrange(render.Rect{W: size.W, H: size.H})
@@ -434,7 +434,7 @@ func TestCwsModuleIsNotWrappedInButtonChrome(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	row := widget.NewBox(widget.Row, 0, 0)
 	m := newTestCws(t, config.DefaultsWorkspaces().View(compositor.Niri), newFakeCws(nil, nil))
-	ctx.factories = map[string]Factory{"test-cws": func(ModuleContext) (Module, error) { return m, nil }}
+	ctx.factories = map[config.BarModule]Factory{"test-cws": func(ModuleContext) (Module, error) { return m, nil }}
 	if err := mountInto(row, ctx, "test-cws"); err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +445,7 @@ func TestCwsModuleIsNotWrappedInButtonChrome(t *testing.T) {
 
 func TestTheOldWorkspaceModulesAreGone(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
-	for _, name := range []string{"hyprland-workspaces", "sway-workspaces", "niri-workspaces", "mango-workspaces", "lys-wm-workspaces"} {
+	for _, name := range []config.BarModule{"hyprland-workspaces", "sway-workspaces", "niri-workspaces", "mango-workspaces", "lys-wm-workspaces"} {
 		if _, err := createOnHeadlessLoop(name, ctx); err == nil {
 			t.Errorf("%s still builds a module", name)
 		}

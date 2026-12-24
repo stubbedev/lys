@@ -42,38 +42,75 @@ type DropdownsConfig struct {
 	Weather DropdownSize `cfg:"weather"`
 }
 
-// ByName returns the size override of the named dropdown (the
-// dropdown:<name> identifiers); ok is false for a dropdown without a
-// sizing key.
-func (d DropdownsConfig) ByName(name string) (DropdownSize, bool) {
+// Dropdown names a panel of the bar, which a `dropdown:<name>` click action
+// opens. A name no panel has is kept as it is written: it opens nothing.
+type Dropdown string
+
+// The dropdowns of the bar.
+const (
+	DropdownAudio          Dropdown = "audio"
+	DropdownBackgroundApps Dropdown = "background-apps"
+	DropdownBattery        Dropdown = "battery"
+	DropdownBitwarden      Dropdown = "bitwarden"
+	DropdownBluetooth      Dropdown = "bluetooth"
+	DropdownBrightness     Dropdown = "brightness"
+	DropdownCalendar       Dropdown = "calendar"
+	DropdownControlCenter  Dropdown = "control-center"
+	DropdownDashboard      Dropdown = "dashboard"
+	DropdownMail           Dropdown = "mail"
+	DropdownMedia          Dropdown = "media"
+	DropdownNetwork        Dropdown = "network"
+	DropdownNotification   Dropdown = "notification"
+	DropdownRecorder       Dropdown = "recorder"
+	DropdownTreeman        Dropdown = "treeman"
+	DropdownWeather        Dropdown = "weather"
+)
+
+// SizedDropdowns are the dropdowns with a size in the config, in the order
+// of their keys.
+func SizedDropdowns() []Dropdown {
+	fields := fieldsOf(typeOf[DropdownsConfig]())
+	out := make([]Dropdown, len(fields))
+	for i, f := range fields {
+		out[i] = Dropdown(f.key)
+	}
+	return out
+}
+
+// SizePath is the config path of the dropdown's size.
+func (d Dropdown) SizePath() string { return "dropdowns." + string(d) }
+
+// Size is the size override of the dropdown name; ok is false for one
+// without a sizing key.
+func (d DropdownsConfig) Size(name Dropdown) (DropdownSize, bool) {
 	switch name {
-	case "audio":
+	case DropdownAudio:
 		return d.Audio, true
-	case "battery":
+	case DropdownBattery:
 		return d.Battery, true
-	case "bitwarden":
+	case DropdownBitwarden:
 		return d.Bitwarden, true
-	case "bluetooth":
+	case DropdownBluetooth:
 		return d.Bluetooth, true
-	case "brightness":
+	case DropdownBrightness:
 		return d.Brightness, true
-	case "calendar":
+	case DropdownCalendar:
 		return d.Calendar, true
-	case "control-center":
+	case DropdownControlCenter:
 		return d.ControlCenter, true
-	case "dashboard":
+	case DropdownDashboard:
 		return d.Dashboard, true
-	case "mail":
+	case DropdownMail:
 		return d.Mail, true
-	case "media":
+	case DropdownMedia:
 		return d.Media, true
-	case "network":
+	case DropdownNetwork:
 		return d.Network, true
-	case "notification":
+	case DropdownNotification:
 		return d.Notification, true
-	case "treeman":
+	case DropdownTreeman:
 		return d.Treeman, true
-	case "weather":
+	case DropdownWeather:
 		return d.Weather, true
 	}
 	return DropdownSize{}, false

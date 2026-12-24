@@ -45,7 +45,7 @@ func (o *fakeOpener) open(*app.Output, config.BarLayout) (surfaceLayer[config.Ba
 	return l, nil
 }
 
-var clockLayout = config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: "clock"}}}
+var clockLayout = config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: config.ModuleClock}}}
 
 // showClock gives every output the clock layout.
 func showClock(string) (config.BarLayout, bool) { return clockLayout, true }

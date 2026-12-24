@@ -15,7 +15,7 @@ import (
 func TestEveryBuiltinModeNamedToSettingsIsBuilt(t *testing.T) {
 	cfg := config.Defaults()
 	deps := setupDeps{getenv: os.Getenv, vault: func() engine.Mode { return modes.NewCalc() }, files: emptyFiles, emoji: modes.EmojiTable(os.Getenv)}
-	aliases := []string{VaultModeName, "windowcd", "recursivebrowser"}
+	aliases := []string{config.LauncherModeVault, "windowcd", "recursivebrowser"}
 	for _, name := range config.LauncherBuiltinModes {
 		m := modeBuilder{cfg: cfg, deps: deps}.build(name)
 		if m == nil {

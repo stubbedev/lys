@@ -179,7 +179,7 @@ func TestMediaModuleRenders(t *testing.T) {
 	source := newFakeMedia(mpris.Player{BusName: "org.mpris.MediaPlayer2.x", Title: strings.Repeat("t", 50), Artist: "Band", State: mpris.StatePlaying})
 	ctx := newTestContext(t, cfg)
 	ctx.Media = source
-	module, err := createOnHeadlessLoop("media", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleMedia, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -194,7 +194,7 @@ func TestMediaModuleRenders(t *testing.T) {
 	}
 	root := m.btn
 	doOnLoopOf(ctx, func() {
-		root.configure(barview.ModuleTitle("media", cfg), barview.ModuleButton("media", cfg), config.ClickConfig{}, nil)
+		root.configure(barview.ModuleTitle(config.ModuleMedia, cfg), barview.ModuleButton(config.ModuleMedia, cfg), config.ClickConfig{}, nil)
 	})
 	if root.Label().MaxWidthChars() != int(cfg.Media.LabelMaxLength) || root.Label().Ellipsize() != widget.EllipsizeEnd {
 		t.Errorf("label cap = %d chars, ellipsize %v; want %d, end", root.Label().MaxWidthChars(), root.Label().Ellipsize(), cfg.Media.LabelMaxLength)
@@ -229,7 +229,7 @@ func TestNewMediaRequiresSource(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
 	ctx.Media = nil
-	if _, err := createOnHeadlessLoop("media", ctx); err == nil {
+	if _, err := createOnHeadlessLoop(config.ModuleMedia, ctx); err == nil {
 		t.Fatal("nil mpris source: want an error, got a module")
 	}
 }

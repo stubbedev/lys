@@ -63,7 +63,7 @@ func TestHeadlessAutoHidingBarRevealsAtTheEdge(t *testing.T) {
 
 	doOn(h.app, func() {
 		anchor := h.bar.bar.Start().Children()[0]
-		if err := h.rt.ctx.Dropdowns.open(h.output.Name, "calendar", anchor, openedByAnchor); err != nil {
+		if err := h.rt.ctx.Dropdowns.open(h.output.Name, config.DropdownCalendar, anchor, openedByAnchor); err != nil {
 			t.Errorf("open the calendar: %v", err)
 		}
 	})

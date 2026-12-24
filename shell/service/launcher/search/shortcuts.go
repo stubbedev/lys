@@ -15,9 +15,6 @@ import (
 const (
 	aliasesPath    = "launcher.search.aliases"
 	favouritesPath = "launcher.search.favourites"
-	// HotkeysPath is where the rows a key runs are kept, and the setting
-	// Settings records their keys at.
-	HotkeysPath = "launcher.search.hotkeys"
 )
 
 // ConfigWriter makes a config change and returns once it is saved or
@@ -236,7 +233,7 @@ func hotkeyed(hotkeys []config.LauncherHotkey, id rowid.ID) bool {
 // already, then closes and opens Settings on them.
 func (s *Shortcuts) keepHotkey(ctx context.Context, id rowid.ID, title string) Outcome {
 	if !s.hasHotkey(id) {
-		kept, err := keep(ctx, s.config, HotkeysPath, func(c *config.LauncherSearchConfig) []config.LauncherHotkey { return c.Hotkeys }, func(now []config.LauncherHotkey) []config.LauncherHotkey {
+		kept, err := keep(ctx, s.config, config.LauncherHotkeysPath, func(c *config.LauncherSearchConfig) []config.LauncherHotkey { return c.Hotkeys }, func(now []config.LauncherHotkey) []config.LauncherHotkey {
 			if hotkeyed(now, id) {
 				return now
 			}

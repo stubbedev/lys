@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
@@ -29,7 +30,7 @@ type picturedMode struct {
 	captures atomic.Int32
 }
 
-func (*picturedMode) Name() string { return VaultModeName }
+func (*picturedMode) Name() string { return config.LauncherModeVault }
 
 func (m *picturedMode) Load(context.Context) engine.ModeState {
 	items := make([]engine.Item, m.rows)
@@ -58,7 +59,7 @@ func openPictured(t *testing.T, rows int) (*harness, *picturedMode) {
 	h := newHarness(t)
 	mode := &picturedMode{rows: rows}
 	h.s.d.Vault = func() engine.Mode { return mode }
-	h.open(launcheripc.SessionOptions{Modes: []string{VaultModeName}}, false)
+	h.open(launcheripc.SessionOptions{Modes: []string{config.LauncherModeVault}}, false)
 	h.until("the rows", func() bool { return h.s.cur != nil && h.s.model.len() == rows })
 	return h, mode
 }
@@ -186,7 +187,7 @@ func TestNoPreviewsLeaveTheRofiPaneShut(t *testing.T) {
 	off.cfg.Launcher.Search.Previews = false
 	mode := &picturedMode{rows: 2}
 	off.s.d.Vault = func() engine.Mode { return mode }
-	off.open(launcheripc.SessionOptions{Modes: []string{VaultModeName}}, false)
+	off.open(launcheripc.SessionOptions{Modes: []string{config.LauncherModeVault}}, false)
 	off.until("the rows", func() bool { return off.s.cur != nil && off.s.model.len() == 2 })
 	if off.s.cur.views.pane.box.Visible() {
 		t.Error("previews: false opened the pane")
@@ -271,7 +272,7 @@ func TestTheClipboardModePreviewsItsEntries(t *testing.T) {
 // alone.
 type filedMode struct{ path string }
 
-func (*filedMode) Name() string { return VaultModeName }
+func (*filedMode) Name() string { return config.LauncherModeVault }
 
 func (*filedMode) Load(context.Context) engine.ModeState {
 	return engine.ModeState{Items: []engine.Item{engine.NewItem("file"), engine.NewItem("facts")}, Prompt: "files"}
@@ -298,7 +299,7 @@ func TestAFileRowShowsTheSharedPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.s.d.Vault = func() engine.Mode { return &filedMode{path: path} }
-	h.open(launcheripc.SessionOptions{Modes: []string{VaultModeName}}, false)
+	h.open(launcheripc.SessionOptions{Modes: []string{config.LauncherModeVault}}, false)
 	h.until("the rows", func() bool { return h.s.cur != nil && h.s.model.len() == 2 })
 	v := h.s.cur.views
 	h.rest("the file", func() bool { return v.pane.file.Renderer() == preview.Text })
@@ -353,7 +354,7 @@ func TestAFileMadeForARowShowsAndIsLetGo(t *testing.T) {
 	m := &madeMode{}
 	m.path = path
 	h.s.d.Vault = func() engine.Mode { return m }
-	h.open(launcheripc.SessionOptions{Modes: []string{VaultModeName}}, false)
+	h.open(launcheripc.SessionOptions{Modes: []string{config.LauncherModeVault}}, false)
 	h.until("the rows", func() bool { return h.s.cur != nil && h.s.model.len() == 2 })
 	v := h.s.cur.views
 	h.rest("the made file", func() bool { return v.pane.file.Renderer() == preview.Text })

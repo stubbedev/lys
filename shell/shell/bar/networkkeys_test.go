@@ -65,7 +65,7 @@ func openNetKeys(t *testing.T) *netKeys {
 			return err
 		}
 		n.reg = newDropdownRegistry(a, ctx, &full)
-		n.reg.builders["network"] = func(c ModuleContext) widget.Widget {
+		n.reg.builders[config.DropdownNetwork] = func(c ModuleContext) widget.Widget {
 			n.view = newNetworkView(c, netDeps{wifiCtl: n.wifi, agent: n.agent})
 			return n.view
 		}
@@ -93,7 +93,7 @@ func openNetKeys(t *testing.T) *netKeys {
 // open opens the dropdown as a click on its button does.
 func (n *netKeys) open(t *testing.T) {
 	t.Helper()
-	if err := apptest.On(n.a, func() error { return n.reg.open(netKeysOutput, "network", n.anchor, openedByAnchor) }); err != nil {
+	if err := apptest.On(n.a, func() error { return n.reg.open(netKeysOutput, config.DropdownNetwork, n.anchor, openedByAnchor) }); err != nil {
 		t.Fatalf("open the network dropdown: %v", err)
 	}
 	apptest.Until(t, n.a, "the dropdown is laid out", func() bool { return n.view != nil && n.view.Bounds().W > 0 })

@@ -193,8 +193,8 @@ func (a IdleAttention) attention() idlepolicy.Attention {
 	panic(fmt.Sprintf("config: idle attention %q has no policy", a))
 }
 
-// idleNever is the spelling of a stage that does not run.
-const idleNever = "never"
+// IdleNever is the spelling of a stage that does not run.
+const IdleNever = "never"
 
 // IdleTimeout is a stage's idle time, refused at load outside the range
 // the compositor's idle notification counts rather than clamped.
@@ -203,12 +203,12 @@ const idleNever = "never"
 type IdleTimeout struct{ timeout idlepolicy.Timeout }
 
 func parseIdleTimeout(raw string) (IdleTimeout, error) {
-	if raw == idleNever {
+	if raw == IdleNever {
 		return IdleTimeout{timeout: idlepolicy.Never}, nil
 	}
 	d, err := time.ParseDuration(raw)
 	if err != nil {
-		return IdleTimeout{}, fmt.Errorf("idle timeout %q: want a duration such as 5m, or %s: %w", raw, idleNever, err)
+		return IdleTimeout{}, fmt.Errorf("idle timeout %q: want a duration such as 5m, or %s: %w", raw, IdleNever, err)
 	}
 	t, err := idlepolicy.NewTimeout(d)
 	if err != nil {
@@ -232,7 +232,7 @@ func (t IdleTimeout) Timeout() idlepolicy.Timeout { return t.timeout }
 func (t *IdleTimeout) UnmarshalConfig(v any) error {
 	raw, ok := v.(string)
 	if !ok {
-		return fmt.Errorf("idle timeout: want a string such as 5m or %s, got %T", idleNever, v)
+		return fmt.Errorf("idle timeout: want a string such as 5m or %s, got %T", IdleNever, v)
 	}
 	parsed, err := parseIdleTimeout(raw)
 	if err != nil {
@@ -246,7 +246,7 @@ func (t *IdleTimeout) UnmarshalConfig(v any) error {
 func (t IdleTimeout) MarshalConfig() any {
 	d, ok := t.timeout.After()
 	if !ok {
-		return idleNever
+		return IdleNever
 	}
 	return wallclock.FormatDuration(d)
 }

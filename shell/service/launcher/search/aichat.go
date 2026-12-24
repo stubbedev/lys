@@ -159,10 +159,7 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 			log.Print("launcher: AI provider without a name is ignored")
 			continue
 		}
-		kind := strings.ToLower(strings.TrimSpace(string(pc.Type)))
-		if kind == "" {
-			kind = strings.ToLower(strings.TrimSpace(pc.Kind))
-		}
+		kind := pc.Protocol()
 		model := strings.TrimSpace(pc.DefaultModel)
 		if model == "" && len(pc.Models) > 0 {
 			model = strings.TrimSpace(pc.Models[0].ID)
@@ -174,7 +171,7 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 			model = selectedModel
 		}
 		var key func(context.Context) (string, error)
-		if kind == "anthropic" || kind == "openai" || kind == "openai-compat" {
+		if kind.NeedsKey() {
 			key = aiKeyLookup(d.Secrets, name)
 		}
 		pt := timeout

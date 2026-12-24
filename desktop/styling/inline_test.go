@@ -107,7 +107,7 @@ func contains(s, sub string) bool {
 
 func TestButtonCSS(t *testing.T) {
 	d := config.Defaults()
-	battery, _ := d.ModuleButton("battery")
+	battery, _ := d.ModuleButton(config.ModuleBattery)
 	battery.Colors.Label, battery.Defaults.Label = color(t, "yellow"), color(t, "yellow")
 	bar := config.PlainBar() // block-prefix variant, border width 1
 
@@ -153,7 +153,7 @@ func TestButtonCSS(t *testing.T) {
 }
 
 func TestResolveIconColor(t *testing.T) {
-	b, _ := config.Defaults().ModuleButton("network")
+	b, _ := config.Defaults().ModuleButton(config.ModuleNetwork)
 	for _, tc := range []struct {
 		icon     string
 		variant  config.BarButtonVariant
@@ -210,7 +210,7 @@ func providedBy(p config.ThemeProvider) config.StylingConfig {
 
 func TestHighContrastWinsOverCustomLabelColors(t *testing.T) {
 	d := config.Defaults()
-	clock, _ := d.ModuleButton("clock")
+	clock, _ := d.ModuleButton(config.ModuleClock)
 	clock.Colors.Label = color(t, "#45465c")
 	dim := color(t, "#303030")
 	token := color(t, "status-error")

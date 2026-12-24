@@ -15,14 +15,14 @@ func TestTheBarPageSizesEveryDropdownInOneTable(t *testing.T) {
 	k := testKit(t, "")
 	spec := pageRow(t, barPageID, "dropdowns.audio.width")
 	edited := append([]string{spec.path}, spec.also...)
-	names := dropdownNames()
+	names := config.SizedDropdowns()
 	if len(names) != len(dropdownModules) {
 		t.Fatalf("the config has the dropdowns %v, the table maps %d", names, len(dropdownModules))
 	}
 	for _, name := range names {
 		for _, leaf := range []string{".width", ".height"} {
-			if !slices.Contains(edited, "dropdowns."+name+leaf) {
-				t.Errorf("the table does not edit dropdowns.%s%s", name, leaf)
+			if !slices.Contains(edited, name.SizePath()+leaf) {
+				t.Errorf("the table does not edit %s%s", name.SizePath(), leaf)
 			}
 		}
 		if !slices.Contains(config.BuiltinModules, dropdownModules[name]) {
@@ -54,10 +54,10 @@ func TestTheBarPageSizesEveryDropdownInOneTable(t *testing.T) {
 	if err := height.slot.set(int64(300)); err != nil {
 		t.Fatal(err)
 	}
-	if v := k.store.value("dropdowns." + names[1] + ".height"); v != "300px" {
+	if v := k.store.value(names[1].SizePath() + ".height"); v != "300px" {
 		t.Errorf("the %s height cell wrote %v", names[1], v)
 	}
-	if v := k.store.value("dropdowns." + names[0] + ".height"); v != nil {
+	if v := k.store.value(names[0].SizePath() + ".height"); v != nil {
 		t.Errorf("another dropdown's height changed to %v", v)
 	}
 }
@@ -80,7 +80,7 @@ func TestAModulePageLinksToTheDropdownSizesInsteadOfOwningThem(t *testing.T) {
 			t.Errorf("the %s page has no link to its dropdown's size", id)
 		}
 	}
-	if hasDropdown("cpu") {
+	if hasDropdown(config.ModuleCPU) {
 		t.Error("the CPU module, which has no dropdown, links to the dropdown sizes")
 	}
 }

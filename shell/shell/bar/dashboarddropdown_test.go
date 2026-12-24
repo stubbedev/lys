@@ -108,7 +108,7 @@ func TestDashboardSpeedAndThresholds(t *testing.T) {
 
 func TestTheDashboardBatteryAndTheBarModuleShareOneThresholdSet(t *testing.T) {
 	cfg := config.Defaults()
-	blue := config.ColorValue{Kind: config.ColorToken, Token: config.TokenBlue}
+	blue := config.TokenBlue.Color()
 	cfg.Thresholds.Battery = []config.ThresholdEntry{{Below: ptrF(50), IconColor: &blue}}
 	device := powersupply.Device{Percentage: 40, State: powersupply.StateDischarging, IsPresent: true}
 	ctx := newTestContext(t, cfg)
@@ -619,10 +619,10 @@ func TestDashboardQuickActionTileCenters(t *testing.T) {
 func TestDashboardGrowsToItsSections(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	v := openView(t, ctx, noRadiosDashboard).(*dashboardView)
-	w, h, _ := dropdownDims("dashboard", ctx.Config)
+	w, h, _ := dropdownDims(config.DropdownDashboard, ctx.Config)
 	var sz, sections widget.Size
 	doOnLoopOf(ctx, func() {
-		card := dropdownTree(dropdownPanel("dashboard", ctx.Config, v).content, ctx.Config)
+		card := dropdownTree(dropdownPanel(config.DropdownDashboard, ctx.Config, v).content, ctx.Config)
 		ctx.Theme.Attach(card)
 		sz = widget.SizeWithinAsChild(card, widget.Size{W: 2000, H: 4000})
 		sections = widget.SizeWithinAsChild(treetest.WithClass(v, "dashboard-scroll")[0].(*widget.Scroll).Children()[0], widget.Size{W: w, H: 4000})

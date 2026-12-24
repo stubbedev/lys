@@ -131,7 +131,7 @@ func TestTheFocusModuleStopsItsMinuteOnceItsGenerationRetires(t *testing.T) {
 
 func TestTheFocusModuleNeedsTheFocusSessions(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
-	if _, err := createOnHeadlessLoop(string(config.ModuleFocus), ctx); !errors.Is(err, errFocusNoService) {
+	if _, err := createOnHeadlessLoop(config.ModuleFocus, ctx); !errors.Is(err, errFocusNoService) {
 		t.Errorf("without Focus sessions the module built with %v, want %v", err, errFocusNoService)
 	}
 }

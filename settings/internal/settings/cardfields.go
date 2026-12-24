@@ -1,6 +1,9 @@
 package settings
 
-import "github.com/stubbedev/lys/ui/widget"
+import (
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/ui/widget"
+)
 
 // optionalColor is color_value_widget: the color-value control over an
 // optional color, an unset one showing as auto and every pick setting
@@ -11,7 +14,7 @@ func optionalColor(k *kit, s slot) control {
 			if v := s.get(); v != nil {
 				return v
 			}
-			return colorAuto
+			return config.ColorAutoName
 		},
 		set: s.set, unset: s.unset,
 	})

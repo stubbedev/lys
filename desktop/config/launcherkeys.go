@@ -1,5 +1,9 @@
 package config
 
+// LauncherCustomActionPrefix starts the name of each action that hands a key
+// to the program that opened the launcher: custom-1 to custom-19.
+const LauncherCustomActionPrefix = "custom-"
+
 // LauncherBinding is one launcher action and its comma-separated key (or
 // mouse) list.
 type LauncherBinding struct {

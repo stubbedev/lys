@@ -258,6 +258,25 @@ func TestTheAllowListKeepsFactsApart(t *testing.T) {
 	}
 }
 
+func TestAValueKeptApartIsNoDebt(t *testing.T) {
+	findings := findingsIn(t, map[string]string{
+		"a/a.go": "package a\n\nconst none = \"none\"\n",
+		"b/b.go": "package b\n\nconst none = \"none\"\n",
+	})
+	allowed := allowlist{"none": {Packages: []string{"a"}, Reason: "a border and a proxy"}}
+	old := backlog{"none": {"a": 1, "b": 1}}
+	if got := check(findings, allowed, old); len(got) != 1 || !strings.Contains(got[0], `"none" in a is down from 1 to 0`) {
+		t.Errorf("a backlog with a value that is kept apart: %q", got)
+	}
+	shrunk := old.shrunk(allowed.owed(findings))
+	if want := (backlog{"none": {"b": 1}}); !maps.EqualFunc(shrunk, want, maps.Equal) {
+		t.Errorf("the backlog shrinks to %v, want %v", shrunk, want)
+	}
+	if got := check(findings, allowed, shrunk); len(got) != 0 {
+		t.Errorf("the shrunk backlog: %q", got)
+	}
+}
+
 func TestAListThatSaysTooLittleIsRefused(t *testing.T) {
 	for _, tc := range []struct{ name, text, want string }{
 		{"no reason", `{"none": {"packages": ["a"], "reason": " "}}`, `"none" gives no reason`},

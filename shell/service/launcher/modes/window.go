@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/compositor"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/service/niri"
@@ -36,6 +37,11 @@ const (
 	WindowFieldRole
 	WindowFieldDesktop
 )
+
+// AllWindowFields is -window-match-fields all.
+var AllWindowFields = []WindowField{
+	WindowFieldTitle, WindowFieldClass, WindowFieldName, WindowFieldRole, WindowFieldDesktop,
+}
 
 // WindowConfig is the window mode's knobs (rofi's -window-* family).
 type WindowConfig struct {
@@ -167,13 +173,13 @@ type windowScope interface {
 
 type everyWorkspace struct{}
 
-func (everyWorkspace) name() string { return "window" }
+func (everyWorkspace) name() string { return config.LauncherModeWindow }
 
 func (everyWorkspace) shows(WindowInfo) bool { return true }
 
 type currentWorkspace struct{}
 
-func (currentWorkspace) name() string { return "windowcd" }
+func (currentWorkspace) name() string { return config.LauncherModeWindowCD }
 
 func (currentWorkspace) shows(win WindowInfo) bool { return win.OnCurrentWorkspace }
 

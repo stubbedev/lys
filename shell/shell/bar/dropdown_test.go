@@ -36,7 +36,7 @@ func TestDropdownBuildersCoverRegistryNames(t *testing.T) {
 		}
 	}
 	// The names the shell's own defaults reference are present.
-	for _, name := range []string{"calendar", "battery", "audio", "weather", "notification"} {
+	for _, name := range []config.Dropdown{config.DropdownCalendar, config.DropdownBattery, config.DropdownAudio, config.DropdownWeather, config.DropdownNotification} {
 		if _, ok := r.builders[name]; !ok {
 			t.Errorf("default-referenced dropdown %q missing", name)
 		}
@@ -77,7 +77,7 @@ func TestDropdownOpenWithoutHostErrors(t *testing.T) {
 	// No host attached and no app: the open is an error, not a panic,
 	// and the click path logs it.
 	anchor := widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: 12}, "anchor", 0xFF000000)
-	if err := r.open("DP-1", "calendar", anchor, openedByAnchor); err == nil {
+	if err := r.open("DP-1", config.DropdownCalendar, anchor, openedByAnchor); err == nil {
 		t.Fatal("hostless open: want an error")
 	}
 	// An unknown dropdown name errors too.
@@ -100,7 +100,7 @@ func TestDropdownToggleSemantics(t *testing.T) {
 	r.mu.Unlock()
 	// nil popover: the toggle branch does not fire (nil != non-nil).
 	anchor := widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: 12}, "anchor", 0xFF000000)
-	if err := r.open("DP-1", "calendar", anchor, openedByAnchor); err == nil {
+	if err := r.open("DP-1", config.DropdownCalendar, anchor, openedByAnchor); err == nil {
 		t.Fatal("hostless open: want an error")
 	}
 }
@@ -324,11 +324,11 @@ func TestDropdownInstancesAreCachedUntilReleased(t *testing.T) {
 		t.Error("after the release the old instance came back")
 	}
 	// A sized dropdown caches its panel, which forwards both hooks.
-	panel := builtDropdown(t, r, "calendar", calendarDropdown)
+	panel := builtDropdown(t, r, config.DropdownCalendar, calendarDropdown)
 	if panel.panel == nil || panel.content != widget.Widget(panel.panel) {
 		t.Fatalf("calendar instance = %+v, want the sized panel", panel)
 	}
-	if builtDropdown(t, r, "calendar", calendarDropdown) != panel {
+	if builtDropdown(t, r, config.DropdownCalendar, calendarDropdown) != panel {
 		t.Error("the calendar panel was rebuilt")
 	}
 	inner := &countingContent{Box: widget.NewBox(widget.Column, 0, 0)}
@@ -359,7 +359,7 @@ func TestDropdownInstanceStacksInterpolate(t *testing.T) {
 		t.Error("a homogeneous stack was set to interpolate")
 	}
 	// The network editor's stack is one of them.
-	v := builtDropdown(t, r, "network", func(c ModuleContext) widget.Widget { return newNetworkView(c, netDeps{}) })
+	v := builtDropdown(t, r, config.DropdownNetwork, func(c ModuleContext) widget.Widget { return newNetworkView(c, netDeps{}) })
 	if v.panel == nil || !v.panel.child.(*networkView).body.InterpolateSize() {
 		t.Error("the network pages do not tween")
 	}
@@ -384,7 +384,7 @@ func TestDropdownPopoverFollowsAutohide(t *testing.T) {
 func TestDropdownPopoverCapsAtItsWidth(t *testing.T) {
 	cfg := config.Defaults()
 	anchor := widget.NewBox(widget.Row, 0, 0)
-	w, _, _ := dropdownDims("mail", cfg)
+	w, _, _ := dropdownDims(config.DropdownMail, cfg)
 	if pc := dropdownPopover(cfg, anchor, anchor, widget.Size{W: w, H: 1000}); pc.MaxWidth != w || w <= 0 {
 		t.Errorf("mail popover max width = %d, want its %d width", pc.MaxWidth, w)
 	}
@@ -586,7 +586,7 @@ func TestADropdownOpensFocusedOnlyOnAnInputUnlessOpenedFromTheKeyboard(t *testin
 }
 
 // builtDropdown is name's dropdown in r, built with build on first use.
-func builtDropdown(t *testing.T, r *dropdownRegistry, name string, build func(ModuleContext) widget.Widget) dropdownInstance {
+func builtDropdown(t *testing.T, r *dropdownRegistry, name config.Dropdown, build func(ModuleContext) widget.Widget) dropdownInstance {
 	t.Helper()
 	inst, ok := r.instance(name, build)
 	if !ok {

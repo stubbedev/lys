@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
@@ -120,13 +121,13 @@ func NewDrun(cfg DrunConfig, history *launcher.History, resolve func() opener.Re
 }
 
 // Name is "drun".
-func (*Drun) Name() string { return "drun" }
+func (*Drun) Name() string { return config.LauncherModeDrun }
 
 func (d *Drun) record(id string) {
 	if IsIgnored(id, d.cfg.IgnoredPrefixes) || d.history == nil {
 		return
 	}
-	if err := d.history.Record("drun", id, d.cfg.MaxHistory); err != nil {
+	if err := d.history.Record(config.LauncherModeDrun, id, d.cfg.MaxHistory); err != nil {
 		log.Printf("launcher: drun history record failed: %v", err)
 	}
 }
@@ -145,7 +146,7 @@ func (d *Drun) launch(e drunEntry) error {
 func (d *Drun) Load(context.Context) launcher.ModeState {
 	var frecency map[string]float64
 	if d.history != nil {
-		frecency, _ = d.history.Frecency("drun")
+		frecency, _ = d.history.Frecency(config.LauncherModeDrun)
 	}
 	installed := desktopentry.Installed(d.dirs, d.cfg.Locales)
 	rows := append(d.appRows(installed.Apps), d.linkRows(installed.Links)...)
@@ -164,7 +165,7 @@ func (d *Drun) Load(context.Context) launcher.ModeState {
 	for i, r := range rows {
 		items[i], d.entries[i] = r.item, r.entry
 	}
-	return launcher.ModeState{Items: items, Prompt: "drun", MarkupRows: true}
+	return launcher.ModeState{Items: items, Prompt: config.LauncherModeDrun, MarkupRows: true}
 }
 
 // Activate launches the row (recording it); a row that does not launch,
@@ -194,7 +195,7 @@ func (d *Drun) Delete(ctx context.Context, index uint32) launcher.Action {
 	if d.history == nil || int(index) >= len(d.entries) {
 		return launcher.ActionNothing{}
 	}
-	if err := d.history.Remove("drun", d.entries[index].desktopID); err != nil {
+	if err := d.history.Remove(config.LauncherModeDrun, d.entries[index].desktopID); err != nil {
 		log.Printf("launcher: drun history delete failed: %v", err)
 	}
 	return launcher.ActionReload{State: d.Load(ctx)}

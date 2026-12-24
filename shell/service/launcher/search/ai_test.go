@@ -65,7 +65,7 @@ func (f *fakeAIProvider) callCount() int {
 func testAI(t *testing.T, cfg config.LauncherAIConfig, provider aiProvider, d AIDeps) *AI {
 	t.Helper()
 	if len(cfg.Providers) == 0 {
-		cfg.Providers = []config.LauncherAIProvider{{Name: "fake", Kind: "ollama", Model: "model-1"}}
+		cfg.Providers = []config.LauncherAIProvider{{Name: "fake", Kind: config.ProviderOllama, Model: "model-1"}}
 	}
 	if cfg.Provider == "" {
 		cfg.Provider = cfg.Providers[0].Name
@@ -384,7 +384,7 @@ func TestAIProviderNamesTheChatInItsSessionHeaders(t *testing.T) {
 				_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n")
 			}))
 			defer srv.Close()
-			cfg := config.LauncherAIProvider{Name: "go", Kind: "openai-compat", URL: srv.URL + "/v1", Model: "m"}
+			cfg := config.LauncherAIProvider{Name: "go", Kind: config.ProviderOpenAICompat, URL: srv.URL + "/v1", Model: "m"}
 			p, err := newHTTPAIProvider(cfg, time.Second, func(context.Context) (string, error) { return "k", nil })
 			if err != nil {
 				t.Fatal(err)
@@ -431,7 +431,7 @@ func TestAIProviderHTTPFakes(t *testing.T) {
 			_, _ = io.WriteString(w, "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"there\"}}\n\n")
 		}))
 		defer srv.Close()
-		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "claude", Kind: "anthropic", URL: srv.URL, Model: "claude-test"}}, TimeoutSeconds: 5}
+		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "claude", Kind: config.ProviderAnthropic, URL: srv.URL, Model: "claude-test"}}, TimeoutSeconds: 5}
 		ai := NewAI(cfg, AIDeps{Secrets: keys, Chats: NewAIChatStore("", aiNow), Now: aiNow})
 		if ai == nil || keys.count() != 0 || requests != 0 {
 			t.Fatalf("creating AI read %d keys and sent %d requests", keys.count(), requests)
@@ -464,7 +464,7 @@ func TestAIProviderHTTPFakes(t *testing.T) {
 			_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\ndata: [DONE]\n")
 		}))
 		defer srv.Close()
-		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "gpt", Kind: "openai", URL: srv.URL + "/v1", Model: "gpt-test"}}}
+		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "gpt", Kind: config.ProviderOpenAI, URL: srv.URL + "/v1", Model: "gpt-test"}}}
 		ai := NewAI(cfg, AIDeps{Secrets: keys, Chats: NewAIChatStore("", aiNow), Now: aiNow})
 		push := ai.Ask("hello").(Push)
 		updates := previewUpdates(t, loaded(t, push.Level.Providers[0].(*aiChatLevel))[0])
@@ -489,7 +489,7 @@ func TestAIProviderHTTPFakes(t *testing.T) {
 			_, _ = io.WriteString(w, "{\"message\":{\"role\":\"assistant\",\"content\":\"!\"},\"done\":true}\n")
 		}))
 		defer srv.Close()
-		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "local", Kind: "ollama", URL: srv.URL, Model: "llama"}}}
+		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "local", Kind: config.ProviderOllama, URL: srv.URL, Model: "llama"}}}
 		ai := NewAI(cfg, AIDeps{Chats: NewAIChatStore("", aiNow), Now: aiNow})
 		push := ai.Ask("hello").(Push)
 		updates := previewUpdates(t, loaded(t, push.Level.Providers[0].(*aiChatLevel))[0])
@@ -505,7 +505,7 @@ func TestAIProviderHTTPFakes(t *testing.T) {
 			http.Error(w, "nope", http.StatusInternalServerError)
 		}))
 		defer srv.Close()
-		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "claude", Kind: "anthropic", URL: srv.URL, Model: "m"}}}
+		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "claude", Kind: config.ProviderAnthropic, URL: srv.URL, Model: "m"}}}
 		ai := NewAI(cfg, AIDeps{Secrets: &fakeAIKeyring{}, Chats: NewAIChatStore("", aiNow), Now: aiNow})
 		push := ai.Ask("hello").(Push)
 		rows := loaded(t, push.Level.Providers[0].(*aiChatLevel))
@@ -526,7 +526,7 @@ func TestAIProviderRejectsUnknownKindAndCleartextRemote(t *testing.T) {
 	if ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "bad", Kind: "nope", Model: "m"}}}, AIDeps{Now: aiNow}); ai != nil {
 		t.Error("an unknown provider kind made an AI")
 	}
-	if ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "remote", Kind: "ollama", URL: "http://example.org:11434", Model: "m"}}}, AIDeps{Chats: NewAIChatStore("", aiNow), Now: aiNow}); ai != nil {
+	if ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "remote", Kind: config.ProviderOllama, URL: "http://example.org:11434", Model: "m"}}}, AIDeps{Chats: NewAIChatStore("", aiNow), Now: aiNow}); ai != nil {
 		t.Error("a cleartext remote Ollama URL made an AI")
 	}
 }
@@ -670,7 +670,7 @@ func TestAIAndItsCommandsAreOnlySourcesWhenAProviderIsConfigured(t *testing.T) {
 			return provider, nil
 		},
 	}}
-	cfg.AI.Providers = []config.LauncherAIProvider{{Name: "fake", Kind: "ollama", Model: "m"}}
+	cfg.AI.Providers = []config.LauncherAIProvider{{Name: "fake", Kind: config.ProviderOllama, Model: "m"}}
 	root := NewRoot(cfg, config.DefaultsPower(), deps, t.TempDir())
 	if len(root.Providers) != 2 || root.QuickAI == nil {
 		t.Fatalf("with an AI provider: %d providers, QuickAI %v", len(root.Providers), root.QuickAI != nil)
@@ -966,7 +966,7 @@ func TestAIChatLevelKeepsItsRowWhileTyping(t *testing.T) {
 func TestAINewChatIsSuggestedBeforeTyping(t *testing.T) {
 	cfg := config.DefaultsLauncher().Search
 	cfg.Providers = []config.LauncherSearchProvider{config.SearchAI}
-	cfg.AI.Providers = []config.LauncherAIProvider{{Name: "fake", Kind: "ollama", Model: "model-1"}}
+	cfg.AI.Providers = []config.LauncherAIProvider{{Name: "fake", Kind: config.ProviderOllama, Model: "model-1"}}
 	deps := Deps{Getenv: noEnv, Now: aiNow, AI: AIDeps{
 		Now: aiNow,
 		providerFactory: func(config.LauncherAIProvider, func(context.Context) (string, error), time.Duration) (aiProvider, error) {

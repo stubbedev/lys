@@ -142,7 +142,7 @@ func DefaultsBar() BarConfig {
 	b := PlainBar()
 	b.InsetEdge, b.InsetEnds = Scale(0.5), Scale(0.5)
 	b.BackgroundOpacity = 60
-	b.BorderLocation, b.BorderColor = BorderAll, mustColor("border-default")
+	b.BorderLocation, b.BorderColor = BorderAll, TokenBorderDefault.Color()
 	b.Rounding = RoundingDefault
 	b.ButtonVariant, b.ButtonBGOpacity, b.ButtonGroupOpacity = ButtonBasic, 0, 0
 	return b
@@ -164,11 +164,11 @@ func PlainBar() BarConfig {
 		AutoHide:                  AutoHideNever,
 		AutoHideDelayMs:           defaultAutoHideDelayMs,
 		Layer:                     LayerTop,
-		BG:                        mustColor("bg-surface"),
+		BG:                        TokenBgSurface.Color(),
 		BackgroundOpacity:         100,
 		BorderLocation:            BorderNone,
 		BorderWidth:               1,
-		BorderColor:               mustColor("border-accent"),
+		BorderColor:               TokenBorderAccent.Color(),
 		Rounding:                  RoundingNone,
 		Shadow:                    ShadowNone,
 		ButtonVariant:             ButtonBlockPrefix,
@@ -186,9 +186,9 @@ func PlainBar() BarConfig {
 		ButtonGroupBorderLocation: BorderNone,
 		ButtonGroupBorderWidth:    1,
 		ButtonGroupPadding:        Scale(0),
-		ButtonGroupBackground:     mustColor("bg-elevated"),
+		ButtonGroupBackground:     TokenBgElevated.Color(),
 		ButtonGroupOpacity:        100,
-		ButtonGroupBorderColor:    mustColor("border-accent"),
+		ButtonGroupBorderColor:    TokenBorderAccent.Color(),
 		ButtonGroupRounding:       RoundingSm,
 		DropdownShadow:            true,
 		DropdownOpacity:           75,

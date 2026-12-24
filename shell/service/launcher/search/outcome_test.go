@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -71,7 +72,7 @@ func outcomeCases() map[string]outcomeCase {
 			f := s.last()
 			return f.Query == "12 * 3" && f.SetField && f.Depth == 0
 		}},
-		"Narrow": {Narrow{Source: "apps", Text: "fire"}, func(s *sink, _ int32) bool {
+		"Narrow": {Narrow{Source: config.SearchApps, Text: "fire"}, func(s *sink, _ int32) bool {
 			f := s.last()
 			return f.Query == "fire" && f.SetField && f.Depth == 0 && f.Scope == ""
 		}},

@@ -234,7 +234,7 @@ type ModuleContext struct {
 	loop eventLoop
 	// factories builds the modules a layout names
 	// (builtinFactories).
-	factories map[string]Factory
+	factories map[config.BarModule]Factory
 	// Connector is the output this bar instance sits on; per-output
 	// modules (workspaces) key their state on it.
 	Connector string
@@ -302,7 +302,9 @@ func (c ModuleContext) onLoop(fn func()) { c.loop.Invoke(fn) }
 
 // configKey names what a snapshot's module samples: bars of one snapshot share
 // it, and a reload starts afresh.
-func configKey(kind string, cfg *config.Config) string { return fmt.Sprintf("%s/%p", kind, cfg) }
+func configKey(module config.BarModule, cfg *config.Config) string {
+	return fmt.Sprintf("%s/%p", module, cfg)
+}
 
 // mountGen is one generation of mounted bars. A config reload retires
 // it before mounting the next: the old modules' Invoke work
@@ -416,44 +418,44 @@ type Module interface {
 type Factory func(ctx ModuleContext) (Module, error)
 
 // builtinFactories are the modules the shell ships, by layout name.
-func builtinFactories() map[string]Factory {
-	return map[string]Factory{
-		"audio":             newAudio,
-		"battery":           newBattery,
-		"brightness":        newBrightness,
-		"keyboard-input":    newKeyboardLayout,
-		"media":             newMedia,
-		"microphone":        newMicrophone,
-		"minimized-windows": newMinimizedWindows,
-		"bluetooth":         newBluetooth,
-		"network":           newNetwork,
-		"window-title":      newWindowTitle,
-		"cpu":               newCpu,
-		"ram":               newRam,
-		"storage":           newStorage,
-		"weather":           newWeather,
-		"world-clock":       newWorldClock,
-		"netstat":           newNetstat,
-		"mail":              newMail,
-		"bitwarden":         newBitwarden,
-		"power":             newPower,
-		"dashboard":         newDashboard,
-		"keybind-mode":      newKeybindMode,
-		"focus":             newFocusModule,
-		"power-profiles":    newPowerProfiles,
-		"nightlight":        newNightlight,
-		"idle-inhibit":      newIdleInhibit,
-		"treeman":           newTreeman,
-		"notifications":     newNotification,
-		"recorder":          newRecorder,
-		"systray":           newSystray,
-		"clock":             newClock,
-		"control-center":    newControlCenterModule,
-		"cava":              newCava,
-		"workspaces":        newWorkspaces,
-		"background-apps":   newBackgroundApps,
-		"screenshot":        newScreenshot,
-		"separator":         newSeparator,
+func builtinFactories() map[config.BarModule]Factory {
+	return map[config.BarModule]Factory{
+		config.ModuleAudio:            newAudio,
+		config.ModuleBattery:          newBattery,
+		config.ModuleBrightness:       newBrightness,
+		config.ModuleKeyboardInput:    newKeyboardLayout,
+		config.ModuleMedia:            newMedia,
+		config.ModuleMicrophone:       newMicrophone,
+		config.ModuleMinimizedWindows: newMinimizedWindows,
+		config.ModuleBluetooth:        newBluetooth,
+		config.ModuleNetwork:          newNetwork,
+		config.ModuleWindowTitle:      newWindowTitle,
+		config.ModuleCPU:              newCpu,
+		config.ModuleRAM:              newRam,
+		config.ModuleStorage:          newStorage,
+		config.ModuleWeather:          newWeather,
+		config.ModuleWorldClock:       newWorldClock,
+		config.ModuleNetstat:          newNetstat,
+		config.ModuleMail:             newMail,
+		config.ModuleBitwarden:        newBitwarden,
+		config.ModulePower:            newPower,
+		config.ModuleDashboard:        newDashboard,
+		config.ModuleKeybindMode:      newKeybindMode,
+		config.ModuleFocus:            newFocusModule,
+		config.ModulePowerProfiles:    newPowerProfiles,
+		config.ModuleNightlight:       newNightlight,
+		config.ModuleIdleInhibit:      newIdleInhibit,
+		config.ModuleTreeman:          newTreeman,
+		config.ModuleNotifications:    newNotification,
+		config.ModuleRecorder:         newRecorder,
+		config.ModuleSystray:          newSystray,
+		config.ModuleClock:            newClock,
+		config.ModuleControlCenter:    newControlCenterModule,
+		config.ModuleCava:             newCava,
+		config.ModuleWorkspaces:       newWorkspaces,
+		config.ModuleBackgroundApps:   newBackgroundApps,
+		config.ModuleScreenshot:       newScreenshot,
+		config.ModuleSeparator:        newSeparator,
 	}
 }
 
@@ -461,7 +463,7 @@ func builtinFactories() map[string]Factory {
 // (custom-*) resolve through the [modules.custom] definitions; a name
 // outside both and the context's factories is an error, logged by the
 // caller while the rest of the bar builds.
-func (c ModuleContext) create(name string) (Module, error) {
+func (c ModuleContext) create(name config.BarModule) (Module, error) {
 	if def, ok := barview.CustomDefinition(name, c.Config); ok {
 		return newCustomByID(c, def.Id)
 	}
@@ -489,7 +491,7 @@ func moduleAppender(ctx ModuleContext) barview.ModuleAppender {
 }
 
 func appendModule(row *widget.Box, item config.BarItem, ctx ModuleContext) error {
-	module, err := ctx.create(string(item.Module))
+	module, err := ctx.create(item.Module)
 	if err != nil {
 		return err
 	}
@@ -539,12 +541,12 @@ func mountModule(row *widget.Box, item config.BarItem, module Module, ctx Module
 		btn.onHold = h.heldOpen
 	}
 	if ctx.Dropdowns != nil {
-		ctx.Dropdowns.setAnchor(string(item.Module), ctx.Connector, btn)
+		ctx.Dropdowns.setAnchor(item.Module, ctx.Connector, btn)
 	}
 	follower, _ := module.(interface {
 		followAction(action config.ClickAction, input bindingInput)
 	})
-	btn.configure(barview.ModuleTitle(string(item.Module), ctx.Config), barview.ModuleButton(string(item.Module), ctx.Config), moduleBinding(string(item.Module), ctx.Config), func(action config.ClickAction, input bindingInput) {
+	btn.configure(barview.ModuleTitle(item.Module, ctx.Config), barview.ModuleButton(item.Module, ctx.Config), moduleBinding(item.Module, ctx.Config), func(action config.ClickAction, input bindingInput) {
 		switch {
 		case action.Kind == config.ClickDropdown && ctx.Dropdowns != nil:
 			// Dropdown bindings anchor to this module's own button; the
@@ -596,11 +598,11 @@ func syncItemVisible(item *widget.Box) {
 }
 
 // moduleBinding is the module's click and scroll bindings.
-func moduleBinding(name string, cfg *config.Config) config.ClickConfig {
-	if clicks, ok := cfg.ModuleClicks(name); ok {
+func moduleBinding(module config.BarModule, cfg *config.Config) config.ClickConfig {
+	if clicks, ok := cfg.ModuleClicks(module); ok {
 		return clicks
 	}
-	if def, ok := barview.CustomDefinition(name, cfg); ok {
+	if def, ok := barview.CustomDefinition(module, cfg); ok {
 		return def.Clicks()
 	}
 	return config.ClickConfig{}

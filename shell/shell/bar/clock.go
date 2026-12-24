@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/shell/internal/walltimer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -38,7 +39,7 @@ func newClock(ctx ModuleContext) (Module, error) {
 func clockSampler(ctx ModuleContext, resolution time.Duration) samplerSpec[string] {
 	cfg, store, wall := ctx.Config.Clock, ctx.Calendar, ctx.Clock
 	return samplerSpec[string]{
-		key:   configKey("clock", ctx.Config),
+		key:   configKey(config.ModuleClock, ctx.Config),
 		pause: pauseLocked,
 		source: func(life context.Context, spawn func(func()), fire func(), _ func(time.Duration) time.Duration) error {
 			if store != nil && strings.Contains(cfg.Format.String(), barview.NextEventPlaceholder) {

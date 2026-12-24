@@ -15,7 +15,7 @@ const webcamPlacerW = 384
 func webcamPlacerOf(t *testing.T, yaml string) (*kit, *webcamPlacer) {
 	t.Helper()
 	k := testKit(t, yaml)
-	p, ok := fieldControl(k, k.store, pageRow(t, "recorder", webcamXPath)).(*webcamPlacer)
+	p, ok := fieldControl(k, k.store, pageRow(t, "recorder", config.RecorderWebcamXPath)).(*webcamPlacer)
 	if !ok {
 		t.Fatal("the webcam's place is not a frame dragged on a screen")
 	}
@@ -28,7 +28,7 @@ func storedPlacement(k *kit) webcamframe.Placement {
 		v, _ := numeric(k.store.value(path))
 		return uint32(v)
 	}
-	return webcamframe.Placement{X: n(webcamXPath), Y: n(webcamYPath), Size: n(webcamSizePath)}
+	return webcamframe.Placement{X: n(config.RecorderWebcamXPath), Y: n(config.RecorderWebcamYPath), Size: n(webcamSizePath)}
 }
 
 func center(r render.Rect) widget.Point { return widget.Point{X: r.X + r.W/2, Y: r.Y + r.H/2} }
@@ -102,7 +102,7 @@ func TestAWebcamMoveWithoutAPressChangesNothing(t *testing.T) {
 	if got := storedPlacement(k); got != (webcamframe.Placement{X: 100, Y: 100, Size: 20}) {
 		t.Errorf("a move with no press placed the webcam at %+v", got)
 	}
-	for _, path := range []string{webcamXPath, webcamYPath, webcamSizePath} {
+	for _, path := range []string{config.RecorderWebcamXPath, config.RecorderWebcamYPath, webcamSizePath} {
 		if k.store.svc.Source(path) == config.SourceRuntime {
 			t.Errorf("a move with no press wrote %s", path)
 		}

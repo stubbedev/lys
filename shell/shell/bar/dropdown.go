@@ -27,13 +27,13 @@ type dropdownRegistry struct {
 	style    *barStyle
 	ctx      ModuleContext
 	hosts    map[string]app.Host
-	builders map[string]func(ctx ModuleContext) widget.Widget
+	builders map[config.Dropdown]func(ctx ModuleContext) widget.Widget
 
 	mu      sync.Mutex
 	openPop map[string]*app.Popover
 	// openName is the dropdown each open popover shows, so a second
 	// module's click re-anchors instead of toggling off.
-	openName map[string]string
+	openName map[string]config.Dropdown
 	// mon is each connector's monitor size in logical pixels, the
 	// popover ceiling's input (GTK keeps a popover on its output).
 	mon map[string]widget.Size
@@ -42,10 +42,10 @@ type dropdownRegistry struct {
 	// the scroll, a half-filled form) and its service subscriptions
 	// persist across open and close. A change to what they are built
 	// from releases them (reconfigure).
-	instances map[string]dropdownInstance
+	instances map[config.Dropdown]dropdownInstance
 	// anchors are the bars' module buttons, by module and connector:
 	// what a dropdown opened by a shortcut or a request anchors to.
-	anchors map[string]map[string]widget.Widget
+	anchors map[config.BarModule]map[string]widget.Widget
 	// revealHolds keep each connector's auto-hiding bar revealed while one
 	// of its dropdowns is open.
 	revealHolds map[string]func() (release func())
@@ -207,11 +207,11 @@ func newDropdownRegistry(application *app.Application, base ModuleContext, style
 		revealHolds: make(map[string]func() func()),
 		builders:    dropdownBuilders(),
 		openPop:     make(map[string]*app.Popover),
-		openName:    make(map[string]string),
+		openName:    make(map[string]config.Dropdown),
 		mon:         make(map[string]widget.Size),
 
-		instances: make(map[string]dropdownInstance),
-		anchors:   make(map[string]map[string]widget.Widget),
+		instances: make(map[config.Dropdown]dropdownInstance),
+		anchors:   make(map[config.BarModule]map[string]widget.Widget),
 	}
 	base.Style, base.Dropdowns, base.gen = style, r, base.gen.next()
 	r.ctx = base
@@ -245,7 +245,7 @@ func (r *dropdownRegistry) barPresented() {
 }
 
 // setAnchor records module's button in the bar on connector.
-func (r *dropdownRegistry) setAnchor(module, connector string, anchor widget.Widget) {
+func (r *dropdownRegistry) setAnchor(module config.BarModule, connector string, anchor widget.Widget) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.anchors[module] == nil {
@@ -272,7 +272,7 @@ func (r *dropdownRegistry) forgetAnchorsLocked(connector string) {
 // anchor is module's button in the bar on connector, or with connector
 // "" in the bar on preferred, else on the first connector by name;
 // false when no bar there shows the module.
-func (r *dropdownRegistry) anchor(module, connector, preferred string) (string, widget.Widget, bool) {
+func (r *dropdownRegistry) anchor(module config.BarModule, connector, preferred string) (string, widget.Widget, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	byConnector := r.anchors[module]
@@ -293,14 +293,14 @@ func (r *dropdownRegistry) anchor(module, connector, preferred string) (string, 
 }
 
 func (r *dropdownRegistry) toggleDashboard(connector, preferred string) error {
-	target, anchor, ok := r.anchor("dashboard", connector, preferred)
+	target, anchor, ok := r.anchor(config.ModuleDashboard, connector, preferred)
 	if !ok {
 		if connector != "" {
 			return dbusx.ErrUnavailable.Errorf("no dashboard module in the bar on %s", connector)
 		}
 		return dbusx.ErrUnavailable.Errorf("no dashboard module in any bar")
 	}
-	return r.open(target, "dashboard", anchor, openedByKeys)
+	return r.open(target, config.DropdownDashboard, anchor, openedByKeys)
 }
 
 // dropdownInstance is a dropdown readied for its popover: what the
@@ -313,7 +313,7 @@ type dropdownInstance struct {
 
 // instance is name's dropdown, built on first use with the registry's
 // context; false when the builder built nothing.
-func (r *dropdownRegistry) instance(name string, build func(ModuleContext) widget.Widget) (dropdownInstance, bool) {
+func (r *dropdownRegistry) instance(name config.Dropdown, build func(ModuleContext) widget.Widget) (dropdownInstance, bool) {
 	r.mu.Lock()
 	inst, ok := r.instances[name]
 	ctx := r.ctx
@@ -338,7 +338,7 @@ func (r *dropdownRegistry) instance(name string, build func(ModuleContext) widge
 // dropdownPanel readies name's built content for its popover: the card
 // tweens its height when a page of another size shows, so every stack sized to its visible
 // page interpolates, and a sized dropdown sits in its panel.
-func dropdownPanel(name string, cfg *config.Config, content widget.Widget) dropdownInstance {
+func dropdownPanel(name config.Dropdown, cfg *config.Config, content widget.Widget) dropdownInstance {
 	walkPages(content, func(w widget.Widget) {
 		if st, ok := w.(*widget.Stack); ok && !st.Homogeneous() {
 			st.SetInterpolateSize(true)
@@ -360,7 +360,7 @@ func (r *dropdownRegistry) release() {
 	r.released++
 	r.prebuilt = false
 	instances := r.instances
-	r.instances = make(map[string]dropdownInstance)
+	r.instances = make(map[config.Dropdown]dropdownInstance)
 	retired := r.ctx.gen
 	r.ctx.gen = retired.next()
 	r.mu.Unlock()
@@ -388,7 +388,7 @@ func (r *dropdownRegistry) reconfigure(ctx ModuleContext) {
 	ctx.Style, ctx.Dropdowns, ctx.gen = r.style, r, r.ctx.gen
 	r.ctx = ctx
 	hosted := len(r.hosts) > 0
-	panels := make(map[string]*panelBox, len(r.instances))
+	panels := make(map[config.Dropdown]*panelBox, len(r.instances))
 	for name, inst := range r.instances {
 		if inst.panel != nil {
 			panels[name] = inst.panel
@@ -487,10 +487,10 @@ func (r *dropdownRegistry) finishBuild() {
 
 // barDropdowns are the registered dropdowns a click on one of cfg's bar
 // modules opens, each once, in the bars' order.
-func barDropdowns(cfg *config.Config, builders map[string]func(ModuleContext) widget.Widget) []string {
-	var names []string
+func barDropdowns(cfg *config.Config, builders map[config.Dropdown]func(ModuleContext) widget.Widget) []config.Dropdown {
+	var names []config.Dropdown
 	add := func(item config.BarItem) {
-		c := moduleBinding(string(item.Module), cfg)
+		c := moduleBinding(item.Module, cfg)
 		for _, a := range [...]config.ClickAction{c.LeftClick, c.RightClick, c.MiddleClick, c.ScrollUp, c.ScrollDown} {
 			if _, ok := builders[a.Dropdown]; ok && a.Kind == config.ClickDropdown && !slices.Contains(names, a.Dropdown) {
 				names = append(names, a.Dropdown)
@@ -530,8 +530,8 @@ func (r *dropdownRegistry) detachHost(connector string) {
 }
 
 // Names lists the registered dropdowns (tests).
-func (r *dropdownRegistry) Names() []string {
-	names := make([]string, 0, len(r.builders))
+func (r *dropdownRegistry) Names() []config.Dropdown {
+	names := make([]config.Dropdown, 0, len(r.builders))
 	for name := range r.builders {
 		names = append(names, name)
 	}
@@ -570,14 +570,14 @@ func (by openedBy) fromKeyboard(anchor widget.Widget) bool {
 // connector's host. Re-clicking the same module dismisses; opening
 // another while one is up dismisses it and opens the new, so the bar
 // never shows two.
-func (r *dropdownRegistry) open(connector, name string, anchor widget.Widget, by openedBy) error {
+func (r *dropdownRegistry) open(connector string, name config.Dropdown, anchor widget.Widget, by openedBy) error {
 	_, err := r.popup(connector, name, anchor, by)
 	return err
 }
 
 // popup is open, returning the popover it opened: nil when it toggled
 // the dropdown shut.
-func (r *dropdownRegistry) popup(connector, name string, anchor widget.Widget, by openedBy) (*app.Popover, error) {
+func (r *dropdownRegistry) popup(connector string, name config.Dropdown, anchor widget.Widget, by openedBy) (*app.Popover, error) {
 	r.mu.Lock()
 	host := r.hosts[connector]
 	mon := r.mon[connector]
@@ -667,7 +667,7 @@ func (r *dropdownRegistry) popup(connector, name string, anchor widget.Widget, b
 }
 
 // shown reports whether dropdown name is open on any output.
-func (r *dropdownRegistry) shown(name string) bool { //nolint:unparam // named as open and anchor name a dropdown
+func (r *dropdownRegistry) shown(name config.Dropdown) bool { //nolint:unparam // named as open and anchor name a dropdown
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for connector, shown := range r.openName {

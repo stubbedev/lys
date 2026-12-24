@@ -209,8 +209,8 @@ func TestRecorderDropdownWritesConfig(t *testing.T) {
 		t.Errorf("mic device write = %v", log.get(recorderPathMicDevice))
 	}
 	doOnLoopOf(ctx, func() { v.preview.onMove(30, 70) })
-	if log.get(recorderPathWebcamX) != int64(30) || log.get(recorderPathWebcamY) != int64(70) {
-		t.Errorf("position writes = %v %v", log.get(recorderPathWebcamX), log.get(recorderPathWebcamY))
+	if log.get(config.RecorderWebcamXPath) != int64(30) || log.get(config.RecorderWebcamYPath) != int64(70) {
+		t.Errorf("position writes = %v %v", log.get(config.RecorderWebcamXPath), log.get(config.RecorderWebcamYPath))
 	}
 
 	// A hotplugged microphone rebuilds the picker.

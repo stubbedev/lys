@@ -631,7 +631,7 @@ func (c *layoutEditor) moduleNames() []string {
 		names = append(names, string(m))
 	}
 	for _, m := range c.k.store.svc.Config().Custom {
-		names = append(names, "custom-"+m.Id)
+		names = append(names, string(config.CustomModule(m.Id)))
 	}
 	return names
 }

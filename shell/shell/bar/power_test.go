@@ -38,7 +38,7 @@ func TestNewPowerRequiresAnIcon(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Power.IconName = ""
 	ctx := newTestContext(t, cfg)
-	if _, err := createOnHeadlessLoop("power", ctx); err == nil {
+	if _, err := createOnHeadlessLoop(config.ModulePower, ctx); err == nil {
 		t.Fatal("icon-show off: want an error, got a module")
 	}
 }
@@ -58,7 +58,7 @@ func TestPowerMenuVerbOpensTheMenu(t *testing.T) {
 		Run:  func(powermenu.Action, config.PowerCommand) {},
 		Font: ctx.Font,
 	})
-	mod, err := createOnHeadlessLoop("power", ctx)
+	mod, err := createOnHeadlessLoop(config.ModulePower, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +68,6 @@ func TestPowerMenuVerbOpensTheMenu(t *testing.T) {
 		t.Errorf(":menu opened %d menus", opened)
 	}
 	ctx.PowerMenu = nil
-	mod, _ = createOnHeadlessLoop("power", ctx)
+	mod, _ = createOnHeadlessLoop(config.ModulePower, ctx)
 	mod.(interface{ RunAction(config.ClickAction) }).RunAction(menu) // no menu: nothing
 }

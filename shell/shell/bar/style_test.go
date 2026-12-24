@@ -195,8 +195,8 @@ func TestBarCenterSectionIsCentered(t *testing.T) {
 	cfg := config.Defaults()
 	layout := config.BarLayout{
 		Monitor: "*",
-		Left:    []config.BarItem{{Module: "clock"}, {Module: "clock"}, {Module: "clock"}},
-		Center:  []config.BarItem{{Module: "clock"}},
+		Left:    []config.BarItem{{Module: config.ModuleClock}, {Module: config.ModuleClock}, {Module: config.ModuleClock}},
+		Center:  []config.BarItem{{Module: config.ModuleClock}},
 	}
 	root := buildRootOnHeadlessLoop(newTestContext(t, cfg), layout, "DP-1")
 	widget.SizeWithin(root, widget.Size{W: 1600, H: 60})
@@ -210,7 +210,7 @@ func TestBarCenterSectionIsCentered(t *testing.T) {
 func TestBarRootCarriesItsTreeAndClasses(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Bar = config.PlainBar()
-	layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: "clock", Class: "mine"}}}
+	layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: config.ModuleClock, Class: "mine"}}}
 	ctx := newTestContext(t, cfg)
 	root := buildRootOnHeadlessLoop(ctx, layout, "DP-1")
 	for _, c := range []string{"top", "DP-1"} {
@@ -265,7 +265,7 @@ func TestBarRootCarriesItsTreeAndClasses(t *testing.T) {
 func TestGroupsAreBarItemsWithModules(t *testing.T) {
 	cfg := config.Defaults()
 	layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Group: &config.BarGroup{
-		Name: "g1", Modules: []config.BarItem{{Module: "clock"}, {Module: "clock"}},
+		Name: "g1", Modules: []config.BarItem{{Module: config.ModuleClock}, {Module: config.ModuleClock}},
 	}}}}
 	root := buildRootOnHeadlessLoop(newTestContext(t, cfg), layout, "DP-1")
 	group := root.Start().Children()[0].(*widget.Box)
@@ -287,7 +287,7 @@ func TestBarPaintsFromTheStylesheet(t *testing.T) {
 	cfg.Bar = config.PlainBar()
 	cfg.Bar.BorderLocation = config.BorderBottom
 	cfg.Bar.BorderWidth = 2
-	cfg.Bar.BorderColor = mustToken(config.TokenRed)
+	cfg.Bar.BorderColor = config.TokenRed.Color()
 	ctx := styledContext(t, cfg)
 	palette := ctx.Theme.RenderPalette()
 	data, h, _ := paintBar(t, ctx, config.BarLayout{Monitor: "*"}, 200)
@@ -347,7 +347,7 @@ func TestBarIsAsThickAsItsContent(t *testing.T) {
 	for _, loc := range []config.Location{config.LocationTop, config.LocationBottom, config.LocationLeft, config.LocationRight} {
 		cfg := config.Defaults()
 		cfg.Bar.Location = loc
-		layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: "clock"}}}
+		layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: config.ModuleClock}}}
 		bar := buildRootOnHeadlessLoop(styledContext(t, cfg), layout, "DP-1")
 		if thick := barThickness(bar, out); thick == 0 || thick >= min(out.W, out.H) {
 			t.Errorf("%s: thickness %d, want the content's", loc, thick)
@@ -375,7 +375,7 @@ func TestBarPaddingInsetsTheZones(t *testing.T) {
 		cfg.Bar.Location = tc.loc
 		cfg.Bar.Padding = config.Size{Value: float32(tc.padding), Unit: config.SizePixels}
 		cfg.Bar.PaddingEnds = config.Size{Value: float32(tc.ends), Unit: config.SizePixels}
-		layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: "clock"}}}
+		layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: config.ModuleClock}}}
 		bar := buildRootOnHeadlessLoop(styledContext(t, cfg), layout, "DP-1")
 		settleBar(bar, widget.Size{W: 1000, H: 1000})
 		start := bar.Start().Bounds()
@@ -412,7 +412,7 @@ func TestModuleSpacingSeparatesIconAndLabel(t *testing.T) {
 		cfg.Bar.ButtonVariant = tc.variant
 		cfg.Bar.ButtonIconPosition = tc.at
 		cfg.Bar.ModuleSpacing = config.Size{Value: tc.gap, Unit: config.SizePixels}
-		layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: "clock"}}}
+		layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: config.ModuleClock}}}
 		bar := buildRootOnHeadlessLoop(styledContext(t, cfg), layout, "DP-1")
 		settleBar(bar, widget.Size{W: 1000, H: 1000})
 		btn := clockButton(bar)
@@ -434,7 +434,7 @@ func TestBarButtonFollowsTheBarsOrientation(t *testing.T) {
 		cfg := config.Defaults()
 		cfg.Bar = config.PlainBar()
 		cfg.Bar.Location = loc
-		layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: "clock"}}}
+		layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: config.ModuleClock}}}
 		bar := buildRootOnHeadlessLoop(styledContext(t, cfg), layout, "DP-1")
 		settleBar(bar, widget.Size{W: 1000, H: 1000})
 		btn := clockButton(bar)
@@ -463,7 +463,7 @@ func paintedAt(bar *widget.Bar, w, h int, p widget.Point) render.Color {
 // A module button lightens under the pointer and returns to its
 // configured background once the pointer leaves.
 func TestBarButtonShadesUnderThePointer(t *testing.T) {
-	layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: "clock"}}}
+	layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: config.ModuleClock}}}
 	bar := buildRootOnHeadlessLoop(styledContext(t, config.Defaults()), layout, "DP-1")
 	settleBar(bar, widget.Size{W: 1000, H: 100})
 	b := clockButton(bar)
@@ -488,7 +488,7 @@ func TestBlockPrefixIconFillsTheButtonHeight(t *testing.T) {
 	cfg.Bar.ButtonVariant = config.ButtonBlockPrefix
 	cfg.Bar.ButtonIconPadding = config.Scale(1)
 	cfg.Bar.ButtonLabelPadding = config.Scale(3)
-	layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: "clock"}}}
+	layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: config.ModuleClock}}}
 	bar := buildRootOnHeadlessLoop(styledContext(t, cfg), layout, "DP-1")
 	settleBar(bar, widget.Size{W: 1000, H: 1000})
 	btn := clockButton(bar)

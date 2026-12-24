@@ -106,10 +106,11 @@ func check(findings map[string]finding, allowed allowlist, old backlog) []string
 			}
 		}
 	}
-	for _, value := range slices.Sorted(maps.Keys(findings)) {
-		f := findings[value]
+	owed := allowed.owed(findings)
+	for _, value := range slices.Sorted(maps.Keys(owed)) {
+		f := owed[value]
 		for _, dir := range slices.Sorted(maps.Keys(f.at)) {
-			if slices.Contains(allowed[value].Packages, dir) || len(f.at[dir]) <= old[value][dir] {
+			if len(f.at[dir]) <= old[value][dir] {
 				continue
 			}
 			for _, at := range slices.SortedFunc(slices.Values(f.at[dir]), func(a, b position) int {
@@ -121,7 +122,7 @@ func check(findings map[string]finding, allowed allowlist, old backlog) []string
 	}
 	for _, value := range slices.Sorted(maps.Keys(old)) {
 		for _, dir := range slices.Sorted(maps.Keys(old[value])) {
-			if listed, left := old[value][dir], len(findings[value].at[dir]); left < listed {
+			if listed, left := old[value][dir], len(owed[value].at[dir]); left < listed {
 				problems = append(problems, fmt.Sprintf("%s: %q in %s is down from %d to %d: %s", backlogFile, value, dir, listed, left, shrinkCommand))
 			}
 		}

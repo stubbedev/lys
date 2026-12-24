@@ -24,11 +24,11 @@ func TestWorkspacesUnderHyprlandIsNotSways(t *testing.T) {
 	fakeI3(t, "[]", `{"id":1,"type":"root","nodes":[],"floating_nodes":[]}`)
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Compositor = compositor.Sway
-	if _, err := createOnHeadlessLoop("workspaces", ctx); err != nil {
+	if _, err := createOnHeadlessLoop(config.ModuleWorkspaces, ctx); err != nil {
 		t.Fatalf("workspaces under sway: %v", err)
 	}
 	ctx.Compositor = compositor.Hyprland
-	_, err := createOnHeadlessLoop("workspaces", ctx)
+	_, err := createOnHeadlessLoop(config.ModuleWorkspaces, ctx)
 	if err == nil || !strings.Contains(err.Error(), "Hyprland") {
 		t.Errorf("workspaces under Hyprland without its connection: %v, want Hyprland's error", err)
 	}

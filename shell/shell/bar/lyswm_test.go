@@ -62,7 +62,7 @@ func newTestLysWM(t *testing.T, cfg *config.Config, connector string) *cwsModule
 	t.Helper()
 	ctx := newTestContext(t, cfg)
 	ctx.Connector = connector
-	module, err := createOnHeadlessLoop("workspaces", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleWorkspaces, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -137,7 +137,7 @@ func TestWindowTitleFollowsLysWMFocus(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.WindowTitle.Format = "{{ app }}: {{ title }}"
 	ctx := newTestContext(t, cfg)
-	module, err := createOnHeadlessLoop("window-title", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleWindowTitle, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestKeyboardLayoutLysWMWithoutALayoutAnswerFails(t *testing.T) {
 	if _, err := keyboardLayoutSource(ctx); err == nil || !strings.Contains(err.Error(), "watch: lys-wm: layout") {
 		t.Errorf("the source = %v, want the seed error", err)
 	}
-	m, err := createOnHeadlessLoop("keyboard-input", ctx)
+	m, err := createOnHeadlessLoop(config.ModuleKeyboardInput, ctx)
 	if err != nil {
 		t.Fatalf("Create decides nothing from the compositor's answer: %v", err)
 	}
@@ -201,7 +201,7 @@ func TestKeybindModeShowsLysWMsSubmapBeforeAnyEvent(t *testing.T) {
 	f := newFakeLysWM(t)
 	f.Result(wmipc.KindSubmap, `"resize"`)
 	ctx := newTestContext(t, config.Defaults())
-	module, err := createOnHeadlessLoop("keybind-mode", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleKeybindMode, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -211,7 +211,7 @@ func TestKeybindModeShowsLysWMsSubmapBeforeAnyEvent(t *testing.T) {
 func TestKeybindModeFollowsLysWMSubmaps(t *testing.T) {
 	f := newFakeLysWM(t)
 	ctx := newTestContext(t, config.Defaults())
-	module, err := createOnHeadlessLoop("keybind-mode", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleKeybindMode, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -233,7 +233,7 @@ func TestKeybindModeFollowsLysWMSubmaps(t *testing.T) {
 func TestKeyboardLayoutClickCyclesThroughLysWM(t *testing.T) {
 	f := newFakeLysWM(t)
 	ctx := newTestContext(t, config.Defaults())
-	module, err := createOnHeadlessLoop("keyboard-input", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleKeyboardInput, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,13 +253,13 @@ func TestKeyboardLayoutClickCyclesThroughLysWM(t *testing.T) {
 func TestKeyboardLayoutOtherActionsDoNotCycle(t *testing.T) {
 	f := newFakeLysWM(t)
 	ctx := newTestContext(t, config.Defaults())
-	module, err := createOnHeadlessLoop("keyboard-input", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleKeyboardInput, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.AwaitWatch(t)
 	run := module.(interface{ RunAction(config.ClickAction) })
 	run.RunAction(config.ClickAction{})
-	run.RunAction(config.ParseClickAction("dropdown:audio"))
+	run.RunAction(config.OpenDropdown(config.DropdownAudio))
 	f.ExpectNoDispatch(t)
 }

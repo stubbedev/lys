@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
@@ -74,7 +75,7 @@ func newClipboardIn(l *i18n.Loader, history ClipboardHistory) *Clipboard {
 }
 
 // Name is "clipboard".
-func (*Clipboard) Name() string { return "clipboard" }
+func (*Clipboard) Name() string { return config.LauncherModeClipboard }
 
 func (c *Clipboard) state() launcher.ModeState {
 	prompt := c.l.Get("launcher-clipboard-prompt")

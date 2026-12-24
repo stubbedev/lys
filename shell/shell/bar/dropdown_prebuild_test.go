@@ -44,13 +44,13 @@ func prebuildingRegistryOf(ctx ModuleContext) (*dropdownRegistry, *loopQueue) {
 
 func clockOnly() *config.Config {
 	cfg := config.Defaults()
-	cfg.Bar.Layout = []config.BarLayout{{Monitor: "*", Show: true, Center: []config.BarItem{{Module: "clock"}}}}
+	cfg.Bar.Layout = []config.BarLayout{{Monitor: "*", Show: true, Center: []config.BarItem{{Module: config.ModuleClock}}}}
 	return cfg
 }
 
 func TestTheBarsDropdownsAreTheOnesTheirModulesOpen(t *testing.T) {
 	cfg := clockOnly()
-	if got := barDropdowns(cfg, dropdownBuilders()); !slices.Equal(got, []string{"calendar", "weather"}) {
+	if got := barDropdowns(cfg, dropdownBuilders()); !slices.Equal(got, []config.Dropdown{config.DropdownCalendar, config.DropdownWeather}) {
 		t.Errorf("dropdowns = %q, want the clock's calendar and weather only", got)
 	}
 	cfg.Bar.Layout[0].Show = false
@@ -74,7 +74,7 @@ func TestDropdownsBuildAheadOnceABarHasShownItsFirstFrame(t *testing.T) {
 		t.Fatal("dropdowns built on the bar's own frame, not on the loop's next turns")
 	}
 	q.drain()
-	if len(r.instances) != 2 || r.instances["calendar"].content == nil || r.instances["weather"].content == nil {
+	if len(r.instances) != 2 || r.instances[config.DropdownCalendar].content == nil || r.instances[config.DropdownWeather].content == nil {
 		t.Fatalf("built %d dropdowns, want the calendar and the weather", len(r.instances))
 	}
 	if built != 1 {
@@ -88,9 +88,9 @@ func TestDropdownsBuildAheadOnceABarHasShownItsFirstFrame(t *testing.T) {
 	if built != 1 {
 		t.Errorf("a later build told the one waiting for the first again: %d", built)
 	}
-	built0 := r.instances["calendar"]
+	built0 := r.instances[config.DropdownCalendar]
 	allocs := testing.AllocsPerRun(20, func() {
-		if inst, _ := r.instance("calendar", r.builders["calendar"]); inst != built0 {
+		if inst, _ := r.instance(config.DropdownCalendar, r.builders[config.DropdownCalendar]); inst != built0 {
 			t.Fatal("the open built the calendar again")
 		}
 	})
@@ -101,7 +101,7 @@ func TestDropdownsBuildAheadOnceABarHasShownItsFirstFrame(t *testing.T) {
 	cold, _ := prebuildingRegistry(t, clockOnly())
 	if coldAllocs := testing.AllocsPerRun(1, func() {
 		cold.release()
-		cold.instance("calendar", cold.builders["calendar"])
+		cold.instance(config.DropdownCalendar, cold.builders[config.DropdownCalendar])
 	}); coldAllocs <= 100 {
 		t.Errorf("a cold first open allocates %v: the budget above proves nothing", coldAllocs)
 	}
@@ -127,7 +127,7 @@ func TestAReleaseEndsAPrebuildAndAReloadStartsAnother(t *testing.T) {
 
 func TestABuiltAheadDropdownReadsNothingUntilItOpens(t *testing.T) {
 	cfg := config.Defaults()
-	cfg.Bar.Layout = []config.BarLayout{{Monitor: "*", Show: true, Right: []config.BarItem{{Module: "battery"}}}}
+	cfg.Bar.Layout = []config.BarLayout{{Monitor: "*", Show: true, Right: []config.BarItem{{Module: config.ModuleBattery}}}}
 	ctx := newTestContext(t, cfg)
 	battery := &countedBattery{fakeBattery: newFakeBattery(powersupply.Device{IsPresent: true})}
 	ctx.Battery = battery
@@ -135,7 +135,7 @@ func TestABuiltAheadDropdownReadsNothingUntilItOpens(t *testing.T) {
 	q.run(func() { r.attachHost("DP-1", fakeHost{}, widget.Size{W: 1600, H: 1000}) })
 	q.run(r.barPresented)
 	q.drain()
-	content := r.instances["battery"].content
+	content := r.instances[config.DropdownBattery].content
 	if content == nil {
 		t.Fatal("the battery dropdown was not built ahead")
 	}
@@ -190,7 +190,7 @@ func TestAMountedBarBuildsItsDropdownsAhead(t *testing.T) {
 		r := rt.ctx.Dropdowns
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		return r.instances["calendar"].content != nil && r.instances["weather"].content != nil
+		return r.instances[config.DropdownCalendar].content != nil && r.instances[config.DropdownWeather].content != nil
 	})
 
 	unmounted := &barRuntime{ctx: ctx, font: ctx.Font, style: *ctx.Style, moduleStyle: *ctx.Style}

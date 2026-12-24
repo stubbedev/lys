@@ -65,10 +65,7 @@ func TestStorageAutoSizesAreTheShellLocalesByteSize(t *testing.T) {
 
 func TestSysinfoThresholdColors(t *testing.T) {
 	cfg := config.Defaults()
-	cv, err := config.ParseColorValue("status-error")
-	if err != nil {
-		t.Fatal(err)
-	}
+	cv := config.TokenStatusError.Color()
 	style := computeStyle(cfg, styling.Default())
 	cfg.Thresholds.CPU = []config.ThresholdEntry{{Above: ptrF(90), LabelColor: &cv, IconColor: &cv}}
 	ctx := headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style})
@@ -101,10 +98,7 @@ func TestSysinfoThresholdColors(t *testing.T) {
 // one that changes the label or the colors reaches it.
 func TestPollReadingThatChangesNothingStaysOffTheLoop(t *testing.T) {
 	cfg := config.Defaults()
-	cv, err := config.ParseColorValue("status-error")
-	if err != nil {
-		t.Fatal(err)
-	}
+	cv := config.TokenStatusError.Color()
 	thresholds := []config.ThresholdEntry{{Above: ptrF(90), LabelColor: &cv}}
 	m := &pollModule{cfg: pollConfig{"{{ percent }}", thresholds, cfg.CPU.Icon(), 1000}}
 	base := m.shows(reading{vars: map[string]any{"percent": "50"}, value: 50, ok: true})

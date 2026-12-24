@@ -114,7 +114,7 @@ func TestSwayBackendMapsTheSnapshot(t *testing.T) {
 	cfg.Workspaces.HideTrailingEmpty = false
 	ctx := newTestContext(t, cfg)
 	ctx.Connector = "DP-1"
-	module, err := createOnHeadlessLoop("workspaces", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleWorkspaces, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -180,7 +180,7 @@ func TestNiriBackendMapsTheSnapshot(t *testing.T) {
 	cfg.Workspaces.AppIconsDedupe = false
 	ctx := newTestContext(t, cfg)
 	ctx.Connector = "DP-1"
-	module, err := createOnHeadlessLoop("workspaces", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleWorkspaces, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}

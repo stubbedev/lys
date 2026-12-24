@@ -64,7 +64,7 @@ func TestMicrophoneSectionLoads(t *testing.T) {
 	}
 	m := cfg.Microphone
 	if m.IconLive != "m-on" || m.IconMuted != "m-off" || !m.HideWhenIdle || m.CaptureCameraIcon != "cam" || m.CaptureScreenIcon != "scr" ||
-		m.CaptureColor != mustColor("status-error") || m.Format != "Mic {{ percent }}" {
+		m.CaptureColor != TokenStatusError.Color() || m.Format != "Mic {{ percent }}" {
 		t.Errorf("microphone = %+v", m)
 	}
 	if m.ScrollUp.Kind != ClickShell || m.ScrollUp.Command != "lysctl audio volume --input +2" {

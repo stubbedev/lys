@@ -129,8 +129,8 @@ func TestResolveCustomColorsAndClasses(t *testing.T) {
 	if _, ok := resolveCustomColors(def, parseCustomOutput(`{"alt":"x"}`)); ok {
 		t.Error("colors without a color-map")
 	}
-	red, _ := config.ParseColorValue("red")
-	blue, _ := config.ParseColorValue("blue")
+	red := config.TokenRed.Color()
+	blue := config.TokenBlue.Color()
 	cm := map[string]config.StateColors{"hot": {LabelColor: &red}, "default": {IconColor: &blue}}
 	def.ColorMap = &cm
 	hot, _ := resolveCustomColors(def, parseCustomOutput(`{"alt":"hot"}`))
@@ -330,7 +330,7 @@ func TestCustomDefinitionLookup(t *testing.T) {
 	if !ok || got.Id != "cpu-temp" {
 		t.Errorf("lookup = %+v ok=%v", got, ok)
 	}
-	if _, ok := barview.CustomDefinition("clock", cfg); ok {
+	if _, ok := barview.CustomDefinition(config.ModuleClock, cfg); ok {
 		t.Error("plain module names must not match the custom- prefix")
 	}
 	if _, ok := barview.CustomDefinition("custom-missing", cfg); ok {

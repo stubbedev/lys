@@ -13,10 +13,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// launcherHotkeysPath is the rows the launcher's actions panel gave a
-// hotkey.
-const launcherHotkeysPath = "launcher.search.hotkeys"
-
 // launcherHotkeysRow is launcher.search.hotkeys: each row a launcher
 // row's actions panel (Set Hotkey…) added, its key recorded as the
 // lys-wm bind that presses the shell's shortcut for the row, and taken
@@ -56,7 +52,7 @@ func launcherHotkeysOf(v any) []launcherHotkey {
 		title, _ := m["title"].(string)
 		id, err := rowid.Parse(row)
 		if err != nil {
-			log.Printf("settings: %s: %v", launcherHotkeysPath, err)
+			log.Printf("settings: %s: %v", config.LauncherHotkeysPath, err)
 			continue
 		}
 		out = append(out, launcherHotkey{id: id, title: title})

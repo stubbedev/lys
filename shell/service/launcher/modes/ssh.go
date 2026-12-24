@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -51,7 +52,7 @@ type SSH struct {
 func NewSSH(cfg SSHConfig, history *launcher.History) *SSH { return &SSH{cfg: cfg, history: history} }
 
 // Name is "ssh".
-func (*SSH) Name() string { return "ssh" }
+func (*SSH) Name() string { return config.LauncherModeSSH }
 
 func sshVars(host, client string) map[string]string {
 	return map[string]string{"host": host, "ssh-client": client}
@@ -66,7 +67,7 @@ func (s *SSH) connect(host string) error {
 	if s.history == nil {
 		return nil
 	}
-	if err := s.history.Record("ssh", host, s.cfg.MaxHistory); err != nil {
+	if err := s.history.Record(config.LauncherModeSSH, host, s.cfg.MaxHistory); err != nil {
 		log.Printf("launcher: ssh history record failed: %v", err)
 	}
 	return nil
@@ -86,14 +87,14 @@ func (s *SSH) Load(context.Context) launcher.ModeState {
 	}
 	var recent []string
 	if s.history != nil {
-		recent, _ = s.history.Recent("ssh")
+		recent, _ = s.history.Recent(config.LauncherModeSSH)
 	}
 	s.hosts = orderByRecent(hosts, recent)
 	items := make([]launcher.Item, len(s.hosts))
 	for i, h := range s.hosts {
 		items[i] = launcher.NewItem(h)
 	}
-	return launcher.ModeState{Items: items, Prompt: "ssh"}
+	return launcher.ModeState{Items: items, Prompt: config.LauncherModeSSH}
 }
 
 // Activate connects to the row's host or the typed one; with no terminal
@@ -124,7 +125,7 @@ func (s *SSH) Delete(ctx context.Context, index uint32) launcher.Action {
 	if s.history == nil || int(index) >= len(s.hosts) {
 		return launcher.ActionNothing{}
 	}
-	if err := s.history.Remove("ssh", s.hosts[index]); err != nil {
+	if err := s.history.Remove(config.LauncherModeSSH, s.hosts[index]); err != nil {
 		log.Printf("launcher: ssh history delete failed: %v", err)
 	}
 	return launcher.ActionReload{State: s.Load(ctx)}

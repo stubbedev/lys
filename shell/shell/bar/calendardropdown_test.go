@@ -144,11 +144,11 @@ func TestCalendarClockRowCarriesTheStateClasses(t *testing.T) {
 func TestCalendarFillsItsSection(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	v := openView(t, ctx, calendarDropdown).(*calendarView)
-	w, _, _ := dropdownDims("calendar", ctx.Config)
+	w, _, _ := dropdownDims(config.DropdownCalendar, ctx.Config)
 	var section, cal render.Rect
 	var natural widget.Size
 	doOnLoopOf(ctx, func() {
-		card := dropdownTree(dropdownPanel("calendar", ctx.Config, v).content, ctx.Config)
+		card := dropdownTree(dropdownPanel(config.DropdownCalendar, ctx.Config, v).content, ctx.Config)
 		ctx.Theme.Attach(card)
 		sz := widget.SizeWithinAsChild(card, widget.Size{W: w, H: 4000})
 		card.Arrange(render.Rect{W: sz.W, H: sz.H})

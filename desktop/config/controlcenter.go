@@ -46,14 +46,14 @@ func DefaultsControlCenter() ControlCenterConfig {
 	return ControlCenterConfig{
 		IconName:    ControlCenterAnimatedIcon,
 		BorderShow:  false,
-		BorderColor: mustColor("blue"),
-		IconColor:   mustColor("auto"),
-		IconBgColor: mustColor("blue"),
+		BorderColor: TokenBlue.Color(),
+		IconColor:   ColorValue{Kind: ColorAuto},
+		IconBgColor: TokenBlue.Color(),
 		RightClick:  ClickAction{},
 		MiddleClick: ClickAction{},
 		ScrollUp:    ClickAction{},
 		ScrollDown:  ClickAction{},
-		LeftClick:   ParseClickAction("dropdown:control-center"),
+		LeftClick:   OpenDropdown(DropdownControlCenter),
 		Sections: []ControlCenterSection{
 			ControlCenterTiles,
 			ControlCenterBrightness,

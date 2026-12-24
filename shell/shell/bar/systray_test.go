@@ -159,7 +159,7 @@ func newTrayForTest(t *testing.T, cfg *config.Config, items ...*sni.Item) (*syst
 	tray := &fakeTray{}
 	ctx := newTestContext(t, cfg)
 	ctx.SNI, ctx.Tray = store, tray
-	module, err := createOnHeadlessLoop("systray", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleSystray, ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -766,7 +766,7 @@ func TestSystrayIconIsVerticallyCentered(t *testing.T) {
 	store.Put(pixmap)
 	ctx.SNI, ctx.Tray = store, &fakeTray{}
 	ctx.Attachers = &[]interface{ Attach(app.Host) }{}
-	layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: "clock"}, {Module: "systray"}}}
+	layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: config.ModuleClock}, {Module: config.ModuleSystray}}}
 	_, h, _ := paintBar(t, ctx, layout, 800)
 	var m *systrayModule
 	for _, a := range *ctx.Attachers {

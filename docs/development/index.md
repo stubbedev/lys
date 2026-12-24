@@ -252,8 +252,8 @@ A test of the package that exports a constant may spell it, to pin it. Values
 that are alike by chance have an entry with their packages and a `reason` in
 `ci/literals-allowlist.json`. `ci/literals-backlog.json` counts, for each value
 and package, the spellings from before the check; it may only shrink, so the
-change that removes one runs `just literals-shrink`, and it goes once it is
-empty.
+change that removes one, or gives it an entry, runs `just literals-shrink`, and
+it goes once it is empty.
 
 The same job holds `docs/ctl/reference` to what the nouns of lysctl declare:
 `just ctl::reference` writes the pages, one for each noun.

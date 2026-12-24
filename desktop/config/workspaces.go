@@ -74,7 +74,7 @@ func parseWorkspaceClickAction(s string) (WorkspaceClickAction, error) {
 		}
 		return WorkspaceClickAction{}, fmt.Errorf("invalid value: %q, expected one of %s", s, strings.Join(expected, ", "))
 	}
-	if name, ok := strings.CutPrefix(s, "dropdown:"); ok {
+	if name, ok := strings.CutPrefix(s, clickDropdownPrefix); ok {
 		if name == "" {
 			return WorkspaceClickAction{}, fmt.Errorf("invalid value: %q, expected dropdown:<name>", s)
 		}
@@ -87,7 +87,7 @@ func parseWorkspaceClickAction(s string) (WorkspaceClickAction, error) {
 func (a WorkspaceClickAction) String() string {
 	switch a.Kind {
 	case WorkspaceClickDropdown:
-		return "dropdown:" + a.Arg
+		return clickDropdownPrefix + a.Arg
 	case WorkspaceClickShell:
 		return a.Arg
 	}

@@ -242,7 +242,7 @@ func TestRunRecordsLaunchesUnlessIgnored(t *testing.T) {
 	if _, ok := r.Activate(bg, launcher.NoRow, launcher.ActivateDefault{}, "").(launcher.ActionNothing); !ok {
 		t.Error("a plain accept with no row does nothing")
 	}
-	if got, _ := h.Recent("run"); !reflect.DeepEqual(got, []string{"visible"}) {
+	if got, _ := h.Recent(config.LauncherModeRun); !reflect.DeepEqual(got, []string{"visible"}) {
 		t.Errorf("history = %v", got)
 	}
 }

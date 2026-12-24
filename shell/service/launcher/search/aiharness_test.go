@@ -444,7 +444,7 @@ func TestHarnessBackendSessionsAppearInChatModeAndOpenAttached(t *testing.T) {
 }
 
 func TestHarnessBackendConfigKindIsValid(t *testing.T) {
-	b := config.LauncherAIBackend{Name: "agent", Kind: "harness"}
+	b := config.LauncherAIBackend{Name: "agent", Kind: config.BackendHarness}
 	if err := b.Validate("agent"); err != nil {
 		t.Errorf("kind harness refused: %v", err)
 	}
@@ -570,7 +570,7 @@ func TestAnInstalledHarnessIsAChatBackendWithoutConfiguration(t *testing.T) {
 		wantNone bool
 	}{
 		{name: "installed, nothing configured", harness: harness, want: []string{"harness"}},
-		{name: "installed beside a provider", harness: harness, cfg: config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "local", Kind: "ollama", Model: "m"}}}, want: []string{"local", "harness"}},
+		{name: "installed beside a provider", harness: harness, cfg: config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "local", Kind: config.ProviderOllama, Model: "m"}}}, want: []string{"local", "harness"}},
 		{name: "installed and configured", harness: harness, cfg: config.LauncherAIConfig{Backends: config.AIBackendList{{Name: "agent", Kind: config.BackendHarness, Command: harness}}}, want: []string{"agent"}},
 		{name: "not installed, nothing configured", wantNone: true},
 	} {

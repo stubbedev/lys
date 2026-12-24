@@ -93,8 +93,8 @@ func dispatch(ctx ModuleContext, module Module, action config.ClickAction) {
 // defaultBindingModule builds module name over ctx; keyboard-input, which
 // needs a compositor to build, is its bare module, whose own verb waits
 // for one.
-func defaultBindingModule(ctx ModuleContext, name string) (Module, error) {
-	if name == "keyboard-input" {
+func defaultBindingModule(ctx ModuleContext, name config.BarModule) (Module, error) {
+	if name == config.ModuleKeyboardInput {
 		return &keyboardLayout{ctx: ctx}, nil
 	}
 	return createOnHeadlessLoop(name, ctx)
@@ -107,12 +107,12 @@ func TestNoDefaultBindingStartsAProcess(t *testing.T) {
 	ctx := servicedContext(t, cfg)
 	spawned := spawns(&ctx.RunShell)
 	for _, name := range config.BuiltinModules {
-		clicks := moduleBinding(string(name), cfg)
+		clicks := moduleBinding(name, cfg)
 		actions := []config.ClickAction{clicks.LeftClick, clicks.RightClick, clicks.MiddleClick, clicks.ScrollUp, clicks.ScrollDown}
 		if !slices.ContainsFunc(actions, func(a config.ClickAction) bool { return a.Kind != config.ClickNone && a.Kind != config.ClickDropdown }) {
 			continue
 		}
-		module, err := defaultBindingModule(ctx, string(name))
+		module, err := defaultBindingModule(ctx, name)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

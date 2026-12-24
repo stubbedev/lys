@@ -57,13 +57,11 @@ type swatchPicker struct {
 	handed bool
 }
 
-// Values that are not names: the custom colour's row, the unset colour's
-// row, and lys-shell's keywords.
+// Values that are not names: the custom colour's row and the unset
+// colour's row.
 const (
-	colorAuto        = "auto"
-	colorTransparent = "transparent"
-	colorCustom      = "#custom"
-	colorUnset       = "#unset"
+	colorCustom = "#custom"
+	colorUnset  = "#unset"
 )
 
 func newSwatchPicker(k *kit, s slot, names colorNames, unsettable bool) *swatchPicker {
@@ -118,8 +116,8 @@ func wmColorEditor(k *kit, s slot, unsettable bool) *swatchPicker {
 func shellColorNames(p styling.Palette) (keywords, named []swatchName) {
 	t := locale.T()
 	keywords = []swatchName{
-		{value: colorAuto, label: t.Get("settings-color-auto")},
-		{value: colorTransparent, label: t.Get("settings-color-transparent"), swatch: true},
+		{value: config.ColorAutoName, label: t.Get("settings-color-auto")},
+		{value: config.ColorTransparentName, label: t.Get("settings-color-transparent"), swatch: true},
 	}
 	for _, tok := range config.CssTokens() {
 		meta := cssTokenMeta[tok]

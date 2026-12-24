@@ -53,7 +53,7 @@ func DefaultsThresholds() ThresholdsConfig {
 }
 
 func statusThreshold(above, below *float64, token CssToken) ThresholdEntry {
-	icon := ColorValue{Kind: ColorToken, Token: token}
+	icon := token.Color()
 	label := icon
 	return ThresholdEntry{Above: above, Below: below, IconColor: &icon, LabelColor: &label}
 }

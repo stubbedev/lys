@@ -83,7 +83,7 @@ func TestTheMouseHotspotsChooseWhichActionIsEdited(t *testing.T) {
 	ed := treetest.First[*actionEditor](t, m.editor)
 	pickChoice(ed.pick.pick, ed.noneIndex())
 	pickChoice(ed.pick.pick, 0)
-	if v := k.store.value("modules.battery.right-click"); v != actionChoices("battery")[0].command {
+	if v := k.store.value("modules.battery.right-click"); v != actionChoices(config.ModuleBattery)[0].command {
 		t.Errorf("choosing the first action for the right button stored %v", v)
 	}
 	if v := k.store.value("modules.battery.left-click"); v != left {
@@ -119,7 +119,7 @@ func TestTheSystemMonitorsOpenTheDashboard(t *testing.T) {
 			t.Errorf("%s offers no action to open the dashboard", module)
 		}
 	}
-	if len(actionChoices("separator")) != 0 {
+	if len(actionChoices(config.ModuleSeparator)) != 0 {
 		t.Error("the separator offers actions though it has none")
 	}
 }

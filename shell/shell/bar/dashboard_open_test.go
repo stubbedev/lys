@@ -149,7 +149,7 @@ func newDashboardRig(t *testing.T) *dashboardRig {
 			return err
 		}
 		rig.reg = newDropdownRegistry(a, ctx, &full)
-		rig.reg.builders["dashboard"] = noRadiosDashboard
+		rig.reg.builders[config.DropdownDashboard] = noRadiosDashboard
 		rig.reg.attachHost(dashboardRigOutput, layer, widget.Size{W: 1600, H: 900})
 		rig.layer = layer
 		return nil
@@ -162,7 +162,7 @@ func newDashboardRig(t *testing.T) *dashboardRig {
 func (r *dashboardRig) content() widget.Widget {
 	r.reg.mu.Lock()
 	defer r.reg.mu.Unlock()
-	return r.reg.instances["dashboard"].content
+	return r.reg.instances[config.DropdownDashboard].content
 }
 
 func (r *dashboardRig) reads() int64 {
@@ -171,7 +171,9 @@ func (r *dashboardRig) reads() int64 {
 
 func (r *dashboardRig) open() {
 	r.t.Helper()
-	if err := apptest.On(r.a, func() error { return r.reg.open(dashboardRigOutput, "dashboard", r.anchor, openedByAnchor) }); err != nil {
+	if err := apptest.On(r.a, func() error {
+		return r.reg.open(dashboardRigOutput, config.DropdownDashboard, r.anchor, openedByAnchor)
+	}); err != nil {
 		r.t.Fatalf("open the dashboard: %v", err)
 	}
 }

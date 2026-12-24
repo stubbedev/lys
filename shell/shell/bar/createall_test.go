@@ -27,7 +27,7 @@ func (m buttonModule) button() *barButton { return m.btn }
 func TestAppendItemsSkipsModuleThatFailsToBuild(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	ok := buttonModule{btn: newBarButtonAround(ctx, widget.NewBox(widget.Row, 0, 0))}
-	ctx.factories = map[string]Factory{
+	ctx.factories = map[config.BarModule]Factory{
 		"test-ok": func(ModuleContext) (Module, error) { return ok, nil },
 		"test-missing": func(ModuleContext) (Module, error) {
 			return nil, errors.New("bluetooth: The name is not activatable")
@@ -62,7 +62,7 @@ func TestAppendItemsSkipsUnknownModule(t *testing.T) {
 // the config takes is dropped as unknown.
 func TestEveryBuiltinModuleHasAFactory(t *testing.T) {
 	for _, m := range config.BuiltinModules {
-		if _, ok := builtinFactories()[string(m)]; !ok {
+		if _, ok := builtinFactories()[m]; !ok {
 			t.Errorf("%s is accepted by the config but has no factory", m)
 		}
 	}
@@ -78,7 +78,7 @@ func TestEveryBuiltinModuleHasAFactory(t *testing.T) {
 func TestModulesCarryTheirIcons(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	m, err := createOnHeadlessLoop("clock", ctx)
+	m, err := createOnHeadlessLoop(config.ModuleClock, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,14 +87,14 @@ func TestModulesCarryTheirIcons(t *testing.T) {
 		t.Fatalf("clock root %T, want a bar button with %q and the time", m.Root(), cfg.Clock.IconName)
 	}
 	cfg.Clock.IconShow = false
-	if m, err = createOnHeadlessLoop("clock", ctx); err != nil {
+	if m, err = createOnHeadlessLoop(config.ModuleClock, ctx); err != nil {
 		t.Fatal(err)
 	}
 	if btn := m.Root().(*barButton); shownIcon(btn) != nil {
 		t.Error("icon-show off kept the clock icon")
 	}
 
-	if m, err = createOnHeadlessLoop("power", ctx); err != nil {
+	if m, err = createOnHeadlessLoop(config.ModulePower, ctx); err != nil {
 		t.Fatal(err)
 	}
 	b, ok := m.Root().(*barButton)
@@ -155,7 +155,7 @@ func TestEveryBuiltModuleIsAButtonOrOwnsItsChrome(t *testing.T) {
 
 // createWithoutServices is the module name builds in ctx, false when it
 // cannot build without the services ctx lacks.
-func createWithoutServices(ctx ModuleContext, name string) (m Module, ok bool) {
+func createWithoutServices(ctx ModuleContext, name config.BarModule) (m Module, ok bool) {
 	defer func() {
 		if recover() != nil {
 			m, ok = nil, false

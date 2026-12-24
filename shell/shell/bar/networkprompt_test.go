@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -75,7 +76,7 @@ func openPromptRig(t *testing.T, module bool) *promptRig {
 		notifier: r.notes, invoke: r.a.Invoke, life: life, agent: r.agent,
 	}
 	if module {
-		apptest.On(r.a, func() bool { r.reg.setAnchor("network", netKeysOutput, r.anchor); return true })
+		apptest.On(r.a, func() bool { r.reg.setAnchor(config.ModuleNetwork, netKeysOutput, r.anchor); return true })
 	}
 	t.Cleanup(func() { apptest.On(r.a, func() bool { r.prompts.takeDown(); return true }) })
 	return r
@@ -100,7 +101,7 @@ func (r *promptRig) withdraw() {
 func (r *promptRig) check() { apptest.On(r.a, func() bool { r.prompts.check(); return true }) }
 
 func (r *promptRig) dropdownShown() bool {
-	return apptest.On(r.a, func() bool { return r.reg.shown("network") })
+	return apptest.On(r.a, func() bool { return r.reg.shown(config.DropdownNetwork) })
 }
 
 func (r *promptRig) submitted() []map[string]string {
@@ -152,7 +153,7 @@ func TestANetworkRequestOpensTheDropdownAtTheModule(t *testing.T) {
 		t.Errorf("Enter submitted %v, want the typed password", got)
 	}
 	r.check()
-	apptest.Until(t, r.a, "the answered request takes its dropdown down", func() bool { return !r.reg.shown("network") })
+	apptest.Until(t, r.a, "the answered request takes its dropdown down", func() bool { return !r.reg.shown(config.DropdownNetwork) })
 	r.awaitWindowKeys(t, "the answered prompt gives the keyboard back")
 	r.noNotice(t)
 }
@@ -165,7 +166,7 @@ func TestAWithdrawnNetworkRequestClosesTheDropdownOpenedForIt(t *testing.T) {
 	r.dropdownEntry(t)
 	r.awaitDropdownKeys(t, "the prompt takes the keyboard")
 	r.withdraw()
-	apptest.Until(t, r.a, "the withdrawn request takes its dropdown down", func() bool { return !r.reg.shown("network") })
+	apptest.Until(t, r.a, "the withdrawn request takes its dropdown down", func() bool { return !r.reg.shown(config.DropdownNetwork) })
 	r.awaitWindowKeys(t, "the withdrawn prompt gives the keyboard back")
 	r.windowTakesAKey(t)
 }

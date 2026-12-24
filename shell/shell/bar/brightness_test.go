@@ -31,10 +31,7 @@ func TestBrightnessLabel(t *testing.T) {
 
 func TestBrightnessModuleShowsAverageAndRestyles(t *testing.T) {
 	cfg := config.Defaults()
-	cv, err := config.ParseColorValue("status-warning")
-	if err != nil {
-		t.Fatal(err)
-	}
+	cv := config.TokenStatusWarning.Color()
 	above := config.ThresholdEntry{Above: ptrF(80), LabelColor: &cv}
 	cfg.Brightness.Thresholds = []config.ThresholdEntry{above}
 
@@ -91,7 +88,7 @@ func TestNewBrightnessRequiresSource(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
 	ctx.Brightness = nil
-	if _, err := createOnHeadlessLoop("brightness", ctx); err == nil {
+	if _, err := createOnHeadlessLoop(config.ModuleBrightness, ctx); err == nil {
 		t.Fatal("nil source: want an error, got a module")
 	}
 }
@@ -133,7 +130,7 @@ func TestBrightnessModuleIconFollowsTheLevel(t *testing.T) {
 	ctx := newTestContext(t, cfg)
 	source := backlighttest.NewSource(brightness.Device{Brightness: 9000, Max: 10000})
 	ctx.Brightness = source
-	module, err := createOnHeadlessLoop("brightness", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleBrightness, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +222,7 @@ func TestBrightnessModuleShowsWhoSetsTheBacklight(t *testing.T) {
 	ctx.Brightness = backlighttest.NewSource(brightness.Device{Brightness: 9000, Max: 10000})
 	auto := &fakeAutoBrightness{}
 	ctx.AutoBrightness = auto
-	module, err := createOnHeadlessLoop("brightness", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleBrightness, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +267,7 @@ func TestBrightnessModuleWithoutAutomaticBrightness(t *testing.T) {
 	cfg.Brightness.LevelIcons = []string{"low", "high"}
 	ctx := newTestContext(t, cfg)
 	ctx.Brightness = backlighttest.NewSource(brightness.Device{Brightness: 2000, Max: 10000})
-	module, err := createOnHeadlessLoop("brightness", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleBrightness, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

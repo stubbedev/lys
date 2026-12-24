@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/shell/service/launcher/rofi"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 	"github.com/stubbedev/lys/shell/service/launcherbus"
@@ -108,7 +109,7 @@ func run(on op.Service[launcher]) op.Operation {
 type historyParams struct{ Mode string }
 
 // defaultMode is the mode that starts apps.
-const defaultMode = "drun"
+const defaultMode = config.LauncherModeDrun
 
 var launchFields = op.Fields[string]{{Label: "Launched", Value: op.Text[string]}}
 

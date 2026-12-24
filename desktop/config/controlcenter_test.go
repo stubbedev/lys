@@ -19,7 +19,7 @@ func TestControlCenterDefaultsShowEverySectionAndOpenItsDropdown(t *testing.T) {
 	if clicks, ok := Defaults().ModuleClicks("control-center"); !ok || clicks.LeftClick != c.LeftClick {
 		t.Errorf("ModuleClicks(control-center) = %+v, %v, want the section's own bindings", clicks, ok)
 	}
-	if _, ok := Defaults().Dropdowns.ByName("control-center"); !ok {
+	if _, ok := Defaults().Dropdowns.Size("control-center"); !ok {
 		t.Error("the control-center dropdown has no size key")
 	}
 	if !slices.Contains(BuiltinModules, ModuleControlCenter) {

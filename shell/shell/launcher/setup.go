@@ -62,9 +62,6 @@ type sessionSetup struct {
 	history     *engine.History
 }
 
-// VaultModeName is the vault mode's name, which Deps.Vault builds.
-const VaultModeName = "vault"
-
 // setupDeps are the shell services a session's modes draw on.
 type setupDeps struct {
 	clipboard modes.ClipboardHistory
@@ -231,21 +228,21 @@ func (b modeBuilder) build(name string) engine.Mode {
 	opts, cfg, history, bindings, deps := b.opts, b.cfg, b.history, b.bindings, b.deps
 	l := cfg.Launcher
 	switch name {
-	case "drun":
+	case config.LauncherModeDrun:
 		return modes.NewDrun(drunConfig(opts, l, deps), history, deps.apps.Wait)
-	case "run":
+	case config.LauncherModeRun:
 		return modes.NewRun(runConfig(opts, l, deps), history)
-	case "window":
+	case config.LauncherModeWindow:
 		return modes.NewWindow(windowConfig(opts, l, deps))
-	case "windowcd":
+	case config.LauncherModeWindowCD:
 		return modes.NewCurrentWorkspaceWindow(windowConfig(opts, l, deps))
-	case "ssh":
+	case config.LauncherModeSSH:
 		return modes.NewSSH(sshConfig(opts, l, deps), history)
-	case "filebrowser":
+	case config.LauncherModeFileBrowser:
 		return modes.NewFileBrowser(fileBrowserConfig(l, deps), deps.apps.Wait)
-	case "recursivebrowser":
+	case config.LauncherModeRecursiveBrowser:
 		return modes.NewRecursiveBrowser(fileBrowserConfig(l, deps), deps.apps.Wait)
-	case "files":
+	case config.LauncherModeFiles:
 		if deps.files == nil {
 			return nil
 		}
@@ -257,27 +254,27 @@ func (b modeBuilder) build(name string) engine.Mode {
 			Spawner: deps.spawner, Index: index, Home: deps.home, Terminal: engine.FindTerminal(deref(opts.Terminal, l.Terminal), deps.getenv),
 			Negate: matcherOptions(opts, l).NegationChar, ShowItem: deps.showItem,
 		}, deps.apps.Wait)
-	case "keys":
+	case config.LauncherModeKeys:
 		return modes.NewKeys(bindings)
-	case "calc":
+	case config.LauncherModeCalc:
 		return modes.NewCalc()
-	case "clipboard":
+	case config.LauncherModeClipboard:
 		return modes.NewClipboard(deps.clipboard)
-	case "emoji":
+	case config.LauncherModeEmoji:
 		return modes.NewEmoji(deps.emoji, search.SkinToneOf(l.Emoji.SkinTone))
-	case VaultModeName:
+	case config.LauncherModeVault:
 		if deps.vault == nil {
 			return nil
 		}
 		return deps.vault()
-	case "combi":
+	case config.LauncherModeCombi:
 		var children []engine.Mode
 		names := l.Combi.Modes
-		if l.Combi.Files && !slices.Contains(names, "files") {
-			names = append(slices.Clone(names), "files")
+		if l.Combi.Files && !slices.Contains(names, config.LauncherModeFiles) {
+			names = append(slices.Clone(names), config.LauncherModeFiles)
 		}
 		for _, child := range names {
-			if child == "combi" || (child == "files" && !l.Combi.Files) {
+			if child == config.LauncherModeCombi || (child == config.LauncherModeFiles && !l.Combi.Files) {
 				continue
 			}
 			if m := b.build(child); m != nil {
@@ -311,24 +308,31 @@ func dmenuConfig(opts launcheripc.SessionOptions) modes.DmenuConfig {
 	}
 }
 
-var windowFieldNames = map[string][]modes.WindowField{
-	"title":   {modes.WindowFieldTitle},
-	"class":   {modes.WindowFieldClass},
-	"name":    {modes.WindowFieldName},
-	"role":    {modes.WindowFieldRole},
-	"desktop": {modes.WindowFieldDesktop},
-	"all":     {modes.WindowFieldTitle, modes.WindowFieldClass, modes.WindowFieldName, modes.WindowFieldRole, modes.WindowFieldDesktop},
+// matchEveryField is the word for every field in -window-match-fields and
+// -drun-match-fields.
+const matchEveryField = "all"
+
+var windowFieldNames = map[config.LauncherWindowField]modes.WindowField{
+	config.WindowFieldTitle:   modes.WindowFieldTitle,
+	config.WindowFieldClass:   modes.WindowFieldClass,
+	config.WindowFieldName:    modes.WindowFieldName,
+	config.WindowFieldRole:    modes.WindowFieldRole,
+	config.WindowFieldDesktop: modes.WindowFieldDesktop,
 }
 
 func windowConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, deps setupDeps) modes.WindowConfig {
 	var fields []modes.WindowField
 	if opts.WindowMatchFields != nil {
 		for _, raw := range opts.WindowMatchFields {
-			fields = append(fields, windowFieldNames[raw]...)
+			if raw == matchEveryField {
+				fields = append(fields, modes.AllWindowFields...)
+			} else if f, ok := windowFieldNames[config.LauncherWindowField(raw)]; ok {
+				fields = append(fields, f)
+			}
 		}
 	} else {
 		for _, f := range l.Window.MatchFields {
-			fields = append(fields, windowFieldNames[string(f)]...)
+			fields = append(fields, windowFieldNames[f])
 		}
 	}
 	return modes.WindowConfig{
@@ -374,29 +378,29 @@ func fileBrowserConfig(l config.LauncherConfig, deps setupDeps) modes.FileBrowse
 	}
 }
 
-var drunFieldNames = map[string]modes.DrunField{
-	"name":       modes.DrunFieldName,
-	"generic":    modes.DrunFieldGeneric,
-	"exec":       modes.DrunFieldExec,
-	"categories": modes.DrunFieldCategories,
-	"comment":    modes.DrunFieldComment,
-	"keywords":   modes.DrunFieldKeywords,
+var drunFieldNames = map[config.LauncherDrunField]modes.DrunField{
+	config.DrunFieldName:       modes.DrunFieldName,
+	config.DrunFieldGeneric:    modes.DrunFieldGeneric,
+	config.DrunFieldExec:       modes.DrunFieldExec,
+	config.DrunFieldCategories: modes.DrunFieldCategories,
+	config.DrunFieldComment:    modes.DrunFieldComment,
+	config.DrunFieldKeywords:   modes.DrunFieldKeywords,
 }
 
 func drunConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, deps setupDeps) modes.DrunConfig {
 	var fields []modes.DrunField
 	switch {
-	case opts.DrunMatchFields != nil && slices.Contains(opts.DrunMatchFields, "all"):
+	case opts.DrunMatchFields != nil && slices.Contains(opts.DrunMatchFields, matchEveryField):
 		fields = modes.AllDrunFields
 	case opts.DrunMatchFields != nil:
 		for _, raw := range opts.DrunMatchFields {
-			if f, ok := drunFieldNames[raw]; ok {
+			if f, ok := drunFieldNames[config.LauncherDrunField(raw)]; ok {
 				fields = append(fields, f)
 			}
 		}
 	default:
 		for _, f := range l.Drun.MatchFields {
-			fields = append(fields, drunFieldNames[string(f)])
+			fields = append(fields, drunFieldNames[f])
 		}
 	}
 	categories := l.Drun.Categories

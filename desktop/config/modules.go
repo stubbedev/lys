@@ -106,10 +106,10 @@ type clicker interface {
 // ModuleClicks returns the bindings of the [modules.<name>] section
 // named by its schema key; ok is false for a module without bindings
 // (or without a section).
-func (m *ModulesConfig) ModuleClicks(name string) (ClickConfig, bool) {
+func (m *ModulesConfig) ModuleClicks(name BarModule) (ClickConfig, bool) {
 	v := valueOf(m)
 	for _, f := range fieldsOf(v.Type()) {
-		if f.key != name {
+		if f.key != string(name) {
 			continue
 		}
 		c, ok := reflect.TypeAssert[clicker](v.FieldByIndex(f.index))

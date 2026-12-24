@@ -449,7 +449,7 @@ func mailFrameDropdown(t *testing.T) *frameDropdown {
 	ctx := styledContext(t, config.Defaults())
 	svc, _ := liveMailService(t, ctx.Config.Mail, peekedMail(ctx.Clock.Now()))
 	ctx.Mail = svc
-	f := buildFrameDropdown(t, ctx, treetest.DrawRecorded, treetest.ReportSizes[0].Num, "mail", mailDropdown)
+	f := buildFrameDropdown(t, ctx, treetest.DrawRecorded, treetest.ReportSizes[0].Num, config.DropdownMail, mailDropdown)
 	f.openUntil(t, func() {
 		waittest.Until(t, func() bool {
 			f.frame(t)

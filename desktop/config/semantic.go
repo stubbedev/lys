@@ -7,6 +7,10 @@ import (
 	"github.com/stubbedev/lys/lib/lazy"
 )
 
+// Automatic is the value of a text setting that leaves the choice to
+// lys-shell: a sensor, an audio source, a network interface or a place.
+const Automatic = "auto"
+
 type semanticString struct {
 	doc      string
 	variants []string
@@ -18,12 +22,12 @@ var semanticStrings = lazy.Value[map[string]semanticString]{Make: func() map[str
 		"IconTheme":    {doc: "An icon theme name.", variants: []string{""}},
 		"CursorTheme":  {doc: "An Xcursor theme name.", variants: []string{""}},
 		"Directory":    {doc: "A directory path.", variants: []string{""}},
-		"ReplayOutput": {doc: "An output connector name (`DP-1`), or `focused` for the output holding the focused window.", variants: []string{"focused"}},
+		"ReplayOutput": {doc: "An output connector name (`DP-1`), or `focused` for the output holding the focused window.", variants: []string{ReplayOutputFocused}},
 		"Program":      {doc: "A program name on the path, or its path.", variants: []string{""}},
 		"Command":      {doc: "A shell command line."},
-		"NetInterface": {doc: "A network interface name (`wlan0`).", variants: []string{"auto"}},
-		"TempSensor":   {doc: "A temperature sensor label as `sensors` prints it.", variants: []string{"auto"}},
-		"AudioSource":  {doc: "An audio source name.", variants: []string{"auto"}},
+		"NetInterface": {doc: "A network interface name (`wlan0`).", variants: []string{Automatic}},
+		"TempSensor":   {doc: "A temperature sensor label as `sensors` prints it.", variants: []string{Automatic}},
+		"AudioSource":  {doc: "An audio source name.", variants: []string{Automatic}},
 		"PamService":   {doc: "A PAM service name, a file under `/etc/pam.d`."},
 		"Secret":       {doc: "A secret, or `$NAME` to read it from the environment."},
 	}

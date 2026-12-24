@@ -199,9 +199,9 @@ func TestClockTableWithoutFormatKeepsTheDefault(t *testing.T) {
 // label keys keeps its own.
 func TestIconOnlyModuleButtons(t *testing.T) {
 	cfg := Defaults()
-	for _, name := range []string{"power", "dashboard"} {
+	for _, name := range []BarModule{"power", "dashboard"} {
 		b, ok := cfg.ModuleButton(name)
-		if !ok || b.Label != LabelNever || !b.IconShow || b.Colors.Label != mustColor("fg-default") || b.Colors.ButtonBg != mustColor("bg-surface-elevated") {
+		if !ok || b.Label != LabelNever || !b.IconShow || b.Colors.Label != TokenFgDefault.Color() || b.Colors.ButtonBg != TokenBgSurfaceElevated.Color() {
 			t.Errorf("%s button view = %+v, want icon-only on bg-surface-elevated with fg-default", name, b)
 		}
 	}

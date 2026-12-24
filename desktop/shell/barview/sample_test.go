@@ -61,7 +61,7 @@ func TestThePreviewDrawsEveryItemOfTheLayout(t *testing.T) {
 	if len(group) != 1 || len(treetest.All[*Button](group[0])) != 2 {
 		t.Errorf("the status group holds %d groups, want one with two buttons", len(group))
 	}
-	if b := sampleButton(t, bar, "cava"); b.Label().Text() != ModuleTitle("cava", cfg) {
+	if b := sampleButton(t, bar, "cava"); b.Label().Text() != ModuleTitle(config.ModuleCava, cfg) {
 		t.Errorf("a module without an icon of its own shows %q, want its title", b.Label().Text())
 	}
 	strips := treetest.All[*widget.SegmentIndicator](bar)

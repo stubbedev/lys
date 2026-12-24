@@ -155,7 +155,7 @@ type pollReader struct {
 	close   func()
 }
 
-func newPollModule(ctx ModuleContext, kind string, cfg pollConfig, src pollReader) (*pollModule, error) {
+func newPollModule(ctx ModuleContext, kind config.BarModule, cfg pollConfig, src pollReader) (*pollModule, error) {
 	if ctx.App == nil {
 		return nil, errors.New("poll: requires the application loop")
 	}
@@ -226,7 +226,7 @@ func newCpu(ctx ModuleContext) (Module, error) {
 		return reading{vars: cpuContext(cpu), value: float64(cpu.UsagePercent), ok: true}, nil
 	}
 	initial := jinja.RenderOr(c.Format, cpuContext(sysinfo.CPU{}))
-	return newPollModule(ctx, "cpu", pollConfig{c.Format, ctx.Config.Thresholds.CPU, c.Icon(), c.PollIntervalMs}, pollReader{initial: initial, read: read, close: reader.Close})
+	return newPollModule(ctx, config.ModuleCPU, pollConfig{c.Format, ctx.Config.Thresholds.CPU, c.Icon(), c.PollIntervalMs}, pollReader{initial: initial, read: read, close: reader.Close})
 }
 
 // newRam builds the ram module.
@@ -242,7 +242,7 @@ func newRam(ctx ModuleContext) (Module, error) {
 		return reading{vars: ramContext(mem), value: float64(usage), ok: true}, nil
 	}
 	initial := jinja.RenderOr(c.Format, ramContext(sysinfo.Memory{}))
-	return newPollModule(ctx, "ram", pollConfig{c.Format, ctx.Config.Thresholds.RAM, c.Icon(), c.PollIntervalMs}, pollReader{initial: initial, read: read, close: reader.Close})
+	return newPollModule(ctx, config.ModuleRAM, pollConfig{c.Format, ctx.Config.Thresholds.RAM, c.Icon(), c.PollIntervalMs}, pollReader{initial: initial, read: read, close: reader.Close})
 }
 
 // newStorage builds the storage module: the configured mount points
@@ -257,5 +257,5 @@ func newStorage(ctx ModuleContext) (Module, error) {
 		}
 		return reading{vars: storageContext(s), value: float64(s.UsagePercent), ok: true}, nil
 	}
-	return newPollModule(ctx, "storage", pollConfig{c.Format, ctx.Config.Thresholds.Storage, c.Icon(), c.PollIntervalMs}, pollReader{initial: "--", read: read, close: func() {}})
+	return newPollModule(ctx, config.ModuleStorage, pollConfig{c.Format, ctx.Config.Thresholds.Storage, c.Icon(), c.PollIntervalMs}, pollReader{initial: "--", read: read, close: func() {}})
 }

@@ -32,7 +32,7 @@ func TestHeadlessAClickBesideTheWorkspacePreviewReachesTheBar(t *testing.T) {
 	sway := swaytest.Start(t)
 	t.Setenv("SWAYSOCK", filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "sway-ipc."+strconv.Itoa(os.Getuid())+"."+strconv.Itoa(sway.Pid)+".sock"))
 	startProbeProcess(t, "org.example.Probe", "probe title")
-	layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: "workspaces"}}, Right: []config.BarItem{{Module: "clock"}}}
+	layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: config.ModuleWorkspaces}}, Right: []config.BarItem{{Module: config.ModuleClock}}}
 	cfg := config.Defaults()
 	cfg.Workspaces.WindowPreviews = true
 	h := openHeadlessBar(t, cfg, layout)
@@ -73,10 +73,10 @@ func TestHeadlessAClickBesideTheWorkspacePreviewReachesTheBar(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	holds := func(want int, open string) func() error {
+	holds := func(want int, open config.Dropdown) func() error {
 		return func() error {
 			var got int
-			var name string
+			var name config.Dropdown
 			doOn(h.app, func() { got, name = h.bar.hide.holds, h.rt.ctx.Dropdowns.openName[h.output.Name] })
 			if got != want || name != open {
 				return fmt.Errorf("%d reveal holds and dropdown %q open, want %d and %q", got, name, want, open)
@@ -97,5 +97,5 @@ func TestHeadlessAClickBesideTheWorkspacePreviewReachesTheBar(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	untilNil(h.t, "the first click on the clock to open its calendar in place of the preview", holds(1, "calendar"))
+	untilNil(h.t, "the first click on the clock to open its calendar in place of the preview", holds(1, config.DropdownCalendar))
 }

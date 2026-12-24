@@ -114,9 +114,9 @@ func TestALongOutputNameNeverWidensTheDashboard(t *testing.T) {
 	if device.Text() != long {
 		t.Fatalf("the device label reads %q", device.Text())
 	}
-	width, _, _ := dropdownDims("dashboard", ctx.Config)
+	width, _, _ := dropdownDims(config.DropdownDashboard, ctx.Config)
 	got := onLoopOf(ctx, func() int {
-		panel := dropdownPanel("dashboard", ctx.Config, v).content
+		panel := dropdownPanel(config.DropdownDashboard, ctx.Config, v).content
 		tree := dropdownTree(panel, ctx.Config)
 		ctx.Theme.Attach(tree)
 		widget.SizeWithinAsChild(tree, widget.Size{W: 2000, H: 4000})
@@ -139,7 +139,7 @@ func scrollRange(t *testing.T, ctx ModuleContext, monH int) int {
 	t.Helper()
 	v := openDashboard(t, ctx, noRadiosDashboard)
 	return onLoopOf(ctx, func() int {
-		panel := dropdownPanel("dashboard", ctx.Config, v).panel
+		panel := dropdownPanel(config.DropdownDashboard, ctx.Config, v).panel
 		panel.clamp(monH)
 		rev := dropdownTree(panel, ctx.Config)
 		tree := rev

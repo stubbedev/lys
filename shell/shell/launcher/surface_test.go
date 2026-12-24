@@ -1050,12 +1050,12 @@ func TestMessageLineKeepsItsPadding(t *testing.T) {
 // maskedMode asks for a secret until it is given one, then lists a row.
 type maskedMode struct{ secrets []string }
 
-func (*maskedMode) Name() string       { return VaultModeName }
+func (*maskedMode) Name() string       { return config.LauncherModeVault }
 func (*maskedMode) AllowsCustom() bool { return true }
 
 func (m *maskedMode) Load(context.Context) engine.ModeState {
 	if len(m.secrets) > 0 {
-		return engine.ModeState{Items: []engine.Item{engine.NewItem("item")}, Prompt: VaultModeName}
+		return engine.ModeState{Items: []engine.Item{engine.NewItem("item")}, Prompt: config.LauncherModeVault}
 	}
 	return engine.ModeState{Prompt: "secret", Password: true}
 }
@@ -1072,7 +1072,7 @@ func TestMaskedModeKeepsTheSecretFromHooks(t *testing.T) {
 	mode := &maskedMode{}
 	h.s.d.Vault = func() engine.Mode { return mode }
 	accepted := "acc"
-	opts := launcheripc.SessionOptions{Modes: []string{VaultModeName}, OnEntryAccepted: &accepted}
+	opts := launcheripc.SessionOptions{Modes: []string{config.LauncherModeVault}, OnEntryAccepted: &accepted}
 	h.open(opts, false)
 	h.until("the masked prompt", func() bool { return h.s.cur != nil && h.s.cur.views.Entry.Echo() == widget.EchoPassword })
 	h.s.cur.views.Entry.SetText("hunter2")

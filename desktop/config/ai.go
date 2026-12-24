@@ -72,9 +72,9 @@ type LauncherAIProvider struct {
 	Name string `cfg:"-"`
 	// Kind, URL and Model are the old field names of Type, BaseURL and
 	// DefaultModel, filled from the same values for existing readers.
-	Kind  string `cfg:"-"`
-	URL   string `cfg:"-"`
-	Model string `cfg:"-"`
+	Kind  LauncherProviderType `cfg:"-"`
+	URL   string               `cfg:"-"`
+	Model string               `cfg:"-"`
 }
 
 // AIProviderList is a [launcher] schema type.
@@ -254,11 +254,19 @@ func (p LauncherAIProvider) providerID() string {
 
 func fallbackProviderName(p LauncherAIProvider) string { return "" }
 
+// Protocol is the provider's type, else the one its former kind names.
+func (p LauncherAIProvider) Protocol() LauncherProviderType {
+	if t := p.Type.Normalized(); t != "" {
+		return t
+	}
+	return p.Kind.Normalized()
+}
+
 // syncLegacy fills the old fields existing readers use from the new ones.
 func (p *LauncherAIProvider) syncLegacy() {
 	p.syncModern()
 	if p.Kind == "" {
-		p.Kind = string(p.Type)
+		p.Kind = p.Type
 	}
 	if p.URL == "" {
 		p.URL = p.BaseURL
@@ -272,7 +280,7 @@ func (p *LauncherAIProvider) syncLegacy() {
 // names were set (code built before the registry).
 func (p *LauncherAIProvider) syncModern() {
 	if p.Type == "" && p.Kind != "" {
-		p.Type = LauncherProviderType(strings.ToLower(strings.TrimSpace(p.Kind)))
+		p.Type = p.Kind.Normalized()
 	}
 	if p.BaseURL == "" && p.URL != "" {
 		p.BaseURL = p.URL
@@ -302,8 +310,42 @@ const (
 	ProviderOllama LauncherProviderType = "ollama"
 )
 
+// Normalized is the type as the constants spell it: in lower case, with no
+// space around it.
+func (t LauncherProviderType) Normalized() LauncherProviderType {
+	return LauncherProviderType(strings.ToLower(strings.TrimSpace(string(t))))
+}
+
 func (LauncherProviderType) variants() []string {
-	return names(ProviderAnthropic, ProviderOpenAI, ProviderOpenAICompat, ProviderOllama)
+	return names(LauncherProviderTypes()...)
+}
+
+// LauncherProviderTypes are every protocol, in schema order.
+func LauncherProviderTypes() []LauncherProviderType {
+	return []LauncherProviderType{ProviderAnthropic, ProviderOpenAI, ProviderOpenAICompat, ProviderOllama}
+}
+
+// DefaultBaseURL is where the protocol's own service answers, "" for one
+// with no service of its own.
+func (t LauncherProviderType) DefaultBaseURL() string {
+	switch t {
+	case ProviderAnthropic:
+		return "https://api.anthropic.com"
+	case ProviderOpenAI:
+		return "https://api.openai.com/v1"
+	case ProviderOllama:
+		return "http://127.0.0.1:11434"
+	}
+	return ""
+}
+
+// NeedsKey reports whether a request in the protocol carries an API key.
+func (t LauncherProviderType) NeedsKey() bool {
+	switch t {
+	case ProviderAnthropic, ProviderOpenAI, ProviderOpenAICompat:
+		return true
+	}
+	return false
 }
 
 // LauncherAIModel is a [launcher] schema type.
@@ -459,15 +501,7 @@ func (p LauncherAIProvider) BaseURLOrDefault() string {
 	if base := strings.TrimSpace(p.BaseURL); base != "" {
 		return base
 	}
-	switch p.Type {
-	case ProviderAnthropic:
-		return "https://api.anthropic.com"
-	case ProviderOpenAI:
-		return "https://api.openai.com/v1"
-	case ProviderOllama:
-		return "http://127.0.0.1:11434"
-	}
-	return ""
+	return p.Type.DefaultBaseURL()
 }
 
 // AIModelRef joins a provider id and a model id into the `provider/model`
@@ -530,9 +564,9 @@ func (p LauncherAIProvider) Validate(id string) error {
 	case strings.ContainsAny(id, "/\r\n\t"):
 		add("provider id %q holds a slash or control character", id)
 	}
-	switch p.Type {
-	case ProviderAnthropic, ProviderOpenAI, ProviderOpenAICompat, ProviderOllama:
-	case "":
+	switch {
+	case slices.Contains(LauncherProviderTypes(), p.Type):
+	case p.Type == "":
 		add("provider %q: type is missing", id)
 	default:
 		add("provider %q: unknown type %q (expected `anthropic`, `openai`, `openai-compat` or `ollama`)", id, p.Type)

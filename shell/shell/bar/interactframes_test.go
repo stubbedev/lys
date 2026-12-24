@@ -43,7 +43,7 @@ var popoverMonitor = widget.Size{W: 1920, H: 1200}
 // device, and the slider a drag holds, which shows the device's level
 // once the dropdown read it.
 var sliderDropdowns = []struct {
-	name  string
+	name  config.Dropdown
 	build func(ModuleContext) widget.Widget
 	ready func(*testing.T, *ModuleContext)
 	knob  func(*frameDropdown) sliderKnob
@@ -58,7 +58,7 @@ var sliderDropdowns = []struct {
 	}, func(f *frameDropdown) sliderKnob {
 		return treetest.WithClass(f.view, "dashboard-slider")[0].(sliderKnob)
 	}, 40},
-	{"brightness", brightnessDropdown, func(_ *testing.T, ctx *ModuleContext) {
+	{config.DropdownBrightness, brightnessDropdown, func(_ *testing.T, ctx *ModuleContext) {
 		ctx.Brightness = backlighttest.NewSource(brightness.Device{Name: "intel_backlight", Type: brightness.TypeFirmware, Brightness: 4000, Max: 10000})
 	}, func(f *frameDropdown) sliderKnob {
 		return f.view.(*brightnessView).slider.Knob
@@ -87,7 +87,7 @@ func sliderFrameDropdown(t *testing.T, mode treetest.DrawMode, num int, i int) *
 				k := dd.knob(f)
 				return k != nil && k.Value() == dd.level
 			})
-		}, dd.name+" showing its device's level")
+		}, string(dd.name)+" showing its device's level")
 	})
 	f.fit(t)
 	return f
@@ -147,7 +147,7 @@ func notifFrameDropdown(t *testing.T, mode treetest.DrawMode, num int) *frameDro
 	}
 	ctx := styledContext(t, config.Defaults())
 	ctx.Notifications = svc
-	f := buildFrameDropdown(t, ctx, mode, num, "notification", notificationDropdown)
+	f := buildFrameDropdown(t, ctx, mode, num, config.DropdownNotification, notificationDropdown)
 	doOnLoopOf(ctx, func() { f.content.(*panelBox).clamp(popoverMonitor.H) })
 	f.openUntil(t, func() {
 		waittest.Until(t, func() bool {
@@ -210,7 +210,7 @@ func TestInteractionFrameCostReport(t *testing.T) {
 		for _, size := range treetest.ReportSizes {
 			for i, dd := range sliderDropdowns {
 				f := sliderFrameDropdown(t, mode, size.Num, i)
-				s, measured := f.drag(t, dd.name+" drag", dd.knob(f))
+				s, measured := f.drag(t, string(dd.name)+" drag", dd.knob(f))
 				t.Log(size.Tag(mode), s, " measures", measured)
 			}
 			f := notifFrameDropdown(t, mode, size.Num)
@@ -276,7 +276,7 @@ func TestSliderDragsPaintOnlyTheirSlider(t *testing.T) {
 		f := sliderFrameDropdown(t, treetest.DrawRecorded, treetest.ReportSizes[0].Num, i)
 		knob := dd.knob(f)
 		row := onLoopOf(f.ctx, func() render.Rect { return f.d.DeviceRect(knob.Parent().(widget.Boundser).Bounds()) })
-		s, measured := f.drag(t, dd.name+" drag", knob)
+		s, measured := f.drag(t, string(dd.name)+" drag", knob)
 		if got, limit := treetest.Median(s, func(f treetest.FrameStat) int { return f.Painted }), row.W*row.H/4; got == 0 || got > limit {
 			t.Errorf("%s: a frame of the drag paints %d device px at the median, want some and at most a quarter of the slider's row, %d", dd.name, got, limit)
 		}

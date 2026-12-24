@@ -32,7 +32,7 @@ func firstIn[T widget.Widget](root widget.Widget) (T, error) {
 	return all[0], nil
 }
 
-func createOnHeadlessLoop(name string, ctx ModuleContext) (Module, error) {
+func createOnHeadlessLoop(name config.BarModule, ctx ModuleContext) (Module, error) {
 	return onHeadlessLoop(ctx.loop, func() moduleResult { return createResult(name, ctx) }).unpack()
 }
 

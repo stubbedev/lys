@@ -33,7 +33,7 @@ func TestEveryActionPresetIsAMessage(t *testing.T) {
 
 func TestKeybindModeOffersToLeaveTheMode(t *testing.T) {
 	commands := map[string]bool{}
-	for _, ch := range actionChoices("keybind-mode") {
+	for _, ch := range actionChoices(config.ModuleKeybindMode) {
 		commands[ch.command] = true
 	}
 	for _, want := range []string{"lysctl wm submap reset", "hyprctl dispatch submap reset"} {
@@ -41,15 +41,15 @@ func TestKeybindModeOffersToLeaveTheMode(t *testing.T) {
 			t.Errorf("keybind-mode does not offer %q", want)
 		}
 	}
-	if slices.ContainsFunc(actionChoices("keyboard-input"), func(ch actionChoice) bool { return strings.Contains(ch.command, "submap") }) {
+	if slices.ContainsFunc(actionChoices(config.ModuleKeyboardInput), func(ch actionChoice) bool { return strings.Contains(ch.command, "submap") }) {
 		t.Error("another module offers to leave a mode")
 	}
 }
 
 func TestTheAudioAndMicrophoneOfferTheirOwnDevicesActions(t *testing.T) {
 	for module, own := range map[config.BarModule][]string{
-		"audio":      {config.SpeakerMuteCommand, config.SpeakerVolumeUpCommand, config.SpeakerVolumeDownCommand, "dropdown:audio"},
-		"microphone": {config.MicMuteCommand, config.MicVolumeUpCommand, config.MicVolumeDownCommand, "dropdown:audio"},
+		config.ModuleAudio:      {config.SpeakerMuteCommand, config.SpeakerVolumeUpCommand, config.SpeakerVolumeDownCommand, "dropdown:audio"},
+		config.ModuleMicrophone: {config.MicMuteCommand, config.MicVolumeUpCommand, config.MicVolumeDownCommand, "dropdown:audio"},
 	} {
 		var offered []string
 		for _, ch := range actionChoices(module) {
@@ -63,7 +63,7 @@ func TestTheAudioAndMicrophoneOfferTheirOwnDevicesActions(t *testing.T) {
 
 func TestTheActionMenuReadsItsPresetsInTheLanguage(t *testing.T) {
 	k := testKit(t, "")
-	c := newActionEditor(k, k.store.slot("modules.media.left-click"), actionChoices("media"))
+	c := newActionEditor(k, k.store.slot("modules.media.left-click"), actionChoices(config.ModuleMedia))
 	items := c.pick.pick.Items()
 	tr := locale.T()
 	want := []string{tr.Get("settings-action-media-play-pause"), tr.Get("settings-action-none"), tr.Get("settings-action-custom")}
@@ -81,7 +81,7 @@ func TestTheActionMenuReadsItsPresetsInTheLanguage(t *testing.T) {
 
 func TestACustomClickCommandCanBeRunOnce(t *testing.T) {
 	k := testKit(t, "")
-	c := newActionEditor(k, k.store.slot("modules.media.left-click"), actionChoices("media"))
+	c := newActionEditor(k, k.store.slot("modules.media.left-click"), actionChoices(config.ModuleMedia))
 	pickChoice(c.pick.pick, c.customIndex())
 	if !c.entry.Visible() {
 		t.Fatal("the custom command is not shown")
@@ -248,7 +248,7 @@ func TestTheMemoryModuleOffersToOpenEachSystemMonitor(t *testing.T) {
 func TestEveryDefaultClickIsANamedChoice(t *testing.T) {
 	modules := config.DefaultsModules()
 	for _, m := range config.BuiltinModules {
-		clicks, ok := modules.ModuleClicks(string(m))
+		clicks, ok := modules.ModuleClicks(m)
 		if !ok {
 			continue
 		}

@@ -5,12 +5,9 @@ import (
 	"testing"
 )
 
-func cvp(s string) *ColorValue {
-	cv := mustColor(s)
-	return &cv
-}
+func cvp(t CssToken) *ColorValue { return new(t.Color()) }
 
-func iconEntry(above, below *float64, color string) ThresholdEntry {
+func iconEntry(above, below *float64, color CssToken) ThresholdEntry {
 	return ThresholdEntry{Above: above, Below: below, IconColor: cvp(color)}
 }
 
@@ -88,7 +85,7 @@ func TestEvaluateThresholdsCoversEverySlot(t *testing.T) {
 		}
 	}
 	// The result is a copy: mutating it leaves the config entry intact.
-	*got.LabelColor = mustColor("accent")
+	*got.LabelColor = TokenAccent.Color()
 	if e.LabelColor.Token != TokenRed {
 		t.Error("EvaluateThresholds aliased the entry's color")
 	}

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/shell/internal/gvariant"
@@ -287,7 +288,7 @@ func NewEmoji(table func() []Emoji, tone SkinTone) *EmojiMode {
 }
 
 // Name is "emoji".
-func (*EmojiMode) Name() string { return "emoji" }
+func (*EmojiMode) Name() string { return config.LauncherModeEmoji }
 
 // Load lists every emoji.
 func (m *EmojiMode) Load(context.Context) launcher.ModeState {
@@ -295,7 +296,7 @@ func (m *EmojiMode) Load(context.Context) launcher.ModeState {
 	for i, e := range m.emojis {
 		items[i] = emojiItem(e, m.tone)
 	}
-	return launcher.ModeState{Items: items, Prompt: "emoji"}
+	return launcher.ModeState{Items: items, Prompt: config.LauncherModeEmoji}
 }
 
 // Activate enters the glyph.

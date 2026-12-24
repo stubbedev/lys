@@ -255,21 +255,21 @@ func TestHeadlessLoopRunsWhileAReadIsBlocked(t *testing.T) {
 	}{
 		{name: "network", create: func(ctx ModuleContext, h *heldRead, ticks chan struct{}) (Module, error) {
 			ctx.Network = heldNetwork{&fakeNetworkSource{ticks: ticks}, h}
-			return ctx.create("network")
+			return ctx.create(config.ModuleNetwork)
 		}},
 		{name: "power-profiles", create: func(ctx ModuleContext, h *heldRead, ticks chan struct{}) (Module, error) {
 			ctx.PowerProfiles = heldPower{&fakePPSource{ticks: ticks}, h}
-			return ctx.create("power-profiles")
+			return ctx.create(config.ModulePowerProfiles)
 		}},
 		{name: "brightness", create: func(ctx ModuleContext, h *heldRead, ticks chan struct{}) (Module, error) {
 			ctx.Brightness = heldBrightness{backlighttest.NewSource(), h, ticks}
-			return ctx.create("brightness")
+			return ctx.create(config.ModuleBrightness)
 		}},
 		{name: "battery", create: func(ctx ModuleContext, h *heldRead, ticks chan struct{}) (Module, error) {
 			f := newFakeBattery(powersupply.Device{})
 			f.ticks = ticks
 			ctx.Battery = heldBattery{f, h}
-			return ctx.create("battery")
+			return ctx.create(config.ModuleBattery)
 		}},
 		{name: "workspaces", create: func(ctx ModuleContext, h *heldRead, ticks chan struct{}) (Module, error) {
 			return newCwsModule(ctx, cwsSpec{kind: compositor.Niri, flavor: barview.FlavorWorkspaces, cfg: config.DefaultsWorkspaces().View(compositor.Niri)}, heldCws{newFakeCws(nil, nil), h, ticks}), nil
@@ -307,14 +307,14 @@ func TestHeadlessLoopRunsWhileLysWMIsBlocked(t *testing.T) {
 	ctx, a := loopContext(t)
 	ctx.Compositor = compositor.LysWM
 	for _, tc := range []struct {
-		module  string
+		module  config.BarModule
 		request wmipc.Kind
 		event   string
 	}{
-		{"workspaces", wmipc.KindWorkspaces, `{"event":"workspace","output":"DP-1","workspace":3}`},
-		{"window-title", wmipc.KindActiveWindow, `{"event":"focus","window":5}`},
+		{config.ModuleWorkspaces, wmipc.KindWorkspaces, `{"event":"workspace","output":"DP-1","workspace":3}`},
+		{config.ModuleWindowTitle, wmipc.KindActiveWindow, `{"event":"focus","window":5}`},
 	} {
-		t.Run(tc.module, func(t *testing.T) {
+		t.Run(string(tc.module), func(t *testing.T) {
 			f := newFakeLysWM(t)
 			ctx.WM = f.Client()
 			if r := apptest.On(a, func() moduleResult { return createResult(tc.module, ctx) }); r.err != nil {
@@ -339,7 +339,7 @@ type moduleResult struct {
 	err    error
 }
 
-func createResult(name string, ctx ModuleContext) moduleResult {
+func createResult(name config.BarModule, ctx ModuleContext) moduleResult {
 	m, err := ctx.create(name)
 	return moduleResult{m, err}
 }
@@ -367,7 +367,7 @@ func lysWMTitleBar(t *testing.T, edit func(*config.Config)) *lyswmtest.WM {
 	ctx.WM = f.Client()
 	f.Result(wmipc.KindWorkspaces, lysWMTwoOutputs)
 	f.Result(wmipc.KindWindows, lysWMWindows)
-	r := apptest.On(a, func() moduleResult { return createResult("workspaces", ctx) })
+	r := apptest.On(a, func() moduleResult { return createResult(config.ModuleWorkspaces, ctx) })
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
@@ -471,7 +471,7 @@ func TestHeadlessHyprlandLoopRunsWhileAReadIsBlocked(t *testing.T) {
 	ctx.Hyprland = conn
 	ctx.Compositor = compositor.Hyprland
 	ctx.Connector = "DP-1"
-	built := apptest.On(a, func() moduleResult { return createResult("workspaces", ctx) })
+	built := apptest.On(a, func() moduleResult { return createResult(config.ModuleWorkspaces, ctx) })
 	if built.err != nil {
 		t.Fatal(built.err)
 	}
@@ -527,7 +527,7 @@ func TestHeadlessRetiringAGenerationStopsTheWorkspacesBlink(t *testing.T) {
 	ctx.WM = f.Client()
 	f.Result(wmipc.KindWorkspaces, lysWMTwoOutputs)
 	f.Result(wmipc.KindWindows, lysWMWindows)
-	r := apptest.On(a, func() moduleResult { return createResult("workspaces", ctx) })
+	r := apptest.On(a, func() moduleResult { return createResult(config.ModuleWorkspaces, ctx) })
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
@@ -577,7 +577,7 @@ func TestAModuleStaysHiddenUntilItsFirstRead(t *testing.T) {
 	var chrome *widget.Box
 	apptest.On(a, func() bool {
 		row := widget.NewBox(widget.Row, 0, 0)
-		if err := appendModule(row, config.BarItem{Module: "battery"}, ctx); err != nil {
+		if err := appendModule(row, config.BarItem{Module: config.ModuleBattery}, ctx); err != nil {
 			t.Error(err)
 			return false
 		}

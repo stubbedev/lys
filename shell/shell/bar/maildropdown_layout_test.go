@@ -45,9 +45,9 @@ func TestAPeekedMessageReadsInFullWithItsActionsUnderItsText(t *testing.T) {
 	ctx.MailLook = func([]quicklook.Message, int) {}
 	v := openView(t, ctx, mailDropdown).(*mailView)
 	toggle(ctx, sectionNamed(t, v, "Work"))
-	w, _, _ := dropdownDims("mail", ctx.Config)
+	w, _, _ := dropdownDims(config.DropdownMail, ctx.Config)
 	doOnLoopOf(ctx, func() {
-		card := dropdownTree(dropdownPanel("mail", ctx.Config, v).content, ctx.Config)
+		card := dropdownTree(dropdownPanel(config.DropdownMail, ctx.Config, v).content, ctx.Config)
 		ctx.Theme.Attach(card)
 		sz := widget.SizeWithinAsChild(card, widget.Size{W: w, H: 4000})
 		card.Arrange(render.Rect{W: sz.W, H: sz.H})

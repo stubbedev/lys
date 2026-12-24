@@ -131,7 +131,7 @@ func (p barItemPart) cardField(f itemForm[config.CustomModuleDefinition]) cardFi
 // barItemSection is a built-in module's Bar Item section: its toggles,
 // colours and mouse actions, for the keys it has.
 func barItemSection(module config.BarModule) sectionSpec {
-	section := moduleSection(module)
+	section := module.Path()
 	parts := barItemSectionParts(moduleKeys(section), func(h host) []actionChoice {
 		return append(actionChoices(module), hostActionChoices(h, module)...)
 	})

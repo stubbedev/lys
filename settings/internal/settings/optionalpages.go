@@ -6,8 +6,7 @@ var optionalModuleTools = map[config.BarModule]func(parts) bool{
 	config.ModuleTreeman: func(p parts) bool { return p.treeman },
 }
 
-func unlistedOptional(cfg *config.Config, installed parts, id string) bool {
-	m := config.BarModule(id)
+func unlistedOptional(cfg *config.Config, installed parts, m config.BarModule) bool {
 	tool, optional := optionalModuleTools[m]
 	if !optional || tool(installed) {
 		return false

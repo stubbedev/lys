@@ -26,8 +26,6 @@ const (
 	recorderPathSystem    = "modules.recorder.system-audio"
 	recorderPathWebcam    = "modules.recorder.webcam-enabled"
 	recorderPathCamDevice = "modules.recorder.webcam-device"
-	recorderPathWebcamX   = "modules.recorder.webcam-x"
-	recorderPathWebcamY   = "modules.recorder.webcam-y"
 	recorderPathReplay    = "modules.recorder.replay.enable"
 )
 
@@ -447,8 +445,8 @@ func (v *recorderView) picker(list []devicechoice.DeviceChoice, saved, path stri
 }
 
 func (v *recorderView) webcamMoved(x, y uint8) {
-	v.writeConfig(recorderPathWebcamX, int64(x), func() {})
-	v.writeConfig(recorderPathWebcamY, int64(y), func() {})
+	v.writeConfig(config.RecorderWebcamXPath, int64(x), func() {})
+	v.writeConfig(config.RecorderWebcamYPath, int64(y), func() {})
 }
 
 // writeConfig saves a capture setting; a failed save shows why under the

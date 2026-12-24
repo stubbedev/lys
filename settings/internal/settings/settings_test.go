@@ -1073,7 +1073,7 @@ func TestColorValueEditor(t *testing.T) {
 	if c.drop.Selected() != idx(colorCustom) || !c.swatch.Visible() {
 		t.Error("a hex value does not show as custom")
 	}
-	c.drop.SetSelected(idx(colorTransparent))
+	c.drop.SetSelected(idx(config.ColorTransparentName))
 	c.drop.SetSelected(idx(colorCustom))
 	if v := k.store.value(path); v != "#ffffff" {
 		t.Errorf("custom after a keyword wrote %v, want white", v)
@@ -1182,7 +1182,7 @@ func TestIconEditorPicks(t *testing.T) {
 func TestActionEditor(t *testing.T) {
 	k := testKit(t, "")
 	path := "modules.audio.left-click"
-	choices := actionChoices("audio")
+	choices := actionChoices(config.ModuleAudio)
 	_ = k.store.set(path, "")
 	c := newActionEditor(k, pathSlot(k.store, path), choices)
 	if c.pick.pick.Selected() != c.noneIndex() || c.entry.Visible() {
@@ -1355,7 +1355,7 @@ func TestThresholdCards(t *testing.T) {
 		t.Errorf("title %q, want ≤ 21", got)
 	}
 	icon := c.cards[0].controls[2].(*swatchPicker)
-	if icon.drop.Selected() != slices.Index(icon.ids, colorAuto) {
+	if icon.drop.Selected() != slices.Index(icon.ids, config.ColorAutoName) {
 		t.Error("an unset color does not show as auto")
 	}
 	icon.drop.SetSelected(slices.Index(icon.ids, "red"))
@@ -1726,7 +1726,7 @@ func TestWorkspaceChoicesAreFocusActions(t *testing.T) {
 
 func TestActionCustomEntryCollapsesWhileHidden(t *testing.T) {
 	k := testKit(t, "")
-	c := newActionEditor(k, pathSlot(k.store, "modules.battery.left-click"), actionChoices("battery"))
+	c := newActionEditor(k, pathSlot(k.store, "modules.battery.left-click"), actionChoices(config.ModuleBattery))
 	con := widget.Size{W: 400, H: 400}
 	hidden := widget.SizeWithin(c, con).H
 	pickChoice(c.pick.pick, c.customIndex())
@@ -2109,7 +2109,7 @@ func TestLayoutEditorModulesAndGroups(t *testing.T) {
 		t.Errorf("group %+v, chip %q", g, group.Text())
 	}
 	click(root, treetest.Button(t, group, chipRemoveName(locale.T())("CPU")))
-	if g := storedLayouts(k)[0].Left[1].Group; len(g.Modules) != 1 || g.Modules[0].Module != "ram" {
+	if g := storedLayouts(k)[0].Left[1].Group; len(g.Modules) != 1 || g.Modules[0].Module != config.ModuleRAM {
 		t.Errorf("after removing cpu: %+v", g)
 	}
 	click(root, treetest.Button(t, zoneChips(t, root, c, 0, zoneLeft), chipRemoveName(locale.T())("Clock")))
@@ -2184,7 +2184,7 @@ func TestLayoutEditorLeavesSnapshotsAlone(t *testing.T) {
 	left := zoneChips(t, root, c, 0, zoneLeft)
 	treetest.First[*widget.Entry](t, left.ChipAt(1)).Insert("x")
 	click(root, treetest.Button(t, left, chipRemoveName(locale.T())("Clock")))
-	if l := snap.Bar.Layout[0].Left; l[0].Module != "clock" || l[1].Group.Name != "sys" {
+	if l := snap.Bar.Layout[0].Left; l[0].Module != config.ModuleClock || l[1].Group.Name != "sys" {
 		t.Errorf("the old snapshot changed: %+v %+v", l[0], l[1].Group)
 	}
 }

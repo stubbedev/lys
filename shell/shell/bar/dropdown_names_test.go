@@ -70,8 +70,8 @@ func TestUnnamedControlsFindsBareIconsAndSwitches(t *testing.T) {
 // reader says what it does instead of "button".
 func TestEveryDropdownControlIsNamed(t *testing.T) {
 	builders := dropdownBuilders()
-	var built []string
-	for _, name := range slices.Sorted(func(yield func(string) bool) {
+	var built []config.Dropdown
+	for _, name := range slices.Sorted(func(yield func(config.Dropdown) bool) {
 		for k := range builders {
 			if !yield(k) {
 				return
@@ -87,7 +87,7 @@ func TestEveryDropdownControlIsNamed(t *testing.T) {
 			t.Errorf("%s dropdown: unnamed controls %v", name, got)
 		}
 	}
-	for _, want := range []string{"network", "bluetooth", "media", "dashboard", "notification"} {
+	for _, want := range []config.Dropdown{config.DropdownNetwork, config.DropdownBluetooth, config.DropdownMedia, config.DropdownDashboard, config.DropdownNotification} {
 		if !slices.Contains(built, want) {
 			t.Errorf("the %s dropdown did not build without its services (built %v)", want, built)
 		}

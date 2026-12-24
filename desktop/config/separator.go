@@ -17,6 +17,6 @@ func DefaultsSeparator() SeparatorConfig {
 	return SeparatorConfig{
 		Size:   1,
 		Length: Size{Value: 1.5, Unit: SizeMultiplier},
-		Color:  mustColor("fg-subtle"),
+		Color:  TokenFgSubtle.Color(),
 	}
 }

@@ -14,12 +14,12 @@ import (
 // frameDropdowns are the dropdowns the frame cost report and gate open:
 // the calendar, quick settings and audio.
 var frameDropdowns = []struct {
-	name  string
+	name  config.Dropdown
 	build func(ModuleContext) widget.Widget
 }{
-	{"calendar", calendarDropdown},
-	{"dashboard", dashboardDropdown},
-	{"audio", audioDropdown},
+	{config.DropdownCalendar, calendarDropdown},
+	{config.DropdownDashboard, dashboardDropdown},
+	{config.DropdownAudio, audioDropdown},
 }
 
 // frameDropdown is a dropdown's popover as the registry opens it, the
@@ -43,14 +43,14 @@ type frameDropdown struct {
 	idle bool
 }
 
-func newFrameDropdown(t *testing.T, mode treetest.DrawMode, num int, name string, build func(ModuleContext) widget.Widget) *frameDropdown {
+func newFrameDropdown(t *testing.T, mode treetest.DrawMode, num int, name config.Dropdown, build func(ModuleContext) widget.Widget) *frameDropdown {
 	t.Helper()
 	return buildFrameDropdown(t, styledContext(t, config.Defaults()), mode, num, name, build)
 }
 
 // buildFrameDropdown builds the dropdown in ctx, a bar styled over its
 // config, and hosts it closed in a frame driver, as newFrameDropdown.
-func buildFrameDropdown(t *testing.T, ctx ModuleContext, mode treetest.DrawMode, num int, name string, build func(ModuleContext) widget.Widget) *frameDropdown {
+func buildFrameDropdown(t *testing.T, ctx ModuleContext, mode treetest.DrawMode, num int, name config.Dropdown, build func(ModuleContext) widget.Widget) *frameDropdown {
 	t.Helper()
 	cfg := ctx.Config
 	f := &frameDropdown{ctx: ctx, d: treetest.NewFrames(mode)}
@@ -149,7 +149,7 @@ func TestDropdownFrameCostReport(t *testing.T) {
 		for _, size := range treetest.ReportSizes {
 			for _, dd := range frameDropdowns {
 				f := newFrameDropdown(t, mode, size.Num, dd.name, dd.build)
-				tag := size.Tag(mode) + " " + dd.name
+				tag := size.Tag(mode) + " " + string(dd.name)
 				opening, rest := f.open(t)
 				t.Log(tag, opening)
 				t.Log(tag, rest)
@@ -194,7 +194,7 @@ func TestDropdownFramesDoBoundedWork(t *testing.T) {
 			}
 		}
 		limit := 0
-		if dd.name == "calendar" {
+		if dd.name == config.DropdownCalendar {
 			sep := onLoopOf(f.ctx, func() render.Rect {
 				return f.d.DeviceRect(treetest.WithClass(f.content, "clock-separator")[0].(widget.Boundser).Bounds())
 			})

@@ -12,6 +12,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -90,7 +91,7 @@ type aiResourceProvider interface {
 }
 
 type httpAIProvider struct {
-	kind    string
+	kind    config.LauncherProviderType
 	url     string
 	model   string
 	headers map[string]string
@@ -105,7 +106,7 @@ const (
 )
 
 func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key func(context.Context) (string, error)) (*httpAIProvider, error) {
-	kind := strings.ToLower(strings.TrimSpace(cfg.Kind))
+	kind := cfg.Kind.Normalized()
 	model := strings.TrimSpace(cfg.Model)
 	if model == "" {
 		return nil, errors.New("no model configured")
@@ -114,30 +115,17 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key
 	if address == "" {
 		address = strings.TrimSpace(cfg.BaseURL)
 	}
-	switch kind {
-	case "anthropic":
-		if address == "" {
-			address = "https://api.anthropic.com"
-		}
-		if key == nil {
-			return nil, fmt.Errorf("%w: no Secret Service to read the API key from", errAIKeyMissing)
-		}
-	case "openai", "openai-compat":
-		if address == "" {
-			if kind == "openai-compat" {
-				return nil, errors.New("openai-compat needs a base URL")
-			}
-			address = "https://api.openai.com/v1"
-		}
-		if key == nil {
-			return nil, fmt.Errorf("%w: no Secret Service to read the API key from", errAIKeyMissing)
-		}
-	case "ollama":
-		if address == "" {
-			address = "http://127.0.0.1:11434"
-		}
-	default:
+	if !slices.Contains(config.LauncherProviderTypes(), kind) {
 		return nil, fmt.Errorf("unknown provider kind %q", cfg.Kind)
+	}
+	if address == "" {
+		address = kind.DefaultBaseURL()
+	}
+	if address == "" {
+		return nil, fmt.Errorf("%s needs a base URL", kind)
+	}
+	if kind.NeedsKey() && key == nil {
+		return nil, fmt.Errorf("%w: no Secret Service to read the API key from", errAIKeyMissing)
 	}
 	base, err := endpoint.Parse(address)
 	if err != nil {
@@ -145,11 +133,11 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key
 	}
 	target := strings.TrimRight(base.String(), "/")
 	switch kind {
-	case "anthropic":
+	case config.ProviderAnthropic:
 		target += "/v1/messages"
-	case "openai", "openai-compat":
+	case config.ProviderOpenAI, config.ProviderOpenAICompat:
 		target += "/chat/completions"
-	case "ollama":
+	case config.ProviderOllama:
 		target += "/api/chat"
 	}
 	if timeout <= 0 {
@@ -164,11 +152,11 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key
 
 func (p *httpAIProvider) stream(ctx context.Context, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {
 	switch p.kind {
-	case "anthropic":
+	case config.ProviderAnthropic:
 		return p.anthropic(ctx, messages, tools, emit)
-	case "openai", "openai-compat":
+	case config.ProviderOpenAI, config.ProviderOpenAICompat:
 		return p.openai(ctx, messages, tools, emit)
-	case "ollama":
+	case config.ProviderOllama:
 		return p.ollama(ctx, messages, tools, emit)
 	}
 	return AIMessage{}, fmt.Errorf("unknown provider kind %q", p.kind)
@@ -221,7 +209,7 @@ func aiSessionKey(chatID string) string {
 }
 
 func (p *httpAIProvider) apiKey(ctx context.Context) (string, error) {
-	if p.kind == "ollama" {
+	if !p.kind.NeedsKey() {
 		return "", nil
 	}
 	if p.key == nil {

@@ -6,7 +6,7 @@ func BenchmarkModuleButton(b *testing.B) {
 	m := DefaultsModules()
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, ok := m.ModuleButton(string(ModuleClock)); !ok {
+		if _, ok := m.ModuleButton(ModuleClock); !ok {
 			b.Fatal("no clock section")
 		}
 	}

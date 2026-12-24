@@ -187,7 +187,7 @@ func TestTheFormerAIProviderListMigratesToTheRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := migrate(tree)
-	providers, _ := PathValue(got, aiProvidersPath)
+	providers, _ := PathValue(got, AIProvidersPath)
 	registry, ok := providers.(map[string]any)
 	if !ok || len(registry) != 3 {
 		t.Fatalf("migrated providers = %#v", providers)
@@ -207,7 +207,7 @@ func TestTheFormerAIProviderListMigratesToTheRegistry(t *testing.T) {
 		t.Error("kind survived as a field")
 	}
 	// The original tree is untouched.
-	orig, _ := PathValue(tree, aiProvidersPath)
+	orig, _ := PathValue(tree, AIProvidersPath)
 	if _, isList := orig.([]any); !isList {
 		t.Error("migration changed the tree it was given")
 	}

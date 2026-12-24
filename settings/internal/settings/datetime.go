@@ -101,7 +101,7 @@ func weekGrid(cv *render.Canvas, r render.Rect, firstDay int) {
 	}
 }
 
-var dateTimeLinks = []pageLink{{"world-clock", "settings-date-link-world-clock-detail"}}
+var dateTimeLinks = []pageLink{{string(config.ModuleWorldClock), "settings-date-link-world-clock-detail"}}
 
 func hourCycleRow(k *kit, fail func(error), changed func()) *settingRow {
 	t := locale.T()

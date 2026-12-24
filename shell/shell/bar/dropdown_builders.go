@@ -1,6 +1,7 @@
 package bar
 
 import (
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -8,24 +9,24 @@ import (
 )
 
 // dropdownBuilders maps the dropdown names onto content builders; each returns the popover's card tree.
-func dropdownBuilders() map[string]func(ctx ModuleContext) widget.Widget {
-	return map[string]func(ctx ModuleContext) widget.Widget{
-		"calendar":        calendarDropdown,
-		"audio":           audioDropdown,
-		"brightness":      brightnessDropdown,
-		"battery":         batteryDropdown,
-		"network":         networkDropdown,
-		"bluetooth":       bluetoothDropdown,
-		"media":           mediaDropdown,
-		"notification":    notificationDropdown,
-		"recorder":        recorderDropdown,
-		"treeman":         treemanDropdown,
-		"mail":            mailDropdown,
-		"bitwarden":       bitwardenDropdown,
-		"weather":         weatherDropdown,
-		"dashboard":       dashboardDropdown,
-		"control-center":  controlCenterDropdown,
-		"background-apps": backgroundAppsDropdown,
+func dropdownBuilders() map[config.Dropdown]func(ctx ModuleContext) widget.Widget {
+	return map[config.Dropdown]func(ctx ModuleContext) widget.Widget{
+		config.DropdownCalendar:       calendarDropdown,
+		config.DropdownAudio:          audioDropdown,
+		config.DropdownBrightness:     brightnessDropdown,
+		config.DropdownBattery:        batteryDropdown,
+		config.DropdownNetwork:        networkDropdown,
+		config.DropdownBluetooth:      bluetoothDropdown,
+		config.DropdownMedia:          mediaDropdown,
+		config.DropdownNotification:   notificationDropdown,
+		config.DropdownRecorder:       recorderDropdown,
+		config.DropdownTreeman:        treemanDropdown,
+		config.DropdownMail:           mailDropdown,
+		config.DropdownBitwarden:      bitwardenDropdown,
+		config.DropdownWeather:        weatherDropdown,
+		config.DropdownDashboard:      dashboardDropdown,
+		config.DropdownControlCenter:  controlCenterDropdown,
+		config.DropdownBackgroundApps: backgroundAppsDropdown,
 	}
 }
 

@@ -25,17 +25,17 @@ func aiProvidersControl(t *testing.T, k *kit) *aiProviders {
 	var spec rowSpec
 	for _, sec := range p.sections {
 		for _, r := range sec.flatRows() {
-			if r.path == launcherAIProvidersPath {
+			if r.path == config.AIProvidersPath {
 				spec = r
 			}
 		}
 	}
 	if spec.path == "" {
-		t.Fatalf("no row holding %s on page %s", launcherAIProvidersPath, launcherAIPageID)
+		t.Fatalf("no row holding %s on page %s", config.AIProvidersPath, launcherAIPageID)
 	}
 	c, ok := fieldControl(k, k.store, spec).(*aiProviders)
 	if !ok {
-		t.Fatalf("%s is not edited as providers", launcherAIProvidersPath)
+		t.Fatalf("%s is not edited as providers", config.AIProvidersPath)
 	}
 	return c
 }
@@ -64,7 +64,7 @@ func TestAProviderIsAddedEditedAndRoundTripsThroughSettings(t *testing.T) {
 	if !closed {
 		t.Fatalf("the form did not close; problem: %s", f.messages.Text())
 	}
-	got := k.store.value(launcherAIProvidersPath)
+	got := k.store.value(config.AIProvidersPath)
 	m, ok := got.(map[string]any)
 	if !ok {
 		t.Fatalf("stored providers = %#v", got)

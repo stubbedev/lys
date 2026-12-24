@@ -255,7 +255,7 @@ func TestLoadFileAppliesMailAccounts(t *testing.T) {
 		t.Fatalf("accounts = %+v", c.Mail.Accounts)
 	}
 	work, home := c.Mail.Accounts[0], c.Mail.Accounts[1]
-	if work.ID != "work" || !slices.Equal(work.Folders, []string{"INBOX", "Lists"}) || work.Provider != "gmail" {
+	if work.ID != "work" || !slices.Equal(work.Folders, []string{"INBOX", "Lists"}) || work.Provider != config.MailProviderGmail {
 		t.Errorf("work = %+v", work)
 	}
 	if home.ID != "home" || !slices.Equal(home.Folders, []string{mailapi.Inbox}) || home.Provider != config.MailProviderGeneric {

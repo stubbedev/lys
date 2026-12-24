@@ -23,7 +23,7 @@ var launcherModeOptions = []struct {
 	modes []string
 	rows  []rowSpec
 }{
-	{[]string{"drun"}, []rowSpec{
+	{[]string{config.LauncherModeDrun}, []rowSpec{
 		field("launcher.drun.categories", desktopCategoriesRow),
 		field("launcher.drun.exclude-categories", desktopCategoriesRow),
 		field("launcher.drun.match-fields", enumList),
@@ -31,27 +31,27 @@ var launcherModeOptions = []struct {
 		field("launcher.drun.show-actions"),
 		field("launcher.drun.url-launcher", browserRow, stackedRow),
 	}},
-	{[]string{"run"}, fields("launcher.run.run-command", "launcher.run.shell-command", "launcher.run.list-command")},
-	{[]string{"window", "windowcd"}, []rowSpec{
+	{[]string{config.LauncherModeRun}, fields("launcher.run.run-command", "launcher.run.shell-command", "launcher.run.list-command")},
+	{[]string{config.LauncherModeWindow, config.LauncherModeWindowCD}, []rowSpec{
 		field("launcher.window.format", stackedRow),
 		field("launcher.window.match-fields", enumList),
 		field("launcher.window.hide-active"),
 		field("launcher.window.close-on-delete"),
 	}},
-	{[]string{"ssh"}, []rowSpec{
+	{[]string{config.LauncherModeSSH}, []rowSpec{
 		field("launcher.ssh.client", sshClientRow, stackedRow),
 		field("launcher.ssh.command"),
 		field("launcher.ssh.parse-hosts"),
 		field("launcher.ssh.parse-known-hosts"),
 	}},
-	{[]string{"filebrowser", "recursivebrowser"}, []rowSpec{
+	{[]string{config.LauncherModeFileBrowser, config.LauncherModeRecursiveBrowser}, []rowSpec{
 		field("launcher.filebrowser.directory"),
 		field("launcher.filebrowser.sorting-method"),
 		field("launcher.filebrowser.directories-first"),
 		field("launcher.filebrowser.show-hidden"),
 		field("launcher.filebrowser.command", fileManagerRow, stackedRow),
 	}},
-	{[]string{"combi"}, []rowSpec{
+	{[]string{config.LauncherModeCombi}, []rowSpec{
 		field("launcher.combi.modes", launcherModesRow),
 		field("launcher.combi.display-format", stackedRow),
 		field("launcher.combi.files"),

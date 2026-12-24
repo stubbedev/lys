@@ -8,50 +8,39 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// dropdownGeometry is a dropdown's built-in width at scale 1; its
-// height is its content's.
-// size picks its [dropdowns.<name>] override; nil for a dropdown with
-// none (the recorder).
-type dropdownGeometry struct {
-	width float64
-	size  func(*config.DropdownsConfig) config.DropdownSize
-}
-
-// dropdownGeometries covers every sized dropdown; one absent here (the
-// power menu) keeps its natural size.
-var dropdownGeometries = map[string]dropdownGeometry{
-	"audio":          {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Audio }},
-	"battery":        {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Battery }},
-	"bitwarden":      {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Bitwarden }},
-	"bluetooth":      {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Bluetooth }},
-	"brightness":     {320, func(d *config.DropdownsConfig) config.DropdownSize { return d.Brightness }},
-	"calendar":       {340, func(d *config.DropdownsConfig) config.DropdownSize { return d.Calendar }},
-	"control-center": {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.ControlCenter }},
-	"dashboard":      {380, func(d *config.DropdownsConfig) config.DropdownSize { return d.Dashboard }},
-	"mail":           {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Mail }},
-	"media":          {380, func(d *config.DropdownsConfig) config.DropdownSize { return d.Media }},
-	"network":        {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Network }},
-	"notification":   {425, func(d *config.DropdownsConfig) config.DropdownSize { return d.Notification }},
-	"recorder":       {360, nil},
-	"treeman":        {440, func(d *config.DropdownsConfig) config.DropdownSize { return d.Treeman }},
-	"weather":        {395, func(d *config.DropdownsConfig) config.DropdownSize { return d.Weather }},
+// dropdownWidths are the built-in widths of the sized dropdowns at scale
+// 1; the height of one is its content's. A dropdown absent here (the
+// background apps) keeps its natural size.
+var dropdownWidths = map[config.Dropdown]float64{
+	config.DropdownAudio:         382,
+	config.DropdownBattery:       382,
+	config.DropdownBitwarden:     382,
+	config.DropdownBluetooth:     382,
+	config.DropdownBrightness:    320,
+	config.DropdownCalendar:      340,
+	config.DropdownControlCenter: 382,
+	config.DropdownDashboard:     380,
+	config.DropdownMail:          382,
+	config.DropdownMedia:         380,
+	config.DropdownNetwork:       382,
+	config.DropdownNotification:  425,
+	config.DropdownRecorder:      360,
+	config.DropdownTreeman:       440,
+	config.DropdownWeather:       395,
 }
 
 // dropdownDims resolves a dropdown's panel size in logical pixels: the
 // width is the base at the global scale, which an override scales
 // further or replaces with pixels; the height is a pixel override's,
 // the height its lists scroll at, else -1, its content's. ok is false
-// for a dropdown with no geometry.
-func dropdownDims(name string, cfg *config.Config) (w, h int, ok bool) {
-	g, ok := dropdownGeometries[name]
+// for a dropdown with no width of its own.
+func dropdownDims(name config.Dropdown, cfg *config.Config) (w, h int, ok bool) {
+	base, ok := dropdownWidths[name]
 	if !ok {
 		return 0, 0, false
 	}
-	var size config.DropdownSize
-	if g.size != nil {
-		size = g.size(&cfg.Dropdowns)
-	}
-	return config.ResolveDimension(size.Width, g.width, float64(cfg.Styling.Scale)), config.ResolveContentHeight(size.Height), true
+	size, _ := cfg.Dropdowns.Size(name)
+	return config.ResolveDimension(size.Width, base, float64(cfg.Styling.Scale)), config.ResolveContentHeight(size.Height), true
 }
 
 // panelBox gives a dropdown its panel: the configured width and the
@@ -103,8 +92,8 @@ var dropdownMinSize = widget.Size{W: 200, H: 120}
 // its width and, less the card's border, the height its lists scroll
 // at, and the size a drag ends at is saved as both, so the dropdown
 // opens again as large as it was left. nil for a dropdown without one.
-func (panel *panelBox) resize(name string, card widget.Boundser, mon widget.Size, ctx ModuleContext) *app.PopoverResize {
-	if g, ok := dropdownGeometries[name]; !ok || g.size == nil {
+func (panel *panelBox) resize(name config.Dropdown, card widget.Boundser, mon widget.Size, ctx ModuleContext) *app.PopoverResize {
+	if _, ok := ctx.Config.Dropdowns.Size(name); !ok {
 		return nil
 	}
 	inPanel := func(s widget.Size) widget.Size {
@@ -125,16 +114,16 @@ func (panel *panelBox) resize(name string, card widget.Boundser, mon widget.Size
 // pixels, as one value: a dropdown's size is set whole. A failed save
 // shows in a toast, and the dropdown keeps the size until the shell
 // reloads its config.
-func saveDropdownSize(ctx ModuleContext, name string, size widget.Size) {
+func saveDropdownSize(ctx ModuleContext, name config.Dropdown, size widget.Size) {
 	value := map[string]any{
 		"width":  config.Px(float32(size.W)).String(),
 		"height": config.PixelLength(size.H).MarshalConfig(),
 	}
-	ctx.changeConfig(config.Set("dropdowns."+name, value), func(err error) {
+	ctx.changeConfig(config.Set(name.SizePath(), value), func(err error) {
 		if err == nil {
 			return
 		}
-		toastFailure(ctx.Toast, "bar: dropdown "+name, i18n.T("bar-dropdown-size-not-saved"), err)
+		toastFailure(ctx.Toast, "bar: dropdown "+string(name), i18n.T("bar-dropdown-size-not-saved"), err)
 	})
 }
 

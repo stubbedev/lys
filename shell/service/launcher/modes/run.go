@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/spawn"
@@ -91,7 +92,7 @@ func NewRun(cfg RunConfig, history *launcher.History) *Run {
 }
 
 // Name is "run".
-func (*Run) Name() string { return "run" }
+func (*Run) Name() string { return config.LauncherModeRun }
 
 func runVars(command string) map[string]string { return map[string]string{"cmd": command} }
 
@@ -113,7 +114,7 @@ func (r *Run) execute(command, rendered string) {
 	if IsIgnored(command, r.cfg.IgnoredPrefixes) || r.history == nil {
 		return
 	}
-	if err := r.history.Record("run", command, r.cfg.MaxHistory); err != nil {
+	if err := r.history.Record(config.LauncherModeRun, command, r.cfg.MaxHistory); err != nil {
 		log.Printf("launcher: run history record failed: %v", err)
 	}
 }
@@ -123,7 +124,7 @@ func (r *Run) execute(command, rendered string) {
 func (r *Run) Load(ctx context.Context) launcher.ModeState {
 	names := scanPath(ctx, r.cfg.Path)
 	if ctx.Err() != nil {
-		return launcher.ModeState{Prompt: "run"}
+		return launcher.ModeState{Prompt: config.LauncherModeRun}
 	}
 	if strings.TrimSpace(r.cfg.ListCommand) != "" {
 		for _, n := range listCommandEntries(ctx, r.cfg.ListCommand) {
@@ -132,14 +133,14 @@ func (r *Run) Load(ctx context.Context) launcher.ModeState {
 	}
 	var recent []string
 	if r.history != nil {
-		recent, _ = r.history.Recent("run")
+		recent, _ = r.history.Recent(config.LauncherModeRun)
 	}
 	r.commands = orderByRecent(names, recent)
 	items := make([]launcher.Item, len(r.commands))
 	for i, c := range r.commands {
 		items[i] = launcher.NewItem(c)
 	}
-	return launcher.ModeState{Items: items, Prompt: "run"}
+	return launcher.ModeState{Items: items, Prompt: config.LauncherModeRun}
 }
 
 // Activate runs the row's command or the typed one; Alt runs it in a
@@ -172,7 +173,7 @@ func (r *Run) Delete(ctx context.Context, index uint32) launcher.Action {
 	if r.history == nil || int(index) >= len(r.commands) {
 		return launcher.ActionNothing{}
 	}
-	if err := r.history.Remove("run", r.commands[index]); err != nil {
+	if err := r.history.Remove(config.LauncherModeRun, r.commands[index]); err != nil {
 		log.Printf("launcher: run history delete failed: %v", err)
 	}
 	return launcher.ActionReload{State: r.Load(ctx)}

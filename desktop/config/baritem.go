@@ -272,6 +272,9 @@ func (e *RemovedModuleError) Error() string {
 
 const customModulePrefix = "custom-"
 
+// Path is the config path of a built-in module's section.
+func (m BarModule) Path() string { return "modules." + string(m) }
+
 // CustomModule is the bar module of the `modules.custom` definition id.
 func CustomModule(id string) BarModule { return BarModule(customModulePrefix + id) }
 

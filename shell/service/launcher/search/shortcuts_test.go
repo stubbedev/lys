@@ -201,7 +201,7 @@ func TestAShortcutIsKeptBesideThoseTheConfigGotMeanwhile(t *testing.T) {
 		"an alias removed":    {func(sc *Shortcuts) Outcome { return sc.actions(foot, "Foot")[1].Run(t.Context()) }, config.Write{Path: aliasesPath, Value: config.Encode([]config.LauncherAlias{alias("w", "apps/Web")})}},
 		"a favourite removed": {func(sc *Shortcuts) Outcome { return sc.actions(foot, "Foot")[2].Run(t.Context()) }, config.Write{Path: favouritesPath, Value: []any{"apps/Files", "apps/Web"}}},
 		"a favourite moved":   {func(sc *Shortcuts) Outcome { return sc.actions(foot, "Foot")[3].Run(t.Context()) }, config.Write{Path: favouritesPath, Value: []any{"apps/Files", "apps/Foot", "apps/Web"}}},
-		"a hotkey set":        {func(sc *Shortcuts) Outcome { return sc.keepHotkey(t.Context(), foot, "Foot") }, config.Write{Path: HotkeysPath, Value: config.Encode(append(slices.Clone(meanwhile.Hotkeys), config.LauncherHotkey{Row: "apps/Foot", Title: "Foot"}))}},
+		"a hotkey set":        {func(sc *Shortcuts) Outcome { return sc.keepHotkey(t.Context(), foot, "Foot") }, config.Write{Path: config.LauncherHotkeysPath, Value: config.Encode(append(slices.Clone(meanwhile.Hotkeys), config.LauncherHotkey{Row: "apps/Foot", Title: "Foot"}))}},
 	} {
 		cfg := &fakeConfig{search: meanwhile}
 		tc.run(NewShortcuts(named, cfg, nil))
@@ -322,7 +322,7 @@ func TestSetHotkeyKeepsTheRowAndOpensTheHotkeysOnce(t *testing.T) {
 	}, "the panel closed to open Settings")
 	then.Run()
 	waittest.For(t, opened, "Settings opened")
-	want := []config.Write{{Path: HotkeysPath, Value: []any{map[string]any{"row": "apps/Foot", "title": "Foot"}}}}
+	want := []config.Write{{Path: config.LauncherHotkeysPath, Value: []any{map[string]any{"row": "apps/Foot", "title": "Foot"}}}}
 	if got := cfg.saved(); !equalWrites(got, want) {
 		t.Fatalf("saved %#v, want %#v", got, want)
 	}

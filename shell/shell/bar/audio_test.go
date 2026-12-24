@@ -249,7 +249,7 @@ func TestTheAudioFaceShowsTheSpeakerAlone(t *testing.T) {
 // newAudioOnHeadlessLoop mounts the module with its chrome.
 func newAudioOnHeadlessLoop(t *testing.T, ctx ModuleContext) (*audioModule, *widget.Box) {
 	t.Helper()
-	mod, err := createOnHeadlessLoop("audio", ctx)
+	mod, err := createOnHeadlessLoop(config.ModuleAudio, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,7 +290,7 @@ func TestTheAudioModuleFollowsTheSpeakerAndNotTheMicrophone(t *testing.T) {
 
 func TestTheAudioModuleNeedsItsSourceAndHidesOnAFailedRead(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
-	if _, err := createOnHeadlessLoop("audio", ctx); err == nil || !strings.Contains(err.Error(), "no audio source") {
+	if _, err := createOnHeadlessLoop(config.ModuleAudio, ctx); err == nil || !strings.Contains(err.Error(), "no audio source") {
 		t.Fatalf("no audio source: %v, want an error", err)
 	}
 	buf := logtest.Capture(t)
@@ -306,10 +306,7 @@ func TestTheAudioModuleNeedsItsSourceAndHidesOnAFailedRead(t *testing.T) {
 
 func TestAudioThresholdsReadTheSpeaker(t *testing.T) {
 	cfg := config.Defaults()
-	warn, err := config.ParseColorValue("status-warning")
-	if err != nil {
-		t.Fatal(err)
-	}
+	warn := config.TokenStatusWarning.Color()
 	cfg.Audio.Thresholds = []config.ThresholdEntry{{Above: ptrF(60), LabelColor: &warn}}
 	ctx := newTestContext(t, cfg)
 	m := newAudioModule(ctx, &fakePulseSource{})

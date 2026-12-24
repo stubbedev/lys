@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -66,7 +67,7 @@ func NewFiles(cfg FilesConfig, resolve func() opener.Resolver) *Files {
 }
 
 // Name is "files".
-func (*Files) Name() string { return "files" }
+func (*Files) Name() string { return config.LauncherModeFiles }
 
 // AllowsCustom refuses typed text: it names no file.
 func (*Files) AllowsCustom() bool { return false }
@@ -108,7 +109,7 @@ func (f *Files) state() launcher.ModeState {
 	for i, h := range f.hits {
 		items[i] = f.item(h)
 	}
-	return launcher.ModeState{Items: items, Prompt: "files", NoCustom: true}
+	return launcher.ModeState{Items: items, Prompt: config.LauncherModeFiles, NoCustom: true}
 }
 
 // item is a file's row: its name, then its folder as secondary text, a

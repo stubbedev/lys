@@ -6,17 +6,20 @@ package config
 
 import "github.com/stubbedev/lys/power/profile"
 
+// RecorderState is a state the recorder module has an icon for.
+type RecorderState uint8
+
 // Recorder states.
 const (
-	RecorderIdle      = "idle"
-	RecorderRecording = "recording"
-	RecorderPaused    = "paused"
-	RecorderReplay    = "replay"
+	RecorderIdle RecorderState = iota
+	RecorderRecording
+	RecorderPaused
+	RecorderReplay
 )
 
 // Icons maps each recorder state to its icon.
-func (c RecorderConfig) Icons() map[string]IconConfig {
-	return map[string]IconConfig{
+func (c RecorderConfig) Icons() map[RecorderState]IconConfig {
+	return map[RecorderState]IconConfig{
 		RecorderIdle:      IconWith(c.IconShow, c.IconIdle, c.IconColor),
 		RecorderRecording: IconWith(c.IconShow, c.IconRecording, c.IconColor),
 		RecorderPaused:    IconWith(c.IconShow, c.IconPaused, c.IconColor),
@@ -24,15 +27,19 @@ func (c RecorderConfig) Icons() map[string]IconConfig {
 	}
 }
 
-// Bitwarden vault states: a logged-out vault shows as locked.
+// BitwardenState is a vault state the bitwarden module has an icon for: a
+// logged-out vault shows as locked.
+type BitwardenState uint8
+
+// Bitwarden vault states.
 const (
-	BitwardenLocked   = "locked"
-	BitwardenUnlocked = "unlocked"
+	BitwardenLocked BitwardenState = iota
+	BitwardenUnlocked
 )
 
 // Icons maps each vault state to its icon.
-func (c BitwardenConfig) Icons() map[string]IconConfig {
-	return map[string]IconConfig{
+func (c BitwardenConfig) Icons() map[BitwardenState]IconConfig {
+	return map[BitwardenState]IconConfig{
 		BitwardenLocked:   IconWith(c.IconShow, c.IconLocked, c.IconColor),
 		BitwardenUnlocked: IconWith(c.IconShow, c.IconUnlocked, c.IconColor),
 	}

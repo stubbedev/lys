@@ -25,7 +25,7 @@ func trayOnBar(t *testing.T, ctx ModuleContext) (*widget.Bar, *systrayModule) {
 	store.Put(&sni.Item{Bus: ":1.4", Path: "/d", ID: "bare"})
 	ctx.SNI, ctx.Tray = store, &fakeTray{}
 	ctx.Attachers = &[]interface{ Attach(app.Host) }{}
-	layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: "clock"}, {Module: "systray"}}}
+	layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: config.ModuleClock}, {Module: config.ModuleSystray}}}
 	bar := buildRootOnHeadlessLoop(ctx, layout, "DP-1")
 	settleBar(bar, widget.Size{W: 1600, H: 40})
 	for _, a := range *ctx.Attachers {

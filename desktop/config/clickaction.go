@@ -15,7 +15,7 @@ import (
 // an int32 and a dropdown with no name do not parse.
 type ClickAction struct {
 	Kind       ClickKind
-	Dropdown   string
+	Dropdown   Dropdown
 	Command    string
 	Brightness int32
 	Builtin    ShellBuiltin
@@ -53,6 +53,12 @@ const (
 	ShellBuiltinRecorderPause
 	ShellBuiltinRecorderResume
 	ShellBuiltinFocusEnd
+)
+
+const (
+	clickDropdownPrefix   = "dropdown:"
+	clickBrightnessPrefix = "brightness:"
+	clickBrightnessToggle = clickBrightnessPrefix + "toggle"
 )
 
 var shellBuiltinCommands = [...]string{
@@ -105,25 +111,30 @@ func ParseClickAction(s string) ClickAction {
 	return a
 }
 
+// OpenDropdown is the action that opens the dropdown name.
+func OpenDropdown(name Dropdown) ClickAction {
+	return ClickAction{Kind: ClickDropdown, Dropdown: name}
+}
+
 func parseClickAction(s string) (ClickAction, error) {
 	if s == "" {
 		return ClickAction{Kind: ClickNone}, nil
 	}
-	if rest, ok := strings.CutPrefix(s, "brightness:"); ok {
-		if rest == "toggle" {
-			return ClickAction{Kind: ClickBrightnessToggle}, nil
-		}
+	if s == clickBrightnessToggle {
+		return ClickAction{Kind: ClickBrightnessToggle}, nil
+	}
+	if rest, ok := strings.CutPrefix(s, clickBrightnessPrefix); ok {
 		delta, err := strconv.ParseInt(rest, 10, 32)
 		if err != nil {
 			return ClickAction{}, fmt.Errorf("invalid value: %q, expected brightness:toggle or brightness:<delta>, a whole number of percent: %w", s, err)
 		}
 		return ClickAction{Kind: ClickBrightness, Brightness: int32(delta)}, nil
 	}
-	if name, ok := strings.CutPrefix(s, "dropdown:"); ok {
+	if name, ok := strings.CutPrefix(s, clickDropdownPrefix); ok {
 		if name == "" {
 			return ClickAction{}, fmt.Errorf("invalid value: %q, expected dropdown:<name>", s)
 		}
-		return ClickAction{Kind: ClickDropdown, Dropdown: name}, nil
+		return OpenDropdown(Dropdown(name)), nil
 	}
 	if a, ok := parseScreenshotClick(s); ok {
 		return a, nil
@@ -140,11 +151,11 @@ func parseClickAction(s string) (ClickAction, error) {
 func (a ClickAction) String() string {
 	switch a.Kind {
 	case ClickDropdown:
-		return "dropdown:" + a.Dropdown
+		return clickDropdownPrefix + string(a.Dropdown)
 	case ClickBrightness:
-		return "brightness:" + strconv.FormatInt(int64(a.Brightness), 10)
+		return clickBrightnessPrefix + strconv.FormatInt(int64(a.Brightness), 10)
 	case ClickBrightnessToggle:
-		return "brightness:toggle"
+		return clickBrightnessToggle
 	case ClickShell:
 		return a.Command
 	case ClickShellBuiltin:

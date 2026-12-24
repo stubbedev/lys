@@ -5,12 +5,12 @@ import (
 	"errors"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/shell/vaultlogin"
 	"github.com/stubbedev/lys/secrets/vault"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
-	"github.com/stubbedev/lys/shell/shell/launcher"
 )
 
 // vaultPhase is what the vault mode lists.
@@ -56,7 +56,7 @@ func newVaultMode(host *bitwardenHost, invoke func(func()), now func() time.Time
 }
 
 // Name is "vault".
-func (*vaultMode) Name() string { return launcher.VaultModeName }
+func (*vaultMode) Name() string { return config.LauncherModeVault }
 
 // AllowsCustom is true only while the input is a password.
 func (m *vaultMode) AllowsCustom() bool { return m.phase == vaultUnlock || m.phase == vaultReprompt }
@@ -87,7 +87,7 @@ func (m *vaultMode) fresh(v bwVault, message string) engine.ModeState {
 
 func (m *vaultMode) unusable(reason string) engine.ModeState {
 	m.phase, m.reason, m.items = vaultUnusable, reason, nil
-	return engine.ModeState{Prompt: launcher.VaultModeName, Message: &m.reason, NoCustom: true}
+	return engine.ModeState{Prompt: config.LauncherModeVault, Message: &m.reason, NoCustom: true}
 }
 
 // password is a masked prompt for the master password.
@@ -107,7 +107,7 @@ func (m *vaultMode) list(items []vault.Item, message string) engine.ModeState {
 		message = i18n.T("launcher-bitwarden-hint")
 	}
 	m.reason = message
-	return engine.ModeState{Items: rows, Prompt: launcher.VaultModeName, Message: &m.reason, MarkupRows: true, NoCustom: true}
+	return engine.ModeState{Items: rows, Prompt: config.LauncherModeVault, Message: &m.reason, MarkupRows: true, NoCustom: true}
 }
 
 // fieldList is one item's field rows.
@@ -118,7 +118,7 @@ func (m *vaultMode) fieldList(it vault.Item) engine.ModeState {
 		rows[i] = vaultRow(i18n.T("dropdown-bitwarden-copy-field", i18n.Str("field", bwFieldName(f))), "", bwFieldIcon(f))
 	}
 	m.reason = it.Name
-	return engine.ModeState{Items: rows, Prompt: launcher.VaultModeName, Message: &m.reason, MarkupRows: true, NoCustom: true}
+	return engine.ModeState{Items: rows, Prompt: config.LauncherModeVault, Message: &m.reason, MarkupRows: true, NoCustom: true}
 }
 
 // vaultRow is a row of name with a dim caption, matched on both.

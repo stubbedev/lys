@@ -33,16 +33,10 @@ func (s barStyle) forModules() barStyle {
 // pixels (rem base times bar scale, pixels literal) and colors through
 // the token table.
 func computeStyle(cfg *config.Config, palette *styling.Palette) barStyle {
-	fg, _ := styling.ResolveColor(mustToken(config.TokenFgDefault), palette)
+	fg, _ := styling.ResolveColor(config.TokenFgDefault.Color(), palette)
 	return barStyle{
 		palette: palette,
 		fg:      fg,
 		labelPx: barview.LabelPx(cfg),
 	}
-}
-
-// mustToken wraps a literal token lookup; a typo in one of these
-// constants is a programming error, not a config error.
-func mustToken(t config.CssToken) config.ColorValue {
-	return config.ColorValue{Kind: config.ColorToken, Token: t}
 }

@@ -15,8 +15,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
-const idleNever = "never"
-
 type idleStage string
 
 const (
@@ -64,7 +62,7 @@ type idleTime struct {
 }
 
 func parseIdleTime(value string) (idleTime, error) {
-	if value == idleNever {
+	if value == config.IdleNever {
 		return idleTime{never: true}, nil
 	}
 	d, err := time.ParseDuration(value)
@@ -132,7 +130,7 @@ func idleMinutes(s slot) slot {
 				return fmt.Errorf("an idle time of %T, not minutes", v)
 			}
 			if m == 0 {
-				return s.set(idleNever)
+				return s.set(config.IdleNever)
 			}
 			return s.set(wallclock.FormatDuration(time.Duration(m * float64(time.Minute)).Round(time.Second)))
 		},

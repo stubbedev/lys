@@ -516,7 +516,7 @@ func TestBatteryDetailsShowTheirText(t *testing.T) {
 func TestBatteryProfileSegmentsFitTheDropdown(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	v := openView(t, ctx, batteryDropdown).(*batteryView)
-	w, _, _ := dropdownDims("battery", ctx.Config)
+	w, _, _ := dropdownDims(config.DropdownBattery, ctx.Config)
 	batteryArrangeStyled(t, ctx, v, w)
 	seg := treetest.WithClass(v, "profile-seg")[0]
 	end := boundsOf(seg).X + boundsOf(seg).W

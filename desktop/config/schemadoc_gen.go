@@ -278,7 +278,7 @@ var schemaDocs = [...]schemaDocEntry{
 	{"BrightnessConfig.ScrollUp", "Action on scroll up. Default raises brightness by 5%."},
 	{"BrightnessConfig.Thresholds", "Dynamic color thresholds based on brightness percentage.\n\nEntries are checked in order; the last matching entry wins for each\ncolor slot. Use `below` for low-brightness warnings.\n\n## Example\n\n```yaml\nmodules:\n  brightness:\n    thresholds:\n      - below: 20\n        icon-color: status-warning\n        label-color: status-warning\n```"},
 	{"BrightnessConfig.Tooltip", "Show the module's state in a tooltip on hover."},
-	{"ButtonConfig.AutoIconColor", "AutoIconColor is the token an auto icon color resolves to under\nthe basic variant: a constant per module, never read from a file."},
+	{"ButtonConfig.AutoIconColor", "AutoIconColor is the token an auto icon color resolves to under\nthe basic variant: the default ink, so that one accent carries the\nbar."},
 	{"ButtonConfig.Label", "Label is when the label shows beside the icon."},
 	{"ButtonConfig.Tooltip", "Tooltip shows the module's state on hover."},
 	{"CalendarSource", "A vdir calendar: a directory of iCalendar files, one event per file."},

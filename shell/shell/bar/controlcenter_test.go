@@ -349,7 +349,7 @@ func TestControlCenterOpensASectionInItsPlaceAndGoesBack(t *testing.T) {
 // opens its dropdown.
 func TestTheControlCenterModuleOpensItsDropdown(t *testing.T) {
 	rig := newDashboardRig(t)
-	rig.reg.builders["control-center"] = func(ctx ModuleContext) widget.Widget { return newControlCenterDropdown(ctx, &fakeRadios{}) }
+	rig.reg.builders[config.DropdownControlCenter] = func(ctx ModuleContext) widget.Widget { return newControlCenterDropdown(ctx, &fakeRadios{}) }
 	ctx := rig.reg.ctx
 	ctx.Dropdowns, ctx.Connector = rig.reg, dashboardRigOutput
 	btn := apptest.On(rig.a, func() *barButton {
@@ -370,8 +370,8 @@ func TestTheControlCenterModuleOpensItsDropdown(t *testing.T) {
 	apptest.Until(t, rig.a, "the control center opened", func() bool {
 		rig.reg.mu.Lock()
 		defer rig.reg.mu.Unlock()
-		_, built := rig.reg.instances["control-center"]
-		return rig.reg.openName[dashboardRigOutput] == "control-center" && built
+		_, built := rig.reg.instances[config.DropdownControlCenter]
+		return rig.reg.openName[dashboardRigOutput] == config.DropdownControlCenter && built
 	})
 }
 

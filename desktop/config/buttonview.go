@@ -34,7 +34,8 @@ type ButtonConfig struct {
 	Colors         ButtonColors
 	Defaults       ButtonColors
 	// AutoIconColor is the token an auto icon color resolves to under
-	// the basic variant: a constant per module, never read from a file.
+	// the basic variant: the default ink, so that one accent carries the
+	// bar.
 	AutoIconColor CssToken
 }
 
@@ -43,7 +44,7 @@ type ButtonConfig struct {
 // the section lacks reads as off for border-show and as shown for
 // icon-show, and a section with neither label nor label-show always
 // shows its label (a module without the key always shows that part).
-func (m *ModulesConfig) ModuleButton(name string) (ButtonConfig, bool) {
+func (m *ModulesConfig) ModuleButton(name BarModule) (ButtonConfig, bool) {
 	cur, def, ok := moduleSection(m, name)
 	if !ok {
 		return ButtonConfig{}, false
@@ -54,11 +55,11 @@ func (m *ModulesConfig) ModuleButton(name string) (ButtonConfig, bool) {
 // Button is a custom module's bar-button view; custom modules
 // resolve an auto icon color to the accent.
 func (c CustomModuleDefinition) Button() ButtonConfig {
-	return buttonView(reflect.ValueOf(c), reflect.ValueOf(DefaultsCustomModuleDefinition()), "custom")
+	return buttonView(reflect.ValueOf(c), reflect.ValueOf(DefaultsCustomModuleDefinition()), CustomModule(c.Id))
 }
 
 // buttonView reads the key set from a section and its defaults.
-func buttonView(cur, def reflect.Value, module string) ButtonConfig {
+func buttonView(cur, def reflect.Value, module BarModule) ButtonConfig {
 	b := ButtonConfig{
 		BorderShow:     keyBool(cur, "border-show", false),
 		IconShow:       keyBool(cur, "icon-show", true),
@@ -67,12 +68,12 @@ func buttonView(cur, def reflect.Value, module string) ButtonConfig {
 		LabelMaxLength: keyInt(cur, "label-max-length"),
 		Colors:         buttonColorsOf(cur),
 		Defaults:       buttonColorsOf(def),
-		AutoIconColor:  autoIconColor(module),
+		AutoIconColor:  TokenFgDefault,
 	}
 	if iconOnlyModules[module] {
 		b.IconShow, b.Label = true, LabelNever
 		for _, c := range []*ButtonColors{&b.Colors, &b.Defaults} {
-			c.Label, c.ButtonBg = mustColor("fg-default"), mustColor("bg-surface-elevated")
+			c.Label, c.ButtonBg = TokenFgDefault.Color(), TokenBgSurfaceElevated.Color()
 		}
 	}
 	return b
@@ -82,13 +83,13 @@ func buttonView(cur, def reflect.Value, module string) ButtonConfig {
 // icon always shown, the label never, on the elevated surface with the
 // default ink (the power and dashboard crates' BarButtonInit, and the
 // control center).
-var iconOnlyModules = map[string]bool{"power": true, "dashboard": true, "control-center": true}
+var iconOnlyModules = map[BarModule]bool{ModulePower: true, ModuleDashboard: true, ModuleControlCenter: true}
 
 // moduleSection finds the named section in m and in the defaults.
-func moduleSection(m *ModulesConfig, name string) (cur, def reflect.Value, ok bool) {
+func moduleSection(m *ModulesConfig, name BarModule) (cur, def reflect.Value, ok bool) {
 	v := valueOf(m)
 	for _, f := range fieldsOf(v.Type()) {
-		if f.key == name {
+		if f.key == string(name) {
 			return v.FieldByIndex(f.index), valueOf(sharedModuleDefaults()).FieldByIndex(f.index), true
 		}
 	}
@@ -155,7 +156,3 @@ func buttonColorsOf(section reflect.Value) ButtonColors {
 		Border:   keyColor(section, "border-color"),
 	}
 }
-
-// autoIconColor is the token an auto icon color takes under the basic
-// variant: the default ink, so that one accent carries the bar.
-func autoIconColor(string) CssToken { return TokenFgDefault }

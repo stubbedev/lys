@@ -52,7 +52,7 @@ func layoutCard(card widget.Widget, ceiling widget.Size) widget.Size {
 func TestADropdownWithAConfiguredSizeIsResizable(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	panel, card := sizedCard(t, 382, 400)
-	resize := panel.resize("audio", card, widget.Size{W: 1920, H: 1080}, ctx)
+	resize := panel.resize(config.DropdownAudio, card, widget.Size{W: 1920, H: 1080}, ctx)
 	if resize == nil {
 		t.Fatal("the audio dropdown, which has a size, is not resizable")
 	}
@@ -64,13 +64,13 @@ func TestADropdownWithAConfiguredSizeIsResizable(t *testing.T) {
 	if got := layoutCard(card, asked); got != asked {
 		t.Errorf("a drag to %v left the card %v", asked, got)
 	}
-	if panel.resize("recorder", card, widget.Size{W: 1920, H: 1080}, ctx) != nil {
+	if panel.resize(config.DropdownRecorder, card, widget.Size{W: 1920, H: 1080}, ctx) != nil {
 		t.Error("the recorder dropdown, which has no size in the config, is resizable")
 	}
 	if panel.resize("nope", card, widget.Size{W: 1920, H: 1080}, ctx) != nil {
 		t.Error("an unknown dropdown is resizable")
 	}
-	if small := panel.resize("audio", card, widget.Size{}, ctx); small.Max.W < small.Min.W || small.Max.H < small.Min.H {
+	if small := panel.resize(config.DropdownAudio, card, widget.Size{}, ctx); small.Max.W < small.Min.W || small.Max.H < small.Min.H {
 		t.Errorf("an unknown monitor bounds the drag %v..%v", small.Min, small.Max)
 	}
 }
@@ -84,7 +84,7 @@ func TestADraggedSizeIsSavedAsTheDropdownsWidthAndHeight(t *testing.T) {
 	toasts := 0
 	ctx.Toast = func(string, string) { toasts++ }
 	panel, card := sizedCard(t, 382, 400)
-	resize := panel.resize("notification", card, widget.Size{W: 1920, H: 1080}, ctx)
+	resize := panel.resize(config.DropdownNotification, card, widget.Size{W: 1920, H: 1080}, ctx)
 	ended := widget.Size{W: 460, H: 610}
 	resize.Resizing(ended)
 	layoutCard(card, ended)
@@ -114,7 +114,7 @@ func TestAnUnsavedDropdownSizeToasts(t *testing.T) {
 	recordingWrites(&ctx, errors.New("config: save: disk full"))
 	var toasts []string
 	ctx.Toast = func(label, _ string) { toasts = append(toasts, label) }
-	saveDropdownSize(ctx, "audio", widget.Size{W: 400, H: 300})
+	saveDropdownSize(ctx, config.DropdownAudio, widget.Size{W: 400, H: 300})
 	want := i18n.T("bar-dropdown-size-not-saved")
 	if !slices.Equal(toasts, []string{want}) {
 		t.Errorf("a failed save toasted %q, want %q", toasts, want)
@@ -130,7 +130,7 @@ func TestADraggedSizeReachesTheConfig(t *testing.T) {
 	w := config.NewWriter(svc)
 	ctx := newTestContext(t, config.Defaults())
 	ctx.WriteConfig = w.Write
-	saveDropdownSize(ctx, "calendar", widget.Size{W: 420, H: 360})
+	saveDropdownSize(ctx, config.DropdownCalendar, widget.Size{W: 420, H: 360})
 	w.Flush(10 * time.Second)
 	reread := config.Load(dir, config.DiscardDiagnostics)
 	defer reread.Close()
@@ -141,7 +141,7 @@ func TestADraggedSizeReachesTheConfig(t *testing.T) {
 	if src := reread.Source("dropdowns.calendar.width"); src != config.SourceRuntime {
 		t.Errorf("the saved width comes from %v, want the runtime layer", src)
 	}
-	if width, height, _ := dropdownDims("calendar", reread.Config()); width != 420 || height != 360 {
+	if width, height, _ := dropdownDims(config.DropdownCalendar, reread.Config()); width != 420 || height != 360 {
 		t.Errorf("the calendar opens %dx%d, want 420x360", width, height)
 	}
 }
@@ -152,7 +152,7 @@ func TestASizeChangeResizesTheBuiltDropdownsInPlace(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
 	r := newDropdownRegistry(nil, ctx, ctx.Style)
-	panel := builtDropdown(t, r, "calendar", calendarDropdown).panel
+	panel := builtDropdown(t, r, config.DropdownCalendar, calendarDropdown).panel
 	if panel == nil {
 		t.Fatal("the calendar is not a sized panel")
 	}
@@ -161,7 +161,7 @@ func TestASizeChangeResizesTheBuiltDropdownsInPlace(t *testing.T) {
 	height := config.PixelLength(300)
 	resized.Dropdowns.Calendar = config.DropdownSize{Width: &width, Height: &height}
 	r.setConfig(resized)
-	if builtDropdown(t, r, "calendar", calendarDropdown).panel != panel {
+	if builtDropdown(t, r, config.DropdownCalendar, calendarDropdown).panel != panel {
 		t.Fatal("a size change rebuilt the calendar")
 	}
 	if panel.width != 480 || panel.height != 300 {
@@ -170,7 +170,7 @@ func TestASizeChangeResizesTheBuiltDropdownsInPlace(t *testing.T) {
 	moved := config.Defaults()
 	moved.Bar.Location = config.LocationBottom
 	r.setConfig(moved)
-	if builtDropdown(t, r, "calendar", calendarDropdown).panel == panel {
+	if builtDropdown(t, r, config.DropdownCalendar, calendarDropdown).panel == panel {
 		t.Error("a bar change kept the built calendar")
 	}
 }

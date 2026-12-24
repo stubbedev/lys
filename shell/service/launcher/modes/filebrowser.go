@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
@@ -125,7 +126,7 @@ type fileListing interface {
 
 type directoryListing struct{ showHidden bool }
 
-func (directoryListing) name() string { return "filebrowser" }
+func (directoryListing) name() string { return config.LauncherModeFileBrowser }
 
 func (directoryListing) parent(dir string) (string, bool) {
 	parent := filepath.Dir(dir)
@@ -136,7 +137,7 @@ func (directoryListing) display(path, _ string) string { return filepath.Base(pa
 
 type recursiveListing struct{ rules fileindex.Rules }
 
-func (recursiveListing) name() string { return "recursivebrowser" }
+func (recursiveListing) name() string { return config.LauncherModeRecursiveBrowser }
 
 func (recursiveListing) parent(string) (string, bool) { return "", false }
 

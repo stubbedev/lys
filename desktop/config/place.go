@@ -10,10 +10,6 @@ import (
 	"github.com/stubbedev/lys/desktop/geo"
 )
 
-// placeAutomatic is the AutoPlace that follows the system time zone's
-// place.
-const placeAutomatic = "auto"
-
 // Place is a named position, refused at load off the globe or at 0, 0.
 //
 // A place: `name` as shown, `latitude` and `longitude` in decimal degrees.
@@ -130,7 +126,7 @@ func (a AutoPlace) Pinned() (geo.Place, bool) { return a.place, a.pinned }
 
 // UnmarshalConfig implements Unmarshaler.
 func (a *AutoPlace) UnmarshalConfig(v any) error {
-	if v == placeAutomatic {
+	if v == Automatic {
 		*a = AutoPlace{}
 		return nil
 	}
@@ -145,7 +141,7 @@ func (a *AutoPlace) UnmarshalConfig(v any) error {
 // MarshalConfig implements Marshaler.
 func (a AutoPlace) MarshalConfig() any {
 	if !a.pinned {
-		return placeAutomatic
+		return Automatic
 	}
 	return placeValue(a.place)
 }
@@ -154,7 +150,7 @@ func (AutoPlace) configSchema(g *schemaGen) Schema {
 	return Schema{
 		"description": typeDoc(typeOf[AutoPlace]()),
 		"oneOf": []any{
-			Schema{"const": placeAutomatic, "type": "string", "description": "Follow the place of the system time zone."},
+			Schema{"const": Automatic, "type": "string", "description": "Follow the place of the system time zone."},
 			g.subschema(typeOf[Place]()),
 		},
 	}

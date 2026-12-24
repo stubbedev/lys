@@ -159,7 +159,7 @@ func TestWeatherErrorTextNamesTheCause(t *testing.T) {
 func TestDropdownDimsResolveTheOverrides(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Styling.Scale = 1
-	if w, h, ok := dropdownDims("weather", cfg); !ok || w != 395 || h != -1 {
+	if w, h, ok := dropdownDims(config.DropdownWeather, cfg); !ok || w != 395 || h != -1 {
 		t.Errorf("weather base = %d×%d %v, want 395 wide at its content's height", w, h, ok)
 	}
 	if _, _, ok := dropdownDims("power", cfg); ok {
@@ -169,11 +169,11 @@ func TestDropdownDimsResolveTheOverrides(t *testing.T) {
 	scale := config.Size{Value: 1.5}
 	px := config.PixelLength(480)
 	cfg.Dropdowns.Weather = config.DropdownSize{Width: &scale, Height: &px}
-	if w, h, _ := dropdownDims("weather", cfg); w != 1185 || h != 480 {
+	if w, h, _ := dropdownDims(config.DropdownWeather, cfg); w != 1185 || h != 480 {
 		t.Errorf("weather override = %d×%d, want 1185×480", w, h)
 	}
 	cfg.Dropdowns.Calendar = config.DropdownSize{Width: &scale}
-	if w, h, _ := dropdownDims("calendar", cfg); w != int(dropdownGeometries["calendar"].width*3) || h != -1 {
+	if w, h, _ := dropdownDims(config.DropdownCalendar, cfg); w != int(dropdownWidths[config.DropdownCalendar]*3) || h != -1 {
 		t.Errorf("calendar = %d×%d, want 1.5 × its base at scale 2 × natural", w, h)
 	}
 }
@@ -685,7 +685,7 @@ func TestWeatherModuleIsStaleOnlyWhileTheRefreshFails(t *testing.T) {
 	ctx.gen = newMountGen()
 	defer ctx.gen.retire()
 	waitHeadless(t, ctx.loop, "the loaded status", func() bool { return svc.Status().Kind == weather.Loaded })
-	m, err := createOnHeadlessLoop("weather", ctx)
+	m, err := createOnHeadlessLoop(config.ModuleWeather, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -719,7 +719,7 @@ func TestWeatherModuleWithoutDataIsNotStale(t *testing.T) {
 	ctx.gen = newMountGen()
 	defer ctx.gen.retire()
 	waitHeadless(t, ctx.loop, "the failed status", func() bool { return svc.Status().Kind == weather.Failed })
-	m, err := createOnHeadlessLoop("weather", ctx)
+	m, err := createOnHeadlessLoop(config.ModuleWeather, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

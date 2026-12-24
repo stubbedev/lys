@@ -15,8 +15,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
-const customPrefix = "custom-"
-
 var launcherMouseTokens = []string{"MousePrimary", "MouseDPrimary", "MouseSecondary", "MouseDSecondary", "MouseMiddle", "ScrollUp", "ScrollDown", "ScrollLeft", "ScrollRight"}
 
 // launcherKeySeparator parts the keys of one launcher action.
@@ -24,7 +22,7 @@ const launcherKeySeparator = ","
 
 func launcherActionLabel(action string) string {
 	t := locale.T()
-	if n, ok := strings.CutPrefix(action, customPrefix); ok {
+	if n, ok := strings.CutPrefix(action, config.LauncherCustomActionPrefix); ok {
 		if v, err := strconv.ParseInt(n, 10, 64); err == nil {
 			return t.Get("settings-launcher-kb-custom", i18n.Int("n", v))
 		}

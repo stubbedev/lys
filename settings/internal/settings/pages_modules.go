@@ -2,7 +2,6 @@ package settings
 
 import (
 	"log"
-	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -88,33 +87,34 @@ func thresholdsPage(*config.Config) pageSpec {
 	}}
 }
 
-var dropdownModules = map[string]config.BarModule{
-	"audio": "audio", "battery": "battery", "bitwarden": "bitwarden", "bluetooth": "bluetooth", "brightness": "brightness",
-	"calendar": "clock", "control-center": "control-center", "dashboard": "dashboard", "mail": "mail", "media": "media", "network": "network",
-	"notification": "notifications", "treeman": "treeman", "weather": "weather",
+var dropdownModules = map[config.Dropdown]config.BarModule{
+	config.DropdownAudio:         config.ModuleAudio,
+	config.DropdownBattery:       config.ModuleBattery,
+	config.DropdownBitwarden:     config.ModuleBitwarden,
+	config.DropdownBluetooth:     config.ModuleBluetooth,
+	config.DropdownBrightness:    config.ModuleBrightness,
+	config.DropdownCalendar:      config.ModuleClock,
+	config.DropdownControlCenter: config.ModuleControlCenter,
+	config.DropdownDashboard:     config.ModuleDashboard,
+	config.DropdownMail:          config.ModuleMail,
+	config.DropdownMedia:         config.ModuleMedia,
+	config.DropdownNetwork:       config.ModuleNetwork,
+	config.DropdownNotification:  config.ModuleNotifications,
+	config.DropdownTreeman:       config.ModuleTreeman,
+	config.DropdownWeather:       config.ModuleWeather,
 }
 
 var dropdownSizesLink = pageLink{barPageID, "settings-module-link-dropdown-size-detail"}
 
-func dropdownNames() []string {
-	var names []string
-	for _, p := range config.LeafPaths() {
-		if name, ok := strings.CutPrefix(p, "dropdowns."); ok {
-			names = append(names, name)
-		}
-	}
-	return names
-}
-
 func dropdownSizeTable() rowSpec {
-	names := dropdownNames()
+	names := config.SizedDropdowns()
 	rows := make([]gridRow, len(names))
 	for i, name := range names {
 		m, ok := dropdownModules[name]
 		if !ok {
 			log.Panicf("settings: the dropdown %s belongs to no bar module", name)
 		}
-		rows[i] = gridRow{key: "settings-module-" + string(m), cells: dropdownSizeRows("dropdowns." + name)}
+		rows[i] = gridRow{key: moduleKey(m), cells: dropdownSizeRows(name.SizePath())}
 	}
 	return cellGridRow("settings-section-sizes", []string{"settings-dropdown-width", "settings-dropdown-height"}, rows...)
 }
@@ -129,22 +129,47 @@ func hasDropdown(module config.BarModule) bool {
 }
 
 func backgroundAppsPage(*config.Config) pageSpec {
-	return barItemPage(config.ModuleBackgroundApps, pageSpec{id: "background-apps", navKey: "settings-nav-background-apps", icon: symbolic.AppWindow, header: "settings-page-background-apps"}, barItemParts{
+	return barItemPage(config.ModuleBackgroundApps, pageSpec{navKey: "settings-nav-background-apps", icon: symbolic.AppWindow, header: "settings-page-background-apps"}, barItemParts{
 		icons: iconPerState("modules.background-apps.icon"),
 	})
 }
 
-var barItemGroups = []struct {
+type barItemGroup struct {
 	key, icon string
-	ids       []string
-}{
-	{"settings-nav-bar-items-status", "", []string{
-		"audio", "background-apps", "battery", "bluetooth", "brightness", "control-center", "cpu", "dashboard", "idle-inhibit", "keybind-mode",
-		"keyboard-input", "microphone", "netstat", "network", "nightlight", notificationBellID, "power", "power-profiles", "ram", "storage", "systray",
-	}},
-	{"settings-nav-bar-items-media", symbolic.Music, []string{"cava", "media", "recorder", "screenshot"}},
-	{"settings-nav-bar-items-productivity", "", []string{"bitwarden", "clock", "custom", focusSessionID, "mail", "separator", "treeman", "weather", "world-clock"}},
-	{"settings-nav-bar-items-windows", symbolic.Layers, []string{"minimized-windows", "window-title", "workspaces"}},
+	modules   []config.BarModule
+}
+
+func barItemGroups() []barItemGroup {
+	return []barItemGroup{
+		{"settings-nav-bar-items-status", "", []config.BarModule{
+			config.ModuleAudio, config.ModuleBackgroundApps, config.ModuleBattery, config.ModuleBluetooth, config.ModuleBrightness,
+			config.ModuleControlCenter, config.ModuleCPU, config.ModuleDashboard, config.ModuleIdleInhibit, config.ModuleKeybindMode,
+			config.ModuleKeyboardInput, config.ModuleMicrophone, config.ModuleNetstat, config.ModuleNetwork, config.ModuleNightlight,
+			config.ModuleNotifications, config.ModulePower, config.ModulePowerProfiles, config.ModuleRAM, config.ModuleStorage,
+			config.ModuleSystray,
+		}},
+		{"settings-nav-bar-items-media", symbolic.Music, []config.BarModule{config.ModuleCava, config.ModuleMedia, config.ModuleRecorder, config.ModuleScreenshot}},
+		{"settings-nav-bar-items-productivity", "", []config.BarModule{
+			config.ModuleBitwarden, config.ModuleClock, config.CustomModule(""), config.ModuleFocus, config.ModuleMail,
+			config.ModuleSeparator, config.ModuleTreeman, config.ModuleWeather, config.ModuleWorldClock,
+		}},
+		{"settings-nav-bar-items-windows", symbolic.Layers, []config.BarModule{config.ModuleMinimizedWindows, config.ModuleWindowTitle, config.ModuleWorkspaces}},
+	}
+}
+
+// modulePageID is the id of the page that sets m: one page sets every
+// custom module.
+func modulePageID(m config.BarModule) string {
+	if _, custom := m.CustomID(); custom {
+		return customModulesID
+	}
+	switch m {
+	case config.ModuleFocus:
+		return focusSessionID
+	case config.ModuleNotifications:
+		return notificationBellID
+	}
+	return string(m)
 }
 
 func barItemSections(cfg *config.Config, installed parts) []navSection {
@@ -152,15 +177,17 @@ func barItemSections(cfg *config.Config, installed parts) []navSection {
 	for _, p := range modulePages(cfg, installed) {
 		byID[p.id] = p
 	}
-	out := make([]navSection, 0, len(barItemGroups))
-	for _, g := range barItemGroups {
-		pages := make([]pageSpec, 0, len(g.ids))
-		for _, id := range g.ids {
+	groups := barItemGroups()
+	out := make([]navSection, 0, len(groups))
+	for _, g := range groups {
+		pages := make([]pageSpec, 0, len(g.modules))
+		for _, m := range g.modules {
+			id := modulePageID(m)
 			p, ok := byID[id]
 			if !ok {
 				log.Panicf("settings: bar item group %s names no module page %q", g.key, id)
 			}
-			p.unlisted = unlistedOptional(cfg, installed, id)
+			p.unlisted = unlistedOptional(cfg, installed, m)
 			pages = append(pages, p)
 		}
 		out = append(out, navSection{key: g.key, pages: pages, icon: g.icon})
@@ -171,7 +198,7 @@ func barItemSections(cfg *config.Config, installed parts) []navSection {
 // audioPage is pages/modules/audio.
 func audioPage(*config.Config) pageSpec {
 	const m = "modules.audio"
-	return barItemPage(config.ModuleAudio, pageSpec{id: "audio", navKey: "settings-nav-audio", icon: symbolic.Volume2, header: "settings-page-audio"}, barItemParts{
+	return barItemPage(config.ModuleAudio, pageSpec{navKey: "settings-nav-audio", icon: symbolic.Volume2, header: "settings-page-audio"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}},
 			{title: "settings-section-dropdown", rows: []rowSpec{field(m + ".dropdown-app-icons")}},
@@ -185,7 +212,7 @@ func audioPage(*config.Config) pageSpec {
 // batteryPage is pages/modules/battery.
 func batteryPage(*config.Config) pageSpec {
 	const m = "modules.battery"
-	return barItemPage(config.ModuleBattery, pageSpec{id: "battery", navKey: "settings-nav-battery", icon: symbolic.BatteryFull, header: "settings-page-battery"}, barItemParts{
+	return barItemPage(config.ModuleBattery, pageSpec{navKey: "settings-nav-battery", icon: symbolic.BatteryFull, header: "settings-page-battery"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}}},
 		icons:    iconPerState(m+".charging-icon", m+".alert-icon"),
 		iconRows: []rowSpec{field(m+".level-icons", iconList)},
@@ -195,7 +222,7 @@ func batteryPage(*config.Config) pageSpec {
 // bitwardenPage is pages/modules/bitwarden.
 func bitwardenPage(*config.Config) pageSpec {
 	const m = "modules.bitwarden"
-	return barItemPage(config.ModuleBitwarden, pageSpec{id: "bitwarden", navKey: "settings-nav-bitwarden", icon: symbolic.ShieldCheck, header: "settings-page-bitwarden"}, barItemParts{
+	return barItemPage(config.ModuleBitwarden, pageSpec{navKey: "settings-nav-bitwarden", icon: symbolic.ShieldCheck, header: "settings-page-bitwarden"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}},
 			{title: "settings-section-bitwarden-account", preview: newVaultAccount, rows: []rowSpec{field(m + ".server"), field(m+".email", hinted(func() string { return i18n.T("dropdown-bitwarden-email-placeholder") }))}},
@@ -217,7 +244,7 @@ func bitwardenPage(*config.Config) pageSpec {
 // bluetoothPage is pages/modules/bluetooth.
 func bluetoothPage(*config.Config) pageSpec {
 	const m = "modules.bluetooth"
-	return barItemPage(config.ModuleBluetooth, pageSpec{id: "bluetooth", navKey: "settings-nav-bluetooth", icon: symbolic.Bluetooth, header: "settings-page-bluetooth"}, barItemParts{
+	return barItemPage(config.ModuleBluetooth, pageSpec{navKey: "settings-nav-bluetooth", icon: symbolic.Bluetooth, header: "settings-page-bluetooth"}, barItemParts{
 		icons: iconPerState(m+".disabled-icon", m+".disconnected-icon", m+".connected-icon", m+".searching-icon"),
 	})
 }
@@ -225,7 +252,7 @@ func bluetoothPage(*config.Config) pageSpec {
 // brightnessPage is pages/modules/brightness.
 func brightnessPage(*config.Config) pageSpec {
 	const m = brightnessPath
-	return barItemPage(config.ModuleBrightness, pageSpec{id: "brightness", navKey: "settings-nav-brightness", icon: symbolic.Sun, header: "settings-page-brightness"}, barItemParts{
+	return barItemPage(config.ModuleBrightness, pageSpec{navKey: "settings-nav-brightness", icon: symbolic.Sun, header: "settings-page-brightness"}, barItemParts{
 		sections:   []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}}},
 		iconRows:   []rowSpec{field(m+".level-icons", iconList)},
 		thresholds: []rowSpec{field(m+".thresholds", levelThresholdList(levelScale{icons: m + ".level-icons", floor: m + ".min-brightness", levels: config.BrightnessLevels}))},
@@ -235,7 +262,7 @@ func brightnessPage(*config.Config) pageSpec {
 // clockPage is pages/modules/clock.
 func clockPage(*config.Config) pageSpec {
 	const m = "modules.clock"
-	return barItemPage(config.ModuleClock, pageSpec{id: "clock", navKey: "settings-nav-clock", icon: symbolic.Clock, header: "settings-page-clock"}, barItemParts{
+	return barItemPage(config.ModuleClock, pageSpec{navKey: "settings-nav-clock", icon: symbolic.Clock, header: "settings-page-clock"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}},
 			{title: "settings-section-dropdown", rows: []rowSpec{field(m + ".dropdown-show-seconds")}},
@@ -250,7 +277,7 @@ var pollInterval = durationChips(inMilliseconds, after(time.Second), after(2*tim
 // cpuPage is pages/modules/cpu.
 func cpuPage(*config.Config) pageSpec {
 	const m = "modules.cpu"
-	return barItemPage(config.ModuleCPU, pageSpec{id: "cpu", navKey: "settings-nav-cpu", icon: symbolic.CPU, header: "settings-page-cpu"}, barItemParts{
+	return barItemPage(config.ModuleCPU, pageSpec{navKey: "settings-nav-cpu", icon: symbolic.CPU, header: "settings-page-cpu"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{
 			field(m+".poll-interval-ms", pollInterval),
 			field(m + ".temp-sensor"),
@@ -263,7 +290,7 @@ func cpuPage(*config.Config) pageSpec {
 // controlCenterPage is pages/modules/control-center.
 func controlCenterPage(*config.Config) pageSpec {
 	const m = "modules.control-center"
-	return barItemPage(config.ModuleControlCenter, pageSpec{id: "control-center", navKey: "settings-nav-control-center", icon: symbolic.LysControlCenter, header: "settings-page-control-center"}, barItemParts{
+	return barItemPage(config.ModuleControlCenter, pageSpec{navKey: "settings-nav-control-center", icon: symbolic.LysControlCenter, header: "settings-page-control-center"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m+".sections", enumList)}}},
 		icons:    iconPerState(m + ".icon-name"),
 	})
@@ -272,7 +299,7 @@ func controlCenterPage(*config.Config) pageSpec {
 // dashboardPage is pages/modules/dashboard.
 func dashboardPage(*config.Config) pageSpec {
 	const m = "modules.dashboard"
-	return barItemPage(config.ModuleDashboard, pageSpec{id: "dashboard", navKey: "settings-nav-dashboard", icon: symbolic.LayoutDashboard, header: "settings-page-dashboard"}, barItemParts{
+	return barItemPage(config.ModuleDashboard, pageSpec{navKey: "settings-nav-dashboard", icon: symbolic.LayoutDashboard, header: "settings-page-dashboard"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-commands", rows: []rowSpec{field(m+".user-session.actions", enumList)}}},
 		icons:    iconPerState(m + ".icon-override"),
 		thresholds: []rowSpec{rangeRow(m+".temp-warning", m+".temp-error", "settings-dashboard-temp-levels",
@@ -282,22 +309,21 @@ func dashboardPage(*config.Config) pageSpec {
 
 // nightlightPage is pages/modules/nightlight.
 func nightlightPage(*config.Config) pageSpec {
-	const m = nightlightPath
-	return barItemPage(config.ModuleNightlight, pageSpec{id: "nightlight", navKey: "settings-nav-nightlight", icon: symbolic.Sun, header: "settings-page-nightlight"}, barItemParts{
+	m := config.ModuleNightlight.Path()
+	return barItemPage(config.ModuleNightlight, pageSpec{navKey: "settings-nav-nightlight", icon: symbolic.Sun, header: "settings-page-nightlight"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}}},
 		icons:    iconPerState(m+".icon-off", m+".icon-on"),
 	})
 }
 
 const (
-	nightlightPath = "modules.nightlight"
 	brightnessPath = "modules.brightness"
 )
 
 // displayLightSections are the Displays page's brightness and night
 // light: what the brightness and night light modules do to the screen.
 func displayLightSections() []sectionSpec {
-	const m = nightlightPath
+	m := config.ModuleNightlight.Path()
 	scheduled := shownWhen(m+".auto-schedule", switchedOn)
 	following := func(s config.NightlightSchedule) rowOpt { return shownWhen(m+".schedule", valueIn(string(s))) }
 	return []sectionSpec{
@@ -332,7 +358,7 @@ var gammaPercent = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
 // idleInhibitPage is pages/modules/idle_inhibit.
 func idleInhibitPage(*config.Config) pageSpec {
 	const m = "modules.idle-inhibit"
-	return barItemPage(config.ModuleIdleInhibit, pageSpec{id: "idle-inhibit", navKey: "settings-nav-idle-inhibit", icon: symbolic.Coffee, header: "settings-page-idle-inhibit"}, barItemParts{
+	return barItemPage(config.ModuleIdleInhibit, pageSpec{navKey: "settings-nav-idle-inhibit", icon: symbolic.Coffee, header: "settings-page-idle-inhibit"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{
 			field(m+".startup-duration", durationChips(inMinutes, after(15*time.Minute), after(30*time.Minute), after(time.Hour), after(2*time.Hour), zeroAs(untilOff))),
 			field(m + ".format"),
@@ -347,7 +373,7 @@ const focusSessionID = "focus-session"
 // focusPage is pages/modules/focus.
 func focusPage(*config.Config) pageSpec {
 	const m = "modules.focus"
-	return barItemPage(config.ModuleFocus, pageSpec{id: focusSessionID, navKey: "settings-nav-focus", icon: config.FocusIcon, header: "settings-page-focus"}, barItemParts{
+	return barItemPage(config.ModuleFocus, pageSpec{navKey: "settings-nav-focus", icon: config.FocusIcon, header: "settings-page-focus"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}}},
 		icons:    iconPerState(m + ".icon-name"),
 	})
@@ -356,7 +382,7 @@ func focusPage(*config.Config) pageSpec {
 // keybindModePage is pages/modules/keybind_mode.
 func keybindModePage(*config.Config) pageSpec {
 	const m = "modules.keybind-mode"
-	return barItemPage(config.ModuleKeybindMode, pageSpec{id: "keybind-mode", navKey: "settings-nav-keybind-mode", icon: symbolic.Layers, header: "settings-page-keybind-mode"}, barItemParts{
+	return barItemPage(config.ModuleKeybindMode, pageSpec{navKey: "settings-nav-keybind-mode", icon: symbolic.Layers, header: "settings-page-keybind-mode"}, barItemParts{
 		preview:  steppingThrough(config.ModuleKeybindMode, submapStates, "settings-bar-states-submap"),
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format"), field(m + ".auto-hide")}}},
 		icons:    iconPerState(m + ".icon-name"),
@@ -366,7 +392,7 @@ func keybindModePage(*config.Config) pageSpec {
 // keyboardInputPage is pages/modules/keyboard_input.
 func keyboardInputPage(*config.Config) pageSpec {
 	const m = "modules.keyboard-input"
-	return barItemPage(config.ModuleKeyboardInput, pageSpec{id: "keyboard-input", navKey: "settings-nav-keyboard-input", icon: symbolic.Keyboard, header: "settings-page-keyboard-input"}, barItemParts{
+	return barItemPage(config.ModuleKeyboardInput, pageSpec{navKey: "settings-nav-keyboard-input", icon: symbolic.Keyboard, header: "settings-page-keyboard-input"}, barItemParts{
 		preview:  steppingThrough(config.ModuleKeyboardInput, layoutStates, "settings-region-layout"),
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format"), field(m+".layout-alias-map", layoutAliasRow)}}},
 		icons:    iconPerState(m + ".icon-name"),
@@ -375,7 +401,7 @@ func keyboardInputPage(*config.Config) pageSpec {
 
 // microphonePage is pages/modules/microphone.
 func microphonePage(*config.Config) pageSpec {
-	return barItemPage(config.ModuleMicrophone, pageSpec{id: "microphone", navKey: "settings-nav-microphone", icon: symbolic.Mic, header: "settings-page-microphone"}, barItemParts{
+	return barItemPage(config.ModuleMicrophone, pageSpec{navKey: "settings-nav-microphone", icon: symbolic.Mic, header: "settings-page-microphone"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{field(microphonePath + ".format")}},
 			{title: "settings-section-capture", rows: []rowSpec{captureTilesRow()}},
@@ -387,7 +413,7 @@ func microphonePage(*config.Config) pageSpec {
 func mediaPage(*config.Config) pageSpec {
 	const m = "modules.media"
 	iconType := func(t config.MediaIconType) rowOpt { return shownWhen(m+".icon-type", valueIn(string(t))) }
-	return barItemPage(config.ModuleMedia, pageSpec{id: "media", navKey: "settings-nav-media", icon: symbolic.Music, header: "settings-page-media"}, barItemParts{
+	return barItemPage(config.ModuleMedia, pageSpec{navKey: "settings-nav-media", icon: symbolic.Music, header: "settings-page-media"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}},
 			{title: "settings-section-media-players", rows: []rowSpec{
@@ -414,7 +440,7 @@ var mediaIconPictures = map[string]picture{
 // netstatPage is pages/modules/netstat.
 func netstatPage(*config.Config) pageSpec {
 	const m = "modules.netstat"
-	return barItemPage(config.ModuleNetstat, pageSpec{id: "netstat", navKey: "settings-nav-netstat", icon: symbolic.Activity, header: "settings-page-netstat"}, barItemParts{
+	return barItemPage(config.ModuleNetstat, pageSpec{navKey: "settings-nav-netstat", icon: symbolic.Activity, header: "settings-page-netstat"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{
 			field(m+".poll-interval-ms", pollInterval),
 			field(m + ".interface"),
@@ -427,7 +453,7 @@ func netstatPage(*config.Config) pageSpec {
 // networkPage is pages/modules/network.
 func networkPage(*config.Config) pageSpec {
 	const m = "modules.network"
-	return barItemPage(config.ModuleNetwork, pageSpec{id: "network", navKey: "settings-nav-network", icon: symbolic.Wifi, header: "settings-page-network"}, barItemParts{
+	return barItemPage(config.ModuleNetwork, pageSpec{navKey: "settings-nav-network", icon: symbolic.Wifi, header: "settings-page-network"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".vpn-show")}}},
 		icons: stateIcons{states: []string{"settings-wifi-title", "settings-wifi-wired", "settings-network-link"}, rows: []gridRow{
 			{key: "settings-state-off", cells: stateIconCells(m+".wifi-disabled-icon", "", "")},
@@ -444,7 +470,7 @@ func networkPage(*config.Config) pageSpec {
 // powerProfilesPage is pages/modules/power_profiles.
 func powerProfilesPage(*config.Config) pageSpec {
 	const m = "modules.power-profiles"
-	return barItemPage(config.ModulePowerProfiles, pageSpec{id: "power-profiles", navKey: "settings-nav-power-profiles", icon: symbolic.Scale, header: "settings-page-power-profiles"}, barItemParts{
+	return barItemPage(config.ModulePowerProfiles, pageSpec{navKey: "settings-nav-power-profiles", icon: symbolic.Scale, header: "settings-page-power-profiles"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}}},
 		icons: stateIcons{states: []string{"settings-power-mode-power-saver", "settings-power-mode-balanced", "settings-power-mode-performance"}, rows: []gridRow{
 			{key: "settings-grid-icon", cells: stateIconCells(m+".icon-power-saver", m+".icon-balanced", m+".icon-performance")},
@@ -472,7 +498,7 @@ func powerPage(*config.Config) pageSpec {
 		command := m + "." + a + "-command"
 		commands[i] = field(command, enabledBy(m+".show-"+a), sessionCommandRow(command))
 	}
-	return barItemPage(config.ModulePower, pageSpec{id: "power", navKey: "settings-nav-power-menu", icon: symbolic.Power, header: "settings-page-power-menu"}, barItemParts{
+	return barItemPage(config.ModulePower, pageSpec{navKey: "settings-nav-power-menu", icon: symbolic.Power, header: "settings-page-power-menu"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-power-menu", rows: buttons},
 			{title: "settings-section-power-menu-commands", advanced: true, rows: commands},
@@ -483,7 +509,7 @@ func powerPage(*config.Config) pageSpec {
 
 // ramPage is pages/modules/ram.
 func ramPage(*config.Config) pageSpec {
-	return barItemPage(config.ModuleRAM, pageSpec{id: "ram", navKey: "settings-nav-ram", icon: symbolic.MemoryStick, header: "settings-page-ram"}, barItemParts{
+	return barItemPage(config.ModuleRAM, pageSpec{navKey: "settings-nav-ram", icon: symbolic.MemoryStick, header: "settings-page-ram"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{
 			field(ramPath+".poll-interval-ms", pollInterval),
 			field(ramPath + ".format"),
@@ -497,7 +523,7 @@ const ramPath = "modules.ram"
 // screenshotPage is pages/modules/screenshot.
 func screenshotPage(*config.Config) pageSpec {
 	const m = "modules.screenshot"
-	return barItemPage(config.ModuleScreenshot, pageSpec{id: "screenshot", navKey: "settings-nav-screenshot", icon: symbolic.Camera, header: "settings-page-screenshot"}, barItemParts{
+	return barItemPage(config.ModuleScreenshot, pageSpec{navKey: "settings-nav-screenshot", icon: symbolic.Camera, header: "settings-page-screenshot"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{field(m+".label", hinted(func() string { return locale.T().Get("settings-screenshot-label-placeholder") }))}},
 			{title: "settings-section-screenshot-save", rows: []rowSpec{
@@ -519,7 +545,7 @@ func screenshotPage(*config.Config) pageSpec {
 
 // separatorPage is pages/modules/separator.
 func separatorPage(*config.Config) pageSpec {
-	return barItemPage(config.ModuleSeparator, pageSpec{id: "separator", navKey: "settings-nav-separator", icon: symbolic.Minus, header: "settings-page-separator"}, barItemParts{
+	return barItemPage(config.ModuleSeparator, pageSpec{navKey: "settings-nav-separator", icon: symbolic.Minus, header: "settings-page-separator"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{
 			field("modules.separator.size", softPixels(1, 4)),
 			field("modules.separator.length"),
@@ -530,7 +556,7 @@ func separatorPage(*config.Config) pageSpec {
 // storagePage is pages/modules/storage.
 func storagePage(*config.Config) pageSpec {
 	const m = "modules.storage"
-	return barItemPage(config.ModuleStorage, pageSpec{id: "storage", navKey: "settings-nav-storage", icon: symbolic.HardDrive, header: "settings-page-storage"}, barItemParts{
+	return barItemPage(config.ModuleStorage, pageSpec{navKey: "settings-nav-storage", icon: symbolic.HardDrive, header: "settings-page-storage"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{
 			field(m+".poll-interval-ms", durationChips(inMilliseconds, after(10*time.Second), after(30*time.Second), after(time.Minute), after(5*time.Minute))),
 			field(storageMountPath, mountPoints),
@@ -543,7 +569,7 @@ func storagePage(*config.Config) pageSpec {
 // treemanPage is pages/modules/treeman.
 func treemanPage(*config.Config) pageSpec {
 	const m = "modules.treeman"
-	return barItemPage(config.ModuleTreeman, pageSpec{id: "treeman", navKey: "settings-nav-treeman", icon: symbolic.GraphStar, header: "settings-page-treeman"}, barItemParts{
+	return barItemPage(config.ModuleTreeman, pageSpec{navKey: "settings-nav-treeman", icon: symbolic.GraphStar, header: "settings-page-treeman"}, barItemParts{
 		note:     treemanNote,
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format"), field(m + ".hide-if-empty")}}},
 		icons: stateIcons{states: []string{"settings-state-ready", "settings-state-preparing", "settings-state-tearing-down", "settings-state-failed"}, rows: []gridRow{
@@ -555,7 +581,7 @@ func treemanPage(*config.Config) pageSpec {
 // weatherPage is pages/modules/weather.
 func weatherPage(*config.Config) pageSpec {
 	const m = "modules.weather"
-	return barItemPage(config.ModuleWeather, pageSpec{id: "weather", navKey: "settings-nav-weather", icon: symbolic.CloudSun, header: "settings-page-weather"}, barItemParts{
+	return barItemPage(config.ModuleWeather, pageSpec{navKey: "settings-nav-weather", icon: symbolic.CloudSun, header: "settings-page-weather"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{
 				field(m + ".provider"),
@@ -575,7 +601,7 @@ func weatherPage(*config.Config) pageSpec {
 // windowTitlePage is pages/modules/window_title.
 func windowTitlePage(*config.Config) pageSpec {
 	const m = "modules.window-title"
-	return barItemPage(config.ModuleWindowTitle, pageSpec{id: "window-title", navKey: "settings-nav-window-title", icon: symbolic.AppWindow, header: "settings-page-window-title"}, barItemParts{
+	return barItemPage(config.ModuleWindowTitle, pageSpec{navKey: "settings-nav-window-title", icon: symbolic.AppWindow, header: "settings-page-window-title"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{field(windowTitleFormatPath, windowTitleShow)}},
 			{title: "settings-section-custom-format", advanced: true, rows: []rowSpec{field(windowTitleFormatPath)}},
@@ -587,7 +613,7 @@ func windowTitlePage(*config.Config) pageSpec {
 
 // worldClockPage is pages/modules/world_clock.
 func worldClockPage(*config.Config) pageSpec {
-	return barItemPage(config.ModuleWorldClock, pageSpec{id: "world-clock", navKey: "settings-nav-world-clock", icon: symbolic.Globe, header: "settings-page-world-clock"}, barItemParts{
+	return barItemPage(config.ModuleWorldClock, pageSpec{navKey: "settings-nav-world-clock", icon: symbolic.Globe, header: "settings-page-world-clock"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(worldClockPath, worldClockRow)}}},
 		icons:    iconPerState("modules.world-clock.icon-name"),
 	})
@@ -596,7 +622,7 @@ func worldClockPage(*config.Config) pageSpec {
 // recorderPage is pages/modules/recorder.
 func recorderPage(*config.Config) pageSpec {
 	const m = "modules.recorder"
-	return barItemPage(config.ModuleRecorder, pageSpec{id: "recorder", navKey: "settings-nav-recorder", icon: symbolic.Video, header: "settings-page-recorder"}, barItemParts{
+	return barItemPage(config.ModuleRecorder, pageSpec{navKey: "settings-nav-recorder", icon: symbolic.Video, header: "settings-page-recorder"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{
 				field(m + ".format"),
@@ -614,7 +640,7 @@ func recorderPage(*config.Config) pageSpec {
 			{title: "settings-section-webcam", rows: []rowSpec{
 				field(m + ".webcam-enabled"),
 				field(m+".webcam-device", webcamDevice, enabledBy(m+".webcam-enabled")),
-				field(webcamXPath, withKey("settings-recorder-webcam-place"), webcamPlacerRow, enabledBy(m+".webcam-enabled")),
+				field(config.RecorderWebcamXPath, withKey("settings-recorder-webcam-place"), webcamPlacerRow, enabledBy(m+".webcam-enabled")),
 			}},
 			{title: "settings-section-instant-replay", rows: []rowSpec{
 				field(m + ".replay.enable"),
@@ -631,7 +657,7 @@ func recorderPage(*config.Config) pageSpec {
 // mailPage is pages/modules/mail.
 func mailPage(*config.Config) pageSpec {
 	const m = "modules.mail"
-	return barItemPage(config.ModuleMail, pageSpec{id: "mail", navKey: "settings-nav-mail", icon: symbolic.Mail, header: "settings-page-mail"}, barItemParts{
+	return barItemPage(config.ModuleMail, pageSpec{navKey: "settings-nav-mail", icon: symbolic.Mail, header: "settings-page-mail"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{
 				field(m + ".format"),
@@ -653,7 +679,7 @@ func mailPage(*config.Config) pageSpec {
 // systrayPage is pages/modules/systray.
 func systrayPage(*config.Config) pageSpec {
 	const m = "modules.systray"
-	return barItemPage(config.ModuleSystray, pageSpec{id: "systray", navKey: "settings-nav-systray", icon: symbolic.PanelTop, header: "settings-page-systray"}, barItemParts{sections: []sectionSpec{
+	return barItemPage(config.ModuleSystray, pageSpec{navKey: "settings-nav-systray", icon: symbolic.PanelTop, header: "settings-page-systray"}, barItemParts{sections: []sectionSpec{
 		{title: "settings-section-tray-items", rows: []rowSpec{field(trayBlacklistPath, trayItemsRow)}},
 		{title: "settings-section-general", rows: []rowSpec{
 			field(m+".icon-scale", sizeBase(config.SystrayIconBaseRem)),
@@ -681,7 +707,7 @@ func customPage(*config.Config) pageSpec {
 // minimizedWindowsPage is the minimized-windows module.
 func minimizedWindowsPage(*config.Config) pageSpec {
 	const m = "modules.minimized-windows"
-	return barItemPage(config.ModuleMinimizedWindows, pageSpec{id: "minimized-windows", navKey: "settings-nav-minimized-windows", icon: symbolic.AppWindow, header: "settings-page-minimized-windows"}, barItemParts{
+	return barItemPage(config.ModuleMinimizedWindows, pageSpec{navKey: "settings-nav-minimized-windows", icon: symbolic.AppWindow, header: "settings-page-minimized-windows"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{
 			field(m+".scope", pictureChoice(windowScopePictures)),
 			field(m + ".show-when-empty"),

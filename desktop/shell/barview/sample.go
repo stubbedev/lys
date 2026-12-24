@@ -117,7 +117,6 @@ func (s Sampler) item(item config.BarItem) widget.Widget {
 		OwnChrome(strip.Segments(), item, cfg)
 		return strip.Segments()
 	}
-	name := string(item.Module)
 	icon, hasIcon := cfg.SampleIcon(item.Module)
 	label, failure := sampleLabel(cfg, item.Module, hasIcon)
 	state, live := stateOf(item.Module, s.States)
@@ -125,7 +124,7 @@ func (s Sampler) item(item config.BarItem) widget.Widget {
 		label = jinja.RenderOr(moduleFormats[item.Module](cfg), state.vars)
 	}
 	b := NewButton(cfg, s.Font, Icon(icon), label)
-	b.Configure(ModuleTitle(name, cfg), ModuleButton(name, cfg))
+	b.Configure(ModuleTitle(item.Module, cfg), ModuleButton(item.Module, cfg))
 	if failure != "" {
 		b.SetFailure(failure)
 	}
@@ -223,7 +222,7 @@ var moduleFormats = map[config.BarModule]func(*config.Config) string{
 	config.ModuleWindowTitle:   func(c *config.Config) string { return c.WindowTitle.Format },
 }
 
-func formatPath(m config.BarModule) string { return "modules." + string(m) + ".format" }
+func formatPath(m config.BarModule) string { return m.Path() + ".format" }
 
 func sampleFormatLabel(m config.BarModule, format string) string {
 	vars := config.PlaceholderSamples(formatPath(m))
@@ -256,11 +255,11 @@ func sampleLabel(cfg *config.Config, m config.BarModule, hasIcon bool) (label, f
 	if format, ok := moduleFormats[m]; ok {
 		return sampleFormatLabel(m, format(cfg)), ""
 	}
-	if def, ok := CustomDefinition(string(m), cfg); ok {
+	if def, ok := CustomDefinition(m, cfg); ok {
 		return jinja.RenderOr(def.Format, config.ItemPlaceholderSamples[config.CustomModuleDefinition]("format")), ""
 	}
 	if hasIcon {
 		return "", ""
 	}
-	return ModuleTitle(string(m), cfg), ""
+	return ModuleTitle(m, cfg), ""
 }

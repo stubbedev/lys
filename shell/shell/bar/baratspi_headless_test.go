@@ -68,7 +68,7 @@ func readEveryModuleOverAtSpi(t *testing.T, loc string) {
 	built := modulesBuiltWithoutServices(t)
 	layout := config.BarLayout{Monitor: "*"}
 	for _, m := range built {
-		layout.Left = append(layout.Left, config.BarItem{Module: config.BarModule(m.name)})
+		layout.Left = append(layout.Left, config.BarItem{Module: m.name})
 	}
 	h := openHeadlessBar(t, config.Defaults(), layout)
 	var items []widget.Widget
@@ -84,7 +84,7 @@ func readEveryModuleOverAtSpi(t *testing.T, loc string) {
 		return nil
 	})
 
-	shown := map[string]bool{}
+	shown := map[config.BarModule]bool{}
 	var clock *barButton
 	expected := func() (exact map[string]int, titled []string) {
 		exact = map[string]int{}
@@ -94,7 +94,7 @@ func readEveryModuleOverAtSpi(t *testing.T, loc string) {
 					continue
 				}
 				shown[m.name] = true
-				title := titles.Get("bar-module-" + m.name)
+				title := titles.Get("bar-module-" + string(m.name))
 				buttons := treetest.WithClass(items[i], "bar-button")
 				if len(buttons) == 0 {
 					titled = append(titled, title)
@@ -105,7 +105,7 @@ func readEveryModuleOverAtSpi(t *testing.T, loc string) {
 					if b.Title() != title {
 						t.Errorf("%s's button is titled %q, want its %s title %q", m.name, b.Title(), loc, title)
 					}
-					if m.name == "clock" {
+					if m.name == config.ModuleClock {
 						clock = b
 					}
 					exact[barview.ModuleDescription(title, b.Detail(), b.Text())]++

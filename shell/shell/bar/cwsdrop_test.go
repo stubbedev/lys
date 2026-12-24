@@ -588,7 +588,7 @@ func TestHyprlandOtherMonitorFillsItsOwnCircle(t *testing.T) {
 	ctx := styledContext(t, cfg)
 	ctx.Hyprland = conn
 	ctx.Connector = "DP-1"
-	module, err := createOnHeadlessLoop("workspaces", ctx)
+	module, err := createOnHeadlessLoop(config.ModuleWorkspaces, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

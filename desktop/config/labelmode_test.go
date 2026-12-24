@@ -12,12 +12,12 @@ import (
 // the mode it means.
 func TestStatusModulesDefaultToTheHoverLabel(t *testing.T) {
 	cfg := Defaults()
-	for _, name := range []string{"audio", "microphone", "battery", "bluetooth", "brightness", "network", "notifications"} {
+	for _, name := range []BarModule{"audio", "microphone", "battery", "bluetooth", "brightness", "network", "notifications"} {
 		if b, ok := cfg.ModuleButton(name); !ok || b.Label != LabelHover {
 			t.Errorf("%s label = %q %v, want hover", name, b.Label, ok)
 		}
 	}
-	for name, want := range map[string]LabelMode{"clock": LabelAlways, "screenshot": LabelNever, "power": LabelNever} {
+	for name, want := range map[BarModule]LabelMode{"clock": LabelAlways, "screenshot": LabelNever, "power": LabelNever} {
 		if b, _ := cfg.ModuleButton(name); b.Label != want {
 			t.Errorf("%s label = %q, want %q", name, b.Label, want)
 		}

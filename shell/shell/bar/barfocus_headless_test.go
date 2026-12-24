@@ -42,7 +42,7 @@ const (
 // gives the keyboard back.
 func TestHeadlessPanelFocusWalksTheModules(t *testing.T) {
 	swaytest.Start(t)
-	clocks := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: "clock"}, {Module: "clock"}, {Module: "clock"}}}
+	clocks := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: config.ModuleClock}, {Module: config.ModuleClock}, {Module: config.ModuleClock}}}
 	h := openHeadlessBar(t, config.Defaults(), clocks)
 	buttons := h.buttons(3)
 	ringed := func(want int) func() error {
@@ -100,9 +100,9 @@ func TestHeadlessPanelFocusWalksTheModules(t *testing.T) {
 	focusedInside := make(chan bool, 4)
 	doOn(h.app, func() {
 		h.rt.ctx.Dropdowns.mu.Lock()
-		build := h.rt.ctx.Dropdowns.builders["calendar"]
+		build := h.rt.ctx.Dropdowns.builders[config.DropdownCalendar]
 		h.rt.ctx.Dropdowns.mu.Unlock()
-		inst, _ := h.rt.ctx.Dropdowns.instance("calendar", build)
+		inst, _ := h.rt.ctx.Dropdowns.instance(config.DropdownCalendar, build)
 		inside = widget.FirstFocusable(inst.content)
 		if inside != nil {
 			inside.(interface{ SetOnFocusChanged(func(bool)) }).SetOnFocusChanged(func(on bool) { focusedInside <- on })
@@ -113,7 +113,7 @@ func TestHeadlessPanelFocusWalksTheModules(t *testing.T) {
 	}
 	tap(walkEnter)
 	untilNil(h.t, "Enter opening the third module's calendar", func() error {
-		var name string
+		var name config.Dropdown
 		var checked []bool
 		doOn(h.app, func() {
 			h.rt.ctx.Dropdowns.mu.Lock()
@@ -123,7 +123,7 @@ func TestHeadlessPanelFocusWalksTheModules(t *testing.T) {
 				checked = append(checked, b.HasState(widget.StateChecked))
 			}
 		})
-		if name != "calendar" || checked[0] || checked[1] || !checked[2] {
+		if name != config.DropdownCalendar || checked[0] || checked[1] || !checked[2] {
 			return fmt.Errorf("open %q, buttons checked %v", name, checked)
 		}
 		return nil

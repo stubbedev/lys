@@ -222,6 +222,3 @@ func barItemPreview(k *kit, module barModuleOf) *livePreview {
 		return moduleSample(barview.Sampler{Config: cfg, Font: font, On: k.parts.session}, m)
 	})
 }
-
-// moduleSection is the config section of a built-in bar module.
-func moduleSection(m config.BarModule) string { return "modules." + string(m) }

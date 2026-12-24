@@ -18,7 +18,7 @@ func TestParseClickActionForms(t *testing.T) {
 	if action := config.ParseClickAction(""); action.Kind != config.ClickNone {
 		t.Errorf("empty = %+v, want none", action)
 	}
-	if action := config.ParseClickAction("dropdown:battery"); action.Kind != config.ClickDropdown || action.Dropdown != "battery" {
+	if action := config.OpenDropdown(config.DropdownBattery); action.Kind != config.ClickDropdown || action.Dropdown != config.DropdownBattery {
 		t.Errorf("dropdown = %+v", action)
 	}
 	if action := config.ParseClickAction("brightness:5"); action.Kind != config.ClickBrightness || action.Brightness != 5 {
@@ -150,7 +150,7 @@ func TestUnboundBarButtonConsumesScroll(t *testing.T) {
 func TestModuleWrapsTheButtonInModuleClasses(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	row := itemsZone([]config.BarItem{{Module: "clock"}}, ctx)
+	row := itemsZone([]config.BarItem{{Module: config.ModuleClock}}, ctx)
 	item := row.Children()[0].(*widget.Box).Children()[0].(*widget.Box)
 	if !item.HasClass("module") || !item.HasClass("clock") {
 		t.Fatalf("wrapper classes %v, want module + clock above the button", item.Classes())
@@ -309,7 +309,7 @@ func TestBarButtonThresholdsOverrideTheColors(t *testing.T) {
 	b := newBarButton(newTestContext(t, cfg), nil, "x")
 	b.configure("", batteryButton(cfg), config.ClickConfig{}, nil)
 	before := b.InlineStyle()
-	red := mustToken(config.TokenRed)
+	red := config.TokenRed.Color()
 	b.SetThresholds(config.ThresholdColors{LabelColor: &red})
 	if !strings.Contains(b.InlineStyle(), "--bar-btn-label-color: var(--red)") {
 		t.Errorf("threshold label color = %q", b.InlineStyle())
@@ -333,7 +333,7 @@ func TestLoadFileAppliesAndRejectsClickBindings(t *testing.T) {
 	if c.Battery.Clicks().LeftClick.Kind != config.ClickBrightnessToggle {
 		t.Errorf("left-click = %+v", c.Battery.Clicks().LeftClick)
 	}
-	if c.Battery.Clicks().ScrollDown.Dropdown != "battery" {
+	if c.Battery.Clicks().ScrollDown.Dropdown != config.DropdownBattery {
 		t.Errorf("scroll-down = %+v", c.Battery.Clicks().ScrollDown)
 	}
 
@@ -374,7 +374,7 @@ func TestBarButtonRoutesThroughTheRouter(t *testing.T) {
 // batteryButton is the battery module's bar-button view with its label
 // always shown, so the label these tests read lays out at rest.
 func batteryButton(cfg *config.Config) config.ButtonConfig {
-	b, _ := cfg.ModuleButton("battery")
+	b, _ := cfg.ModuleButton(config.ModuleBattery)
 	b.Label = config.LabelAlways
 	return b
 }
@@ -421,7 +421,7 @@ func TestBarButtonAccessibleNameIsItsLabel(t *testing.T) {
 func TestBarButtonHoldsOpenWhileItsDropdownIs(t *testing.T) {
 	for _, hold := range []barview.LabelHold{barview.LabelFrozen, barview.LabelFollows} {
 		freeze := hold == barview.LabelFrozen
-		layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: "clock"}}}
+		layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: config.ModuleClock}}}
 		bar := buildRootOnHeadlessLoop(styledContext(t, config.Defaults()), layout, "DP-1")
 		b := clockButton(bar)
 		b.SetLabel("12:30")
@@ -499,7 +499,7 @@ func TestALiveStatusButtonShowsItsLabelUnderThePointer(t *testing.T) {
 	reduced.SetMotion(anim.MotionReduced)
 	for _, mode := range []config.LabelMode{config.LabelHover, config.LabelAlways} {
 		cfg := config.Defaults()
-		bc, _ := cfg.ModuleButton("battery")
+		bc, _ := cfg.ModuleButton(config.ModuleBattery)
 		if bc.Label != config.LabelHover {
 			t.Fatalf("the battery's label defaults to %q, want hover", bc.Label)
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -26,7 +27,7 @@ func NewCombi(children []launcher.Mode, displayFormat string) *Combi {
 }
 
 // Name is "combi".
-func (*Combi) Name() string { return "combi" }
+func (*Combi) Name() string { return config.LauncherModeCombi }
 
 func (c *Combi) merge() launcher.ModeState {
 	var items []launcher.Item
@@ -45,7 +46,7 @@ func (c *Combi) merge() launcher.ModeState {
 			c.locals = append(c.locals, uint32(li))
 		}
 	}
-	return launcher.ModeState{Items: items, Prompt: "combi"}
+	return launcher.ModeState{Items: items, Prompt: config.LauncherModeCombi}
 }
 
 func combiVars(mode, text string) map[string]string {

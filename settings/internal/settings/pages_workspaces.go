@@ -48,7 +48,7 @@ func workspacesPage(on compositor.Kind) pageSpec {
 			key("occupied-color"), key("empty-color"), key("container-bg-color"),
 		}},
 	}
-	return barItemPage(config.ModuleWorkspaces, pageSpec{id: "workspaces", navKey: "settings-nav-workspaces", icon: symbolic.Grid2x2, header: "settings-page-workspaces"}, barItemParts{
+	return barItemPage(config.ModuleWorkspaces, pageSpec{navKey: "settings-nav-workspaces", icon: symbolic.Grid2x2, header: "settings-page-workspaces"}, barItemParts{
 		note:     func(k *kit) widget.Widget { return workspacesCompositorNote(k, on) },
 		sections: honouredOn(on, sections),
 		icons:    iconPerState(workspacesModule+".app-icons-fallback", workspacesModule+".app-icons-empty"),

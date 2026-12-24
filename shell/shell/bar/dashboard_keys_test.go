@@ -60,12 +60,12 @@ func (d *dashboardKeys) openHoldingKeys() {
 	cfg := d.reg.cfg
 	reads := d.network.reads.Load()
 	apptest.On(d.a, func() error {
-		inst, _ := d.reg.instance("dashboard", noRadiosDashboard)
+		inst, _ := d.reg.instance(config.DropdownDashboard, noRadiosDashboard)
 		content, panel := inst.content, inst.panel
 		panel.clamp(900)
 		d.view = panel.child.(*dashboardView)
 		d.track(content)
-		width, _, _ := dropdownDims("dashboard", cfg)
+		width, _, _ := dropdownDims(config.DropdownDashboard, cfg)
 		pc := dropdownPopover(cfg, d.anchor, content, widget.Size{W: width, H: 900})
 		pc.OnClosed = d.view.dropdownHidden
 		pc.Focus = d.view.firstControl()
@@ -444,7 +444,7 @@ func regionDiffers(a, b []byte, w int, r render.Rect) bool {
 func TestDashboardFocusShowsOnEveryControl(t *testing.T) {
 	ctx := withPowerMenu(lookContext(t))
 	v := openView(t, ctx, noRadiosDashboard).(*dashboardView)
-	data, w, h, root := paintPreview(ctx, v, "dashboard")
+	data, w, h, root := paintPreview(ctx, v, config.DropdownDashboard)
 	r := &widget.Router{Root: root}
 	rest := repaint(ctx, root)
 	dir := os.Getenv(previewDirEnv)

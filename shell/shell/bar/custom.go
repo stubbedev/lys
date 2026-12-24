@@ -367,7 +367,7 @@ func newCustom(ctx ModuleContext, def config.CustomModuleDefinition) (Module, er
 // command's lines, or its output at the start and on the interval.
 func (m *customModule) followCommand(command string) error {
 	spec := samplerSpec[customSample]{
-		key:  configKey("custom/"+m.def.Id, m.ctx.Config),
+		key:  configKey(config.CustomModule(m.def.Id), m.ctx.Config),
 		same: func(a, b customSample) bool { return a == b },
 	}
 	if m.def.Mode == config.ExecutionModeWatch {

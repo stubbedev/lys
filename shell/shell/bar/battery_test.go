@@ -66,8 +66,8 @@ func TestThresholdMatching(t *testing.T) {
 }
 
 func TestEvaluateThresholdsLastMatchWinsPerColor(t *testing.T) {
-	warn, _ := config.ParseColorValue("status-warning")
-	errc, _ := config.ParseColorValue("status-error")
+	warn := config.TokenStatusWarning.Color()
+	errc := config.TokenStatusError.Color()
 	entries := []config.ThresholdEntry{
 		{Above: ptrF(50), IconColor: &warn, LabelColor: &warn},
 		{Above: ptrF(90), IconColor: &errc},
@@ -173,10 +173,7 @@ func (f *fakeBattery) setPeripherals(list ...powersupply.Peripheral) {
 
 func TestBatteryModuleRendersAndRestyles(t *testing.T) {
 	cfg := config.Defaults()
-	cv, err := config.ParseColorValue("status-error")
-	if err != nil {
-		t.Fatal(err)
-	}
+	cv := config.TokenStatusError.Color()
 	// label-color recolors the label; icon-color the icon.
 	cfg.Thresholds.Battery = []config.ThresholdEntry{{Below: ptrF(20), LabelColor: &cv, IconColor: &cv}}
 	cfg.Bar.Layout = []config.BarLayout{{Monitor: "*"}}
@@ -187,7 +184,7 @@ func TestBatteryModuleRendersAndRestyles(t *testing.T) {
 	// App is required by the module; Invoke is what the subscription
 	// pumps through. Build with a nil App is refused, so run the module
 	// lifecycle by hand here: construct, read, restyle.
-	if _, err := createOnHeadlessLoop("battery", ctx); err == nil {
+	if _, err := createOnHeadlessLoop(config.ModuleBattery, ctx); err == nil {
 		t.Fatal("nil App: want an error (no loop to subscribe on)")
 	}
 

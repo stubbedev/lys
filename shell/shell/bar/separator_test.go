@@ -15,7 +15,7 @@ import (
 func separatorBar(t *testing.T, cfg *config.Config, loc config.Location, size widget.Size) (*widget.Bar, *widget.BarSeparator) {
 	t.Helper()
 	cfg.Bar.Location = loc
-	layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: "clock"}, {Module: "separator"}, {Module: "clock"}}}
+	layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: config.ModuleClock}, {Module: config.ModuleSeparator}, {Module: config.ModuleClock}}}
 	bar := buildRootOnHeadlessLoop(styledContext(t, cfg), layout, "DP-1")
 	settleBar(bar, size)
 	item := bar.Start().Children()[1].(*widget.Box).Children()[0]

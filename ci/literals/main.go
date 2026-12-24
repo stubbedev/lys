@@ -55,7 +55,7 @@ func run(args []string, stderr io.Writer) error {
 	}
 	findings := judgeAll(found)
 	if *shrink {
-		old = old.shrunk(findings)
+		old = old.shrunk(allowed.owed(findings))
 		text, err := old.text()
 		if err != nil {
 			return err

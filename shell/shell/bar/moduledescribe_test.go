@@ -23,7 +23,7 @@ func TestEveryModuleHasATitle(t *testing.T) {
 			t.Fatal(err)
 		}
 		for name := range builtinFactories() {
-			if !strings.Contains(src, "\nbar-module-"+name+" = ") {
+			if !strings.Contains(src, "\nbar-module-"+string(name)+" = ") {
 				t.Errorf("%s: module %q has no bar-module-%s title", loc, name, name)
 			}
 		}
@@ -33,11 +33,11 @@ func TestEveryModuleHasATitle(t *testing.T) {
 // Every built-in module that builds without its services is named by
 // its title, then its state, and shows the same as its tooltip.
 func TestEveryBuiltModuleIsNamedByItsTitleAndState(t *testing.T) {
-	var built []string
+	var built []config.BarModule
 	for _, m := range modulesBuiltWithoutServices(t) {
 		name := m.name
 		built = append(built, name)
-		title := i18n.T("bar-module-" + name)
+		title := i18n.T("bar-module-" + string(name))
 		for _, w := range treetest.WithClass(m.row, "bar-button") {
 			b, ok := w.(*barButton)
 			if !ok {
@@ -62,7 +62,7 @@ func TestEveryBuiltModuleIsNamedByItsTitleAndState(t *testing.T) {
 // mountWithoutServices mounts name in a bar row as the bar does, with
 // no service behind it; ok is false for a module that needs one, which
 // refuses (an error) or reaches for it (a nil dereference).
-func mountWithoutServices(t *testing.T, name string) (row *widget.Box, loop eventLoop, ok bool) {
+func mountWithoutServices(t *testing.T, name config.BarModule) (row *widget.Box, loop eventLoop, ok bool) {
 	defer func() {
 		if recover() != nil {
 			ok = false
@@ -73,9 +73,9 @@ func mountWithoutServices(t *testing.T, name string) (row *widget.Box, loop even
 	return row, ctx.loop, mountInto(row, ctx, name) == nil
 }
 
-func mountInto(row *widget.Box, ctx ModuleContext, name string) error {
+func mountInto(row *widget.Box, ctx ModuleContext, name config.BarModule) error {
 	return onHeadlessLoop(ctx.loop, func() error {
-		return appendModule(row, config.BarItem{Module: config.BarModule(name)}, ctx)
+		return appendModule(row, config.BarItem{Module: name}, ctx)
 	})
 }
 
@@ -117,7 +117,7 @@ func TestABarButtonIsNamedByItsTitleAndState(t *testing.T) {
 func TestAnUnchangedStateMarksNothing(t *testing.T) {
 	cfg := config.Defaults()
 	b := newBarButton(newTestContext(t, cfg), nil, "")
-	b.configure("Audio", barview.ModuleButton("audio", cfg), config.ClickConfig{}, nil)
+	b.configure("Audio", barview.ModuleButton(config.ModuleAudio, cfg), config.ClickConfig{}, nil)
 	b.SetLabel("40%")
 	b.SetDescription("40%, muted")
 	changed, stop := widget.WatchA11y()
@@ -139,8 +139,8 @@ func TestEnterAndSpaceRunAModulesPrimaryBinding(t *testing.T) {
 	cfg := config.Defaults()
 	b := newBarButton(newTestContext(t, cfg), nil, "")
 	var ran []config.ClickAction
-	open := config.ParseClickAction("dropdown:calendar")
-	b.configure("Clock", barview.ModuleButton("clock", cfg), config.ClickConfig{LeftClick: open, RightClick: config.ParseClickAction("true")}, func(a config.ClickAction, _ bindingInput) { ran = append(ran, a) })
+	open := config.OpenDropdown(config.DropdownCalendar)
+	b.configure("Clock", barview.ModuleButton(config.ModuleClock, cfg), config.ClickConfig{LeftClick: open, RightClick: config.ParseClickAction("true")}, func(a config.ClickAction, _ bindingInput) { ran = append(ran, a) })
 	b.KeyAction(widget.KeyEnter, 0)
 	b.InsertRune(' ')
 	b.KeyAction(widget.KeyLeft, 0)
@@ -152,7 +152,7 @@ func TestEnterAndSpaceRunAModulesPrimaryBinding(t *testing.T) {
 
 // builtModule is a built-in module mounted alone in a bar row.
 type builtModule struct {
-	name string
+	name config.BarModule
 	row  *widget.Box
 	loop eventLoop
 }
@@ -171,4 +171,4 @@ func modulesBuiltWithoutServices(t *testing.T) []builtModule {
 
 // modulesThatNeedNoService are modules every bar can show, with no
 // service running.
-var modulesThatNeedNoService = []string{"clock", "dashboard", "idle-inhibit", "power", "screenshot"}
+var modulesThatNeedNoService = []config.BarModule{config.ModuleClock, config.ModuleDashboard, config.ModuleIdleInhibit, config.ModulePower, config.ModuleScreenshot}

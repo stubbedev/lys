@@ -45,14 +45,14 @@ func DefaultsDashboard() DashboardConfig {
 	return DashboardConfig{
 		IconOverride: "",
 		BorderShow:   false,
-		BorderColor:  mustColor("yellow"),
-		IconColor:    mustColor("auto"),
-		IconBgColor:  mustColor("yellow"),
+		BorderColor:  TokenYellow.Color(),
+		IconColor:    ColorValue{Kind: ColorAuto},
+		IconBgColor:  TokenYellow.Color(),
 		RightClick:   ClickAction{},
 		MiddleClick:  ClickAction{},
 		ScrollUp:     ClickAction{},
 		ScrollDown:   ClickAction{},
-		LeftClick:    ParseClickAction("dropdown:dashboard"),
+		LeftClick:    OpenDropdown(DropdownDashboard),
 		TempWarning:  65,
 		TempError:    85,
 		UserSession: UserSessionConfig{

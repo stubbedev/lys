@@ -17,7 +17,7 @@ type Keys struct {
 func NewKeys(bindings []config.LauncherBinding) *Keys { return &Keys{bindings: bindings} }
 
 // Name is "keys".
-func (*Keys) Name() string { return "keys" }
+func (*Keys) Name() string { return config.LauncherModeKeys }
 
 // Load lists "kb-<action>: <keys>" rows, none selectable.
 func (k *Keys) Load(context.Context) launcher.ModeState {
@@ -26,7 +26,7 @@ func (k *Keys) Load(context.Context) launcher.ModeState {
 		items[i] = launcher.NewItem("kb-" + b.Action + ": " + b.Keys)
 		items[i].Flags |= launcher.FlagNonselectable
 	}
-	return launcher.ModeState{Items: items, Prompt: "keys", NoCustom: true}
+	return launcher.ModeState{Items: items, Prompt: config.LauncherModeKeys, NoCustom: true}
 }
 
 // Activate does nothing.

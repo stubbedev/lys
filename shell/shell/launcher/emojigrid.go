@@ -17,9 +17,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// EmojiMode is the mode name that opens the emoji grid rather than a list.
-const EmojiMode = "emoji"
-
 // The grid's measures, in logical pixels at scale 1.
 const (
 	emojiColumns = 10
@@ -29,7 +26,7 @@ const (
 )
 
 func wantsEmojiGrid(o launcheripc.SessionOptions) bool {
-	return !o.Dmenu && o.ErrorMessage == nil && o.Mode != nil && *o.Mode == EmojiMode
+	return !o.Dmenu && o.ErrorMessage == nil && o.Mode != nil && *o.Mode == config.LauncherModeEmoji
 }
 
 // emojiGrid is one emoji grid session on the UI loop: every emoji in the

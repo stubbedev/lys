@@ -261,7 +261,7 @@ func TestRowsOfAnOffFeatureFollowItsSwitch(t *testing.T) {
 		{"launcher", "launcher.sort", func(path string) bool { return path == "launcher.sorting-method" }},
 		{"recorder", "modules.recorder.microphone", func(path string) bool { return path == "modules.recorder.microphone-device" }},
 		{"recorder", "modules.recorder.webcam-enabled", func(path string) bool {
-			return path == "modules.recorder.webcam-device" || path == webcamXPath
+			return path == "modules.recorder.webcam-device" || path == config.RecorderWebcamXPath
 		}},
 	} {
 		p, ok := pageByID(layout(config.Defaults(), parts{shell: true, wm: true}), tc.page)

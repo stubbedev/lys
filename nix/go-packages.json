@@ -1149,6 +1149,7 @@
     "imports": [
       "ctl/dial",
       "ctl/op",
+      "desktop/config",
       "lib/third_party/godbus",
       "shell/service/launcher/rofi",
       "shell/service/launcher/rowid",

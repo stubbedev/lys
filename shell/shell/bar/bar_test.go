@@ -74,8 +74,8 @@ func TestZonesSpaceItemsByTheGroupSpacing(t *testing.T) {
 	cfg.Bar.GroupSpacing = config.Size{Value: 20, Unit: config.SizePixels}
 	cfg.Bar.ModuleSpacing = config.Size{Value: 3, Unit: config.SizePixels}
 	layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{
-		{Module: "clock"},
-		{Group: &config.BarGroup{Name: "g", Modules: []config.BarItem{{Module: "clock"}, {Module: "clock"}}}},
+		{Module: config.ModuleClock},
+		{Group: &config.BarGroup{Name: "g", Modules: []config.BarItem{{Module: config.ModuleClock}, {Module: config.ModuleClock}}}},
 	}}
 	bar := buildRootOnHeadlessLoop(newTestContext(t, cfg), layout, "DP-1")
 	settleBar(bar, widget.Size{W: 1600, H: 60})

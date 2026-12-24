@@ -98,11 +98,44 @@ type LauncherConfig struct {
 	Emoji LauncherEmojiConfig `cfg:"emoji"`
 }
 
+// The modes the launcher builds itself.
+const (
+	// The desktop applications.
+	LauncherModeDrun = "drun"
+	// The programs on PATH.
+	LauncherModeRun = "run"
+	// The open windows.
+	LauncherModeWindow = "window"
+	// The open windows of the current workspace.
+	LauncherModeWindowCD = "windowcd"
+	// The SSH hosts.
+	LauncherModeSSH = "ssh"
+	// One folder at a time.
+	LauncherModeFileBrowser = "filebrowser"
+	// Every file under a folder.
+	LauncherModeRecursiveBrowser = "recursivebrowser"
+	// The indexed files.
+	LauncherModeFiles = "files"
+	// The launcher's own key bindings.
+	LauncherModeKeys = "keys"
+	// A calculator.
+	LauncherModeCalc = "calc"
+	// The clipboard history.
+	LauncherModeClipboard = "clipboard"
+	// The emoji.
+	LauncherModeEmoji = "emoji"
+	// The Bitwarden vault.
+	LauncherModeVault = "vault"
+	// Several modes as one.
+	LauncherModeCombi = "combi"
+)
+
 // LauncherBuiltinModes are the modes the launcher builds itself; any other
 // mode name is a `scripts` key.
 var LauncherBuiltinModes = []string{
-	"drun", "run", "window", "windowcd", "ssh", "filebrowser", "recursivebrowser", "files",
-	"keys", "calc", "clipboard", "emoji", "vault", "combi",
+	LauncherModeDrun, LauncherModeRun, LauncherModeWindow, LauncherModeWindowCD, LauncherModeSSH,
+	LauncherModeFileBrowser, LauncherModeRecursiveBrowser, LauncherModeFiles, LauncherModeKeys,
+	LauncherModeCalc, LauncherModeClipboard, LauncherModeEmoji, LauncherModeVault, LauncherModeCombi,
 }
 
 // LauncherEmojiConfig is a [launcher] schema type.
@@ -789,7 +822,7 @@ func DefaultsLauncher() LauncherConfig {
 		Location:       LauncherCenter,
 		Width:          Scale(1),
 		Lines:          10,
-		Modes:          []string{"drun", "run", "window"},
+		Modes:          []string{LauncherModeDrun, LauncherModeRun, LauncherModeWindow},
 		Cycle:          true,
 		Matching:       MatchingNormal,
 		Tokenize:       true,
@@ -831,7 +864,7 @@ func DefaultsLauncher() LauncherConfig {
 			DirectoriesFirst: true,
 		},
 		Combi: LauncherCombiConfig{
-			Modes:         []string{"window", "drun", "run"},
+			Modes:         []string{LauncherModeWindow, LauncherModeDrun, LauncherModeRun},
 			DisplayFormat: "{text}",
 			Files:         true,
 		},

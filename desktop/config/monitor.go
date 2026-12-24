@@ -2,6 +2,10 @@ package config
 
 import "strings"
 
+// PrimaryMonitor is the value that targets the primary output instead of a
+// connector.
+const PrimaryMonitor = "primary"
+
 // monitorTarget is "primary" (the zero value) or a connector name; the
 // OSD and the notification popups share it. "primary" matches
 // case-insensitively and serializes back as "primary".
@@ -10,7 +14,7 @@ type monitorTarget struct {
 }
 
 func onConnector(name string) monitorTarget {
-	if strings.EqualFold(name, "primary") {
+	if strings.EqualFold(name, PrimaryMonitor) {
 		return monitorTarget{}
 	}
 	return monitorTarget{connector: name}
@@ -44,7 +48,7 @@ func (m *monitorTarget) UnmarshalConfig(v any) error {
 // MarshalConfig implements Marshaler.
 func (m monitorTarget) MarshalConfig() any {
 	if m.IsPrimary() {
-		return "primary"
+		return PrimaryMonitor
 	}
 	return m.connector
 }
@@ -53,12 +57,12 @@ func (monitorTarget) configSchema(*schemaGen) Schema {
 	return Schema{
 		"type":        "string",
 		"description": `"primary" (lys-wm's primary_output, else the first output) or a monitor connector name (e.g. "DP-1")`,
-		"default":     "primary",
-		"x-variants":  []any{"primary"},
+		"default":     PrimaryMonitor,
+		"x-variants":  []any{PrimaryMonitor},
 	}
 }
 
-func (monitorTarget) configVariants() []string { return []string{"primary"} }
+func (monitorTarget) configVariants() []string { return []string{PrimaryMonitor} }
 
 // OsdMonitor is the OSD's target monitor.
 type OsdMonitor struct{ monitorTarget }

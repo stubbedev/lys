@@ -20,16 +20,14 @@ const (
 )
 
 const (
-	webcamXPath    = "modules.recorder.webcam-x"
-	webcamYPath    = "modules.recorder.webcam-y"
 	webcamSizePath = "modules.recorder.webcam-size"
 )
 
 func webcamPlacerRow(r *rowSpec) {
 	r.fullWidth = true
-	r.also = []string{webcamYPath, webcamSizePath}
+	r.also = []string{config.RecorderWebcamYPath, webcamSizePath}
 	r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-		return newWebcamPlacer(s, pathSlot(k.store, webcamYPath), pathSlot(k.store, webcamSizePath))
+		return newWebcamPlacer(s, pathSlot(k.store, config.RecorderWebcamYPath), pathSlot(k.store, webcamSizePath))
 	}
 }
 

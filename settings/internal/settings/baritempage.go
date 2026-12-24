@@ -45,6 +45,7 @@ func barItemPage(module config.BarModule, page pageSpec, parts barItemParts) pag
 	if preview == nil {
 		preview = func(k *kit) previewWidget { return barItemPreview(k, only(module)) }
 	}
+	page.id = modulePageID(module)
 	page.lead = func(k *kit) widget.Widget {
 		head := newBarItemHead(k, only(module), preview(k)).onPage()
 		if parts.note == nil {
@@ -135,7 +136,7 @@ func iconsSection(icons stateIcons, more []rowSpec) (sectionSpec, bool) {
 // thresholdsSection holds the module's own thresholds, or links to the
 // shared warning levels it reads; which, the config's schema says.
 func thresholdsSection(module config.BarModule, own []rowSpec) (sectionSpec, bool) {
-	path := moduleSection(module) + ".thresholds"
+	path := module.Path() + ".thresholds"
 	if hasKey(path) != slices.ContainsFunc(own, func(r rowSpec) bool { return r.path == path }) {
 		log.Panicf("settings: the %s page edits thresholds %v, but the schema's %s exists: %v", module, own, path, hasKey(path))
 	}

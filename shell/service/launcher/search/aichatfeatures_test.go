@@ -429,7 +429,7 @@ func TestAIContextExhaustionIsReportedAndSendsNothing(t *testing.T) {
 	cfg := config.LauncherAIConfig{
 		Provider: "fake",
 		Providers: config.AIProviderList{{
-			Name: "fake", Kind: "ollama", Model: "model-1",
+			Name: "fake", Kind: config.ProviderOllama, Model: "model-1",
 			Models: []config.LauncherAIModel{{ID: "model-1", ContextLimit: 200}},
 		}},
 	}
@@ -477,7 +477,7 @@ func TestAIChatTrimsOlderTurnsForTheProviderAndShowsTheBudget(t *testing.T) {
 	cfg := config.LauncherAIConfig{
 		Provider: "fake",
 		Providers: config.AIProviderList{{
-			Name: "fake", Kind: "ollama", Model: "model-1",
+			Name: "fake", Kind: config.ProviderOllama, Model: "model-1",
 			Models: []config.LauncherAIModel{{ID: "model-1", ContextLimit: 400}},
 		}},
 	}

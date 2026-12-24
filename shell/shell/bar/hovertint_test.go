@@ -23,7 +23,7 @@ func tintBar(t *testing.T, ctx ModuleContext) (*widget.Bar, *trayEntry) {
 	store.Put(item)
 	ctx.SNI, ctx.Tray = store, &fakeTray{}
 	ctx.Attachers = &[]interface{ Attach(app.Host) }{}
-	layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: "systray"}}, Center: []config.BarItem{{Module: "clock"}}}
+	layout := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: config.ModuleSystray}}, Center: []config.BarItem{{Module: config.ModuleClock}}}
 	bar := buildRootOnHeadlessLoop(ctx, layout, "DP-1")
 	settleBar(bar, widget.Size{W: tintBarW, H: tintBarH})
 	for _, a := range *ctx.Attachers {

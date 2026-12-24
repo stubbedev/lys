@@ -59,7 +59,7 @@ func TestFillBarRefillsTheSameRoot(t *testing.T) {
 	next := config.Defaults()
 	next.Bar.Padding = config.Px(30)
 	next.Bar.InsetEdge = config.Px(8)
-	layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: "clock"}, {Module: "clock"}}}
+	layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: config.ModuleClock}, {Module: config.ModuleClock}}}
 	fillBar(bar, styledContext(t, next), layout)
 	if !widget.HasClass(bar, "floating") || !widget.HasClass(bar, "DP-1") || !widget.HasClass(bar, "top") {
 		t.Errorf("refilled classes %v, want floating beside DP-1 and top", bar.Classes())
@@ -157,7 +157,7 @@ func TestBarReloadKeepsTheSurface(t *testing.T) {
 
 	taller := config.Defaults()
 	taller.Bar.Padding = config.Px(30)
-	twoClocks := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: "clock"}, {Module: "clock"}}}
+	twoClocks := config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: config.ModuleClock}, {Module: config.ModuleClock}}}
 	reload(taller, twoClocks)
 	wait("the taller bar's zone", func() bool { h := thickness(); return h > before && reservedTop(t) == h })
 	doOn(application, func() {

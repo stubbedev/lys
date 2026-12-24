@@ -104,7 +104,7 @@ func startEchoTray(t *testing.T, echo bool) (*systrayModule, *echoMenu, string) 
 	ctx := newTestContext(t, config.Defaults())
 	ctx.SNI, ctx.Tray = store, NewTrayService(host)
 	var module Module
-	onHeadlessLoop(ctx.loop, func() bool { module, err = ctx.create("systray"); return true })
+	onHeadlessLoop(ctx.loop, func() bool { module, err = ctx.create(config.ModuleSystray); return true })
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
