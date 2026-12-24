@@ -43,7 +43,7 @@ func (p *covered) radii() render.Corners {
 }
 
 // fraction is a sixteenth to 1, which it is half the time.
-func (p *covered) fraction() float64 { return float64(min(16, 1+p.rng.IntN(32))) / 16 }
+func (p *covered) fraction() float64 { return float64(float64(min(16, 1+p.rng.IntN(32))) / 16) }
 
 // color is opaque three times in four.
 func (p *covered) color() render.Color {
