@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -87,15 +88,19 @@ var grabTargets = map[string]uint32{"screen": targetScreen, "window": targetPick
 
 // screenshotChooser asks what to capture: the whole screen, a window
 // the user then picks, or an area, and whether to show the pointer.
-var screenshotChooser = portaldialogs.AccessRequest{
-	Title: "Take a screenshot", Subtitle: "Choose what to capture.",
-	GrantLabel: "Take Screenshot", DenyLabel: "Cancel", Icon: screenshotIcon,
-	Choices: []portaldialogs.Choice{
-		{ID: choiceGrab, Label: "Grab", Initial: "screen", Options: []portaldialogs.Option{
-			{ID: "screen", Label: "Whole screen"}, {ID: "window", Label: "A window"}, {ID: "area", Label: "An area"},
-		}},
-		{ID: choicePointer, Label: "Show the pointer"},
-	},
+func screenshotChooser() portaldialogs.AccessRequest {
+	return portaldialogs.AccessRequest{
+		Title: i18n.T("portal-screenshot-title"), Subtitle: i18n.T("portal-screenshot-subtitle"),
+		GrantLabel: i18n.T("portal-screenshot-take"), DenyLabel: i18n.T("portal-cancel"), Icon: screenshotIcon,
+		Choices: []portaldialogs.Choice{
+			{ID: choiceGrab, Label: i18n.T("portal-screenshot-grab"), Initial: "screen", Options: []portaldialogs.Option{
+				{ID: "screen", Label: i18n.T("portal-screenshot-screen")},
+				{ID: "window", Label: i18n.T("portal-screenshot-window")},
+				{ID: "area", Label: i18n.T("portal-screenshot-area")},
+			}},
+			{ID: choicePointer, Label: i18n.T("portal-screenshot-pointer")},
+		},
+	}
 }
 
 // chosenShot reads the chooser's answers; false for a grab it did not
@@ -140,7 +145,7 @@ func (s screenshotPortal) Screenshot(handle dbus.ObjectPath, appID, parent strin
 	defer c.end()
 	c.modal(options)
 	if ask {
-		allowed, selections, err := dialogs.Access(c.onShell(), c.caller, screenshotChooser)
+		allowed, selections, err := dialogs.Access(c.onShell(), c.caller, screenshotChooser())
 		if code := c.response("screenshot chooser", allowed, err); code != portalrequest.ResponseSuccess {
 			return code, Vardict{}, nil
 		}

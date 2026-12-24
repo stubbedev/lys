@@ -36,19 +36,14 @@ const (
 // Known reports whether d is one of the answers.
 func (d Decision) Known() bool { return d == AllowOnce || d == AllowChat || d == Deny }
 
-// Request is one question, (sssssss): its title, its body and the labels of
-// its buttons, "" for the shell's own.
+// Request is one question, (ssss): its title and its body.
 type Request struct {
-	Title      string
-	Body       string
-	GrantLabel string
-	DenyLabel  string
+	Title string
+	Body  string
 	// Tool is what the caller wants to use.
 	Tool string
 	// ChatID is the chat the tool is wanted in, "" for none.
 	ChatID string
-	// AllowChatLabel names AllowChat.
-	AllowChatLabel string
 }
 
 // Host asks the user, blocking until they answer or ctx ends: the caller

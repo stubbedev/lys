@@ -31,8 +31,8 @@ func (h *host) Decide(_ context.Context, c portaldialogs.Caller, r dialogqueueip
 const asker = "claude-code"
 
 var question = dialogqueueipc.Request{
-	Title: "Allow mail.send?", Body: "To: a@b\nSubject: Hi\n\nHello", GrantLabel: "Allow", DenyLabel: "Deny",
-	Tool: "mail.send", ChatID: "chat-1", AllowChatLabel: "Always for this chat",
+	Title: "Allow mail.send?", Body: "To: a@b\nSubject: Hi\n\nHello",
+	Tool: "mail.send", ChatID: "chat-1",
 }
 
 func TestEveryAnswerReachesTheCaller(t *testing.T) {

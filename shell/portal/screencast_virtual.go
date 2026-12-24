@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
@@ -31,10 +32,12 @@ const virtualDisplayIcon = symbolic.Monitor
 
 // virtualConsent asks before an app adds an output: windows can move
 // onto it, and only the app shows it.
-var virtualConsent = portaldialogs.AccessRequest{
-	Title:      "Add a virtual display?",
-	Body:       "It wants to add a virtual display: your desktop extends onto a new screen that only it shows, and windows can be moved there.",
-	GrantLabel: "Add Display", DenyLabel: "Deny", Icon: virtualDisplayIcon,
+func virtualConsent() portaldialogs.AccessRequest {
+	return portaldialogs.AccessRequest{
+		Title:      i18n.T("portal-virtual-title"),
+		Body:       i18n.T("portal-virtual-body"),
+		GrantLabel: i18n.T("portal-virtual-add"), DenyLabel: i18n.T("portal-deny"), Icon: virtualDisplayIcon,
+	}
 }
 
 // offeredSources is what the session can share: monitors and windows,
@@ -118,7 +121,7 @@ func (c *screenCast) shareVirtual(call *call, s *session, cfg castState) (shared
 	if cfg.restoreVirtual != nil {
 		size = *cfg.restoreVirtual
 	} else {
-		allowed, _, err := portaldialogs.NewClient(c.conn).Access(call.onShell(), call.caller, virtualConsent)
+		allowed, _, err := portaldialogs.NewClient(c.conn).Access(call.onShell(), call.caller, virtualConsent())
 		if code := call.response("screencast virtual display", allowed, err); code != portalrequest.ResponseSuccess {
 			return sharedScreens{}, code
 		}

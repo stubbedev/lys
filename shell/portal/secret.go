@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/atomicfile"
@@ -132,10 +133,10 @@ func (s secret) RetrieveSecret(handle dbus.ObjectPath, appID string, fd dbus.Uni
 	}
 	consent := func() (bool, error) {
 		granted, _, err := dialogs.Access(c.onShell(), c.caller, portaldialogs.AccessRequest{
-			Title:      "Keep this app's key in Bitwarden?",
+			Title:      i18n.T("portal-secret-title"),
 			Subtitle:   appID,
-			Body:       "The key encrypts the passwords this app saves. In your Bitwarden vault it survives reinstalling and is the same on every computer you use the vault on. A copy stays in this computer's keyring either way.",
-			GrantLabel: "Keep in the vault", DenyLabel: "Only on this computer",
+			Body:       i18n.T("portal-secret-body"),
+			GrantLabel: i18n.T("portal-secret-keep"), DenyLabel: i18n.T("portal-secret-local"),
 			Icon: symbolic.ShieldCheck,
 		})
 		return granted, err

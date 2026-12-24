@@ -22,12 +22,9 @@ func NewDBusConfirmer(conn *dbus.Conn) *DBusConfirmer {
 func (c *DBusConfirmer) Confirm(ctx context.Context, tool, action string) (dialogqueueipc.Decision, error) {
 	policy := PolicyOf(ctx)
 	return dialogqueueipc.NewClient(c.conn).Decide(ctx, policy.Client, dialogqueueipc.Request{
-		Title:          "Allow " + tool + "?",
-		Body:           action,
-		GrantLabel:     "Allow",
-		DenyLabel:      "Deny",
-		Tool:           tool,
-		ChatID:         policy.Chat.ChatID(),
-		AllowChatLabel: "Always for this chat",
+		Title:  "Allow " + tool + "?",
+		Body:   action,
+		Tool:   tool,
+		ChatID: policy.Chat.ChatID(),
 	})
 }

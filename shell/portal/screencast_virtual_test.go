@@ -212,7 +212,7 @@ func TestScreenCastVirtualStreamsANewOutputUntilTheSessionCloses(t *testing.T) {
 	if code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
-	if asked := d.asked.Load(); len(asked) != 1 || asked[0].(portaldialogs.AccessRequest).Title != virtualConsent.Title {
+	if asked := d.asked.Load(); len(asked) != 1 || asked[0].(portaldialogs.AccessRequest).Title != virtualConsent().Title {
 		t.Errorf("dialogs asked %v, want the virtual display consent", asked)
 	}
 	if asked := p.asked.Load(); len(asked) != 0 {

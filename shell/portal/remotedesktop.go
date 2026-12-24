@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/eis"
 	"github.com/stubbedev/lys/lib/evdev"
@@ -405,29 +406,29 @@ func (o remoteDesktopObject) SelectDevices(_, session dbus.ObjectPath, appID str
 func remoteConsentBody(types uint32, sharing, clipboard bool) string {
 	var asks []string
 	if types != 0 {
-		asks = append(asks, "to control "+phraseList(devicesNames(types)))
+		asks = append(asks, i18n.T("portal-remote-control", i18n.Str("devices", phraseList(devicesNames(types)))))
 	}
 	if sharing {
-		asks = append(asks, "to see your screen")
+		asks = append(asks, i18n.T("portal-remote-screen"))
 	}
 	if clipboard {
-		asks = append(asks, "to use your clipboard")
+		asks = append(asks, i18n.T("portal-remote-clipboard"))
 	}
 	if len(asks) == 0 {
-		return "It asks for a remote desktop session with no devices."
+		return i18n.T("portal-remote-nothing")
 	}
-	return "It asks " + phraseList(asks) + "."
+	return i18n.T("portal-remote-asks", i18n.Str("asks", phraseList(asks)))
 }
 
 // devicesNames names device types, each with "your".
 func devicesNames(types uint32) []string {
 	var names []string
 	for _, d := range []struct {
-		bit  uint32
-		name string
-	}{{deviceKeyboard, "keyboard"}, {devicePointer, "pointer"}, {deviceTouchscreen, "touchscreen"}} {
+		bit     uint32
+		message string
+	}{{deviceKeyboard, "portal-device-keyboard"}, {devicePointer, "portal-device-pointer"}, {deviceTouchscreen, "portal-device-touchscreen"}} {
 		if types&d.bit != 0 {
-			names = append(names, "your "+d.name)
+			names = append(names, i18n.T(d.message))
 		}
 	}
 	return names
@@ -439,7 +440,8 @@ func phraseList(phrases []string) string {
 	if len(phrases) == 1 {
 		return phrases[0]
 	}
-	return strings.Join(phrases[:len(phrases)-1], ", ") + " and " + phrases[len(phrases)-1]
+	last := len(phrases) - 1
+	return i18n.T("portal-phrases", i18n.Str("items", strings.Join(phrases[:last], ", ")), i18n.Str("last", phrases[last]))
 }
 
 // Start asks the user to allow control of the selected devices (and
@@ -479,8 +481,8 @@ func (o remoteDesktopObject) Start(handle, session dbus.ObjectPath, appID, paren
 	if !restoring {
 		body := remoteConsentBody(state.types, sharing, clipboard)
 		allowed, _, err := dialogs.Access(c.onShell(), c.caller, portaldialogs.AccessRequest{
-			Title: "Allow remote control?", Body: body,
-			GrantLabel: "Allow", DenyLabel: "Deny", Icon: remoteDesktopIcon,
+			Title: i18n.T("portal-remote-title"), Body: body,
+			GrantLabel: i18n.T("portal-allow"), DenyLabel: i18n.T("portal-deny"), Icon: remoteDesktopIcon,
 		})
 		if code := c.response("remotedesktop", allowed, err); code != portalrequest.ResponseSuccess {
 			return portalrequest.ResponseCancelled, Vardict{}, nil

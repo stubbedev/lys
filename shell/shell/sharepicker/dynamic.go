@@ -10,8 +10,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
-func dynamicPageTitle() string { return i18n.T("share-picker-dynamic-page") }
-
 func (p *Picker) dynamicPage() widget.Widget {
 	card := p.card()
 	card.RemoveClass("share-picker-card-loading")

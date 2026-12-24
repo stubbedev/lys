@@ -614,7 +614,7 @@ func TestDescribe(t *testing.T) {
 	if name, icon := Describe(find, "org.unknown.App"); name != "org.unknown.App" || icon != "" {
 		t.Errorf("unknown app = %q %q", name, icon)
 	}
-	if name, _ := Describe(find, ""); name != "An application" {
+	if name, _ := Describe(find, ""); name != "" {
 		t.Errorf("host app = %q", name)
 	}
 }

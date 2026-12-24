@@ -258,7 +258,7 @@ func TestGlobalShortcutsUnidentifiedAppsShareNothing(t *testing.T) {
 		len(bound) != 1 || !strings.Contains(stringOr(bound[0].Props, "trigger_description", ""), "global, unidentified-1_2-a:toggle") {
 		t.Fatalf("bind = %d %v", code, bound)
 	}
-	if body := d.asked.Load()[0].(portaldialogs.AccessRequest).Body; !strings.Contains(body, unidentifiedNote) {
+	if body := d.asked.Load()[0].(portaldialogs.AccessRequest).Body; !strings.Contains(body, unidentifiedNote()) {
 		t.Errorf("an unidentified app's consent says %q", body)
 	}
 	r.bind(t, sessB, shortcut{"toggle", props("B")})
@@ -312,7 +312,7 @@ func TestGlobalShortcutsConfigure(t *testing.T) {
 	if body := shown.Body; !strings.Contains(body, "Mic") || !strings.Contains(body, "global, org.app:mic") {
 		t.Errorf("configure shows %q", body)
 	}
-	if shown.Subtitle != configKeysNote {
+	if shown.Subtitle != configKeysNote() {
 		t.Errorf("configure is subtitled %q, want where the keys are set", shown.Subtitle)
 	}
 	if err := r.obj.Call(GlobalShortcutsIface+".ConfigureShortcuts", 0, sessC, "", Vardict{}).Err; err == nil {

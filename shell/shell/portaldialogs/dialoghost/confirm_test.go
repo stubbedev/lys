@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -31,25 +32,19 @@ func (hs *harness) decide(t *testing.T, r dialogqueueipc.Request, answer func(c 
 
 func TestAToolOutsideAChatIsAllowedOnceOrDenied(t *testing.T) {
 	hs := newHarness(t, nil)
+	allow, deny := i18n.T("portal-allow"), i18n.T("portal-deny")
+	request := dialogqueueipc.Request{Title: "Allow mail.send?", Body: mailBody, Tool: "mail.send"}
 	for _, tc := range []struct {
-		name         string
-		grant, deny  string
-		click        string
-		want         dialogqueueipc.Decision
-		wantedLabels []string
+		name  string
+		click string
+		want  dialogqueueipc.Decision
 	}{
-		{"allowed", "Send", "Keep", "Send", dialogqueueipc.AllowOnce, []string{"Send", "Keep"}},
-		{"denied", "Send", "Keep", "Keep", dialogqueueipc.Deny, []string{"Send", "Keep"}},
-		{"allowed by the default button", "", "", "Allow", dialogqueueipc.AllowOnce, []string{"Allow", "Deny"}},
-		{"denied by the default button", "", "", "Deny", dialogqueueipc.Deny, []string{"Allow", "Deny"}},
+		{"allowed", allow, dialogqueueipc.AllowOnce},
+		{"denied", deny, dialogqueueipc.Deny},
 	} {
-		request := dialogqueueipc.Request{
-			Title: "Allow mail.send?", Body: mailBody, GrantLabel: tc.grant, DenyLabel: tc.deny,
-			Tool: "mail.send", AllowChatLabel: "Always for this chat",
-		}
 		got := hs.decide(t, request, func(c app.LayerConfig) {
 			labels := treetest.Labels(c.Root)
-			for _, want := range append([]string{"Allow mail.send?", mailBody, "App claude-code"}, tc.wantedLabels...) {
+			for _, want := range []string{"Allow mail.send?", mailBody, "App claude-code", allow, deny} {
 				if !slices.Contains(labels, want) {
 					t.Errorf("%s: the dialog says %q, not %q", tc.name, labels, want)
 				}
@@ -68,9 +63,10 @@ func TestAToolOutsideAChatIsAllowedOnceOrDenied(t *testing.T) {
 func TestAToolInAChatIsAllowedOnceForTheChatOrDenied(t *testing.T) {
 	hs := newHarness(t, nil)
 	request := dialogqueueipc.Request{
-		Title: "Allow mail.send?", Body: mailBody, GrantLabel: "Allow", DenyLabel: "Deny",
-		Tool: "mail.send", ChatID: "chat-1", AllowChatLabel: "For all of this chat",
+		Title: "Allow mail.send?", Body: mailBody,
+		Tool: "mail.send", ChatID: "chat-1",
 	}
+	allow, deny := i18n.T("portal-allow"), i18n.T("portal-deny")
 	const once, chat = 0, 1
 	for _, tc := range []struct {
 		name  string
@@ -78,14 +74,14 @@ func TestAToolInAChatIsAllowedOnceForTheChatOrDenied(t *testing.T) {
 		click string
 		want  dialogqueueipc.Decision
 	}{
-		{"once", once, "Allow", dialogqueueipc.AllowOnce},
-		{"for the chat", chat, "Allow", dialogqueueipc.AllowChat},
-		{"denied", once, "Deny", dialogqueueipc.Deny},
-		{"denied after the chat was picked", chat, "Deny", dialogqueueipc.Deny},
+		{"once", once, allow, dialogqueueipc.AllowOnce},
+		{"for the chat", chat, allow, dialogqueueipc.AllowChat},
+		{"denied", once, deny, dialogqueueipc.Deny},
+		{"denied after the chat was picked", chat, deny, dialogqueueipc.Deny},
 	} {
 		got := hs.decide(t, request, func(c app.LayerConfig) {
 			drops := treetest.All[*widget.Dropdown](c.Root)
-			if len(drops) != 1 || drops[0].Selected() != once || !slices.Equal(drops[0].Items(), []string{"Allow once", "For all of this chat"}) {
+			if len(drops) != 1 || drops[0].Selected() != once || !slices.Equal(drops[0].Items(), []string{i18n.T("portal-allow-once"), i18n.T("portal-allow-chat")}) {
 				t.Fatalf("%s: %d choices, want one that starts at once", tc.name, len(drops))
 			}
 			drops[0].SetSelected(tc.pick)
@@ -94,6 +90,23 @@ func TestAToolInAChatIsAllowedOnceForTheChatOrDenied(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestADialogOfAnUnknownAppSaysSo(t *testing.T) {
+	hs := newHarness(t, nil)
+	got := make(chan bool, 1)
+	go func() {
+		ok, _ := hs.h.Access(portaldialogs.Caller{Handle: "/r/unknown"}, portaldialogs.AccessRequest{Title: "Camera"})
+		got <- ok
+	}()
+	c := hs.open(t)
+	if labels := treetest.Labels(c.Root); !slices.Contains(labels, i18n.T("portal-unnamed-app")) {
+		t.Errorf("the dialog says %q, not that it cannot tell the app", labels)
+	}
+	hs.do(func() { c.OnKey(nil, treetest.Code(xkb.KeyEscape), 0) })
+	if <-got {
+		t.Error("a dismissed dialog allows")
 	}
 }
 

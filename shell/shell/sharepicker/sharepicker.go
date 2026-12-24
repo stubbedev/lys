@@ -11,6 +11,7 @@
 package sharepicker
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -23,6 +24,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
@@ -52,12 +54,13 @@ const spinnerPx = 24
 // stops: the window and output cards and the Select region button.
 const choiceClass = "share-picker-choice"
 
-// The page names, which are also the notebook tab labels.
+// The names of the notebook's pages: those the config can open the picker
+// on, and the one it cannot.
 const (
-	pageWindows = "Windows"
-	pageOutputs = "Outputs"
-	pageRegion  = "Region"
-	pageDynamic = "Dynamic"
+	pageWindows = string(config.SharePickerWindows)
+	pageOutputs = string(config.SharePickerOutputs)
+	pageRegion  = string(config.SharePickerRegion)
+	pageDynamic = "dynamic"
 )
 
 // Deps are the picker's collaborators.
@@ -338,7 +341,7 @@ func (p *Picker) describe(c portaldialogs.Caller) string {
 		return ""
 	}
 	name, _ := p.d.Describe(c.AppID)
-	return name + " wants to share your screen"
+	return i18n.T("share-picker-requester", i18n.Str("app", cmp.Or(name, i18n.T("portal-unnamed-app"))))
 }
 
 // snapshot reads the request's config.
@@ -364,7 +367,7 @@ func (p *Picker) widgetSize() int {
 }
 
 // title names the picker: its card's title and its window's.
-const title = "Share your screen"
+func title() string { return i18n.T("share-picker-title") }
 
 // mapSurface maps the picker for the request's window, or as an
 // overlay.
@@ -383,7 +386,7 @@ func (p *Picker) mapSurface() error {
 func (p *Picker) spec() dialogsurface.Spec {
 	size := p.size()
 	return dialogsurface.Spec{
-		Caller: p.caller, Title: title,
+		Caller: p.caller, Title: title(),
 		Root: p.root,
 		Layer: app.LayerConfig{
 			Layer:         app.LayerOverlay,
@@ -546,10 +549,7 @@ func (p *Picker) confirmPending() {
 
 // confirmLabel is the Share button's label for the pending count.
 func confirmLabel(n int) string {
-	if n <= 1 {
-		return "Share"
-	}
-	return fmt.Sprintf("Share %d sources", n)
+	return i18n.T("share-picker-share", i18n.Int("count", int64(n)))
 }
 
 // windowPayload names a window card's selection: the stable ext
@@ -591,10 +591,10 @@ func (p *Picker) build(toplevels []sharepreview.Toplevel, sources sharepickeripc
 		source      sharepickeripc.Sources
 		build       func() widget.Widget
 	}{
-		{pageWindows, pageWindows, sharepickeripc.SourceWindows, func() widget.Widget { return p.windowsPage(toplevels) }},
-		{pageOutputs, pageOutputs, sharepickeripc.SourceOutputs, func() widget.Widget { return p.outputsPage(read) }},
-		{pageRegion, pageRegion, sharepickeripc.SourceRegions, p.regionPage},
-		{pageDynamic, dynamicPageTitle(), sharepickeripc.SourceDynamic, p.dynamicPage},
+		{pageWindows, i18n.T("share-picker-windows-page"), sharepickeripc.SourceWindows, func() widget.Widget { return p.windowsPage(toplevels) }},
+		{pageOutputs, i18n.T("share-picker-outputs-page"), sharepickeripc.SourceOutputs, func() widget.Widget { return p.outputsPage(read) }},
+		{pageRegion, i18n.T("share-picker-region-page"), sharepickeripc.SourceRegions, p.regionPage},
+		{pageDynamic, i18n.T("share-picker-dynamic-page"), sharepickeripc.SourceDynamic, p.dynamicPage},
 	} {
 		if sources&page.source != 0 {
 			content := page.build()
@@ -603,9 +603,7 @@ func (p *Picker) build(toplevels []sharepreview.Toplevel, sources sharepickeripc
 			pages = append(pages, page.name)
 		}
 	}
-	wanted := map[config.SharePickerPage]string{
-		config.SharePickerWindows: pageWindows, config.SharePickerOutputs: pageOutputs, config.SharePickerRegion: pageRegion,
-	}[p.cfg.DefaultPage]
+	wanted := string(p.cfg.DefaultPage)
 	if !slices.Contains(pages, wanted) {
 		wanted = pages[0]
 	}
@@ -617,7 +615,7 @@ func (p *Picker) build(toplevels []sharepreview.Toplevel, sources sharepickeripc
 	if !p.cfg.HideTokenRestore {
 		check := widget.NewCheckButton(p.allowToken)
 		check.AddClass("share-picker-restore-button")
-		hint := p.label("Allow a restore token")
+		hint := p.label(i18n.T("share-picker-restore-token"))
 		hint.AddClass(css.DimLabel)
 		check.SetChild(hint)
 		check.OnChanged = func(on bool) { p.allowToken = on }
@@ -633,7 +631,7 @@ func (p *Picker) build(toplevels []sharepreview.Toplevel, sources sharepickeripc
 		p.confirm.OnClick = p.confirmPending
 		content.Append(p.confirm, false)
 	}
-	card := widget.NewCard(p.d.Font, title)
+	card := widget.NewCard(p.d.Font, title())
 	card.AddClass("share-picker-surface")
 	card.SetDescription(p.requester)
 	card.SetContent(content)
@@ -712,7 +710,7 @@ func (p *Picker) windowsPage(toplevels []sharepreview.Toplevel) widget.Widget {
 		toplevels = enumerate()
 	}
 	if len(toplevels) == 0 {
-		return p.placeholder(symbolic.AppWindow, "No windows available")
+		return p.placeholder(symbolic.AppWindow, i18n.T("share-picker-windows-empty"))
 	}
 	spacing := p.px(p.cfg.WindowsSpacing, config.SharePickerWindowsSpacingBaseRem)
 	cols := gridColumns(len(toplevels), int(p.cfg.WindowsMinPerRow), int(p.cfg.WindowsMaxPerRow))
@@ -819,7 +817,7 @@ func (p *Picker) loadPreview(c previewCard, grab func(size int) (*image.RGBA, er
 func (p *Picker) outputsPage(read outputsRead) widget.Widget {
 	infos := read.infos
 	if len(infos) == 0 {
-		return p.placeholder(symbolic.Monitor, "No outputs available")
+		return p.placeholder(symbolic.Monitor, i18n.T("share-picker-outputs-empty"))
 	}
 	if p.cfg.OutputsRespectScaling {
 		applyScaling(infos)
@@ -868,7 +866,7 @@ func (p *Picker) outputCard(o outputInfo, thumb <-chan outputThumbResult) widget
 // selection (or to stay open after a cancel, or when another capture
 // refuses the overlay).
 func (p *Picker) regionPage() widget.Widget {
-	lbl := p.label("Select region")
+	lbl := p.label(i18n.T("share-picker-region-select"))
 	lbl.SetAlignment(render.AlignCenter)
 	btn := widget.NewButton(lbl, 0, 0)
 	btn.AddClass(css.SuggestedAction, "share-picker-region-button", choiceClass)

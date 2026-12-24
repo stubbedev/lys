@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -74,8 +75,8 @@ func (a accessMethods) AccessDialog(handle dbus.ObjectPath, appID, parent, title
 	}
 	granted, picked, err := client.Access(c.onShell(), c.caller, portaldialogs.AccessRequest{
 		Title: title, Subtitle: subtitle, Body: body,
-		GrantLabel: stringOr(options, "grant_label", "Allow"),
-		DenyLabel:  stringOr(options, "deny_label", "Deny"),
+		GrantLabel: stringOr(options, "grant_label", i18n.T("portal-allow")),
+		DenyLabel:  stringOr(options, "deny_label", i18n.T("portal-deny")),
 		Icon:       stringOr(options, "icon", ""),
 		Choices:    choices,
 	})

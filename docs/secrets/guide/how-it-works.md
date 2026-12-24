@@ -39,6 +39,9 @@ if taken).
 | `--unlock-fd N` | Same, from an inherited descriptor, for a launcher that has the password |
 | Anything else | Asks through the desktop's password dialog. Wrong password asks again; cancel leaves it locked |
 
+The dialogs are in the languages of the rest of the desktop: English (US), German,
+Spanish, French, Italian, Dutch and European Portuguese.
+
 A change is replied to and signalled only after it is on disk. A collection locked
 while a change is being written stays locked and holds the change.
 

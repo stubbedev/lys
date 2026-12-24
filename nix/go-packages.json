@@ -15369,6 +15369,24 @@
       "testing"
     ]
   },
+  "secrets/internal/locale": {
+    "imports": [
+      "desktop/i18n"
+    ],
+    "external": [
+      "embed",
+      "io/fs"
+    ],
+    "embeds": [
+      "secrets/internal/locale/locales"
+    ],
+    "testImports": [
+      "desktop/i18n/i18ntest"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "secrets/internal/lockedmem": {
     "external": [
       "fmt",
@@ -15406,11 +15424,13 @@
   },
   "secrets/internal/prompt": {
     "imports": [
+      "desktop/i18n",
       "lib/dbusx",
       "lib/portaldialogs",
       "lib/third_party/godbus",
       "secrets/internal/attempt",
       "secrets/internal/keyring",
+      "secrets/internal/locale",
       "secrets/internal/pinentry",
       "secrets/internal/service",
       "secrets/internal/sshagent"
@@ -15422,6 +15442,7 @@
       "fmt",
       "path/filepath",
       "slices",
+      "strconv",
       "strings",
       "sync/atomic",
       "time"
@@ -17020,6 +17041,7 @@
       "desktop/config",
       "desktop/desktopentry",
       "desktop/drmconn",
+      "desktop/i18n",
       "desktop/identity",
       "desktop/imagedecode/helped",
       "desktop/logging",
@@ -17110,7 +17132,6 @@
     ],
     "testImports": [
       "desktop/fakeclock",
-      "desktop/i18n",
       "desktop/mime",
       "desktop/opener/openertest",
       "desktop/portal/permissions/permstoretest",
@@ -20755,6 +20776,7 @@
     "imports": [
       "desktop/config",
       "desktop/desktopentry",
+      "desktop/i18n",
       "desktop/imagedecode/helped",
       "desktop/opener",
       "desktop/resources/symbolic",
@@ -20776,7 +20798,7 @@
     "external": [
       "cmp",
       "context",
-      "fmt",
+      "errors",
       "log",
       "slices",
       "strings",
@@ -20800,7 +20822,7 @@
     ],
     "testExternal": [
       "bytes",
-      "errors",
+      "fmt",
       "image",
       "image/png",
       "os",
@@ -21130,6 +21152,7 @@
       "ui/widget/css"
     ],
     "external": [
+      "cmp",
       "context",
       "errors",
       "fmt",

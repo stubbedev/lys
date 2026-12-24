@@ -317,8 +317,8 @@ func TestDescriberNamesAnInstalledAppAndOnlyThatOne(t *testing.T) {
 	if name, icon := describe("missing.app"); name != "missing.app" || icon != "" {
 		t.Errorf("an app not installed is described as %q, %q, want its id and no icon", name, icon)
 	}
-	if name, icon := describe(""); name != "An application" || icon != "" {
-		t.Errorf("no app id is described as %q, %q, want a generic name", name, icon)
+	if name, icon := describe(""); name != "" || icon != "" {
+		t.Errorf("no app id is described as %q, %q, want no name, which the dialog gives", name, icon)
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
@@ -603,7 +604,7 @@ func TestInhibitDefaultsTheReason(t *testing.T) {
 	if err := r.inhibit(inhibitSuspend, Vardict{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.asked.Load(); !slices.Equal(got, []string{"sleep Application requested"}) || r.idleHeld.Load() != 0 {
+	if got := r.asked.Load(); !slices.Equal(got, []string{"sleep " + i18n.T("portal-inhibit-reason")}) || r.idleHeld.Load() != 0 {
 		t.Errorf("asked %v, idle holds %d", got, r.idleHeld.Load())
 	}
 }

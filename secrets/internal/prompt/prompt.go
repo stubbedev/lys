@@ -10,15 +10,18 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
+	"github.com/stubbedev/lys/secrets/internal/locale"
 	"github.com/stubbedev/lys/secrets/internal/pinentry"
 	"github.com/stubbedev/lys/secrets/internal/service"
 	"github.com/stubbedev/lys/secrets/internal/sshagent"
@@ -72,24 +75,29 @@ func (d *Dialogs) askChoosing(ctx context.Context, r portaldialogs.PasswordReque
 	return []byte(password), picked, true, nil
 }
 
+// rememberID is rememberChoice's.
+const rememberID = "remember"
+
 // rememberChoice is the checkbox that keeps a passphrase in the login
 // collection.
-var rememberChoice = portaldialogs.Choice{ID: "remember", Label: "Remember in the login keyring", Options: []portaldialogs.Option{}, Initial: "true"}
+func rememberChoice() portaldialogs.Choice {
+	return portaldialogs.Choice{ID: rememberID, Label: locale.T().Get("secrets-remember"), Options: []portaldialogs.Option{}, Initial: "true"}
+}
 
 // remembered reports whether the user left rememberChoice ticked.
 func remembered(picked []portaldialogs.Selection) bool {
-	return slices.Contains(picked, portaldialogs.Selection{ID: rememberChoice.ID, Value: "true"})
+	return slices.Contains(picked, portaldialogs.Selection{ID: rememberID, Value: "true"})
 }
 
 // KeyPassphrase asks for an SSH key's passphrase, and whether to remember it.
 func (d *Dialogs) KeyPassphrase(ctx context.Context, k sshagent.Key, try attempt.Attempt) ([]byte, bool, bool, error) {
-	name := cmp.Or(k.Comment, k.Path)
+	tr := locale.T()
 	passphrase, picked, ok, err := d.askChoosing(ctx, portaldialogs.PasswordRequest{
-		Title:       "Unlock SSH key",
-		Body:        fmt.Sprintf("Enter the passphrase of the SSH key “%s” (%s) to sign with it.", name, k.Fingerprint),
+		Title:       tr.Get("secrets-ssh-unlock-title"),
+		Body:        tr.Get("secrets-ssh-unlock-body", i18n.Str("key", cmp.Or(k.Comment, k.Path)), i18n.Str("fingerprint", k.Fingerprint)),
 		Retry:       try == attempt.Retry,
-		AcceptLabel: "Unlock",
-		Choices:     []portaldialogs.Choice{rememberChoice},
+		AcceptLabel: tr.Get("secrets-ssh-unlock"),
+		Choices:     []portaldialogs.Choice{rememberChoice()},
 	})
 	return passphrase, remembered(picked), ok, err
 }
@@ -98,12 +106,13 @@ func (d *Dialogs) KeyPassphrase(ctx context.Context, k sshagent.Key, try attempt
 func (d *Dialogs) ConfirmUse(ctx context.Context, k sshagent.Key) (bool, error) {
 	caller, done := d.caller(ctx)
 	defer done()
+	tr := locale.T()
 	granted, _, err := d.client.Access(ctx, caller, portaldialogs.AccessRequest{
-		Title:      "Use SSH key?",
-		Subtitle:   fmt.Sprintf("A program wants to sign with the SSH key “%s”.", cmp.Or(k.Comment, k.Fingerprint)),
-		Body:       "Fingerprint: " + k.Fingerprint,
-		GrantLabel: "Allow",
-		DenyLabel:  "Deny",
+		Title:      tr.Get("secrets-ssh-use-title"),
+		Subtitle:   tr.Get("secrets-ssh-use-asks", i18n.Str("key", cmp.Or(k.Comment, k.Fingerprint))),
+		Body:       tr.Get("secrets-ssh-fingerprint", i18n.Str("fingerprint", k.Fingerprint)),
+		GrantLabel: tr.Get("secrets-allow"),
+		DenyLabel:  tr.Get("secrets-deny"),
 		Icon:       "dialog-password",
 	})
 	if err != nil {
@@ -115,8 +124,8 @@ func (d *Dialogs) ConfirmUse(ctx context.Context, k sshagent.Key) (bool, error) 
 // Password asks for an existing collection's password.
 func (d *Dialogs) Password(ctx context.Context, collection string, try attempt.Attempt) ([]byte, bool, error) {
 	return d.ask(ctx, portaldialogs.PasswordRequest{
-		Title: "Unlock keyring",
-		Body:  fmt.Sprintf("An application wants to use the “%s” keyring, which is locked.", collection),
+		Title: locale.T().Get("secrets-keyring-unlock-title"),
+		Body:  locale.T().Get("secrets-keyring-unlock-body", i18n.Str("keyring", collection)),
 		Retry: try == attempt.Retry,
 	})
 }
@@ -124,8 +133,8 @@ func (d *Dialogs) Password(ctx context.Context, collection string, try attempt.A
 // NewPassword asks for a new collection's password, twice.
 func (d *Dialogs) NewPassword(ctx context.Context, collection string) ([]byte, bool, error) {
 	return d.ask(ctx, portaldialogs.PasswordRequest{
-		Title:   "New keyring password",
-		Body:    fmt.Sprintf("Choose a password for the “%s” keyring. It encrypts the secrets stored in it.", collection),
+		Title:   locale.T().Get("secrets-keyring-new-title"),
+		Body:    locale.T().Get("secrets-keyring-new-body", i18n.Str("keyring", collection)),
 		Confirm: true,
 	})
 }
@@ -133,20 +142,21 @@ func (d *Dialogs) NewPassword(ctx context.Context, collection string) ([]byte, b
 // MasterPassword asks for the Bitwarden vault's master password.
 func (d *Dialogs) MasterPassword(ctx context.Context, try attempt.Attempt) ([]byte, bool, error) {
 	return d.ask(ctx, portaldialogs.PasswordRequest{
-		Title: "Unlock Bitwarden",
-		Body:  "An application wants a password from your Bitwarden vault, which is locked. Enter your master password.",
+		Title: locale.T().Get("secrets-vault-unlock-title"),
+		Body:  locale.T().Get("secrets-vault-unlock-body"),
 		Retry: try == attempt.Retry,
 	})
 }
 
 // PreviousLoginPassword asks for the login password from before it changed.
 func (d *Dialogs) PreviousLoginPassword(ctx context.Context, try attempt.Attempt) ([]byte, bool, error) {
+	tr := locale.T()
 	return d.ask(ctx, portaldialogs.PasswordRequest{
-		Title:       "Your login password changed",
-		Body:        "Enter your previous password to update the login keyring. To keep the keyring on its old password, apart from your login, keep the old password; it then asks for that password when an application needs it.",
+		Title:       tr.Get("secrets-login-changed-title"),
+		Body:        tr.Get("secrets-login-changed-body"),
 		Retry:       try == attempt.Retry,
-		AcceptLabel: "Update",
-		CancelLabel: "Keep the old password",
+		AcceptLabel: tr.Get("secrets-login-changed-update"),
+		CancelLabel: tr.Get("secrets-login-changed-keep"),
 	})
 }
 
@@ -157,23 +167,24 @@ const alwaysChoice = "always"
 func (d *Dialogs) ConfirmRead(ctx context.Context, r service.ReadRequest) (service.Access, error) {
 	caller, done := d.caller(ctx)
 	defer done()
-	who, details := "A program that could not be identified", fmt.Sprintf("Process %d", r.PID)
+	tr := locale.T()
+	who, details := tr.Get("secrets-read-unknown-program"), tr.Get("secrets-read-process", i18n.Str("pid", strconv.FormatUint(uint64(r.PID), 10)))
 	var choices []portaldialogs.Choice
 	if r.Program != "" {
 		who = programName(r.Program)
-		details = "Program: " + string(r.Program)
-		choices = []portaldialogs.Choice{{ID: alwaysChoice, Label: "Always allow " + who + " to read it", Options: []portaldialogs.Option{}}}
+		details = tr.Get("secrets-read-program", i18n.Str("path", string(r.Program)))
+		choices = []portaldialogs.Choice{{ID: alwaysChoice, Label: tr.Get("secrets-read-always", i18n.Str("program", who)), Options: []portaldialogs.Option{}}}
 	}
 	stored := make([]string, len(r.Owners))
 	for i, o := range r.Owners {
 		stored[i] = string(o)
 	}
 	granted, picked, err := d.client.Access(ctx, caller, portaldialogs.AccessRequest{
-		Title:      "Allow access to a secret?",
-		Subtitle:   fmt.Sprintf("%s wants to read “%s” from the “%s” keyring.", who, r.Item, r.Collection),
-		Body:       details + "\nStored by: " + strings.Join(stored, ", "),
-		GrantLabel: "Allow",
-		DenyLabel:  "Deny",
+		Title:      tr.Get("secrets-read-title"),
+		Subtitle:   tr.Get("secrets-read-asks", i18n.Str("program", who), i18n.Str("item", r.Item), i18n.Str("keyring", r.Collection)),
+		Body:       details + "\n" + tr.Get("secrets-read-owners", i18n.Str("owners", strings.Join(stored, ", "))),
+		GrantLabel: tr.Get("secrets-allow"),
+		DenyLabel:  tr.Get("secrets-deny"),
 		Icon:       "dialog-password",
 		Choices:    choices,
 	})
@@ -232,7 +243,7 @@ func (d *Dialogs) GetPin(ctx context.Context, r pinentry.Request) ([]byte, bool,
 		return nil, false, false, err
 	}
 	req := portaldialogs.PasswordRequest{
-		Title:       cmp.Or(r.Title, "GnuPG passphrase"),
+		Title:       cmp.Or(r.Title, locale.T().Get("secrets-gpg-title")),
 		Body:        strings.Join(nonEmpty(r.Error, r.Description), "\n\n"),
 		Confirm:     r.Repeat,
 		Retry:       r.Error != "",
@@ -240,7 +251,7 @@ func (d *Dialogs) GetPin(ctx context.Context, r pinentry.Request) ([]byte, bool,
 		CancelLabel: mnemonicFree(r.Cancel),
 	}
 	if r.Remember {
-		req.Choices = []portaldialogs.Choice{rememberChoice}
+		req.Choices = []portaldialogs.Choice{rememberChoice()}
 	}
 	pin, picked, ok, err := d.askChoosing(ctx, req)
 	return pin, remembered(picked), ok, orNoHost(err)
@@ -248,13 +259,13 @@ func (d *Dialogs) GetPin(ctx context.Context, r pinentry.Request) ([]byte, bool,
 
 // Confirm asks gpg-agent's question.
 func (d *Dialogs) Confirm(ctx context.Context, r pinentry.Request) (bool, error) {
-	return d.gpgAccess(ctx, r, cmp.Or(mnemonicFree(r.Cancel), "Cancel"))
+	return d.gpgAccess(ctx, r, cmp.Or(mnemonicFree(r.Cancel), locale.T().Get("secrets-cancel")))
 }
 
 // Message tells gpg-agent's message; whichever button closes it is the
 // same answer.
 func (d *Dialogs) Message(ctx context.Context, r pinentry.Request) error {
-	_, err := d.gpgAccess(ctx, r, "Close")
+	_, err := d.gpgAccess(ctx, r, locale.T().Get("secrets-close"))
 	return err
 }
 
@@ -267,7 +278,7 @@ func (d *Dialogs) gpgAccess(ctx context.Context, r pinentry.Request, deny string
 	granted, _, err := d.client.Access(ctx, caller, portaldialogs.AccessRequest{
 		Title:      cmp.Or(r.Title, "GnuPG"),
 		Body:       strings.Join(nonEmpty(r.Error, r.Description), "\n\n"),
-		GrantLabel: cmp.Or(mnemonicFree(r.OK), "OK"),
+		GrantLabel: cmp.Or(mnemonicFree(r.OK), locale.T().Get("secrets-ok")),
 		DenyLabel:  deny,
 		Icon:       "dialog-password",
 	})

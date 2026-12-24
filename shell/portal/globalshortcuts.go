@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -402,7 +403,7 @@ func noTrigger(string) string { return "" }
 // the bind they give it in the compositor's config, with Hyprland's
 // `global` dispatcher.
 func triggerDescription(name, id string) string {
-	return "Bind in your compositor with global, " + name + ":" + id
+	return i18n.Detail(i18n.T("portal-shortcuts-config-bind"), "global, "+name+":"+id)
 }
 
 // configTriggers describes how name's shortcuts are triggered over a
@@ -448,21 +449,21 @@ func mergeShortcuts(existing, incoming []shortcut) []shortcut {
 func shortcutLines(name string, shortcuts []shortcut) string {
 	lines := make([]string, len(shortcuts))
 	for i, s := range shortcuts {
-		lines[i] = "• " + stringOr(s.Props, "description", s.ID) + ": " + triggerDescription(name, s.ID)
+		lines[i] = i18n.T("portal-shortcuts-line", i18n.Str("shortcut", stringOr(s.Props, "description", s.ID)), i18n.Str("keys", triggerDescription(name, s.ID)))
 	}
 	return strings.Join(lines, "\n")
 }
 
 // unidentifiedNote tells the user an unidentified app's shortcuts last
 // for this session only.
-const unidentifiedNote = "\n\nThis app could not be identified, so they last only until it closes this session."
+func unidentifiedNote() string { return "\n\n" + i18n.T("portal-shortcuts-unidentified") }
 
 // consentBody lists the shortcuts to allow, noting when they will not
 // be remembered.
 func consentBody(owner shortcutOwner, shortcuts []shortcut) string {
 	body := shortcutLines(owner.name, shortcuts)
 	if !owner.identified() {
-		body += unidentifiedNote
+		body += unidentifiedNote()
 	}
 	return body
 }
@@ -543,8 +544,8 @@ func (b configBinding) bind(g *globalShortcuts, r bindRequest) (uint32, func(str
 	})
 	if len(fresh) > 0 {
 		allowed, _, err := r.dialogs.Access(r.c.onShell(), r.c.caller, portaldialogs.AccessRequest{
-			Title: "Allow global shortcuts?", Subtitle: shortcutsInBackground,
-			Body: consentBody(r.owner, fresh), GrantLabel: "Allow", DenyLabel: "Deny", Icon: shortcutsIcon,
+			Title: i18n.T("portal-shortcuts-allow"), Subtitle: i18n.T("portal-shortcuts-in-background"),
+			Body: consentBody(r.owner, fresh), GrantLabel: i18n.T("portal-allow"), DenyLabel: i18n.T("portal-deny"), Icon: shortcutsIcon,
 		})
 		if code := r.c.response("global shortcuts", allowed, err); code != portalrequest.ResponseSuccess {
 			return code, nil
@@ -569,10 +570,10 @@ func (configBinding) keyEditor(*globalShortcuts, portaldialogs.Caller, *session,
 	return nil, false
 }
 
-func (configBinding) keysNote() string { return configKeysNote }
+func (configBinding) keysNote() string { return configKeysNote() }
 
 // configKeysNote says the keys are the compositor config's binds.
-const configKeysNote = "Their keys are set in your compositor's binds."
+func configKeysNote() string { return i18n.T("portal-shortcuts-config-keys") }
 
 // ListShortcuts replies the session's shortcuts once it bound some,
 // else the ones the app bound in earlier sessions; an unknown session
@@ -615,7 +616,7 @@ func (o globalShortcutsObject) ConfigureShortcuts(session dbus.ObjectPath, paren
 	list := slices.Clone(s.shortcuts.shortcuts)
 	s.mu.Unlock()
 	caller := portaldialogs.Caller{AppID: s.appID, ParentWindow: parent}
-	subtitle := configKeysNote
+	subtitle := configKeysNote()
 	if binding, err := o.g.device(); err == nil {
 		if edit, ok := binding.keyEditor(o.g, caller, s, list); ok {
 			if err := o.g.background(edit); err != nil {
@@ -625,7 +626,7 @@ func (o globalShortcutsObject) ConfigureShortcuts(session dbus.ObjectPath, paren
 		}
 		subtitle = binding.keysNote()
 	}
-	body := "This app has no shortcuts bound."
+	body := i18n.T("portal-shortcuts-none")
 	if len(list) > 0 {
 		body = shortcutLines(ownerOf(s).name, list)
 	}
@@ -633,8 +634,8 @@ func (o globalShortcutsObject) ConfigureShortcuts(session dbus.ObjectPath, paren
 		ctx, cancel := context.WithTimeout(o.g.life, configureDialogTimeout)
 		defer cancel()
 		_, _, err := portaldialogs.NewClient(o.g.conn).Access(ctx, caller, portaldialogs.AccessRequest{
-			Title: shortcutsTitle, Subtitle: subtitle,
-			Body: body, GrantLabel: "Done", DenyLabel: "Close", Icon: shortcutsIcon,
+			Title: i18n.T("portal-shortcuts-title"), Subtitle: subtitle,
+			Body: body, GrantLabel: i18n.T("portal-shortcuts-done"), DenyLabel: i18n.T("portal-shortcuts-close"), Icon: shortcutsIcon,
 		})
 		if err != nil {
 			warnf("global shortcuts: configure dialog: %v", err)

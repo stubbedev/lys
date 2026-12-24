@@ -750,11 +750,11 @@ func linkOf(f entryFile, kf *KeyFile) (Link, bool) {
 // Describe names the app a desktop-portal request comes from, for the
 // dialogs asking on its behalf: the desktop entry's display name and
 // icon for appID (a desktop id without ".desktop") as find looks its
-// desktop id up, the bare id when no entry matches, and "An
-// application" for a host app (no id).
+// desktop id up, the bare id when no entry matches, and "" for a host
+// app (no id), which the dialog names in the user's language.
 func Describe(find func(id string) (App, bool), appID string) (name, icon string) {
 	if appID == "" {
-		return "An application", ""
+		return "", ""
 	}
 	app, ok := find(FileID(appID))
 	if !ok {

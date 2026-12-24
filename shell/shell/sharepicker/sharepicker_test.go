@@ -110,7 +110,7 @@ func TestMultiSelectTogglesAndConfirms(t *testing.T) {
 	p.selectPayload("window:3")
 	p.selectPayload("region:DP-1@0,0,10,10")
 	p.selectPayload("window:3") // toggles back out
-	if !p.confirm.Enabled() || p.confirmLbl.Text() != "Share 2 sources" {
+	if !p.confirm.Enabled() || p.confirmLbl.Text() != i18n.T("share-picker-share", i18n.Int("count", 2)) {
 		t.Fatalf("button %v %q", p.confirm.Enabled(), p.confirmLbl.Text())
 	}
 	select {
@@ -146,7 +146,7 @@ func TestPayloads(t *testing.T) {
 	if cardTitle(sharepreview.Toplevel{Title: "  ", Class: "kitty"}) != "kitty" || cardTitle(sharepreview.Toplevel{Title: "a", Class: "foot"}) != "a" {
 		t.Error("a blank title does not fall back to the class")
 	}
-	if confirmLabel(0) != "Share" || confirmLabel(1) != "Share" || confirmLabel(3) != "Share 3 sources" {
+	if confirmLabel(0) != "Share" || confirmLabel(1) != "Share" || confirmLabel(3) != "Share \u20683\u2069 sources" {
 		t.Error("confirm labels")
 	}
 }
@@ -159,7 +159,7 @@ func TestBuildPagesAndOptions(t *testing.T) {
 	if nb.SelectedTab() != pageOutputs {
 		t.Fatalf("notebook %v", nb)
 	}
-	if r := treetest.WithClass(p.surface, "share-picker-restore-button"); len(r) != 1 || !isLabeledCheck(r[0], "Allow a restore token") {
+	if r := treetest.WithClass(p.surface, "share-picker-restore-button"); len(r) != 1 || !isLabeledCheck(r[0], i18n.T("share-picker-restore-token")) {
 		t.Error("the restore-token checkbutton is missing")
 	}
 	if p.confirm != nil {
@@ -325,9 +325,13 @@ func TestSurfaceTree(t *testing.T) {
 	if len(nbs) != 1 {
 		t.Fatalf("%d notebooks, want the one", len(nbs))
 	}
-	for _, name := range []string{pageWindows, pageOutputs, pageRegion} {
+	for name, text := range map[string]string{
+		pageWindows: i18n.T("share-picker-windows-page"),
+		pageOutputs: i18n.T("share-picker-outputs-page"),
+		pageRegion:  i18n.T("share-picker-region-page"),
+	} {
 		l, ok := nbs[0].TabLabel(name).(*widget.Label)
-		if !ok || l.Text() != name || !widget.HasClass(l, "share-picker-tab-label") || widget.CursorNameOf(l) != xcursor.ShapePointer || l.Color() != 0 {
+		if !ok || l.Text() != text || !widget.HasClass(l, "share-picker-tab-label") || widget.CursorNameOf(l) != xcursor.ShapePointer || l.Color() != 0 {
 			t.Errorf("tab %q label %v, want page_label's pointer .share-picker-tab-label", name, nbs[0].TabLabel(name))
 		}
 	}
@@ -369,12 +373,14 @@ func isLabeledCheck(w widget.Widget, text string) bool {
 
 // The picker names the app asking to share.
 func TestPickerNamesTheRequester(t *testing.T) {
-	p, _ := testPicker(t, config.DefaultsSharePicker(), false, false)
-	p.d.Describe = func(appID string) (string, string) { return "Meet " + appID, "" }
-	p.requester = p.describe(portaldialogs.Caller{Handle: "/r/9", AppID: "org.meet"})
-	p.surface = p.build(nil, sharepickeripc.AllSources, p.readOutputs(p.previews, 8))
-	if labels := treetest.Labels(p.surface); !slices.Contains(labels, "Meet org.meet wants to share your screen") {
-		t.Errorf("labels = %q", labels)
+	for _, tc := range []struct{ described, want string }{{"Meet", "Meet"}, {"", i18n.T("portal-unnamed-app")}} {
+		p, _ := testPicker(t, config.DefaultsSharePicker(), false, false)
+		p.d.Describe = func(string) (string, string) { return tc.described, "" }
+		p.requester = p.describe(portaldialogs.Caller{Handle: "/r/9", AppID: "org.meet"})
+		p.surface = p.build(nil, sharepickeripc.AllSources, p.readOutputs(p.previews, 8))
+		if labels := treetest.Labels(p.surface); !slices.Contains(labels, i18n.T("share-picker-requester", i18n.Str("app", tc.want))) {
+			t.Errorf("described as %q: labels = %q", tc.described, labels)
+		}
 	}
 }
 

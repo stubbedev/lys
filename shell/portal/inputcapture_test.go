@@ -2,11 +2,11 @@ package portal
 
 import (
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -146,7 +146,7 @@ func TestInputCaptureStartAsksFirst(t *testing.T) {
 	if code, _ := r.start(t, captureCapabilities); code != portalrequest.ResponseCancelled {
 		t.Errorf("denied Start = %d", code)
 	}
-	if got := d.asked.Load(); len(got) == 0 || !strings.Contains(got[0].(portaldialogs.AccessRequest).Body, "your keyboard and your pointer") {
+	if got := d.asked.Load(); len(got) == 0 || got[0].(portaldialogs.AccessRequest).Body != i18n.T("portal-capture-body", i18n.Str("devices", phraseList(devicesNames(deviceKeyboard|devicePointer)))) {
 		t.Errorf("consent asked %v, want the devices named", got)
 	}
 	for _, caps := range []uint32{0, 4} {

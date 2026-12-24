@@ -8,12 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/dialogtest"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
+	"github.com/stubbedev/lys/secrets/internal/locale"
 	"github.com/stubbedev/lys/secrets/internal/pinentry"
 	"github.com/stubbedev/lys/secrets/internal/service"
 	"github.com/stubbedev/lys/secrets/internal/sshagent"
@@ -64,14 +66,14 @@ func TestConfirmReadNamesTheProgramAndReadsTheAnswer(t *testing.T) {
 	}
 	_, asked := host.Asked()
 	shown := asked[0]
-	if !strings.Contains(shown.Subtitle, "secret-tool wants to read “Token” from the “Login” keyring") || !strings.Contains(shown.Body, "/usr/bin/secret-tool") || !strings.Contains(shown.Body, "/usr/bin/git") || len(shown.Choices) != 1 {
+	if shown.Subtitle != locale.T().Get("secrets-read-asks", i18n.Str("program", "secret-tool"), i18n.Str("item", "Token"), i18n.Str("keyring", "Login")) || !strings.Contains(shown.Body, "/usr/bin/secret-tool") || !strings.Contains(shown.Body, "/usr/bin/git") || len(shown.Choices) != 1 {
 		t.Errorf("the dialog showed %+v", shown)
 	}
 	if got, err := d.ConfirmRead(t.Context(), service.ReadRequest{PID: 42, Item: "Token", Collection: "Login"}); err != nil || got != service.AllowedOnce {
 		t.Errorf("an unidentified program's ConfirmRead = %v, %v", got, err)
 	}
 	_, asked = host.Asked()
-	if last := asked[len(asked)-1]; len(last.Choices) != 0 || !strings.Contains(last.Body, "Process 42") {
+	if last := asked[len(asked)-1]; len(last.Choices) != 0 || !strings.Contains(last.Body, locale.T().Get("secrets-read-process", i18n.Str("pid", "42"))) {
 		t.Errorf("an unidentified program's dialog showed %+v", last)
 	}
 }
@@ -108,7 +110,7 @@ func TestKeyPassphraseOffersToRememberIt(t *testing.T) {
 	}
 	asked, _ := host.Asked()
 	r := asked[0]
-	if !r.Retry || !strings.Contains(r.Body, "u@host") || !strings.Contains(r.Body, "SHA256:abc") || len(r.Choices) != 1 || r.Choices[0].Label != "Remember in the login keyring" || r.Choices[0].Initial != "true" {
+	if !r.Retry || !strings.Contains(r.Body, "u@host") || !strings.Contains(r.Body, "SHA256:abc") || len(r.Choices) != 1 || r.Choices[0].Label != locale.T().Get("secrets-remember") || r.Choices[0].Initial != "true" {
 		t.Errorf("the dialog showed %+v", r)
 	}
 }
@@ -163,7 +165,7 @@ func TestAMessageOffersCloseAndAConfirmGpgAgentsCancel(t *testing.T) {
 		t.Fatalf("a refused Confirm = %v, %v", yes, err)
 	}
 	_, asked := host.Asked()
-	if len(asked) != 2 || asked[0].DenyLabel != "Close" || asked[1].DenyLabel != "Enter new" || asked[0].Body != "Key expired" {
+	if len(asked) != 2 || asked[0].DenyLabel != locale.T().Get("secrets-close") || asked[1].DenyLabel != "Enter new" || asked[0].Body != "Key expired" {
 		t.Errorf("the dialogs showed %+v, want Close on the message and gpg-agent's cancel on the question", asked)
 	}
 }

@@ -3,6 +3,7 @@ package portal
 import (
 	"sync"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/portalrequest"
@@ -27,12 +28,35 @@ const (
 	backgroundAllowOnce uint32 = 2
 )
 
-// The actions the background notification offers
-// and the result each key stands for.
-var (
-	backgroundActions = []fdnotify.Action{{Key: "forbid", Label: "Forbid"}, {Key: "allow", Label: "Allow"}, {Key: "allow-once", Label: "Allow once"}}
-	backgroundResults = map[string]uint32{"forbid": backgroundForbid, "allow": backgroundAllow, "allow-once": backgroundAllowOnce}
-)
+// backgroundAnswers are the actions the background notification offers:
+// the message that labels each, and the result it stands for.
+var backgroundAnswers = []struct {
+	key, message string
+	result       uint32
+}{
+	{"forbid", "portal-background-forbid", backgroundForbid},
+	{"allow", "portal-allow", backgroundAllow},
+	{"allow-once", "portal-allow-once", backgroundAllowOnce},
+}
+
+func backgroundActions() []fdnotify.Action {
+	actions := make([]fdnotify.Action, len(backgroundAnswers))
+	for i, a := range backgroundAnswers {
+		actions[i] = fdnotify.Action{Key: a.key, Label: i18n.T(a.message)}
+	}
+	return actions
+}
+
+// backgroundResult is the result the action key stands for: the app may
+// run on this once for a notification left unanswered.
+func backgroundResult(key string) uint32 {
+	for _, a := range backgroundAnswers {
+		if a.key == key {
+			return a.result
+		}
+	}
+	return backgroundAllowOnce
+}
 
 // background is org.freedesktop.impl.portal.Background:
 // the apps' states come from the compositor's windows, and an app the
@@ -104,8 +128,8 @@ func (b background) NotifyBackground(handle dbus.ObjectPath, appID, name string)
 		name = appID
 	}
 	key, err := b.notifier.ask(c.ctx, question{
-		appID: appID, title: name + " is running in the background",
-		body: "It has no open window. Allow it to keep running?", actions: backgroundActions,
+		appID: appID, title: i18n.T("portal-background-title", i18n.Str("app", name)),
+		body: i18n.T("portal-background-body"), actions: backgroundActions(),
 	})
 	if c.closed() {
 		return portalrequest.ResponseCancelled, Vardict{}, nil
@@ -114,11 +138,7 @@ func (b background) NotifyBackground(handle dbus.ObjectPath, appID, name string)
 		warnf("background: asking about %s: %v", appID, err)
 		return portalrequest.ResponseOther, Vardict{}, nil
 	}
-	result, answered := backgroundResults[key]
-	if !answered {
-		result = backgroundAllowOnce
-	}
-	return portalrequest.ResponseSuccess, Vardict{"result": dbus.MakeVariant(result)}, nil
+	return portalrequest.ResponseSuccess, Vardict{"result": dbus.MakeVariant(backgroundResult(key))}, nil
 }
 
 // windowList follows the compositor's windows from the first ask on,

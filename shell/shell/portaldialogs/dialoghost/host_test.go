@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/layers"
@@ -152,7 +153,7 @@ func newHarness(t *testing.T, apps []desktopentry.App) *harness {
 		Describe: func(appID string) (string, string) {
 			hs.ask()
 			if appID == "" {
-				return "An application", ""
+				return "", ""
 			}
 			return "App " + appID, ""
 		},
@@ -242,7 +243,7 @@ func TestRequestsQueueAndEscape(t *testing.T) {
 		first <- ok
 	}()
 	c := hs.open(t)
-	if l := treetest.Labels(c.Root); !slices.Contains(l, "Install “App”?") || !slices.Contains(l, "App org.one") {
+	if l := treetest.Labels(c.Root); !slices.Contains(l, i18n.T("portal-install-title", i18n.Str("name", "App"))) || !slices.Contains(l, "App org.one") {
 		t.Errorf("labels = %q", l)
 	}
 	second := make(chan bool, 1)
@@ -258,12 +259,12 @@ func TestRequestsQueueAndEscape(t *testing.T) {
 	case <-time.After(quietWindow):
 	}
 	hs.advance(consentArming)
-	hs.do(func() { treetest.Button(t, c.Root, "Install").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-install")).OnClick() })
 	if r := <-first; !r {
 		t.Error("the first dialog's answer was lost")
 	}
 	c = hs.open(t)
-	if l := treetest.Labels(c.Root); !slices.Contains(l, "An application is requesting your name and avatar.") || !slices.Contains(l, "App org.two") {
+	if l := treetest.Labels(c.Root); !slices.Contains(l, i18n.T("portal-account-reason")) || !slices.Contains(l, "App org.two") {
 		t.Errorf("account labels = %q", l)
 	}
 	hs.do(func() { c.OnKey(nil, treetest.Code(xkb.KeyEscape), 0) })
@@ -291,7 +292,7 @@ func TestDismissingAWaitingRequest(t *testing.T) {
 		t.Error("a dismissed waiting request answered yes")
 	}
 	hs.advance(consentArming)
-	hs.do(func() { treetest.Button(t, c.Root, "Set wallpaper").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-wallpaper-set")).OnClick() })
 	if r := <-first; !r {
 		t.Error("the showing dialog lost its answer")
 	}
@@ -327,7 +328,7 @@ func TestWallpaperPreviewShowsTheImage(t *testing.T) {
 		t.Error("no preview image")
 	}
 	hs.advance(consentArming)
-	hs.do(func() { treetest.Button(t, c.Root, "Set wallpaper").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-wallpaper-set")).OnClick() })
 	if !<-got {
 		t.Error("confirm answered no")
 	}
@@ -399,7 +400,7 @@ func TestAppChooserFiltersAndPicks(t *testing.T) {
 	if focused != search {
 		t.Errorf("the chooser focused %T, want its search", focused)
 	}
-	if l, ok := remember.Child().(*widget.Label); !ok || l.Text() != "Always use for this file type" || !widget.HasClass(remember, "portal-dialog-remember") {
+	if l, ok := remember.Child().(*widget.Label); !ok || l.Text() != i18n.T("portal-open-always") || !widget.HasClass(remember, "portal-dialog-remember") {
 		t.Errorf("remember %v, want the labeled .portal-dialog-remember checkbutton", remember.Child())
 	}
 	list := treetest.First[*widget.ListBox](t, c.Root)
@@ -474,7 +475,7 @@ func TestAppChooserCancelAndNoType(t *testing.T) {
 			t.Error("an \"always use\" box without a content type")
 		}
 	})
-	hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-cancel")).OnClick() })
 	if id := <-got; id != "" {
 		t.Errorf("cancel picked %q", id)
 	}
@@ -512,7 +513,7 @@ func TestAppChooserShortListPacksAtTheTop(t *testing.T) {
 	if rowY-scrollY > 8 {
 		t.Errorf("the only row sits %dpx into the list, want it at the top", rowY-scrollY)
 	}
-	hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-cancel")).OnClick() })
 	<-got
 }
 
@@ -539,7 +540,7 @@ func TestAppChooserLongDescriptionKeepsTheWidth(t *testing.T) {
 	if w > surfaceWidth+80 {
 		t.Errorf("dialog %dpx wide, want about its %dpx request", w, surfaceWidth)
 	}
-	hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-cancel")).OnClick() })
 	<-got
 }
 
@@ -640,7 +641,7 @@ func TestAccountEditsBeforeSharing(t *testing.T) {
 		c := hs.open(t)
 		edit(c)
 		hs.advance(consentArming)
-		hs.do(func() { treetest.Button(t, c.Root, "Share").OnClick() })
+		hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-account-share")).OnClick() })
 		return <-got
 	}
 	entry := func(c app.LayerConfig) *widget.Entry { return treetest.First[*widget.Entry](t, c.Root) }
@@ -651,7 +652,7 @@ func TestAccountEditsBeforeSharing(t *testing.T) {
 		}
 		hs.do(func() {
 			entry(c).SetText("  Ada  ")
-			treetest.Button(t, c.Root, "Remove picture").OnClick()
+			treetest.Button(t, c.Root, i18n.T("portal-account-remove-picture")).OnClick()
 		})
 	})
 	if !r.ok || r.info != (portaldialogs.AccountInfo{Name: "Ada"}) {
@@ -663,8 +664,8 @@ func TestAccountEditsBeforeSharing(t *testing.T) {
 	r = run(func(c app.LayerConfig) {
 		hs.do(func() {
 			entry(c).SetText("")
-			treetest.Button(t, c.Root, "Remove picture").OnClick()
-			treetest.Button(t, c.Root, "Choose picture…").OnClick()
+			treetest.Button(t, c.Root, i18n.T("portal-account-remove-picture")).OnClick()
+			treetest.Button(t, c.Root, i18n.T("portal-account-choose-picture")).OnClick()
 		})
 	})
 	if !r.ok || r.info != (portaldialogs.AccountInfo{Name: "Ada Lovelace", Image: "/pics/cat.png"}) {
@@ -713,7 +714,7 @@ func TestAppChooserPreselectsTheLastChoice(t *testing.T) {
 	if sel := treetest.First[*widget.ListBox](t, c.Root).Selected(); sel != 1 {
 		t.Errorf("selected row %d, want the last choice's (1)", sel)
 	}
-	hs.do(func() { treetest.Button(t, c.Root, "Open").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-open")).OnClick() })
 	if id := waittest.For(t, got, "Open to answer"); id != "org.example.Editor" {
 		t.Errorf("Open answered %q", id)
 	}
@@ -725,13 +726,13 @@ func TestAppChooserPreselectsTheLastChoice(t *testing.T) {
 	if sel := treetest.First[*widget.ListBox](t, c.Root).Selected(); sel != -1 {
 		t.Errorf("selected row %d for a last choice not listed", sel)
 	}
-	hs.do(func() { treetest.Button(t, c.Root, "Open").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-open")).OnClick() })
 	select {
 	case id := <-got:
 		t.Fatalf("Open with nothing selected answered %q", id)
 	case <-time.After(quietWindow):
 	}
-	hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-cancel")).OnClick() })
 	<-got
 }
 
@@ -775,7 +776,7 @@ func TestAppChooserUpdateChoices(t *testing.T) {
 	if !slices.Equal(names, []string{"Text Editor"}) {
 		t.Errorf("the waiting chooser shows %q, want its updated choice", names)
 	}
-	hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-cancel")).OnClick() })
 	<-got
 }
 
@@ -788,11 +789,11 @@ func TestAppChooserNamesTheTarget(t *testing.T) {
 			got <- hs.h.ChooseApplication(portaldialogs.Caller{Handle: "/r/test"}, portaldialogs.ChooserRequest{Target: target})
 		}()
 		c := hs.open(t)
-		line := "Choose an application to open “" + target + "”."
+		line := i18n.T("portal-open-target", i18n.Str("target", target))
 		if has := slices.ContainsFunc(treetest.Labels(c.Root), func(l string) bool { return strings.HasPrefix(l, "Choose an application") }); has != want || want && !slices.Contains(treetest.Labels(c.Root), line) {
 			t.Errorf("target %q: labels %q", target, treetest.Labels(c.Root))
 		}
-		hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
+		hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-cancel")).OnClick() })
 		<-got
 	}
 }
@@ -839,20 +840,20 @@ func TestConfirmInstallEditsTheName(t *testing.T) {
 				t.Errorf("entry starts at %q", entry.Text())
 			}
 			hs.do(func() { entry.SetText(edit) })
-		}, "Install")
+		}, i18n.T("portal-install"))
 		if !ok || name != want {
 			t.Errorf("edited to %q: %v %q, want %q", edit, ok, name, want)
 		}
 	}
 	ok, name := installDialog(t, hs, portaldialogs.LauncherRequest{Name: "App"}, func(c app.LayerConfig) {
-		if len(treetest.All[*widget.Entry](c.Root)) != 0 || !slices.Contains(treetest.Labels(c.Root), "Install “App”?") {
+		if len(treetest.All[*widget.Entry](c.Root)) != 0 || !slices.Contains(treetest.Labels(c.Root), i18n.T("portal-install-title", i18n.Str("name", "App"))) {
 			t.Errorf("a fixed name: entries %d, labels %q", len(treetest.All[*widget.Entry](c.Root)), treetest.Labels(c.Root))
 		}
-	}, "Install")
+	}, i18n.T("portal-install"))
 	if !ok || name != "App" {
 		t.Errorf("fixed name answered %v %q", ok, name)
 	}
-	if ok, name := installDialog(t, hs, portaldialogs.LauncherRequest{Name: "App", EditableName: true}, func(app.LayerConfig) {}, "Cancel"); ok || name != "" {
+	if ok, name := installDialog(t, hs, portaldialogs.LauncherRequest{Name: "App", EditableName: true}, func(app.LayerConfig) {}, i18n.T("portal-cancel")); ok || name != "" {
 		t.Errorf("cancel answered %v %q", ok, name)
 	}
 }
@@ -863,10 +864,10 @@ func TestConfirmInstallShowsTheTarget(t *testing.T) {
 	for target, want := range map[string]bool{"https://example.org/app": true, "": false} {
 		installDialog(t, hs, portaldialogs.LauncherRequest{Name: "App", Target: target}, func(c app.LayerConfig) {
 			has := slices.ContainsFunc(treetest.Labels(c.Root), func(l string) bool { return strings.HasPrefix(l, "Opens ") })
-			if has != want || want && !slices.Contains(treetest.Labels(c.Root), "Opens "+target) {
+			if has != want || want && !slices.Contains(treetest.Labels(c.Root), i18n.T("portal-install-target", i18n.Str("address", target))) {
 				t.Errorf("target %q: labels %q", target, treetest.Labels(c.Root))
 			}
-		}, "Cancel")
+		}, i18n.T("portal-cancel"))
 	}
 }
 
@@ -894,7 +895,7 @@ func TestConfirmInstallDrawsTheIcon(t *testing.T) {
 			if images != tc.images || svgs != tc.svgs {
 				t.Errorf("%s: %d images, %d icons in the header; want %d, %d", tc.name, images, svgs, tc.images, tc.svgs)
 			}
-		}, "Cancel")
+		}, i18n.T("portal-cancel"))
 	}
 }
 
@@ -912,9 +913,9 @@ func TestChooseDevicesAnswersTheChecked(t *testing.T) {
 		uncheck int
 		want    answer
 	}{
-		{"Allow", -1, answer{true, []string{"d0", "d1"}}},
-		{"Allow", 0, answer{true, []string{"d1"}}},
-		{"Deny", -1, answer{false, nil}},
+		{i18n.T("portal-allow"), -1, answer{true, []string{"d0", "d1"}}},
+		{i18n.T("portal-allow"), 0, answer{true, []string{"d1"}}},
+		{i18n.T("portal-deny"), -1, answer{false, nil}},
 	} {
 		got := make(chan answer, 1)
 		go func() {
@@ -926,7 +927,7 @@ func TestChooseDevicesAnswersTheChecked(t *testing.T) {
 		if len(checks) != 2 || !checks[0].Checked() || !checks[1].Checked() {
 			t.Fatalf("%d boxes, want two checked", len(checks))
 		}
-		for i, want := range []string{"Pad — read and write", "Key — read only"} {
+		for i, want := range []string{i18n.T("portal-usb-read-write", i18n.Str("device", "Pad")), i18n.T("portal-usb-read-only", i18n.Str("device", "Key"))} {
 			if l, ok := checks[i].Child().(*widget.Label); !ok || l.Text() != want {
 				t.Errorf("box %d labelled %v, want %q", i, checks[i].Child(), want)
 			}
@@ -1046,7 +1047,7 @@ func TestPasswordAsksOnceOrTwice(t *testing.T) {
 		if !slices.Contains(treetest.Labels(c.Root), "The password was wrong. Try again.") {
 			t.Errorf("a retry does not say so: %v", treetest.Labels(c.Root))
 		}
-		hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
+		hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-cancel")).OnClick() })
 	})
 	if r.ok || r.password != "" {
 		t.Errorf("cancel = %+v", r)
@@ -1057,12 +1058,12 @@ func TestPasswordAsksOnceOrTwice(t *testing.T) {
 			t.Fatalf("a new password shows %d entries", len(entries))
 		}
 		hs.do(func() {
-			treetest.Button(t, c.Root, "Continue").OnClick()
+			treetest.Button(t, c.Root, i18n.T("portal-password-continue")).OnClick()
 			entries[0].SetText("one")
 			entries[1].SetText("two")
-			treetest.Button(t, c.Root, "Continue").OnClick()
+			treetest.Button(t, c.Root, i18n.T("portal-password-continue")).OnClick()
 		})
-		if !slices.Contains(treetest.Labels(c.Root), "The passwords do not match.") {
+		if !slices.Contains(treetest.Labels(c.Root), i18n.T("portal-password-mismatch")) {
 			t.Errorf("a mismatch does not say so: %v", treetest.Labels(c.Root))
 		}
 		hs.do(func() {
@@ -1172,12 +1173,12 @@ func TestBindShortcutsEditsEachTrigger(t *testing.T) {
 			recs[1].StartRecording()
 			recs[1].RecordPress(xkb.Keysym('p'), widget.ModCtrl|widget.ModAlt)
 		})
-		if !recs[1].Recording() || !strings.Contains(recs[1].Error(), "Take a screenshot already uses Ctrl+Alt+P") {
+		if !recs[1].Recording() || recs[1].Error() != i18n.T("portal-shortcuts-used-here", i18n.Str("shortcut", "Take a screenshot"), i18n.Str("keys", "Ctrl+Alt+P")) {
 			t.Errorf("recording the first row's key: recording=%v error=%q", recs[1].Recording(), recs[1].Error())
 		}
 		hs.do(func() {
 			recs[1].RecordPress(xkb.KeyF10, widget.ModSuper)
-			treetest.Button(t, c.Root, "Save").OnClick()
+			treetest.Button(t, c.Root, i18n.T("portal-shortcuts-save")).OnClick()
 		})
 	})
 	want := []portaldialogs.ShortcutTrigger{{ID: "shot", Trigger: "Ctrl+Alt+P"}, {ID: "talk", Trigger: "Super+F10"}}
@@ -1189,7 +1190,7 @@ func TestBindShortcutsEditsEachTrigger(t *testing.T) {
 		hs.do(func() {
 			recs[0].StartRecording()
 			recs[0].RecordPress(xkb.KeyBackSpace, 0)
-			treetest.Button(t, c.Root, "Cancel").OnClick()
+			treetest.Button(t, c.Root, i18n.T("portal-cancel")).OnClick()
 		})
 	})
 	if a.ok || a.triggers != nil {
@@ -1210,18 +1211,18 @@ func keyboardDialogs() []keyboardDialog {
 			ok, _ := h.Access(c, portaldialogs.AccessRequest{Title: "Use the camera?", GrantLabel: "Allow", DenyLabel: "Deny"})
 			return ok
 		}},
-		{"account", "Share", func(h *Dialogs, c portaldialogs.Caller) bool {
+		{"account", i18n.T("portal-account-share"), func(h *Dialogs, c portaldialogs.Caller) bool {
 			ok, _ := h.Account(c, "", portaldialogs.AccountInfo{Name: "Ada"})
 			return ok
 		}},
-		{"install", "Install", func(h *Dialogs, c portaldialogs.Caller) bool {
+		{"install", i18n.T("portal-install"), func(h *Dialogs, c portaldialogs.Caller) bool {
 			ok, _ := h.ConfirmInstall(c, portaldialogs.LauncherRequest{Name: "App"})
 			return ok
 		}},
-		{"wallpaper", "Set wallpaper", func(h *Dialogs, c portaldialogs.Caller) bool {
+		{"wallpaper", i18n.T("portal-wallpaper-set"), func(h *Dialogs, c portaldialogs.Caller) bool {
 			return h.ConfirmWallpaper(c, "file:///nonexistent/a.png")
 		}},
-		{"usb", "Allow", func(h *Dialogs, c portaldialogs.Caller) bool {
+		{"usb", i18n.T("portal-allow"), func(h *Dialogs, c portaldialogs.Caller) bool {
 			ok, _ := h.ChooseDevices(c, []portaldialogs.Device{{ID: "/dev/bus/usb/001/002", Name: "Key"}})
 			return ok
 		}},
@@ -1374,10 +1375,10 @@ func TestADialogLogsWhereItsConfirmButtonShows(t *testing.T) {
 		t.Errorf("a dialog not yet presented logged %q", logged.String())
 	}
 	present(shortcuts)
-	if want := centre(treetest.Button(t, shortcuts.Root, "Save")); logged.String() != want {
+	if want := centre(treetest.Button(t, shortcuts.Root, i18n.T("portal-shortcuts-save"))); logged.String() != want {
 		t.Errorf("the presented shortcut editor logged %q, want its Save button's %q", logged.String(), want)
 	}
-	hs.do(func() { treetest.Button(t, shortcuts.Root, "Save").OnClick() })
+	hs.do(func() { treetest.Button(t, shortcuts.Root, i18n.T("portal-shortcuts-save")).OnClick() })
 	<-saved
 }
 
@@ -1396,12 +1397,12 @@ func TestTheDialogsAskForAppsOffTheLoop(t *testing.T) {
 		if !hs.h.UpdateChoices("/r/a", []string{"org.example.Editor"}) {
 			t.Fatal("UpdateChoices did not find the chooser showing")
 		}
-		hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
+		hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-cancel")).OnClick() })
 		<-got
 	}
 	ch := hs.authenticate(authStep())
 	c := hs.open(t)
-	hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("portal-cancel")).OnClick() })
 	reply(t, ch)
 	if n := hs.asked.Load(); n != 7 {
 		t.Errorf("the dialogs asked Describe and Candidates %d times, want 7: per chooser one each and one Candidates for its update, and one Describe for the authentication", n)

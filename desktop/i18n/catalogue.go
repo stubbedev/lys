@@ -62,7 +62,7 @@ func openCatalogue(files []partial) (*catalogue, error) {
 		start += uint32(size) //nolint:gosec // embedded catalogues are kilobytes
 	}
 	slices.SortFunc(c.spans, func(a, b span) int { return cmp.Or(cmp.Compare(a.hash, b.hash), cmp.Compare(a.start, b.start)) })
-	c.spans = slices.Clip(c.spans)
+	c.spans = slices.Clone(c.spans)
 	c.parsed = make([]atomic.Pointer[entry], len(c.spans))
 	return c, nil
 }

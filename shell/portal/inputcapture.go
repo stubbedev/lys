@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/eis"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -356,9 +357,9 @@ func (o inputCaptureObject) Start(handle, session dbus.ObjectPath, appID, parent
 	}
 	defer c.end()
 	allowed, _, err := dialogs.Access(c.onShell(), c.caller, portaldialogs.AccessRequest{
-		Title:      "Allow input capture?",
-		Body:       "It asks to take " + phraseList(devicesNames(granted)) + " whenever the pointer pushes past a screen edge, to use them on another computer. Super+Escape takes them back.",
-		GrantLabel: "Allow", DenyLabel: "Deny", Icon: remoteDesktopIcon,
+		Title:      i18n.T("portal-capture-title"),
+		Body:       i18n.T("portal-capture-body", i18n.Str("devices", phraseList(devicesNames(granted)))),
+		GrantLabel: i18n.T("portal-allow"), DenyLabel: i18n.T("portal-deny"), Icon: remoteDesktopIcon,
 	})
 	if code := c.response("inputcapture", allowed, err); code != portalrequest.ResponseSuccess {
 		return portalrequest.ResponseCancelled, Vardict{}, nil

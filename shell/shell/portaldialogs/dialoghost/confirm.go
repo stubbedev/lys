@@ -1,9 +1,9 @@
 package dialoghost
 
 import (
-	"cmp"
 	"context"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
@@ -15,16 +15,16 @@ func (h *Dialogs) Decide(ctx context.Context, c portaldialogs.Caller, r dialogqu
 	access := portaldialogs.AccessRequest{
 		Title:      r.Title,
 		Body:       r.Body,
-		GrantLabel: cmp.Or(r.GrantLabel, "Allow"),
-		DenyLabel:  cmp.Or(r.DenyLabel, "Deny"),
+		GrantLabel: i18n.T("portal-allow"),
+		DenyLabel:  i18n.T("portal-deny"),
 	}
 	if r.ChatID != "" {
 		access.Choices = []portaldialogs.Choice{{
 			ID:    "permission",
-			Label: "Permission",
+			Label: i18n.T("portal-permission"),
 			Options: []portaldialogs.Option{
-				{ID: string(dialogqueueipc.AllowOnce), Label: "Allow once"},
-				{ID: string(dialogqueueipc.AllowChat), Label: cmp.Or(r.AllowChatLabel, "Always for this chat")},
+				{ID: string(dialogqueueipc.AllowOnce), Label: i18n.T("portal-allow-once")},
+				{ID: string(dialogqueueipc.AllowChat), Label: i18n.T("portal-allow-chat")},
 			},
 			Initial: string(dialogqueueipc.AllowOnce),
 		}}

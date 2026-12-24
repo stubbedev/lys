@@ -2,9 +2,9 @@ package portal
 
 import (
 	"context"
-	"strconv"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/portalrequest"
@@ -26,7 +26,13 @@ const (
 	reminderSettings = "settings"
 )
 
-var reminderActions = []fdnotify.Action{{Key: reminderKeep, Label: "Keep"}, {Key: reminderRevoke, Label: "Revoke"}, {Key: reminderSettings, Label: "Open Settings"}}
+func reminderActions() []fdnotify.Action {
+	return []fdnotify.Action{
+		{Key: reminderKeep, Label: i18n.T("portal-reminder-keep")},
+		{Key: reminderRevoke, Label: i18n.T("portal-reminder-revoke")},
+		{Key: reminderSettings, Label: i18n.T("portal-reminder-settings")},
+	}
+}
 
 // castReminder asks again whether an app may keep sharing the screen
 // without asking, once its persistent grant is days old.
@@ -69,8 +75,8 @@ func (r castReminder) remind(c *call, appID string, issued time.Time) (time.Time
 		return issued, replayGrant
 	}
 	key, err := r.ask(c.ctx, question{
-		appID: appID, title: appID + " can share your screen without asking",
-		body: "You allowed it " + strconv.FormatInt(age, 10) + " days ago. Keep allowing it?", actions: reminderActions,
+		appID: appID, title: i18n.T("portal-reminder-title", i18n.Str("app", appID)),
+		body: i18n.T("portal-reminder-body", i18n.Int("days", age)), actions: reminderActions(),
 	})
 	switch {
 	case c.closed():

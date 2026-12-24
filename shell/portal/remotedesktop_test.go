@@ -165,7 +165,7 @@ func TestRemoteDesktopAsksFirst(t *testing.T) {
 	if code, _ := r.remoteStart(t, Vardict{}); code != portalrequest.ResponseCancelled {
 		t.Errorf("denied = %d", code)
 	}
-	if got := d.asked.Load(); len(got) == 0 || !strings.Contains(got[0].(portaldialogs.AccessRequest).Body, "It asks to control your keyboard and your pointer.") {
+	if got := d.asked.Load(); len(got) == 0 || got[0].(portaldialogs.AccessRequest).Body != remoteConsentBody(deviceKeyboard|devicePointer, false, false) {
 		t.Errorf("consent asked %v, want the devices named", got)
 	}
 	if err := r.notifyErr("NotifyPointerMotion", 1.0, 2.0); err == nil {
@@ -550,6 +550,30 @@ func TestOnlyInputMethodsAreOrdered(t *testing.T) {
 	}
 }
 
+// The consent reads as one sentence whatever a session asks for.
+func TestTheRemoteConsentReadsAsASentence(t *testing.T) {
+	const devices = deviceKeyboard | devicePointer | deviceTouchscreen
+	for _, tc := range []struct {
+		types              uint32
+		sharing, clipboard bool
+		want               string
+	}{
+		{deviceKeyboard, false, false, "It asks to control your keyboard."},
+		{deviceKeyboard | devicePointer, false, false, "It asks to control your keyboard and your pointer."},
+		{devices, true, false, "It asks to control your keyboard, your pointer and your touchscreen and to see your screen."},
+		{devicePointer, true, true, "It asks to control your pointer, to see your screen and to use your clipboard."},
+		{0, true, false, "It asks to see your screen."},
+		{0, false, false, "It asks for a remote desktop session with no devices."},
+	} {
+		if got := isolates.Replace(remoteConsentBody(tc.types, tc.sharing, tc.clipboard)); got != tc.want {
+			t.Errorf("devices %#x, screen %v, clipboard %v: %q, want %q", tc.types, tc.sharing, tc.clipboard, got, tc.want)
+		}
+	}
+}
+
+// isolates drops the marks that set a variable of a message apart.
+var isolates = strings.NewReplacer("\u2068", "", "\u2069", "")
+
 // A compositor that takes touch offers the touchscreen; a granted
 // session's touches land in the layout as absolute motion does, each
 // slot on a virtual point of its own, and a point not down moves and
@@ -568,7 +592,7 @@ func TestRemoteDesktopTouch(t *testing.T) {
 	if res["devices"].Value() != uint32(7) || !sink.touch.Load() {
 		t.Fatalf("Start = %v, touchscreen dialed %v", res, sink.touch.Load())
 	}
-	if body := d.asked.Load()[0].(portaldialogs.AccessRequest).Body; body != "It asks to control your keyboard, your pointer and your touchscreen and to see your screen." {
+	if body := d.asked.Load()[0].(portaldialogs.AccessRequest).Body; body != remoteConsentBody(deviceKeyboard|devicePointer|deviceTouchscreen, true, false) {
 		t.Errorf("consent body %q", body)
 	}
 	r.notify(t, "NotifyTouchDown", uint32(40), uint32(3), 10.0, 20.0)
