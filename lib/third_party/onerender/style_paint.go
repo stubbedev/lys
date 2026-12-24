@@ -1621,105 +1621,46 @@ func parseMaskShorthandLayer(s string, cur Color) MaskLayerSpec {
 	return m
 }
 
-func repeatWord(w string) (BorderImageRepeat, bool) {
+func repeatWord(w string) BorderImageRepeat {
 	switch w {
-	case "stretch":
-		return BorderImageRepeatStretch, true
 	case "repeat":
-		return BorderImageRepeatRepeat, true
+		return BorderImageRepeatRepeat
 	case "round":
-		return BorderImageRepeatRound, true
+		return BorderImageRepeatRound
 	case "space":
-		return BorderImageRepeatSpace, true
+		return BorderImageRepeatSpace
 	}
-	return 0, false
+	return BorderImageRepeatStretch
 }
 
-// newBorderImageSpec is a border image with the initial slice, width and
-// outset and no source.
-func newBorderImageSpec() *BorderImageSpec {
-	b := &BorderImageSpec{}
-	for i := range b.Slice {
-		b.Slice[i] = PercentLength(100)
-		b.Width[i] = PxLength(1)
-		b.WidthNum[i] = true
-	}
-	return b
-}
-
+// parseBorderImage reads the border-image longhands; it is nil without a
+// source.
 func parseBorderImage(get func(string) string, cur Color) *BorderImageSpec {
 	src := get("border-image-source")
-	raw := get("border-image")
-	if (src == "" || src == "none") && (raw == "" || raw == "none") {
+	if src == "" || src == "none" {
 		return nil // no image: the common case builds nothing
 	}
-	b := newBorderImageSpec()
-	var reps []BorderImageRepeat
-	if (src == "" || src == "none") && raw != "" && raw != "none" {
-		// the shorthand: <source> || <slice> [/ <width> [/ <outset>]] || <repeat>
-		var rest string
-		for _, p := range fieldsTop(raw) {
-			if hasPrefix(p, "url(") || indexOf(p, "gradient(") >= 0 || hasPrefix(p, "image-set(") {
-				b.Source = parseImageValue(p, cur)
-			} else {
-				rest += p + " "
-			}
-		}
-		sections := paintSplit(rest, '/')
-		words := func(sec string) []string {
-			var out []string
-			for _, w := range fieldsTop(sec) {
-				if v, ok := repeatWord(w); ok {
-					reps = append(reps, v)
-				} else if w == "fill" {
-					b.SliceFill = true
-				} else {
-					out = append(out, w)
-				}
-			}
-			return out
-		}
-		parseBISlice(b, words(sections[0]))
-		if len(sections) > 1 {
-			parseBIQuad(words(sections[1]), &b.Width, &b.WidthNum)
-		} else if w := get("border-image-width"); w != "" && w != "1" {
-			// A longhand written after the shorthand, or one whose value the
-			// cascade substituted later, sets the width the shorthand left out.
-			parseBIQuad(fieldsTop(w), &b.Width, &b.WidthNum)
-		}
-		if len(sections) > 2 {
-			parseBIQuad(words(sections[2]), &b.Outset, &b.OutsetNum)
-		} else if o := get("border-image-outset"); o != "" && o != "0" && o != "0px" {
-			// A longhand written after the shorthand sets what it left out.
-			parseBIQuad(fieldsTop(o), &b.Outset, &b.OutsetNum)
-		}
-	} else if src != "" && src != "none" {
-		b.Source = parseImageValue(src, cur)
-		var sl []string
-		for _, w := range fieldsTop(get("border-image-slice")) {
-			if w == "fill" {
-				b.SliceFill = true
-			} else {
-				sl = append(sl, w)
-			}
-		}
-		parseBISlice(b, sl)
-		parseBIQuad(fieldsTop(get("border-image-width")), &b.Width, &b.WidthNum)
-		parseBIQuad(fieldsTop(get("border-image-outset")), &b.Outset, &b.OutsetNum)
-		for _, w := range fieldsTop(get("border-image-repeat")) {
-			if v, ok := repeatWord(w); ok {
-				reps = append(reps, v)
-			}
-		}
-	}
-	if len(reps) > 0 {
-		b.RepeatX, b.RepeatY = reps[0], reps[0]
-		if len(reps) > 1 {
-			b.RepeatY = reps[1]
-		}
-	}
+	b := &BorderImageSpec{Source: parseImageValue(src, cur)}
 	if b.Source.IsNone() {
 		return nil
+	}
+	var sl []string
+	for _, w := range fieldsTop(get("border-image-slice")) {
+		if w == "fill" {
+			b.SliceFill = true
+		} else {
+			sl = append(sl, w)
+		}
+	}
+	parseBISlice(b, sl)
+	parseBIQuad(fieldsTop(get("border-image-width")), &b.Width, &b.WidthNum)
+	parseBIQuad(fieldsTop(get("border-image-outset")), &b.Outset, &b.OutsetNum)
+	for i, w := range fieldsTop(get("border-image-repeat")) {
+		v := repeatWord(w)
+		if i == 0 {
+			b.RepeatX = v
+		}
+		b.RepeatY = v
 	}
 	return b
 }

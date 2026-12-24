@@ -382,7 +382,6 @@ func fixDeclared(st *Style, cs *onehtml.ComputedStyle, parent *Style, styles *on
 	fixClipSyntax(st, cs, styles, n)
 	fixListStyleSymbols(st, styles, n)
 	fixBoxShadowList(st, cs, styles, n, u)
-	fixBorderImageOrder(st, cs, styles, n, u)
 	if dropDep {
 		fixDroppedClip(st, cs, n, dropped, u)
 	}
@@ -754,93 +753,6 @@ func fixBoxShadowList(st *Style, cs *onehtml.ComputedStyle, styles *onehtml.Styl
 			return
 		}
 	}
-}
-
-// fixBorderImageOrder replays the border-image declarations of an element in
-// source order when the border-image shorthand is among them: the cascade
-// keeps the shorthand as written, but it resets every longhand it leaves out,
-// so a longhand counts only when it comes after the last shorthand
-// (CSS Backgrounds 3 section 6.5).
-func fixBorderImageOrder(st *Style, cs *onehtml.ComputedStyle, styles *onehtml.Styles, n onehtml.Node, u unitCtx) {
-	if styles == nil || cs.Get("border-image") == "" || st.effZoom() != 1 {
-		// A zoomed element keeps the cascade's scaled lengths.
-		return
-	}
-	decls := declaredWhere(styles, n, func(name string) bool { return hasPrefix(name, "border-image") })
-	for _, d := range decls {
-		if indexOf(d.value, "var(") >= 0 || cssWideKeyword(d.value) {
-			// The cascade has substituted these, or resolved a CSS-wide
-			// keyword against the parent; the written text cannot be read
-			// again.
-			return
-		}
-	}
-	var b *BorderImageSpec
-	for _, d := range decls {
-		v := trimSpace(pxify(d.value, u, true))
-		if d.name == "border-image" {
-			b = parseBorderImage(func(name string) string {
-				if name == "border-image" {
-					return v
-				}
-				return ""
-			}, st.Color)
-			if b == nil {
-				b = newBorderImageSpec()
-			}
-			continue
-		}
-		if b == nil {
-			b = newBorderImageSpec()
-		}
-		switch d.name {
-		case "border-image-source":
-			b.Source = parseImageValue(v, st.Color)
-		case "border-image-slice":
-			var sl []string
-			b.SliceFill = false
-			for _, w := range fieldsTop(v) {
-				if w == "fill" {
-					b.SliceFill = true
-				} else {
-					sl = append(sl, w)
-				}
-			}
-			parseBISlice(b, sl)
-		case "border-image-width":
-			parseBIQuad(fieldsTop(v), &b.Width, &b.WidthNum)
-		case "border-image-outset":
-			parseBIQuad(fieldsTop(v), &b.Outset, &b.OutsetNum)
-		case "border-image-repeat":
-			var reps []BorderImageRepeat
-			for _, w := range fieldsTop(v) {
-				if r, ok := repeatWord(w); ok {
-					reps = append(reps, r)
-				}
-			}
-			if len(reps) > 0 {
-				b.RepeatX, b.RepeatY = reps[0], reps[0]
-				if len(reps) > 1 {
-					b.RepeatY = reps[1]
-				}
-			}
-		}
-	}
-	if b == nil || b.Source.IsNone() {
-		st.Paint.BorderImage = nil
-		return
-	}
-	st.Paint.BorderImage = b
-}
-
-// cssWideKeyword reports whether a declared value is one of the CSS-wide
-// keywords (CSS Cascade 5 section 7.3).
-func cssWideKeyword(v string) bool {
-	switch asciiLower(trimSpace(v)) {
-	case "inherit", "initial", "unset", "revert", "revert-layer":
-		return true
-	}
-	return false
 }
 
 // needsDeclaredText reports whether a stylesheet or style attribute holds

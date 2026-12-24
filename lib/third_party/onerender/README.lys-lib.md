@@ -245,3 +245,10 @@ sunken in grey, and a rule of `size=1` is one line (#1182).
 computed `text-align`, with nothing worked out from attributes here, and
 `startShift` places a table, a block or a block picture by it in both
 directions (#1180, #1181).
+
+### Border images read from their longhands
+
+`style_paint.go`: the cascade expands `border-image`, so
+`parseBorderImage` reads the longhands alone and the code that read the
+declared shorthand again (`style_declared.go`, `style_relunits.go`,
+`style_shorthand_text.go`) is gone (#1206).

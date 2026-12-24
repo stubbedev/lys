@@ -33,6 +33,9 @@ const (
 	hDisplay
 	hOverflow
 	hClip
+	hBorderImageSlice
+	hBorderImageSides // border-image-width, border-image-outset
+	hBorderImageRepeat
 	hLineHeight
 	hTime
 	hTimeAuto
@@ -136,6 +139,10 @@ func init() {
 	set("display", handler{kind: hDisplay})
 	set("overflow-x overflow-y", handler{kind: hOverflow})
 	set("clip", handler{kind: hClip})
+	set("border-image-slice", handler{kind: hBorderImageSlice})
+	set("border-image-width", handler{kind: hBorderImageSides, flags: fAuto | fNonNeg})
+	set("border-image-outset", handler{kind: hBorderImageSides, flags: fNoPct | fNonNeg})
+	set("border-image-repeat", handler{kind: hBorderImageRepeat})
 	set("line-height", handler{kind: hLineHeight})
 	set("transition-delay", handler{kind: hTime})
 	set("transition-duration", handler{kind: hTime, flags: fNonNeg})
@@ -429,7 +436,7 @@ func (s *Style) computeValue(p Prop, v value) (string, bool) {
 	case hOpacity:
 		return s.opacityValue(v)
 	case hFlexFactor:
-		return s.flexFactorValue(v)
+		return s.nonNegativeNumber(v)
 	case hFontSize:
 		px, ok := s.fontSizeValue(v)
 		return pxString(px), ok
@@ -452,6 +459,12 @@ func (s *Style) computeValue(p Prop, v value) (string, bool) {
 		return s.overflowValue(p, v)
 	case hClip:
 		return s.clipValue(v)
+	case hBorderImageSlice:
+		return s.borderImageSlice(v)
+	case hBorderImageSides:
+		return s.borderImageValue(v, components(v), h)
+	case hBorderImageRepeat:
+		return borderImageRepeat(v)
 	case hLineHeight:
 		return s.lineHeightValue(v)
 	case hTime, hTimeAuto:
@@ -895,9 +908,9 @@ func parsePx(s string) float64 {
 	return v
 }
 
-// flexFactorValue reads a <number [0,inf]> (Flexbox 1, 7.2 and 7.3): a negative
+// nonNegativeNumber reads a <number [0,inf]>: a negative
 // literal is invalid, and a calc() result below zero is clamped to zero.
-func (s *Style) flexFactorValue(v value) (string, bool) {
+func (s *Style) nonNegativeNumber(v value) (string, bool) {
 	c := v.cursor()
 	r, ok, _ := s.numeric(c)
 	if !ok || !c.done() || r.kind != dkNum || r.hasPct || !r.plain() {

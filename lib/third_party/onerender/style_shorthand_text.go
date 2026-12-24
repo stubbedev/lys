@@ -2,23 +2,19 @@ package onerender
 
 import "strings"
 
-// The cascade keeps the mask and border-image shorthands as text without
-// setting their longhands. getComputedStyle answers the longhands, so the
-// declarations that name them are replayed in order, as the grid shorthands
-// are, and the longhand asked for is read from the result (CSS Masking 1
-// section 6.1, CSS Backgrounds 3 section 6.7).
+// The cascade keeps the mask shorthand as text without setting its longhands.
+// getComputedStyle answers the longhands, so the declarations that name them
+// are replayed in order, as the grid shorthands are, and the longhand asked
+// for is read from the result (CSS Masking 1 section 6.1).
 
-// shorthandLonghand returns the longhand name as the declared mask or
-// border-image shorthands leave it; ok is false when no such shorthand is
-// declared, so the cascade's own value stands.
-func shorthandLonghand(name string, c fixCtx) (string, bool) {
+// maskLonghand returns the longhand name as the declared mask shorthands leave
+// it; ok is false when no such shorthand is declared, so the cascade's own
+// value stands.
+func maskLonghand(name string, c fixCtx) (string, bool) {
 	if c.styles == nil || !c.n.Valid() {
 		return "", false
 	}
-	short := "mask"
-	if hasPrefix(name, "border-image") {
-		short = "border-image"
-	}
+	const short = "mask"
 	decls := declaredWhere(c.styles, c.n, func(n string) bool { return n == short || hasPrefix(n, short+"-") })
 	has := false
 	for _, d := range decls {
@@ -32,11 +28,7 @@ func shorthandLonghand(name string, c fixCtx) (string, bool) {
 	var vals map[string]string
 	for _, d := range decls {
 		if d.name == short {
-			if short == "mask" {
-				vals = maskLonghands(d.value)
-			} else {
-				vals = borderImageLonghands(d.value)
-			}
+			vals = maskLonghands(d.value)
 			if vals == nil {
 				return "", false
 			}
@@ -156,61 +148,4 @@ func maskPositionText(w []string) string {
 		return positionKeyword(a) + " " + positionKeyword(b)
 	}
 	return strings.Join(w, " ")
-}
-
-// borderImageLonghands expands <source> || <slice> [/ <width> [/ <outset>]]
-// || <repeat> into the longhands.
-func borderImageLonghands(short string) map[string]string {
-	short = trimSpace(short)
-	out := map[string]string{
-		"border-image-source": "none", "border-image-slice": "100%", "border-image-width": "1",
-		"border-image-outset": "0", "border-image-repeat": "stretch",
-	}
-	secs := paintSplit(short, '/')
-	if len(secs) == 0 || len(secs) > 3 {
-		return nil
-	}
-	var slice, width, outset, reps []string
-	fill := false
-	for i, sec := range secs {
-		for _, w := range fieldsTop(sec) {
-			lw := asciiLower(w)
-			switch {
-			case i == 0 && (lw == "none" || hasPrefix(lw, "url(") || indexOf(lw, "gradient(") >= 0 || hasPrefix(lw, "image-set(")):
-				out["border-image-source"] = w
-			case lw == "stretch" || lw == "repeat" || lw == "round" || lw == "space":
-				reps = append(reps, lw)
-			case lw == "fill":
-				fill = true
-			case i == 0:
-				slice = append(slice, w)
-			case i == 1:
-				width = append(width, w)
-			default:
-				outset = append(outset, w)
-			}
-		}
-	}
-	if len(slice) > 0 || fill {
-		s := strings.Join(slice, " ")
-		if fill {
-			if s != "" {
-				s += " "
-			}
-			s += "fill"
-		}
-		out["border-image-slice"] = s
-	}
-	if len(width) > 0 {
-		out["border-image-width"] = strings.Join(width, " ")
-	}
-	if len(outset) > 0 {
-		out["border-image-outset"] = strings.Join(outset, " ")
-	}
-	if len(reps) == 2 && reps[0] != reps[1] {
-		out["border-image-repeat"] = reps[0] + " " + reps[1]
-	} else if len(reps) > 0 {
-		out["border-image-repeat"] = reps[0]
-	}
-	return out
 }

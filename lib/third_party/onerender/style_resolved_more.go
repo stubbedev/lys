@@ -166,9 +166,8 @@ func fixupMore(name, v string, c fixCtx) (string, bool) {
 		if s, ok := gridShorthandLonghand(name, c); ok {
 			return s, true
 		}
-	case "mask-image", "mask-mode", "mask-repeat", "mask-position", "mask-size", "mask-origin", "mask-clip", "mask-composite",
-		"border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat":
-		if s, ok := shorthandLonghand(name, c); ok {
+	case "mask-image", "mask-mode", "mask-repeat", "mask-position", "mask-size", "mask-origin", "mask-clip", "mask-composite":
+		if s, ok := maskLonghand(name, c); ok {
 			return s, true
 		}
 		if name == "mask-position" {

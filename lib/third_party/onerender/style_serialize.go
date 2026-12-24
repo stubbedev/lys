@@ -156,11 +156,17 @@ func fillFontUnits(c *unitCtx, fonts *fontSet, st *Style, root bool) {
 
 // pxify rewrites every dimension whose unit depends on the font or the
 // viewport (and the absolute units) to px, and a bare 0 to 0px when zero is
-// true. Text it does not understand passes through.
+// true. Text it does not understand passes through, and so do addresses and
+// strings, whose digits are no numbers.
 func pxify(s string, c unitCtx, zero bool) string {
 	var b strings.Builder
 	for i := 0; i < len(s); {
 		ch := s[i]
+		if n := verbatimLen(s, i); n > 0 {
+			b.WriteString(s[i : i+n])
+			i += n
+			continue
+		}
 		isNum := ch >= '0' && ch <= '9' || ch == '.' || (ch == '-' || ch == '+') && i+1 < len(s) && (s[i+1] >= '0' && s[i+1] <= '9' || s[i+1] == '.')
 		prevOK := i == 0 || !isAlpha(s[i-1]) && s[i-1] != '-' && s[i-1] != '_' && !(s[i-1] >= '0' && s[i-1] <= '9')
 		if !isNum || !prevOK {
@@ -201,6 +207,34 @@ func pxify(s string, c unitCtx, zero bool) string {
 		i = k
 	}
 	return b.String()
+}
+
+// verbatimLen is the length of the quoted string or unquoted url() that begins
+// at i, 0 where neither does.
+func verbatimLen(s string, i int) int {
+	closing := s[i]
+	from := i + 1
+	if closing != '"' && closing != '\'' {
+		if len(s)-i < 4 || asciiLower(s[i:i+4]) != "url(" {
+			return 0
+		}
+		closing, from = ')', i+4
+		for from < len(s) && s[from] == ' ' {
+			from++
+		}
+		if from < len(s) && (s[from] == '"' || s[from] == '\'') {
+			return from - i
+		}
+	}
+	for j := from; j < len(s); j++ {
+		switch s[j] {
+		case '\\':
+			j++
+		case closing:
+			return j + 1 - i
+		}
+	}
+	return len(s) - i
 }
 
 // serializeLength writes a length-percentage the way getComputedStyle does:

@@ -86,3 +86,9 @@ move tables as well as text. The user agent sheet's rule for `table`,
 `-internal-table`, ends such a value there and lets any other inherit
 (#1180, #1181). The rules of quirks mode are ordered after the standard
 ones.
+
+### The border-image shorthand
+
+`internal/style/borderimage.go`: `border-image` sets its longhands, whose
+values are checked and computed, where the cascade kept the shorthand as
+text (#1206). An invalid one is ignored whole.

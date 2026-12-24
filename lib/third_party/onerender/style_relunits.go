@@ -7,8 +7,8 @@ import "github.com/stubbedev/lys/lib/third_party/onehtml"
 // section 6.1: a length in such a unit computes to the absolute length it
 // stands for), now that the element's font size, the root's and the viewport
 // are known. The first read in parseComputed knows neither the root font
-// size nor the viewport, and the corner radii, the clip shapes, border-image
-// widths and outsets and the masks did not convert at all. Properties without
+// size nor the viewport, and the corner radii, the clip shapes and the masks
+// did not convert at all. Properties without
 // a relative unit are left as the first read set them, so the common case
 // costs one scan of each value.
 func fixRelativeUnits(st *Style, cs *onehtml.ComputedStyle, u unitCtx, parent *Style) {
@@ -107,21 +107,6 @@ func fixRelativeUnits(st *Style, cs *onehtml.ComputedStyle, u unitCtx, parent *S
 	if st.ClipPath != "" && !hasPrefix(st.ClipPath, "clip ") {
 		if v := cs.Get("clip-path"); hasScaledUnit(v) {
 			ps.Clip = parseClipPath(get("clip-path"))
-		}
-	}
-	// CSS Backgrounds 3 section 6.1: border-image-width and -outset take
-	// lengths as well as numbers.
-	if ps.BorderImage != nil {
-		for _, n := range [...]string{"border-image", "border-image-width", "border-image-outset"} {
-			if hasScaledUnit(cs.Get(n)) {
-				ps.BorderImage = parseBorderImage(func(name string) string {
-					if name == "border-image-source" {
-						return cs.Get(name)
-					}
-					return get(name)
-				}, cur)
-				break
-			}
 		}
 	}
 	if len(ps.Masks) > 0 {

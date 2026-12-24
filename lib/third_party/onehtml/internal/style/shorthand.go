@@ -12,7 +12,7 @@ import (
 // inset, border-width ...), the paired ones (overflow, gap, place-*, the logical
 // pairs), border, its sides, outline, the gap decoration rules, border-radius,
 // text-decoration, font, font-variant, font-synthesis, columns, the grid
-// placement shorthands and background. Any other shorthand keeps its text
+// placement shorthands, background and border-image. Any other shorthand keeps its text
 // under its own name and sets none of its longhands.
 
 var box4 = map[string]bool{
@@ -55,7 +55,7 @@ func hasGrammar(p Prop) bool {
 	}
 	switch name {
 	case "columns", "grid-lanes", "grid-area", "grid-row", "grid-column", "font-variant", "font-synthesis", "container",
-		"border-radius", "font", "background", "transition", "animation", "animation-delay", "list-style", "flex",
+		"border-radius", "border-image", "font", "background", "transition", "animation", "animation-delay", "list-style", "flex",
 		"flex-flow", "background-position", "line-clamp", "-webkit-line-clamp":
 		return true
 	}
@@ -122,6 +122,8 @@ func expandShorthand(p Prop, v value) ([]longval, bool) {
 		return expandFontSynthesis(p, v)
 	case "border-radius":
 		return expandRadius(p, v)
+	case "border-image":
+		return expandBorderImage(p, v)
 	case "font":
 		return expandFont(p, v)
 	case "white-space":
