@@ -17,8 +17,6 @@ var (
 )
 
 const (
-	propVRRCapable = "vrr_capable"
-	propVRREnabled = "VRR_ENABLED"
 	defaultVRRHold = time.Second / 24
 )
 
@@ -47,10 +45,10 @@ func (o *Output) OLED() bool {
 }
 
 func (o *Output) AdaptiveSyncCapable() bool {
-	if o.connector.props[propVRRCapable].Value != 1 || !o.bound() || slices.ContainsFunc(o.tiles, func(t *tile) bool { return t.connector.props[propVRRCapable].Value != 1 }) {
+	if o.connector.props[kdrm.PropVRRCapable].Value != 1 || !o.bound() || slices.ContainsFunc(o.tiles, func(t *tile) bool { return t.connector.props[kdrm.PropVRRCapable].Value != 1 }) {
 		return false
 	}
-	_, ok := o.crtc.props[propVRREnabled]
+	_, ok := o.crtc.props[kdrm.PropVRREnabled]
 	return ok
 }
 
@@ -87,14 +85,14 @@ func (o *Output) vrrDirty() bool {
 }
 
 func (o *Output) addVRR(r *kdrm.Request) {
-	if _, ok := o.crtc.props[propVRREnabled]; !ok || !o.vrrDirty() && o.kms == kmsFlip {
+	if _, ok := o.crtc.props[kdrm.PropVRREnabled]; !ok || !o.vrrDirty() && o.kms == kmsFlip {
 		return
 	}
 	var on uint64
 	if o.vrr {
 		on = 1
 	}
-	o.setCRTCs(r, propVRREnabled, on)
+	o.setCRTCs(r, kdrm.PropVRREnabled, on)
 }
 
 func (o *Output) CapFrameRate(hz int) {

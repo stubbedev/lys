@@ -7,16 +7,15 @@ import (
 	"image"
 	"slices"
 
+	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/render"
 )
 
 const (
-	testedOverlays    = 16
-	propColorEncoding = "COLOR_ENCODING"
-	propColorRange    = "COLOR_RANGE"
-	nvidiaDriver      = "nvidia"
+	testedOverlays = 16
+	nvidiaDriver   = "nvidia"
 )
 
 var (
@@ -226,11 +225,11 @@ func (o *Output) overlayYUV(p *plane, d gpu.DMABUF) (planeYUV, error) {
 			y.Range = gpu.FullRange
 		}
 	}
-	encoding, err := p.enum(o.b.dev, propColorEncoding, colorEncodings[y.Coefficients])
+	encoding, err := p.enum(o.b.dev, kdrm.PropColorEncoding, colorEncodings[y.Coefficients])
 	if err != nil {
 		return planeYUV{}, err
 	}
-	rng, err := p.enum(o.b.dev, propColorRange, colorRanges[y.Range])
+	rng, err := p.enum(o.b.dev, kdrm.PropColorRange, colorRanges[y.Range])
 	if err != nil {
 		return planeYUV{}, err
 	}
@@ -255,12 +254,12 @@ func (p *plane) enum(dev device, name, value string) (uint64, error) {
 
 func (o *Output) placeOverlay(p *plane, t overlayTest) {
 	r := &o.b.req
-	p.set(r, "FB_ID", uint64(t.fb))
-	p.set(r, "CRTC_ID", uint64(o.crtc.id))
+	p.set(r, kdrm.PropFBID, uint64(t.fb))
+	p.set(r, kdrm.PropCRTCID, uint64(o.crtc.id))
 	p.setRects(r, t.at.Src, t.at.Dst)
 	if yuv := t.shape.yuv; yuv.set {
-		p.set(r, propColorEncoding, yuv.encoding)
-		p.set(r, propColorRange, yuv.rng)
+		p.set(r, kdrm.PropColorEncoding, yuv.encoding)
+		p.set(r, kdrm.PropColorRange, yuv.rng)
 	}
 }
 

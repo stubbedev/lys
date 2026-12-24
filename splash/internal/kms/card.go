@@ -77,7 +77,7 @@ type connector struct {
 
 func newConnector(id uint32, props map[string]drm.Property) (connector, error) {
 	p := propIDs{object: fmt.Sprintf("connector %d", id), props: props}
-	c := connector{id: id, crtc: p.id("CRTC_ID")}
+	c := connector{id: id, crtc: p.id(drm.PropCRTCID)}
 	return c, p.err()
 }
 
@@ -91,7 +91,7 @@ type crtc struct {
 
 func newCRTC(id uint32, index int, props map[string]drm.Property) (*crtc, error) {
 	p := propIDs{object: fmt.Sprintf("CRTC %d", id), props: props}
-	c := &crtc{id: id, mode: p.id("MODE_ID"), active: p.id("ACTIVE"), index: index}
+	c := &crtc{id: id, mode: p.id(drm.PropModeID), active: p.id(drm.PropActive), index: index}
 	return c, p.err()
 }
 
@@ -109,10 +109,10 @@ func newPlane(id, possible uint32, props map[string]drm.Property) (*plane, error
 	p := propIDs{object: fmt.Sprintf("plane %d", id), props: props}
 	pl := &plane{
 		id: id, possible: possible,
-		fb: p.id("FB_ID"), crtc: p.id("CRTC_ID"),
-		srcX: p.id("SRC_X"), srcY: p.id("SRC_Y"), srcW: p.id("SRC_W"), srcH: p.id("SRC_H"),
-		crtcX: p.id("CRTC_X"), crtcY: p.id("CRTC_Y"), crtcW: p.id("CRTC_W"), crtcH: p.id("CRTC_H"),
-		damageClips: props["FB_DAMAGE_CLIPS"].ID,
+		fb: p.id(drm.PropFBID), crtc: p.id(drm.PropCRTCID),
+		srcX: p.id(drm.PropSrcX), srcY: p.id(drm.PropSrcY), srcW: p.id(drm.PropSrcW), srcH: p.id(drm.PropSrcH),
+		crtcX: p.id(drm.PropCRTCX), crtcY: p.id(drm.PropCRTCY), crtcW: p.id(drm.PropCRTCW), crtcH: p.id(drm.PropCRTCH),
+		damageClips: props[drm.PropDamageClips].ID,
 	}
 	return pl, p.err()
 }
@@ -215,7 +215,7 @@ func (c *Card) primary(id uint32) (*plane, error) {
 	if err != nil {
 		return nil, err
 	}
-	kind, ok := props["type"]
+	kind, ok := props[drm.PropType]
 	if !ok {
 		return nil, fmt.Errorf("kms: %s: plane %d has no type property", c.dev.Path(), id)
 	}
@@ -223,7 +223,7 @@ func (c *Card) primary(id uint32) (*plane, error) {
 	if err != nil {
 		return nil, err
 	}
-	if primary, ok := enum.Enums["Primary"]; !ok || kind.Value != primary {
+	if primary, ok := enum.Enums[drm.PlanePrimary]; !ok || kind.Value != primary {
 		return nil, nil
 	}
 	return newPlane(id, info.PossibleCRTCs, props)
@@ -357,8 +357,8 @@ func (c *Card) litMode(cr *crtc, routed uint32) (*drm.Mode, error) {
 	if err != nil {
 		return nil, err
 	}
-	blob := props["MODE_ID"].Value
-	if props["ACTIVE"].Value != 1 || blob == 0 {
+	blob := props[drm.PropModeID].Value
+	if props[drm.PropActive].Value != 1 || blob == 0 {
 		return nil, nil
 	}
 	id, err := intconv.Exact[uint32](blob)
@@ -385,7 +385,7 @@ func (c *Card) add(conn drm.Connector) (*Output, error) {
 	if err != nil {
 		return nil, err
 	}
-	routed, err := intconv.Exact[uint32](props["CRTC_ID"].Value)
+	routed, err := intconv.Exact[uint32](props[drm.PropCRTCID].Value)
 	if err != nil {
 		return nil, fmt.Errorf("CRTC_ID: %w", err)
 	}

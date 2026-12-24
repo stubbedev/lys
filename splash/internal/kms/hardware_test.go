@@ -51,7 +51,7 @@ func planeShows(t *testing.T, dev *drm.Device, o *Output) uint64 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fb, ok := props["FB_ID"]
+	fb, ok := props[drm.PropFBID]
 	if !ok {
 		t.Fatalf("plane %d has no FB_ID property", o.plane.id)
 	}

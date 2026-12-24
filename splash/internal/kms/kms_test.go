@@ -309,13 +309,13 @@ func TestUnlitConnectorModesetsThePreferredMode(t *testing.T) {
 	if len(cs) != 1 || cs[0].flags&drm.AtomicAllowModeset == 0 || cs[0].user != 10 {
 		t.Fatalf("commits = %+v, want one modeset for CRTC 10", cs)
 	}
-	if got := cs[0].values[40]["CRTC_ID"]; got != 10 {
+	if got := cs[0].values[40][drm.PropCRTCID]; got != 10 {
 		t.Errorf("connector routed to CRTC %d", got)
 	}
-	if m, err := drm.ParseMode(d.blobs[uint32(cs[0].values[10]["MODE_ID"])]); err != nil || modeSize(m) != image.Pt(1920, 1080) {
+	if m, err := drm.ParseMode(d.blobs[uint32(cs[0].values[10][drm.PropModeID])]); err != nil || modeSize(m) != image.Pt(1920, 1080) {
 		t.Errorf("modeset to %v, %v", modeSize(m), err)
 	}
-	if _, ok := cs[0].values[20]["FB_DAMAGE_CLIPS"]; ok {
+	if _, ok := cs[0].values[20][drm.PropDamageClips]; ok {
 		t.Error("a modeset carries damage clips")
 	}
 }
@@ -377,7 +377,7 @@ func TestPanelOrientationTurnsTheFrame(t *testing.T) {
 	t.Parallel()
 	d := newFakeDevice("/dev/dri/card0", 1)
 	conn := d.connect(40, [2]uint32{135, 217}, mode(800, 1280, true))
-	conn.props["panel orientation"] = 3
+	conn.props[drm.PropPanelOrientation] = 3
 	o := openFake(t, d, false, &Scaler{}).Outputs()[0]
 	if o.Rotation() != Clockwise || o.Frame().Size != image.Pt(1280, 800) {
 		t.Fatalf("rotation %v frame %v, want clockwise 1280x800", o.Rotation(), o.Frame().Size)
@@ -386,7 +386,7 @@ func TestPanelOrientationTurnsTheFrame(t *testing.T) {
 	if err := o.Present(DamageOf(image.Rect(0, 0, 1, 1))); err != nil {
 		t.Fatal(err)
 	}
-	fb := d.fbs[uint32(d.real()[0].values[20]["FB_ID"])]
+	fb := d.fbs[uint32(d.real()[0].values[20][drm.PropFBID])]
 	if fb.Width != 800 || fb.Height != 1280 {
 		t.Fatalf("framebuffer %dx%d, want the panel's 800x1280", fb.Width, fb.Height)
 	}
@@ -484,7 +484,7 @@ func TestDamageClipsFollowRotation(t *testing.T) {
 	t.Parallel()
 	d := newFakeDevice("/dev/dri/card0", 1)
 	conn := d.connect(40, [2]uint32{135, 217}, mode(40, 60, true))
-	conn.props["panel orientation"] = 1
+	conn.props[drm.PropPanelOrientation] = 1
 	c := openFake(t, d, false, &Scaler{})
 	o := c.Outputs()[0]
 	if err := o.Present(DamageOf(image.Rectangle{Max: o.Frame().Size})); err != nil {
@@ -496,7 +496,7 @@ func TestDamageClipsFollowRotation(t *testing.T) {
 	if err := o.Present(DamageOf(image.Rect(0, 0, 10, 5))); err != nil {
 		t.Fatal(err)
 	}
-	clip := d.created[uint32(d.real()[1].values[20]["FB_DAMAGE_CLIPS"])]
+	clip := d.created[uint32(d.real()[1].values[20][drm.PropDamageClips])]
 	if len(clip) != 16 {
 		t.Fatalf("damage clips blob of %d bytes", len(clip))
 	}
@@ -557,7 +557,7 @@ func TestReleaseRetainsTheFrameOnScreen(t *testing.T) {
 		if err := o.Present(DamageOf(image.Rectangle{Max: o.Frame().Size})); err != nil {
 			t.Fatal(err)
 		}
-		shown := uint32(d.real()[0].values[20]["FB_ID"])
+		shown := uint32(d.real()[0].values[20][drm.PropFBID])
 		release := c.Release
 		if retain {
 			release = c.ReleaseRetained
@@ -1286,7 +1286,7 @@ func TestDamageClipsBlobIsReusedWhileTheDamageStays(t *testing.T) {
 		if err := c.Flipped(drm.FlipEvent{UserData: 10}); err != nil {
 			t.Fatal(err)
 		}
-		return uint32(cs[len(cs)-1].values[20]["FB_DAMAGE_CLIPS"])
+		return uint32(cs[len(cs)-1].values[20][drm.PropDamageClips])
 	}
 	step(image.Rectangle{Max: o.Frame().Size})
 	base := len(d.blobs)
@@ -1402,8 +1402,8 @@ func TestAFlipAllocatesNothing(t *testing.T) {
 func TestAMissingAtomicPropertyFailsTheCard(t *testing.T) {
 	t.Parallel()
 	d := newFakeDevice("/dev/dri/card0", 1)
-	delete(d.objects[20], "SRC_W")
-	if _, err := openCard(node{dev: d, name: "card0"}, &Scaler{}, quiet); err == nil || !strings.Contains(err.Error(), "SRC_W") {
+	delete(d.objects[20], drm.PropSrcW)
+	if _, err := openCard(node{dev: d, name: "card0"}, &Scaler{}, quiet); err == nil || !strings.Contains(err.Error(), drm.PropSrcW) {
 		t.Errorf("opening a plane without SRC_W: %v", err)
 	}
 }
@@ -1462,7 +1462,7 @@ func TestSeparateDamageStaysSeparateInTheClipsAndTheCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	cs := d.real()
-	clip := d.created[uint32(cs[len(cs)-1].values[20]["FB_DAMAGE_CLIPS"])]
+	clip := d.created[uint32(cs[len(cs)-1].values[20][drm.PropDamageClips])]
 	if len(clip) != 32 {
 		t.Fatalf("damage clips blob of %d bytes, want two rectangles", len(clip))
 	}

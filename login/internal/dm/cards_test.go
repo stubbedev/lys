@@ -34,14 +34,14 @@ func (c *fakeCard) Properties(id, _ uint32) (map[string]drm.Property, error) {
 	if c.cursors[id] {
 		kind = 2
 	}
-	return map[string]drm.Property{"type": {ID: fakePlaneType, Value: kind}}, nil
+	return map[string]drm.Property{drm.PropType: {ID: fakePlaneType, Value: kind}}, nil
 }
 
 func (c *fakeCard) PropertyInfo(id uint32) (drm.PropertyInfo, error) {
 	if id != fakePlaneType {
 		return drm.PropertyInfo{}, fmt.Errorf("no property %d", id)
 	}
-	return drm.PropertyInfo{Name: "type", Enums: map[string]uint64{"Overlay": 0, "Primary": 1, "Cursor": 2}}, nil
+	return drm.PropertyInfo{Name: drm.PropType, Enums: map[string]uint64{drm.PlaneOverlay: 0, drm.PlanePrimary: 1, drm.PlaneCursor: 2}}, nil
 }
 
 func (c *fakeCard) SetClientCap(uint64, uint64) error { return c.capErr }

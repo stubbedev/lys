@@ -20,7 +20,7 @@ func (o *Output) InheritedFrame() (*gpu.Buffer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("drm: read the framebuffer %s inherited on plane %d: %w", o.Name(), o.primary.id, err)
 	}
-	id := uint32(props["FB_ID"].Value) //nolint:gosec // KMS object IDs are 32-bit
+	id := uint32(props[kdrm.PropFBID].Value) //nolint:gosec // KMS object IDs are 32-bit
 	fb, err := o.b.dev.GetFB2(id)
 	if err != nil {
 		return nil, fmt.Errorf("drm: read framebuffer %d, which %s inherited: %w", id, o.Name(), err)

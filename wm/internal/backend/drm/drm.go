@@ -349,7 +349,7 @@ func (b *Backend) plane(id uint32, renderable []fourcc.Modifier, deepRenderable 
 	if err != nil {
 		return nil, err
 	}
-	kind, ok := props["type"]
+	kind, ok := props[kdrm.PropType]
 	if !ok {
 		return nil, fmt.Errorf("drm: plane %d has no type property", id)
 	}
@@ -360,12 +360,12 @@ func (b *Backend) plane(id uint32, renderable []fourcc.Modifier, deepRenderable 
 	p := &plane{kmsObject: kmsObject{id, props}, possible: info.PossibleCRTCs}
 	var format fourcc.Format
 	switch kind.Value {
-	case enum.Enums["Primary"]:
+	case enum.Enums[kdrm.PlanePrimary]:
 		p.kind, format = primaryPlane, scanoutFormat
-	case enum.Enums["Cursor"]:
+	case enum.Enums[kdrm.PlaneCursor]:
 		p.kind, format = cursorPlane, cursorFormat
-	case enum.Enums["Overlay"]:
-		if _, stacked := props["zpos"]; !stacked {
+	case enum.Enums[kdrm.PlaneOverlay]:
+		if _, stacked := props[kdrm.PropZPos]; !stacked {
 			return nil, nil
 		}
 		p.kind, format = overlayPlane, scanoutFormat
@@ -376,7 +376,7 @@ func (b *Backend) plane(id uint32, renderable []fourcc.Modifier, deepRenderable 
 		return nil, nil
 	}
 	var blob []byte
-	if in, ok := props["IN_FORMATS"]; ok && in.Value != 0 {
+	if in, ok := props[kdrm.PropInFormats]; ok && in.Value != 0 {
 		if blob, err = b.dev.Blob(uint32(in.Value)); err != nil { //nolint:gosec // property blob IDs are 32-bit
 			return nil, err
 		}
@@ -391,7 +391,7 @@ func (b *Backend) plane(id uint32, renderable []fourcc.Modifier, deepRenderable 
 		if p.clients, err = b.clientFormats(info.Formats, blob); err != nil {
 			return nil, fmt.Errorf("drm: formats of primary plane %d: %w", id, err)
 		}
-		if in, ok := props["IN_FORMATS_ASYNC"]; ok && in.Value != 0 {
+		if in, ok := props[kdrm.PropInFormatsAsync]; ok && in.Value != 0 {
 			async, err := b.dev.Blob(uint32(in.Value)) //nolint:gosec // property blob IDs are 32-bit
 			if err != nil {
 				return nil, err
@@ -603,22 +603,22 @@ func (b *Backend) unrouteDisconnected(p connectorProbe, released []*Output) erro
 	var names []string
 	for _, id := range p.ids {
 		probed := p.connectors[id]
-		if probed.err != nil || probed.routed.props["CRTC_ID"].Value == 0 || slices.ContainsFunc(released, func(o *Output) bool { return o.ownsConnector(id) }) {
+		if probed.err != nil || probed.routed.props[kdrm.PropCRTCID].Value == 0 || slices.ContainsFunc(released, func(o *Output) bool { return o.ownsConnector(id) }) {
 			continue
 		}
-		routed := uint32(probed.routed.props["CRTC_ID"].Value) //nolint:gosec // KMS object IDs are 32-bit
+		routed := uint32(probed.routed.props[kdrm.PropCRTCID].Value) //nolint:gosec // KMS object IDs are 32-bit
 		i := slices.IndexFunc(b.crtcs, func(cr *crtc) bool { return cr.id == routed })
 		if i < 0 {
 			continue
 		}
 		names = append(names, probed.c.Name())
-		probed.routed.set(r, "CRTC_ID", 0)
+		probed.routed.set(r, kdrm.PropCRTCID, 0)
 		cr := b.crtcs[i]
 		if cr.output != nil {
 			continue
 		}
-		cr.set(r, "ACTIVE", 0)
-		cr.set(r, "MODE_ID", 0)
+		cr.set(r, kdrm.PropActive, 0)
+		cr.set(r, kdrm.PropModeID, 0)
 		for _, pl := range b.planes {
 			on, err := b.scanning(pl)
 			if err != nil {
@@ -760,10 +760,10 @@ func (b *Backend) scanning(p *plane) (uint32, error) {
 	if err != nil {
 		return 0, fmt.Errorf("drm: read what plane %d scans out: %w", p.id, err)
 	}
-	if props["FB_ID"].Value == 0 {
+	if props[kdrm.PropFBID].Value == 0 {
 		return 0, nil
 	}
-	return uint32(props["CRTC_ID"].Value), nil //nolint:gosec // KMS object IDs are 32-bit
+	return uint32(props[kdrm.PropCRTCID].Value), nil //nolint:gosec // KMS object IDs are 32-bit
 }
 
 func (b *Backend) describe(r *kdrm.Request) string {
@@ -822,8 +822,8 @@ func (b *Backend) litMode(o *Output, routed uint32) (kdrm.Mode, bool, error) {
 	if err != nil {
 		return kdrm.Mode{}, false, fmt.Errorf("drm: read the state of CRTC %d for %s: %w", o.crtc.id, o.Name(), err)
 	}
-	blob := props["MODE_ID"].Value
-	if props["ACTIVE"].Value != 1 || blob == 0 {
+	blob := props[kdrm.PropModeID].Value
+	if props[kdrm.PropActive].Value != 1 || blob == 0 {
 		return kdrm.Mode{}, false, nil
 	}
 	data, err := b.dev.Blob(uint32(blob)) //nolint:gosec // property blob IDs are 32-bit
@@ -880,7 +880,7 @@ func (b *Backend) light(c kdrm.Connector, t *tiling) error {
 	if err != nil {
 		return err
 	}
-	if props["non-desktop"].Value != 0 {
+	if props[kdrm.PropNonDesktop].Value != 0 {
 		b.report(fmt.Errorf("drm: %s is a non-desktop display, such as a VR headset, and is not lit as an output", c.Name()))
 		return nil
 	}
@@ -888,7 +888,7 @@ func (b *Backend) light(c kdrm.Connector, t *tiling) error {
 	if err != nil {
 		return fmt.Errorf("drm: the panel orientation of %s: %w", c.Name(), err)
 	}
-	routed := uint32(props["CRTC_ID"].Value) //nolint:gosec // KMS object IDs are 32-bit
+	routed := uint32(props[kdrm.PropCRTCID].Value) //nolint:gosec // KMS object IDs are 32-bit
 	cr, p, err := b.pick(c, routed)
 	if errors.Is(err, errNoCRTC) {
 		b.starve(err)
@@ -909,7 +909,7 @@ func (b *Backend) light(c kdrm.Connector, t *tiling) error {
 	if err := o.readEDID(props); err != nil {
 		return err
 	}
-	o.bpcFound = props[propMaxBPC].Value
+	o.bpcFound = props[kdrm.PropMaxBPC].Value
 	o.bpc = o.bpcFound
 	o.bind(cr, p)
 	if err := o.bindTiles(); err != nil {
@@ -954,7 +954,7 @@ func (b *Backend) starve(err error) {
 
 func (o *Output) readEDID(props map[string]kdrm.Property) error {
 	o.colorErr, o.vrrHold = errNoEDID, defaultVRRHold
-	blob, ok := props["EDID"]
+	blob, ok := props[kdrm.PropEDID]
 	if !ok || blob.Value == 0 {
 		return nil
 	}
@@ -1666,20 +1666,19 @@ func (o *Output) Commit(s backend.OutputState) error {
 }
 
 const (
-	propLinkStatus = "link-status"
 	linkStatusGood = 0
 	linkStatusBad  = 1
 )
 
 func (o *Output) recheckLink(c kdrm.Connector) error {
-	if _, ok := o.connector.props[propLinkStatus]; !ok || !o.enabled || !o.lit || o.b.paused {
+	if _, ok := o.connector.props[kdrm.PropLinkStatus]; !ok || !o.enabled || !o.lit || o.b.paused {
 		return nil
 	}
 	props, err := o.b.dev.Properties(o.conn.ID, kdrm.ObjectConnector)
 	if err != nil {
 		return fmt.Errorf("drm: read the link status of %s: %w", o.Name(), err)
 	}
-	if props[propLinkStatus].Value != linkStatusBad {
+	if props[kdrm.PropLinkStatus].Value != linkStatusBad {
 		return nil
 	}
 	if fresh := progressive(c.Modes); len(fresh) > 0 && !o.tiled() {
@@ -1720,9 +1719,9 @@ func (o *Output) powerOff() error {
 	if o.lit {
 		r := &o.b.req
 		r.Reset()
-		o.connector.set(r, "CRTC_ID", 0)
-		o.crtc.set(r, "ACTIVE", 0)
-		o.crtc.set(r, "MODE_ID", 0)
+		o.connector.set(r, kdrm.PropCRTCID, 0)
+		o.crtc.set(r, kdrm.PropActive, 0)
+		o.crtc.set(r, kdrm.PropModeID, 0)
 		o.detach()
 		o.disableTiles(r)
 		err := o.b.dev.Commit(r, kdrm.AtomicAllowModeset|kdrm.AtomicNonblock, 0)
@@ -1767,9 +1766,9 @@ func (o *Output) disable() error {
 	}
 	r := &o.b.req
 	r.Reset()
-	o.connector.set(&o.b.req, "CRTC_ID", 0)
-	o.crtc.set(&o.b.req, "ACTIVE", 0)
-	o.crtc.set(&o.b.req, "MODE_ID", 0)
+	o.connector.set(&o.b.req, kdrm.PropCRTCID, 0)
+	o.crtc.set(&o.b.req, kdrm.PropActive, 0)
+	o.crtc.set(&o.b.req, kdrm.PropModeID, 0)
 	o.detach()
 	o.disableTiles(r)
 	if err := o.commitDisable(r); err != nil {
@@ -1824,7 +1823,7 @@ func (o *Output) bind(cr *crtc, p *plane) {
 		if o.tiled() || len(o.overlays) == backend.MaxOverlayPlanes {
 			break
 		}
-		if ov.props["zpos"].Value > p.props["zpos"].Value {
+		if ov.props[kdrm.PropZPos].Value > p.props[kdrm.PropZPos].Value {
 			ov.taken = true
 			o.overlays = append(o.overlays, ov)
 		}
@@ -2228,7 +2227,7 @@ func (o *Output) holdUntilVblank() error {
 }
 
 func (o *Output) setDamageClips(damage render.Region) {
-	if _, ok := o.primary.props["FB_DAMAGE_CLIPS"]; !ok {
+	if _, ok := o.primary.props[kdrm.PropDamageClips]; !ok {
 		return
 	}
 	whole := image.Rectangle{Max: modeOf(o.mode).Size}
@@ -2338,11 +2337,11 @@ func (o *Output) tearable(fb uint32, at backend.Placement, flags uint32, fence b
 	key := planeKey{primary: fb, flags: flags, primaryAt: o.primaryAt}
 	r := &o.b.req
 	r.Reset()
-	o.primary.set(r, "FB_ID", uint64(fb))
+	o.primary.set(r, kdrm.PropFBID, uint64(fb))
 	if fence.Valid() {
 		o.primary.setFence(r, fence)
-		if _, ok := o.primary.props["FB_DAMAGE_CLIPS"]; ok {
-			o.primary.set(r, "FB_DAMAGE_CLIPS", uint64(o.damageBlob))
+		if _, ok := o.primary.props[kdrm.PropDamageClips]; ok {
+			o.primary.set(r, kdrm.PropDamageClips, uint64(o.damageBlob))
 		}
 	}
 	if ok, seen := o.tested[key]; seen {
@@ -2461,19 +2460,19 @@ func (o *Output) frame(s *scanout, fence backend.Fence) {
 	r.Reset()
 	switch o.kms {
 	case kmsFlip:
-		o.primary.set(r, "FB_ID", uint64(s.fb))
+		o.primary.set(r, kdrm.PropFBID, uint64(s.fb))
 		if o.primaryNext = o.placementOf(s); o.primaryNext != o.primaryAt {
 			o.primary.setRects(r, o.primaryNext.Src, o.primaryNext.Dst)
 		}
-		if _, ok := o.primary.props["FB_DAMAGE_CLIPS"]; ok {
-			o.primary.set(r, "FB_DAMAGE_CLIPS", uint64(o.damageBlob))
+		if _, ok := o.primary.props[kdrm.PropDamageClips]; ok {
+			o.primary.set(r, kdrm.PropDamageClips, uint64(o.damageBlob))
 		}
 		o.primary.setFence(r, fence)
 		o.flipTiles(s.fb, fence)
 	case kmsModeset:
 		o.addModeset(r, o.modeBlob)
 		o.addSignal(r)
-		o.setConnectors(r, propLinkStatus, linkStatusGood)
+		o.setConnectors(r, kdrm.PropLinkStatus, linkStatusGood)
 		if o.restate {
 			o.addRestatement(r)
 		}
@@ -2495,13 +2494,13 @@ func (o *Output) frame(s *scanout, fence backend.Fence) {
 }
 
 func (p *plane) detach(r *kdrm.Request) {
-	p.set(r, "FB_ID", 0)
-	p.set(r, "CRTC_ID", 0)
+	p.set(r, kdrm.PropFBID, 0)
+	p.set(r, kdrm.PropCRTCID, 0)
 }
 
 func (p *plane) setPosition(r *kdrm.Request, at image.Point) {
-	p.set(r, "CRTC_X", uint64(int64(at.X))) //nolint:gosec // signed plane positions travel as two's complement
-	p.set(r, "CRTC_Y", uint64(int64(at.Y))) //nolint:gosec // signed plane positions travel as two's complement
+	p.set(r, kdrm.PropCRTCX, uint64(int64(at.X))) //nolint:gosec // signed plane positions travel as two's complement
+	p.set(r, kdrm.PropCRTCY, uint64(int64(at.Y))) //nolint:gosec // signed plane positions travel as two's complement
 }
 
 func (o *Output) place(p *plane, fb uint32, at image.Rectangle, fence backend.Fence) {
@@ -2509,26 +2508,26 @@ func (o *Output) place(p *plane, fb uint32, at image.Rectangle, fence backend.Fe
 }
 
 func (o *Output) placeOn(p *plane, cr *crtc, fb uint32, src image.Point, at image.Rectangle, fence backend.Fence) {
-	p.set(&o.b.req, "FB_ID", uint64(fb))
-	p.set(&o.b.req, "CRTC_ID", uint64(cr.id))
+	p.set(&o.b.req, kdrm.PropFBID, uint64(fb))
+	p.set(&o.b.req, kdrm.PropCRTCID, uint64(cr.id))
 	p.setRects(&o.b.req, render.FRect{X: float64(src.X), Y: float64(src.Y), W: float64(at.Dx()), H: float64(at.Dy())}, at)
 	p.setFence(&o.b.req, fence)
 }
 
 func (p *plane) setFence(r *kdrm.Request, f backend.Fence) {
 	if f.Valid() {
-		p.set(r, "IN_FENCE_FD", uint64(f)) //nolint:gosec // a valid fence is a descriptor, never negative
+		p.set(r, kdrm.PropInFence, uint64(f)) //nolint:gosec // a valid fence is a descriptor, never negative
 	}
 }
 
 func (p *plane) setRects(r *kdrm.Request, src render.FRect, dst image.Rectangle) {
-	p.set(r, "SRC_X", fixed16(src.X))
-	p.set(r, "SRC_Y", fixed16(src.Y))
-	p.set(r, "SRC_W", fixed16(src.W))
-	p.set(r, "SRC_H", fixed16(src.H))
+	p.set(r, kdrm.PropSrcX, fixed16(src.X))
+	p.set(r, kdrm.PropSrcY, fixed16(src.Y))
+	p.set(r, kdrm.PropSrcW, fixed16(src.W))
+	p.set(r, kdrm.PropSrcH, fixed16(src.H))
 	p.setPosition(r, dst.Min)
-	p.set(r, "CRTC_W", uint64(dst.Dx())) //nolint:gosec // plane sizes are positive
-	p.set(r, "CRTC_H", uint64(dst.Dy())) //nolint:gosec // plane sizes are positive
+	p.set(r, kdrm.PropCRTCW, uint64(dst.Dx())) //nolint:gosec // plane sizes are positive
+	p.set(r, kdrm.PropCRTCH, uint64(dst.Dy())) //nolint:gosec // plane sizes are positive
 }
 
 func fixed16(v float64) uint64 {

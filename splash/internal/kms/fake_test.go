@@ -16,8 +16,8 @@ import (
 )
 
 var enums = map[string]map[string]uint64{
-	"type":              {"Overlay": 0, "Primary": 1, "Cursor": 2},
-	"panel orientation": {"Normal": 0, "Upside Down": 1, "Left Side Up": 2, "Right Side Up": 3},
+	drm.PropType:             {drm.PlaneOverlay: 0, drm.PlanePrimary: 1, drm.PlaneCursor: 2},
+	drm.PropPanelOrientation: {"Normal": 0, "Upside Down": 1, "Left Side Up": 2, "Right Side Up": 3},
 }
 
 type commit struct {
@@ -78,11 +78,11 @@ func newFakeDevice(path string, crtcs int) *fakeDevice {
 	for i := range crtcs {
 		id := uint32(10 + i)
 		d.crtcs = append(d.crtcs, id)
-		d.objects[id] = map[string]uint64{"ACTIVE": 0, "MODE_ID": 0}
+		d.objects[id] = map[string]uint64{drm.PropActive: 0, drm.PropModeID: 0}
 		p := uint32(20 + i)
 		d.planes = append(d.planes, p)
 		d.planeInfo[p] = drm.Plane{ID: p, PossibleCRTCs: 1 << i, Formats: []fourcc.Format{fourcc.XRGB8888}}
-		d.objects[p] = map[string]uint64{"type": 1, "FB_ID": 0, "CRTC_ID": 0, "SRC_X": 0, "SRC_Y": 0, "SRC_W": 0, "SRC_H": 0, "CRTC_X": 0, "CRTC_Y": 0, "CRTC_W": 0, "CRTC_H": 0, "FB_DAMAGE_CLIPS": 0}
+		d.objects[p] = map[string]uint64{drm.PropType: 1, drm.PropFBID: 0, drm.PropCRTCID: 0, drm.PropSrcX: 0, drm.PropSrcY: 0, drm.PropSrcW: 0, drm.PropSrcH: 0, drm.PropCRTCX: 0, drm.PropCRTCY: 0, drm.PropCRTCW: 0, drm.PropCRTCH: 0, drm.PropDamageClips: 0}
 		d.encoders[uint32(30+i)] = drm.Encoder{ID: uint32(30 + i), PossibleCRTCs: 1<<crtcs - 1}
 	}
 	return d
@@ -106,7 +106,7 @@ func (d *fakeDevice) connect(id uint32, mm [2]uint32, modes ...drm.Mode) *fakeCo
 	encs := slices.Sorted(maps.Keys(d.encoders))
 	c := &fakeConnector{
 		conn:  drm.Connector{ID: id, Type: 11, TypeID: id, Connection: drm.Connected, PhysicalMM: mm, Modes: modes, Encoders: encs},
-		props: map[string]uint64{"CRTC_ID": 0},
+		props: map[string]uint64{drm.PropCRTCID: 0},
 	}
 	d.connectors[id] = c
 	d.objects[id] = c.props
@@ -116,9 +116,9 @@ func (d *fakeDevice) connect(id uint32, mm [2]uint32, modes ...drm.Mode) *fakeCo
 func (d *fakeDevice) light(conn uint32, crtc uint32, m drm.Mode) {
 	blob := d.id()
 	d.blobs[blob] = m.Bytes()
-	d.objects[crtc]["ACTIVE"] = 1
-	d.objects[crtc]["MODE_ID"] = uint64(blob)
-	d.objects[conn]["CRTC_ID"] = uint64(crtc)
+	d.objects[crtc][drm.PropActive] = 1
+	d.objects[crtc][drm.PropModeID] = uint64(blob)
+	d.objects[conn][drm.PropCRTCID] = uint64(crtc)
 }
 
 func (d *fakeDevice) propID(name string) uint32 {

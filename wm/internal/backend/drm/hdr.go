@@ -14,11 +14,8 @@ import (
 var _ backend.HDRDisplay = (*Output)(nil)
 
 const (
-	propHDRMetadata = "HDR_OUTPUT_METADATA"
-	propColorspace  = "Colorspace"
-	propMaxBPC      = "max bpc"
-	colorspaceHDR   = "BT2020_RGB"
-	hdrBPC          = 10
+	colorspaceHDR = "BT2020_RGB"
+	hdrBPC        = 10
 
 	metadataSize     = 32
 	metadataStatic1  = 0
@@ -55,8 +52,8 @@ func (o *Output) HDRCapabilities() (edid.HDR, error) {
 	if _, err := o.bt2020(); err != nil {
 		return edid.HDR{}, err
 	}
-	if _, ok := o.connector.props[propHDRMetadata]; !ok {
-		return edid.HDR{}, fmt.Errorf("drm: %s: %w: the connector has no %s property", o.Name(), backend.ErrHDRUnsupported, propHDRMetadata)
+	if _, ok := o.connector.props[kdrm.PropHDRMetadata]; !ok {
+		return edid.HDR{}, fmt.Errorf("drm: %s: %w: the connector has no %s property", o.Name(), backend.ErrHDRUnsupported, kdrm.PropHDRMetadata)
 	}
 	switch {
 	case o.colorErr != nil:
@@ -70,17 +67,17 @@ func (o *Output) HDRCapabilities() (edid.HDR, error) {
 }
 
 func (o *Output) bt2020() (uint64, error) {
-	p, ok := o.connector.props[propColorspace]
+	p, ok := o.connector.props[kdrm.PropColorspace]
 	if !ok {
-		return 0, fmt.Errorf("drm: %s: %w: the connector has no %s property", o.Name(), backend.ErrHDRUnsupported, propColorspace)
+		return 0, fmt.Errorf("drm: %s: %w: the connector has no %s property", o.Name(), backend.ErrHDRUnsupported, kdrm.PropColorspace)
 	}
 	info, err := o.b.dev.PropertyInfo(p.ID)
 	if err != nil {
-		return 0, fmt.Errorf("drm: the %s property of %s: %w", propColorspace, o.Name(), err)
+		return 0, fmt.Errorf("drm: the %s property of %s: %w", kdrm.PropColorspace, o.Name(), err)
 	}
 	v, ok := info.Enums[colorspaceHDR]
 	if !ok {
-		return 0, fmt.Errorf("drm: %s: %w: its %s property has no %s", o.Name(), backend.ErrHDRUnsupported, propColorspace, colorspaceHDR)
+		return 0, fmt.Errorf("drm: %s: %w: its %s property has no %s", o.Name(), backend.ErrHDRUnsupported, kdrm.PropColorspace, colorspaceHDR)
 	}
 	return v, nil
 }
@@ -98,7 +95,7 @@ func (o *Output) newSignal(m backend.HDRMetadata) (signal, error) {
 	}
 	blob, err := o.b.dev.CreateBlob(metadataBytes(m))
 	if err != nil {
-		return signal{}, fmt.Errorf("drm: the %s of %s: %w", propHDRMetadata, o.Name(), err)
+		return signal{}, fmt.Errorf("drm: the %s of %s: %w", kdrm.PropHDRMetadata, o.Name(), err)
 	}
 	return signal{meta: m, blob: blob, colorspace: colorspace}, nil
 }
@@ -111,32 +108,32 @@ func (o *Output) maxBPC() uint64 {
 }
 
 func (o *Output) bpcChanges() bool {
-	_, ok := o.connector.props[propMaxBPC]
+	_, ok := o.connector.props[kdrm.PropMaxBPC]
 	return ok && o.maxBPC() != o.bpc
 }
 
 func (o *Output) bpcLeft() error {
-	if _, ok := o.connector.props[propMaxBPC]; !ok {
+	if _, ok := o.connector.props[kdrm.PropMaxBPC]; !ok {
 		return nil
 	}
 	props, err := o.b.dev.Properties(o.conn.ID, kdrm.ObjectConnector)
 	if err != nil {
 		return fmt.Errorf("drm: read the max bpc another master left on %s: %w", o.Name(), err)
 	}
-	o.bpc = props[propMaxBPC].Value
+	o.bpc = props[kdrm.PropMaxBPC].Value
 	return nil
 }
 
 func (o *Output) addSignal(r *kdrm.Request) {
 	if o.bpcChanges() {
-		o.setConnectors(r, propMaxBPC, o.maxBPC())
+		o.setConnectors(r, kdrm.PropMaxBPC, o.maxBPC())
 	}
 	var colorspace uint64
 	if o.signal.meta.Active {
 		colorspace = o.signal.colorspace
 	}
-	o.setConnectors(r, propColorspace, colorspace)
-	o.setConnectors(r, propHDRMetadata, uint64(o.signal.blob))
+	o.setConnectors(r, kdrm.PropColorspace, colorspace)
+	o.setConnectors(r, kdrm.PropHDRMetadata, uint64(o.signal.blob))
 }
 
 func (o *Output) releaseSignal() error {

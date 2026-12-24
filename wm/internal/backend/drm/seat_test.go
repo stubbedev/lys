@@ -249,7 +249,7 @@ func TestCursorMotionTakesOneRequestPerRefreshOnASeat(t *testing.T) {
 			if real != moves || tests != 0 {
 				t.Fatalf("%d moves took %d commits and %d tests, want one commit each and no test", moves, real, tests)
 			}
-			if x := int32(s.property(c.plane.id, kdrm.ObjectPlane, "CRTC_X")); x != int32(60+7*(moves-1)-1) {
+			if x := int32(s.property(c.plane.id, kdrm.ObjectPlane, kdrm.PropCRTCX)); x != int32(60+7*(moves-1)-1) {
 				t.Fatalf("the cursor plane sits at x %d after the last move", x)
 			}
 			n = len(s.dev.commits)
@@ -266,7 +266,7 @@ func TestCursorMotionTakesOneRequestPerRefreshOnASeat(t *testing.T) {
 			}
 			t.Logf("the kernel refused the cursor: %v", err)
 			s.frame(o)
-			if fb := s.property(c.plane.id, kdrm.ObjectPlane, "FB_ID"); fb != 0 {
+			if fb := s.property(c.plane.id, kdrm.ObjectPlane, kdrm.PropFBID); fb != 0 {
 				t.Fatalf("a refused cursor stayed on its plane with framebuffer %d after the next frame", fb)
 			}
 			if _, err := cp.BeginCursor(); !errors.Is(err, unix.ERANGE) {
@@ -278,7 +278,7 @@ func TestCursorMotionTakesOneRequestPerRefreshOnASeat(t *testing.T) {
 
 func TestDamageClipsReachTheDriverOnASeat(t *testing.T) {
 	s, o := onASeat(t, "virtio_gpu")
-	prop, ok := o.primary.props["FB_DAMAGE_CLIPS"]
+	prop, ok := o.primary.props[kdrm.PropDamageClips]
 	if !ok {
 		t.Fatalf("the primary plane of %s has no FB_DAMAGE_CLIPS", o.Name())
 	}
@@ -337,7 +337,7 @@ func TestAnOverlayTakesAClientBufferOnASeat(t *testing.T) {
 	}
 	s.until("the overlay's flip", func() bool { return !o.inFlight() })
 	p := o.overlays[0].id
-	if fb, crtc, x := s.property(p, kdrm.ObjectPlane, "FB_ID"), s.property(p, kdrm.ObjectPlane, "CRTC_ID"), s.property(p, kdrm.ObjectPlane, "CRTC_X"); fb == 0 || crtc != uint64(o.crtc.id) || x != uint64(dst.Min.X) {
+	if fb, crtc, x := s.property(p, kdrm.ObjectPlane, kdrm.PropFBID), s.property(p, kdrm.ObjectPlane, kdrm.PropCRTCID), s.property(p, kdrm.ObjectPlane, kdrm.PropCRTCX); fb == 0 || crtc != uint64(o.crtc.id) || x != uint64(dst.Min.X) {
 		t.Fatalf("after the flip overlay plane %d shows framebuffer %d on CRTC %d at x %d", p, fb, crtc, x)
 	}
 	t.Logf("overlay plane %d scans out the client buffer at %v", p, dst)
@@ -348,7 +348,7 @@ func TestAnOverlayTakesAClientBufferOnASeat(t *testing.T) {
 		t.Fatalf("clearing the overlay: FlipOverlay = %d, %v", flip, err)
 	}
 	s.until("the cleared overlay's flip", func() bool { return !o.inFlight() && released })
-	if fb := s.property(p, kdrm.ObjectPlane, "FB_ID"); fb != 0 {
+	if fb := s.property(p, kdrm.ObjectPlane, kdrm.PropFBID); fb != 0 {
 		t.Fatalf("a cleared overlay still shows framebuffer %d", fb)
 	}
 }
@@ -360,7 +360,7 @@ func TestPowerOffAndDisableDuringAFlipOnASeat(t *testing.T) {
 			mode := modeOf(o.mode)
 			n := s.duringAFlip(o, func() error { return o.Commit(backend.OutputState{Power: backend.PoweredOff, Mode: mode}) })
 			s.until("the output off", func() bool { return o.power == poweredOff && !o.inFlight() })
-			if active := s.property(o.crtc.id, kdrm.ObjectCRTC, "ACTIVE"); active != 0 {
+			if active := s.property(o.crtc.id, kdrm.ObjectCRTC, kdrm.PropActive); active != 0 {
 				t.Fatalf("CRTC %d is still active after power-off", o.crtc.id)
 			}
 			want := vblankWhenOff[driver]
@@ -380,13 +380,13 @@ func TestPowerOffAndDisableDuringAFlipOnASeat(t *testing.T) {
 				t.Fatal(err)
 			}
 			s.until("a frame after power-on", func() bool {
-				return o.power == powerOn && s.h.presents > 0 && !o.inFlight() && s.property(o.crtc.id, kdrm.ObjectCRTC, "ACTIVE") == 1
+				return o.power == powerOn && s.h.presents > 0 && !o.inFlight() && s.property(o.crtc.id, kdrm.ObjectCRTC, kdrm.PropActive) == 1
 			})
 			n = s.duringAFlip(o, func() error { return o.Commit(backend.OutputState{Power: backend.Disabled, Mode: mode}) })
 			if o.enabled {
 				t.Fatal("the output is still enabled")
 			}
-			if active := s.property(o.crtc.id, kdrm.ObjectCRTC, "ACTIVE"); active != 0 {
+			if active := s.property(o.crtc.id, kdrm.ObjectCRTC, kdrm.PropActive); active != 0 {
 				t.Fatalf("CRTC %d is still active after disable", o.crtc.id)
 			}
 			flags := make([]uint32, 0, 2)
@@ -444,18 +444,18 @@ func (s *seat) unstackedOverlay(o *Output) *plane {
 		if err != nil {
 			s.t.Fatal(err)
 		}
-		kind, err := s.dev.PropertyInfo(props["type"].ID)
+		kind, err := s.dev.PropertyInfo(props[kdrm.PropType].ID)
 		if err != nil {
 			s.t.Fatal(err)
 		}
-		if props["type"].Value != kind.Enums["Overlay"] || info.PossibleCRTCs&(1<<o.crtc.index) == 0 {
+		if props[kdrm.PropType].Value != kind.Enums[kdrm.PlaneOverlay] || info.PossibleCRTCs&(1<<o.crtc.index) == 0 {
 			continue
 		}
-		if _, stacked := props["zpos"]; stacked {
+		if _, stacked := props[kdrm.PropZPos]; stacked {
 			s.t.Fatalf("overlay plane %d has a zpos, yet %s took no overlay", id, o.Name())
 		}
 		var blob []byte
-		if in, ok := props["IN_FORMATS"]; ok && in.Value != 0 {
+		if in, ok := props[kdrm.PropInFormats]; ok && in.Value != 0 {
 			if blob, err = s.dev.Blob(uint32(in.Value)); err != nil {
 				s.t.Fatal(err)
 			}
@@ -489,7 +489,7 @@ func TestALegacyCursorMoveReachesThePlaneAndAtomicCommitsCarryOnOnASeat(t *testi
 			if err := s.dev.MoveCursor(o.crtc.id, image.Pt(70, 30), hotspot); err != nil {
 				t.Fatalf("DRM_IOCTL_MODE_CURSOR2 move on an idle CRTC: %v", err)
 			}
-			if x, y := int32(s.property(c.plane.id, kdrm.ObjectPlane, "CRTC_X")), int32(s.property(c.plane.id, kdrm.ObjectPlane, "CRTC_Y")); x != 70 || y != 30 {
+			if x, y := int32(s.property(c.plane.id, kdrm.ObjectPlane, kdrm.PropCRTCX)), int32(s.property(c.plane.id, kdrm.ObjectPlane, kdrm.PropCRTCY)); x != 70 || y != 30 {
 				t.Fatalf("the legacy move left the cursor plane at %d,%d, want 70,30", x, y)
 			}
 			if real, tests := s.dev.since(n); real != 0 || tests != 0 {
@@ -499,7 +499,7 @@ func TestALegacyCursorMoveReachesThePlaneAndAtomicCommitsCarryOnOnASeat(t *testi
 				t.Fatal(err)
 			}
 			s.until("the atomic move after it", func() bool { return !o.inFlight() && c.settled() })
-			if x := int32(s.property(c.plane.id, kdrm.ObjectPlane, "CRTC_X")); x != 89 {
+			if x := int32(s.property(c.plane.id, kdrm.ObjectPlane, kdrm.PropCRTCX)); x != 89 {
 				t.Fatalf("an atomic move after a legacy one left the plane at x %d, want 89", x)
 			}
 			presents := s.h.presents
@@ -510,7 +510,7 @@ func TestALegacyCursorMoveReachesThePlaneAndAtomicCommitsCarryOnOnASeat(t *testi
 			if got := o.LegacyCursorMoves(); got != 0 {
 				t.Fatalf("%s, a driver without asynchronous cursor updates, took %d legacy moves", driver, got)
 			}
-			if x := int32(s.property(c.plane.id, kdrm.ObjectPlane, "CRTC_X")); x != 109 {
+			if x := int32(s.property(c.plane.id, kdrm.ObjectPlane, kdrm.PropCRTCX)); x != 109 {
 				t.Fatalf("a move beside a composited frame left the plane at x %d, want 109", x)
 			}
 		})

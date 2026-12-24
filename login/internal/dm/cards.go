@@ -143,7 +143,7 @@ func primaryPlanes(card openCard) ([]uint32, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read the properties of plane %d: %w", id, err)
 		}
-		kind, ok := props["type"]
+		kind, ok := props[drm.PropType]
 		if !ok {
 			return nil, fmt.Errorf("plane %d has no type property", id)
 		}
@@ -151,7 +151,7 @@ func primaryPlanes(card openCard) ([]uint32, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read the type property of plane %d: %w", id, err)
 		}
-		if want, ok := info.Enums["Primary"]; ok && kind.Value == want {
+		if want, ok := info.Enums[drm.PlanePrimary]; ok && kind.Value == want {
 			primary = append(primary, id)
 		}
 	}

@@ -12,8 +12,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/backend"
 )
 
-const propTile = "TILE"
-
 type tileInfo struct {
 	group      uint32
 	cols, rows int
@@ -63,7 +61,7 @@ func (b *Backend) tileOf(c kdrm.Connector) (tileInfo, bool, error) {
 	if err != nil {
 		return tileInfo{}, false, err
 	}
-	p, ok := props[propTile]
+	p, ok := props[kdrm.PropTile]
 	if !ok || p.Value == 0 {
 		return tileInfo{}, false, nil
 	}
@@ -280,13 +278,13 @@ func (o *Output) setConnectors(r *kdrm.Request, name string, value uint64) {
 }
 
 func (o *Output) addModeset(r *kdrm.Request, blob uint32) {
-	o.connector.set(r, "CRTC_ID", uint64(o.crtc.id))
-	o.crtc.set(r, "MODE_ID", uint64(blob))
-	o.crtc.set(r, "ACTIVE", 1)
+	o.connector.set(r, kdrm.PropCRTCID, uint64(o.crtc.id))
+	o.crtc.set(r, kdrm.PropModeID, uint64(blob))
+	o.crtc.set(r, kdrm.PropActive, 1)
 	for _, t := range o.tiles {
-		t.connector.set(r, "CRTC_ID", uint64(t.crtc.id))
-		t.crtc.set(r, "MODE_ID", uint64(t.modeBlob))
-		t.crtc.set(r, "ACTIVE", 1)
+		t.connector.set(r, kdrm.PropCRTCID, uint64(t.crtc.id))
+		t.crtc.set(r, kdrm.PropModeID, uint64(t.modeBlob))
+		t.crtc.set(r, kdrm.PropActive, 1)
 	}
 }
 
@@ -299,9 +297,9 @@ func (o *Output) placeTiles(fb uint32, fence backend.Fence) {
 func (o *Output) flipTiles(fb uint32, fence backend.Fence) {
 	r := &o.b.req
 	for _, t := range o.tiles {
-		t.primary.set(r, "FB_ID", uint64(fb))
-		if _, ok := t.primary.props["FB_DAMAGE_CLIPS"]; ok {
-			t.primary.set(r, "FB_DAMAGE_CLIPS", uint64(o.damageBlob))
+		t.primary.set(r, kdrm.PropFBID, uint64(fb))
+		if _, ok := t.primary.props[kdrm.PropDamageClips]; ok {
+			t.primary.set(r, kdrm.PropDamageClips, uint64(o.damageBlob))
 		}
 		t.primary.setFence(r, fence)
 	}
@@ -313,9 +311,9 @@ func (o *Output) disableTiles(r *kdrm.Request) {
 			continue
 		}
 		t.primary.detach(r)
-		t.crtc.set(r, "ACTIVE", 0)
-		t.connector.set(r, "CRTC_ID", 0)
-		t.crtc.set(r, "MODE_ID", 0)
+		t.crtc.set(r, kdrm.PropActive, 0)
+		t.connector.set(r, kdrm.PropCRTCID, 0)
+		t.crtc.set(r, kdrm.PropModeID, 0)
 	}
 }
 

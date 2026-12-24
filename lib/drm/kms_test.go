@@ -50,7 +50,7 @@ func TestModeResourcesOnThisCard(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, ok := props["CRTC_ID"]; !ok {
+		if _, ok := props[drm.PropCRTCID]; !ok {
 			t.Errorf("connector %s has no CRTC_ID property: %v", c.Name(), props)
 		}
 		t.Logf("connector %s: connection %d, %d modes, %dx%d mm", c.Name(), c.Connection, len(c.Modes), c.PhysicalMM[0], c.PhysicalMM[1])
@@ -70,7 +70,7 @@ func TestModeResourcesOnThisCard(t *testing.T) {
 			t.Errorf("preferred mode %+v at %d mHz", m, m.RefreshMHz())
 		}
 		t.Logf("  preferred %dx%d@%d mHz", m.HDisplay, m.VDisplay, m.RefreshMHz())
-		if edid, ok := props["EDID"]; ok && edid.Value != 0 {
+		if edid, ok := props[drm.PropEDID]; ok && edid.Value != 0 {
 			blob, err := d.Blob(uint32(edid.Value))
 			if err != nil || len(blob) < 128 || blob[0] != 0 || blob[1] != 0xff {
 				t.Errorf("EDID blob of %d bytes: %v", len(blob), err)
@@ -82,7 +82,7 @@ func TestModeResourcesOnThisCard(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{"ACTIVE", "MODE_ID"} {
+		for _, name := range []string{drm.PropActive, drm.PropModeID} {
 			if _, ok := props[name]; !ok {
 				t.Errorf("CRTC %d lacks %s", id, name)
 			}
@@ -106,18 +106,18 @@ func TestPlanesAdvertiseFormatsAndModifiers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		info, err := d.PropertyInfo(props["type"].ID)
+		info, err := d.PropertyInfo(props[drm.PropType].ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if props["type"].Value != info.Enums["Primary"] {
+		if props[drm.PropType].Value != info.Enums[drm.PlanePrimary] {
 			continue
 		}
 		primaries++
 		if !slices.Contains(p.Formats, fourcc.XRGB8888) {
 			t.Errorf("primary plane %d lacks XRGB8888: %v", id, p.Formats)
 		}
-		in, ok := props["IN_FORMATS"]
+		in, ok := props[drm.PropInFormats]
 		if !ok {
 			continue
 		}
@@ -245,7 +245,7 @@ func TestPropertiesReadTheSameTwice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := first["ACTIVE"]; !ok || !maps.Equal(first, second) {
+	if _, ok := first[drm.PropActive]; !ok || !maps.Equal(first, second) {
 		t.Fatalf("CRTC %d properties %v, then %v", res.CRTCs[0], first, second)
 	}
 }
@@ -273,10 +273,10 @@ func TestCRTCSequenceAdvancesARefreshLater(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if props["ACTIVE"].Value != 1 || props["MODE_ID"].Value == 0 {
+		if props[drm.PropActive].Value != 1 || props[drm.PropModeID].Value == 0 {
 			continue
 		}
-		blob, err := d.Blob(uint32(props["MODE_ID"].Value))
+		blob, err := d.Blob(uint32(props[drm.PropModeID].Value))
 		if err != nil {
 			t.Fatal(err)
 		}

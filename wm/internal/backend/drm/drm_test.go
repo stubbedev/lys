@@ -347,25 +347,25 @@ func (f *fakeDevice) Properties(object, kind uint32) (map[string]kdrm.Property, 
 			fb, on = splashFB, uint64(f.splash.crtc)
 		}
 		props := map[string]kdrm.Property{
-			"type": {ID: propType, Value: typ}, "FB_ID": {ID: propFB, Value: fb}, "CRTC_ID": {ID: propPlaneCRTC, Value: on},
-			"SRC_X": {ID: propSrcX}, "SRC_Y": {ID: propSrcY}, "SRC_W": {ID: propSrcW}, "SRC_H": {ID: propSrcH},
-			"CRTC_X": {ID: propCRTCX}, "CRTC_Y": {ID: propCRTCY}, "CRTC_W": {ID: propCRTCW}, "CRTC_H": {ID: propCRTCH},
-			"IN_FORMATS": {ID: propInFormats, Value: formats}, "IN_FENCE_FD": {ID: propInFence},
+			kdrm.PropType: {ID: propType, Value: typ}, kdrm.PropFBID: {ID: propFB, Value: fb}, kdrm.PropCRTCID: {ID: propPlaneCRTC, Value: on},
+			kdrm.PropSrcX: {ID: propSrcX}, kdrm.PropSrcY: {ID: propSrcY}, kdrm.PropSrcW: {ID: propSrcW}, kdrm.PropSrcH: {ID: propSrcH},
+			kdrm.PropCRTCX: {ID: propCRTCX}, kdrm.PropCRTCY: {ID: propCRTCY}, kdrm.PropCRTCW: {ID: propCRTCW}, kdrm.PropCRTCH: {ID: propCRTCH},
+			kdrm.PropInFormats: {ID: propInFormats, Value: formats}, kdrm.PropInFence: {ID: propInFence},
 		}
 		if f.asyncFormats && formats != 0 {
-			props["IN_FORMATS_ASYNC"] = kdrm.Property{ID: propInFormatsAsync, Value: asyncFormatsBlob}
+			props[kdrm.PropInFormatsAsync] = kdrm.Property{ID: propInFormatsAsync, Value: asyncFormatsBlob}
 		}
 		if f.damageClips {
-			props["FB_DAMAGE_CLIPS"] = kdrm.Property{ID: propDamageClips}
+			props[kdrm.PropDamageClips] = kdrm.Property{ID: propDamageClips}
 		}
 		if f.overlayYUV && (object == 42 || object == 44) {
-			props[propColorEncoding], props[propColorRange] = kdrm.Property{ID: propColorEncodingID}, kdrm.Property{ID: propColorRangeID}
+			props[kdrm.PropColorEncoding], props[kdrm.PropColorRange] = kdrm.Property{ID: propColorEncodingID}, kdrm.Property{ID: propColorRangeID}
 		}
 		if f.overlayZpos != 0 {
-			props["zpos"] = kdrm.Property{ID: propZpos, Value: map[uint32]uint64{40: 0, 41: 0, 42: f.overlayZpos, 44: f.overlayZpos + 1}[object]}
+			props[kdrm.PropZPos] = kdrm.Property{ID: propZpos, Value: map[uint32]uint64{40: 0, 41: 0, 42: f.overlayZpos, 44: f.overlayZpos + 1}[object]}
 		}
 		if object == 43 {
-			props["HOTSPOT_X"], props["HOTSPOT_Y"] = kdrm.Property{ID: propHotspotX}, kdrm.Property{ID: propHotspotY}
+			props[kdrm.PropHotspotX], props[kdrm.PropHotspotY] = kdrm.Property{ID: propHotspotX}, kdrm.Property{ID: propHotspotY}
 		}
 		return props, nil
 	case kdrm.ObjectCRTC:
@@ -373,15 +373,15 @@ func (f *fakeDevice) Properties(object, kind uint32) (map[string]kdrm.Property, 
 		if f.splash != nil && f.splash.crtc == object {
 			active, mode = 1, litModeBlob
 		}
-		props := map[string]kdrm.Property{"ACTIVE": {ID: propActive, Value: active}, "MODE_ID": {ID: propModeID, Value: mode}, "GAMMA_LUT": {ID: propGammaLUT}, "GAMMA_LUT_SIZE": {ID: propGammaSize, Value: 4}, propDegammaLUT: {ID: propDegammaID, Value: f.staleDegamma}}
+		props := map[string]kdrm.Property{kdrm.PropActive: {ID: propActive, Value: active}, kdrm.PropModeID: {ID: propModeID, Value: mode}, kdrm.PropGammaLUT: {ID: propGammaLUT}, "GAMMA_LUT_SIZE": {ID: propGammaSize, Value: 4}, kdrm.PropDegammaLUT: {ID: propDegammaID, Value: f.staleDegamma}}
 		if !f.noCTM {
-			props["CTM"] = kdrm.Property{ID: propCTM}
+			props[kdrm.PropColorMatrix] = kdrm.Property{ID: propCTM}
 		}
 		if f.degammaSize > 0 {
 			props["DEGAMMA_LUT_SIZE"] = kdrm.Property{ID: propDegammaSizeID, Value: f.degammaSize}
 		}
 		if f.vrr {
-			props[propVRREnabled] = kdrm.Property{ID: propVRREnabledID}
+			props[kdrm.PropVRREnabled] = kdrm.Property{ID: propVRREnabledID}
 		}
 		return props, nil
 	case kdrm.ObjectConnector:
@@ -392,32 +392,32 @@ func (f *fakeDevice) Properties(object, kind uint32) (map[string]kdrm.Property, 
 		if crtc, dead := f.deadRoutes[object]; dead {
 			routed = uint64(crtc)
 		}
-		props := map[string]kdrm.Property{"CRTC_ID": {ID: propConnCRTC, Value: routed}}
+		props := map[string]kdrm.Property{kdrm.PropCRTCID: {ID: propConnCRTC, Value: routed}}
 		if f.links {
-			props[propLinkStatus] = kdrm.Property{ID: propLinkStatusID, Value: map[bool]uint64{false: linkStatusGood, true: linkStatusBad}[f.linkBad]}
+			props[kdrm.PropLinkStatus] = kdrm.Property{ID: propLinkStatusID, Value: map[bool]uint64{false: linkStatusGood, true: linkStatusBad}[f.linkBad]}
 		}
 		if f.contentTypes {
-			props[propContentType] = kdrm.Property{ID: propContentTypeID}
+			props[kdrm.PropContentType] = kdrm.Property{ID: propContentTypeID}
 		}
 		if f.vrr {
-			props[propVRRCapable] = kdrm.Property{ID: propVRRCapableID, Value: 1}
+			props[kdrm.PropVRRCapable] = kdrm.Property{ID: propVRRCapableID, Value: 1}
 		}
 		if _, ok := f.tiles[object]; ok {
-			props[propTile] = kdrm.Property{ID: propTileID, Value: uint64(tileBlobs + object)}
+			props[kdrm.PropTile] = kdrm.Property{ID: propTileID, Value: uint64(tileBlobs + object)}
 		}
 		if f.orientation != nil {
-			props["panel orientation"] = kdrm.Property{ID: propPanelOrientationID, Value: *f.orientation}
+			props[kdrm.PropPanelOrientation] = kdrm.Property{ID: propPanelOrientationID, Value: *f.orientation}
 		}
 		if f.nonDesktop[object] {
-			props["non-desktop"] = kdrm.Property{ID: propNonDesktop, Value: 1}
+			props[kdrm.PropNonDesktop] = kdrm.Property{ID: propNonDesktop, Value: 1}
 		}
 		if f.badEDID || f.sinkEDID != nil {
-			props["EDID"] = kdrm.Property{ID: propEDID, Value: edidBlob}
+			props[kdrm.PropEDID] = kdrm.Property{ID: propEDID, Value: edidBlob}
 		}
 		if f.hdrConnector {
-			props[propHDRMetadata] = kdrm.Property{ID: propHDRMeta, Value: f.staleHDRBlob}
-			props[propColorspace] = kdrm.Property{ID: propColorspaceID, Value: f.staleColorspace}
-			props[propMaxBPC] = kdrm.Property{ID: propMaxBPCID, Value: cmp.Or(f.foundBPC, 12)}
+			props[kdrm.PropHDRMetadata] = kdrm.Property{ID: propHDRMeta, Value: f.staleHDRBlob}
+			props[kdrm.PropColorspace] = kdrm.Property{ID: propColorspaceID, Value: f.staleColorspace}
+			props[kdrm.PropMaxBPC] = kdrm.Property{ID: propMaxBPCID, Value: cmp.Or(f.foundBPC, 12)}
 		}
 		return props, nil
 	}
@@ -427,24 +427,24 @@ func (f *fakeDevice) Properties(object, kind uint32) (map[string]kdrm.Property, 
 func (f *fakeDevice) PropertyInfo(id uint32) (kdrm.PropertyInfo, error) {
 	switch id {
 	case propColorEncodingID:
-		return kdrm.PropertyInfo{Name: propColorEncoding, Enums: map[string]uint64{"ITU-R BT.601 YCbCr": 0, "ITU-R BT.709 YCbCr": 1, "ITU-R BT.2020 YCbCr": 2}}, nil
+		return kdrm.PropertyInfo{Name: kdrm.PropColorEncoding, Enums: map[string]uint64{"ITU-R BT.601 YCbCr": 0, "ITU-R BT.709 YCbCr": 1, "ITU-R BT.2020 YCbCr": 2}}, nil
 	case propColorRangeID:
-		return kdrm.PropertyInfo{Name: propColorRange, Enums: map[string]uint64{"YCbCr limited range": 0, "YCbCr full range": 1}}, nil
+		return kdrm.PropertyInfo{Name: kdrm.PropColorRange, Enums: map[string]uint64{"YCbCr limited range": 0, "YCbCr full range": 1}}, nil
 	}
 	if id == propPanelOrientationID {
-		return kdrm.PropertyInfo{Name: "panel orientation", Enums: map[string]uint64{"Normal": 0, "Upside Down": 1, "Left Side Up": 2, "Right Side Up": 3}}, nil
+		return kdrm.PropertyInfo{Name: kdrm.PropPanelOrientation, Enums: map[string]uint64{"Normal": 0, "Upside Down": 1, "Left Side Up": 2, "Right Side Up": 3}}, nil
 	}
 	if id == propContentTypeID {
-		return kdrm.PropertyInfo{Name: propContentType, Enums: map[string]uint64{"No Data": 0, "Graphics": 1, "Photo": 2, "Cinema": 3, "Game": 4}}, nil
+		return kdrm.PropertyInfo{Name: kdrm.PropContentType, Enums: map[string]uint64{"No Data": 0, "Graphics": 1, "Photo": 2, "Cinema": 3, "Game": 4}}, nil
 	}
 	if id == propColorspaceID {
 		enums := map[string]uint64{"Default": 0, "opRGB": 7}
 		if !f.noBT2020Enum {
 			enums[colorspaceHDR] = 9
 		}
-		return kdrm.PropertyInfo{Name: propColorspace, Enums: enums}, nil
+		return kdrm.PropertyInfo{Name: kdrm.PropColorspace, Enums: enums}, nil
 	}
-	return kdrm.PropertyInfo{Name: "type", Enums: map[string]uint64{"Overlay": 0, "Primary": 1, "Cursor": 2}}, nil
+	return kdrm.PropertyInfo{Name: kdrm.PropType, Enums: map[string]uint64{kdrm.PlaneOverlay: 0, kdrm.PlanePrimary: 1, kdrm.PlaneCursor: 2}}, nil
 }
 
 func (f *fakeDevice) Blob(id uint32) ([]byte, error) {
@@ -1388,7 +1388,7 @@ func TestAnUnreadableEDIDStillLightsTheOutput(t *testing.T) {
 	if len(r.b.Outputs()) != 1 || r.b.Outputs()[0].Description() != "DP-1" {
 		t.Fatalf("outputs %v", r.rec.log)
 	}
-	if len(r.reports) != 1 || !strings.Contains(r.reports[0].Error(), "EDID") {
+	if len(r.reports) != 1 || !strings.Contains(r.reports[0].Error(), kdrm.PropEDID) {
 		t.Fatalf("reports %v, want the unreadable EDID", r.reports)
 	}
 }

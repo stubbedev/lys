@@ -14,8 +14,6 @@ const (
 	PanelRightSideUp
 )
 
-const propPanelOrientation = "panel orientation"
-
 var panelOrientations = [...]string{PanelNormal: "Normal", PanelUpsideDown: "Upside Down", PanelLeftSideUp: "Left Side Up", PanelRightSideUp: "Right Side Up"}
 
 // ParsePanelOrientation maps a "panel orientation" enumerator name to a
@@ -46,13 +44,13 @@ type PropertyInfos interface {
 // properties, resolving the enumerator through infos. A connector without
 // the property is a panel mounted upright.
 func PanelOrientationOf(props map[string]Property, infos PropertyInfos) (PanelOrientation, error) {
-	p, ok := props[propPanelOrientation]
+	p, ok := props[PropPanelOrientation]
 	if !ok {
 		return PanelNormal, nil
 	}
 	info, err := infos.PropertyInfo(p.ID)
 	if err != nil {
-		return PanelNormal, fmt.Errorf("drm: read the %s property %d: %w", propPanelOrientation, p.ID, err)
+		return PanelNormal, fmt.Errorf("drm: read the %s property %d: %w", PropPanelOrientation, p.ID, err)
 	}
 	for name, v := range info.Enums {
 		if v == p.Value {

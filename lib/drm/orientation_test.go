@@ -20,10 +20,10 @@ func (i infos) PropertyInfo(id uint32) (drm.PropertyInfo, error) {
 	return info, nil
 }
 
-var kernelOrientations = infos{orientationID: {Name: "panel orientation", Enums: map[string]uint64{"Normal": 0, "Upside Down": 1, "Left Side Up": 2, "Right Side Up": 3}}}
+var kernelOrientations = infos{orientationID: {Name: drm.PropPanelOrientation, Enums: map[string]uint64{"Normal": 0, "Upside Down": 1, "Left Side Up": 2, "Right Side Up": 3}}}
 
 func orientationProps(value uint64) map[string]drm.Property {
-	return map[string]drm.Property{"panel orientation": {ID: orientationID, Value: value}}
+	return map[string]drm.Property{drm.PropPanelOrientation: {ID: orientationID, Value: value}}
 }
 
 func TestPanelOrientationOfReadsTheEnumerator(t *testing.T) {
@@ -38,7 +38,7 @@ func TestPanelOrientationOfReadsTheEnumerator(t *testing.T) {
 
 func TestAConnectorWithoutAPanelOrientationIsUpright(t *testing.T) {
 	t.Parallel()
-	got, err := drm.PanelOrientationOf(map[string]drm.Property{"CRTC_ID": {ID: 1}}, infos{})
+	got, err := drm.PanelOrientationOf(map[string]drm.Property{drm.PropCRTCID: {ID: 1}}, infos{})
 	if err != nil || got != drm.PanelNormal {
 		t.Fatalf("%v, %v; want Normal", got, err)
 	}
@@ -52,7 +52,7 @@ func TestPanelOrientationOfRefusesWhatItCannotName(t *testing.T) {
 		want  string
 	}{
 		"a value with no enumerator": {orientationProps(9), kernelOrientations, "panel orientation 9 is none of"},
-		"an unknown enumerator":      {orientationProps(4), infos{orientationID: {Name: "panel orientation", Enums: map[string]uint64{"Sideways": 4}}}, `unknown panel orientation "Sideways"`},
+		"an unknown enumerator":      {orientationProps(4), infos{orientationID: {Name: drm.PropPanelOrientation, Enums: map[string]uint64{"Sideways": 4}}}, `unknown panel orientation "Sideways"`},
 		"an unreadable property":     {orientationProps(0), infos{}, "read the panel orientation property 77"},
 	} {
 		if got, err := drm.PanelOrientationOf(c.props, c.infos); err == nil || !strings.Contains(err.Error(), c.want) {

@@ -25,9 +25,7 @@ const (
 	colorProps
 )
 
-var colorPropNames = [colorProps]string{gammaLUT: "GAMMA_LUT", colorMatrix: "CTM", degammaLUT: propDegammaLUT}
-
-const propDegammaLUT = "DEGAMMA_LUT"
+var colorPropNames = [colorProps]string{gammaLUT: kdrm.PropGammaLUT, colorMatrix: kdrm.PropColorMatrix, degammaLUT: kdrm.PropDegammaLUT}
 
 func (p colorProp) String() string { return colorPropNames[p] }
 

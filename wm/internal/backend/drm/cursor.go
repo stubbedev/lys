@@ -207,7 +207,7 @@ func (c *cursor) add() {
 		return
 	}
 	if want.fb != was.fb {
-		p.set(r, "FB_ID", uint64(want.fb))
+		p.set(r, kdrm.PropFBID, uint64(want.fb))
 	}
 	if want.at != was.at {
 		p.setPosition(r, want.at)
@@ -219,8 +219,8 @@ func (c *cursor) add() {
 
 func (c *cursor) addHotspot() {
 	r := &c.o.b.req
-	c.plane.set(r, "HOTSPOT_X", uint64(int64(c.hotspot.X))) //nolint:gosec // signed plane properties travel as two's complement
-	c.plane.set(r, "HOTSPOT_Y", uint64(int64(c.hotspot.Y))) //nolint:gosec // signed plane properties travel as two's complement
+	c.plane.set(r, kdrm.PropHotspotX, uint64(int64(c.hotspot.X))) //nolint:gosec // signed plane properties travel as two's complement
+	c.plane.set(r, kdrm.PropHotspotY, uint64(int64(c.hotspot.Y))) //nolint:gosec // signed plane properties travel as two's complement
 }
 
 func (c *cursor) sent() {
