@@ -17785,6 +17785,7 @@
       "io",
       "io/fs",
       "log",
+      "maps",
       "modernc.org/sqlite",
       "net/url",
       "os",
@@ -17802,8 +17803,7 @@
       "lib/waittest"
     ],
     "testExternal": [
-      "testing",
-      "time"
+      "testing"
     ]
   },
   "shell/service/dialogqueueipc": {
