@@ -321,6 +321,7 @@ With `--json` it prints an object:
 | `attachments[].type` | string |
 | `attachments[].name` | string |
 | `attachments[].size` | integer |
+| `attachments[].content_id` | string |
 
 ## envelope
 
@@ -808,6 +809,7 @@ With `--json` it prints an object:
 | `attachments[].type` | string |
 | `attachments[].name` | string |
 | `attachments[].size` | integer |
+| `attachments[].content_id` | string |
 
 ## save-draft
 
