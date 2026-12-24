@@ -318,6 +318,41 @@ func testWatcherReloads(t *testing.T, dir string) {
 	}
 }
 
+// A file is read once its writer closed it, however long it pauses with
+// the file half written.
+func TestWatcherReloadsAFileOnceItsWriterClosedIt(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "config.yaml", "bar:\n  location: bottom\n")
+	svc := Load(dir, DiscardDiagnostics)
+	if err := svc.startWatcher(noEnv); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	changed := make(chan Location, 4)
+	svc.Subscribe(svc.Config(), func(c *Config) { changed <- c.Bar.Location })
+	f, err := os.OpenFile(filepath.Join(dir, "config.yaml"), os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("bar:\n  location: left\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case l := <-changed:
+		t.Errorf("a file still being written reloaded location %q", l)
+	case <-time.After(3 * debounceDelay):
+	}
+	if _, err := f.WriteString("  # saved\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if l := waittest.For(t, changed, "a reload once the writer closed the file"); l != LocationLeft {
+		t.Errorf("reloaded location = %q", l)
+	}
+}
+
 // A change in a directory made after the watch started reloads, and a
 // batch the kernel lost events from reloads every layer and signals the
 // secrets and themes, though it names no path.

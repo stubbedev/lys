@@ -16,7 +16,8 @@ import (
 
 // Hot reload over file watches: the config directory is watched
 // recursively, plus the real parent of a symlinked main config (never
-// the /nix/store root) on its own.
+// the /nix/store root) on its own, for files made, removed, or closed
+// after writing, so a file is read once its writer is done with it.
 // Events debounce for 100ms, capped at 2s after the first pending one
 // so a continuous stream still flushes; a flush reloads what changed:
 // .env files, themes/, runtime.yaml alone, or everything, which is also
@@ -36,7 +37,7 @@ type watcher struct {
 }
 
 func (s *Service) startWatcher(getenv func(string) string) error {
-	tree, err := fsd.New(fsd.WithPaths(fsd.Literal(s.dir)))
+	tree, err := fsd.New(fsd.WithPaths(fsd.Literal(s.dir)), changeKinds())
 	if err != nil {
 		return &LoadError{msg: "cannot initialize file watcher", err: err}
 	}
@@ -57,10 +58,13 @@ func (s *Service) startWatcher(getenv func(string) string) error {
 	return nil
 }
 
+// changeKinds are the changes a watch reports.
+func changeKinds() fsd.Option { return fsd.WithKinds(fsd.Create, fsd.Delete, fsd.CloseWrite) }
+
 // watchParent watches the real directory of a symlinked main config on
 // its own, not the tree below it; nil (logged) when it cannot.
 func watchParent(dir string) *fsd.Watcher {
-	w, err := fsd.New(fsd.WithBaseDir(dir), fsd.WithPaths("*"))
+	w, err := fsd.New(fsd.WithBaseDir(dir), fsd.WithPaths("*"), changeKinds())
 	if err != nil {
 		log.Printf("config: failed to watch canonical config folder %s: %v", dir, err)
 		return nil
