@@ -712,6 +712,7 @@
       "fmt",
       "iter",
       "slices",
+      "strconv",
       "strings",
       "time"
     ],
@@ -13745,9 +13746,12 @@
     "testImports": [
       "ctl/dial",
       "ctl/ops",
+      "ctl/ops/bluetooth",
       "ctl/ops/config",
       "ctl/ops/file",
       "ctl/ops/mail",
+      "desktop/service/bluetooth",
+      "desktop/service/bluetooth/bluetoothtest",
       "lib/dbustest",
       "lib/dbusx",
       "lib/portaldialogs",

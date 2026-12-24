@@ -71,7 +71,7 @@ func aiTools(conn *dbus.Conn) launcherAITools {
 func inAIChat(t *testing.T, id string) context.Context { return search.WithAIChatID(t.Context(), id) }
 
 func TestAChatsToolsRunOnTheShellsOwnConnection(t *testing.T) {
-	isolateConfigDir(t)
+	saveRules(t, "mcp:\n  confirm: []\n")
 	user := &chatUser{decision: dialogqueueipc.Deny}
 	conn, state := aiShell(t, user)
 	tools := aiTools(conn)
@@ -97,7 +97,7 @@ func TestAChatsToolsAreRefused(t *testing.T) {
 	}{
 		"by the user":              {conn, "session_shutdown", "", mcp.OutcomeDenied, nil},
 		"with nobody to ask":       {nil, "session_shutdown", "", mcp.OutcomeDenied, mcp.ErrUnconfirmed},
-		"without a bus":            {nil, "idle_on", "", mcp.OutcomeError, nil},
+		"without a bus":            {nil, "idle_off", "", mcp.OutcomeError, nil},
 		"that the shell must not":  {conn, "shell_restart", "", mcp.OutcomeError, mcp.ErrUnknownTool},
 		"that are no tools at all": {conn, "bash", "", mcp.OutcomeError, mcp.ErrUnknownTool},
 	} {

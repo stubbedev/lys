@@ -99,6 +99,10 @@ What the declaration decides:
 - **Files** returns the files on this computer that a run reads, to hand on what is in
   them, and those it puts somewhere, writes over or takes away; an operation that takes
   a file declares it. `lys-mcp` asks each time about those that hold its own policy.
+- **Consent** returns the question for a person that a program makes the call for, told
+  from how things are now, empty for none. `lys-mcp` asks it each time; a run of
+  `lysctl` does not, since a person typed it. It may change the parameters to exactly
+  what it asked about.
 - **WaitsForUser** is for an operation that ends when a person has done
   something. Any other is given up after 25 seconds, or its **Timeout**.
 - **Parameters** are strings, booleans, numbers, `time.Duration`, `op.File`,

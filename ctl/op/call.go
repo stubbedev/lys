@@ -30,6 +30,7 @@ type Call struct {
 	timeout  time.Duration
 	question func() string
 	files    func(context.Context) (Files, error)
+	consent  func(context.Context) (string, error)
 	// decoded says that the parameters go by their names in JSON.
 	decoded bool
 	run     func(context.Context) (Result, error)
@@ -55,6 +56,18 @@ func (c *Call) Files(ctx context.Context) (Files, error) {
 	defer cancel()
 	files, err := c.files(ctx)
 	return files, c.explain(err)
+}
+
+// Consent is what to ask a person each time a program makes the call for them,
+// empty for nothing. The parameters have their values by then.
+func (c *Call) Consent(ctx context.Context) (string, error) {
+	if c.consent == nil {
+		return "", nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, answerTimeout)
+	defer cancel()
+	question, err := c.consent(ctx)
+	return question, c.explain(err)
 }
 
 // Run runs the operation once.

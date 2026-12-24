@@ -217,6 +217,9 @@ func deviceOf(d bluetooth.Device) Device {
 	if d.Icon != nil {
 		device.Kind = *d.Icon
 	}
+	if d.Name != nil {
+		device.itself = *d.Name
+	}
 	return device
 }
 

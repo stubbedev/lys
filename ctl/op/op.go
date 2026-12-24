@@ -113,6 +113,10 @@ type Spec[S, P, R any] struct {
 	// Files is the files that a run touches because its arguments name them or
 	// where they go.
 	Files func(context.Context, S, P) (Files, error)
+	// Consent is the question a person answers each time a program makes the
+	// call for them, as things are now; empty for no question. It may change P
+	// to what it asked about, which Run then does that to and nothing else.
+	Consent func(context.Context, S, *P) (string, error)
 	// WaitsForUser marks an operation that ends when the person has done
 	// something, such as picking a region, so no answer is overdue.
 	WaitsForUser bool
@@ -185,7 +189,7 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 	if spec.WaitsForUser {
 		timeout = 0
 	}
-	params, confirm, touched, run, view := spec.Params, spec.Confirm, spec.Files, spec.Run, spec.View
+	params, confirm, touched, consent, run, view := spec.Params, spec.Confirm, spec.Files, spec.Consent, spec.Run, spec.View
 	return Operation{
 		Verb: spec.Verb, Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples,
 		Effect: spec.Effect, Confirms: spec.Confirm != nil, TellsFiles: spec.Files != nil, Public: spec.Public, Limited: service.limited, Returns: reflect.TypeFor[R](),
@@ -202,6 +206,19 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 						return Files{}, err
 					}
 					return touched(ctx, client, *values)
+				}
+			}
+			if consent != nil {
+				call.consent = func(ctx context.Context) (string, error) {
+					client, err := service.dial(ctx)
+					if err != nil {
+						return "", err
+					}
+					question, err := consent(ctx, client, values)
+					if err != nil {
+						return "", service.explain(err)
+					}
+					return question, nil
 				}
 			}
 			call.run = func(ctx context.Context) (Result, error) {

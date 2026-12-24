@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -256,6 +257,7 @@ func (r *Registry) decide(ctx context.Context, rules rules, a *admitted) (Outcom
 	asked, folders := ctx, reach.folders()
 	switch {
 	case reach.eachTime:
+		c.action = cmp.Or(reach.question, c.action)
 		if c.details != c.action {
 			c.action += "\n\n" + c.details
 		}

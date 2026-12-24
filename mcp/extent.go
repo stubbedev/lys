@@ -60,6 +60,8 @@ type extent struct {
 	// eachTime says that the user is asked about each such call, whatever they
 	// allow for a chat.
 	eachTime bool
+	// question is what they are asked in place of the action, empty for that.
+	question string
 	// changes is where the files are that the call changes. A permission for a
 	// chat is for the folders they are in.
 	changes []string

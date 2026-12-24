@@ -47,6 +47,12 @@ mcp:
     - secret_get
     - vault_get
     - window_close
+    - bluetooth_discoverable
+    - bluetooth_trust
+    - idle_duration
+    - idle_on
+    - idle_toggle
+    - widget_toast
 ```
 
 

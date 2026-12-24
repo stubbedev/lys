@@ -55,7 +55,9 @@ window open. One that was started before is not stopped, and what the instant re
 already holds is not looked at.
 
 `confirm` defaults to `mail_send`, `mail_delete`, `network_proxy`, `session_suspend`,
-`secret_get`, `vault_get` and `window_close`. A destructive tool, which loses or
+`secret_get`, `vault_get`, `window_close`, `bluetooth_discoverable`, `bluetooth_trust`,
+`idle_on`, `idle_toggle` and `idle_duration`, which keep the session from locking, and
+`widget_toast`, which speaks in the name of the shell. A destructive tool, which loses or
 sends something for good, asks whether it is listed or not, and so does one whose
 operation has a question of its own; `confirm: []` removes the confirmation of the
 others.
@@ -74,6 +76,10 @@ directory. That is `file_write`, `file_trash`, `file_restore` and `mail_save` of
 `file_copy` and `file_move` of it or onto it, `file_read`, and a mail tool that
 attaches it. A folder that holds it counts as well, and so does every path or link
 that leads to it. The dialog shows the whole call.
+
+`bluetooth_connect` asks each time too, unless the device is paired and trusted: a new
+one is paired first, and if it is a keyboard it then types into the session. The dialog
+names the device, what it calls itself and its address.
 
 `config_get` answers an API key as `(hidden)`, on its own and in its section, while
 `$NAME` stays. `config_set` refuses `(hidden)` as an API key, so that a section that

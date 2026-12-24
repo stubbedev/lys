@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
 )
@@ -170,6 +171,45 @@ func TestForgettingIsAskedFirst(t *testing.T) {
 	got := console.Run(noun(clitest.Service[radio](fake)), "bluetooth", "forget", "mouse")
 	if got.Status != 4 || len(fake.did) != 0 || !strings.Contains(got.Err, "Forget mouse and its pairing?") {
 		t.Errorf("a person who says no: got %+v and did %q", got, fake.did)
+	}
+}
+
+func TestAProgramThatConnectsADeviceAsksUnlessItIsTrusted(t *testing.T) {
+	devices := []Device{
+		{Name: "Headset", Address: headset, Connected: true, itself: "Headset"},
+		{Name: "Mouse", Address: mouse, Paired: true, Trusted: true, itself: "Mouse"},
+		{Name: "Pen", Address: "AA:03", Paired: true, itself: "Pen"},
+		{Name: "K380", Address: "AA:04", Kind: "input-keyboard", itself: "K380"},
+		{Name: "Ears", Address: "AA:05", Kind: "input-keyboard", itself: "K380"},
+		{Name: "AA-06", Address: "AA:06"},
+	}
+	const pairs = "? From then on it connects without asking, and a keyboard or a mouse controls this computer."
+	for i, want := range []string{
+		"",
+		"",
+		`Connect "Pen" (AA:03)? It is paired, but not trusted.`,
+		`Pair with "K380" (input-keyboard, AA:04)` + pairs,
+		`Pair with "Ears", which calls itself "K380" (input-keyboard, AA:05)` + pairs,
+		`Pair with "AA-06", which does not give its name (AA:06)` + pairs,
+	} {
+		fake := &fakeRadio{state: State{Devices: devices}}
+		operations := noun(clitest.Service[radio](fake)).Operations()
+		at := slices.IndexFunc(operations, func(o op.Operation) bool { return o.Verb == "connect" })
+		call := operations[at].Call()
+		if err := call.Decode([]byte(`{"device":"` + devices[i].Name + `"}`)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := call.Consent(t.Context()); got != want || err != nil {
+			t.Errorf("%s: got %q, %v, want %q", devices[i].Name, got, err, want)
+		}
+		fake.state.Devices = slices.Clone(devices)
+		fake.state.Devices[i].Name = "renamed"
+		if _, err := call.Run(t.Context()); err != nil {
+			t.Errorf("%s: another device than the one asked about: %v", devices[i].Name, err)
+		}
+		if devices[i].Connected != (len(fake.did) == 0) || len(fake.did) > 0 && fake.did[0] != "connect "+devices[i].Address {
+			t.Errorf("%s: did %q", devices[i].Name, fake.did)
+		}
 	}
 }
 

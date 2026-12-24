@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"iter"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -48,6 +49,10 @@ type Device struct {
 	Battery *int `json:"battery,omitempty"`
 	// Signal is in dBm, nil for a device that is not heard now.
 	Signal *int `json:"signal_dbm,omitempty"`
+
+	// itself is the name the device gives itself, whatever it was renamed to;
+	// empty for one that gives none.
+	itself string
 }
 
 func (d Device) isConnected() bool { return d.Connected }
@@ -279,6 +284,32 @@ func deviceParam(on op.Service[radio], into *string, fits func(Device) bool) op.
 
 func anyDevice(Device) bool { return true }
 
+// identity tells which device it is, for a question about it: a rename does not
+// hide what the device calls itself.
+func (d Device) identity() string {
+	identity := strconv.Quote(d.Name)
+	switch d.itself {
+	case d.Name:
+	case "":
+		identity += ", which does not give its name"
+	default:
+		identity += ", which calls itself " + strconv.Quote(d.itself)
+	}
+	return identity + " (" + strings.Join(slices.DeleteFunc([]string{d.Kind, d.Address}, func(s string) bool { return s == "" }), ", ") + ")"
+}
+
+// admission is what connecting the device asks a person that a program does
+// it for.
+func (d Device) admission() string {
+	switch {
+	case d.Connected || d.Paired && d.Trusted:
+		return ""
+	case d.Paired:
+		return "Connect " + d.identity() + "? It is paired, but not trusted."
+	}
+	return "Pair with " + d.identity() + "? From then on it connects without asking, and a keyboard or a mouse controls this computer."
+}
+
 func find(ctx context.Context, r radio, name string) (Device, error) {
 	devices, err := devices(ctx, r)
 	if err != nil {
@@ -315,7 +346,15 @@ func connect(on op.Service[radio]) op.Operation {
 		Summary:      "Connect a device, pairing it first if it is new",
 		Help:         "The desktop asks for the code when pairing needs one. A device that was never paired has to be ready to pair and heard by scan just before.",
 		WaitsForUser: true,
-		View:         Device.answer,
+		Consent: func(ctx context.Context, r radio, name *string) (string, error) {
+			device, err := find(ctx, r, *name)
+			if err != nil {
+				return "", err
+			}
+			*name = device.Address
+			return device.admission(), nil
+		},
+		View: Device.answer,
 	}, func(d Device) bool { return !d.Connected }, func(ctx context.Context, r radio, d *Device) error {
 		if d.Connected {
 			return nil

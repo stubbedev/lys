@@ -16,8 +16,11 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops"
+	"github.com/stubbedev/lys/ctl/ops/bluetooth"
 	"github.com/stubbedev/lys/ctl/ops/config"
 	settings "github.com/stubbedev/lys/desktop/config"
+	bluetoothservice "github.com/stubbedev/lys/desktop/service/bluetooth"
+	"github.com/stubbedev/lys/desktop/service/bluetooth/bluetoothtest"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
@@ -251,6 +254,125 @@ func TestEveryOperationGoesThroughThePolicy(t *testing.T) {
 					t.Errorf("%s, %s: ran %d times with %s, %v, want it to run: %t", tc.name, tool.Name, ran, outcome, err, runs)
 				}
 			}
+		}
+	}
+}
+
+// TestWhatChangesTheDesktopAsksByDefaultOrHasAReasonNotTo goes over the nouns
+// of the desktop itself: what can keep the session from locking, let a source of
+// input in or speak in the name of the shell asks.
+func TestWhatChangesTheDesktopAsksByDefaultOrHasAReasonNotTo(t *testing.T) {
+	calm := map[string]string{
+		"auth_revoke":              "it takes away what an app was allowed",
+		"bar_dashboard":            "it opens a panel",
+		"bar_focus":                "it gives the bar the keyboard, which Escape takes back",
+		"bar_hide":                 "bar_show brings it back",
+		"bar_reveal":               "it shows the bar",
+		"bar_show":                 "it shows the bar",
+		"bar_toggle":               "it can be toggled back",
+		"bluetooth_connect":        "it asks by itself each time it is to pair a device",
+		"bluetooth_disconnect":     "it takes a source of input away",
+		"bluetooth_name":           "it lets nothing in",
+		"bluetooth_power":          "only devices that are trusted already come back with it",
+		"bluetooth_rename":         "a question about the device still tells what it calls itself",
+		"bluetooth_scan":           "it only listens",
+		"focus_start":              "it hides windows and notifications, and keeps them",
+		"focus_stop":               "it shows them again",
+		"icon_export":              "it writes images and nothing else",
+		"icon_import":              "an icon says nothing and runs nothing",
+		"icon_install":             "an icon says nothing and runs nothing",
+		"icon_open":                "it opens a folder",
+		"icon_setup":               "it installs what lys ships",
+		"icon_sync":                "an icon says nothing and runs nothing",
+		"idle_off":                 "it lets the session lock",
+		"input_layout":             "it chooses among the layouts of the settings",
+		"input_slow_keys":          "it takes no input that did not count before",
+		"input_sticky_keys":        "it takes no input that did not count before",
+		"shell_start":              "it starts what the session has anyway",
+		"wallpaper_cycle":          "it shows images",
+		"wallpaper_extract_colors": "it reads the colors of the wallpaper",
+		"wallpaper_fit":            "it shows images",
+		"wallpaper_next":           "it shows images",
+		"wallpaper_previous":       "it shows images",
+		"wallpaper_set":            "it shows an image",
+		"wallpaper_stop":           "it leaves the image that shows",
+		"wallpaper_theming":        "it changes colors",
+		"widget_update":            "it fills a widget that the user made for a program to fill",
+	}
+	nouns := []string{"auth", "bar", "bluetooth", "focus", "icon", "idle", "input", "login", "portal", "shell", "wallpaper", "widget"}
+	defaults := DefaultSettings()
+	for _, group := range operations() {
+		if !slices.Contains(nouns, group.Name) {
+			continue
+		}
+		for _, tool := range group.Tools {
+			if tool.Effect == op.Read {
+				continue
+			}
+			why, excused := calm[tool.Name]
+			delete(calm, tool.Name)
+			if asked := asks(tool.Effect) || defaults.NeedsConfirm(tool.Name); asked == excused || excused && why == "" {
+				t.Errorf("%s asks by default: %t, with the reason not to %q", tool.Name, asked, why)
+			}
+		}
+	}
+	for name := range calm {
+		t.Errorf("%s is no tool that changes anything", name)
+	}
+}
+
+func TestWhatWeakensTheLockOrLetsADeviceInAsksByDefault(t *testing.T) {
+	for _, name := range []string{"bluetooth_discoverable", "bluetooth_trust", "idle_duration", "idle_on", "idle_toggle", "portal_revoke_permission", "widget_toast"} {
+		conf, ran := &fakeConfirmer{decision: dialogqueueipc.Deny}, 0
+		groups := answering(func(context.Context) (Result, error) { ran++; return Result{}, nil })
+		if _, _, err := NewRegistry(groups, DefaultSettings(), conf, nil).Call(t.Context(), name, nil); err == nil || conf.calls != 1 || ran != 0 {
+			t.Errorf("%s: %v, asked %d times and ran %d times", name, err, conf.calls, ran)
+		}
+	}
+}
+
+func TestAClientPairsNoDeviceOnItsOwn(t *testing.T) {
+	bluez := bluetoothtest.Start(t)
+	bluez.Bus.UseAsSystemBus(t)
+	bluez.Add(bluetoothtest.HCI0, bluetoothtest.Adapter, bluetoothtest.AdapterProps("00:11", true), false)
+	bluez.Add(bluetoothtest.Dev1, bluetoothtest.Device, bluetoothtest.DeviceProps("AA:01", "K380", bluetoothtest.HCI0), false)
+	desktop, err := bluetoothservice.New(t.Context(), bluez.Bus.Conn(t), bluetoothservice.DefaultAgent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = desktop.Close() })
+	connections := dial.New()
+	t.Cleanup(func() { _ = connections.Close() })
+	rules, conf := confirming(), &fakeConfirmer{}
+	reg := NewRegistry(NounGroups([]op.Noun{bluetooth.Noun(connections)}, os.Getenv), rules, conf, nil)
+	ctx := WithPolicy(t.Context(), Policy{Settings: rules, Chat: NewChatPermissions("chat")})
+	run := func(tool string) error {
+		_, _, err := reg.Call(ctx, tool, json.RawMessage(`{"device":"K380"}`))
+		return err
+	}
+	for _, step := range []struct {
+		tool     string
+		decision dialogqueueipc.Decision
+		refused  bool
+		asked    int
+		paired   bool
+	}{
+		{"bluetooth_connect", dialogqueueipc.Deny, true, 1, false},
+		{"bluetooth_connect", dialogqueueipc.AllowChat, false, 2, true},
+		{"bluetooth_disconnect", dialogqueueipc.Deny, false, 2, true},
+		{"bluetooth_connect", dialogqueueipc.Deny, false, 2, true},
+		{"bluetooth_trust", dialogqueueipc.Deny, false, 2, true},
+		{"bluetooth_forget", dialogqueueipc.AllowOnce, false, 3, false},
+		{"bluetooth_connect", dialogqueueipc.AllowOnce, true, 3, false},
+	} {
+		conf.decision, conf.act = step.decision, ""
+		err := run(step.tool)
+		paired := bluez.Prop(bluetoothtest.Dev1, bluetoothtest.Device, "Paired") == true
+		if (err != nil) != step.refused || conf.calls != step.asked || paired != step.paired {
+			t.Errorf("%s: %v, asked %d times, paired %t; want %d and %t", step.tool, err, conf.calls, paired, step.asked, step.paired)
+		}
+		if step.tool == "bluetooth_connect" && conf.act != "" && conf.act != "Pair with \"K380\" (audio-headphones, AA:01)? From then on it connects without asking, and a keyboard or a mouse controls this computer.\n\nbluetooth_connect {\"device\":\"K380\"}" {
+			t.Errorf("asked %q", conf.act)
 		}
 	}
 }

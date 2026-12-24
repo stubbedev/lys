@@ -130,7 +130,8 @@ func ValidateMCPPattern(kind, entry string) error {
 
 // DefaultsMCP returns the schema defaults: nothing denied, and the
 // tools confirmed that tell a secret, send something, close a window, suspend
-// the machine or lead its traffic elsewhere.
+// the machine, lead its traffic elsewhere, let a device in, keep the session
+// from locking or speak in the name of the shell.
 func DefaultsMCP() MCPConfig {
 	return MCPConfig{
 		Deny: MCPDenyConfig{Groups: []string{}, Tools: []string{}},
@@ -148,6 +149,12 @@ func DefaultsMCP() MCPConfig {
 			"secret_get",
 			"vault_get",
 			"window_close",
+			"bluetooth_discoverable",
+			"bluetooth_trust",
+			"idle_duration",
+			"idle_on",
+			"idle_toggle",
+			"widget_toast",
 		},
 	}
 }

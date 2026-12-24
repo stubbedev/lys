@@ -87,7 +87,12 @@ func operationTool(operation op.Operation, getenv func(string) string) Tool {
 			if outlastsChat(t.Name, args) {
 				return extent{eachTime: true}, nil
 			}
-			files, err := c.Files(c.within(ctx, PolicyOf(ctx)))
+			ctx = c.within(ctx, PolicyOf(ctx))
+			consent, err := c.Consent(ctx)
+			if err != nil || consent != "" {
+				return extent{eachTime: true, question: op.Clean(consent)}, err
+			}
+			files, err := c.Files(ctx)
 			return extentOf(files, getenv), err
 		}
 		return call{question: question, action: cmp.Or(question, details), details: details, extent: reach, route: route, run: c.run}, nil

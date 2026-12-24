@@ -6410,7 +6410,13 @@
             "session_suspend",
             "secret_get",
             "vault_get",
-            "window_close"
+            "window_close",
+            "bluetooth_discoverable",
+            "bluetooth_trust",
+            "idle_duration",
+            "idle_on",
+            "idle_toggle",
+            "widget_toast"
           ],
           "description": "Tool patterns that require confirmation in a shell dialog."
         },
@@ -13202,7 +13208,13 @@
           "session_suspend",
           "secret_get",
           "vault_get",
-          "window_close"
+          "window_close",
+          "bluetooth_discoverable",
+          "bluetooth_trust",
+          "idle_duration",
+          "idle_on",
+          "idle_toggle",
+          "widget_toast"
         ],
         "deny": {
           "groups": [],
