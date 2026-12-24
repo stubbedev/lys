@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/ctl/cli"
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/identity"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -95,7 +96,7 @@ func TestEveryActionOfLysctlIsOne(t *testing.T) {
 			for _, line := range commandLines(t, operation) {
 				var out, errs bytes.Buffer
 				streams := cli.Streams{In: strings.NewReader(""), Out: cli.Screen{Writer: &out}, Err: cli.Screen{Writer: &errs}}
-				if status := cli.Run(t.Context(), cli.Program{Name: identity.Name, Nouns: []op.Noun{noun}}, streams, line); status == int(op.Misused) {
+				if status := cli.Run(t.Context(), cli.Program{Name: identity.Name, Nouns: []op.Noun{noun}, Words: locale.English()}, streams, line); status == int(op.Misused) {
 					t.Errorf("%q: %s", line, errs.String())
 				}
 			}
