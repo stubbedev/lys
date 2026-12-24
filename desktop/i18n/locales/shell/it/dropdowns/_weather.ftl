@@ -37,6 +37,7 @@ dropdown-weather-refresh = Aggiorna
 dropdown-weather-loading = Recupero dei dati meteo...
 dropdown-weather-error-title = Impossibile caricare il meteo
 dropdown-weather-error-api-key = { $provider } richiede una chiave API.
+dropdown-weather-error-key-variable = { $provider } richiede una chiave API, ma la variabile d’ambiente { $variable } non è impostata.
 dropdown-weather-coordinates = { $latitude }°, { $longitude }°
 dropdown-weather-error-network = Impossibile raggiungere il servizio meteo.
 dropdown-weather-error-rate-limit = Troppe richieste. Riprova più tardi.

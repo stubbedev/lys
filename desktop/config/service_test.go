@@ -437,16 +437,16 @@ func TestSecrets(t *testing.T) {
 	if got, _ := ResolveSecret("$LYS_SHELL_TEST_A"); got != "preset" {
 		t.Errorf("an existing variable was overridden: %q", got)
 	}
-	if got, ok := ResolveSecret("$LYS_SHELL_TEST_B"); !ok || got != "two words" {
-		t.Errorf("B = %q %v", got, ok)
+	if got, unset := ResolveSecret("$LYS_SHELL_TEST_B"); unset != "" || got != "two words" {
+		t.Errorf("B = %q, %q unset", got, unset)
 	}
-	if got, ok := ResolveSecret("$LYS_SHELL_TEST_C"); !ok || got != "three" {
-		t.Errorf("C = %q %v", got, ok)
+	if got, unset := ResolveSecret("$LYS_SHELL_TEST_C"); unset != "" || got != "three" {
+		t.Errorf("C = %q, %q unset", got, unset)
 	}
-	if _, ok := ResolveSecret("$LYS_SHELL_TEST_D"); ok {
+	if _, unset := ResolveSecret("$LYS_SHELL_TEST_D"); unset == "" {
 		t.Error("not.env is not a secrets file")
 	}
-	if got, ok := ResolveSecret("literal"); !ok || got != "literal" {
+	if got, unset := ResolveSecret("literal"); unset != "" || got != "literal" {
 		t.Errorf("literal = %q", got)
 	}
 	if !isEnvFile("/x/.env") || !isEnvFile("/x/.a.env") || isEnvFile("/x/a.env") {

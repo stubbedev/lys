@@ -33,18 +33,17 @@ func TestWeatherSettingsMapsTheConfig(t *testing.T) {
 	if s.Provider != weather.WeatherAPI || s.Location != oslo || s.Interval != 90*time.Second {
 		t.Errorf("settings = %+v", s)
 	}
-	if s.WeatherAPIKey != "s3cret" {
-		t.Errorf("weatherapi key = %q, want the resolved $LYS_SHELL_TEST_WEATHER_KEY", s.WeatherAPIKey)
+	if s.WeatherAPIKey != (weather.Key{Value: "s3cret"}) {
+		t.Errorf("weatherapi key = %+v, want the resolved $LYS_SHELL_TEST_WEATHER_KEY", s.WeatherAPIKey)
 	}
-	if s.VisualCrossingKey != "" {
-		t.Errorf("an unset key resolved to %q", s.VisualCrossingKey)
+	if s.VisualCrossingKey != (weather.Key{}) {
+		t.Errorf("an unset key resolved to %+v", s.VisualCrossingKey)
 	}
-	// An unset variable leaves the key empty (the provider then reports
-	// the missing key) rather than sending "$NAME" as the key.
-	missing := "$LYS_SHELL_TEST_WEATHER_UNSET"
+	const unset = "LYS_SHELL_TEST_WEATHER_UNSET"
+	missing := "$" + unset
 	cfg.WeatherapiKey = &missing
-	if got := weatherSettings(cfg).WeatherAPIKey; got != "" {
-		t.Errorf("unset variable key = %q", got)
+	if got := weatherSettings(cfg).WeatherAPIKey; got != (weather.Key{UnsetVariable: unset}) {
+		t.Errorf("the key of an unset variable = %+v", got)
 	}
 }
 
@@ -138,6 +137,11 @@ func TestWeatherBarOffsets(t *testing.T) {
 func TestWeatherErrorTextNamesTheCause(t *testing.T) {
 	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrAPIKeyMissing, Provider: "weatherapi"}); got != i18n.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi")) {
 		t.Errorf("api key = %q", got)
+	}
+	const variable = "LYS_SHELL_TEST_WEATHER_UNSET"
+	unset := weather.Status{Kind: weather.Failed, Error: weather.ErrKeyVariableUnset, Provider: "weatherapi", Variable: variable}
+	if got := weatherErrorText(unset); !strings.Contains(got, variable) || !strings.Contains(got, unset.Provider) {
+		t.Errorf("a key whose variable is not set = %q", got)
 	}
 	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrNetwork}); got != i18n.T("dropdown-weather-error-network") {
 		t.Errorf("network = %q", got)

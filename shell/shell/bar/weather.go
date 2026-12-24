@@ -131,17 +131,17 @@ func weatherSettings(cfg config.WeatherConfig) weather.Settings {
 	default:
 		s.Provider = weather.OpenMeteo
 	}
-	s.VisualCrossingKey = resolvedSecret(cfg.VisualCrossingKey)
-	s.WeatherAPIKey = resolvedSecret(cfg.WeatherapiKey)
+	s.VisualCrossingKey = weatherKey(cfg.VisualCrossingKey)
+	s.WeatherAPIKey = weatherKey(cfg.WeatherapiKey)
 	return s
 }
 
-func resolvedSecret(value *string) string {
+func weatherKey(value *string) weather.Key {
 	if value == nil {
-		return ""
+		return weather.Key{}
 	}
-	key, _ := config.ResolveSecret(*value)
-	return key
+	key, unset := config.ResolveSecret(*value)
+	return weather.Key{Value: key, UnsetVariable: string(unset)}
 }
 
 // weatherModule is the bar button: the formatted conditions and their

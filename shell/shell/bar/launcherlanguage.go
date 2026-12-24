@@ -149,8 +149,8 @@ func translatorFor(cfg config.LauncherTranslateConfig, client *http.Client) sear
 	if cfg.URL == "" {
 		return nil
 	}
-	key, ok := config.ResolveSecret(cfg.APIKey)
-	if !ok {
+	key, unset := config.ResolveSecret(cfg.APIKey)
+	if unset != "" {
 		log.Print("launcher: no translation: the translation API key's environment variable is not set")
 		return nil
 	}

@@ -251,7 +251,10 @@ func (p LauncherAIProvider) MarshalConfig() any {
 
 // UnsetHeaderError is a header of a provider whose environment variable is
 // not set.
-type UnsetHeaderError struct{ Header, Variable string }
+type UnsetHeaderError struct {
+	Header   string
+	Variable UnsetVariable
+}
 
 func (e *UnsetHeaderError) Error() string {
 	return fmt.Sprintf("header %s: the environment variable %s is not set", e.Header, e.Variable)
@@ -262,10 +265,9 @@ func (e *UnsetHeaderError) Error() string {
 func (p LauncherAIProvider) RequestHeaders() (map[string]string, error) {
 	headers := make(map[string]string, len(p.Headers))
 	for _, name := range slices.Sorted(maps.Keys(p.Headers)) {
-		value, ok := ResolveSecret(p.Headers[name])
-		if !ok {
-			variable, _ := referredVariable(p.Headers[name])
-			return nil, &UnsetHeaderError{Header: name, Variable: variable}
+		value, unset := ResolveSecret(p.Headers[name])
+		if unset != "" {
+			return nil, &UnsetHeaderError{Header: name, Variable: unset}
 		}
 		headers[name] = value
 	}

@@ -9265,6 +9265,7 @@
       "bytes",
       "context",
       "fmt",
+      "math",
       "os",
       "os/exec",
       "runtime",

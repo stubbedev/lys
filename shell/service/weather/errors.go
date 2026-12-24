@@ -13,6 +13,7 @@ type ErrorKind int
 const (
 	ErrOther ErrorKind = iota
 	ErrAPIKeyMissing
+	ErrKeyVariableUnset
 	ErrNetwork
 	ErrRateLimited
 )
@@ -22,6 +23,8 @@ type Error struct {
 	Kind ErrorKind
 	// Provider names the failing endpoint ("open-meteo").
 	Provider string
+	// Variable is the environment variable of ErrKeyVariableUnset.
+	Variable string
 	// Status is the HTTP status of a non-2xx reply, 0 otherwise.
 	Status int
 	msg    string
@@ -68,6 +71,10 @@ func rateLimited(provider string) *Error {
 
 func apiKeyMissing(provider string) *Error {
 	return &Error{Kind: ErrAPIKeyMissing, Provider: provider, msg: provider + " requires an API key in config"}
+}
+
+func keyVariableUnset(provider, variable string) *Error {
+	return &Error{Kind: ErrKeyVariableUnset, Provider: provider, Variable: variable, msg: "the environment variable of the " + provider + " API key is not set"}
 }
 
 // kindOf is the UI category of any error.

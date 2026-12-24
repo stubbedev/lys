@@ -11,8 +11,8 @@ func TestAnUnsetSecretReferenceIsLoggedWithoutItsName(t *testing.T) {
 	logs := logtest.Capture(t)
 
 	const secret = "LYS_SHELL_TEST_sk_live_unset"
-	if got, ok := ResolveSecret("$" + secret); ok || got != "" {
-		t.Fatalf("ResolveSecret = %q, %v, want an unresolved secret", got, ok)
+	if got, unset := ResolveSecret("$" + secret); unset != secret || got != "" {
+		t.Fatalf("ResolveSecret = %q, %q unset, want an unresolved secret", got, unset)
 	}
 	if !strings.Contains(logs.String(), "environment variable is not set") {
 		t.Errorf("logs %q lack the warning", logs.String())
@@ -31,8 +31,8 @@ func TestASecretThatOnlyBeginsWithADollarIsLiteral(t *testing.T) {
 		"Bearer $LYS_SHELL_TEST_KEY": "Bearer $LYS_SHELL_TEST_KEY",
 		"$LYS_SHELL_TEST_KEY x":      "$LYS_SHELL_TEST_KEY x",
 	} {
-		if got, ok := ResolveSecret(value); !ok || got != want {
-			t.Errorf("%q: got %q, %v, want %q", value, got, ok, want)
+		if got, unset := ResolveSecret(value); unset != "" || got != want {
+			t.Errorf("%q: got %q, %q unset, want %q", value, got, unset, want)
 		}
 	}
 }

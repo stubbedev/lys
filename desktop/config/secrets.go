@@ -104,6 +104,10 @@ func parseEnvLine(line string) (key, value string, ok bool) {
 
 var variableReference = lazy.Regexp{Pattern: `^\$[A-Za-z_][A-Za-z0-9_]*$`}
 
+// UnsetVariable is the name of an environment variable that a secret refers
+// to and that is not set, "" for a secret that resolved.
+type UnsetVariable string
+
 // referredVariable is the environment variable that a secret names, when it is
 // that name as "$NAME" and nothing else.
 func referredVariable(value string) (name string, ok bool) {
@@ -114,18 +118,18 @@ func referredVariable(value string) (name string, ok bool) {
 }
 
 // ResolveSecret resolves a "$NAME" config value from the environment;
-// any other value is literal. An unset variable is (_, false) and logs a
-// warning without the name, which is a literal secret that happens to
-// start with "$" as often as it is a reference.
-func ResolveSecret(value string) (string, bool) {
+// any other value is literal. An unset variable resolves to nothing, and
+// logs a warning without the name, which is a literal secret that happens
+// to start with "$" as often as it is a reference.
+func ResolveSecret(value string) (resolved string, unset UnsetVariable) {
 	name, ref := referredVariable(value)
 	if !ref {
-		return value, true
+		return value, ""
 	}
 	resolved, ok := os.LookupEnv(name)
 	if !ok {
 		log.Print("config: a secret's \"$NAME\" environment variable is not set")
-		return "", false
+		return "", UnsetVariable(name)
 	}
-	return resolved, true
+	return resolved, ""
 }

@@ -277,10 +277,24 @@ func TestWeatherAPIParses12HourSunTimes(t *testing.T) {
 }
 
 func TestKeyedProvidersWithoutAKeyFailFast(t *testing.T) {
+	const variable = "LYS_SHELL_TEST_WEATHER_UNSET"
 	for _, p := range []ProviderKind{VisualCrossing, WeatherAPI} {
-		_, err := Public().Fetch(context.Background(), Settings{Provider: p, Location: testPlace(t, "X")}, time.Now())
-		if kindOf(err) != ErrAPIKeyMissing {
-			t.Errorf("provider %v without a key: err = %v", p, err)
+		for _, tc := range []struct {
+			key      Key
+			kind     ErrorKind
+			variable string
+		}{
+			{Key{}, ErrAPIKeyMissing, ""},
+			{Key{UnsetVariable: variable}, ErrKeyVariableUnset, variable},
+		} {
+			s := Settings{Provider: p, Location: testPlace(t, "X"), VisualCrossingKey: tc.key, WeatherAPIKey: tc.key}
+			_, err := Public().Fetch(context.Background(), s, time.Now())
+			if st := failedStatus(err); st.Error != tc.kind || st.Variable != tc.variable || st.Provider == "" {
+				t.Errorf("provider %v with the key %+v: %v is %+v", p, tc.key, err, st)
+			}
+			if e, ok := errors.AsType[*Error](err); !ok || e.Retryable() || strings.Contains(e.Error(), variable) {
+				t.Errorf("provider %v with the key %+v: %v is retried or logs the name", p, tc.key, err)
+			}
 		}
 	}
 }

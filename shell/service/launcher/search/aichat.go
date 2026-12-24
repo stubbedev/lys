@@ -804,7 +804,7 @@ func aiRequestFailed(why string, args ...i18n.Arg) string {
 
 func aiChatErrorText(err error) string {
 	if unset, ok := errors.AsType[*config.UnsetHeaderError](err); ok {
-		return aiRequestFailed("launcher-ai-header-unset", i18n.Str("header", unset.Header), i18n.Str("variable", unset.Variable))
+		return aiRequestFailed("launcher-ai-header-unset", i18n.Str("header", unset.Header), i18n.Str("variable", string(unset.Variable)))
 	}
 	switch {
 	case errors.Is(err, errAINoProvider):

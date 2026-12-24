@@ -13,15 +13,21 @@ import (
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 )
 
+// Key is the API key of a provider: its value, or the environment variable
+// that the config takes it from while that is not set. The zero Key is none.
+type Key struct {
+	Value         string
+	UnsetVariable string
+}
+
 // Settings is everything a poll depends on (the builder's fields and
-// the service setters). Keys are already resolved secrets; empty is
-// unset.
+// the service setters).
 type Settings struct {
 	Interval          time.Duration
 	Provider          ProviderKind
 	Location          geo.Place
-	VisualCrossingKey string
-	WeatherAPIKey     string
+	VisualCrossingKey Key
+	WeatherAPIKey     Key
 }
 
 // StatusKind is the fetch lifecycle.
@@ -34,12 +40,13 @@ const (
 	Failed
 )
 
-// Status is the lifecycle with the failure of Failed: its category and
-// the provider missing a key.
+// Status is the lifecycle with the failure of Failed: its category, the
+// provider missing a key, and the environment variable that should hold it.
 type Status struct {
 	Kind     StatusKind
 	Error    ErrorKind
 	Provider string
+	Variable string
 }
 
 // retry policy.
@@ -231,7 +238,7 @@ func (s *Service) publish(ctx context.Context, weather *Weather, err error) {
 func failedStatus(err error) Status {
 	st := Status{Kind: Failed, Error: ErrOther}
 	if e, ok := errors.AsType[*Error](err); ok {
-		st.Error, st.Provider = e.Kind, e.Provider
+		st.Error, st.Provider, st.Variable = e.Kind, e.Provider, e.Variable
 	}
 	return st
 }
@@ -265,20 +272,32 @@ func retryDelay(err error, attempt int) time.Duration {
 	return initialRetryDelay << (attempt - 1)
 }
 
+// check is an error without asking provider, where k holds no key for it.
+func (k Key) check(provider string) error {
+	switch {
+	case k.UnsetVariable != "":
+		return keyVariableUnset(provider, k.UnsetVariable)
+	case k.Value == "":
+		return apiKeyMissing(provider)
+	}
+	return nil
+}
+
 // Fetch fetches s's place from its provider; a keyed provider without
-// its key is ErrAPIKeyMissing.
+// its key is ErrAPIKeyMissing, and one whose key is in an environment
+// variable that is not set ErrKeyVariableUnset.
 func (p *Providers) Fetch(ctx context.Context, s Settings, now time.Time) (*Weather, error) {
 	switch s.Provider {
 	case VisualCrossing:
-		if s.VisualCrossingKey == "" {
-			return nil, apiKeyMissing(visualCrossingProvider)
+		if err := s.VisualCrossingKey.check(visualCrossingProvider); err != nil {
+			return nil, err
 		}
-		return p.fetchVisualCrossing(ctx, s.VisualCrossingKey, s.Location, now)
+		return p.fetchVisualCrossing(ctx, s.VisualCrossingKey.Value, s.Location, now)
 	case WeatherAPI:
-		if s.WeatherAPIKey == "" {
-			return nil, apiKeyMissing(weatherAPIProvider)
+		if err := s.WeatherAPIKey.check(weatherAPIProvider); err != nil {
+			return nil, err
 		}
-		return p.fetchWeatherAPI(ctx, s.WeatherAPIKey, s.Location, now)
+		return p.fetchWeatherAPI(ctx, s.WeatherAPIKey.Value, s.Location, now)
 	}
 	return p.fetchOpenMeteo(ctx, s.Location, now)
 }
