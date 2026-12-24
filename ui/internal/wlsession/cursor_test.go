@@ -82,6 +82,21 @@ func TestCursorCandidates(t *testing.T) {
 		}
 	})
 
+	t.Run("a diagonal falls back to the double arrow that points its way", func(t *testing.T) {
+		for shape, want := range map[string]string{
+			"resize_nwse": "bd_double_arrow", "nwse-resize": "bd_double_arrow",
+			"resize_nw": "bd_double_arrow", "nw-resize": "bd_double_arrow",
+			"resize_se": "bd_double_arrow", "se-resize": "bd_double_arrow",
+			"resize_nesw": "fd_double_arrow", "nesw-resize": "fd_double_arrow",
+			"resize_ne": "fd_double_arrow", "ne-resize": "fd_double_arrow",
+			"resize_sw": "fd_double_arrow", "sw-resize": "fd_double_arrow",
+		} {
+			if got := cursorCandidates(shape); got[len(got)-1] != want {
+				t.Errorf("%s falls back to %v, want %s last", shape, got, want)
+			}
+		}
+	})
+
 	t.Run("grabbing leads with itself and falls back to the closed hand", func(t *testing.T) {
 		if got := cursorCandidates("grabbing"); !slices.Equal(got, []string{"grabbing", "closedhand", "hand2"}) {
 			t.Errorf("candidates(\"grabbing\") = %v", got)
