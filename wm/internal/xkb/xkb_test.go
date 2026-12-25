@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/evdev"
@@ -87,12 +88,12 @@ func TestKeymapFDIsSealedAndComplete(t *testing.T) {
 	if seals&want != want {
 		t.Fatalf("seals %#x, want %#x", seals, want)
 	}
-	m, err := unix.Mmap(km.FD(), 0, int(km.Size()), unix.PROT_READ, unix.MAP_PRIVATE)
+	m, err := memory.NewPrivateMapping(uintptr(km.FD()), 0, int(km.Size()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer unix.Munmap(m)
-	if string(m) != km.Text()+"\x00" {
+	defer m.Close()
+	if string(m.Bytes()) != km.Text()+"\x00" {
 		t.Fatal("the fd does not hold the NUL-terminated keymap text")
 	}
 	if _, err := unix.Write(km.FD(), []byte("x")); err == nil {

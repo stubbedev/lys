@@ -249,11 +249,11 @@ func (fa *footprintScanner) consume(path string, stamp fileStamp) error {
 
 	// do the actual scan
 
-	data, err := mapFontFile(path)
+	data, release, err := mapFontFile(path)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = unix.Munmap(data) }()
+	defer func() { _ = release() }()
 
 	ff := fileFootprints{
 		path:  path,

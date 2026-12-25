@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fdtest"
@@ -222,15 +223,11 @@ type buffer struct {
 
 type bufferSet struct {
 	list   []*buffer
-	mapped []byte
+	mapped *memory.Mapping
 }
 
 func (s *bufferSet) unmap() {
-	if s.mapped == nil {
-		return
-	}
-	_ = unix.Munmap(s.mapped)
-	s.mapped = nil
+	_ = s.mapped.Close()
 }
 
 func (s *bufferSet) destroy() error {
@@ -282,7 +279,7 @@ func (c *Client) buffers(size image.Point, format cw.WlShmFormat, n int) *buffer
 	c.must(err)
 	defer func() { _ = unix.Close(fd) }()
 	c.must(unix.Ftruncate(fd, int64(n*frame)))
-	m, err := unix.Mmap(fd, 0, n*frame, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	m, err := memory.NewMapping(uintptr(fd), 0, n*frame)
 	c.must(err)
 	set := &bufferSet{list: make([]*buffer, n), mapped: m}
 	c.t.Cleanup(set.unmap)
@@ -291,8 +288,9 @@ func (c *Client) buffers(size image.Point, format cw.WlShmFormat, n int) *buffer
 	}
 	pool, err := c.Shm.CreatePool(fd, int32(n*frame)) //nolint:gosec // test buffers are small
 	c.must(err)
+	pix := m.Bytes()
 	for i := range set.list {
-		b := &buffer{pix: m[i*frame : (i+1)*frame]}
+		b := &buffer{pix: pix[i*frame : (i+1)*frame]}
 		b.wl, err = pool.CreateBuffer(release{b}, int32(i*frame), int32(size.X), int32(size.Y), int32(stride), format) //nolint:gosec // test buffers are small
 		c.must(err)
 		set.list[i] = b

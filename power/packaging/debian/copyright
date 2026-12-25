@@ -26,6 +26,7 @@ License: MIT
  SOFTWARE.
 
 Files: github.com/stubbedev/fsd/*
+ github.com/stubbedev/memory-go/*
 Copyright: Copyright (c) 2026 Alexander Bugge Stage
 License: MIT
  MIT License

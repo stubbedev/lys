@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/drm"
@@ -75,18 +76,19 @@ func (l *Listener) FormatTable(_ *ld.ZwpLinuxDmabufFeedbackV1, fd int, size uint
 	if size%entrySize != 0 {
 		return errors.Join(fmt.Errorf("feedback: a format table of %d bytes is not a whole number of %d-byte entries", size, entrySize), unix.Close(fd))
 	}
-	m, err := unix.Mmap(fd, 0, int(size), unix.PROT_READ, unix.MAP_PRIVATE)
+	m, err := memory.NewPrivateMapping(uintptr(fd), 0, int(size))
 	if err != nil {
 		return errors.Join(fmt.Errorf("feedback: map a format table of %d bytes: %w", size, err), unix.Close(fd))
 	}
-	l.table = make([]gpu.FormatModifier, 0, len(m)/entrySize)
-	for at := 0; at < len(m); at += entrySize {
+	entries := m.Bytes()
+	l.table = make([]gpu.FormatModifier, 0, len(entries)/entrySize)
+	for at := 0; at < len(entries); at += entrySize {
 		l.table = append(l.table, gpu.FormatModifier{
-			Format:   fourcc.Format(binary.NativeEndian.Uint32(m[at:])),
-			Modifier: fourcc.Modifier(binary.NativeEndian.Uint64(m[at+8:])),
+			Format:   fourcc.Format(binary.NativeEndian.Uint32(entries[at:])),
+			Modifier: fourcc.Modifier(binary.NativeEndian.Uint64(entries[at+8:])),
 		})
 	}
-	return errors.Join(unix.Munmap(m), unix.Close(fd))
+	return errors.Join(m.Close(), unix.Close(fd))
 }
 
 func devT(b []byte) (uint64, error) {

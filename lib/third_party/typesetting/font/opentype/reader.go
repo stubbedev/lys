@@ -10,7 +10,8 @@ import (
 	"fmt"
 	"io"
 	"sort"
-	"unsafe"
+
+	"github.com/stubbedev/memory-go"
 )
 
 var (
@@ -67,12 +68,11 @@ func NewMapped(data []byte) *Mapped {
 // holds reports whether b is memory of the resource: a table read in
 // place, which a later read must not take for a caller's own buffer.
 func (m *Mapped) holds(b []byte) bool {
-	if cap(b) == 0 || len(m.data) == 0 {
+	if cap(b) == 0 {
 		return false
 	}
-	start := uintptr(unsafe.Pointer(unsafe.SliceData(b)))
-	base := uintptr(unsafe.Pointer(unsafe.SliceData(m.data)))
-	return start >= base && start < base+uintptr(len(m.data))
+	_, held := memory.OffsetWithin(m.data, b[:1])
+	return held
 }
 
 // tableSection represents a table within the font file.

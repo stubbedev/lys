@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/dmabuf"
@@ -67,14 +68,15 @@ type mapping struct {
 	stride int
 	size   image.Point
 	bytes  []byte
+	unmap  func() error
 }
 
 func mapDMABUF(fd, stride int, size image.Point) (*mapping, error) {
-	b, err := unix.Mmap(fd, 0, stride*size.Y, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	m, err := memory.NewMapping(uintptr(fd), 0, stride*size.Y)
 	if err != nil {
 		return nil, fmt.Errorf("testclient: map %d bytes of a dmabuf: %w", stride*size.Y, err)
 	}
-	return &mapping{fd: fd, stride: stride, size: size, bytes: b}, nil
+	return &mapping{fd: fd, stride: stride, size: size, bytes: m.Bytes(), unmap: m.Close}, nil
 }
 
 func (m *mapping) paint(p Painter) error {
@@ -97,11 +99,7 @@ func (m *mapping) pixels() ([]byte, error) {
 	return pix, dmabuf.EndCPURead(m.fd)
 }
 
-func (m *mapping) unmap() error {
-	return unix.Munmap(m.bytes)
-}
-
-type memory struct {
+type pixelMemory struct {
 	format   fourcc.Format
 	fd       int
 	stride   int
@@ -111,14 +109,14 @@ type memory struct {
 	close    func() error
 }
 
-func newUDMABUF(size image.Point, modifier fourcc.Modifier) (memory, error) {
+func newUDMABUF(size image.Point, modifier fourcc.Modifier) (pixelMemory, error) {
 	stride := size.X * 4
 	b, err := udmabuf.New(stride * size.Y)
 	if err != nil {
-		return memory{}, fmt.Errorf("testclient: a udmabuf for %v: %w", size, err)
+		return pixelMemory{}, fmt.Errorf("testclient: a udmabuf for %v: %w", size, err)
 	}
 	mapped := &mapping{fd: b.FD, stride: stride, size: size, bytes: b.Mem}
-	return memory{format: dmabufFormat, fd: b.FD, stride: stride, modifier: modifier, mapped: mapped, pixels: mapped.pixels, close: b.Close}, nil
+	return pixelMemory{format: dmabufFormat, fd: b.FD, stride: stride, modifier: modifier, mapped: mapped, pixels: mapped.pixels, close: b.Close}, nil
 }
 
 func UDMABUF(size image.Point, paint Painter) (gpu.DMABUF, func() error, error) {
@@ -204,7 +202,7 @@ func readBack(r *vulkan.Renderer, b gpu.DMABUF) (pix []byte, err error) {
 	return pix, target.Read(pix, b.Size.X*4)
 }
 
-func (c *Client) gbmMemory(fb feedback.Feedback, format fourcc.Format, size image.Point, modifiers []fourcc.Modifier, usage gpu.Usage) memory {
+func (c *Client) gbmMemory(fb feedback.Feedback, format fourcc.Format, size image.Point, modifiers []fourcc.Modifier, usage gpu.Usage) pixelMemory {
 	c.t.Helper()
 	s := c.gpuStack(fb)
 	b, err := s.gbm.Allocate(size, format, modifiers, usage)
@@ -212,7 +210,7 @@ func (c *Client) gbmMemory(fb feedback.Feedback, format fourcc.Format, size imag
 	return c.gbmBuffer(s.renderer, b, format)
 }
 
-func (c *Client) linearMemory(fb feedback.Feedback, format fourcc.Format, size image.Point) memory {
+func (c *Client) linearMemory(fb feedback.Feedback, format fourcc.Format, size image.Point) pixelMemory {
 	c.t.Helper()
 	s := c.gpuStack(fb)
 	b, err := s.gbm.Allocate(size, format.WithAlpha(), []fourcc.Modifier{fourcc.Linear}, 0)
@@ -227,14 +225,14 @@ func (c *Client) linearMemory(fb feedback.Feedback, format fourcc.Format, size i
 	return m
 }
 
-func (c *Client) gbmBuffer(r *vulkan.Renderer, b *gpu.Buffer, format fourcc.Format) memory {
+func (c *Client) gbmBuffer(r *vulkan.Renderer, b *gpu.Buffer, format fourcc.Format) pixelMemory {
 	c.t.Helper()
 	if len(b.Planes) != 1 {
 		c.must(errors.Join(fmt.Errorf("testclient: a %v buffer with modifier %v has %d planes", b.Format, b.Modifier, len(b.Planes)), b.Close()))
 	}
 	d := b.DMABUF
 	d.Format = format
-	m := memory{format: format, fd: d.Planes[0].FD, stride: int(d.Planes[0].Stride), modifier: d.Modifier, close: b.Close}
+	m := pixelMemory{format: format, fd: d.Planes[0].FD, stride: int(d.Planes[0].Stride), modifier: d.Modifier, close: b.Close}
 	m.pixels = func() ([]byte, error) { return readBack(r, d) }
 	if d.Modifier != fourcc.Linear {
 		return m
@@ -278,7 +276,7 @@ func (c *Client) HasDMABUFFeedback() bool {
 	return c.bindDMABUF().feedback != nil
 }
 
-func (c *Client) legacyMemory(mods *legacyModifiers, size image.Point) memory {
+func (c *Client) legacyMemory(mods *legacyModifiers, size image.Point) pixelMemory {
 	c.t.Helper()
 	modifier := fourcc.Linear
 	switch {
@@ -291,7 +289,7 @@ func (c *Client) legacyMemory(mods *legacyModifiers, size image.Point) memory {
 	return c.udmabuf(size, modifier)
 }
 
-func (c *Client) udmabuf(size image.Point, modifier fourcc.Modifier) memory {
+func (c *Client) udmabuf(size image.Point, modifier fourcc.Modifier) pixelMemory {
 	c.t.Helper()
 	m, err := newUDMABUF(size, modifier)
 	if err != nil {
@@ -329,7 +327,7 @@ func (c *Client) DMABUF(size image.Point, paint Painter) *DMABUF {
 func (c *Client) DMABUFIn(format fourcc.Format, size image.Point, paint Painter) *DMABUF {
 	c.t.Helper()
 	g := c.bindDMABUF()
-	var mem memory
+	var mem pixelMemory
 	switch {
 	case g.feedback != nil:
 		linear := gpu.FormatModifier{Format: format, Modifier: fourcc.Linear}
@@ -362,7 +360,7 @@ func (c *Client) RenderTarget(size image.Point, modifiers []fourcc.Modifier) *DM
 	return c.share(g, c.gbmMemory(*g.feedback, dmabufFormat, size, modifiers, gpu.UseRendering), size)
 }
 
-func (c *Client) share(g dmabufGlobal, mem memory, size image.Point) *DMABUF {
+func (c *Client) share(g dmabufGlobal, mem pixelMemory, size image.Point) *DMABUF {
 	c.t.Helper()
 	c.t.Cleanup(func() {
 		if err := mem.close(); err != nil {

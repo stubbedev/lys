@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"os"
 	"runtime/debug"
 	"sync/atomic"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -110,7 +110,7 @@ func (r shmRequests) CreatePool(obj *sw.WlShm, res *sw.WlShmPool, fd int, size i
 		_ = unix.Close(fd)
 		return nil, obj.ProtocolError(sw.WlShmErrorInvalidStride, "invalid pool size %d", size)
 	}
-	mapping, err := unix.Mmap(fd, 0, int(size), unix.PROT_READ, unix.MAP_SHARED)
+	mapping, err := memory.NewConstMapping(uintptr(fd), 0, int(size))
 	if err != nil {
 		_ = unix.Close(fd)
 		return nil, obj.ProtocolError(sw.WlShmErrorInvalidFD, "cannot map pool fd: %v", err)
@@ -129,12 +129,17 @@ type pool struct {
 	c        *server.Client
 	resource *sw.WlShmPool
 	fd       int
-	mapping  []byte
-	writable []byte
+	mapping  *memory.ConstMapping
+	writable *memory.Mapping
 	refs     int
 	local    bool
 	copying  int
-	retired  [][]byte
+	retired  []*memory.ConstMapping
+}
+
+// size is how many bytes of the client's file the pool maps.
+func (p *pool) size() int {
+	return len(p.mapping.Bytes())
 }
 
 func (p *pool) unref() error {
@@ -142,7 +147,7 @@ func (p *pool) unref() error {
 	if p.refs > 0 {
 		return nil
 	}
-	errs := []error{unix.Munmap(p.mapping), p.dropWritable(), unix.Close(p.fd)}
+	errs := []error{p.mapping.Close(), p.dropWritable(), unix.Close(p.fd)}
 	p.mapping, p.fd = nil, -1
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("shm: release pool: %w", err)
@@ -156,10 +161,11 @@ func (p *pool) CreateBuffer(obj *sw.WlShmPool, res *sw.WlBuffer, offset, width, 
 		return nil, shmError(obj, sw.WlShmErrorInvalidFormat, "unsupported format %#x", uint32(format))
 	}
 	size := image.Pt(int(width), int(height))
-	if offset < 0 || int(offset)+int(stride)*int(height) > len(p.mapping) {
-		return nil, shmError(obj, sw.WlShmErrorInvalidStride, "invalid buffer: offset %d, %dx%d, stride %d in a %d-byte pool", offset, width, height, stride, len(p.mapping))
+	pooled := p.size()
+	if offset < 0 || int(offset)+int(stride)*int(height) > pooled {
+		return nil, shmError(obj, sw.WlShmErrorInvalidStride, "invalid buffer: offset %d, %dx%d, stride %d in a %d-byte pool", offset, width, height, stride, pooled)
 	}
-	if err := render.CheckPixels(size, int(stride), len(p.mapping)-int(offset)); err != nil {
+	if err := render.CheckPixels(size, int(stride), pooled-int(offset)); err != nil {
 		return nil, shmError(obj, sw.WlShmErrorInvalidStride, "invalid buffer: %v", err)
 	}
 	b := &Buffer{pool: p, resource: res, offset: int(offset), size: size, stride: int(stride), format: f}
@@ -173,13 +179,13 @@ func (p *pool) Destroy(*sw.WlShmPool) error {
 }
 
 func (p *pool) Resize(obj *sw.WlShmPool, size int32) error {
-	switch {
-	case int(size) < len(p.mapping):
-		return shmError(obj, sw.WlShmErrorInvalidFD, "shrinking the pool from %d to %d bytes", len(p.mapping), size)
-	case int(size) == len(p.mapping):
+	switch old := p.size(); {
+	case int(size) < old:
+		return shmError(obj, sw.WlShmErrorInvalidFD, "shrinking the pool from %d to %d bytes", old, size)
+	case int(size) == old:
 		return nil
 	}
-	mapping, err := unix.Mmap(p.fd, 0, int(size), unix.PROT_READ, unix.MAP_SHARED)
+	mapping, err := memory.NewConstMapping(uintptr(p.fd), 0, int(size))
 	if err != nil {
 		return shmError(obj, sw.WlShmErrorInvalidFD, "cannot map the pool at %d bytes: %v", size, err)
 	}
@@ -188,7 +194,7 @@ func (p *pool) Resize(obj *sw.WlShmPool, size int32) error {
 		p.mapping = mapping
 		return p.dropWritable()
 	}
-	if err := errors.Join(unix.Munmap(p.mapping), p.dropWritable()); err != nil {
+	if err := errors.Join(p.mapping.Close(), p.dropWritable()); err != nil {
 		return fmt.Errorf("shm: unmap the old pool mapping: %w", err)
 	}
 	p.mapping = mapping
@@ -199,21 +205,21 @@ func (p *pool) dropWritable() error {
 	if p.writable == nil {
 		return nil
 	}
-	err := unix.Munmap(p.writable)
+	err := p.writable.Close()
 	p.writable = nil
 	return err
 }
 
 func (p *pool) writableMapping() ([]byte, error) {
 	if p.writable != nil {
-		return p.writable, nil
+		return p.writable.Bytes(), nil
 	}
-	m, err := unix.Mmap(p.fd, 0, len(p.mapping), unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	m, err := memory.NewMapping(uintptr(p.fd), 0, p.size())
 	if err != nil {
 		return nil, fmt.Errorf("shm: map the pool for writing: %w", err)
 	}
 	p.writable = m
-	return m, nil
+	return m.Bytes(), nil
 }
 
 type Buffer struct {
@@ -256,7 +262,7 @@ func (b *Buffer) Write(f func(data []byte, stride int) error) (err error) {
 	if err != nil {
 		return err
 	}
-	return b.guard(b.within(m, 0), f)
+	return b.guard(b.within(m), f)
 }
 
 func (b *Buffer) Read(f func(data []byte, stride int) error) error {
@@ -277,7 +283,7 @@ func (b *Buffer) ReadPixels(f func(px render.Pixels) error) error {
 	if !b.pool.local {
 		b.pool.m.loopTouches++
 	}
-	return b.guard(b.within(b.pool.mapping, 0), func(data []byte, stride int) error {
+	return b.guard(b.within(b.pool.mapping.Bytes()), func(data []byte, stride int) error {
 		return f(render.Pixels{Data: data, Stride: stride})
 	})
 }
@@ -327,7 +333,7 @@ func (b *Buffer) AwaitWriter(c surface.Awaiter) error {
 	if p.local && c.DamagedPixels() < stagedPixels {
 		return nil
 	}
-	from := b.within(p.mapping, 0)
+	from := b.within(p.mapping.Bytes())
 	st, err := p.m.stager.Stage(len(from))
 	if err != nil {
 		return fmt.Errorf("shm: stage a %v buffer: %w", b.size, err)
@@ -360,32 +366,30 @@ func (p *pool) copied() error {
 	var errs []error
 	if p.copying == 0 {
 		for _, m := range p.retired {
-			errs = append(errs, unix.Munmap(m))
+			errs = append(errs, m.Close())
 		}
 		p.retired = nil
 	}
 	return errors.Join(append(errs, p.unref())...)
 }
 
-func (b *Buffer) within(mapping []byte, at int) []byte {
-	return mapping[b.offset-at : b.offset-at+b.stride*b.size.Y]
+func (b *Buffer) within(mapping []byte) []byte {
+	return mapping[b.offset : b.offset+b.stride*b.size.Y]
 }
 
 type Mapping struct {
-	b     *Buffer
-	pages []byte
-	at    int
-	refs  atomic.Int32
+	b      *Buffer
+	pixels *memory.Mapping
+	refs   atomic.Int32
 }
 
 func (b *Buffer) MapForWriting() (*Mapping, error) {
 	if b.writer == nil {
-		at := b.offset &^ (os.Getpagesize() - 1)
-		pages, err := unix.Mmap(b.pool.fd, int64(at), b.offset+b.stride*b.size.Y-at, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+		pixels, err := memory.NewMapping(uintptr(b.pool.fd), int64(b.offset), b.stride*b.size.Y)
 		if err != nil {
 			return nil, fmt.Errorf("shm: map a %v buffer at offset %d for writing: %w", b.size, b.offset, err)
 		}
-		b.writer = &Mapping{b: b, pages: pages, at: at}
+		b.writer = &Mapping{b: b, pixels: pixels}
 		b.writer.refs.Store(1)
 	}
 	b.writer.refs.Add(1)
@@ -402,14 +406,14 @@ func (b *Buffer) dropWriter() error {
 }
 
 func (m *Mapping) Write(f func(data []byte, stride int) error) error {
-	return m.b.guard(m.b.within(m.pages, m.at), f)
+	return m.b.guard(m.pixels.Bytes(), f)
 }
 
 func (m *Mapping) Close() error {
 	if m.refs.Add(-1) > 0 {
 		return nil
 	}
-	if err := unix.Munmap(m.pages); err != nil {
+	if err := m.pixels.Close(); err != nil {
 		return fmt.Errorf("shm: unmap a %v buffer mapped for writing: %w", m.b.size, err)
 	}
 	return nil
@@ -441,7 +445,7 @@ func (p *pool) emitAs(st *server.Stream, id wire.ObjectID) error {
 	}
 	e.Object(id)
 	e.FD(p.fd)
-	e.Int(int32(len(p.mapping))) //nolint:gosec // a pool's size came from an int32 argument
+	e.Int(int32(p.size())) //nolint:gosec // a pool's size came from an int32 argument
 	return e.End()
 }
 

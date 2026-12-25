@@ -5,7 +5,7 @@ import (
 	"image"
 	"math"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/fourcc"
@@ -70,15 +70,15 @@ func composeOverlay(dst *soft.Buffer, l *backend.Overlay) error {
 	}
 	p := b.Planes[0]
 	stride := int(p.Stride)
-	mem, err := unix.Mmap(p.FD, 0, int(p.Offset)+stride*b.Size.Y, unix.PROT_READ, unix.MAP_SHARED)
+	mem, err := memory.NewConstMapping(uintptr(p.FD), 0, int(p.Offset)+stride*b.Size.Y)
 	if err != nil {
 		return fmt.Errorf("map its %v buffer: %w", b.Size, err)
 	}
-	defer func() { _ = unix.Munmap(mem) }()
+	defer func() { _ = mem.Close() }()
 	if err := dmabuf.BeginCPURead(p.FD); err != nil {
 		return err
 	}
-	src := mem[p.Offset:]
+	src := mem.Bytes()[p.Offset:]
 	at := l.At
 	area := at.Dst.Intersect(image.Rect(0, 0, dst.W, dst.H))
 	kx, ky := at.Src.W/float64(at.Dst.Dx()), at.Src.H/float64(at.Dst.Dy())

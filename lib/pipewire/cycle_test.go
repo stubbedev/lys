@@ -3,10 +3,12 @@ package pipewire
 import (
 	"encoding/binary"
 	"errors"
+	"os"
 	"testing"
 	"time"
 	"unsafe"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -15,8 +17,21 @@ import (
 // shared is zeroed memory standing in for a mapping the server shares,
 // aligned for any of its structs.
 func shared(size uintptr) []byte {
-	words := make([]uint64, (size+7)/8)
-	return unsafe.Slice((*byte)(unsafe.Pointer(&words[0])), len(words)*8)
+	return memory.BorrowBytes(make([]uint64, (size+7)/8))
+}
+
+// metaMemory is a mapping of size bytes for a buffer's metas.
+func metaMemory(t testing.TB, size int) *memory.Mapping {
+	t.Helper()
+	fd, mapped, err := memfd(testNode, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Close(fd); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = mapped.Close() })
+	return mapped
 }
 
 // manyDamage reports more changed rectangles than a buffer has room for,
@@ -67,7 +82,7 @@ func newCycleRig(t testing.TB, src Source) *cycleRig {
 	n := &node{h: p, abi: abiV1, direction: directionOutput, activation: act, position: pos, prepared: true}
 	n.wake[0] = 1
 	for i := range uint32(2) {
-		b := buffer{id: i, meta: mapping{data: shared(1024)}, data: make([]byte, 256*32), fd: -1}
+		b := buffer{id: i, meta: metaMemory(t, 1024), data: make([]byte, 256*32), fd: -1}
 		at := uint32(0)
 		for _, m := range [][2]uint32{{metaHeader, metaHeaderSize}, {metaVideoTransform, metaTransformSize}, {metaVideoDamage, 4 * metaRegionSize}, {metaBusy, metaBusySize}} {
 			if err := b.layMeta(m[0], at, m[1]); err != nil {
@@ -75,7 +90,7 @@ func newCycleRig(t testing.TB, src Source) *cycleRig {
 			}
 			at += (m[1] + 7) &^ 7
 		}
-		if b.chunk, err = view[cSpaChunk](b.meta.data, at); err != nil {
+		if b.chunk, err = view[cSpaChunk](b.meta.Bytes(), at); err != nil {
 			t.Fatal(err)
 		}
 		n.buffers = append(n.buffers, b)
@@ -281,11 +296,12 @@ func TestStartAndPauseMoveTheActivation(t *testing.T) {
 // is refused to the server.
 func TestALinksIOSlotsFollowTheCycleParity(t *testing.T) {
 	a, b := connPair(t)
-	fd, mem, err := memfd(testNode, int(pageSize))
+	fd, mapped, err := memfd(testNode, os.Getpagesize())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer unix.Munmap(mem)
+	defer mapped.Close()
+	mem := mapped.Bytes()
 	n := &node{k: &core{c: a}, id: firstObjectID, direction: directionOutput, mixes: []mix{{id: 5}}}
 	if err := n.k.mem.add(0, fd, memFlagReadable|memFlagWritable); err != nil {
 		t.Fatal(err)

@@ -117,7 +117,9 @@ now wraps its cause.
 A font's tables were parsed through pread on the open file, thousands of small
 reads for a collection such as Inter.ttc. The scanner and loadFromDisk now map
 the file: a scan unmaps it after the footprints, and a loaded face keeps it, as
-its tables stay in place.
+its tables stay in place. The mappings, and the views of the index's records in
+theirs, are `github.com/stubbedev/memory-go`'s: read-only for a font, private
+for the index.
 
 ### The system font index is read in place
 

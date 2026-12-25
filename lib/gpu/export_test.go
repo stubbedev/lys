@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/dmabuf"
@@ -119,16 +120,16 @@ func newCPUBuffer(t *testing.T, d *Device, w, h int) *cpuBuffer {
 	}
 	t.Cleanup(buf.Close)
 	plane := buf.Dmabuf().Planes[0]
-	pix, err := unix.Mmap(plane.FD, 0, int(plane.Offset)+int(plane.Stride)*h, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	mapped, err := memory.NewMapping(uintptr(plane.FD), 0, int(plane.Offset)+int(plane.Stride)*h)
 	if err != nil {
 		t.Fatalf("map the %dx%d linear buffer: %v", w, h, err)
 	}
 	t.Cleanup(func() {
-		if err := unix.Munmap(pix); err != nil {
+		if err := mapped.Close(); err != nil {
 			t.Errorf("unmap the %dx%d linear buffer: %v", w, h, err)
 		}
 	})
-	return &cpuBuffer{buf: buf, fd: plane.FD, pix: pix}
+	return &cpuBuffer{buf: buf, fd: plane.FD, pix: mapped.Bytes()}
 }
 
 func (b *cpuBuffer) put(img *image.RGBA) {

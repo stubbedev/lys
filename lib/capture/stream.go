@@ -57,7 +57,7 @@ type StreamFrame struct {
 func (f *StreamFrame) Frame() (*Frame, error) {
 	f.stream.memMu.RLock()
 	defer f.stream.memMu.RUnlock()
-	if f.stream.unmapped || f.buf.data == nil {
+	if f.stream.unmapped || f.buf.mapped == nil {
 		return nil, ErrClosed
 	}
 	out := f.buf.frame()

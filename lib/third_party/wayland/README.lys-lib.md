@@ -173,3 +173,8 @@ them. Not for upstream.
 logind, PAM and udev throughout the module), so the copies for other systems
 were never built, and `wl`'s had stopped compiling. `wl` and `os` build on
 Linux through their `_linux.go` files.
+
+### No mmap wrappers
+
+`os.Mmap`, `os.Munmap` and their constants are gone: lys maps shared memory
+through `github.com/stubbedev/memory-go`.

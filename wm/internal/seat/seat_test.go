@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/evdev"
@@ -143,12 +144,12 @@ type keyboardEvents struct {
 
 func (k *keyboardEvents) Keymap(_ *cw.WlKeyboard, f cw.WlKeyboardKeymapFormat, fd int, size uint32) error {
 	defer unix.Close(fd)
-	m, err := unix.Mmap(fd, 0, int(size), unix.PROT_READ, unix.MAP_PRIVATE)
+	m, err := memory.NewPrivateMapping(uintptr(fd), 0, int(size))
 	if err != nil {
 		return err
 	}
-	k.keymap, k.format = string(m), f
-	return unix.Munmap(m)
+	k.keymap, k.format = string(m.Bytes()), f
+	return m.Close()
 }
 
 func (k *keyboardEvents) Enter(_ *cw.WlKeyboard, _ uint32, s *cw.WlSurface, keys []byte) error {

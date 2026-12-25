@@ -6,7 +6,7 @@ import (
 	"image"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/dmabuf"
@@ -311,15 +311,15 @@ func (c *Compositor) copyInherited(frame gpu.DMABUF) (render.Texture, error) {
 	p := frame.Planes[0]
 	stride := int(p.Stride)
 	length := int(p.Offset) + stride*frame.Size.Y
-	mem, err := unix.Mmap(p.FD, 0, length, unix.PROT_READ, unix.MAP_SHARED)
+	mem, err := memory.NewConstMapping(uintptr(p.FD), 0, length)
 	if err != nil {
 		return nil, fmt.Errorf("compositor: map the %v frame to copy it: %w", frame.Size, err)
 	}
-	defer func() { _ = unix.Munmap(mem) }()
+	defer func() { _ = mem.Close() }()
 	if err := dmabuf.BeginCPURead(p.FD); err != nil {
 		return nil, err
 	}
-	tex, err := c.renderer.NewTexture(render.XRGB8888, frame.Size, stride, mem[p.Offset:])
+	tex, err := c.renderer.NewTexture(render.XRGB8888, frame.Size, stride, mem.Bytes()[p.Offset:])
 	if end := dmabuf.EndCPURead(p.FD); err == nil && end != nil {
 		return nil, errors.Join(end, tex.Destroy())
 	}

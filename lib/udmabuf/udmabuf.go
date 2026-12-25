@@ -10,6 +10,7 @@ import (
 	"os"
 	"unsafe"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -30,9 +31,10 @@ const (
 // Buffer is an allocated udmabuf: FD is the dmabuf, Mem maps its
 // memory read-write.
 type Buffer struct {
-	FD    int
-	Mem   []byte
-	memfd int
+	FD     int
+	Mem    []byte
+	mapped *memory.Mapping
+	memfd  int
 }
 
 // Device is the node that makes dma-bufs of memfds.
@@ -79,20 +81,20 @@ func (b *Buffer) init(dev *os.File, size int) error {
 		return fmt.Errorf("udmabuf: UDMABUF_CREATE: %w", errno)
 	}
 	b.FD = int(fd)
-	mem, err := unix.Mmap(b.memfd, 0, size, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	mapped, err := memory.NewMapping(uintptr(b.memfd), 0, size)
 	if err != nil {
 		return fmt.Errorf("udmabuf: map: %w", err)
 	}
-	b.Mem = mem
+	b.Mem, b.mapped = mapped.Bytes(), mapped
 	return nil
 }
 
 // Close unmaps the memory and closes both descriptors.
 func (b *Buffer) Close() error {
 	var errs []error
-	if b.Mem != nil {
-		errs = append(errs, unix.Munmap(b.Mem))
-		b.Mem = nil
+	if b.mapped != nil {
+		errs = append(errs, b.mapped.Close())
+		b.Mem, b.mapped = nil, nil
 	}
 	if b.FD >= 0 {
 		errs = append(errs, unix.Close(b.FD))

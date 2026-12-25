@@ -8,6 +8,7 @@ import (
 	"image/jpeg"
 	"time"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -54,7 +55,7 @@ type Meter struct {
 	device    string
 	fd        int
 	format    cameraFrame
-	maps      [][]byte
+	maps      []*memory.ConstMapping
 	streaming bool
 	scratch   image.Gray
 }
@@ -91,7 +92,7 @@ func (m *Meter) Start() error {
 		if err := ioctl(m.fd, vidiocQuerybuf, &b); err != nil {
 			return fmt.Errorf("v4l2: camera %s: VIDIOC_QUERYBUF %d: %w", m.device, i, err)
 		}
-		mapped, err := unix.Mmap(m.fd, int64(b.offset), int(b.length), unix.PROT_READ, unix.MAP_SHARED)
+		mapped, err := memory.NewConstMapping(uintptr(m.fd), int64(b.offset), int(b.length))
 		if err != nil {
 			return fmt.Errorf("v4l2: camera %s: map capture buffer %d: %w", m.device, i, err)
 		}
@@ -220,7 +221,7 @@ func (m *Meter) Luma(timeout time.Duration, dst *image.Gray) error {
 		if int(b.index) >= len(m.maps) {
 			return fmt.Errorf("v4l2: %s dequeued buffer %d of %d", m.device, b.index, len(m.maps))
 		}
-		frame := m.maps[b.index]
+		frame := m.maps[b.index].Bytes()
 		lumaErr := lumaInto(m.format, frame[:min(int(b.bytesused), len(frame))], dst)
 		if lumaErr != nil {
 			lumaErr = fmt.Errorf("v4l2: %s: %w", m.device, lumaErr)
@@ -343,7 +344,7 @@ func (m *Meter) Close() error {
 		m.streaming = false
 	}
 	for _, mapped := range m.maps {
-		if e := unix.Munmap(mapped); e != nil {
+		if e := mapped.Close(); e != nil {
 			err = errors.Join(err, fmt.Errorf("v4l2: camera %s: unmap a capture buffer: %w", m.device, e))
 		}
 	}

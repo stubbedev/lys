@@ -253,15 +253,15 @@ func TestAStreamFollowsItsSourceToANewSize(t *testing.T) {
 
 // A bottom-up frame reads top-down; a top-down one as it is.
 func TestReadIntoTurnsBottomUpRowsUpright(t *testing.T) {
-	b := &shmBuffer{data: []byte{1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3}, width: 1, height: 3, stride: 4}
+	b := &shmBuffer{mapped: memoryOf(t, []byte{1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3}), width: 1, height: 3, stride: 4}
 	dst := make([]byte, 12)
 	if n := b.readInto(dst, true); n != 12 || !slices.Equal(dst, []byte{3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1}) {
 		t.Errorf("bottom-up rows read %v (%d bytes)", dst, n)
 	}
-	if n := b.readInto(dst, false); n != 12 || !slices.Equal(dst, b.data) {
+	if n := b.readInto(dst, false); n != 12 || !slices.Equal(dst, b.mapped.Bytes()) {
 		t.Errorf("top-down rows read %v (%d bytes)", dst, n)
 	}
-	b.data = nil
+	b.mapped = nil
 	if n := b.readInto(dst, true); n != 0 {
 		t.Errorf("a released buffer read %d bytes", n)
 	}
@@ -319,10 +319,10 @@ func TestAStreamReadCopiesOnlyWhatChangedSinceItFilledTheBuffer(t *testing.T) {
 
 // readRects copies only the rects, clipped to the buffer, at their place.
 func TestReadRectsCopiesOnlyTheRects(t *testing.T) {
-	b := &shmBuffer{data: []byte{
+	b := &shmBuffer{mapped: memoryOf(t, []byte{
 		1, 1, 1, 1, 2, 2, 2, 2, 9, 9, 9, 9,
 		3, 3, 3, 3, 4, 4, 4, 4, 9, 9, 9, 9,
-	}, width: 2, height: 2, stride: 12, format: FormatXRGB8888}
+	}), width: 2, height: 2, stride: 12, format: FormatXRGB8888}
 	dst := make([]byte, 24)
 	want := []byte{
 		0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0,

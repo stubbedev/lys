@@ -23,7 +23,7 @@ func testStream(frames *testFrames) *Stream {
 func TestTwoStreamsOfOneCapturePaintTheirOwnPointer(t *testing.T) {
 	const width, height = 8, 8
 	const stride = width * 4
-	frames := newTestFrames(width, height, FormatARGB8888)
+	frames := newTestFrames(t, width, height, FormatARGB8888)
 	frames.paint(0, 0, 0)
 	frames.publish()
 	ptr := halfRedPointer(4, 4)
@@ -86,7 +86,7 @@ func TestTwoStreamsOfOneCapturePaintTheirOwnPointer(t *testing.T) {
 func TestAStreamsFrameCarriesItsOwnPointer(t *testing.T) {
 	const width, height = 8, 8
 	const stride = width * 4
-	frames := newTestFrames(width, height, FormatARGB8888)
+	frames := newTestFrames(t, width, height, FormatARGB8888)
 	frames.paint(0, 0, 0)
 	frames.publish()
 	painted, plain := testStream(frames), testStream(frames)
@@ -107,7 +107,7 @@ func TestAStreamsFrameCarriesItsOwnPointer(t *testing.T) {
 	wantPixel(t, a.Data, stride, FormatARGB8888, 4, 4, 0x80, 0, 0)
 	wantPixel(t, a.Data, stride, FormatARGB8888, 0, 0, 0, 0, 0)
 	wantPixel(t, b.Data, stride, FormatARGB8888, 4, 4, 0, 0, 0)
-	wantPixel(t, frames.sc.ring[0].data, stride, FormatARGB8888, 4, 4, 0, 0, 0)
+	wantPixel(t, frames.sc.ring[0].mapped.Bytes(), stride, FormatARGB8888, 4, 4, 0, 0, 0)
 }
 
 // A fill of buffers from a stream's frames shows what the stream shows: the
@@ -115,7 +115,7 @@ func TestAStreamsFrameCarriesItsOwnPointer(t *testing.T) {
 func TestASharedFillPaintsItsStreamsPointer(t *testing.T) {
 	const width, height = 8, 8
 	const stride = width * 4
-	frames := newTestFrames(width, height, FormatARGB8888)
+	frames := newTestFrames(t, width, height, FormatARGB8888)
 	frames.paint(0, 0, 0)
 	frames.publish()
 	painted, plain := testStream(frames), testStream(frames)
@@ -138,7 +138,7 @@ func TestASharedFillPaintsItsStreamsPointer(t *testing.T) {
 // frames without following anything.
 func TestAStreamFollowsItsPointerWhenItsFramesAreRead(t *testing.T) {
 	const width, height = 4, 4
-	frames := newTestFrames(width, height, FormatARGB8888)
+	frames := newTestFrames(t, width, height, FormatARGB8888)
 	frames.paint(0, 0, 0)
 	frames.publish()
 	frames.sc.start.Do(func() {})
@@ -189,7 +189,7 @@ func TestAStreamFollowsItsPointerWhenItsFramesAreRead(t *testing.T) {
 // nothing once its stream left the capture; a stream of another capture is
 // not told of this one's frames.
 func TestAStreamsConsumerIsToldOfEachFrame(t *testing.T) {
-	frames, other := newTestFrames(4, 4, FormatARGB8888), newTestFrames(4, 4, FormatARGB8888)
+	frames, other := newTestFrames(t, 4, 4, FormatARGB8888), newTestFrames(t, 4, 4, FormatARGB8888)
 	told, elsewhere := newStream(frames.sc), newStream(other.sc)
 	var n, m int
 	NewSharedFill(told).Notify(func() { n++ })

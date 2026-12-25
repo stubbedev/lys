@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/waittest"
@@ -194,15 +195,15 @@ func newMemfd(t *testing.T, size int) *memfd {
 	if err := unix.Ftruncate(fd, int64(size)); err != nil {
 		t.Fatal(err)
 	}
-	m, err := unix.Mmap(fd, 0, size, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	m, err := memory.NewMapping(uintptr(fd), 0, size)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_ = unix.Munmap(m)
+		_ = m.Close()
 		_ = unix.Close(fd)
 	})
-	return &memfd{fd: fd, mapping: m}
+	return &memfd{fd: fd, mapping: m.Bytes()}
 }
 
 func (c *client) pool(m *memfd) *cw.WlShmPool {
@@ -295,12 +296,12 @@ func TestReadThroughResizedAndDestroyedPools(t *testing.T) {
 	if err := unix.Ftruncate(m.fd, 8192); err != nil {
 		t.Fatal(err)
 	}
-	grown, err := unix.Mmap(m.fd, 0, 8192, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	grown, err := memory.NewMapping(uintptr(m.fd), 0, 8192)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer unix.Munmap(grown)
-	copy(grown[6000:], []byte{1, 2, 3, 4, 5, 6, 7, 8})
+	defer grown.Close()
+	copy(grown.Bytes()[6000:], []byte{1, 2, 3, 4, 5, 6, 7, 8})
 	if err := p.Resize(8192); err != nil {
 		t.Fatal(err)
 	}
@@ -409,7 +410,10 @@ func TestTruncatedPoolDisconnectsOnlyThatClient(t *testing.T) {
 
 func TestAnUntrustedPoolIsCopiedOffTheLoop(t *testing.T) {
 	e := setup(t)
-	e.m.localMemory = func(int) bool { return false }
+	e.onLoop(func() error {
+		e.m.localMemory = func(int) bool { return false }
+		return nil
+	})
 	c := e.connect()
 	m := newMemfd(t, 4*16)
 	for i := range m.mapping {

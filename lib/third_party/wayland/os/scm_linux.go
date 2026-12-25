@@ -43,29 +43,7 @@ func Sendmsg(fd int, msg []byte, oob []byte, sockaddr Sockaddr, z int) error {
 	return unix.Sendmsg(fd, msg, oob, sockaddr, z)
 }
 
-// Mmap calls the system call to map memory on a fd
-func Mmap(fd int, offset int64, length int, prot int, flags int) (data []byte, err error) {
-	return syscall.Mmap(fd, offset, length, prot, flags)
-}
-
-// Munmap calls the system call to unmap memory
-func Munmap(data []byte) error {
-	return syscall.Munmap(data)
-}
-
 // Close closes the fd
 func Close(fd int) error {
 	return syscall.Close(fd)
 }
-
-// ProtRead Pages may be read
-const ProtRead = syscall.PROT_READ
-
-// ProtWrite Pages may be written
-const ProtWrite = syscall.PROT_WRITE
-
-// MapShared Share this mapping
-const MapShared = syscall.MAP_SHARED
-
-// MapPrivate Private mapping
-const MapPrivate = syscall.MAP_PRIVATE

@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/lib/kernfs"
 )
 
@@ -37,7 +39,7 @@ type ShmemInput struct {
 	channels int
 	samples  *samples
 
-	area []byte
+	area *memory.Mapping
 	stop chan struct{}
 	done sync.WaitGroup
 }
@@ -65,7 +67,7 @@ func (s *ShmemInput) Start() error {
 	if err != nil {
 		return fmt.Errorf("cava: could not open source '%s': %w", s.name, err)
 	}
-	area, err := syscall.Mmap(fd, 0, visSize, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
+	area, err := memory.NewMapping(uintptr(fd), 0, visSize)
 	_ = syscall.Close(fd)
 	if err != nil {
 		return errors.New("cava: mmap failed - check if squeezelite is running with visualization enabled")
@@ -73,7 +75,7 @@ func (s *ShmemInput) Start() error {
 	s.area = area
 	s.stop = make(chan struct{})
 	s.done.Add(1)
-	go s.run()
+	go s.run(area.Bytes())
 	return nil
 }
 
@@ -91,33 +93,32 @@ func (s *ShmemInput) Stop() {
 	}
 	close(s.stop)
 	s.done.Wait()
-	_ = syscall.Munmap(s.area)
+	_ = s.area.Close()
 	s.area, s.stop = nil, nil
 }
 
-func (s *ShmemInput) u32(off int) uint32 { return binary.LittleEndian.Uint32(s.area[off:]) }
-
-func (s *ShmemInput) run() {
+// run reads area until Stop, which waits for it before unmapping.
+func (s *ShmemInput) run(area []byte) {
 	defer s.done.Done()
 	// fftw_frames is input_buffer_size / 2; the read block is twice it.
 	block := fragmentFrames * s.channels
 	for {
-		rate := s.u32(visRateOff)
-		bufFrames := int(s.u32(visBufSizeOff) / 2)
+		rate := binary.LittleEndian.Uint32(area[visRateOff:])
+		bufFrames := int(binary.LittleEndian.Uint32(area[visBufSizeOff:]) / 2)
 		// libcava divides by the rate unchecked; a zero rate (the area
 		// not yet written) waits as the fifo's idle read does.
 		wait := fifoIdle
 		if rate != 0 {
 			wait = time.Duration(1000000/rate) * time.Duration(bufFrames)
 		}
-		if s.area[visRunningOff] != 0 {
+		if area[visRunningOff] != 0 {
 			// libcava's loop bound reads buf_frames / (fftw_frames * 2)
 			// against a stride of fftw_frames * 2, so it hands over the
 			// first block once a pass.
 			for i := 0; i < bufFrames/block; i += block {
 				chunk := make([]float64, block)
 				for n := range chunk {
-					chunk[n] = float64(int16(binary.LittleEndian.Uint16(s.area[visBufferOff+(n+i)*2:])))
+					chunk[n] = float64(int16(binary.LittleEndian.Uint16(area[visBufferOff+(n+i)*2:])))
 				}
 				s.samples.push(chunk)
 			}

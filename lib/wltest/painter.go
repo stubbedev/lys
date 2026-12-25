@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -424,15 +425,16 @@ func (s *painted) paint() error {
 	if err := unix.Ftruncate(fd, int64(size)); err != nil {
 		return fmt.Errorf("wltest: size the %d-byte buffer: %w", size, err)
 	}
-	mem, err := unix.Mmap(fd, 0, int(size), unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	mapped, err := memory.NewMapping(uintptr(fd), 0, int(size))
 	if err != nil {
 		return fmt.Errorf("wltest: map the buffer: %w", err)
 	}
 	px := uint32(s.color.A)<<24 | uint32(s.color.R)<<16 | uint32(s.color.G)<<8 | uint32(s.color.B)
+	mem := mapped.Bytes()
 	for i := 0; i < len(mem); i += 4 {
 		binary.LittleEndian.PutUint32(mem[i:], px)
 	}
-	if err := unix.Munmap(mem); err != nil {
+	if err := mapped.Close(); err != nil {
 		return fmt.Errorf("wltest: unmap the buffer: %w", err)
 	}
 	pool, err := s.p.shm.CreatePool(uintptr(fd), size)

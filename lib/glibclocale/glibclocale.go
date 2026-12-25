@@ -28,6 +28,8 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -237,12 +239,12 @@ func withArchive(path string, use func(archive) error) error {
 	if size == 0 {
 		return fmt.Errorf("glibclocale: the locale archive %s is empty", path)
 	}
-	data, err := syscall.Mmap(int(f.Fd()), 0, int(size), syscall.PROT_READ, syscall.MAP_PRIVATE)
+	m, err := memory.NewConstMapping(f.Fd(), 0, int(size))
 	if err != nil {
 		return fmt.Errorf("glibclocale: map the locale archive %s: %w", path, err)
 	}
-	defer func() { _ = syscall.Munmap(data) }()
-	a, err := parseArchive(data)
+	defer func() { _ = m.Close() }()
+	a, err := parseArchive(m.Bytes())
 	if err != nil {
 		return fmt.Errorf("glibclocale: %s: %w", path, err)
 	}

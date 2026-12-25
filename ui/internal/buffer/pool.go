@@ -181,7 +181,7 @@ func (b *Buffer) refresh() {
 	if b.arena == nil || b.gen == b.arena.gen {
 		return
 	}
-	b.Data = b.arena.data[b.slot.offset : b.slot.offset+b.Stride*b.Storage.H]
+	b.Data = b.arena.mapped.Bytes()[b.slot.offset : b.slot.offset+b.Stride*b.Storage.H]
 	b.gen = b.arena.gen
 }
 

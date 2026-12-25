@@ -5,9 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"unsafe"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font/opentype"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font/opentype/tables"
@@ -24,18 +23,17 @@ func readOnlyMapping(t *testing.T, content []byte) []byte {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	data, err := unix.Mmap(int(f.Fd()), 0, len(content), unix.PROT_READ, unix.MAP_PRIVATE)
+	m, err := memory.NewConstMapping(f.Fd(), 0, len(content))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = unix.Munmap(data) })
-	return data
+	t.Cleanup(func() { _ = m.Close() })
+	return m.Bytes()
 }
 
 func within(outer, inner []byte) bool {
-	start := uintptr(unsafe.Pointer(unsafe.SliceData(outer)))
-	at := uintptr(unsafe.Pointer(unsafe.SliceData(inner)))
-	return at >= start && at+uintptr(len(inner)) <= start+uintptr(len(outer))
+	_, in := memory.OffsetWithin(outer, inner)
+	return in
 }
 
 func TestMappedTablesAreTheFilesBytesNotCopies(t *testing.T) {

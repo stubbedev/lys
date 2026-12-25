@@ -90,7 +90,7 @@ func TestAnUpdateFromHostMemoryRefusesWhatItCannotCopy(t *testing.T) {
 	full := image.Rect(0, 0, 8, 6)
 	for name, update := range map[string]func() error{
 		"outside the texture":    func() error { return tx.UpdateFromHost(image.Rect(0, 0, 9, 6), h, 0, 32) },
-		"past the memory":        func() error { return tx.UpdateFromHost(full, h, len(m.pages)-32, 32) },
+		"past the memory":        func() error { return tx.UpdateFromHost(full, h, m.pages.Len()-32, 32) },
 		"an unaligned offset":    func() error { return tx.UpdateFromHost(image.Rect(0, 0, 1, 1), h, 2, 32) },
 		"a stride under the row": func() error { return tx.UpdateFromHost(full, h, 0, 16) },
 	} {
@@ -119,7 +119,7 @@ func TestHostMemoryOutlivesItsDeviceAndItsOwner(t *testing.T) {
 	if m.refs != 1 {
 		t.Fatalf("closed memory an import holds has %d references, want 1", m.refs)
 	}
-	m.pages[0] = 1
+	m.pages.Elems()[0] = 1
 	d.Close()
 	if m.refs != 0 {
 		t.Fatalf("the device's close left %d references", m.refs)

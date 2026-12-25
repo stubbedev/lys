@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/waittest"
@@ -282,16 +283,16 @@ func (r *rig) pool(size int) ([]byte, *cw.WlShmPool) {
 	if err := unix.Ftruncate(fd, int64(size)); err != nil {
 		r.t.Fatal(err)
 	}
-	m, err := unix.Mmap(fd, 0, size, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	m, err := memory.NewMapping(uintptr(fd), 0, size)
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	r.t.Cleanup(func() { _ = unix.Munmap(m) })
+	r.t.Cleanup(func() { _ = m.Close() })
 	p, err := r.shm.CreatePool(fd, int32(size))
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	return m, p
+	return m.Bytes(), p
 }
 
 func must(t *testing.T, errs ...error) {

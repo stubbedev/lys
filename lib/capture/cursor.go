@@ -164,8 +164,9 @@ func (k *Cursor) ReadImage(shape uint64, dst []byte, maxWidth, maxHeight int) (w
 		return 0, 0, false
 	}
 	height = min(img.height, maxHeight, len(dst)/row)
+	data := img.mapped.Bytes()
 	for y := range height {
-		copy(dst[y*row:(y+1)*row], img.data[y*img.stride:])
+		copy(dst[y*row:(y+1)*row], data[y*img.stride:])
 	}
 	return row / img.format.BytesPerPixel(), height, true
 }

@@ -3,6 +3,10 @@ package capture
 import (
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/memory-go"
+
+	wlos "github.com/stubbedev/lys/lib/third_party/wayland/os"
 )
 
 // A stream whose source's capture is shared fills its buffers from that
@@ -16,9 +20,27 @@ type testFrames struct {
 	seq uint64
 }
 
-func newTestFrames(width, height int, format Format) *testFrames {
+// memoryOf is a mapping that holds data, for a buffer no compositor fills.
+func memoryOf(t testing.TB, data []byte) *memory.Mapping {
+	t.Helper()
+	file, err := wlos.CreateAnonymousFile(int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	mapped, err := memory.NewMapping(file.Fd(), 0, len(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = mapped.Close() })
+	copy(mapped.Bytes(), data)
+	return mapped
+}
+
+func newTestFrames(t testing.TB, width, height int, format Format) *testFrames {
+	t.Helper()
 	stride := width * format.BytesPerPixel()
-	buf := &shmBuffer{data: make([]byte, stride*height), width: width, height: height, stride: stride, format: format}
+	buf := &shmBuffer{mapped: memoryOf(t, make([]byte, stride*height)), width: width, height: height, stride: stride, format: format}
 	// A capture whose loop never ran: the frames are published by the test.
 	sc := &streamCapture{
 		info: StreamInfo{Width: width, Height: height, Stride: stride, Format: format},
@@ -32,8 +54,9 @@ func newTestFrames(width, height int, format Format) *testFrames {
 // 8-bit format: red, green and blue as given.
 func (f *testFrames) paint(r, g, b uint8) {
 	buf := f.sc.ring[0]
-	for at := 0; at+4 <= len(buf.data); at += 4 {
-		setPixel(buf.data[at:], buf.format, r, g, b, 0xff)
+	data := buf.mapped.Bytes()
+	for at := 0; at+4 <= len(data); at += 4 {
+		setPixel(data[at:], buf.format, r, g, b, 0xff)
 	}
 }
 
@@ -104,7 +127,7 @@ func halfRedPointer(x, y int) *testPointer {
 func TestASharedFillCopiesTheWholeFrameThenItsDamage(t *testing.T) {
 	const width, height = 8, 4
 	const stride = width * 4
-	frames := newTestFrames(width, height, FormatARGB8888)
+	frames := newTestFrames(t, width, height, FormatARGB8888)
 	frames.paint(0x10, 0x10, 0x10)
 	frames.publish()
 	fill := fillOf(frames, nil)
@@ -147,7 +170,7 @@ func TestASharedFillCopiesTheWholeFrameThenItsDamage(t *testing.T) {
 func TestASharedFillBlendsThePointer(t *testing.T) {
 	const width, height = 8, 8
 	const stride = width * 4
-	frames := newTestFrames(width, height, FormatARGB8888)
+	frames := newTestFrames(t, width, height, FormatARGB8888)
 	frames.paint(0, 0, 0)
 	frames.publish()
 	ptr := halfRedPointer(4, 4)
@@ -191,7 +214,7 @@ func TestASharedFillBlendsThePointer(t *testing.T) {
 func TestASharedFillWithoutAPointerPaintsNone(t *testing.T) {
 	const width, height = 4, 4
 	const stride = width * 4
-	frames := newTestFrames(width, height, FormatARGB8888)
+	frames := newTestFrames(t, width, height, FormatARGB8888)
 	frames.paint(0x40, 0x40, 0x40)
 	frames.publish()
 	fill := fillOf(frames, nil)
@@ -208,9 +231,10 @@ func TestASharedFillThePointerCannotPaintCopiesTheFrame(t *testing.T) {
 	// A 24-bit frame takes no blend: the pointer is left out rather than
 	// painted in a layout blendPointer does not read.
 	const pixel = 3
-	frames := newTestFrames(width, height, FormatBGR888)
-	for at := range frames.sc.ring[0].data {
-		frames.sc.ring[0].data[at] = 0x11
+	frames := newTestFrames(t, width, height, FormatBGR888)
+	data := frames.sc.ring[0].mapped.Bytes()
+	for at := range data {
+		data[at] = 0x11
 	}
 	frames.publish()
 	ptr := halfRedPointer(1, 1)

@@ -3,6 +3,7 @@ package pipewire
 import (
 	"encoding/binary"
 	"errors"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -241,11 +242,12 @@ func (s *fakeServer) exportNode() {
 // version.
 func (s *fakeServer) transport(version uint32) {
 	s.t.Helper()
-	fd, mem, err := memfd(testNode, int(pageSize))
+	fd, mapped, err := memfd(testNode, os.Getpagesize())
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	s.t.Cleanup(func() { _ = unix.Munmap(mem) })
+	s.t.Cleanup(func() { _ = mapped.Close() })
+	mem := mapped.Bytes()
 	s.act = mem
 	binary.LittleEndian.PutUint32(mem[0:], activationInactive)
 	binary.LittleEndian.PutUint32(mem[544:], version)

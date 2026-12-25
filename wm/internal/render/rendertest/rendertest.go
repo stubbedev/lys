@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	kdrm "github.com/stubbedev/lys/lib/drm"
@@ -554,15 +555,15 @@ func faultingMemory(t *testing.T, n int) []byte {
 	if err := unix.Ftruncate(fd, int64(n)); err != nil {
 		t.Fatal(err)
 	}
-	data, err := unix.Mmap(fd, 0, n, unix.PROT_READ, unix.MAP_SHARED)
+	mapped, err := memory.NewConstMapping(uintptr(fd), 0, n)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = unix.Munmap(data) })
+	t.Cleanup(func() { _ = mapped.Close() })
 	if err := unix.Ftruncate(fd, 0); err != nil {
 		t.Fatal(err)
 	}
-	return data
+	return mapped.Bytes()
 }
 
 func wantFault(t *testing.T, what string, f func()) {
@@ -883,10 +884,11 @@ func sampleNV12(t *testing.T, g GPU, node string, color *render.ColorTransform, 
 	defer check(t, carrier.Close)
 	plane := carrier.Planes[0]
 	stride := int(plane.Stride)
-	m, err := unix.Mmap(plane.FD, int64(plane.Offset), nv12ChromaOffset+8*stride, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	mapped, err := memory.NewMapping(uintptr(plane.FD), int64(plane.Offset), nv12ChromaOffset+8*stride)
 	if err != nil {
 		t.Fatalf("map the NV12 carrier: %v", err)
 	}
+	m := mapped.Bytes()
 	for row := range 16 {
 		for col := range 16 {
 			m[row*stride+col] = y
@@ -898,7 +900,7 @@ func sampleNV12(t *testing.T, g GPU, node string, color *render.ColorTransform, 
 			m[nv12ChromaOffset+row*stride+col+1] = cr
 		}
 	}
-	if err := unix.Munmap(m); err != nil {
+	if err := mapped.Close(); err != nil {
 		t.Fatal(err)
 	}
 	d := gpu.DMABUF{

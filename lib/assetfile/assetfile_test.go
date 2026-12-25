@@ -9,8 +9,6 @@ import (
 	"syscall"
 	"testing"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -84,11 +82,14 @@ func TestMapMapsARegularFileWithinTheLimit(t *testing.T) {
 	if err := os.WriteFile(path, []byte("glyphs"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	data, err := Map(path, 6)
-	if err != nil || string(data) != "glyphs" {
-		t.Fatalf("Map = %q, %v", data, err)
+	m, err := Map(path, 6)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := unix.Munmap(data); err != nil {
+	if got := string(m.Bytes()); got != "glyphs" {
+		t.Errorf("Map = %q", got)
+	}
+	if err := m.Close(); err != nil {
 		t.Error(err)
 	}
 	if _, err := Map(path, 5); !errors.Is(err, ErrTooLarge) {

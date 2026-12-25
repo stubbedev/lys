@@ -8,6 +8,8 @@ import (
 	"slices"
 	"syscall"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/wlr"
 )
@@ -186,13 +188,13 @@ func (s *feedbackState) HandleZwpDmabufFeedbackV1FormatTable(ev wlr.ZwpDmabufFee
 	}
 	fd := int(ev.Fd)
 	defer func() { _ = syscall.Close(fd) }()
-	m, err := syscall.Mmap(fd, 0, int(ev.Size), syscall.PROT_READ, syscall.MAP_PRIVATE)
+	m, err := memory.NewPrivateMapping(uintptr(fd), 0, int(ev.Size))
 	if err != nil {
 		s.fail(fmt.Errorf("dmabuf: map the %d-byte format table: %w", ev.Size, err))
 		return
 	}
-	s.table = slices.Clone(m)
-	_ = syscall.Munmap(m)
+	s.table = slices.Clone(m.Bytes())
+	_ = m.Close()
 }
 
 // HandleZwpDmabufFeedbackV1MainDevice takes the device dev_t.

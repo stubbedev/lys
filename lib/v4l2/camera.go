@@ -12,6 +12,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -98,7 +99,7 @@ type Camera struct {
 	fd     int
 	wake   int
 	poll   []unix.PollFd
-	maps   [][]byte
+	maps   []*memory.ConstMapping
 	format cameraFrame
 	maxFPS int
 	at     image.Point
@@ -169,7 +170,7 @@ func (c *Camera) setup(frame image.Point) error {
 		if err := ioctl(c.fd, vidiocQuerybuf, &b); err != nil {
 			return fmt.Errorf("VIDIOC_QUERYBUF %d: %w", i, err)
 		}
-		m, err := unix.Mmap(c.fd, int64(b.offset), int(b.length), unix.PROT_READ, unix.MAP_SHARED)
+		m, err := memory.NewConstMapping(uintptr(c.fd), int64(b.offset), int(b.length))
 		if err != nil {
 			return fmt.Errorf("map capture buffer %d: %w", i, err)
 		}
@@ -252,7 +253,8 @@ func (c *Camera) run() {
 			return
 		}
 		if now := time.Now(); now.Sub(last) >= time.Second/time.Duration(c.maxFPS) && int(b.index) < len(c.maps) {
-			if err := c.convert(c.maps[b.index][:min(int(b.bytesused), len(c.maps[b.index]))]); err != nil {
+			data := c.maps[b.index].Bytes()
+			if err := c.convert(data[:min(int(b.bytesused), len(data))]); err != nil {
 				c.err = fmt.Errorf("%s: %w", c.device, err)
 				return
 			}
@@ -307,7 +309,7 @@ func (c *Camera) release() {
 	typ := uint32(v4l2BufTypeVideoCapture)
 	_ = ioctl(c.fd, vidiocStreamoff, &typ)
 	for _, m := range c.maps {
-		_ = unix.Munmap(m)
+		_ = m.Close()
 	}
 	c.maps = nil
 	_ = unix.Close(c.fd)

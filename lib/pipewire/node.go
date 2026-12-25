@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 )
 
@@ -114,7 +115,7 @@ type nodeHandler interface {
 // the handler.
 type buffer struct {
 	id        uint32
-	meta      mapping
+	meta      *memory.Mapping
 	chunk     *cSpaChunk
 	header    *cMetaHeader
 	transform *uint32
@@ -122,7 +123,7 @@ type buffer struct {
 	busy      *cMetaBusy
 	cursor    cursorMeta
 	data      []byte
-	dataMap   mapping
+	dataMap   *memory.Mapping
 
 	allocated bool
 	dataType  uint32
@@ -136,14 +137,14 @@ type buffer struct {
 // through, a slot per cycle parity.
 type mix struct {
 	id    uint32
-	io    mapping
+	io    *memory.Mapping
 	slots [2]*cIOBuffers
 }
 
 // target is a node this one wakes when it finishes a cycle.
 type target struct {
 	id         uint32
-	act        mapping
+	act        *memory.Mapping
 	activation *nodeActivation
 	fd         int
 }
@@ -173,10 +174,10 @@ type node struct {
 	writeFd int
 
 	mu         sync.Mutex
-	act        mapping
+	act        *memory.Mapping
 	activation *nodeActivation
 	position   *ioPosition
-	posMap     mapping
+	posMap     *memory.Mapping
 	buffers    []buffer
 	nextBuffer int
 	mixes      []mix
@@ -465,7 +466,7 @@ func (n *node) transport(m *message, f *podIter) error {
 	}
 	if n.abi.v1() {
 		if v := a.serverVersion.Load(); v < activationVersion {
-			act.unmap()
+			unmap(act)
 			_ = rt.Close()
 			_ = unix.Close(writeFd)
 			return fmt.Errorf("pipewire: transport: activation version %d from a server whose version promises %d", v, activationVersion)
@@ -485,15 +486,15 @@ func (n *node) transport(m *message, f *podIter) error {
 }
 
 // mapActivation maps a node's activation record.
-func (n *node) mapActivation(memID, off, size uint32) (mapping, *nodeActivation, error) {
+func (n *node) mapActivation(memID, off, size uint32) (*memory.Mapping, *nodeActivation, error) {
 	act, err := n.k.mem.mapID(memID, off, size)
 	if err != nil {
-		return mapping{}, nil, err
+		return nil, nil, err
 	}
-	a, err := view[nodeActivation](act.data, 0)
+	a, err := view[nodeActivation](act.Bytes(), 0)
 	if err != nil {
-		act.unmap()
-		return mapping{}, nil, fmt.Errorf("activation of memory %d: %w", memID, err)
+		unmap(act)
+		return nil, nil, fmt.Errorf("activation of memory %d: %w", memID, err)
 	}
 	return act, a, nil
 }
@@ -505,21 +506,21 @@ func (n *node) setIO(id, memID, off, size uint32) error {
 	if id != ioPositionID {
 		return nil
 	}
-	var pm mapping
+	var pm *memory.Mapping
 	var pos *ioPosition
 	if memID != idInvalid {
 		var err error
 		if pm, err = n.k.mem.mapID(memID, off, size); err != nil {
 			return fmt.Errorf("pipewire: set_io position: %w", err)
 		}
-		if pos, err = view[ioPosition](pm.data, 0); err != nil {
-			pm.unmap()
+		if pos, err = view[ioPosition](pm.Bytes(), 0); err != nil {
+			unmap(pm)
 			return fmt.Errorf("pipewire: set_io position: %w", err)
 		}
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.posMap.unmap()
+	unmap(n.posMap)
 	n.posMap, n.position = pm, pos
 	if pos != nil && n.activation != nil && n.abi.v1() {
 		n.activation.activeDriverID.Store(pos.clock.id.Load())
@@ -611,8 +612,8 @@ func (n *node) clearBuffers() {
 		if b.allocated {
 			n.h.releaseData(b)
 		}
-		b.dataMap.unmap()
-		b.meta.unmap()
+		unmap(b.dataMap)
+		unmap(b.meta)
 	}
 	n.buffers, n.nextBuffer = nil, 0
 }
@@ -690,7 +691,7 @@ func (n *node) layBuffer(b *buffer, f *podIter, alloc bool) error {
 	if f.err != nil {
 		return f.err
 	}
-	if b.chunk, err = view[cSpaChunk](b.meta.data, at); err != nil {
+	if b.chunk, err = view[cSpaChunk](b.meta.Bytes(), at); err != nil {
 		return fmt.Errorf("chunk: %w", err)
 	}
 	if alloc {
@@ -709,12 +710,13 @@ func (n *node) layBuffer(b *buffer, f *podIter, alloc bool) error {
 		if b.dataMap, err = n.k.mem.mapID(dataID, mapOffset, maxsize); err != nil {
 			return fmt.Errorf("data: %w", err)
 		}
-		b.data = b.dataMap.data
+		b.data = b.dataMap.Bytes()
 	case dataMemPtr:
-		if uint64(dataID)+uint64(maxsize) > uint64(len(b.meta.data)) {
-			return fmt.Errorf("data of %d bytes at %d of a %d-byte buffer", maxsize, dataID, len(b.meta.data))
+		mem := b.meta.Bytes()
+		if uint64(dataID)+uint64(maxsize) > uint64(len(mem)) {
+			return fmt.Errorf("data of %d bytes at %d of a %d-byte buffer", maxsize, dataID, len(mem))
 		}
-		b.data = b.meta.data[dataID : dataID+maxsize]
+		b.data = mem[dataID : dataID+maxsize]
 	default:
 		return fmt.Errorf("data of type %d, neither MemId nor MemPtr", typ)
 	}
@@ -727,15 +729,15 @@ func (b *buffer) layMeta(typ, at, size uint32) error {
 	var err error
 	switch typ {
 	case metaHeader:
-		b.header, err = view[cMetaHeader](b.meta.data, at)
+		b.header, err = view[cMetaHeader](b.meta.Bytes(), at)
 	case metaVideoTransform:
-		b.transform, err = view[uint32](b.meta.data, at)
+		b.transform, err = view[uint32](b.meta.Bytes(), at)
 	case metaVideoDamage:
-		b.damage, err = viewSlice[cMetaRegion](b.meta.data, at, size/metaRegionSize)
+		b.damage, err = viewSlice[cMetaRegion](b.meta.Bytes(), at, size/metaRegionSize)
 	case metaBusy:
-		b.busy, err = view[cMetaBusy](b.meta.data, at)
+		b.busy, err = view[cMetaBusy](b.meta.Bytes(), at)
 	case metaCursor:
-		b.cursor, err = layCursorMeta(b.meta.data, at, size)
+		b.cursor, err = layCursorMeta(b.meta.Bytes(), at, size)
 	}
 	if err != nil {
 		return fmt.Errorf("meta %d: %w", typ, err)
@@ -771,8 +773,8 @@ func (n *node) portSetIO(seq, dir, port, mixID, id, memID, off, size uint32) err
 	if mx == nil {
 		return n.k.reportError(n.id, seq, unix.ENOENT, fmt.Sprintf("port_set_io on unknown mix %d.%d.%d", dir, port, mixID))
 	}
-	mx.io.unmap()
-	mx.slots = [2]*cIOBuffers{}
+	unmap(mx.io)
+	mx.io, mx.slots = nil, [2]*cIOBuffers{}
 	if memID == idInvalid {
 		return nil
 	}
@@ -781,17 +783,17 @@ func (n *node) portSetIO(seq, dir, port, mixID, id, memID, off, size uint32) err
 		return n.k.reportError(n.id, seq, unix.EINVAL, fmt.Sprintf("port_set_io: %v", err))
 	}
 	if id == ioBuffers {
-		slot, err := view[cIOBuffers](io.data, 0)
+		slot, err := view[cIOBuffers](io.Bytes(), 0)
 		if err != nil {
-			io.unmap()
+			unmap(io)
 			return n.k.reportError(n.id, seq, unix.EINVAL, fmt.Sprintf("port_set_io buffers: %v", err))
 		}
 		mx.io, mx.slots = io, [2]*cIOBuffers{slot, slot}
 		return nil
 	}
-	pair, err := viewSlice[cIOBuffers](io.data, 0, 2)
+	pair, err := viewSlice[cIOBuffers](io.Bytes(), 0, 2)
 	if err != nil {
-		io.unmap()
+		unmap(io)
 		return n.k.reportError(n.id, seq, unix.EINVAL, fmt.Sprintf("port_set_io async buffers: %v", err))
 	}
 	mx.io, mx.slots = io, [2]*cIOBuffers{&pair[n.direction], &pair[n.direction^1]}
@@ -822,7 +824,7 @@ func (n *node) portSetMixInfo(seq, dir, port, mixID, peer uint32) error {
 	case peer == idInvalid && mx == nil:
 		return n.k.reportError(n.id, seq, unix.EINVAL, fmt.Sprintf("removing unknown mix %d", mixID))
 	case peer == idInvalid:
-		mx.io.unmap()
+		unmap(mx.io)
 		n.mixes = slices.DeleteFunc(n.mixes, func(m mix) bool { return m.id == mixID })
 	case mx != nil:
 		return n.k.reportError(n.id, seq, unix.EEXIST, fmt.Sprintf("mix %d exists", mixID))
@@ -866,7 +868,7 @@ func (n *node) setActivation(m *message, f *podIter) error {
 }
 
 func (t *target) release() {
-	t.act.unmap()
+	unmap(t.act)
 	_ = unix.Close(t.fd)
 }
 
@@ -1140,16 +1142,16 @@ func (n *node) deactivate() error {
 func (n *node) release() {
 	n.clearBuffers()
 	for i := range n.mixes {
-		n.mixes[i].io.unmap()
+		unmap(n.mixes[i].io)
 	}
 	n.mixes = nil
 	for i := range n.targets {
 		n.targets[i].release()
 	}
 	n.targets = nil
-	n.posMap.unmap()
+	unmap(n.posMap)
 	n.position, n.activation = nil, nil
-	n.act.unmap()
+	unmap(n.act)
 	if n.writeFd >= 0 {
 		_ = unix.Close(n.writeFd)
 		n.writeFd = -1

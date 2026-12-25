@@ -16,8 +16,6 @@ import (
 	"slices"
 	"sync"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
@@ -295,13 +293,13 @@ func (s *store) remember(loc fontscan.Location, face *font.Face) (*render.Typefa
 // under a running process faults. The path comes from fontscan's system
 // font index, never from user input.
 func faceFromFile(path string, index uint16) (*font.Face, error) {
-	data, err := assetfile.Map(path, FileLimit)
+	m, err := assetfile.Map(path, FileLimit)
 	if err != nil {
 		return nil, fmt.Errorf("sysfont: %w", err)
 	}
-	face, err := parseFace(data, path, index)
+	face, err := parseFace(m.Bytes(), path, index)
 	if err != nil {
-		return nil, errors.Join(err, unix.Munmap(data))
+		return nil, errors.Join(err, m.Close())
 	}
 	return face, nil
 }

@@ -2,8 +2,8 @@ package pipewire
 
 import (
 	"fmt"
-	"unsafe"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 )
 
@@ -59,17 +59,17 @@ func (p *memPool) remove(id uint32) error {
 }
 
 // mapID maps size bytes at offset of block id read-write.
-func (p *memPool) mapID(id, offset, size uint32) (mapping, error) {
+func (p *memPool) mapID(id, offset, size uint32) (*memory.Mapping, error) {
 	if int(id) >= len(p.blocks) || p.blocks[id].fd < 0 {
-		return mapping{}, fmt.Errorf("pipewire: map unknown memory id %d", id)
+		return nil, fmt.Errorf("pipewire: map unknown memory id %d", id)
 	}
 	b := p.blocks[id]
 	if b.flags&(memFlagReadable|memFlagWritable) != memFlagReadable|memFlagWritable {
-		return mapping{}, fmt.Errorf("pipewire: memory id %d is not read-write (flags %#x)", id, b.flags)
+		return nil, fmt.Errorf("pipewire: memory id %d is not read-write (flags %#x)", id, b.flags)
 	}
-	m, err := mapFd(b.fd, offset, size)
+	m, err := memory.NewMapping(uintptr(b.fd), int64(offset), int(size))
 	if err != nil {
-		return mapping{}, fmt.Errorf("pipewire: map memory id %d: %w", id, err)
+		return nil, fmt.Errorf("pipewire: map memory id %d: %w", id, err)
 	}
 	return m, nil
 }
@@ -83,64 +83,23 @@ func (p *memPool) close() {
 	p.blocks = nil
 }
 
-// mapping is one shared mapping: region as mmap returned it (page
-// aligned), data the bytes asked for inside it.
-type mapping struct {
-	region []byte
-	data   []byte
-}
-
-var pageSize = uint32(unix.Getpagesize())
-
-// mapFd maps size bytes of fd at offset, which need not be page
-// aligned.
-func mapFd(fd int, offset, size uint32) (mapping, error) {
-	if size == 0 {
-		return mapping{}, fmt.Errorf("empty mapping at %d of fd %d", offset, fd)
+// unmap releases m, which may be nil: no memory.
+func unmap(m *memory.Mapping) {
+	if m != nil {
+		_ = m.Close()
 	}
-	start := offset &^ (pageSize - 1)
-	skip := offset - start
-	region, err := unix.Mmap(fd, int64(start), int(skip+size), unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
-	if err != nil {
-		return mapping{}, fmt.Errorf("mmap %d bytes at %d of fd %d: %w", size, offset, fd, err)
-	}
-	return mapping{region: region, data: region[skip : skip+size]}, nil
-}
-
-// unmap releases the mapping; the zero mapping is none.
-func (m *mapping) unmap() {
-	if m.region != nil {
-		_ = unix.Munmap(m.region)
-	}
-	*m = mapping{}
 }
 
 // view is a T laid over off in mem, which must hold it and align it.
 func view[T any](mem []byte, off uint32) (*T, error) {
-	var zero T
-	size, align := uint64(unsafe.Sizeof(zero)), unsafe.Alignof(zero)
-	if uint64(off)+size > uint64(len(mem)) {
-		return nil, fmt.Errorf("%d bytes at %d of a %d-byte area", size, off, len(mem))
+	one, err := memory.BorrowRange[T](mem, int(off), 1)
+	if err != nil {
+		return nil, err
 	}
-	p := unsafe.Pointer(&mem[off]) //nolint:gosec
-	if uintptr(p)%align != 0 {
-		return nil, fmt.Errorf("offset %d is not %d-aligned", off, align)
-	}
-	return (*T)(p), nil
+	return &one[0], nil
 }
 
 // viewSlice is n Ts laid over off in mem.
 func viewSlice[T any](mem []byte, off, n uint32) ([]T, error) {
-	if n == 0 {
-		return nil, nil
-	}
-	first, err := view[T](mem, off)
-	if err != nil {
-		return nil, err
-	}
-	var zero T
-	if uint64(off)+uint64(n)*uint64(unsafe.Sizeof(zero)) > uint64(len(mem)) {
-		return nil, fmt.Errorf("%d items of %d bytes at %d of a %d-byte area", n, unsafe.Sizeof(zero), off, len(mem))
-	}
-	return unsafe.Slice(first, n), nil //nolint:gosec
+	return memory.BorrowRange[T](mem, int(off), int(n))
 }

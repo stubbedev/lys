@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/sys/unix"
 
@@ -264,15 +265,16 @@ func (m *testMemory) alloc(size int) (int, []byte, func() error, error) {
 		_ = unix.Close(fd)
 		return -1, nil, nil, err
 	}
-	mem, err := unix.Mmap(fd, 0, size, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	mapped, err := memory.NewMapping(uintptr(fd), 0, size)
 	if err != nil {
 		_ = unix.Close(fd)
 		return -1, nil, nil, err
 	}
+	mem := mapped.Bytes()
 	m.mu.Lock()
 	m.mems = append(m.mems, mem)
 	m.mu.Unlock()
-	return fd, mem, func() error { return errors.Join(unix.Munmap(mem), unix.Close(fd)) }, nil
+	return fd, mem, func() error { return errors.Join(mapped.Close(), unix.Close(fd)) }, nil
 }
 
 func (m *testMemory) written() []int {

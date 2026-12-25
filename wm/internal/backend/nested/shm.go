@@ -6,6 +6,7 @@ import (
 	"image"
 	"math"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
@@ -46,18 +47,18 @@ func (c *shmChain) allocate(o *Output, size image.Point) ([]*buffer, func() erro
 	if err := unix.Ftruncate(fd, int64(shmBuffers*frame)); err != nil {
 		return nil, nil, fmt.Errorf("nested: size the %s buffers to %d bytes: %w", o.name, shmBuffers*frame, err)
 	}
-	mapping, err := unix.Mmap(fd, 0, shmBuffers*frame, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	mapping, err := memory.NewMapping(uintptr(fd), 0, shmBuffers*frame)
 	if err != nil {
 		return nil, nil, fmt.Errorf("nested: map the %s buffers: %w", o.name, err)
 	}
-	free := func() error { return unix.Munmap(mapping) }
+	pix, free := mapping.Bytes(), mapping.Close
 	pool, err := c.shm.CreatePool(fd, int32(shmBuffers*frame)) //nolint:gosec // bounded by the size check above
 	if err != nil {
 		return nil, nil, errors.Join(err, free())
 	}
 	buffers := make([]*buffer, 0, shmBuffers)
 	for i := range shmBuffers {
-		buf := &buffer{target: &soft.Buffer{Pix: mapping[i*frame : (i+1)*frame], Stride: stride, W: size.X, H: size.Y}}
+		buf := &buffer{target: &soft.Buffer{Pix: pix[i*frame : (i+1)*frame], Stride: stride, W: size.X, H: size.Y}}
 		if buf.wl, err = pool.CreateBuffer(bufferEvents{o, buf}, int32(i*frame), int32(size.X), int32(size.Y), int32(stride), cw.WlShmFormatXrgb8888); err != nil { //nolint:gosec // bounded by the size check above
 			return nil, nil, errors.Join(err, destroyBuffers(buffers), pool.Destroy(), free())
 		}

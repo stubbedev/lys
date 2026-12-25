@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"unsafe"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/third_party/vk"
@@ -21,7 +21,7 @@ const hostMemoryExtension = "VK_EXT_external_memory_host"
 // place of a staging buffer. It outlives every device that imported it:
 // the pages stay mapped until Close and the last import are both done.
 type HostMemory struct {
-	pages []byte
+	pages *memory.Region[byte]
 	n     int
 	refs  int
 }
@@ -32,15 +32,19 @@ func NewHostMemory(n int) (*HostMemory, error) {
 		return nil, fmt.Errorf("gpu: host memory of %d bytes", n)
 	}
 	page := os.Getpagesize()
-	pages, err := unix.Mmap(-1, 0, (n+page-1)/page*page, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_PRIVATE|unix.MAP_ANONYMOUS)
+	size := (n + page - 1) / page * page
+	pages, err := memory.NewRegion[byte](size)
 	if err != nil {
 		return nil, fmt.Errorf("gpu: map %d bytes of host memory: %w", n, err)
+	}
+	if _, err := pages.Grow(size); err != nil {
+		return nil, errors.Join(fmt.Errorf("gpu: commit %d bytes of host memory: %w", n, err), pages.Close())
 	}
 	return &HostMemory{pages: pages, n: n, refs: 1}, nil
 }
 
 // Bytes is the memory's n bytes.
-func (m *HostMemory) Bytes() []byte { return m.pages[:m.n] }
+func (m *HostMemory) Bytes() []byte { return m.pages.Elems()[:m.n] }
 
 // Close gives the memory up: its pages unmap once no import holds them.
 func (m *HostMemory) Close() error {
@@ -55,8 +59,8 @@ func (m *HostMemory) unref() error {
 	if m.refs > 0 {
 		return nil
 	}
-	if err := unix.Munmap(m.pages); err != nil {
-		return fmt.Errorf("gpu: unmap %d bytes of host memory: %w", len(m.pages), err)
+	if err := m.pages.Close(); err != nil {
+		return fmt.Errorf("gpu: unmap %d bytes of host memory: %w", m.n, err)
 	}
 	return nil
 }
@@ -98,7 +102,7 @@ func (d *Device) ImportHostMemory(m *HostMemory) (*HostBuffer, error) {
 	if m.refs == 0 {
 		return nil, errors.New("gpu: import of closed host memory")
 	}
-	size, err := deviceSize(len(m.pages))
+	size, err := deviceSize(m.pages.Len())
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +128,7 @@ func (d *Device) ImportHostMemory(m *HostMemory) (*HostBuffer, error) {
 
 func (h *HostBuffer) bind(size vk.DeviceSize) error {
 	d := h.d
-	ptr := (*uintptr)(unsafe.Pointer(&h.m.pages[0]))
+	ptr := (*uintptr)(unsafe.Pointer(&h.m.pages.Elems()[0]))
 	props := vk.MemoryHostPointerPropertiesEXT{SType: vk.StructureTypeMemoryHostPointerPropertiesExt}
 	if r := d.cmds.GetMemoryHostPointerPropertiesEXT(d.device, vk.ExternalMemoryHandleTypeHostAllocationBitExt, ptr, &props); r != vk.Success {
 		return fmt.Errorf("gpu: vkGetMemoryHostPointerPropertiesEXT: %w", resultError(r))
@@ -196,7 +200,7 @@ func (t *Texture) UpdateFromHost(r image.Rectangle, h *HostBuffer, offset, strid
 	if h.closed || h.d != t.d {
 		return errors.New("gpu: update from a closed host buffer or one of another device")
 	}
-	if err := t.checkUpdate(r, stride, len(h.m.pages)-offset); err != nil {
+	if err := t.checkUpdate(r, stride, h.m.pages.Len()-offset); err != nil {
 		return err
 	}
 	if offset < 0 || offset%t.pf.size != 0 {

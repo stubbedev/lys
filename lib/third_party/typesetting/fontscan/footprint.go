@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	ot "github.com/stubbedev/lys/lib/third_party/typesetting/font/opentype"
@@ -133,38 +133,40 @@ func (fp *Footprint) isMonoHint() bool {
 	return strings.Contains(fp.Family, "mono")
 }
 
-// mapFile maps path privately with the given protection, or reads it on
-// a file system that cannot map. An empty file maps to nothing.
-func mapFile(path string, prot int) ([]byte, error) {
+// mapping is a file mapped by memory-go, read-only or private.
+type mapping interface {
+	Bytes() []byte
+	Close() error
+}
+
+func nothingToRelease() error { return nil }
+
+// mapFile maps path with newMapping, or reads it on a file system that
+// cannot map. An empty file maps to nothing. release gives the bytes up.
+func mapFile[M mapping](path string, newMapping func(fd uintptr, off int64, n int) (M, error)) (data []byte, release func() error, err error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if info.Size() == 0 {
-		return nil, nil
+		return nil, nothingToRelease, nil
 	}
-	data, err := unix.Mmap(int(file.Fd()), 0, int(info.Size()), prot, unix.MAP_PRIVATE)
+	mapped, err := newMapping(file.Fd(), 0, int(info.Size()))
 	if err != nil {
-		return os.ReadFile(path)
+		data, err = os.ReadFile(path)
+		return data, nothingToRelease, err
 	}
-	return data, nil
+	return mapped.Bytes(), mapped.Close, nil
 }
 
-// unmapFile releases what mapFile returned; EINVAL is the buffer of a
-// file that was read rather than mapped, or of an empty one.
-func unmapFile(data []byte) error {
-	if err := unix.Munmap(data); err != nil && !errors.Is(err, unix.EINVAL) {
-		return fmt.Errorf("unmapping font file: %w", err)
-	}
-	return nil
+func mapFontFile(path string) (data []byte, release func() error, err error) {
+	return mapFile(path, memory.NewConstMapping)
 }
-
-func mapFontFile(path string) ([]byte, error) { return mapFile(path, unix.PROT_READ) }
 
 func (fp *Footprint) parseFont(data []byte) (*font.Font, error) {
 	location := fp.Location
@@ -187,23 +189,23 @@ func (fp *Footprint) parseFont(data []byte) (*font.Font, error) {
 // loadFromDisk assume the footprint location refers to the file system.
 // The face keeps its mapping, since its tables stay in place.
 func (fp *Footprint) loadFromDisk() (*font.Face, error) {
-	data, err := mapFontFile(fp.Location.File)
+	data, release, err := mapFontFile(fp.Location.File)
 	if err != nil {
 		return nil, err
 	}
 	ft, err := fp.parseFont(data)
 	if err != nil {
-		return nil, errors.Join(err, unmapFile(data))
+		return nil, errors.Join(err, release())
 	}
 	return font.NewFace(ft), nil
 }
 
 // checkLoads parses the face and lets it go.
 func (fp *Footprint) checkLoads() error {
-	data, err := mapFontFile(fp.Location.File)
+	data, release, err := mapFontFile(fp.Location.File)
 	if err != nil {
 		return err
 	}
 	_, err = fp.parseFont(data)
-	return errors.Join(err, unmapFile(data))
+	return errors.Join(err, release())
 }

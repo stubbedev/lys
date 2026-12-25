@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
@@ -168,12 +169,12 @@ func readKeymap(fd int, size uint32) ([]byte, error) {
 	if size == 0 {
 		return nil, nil
 	}
-	m, err := unix.Mmap(fd, 0, int(size), unix.PROT_READ, unix.MAP_PRIVATE)
+	m, err := memory.NewPrivateMapping(uintptr(fd), 0, int(size))
 	if err != nil {
 		return nil, fmt.Errorf("nested: map the host keymap: %w", err)
 	}
-	defer func() { _ = unix.Munmap(m) }()
-	keymap := slices.Clone(m)
+	defer func() { _ = m.Close() }()
+	keymap := slices.Clone(m.Bytes())
 	if n := len(keymap); n > 0 && keymap[n-1] == 0 {
 		keymap = keymap[:n-1]
 	}

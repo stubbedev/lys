@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/lib/intconv"
 	wlos "github.com/stubbedev/lys/lib/third_party/wayland/os"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
@@ -17,7 +19,7 @@ import (
 type shmBuffer struct {
 	wl     *wl.Buffer
 	file   *os.File
-	data   []byte
+	mapped *memory.Mapping
 	width  int
 	height int
 	stride int
@@ -46,12 +48,12 @@ func newShmBuffer(shm *wl.Shm, width, height, stride int, format Format) (*shmBu
 	if err != nil {
 		return nil, fmt.Errorf("capture: memfd: %w", err)
 	}
-	data, err := wlos.Mmap(int(file.Fd()), 0, size, wlos.ProtRead|wlos.ProtWrite, wlos.MapShared)
+	mapped, err := memory.NewMapping(file.Fd(), 0, size)
 	if err != nil {
 		_ = file.Close()
 		return nil, fmt.Errorf("capture: mmap: %w", err)
 	}
-	b := &shmBuffer{file: file, data: data, width: width, height: height, stride: stride, format: format, wlWidth: wire[0], wlHeight: wire[1]}
+	b := &shmBuffer{file: file, mapped: mapped, width: width, height: height, stride: stride, format: format, wlWidth: wire[0], wlHeight: wire[1]}
 	pool, err := shm.CreatePool(file.Fd(), wire[3])
 	if err != nil {
 		b.unmap()
@@ -78,19 +80,23 @@ func (b *shmBuffer) matches(width, height, stride int, format Format) bool {
 // frame copies the buffer's pixels into a Frame.
 func (b *shmBuffer) frame() *Frame {
 	dst := make([]byte, b.stride*b.height)
-	copy(dst, b.data)
+	b.readInto(dst, false)
 	return &Frame{Width: b.width, Height: b.height, Stride: b.stride, Format: b.format, Data: dst}
 }
 
 // readInto copies the buffer's pixels into dst top-down, undoing
 // bottom-up rows when yInvert, returning the bytes copied.
 func (b *shmBuffer) readInto(dst []byte, yInvert bool) int {
-	if !yInvert || b.data == nil {
-		return copy(dst, b.data)
+	if b.mapped == nil {
+		return 0
+	}
+	data := b.mapped.Bytes()
+	if !yInvert {
+		return copy(dst, data)
 	}
 	n := 0
 	for row := range min(b.height, len(dst)/b.stride) {
-		src := b.data[(b.height-1-row)*b.stride:]
+		src := data[(b.height-1-row)*b.stride:]
 		n += copy(dst[row*b.stride:(row+1)*b.stride], src[:b.stride])
 	}
 	return n
@@ -99,9 +105,10 @@ func (b *shmBuffer) readInto(dst []byte, yInvert bool) int {
 // readRects copies the rects of b's top-down rows, clipped to its size,
 // into dst at the same place, returning the bytes copied.
 func (b *shmBuffer) readRects(dst []byte, rects []Rect) int {
-	if b.data == nil {
+	if b.mapped == nil {
 		return 0
 	}
+	data := b.mapped.Bytes()
 	bpp := b.format.BytesPerPixel()
 	n := 0
 	for _, r := range rects {
@@ -109,7 +116,7 @@ func (b *shmBuffer) readRects(dst []byte, rects []Rect) int {
 		x1, y1 := min(r.X+r.Width, b.width), min(r.Y+r.Height, b.height)
 		for y := y0; y < y1; y++ {
 			row := y * b.stride
-			n += copy(dst[row+x0*bpp:row+x1*bpp], b.data[row+x0*bpp:row+x1*bpp])
+			n += copy(dst[row+x0*bpp:row+x1*bpp], data[row+x0*bpp:row+x1*bpp])
 		}
 	}
 	return n
@@ -125,9 +132,9 @@ func (b *shmBuffer) release() {
 }
 
 func (b *shmBuffer) unmap() {
-	if b.data != nil {
-		_ = wlos.Munmap(b.data)
-		b.data = nil
+	if b.mapped != nil {
+		_ = b.mapped.Close()
+		b.mapped = nil
 	}
 	if b.file != nil {
 		_ = b.file.Close()

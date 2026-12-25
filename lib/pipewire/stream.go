@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fourcc"
@@ -454,11 +455,11 @@ func (p *Producer) allocData(b *buffer) error {
 		return nil
 	}
 	size := p.cfg.Stride * p.cfg.Height
-	fd, mem, err := memfd(p.cfg.Name, int(size))
+	fd, mapped, err := memfd(p.cfg.Name, int(size))
 	if err != nil {
 		return err
 	}
-	b.fd, b.data, b.maxsize = fd, mem, size
+	b.fd, b.dataMap, b.data, b.maxsize = fd, mapped, mapped.Bytes(), size
 	b.dataType, b.dataFlags = dataMemFd, dataFlagReadable|dataFlagMappable
 	return nil
 }
@@ -467,10 +468,10 @@ func (p *Producer) releaseData(b *buffer) {
 	if b.dmabuf != nil {
 		b.dmabuf.Release()
 	} else {
-		_ = unix.Munmap(b.data)
+		unmap(b.dataMap)
 		_ = unix.Close(b.fd)
 	}
-	b.dmabuf, b.data, b.fd = nil, nil, -1
+	b.dmabuf, b.dataMap, b.data, b.fd = nil, nil, nil, -1
 }
 
 // paceSlack is how early a frame may go out: less than the wake-up jitter of
@@ -811,7 +812,7 @@ func writeDamage(slots []cMetaRegion, rects []Rect) {
 
 // memfd is a size-byte sealed-size shared memory file called name,
 // mapped.
-func memfd(name string, size int) (int, []byte, error) {
+func memfd(name string, size int) (int, *memory.Mapping, error) {
 	fd, err := unix.MemfdCreate(name, unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
 	if err != nil {
 		return -1, nil, fmt.Errorf("memfd: %w", err)
@@ -820,12 +821,12 @@ func memfd(name string, size int) (int, []byte, error) {
 		_ = unix.Close(fd)
 		return -1, nil, fmt.Errorf("memfd: size %d: %w", size, err)
 	}
-	mem, err := unix.Mmap(fd, 0, size, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	mapped, err := memory.NewMapping(uintptr(fd), 0, size)
 	if err != nil {
 		_ = unix.Close(fd)
-		return -1, nil, fmt.Errorf("memfd: map %d bytes: %w", size, err)
+		return -1, nil, fmt.Errorf("memfd: %w", err)
 	}
-	return fd, mem, nil
+	return fd, mapped, nil
 }
 
 func chunkStride(stride uint32) (int32, error) {

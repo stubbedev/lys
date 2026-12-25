@@ -139,7 +139,7 @@ func TestRetireFreesEveryPageOfASlotBetweenLiveNeighbors(t *testing.T) {
 		t.Errorf("allocated pages = %d after freeing a 1.5-page slot between live ones, want %d: a page it shares with a neighbor stays resident", got, drawn-2)
 	}
 	for _, b := range []*Buffer{first, third} {
-		for i, v := range a.data[b.slot.offset : b.slot.offset+len(b.Data)] {
+		for i, v := range a.mapped.Bytes()[b.slot.offset : b.slot.offset+len(b.Data)] {
 			if v != 0xff {
 				t.Fatalf("live buffer at %d: byte %d = %#x after its neighbor was freed", b.slot.offset, i, v)
 			}

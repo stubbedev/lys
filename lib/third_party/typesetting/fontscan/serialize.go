@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"unsafe"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/language"
@@ -114,25 +114,14 @@ type indexSnapshot struct {
 }
 
 func sectionTable[T any](data []byte, s indexSection) ([]T, error) {
-	var zero T
-	end := uint64(s.offset) + uint64(s.count)*uint64(unsafe.Sizeof(zero))
-	if s.offset%indexTableAlign != 0 || end > uint64(len(data)) {
-		return nil, fmt.Errorf("table at %d of %d records runs past the %d byte file", s.offset, s.count, len(data))
-	}
-	if s.count == 0 {
-		return nil, nil
-	}
-	return unsafe.Slice((*T)(unsafe.Pointer(&data[s.offset])), s.count), nil
+	return memory.BorrowRange[T](data, int(s.offset), int(s.count))
 }
 
 func refString(strs []byte, ref indexStringRef) (string, error) {
 	if uint64(ref.offset)+uint64(ref.length) > uint64(len(strs)) {
 		return "", fmt.Errorf("string at %d of %d bytes runs past the %d byte pool", ref.offset, ref.length, len(strs))
 	}
-	if ref.length == 0 {
-		return "", nil
-	}
-	return unsafe.String(&strs[ref.offset], ref.length), nil
+	return memory.BorrowString(strs[ref.offset:][:ref.length]), nil
 }
 
 func sectionStrings(data, strs []byte, s indexSection) ([]string, error) {
@@ -175,11 +164,11 @@ func sectionStamped(data, strs []byte, s indexSection) ([]stampedPath, error) {
 // pointing into data. Every offset is checked, so a damaged file is an
 // error here, never a bad read later.
 func parseIndex(data []byte) (indexSnapshot, error) {
-	headerSize := unsafe.Sizeof(indexHeader{})
-	if uintptr(len(data)) < headerSize {
-		return indexSnapshot{}, fmt.Errorf("%d bytes is too short for an index", len(data))
+	headers, err := memory.BorrowRange[indexHeader](data, 0, 1)
+	if err != nil {
+		return indexSnapshot{}, fmt.Errorf("font index header: %w", err)
 	}
-	header := (*indexHeader)(unsafe.Pointer(&data[0]))
+	header := &headers[0]
 	if string(header.magic[:]) != indexMagic {
 		return indexSnapshot{}, errors.New("not a font index")
 	}
@@ -192,7 +181,7 @@ func parseIndex(data []byte) (indexSnapshot, error) {
 	if header.size != uint64(len(data)) {
 		return indexSnapshot{}, fmt.Errorf("index of %d bytes declares %d", len(data), header.size)
 	}
-	if sum := crc32.ChecksumIEEE(data[headerSize:]); sum != header.checksum {
+	if sum := crc32.ChecksumIEEE(data[unsafe.Sizeof(*header):]); sum != header.checksum {
 		return indexSnapshot{}, fmt.Errorf("index checksum %08x, want %08x", sum, header.checksum)
 	}
 
@@ -291,13 +280,13 @@ func parseIndex(data []byte) (indexSnapshot, error) {
 // into it. The mapping is private and writable so that those footprints
 // behave as a heap copy would for a caller editing a RuneSet in place.
 func readIndexFile(cachePath string) (indexSnapshot, error) {
-	data, err := mapFile(cachePath, unix.PROT_READ|unix.PROT_WRITE)
+	data, release, err := mapFile(cachePath, memory.NewPrivateMapping)
 	if err != nil {
 		return indexSnapshot{}, err
 	}
 	snapshot, err := parseIndex(data)
 	if err != nil {
-		return indexSnapshot{}, errors.Join(err, unmapFile(data))
+		return indexSnapshot{}, errors.Join(err, release())
 	}
 	return snapshot, nil
 }
@@ -365,11 +354,7 @@ func appendRecords[T any](dst []byte, section *indexSection, records []T) []byte
 	}
 	section.offset = uint32(len(dst))
 	section.count = uint32(len(records))
-	if len(records) == 0 {
-		return dst
-	}
-	var zero T
-	return append(dst, unsafe.Slice((*byte)(unsafe.Pointer(&records[0])), len(records)*int(unsafe.Sizeof(zero)))...)
+	return append(dst, memory.BorrowBytes(records)...)
 }
 
 // encode lays the snapshot out as the index file. Every record is built
@@ -453,7 +438,7 @@ func (s indexSnapshot) encode() ([]byte, error) {
 
 	header.size = uint64(len(data))
 	header.checksum = crc32.ChecksumIEEE(data[unsafe.Sizeof(header):])
-	copy(data, unsafe.Slice((*byte)(unsafe.Pointer(&header)), unsafe.Sizeof(header)))
+	copy(data, memory.BorrowValueBytes(&header))
 	return data, nil
 }
 

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"unsafe"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -43,9 +44,10 @@ type Arena struct {
 	shm  *wl.Shm
 	pool *wl.ShmPool // created with the file, resized on growth
 	file *os.File    // the pool's only fd
-	data []byte      // the whole pool mapped
-	size int         // bytes the file, pool, and mapping agree on
-	gen  int         // bumped every remap: outstanding Data windows re-point
+	// mapped is the whole pool, nil until it is created.
+	mapped *memory.Mapping
+	size   int // bytes the file, pool, and mapping agree on
+	gen    int // bumped every remap: outstanding Data windows re-point
 
 	free    []slot // free slots sorted by offset, adjacent ones merged
 	live    int    // sub-allocations handed out and not yet retired
@@ -122,7 +124,7 @@ func (a *Arena) AcquireExtent(ext Extent, scale int) (*Buffer, error) {
 	a.live++
 	b := &Buffer{
 		WL:    wlBuf,
-		Data:  a.data[s.offset : s.offset+need],
+		Data:  a.mapped.Bytes()[s.offset : s.offset+need],
 		Width: c.W, Height: c.H, Storage: st, Stride: stride, Scale: scale,
 		Stale: RegionOf(render.Rect{W: c.W, H: c.H}),
 		arena: a,
@@ -201,7 +203,7 @@ func (a *Arena) populate(s slot) {
 		return
 	}
 	a.coldTakes++
-	if err := unix.Madvise(a.data[s.offset:s.offset+s.bytes], unix.MADV_POPULATE_WRITE); err != nil {
+	if err := a.mapped.Populate(s.offset, s.bytes); err != nil {
 		logutil.L().Warn("buffer: populate a pool slot; its pages fault in as the frame writes them", slog.Int("offset", s.offset), slog.Int("bytes", s.bytes), slog.Any("err", err))
 	}
 }
@@ -210,7 +212,7 @@ func (a *Arena) resident(s slot) bool {
 	page := unix.Getpagesize()
 	pages := (s.bytes + page - 1) / page
 	a.core = slices.Grow(a.core[:0], pages)[:pages]
-	_, _, errno := unix.Syscall(unix.SYS_MINCORE, uintptr(unsafe.Pointer(&a.data[s.offset])), uintptr(s.bytes), uintptr(unsafe.Pointer(&a.core[0]))) //nolint:gosec // the kernel fills the page vector of a range of the mapping during the call
+	_, _, errno := unix.Syscall(unix.SYS_MINCORE, uintptr(unsafe.Pointer(&a.mapped.Bytes()[s.offset])), uintptr(s.bytes), uintptr(unsafe.Pointer(&a.core[0]))) //nolint:gosec // the kernel fills the page vector of a range of the mapping during the call
 	if errno != 0 {
 		logutil.L().Warn("buffer: mincore a pool slot; it is populated", slog.Int("offset", s.offset), slog.Int("bytes", s.bytes), slog.Any("err", errno))
 		return false
@@ -230,10 +232,10 @@ func (a *Arena) startPrefault(s slot) {
 		return
 	}
 	p := &prefault{s: s, done: make(chan struct{})}
-	pages := a.data[s.offset : s.offset+s.bytes]
+	mapped := a.mapped
 	go func() {
 		defer close(p.done)
-		p.err = unix.Madvise(pages, unix.MADV_POPULATE_WRITE)
+		p.err = mapped.Populate(s.offset, s.bytes)
 	}()
 	a.prefault = p
 }
@@ -326,25 +328,23 @@ func (a *Arena) ensure(size int) error {
 	return nil
 }
 
-// remap maps size bytes of the file: the first time with mmap, after
-// that by moving the mapping with mremap, which keeps the pages already
-// resident instead of faulting them in again. It waits out a prefault
-// still populating the old mapping.
+// remap maps size bytes of the file: the first time anew, after that by
+// resizing the mapping, which keeps the pages already resident instead of
+// faulting them in again. It waits out a prefault still populating the
+// old mapping, which Resize may move.
 func (a *Arena) remap(size int) error {
-	if a.data == nil {
-		data, err := unix.Mmap(int(a.file.Fd()), 0, size, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	if a.mapped == nil {
+		mapped, err := memory.NewMapping(a.file.Fd(), 0, size)
 		if err != nil {
-			return fmt.Errorf("buffer: mmap %d bytes: %w", size, err)
+			return fmt.Errorf("buffer: map the pool: %w", err)
 		}
-		a.data = data
+		a.mapped = mapped
 		return nil
 	}
 	a.awaitPrefault()
-	data, err := unix.Mremap(a.data, size, unix.MREMAP_MAYMOVE)
-	if err != nil {
-		return fmt.Errorf("buffer: mremap %d to %d bytes: %w", len(a.data), size, err)
+	if err := a.mapped.Resize(size); err != nil {
+		return fmt.Errorf("buffer: remap the pool: %w", err)
 	}
-	a.data = data
 	a.gen++
 	return nil
 }
@@ -495,11 +495,11 @@ func (a *Arena) Close() error {
 		err = a.pool.Destroy()
 		a.pool = nil
 	}
-	if a.data != nil {
-		if uerr := unix.Munmap(a.data); err == nil {
+	if a.mapped != nil {
+		if uerr := a.mapped.Close(); err == nil {
 			err = uerr
 		}
-		a.data = nil
+		a.mapped = nil
 	}
 	if a.file != nil {
 		if cerr := a.file.Close(); err == nil {

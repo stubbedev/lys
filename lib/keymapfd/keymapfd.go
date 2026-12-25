@@ -9,7 +9,10 @@ package keymapfd
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"syscall"
+
+	"github.com/stubbedev/memory-go"
 )
 
 // Read maps fd for size bytes and returns the keymap text with its
@@ -18,12 +21,12 @@ func Read(fd uintptr, size uint32) ([]byte, error) {
 	if size == 0 {
 		return nil, errors.New("keymapfd: empty keymap")
 	}
-	data, err := syscall.Mmap(int(fd), 0, int(size), syscall.PROT_READ, syscall.MAP_PRIVATE)
+	m, err := memory.NewPrivateMapping(fd, 0, int(size))
 	if err != nil {
 		return nil, fmt.Errorf("keymapfd: map the keymap: %w", err)
 	}
-	defer func() { _ = syscall.Munmap(data) }()
-	text := append([]byte(nil), data...)
+	defer func() { _ = m.Close() }()
+	text := slices.Clone(m.Bytes())
 	for len(text) > 0 && text[len(text)-1] == 0 {
 		text = text[:len(text)-1]
 	}

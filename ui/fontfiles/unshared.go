@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"sync"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
@@ -77,11 +75,11 @@ func (f *fontFiles) embedded(family string, data []byte) (*render.Typeface, erro
 
 func (f *fontFiles) installed(loc fontscan.Location) (*render.Typeface, error) {
 	return f.typeface(loc, func() ([]byte, func() error, error) {
-		data, err := assetfile.Map(loc.File, sysfont.FileLimit)
+		m, err := assetfile.Map(loc.File, sysfont.FileLimit)
 		if err != nil {
 			return nil, nil, err
 		}
-		return data, func() error { return unix.Munmap(data) }, nil
+		return m.Bytes(), m.Close, nil
 	})
 }
 

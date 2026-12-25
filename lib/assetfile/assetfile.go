@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -66,11 +67,11 @@ func Read(path string, limit int64) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Map maps the regular file at path, at most limit bytes, read-only
-// and private, opened as Open opens it. The mapping outlives the file,
-// which Map closes; unix.Munmap releases it. An empty file has nothing
-// to map and is an error.
-func Map(path string, limit int64) ([]byte, error) {
+// Map maps the regular file at path, at most limit bytes, read-only,
+// opened as Open opens it. The mapping outlives the file, which Map
+// closes, and stays until its Close. An empty file has nothing to map and
+// is an error.
+func Map(path string, limit int64) (*memory.ConstMapping, error) {
 	f, size, err := Open(path, limit)
 	if err != nil {
 		return nil, err
@@ -83,11 +84,11 @@ func Map(path string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("assetfile: map %s: %w", path, err)
 	}
-	data, err := unix.Mmap(int(f.Fd()), 0, n, unix.PROT_READ, unix.MAP_PRIVATE)
+	m, err := memory.NewConstMapping(f.Fd(), 0, n)
 	if err != nil {
 		return nil, fmt.Errorf("assetfile: map %s: %w", path, err)
 	}
-	return data, nil
+	return m, nil
 }
 
 func kindOf(m fs.FileMode) string {

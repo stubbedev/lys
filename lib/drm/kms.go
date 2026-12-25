@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"unsafe"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fourcc"
@@ -718,6 +719,7 @@ func (d *Device) CloseFB(id uint32) error {
 type Dumb struct {
 	Handle, Pitch uint32
 	Pix           []byte
+	mapped        *memory.Mapping
 }
 
 // CreateDumb makes a 32 bits per pixel dumb buffer of size pixels with
@@ -743,19 +745,19 @@ func (d *Device) CreateDumb(size image.Point) (Dumb, error) {
 	if err := d.ioctl("DRM_IOCTL_MODE_MAP_DUMB", ioctlMapDumb, unsafe.Pointer(&m), unsafe.Sizeof(m)); err != nil { //nolint:gosec // the kernel fills this struct during the call
 		return Dumb{}, errors.Join(err, d.DestroyDumb(b))
 	}
-	pix, err := unix.Mmap(d.fd, int64(m.offset), int(arg.size), unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED) //nolint:gosec // mmap offsets and dumb buffer sizes fit
+	mapped, err := memory.NewMapping(uintptr(d.fd), int64(m.offset), int(arg.size)) //nolint:gosec // mmap offsets and dumb buffer sizes fit
 	if err != nil {
 		return Dumb{}, errors.Join(fmt.Errorf("drm: map a %v dumb buffer on %s: %w", size, d.path, err), d.DestroyDumb(b))
 	}
-	b.Pix = pix
+	b.Pix, b.mapped = mapped.Bytes(), mapped
 	return b, nil
 }
 
 func unmapDumb(b Dumb) error {
-	if b.Pix == nil {
+	if b.mapped == nil {
 		return nil
 	}
-	if err := unix.Munmap(b.Pix); err != nil {
+	if err := b.mapped.Close(); err != nil {
 		return fmt.Errorf("drm: unmap dumb buffer %d: %w", b.Handle, err)
 	}
 	return nil
