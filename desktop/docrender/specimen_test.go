@@ -84,7 +84,7 @@ func wrapped(face *render.Typeface, text string, px float64) []string {
 // measure; a TTF and a WOFF2 alike.
 // The page's text is its rows, each character boxed within the page.
 func TestAFontOpensAsItsSpecimen(t *testing.T) {
-	sample := english.say("preview-font-sample")
+	sample := english.Say("preview-font-sample")
 	inter, err := render.LoadFont(lysinter.Regular)
 	if err != nil {
 		t.Fatal(err)
@@ -183,7 +183,7 @@ func TestAFontOpensAsAPageForEachStyle(t *testing.T) {
 			if o := info.Outline[i]; o.Title != want.name || o.Page != i {
 				t.Errorf("%s's outline entry %d is %+v, want %q on page %d", name, i, o, want.name, i)
 			}
-			sampled := len(wrapped(rows[1].face, english.say("preview-font-sample"), specimenStylePx))
+			sampled := len(wrapped(rows[1].face, english.Say("preview-font-sample"), specimenStylePx))
 			if len(rows) != 1+sampled+len(specimenLines) || rows[0].text != want.name || rows[1].px != specimenStylePx {
 				t.Errorf("%s's page %d sets %d rows under %q, want %d under %q", name, i+1, len(rows), rows[0].text, 1+sampled+len(specimenLines), want.name)
 				continue
@@ -215,7 +215,7 @@ func TestAFontOpensAsItsFirstStylesAlone(t *testing.T) {
 		t.Fatalf("Many.ttc holds %d pages, want %d", info.Pages(), FontStyles)
 	}
 	rows := specimenOf(t, r).pages[FontStyles-1].rows
-	want := english.say("preview-font-styles-more", i18n.Str("shown", english.l.Integer(FontStyles)))
+	want := english.Say("preview-font-styles-more", i18n.Str("shown", english.l.Integer(FontStyles)))
 	if last := rows[len(rows)-1]; last.text != want || last.colour != dimInk {
 		t.Errorf("the last page ends %q, want %q", last.text, want)
 	}

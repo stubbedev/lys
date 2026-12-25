@@ -103,7 +103,7 @@ func openSpecimen(path string, w words) (_ *specimen, err error) {
 	if err != nil {
 		return nil, err
 	}
-	sample := w.say("preview-font-sample")
+	sample := w.Say("preview-font-sample")
 	switch {
 	case bytes.HasPrefix(data, []byte(woff2.Signature)):
 		if data, err = woff2.Decode(data); err != nil {
@@ -197,7 +197,7 @@ func layOut(path string, heading *render.Typeface, styles []specimenStyle, more 
 		p.add(st.face, specimenStylePx, sample, ink)
 		p.lines(st.face)
 		if more && i == len(styles)-1 {
-			p.add(heading, headingPx, w.say("preview-font-styles-more", i18n.Str("shown", w.l.Integer(int64(len(styles))))), dimInk)
+			p.add(heading, headingPx, w.Say("preview-font-styles-more", i18n.Str("shown", w.l.Integer(int64(len(styles))))), dimInk)
 		}
 		s.pages[i] = p.page()
 		s.outline[i] = dochelper.Outline{Title: st.name, Page: i}

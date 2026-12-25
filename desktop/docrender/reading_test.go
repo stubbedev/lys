@@ -12,9 +12,9 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/ical/icaltest"
 	"github.com/stubbedev/lys/lib/iwa/iwatest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html"
-	"github.com/stubbedev/lys/lib/third_party/folio/html/icstest"
 	"github.com/stubbedev/lys/mail/body/bodytest"
 )
 
@@ -189,7 +189,7 @@ func newReader(t *testing.T, zone *time.Location, langs []i18n.LangID) *Reader {
 // 09:30 +0100 reads 13:30 to a reader five hours east of UTC.
 func TestAReaderShowsTimesInItsZone(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "work.ics")
-	if err := os.WriteFile(path, icstest.Sample(), 0o600); err != nil {
+	if err := os.WriteFile(path, icaltest.Sample(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r := newReader(t, time.FixedZone("UTC+5", 5*60*60), nil)
@@ -215,7 +215,7 @@ func TestAReaderShowsTimesInItsZone(t *testing.T) {
 // English.
 func TestAReaderSpeaksItsLanguage(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "work.ics")
-	if err := os.WriteFile(path, icstest.Sample(), 0o600); err != nil {
+	if err := os.WriteFile(path, icaltest.Sample(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r := newReader(t, time.UTC, []i18n.LangID{i18n.MustLangID("de")})

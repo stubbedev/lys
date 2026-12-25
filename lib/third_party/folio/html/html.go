@@ -34,6 +34,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/plist"
 	"github.com/stubbedev/lys/lib/third_party/folio/font"
 	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
@@ -294,7 +295,7 @@ func NewReaderWith(r io.ReaderAt, size int64, o Options) (*Document, error) {
 		return openLinkFile(r, size, o)
 	case IsCertificate(head[:n]):
 		return openCertificates(r, size, o)
-	case isCalendar(head[:n]):
+	case ical.Is(head[:n]):
 		return openCalendar(r, size, o)
 	case isContact(head[:n]):
 		return openContacts(r, size, o)

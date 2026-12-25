@@ -57,6 +57,7 @@ preview-event-location = Ort:
 preview-event-repeats = Wiederholung:
 preview-event-organizer = Organisator:
 preview-event-attendees = Teilnehmer:
+preview-event-cancelled = Abgesagt
 preview-repeat-daily = { $interval ->
     [one] Jeden Tag
    *[other] Alle { $interval } Tage

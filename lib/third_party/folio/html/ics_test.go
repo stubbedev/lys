@@ -2,22 +2,24 @@ package html
 
 import (
 	"errors"
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/third_party/folio/html/icstest"
+	"github.com/stubbedev/lys/lib/contentline"
+	"github.com/stubbedev/lys/lib/ical"
+	"github.com/stubbedev/lys/lib/ical/icaltest"
 )
 
 // recordingWords are Plain's, recording each recurrence they are asked
 // to say.
 type recordingWords struct {
 	plainWords
-	seen *[]Recurrence
+	seen *[]ical.Recurrence
 }
 
-func (w recordingWords) Repeats(r Recurrence, zone *time.Location) string {
+func (w recordingWords) Repeats(r ical.Recurrence, zone *time.Location) string {
 	*w.seen = append(*w.seen, r)
 	return w.plainWords.Repeats(r, zone)
 }
@@ -29,8 +31,8 @@ func (w recordingWords) Repeats(r Recurrence, zone *time.Location) string {
 // repeats, its organizer and attendees as links, its description with
 // its escapes undone and its link a link.
 func TestACalendarReadsAsItsEvents(t *testing.T) {
-	var seen []Recurrence
-	b := icstest.Sample()
+	var seen []ical.Recurrence
+	b := icaltest.Sample()
 	d, err := NewReaderWith(newByteReader(b), int64(len(b)), Options{Zone: time.UTC, Words: recordingWords{seen: &seen}})
 	if err != nil {
 		t.Fatal(err)
@@ -65,105 +67,38 @@ func TestACalendarReadsAsItsEvents(t *testing.T) {
 	if strings.Contains(links, "https://example.com/agenda.") {
 		t.Errorf("the description's link %s takes the full stop after it", links)
 	}
-	want := Recurrence{
-		Rule: "FREQ=WEEKLY;INTERVAL=2;BYDAY=WE,MO;UNTIL=20260630T000000Z", Every: RepeatsWeekly, Interval: 2,
+	want := ical.Recurrence{
+		Rule: "FREQ=WEEKLY;INTERVAL=2;BYDAY=WE,MO;UNTIL=20260630T000000Z", Every: ical.RepeatsWeekly, Interval: 2,
 		Weekdays: []time.Weekday{time.Monday, time.Wednesday}, Until: time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC),
 	}
-	if len(seen) != 1 || !recurrenceEqual(seen[0], want) {
+	if len(seen) != 1 || !reflect.DeepEqual(seen[0], want) {
 		t.Errorf("the recurrences said are %+v, want %+v", seen, want)
 	}
 }
 
-func recurrenceEqual(a, b Recurrence) bool {
-	return a.Rule == b.Rule && a.Every == b.Every && a.Interval == b.Interval && slices.Equal(a.Weekdays, b.Weekdays) &&
-		a.Nth == b.Nth && a.MonthDay == b.MonthDay && a.Count == b.Count && a.Until.Equal(b.Until) && a.UntilDay == b.UntilDay
-}
-
-// A rule says what Recurrence can of it, and one that says more is
-// RepeatsCustom.
-func TestARulesRecurrenceIsWhatItSays(t *testing.T) {
-	c := calendar{reader: time.UTC}
-	for rule, want := range map[string]Recurrence{
-		"FREQ=DAILY":                        {Every: RepeatsDaily, Interval: 1},
-		"FREQ=DAILY;COUNT=5":                {Every: RepeatsDaily, Interval: 1, Count: 5},
-		"FREQ=WEEKLY;BYDAY=FR;WKST=MO":      {Every: RepeatsWeekly, Interval: 1, Weekdays: []time.Weekday{time.Friday}},
-		"FREQ=MONTHLY;BYDAY=-1FR":           {Every: RepeatsMonthly, Interval: 1, Weekdays: []time.Weekday{time.Friday}, Nth: -1},
-		"FREQ=MONTHLY;BYMONTHDAY=15":        {Every: RepeatsMonthly, Interval: 1, MonthDay: 15},
-		"FREQ=YEARLY;UNTIL=20300101":        {Every: RepeatsYearly, Interval: 1, Until: time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC), UntilDay: true},
-		"FREQ=YEARLY;BYMONTH=3;INTERVAL=4":  {Every: RepeatsYearly, Interval: 4},
-		"FREQ=HOURLY":                       {},
-		"FREQ=WEEKLY;BYDAY=2MO":             {},
-		"FREQ=MONTHLY;BYDAY=MO,TU":          {},
-		"FREQ=MONTHLY;BYDAY=1MO;BYSETPOS=1": {},
-		"FREQ=DAILY;INTERVAL=0":             {},
-		"FREQ=DAILY;COUNT=2;UNTIL=20300101": {},
-		"FREQ=YEARLY;BYMONTH=3,4":           {},
-		"":                                  {},
-	} {
-		want.Rule = rule
-		if got := c.recurrence(rule); !recurrenceEqual(got, want) {
-			t.Errorf("the rule %q is %+v, want %+v", rule, got, want)
-		}
-	}
-}
-
-// A time whose zone neither the calendar nor the tz database knows, or
-// one named Local, is taken to be in the reader's zone, never the
-// process's own; a moment in UTC stays one.
-func TestATimeOfAnUnknownZoneIsTheReaders(t *testing.T) {
-	reader := time.FixedZone("UTC+3", 3*60*60)
-	c := calendar{zones: map[string]icsZone{}, reader: reader}
-	for _, l := range []dirLine{
-		{params: map[string]string{"TZID": "Nowhere/Atlantis"}, value: "20260302T093000"},
-		{params: map[string]string{"TZID": "Local"}, value: "20260302T093000"},
-		{params: map[string]string{}, value: "20260302T093000"},
-		{params: map[string]string{"TZID": "Nowhere/Atlantis"}, value: "20260302T063000Z"},
-	} {
-		m, ok := c.moment(l)
-		if !ok || m.day || !m.t.Equal(time.Date(2026, 3, 2, 6, 30, 0, 0, time.UTC)) {
-			t.Errorf("%+v is %v, %v, want 06:30 UTC", l, m, ok)
-		}
-	}
-	if _, ok := c.moment(dirLine{value: "tomorrow"}); ok {
-		t.Error("a value that is no time read as one")
-	}
-}
-
-// A file that is no calendar, or nests past the bound, does not read.
-func TestABrokenCalendarDoesNotRead(t *testing.T) {
-	if _, err := parseCalendar([]byte("BEGIN:VCARD\r\nEND:VCARD\r\n")); !errors.Is(err, ErrInvalid) {
-		t.Errorf("a file of no calendar = %v, want ErrInvalid", err)
-	}
-	deep := strings.Repeat("BEGIN:X\r\n", dirDepth+1)
+// A calendar that does not read, or nests past the bound, is a document that
+// does not.
+func TestABrokenCalendarIsNoDocument(t *testing.T) {
+	deep := strings.Repeat("BEGIN:X\r\n", contentline.MaxDepth+1)
 	if _, err := Load([]byte("BEGIN:VCALENDAR\r\n" + deep)); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("a calendar nested past the bound = %v, want ErrUnsupported", err)
 	}
-	if isCalendar([]byte("Notes: BEGIN:VCALENDAR")) || !isCalendar([]byte("\xef\xbb\xbf\r\nbegin:vcalendar\r\n")) {
-		t.Error("the head of a calendar is not told from text")
-	}
 }
 
-// An organizer or attendee is a link to their mailto: address, the
-// scheme in any case, named by their CN or else the address; one of
-// another address, or of bytes that are no text, is their name alone.
+// A person is a link to their address, or their name alone.
 func TestAnEventsPeopleAreLinksToThem(t *testing.T) {
-	for _, c := range []struct {
-		l    dirLine
-		want string
-	}{
-		{dirLine{params: map[string]string{"CN": "Ann"}, value: "MAILTO:ann@example.com"}, `<a href="mailto:ann@example.com">Ann</a>`},
-		{dirLine{params: map[string]string{}, value: "mailto:bea@example.com"}, `<a href="mailto:bea@example.com">bea@example.com</a>`},
-		{dirLine{params: map[string]string{"CN": "Carl"}, value: "urn:uuid:1"}, "Carl"},
-		{dirLine{params: map[string]string{}, value: "\xff"}, "\xff"},
+	for want, p := range map[string]ical.Person{
+		`<a href="mailto:ann@example.com">Ann &amp; co</a>`: {Name: "Ann & co", Address: "ann@example.com"},
+		"Carl": {Name: "Carl"},
 	} {
-		if got := personMarkup(c.l); got != c.want {
-			t.Errorf("%+v is %q, want %q", c.l, got, c.want)
+		if got := personMarkup(p); got != want {
+			t.Errorf("%+v is %q, want %q", p, got, want)
 		}
 	}
 }
 
 func FuzzCalendar(f *testing.F) {
-	f.Add(icstest.Sample())
+	f.Add(icaltest.Sample())
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
 		if err != nil {

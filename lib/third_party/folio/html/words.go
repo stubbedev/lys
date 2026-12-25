@@ -1,6 +1,10 @@
 package html
 
-import "time"
+import (
+	"time"
+
+	"github.com/stubbedev/lys/lib/ical"
+)
 
 // Options are how a document says what it composes rather than reads,
 // such as a calendar's labels and dates: the time zone its times
@@ -18,16 +22,11 @@ type Words interface {
 	// Label is the label of a line of an event, a contact or a
 	// certificate, such as "Location:".
 	Label(l Label) string
-	// DateTime is a moment, in the zone it is in, with its weekday.
-	DateTime(t time.Time) string
-	// Date is a day, with its weekday.
-	Date(t time.Time) string
+	ical.Dates
 	// Day is a day, without its weekday, such as a birthday.
 	Day(t time.Time) string
-	// Time is a moment's hour and minute, in the zone it is in.
-	Time(t time.Time) string
 	// Repeats is how an event repeats, in the zone its times show in.
-	Repeats(r Recurrence, zone *time.Location) string
+	Repeats(r ical.Recurrence, zone *time.Location) string
 	// Place is whose a contact's phone, address or other line is.
 	Place(p Place) string
 	// Localized is key's value among a group of a desktop entry's
@@ -57,6 +56,7 @@ const (
 	LabelRepeats
 	LabelOrganizer
 	LabelAttendees
+	LabelCancelled
 	LabelPhone
 	LabelMobile
 	LabelFax
@@ -92,7 +92,7 @@ const (
 // labelNames are each label's line by the name the file gives it: an
 // event's property, a contact's, a certificate's field.
 var labelNames = [...]string{
-	LabelWhen: "DTSTART", LabelLocation: "LOCATION", LabelRepeats: "RRULE", LabelOrganizer: "ORGANIZER", LabelAttendees: "ATTENDEE",
+	LabelWhen: "DTSTART", LabelLocation: "LOCATION", LabelRepeats: "RRULE", LabelOrganizer: "ORGANIZER", LabelAttendees: "ATTENDEE", LabelCancelled: "CANCELLED",
 	LabelPhone: "TEL", LabelMobile: "TEL CELL", LabelFax: "TEL FAX", LabelEmail: "EMAIL", LabelAddress: "ADR", LabelWebsite: "URL", LabelBirthday: "BDAY",
 	LabelSubjectName: "Subject", LabelIssuerName: "Issuer", LabelSerial: "Serial Number", LabelVersion: "Version", LabelSignature: "Signature Algorithm",
 	LabelNotBefore: "Not Before", LabelNotAfter: "Not After", LabelPublicKey: "Subject Public Key Info", LabelKeyUsage: "Key Usage",
@@ -104,42 +104,12 @@ var labelNames = [...]string{
 // bareLabels are the labels that name a thing or a value, said without
 // the colon of a line's label.
 var bareLabels = map[Label]bool{
-	LabelPrivateKey: true, LabelRequest: true, LabelProtected: true, LabelYes: true, LabelNo: true,
+	LabelCancelled: true, LabelPrivateKey: true, LabelRequest: true, LabelProtected: true, LabelYes: true, LabelNo: true,
 	LabelValid: true, LabelExpired: true, LabelNotYetValid: true,
 }
 
 // placeNames are each place by the TYPE a vCard gives it.
 var placeNames = [...]string{PlaceHome: "HOME", PlaceWork: "WORK"}
-
-// Frequency is how often an event repeats, before its interval.
-type Frequency int
-
-// The frequencies an event repeats at, and RepeatsCustom for a rule
-// Recurrence says no more of than that it repeats.
-const (
-	RepeatsCustom Frequency = iota
-	RepeatsDaily
-	RepeatsWeekly
-	RepeatsMonthly
-	RepeatsYearly
-)
-
-// Recurrence is how an event repeats, as its rule (RRULE) says: every
-// Interval days, weeks, months or years (Every), on Weekdays of the
-// week, or, monthly, on the Nth (-1 the last) of its one weekday or on
-// day MonthDay; Count times, or until Until, a day where UntilDay. Rule
-// is the rule as written.
-type Recurrence struct {
-	Rule     string
-	Every    Frequency
-	Interval int
-	Weekdays []time.Weekday
-	Nth      int
-	MonthDay int
-	Count    int
-	Until    time.Time
-	UntilDay bool
-}
 
 // Plain are the options of a reader of no language: times in UTC, a
 // line labelled by the name the file gives it, a moment as RFC 3339 has
@@ -168,4 +138,4 @@ func (plainWords) Place(p Place) string { return placeNames[p] }
 
 func (plainWords) Localized(key string, entries map[string]string) string { return entries[key] }
 
-func (plainWords) Repeats(r Recurrence, _ *time.Location) string { return r.Rule }
+func (plainWords) Repeats(r ical.Recurrence, _ *time.Location) string { return r.Rule }

@@ -12,6 +12,8 @@ import (
 	"time"
 
 	xhtml "golang.org/x/net/html"
+
+	"github.com/stubbedev/lys/lib/contentline"
 )
 
 // contactDir is where a vCard's photos are served.
@@ -19,7 +21,7 @@ const contactDir = "contact/"
 
 // isContact reports the head of a vCard file (RFC 6350, vCard 2.1 and
 // 3.0), a .vcf file: its first line begins its first card.
-func isContact(b []byte) bool { return beginsWith(b, "VCARD") }
+func isContact(b []byte) bool { return contentline.Begins(b, "VCARD") }
 
 // contactRow is a line of a contact's card: its label, its value as
 // markup, and whose it is, if its card says.
@@ -47,14 +49,14 @@ func openContacts(r io.ReaderAt, size int64, o Options) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	root, err := parseDirectory(b)
+	root, err := contentline.Parse(b)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrUnsupported, err)
 	}
 	photos := map[string]photo{}
 	var cards []contact
-	for _, c := range root.kids {
-		if c.name == "VCARD" {
+	for _, c := range root.Kids {
+		if c.Name == "VCARD" {
 			cards = append(cards, readContact(c, photos, o))
 		}
 	}
@@ -87,10 +89,10 @@ type photo struct {
 }
 
 // readContact reads a card, serving its photo into photos.
-func readContact(c *dirComponent, photos map[string]photo, o Options) contact {
+func readContact(c *contentline.Component, photos map[string]photo, o Options) contact {
 	ct := contact{name: cardValue(c, "FN"), title: cardValue(c, "TITLE"), note: cardValue(c, "NOTE")}
 	if ct.name == "" {
-		if n, ok := c.prop("N"); ok {
+		if n, ok := c.Prop("N"); ok {
 			parts := structured(contactRaw(n))
 			order := []int{3, 1, 2, 0, 4}
 			var name []string
@@ -102,19 +104,19 @@ func readContact(c *dirComponent, photos map[string]photo, o Options) contact {
 			ct.name = strings.Join(name, " ")
 		}
 	}
-	if org, ok := c.prop("ORG"); ok {
+	if org, ok := c.Prop("ORG"); ok {
 		ct.org = strings.Join(nonEmpty(structured(contactRaw(org))), ", ")
 	}
-	if p, ok := c.prop("PHOTO"); ok {
+	if p, ok := c.Prop("PHOTO"); ok {
 		if ph, ok := photoData(p); ok {
 			path := contactDir + strconv.Itoa(len(photos)+1) + extensionOf(ph.mime)
 			photos[path] = ph
 			ct.photo = path
 		}
 	}
-	for _, l := range c.all("TEL") {
+	for _, l := range c.All("TEL") {
 		label := LabelPhone
-		switch types := strings.ToUpper(l.params["TYPE"]); {
+		switch types := strings.ToUpper(l.Params["TYPE"]); {
 		case strings.Contains(types, "CELL"):
 			label = LabelMobile
 		case strings.Contains(types, "FAX"):
@@ -129,29 +131,29 @@ func readContact(c *dirComponent, photos map[string]photo, o Options) contact {
 		}, number)
 		ct.add(l, label, `<a href="`+xhtml.EscapeString(href)+`">`+xhtml.EscapeString(number)+"</a>")
 	}
-	for _, l := range c.all("EMAIL") {
+	for _, l := range c.All("EMAIL") {
 		address := strings.TrimPrefix(contactValue(l), "mailto:")
 		ct.add(l, LabelEmail, `<a href="mailto:`+xhtml.EscapeString(address)+`">`+xhtml.EscapeString(address)+"</a>")
 	}
-	for _, l := range c.all("ADR") {
+	for _, l := range c.All("ADR") {
 		ct.add(l, LabelAddress, addressLines(structured(contactRaw(l))))
 	}
-	for _, l := range c.all("URL") {
+	for _, l := range c.All("URL") {
 		ct.add(l, LabelWebsite, linkedText(contactValue(l)))
 	}
-	if l, ok := c.prop("BDAY"); ok {
+	if l, ok := c.Prop("BDAY"); ok {
 		ct.add(l, LabelBirthday, xhtml.EscapeString(birthday(contactValue(l), o)))
 	}
 	return ct
 }
 
 // add adds a line to the card, of the place its TYPE names.
-func (ct *contact) add(l dirLine, label Label, markup string) {
+func (ct *contact) add(l contentline.Line, label Label, markup string) {
 	if markup == "" {
 		return
 	}
 	row := contactRow{label: label, markup: markup}
-	types := strings.ToUpper(l.params["TYPE"])
+	types := strings.ToUpper(l.Params["TYPE"])
 	for p, name := range placeNames {
 		if strings.Contains(types, name) {
 			row.place, row.placed = Place(p), true
@@ -162,23 +164,25 @@ func (ct *contact) add(l dirLine, label Label, markup string) {
 
 // cardValue is the text value of the card's first line named name, ""
 // for none.
-func cardValue(c *dirComponent, name string) string {
-	l, _ := c.prop(name)
+func cardValue(c *contentline.Component, name string) string {
+	l, _ := c.Prop(name)
 	return contactValue(l)
 }
 
 // contactRaw is a line's value undone from its encoding (vCard 2.1's
 // QUOTED-PRINTABLE) and decoded from its CHARSET, its escapes kept.
-func contactRaw(l dirLine) string {
-	v := []byte(l.value)
-	if strings.EqualFold(l.params["ENCODING"], "QUOTED-PRINTABLE") {
+func contactRaw(l contentline.Line) string {
+	v := []byte(l.Value)
+	if strings.EqualFold(l.Params["ENCODING"], "QUOTED-PRINTABLE") {
 		v = transferDecoded("quoted-printable", v)
 	}
-	return string(decodeText(v, l.params["CHARSET"]))
+	return string(decodeText(v, l.Params["CHARSET"]))
 }
 
 // contactValue is a text line's value, decoded with its escapes undone.
-func contactValue(l dirLine) string { return strings.TrimSpace(dirText(contactRaw(l))) }
+func contactValue(l contentline.Line) string {
+	return strings.TrimSpace(contentline.Text(contactRaw(l)))
+}
 
 // structured is a structured value's components (N, ADR, ORG), split at
 // the semicolons not escaped, each with its escapes undone.
@@ -191,13 +195,13 @@ func structured(v string) []string {
 			b.WriteString(v[i : i+2])
 			i++
 		case v[i] == ';':
-			parts = append(parts, strings.TrimSpace(dirText(b.String())))
+			parts = append(parts, strings.TrimSpace(contentline.Text(b.String())))
 			b.Reset()
 		default:
 			b.WriteByte(v[i])
 		}
 	}
-	return append(parts, strings.TrimSpace(dirText(b.String())))
+	return append(parts, strings.TrimSpace(contentline.Text(b.String())))
 }
 
 // addressLines is an address (ADR: post office box, extended address,
@@ -222,9 +226,9 @@ func addressLines(parts []string) string {
 // 3.0's ENCODING) or in a data: URI (4.0), when it holds a PNG, JPEG or
 // GIF; false for any other, and for one it names elsewhere, which is not
 // fetched.
-func photoData(l dirLine) (photo, bool) {
-	v := strings.TrimSpace(l.value)
-	switch enc := strings.ToUpper(l.params["ENCODING"]); {
+func photoData(l contentline.Line) (photo, bool) {
+	v := strings.TrimSpace(l.Value)
+	switch enc := strings.ToUpper(l.Params["ENCODING"]); {
 	case enc == "B" || enc == "BASE64":
 	case strings.HasPrefix(strings.ToLower(v), "data:"):
 		head, data, ok := strings.Cut(v, ",")

@@ -797,14 +797,14 @@ height below that margin.
 
 ### Calendars
 
-`html/ics.go`, `html/directory.go`, `html/words.go`: an iCalendar file (`.ics`) is
+`html/ics.go`, `html/words.go`, over `lib/ical`, which reads the file: an iCalendar file (`.ics`) is
 `KindCalendar`: one page of its events by when they start, each its
 summary, when it is in the reader's zone (a day or a run of days; a
 moment in UTC, in a zone of the tz database its TZID names, or in a zone
 the calendar defines in a VTIMEZONE, yearly rules of the nth weekday of
 a month; a floating time, or one of a zone neither knows, in the
 reader's zone, never the process's own), where, how it repeats (an RRULE
-read into `html.Recurrence`, said by the reader's `Words`, a rule it
+read into `ical.Recurrence`, said by the reader's `Words`, a rule it
 cannot say a custom schedule), its organizer and attendees as `mailto:`
 links, its description with its escapes undone and its links made links,
 and its URL. Components are bounded in number and depth. Its labels and
@@ -818,8 +818,8 @@ body undone from its transfer encoding.
 
 ### Contacts
 
-`html/vcf.go`, `html/directory.go`: a vCard file (`.vcf`; vCard 2.1, 3.0
-and 4.0, which share the iCalendar syntax read by `directory.go`, with
+`html/vcf.go`: a vCard file (`.vcf`; vCard 2.1, 3.0
+and 4.0, which share the iCalendar syntax read by `lib/contentline`, with
 vCard 2.1's bare parameters and quoted-printable soft line breaks) is
 `KindContacts`: one page of its cards in order, each its photo carried in
 the line or a `data:` URI (PNG, JPEG or GIF; one named on the network is

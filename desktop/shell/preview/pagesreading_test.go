@@ -15,13 +15,13 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/cfb/cfbtest"
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/ical/icaltest"
 	"github.com/stubbedev/lys/lib/iwa/iwatest"
 	"github.com/stubbedev/lys/lib/metafile/metafiletest"
 	"github.com/stubbedev/lys/lib/plist/plisttest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/folio/doc/epstest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/certtest"
-	"github.com/stubbedev/lys/lib/third_party/folio/html/icstest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odptest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odstest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odttest"
@@ -724,7 +724,7 @@ func TestAWebArchiveShowsItsSavedPage(t *testing.T) {
 // each event's summary, when it is, how it repeats, its people's links.
 func TestACalendarShowsItsEvents(t *testing.T) {
 	t.Setenv("LANGUAGE", "de")
-	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "work.ics"), icstest.Sample()))
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "work.ics"), icaltest.Sample()))
 	if f.v.Renderer() != Document || f.v.pages.Pages() != 1 {
 		t.Fatalf("the calendar shows as %v of %d pages, want its page", f.v.Renderer(), f.v.pages.Pages())
 	}

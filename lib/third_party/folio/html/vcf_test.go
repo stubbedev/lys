@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/contentline"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/vcftest"
 )
 
@@ -85,7 +86,7 @@ func TestABrokenVCardFileDoesNotRead(t *testing.T) {
 	if _, err := openContacts(newByteReader([]byte("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")), 30, Plain); !errors.Is(err, ErrInvalid) {
 		t.Errorf("a file of no card = %v, want ErrInvalid", err)
 	}
-	deep := "BEGIN:VCARD\r\n" + strings.Repeat("BEGIN:X\r\n", dirDepth+1)
+	deep := "BEGIN:VCARD\r\n" + strings.Repeat("BEGIN:X\r\n", contentline.MaxDepth+1)
 	if _, err := Load([]byte(deep)); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("a card nested past the bound = %v, want ErrUnsupported", err)
 	}
@@ -99,15 +100,15 @@ func TestABrokenVCardFileDoesNotRead(t *testing.T) {
 // is none.
 func TestAPhotoIsAPictureItHolds(t *testing.T) {
 	for _, c := range []struct {
-		l    dirLine
+		l    contentline.Line
 		mime string
 	}{
-		{dirLine{params: map[string]string{"ENCODING": "b"}, value: "iVBORw0K"}, "image/png"},
-		{dirLine{params: map[string]string{"ENCODING": "BASE64"}, value: "/9j/4A=="}, "image/jpeg"},
-		{dirLine{params: map[string]string{}, value: "data:image/gif;base64,R0lGODlh"}, "image/gif"},
-		{dirLine{params: map[string]string{}, value: "data:image/png,raw"}, ""},
-		{dirLine{params: map[string]string{"ENCODING": "b"}, value: "aGVsbG8="}, ""},
-		{dirLine{params: map[string]string{"VALUE": "uri"}, value: "https://example.com/a.png"}, ""},
+		{contentline.Line{Params: map[string]string{"ENCODING": "b"}, Value: "iVBORw0K"}, "image/png"},
+		{contentline.Line{Params: map[string]string{"ENCODING": "BASE64"}, Value: "/9j/4A=="}, "image/jpeg"},
+		{contentline.Line{Params: map[string]string{}, Value: "data:image/gif;base64,R0lGODlh"}, "image/gif"},
+		{contentline.Line{Params: map[string]string{}, Value: "data:image/png,raw"}, ""},
+		{contentline.Line{Params: map[string]string{"ENCODING": "b"}, Value: "aGVsbG8="}, ""},
+		{contentline.Line{Params: map[string]string{"VALUE": "uri"}, Value: "https://example.com/a.png"}, ""},
 	} {
 		ph, ok := photoData(c.l)
 		if ok != (c.mime != "") || ph.mime != c.mime {

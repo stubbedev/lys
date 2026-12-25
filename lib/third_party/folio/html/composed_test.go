@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/ical"
 )
 
 // pageLinks are the addresses a page's links lead out to.
@@ -44,6 +46,6 @@ func (shoutingWords) Localized(key string, entries map[string]string) string {
 	return cmp.Or(entries[key+"[en]"], entries[key])
 }
 
-func (shoutingWords) Repeats(r Recurrence, _ *time.Location) string {
+func (shoutingWords) Repeats(r ical.Recurrence, _ *time.Location) string {
 	return "REPEATS " + strconv.Itoa(int(r.Every))
 }

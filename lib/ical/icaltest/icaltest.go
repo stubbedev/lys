@@ -1,5 +1,5 @@
-// Package icstest writes iCalendar files (.ics) for tests.
-package icstest
+// Package icaltest writes iCalendar files (.ics) for tests.
+package icaltest
 
 import "strings"
 
@@ -16,7 +16,7 @@ func Sample() []byte {
 	lines := []string{
 		"BEGIN:VCALENDAR",
 		"VERSION:2.0",
-		"PRODID:-//lys//icstest//EN",
+		"PRODID:-//lys//icaltest//EN",
 		"X-WR-CALNAME:Work",
 		"BEGIN:VTIMEZONE",
 		"TZID:W. Europe Standard Time",
