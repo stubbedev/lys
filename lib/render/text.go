@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/image/math/fixed"
@@ -1480,7 +1481,8 @@ func (c *Chain) heard(s *ShapedText) *ShapedText {
 
 // shapeUncached does the run-splitting and shaping work, bypassing the
 // cache: each directional run splits per covering face, shaped with its
-// own embedding direction.
+// own embedding direction, and those of a right-to-left one laid out from
+// its end (UAX #9 rule L2).
 func (c *Chain) shapeUncached(s string, px float64, d text.Direction, sp Spacing) *ShapedText {
 	if s == "" {
 		return newShapedText(s, px, text.RTL(s, d), []shapedRun{c.primary.shapeRun(nil, px, 0, false, sp)})
@@ -1488,24 +1490,58 @@ func (c *Chain) shapeUncached(s string, px float64, d text.Direction, sp Spacing
 	runs := make([]shapedRun, 0, 1)
 	pending := false
 	bidiPieces(s, d, func(piece []rune, start int, rtl bool) {
-		for i := 0; i < len(piece); {
-			f, missed := c.faceFor(piece[i])
-			pending = pending || missed
-			j := i + 1
-			for ; j < len(piece); j++ {
-				g, missed := c.faceFor(piece[j])
-				if g != f {
-					break
-				}
-				pending = pending || missed
-			}
-			runs = append(runs, f.shapeRun(piece[i:j], px, start+i, rtl, sp))
-			i = j
+		var few [4]facedRunes
+		faced, missed := c.faceRuns(few[:0], piece)
+		pending = pending || missed
+		if rtl {
+			slices.Reverse(faced)
+		}
+		for _, f := range faced {
+			runs = append(runs, f.face.shapeRun(piece[f.start:f.end], px, start+f.start, rtl, sp))
 		}
 	})
 	sh := newShapedText(s, px, text.RTL(s, d), runs)
 	sh.pending = pending
 	return sh
+}
+
+// facedRunes is the runes [start, end) of a directional run that shape with
+// face. A joining one is spaces and punctuation alone.
+type facedRunes struct {
+	face       *Typeface
+	start, end int
+	joining    bool
+}
+
+// faceRuns appends to dst the runs of piece that share a face, in logical
+// order; pending while a face of theirs is on its way. Spaces and punctuation
+// between two words of one face are drawn with it where it has them, so a
+// sentence in a fallback's script stays in one font.
+func (c *Chain) faceRuns(dst []facedRunes, piece []rune) (out []facedRunes, pending bool) {
+	for at, r := range piece {
+		face, missed := c.faceFor(r)
+		pending = pending || missed
+		joining := unicode.IsSpace(r) || unicode.IsPunct(r)
+		last := len(dst) - 1
+		switch {
+		case last >= 0 && dst[last].face == face:
+			dst[last].end = at + 1
+			dst[last].joining = dst[last].joining && joining
+		case last >= 1 && dst[last].joining && dst[last-1].face == face && inWord(piece[dst[last].start-1]) && inWord(r) && face.coversAll(piece[dst[last].start:dst[last].end]):
+			dst = dst[:last]
+			dst[last-1].end = at + 1
+			dst[last-1].joining = dst[last-1].joining && joining
+		default:
+			dst = append(dst, facedRunes{face: face, start: at, end: at + 1, joining: joining})
+		}
+	}
+	return dst, pending
+}
+
+func inWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsMark(r) }
+
+func (t *Typeface) coversAll(rs []rune) bool {
+	return !slices.ContainsFunc(rs, func(r rune) bool { return !t.Covers(r) })
 }
 
 // Draw paints a shaped line; see ShapedText.Draw.
