@@ -1,6 +1,7 @@
 package htmlview
 
 import (
+	"errors"
 	"image"
 	"slices"
 	"strings"
@@ -67,6 +68,73 @@ func TestWhatAChangeOfTheSelectionRedrawsIsAllItChanges(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A press, a drag and a release leave the document as one drawn afresh in the
+// state they put it in, and a press redraws nothing where no rule names it.
+func TestAPressShowsTheStyleOfWhatIsPressed(t *testing.T) {
+	const page = `<style>*{margin:0}p{height:60px}%s</style><p>first</p><p>before <a href="#a" id="l">a link</a> after</p><p>last</p>`
+	for name, c := range map[string]struct {
+		rule  string
+		shows bool
+	}{
+		"a colour":          {"#l:active{color:#c00}", true},
+		"a background":      {"#l:active{background:#ff0}", true},
+		"a layout":          {"#l:active{padding:0 9px}", true},
+		"the paragraph":     {"p:active{background:#ff0}", true},
+		"the focus":         {"#l:focus{outline:0;background:#ff0}", true},
+		"what is hovered":   {"#l:hover{color:#c00}", false},
+		"nothing to change": {"a{outline:0}", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := prepare(t, strings.Replace(page, "%s", c.rule, 1), nil, Viewport{Width: 300, DPR: 1.5})
+			x, y := linkCentre(t, d)
+			if _, _, err := d.Hover(x, y); err != nil {
+				t.Fatal(err)
+			}
+			hovered := whole(t, d)
+			for _, step := range []struct {
+				name string
+				do   func() error
+			}{
+				{"the press", func() error { return d.Press(x, y, 1, false) }},
+				{"a drag away", func() error { return d.Drag(x, 5) }},
+				{"the release", func() error { return d.Release(x, 5) }},
+				{"a press beside it", func() error { return d.Press(x, 5, 1, false) }},
+				{"its release over the link", func() error { return d.Release(x, y) }},
+			} {
+				if err := step.do(); err != nil {
+					t.Fatalf("%s: %v", step.name, err)
+				}
+				got := whole(t, d)
+				if step.name == "the press" && slices.Equal(got.Pix, hovered.Pix) == c.shows {
+					t.Errorf("the press shows a change %t, want %t", !c.shows, c.shows)
+				}
+				if err := d.restart(); err != nil {
+					t.Fatal(err)
+				}
+				if want := whole(t, d); !slices.Equal(got.Pix, want.Pix) {
+					t.Errorf("after %s the document is not as it is drawn afresh", step.name)
+				}
+			}
+		})
+	}
+}
+
+func TestAPressNoRuleNamesRedrawsNothing(t *testing.T) {
+	d := prepare(t, `<style>a:focus{outline:0}</style><p>before <a href="#a" id="l">a link</a> after</p>`, nil, Viewport{Width: 300, DPR: 1})
+	tile, err := d.tile(place{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, y := linkCentre(t, d)
+	version := tile.shown.Version
+	if err := errors.Join(d.Press(x, y, 1, false), d.Release(x, y)); err != nil {
+		t.Fatal(err)
+	}
+	if tile.shown.Version != version {
+		t.Errorf("the press redraws %v", tile.shown.Dirty)
 	}
 }
 

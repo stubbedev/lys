@@ -108,6 +108,9 @@ cost the square of the lines of a selected text.
 the elements `onehtml`'s `Styles.WithInteraction` lists, not every
 element of the document (#986).
 
+`anim_comp.go`: `Page.RepaintCount` tells a press that restyled something
+from one that only pressed it (#1216).
+
 ### Restyles that change only paint lay nothing out
 
 `restyle_paint.go`, `page_sync.go`, `change.go`, `paint.go`, `page.go`:

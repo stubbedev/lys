@@ -73,20 +73,18 @@ func colorOf(c render.Color) onerender.Color {
 // selects the paragraph.
 func (d *Document) Press(x, y float64, clicks int, extend bool) error {
 	d.sel.goes, d.pressed = false, true
-	return d.input(func() onerender.Change {
-		vx, vy := d.atPoint(x, y)
-		in := onerender.PointerInput{Action: onerender.PointerDown, X: vx, Y: vy, ClickCount: 1}
-		if extend {
-			in.Modifiers = onerender.ModShift
-		}
-		if clicks >= paragraphClicks {
-			in.ClickCount = paragraphClicks
-		}
-		change := d.page.Pointer(in)
+	vx, vy := d.atPoint(x, y)
+	in := onerender.PointerInput{Action: onerender.PointerDown, X: vx, Y: vy, ClickCount: 1}
+	if extend {
+		in.Modifiers = onerender.ModShift
+	}
+	if clicks >= paragraphClicks {
+		in.ClickCount = paragraphClicks
+	}
+	return d.point(in, func() {
 		if clicks == wordClicks {
 			d.selectWord()
 		}
-		return change
 	})
 }
 
@@ -105,10 +103,54 @@ func (d *Document) Release(x, y float64) error {
 }
 
 func (d *Document) pointer(action onerender.PointerAction, x, y float64) error {
-	return d.input(func() onerender.Change {
-		vx, vy := d.atPoint(x, y)
-		return d.page.Pointer(onerender.PointerInput{Action: action, X: vx, Y: vy, ClickCount: 1})
+	vx, vy := d.atPoint(x, y)
+	return d.point(onerender.PointerInput{Action: action, X: vx, Y: vy, ClickCount: 1}, func() {})
+}
+
+// point gives the page the input in, then does then, and redraws the lines
+// whose highlight that changed and the elements it restyled: those the pointer
+// came to or left, those pressed or let go, and those that got the focus or
+// lost it.
+func (d *Document) point(in onerender.PointerInput, then func()) error {
+	from, active, focused := d.hover, d.active, d.page.Focused()
+	d.hover, _ = d.page.Under(in.X, in.Y)
+	switch in.Action {
+	case onerender.PointerDown:
+		d.active = d.hover
+	case onerender.PointerUp:
+		d.active = onerender.NoNode
+	default:
+		if d.hover == from {
+			return d.input(func() onerender.Change { return d.page.Pointer(in) })
+		}
+	}
+	before := d.selected()
+	change, err := d.recoloured(func() onerender.Change {
+		repaints := d.page.RepaintCount()
+		change := d.page.Pointer(in)
+		then()
+		if change < onerender.ChangeRelayout && d.page.RepaintCount() == repaints {
+			return onerender.ChangeNone
+		}
+		return change
 	})
+	switch {
+	case err != nil:
+		return err
+	case change >= onerender.ChangeRelayout:
+		return d.relayOut()
+	}
+	band := d.reselected(before)
+	if change >= onerender.ChangePatch {
+		band = band.Union(d.pathBand(from, d.hover))
+		if active != d.active {
+			band = band.Union(d.pathBand(active, d.active))
+		}
+		if to := d.page.Focused(); to != focused {
+			band = band.Union(d.pathBand(focused, to))
+		}
+	}
+	return d.redraw(band)
 }
 
 // input applies an input to the page and redraws the lines whose highlight it
@@ -121,12 +163,17 @@ func (d *Document) input(apply func() onerender.Change) error {
 	if change := apply(); change >= onerender.ChangeRelayout {
 		return d.relayOut()
 	}
+	return d.redraw(d.reselected(before))
+}
+
+// reselected is the band whose highlight changed since before was selected.
+func (d *Document) reselected(before passage) image.Rectangle {
 	after := d.selected()
 	if before.anchor == after.anchor {
 		// The highlight changes between the old and the new focus alone.
-		return d.redraw(d.bandOf(passage{before.focus, after.focus}))
+		return d.bandOf(passage{before.focus, after.focus})
 	}
-	return d.redraw(d.bandOf(before).Union(d.bandOf(after)))
+	return d.bandOf(before).Union(d.bandOf(after))
 }
 
 // passage is the text from one position to another, either of which may come

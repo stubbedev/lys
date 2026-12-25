@@ -579,6 +579,11 @@ func (p *Page) PatchAnimations(l *DisplayList, d *DamageRegion) (needPaint bool)
 // host or test sees whether a change cost a layout.
 func (p *Page) LayoutCount() int { return p.layouts }
 
+// RepaintCount is how many changes the page has painted without a layout, such
+// as an element's restyled in what it paints alone: a [ChangeRepaint] that did
+// not raise it is an element pressed or let go, or a scroll.
+func (p *Page) RepaintCount() uint64 { return p.repaints }
+
 // boxOfNode is the box made for a node, nil before boxes exist.
 func (p *Page) boxOfNode(id NodeID) *Box {
 	if int(id) >= len(p.boxOf) {

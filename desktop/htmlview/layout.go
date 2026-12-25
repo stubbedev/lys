@@ -54,10 +54,11 @@ type layout struct {
 	width, height float64
 	photos        []photo
 	spans         map[string]span
-	// hover is the element of the page the pointer is over, and passing the
-	// colours its text had before that restyled it.
-	hover   onerender.NodeID
-	passing []styled
+	// hover is the element of the page the pointer is over, active the one it
+	// is pressed on, and passing the colours its text had before that restyled
+	// it.
+	hover, active onerender.NodeID
+	passing       []styled
 	// changes is how many its pictures had when the page was made, which shows
 	// them as they are after those, and passes how many times the document was
 	// laid out by then.
