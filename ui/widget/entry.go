@@ -1606,7 +1606,7 @@ func (e *Entry) KeyAction(a KeyAction, mods Mods) {
 	shift := mods&ModShift != 0
 	ctrl := mods&ModCtrl != 0
 	if a == KeyBackspace && mods&(ModCtrl|ModAlt) == 0 && e.composing() && e.editable() {
-		e.peText = e.peText[:len(e.peText)-1]
+		e.setPreedit(e.peText[:len(e.peText)-1])
 		e.peCur = min(e.peCur, len(e.peText))
 		if len(e.peText) == 0 {
 			e.endPreedit()

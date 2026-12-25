@@ -190,14 +190,20 @@ func (e *Entry) composing() bool { return e.peText != nil }
 // on show.
 func (e *Entry) Composing() bool { return e.composing() }
 
+// setPreedit makes text the composing text, nil for none, dropping the
+// display spliced from the last.
+func (e *Entry) setPreedit(text []rune) {
+	e.peText = text
+	e.peDisp, e.peDispStr = nil, ""
+}
+
 // clearPreedit drops the composing display, restoring the caret to the
 // insertion point it was composing at.
 func (e *Entry) clearPreedit() {
 	if !e.composing() {
 		return
 	}
-	e.peText = nil
-	e.peDisp, e.peDispStr = nil, ""
+	e.setPreedit(nil)
 	e.cursor, e.anchor = e.peAt, e.peAt
 }
 
@@ -212,9 +218,10 @@ func (e *Entry) endPreedit() {
 
 // displayRunes is the text on show: the contents with any composing
 // text spliced in at the caret. The splice and its string form are
-// memoized — the composing frame reads them several times — and every
-// mutation clears the preedit first, so the memo cannot outlive the
-// text it was built from.
+// memoized — the composing frame reads them several times — and dropped
+// with the composing text (setPreedit); every mutation of the contents
+// clears the preedit first, so the memo cannot outlive the text it was
+// built from.
 func (e *Entry) displayRunes() []rune {
 	if !e.composing() {
 		return e.runes
@@ -257,10 +264,9 @@ func (e *Entry) IMEPreedit(text string, cursorBegin, cursorEnd int) {
 	if _, _, active := e.Selection(); active {
 		e.collapse()
 	}
-	e.peText = []rune(text)
+	e.setPreedit([]rune(text))
 	e.peAt = e.cursor
 	e.peCur = imePreeditCaret(text, cursorBegin, cursorEnd)
-	e.peDisp, e.peDispStr = nil, ""
 	e.panToCaret()
 }
 

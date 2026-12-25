@@ -69,6 +69,22 @@ func TestEntryIMEPreedit(t *testing.T) {
 		}
 	})
 
+	t.Run("backspace takes a composing rune off the display", func(t *testing.T) {
+		e := newIMEEntry(t)
+		e.IMEPreedit("せかい", 9, 9)
+		for _, want := range []string{"heせかllo", "heせllo", "hello"} {
+			// A frame reads the display between two keys.
+			e.displayRunes()
+			e.KeyAction(KeyBackspace, 0)
+			if got := string(e.displayRunes()); got != want {
+				t.Errorf("display = %q, want %q", got, want)
+			}
+		}
+		if e.Composing() || e.Text() != "hello" {
+			t.Errorf("composing %v over %q, want it over and the contents hello", e.Composing(), e.Text())
+		}
+	})
+
 	t.Run("hidden composing caret hides the caret", func(t *testing.T) {
 		e := newIMEEntry(t)
 		e.IMEPreedit("x", -1, -1)
