@@ -8,9 +8,7 @@ import (
 
 const (
 	keptDisplays = 8
-	// keptBytes is the most memory the layouts of the messages kept beside the
-	// one shown hold, and the most their forms do.
-	keptBytes = 64 << 20
+	keptBytes    = 64 << 20
 )
 
 type kept struct {
@@ -27,10 +25,14 @@ func (k kept) layoutSize() int {
 	return k.open.doc.LayoutSize()
 }
 
-// displays are the messages opened last, the latest at the end. Past
-// keptBytes the oldest lose their layouts, to be laid out again from their
-// forms, and past that of forms they leave.
-type displays struct{ recent []kept }
+// displays are the messages opened last, the latest at the end. budget is the
+// most memory the layouts of those beside the one shown hold, and the most
+// their forms do. Past it the oldest lose their layouts, to be laid out again
+// from their forms, and past that of forms they leave.
+type displays struct {
+	recent []kept
+	budget int
+}
 
 func (d *displays) at(id int64) int {
 	return slices.IndexFunc(d.recent, func(k kept) bool { return k.id == id })
@@ -66,9 +68,9 @@ func (d *displays) trim(shown int64) {
 }
 
 // pastBudget gives leave the oldest messages, until those beside the one shown
-// are together within keptBytes by size.
+// are together within the budget by size.
 func (d *displays) pastBudget(size func(kept) int, shown int64, leave func(*kept)) {
-	over := -keptBytes
+	over := -d.budget
 	for _, k := range d.recent {
 		if k.id != shown {
 			over += size(k)

@@ -18,8 +18,11 @@ import (
 
 func shownAt(id int64) opened { return opened{envelope: mailapi.Envelope{ID: id}} }
 
+// testBudget is what a layout of a few hundred elements passes.
+const testBudget = 4 << 20
+
 func TestTheLastFewDisplaysAreKeptAndTheOldestLeave(t *testing.T) {
-	var d displays
+	d := displays{budget: testBudget}
 	for id := range int64(keptDisplays) {
 		d.put(id, shownAt(id), id)
 	}
@@ -51,7 +54,7 @@ func formOf(t *testing.T, raw string) bodyview.Form {
 }
 
 func TestShowingAMessageAgainReplacesItsDisplay(t *testing.T) {
-	var d displays
+	d := displays{budget: testBudget}
 	d.put(1, opened{form: formOf(t, "Subject: a\r\n\r\ntext")}, 1)
 	d.put(1, opened{}, 1)
 	if o, ok := d.get(1); !ok || o.form.Size() != 0 {
@@ -63,7 +66,7 @@ func TestShowingAMessageAgainReplacesItsDisplay(t *testing.T) {
 }
 
 func TestAMessageKeptIsCompletedWhereItIs(t *testing.T) {
-	var d displays
+	d := displays{budget: testBudget}
 	d.put(1, shownAt(1), 1)
 	d.put(2, shownAt(2), 2)
 	form := formOf(t, "Subject: a\r\n\r\ntext")
@@ -76,7 +79,7 @@ func TestAMessageKeptIsCompletedWhereItIs(t *testing.T) {
 
 func TestMessagesAreKeptWithinTheirBudget(t *testing.T) {
 	var conf config.Config
-	form := formOf(t, "Content-Type: text/html\r\n\r\n<p>"+strings.Repeat("many words ", keptBytes*2/5/170/11))
+	form := formOf(t, "Content-Type: text/html\r\n\r\n<p>"+strings.Repeat("many words ", testBudget*2/5/170/11))
 	laid, err := form.LayOut(context.Background(), bodyview.Layout{
 		Look: htmlview.Look{TextPx: 14}, At: htmlview.Viewport{Width: 800, DPR: 1},
 		Host: htmlview.Host{Fonts: htmlview.NewFonts(fontfiles.Installed{}, func() htmlview.Families { return htmlview.FamiliesOf(conf.General) }, log.New(io.Discard, "", 0))},
@@ -85,7 +88,7 @@ func TestMessagesAreKeptWithinTheirBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	withPictures := func(share float64) opened {
-		return opened{form: form.With(map[string][]byte{"cid:a": make([]byte, int(keptBytes*share))}), doc: laid.Document}
+		return opened{form: form.With(map[string][]byte{"cid:a": make([]byte, int(testBudget*share))}), doc: laid.Document}
 	}
 	text, pictures, over := opened{form: form, doc: laid.Document}, withPictures(0.4), withPictures(1.1)
 	for name, c := range map[string]struct {
@@ -100,7 +103,7 @@ func TestMessagesAreKeptWithinTheirBudget(t *testing.T) {
 		"the one shown is kept whatever its size":     {[]opened{text, over}, 1, []int64{0, 1}, []int64{0, 1}},
 		"one that is large and not shown is not kept": {[]opened{text, over}, 0, []int64{0}, []int64{0}},
 	} {
-		var d displays
+		d := displays{budget: testBudget}
 		for id, o := range c.put {
 			d.put(int64(id), o, min(int64(id), c.shown))
 		}
@@ -119,8 +122,9 @@ func TestMessagesAreKeptWithinTheirBudget(t *testing.T) {
 
 func TestAMessageWhoseLayoutLeftIsShownWithoutTheService(t *testing.T) {
 	f := twoAccounts(t)
-	f.shown[2] = shownMail{raw: "Subject: Kernel\r\nContent-Type: text/html\r\n\r\n<p>" + strings.Repeat("many words ", keptBytes/170/11)}
+	f.shown[2] = shownMail{raw: "Subject: Kernel\r\nContent-Type: text/html\r\n\r\n<p>words" + strings.Repeat("<b></b>", testBudget>>11)}
 	hs := newHarness(t, f)
+	hs.c.reader.shown.budget = testBudget
 	hs.start()
 	document := func(subject string) (doc *htmlview.Document) {
 		hs.pickMessage(t, subject)

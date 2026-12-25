@@ -96,7 +96,7 @@ type reader struct {
 }
 
 func newReader(c *Client) *reader {
-	r := &reader{c: c, stop: func() {}, reading: map[int64]htmlview.Reading{}}
+	r := &reader{c: c, stop: func() {}, reading: map[int64]htmlview.Reading{}, shown: displays{budget: keptBytes}}
 	cfg := c.cfg
 	r.view = htmlwidget.New(htmlwidget.Config{Scale: func() float64 { return cfg.Scale }, OnLink: c.follow, OnReading: func(how htmlview.Reading) { r.reading[r.current] = how }, Invoke: cfg.Host.Invoke, Log: cfg.Log, Font: cfg.Font})
 	r.view.AddClass("mail-reader-view")

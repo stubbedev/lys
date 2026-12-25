@@ -2791,6 +2791,7 @@
       "desktop/imagedecode",
       "desktop/offheap",
       "lib/exif",
+      "lib/htmlmark",
       "lib/render",
       "lib/text",
       "lib/third_party/onehtml",
@@ -2869,6 +2870,7 @@
       "desktop/imagedecode/imagedecodetest",
       "desktop/shell/treetest",
       "lib/gputest",
+      "lib/htmlmark",
       "lib/logtest",
       "lib/xcursor",
       "ui/anim",
@@ -6363,6 +6365,7 @@
       "lib/intconv"
     ],
     "external": [
+      "bytes",
       "errors",
       "fmt",
       "golang.org/x/sys/unix",
@@ -7337,6 +7340,7 @@
       "testing/fstest"
     ]
   },
+  "lib/htmlmark": {},
   "lib/htmlnode": {
     "external": [
       "golang.org/x/net/html",
@@ -12907,6 +12911,7 @@
   "mail/body": {
     "imports": [
       "lib/filemagic",
+      "lib/htmlmark",
       "lib/htmlnode",
       "lib/intconv",
       "lib/kernfs",
@@ -12914,6 +12919,7 @@
       "lib/mailpart",
       "lib/mediatype",
       "lib/urischeme",
+      "mail/answer",
       "mail/charset",
       "mail/envelope",
       "mail/header",
