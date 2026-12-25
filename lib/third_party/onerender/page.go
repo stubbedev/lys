@@ -201,6 +201,7 @@ type Page struct {
 	restyled    []restyle
 	repaints    uint64
 	view        selView
+	selected    int // how many fragments of text the selection was looked for in; tests bound it
 	ink         map[inkKey]*glyphInk
 	// userFrom is where the options the caller gave start in styleOpts.
 	userFrom int

@@ -1,8 +1,12 @@
 package onerender
 
 import (
+	"iter"
 	"math"
+	"slices"
+	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // Document text selection (HTML Standard section 6.7 and the Selection API;
@@ -54,17 +58,74 @@ func (p *Page) selectableItems() ([]selItem, map[NodeID]int) {
 		return c.items, c.order
 	}
 	items, order := p.listSelectable()
-	p.selectable = &selectableList{layouts: p.layouts, items: items, order: order, segs: map[segKey][]int32{}}
+	p.selectable = &selectableList{layouts: p.layouts, items: items, order: order, segs: map[segKey][]int32{}, texts: map[NodeID]*selectableText{}}
 	return items, order
 }
 
 // selectableList is what selectableItems listed after a layout, and the
-// source maps of the text fragments the selection was read through since.
+// source maps of the text fragments the selection was read through since, with
+// what was found of the text nodes a selection began or ended in and of where
+// the lines lie.
 type selectableList struct {
 	layouts int
 	items   []selItem
 	order   map[NodeID]int
 	segs    map[segKey][]int32
+	texts   map[NodeID]*selectableText
+	lines   *selectableLines
+}
+
+// selectableText is a text node a selection begins or ends in: how long it is,
+// in UTF-16 units, and its fragments.
+type selectableText struct {
+	units  int
+	pieces []textPiece
+}
+
+// textPiece is a fragment of a text node, which shows the characters of its
+// data from from to to. upTo is the furthest to of the pieces before it and its
+// own, and since the least from of its own and those after.
+type textPiece struct {
+	fr          fragRect
+	from, to    int
+	upTo, since int
+}
+
+// textOf is what a selection needs to know of a text node, found once for a
+// layout.
+func (p *Page) textOf(id NodeID) *selectableText {
+	p.selectableItems()
+	if t := p.selectable.texts[id]; t != nil {
+		return t
+	}
+	frags := p.fragIndex()[id]
+	t := &selectableText{units: utf16Len(p.tree.Text(id)), pieces: make([]textPiece, len(frags))}
+	upTo := 0
+	for i, fr := range frags {
+		from, to := 0, 0
+		if f := fr.f; f.Box != nil && f.Box.Style != nil && f.Text != "" {
+			_, last := utf8.DecodeLastRuneInString(f.Text)
+			if m := p.sourceMap(f); f.psOff < len(m) {
+				from, to = int(m[f.psOff]), int(m[min(f.psOff+len(f.Text)-last, len(m)-1)])+1
+			}
+		}
+		upTo = max(upTo, to)
+		t.pieces[i] = textPiece{fr: fr, from: from, to: to, upTo: upTo}
+	}
+	since := math.MaxInt
+	for i := range slices.Backward(t.pieces) {
+		since = min(since, t.pieces[i].from)
+		t.pieces[i].since = since
+	}
+	p.selectable.texts[id] = t
+	return t
+}
+
+// within are the pieces of a text less those at either end that show nothing of
+// its data from lo to hi.
+func (t *selectableText) within(lo, hi int) []textPiece {
+	ps := t.pieces[sort.Search(len(t.pieces), func(i int) bool { return t.pieces[i].upTo > lo }):]
+	return ps[:sort.Search(len(ps), func(i int) bool { return ps[i].since >= hi })]
 }
 
 func (p *Page) sourceMap(f *Fragment) []int32 { return sourceMapIn(p.segMemo(), f) }
@@ -75,9 +136,10 @@ func sourceMapIn(memo map[segKey][]int32, f *Fragment) []int32 {
 		return m
 	}
 	m := textSourceMap(f.Box.Text, f.Box.Style, f.psFlags)
-	if len(memo) < 4096 {
-		memo[k] = m
+	if len(memo) >= 4096 {
+		clear(memo)
 	}
+	memo[k] = m
 	return m
 }
 
@@ -134,11 +196,14 @@ func (p *Page) listSelectable() ([]selItem, map[NodeID]int) {
 // selectionBounds returns the selection's start and end in document order and their
 // item indexes; ok is false when a boundary is no longer a selectable node.
 func (p *Page) selectionBounds(order map[NodeID]int) (start, end TextPosition, si, ei int, ok bool) {
-	s := p.sel
-	if s == nil {
+	if p.sel == nil {
 		return
 	}
-	a, f := s.anchor, s.focus
+	return p.inOrder(order, p.sel.anchor, p.sel.focus)
+}
+
+// inOrder is selectionBounds of a selection from a to f.
+func (p *Page) inOrder(order map[NodeID]int, a, f TextPosition) (start, end TextPosition, si, ei int, ok bool) {
 	ia, okA := order[a.Node]
 	ifo, okF := order[f.Node]
 	if !okA || !okF {
@@ -147,10 +212,8 @@ func (p *Page) selectionBounds(order map[NodeID]int) (start, end TextPosition, s
 	if ia > ifo || ia == ifo && a.Offset > f.Offset {
 		a, f, ia, ifo = f, a, ifo, ia
 	}
-	n := utf16Len(p.tree.Text(a.Node))
-	a.Offset = min(max(a.Offset, 0), n)
-	n = utf16Len(p.tree.Text(f.Node))
-	f.Offset = min(max(f.Offset, 0), n)
+	a.Offset = min(max(a.Offset, 0), p.textOf(a.Node).units)
+	f.Offset = min(max(f.Offset, 0), p.textOf(f.Node).units)
 	return a, f, ia, ifo, true
 }
 
@@ -273,16 +336,14 @@ func (p *Page) SelectedText() string {
 		return ""
 	}
 	p.Layout()
-	items, order := p.selectableItems()
-	start, end, si, ei, ok := p.selectionBounds(order)
-	if !ok || start == end {
+	v := p.selView()
+	if v == nil {
 		return ""
 	}
 	var out strings.Builder
 	var prev *selSeg
-	memo := p.segMemo()
-	for i := si; i <= ei; i++ {
-		it := items[i]
+	for i := v.si; i <= v.ei; i++ {
+		it := v.items[i]
 		if it.br {
 			if prev != nil || out.Len() > 0 {
 				out.WriteByte('\n')
@@ -290,19 +351,13 @@ func (p *Page) SelectedText() string {
 			prev = nil
 			continue
 		}
-		lo, hi := 0, math.MaxInt32
-		if it.id == start.Node {
-			lo = start.Offset
-		}
-		if it.id == end.Node {
-			hi = end.Offset
-		}
+		lo, hi := v.of(it.id)
 		for _, fr := range p.fragIndex()[it.id] {
 			f := fr.f
 			if f.Box == nil || f.Box.Style == nil || f.Box.Style.Visible != VisibilityVisible {
 				continue
 			}
-			b0, b1, d0, d1 := p.fragSegment(f, lo, hi, memo)
+			b0, b1, d0, d1 := p.fragSegment(f, lo, hi, v.memo)
 			if b0 >= b1 {
 				continue
 			}
@@ -460,24 +515,60 @@ func lineOfFragment(f *Fragment) *Fragment {
 // px at the current scroll offsets: one per run of selected glyphs on a
 // line. They are what the page paints as the selection highlight.
 func (p *Page) SelectionRects() []Rect {
-	v := p.selView()
-	if v == nil {
+	if p.sel == nil {
 		return nil
 	}
-	var out []Rect
-	for i := v.si; i <= v.ei; i++ {
-		it := v.items[i]
-		if it.br {
-			continue
+	return slices.Collect(p.RangeRects(p.sel.anchor, p.sel.focus))
+}
+
+// RangeRects are the rectangles a selection from one position to another
+// covers, in either order, as [Page.SelectionRects] has them of the one the page
+// holds. Where a selection's focus moves, those from the old to the new are all
+// that change. They hold until the page next changes.
+func (p *Page) RangeRects(from, to TextPosition) iter.Seq[Rect] {
+	return func(yield func(Rect) bool) {
+		if !p.laidOut {
+			return
 		}
-		for _, fr := range p.fragIndex()[it.id] {
-			r := p.shifted(fr)
-			for _, sp := range v.spans(p, fr.f, it.id) {
-				out = append(out, Rect{r.X + sp[0], r.Y, sp[1] - sp[0], r.H})
+		v, ok := p.viewOf(from, to, nil)
+		if !ok {
+			return
+		}
+		for i := v.si; i <= v.ei; i++ {
+			if it := v.items[i]; !it.br && !v.rects(p, it.id, yield) {
+				return
 			}
 		}
 	}
-	return out
+}
+
+// rects yields the rectangles the selection covers of a text node, until yield
+// says to stop.
+func (v *selView) rects(p *Page, id NodeID, yield func(Rect) bool) bool {
+	of := func(fr fragRect) bool {
+		r := p.shifted(fr)
+		p.selected++
+		for _, sp := range v.spans(p, fr.f, id) {
+			if !yield(Rect{r.X + sp[0], r.Y, sp[1] - sp[0], r.H}) {
+				return false
+			}
+		}
+		return true
+	}
+	if lo, hi := v.of(id); lo > 0 || hi < math.MaxInt {
+		for _, piece := range p.textOf(id).within(lo, hi) {
+			if !of(piece.fr) {
+				return false
+			}
+		}
+		return true
+	}
+	for _, fr := range p.fragIndex()[id] {
+		if !of(fr) {
+			return false
+		}
+	}
+	return true
 }
 
 // selView is a selection resolved against the current layout, for painting.
@@ -496,13 +587,36 @@ func (p *Page) selView() *selView {
 	if p.sel == nil || !p.laidOut {
 		return nil
 	}
-	items, order := p.selectableItems()
-	start, end, si, ei, ok := p.selectionBounds(order)
-	if !ok || start == end {
+	v, ok := p.viewOf(p.sel.anchor, p.sel.focus, p.view.spanned[:0])
+	if !ok {
 		return nil
 	}
-	p.view = selView{items: items, order: order, start: start, end: end, si: si, ei: ei, memo: p.selectable.segs, spanned: p.view.spanned[:0]}
+	p.view = v
 	return &p.view
+}
+
+// viewOf resolves a selection from one position to another, which puts its
+// spans in spanned; false when it is collapsed or cannot be.
+func (p *Page) viewOf(from, to TextPosition, spanned [][2]float64) (selView, bool) {
+	items, order := p.selectableItems()
+	start, end, si, ei, ok := p.inOrder(order, from, to)
+	if !ok || start == end {
+		return selView{}, false
+	}
+	return selView{items: items, order: order, start: start, end: end, si: si, ei: ei, memo: p.selectable.segs, spanned: spanned}, true
+}
+
+// of is the part of a text node's data the selection covers, which has a node
+// between its ends whole.
+func (v *selView) of(node NodeID) (lo, hi int) {
+	lo, hi = 0, math.MaxInt
+	if node == v.start.Node {
+		lo = v.start.Offset
+	}
+	if node == v.end.Node {
+		hi = v.end.Offset
+	}
+	return lo, hi
 }
 
 // spans returns the horizontal extents, from the fragment's left edge, of the
@@ -513,14 +627,13 @@ func (v *selView) spans(p *Page, f *Fragment, node NodeID) [][2]float64 {
 	if !ok || idx < v.si || idx > v.ei {
 		return nil
 	}
-	lo, hi := 0, math.MaxInt32
-	if node == v.start.Node {
-		lo = v.start.Offset
+	b0, b1 := 0, len(f.Text)
+	if f.Box == nil || f.Box.Style == nil {
+		return nil
 	}
-	if node == v.end.Node {
-		hi = v.end.Offset
+	if lo, hi := v.of(node); lo > 0 || hi < math.MaxInt {
+		b0, b1, _, _ = p.fragSegment(f, lo, hi, v.memo)
 	}
-	b0, b1, _, _ := p.fragSegment(f, lo, hi, v.memo)
 	if b0 >= b1 {
 		return nil
 	}

@@ -149,7 +149,9 @@ there yet (`Page.PictureToDraw`). `Page.PictureDamage` is where a picture is
 drawn, for when they are. The page then decodes nothing itself: an SVG
 image, an `@font-face` font, whose glyphs may be pictures, and an image in
 `shape-outside`, whose pixels the layout would wait for, do not load.
-Without the option nothing changes.
+Without the option nothing changes. A picture averaged down for the size it is
+drawn at is kept for the next drawing in the host's `raster.Reductions`, which
+the host drops with the pixels (#1198).
 
 ### A long word breaks before a forced break too
 
@@ -258,6 +260,16 @@ that `Page.Under`, which tells the element and whether the point is on text of
 it, `Page.Pointer` and `Page.CursorOf` for one move of the pointer search the
 page once. `hit_part_test.go` holds what is found over the pages of
 `part_test.go` to what a walk of the whole page finds.
+
+### A step of a selection costs what it passes
+
+`selection.go`, `selection_input.go`, `hit.go`: `Page.RangeRects` are the
+rectangles from one position to another, which for the old and the new focus are
+what a step of a selection changes, and `SelectionRects` is made of them. The
+fragments of a text node a range ends in, and the lines a point may be nearest
+to, are found by binary search in lists made once for a layout and a scroll, and
+`CaretFromPoint` looks at the lines about its point (#1198).
+`selection_part_test.go` holds each to a look at every fragment.
 
 ### A host draws the canvas where nothing else shows
 

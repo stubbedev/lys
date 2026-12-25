@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/third_party/onerender"
+	"github.com/stubbedev/lys/lib/third_party/onerender/raster"
 )
 
 // pictureBudget is the most the pictures of one document cost together:
@@ -119,7 +120,9 @@ type pictures struct {
 	// read are the pixels of the pictures decoded since the document was
 	// fitted, and held the bytes of what is decoded.
 	read, held int64
-	bench      bench
+	// reduced are the decoded pictures drawn at less than half their size.
+	reduced raster.Reductions
+	bench   bench
 
 	files *files
 
@@ -317,6 +320,7 @@ func (ps *pictures) land() (landed *picture, failed, err error) {
 		return nil, failed, nil
 	}
 	ps.held += done.bitmap.bytes() - p.shown.bytes()
+	ps.reduced.Drop()
 	err = p.shown.held.Free()
 	p.shown = done.bitmap
 	return p, nil, err
@@ -331,6 +335,7 @@ func (ps *pictures) refit() {
 		p.want, p.queued, p.capped = image.Point{}, false, false
 	}
 	ps.waiting, ps.read = nil, 0
+	ps.reduced.Drop()
 }
 
 // drop gives up the decode under way and frees what is decoded. What that

@@ -668,9 +668,29 @@ func (p *Page) CaretFromPoint(x, y float64) (Caret, bool) {
 // nearestText finds the text fragment of an element's own lines nearest to a
 // point: the closest line first, then the closest piece along it.
 func (p *Page) nearestText(el NodeID, gx, gy float64) caretCand {
-	best := caretCand{dy: math.Inf(1), dx: math.Inf(1)}
-	if int(el) >= len(p.fragIndex()) {
+	if !p.spans(p.factsOf()) || p.tree.nodes[el].style.WritingMode.Vertical() {
+		best, _ := p.nearestTextWithin(el, gx, gy, math.Inf(1))
 		return best
+	}
+	// Among the lines at the point first, then those as near as the first
+	// found is, with any beside it that are nearer.
+	const step = 64
+	best, all := p.nearestTextWithin(el, gx, gy, 0)
+	for reach := float64(step); best.f == nil && !all; reach *= 4 {
+		best, all = p.nearestTextWithin(el, gx, gy, reach)
+	}
+	if best.f != nil && best.dy > 0 && !all {
+		best, _ = p.nearestTextWithin(el, gx, gy, best.dy)
+	}
+	return best
+}
+
+// nearestTextWithin is nearestText among the lines that may have text no
+// further than reach above or below the point, and whether that is all.
+func (p *Page) nearestTextWithin(el NodeID, gx, gy, reach float64) (caretCand, bool) {
+	best, all := caretCand{dy: math.Inf(1), dx: math.Inf(1)}, true
+	if int(el) >= len(p.fragIndex()) {
+		return best, all
 	}
 	type fr struct {
 		f      *Fragment
@@ -689,7 +709,13 @@ func (p *Page) nearestText(el NodeID, gx, gy float64) caretCand {
 		cur := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		visited++
-		for _, c := range cur.f.Children {
+		kids := cur.f.Children
+		if !math.IsInf(reach, 1) {
+			kids = among(kids, cur.ay-gy+reach, 2*reach)
+			all = all && len(kids) == len(cur.f.Children)
+		}
+		p.hit.walked += len(kids)
+		for _, c := range kids {
 			cx, cy := cur.ax+c.X, cur.ay+c.Y
 			switch c.Kind {
 			case FragText:
@@ -719,7 +745,7 @@ func (p *Page) nearestText(el NodeID, gx, gy float64) caretCand {
 			}
 		}
 	}
-	return best
+	return best, all
 }
 
 // blockChildAt returns the in-flow block child of an element whose margin box

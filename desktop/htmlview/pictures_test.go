@@ -269,6 +269,50 @@ func TestAPictureDrawnAtTwoSizesIsDecodedOnceAtTheLarger(t *testing.T) {
 	}
 }
 
+func TestAPictureDrawnSmallIsReducedOnceForAllTheDrawingsOfIt(t *testing.T) {
+	at := func(small int) *Document {
+		d := prepare(t, fmt.Sprintf(`<body style="margin:0"><img src="cid:0" style="display:block;width:%dpx;height:%dpx"><img src="cid:0" style="display:block;width:300px;height:200px"><p>text</p>`, small, small*2/3),
+			map[string][]byte{"cid:0": bluePNG(t, 600, 400)}, oneToOne)
+		settle(t, d, 0, 1)
+		return d
+	}
+	d := at(30)
+	tile := drawnTile(t, d)
+	for range 3 {
+		if err := d.draw(place{}, tile, tile.pix.Rect); err != nil {
+			t.Fatal(err)
+		}
+		if got := d.pictures.reduced.Len(); got != 1 {
+			t.Errorf("%d reductions are kept of a picture drawn small, want one for all its drawings", got)
+		}
+	}
+	if err := d.Drop(); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.pictures.reduced.Len(); got != 0 {
+		t.Errorf("a dropped document keeps %d reductions", got)
+	}
+	if large := at(180); large.pictures.reduced.Len() != 0 {
+		t.Error("a picture drawn at more than half its size is reduced")
+	}
+}
+
+// A picture decoded larger is reduced anew: the pixels it was made of are gone.
+func TestAPictureDecodedLargerKeepsNoReductionOfTheSmaller(t *testing.T) {
+	d := prepare(t, `<body style="margin:0"><img src="cid:0" width="30" height="20"><div style="height:1500px"></div><img src="cid:0" width="90" height="60"><div style="height:1500px"></div><img src="cid:0" width="300" height="200">`,
+		map[string][]byte{"cid:0": bluePNG(t, 600, 400)}, oneToOne)
+	for _, c := range []struct {
+		until     int
+		size      image.Point
+		reduction int
+	}{{1, image.Pt(30, 20), 0}, {1600, image.Pt(90, 60), 1}, {d.deviceHeight(), image.Pt(300, 200), 2}} {
+		settle(t, d, 0, c.until)
+		if got := d.pictures.reduced.Len(); got != c.reduction || named(t, d, "cid:0").shown.size() != c.size {
+			t.Errorf("drawn down to %d the picture is %v large with %d reductions, want %v with %d", c.until, named(t, d, "cid:0").shown.size(), got, c.size, c.reduction)
+		}
+	}
+}
+
 // landed waits for a picture to decode and lands it, as a host's loop does.
 func landed(t *testing.T, d *Document) Landing {
 	t.Helper()

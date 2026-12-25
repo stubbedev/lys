@@ -4,7 +4,6 @@ import (
 	"image"
 	"slices"
 	"unicode"
-	"unicode/utf16"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/text"
@@ -45,6 +44,7 @@ const (
 type selecting struct {
 	paint onerender.SelectionPaint
 	texts []onerender.NodeID
+	mark  textMark
 	goal  float64
 	goes  bool
 }
@@ -58,7 +58,7 @@ func (d *Document) SetSelectionColors(fill, ink render.Color) error {
 		return nil
 	}
 	d.sel.paint = p
-	return d.redraw(d.selectionBand())
+	return d.redraw(d.bandOf(d.selected()))
 }
 
 func colorOf(c render.Color) onerender.Color {
@@ -111,22 +111,31 @@ func (d *Document) pointer(action onerender.PointerAction, x, y float64) error {
 	})
 }
 
-// input applies an input to the page and redraws what the selection it
-// changed covers, or lays the document out again when it asks to.
+// input applies an input to the page and redraws the lines whose highlight it
+// changed, or lays the document out again when it asks to.
 func (d *Document) input(apply func() onerender.Change) error {
 	if err := d.halt(); err != nil {
 		return err
 	}
-	before := d.selectionBand()
-	change := apply()
-	if change >= onerender.ChangeRelayout {
+	before := d.selected()
+	if change := apply(); change >= onerender.ChangeRelayout {
 		return d.relayOut()
 	}
-	after := d.selectionBand()
-	if change < onerender.ChangeRepaint && after == before {
-		return nil
+	after := d.selected()
+	if before.anchor == after.anchor {
+		// The highlight changes between the old and the new focus alone.
+		return d.redraw(d.bandOf(passage{before.focus, after.focus}))
 	}
-	return d.redraw(before.Union(after))
+	return d.redraw(d.bandOf(before).Union(d.bandOf(after)))
+}
+
+// passage is the text from one position to another, either of which may come
+// first; the zero passage is no text.
+type passage struct{ anchor, focus onerender.TextPosition }
+
+func (d *Document) selected() passage {
+	anchor, focus, _ := d.page.Selection()
+	return passage{anchor, focus}
 }
 
 func (d *Document) selectWord() {
@@ -134,9 +143,9 @@ func (d *Document) selectWord() {
 	if !ok {
 		return
 	}
-	rs := []rune(d.page.Tree().Text(at.Node))
-	start, end := text.WordRun(rs, runeAt(rs, at.Offset))
-	d.page.SetSelection(onerender.TextPosition{Node: at.Node, Offset: unitsTo(rs, start)}, onerender.TextPosition{Node: at.Node, Offset: unitsTo(rs, end)})
+	start := d.stepped(at, func(rs []rune, r int) int { start, _ := text.WordRun(rs, r); return start })
+	end := d.stepped(at, func(rs []rune, r int) int { _, end := text.WordRun(rs, r); return end })
+	d.page.SetSelection(start, end)
 }
 
 // SelectAll selects all the text of the document.
@@ -188,9 +197,7 @@ func (d *Document) moved(at onerender.TextPosition, m Motion) (onerender.TextPos
 		if len(texts) == 0 {
 			return at, false
 		}
-		last := texts[len(texts)-1]
-		rs := d.runes(last)
-		return onerender.TextPosition{Node: last, Offset: unitsTo(rs, len(rs))}, true
+		return d.endOf(texts[len(texts)-1]), true
 	}
 	caret, ok := d.caretRect(at)
 	if !ok {
@@ -217,32 +224,32 @@ func (d *Document) goalX(x float64) float64 {
 }
 
 func (d *Document) stepCluster(at onerender.TextPosition, dir int) (onerender.TextPosition, bool) {
-	rs := d.runes(at.Node)
-	r := runeAt(rs, at.Offset)
-	if dir < 0 && r == 0 || dir > 0 && r == len(rs) {
-		next, ok := d.neighbour(at.Node, dir)
-		if !ok {
-			return at, false
-		}
-		rs, at.Node = d.runes(next), next
-		r = 0
-		if dir < 0 {
-			r = len(rs)
-		}
+	step := clusterStep(dir)
+	if to := d.stepped(at, step); to != at {
+		return to, true
 	}
-	for {
-		r = clusterStep(rs, r, dir)
-		if !collapses(rs, r, dir) {
-			return onerender.TextPosition{Node: at.Node, Offset: unitsTo(rs, r)}, true
-		}
+	next, ok := d.neighbour(at.Node, dir)
+	if !ok {
+		return at, false
 	}
+	return d.stepped(d.enter(next, dir), step), true
 }
 
-func clusterStep(rs []rune, r, dir int) int {
-	if dir < 0 {
-		return text.PrevCluster(rs, r)
+// clusterStep steps over a cluster, and over all of the white space it crosses
+// that a document lays out as one space.
+func clusterStep(dir int) func(rs []rune, r int) int {
+	return func(rs []rune, r int) int {
+		for {
+			next := text.NextCluster(rs, r)
+			if dir < 0 {
+				next = text.PrevCluster(rs, r)
+			}
+			if next == r || !collapses(rs, next, dir) {
+				return next
+			}
+			r = next
+		}
 	}
-	return text.NextCluster(rs, r)
 }
 
 // collapses reports whether the white space a step crossed to r runs on
@@ -255,26 +262,28 @@ func collapses(rs []rune, r, dir int) bool {
 }
 
 func (d *Document) stepWord(at onerender.TextPosition, dir int) (onerender.TextPosition, bool) {
-	node, rs := at.Node, d.runes(at.Node)
-	r := runeAt(rs, at.Offset)
-	for {
-		to := text.WordEnd(rs, r)
-		if dir < 0 {
-			to = text.WordStart(rs, r)
-		}
-		if to != r {
-			return onerender.TextPosition{Node: node, Offset: unitsTo(rs, to)}, true
-		}
-		next, ok := d.neighbour(node, dir)
-		if !ok {
-			return onerender.TextPosition{Node: node, Offset: unitsTo(rs, r)}, true
-		}
-		node, rs = next, d.runes(next)
-		r = 0
-		if dir < 0 {
-			r = len(rs)
-		}
+	step := text.WordEnd
+	if dir < 0 {
+		step = text.WordStart
 	}
+	for {
+		if to := d.stepped(at, step); to != at {
+			return to, true
+		}
+		next, ok := d.neighbour(at.Node, dir)
+		if !ok {
+			return at, true
+		}
+		at = d.enter(next, dir)
+	}
+}
+
+// enter is where a step in dir comes into a text node.
+func (d *Document) enter(node onerender.NodeID, dir int) onerender.TextPosition {
+	if dir < 0 {
+		return d.endOf(node)
+	}
+	return onerender.TextPosition{Node: node}
 }
 
 func (d *Document) neighbour(node onerender.NodeID, dir int) (onerender.NodeID, bool) {
@@ -313,48 +322,19 @@ func nextInOrder(tree *onerender.Tree, n onerender.NodeID) onerender.NodeID {
 	return onerender.NoNode
 }
 
-func (d *Document) runes(node onerender.NodeID) []rune { return []rune(d.page.Tree().Text(node)) }
-
 // caretRect is the caret at at, in laid CSS px from the document's top left:
-// the edge of the glyph beside it, measured as the highlight of
-// selecting that glyph, the selection put back after.
+// the edge of the glyph beside it, measured as the highlight of selecting that
+// glyph.
 func (d *Document) caretRect(at onerender.TextPosition) (onerender.Rect, bool) {
-	anchor, focus, had := d.page.Selection()
-	defer func() {
-		if had {
-			d.page.SetSelection(anchor, focus)
-			return
-		}
-		d.page.ClearSelection()
-	}()
-	rs := d.runes(at.Node)
-	r := runeAt(rs, at.Offset)
-	if r < len(rs) {
-		after := onerender.TextPosition{Node: at.Node, Offset: unitsTo(rs, text.NextCluster(rs, r))}
-		if c, ok := d.glyphRect(at, after); ok {
-			c.W = 0
-			return c, true
-		}
+	for c := range d.page.RangeRects(at, d.stepped(at, text.NextCluster)) {
+		c.W = 0
+		return c, true
 	}
-	if r > 0 {
-		before := onerender.TextPosition{Node: at.Node, Offset: unitsTo(rs, text.PrevCluster(rs, r))}
-		if c, ok := d.glyphRect(before, at); ok {
-			c.X, c.W = c.X+c.W, 0
-			return c, true
-		}
+	for c := range d.page.RangeRects(d.stepped(at, text.PrevCluster), at) {
+		c.X, c.W = c.X+c.W, 0
+		return c, true
 	}
 	return onerender.Rect{}, false
-}
-
-func (d *Document) glyphRect(from, to onerender.TextPosition) (onerender.Rect, bool) {
-	if !d.page.SetSelection(from, to) {
-		return onerender.Rect{}, false
-	}
-	rects := d.page.SelectionRects()
-	if len(rects) == 0 {
-		return onerender.Rect{}, false
-	}
-	return rects[0], true
 }
 
 // caretAt is the caret position in text nearest the point (x, y), in
@@ -382,11 +362,10 @@ func (d *Document) Focus() (x, y, h float64, ok bool) {
 	return c.X * z, c.Y * z, c.H * z, true
 }
 
-// selectionBand is the device rows of the document the selection's
-// highlight covers.
-func (d *Document) selectionBand() image.Rectangle {
+// bandOf is the device rows of the document the highlight of s covers.
+func (d *Document) bandOf(s passage) image.Rectangle {
 	var band image.Rectangle
-	for _, r := range d.page.SelectionRects() {
+	for r := range d.page.RangeRects(s.anchor, s.focus) {
 		band = band.Union(d.rows(r))
 	}
 	return band
@@ -419,23 +398,4 @@ func (d *Document) redraw(band image.Rectangle) error {
 func (d *Document) SelectedText() (string, bool) {
 	text := d.page.SelectedText()
 	return text, text != ""
-}
-
-func runeAt(rs []rune, units int) int {
-	n := 0
-	for i, r := range rs {
-		if n >= units {
-			return i
-		}
-		n += utf16.RuneLen(r)
-	}
-	return len(rs)
-}
-
-func unitsTo(rs []rune, i int) int {
-	n := 0
-	for _, r := range rs[:i] {
-		n += utf16.RuneLen(r)
-	}
-	return n
 }

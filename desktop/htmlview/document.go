@@ -351,7 +351,7 @@ func (d *Document) draw(p place, t *tile, region image.Rectangle) error {
 }
 
 func (d *Document) rasterOptions() raster.Options {
-	return raster.Options{DevicePixelRatio: d.laid.DPR, Background: d.colours.paper.nrgba(), Images: d.page}
+	return raster.Options{DevicePixelRatio: d.laid.DPR, Background: d.colours.paper.nrgba(), Images: d.page, Reduced: &d.pictures.reduced}
 }
 
 // keep lets go of the tiles beside [first, last] and those more than

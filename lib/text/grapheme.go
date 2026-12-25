@@ -92,23 +92,25 @@ func clusterRun(rs []rune, at int) (start, end, scanned int) {
 }
 
 // safeBoundary returns the last position at or before at that is a
-// cluster boundary whatever precedes it: 0, or between two runes no
-// rule joins whatever surrounds them — two ASCII runes other than CR
-// LF, or two standalone runes.
+// cluster boundary whatever precedes it: 0, or between two runes that
+// Parts.
 func safeBoundary(rs []rune, at int) int {
 	for p := at; p > 0; p-- {
-		a, b := rs[p-1], rs[p]
-		if a < utf8.RuneSelf && b < utf8.RuneSelf {
-			if a != '\r' || b != '\n' {
-				return p
-			}
-			continue
-		}
-		if standalone(a) && standalone(b) {
+		if Parts(rs[p-1], rs[p]) {
 			return p
 		}
 	}
 	return 0
+}
+
+// Parts reports whether a cluster ends between two runes that follow each
+// other whatever surrounds them, so that a text can be read from there: two
+// ASCII runes other than CR LF, or two standalone runes.
+func Parts(a, b rune) bool {
+	if a < utf8.RuneSelf && b < utf8.RuneSelf {
+		return a != '\r' || b != '\n'
+	}
+	return standalone(a) && standalone(b)
 }
 
 // standalone reports whether r's Grapheme_Cluster_Break is Other and

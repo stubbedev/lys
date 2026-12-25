@@ -60,7 +60,7 @@ func TestARedrawVersionsOnlyTheRowsItDrew(t *testing.T) {
 	if err := d.Drag(100, 5); err != nil {
 		t.Fatal(err)
 	}
-	band := d.selectionBand()
+	band := d.bandOf(d.selected())
 	if tile.shown.Version == version || tile.shown.DirtySince != tile.shown.Version-1 || !band.In(tile.shown.Dirty) || tile.shown.Dirty.Dy() >= tileRows {
 		t.Errorf("a selection redrawn in rows %v left the tile at version %d since %d dirty %v", band, tile.shown.Version, tile.shown.DirtySince, tile.shown.Dirty)
 	}

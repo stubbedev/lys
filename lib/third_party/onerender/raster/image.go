@@ -17,6 +17,8 @@ var errLayer = fmt.Errorf("%w: a shadow or layer is larger than the layer budget
 type tex struct {
 	w, h int
 	pix  []uint8
+	// lasts says that the pixels outlive the drawing.
+	lasts bool
 }
 
 type imgKey struct {
@@ -75,7 +77,7 @@ func (r *renderer) picture(d *onerender.ImageData, w, h float64) (*tex, onerende
 		if r.images == nil {
 			r.images = map[imgKey]*imgEntry{}
 		}
-		e = &imgEntry{t: &tex{w: pic.W, h: pic.H, pix: pic.Pix}, ok: true}
+		e = &imgEntry{t: &tex{w: pic.W, h: pic.H, pix: pic.Pix, lasts: true}, ok: true}
 		r.images[k] = e
 	}
 	return e.t, pic.Src, true
@@ -276,10 +278,36 @@ type tileSpec struct {
 	gap  [2]float64
 }
 
+// redKey is a part of a texture, known by where its pixels are, averaged down.
 type redKey struct {
-	t            *tex
+	pix          *uint8
+	tw           int
 	x0, y0, w, h int
 	fx, fy       int
+}
+
+// Reductions are pictures averaged down for the size they are drawn at, by
+// where the pixels they are made of lie: whoever holds those drops them before
+// it frees or changes any. The zero value is ready to use.
+type Reductions struct{ of map[redKey]*tex }
+
+// Len is how many are kept.
+func (r *Reductions) Len() int { return len(r.of) }
+
+// Drop lets go of them all.
+func (r *Reductions) Drop() { r.of = nil }
+
+func (r *Reductions) reduce(t *tex, x0, y0, w, h, fx, fy int) *tex {
+	key := redKey{&t.pix[0], t.w, x0, y0, w, h, fx, fy}
+	if rt, ok := r.of[key]; ok {
+		return rt
+	}
+	if r.of == nil {
+		r.of = map[redKey]*tex{}
+	}
+	rt := reduce(t, x0, y0, w, h, fx, fy)
+	r.of[key] = rt
+	return rt
 }
 
 // drawTexture draws the source rectangle of t (texture pixels) scaled to fill
@@ -310,16 +338,11 @@ func (r *renderer) drawTexture(t *tex, src, dst onerender.Rect, smooth bool, tl 
 		// whole image scaled down and cropped.
 		ix0, iy0 := int(math.Floor(x0))/fx*fx, int(math.Floor(y0))/fy*fy
 		iw, ih := int(math.Ceil(x1))-ix0, int(math.Ceil(y1))-iy0
-		key := redKey{t, ix0, iy0, iw, ih, fx, fy}
-		rt, ok := r.reduced[key]
-		if !ok {
-			if r.reduced == nil {
-				r.reduced = map[redKey]*tex{}
-			}
-			rt = reduce(t, ix0, iy0, iw, ih, fx, fy)
-			r.reduced[key] = rt
+		kept := &r.reduced
+		if t.lasts && r.opt.Reduced != nil {
+			kept = r.opt.Reduced
 		}
-		br.t = rt
+		br.t = kept.reduce(t, ix0, iy0, iw, ih, fx, fy)
 		br.sx0, br.sy0 = (x0-float64(ix0))/float64(fx), (y0-float64(iy0))/float64(fy)
 		br.sw, br.sh = (x1-x0)/float64(fx), (y1-y0)/float64(fy)
 	}

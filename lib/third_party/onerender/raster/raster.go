@@ -154,6 +154,10 @@ type Options struct {
 	Background color.Color
 	// Images supplies the pixels behind image items; nil draws no images.
 	Images PixelSource
+	// Reduced, when set, keeps the pictures of a [PictureDrawer] that were
+	// averaged down from one drawing to the next. It belongs to one drawing
+	// at a time.
+	Reduced *Reductions
 	// MaxLayerPixels bounds the pixels of all open layers (default
 	// [DefaultMaxLayerPixels]).
 	MaxLayerPixels int

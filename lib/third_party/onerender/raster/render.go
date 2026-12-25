@@ -114,7 +114,7 @@ type renderer struct {
 	glyphs   map[glyphKey]*glyphOutline
 	bitmaps  map[glyphKey]*bitmapGlyph
 	faceBM   map[*onerender.FontFace]*bitmapFace
-	reduced  map[redKey]*tex
+	reduced  Reductions
 	svgs     map[onerender.ImageHandle]*svgEntry
 	svgItems map[svgItemKey]*tex
 	images   map[imgKey]*imgEntry

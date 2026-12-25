@@ -1,6 +1,10 @@
 package onerender
 
-import "math"
+import (
+	"math"
+	"slices"
+	"sort"
+)
 
 // pressDocument is the default action of a primary press that landed on page
 // text rather than on a form control: it places the caret, selects a word or
@@ -78,33 +82,28 @@ func (p *Page) dragDocSelection(in PointerInput) {
 // to a point in viewport px: the text under it, else the closest line, as a
 // browser places a caret for a press beside or between lines.
 func (p *Page) nearestTextPosition(x, y float64) (TextPosition, bool) {
-	items, _ := p.selectableItems()
 	var best *Fragment
 	var bestLeft, bestTop float64
 	bdy, bdx := math.Inf(1), math.Inf(1)
-	for _, it := range items {
-		if it.br {
-			continue
+	for _, l := range p.linesNear(y) {
+		p.selected++
+		r := l.r
+		dy, dx := 0.0, 0.0
+		if y < r.Y {
+			dy = r.Y - y
+		} else if y >= r.Y+r.H {
+			dy = y - (r.Y + r.H)
 		}
-		for _, fr := range p.fragIndex()[it.id] {
-			r := p.shifted(fr)
-			dy, dx := 0.0, 0.0
-			if y < r.Y {
-				dy = r.Y - y
-			} else if y >= r.Y+r.H {
-				dy = y - (r.Y + r.H)
-			}
-			if x < r.X {
-				dx = r.X - x
-			} else if x > r.X+r.W {
-				dx = x - (r.X + r.W)
-			}
-			if fr.f.Box != nil && fr.f.Box.Style.WritingMode.Vertical() {
-				dx, dy = dy, dx
-			}
-			if dy < bdy || dy == bdy && dx < bdx {
-				best, bestLeft, bestTop, bdy, bdx = fr.f, r.X, r.Y, dy, dx
-			}
+		if x < r.X {
+			dx = r.X - x
+		} else if x > r.X+r.W {
+			dx = x - (r.X + r.W)
+		}
+		if l.f.vertical() {
+			dx, dy = dy, dx
+		}
+		if dy < bdy || dy == bdy && dx < bdx {
+			best, bestLeft, bestTop, bdy, bdx = l.f, r.X, r.Y, dy, dx
 		}
 	}
 	if best == nil {
@@ -115,4 +114,75 @@ func (p *Page) nearestTextPosition(x, y float64) (TextPosition, bool) {
 		return TextPosition{}, false
 	}
 	return TextPosition{c.Text, c.Offset}, true
+}
+
+// selectableLines are the fragments of the text that may be selected, in
+// document order, where they lie at the scroll offsets of scrollGen.
+type selectableLines struct {
+	scrollGen uint64
+	all       []selectableLine
+	// across says that some run down the page, beside each other.
+	across bool
+}
+
+// selectableLine is a fragment of text: lowest is the lowest bottom edge of
+// those before it and its own, and highest the highest top edge of its own and
+// those after.
+type selectableLine struct {
+	f               *Fragment
+	r               Rect
+	lowest, highest float64
+}
+
+func (f *Fragment) vertical() bool { return f.Box != nil && f.Box.Style.WritingMode.Vertical() }
+
+// lines are the fragments of the text that may be selected, found once for a
+// layout and a scroll.
+func (p *Page) lines() *selectableLines {
+	items, _ := p.selectableItems()
+	if ls := p.selectable.lines; ls != nil && ls.scrollGen == p.scrollGen {
+		return ls
+	}
+	ls := &selectableLines{scrollGen: p.scrollGen}
+	lowest := math.Inf(-1)
+	for _, it := range items {
+		if it.br {
+			continue
+		}
+		for _, fr := range p.fragIndex()[it.id] {
+			r := p.shifted(fr)
+			lowest = max(lowest, r.Y+r.H)
+			ls.all = append(ls.all, selectableLine{f: fr.f, r: r, lowest: lowest})
+			ls.across = ls.across || fr.f.vertical()
+		}
+	}
+	highest := math.Inf(1)
+	for i := range slices.Backward(ls.all) {
+		highest = min(highest, ls.all[i].r.Y)
+		ls.all[i].highest = highest
+	}
+	p.selectable.lines = ls
+	return ls
+}
+
+// linesNear are the lines among which the one nearest to y is: the lowest of
+// those that end above it, those that may reach it and the highest of those that
+// begin below.
+func (p *Page) linesNear(y float64) []selectableLine {
+	ls := p.lines()
+	if ls.across {
+		return ls.all
+	}
+	all := ls.all
+	from := sort.Search(len(all), func(i int) bool { return all[i].lowest >= y })
+	if from > 0 {
+		above := all[from-1].lowest
+		from = sort.Search(from, func(i int) bool { return all[i].lowest >= above })
+	}
+	to := sort.Search(len(all), func(i int) bool { return all[i].highest > y })
+	if to < len(all) {
+		below := all[to].highest
+		to = sort.Search(len(all), func(i int) bool { return all[i].highest > below })
+	}
+	return all[from:to]
 }
