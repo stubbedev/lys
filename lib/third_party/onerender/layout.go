@@ -417,6 +417,8 @@ type edgeSet struct {
 	mtAuto, mrAuto, mbAuto, mlAuto bool
 	bt, br, bb, bl                 float64
 	pt, pr, pb, pl                 float64
+	// legend is how much of bt a fieldset's legend adds to the border.
+	legend float64
 }
 
 func (e edgeSet) bpH() float64 { return e.bl + e.br + e.pl + e.pr }
@@ -604,6 +606,15 @@ func contentFromSpecified(v float64, st *Style, bp float64) float64 {
 		v = 0
 	}
 	return v
+}
+
+// contentHeight is the content height of a box of style st whose height is said
+// to be v. A legend takes its room from that, and is no border.
+func (e *edgeSet) contentHeight(v float64, st *Style) float64 {
+	if st.BoxSizing != BoxSizingBorder {
+		v -= e.legend
+	}
+	return contentFromSpecified(v, st, e.bpV())
 }
 
 // resolveInlineSize returns the used border-box width of a block and its

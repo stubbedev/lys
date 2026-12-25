@@ -84,7 +84,7 @@ func (c *layoutCtx) heightSpec(b *Box, e *edgeSet, in *flowIn) (h float64, ok bo
 		return math.Max(0, in.cbH-e.bpV()), true
 	}
 	if v, ok := c.specifiedSize(b.Style.Height, in.cbH, in.cbHDef); ok {
-		return contentFromSpecified(v, b.Style, e.bpV()), true
+		return e.contentHeight(v, b.Style), true
 	}
 	if in.cbCell && !in.cbHDef && b.Style.Height.HasPercent() && b.Kind != BoxReplaced && cellHeightIsLength(b.Parent) &&
 		(b.Style.OverflowX == OverflowScroll || b.Style.OverflowX == OverflowAuto || b.Style.OverflowY == OverflowScroll || b.Style.OverflowY == OverflowAuto) {
@@ -116,17 +116,17 @@ func (c *layoutCtx) heightLimits(b *Box, e *edgeSet, in *flowIn) (min, max float
 	if st.MaxHeight.Kind == LengthStretch && in.cbHDef {
 		max = math.Max(0, in.cbH-e.bpV())
 	} else if v, ok := c.specifiedSize(st.MaxHeight, in.cbH, in.cbHDef); ok {
-		max = contentFromSpecified(v, st, e.bpV())
+		max = e.contentHeight(v, st)
 	}
 	if st.MinHeight.Kind == LengthStretch && in.cbHDef {
 		min = math.Max(0, in.cbH-e.bpV())
 	} else if v, ok := c.specifiedSize(st.MinHeight, in.cbH, in.cbHDef); ok {
-		min = contentFromSpecified(v, st, e.bpV())
+		min = e.contentHeight(v, st)
 	} else if st.MinHeight.Kind == LengthCalc {
 		// CSS 2.2 section 10.7: a percentage min-height against a height
 		// that depends on the content counts as 0; inside calc() only the
 		// percentage part does, so the length part still applies.
-		min = contentFromSpecified(st.MinHeight.Resolve(0), st, e.bpV())
+		min = e.contentHeight(st.MinHeight.Resolve(0), st)
 	}
 	return
 }
@@ -595,7 +595,8 @@ func (c *layoutCtx) layoutBlockBox1(b *Box, in flowIn) blockOut {
 					// section 3.1).
 					legendOver = lh - e.bt
 				}
-				legendBox.extra = lh - e.bt
+				e.legend = lh - e.bt
+				legendBox.extra = e.legend
 				e.bt = lh
 			}
 		}
@@ -663,7 +664,7 @@ func (c *layoutCtx) layoutBlockBox1(b *Box, in flowIn) blockOut {
 			if st.BoxSizing == BoxSizingBorder {
 				size += e.bpV()
 			}
-			hSpec = contentFromSpecified(st.Height.calcSizeValue(size, in.cbH), st, e.bpV())
+			hSpec = e.contentHeight(st.Height.calcSizeValue(size, in.cbH), st)
 		}
 		aspectH = st.MinHeight.Kind == LengthAuto && ovx == OverflowVisible && ovy == OverflowVisible
 		aspectCalcMin = isCalcSizeAuto(st.MinHeight) && ovx == OverflowVisible && ovy == OverflowVisible
@@ -690,7 +691,7 @@ func (c *layoutCtx) layoutBlockBox1(b *Box, in flowIn) blockOut {
 	} else if st.Display == DisplayTableCell && st.Height.Kind == LengthPx {
 		// Percentage heights inside a cell with a specified height resolve
 		// against it, though the cell may still grow (observed in browsers).
-		childCBH, childCBHDef = math.Max(0, contentFromSpecified(st.Height.Px, st, e.bpV())-room.bottom), true
+		childCBH, childCBHDef = math.Max(0, e.contentHeight(st.Height.Px, st)-room.bottom), true
 	} else if b.Anonymous && st.Display == DisplayBlock && !b.Atomic && !isRoot {
 		// Anonymous blocks are ignored when resolving percentages: the
 		// closest non-anonymous ancestor's height is used (CSS 2.2 section
@@ -926,7 +927,7 @@ func (c *layoutCtx) layoutBlockBox1(b *Box, in flowIn) blockOut {
 				if st.BoxSizing == BoxSizingBorder {
 					size += e.bpV()
 				}
-				hSpec, hDef = contentFromSpecified(st.Height.calcSizeValue(size, in.cbH), st, e.bpV()), true
+				hSpec, hDef = e.contentHeight(st.Height.calcSizeValue(size, in.cbH), st), true
 				calcFlexH = true
 			}
 		}
@@ -1505,7 +1506,7 @@ func (c *layoutCtx) layoutBlockBox1(b *Box, in flowIn) blockOut {
 			if st.BoxSizing == BoxSizingBorder {
 				size += e.bpV()
 			}
-			hSpec = math.Max(hSpec, contentFromSpecified(st.MinHeight.calcSizeValue(size, in.cbH), st, e.bpV()))
+			hSpec = math.Max(hSpec, e.contentHeight(st.MinHeight.calcSizeValue(size, in.cbH), st))
 		}
 		contentBottom = contentTop + clampSize(hSpec, minH, maxH)
 		endStrut = marginStrut{}.add(e.mb)
@@ -1550,7 +1551,7 @@ func (c *layoutCtx) layoutBlockBox1(b *Box, in flowIn) blockOut {
 				if st.BoxSizing == BoxSizingBorder {
 					size += e.bpV()
 				}
-				v := contentFromSpecified(st.Height.calcSizeValue(size, in.cbH), st, e.bpV())
+				v := e.contentHeight(st.Height.calcSizeValue(size, in.cbH), st)
 				contentBottom = contentTop + clampSize(v, minH, maxH)
 				endStrut = marginStrut{}.add(e.mb)
 			}
@@ -2199,7 +2200,7 @@ func (c *layoutCtx) avoidFloats(ch *Box, in flowIn) flowIn {
 	// only at its top edge (CSS 2.2 section 9.5).
 	span := 0.0
 	if st.Height.Kind == LengthPx {
-		span = contentFromSpecified(st.Height.Px, st, e.bpV()) + e.bpV()
+		span = e.contentHeight(st.Height.Px, st) + e.bpV()
 	}
 	// A box whose height follows from its width through a ratio has to find
 	// room for the whole box: the height it would get at the width left

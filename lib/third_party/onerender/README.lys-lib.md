@@ -331,4 +331,6 @@ Color 4 has it (#1190).
 `layout_block.go`, `paint_box.go`: the border and background of a
 fieldset start halfway down a legend that is taller than the border, and
 the border stops for the legend's width. `paint.go`: a fieldset that
-clips or scrolls its content does neither to its legend (#1190).
+clips or scrolls its content does neither to its legend (#1190). A
+height that is said includes what the legend pushes the content down by,
+as browsers have it (`edgeSet.contentHeight`, #1213).
