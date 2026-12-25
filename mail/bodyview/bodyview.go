@@ -32,12 +32,14 @@ const beginningBytes = 32 << 10
 var ErrPanicked = errors.New("bodyview: showing the message panicked")
 
 // Layout is what a message is laid out with: the desktop's look, what
-// its host lends it, and the viewport it is shown at. Folds has the messages
-// quoted at its end folded, for a host that opens them.
+// its host lends it, the viewport it is shown at, and the time zone its reader
+// is in. Folds has the messages quoted at its end folded, for a host that opens
+// them.
 type Layout struct {
 	Look  htmlview.Look
 	Host  htmlview.Host
 	At    htmlview.Viewport
+	Zone  *time.Location
 	Folds bool
 }
 
@@ -204,7 +206,7 @@ func guarded[T any](ctx context.Context, show func(context.Context) (T, error)) 
 // pictures that are to come, until its Supply is given them.
 func (f Form) LayOut(ctx context.Context, l Layout) (Message, error) {
 	return laidOut(ctx, f.shown, func(ctx context.Context, shown body.Shown) (*htmlview.Document, error) {
-		src, err := Source(shown, l.Look)
+		src, err := Source(shown, l.Look, l.Zone)
 		if err != nil {
 			return nil, err
 		}
@@ -257,19 +259,32 @@ func notesOf(notices []body.Notice) []string {
 
 // Source is shown as a document drawn in look. A plain text message is
 // a page that colours nothing, so it takes the look's colours; an HTML
-// message takes them only where it colours nothing either.
-func Source(shown body.Shown, look htmlview.Look) (htmlview.Source, error) {
+// message takes them only where it colours nothing either. The times of an
+// invitation are in zone.
+func Source(shown body.Shown, look htmlview.Look, zone *time.Location) (htmlview.Source, error) {
 	switch s := shown.(type) {
 	case body.Markup:
-		page, err := body.WithNotes(s.HTML, notesOf(s.Notices))
+		cards, err := invitationCards(s.Invitation, zone, summaryCard)
+		if err != nil {
+			return htmlview.Source{}, err
+		}
+		page, err := body.Under(s.HTML, notesOf(s.Notices), cards)
 		if err != nil {
 			return htmlview.Source{}, fmt.Errorf("bodyview: the notices over a message: %w", err)
 		}
 		return htmlview.Source{HTML: page, Resources: s.Pictures, Look: look}, nil
 	case body.Text:
+		card := summaryCard
+		if len(bytes.TrimSpace(s.Text)) == 0 {
+			card = describedCard
+		}
+		cards, err := invitationCards(s.Invitation, zone, card)
+		if err != nil {
+			return htmlview.Source{}, err
+		}
 		page, err := body.TextPage(s.Text)
 		if err == nil {
-			page, err = body.WithNotes(page, notesOf(s.Notices))
+			page, err = body.Under(page, notesOf(s.Notices), cards)
 		}
 		if err != nil {
 			return htmlview.Source{}, fmt.Errorf("bodyview: the page of a plain text message: %w", err)

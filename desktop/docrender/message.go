@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"time"
 
 	"github.com/stubbedev/memory-go"
 
@@ -57,7 +58,7 @@ func IsMessage(path string) (bool, error) {
 // CSS px fitted into a size square. A message past body.MaxMessage is
 // ErrTooLarge, one that does not read, or whose showing panicked,
 // ErrDamaged.
-func MessageThumbnail(path string, size int, fonts *htmlview.Fonts) (_ *image.RGBA, err error) {
+func MessageThumbnail(path string, size int, fonts *htmlview.Fonts, zone *time.Location) (_ *image.RGBA, err error) {
 	what := fmt.Sprintf("drawing the message %s into %dx%d", path, size, size)
 	defer recovered(&err, what)
 	if size <= 0 {
@@ -72,7 +73,7 @@ func MessageThumbnail(path string, size int, fonts *htmlview.Fonts) (_ *image.RG
 	at := htmlview.Viewport{Width: messagePageWidth, DPR: scale}
 	var mem memory.Shared
 	defer func() { err = errors.Join(err, mem.Close()) }()
-	msg, err := bodyview.File(context.Background(), f, bodyview.Layout{Look: messageLook, Host: htmlview.Host{Fonts: fonts, Memory: &mem}, At: at})
+	msg, err := bodyview.File(context.Background(), f, bodyview.Layout{Look: messageLook, Host: htmlview.Host{Fonts: fonts, Memory: &mem}, At: at, Zone: zone})
 	if err != nil {
 		return nil, classify(what, err)
 	}

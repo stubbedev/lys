@@ -30,14 +30,14 @@ var look = htmlview.Look{Paper: htmlview.RGB{R: 1}, TextPx: 14}
 
 func TestAnHTMLMessageIsItsMarkupAndPictures(t *testing.T) {
 	pics := map[string][]byte{"cid:a": {1}}
-	src, err := Source(body.Markup{HTML: []byte("<p>hi</p>"), Pictures: pics}, look)
+	src, err := Source(body.Markup{HTML: []byte("<p>hi</p>"), Pictures: pics}, look, time.UTC)
 	if err != nil || string(src.HTML) != "<p>hi</p>" || len(src.Resources) != 1 || src.Look != look {
 		t.Errorf("the markup became %+v, %v", src, err)
 	}
 }
 
 func TestAPlainMessageIsItsEscapedTextAndColoursNothing(t *testing.T) {
-	src, err := Source(body.Text{Text: []byte("a <b> & c")}, look)
+	src, err := Source(body.Text{Text: []byte("a <b> & c")}, look, time.UTC)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestAPlainMessageIsItsEscapedTextAndColoursNothing(t *testing.T) {
 }
 
 func TestAPlainMessagesControlCharactersAreLeftOut(t *testing.T) {
-	src, err := Source(body.Text{Text: []byte("a\tb\r\nc\fd\x01\x1b[1me\u0085\x7f")}, look)
+	src, err := Source(body.Text{Text: []byte("a\tb\r\nc\fd\x01\x1b[1me\u0085\x7f")}, look, time.UTC)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestAPlainMessagesControlCharactersAreLeftOut(t *testing.T) {
 func TestALongLogIsLaidOutInParts(t *testing.T) {
 	const most = 200 << 20
 	log := strings.Repeat("Mar 02 10:00:00 host unit[17]: a line of a log as long as they are\r\n", 300<<10/70)
-	src, err := Source(body.Text{Text: []byte(log)}, look)
+	src, err := Source(body.Text{Text: []byte(log)}, look, time.UTC)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestALongLogIsLaidOutInParts(t *testing.T) {
 }
 
 func TestAnythingElseIsRefused(t *testing.T) {
-	if _, err := Source(nil, look); err == nil {
+	if _, err := Source(nil, look, time.UTC); err == nil {
 		t.Error("no message was shown")
 	}
 }
@@ -99,7 +99,7 @@ func layout(t *testing.T) Layout {
 			t.Error(err)
 		}
 	})
-	return Layout{Look: look, Host: htmlview.Host{Fonts: fonts, Memory: mem}, At: htmlview.Viewport{Width: 400, DPR: 1}}
+	return Layout{Look: look, Host: htmlview.Host{Fonts: fonts, Memory: mem}, At: htmlview.Viewport{Width: 400, DPR: 1}, Zone: time.UTC}
 }
 
 const htmlMessage = "From: a@example.com\r\nSubject: Hi\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p style=\"height:120px\">Hello</p>"
@@ -275,7 +275,7 @@ func TestAMessageItsReaderLeftOrThatDoesNotReadIsNotLaidOutAgain(t *testing.T) {
 
 func TestEveryNoticeHasItsWords(t *testing.T) {
 	for _, n := range body.Notices {
-		src, err := Source(body.Text{Text: []byte("hello"), Notices: []body.Notice{n}}, look)
+		src, err := Source(body.Text{Text: []byte("hello"), Notices: []body.Notice{n}}, look, time.UTC)
 		if err != nil {
 			t.Fatal(err)
 		}

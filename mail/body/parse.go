@@ -78,6 +78,7 @@ type walker struct {
 	found     []byte
 	located   bool
 	skipped   []string
+	invited   invitation
 }
 
 // typeOf is the type a part declares and its parameters: plain text for one
@@ -222,6 +223,9 @@ func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, 
 			return content{}
 		}
 	}
+	if media == mediatype.Calendar && at != evidence && (!attached || declared.params["method"] != "") {
+		w.invite(declared, decoded, part)
+	}
 	limit := textLimit(media)
 	if limit > 0 && !attached && at != beside && w.room > 0 {
 		b := textBlockOf(declared, decoded)
@@ -240,7 +244,12 @@ func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, 
 			w.file = both(b)
 		}
 	}
-	w.list(Attachment{Part: part, Type: media, Name: name, Size: int64(len(decoded)), ContentID: cid})
+	listed := Attachment{Part: part, Type: media, Name: name, Size: int64(len(decoded)), ContentID: cid}
+	if calendars[media] {
+		w.listCalendar(listed, declared, decoded)
+		return content{}
+	}
+	w.list(listed)
 	kind, ok := pictureType(decoded)
 	if !ok {
 		return content{}
@@ -481,7 +490,7 @@ func walk(raw []byte, want *string) (*walker, textproto.MIMEHeader, error) {
 			c.rich = w.undrawn
 		} else if w.status.rich != nil {
 			c = w.status
-		} else if !slices.Contains(w.notices, NoticeEncrypted) && !slices.ContainsFunc(c.rich, block.paints) {
+		} else if w.invited.data == nil && !slices.Contains(w.notices, NoticeEncrypted) && !slices.ContainsFunc(c.rich, block.paints) {
 			w.note(NoticeEmpty)
 		}
 	}

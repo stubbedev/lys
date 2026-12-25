@@ -17,17 +17,21 @@ import (
 type Shown interface{ shown() }
 
 // Markup is a display message's sanitised HTML and the pictures it
-// names, keyed by their cid: URL.
+// names, keyed by their cid: URL, and the calendar it invites with, nil for
+// none.
 type Markup struct {
-	HTML     []byte
-	Pictures map[string][]byte
-	Notices  []Notice
+	HTML       []byte
+	Pictures   map[string][]byte
+	Notices    []Notice
+	Invitation []byte
 }
 
-// Text is a display message's text.
+// Text is a display message's text, and the calendar it invites with, nil for
+// none.
 type Text struct {
-	Text    []byte
-	Notices []Notice
+	Text       []byte
+	Notices    []Notice
+	Invitation []byte
 }
 
 func (Markup) shown() {}
@@ -53,23 +57,30 @@ func ReadDisplay(message []byte) (Shown, error) {
 		}
 		return Text{Text: text, Notices: notices}, nil
 	}
-	m := Markup{Pictures: map[string][]byte{}, Notices: notices}
+	pictures := map[string][]byte{}
+	var page, invited []byte
+	kind := ""
 	for p, err := range partsOf(h, rest) {
 		switch {
 		case err != nil:
 			return nil, err
 		case p.cid != "":
-			m.Pictures[ContentURL(p.cid)] = p.data
-		case m.HTML != nil:
-			return nil, fmt.Errorf("%w: a picture with no Content-ID", ErrNoDisplay)
+			pictures[ContentURL(p.cid)] = p.data
+		case kind == "":
+			kind, page = essence(p.media), p.data
+		case essence(p.media) == mediatype.Calendar:
+			invited = p.data
 		default:
-			m.HTML = p.data
+			return nil, fmt.Errorf("%w: a picture with no Content-ID", ErrNoDisplay)
 		}
 	}
-	if m.HTML == nil {
-		return nil, fmt.Errorf("%w: it has no HTML part", ErrNoDisplay)
+	switch kind {
+	case mediatype.HTML:
+		return Markup{HTML: page, Pictures: pictures, Notices: notices, Invitation: invited}, nil
+	case mediatype.Text:
+		return Text{Text: page, Notices: notices, Invitation: invited}, nil
 	}
-	return m, nil
+	return nil, fmt.Errorf("%w: it has no HTML part and no text", ErrNoDisplay)
 }
 
 // ReadPictures reads what RemotePictures wrote, in slices of it, keyed by the

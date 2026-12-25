@@ -105,7 +105,7 @@ func (p *forwardPane) close() error {
 // pictures it carries and then with the remote ones.
 func (m *composer) showForwarded() {
 	f, p, mail, files := m.forward, m.forwardPane, m.cfg.Mail, m.cfg.Files
-	at := bodyview.Layout{Look: htmlwidget.LookOf(widget.Current(), m.cfg.Scale), Host: htmlview.Host{Fonts: m.cfg.Fonts, Memory: &p.mem}, At: p.page.ViewportIn(m.root.Bounds().W)}
+	at := bodyview.Layout{Look: htmlwidget.LookOf(widget.Current(), m.cfg.Scale), Host: htmlview.Host{Fonts: m.cfg.Fonts, Memory: &p.mem}, At: p.page.ViewportIn(m.root.Bounds().W), Zone: m.cfg.Zone}
 	var shown []attached
 	for _, a := range m.attached {
 		if slices.Contains(f.Pictures, a.cid) {

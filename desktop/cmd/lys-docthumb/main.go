@@ -129,7 +129,7 @@ func makeThumbnail(args []string) (left, err error) {
 		if err != nil {
 			return nil, err
 		}
-		img, err := docrender.MessageThumbnail(req.Input, req.Size, htmlview.DesktopFonts(config.DefaultsGeneral, log.Default()))
+		img, err := docrender.MessageThumbnail(req.Input, req.Size, htmlview.DesktopFonts(config.DefaultsGeneral, log.Default()), req.Zone)
 		if err != nil {
 			return nil, err
 		}

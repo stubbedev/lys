@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
@@ -32,7 +33,7 @@ func TestAMessagesThumbnailHasItsPictures(t *testing.T) {
 		if err := os.WriteFile(path, bodytest.Sample(c.picture), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		img, err := MessageThumbnail(path, messagePageHeight, geist())
+		img, err := MessageThumbnail(path, messagePageHeight, geist(), time.UTC)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -58,7 +59,7 @@ func TestAWideMessagesThumbnailShowsItWhole(t *testing.T) {
 	if err := os.WriteFile(path, []byte(message), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	img, err := MessageThumbnail(path, messagePageHeight, geist())
+	img, err := MessageThumbnail(path, messagePageHeight, geist(), time.UTC)
 	if err != nil {
 		t.Fatal(err)
 	}

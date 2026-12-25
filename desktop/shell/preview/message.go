@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/htmlview/htmlwidget"
 	"github.com/stubbedev/lys/lib/render"
@@ -71,7 +72,7 @@ func loadMessage(ctx context.Context, src Sources, req Request, info Info) (Cont
 		return failed(info, Unreadable, fmt.Errorf("preview: %w", err)), true
 	}
 	defer func() { _ = f.Close() }()
-	msg, err := bodyview.File(ctx, f, bodyview.Layout{Look: req.Message.Look, Host: htmlview.Host{Fonts: src.Fonts, Memory: &src.Pictures.mem}, At: req.Message.At, Folds: true})
+	msg, err := bodyview.File(ctx, f, bodyview.Layout{Look: req.Message.Look, Host: htmlview.Host{Fonts: src.Fonts, Memory: &src.Pictures.mem}, At: req.Message.At, Zone: dochelper.Zone(), Folds: true})
 	if err != nil {
 		return failed(info, Undecodable, fmt.Errorf("preview: the message %s: %w", req.Path, err)), true
 	}

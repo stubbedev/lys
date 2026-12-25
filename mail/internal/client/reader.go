@@ -209,7 +209,7 @@ func (r *reader) show(id int64, subj string) {
 	r.current, r.subject = id, subj
 	r.c.cfg.Host.SetTitle(subject(subj))
 	at := showing{id: id, subject: subj, gen: r.gen, layout: bodyview.Layout{
-		Look: htmlwidget.LookOf(widget.Current(), r.c.cfg.Scale), Host: htmlview.Host{Fonts: r.c.cfg.Fonts, Memory: &r.mem}, At: r.page.ViewportIn(r.root.Bounds().W), Folds: true,
+		Look: htmlwidget.LookOf(widget.Current(), r.c.cfg.Scale), Host: htmlview.Host{Fonts: r.c.cfg.Fonts, Memory: &r.mem}, At: r.page.ViewportIn(r.root.Bounds().W), Zone: r.c.cfg.Zone, Folds: true,
 	}}
 	o, kept := r.shown.get(id)
 	if kept && o.doc != nil {

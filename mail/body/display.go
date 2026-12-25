@@ -137,8 +137,8 @@ func (d *displayWriter) whole(data []byte) {
 	d.buf.Write(data)
 }
 
-// displayPart is a part of a message to show: its HTML, or a picture that
-// names by cid.
+// displayPart is a part of a message to show: its HTML or its text, a picture
+// that names by cid, or the invitation it carries.
 type displayPart struct {
 	media, cid string
 	data       []byte
@@ -157,14 +157,19 @@ func boundaryOf(parts []displayPart) string {
 	return displayParts + "-" + hex.EncodeToString(sum.Sum(nil)[:16])
 }
 
-func (d *displayWriter) related(parts []displayPart) {
+func essence(media string) string {
+	value, _, _ := strings.Cut(media, ";")
+	return value
+}
+
+func (d *displayWriter) related(root string, parts []displayPart) {
 	boundary, fields := boundaryOf(parts), d.buf.Bytes()
 	size := len(fields)
 	for _, p := range parts {
 		size += len(p.data) + maxPartHeader
 	}
 	d.buf = *bytes.NewBuffer(append(make([]byte, 0, size), fields...))
-	d.field("Content-Type", mime.FormatMediaType(mediatype.Related, map[string]string{"boundary": boundary, "type": mediatype.HTML}))
+	d.field("Content-Type", mime.FormatMediaType(mediatype.Related, map[string]string{"boundary": boundary, "type": root}))
 	d.buf.WriteString("\r\n")
 	for _, p := range parts {
 		d.buf.WriteString("--" + boundary + "\r\n")
@@ -201,12 +206,16 @@ func Show(raw []byte) (Display, error) {
 	text := mime.FormatMediaType(mediatype.Text, map[string]string{"charset": "utf-8"})
 	writeNotices(d, w.notices)
 	if !slices.ContainsFunc(w.content.rich, func(b block) bool { return !b.isText() }) {
-		d.field("Content-Type", text)
-		text, err := textOf(w.content.rich, toRead, MaxText)
+		said, err := textOf(w.content.rich, toRead, MaxText)
 		if err != nil {
 			return Display{}, err
 		}
-		d.whole([]byte(text))
+		if w.invited.data != nil {
+			d.related(mediatype.Text, []displayPart{{media: text, data: []byte(said)}, w.invited.display()})
+			return finish(d, w, nil, nil)
+		}
+		d.field("Content-Type", text)
+		d.whole([]byte(said))
 		return finish(d, w, nil, nil)
 	}
 	page, err := w.page()
@@ -225,7 +234,10 @@ func Show(raw []byte) (Display, error) {
 			drawn[p.part] = !w.files[p.part]
 		}
 	}
-	d.related(parts)
+	if w.invited.data != nil {
+		parts = append(parts, w.invited.display())
+	}
+	d.related(mediatype.HTML, parts)
 	return finish(d, w, s.remote, drawn)
 }
 
@@ -296,7 +308,7 @@ func (d Display) WithRemote(fetched []Resource) (Display, error) {
 	w := &displayWriter{}
 	own := bytes.Index(d.Message, []byte("\r\nContent-Type"))
 	w.buf.Write(d.Message[:own+len("\r\n")])
-	w.related(append(parts, remote...))
+	w.related(mediatype.HTML, append(parts, remote...))
 	d.Message, d.Remote = w.buf.Bytes(), missing
 	return d, w.checkSize()
 }
@@ -309,6 +321,6 @@ func RemotePictures(remote []string, fetched []Resource) ([]byte, error) {
 		return nil, err
 	}
 	w := &displayWriter{}
-	w.related(parts)
+	w.related(mediatype.HTML, parts)
 	return w.buf.Bytes(), nil
 }

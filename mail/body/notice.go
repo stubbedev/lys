@@ -63,9 +63,9 @@ func Beginning(shown Shown, limit int) (Text, error) {
 		if err != nil {
 			return Text{}, fmt.Errorf("%w: its HTML: %w", ErrDamaged, err)
 		}
-		return Text{Text: []byte(text), Notices: append(slices.Clone(s.Notices), NoticeTextOnly)}, nil
+		return Text{Text: []byte(text), Notices: append(slices.Clone(s.Notices), NoticeTextOnly), Invitation: s.Invitation}, nil
 	case Text:
-		return Text{Text: clip(s.Text, limit), Notices: append(slices.Clone(s.Notices), NoticeTextOnly)}, nil
+		return Text{Text: clip(s.Text, limit), Notices: append(slices.Clone(s.Notices), NoticeTextOnly), Invitation: s.Invitation}, nil
 	default:
 		return Text{}, fmt.Errorf("the beginning of a %T", shown)
 	}
@@ -80,9 +80,10 @@ func (w *walker) note(n Notice) {
 
 const noteStyle = "margin:0 0 1em;padding:.25em .75em;border-left:3px solid rgba(128,128,128,.5);opacity:.8"
 
-// WithNotes is page with each of notes on a line above what it shows.
-func WithNotes(page []byte, notes []string) ([]byte, error) {
-	if len(notes) == 0 {
+// Under is page under what is told of its message: each of notes on a line, then
+// each of cards.
+func Under(page []byte, notes []string, cards []Card) ([]byte, error) {
+	if len(notes) == 0 && len(cards) == 0 {
 		return page, nil
 	}
 	root, within, err := parsePage(page)
@@ -94,6 +95,9 @@ func WithNotes(page []byte, notes []string) ([]byte, error) {
 		n := element(atom.Div, html.Attribute{Key: "style", Val: noteStyle})
 		n.AppendChild(&html.Node{Type: html.TextNode, Data: note})
 		within.InsertBefore(n, first)
+	}
+	for _, c := range cards {
+		within.InsertBefore(cardNode(c), first)
 	}
 	return rendered(root)
 }
