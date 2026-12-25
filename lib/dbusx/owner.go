@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -61,6 +62,12 @@ func OnNameLost(lost func(name string, announced dbus.Sequence) error) Route {
 		}
 		return lost(change.Name, announced)
 	})
+}
+
+// NameInPath is unique, a unique name, as an element of an object path
+// spells it: without its colon, its dots underscores.
+func NameInPath(unique string) string {
+	return strings.NewReplacer(":", "", ".", "_").Replace(unique)
 }
 
 // NameOwner returns the unique name of name's current owner; a name

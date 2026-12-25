@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -110,13 +109,7 @@ func HandlePath(conn *dbus.Conn, token string) dbus.ObjectPath {
 // HandleOf is where the portal puts the Request that sender, a unique
 // name, makes with the handle token.
 func HandleOf(sender, token string) dbus.ObjectPath {
-	return dbus.ObjectPath(Handles + HandleSender(sender) + "/" + token)
-}
-
-// HandleSender is sender, a unique name, as a handle spells it: without
-// its colon, its dots underscores.
-func HandleSender(sender string) string {
-	return strings.NewReplacer(":", "", ".", "_").Replace(sender)
+	return dbus.ObjectPath(Handles + dbusx.NameInPath(sender) + "/" + token)
 }
 
 // Call calls method on the portal over conn with args and then opts,

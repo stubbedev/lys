@@ -9055,7 +9055,9 @@
       "errors",
       "fmt",
       "log/slog",
-      "slices"
+      "slices",
+      "strconv",
+      "sync/atomic"
     ],
     "testImports": [
       "lib/dbustest",
@@ -9071,6 +9073,7 @@
       "os",
       "reflect",
       "strings",
+      "sync",
       "testing",
       "time"
     ]
@@ -9085,7 +9088,6 @@
       "errors",
       "fmt",
       "slices",
-      "strings",
       "time"
     ],
     "testImports": [
@@ -9094,6 +9096,7 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "strings",
       "sync",
       "testing"
     ]
@@ -15848,7 +15851,6 @@
       "slices",
       "strconv",
       "strings",
-      "sync/atomic",
       "time"
     ],
     "testImports": [
@@ -15858,7 +15860,6 @@
       "secrets/internal/dialogtest"
     ],
     "testExternal": [
-      "sync",
       "testing"
     ]
   },
@@ -20605,6 +20606,7 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "strconv",
       "testing"
     ]
   },
