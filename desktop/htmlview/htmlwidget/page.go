@@ -1,8 +1,6 @@
 package htmlwidget
 
 import (
-	"cmp"
-
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -33,9 +31,15 @@ func NewPage(view *View, measure int) *Page {
 	return p
 }
 
-// Viewport is what a document to show in the page is laid out at.
-func (p *Page) Viewport() htmlview.Viewport {
-	return p.view.Viewport(cmp.Or(p.width, p.measure))
+// ViewportIn is what a document to show in the page is laid out at in a pane
+// room wide, which the page may not have been given yet, or 0 for a pane that
+// was not laid out itself.
+func (p *Page) ViewportIn(room int) htmlview.Viewport {
+	width := p.measure
+	if room > 0 {
+		width = p.fitted(room - p.taken)
+	}
+	return p.view.Viewport(width)
 }
 
 // Measure is the scroll's request, but for no width: the document is fitted
@@ -61,14 +65,17 @@ func (p *Page) Arrange(r render.Rect) {
 }
 
 func (p *Page) fit(room int) {
-	width := max(room, 0)
-	if p.measure > 0 {
-		width = min(width, p.measure)
-	}
-	if width != p.width {
+	if width := p.fitted(room); width != p.width {
 		p.width = width
 		p.view.InvalidateLayout()
 	}
+}
+
+func (p *Page) fitted(room int) int {
+	if p.measure > 0 {
+		room = min(room, p.measure)
+	}
+	return max(room, 0)
 }
 
 // sideways takes the wheel with shift held.

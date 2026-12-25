@@ -3,6 +3,7 @@ package htmlwidget
 import (
 	"context"
 	"errors"
+	"image"
 	"image/color"
 	"log"
 	"strings"
@@ -118,6 +119,36 @@ func TestADragSelectsTheTextItCrosses(t *testing.T) {
 	v.PressEnd()
 	if text, ok := v.SelectedText(); !ok || !strings.Contains(text, "plain words") {
 		t.Errorf("the drag across the paragraph selected %q", text)
+	}
+}
+
+// A document is laid out for the scale of the window before the view is drawn
+// in it, and again only as that changes.
+func TestADocumentIsLaidOutForTheScaleOfTheViewsWindow(t *testing.T) {
+	h := posts()
+	v := newView(t, h, 1.5)
+	if got := v.Viewport(300).DPR; got != 1.5 {
+		t.Errorf("in no window a document is for scale %v, want the desktop's 1.5", got)
+	}
+	for _, num := range []int{240, 180} {
+		widget.SetDeviceScale(v, render.FractionalScale(num))
+		want := htmlview.Viewport{Width: 200, DPR: 1.5 * float64(num) / 120}
+		if got := v.Viewport(300); got != want {
+			t.Errorf("in a window at scale %d/120 a document is for %+v, want %+v", num, got, want)
+		}
+		if v.Document() == nil {
+			shown(t, v, linkDoc, 300)
+		}
+		v.Arrange(v.Bounds())
+		for range 2 {
+			if got := v.Document().Viewport(); got != want {
+				t.Errorf("at scale %d/120 the document is at %+v, want %+v", num, got, want)
+			}
+			frame(v)
+			if err := v.Document().Settle(t.Context(), image.Rect(0, 0, 1, 1)); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
 

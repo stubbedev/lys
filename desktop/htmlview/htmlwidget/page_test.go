@@ -25,7 +25,7 @@ func paged(t *testing.T, h *host, html string, measure int) *Page {
 	t.Helper()
 	p := NewPage(newView(t, h, 1), measure)
 	p.Arrange(render.Rect{W: paneW, H: paneH})
-	p.view.Show(prepare(t, html, p.Viewport()))
+	p.view.Show(prepare(t, html, p.ViewportIn(paneW)))
 	p.Arrange(render.Rect{W: paneW, H: paneH})
 	return p
 }
@@ -149,8 +149,11 @@ func TestAPageFitsItsDocumentToAtMostItsMeasureInItsMiddle(t *testing.T) {
 			t.Errorf("at a measure of %d the document is laid out for %v px, want %d", c.measure, got, c.width)
 		}
 	}
-	if got := NewPage(newView(t, &host{}, 1), 200).Viewport(); got.Width != 200 || got.LeastZoom != htmlview.ReadableZoom {
-		t.Errorf("before a page is laid out its documents are for %+v, want its measure", got)
+	page := NewPage(newView(t, &host{}, 1), 200)
+	for room, want := range map[int]float64{0: 200, 150: 150, 300: 200} {
+		if got := page.ViewportIn(room); got.Width != want || got.LeastZoom != htmlview.ReadableZoom {
+			t.Errorf("before a page is laid out in a pane of %d its documents are for %+v, want %v px", room, got, want)
+		}
 	}
 }
 
@@ -163,7 +166,10 @@ func TestAPagesOwnBoxTakesFromItsDocumentsWidth(t *testing.T) {
 	p := NewPage(newView(t, h, 1), 0)
 	p.AddClass("inset")
 	p.Arrange(render.Rect{W: paneW, H: paneH})
-	d := prepare(t, fittingDoc, p.Viewport())
+	d := prepare(t, fittingDoc, p.ViewportIn(paneW))
+	if got := d.Viewport().Width; got != paneW-40 {
+		t.Errorf("a document to show in a pane of %d is laid out for %v px, want what the box leaves", paneW, got)
+	}
 	p.view.Show(d)
 	for _, w := range []int{paneW, 400} {
 		h.arrange(p, render.Rect{W: w, H: paneH}, float64(w-40))

@@ -169,6 +169,36 @@ func TestAPickedMessageLaysOutAsWideAsThePaneAndAgainWhenItNarrows(t *testing.T)
 	}
 }
 
+// The window and the pane know how large a message is shown before the first
+// one is, so it is laid out for that at once.
+func TestTheFirstMessageIsLaidOutOnceForItsWindow(t *testing.T) {
+	for _, width := range []int{1300, 1000, 700} {
+		for _, num := range []int{120, 240} {
+			t.Run(fmt.Sprintf("%d at %d/120", width, num), func(t *testing.T) {
+				_, hs := readingAccounts(t)
+				win := newFrameWindowDrawn(t, hs, treetest.DrawRaster, width, 800, num)
+				hs.run(func() { win.d.Frame(t) })
+				r := hs.c.reader
+				hs.start()
+				var opened htmlview.Viewport
+				hs.run(func() { opened = r.view.Document().Viewport() })
+				if want := hs.c.cfg.Scale * float64(num) / 120; opened.DPR != want {
+					t.Errorf("the message is laid out for scale %v, want %v", opened.DPR, want)
+				}
+				for range 3 {
+					hs.run(func() { win.d.Frame(t) })
+					hs.settle()
+				}
+				hs.run(func() {
+					if got := r.view.Document().Viewport(); got != opened {
+						t.Errorf("shown, the message laid out for %+v is laid out again for %+v", opened, got)
+					}
+				})
+			})
+		}
+	}
+}
+
 // spread is the widest difference in brightness between two pixels of
 // img.
 func spread(img *image.RGBA) int {

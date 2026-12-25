@@ -51,7 +51,6 @@ type View struct {
 	doc       *htmlview.Document
 	selection *widget.TextSelection
 	edge      widget.EdgeScroll
-	device    float64
 	hover     widget.Point
 	press     press
 	next      press
@@ -72,7 +71,7 @@ var single = press{clicks: 1}
 
 // New returns an empty View.
 func New(cfg Config) *View {
-	v := &View{DrawingArea: widget.NewDrawingArea(0, 0), cfg: cfg, device: 1, next: single}
+	v := &View{DrawingArea: widget.NewDrawingArea(0, 0), cfg: cfg, next: single}
 	v.AddClass("html-view")
 	v.selection = widget.NewTextSelection(v)
 	v.SetOnPointer(v.counted)
@@ -124,11 +123,21 @@ func (v *View) land(doc *htmlview.Document) {
 // Document is the document shown, nil for none.
 func (v *View) Document() *htmlview.Document { return v.doc }
 
+// device is how many device pixels a logical pixel of the view has: 1 until
+// the view is in a window that knows.
+func (v *View) device() float64 {
+	s := widget.DeviceScaleOf(v)
+	if s.Num == 0 {
+		return 1
+	}
+	return float64(s.Num) / float64(s.Denom)
+}
+
 // Viewport is what a document laid out for width logical pixels of the
-// view, at its current device scale, is laid out at.
+// view, at the device scale of its window, is laid out at.
 func (v *View) Viewport(width int) htmlview.Viewport {
 	scale := v.cfg.Scale()
-	at := htmlview.Viewport{Width: float64(width) / scale, DPR: scale * v.device}
+	at := htmlview.Viewport{Width: float64(width) / scale, DPR: scale * v.device()}
 	if v.page != nil {
 		at.LeastZoom = htmlview.ReadableZoom
 	}
@@ -195,10 +204,6 @@ func (v *View) Role() widget.Role { return widget.RoleDocument }
 // Paint draws the tiles the canvas's clip reaches within the view,
 // drawing those not yet drawn, and forgets the ones far out of view.
 func (v *View) Paint(cv *render.Canvas) {
-	if device := float64(cv.DeviceScale().Num) / float64(cv.DeviceScale().Denom); device != v.device {
-		v.device = device
-		v.fit(v.Bounds().W)
-	}
 	if v.doc == nil {
 		return
 	}
