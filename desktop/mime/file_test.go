@@ -2,6 +2,7 @@ package mime
 
 import (
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
+	"github.com/stubbedev/lys/lib/livedb"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
 
@@ -255,5 +257,22 @@ func TestAFontCollectionIsTypedByNameAndContentsWhateverSharedMimeInfoSays(t *te
 		if got, err := db.TypeOfFile(path); err != nil || got != c.want {
 			t.Errorf("TypeOfFile(%s) = %s, %v, want %s", c.name, got, err, c.want)
 		}
+	}
+}
+
+// A log or shared memory is named by no single glob, so its type is asked
+// of its contents, which must not be opened while the database is.
+func TestTypeOfFileOpensNoLiveDatabase(t *testing.T) {
+	db := sniffFixture(t)
+	path := writeFile(t, t.TempDir(), "history.db-shm", "text")
+	release := livedb.Hold(strings.TrimSuffix(path, "-shm"))
+	defer release()
+	writeFile(t, filepath.Dir(path), "history.db", "text")
+	if got, err := db.TypeOfFile(path); !errors.Is(err, livedb.ErrLive) {
+		t.Errorf("type %q, %v, want the file refused", got, err)
+	}
+	release()
+	if got, err := db.TypeOfFile(path); err != nil || got != mediatype.Text {
+		t.Errorf("type %q, %v once the database closed, want %q", got, err, mediatype.Text)
 	}
 }

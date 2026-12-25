@@ -2,6 +2,8 @@ package notifications
 
 import (
 	"database/sql"
+	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -17,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/lib/livedb"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -1067,4 +1070,37 @@ func findIn(s *Service, id uint32) *Notification {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.findLocked(id)
+}
+
+func TestTheFilesOfAnOpenStoreAreHeld(t *testing.T) {
+	st, path := openTestStore(t)
+	for _, file := range []string{path, path + "-wal", path + "-shm"} {
+		if _, err := livedb.Open(file); !errors.Is(err, livedb.ErrLive) {
+			t.Errorf("opening %s: %v, want it refused", file, err)
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f, err := livedb.Open(path)
+	if err != nil {
+		t.Fatalf("the store closed and its database is still refused: %v", err)
+	}
+	_ = f.Close()
+}
+
+func TestAStoreThatDoesNotOpenHoldsNothing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notifications.db")
+	if err := os.WriteFile(path, []byte("this is no database, and long enough to have a header"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := OpenStore(path); err == nil {
+		_ = st.Close()
+		t.Fatal("a file that is no database opened")
+	}
+	f, err := livedb.Open(path)
+	if err != nil {
+		t.Fatalf("a store that did not open holds its file: %v", err)
+	}
+	_ = f.Close()
 }

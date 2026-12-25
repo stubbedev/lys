@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/exif"
+	"github.com/stubbedev/lys/lib/livedb"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/bodyview"
@@ -449,7 +450,7 @@ func loadText(db *mime.Database, path string, info Info) (Content, bool) {
 
 // readHead reads the first n bytes of path, and no more.
 func readHead(path string, n int) ([]byte, error) {
-	f, err := os.Open(path) //nolint:gosec // the file being previewed
+	f, err := livedb.Open(path)
 	if err != nil {
 		return nil, err
 	}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/livedb"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
 
@@ -78,7 +79,7 @@ func inodeType(mode fs.FileMode) (string, bool) {
 }
 
 func readHead(path string, n int) ([]byte, error) {
-	f, err := os.Open(path) //nolint:gosec // the file being typed
+	f, err := livedb.Open(path)
 	if err != nil {
 		return nil, err
 	}

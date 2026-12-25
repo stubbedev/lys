@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/livedb"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -560,7 +561,7 @@ func (ix *Index) textOf(ctx context.Context, c candidate) (string, error) {
 // readText is the first maxTextBytes of the text file at path; one that
 // is not UTF-8 text is unreadable.
 func readText(path string) (string, error) {
-	f, err := os.Open(path) //nolint:gosec // a file under a root the user named
+	f, err := livedb.Open(path)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrUnreadable, err)
 	}

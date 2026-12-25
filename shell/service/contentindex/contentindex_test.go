@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/fsd"
 
+	"github.com/stubbedev/lys/lib/livedb"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -349,5 +350,24 @@ func TestTextThatIsNotUTF8IsUnreadable(t *testing.T) {
 	write(t, path, "ok\x00\xff")
 	if _, err := readText(path); !errors.Is(err, ErrUnreadable) {
 		t.Errorf("binary bytes read as text: %v", err)
+	}
+}
+
+func TestAnOpenIndexIsNotReadAsText(t *testing.T) {
+	path := filepath.Join(t.TempDir(), fileName)
+	s, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{path, path + "-wal", path + "-shm"} {
+		if _, err := readText(file); !errors.Is(err, ErrUnreadable) || !errors.Is(err, livedb.ErrLive) {
+			t.Errorf("reading %s: %v, want it refused as a live database", file, err)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readText(path); !errors.Is(err, ErrUnreadable) || errors.Is(err, livedb.ErrLive) {
+		t.Errorf("reading the closed index: %v, want it refused as no text", err)
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/livedb"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
@@ -69,6 +70,8 @@ const (
 type Store struct {
 	db            *sql.DB
 	insert, prune *sql.Stmt
+	// release lets the database's files be opened again (livedb).
+	release func()
 }
 
 // StorePath is notifications.db in lys-shell's data directory,
@@ -88,29 +91,45 @@ func OpenStore(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // the shared data dir
 		return nil, fmt.Errorf("notification store %s: %w", path, err)
 	}
+	release := livedb.Hold(path)
+	st, err := openDB(path)
+	if err != nil {
+		release()
+		return nil, fmt.Errorf("notification store %s: %w", path, err)
+	}
+	st.release = release
+	return st, nil
+}
+
+func openDB(path string) (*Store, error) {
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
-		return nil, fmt.Errorf("notification store %s: %w", path, err)
+		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;` + schema); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("notification store %s: %w", path, err)
-	}
 	st := &Store{db: db}
-	if st.insert, err = db.Prepare(insertSQL); err != nil {
+	if err := st.prepare(); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("notification store %s: %w", path, err)
-	}
-	if st.prune, err = db.Prepare(pruneSQL); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("notification store %s: %w", path, err)
+		return nil, err
 	}
 	return st, nil
 }
 
+// prepare brings the schema up to date and prepares the statements.
+func (st *Store) prepare() (err error) {
+	if _, err = st.db.Exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;` + schema); err != nil {
+		return err
+	}
+	if st.insert, err = st.db.Prepare(insertSQL); err != nil {
+		return err
+	}
+	st.prune, err = st.db.Prepare(pruneSQL)
+	return err
+}
+
 // Close releases the statements and the database.
 func (st *Store) Close() error {
+	defer st.release()
 	return errors.Join(st.insert.Close(), st.prune.Close(), st.db.Close())
 }
 

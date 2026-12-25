@@ -12,11 +12,11 @@ import (
 	"hash"
 	"io"
 	"io/fs"
-	"os"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/livedb"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -98,7 +98,7 @@ func FileHashActions(path string) []Action {
 // hashFile is h's hex digest of the file at path, read in pieces and
 // given up once ctx ends.
 func hashFile(ctx context.Context, path string, h hash.Hash) (string, error) {
-	f, err := os.Open(path) //nolint:gosec // a file the user chose to hash
+	f, err := livedb.Open(path)
 	if err != nil {
 		return "", fmt.Errorf("hash %s: %w", path, err)
 	}

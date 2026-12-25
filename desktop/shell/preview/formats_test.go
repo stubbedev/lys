@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"compress/zlib"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"io"
@@ -30,6 +31,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	lysinter "github.com/stubbedev/lys/lib/inter"
+	"github.com/stubbedev/lys/lib/livedb"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
 	"github.com/stubbedev/lys/lib/media/lpcm"
@@ -781,5 +783,21 @@ func TestADamagedSoundFileShowsItsIcon(t *testing.T) {
 		if want := shelllocale.T("preview-failed-undecodable"); v.Renderer() != Failed || v.shown.failure != Undecodable || v.message.Text() != want {
 			t.Errorf("%s shows as %v (%v) saying %q, want its icon saying %q", name, v.Renderer(), v.shown.failure, v.message.Text(), want)
 		}
+	}
+}
+
+func TestALiveDatabaseIsNotReadAsText(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	if err := os.WriteFile(path, []byte("text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release := livedb.Hold(path)
+	defer release()
+	if _, err := readHead(path, TextBytes); !errors.Is(err, livedb.ErrLive) {
+		t.Errorf("reading a live database: %v, want it refused", err)
+	}
+	release()
+	if head, err := readHead(path, TextBytes); err != nil || string(head) != "text" {
+		t.Errorf("read %q, %v once the database closed", head, err)
 	}
 }

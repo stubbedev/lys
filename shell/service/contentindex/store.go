@@ -12,6 +12,7 @@ import (
 
 	_ "modernc.org/sqlite" // the pure-Go sqlite driver, with FTS5
 
+	"github.com/stubbedev/lys/lib/livedb"
 	"github.com/stubbedev/lys/lib/urischeme"
 )
 
@@ -96,6 +97,8 @@ const (
 // through a few.
 type Store struct {
 	write, read *sql.DB
+	// release lets the database's files be opened again (livedb).
+	release func()
 }
 
 func dsn(path, key, value string) string {
@@ -113,26 +116,40 @@ func OpenStore(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("content index %s: create its directory: %w", path, err)
 	}
+	release := livedb.Hold(path)
+	s, err := openDB(path)
+	if err != nil {
+		release()
+		return nil, fmt.Errorf("content index %s: %w", path, err)
+	}
+	s.release = release
+	return s, nil
+}
+
+func openDB(path string) (*Store, error) {
 	write, err := sql.Open("sqlite", dsn(path, "_txlock", "immediate"))
 	if err != nil {
-		return nil, fmt.Errorf("content index %s: open: %w", path, err)
+		return nil, fmt.Errorf("open: %w", err)
 	}
 	write.SetMaxOpenConns(1)
 	if err := migrate(write); err != nil {
 		_ = write.Close()
-		return nil, fmt.Errorf("content index %s: %w", path, err)
+		return nil, err
 	}
 	read, err := sql.Open("sqlite", dsn(path, "_query_only", "1"))
 	if err != nil {
 		_ = write.Close()
-		return nil, fmt.Errorf("content index %s: open for reading: %w", path, err)
+		return nil, fmt.Errorf("open for reading: %w", err)
 	}
 	read.SetMaxOpenConns(maxReaders)
 	return &Store{write: write, read: read}, nil
 }
 
 // Close closes both connections.
-func (s *Store) Close() error { return errors.Join(s.read.Close(), s.write.Close()) }
+func (s *Store) Close() error {
+	defer s.release()
+	return errors.Join(s.read.Close(), s.write.Close())
+}
 
 func migrate(db *sql.DB) error {
 	var version int

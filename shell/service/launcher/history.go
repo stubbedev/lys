@@ -12,6 +12,7 @@ import (
 	_ "modernc.org/sqlite" // the pure-Go sqlite driver
 
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/livedb"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -21,7 +22,9 @@ const day = 86_400
 // last use, in a sqlite file ($XDG_DATA_HOME/lys-shell/launcher.db)
 // whose schema an upgrade keeps.
 type History struct {
-	db       *sql.DB
+	db *sql.DB
+	// release lets the database's files be opened again (livedb).
+	release  func()
 	deferred func() (*History, error)
 	// now stamps the launches Record counts and the moment Frecency
 	// weighs them at.
@@ -59,9 +62,19 @@ func OpenHistory(now func() time.Time) (*History, error) {
 // OpenHistoryAt opens a history database at an explicit path, its
 // launches stamped by now; tests use ":memory:".
 func OpenHistoryAt(path string, now func() time.Time) (*History, error) {
+	release := livedb.Hold(path)
+	db, err := openHistoryDB(path)
+	if err != nil {
+		release()
+		return nil, fmt.Errorf("history database: %w", err)
+	}
+	return &History{db: db, release: release, now: now}, nil
+}
+
+func openHistoryDB(path string) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
-		return nil, fmt.Errorf("history database: %w", err)
+		return nil, err
 	}
 	// One connection: a :memory: database is per connection, and the
 	// launcher's writes are rare enough that serializing them is free.
@@ -76,9 +89,9 @@ func OpenHistoryAt(path string, now func() time.Time) (*History, error) {
 			PRIMARY KEY (mode, entry)
 		);`); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("history database: %w", err)
+		return nil, err
 	}
-	return &History{db: db, now: now}, nil
+	return db, nil
 }
 
 // DeferHistory is a history that opens through open on its first use, on the
@@ -109,6 +122,7 @@ func (h *History) conn() (*sql.DB, error) {
 // Close releases the database; a deferred history no one used stays unopened.
 func (h *History) Close() error {
 	if h.deferred == nil {
+		defer h.release()
 		return h.db.Close()
 	}
 	h.mu.Lock()
@@ -121,7 +135,7 @@ func (h *History) Close() error {
 	if err != nil {
 		return nil //nolint:nilerr // conn already reported the failed open; nothing is open to close
 	}
-	return opened.db.Close()
+	return opened.Close()
 }
 
 // Record counts one launch, pruning the mode's history beyond maxSize.
