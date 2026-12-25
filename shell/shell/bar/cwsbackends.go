@@ -112,12 +112,12 @@ func (b *connectingBackend) focusLast(ctx context.Context) error {
 	return conn.focusLast(ctx)
 }
 
-func (b *connectingBackend) subscribe() (<-chan struct{}, func(), error) {
+func (b *connectingBackend) subscribe(ctx context.Context) (<-chan struct{}, func(), error) {
 	conn, err := b.connected()
 	if err != nil {
 		return nil, nil, err
 	}
-	return conn.subscribe()
+	return conn.subscribe(ctx)
 }
 
 func (b *connectingBackend) close() {
@@ -195,7 +195,7 @@ func (b *swayBackend) focusPrevious(ctx context.Context) error { return b.conn.F
 
 func (b *swayBackend) focusLast(ctx context.Context) error { return b.conn.FocusBackAndForth(ctx) }
 
-func (b *swayBackend) subscribe() (<-chan struct{}, func(), error) {
+func (b *swayBackend) subscribe(context.Context) (<-chan struct{}, func(), error) {
 	if b.titles {
 		return sway.Subscribe()
 	}
@@ -256,8 +256,11 @@ func (b *niriBackend) focusPrevious(ctx context.Context) error { return b.conn.F
 func (b *niriBackend) focusLast(ctx context.Context) error {
 	return b.conn.FocusWorkspacePrevious(ctx)
 }
-func (b *niriBackend) subscribe() (<-chan struct{}, func(), error) { return niri.Subscribe() }
-func (b *niriBackend) close()                                      { _ = b.conn.Close() }
+
+func (b *niriBackend) subscribe(context.Context) (<-chan struct{}, func(), error) {
+	return niri.Subscribe()
+}
+func (b *niriBackend) close() { _ = b.conn.Close() }
 
 // newMangoWorkspaces is the workspaces module on mango: the watcher runs
 // from construction.
@@ -349,7 +352,7 @@ func (b *mangoBackend) focusPrevious(context.Context) error { return mango.ViewL
 // focusLast is a no-op: mango has no last-tag action.
 func (b *mangoBackend) focusLast(context.Context) error { return nil }
 
-func (b *mangoBackend) subscribe() (<-chan struct{}, func(), error) {
+func (b *mangoBackend) subscribe(context.Context) (<-chan struct{}, func(), error) {
 	return b.watch.Ticks(), b.watch.Close, nil
 }
 func (b *mangoBackend) close() { b.watch.Close() }
@@ -444,15 +447,15 @@ func (b lysWMBackend) focusPrevious(ctx context.Context) error {
 
 func (lysWMBackend) focusLast(context.Context) error { return errNoPreviousWorkspace }
 
-func (b lysWMBackend) subscribe() (<-chan struct{}, func(), error) {
+func (b lysWMBackend) subscribe(ctx context.Context) (<-chan struct{}, func(), error) {
 	if b.titles == nil {
-		w, err := lyswm.Watch(context.Background(), b.wm, lysWMWorkspaceEvents...)
+		w, err := lyswm.Watch(ctx, b.wm, lysWMWorkspaceEvents...)
 		if err != nil {
 			return nil, nil, err
 		}
 		return w.Ticks(), w.Close, nil
 	}
-	w, err := lyswm.WatchTitles(context.Background(), b.wm, b.titles.hides, func() { b.titles.hidden.Store(nil) }, lysWMWorkspaceEvents...)
+	w, err := lyswm.WatchTitles(ctx, b.wm, b.titles.hides, func() { b.titles.hidden.Store(nil) }, lysWMWorkspaceEvents...)
 	if err != nil {
 		return nil, nil, err
 	}

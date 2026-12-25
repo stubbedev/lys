@@ -53,7 +53,7 @@ func (f *fakeCws) focus(_ context.Context, ws barview.Workspace) error {
 func (f *fakeCws) focusNext(context.Context) error     { f.calls <- "next"; return nil }
 func (f *fakeCws) focusPrevious(context.Context) error { f.calls <- "previous"; return nil }
 func (f *fakeCws) focusLast(context.Context) error     { f.calls <- "last"; return nil }
-func (f *fakeCws) subscribe() (<-chan struct{}, func(), error) {
+func (f *fakeCws) subscribe(context.Context) (<-chan struct{}, func(), error) {
 	return make(chan struct{}), func() {}, nil
 }
 func (f *fakeCws) close() { f.closed = true }

@@ -72,7 +72,7 @@ func newTreeman(ctx ModuleContext) (Module, error) {
 		// follow events on.
 		return m, nil
 	}
-	go func() {
+	ctx.Go(func() {
 		ticks, stop, err := ctx.Treeman.Subscribe(ctx.Life())
 		if err != nil {
 			log.Printf("treeman: subscribe: %v", err)
@@ -80,7 +80,7 @@ func newTreeman(ctx ModuleContext) (Module, error) {
 		}
 		follow(ctx, ticks, stop, func(struct{}) { m.refresh() })
 		m.ctx.Invoke(m.refresh)
-	}()
+	})
 	return m, nil
 }
 

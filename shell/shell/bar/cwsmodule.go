@@ -24,7 +24,7 @@ type cwsBackend interface {
 	focusNext(ctx context.Context) error
 	focusPrevious(ctx context.Context) error
 	focusLast(ctx context.Context) error
-	subscribe() (<-chan struct{}, func(), error)
+	subscribe(ctx context.Context) (<-chan struct{}, func(), error)
 	close()
 }
 
@@ -101,8 +101,8 @@ func newCwsModule(ctx ModuleContext, spec cwsSpec, backend cwsBackend) *cwsModul
 		return m
 	}
 	ctx.OnRetire(m.Stop)
-	go func() {
-		ticks, stop, err := backend.subscribe()
+	ctx.Go(func() {
+		ticks, stop, err := backend.subscribe(ctx.Life())
 		if err != nil {
 			log.Printf("%s-workspaces: subscribe: %v", kind, err)
 			reads.first()
@@ -113,7 +113,7 @@ func newCwsModule(ctx ModuleContext, spec cwsSpec, backend cwsBackend) *cwsModul
 			stop()
 			m.closeIPC()
 		})
-	}()
+	})
 	return m
 }
 

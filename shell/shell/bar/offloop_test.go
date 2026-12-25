@@ -245,7 +245,70 @@ func (s heldCws) snapshot() ([]barview.Workspace, []cwsWindow, error) {
 	return s.fakeCws.snapshot()
 }
 
-func (s heldCws) subscribe() (<-chan struct{}, func(), error) { return s.ticks, func() {}, nil }
+func (s heldCws) subscribe(context.Context) (<-chan struct{}, func(), error) {
+	return s.ticks, func() {}, nil
+}
+
+type subscribingCws struct {
+	*fakeCws
+	h *heldRead
+}
+
+func (s subscribingCws) subscribe(ctx context.Context) (<-chan struct{}, func(), error) {
+	s.h.wait()
+	return s.fakeCws.subscribe(ctx)
+}
+
+type subscribingTreeman struct {
+	*fakeTreeman
+	h *heldRead
+}
+
+func (s subscribingTreeman) Subscribe(ctx context.Context) (<-chan struct{}, func(), error) {
+	s.h.wait()
+	return s.fakeTreeman.Subscribe(ctx)
+}
+
+// A module still subscribing as its generation retires is work of that
+// generation: waiting for the work takes in the subscription and what it starts.
+func TestHeadlessARetiredGenerationWaitsForASubscription(t *testing.T) {
+	ctx, a := loopContext(t)
+	for _, tc := range []struct {
+		name   string
+		create func(ctx ModuleContext, h *heldRead) (Module, error)
+	}{
+		{name: "workspaces", create: func(ctx ModuleContext, h *heldRead) (Module, error) {
+			return newCwsModule(ctx, cwsSpec{kind: compositor.Niri, flavor: barview.FlavorWorkspaces, cfg: config.DefaultsWorkspaces().View(compositor.Niri)}, subscribingCws{newFakeCws(nil, nil), h}), nil
+		}},
+		{name: "treeman", create: func(ctx ModuleContext, h *heldRead) (Module, error) {
+			ctx.Treeman = subscribingTreeman{&fakeTreeman{}, h}
+			return ctx.create(config.ModuleTreeman)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := ctx
+			ctx.gen = newMountGen()
+			h := newHeldRead(t)
+			h.held.Store(true)
+			if _, err := apptest.On(a, func() moduleResult {
+				m, err := tc.create(ctx, h)
+				return moduleResult{m, err}
+			}).unpack(); err != nil {
+				t.Fatal(err)
+			}
+			apptest.Answer(t, "the module subscribes", h.started)
+			apptest.On(a, func() bool { ctx.gen.retire(); return true })
+			waited := make(chan struct{})
+			go func() {
+				ctx.gen.waitWork()
+				close(waited)
+			}()
+			apptest.Never(t, "the end of the work before the subscription's", waited)
+			h.free()
+			apptest.Answer(t, "the end of the work", waited)
+		})
+	}
+}
 
 func TestHeadlessLoopRunsWhileAReadIsBlocked(t *testing.T) {
 	ctx, a := loopContext(t)

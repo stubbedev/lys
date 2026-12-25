@@ -2563,6 +2563,7 @@
     "imports": [
       "desktop/desktopentry",
       "desktop/dochelper",
+      "desktop/eventwords",
       "desktop/htmlview",
       "desktop/i18n",
       "desktop/i18n/shelllocale",
@@ -2605,10 +2606,10 @@
       "desktop/docrender/specimentest",
       "desktop/htmlview/htmlviewtest",
       "desktop/imagedecode/imagedecodetest",
+      "lib/ical/icaltest",
       "lib/iwa/iwatest",
       "lib/logtest",
       "lib/render/fonttest",
-      "lib/third_party/folio/html/icstest",
       "lib/third_party/typesetting/font",
       "lib/third_party/typesetting/font/cff",
       "mail/body/bodytest"
@@ -2643,6 +2644,22 @@
     "external": [
       "path/filepath",
       "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "desktop/eventwords": {
+    "imports": [
+      "desktop/i18n",
+      "lib/ical"
+    ],
+    "external": [
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "desktop/i18n/shelllocale"
     ],
     "testExternal": [
       "testing"
@@ -3442,6 +3459,7 @@
     "imports": [
       "desktop/resources/symbolic",
       "lib/filemagic",
+      "lib/livedb",
       "lib/mediatype"
     ],
     "external": [
@@ -5172,6 +5190,7 @@
       "lib/exif",
       "lib/icons",
       "lib/intconv",
+      "lib/livedb",
       "lib/media/demux",
       "lib/mediatype",
       "lib/render",
@@ -5230,6 +5249,7 @@
       "desktop/thumbnail/thumbnailtest",
       "lib/cfb/cfbtest",
       "lib/golden",
+      "lib/ical/icaltest",
       "lib/icc/icctest",
       "lib/inter",
       "lib/iwa/iwatest",
@@ -5249,7 +5269,6 @@
       "lib/third_party/amrnb",
       "lib/third_party/folio/doc/epstest",
       "lib/third_party/folio/html/certtest",
-      "lib/third_party/folio/html/icstest",
       "lib/third_party/folio/html/odptest",
       "lib/third_party/folio/html/odstest",
       "lib/third_party/folio/html/odttest",
@@ -6371,6 +6390,7 @@
       "bytes",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "io",
       "io/fs",
@@ -6549,6 +6569,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "image",
       "math",
       "os",
@@ -6626,6 +6647,21 @@
   "lib/compositor": {
     "imports": [
       "lib/wmipc"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/contentline": {
+    "external": [
+      "bytes",
+      "errors",
+      "fmt",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testbuild"
     ],
     "testExternal": [
       "testing"
@@ -6835,6 +6871,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "maps",
       "math",
       "slices",
@@ -6871,6 +6908,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "image",
       "math",
@@ -7124,6 +7162,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "io/fs",
       "math",
       "os",
@@ -7397,6 +7436,33 @@
       "errors",
       "strings",
       "testing"
+    ]
+  },
+  "lib/ical": {
+    "imports": [
+      "lib/contentline",
+      "lib/urischeme"
+    ],
+    "external": [
+      "cmp",
+      "errors",
+      "fmt",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/ical/icaltest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/ical/icaltest": {
+    "external": [
+      "strings"
     ]
   },
   "lib/icc": {
@@ -7722,6 +7788,7 @@
     ],
     "testExternal": [
       "bytes",
+      "github.com/stubbedev/memory-go",
       "path/filepath",
       "testing"
     ]
@@ -7856,6 +7923,8 @@
     "external": [
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
+      "slices",
       "syscall"
     ],
     "testImports": [
@@ -7876,6 +7945,22 @@
     ],
     "testExternal": [
       "sync/atomic",
+      "testing"
+    ]
+  },
+  "lib/livedb": {
+    "external": [
+      "errors",
+      "fmt",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "slices",
+      "sync"
+    ],
+    "testExternal": [
+      "golang.org/x/sys/unix",
+      "io",
       "testing"
     ]
   },
@@ -8777,6 +8862,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "math",
       "os",
@@ -10032,6 +10118,8 @@
   "lib/third_party/folio/html": {
     "imports": [
       "lib/cfb",
+      "lib/contentline",
+      "lib/ical",
       "lib/iwa",
       "lib/metafile",
       "lib/plist",
@@ -10039,7 +10127,8 @@
       "lib/third_party/folio/gfx",
       "lib/third_party/folio/raster",
       "lib/third_party/folio/svg",
-      "lib/third_party/gomath"
+      "lib/third_party/gomath",
+      "lib/urischeme"
     ],
     "external": [
       "archive/zip",
@@ -10094,10 +10183,10 @@
     "testImports": [
       "lib/cfb/cfbtest",
       "lib/golden",
+      "lib/ical/icaltest",
       "lib/metafile/metafiletest",
       "lib/plist/plisttest",
       "lib/third_party/folio/html/certtest",
-      "lib/third_party/folio/html/icstest",
       "lib/third_party/folio/html/odptest",
       "lib/third_party/folio/html/odstest",
       "lib/third_party/folio/html/odttest",
@@ -10115,6 +10204,7 @@
       "image/png",
       "net/http",
       "net/http/httptest",
+      "reflect",
       "sync/atomic",
       "testing"
     ]
@@ -10129,11 +10219,6 @@
       "math/big",
       "net",
       "time"
-    ]
-  },
-  "lib/third_party/folio/html/icstest": {
-    "external": [
-      "strings"
     ]
   },
   "lib/third_party/folio/html/odptest": {
@@ -10343,6 +10428,7 @@
       "encoding/hex",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "io",
       "maps",
@@ -10922,13 +11008,12 @@
     ],
     "testExternal": [
       "crypto/sha256",
-      "golang.org/x/sys/unix",
+      "github.com/stubbedev/memory-go",
       "os",
       "path/filepath",
       "runtime",
       "slices",
-      "testing",
-      "unsafe"
+      "testing"
     ]
   },
   "lib/third_party/typesetting/font/cff": {
@@ -10975,10 +11060,10 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "io",
       "math/bits",
-      "sort",
-      "unsafe"
+      "sort"
     ],
     "testImports": [
       "lib/testbuild"
@@ -11025,6 +11110,7 @@
       "encoding/xml",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "hash/crc32",
       "hash/maphash",
@@ -11469,6 +11555,7 @@
     "external": [
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "os",
       "unsafe"
@@ -11585,6 +11672,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "image",
       "image/draw",
@@ -11797,6 +11885,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "image",
       "image/color",
@@ -11989,6 +12078,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "github.com/stubbedev/memory-go/heapslab",
       "io",
       "io/fs",
@@ -12003,8 +12093,7 @@
       "strconv",
       "strings",
       "sync",
-      "unicode/utf8",
-      "unsafe"
+      "unicode/utf8"
     ],
     "embeds": [
       "lib/xkb/Compose.en_US.UTF-8"
@@ -12016,13 +12105,13 @@
     "testExternal": [
       "encoding/xml",
       "github.com/ebitengine/purego",
-      "github.com/stubbedev/memory-go",
       "math/rand/v2",
       "regexp",
       "runtime",
       "testing",
       "testing/fstest",
-      "time"
+      "time",
+      "unsafe"
     ]
   },
   "lib/xkb/internal/genkeysyms": {
@@ -12917,6 +13006,7 @@
       "lib/filemagic",
       "lib/htmlmark",
       "lib/htmlnode",
+      "lib/ical",
       "lib/intconv",
       "lib/kernfs",
       "lib/mailheader",
@@ -12969,6 +13059,7 @@
     ],
     "testImports": [
       "lib/buildtest",
+      "lib/ical/icaltest",
       "lib/posixsh",
       "lib/testbuild",
       "lib/testhome",
@@ -12991,8 +13082,11 @@
   },
   "mail/bodyview": {
     "imports": [
+      "desktop/eventwords",
       "desktop/htmlview",
       "desktop/i18n/shelllocale",
+      "lib/ical",
+      "lib/urischeme",
       "mail/body"
     ],
     "external": [
@@ -13007,6 +13101,7 @@
     ],
     "testImports": [
       "desktop/config",
+      "lib/ical/icaltest",
       "lib/mediatype",
       "lib/testbuild",
       "mail/body/bodytest",
@@ -14732,12 +14827,12 @@
     "testExternal": [
       "bytes",
       "encoding/xml",
+      "github.com/stubbedev/memory-go",
       "io",
       "maps",
       "path/filepath",
       "reflect",
-      "testing",
-      "unsafe"
+      "testing"
     ]
   },
   "power/internal/devicepower": {
@@ -15486,6 +15581,7 @@
     ],
     "external": [
       "fmt",
+      "github.com/stubbedev/memory-go",
       "unsafe"
     ],
     "testImports": [
@@ -15650,11 +15746,10 @@
   "secrets/internal/lockedmem": {
     "external": [
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
-      "os",
       "strconv",
-      "sync",
-      "unsafe"
+      "sync"
     ],
     "testExternal": [
       "bytes",
@@ -16591,6 +16686,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "math",
       "slices",
       "strings",
@@ -17904,6 +18000,7 @@
       "desktop/identity",
       "desktop/mime",
       "lib/idleprio",
+      "lib/livedb",
       "lib/mediatype",
       "lib/urischeme",
       "lib/xdg",
@@ -18338,6 +18435,7 @@
       "desktop/terminal",
       "desktop/thumbnail",
       "lib/dbusx",
+      "lib/livedb",
       "lib/xdg"
     ],
     "external": [
@@ -18634,6 +18732,7 @@
       "lib/i18n",
       "lib/intconv",
       "lib/kernfs",
+      "lib/livedb",
       "lib/mediatype",
       "lib/peercred",
       "lib/recentfiles",
@@ -19136,6 +19235,7 @@
       "lib/fdnotify",
       "lib/fileuri",
       "lib/intconv",
+      "lib/livedb",
       "lib/third_party/godbus",
       "lib/xdg",
       "shell/internal/clock",
@@ -19854,14 +19954,14 @@
       "context",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "io/fs",
       "log",
       "os",
       "path/filepath",
       "slices",
       "strconv",
-      "strings",
-      "unsafe"
+      "strings"
     ],
     "testImports": [
       "desktop/i18n",
@@ -20582,6 +20682,7 @@
       "errors",
       "fmt",
       "github.com/stubbedev/fsd",
+      "github.com/stubbedev/memory-go",
       "image",
       "io",
       "io/fs",
@@ -20593,8 +20694,7 @@
       "sync",
       "time",
       "unicode",
-      "unicode/utf8",
-      "unsafe"
+      "unicode/utf8"
     ],
     "testImports": [
       "desktop/config",
@@ -22080,6 +22180,7 @@
     "testExternal": [
       "bytes",
       "compress/zlib",
+      "github.com/stubbedev/memory-go",
       "go/ast",
       "go/parser",
       "go/token",
@@ -22683,7 +22784,6 @@
     "external": [
       "errors",
       "fmt",
-      "golang.org/x/sys/unix",
       "sync"
     ],
     "testExternal": [
@@ -22824,6 +22924,7 @@
     "external": [
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "log/slog",
       "math",
@@ -23367,7 +23468,6 @@
       "context",
       "errors",
       "fmt",
-      "golang.org/x/sys/unix",
       "slices",
       "sync"
     ],
@@ -23379,6 +23479,7 @@
       "bytes",
       "golang.org/x/image/font/gofont/gomono",
       "golang.org/x/image/font/gofont/goregular",
+      "golang.org/x/sys/unix",
       "os",
       "os/exec",
       "path/filepath",
@@ -24236,6 +24337,7 @@
     "external": [
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "image",
       "image/color",
@@ -24277,6 +24379,7 @@
     "external": [
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "image",
       "maps",
@@ -24550,6 +24653,7 @@
       "encoding/json",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/image/draw",
       "golang.org/x/sys/unix",
       "image",
@@ -26195,6 +26299,7 @@
       "bytes",
       "encoding/binary",
       "errors",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "image",
       "os",
@@ -26372,6 +26477,7 @@
       "wm/internal/wlclient"
     ],
     "testExternal": [
+      "github.com/stubbedev/memory-go",
       "os",
       "path/filepath",
       "testing"
@@ -26622,9 +26728,9 @@
     "external": [
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "image",
-      "os",
       "runtime/debug",
       "sync/atomic"
     ],
@@ -26840,6 +26946,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "image",
       "io",
@@ -26919,6 +27026,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "image",
       "io",
@@ -26973,6 +27081,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "golang.org/x/sys/unix",
       "os",
       "path/filepath",
@@ -27057,6 +27166,7 @@
     "testExternal": [
       "bytes",
       "context",
+      "github.com/stubbedev/memory-go",
       "os",
       "os/exec",
       "path/filepath",

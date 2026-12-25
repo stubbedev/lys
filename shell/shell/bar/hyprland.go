@@ -248,7 +248,7 @@ func newHyprlandWorkspaces(ctx ModuleContext) (Module, error) {
 		m.reads.first()
 		return m, nil
 	}
-	go func() {
+	ctx.Go(func() {
 		events, err := ctx.Hyprland.Events(ctx.Life())
 		if err != nil {
 			log.Printf("workspaces: Hyprland events: %v", err)
@@ -257,7 +257,7 @@ func newHyprlandWorkspaces(ctx ModuleContext) (Module, error) {
 		}
 		m.reads.first()
 		pumpHyprEvents(events, m.worthPosting, m.ctx.Invoke, m.enqueue)
-	}()
+	})
 	return m, nil
 }
 

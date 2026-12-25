@@ -116,7 +116,7 @@ func TestLysWMWorkspacesClicksDispatch(t *testing.T) {
 
 func TestLysWMWorkspacesFollowTheEventStream(t *testing.T) {
 	f := newFakeLysWM(t)
-	ticks, stop, err := lysWMBackend{wm: f.Client()}.subscribe()
+	ticks, stop, err := lysWMBackend{wm: f.Client()}.subscribe(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
