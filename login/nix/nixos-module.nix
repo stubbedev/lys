@@ -173,6 +173,24 @@ self: {
     session  include   lys-login
   '';
 
+  # logind orders the greeter's session after systemd-user-sessions.service,
+  # which systemd orders after network.target. A drop-in cannot take an
+  # ordering away, so the unit is replaced, from the directory systemd reads
+  # before /etc/systemd/system: drop-ins for it keep applying.
+  userSessionsUnit = "systemd-user-sessions.service";
+  userSessions = pkgs.runCommand userSessionsUnit {} ''
+    sed '/^After=/s/ network\.target//' ${config.systemd.package}/example/systemd/system/${userSessionsUnit} > "$out"
+  '';
+
+  # Only a shutdown ends the sessions: a switch that drops or restarts the
+  # unit runs this as well.
+  endSessions = pkgs.writeShellScript "lys-login-end-sessions" ''
+    systemctl=${config.systemd.package}/bin/systemctl
+    if [ "$($systemctl is-system-running)" = stopping ]; then
+      exec $systemctl stop 'session-*.scope' 'user@*.service'
+    fi
+  '';
+
   upgradeFailedUnit = "lys-login-upgrade-failed.service";
 
   userdbSocket = "systemd-userdbd.socket";
@@ -528,10 +546,10 @@ in {
         description = "lys-login display manager";
         aliases = ["display-manager.service"];
         wantedBy = ["graphical.target"];
-        wants = ["systemd-user-sessions.service" userdbSocket];
+        wants = [userSessionsUnit userdbSocket];
         after =
           [
-            "systemd-user-sessions.service"
+            userSessionsUnit
             userdbSocket
             "plymouth-quit-wait.service"
             "getty@tty${toString cfg.greeter.vt}.service"
@@ -566,6 +584,17 @@ in {
           message = "programs.lys-login.autologin needs greeter.displayManager = \"lys-login\": under greetd, set greetd's initial_session instead.";
         }
       ];
+      environment.etc."systemd/system.control/${userSessionsUnit}".source = userSessions;
+      systemd.services.lys-login-network-hold = {
+        description = "Keep the network until the user sessions have ended";
+        wantedBy = ["multi-user.target"];
+        after = ["network.target"];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStop = endSessions;
+        };
+      };
       # The greeter runs as a system user with no usable $HOME, so its theme config
       # lives system-wide. environment.etc files are world-readable (0444).
       environment.etc."lys-shell/config.yaml" = lib.mkIf (cfg.greeter.settings != {}) {

@@ -28,6 +28,16 @@ reloads it, which [upgrades the daemon in place](/login/reference/architecture#u
 If the upgrade fails the old daemon keeps running, the switch exits 4 and lists
 `lys-login-upgrade-failed.service`, whose status has the reason.
 
+The login screen does not wait for the network. systemd lets nobody log in, the
+greeter included, before `systemd-user-sessions.service`, and starts that after
+`network.target`; with `greeter.enable` the module installs the unit without
+that ordering. This holds for every login on the machine: a console login no
+longer waits for the network either. At shutdown the order stays as it was:
+`lys-login-network-hold.service` keeps the network until all sessions have
+ended. What else the unit waits for, such as remote file systems and Home
+Manager's activation, the login screen waits for too. The .deb and .rpm
+packages cannot replace systemd's unit, so there the login screen still waits.
+
 To use the lys-wm your desktop runs:
 
 ```nix

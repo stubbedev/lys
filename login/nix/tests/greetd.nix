@@ -120,6 +120,22 @@
 
   applyAction = "dev.stubbe.lys.login.apply-config";
 
+  # The scripted interfaces of a VM test go down whenever they like at
+  # shutdown: this address goes with network.target, as NetworkManager's and
+  # networkd's do.
+  networkAddress = "10.99.0.1/32";
+  # A remote session that takes its time to end, and then says whether the
+  # machine still had that address.
+  lastWord = "/var/lib/lys-login-vm-last-word";
+  remoteSession = pkgs.writeShellScript "lys-login-vm-remote-session" ''
+    trap "" TERM HUP
+    touch /tmp/lys-login/remote
+    until [ "$(systemctl is-system-running)" = stopping ]; do sleep 0.1; done
+    sleep 3
+    ip -4 -o addr show dev lo > ${lastWord}
+    sync
+  '';
+
   scenarios = [
     {
       name = "migrate";
@@ -234,6 +250,17 @@
               }
             });
           '';
+          services.openssh.enable = true;
+          systemd.services.lys-login-vm-network = {
+            wantedBy = ["multi-user.target"];
+            before = ["network.target"];
+            serviceConfig = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+              ExecStart = "${pkgs.iproute2}/bin/ip addr add ${networkAddress} dev lo";
+              ExecStop = "${pkgs.iproute2}/bin/ip addr del ${networkAddress} dev lo";
+            };
+          };
         }
       ];
       script = _: ''
@@ -271,6 +298,16 @@
         if "#ff0000" not in applied:
             raise Exception(f"the change lys-settings applies as root is not there ({out}):\n{applied}")
 
+        machine.succeed("install -m 0666 /dev/null ${lastWord}")
+        machine.succeed(
+            "systemd-run --unit=lys-login-vm-remote-client ${pkgs.sshpass}/bin/sshpass -p ${password}"
+            " ${pkgs.openssh}/bin/ssh -o StrictHostKeyChecking=no -o PubkeyAuthentication=no"
+            " paula@localhost ${remoteSession}"
+        )
+        machine.wait_until_succeeds("test -e /tmp/lys-login/remote", timeout=30)
+        machine.succeed("systemctl restart lys-login-network-hold.service")
+        machine.succeed("pgrep -u paula -f ${remoteSession}")
+
         # The driver starts QEMU without allow_reboot, so `reboot()` only
         # disconnects: powering off and starting the same disk image again is
         # the boot the erased root has to survive.
@@ -280,6 +317,9 @@
         machine.wait_for_unit("greetd.service")
         machine.wait_until_succeeds("pgrep -u greeter lys-wm", timeout=180)
         machine.fail("test -e /var/lib/lys-login/erased")
+        last_word = machine.succeed("cat ${lastWord}")
+        if "${networkAddress}" not in last_word:
+            raise Exception(f"the network was gone before the remote session ended at shutdown: {last_word}")
         applied = machine.succeed("cat /var/lib/lys-login/greeter/runtime.yaml")
         if "#ff0000" not in applied:
             raise Exception(f"the login screen's changes did not survive the reboot:\n{applied}")

@@ -31,6 +31,7 @@ in
         self.nixosModules.lys-wm
         self.nixosModules.lys-secrets
         vm.module
+        vm.slowNetwork
       ];
       virtualisation.emptyDiskImages = [1024];
       boot.tmp.cleanOnBoot = true;
@@ -62,6 +63,7 @@ in
         ...
       }: {
         testing.initrdBackdoor = true;
+        systemd.services.lys-login-vm-slow-network.enable = lib.mkForce false;
         boot.initrd.systemd.initrdBin = [pkgs.gnugrep];
         boot.initrd.systemd.storePaths = ["${config.boot.initrd.systemd.package}/lib/systemd/systemd-reply-password"];
         boot.initrd.luks.devices = lib.mkVMOverride {cryptroot.device = "/dev/vdb";};
@@ -123,7 +125,7 @@ in
               luks.switch_root()
               luks.wait_for_unit("multi-user.target")
 
-          vm.wait_for_unit("lys-login.service")
+          vm.wait_for_unit("lys-login.service", timeout=120)
           sid = await_session()
           no_greeter_before_the_session()
           if "no disk passphrase in the kernel keyring" not in journal():
@@ -134,6 +136,9 @@ in
           vm.wait_until_succeeds(f"! loginctl show-session {sid}", timeout=60)
           await_ready(vm, "username", 1)
           vm.screenshot("autologin-02-greeter-after-logout")
+          vm.fail("systemctl is-active network.target")
+          vm.succeed("${vm.releaseNetwork}")
+          vm.wait_for_unit("multi-user.target")
           if journal().count("dm: autologin of alice into") != 1:
               raise Exception("the autologin ran again after the logout")
 

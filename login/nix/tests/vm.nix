@@ -3,6 +3,7 @@
   lib,
 }: let
   cursorFile = "/run/lys-login-vm/cursor";
+  networkReleased = "/run/lys-login-vm/network-released";
 
   scenarioJournal = pkgs.writeShellScriptBin "scenario-journal" ''
     if [ -s ${cursorFile} ]; then
@@ -63,6 +64,24 @@ in {
       "d ${builtins.dirOf cursorFile} 0755 root root -"
     ];
   };
+
+  # A network that is not up before the test says so: everything ordered
+  # after network.target waits for releaseNetwork.
+  slowNetwork = {
+    systemd.services.lys-login-vm-slow-network = {
+      description = "Hold the network back until the test releases it";
+      wantedBy = ["multi-user.target"];
+      wants = ["network-pre.target"];
+      before = ["network-pre.target" "network.target"];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        TimeoutStartSec = "infinity";
+      };
+      script = "until [ -e ${networkReleased} ]; do sleep 0.1; done";
+    };
+  };
+  releaseNetwork = "touch ${networkReleased}";
 
   systemAccount = {
     services.accounts-daemon.enable = false;

@@ -228,6 +228,22 @@
             ${lib.optionalString (!greetd.security.polkit.enable || !greetd.security.polkit.enablePkexecWrapper) ''echo "greetd runs without the pkexec wrapper lys-settings applies a login screen change with" >&2; exit 1''}
             touch "$out"
           '';
+        # The sessions of the greeter and of every login start after
+        # systemd-user-sessions.service, which must not wait for the network.
+        network-wait = let
+          unitName = "systemd-user-sessions.service";
+          etc = system: system.environment.etc."systemd/system.control/${unitName}";
+          upstream = "${pkgs.systemd}/example/systemd/system/${unitName}";
+        in
+          pkgs.runCommand "lys-login-network-wait" {} ''
+            grep -q '^After=.*network' ${upstream} || { echo "systemd's own ${unitName} does not wait for the network, so the module need not replace it" >&2; exit 1; }
+            for unit in ${(etc (daemonSystem {})).source} ${(etc (greetdSystem {})).source}; do
+              if grep network "$unit"; then echo "$unit waits for the network" >&2; exit 1; fi
+              diff <(sed 's/ network\.target//' ${upstream}) "$unit" || { echo "$unit differs from systemd's in more than the network" >&2; exit 1; }
+            done
+            ${lib.optionalString ((lockSystem {enable = true;}).environment.etc ? "systemd/system.control/${unitName}") ''echo "without the greeter the module still replaces ${unitName}" >&2; exit 1''}
+            touch "$out"
+          '';
         # greetd starts no root lys-login process, and its greeter cannot write
         # the runtime file or unlink an old one in /etc: a root oneshot moves
         # the login screen's changes before greetd reads them.
