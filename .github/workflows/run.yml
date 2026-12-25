@@ -58,7 +58,7 @@ jobs:
           go-cache-gates-root: ${{ matrix.go-cache-gates-root }}
           go-cache-race-root: ${{ matrix.go-cache-race-root }}
           go-cache-base: ${{ matrix.go-cache-base }}
-          go-cache-save: ${{ inputs.save-caches }}
+          go-cache-save: ${{ inputs.save-caches && !matrix.go-cache-borrowed }}
           substitute-only: ${{ inputs.substitute-only }}
           kvm: ${{ matrix.kvm }}
           userns: ${{ matrix.userns }}

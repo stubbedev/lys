@@ -32,8 +32,7 @@ jobs:
       jobs: ${{ steps.plan.outputs.jobs }}
       lanes: ${{ steps.plan.outputs.lanes }}
       packages: ${{ steps.plan.outputs.packages }}
-      package-cache-bases: ${{ steps.plan.outputs.package-cache-bases }}
-      package-cache-roots: ${{ steps.plan.outputs.package-cache-roots }}
+      package-cache-root: ${{ steps.plan.outputs.package-cache-root }}
       push-cache: ${{ steps.plan.outputs.push-cache }}
       save-caches: ${{ steps.plan.outputs.save-caches }}
     steps:
@@ -194,9 +193,7 @@ jobs:
       version: 0~git${{ github.sha }}
       arches: '[{"runner": "ubuntu-latest", "arch": "x86_64", "deb": "amd64"}]'
       substitute-only: ${{ needs.plan.outputs.push-cache == 'true' }}
-      save-caches: ${{ needs.plan.outputs.save-caches == 'true' }}
-      cache-base: ${{ fromJSON(needs.plan.outputs.package-cache-bases)[matrix.component] }}
-      cache-root: ${{ fromJSON(needs.plan.outputs.package-cache-roots)[matrix.component] }}
+      cache-root: ${{ fromJSON(needs.plan.outputs.package-cache-root) }}
 
   ci:
     needs: [plan, caches, shells, build, lane, job, package]

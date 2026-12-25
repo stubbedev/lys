@@ -14,8 +14,9 @@ description: >-
   both restores their newest entries first, the roots' before the owner's, notes every file of them,
   and then its own entry over them: its own holds only what it compiled
   beyond theirs, which go-cache-save leaves out again.
-  Package jobs rest on the Go job running shell's dist gate, whose entry
-  holds the same dist-go compile, before their package base and own entry.
+  A package job restores the entry of the Go job running shell's dist gate,
+  which holds the same dist-go compile, and a component job that borrows a Go
+  job's cache restores what that job would; neither saves an entry of its own.
   Gives the runner KVM, unprivileged user namespaces or free disk when the
   job asks. A job that compiles Go gets /dev/udmabuf, the only
   dmabuf a runner without a GPU has: lavapipe exports and imports through it,

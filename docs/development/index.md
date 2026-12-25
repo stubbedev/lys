@@ -170,7 +170,8 @@ ending in `/`, or `**/` and a pattern of a base name in any directory, as the
 packaging checks read every `**/*.nix` and `**/justfile`), which recipes of its justfile are its Go gates
 (`gates`), whether it has a race suite (`race`), how its race suite and the
 gates `sharded-gates` names split into parts (`shards`), its
-further jobs (each a `run` command on named runners, with `after-build` when it
+further jobs (each a `run` command on named runners, with `go-cache-from` when it
+borrows a Go job's build cache and `after-build` when it
 uses its component's build rather than only a dev shell), the runners whose
 shared build builds its Nix checks though it has no Go suite there
 (`checks`), its NixOS VM checks
@@ -591,8 +592,8 @@ first runners. The jobs on the builds:
      the job restores that one when it has none of its own
      (`go-cache-fallback`), so a renamed job starts from the compiled
      packages of the job that ran its targets before. The plan job then
-     deletes, on its own ref, every Go job entry whose id `go-jobs` no
-     longer has and that no job picked, so the entries number at most one
+     deletes, on its own ref, every entry of a job that saves none, or no
+     longer exists, and that no job picked, so the entries number at most one
      per Go job plus one fallback per job yet to save its own. The
      downloaded modules are not in a job's entry: every Go job restores one
      shared entry of `~/go/pkg/mod/cache/download`, keyed on `go.sum`, and
@@ -699,22 +700,25 @@ first runners. The jobs on the builds:
      about 4070 MiB from 6269. aarch64 names `ui:gates`: every other
      aarch64 job's components import ui, so they restore ui's entry and
      leave its compiled packages out of their own, about 300 MiB each less
-     for shell and the settings group and about 100 MiB for wm. The package
-     jobs share entries the same way: every `dist` compiles with dist-go,
-     `-trimpath` and without cgo, and lys-shell's, measured cold apart
-     (152 s on eight cores against 15 to 75 s warm), holds all but 1 to
-     37% of what each other dist compiles. So the package job whose dist
-     compiles the most packages of the graph, shell's, holds the full
-     package entry, and every other one rests on it (the plan's
-     `package-cache-bases`, package.yml's `cache-base`), and every package
-     job rests on the Go job running shell's dist gate (`package-cache-roots`,
-     package.yml's `cache-root`), whose entry holds the same dist-go compile:
-     shell's package job no longer saves that cache again, leaving the
-     package entries about 97 MiB beyond the Go entry, from 1374. With the
-     1603 MiB of the aarch64 entries, the module cache's 171 MiB and the
-     488 MiB of the component jobs and the docs' npm cache, a run leaves
-     about 6899 MiB, 7.2e9 bytes; the changes above bring the measured
-     ~9.5e9 listing down by another ~1.8e9 to about 7.7e9 bytes.
+     for shell and the settings group and about 100 MiB for wm. Every
+     `dist` compiles with dist-go, `-trimpath` and without cgo, and
+     lys-shell's holds all but 1 to 37% of what each other one compiles, so
+     every package job restores the entry of the Go job running shell's dist
+     gate (the plan's `package-cache-root`, package.yml's `cache-root`) and
+     saves none of its own. ui's GPU job tests packages the gates jobs of
+     desktop and shell compile, so it borrows as well: `go-cache-from` of a
+     component job names a target of a Go job that owns its cache group, and
+     the job restores that job's roots and entry and saves nothing. Both
+     used to save what they compiled beyond the entry they rested on, which
+     is little in most runs, but a job rests on the entries of the run
+     before: after a change to lib every one of them compiled lib, ui and
+     desktop again and saved it. Run 51743606594 grew the caches from 7.41e9
+     to 9.63e9 bytes so, past the budget with the module cache's 162e6. The package
+     jobs' entries were 648e6 of that and the GPU job's 415e6; without them
+     the run would have left 8.7e9. A package job whose root misses
+     its packages takes up to three and a half minutes, in a stage that
+     never bounds the run. The plan job deletes the entries of any job that
+     saves none.
    - **package**: each packaged component's archive, `.deb` and `.rpm`, on
      the dev shells, for a component whose packages a change touches the
      inputs of: a path `package-inputs` names, `{component}` standing for

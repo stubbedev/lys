@@ -10,7 +10,6 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 jobs:
   plan:
@@ -18,9 +17,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       packages: ${{ steps.plan.outputs.packages }}
-      package-cache-bases: ${{ steps.plan.outputs.package-cache-bases }}
-      package-cache-roots: ${{ steps.plan.outputs.package-cache-roots }}
-      save-caches: ${{ steps.plan.outputs.save-caches }}
+      package-cache-root: ${{ steps.plan.outputs.package-cache-root }}
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,9 +47,7 @@ jobs:
     with:
       component: ${{ matrix.component }}
       version: ${{ needs.plan.outputs.version }}
-      save-caches: ${{ needs.plan.outputs.save-caches == 'true' }}
-      cache-base: ${{ fromJSON(needs.plan.outputs.package-cache-bases)[matrix.component] }}
-      cache-root: ${{ fromJSON(needs.plan.outputs.package-cache-roots)[matrix.component] }}
+      cache-root: ${{ fromJSON(needs.plan.outputs.package-cache-root) }}
 
   publish:
     needs: package

@@ -46,8 +46,8 @@ func TestEveryEntryANewerOneOfItsJobReplacesIsStale(t *testing.T) {
 		cacheEntry(7, "gomod-Linux-abc", -30),
 	}
 	got := testConfig.cachePlan(entries, mainRef, mainRef, nil)
-	if want := []CacheEntry{entries[1], entries[3]}; !reflect.DeepEqual(got.Stale, want) {
-		t.Errorf("stale = %v, want the older entries of ui/3 and ui-gpu on %s, %v", got.Stale, mainRef, want)
+	if want := []CacheEntry{entries[1], entries[4], entries[3]}; !reflect.DeepEqual(got.Stale, want) {
+		t.Errorf("stale = %v, want the older entries of ui/3 and ui-gpu and the package job's on %s, %v", got.Stale, mainRef, want)
 	}
 }
 
@@ -337,98 +337,46 @@ func distGraph(t *testing.T) packageGraph {
 	return g
 }
 
-// The package job whose dist compiles the most packages holds the full
-// entry the others rest on, of equal reach the lesser name; a component
-// that ships no package has no package job.
-func TestThePackageJobsRestOnTheOneWhoseDistCompilesTheMost(t *testing.T) {
-	cfg := Config{
-		Components: map[string]Component{"a": {Package: true}, "b": {Package: true}, "c": {Package: true}, "lib": {}},
-		dist:       map[string][]string{"a": {"a/cmd/a/", "a/goenv.json"}, "b": {"b/cmd/b/"}, "c": {"c/cmd/c/"}},
+// Every package job restores the entry of the job running the dist gate of
+// the component whose dist compiles the most packages, of equal reach the
+// lesser name.
+func TestThePackageJobsRestOnTheWidestDistGate(t *testing.T) {
+	gated := Component{Package: true, Gates: []string{"vet", "test", "dist"}, Shards: [][]ShardEntry{packages("./cmd/a")}}
+	jobs := map[Runner][][]Target{X86_64: {
+		{target("a/1:gates")},
+		{target("a/2:gates")},
+		{target("a/3:gates")},
+		{target("b")},
+		{target("c")},
+	}}
+	for _, tc := range []struct {
+		name string
+		a    Component
+		dist map[string][]string
+		want string
+	}{
+		{"a compiles the most, its dist in part 2 and not part 3's static gates", gated, map[string][]string{"a": {"a/cmd/a/", "a/goenv.json"}, "b": {"b/cmd/b/"}, "c": {"c/cmd/c/"}}, "go-a-2-gates-x86-64"},
+		{"a and c compile as many", gated, map[string][]string{"a": {"a/cmd/a/"}, "b": {"b/cmd/b/"}, "c": {"c/cmd/c/", "lib/y/"}}, "go-a-2-gates-x86-64"},
+		{"c compiles the most", gated, map[string][]string{"a": {"lib/y/"}, "b": {"b/cmd/b/"}, "c": {"c/cmd/c/", "lib/y/"}}, "go-c-x86-64"},
+		{"the widest has no dist gate", Component{Package: true, Gates: []string{"test"}}, map[string][]string{"a": {"a/cmd/a/"}, "b": {"b/cmd/b/"}, "c": {"c/cmd/c/"}}, ""},
+	} {
+		cfg := Config{
+			Components:   map[string]Component{"a": tc.a, "b": {Package: true}, "c": {Package: true, Gates: []string{"dist"}}, "lib": {}},
+			ShardedGates: []string{"test"},
+			StaticGates:  []string{"vet"},
+			GoJobs:       jobs,
+			dist:         tc.dist,
+		}
+		if got, err := cfg.packageCacheRoot(distGraph(t)); err != nil || got != tc.want {
+			t.Errorf("%s: package root = %q, %v, want %q", tc.name, got, err, tc.want)
+		}
 	}
-	got, err := cfg.packageCacheBases(distGraph(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := map[string]string{"a": "", "b": "a", "c": "a"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("package bases = %v, want %v", got, want)
-	}
-	cfg.dist["a"] = []string{"a/cmd/a/"}
-	cfg.dist["c"] = []string{"c/cmd/c/", "lib/y/"}
-	got, err = cfg.packageCacheBases(distGraph(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := map[string]string{"a": "", "b": "a", "c": "a"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("package bases of a and c reaching three packages each = %v, want %v", got, want)
-	}
-	cfg.dist["b"] = []string{"b/cmd/gone/"}
-	if _, err := cfg.packageCacheBases(distGraph(t)); err == nil || !strings.Contains(err.Error(), "b's dist") || !strings.Contains(err.Error(), "b/cmd/gone") {
+	gone := Config{Components: map[string]Component{"b": {Package: true}}, dist: map[string][]string{"b": {"b/cmd/gone/"}}}
+	if _, err := gone.packageCacheRoot(distGraph(t)); err == nil || !strings.Contains(err.Error(), "b's dist") || !strings.Contains(err.Error(), "b/cmd/gone") {
 		t.Errorf("a dist package the graph lacks = %v, want an error naming the component and the package", err)
 	}
-	if got, err := (Config{Components: map[string]Component{"lib": {}}}).packageCacheBases(distGraph(t)); err != nil || len(got) != 0 {
-		t.Errorf("package bases without a packaged component = %v, %v, want none", got, err)
-	}
-}
-
-func TestThePackageJobsRestOnTheirOwnersDistGateJob(t *testing.T) {
-	cfg := Config{
-		Components: map[string]Component{
-			"a": {Package: true, Gates: []string{"vet", "test", "dist"}, Shards: [][]ShardEntry{packages("./cmd/a")}},
-			"b": {Package: true},
-		},
-		ShardedGates: []string{"test"},
-		StaticGates:  []string{"vet"},
-		GoJobs: map[Runner][][]Target{X86_64: {
-			{target("a/1:gates")},
-			{target("a/2:gates")},
-			{target("a/3:gates")},
-			{target("b")},
-		}},
-	}
-	bases, err := cfg.packageCacheBases(distGraph(t))
-	if err != nil || bases["a"] != "" {
-		t.Fatalf("package bases = %v, %v, want a holding the full entry", bases, err)
-	}
-	got := cfg.packageCacheRoots(bases)
-	want := map[string]string{"a": "go-a-2-gates-x86-64", "b": "go-a-2-gates-x86-64"}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("package roots = %v, want %v: the dist gate runs in part 2, not part 3's static gates", got, want)
-	}
-	cfg.Components["a"] = Component{Package: true, Gates: []string{"test"}}
-	if got := cfg.packageCacheRoots(bases); len(got) != 0 {
-		t.Errorf("package roots without a dist gate = %v, want none", got)
-	}
-	if got := cfg.packageCacheRoots(nil); len(got) != 0 {
-		t.Errorf("package roots without package bases = %v, want none", got)
-	}
-}
-
-func TestTheRepositorysPackageJobsRestOnShells(t *testing.T) {
-	cfg, err := load(repository())
-	if err != nil {
-		t.Fatal(err)
-	}
-	g, err := readPackageGraph(repository(), cfg.Components)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := cfg.packageCacheBases(g)
-	if err != nil {
-		t.Fatal(err)
-	}
-	roots := cfg.packageCacheRoots(got)
-	for name, c := range cfg.Components {
-		want, packaged := "shell", c.Package
-		if name == "shell" {
-			want = ""
-		}
-		if base, ok := got[name]; ok != packaged || ok && base != want {
-			t.Errorf("%s's package job rests on %q (listed %v), want %q", name, base, ok, want)
-		}
-		wantRoot := "go-shell-3-gates-x86-64"
-		if root, ok := roots[name]; ok != packaged || ok && root != wantRoot {
-			t.Errorf("%s's package job rests on the Go job %q (listed %v), want %q", name, root, ok, wantRoot)
-		}
+	if got, err := (Config{Components: map[string]Component{"lib": {}}, GoJobs: jobs}).packageCacheRoot(distGraph(t)); err != nil || got != "" {
+		t.Errorf("package root without a packaged component = %q, %v, want none", got, err)
 	}
 }
 
@@ -488,7 +436,7 @@ func TestAGoJobWithoutAnyCacheOfItsRunnerHasNoFallback(t *testing.T) {
 	}
 }
 
-func TestOnlyUnrestoredCachesOfNoCurrentGoJobOnTheRunsRefAreStale(t *testing.T) {
+func TestOnlyUnrestoredCachesOfNoSavingJobOnTheRunsRefAreStale(t *testing.T) {
 	entries := []CacheEntry{
 		cacheEntry(1, "go-Linux-X64-go-ui-3-x86-64-100-1", 0),
 		cacheEntry(2, "go-Linux-X64-go-ui-1-ui-2-lib-race-x86-64-100-1", 0),
@@ -503,8 +451,77 @@ func TestOnlyUnrestoredCachesOfNoCurrentGoJobOnTheRunsRefAreStale(t *testing.T) 
 	if f := got.Fallbacks["go-lib-gates-x86-64"]; f != entries[3].Key {
 		t.Errorf("go-lib-gates-x86-64 falls back to %q, want %q", f, entries[3].Key)
 	}
-	if want := []CacheEntry{entries[4]}; !reflect.DeepEqual(got.Stale, want) {
-		t.Errorf("stale = %v, want %v: the pinned fallback, current jobs', component jobs', packages' and another ref's stay", got.Stale, want)
+	if want := []CacheEntry{entries[4], entries[6]}; !reflect.DeepEqual(got.Stale, want) {
+		t.Errorf("stale = %v, want %v: the pinned fallback, current jobs', component jobs' and another ref's stay", got.Stale, want)
+	}
+}
+
+func borrowing(from string) Config {
+	cfg := testConfig
+	cfg.Components = maps.Clone(testComponents)
+	ui := cfg.Components["ui"]
+	lender := target(from)
+	ui.Jobs = []Job{{Name: "GPU", Runners: []Runner{X86_64}, Run: "just in ui gpu", GoCacheFrom: &lender}}
+	cfg.Components["ui"] = ui
+	return cfg
+}
+
+// A component job that borrows a Go job's cache restores that job's roots
+// and entry, saves none, and an entry it saved before is stale.
+func TestAComponentJobBorrowsTheCacheOfAGoJob(t *testing.T) {
+	cfg := borrowing("ui/3")
+	cfg.GoCacheRoots = map[Runner][]Target{X86_64: {target("lib:gates")}}
+	if err := validate(cfg); err != nil {
+		t.Fatal(err)
+	}
+	own := cacheEntry(1, "go-Linux-X64-ui-gpu-x86-64-100-1", 0)
+	c := cfg.cachePlan([]CacheEntry{own}, mainRef, mainRef, testImports)
+	if !reflect.DeepEqual(c.Stale, []CacheEntry{own}) {
+		t.Errorf("stale = %v, want the entry the job no longer restores", c.Stale)
+	}
+	for _, f := range c.Fallbacks {
+		if f == own.Key {
+			t.Errorf("fallbacks = %v, want no Go job resting on a component job's entry", c.Fallbacks)
+		}
+	}
+	borrowed := 0
+	for _, m := range withCaches(plan(cfg, []string{"ui"}, everything).Jobs, c) {
+		if !m.GoCacheBorrowed {
+			continue
+		}
+		borrowed++
+		if m.ID != "ui-gpu-x86-64" || m.GoCacheBase != "go-ui-3-x86-64" || m.GoCacheGatesRoot != "go-lib-gates-x86-64" || m.GoCacheFallback != "" {
+			t.Errorf("borrowing job = %+v, want ui's GPU job resting on lib's gates and ui/3's job", m)
+		}
+	}
+	if borrowed != 1 {
+		t.Errorf("%d jobs borrow a cache, want 1", borrowed)
+	}
+}
+
+func TestValidateRefusesABorrowedCacheNoJobLends(t *testing.T) {
+	for _, from := range []string{"ui/4", "polkit", "lib:race"} {
+		cfg := borrowing(from)
+		cfg.GoJobs = map[Runner][][]Target{X86_64: {{target("ui/3")}, {target("lib/1:race")}}}
+		if err := validate(cfg); err == nil || !strings.Contains(err.Error(), "ui / GPU restores the Go build cache of "+from) {
+			t.Errorf("a cache borrowed from %s validated: %v", from, err)
+		}
+	}
+	cfg := groupedConfig
+	cfg.Components = maps.Clone(cfg.Components)
+	ui := cfg.Components["ui"]
+	part := target("ui/1:race")
+	ui.Jobs = []Job{{Name: "GPU", Runners: []Runner{X86_64}, Run: "just in ui gpu", GoCacheFrom: &part}}
+	cfg.Components["ui"] = ui
+	if err := validate(cfg); err == nil || !strings.Contains(err.Error(), "ui / GPU restores the Go build cache of ui/1:race") {
+		t.Errorf("a cache borrowed from a job resting on its group's owner validated: %v", err)
+	}
+	cfg = borrowing("ui/3")
+	ui = cfg.Components["ui"]
+	ui.Jobs[0].AfterBuild = true
+	cfg.Components["ui"] = ui
+	if err := validate(cfg); err == nil || !strings.Contains(err.Error(), "whose jobs restore no Go job's cache") {
+		t.Errorf("a job of a lane borrowing a cache validated: %v", err)
 	}
 }
 
@@ -758,34 +775,22 @@ func TestThePlanForGitHubNeedsTheCachesBothFullRefsAndBothRepositories(t *testin
 	}
 }
 
-func TestThePlanForGitHubNamesTheBaseOfEveryPackageJob(t *testing.T) {
+func TestThePlanForGitHubNamesWhatThePackageAndGPUJobsRestore(t *testing.T) {
 	outputs, err := planForGitHub(t, mainRef, ownRepository, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var bases map[string]string
-	if err := json.Unmarshal([]byte(outputs["package-cache-bases"]), &bases); err != nil {
-		t.Fatalf("package-cache-bases = %q: %v", outputs["package-cache-bases"], err)
+	const lender = "go-shell-3-gates-x86-64"
+	if got := outputs["package-cache-root"]; got != strconv.Quote(lender) {
+		t.Errorf("package-cache-root = %s, want shell's dist gate job, %q", got, lender)
 	}
-	var packages []string
-	if err := json.Unmarshal([]byte(outputs["packages"]), &packages); err != nil {
+	var jobs []Matrix
+	if err := json.Unmarshal([]byte(outputs["jobs"]), &jobs); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range packages {
-		if _, ok := bases[name]; !ok {
-			t.Errorf("package-cache-bases %v has no entry for the package job of %s", bases, name)
-		}
-	}
-	if bases["shell"] != "" || bases["files"] != "shell" {
-		t.Errorf("package-cache-bases = %v, want shell's job holding the full entry and files' resting on it", bases)
-	}
-	var roots map[string]string
-	if err := json.Unmarshal([]byte(outputs["package-cache-roots"]), &roots); err != nil {
-		t.Fatalf("package-cache-roots = %q: %v", outputs["package-cache-roots"], err)
-	}
-	for _, name := range packages {
-		if roots[name] != "go-shell-3-gates-x86-64" {
-			t.Errorf("package-cache-roots = %v, want %s's package job resting on shell's dist gate job", roots, name)
+	for _, m := range jobs {
+		if want := m.ID == "ui-gpu-and-headless-x86-64"; m.GoCacheBorrowed != want || want && (m.GoCacheBase != lender || m.GoCacheGatesRoot != "go-desktop-gates-x86-64") {
+			t.Errorf("job %+v: only ui's GPU job borrows a cache, that of %s", m, lender)
 		}
 	}
 }

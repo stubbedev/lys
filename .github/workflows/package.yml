@@ -19,22 +19,13 @@ on:
         description: Let Nix only substitute, when a build job built the component's dev shell and pushed it to the binary cache.
         type: boolean
         default: false
-      save-caches:
-        description: Whether the run saves and deletes caches, the plan's save-caches; only a run on the default branch does, whose caches every later run restores.
-        required: true
-        type: boolean
-      cache-base:
-        description: The packaged component whose package job's Go build cache entry this one restores first and leaves out of its own, the plan's package-cache-bases entry for the component; empty for the one holding the full entry.
-        required: true
-        type: string
       cache-root:
-        description: The Go job whose Go build cache entry this package job restores before its cache base and leaves out of its own, the plan's package-cache-roots entry for the component; empty for none.
+        description: The Go job whose Go build cache entry the package job restores, the plan's package-cache-root; empty for none.
         required: true
         type: string
 
 permissions:
   contents: read
-  actions: write
 
 jobs:
   deb:
@@ -59,8 +50,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           go-cache: package-${{ inputs.component }}
           go-cache-gates-root: ${{ inputs.cache-root }}
-          go-cache-base: ${{ inputs.cache-base != '' && format('package-{0}', inputs.cache-base) || '' }}
-          go-cache-save: ${{ inputs.save-caches }}
+          go-cache-save: false
           substitute-only: ${{ inputs.substitute-only }}
       - name: Build the binaries and the archive
         run: just in "${COMPONENT}" dist archive "${VERSION}"
@@ -98,16 +88,6 @@ jobs:
           name: ${{ inputs.component }}-deb-${{ matrix.arch }}
           path: ${{ inputs.component }}/debbuild/DEBS/${{ matrix.deb }}/*.deb
           if-no-files-found: error
-      - name: Save the Go build cache, also after a failure or the timeout, never after a cancel
-        if: ${{ !cancelled() && steps.setup.outputs.go-cache-save == 'true' }}
-        uses: ./.github/actions/go-cache-save
-        with:
-          path: ${{ steps.setup.outputs.go-cache-path }}
-          marked: ${{ steps.setup.outputs.go-cache-marked }}
-          key: ${{ steps.setup.outputs.go-cache-key }}
-          completed: ${{ job.status == 'success' }}
-          holds-restored: ${{ steps.setup.outputs.go-cache-holds-restored }}
-          shared-files: ${{ steps.setup.outputs.go-cache-shared-files }}
 
   rpm:
     name: ${{ inputs.component }} / rpm (${{ matrix.arch }})

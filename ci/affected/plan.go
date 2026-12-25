@@ -72,6 +72,10 @@ type Job struct {
 	// Shells names the components whose dev shells the job runs in, past
 	// its own component's, the one it runs in whenever it has one.
 	Shells []string `json:"shells"`
+	// GoCacheFrom names, for a job that compiles only what a Go job on each
+	// of its runners compiles, a target of that Go job: the job restores what
+	// that one would and saves no Go build cache of its own.
+	GoCacheFrom *Target `json:"go-cache-from"`
 }
 
 // devShell reports whether the component has a dev shell of its own: it has
@@ -174,6 +178,9 @@ type Matrix struct {
 	GoCacheBase      string `json:"go-cache-base,omitempty"`
 	GoCacheGatesRoot string `json:"go-cache-gates-root,omitempty"`
 	GoCacheRaceRoot  string `json:"go-cache-race-root,omitempty"`
+	// GoCacheBorrowed says that the entries the others name hold what the
+	// job compiles, so it saves none.
+	GoCacheBorrowed bool `json:"go-cache-borrowed,omitempty"`
 	// Timeout is the minutes the entry's build may take, past the build
 	// stage's own for the entries that fit it.
 	Timeout int `json:"timeout,omitempty"`
@@ -394,6 +401,16 @@ func validate(cfg Config) error {
 				case !shelled.devShell():
 					errs = append(errs, fmt.Errorf("%s / %s runs in %q's dev shell, but %s runs no Go gate and so has none", name, j.Name, shell, shell))
 				}
+			}
+			if j.GoCacheFrom != nil {
+				for _, r := range j.Runners {
+					if _, ok := cfg.goCacheLender(*j.GoCacheFrom, r); !ok {
+						errs = append(errs, fmt.Errorf("%s / %s restores the Go build cache of %s, but no Go job on %s that owns its cache group runs it", name, j.Name, j.GoCacheFrom, r))
+					}
+				}
+			}
+			if j.AfterBuild && j.GoCacheFrom != nil {
+				errs = append(errs, fmt.Errorf("%s / %s runs after its component's build, in its lane, whose jobs restore no Go job's cache", name, j.Name))
 			}
 			if j.AfterBuild && len(j.Covers) > 0 {
 				errs = append(errs, fmt.Errorf("%s / %s runs after its component's build, in its lane, so it cannot cover others", name, j.Name))
@@ -942,7 +959,9 @@ func lane(name string, c Component) (Lane, bool) {
 }
 
 func componentJob(name string, j Job, r Runner) Matrix {
-	return matrix(name+"-"+j.Name, name+" / "+j.Name, r, j.Run)
+	m := matrix(name+"-"+j.Name, name+" / "+j.Name, r, j.Run)
+	m.GoCacheBorrowed = j.GoCacheFrom != nil
+	return m
 }
 
 func (cfg Config) shells(p Plan, names []string, r Runner) (Matrix, bool) {
@@ -1001,12 +1020,15 @@ func goJob(job []Target, names []string, r Runner) (Matrix, bool) {
 	return m, true
 }
 
+// goJobPrefix begins the id of every Go job, and of no component's own job.
+const goJobPrefix = "go-"
+
 func goJobKey(job []Target) string {
 	all := make([]string, len(job))
 	for i, t := range job {
 		all[i] = t.String()
 	}
-	return "go " + strings.Join(all, " ")
+	return goJobPrefix + strings.Join(all, " ")
 }
 
 func goJobID(job []Target, r Runner) string {
