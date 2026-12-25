@@ -312,7 +312,7 @@ func (a *Adaptive) SetMinimumWidth(px int) {
 		return
 	}
 	a.minWidth = max(px, 0)
-	a.InvalidateLayout()
+	a.placeChanged()
 }
 
 // Measure is the showing layout's request, its minimum width

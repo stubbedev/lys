@@ -216,11 +216,11 @@ func (g *SizeGroup) equalizes(axis Axis) bool {
 // markMeasureDirty relayouts every peer with this member: their size
 // depends on its natural size.
 func (m *sizeMember) markMeasureDirty() bool {
-	was := m.node.markMeasureDirty()
+	vouched := m.node.markMeasureDirty()
 	for _, o := range m.group.members {
 		if o != m && !o.measureDirty {
 			o.InvalidateLayout()
 		}
 	}
-	return was
+	return vouched
 }

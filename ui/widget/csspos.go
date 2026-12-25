@@ -52,35 +52,38 @@ func arrangeAt(w Widget, v *style.Values, r render.Rect) {
 			r = relativeRect(w, v, r)
 		case style.PositionSticky:
 			if n != nil {
-				n.scratch().stickiness++
 				st := n.rareState()
 				st.stickyFlow, st.sticky = r, true
 			}
 			r = stickyRect(w, v, r)
 		}
 	}
-	if n != nil {
-		n.slot, n.slotSet = r, true
-		if n.culled {
-			t := n.scratch()
-			t.unculling++
-			defer func() { t.unculling-- }()
-		}
+	arrangeSlot(w, r)
+}
+
+// arrangeSlot arranges w in the slot r, a culled one coming back to the
+// view it was left out of.
+func arrangeSlot(w Widget, r render.Rect) {
+	if n := nodeOf(w); n != nil && n.culled {
+		t := n.scratch()
+		t.unculling++
+		defer func() { t.unculling-- }()
 	}
 	ArrangeOwn(w, r)
 }
 
-// ArrangeOwn arranges w in r, charging what its arrange shapes to w, so
-// a rune shaped with its face on its way lays w out again once the face
-// lands. Every arrange of a widget goes through it or arrangeChild: a
-// container arranging a part, a host arranging a window's or surface's
-// root.
+// ArrangeOwn arranges w in r, its slot from now on, charging what its
+// arrange shapes to w, so a rune shaped with its face on its way lays w
+// out again once the face lands. Every arrange of a widget goes through
+// it or arrangeChild: a container arranging a part, a host arranging a
+// window's or surface's root.
 func ArrangeOwn(w Widget, r render.Rect) {
 	n := nodeOf(w)
 	if n == nil {
 		w.Arrange(r)
 		return
 	}
+	n.slot, n.slotSet = r, true
 	prev := n.shapeAs()
 	w.Arrange(r)
 	n.shapedAs(prev)

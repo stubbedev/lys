@@ -62,7 +62,7 @@ type FlowBoxChild struct {
 // slot whose content is hidden holds nothing, so it takes no place on a
 // line, as GtkFlowBox lays out only the children that show.
 func (c *FlowBoxChild) shown() bool {
-	return IsVisible(c) && (c.child == nil || ownVisible(c.child))
+	return ownVisible(c) && (c.child == nil || ownVisible(c.child))
 }
 
 // NewFlowBox returns an empty flow box with colSpacing between the

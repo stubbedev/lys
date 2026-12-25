@@ -131,7 +131,7 @@ func (f *Fixed) Measure(axis Axis, forSize int) Sizes {
 	}
 	left, top, right, bottom := math.MaxInt, math.MaxInt, math.MinInt, math.MinInt
 	for _, c := range f.child {
-		if !IsVisible(c.w) {
+		if !ownVisible(c.w) {
 			setParents(f, c.w)
 			continue
 		}

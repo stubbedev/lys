@@ -628,7 +628,7 @@ func (o *Overlay) Measure(axis Axis, forSize int) Sizes {
 	return o.measureStore(axis, forSize, measureBox(v, boxOf(v, render.Insets{}), axis, forSize, func(axis Axis, forSize int) Sizes {
 		var req Sizes
 		for _, k := range o.kids {
-			if IsVisible(k) {
+			if ownVisible(k) {
 				req = req.widest(measureChild(o, k, axis, forSize))
 			}
 		}
@@ -667,7 +667,7 @@ func (o *Overlay) Paint(cv *render.Canvas) {
 		paintBoxBehind(cv, v, o.bounds, radiusOr(v, 0), borderOf(v), bg)
 	}
 	for _, k := range o.kids {
-		if !IsVisible(k) {
+		if !ownVisible(k) {
 			continue
 		}
 		PaintChild(cv, k)

@@ -320,7 +320,7 @@ func (l *ListBox) rerunHeaders() {
 
 func (l *ListBox) anyVisible() bool {
 	for _, i := range l.order {
-		if IsVisible(l.rows[i]) {
+		if ownVisible(l.rows[i]) {
 			return true
 		}
 	}
@@ -328,12 +328,12 @@ func (l *ListBox) anyVisible() bool {
 }
 
 func (l *ListBox) placeholderShown() bool {
-	return l.ph != nil && !l.anyVisible() && IsVisible(l.ph)
+	return l.ph != nil && !l.anyVisible() && ownVisible(l.ph)
 }
 
 func (l *ListBox) indexAt(p Point) int {
 	for _, i := range l.order {
-		if IsVisible(l.rows[i]) && l.rows[i].bounds.Contains(p.X, p.Y) {
+		if ownVisible(l.rows[i]) && l.rows[i].bounds.Contains(p.X, p.Y) {
 			return i
 		}
 	}
@@ -402,13 +402,13 @@ func (l *ListBox) Measure(axis Axis, forSize int) Sizes {
 			req = measureChild(l, l.ph, axis, forSize)
 		case axis == Row:
 			for _, i := range l.order {
-				if r := l.rows[i]; IsVisible(r) {
+				if r := l.rows[i]; ownVisible(r) {
 					req = req.widest(measureChild(l, r, Row, forSize))
 				}
 			}
 		default:
 			for _, i := range l.order {
-				if r := l.rows[i]; IsVisible(r) {
+				if r := l.rows[i]; ownVisible(r) {
 					req = req.plus(measureChild(l, r, Column, forSize))
 				}
 			}
@@ -431,7 +431,7 @@ func (l *ListBox) Arrange(r render.Rect) {
 	y := inner.Y
 	for _, i := range l.order {
 		r := l.rows[i]
-		if !IsVisible(r) {
+		if !ownVisible(r) {
 			continue
 		}
 		h := measureChild(l, r, Column, inner.W).Nat
@@ -460,10 +460,10 @@ func (l *ListBox) Paint(cv *render.Canvas) {
 	prev := false
 	for _, i := range l.order {
 		r := l.rows[i]
-		if !IsVisible(r) {
+		if !ownVisible(r) {
 			continue
 		}
-		if prev && (r.header == nil || !IsVisible(r.header)) {
+		if prev && (r.header == nil || !ownVisible(r.header)) {
 			b := r.bounds
 			in := th.Px(listBoxSeparatorInset)
 			cv.FillRect(render.Rect{X: b.X + in, Y: b.Y, W: b.W - 2*in, H: th.Px(listBoxSeparatorW)}, th.Border)
@@ -481,7 +481,7 @@ func (l *ListBox) Paint(cv *render.Canvas) {
 func (l *ListBox) HitTest(p Point) Widget {
 	for _, i := range l.order {
 		r := l.rows[i]
-		if !IsVisible(r) {
+		if !ownVisible(r) {
 			continue
 		}
 		if hit := HitChild(r, p); hit != nil {
@@ -558,7 +558,7 @@ func (r *ListBoxRow) Measure(axis Axis, forSize int) Sizes {
 	box := boxOf(v, render.Insets{})
 	return r.measureStore(axis, forSize, measureBox(v, box, axis, forSize, func(axis Axis, forSize int) Sizes {
 		req := measureChild(r, r.child, axis, forSize)
-		if r.header == nil || !IsVisible(r.header) {
+		if r.header == nil || !ownVisible(r.header) {
 			return req
 		}
 		head := measureChild(r, r.header, axis, forSize)
@@ -578,7 +578,7 @@ func (r *ListBoxRow) Arrange(rct render.Rect) {
 	border, inner := boxRects(boxOf(r.style(r), render.Insets{}), rct)
 	r.node.Arrange(border)
 	r.headH = 0
-	if r.header != nil && IsVisible(r.header) {
+	if r.header != nil && ownVisible(r.header) {
 		r.headH = measureChild(r, r.header, Column, inner.W).Nat
 	}
 	if r.headH > 0 {

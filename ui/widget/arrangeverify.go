@@ -8,7 +8,8 @@ import (
 
 // placed is where a widget stood, how often it was arranged and whether
 // it owed the next frame anything, before a check of the arrangement
-// holding it.
+// holding it. A widget whose animations are parked owes the frame that
+// resumes them, which AttachAnimations sees to without an arrange.
 type placed struct {
 	bounds   render.Rect
 	arranges int
@@ -16,7 +17,7 @@ type placed struct {
 }
 
 func placedNow(n *node) placed {
-	return placed{bounds: n.bounds, arranges: n.arranges, owes: n.invalid || n.arrangeStale}
+	return placed{bounds: n.bounds, arranges: n.arranges, owes: n.invalid || n.arrangeStale || n.subArrange || n.anims != nil && n.anims.parked}
 }
 
 // verifyHeld is the check a lysdebug build makes of an arrangement that
@@ -39,11 +40,11 @@ func verifyHeld(w Widget, n *node, r render.Rect) bool {
 	walkArranged(w, func(k *node) {
 		before[k] = placedNow(k)
 	})
-	volatility, stickiness := t.volatility, t.stickiness
+	volatility := t.volatility
 	t.verifying = true
 	ArrangeOwn(w, r)
 	t.verifying = false
-	t.volatility, t.stickiness = volatility, stickiness
+	t.volatility = volatility
 	broken := func(found string, args ...any) {
 		panic(fmt.Sprintf("widget: %T at %v stands arranged, but arranging it %s: what changed it owes InvalidateLayout or Rearrange", w, n.bounds, fmt.Sprintf(found, args...)))
 	}

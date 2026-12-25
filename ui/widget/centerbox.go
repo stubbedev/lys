@@ -72,7 +72,7 @@ func (b *CenterBox) Measure(axis Axis, forSize int) Sizes {
 	return b.measureStore(axis, forSize, measureBox(v, boxOf(v, render.Insets{}), axis, forSize, func(axis Axis, forSize int) Sizes {
 		var req Sizes
 		for _, c := range b.Children() {
-			if !IsVisible(c) {
+			if !ownVisible(c) {
 				continue
 			}
 			if axis == b.axis {
@@ -100,7 +100,7 @@ func (b *CenterBox) Arrange(r render.Rect) {
 	b.ArrangeRoot(border)
 	size, cross := b.along(Size{W: inner.W, H: inner.H})
 	extent := func(w Widget) int {
-		if w == nil || !IsVisible(w) {
+		if w == nil || !ownVisible(w) {
 			return 0
 		}
 		return min(measureChild(b, w, b.axis, cross).Nat, size)
@@ -157,7 +157,7 @@ func (b *CenterBox) Paint(cv *render.Canvas) {
 		paintBoxBehind(cv, v, b.bounds, radii, borderOf(v), bg)
 	}
 	for _, c := range b.Children() {
-		if IsVisible(c) {
+		if ownVisible(c) {
 			PaintChild(cv, c)
 		}
 	}

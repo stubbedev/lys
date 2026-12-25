@@ -43,7 +43,7 @@ func (n *node) setExpand(s *expandSetting, on bool) {
 		return
 	}
 	*s = want
-	n.InvalidateLayout()
+	n.placeChanged()
 }
 
 // SetHAlign places the widget horizontally inside the space its parent
@@ -52,7 +52,7 @@ func (n *node) setExpand(s *expandSetting, on bool) {
 func (n *node) SetHAlign(a Align) {
 	if n.layout.halign != a {
 		n.layout.halign = a
-		n.InvalidateLayout()
+		n.placeChanged()
 	}
 }
 
@@ -60,7 +60,7 @@ func (n *node) SetHAlign(a Align) {
 func (n *node) SetVAlign(a Align) {
 	if n.layout.valign != a {
 		n.layout.valign = a
-		n.InvalidateLayout()
+		n.placeChanged()
 	}
 }
 
@@ -69,7 +69,7 @@ func (n *node) SetVAlign(a Align) {
 func (n *node) SetMargin(m render.Insets) {
 	if n.layout.margin != m {
 		n.layout.margin = m
-		n.InvalidateLayout()
+		n.placeChanged()
 	}
 }
 
@@ -81,7 +81,7 @@ func (n *node) SetSizeRequest(w, h int) {
 	req := Size{W: max(w, 0), H: max(h, 0)}
 	if n.layout.request != req {
 		n.layout.request = req
-		n.InvalidateLayout()
+		n.placeChanged()
 	}
 }
 
@@ -98,7 +98,7 @@ func (n *node) SetMaximumSize(w, h int) {
 	limit := Size{W: max(w, 0), H: max(h, 0)}
 	if n.layout.maximum != limit {
 		n.layout.maximum = limit
-		n.InvalidateLayout()
+		n.placeChanged()
 	}
 }
 
@@ -146,6 +146,9 @@ func WantsExpand(w Widget, axis Axis) bool {
 	if l == nil {
 		return false
 	}
+	if n := nodeOf(w); n != nil {
+		n.settleMeasures()
+	}
 	if !l.expandValid {
 		withKidStack(func(s *kidStack) { settleExpand(s, w, l) })
 	}
@@ -176,12 +179,15 @@ func computeExpand(s *kidStack, w Widget, set expandSetting, axis Axis) bool {
 	}
 	wants := false
 	s.each(func(kids []Widget) []Widget { return appendKids(w, kids) }, func(c Widget) {
-		if wants || heldBack(c) || !IsVisible(c) {
+		if wants || heldBack(c) || !ownVisible(c) {
 			return
 		}
 		l := layoutOf(c)
 		if l == nil {
 			return
+		}
+		if n := nodeOf(c); n != nil {
+			n.settleMeasures()
 		}
 		if !l.expandValid {
 			settleExpand(s, c, l)
@@ -243,11 +249,15 @@ func measureMargin(w Widget, axis Axis, forSize int) Sizes {
 	if forSize != Unknown {
 		forSize = min(max(0, forSize-across), hi.Along(otherAxis(axis)))
 	}
-	s := measureOwn(w, axis, forSize)
-	if limit := hi.Along(axis); finite(limit) {
+	return l.hold(axis, measureOwn(w, axis, forSize)).grow(along)
+}
+
+// hold is a request along axis held to the maximum and the size request.
+func (l *layoutProps) hold(axis Axis, s Sizes) Sizes {
+	if limit := l.capped().Along(axis); finite(limit) {
 		s = Sizes{Min: min(s.Min, limit), Nat: min(s.Nat, limit)}
 	}
-	return s.atLeast(l.request.Along(axis)).grow(along)
+	return s.atLeast(l.request.Along(axis))
 }
 
 // measureOwn is w's own Measure, charging what it shapes to w.

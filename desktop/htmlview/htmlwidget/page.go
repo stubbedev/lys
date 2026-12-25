@@ -61,8 +61,13 @@ func (p *Page) Arrange(r render.Rect) {
 }
 
 func (p *Page) fit(room int) {
-	if p.width = max(room, 0); p.measure > 0 {
-		p.width = min(p.width, p.measure)
+	width := max(room, 0)
+	if p.measure > 0 {
+		width = min(width, p.measure)
+	}
+	if width != p.width {
+		p.width = width
+		p.view.InvalidateLayout()
 	}
 }
 

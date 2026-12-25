@@ -359,12 +359,22 @@ func (o *TabOverview) fillGrid() {
 	}
 }
 
+// snapshot is w painted at width by height, a page laid out in its view
+// standing there again after.
 func snapshot(w Widget, width, height int) *image.NRGBA {
 	stride := render.Stride(width)
 	data := make([]byte, stride*height)
 	cv := render.New(data, stride, width, height)
 	cv.Clear(cv.Rect(), Current().Bg)
+	n := nodeOf(w)
+	laid, slot := n != nil && n.slotSet, render.Rect{}
+	if laid {
+		slot = n.slot
+	}
 	ArrangeOwn(w, render.Rect{W: width, H: height})
 	PaintRoot(cv, w)
+	if laid {
+		ArrangeOwn(w, slot)
+	}
 	return render.NRGBA(data, stride, width, height)
 }

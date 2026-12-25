@@ -46,7 +46,10 @@ func NewProgressRing(value float64) *ProgressRing {
 	return r
 }
 
-func (r *ProgressRing) appendStyleKids(buf []Widget) []Widget { return append(buf, &r.trough) }
+// appendStyleKids is the trough and the centered widget (styleKids).
+func (r *ProgressRing) appendStyleKids(buf []Widget) []Widget {
+	return appendNonNil(append(buf, &r.trough), r.child)
+}
 
 // Value returns the fraction in [0, 1].
 func (r *ProgressRing) Value() float64 { return r.value }
@@ -161,7 +164,7 @@ func (r *ProgressRing) Paint(cv *render.Canvas) {
 		cv.Arc(cx, cy, radius, stroke, 0, 2*math.Pi, track)
 		cv.Arc(cx, cy, radius, stroke, -math.Pi/2, 2*math.Pi*r.shown, fill)
 	}
-	if r.child != nil && IsVisible(r.child) {
+	if r.child != nil && ownVisible(r.child) {
 		PaintChild(cv, r.child)
 	}
 }
@@ -171,7 +174,7 @@ func (r *ProgressRing) Role() Role { return RoleProgressBar }
 
 // HitTest returns the child under p, else the ring inside its bounds.
 func (r *ProgressRing) HitTest(p Point) Widget {
-	if r.child != nil && IsVisible(r.child) {
+	if r.child != nil && ownVisible(r.child) {
 		if hit := HitChild(r.child, p); hit != nil {
 			return hit
 		}

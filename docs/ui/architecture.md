@@ -102,15 +102,22 @@ kicks. With nothing dirty and nothing scheduled the loop uses no CPU.
 - Layout is GTK's measure protocol: `Measure(axis, forSize)` returns
   minimum and natural extent for one axis given the other, never clamped
   to the host. Each widget memoizes its recent requests, so a static
-  tree measures nothing per frame.
+  tree measures nothing per frame. After a change of layout a widget is
+  asked again what its parent asked it, and the widgets above the first
+  that answers as it did, minimum and natural, measure and arrange
+  nothing (widget/relayout.go): text that changes in a box of a fixed
+  size stays the box's own affair. A widget type of an application's
+  always passes the change on to its parent, as its `Measure` may read
+  more than the kit can compare.
 - A container keeps its arrangement (widget/arrangement.go) while its
-  rect, its styles and everything below it stand, so a repaint arranges
-  no widget at any depth. A setter marks what it changed: `Invalidate`
-  or `InvalidateRect` for pixels, `widget.Rearrange` for state only the
-  widget's `Arrange` reads (a page slid to), `InvalidateLayout` for what
-  it measures. A `lysdebug` build arranges anyway where a container
+  rect and its styles stand, so a repaint arranges no widget at any
+  depth, and what changed below it is arranged in the place it has. A
+  setter marks what it changed: `Invalidate` or `InvalidateRect` for
+  pixels, `widget.Rearrange` for state only the widget's `Arrange` reads
+  (a page slid to), `InvalidateLayout` for what it measures. A `lysdebug` build arranges anyway where a container
   keeps its arrangement and panics when a widget moves or owes another
-  frame, naming it: the setter behind it marked too little.
+  frame, naming it: the setter behind it marked too little. It measures
+  anew where a change stopped and panics when an answer differs.
 - Each pooled buffer tracks the damage painted into other buffers since
   it was last shown and repaints that plus the frame's damage. On the
   GPU the stale rects are copied inside the frame's submission

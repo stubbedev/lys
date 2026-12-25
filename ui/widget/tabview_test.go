@@ -267,6 +267,33 @@ func TestTabOverviewSnapshotsPagesAndSelects(t *testing.T) {
 	}
 }
 
+// A page thumbnailed for the overview stands in its view again, where a
+// change inside it is laid out.
+func TestAnOverviewLeavesThePagesWhereTheirViewPutThem(t *testing.T) {
+	face := testFace(t)
+	v := NewTabView()
+	label := textLabel(t, "x")
+	page := NewBox(Column, 0, 0)
+	page.Append(label, false)
+	v.Append(page, "One")
+	content := NewBox(Column, 0, 0)
+	content.Append(NewSpacer(10, 60), false)
+	content.Append(v, true)
+	o := NewTabOverview(TextFace{Font: face, Px: 12}, v, content)
+	lay := func() {
+		SizeWithin(o, Size{W: 640, H: 480})
+		ArrangeOwn(o, render.Rect{W: 640, H: 480})
+	}
+	lay()
+	if page.Bounds().Y != 60 {
+		t.Fatalf("the page stands at %v, want it below the spacer", page.Bounds())
+	}
+	o.SetOpen(true)
+	if page.Bounds().Y != 60 || label.Bounds().Y != 60 {
+		t.Errorf("after the overview opened the page stands at %v and its text at %v, want both at y 60", page.Bounds(), label.Bounds())
+	}
+}
+
 func tabPageListed(id uint64) bool {
 	tabPages.mu.Lock()
 	defer tabPages.mu.Unlock()

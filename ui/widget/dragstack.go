@@ -42,6 +42,8 @@ func (s *dragStack) Measure(axis Axis, forSize int) Sizes {
 	return s.front.Measure(axis, forSize).grow(2 * off)
 }
 
+func (*dragStack) measuresBare() {}
+
 // Arrange records the rect; Paint lays the front item out.
 func (s *dragStack) Arrange(r render.Rect) { s.node.Arrange(r) }
 
@@ -61,11 +63,11 @@ func (s *dragStack) Paint(cv *render.Canvas) {
 		cv.RoundedBorder(card, render.UniformCorners(th.Radius), render.UniformInsets(th.Px(dragStackRing)), th.Border)
 	}
 	cv.RoundedRect(front, th.Radius, th.CardColor())
-	if fb, ok := s.front.(Boundser); ok {
-		was := fb.Bounds()
+	if n := nodeOf(s.front); n != nil {
+		slot := n.slot
 		ArrangeOwn(s.front, front)
 		PaintChild(cv, s.front)
-		ArrangeOwn(s.front, was)
+		ArrangeOwn(s.front, slot)
 	}
 	inset, bw := th.Px(dragBadgeInset), th.Px(dragBadgeW)
 	badge := render.Rect{X: front.X + front.W - bw - inset, Y: front.Y + inset, W: bw, H: th.Px(dragBadgeH)}

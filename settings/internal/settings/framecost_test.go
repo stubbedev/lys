@@ -496,24 +496,27 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 // around it, which reaches from the scroll's top through every column
 // above it. The bounds are the counts measured at the owner's laptop
 // size on 2026-12-16, wm-binds', wm-windows' and the launcher's on
-// 2026-12-19; a change that lowers one tightens its bound in the same
-// change.
+// 2026-12-19, and the measures again on 2026-12-24, once a widget that
+// changed asked itself what its parent had asked it: the launcher
+// preview's rows link as they are laid out, and the box around them
+// answers its three questions again. A change that lowers one tightens
+// its bound in the same change.
 func TestAFreshSwitchBuildsItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
 		id                                              string
 		built, styled, again, arranged, measured, whole int
 	}{
-		{"bar", 453, 410, 0, 407, 902, 1344},
+		{"bar", 453, 410, 0, 407, 885, 1344},
 		{"thresholds", 327, 191, 0, 189, 387, 587},
 		{"motion", 175, 147, 0, 147, 267, 485},
 		{"wm-pointer", 442, 285, 0, 292, 632, 1124},
-		{"wm-keyboard", 251, 196, 0, 196, 507, 294},
-		{"wm-windows", 341, 225, 0, 190, 470, 896},
-		{"launcher-modes", 420, 335, 0, 335, 677, 943},
+		{"wm-keyboard", 251, 196, 0, 196, 464, 294},
+		{"wm-windows", 341, 225, 0, 190, 419, 896},
+		{"launcher-modes", 420, 335, 0, 335, 676, 943},
 		{"launcher-sources", 612, 552, 0, 551, 1109, 626},
 		{"wm-binds", 564, 327, 0, 327, 682, 1577},
-		{"launcher", 421, 226, 0, 220, 461, 1900},
+		{"launcher", 421, 226, 0, 220, 464, 1900},
 	} {
 		settle(t, d)
 		if page.id == "launcher" {

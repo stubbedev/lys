@@ -131,7 +131,7 @@ func (s *MenuStack) measureTree(items []MenuItem, parent string, axis Axis, forS
 
 // Arrange lays the visible level into the stack's box.
 func (s *MenuStack) Arrange(r render.Rect) {
-	s.bounds = r
+	s.node.Arrange(r)
 	top := s.Top()
 	setParents(s, top)
 	ArrangeOwn(top, r)

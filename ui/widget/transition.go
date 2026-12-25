@@ -190,7 +190,7 @@ func (n *node) applyTransition(g *trGroup, e float64) {
 	case !moved:
 	case g.layout:
 		noteSizeStep((*cssSizeMover)(n))
-		n.InvalidateLayout()
+		n.placeChanged()
 	default:
 		n.repaint()
 	}

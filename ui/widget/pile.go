@@ -198,7 +198,7 @@ func (p *Pile) shownPeeks(visible int) int {
 func (p *Pile) visible() []Widget {
 	p.shown = p.shown[:0]
 	for _, w := range p.kids {
-		if IsVisible(w) {
+		if ownVisible(w) {
 			p.shown = append(p.shown, w)
 		}
 	}
@@ -219,7 +219,7 @@ func (p *Pile) syncClasses() {
 	peeks, d := p.shownPeeks(len(p.visible())), 0
 	for _, w := range p.kids {
 		c, ok := w.(interface{ SetClass(string, bool) })
-		shown := IsVisible(w)
+		shown := ownVisible(w)
 		if ok {
 			c.SetClass(pileFrontClass, shown && d == 0)
 			c.SetClass(pilePeekClass, shown && !p.expanded && d > 0 && d <= peeks)

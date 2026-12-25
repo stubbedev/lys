@@ -65,6 +65,7 @@ type panelBox struct {
 	maxH int
 	// cappedRoom is the room the wrapping labels were last capped to.
 	cappedRoom int
+	walk       pageWalk
 }
 
 func newPanelBox(child widget.Widget, width, height int) *panelBox {
@@ -142,7 +143,7 @@ const (
 func (p *panelBox) clamp(monH int) {
 	p.maxH = monH - panelMonitorMargin
 	scrollMax := p.maxH - panelScrollMargin
-	walkPages(p.child, func(w widget.Widget) {
+	p.walk.each(p.child, func(w widget.Widget) {
 		if s, ok := w.(*widget.Scroll); ok {
 			s.PropagateNaturalHeight = true
 			s.SetMaxContentHeight(scrollMax)
@@ -168,7 +169,7 @@ func (p *panelBox) capWrapping() {
 		return
 	}
 	p.cappedRoom = room
-	walkPages(p.child, func(w widget.Widget) {
+	p.walk.each(p.child, func(w widget.Widget) {
 		if l, ok := w.(wrappingText); ok && l.Wrap() {
 			l.SetMaxWidthChars(l.CharsWithin(room))
 		}
@@ -189,22 +190,36 @@ type pagedWidget interface {
 	Page(name string) widget.Widget
 }
 
-// walkPages visits w and everything under it, every page of a stack
-// included (a lys-ui Stack lists only its visible page).
-func walkPages(w widget.Widget, visit func(widget.Widget)) {
-	visit(w)
-	if s, ok := w.(pagedWidget); ok {
-		for _, name := range s.Order() {
-			walkPages(s.Page(name), visit)
-		}
-		return
-	}
-	if c, ok := w.(interface{ Children() []widget.Widget }); ok {
-		for _, k := range c.Children() {
-			walkPages(k, visit)
+// pageWalk walks a dropdown's content in no order to rely on, its
+// buffer kept from walk to walk: a content whose layout changes every
+// frame of a reveal is walked every frame.
+type pageWalk struct{ pending []widget.Widget }
+
+// each visits w and everything under it, every page of a stack included
+// (a lys-ui Stack lists only its visible page).
+func (p *pageWalk) each(w widget.Widget, visit func(widget.Widget)) {
+	p.pending = append(p.pending[:0], w)
+	for len(p.pending) > 0 {
+		last := len(p.pending) - 1
+		next := p.pending[last]
+		p.pending[last] = nil
+		p.pending = p.pending[:last]
+		visit(next)
+		switch c := next.(type) {
+		case pagedWidget:
+			for _, name := range c.Order() {
+				p.pending = append(p.pending, c.Page(name))
+			}
+		case widget.ChildAppender:
+			p.pending = c.AppendChildren(p.pending)
+		case interface{ Children() []widget.Widget }:
+			p.pending = append(p.pending, c.Children()...)
 		}
 	}
 }
+
+// walkPages is one walk of w's pages.
+func walkPages(w widget.Widget, visit func(widget.Widget)) { new(pageWalk).each(w, visit) }
 
 // Measure sizes the panel as GTK sizes a popover: across, its width
 // request or its content's natural width, whichever is wider, so

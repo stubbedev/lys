@@ -1377,6 +1377,8 @@ func (r *listRow) Measure(axis Axis, forSize int) Sizes {
 	})
 }
 
+func (*listRow) measuresBare() {}
+
 // tall is the row's height at the width w, at least a pixel, measured
 // once until something in it changes. Measure keeps no such answer: the
 // height probe asks it of a row another proxy holds, whose changes never

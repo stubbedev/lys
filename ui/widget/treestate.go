@@ -23,7 +23,6 @@ type treeState struct {
 	// arrangement holds, to compare the two (verifyHeld).
 	verifying  bool
 	volatility uint64
-	stickiness uint64
 	// lazy is the pass of the Scroll laying its content out, which lazy
 	// columns hold their children back past (lazy.go).
 	lazy *lazyPass

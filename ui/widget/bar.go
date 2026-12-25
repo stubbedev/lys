@@ -602,7 +602,7 @@ func (b *Bar) SetMinThickness(px int) {
 	px = max(px, 0)
 	if px != b.minThickness {
 		b.minThickness = px
-		b.InvalidateLayout()
+		b.placeChanged()
 	}
 }
 

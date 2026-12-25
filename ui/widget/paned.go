@@ -290,7 +290,7 @@ func (p *Paned) placePanes() {
 // missing (the other still paints).
 func (p *Paned) Paint(cv *render.Canvas) {
 	for _, pane := range [2]Widget{p.start, p.end} {
-		if pane != nil && IsVisible(pane) {
+		if pane != nil && ownVisible(pane) {
 			PaintChild(cv, pane)
 		}
 	}

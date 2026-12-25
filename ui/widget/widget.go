@@ -243,10 +243,19 @@ type node struct {
 	// read, measureDirty forces a recompute after InvalidateLayout, and
 	// subStyle is set while a descendant's cascade is stale
 	// (markStyleDirty): the cached measure re-runs down to it.
+	// measureDoubt is set while a change below may have changed what the
+	// widget measures, measureLost once an answer the parent may hold
+	// left the cache, baselineRead once a parent read its baseline, and
+	// subArrange while a widget below arranges again in its place
+	// (relayout.go).
 	invalid      bool
 	subInvalid   bool
 	measureFresh bool
 	measureDirty bool
+	measureDoubt bool
+	measureLost  bool
+	baselineRead bool
+	subArrange   bool
 	subStyle     bool
 	// gone, styleOwed, arrangeStale, damageStale, subDamaged and
 	// damageVolatile are the frame's bookkeeping, set on the widgets a
@@ -265,7 +274,7 @@ type node struct {
 	// set on a box whose children lag behind its moves (scrollshift.go),
 	// and relayout is set while the widget's own layout may have changed
 	// since it last laid its parts out whole (its measure or cascade
-	// went stale), as against arrangeStale, which a scroll below or a
+	// went stale, Rearrange), as against arrangeStale, which a scroll below or a
 	// child linked or taken also sets.
 	lazyKid  lazyState
 	lags     bool
@@ -724,7 +733,7 @@ func (n *node) SetVisible(visible bool) {
 		n.inkClosed = false
 		n.bubbleInk()
 	}
-	n.InvalidateLayout()
+	n.placeChanged()
 	if n.parent != nil {
 		restyleChildren(n.parent)
 	}
@@ -827,13 +836,13 @@ func (n *node) invalidate(k damageKind) {
 	n.owePaint(k)
 }
 
-// Rearrange owes w's tree a frame that arranges w and every container
-// above it again, for state their Arrange reads and their Measure does
-// not: a split's position, a page slid to. It repaints nothing by
-// itself, what the arrangement moves or resizes owing its own pixels,
-// and measures nothing again; a change of what w asks for needs
-// InvalidateLayout, and one of what it paints Invalidate, which alone
-// arranges nothing.
+// Rearrange owes w's tree a frame that arranges w again in the place it
+// has, for state its Arrange reads and its Measure does not: a split's
+// position, a page slid to. It repaints nothing by itself, what the
+// arrangement moves or resizes owing its own pixels, and neither
+// measures anything again nor arranges anything above w; a change of
+// what w asks for needs InvalidateLayout, and one of what it paints
+// Invalidate, which alone arranges nothing.
 func Rearrange(w Widget) {
 	if n := nodeOf(w); n != nil {
 		n.rearrange()
@@ -841,6 +850,7 @@ func Rearrange(w Widget) {
 }
 
 func (n *node) rearrange() {
+	n.relayout = true
 	n.markBranchStale()
 	n.owePaint(damageState)
 }
@@ -896,14 +906,13 @@ func (n *node) markBranchDamaged() {
 	}
 }
 
-// markBranchStale is markBranchDamaged with the arrangement of the
-// widget and of everything above it stale too: the next frame arranges
-// them again.
+// markBranchStale is markBranchDamaged with the widget's arrangement
+// stale too: the next frame arranges it again in its place.
 func (n *node) markBranchStale() {
 	n.arrangeStale, n.damageStale = true, true
 	for p := n.parent; p != nil; p = parentOf(p) {
 		if a := nodeOf(p); a != nil {
-			a.arrangeStale, a.damageStale, a.subDamaged = true, true, true
+			a.subArrange, a.damageStale, a.subDamaged = true, true, true
 		}
 	}
 }
@@ -934,48 +943,31 @@ func (n *node) markSubInvalid(k damageKind) {
 	k.mark()
 }
 
-// InvalidateLayout drops the cached Measure result here and in every
-// ancestor, so the next frame remeasures the affected branch only, and
-// schedules a repaint of the bounds (a size change usually alters the
-// painting too).
+// InvalidateLayout marks a change of what the widget measures or of how
+// it lays out what is inside it: the next frame measures it again, and
+// the containers above it as far as an answer it gave them changed
+// (relayout.go), and arranges it. It schedules a repaint of the bounds
+// (a size change usually alters the painting too).
 func (n *node) InvalidateLayout() {
 	n.dropLayout()
 	n.Invalidate()
 }
 
-// dropLayout is InvalidateLayout without the repaint: the measure
-// dropped here and up the branch, the next frame arranging it again.
+// dropLayout is InvalidateLayout without the repaint. Every container up
+// to the root is told or left in doubt, even past one in doubt already:
+// a custom widget that measures without the cache (a Base embedder)
+// never settles, and stopping there left what is above it stale.
 func (n *node) dropLayout() {
 	shapeGen.Add(1)
-	n.measureDirty, n.arrangeStale, n.relayout = true, true, true
-	n.dropMeasureCache()
-	n.layout.dropExpand()
-	n.markSubLayout()
-}
-
-// markSubLayout propagates the measure drop upward: every container
-// cache between here and the root depends on this widget's natural
-// size, whatever its child exposure. It climbs to the root even past an
-// ancestor already dirty: a custom widget that measures without the
-// cache (a Base embedder) stays dirty for good, and stopping there left
-// every cache above it stale.
-func (n *node) markSubLayout() {
-	for p := n.parent; p != nil; p = parentOf(p) {
-		if s, ok := p.(interface{ markMeasureDirty() bool }); ok {
-			s.markMeasureDirty()
+	p := n.parent
+	if !n.markMeasures() || isLazy(n.self) {
+		p = n.tellAbove()
+	}
+	for ; p != nil; p = parentOf(p) {
+		if pn := nodeOf(p); pn != nil {
+			pn.measureDoubt = true
 		}
 	}
-}
-
-// markMeasureDirty drops this widget's cached measure because a
-// descendant needs remeasuring; reports whether it was already dropped.
-func (n *node) markMeasureDirty() bool {
-	was := n.measureDirty
-	n.measureDirty = true
-	n.arrangeStale, n.relayout = true, true
-	n.dropMeasureCache()
-	n.layout.dropExpand()
-	return was
 }
 
 // measureEntry is one slot of the measure cache.
@@ -986,8 +978,10 @@ type measureEntry struct {
 	ok      bool
 }
 
+// dropMeasureCache empties the measure cache, the parent holding answers
+// the widget no longer does until it asks again.
 func (n *node) dropMeasureCache() {
-	n.measureFresh = false
+	n.measureFresh, n.measureLost = false, true
 	n.measures = [4]measureEntry{}
 }
 
@@ -1002,11 +996,16 @@ func (n *node) measureHit(axis Axis, forSize int) (Sizes, bool) {
 	if t := n.scratch(); t.varsSeen != varGen.Load() {
 		t.settleVars()
 	}
+	n.settleMeasures()
 	if n.measuresStale() {
 		n.measureMiss(axis, forSize)
 		// Every entry predates the invalidation: none may come back
-		// once the recompute below stamps the cache fresh.
+		// once the recompute below stamps the cache fresh. What made
+		// them stale made the parent's so too, a cache dropped alone
+		// aside.
+		lost := n.measureLost && !n.measureFresh
 		n.dropMeasureCache()
+		n.measureLost = lost
 		return Sizes{}, false
 	}
 	if n.subStyle {
@@ -1111,10 +1110,19 @@ func (n *node) restyleCount() int { return n.restyles }
 // measureStore records s as the cache entry for axis at forSize and
 // returns it, closing the measureHit pair. The cache is stamped with the
 // style generation it measured under.
+//
+// What changed below while the widget measured (a container settling its
+// children as it measures them) leaves none of its other answers
+// standing, and its parent told.
 func (n *node) measureStore(axis Axis, forSize int, s Sizes) Sizes {
+	if n.measureFresh && n.measureDirty {
+		n.forgetMeasures()
+		n.tellAbove()
+	}
 	if !n.measureFresh {
 		n.measures = [4]measureEntry{}
 	}
+	n.measureLost = n.measureLost || n.measures[len(n.measures)-1].ok
 	copy(n.measures[1:], n.measures[:len(n.measures)-1])
 	n.measures[0] = measureEntry{axis: axis, forSize: forSize, out: s, ok: true}
 	n.measureFresh = true
@@ -1152,10 +1160,12 @@ func (n *node) takeDamage() (bounds render.Rect, extra []render.Rect, dirty bool
 
 // Arrange records the widget's rect. A rect that moved or resized from
 // the previous frame also invalidates the old pixels, so partial
-// damage does not leave the widget's old paint behind.
+// damage does not leave the widget's old paint behind. It settles what
+// the arrange answers, so a container records its rect before it places
+// what is in it.
 func (n *node) Arrange(r render.Rect) {
 	n.arranges++
-	n.gone = false
+	n.gone, n.arrangeStale, n.subArrange = false, false, false
 	t := n.scratch()
 	if n.culled {
 		n.culled = false
@@ -1240,8 +1250,8 @@ func (n *node) setParent(p, self Widget) {
 	}
 	if n.parent != p {
 		n.leaveTree()
-		n.markBranchStale()
-		defer n.markBranchStale()
+		n.markLinkStale()
+		defer n.markLinkStale()
 		defer n.bubbleInk()
 	}
 	if n.parent == nil && p != nil {
@@ -1267,7 +1277,7 @@ func (n *node) setParent(p, self Widget) {
 			part = true
 		}
 		if pn := n.parentNode; !part && (n.cs != nil || !n.unlaid() || !n.hidden && (pn == nil || !pn.unlaid())) {
-			n.InvalidateLayout()
+			n.placeChanged()
 		}
 		// So may every descendant styled meanwhile: its chain stopped
 		// here (a Paned arranges its panes before it is parented).
@@ -1278,6 +1288,15 @@ func (n *node) setParent(p, self Widget) {
 		return
 	}
 	n.parent, n.parentNode = p, nodeOf(p)
+}
+
+// markLinkStale is markBranchStale for a widget linked to its parent or
+// about to leave it: the parent places its children again.
+func (n *node) markLinkStale() {
+	n.markBranchStale()
+	if n.parentNode != nil {
+		n.parentNode.arrangeStale = true
+	}
 }
 
 // alonesLayout is a container that lays some children out from sizes
@@ -1329,7 +1348,7 @@ func LayoutPending(w Widget) bool {
 		c, ok := w.(childser)
 		return ok && slices.ContainsFunc(c.Children(), LayoutPending)
 	}
-	return n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.scratch().varsSeen != varGen.Load()
+	return n.measureDoubt || n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.scratch().varsSeen != varGen.Load()
 }
 
 // parentOf returns w's parent, or nil.

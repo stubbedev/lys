@@ -74,8 +74,8 @@ func TestSizeGroup(t *testing.T) {
 		t.Errorf("horizontal group changed the height: %d vs %d", a.H, ha)
 	}
 	long.SetText("x")
-	if !nodeOf(ws).measureDirty {
-		t.Error("a member's change left its peer's measure cached")
+	if !LayoutPending(col) {
+		t.Error("a member's change left no layout pending")
 	}
 	SizeWithin(col, con)
 	col.Arrange(render.Rect{W: 400, H: 400})

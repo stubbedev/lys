@@ -196,7 +196,7 @@ func (n *node) animFrame(now time.Time) {
 		return
 	}
 	if !na.props.And(style.LayoutProps).Empty() {
-		n.InvalidateLayout()
+		n.placeChanged()
 		return
 	}
 	n.repaint()

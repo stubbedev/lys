@@ -7,8 +7,9 @@ import (
 
 // arrangement is what a container last placed its children for, by which
 // its Arrange returns at once when nothing it reads changed: the same
-// rect under the same styles and theme, and no mark that the layout here
-// or below went stale (node.arrangeStale). A container's Arrange opens
+// rect under the same styles and theme, and no mark that its own layout
+// went stale (node.arrangeStale); what is owed below it is arranged in
+// the place it has (arrangeBelow). A container's Arrange opens
 // with holds and brackets the rest with begin and end.
 //
 // It holds for as long as every change of state an Arrange below it
@@ -19,9 +20,8 @@ type arrangement struct {
 	style uint64
 	theme uint64
 	// volatile: a widget in the subtree places itself by what lies
-	// outside it. sticky: one is placed against the scrolled view.
-	// Neither place follows from the rest, so neither holds.
-	volatile, sticky bool
+	// outside it, which follows from none of the rest.
+	volatile bool
 }
 
 func arrangementIn(r render.Rect) arrangement {
@@ -33,6 +33,7 @@ func arrangementIn(r render.Rect) arrangement {
 // which holds hands on, a parent arranging anew having dropped it.
 func (a *arrangement) holds(w Widget, r render.Rect) bool {
 	n := nodeOf(w)
+	n.settleMeasures()
 	if n.arrangeStale || n.arranges == 0 || *a != arrangementIn(r) {
 		return false
 	}
@@ -40,11 +41,30 @@ func (a *arrangement) holds(w Widget, r render.Rect) bool {
 		n.culled = false
 		n.scratch().culled--
 	}
-	if debug.Enabled && !verifyHeld(w, n, r) {
+	switch {
+	case n.subArrange:
+		if !a.placesBelow(w, n) {
+			return false
+		}
+	case debug.Enabled && !verifyHeld(w, n, r):
 		return false
 	}
 	n.bubbleInk()
 	return true
+}
+
+// placesBelow arranges what is owed below w, whose own arrangement holds,
+// and keeps what the new arrangements hold it to. It reports whether the
+// arrangement holds still: an arrange below may have moved it, a caret
+// scrolled into view.
+func (a *arrangement) placesBelow(w Widget, n *node) bool {
+	t := n.scratch()
+	volatility := t.volatility
+	if !n.arrangeBelow(w) {
+		return false
+	}
+	a.volatile = a.volatile || t.volatility != volatility
+	return !n.arrangeStale
 }
 
 // movesWhole reports whether everything placed for a stands where it
@@ -55,22 +75,21 @@ func (a *arrangement) movesWhole() bool {
 
 // begin records that n is placing its children for r.
 func (a *arrangement) begin(n *node, r render.Rect) arranging {
-	n.arrangeStale = false
+	n.arrangeStale, n.subArrange = false, false
 	*a = arrangementIn(r)
 	t := n.scratch()
-	return arranging{of: a, tree: t, volatility: t.volatility, stickiness: t.stickiness}
+	return arranging{of: a, tree: t, volatility: t.volatility}
 }
 
 // arranging is a container's Arrange under way.
 type arranging struct {
-	of                     *arrangement
-	tree                   *treeState
-	volatility, stickiness uint64
+	of         *arrangement
+	tree       *treeState
+	volatility uint64
 }
 
 // end records what the children placed since begin hold the arrangement
 // to.
 func (p arranging) end() {
 	p.of.volatile = p.tree.volatility != p.volatility
-	p.of.sticky = p.tree.stickiness != p.stickiness
 }

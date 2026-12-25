@@ -189,7 +189,7 @@ func (n *node) parentShownBefore(walk uint64) bool {
 // destination, where it hit-tests. What does not fit the shown rect is
 // clipped to it, its ink kept.
 func (n *node) paintMoving(cv *render.Canvas, w Widget) {
-	t, c := n.bounds, n.toOrigin(n.motion().cur)
+	slot, c := n.slot, n.toOrigin(n.motion().cur)
 	if c.Empty() {
 		return
 	}
@@ -198,7 +198,7 @@ func (n *node) paintMoving(cv *render.Canvas, w Widget) {
 	n.notePaint()
 	w.Paint(cv)
 	cv.PopClip(prev)
-	ArrangeOwn(w, t)
+	ArrangeOwn(w, slot)
 }
 
 // ShownRect is the rect w is shown at: its laid-out bounds, or

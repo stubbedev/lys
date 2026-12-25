@@ -20,6 +20,9 @@ type Baseliner interface {
 // baselineOf is w's baseline, ok false when it has none.
 func baselineOf(w Widget) (int, bool) {
 	if b, ok := w.(Baseliner); ok {
+		if n := nodeOf(w); n != nil {
+			n.baselineRead = true
+		}
 		return b.Baseline()
 	}
 	return 0, false

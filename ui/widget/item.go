@@ -168,7 +168,7 @@ func (it *Item) titleWidget() Widget {
 
 // shownWidth is w's natural width when it is shown and takes any, else 0.
 func (l *itemLine) shownWidth(w Widget) int {
-	if w == nil || !IsVisible(w) {
+	if w == nil || !ownVisible(w) {
 		return 0
 	}
 	return measureChild(l, w, Row, Unknown).Nat
@@ -203,7 +203,7 @@ func (l *itemLine) lay(w int) itemLineBoxes {
 	}
 	textW, fullW := max(0, end-x), max(0, w-x)
 	h := l.headAt(textW, fullW, besideH, mediaH)
-	descOn := IsVisible(it.desc)
+	descOn := ownVisible(it.desc)
 	b.media.Y = (h.rowH - mediaH) / 2
 	b.actions.Y = (h.rowH - besideH) / 2
 	actBottom := b.actions.Y + besideH
@@ -259,7 +259,7 @@ func (l *itemLine) headAt(textW, fullW, besideH, mediaH int) itemHead {
 	h.lineH = measureChild(l, it.titleWidget(), Column, textW).Nat
 	h.titleH = l.titleHeight(textW, h.lineH)
 	head := h.titleH
-	descOn := IsVisible(it.desc)
+	descOn := ownVisible(it.desc)
 	if descOn {
 		it.desc.setFlow(labelFlow{})
 		head += atScale(itemTextGap) + measureChild(l, it.desc, Column, textW).Nat
@@ -287,7 +287,7 @@ func (l *itemLine) titleHeight(w, lineH int) int {
 	room := w
 	gap := line.gap(line.style(line))
 	for _, k := range line.Children() {
-		if k != Widget(l.it.title) && IsVisible(k) {
+		if k != Widget(l.it.title) && ownVisible(k) {
 			room -= measureChild(line, k, Row, Unknown).Nat + gap
 		}
 	}
@@ -317,7 +317,7 @@ const (
 // the control edge the actions of the items beside it end on; 0 without
 // shown actions.
 func (l *itemLine) actionsWidth(avail, mediaH int) (int, actionsPlace) {
-	if !IsVisible(l.it.actions) {
+	if !ownVisible(l.it.actions) {
 		return 0, actionsBeside
 	}
 	s := measureChild(l, l.it.actions, Row, Unknown)
@@ -342,7 +342,7 @@ func (l *itemLine) actionsWidth(avail, mediaH int) (int, actionsPlace) {
 func (l *itemLine) squeezes(nat, avail, mediaH int, text Sizes) bool {
 	room := avail - atScale(itemLineGap) - nat
 	desc := l.it.desc
-	if !IsVisible(desc) || room >= text.Nat || room <= 0 {
+	if !ownVisible(desc) || room >= text.Nat || room <= 0 {
 		return false
 	}
 	actH := measureChild(l, l.it.actions, Column, nat).Nat
@@ -367,7 +367,7 @@ func (l *itemLine) titleWhole() int {
 func (l *itemLine) textSizes() Sizes {
 	var text Sizes
 	for _, w := range [...]Widget{l.it.titleWidget(), l.it.desc, l.it.details} {
-		if IsVisible(w) {
+		if ownVisible(w) {
 			text = text.widest(measureChild(l, w, Row, Unknown))
 		}
 	}
@@ -375,22 +375,21 @@ func (l *itemLine) textSizes() Sizes {
 }
 
 // kids are the line's parts, in paint and walk order.
-func (l *itemLine) kids() []Widget {
-	out := make([]Widget, 0, 5)
-	if l.it.media != nil {
-		out = append(out, l.it.media)
-	}
-	return append(out, l.it.titleWidget(), l.it.desc, l.it.details, l.it.actions)
-}
+func (l *itemLine) kids() []Widget { return l.AppendChildren(make([]Widget, 0, 5)) }
 
 // Children are the line's parts.
 func (l *itemLine) Children() []Widget { return l.kids() }
 
 // AppendChildren appends the line's parts, matching Children.
-func (l *itemLine) AppendChildren(buf []Widget) []Widget { return append(buf, l.kids()...) }
+func (l *itemLine) AppendChildren(buf []Widget) []Widget {
+	if l.it.media != nil {
+		buf = append(buf, l.it.media)
+	}
+	return append(buf, l.it.titleWidget(), l.it.desc, l.it.details, l.it.actions)
+}
 
 // appendStyleKids is the line's parts (styleKids).
-func (l *itemLine) appendStyleKids(buf []Widget) []Widget { return append(buf, l.kids()...) }
+func (l *itemLine) appendStyleKids(buf []Widget) []Widget { return l.AppendChildren(buf) }
 
 // Measure is the parts side by side across, the media, the widest of
 // the text's parts and the actions with the gaps between, at the least
@@ -408,12 +407,12 @@ func (l *itemLine) Measure(axis Axis, forSize int) Sizes {
 		return l.measureStore(axis, forSize, FixedSizes(l.layout(w).h))
 	}
 	req := l.textSizes()
-	if IsVisible(l.it.actions) {
+	if ownVisible(l.it.actions) {
 		if s := measureChild(l, l.it.actions, Row, Unknown); s.Nat > 0 {
 			req = Sizes{Min: max(req.Min, s.Min), Nat: req.Nat + s.Nat + atScale(itemLineGap)}
 		}
 	}
-	if l.it.media != nil && IsVisible(l.it.media) {
+	if l.it.media != nil && ownVisible(l.it.media) {
 		if s := measureChild(l, l.it.media, Row, Unknown); s.Nat > 0 {
 			req = Sizes{Min: req.Min + s.Min + atScale(itemLineGap), Nat: req.Nat + s.Nat + atScale(itemLineGap)}
 		}
@@ -446,7 +445,7 @@ func (l *itemLine) Arrange(r render.Rect) {
 // Paint draws the shown parts.
 func (l *itemLine) Paint(cv *render.Canvas) {
 	for _, w := range l.kids() {
-		if IsVisible(w) {
+		if ownVisible(w) {
 			PaintChild(cv, w)
 		}
 	}
@@ -457,7 +456,7 @@ func (l *itemLine) Paint(cv *render.Canvas) {
 func (l *itemLine) HitTest(p Point) Widget {
 	kids := l.kids()
 	for i := range slices.Backward(kids) {
-		if IsVisible(kids[i]) {
+		if ownVisible(kids[i]) {
 			if hit := HitChild(kids[i], p); hit != nil {
 				return hit
 			}
@@ -796,22 +795,24 @@ func (s *itemSlot) Visible() bool {
 
 // markMeasureDirty relayouts the other slots of its kind with this one,
 // and the columns with a trailing action: their width depends on its
-// widget's.
+// widget's. A trailing action shows as its widget does, which its
+// measures do not tell the container.
 func (s *itemSlot) markMeasureDirty() bool {
-	was := s.node.markMeasureDirty()
+	vouched := s.node.markMeasureDirty()
 	if s.item == nil {
-		return was
+		return vouched
 	}
 	kind := s.kind
 	if kind == slotTrailing {
-		kind = slotColumn
+		kind, vouched = slotColumn, false
+		s.forgetMeasures()
 	}
 	s.item.eachPeer(kind, func(o *itemSlot) {
 		if o != s && !o.measureDirty {
 			o.InvalidateLayout()
 		}
 	})
-	return was
+	return vouched
 }
 
 // eachPeer visits the slots of kind sharing a width with the item's:
@@ -1127,16 +1128,23 @@ func (g *ItemGroup) Measure(axis Axis, forSize int) Sizes {
 	return g.composite.Measure(axis, forSize)
 }
 
+// Arrange settles the separators for an item hidden or shown since,
+// which left what the group measures as it was, then lays the stack out.
+func (g *ItemGroup) Arrange(r render.Rect) {
+	g.syncSeparators()
+	g.composite.Arrange(r)
+}
+
 // syncSeparators shows the separator before an item when the item and
 // an item above it are shown. The stack alternates item, separator,
 // item: the separator before item k sits just before it.
 func (g *ItemGroup) syncSeparators() {
-	kids := g.box.Children()
+	kids := g.box.child
 	above := false
 	for i := 0; i < len(kids); i += 2 {
-		shown := ownVisible(kids[i])
+		shown := ownVisible(kids[i].w)
 		if i > 0 {
-			if sep, ok := kids[i-1].(*Separator); ok {
+			if sep, ok := kids[i-1].w.(*Separator); ok {
 				sep.SetVisible(shown && above)
 			}
 		}

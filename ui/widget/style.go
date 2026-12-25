@@ -2153,6 +2153,7 @@ func (n *node) restyle(w Widget) *style.Values {
 	}
 	if layoutKey(n.cs) != layoutKey(old) && !unread {
 		if inv, ok := w.(interface{ InvalidateLayout() }); ok {
+			n.forgetMeasures()
 			inv.InvalidateLayout()
 		}
 	} else if !firstStyle {

@@ -28,7 +28,7 @@ func TestASettledAutosizedListStopsArranging(t *testing.T) {
 	if l.even.rowH != 10 {
 		t.Fatalf("row height %d, want the first row's 10", l.even.rowH)
 	}
-	if host.arrangeStale {
+	if host.layoutOwed() {
 		t.Error("a list nothing changed in left its host marked for another arrange")
 	}
 	arranges := first.arranges
@@ -89,7 +89,7 @@ func TestAnAutosizedListScrolledPastItsFirstRowStillMeasuresIt(t *testing.T) {
 	if parentOf(rows[0]) != Widget(l.probe) {
 		t.Errorf("first row's parent %v, want the probe once no proxy holds it", parentOf(rows[0]))
 	}
-	if host.arrangeStale {
+	if host.layoutOwed() {
 		t.Error("a settled list scrolled past its first row left its host marked")
 	}
 	rows[0].(*stub).nat.H = 25
@@ -103,7 +103,7 @@ func TestAnAutosizedListScrolledPastItsFirstRowStillMeasuresIt(t *testing.T) {
 	if parentOf(rows[0]) != Widget(l.rows[0]) {
 		t.Errorf("first row's parent %v, want its proxy back in view", parentOf(rows[0]))
 	}
-	if host.arrangeStale {
+	if host.layoutOwed() {
 		t.Error("a settled list back at its first row left its host marked")
 	}
 }
@@ -148,7 +148,7 @@ func TestAnAutosizedListLeavesARecycledProbeRowWithItsNewProxy(t *testing.T) {
 	if !ok || l.rows[owner.idx] != owner {
 		t.Fatalf("recycled row's parent %v, want the proxy that took it", parentOf(recycled))
 	}
-	if host.arrangeStale {
+	if host.layoutOwed() {
 		t.Error("a settled list whose probe row was recycled left its host marked")
 	}
 }

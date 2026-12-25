@@ -807,12 +807,12 @@ func TestAVariedListsLayoutSettlesAfterEachStep(t *testing.T) {
 			t.Fatalf("step %d took %d layouts to settle", i, passes)
 		}
 		CollectDamage(host)
-		if host.arrangeStale {
+		if host.layoutOwed() {
 			layUntilSettled(t, host, variedW, variedH)
 			CollectDamage(host)
 		}
 		measured := MeasureCount(host)
-		if arranged := arrangesUnder(host, func() { layUntilSettled(t, host, variedW, variedH) }); host.arrangeStale || arranged != 0 {
+		if arranged := arrangesUnder(host, func() { layUntilSettled(t, host, variedW, variedH) }); host.layoutOwed() || arranged != 0 {
 			t.Fatalf("step %d: a settled list arranged %d widgets more", i, arranged)
 		}
 		if again := MeasureCount(host) - measured; again != 0 {

@@ -340,7 +340,6 @@ func (b *Box) keepInk(ink, solid render.Rect, closed bool, dx, dy int) {
 // view's damage also owes where the copy carried them.
 func restick(w Widget, n *node, dx, dy int) {
 	before := n.bounds
-	n.scratch().stickiness++
 	arrangeAt(w, n.style(w), n.rare.stickyFlow.Shifted(dx, dy))
 	if n.bounds == before.Shifted(dx, dy) {
 		return
