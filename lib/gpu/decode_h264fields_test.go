@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/internal/nal"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
 // x264Interlaced is ffmpeg's arguments for x264 coding the test pattern
@@ -30,7 +31,8 @@ func x264Interlaced(first FieldOrder, args ...string) []string {
 // macroblocks, decode bit for bit as ffmpeg decodes them, the fields
 // woven as they are coded: with B-frames and CABAC, bottom field first,
 // CAVLC, more reference frames than a field picture could name on the
-// device, and a size that crops.
+// device, and sizes that crop. A device that decodes a size otherwise
+// than H.264 does refuses its first packet instead.
 func TestDecodeH264MBAFFMatchesFFmpeg(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -43,6 +45,8 @@ func TestDecodeH264MBAFFMatchesFFmpeg(t *testing.T) {
 		{"CAVLC, Main", 192, 128, x264Interlaced(TopFieldFirst, "-profile:v", "main", "-coder", "0", "-bf", "1", "-x264-params", "keyint=12")},
 		{"12 reference frames", 192, 128, x264Interlaced(TopFieldFirst, "-bf", "0", "-refs", "12", "-x264-params", "keyint=50")},
 		{"cropped 270x152", 270, 152, x264Interlaced(TopFieldFirst, "-bf", "2", "-x264-params", "keyint=12")},
+		{"cropped 270x120", 270, 120, x264Interlaced(TopFieldFirst, "-bf", "2", "-x264-params", "keyint=12")},
+		{"cropped 286x152", 286, 152, x264Interlaced(TopFieldFirst, "-bf", "2", "-x264-params", "keyint=12")},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -54,11 +58,52 @@ func TestDecodeH264MBAFFMatchesFFmpeg(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer v.Close()
+			if !d.decode.decodesMBAFF((c.w+15)/16, (c.h+31)/32*2) {
+				if err := v.Decode(pkts[0]); !errors.Is(err, ErrNoVideoDecoder) || !strings.Contains(err.Error(), "MBAFF") {
+					t.Fatalf("the first packet: %v, want ErrNoVideoDecoder naming MBAFF", err)
+				}
+				return
+			}
 			checkFrames(t, cl, decodeAll(t, v, pkts), 0)
 			if sps := v.codec.(*h264Decoder).active; sps.FrameMbsOnly || !sps.MbAdaptiveFrameField {
 				t.Errorf("x264 coded frames only: %v, macroblock-adaptive frames: %v; want the latter", sps.FrameMbsOnly, sps.MbAdaptiveFrameField)
 			}
 		})
+	}
+}
+
+// RADV decodes MBAFF at every size but the ones an RX 9070 gets wrong,
+// each here measured on one against ffmpeg's software decoder; other
+// drivers decode it at them all.
+func TestDecodesMBAFFAtTheSizesTheDeviceGetsRight(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		w, h int
+		radv bool
+	}{
+		{272, 128, true},
+		{272, 160, false},
+		{272, 512, false},
+		{80, 320, true},
+		{80, 352, false},
+		{208, 192, true},
+		{208, 224, false},
+		{400, 96, false},
+		{240, 512, true},
+		{256, 512, true},
+		{288, 512, true},
+		{304, 512, true},
+		{144, 512, true},
+		{336, 512, true},
+		{720, 576, true},
+		{1920, 1088, true},
+	} {
+		for driver, want := range map[vk.DriverId]bool{vk.DriverIdMesaRadv: c.radv, vk.DriverIdIntelOpenSourceMesa: true} {
+			q := decodeQueue{driver: driver}
+			if got := q.decodesMBAFF(c.w/16, c.h/16); got != want {
+				t.Errorf("driver %d at %dx%d: decodes MBAFF %v, want %v", driver, c.w, c.h, got, want)
+			}
+		}
 	}
 }
 

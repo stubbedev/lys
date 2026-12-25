@@ -298,6 +298,11 @@ func main() {
   decodes some such fields wrong where their slices modify their lists (P
   fields moving their oldest reference field to the front, on an RX 9070),
   so there such a picture is refused; ones with the initial lists decode.
+- AMD's decoder gets the chroma of one macroblock pair in twelve rows of
+  them wrong in H.264 MBAFF frames whose width is 4n+1 macroblocks and no
+  multiple of three (272x160, on an RX 9070), so RADV refuses those sizes
+  with `ErrNoVideoDecoder`. Broadcast sizes (704, 720, 1440 and 1920 wide)
+  are none of them.
 - A VP9 frame is the size its header says, whatever its references' (libvpx
   resizes a stream it cannot fit in its bitrate): the device scales the
   references as it predicts, each picture decoded at its own size into the

@@ -192,6 +192,21 @@ func (q *decodeQueue) decodesModifiedListsFromListedFields() bool {
 	return q.driver != vk.DriverIdMesaRadv
 }
 
+// decodesMBAFF is whether the device decodes H.264 frames of
+// macroblock-adaptive pairs (MBAFF) coded widthMbs by heightMbs
+// macroblocks as H.264 does. AMD's decoder gets the chroma of the last
+// pair of one row of pairs in twelve wrong at widths of 4n+1 macroblocks
+// that 3 does not divide, the row following from the width: measured on
+// an RX 9070 at every width from 5 to 65 macroblocks, through RADV and
+// radeonsi alike.
+func (q *decodeQueue) decodesMBAFF(widthMbs, heightMbs int) bool {
+	if q.driver != vk.DriverIdMesaRadv || widthMbs%4 != 1 || widthMbs%3 == 0 {
+		return true
+	}
+	firstWrongRow := (25 - widthMbs%24) % 24 / 2
+	return heightMbs/2 <= firstWrongRow
+}
+
 func (d *Device) probeDriver(p vk.PhysicalDevice) vk.DriverId {
 	driver := vk.PhysicalDeviceDriverProperties{SType: vk.StructureTypePhysicalDeviceDriverProperties}
 	props := vk.PhysicalDeviceProperties2{SType: vk.StructureTypePhysicalDeviceProperties2, PNext: (*uintptr)(unsafe.Pointer(&driver))}

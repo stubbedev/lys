@@ -349,6 +349,9 @@ func (c *h264Decoder) picture(v *VideoDecoder, p demux.Packet, slices []h264Unit
 	if err := h264Decodes(sps); err != nil {
 		return err
 	}
+	if sps.MbAdaptiveFrameField && !v.d.decode.decodesMBAFF(sps.WidthMbs, sps.FrameHeightMbs()) {
+		return fmt.Errorf("%w: %s decodes H.264 frames of macroblock-adaptive pairs (MBAFF) at %dx%d otherwise than H.264 does", ErrNoVideoDecoder, v.d.name, 16*sps.WidthMbs, 16*sps.FrameHeightMbs())
+	}
 	pic := h264Pic{hdr: &c.hdr, sps: sps, idr: nal.H264Type(first) == nal.H264NALIDR, ref: nal.H264RefIdc(first) != 0, intra: true, fields: h264FieldsOf(&c.hdr)}
 	if pic.fields == h264Frame && c.pictures > 1 {
 		return fmt.Errorf("%w: the packet holds a frame and another picture, more than a frame or the two fields of one", nal.ErrH264)
