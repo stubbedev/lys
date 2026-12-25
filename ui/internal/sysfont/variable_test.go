@@ -1,12 +1,15 @@
 package sysfont
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/font/opentype"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
 	"github.com/stubbedev/lys/ui/internal/uifont"
 )
 
@@ -92,5 +95,62 @@ func TestTheDefaultLookScansNoFontDirectory(t *testing.T) {
 	system.initMu.Unlock()
 	if built {
 		t.Error("resolving the embedded families built the system font store")
+	}
+}
+
+// variableStore is a store with one face installed, a variable one whose
+// default weight is light.
+func variableStore(t *testing.T) *store {
+	t.Helper()
+	data, err := os.ReadFile("testdata/Quicksand-VF.ttf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newStore(func(context.Context) (scanned, error) {
+		db := scanned{fm: fontscan.NewFontMap(quietLogger{})}
+		return db, db.fm.AddFont(opentype.NewMapped(data), "testdata/Quicksand-VF.ttf", "Quicksand")
+	}, func(context.Context) ([]fontscan.Footprint, error) { return nil, nil })
+}
+
+func wght(tf *render.Typeface) float32 {
+	for _, v := range tf.Variations() {
+		if v.Tag == "wght" {
+			return v.Value
+		}
+	}
+	return float32(tf.Describe().Aspect.Weight)
+}
+
+func TestAVariableFaceIsDrawnAtTheWeightAsked(t *testing.T) {
+	s := variableStore(t)
+	for _, weight := range []font.Weight{font.WeightNormal, font.WeightBold} {
+		aspect := font.Aspect{Style: font.StyleNormal, Weight: weight}
+		byName, err := s.lookup("Quicksand", aspect)
+		if err != nil {
+			t.Fatal(err)
+		}
+		forRune, err := s.fallbackFace([]string{"Not Installed"}, 'a', aspect)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for how, tf := range map[string]*render.Typeface{"by name": byName, "for a character": forRune} {
+			if got := wght(tf); got != float32(weight) {
+				t.Errorf("the family found %s at weight %v is drawn at %v", how, weight, got)
+			}
+		}
+	}
+}
+
+func TestAFallbackIsDrawnAtTheWeightOfTheTextBesideIt(t *testing.T) {
+	hebrew, err := os.ReadFile("../../../lib/render/testdata/NotoSansHebrew-Regular.ttf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := render.LoadFont(hebrew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := wght(variableStore(t).fallback(base, nil).Face('a')); got != 400 {
+		t.Errorf("beside regular text it is drawn at %v", got)
 	}
 }

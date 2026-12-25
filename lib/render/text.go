@@ -1288,7 +1288,7 @@ type Chain struct {
 	// resolve, when set, is consulted for runes neither primary nor
 	// the fallback list covers; returning nil keeps the rune on the
 	// primary face, rendering .notdef as before.
-	resolve  func(rune) *Typeface
+	resolve  func(r rune, weight int) *Typeface
 	listener FallbackListener
 	fallback *fallbackFaces
 	picks    map[rune]*Typeface
@@ -1328,15 +1328,16 @@ func NewChain(primary *Typeface, fallback ...*Typeface) *Chain {
 func (c *Chain) caches() *fontCaches { return c.cache }
 
 // WithResolver installs a store-backed face picker for runes neither the
-// primary nor the fallback list covers, and returns the chain. It runs on a
+// primary nor the fallback list covers, and returns the chain. It is asked at
+// the CSS weight of the chain's primary, which text beside it is set in. It runs on a
 // goroutine of its own, as it may read and parse font files: until it answers,
 // such a rune shapes with the primary and listener, nil for none, hears the
 // miss. When answers change the shaping, lines shape anew under them and the
 // listener hears it on that goroutine: the owner lays out and paints again
 // what missed. internal/sysfont.Fallback wires one to the system font store.
-func (c *Chain) WithResolver(resolve func(rune) *Typeface, listener FallbackListener) *Chain {
+func (c *Chain) WithResolver(resolve func(r rune, weight int) *Typeface, listener FallbackListener) *Chain {
 	c.resolve, c.listener = resolve, listener
-	c.fallback = newFallbackFaces(resolve, listener)
+	c.fallback = newFallbackFaces(c)
 	return c
 }
 
@@ -1407,7 +1408,7 @@ func (c *Chain) variant(key string, derive func(n *Chain)) *Chain {
 	n.cache = newFontCaches(&n)
 	derive(&n)
 	if c.fallback != nil {
-		n.fallback = newFallbackFaces(c.resolve, c.listener)
+		n.fallback = newFallbackFaces(&n)
 	}
 	if c.variants == nil {
 		c.variants = map[string]*Chain{}

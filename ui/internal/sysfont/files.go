@@ -99,7 +99,7 @@ func (s *store) coveringFace(r rune) (Face, bool, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	face := resolveRune(fm, fallbackFamilies, r)
+	face := resolveRune(fm, fallbackFamilies, r, regAspect)
 	if face == nil {
 		return Face{}, false, nil
 	}

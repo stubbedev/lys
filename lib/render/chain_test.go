@@ -1,6 +1,7 @@
 package render
 
 import (
+	"slices"
 	"sync/atomic"
 	"testing"
 
@@ -27,8 +28,8 @@ func chainTestTypefaces(t *testing.T) (*Typeface, *Typeface) {
 
 // hanPicker returns a resolver standing in for a font store: it offers
 // fallback for the Han and emoji test runes only, and counts its calls.
-func hanPicker(mono *Typeface, calls *int) func(rune) *Typeface {
-	return func(r rune) *Typeface {
+func hanPicker(mono *Typeface, calls *int) func(rune, int) *Typeface {
+	return func(r rune, _ int) *Typeface {
 		*calls++
 		switch r {
 		case '你', '好', '😀':
@@ -241,7 +242,7 @@ func TestAFallbackResolvesOffThePaintGoroutine(t *testing.T) {
 	release := make(chan struct{})
 	heard := newFallbackHeard()
 	var calls atomic.Int32
-	c := NewChain(primary).WithResolver(func(rune) *Typeface {
+	c := NewChain(primary).WithResolver(func(rune, int) *Typeface {
 		calls.Add(1)
 		<-release
 		return mono
@@ -278,7 +279,7 @@ func TestQueuedFallbackRunesResolveWithOneAnswer(t *testing.T) {
 	release := make(chan struct{})
 	heard := newFallbackHeard()
 	var calls atomic.Int32
-	c := NewChain(primary).WithResolver(func(rune) *Typeface {
+	c := NewChain(primary).WithResolver(func(rune, int) *Typeface {
 		calls.Add(1)
 		<-release
 		return mono
@@ -297,5 +298,28 @@ func TestQueuedFallbackRunesResolveWithOneAnswer(t *testing.T) {
 	}
 	if n := len(heard.resolved); n != 0 {
 		t.Errorf("twenty queued runes told the owner %d more times, want once in all", n)
+	}
+}
+
+func TestAFallbackFaceIsAskedForAtTheTextsWeight(t *testing.T) {
+	primary := fixtureTypeface(t, "Quicksand-VF.ttf")
+	_, mono := chainTestTypefaces(t)
+	for _, tc := range []struct {
+		name  string
+		chain func(*Chain) *Chain
+		want  int
+	}{
+		{"the font as it is", func(c *Chain) *Chain { return c }, int(primary.Describe().Aspect.Weight)},
+		{"medium", func(c *Chain) *Chain { return c.Weighted(500) }, 500},
+		{"bold with tabular digits", func(c *Chain) *Chain { return c.Weighted(700).Tabular() }, 700},
+	} {
+		var asked []int
+		tc.chain(NewChain(primary).WithResolver(func(_ rune, weight int) *Typeface {
+			asked = append(asked, weight)
+			return mono
+		}, nil)).Prewarm('你')
+		if !slices.Equal(asked, []int{tc.want}) {
+			t.Errorf("%s: the store was asked at the weights %v, want %d", tc.name, asked, tc.want)
+		}
 	}
 }

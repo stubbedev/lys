@@ -150,6 +150,16 @@ func (t *Typeface) Weighted(w int) *Typeface {
 	return t.WithVariations(Variation{Tag: "wght", Value: float32(w)})
 }
 
+// weight is the CSS weight t draws at.
+func (t *Typeface) weight() int {
+	for _, v := range t.vars {
+		if v.Tag == "wght" {
+			return int(v.Value)
+		}
+	}
+	return int(t.Describe().Aspect.Weight)
+}
+
 // variationKey names a sorted setting.
 func variationKey(vs []Variation) string {
 	var b strings.Builder
@@ -160,8 +170,8 @@ func variationKey(vs []Variation) string {
 }
 
 // WithVariations returns the chain shaping with every face instantiated
-// at vs (each face ignores axes it lacks); faces the store resolves for
-// uncovered runes shape at their defaults.
+// at vs (each face ignores axes it lacks); the store is asked anew for
+// uncovered runes, at the weight vs gives the primary.
 func (c *Chain) WithVariations(vs ...Variation) *Chain {
 	if len(vs) == 0 {
 		return c

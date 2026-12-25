@@ -54,7 +54,7 @@ func UnsharedFonts() ([]*render.Typeface, error) {
 		if err != nil {
 			return nil, fmt.Errorf("app: load %s, the %s face: %w", family, generic.name, err)
 		}
-		out = append(out, tf)
+		out = append(out, tf.Weighted(int(font.WeightNormal)))
 	}
 	return out, nil
 }

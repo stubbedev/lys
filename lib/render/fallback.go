@@ -22,7 +22,8 @@ type FallbackListener interface {
 // fallbackFaces resolves the runes a chain's own faces lack off the paint
 // goroutine, as a font store reads and parses files to answer.
 type fallbackFaces struct {
-	resolve    func(rune) *Typeface
+	resolve    func(r rune, weight int) *Typeface
+	weight     int
 	listener   FallbackListener
 	generation atomic.Uint64
 
@@ -33,8 +34,8 @@ type fallbackFaces struct {
 	running bool
 }
 
-func newFallbackFaces(resolve func(rune) *Typeface, listener FallbackListener) *fallbackFaces {
-	return &fallbackFaces{resolve: resolve, listener: listener, done: map[rune]*Typeface{}, queued: map[rune]struct{}{}}
+func newFallbackFaces(c *Chain) *fallbackFaces {
+	return &fallbackFaces{resolve: c.resolve, weight: c.primary.weight(), listener: c.listener, done: map[rune]*Typeface{}, queued: map[rune]struct{}{}}
 }
 
 // lookup is r's resolved face, nil for none; false while it is on its way,
@@ -87,7 +88,7 @@ func (w *fallbackFaces) settle(r rune) bool {
 	if known {
 		return false
 	}
-	f := w.resolve(r)
+	f := w.resolve(r, w.weight)
 	w.mu.Lock()
 	w.done[r] = f
 	delete(w.queued, r)

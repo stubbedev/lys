@@ -179,8 +179,17 @@ func indexFamilies(footprints []fontscan.Footprint) map[string][]Face {
 // a substitute it parses only for lookup to discard. Generics, the
 // embedded families and families not installed go through the CSS
 // matcher, whose fallback rules honor the user's font configuration;
-// an empty database errors.
+// an empty database errors. A variable face is set to aspect (see
+// instantiate).
 func (s *store) lookup(family string, aspect font.Aspect) (*render.Typeface, error) {
+	tf, err := s.match(family, aspect)
+	if err != nil {
+		return nil, err
+	}
+	return instantiate(tf, aspect), nil
+}
+
+func (s *store) match(family string, aspect font.Aspect) (*render.Typeface, error) {
 	if e, ok := embeddedFamily(family); ok {
 		return s.embeddedTypeface(e)
 	}
@@ -450,7 +459,7 @@ func Variant(base *render.Typeface, bold, italic bool) (*render.Typeface, error)
 	if err != nil {
 		return nil, fmt.Errorf("sysfont: no %s variant (bold=%v, italic=%v) found", base.Family(), bold, italic)
 	}
-	return instantiate(tf, aspect), nil
+	return tf, nil
 }
 
 // instantiate serves a variable face at the requested aspect: the
@@ -498,11 +507,7 @@ func (s *store) weighted(family string, size float64, weight int, italic bool) (
 	if italic {
 		aspect.Style = font.StyleItalic
 	}
-	tf, err := s.lookup(family, aspect)
-	if err != nil {
-		return nil, err
-	}
-	return instantiate(tf, aspect), nil
+	return s.lookup(family, aspect)
 }
 
 // fallbackFamilies are the standard Linux fallback families
@@ -519,7 +524,8 @@ var fallbackFamilies = []string{"Noto Sans CJK JP", "Noto Color Emoji"}
 // ever loaded: text in one script never pulls in a CJK collection or
 // an emoji font. Pass the chain anywhere a render.Font is expected; a
 // base with full coverage never consults the store. Runes nothing
-// covers render .notdef, as before.
+// covers render .notdef, as before. The face is the one closest to the
+// weight base is drawn at, and a variable one is set to it.
 //
 // The store answers on the chain's own goroutine, so a paint never reads a
 // font file; until then the rune shapes with base. listener, nil for none,
@@ -531,8 +537,8 @@ func Fallback(base *render.Typeface, listener render.FallbackListener) *render.C
 
 func (s *store) fallback(base *render.Typeface, listener render.FallbackListener) *render.Chain {
 	families := append([]string{base.Family()}, fallbackFamilies...)
-	return render.NewChain(base).WithResolver(func(r rune) *render.Typeface {
-		tf, err := s.fallbackFace(families, r)
+	return render.NewChain(base).WithResolver(func(r rune, weight int) *render.Typeface {
+		tf, err := s.fallbackFace(families, r, font.Aspect{Style: font.StyleNormal, Weight: font.Weight(weight)})
 		if err != nil {
 			return nil
 		}
@@ -540,28 +546,32 @@ func (s *store) fallback(base *render.Typeface, listener render.FallbackListener
 	}, listener)
 }
 
-// fallbackFace resolves the store's face for r under families, with
-// r's script as the matcher's hint. The face need not cover r: the
+// fallbackFace resolves the store's face for r under families at aspect,
+// with r's script as the matcher's hint. The face need not cover r: the
 // matcher returns an arbitrary face when nothing does.
-func (s *store) fallbackFace(families []string, r rune) (*render.Typeface, error) {
+func (s *store) fallbackFace(families []string, r rune, aspect font.Aspect) (*render.Typeface, error) {
 	fm, err := s.fontmap(context.Background())
 	if err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	face := resolveRune(fm, families, r)
+	face := resolveRune(fm, families, r, aspect)
 	if face == nil {
 		return nil, fmt.Errorf("sysfont: no face for %U", r)
 	}
-	return s.typeface(fm, face)
+	tf, err := s.typeface(fm, face)
+	if err != nil {
+		return nil, err
+	}
+	return instantiate(tf, aspect), nil
 }
 
-// resolveRune is the matcher's face for r under families, with r's script
-// as its hint: nil only when the store is empty. Caller holds the store's
+// resolveRune is the matcher's face for r under families at aspect, with
+// r's script as its hint: nil only when the store is empty. Caller holds the store's
 // mu.
-func resolveRune(fm *fontscan.FontMap, families []string, r rune) *font.Face {
-	fm.SetQuery(fontscan.Query{Families: families, Aspect: regAspect})
+func resolveRune(fm *fontscan.FontMap, families []string, r rune, aspect font.Aspect) *font.Face {
+	fm.SetQuery(fontscan.Query{Families: families, Aspect: aspect})
 	fm.SetScript(language.LookupScript(r))
 	return fm.ResolveFace(r)
 }

@@ -88,7 +88,7 @@ func TestWhatJoinsTwoWordsOfAFallbackFaceIsDrawnInIt(t *testing.T) {
 		ni, hao = "\u4f60", "\u597d"
 		grin    = "\U0001f601"
 	)
-	chain := NewChain(latin).WithResolver(func(r rune) *Typeface {
+	chain := NewChain(latin).WithResolver(func(r rune, _ int) *Typeface {
 		switch string(r) {
 		case ni, hao:
 			return mono

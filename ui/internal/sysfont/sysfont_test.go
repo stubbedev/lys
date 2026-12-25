@@ -264,7 +264,7 @@ func TestFallbackChain(t *testing.T) {
 			// script hint, then verify actual coverage - ResolveFace
 			// returns an arbitrary face when nothing covers, so
 			// coverage is the check, and its absence a skip reason.
-			tf, err := system.fallbackFace([]string{primary.Family()}, r)
+			tf, err := system.fallbackFace([]string{primary.Family()}, r, regAspect)
 			if err != nil {
 				t.Skipf("store lookup failed for %q: %v", r, err)
 			}
