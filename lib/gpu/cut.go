@@ -6,6 +6,8 @@ import (
 	"image"
 	"unsafe"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
@@ -271,7 +273,7 @@ func (d *Device) cutSet(t *Texture, c AlphaCut) (vk.DescriptorSet, error) {
 	i := cs.free[n-1]
 	cs.free = cs.free[:n-1]
 	u := c.Uniforms(image.Pt(t.w, t.h), t.pf.opaque)
-	copy(cs.buf.mapped[i*cutSlotBytes:], unsafe.Slice((*byte)(unsafe.Pointer(&u)), unsafe.Sizeof(u)))
+	copy(cs.buf.mapped[i*cutSlotBytes:], memory.BorrowValueBytes(&u))
 	ii := vk.DescriptorImageInfo{Sampler: d.comp.samplers[filterLinear], ImageView: t.view, ImageLayout: vk.ImageLayoutShaderReadOnlyOptimal}
 	w := vk.WriteDescriptorSet{SType: vk.StructureTypeWriteDescriptorSet, DstSet: cs.sets[i], DescriptorCount: 1, DescriptorType: vk.DescriptorTypeCombinedImageSampler, PImageInfo: &ii}
 	d.cmds.UpdateDescriptorSets(d.device, 1, &w, 0, nil)

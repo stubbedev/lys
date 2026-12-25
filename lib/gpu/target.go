@@ -6,7 +6,8 @@ import (
 	"image"
 	"slices"
 	"syscall"
-	"unsafe"
+
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/fourcc"
@@ -198,7 +199,7 @@ func (t *Target) clear(rgba [4]float32) error {
 		t.acquire(cb, dmabuf.Write)
 		t.s.to(cb, vk.ImageLayoutTransferDstOptimal)
 		var col vk.ClearColorValue
-		copy(col[:], unsafe.Slice((*byte)(unsafe.Pointer(&rgba[0])), len(col)))
+		copy(col[:], memory.BorrowBytes(rgba[:]))
 		t.s.d.cmds.CmdClearColorImage(cb, t.s.image, vk.ImageLayoutTransferDstOptimal, &col, 1, &colorRange)
 		t.release(cb)
 	}, submission{})

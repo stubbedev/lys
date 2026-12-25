@@ -6,7 +6,8 @@ import (
 	"io"
 	"slices"
 	"strings"
-	"unsafe"
+
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/vfs"
 )
@@ -69,7 +70,7 @@ func (a *pathArena) join(name string) string {
 	start := len(a.chunk)
 	a.chunk = append(a.chunk, a.prefix...)
 	a.chunk = append(a.chunk, name...)
-	return unsafe.String(&a.chunk[start], n) //nolint:gosec // the chunk is never written below its length again
+	return memory.BorrowString(a.chunk[start:])
 }
 
 // statEntry states loc, following a link, into an Entry: false when

@@ -5,6 +5,8 @@ import (
 	"runtime"
 	"unsafe"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/internal/av1"
 	"github.com/stubbedev/lys/lib/third_party/vk"
@@ -212,7 +214,7 @@ func (v *VideoDecoder) recordGrain(f *VideoFrame, g grainFrame) error {
 	if err != nil {
 		return err
 	}
-	dst := unsafe.Slice((*int32)(unsafe.Pointer(&d.upload.mapped[at])), words)
+	dst := memory.BorrowSlice[int32](d.upload.mapped[at : at+4*words])
 	n := copy(dst, t.Luma[:])
 	n += copy(dst[n:], t.Cb[:])
 	n += copy(dst[n:], t.Cr[:])

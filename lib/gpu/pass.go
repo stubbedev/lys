@@ -8,6 +8,8 @@ import (
 	"slices"
 	"unsafe"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
@@ -800,7 +802,7 @@ func (p *Pass) touchesDamage(dst image.Rectangle) bool {
 func (p *Pass) clear(cb vk.CommandBuffer, col [4]float32) {
 	a := &p.d.args
 	a.clear = vk.ClearAttachment{AspectMask: vk.ImageAspectFlags(vk.ImageAspectColorBit)}
-	copy(a.clear.ClearValue[:], unsafe.Slice((*byte)(unsafe.Pointer(&col[0])), len(a.clear.ClearValue)))
+	copy(a.clear.ClearValue[:], memory.BorrowBytes(col[:]))
 	a.clearRects = a.clearRects[:0]
 	for _, r := range p.damage {
 		a.clearRects = append(a.clearRects, vk.ClearRect{Rect: rect2D(r), LayerCount: 1})

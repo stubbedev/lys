@@ -12,7 +12,8 @@ import (
 	"fmt"
 	"log"
 	"slices"
-	"unsafe"
+
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
@@ -230,12 +231,8 @@ func (c *Client) Unmount(ctx context.Context, object dbus.ObjectPath) error {
 // from the slice, which is zeroed once the call is answered.
 func (c *Client) Unlock(ctx context.Context, object dbus.ObjectPath, passphrase []byte) (dbus.ObjectPath, error) {
 	defer clear(passphrase)
-	var secret string
-	if len(passphrase) > 0 {
-		secret = unsafe.String(&passphrase[0], len(passphrase)) //nolint:gosec // borrowed for the call only, then zeroed
-	}
 	var clearText dbus.ObjectPath
-	if err := c.conn.Object(BusName, object).CallWithContext(ctx, EncryptedIface+".Unlock", 0, secret, noOptions).Store(&clearText); err != nil {
+	if err := c.conn.Object(BusName, object).CallWithContext(ctx, EncryptedIface+".Unlock", 0, memory.BorrowString(passphrase), noOptions).Store(&clearText); err != nil {
 		return "", fmt.Errorf("udisks: unlocking %s: %w", object, err)
 	}
 	return clearText, nil

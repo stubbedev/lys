@@ -9,6 +9,8 @@ import (
 	"slices"
 	"unsafe"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -711,8 +713,8 @@ func (f *frame) submit(record func(cb vk.CommandBuffer), sub submission) error {
 // GPU reads, so a draw writes them in place.
 func (f *frame) mapSegment() {
 	fb := f.d.current
-	f.prims = unsafe.Slice((*prim)(unsafe.Pointer(unsafe.SliceData(fb.prims.mapped))), len(fb.prims.mapped)/primSize)[:0]
-	f.words = unsafe.Slice((*uint32)(unsafe.Pointer(unsafe.SliceData(fb.words.mapped))), len(fb.words.mapped)/4)[:0]
+	f.prims = memory.BorrowSlice[prim](fb.prims.mapped[:len(fb.prims.mapped)/primSize*primSize])[:0]
+	f.words = memory.BorrowSlice[uint32](fb.words.mapped[:len(fb.words.mapped)/4*4])[:0]
 }
 
 // roomFor makes room for n more primitives and words in the segment's

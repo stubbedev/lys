@@ -3,7 +3,8 @@ package widget
 import (
 	"strings"
 	"testing"
-	"unsafe"
+
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/lib/render"
 )
@@ -137,7 +138,7 @@ func TestTextAreaTextJoinsOncePerEdit(t *testing.T) {
 	if allocs := testing.AllocsPerRun(10, func() { _ = ta.Text() }); allocs != 0 {
 		t.Errorf("reading an unchanged 2,000-line area allocates %v times, want 0", allocs)
 	}
-	if second := Describe(ta).Text; unsafe.StringData(second) != unsafe.StringData(first) {
+	if second := Describe(ta).Text; memory.IdentityOf(second) != memory.IdentityOf(first) {
 		t.Error("a second accessibility pass over an unchanged area joined the document again")
 	}
 	ta.SetCursor(1999, 4)

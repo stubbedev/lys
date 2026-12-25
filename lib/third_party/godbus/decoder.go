@@ -5,8 +5,9 @@ import (
 	"io"
 	"math"
 	"reflect"
-	"strings"
 	"unsafe"
+
+	"github.com/stubbedev/memory-go"
 )
 
 // A decoder decodes values in the D-Bus wire format from in (lys-lib
@@ -231,15 +232,30 @@ func (dec *decoder) decodeArray(s string, depth int) any {
 	}
 	elem := s[1:]
 	end := dec.arrayEnd(sigAlignment(elem))
-	if len(elem) == 1 && strings.IndexByte(bulkElements, elem[0]) >= 0 {
-		return dec.decodeBulk(s, end-dec.pos)
-	}
 	// capacity can be determined only for fixed-size element types
 	var capacity int
 	if size := sigByteSize(elem); size != 0 {
 		capacity = min(end-dec.pos, maxElementBytes) / size
 	}
 	switch elem[0] {
+	case 'y':
+		v := make([]byte, end-dec.pos)
+		copy(v, dec.next(len(v)))
+		return v
+	case 'n':
+		return decodeNumbers[int16](dec, end, dec.order.Uint16)
+	case 'q':
+		return decodeNumbers[uint16](dec, end, dec.order.Uint16)
+	case 'i':
+		return decodeNumbers[int32](dec, end, dec.order.Uint32)
+	case 'u':
+		return decodeNumbers[uint32](dec, end, dec.order.Uint32)
+	case 'x':
+		return decodeNumbers[int64](dec, end, dec.order.Uint64)
+	case 't':
+		return decodeNumbers[uint64](dec, end, dec.order.Uint64)
+	case 'd':
+		return decodeNumbers[float64](dec, end, dec.order.Uint64)
 	case 's':
 		return decodeElements(dec, end, capacity, dec.decodeString)
 	case 'v':
@@ -310,38 +326,21 @@ func (dec *decoder) decodeDict(s string, depth int) any {
 	return v.Interface()
 }
 
-const bulkElements = "ynqixtud"
-
-func (dec *decoder) decodeBulk(s string, length int) any {
-	size := sigByteSize(s[1:])
+// decodeNumbers decodes the array of numbers ending at end in one slice: each E
+// is the bits get reads from the bytes of a W, the unsigned type of E's size.
+func decodeNumbers[E int16 | uint16 | int32 | uint32 | int64 | uint64 | float64, W uint16 | uint32 | uint64](dec *decoder, end int, get func([]byte) W) []E {
+	size := int(unsafe.Sizeof(W(0)))
+	length := end - dec.pos
 	if length%size != 0 {
 		panic(FormatError("array length is not a multiple of its element size"))
 	}
-	b := dec.next(length)
-	if size == 1 {
-		v := make([]byte, length)
-		copy(v, b)
-		return v
+	src := dec.next(length)
+	out := make([]E, length/size)
+	words := memory.BorrowSlice[W](memory.BorrowBytes(out))
+	for i := range words {
+		words[i] = get(src[i*size:])
 	}
-	n := length / size
-	v := reflect.MakeSlice(dec.typeFor(s), n, n)
-	p := v.UnsafePointer()
-	switch size {
-	case 2:
-		fill(unsafe.Slice((*uint16)(p), n), b, dec.order.Uint16)
-	case 4:
-		fill(unsafe.Slice((*uint32)(p), n), b, dec.order.Uint32)
-	case 8:
-		fill(unsafe.Slice((*uint64)(p), n), b, dec.order.Uint64)
-	}
-	return v.Interface()
-}
-
-func fill[T uint16 | uint32 | uint64](dst []T, src []byte, get func([]byte) T) {
-	size := int(unsafe.Sizeof(T(0)))
-	for i := range dst {
-		dst[i] = get(src[i*size:])
-	}
+	return out
 }
 
 // sigByteSize tries to calculates size of the given signature in bytes.

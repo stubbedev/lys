@@ -10,7 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"unsafe"
+
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -652,6 +653,8 @@ type session struct {
 	*Context
 	format KeymapFormat
 	paths  []string
+	// raw is every file read, by path. What is parsed borrows its bytes, so
+	// they are never written to.
 	raw    map[string]rawFile
 	parsed map[string]*parsedFile
 	ast    *astArenas
@@ -680,7 +683,7 @@ func (s *session) parse(path string, src []byte) (*parsedFile, error) {
 	if pf, ok := s.parsed[path]; ok {
 		return pf, nil
 	}
-	pf, err := s.parseText(path, unsafe.String(unsafe.SliceData(src), len(src))) //nolint:gosec // the session keeps src and never writes to it
+	pf, err := s.parseText(path, memory.BorrowString(src))
 	if err != nil {
 		return nil, err
 	}

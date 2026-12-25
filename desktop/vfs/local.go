@@ -138,7 +138,7 @@ func (a *nameArena) add(name []byte) string {
 	}
 	start := len(a.chunk)
 	a.chunk = append(a.chunk, name...)
-	return unsafe.String(&a.chunk[start], len(name)) //nolint:gosec // the chunk is never written below its length again
+	return memory.BorrowString(a.chunk[start:])
 }
 
 // infoOf is the entry name as st describes it.

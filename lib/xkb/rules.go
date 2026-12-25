@@ -7,7 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unsafe"
+
+	"github.com/stubbedev/memory-go"
 )
 
 type rulesToken uint8
@@ -722,7 +723,7 @@ func (m *matcher) include(name string, depth int) error {
 }
 
 func (m *matcher) readRules(path string, src []byte, depth int) error {
-	l := &rulesLexer{name: path, src: unsafe.String(unsafe.SliceData(src), len(src))} //nolint:gosec // the session keeps src and never writes to it
+	l := &rulesLexer{name: path, src: memory.BorrowString(src)}
 	return m.run(l, depth)
 }
 

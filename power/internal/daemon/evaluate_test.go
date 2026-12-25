@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unsafe"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -476,7 +476,11 @@ func (l laptop) opens(work func(), trees ...string) map[string]int {
 			l.t.Fatal(err)
 		}
 		for read := buf[:n]; len(read) >= unix.SizeofInotifyEvent; {
-			e := (*unix.InotifyEvent)(unsafe.Pointer(&read[0]))
+			events, err := memory.BorrowRange[unix.InotifyEvent](read, 0, 1)
+			if err != nil {
+				l.t.Fatal(err)
+			}
+			e := events[0]
 			end := unix.SizeofInotifyEvent + int(e.Len)
 			raw, _, _ := bytes.Cut(read[unix.SizeofInotifyEvent:end], []byte{0})
 			read = read[end:]

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"unsafe"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
@@ -165,7 +167,7 @@ func (d *Device) shaderModule(spv []byte) (vk.ShaderModule, error) {
 		return 0, fmt.Errorf("gpu: a SPIR-V module of %d bytes is not whole words", len(spv))
 	}
 	words := make([]uint32, len(spv)/4)
-	copy(unsafe.Slice((*byte)(unsafe.Pointer(&words[0])), len(spv)), spv)
+	copy(memory.BorrowBytes(words), spv)
 	ci := vk.ShaderModuleCreateInfo{SType: vk.StructureTypeShaderModuleCreateInfo, CodeSize: uintptr(len(spv)), PCode: &words[0]}
 	var m vk.ShaderModule
 	r := d.cmds.CreateShaderModule(d.device, &ci, nil, &m)

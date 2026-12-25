@@ -7,6 +7,8 @@ import (
 	"slices"
 	"unsafe"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
@@ -149,7 +151,7 @@ func (d *Device) colorSet(t *ColorTransform) (vk.DescriptorSet, error) {
 	i := cs.free[n-1]
 	cs.free = cs.free[:n-1]
 	u := t.Uniforms()
-	copy(cs.buf.mapped[i*colorSlotBytes:], unsafe.Slice((*byte)(unsafe.Pointer(&u[0])), unsafe.Sizeof(u)))
+	copy(cs.buf.mapped[i*colorSlotBytes:], memory.BorrowBytes(u[:]))
 	cs.slots[*t] = i
 	return cs.sets[i], nil
 }

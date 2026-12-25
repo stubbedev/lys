@@ -7,6 +7,7 @@ import (
 	"io"
 	"unsafe"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 )
 
@@ -271,7 +272,7 @@ func (c *Conn) rights(n int) []byte {
 		return nil
 	}
 	oob := c.oobOut[:unix.CmsgSpace(n*4)]
-	hdr := (*unix.Cmsghdr)(unsafe.Pointer(&oob[0])) //nolint:gosec // oobOut is sized by CmsgSpace and aligned by make
+	hdr := &memory.BorrowSlice[unix.Cmsghdr](oob[:unix.SizeofCmsghdr])[0]
 	hdr.Level = unix.SOL_SOCKET
 	hdr.Type = unix.SCM_RIGHTS
 	hdr.SetLen(unix.CmsgLen(n * 4))

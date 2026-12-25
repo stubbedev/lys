@@ -8,6 +8,7 @@ import (
 	"unsafe"
 
 	"github.com/ebitengine/purego"
+	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -68,7 +69,7 @@ func TestCodedSegmentsJoin(t *testing.T) {
 // allocating into a buffer with room.
 func TestMiscParameterLaysOutItsTypeThenItsParameter(t *testing.T) {
 	rc := EncMiscParameterFrameRate{Framerate: 60}
-	param := unsafe.Slice((*byte)(unsafe.Pointer(&rc)), unsafe.Sizeof(rc))
+	param := memory.BorrowValueBytes(&rc)
 	dst := make([]byte, 0, 64)
 	var out []byte
 	if n := testing.AllocsPerRun(100, func() { out = appendMisc(dst[:0], EncMiscParameterTypeFrameRate, param) }); n != 0 && !testbuild.Race {

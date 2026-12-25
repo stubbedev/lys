@@ -264,7 +264,7 @@ Drop the copy once upstream carries every fix below.
   and a connection's lone `ThawUnit` (lys-power resuming a user's unit)
   never got its reply. A transport without descriptors still sends BEGIN
   after OK. Pinned by `TestBeginGoesOutWithTheUnixFDNegotiation`.
-- `decoder.go`, `decodeBulk`: an array of a fixed-size number (`y`, `n`,
+- `decoder.go`, `decodeArray`, `decodeNumbers`: an array of a fixed-size number (`y`, `n`,
   `q`, `i`, `u`, `x`, `t`, `d`) decodes in one read into one slice of its
   type, byte-swapped by the message's order. Upstream boxed every element
   into an `any` and appended it through reflection: a 256x256 tray icon
