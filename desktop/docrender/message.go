@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/draw"
 	"io"
 	"math"
 	"os"
@@ -82,9 +81,7 @@ func MessageThumbnail(path string, size int, fonts *htmlview.Fonts) (_ *image.RG
 	if err := msg.Document.Settle(context.Background(), img.Rect); err != nil {
 		return nil, fmt.Errorf("docrender: %s: %w", what, err)
 	}
-	if err := msg.Document.Draw(img.Rect, func(tile image.Image, at image.Point) {
-		draw.Draw(img, tile.Bounds().Add(at), tile, tile.Bounds().Min, draw.Src)
-	}); err != nil {
+	if err := msg.Document.DrawInto(img); err != nil {
 		return nil, fmt.Errorf("docrender: %s: %w", what, err)
 	}
 	return img, nil

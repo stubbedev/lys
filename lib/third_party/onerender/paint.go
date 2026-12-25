@@ -346,11 +346,7 @@ func (p *Page) paintBody(q *painter, popup bool) {
 	q.culls = q.part.H > 0 && p.spans(q.facts)
 	q.vpW, q.vpH = p.opts.Width, p.opts.Height
 	q.sx, q.sy = p.scrollX+q.part.X, p.scrollY+q.part.Y
-	// The root element's opacity, filter, clip and mask apply to the canvas background
-	// too (Compositing 1 section 3.1, page backdrop), so the canvas is then
-	// painted inside the root's effect scopes.
-	rs := p.root.Box.Style
-	q.canvasInRoot = rs.Opacity < 1 || len(rs.Paint.Filter) > 0 || rs.Paint.Clip != nil || len(rs.Paint.Masks) > 0
+	q.canvasInRoot = p.canvasInRoot()
 	if !q.canvasInRoot {
 		q.paintCanvas()
 	}
@@ -561,27 +557,12 @@ func (q *painter) paintCanvasIn(area Rect) {
 	p := q.p
 	root := p.root
 	rn := root.Node
-	src := rn
 	st := root.Box.Style
 	if st.Display == DisplayNone {
 		// A root that generates no box propagates nothing.
 		return
 	}
-	if !hasBackground(st) && root.Box.Kind != BoxReplaced {
-		// The body's background paints on the canvas when the root has none
-		// (CSS Backgrounds 3 section 2.11.2); a root replaced by its content
-		// makes no body box to take it from (CSS Generated Content 3 section 2).
-		for c := p.tree.FirstChild(rn); c != NoNode; c = p.tree.NextSibling(c) {
-			if p.tree.Kind(c) == NodeElement && p.tree.Tag(c) == "body" {
-				// Containment on the root or the body disables this
-				// (CSS Containment 2 section 2).
-				if bs := p.tree.Style(c); bs != nil && hasBackground(bs) && bs.Display != DisplayNone && bs.Display != DisplayContents && !stopsBodyPropagation(st) && !stopsBodyPropagation(bs) {
-					src = c
-				}
-				break
-			}
-		}
-	}
+	src := p.canvasSource()
 	q.canvasFrom = NoNode
 	// A nested document whose scheme is the one of its embedding element
 	// leaves the canvas transparent (CSS Color Adjust 1 section 2.2).
@@ -615,6 +596,54 @@ func (q *painter) paintCanvasIn(area Rect) {
 		q.canvasRoot = q.geomOf(root, root.X-q.sx, root.Y-q.sy)
 	}
 	q.paintBackground(src, cst, &g, true)
+}
+
+// canvasSource is the element whose background paints on the canvas: the root,
+// or the body.
+func (p *Page) canvasSource() NodeID {
+	root := p.root.Box
+	rn := p.root.Node
+	if hasBackground(root.Style) || root.Kind == BoxReplaced {
+		return rn
+	}
+	// The body's background paints on the canvas when the root has none
+	// (CSS Backgrounds 3 section 2.11.2); a root replaced by its content
+	// makes no body box to take it from (CSS Generated Content 3 section 2).
+	for c := p.tree.FirstChild(rn); c != NoNode; c = p.tree.NextSibling(c) {
+		if p.tree.Kind(c) == NodeElement && p.tree.Tag(c) == "body" {
+			// Containment on the root or the body disables this
+			// (CSS Containment 2 section 2).
+			if bs := p.tree.Style(c); bs != nil && hasBackground(bs) && bs.Display != DisplayNone && bs.Display != DisplayContents && !stopsBodyPropagation(root.Style) && !stopsBodyPropagation(bs) {
+				return c
+			}
+			break
+		}
+	}
+	return rn
+}
+
+// canvasInRoot reports whether the root's own opacity, filter, clip and mask
+// apply to the canvas background too (Compositing 1 section 3.1, page
+// backdrop), which is then painted inside the root's effect scopes.
+func (p *Page) canvasInRoot() bool {
+	rs := p.root.Box.Style
+	return rs.Opacity < 1 || len(rs.Paint.Filter) > 0 || rs.Paint.Clip != nil || len(rs.Paint.Masks) > 0
+}
+
+// PlainCanvas is the one colour the page paints on its canvas, beside and
+// below what its boxes paint, clear for none. ok is false where the canvas is
+// more than one colour that covers what is behind it: a picture, a gradient or
+// a colour seen through.
+func (p *Page) PlainCanvas() (c Color, ok bool) {
+	if p.root == nil || p.root.Box == nil || p.root.Box.Style.Display == DisplayNone {
+		return Color{}, true
+	}
+	st := p.tree.Style(p.canvasSource())
+	if st == nil || !hasBackground(st) {
+		return Color{}, p.opts.HostCanvas
+	}
+	c = st.BackgroundColor
+	return c, len(st.Paint.Layers) == 0 && c.A == 1 && !p.canvasInRoot()
 }
 
 func hasBackground(st *Style) bool {

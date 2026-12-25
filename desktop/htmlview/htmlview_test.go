@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func geistDesktop() Families { return Families{Sans: htmlviewtest.Family, Mono: htmlviewtest.Family} }
@@ -36,6 +37,9 @@ func testHost(tb testing.TB) Host {
 	return Host{Fonts: NewFonts(htmlviewtest.Geist{}, geistDesktop, log.New(&logtest.Log{}, "", 0)), Memory: mem}
 }
 
+// noFill takes what a document has filled of a part it is drawn in.
+func noFill(image.Rectangle, render.Color) {}
+
 func prepare(t *testing.T, html string, resources map[string][]byte, at Viewport) *Document {
 	t.Helper()
 	d, err := Prepare(context.Background(), Source{HTML: []byte(html), Resources: resources, Look: darkTheme}, testHost(t), at)
@@ -54,11 +58,17 @@ func prepare(t *testing.T, html string, resources map[string][]byte, at Viewport
 func pixel(t *testing.T, d *Document, x, y int) color.RGBA {
 	t.Helper()
 	settle(t, d, y, y+1)
-	img, err := d.Tile(y / tileRows)
-	if err != nil {
+	return shown(t, d, image.Rect(x, y, x+1, y+1)).RGBAAt(x, y)
+}
+
+// shown is what a view shows of part of the document.
+func shown(t *testing.T, d *Document, part image.Rectangle) *image.RGBA {
+	t.Helper()
+	img := image.NewRGBA(part)
+	if err := d.DrawInto(img); err != nil {
 		t.Fatal(err)
 	}
-	return img.RGBAAt(x, y%tileRows)
+	return img
 }
 
 func settle(t *testing.T, d *Document, from, to int) {
@@ -179,7 +189,7 @@ func TestTheLastTileOfADocumentShowsItsEnd(t *testing.T) {
 func TestDrawingRowsDrawsTheTilesTheyLieInAtTheirTopsAndDropLetsThemGo(t *testing.T) {
 	d := prepare(t, `<body style="margin:0"><div style="height:3000px;background:#f00"></div>`, nil, Viewport{Width: 50, DPR: 1})
 	var tops []int
-	if err := d.Draw(image.Rect(0, tileRows-10, 50, tileRows+10), func(tile image.Image, at image.Point) {
+	if err := d.Draw(image.Rect(0, tileRows-10, 50, tileRows+10), noFill, func(tile image.Image, at image.Point) {
 		tops = append(tops, at.Y)
 		if got := color.RGBAModel.Convert(tile.At(5, 5)); got != red {
 			t.Errorf("the tile at %v reads %v, want red", at, got)

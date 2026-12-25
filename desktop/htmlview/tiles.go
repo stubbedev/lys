@@ -47,12 +47,12 @@ func newRaster(mem *memory.Shared, w, h int) (*image.NRGBA, memory.Slice[byte], 
 	return &image.NRGBA{Pix: img.Pix, Stride: img.Stride, Rect: img.Rect}, pix, nil
 }
 
-// fresh is a tile to draw the document into: a spare as wide, else a
-// new one.
-func (d *Document) fresh() (*tile, error) {
+// fresh is a tile of so many rows to draw the document into: a spare as wide
+// that has room for them, else a new one.
+func (d *Document) fresh(rows int) (*tile, error) {
 	w := d.laid.deviceWidth()
 	for i, t := range d.spare {
-		if t.pix.Rect.Dx() == w {
+		if t.pix.Rect.Dx() == w && t.sized(rows) {
 			d.spare = append(d.spare[:i], d.spare[i+1:]...)
 			return t, nil
 		}
@@ -61,11 +61,30 @@ func (d *Document) fresh() (*tile, error) {
 		return nil, err
 	}
 	d.spare = d.spare[:0]
-	pix, mem, err := newRaster(d.mem, w, tileRows)
+	pix, mem, err := newRaster(d.mem, w, rows)
 	if err != nil {
 		return nil, err
 	}
-	return &tile{mem: mem, pix: pix, shown: render.VersionedImage{RGBA: &image.RGBA{Pix: pix.Pix, Stride: pix.Stride, Rect: pix.Rect}, ID: render.NewImageID()}}, nil
+	return &tile{mem: mem, pix: pix, shown: shownAs(pix)}, nil
+}
+
+// shownAs is pix as an image no renderer has seen.
+func shownAs(pix *image.NRGBA) render.VersionedImage {
+	return render.VersionedImage{RGBA: &image.RGBA{Pix: pix.Pix, Stride: pix.Stride, Rect: pix.Rect}, ID: render.NewImageID()}
+}
+
+// sized gives the tile so many rows of its memory, and reports whether that has
+// them.
+func (t *tile) sized(rows int) bool {
+	size := rows * t.pix.Stride
+	if size > cap(t.pix.Pix) {
+		return false
+	}
+	if rows != t.pix.Rect.Dy() {
+		t.pix.Pix, t.pix.Rect.Max.Y = t.pix.Pix[:size], rows
+		t.shown = shownAs(t.pix)
+	}
+	return true
 }
 
 // letGo keeps t to draw into again, up to spareTiles.

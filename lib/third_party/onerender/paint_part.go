@@ -59,6 +59,36 @@ func (p *Page) spans(f *paintFacts) bool {
 	return f.partial
 }
 
+// InkBottom is how far down a page shown whole paints beside its canvas, in CSS
+// px from its top: infinitely where what it paints is not known to end.
+func (p *Page) InkBottom() float64 {
+	p.Layout()
+	if p.root == nil || !p.spans(p.factsOf()) {
+		return math.Inf(1)
+	}
+	f, y, canvas := p.root, p.root.Y, p.canvasSource()
+	if f.isBare(canvas) && len(f.Children) == 1 {
+		// The body, which may be made as tall as the viewport.
+		f = f.Children[0]
+		y += f.Y
+	}
+	if f.isBare(canvas) {
+		return y + f.Children[len(f.Children)-1].among.bottom
+	}
+	return y + f.ink.bottom
+}
+
+// isBare reports whether f, the root or the body, paints nothing of its own but
+// the background of the canvas, which comes from the element canvas.
+func (f *Fragment) isBare(canvas NodeID) bool {
+	if f.Kind != FragBox || len(f.Children) == 0 || paintsAnywhere(f.Box) {
+		return false
+	}
+	st := f.Box.Style
+	return st.BorderWidth == [4]float64{} && st.gap == nil && st.Paint.Outline.Style == BorderNone && len(st.Paint.BoxShadow) == 0 &&
+		(f.Node == canvas || !hasBackground(st))
+}
+
 type inkWalk struct {
 	tree *Tree
 	// seen are the inline boxes a piece of which came before.

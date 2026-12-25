@@ -104,12 +104,12 @@ func BenchmarkRepaintADraggedSelection(b *testing.B) {
 func BenchmarkDrawShownTiles(b *testing.B) {
 	d := preparedNewsletter(b)
 	draw := func(image.Image, image.Point) {}
-	if err := d.Draw(image.Rect(0, 0, d.DeviceWidth(), 1500), draw); err != nil {
+	if err := d.Draw(image.Rect(0, 0, d.DeviceWidth(), 1500), noFill, draw); err != nil {
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := d.Draw(image.Rect(0, 0, d.DeviceWidth(), 1500), draw); err != nil {
+		if err := d.Draw(image.Rect(0, 0, d.DeviceWidth(), 1500), noFill, draw); err != nil {
 			b.Fatal(err)
 		}
 	}

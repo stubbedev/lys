@@ -135,7 +135,11 @@ func (d *Document) Settle(ctx context.Context, part image.Rectangle) error {
 
 // drawn draws the tiles part of the document lies in.
 func (d *Document) drawn(part image.Rectangle) error {
-	first, last := d.span(part)
+	tiled := d.inTiles(part)
+	if tiled.Empty() {
+		return nil
+	}
+	first, last := d.span(tiled)
 	for row := first.row; row <= last.row; row++ {
 		for col := first.col; col <= last.col; col++ {
 			if _, err := d.tile(place{col: col, row: row}); err != nil {

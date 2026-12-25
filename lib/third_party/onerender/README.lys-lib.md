@@ -249,6 +249,13 @@ page with a backdrop filter, or with a positioned box whose stacking context
 lies deeper than its containing block, is painted whole. `part_test.go` holds
 the parts of many pages to what a page painted from all of itself shows there.
 
+### A host draws the canvas where nothing else shows
+
+`paint.go`, `paint_part.go`: `Page.InkBottom` is how far down a page shown whole
+paints anything but its canvas, and `Page.PlainCanvas` the one colour of that,
+unless it is a picture or a gradient, so that a host fills the rest of its
+window without a raster of it (#1202).
+
 ### Integers parsed at the width they are stored in
 
 `style_paint.go` (`--host-scope`), `paged_links.go` (`parseLeaderKey`)

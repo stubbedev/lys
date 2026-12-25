@@ -58,8 +58,8 @@ func TestAQuoteFoldsWhereItsHostOpensItAndShowsWholeElsewhere(t *testing.T) {
 	if d.Height() > 100 {
 		t.Errorf("folded the document is %v px tall", d.Height())
 	}
-	if d.Paper() != folding(t, "an answer").Paper() {
-		t.Errorf("folded the document lies on %v, want the theme's paper", d.Paper())
+	if d.colours.paper != folding(t, "an answer").colours.paper {
+		t.Errorf("folded the document lies on %v, want the theme's paper", d.colours.paper)
 	}
 	if text := selectedAll(t, d); text != "an answer" {
 		t.Errorf("folded the text copied is %q", text)

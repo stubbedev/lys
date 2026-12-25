@@ -287,7 +287,8 @@ func TestAPicturesBoxIsEmptyUntilItLandsAndOnlyItIsDrawnAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	box, paper := image.Rect(30, 100, 90, 140), tile.shown.RGBAAt(350, 300)
+	box := image.Rect(30, 100, 90, 140)
+	paper := tile.shown.RGBAAt(350, box.Min.Y)
 	for y := box.Min.Y; y < box.Max.Y; y++ {
 		for x := box.Min.X; x < box.Max.X; x++ {
 			if got := tile.shown.RGBAAt(x, y); got != paper {

@@ -193,8 +193,7 @@ func (v *View) HitTest(p widget.Point) widget.Widget { return v.HitLeaf(v, p) }
 func (v *View) Role() widget.Role { return widget.RoleDocument }
 
 // Paint draws the tiles the canvas's clip reaches within the view,
-// drawing those not yet drawn, and forgets the ones far out of view. A
-// document not laid out for the view's width yet has its paper beside it.
+// drawing those not yet drawn, and forgets the ones far out of view.
 func (v *View) Paint(cv *render.Canvas) {
 	if device := float64(cv.DeviceScale().Num) / float64(cv.DeviceScale().Denom); device != v.device {
 		v.device = device
@@ -214,10 +213,10 @@ func (v *View) Paint(cv *render.Canvas) {
 	if part.Empty() {
 		return
 	}
-	if right := max(part.Min.X, v.doc.DeviceWidth()); right < part.Max.X {
-		cv.FillRectDevice(render.Rect{X: at.X + right, Y: clip.Y, W: part.Max.X - right, H: clip.H}, v.doc.Paper())
+	fill := func(r image.Rectangle, c render.Color) {
+		cv.FillRectDevice(render.Rect{X: at.X + r.Min.X, Y: at.Y + r.Min.Y, W: r.Dx(), H: r.Dy()}, c)
 	}
-	if err := v.doc.Draw(part, func(tile image.Image, to image.Point) { cv.DrawImageDevice(tile, at.X+to.X, at.Y+to.Y) }); err != nil {
+	if err := v.doc.Draw(part, fill, func(tile image.Image, to image.Point) { cv.DrawImageDevice(tile, at.X+to.X, at.Y+to.Y) }); err != nil {
 		v.cfg.Log.Printf("htmlwidget: %v", err)
 	}
 }

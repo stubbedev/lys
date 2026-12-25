@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
+	"image/draw"
 	"math"
 
 	"github.com/stubbedev/memory-go"
@@ -16,7 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/xcursor"
 )
 
-// tileRows is how many device pixel rows one cached tile holds.
+// tileRows is how many device pixel rows one cached tile holds at most.
 const tileRows = 1024
 
 // encoding is the encoding of every Source's HTML.
@@ -170,10 +172,14 @@ func (d *Document) Width() float64 {
 // Height is the document's height in CSS px at its width.
 func (d *Document) Height() float64 { return math.Ceil(d.height * d.zoom()) }
 
-// Paper is the colour the document is drawn on.
-func (d *Document) Paper() render.Color {
-	p := d.colours.paper
-	return render.RGBA(p.R, p.G, p.B, 0xff)
+// ground is the colour beside and below what the document draws in its tiles:
+// its own background, or the paper.
+func (d *Document) ground() render.Color {
+	c := d.colours.paper
+	if canvas, plain := d.page.PlainCanvas(); plain {
+		c = over(canvas, c)
+	}
+	return render.RGB(c.R, c.G, c.B)
 }
 
 // Viewport is what the document is laid out at.
@@ -181,6 +187,29 @@ func (d *Document) Viewport() Viewport { return d.at }
 
 // deviceHeight is the document's height in device pixels.
 func (d *Document) deviceHeight() int { return int(math.Ceil(d.height * d.laid.DPR)) }
+
+// drawnHeight is how many device rows of the document its tiles hold: as far
+// down as it draws anything but the ground, and without end where its
+// background is more than that or what it draws is not known to end.
+func (d *Document) drawnHeight() int {
+	reach := math.Inf(1)
+	if _, plain := d.page.PlainCanvas(); plain {
+		reach = math.Ceil(max(d.height, d.page.InkBottom()) * d.laid.DPR)
+	}
+	if reach > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	return int(reach)
+}
+
+// tileHeight is how many device rows the tiles of a row hold, the last as many
+// as are left.
+func (d *Document) tileHeight(row int) int { return min(tileRows, d.drawnHeight()-row*tileRows) }
+
+// inTiles is what tiles hold of part of the document, in device pixels.
+func (d *Document) inTiles(part image.Rectangle) image.Rectangle {
+	return part.Intersect(image.Rect(0, 0, d.DeviceWidth(), d.drawnHeight()))
+}
 
 // Tiles is how many tiles of the document are held drawn.
 func (d *Document) Tiles() int { return len(d.tiles) }
@@ -208,9 +237,9 @@ func (d *Document) span(part image.Rectangle) (first, last place) {
 func (d *Document) DeviceWidth() int { return int(math.Ceil(d.width * d.laid.DPR)) }
 
 // Tile is tile k of the document's first column drawn: device rows
-// [k*tileRows, (k+1)*tileRows) of the document, as wide as its viewport, on
-// its paper, as premultiplied pixels (they are opaque, so straight and
-// premultiplied agree).
+// [k*tileRows, (k+1)*tileRows) of the document, as far as it draws any, as wide
+// as its viewport, on its paper, as premultiplied pixels (they are opaque, so
+// straight and premultiplied agree).
 func (d *Document) Tile(k int) (*image.RGBA, error) {
 	t, err := d.tile(place{row: k})
 	if err != nil {
@@ -226,10 +255,17 @@ func (d *Document) tile(p place) (*tile, error) {
 			return nil, err
 		}
 	}
+	rows := d.tileHeight(p.row)
 	if t, ok := d.tiles[p]; ok {
-		return t, nil
+		if t.pix.Rect.Dy() == rows {
+			return t, nil
+		}
+		delete(d.tiles, p)
+		if err := d.letGo(t); err != nil {
+			return nil, err
+		}
 	}
-	t, err := d.fresh()
+	t, err := d.fresh(rows)
 	if err != nil {
 		return nil, err
 	}
@@ -245,10 +281,23 @@ func (d *Document) tile(p place) (*tile, error) {
 // draw, which is given each tile, a render.VersionedImage whose version
 // moves as it is drawn again, and the device pixel its corner lies at, lets go
 // of the tiles far from that part, and has the next in the direction it moves
-// drawn off this goroutine. A tile that does not draw is left out, its error
-// joined to those returned.
-func (d *Document) Draw(part image.Rectangle, draw func(tile image.Image, at image.Point)) error {
-	first, last := d.span(part)
+// drawn off this goroutine. What no tile covers of part it has filled first
+// with the one colour that lies there. A tile that does not draw is left out,
+// its error joined to those returned.
+func (d *Document) Draw(part image.Rectangle, fill func(r image.Rectangle, c render.Color), draw func(tile image.Image, at image.Point)) error {
+	tiled := d.inTiles(part)
+	for _, bare := range []image.Rectangle{
+		image.Rect(part.Min.X, max(part.Min.Y, d.drawnHeight()), part.Max.X, part.Max.Y),
+		image.Rect(max(part.Min.X, d.DeviceWidth()), tiled.Min.Y, part.Max.X, tiled.Max.Y),
+	} {
+		if !bare.Empty() {
+			fill(bare, d.ground())
+		}
+	}
+	if tiled.Empty() {
+		return nil
+	}
+	first, last := d.span(tiled)
 	var errs []error
 	if d.ahead != nil && d.ahead.over() {
 		errs = append(errs, d.halt())
@@ -264,7 +313,17 @@ func (d *Document) Draw(part image.Rectangle, draw func(tile image.Image, at ima
 			draw(t.boxed, d.origin(p))
 		}
 	}
-	return errors.Join(errors.Join(errs...), d.keep(first, last), d.drawAhead(part, first, last))
+	return errors.Join(errors.Join(errs...), d.keep(first, last), d.drawAhead(tiled, first, last))
+}
+
+// DrawInto draws into img the part of the document it covers, for a caller that
+// shows it on no canvas.
+func (d *Document) DrawInto(img *image.RGBA) error {
+	return d.Draw(img.Rect, func(r image.Rectangle, c render.Color) {
+		draw.Draw(img, r, image.NewUniform(color.RGBA{R: c.R(), G: c.G(), B: c.B(), A: c.A()}), image.Point{}, draw.Src)
+	}, func(tile image.Image, at image.Point) {
+		draw.Draw(img, tile.Bounds().Add(at), tile, tile.Bounds().Min, draw.Src)
+	})
 }
 
 // paint makes the display list of the tile at p.
@@ -273,7 +332,7 @@ func (d *Document) paint(p place) error {
 		return err
 	}
 	origin, px := d.origin(p), d.laid.DPR
-	part := onerender.Rect{X: float64(origin.X) / px, Y: float64(origin.Y) / px, W: float64(d.laid.deviceWidth()) / px, H: tileRows / px}
+	part := onerender.Rect{X: float64(origin.X) / px, Y: float64(origin.Y) / px, W: float64(d.laid.deviceWidth()) / px, H: float64(d.tileHeight(p.row)) / px}
 	if err := d.page.Paint(&d.list, onerender.PaintOptions{Part: part, Selection: d.sel.paint, DevicePixelRatio: px}); err != nil {
 		return fmt.Errorf("htmlview: painting tile %+v: %w", p, err)
 	}

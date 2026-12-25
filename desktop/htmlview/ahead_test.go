@@ -30,7 +30,7 @@ func viewAt(t *testing.T, d *Document, y int) []place {
 	}
 	var drew []place
 	part := image.Rect(0, y, d.DeviceWidth(), y+aheadView)
-	if err := d.Draw(part, func(_ image.Image, at image.Point) {
+	if err := d.Draw(part, noFill, func(_ image.Image, at image.Point) {
 		if p := d.placeOf(at); !had[p] {
 			drew = append(drew, p)
 		}

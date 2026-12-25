@@ -2,10 +2,16 @@ package htmlview
 
 import (
 	"bytes"
+	"context"
+	"fmt"
+	"image"
 	"image/color"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/third_party/onerender"
+	"github.com/stubbedev/lys/lib/third_party/onerender/raster"
 )
 
 func TestARestyledDocumentDrawsIntoTheTilesItHadAndDropLetsThemGo(t *testing.T) {
@@ -75,8 +81,8 @@ func TestTheLastTileOfATallDocumentLiesOnItsPaperAndRedrawsTheSame(t *testing.T)
 			t.Fatalf("pixel %d of the last tile has alpha %d, want every one opaque", i/4, tile.pix.Pix[i])
 		}
 	}
-	if got, want := tile.shown.RGBAAt(199, tileRows-1), darkTheme.Paper.rgba(); got != want {
-		t.Errorf("below the text the last tile is %v, want the paper %v", got, want)
+	if got, want := pixel(t, d, 199, (last+1)*tileRows-1), darkTheme.Paper.rgba(); got != want {
+		t.Errorf("below the text the document is %v, want the paper %v", got, want)
 	}
 	drawn := slices.Clone(tile.pix.Pix)
 	if err := d.draw(place{row: last}, tile, tile.pix.Rect); err != nil {
@@ -148,12 +154,109 @@ func TestWhatAWindowHoldsInPlaceIsDrawnOnceInAMessageOfThreeTiles(t *testing.T) 
 func TestTheBodysBackgroundReachesBelowTheMessage(t *testing.T) {
 	d := prepare(t, `<body style="margin:0;background:rgb(1,200,3)"><div style="height:1100px"></div>`, nil, Viewport{Width: 200, DPR: 1})
 	for row := range 3 {
-		tile, err := d.Tile(row)
+		at := (row+1)*tileRows - 1
+		if got, want := pixel(t, d, 100, at), (color.RGBA{R: 1, G: 200, B: 3, A: 0xff}); got != want {
+			t.Errorf("row %d is %v, want %v", at, got, want)
+		}
+	}
+}
+
+func TestAShortMessageHoldsNoPixelsBelowItsEnd(t *testing.T) {
+	for name, body := range map[string]string{"plain": `<body>`, "coloured": `<body style="background:#123456">`} {
+		host := testHost(t)
+		d, err := Prepare(context.Background(), Source{HTML: []byte(body + paragraph), Look: darkTheme}, host, Viewport{Width: 700, DPR: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, want := tile.RGBAAt(100, tileRows-1), (color.RGBA{R: 1, G: 200, B: 3, A: 0xff}); got != want {
-			t.Errorf("tile %d ends in %v, want %v", row, got, want)
+		t.Cleanup(func() {
+			if err := d.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		if d.deviceHeight() > tileRows/4 {
+			t.Fatalf("the %s message is %d rows tall, want it short", name, d.deviceHeight())
+		}
+		shown(t, d, image.Rect(0, 0, d.DeviceWidth(), 3*tileRows))
+		row := 4 * d.DeviceWidth()
+		if got := host.Memory.Stats().Bytes; got >= row*(d.deviceHeight()+1) {
+			t.Errorf("the %s message of %d rows holds %d bytes of pixels, want %d a row", name, d.deviceHeight(), got, row)
+		}
+		if got := d.Tiles(); got != 1 || d.ahead != nil {
+			t.Errorf("a view taller than the %s message has it in %d tiles, want 1", name, got)
+		}
+	}
+}
+
+// samePixels holds d, and what a view shows below it, against its page painted
+// in one piece.
+func samePixels(t *testing.T, name string, d *Document) {
+	t.Helper()
+	const below = 300
+	got := shown(t, d, image.Rect(0, 0, d.DeviceWidth(), d.deviceHeight()+below))
+	want := image.NewNRGBA(got.Rect)
+	px := d.laid.DPR
+	part := onerender.Rect{W: float64(want.Rect.Dx()) / px, H: float64(want.Rect.Dy()) / px}
+	if err := d.page.Paint(&d.list, onerender.PaintOptions{Part: part, DevicePixelRatio: px}); err != nil {
+		t.Fatal(err)
+	}
+	if err := raster.DrawRegion(want, want.Rect, &d.list, d.rasterOptions()); err != nil {
+		t.Fatal(err)
+	}
+	for i := range want.Pix {
+		if got.Pix[i] != want.Pix[i] {
+			t.Errorf("%s: the row %d of %d is %v, painted whole it is %v", name, i/want.Stride, d.deviceHeight(), got.Pix[i&^3:(i|3)+1], want.Pix[i&^3:(i|3)+1])
+			return
+		}
+	}
+}
+
+// The rows below a document's last tile are filled and not drawn, which shows
+// nowhere.
+func TestBelowItsEndADocumentIsAsItsPageIsPainted(t *testing.T) {
+	for name, html := range map[string]string{
+		"text":                      paragraph,
+		"a coloured body":           `<body style="background:#123456">` + paragraph,
+		"a line on a body":          `<body style="background:#654321">text`,
+		"a line on two colours":     `<html style="background:#123456"><body style="background:#654321">text`,
+		"a line in a table":         `<style>html{display:table;border-collapse:collapse;border:9px solid red;height:150px}</style>text`,
+		"a coloured root":           `<html style="background:#123456"><body style="background:#654321">` + paragraph,
+		"a translucent body":        `<body style="background:rgba(45,210,59,.08)">` + paragraph,
+		"a gradient":                `<body style="background:linear-gradient(red,blue)">` + paragraph,
+		"a gradient over a colour":  `<body style="background:#123456 linear-gradient(90deg,red,transparent)">` + paragraph,
+		"a faded root":              `<html style="opacity:.5;background:#ff0000">` + paragraph,
+		"a coloured body in a root": `<html style="opacity:.5"><body style="background:#ff0000">` + paragraph,
+		"a shadow":                  paragraph + `<div style="height:20px;background:#0f0;box-shadow:0 60px 20px red"></div>`,
+		"an outline":                paragraph + `<div style="height:20px;outline:40px solid red"></div>`,
+		"a box moved down":          paragraph + `<div style="height:20px;background:red;transform:translateY(200px)"></div>`,
+		"a box laid lower":          paragraph + `<div style="height:20px;background:red;position:relative;top:120px"></div>`,
+		"what overflows":            `<div style="height:20px"><div style="height:150px;background:red"></div></div>`,
+		"nothing":                   ``,
+		"a border on the root":      `<style>html{height:150px;border-bottom:9px solid red}</style>` + paragraph,
+		"an outline on the root":    `<style>html{height:150px;outline:4px solid red}</style>` + paragraph,
+		"a shadow in the root":      `<style>html{height:150px;box-shadow:inset 0 0 9px red}</style>` + paragraph,
+		"a border on the body":      `<body style="border-bottom:9px solid red">` + paragraph,
+		"a body on another root":    `<html style="background:#123456"><body style="background:#654321;height:120px">` + paragraph,
+		"a body moved down":         `<body style="background:#123456;transform:translateY(90px)">` + paragraph,
+		"columns on the root":       `<style>html{height:150px;columns:2;column-rule:3px solid red}</style>` + paragraph,
+	} {
+		for _, dpr := range []float64{1, 1.5} {
+			d := prepare(t, html, nil, Viewport{Width: 200, DPR: dpr})
+			samePixels(t, fmt.Sprintf("%s at scale %v", name, dpr), d)
+		}
+	}
+}
+
+func TestTheLastTileGrowsWithWhatAPointerMakesTheDocumentPaint(t *testing.T) {
+	d := prepare(t, `<style>a:hover{box-shadow:0 90px 0 red}</style><body style="margin:0">`+paragraph+`<a href="https://example.com/">a link</a>`, nil, Viewport{Width: 200, DPR: 1})
+	samePixels(t, "before", d)
+	before := d.tiles[place{}].pix.Rect.Dy()
+	for _, at := range []float64{d.Height() - 9, 5} {
+		if _, err := d.Hover(5, at); err != nil {
+			t.Fatal(err)
+		}
+		samePixels(t, fmt.Sprintf("the pointer at %v", at), d)
+		if grown := d.tiles[place{}].pix.Rect.Dy() > before; grown != (at > 5) {
+			t.Errorf("with the pointer at %v the tile holds %d rows, before it %d", at, d.tiles[place{}].pix.Rect.Dy(), before)
 		}
 	}
 }

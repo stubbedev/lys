@@ -3,7 +3,6 @@ package htmlview
 import (
 	"errors"
 	"image"
-	"image/draw"
 	"math"
 	"slices"
 	"strings"
@@ -190,13 +189,7 @@ func TestAWideLayoutIsDrawnNoSmallerThanTheLeastZoomAndReachesPastTheView(t *tes
 // whole is the document drawn, its tiles side by side.
 func whole(t *testing.T, d *Document) *image.RGBA {
 	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, d.DeviceWidth(), int(math.Ceil(d.Height()*d.at.DPR))))
-	if err := d.Draw(img.Rect, func(tile image.Image, at image.Point) {
-		draw.Draw(img, tile.Bounds().Add(at), tile, image.Point{}, draw.Src)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return img
+	return shown(t, d, image.Rect(0, 0, d.DeviceWidth(), d.deviceHeight()))
 }
 
 // quarterPixel is the most a pixel of light text on dark paper moves as its
@@ -233,7 +226,7 @@ func TestTheTilesOfAWideDocumentMeetWithoutASeam(t *testing.T) {
 func TestATilePannedOutOfViewIsLetGo(t *testing.T) {
 	d := prepare(t, wideTable("4000"), nil, reading)
 	at := func(x int) {
-		if err := d.Draw(image.Rect(x, 0, x+700, 100), func(image.Image, image.Point) {}); err != nil {
+		if err := d.Draw(image.Rect(x, 0, x+700, 100), noFill, func(image.Image, image.Point) {}); err != nil {
 			t.Fatal(err)
 		}
 	}

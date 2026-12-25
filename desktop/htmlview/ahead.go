@@ -67,7 +67,7 @@ func (d *Document) drawAhead(part image.Rectangle, first, last place) error {
 // start draws the tile at p on a goroutine of its own, from a display list
 // made on this one.
 func (d *Document) start(p place) error {
-	t, err := d.fresh()
+	t, err := d.fresh(d.tileHeight(p.row))
 	if err != nil {
 		return err
 	}
