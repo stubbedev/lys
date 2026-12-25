@@ -34,6 +34,14 @@
       shellcheck-justfiles "''${files[@]}"
       touch $out
     '';
+    checks.vm-console = pkgs.runCommand "lys-vm-console" {nativeBuildInputs = [pkgs.python3Minimal];} ''
+      cd ${lib.fileset.toSource {
+        root = ../vm-test;
+        fileset = lib.fileset.fileFilter (file: file.hasExt "py") ../vm-test;
+      }}
+      python3 console_test.py
+      touch $out
+    '';
     checks.nix-format = pkgs.runCommand "lys-nix-format" {nativeBuildInputs = [config.formatter];} ''
       printf '{a=1;}\n' > "$TMPDIR/unformatted.nix"
       if alejandra --check "$TMPDIR/unformatted.nix"; then

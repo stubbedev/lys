@@ -84,10 +84,10 @@ in {
     scenarios,
     globalTimeout,
   }:
-    pkgs.testers.runNixOSTest ({nodes, ...}: {
+    import ../../../nix/vm-test pkgs {
       inherit name globalTimeout;
       nodes.machine = node;
-      testScript =
+      testScript = {nodes, ...}:
         ''
           import os
           import re
@@ -179,5 +179,5 @@ in {
         + ''
           run_scenarios(machine, ${pyList (map (s: "(${pyStr s.name}, ${pyOpt (s.specialisation or null)}, ${s.name})") scenarios)})
         '';
-    });
+    };
 }

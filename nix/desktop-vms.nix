@@ -10,7 +10,7 @@
       names = map (scenario: scenario.name) list;
     in
       assert lib.assertMsg (lib.allUnique names) "${name}: scenario names repeat: ${toString names}";
-        pkgs.testers.runNixOSTest {
+        import ./vm-test pkgs {
           inherit name;
           nodes.machine.imports = map (scenario: scenario.module) list;
           testScript = ''

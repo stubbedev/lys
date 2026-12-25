@@ -15,13 +15,13 @@
       ]
     },
     "packaging": {
-      "paths": ["**/*.nix", "**/justfile", "**/*.sh", "flake.lock", "nix/lint/"],
+      "paths": ["**/*.nix", "**/justfile", "**/*.sh", "flake.lock", "nix/lint/", "nix/vm-test/"],
       "checks": ["x86_64"],
       "jobs": [
         {
           "name": "licences, literals, shell and Nix format",
           "runners": ["x86_64"],
-          "run": "just checks packaging-shellcheck packaging-nix-format && nix develop .#lib -c bash -euo pipefail -c 'go run ./ci/licenses -check && go run ./ci/literals && go run ./ctl/reference -check'",
+          "run": "just checks packaging-shellcheck packaging-nix-format packaging-vm-console && nix develop .#lib -c bash -euo pipefail -c 'go run ./ci/licenses -check && go run ./ci/literals && go run ./ctl/reference -check'",
           "shells": ["lib"],
           "covers": ["ctl", "desktop", "files", "lib", "login", "mail", "mcp", "polkit", "power", "secrets", "settings", "shell", "splash", "ui", "viewer", "wm"]
         }

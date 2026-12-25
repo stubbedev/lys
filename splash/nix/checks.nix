@@ -287,7 +287,7 @@
       call = s: "run(${builtins.toJSON s.name}, ${fn s}, ${lib.concatStringsSep ", " (lib.attrValues s.on)})\n";
     in
       assert lib.assertMsg (lib.allUnique (map (s: s.name) scenarios)) "splash vms-${group}: scenario names repeat";
-        pkgs.testers.runNixOSTest {
+        import ../../nix/vm-test pkgs {
           name = "lys-splash-vms-${group}";
           globalTimeout = 900;
           enableOCR = lib.any (s: s.ocr or false) scenarios;

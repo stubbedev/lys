@@ -282,7 +282,7 @@ The same job holds `docs/ctl/reference`, `docs/mcp/tools.md` and the names of th
 MCP tools that lys-settings shows to what the nouns of lysctl declare:
 `just ctl::reference` writes them.
 
-It builds two flake checks first. `packaging-shellcheck` renders every recipe of
+It builds three flake checks first. `packaging-shellcheck` renders every recipe of
 every justfile the way just runs it, a line recipe line by line in the
 justfile's shell and a script recipe whole, with each `{{ }}` as a plain word
 and exported or positional parameters set, and runs shellcheck over them and
@@ -290,7 +290,10 @@ every tracked `*.sh` file; it proves itself on the fixtures in `nix/lint`
 first. A value of just reaches the shell as an exported (`$name`) or positional
 parameter, never interpolated into a command. `packaging-nix-format` fails when
 a tracked `.nix` file is not as alejandra, the flake's formatter, writes it:
-`nix fmt` writes them.
+`nix fmt` writes them. `packaging-vm-console` tests what `nix/vm-test`, which
+every VM test is made with, adds to the NixOS test driver: a guest that does not
+answer within 30 seconds of a command's timeout fails that command, with what
+each of its processes waits for in the test's log, and is powered off.
 
 The account runs about twenty jobs at once, so a full run's wall clock is about
 its runner-minutes divided by twenty, plus the longest lane's build, and

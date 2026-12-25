@@ -29,7 +29,7 @@ pkgs: let
   };
 in
   {timeout ? 900, ...} @ args:
-    pkgs.testers.runNixOSTest (builtins.removeAttrs args ["timeout"]
+    import ../../nix/vm-test pkgs (builtins.removeAttrs args ["timeout"]
       // {
         globalTimeout = timeout;
         qemu.package = qemu;
