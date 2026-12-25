@@ -1,6 +1,7 @@
 package gpu
 
 import (
+	"errors"
 	"fmt"
 	"math/bits"
 	"runtime"
@@ -442,12 +443,16 @@ func (d *Device) importTexture(b dmabuf.Buffer, c YCbCr) (*Texture, error) {
 // exported target it is handed back to its consumer after each pass,
 // and a pass waits on the GPU for the fences the buffer's other users
 // left on it. Its Dmabuf has no planes: b's fds stay the caller's.
-// Rows that start off TargetRowAlignment fail with ErrTargetRows.
+// Rows that start off TargetRowAlignment, or that the driver refuses, fail
+// with ErrTargetRows.
 func (d *Device) ImportTarget(b dmabuf.Buffer) (*Target, error) {
 	if err := d.drawsInto(b); err != nil {
 		return nil, err
 	}
 	im, _, err := d.importImage(b, targetImport)
+	if errors.Is(err, resultError(vk.ErrorInvalidDrmFormatModifierPlaneLayoutExt)) {
+		return nil, fmt.Errorf("%w: %w", ErrTargetRows, err)
+	}
 	if err != nil {
 		return nil, err
 	}

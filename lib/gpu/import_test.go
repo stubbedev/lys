@@ -329,14 +329,17 @@ func TestImportTakesPackedPlanesElsewhere(t *testing.T) {
 func TestATargetsRowsMeetTheDevicesAlignment(t *testing.T) {
 	d := exportingDevice(t)
 	linearOrSkip(t, d, d.TargetModifiers, fourcc.XRGB8888)
-	const w, h = 301, 203
-	for _, stride := range []uint32{w * 4, 1216} {
+	const w, h, everyGPUs = 301, 203, 1280
+	for _, stride := range []uint32{w * 4, 1216, everyGPUs} {
 		u := newUdmabuf(t, int(stride)*h)
 		tg, err := d.ImportTarget(dmabuf.Buffer{Width: w, Height: h, Format: fourcc.XRGB8888, Modifier: fourcc.Linear, Planes: []dmabuf.Plane{{FD: u.FD, Stride: stride}}})
 		if stride%uint32(d.TargetRowAlignment()) != 0 {
 			if !errors.Is(err, ErrTargetRows) {
 				t.Fatalf("%s imported rows of %d bytes as a target: %v, want ErrTargetRows", d.Name(), stride, err)
 			}
+			continue
+		}
+		if !d.cpu && stride != everyGPUs && errors.Is(err, ErrTargetRows) {
 			continue
 		}
 		if err != nil {

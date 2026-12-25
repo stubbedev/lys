@@ -50,14 +50,16 @@ var ErrNoDmabuf = errors.New("gpu: the device does not export dmabufs")
 
 // ErrTargetRows is what ImportTarget wraps when the device cannot draw
 // into the rows of a dmabuf: their pitch or start is no multiple of
-// TargetRowAlignment.
+// TargetRowAlignment, or its driver refuses them.
 var ErrTargetRows = errors.New("gpu: the device draws into no rows laid out like these")
 
 const cpuRowAlignment = 16
 
 // TargetRowAlignment is the multiple of bytes every row of a dmabuf
 // the device draws into starts at: 16 on lavapipe, whose rasterizer
-// stores aligned 16-byte blocks and faults on any other row, 1 on a GPU.
+// stores aligned 16-byte blocks and faults on any other row, 1 on a GPU,
+// whose driver refuses a buffer it cannot draw into itself: RADV on GFX12
+// one whose linear rows are no multiple of 128 bytes.
 func (d *Device) TargetRowAlignment() int {
 	if d.cpu {
 		return cpuRowAlignment
