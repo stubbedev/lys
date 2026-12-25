@@ -21,6 +21,7 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/filemagic",
 		"lib/fileuri",
 		"lib/isolation",
+		"lib/livedb",
 		"lib/mediatype",
 		"lib/portalrequest",
 		"lib/shellbus",
