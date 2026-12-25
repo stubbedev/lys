@@ -898,10 +898,20 @@ func (m *composer) persist(out outgoing, then func()) {
 	m.busy = true
 	held := m.edits
 	m.status.SetText(locale.T().Get("mail-compose-saving"))
-	offFor(m, mailapi.SendTimeout, func(ctx context.Context) (mailapi.Saved, error) {
-		return deliver(ctx, m.cfg.Files, out, m.cfg.Mail.SaveDraft)
-	}, func(saved mailapi.Saved, err error) {
+	left := m.leftBy(out)
+	type replaced struct {
+		mailapi.Saved
+		kept map[*attached]string
+	}
+	offFor(m, mailapi.SendTimeout, func(ctx context.Context) (replaced, error) {
+		kept := m.cfg.keep(ctx, left)
+		saved, err := deliver(ctx, m.cfg.Files, out, m.cfg.Mail.SaveDraft)
+		return replaced{saved, kept}, err
+	}, func(saved replaced, err error) {
 		m.busy = false
+		for a, path := range saved.kept {
+			a.part, a.path = mailapi.Part{}, path
+		}
 		if err != nil {
 			m.status.SetText("")
 			m.closeAfter = false
@@ -928,6 +938,42 @@ func (m *composer) persist(out outgoing, then func()) {
 			m.close()
 		}
 	})
+}
+
+// leftBy are the parts of the draft out replaces that out does not carry, such
+// as a picture deleted from the text, by the files they are of.
+func (m *composer) leftBy(out outgoing) map[*attached]attached {
+	left := map[*attached]attached{}
+	for _, a := range m.attached {
+		if out.draft.Replaces != 0 && a.part.Message == out.draft.Replaces && !slices.Contains(out.carried, a) {
+			left[a] = *a
+		}
+	}
+	return left
+}
+
+// keep shelves the parts left before their draft is deleted, for an undo to
+// bring back. The draft is saved without one that cannot be read.
+func (cfg Config) keep(ctx context.Context, left map[*attached]attached) map[*attached]string {
+	kept := map[*attached]string{}
+	for of, a := range left {
+		path, err := cfg.shelve(ctx, a)
+		if err != nil {
+			cfg.Log.Printf("mail: keep %s of the draft %d: %v", a.name, a.part.Message, err)
+			continue
+		}
+		kept[of] = path
+	}
+	return kept
+}
+
+func (cfg Config) shelve(ctx context.Context, a attached) (string, error) {
+	f, err := cfg.Mail.Attachment(ctx, a.part.Message, a.part.Part)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	return cfg.Shelf.Attachment(a.part.Message, a.part.Part, a.name, f)
 }
 
 func (m *composer) finish(text string) {

@@ -2,6 +2,7 @@ package client
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -204,6 +205,39 @@ func TestAPictureTakenOutOfTheTextIsNotSentAndUndoBringsItBack(t *testing.T) {
 	})
 	if d := sendNow(t, hs, m); len(d.Files) != 1 || d.Files[0].ContentID == "" {
 		t.Fatalf("a picture deleted and undone went as %+v", d.Files)
+	}
+}
+
+func TestAPictureUndoneAfterItsDraftIsReplacedIsSentFromACopy(t *testing.T) {
+	hs, m := writingPictures(t)
+	path, _ := pngFile(t, "cat.png", 4, 4)
+	hs.dropOnText(path)
+	hs.composeKey(m, 's', app.ModCtrl)
+	draft := hs.mail.compose().nextDraft
+	hs.mail.set(func() { hs.mail.parts[fmt.Sprintf("%d/2", draft)] = string(pngIn(red)) })
+	hs.do(func() { m.text.RemovePictures(func(richtext.Picture) bool { return true }) })
+	hs.composeKey(m, 's', app.ModCtrl)
+	hs.mail.set(func() { delete(hs.mail.parts, fmt.Sprintf("%d/2", draft)) })
+	hs.do(func() { m.text.Undo() })
+	d := sendNow(t, hs, m)
+	files := hs.mail.compose().sent[0].files
+	if len(d.Parts) != 0 || len(files) != 1 || files[0].data != string(pngIn(red)) || d.Files[0].ContentID == "" {
+		t.Errorf("the picture undone goes as %+v and the parts %+v", files, d.Parts)
+	}
+}
+
+func TestADraftIsSavedWithoutAPictureThatCannotBeKept(t *testing.T) {
+	hs, m := writingPictures(t)
+	path, _ := pngFile(t, "cat.png", 4, 4)
+	hs.dropOnText(path)
+	hs.composeKey(m, 's', app.ModCtrl)
+	hs.do(func() { m.text.RemovePictures(func(richtext.Picture) bool { return true }) })
+	hs.composeKey(m, 's', app.ModCtrl)
+	if saved := hs.mail.compose().saved; len(saved) != 2 || len(saved[1].Parts)+len(saved[1].files) != 0 {
+		t.Errorf("saved %+v", saved)
+	}
+	if !strings.Contains(hs.logged.String(), "keep cat.png of the draft") {
+		t.Errorf("logs %q", hs.logged)
 	}
 }
 
