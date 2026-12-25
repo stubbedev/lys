@@ -2,18 +2,21 @@
 # trim readies the Go build cache for its save and writes save=true or
 # save=false to GITHUB_OUTPUT. CACHED and MARKED are the setup action's
 # go-cache-path and go-cache-marked, one directory a line; COMPLETED is
-# "true" when the job's Go work ran to its end and passed; OWN is the setup
-# action's go-cache-own; SHARED_FILES its go-cache-shared-files.
+# "true" when the job's Go work ran to its end and passed; HOLDS_RESTORED is
+# the setup action's go-cache-holds-restored; SHARED_FILES its
+# go-cache-shared-files.
 # A job that holds no cache directory or used no entry saves nothing. A job
-# whose Go work stopped early without restoring an entry of its own holds a
-# fragment beyond its root, base or fallback: saved, it would be the job's
-# newest entry, and the next run would restore it rather than its fallback
-# or a whole earlier entry, so it saves nothing. After Go work that passed, every entry still dated past
+# whose Go work stopped early after finding neither an entry of its own nor
+# a fallback, and that has no base, holds a fragment beyond its roots: saved,
+# it would be the job's newest entry, and the next run would restore it
+# rather than a fallback, so it saves nothing. One that did restore either
+# holds that too, so what it saves is never less than what it stands in for,
+# and a job too slow when cold gets further every run. After Go work that passed, every entry still dated past
 # UNUSED_AFTER minutes went unused and is dropped. The files the root and
 # base entries restored are their jobs' to save, so they are dropped too.
 set -euo pipefail
 unused_after=90
-for flag in COMPLETED OWN; do
+for flag in COMPLETED HOLDS_RESTORED; do
 	if [[ ${!flag} != true && ${!flag} != false ]]; then
 		echo "go-cache-save: ${flag,,} is \"${!flag}\", not true or false" >&2
 		exit 1
@@ -38,12 +41,12 @@ done <<< "$MARKED"
 if [[ $used == false ]]; then
 	skip "the job used no entry of the Go build cache it restored, so the saved entries stay as they are"
 fi
-if [[ $COMPLETED == false && $OWN == false ]]; then
-	skip "the job's Go work did not run to its end and it restored no entry of its own, so what it compiled is a fragment that must not stand in for its fallback, root, base or an earlier whole entry"
+if [[ $COMPLETED == false && $HOLDS_RESTORED == false ]]; then
+	skip "the job's Go work did not run to its end and it restored neither an entry of its own nor a fallback, so what it compiled is a fragment that must not stand in for the fallback of its next run"
 fi
 if [[ -n $SHARED_FILES ]]; then
 	xargs -r -d '\n' rm -f -- < "$SHARED_FILES"
-	echo "dropped the $(wc -l < "$SHARED_FILES") files of the root and base entries, which their jobs save"
+	echo "dropped the $(wc -l < "$SHARED_FILES") files of the shared entries, which their jobs save"
 fi
 while IFS= read -r dir; do
 	if [ ! -d "$dir" ]; then continue; fi

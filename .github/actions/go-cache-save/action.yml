@@ -7,13 +7,13 @@ description: >-
   older than 90 minutes went unused and is dropped before the save. A job whose
   Go work failed or timed out may not have reached the packages it would have
   used, so it saves every entry, the restored ones and the ones it compiled,
-  and the next job that finishes drops what neither used; but one that
-  restored no entry of its own holds a fragment beyond its fallback, root or
-  base, which as its newest entry would stand in for it next run, so it saves
-  nothing. A
+  and the next job that finishes drops what neither used; but one that found
+  neither an entry of its own nor a fallback, and rests on no base, holds a
+  fragment that as its newest entry would stand in for the fallback its next
+  run gets, so it saves nothing. A
   job that used no entry, as one whose dev shell did not evaluate, saves
   nothing and deletes nothing, so the warm entries stay for the next run. A
-  job resting on its runner's root or its cache group's owner leaves the
+  job resting on its runner's roots or its cache group's owner leaves the
   files of their entries out of its own, which holds only what it compiled
   beyond them. Once
   the saved entry is on this ref, the job's older entries on it are deleted; when it is not, the
@@ -42,8 +42,8 @@ inputs:
   completed:
     description: '"true" when the Go work of the job ran to its end and passed, "false" when it failed or timed out.'
     required: true
-  own:
-    description: The setup action's go-cache-own output.
+  holds-restored:
+    description: The setup action's go-cache-holds-restored output.
     required: true
   shared-files:
     description: The setup action's go-cache-shared-files output.
@@ -58,7 +58,7 @@ runs:
         CACHED: ${{ inputs.path }}
         MARKED: ${{ inputs.marked }}
         COMPLETED: ${{ inputs.completed }}
-        OWN: ${{ inputs.own }}
+        HOLDS_RESTORED: ${{ inputs.holds-restored }}
         SHARED_FILES: ${{ inputs.shared-files }}
       run: .github/actions/go-cache-save/trim
 

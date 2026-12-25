@@ -10,9 +10,9 @@ import (
 )
 
 type trimCase struct {
-	completed, own string
-	files          map[string]time.Duration // relative file path to age
-	shared         []string
+	completed, holdsRestored string
+	files                    map[string]time.Duration // relative file path to age
+	shared                   []string
 }
 
 func runTrim(t *testing.T, c trimCase) (string, map[string]bool, error) {
@@ -49,7 +49,7 @@ func runTrim(t *testing.T, c trimCase) (string, map[string]bool, error) {
 		"CACHED="+cache,
 		"MARKED="+cache,
 		"COMPLETED="+c.completed,
-		"OWN="+c.own,
+		"HOLDS_RESTORED="+c.holdsRestored,
 		"SHARED_FILES="+shared,
 		"GITHUB_OUTPUT="+output,
 	)
@@ -66,12 +66,12 @@ func runTrim(t *testing.T, c trimCase) (string, map[string]bool, error) {
 	return string(out) + string(data), kept, err
 }
 
-// A job whose Go work stopped early without an entry of its own restores
-// nothing it can build on, so what it compiled is a fragment that must not
-// shadow its fallback, root or base next run.
-func TestTrimSavesNoFragmentFromAJobThatStoppedEarlyWithoutItsOwnEntry(t *testing.T) {
+// A job whose Go work stopped early after restoring neither an entry of its
+// own nor a fallback compiled a fragment that must not shadow the fallback
+// its next run gets.
+func TestTrimSavesNoFragmentFromAJobThatStoppedEarlyOnNothing(t *testing.T) {
 	out, kept, err := runTrim(t, trimCase{
-		completed: "false", own: "false",
+		completed: "false", holdsRestored: "false",
 		files: map[string]time.Duration{"aa/new": 0},
 	})
 	if err != nil {
@@ -85,11 +85,12 @@ func TestTrimSavesNoFragmentFromAJobThatStoppedEarlyWithoutItsOwnEntry(t *testin
 	}
 }
 
-// A job that restored its own entry and then failed or timed out keeps
-// every entry, the old ones included, so the next run still has them.
-func TestTrimKeepsEveryEntryOfAFailedJobThatRestoredItsOwn(t *testing.T) {
+// A job that restored its own entry or a fallback and then failed or timed
+// out keeps every entry, the old ones included, so the next run still has
+// them and starts further than this one did.
+func TestTrimKeepsEveryEntryOfAFailedJobThatHoldsWhatItRestored(t *testing.T) {
 	out, kept, err := runTrim(t, trimCase{
-		completed: "false", own: "true",
+		completed: "false", holdsRestored: "true",
 		files:  map[string]time.Duration{"aa/old": 3 * time.Hour, "aa/new": 0, "bb/shared": 0},
 		shared: []string{"bb/shared"},
 	})
@@ -110,7 +111,7 @@ func TestTrimKeepsEveryEntryOfAFailedJobThatRestoredItsOwn(t *testing.T) {
 // and base files its shared list names, and keeps what it compiled now.
 func TestTrimDropsUnusedAndSharedEntriesOfAJobThatRanToItsEnd(t *testing.T) {
 	out, kept, err := runTrim(t, trimCase{
-		completed: "true", own: "true",
+		completed: "true", holdsRestored: "true",
 		files:  map[string]time.Duration{"aa/unused": 3 * time.Hour, "aa/used": 0, "bb/shared": 0},
 		shared: []string{"bb/shared"},
 	})
@@ -130,7 +131,7 @@ func TestTrimDropsUnusedAndSharedEntriesOfAJobThatRanToItsEnd(t *testing.T) {
 // A job that used no entry saves nothing, whatever it restored.
 func TestTrimSavesNothingWhenTheJobUsedNoEntry(t *testing.T) {
 	out, kept, err := runTrim(t, trimCase{
-		completed: "true", own: "true",
+		completed: "true", holdsRestored: "true",
 		files: map[string]time.Duration{"aa/old": 3 * time.Hour},
 	})
 	if err != nil {
@@ -145,7 +146,7 @@ func TestTrimSavesNothingWhenTheJobUsedNoEntry(t *testing.T) {
 }
 
 func TestTrimSavesNothingWithoutACacheDirectory(t *testing.T) {
-	out, _, err := runTrim(t, trimCase{completed: "true", own: "true"})
+	out, _, err := runTrim(t, trimCase{completed: "true", holdsRestored: "true"})
 	if err != nil {
 		t.Fatalf("trim failed: %v\n%s", err, out)
 	}

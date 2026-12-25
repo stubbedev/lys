@@ -214,16 +214,16 @@ var rootedConfig = Config{
 var rootedImports = map[string][]string{"ui": {"lib"}, "login": {"lib", "ui"}, "polkit": {"lib"}}
 
 // A job running a root's suite of a component importing the root's
-// component rests on the first such root its runner names: login's gates
-// import ui, so login rests on ui:gates before lib:race; ui:race imports
-// lib. The root's own group rests on its owner alone, a job importing no
+// component rests on the first such root of each suite its runner names:
+// login's gates import ui and its race suite lib, so login, which runs both,
+// rests on ui:gates and on lib:race; ui:race imports lib. The root's own group rests on its owner alone, a job importing no
 // root's component, or running none of its suites, on none, and a runner
 // naming no root has none.
-func TestAJobRestsOnTheFirstRootItRunsASuiteOfAnImporterOf(t *testing.T) {
+func TestAJobRestsOnTheFirstRootOfEachSuiteItRunsOfAnImporter(t *testing.T) {
 	got := rootedConfig.cacheRoots(rootedImports)
-	want := map[string]string{
-		"go-login-x86-64":   "go-ui-gates-x86-64",
-		"go-ui-race-x86-64": "go-lib-2-race-x86-64",
+	want := map[string]map[Suite]string{
+		"go-login-x86-64":   {GoGates: "go-ui-gates-x86-64", Race: "go-lib-2-race-x86-64"},
+		"go-ui-race-x86-64": {Race: "go-lib-2-race-x86-64"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("roots = %v, want %v", got, want)
@@ -245,15 +245,15 @@ func TestTheJobsOfAGroupRestOnTheRootTheirOwnerRestsOn(t *testing.T) {
 	cfg.GoJobs = map[Runner][][]Target{X86_64: {{target("lib/1:race")}, {target("lib/2:race")}, {target("ui:gates")}, {target("login/1:race")}, {target("login/2:race")}, {target("login:gates")}}}
 	got := cfg.cachePlan(nil, mainRef, mainRef, rootedImports)
 	for _, id := range []string{"go-login-1-race-x86-64", "go-login-2-race-x86-64"} {
-		if got.Roots[id] != "go-lib-2-race-x86-64" {
-			t.Errorf("%s rests on the root %q, want lib/2:race's job", id, got.Roots[id])
+		if want := map[Suite]string{Race: "go-lib-2-race-x86-64"}; !maps.Equal(got.Roots[id], want) {
+			t.Errorf("%s rests on the roots %v, want lib/2:race's job alone", id, got.Roots[id])
 		}
 	}
 	if got.Bases["go-login-1-race-x86-64"] != "go-login-2-race-x86-64" {
 		t.Errorf("login/1:race rests on the base %q, want its group's owner", got.Bases["go-login-1-race-x86-64"])
 	}
-	if got.Roots["go-login-gates-x86-64"] != "go-ui-gates-x86-64" {
-		t.Errorf("login:gates rests on the root %q, want ui:gates's job", got.Roots["go-login-gates-x86-64"])
+	if want := map[Suite]string{GoGates: "go-ui-gates-x86-64"}; !maps.Equal(got.Roots["go-login-gates-x86-64"], want) {
+		t.Errorf("login:gates rests on the roots %v, want ui:gates's job alone", got.Roots["go-login-gates-x86-64"])
 	}
 }
 
@@ -281,7 +281,8 @@ func TestValidateRefusesARootNoGoJobRunsAlone(t *testing.T) {
 
 // In ci/components.json the race-only jobs of components importing desktop
 // rest on desktop's race job, the gates jobs on desktop's gates job, desktop's
-// race job on lib's race job, and every aarch64 job importing ui on ui's job;
+// race job on lib's race job, a job running both suites on a root of each, and
+// every aarch64 job importing ui on ui's job;
 // the roots' own groups rest on none.
 func TestTheRepositorysJobsRestOnTheirRunnersRoots(t *testing.T) {
 	cfg, err := load(repository())
@@ -293,27 +294,28 @@ func TestTheRepositorysJobsRestOnTheirRunnersRoots(t *testing.T) {
 		t.Fatal(err)
 	}
 	roots := cfg.cacheRoots(imports)
-	for id, want := range map[string]string{
-		"go-settings-1-race-x86-64":                                         "go-desktop-race-x86-64",
-		"go-settings-5-race-x86-64":                                         "go-desktop-race-x86-64",
-		"go-shell-1-race-shell-3-race-x86-64":                               "go-desktop-race-x86-64",
-		"go-desktop-race-x86-64":                                            "go-lib-2-race-x86-64",
-		"go-viewer-login-race-power-mail-x86-64":                            "go-desktop-gates-x86-64",
-		"go-shell-4-gates-x86-64":                                           "go-desktop-gates-x86-64",
-		"go-lib-gates-files-x86-64":                                         "go-desktop-gates-x86-64",
-		"go-secrets-settings-gates-x86-64":                                  "go-desktop-gates-x86-64",
-		"go-wm-aarch64":                                                     "go-ui-aarch64",
-		"go-lib-polkit-splash-mcp-ctl-aarch64":                              "go-ui-aarch64",
-		"go-settings-login-secrets-power-desktop-viewer-files-mail-aarch64": "go-ui-aarch64",
-		"go-shell-aarch64":                                                  "go-ui-aarch64",
+	for id, want := range map[string]map[Suite]string{
+		"go-settings-1-race-x86-64":                                         {Race: "go-desktop-race-x86-64"},
+		"go-settings-5-race-x86-64":                                         {Race: "go-desktop-race-x86-64"},
+		"go-shell-1-race-shell-3-race-x86-64":                               {Race: "go-desktop-race-x86-64"},
+		"go-desktop-race-x86-64":                                            {Race: "go-lib-2-race-x86-64"},
+		"go-viewer-login-race-power-mail-x86-64":                            {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
+		"go-shell-4-gates-x86-64":                                           {GoGates: "go-desktop-gates-x86-64"},
+		"go-lib-gates-files-x86-64":                                         {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
+		"go-secrets-settings-gates-x86-64":                                  {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
+		"go-wm-aarch64":                                                     {GoGates: "go-ui-aarch64"},
+		"go-lib-polkit-splash-mcp-ctl-aarch64":                              {GoGates: "go-ui-aarch64"},
+		"go-settings-login-secrets-power-desktop-viewer-files-mail-aarch64": {GoGates: "go-ui-aarch64"},
+		"go-shell-aarch64":                                                  {GoGates: "go-ui-aarch64"},
+		"go-mcp-splash-polkit-ctl-x86-64":                                   {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
 	} {
-		if roots[id] != want {
-			t.Errorf("%s rests on the root %q, want %s", id, roots[id], want)
+		if !maps.Equal(roots[id], want) {
+			t.Errorf("%s rests on the roots %v, want %v", id, roots[id], want)
 		}
 	}
 	for _, id := range []string{"go-lib-1-race-x86-64", "go-lib-2-race-x86-64", "go-desktop-gates-x86-64", "go-ui-aarch64"} {
 		if root, ok := roots[id]; ok {
-			t.Errorf("%s rests on the root %s, want none", id, root)
+			t.Errorf("%s rests on the roots %v, want none", id, root)
 		}
 	}
 }
@@ -517,20 +519,21 @@ func TestNoCacheIsStaleWhenThereAreNone(t *testing.T) {
 	}
 }
 
-func TestTheFallbackTheBaseAndTheRootJoinOnlyTheirJobsMatrixEntries(t *testing.T) {
+func TestTheFallbackTheBaseAndTheRootsJoinOnlyTheirJobsMatrixEntries(t *testing.T) {
 	p := plan(testConfig, []string{"lib", "ui"}, nil)
 	jobs := withCaches(p.Jobs, CachePlan{
 		Fallbacks: map[string]string{"go-ui-3-x86-64": "go-Linux-X64-go-ui-4-x86-64-1-1"},
 		Bases:     map[string]string{"go-lib-gates-x86-64": "go-ui-3-x86-64"},
-		Roots:     map[string]string{"go-ui-1-ui-2-lib-race-x86-64": "go-lib-gates-x86-64"},
+		Roots:     map[string]map[Suite]string{"go-ui-1-ui-2-lib-race-x86-64": {GoGates: "go-lib-gates-x86-64", Race: "go-lib-race-x86-64"}},
 	})
 	for _, m := range jobs {
 		data, err := json.Marshal(m)
 		if err != nil {
 			t.Fatal(err)
 		}
-		hasFallback, hasBase, hasRoot := strings.Contains(string(data), `"go-cache-fallback"`), strings.Contains(string(data), `"go-cache-base"`), strings.Contains(string(data), `"go-cache-root"`)
-		if want := m.ID == "go-ui-1-ui-2-lib-race-x86-64"; hasRoot != want || want && m.GoCacheRoot != "go-lib-gates-x86-64" {
+		hasFallback, hasBase := strings.Contains(string(data), `"go-cache-fallback"`), strings.Contains(string(data), `"go-cache-base"`)
+		hasGatesRoot, hasRaceRoot := strings.Contains(string(data), `"go-cache-gates-root"`), strings.Contains(string(data), `"go-cache-race-root"`)
+		if want := m.ID == "go-ui-1-ui-2-lib-race-x86-64"; hasGatesRoot != want || hasRaceRoot != want || want && (m.GoCacheGatesRoot != "go-lib-gates-x86-64" || m.GoCacheRaceRoot != "go-lib-race-x86-64") {
 			t.Errorf("%s encodes as %s", m.ID, data)
 		}
 		if want := m.ID == "go-ui-3-x86-64"; hasFallback != want || want && m.GoCacheFallback != "go-Linux-X64-go-ui-4-x86-64-1-1" {
@@ -540,7 +543,7 @@ func TestTheFallbackTheBaseAndTheRootJoinOnlyTheirJobsMatrixEntries(t *testing.T
 			t.Errorf("%s encodes as %s", m.ID, data)
 		}
 	}
-	if p.Jobs[0].GoCacheFallback != "" || p.Jobs[0].GoCacheBase != "" || p.Jobs[0].GoCacheRoot != "" {
+	if p.Jobs[0].GoCacheFallback != "" || p.Jobs[0].GoCacheBase != "" || p.Jobs[0].GoCacheGatesRoot != "" || p.Jobs[0].GoCacheRaceRoot != "" {
 		t.Error("withCaches changed the plan it was given")
 	}
 }

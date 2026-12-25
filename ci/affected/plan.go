@@ -138,8 +138,8 @@ type Config struct {
 	// GoCacheRoots names, for each runner, suites of components whose Go
 	// job's entry the runner's other Go jobs rest on, in the order they
 	// are tried: a job running a root's suite of a component that imports
-	// the root's component restores the first such root's entry first and
-	// leaves it out of its own. Each names a suite a Go job runs of that
+	// the root's component restores the entry of the first such root of
+	// each suite first and leaves it out of its own. Each names a suite a Go job runs of that
 	// component alone.
 	GoCacheRoots map[Runner][]Target `json:"go-cache-roots"`
 	// PackageInputs are the paths a packaged component's archive and
@@ -164,15 +164,16 @@ type Config struct {
 const componentPlaceholder = "{component}"
 
 type Matrix struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	Runner          string `json:"runner"`
-	Run             string `json:"run"`
-	KVM             bool   `json:"kvm"`
-	UserNS          bool   `json:"userns"`
-	GoCacheFallback string `json:"go-cache-fallback,omitempty"`
-	GoCacheBase     string `json:"go-cache-base,omitempty"`
-	GoCacheRoot     string `json:"go-cache-root,omitempty"`
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Runner           string `json:"runner"`
+	Run              string `json:"run"`
+	KVM              bool   `json:"kvm"`
+	UserNS           bool   `json:"userns"`
+	GoCacheFallback  string `json:"go-cache-fallback,omitempty"`
+	GoCacheBase      string `json:"go-cache-base,omitempty"`
+	GoCacheGatesRoot string `json:"go-cache-gates-root,omitempty"`
+	GoCacheRaceRoot  string `json:"go-cache-race-root,omitempty"`
 	// Timeout is the minutes the entry's build may take, past the build
 	// stage's own for the entries that fit it.
 	Timeout int `json:"timeout,omitempty"`

@@ -9,9 +9,9 @@ description: >-
   for a job that has saved none yet, such as a Go job a regrouping of
   go-jobs renamed, the go-cache-fallback the plan picked for it: the cache
   of another job that ran the most of its targets, so a renamed job starts
-  warm. A Go job the plan rests on its runner's root (go-cache-root), on
-  its cache group's owner (go-cache-base) or on both restores their newest
-  entries first, the root's before the owner's, notes every file of them,
+  warm. A Go job the plan rests on its runner's roots (go-cache-gates-root,
+  go-cache-race-root), on its cache group's owner (go-cache-base) or on
+  both restores their newest entries first, the roots' before the owner's, notes every file of them,
   and then its own entry over them: its own holds only what it compiled
   beyond theirs, which go-cache-save leaves out again.
   Package jobs rest on the Go job running shell's dist gate, whose entry
@@ -49,8 +49,11 @@ inputs:
   go-cache-fallback:
     description: The key of another job's Go build cache to restore when the job has saved none of its own, as the plan picks it; empty for none.
     default: ""
-  go-cache-root:
-    description: The id of the Go job whose entry the job restores before its base's and leaves out of its own, as the plan picks its runner's root; empty for none.
+  go-cache-gates-root:
+    description: The id of the Go job whose entry the job restores before its base's and leaves out of its own, as the plan picks its runner's root for the gates it runs; empty for none.
+    default: ""
+  go-cache-race-root:
+    description: The same for the race suites the job runs; empty for none.
     default: ""
   go-cache-base:
     description: The id of the job whose entry the job restores before its own and leaves out of it, as the plan picks its cache group's owner; empty for none.
@@ -82,14 +85,17 @@ outputs:
     description: The key to save the Go build cache under.
     value: ${{ steps.go-cache.outputs.cache-primary-key }}
   go-cache-shared-files:
-    description: The file listing every file the go-cache-root and go-cache-base entries restored, one path a line; empty when the job rests on neither.
+    description: The file listing every file the go-cache-gates-root, go-cache-race-root and go-cache-base entries restored, one path a line; empty when the job rests on none.
     value: ${{ steps.go-cache-shared-files.outputs.list }}
   go-cache-restored:
     description: '"true" when the job restored an entry, its own, its fallback, its root or its base, "false" when it starts cold.'
-    value: ${{ steps.go-cache.outputs.cache-matched-key != '' || steps.go-cache-root.outputs.cache-matched-key != '' || steps.go-cache-base.outputs.cache-matched-key != '' }}
-  go-cache-own:
-    description: '"true" when the job restored an entry of its own, not only its fallback, root or base.'
-    value: ${{ steps.go-cache.outputs.cache-matched-key != '' && startsWith(steps.go-cache.outputs.cache-matched-key, format('go-{0}-{1}-{2}-', runner.os, runner.arch, inputs.go-cache)) }}
+    value: ${{ steps.go-cache.outputs.cache-matched-key != '' || steps.go-cache-gates-root.outputs.cache-matched-key != '' || steps.go-cache-race-root.outputs.cache-matched-key != '' || steps.go-cache-base.outputs.cache-matched-key != '' }}
+  go-cache-holds-restored:
+    description: >-
+      "true" when the job's cache holds, however early its Go work stopped, whatever its next run would
+      restore if it saved nothing: it restored an entry of its own or its fallback, or it has a base and so
+      takes no fallback.
+    value: ${{ steps.go-cache.outputs.cache-matched-key != '' || inputs.go-cache-base != '' }}
   go-cache-save:
     description: Whether the job is to save the Go build cache, "true" when go-cache-save is and it did not restore that exact key.
     value: ${{ inputs.go-cache != '' && inputs.go-cache-save == 'true' && steps.go-cache.outputs.cache-hit != 'true' }}
@@ -157,14 +163,23 @@ runs:
           echo EOF
         } >> "$GITHUB_OUTPUT"
 
-    - if: inputs.go-cache != '' && inputs.go-cache-root != ''
-      id: go-cache-root
+    - if: inputs.go-cache != '' && inputs.go-cache-gates-root != ''
+      id: go-cache-gates-root
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.go-cache-path.outputs.path }}
-        key: go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-root }}-
+        key: go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-gates-root }}-
         restore-keys: |
-          go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-root }}-
+          go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-gates-root }}-
+
+    - if: inputs.go-cache != '' && inputs.go-cache-race-root != ''
+      id: go-cache-race-root
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.go-cache-path.outputs.path }}
+        key: go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-race-root }}-
+        restore-keys: |
+          go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-race-root }}-
 
     - if: inputs.go-cache != '' && inputs.go-cache-base != ''
       id: go-cache-base
@@ -175,7 +190,7 @@ runs:
         restore-keys: |
           go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-base }}-
 
-    - if: inputs.go-cache != '' && (inputs.go-cache-root != '' || inputs.go-cache-base != '')
+    - if: inputs.go-cache != '' && (inputs.go-cache-gates-root != '' || inputs.go-cache-race-root != '' || inputs.go-cache-base != '')
       id: go-cache-shared-files
       shell: bash
       env:
@@ -186,7 +201,7 @@ runs:
         while IFS= read -r dir; do
           if [ -d "$dir" ]; then find "$dir" -type f; fi
         done <<< "$CACHED" > "$list"
-        echo "the root and base entries restored $(wc -l < "$list") files"
+        echo "the shared entries restored $(wc -l < "$list") files"
         echo "list=${list}" >> "$GITHUB_OUTPUT"
 
     - if: inputs.go-cache != ''
@@ -206,7 +221,7 @@ runs:
         path: ~/go/pkg/mod/cache/download
         key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
 
-    - if: steps.go-cache.outputs.cache-matched-key != '' || steps.go-cache-root.outputs.cache-matched-key != '' || steps.go-cache-base.outputs.cache-matched-key != ''
+    - if: steps.go-cache.outputs.cache-matched-key != '' || steps.go-cache-gates-root.outputs.cache-matched-key != '' || steps.go-cache-race-root.outputs.cache-matched-key != '' || steps.go-cache-base.outputs.cache-matched-key != ''
       shell: bash
       env:
         MARKED: ${{ steps.go-cache-path.outputs.marked }}

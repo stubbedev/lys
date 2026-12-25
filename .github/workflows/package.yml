@@ -58,7 +58,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           go-cache: package-${{ inputs.component }}
-          go-cache-root: ${{ inputs.cache-root }}
+          go-cache-gates-root: ${{ inputs.cache-root }}
           go-cache-base: ${{ inputs.cache-base != '' && format('package-{0}', inputs.cache-base) || '' }}
           go-cache-save: ${{ inputs.save-caches }}
           substitute-only: ${{ inputs.substitute-only }}
@@ -106,7 +106,7 @@ jobs:
           marked: ${{ steps.setup.outputs.go-cache-marked }}
           key: ${{ steps.setup.outputs.go-cache-key }}
           completed: ${{ job.status == 'success' }}
-          own: ${{ steps.setup.outputs.go-cache-own }}
+          holds-restored: ${{ steps.setup.outputs.go-cache-holds-restored }}
           shared-files: ${{ steps.setup.outputs.go-cache-shared-files }}
 
   rpm:

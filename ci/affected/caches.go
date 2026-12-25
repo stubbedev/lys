@@ -26,7 +26,9 @@ type CachePlan struct {
 	Save      bool
 	Fallbacks map[string]string
 	Bases     map[string]string
-	Roots     map[string]string
+	// Roots maps each Go job to the jobs whose entries it rests on, one for
+	// each suite it runs that has a root.
+	Roots map[string]map[Suite]string
 	// PackageBases maps each packaged component to the one whose package
 	// job's entry its own package job rests on, "" for that one itself.
 	PackageBases map[string]string
@@ -204,16 +206,18 @@ func (cfg Config) groupOwners() map[string]string {
 	return owners
 }
 
-// cacheRoots maps each Go job to the owner of the cache group of the first
-// root its runner's go-cache-roots name that the job runs the suite of on
-// a component importing the root's component: the job restores that entry
-// before its group's base and its own, and leaves it out of its own. The
-// compiled packages of a component every other one imports (lib's race
-// build, desktop's gates) are in nearly every job's entry otherwise. The
-// jobs of a root's own group rest on its owner as their base alone.
-func (cfg Config) cacheRoots(imports map[string][]string) map[string]string {
+// cacheRoots maps each Go job, for each suite, to the owner of the cache
+// group of the first root of that suite its runner's go-cache-roots name
+// that the job runs the suite of on a component importing the root's
+// component: the job restores those entries before its group's base and its
+// own, and leaves them out of its own. The compiled packages of a component
+// every other one imports (lib's race build, desktop's gates) are in nearly
+// every job's entry otherwise, and the suites share few of them, so a job
+// running both rests on a root of each. The jobs of a root's own group rest
+// on its owner as their base alone.
+func (cfg Config) cacheRoots(imports map[string][]string) map[string]map[Suite]string {
 	owners := cfg.groupOwners()
-	roots := map[string]string{}
+	roots := map[string]map[Suite]string{}
 	for _, r := range runners {
 		ownerOf := map[string]string{}
 		for _, job := range cfg.GoJobs[r] {
@@ -223,10 +227,13 @@ func (cfg Config) cacheRoots(imports map[string][]string) map[string]string {
 			id := goJobID(job, r)
 			for _, root := range cfg.GoCacheRoots[r] {
 				owner := ownerOf[cfg.cacheGroup([]Target{root}, r)]
-				if owners[id] != owner && cfg.runsAnImporter(job, root, r, imports) {
-					roots[id] = owner
-					break
+				if _, rooted := roots[id][root.Suite]; rooted || owners[id] == owner || !cfg.runsAnImporter(job, root, r, imports) {
+					continue
 				}
+				if roots[id] == nil {
+					roots[id] = map[Suite]string{}
+				}
+				roots[id][root.Suite] = owner
 			}
 		}
 	}
@@ -419,7 +426,8 @@ func withCaches(jobs []Matrix, c CachePlan) []Matrix {
 	for i := range out {
 		out[i].GoCacheFallback = c.Fallbacks[out[i].ID]
 		out[i].GoCacheBase = c.Bases[out[i].ID]
-		out[i].GoCacheRoot = c.Roots[out[i].ID]
+		out[i].GoCacheGatesRoot = c.Roots[out[i].ID][GoGates]
+		out[i].GoCacheRaceRoot = c.Roots[out[i].ID][Race]
 	}
 	return out
 }

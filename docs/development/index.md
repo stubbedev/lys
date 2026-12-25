@@ -644,12 +644,15 @@ first runners. The jobs on the builds:
      owner's newest entry first, notes its files, restores its own over it,
      and before its save drops the owner's files again, so its entry holds
      only what it compiled beyond the owner's, and it takes no fallback. A
-     job whose Go work stopped early without an entry of its own saves
-     nothing, whether it restored nothing or only a root, base or fallback,
-     since what it compiled beyond those is a fragment that would stand in
-     for one: in run 49353943800 shell/1+3 race found no entry, failed at
+     job whose Go work stopped early after finding neither an entry of its
+     own nor a fallback, and that has no base, saves nothing, since what it
+     compiled is a fragment that would stand in for the fallback its next
+     run gets: in run 49353943800 shell/1+3 race found no entry, failed at
      the `go-packages` check and saved the 45 MB it had compiled, which the
-     next run restored as its own instead of a fallback. The plan job also
+     next run restored as its own instead of a fallback. One that did
+     restore an entry or a fallback saves it with what it compiled, so a
+     job past its 8 minutes when cold gets further every run instead of
+     starting cold for good. The plan job also
      deletes every entry a newer entry of its job on the same ref replaces,
      which a failed supersede leaves, and no job falls back to one. The
      `ci` job of a run that saves fails when the caches it leaves take more
@@ -673,10 +676,15 @@ first runners. The jobs on the builds:
      therefore names roots in `go-cache-roots` of `ci/components.json`,
      suites of components a Go job runs alone, tried in order: a job
      running a root's suite of a component that imports the root's
-     component, its tests included, rests on the root's job
-     (`go-cache-root`), restoring its entry before its group's base and
-     its own and dropping its files before the save, as a base's; the
-     jobs of the root's own group rest on its owner alone. Each extra
+     component, its tests included, rests on the root's job, for the gates
+     it runs and for its race suites on one each (`go-cache-gates-root`,
+     `go-cache-race-root`), restoring their entries before its group's base
+     and its own and dropping their files before the save, as a base's; the
+     jobs of the root's own group rest on its owner alone. A job running
+     both suites used to rest on the gates root alone and saved desktop's
+     race build again: with four such jobs run 51710513045 left 9.43e9
+     bytes without viewer login:race power mail's entry, which the eviction
+     had taken, and that job compiled cold past its 8 minutes. Each extra
      entry a job restores costs about 20 ms a MiB (run 49385241341
      restored 598 MiB in 12 s and saved as much in 12 s), so a root
      pays only when the job's entry shrinks by at least half the root:
