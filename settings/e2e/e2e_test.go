@@ -69,7 +69,7 @@ func start(t *testing.T) *session {
 
 func (s *session) reducedMotion() bool {
 	s.t.Helper()
-	out, err := s.Ctl("wm", "status", "--json")
+	out, err := s.Ctl("compositor", "status", "--json")
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func (s *session) reducedMotion() bool {
 		ReducedMotion bool `json:"reduced_motion"`
 	}
 	if err := json.Unmarshal([]byte(out), &status); err != nil {
-		s.t.Fatalf("lysctl wm status answered %q: %v", out, err)
+		s.t.Fatalf("lysctl compositor status answered %q: %v", out, err)
 	}
 	return status.ReducedMotion
 }
@@ -575,7 +575,7 @@ func TestTheShortcutRecorderHoldsLysWMsBindsOffAndWritesTheChord(t *testing.T) {
 		return strings.Contains(s.overrides(), "chord: SUPER + SHIFT + J")
 	}, "the recorded chord in lys-wm's syntax, taken by lys-wm")
 	waittest.UntilSlow(t, func() bool { return !s.inhibiting() }, "the inhibitor dropped once the chord was recorded")
-	if problems, err := s.Ctl("wm", "problems"); err != nil || strings.Contains(problems, "binds") {
+	if problems, err := s.Ctl("compositor", "problems"); err != nil || strings.Contains(problems, "binds") {
 		t.Fatalf("lys-wm reports %q, %v", problems, err)
 	}
 }
@@ -650,7 +650,7 @@ func TestARecordedAppShortcutPressesWhatTheAppRegistered(t *testing.T) {
 		o := s.overrides()
 		return strings.Contains(o, "chord: SUPER + ALT + R") && strings.Contains(o, "action: global org.example.Recorder:start")
 	}, "a global bind for the app's shortcut, taken by lys-wm")
-	if out, err := s.Ctl("wm", "dispatch", "global org.example.Recorder:start"); err != nil {
+	if out, err := s.Ctl("compositor", "dispatch", "global org.example.Recorder:start"); err != nil {
 		t.Fatalf("dispatch the bind's action: %v %s", err, out)
 	}
 	if !waittest.ForSlow(t, presses, "the app's shortcut to be pressed") {

@@ -24,7 +24,7 @@ def wait_for_region(x, y, w, h, condition, timeout):
 
 
 def launch(name):
-    machine.succeed(as_alice(f'lysctl wm dispatch "exec {params["launchers"][name]}"'))
+    machine.succeed(as_alice(f'lysctl compositor dispatch "exec {params["launchers"][name]}"'))
 
 
 def focus_workspace(workspace):
@@ -99,7 +99,7 @@ def check_launcher(name):
     digest, _, _ = region(*WORK_AREA)
     launch(name)
     wait_for_region(*WORK_AREA, f"$1 != \"{digest}\"", 120)
-    machine.wait_until_succeeds(as_alice("lysctl wm layers --json") + " | jq -e 'any(.[]; .keyboard_interactivity == \"exclusive\")'", timeout=60)
+    machine.wait_until_succeeds(as_alice("lysctl compositor layers --json") + " | jq -e 'any(.[]; .keyboard_interactivity == \"exclusive\")'", timeout=60)
     machine.send_key("esc")
     machine.wait_until_fails(f"pgrep -u {USER} {name}", timeout=60)
 

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/calendar"
 	"github.com/stubbedev/lys/ctl/ops/capture"
 	"github.com/stubbedev/lys/ctl/ops/clipboard"
+	"github.com/stubbedev/lys/ctl/ops/compositor"
 	"github.com/stubbedev/lys/ctl/ops/config"
 	"github.com/stubbedev/lys/ctl/ops/file"
 	"github.com/stubbedev/lys/ctl/ops/focus"
@@ -39,7 +40,6 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/widget"
 	"github.com/stubbedev/lys/ctl/ops/wifi"
 	"github.com/stubbedev/lys/ctl/ops/window"
-	"github.com/stubbedev/lys/ctl/ops/wm"
 	"github.com/stubbedev/lys/ctl/ops/workspace"
 	settings "github.com/stubbedev/lys/desktop/config"
 )
@@ -55,6 +55,7 @@ func Nouns(c *dial.Connections) []op.Noun {
 		calendar.Noun(c),
 		capture.Noun(c),
 		clipboard.Noun(c),
+		compositor.Noun(),
 		config.Noun(settings.StderrDiagnostics),
 		file.Noun(c),
 		focus.Noun(c),
@@ -81,7 +82,6 @@ func Nouns(c *dial.Connections) []op.Noun {
 		widget.Noun(c),
 		wifi.Noun(c),
 		window.Noun(),
-		wm.Noun(),
 		workspace.Noun(),
 	}
 }

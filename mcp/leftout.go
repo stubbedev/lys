@@ -10,6 +10,9 @@ type omission struct{ tool, why string }
 var leftOut = [...]omission{
 	{"capture_region", "it waits for the user to drag a region; capture_output and capture_window take their picture without them"},
 	{"capture_toggle", "capture_start and capture_stop say which of the two is meant"},
+	{"compositor_binary", "only compositor_upgrade has a use for it"},
+	{"compositor_exit", "session_logout ends the session"},
+	{"compositor_upgrade", "it runs any program as the compositor of the session"},
 	{"config_schema", "it is the whole schema of the config file; config_sections, config_list and config_default tell of a setting"},
 	{"login_apply_config", "the login screen is the administrator's"},
 	{"login_check_pam", "it is a check for who sets the machine up"},
@@ -22,9 +25,6 @@ var leftOut = [...]omission{
 	{"shell_stop", "the shell is what asks the user before a call and what the answers come from"},
 	{"vpn_complete_sign_in", "the desktop runs it with the address that the browser was sent to"},
 	{"window_pick", "it waits for the user to click a window; window_list tells of all of them"},
-	{"wm_binary", "only wm_upgrade has a use for it"},
-	{"wm_exit", "session_logout ends the session"},
-	{"wm_upgrade", "it runs any program as the compositor of the session"},
 }
 
 func isLeftOut(tool string) bool {

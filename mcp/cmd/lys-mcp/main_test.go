@@ -50,7 +50,7 @@ func TestWhatAskedBeforeItWasAnOperationStillAsks(t *testing.T) {
 		{"secrets.vault_field", "vault_get", `{"item":"Bank"}`},
 		{"settings.reset_all", "config_reset_all", "{}"},
 		{"windows.close", "window_close", `{"window":7}`},
-		{"windows.dispatch", "wm_dispatch", `{"action":["closewindow 7"]}`},
+		{"windows.dispatch", "compositor_dispatch", `{"action":["closewindow 7"]}`},
 	} {
 		if _, outcome, _ := reg.Call(t.Context(), tool.now, json.RawMessage(tool.args)); outcome != mcp.OutcomeDenied || asked.asked != i+1 {
 			t.Errorf("%s, which was %s, ended with %s and %d questions, want it refused", tool.now, tool.before, outcome, asked.asked)

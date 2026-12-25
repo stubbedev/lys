@@ -543,6 +543,7 @@
       "ctl/ops/calendar",
       "ctl/ops/capture",
       "ctl/ops/clipboard",
+      "ctl/ops/compositor",
       "ctl/ops/config",
       "ctl/ops/file",
       "ctl/ops/focus",
@@ -569,7 +570,6 @@
       "ctl/ops/widget",
       "ctl/ops/wifi",
       "ctl/ops/window",
-      "ctl/ops/wm",
       "ctl/ops/workspace",
       "desktop/config"
     ],
@@ -894,6 +894,38 @@
       "strings",
       "testing",
       "unicode/utf8"
+    ]
+  },
+  "ctl/ops/compositor": {
+    "imports": [
+      "ctl/dial",
+      "ctl/locale",
+      "ctl/op",
+      "ctl/ops/internal/action",
+      "ctl/ops/internal/switched",
+      "lib/wmipc",
+      "lib/wmipc/wmclient"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "encoding/json/v2",
+      "errors",
+      "iter",
+      "slices",
+      "strconv",
+      "strings"
+    ],
+    "testImports": [
+      "ctl/cli/actiontest",
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/service/lyswm/lyswmtest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "ctl/ops/config": {
@@ -1997,38 +2029,6 @@
     ],
     "testExternal": [
       "encoding/json/jsontext",
-      "testing"
-    ]
-  },
-  "ctl/ops/wm": {
-    "imports": [
-      "ctl/dial",
-      "ctl/locale",
-      "ctl/op",
-      "ctl/ops/internal/action",
-      "ctl/ops/internal/switched",
-      "lib/wmipc",
-      "lib/wmipc/wmclient"
-    ],
-    "external": [
-      "bytes",
-      "context",
-      "encoding/json/v2",
-      "errors",
-      "iter",
-      "slices",
-      "strconv",
-      "strings"
-    ],
-    "testImports": [
-      "ctl/cli/actiontest",
-      "ctl/cli/clitest",
-      "ctl/ops/opstest",
-      "desktop/service/lyswm/lyswmtest",
-      "lib/testbuild",
-      "lib/testhome"
-    ],
-    "testExternal": [
       "testing"
     ]
   },

@@ -19,7 +19,7 @@ machine.succeed(f"ps -L -o cls=,rtprio= -p {compositor} | grep -Eq '^ *RR +2$'")
 [spawner] = machine.succeed("pgrep -x lys-wm-spawner").split()
 assert machine.succeed(f"ps -o ppid= -p {spawner}").strip() == compositor, "the spawner is not lys-wm's child"
 machine.succeed(f"grep -E '^Max realtime timeout +unlimited +unlimited ' /proc/{spawner}/limits")
-machine.succeed(as_alice('lysctl wm dispatch "exec sleep 4242"'))
+machine.succeed(as_alice('lysctl compositor dispatch "exec sleep 4242"'))
 [client] = machine.wait_until_succeeds("pgrep -f '^sleep 4242$'", timeout=30).split()
 limits = machine.succeed(f"grep -E '^Max realtime timeout ' /proc/{client}/limits")
 assert limits.split()[3:5] == ["unlimited", "unlimited"], f"a client lys-wm spawned under its lowered RLIMIT_RTTIME got {limits!r}, not the unlimited one lys-wm started with"
@@ -31,7 +31,7 @@ if ordinary:
 assert not ordinary, f"the compositor thread was demoted while it drew ordinary frames: {ordinary}"
 threads = f"ps -L -o cls=,rtprio= -p {compositor} | grep -Ec '^ *RR +1$'"
 raised = machine.succeed(threads).strip()
-machine.succeed(as_alice('lysctl wm dispatch "debug spin 500"'))
+machine.succeed(as_alice('lysctl compositor dispatch "debug spin 500"'))
 try:
     machine.wait_until_succeeds(f"{demoted} | grep -c . | grep -qx 1", timeout=30)
     machine.succeed("journalctl -b --no-pager -t lys-wm | grep -E 'internal/compositor\\.spinPreemptibly\\('")

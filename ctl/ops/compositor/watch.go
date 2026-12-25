@@ -1,4 +1,4 @@
-package wm
+package compositor
 
 import (
 	"bytes"
@@ -48,16 +48,16 @@ type watchParams struct {
 func watch(on op.Service[compositor]) op.Operation {
 	return op.Watch(on, op.WatchSpec[compositor, watchParams, Event]{
 		Verb:    "watch",
-		Summary: locale.Key("wm-watch"),
-		Help:    locale.Key("wm-watch-help"),
+		Summary: locale.Key("compositor-watch"),
+		Help:    locale.Key("compositor-watch-help"),
 		Examples: []op.Example{
-			{Args: "--json", Does: locale.Key("wm-watch-example-1")},
-			{Args: "submap --snapshot", Does: locale.Key("wm-watch-example-2")},
+			{Args: "--json", Does: locale.Key("compositor-watch-example-1")},
+			{Args: "submap --snapshot", Does: locale.Key("compositor-watch-example-2")},
 		},
 		Params: func(p *watchParams) []op.Param {
 			return []op.Param{
-				op.OptionalArg("event", &p.Events, locale.Key("wm-watch-event")),
-				op.Flag("snapshot", &p.Snapshot, locale.Key("wm-watch-snapshot")).Short('s'),
+				op.OptionalArg("event", &p.Events, locale.Key("compositor-watch-event")),
+				op.Flag("snapshot", &p.Snapshot, locale.Key("compositor-watch-snapshot")).Short('s'),
 			}
 		},
 		Run:  follow,

@@ -152,7 +152,7 @@ func Start(t *testing.T, config string) *Session {
 			t.Fatalf("lys-wm exited: %v\n%s", waitErr, s.logs.String())
 		default:
 		}
-		_, err := s.Ctl("wm", "binary")
+		_, err := s.Ctl("compositor", "binary")
 		return err == nil
 	}, "lys-wm to answer")
 	return s

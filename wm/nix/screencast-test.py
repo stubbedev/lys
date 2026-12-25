@@ -33,7 +33,7 @@ def windows():
 
 
 def launch(name):
-    machine.succeed(as_alice(f'lysctl wm dispatch "exec {params["launchers"][name]}"'))
+    machine.succeed(as_alice(f'lysctl compositor dispatch "exec {params["launchers"][name]}"'))
 
 
 def cpu_times():

@@ -16,7 +16,7 @@ import (
 func (h *Harness) ctl(action string) {
 	h.t.Helper()
 	if err := h.lysWM().Dispatch(h.t.Context(), action); err != nil {
-		h.t.Fatalf("lysctl wm dispatch %s: %v", action, err)
+		h.t.Fatalf("lysctl compositor dispatch %s: %v", action, err)
 	}
 }
 

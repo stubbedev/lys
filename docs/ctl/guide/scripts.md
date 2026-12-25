@@ -37,12 +37,12 @@ done
 ```
 
 `lysctl notification incoming` prints each notification as it arrives, and
-`lysctl wm watch` the events of the compositor, all of them or the ones you
+`lysctl compositor watch` the events of the compositor, all of them or the ones you
 name:
 
 ```sh
 lysctl notification incoming --json | jq -r --unbuffered '"\(.app): \(.summary)"'
-lysctl wm watch submap --snapshot
+lysctl compositor watch submap --snapshot
 ```
 
 A program that reads from a pipe may keep lines back until it has many. `jq`

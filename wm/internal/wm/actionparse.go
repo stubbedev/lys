@@ -288,7 +288,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name:    "dismissconfignotice",
-		Summary: "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds.",
+		Summary: "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds.",
 		parse:   bare(DismissConfigNoticeAction{}),
 	},
 	{
@@ -644,7 +644,7 @@ func ParseAction(text string) (Action, error) {
 
 func Reference() string {
 	var b strings.Builder
-	b.WriteString("# Actions\n\nEvery keybind, every `gestures` entry with an `action` and `lysctl wm dispatch` takes one of these. A gesture can also drive something directly: see `gestures` in config.md. This file is generated from `wm.Actions`; run `go test ./internal/wm -update` after changing them.\n\n| Action | Arguments | Effect |\n| --- | --- | --- |\n")
+	b.WriteString("# Actions\n\nEvery keybind, every `gestures` entry with an `action` and `lysctl compositor dispatch` takes one of these. A gesture can also drive something directly: see `gestures` in config.md. This file is generated from `wm.Actions`; run `go test ./internal/wm -update` after changing them.\n\n| Action | Arguments | Effect |\n| --- | --- | --- |\n")
 	for _, spec := range Actions {
 		args := spec.Args
 		if args != "" {

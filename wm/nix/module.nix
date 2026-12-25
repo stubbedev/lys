@@ -14,7 +14,7 @@
     lysctl,
   }: {
     description = "Move the running lys-wm session to the lys-wm installed with it";
-    exec = "${lysctl} wm upgrade --notice ${lib.getExe cfg.package}";
+    exec = "${lysctl} compositor upgrade --notice ${lib.getExe cfg.package}";
     refused = 4;
     clients = lib.optional (cfg.clients != {}) "${pkgs.writeShellScript "lys-wm-restart-clients" ''
       set -euo pipefail

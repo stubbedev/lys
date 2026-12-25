@@ -23,7 +23,7 @@ pkgs: let
   };
   scoped = name: "echo $$ > /tmp/scoped-${name}; exec sleep infinity";
   dispatch = pkgs.writeShellScript "dispatch-scoped" ''
-    exec lysctl wm dispatch 'exec ${scoped "dispatch"}'
+    exec lysctl compositor dispatch 'exec ${scoped "dispatch"}'
   '';
 in {
   name = "autostart";

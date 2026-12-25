@@ -129,6 +129,25 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `clipboard_remove` | destructive | Forget an entry, pinned or not. |
 | `clipboard_clear` | destructive | Forget every entry that is not pinned. |
 
+## compositor
+
+[`lysctl compositor`](/ctl/reference/compositor)
+
+| Tool | Effect | What it does |
+| --- | --- | --- |
+| `compositor_status` | read | Show the state of the compositor. |
+| `compositor_reload` | write | Read the config again and list what of it was not applied. A config that cannot be read is refused, and the running one stays. |
+| `compositor_problems` | read | List what the last load of the config did not apply. |
+| `compositor_dismiss_notice` | write | Hide the notice on screen about the config or a failed upgrade. |
+| `compositor_dispatch` | destructive | Run actions by their names, as a keybind does. Each ACTION is one action with its arguments, quoted. They run in order and at once, and stop at the first that fails. https://stubbedev.github.io/lys/wm/actions lists them; most have a command of their own under window, workspace, output and input. |
+| `compositor_binds` | read | List the keybinds. |
+| `compositor_submap` | write | Print or choose the submap whose binds are in force. |
+| `compositor_layers` | read | List the bars, panels and wallpapers. |
+| `compositor_overview` | write | Print whether the overview is open, or open and close it. |
+| `compositor_show_desktop` | write | Slide the windows aside to reach the desktop, or back. |
+| `compositor_cast` | read | Print what the dynamic screencasts show. The cast commands of window and output point them at one. |
+| `compositor_stop_cast` | write | Show nothing in the dynamic screencasts. |
+
 ## config
 
 [`lysctl config`](/ctl/reference/config)
@@ -533,25 +552,6 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `window_column_layout` | write | Show the windows of a window's column stacked or as tabs. It is for a scrolling workspace. |
 | `window_set` | write | Give a window a rule of its own until it closes. KEY and VALUE are those of a window rule in lys-wm's config, and win over every rule there. |
 | `window_cast` | write | Show a window in the dynamic screencasts. A dynamic screencast goes on without a stop when it is pointed at something else. |
-
-## wm
-
-[`lysctl wm`](/ctl/reference/wm)
-
-| Tool | Effect | What it does |
-| --- | --- | --- |
-| `wm_status` | read | Show the state of the compositor. |
-| `wm_reload` | write | Read the config again and list what of it was not applied. A config that cannot be read is refused, and the running one stays. |
-| `wm_problems` | read | List what the last load of the config did not apply. |
-| `wm_dismiss_notice` | write | Hide the notice on screen about the config or a failed upgrade. |
-| `wm_dispatch` | destructive | Run actions by their names, as a keybind does. Each ACTION is one action with its arguments, quoted. They run in order and at once, and stop at the first that fails. https://stubbedev.github.io/lys/wm/actions lists them; most have a command of their own under window, workspace, output and input. |
-| `wm_binds` | read | List the keybinds. |
-| `wm_submap` | write | Print or choose the submap whose binds are in force. |
-| `wm_layers` | read | List the bars, panels and wallpapers. |
-| `wm_overview` | write | Print whether the overview is open, or open and close it. |
-| `wm_show_desktop` | write | Slide the windows aside to reach the desktop, or back. |
-| `wm_cast` | read | Print what the dynamic screencasts show. The cast commands of window and output point them at one. |
-| `wm_stop_cast` | write | Show nothing in the dynamic screencasts. |
 
 ## workspace
 

@@ -46,7 +46,7 @@ const takeoverGateEnv = "LYS_WM_TAKEOVER_GATE"
 
 var errRefused = errors.New("refused, nothing changed")
 
-var errNoHolder = fmt.Errorf("%w: this session started without --holder, so it cannot move to another binary. Add --holder to the command that starts lys-wm and log in again; until then, lysctl wm reload reads the config and logging out moves to a new binary", errRefused)
+var errNoHolder = fmt.Errorf("%w: this session started without --holder, so it cannot move to another binary. Add --holder to the command that starts lys-wm and log in again; until then, lysctl compositor reload reads the config and logging out moves to a new binary", errRefused)
 
 type preflightInfo struct {
 	Format   int      `json:"format"`

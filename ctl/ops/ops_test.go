@@ -91,6 +91,7 @@ func TestAnAreaIsNamed(t *testing.T) {
 func TestAnOperationTellsWhichFilesItTouches(t *testing.T) {
 	left := map[string]string{
 		"app start":          "hands the file to the app",
+		"compositor upgrade": "runs the program",
 		"file list":          "tells the names of the files",
 		"file open":          "hands the file to its app",
 		"file reveal":        "shows the file",
@@ -100,7 +101,6 @@ func TestAnOperationTellsWhichFilesItTouches(t *testing.T) {
 		"portal show-dialog": "shows the image",
 		"wallpaper cycle":    "shows the images",
 		"wallpaper set":      "shows the image",
-		"wm upgrade":         "runs the program",
 	}
 	for _, noun := range Nouns(dial.New()) {
 		for _, operation := range noun.Operations() {

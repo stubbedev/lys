@@ -1,4 +1,4 @@
-package wm
+package compositor
 
 import (
 	"testing"
@@ -46,7 +46,7 @@ func TestWatchFollowsLysWM(t *testing.T) {
 
 func TestACommandReachesLysWM(t *testing.T) {
 	fake := lyswmtest.Start(t)
-	if got := clitest.Run(Noun(), "wm", "dispatch", "workspace 3"); (got != clitest.Outcome{}) {
+	if got := clitest.Run(Noun(), "compositor", "dispatch", "workspace 3"); (got != clitest.Outcome{}) {
 		t.Fatalf("got %+v", got)
 	}
 	fake.ExpectDispatch(t, "workspace 3")

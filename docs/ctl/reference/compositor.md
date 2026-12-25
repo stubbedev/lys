@@ -1,11 +1,11 @@
 ---
-title: wm
+title: compositor
 outline: 2
 ---
 
 <div v-pre>
 
-# lysctl wm
+# lysctl compositor
 
 The compositor lys-wm: its config, its binds and its actions.
 
@@ -14,7 +14,7 @@ The compositor lys-wm: its config, its binds and its actions.
 Show the state of the compositor. It changes nothing.
 
 ```sh
-lysctl wm status [OPTION]...
+lysctl compositor status [OPTION]...
 ```
 
 With `--json` it prints an object:
@@ -37,7 +37,7 @@ With `--json` it prints an object:
 Print the path of the lys-wm the session runs. It changes nothing.
 
 ```sh
-lysctl wm binary [OPTION]...
+lysctl compositor binary [OPTION]...
 ```
 
 With `--json` it prints a string.
@@ -47,7 +47,7 @@ With `--json` it prints a string.
 Read the config again and list what of it was not applied. It changes what can be changed back.
 
 ```sh
-lysctl wm reload [OPTION]...
+lysctl compositor reload [OPTION]...
 ```
 
 A config that cannot be read is refused, and the running one stays.
@@ -64,7 +64,7 @@ With `--json` it prints an object:
 List what the last load of the config did not apply. It changes nothing.
 
 ```sh
-lysctl wm problems [OPTION]...
+lysctl compositor problems [OPTION]...
 ```
 
 With `--json` it prints an object:
@@ -79,7 +79,7 @@ With `--json` it prints an object:
 Hide the notice on screen about the config or a failed upgrade. It changes what can be changed back.
 
 ```sh
-lysctl wm dismiss-notice [OPTION]...
+lysctl compositor dismiss-notice [OPTION]...
 ```
 
 With `--json` it prints an empty object.
@@ -89,7 +89,7 @@ With `--json` it prints an empty object.
 Run actions by their names, as a keybind does. What it does cannot be undone.
 
 ```sh
-lysctl wm dispatch ACTION... [OPTION]...
+lysctl compositor dispatch ACTION... [OPTION]...
 ```
 
 Each ACTION is one action with its arguments, quoted. They run in order and at once, and stop at the first that fails. https://stubbedev.github.io/lys/wm/actions lists them; most have a command of their own under window, workspace, output and input.
@@ -100,11 +100,11 @@ Each ACTION is one action with its arguments, quoted. They run in order and at o
 
 ```sh
 # start a terminal from the compositor
-lysctl wm dispatch "exec foot"
+lysctl compositor dispatch "exec foot"
 # start one on workspace 3
-lysctl wm dispatch "workspace 3" "exec foot"
+lysctl compositor dispatch "workspace 3" "exec foot"
 # show what each frame draws anew
-lysctl wm dispatch "debug damage on"
+lysctl compositor dispatch "debug damage on"
 ```
 
 With `--json` it prints an empty object.
@@ -114,7 +114,7 @@ With `--json` it prints an empty object.
 Print what happens until lys-wm exits. It changes nothing.
 
 ```sh
-lysctl wm watch [EVENT...] [OPTION]...
+lysctl compositor watch [EVENT...] [OPTION]...
 ```
 
 https://stubbedev.github.io/lys/wm/ipc describes the events.
@@ -129,9 +129,9 @@ https://stubbedev.github.io/lys/wm/ipc describes the events.
 
 ```sh
 # print every event, one JSON object on a line
-lysctl wm watch --json
+lysctl compositor watch --json
 # print the submap now and whenever it changes
-lysctl wm watch submap --snapshot
+lysctl compositor watch submap --snapshot
 ```
 
 With `--json` it prints for each value, on a line of its own, any JSON.
@@ -141,7 +141,7 @@ With `--json` it prints for each value, on a line of its own, any JSON.
 List the keybinds. It changes nothing.
 
 ```sh
-lysctl wm binds [OPTION]...
+lysctl compositor binds [OPTION]...
 ```
 
 With `--json` it prints an array of objects:
@@ -161,7 +161,7 @@ With `--json` it prints an array of objects:
 Print or choose the submap whose binds are in force. It changes what can be changed back.
 
 ```sh
-lysctl wm submap [SUBMAP] [OPTION]...
+lysctl compositor submap [SUBMAP] [OPTION]...
 ```
 
 | Argument | Meaning |
@@ -170,9 +170,9 @@ lysctl wm submap [SUBMAP] [OPTION]...
 
 ```sh
 # switch to the binds of the submap resize
-lysctl wm submap resize
+lysctl compositor submap resize
 # go back to the default binds
-lysctl wm submap reset
+lysctl compositor submap reset
 ```
 
 With `--json` it prints an object:
@@ -186,7 +186,7 @@ With `--json` it prints an object:
 List the bars, panels and wallpapers. It changes nothing.
 
 ```sh
-lysctl wm layers [OPTION]...
+lysctl compositor layers [OPTION]...
 ```
 
 With `--json` it prints an array of objects:
@@ -209,7 +209,7 @@ With `--json` it prints an array of objects:
 Print whether the overview is open, or open and close it. It changes what can be changed back.
 
 ```sh
-lysctl wm overview [STATE] [OPTION]...
+lysctl compositor overview [STATE] [OPTION]...
 ```
 
 | Argument | Meaning |
@@ -222,9 +222,9 @@ lysctl wm overview [STATE] [OPTION]...
 
 ```sh
 # open the overview, or close it
-lysctl wm overview toggle
+lysctl compositor overview toggle
 # show every window of the focused app
-lysctl wm overview on --of app
+lysctl compositor overview on --of app
 ```
 
 With `--json` it prints an object:
@@ -238,7 +238,7 @@ With `--json` it prints an object:
 Slide the windows aside to reach the desktop, or back. It changes what can be changed back.
 
 ```sh
-lysctl wm show-desktop STATE [OPTION]...
+lysctl compositor show-desktop STATE [OPTION]...
 ```
 
 | Argument | Meaning |
@@ -256,7 +256,7 @@ With `--json` it prints an empty object.
 Print what the dynamic screencasts show. It changes nothing.
 
 ```sh
-lysctl wm cast [OPTION]...
+lysctl compositor cast [OPTION]...
 ```
 
 The cast commands of window and output point them at one.
@@ -274,7 +274,7 @@ With `--json` it prints an object:
 Show nothing in the dynamic screencasts. It changes what can be changed back.
 
 ```sh
-lysctl wm stop-cast [OPTION]...
+lysctl compositor stop-cast [OPTION]...
 ```
 
 With `--json` it prints an empty object.
@@ -284,7 +284,7 @@ With `--json` it prints an empty object.
 Move the session to another lys-wm, keeping its windows. It changes what can be changed back.
 
 ```sh
-lysctl wm upgrade BINARY [OPTION]...
+lysctl compositor upgrade BINARY [OPTION]...
 ```
 
 It is refused, and the session stays as it was, when a client cannot be kept.
@@ -299,7 +299,7 @@ It is refused, and the session stays as it was, when a client cannot be kept.
 
 ```sh
 # move to the installed lys-wm
-lysctl wm upgrade "$(command -v lys-wm)"
+lysctl compositor upgrade "$(command -v lys-wm)"
 ```
 
 With `--json` it prints an object:
@@ -318,7 +318,7 @@ With `--json` it prints an object:
 End the session. What it does cannot be undone. It may ask first, and `--yes` answers yes.
 
 ```sh
-lysctl wm exit [OPTION]...
+lysctl compositor exit [OPTION]...
 ```
 
 | Option | Meaning |

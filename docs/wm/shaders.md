@@ -11,7 +11,7 @@ outputs:
 ```
 
 The path is absolute, starts with `~/`, or is relative to the config file.
-`lysctl wm reload` rereads it with the rest of the config. An output without a
+`lysctl compositor reload` rereads it with the rest of the config. An output without a
 shader has no extra pass and scans out fullscreen windows directly.
 
 ## The language

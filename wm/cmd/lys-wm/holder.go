@@ -47,7 +47,7 @@ func (h *holder) spawn(binary string, args []string, extra []*os.File, stderr *o
 	}
 	child := os.NewFile(uintptr(pair[1]), "holder")
 	defer child.Close()
-	cmd := exec.Command(binary, args...) //nolint:gosec // this process's own image, or the path the user named in lysctl wm upgrade
+	cmd := exec.Command(binary, args...) //nolint:gosec // this process's own image, or the path the user named in lysctl compositor upgrade
 	cmd.ExtraFiles = append([]*os.File{child}, extra...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, stderr
 	cmd.Env = append(os.Environ(), holderEnv+"="+strconv.Itoa(holderFD))

@@ -1,4 +1,4 @@
-package wm
+package compositor
 
 import (
 	"context"
@@ -92,7 +92,7 @@ func start() (op.Noun, *actiontest.Recorder) {
 }
 
 func run(fake *fakeCompositor, args ...string) clitest.Outcome {
-	return clitest.Run(noun(clitest.Service[compositor](fake)), append([]string{"wm"}, args...)...)
+	return clitest.Run(noun(clitest.Service[compositor](fake)), append([]string{"compositor"}, args...)...)
 }
 
 func TestReading(t *testing.T) {
@@ -194,8 +194,8 @@ func TestAnUpgradeThatIsRefusedIsToldFromOneThatFailed(t *testing.T) {
 		want    clitest.Outcome
 	}{
 		{"done", moved, nil, clitest.Outcome{Out: "Binary\t/new/lys-wm\nUpgraded\tyes\nProcess\t7\nClients\t2\nWindows\t3\n"}},
-		{"refused", wmipc.UpgradeResult{Refused: "the session is locked"}, nil, clitest.Outcome{Status: 4, Err: "lysctl wm upgrade: the fake service: the session is locked\n"}},
-		{"failed", wmipc.UpgradeResult{}, wmipc.Refusal(errors.New("the new lys-wm did not take over")), clitest.Outcome{Status: 1, Err: "lysctl wm upgrade: the fake service: the new lys-wm did not take over\n"}},
+		{"refused", wmipc.UpgradeResult{Refused: "the session is locked"}, nil, clitest.Outcome{Status: 4, Err: "lysctl compositor upgrade: the fake service: the session is locked\n"}},
+		{"failed", wmipc.UpgradeResult{}, wmipc.Refusal(errors.New("the new lys-wm did not take over")), clitest.Outcome{Status: 1, Err: "lysctl compositor upgrade: the fake service: the new lys-wm did not take over\n"}},
 	} {
 		fake := &fakeCompositor{upgrade: tc.upgrade, Failure: tc.failure}
 		on := clitest.Service[compositor](fake)
@@ -205,7 +205,7 @@ func TestAnUpgradeThatIsRefusedIsToldFromOneThatFailed(t *testing.T) {
 			}
 			return op.Failed
 		}
-		got := clitest.Run(noun(on), "wm", "upgrade", "--notice", "/new/lys-wm")
+		got := clitest.Run(noun(on), "compositor", "upgrade", "--notice", "/new/lys-wm")
 		if got != tc.want || fake.asked != (wmipc.UpgradeParams{Binary: "/new/lys-wm", Notice: true}) {
 			t.Errorf("%s: got %+v after asking for %+v, want %+v", tc.name, got, fake.asked, tc.want)
 		}
@@ -213,7 +213,7 @@ func TestAnUpgradeThatIsRefusedIsToldFromOneThatFailed(t *testing.T) {
 }
 
 func TestWatch(t *testing.T) {
-	const ended = "lysctl wm watch: the fake service: the event stream ended\n"
+	const ended = "lysctl compositor watch: the fake service: the event stream ended\n"
 	for _, tc := range []struct {
 		args    string
 		watched []wmipc.EventKind

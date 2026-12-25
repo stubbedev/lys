@@ -1,6 +1,6 @@
-// Package wm is the operations on lys-wm itself: its config, its state
+// Package compositor is the operations on lys-wm itself: its config, its state
 // beyond the windows and outputs, and every action by its name.
-package wm
+package compositor
 
 import (
 	"context"
@@ -16,15 +16,15 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
-// Noun is `lysctl wm`.
+// Noun is `lysctl compositor`.
 func Noun() op.Noun { return noun(onSocket()) }
 
 func noun(on op.Service[compositor]) op.Noun {
 	on = op.Within(on, func(c compositor, limits op.Limits) compositor { return limited{compositor: c, limits: limits} })
 	return op.Noun{
-		Name:    "wm",
+		Name:    "compositor",
 		Area:    op.Compositor,
-		Summary: locale.Key("wm-summary"),
+		Summary: locale.Key("compositor-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				status(on), binary(on),
@@ -50,24 +50,24 @@ type Status struct {
 }
 
 var statusFields = op.Fields[Status]{
-	{Label: "wm-label-binary", Value: func(s Status) op.Value { return op.Text(s.Binary) }},
-	{Label: "wm-label-protocol", Value: func(s Status) op.Value { return op.Count(s.Protocol) }},
-	{Label: "wm-label-config-problems", Value: func(s Status) op.Value {
+	{Label: "compositor-label-binary", Value: func(s Status) op.Value { return op.Text(s.Binary) }},
+	{Label: "compositor-label-protocol", Value: func(s Status) op.Value { return op.Count(s.Protocol) }},
+	{Label: "compositor-label-config-problems", Value: func(s Status) op.Value {
 		if s.Problems > 0 {
 			return op.Count(s.Problems).In(op.Warn)
 		}
-		return op.Message(locale.Key("wm-none")).In(op.Muted)
+		return op.Message(locale.Key("compositor-none")).In(op.Muted)
 	}},
-	{Label: "wm-label-submap", Value: func(s Status) op.Value { return op.Text(s.Submap) }},
-	{Label: "wm-label-overview", Value: func(s Status) op.Value { return switched.Value(s.Overview) }},
-	{Label: "wm-label-reduced-motion", Value: func(s Status) op.Value { return switched.Value(s.ReducedMotion) }},
-	{Label: "wm-label-cast", Value: func(s Status) op.Value { return castValue(s.Cast) }},
+	{Label: "compositor-label-submap", Value: func(s Status) op.Value { return op.Text(s.Submap) }},
+	{Label: "compositor-label-overview", Value: func(s Status) op.Value { return switched.Value(s.Overview) }},
+	{Label: "compositor-label-reduced-motion", Value: func(s Status) op.Value { return switched.Value(s.ReducedMotion) }},
+	{Label: "compositor-label-cast", Value: func(s Status) op.Value { return castValue(s.Cast) }},
 }
 
 func status(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, Status]{
 		Verb: "status", Effect: op.Read,
-		Summary: locale.Key("wm-status"),
+		Summary: locale.Key("compositor-status"),
 		Run:     func(ctx context.Context, s compositor, _ op.None) (Status, error) { return readStatus(ctx, s) },
 		View:    statusFields.Record,
 	})
@@ -98,21 +98,21 @@ func readStatus(ctx context.Context, s compositor) (Status, error) {
 func binary(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, string]{
 		Verb: "binary", Effect: op.Read,
-		Summary: locale.Key("wm-binary"),
+		Summary: locale.Key("compositor-binary"),
 		Run:     func(ctx context.Context, s compositor, _ op.None) (string, error) { return s.Binary(ctx) },
 		View:    func(path string) op.Document { return op.Answer(op.Text(path)) },
 	})
 }
 
 var problemFields = op.Fields[string]{
-	{Label: "wm-label-problem", Value: func(message string) op.Value { return op.Text(message) }},
+	{Label: "compositor-label-problem", Value: func(message string) op.Value { return op.Text(message) }},
 }
 
 func reload(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, wmipc.ConfigProblems]{
 		Verb: "reload", Effect: op.Write,
-		Summary: locale.Key("wm-reload"),
-		Help:    locale.Key("wm-reload-help"),
+		Summary: locale.Key("compositor-reload"),
+		Help:    locale.Key("compositor-reload-help"),
 		Run: func(ctx context.Context, s compositor, _ op.None) (wmipc.ConfigProblems, error) {
 			return s.Reload(ctx)
 		},
@@ -123,14 +123,14 @@ func reload(on op.Service[compositor]) op.Operation {
 func problems(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, wmipc.ConfigProblems]{
 		Verb: "problems", Effect: op.Read,
-		Summary: locale.Key("wm-problems"),
+		Summary: locale.Key("compositor-problems"),
 		Run: func(ctx context.Context, s compositor, _ op.None) (wmipc.ConfigProblems, error) {
 			return s.ConfigProblems(ctx)
 		},
 		View: func(p wmipc.ConfigProblems) op.Document {
-			list := problemFields.Table(locale.Key("wm-problems-empty"), nil)(p.Messages)
+			list := problemFields.Table(locale.Key("compositor-problems-empty"), nil)(p.Messages)
 			if p.Rejected {
-				return append(op.Answer(op.Message(locale.Key("wm-problems-refused")).In(op.Bad)), list...)
+				return append(op.Answer(op.Message(locale.Key("compositor-problems-refused")).In(op.Bad)), list...)
 			}
 			return list
 		},
@@ -140,7 +140,7 @@ func problems(on op.Service[compositor]) op.Operation {
 func dismissNotice(on op.Service[compositor]) op.Operation {
 	return action.New(on, action.Spec[op.None]{
 		Verb: "dismiss-notice", Public: true,
-		Summary: locale.Key("wm-dismiss-notice"),
+		Summary: locale.Key("compositor-dismiss-notice"),
 		Action:  func(op.None) string { return "dismissconfignotice" },
 	})
 }
@@ -150,15 +150,15 @@ type dispatchParams struct{ Actions []string }
 func dispatch(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, dispatchParams, op.None]{
 		Verb: "dispatch", Effect: op.Destructive,
-		Summary: locale.Key("wm-dispatch"),
-		Help:    locale.Key("wm-dispatch-help"),
+		Summary: locale.Key("compositor-dispatch"),
+		Help:    locale.Key("compositor-dispatch-help"),
 		Examples: []op.Example{
-			{Args: `"exec foot"`, Does: locale.Key("wm-dispatch-example-1")},
-			{Args: `"workspace 3" "exec foot"`, Does: locale.Key("wm-dispatch-example-2")},
-			{Args: `"debug damage on"`, Does: locale.Key("wm-dispatch-example-3")},
+			{Args: `"exec foot"`, Does: locale.Key("compositor-dispatch-example-1")},
+			{Args: `"workspace 3" "exec foot"`, Does: locale.Key("compositor-dispatch-example-2")},
+			{Args: `"debug damage on"`, Does: locale.Key("compositor-dispatch-example-3")},
 		},
 		Params: func(p *dispatchParams) []op.Param {
-			return []op.Param{op.Arg("action", &p.Actions, locale.Key("wm-dispatch-action"))}
+			return []op.Param{op.Arg("action", &p.Actions, locale.Key("compositor-dispatch-action"))}
 		},
 		Run: func(ctx context.Context, s compositor, p dispatchParams) (op.None, error) {
 			return op.None{}, s.Perform(ctx, p.Actions)
@@ -168,10 +168,10 @@ func dispatch(on op.Service[compositor]) op.Operation {
 }
 
 var bindFields = op.Fields[wmipc.BindDetails]{
-	{Label: "wm-label-chord", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Chord) }},
-	{Label: "wm-label-submap", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Submap) }},
-	{Label: "wm-label-action", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Action) }},
-	{Label: "wm-label-flags", Value: func(b wmipc.BindDetails) op.Value {
+	{Label: "compositor-label-chord", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Chord) }},
+	{Label: "compositor-label-submap", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Submap) }},
+	{Label: "compositor-label-action", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Action) }},
+	{Label: "compositor-label-flags", Value: func(b wmipc.BindDetails) op.Value {
 		return op.Text(strings.Join(b.Flags, ", ")).In(op.Muted)
 	}},
 	{Label: "ctl-label-description", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Description).In(op.Muted) }},
@@ -180,11 +180,11 @@ var bindFields = op.Fields[wmipc.BindDetails]{
 func binds(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, []wmipc.BindDetails]{
 		Verb: "binds", Effect: op.Read,
-		Summary: locale.Key("wm-binds"),
+		Summary: locale.Key("compositor-binds"),
 		Run: func(ctx context.Context, s compositor, _ op.None) ([]wmipc.BindDetails, error) {
 			return s.BindDetails(ctx)
 		},
-		View: bindFields.Table(locale.Key("wm-binds-empty"), nil),
+		View: bindFields.Table(locale.Key("compositor-binds-empty"), nil),
 	})
 }
 
@@ -196,7 +196,7 @@ type Submap struct {
 
 func (m Submap) view() op.Document {
 	if m.Submap == "" {
-		return op.Document{op.Table{Empty: locale.Key("wm-submap-default")}}
+		return op.Document{op.Table{Empty: locale.Key("compositor-submap-default")}}
 	}
 	return op.Answer(op.Text(m.Submap))
 }
@@ -206,13 +206,13 @@ type submapParams struct{ Submap *string }
 func submap(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, submapParams, Submap]{
 		Verb: "submap", Effect: op.Write, Public: true,
-		Summary: locale.Key("wm-submap"),
+		Summary: locale.Key("compositor-submap"),
 		Examples: []op.Example{
-			{Args: "resize", Does: locale.Key("wm-submap-example-1")},
-			{Args: wmipc.SubmapReset, Does: locale.Key("wm-submap-example-2")},
+			{Args: "resize", Does: locale.Key("compositor-submap-example-1")},
+			{Args: wmipc.SubmapReset, Does: locale.Key("compositor-submap-example-2")},
 		},
 		Params: func(p *submapParams) []op.Param {
-			return []op.Param{op.OptionalArg("submap", &p.Submap, locale.Say("wm-submap-submap", locale.Str("reset", wmipc.SubmapReset)))}
+			return []op.Param{op.OptionalArg("submap", &p.Submap, locale.Say("compositor-submap-submap", locale.Str("reset", wmipc.SubmapReset)))}
 		},
 		Run: func(ctx context.Context, s compositor, p submapParams) (Submap, error) {
 			if p.Submap != nil {
@@ -228,10 +228,10 @@ func submap(on op.Service[compositor]) op.Operation {
 }
 
 var layerFields = op.Fields[wmipc.Layer]{
-	{Label: "wm-label-surface", Value: func(l wmipc.Layer) op.Value { return op.Text(l.Namespace) }},
-	{Label: "wm-label-layer", Value: func(l wmipc.Layer) op.Value { return op.Text(l.Layer) }},
+	{Label: "compositor-label-surface", Value: func(l wmipc.Layer) op.Value { return op.Text(l.Namespace) }},
+	{Label: "compositor-label-layer", Value: func(l wmipc.Layer) op.Value { return op.Text(l.Layer) }},
 	{Label: "ctl-label-output", Value: func(l wmipc.Layer) op.Value { return op.Text(l.Output) }},
-	{Label: "wm-label-keyboard", Value: func(l wmipc.Layer) op.Value {
+	{Label: "compositor-label-keyboard", Value: func(l wmipc.Layer) op.Value {
 		return op.Text(strings.ReplaceAll(string(l.Keyboard), "_", " ")).In(op.Muted)
 	}},
 }
@@ -239,9 +239,9 @@ var layerFields = op.Fields[wmipc.Layer]{
 func layers(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, []wmipc.Layer]{
 		Verb: "layers", Effect: op.Read, Public: true,
-		Summary: locale.Key("wm-layers"),
+		Summary: locale.Key("compositor-layers"),
 		Run:     func(ctx context.Context, s compositor, _ op.None) ([]wmipc.Layer, error) { return s.Layers(ctx) },
-		View:    layerFields.Table(locale.Key("wm-layers-empty"), nil),
+		View:    layerFields.Table(locale.Key("compositor-layers-empty"), nil),
 	})
 }
 
@@ -263,16 +263,16 @@ type Overview struct {
 func overview(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, overviewParams, Overview]{
 		Verb: "overview", Effect: op.Write, Public: true,
-		Summary: locale.Key("wm-overview"),
+		Summary: locale.Key("compositor-overview"),
 		Examples: []op.Example{
-			{Args: "toggle", Does: locale.Key("wm-overview-example-1")},
-			{Args: "on --of app", Does: locale.Key("wm-overview-example-2")},
+			{Args: "toggle", Does: locale.Key("compositor-overview-example-1")},
+			{Args: "on --of app", Does: locale.Key("compositor-overview-example-2")},
 		},
 		Params: func(p *overviewParams) []op.Param {
 			p.Of = "workspace"
 			return []op.Param{
-				switched.Param(&p.State, locale.Key("wm-overview-state")),
-				op.Flag("of", &p.Of, locale.Key("wm-overview-of")),
+				switched.Param(&p.State, locale.Key("compositor-overview-state")),
+				op.Flag("of", &p.Of, locale.Key("compositor-overview-of")),
 			}
 		},
 		Run: func(ctx context.Context, s compositor, p overviewParams) (Overview, error) {
@@ -296,11 +296,11 @@ type showDesktopParams struct {
 func showDesktop(on op.Service[compositor]) op.Operation {
 	return action.New(on, action.Spec[showDesktopParams]{
 		Verb: "show-desktop", Public: true,
-		Summary: locale.Key("wm-show-desktop"),
+		Summary: locale.Key("compositor-show-desktop"),
 		Params: func(p *showDesktopParams) []op.Param {
 			return []op.Param{
-				op.Arg("state", &p.State, locale.Key("wm-show-desktop-state")),
-				op.Flag("all", &p.All, locale.Key("wm-show-desktop-all")).Short('a'),
+				op.Arg("state", &p.State, locale.Key("compositor-show-desktop-state")),
+				op.Flag("all", &p.All, locale.Key("compositor-show-desktop-all")).Short('a'),
 			}
 		},
 		Action: func(p showDesktopParams) string {
@@ -312,19 +312,19 @@ func showDesktop(on op.Service[compositor]) op.Operation {
 func castValue(t wmipc.CastTarget) op.Value {
 	switch t.Kind {
 	case wmipc.CastWindow:
-		return op.Message(locale.Say("wm-cast-window", locale.Str("window", strconv.FormatUint(uint64(t.Window), 10))))
+		return op.Message(locale.Say("compositor-cast-window", locale.Str("window", strconv.FormatUint(uint64(t.Window), 10))))
 	case wmipc.CastOutput:
-		return op.Message(locale.Say("wm-cast-output", locale.Str("output", t.Output)))
+		return op.Message(locale.Say("compositor-cast-output", locale.Str("output", t.Output)))
 	default:
-		return op.Message(locale.Key("wm-cast-nothing")).In(op.Muted)
+		return op.Message(locale.Key("compositor-cast-nothing")).In(op.Muted)
 	}
 }
 
 func cast(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, wmipc.CastTarget]{
 		Verb: "cast", Effect: op.Read, Public: true,
-		Summary: locale.Key("wm-cast"),
-		Help:    locale.Key("wm-cast-help"),
+		Summary: locale.Key("compositor-cast"),
+		Help:    locale.Key("compositor-cast-help"),
 		Run: func(ctx context.Context, s compositor, _ op.None) (wmipc.CastTarget, error) {
 			return s.CastTarget(ctx)
 		},
@@ -335,7 +335,7 @@ func cast(on op.Service[compositor]) op.Operation {
 func stopCast(on op.Service[compositor]) op.Operation {
 	return action.New(on, action.Spec[op.None]{
 		Verb: "stop-cast", Public: true,
-		Summary: locale.Key("wm-stop-cast"),
+		Summary: locale.Key("compositor-stop-cast"),
 		Action:  func(op.None) string { return "casttarget clear" },
 	})
 }
@@ -346,28 +346,28 @@ type upgradeParams struct {
 }
 
 var upgradeFields = op.Fields[wmipc.UpgradeResult]{
-	{Label: "wm-label-binary", Value: func(r wmipc.UpgradeResult) op.Value { return op.Text(r.Binary) }},
-	{Label: "wm-label-upgraded", Value: func(r wmipc.UpgradeResult) op.Value {
+	{Label: "compositor-label-binary", Value: func(r wmipc.UpgradeResult) op.Value { return op.Text(r.Binary) }},
+	{Label: "compositor-label-upgraded", Value: func(r wmipc.UpgradeResult) op.Value {
 		if r.Unchanged {
-			return op.Message(locale.Key("wm-upgrade-unchanged")).In(op.Muted)
+			return op.Message(locale.Key("compositor-upgrade-unchanged")).In(op.Muted)
 		}
 		return op.Message(locale.Key("ctl-yes")).In(op.Good)
 	}},
-	{Label: "wm-label-process", Value: func(r wmipc.UpgradeResult) op.Value { return op.Count(r.PID) }},
-	{Label: "wm-label-clients", Value: func(r wmipc.UpgradeResult) op.Value { return op.Count(r.Clients) }},
-	{Label: "wm-label-windows", Value: func(r wmipc.UpgradeResult) op.Value { return op.Count(r.Windows) }},
+	{Label: "compositor-label-process", Value: func(r wmipc.UpgradeResult) op.Value { return op.Count(r.PID) }},
+	{Label: "compositor-label-clients", Value: func(r wmipc.UpgradeResult) op.Value { return op.Count(r.Clients) }},
+	{Label: "compositor-label-windows", Value: func(r wmipc.UpgradeResult) op.Value { return op.Count(r.Windows) }},
 }
 
 func upgrade(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, upgradeParams, wmipc.UpgradeResult]{
 		Verb: "upgrade", Effect: op.Write, Timeout: 2 * wmclient.UpgradeTimeout,
-		Summary:  locale.Key("wm-upgrade"),
-		Help:     locale.Key("wm-upgrade-help"),
-		Examples: []op.Example{{Args: `"$(command -v lys-wm)"`, Does: locale.Key("wm-upgrade-example-1")}},
+		Summary:  locale.Key("compositor-upgrade"),
+		Help:     locale.Key("compositor-upgrade-help"),
+		Examples: []op.Example{{Args: `"$(command -v lys-wm)"`, Does: locale.Key("compositor-upgrade-example-1")}},
 		Params: func(p *upgradeParams) []op.Param {
 			return []op.Param{
-				op.Arg("binary", &p.Binary, locale.Key("wm-upgrade-binary")),
-				op.Flag("notice", &p.Notice, locale.Key("wm-upgrade-notice")),
+				op.Arg("binary", &p.Binary, locale.Key("compositor-upgrade-binary")),
+				op.Flag("notice", &p.Notice, locale.Key("compositor-upgrade-notice")),
 			}
 		},
 		Run: func(ctx context.Context, s compositor, p upgradeParams) (wmipc.UpgradeResult, error) {
@@ -393,8 +393,8 @@ func moveTo(ctx context.Context, s compositor, to wmipc.UpgradeParams) (wmipc.Up
 func exit(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, op.None]{
 		Verb: "exit", Effect: op.Destructive,
-		Summary: locale.Key("wm-exit"),
-		Confirm: func(op.None) locale.Text { return locale.Key("wm-exit-confirm") },
+		Summary: locale.Key("compositor-exit"),
+		Confirm: func(op.None) locale.Text { return locale.Key("compositor-exit-confirm") },
 		Run: func(ctx context.Context, s compositor, _ op.None) (op.None, error) {
 			return op.None{}, s.Dispatch(ctx, "exit")
 		},

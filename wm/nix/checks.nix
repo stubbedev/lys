@@ -272,7 +272,7 @@
             activate() {
               oldGenPath=$PWD/generation bash -euo pipefail -c 'run() { "$@"; }; source "$1"' activate ${activation} 2> activation.log
             }
-            reloaded() { LYS_WM_SOCKET=$1 lysctl wm binds | grep -q 'exec lys-wm-reloaded'; }
+            reloaded() { LYS_WM_SOCKET=$1 lysctl compositor binds | grep -q 'exec lys-wm-reloaded'; }
 
             ln -sf ${(configOf new).source} generation/home-files/.config/lys-wm/config.yaml
             activate || { echo 'an unchanged config.yaml reloaded the sessions' >&2; cat activation.log >&2; exit 1; }
@@ -288,7 +288,7 @@
             reloaded "$first"
             reloaded "$second"
             grep -q "^$warned: .*bogus_key: unknown key" activation.log
-            grep -q "^$refusing: lysctl wm reload: " activation.log
+            grep -q "^$refusing: lysctl compositor reload: " activation.log
             if grep -e "$first" -e "$second" -e stale.sock activation.log; then
               echo 'the switch printed problems for sessions that had none' >&2; exit 1
             fi
@@ -360,7 +360,7 @@
         assert !machine.config.xdg.portal.wlr.enable;
         assert !builtins.elem pkgs.xdg-desktop-portal-gtk machine.config.xdg.portal.extraPortals;
         assert builtins.elem "lys-wm" machine.config.services.displayManager.sessionData.sessionNames;
-        assert machine.config.systemd.user.services.lys-wm-upgrade.serviceConfig.ExecStart == "${self'.packages.lys-ctl}/bin/lysctl wm upgrade --notice ${self'.packages.lys-wm}/bin/lys-wm";
+        assert machine.config.systemd.user.services.lys-wm-upgrade.serviceConfig.ExecStart == "${self'.packages.lys-ctl}/bin/lysctl compositor upgrade --notice ${self'.packages.lys-wm}/bin/lys-wm";
         assert machine.config.systemd.user.services.lys-wm-upgrade.wantedBy == ["lys-wm-session.target"];
         assert machine.config.systemd.user.services.lys-wm-upgrade.serviceConfig.SuccessExitStatus == 4;
         assert !(machine.config.systemd.user.services.lys-wm-upgrade.serviceConfig ? ExecStartPost);

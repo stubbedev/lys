@@ -1,4 +1,4 @@
-package wm
+package compositor
 
 import (
 	"context"
@@ -87,5 +87,5 @@ func (l limited) State(context.Context, []wmipc.EventKind) iter.Seq2[wmipc.Event
 }
 
 func refused(yield func(wmipc.Event, error) bool) {
-	yield(nil, op.Fail(op.Refused, "wm-error-events-limited"))
+	yield(nil, op.Fail(op.Refused, "compositor-error-events-limited"))
 }

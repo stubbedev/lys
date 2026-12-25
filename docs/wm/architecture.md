@@ -391,7 +391,7 @@ cursor). Anything not known to stay put wakes every output.
 ## Dispatch
 
 One typed `wm.Action` set and one `wm.Dispatch`. Keybinds,
-`lysctl wm dispatch`, the IPC socket and protocol requests such as
+`lysctl compositor dispatch`, the IPC socket and protocol requests such as
 foreign-toplevel activate all call it. Nothing else mutates WM state.
 
 An action on a window (`wm.WindowAction`) takes the window it acts on as a
@@ -990,7 +990,7 @@ surfaces.
 
 ## Upgrading a running session
 
-`lysctl wm upgrade [--notice] <path>` moves a session started with
+`lysctl compositor upgrade [--notice] <path>` moves a session started with
 `--holder` to another lys-wm binary, keeping its clients. Without `--holder`
 none of this runs. [Upgrade](./guide/upgrade) is the user guide.
 
@@ -1066,7 +1066,7 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
 - **Following the system**: the display manager session starts with
   `--holder`, and the NixOS and home-manager modules add
   `lys-wm-upgrade.service` to `lys-wm-session.target`. It runs
-  `lysctl wm upgrade --notice` with the package's own lys-wm, so a switch that
+  `lysctl compositor upgrade --notice` with the package's own lys-wm, so a switch that
   changes the package restarts it. The session's client units
   (`programs.lys-wm.clients`) are restarted by that unit, after the handover
   and only when they run another package than their unit names, never by the

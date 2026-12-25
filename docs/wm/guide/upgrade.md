@@ -4,7 +4,7 @@ A session started with `--holder` can move to a new lys-wm binary without
 logging out:
 
 ```sh
-lysctl wm upgrade "$(command -v lys-wm)"
+lysctl compositor upgrade "$(command -v lys-wm)"
 ```
 
 If the session already runs that file, under any path, nothing happens and the
@@ -21,19 +21,19 @@ lys-wm --systemd --holder
 ```
 
 Without it lys-wm is one process that talks to logind itself, and
-`lysctl wm upgrade` is refused. The feature is tested on virtio-gpu in a VM;
+`lysctl compositor upgrade` is refused. The feature is tested on virtio-gpu in a VM;
 on other GPUs, NVIDIA especially, try it when losing the session is
 acceptable.
 
 Under `--holder` each session has two processes: the holder, which keeps the
-logind session and is never replaced, and the compositor. `lysctl wm upgrade`
+logind session and is never replaced, and the compositor. `lysctl compositor upgrade`
 reports the new compositor's pid.
 
 ## What happens
 
 Windows, workspaces, layout and clients stay. The new binary reads the config,
 so this also applies config changes the old binary could not read. On
-success `lysctl wm upgrade` prints the new pid, binary, and the clients and
+success `lysctl compositor upgrade` prints the new pid, binary, and the clients and
 windows kept, and exits 0.
 
 When the upgrade is refused before anything moves (a client that cannot be
@@ -53,7 +53,7 @@ The NixOS and home-manager modules add the user unit `lys-wm-upgrade.service`.
 It is wanted by `lys-wm-session.target` and runs
 
 ```sh
-lysctl wm upgrade --notice <the package>/bin/lys-wm
+lysctl compositor upgrade --notice <the package>/bin/lys-wm
 ```
 
 At login this changes nothing. The unit names the package's store path, so a

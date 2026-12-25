@@ -69,7 +69,7 @@ func parseOptions(args []string) (options, error) {
 	flags.StringVar(&o.framesPath, "frame-trace", "", "record every frame's timing to this file as JSON lines; see https://stubbedev.github.io/lys/wm/frame-pacing")
 	flags.BoolVar(&o.frameAllocs, "frame-trace-allocs", false, "also record each frame's heap allocations in the frame trace, which stops the world twice per frame; see https://stubbedev.github.io/lys/wm/frame-pacing")
 	flags.StringVar(&o.cpuProfile, "cpu-profile", "", "write a Go CPU profile to this file while lys-wm runs")
-	flags.Bool("holder", false, "run the compositor under a small process that holds the session, so that lysctl wm upgrade can replace the compositor; see https://stubbedev.github.io/lys/wm/guide/upgrade")
+	flags.Bool("holder", false, "run the compositor under a small process that holds the session, so that lysctl compositor upgrade can replace the compositor; see https://stubbedev.github.io/lys/wm/guide/upgrade")
 	flags.IntVar(&o.handoverFD, "handover-fd", -1, "take over a running session from the lys-wm that started this process and passed this descriptor")
 	flags.BoolVar(&o.handoverInfo, "handover-info", false, "print what this binary needs to take over a running session, the config's problems included, as JSON, and exit")
 	flags.BoolVar(&o.swipes, "headless-swipes", false, "feed the headless backend's fake touchpad from stdin: lines of begin, swipe <dx> <dy>, end and move <dx> <dy>, for lys-wm-pace")

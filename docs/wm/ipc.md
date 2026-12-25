@@ -8,9 +8,9 @@ the path as `LYS_WM_SOCKET` to everything it starts.
 [`lysctl`](/ctl/), the desktop's command line, speaks this protocol: its nouns
 [`window`](/ctl/reference/window), [`workspace`](/ctl/reference/workspace),
 [`output`](/ctl/reference/output), [`input`](/ctl/reference/input) and
-[`wm`](/ctl/reference/wm) are commands to the compositor. It finds the socket
+[`compositor`](/ctl/reference/compositor) are commands to the compositor. It finds the socket
 through `LYS_WM_SOCKET`, then takes the only socket in
-`$XDG_RUNTIME_DIR/lys-wm`. `lysctl wm dispatch <action>...` runs any
+`$XDG_RUNTIME_DIR/lys-wm`. `lysctl compositor dispatch <action>...` runs any
 [action](./actions), each quoted as one argument, as one [batch](#batches).
 
 ## Protocol
@@ -344,18 +344,18 @@ tools do, and leaves what it does not name.
 The `debug` action works on a live session:
 
 ```sh
-lysctl wm dispatch "debug damage on"            # tint each frame's damage, fading over 8 frames
-lysctl wm dispatch "debug opaque on"            # tint what the culler treats as opaque
-lysctl wm dispatch "debug planes on"            # tint composited frames; untinted = direct scanout or overlay plane
-lysctl wm dispatch "debug trace start /tmp/frames.jsonl"
-lysctl wm dispatch "debug trace stop"           # same format as -frame-trace; see Frame pacing
-lysctl wm dispatch "debug profile start /tmp/cpu.pprof"
-lysctl wm dispatch "debug profile stop"
-lysctl wm dispatch "debug heap /tmp/heap.pprof"
-lysctl wm dispatch "debug protocol on"          # keep each client's recent Wayland messages in memory
-lysctl wm dispatch "debug protocol dump /tmp/wire.log"
-lysctl wm dispatch "debug protocol off"         # drop them
-lysctl wm dispatch "debug spin 500"             # run the compositor thread 500 ms without blocking
+lysctl compositor dispatch "debug damage on"            # tint each frame's damage, fading over 8 frames
+lysctl compositor dispatch "debug opaque on"            # tint what the culler treats as opaque
+lysctl compositor dispatch "debug planes on"            # tint composited frames; untinted = direct scanout or overlay plane
+lysctl compositor dispatch "debug trace start /tmp/frames.jsonl"
+lysctl compositor dispatch "debug trace stop"           # same format as -frame-trace; see Frame pacing
+lysctl compositor dispatch "debug profile start /tmp/cpu.pprof"
+lysctl compositor dispatch "debug profile stop"
+lysctl compositor dispatch "debug heap /tmp/heap.pprof"
+lysctl compositor dispatch "debug protocol on"          # keep each client's recent Wayland messages in memory
+lysctl compositor dispatch "debug protocol dump /tmp/wire.log"
+lysctl compositor dispatch "debug protocol off"         # drop them
+lysctl compositor dispatch "debug spin 500"             # run the compositor thread 500 ms without blocking
 ```
 
 - Overlays take `on`, `off` or `toggle` (default). They are drawn after the

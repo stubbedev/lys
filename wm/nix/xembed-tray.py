@@ -45,7 +45,7 @@ def dump():
 try:
     machine.wait_until_succeeds(f"{watcher('IsStatusNotifierHostRegistered')} | grep -q '\"data\":true'", timeout=120)
     assert PROBE not in tray_ids(), f"the tray lists {PROBE} before it started: {tray_ids()}"
-    machine.succeed(as_alice(f'lysctl wm dispatch "exec {params["probe"]}"'))
+    machine.succeed(as_alice(f'lysctl compositor dispatch "exec {params["probe"]}"'))
 
     with subtest("the GtkStatusIcon is listed by lys-shell with its pixels"):
         wait_for("the probe in lys-shell's tray", lambda: PROBE in tray_ids(), 120)

@@ -73,7 +73,7 @@ func (p ConfigProblems) noticeLines(room int) []string {
 	lines := append([]string{head}, p.Messages...)
 	if len(lines) > room {
 		more := len(lines) - room + 1
-		lines = append(lines[:room-1:room-1], fmt.Sprintf("and %d more: lysctl wm problems", more))
+		lines = append(lines[:room-1:room-1], fmt.Sprintf("and %d more: lysctl compositor problems", more))
 	}
 	return lines
 }

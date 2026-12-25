@@ -9,7 +9,7 @@ const (
 	IdleToggleForever = "lysctl idle toggle forever"
 	DNDToggle         = "lysctl notification dnd toggle"
 	FocusStop         = "lysctl focus stop"
-	LeaveSubmap       = "lysctl wm submap reset"
+	LeaveSubmap       = "lysctl compositor submap reset"
 
 	CaptureToggle = "lysctl capture toggle"
 	CaptureStart  = "lysctl capture start"

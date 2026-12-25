@@ -25,9 +25,22 @@ func TestEveryFormerCommandIsNamedOnce(t *testing.T) {
 	}
 }
 
+func TestEveryRenameIsNamedOnce(t *testing.T) {
+	seen := map[string]bool{}
+	for _, r := range Renames {
+		if seen[r.Former] || len(strings.Fields(r.Former)) != 2 || len(strings.Fields(r.Current)) != 2 || !strings.HasPrefix(r.Current, identity.Name+" ") {
+			t.Errorf("%+v", r)
+		}
+		seen[r.Former] = true
+		if found, ok := Find(r.Former); !ok || found.Former != r.Former || found.Current != r.Current {
+			t.Errorf("Find(%q) = %+v %v", r.Former, found, ok)
+		}
+	}
+}
+
 func TestOnlyTheLinesLysWroteAreRewritten(t *testing.T) {
 	for line, want := range map[string]string{
-		"lys-wmctl dispatch submap reset":    "lysctl wm submap reset",
+		"lys-wmctl dispatch submap reset":    "lysctl compositor submap reset",
 		"lys-shell audio output-volume +5":   "lysctl audio volume +5",
 		"lys-shell audio input-volume -5":    "lysctl audio volume --input -5",
 		"lys-shell  audio output-mute ":      "lysctl audio mute toggle",
@@ -44,6 +57,13 @@ func TestOnlyTheLinesLysWroteAreRewritten(t *testing.T) {
 		"lys-shell lock":                     "",
 		"lys-shell shell":                    "",
 		"lysctl audio volume +5":             "",
+		"lysctl wm submap reset":             "lysctl compositor submap reset",
+		`lysctl wm dispatch "exec  foot"`:    `lysctl compositor dispatch "exec  foot"`,
+		"  lysctl\twm  reload":               "lysctl compositor  reload",
+		"lysctl wm":                          "lysctl compositor",
+		"lysctl wmx reload":                  "",
+		"lysctl compositor reload":           "",
+		"/usr/bin/lysctl wm reload":          "",
 		"":                                   "",
 	} {
 		if got, ok := Rewrite(line); got != want || ok != (want != "") {
@@ -61,7 +81,11 @@ func TestAFormerCommandIsFoundInAShellLine(t *testing.T) {
 		"playerctl stop&&lys-shell media stop":                  "lysctl media stop",
 		"lys-shell idle remaining +5":                           "lysctl idle status",
 		"lys-shell colorpicker --no-copy":                       "lysctl capture color",
-		"lys-wmctl dispatch workspace 3":                        "lysctl wm dispatch",
+		"lys-wmctl dispatch workspace 3":                        "lysctl compositor dispatch",
+		"sh -c 'lysctl wm reload'":                              "lysctl compositor",
+		"/run/current-system/sw/bin/lysctl wm watch --json":     "lysctl compositor",
+		"lysctl wmx reload":                                     "",
+		"lysctl compositor reload":                              "",
 		"lys-shell shell":                                       "",
 		"lys-shell notifying":                                   "",
 		"lys-power run":                                         "",

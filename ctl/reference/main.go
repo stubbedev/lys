@@ -77,7 +77,7 @@ func run(args []string) error {
 // written is every file this writes, by its path in the source tree.
 func written() map[string][]byte {
 	nouns := ops.Nouns(dial.New())
-	files := map[string][]byte{path.Join(referenceDir, formerPage+".md"): former(formercommand.Commands, formercommand.WithoutSuccessor)}
+	files := map[string][]byte{path.Join(referenceDir, formerPage+".md"): former(formercommand.Commands, formercommand.Renames, formercommand.WithoutSuccessor)}
 	for name, page := range cli.Reference(cli.Program{Name: identity.Name, Summary: identity.Summary, Nouns: nouns, Words: locale.English()}, pages) {
 		files[path.Join(referenceDir, name)] = page
 	}

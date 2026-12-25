@@ -193,7 +193,7 @@ func TestDraggingTheSecondOutputLeftAndKeepingWritesPositionsLysWMTakes(t *testi
 		o := r.outputs(t)
 		return o[secondOutput].Rect.X == 0 && o["HEADLESS-1"].Rect.X == o[secondOutput].Rect.Width
 	}, "lys-wm reporting the kept layout")
-	if _, err := r.s.Ctl("wm", "reload"); err != nil {
+	if _, err := r.s.Ctl("compositor", "reload"); err != nil {
 		t.Fatal(err)
 	}
 	o := r.outputs(t)

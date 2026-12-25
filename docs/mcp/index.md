@@ -41,7 +41,7 @@ An app rule covers the app, its windows, its media player and what the portal
 granted it; it does not cover what an app calls itself, as in a notification or a
 sound stream. While a denied app has the focus, nothing is done to the focused
 window. While it has a window open, nothing is done that can land on any window, as
-`window_focus` with `left`, `window_restore` without an ID and `wm_dispatch` can.
+`window_focus` with `left`, `window_restore` without an ID and `compositor_dispatch` can.
 `window_close`, `window_minimize` and `window_cast` without an ID go to the window
 that had the focus when it was looked up. lys-wm takes no ID for the other actions
 on the focused window, such as `window_move`: they go to the window that has it when

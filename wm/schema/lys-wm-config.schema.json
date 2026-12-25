@@ -405,7 +405,7 @@
               },
               {
                 "name": "dismissconfignotice",
-                "summary": "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds."
+                "summary": "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds."
               },
               {
                 "name": "exit",
@@ -1225,7 +1225,7 @@
                   },
                   {
                     "name": "dismissconfignotice",
-                    "summary": "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds."
+                    "summary": "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds."
                   },
                   {
                     "name": "exit",
@@ -1573,7 +1573,7 @@
                   },
                   {
                     "name": "dismissconfignotice",
-                    "summary": "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds."
+                    "summary": "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds."
                   },
                   {
                     "name": "exit",
@@ -1921,7 +1921,7 @@
                   },
                   {
                     "name": "dismissconfignotice",
-                    "summary": "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds."
+                    "summary": "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds."
                   },
                   {
                     "name": "exit",
@@ -2274,7 +2274,7 @@
                   },
                   {
                     "name": "dismissconfignotice",
-                    "summary": "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds."
+                    "summary": "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds."
                   },
                   {
                     "name": "exit",
@@ -2669,7 +2669,7 @@
                     },
                     {
                       "name": "dismissconfignotice",
-                      "summary": "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds."
+                      "summary": "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds."
                     },
                     {
                       "name": "exit",
@@ -3013,7 +3013,7 @@
                     },
                     {
                       "name": "dismissconfignotice",
-                      "summary": "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds."
+                      "summary": "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds."
                     },
                     {
                       "name": "exit",
@@ -3366,7 +3366,7 @@
                     },
                     {
                       "name": "dismissconfignotice",
-                      "summary": "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds."
+                      "summary": "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds."
                     },
                     {
                       "name": "exit",
@@ -3710,7 +3710,7 @@
                     },
                     {
                       "name": "dismissconfignotice",
-                      "summary": "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds."
+                      "summary": "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds."
                     },
                     {
                       "name": "exit",
@@ -4734,7 +4734,7 @@
                               },
                               {
                                 "name": "dismissconfignotice",
-                                "summary": "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds."
+                                "summary": "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds."
                               },
                               {
                                 "name": "exit",
@@ -5077,7 +5077,7 @@
                               },
                               {
                                 "name": "dismissconfignotice",
-                                "summary": "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds."
+                                "summary": "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds."
                               },
                               {
                                 "name": "exit",
@@ -5420,7 +5420,7 @@
                               },
                               {
                                 "name": "dismissconfignotice",
-                                "summary": "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds."
+                                "summary": "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds."
                               },
                               {
                                 "name": "exit",
@@ -5763,7 +5763,7 @@
                               },
                               {
                                 "name": "dismissconfignotice",
-                                "summary": "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds."
+                                "summary": "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds."
                               },
                               {
                                 "name": "exit",
@@ -6610,7 +6610,7 @@
                 },
                 {
                   "name": "dismissconfignotice",
-                  "summary": "Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds."
+                  "summary": "Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds."
                 },
                 {
                   "name": "exit",

@@ -1,6 +1,6 @@
 # Actions
 
-Every keybind, every `gestures` entry with an `action` and `lysctl wm dispatch` takes one of these. A gesture can also drive something directly: see `gestures` in config.md. This file is generated from `wm.Actions`; run `go test ./internal/wm -update` after changing them.
+Every keybind, every `gestures` entry with an `action` and `lysctl compositor dispatch` takes one of these. A gesture can also drive something directly: see `gestures` in config.md. This file is generated from `wm.Actions`; run `go test ./internal/wm -update` after changing them.
 
 | Action | Arguments | Effect |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ Every keybind, every `gestures` entry with an `action` and `lysctl wm dispatch` 
 | `primaryoutput` | `<output>` | Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another. |
 | `clearprimaryoutput` |  | Leave no output primary, whatever `primary_output` names, until the next reload. |
 | `reload` |  | Read the config file again; a bad file keeps the running config and reports the error. |
-| `dismissconfignotice` |  | Hide the notice on screen about config problems and a failed `lysctl wm upgrade --notice`; `lysctl wm problems` still lists the config problems, and the next reload shows what it finds. |
+| `dismissconfignotice` |  | Hide the notice on screen about config problems and a failed `lysctl compositor upgrade --notice`; `lysctl compositor problems` still lists the config problems, and the next reload shows what it finds. |
 | `exit` |  | End the session: lys-wm closes its clients, Xwayland and IPC socket and exits, as on SIGTERM. |
 | `nextlayout` |  | Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing. |
 | `switchlayout` | `<n>` | Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing. |

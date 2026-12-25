@@ -100,7 +100,7 @@
         machine.wait_until_fails("kill -0 $(cat /tmp/lys/wl-copy.pid)", timeout=10)
 
     def launcher_open():
-        return any(l["namespace"] == "lys-shell-launcher" for l in json.loads(clip_run("lysctl wm layers --json")))
+        return any(l["namespace"] == "lys-shell-launcher" for l in json.loads(clip_run("lysctl compositor layers --json")))
 
     def active_app():
         return next((w["app_id"] for w in json.loads(clip_run("lysctl window list --json")) if w["focused"]), None)
@@ -131,7 +131,7 @@
             time.sleep(1)
 
             terminals = len(json.loads(clip_run("lysctl window list --json")))
-            clip_run('lysctl wm dispatch "exec foot"')
+            clip_run('lysctl compositor dispatch "exec foot"')
             clip_wait("a new foot window", lambda: len(json.loads(clip_run("lysctl window list --json"))) == terminals + 1, tries=60)
             clip_wait("the new foot focused", lambda: active_app() == "foot", tries=60)
             time.sleep(2)
@@ -335,7 +335,7 @@ in {
               return next((w[field] for w in lysctl("window list") if w["focused"]), None)
 
           def dispatch(action):
-              run(f'lysctl wm dispatch "{action}"')
+              run(f'lysctl compositor dispatch "{action}"')
 
           def events(kind):
               found = []
@@ -381,7 +381,7 @@ in {
           def count(line):
               return shell_log().count(line)
 
-          run_bg("lysctl wm watch --json", "events.jsonl")
+          run_bg("lysctl compositor watch --json", "events.jsonl")
 
           wait("both outputs", lambda: [o["name"] for o in outputs()] == ["Virtual-1", "Virtual-2"])
           first, second = outputs()

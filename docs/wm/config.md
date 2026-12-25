@@ -25,14 +25,14 @@ config.yaml:12: binds[3].action: bad action: unknown action "teleport"
 | `--config-schema` | Print the JSON schema, as [`schema/lys-wm-config.schema.json`](https://github.com/stubbedev/lys/blob/main/wm/schema/lys-wm-config.schema.json) |
 | `--effective-config` | Print, as JSON, the layers read and every key they set, with its source layer, file, line and value |
 
-`SIGHUP`, the `reload` action and `lysctl wm reload` read the file again;
+`SIGHUP`, the `reload` action and `lysctl compositor reload` read the file again;
 editing the file does not. A file that does not parse, or whose chords, keymap
 or font do not load, is rejected whole and the running config stays.
 
 An unknown key is a warning: it is skipped and the rest applies. Errors and
 warnings show as a red notice on every output until fixed or dismissed
-(`dismissconfignotice`). `lysctl wm reload` prints what it did not apply and
-exits 4 on a rejected file; `lysctl wm problems` lists them.
+(`dismissconfignotice`). `lysctl compositor reload` prints what it did not apply and
+exits 4 on a rejected file; `lysctl compositor problems` lists them.
 
 A command that `lysctl` took over, such as `lys-shell screenshot region` in an
 `exec` action, is a warning that names the command to use instead, and runs as
@@ -472,7 +472,7 @@ animations:
 | Key | Value | Default |
 | --- | --- | --- |
 | `enabled` | Bool | `true` |
-| `reduced_motion` | Bool: events marked **still** below happen at once; **fade** and **cross-fade** become plain `ease_out` fades. Reported by `lysctl wm status` and IPC; lys-shell follows it and publishes it to apps through the portal | `false` |
+| `reduced_motion` | Bool: events marked **still** below happen at once; **fade** and **cross-fade** become plain `ease_out` fades. Reported by `lysctl compositor status` and IPC; lys-shell follows it and publishes it to apps through the portal | `false` |
 | `curves` | Named curves: `bezier: [x1, y1, x2, y2]` (x in 0 to 1) or `spring: {stiffness, damping, mass}` (all above 0, `mass` default 1) | |
 | `events` | Per event: `enabled`, `curve`, `duration` (milliseconds, above 0; bézier only), `style` | |
 
@@ -781,7 +781,7 @@ submaps:
 | `flags` | List of flags, below |
 | `long_press` | Milliseconds, 1 or more: fire on release only if held that long |
 | `cooldown` | Milliseconds, 1 or more: ignore the bind within that time of its last firing |
-| `description` | Text listed by `lysctl wm binds` and the IPC `binds` query |
+| `description` | Text listed by `lysctl compositor binds` and the IPC `binds` query |
 
 Modifiers: `SUPER` (`MOD4`, `WIN`, `LOGO`), `SHIFT`, `CTRL` (`CONTROL`), `ALT`
 (`MOD1`). Triggers: a keysym from the first layout (`Return`, `Q`,

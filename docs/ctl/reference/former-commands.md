@@ -137,11 +137,11 @@ Before `lysctl`, the programs of the desktop had commands of their own. These ar
 
 | Before | Now |
 | --- | --- |
-| `lys-wmctl dispatch submap reset` | [`lysctl wm submap reset`](/ctl/reference/wm#submap) |
-| `lys-wmctl dispatch` | [`lysctl wm dispatch`](/ctl/reference/wm#dispatch) |
-| `lys-wmctl batch` | [`lysctl wm dispatch`](/ctl/reference/wm#dispatch) |
-| `lys-wmctl reload` | [`lysctl wm reload`](/ctl/reference/wm#reload) |
-| `lys-wmctl upgrade` | [`lysctl wm upgrade`](/ctl/reference/wm#upgrade) |
+| `lys-wmctl dispatch submap reset` | [`lysctl compositor submap reset`](/ctl/reference/compositor#submap) |
+| `lys-wmctl dispatch` | [`lysctl compositor dispatch`](/ctl/reference/compositor#dispatch) |
+| `lys-wmctl batch` | [`lysctl compositor dispatch`](/ctl/reference/compositor#dispatch) |
+| `lys-wmctl reload` | [`lysctl compositor reload`](/ctl/reference/compositor#reload) |
+| `lys-wmctl upgrade` | [`lysctl compositor upgrade`](/ctl/reference/compositor#upgrade) |
 | `lys-wmctl outputs` | [`lysctl output list`](/ctl/reference/output#list) |
 | `lys-wmctl output create` | [`lysctl output create`](/ctl/reference/output#create) |
 | `lys-wmctl output remove` | [`lysctl output remove`](/ctl/reference/output#remove) |
@@ -154,20 +154,28 @@ Before `lysctl`, the programs of the desktop had commands of their own. These ar
 | `lys-wmctl active_window` | [`lysctl window show`](/ctl/reference/window#show) |
 | `lys-wmctl pick_window` | [`lysctl window pick`](/ctl/reference/window#pick) |
 | `lys-wmctl icon` | [`lysctl window icon`](/ctl/reference/window#icon) |
-| `lys-wmctl submap` | [`lysctl wm submap`](/ctl/reference/wm#submap) |
+| `lys-wmctl submap` | [`lysctl compositor submap`](/ctl/reference/compositor#submap) |
 | `lys-wmctl keyboard_layouts` | [`lysctl input layouts`](/ctl/reference/input#layouts) |
 | `lys-wmctl locks` | [`lysctl input locks`](/ctl/reference/input#locks) |
 | `lys-wmctl devices` | [`lysctl input list`](/ctl/reference/input#list) |
-| `lys-wmctl reduced_motion` | [`lysctl wm status`](/ctl/reference/wm#status) |
-| `lys-wmctl version` | [`lysctl wm status`](/ctl/reference/wm#status) |
-| `lys-wmctl overview` | [`lysctl wm overview`](/ctl/reference/wm#overview) |
-| `lys-wmctl config_problems` | [`lysctl wm problems`](/ctl/reference/wm#problems) |
-| `lys-wmctl layers` | [`lysctl wm layers`](/ctl/reference/wm#layers) |
-| `lys-wmctl binds` | [`lysctl wm binds`](/ctl/reference/wm#binds) |
-| `lys-wmctl cast_target` | [`lysctl wm cast`](/ctl/reference/wm#cast) |
+| `lys-wmctl reduced_motion` | [`lysctl compositor status`](/ctl/reference/compositor#status) |
+| `lys-wmctl version` | [`lysctl compositor status`](/ctl/reference/compositor#status) |
+| `lys-wmctl overview` | [`lysctl compositor overview`](/ctl/reference/compositor#overview) |
+| `lys-wmctl config_problems` | [`lysctl compositor problems`](/ctl/reference/compositor#problems) |
+| `lys-wmctl layers` | [`lysctl compositor layers`](/ctl/reference/compositor#layers) |
+| `lys-wmctl binds` | [`lysctl compositor binds`](/ctl/reference/compositor#binds) |
+| `lys-wmctl cast_target` | [`lysctl compositor cast`](/ctl/reference/compositor#cast) |
 | `lys-wmctl flips` | [`lysctl output frames`](/ctl/reference/output#frames) |
-| `lys-wmctl binary` | [`lysctl wm binary`](/ctl/reference/wm#binary) |
-| `lys-wmctl watch` | [`lysctl wm watch`](/ctl/reference/wm#watch) |
+| `lys-wmctl binary` | [`lysctl compositor binary`](/ctl/reference/compositor#binary) |
+| `lys-wmctl watch` | [`lysctl compositor watch`](/ctl/reference/compositor#watch) |
+
+## Renamed
+
+A line that begins with one of these means the same with the new name in its place, and the configs are rewritten to it.
+
+| Before | Now |
+| --- | --- |
+| `lysctl wm` | [`lysctl compositor`](/ctl/reference/compositor) |
 
 ## Without a successor
 

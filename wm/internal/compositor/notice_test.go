@@ -14,7 +14,7 @@ func TestAFailedUpgradeLeadsTheNoticeAndTheConfigProblemsFillTheRest(t *testing.
 		messages = append(messages, "c.yaml:"+strconv.Itoa(i)+": unknown key")
 	}
 	c := &Compositor{upgradeFailure: failed, configProblems: ConfigProblems{Messages: messages}}
-	want := []string{head, "refused, nothing changed; the session is locked", "lys-wm config: left out of what is running", "c.yaml:0: unknown key", "c.yaml:1: unknown key", "and 6 more: lysctl wm problems"}
+	want := []string{head, "refused, nothing changed; the session is locked", "lys-wm config: left out of what is running", "c.yaml:0: unknown key", "c.yaml:1: unknown key", "and 6 more: lysctl compositor problems"}
 	if got := c.noticeLines(); !slices.Equal(got, want) {
 		t.Fatalf("the notice reads %q, want %q", got, want)
 	}
@@ -23,7 +23,7 @@ func TestAFailedUpgradeLeadsTheNoticeAndTheConfigProblemsFillTheRest(t *testing.
 	}
 
 	c.upgradeFailure = UpgradeFailure{}
-	if got := c.noticeLines(); len(got) != noticeMaxLines || got[0] != "lys-wm config: left out of what is running" || got[noticeMaxLines-1] != "and 4 more: lysctl wm problems" {
+	if got := c.noticeLines(); len(got) != noticeMaxLines || got[0] != "lys-wm config: left out of what is running" || got[noticeMaxLines-1] != "and 4 more: lysctl compositor problems" {
 		t.Fatalf("without a failed upgrade the notice reads %q", got)
 	}
 

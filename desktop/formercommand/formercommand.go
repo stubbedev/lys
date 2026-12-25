@@ -156,10 +156,10 @@ var Commands = []Command{
 	{Former: "lys-polkit revoke", Current: "lysctl auth revoke"},
 
 	{Former: "lys-wmctl dispatch submap reset", Current: boundcommand.LeaveSubmap, Rewritten: alone},
-	{Former: "lys-wmctl dispatch", Current: "lysctl wm dispatch"},
-	{Former: "lys-wmctl batch", Current: "lysctl wm dispatch"},
-	{Former: "lys-wmctl reload", Current: "lysctl wm reload"},
-	{Former: "lys-wmctl upgrade", Current: "lysctl wm upgrade"},
+	{Former: "lys-wmctl dispatch", Current: "lysctl compositor dispatch"},
+	{Former: "lys-wmctl batch", Current: "lysctl compositor dispatch"},
+	{Former: "lys-wmctl reload", Current: "lysctl compositor reload"},
+	{Former: "lys-wmctl upgrade", Current: "lysctl compositor upgrade"},
 	{Former: "lys-wmctl outputs", Current: "lysctl output list"},
 	{Former: "lys-wmctl output create", Current: "lysctl output create"},
 	{Former: "lys-wmctl output remove", Current: "lysctl output remove"},
@@ -172,20 +172,47 @@ var Commands = []Command{
 	{Former: "lys-wmctl active_window", Current: "lysctl window show"},
 	{Former: "lys-wmctl pick_window", Current: "lysctl window pick"},
 	{Former: "lys-wmctl icon", Current: "lysctl window icon"},
-	{Former: "lys-wmctl submap", Current: "lysctl wm submap"},
+	{Former: "lys-wmctl submap", Current: "lysctl compositor submap"},
 	{Former: "lys-wmctl keyboard_layouts", Current: "lysctl input layouts"},
 	{Former: "lys-wmctl locks", Current: "lysctl input locks"},
 	{Former: "lys-wmctl devices", Current: "lysctl input list"},
-	{Former: "lys-wmctl reduced_motion", Current: "lysctl wm status"},
-	{Former: "lys-wmctl version", Current: "lysctl wm status"},
-	{Former: "lys-wmctl overview", Current: "lysctl wm overview"},
-	{Former: "lys-wmctl config_problems", Current: "lysctl wm problems"},
-	{Former: "lys-wmctl layers", Current: "lysctl wm layers"},
-	{Former: "lys-wmctl binds", Current: "lysctl wm binds"},
-	{Former: "lys-wmctl cast_target", Current: "lysctl wm cast"},
+	{Former: "lys-wmctl reduced_motion", Current: "lysctl compositor status"},
+	{Former: "lys-wmctl version", Current: "lysctl compositor status"},
+	{Former: "lys-wmctl overview", Current: "lysctl compositor overview"},
+	{Former: "lys-wmctl config_problems", Current: "lysctl compositor problems"},
+	{Former: "lys-wmctl layers", Current: "lysctl compositor layers"},
+	{Former: "lys-wmctl binds", Current: "lysctl compositor binds"},
+	{Former: "lys-wmctl cast_target", Current: "lysctl compositor cast"},
 	{Former: "lys-wmctl flips", Current: "lysctl output frames"},
-	{Former: "lys-wmctl binary", Current: "lysctl wm binary"},
-	{Former: "lys-wmctl watch", Current: "lysctl wm watch"},
+	{Former: "lys-wmctl binary", Current: "lysctl compositor binary"},
+	{Former: "lys-wmctl watch", Current: "lysctl compositor watch"},
+}
+
+// Rename is a noun of lysctl that took a new name: a line that begins with
+// Former means the same with Current in its place, whatever follows.
+type Rename struct {
+	Former, Current string
+}
+
+// Renames is every noun of lysctl that took a new name.
+var Renames = []Rename{
+	{Former: "lysctl wm", Current: "lysctl compositor"},
+}
+
+func (r Rename) command() Command { return Command{Former: r.Former, Current: r.Current} }
+
+// rewrite is line with Current in the place of Former, the rest of it as it
+// was, false when line does not begin with Former.
+func (r Rename) rewrite(line string) (string, bool) {
+	rest := line
+	for word := range strings.FieldsSeq(r.Former) {
+		after, ok := strings.CutPrefix(strings.TrimLeft(rest, " \t"), word)
+		if !ok || after != "" && !strings.ContainsRune(" \t", rune(after[0])) {
+			return "", false
+		}
+		rest = after
+	}
+	return r.Current + rest, true
 }
 
 // Dropped is a command that is gone, or a use of one, that nothing took over.
@@ -213,8 +240,13 @@ func (c Command) With(arguments string) string {
 func (c Command) String() string { return fmt.Sprintf("`%s` is now `%s`", c.Former, c.Current) }
 
 // Rewrite is line with the command that took over, false when line is not
-// one of the lines Rewritten holds.
+// one of the lines Rewritten holds and begins with no noun Renames holds.
 func Rewrite(line string) (string, bool) {
+	for _, r := range Renames {
+		if current, ok := r.rewrite(line); ok {
+			return current, true
+		}
+	}
 	words := strings.Fields(line)
 	for _, c := range Commands {
 		former := strings.Fields(c.Former)
@@ -228,21 +260,32 @@ func Rewrite(line string) (string, bool) {
 	return "", false
 }
 
-// Find is the first command in a person's shell line that is gone.
+// Find is the first command in a person's shell line that is gone, or that
+// names a noun by its former name.
 func Find(line string) (Command, bool) {
 	words := strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(" \t\n\"'`;&|()", r) })
 	for i := range words {
 		var found Command
 		for _, c := range Commands {
-			if len(c.Former) > len(found.Former) && starts(words[i:], strings.Fields(c.Former)) {
-				found = c
-			}
+			found = longer(found, c, words[i:])
+		}
+		for _, r := range Renames {
+			found = longer(found, r.command(), words[i:])
 		}
 		if found.Former != "" {
 			return found, true
 		}
 	}
 	return Command{}, false
+}
+
+// longer is c when words start with it and it names more than found does,
+// else found.
+func longer(found, c Command, words []string) Command {
+	if len(c.Former) > len(found.Former) && starts(words, strings.Fields(c.Former)) {
+		return c
+	}
+	return found
 }
 
 func starts(words, former []string) bool {

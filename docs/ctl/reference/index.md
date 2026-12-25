@@ -31,10 +31,10 @@ lysctl NOUN VERB [ARGUMENT]... [OPTION]...
 
 | Name | Meaning |
 | --- | --- |
+| [`compositor`](/ctl/reference/compositor) | The compositor lys-wm: its config, its binds and its actions |
 | [`input`](/ctl/reference/input) | The input devices, the keyboard layout and the lock keys |
 | [`output`](/ctl/reference/output) | The outputs: their focus, their power, their light and what they show |
 | [`window`](/ctl/reference/window) | The windows: their focus, their place and how each shows |
-| [`wm`](/ctl/reference/wm) | The compositor lys-wm: its config, its binds and its actions |
 | [`workspace`](/ctl/reference/workspace) | The workspaces and scratchpads, and how their windows are laid out |
 
 ## Media and capture
