@@ -40,6 +40,17 @@ type nowPlayingOSD struct {
 	cancel context.CancelFunc
 }
 
+// subscribed is Tracks that says when it is followed.
+type subscribed struct {
+	osd.Tracks
+	followed chan struct{}
+}
+
+func (s subscribed) TrackChanges() (<-chan mpris.TrackChange, func()) {
+	defer close(s.followed)
+	return s.Tracks.TrackChanges()
+}
+
 func startNowPlayingOSD(t *testing.T, mode config.OsdMedia, tracks osd.Tracks) *nowPlayingOSD {
 	t.Helper()
 	cfg := config.Defaults()
@@ -83,10 +94,12 @@ func startNowPlayingOSD(t *testing.T, mode config.OsdMedia, tracks osd.Tracks) *
 	}, cfg)
 	h.loop <- <-ready
 	watchDone := make(chan struct{})
+	source := subscribed{tracks, make(chan struct{})}
 	go func() {
 		defer close(watchDone)
-		h.osd.Watch(ctx, osd.Sources{Tracks: tracks})
+		h.osd.Watch(ctx, osd.Sources{Tracks: source})
 	}()
+	<-source.followed
 	t.Cleanup(func() { cancel(); <-watchDone; <-loopDone })
 	return h
 }
