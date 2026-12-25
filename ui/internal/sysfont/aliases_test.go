@@ -9,10 +9,10 @@ import (
 )
 
 // faces builds system faces at the given aspects, located by order.
-func faces(aspects ...font.Aspect) []systemFace {
-	out := make([]systemFace, len(aspects))
+func faces(aspects ...font.Aspect) []Face {
+	out := make([]Face, len(aspects))
 	for i, a := range aspects {
-		out[i] = systemFace{loc: fontscan.Location{File: "f", Index: uint16(i)}, aspect: a}
+		out[i] = Face{loc: fontscan.Location{File: "f", Index: uint16(i)}, aspect: a}
 	}
 	return out
 }
@@ -68,7 +68,7 @@ func TestBuildAliasIndexFilesFacesUnderTheirAliases(t *testing.T) {
 func TestWeightedResolvesAFamilyByAnotherOfItsNames(t *testing.T) {
 	mustSans(t)
 	s := newStore(scanSystem, systemFootprints)
-	s.aliases = aliasIndex{byName: map[string][]systemFace{
+	s.aliases = aliasIndex{byName: map[string][]Face{
 		"lystestaliasfamily": faces(aspect(400, font.StyleNormal)),
 	}, built: true}
 	s.aliases.byName["lystestaliasfamily"][0].loc = fontscan.Location{File: "testdata/Cantarell-Regular.ttf"}
@@ -109,7 +109,7 @@ func TestRegularFaceIsWhereAnInstalledFamilysRegularFaceLies(t *testing.T) {
 	regular := fontscan.Location{File: "/fonts/LysTest-Regular.ttf"}
 	bold := fontscan.Location{File: "/fonts/LysTest-Bold.ttf"}
 	s := testStore(func(context.Context) (*fontscan.FontMap, error) { return fontscan.NewFontMap(quietLogger{}), nil })
-	s.aliases = aliasIndex{byName: map[string][]systemFace{"lystestregularfamily": {{bold, aspect(font.WeightBold, font.StyleNormal)}, {regular, aspect(font.WeightNormal, font.StyleNormal)}}}, built: true}
+	s.aliases = aliasIndex{byName: map[string][]Face{"lystestregularfamily": {{bold, aspect(font.WeightBold, font.StyleNormal)}, {regular, aspect(font.WeightNormal, font.StyleNormal)}}}, built: true}
 	if got, err := s.regularFace("Lys Test Regular Family"); err != nil || got != regular {
 		t.Errorf("the family's regular face is at %v, %v; want %v", got, err, regular)
 	}

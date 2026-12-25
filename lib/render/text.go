@@ -249,6 +249,25 @@ func LoadFonts(data []byte, limit int) ([]*Typeface, int, error) {
 	return faces, len(lds), nil
 }
 
+// ParseFont parses the face at index of font data, 0 for a file of one
+// font. A parsed font is only read, so typefaces for any number of
+// goroutines can be made of it. The data must stay valid and unchanged for
+// as long as it is used, as for LoadFont.
+func ParseFont(data []byte, index int) (*font.Font, error) {
+	lds, err := ot.NewLoaders(ot.NewMapped(data))
+	if err != nil {
+		return nil, fmt.Errorf("render: parse font: %w", err)
+	}
+	if index >= len(lds) {
+		return nil, fmt.Errorf("render: the font data holds %d faces, not face %d", len(lds), index)
+	}
+	f, err := font.NewFont(lds[index])
+	if err != nil {
+		return nil, fmt.Errorf("render: parse face %d of %d: %w", index, len(lds), err)
+	}
+	return f, nil
+}
+
 // NewTypeface wraps an already-resolved face, as returned by a font
 // matcher.
 func NewTypeface(face *font.Face) (*Typeface, error) {

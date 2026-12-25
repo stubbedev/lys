@@ -44,15 +44,25 @@ var originalColours = shelllocale.T("message-original-colours")
 
 func (h *menuHost) HoldsText() bool { return false }
 
-func TestARightClickOnTheBodyOpensItsMenu(t *testing.T) {
-	files, err := fontfiles.Installed{}.Family(htmlviewtest.Family)
-	if err != nil || len(files) == 0 {
+func testFace(t *testing.T) *render.Typeface {
+	t.Helper()
+	faces, err := fontfiles.Installed{}.Family(htmlviewtest.Family)
+	if err != nil || len(faces) == 0 {
 		t.Fatalf("the test family: %v", err)
 	}
-	face, err := render.LoadFont(files[0])
+	data, err := faces[0].Data()
 	if err != nil {
 		t.Fatal(err)
 	}
+	face, err := render.LoadFont(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return face
+}
+
+func TestARightClickOnTheBodyOpensItsMenu(t *testing.T) {
+	face := testFace(t)
 	var chosen []htmlview.Reading
 	v := New(Config{Scale: func() float64 { return 1 }, OnLink: func(string) {}, OnReading: func(r htmlview.Reading) { chosen = append(chosen, r) }, Invoke: func(func()) {}, Log: log.New(&logtest.Log{}, "", 0), Font: face})
 	shown(t, v, wordsDoc, 400)
@@ -109,14 +119,7 @@ func TestARightClickOnTheBodyOpensItsMenu(t *testing.T) {
 }
 
 func TestThePlainTextOfADocumentIsSetInFixedWidthFromItsMenu(t *testing.T) {
-	files, err := fontfiles.Installed{}.Family(htmlviewtest.Family)
-	if err != nil || len(files) == 0 {
-		t.Fatalf("the test family: %v", err)
-	}
-	face, err := render.LoadFont(files[0])
-	if err != nil {
-		t.Fatal(err)
-	}
+	face := testFace(t)
 	fixedWidth := shelllocale.T("message-fixed-width")
 	for _, plain := range []bool{true, false} {
 		mark := ""

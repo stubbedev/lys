@@ -13,16 +13,20 @@ import (
 // host has.
 const EmbeddedFamily = uifont.Family
 
-// Installed is the font files lys-ui draws with.
+// Face is one face lys-ui draws with: where it lies, its style, weight and
+// stretch, and its file, which is opened when its Data is asked for.
+type Face = sysfont.Face
+
+// Installed is the font faces lys-ui draws with.
 type Installed struct{}
 
-// Family returns the contents of the font files of the named family,
-// one per file, and none for a family that is not installed.
-func (Installed) Family(name string) ([][]byte, error) { return sysfont.FamilyFiles(name) }
+// Family returns the faces of the named family, and none for a family that
+// is not installed.
+func (Installed) Family(name string) ([]Face, error) { return sysfont.FamilyFaces(name) }
 
-// Fallback returns the contents of a font file with a glyph for r, or
-// nil when no installed or embedded face has one.
-func (Installed) Fallback(r rune) ([]byte, error) { return sysfont.FallbackFile(r) }
+// Fallback returns a face with a glyph for r, and false when no installed or
+// embedded face has one.
+func (Installed) Fallback(r rune) (Face, bool, error) { return sysfont.FallbackFace(r) }
 
 // Generic is the family the CSS generic keyword (sans-serif, serif,
 // monospace) resolves to.

@@ -2814,6 +2814,8 @@
       "lib/third_party/onehtml",
       "lib/third_party/onerender",
       "lib/third_party/onerender/raster",
+      "lib/third_party/typesetting/font",
+      "lib/third_party/typesetting/fontscan",
       "lib/xcursor",
       "ui/fontfiles"
     ],
@@ -2845,7 +2847,6 @@
       "lib/filemagic",
       "lib/logtest",
       "lib/testbuild",
-      "lib/third_party/typesetting/font",
       "lib/urischeme"
     ],
     "testExternal": [
@@ -2865,7 +2866,8 @@
       "ui/fontfiles"
     ],
     "external": [
-      "image/color"
+      "image/color",
+      "strings"
     ]
   },
   "desktop/htmlview/htmlwidget": {
@@ -9376,6 +9378,7 @@
       "sync",
       "sync/atomic",
       "time",
+      "unicode",
       "unicode/utf8",
       "unsafe",
       "weak"
@@ -10738,7 +10741,8 @@
       "lib/render",
       "lib/third_party/gomath",
       "lib/third_party/onehtml",
-      "lib/third_party/onehtml/css"
+      "lib/third_party/onehtml/css",
+      "lib/third_party/typesetting/font"
     ],
     "external": [
       "bytes",
@@ -22776,7 +22780,6 @@
       "lib/assetfile",
       "lib/render",
       "lib/third_party/typesetting/font",
-      "lib/third_party/typesetting/font/opentype",
       "lib/third_party/typesetting/fontscan",
       "ui/internal/sysfont",
       "ui/internal/uifont"

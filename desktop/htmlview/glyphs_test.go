@@ -97,7 +97,7 @@ func TestOnlyACharacterThatShowsIsDrawnWhereTheFontHasNoGlyph(t *testing.T) {
 		{"an unassigned character", "&#x0378;", true},
 		{"a letter", "a", true},
 	} {
-		for _, family := range generics {
+		for _, family := range []string{sansSerif, serif, monospace} {
 			if got := hasInk(t, tc.text, family); got != tc.ink {
 				t.Errorf("%s in %s draws something %v, want %v", tc.name, family, got, tc.ink)
 			}

@@ -1,21 +1,24 @@
 package htmlview
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/third_party/onerender"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
 	"github.com/stubbedev/lys/ui/fontfiles"
 )
 
-// FontFiles hands out installed font files: by family, the face for a
+// FontFiles hands out installed faces: those of a family, the face for a
 // character no other font has, and the family a CSS generic keyword
 // resolves to on the system. fontfiles.Installed is the desktop's.
 type FontFiles interface {
-	Family(name string) ([][]byte, error)
-	Fallback(r rune) ([]byte, error)
+	Family(name string) ([]fontfiles.Face, error)
+	Fallback(r rune) (fontfiles.Face, bool, error)
 	Generic(keyword string) (string, error)
 }
 
@@ -42,8 +45,6 @@ const (
 	monospace = "monospace"
 )
 
-var generics = []string{sansSerif, serif, monospace}
-
 var keywords = []struct{ keyword, generic string }{
 	{sansSerif, sansSerif},
 	{serif, serif},
@@ -54,18 +55,20 @@ var keywords = []struct{ keyword, generic string }{
 	{"ui-monospace", monospace},
 }
 
-// Fonts reads each font file a document asks for once and keeps it for
-// every document after: onerender parses the bytes into a font set of
-// each page's own, since a set a page adds faces to cannot be shared by
-// pages in use at once.
+// Fonts keeps each face a document was set in for every document after it:
+// the file is opened and parsed for the first one that needs the face, not
+// for those that only name its family. Each page has a font set of its own
+// over them, since a set a page adds faces to cannot be shared by pages in
+// use at once.
 type Fonts struct {
 	files   FontFiles
 	desktop func() Families
 	log     *log.Logger
 
 	mu        sync.Mutex
-	families  map[string][][]byte
-	fallbacks map[rune][]byte
+	faces     map[fontscan.Location]*onerender.SystemFace
+	families  map[string][]*onerender.SystemFace
+	fallbacks map[rune]*onerender.SystemFace
 	serif     string
 }
 
@@ -73,7 +76,12 @@ type Fonts struct {
 // the families desktop names when each document is prepared, and logging
 // to l the files it could not read. desktop is called on any goroutine.
 func NewFonts(files FontFiles, desktop func() Families, l *log.Logger) *Fonts {
-	return &Fonts{files: files, desktop: desktop, log: l, families: map[string][][]byte{}, fallbacks: map[rune][]byte{}}
+	return &Fonts{
+		files: files, desktop: desktop, log: l,
+		faces:     map[fontscan.Location]*onerender.SystemFace{},
+		families:  map[string][]*onerender.SystemFace{},
+		fallbacks: map[rune]*onerender.SystemFace{},
+	}
 }
 
 // genericFamilies is the family each generic keyword resolves to: the
@@ -94,59 +102,87 @@ func (f *Fonts) genericFamilies() (map[string]string, error) {
 }
 
 // Family implements onerender.SystemFonts.
-func (f *Fonts) Family(name string) [][]byte {
+func (f *Fonts) Family(name string) []*onerender.SystemFace {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if files, ok := f.families[name]; ok {
-		return files
+	if faces, ok := f.families[name]; ok {
+		return faces
 	}
-	files, err := f.files.Family(name)
+	installed, err := f.files.Family(name)
 	if err != nil {
 		f.log.Printf("htmlview: font family %q: %v", name, err)
 	}
-	f.families[name] = files
-	return files
+	faces := make([]*onerender.SystemFace, len(installed))
+	for i, face := range installed {
+		faces[i] = f.shared(face)
+	}
+	f.families[name] = faces
+	return faces
 }
 
 // Fallback implements onerender.SystemFonts.
-func (f *Fonts) Fallback(r rune) []byte {
+func (f *Fonts) Fallback(r rune) *onerender.SystemFace {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if file, ok := f.fallbacks[r]; ok {
-		return file
+	if face, ok := f.fallbacks[r]; ok {
+		return face
 	}
-	file, err := f.files.Fallback(r)
+	installed, ok, err := f.files.Fallback(r)
 	if err != nil {
 		f.log.Printf("htmlview: a font for %U: %v", r, err)
 	}
-	f.fallbacks[r] = file
-	return file
+	var face *onerender.SystemFace
+	if ok {
+		face = f.shared(installed)
+	}
+	f.fallbacks[r] = face
+	return face
 }
 
-// set is a page's own font set: the generic families' faces registered
-// and named for their keywords, every other family read through f.
+// shared is the one SystemFace of an installed face, whichever family or
+// character it was found by. Caller holds f.mu.
+func (f *Fonts) shared(face fontfiles.Face) *onerender.SystemFace {
+	loc := face.Location()
+	if sf, ok := f.faces[loc]; ok {
+		return sf
+	}
+	aspect := face.Aspect()
+	style := onerender.FontStyleNormal
+	if aspect.Style == font.StyleItalic {
+		style = onerender.FontStyleItalic
+	}
+	sf := &onerender.SystemFace{
+		Weight: float64(aspect.Weight), Style: style, Stretch: 100 * float64(aspect.Stretch),
+		Index:  int(loc.Index),
+		Open:   face.Data,
+		Failed: func(err error) { f.log.Printf("htmlview: font %s: %v", loc.File, err) },
+	}
+	f.faces[loc] = sf
+	return sf
+}
+
+// set is a page's own font set, with the generic keywords naming the
+// families they resolve to and every family found through f.
 func (f *Fonts) set() (*onerender.Fonts, error) {
 	families, err := f.genericFamilies()
 	if err != nil {
 		return nil, err
 	}
 	set := onerender.NewFonts()
-	added := map[string]bool{}
-	for _, g := range generics {
-		family := families[g]
-		if added[family] {
-			continue
-		}
-		for _, file := range f.Family(family) {
-			if _, err := set.Add(file); err != nil {
-				return nil, fmt.Errorf("htmlview: the %s family %q: %w", g, family, err)
-			}
-		}
-		added[family] = true
-	}
 	for _, k := range keywords {
 		set.SetGeneric(k.keyword, families[k.generic])
 	}
 	set.SetSystemFonts(f)
 	return set, nil
+}
+
+// Warm lays out a document nobody sees with host's fonts, so the first one
+// shown finds the faces of the generic families open and parsed. It belongs
+// off the loop.
+func Warm(ctx context.Context, host Host) error {
+	d, err := Prepare(ctx, Source{HTML: []byte(`<p>a<b>a</b></p><pre>a</pre>`)}, host, Viewport{Width: 1, DPR: 1})
+	if err != nil {
+		return err
+	}
+	return d.Close()
 }

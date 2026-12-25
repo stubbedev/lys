@@ -10,70 +10,99 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/assetfile"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
 	"github.com/stubbedev/lys/ui/internal/uifont"
 )
 
-func covers(t *testing.T, data []byte, r rune) bool {
+func covers(t *testing.T, f Face, r rune) bool {
 	t.Helper()
-	face, err := parseFace(data, "test", 0)
+	data, err := f.Data()
 	if err != nil {
-		t.Fatalf("a handed-out font file does not parse: %v", err)
+		t.Fatal(err)
+	}
+	face, err := parseFace(data, f.loc.File, f.loc.Index)
+	if err != nil {
+		t.Fatalf("a face handed out does not parse: %v", err)
 	}
 	_, ok := face.NominalGlyph(r)
 	return ok
 }
 
-func TestAnEmbeddedFamilyIsItsEmbeddedFile(t *testing.T) {
-	files, err := FamilyFiles(uifont.Family)
-	if err != nil || len(files) != 1 || !bytes.Equal(files[0], uifont.Sans) {
-		t.Fatalf("%s gave %d files (%v), want its embedded file", uifont.Family, len(files), err)
+func TestAnEmbeddedFamilyIsItsEmbeddedFace(t *testing.T) {
+	faces, err := FamilyFaces(uifont.Family)
+	if err != nil || len(faces) != 1 {
+		t.Fatalf("%s has %d faces (%v), want its embedded one", uifont.Family, len(faces), err)
+	}
+	if data, err := faces[0].Data(); err != nil || !bytes.Equal(data, uifont.Sans) {
+		t.Errorf("its face is %d bytes (%v), want the embedded file", len(data), err)
+	}
+	if got := faces[0].Aspect(); got != (font.Aspect{Style: font.StyleNormal, Weight: font.WeightNormal, Stretch: font.StretchNormal}) {
+		t.Errorf("its aspect is %+v, want a regular one", got)
 	}
 }
 
-func TestAnInstalledFamilyIsItsFiles(t *testing.T) {
+func TestAnInstalledFamilyIsItsFaces(t *testing.T) {
 	scannedStore(t)
 	family, err := GenericFamily("sans-serif")
 	if err != nil {
 		t.Skipf("no sans-serif family: %v", err)
 	}
-	files, err := FamilyFiles(family)
-	if err != nil || len(files) == 0 {
-		t.Fatalf("%q, the sans-serif family, gave %d files (%v)", family, len(files), err)
+	faces, err := FamilyFaces(family)
+	if err != nil || len(faces) == 0 {
+		t.Fatalf("%q, the sans-serif family, has %d faces (%v)", family, len(faces), err)
 	}
-	for _, f := range files {
+	for _, f := range faces {
 		if !covers(t, f, 'a') {
-			t.Errorf("a file of %q has no 'a'", family)
+			t.Errorf("face %d of %s of %q has no 'a'", f.loc.Index, f.loc.File, family)
 		}
 	}
 }
 
-func TestAFamilyNotInstalledHasNoFiles(t *testing.T) {
+func TestAFamilyNotInstalledHasNoFaces(t *testing.T) {
 	scannedStore(t)
-	files, err := FamilyFiles("No Such Family 7f3a")
-	if err != nil || len(files) != 0 {
-		t.Fatalf("a family not installed gave %d files (%v), want none and no error", len(files), err)
+	faces, err := FamilyFaces("No Such Family 7f3a")
+	if err != nil || len(faces) != 0 {
+		t.Fatalf("a family not installed has %d faces (%v), want none and no error", len(faces), err)
 	}
 }
 
-func TestAFallbackFileCoversItsRune(t *testing.T) {
+func TestAFallbackFaceCoversItsRune(t *testing.T) {
 	scannedStore(t)
 	for _, r := range []rune{'a', 'ж'} {
-		data, err := FallbackFile(r)
-		if err != nil || data == nil {
-			t.Fatalf("no fallback file for %U (%v)", r, err)
+		face, ok, err := FallbackFace(r)
+		if err != nil || !ok {
+			t.Fatalf("no fallback face for %U (%v)", r, err)
 		}
-		if !covers(t, data, r) {
-			t.Errorf("the fallback file for %U has no glyph for it", r)
+		if !covers(t, face, r) {
+			t.Errorf("the fallback face for %U has no glyph for it", r)
 		}
 	}
 }
 
-func TestNoFallbackFileForARuneNoFaceHas(t *testing.T) {
+func TestNoFallbackFaceForARuneNoFaceHas(t *testing.T) {
 	scannedStore(t)
 	const unassigned = rune(0x10FFFD)
-	data, err := FallbackFile(unassigned)
-	if err != nil || data != nil {
-		t.Fatalf("a rune no face has got a %d-byte file (%v), want none", len(data), err)
+	if face, ok, err := FallbackFace(unassigned); err != nil || ok {
+		t.Fatalf("a rune no face has got %v (%v), want none", face, err)
+	}
+}
+
+func TestTheFacesOfAFileShareOneMapping(t *testing.T) {
+	path := writeFile(t, t.TempDir(), "shared.ttf", uifont.Sans)
+	first, err := Face{loc: fontscan.Location{File: path}}.Data()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isMapped(t, path) {
+		t.Error("the file was read, not mapped")
+	}
+	var again []byte
+	if n := testing.AllocsPerRun(10, func() { again, err = Face{loc: fontscan.Location{File: path, Index: 1}}.Data() }); n != 0 || err != nil {
+		t.Errorf("asking again costs %v allocations (%v), want none", n, err)
+	}
+	if &first[0] != &again[0] {
+		t.Error("another face of the file has the file a second time")
 	}
 }
 
@@ -105,17 +134,17 @@ func TestAFontFileTooLargeOrNotAFileIsRefusedUnread(t *testing.T) {
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readFontFile(huge); !errors.Is(err, assetfile.ErrTooLarge) {
+	if _, err := files.data(huge); !errors.Is(err, assetfile.ErrTooLarge) {
 		t.Errorf("a font file past the limit reads with %v, want ErrTooLarge", err)
 	}
 	pipe := filepath.Join(dir, "pipe.ttf")
 	if err := unix.Mkfifo(pipe, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readFontFile(pipe); !errors.Is(err, assetfile.ErrNotRegular) {
+	if _, err := files.data(pipe); !errors.Is(err, assetfile.ErrNotRegular) {
 		t.Errorf("a pipe at a font file's path reads with %v, want ErrNotRegular", err)
 	}
-	if data, err := readFontFile(writeFile(t, dir, "ok.ttf", uifont.Sans)); err != nil || !bytes.Equal(data, uifont.Sans) {
+	if data, err := files.data(writeFile(t, dir, "ok.ttf", uifont.Sans)); err != nil || !bytes.Equal(data, uifont.Sans) {
 		t.Errorf("a font file within the limit reads %d bytes (%v), want its %d", len(data), err, len(uifont.Sans))
 	}
 }

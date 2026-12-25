@@ -3,9 +3,12 @@ package fontfiles
 import "testing"
 
 func TestTheUIFamilyIsHandedOutByName(t *testing.T) {
-	files, err := (Installed{}).Family("Geist")
-	if err != nil || len(files) != 1 || len(files[0]) == 0 {
-		t.Fatalf("Geist gave %d files (%v), want its embedded file", len(files), err)
+	faces, err := (Installed{}).Family("Geist")
+	if err != nil || len(faces) != 1 {
+		t.Fatalf("Geist has %d faces (%v), want its embedded one", len(faces), err)
+	}
+	if data, err := faces[0].Data(); err != nil || len(data) == 0 {
+		t.Fatalf("its file is %d bytes (%v)", len(data), err)
 	}
 }
 

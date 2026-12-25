@@ -441,7 +441,7 @@ func (s *fontSet) build(st *Style) (*fontChain, bool) {
 	}
 	for _, n := range st.FontFamily {
 		for _, g := range s.familyGroups(n) {
-			add(matchFaceAngle(g, st.FontWeight, st.FontStyle, st.FontObliqueAngle, st.FontStretch), true)
+			add(matchStyle(g, st), true)
 		}
 		// system-ui is the platform's interface font, which follows the
 		// language: for Japanese, Korean and Chinese the regional CJK face
@@ -473,7 +473,7 @@ func (s *fontSet) build(st *Style) (*fontChain, bool) {
 	// then every other registered family in registration order.
 	for _, g := range []string{"serif", "sans-serif", "monospace"} {
 		if fs := s.host.hostFaces(g); len(fs) > 0 {
-			add(matchFaceAngle(fs, st.FontWeight, st.FontStyle, st.FontObliqueAngle, st.FontStretch), false)
+			add(matchStyle(fs, st), false)
 		}
 	}
 	// A symbol font meant as a fallback is asked before the remaining families:

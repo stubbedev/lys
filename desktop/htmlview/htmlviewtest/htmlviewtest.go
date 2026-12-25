@@ -5,6 +5,7 @@ package htmlviewtest
 
 import (
 	"image/color"
+	"strings"
 
 	"github.com/stubbedev/lys/ui/fontfiles"
 )
@@ -17,15 +18,15 @@ const Family = fontfiles.EmbeddedFamily
 type Geist struct{}
 
 // Family implements htmlview.FontFiles.
-func (Geist) Family(name string) ([][]byte, error) {
-	if name != Family {
+func (Geist) Family(name string) ([]fontfiles.Face, error) {
+	if !strings.EqualFold(name, Family) {
 		return nil, nil
 	}
 	return fontfiles.Installed{}.Family(name)
 }
 
 // Fallback implements htmlview.FontFiles.
-func (Geist) Fallback(rune) ([]byte, error) { return nil, nil }
+func (Geist) Fallback(rune) (fontfiles.Face, bool, error) { return fontfiles.Face{}, false, nil }
 
 // Generic implements htmlview.FontFiles.
 func (Geist) Generic(string) (string, error) { return Family, nil }

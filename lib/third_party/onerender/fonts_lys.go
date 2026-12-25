@@ -7,6 +7,7 @@ import (
 	"recursiveai.org/go/onefont"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 )
 
 type sfntFile struct {
@@ -58,14 +59,17 @@ func (f *FontFace) Typeface() (*render.Typeface, error) {
 func (f *FontFace) fileTypeface() (*render.Typeface, error) {
 	o := f.lys.file
 	o.once.Do(func() {
-		faces, _, err := render.LoadFonts(f.file.data, f.file.index+1)
-		switch {
-		case err != nil:
-			o.err = fmt.Errorf("onerender: the typeface of %q: %w", f.Family, err)
-		case len(faces) <= f.file.index:
-			o.err = fmt.Errorf("onerender: the typeface of %q: its file holds %d faces, not face %d", f.Family, len(faces), f.file.index)
-		default:
-			o.tf = faces[f.file.index]
+		var ft *font.Font
+		if f.sys != nil {
+			ft, o.err = f.sys.parsed(f.file)
+		} else {
+			ft, o.err = render.ParseFont(f.file.data, f.file.index)
+		}
+		if o.err == nil {
+			o.tf, o.err = render.NewTypeface(font.NewFace(ft))
+		}
+		if o.err != nil {
+			o.err = fmt.Errorf("onerender: the typeface of %q: %w", f.Family, o.err)
 		}
 	})
 	return o.tf, o.err

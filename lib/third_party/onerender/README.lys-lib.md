@@ -177,6 +177,18 @@ counts whole up to it (#1154). Without the option nothing changes.
 paint no #121212 of its own where it has no background, for a host that chose
 the paper itself (#1155). Without the option nothing changes.
 
+### Installed faces are described before they are opened
+
+`fontsys.go`, `fonts.go`, `fontmatch.go`, `fonts_lys.go`: `SystemFonts` hands
+out the faces of a family as their weight, style and stretch
+(`SystemFace`), and only the face matched is opened and parsed, once for
+every page a host gives the same `SystemFace` (#1194). It handed out the bytes
+of every file of the family, which each page parsed again. `SetGeneric` may
+name an installed family, so a host registers nothing. A face whose file is
+gone or broken leaves its place to the next best one, and the face found for a
+character is the one of its collection the provider names. A `local()` source
+of `@font-face` still looks among registered faces only.
+
 ### SVG pictures beside the host's
 
 `pictures_lys.go`, `paint_misc.go`, `replaced_more.go`, `paint_svg.go`,

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
@@ -187,6 +189,9 @@ func (w *window) show(do func(*Client), token string) error {
 		}
 		win.SetCloseRequest(c.Closing)
 		w.host.win, w.client = win, c
+		if err := win.WhenPresented(func() { w.host.Spawn(w.warmFonts) }); err != nil {
+			return fmt.Errorf("mail: window: %w", err)
+		}
 		c.Start()
 		w.opened()
 	}
@@ -197,6 +202,14 @@ func (w *window) show(do func(*Client), token string) error {
 	}
 	w.host.win.RequestAttention()
 	return nil
+}
+
+func (w *window) warmFonts() {
+	mem := new(memory.Shared)
+	err := htmlview.Warm(context.Background(), htmlview.Host{Fonts: w.cfg.Fonts, Memory: mem})
+	if err = errors.Join(err, mem.Close()); err != nil {
+		log.Printf("mail: open the fonts of messages: %v", err)
+	}
 }
 
 func (w *window) start(mode Mode, inv app.Invocation) error {

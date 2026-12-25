@@ -441,7 +441,7 @@ func TestTwoNamesOfAFileShareOneTypeface(t *testing.T) {
 	if loc == (fontscan.Location{}) {
 		t.Fatal("sans-serif is not among the store's typefaces")
 	}
-	s.aliases = aliasIndex{byName: map[string][]systemFace{"lystestsharedfamily": {{loc, regAspect}}}, built: true}
+	s.aliases = aliasIndex{byName: map[string][]Face{"lystestsharedfamily": {{loc, regAspect}}}, built: true}
 	tf, err := s.lookup("Lys Test Shared Family", regAspect)
 	if err != nil {
 		t.Fatal(err)
@@ -473,7 +473,7 @@ func TestAFileReachedByNameThenMatcherIsParsedOnce(t *testing.T) {
 	}
 	family := FamilyKey(sans.Family())
 	installed := s.db.installed[family]
-	var pick systemFace
+	var pick Face
 	var found bool
 	for _, f := range installed {
 		if _, loaded := s.typefaces[f.loc]; !loaded && closestFace(installed, f.aspect) == f {

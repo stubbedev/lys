@@ -8,7 +8,6 @@ import (
 	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
-	"github.com/stubbedev/lys/lib/third_party/typesetting/font/opentype"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
 	"github.com/stubbedev/lys/ui/internal/sysfont"
 	"github.com/stubbedev/lys/ui/internal/uifont"
@@ -92,25 +91,10 @@ func (f *fontFiles) typeface(loc fontscan.Location, load func() (data []byte, re
 		if err != nil {
 			return nil, err
 		}
-		if ft, err = parseFont(data, loc); err != nil {
-			return nil, errors.Join(err, release())
+		if ft, err = render.ParseFont(data, int(loc.Index)); err != nil {
+			return nil, errors.Join(fmt.Errorf("app: %s: %w", loc.File, err), release())
 		}
 		f.parsed[loc] = ft
 	}
 	return render.NewTypeface(font.NewFace(ft))
-}
-
-func parseFont(data []byte, loc fontscan.Location) (*font.Font, error) {
-	loaders, err := opentype.NewLoaders(opentype.NewMapped(data))
-	if err != nil {
-		return nil, fmt.Errorf("app: read %s: %w", loc.File, err)
-	}
-	if int(loc.Index) >= len(loaders) {
-		return nil, fmt.Errorf("app: %s has no face %d", loc.File, loc.Index)
-	}
-	ft, err := font.NewFont(loaders[loc.Index])
-	if err != nil {
-		return nil, fmt.Errorf("app: face %d of %s: %w", loc.Index, loc.File, err)
-	}
-	return ft, nil
 }

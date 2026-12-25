@@ -4,81 +4,110 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sync"
 
 	"github.com/stubbedev/lys/lib/assetfile"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
-	"github.com/stubbedev/lys/lib/third_party/typesetting/language"
 )
 
-// FamilyFiles returns the contents of the font files family is drawn
-// from, one per file (a collection is one file): the embedded file of
-// an embedded family, the files of every installed face otherwise, and
-// none for a family that is neither.
-func FamilyFiles(family string) ([][]byte, error) {
-	if e, ok := embeddedFamily(family); ok {
-		return [][]byte{e.data}, nil
-	}
-	return system.familyFiles(family)
+// Face is one installed or embedded face: where it is, and the aspect a
+// family is matched by. Describing one opens nothing.
+type Face struct {
+	loc    fontscan.Location
+	aspect font.Aspect
 }
 
-func (s *store) familyFiles(family string) ([][]byte, error) {
+// Location is where the face lies.
+func (f Face) Location() fontscan.Location { return f.loc }
+
+// Aspect is the face's style, weight and stretch.
+func (f Face) Aspect() font.Aspect { return f.aspect }
+
+// Data is the contents of the file the face is in, at the index its
+// Location names. The file is mapped, once for the process however many of
+// its faces are asked for, and stays mapped: what is never read of it costs
+// only address space.
+func (f Face) Data() ([]byte, error) {
+	for _, e := range embeddedFonts {
+		if f.loc == e.location() {
+			return e.data, nil
+		}
+	}
+	return files.data(f.loc.File)
+}
+
+func (e embeddedFont) face() Face { return Face{loc: e.location(), aspect: defaultAspect} }
+
+var defaultAspect = func() font.Aspect {
+	var a font.Aspect
+	a.SetDefaults()
+	return a
+}()
+
+type mappedFiles struct {
+	mu     sync.Mutex
+	byPath map[string][]byte
+}
+
+var files = mappedFiles{byPath: map[string][]byte{}}
+
+// data is the font file at path, refused unopened when it is no regular
+// file or is larger than FileLimit. A file that fails is tried again by the
+// next call.
+func (m *mappedFiles) data(path string) ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if data, ok := m.byPath[path]; ok {
+		return data, nil
+	}
+	mapping, err := assetfile.Map(path, FileLimit)
+	if err != nil {
+		return nil, fmt.Errorf("sysfont: font file: %w", err)
+	}
+	m.byPath[path] = mapping.Bytes()
+	return m.byPath[path], nil
+}
+
+// FamilyFaces are the faces of family: the embedded one of an embedded
+// family, every installed one otherwise, and none for a family that is
+// neither.
+func FamilyFaces(family string) ([]Face, error) {
+	if e, ok := embeddedFamily(family); ok {
+		return []Face{e.face()}, nil
+	}
+	return system.familyFaces(family)
+}
+
+func (s *store) familyFaces(family string) ([]Face, error) {
 	if _, err := s.fontmap(context.Background()); err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
-	faces := s.installedFaces(family)
-	s.mu.Unlock()
-	var paths []string
-	for _, f := range faces {
-		if !slices.Contains(paths, f.loc.File) {
-			paths = append(paths, f.loc.File)
-		}
-	}
-	out := make([][]byte, 0, len(paths))
-	for _, p := range paths {
-		data, err := readFontFile(p)
-		if err != nil {
-			return nil, fmt.Errorf("sysfont: family %q: %w", family, err)
-		}
-		out = append(out, data)
-	}
-	return out, nil
+	defer s.mu.Unlock()
+	return s.installedFaces(family), nil
 }
 
-// FallbackFile returns the contents of a font file with a glyph for r,
-// picked as Fallback picks a face for it, and nil when no face has one.
-func FallbackFile(r rune) ([]byte, error) { return system.fallbackFile(r) }
+// FallbackFace is a face with a glyph for r, picked as Fallback picks one,
+// and false when no face has one.
+func FallbackFace(r rune) (Face, bool, error) { return system.coveringFace(r) }
 
-func (s *store) fallbackFile(r rune) ([]byte, error) {
+func (s *store) coveringFace(r rune) (Face, bool, error) {
 	fm, err := s.fontmap(context.Background())
 	if err != nil {
-		return nil, err
+		return Face{}, false, err
 	}
 	s.mu.Lock()
-	fm.SetQuery(fontscan.Query{Families: fallbackFamilies, Aspect: regAspect})
-	fm.SetScript(language.LookupScript(r))
-	face := fm.ResolveFace(r)
-	var loc fontscan.Location
-	if face != nil {
-		loc = fm.FontLocation(face.Font)
-	}
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	face := resolveRune(fm, fallbackFamilies, r)
 	if face == nil {
-		return nil, nil
+		return Face{}, false, nil
 	}
 	if _, ok := face.NominalGlyph(r); !ok {
-		return nil, nil
+		return Face{}, false, nil
 	}
-	for _, e := range []embeddedFont{embeddedSans, embeddedMono} {
-		if loc == e.location() {
-			return e.data, nil
-		}
-	}
-	data, err := readFontFile(loc.File)
-	if err != nil {
-		return nil, fmt.Errorf("sysfont: fallback for %U: %w", r, err)
-	}
-	return data, nil
+	_, aspect := fm.FontMetadata(face.Font)
+	return Face{loc: fm.FontLocation(face.Font), aspect: aspect}, true, nil
 }
 
 var generics = []string{fontscan.SansSerif, fontscan.Serif, fontscan.Monospace}
@@ -94,14 +123,4 @@ func GenericFamily(keyword string) (string, error) {
 		return "", err
 	}
 	return tf.Family(), nil
-}
-
-// readFontFile is the font file at path, refused unread when it is no
-// regular file or is larger than FileLimit.
-func readFontFile(path string) ([]byte, error) {
-	data, err := assetfile.Read(path, FileLimit)
-	if err != nil {
-		return nil, fmt.Errorf("sysfont: font file: %w", err)
-	}
-	return data, nil
 }

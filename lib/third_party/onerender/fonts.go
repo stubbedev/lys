@@ -66,6 +66,10 @@ type FontFace struct {
 	file sfntFile
 	// lys is the lib/render typeface the face's glyphs are drawn with.
 	lys *lysFace
+	// sys is the installed face this one stands for, nil for a face the
+	// host registered or a rule declared. Until it is opened Face is nil and
+	// only what matching reads is set.
+	sys *SystemFace
 
 	key    uint64 // FaceKey, computed on first use
 	keySet bool
@@ -340,8 +344,8 @@ var genericKeywords = map[string]bool{
 
 // SetGeneric maps a generic family keyword (serif, sans-serif, monospace,
 // cursive, fantasy, system-ui, ui-serif, ui-sans-serif, ui-monospace,
-// ui-rounded, math, emoji, fangsong) to a registered family name. Without a
-// mapping the generics resolve to the Liberation families when those are
+// ui-rounded, math, emoji, fangsong) to a family, a registered one or one the
+// provider of [Fonts.SetSystemFonts] has. Without a mapping the generics resolve to the Liberation families when those are
 // registered. Names compare ASCII case-insensitively; other keywords are
 // ignored.
 func (f *Fonts) SetGeneric(keyword, family string) {
@@ -372,6 +376,9 @@ var defaultAliases = map[string]string{
 func (f *Fonts) hostFaces(key string) []*FontFace {
 	if g, ok := f.generic[key]; ok {
 		if fs := f.byName[g]; len(fs) > 0 {
+			return fs
+		}
+		if fs := f.systemFaces(g); len(fs) > 0 {
 			return fs
 		}
 	}
@@ -427,7 +434,8 @@ func (f *Fonts) registeredOrder() []string {
 const maxSVGFontFiles = 32
 
 // sourceFiles lists the font files behind the registered faces, primary faces
-// first and each file once, up to maxSVGFontFiles.
+// first, then those of the generic families' installed faces and of the faces
+// found for a character, each file once, up to maxSVGFontFiles.
 func (f *Fonts) sourceFiles() [][]byte {
 	var out [][]byte
 	seen := map[*byte]bool{}
@@ -442,5 +450,15 @@ func (f *Fonts) sourceFiles() [][]byte {
 	}
 	add(f.faces)
 	add(f.fallback)
+	for _, g := range []string{"sans-serif", "serif", "monospace"} {
+		for _, weight := range []float64{400, 700} {
+			for _, style := range []FontStyle{FontStyleNormal, FontStyleItalic} {
+				if ff := matchUsable(f.hostFaces(g), weight, style, defaultOblique, 100); ff != nil && ff.sys != nil {
+					add([]*FontFace{ff.sys.load()})
+				}
+			}
+		}
+	}
+	add(f.sysFB)
 	return out
 }
