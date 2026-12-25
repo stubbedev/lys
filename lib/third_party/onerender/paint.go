@@ -173,7 +173,11 @@ type painter struct {
 	part Rect
 	sx   float64
 	sy   float64
-	used map[ItemID]struct{}
+	// facts are those of the document, and culls says that what does not show
+	// in the part is left out: what is painted now lies where its fragments do.
+	facts *paintFacts
+	culls bool
+	used  map[ItemID]struct{}
 	// nextSub is the sub-index the search for a free id of a part goes on
 	// from, by the part's first id; spare counts the ids given out of
 	// spareOwner.
@@ -183,13 +187,10 @@ type painter struct {
 	// bgNode is the element whose background paints on the canvas.
 	canvasFrom NodeID
 	// pageBox is the page being painted, nil outside paged output.
-	pageBox   *PageBox
-	rank      []int32
-	blendIn   []bool
-	blendDone bool
-	sv        *selView // the document selection, resolved once per paint
-	svDone    bool
-	ell       map[*Fragment]map[*Fragment]ellCut
+	pageBox *PageBox
+	sv      *selView // the document selection, resolved once per paint
+	svDone  bool
+	ell     map[*Fragment]map[*Fragment]ellCut
 	// clampEll maps the last line a line-clamped container shows to the
 	// ellipsis that ends it; clampLast maps it to its last text fragment.
 	clampEll  map[*Fragment]string
@@ -240,6 +241,17 @@ type painter struct {
 type deferredEnt struct {
 	f      *Fragment
 	ox, oy float64
+}
+
+// first reports whether f is the first piece of its inline box, which the
+// pieces painted before say where all are painted.
+func (q *painter) first(f *Fragment) bool {
+	if q.facts.partial {
+		return f.leads
+	}
+	first := !q.seen[f.Node]
+	q.seen[f.Node] = true
+	return first
 }
 
 // poll reports whether painting must stop: the caller's context is done. It
@@ -328,8 +340,10 @@ func (p *Page) PaintContext(ctx context.Context, l *DisplayList, opts PaintOptio
 // paintBody paints the page's canvas and stacking contexts through q into
 // q's list. The top-level paint and a nested document's both come here.
 func (p *Page) paintBody(q *painter, popup bool) {
-	n := p.tree.Len() + 1
-	q.pool.begin(q, n)
+	p.walked = 0
+	q.pool.begin(q, p.tree.Len()+1)
+	q.facts = p.factsOf()
+	q.culls = q.part.H > 0 && p.spans(q.facts)
 	q.vpW, q.vpH = p.opts.Width, p.opts.Height
 	q.sx, q.sy = p.scrollX+q.part.X, p.scrollY+q.part.Y
 	// The root element's opacity, filter, clip and mask apply to the canvas background
@@ -742,6 +756,13 @@ func (q *painter) paintCtx(f *Fragment, ox, oy float64, sc *scopeNode, pl *plane
 		q.paintCanvas()
 	}
 
+	saveCulls := q.culls
+	for _, e := range effs[:ne] {
+		switch e.kind {
+		case ItemPushTransform, ItemPushTransform3D, ItemPushFilter:
+			q.culls = false
+		}
+	}
 	if pl != nil {
 		q.emitContext(pl.ops, pl.own)
 	} else {
@@ -755,6 +776,7 @@ func (q *painter) paintCtx(f *Fragment, ox, oy float64, sc *scopeNode, pl *plane
 		q.pool.putOps(ops)
 		q.pool.putLists(own)
 	}
+	q.culls = saveCulls
 	q.setChain(nil)
 	q.floor, q.base = saveFloor, saveBase
 	for i := ne - 1; i >= 0; i-- {
@@ -812,40 +834,39 @@ func (q *painter) sortEnts(a []scEnt) {
 // context is an isolated group (Compositing 1 section 3.1), so the blend
 // sees only what is painted inside the context, not the page behind it.
 func (q *painter) blendsInside(n NodeID) bool {
-	if !q.blendDone {
-		q.blendDone = true
+	f := q.facts
+	if len(f.blends) == 0 {
 		t := q.p.tree
-		q.blendIn = q.blendIn[:0]
+		q.p.walked += len(t.nodes)
+		f.blends = append(f.blends, make([]bool, len(t.nodes)+1)...)
 		for i := range t.nodes {
 			nd := &t.nodes[i]
 			if nd.removed || nd.kind != NodeElement || nd.style == nil || nd.style.Paint.Blend == BlendNormal {
 				continue
 			}
-			if q.blendIn == nil || len(q.blendIn) != len(t.nodes) {
-				q.blendIn = q.pool.blendBuf(len(t.nodes))
-			}
 			for a := nd.parent; a != NoNode && t.valid(a); a = t.nodes[a].parent {
 				as := t.nodes[a].style
 				if as != nil && establishesStackingContext(as, a == t.root) {
-					q.blendIn[a] = true
+					f.blends[a] = true
 					break
 				}
 			}
 		}
 	}
-	return int(n) < len(q.blendIn) && n > 0 && q.blendIn[n]
+	return n > 0 && int(n) < len(f.blends) && f.blends[n]
 }
 
 // treeRank numbers the nodes of the styled tree in document order (1 for the
-// first), once per paint. The children of a flex or grid container come in
-// order-modified document order, the order its items paint in (CSS Flexbox 1
-// section 4.1, CSS Grid 2 section 6.2 on order).
+// first), once for the facts of the document. The children of a flex or grid
+// container come in order-modified document order, the order its items paint
+// in (CSS Flexbox 1 section 4.1, CSS Grid 2 section 6.2 on order).
 func (q *painter) treeRank() []int32 {
-	if q.rank != nil {
-		return q.rank
+	f := q.facts
+	if len(f.rank) > 0 {
+		return f.rank
 	}
 	t := q.p.tree
-	q.rank = q.pool.rankBuf(t.Len() + 1)
+	f.rank = append(f.rank, make([]int32, t.Len()+1)...)
 	var next int32
 	var kids []NodeID
 	stack := []NodeID{t.root}
@@ -856,7 +877,7 @@ func (q *painter) treeRank() []int32 {
 			continue
 		}
 		next++
-		q.rank[n] = next
+		f.rank[n] = next
 		if kids = q.orderedKids(n, kids[:0]); kids != nil {
 			for i := len(kids) - 1; i >= 0; i-- {
 				stack = append(stack, kids[i])
@@ -867,7 +888,8 @@ func (q *painter) treeRank() []int32 {
 			stack = append(stack, c)
 		}
 	}
-	return q.rank
+	q.p.walked += int(next)
+	return f.rank
 }
 
 // orderedKids returns the children of a flex or grid container sorted by their
@@ -1324,9 +1346,7 @@ func (q *painter) buildContext(f *Fragment, ox, oy float64, sc *scopeNode, dst *
 	if f.Box != nil && f.Kind == FragInline {
 		// A positioned inline box paints as its own context: its background
 		// and borders come before its content.
-		first := !q.seen[f.Node]
-		q.seen[f.Node] = true
-		*dst = append(*dst, paintOp{kind: opInlineBox, f: f, x: x, y: y, sc: frameTag, first: first, last: !f.Continued})
+		*dst = append(*dst, paintOp{kind: opInlineBox, f: f, x: x, y: y, sc: frameTag, first: q.first(f), last: !f.Continued})
 	}
 	if f.Box != nil && f.Box.Kind == BoxReplaced && f.Kind == FragBox {
 		inlines = append(inlines, paintOp{kind: opReplaced, f: f, x: x, y: y, sc: frameTag})
@@ -1341,8 +1361,10 @@ func (q *painter) buildContext(f *Fragment, ox, oy float64, sc *scopeNode, dst *
 		sx, sy := q.p.scrollShift(p)
 		// A drop-down shows only its label: its options paint in the popup.
 		menu := p.Kind == FragBox && p.Node != NoNode && q.p.tree.nodes[p.Node].tag == "select" && q.p.isMenuSelect(p.Node)
-		for i := len(p.Children) - 1; i >= 0; i-- {
-			ch := p.Children[i]
+		kids := q.showing(p, py+sy)
+		q.p.walked += len(kids)
+		for i := len(kids) - 1; i >= 0; i-- {
+			ch := kids[i]
 			if menu && ch.Kind == FragBox && ch.Node != NoNode {
 				if tag := q.p.tree.nodes[ch.Node].tag; tag == "option" || tag == "optgroup" {
 					continue
@@ -1362,6 +1384,9 @@ func (q *painter) buildContext(f *Fragment, ox, oy float64, sc *scopeNode, dst *
 				// The legend is part of the border: it neither scrolls nor is
 				// clipped with the content (observed in browsers).
 				dx, dy, scope = 0, 0, around
+			}
+			if !q.shows(ch, py+dy) {
+				continue
 			}
 			stack = append(stack, paintStackFrame{f: ch, x: px + dx, y: py + dy, sc: scope})
 		}
@@ -1448,9 +1473,7 @@ func (q *painter) buildContext(f *Fragment, ox, oy float64, sc *scopeNode, dst *
 		}
 		tg := q.tagScope(c, fr.sc)
 		if c.Kind == FragInline {
-			first := !q.seen[c.Node]
-			q.seen[c.Node] = true
-			inlines = append(inlines, paintOp{kind: opInlineBox, f: c, x: cx, y: cy, sc: tg, first: first, last: !c.Continued})
+			inlines = append(inlines, paintOp{kind: opInlineBox, f: c, x: cx, y: cy, sc: tg, first: q.first(c), last: !c.Continued})
 			if c.Box != nil && st.Paint.Outline.Style != BorderNone && st.Paint.Outline.Width > 0 {
 				// An inline box's outline rings each of its fragments, after
 				// the content of the context (CSS UI 4 section 3.1).
@@ -1665,8 +1688,6 @@ type paintPool struct {
 	nextSub map[ItemID]int
 	seen    []bool
 	seq     []uint16
-	rank    []int32
-	blendIn []bool
 	xs      []float64
 	cl      []int32
 	decos   []decoRef
@@ -1704,26 +1725,6 @@ func (pp *paintPool) begin(q *painter, n int) {
 		clear(pp.nextSub)
 	}
 	q.seen, q.seq, q.used, q.nextSub = pp.seen, pp.seq, pp.used, pp.nextSub
-}
-
-func (pp *paintPool) blendBuf(n int) []bool {
-	if cap(pp.blendIn) < n {
-		pp.blendIn = make([]bool, n, n+n/4)
-	} else {
-		pp.blendIn = pp.blendIn[:n]
-		clear(pp.blendIn)
-	}
-	return pp.blendIn
-}
-
-func (pp *paintPool) rankBuf(n int) []int32 {
-	if cap(pp.rank) < n {
-		pp.rank = make([]int32, n, n+n/4)
-	} else {
-		pp.rank = pp.rank[:n]
-		clear(pp.rank)
-	}
-	return pp.rank
 }
 
 func (pp *paintPool) getOps() []paintOp {

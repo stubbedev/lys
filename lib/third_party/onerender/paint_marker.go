@@ -6,6 +6,11 @@ import (
 	"recursiveai.org/go/onefont"
 )
 
+// isMarker reports whether f is the box of a marker.
+func (t *Tree) isMarker(f *Fragment) bool {
+	return f.Node != NoNode && t.nodes[f.Node].pseudo == PseudoMarker || f.Box != nil && f.Box.summaryMarker
+}
+
 // paintMarkerShape draws the shape of a list marker whose type is a symbol
 // (disc, circle, square, disclosure-open, disclosure-closed). Text and image
 // markers are ordinary content of the marker box and paint through it.

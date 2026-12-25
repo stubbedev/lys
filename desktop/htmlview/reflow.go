@@ -9,8 +9,9 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 )
 
-// ErrPanicked is a document whose layout for another viewport panicked.
-var ErrPanicked = errors.New("htmlview: laying the document out panicked")
+// ErrPanicked is work made for a document off its goroutine, a layout or a
+// tile, that panicked.
+var ErrPanicked = errors.New("htmlview: work off the document's goroutine panicked")
 
 // reflow is a layout being made of a document off the goroutine it belongs
 // to: into, for the viewport at, over once done is closed, with err.
@@ -64,6 +65,9 @@ func (d *Document) Fit(at Viewport) error {
 	if d.isAt(at) || at == d.asked && d.reflow != nil {
 		d.asked = at
 		return nil
+	}
+	if err := d.halt(); err != nil {
+		return err
 	}
 	d.asked = at
 	if d.rezoom(at) {

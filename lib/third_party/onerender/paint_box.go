@@ -286,7 +286,7 @@ func (q *painter) paintBoxOp(op *paintOp) {
 	} else if st.gap != nil && f.Box.gapGeo != nil {
 		q.paintGapDecorations(f, f.Box.gapGeo, op.x, op.y)
 	}
-	if f.Node != NoNode && q.p.tree.nodes[f.Node].pseudo == PseudoMarker || f.Box != nil && f.Box.summaryMarker {
+	if q.p.tree.isMarker(f) {
 		q.paintMarkerShape(f, op.x, op.y)
 	}
 }

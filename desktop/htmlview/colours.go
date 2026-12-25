@@ -111,6 +111,9 @@ func edited(page *onerender.Page, doc *onehtml.Document, edits []onehtml.Edit) (
 // recoloured has the text read on what lies behind it after apply changed
 // the page's styles, as a pointer over a link does, until the next time.
 func (d *Document) recoloured(apply func() onerender.Change) (onerender.Change, error) {
+	if err := d.halt(); err != nil {
+		return onerender.ChangeNone, err
+	}
 	_, undone, err := edited(d.page, d.shownDocument(), editsOf(d.page, d.passing))
 	if err != nil {
 		return onerender.ChangeNone, err

@@ -107,6 +107,7 @@ type Document struct {
 	pictures *pictures
 	news     *news
 	reflowing
+	scrolling
 }
 
 // Prepare parses src and lays it out at the viewport, reading its
@@ -178,6 +179,9 @@ func (d *Document) Paper() render.Color {
 // Viewport is what the document is laid out at.
 func (d *Document) Viewport() Viewport { return d.at }
 
+// deviceHeight is the document's height in device pixels.
+func (d *Document) deviceHeight() int { return int(math.Ceil(d.height * d.laid.DPR)) }
+
 // Tiles is how many tiles of the document are held drawn.
 func (d *Document) Tiles() int { return len(d.tiles) }
 
@@ -216,6 +220,12 @@ func (d *Document) Tile(k int) (*image.RGBA, error) {
 }
 
 func (d *Document) tile(p place) (*tile, error) {
+	if d.ahead != nil && d.ahead.at == p {
+		<-d.ahead.done
+		if err := d.halt(); err != nil {
+			return nil, err
+		}
+	}
 	if t, ok := d.tiles[p]; ok {
 		return t, nil
 	}
@@ -233,12 +243,16 @@ func (d *Document) tile(p place) (*tile, error) {
 
 // Draw draws part of the document, in device pixels, tile by tile through
 // draw, which is given each tile, a render.VersionedImage whose version
-// moves as it is drawn again, and the device pixel its corner lies at, and
-// lets go of the tiles far from that part. A tile that does not draw is left
-// out, its error joined to those returned.
+// moves as it is drawn again, and the device pixel its corner lies at, lets go
+// of the tiles far from that part, and has the next in the direction it moves
+// drawn off this goroutine. A tile that does not draw is left out, its error
+// joined to those returned.
 func (d *Document) Draw(part image.Rectangle, draw func(tile image.Image, at image.Point)) error {
 	first, last := d.span(part)
 	var errs []error
+	if d.ahead != nil && d.ahead.over() {
+		errs = append(errs, d.halt())
+	}
 	for row := first.row; row <= last.row; row++ {
 		for col := first.col; col <= last.col; col++ {
 			p := place{col: col, row: row}
@@ -250,14 +264,14 @@ func (d *Document) Draw(part image.Rectangle, draw func(tile image.Image, at ima
 			draw(t.boxed, d.origin(p))
 		}
 	}
-	if err := d.keep(first, last); err != nil {
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
+	return errors.Join(errors.Join(errs...), d.keep(first, last), d.drawAhead(part, first, last))
 }
 
 // paint makes the display list of the tile at p.
 func (d *Document) paint(p place) error {
+	if err := d.halt(); err != nil {
+		return err
+	}
 	origin, px := d.origin(p), d.laid.DPR
 	part := onerender.Rect{X: float64(origin.X) / px, Y: float64(origin.Y) / px, W: float64(d.laid.deviceWidth()) / px, H: tileRows / px}
 	if err := d.page.Paint(&d.list, onerender.PaintOptions{Part: part, Selection: d.sel.paint, DevicePixelRatio: px}); err != nil {
@@ -272,11 +286,14 @@ func (d *Document) draw(p place, t *tile, region image.Rectangle) error {
 	if err := d.paint(p); err != nil {
 		return err
 	}
-	opts := raster.Options{DevicePixelRatio: d.laid.DPR, Background: d.colours.paper.nrgba(), Images: d.page}
-	if err := raster.DrawRegion(t.pix, region, &d.list, opts); err != nil {
+	if err := raster.DrawRegion(t.pix, region, &d.list, d.rasterOptions()); err != nil {
 		return fmt.Errorf("htmlview: drawing tile %+v: %w", p, err)
 	}
 	return nil
+}
+
+func (d *Document) rasterOptions() raster.Options {
+	return raster.Options{DevicePixelRatio: d.laid.DPR, Background: d.colours.paper.nrgba(), Images: d.page}
 }
 
 // keep lets go of the tiles beside [first, last] and those more than

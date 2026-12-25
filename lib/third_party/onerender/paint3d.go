@@ -125,7 +125,8 @@ func (q *painter) paint3D(f *Fragment, ox, oy float64, sc *scopeNode) {
 		sc     *scopeNode
 		parent int
 	}
-	saveFloor, saveBase, saveCtx, saveP3, savePlane := q.floor, q.base, q.ctxNode, q.p3, q.planeNode
+	saveFloor, saveBase, saveCtx, saveP3, savePlane, saveCulls := q.floor, q.base, q.ctxNode, q.p3, q.planeNode, q.culls
+	q.culls = false
 	p3 := &ctx3D{count: 1}
 	q.p3 = p3
 	var planes []*plane3D
@@ -169,6 +170,7 @@ func (q *painter) paint3D(f *Fragment, ox, oy float64, sc *scopeNode) {
 		q.floor, q.base = saveFloor, saveBase
 	}
 	q.setChain(nil)
+	q.culls = saveCulls
 	for _, pl := range planes {
 		q.pool.putOps(pl.ops)
 		q.pool.putLists(pl.own)

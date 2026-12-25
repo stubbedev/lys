@@ -77,6 +77,12 @@ type Fragment struct {
 	anchorHidden bool
 
 	parent *Fragment
+	// ink is how far the fragment and what hangs from it paint, and among how
+	// low it and its siblings before it do, and how high it and those after
+	// it, below the top edge of their parent. leads says it is the first piece
+	// of its inline box (see Page.spans).
+	ink, among inkSpan
+	leads      bool
 	// lineRTL is set on a line fragment whose paragraph resolved to
 	// right-to-left, which for unicode-bidi: plaintext need not be the box's
 	// direction.

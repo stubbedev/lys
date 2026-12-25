@@ -114,6 +114,9 @@ func (d *Document) pointer(action onerender.PointerAction, x, y float64) error {
 // input applies an input to the page and redraws what the selection it
 // changed covers, or lays the document out again when it asks to.
 func (d *Document) input(apply func() onerender.Change) error {
+	if err := d.halt(); err != nil {
+		return err
+	}
 	before := d.selectionBand()
 	change := apply()
 	if change >= onerender.ChangeRelayout {
@@ -394,6 +397,9 @@ func (d *Document) selectionBand() image.Rectangle {
 func (d *Document) redraw(band image.Rectangle) error {
 	if band.Empty() {
 		return nil
+	}
+	if err := d.halt(); err != nil {
+		return err
 	}
 	for _, p := range d.held() {
 		t := d.tiles[p]

@@ -101,8 +101,8 @@ func (d *Document) Close() error {
 // memory.
 func (d *Document) Drop() error {
 	d.forget()
+	errs := []error{d.halt(), d.pictures.drop()}
 	d.page.ReleaseWorkspace()
-	errs := []error{d.pictures.drop()}
 	for k, t := range d.tiles {
 		errs = append(errs, d.free(t))
 		delete(d.tiles, k)

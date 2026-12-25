@@ -63,11 +63,12 @@ func (d *Document) Land() (Landing, error) {
 	case <-d.news.ready:
 	default:
 	}
+	halted := d.halt()
 	relaid, layoutErr := d.landLayout()
 	p, failed, err := d.pictures.land()
 	d.pictures.next()
 	out := Landing{Relaid: relaid, Failed: failed}
-	err = errors.Join(layoutErr, err)
+	err = errors.Join(halted, layoutErr, err)
 	d.keepUp()
 	if p == nil {
 		return out, err
@@ -91,6 +92,7 @@ func (d *Document) keepUp() {
 // for the others the document is laid out again, one time for them all. A
 // picture left out may come with a later call.
 func (d *Document) Supply(got map[string][]byte) error {
+	halted := d.halt()
 	came := d.pictures.arrive(got)
 	if !d.page.PicturesCame() {
 		d.pictures.change()
@@ -98,7 +100,7 @@ func (d *Document) Supply(got map[string][]byte) error {
 	_, err := d.repaint(came...)
 	d.pictures.start()
 	d.keepUp()
-	return err
+	return errors.Join(halted, err)
 }
 
 // settled reports whether nothing is being made for the document.

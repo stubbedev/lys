@@ -128,6 +128,8 @@ type Rect struct{ X, Y, W, H float64 }
 type Page struct {
 	owned                bool                     // a Builder drives the page: see ErrOwned
 	ppool                *paintPool               // working memory of Paint, kept between paints
+	facts                paintFacts               // what paints found of the whole document
+	walked               int                      // the fragments and nodes the last paint went over; tests bound it
 	paras                []*para                  // paragraphs laid out, kept for their storage
 	lastGen, lastTextGen uint64                   // the tree's counters when generated content was last resolved
 	runInSeen            bool                     // some element has display: run-in

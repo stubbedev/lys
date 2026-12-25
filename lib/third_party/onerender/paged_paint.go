@@ -39,6 +39,7 @@ func (d *PagedDocument) PaintPage(l *DisplayList, i int, opts PaintOptions) erro
 		q.dpr = 1
 	}
 	q.pool.begin(q, p.tree.Len()+1)
+	q.facts = p.factsOf()
 	q.vpW, q.vpH = pb.Size[0], pb.Size[1]
 	q.pageRoot = pb.Content
 	q.pageBox = pb

@@ -236,6 +236,19 @@ does not scroll and a point below the viewport hits what is drawn there.
 there, so what a host draws at a time is no longer the viewport that `vh` and a
 height of 100% read.
 
+### A part is painted from what shows in it
+
+`paint_part.go`, `paint.go`, `fragment.go`: `PaintOptions.Part` of a page shown
+whole visits only the fragments that may paint in it (#1192). How far up and
+down each fragment and all that hangs from it paint is found once for a layout
+and its paint styles, kept with the document order and the blending contexts
+that every paint found again, and `buildContext` leaves out the children that
+lie beside the part, by binary search. What is drawn elsewhere than its fragment
+lies, such as a transformed or filtered box, is painted in every part, and a
+page with a backdrop filter, or with a positioned box whose stacking context
+lies deeper than its containing block, is painted whole. `part_test.go` holds
+the parts of many pages to what a page painted from all of itself shows there.
+
 ### Integers parsed at the width they are stored in
 
 `style_paint.go` (`--host-scope`), `paged_links.go` (`parseLeaderKey`)
