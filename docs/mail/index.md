@@ -46,17 +46,14 @@ over the list, shows them one by one instead. New mail in the folder shown
 appears at the top as it arrives. Opening the client or a folder picks the
 newest message and shows it in the reading pane.
 
-A message picked shows in the reading pane, laid out the way Quick Look shows
-a message, in lys-docthumb, never in the client's own process. lys-mail-body
-first makes the message safe to show: of its HTML only the markup that lays out
+A message picked shows in the reading pane, laid out there as wide as the pane.
+lys-mail-body first makes the message safe to show: of its HTML only the markup that lays out
 text, pictures and drawings (SVG) is kept (no scripts, frames, embedded
 objects, event handlers or `javascript:` links; the buttons and fields of a
 form show and do nothing), and every picture or style it would fetch
-from the internet is taken out. A message that had any says so over it, with
-**Show Pictures**, which fetches those pictures through lys-mail and shows the
-message with them; until then the text a picture has stands in its place, as
-large as the picture where the message says how large that is. Once fetched they show
-until the client closes. lys-mail fetches only pictures (PNG, JPEG, GIF, WebP
+from the internet is taken out. The message shows at once, with room for the
+pictures it would fetch where it says how large they are; the client has
+lys-mail fetch them and shows them as they come. lys-mail fetches only pictures (PNG, JPEG, GIF, WebP
 or BMP, told by their content), at most 64 of at most 2 MiB each and 16 MiB in
 all, over HTTP or HTTPS, from addresses on the public internet, never the local
 network or the machine itself, and sends no cookies. The pictures a message carries itself show without asking:
@@ -174,9 +171,18 @@ went to when that sender was you; Reply All adds everyone in its To and Cc but
 your own addresses. Its subject takes `Re: ` once, and its text quotes the
 message under a line naming its sender and date. A forward takes `Fwd: `,
 carries the message under its From, To, Cc, Date and Subject, and its
-attachments. Both keep the headings, lists, quotes, links and bold, italic and
-underlined text of a formatted message, and the pictures it carries, not those
-it would fetch. **Attach**, or Ctrl+Shift+A, adds files through the desktop's
+attachments. A reply keeps the headings, lists, quotes, links and bold, italic
+and underlined text of a formatted message, and the pictures it carries, not
+those it would fetch.
+
+A forward carries a formatted message as its sender laid it out, tables, styles
+and pictures with it, without its scripts and the pictures no reader would see
+that are there to tell the sender it was read. The message shows below the text,
+where it is not to be edited: the paperclip over it attaches it as a file
+(`.eml`) instead, and the x takes it out, which **Undo** in the toast takes
+back. A forward saved as a draft opens as it was.
+
+**Attach**, or Ctrl+Shift+A, adds files through the desktop's
 file chooser, and files dragged onto the window beside its text are added too,
 each shown with its size and an x that takes it off. The attachments of one
 message, the pictures in its text with them, come to at most what a message

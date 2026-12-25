@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"io"
-	"os"
 	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -42,12 +40,12 @@ type carriage struct {
 	carried []*attached
 }
 
-// carry is what a message written in doc carries of list: each it
-// shows inline, each else it attaches as a file, and nothing of a
-// picture taken out of the text.
-func carry(doc richtext.Doc, list []*attached) carriage {
+// carry is what a message written in doc, with the pictures forwarded below it,
+// carries of list: each it shows inline, each else it attaches as a file, and
+// nothing of a picture taken out of the text.
+func carry(doc richtext.Doc, forwarded []string, list []*attached) carriage {
 	c := carriage{doc: heldText(doc, list), parts: []mailapi.Part{}}
-	shown := shownIn(c.doc)
+	shown := shownOf(slices.Concat(pictureIDs(c.doc), forwarded), list)
 	var local []*attached
 	for _, a := range list {
 		cid := ""
@@ -79,11 +77,13 @@ func heldText(doc richtext.Doc, list []*attached) richtext.Doc {
 	})
 }
 
-// shownIn are the Content-IDs of the pictures doc shows.
-func shownIn(doc richtext.Doc) map[string]bool {
+// shownOf are the Content-IDs of those named that a picture of list has.
+func shownOf(named []string, list []*attached) map[string]bool {
 	out := map[string]bool{}
-	for _, id := range pictureIDs(doc) {
-		out[id] = true
+	for _, a := range list {
+		if a.cid != "" && body.IsPicture(a.media) && slices.Contains(named, a.cid) {
+			out[a.cid] = true
+		}
 	}
 	return out
 }
@@ -152,7 +152,7 @@ func (m *composer) inline(more []*attached, inline func(a *attached) bool) ([]ri
 // placePictures puts the pictures at paths in the text at the caret,
 // and attaches the other files.
 func (m *composer) placePictures(paths []string) {
-	m.take(paths, func(*attached) bool { return true })
+	m.take(paths, func(*attached) bool { return true }, func() {})
 }
 
 // choosePictures asks for pictures to put in the text.
@@ -192,31 +192,19 @@ func (m *composer) attachSelected() {
 // the text, which shows its name meanwhile and where they do not
 // decode.
 func (m *composer) showPixels(a *attached) {
-	cid, path, part, side := a.cid, a.path, a.part, m.cfg.px(pictureSide)
-	files, mail := m.cfg.Files, m.cfg.Mail
+	shown, side, files, mail := *a, m.cfg.px(pictureSide), m.cfg.Files, m.cfg.Mail
 	off(m, func(ctx context.Context) (image.Image, error) {
-		var f *os.File
-		var err error
-		if path != "" {
-			f, err = files.Open(path)
-		} else {
-			f, err = mail.Attachment(ctx, part.Message, part.Part)
-		}
+		data, err := shown.content(ctx, files, mail)
 		if err != nil {
 			return nil, err
-		}
-		defer func() { _ = f.Close() }()
-		data, err := io.ReadAll(io.LimitReader(f, compose.MaxAttached+1))
-		if err != nil {
-			return nil, fmt.Errorf("read the picture %s: %w", f.Name(), err)
 		}
 		return previewPicture(data, side)
 	}, func(img image.Image, err error) {
 		if err != nil {
-			m.cfg.Log.Printf("mail: show the picture %s: %v", cid, err)
+			m.cfg.Log.Printf("mail: show the picture %s: %v", shown.cid, err)
 			return
 		}
-		m.text.SetPictureImage(cid, img)
+		m.text.SetPictureImage(shown.cid, img)
 	})
 }
 

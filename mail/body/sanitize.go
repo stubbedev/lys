@@ -52,9 +52,13 @@ var (
 	cssURL    = regexp.MustCompile(`(?i)url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)`)
 )
 
+// sanitizer makes HTML safe. remote is the address a picture at a remote one
+// is given, and false for one left out, and carried that of the picture the
+// message carries under a Content-ID.
 type sanitizer struct {
 	located locations
-	remote  []string
+	remote  func(u string) (string, bool)
+	carried func(cid string) string
 	cids    map[string]bool
 }
 
@@ -104,10 +108,10 @@ func (s *sanitizer) resource(v string) (string, bool) {
 	}
 	if cid, ok := s.located.cid(v); ok {
 		s.cids[cid] = true
-		return ContentURL(cid), true
+		return s.carried(cid), true
 	}
 	if u, ok := remoteURL(v); ok {
-		return s.remotePicture(u)
+		return s.remote(u)
 	}
 	switch {
 	case hasPrefixFold(v, []string{urischeme.CID}):
@@ -116,21 +120,24 @@ func (s *sanitizer) resource(v string) (string, bool) {
 			return "", false
 		}
 		s.cids[cid] = true
-		return ContentURL(cid), true
+		return s.carried(cid), true
 	default:
 		return "", false
 	}
 }
 
-// remotePicture names the picture at the address u, which is listed for that.
-func (s *sanitizer) remotePicture(u string) (string, bool) {
-	at := slices.Index(s.remote, u)
+// remoteList are the addresses of a message's remote pictures.
+type remoteList []string
+
+// name names the picture at the address u, which is listed for that.
+func (l *remoteList) name(u string) (string, bool) {
+	at := slices.Index(*l, u)
 	if at < 0 {
-		if _, err := RemoteURL(u); err != nil || len(s.remote) == MaxRemote {
+		if _, err := RemoteURL(u); err != nil || len(*l) == MaxRemote {
 			return "", false
 		}
-		at = len(s.remote)
-		s.remote = append(s.remote, u)
+		at = len(*l)
+		*l = append(*l, u)
 	}
 	return RemotePicture(at), true
 }
@@ -277,7 +284,8 @@ func sanitize(doc []byte, located locations, subject string) (sanitized, error) 
 	if err != nil {
 		return sanitized{}, err
 	}
-	s := &sanitizer{located: located, cids: map[string]bool{}}
+	var remote remoteList
+	s := &sanitizer{located: located, cids: map[string]bool{}, remote: remote.name, carried: ContentURL}
 	if base, ok := baseOf(root); ok {
 		s.located.rebase(base)
 	}
@@ -287,5 +295,5 @@ func sanitize(doc []byte, located locations, subject string) (sanitized, error) 
 	if err := html.Render(&out, root); err != nil {
 		return sanitized{}, err
 	}
-	return sanitized{markup: out.Bytes(), remote: s.remote, cids: s.cids}, nil
+	return sanitized{markup: out.Bytes(), remote: remote, cids: s.cids}, nil
 }

@@ -2592,7 +2592,6 @@
       "fmt",
       "github.com/stubbedev/memory-go",
       "image",
-      "image/draw",
       "io",
       "math",
       "os",
@@ -2616,6 +2615,7 @@
     ],
     "testExternal": [
       "image/color",
+      "image/draw",
       "image/png",
       "log",
       "path/filepath",
@@ -2808,6 +2808,7 @@
       "github.com/stubbedev/memory-go",
       "image",
       "image/color",
+      "image/draw",
       "iter",
       "log",
       "maps",
@@ -2816,8 +2817,10 @@
       "strconv",
       "strings",
       "sync",
+      "time",
       "unicode",
-      "unicode/utf16"
+      "unicode/utf16",
+      "unicode/utf8"
     ],
     "testImports": [
       "desktop/htmlview/htmlviewtest",
@@ -2825,14 +2828,14 @@
       "lib/filemagic",
       "lib/logtest",
       "lib/testbuild",
-      "lib/third_party/typesetting/font"
+      "lib/third_party/typesetting/font",
+      "lib/urischeme"
     ],
     "testExternal": [
       "bytes",
       "encoding/base64",
       "encoding/binary",
       "golang.org/x/image/font/gofont/gomono",
-      "image/draw",
       "image/gif",
       "image/jpeg",
       "image/png",
@@ -2856,10 +2859,10 @@
       "desktop/styling",
       "lib/evdev",
       "lib/render",
+      "ui/anim",
       "ui/widget"
     ],
     "external": [
-      "cmp",
       "errors",
       "image",
       "log",
@@ -2873,7 +2876,6 @@
       "lib/htmlmark",
       "lib/logtest",
       "lib/xcursor",
-      "ui/anim",
       "ui/fontfiles"
     ],
     "testExternal": [
@@ -3322,7 +3324,8 @@
       "slices",
       "sort",
       "strings",
-      "testing"
+      "testing",
+      "time"
     ]
   },
   "desktop/ipcsock": {
@@ -10679,6 +10682,7 @@
       "unicode/utf8"
     ],
     "testExternal": [
+      "maps",
       "os",
       "path/filepath",
       "testing"
@@ -12918,6 +12922,7 @@
       "lib/mailheader",
       "lib/mailpart",
       "lib/mediatype",
+      "lib/third_party/onehtml/css",
       "lib/urischeme",
       "mail/answer",
       "mail/charset",

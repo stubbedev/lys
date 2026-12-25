@@ -115,6 +115,20 @@ func formOf(raw []byte, remote []string) (Form, error) {
 	return Form{shown: shown, remote: remote, size: len(raw)}, nil
 }
 
+// Forwarded is the display form of a message a forward carries, pictures those
+// it shows by their Content-IDs.
+func Forwarded(f body.Forward, pictures map[string][]byte) (Form, error) {
+	shown, remote, err := f.Display(pictures)
+	if err != nil {
+		return Form{}, fmt.Errorf("bodyview: the message to forward: %w", err)
+	}
+	size := len(shown.HTML)
+	for _, data := range shown.Pictures {
+		size += len(data)
+	}
+	return Form{shown: shown, remote: remote, size: size}, nil
+}
+
 // Remote are the addresses of the remote pictures that are still to come.
 func (f Form) Remote() []string { return f.remote }
 

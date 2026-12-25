@@ -253,12 +253,7 @@ func (r *reader) land(at showing, o opened) {
 func (r *reader) withRemote(id int64, o opened) {
 	mail := r.c.cfg.Mail
 	off(r.c, func(ctx context.Context) (map[string][]byte, error) {
-		f, err := mail.RemotePictures(ctx, id, o.form.Remote())
-		if err != nil {
-			return nil, err
-		}
-		defer func() { _ = f.Close() }()
-		return bodyview.Pictures(ctx, f)
+		return remotePictures(ctx, mail, id, o.form.Remote())
 	}, func(pictures map[string][]byte, err error) {
 		if err == nil {
 			r.shown.complete(id, o.form.With(pictures))

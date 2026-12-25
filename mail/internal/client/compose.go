@@ -104,6 +104,7 @@ type prepared struct {
 	bcc        []mailapi.Address
 	subject    string
 	doc        richtext.Doc
+	forward    *forwarded
 	reply      int64
 	replaces   int64
 	attached   []*attached
@@ -149,17 +150,28 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 		}
 		answered := original.Answer(s.how, p.identity, answerWords(zone))
 		p.to, p.cc, p.subject, p.reply = answered.To, answered.Cc, answered.Subject, answered.Reply
-		if p.doc, err = answerText(answered, b); err != nil {
+		if s.how == mailapi.AnswerForward && b.HTML != "" {
+			f, err := body.NewForward(b.HTML)
+			if err != nil {
+				return prepared{}, fmt.Errorf("forward message %d: %w", s.id, err)
+			}
+			p.forward = &forwarded{Forward: f, id: s.id, subject: env.Subject, whole: true}
+			p.doc = richtext.FromPlain(answerRoom + answered.Signature + "\n" + answered.Above)
+		} else if p.doc, err = answerText(answered, b); err != nil {
 			return prepared{}, fmt.Errorf("answer message %d: %w", s.id, err)
 		}
-		p.attached = answerParts(p.doc, partsOf(s.id, b.Attachments), partsOf(s.id, answered.Attachments))
+		p.attached = answerParts(slices.Concat(pictureIDs(p.doc), p.forward.pictures()), partsOf(s.id, b.Attachments), partsOf(s.id, answered.Attachments))
 		p.doc = heldText(p.doc, p.attached)
 	case seedDraft:
 		r, err := mail.Draft(ctx, s.id)
 		if err != nil {
 			return prepared{}, err
 		}
-		d := r.Draft
+		d, f, err := forwardedOf(r.Draft)
+		if err != nil {
+			return prepared{}, fmt.Errorf("resume draft %d: %w", s.id, err)
+		}
+		p.forward = f
 		at := slices.IndexFunc(ids, func(id mailapi.Identity) bool {
 			return id.Account == d.Account && answer.SameAddress(id.Address, d.From)
 		})
@@ -175,19 +187,21 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 			return prepared{}, err
 		}
 		p.reply, p.replaces = d.Reply, d.Replaces
-		p.attached = resumedParts(p.doc, partsOf(s.id, r.Attachments), d.Parts)
+		p.attached = resumedParts(slices.Concat(pictureIDs(p.doc), f.pictures()), partsOf(s.id, r.Attachments), d.Parts)
 		p.doc = heldText(p.doc, p.attached)
 	}
 	return p, nil
 }
 
+// answerRoom is the room an answer begins with, for its text.
+const answerRoom = "\n\n"
+
 // answerText is what an answer to the message of b begins with: room for its
 // text, and below that the message, formatted as it was where it has HTML,
 // quoted in a reply.
 func answerText(a answer.Message, b mailapi.Body) (richtext.Doc, error) {
-	const room = "\n\n"
 	if b.HTML == "" {
-		return richtext.FromPlain(room + a.Below()), nil
+		return richtext.FromPlain(answerRoom + a.Below()), nil
 	}
 	original, err := richtext.ParseHTML(b.HTML)
 	if err != nil {
@@ -197,13 +211,14 @@ func answerText(a answer.Message, b mailapi.Body) (richtext.Doc, error) {
 	if a.Reply != 0 {
 		original = original.Quoted()
 	}
-	return richtext.Join(richtext.FromPlain(room+a.Above), original, richtext.FromPlain(a.Signature)), nil
+	return richtext.Join(richtext.FromPlain(answerRoom+a.Above), original, richtext.FromPlain(a.Signature)), nil
 }
 
 // answerParts are the parts of the message answered that go along: those of
-// all doc shows as a picture, and those of along, attached.
-func answerParts(doc richtext.Doc, all, along []*attached) []*attached {
-	shown := shownIn(heldText(doc, all))
+// all that the answer shows as a picture, by the Content-IDs named, and those of
+// along, attached.
+func answerParts(named []string, all, along []*attached) []*attached {
+	shown := shownOf(named, all)
 	out := slices.DeleteFunc(all, func(a *attached) bool { return !shown[a.cid] })
 	for _, a := range out {
 		a.file = false
@@ -216,17 +231,17 @@ func answerParts(doc richtext.Doc, all, along []*attached) []*attached {
 	return out
 }
 
-// resumedParts are the parts of a draft resumed in doc: each as the
-// draft names it, under the Content-ID it goes by, attached where doc
-// does not show it as a picture.
-func resumedParts(doc richtext.Doc, list []*attached, parts []mailapi.Part) []*attached {
+// resumedParts are the parts of a draft resumed: each as the draft names it,
+// under the Content-ID it goes by, attached where the draft does not show it as
+// a picture, by the Content-IDs named.
+func resumedParts(named []string, list []*attached, parts []mailapi.Part) []*attached {
 	for _, a := range list {
 		if at := slices.IndexFunc(parts, func(pt mailapi.Part) bool { return pt.Part == a.part.Part }); at >= 0 {
 			a.part = mailapi.Part{Message: parts[at].Message, Part: parts[at].Part}
 			a.cid = parts[at].ContentID
 		}
 	}
-	shown := shownIn(heldText(doc, list))
+	shown := shownOf(named, list)
 	for _, a := range list {
 		a.file = !shown[a.cid]
 	}
@@ -275,10 +290,14 @@ type composer struct {
 	identity   int
 	attached   []*attached
 	// shown are the Content-IDs of the pictures the text shows.
-	shown    []string
-	reply    int64
-	replaces int64
-	status   *widget.Label
+	shown []string
+	// forward is the message forwarded below the text, nil for none, and
+	// forwardPane where it shows, nil for a message that never had one.
+	forward     *forwarded
+	forwardPane *forwardPane
+	reply       int64
+	replaces    int64
+	status      *widget.Label
 	// edits counts the edits made; saved is the count the last draft
 	// held. A message differing from its draft has edits past saved.
 	edits, saved uint64
@@ -424,7 +443,7 @@ func identityLabel(id mailapi.Identity) string {
 func (m *composer) open(p prepared) {
 	t := locale.T()
 	body := m.cfg.face(styling.Body)
-	m.identities, m.attached, m.reply, m.replaces = p.identities, p.attached, p.reply, p.replaces
+	m.identities, m.attached, m.forward, m.reply, m.replaces = p.identities, p.attached, p.forward, p.reply, p.replaces
 	m.identity = max(0, slices.Index(p.identities, p.identity))
 	labels := make([]string, len(p.identities))
 	for i, id := range p.identities {
@@ -498,6 +517,11 @@ func (m *composer) open(p prepared) {
 	m.text.AddClass("mail-compose-body")
 	m.textPane = m.newTextDrop()
 	m.root.Append(m.textPane, true)
+	if m.forward != nil {
+		m.forwardPane = m.newForwardPane()
+		m.root.Append(m.forwardPane.root, true)
+		m.showForwarded()
+	}
 	m.root.Append(m.footer(), false)
 	m.relistFiles()
 	for _, a := range m.attached {
@@ -582,6 +606,11 @@ func (m *composer) toast(text string) { m.cfg.Host.Toast(text, nil) }
 // closed is the message's pane gone: nothing it started goes on.
 func (m *composer) closed() {
 	m.cancel()
+	if m.forwardPane != nil {
+		if err := m.forwardPane.close(); err != nil {
+			m.cfg.Log.Printf("mail: close the message forwarded: %v", err)
+		}
+	}
 	m.site.release(m)
 }
 
@@ -604,7 +633,9 @@ func (m *composer) chooseIdentity(i int) {
 
 // listed are the files attached, not shown in the text.
 func (m *composer) listed() []*attached {
-	return slices.DeleteFunc(slices.Clone(m.attached), func(a *attached) bool { return !a.file || slices.Contains(m.shown, a.cid) })
+	return slices.DeleteFunc(slices.Clone(m.attached), func(a *attached) bool {
+		return !a.file || slices.Contains(m.shown, a.cid) || slices.Contains(m.forward.pictures(), a.cid)
+	})
 }
 
 func (m *composer) relistFiles() {
@@ -660,13 +691,14 @@ func attachedSize(list []*attached) int64 {
 
 // attachPaths attaches the files at paths.
 func (m *composer) attachPaths(paths []string) {
-	m.take(paths, func(*attached) bool { return false })
+	m.take(paths, func(*attached) bool { return false }, func() {})
 }
 
 // take takes in the files at paths: those inline reports go in the text
 // at the caret, the rest attached; none of them where one cannot be
-// read or they would make the message carry more than one carries.
-func (m *composer) take(paths []string, inline func(a *attached) bool) {
+// read or they would make the message carry more than one carries. then runs
+// once they are in.
+func (m *composer) take(paths []string, inline func(a *attached) bool, then func()) {
 	off(m, func(context.Context) ([]*attached, error) {
 		out := make([]*attached, 0, len(paths))
 		for _, p := range paths {
@@ -682,7 +714,7 @@ func (m *composer) take(paths []string, inline func(a *attached) bool) {
 			m.fail("mail-compose-attach-failed", err)
 			return
 		}
-		if size := attachedSize(carry(m.text.Document(), m.attached).carried) + attachedSize(more); size > compose.MaxAttached {
+		if size := attachedSize(carry(m.text.Document(), m.forward.pictures(), m.attached).carried) + attachedSize(more); size > compose.MaxAttached {
 			m.fail("mail-compose-attach-failed", fmt.Errorf("attach %q: %d bytes of attachments: %w", paths, size, errTooLarge))
 			return
 		}
@@ -696,6 +728,7 @@ func (m *composer) take(paths []string, inline func(a *attached) bool) {
 			m.text.InsertDocument(richtext.New(pictures...))
 		}
 		m.mark()
+		then()
 		m.relistFiles()
 	})
 }
@@ -725,6 +758,7 @@ func (m *composer) recipients() [3]*recipientField {
 // names it, parts first.
 type outgoing struct {
 	draft   mailapi.Draft
+	forward *forwarded
 	local   []localFile
 	carried []*attached
 }
@@ -747,16 +781,16 @@ func (m *composer) pending() (outgoing, *fieldError) {
 		lists[i] = list
 	}
 	id := m.identities[m.identity]
-	c := carry(m.text.Document(), m.attached)
+	c := carry(m.text.Document(), m.forward.pictures(), m.attached)
 	d := mailapi.Draft{
 		Account: id.Account, From: id.Address, To: lists[0], Cc: lists[1], Bcc: lists[2],
 		Subject: m.subject.Text(), Text: c.doc.Plain(), Reply: m.reply, Replaces: m.replaces,
 		Parts: c.parts, Files: []mailapi.DraftFile{},
 	}
-	if c.doc.Formatted() {
+	if c.doc.Formatted() || m.forward != nil {
 		d.HTML = c.doc.HTML()
 	}
-	return outgoing{draft: d, local: c.local, carried: c.carried}, nil
+	return outgoing{draft: d, forward: m.forward, local: c.local, carried: c.carried}, nil
 }
 
 func (m *composer) invalid(fe *fieldError) {
@@ -773,7 +807,10 @@ func deliver[T any](ctx context.Context, files LocalFiles, out outgoing, call fu
 			_ = f.Close()
 		}
 	}()
-	d := out.draft
+	d, err := out.forward.under(out.draft)
+	if err != nil {
+		return zero, err
+	}
 	for _, a := range out.local {
 		f, err := files.Open(a.path)
 		if err != nil {
