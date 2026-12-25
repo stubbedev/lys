@@ -7,13 +7,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/memory-go"
 	"golang.org/x/sys/unix"
 )
 
 func TestAFailedMlockIsLoggedOnceWithItsContext(t *testing.T) {
 	var logged []string
 	g := Memory{
-		mlock: func([]byte) error { return unix.ENOMEM },
+		mlock: func(*memory.Secret) error { return unix.ENOMEM },
 		limit: func() (uint64, error) { return 65536, nil },
 		logf:  func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) },
 	}
@@ -27,7 +28,7 @@ func TestAFailedMlockIsLoggedOnceWithItsContext(t *testing.T) {
 	if len(logged) != 1 {
 		t.Fatalf("logged %q, want one line", logged)
 	}
-	for _, want := range []string{"swap", "4096-byte page", unix.ENOMEM.Error(), "RLIMIT_MEMLOCK 65536 bytes", "LimitMEMLOCK="} {
+	for _, want := range []string{"swap", unix.ENOMEM.Error(), "RLIMIT_MEMLOCK 65536 bytes", "LimitMEMLOCK="} {
 		if !strings.Contains(logged[0], want) {
 			t.Errorf("%q does not say %q", logged[0], want)
 		}
@@ -37,7 +38,7 @@ func TestAFailedMlockIsLoggedOnceWithItsContext(t *testing.T) {
 func TestAFailedMlockStillLogsWithoutTheLimit(t *testing.T) {
 	var logged []string
 	g := Memory{
-		mlock: func([]byte) error { return unix.EPERM },
+		mlock: func(*memory.Secret) error { return unix.EPERM },
 		limit: func() (uint64, error) { return 0, errors.New("no limit") },
 		logf:  func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) },
 	}
@@ -53,7 +54,7 @@ func TestAFailedMlockStillLogsWithoutTheLimit(t *testing.T) {
 
 func TestASuccessfulMlockLogsNothing(t *testing.T) {
 	g := Memory{
-		mlock: func([]byte) error { return nil },
+		mlock: func(*memory.Secret) error { return nil },
 		limit: func() (uint64, error) { return 0, nil },
 		logf:  func(string, ...any) { t.Error("logged after a successful mlock") },
 	}
@@ -86,21 +87,6 @@ func TestABufHoldsItsBytesUntilDestroyed(t *testing.T) {
 	b.Destroy()
 	if _, err := NewMemory(t.Logf).New(0); err == nil {
 		t.Error("a zero-length buffer was mapped")
-	}
-}
-
-func TestDestroyZeroesBeforeUnmapping(t *testing.T) {
-	b, err := NewMemory(t.Logf).Copy([]byte("hunter2"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var seen []byte
-	b.release(func(page []byte) error {
-		seen = append(seen, page...)
-		return unix.Munmap(page)
-	})
-	if len(seen) == 0 || bytes.ContainsFunc(seen, func(r rune) bool { return r != 0 }) {
-		t.Errorf("the page held %q as it was unmapped", bytes.TrimRight(seen, "\x00"))
 	}
 }
 

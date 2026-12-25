@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"unsafe"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/lib/third_party/argon2"
 	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 )
@@ -31,6 +33,5 @@ func derive(mapZeroed func(n int) (*lockedmem.Buf, error), password, salt []byte
 		return nil, fmt.Errorf("argon2id: a matrix for %+v: %w", cost, err)
 	}
 	defer matrix.Destroy()
-	view := unsafe.Slice((*argon2.Block)(unsafe.Pointer(unsafe.SliceData(matrix.Bytes()))), blocks) //nolint:gosec // a page-aligned mapping of exactly blocks blocks
-	return argon2.IDKey(view, password, salt, cost.Time, cost.MemKiB, cost.Threads, keyLen), nil
+	return argon2.IDKey(memory.BorrowSlice[argon2.Block](matrix.Bytes()), password, salt, cost.Time, cost.MemKiB, cost.Threads, keyLen), nil
 }
