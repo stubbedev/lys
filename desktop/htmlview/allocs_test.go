@@ -46,7 +46,7 @@ func TestAHoverOnAndOffALinkAllocatesAtMostItsBudget(t *testing.T) {
 	changed := 0
 	n := testing.AllocsPerRun(20, func() {
 		i++
-		shown, err := d.Hover(xs[i%2], ys[i%2])
+		_, shown, err := d.Hover(xs[i%2], ys[i%2])
 		if err != nil {
 			t.Fatal(err)
 		}

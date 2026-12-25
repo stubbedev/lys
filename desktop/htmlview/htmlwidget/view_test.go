@@ -89,6 +89,7 @@ func TestAClickOnALinkOpensItAndADragOrAClickBesideItDoesNot(t *testing.T) {
 	v := newView(t, h, 1)
 	shown(t, v, linkDoc, 300)
 	click := func(from, to widget.Point) {
+		v.HoverMove(from)
 		v.PressAt(from)
 		v.DragMove(to)
 		v.PressEnd()

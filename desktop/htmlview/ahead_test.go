@@ -138,7 +138,7 @@ func TestATileDrawnAheadShowsTheDocumentAsItIsWhenItIsSeen(t *testing.T) {
 		"a drag": func(d *Document) error {
 			return errors.Join(d.Press(1, 5, 1, false), d.Drag(200, 1900), d.Release(200, 1900))
 		},
-		"a hover": func(d *Document) error { _, err := d.Hover(link(d)); return err },
+		"a hover": func(d *Document) error { _, _, err := d.Hover(link(d)); return err },
 		"a focus": func(d *Document) error { _, err := d.FocusPrevLink(); return err },
 		"selection colour": func(d *Document) error {
 			err := errors.Join(d.SelectAll(), d.Drop())

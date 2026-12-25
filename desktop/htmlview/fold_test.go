@@ -108,6 +108,22 @@ func TestADetailsElementOfTheDocumentsOwnOpensAndCloses(t *testing.T) {
 	}
 }
 
+func TestASummaryFarDownALongDocumentOpensWithOneHitTest(t *testing.T) {
+	d := prepare(t, strings.Repeat(paragraph, 60)+`<details><summary>more</summary><div style="height:200px">inside</div></details>`+strings.Repeat(paragraph, 60), nil, oneToOne)
+	closed, summary, tests := d.Height(), focused(t, d), d.page.HitTestCount()
+	press(t, d, Box{X: summary.X, Y: summary.Y - 2*summary.H, W: summary.W, H: summary.H})
+	if d.Height() != closed {
+		t.Errorf("a press above the summary makes the document %v px tall, want %v", d.Height(), closed)
+	}
+	if n := d.page.HitTestCount() - tests; n != 1 {
+		t.Errorf("a press made %d hit tests, want 1", n)
+	}
+	press(t, d, summary)
+	if d.Height() != closed+200 {
+		t.Errorf("opened the document is %v px tall, closed %v", d.Height(), closed)
+	}
+}
+
 // What is opened while a layout is under way, or while the width changes, is
 // open in the end, and dropping the document forgets what had not come.
 func TestAnElementOpenedDuringALayoutIsOpenInTheEnd(t *testing.T) {

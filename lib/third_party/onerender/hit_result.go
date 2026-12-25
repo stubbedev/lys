@@ -74,9 +74,8 @@ func (p *Page) hitLocal(x, y float64) (HitResult, bool) {
 	if p.root == nil || !p.inViewport(x, y) {
 		return HitResult{}, false
 	}
-	w := p.hit.get(p)
+	w := p.hitItems(x, y)
 	defer p.hit.put(w)
-	w.buildContext(p.root, 0, 0, identityAffine, nil, &w.list.items, nil)
 	res := HitResult{Element: NoNode, Text: NoNode, LocalX: x, LocalY: y}
 	for i := len(w.list.items) - 1; i >= 0; i-- {
 		it := &w.list.items[i]

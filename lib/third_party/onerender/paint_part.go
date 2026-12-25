@@ -254,19 +254,16 @@ func decoReach(d *DecorationSpec, size float64) float64 {
 	return reach
 }
 
-// shows reports whether f, whose parent's top edge is at y, may paint in the
-// part painted.
-func (q *painter) shows(f *Fragment, y float64) bool {
-	return !q.culls || y+f.Y+f.ink.bottom >= 0 && y+f.Y+f.ink.top <= q.part.H
+// reaches reports whether f, whose parent's top edge is at y, may paint
+// between 0 and h.
+func (f *Fragment) reaches(y, h float64) bool {
+	return y+f.Y+f.ink.bottom >= 0 && y+f.Y+f.ink.top <= h
 }
 
-// showing are the children of f less those at either end that paint above and
-// below the part. y is where f's top edge is, moved by how far f is scrolled.
-func (q *painter) showing(f *Fragment, y float64) []*Fragment {
-	kids := f.Children
-	if q.culls {
-		kids = kids[sort.Search(len(kids), func(i int) bool { return y+kids[i].among.bottom >= 0 }):]
-		kids = kids[:sort.Search(len(kids), func(i int) bool { return y+kids[i].among.top > q.part.H })]
-	}
-	return kids
+// among are the children of a box less those at either end that do not reach
+// between 0 and h. y is where the top edge of the box is, moved by how far it
+// is scrolled.
+func among(kids []*Fragment, y, h float64) []*Fragment {
+	kids = kids[sort.Search(len(kids), func(i int) bool { return y+kids[i].among.bottom >= 0 }):]
+	return kids[:sort.Search(len(kids), func(i int) bool { return y+kids[i].among.top > h })]
 }

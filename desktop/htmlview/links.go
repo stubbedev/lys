@@ -5,28 +5,38 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/lib/third_party/onerender"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // Box is a rectangle of a document in CSS px.
 type Box struct{ X, Y, W, H float64 }
 
-// Hover moves the pointer over the document point (x, y), restyling
-// what the document's :hover rules name, and reports whether that
-// changed what the document shows.
-func (d *Document) Hover(x, y float64) (bool, error) {
+// Hover moves the pointer over the document point (x, y), restyling what the
+// document's :hover rules name, and reports the shape it takes there and
+// whether what the document shows changed.
+func (d *Document) Hover(x, y float64) (shape string, changed bool, err error) {
 	vx, vy := d.atPoint(x, y)
-	to := onerender.NoNode
-	if hit, ok := d.page.HitTest(vx, vy); ok {
-		to = hit.Element
+	to, text := d.page.Under(vx, vy)
+	if from := d.hover; to != from {
+		d.hover = to
+		changed, err = d.restyle(from, to, func() onerender.Change {
+			return d.page.Pointer(onerender.PointerInput{Action: onerender.PointerMove, X: vx, Y: vy})
+		})
 	}
-	from := d.hover
-	if to == from {
-		return false, nil
+	return d.shape(to, text), changed, err
+}
+
+// shape is the pointer's over el, or over text of it: xcursor.ShapePointer over
+// a link, xcursor.ShapeText over text that asks for no shape of its own, empty
+// for the arrow.
+func (d *Document) shape(el onerender.NodeID, text bool) string {
+	switch kind := d.page.CursorOf(el).Kind; {
+	case kind == xcursor.ShapePointer:
+		return xcursor.ShapePointer
+	case kind == xcursor.ShapeDefault && text:
+		return xcursor.ShapeText
 	}
-	d.hover = to
-	return d.restyle(from, to, func() onerender.Change {
-		return d.page.Pointer(onerender.PointerInput{Action: onerender.PointerMove, X: vx, Y: vy})
-	})
+	return ""
 }
 
 // Leave takes the pointer off the document, reporting whether that
@@ -85,11 +95,8 @@ func (d *Document) Focused() (Box, bool) {
 // Activate opens or closes the details element whose summary the document
 // point (x, y) is on, or gives the address of the link that is there.
 func (d *Document) Activate(x, y float64) (href string, err error) {
-	hit, ok := d.page.HitTest(d.atPoint(x, y))
-	if !ok {
-		return "", nil
-	}
-	return d.activate(hit.Element)
+	el, _ := d.page.Under(d.atPoint(x, y))
+	return d.activate(el)
 }
 
 // ActivateFocused is Activate for what the keyboard focus is on.

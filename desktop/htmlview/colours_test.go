@@ -255,7 +255,7 @@ func TestALinkReadsUnderThePointerAndTakesItsColourBackAfter(t *testing.T) {
 			rest := inkOf(t, d, "x")
 			x, y := linkCentre(t, d)
 			for range 2 {
-				shown, err := d.Hover(x, y)
+				_, shown, err := d.Hover(x, y)
 				if err != nil || shown != c.recolours {
 					t.Fatalf("hovering the link shows %v, %v, want %v", shown, err, c.recolours)
 				}
@@ -263,7 +263,7 @@ func TestALinkReadsUnderThePointerAndTakesItsColourBackAfter(t *testing.T) {
 				if (got != rest) != c.recolours || contrast(got, darkTheme.Paper) < readable {
 					t.Errorf("under the pointer the link is %v on %v, from %v", got, darkTheme.Paper, rest)
 				}
-				if again, err := d.Hover(x+1, y); err != nil || again {
+				if _, again, err := d.Hover(x+1, y); err != nil || again {
 					t.Errorf("moving within the link changed what shows: %v, %v", again, err)
 				}
 				if _, err := d.Leave(); err != nil {

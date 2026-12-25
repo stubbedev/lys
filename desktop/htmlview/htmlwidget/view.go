@@ -52,6 +52,7 @@ type View struct {
 	selection *widget.TextSelection
 	edge      widget.EdgeScroll
 	hover     widget.Point
+	shape     string
 	press     press
 	next      press
 }
@@ -94,6 +95,7 @@ func (v *View) Show(doc *htmlview.Document) {
 		if err := v.doc.Drop(); err != nil {
 			v.cfg.Log.Printf("htmlwidget: %v", err)
 		}
+		v.shape = ""
 	}
 	v.doc = doc
 	if doc != nil {
@@ -289,14 +291,16 @@ func (v *View) activated(href string, err error) {
 	}
 }
 
-// HoverMove records where the pointer is, for its shape, and restyles
-// what the document's :hover rules name there.
+// HoverMove records where the pointer is and the shape it has there, and
+// restyles what the document's :hover rules name there.
 func (v *View) HoverMove(p widget.Point) {
 	v.hover = p
 	if v.doc == nil {
 		return
 	}
-	v.restyled(v.doc.Hover(v.local(p)))
+	shape, changed, err := v.doc.Hover(v.local(p))
+	v.shape = shape
+	v.restyled(changed, err)
 }
 
 // SetHovered takes the pointer off the document when it leaves.
@@ -354,13 +358,8 @@ func (v *View) rect(b htmlview.Box) render.Rect {
 	return render.Rect{X: at.X + x, Y: at.Y + y, W: int(math.Ceil((b.X+b.W)*scale)) - x, H: int(math.Ceil((b.Y+b.H)*scale)) - y}
 }
 
-// CursorName is the shape the document asks for under the pointer.
-func (v *View) CursorName() string {
-	if v.doc == nil {
-		return ""
-	}
-	return v.doc.Cursor(v.local(v.hover))
-}
+// CursorName is the shape the document asked for where the pointer was last.
+func (v *View) CursorName() string { return v.shape }
 
 // SelectedText is the text selected, which copying takes.
 func (v *View) SelectedText() (string, bool) {

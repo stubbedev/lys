@@ -843,7 +843,7 @@ func (q *painter) sortEnts(a []scEnt) {
 	if len(a) < 2 {
 		return
 	}
-	rank := q.treeRank()
+	rank := q.p.treeRank(q.facts)
 	key := func(e *scEnt) int {
 		if n := e.f.Node; n > 0 && int(n) < len(rank) && rank[n] > 0 {
 			return int(rank[n])
@@ -889,12 +889,11 @@ func (q *painter) blendsInside(n NodeID) bool {
 // first), once for the facts of the document. The children of a flex or grid
 // container come in order-modified document order, the order its items paint
 // in (CSS Flexbox 1 section 4.1, CSS Grid 2 section 6.2 on order).
-func (q *painter) treeRank() []int32 {
-	f := q.facts
+func (p *Page) treeRank(f *paintFacts) []int32 {
 	if len(f.rank) > 0 {
 		return f.rank
 	}
-	t := q.p.tree
+	t := p.tree
 	f.rank = append(f.rank, make([]int32, t.Len()+1)...)
 	var next int32
 	var kids []NodeID
@@ -907,7 +906,7 @@ func (q *painter) treeRank() []int32 {
 		}
 		next++
 		f.rank[n] = next
-		if kids = q.orderedKids(n, kids[:0]); kids != nil {
+		if kids = p.orderedKids(n, kids[:0]); kids != nil {
 			for i := len(kids) - 1; i >= 0; i-- {
 				stack = append(stack, kids[i])
 			}
@@ -917,14 +916,14 @@ func (q *painter) treeRank() []int32 {
 			stack = append(stack, c)
 		}
 	}
-	q.p.walked += int(next)
+	p.walked += int(next)
 	return f.rank
 }
 
 // orderedKids returns the children of a flex or grid container sorted by their
 // order property, or nil when the node is neither or no child has an order.
-func (q *painter) orderedKids(n NodeID, buf []NodeID) []NodeID {
-	t := q.p.tree
+func (p *Page) orderedKids(n NodeID, buf []NodeID) []NodeID {
+	t := p.tree
 	st := t.nodes[n].style
 	if st == nil || !st.IsFlexContainer() && !st.IsGridContainer() {
 		return nil
@@ -1390,7 +1389,10 @@ func (q *painter) buildContext(f *Fragment, ox, oy float64, sc *scopeNode, dst *
 		sx, sy := q.p.scrollShift(p)
 		// A drop-down shows only its label: its options paint in the popup.
 		menu := p.Kind == FragBox && p.Node != NoNode && q.p.tree.nodes[p.Node].tag == "select" && q.p.isMenuSelect(p.Node)
-		kids := q.showing(p, py+sy)
+		kids := p.Children
+		if q.culls {
+			kids = among(kids, py+sy, q.part.H)
+		}
 		q.p.walked += len(kids)
 		for i := len(kids) - 1; i >= 0; i-- {
 			ch := kids[i]
@@ -1414,7 +1416,7 @@ func (q *painter) buildContext(f *Fragment, ox, oy float64, sc *scopeNode, dst *
 				// clipped with the content (observed in browsers).
 				dx, dy, scope = 0, 0, around
 			}
-			if !q.shows(ch, py+dy) {
+			if q.culls && !ch.reaches(py+dy, q.part.H) {
 				continue
 			}
 			stack = append(stack, paintStackFrame{f: ch, x: px + dx, y: py + dy, sc: scope})

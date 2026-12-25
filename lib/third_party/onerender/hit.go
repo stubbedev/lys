@@ -71,6 +71,7 @@ type hitItem struct {
 	inv   affine
 	clips []int // indexes into hitList.clips
 	skip  bool
+	text  bool // a piece of text, node its element
 }
 
 type hitList struct {
@@ -98,8 +99,19 @@ type hitWalk struct {
 	pool  *hitPool
 	list  hitList
 	depth int
-	order int     // tree order of the fragments visited so far
-	rank  []int32 // document-order number of each node, built when a tier needs it
+	order int // tree order of the fragments visited so far
+	at    hitKey
+	facts *paintFacts
+	// culls says that a fragment whose ink the point is not in is left out.
+	culls bool
+}
+
+// hitKey is what the items of a walk were found for. What styles change without
+// a layout, colours and what is drawn around a box, is not hit.
+type hitKey struct {
+	x, y      float64
+	layouts   int
+	scrollGen uint64
 }
 
 // ElementFromPoint lays the page out when it is dirty and returns the
@@ -110,16 +122,8 @@ type hitWalk struct {
 // corners. A point over the canvas that no box covers answers the root
 // element. It returns NoNode for points outside the viewport.
 func (p *Page) ElementFromPoint(x, y float64) NodeID {
-	p.Layout()
-	if p.root == nil || !p.inViewport(x, y) {
-		return NoNode
-	}
-	w, ids := p.hitScan(x, y, true)
-	p.hit.put(w)
-	if len(ids) == 0 {
-		return NoNode
-	}
-	return ids[0]
+	el, _ := p.topmost(x, y)
+	return el
 }
 
 // inViewport reports whether a point is one hit testing answers for. Points
@@ -136,36 +140,57 @@ func (p *Page) ElementsFromPoint(x, y float64) []NodeID {
 	if p.root == nil || !p.inViewport(x, y) {
 		return nil
 	}
-	w, ids := p.hitScan(x, y, false)
-	p.hit.put(w)
-	return ids
-}
-
-// hitScan builds the hit items and collects the elements under the point,
-// topmost first; with first set it stops at the first. The walk is returned
-// so its scratch memory can go back to the pool.
-func (p *Page) hitScan(x, y float64, first bool) (*hitWalk, []NodeID) {
-	w := p.hit.get(p)
-	w.buildContext(p.root, 0, 0, identityAffine, nil, &w.list.items, nil)
+	w := p.hitItems(x, y)
+	defer p.hit.put(w)
 	var out []NodeID
-	seen := w.pool.seenBuf(p.tree.Len() + 1)
-	for i := len(w.list.items) - 1; i >= 0; i-- {
-		it := &w.list.items[i]
-		if it.skip || it.node == NoNode || seen[it.node] {
-			continue
-		}
-		if w.hits(it, x, y) {
-			seen[it.node] = true
+	for i := range slices.Backward(w.list.items) {
+		if it := &w.list.items[i]; !it.skip && it.node != NoNode && !slices.Contains(out, it.node) && w.hits(it, x, y) {
 			out = append(out, it.node)
-			if first {
-				return w, out
-			}
 		}
 	}
-	if root := p.tree.root; root != NoNode && !seen[root] {
+	if root := p.tree.root; root != NoNode && !slices.Contains(out, root) {
 		out = append(out, root)
 	}
-	return w, out
+	return out
+}
+
+// hitItems is a walk with the hit items the point may be in: the last one
+// while nothing moved since, which every question about one input shares. It
+// goes back to the pool when it was read.
+func (p *Page) hitItems(x, y float64) *hitWalk {
+	facts := p.factsOf()
+	at := hitKey{x, y, facts.layouts, p.scrollGen}
+	if w := p.hit.walk; w != nil && w.at == at && p.anim == nil && p.paged == nil {
+		p.hit.walk = nil
+		return w
+	}
+	p.hit.walks++
+	w := p.hit.get(p)
+	w.at, w.facts, w.culls = at, facts, p.spans(facts)
+	w.buildContext(p.root, 0, 0, identityAffine, nil, &w.list.items, nil)
+	return w
+}
+
+// HitTestCount is how many times the page was searched for what lies at a
+// point: questions about the point asked of last take no search until a layout or a
+// scroll.
+func (p *Page) HitTestCount() int { return p.hit.walks }
+
+// topmost is the topmost element at a point in viewport coordinates, NoNode
+// outside the viewport, and whether it is there with a piece of its text.
+func (p *Page) topmost(x, y float64) (el NodeID, text bool) {
+	p.Layout()
+	if p.root == nil || !p.inViewport(x, y) {
+		return NoNode, false
+	}
+	w := p.hitItems(x, y)
+	defer p.hit.put(w)
+	for i := range slices.Backward(w.list.items) {
+		if it := &w.list.items[i]; !it.skip && it.node != NoNode && w.hits(it, x, y) {
+			return it.node, it.text
+		}
+	}
+	return p.tree.root, false
 }
 
 // Tag returns the lower-case tag name of an element node.
@@ -339,6 +364,7 @@ func (w *hitWalk) buildContext(f *Fragment, ox, oy float64, mat affine, clips []
 	if !ok {
 		return // a singular transform has no hit area
 	}
+	_, at := inv.apply(w.at.x, w.at.y)
 	// A box that paints as if it made a stacking context without making one
 	// (positioned with z-index auto, a float, an inline-block) hands its
 	// positioned and context-making descendants to the context around it
@@ -371,8 +397,12 @@ func (w *hitWalk) buildContext(f *Fragment, ox, oy float64, mat affine, clips []
 	stack := pl.getFrames()
 	push := func(p *Fragment, px, py float64, cl []int) {
 		sx, sy := w.p.scrollShift(p)
-		for i := len(p.Children) - 1; i >= 0; i-- {
-			ch := p.Children[i]
+		kids := p.Children
+		if w.culls {
+			kids = among(kids, py+sy-at, 0)
+		}
+		w.pool.walked += len(kids)
+		for _, ch := range slices.Backward(kids) {
 			dx, dy := sx, sy
 			if p.parent == nil && ch.Kind == FragBox && ch.Box != nil && ch.Box.Style.Position == PositionFixed {
 				// a fixed box sits where the viewport shows it, whatever the scroll
@@ -382,6 +412,9 @@ func (w *hitWalk) buildContext(f *Fragment, ox, oy float64, mat affine, clips []
 				ssx, ssy := w.p.stickyShift(ch)
 				dx += ssx
 				dy += ssy
+			}
+			if w.culls && !ch.reaches(py+dy-at, 0) {
+				continue
 			}
 			stack = append(stack, hitFrame{ch, px + dx, py + dy, cl})
 		}
@@ -403,7 +436,9 @@ func (w *hitWalk) buildContext(f *Fragment, ox, oy float64, mat affine, clips []
 				if st := w.p.tree.Style(par); st != nil {
 					skip = skipOf(st)
 				}
-				inlines = append(inlines, mk(par, Rect{cx, cy, c.W, c.H}, [4][2]float64{}, fr.clips, skip))
+				it := mk(par, Rect{cx, cy, c.W, c.H}, [4][2]float64{}, fr.clips, skip)
+				it.text = true
+				inlines = append(inlines, it)
 			}
 			continue
 		}
@@ -471,7 +506,7 @@ func (w *hitWalk) buildContext(f *Fragment, ox, oy float64, mat affine, clips []
 	}
 	sortSC := func(a []scEntry) {
 		if len(a) > 1 {
-			rank := w.docRank()
+			rank := w.p.treeRank(w.facts)
 			key := func(e *scEntry) int {
 				if n := e.f.Node; n > 0 && int(n) < len(rank) && rank[n] > 0 {
 					return int(rank[n])
@@ -512,42 +547,6 @@ func (w *hitWalk) buildContext(f *Fragment, ox, oy float64, mat affine, clips []
 	pl.putItems(floats)
 	pl.putItems(inlines)
 	pl.putLists(own)
-}
-
-// docRank numbers the nodes of the styled tree in document order (1 for the
-// first). Positioned boxes of one z-index tier paint in this order (CSS 2.2
-// Appendix E steps 3, 8 and 9), and the fragment tree does not follow it: an
-// absolutely positioned box sits with its containing block, after the
-// in-flow siblings that come after it in the document.
-func (w *hitWalk) docRank() []int32 {
-	if w.rank != nil {
-		return w.rank
-	}
-	t, hp := w.p.tree, w.pool
-	n := t.Len() + 1
-	if cap(hp.rank) < n {
-		hp.rank = make([]int32, n, n+n/4)
-	} else {
-		hp.rank = hp.rank[:n]
-		clear(hp.rank)
-	}
-	w.rank = hp.rank
-	var next int32
-	stack := append(hp.rstack[:0], t.root)
-	for len(stack) > 0 {
-		id := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if !t.valid(id) {
-			continue
-		}
-		next++
-		w.rank[id] = next
-		for c := t.LastChild(id); c != NoNode; c = t.PrevSibling(c) {
-			stack = append(stack, c)
-		}
-	}
-	hp.rstack = stack[:0]
-	return w.rank
 }
 
 func clipsContent(f *Fragment) bool { return f.clipX || f.clipY }
@@ -985,10 +984,10 @@ type hitPool struct {
 	items  [][]hitItem
 	frames [][]hitFrame
 	lists  []*scLists
-	seen   []bool
 	hold   []*[]hitItem
-	rank   []int32
-	rstack []NodeID
+	// walks is how many walks were made, and walked how many fragments they
+	// went over.
+	walks, walked int
 }
 
 // getHolder returns a pointer to an empty pooled item slice for a nested walk
@@ -1013,22 +1012,12 @@ func (hp *hitPool) get(p *Page) *hitWalk {
 	if w == nil {
 		w = &hitWalk{pool: hp}
 	}
-	w.p, w.depth, w.order, w.rank = p, 0, 0, nil
+	w.p, w.depth, w.order = p, 0, 0
 	w.list.items, w.list.clips = w.list.items[:0], w.list.clips[:0]
 	return w
 }
 
 func (hp *hitPool) put(w *hitWalk) { hp.walk = w }
-
-func (hp *hitPool) seenBuf(n int) []bool {
-	if cap(hp.seen) < n {
-		hp.seen = make([]bool, n, n+n/4)
-	} else {
-		hp.seen = hp.seen[:n]
-		clear(hp.seen)
-	}
-	return hp.seen
-}
 
 func (hp *hitPool) getItems() []hitItem {
 	if n := len(hp.items); n > 0 {

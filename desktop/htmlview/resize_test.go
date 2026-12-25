@@ -148,7 +148,7 @@ func TestThePointerColoursADocumentBeforeAndAfterALayoutLands(t *testing.T) {
 	x, y := linkCentre(t, d)
 	hover := func(at Viewport) {
 		t.Helper()
-		if shown, err := d.Hover(x, y); err != nil || !shown {
+		if _, shown, err := d.Hover(x, y); err != nil || !shown {
 			t.Fatalf("at %v px hovering the link shows %v, %v", at.Width, shown, err)
 		}
 		if got, want := whole(t, d), whole(t, prepare(t, over, nil, at)); !slices.Equal(got.Pix, want.Pix) {
@@ -455,7 +455,7 @@ func TestADocumentIsDrawnAndReadWhileItsNextLayoutIsMade(t *testing.T) {
 			if _, err := d.tile(place{row: row % 4}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := d.Hover(20, 20+float64(row%2)*200); err != nil {
+			if _, _, err := d.Hover(20, 20+float64(row%2)*200); err != nil {
 				t.Fatal(err)
 			}
 			if err := d.SelectAll(); err != nil {

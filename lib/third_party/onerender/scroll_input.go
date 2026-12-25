@@ -402,8 +402,14 @@ func (p *Page) CursorAt(x, y float64) (Cursor, bool) {
 	if id == NoNode {
 		return Cursor{}, false
 	}
+	return p.CursorOf(id), true
+}
+
+// CursorOf returns the cursor to show with the pointer over an element, as
+// [Page.CursorAt] resolves it.
+func (p *Page) CursorOf(id NodeID) Cursor {
 	v, _ := p.computedValue(id, "", "cursor")
-	return parseCursor(v), true
+	return parseCursor(v)
 }
 
 func parseCursor(v string) Cursor {

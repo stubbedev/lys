@@ -249,6 +249,16 @@ page with a backdrop filter, or with a positioned box whose stacking context
 lies deeper than its containing block, is painted whole. `part_test.go` holds
 the parts of many pages to what a page painted from all of itself shows there.
 
+### A hit test looks only at what its point may lie in
+
+`hit.go`, `interaction_pointer.go`: `buildContext` of a hit test leaves out, by
+the same spans, the children whose rows the point is not in, and the walk is
+kept for the next question about the same point until a layout or a scroll (#1197), so
+that `Page.Under`, which tells the element and whether the point is on text of
+it, `Page.Pointer` and `Page.CursorOf` for one move of the pointer search the
+page once. `hit_part_test.go` holds what is found over the pages of
+`part_test.go` to what a walk of the whole page finds.
+
 ### A host draws the canvas where nothing else shows
 
 `paint.go`, `paint_part.go`: `Page.InkBottom` is how far down a page shown whole

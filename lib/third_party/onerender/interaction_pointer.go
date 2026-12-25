@@ -79,17 +79,23 @@ type ptrEvent struct {
 	buttons  int
 }
 
-func (p *Page) hitElement(x, y float64) NodeID {
-	p.Layout()
+// Under is the element a pointer at a point in viewport coordinates is over,
+// NoNode where it is over none, and whether it is over text of that element.
+func (p *Page) Under(x, y float64) (el NodeID, text bool) {
 	if !p.opts.Whole && (x >= p.opts.Width || y >= p.opts.Height) {
-		return NoNode
+		return NoNode, false
 	}
-	id := p.ElementFromPoint(x, y)
+	el, text = p.topmost(x, y)
 	t := p.tree
-	for id != NoNode && t.valid(id) && t.nodes[id].synth {
-		id = t.nodes[id].parent
+	for el != NoNode && t.valid(el) && t.nodes[el].synth {
+		el = t.nodes[el].parent
 	}
-	return id
+	return el, text
+}
+
+func (p *Page) hitElement(x, y float64) NodeID {
+	el, _ := p.Under(x, y)
+	return el
 }
 
 func orBody(p *Page, id NodeID) NodeID {

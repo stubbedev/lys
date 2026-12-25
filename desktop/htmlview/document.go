@@ -15,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/onehtml"
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 	"github.com/stubbedev/lys/lib/third_party/onerender/raster"
-	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // tileRows is how many device pixel rows one cached tile holds at most.
@@ -370,22 +369,3 @@ func (d *Document) keep(first, last place) error {
 
 // atPoint is the document point (x, y), in CSS px, in laid CSS px.
 func (d *Document) atPoint(x, y float64) (float64, float64) { return x / d.zoom(), y / d.zoom() }
-
-// Cursor is the pointer shape at the document point (x, y): xcursor.ShapePointer
-// over a link, xcursor.ShapeText over text that asks for no shape of its own,
-// empty for the arrow.
-func (d *Document) Cursor(x, y float64) string {
-	vx, vy := d.atPoint(x, y)
-	c, ok := d.page.CursorAt(vx, vy)
-	switch {
-	case !ok:
-		return ""
-	case c.Kind == xcursor.ShapePointer:
-		return xcursor.ShapePointer
-	case c.Kind == xcursor.ShapeDefault:
-		if hit, ok := d.page.HitTest(vx, vy); ok && hit.IsText {
-			return xcursor.ShapeText
-		}
-	}
-	return ""
-}

@@ -150,7 +150,7 @@ func BenchmarkHoverALink(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		i++
-		if _, err := d.Hover(over[i%2], off[i%2]); err != nil {
+		if _, _, err := d.Hover(over[i%2], off[i%2]); err != nil {
 			b.Fatal(err)
 		}
 	}

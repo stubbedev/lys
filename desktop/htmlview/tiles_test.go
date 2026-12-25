@@ -251,7 +251,7 @@ func TestTheLastTileGrowsWithWhatAPointerMakesTheDocumentPaint(t *testing.T) {
 	samePixels(t, "before", d)
 	before := d.tiles[place{}].pix.Rect.Dy()
 	for _, at := range []float64{d.Height() - 9, 5} {
-		if _, err := d.Hover(5, at); err != nil {
+		if _, _, err := d.Hover(5, at); err != nil {
 			t.Fatal(err)
 		}
 		samePixels(t, fmt.Sprintf("the pointer at %v", at), d)

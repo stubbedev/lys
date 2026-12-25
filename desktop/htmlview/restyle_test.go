@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 const (
@@ -48,7 +49,7 @@ func TestAHoverRestylesInPaintOnlyWhatItsPaintPropertiesChangeAndMatchesAFreshLa
 			}
 			x, y := linkCentre(t, d)
 			before := d.page.LayoutCount()
-			shown, err := d.Hover(x, y)
+			_, shown, err := d.Hover(x, y)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -85,7 +86,7 @@ func TestAHoverAllocatesWithinTheBudgetOfWhatItChanges(t *testing.T) {
 			i := 0
 			n := testing.AllocsPerRun(10, func() {
 				i++
-				if _, err := d.Hover(x, ys[i%2]); err != nil {
+				if _, _, err := d.Hover(x, ys[i%2]); err != nil {
 					t.Fatal(err)
 				}
 			})
@@ -100,5 +101,34 @@ func TestAHoverAllocatesWithinTheBudgetOfWhatItChanges(t *testing.T) {
 				t.Errorf("hovering on and off to %s allocates %v times, past its budget of %d", c.rule, n, budget)
 			}
 		})
+	}
+}
+
+func TestAMoveOfThePointerMakesOneHitTest(t *testing.T) {
+	d := prepare(t, hoverPage("#l:hover{color:#c00}"), nil, Viewport{Width: 400, DPR: 1})
+	x, y := linkCentre(t, d)
+	for _, move := range []struct {
+		name     string
+		x, y     float64
+		shape    string
+		restyles bool
+	}{
+		{"onto text", 12, y, xcursor.ShapeText, false},
+		{"along it", 14, y, xcursor.ShapeText, false},
+		{"onto the link", x, y, xcursor.ShapePointer, true},
+		{"along the link", x + 1, y, xcursor.ShapePointer, false},
+		{"off all text", 390, d.Height() - 1, "", true},
+	} {
+		before := d.page.HitTestCount()
+		shape, shown, err := d.Hover(move.x, move.y)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := d.page.HitTestCount() - before; n != 1 {
+			t.Errorf("a move %s makes %d hit tests", move.name, n)
+		}
+		if shape != move.shape || shown != move.restyles {
+			t.Errorf("a move %s takes the shape %q and shows a change %v, want %q and %v", move.name, shape, shown, move.shape, move.restyles)
+		}
 	}
 }
