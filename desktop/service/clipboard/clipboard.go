@@ -287,12 +287,19 @@ func (c *Clipboard) Copy(id uint64) bool {
 	return c.restore(id, logUnclaimed, app.SelectionClipboard) == nil
 }
 
-// Claim is Copy that returns once the entry is on the clipboard, for a
-// caller that pastes next: ErrEntryGone when it left the history. Not for
+// Claim is Copy that returns once the compositor has the entry on the
+// clipboard, for a caller that pastes next: ErrEntryGone when it left the history. Not for
 // the loop goroutine, which it waits for until ctx ends.
 func (c *Clipboard) Claim(ctx context.Context, id uint64) error {
 	claimed := make(chan error, 1)
-	err := c.restore(id, func(err error) { claimed <- err }, app.SelectionClipboard)
+	err := c.restore(id, func(err error) {
+		if err == nil {
+			err = c.dev.afterSync(func() { claimed <- nil })
+		}
+		if err != nil {
+			claimed <- err
+		}
+	}, app.SelectionClipboard)
 	if err == nil {
 		select {
 		case err = <-claimed:

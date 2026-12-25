@@ -108,16 +108,29 @@ func TestEveryChangeTicks(t *testing.T) {
 }
 
 func TestAClaimAnswersOnceTheEntryIsOnTheClipboard(t *testing.T) {
-	refused := errors.New("no seat")
+	refused, gone := errors.New("no seat"), errors.New("the device is gone")
 	for _, tc := range []struct {
-		name  string
-		setup func(c *Clipboard, dev *fakeDevice, cancel func(), id *uint64)
-		want  error
+		name   string
+		setup  func(c *Clipboard, dev *fakeDevice, cancel func(), id *uint64)
+		want   error
+		claims int
 	}{
-		{"claimed", func(*Clipboard, *fakeDevice, func(), *uint64) {}, nil},
-		{"refused by the compositor", func(_ *Clipboard, dev *fakeDevice, _ func(), _ *uint64) { dev.claimErr = refused }, refused},
-		{"gone", func(_ *Clipboard, _ *fakeDevice, _ func(), id *uint64) { *id = 99 }, ErrEntryGone},
-		{"the loop ended", func(c *Clipboard, _ *fakeDevice, cancel func(), _ *uint64) { c.invoke = func(func()) { cancel() } }, context.Canceled},
+		{"claimed", func(c *Clipboard, dev *fakeDevice, _ func(), _ *uint64) {
+			c.invoke = func(fn func()) {
+				fn()
+				dev.sync()
+			}
+		}, nil, 1},
+		{"no answer from the compositor", func(c *Clipboard, _ *fakeDevice, cancel func(), _ *uint64) {
+			c.invoke = func(fn func()) {
+				fn()
+				cancel()
+			}
+		}, context.Canceled, 1},
+		{"the device gone after it", func(_ *Clipboard, dev *fakeDevice, _ func(), _ *uint64) { dev.syncErr = gone }, gone, 1},
+		{"refused by the compositor", func(_ *Clipboard, dev *fakeDevice, _ func(), _ *uint64) { dev.claimErr = refused }, refused, 0},
+		{"gone", func(_ *Clipboard, _ *fakeDevice, _ func(), id *uint64) { *id = 99 }, ErrEntryGone, 0},
+		{"the loop ended", func(c *Clipboard, _ *fakeDevice, cancel func(), _ *uint64) { c.invoke = func(func()) { cancel() } }, context.Canceled, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, dev := session(t, t.TempDir(), false)
@@ -131,15 +144,16 @@ func TestAClaimAnswersOnceTheEntryIsOnTheClipboard(t *testing.T) {
 			if !errors.Is(err, tc.want) || (err == nil) != (tc.want == nil) {
 				t.Fatalf("claim: %v, want %v", err, tc.want)
 			}
+			if len(dev.claims) != tc.claims {
+				t.Fatalf("%d claims, want %d", len(dev.claims), tc.claims)
+			}
 			if tc.want == nil {
 				if got := dev.claims[0].paste(t, mediatype.PNG); got != "\x89PNG" || dev.claims[0].sel != app.SelectionClipboard {
 					t.Errorf("the claim pastes %q", got)
 				}
-			} else if len(dev.claims) != 0 {
-				t.Errorf("%d claims after a failure", len(dev.claims))
 			}
 			c.invoke = invoke
-			if errors.Is(tc.want, context.Canceled) {
+			if errors.Is(tc.want, context.Canceled) && tc.claims == 0 {
 				c.history.entries[0].p.release()
 			}
 		})
