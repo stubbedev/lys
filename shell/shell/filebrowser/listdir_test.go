@@ -261,6 +261,7 @@ func TestFsdWatchRescansAfterLostEvents(t *testing.T) {
 	events <- fsd.Event{Path: "a.png", Kind: fsd.Create}
 	errs <- errors.New("watch broke")
 	events <- fsd.Event{Path: "b.png", Kind: fsd.Create}
+	errs <- errors.New("watch broke again")
 	waittest.For(t, w.Changed(), "a tick for the events")
 	if b := w.Take(); b.Rescan || len(b.Events) != 2 {
 		t.Fatalf("events around a watch error took %+v, want the events alone", b)
