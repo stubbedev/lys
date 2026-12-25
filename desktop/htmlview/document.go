@@ -344,6 +344,7 @@ func (d *Document) draw(p place, t *tile, region image.Rectangle) error {
 	if err := d.paint(p); err != nil {
 		return err
 	}
+	d.noteMoving(t)
 	if err := raster.DrawRegion(t.pix, region, &d.list, d.rasterOptions()); err != nil {
 		return fmt.Errorf("htmlview: drawing tile %+v: %w", p, err)
 	}

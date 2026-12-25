@@ -23,13 +23,15 @@ type pictureBudget struct {
 	pixels  int64
 	working int64
 	held    int64
+	// moving is what those that play hold beside their files.
+	moving int64
 }
 
 // perDocument is every document's budget. Ordinary mail stays under it:
 // sixty photos of 1600x1200 and one of 48 megapixels are 164 megapixels
 // together, the sixty hold 440 MiB drawn at their full size, and the one
 // works in 350 MiB where it is a progressive JPEG.
-var perDocument = pictureBudget{pixels: 3 << 26, working: 512 << 20, held: 512 << 20}
+var perDocument = pictureBudget{pixels: 3 << 26, working: 512 << 20, held: 512 << 20, moving: 128 << 20}
 
 // Why a picture that decodes shows as its alternative text.
 var (
@@ -78,6 +80,7 @@ type picture struct {
 	// yet.
 	capped, toCome bool
 	lost           error
+	motion         motion
 }
 
 // Size implements onerender.Picture.
@@ -101,9 +104,12 @@ func (p *picture) Pixels(w, h int) (onerender.PicturePixels, bool) {
 	return onerender.PicturePixels{W: have.X, H: have.Y, Pix: p.shown.pix.Pix}, true
 }
 
-// decode is the decode under way: of picture, at size, until stop.
+// decode is the decode under way: of a frame of picture, at size, until stop,
+// or of how the picture moves (opens).
 type decode struct {
 	picture *picture
+	opens   bool
+	frame   int
 	size    image.Point
 	stop    context.CancelFunc
 }
@@ -123,6 +129,7 @@ type pictures struct {
 	// reduced are the decoded pictures drawn at less than half their size.
 	reduced raster.Reductions
 	bench   bench
+	playing playing
 
 	files *files
 
@@ -257,7 +264,7 @@ func (ps *pictures) admit(p *picture, read func() ([]byte, bool)) error {
 }
 
 func (ps *pictures) wait(p *picture) {
-	if p.queued || ps.running != nil && ps.running.picture == p && covers(ps.running.size, p.want) {
+	if p.queued || ps.running != nil && ps.running.picture == p && ps.running.frame == p.motion.frame && covers(ps.running.size, p.want) {
 		return
 	}
 	p.queued = true
@@ -277,10 +284,17 @@ func (ps *pictures) next() {
 			continue
 		}
 		ps.read += area(p.size)
-		ctx, stop := context.WithCancel(context.Background())
-		ps.running = &decode{picture: p, size: size, stop: stop}
-		go ps.bench.decode(ctx, ps.mem, p, size)
+		ps.decode(p, p.motion.frame, size)
 	}
+	ps.nextFrame()
+	ps.openNext()
+}
+
+func (ps *pictures) decode(p *picture, frame int, size image.Point) {
+	ctx, stop := context.WithCancel(context.Background())
+	ps.running = &decode{picture: p, frame: frame, size: size, stop: stop}
+	of := p.motion.of
+	go ps.bench.decode(ctx, func() done { return decoded(ctx, ps.mem, p.encoded, of, frame, p.turned, size) })
 }
 
 // start is next, for a tile just drawn: where it lost a picture and nothing
@@ -311,9 +325,16 @@ func (ps *pictures) land() (landed *picture, failed, err error) {
 	if !ok {
 		return nil, nil, nil
 	}
-	p := ps.running.picture
-	ps.running.stop()
+	was := ps.running
+	p := was.picture
+	was.stop()
 	ps.running = nil
+	switch {
+	case was.opens:
+		return ps.landOpened(p, done)
+	case was.frame != p.motion.frame:
+		return ps.landFrame(p, was.frame, done)
+	}
 	if done.err != nil {
 		failed = fmt.Errorf("htmlview: the picture %.64q: %w", p.name.Address, done.err)
 		ps.refuse(p, failed)
@@ -323,6 +344,7 @@ func (ps *pictures) land() (landed *picture, failed, err error) {
 	ps.reduced.Drop()
 	err = p.shown.held.Free()
 	p.shown = done.bitmap
+	ps.moves(p, done.moves)
 	return p, nil, err
 }
 
@@ -351,16 +373,19 @@ func (ps *pictures) drop() error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	for _, p := range ps.named {
-		errs = append(errs, p.shown.held.Free())
-		p.shown = bitmap{}
+		errs = append(errs, p.shown.held.Free(), p.motion.next.held.Free())
+		p.shown, p.motion = bitmap{}, motion{}
 	}
-	ps.held = 0
+	ps.held, ps.playing = 0, playing{}
 	return errors.Join(errs...)
 }
 
-// done is a decode that ended.
+// done is a decode that ended: of a frame, and what the picture holds as it
+// plays, for the first of one that moves, or of how it moves.
 type done struct {
 	bitmap bitmap
+	moves  int64
+	moving *imagedecode.Moving
 	err    error
 }
 
@@ -377,15 +402,20 @@ type bench struct {
 	unfree error
 }
 
-// decode decodes p at size, unless stopped, into mem.
-func (b *bench) decode(ctx context.Context, mem *memory.Shared, p *picture, size image.Point) {
+// decode runs a decode, unless stopped before that.
+func (b *bench) decode(ctx context.Context, run func() done) {
 	b.working.Lock()
 	defer b.working.Unlock()
 	if ctx.Err() != nil {
 		return
 	}
-	got := decoded(ctx, mem, p.encoded, p.turned, size)
-	if b.leave(ctx, got) {
+	b.finish(ctx, run)
+}
+
+// finish runs a decode and leaves what it did to take. What does not write to
+// the document's memory needs no more than this.
+func (b *bench) finish(ctx context.Context, run func() done) {
+	if b.leave(ctx, guarded(run)) {
 		b.news.tell()
 	}
 }
@@ -427,12 +457,25 @@ func (b *bench) rest() error {
 // document that picture and not the program.
 var errPanicked = errors.New("its decoder panicked")
 
-func decoded(ctx context.Context, mem *memory.Shared, e imagedecode.Encoded, o exif.Orientation, size image.Point) (got done) {
+func guarded(run func() done) (got done) {
 	defer func() {
 		if p := recover(); p != nil {
 			got = done{err: fmt.Errorf("%w: %v", errPanicked, p)}
 		}
 	}()
+	return run()
+}
+
+// decoded is a frame of the picture e, by how it moves: the first of one not
+// known to.
+func decoded(ctx context.Context, mem *memory.Shared, e imagedecode.Encoded, moving *imagedecode.Moving, frame int, o exif.Orientation, size image.Point) done {
+	if moving != nil {
+		held, pix, err := moving.Decode(mem, frame, o, size)
+		return done{bitmap: bitmap{pix: pix, held: held}, err: err}
+	}
 	held, pix, err := e.Decode(ctx, mem, o, size)
-	return done{bitmap: bitmap{pix: pix, held: held}, err: err}
+	if err != nil {
+		return done{err: err}
+	}
+	return done{bitmap: bitmap{pix: pix, held: held}, moves: e.MovingBytes()}
 }

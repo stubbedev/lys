@@ -74,6 +74,7 @@ func (d *Document) start(p place) error {
 	if err := d.paint(p); err != nil {
 		return errors.Join(err, d.letGo(t))
 	}
+	d.noteMoving(t)
 	ctx, stop := context.WithCancel(context.Background())
 	a := &ahead{at: p, tile: t, stop: stop, done: make(chan struct{})}
 	d.ahead = a

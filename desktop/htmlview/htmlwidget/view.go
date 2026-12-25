@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -55,6 +56,8 @@ type View struct {
 	shape     string
 	press     press
 	next      press
+	// playing holds the frame each picture that moves shows.
+	playing map[htmlview.Playing]*anim.Timer
 }
 
 // press is a primary press: how many presses its run counts, whether
@@ -72,7 +75,7 @@ var single = press{clicks: 1}
 
 // New returns an empty View.
 func New(cfg Config) *View {
-	v := &View{DrawingArea: widget.NewDrawingArea(0, 0), cfg: cfg, next: single}
+	v := &View{DrawingArea: widget.NewDrawingArea(0, 0), cfg: cfg, next: single, playing: map[htmlview.Playing]*anim.Timer{}}
 	v.AddClass("html-view")
 	v.selection = widget.NewTextSelection(v)
 	v.SetOnPointer(v.counted)
@@ -91,6 +94,9 @@ func (v *View) counted(e widget.PointerEvent) bool {
 // Show puts doc in the view, nil for none, and lets go of the tiles
 // drawn of the document it showed and of the memory they were drawn in.
 func (v *View) Show(doc *htmlview.Document) {
+	if v.doc != doc {
+		v.stopPlaying()
+	}
 	if v.doc != nil && v.doc != doc {
 		if err := v.doc.Drop(); err != nil {
 			v.cfg.Log.Printf("htmlwidget: %v", err)
@@ -117,7 +123,11 @@ func (v *View) land(doc *htmlview.Document) {
 		v.InvalidateLayout()
 		v.Invalidate()
 	}
-	for _, box := range landing.Boxes {
+	v.redrawn(landing.Boxes)
+}
+
+func (v *View) redrawn(boxes []htmlview.Box) {
+	for _, box := range boxes {
 		v.InvalidateRect(v.rect(box).Intersect(v.Bounds()))
 	}
 }
@@ -226,6 +236,7 @@ func (v *View) Paint(cv *render.Canvas) {
 	if err := v.doc.Draw(part, fill, func(tile image.Image, to image.Point) { cv.DrawImageDevice(tile, at.X+to.X, at.Y+to.Y) }); err != nil {
 		v.cfg.Log.Printf("htmlwidget: %v", err)
 	}
+	v.play(part)
 }
 
 // local is p, in root coordinates, as a document point in CSS px.

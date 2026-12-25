@@ -178,12 +178,18 @@ func (d *Document) shows(at place, shown []*picture) (image.Rectangle, error) {
 	if err := d.paint(at); err != nil {
 		return image.Rectangle{}, err
 	}
+	return d.covered(shown...), nil
+}
+
+// covered is what the pictures cover of the tile whose display list was made
+// last, in its pixels.
+func (d *Document) covered(shown ...*picture) image.Rectangle {
 	var damage onerender.DamageRegion
 	for _, p := range shown {
 		d.page.PictureDamage(&d.list, p, &damage)
 	}
 	x0, y0, x1, y1 := damage.Device(d.laid.DPR)
-	return image.Rect(x0, y0, x1, y1), nil
+	return image.Rect(x0, y0, x1, y1)
 }
 
 // box is r, device pixels of the document, in CSS px.

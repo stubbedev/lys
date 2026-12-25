@@ -23,6 +23,8 @@ type tile struct {
 	pix   *image.NRGBA
 	shown render.VersionedImage
 	boxed image.Image
+	// moving are the pictures that move in it.
+	moving []moved
 }
 
 // drawn versions the tile after region of it was drawn.
@@ -89,6 +91,7 @@ func (t *tile) sized(rows int) bool {
 
 // letGo keeps t to draw into again, up to spareTiles.
 func (d *Document) letGo(t *tile) error {
+	t.moving = t.moving[:0]
 	if len(d.spare) < spareTiles {
 		d.spare = append(d.spare, t)
 		return nil

@@ -65,7 +65,10 @@ declare, and those its sender set between two texts. A message of nothing but
 attached pictures shows them. Every other part is listed under the message as a
 file, and so is a picture its sender attached, shown or not. A picture appears
 in its place shortly after the text around it. One that does not decode shows
-as its alternative text, as do those past the 200 megapixels the pictures of one message may have together. In a plain text
+as its alternative text, as do those past the 200 megapixels the pictures of one message may have together. An
+animated GIF or PNG plays while it is in view, as many times as it says,
+and shows its first frame alone where animations are reduced or once the moving
+pictures of one message would hold more than 128 MiB. In a plain text
 message web and mail addresses are links, each quote has a bar beside it, the
 signature is dimmed, and diffs, tables and drawings in characters are set in
 the monospace font; lines its sender's program broke (`format=flowed`) are

@@ -62,15 +62,29 @@ func nameOf(data []byte) string { return fmt.Sprintf("a picture of %d bytes", le
 // error at the decoder's next read once ctx is done, and then as at any
 // other error leaves nothing in mem.
 func (e Encoded) Decode(ctx context.Context, mem *memory.Shared, o exif.Orientation, size image.Point) (Decoded, *image.NRGBA, error) {
-	w, h := o.Size(e.Size.X, e.Size.Y)
-	if size.X <= 0 || size.Y <= 0 || size.X > w || size.Y > h {
-		return Decoded{}, nil, fmt.Errorf("imagedecode: %s, %dx%d, scaled to %v", nameOf(e.data), w, h, size)
+	least, err := e.asStored(o, size)
+	if err != nil {
+		return Decoded{}, nil, err
 	}
-	least := image.Pt(o.Size(size.X, size.Y))
 	stored, conv, err := e.decodeAtLeast(ctx, mem, least)
 	if err != nil {
 		return Decoded{}, nil, fmt.Errorf("imagedecode: decoding %s: %w", nameOf(e.data), err)
 	}
+	return e.finished(mem, stored, conv, o, least)
+}
+
+// asStored is size, one to scale the picture to turned as o shows it, of the
+// picture as it is stored.
+func (e Encoded) asStored(o exif.Orientation, size image.Point) (image.Point, error) {
+	if w, h := o.Size(e.Size.X, e.Size.Y); size.X <= 0 || size.Y <= 0 || size.X > w || size.Y > h {
+		return image.Point{}, fmt.Errorf("imagedecode: %s, %dx%d, scaled to %v", nameOf(e.data), w, h, size)
+	}
+	return image.Pt(o.Size(size.X, size.Y)), nil
+}
+
+// finished is stored scaled to least, its colours converted by conv, turned as
+// o shows it, and straight.
+func (e Encoded) finished(mem *memory.Shared, stored Decoded, conv *icc.Converter, o exif.Orientation, least image.Point) (Decoded, *image.NRGBA, error) {
 	d, err := fitted(mem, stored, least)
 	if err != nil {
 		return Decoded{}, nil, fmt.Errorf("imagedecode: scaling %s to %v: %w", nameOf(e.data), least, err)
