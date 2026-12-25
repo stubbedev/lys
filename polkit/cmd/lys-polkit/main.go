@@ -147,6 +147,7 @@ func run() error {
 	defer stopTracking()
 	a := agent.New(agent.Config{
 		Dialogs:     portaldialogs.NewClient(session),
+		Handles:     portaldialogs.NewHandles(session, agent.HandleBase),
 		Transport:   helper.Transport{Socket: helper.SocketPath, Programs: strings.Split(helperPrograms, ":")},
 		UserName:    userNameAt(userdb.SocketPath),
 		SessionUser: polkit.UID(uid),

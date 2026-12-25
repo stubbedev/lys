@@ -139,6 +139,7 @@ func start(t *testing.T, s setup) *env {
 	var authorized atomic.Int32
 	a := agent.New(agent.Config{
 		Dialogs:     portaldialogs.NewClient(agentConn),
+		Handles:     portaldialogs.NewHandles(agentConn, agent.HandleBase),
 		Transport:   fake.Setuid(),
 		UserName:    lookup,
 		SessionUser: s.sessionUser,
@@ -262,7 +263,7 @@ func TestSuccess(t *testing.T) {
 	if !reflect.DeepEqual(c.req, want) {
 		t.Errorf("Authenticate %+v, want %+v", c.req, want)
 	}
-	if !strings.HasPrefix(c.caller.Handle, string(polkit.AgentPath)+"/request/") || !c.caller.Modal {
+	if !strings.HasPrefix(c.caller.Handle, agent.HandleBase+"/") || !c.caller.Modal {
 		t.Errorf("caller %+v, want a modal request under the agent", c.caller)
 	}
 	e.reply(answer(helpertest.Password))

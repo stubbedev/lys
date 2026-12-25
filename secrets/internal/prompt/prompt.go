@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -30,19 +29,22 @@ import (
 // Dialogs is a service.Prompter, an sshagent.Prompter and a pinentry.UI over
 // the shell's dialogs.
 type Dialogs struct {
-	conn   *dbus.Conn
-	client *portaldialogs.Client
-	seq    atomic.Uint64
+	conn    *dbus.Conn
+	client  *portaldialogs.Client
+	handles *portaldialogs.Handles
 }
+
+// promptHandles is where the prompts' handles are named.
+const promptHandles = "/dev/stubbe/lys/secrets/prompt"
 
 // New prompts through the dialog host on conn.
 func New(conn *dbus.Conn) *Dialogs {
-	return &Dialogs{conn: conn, client: portaldialogs.NewClient(conn)}
+	return &Dialogs{conn: conn, client: portaldialogs.NewClient(conn), handles: portaldialogs.NewHandles(conn, promptHandles)}
 }
 
 // caller is a new prompt's caller, taken down with ctx.
 func (d *Dialogs) caller(ctx context.Context) (portaldialogs.Caller, func()) {
-	caller := portaldialogs.Caller{Handle: fmt.Sprintf("/dev/stubbe/lys/secrets/prompt/%d", d.seq.Add(1))}
+	caller := portaldialogs.Caller{Handle: d.handles.Next()}
 	done := make(chan struct{})
 	go func() {
 		select {

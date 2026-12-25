@@ -1,6 +1,7 @@
 // Package dialogqueue orders the requests one shell dialog surface
 // serves: one shows at a time, and the rest wait their turn in arrival
-// order instead of cancelling the one showing.
+// order instead of cancelling the one showing. A request dismissed
+// before it reaches the queue never shows.
 package dialogqueue
 
 import "slices"
@@ -12,17 +13,33 @@ type entry struct {
 	cancel func()
 }
 
-// Queue is one surface's requests. Loop goroutine only.
+// earlyDismissals bounds the handles a Queue remembers as dismissed
+// before their requests arrived.
+const earlyDismissals = 64
+
+// Queue is one surface's requests. Loop goroutine only. Handles are
+// unique: no two requests, from any process, share one.
 type Queue struct {
 	showing bool
 	handle  string
 	waiting []entry
+	// dismissed are the handles dismissed while no request of theirs
+	// showed or waited, oldest first: a host does work off the loop
+	// before it enqueues, so a request can come to the queue after the
+	// dismissal its caller sent behind it.
+	dismissed []string
 }
 
 // Enqueue shows the request for handle at once when nothing shows,
 // else queues it: start shows it, cancel answers it cancelled without
-// showing it (when it is dismissed while waiting).
+// showing it (when it is dismissed while waiting, or was dismissed
+// before it came).
 func (q *Queue) Enqueue(handle string, start, cancel func()) {
+	if i := slices.Index(q.dismissed, handle); i >= 0 {
+		q.dismissed = slices.Delete(q.dismissed, i, i+1)
+		cancel()
+		return
+	}
 	if q.showing {
 		q.waiting = append(q.waiting, entry{handle, start, cancel})
 		return
@@ -50,7 +67,9 @@ func (q *Queue) Showing(handle string) bool {
 
 // Dismiss drops a waiting request for handle, answering it cancelled;
 // it reports whether handle is instead the one showing, which the
-// caller takes down (and then calls Done).
+// caller takes down (and then calls Done). A handle neither showing nor
+// waiting is remembered, so that its request, still on its way, is
+// answered cancelled when it comes.
 func (q *Queue) Dismiss(handle string) (showing bool) {
 	if handle == "" {
 		return false
@@ -65,6 +84,10 @@ func (q *Queue) Dismiss(handle string) (showing bool) {
 			return false
 		}
 	}
+	if len(q.dismissed) == earlyDismissals {
+		q.dismissed = slices.Delete(q.dismissed, 0, 1)
+	}
+	q.dismissed = append(q.dismissed, handle)
 	return false
 }
 

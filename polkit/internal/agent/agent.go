@@ -34,9 +34,15 @@ type Dialogs interface {
 	Dismiss(ctx context.Context, handle string) error
 }
 
+// HandleBase is where the handles of the agent's dialogs are named.
+const HandleBase = string(polkit.AgentPath) + "/request"
+
 // Config is what an Agent needs.
 type Config struct {
-	Dialogs   Dialogs
+	Dialogs Dialogs
+	// Handles names each request's dialog, under HandleBase on the
+	// connection Dialogs calls over.
+	Handles   *portaldialogs.Handles
 	Transport helper.Transport
 	// UserName is the login name of a uid, which the helper is given.
 	UserName func(context.Context, polkit.UID) (string, error)
@@ -61,7 +67,6 @@ type Agent struct {
 	closed  bool
 	tail    chan struct{}
 	pending map[string]context.CancelFunc
-	serial  uint64
 	running sync.WaitGroup
 }
 
@@ -168,12 +173,11 @@ func (a *Agent) enqueue(cookie string) (job, *dbus.Error) {
 	prev, mine := a.tail, make(chan struct{})
 	a.tail = mine
 	a.pending[cookie] = cancel
-	a.serial++
 	a.running.Add(1)
 	return job{
 		ctx:    ctx,
 		turn:   prev,
-		handle: string(polkit.AgentPath) + "/request/" + strconv.FormatUint(a.serial, 10),
+		handle: a.cfg.Handles.Next(),
 		done: func() {
 			a.mu.Lock()
 			delete(a.pending, cookie)

@@ -72,6 +72,9 @@ type harness struct {
 	// asked counts the Describe and Candidates calls, onLoop those made
 	// on the loop, which reads the application directories there.
 	asked, onLoop atomic.Int32
+	// describing, when set before a request, holds each Describe until
+	// the test closes the channel it sends.
+	describing chan chan struct{}
 }
 
 // ask counts a call of Describe or Candidates.
@@ -153,6 +156,11 @@ func newHarness(t *testing.T, apps []desktopentry.App) *harness {
 		},
 		Describe: func(appID string) (string, string) {
 			hs.ask()
+			if hs.describing != nil {
+				release := make(chan struct{})
+				hs.describing <- release
+				<-release
+			}
 			if appID == "" {
 				return "", ""
 			}
@@ -276,6 +284,41 @@ func TestRequestsQueueAndEscape(t *testing.T) {
 
 // A waiting request that is dismissed is answered no and never shows;
 // the one showing stays.
+// A request dismissed while the host still describes its app, before
+// it comes to the loop, answers no and never shows: lys-secrets takes
+// its password prompt down once the login password unlocked the
+// keyring, which can be before the dialog was up.
+func TestARequestDismissedBeforeItIsQueuedNeverShows(t *testing.T) {
+	hs := newHarness(t, nil)
+	hs.describing = make(chan chan struct{})
+	answered := make(chan bool, 1)
+	go func() {
+		ok, _, _ := hs.h.Password(portaldialogs.Caller{Handle: "/r/early"}, portaldialogs.PasswordRequest{Title: "Unlock"})
+		answered <- ok
+	}()
+	release := waittest.For(t, hs.describing, "the host to describe the app")
+	hs.h.Dismiss("/r/early")
+	close(release)
+	if ok := waittest.For(t, answered, "the dismissed request to answer"); ok {
+		t.Error("a request dismissed before it was queued answered yes")
+	}
+	select {
+	case <-hs.opened:
+		t.Error("a request dismissed before it was queued showed")
+	case <-time.After(quietWindow):
+	}
+	go func() {
+		ok, _, _ := hs.h.Password(portaldialogs.Caller{Handle: "/r/later"}, portaldialogs.PasswordRequest{Title: "Unlock"})
+		answered <- ok
+	}()
+	close(waittest.For(t, hs.describing, "the host to describe the next app"))
+	hs.open(t)
+	hs.h.Dismiss("/r/later")
+	if ok := waittest.For(t, answered, "the next request to answer"); ok {
+		t.Error("the next request, dismissed while showing, answered yes")
+	}
+}
+
 func TestDismissingAWaitingRequest(t *testing.T) {
 	hs := newHarness(t, nil)
 	first := make(chan bool, 1)

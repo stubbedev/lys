@@ -1,7 +1,8 @@
 package portaldialogs
 
 // Caller identifies the portal request behind a shell dialog: Handle is
-// the request's object path, the key the services' Dismiss names;
+// the request's object path, the key the services' Dismiss names, which
+// no other request on the bus shares (Handles names them so);
 // AppID is the app asking ("" for a host app); ParentWindow is the
 // app's window identifier ("wayland:<xdg-foreign handle>", or "");
 // Modal is whether the dialog should hold the keyboard until answered
