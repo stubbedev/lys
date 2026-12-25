@@ -158,6 +158,43 @@ func TestAFollowerReadsAgainWhenTheServiceReturns(t *testing.T) {
 	f.requireNothing("after the service returned")
 }
 
+// A follower busy while the service leaves and comes back twice reads what the
+// last one has as the first is announced, and is not then told that the first
+// left.
+func TestAServiceThatLeftBeforeTheValueReadIsNotToldAsGone(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	l := serveLevels(t, conn, at(20))
+	f := told{t: t, events: make(chan string, 64)}
+	busy, handled := make(chan struct{}), make(chan struct{})
+	first := true
+	watch, err := dbusx.Follow(t.Context(), dbusx.NewRemote(bus.Conn(t), testAddress), levelProperty, func(v level) {
+		if first {
+			first = false
+			close(busy)
+			<-handled
+		}
+		f.level(v)
+	}, f.failed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := watch.Stop(); err != nil && !errors.Is(err, dbusx.ErrDisconnected) {
+			t.Error(err)
+		}
+	})
+	waittest.For(t, busy, "the first value")
+	for _, percent := range []int{30, 40} {
+		l.stop()
+		l = serveLevels(t, conn, at(percent))
+	}
+	close(handled)
+	f.require("level 20 until 60", "not running", "level 40 until 60")
+	l.level.Set(at(50))
+	f.require("level 50 until 60")
+}
+
 func TestAFollowerIsToldWhatItCannotUnderstandAndKeepsFollowing(t *testing.T) {
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)

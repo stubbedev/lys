@@ -164,10 +164,13 @@ func (f *follower) announced(sig *dbus.Signal) error {
 }
 
 func (f *follower) ownerChanged(ctx context.Context, old, owner string, announced dbus.Sequence) error {
+	if f.service == present && announced <= f.asOf {
+		return nil
+	}
 	if old != "" {
 		f.left(fmt.Errorf("follow %s: %w", f.remote.address.Interface, ErrNotRunning))
 	}
-	if owner == "" || f.service == present && announced <= f.asOf {
+	if owner == "" {
 		return nil
 	}
 	return f.read(ctx)
