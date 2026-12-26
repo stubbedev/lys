@@ -20790,6 +20790,7 @@
       "image",
       "io",
       "io/fs",
+      "iter",
       "log",
       "os",
       "path/filepath",

@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"log"
 	"os"
 	"path/filepath"
@@ -1786,17 +1787,27 @@ func (c *Browser) dropped(path string) {
 	})
 }
 
+// rowsAt are the rows of entries whose paths are among paths, in order.
+func rowsAt(entries []Entry, paths iter.Seq[string]) []int {
+	wanted := map[string]struct{}{}
+	for p := range paths {
+		wanted[p] = struct{}{}
+	}
+	var rows []int
+	for i, e := range entries {
+		if _, ok := wanted[e.Path]; ok {
+			rows = append(rows, i)
+		}
+	}
+	return rows
+}
+
 // applySelectNext selects the entry waiting to be, once listed.
 func (c *Browser) applySelectNext() {
 	if c.selectNext == nil {
 		return
 	}
-	var rows []int
-	for i, e := range c.s.entries {
-		if slices.Contains(c.selectNext, e.Path) {
-			rows = append(rows, i)
-		}
-	}
+	rows := rowsAt(c.s.entries, slices.Values(c.selectNext))
 	c.selectNext = nil
 	view := c.activeView()
 	switch {
