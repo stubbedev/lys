@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,20 +61,20 @@ func TestSelectBest(t *testing.T) {
 	mpv := Player{BusName: mpris2.BusNamePrefix + "mpv"}
 	players := []Player{vlc, spotify, mpv}
 
-	if got, _ := SelectBest(players, []string{"*mpv*", "*vlc*"}); got.BusName != mpv.BusName {
+	if got := SelectBest(players, []string{"*mpv*", "*vlc*"}); got.BusName != mpv.BusName {
 		t.Errorf("priority = %q, want the first matching pattern's player (mpv)", got.BusName)
 	}
-	if got, _ := SelectBest(players, []string{"*nope*"}); got.BusName != spotify.BusName {
+	if got := SelectBest(players, []string{"*nope*"}); got.BusName != spotify.BusName {
 		t.Errorf("no priority match = %q, want the playing player", got.BusName)
 	}
-	if got, _ := SelectBest([]Player{vlc, mpv}, nil); got.BusName != vlc.BusName {
+	if got := SelectBest([]Player{vlc, mpv}, nil); got.BusName != vlc.BusName {
 		t.Errorf("nothing playing = %q, want the first player", got.BusName)
 	}
-	if _, ok := SelectBest(nil, nil); ok {
-		t.Error("no players must select none")
+	if got := SelectBest(nil, nil); got != (Player{}) {
+		t.Errorf("no players select %+v, want none", got)
 	}
 	// Priority patterns are case-sensitive wildcards.
-	if got, _ := SelectBest(players, []string{"*MPV*"}); got.BusName == mpv.BusName {
+	if got := SelectBest(players, []string{"*MPV*"}); got.BusName == mpv.BusName {
 		t.Error("a case-mismatched pattern matched")
 	}
 }
@@ -114,8 +115,14 @@ func TestParsePlayer(t *testing.T) {
 		"CanGoNext":      dbus.MakeVariant(true),
 	}
 	p := Player{BusName: mpris2.BusNamePrefix + "vlc"}
-	root.replace(&p, identity)
-	playback.replace(&p, player)
+	replaced := func(of facet, props map[string]dbus.Variant) {
+		t.Helper()
+		if err := of.replace(&p, props); err != nil {
+			t.Error(err)
+		}
+	}
+	replaced(root, identity)
+	replaced(playback, player)
 	if p.Identity != "VLC" || p.DesktopEntry != "vlc" || p.Title != "Song" || p.Artist != "One, Two" || p.Album != "Album" {
 		t.Errorf("text fields = %+v", p)
 	}
@@ -131,19 +138,19 @@ func TestParsePlayer(t *testing.T) {
 	player["CanControl"] = dbus.MakeVariant(false)
 	player["Shuffle"] = dbus.MakeVariant(true)
 	player["Volume"] = dbus.MakeVariant(0.25)
-	playback.replace(&p, player)
+	replaced(playback, player)
 	if !p.RefusesControl || p.Shuffle != ShuffleOn || p.Volume != 25 {
 		t.Errorf("a changed player = %+v, want it to refuse control, shuffle, at 25%%", p)
 	}
-	playback.replace(&p, nil)
+	replaced(playback, nil)
 	if want := (Player{BusName: mpris2.BusNamePrefix + "vlc", Identity: "VLC", DesktopEntry: "vlc"}); p != want {
 		t.Errorf("a player that tells nothing any more = %+v, want %+v", p, want)
 	}
 }
 
 func TestAVolumeThatIsNoShareIsNone(t *testing.T) {
-	for _, volume := range []any{-0.5, math.NaN(), math.Inf(1), "loud"} {
-		if got := variantPercent(dbus.MakeVariant(volume)); got != 0 {
+	for _, volume := range []float64{-0.5, math.NaN(), math.Inf(1)} {
+		if got := volumePercent(volume); got != 0 {
 			t.Errorf("a volume of %v is %v%%, want 0", volume, got)
 		}
 	}
@@ -363,5 +370,58 @@ func TestStoreReportsOnlyARealChange(t *testing.T) {
 	}
 	if changed, _, _ := s.store(&tracked{Player: p}, Player{BusName: p.BusName, Title: "c"}); changed {
 		t.Error("a player no longer listed counted as a change")
+	}
+}
+
+// A value of a type it is not to have is as good as not told, and no more
+// than that: the error names it, and the rest of the player reads.
+func TestAnOddPropertyLeavesTheRestOfAPlayer(t *testing.T) {
+	good := func() map[string]dbus.Variant {
+		return map[string]dbus.Variant{
+			"PlaybackStatus": dbus.MakeVariant("Playing"), "Volume": dbus.MakeVariant(0.5), "CanSeek": dbus.MakeVariant(true),
+			"Metadata": dbus.MakeVariant(map[string]dbus.Variant{"xesam:title": dbus.MakeVariant("Song"), "mpris:length": dbus.MakeVariant(uint64(90_000_000))}),
+		}
+	}
+	whole := Player{BusName: "vlc", State: StatePlaying, Volume: 50, CanSeek: true, Title: "Song", Length: 90 * time.Second}
+	for name, c := range map[string]struct {
+		key     string
+		value   any
+		without func(*Player)
+	}{
+		"a volume in words":        {"Volume", "loud", func(p *Player) { p.Volume = 0 }},
+		"a CanSeek that is 1":      {"CanSeek", int32(1), func(p *Player) { p.CanSeek = false }},
+		"metadata that is a list":  {"Metadata", []string{"Song"}, func(p *Player) { p.Title, p.Length = "", 0 }},
+		"a length that is a share": {"mpris:length", 90.5, func(p *Player) { p.Length = 0 }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			props := good()
+			if _, own := props[c.key]; own {
+				props[c.key] = dbus.MakeVariant(c.value)
+			} else {
+				props["Metadata"] = dbus.MakeVariant(map[string]dbus.Variant{"xesam:title": dbus.MakeVariant("Song"), c.key: dbus.MakeVariant(c.value)})
+			}
+			p, want := Player{BusName: "vlc"}, whole
+			c.without(&want)
+			err := playback.replace(&p, props)
+			if err == nil || !strings.Contains(err.Error(), c.key) || !strings.Contains(err.Error(), "vlc") {
+				t.Errorf("the error %v does not name %s of vlc", err, c.key)
+			}
+			if p != want {
+				t.Errorf("the player is %+v, want %+v", p, want)
+			}
+		})
+	}
+	p := Player{BusName: "vlc"}
+	if err := playback.replace(&p, good()); err != nil || p != whole {
+		t.Errorf("without an odd one: %+v, %v", p, err)
+	}
+}
+
+func TestAPlayerWithAnOddPropertyIsStillTracked(t *testing.T) {
+	bus := dbustest.Start(t)
+	startFakePlayer(t, bus, mpris2.BusNamePrefix+"odd", "Song", "Playing", mpristest.Properties{"CanSeek": "yes"})
+	s := startService(t, bus)
+	if players := s.Players(); len(players) != 1 || players[0].Title != "Song" || players[0].CanSeek {
+		t.Errorf("the players are %+v, want the odd one without seeking", players)
 	}
 }

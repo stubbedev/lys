@@ -2,6 +2,7 @@ package bluetooth
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/bluetooth/bluetoothtest"
@@ -50,5 +51,29 @@ func TestTrustPairedSkipsTrustedDevices(t *testing.T) {
 	}
 	if f.Called(setTrustedCall(bluetoothtest.Dev1)) {
 		t.Error("an already trusted device was written again")
+	}
+}
+
+// A Paired or Trusted that cannot be understood is no reason to trust a
+// device, nor to say it was done.
+func TestTrustPairedRefusesAMistypedAnswer(t *testing.T) {
+	for _, name := range []string{"Paired", "Trusted"} {
+		t.Run(name, func(t *testing.T) {
+			f := bluetoothtest.Start(t)
+			props := bluetoothtest.DeviceProps("AA:BB:CC:DD:EE:01", "Headset", bluetoothtest.HCI0)
+			props["Paired"] = dbus.MakeVariant(true)
+			props[name] = dbus.MakeVariant("yes")
+			f.Add(bluetoothtest.Dev1, bluez.Device, props, false)
+			s := startService(t, f)
+			if d, ok := s.State().Device(bluetoothtest.Dev1); !ok || d.Alias != "Headset" {
+				t.Errorf("the device is listed as %+v, %v", d, ok)
+			}
+			if err := s.TrustPaired(t.Context(), bluetoothtest.Dev1); err == nil || !strings.Contains(err.Error(), name) {
+				t.Errorf("TrustPaired = %v, want an error naming %s", err, name)
+			}
+			if f.Called(setTrustedCall(bluetoothtest.Dev1)) {
+				t.Error("the device was trusted")
+			}
+		})
 	}
 }

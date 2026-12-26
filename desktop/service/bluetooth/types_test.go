@@ -2,6 +2,7 @@ package bluetooth
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/bluetooth/internal/bluez"
@@ -143,7 +144,7 @@ func TestApplyDeviceSkipsWrongTypes(t *testing.T) {
 	d := Device{Alias: "kept"}
 	// BlueZ never sends these shapes; a malformed value leaves the
 	// field alone rather than zeroing it.
-	applyDevice(&d, map[string]dbus.Variant{
+	err := applyDevice(&d, map[string]dbus.Variant{
 		"Alias":     dbus.MakeVariant(uint32(5)),
 		"Connected": dbus.MakeVariant("yes"),
 		"RSSI":      dbus.MakeVariant("loud"),
@@ -151,8 +152,13 @@ func TestApplyDeviceSkipsWrongTypes(t *testing.T) {
 	if d.Alias != "kept" || d.Connected || d.RSSI != nil {
 		t.Errorf("malformed values applied: %+v", d)
 	}
+	for _, name := range []string{"Alias", "Connected", "RSSI"} {
+		if err == nil || !strings.Contains(err.Error(), name+": ") {
+			t.Errorf("the error does not name %s: %v", name, err)
+		}
+	}
 	rank := uint8(2)
-	applyDevice(&d, map[string]dbus.Variant{
+	err = applyDevice(&d, map[string]dbus.Variant{
 		"Sets": dbus.MakeVariant(map[dbus.ObjectPath]map[string]dbus.Variant{
 			"/org/bluez/set_1": {"Rank": dbus.MakeVariant(rank)},
 		}),
@@ -167,7 +173,12 @@ func TestApplyDeviceSkipsWrongTypes(t *testing.T) {
 	if string(d.AdvertisingData[0x16]) != "\x09" || len(d.ServiceData) != 1 || d.PreferredBearer == nil || *d.PreferredBearer != BearerLE {
 		t.Errorf("maps = %+v", d)
 	}
-	applyDevice(&d, nil, []string{"PreferredBearer", "ServiceData"})
+	if err == nil || !strings.Contains(err.Error(), "ServiceData[bad]") {
+		t.Errorf("the error does not name the bad ServiceData: %v", err)
+	}
+	if err := applyDevice(&d, nil, []string{"PreferredBearer", "ServiceData"}); err != nil {
+		t.Error(err)
+	}
 	if d.PreferredBearer != nil || d.ServiceData != nil {
 		t.Error("invalidated properties survived")
 	}
@@ -175,11 +186,15 @@ func TestApplyDeviceSkipsWrongTypes(t *testing.T) {
 
 func TestApplyAdapterEmptyModaliasIsNone(t *testing.T) {
 	a := Adapter{}
-	applyAdapter(&a, map[string]dbus.Variant{"Modalias": dbus.MakeVariant("usb:x")}, nil)
+	if err := applyAdapter(&a, map[string]dbus.Variant{"Modalias": dbus.MakeVariant("usb:x")}, nil); err != nil {
+		t.Error(err)
+	}
 	if a.Modalias == nil {
 		t.Fatal("modalias not set")
 	}
-	applyAdapter(&a, map[string]dbus.Variant{"Modalias": dbus.MakeVariant("")}, nil)
+	if err := applyAdapter(&a, map[string]dbus.Variant{"Modalias": dbus.MakeVariant("")}, nil); err != nil {
+		t.Error(err)
+	}
 	if a.Modalias != nil {
 		t.Error("an empty modalias reads as set")
 	}

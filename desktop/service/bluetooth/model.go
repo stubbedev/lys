@@ -1,6 +1,10 @@
 package bluetooth
 
 import (
+	"errors"
+	"fmt"
+
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -84,142 +88,145 @@ func (d Device) DisplayName() string {
 	return ""
 }
 
-// variantAs unwraps v into T, reporting whether it had that type.
-func variantAs[T any](v dbus.Variant) (T, bool) {
-	out, ok := v.Value().(T)
-	return out, ok
+// folding applies one property dictionary to a model. A value of another
+// type than BlueZ gives the property leaves what is there alone.
+type folding struct {
+	props map[string]dbus.Variant
+	errs  []error
+}
+
+// with hands props[name] to apply when present with type T.
+func with[T any](f *folding, name string, apply func(T)) {
+	v, present, err := dbusx.Entry[T](f.props, name)
+	switch {
+	case err != nil:
+		f.errs = append(f.errs, err)
+	case present:
+		apply(v)
+	}
 }
 
 // setFrom stores props[name] into dst when present with type T.
-func setFrom[T any](props map[string]dbus.Variant, name string, dst *T) {
-	if v, ok := props[name]; ok {
-		if val, ok := variantAs[T](v); ok {
-			*dst = val
-		}
-	}
-}
+func setFrom[T any](f *folding, name string, dst *T) { with(f, name, func(v T) { *dst = v }) }
 
 // optFrom stores a fresh pointer to props[name] into dst when present
 // with type T.
-func optFrom[T any](props map[string]dbus.Variant, name string, dst **T) {
-	if v, ok := props[name]; ok {
-		if val, ok := variantAs[T](v); ok {
-			*dst = &val
+func optFrom[T any](f *folding, name string, dst **T) { with(f, name, func(v T) { *dst = &v }) }
+
+// bytesFrom stores a dictionary of byte arrays into dst, without its
+// values of any other type.
+func bytesFrom[K comparable](f *folding, name string, dst *map[K][]byte) {
+	with(f, name, func(m map[K]dbus.Variant) {
+		out := make(map[K][]byte, len(m))
+		for k, v := range m {
+			b, err := dbusx.VariantAs[[]byte](v)
+			if err != nil {
+				f.errs = append(f.errs, fmt.Errorf("%s[%v]: %w", name, k, err))
+				continue
+			}
+			out[k] = b
 		}
+		*dst = out
+	})
+}
+
+// failed is what could not be applied to the object at path, nil for
+// nothing.
+func (f *folding) failed(path dbus.ObjectPath) error {
+	if len(f.errs) == 0 {
+		return nil
 	}
+	return fmt.Errorf("the properties of %s: %w", path, errors.Join(f.errs...))
 }
 
 // applyAdapter folds one property dictionary (InterfacesAdded or
 // PropertiesChanged) into a; invalidated names clear their optional
 // fields.
-func applyAdapter(a *Adapter, props map[string]dbus.Variant, invalidated []string) {
-	setFrom(props, "Address", &a.Address)
-	if s, ok := props["AddressType"]; ok {
-		if v, ok := variantAs[string](s); ok {
-			a.AddressType = ParseAddressType(v)
-		}
-	}
-	setFrom(props, "Name", &a.Name)
-	setFrom(props, "Alias", &a.Alias)
-	setFrom(props, "Class", &a.Class)
-	setFrom(props, "Connectable", &a.Connectable)
-	setFrom(props, "Powered", &a.Powered)
-	if s, ok := props["PowerState"]; ok {
-		if v, ok := variantAs[string](s); ok {
-			a.PowerState = ParsePowerState(v)
-		}
-	}
-	setFrom(props, "Discoverable", &a.Discoverable)
-	setFrom(props, "DiscoverableTimeout", &a.DiscoverableTimeout)
-	setFrom(props, "Discovering", &a.Discovering)
-	setFrom(props, "Pairable", &a.Pairable)
-	setFrom(props, "PairableTimeout", &a.PairableTimeout)
-	setFrom(props, "UUIDs", &a.UUIDs)
-	if v, ok := props["Modalias"]; ok {
+func applyAdapter(a *Adapter, props map[string]dbus.Variant, invalidated []string) error {
+	f := &folding{props: props}
+	setFrom(f, "Address", &a.Address)
+	with(f, "AddressType", func(v string) { a.AddressType = ParseAddressType(v) })
+	setFrom(f, "Name", &a.Name)
+	setFrom(f, "Alias", &a.Alias)
+	setFrom(f, "Class", &a.Class)
+	setFrom(f, "Connectable", &a.Connectable)
+	setFrom(f, "Powered", &a.Powered)
+	with(f, "PowerState", func(v string) { a.PowerState = ParsePowerState(v) })
+	setFrom(f, "Discoverable", &a.Discoverable)
+	setFrom(f, "DiscoverableTimeout", &a.DiscoverableTimeout)
+	setFrom(f, "Discovering", &a.Discovering)
+	setFrom(f, "Pairable", &a.Pairable)
+	setFrom(f, "PairableTimeout", &a.PairableTimeout)
+	setFrom(f, "UUIDs", &a.UUIDs)
+	with(f, "Modalias", func(v string) {
 		// An empty modalias is no modalias.
-		if s, ok := variantAs[string](v); ok && s != "" {
-			a.Modalias = &s
-		} else {
-			a.Modalias = nil
+		a.Modalias = nil
+		if v != "" {
+			a.Modalias = &v
 		}
-	}
-	if v, ok := props["Roles"]; ok {
-		if names, ok := variantAs[[]string](v); ok {
-			roles := make([]AdapterRole, len(names))
-			for i, name := range names {
-				roles[i] = ParseAdapterRole(name)
-			}
-			a.Roles = roles
+	})
+	with(f, "Roles", func(names []string) {
+		roles := make([]AdapterRole, len(names))
+		for i, name := range names {
+			roles[i] = ParseAdapterRole(name)
 		}
-	}
-	setFrom(props, "ExperimentalFeatures", &a.ExperimentalFeatures)
-	setFrom(props, "Manufacturer", &a.Manufacturer)
-	setFrom(props, "Version", &a.Version)
+		a.Roles = roles
+	})
+	setFrom(f, "ExperimentalFeatures", &a.ExperimentalFeatures)
+	setFrom(f, "Manufacturer", &a.Manufacturer)
+	setFrom(f, "Version", &a.Version)
 	for _, name := range invalidated {
 		if name == "Modalias" {
 			a.Modalias = nil
 		}
 	}
+	return f.failed(a.Path)
 }
 
 // applyDevice folds one Device1 property dictionary into d;
 // invalidated names clear their optional fields.
-func applyDevice(d *Device, props map[string]dbus.Variant, invalidated []string) {
-	setFrom(props, "Address", &d.Address)
-	if s, ok := props["AddressType"]; ok {
-		if v, ok := variantAs[string](s); ok {
-			d.AddressType = ParseAddressType(v)
+func applyDevice(d *Device, props map[string]dbus.Variant, invalidated []string) error {
+	f := &folding{props: props}
+	setFrom(f, "Address", &d.Address)
+	with(f, "AddressType", func(v string) { d.AddressType = ParseAddressType(v) })
+	optFrom(f, "Name", &d.Name)
+	optFrom(f, "Icon", &d.Icon)
+	optFrom(f, "Class", &d.Class)
+	optFrom(f, "Appearance", &d.Appearance)
+	setFrom(f, "UUIDs", &d.UUIDs)
+	setFrom(f, "Paired", &d.Paired)
+	setFrom(f, "Bonded", &d.Bonded)
+	setFrom(f, "Connected", &d.Connected)
+	setFrom(f, "Trusted", &d.Trusted)
+	setFrom(f, "Blocked", &d.Blocked)
+	setFrom(f, "WakeAllowed", &d.WakeAllowed)
+	setFrom(f, "Alias", &d.Alias)
+	setFrom(f, "Adapter", &d.Adapter)
+	setFrom(f, "LegacyPairing", &d.LegacyPairing)
+	setFrom(f, "CablePairing", &d.CablePairing)
+	optFrom(f, "Modalias", &d.Modalias)
+	optFrom(f, "RSSI", &d.RSSI)
+	optFrom(f, "TxPower", &d.TxPower)
+	bytesFrom(f, "ManufacturerData", &d.ManufacturerData)
+	bytesFrom(f, "ServiceData", &d.ServiceData)
+	setFrom(f, "ServicesResolved", &d.ServicesResolved)
+	setFrom(f, "AdvertisingFlags", &d.AdvertisingFlags)
+	bytesFrom(f, "AdvertisingData", &d.AdvertisingData)
+	with(f, propSets, func(m map[dbus.ObjectPath]map[string]dbus.Variant) {
+		sets, err := deviceSets(m)
+		d.Sets = sets
+		if err != nil {
+			f.errs = append(f.errs, fmt.Errorf("%s: %w", propSets, err))
 		}
-	}
-	optFrom(props, "Name", &d.Name)
-	optFrom(props, "Icon", &d.Icon)
-	optFrom(props, "Class", &d.Class)
-	optFrom(props, "Appearance", &d.Appearance)
-	setFrom(props, "UUIDs", &d.UUIDs)
-	setFrom(props, "Paired", &d.Paired)
-	setFrom(props, "Bonded", &d.Bonded)
-	setFrom(props, "Connected", &d.Connected)
-	setFrom(props, "Trusted", &d.Trusted)
-	setFrom(props, "Blocked", &d.Blocked)
-	setFrom(props, "WakeAllowed", &d.WakeAllowed)
-	setFrom(props, "Alias", &d.Alias)
-	setFrom(props, "Adapter", &d.Adapter)
-	setFrom(props, "LegacyPairing", &d.LegacyPairing)
-	setFrom(props, "CablePairing", &d.CablePairing)
-	optFrom(props, "Modalias", &d.Modalias)
-	optFrom(props, "RSSI", &d.RSSI)
-	optFrom(props, "TxPower", &d.TxPower)
-	if v, ok := props["ManufacturerData"]; ok {
-		if m, ok := variantAs[map[uint16]dbus.Variant](v); ok {
-			d.ManufacturerData = bytesMap(m)
-		}
-	}
-	if v, ok := props["ServiceData"]; ok {
-		if m, ok := variantAs[map[string]dbus.Variant](v); ok {
-			d.ServiceData = bytesMap(m)
-		}
-	}
-	setFrom(props, "ServicesResolved", &d.ServicesResolved)
-	setFrom(props, "AdvertisingFlags", &d.AdvertisingFlags)
-	if v, ok := props["AdvertisingData"]; ok {
-		if m, ok := variantAs[map[uint8]dbus.Variant](v); ok {
-			d.AdvertisingData = bytesMap(m)
-		}
-	}
-	if v, ok := props["Sets"]; ok {
-		if m, ok := variantAs[map[dbus.ObjectPath]map[string]dbus.Variant](v); ok {
-			d.Sets = deviceSets(m)
-		}
-	}
-	if v, ok := props["PreferredBearer"]; ok {
-		if s, ok := variantAs[string](v); ok {
-			bearer := ParsePreferredBearer(s)
-			d.PreferredBearer = &bearer
-		}
-	}
+	})
+	with(f, "PreferredBearer", func(v string) {
+		bearer := ParsePreferredBearer(v)
+		d.PreferredBearer = &bearer
+	})
 	for _, name := range invalidated {
 		clearDeviceProperty(d, name)
 	}
+	return f.failed(d.Path)
 }
 
 // clearDeviceProperty drops an invalidated optional property (RSSI and
@@ -252,34 +259,30 @@ func clearDeviceProperty(d *Device, name string) {
 }
 
 // applyBattery folds a Battery1 dictionary into d.
-func applyBattery(d *Device, props map[string]dbus.Variant, invalidated []string) {
-	optFrom(props, "Percentage", &d.BatteryPercentage)
+func applyBattery(d *Device, props map[string]dbus.Variant, invalidated []string) error {
+	f := &folding{props: props}
+	optFrom(f, "Percentage", &d.BatteryPercentage)
 	for _, name := range invalidated {
 		if name == "Percentage" {
 			d.BatteryPercentage = nil
 		}
 	}
+	return f.failed(d.Path)
 }
 
-// bytesMap unwraps a dictionary of byte-array variants, skipping values
-// of any other type.
-func bytesMap[K comparable](m map[K]dbus.Variant) map[K][]byte {
-	out := make(map[K][]byte, len(m))
-	for k, v := range m {
-		if b, ok := variantAs[[]byte](v); ok {
-			out[k] = b
-		}
-	}
-	return out
-}
+const propSets = "Sets"
 
-// deviceSets reads the a{oa{sv}} Sets property.
-func deviceSets(m map[dbus.ObjectPath]map[string]dbus.Variant) []DeviceSet {
+// deviceSets reads the a{oa{sv}} Sets property, a set whose rank is none
+// among them without it.
+func deviceSets(m map[dbus.ObjectPath]map[string]dbus.Variant) ([]DeviceSet, error) {
 	sets := make([]DeviceSet, 0, len(m))
+	var errs []error
 	for path, props := range m {
+		f := &folding{props: props}
 		set := DeviceSet{Path: path}
-		optFrom(props, "Rank", &set.Rank)
+		optFrom(f, "Rank", &set.Rank)
 		sets = append(sets, set)
+		errs = append(errs, f.failed(path))
 	}
-	return sets
+	return sets, errors.Join(errs...)
 }

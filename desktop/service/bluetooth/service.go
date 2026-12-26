@@ -180,11 +180,14 @@ func (s *Service) routes(loaded <-chan struct{}) []dbusx.Route {
 			<-loaded
 			if underBlueZ(added.Object) {
 				s.mu.Lock()
-				if s.addInterfacesLocked(added.Object, added.Interfaces) {
+				before := len(s.adapters)
+				err := s.addInterfacesLocked(added.Object, added.Interfaces)
+				if len(s.adapters) > before {
 					s.primary = selectPrimary(s.primary, s.adapters)
 				}
 				s.mu.Unlock()
 				s.changed()
+				return err
 			}
 			return nil
 		}),
@@ -202,10 +205,10 @@ func (s *Service) routes(loaded <-chan struct{}) []dbusx.Route {
 		dbusx.OnUnder(dbusx.PropertiesChanged, bluez.Root, func(path dbus.ObjectPath, props dbusx.ChangedProperties, _ dbus.Sequence) error {
 			<-loaded
 			s.mu.Lock()
-			s.applyPropertiesLocked(path, props.Interface, props.Changed, props.Invalidated)
+			err := s.applyPropertiesLocked(path, props.Interface, props.Changed, props.Invalidated)
 			s.mu.Unlock()
 			s.changed()
-			return nil
+			return err
 		}),
 		dbusx.OnUnder(disconnectedSignal, bluez.Root, func(path dbus.ObjectPath, d disconnected, _ dbus.Sequence) error {
 			<-loaded
@@ -255,7 +258,9 @@ func (s *Service) discover(ctx context.Context) error {
 	slices.Sort(paths)
 	s.mu.Lock()
 	for _, path := range paths {
-		s.addInterfacesLocked(path, objects[path])
+		if err := s.addInterfacesLocked(path, objects[path]); err != nil {
+			log.Printf("bluetooth: %v", err)
+		}
 	}
 	s.primary = bestAdapter(s.adapters)
 	s.mu.Unlock()
@@ -263,27 +268,26 @@ func (s *Service) discover(ctx context.Context) error {
 }
 
 // addInterfacesLocked adds the adapter/device at path, or the battery
-// of a known device; it reports whether an adapter was added. Known
-// objects are left alone.
-func (s *Service) addInterfacesLocked(path dbus.ObjectPath, ifaces map[string]map[string]dbus.Variant) bool {
-	added := false
+// of a known device. Known objects are left alone. The error is what
+// could not be understood of them.
+func (s *Service) addInterfacesLocked(path dbus.ObjectPath, ifaces map[string]map[string]dbus.Variant) error {
+	var errs []error
 	if props, ok := ifaces[bluez.Adapter]; ok && s.adapterLocked(path) == nil {
 		a := &Adapter{Path: path}
-		applyAdapter(a, props, nil)
+		errs = append(errs, applyAdapter(a, props, nil))
 		s.adapters = append(s.adapters, a)
-		added = true
 	}
 	if props, ok := ifaces[bluez.Device]; ok && s.deviceLocked(path) == nil {
 		d := &Device{Path: path}
-		applyDevice(d, props, nil)
+		errs = append(errs, applyDevice(d, props, nil))
 		s.devices = append(s.devices, d)
 	}
 	if props, ok := ifaces[bluez.Battery]; ok {
 		if d := s.deviceLocked(path); d != nil {
-			applyBattery(d, props, nil)
+			errs = append(errs, applyBattery(d, props, nil))
 		}
 	}
-	return added
+	return errors.Join(errs...)
 }
 
 // removeInterfacesLocked drops the device or adapter at path, or clears
@@ -303,21 +307,22 @@ func (s *Service) removeInterfacesLocked(path dbus.ObjectPath, ifaces []string) 
 	}
 }
 
-func (s *Service) applyPropertiesLocked(path dbus.ObjectPath, iface string, changed map[string]dbus.Variant, invalidated []string) {
+func (s *Service) applyPropertiesLocked(path dbus.ObjectPath, iface string, changed map[string]dbus.Variant, invalidated []string) error {
 	switch iface {
 	case bluez.Adapter:
 		if a := s.adapterLocked(path); a != nil {
-			applyAdapter(a, changed, invalidated)
+			return applyAdapter(a, changed, invalidated)
 		}
 	case bluez.Device:
 		if d := s.deviceLocked(path); d != nil {
-			applyDevice(d, changed, invalidated)
+			return applyDevice(d, changed, invalidated)
 		}
 	case bluez.Battery:
 		if d := s.deviceLocked(path); d != nil {
-			applyBattery(d, changed, invalidated)
+			return applyBattery(d, changed, invalidated)
 		}
 	}
+	return nil
 }
 
 func (s *Service) adapterLocked(path dbus.ObjectPath) *Adapter {
@@ -518,8 +523,13 @@ func (s *Service) TrustPaired(ctx context.Context, device dbus.ObjectPath) error
 	if err != nil {
 		return &OperationError{Operation: "read device", Err: err}
 	}
-	paired, _ := variantAs[bool](props["Paired"])
-	trusted, _ := variantAs[bool](props["Trusted"])
+	var paired, trusted bool
+	f := &folding{props: props}
+	setFrom(f, "Paired", &paired)
+	setFrom(f, "Trusted", &trusted)
+	if err := f.failed(device); err != nil {
+		return &OperationError{Operation: "read device", Err: err}
+	}
 	if !paired || trusted {
 		return nil
 	}

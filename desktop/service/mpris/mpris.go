@@ -74,24 +74,24 @@ type Player struct {
 
 // SelectBest picks the player of the first priority pattern (in order)
 // that matches a player's bus name, else the first playing player, else
-// the first player. Patterns are case-sensitive glob.Wildcard patterns.
-func SelectBest(players []Player, priority []string) (Player, bool) {
+// the first player, and the zero Player of none. Patterns are case-sensitive glob.Wildcard patterns.
+func SelectBest(players []Player, priority []string) Player {
 	for _, pattern := range priority {
 		for _, p := range players {
 			if glob.Wildcard(pattern, p.BusName) {
-				return p, true
+				return p
 			}
 		}
 	}
 	for _, p := range players {
 		if p.State == StatePlaying {
-			return p, true
+			return p
 		}
 	}
 	if len(players) > 0 {
-		return players[0], true
+		return players[0]
 	}
-	return Player{}, false
+	return Player{}
 }
 
 // Ignored reports whether any pattern matches the bus name, as the
@@ -317,8 +317,7 @@ func (s *Service) track(t *tracked) {
 }
 
 func (s *Service) selectBestLocked() {
-	best, _ := SelectBest(s.playersLocked(), s.priority)
-	s.active = best.BusName
+	s.active = SelectBest(s.playersLocked(), s.priority).BusName
 }
 
 // remove drops a player and stops following it; the active one leaving
@@ -409,14 +408,14 @@ func (s *Service) changed(t *tracked, of facet, change dbusx.ChangedProperties, 
 		return nil
 	}
 	p := before
-	of.update(&p, change.Changed)
+	odd := of.update(&p, change.Changed)
 	if slices.ContainsFunc(change.Invalidated, of.tells) || sent <= t.asOf[of.iface] && p != before {
 		if err := s.read(t, &p, of); err != nil {
-			return fmt.Errorf("re-read what changed: %w", err)
+			return errors.Join(odd, fmt.Errorf("re-read what changed: %w", err))
 		}
 	}
 	s.update(t, p)
-	return nil
+	return odd
 }
 
 // refresh re-reads one facet of a player that is still tracked.
@@ -468,7 +467,17 @@ func (s *Service) reread(busName string) {
 // property is one property of a player and what it sets of the snapshot.
 type property struct {
 	name string
-	set  func(*Player, dbus.Variant)
+	set  func(*Player, dbus.Variant) error
+}
+
+// kept hands a property's value to keep as a T, and the zero T where it is
+// of another type.
+func kept[T any](keep func(*Player, T)) func(*Player, dbus.Variant) error {
+	return func(p *Player, v dbus.Variant) error {
+		value, err := dbusx.VariantAs[T](v)
+		keep(p, value)
+		return err
+	}
 }
 
 // facet is what one interface of a player tells of it.
@@ -483,8 +492,8 @@ type facet struct {
 var root = facet{
 	iface: mpris2.RootInterface,
 	properties: []property{
-		{"Identity", func(p *Player, v dbus.Variant) { p.Identity = variantString(v) }},
-		{"DesktopEntry", func(p *Player, v dbus.Variant) { p.DesktopEntry = variantString(v) }},
+		{"Identity", kept(func(p *Player, name string) { p.Identity = name })},
+		{"DesktopEntry", kept(func(p *Player, id string) { p.DesktopEntry = id })},
 	},
 	forget: func(p *Player) { p.Identity, p.DesktopEntry = "", "" },
 }
@@ -492,17 +501,17 @@ var root = facet{
 var playback = facet{
 	iface: mpris2.PlayerInterface,
 	properties: []property{
-		{"PlaybackStatus", func(p *Player, v dbus.Variant) { p.State = StateFromString(variantString(v)) }},
-		{"LoopStatus", func(p *Player, v dbus.Variant) { p.Loop = ParseLoopMode(variantString(v)) }},
-		{"Shuffle", func(p *Player, v dbus.Variant) { p.Shuffle = shuffleMode(variantBool(v)) }},
-		{"Volume", func(p *Player, v dbus.Variant) { p.Volume = variantPercent(v) }},
+		{"PlaybackStatus", kept(func(p *Player, status string) { p.State = StateFromString(status) })},
+		{"LoopStatus", kept(func(p *Player, status string) { p.Loop = ParseLoopMode(status) })},
+		{"Shuffle", kept(func(p *Player, on bool) { p.Shuffle = shuffleMode(on) })},
+		{"Volume", kept(func(p *Player, share float64) { p.Volume = volumePercent(share) })},
 		{"Metadata", (*Player).setTrack},
-		{"CanControl", func(p *Player, v dbus.Variant) { p.RefusesControl = !variantBool(v) }},
-		{"CanPlay", func(p *Player, v dbus.Variant) { p.RefusesPlay = !variantBool(v) }},
-		{"CanPause", func(p *Player, v dbus.Variant) { p.RefusesPause = !variantBool(v) }},
-		{"CanGoNext", func(p *Player, v dbus.Variant) { p.CanGoNext = variantBool(v) }},
-		{"CanGoPrevious", func(p *Player, v dbus.Variant) { p.CanGoPrevious = variantBool(v) }},
-		{"CanSeek", func(p *Player, v dbus.Variant) { p.CanSeek = variantBool(v) }},
+		{"CanControl", kept(func(p *Player, can bool) { p.RefusesControl = !can })},
+		{"CanPlay", kept(func(p *Player, can bool) { p.RefusesPlay = !can })},
+		{"CanPause", kept(func(p *Player, can bool) { p.RefusesPause = !can })},
+		{"CanGoNext", kept(func(p *Player, can bool) { p.CanGoNext = can })},
+		{"CanGoPrevious", kept(func(p *Player, can bool) { p.CanGoPrevious = can })},
+		{"CanSeek", kept(func(p *Player, can bool) { p.CanSeek = can })},
 	},
 	forget: func(p *Player) {
 		*p = Player{BusName: p.BusName, Identity: p.Identity, DesktopEntry: p.DesktopEntry}
@@ -513,29 +522,55 @@ func (f facet) tells(name string) bool {
 	return slices.ContainsFunc(f.properties, func(known property) bool { return known.name == name })
 }
 
-// update sets of p what props has.
-func (f facet) update(p *Player, props map[string]dbus.Variant) {
+// update sets of p what props has. The error is of the values that are
+// not what they are to be, each left out alone.
+func (f facet) update(p *Player, props map[string]dbus.Variant) error {
+	var errs []error
 	for _, known := range f.properties {
 		if v, ok := props[known.name]; ok {
-			known.set(p, v)
+			if err := known.set(p, v); err != nil {
+				errs = append(errs, fmt.Errorf("%s of %s: %w", known.name, p.BusName, err))
+			}
 		}
 	}
+	return errors.Join(errs...)
 }
 
 // replace is update for props being all there is of the facet.
-func (f facet) replace(p *Player, props map[string]dbus.Variant) {
+func (f facet) replace(p *Player, props map[string]dbus.Variant) error {
 	f.forget(p)
-	f.update(p, props)
+	return f.update(p, props)
 }
 
-func (p *Player) setTrack(v dbus.Variant) {
-	meta, _ := v.Value().(map[string]dbus.Variant)
-	p.Title = variantString(meta["xesam:title"])
-	p.Artist = strings.Join(variantStringArray(meta["xesam:artist"]), ", ")
-	p.Album = variantString(meta["xesam:album"])
-	p.ArtURL = variantString(meta["mpris:artUrl"])
-	p.TrackID = variantString(meta["mpris:trackid"])
-	p.Length = variantMicros(meta["mpris:length"])
+func (p *Player) setTrack(v dbus.Variant) error {
+	meta, err := dbusx.VariantAs[map[string]dbus.Variant](v)
+	if err != nil {
+		p.Title, p.Artist, p.Album, p.ArtURL, p.TrackID, p.Length = "", "", "", "", "", 0
+		return err
+	}
+	title, errTitle := entryOf(meta, "xesam:title", variantString)
+	artists, errArtists := entryOf(meta, "xesam:artist", variantStringArray)
+	album, errAlbum := entryOf(meta, "xesam:album", variantString)
+	art, errArt := entryOf(meta, "mpris:artUrl", variantString)
+	id, errID := entryOf(meta, "mpris:trackid", variantString)
+	length, errLength := entryOf(meta, "mpris:length", variantMicros)
+	p.Title, p.Artist, p.Album, p.ArtURL, p.TrackID, p.Length = title, strings.Join(artists, ", "), album, art, id, length
+	return errors.Join(errTitle, errArtists, errAlbum, errArt, errID, errLength)
+}
+
+// entryOf is what read makes of the value meta has under key, the zero T
+// where it has none.
+func entryOf[T any](meta map[string]dbus.Variant, key string, read func(dbus.Variant) (T, error)) (T, error) {
+	var value T
+	v, ok := meta[key]
+	if !ok {
+		return value, nil
+	}
+	value, err := read(v)
+	if err != nil {
+		return value, fmt.Errorf("%s: %w", key, err)
+	}
+	return value, nil
 }
 
 // read replaces one facet of p with what the player t tells now. The
@@ -547,7 +582,9 @@ func (s *Service) read(t *tracked, p *Player, of facet) error {
 	if err != nil {
 		return err
 	}
-	of.replace(p, props)
+	if odd := of.replace(p, props); odd != nil {
+		logFailure(odd)
+	}
 	t.asOf[of.iface] = answered
 	return dbus.CloseFDs([]any{props})
 }
@@ -804,60 +841,48 @@ func (s *Service) Position(ctx context.Context, busName string) (time.Duration, 
 	if err != nil {
 		return 0, err
 	}
-	return variantMicros(v), nil
-}
-
-func variantString(v dbus.Variant) string {
-	switch value := v.Value().(type) {
-	case string:
-		return value
-	case dbus.ObjectPath:
-		return string(value)
+	at, err := variantMicros(v)
+	if err != nil {
+		return 0, fmt.Errorf("the position of %s: %w", busName, err)
 	}
-	return ""
+	return at, nil
 }
 
-func variantStringArray(v dbus.Variant) []string {
-	switch value := v.Value().(type) {
-	case []string:
-		return value
-	case string:
-		return []string{value}
+// Players word some values in more than one type; each of these reads the
+// ones that are met.
+
+func variantString(v dbus.Variant) (string, error) {
+	if path, ok := v.Value().(dbus.ObjectPath); ok {
+		return string(path), nil
 	}
-	return nil
+	return dbusx.VariantAs[string](v)
 }
 
-func variantBool(v dbus.Variant) bool {
-	b, _ := v.Value().(bool)
-	return b
-}
-
-// variantPercent reads an MPRIS volume, where 1 is 100 percent; zero for
-// anything that is not a positive number.
-func variantPercent(v dbus.Variant) float64 {
-	volume, _ := v.Value().(float64)
-	if volume > 0 && !math.IsInf(volume, 1) {
-		return volume * 100
+func variantStringArray(v dbus.Variant) ([]string, error) {
+	if one, ok := v.Value().(string); ok {
+		return []string{one}, nil
 	}
-	return 0
+	return dbusx.VariantAs[[]string](v)
 }
 
-// variantMicros reads an MPRIS microsecond count (x or t); zero for
-// anything non-positive or absent.
-func variantMicros(v dbus.Variant) time.Duration {
+// variantMicros reads an MPRIS microsecond count; zero for anything
+// non-positive.
+func variantMicros(v dbus.Variant) (time.Duration, error) {
 	switch value := v.Value().(type) {
-	case int64:
-		if value > 0 {
-			return intconv.Duration(value, time.Microsecond)
-		}
 	case uint64:
-		if value > 0 {
-			return intconv.Duration(value, time.Microsecond)
-		}
+		return intconv.Duration(value, time.Microsecond), nil
 	case int32:
-		if value > 0 {
-			return time.Duration(value) * time.Microsecond
-		}
+		return intconv.Duration(max(value, 0), time.Microsecond), nil
+	}
+	value, err := dbusx.VariantAs[int64](v)
+	return intconv.Duration(max(value, 0), time.Microsecond), err
+}
+
+// volumePercent is an MPRIS volume, where 1 is 100 percent; zero for
+// anything that is not a positive number.
+func volumePercent(share float64) float64 {
+	if share > 0 && !math.IsInf(share, 1) {
+		return share * 100
 	}
 	return 0
 }
