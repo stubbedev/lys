@@ -26,53 +26,57 @@ import (
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
-// fakeSink records the injected input.
+// fakeSink records the injected input. Input whose record starts with
+// failing's prefix fails to arrive, and is recorded all the same.
 type fakeSink struct {
-	events dbustest.Var[[]string]
-	closed dbustest.Var[bool]
+	events  dbustest.Var[[]string]
+	closed  dbustest.Var[bool]
+	failing dbustest.Var[string]
 	// touch is whether the last dial asked for a touchscreen.
 	touch  dbustest.Var[bool]
 	keymap []byte
 }
 
-func (f *fakeSink) log(s string) { f.events.Update(func(e []string) []string { return append(e, s) }) }
+var errSinkGone = errors.New("the compositor is gone")
 
-func (f *fakeSink) Motion(dx, dy float64) error { f.log(sprint("motion", dx, dy)); return nil }
-func (f *fakeSink) MotionAbsolute(x, y, w, h uint32) error {
-	f.log(sprint("abs", x, y, w, h))
+func (f *fakeSink) log(s string) error {
+	f.events.Update(func(e []string) []string { return append(e, s) })
+	if prefix := f.failing.Load(); prefix != "" && strings.HasPrefix(s, prefix) {
+		return errSinkGone
+	}
 	return nil
 }
-func (f *fakeSink) Button(c uint32, p bool) error { f.log(sprint("button", c, p)); return nil }
+
+func (f *fakeSink) Motion(dx, dy float64) error { return f.log(sprint("motion", dx, dy)) }
+func (f *fakeSink) MotionAbsolute(x, y, w, h uint32) error {
+	return f.log(sprint("abs", x, y, w, h))
+}
+func (f *fakeSink) Button(c uint32, p bool) error { return f.log(sprint("button", c, p)) }
 
 // sourceNames name the scroll sources in the log.
 var sourceNames = map[vinput.AxisSource]string{vinput.SourceWheel: "wheel", vinput.SourceFinger: "finger"}
 
 func (f *fakeSink) Axis(src vinput.AxisSource, a vinput.ScrollAxis, v float64) error {
-	f.log(sprint("axis", sourceNames[src], a, v))
-	return nil
+	return f.log(sprint("axis", sourceNames[src], a, v))
 }
 
 func (f *fakeSink) AxisDiscrete(src vinput.AxisSource, a vinput.ScrollAxis, v float64, s int32) error {
-	f.log(sprint("discrete", sourceNames[src], a, v, s))
-	return nil
+	return f.log(sprint("discrete", sourceNames[src], a, v, s))
 }
 
 func (f *fakeSink) AxisStop(src vinput.AxisSource, a vinput.ScrollAxis) error {
-	f.log(sprint("stop", sourceNames[src], a))
-	return nil
+	return f.log(sprint("stop", sourceNames[src], a))
 }
-func (f *fakeSink) Key(c uint32, p bool) error { f.log(sprint("key", c, p)); return nil }
+func (f *fakeSink) Key(c uint32, p bool) error { return f.log(sprint("key", c, p)) }
 func (f *fakeSink) TouchDown(id, x, y, w, h uint32) error {
-	f.log(sprint("touch down", id, x, y, w, h))
-	return nil
+	return f.log(sprint("touch down", id, x, y, w, h))
 }
 
 func (f *fakeSink) TouchMotion(id, x, y, w, h uint32) error {
-	f.log(sprint("touch motion", id, x, y, w, h))
-	return nil
+	return f.log(sprint("touch motion", id, x, y, w, h))
 }
-func (f *fakeSink) TouchUp(id uint32) error { f.log(sprint("touch up", id)); return nil }
-func (f *fakeSink) TouchCancel() error      { f.log("touch cancel"); return nil }
+func (f *fakeSink) TouchUp(id uint32) error { return f.log(sprint("touch up", id)) }
+func (f *fakeSink) TouchCancel() error      { return f.log("touch cancel") }
 func (f *fakeSink) Keymap() []byte          { return f.keymap }
 func (f *fakeSink) Close()                  { f.closed.Store(true) }
 
@@ -301,7 +305,7 @@ func TestRemoteDesktopEnforcesTheGrantedDevices(t *testing.T) {
 			t.Errorf("%s without the keyboard granted succeeded", call[0])
 		}
 	}
-	in, err := r.backend.remote.input(sessA)
+	_, in, err := r.backend.remote.input(sessA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -398,9 +402,12 @@ xkb_symbols "test" {
 func TestKeysymsReachLevelThree(t *testing.T) {
 	sink := &fakeSink{keymap: []byte(level3Keymap)}
 	in := &remoteInput{sink: sink, granted: deviceKeyboard, getenv: noEnv}
-	in.keysym(0x20ac, true) // EuroSign
-	in.keysym(0x20ac, false)
-	in.keysym(0xa2, true) // cent
+	const euroSign, cent = 0x20ac, 0xa2
+	for _, err := range []error{in.keysym(euroSign, true), in.keysym(euroSign, false), in.keysym(cent, true)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	want := []string{"key 100 true", "key 18 true", "key 18 false", "key 100 false", "key 100 true", "key 42 true", "key 18 true"}
 	if got := sink.events.Load(); !slices.Equal(got, want) {
 		t.Errorf("typed %q, want %q", got, want)
@@ -432,7 +439,7 @@ func TestRemoteDesktopFinishEndsTheScroll(t *testing.T) {
 	axis(Vardict{}, 0, 2)
 	axis(Vardict{"finish": dbus.MakeVariant(true)}, 1, 3)
 	axis(Vardict{"finish": dbus.MakeVariant(false)}, 0, 1)
-	in, err := r.backend.remote.input(sessA)
+	_, in, err := r.backend.remote.input(sessA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -497,7 +504,7 @@ func TestRemoteDesktopConnectToEIS(t *testing.T) {
 	}
 
 	// The handler replays onto the session's devices.
-	in, err := r.backend.remote.input(sessA)
+	_, in, err := r.backend.remote.input(sessA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -509,6 +516,113 @@ func TestRemoteDesktopConnectToEIS(t *testing.T) {
 	want := []string{"discrete wheel 0 30 2", "discrete wheel 1 -15 -1", "axis finger 1 1", "key 42 true", "key 30 true"}
 	if got := sink.events.Load(); !slices.Equal(got, want) {
 		t.Errorf("replayed %q, want %q", got, want)
+	}
+}
+
+type inputLoss struct {
+	name string
+	// lost is the prefix of the record that fails to arrive.
+	lost string
+	send func(r *rig, e eisInput) error
+}
+
+func inputLosses() []inputLoss {
+	notify := func(method string, args ...any) func(*rig, eisInput) error {
+		return func(r *rig, _ eisInput) error { return r.notifyErr(method, args...) }
+	}
+	overEIS := func(send func(eisInput)) func(*rig, eisInput) error {
+		return func(_ *rig, e eisInput) error { send(e); return errSinkGone }
+	}
+	const stream = uint32(40)
+	return []inputLoss{
+		{"motion", "motion", notify("NotifyPointerMotion", 1.0, 1.0)},
+		{"absolute motion", "abs", notify("NotifyPointerMotionAbsolute", stream, 1.0, 1.0)},
+		{"button down", "button", notify("NotifyPointerButton", int32(evdev.BTNLeft), uint32(1))},
+		{"smooth scroll", "axis", notify("NotifyPointerAxis", 1.0, 0.0)},
+		{"scroll stop", "stop", func(r *rig, _ eisInput) error {
+			return r.obj.Call(RemoteDesktopIface+".NotifyPointerAxis", 0, sessA, Vardict{"finish": dbus.MakeVariant(true)}, 0.0, 0.0).Err
+		}},
+		{"wheel", "discrete", notify("NotifyPointerAxisDiscrete", uint32(0), int32(1))},
+		{"key down", "key", notify("NotifyKeyboardKeycode", int32(evdev.KeyA), uint32(1))},
+		{"keysym's shift", "key 42", notify("NotifyKeyboardKeysym", int32(0x41), uint32(1))},
+		{"touch down", "touch down", notify("NotifyTouchDown", stream, uint32(9), 1.0, 1.0)},
+		{"touch motion", "touch motion", notify("NotifyTouchMotion", stream, uint32(1), 1.0, 1.0)},
+		{"touch up", "touch up", notify("NotifyTouchUp", uint32(1))},
+		{"EIS motion", "motion", overEIS(func(e eisInput) { e.Motion(1, 1) })},
+		{"EIS button", "button", overEIS(func(e eisInput) { e.Button(evdev.BTNLeft, true) })},
+		{"EIS key", "key", overEIS(func(e eisInput) { e.Key(evdev.KeyA, true) })},
+		{"EIS keysym", "key", overEIS(func(e eisInput) { e.Keysym(0x61, true) })},
+		{"EIS wheel", "discrete wheel 0", overEIS(func(e eisInput) { e.ScrollDiscrete(0, 120) })},
+		{"EIS scroll stop", "stop", overEIS(func(e eisInput) { e.ScrollStop(true, false) })},
+		{"EIS touch", "touch down", overEIS(func(e eisInput) { e.TouchDown(3, 1, 1) })},
+	}
+}
+
+func TestInputThatDoesNotReachTheDevicesEndsTheSession(t *testing.T) {
+	for _, tc := range inputLosses() {
+		t.Run(tc.name, func(t *testing.T) {
+			r, sink := touchRig(t)
+			serveDialogs(t, r, true)
+			r.startSharing(t, "/screen:DP-2", Vardict{})
+			if err := r.client.AddMatchSignal(dbus.WithMatchObjectPath(sessA)); err != nil {
+				t.Fatal(err)
+			}
+			s, in, err := r.backend.remote.input(sessA)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.notify(t, "NotifyKeyboardKeycode", int32(evdev.KeyLeftCtrl), uint32(1))
+			r.notify(t, "NotifyPointerButton", int32(evdev.BTNRight), uint32(1))
+			r.notify(t, "NotifyTouchDown", uint32(40), uint32(1), 1.0, 1.0)
+			sink.events.Store(nil)
+			sink.failing.Store(tc.lost)
+			e := eisInput{in: in, box: image.Rect(0, 0, 3200, 1080), lost: func(err error) { r.backend.remote.inputLost(s, in, err) }}
+			if err := tc.send(r, e); err == nil {
+				t.Error("the lost input was reported as sent")
+			}
+			for nextSignal(t, r.signals, SessionIface+".Closed").Path != sessA {
+			}
+			if _, live := r.backend.sessions.get(sessA); live || !sink.closed.Load() {
+				t.Errorf("session live %v, devices closed %v, want the session over", live, sink.closed.Load())
+			}
+			released := sink.events.Load()
+			for _, want := range []string{sprint("key", evdev.KeyLeftCtrl, false), sprint("button", evdev.BTNRight, false), "touch cancel"} {
+				if !slices.Contains(released, want) {
+					t.Errorf("the devices got %q, want %q among it", released, want)
+				}
+			}
+		})
+	}
+}
+
+func TestClosingASessionReleasesWhatItHolds(t *testing.T) {
+	r, sink := remoteRig(t, nil)
+	serveDialogs(t, r, true)
+	r.remoteStart(t, Vardict{})
+	r.notify(t, "NotifyKeyboardKeycode", int32(evdev.KeyLeftCtrl), uint32(1))
+	r.notify(t, "NotifyKeyboardKeycode", int32(evdev.KeyA), uint32(1))
+	r.notify(t, "NotifyKeyboardKeycode", int32(evdev.KeyA), uint32(0))
+	r.notify(t, "NotifyPointerButton", int32(evdev.BTNLeft), uint32(1))
+	sink.events.Store(nil)
+	r.closeSession(t, sessA)
+	want := []string{sprint("key", evdev.KeyLeftCtrl, false), sprint("button", evdev.BTNLeft, false)}
+	if got := sink.events.Load(); !slices.Equal(got, want) || !sink.closed.Load() {
+		t.Errorf("closing sent %q, devices closed %v, want %q before they close", got, sink.closed.Load(), want)
+	}
+}
+
+func TestInputLostOnReplacedDevicesLeavesTheSession(t *testing.T) {
+	r, sink := remoteRig(t, nil)
+	serveDialogs(t, r, true)
+	r.remoteStart(t, Vardict{})
+	s, _, err := r.backend.remote.input(sessA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.backend.remote.inputLost(s, &remoteInput{sink: &fakeSink{}}, errSinkGone)
+	r.notify(t, "NotifyPointerMotion", 1.0, 1.0)
+	if sink.closed.Load() {
+		t.Error("the session's own devices were closed")
 	}
 }
 
@@ -616,7 +730,7 @@ func TestRemoteDesktopTouch(t *testing.T) {
 	if got := sink.events.Load(); !slices.Equal(got, want) {
 		t.Errorf("touch =\n%q\nwant\n%q", got, want)
 	}
-	in, err := r.backend.remote.input(sessA)
+	_, in, err := r.backend.remote.input(sessA)
 	if err != nil {
 		t.Fatal(err)
 	}

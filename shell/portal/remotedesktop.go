@@ -111,6 +111,61 @@ type remoteInput struct {
 	// each id taken.
 	touches  map[touchKey]uint32
 	touchIDs uint64
+
+	heldMu sync.Mutex
+	// keys and buttons are the evdev codes down, oldest first.
+	keys, buttons []uint32
+}
+
+// key presses or releases an evdev key.
+func (in *remoteInput) key(code uint32, pressed bool) error {
+	in.heldMu.Lock()
+	defer in.heldMu.Unlock()
+	return press(&in.keys, in.sink.Key, code, pressed)
+}
+
+// button presses or releases an evdev button.
+func (in *remoteInput) button(code uint32, pressed bool) error {
+	in.heldMu.Lock()
+	defer in.heldMu.Unlock()
+	return press(&in.buttons, in.sink.Button, code, pressed)
+}
+
+// press sends code and keeps it in held for as long as it may be down: a
+// press that failed may have arrived, and a release that failed may not.
+func press(held *[]uint32, send func(code uint32, pressed bool) error, code uint32, pressed bool) error {
+	if pressed && !slices.Contains(*held, code) {
+		*held = append(*held, code)
+	}
+	if err := send(code, pressed); err != nil {
+		return err
+	}
+	if !pressed {
+		*held = slices.DeleteFunc(*held, func(c uint32) bool { return c == code })
+	}
+	return nil
+}
+
+// close releases the keys, buttons and touch points down, the last one
+// pressed first, and closes the devices: a compositor need not release
+// what a virtual device held when it went away.
+func (in *remoteInput) close() error {
+	in.heldMu.Lock()
+	defer in.heldMu.Unlock()
+	var errs []error
+	for _, code := range slices.Backward(in.keys) {
+		errs = append(errs, in.sink.Key(code, false))
+	}
+	for _, code := range slices.Backward(in.buttons) {
+		errs = append(errs, in.sink.Button(code, false))
+	}
+	in.keys, in.buttons = nil, nil
+	errs = append(errs, in.touchCancel())
+	in.sink.Close()
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("release what the session's devices hold: %w", err)
+	}
+	return nil
 }
 
 // touchKey is a touch point as its sender numbers it: a D-Bus slot or an
@@ -126,11 +181,11 @@ const maxTouches = 64
 
 // touchDown puts a new point down at p; a point already down, or one
 // past maxTouches, is dropped.
-func (in *remoteInput) touchDown(k touchKey, p absolutePoint) {
+func (in *remoteInput) touchDown(k touchKey, p absolutePoint) error {
 	in.touchMu.Lock()
 	defer in.touchMu.Unlock()
 	if _, down := in.touches[k]; down || len(in.touches) >= maxTouches {
-		return
+		return nil
 	}
 	if in.touches == nil {
 		in.touches = map[touchKey]uint32{}
@@ -138,36 +193,44 @@ func (in *remoteInput) touchDown(k touchKey, p absolutePoint) {
 	id := intconv.Must[uint32](bits.TrailingZeros64(^in.touchIDs))
 	in.touches[k] = id
 	in.touchIDs |= 1 << id
-	_ = in.sink.TouchDown(id, p.x, p.y, p.width, p.height)
+	return in.sink.TouchDown(id, p.x, p.y, p.width, p.height)
 }
 
-func (in *remoteInput) touchMotion(k touchKey, p absolutePoint) {
+func (in *remoteInput) touchMotion(k touchKey, p absolutePoint) error {
 	in.touchMu.Lock()
 	defer in.touchMu.Unlock()
-	if id, down := in.touches[k]; down {
-		_ = in.sink.TouchMotion(id, p.x, p.y, p.width, p.height)
+	id, down := in.touches[k]
+	if !down {
+		return nil
 	}
+	return in.sink.TouchMotion(id, p.x, p.y, p.width, p.height)
 }
 
-func (in *remoteInput) touchUp(k touchKey) {
+func (in *remoteInput) touchUp(k touchKey) error {
 	in.touchMu.Lock()
 	defer in.touchMu.Unlock()
-	if id, down := in.touches[k]; down {
-		delete(in.touches, k)
-		in.touchIDs &^= 1 << id
-		_ = in.sink.TouchUp(id)
+	id, down := in.touches[k]
+	if !down {
+		return nil
 	}
+	if err := in.sink.TouchUp(id); err != nil {
+		return err
+	}
+	delete(in.touches, k)
+	in.touchIDs &^= 1 << id
+	return nil
 }
 
 // touchCancel cancels every point down, as wl_touch.cancel does.
-func (in *remoteInput) touchCancel() {
+func (in *remoteInput) touchCancel() error {
 	in.touchMu.Lock()
 	defer in.touchMu.Unlock()
-	if len(in.touches) > 0 {
-		clear(in.touches)
-		in.touchIDs = 0
-		_ = in.sink.TouchCancel()
+	if len(in.touches) == 0 {
+		return nil
 	}
+	clear(in.touches)
+	in.touchIDs = 0
+	return in.sink.TouchCancel()
 }
 
 // keysymKey is how a keysym is typed: its key, and whether shift and
@@ -181,44 +244,44 @@ type keysymKey struct {
 // keysym types a keysym by its key in the seat's keymap, with shift
 // and AltGr held as its level needs; one the keymap does not carry is
 // dropped.
-func (in *remoteInput) keysym(sym uint32, pressed bool) {
+func (in *remoteInput) keysym(sym uint32, pressed bool) error {
 	in.once.Do(func() { in.keysyms = keysymTable(in.sink.Keymap(), in.getenv) })
 	k, ok := in.keysyms[sym]
 	if !ok {
-		return
+		return nil
 	}
-	if pressed {
-		if k.level3 {
-			_ = in.sink.Key(k.level3Code, true)
-		}
-		if k.shift {
-			_ = in.sink.Key(evdev.KeyLeftShift, true)
-		}
-		_ = in.sink.Key(k.code, true)
-		return
-	}
-	_ = in.sink.Key(k.code, false)
-	if k.shift {
-		_ = in.sink.Key(evdev.KeyLeftShift, false)
-	}
+	codes := make([]uint32, 0, 3)
 	if k.level3 {
-		_ = in.sink.Key(k.level3Code, false)
+		codes = append(codes, k.level3Code)
 	}
+	if k.shift {
+		codes = append(codes, evdev.KeyLeftShift)
+	}
+	codes = append(codes, k.code)
+	if !pressed {
+		slices.Reverse(codes)
+	}
+	for _, code := range codes {
+		if err := in.key(code, pressed); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // scrollDiscrete scrolls v120 120ths of a detent on axis: the smooth
 // amount at once, and a wheel step each time the 120ths add up to one,
 // so hi-res wheels below a detent are not dropped.
-func (in *remoteInput) scrollDiscrete(axis vinput.ScrollAxis, v120 int32) {
+func (in *remoteInput) scrollDiscrete(axis vinput.ScrollAxis, v120 int32) error {
 	if v120 == 0 {
-		return
+		return nil
 	}
 	in.scrollMu.Lock()
 	total := in.scrollRest[axis] + v120
 	steps := total / evdev.WheelDetent
 	in.scrollRest[axis] = total % evdev.WheelDetent
 	in.scrollMu.Unlock()
-	_ = in.sink.AxisDiscrete(vinput.SourceWheel, axis, float64(v120)*evdev.WheelAngle/evdev.WheelDetent, steps)
+	return in.sink.AxisDiscrete(vinput.SourceWheel, axis, float64(v120)*evdev.WheelAngle/evdev.WheelDetent, steps)
 }
 
 // keysymTable maps each keysym of the keymap's first group to the
@@ -332,19 +395,43 @@ func (r *remoteDesktop) session(path dbus.ObjectPath) (*session, error) {
 	return s, nil
 }
 
-// input is the started session's devices; an unknown or unstarted
-// session is an error.
-func (r *remoteDesktop) input(path dbus.ObjectPath) (*remoteInput, error) {
+// input is the started session at path and its devices; an unknown or
+// unstarted session is an error.
+func (r *remoteDesktop) input(path dbus.ObjectPath) (*session, *remoteInput, error) {
 	s, err := r.session(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.remote.input == nil {
-		return nil, fmt.Errorf("remote-desktop session %s is not started", path)
+		return nil, nil, fmt.Errorf("remote-desktop session %s is not started", path)
 	}
-	return s.remote.input, nil
+	return s, s.remote.input, nil
+}
+
+// inputLost ends s, whose input err kept from reaching the devices in: the
+// app and the compositor no longer agree on what is held. Devices s has
+// already given up end nothing.
+func (r *remoteDesktop) inputLost(s *session, in *remoteInput, err error) {
+	s.mu.Lock()
+	current := s.remote.input == in
+	if current {
+		s.remote.input = nil
+	}
+	s.mu.Unlock()
+	if !current {
+		return
+	}
+	warnf("remotedesktop: ending session %s, whose input does not reach its devices: %v", s.path, errors.Join(err, in.close()))
+	r.sessions.close(s)
+}
+
+// closeInput closes the devices in, which their session gave up.
+func closeInput(s *session, in *remoteInput) {
+	if err := in.close(); err != nil {
+		warnf("remotedesktop: session %s: %v", s.path, err)
+	}
 }
 
 // remoteDesktopObject carries the interface's D-Bus methods.
@@ -366,7 +453,7 @@ func (o remoteDesktopObject) CreateSession(_, session dbus.ObjectPath, appID str
 		s.remote.input = nil
 		s.mu.Unlock()
 		if in != nil {
-			in.sink.Close()
+			closeInput(s, in)
 		}
 	})
 	return portalrequest.ResponseSuccess, Vardict{}, nil
@@ -513,7 +600,7 @@ func (o remoteDesktopObject) Start(handle, session dbus.ObjectPath, appID, paren
 	s.remote.input = &remoteInput{sink: sink, granted: state.types, getenv: o.r.seat.getenv}
 	s.mu.Unlock()
 	if old != nil {
-		old.sink.Close()
+		closeInput(s, old)
 	}
 	results["devices"] = dbus.MakeVariant(state.types)
 	results["clipboard_enabled"] = dbus.MakeVariant(clipboard)
@@ -524,24 +611,28 @@ func (o remoteDesktopObject) Start(handle, session dbus.ObjectPath, appID, paren
 	return portalrequest.ResponseSuccess, results, nil
 }
 
-// with runs fn on the started session's devices when the user granted
-// the device type it drives; an unknown or unstarted session, or a
-// device type not granted, is an error.
-func (o remoteDesktopObject) with(session dbus.ObjectPath, device uint32, fn func(*remoteInput)) *dbus.Error {
-	in, err := o.r.input(session)
+// with sends input to the started session's devices when the user granted
+// the device type it drives; an unknown or unstarted session, or a device
+// type not granted, is an error, and input that fails to reach the
+// devices is one that ends the session.
+func (o remoteDesktopObject) with(session dbus.ObjectPath, device uint32, send func(*remoteInput) error) *dbus.Error {
+	s, in, err := o.r.input(session)
 	if err != nil {
 		return dbusx.Failed(err.Error())
 	}
 	if in.granted&device == 0 {
 		return dbusx.Failed(fmt.Sprintf("remote-desktop session %s was not granted device type %d", session, device))
 	}
-	fn(in)
+	if err := send(in); err != nil {
+		o.r.inputLost(s, in, err)
+		return dbusx.Failed(fmt.Sprintf("remote-desktop session %s ended, its input not reaching the devices: %v", session, err))
+	}
 	return nil
 }
 
 // NotifyPointerMotion moves the pointer relatively.
 func (o remoteDesktopObject) NotifyPointerMotion(session dbus.ObjectPath, _ Vardict, dx, dy float64) *dbus.Error {
-	return o.with(session, devicePointer, func(in *remoteInput) { _ = in.sink.Motion(dx, dy) })
+	return o.with(session, devicePointer, func(in *remoteInput) error { return in.sink.Motion(dx, dy) })
 }
 
 // absoluteScale keeps a fraction of a logical pixel in the virtual
@@ -597,7 +688,7 @@ func (o remoteDesktopObject) NotifyPointerMotionAbsolute(session dbus.ObjectPath
 	if derr != nil {
 		return derr
 	}
-	return o.with(session, devicePointer, func(in *remoteInput) { _ = in.sink.MotionAbsolute(p.x, p.y, p.width, p.height) })
+	return o.with(session, devicePointer, func(in *remoteInput) error { return in.sink.MotionAbsolute(p.x, p.y, p.width, p.height) })
 }
 
 // eisRegions are the EIS regions of the session's monitor streams, cut
@@ -661,7 +752,7 @@ func (o remoteDesktopObject) NotifyPointerButton(session dbus.ObjectPath, _ Vard
 	if derr != nil {
 		return derr
 	}
-	return o.with(session, devicePointer, func(in *remoteInput) { _ = in.sink.Button(code, state != 0) })
+	return o.with(session, devicePointer, func(in *remoteInput) error { return in.button(code, state != 0) })
 }
 
 func inputCode(what string, v int32) (uint32, *dbus.Error) {
@@ -677,31 +768,37 @@ func inputCode(what string, v int32) (uint32, *dbus.Error) {
 // lifted), which lets the app run its kinetic scrolling.
 func (o remoteDesktopObject) NotifyPointerAxis(session dbus.ObjectPath, options Vardict, dx, dy float64) *dbus.Error {
 	finish, _ := optBool(options, "finish")
-	return o.with(session, devicePointer, func(in *remoteInput) {
-		smoothScroll(in.sink, dx, dy)
-		if finish {
-			stopScroll(in.sink, true, true)
+	return o.with(session, devicePointer, func(in *remoteInput) error {
+		if err := smoothScroll(in.sink, dx, dy); err != nil || !finish {
+			return err
 		}
+		return stopScroll(in.sink, true, true)
 	})
 }
 
-func smoothScroll(sink inputSink, dx, dy float64) {
+func smoothScroll(sink inputSink, dx, dy float64) error {
 	if dy != 0 {
-		_ = sink.Axis(vinput.SourceFinger, vinput.AxisVertical, dy)
+		if err := sink.Axis(vinput.SourceFinger, vinput.AxisVertical, dy); err != nil {
+			return err
+		}
 	}
-	if dx != 0 {
-		_ = sink.Axis(vinput.SourceFinger, vinput.AxisHorizontal, dx)
+	if dx == 0 {
+		return nil
 	}
+	return sink.Axis(vinput.SourceFinger, vinput.AxisHorizontal, dx)
 }
 
 // stopScroll ends a finger scroll on the axes set, vertical first.
-func stopScroll(sink inputSink, horizontal, vertical bool) {
+func stopScroll(sink inputSink, horizontal, vertical bool) error {
 	if vertical {
-		_ = sink.AxisStop(vinput.SourceFinger, vinput.AxisVertical)
+		if err := sink.AxisStop(vinput.SourceFinger, vinput.AxisVertical); err != nil {
+			return err
+		}
 	}
-	if horizontal {
-		_ = sink.AxisStop(vinput.SourceFinger, vinput.AxisHorizontal)
+	if !horizontal {
+		return nil
 	}
+	return sink.AxisStop(vinput.SourceFinger, vinput.AxisHorizontal)
 }
 
 // axisOf is a wl_pointer axis: 1 horizontal, anything else vertical.
@@ -714,8 +811,8 @@ func axisOf(axis uint32) vinput.ScrollAxis {
 
 // NotifyPointerAxisDiscrete scrolls whole wheel steps.
 func (o remoteDesktopObject) NotifyPointerAxisDiscrete(session dbus.ObjectPath, _ Vardict, axis uint32, steps int32) *dbus.Error {
-	return o.with(session, devicePointer, func(in *remoteInput) {
-		_ = in.sink.AxisDiscrete(vinput.SourceWheel, axisOf(axis), float64(steps)*evdev.WheelAngle, steps)
+	return o.with(session, devicePointer, func(in *remoteInput) error {
+		return in.sink.AxisDiscrete(vinput.SourceWheel, axisOf(axis), float64(steps)*evdev.WheelAngle, steps)
 	})
 }
 
@@ -725,7 +822,7 @@ func (o remoteDesktopObject) NotifyKeyboardKeycode(session dbus.ObjectPath, _ Va
 	if derr != nil {
 		return derr
 	}
-	return o.with(session, deviceKeyboard, func(in *remoteInput) { _ = in.sink.Key(code, state != 0) })
+	return o.with(session, deviceKeyboard, func(in *remoteInput) error { return in.key(code, state != 0) })
 }
 
 // NotifyKeyboardKeysym types a keysym through the seat's keymap.
@@ -734,7 +831,7 @@ func (o remoteDesktopObject) NotifyKeyboardKeysym(session dbus.ObjectPath, _ Var
 	if derr != nil {
 		return derr
 	}
-	return o.with(session, deviceKeyboard, func(in *remoteInput) { in.keysym(sym, state != 0) })
+	return o.with(session, deviceKeyboard, func(in *remoteInput) error { return in.keysym(sym, state != 0) })
 }
 
 // NotifyTouchDown puts touch point slot down at (x, y) of one of the
@@ -745,7 +842,7 @@ func (o remoteDesktopObject) NotifyTouchDown(session dbus.ObjectPath, _ Vardict,
 	if derr != nil {
 		return derr
 	}
-	return o.with(session, deviceTouchscreen, func(in *remoteInput) { in.touchDown(touchKey{id: slot}, p) })
+	return o.with(session, deviceTouchscreen, func(in *remoteInput) error { return in.touchDown(touchKey{id: slot}, p) })
 }
 
 // NotifyTouchMotion moves touch point slot to (x, y) of a stream.
@@ -754,102 +851,93 @@ func (o remoteDesktopObject) NotifyTouchMotion(session dbus.ObjectPath, _ Vardic
 	if derr != nil {
 		return derr
 	}
-	return o.with(session, deviceTouchscreen, func(in *remoteInput) { in.touchMotion(touchKey{id: slot}, p) })
+	return o.with(session, deviceTouchscreen, func(in *remoteInput) error { return in.touchMotion(touchKey{id: slot}, p) })
 }
 
 // NotifyTouchUp lifts touch point slot.
 func (o remoteDesktopObject) NotifyTouchUp(session dbus.ObjectPath, _ Vardict, slot uint32) *dbus.Error {
-	return o.with(session, deviceTouchscreen, func(in *remoteInput) { in.touchUp(touchKey{id: slot}) })
+	return o.with(session, deviceTouchscreen, func(in *remoteInput) error { return in.touchUp(touchKey{id: slot}) })
 }
 
 // eisInput replays an EIS client's emulation onto a session's devices,
 // the device types the user granted only. box is the layout the EIS
 // regions were cut from: an absolute position is offset from its corner.
+// lost hears of input that failed to reach the devices.
 type eisInput struct {
-	in  *remoteInput
-	box image.Rectangle
+	in   *remoteInput
+	box  image.Rectangle
+	lost func(error)
 }
 
-func (e eisInput) pointer() bool  { return e.in.granted&devicePointer != 0 }
-func (e eisInput) keyboard() bool { return e.in.granted&deviceKeyboard != 0 }
-func (e eisInput) touch() bool    { return e.in.granted&deviceTouchscreen != 0 }
+func (e eisInput) with(device uint32, send func(*remoteInput) error) {
+	if e.in.granted&device == 0 {
+		return
+	}
+	if err := send(e.in); err != nil {
+		e.lost(err)
+	}
+}
 
 func (e eisInput) MotionAbsolute(x, y float64) {
-	if e.pointer() {
+	e.with(devicePointer, func(in *remoteInput) error {
 		p := layoutPoint(e.box, x, y)
-		_ = e.in.sink.MotionAbsolute(p.x, p.y, p.width, p.height)
-	}
+		return in.sink.MotionAbsolute(p.x, p.y, p.width, p.height)
+	})
 }
 
 func (e eisInput) TouchDown(id uint32, x, y float64) {
-	if e.touch() {
-		p := layoutPoint(e.box, x, y)
-		e.in.touchDown(touchKey{eis: true, id: id}, p)
-	}
+	e.with(deviceTouchscreen, func(in *remoteInput) error {
+		return in.touchDown(touchKey{eis: true, id: id}, layoutPoint(e.box, x, y))
+	})
 }
 
 func (e eisInput) TouchMotion(id uint32, x, y float64) {
-	if e.touch() {
-		p := layoutPoint(e.box, x, y)
-		e.in.touchMotion(touchKey{eis: true, id: id}, p)
-	}
+	e.with(deviceTouchscreen, func(in *remoteInput) error {
+		return in.touchMotion(touchKey{eis: true, id: id}, layoutPoint(e.box, x, y))
+	})
 }
 
 func (e eisInput) TouchUp(id uint32) {
-	if e.touch() {
-		e.in.touchUp(touchKey{eis: true, id: id})
-	}
+	e.with(deviceTouchscreen, func(in *remoteInput) error { return in.touchUp(touchKey{eis: true, id: id}) })
 }
 
 func (e eisInput) TouchCancel(uint32) {
-	if e.touch() {
-		e.in.touchCancel()
-	}
+	e.with(deviceTouchscreen, (*remoteInput).touchCancel)
 }
 
 func (e eisInput) Motion(dx, dy float64) {
-	if e.pointer() {
-		_ = e.in.sink.Motion(dx, dy)
-	}
+	e.with(devicePointer, func(in *remoteInput) error { return in.sink.Motion(dx, dy) })
 }
 
 func (e eisInput) Button(code uint32, pressed bool) {
-	if e.pointer() {
-		_ = e.in.sink.Button(code, pressed)
-	}
+	e.with(devicePointer, func(in *remoteInput) error { return in.button(code, pressed) })
 }
 
 func (e eisInput) Scroll(dx, dy float64) {
-	if e.pointer() {
-		smoothScroll(e.in.sink, dx, dy)
-	}
+	e.with(devicePointer, func(in *remoteInput) error { return smoothScroll(in.sink, dx, dy) })
 }
 
 func (e eisInput) Key(code uint32, pressed bool) {
-	if e.keyboard() {
-		_ = e.in.sink.Key(code, pressed)
-	}
+	e.with(deviceKeyboard, func(in *remoteInput) error { return in.key(code, pressed) })
 }
 
 func (e eisInput) Keysym(sym uint32, pressed bool) {
-	if e.keyboard() {
-		e.in.keysym(sym, pressed)
-	}
+	e.with(deviceKeyboard, func(in *remoteInput) error { return in.keysym(sym, pressed) })
 }
 
 // ScrollDiscrete scrolls 120ths of a detent, vertical then horizontal.
 func (e eisInput) ScrollDiscrete(dx, dy int32) {
-	if e.pointer() {
-		e.in.scrollDiscrete(vinput.AxisVertical, dy)
-		e.in.scrollDiscrete(vinput.AxisHorizontal, dx)
-	}
+	e.with(devicePointer, func(in *remoteInput) error {
+		if err := in.scrollDiscrete(vinput.AxisVertical, dy); err != nil {
+			return err
+		}
+		return in.scrollDiscrete(vinput.AxisHorizontal, dx)
+	})
 }
 
 // ScrollStop ends the client's finger scroll on the axes it names.
 func (e eisInput) ScrollStop(x, y bool) {
-	if e.pointer() {
-		stopScroll(e.in.sink, x, y)
-	}
+	e.with(devicePointer, func(in *remoteInput) error { return stopScroll(in.sink, x, y) })
 }
 
 // ConnectToEIS hands the app an EIS socket for the started session,
@@ -857,11 +945,7 @@ func (e eisInput) ScrollStop(x, y bool) {
 // region per monitor stream carrying the stream's mapping_id; godbus
 // closes this end's copy once the reply is out.
 func (o remoteDesktopObject) ConnectToEIS(session dbus.ObjectPath, _ string, _ Vardict) (*os.File, *dbus.Error) {
-	in, err := o.r.input(session)
-	if err != nil {
-		return nil, dbusx.Failed(err.Error())
-	}
-	s, err := o.r.session(session)
+	s, in, err := o.r.input(session)
 	if err != nil {
 		return nil, dbusx.Failed(err.Error())
 	}
@@ -869,7 +953,7 @@ func (o remoteDesktopObject) ConnectToEIS(session dbus.ObjectPath, _ string, _ V
 	if err != nil {
 		return nil, dbusx.Failed(err.Error())
 	}
-	f, err := eis.Pair(eisInput{in: in, box: box}, shellName, regions)
+	f, err := eis.Pair(eisInput{in: in, box: box, lost: func(err error) { o.r.inputLost(s, in, err) }}, shellName, regions)
 	if err != nil {
 		return nil, dbusx.Failed(err.Error())
 	}
