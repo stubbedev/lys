@@ -119,8 +119,8 @@ func parseTable(f File, text string) (table, error) {
 			return table{}, fmt.Errorf("pwfiles: /etc/%s line %d has %d fields, want %d: %w", f.Name(), i+1, len(fields), specs[f].fields, ErrMalformed)
 		}
 		if specs[f].ranges {
-			if _, _, err := parseRange(fields); err != nil {
-				return table{}, fmt.Errorf("pwfiles: /etc/%s line %d: %w: %w", f.Name(), i+1, err, ErrMalformed)
+			if _, _, err := parseRange(f, i, fields); err != nil {
+				return table{}, err
 			}
 		}
 		t.lines = append(t.lines, fields)
@@ -470,12 +470,12 @@ const (
 // File is the file that holds the kind's ranges.
 func (s SubIDs) File() File { return [...]File{SubUIDs: Subuid, SubGIDs: Subgid}[s] }
 
-func parseRange(fields []string) (start, count uint64, err error) {
+func parseRange(f File, line int, fields []string) (start, count uint64, err error) {
 	if start, err = strconv.ParseUint(fields[subStart], 10, 32); err != nil {
-		return 0, 0, fmt.Errorf("the start %q is no ID", fields[subStart])
+		return 0, 0, fmt.Errorf("pwfiles: /etc/%s line %d: the start %q is no ID: %w", f.Name(), line+1, fields[subStart], ErrMalformed)
 	}
 	if count, err = strconv.ParseUint(fields[subCount], 10, 32); err != nil {
-		return 0, 0, fmt.Errorf("the count %q is no count of IDs", fields[subCount])
+		return 0, 0, fmt.Errorf("pwfiles: /etc/%s line %d: the count %q is no count of IDs: %w", f.Name(), line+1, fields[subCount], ErrMalformed)
 	}
 	return start, count, nil
 }
@@ -494,7 +494,8 @@ func (db DB) HasSubIDs(s SubIDs, name string, uid uint32) bool {
 // FreeSubIDs is the start of the range of count IDs of s a new account
 // takes in r, as useradd picks it: the lowest start in r from which
 // count IDs overlap no range the file holds. A count r cannot hold is
-// an error, and no such start ErrExhausted.
+// an error, a range that cannot be read ErrMalformed, and no such start
+// ErrExhausted.
 func (db DB) FreeSubIDs(s SubIDs, r Range, count uint32) (uint32, error) {
 	lo, hi, n := uint64(r.Min), uint64(r.Max), uint64(count)
 	if n == 0 || hi < lo || n > hi-lo+1 {
@@ -502,11 +503,14 @@ func (db DB) FreeSubIDs(s SubIDs, r Range, count uint32) (uint32, error) {
 	}
 	type span struct{ first, count uint64 }
 	var held []span
-	for _, fields := range db.tables[s.File()].lines {
+	for i, fields := range db.tables[s.File()].lines {
 		if fields == nil {
 			continue
 		}
-		first, c, _ := parseRange(fields)
+		first, c, err := parseRange(s.File(), i, fields)
+		if err != nil {
+			return 0, err
+		}
 		if c > 0 {
 			held = append(held, span{first, c})
 		}

@@ -285,6 +285,20 @@ func TestANewAccountsSubordinateIDsAreTheLowestFreeRangeOfTheCount(t *testing.T)
 	}
 }
 
+func TestARangeThatCannotBeReadIsNoFreeSpace(t *testing.T) {
+	for name, fields := range map[string][]string{
+		"a start that is no ID":    {"zoe", "231072x", "65536"},
+		"a count that is no count": {"zoe", "231072", "-1"},
+		"a start past 32 bits":     {"zoe", "4294967296", "1"},
+	} {
+		db := fixture(t)
+		db.append(Subgid, fields)
+		if got, err := db.FreeSubIDs(SubGIDs, Range{Min: 100000, Max: 600100000}, 65536); !errors.Is(err, ErrMalformed) || !strings.Contains(err.Error(), "/etc/subgid line 3") {
+			t.Errorf("%s: %d, %v; want %v naming /etc/subgid line 3", name, got, err, ErrMalformed)
+		}
+	}
+}
+
 func TestSubordinateIDsAreAnAccountsByNameOrUserID(t *testing.T) {
 	db := fixture(t)
 	for _, c := range []struct {
