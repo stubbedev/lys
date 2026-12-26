@@ -260,3 +260,25 @@ func TestStructuralChangesRestyleLazily(t *testing.T) {
 		}
 	})
 }
+
+// A restyle finds each child's place among its siblings without looking
+// through them, so a list twice as long costs twice as much, whichever
+// positions the selectors read.
+func TestPlacingSiblingsLooksAtEachAFewTimes(t *testing.T) {
+	const looks = 4
+	for _, css := range []string{
+		`.r:nth-child(odd) { opacity: 0.5; } .r:last-child { color: #010000; }`,
+		`.r + .r { opacity: 0.5; }`,
+		`.r:nth-of-type(odd) { opacity: 0.5; } .r:last-of-type { color: #010000; }`,
+	} {
+		loadCSS(t, css)
+		for _, n := range []int{100, 400} {
+			list, _ := structuralRows(n, func(int) bool { return false })
+			before := siblingSteps.Load()
+			styleSnapshot(list)
+			if got := siblingSteps.Load() - before; got > uint64(looks*n) {
+				t.Errorf("%s: styling %d rows looked at %d siblings, want at most %d", css, n, got, looks*n)
+			}
+		}
+	}
+}

@@ -144,6 +144,8 @@ type node struct {
 	// paint shaped missed a fallback face still on its way
 	// (fontfallback.go).
 	faceMissed atomic.Bool
+	// sibAt is the widget's index in its parent's sibs.
+	sibAt int32
 
 	// computed style (docs/ui/css.md): the cascade result plus generation
 	// stamps. csGen is the cascade's own freshness: style() recomputes
@@ -335,6 +337,8 @@ type nodeRare struct {
 	anchored []Widget
 	// sharedTag is the shared-element tag (SetSharedElement).
 	sharedTag string
+	// typed counts the node's sibs by element (typedSiblings).
+	typed *typedSiblings
 	// tooltipMarkup holds the markup when the tooltip was set as markup;
 	// tooltip then holds its plain text.
 	tooltipMarkup string

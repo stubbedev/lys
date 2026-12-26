@@ -1668,16 +1668,45 @@ func (s *styleTargeter) StyleTypedPosition(element string) (int, int) {
 	if idx < 0 {
 		return 1, 1
 	}
-	count, mine := 0, 0
-	for i, k := range sib {
-		if kn := nodeOf(k); kn != nil && kn.elementOf(k) == element {
-			count++
-			if i == idx {
-				mine = count
-			}
-		}
+	return s.n.parentNode.typedSiblings(sib).position(idx, element)
+}
+
+// typedSiblings places each of a node's visible children among those of
+// its element name, as the *-of-type selectors count them, memoized with
+// the list it counts (visibleSiblings).
+type typedSiblings struct {
+	gen   uint64
+	at    []int32
+	count map[string]int32
+}
+
+func (n *node) typedSiblings(sibs []Widget) *typedSiblings {
+	rare := n.rareState()
+	if rare.typed == nil {
+		rare.typed = &typedSiblings{count: map[string]int32{}}
 	}
-	return mine, count
+	t := rare.typed
+	if t.gen == n.sibsGen {
+		return t
+	}
+	siblingSteps.Add(uint64(len(sibs)))
+	t.gen, t.at = n.sibsGen, slices.Grow(t.at[:0], len(sibs))
+	clear(t.count)
+	for _, k := range sibs {
+		kn := nodeOf(k)
+		if kn == nil {
+			t.at = append(t.at, 0)
+			continue
+		}
+		element := kn.elementOf(k)
+		t.count[element]++
+		t.at = append(t.at, t.count[element])
+	}
+	return t
+}
+
+func (t *typedSiblings) position(sibling int, element string) (index, count int) {
+	return int(t.at[sibling]), int(t.count[element])
 }
 
 func (s *styleTargeter) StyleChildren() []style.Node {
@@ -1764,6 +1793,10 @@ type modelPositioner interface {
 	modelPosition() (index, count int)
 }
 
+// siblingSteps counts the siblings looked at to place one among them;
+// tests use it to pin that a restyle looks at each a few times.
+var siblingSteps atomic.Uint64
+
 // visibleSiblings returns the visible children of n's parent and n's
 // index among them; -1 when n has no parent or is not among them. A
 // parent with no Children (a style-only part, like a notebook's tab
@@ -1774,7 +1807,9 @@ type modelPositioner interface {
 // not once per restyled widget. Membership and visibility changes all
 // mark damage (Append through InvalidateLayout, SetVisible through
 // the parent's relayout), so a mark cannot be missed; the memo is
-// the parent node's own, like the rest of its tree's state.
+// the parent node's own, like the rest of its tree's state. Each child's
+// node keeps its index; only one the list names by another widget, or not
+// at all, is searched for.
 func visibleSiblings(n *node, w Widget) ([]Widget, int) {
 	if n.parent == nil {
 		return nil, -1
@@ -1802,21 +1837,21 @@ func visibleSiblings(n *node, w Widget) ([]Widget, int) {
 			if k == nil {
 				continue
 			}
-			if kn := nodeOf(k); kn != nil && kn.hidden {
-				continue
+			if kn := nodeOf(k); kn != nil {
+				if kn.hidden {
+					continue
+				}
+				kn.sibAt = int32(len(filtered)) //nolint:gosec // far fewer children than 2^31
 			}
 			filtered = append(filtered, k)
 		}
 		pn.sibs, pn.sibsGen = filtered, gen
 	}
-	idx := -1
-	for i, k := range pn.sibs {
-		if k == w {
-			idx = i
-			break
-		}
+	if at := int(n.sibAt); at < len(pn.sibs) && pn.sibs[at] == w {
+		return pn.sibs, at
 	}
-	return pn.sibs, idx
+	siblingSteps.Add(uint64(len(pn.sibs)))
+	return pn.sibs, slices.Index(pn.sibs, w)
 }
 
 // fillTarget fills the selector-relevant facts of one widget.
