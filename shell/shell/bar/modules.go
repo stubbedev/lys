@@ -528,7 +528,7 @@ func mountModule(row *widget.Box, item config.BarItem, module Module, ctx Module
 	}
 	wrap := barview.ModuleBox(item, own...)
 	row.Append(wrap, false)
-	giveChrome(module, wrap, row)
+	chrome := giveChrome(module, wrap, row)
 	var handler interface {
 		RunAction(config.ClickAction)
 	}
@@ -537,8 +537,12 @@ func mountModule(row *widget.Box, item config.BarItem, module Module, ctx Module
 	}); ok {
 		handler = h
 	}
+	btn.onHold = chrome.heldOpen
 	if h, ok := module.(interface{ heldOpen(open bool) }); ok {
-		btn.onHold = h.heldOpen
+		btn.onHold = func(open bool) {
+			chrome.heldOpen(open)
+			h.heldOpen(open)
+		}
 	}
 	if ctx.Dropdowns != nil {
 		ctx.Dropdowns.setAnchor(item.Module, ctx.Connector, btn)
@@ -572,22 +576,40 @@ func mountModule(row *widget.Box, item config.BarItem, module Module, ctx Module
 
 // itemChrome is a module's chrome inside its layout item: hiding the
 // module hides the item box too once nothing in it shows, so the zone
-// spaces no empty item.
+// spaces no empty item. A module whose dropdown is open stays until that
+// closes: the dropdown stands under it.
 type itemChrome struct {
 	moduleChrome
 	item *widget.Box
+	// open is the module's dropdown being open, and leaving the module
+	// having hidden itself meanwhile.
+	open, leaving bool
 }
 
-func (c itemChrome) SetVisible(on bool) {
+func (c *itemChrome) SetVisible(on bool) {
+	c.leaving = c.open && !on
+	if c.leaving {
+		return
+	}
 	c.moduleChrome.SetVisible(on)
 	syncItemVisible(c.item)
 }
 
-// giveChrome hands a module that hides itself its chrome in item.
-func giveChrome(module Module, chrome moduleChrome, item *widget.Box) {
-	if c, ok := module.(interface{ setChrome(moduleChrome) }); ok {
-		c.setChrome(itemChrome{moduleChrome: chrome, item: item})
+func (c *itemChrome) heldOpen(open bool) {
+	c.open = open
+	if c.leaving {
+		c.SetVisible(false)
 	}
+}
+
+// giveChrome wraps a module's chrome in item, and hands it to a module that
+// hides itself.
+func giveChrome(module Module, chrome moduleChrome, item *widget.Box) *itemChrome {
+	wrapped := &itemChrome{moduleChrome: chrome, item: item}
+	if c, ok := module.(interface{ setChrome(moduleChrome) }); ok {
+		c.setChrome(wrapped)
+	}
+	return wrapped
 }
 
 // syncItemVisible shows a layout item box while any of its modules

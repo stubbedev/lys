@@ -16,7 +16,7 @@ type barButton struct {
 	binding config.ClickConfig
 	onRun   func(action config.ClickAction, input bindingInput)
 	// onHold hears the button's dropdown open and close; nil for a
-	// module that does not show it.
+	// button outside the bar's modules.
 	onHold func(open bool)
 }
 

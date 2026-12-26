@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -219,6 +220,53 @@ func TestMailHidesWhenZero(t *testing.T) {
 	onHeadlessLoop(mm.ctx.loop, func() bool { mm.apply(mail.State{}); return true })
 	if !onHeadlessLoop(ctx.loop, func() bool { return chrome.Visible() }) || mm.btn.Label().Text() != "0" {
 		t.Errorf("zero without hide-when-zero: visible %v label %q", chrome.Visible(), mm.btn.Label().Text())
+	}
+}
+
+// A module that hides itself stays while its dropdown is open under it, and
+// then shows as it last asked to.
+func TestAModuleStaysWhileItsDropdownIsOpen(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		unread []uint32
+		after  bool
+	}{
+		{"all read", []uint32{0}, false},
+		{"read and written again", []uint32{0, 3}, true},
+		{"never read", []uint32{4}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.Defaults()
+			ctx := newTestContext(t, cfg)
+			ctx.Mail = seededMail(t, cfg.Mail, 2)
+			module, err := newMail(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := module.(*mailModule)
+			defer m.Stop()
+			row := widget.NewBox(widget.Row, 0, 0)
+			doOnLoopOf(ctx, func() {
+				if err := mountModule(row, config.BarItem{Module: config.ModuleMail}, module, ctx); err != nil {
+					t.Error(err)
+				}
+				release := m.btn.HoldOpen(barview.LabelFrozen)
+				for _, n := range tc.unread {
+					m.apply(mail.State{Total: n})
+					if !row.Visible() {
+						t.Errorf("at %d unread it went from over its open dropdown", n)
+					}
+				}
+				release()
+				if got := row.Visible(); got != tc.after {
+					t.Errorf("its dropdown closed: visible %v, want %v", got, tc.after)
+				}
+				m.apply(mail.State{})
+				if row.Visible() {
+					t.Error("all read with no dropdown open it still shows")
+				}
+			})
+		})
 	}
 }
 

@@ -26,8 +26,9 @@ type headlessBar struct {
 }
 
 // openHeadlessBar opens layout's bar with cfg on the compositor the
-// test started, as RunWith wires it, and runs the loop.
-func openHeadlessBar(t *testing.T, cfg *config.Config, layout config.BarLayout) *headlessBar {
+// test started, as RunWith wires it, its modules served what fill sets, and
+// runs the loop.
+func openHeadlessBar(t *testing.T, cfg *config.Config, layout config.BarLayout, fill ...func(*ModuleContext)) *headlessBar {
 	t.Helper()
 	sess, err := app.Connect()
 	if err != nil {
@@ -38,6 +39,9 @@ func openHeadlessBar(t *testing.T, cfg *config.Config, layout config.BarLayout) 
 	ctx := styledContext(t, cfg)
 	ctx.App, ctx.loop = application, application
 	ctx.Polls = testPollHub(t)
+	for _, set := range fill {
+		set(&ctx)
+	}
 	rt := &barRuntime{ctx: ctx, font: ctx.Font, style: *ctx.Style, moduleStyle: *ctx.Style}
 	rt.ctx.Dropdowns = newDropdownRegistry(application, rt.ctx, &rt.style)
 	host := &barHost{app: application, rt: rt, presented: func(string) {}}

@@ -346,7 +346,7 @@ func TestBarInsetsAreWindowMargins(t *testing.T) {
 // along it; the side bar lays out as a column.
 func TestBarIsAsThickAsItsContent(t *testing.T) {
 	out := widget.Size{W: 1280, H: 800}
-	for _, loc := range []config.Location{config.LocationTop, config.LocationBottom, config.LocationLeft, config.LocationRight} {
+	for _, loc := range barEdges() {
 		cfg := config.Defaults()
 		cfg.Bar.Location = loc
 		layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: config.ModuleClock}}}
