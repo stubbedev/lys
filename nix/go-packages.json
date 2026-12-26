@@ -3435,7 +3435,11 @@
       "unicode",
       "unicode/utf8"
     ],
+    "testImports": [
+      "lib/testbuild"
+    ],
     "testExternal": [
+      "fmt",
       "math/rand/v2",
       "reflect",
       "testing"

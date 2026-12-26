@@ -129,9 +129,11 @@ func (e *Engine) SetQuery(query string) {
 func (e *Engine) Matched() []uint32 {
 	out := slices.Clone(e.matched)
 	if e.opts.Sort && e.opts.SortMethod == SortLevenshtein {
-		slices.SortStableFunc(out, func(a, b uint32) int {
-			return levenshtein(e.query, e.texts[a]) - levenshtein(e.query, e.texts[b])
-		})
+		distances := make(map[uint32]int, len(out))
+		for _, i := range out {
+			distances[i] = levenshtein(e.query, e.texts[i])
+		}
+		slices.SortStableFunc(out, func(a, b uint32) int { return distances[a] - distances[b] })
 	}
 	for _, p := range e.permanent {
 		if !slices.Contains(out, p) {
