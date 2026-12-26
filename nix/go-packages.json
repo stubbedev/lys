@@ -11773,6 +11773,21 @@
       "testing"
     ]
   },
+  "lib/vardict": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "fmt"
+    ],
+    "testExternal": [
+      "errors",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
   "lib/vaultserver": {
     "external": [
       "errors",
@@ -17449,21 +17464,6 @@
       "testing"
     ]
   },
-  "shell/internal/vardict": {
-    "imports": [
-      "lib/dbusx",
-      "lib/third_party/godbus"
-    ],
-    "external": [
-      "fmt"
-    ],
-    "testExternal": [
-      "errors",
-      "slices",
-      "strings",
-      "testing"
-    ]
-  },
   "shell/internal/walltimer": {
     "imports": [
       "lib/timerfd"
@@ -17527,6 +17527,7 @@
       "lib/shellbus",
       "lib/third_party/godbus",
       "lib/urischeme",
+      "lib/vardict",
       "lib/vinput",
       "lib/wmipc",
       "lib/wmipc/wmclient",
@@ -17536,7 +17537,6 @@
       "secrets/client",
       "secrets/vault",
       "shell/internal/toplevels",
-      "shell/internal/vardict",
       "shell/service/filechooseripc",
       "shell/service/idleinhibitipc",
       "shell/service/notifications",
@@ -17757,8 +17757,8 @@
       "lib/kernfs",
       "lib/logutil",
       "lib/third_party/godbus",
-      "lib/xdg",
-      "shell/internal/vardict"
+      "lib/vardict",
+      "lib/xdg"
     ],
     "external": [
       "context",
@@ -19332,9 +19332,9 @@
       "lib/intconv",
       "lib/livedb",
       "lib/third_party/godbus",
+      "lib/vardict",
       "lib/xdg",
       "shell/internal/clock",
-      "shell/internal/vardict",
       "shell/service/notificationsipc"
     ],
     "external": [
@@ -19794,7 +19794,7 @@
       "lib/statusnotifier",
       "lib/third_party/godbus",
       "lib/third_party/godbus/prop",
-      "shell/internal/vardict",
+      "lib/vardict",
       "shell/service/trayipc"
     ],
     "external": [
@@ -20045,7 +20045,7 @@
       "lib/dbusx",
       "lib/logutil",
       "lib/third_party/godbus",
-      "shell/internal/vardict"
+      "lib/vardict"
     ],
     "external": [
       "bytes",

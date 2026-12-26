@@ -14,7 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/internal/vardict"
+	"github.com/stubbedev/lys/lib/vardict"
 )
 
 // RequestIface is the object the frontend passes the handle of into

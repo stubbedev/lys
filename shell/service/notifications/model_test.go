@@ -14,8 +14,8 @@ import (
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/logtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/vardict"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/shell/internal/vardict"
 )
 
 func TestParseActions(t *testing.T) {
@@ -79,17 +79,17 @@ func TestAMistypedHintIsReportedAndTheNotificationShown(t *testing.T) {
 	logged := logtest.Capture(t)
 	s := newTestService(t)
 	hints := map[string]dbus.Variant{
-		"transient":     dbus.MakeVariant(int32(1)),
-		"value":         dbus.MakeVariant("40"),
-		"image-data":    dbus.MakeVariant("pixels"),
-		"desktop-entry": dbus.MakeVariant("firefox"),
+		"transient":           dbus.MakeVariant(int32(1)),
+		fdnotify.ProgressHint: dbus.MakeVariant("40"),
+		"image-data":          dbus.MakeVariant("pixels"),
+		"desktop-entry":       dbus.MakeVariant("firefox"),
 	}
 	s.Receive(Request{AppName: "browser", Summary: "Download finished", Hints: hints})
 	popups := s.Popups()
 	if len(popups) != 1 || popups[0].Summary != "Download finished" || popups[0].DesktopEntry != "firefox" {
 		t.Fatalf("popups = %+v, want the notification with its well-typed hint", popups)
 	}
-	for _, key := range []string{"transient", "value", "image-data"} {
+	for _, key := range []string{"transient", fdnotify.ProgressHint, "image-data"} {
 		if got := logged.String(); !strings.Contains(got, `"browser": `+key+":") {
 			t.Errorf("the log %q does not name the mistyped %s", got, key)
 		}

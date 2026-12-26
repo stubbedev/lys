@@ -59,6 +59,9 @@ var (
 const (
 	UrgencyHint   = "urgency"
 	ImagePathHint = "image-path"
+	// ProgressHint is no hint of the specification: what the daemons that
+	// draw a progress bar take its percentage from.
+	ProgressHint = "value"
 )
 
 // RefHint is the hint lys-shell's own senders name what a notification is

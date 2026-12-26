@@ -40,13 +40,13 @@ func TestTheServerAdvertisesHyperlinksAndInlineReply(t *testing.T) {
 func TestTheValueHintIsAProgressFromZeroToAHundred(t *testing.T) {
 	none := func(ImageData) (string, bool) { return "", false }
 	for v, want := range map[any]uint8{int32(40): 40, uint32(80): 80, int32(-5): 0, int32(250): 100, byte(7): 7, int64(100): 100} {
-		got, ok := decodeHints(hintsOf(t, hint("value", v)), none).progress.Percent()
+		got, ok := decodeHints(hintsOf(t, hint(fdnotify.ProgressHint, v)), none).progress.Percent()
 		if !ok || got != want {
 			t.Errorf("value %T(%v) = %d %v, want %d", v, v, got, ok, want)
 		}
 	}
 	for _, v := range []any{"40", 4.0, true} {
-		if _, ok := decodeHints(hintsOf(t, hint("value", v)), none).progress.Percent(); ok {
+		if _, ok := decodeHints(hintsOf(t, hint(fdnotify.ProgressHint, v)), none).progress.Percent(); ok {
 			t.Errorf("value %T(%v) read as a progress", v, v)
 		}
 	}
@@ -85,7 +85,7 @@ func TestAStackTagSurvivesTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := hint(stackTagDunst, "dl")
-	h["value"] = dbus.MakeVariant(int32(30))
+	h[fdnotify.ProgressHint] = dbus.MakeVariant(int32(30))
 	id := s.Receive(Request{AppName: "files", Summary: "Copying", Hints: h})
 	s.FlushWrites(5 * time.Second)
 	n, err := st.Find(id)

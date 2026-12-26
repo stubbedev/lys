@@ -8,7 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/fileuri"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/internal/vardict"
+	"github.com/stubbedev/lys/lib/vardict"
 )
 
 // Action is one notification action: the id ActionInvoked reports, its
@@ -126,11 +126,9 @@ func parseImageData(v dbus.Variant) (ImageData, error) {
 	return ImageData{}, fmt.Errorf("the value is a %T of signature %s, not an image (iiibiiay)", v.Value(), v.Signature())
 }
 
-const progressKey = "value"
-
 // progressHint is the value hint, an integer of any width.
 func progressHint(raw *vardict.Dict) notifymodel.Progress {
-	v, ok := vardict.Lookup[dbus.Variant](raw, progressKey)
+	v, ok := vardict.Lookup[dbus.Variant](raw, fdnotify.ProgressHint)
 	if !ok {
 		return notifymodel.Progress{}
 	}
@@ -150,7 +148,7 @@ func progressHint(raw *vardict.Dict) notifymodel.Progress {
 	case byte:
 		return notifymodel.NewProgress(int64(n))
 	}
-	raw.Refuse(progressKey, fmt.Errorf("the value is a %T, not an integer", v.Value()))
+	raw.Refuse(fdnotify.ProgressHint, fmt.Errorf("the value is a %T, not an integer", v.Value()))
 	return notifymodel.Progress{}
 }
 

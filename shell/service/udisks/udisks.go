@@ -18,7 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/internal/vardict"
+	"github.com/stubbedev/lys/lib/vardict"
 )
 
 // The UDisks2 names a client talks to.

@@ -139,6 +139,7 @@
   "treeman": {"packages": ["desktop/config", "settings/internal/settings"], "reason": "the dropdown and the program"},
   "unread": {"packages": ["ctl/ops/mail", "desktop/config"], "reason": "the bell's icon and what lysctl marks a message as"},
   "urgent": {"packages": ["desktop/service/hyprland", "lib/wmipc", "ui/widget"], "reason": "an event of Hyprland, one of lys-wm and a segment's style"},
+  "value": {"packages": ["settings/internal/settings"], "reason": "the name of an argument of an lys-wm action, not the hint a notification has its progress in"},
   "vault": {"packages": ["desktop/config", "shell/shell/bar"], "reason": "the search source and a page of the vault's dropdown"},
   "vertical": {"packages": ["ctl/ops/window"], "reason": "how a group of windows lies and how a tray item is scrolled"},
   "visual-crossing": {"packages": ["shell/service/weather"], "reason": "the setting that picks the provider and the name in the provider's errors"},

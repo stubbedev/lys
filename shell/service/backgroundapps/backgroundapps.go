@@ -17,7 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/internal/vardict"
+	"github.com/stubbedev/lys/lib/vardict"
 )
 
 // D-Bus identity of the frontend's background monitor.

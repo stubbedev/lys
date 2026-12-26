@@ -57,6 +57,7 @@ func TestLinksOnlyItsClients(t *testing.T) {
 		"lib/third_party/smb2/internal/utf16le",
 		"lib/udevmonitor",
 		"lib/urischeme",
+		"lib/vardict",
 		"secrets/client",
 		"secrets/secretbus",
 		"secrets/transport",
