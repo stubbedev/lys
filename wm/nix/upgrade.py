@@ -98,7 +98,7 @@ try:
     holder = machine.succeed("pgrep -x -o lys-wm").strip()
     before_screen = steady_hash()
 
-    status, output = machine.execute(lysctl(f"wm upgrade {params['bad']}") + " 2>&1")
+    status, output = machine.execute(lysctl(f"compositor upgrade {params['bad']}") + " 2>&1")
     print(output)
     assert status == 1, f"a broken binary was taken, or its failure read as a refusal: {output}"
     assert "breaks on purpose" in output and "keeps running" in output, output
@@ -109,12 +109,12 @@ try:
     typed_contains("afterfailure")
     before_screen = steady_hash()
 
-    status, output = machine.execute(lysctl("wm upgrade /run/current-system/sw/bin/true") + " 2>&1")
+    status, output = machine.execute(lysctl("compositor upgrade /run/current-system/sw/bin/true") + " 2>&1")
     assert status == 1 and ("does not answer" in output or "not a handover" in output), output
     check_kept(before, "the refused upgrade")
 
     machine.succeed("cp -L $(command -v lys-wm) /tmp/lys-wm-next && chmod a+rx /tmp/lys-wm-next")
-    print(machine.succeed(lysctl("wm upgrade /tmp/lys-wm-next") + " 2>&1"))
+    print(machine.succeed(lysctl("compositor upgrade /tmp/lys-wm-next") + " 2>&1"))
     assert machine.succeed("pgrep -x -o lys-wm").strip() == holder, "the session's holder changed"
     new_worker = machine.succeed("pgrep -x lys-wm-next").strip()
     assert machine.succeed(f"readlink /proc/{new_worker}/exe").strip() == "/tmp/lys-wm-next"
@@ -131,7 +131,7 @@ try:
         before = windows()
         running = worker()
         errors = kms_errors()
-        status, output = machine.execute(lysctl(f"wm upgrade {wrapper}") + " 2>&1")
+        status, output = machine.execute(lysctl(f"compositor upgrade {wrapper}") + " 2>&1")
         print(output)
         assert status != 0 and "keeps running" in output and f"killed the new lys-wm at {stage}" in output, f"{stage}: {output}"
         machine.wait_until_fails("pgrep -x lys-wm-fails", timeout=30)
@@ -157,7 +157,7 @@ try:
 
     machine.succeed("cp -L /tmp/lys-wm-next /tmp/lys-wm-third && chmod a+rx /tmp/lys-wm-third")
     before = windows()
-    print(machine.succeed(lysctl("wm upgrade /tmp/lys-wm-third") + " 2>&1"))
+    print(machine.succeed(lysctl("compositor upgrade /tmp/lys-wm-third") + " 2>&1"))
     machine.succeed("pgrep -x lys-wm-third")
     check_kept(before, "the second upgrade")
 
@@ -165,7 +165,7 @@ try:
     machine.succeed(start(params["xterm"]))
     machine.wait_until_succeeds(lysctl("window list --json") + " | jq -e 'map(select(.app_id | test(\"XTerm|xterm\"))) | length == 1'", timeout=90)
     with_xterm = windows()
-    print(machine.succeed(lysctl("wm upgrade /tmp/lys-wm-next") + " 2>&1"))
+    print(machine.succeed(lysctl("compositor upgrade /tmp/lys-wm-next") + " 2>&1"))
     machine.succeed("pgrep -x lys-wm-next")
     check_kept(with_xterm, "the upgrade with an XTerm window open")
     machine.succeed("pgrep -u alice xterm")
@@ -180,7 +180,7 @@ try:
     assert machine.succeed("pgrep -u alice -x Xwayland").strip() == xwayland, "Xwayland stopped while a client without a window was connected"
     machine.succeed(f"kill -0 {bell}")
     wayland_only = windows()
-    print(machine.succeed(lysctl("wm upgrade /tmp/lys-wm-third") + " 2>&1"))
+    print(machine.succeed(lysctl("compositor upgrade /tmp/lys-wm-third") + " 2>&1"))
     machine.succeed("pgrep -x lys-wm-third")
     check_kept(wayland_only, "the upgrade that kept Xwayland for a client without a window")
     assert machine.succeed("pgrep -u alice -x Xwayland").strip() == xwayland, "Xwayland did not move with the session"
@@ -197,7 +197,7 @@ try:
     machine.wait_until_fails("pgrep -u alice -x xprop", timeout=30)
     machine.succeed("pgrep -u alice -x Xwayland")
     wayland_only = windows()
-    print(machine.succeed(lysctl("wm upgrade /tmp/lys-wm-next") + " 2>&1"))
+    print(machine.succeed(lysctl("compositor upgrade /tmp/lys-wm-next") + " 2>&1"))
     machine.succeed("pgrep -x lys-wm-next")
     machine.fail("pgrep -u alice -x Xwayland")
     check_kept(wayland_only, "the upgrade that dropped an Xwayland no client was connected to")
@@ -210,7 +210,7 @@ try:
     machine.succeed(as_alice(f"{params['headless_foot']} {head_display}") + " > /dev/null 2>&1 &")
     machine.wait_until_succeeds(f"{headless(head_socket, 'window list --json')} | jq -e 'length == 1'", timeout=60)
     first = json.loads(machine.succeed(headless(head_socket, "window list --json")))
-    print(machine.succeed(headless(head_socket, "wm upgrade /tmp/lys-wm-third") + " 2>&1"))
+    print(machine.succeed(headless(head_socket, "compositor upgrade /tmp/lys-wm-third") + " 2>&1"))
     second = json.loads(machine.succeed(headless(head_socket, "window list --json")))
     assert layout(first) == layout(second), f"headless: {second}, was {first}"
     machine.succeed(f"kill -0 {first[0]['pid']}")
