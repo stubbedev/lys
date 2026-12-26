@@ -69,7 +69,7 @@ type Server struct {
 	initialized bool
 	client      string
 	inflight    map[string]context.CancelFunc
-	writeErr    error
+	fail        context.CancelCauseFunc
 }
 
 // NewServer serves reg; policy returns the policy for the chat named by a
@@ -80,64 +80,99 @@ func NewServer(reg *Registry, policy func(chatID string) Policy) *Server {
 
 // Serve answers each request on its own goroutine, so a call waiting on a
 // confirmation dialog holds up neither pings nor other calls, and returns
-// once in has ended and every request has been answered.
+// once in has ended and every request has been answered. A message that
+// cannot be written to out, or ctx ending, cancels the calls under way and
+// ends Serve with that error; the read of in then under way ends with in.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
+	serving, fail := context.WithCancelCause(ctx)
+	defer fail(nil)
 	s.mu.Lock()
-	s.out = out
+	s.out, s.fail = out, fail
 	s.mu.Unlock()
+	lines := linesOf(in, serving.Done())
 	var wg sync.WaitGroup
-	reader := bufio.NewReaderSize(in, 1<<20)
 	var readErr error
-	for {
-		line, err := reader.ReadBytes('\n')
-		if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 {
-			s.handleLine(ctx, &wg, trimmed)
-		}
-		if err != nil {
-			if !errors.Is(err, io.EOF) {
-				readErr = fmt.Errorf("read request: %w", err)
+	for reading := true; reading; {
+		select {
+		case <-serving.Done():
+			reading = false
+		case line := <-lines:
+			if trimmed := bytes.TrimSpace(line.text); len(trimmed) > 0 {
+				s.handleLine(serving, &wg, trimmed)
 			}
-			break
+			if line.err != nil {
+				reading = false
+				if !errors.Is(line.err, io.EOF) {
+					readErr = fmt.Errorf("read request: %w", line.err)
+				}
+			}
 		}
 	}
 	wg.Wait()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return errors.Join(readErr, s.writeErr)
+	return errors.Join(readErr, context.Cause(serving))
 }
+
+type incomingLine struct {
+	text []byte
+	err  error
+}
+
+// linesOf reads the lines of in on a goroutine of its own, the last with the
+// error that ended them, until in or stop ends.
+func linesOf(in io.Reader, stop <-chan struct{}) <-chan incomingLine {
+	lines := make(chan incomingLine)
+	go func() {
+		reader := bufio.NewReaderSize(in, 1<<20)
+		for {
+			text, err := reader.ReadBytes('\n')
+			select {
+			case lines <- incomingLine{text, err}:
+			case <-stop:
+				return
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return lines
+}
+
+var toolsChanged = []byte(`{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}`)
 
 // NotifyToolsChanged tells an initialized client that the tool list
 // changed; before the client has initialized there is nothing to tell.
-func (s *Server) NotifyToolsChanged() error {
+func (s *Server) NotifyToolsChanged() {
 	s.mu.Lock()
 	initialized := s.initialized
 	s.mu.Unlock()
-	if !initialized {
-		return nil
+	if initialized {
+		s.write(toolsChanged)
 	}
-	return s.send(map[string]any{"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
 }
 
-func (s *Server) send(v any) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Errorf("encode message: %w", err)
-	}
+// write sends one message; one that cannot be written ends Serve.
+func (s *Server) write(message []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.out == nil {
-		return errors.New("mcp: server not running")
+	if _, err := s.out.Write(slices.Concat(message, []byte{'\n'})); err != nil {
+		s.fail(fmt.Errorf("write message: %w", err))
 	}
-	if _, err := s.out.Write(append(b, '\n')); err != nil {
-		err = fmt.Errorf("write message: %w", err)
-		s.writeErr = errors.Join(s.writeErr, err)
-		return err
+}
+
+// reply answers a request. A result that has no encoding is answered with
+// that error, so that the client does not wait for it.
+func (s *Server) reply(r rpcResponse) {
+	message, err := json.Marshal(r)
+	if err != nil {
+		s.sendError(r.ID, codeInternalError, "encode the reply: "+err.Error())
+		return
 	}
-	return nil
+	s.write(message)
 }
 
 func (s *Server) sendError(id json.RawMessage, code int, message string) {
-	_ = s.send(rpcResponse{JSONRPC: "2.0", ID: id, Error: &rpcError{Code: code, Message: message}})
+	s.reply(rpcResponse{JSONRPC: "2.0", ID: id, Error: &rpcError{Code: code, Message: message}})
 }
 
 func (s *Server) handleLine(ctx context.Context, wg *sync.WaitGroup, line []byte) {
@@ -181,10 +216,10 @@ func (s *Server) handleLine(ctx context.Context, wg *sync.WaitGroup, line []byte
 			return
 		}
 		if rerr != nil {
-			_ = s.send(rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: rerr})
+			s.reply(rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: rerr})
 			return
 		}
-		_ = s.send(rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: result})
+		s.reply(rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: result})
 	})
 }
 

@@ -9,11 +9,13 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 func serveOne(t *testing.T, srv *Server, request string) map[string]any {
@@ -29,10 +31,12 @@ func serveOne(t *testing.T, srv *Server, request string) map[string]any {
 	return resp
 }
 
-func dataServer(data any) *Server {
+func dataServer(data any) *Server { return resultServer(Result{Data: data}) }
+
+func resultServer(result Result) *Server {
 	settings := DefaultSettings()
 	tool := testTool("mail_list", op.Read, func(context.Context, json.RawMessage) (Result, error) {
-		return Result{Data: data}, nil
+		return result, nil
 	})
 	reg := NewRegistry([]Group{testGroupWith("mail", tool)}, settings, nil, nil)
 	return NewServer(reg, func(string) Policy { return Policy{Settings: settings} })
@@ -200,20 +204,82 @@ func TestServerAnswersWhileACallWaitsAndCancelsIt(t *testing.T) {
 	}
 }
 
+type brokenPipe struct{}
+
+func (brokenPipe) Write([]byte) (int, error) { return 0, syscall.EPIPE }
+
+func TestAMessageThatCannotBeWrittenEndsServe(t *testing.T) {
+	for name, line := range map[string]string{
+		"a result":         `{"jsonrpc":"2.0","id":1,"method":"ping"}`,
+		"an error":         `{"jsonrpc":"2.0","id":1,"method":"nope"}`,
+		"a malformed line": `not json`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			settings := DefaultSettings()
+			cancelled := make(chan struct{})
+			called := make(chan struct{})
+			tool := testTool("mail_list", op.Read, func(ctx context.Context, _ json.RawMessage) (Result, error) {
+				close(called)
+				<-ctx.Done()
+				close(cancelled)
+				return Result{}, ctx.Err()
+			})
+			srv := NewServer(NewRegistry([]Group{testGroupWith("mail", tool)}, settings, nil, nil), func(string) Policy { return Policy{Settings: settings} })
+			in, client := io.Pipe()
+			defer func() { _ = client.Close() }()
+			served := make(chan error, 1)
+			go func() { served <- srv.Serve(context.Background(), in, brokenPipe{}) }()
+			write := func(line string) {
+				if _, err := io.WriteString(client, line+"\n"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"mail_list"}}`)
+			waittest.For(t, called, "the call to be under way")
+			write(line)
+			if err := waittest.For(t, served, "Serve to end while its input stays open"); !errors.Is(err, syscall.EPIPE) {
+				t.Errorf("Serve = %v, want %v", err, syscall.EPIPE)
+			}
+			waittest.For(t, cancelled, "the call nobody waits for to be cancelled")
+		})
+	}
+}
+
+func TestServeEndsWithItsContext(t *testing.T) {
+	in, client := io.Pipe()
+	defer func() { _ = client.Close() }()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := dataServer(nil).Serve(ctx, in, io.Discard); !errors.Is(err, context.Canceled) {
+		t.Errorf("Serve = %v, want %v", err, context.Canceled)
+	}
+}
+
+func TestAResultWithoutAnEncodingIsAnsweredWithTheError(t *testing.T) {
+	resp := serveOne(t, resultServer(Result{Text: "cut", Data: json.RawMessage(`{"cut":`)}), `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail_list"}}`)
+	if resp["id"] != float64(1) {
+		t.Errorf("id = %v, want 1", resp["id"])
+	}
+	rerr, _ := resp["error"].(map[string]any)
+	if rerr["code"] != float64(codeInternalError) {
+		t.Errorf("response = %v, want code %d", resp, codeInternalError)
+	}
+}
+
 func TestServerHoldsToolsChangedUntilInitialized(t *testing.T) {
 	srv := dataServer(nil)
 	var out bytes.Buffer
 	if err := srv.Serve(context.Background(), strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	if err := srv.NotifyToolsChanged(); err != nil || out.Len() != 0 {
-		t.Fatalf("notify before initialized = %v, output %q, want nothing sent", err, out.String())
+	if srv.NotifyToolsChanged(); out.Len() != 0 {
+		t.Fatalf("notify before initialized: output %q, want nothing sent", out.String())
 	}
 	if err := srv.Serve(context.Background(), strings.NewReader(`{"jsonrpc":"2.0","method":"notifications/initialized"}`), &out); err != nil {
 		t.Fatal(err)
 	}
-	if err := srv.NotifyToolsChanged(); err != nil || out.String() != `{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}`+"\n" {
-		t.Fatalf("notify after initialized = %v, output %q", err, out.String())
+	if srv.NotifyToolsChanged(); out.String() != `{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}`+"\n" {
+		t.Fatalf("notify after initialized: output %q", out.String())
 	}
 }
 

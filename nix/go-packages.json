@@ -14176,6 +14176,7 @@
       "image/color",
       "math/rand/v2",
       "regexp",
+      "syscall",
       "testing"
     ]
   },

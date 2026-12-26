@@ -62,9 +62,7 @@ func main() {
 			cur = next
 			mu.Unlock()
 			reg.SetSettings(next)
-			if err := srv.NotifyToolsChanged(); err != nil {
-				l.Printf("notify tools changed: %v", err)
-			}
+			srv.NotifyToolsChanged()
 		})
 	}
 	if err := srv.Serve(context.Background(), os.Stdin, os.Stdout); err != nil {
