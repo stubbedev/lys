@@ -89,7 +89,7 @@ func emulate(d eistest.Device) {
 
 func TestLibeiSenderEmulatesThroughTheServer(t *testing.T) {
 	rec := &recorder{}
-	client, err := Pair(rec, testSeat, nil)
+	_, client, err := Pair(rec, testSeat, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestLibeiSenderEmulatesThroughTheServer(t *testing.T) {
 
 func TestLibeiPointerOnlyBindGetsNoKeyboard(t *testing.T) {
 	rec := &recorder{}
-	client, err := Pair(rec, testSeat, nil)
+	_, client, err := Pair(rec, testSeat, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestLibeiAbsoluteDevicesReachTheRegions(t *testing.T) {
 		{X: 0, Y: 0, Width: 1920, Height: 1080, Scale: 1, MappingID: "41"},
 		{X: 1920, Y: 0, Width: 1280, Height: 1024, Scale: 1.5, MappingID: "57"},
 	}
-	client, err := Pair(rec, testSeat, regions)
+	_, client, err := Pair(rec, testSeat, regions)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestLibeiAbsoluteDevicesReachTheRegions(t *testing.T) {
 // touchscreen: binding them alone gets no device.
 func TestLibeiNoRegionsNoAbsoluteDevices(t *testing.T) {
 	rec := &recorder{}
-	client, err := Pair(rec, testSeat, nil)
+	_, client, err := Pair(rec, testSeat, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

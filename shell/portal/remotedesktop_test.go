@@ -519,6 +519,98 @@ func TestRemoteDesktopConnectToEIS(t *testing.T) {
 	}
 }
 
+func (r *rig) connectSender(t *testing.T) *os.File {
+	t.Helper()
+	var fd dbus.UnixFD
+	if err := r.obj.Call(RemoteDesktopIface+".ConnectToEIS", 0, sessA, "org.app", Vardict{}).Store(&fd); err != nil {
+		t.Fatal(err)
+	}
+	f := os.NewFile(uintptr(fd), "eis")
+	t.Cleanup(func() { _ = f.Close() })
+	return f
+}
+
+// senders are the live EIS connections of the session's devices.
+func (r *rig) senders(t *testing.T) []*eis.Sender {
+	t.Helper()
+	_, in, err := r.backend.remote.input(sessA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.eisMu.Lock()
+	defer in.eisMu.Unlock()
+	return slices.Clone(in.senders)
+}
+
+// However a session gives up its devices, the EIS connections that drove
+// them end at both ends, and none ends before.
+func TestASessionsEISConnectionsEndWithItsDevices(t *testing.T) {
+	for name, end := range map[string]func(*testing.T, *rig, *fakeSink){
+		"the app closes the session": func(t *testing.T, r *rig, _ *fakeSink) { r.closeSession(t, sessA) },
+		"the devices are lost": func(t *testing.T, r *rig, sink *fakeSink) {
+			sink.failing.Store("motion")
+			if err := r.notifyErr("NotifyPointerMotion", 1.0, 1.0); err == nil {
+				t.Error("the lost input was reported as sent")
+			}
+		},
+		"the session starts anew": func(t *testing.T, r *rig, _ *fakeSink) { r.remoteStart(t, Vardict{}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, sink := remoteRig(t, nil)
+			serveDialogs(t, r, true)
+			r.remoteStart(t, Vardict{})
+			clients := []*os.File{r.connectSender(t), r.connectSender(t)}
+			senders := r.senders(t)
+			if len(senders) != len(clients) {
+				t.Fatalf("%d connections for %d clients", len(senders), len(clients))
+			}
+			for i, s := range senders {
+				if disconnected(s) {
+					t.Fatalf("connection %d ended while its session runs", i)
+				}
+			}
+			end(t, r, sink)
+			for i, client := range clients {
+				waittest.For(t, senders[i].Done(), "the serving goroutine to end")
+				ended := make(chan error, 1)
+				go func() {
+					_, err := io.Copy(io.Discard, client)
+					ended <- err
+				}()
+				if err := waittest.For(t, ended, "the client's connection to end"); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+}
+
+func TestAnEISClientThatLeavesIsForgotten(t *testing.T) {
+	r, _ := remoteRig(t, nil)
+	serveDialogs(t, r, true)
+	r.remoteStart(t, Vardict{})
+	first := r.connectSender(t)
+	left := r.senders(t)[0]
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waittest.For(t, left.Done(), "the connection of the client that left to end")
+	r.connectSender(t)
+	if got := r.senders(t); len(got) != 1 || got[0] == left || disconnected(got[0]) {
+		t.Errorf("%d connections are kept, want only the live one", len(got))
+	}
+}
+
+func TestClosedDevicesTakeNoEISClient(t *testing.T) {
+	in := &remoteInput{sink: &fakeSink{}, granted: allDevices}
+	if err := in.close(); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := in.connect(eisInput{in: in}, nil); f != nil || err == nil || !strings.Contains(err.Error(), "devices are closed") {
+		t.Errorf("connecting to closed devices = %v, %v", f, err)
+	}
+}
+
 type inputLoss struct {
 	name string
 	// lost is the prefix of the record that fails to arrive.

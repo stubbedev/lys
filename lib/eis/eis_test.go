@@ -9,8 +9,8 @@ import (
 // socket is made or any byte is sent; it never falls back to a default.
 func TestAnEmptySeatNameIsRefused(t *testing.T) {
 	const want = "eis: the seat name is empty: the client lists the seat and its devices by it"
-	if f, err := Pair(&recorder{}, "", nil); f != nil || err == nil || err.Error() != want {
-		t.Errorf("Pair with no seat = %v, %v; want %q", f, err, want)
+	if s, f, err := Pair(&recorder{}, "", nil); s != nil || f != nil || err == nil || err.Error() != want {
+		t.Errorf("Pair with no seat = %v, %v, %v; want %q", s, f, err, want)
 	}
 	if err := Serve(nil, &recorder{}, "", nil); err == nil || err.Error() != want {
 		t.Errorf("Serve with no seat = %v; want %q", err, want)
@@ -22,8 +22,8 @@ func TestAnEmptySeatNameIsRefused(t *testing.T) {
 func TestARegionWithoutAnAreaIsRefused(t *testing.T) {
 	const want = "eis: region 1 is 0x1080 at scale 1: a region needs an area and a positive scale"
 	regions := []Region{{Width: 1920, Height: 1080, Scale: 1}, {X: 1920, Height: 1080, Scale: 1}}
-	if f, err := Pair(&recorder{}, testSeat, regions); f != nil || err == nil || err.Error() != want {
-		t.Errorf("Pair = %v, %v; want %q", f, err, want)
+	if s, f, err := Pair(&recorder{}, testSeat, regions); s != nil || f != nil || err == nil || err.Error() != want {
+		t.Errorf("Pair = %v, %v, %v; want %q", s, f, err, want)
 	}
 	if err := Serve(nil, &recorder{}, testSeat, []Region{{Width: 1, Height: 1}}); err == nil {
 		t.Error("Serve took a region at scale 0")

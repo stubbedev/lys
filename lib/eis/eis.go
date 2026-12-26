@@ -18,6 +18,7 @@ import (
 	"syscall"
 
 	"github.com/stubbedev/lys/lib/logutil"
+	"github.com/stubbedev/lys/lib/peergone"
 )
 
 // Handler receives the emulated input.
@@ -125,30 +126,54 @@ const deviceTypeVirtual = 1
 // count up from 1.
 const serverIDBase = 0xff00_0000_0000_0000
 
+// Sender is the served end of a libei sender context's connection.
+type Sender struct {
+	conn *net.UnixConn
+	done chan struct{}
+}
+
+// Close disconnects the client. It does not wait for the Handler, so a
+// Handler may call it; Done says when the last call to it has returned.
+func (s *Sender) Close() error {
+	if err := s.conn.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+		return fmt.Errorf("eis: disconnect the client: %w", err)
+	}
+	return nil
+}
+
+// Done is closed once the client is disconnected, by either end, and the
+// Handler gets nothing more.
+func (s *Sender) Done() <-chan struct{} {
+	return s.done
+}
+
 // Pair makes a socket pair, serves h on one end as seat over regions
-// and returns the other for the client.
-func Pair(h Handler, seat string, regions []Region) (*os.File, error) {
+// until the client leaves or the Sender is closed, and returns the other
+// end for the client.
+func Pair(h Handler, seat string, regions []Region) (*Sender, *os.File, error) {
 	if err := checkSeat(seat); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := checkRegions(regions); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	conn, client, err := socketPair()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	s := &Sender{conn: conn, done: make(chan struct{})}
 	go func() {
+		defer close(s.done)
 		defer func() { _ = conn.Close() }()
 		warnCutOff(seat, Serve(conn, h, seat, regions))
 	}()
-	return client, nil
+	return s, client, nil
 }
 
 // warnCutOff logs why the client of seat is being disconnected, unless it was
 // the client or a Close that ended the connection.
 func warnCutOff(seat string, err error) {
-	if err == nil || errors.Is(err, net.ErrClosed) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) {
+	if err == nil || errors.Is(err, net.ErrClosed) || peergone.Is(err) {
 		return
 	}
 	logutil.L().Warn("eis: a client is cut off", slog.String("seat", seat), slog.Any("err", err))

@@ -116,6 +116,49 @@ type remoteInput struct {
 	heldMu sync.Mutex
 	// keys and buttons are the evdev codes down, oldest first.
 	keys, buttons []uint32
+
+	eisMu sync.Mutex
+	// senders are the app's EIS connections, which end with the devices.
+	senders []*eis.Sender
+	closed  bool
+}
+
+// connect hands out an EIS connection that drives h until the devices
+// close; closed devices are an error.
+func (in *remoteInput) connect(h eis.Handler, regions []eis.Region) (*os.File, error) {
+	in.eisMu.Lock()
+	defer in.eisMu.Unlock()
+	if in.closed {
+		return nil, errors.New("connect to EIS: the session's devices are closed")
+	}
+	sender, client, err := eis.Pair(h, shellName, regions)
+	if err != nil {
+		return nil, err
+	}
+	in.senders = append(slices.DeleteFunc(in.senders, disconnected), sender)
+	return client, nil
+}
+
+func disconnected(s *eis.Sender) bool {
+	select {
+	case <-s.Done():
+		return true
+	default:
+		return false
+	}
+}
+
+// disconnect ends the EIS connections and refuses new ones.
+func (in *remoteInput) disconnect() error {
+	in.eisMu.Lock()
+	defer in.eisMu.Unlock()
+	in.closed = true
+	var errs []error
+	for _, s := range in.senders {
+		errs = append(errs, s.Close())
+	}
+	in.senders = nil
+	return errors.Join(errs...)
 }
 
 // key presses or releases an evdev key.
@@ -147,13 +190,13 @@ func press(held *[]uint32, send func(code uint32, pressed bool) error, code uint
 	return nil
 }
 
-// close releases the keys, buttons and touch points down, the last one
-// pressed first, and closes the devices: a compositor need not release
-// what a virtual device held when it went away.
+// close ends the EIS connections, releases the keys, buttons and touch
+// points down, the last one pressed first, and closes the devices: a
+// compositor need not release what a virtual device held when it went away.
 func (in *remoteInput) close() error {
+	errs := []error{in.disconnect()}
 	in.heldMu.Lock()
 	defer in.heldMu.Unlock()
-	var errs []error
 	for _, code := range slices.Backward(in.keys) {
 		errs = append(errs, in.sink.Key(code, false))
 	}
@@ -164,7 +207,7 @@ func (in *remoteInput) close() error {
 	errs = append(errs, in.touchCancel())
 	in.sink.Close()
 	if err := errors.Join(errs...); err != nil {
-		return fmt.Errorf("release what the session's devices hold: %w", err)
+		return fmt.Errorf("close the session's devices: %w", err)
 	}
 	return nil
 }
@@ -946,7 +989,8 @@ func (e eisInput) ScrollStop(x, y bool) {
 // ConnectToEIS hands the app an EIS socket for the started session,
 // which libei clients prefer to the Notify* calls, with an absolute
 // region per monitor stream carrying the stream's mapping_id; godbus
-// closes this end's copy once the reply is out.
+// closes this end's copy once the reply is out. The connection ends with
+// the session.
 func (o remoteDesktopObject) ConnectToEIS(session dbus.ObjectPath, _ string, _ Vardict) (*os.File, *dbus.Error) {
 	s, in, err := o.r.input(session)
 	if err != nil {
@@ -956,7 +1000,7 @@ func (o remoteDesktopObject) ConnectToEIS(session dbus.ObjectPath, _ string, _ V
 	if err != nil {
 		return nil, dbusx.Failed(err.Error())
 	}
-	f, err := eis.Pair(eisInput{in: in, box: box, lost: func(err error) { o.r.inputLost(s, in, err) }}, shellName, regions)
+	f, err := in.connect(eisInput{in: in, box: box, lost: func(err error) { o.r.inputLost(s, in, err) }}, regions)
 	if err != nil {
 		return nil, dbusx.Failed(err.Error())
 	}

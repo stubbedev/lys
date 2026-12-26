@@ -80,8 +80,9 @@ returning false skips the cycle. Optional interfaces:
 `eis` is an EIS server, the receiving end of libei. A portal's `ConnectToEIS`
 hands the app one end of a socket pair.
 
-- `Pair` makes the pair, serves a `Handler` on one end and returns the client's
-  end. `Serve` runs on an existing connection.
+- `Pair` makes the pair, serves a `Handler` on one end and returns a `Sender`,
+  which disconnects the client when it is closed, and the client's end. `Serve`
+  runs on an existing connection.
 - Both advertise a named seat with a pointer and a keyboard, plus an absolute
   pointer and a touchscreen over the given `Region`s, and replay emulated input
   onto the `Handler`.
@@ -564,6 +565,7 @@ real `localedef` output for tests.
 | `assetfile` | `Open` opens an asset without blocking and rejects anything but a regular file within a size limit; `Read` reads one whole and `Map` maps one read-only, as fonts are |
 | `livedb` | The SQLite databases the process has open. Closing any descriptor of a file drops the process's POSIX record locks on it, SQLite's included, so a store marks its database with `Hold` while it is open, and what reads files the user names uses `Open`, which refuses a held database, its `-wal` and its `-shm` with `ErrLive` |
 | `xdg` | `Env` resolves base directories (`ConfigHome`, `StateDir`, …), an app's directory under each, the system directories (`DataDirs`, `ConfigDirs`), the search paths files are looked up along (`DataSearchPath`, `ConfigSearchPath`: the home directory, then the system ones, relative entries ignored), and `user-dirs.dirs` via `UserDir`. `xdg.OS` reads the process environment |
+| `peergone` | Whether a failed read or write on a socket means its peer has left: `Is` holds for `EPIPE` and `ECONNRESET` |
 | `peercred` | Who is at a Unix socket's other end: `Of` reads its `Credentials` (uid, gid, pid, from `SO_PEERCRED`), `PIDFDOf` opens a `PIDFD` of that process (`SO_PEERPIDFD`), which keeps naming it after its pid is reused and tells whether it has `Exited`; `OfFD` and `PIDFDOfFD` do the same for a raw connected socket descriptor. `Adopt` takes over a pidfd handed over by other means, such as a bus's `ProcessFD`. A kernel before Linux 6.5 has none: `ErrNoPIDFD` |
 | `parallel` | `Background` is how many goroutines background work (image decodes) may keep running: one fewer than GOMAXPROCS and at least one, so a frame loop in the same process always finds a processor. `Each` runs a function over every index of a range on that many goroutines, each with its own worker state, on the caller alone when that is one |
 | `lru` | `Cache` is the byte-budget least-recently-used map every decoded or rendered cache shares (shaped text, glyph, shadow and path masks, stylesheet images): `Get` refreshes an entry, `Fetch` builds a missing one outside the lock and keeps the first of two racing builds, `Put` evicts the coldest entries past the budget and always keeps the one put; entries live in shared chunks, so churn allocates nothing |

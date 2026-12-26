@@ -123,7 +123,7 @@ func TestTheContextTypesDoNotCross(t *testing.T) {
 		t.Errorf("a sender got the receiver's seat: %q", sender.Log)
 	}
 
-	client, err := Pair(&recorder{}, testSeat, nil)
+	_, client, err := Pair(&recorder{}, testSeat, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

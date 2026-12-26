@@ -27,7 +27,10 @@ func libraryLog(t *testing.T) *logtest.Log {
 // it sent, by the server of a sender and that of a receiver alike.
 func TestAClientThatBreaksTheProtocolIsWarnedOf(t *testing.T) {
 	for name, connect := range map[string]func() (*os.File, error){
-		"sender": func() (*os.File, error) { return Pair(&recorder{}, testSeat, nil) },
+		"sender": func() (*os.File, error) {
+			_, client, err := Pair(&recorder{}, testSeat, nil)
+			return client, err
+		},
 		"receiver": func() (*os.File, error) {
 			_, client, err := NewReceiver(testSeat, testKeymap)
 			return client, err
