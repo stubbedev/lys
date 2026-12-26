@@ -322,13 +322,16 @@ func (n nm) activeAccessPoint(ctx context.Context, path dbus.ObjectPath) (Access
 }
 
 // ActiveSSID is the SSID of the access point the device is on, "" when
-// it is on none or NM cannot be asked.
-func (w *Wifi) ActiveSSID(ctx context.Context) string {
+// it is on none.
+func (w *Wifi) ActiveSSID(ctx context.Context) (string, error) {
 	ap, on, err := w.nm.activeAccessPoint(ctx, w.Device)
-	if err != nil || !on {
-		return ""
+	if err != nil {
+		return "", fmt.Errorf("read the network in use: %w", err)
 	}
-	return ap.Name()
+	if !on {
+		return "", nil
+	}
+	return ap.Name(), nil
 }
 
 // KnownSSIDs are the SSIDs a saved profile exists for.

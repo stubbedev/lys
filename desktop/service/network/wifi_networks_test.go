@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -46,6 +47,35 @@ func TestNetworksAreThoseInRangeAndThoseSaved(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("networks = %+v\nwant %+v", got, want)
+	}
+}
+
+func TestTheNetworkInUseIsToldApartFromOneThatCannotBeRead(t *testing.T) {
+	fx, w := wifiFixture(t, nil)
+	home := fx.nm.wifi.addAP(fakeAP{ssid: "home", strength: 30})
+	const mistyped = dbus.ObjectPath("/mistyped")
+	if _, err := prop.Export(fx.nm.conn, mistyped, prop.Map{nmbus.AccessPoint: {"Ssid": {Value: "home"}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		active dbus.ObjectPath
+		want   string
+		fails  bool
+	}{
+		{"none", rootPath, "", false},
+		{"one in range", home, "home", false},
+		{"one taken away since", home + "0", "", false},
+		{"one that cannot be understood", mistyped, "", true},
+	} {
+		fx.nm.wifi.props.SetMust(nmbus.Wireless, "ActiveAccessPoint", tc.active)
+		got, err := w.ActiveSSID(t.Context())
+		if got != tc.want || (err != nil) != tc.fails {
+			t.Errorf("%s: %q, %v; want %q", tc.name, got, err, tc.want)
+		}
+		if _, err := w.Networks(t.Context()); (err != nil) != tc.fails {
+			t.Errorf("%s: listing the networks: %v", tc.name, err)
+		}
 	}
 }
 

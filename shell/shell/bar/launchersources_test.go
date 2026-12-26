@@ -64,6 +64,7 @@ func TestWithoutATransmitterOrItsSwitchesThereIsNoAirplaneMode(t *testing.T) {
 type fakeWifiDevice struct {
 	aps        []network.AccessPoint
 	active     string
+	activeErr  error
 	known      map[string]bool
 	connectErr error
 	joined     []dbus.ObjectPath
@@ -75,8 +76,8 @@ type fakeWifiDevice struct {
 func (f *fakeWifiDevice) AccessPoints(context.Context) ([]network.AccessPoint, error) {
 	return f.aps, nil
 }
-func (f *fakeWifiDevice) ActiveSSID(context.Context) string { return f.active }
-func (f *fakeWifiDevice) KnownSSIDs() map[string]bool       { return f.known }
+func (f *fakeWifiDevice) ActiveSSID(context.Context) (string, error) { return f.active, f.activeErr }
+func (f *fakeWifiDevice) KnownSSIDs() map[string]bool                { return f.known }
 func (f *fakeWifiDevice) ConnectAndWait(_ context.Context, ap dbus.ObjectPath, password string, _ func(network.DeviceState)) error {
 	f.joined, f.password = append(f.joined, ap), password
 	return f.connectErr
@@ -186,6 +187,18 @@ func TestDisconnectingAndForgettingOnlyTouchTheNetworkNamed(t *testing.T) {
 	}
 	if err := w.Forget(context.Background(), "Cabin"); err != nil || !slices.Equal(dev.forgot, []string{"Cabin"}) {
 		t.Errorf("forget: %v, forgot %v", err, dev.forgot)
+	}
+}
+
+func TestANetworkInUseThatCannotBeReadFailsWhatNeedsIt(t *testing.T) {
+	dev := wifiDevice()
+	dev.activeErr = errors.New("no answer")
+	w := launcherWifi{dev: dev}
+	if nets, err := w.Networks(context.Background()); !errors.Is(err, dev.activeErr) {
+		t.Errorf("listed %+v, %v", nets, err)
+	}
+	if err := w.Disconnect(context.Background(), "Home"); !errors.Is(err, dev.activeErr) || errors.Is(err, search.ErrWifiGone) || dev.left != 0 {
+		t.Errorf("disconnecting: %v, left %d", err, dev.left)
 	}
 }
 

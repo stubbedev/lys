@@ -77,8 +77,8 @@ func TestVMConnectsWithThePasswordAndForgets(t *testing.T) {
 	if err := w.ConnectAndWait(t.Context(), ap.Path, vmPassword, nil); err != nil {
 		t.Fatalf("connecting with the password: %v", err)
 	}
-	if got := w.ActiveSSID(t.Context()); got != vmSSID {
-		t.Fatalf("connected to %q", got)
+	if got, err := w.ActiveSSID(t.Context()); err != nil || got != vmSSID {
+		t.Fatalf("connected to %q, %v", got, err)
 	}
 	if !w.KnownSSIDs()[vmSSID] {
 		t.Fatal("the joined network was not saved")
@@ -125,7 +125,13 @@ func TestVMAProxySetOnASavedNetworkKeepsItsPassword(t *testing.T) {
 	if err := w.Disconnect(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	waittest.UntilSlow(t, func() bool { return w.ActiveSSID(t.Context()) == "" }, "the network to drop")
+	waittest.UntilSlow(t, func() bool {
+		active, err := w.ActiveSSID(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return active == ""
+	}, "the network to drop")
 	if err := w.ConnectAndWait(t.Context(), ap.Path, "", nil); err != nil {
 		t.Fatalf("reconnecting without the password after the proxy was set: %v", err)
 	}

@@ -44,6 +44,7 @@ type fakeNM struct {
 	nextActive    int
 	activateErr   *dbus.Error
 	deleteErr     map[dbus.ObjectPath]*dbus.Error
+	settingsErr   map[dbus.ObjectPath]*dbus.Error
 	specifics     []dbus.ObjectPath
 	activations   []dbus.ObjectPath
 	deactivations []dbus.ObjectPath
@@ -605,10 +606,13 @@ type fakeConnection struct {
 
 func (c fakeConnection) GetSettings() (ConnectionDict, *dbus.Error) {
 	c.f.mu.Lock()
-	g := c.f.gathered
+	g, refusal := c.f.gathered, c.f.settingsErr[c.path]
 	c.f.mu.Unlock()
 	if g != nil {
 		g.arrive()
+	}
+	if refusal != nil {
+		return nil, refusal
 	}
 	d, ok := c.f.profile(c.path)
 	if !ok {

@@ -50,7 +50,11 @@ func (w *Wifi) Networks(ctx context.Context) ([]WifiNetwork, error) {
 	if err != nil {
 		return nil, err
 	}
-	active, saved := w.ActiveSSID(ctx), w.KnownSSIDs()
+	active, err := w.ActiveSSID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	saved := w.KnownSSIDs()
 	networks := make([]WifiNetwork, 0, len(aps)+len(saved))
 	for _, ap := range Strongest(aps) {
 		name := ap.Name()

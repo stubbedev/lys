@@ -17,7 +17,7 @@ import (
 // drives (*network.Wifi).
 type launcherWifiDevice interface {
 	AccessPoints(ctx context.Context) ([]network.AccessPoint, error)
-	ActiveSSID(ctx context.Context) string
+	ActiveSSID(ctx context.Context) (string, error)
 	KnownSSIDs() map[string]bool
 	ConnectAndWait(ctx context.Context, ap dbus.ObjectPath, password string, progress func(network.DeviceState)) error
 	Disconnect(ctx context.Context) error
@@ -34,7 +34,11 @@ func (w launcherWifi) Networks(ctx context.Context) ([]search.WifiNetwork, error
 	if err != nil {
 		return nil, err
 	}
-	known, active := w.dev.KnownSSIDs(), w.dev.ActiveSSID(ctx)
+	active, err := w.dev.ActiveSSID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	known := w.dev.KnownSSIDs()
 	visible := sortedUniqueAccessPoints(aps, "", known)
 	out := make([]search.WifiNetwork, 0, len(visible)+len(known))
 	inRange := make(map[string]bool, len(visible))
@@ -82,7 +86,11 @@ func (w launcherWifi) Connect(ctx context.Context, ssid, password string) error 
 }
 
 func (w launcherWifi) Disconnect(ctx context.Context, ssid string) error {
-	if w.dev.ActiveSSID(ctx) != ssid {
+	active, err := w.dev.ActiveSSID(ctx)
+	if err != nil {
+		return err
+	}
+	if active != ssid {
 		return fmt.Errorf("%w: %q is not connected", search.ErrWifiGone, ssid)
 	}
 	return w.dev.Disconnect(ctx)

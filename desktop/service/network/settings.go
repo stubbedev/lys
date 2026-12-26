@@ -105,6 +105,9 @@ func (s *Settings) reload(ctx context.Context) error {
 		<-call.Done
 		var dict ConnectionDict
 		if err := call.Store(&dict); err != nil {
+			if !gone(err) {
+				log.Printf("network: leave out the saved connection %s: %v", paths[i], err)
+			}
 			continue
 		}
 		p, err := profileOf(paths[i], dict)

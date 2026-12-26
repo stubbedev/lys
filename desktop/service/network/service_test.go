@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -133,6 +134,30 @@ func TestTheProfilesAreAskedForAllAtOnce(t *testing.T) {
 	}
 	if got := svc.Settings.Profiles(); len(got) != 3 || got[0].ID != "Home" || got[2].ID != "Cafe" {
 		t.Fatalf("the profiles read as %v, want Home, Office and Cafe in NetworkManager's order", got)
+	}
+}
+
+// A profile that cannot be read is left out of the list and logged, unless
+// NetworkManager took it away since it listed it.
+func TestAProfileThatCannotBeReadIsLoggedUnlessItIsGone(t *testing.T) {
+	f := startFakeNM(t)
+	f.addProfile(wifiConnection("Home", "Home", []byte("Home")))
+	refused := f.addProfile(wifiConnection("Office", "Office", []byte("Office")))
+	away := f.addProfile(wifiConnection("Cafe", "Cafe", []byte("Cafe")))
+	f.settingsErr = map[dbus.ObjectPath]*dbus.Error{
+		refused: dbus.NewError(dbusx.StandardErrors+"NoReply", []any{"too slow"}),
+		away:    dbus.NewError(dbusx.NameUnknownObject, []any{"gone"}),
+	}
+	logged := logtest.Capture(t)
+	svc, err := startConnections(t.Context(), f.client(), testOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := svc.Settings.Profiles(); len(got) != 1 || got[0].ID != "Home" {
+		t.Errorf("the profiles read as %v, want Home alone", got)
+	}
+	if got := logged.String(); !strings.Contains(got, string(refused)) || !strings.Contains(got, "too slow") || strings.Contains(got, string(away)) {
+		t.Errorf("logged %q, want why %s was left out and nothing of %s", got, refused, away)
 	}
 }
 

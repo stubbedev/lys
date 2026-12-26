@@ -126,7 +126,9 @@ func (c *nmControl) read(ctx context.Context) (netState, error) {
 	if st.aps, err = c.svc.Wifi.AccessPoints(ctx); err != nil {
 		return netState{}, fmt.Errorf("list the Wi-Fi networks: %w", err)
 	}
-	st.active = c.svc.Wifi.ActiveSSID(ctx)
+	if st.active, err = c.svc.Wifi.ActiveSSID(ctx); err != nil {
+		return netState{}, err
+	}
 	st.known = c.svc.Wifi.KnownSSIDs()
 	return st, nil
 }
