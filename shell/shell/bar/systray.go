@@ -1061,7 +1061,9 @@ func (m *systrayModule) bindAccels(it sni.Item, nodes []sni.MenuItem) {
 func (m *systrayModule) unbindAccels() {
 	if b := m.binder(); b != nil {
 		for _, spec := range m.accelKeys {
-			_ = b.RemoveAccel(spec)
+			if err := b.RemoveAccel(spec); err != nil {
+				log.Printf("systray: drop the shortcut %s: %v", spec, err)
+			}
 		}
 	}
 	m.accelKeys = nil

@@ -27,7 +27,7 @@ func TestANotificationReachesItsSenderUntilItLeavesTheBus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = server.Release() })
+	t.Cleanup(server.Release)
 	app := bus.Conn(t)
 	var id uint32
 	err = app.Object(fdnotify.Interface, fdnotify.Path).Call(fdnotify.Interface+".Notify", 0,

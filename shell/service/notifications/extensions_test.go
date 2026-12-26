@@ -25,7 +25,7 @@ func TestTheServerAdvertisesHyperlinksAndInlineReply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = server.Release() })
+	t.Cleanup(server.Release)
 	var caps []string
 	if err := bus.Conn(t).Object(fdnotify.Interface, fdnotify.Path).Call(fdnotify.Interface+".GetCapabilities", 0).Store(&caps); err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestAReplyIsSentAsNotificationRepliedToARealClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = server.Release() })
+	t.Cleanup(server.Release)
 	client := bus.Conn(t)
 	signals, _ := dbusxtest.Signals(t, client, 8, dbus.WithMatchInterface(fdnotify.Interface))
 	obj := client.Object(fdnotify.Interface, fdnotify.Path)

@@ -20,11 +20,7 @@ func TestNotificationActionsReachAppsFromTheShellsOwnServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := server.Release(); err != nil {
-			t.Errorf("release the notification server: %v", err)
-		}
-	})
+	t.Cleanup(server.Release)
 	n := Vardict{
 		"title":                 dbus.MakeVariant("Hello"),
 		"default-action":        dbus.MakeVariant("app.open"),

@@ -28,7 +28,7 @@ func serveToClient(t *testing.T, bus *dbustest.Bus, svc *Service) *notifications
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = server.Release() })
+	t.Cleanup(server.Release)
 	shellbustest.Own(t, conn)
 	return notificationsipc.NewClient(bus.Conn(t))
 }

@@ -544,7 +544,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 			if err != nil {
 				log.Printf("notifications: daemon: %v", err)
 			} else {
-				s.down.add(func() { _ = server.Release() })
+				s.down.add(server.Release)
 			}
 		}
 		if s.ctx.Battery != nil {

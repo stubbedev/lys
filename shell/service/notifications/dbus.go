@@ -48,10 +48,7 @@ func Serve(conn *dbus.Conn, svc *Service) (*Server, error) {
 }
 
 // Release drops the name and unexports the objects.
-func (s *Server) Release() error {
-	s.release()
-	return nil
-}
+func (s *Server) Release() { s.release() }
 
 // Notify handles the spec's Notify call; sender is the caller's unique
 // name, which the bus fills in and the signature leaves out.

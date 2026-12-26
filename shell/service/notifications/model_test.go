@@ -256,7 +256,7 @@ func TestServerNotifyDecodesHints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = server.Release() }()
+	defer server.Release()
 	obj := bus.Conn(t).Object(fdnotify.Interface, fdnotify.Path)
 	var id uint32
 	err = obj.Call(fdnotify.Interface+".Notify", 0, "app", uint32(0), "", "sum", "body", []string{"default", "Open"},
