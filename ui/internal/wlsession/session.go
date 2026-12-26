@@ -1672,9 +1672,7 @@ func (s *Session) step() error {
 		return nil
 	}
 	if err := runThroughProxyNil(ctx.Run); errors.Is(err, wl.ErrContextRunTimeout) {
-		if err := s.wakeDue(ctx); err != nil {
-			return err
-		}
+		s.wakeDue(ctx)
 		return s.dispatchReady(ctx)
 	} else if err := s.asDisconnect(err); err != nil {
 		return err
@@ -1692,7 +1690,8 @@ func (s *Session) step() error {
 func (s *Session) dispatchReady(ctx *wl.Context) error {
 	read, err := ctx.ReadReady()
 	if errors.Is(err, os.ErrDeadlineExceeded) {
-		return s.wakeDue(ctx)
+		s.wakeDue(ctx)
+		return nil
 	}
 	if err != nil {
 		return s.asDisconnect(err)
@@ -1806,12 +1805,12 @@ func (s *Session) SetDeadline(at time.Time) {
 
 // wakeDue drops the wakes a read deadline just answered and arms the
 // earliest one left.
-func (s *Session) wakeDue(ctx *wl.Context) error {
+func (s *Session) wakeDue(ctx *wl.Context) {
 	now := time.Now()
 	s.wakeMu.Lock()
 	defer s.wakeMu.Unlock()
 	if s.closed.Load() {
-		return nil
+		return
 	}
 	kept := s.wakes[:0]
 	for _, at := range s.wakes {
@@ -1825,7 +1824,6 @@ func (s *Session) wakeDue(ctx *wl.Context) error {
 	}
 	s.armed = now
 	s.armEarliest(ctx)
-	return nil
 }
 
 func (s *Session) armEarliest(ctx *wl.Context) {
