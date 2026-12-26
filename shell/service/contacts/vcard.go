@@ -117,13 +117,17 @@ func propertyValue(p contentline.Property) string {
 func unfoldQuoted(data string) []string {
 	lines := contentline.Unfold(data)
 	out := lines[:0]
+	var parts []string
 	for i := 0; i < len(lines); i++ {
-		line := lines[i]
-		for strings.Contains(strings.ToUpper(line), "QUOTED-PRINTABLE") && strings.HasSuffix(line, "=") && i+1 < len(lines) {
-			i++
-			line = line[:len(line)-1] + lines[i]
+		parts = append(parts[:0], lines[i])
+		if strings.Contains(strings.ToUpper(lines[i]), "QUOTED-PRINTABLE") {
+			for strings.HasSuffix(lines[i], "=") && i+1 < len(lines) {
+				parts[len(parts)-1] = strings.TrimSuffix(lines[i], "=")
+				i++
+				parts = append(parts, lines[i])
+			}
 		}
-		out = append(out, line)
+		out = append(out, strings.Join(parts, ""))
 	}
 	return out
 }

@@ -17080,6 +17080,9 @@
       "fmt",
       "strings"
     ],
+    "testImports": [
+      "lib/testbuild"
+    ],
     "testExternal": [
       "slices",
       "testing"
@@ -18052,6 +18055,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/testbuild",
       "lib/testhome",
       "secrets/secretstest"
     ],

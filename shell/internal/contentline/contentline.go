@@ -27,17 +27,25 @@ func (p Property) Param(name string) string { return p.Params[name] }
 // Unfold is data's logical lines: a line beginning with a space or a tab
 // continues the one before it; empty lines are dropped.
 func Unfold(data string) []string {
-	var lines []string
-	for raw := range strings.Lines(data) {
-		line := strings.TrimRight(raw, "\r\n")
-		if (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) && len(lines) > 0 {
-			lines[len(lines)-1] += line[1:]
-			continue
-		}
-		if line != "" {
-			lines = append(lines, line)
+	var lines, folds []string
+	end := func() {
+		if len(folds) > 0 {
+			lines = append(lines, strings.Join(folds, ""))
+			folds = folds[:0]
 		}
 	}
+	for raw := range strings.Lines(data) {
+		line := strings.TrimRight(raw, "\r\n")
+		switch {
+		case line == "":
+		case len(folds) > 0 && (line[0] == ' ' || line[0] == '\t'):
+			folds = append(folds, line[1:])
+		default:
+			end()
+			folds = append(folds, line)
+		}
+	}
+	end()
 	return lines
 }
 

@@ -3,13 +3,32 @@ package contentline
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestUnfoldJoinsContinuedLinesAndDropsEmptyOnes(t *testing.T) {
 	got := Unfold("BEGIN:VCARD\r\nFN:Ada\r\n  Lovelace\r\n\r\nNOTE:a\n\tb\nEND:VCARD")
 	if want := []string{"BEGIN:VCARD", "FN:Ada Lovelace", "NOTE:ab", "END:VCARD"}; !slices.Equal(got, want) {
 		t.Fatalf("%q, want %q", got, want)
+	}
+}
+
+func TestUnfoldKeepsAFoldWithNothingBeforeIt(t *testing.T) {
+	if got, want := Unfold(" A:1\n\n\n 2"), []string{" A:12"}; !slices.Equal(got, want) {
+		t.Fatalf("%q, want %q", got, want)
+	}
+}
+
+func TestUnfoldCopiesALongLineAFixedNumberOfTimes(t *testing.T) {
+	const copies = 16
+	for _, folds := range []int{500, 2000} {
+		data := "PHOTO:" + strings.Repeat(strings.Repeat("A", 74)+"\r\n ", folds)
+		if got := testbuild.Allocated(func() { Unfold(data) }).Bytes; got > uint64(copies*len(data)) {
+			t.Errorf("%d folds: %d bytes allocated to unfold %d", folds, got, len(data))
+		}
 	}
 }
 

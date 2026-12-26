@@ -109,26 +109,55 @@ func Parse(b []byte) (*Component, error) {
 	return root, nil
 }
 
+const quotedPrintable = "QUOTED-PRINTABLE"
+
+// logicalLine is a line gathered from its folds: whether the colon that
+// ends its head has come, and whether the head says it is
+// quoted-printable.
+type logicalLine struct {
+	text           []byte
+	headed, quoted bool
+}
+
+func (l *logicalLine) add(fold string) {
+	unread := max(0, len(l.text)-2*len(quotedPrintable))
+	l.text = append(l.text, fold...)
+	if l.headed {
+		return
+	}
+	var head []byte
+	head, _, l.headed = bytes.Cut(l.text[unread:], []byte{':'})
+	l.quoted = l.quoted || bytes.Contains(bytes.ToUpper(head), []byte(quotedPrintable))
+}
+
+// soft reports a quoted-printable line that ends in a soft line break.
+func (l *logicalLine) soft() bool { return l.quoted && bytes.HasSuffix(l.text, []byte{'='}) }
+
 // unfolded are a file's logical lines: a line beginning with a space
 // or a tab continues the one before it, and so does any line after a
 // quoted-printable one (vCard 2.1) that ends in a soft line break, "=".
 func unfolded(b []byte) []string {
 	var lines []string
-	soft := false
+	var cur logicalLine
+	open := false
 	for raw := range strings.Lines(string(b)) {
 		raw = strings.TrimRight(raw, "\r\n")
-		n := len(lines)
 		switch {
-		case soft:
-			lines[n-1] = strings.TrimSuffix(lines[n-1], "=") + raw
-		case raw != "" && (raw[0] == ' ' || raw[0] == '\t') && n > 0:
-			lines[n-1] += raw[1:]
-		default:
-			lines = append(lines, raw)
+		case open && cur.soft():
+			cur.text = cur.text[:len(cur.text)-1]
+			cur.add(raw)
+			continue
+		case open && raw != "" && (raw[0] == ' ' || raw[0] == '\t'):
+			cur.add(raw[1:])
+			continue
+		case open:
+			lines = append(lines, string(cur.text))
 		}
-		last := lines[len(lines)-1]
-		head, _, _ := strings.Cut(last, ":")
-		soft = strings.HasSuffix(last, "=") && strings.Contains(strings.ToUpper(head), "QUOTED-PRINTABLE")
+		cur, open = logicalLine{text: cur.text[:0]}, true
+		cur.add(raw)
+	}
+	if open {
+		lines = append(lines, string(cur.text))
 	}
 	return lines
 }
