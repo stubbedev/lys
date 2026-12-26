@@ -3,6 +3,8 @@ package compositor
 import (
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/wm/internal/seat"
 )
 
 func TestARepeatRateOfZeroDoesNotRepeat(t *testing.T) {
@@ -109,4 +111,35 @@ func TestAHeldRepeatFiresWhileTheRateRepeats(t *testing.T) {
 			t.Errorf("the held bind repeated %d times, want 2", fired)
 		}
 	})
+}
+
+func TestAVirtualKeyboardThatLeavesStopsOnlyItsOwnRepeat(t *testing.T) {
+	const own, other = 105, 106
+	for name, tc := range map[string]struct {
+		repeats  uint32
+		physical []uint32
+		stops    bool
+	}{
+		"its own key":                         {repeats: own, stops: true},
+		"another key":                         {repeats: other},
+		"its key, held on a keyboard as well": {repeats: own, physical: []uint32{own}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := setup(t)
+			r.on(func() {
+				c := r.comp
+				c.held = tc.physical
+				if err := c.repeatKey(tc.repeats, func() {}); err != nil {
+					t.Fatalf("arming the repeat: %v", err)
+				}
+				v := &virtualKeyboard{c: c, kb: seat.NewVirtualKeyboard(), taken: []uint32{own}}
+				if err := v.gone(); err != nil {
+					t.Errorf("the virtual keyboard leaves: %v", err)
+				}
+				if stopped := c.repeat.held == nil; stopped != tc.stops {
+					t.Errorf("the repeat stopped: %v, want %v", stopped, tc.stops)
+				}
+			})
+		})
+	}
 }

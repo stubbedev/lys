@@ -232,6 +232,7 @@ func (s *Seat) SurfaceDestroyed(target *surface.Surface) error {
 	var err error
 	if s.keyboard.focus == target {
 		s.keyboard.focus = nil
+		s.keyboard.virtual.Clear()
 		err = s.listener.KeyboardFocusChanged(nil)
 	}
 	if s.pointer.focus == target {

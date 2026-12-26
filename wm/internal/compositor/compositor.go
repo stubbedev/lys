@@ -229,6 +229,7 @@ type Compositor struct {
 	deviceOutputs      map[string]wm.OutputMatch
 	primaryOutput      *wm.OutputMatch
 	devices            []backend.Device
+	buttons            seat.Holders[any]
 	leds               xkb.Locks
 	shell              *shell.Shell
 	textures           map[*surface.Surface]texture

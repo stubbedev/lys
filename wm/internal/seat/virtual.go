@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"golang.org/x/sys/unix"
 
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
+	"github.com/stubbedev/lys/wm/internal/wire"
 	"github.com/stubbedev/lys/wm/internal/xkb"
 )
 
@@ -108,6 +110,30 @@ func (s *Seat) VirtualModifiers(v *VirtualKeyboard, mods xkb.Modifiers) error {
 		}
 	}
 	return errs
+}
+
+func (s *Seat) RemoveVirtualKeyboard(v *VirtualKeyboard, at time.Duration) error {
+	held := slices.DeleteFunc(s.keyboard.virtual.Drop(v), s.showsPressed)
+	keyboards := s.focusedKeyboards()
+	var errs error
+	for _, code := range held {
+		serial := s.display.NextSerial()
+		for _, kb := range keyboards {
+			errs = errors.Join(errs, kb.SendKey(serial, wire.Millis(at), code, sw.WlKeyboardKeyStateReleased))
+		}
+	}
+	if len(held) > 0 || v.mods != (xkb.Modifiers{}) {
+		for _, kb := range keyboards {
+			if s.keymaps[kb].v == v {
+				errs = errors.Join(errs, s.useKeymap(kb, nil))
+			}
+		}
+	}
+	return errors.Join(errs, v.Close())
+}
+
+func (s *Seat) showsPressed(code uint32) bool {
+	return slices.Contains(s.keyboard.pressed, code) && !slices.Contains(s.keyboard.grabbed, code)
 }
 
 const maxVirtualKeymap = 1 << 22

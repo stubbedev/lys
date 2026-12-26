@@ -130,6 +130,13 @@ func (c *Compositor) takeEscape(code uint32, pressed bool) (bool, error) {
 	return true, c.fireEscape(a)
 }
 
+func (v *virtualKeyboard) stopRepeat(code uint32) error {
+	if h := v.c.repeat.held; h == nil || h.key != code || slices.Contains(v.c.held, code) {
+		return nil
+	}
+	return v.c.repeat.stop()
+}
+
 func (v *virtualKeyboard) takeEscape(code uint32, pressed bool) (bool, error) {
 	i := slices.Index(v.taken, code)
 	if !pressed {
@@ -137,10 +144,7 @@ func (v *virtualKeyboard) takeEscape(code uint32, pressed bool) (bool, error) {
 			return false, nil
 		}
 		v.taken = slices.Delete(v.taken, i, i+1)
-		if h := v.c.repeat.held; h != nil && h.key == code {
-			return true, v.c.repeat.stop()
-		}
-		return true, nil
+		return true, v.stopRepeat(code)
 	}
 	if i >= 0 {
 		return true, nil

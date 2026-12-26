@@ -20,6 +20,7 @@ type keyboardState struct {
 	pressed   []uint32
 	grab      KeyboardGrab
 	grabbed   []uint32
+	virtual   Holders[*VirtualKeyboard]
 	sticky    uint32
 	suspended bool
 }
@@ -115,6 +116,7 @@ func (s *Seat) receiver() *surface.Surface {
 }
 
 func (s *Seat) leaveKeyboard(target *surface.Surface) error {
+	s.keyboard.virtual.Clear()
 	r := s.lookup(target.Client())
 	if r == nil {
 		return nil
@@ -236,6 +238,12 @@ func (s *Seat) sendKey(v *VirtualKeyboard, ks keyStroke) error {
 	c, r := s.resourcesAt(s.receiver())
 	if r == nil {
 		return nil
+	}
+	switch {
+	case !ks.pressed:
+		s.keyboard.virtual.Release(ks.code)
+	case v != nil:
+		s.keyboard.virtual.Press(v, ks.code)
 	}
 	state := sw.WlKeyboardKeyStateReleased
 	if ks.pressed {

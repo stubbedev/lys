@@ -102,6 +102,7 @@ func (c *Compositor) DeviceRemoved(d backend.Device) error {
 	c.devices = slices.DeleteFunc(c.devices, func(x backend.Device) bool { return x == d })
 	c.stateChanged()
 	c.keyboards = slices.DeleteFunc(c.keyboards, func(k backend.KeyboardLEDs) bool { return any(k) == any(d) })
+	c.buttons.Drop(d)
 	return errors.Join(c.seat.RemoveDevice(wlCaps(d.Capabilities())), c.tabletRemoved(d))
 }
 
@@ -237,9 +238,9 @@ func (c *Compositor) input(d backend.Device, e backend.Event) error {
 	case *backend.PointerMotionAbsolute:
 		return c.inputAbsolute(d, *e)
 	case backend.PointerButton:
-		return c.inputButton(e)
+		return c.inputButton(d, e)
 	case *backend.PointerButton:
-		return c.inputButton(*e)
+		return c.inputButton(d, *e)
 	case backend.PointerAxis:
 		return c.inputAxis(e)
 	case *backend.PointerAxis:
@@ -358,7 +359,12 @@ func (c *Compositor) inputAbsolute(d backend.Device, e backend.PointerMotionAbso
 	return c.moveCursor(e.Time, c.inArea(area, e.X, e.Y))
 }
 
-func (c *Compositor) inputButton(e backend.PointerButton) error {
+func (c *Compositor) inputButton(by any, e backend.PointerButton) error {
+	if e.Pressed {
+		c.buttons.Press(by, e.Button)
+	} else {
+		c.buttons.Release(e.Button)
+	}
 	if c.capturing != nil {
 		c.capturing.pointer(wmipc.CaptureButtonEvent{Button: e.Button, Pressed: e.Pressed})
 		return nil

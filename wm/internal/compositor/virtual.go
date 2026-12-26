@@ -48,7 +48,7 @@ type virtualKeyboards struct {
 
 func (m virtualKeyboards) CreateVirtualKeyboard(_ *svk.ZwpVirtualKeyboardManagerV1, _ *sw.WlSeat, res *svk.ZwpVirtualKeyboardV1) (svk.ZwpVirtualKeyboardV1Handler, error) {
 	v := &virtualKeyboard{c: m.c, kb: seat.NewVirtualKeyboard()}
-	server.OnDestroy(res, v.kb.Close)
+	server.OnDestroy(res, v.gone)
 	return v, nil
 }
 
@@ -90,10 +90,13 @@ func (*virtualKeyboard) Destroy(*svk.ZwpVirtualKeyboardV1) error {
 	return nil
 }
 
-type virtualDevice struct{}
-
-func (virtualDevice) Name() string                     { return "virtual-pointer" }
-func (virtualDevice) Capabilities() backend.Capability { return backend.Pointer }
+func (v *virtualKeyboard) gone() error {
+	var errs error
+	for _, code := range v.taken {
+		errs = errors.Join(errs, v.stopRepeat(code))
+	}
+	return errors.Join(errs, v.c.seat.RemoveVirtualKeyboard(v.kb, v.c.clock()))
+}
 
 type virtualPointers struct{ c *Compositor }
 
@@ -101,16 +104,22 @@ func (virtualPointers) Destroy(*svp.ZwlrVirtualPointerManagerV1) error {
 	return nil
 }
 
-func (m virtualPointers) CreateVirtualPointer(_ *svp.ZwlrVirtualPointerManagerV1, _ *sw.WlSeat, _ *svp.ZwlrVirtualPointerV1) (svp.ZwlrVirtualPointerV1Handler, error) {
-	return &virtualPointer{c: m.c}, nil
+func (m virtualPointers) CreateVirtualPointer(_ *svp.ZwlrVirtualPointerManagerV1, _ *sw.WlSeat, res *svp.ZwlrVirtualPointerV1) (svp.ZwlrVirtualPointerV1Handler, error) {
+	return m.create(res, nil), nil
 }
 
-func (m virtualPointers) CreateVirtualPointerWithOutput(_ *svp.ZwlrVirtualPointerManagerV1, _ *sw.WlSeat, wl *sw.WlOutput, _ *svp.ZwlrVirtualPointerV1) (svp.ZwlrVirtualPointerV1Handler, error) {
+func (m virtualPointers) CreateVirtualPointerWithOutput(_ *svp.ZwlrVirtualPointerManagerV1, _ *sw.WlSeat, wl *sw.WlOutput, res *svp.ZwlrVirtualPointerV1) (svp.ZwlrVirtualPointerV1Handler, error) {
 	var o *output.Output
 	if wl != nil {
 		o = m.c.layout.Owner(wl)
 	}
-	return &virtualPointer{c: m.c, output: o}, nil
+	return m.create(res, o), nil
+}
+
+func (m virtualPointers) create(res *svp.ZwlrVirtualPointerV1, o *output.Output) *virtualPointer {
+	v := &virtualPointer{c: m.c, output: o}
+	server.OnDestroy(res, v.gone)
+	return v
 }
 
 type virtualPointer struct {
@@ -121,8 +130,23 @@ type virtualPointer struct {
 	stops  []backend.PointerAxis
 }
 
+func (*virtualPointer) Name() string                     { return "virtual-pointer" }
+func (*virtualPointer) Capabilities() backend.Capability { return backend.Pointer }
+
+func (v *virtualPointer) gone() error {
+	held := v.c.buttons.Drop(v)
+	if len(held) == 0 {
+		return nil
+	}
+	var errs error
+	for _, code := range held {
+		errs = errors.Join(errs, v.input(backend.PointerButton{Time: v.c.clock(), Button: code}))
+	}
+	return errors.Join(errs, v.input(&backend.PointerFrame{}))
+}
+
 func (v *virtualPointer) input(e backend.Event) error {
-	return v.c.Input(virtualDevice{}, e)
+	return v.c.Input(v, e)
 }
 
 func (v *virtualPointer) Motion(_ *svp.ZwlrVirtualPointerV1, ms uint32, dx, dy wire.Fixed) error {

@@ -141,7 +141,7 @@ func (c *Compositor) emulateTabletButton(at time.Duration, tool *tabletinput.Too
 	if len(held) == 0 {
 		delete(c.tabletButtons, tool)
 	}
-	return errors.Join(c.inputButton(backend.PointerButton{Time: at, Button: button, Pressed: pressed}), c.seat.PointerFrame())
+	return errors.Join(c.inputButton(tool, backend.PointerButton{Time: at, Button: button, Pressed: pressed}), c.seat.PointerFrame())
 }
 
 func (c *Compositor) tabletLeave(at time.Duration, tool *tabletinput.Tool) error {
