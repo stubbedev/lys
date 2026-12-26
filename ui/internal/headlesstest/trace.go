@@ -35,13 +35,8 @@ var traceRe = regexp.MustCompile(`^\s*([0-9]+\.[0-9]+)s\s+([A-Za-z0-9_-]+): (.*)
 func ParseTraces(data []byte) []Trace {
 	var out []Trace
 	for line := range strings.SplitSeq(string(bytes.TrimSuffix(data, []byte("\n"))), "\n") {
-		if m := traceRe.FindStringSubmatch(line); m != nil {
-			secs, _ := strconv.ParseFloat(m[1], 64)
-			out = append(out, Trace{Secs: secs, Category: m[2], Message: m[3]})
-			continue
-		}
 		if strings.TrimSpace(line) != "" {
-			out = append(out, Trace{Message: line})
+			out = append(out, parseLine(line))
 		}
 	}
 	return out
@@ -296,7 +291,7 @@ func (w *LogWatcher) readNew() {
 		line := raw[:i]
 		raw = raw[i+1:]
 		w.readPos += int64(i) + 1
-		tr := parseLine(line)
+		tr := parseLine(string(line))
 		w.seen = append(w.seen, tr)
 		w.pending = append(w.pending, pendingTrace{tr: tr, end: w.readPos})
 	}
@@ -304,12 +299,13 @@ func (w *LogWatcher) readNew() {
 
 // parseLine turns one log line into a Trace; non-trace lines keep the
 // whole line as Message with an empty Category.
-func parseLine(line []byte) Trace {
-	if m := traceRe.FindSubmatch(line); m != nil {
-		secs, _ := strconv.ParseFloat(string(m[1]), 64)
-		return Trace{Secs: secs, Category: string(m[2]), Message: string(m[3])}
+func parseLine(line string) Trace {
+	if m := traceRe.FindStringSubmatch(line); m != nil {
+		if secs, err := strconv.ParseFloat(m[1], 64); err == nil {
+			return Trace{Secs: secs, Category: m[2], Message: m[3]}
+		}
 	}
-	return Trace{Message: string(line)}
+	return Trace{Message: line}
 }
 
 // Tail returns up to n most recent traces seen so far, oldest first,

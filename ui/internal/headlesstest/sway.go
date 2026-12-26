@@ -58,7 +58,9 @@ func restartSway(dir string) error {
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("restart sway: %w", err)
 	}
-	_ = os.WriteFile(filepath.Join(dir, "sway.pid"), []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o600)
+	if err := os.WriteFile(filepath.Join(dir, "sway.pid"), []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o600); err != nil {
+		return errors.Join(fmt.Errorf("record the restarted sway: %w", err), cmd.Process.Kill())
+	}
 	_ = cmd.Process.Release()
 	display := os.Getenv(wldisplay.Env)
 	deadline := time.Now().Add(15 * time.Second)

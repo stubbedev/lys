@@ -5,6 +5,7 @@
 package inproc
 
 import (
+	"errors"
 	"image"
 	"image/color"
 	"testing"
@@ -39,7 +40,9 @@ func Show(t *testing.T, build func(a *app.Application, out *app.Output) error) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = a.Run()
+		if err := a.Run(); !errors.Is(err, app.ErrClosed) {
+			t.Errorf("run the application: %v", err)
+		}
 	}()
 	t.Cleanup(sess.Close)
 	t.Cleanup(func() {

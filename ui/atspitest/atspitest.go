@@ -116,16 +116,17 @@ func Start(t *testing.T) *Core {
 // that follow the switch start serving.
 func (c *Core) Enable(t *testing.T) {
 	t.Helper()
+	const enabled = "IsEnabled"
 	status := c.Session.Conn(t).Object(proto.BusName, proto.BusPath)
-	if err := status.SetProperty(proto.IfaceStatus+".IsEnabled", dbus.MakeVariant(true)); err != nil {
-		t.Fatalf("atspitest: turn %s.IsEnabled on: %v", proto.IfaceStatus, err)
+	if err := status.SetProperty(proto.IfaceStatus+"."+enabled, dbus.MakeVariant(true)); err != nil {
+		t.Fatalf("atspitest: turn %s.%s on: %v", proto.IfaceStatus, enabled, err)
 	}
-	v, err := status.GetProperty(proto.IfaceStatus + ".IsEnabled")
+	on, err := dbusx.Get[bool](t.Context(), status, proto.IfaceStatus, enabled)
 	if err != nil {
-		t.Fatalf("atspitest: read %s.IsEnabled back: %v", proto.IfaceStatus, err)
+		t.Fatalf("atspitest: %v", err)
 	}
-	if on, _ := v.Value().(bool); !on {
-		t.Fatalf("atspitest: %s.IsEnabled reads %v after turning it on", proto.IfaceStatus, v)
+	if !on {
+		t.Fatalf("atspitest: %s.%s is off after turning it on", proto.IfaceStatus, enabled)
 	}
 }
 
@@ -163,11 +164,11 @@ func (c *Core) applications(toolkit string) ([]Accessible, error) {
 	}
 	var out []Accessible
 	for _, a := range apps {
-		v, err := a.Object().GetProperty(proto.IfaceApplication + ".ToolkitName")
+		name, err := dbusx.Get[string](a.conn.Context(), a.Object(), proto.IfaceApplication, "ToolkitName")
 		if err != nil {
-			return nil, fmt.Errorf("atspitest: the toolkit of %s %s: %w", a.Bus, a.Path, err)
+			return nil, fmt.Errorf("atspitest: %w", err)
 		}
-		if name, _ := v.Value().(string); name == toolkit {
+		if name == toolkit {
 			out = append(out, a)
 		}
 	}
@@ -187,13 +188,9 @@ func (a Accessible) Object() dbus.BusObject { return a.conn.Object(a.Bus, a.Path
 
 // Name is the accessible's name, as a screen reader speaks it.
 func (a Accessible) Name() (string, error) {
-	v, err := a.Object().GetProperty(proto.IfaceAccessible + ".Name")
+	name, err := dbusx.Get[string](a.conn.Context(), a.Object(), proto.IfaceAccessible, "Name")
 	if err != nil {
-		return "", fmt.Errorf("atspitest: the name of %s %s: %w", a.Bus, a.Path, err)
-	}
-	name, ok := v.Value().(string)
-	if !ok {
-		return "", fmt.Errorf("atspitest: the name of %s %s is a %s", a.Bus, a.Path, v.Signature())
+		return "", fmt.Errorf("atspitest: %w", err)
 	}
 	return name, nil
 }

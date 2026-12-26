@@ -23200,6 +23200,7 @@
       "ui/app"
     ],
     "external": [
+      "errors",
       "image",
       "image/color",
       "testing"

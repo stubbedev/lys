@@ -171,7 +171,13 @@ func main() {
 		}
 		_ = ctx.SendRequest(vp, 4)
 	}
-	settle := func() { _ = roundtrip(d); time.Sleep(80 * time.Millisecond) }
+	settle := func(pause time.Duration) {
+		if err := roundtrip(d); err != nil {
+			die("roundtrip: %v", err)
+		}
+		time.Sleep(pause)
+	}
+	const moved = 80 * time.Millisecond
 
 	atoi := func(s string) int32 {
 		v, err := strconv.ParseInt(s, 10, 32)
@@ -187,7 +193,7 @@ func main() {
 			die("move needs X Y")
 		}
 		move(atoi(rest[0]), atoi(rest[1]))
-		settle()
+		settle(moved)
 	case "click":
 		if len(rest) < 2 {
 			die("click needs X Y")
@@ -197,13 +203,11 @@ func main() {
 			code = atoi(rest[2])
 		}
 		move(atoi(rest[0]), atoi(rest[1]))
-		settle()
+		settle(moved)
 		button(uint32(code), 1)
-		_ = roundtrip(d)
-		time.Sleep(60 * time.Millisecond)
+		settle(60 * time.Millisecond)
 		button(uint32(code), 0)
-		_ = roundtrip(d)
-		time.Sleep(40 * time.Millisecond)
+		settle(40 * time.Millisecond)
 	case "sweep":
 		if len(rest) < 4 {
 			die("sweep needs X0 Y0 X1 Y1 [STEP]")
@@ -217,7 +221,7 @@ func main() {
 			step = 1
 		}
 		move(x0, y0)
-		settle()
+		settle(moved)
 		// Horizontal when the endpoints share a row, else vertical;
 		// print each point so callers can align coordinates with the
 		// target's own traces.
@@ -225,15 +229,13 @@ func main() {
 			for x := x0; x <= x1; x += step {
 				fmt.Printf("MARK %d %d\n", x, y0)
 				move(x, y0)
-				_ = roundtrip(d)
-				time.Sleep(45 * time.Millisecond)
+				settle(45 * time.Millisecond)
 			}
 		} else {
 			for y := y0; y <= y1; y += step {
 				fmt.Printf("MARK %d %d\n", x0, y)
 				move(x0, y)
-				_ = roundtrip(d)
-				time.Sleep(45 * time.Millisecond)
+				settle(45 * time.Millisecond)
 			}
 		}
 		time.Sleep(60 * time.Millisecond)
@@ -249,13 +251,12 @@ func main() {
 			die("bad delta %q: %v", rest[2], err)
 		}
 		move(atoi(rest[0]), atoi(rest[1]))
-		settle()
+		settle(moved)
 		if err := ctx.SendRequest(vp, 3, t(), uint32(0), float32(dy)); err != nil {
 			die("axis: %v", err)
 		}
 		_ = ctx.SendRequest(vp, 4)
-		_ = roundtrip(d)
-		time.Sleep(60 * time.Millisecond)
+		settle(60 * time.Millisecond)
 	case "dwell":
 		// Rest the pointer on X Y for MS milliseconds, keeping the
 		// virtual device alive the whole time: dwell-dependent behavior
@@ -268,7 +269,7 @@ func main() {
 			die("bad duration %q: %v", rest[2], err)
 		}
 		move(atoi(rest[0]), atoi(rest[1]))
-		settle()
+		settle(moved)
 		time.Sleep(time.Duration(ms) * time.Millisecond)
 	default:
 		die("unknown command %q", cmd)
