@@ -129,10 +129,7 @@ func (a *Agent) Forget() {
 }
 
 // Close drops every key.
-func (a *Agent) Close() {
-	a.Forget()
-	_ = a.RemoveAll()
-}
+func (a *Agent) Close() { a.dropAll() }
 
 // fileKey is a key of ~/.ssh: a private key with its .pub beside it.
 type fileKey struct {
@@ -464,6 +461,11 @@ func (a *Agent) dropLocked(k *addedKey) {
 
 // RemoveAll drops every added key and every decrypted key of ~/.ssh.
 func (a *Agent) RemoveAll() error {
+	a.dropAll()
+	return nil
+}
+
+func (a *Agent) dropAll() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, k := range slices.Clone(a.added) {
@@ -473,7 +475,6 @@ func (a *Agent) RemoveAll() error {
 		k.destroy()
 		delete(a.held, path)
 	}
-	return nil
 }
 
 // Lock locks the agent with passphrase, as ssh-add -x does.

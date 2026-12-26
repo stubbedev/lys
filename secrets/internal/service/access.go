@@ -289,7 +289,11 @@ func (r confirmedReader) confirmRead(ctx context.Context, s *Service, ref itemRe
 		s.mu.Unlock()
 		return true
 	}
-	it, _ := c.kr.Item(ref.id)
+	it, err := c.kr.Item(ref.id)
+	if err != nil {
+		s.mu.Unlock()
+		return false
+	}
 	req := ReadRequest{Program: cl.program, PID: cl.pid, Item: it.Label, Collection: c.kr.Label(), Owners: it.Owners}
 	s.mu.Unlock()
 	answer, err := s.cfg.Prompter.ConfirmRead(ctx, req)

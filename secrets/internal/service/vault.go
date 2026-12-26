@@ -49,13 +49,15 @@ var vaultAttributes = [...]vaultAttribute{
 	{name: "folder", value: func(l VaultLogin) string { return l.Folder }, optional: true},
 }
 
-func (l VaultLogin) attribute(name string) (value string, present bool) {
+// attribute is the attribute called name, "" for one l does not show, which a
+// search for the empty value finds.
+func (l VaultLogin) attribute(name string) string {
 	for _, a := range vaultAttributes {
 		if a.name == name {
-			return a.of(l)
+			return a.value(l)
 		}
 	}
-	return "", false
+	return ""
 }
 
 func (l VaultLogin) attributes() map[string]string {
@@ -70,7 +72,7 @@ func (l VaultLogin) attributes() map[string]string {
 
 func (l VaultLogin) matches(want map[string]string) bool {
 	for k, v := range want {
-		if got, _ := l.attribute(k); got != v {
+		if l.attribute(k) != v {
 			return false
 		}
 	}

@@ -32,14 +32,17 @@ type Dialogs struct {
 	conn    *dbus.Conn
 	client  *portaldialogs.Client
 	handles *portaldialogs.Handles
+	logf    func(format string, args ...any)
 }
 
 // promptHandles is where the prompts' handles are named.
 const promptHandles = "/dev/stubbe/lys/secrets/prompt"
 
+const dismissTimeout = 5 * time.Second
+
 // New prompts through the dialog host on conn.
-func New(conn *dbus.Conn) *Dialogs {
-	return &Dialogs{conn: conn, client: portaldialogs.NewClient(conn), handles: portaldialogs.NewHandles(conn, promptHandles)}
+func New(conn *dbus.Conn, logf func(format string, args ...any)) *Dialogs {
+	return &Dialogs{conn: conn, client: portaldialogs.NewClient(conn), handles: portaldialogs.NewHandles(conn, promptHandles), logf: logf}
 }
 
 // caller is a new prompt's caller, taken down with ctx.
@@ -49,13 +52,20 @@ func (d *Dialogs) caller(ctx context.Context) (portaldialogs.Caller, func()) {
 	go func() {
 		select {
 		case <-ctx.Done():
-			dismiss, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			defer cancel()
-			_ = d.client.Dismiss(dismiss, caller.Handle)
+			d.dismiss(context.WithoutCancel(ctx), caller.Handle)
 		case <-done:
 		}
 	}()
 	return caller, func() { close(done) }
+}
+
+// dismiss takes the dialog at handle down; one whose host is gone went with it.
+func (d *Dialogs) dismiss(ctx context.Context, handle string) {
+	ctx, cancel := context.WithTimeout(ctx, dismissTimeout)
+	defer cancel()
+	if err := d.client.Dismiss(ctx, handle); err != nil && !dbusx.Gone(err) {
+		d.logf("prompt: a dialog nobody waits for stays up: %v", err)
+	}
 }
 
 func (d *Dialogs) ask(ctx context.Context, r portaldialogs.PasswordRequest) ([]byte, bool, error) {

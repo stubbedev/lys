@@ -15623,6 +15623,7 @@
     ],
     "testExternal": [
       "path/filepath",
+      "slices",
       "strings",
       "sync",
       "testing"

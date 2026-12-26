@@ -168,8 +168,7 @@ func run(o options) error {
 		}
 	})
 	if errors.Is(err, dbusx.ErrNameTaken) {
-		owner, _ := dbusx.NameOwner(ctx, conn, vault.ServiceName)
-		log.Printf("lys-secrets: %s is already served by %s; staying off", vault.ServiceName, owner)
+		log.Printf("lys-secrets: %s is already served by %s; staying off", vault.ServiceName, holder(ctx, conn, vault.ServiceName))
 		return nil
 	}
 	if err != nil {
@@ -182,7 +181,7 @@ func run(o options) error {
 	if err != nil {
 		return fmt.Errorf("name lys-secrets' own program: %w", err)
 	}
-	dialogs := prompt.New(conn)
+	dialogs := prompt.New(conn, log.Printf)
 	memory := lockedmem.NewMemory(log.Printf)
 	var agent atomic.Pointer[sshagent.Agent]
 	var lockIdle *service.LockIdle
@@ -208,8 +207,7 @@ func run(o options) error {
 		},
 	})
 	if errors.Is(err, dbusx.ErrNameTaken) {
-		owner, _ := dbusx.NameOwner(ctx, conn, secretbus.BusName)
-		log.Printf("lys-secrets: %s is already served by %s; serving %s alone", secretbus.BusName, owner, vault.ServiceName)
+		log.Printf("lys-secrets: %s is already served by %s; serving %s alone", secretbus.BusName, holder(ctx, conn, secretbus.BusName), vault.ServiceName)
 		<-ctx.Done()
 		return nil
 	}
@@ -247,6 +245,16 @@ func run(o options) error {
 	log.Printf("lys-secrets: serving %s and %s, unlock socket %s", secretbus.BusName, vault.ServiceName, sock)
 	control.Serve(ctx, ln, svc)
 	return nil
+}
+
+// holder is who holds name on conn, for the log: its unique name, or why the
+// bus does not tell it.
+func holder(ctx context.Context, conn *dbus.Conn, name string) string {
+	owner, err := dbusx.NameOwner(ctx, conn, name)
+	if err != nil {
+		return fmt.Sprintf("a process the bus does not name (%v)", err)
+	}
+	return owner
 }
 
 // serveAgent serves the SSH agent for ~/.ssh until ctx ends, keeping

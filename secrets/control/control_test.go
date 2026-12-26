@@ -6,8 +6,10 @@ import (
 	"errors"
 	"net"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/sockdir"
@@ -173,6 +175,66 @@ func TestServerRefusesMalformedRequests(t *testing.T) {
 	if len(u.got) != 0 {
 		t.Errorf("a malformed request reached the login collection: %v", u.got)
 	}
+}
+
+func TestARequestDoneForAClientThatLeftIsReported(t *testing.T) {
+	const password = "hunter2"
+	for name, tc := range map[string]struct {
+		opens string
+		want  error
+	}{
+		"unlocked":       {password, syscall.EPIPE},
+		"wrong password": {"another", ErrWrongPassword},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server, client := connected(t)
+			request := append(binary.BigEndian.AppendUint32([]byte{byte(requestUnlock)}, uint32(len(password))), password...)
+			if _, err := client.Write(request); err != nil {
+				t.Fatal(err)
+			}
+			if err := client.Close(); err != nil {
+				t.Fatal(err)
+			}
+			u := &fakeLogin{want: tc.opens, unlocked: Opened}
+			err := handle(server, u)
+			if !errors.Is(err, tc.want) || strings.Contains(err.Error(), password) {
+				t.Errorf("handle = %v, want %v and no password", err, tc.want)
+			}
+			if !slices.Equal(u.got, []string{password}) {
+				t.Errorf("the login collection got %d passwords, want the one sent", len(u.got))
+			}
+		})
+	}
+}
+
+func TestAnExchangeWithoutALimitDoesNotBegin(t *testing.T) {
+	server, _ := connected(t)
+	if err := server.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := handle(server, &fakeLogin{}); !errors.Is(err, net.ErrClosed) || !strings.Contains(err.Error(), "limit the exchange") {
+		t.Errorf("handle = %v, want the limit refused", err)
+	}
+}
+
+func connected(t *testing.T) (server, client *net.UnixConn) {
+	t.Helper()
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(sockdir.Dir(t), "control"), Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	client, err = net.DialUnix("unix", nil, ln.Addr().(*net.UnixAddr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	server, err = ln.AcceptUnix()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	return server, client
 }
 
 func TestReadPassword(t *testing.T) {

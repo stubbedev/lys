@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -258,6 +259,23 @@ func TestAnotherProviderKeepsTheName(t *testing.T) {
 	}
 	if first.cmd.ProcessState != nil {
 		t.Error("the first instance died")
+	}
+}
+
+func TestTheHolderOfANameIsNamedOrSaidToBeUnknown(t *testing.T) {
+	bus := dbustest.Session(t)
+	conn := bus.Conn(t)
+	const name = "dev.stubbe.lys.TestName"
+	if got := holder(t.Context(), conn, name); !strings.Contains(got, "does not name") || !strings.Contains(got, name) {
+		t.Errorf("the holder of a name nobody has is %q", got)
+	}
+	release, err := dbusx.Own(conn, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	if got := holder(t.Context(), conn, name); got != conn.Names()[0] {
+		t.Errorf("the holder is %q, want %q", got, conn.Names()[0])
 	}
 }
 

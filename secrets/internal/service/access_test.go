@@ -310,3 +310,19 @@ func TestAFlatpakAppIsItsAppID(t *testing.T) {
 		t.Errorf("programOf(the test) = %q, %v, want %q", self, err, exe)
 	}
 }
+
+func TestNobodyIsAskedAboutAnItemThatIsGone(t *testing.T) {
+	f := confirmingFixture(t)
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+		t.Fatal(err)
+	}
+	foreign := confirmedReader{sender: ":1.99", peer: peer{program: "/usr/bin/other", pid: 1}}
+	if foreign.confirmRead(t.Context(), f.svc, itemRef{LoginID, 99}) {
+		t.Error("an item that is gone may be read")
+	}
+	f.prompter.mu.Lock()
+	defer f.prompter.mu.Unlock()
+	if len(f.prompter.reads) != 0 {
+		t.Errorf("the user was asked about %+v", f.prompter.reads)
+	}
+}

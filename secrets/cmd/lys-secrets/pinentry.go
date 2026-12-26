@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"os/signal"
 	"syscall"
@@ -35,7 +36,7 @@ func runPinentry() error {
 		return pinentry.Serve(ctx, pinentry.Config{In: os.Stdin, Out: os.Stdout, UI: noDialogHost{}, PID: os.Getpid(), Log: os.Stderr})
 	}
 	defer func() { _ = conn.Close() }()
-	return pinentry.Serve(ctx, pinentry.Config{In: os.Stdin, Out: os.Stdout, UI: prompt.New(conn), Cache: secretCache{conn: conn}, PID: os.Getpid(), Log: os.Stderr})
+	return pinentry.Serve(ctx, pinentry.Config{In: os.Stdin, Out: os.Stdout, UI: prompt.New(conn, log.Printf), Cache: secretCache{conn: conn}, PID: os.Getpid(), Log: os.Stderr})
 }
 
 // noDialogHost is the UI of a pinentry with no session bus.

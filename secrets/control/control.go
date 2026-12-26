@@ -119,7 +119,9 @@ func Serve(ctx context.Context, ln *usersock.Listener, l Login) {
 }
 
 func handle(conn *net.UnixConn, l Login) error {
-	_ = conn.SetDeadline(time.Now().Add(timeout))
+	if err := limitExchange(conn); err != nil {
+		return err
+	}
 	status, err := answer(conn, l)
 	switch {
 	case errors.Is(err, ErrWrongPassword):
@@ -127,8 +129,19 @@ func handle(conn *net.UnixConn, l Login) error {
 	case err != nil:
 		status = statusFailed
 	}
-	_, _ = conn.Write([]byte{status})
+	if _, unsent := conn.Write([]byte{status}); unsent != nil && err == nil {
+		return fmt.Errorf("the request is done, but its client was not told: %w", unsent)
+	}
 	return err
+}
+
+// limitExchange has every read and write of conn fail once the exchange took
+// longer than timeout, so that neither side hangs on the other.
+func limitExchange(conn net.Conn) error {
+	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil {
+		return fmt.Errorf("control: limit the exchange to %v: %w", timeout, err)
+	}
+	return nil
 }
 
 // answer reads one request and does it, returning the status that answers
@@ -256,7 +269,9 @@ func send(path string, req request, passwords ...[]byte) (byte, error) {
 		return 0, fmt.Errorf("control: connect to %s: %w", path, err)
 	}
 	defer func() { _ = conn.Close() }()
-	_ = conn.SetDeadline(time.Now().Add(timeout))
+	if err := limitExchange(conn); err != nil {
+		return 0, err
+	}
 	msg := append(make([]byte, 0, size), byte(req))
 	for _, p := range passwords {
 		msg = binary.BigEndian.AppendUint32(msg, uint32(len(p))) //nolint:gosec // bounded by maxPassword above

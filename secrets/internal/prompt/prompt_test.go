@@ -2,6 +2,7 @@ package prompt
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/dialogtest"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
@@ -36,7 +38,7 @@ func TestConfirmReadNamesTheProgramAndReadsTheAnswer(t *testing.T) {
 		return a.granted, a.picked
 	}
 	dialogtest.Serve(t, bus.Conn(t), host)
-	d := New(bus.Conn(t))
+	d := New(bus.Conn(t), t.Logf)
 	r := service.ReadRequest{Program: "/usr/bin/secret-tool", PID: 42, Item: "Token", Collection: "Login", Owners: []keyring.Owner{"/usr/bin/git"}}
 	for _, want := range []service.Access{service.Denied, service.AllowedOnce, service.AllowedAlways} {
 		if got, err := d.ConfirmRead(t.Context(), r); err != nil || got != want {
@@ -63,7 +65,7 @@ func TestOnlyARetrySaysThePreviousPasswordWasWrong(t *testing.T) {
 		return true, "pw", nil
 	}}
 	dialogtest.Serve(t, bus.Conn(t), host)
-	d := New(bus.Conn(t))
+	d := New(bus.Conn(t), t.Logf)
 	for _, try := range []attempt.Attempt{attempt.First, attempt.Retry} {
 		if _, ok, err := d.MasterPassword(t.Context(), try); err != nil || !ok {
 			t.Fatalf("MasterPassword(%v) = %v, %v", try, ok, err)
@@ -81,7 +83,7 @@ func TestKeyPassphraseOffersToRememberIt(t *testing.T) {
 		return true, "phrase", []portaldialogs.Selection{{ID: r.Choices[0].ID, Value: r.Choices[0].Initial}}
 	}}
 	dialogtest.Serve(t, bus.Conn(t), host)
-	d := New(bus.Conn(t))
+	d := New(bus.Conn(t), t.Logf)
 	k := sshagent.Key{Path: "/home/u/.ssh/id_ed25519", Fingerprint: "SHA256:abc", Comment: "u@host"}
 	passphrase, remember, ok, err := d.KeyPassphrase(t.Context(), k, attempt.Retry)
 	if err != nil || !ok || !remember || string(passphrase) != "phrase" {
@@ -96,7 +98,7 @@ func TestKeyPassphraseOffersToRememberIt(t *testing.T) {
 
 func TestGetPinShowsGpgAgentsDialog(t *testing.T) {
 	bus := dbustest.Session(t)
-	d := New(bus.Conn(t))
+	d := New(bus.Conn(t), t.Logf)
 	if _, _, _, err := d.GetPin(t.Context(), pinentry.Request{}); !errors.Is(err, pinentry.ErrNoDialogHost) {
 		t.Fatalf("GetPin with no dialog host = %v, want ErrNoDialogHost", err)
 	}
@@ -123,7 +125,7 @@ func TestGetPinShowsGpgAgentsDialog(t *testing.T) {
 func TestAShellWithoutDialogsIsNoDialogHost(t *testing.T) {
 	bus := dbustest.Session(t)
 	shellbustest.Own(t, bus.Conn(t))
-	d := New(bus.Conn(t))
+	d := New(bus.Conn(t), t.Logf)
 	if _, _, _, err := d.GetPin(t.Context(), pinentry.Request{}); !errors.Is(err, pinentry.ErrNoDialogHost) {
 		t.Errorf("GetPin = %v, want ErrNoDialogHost", err)
 	}
@@ -134,7 +136,7 @@ func TestAShellWithoutDialogsIsNoDialogHost(t *testing.T) {
 
 func TestAMessageOffersCloseAndAConfirmGpgAgentsCancel(t *testing.T) {
 	bus := dbustest.Session(t)
-	d := New(bus.Conn(t))
+	d := New(bus.Conn(t), t.Logf)
 	host := &dialogtest.Host{Access: func(portaldialogs.AccessRequest) (bool, []portaldialogs.Selection) { return false, nil }}
 	dialogtest.Serve(t, bus.Conn(t), host)
 	if err := d.Message(t.Context(), pinentry.Request{Description: "Key expired", Cancel: "_Enter new"}); err != nil {
@@ -146,5 +148,27 @@ func TestAMessageOffersCloseAndAConfirmGpgAgentsCancel(t *testing.T) {
 	_, asked := host.Asked()
 	if len(asked) != 2 || asked[0].DenyLabel != locale.T().Get("secrets-close") || asked[1].DenyLabel != "Enter new" || asked[0].Body != "Key expired" {
 		t.Errorf("the dialogs showed %+v, want Close on the message and gpg-agent's cancel on the question", asked)
+	}
+}
+
+func TestADialogThatStaysUpIsLogged(t *testing.T) {
+	for name, tc := range map[string]struct {
+		shell  func(testing.TB, *dbus.Conn)
+		logged bool
+	}{
+		"dismissed":           {func(t testing.TB, c *dbus.Conn) { dialogtest.Serve(t, c, &dialogtest.Host{}) }, false},
+		"gone with its shell": {func(testing.TB, *dbus.Conn) {}, false},
+		"not dismissed":       {shellbustest.Own, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bus := dbustest.Session(t)
+			tc.shell(t, bus.Conn(t))
+			var logged []string
+			d := New(bus.Conn(t), func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) })
+			d.dismiss(t.Context(), d.handles.Next())
+			if got := len(logged) > 0; got != tc.logged {
+				t.Errorf("logged %q, want a line: %v", logged, tc.logged)
+			}
+		})
 	}
 }
