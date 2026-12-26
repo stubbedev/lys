@@ -57,8 +57,9 @@
 
   goPackages = lib.importJSON ./go-packages.json;
   goPackageDirs = lib.attrNames goPackages;
-  externalImports =
-    lib.unique (lib.concatMap (entry: (entry.external or []) ++ (entry.testExternal or [])) (lib.attrValues goPackages));
+  externalImports = lib.sort lib.lessThan (
+    lib.unique (lib.concatMap (entry: (entry.external or []) ++ (entry.testExternal or [])) (lib.attrValues goPackages))
+  );
   baseImports = lib.filter (import': isExternal import' && isBase import') externalImports;
   goPackage = consumer: dir:
     goPackages.${dir} or (throw "lysGo: ${consumer} names the Go package ${dir}, which nix/go-packages.json does not list; run just go-packages");

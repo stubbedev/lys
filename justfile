@@ -598,10 +598,13 @@ source-check:
     before=$(drvs)
     mapfile -d '' docs < <(git ls-files -z docs)
     for file in "${docs[@]}"; do printf '\n' >> "$file"; done
+    # The first package's tests import a module the tree imports already.
+    imported=$(jq '.[keys_unsorted[0]].testExternal += [[.[] | .external[]?, .testExternal[]? | select(contains("."))] | last]' nix/go-packages.json)
+    printf '%s\n' "$imported" > nix/go-packages.json
     after=$(drvs)
     failed=0
     if [[ -n "$(changed "$before" "$after")" ]]; then
-        printf 'source-check: touching docs/ changed %s\n' "$(changed "$before" "$after")" >&2
+        printf 'source-check: touching docs/ and importing a listed module in one more test changed %s\n' "$(changed "$before" "$after")" >&2
         failed=1
     fi
     for package in polkit/cmd/lys-polkit desktop/i18n; do
