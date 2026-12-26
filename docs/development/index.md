@@ -782,6 +782,10 @@ To regroup, edit `go-jobs` or a component's `vms` from the job times of a recent
 full run (`gh run view <run> --json jobs`); `go run ./ci/affected` prints the
 full plan.
 
+`./.github/actions/setup` turns Nix's global flake registry off: Nix fetches
+it from `channels.nixos.org` even for a flake that `--inputs-from` pins, and
+one 503 there failed a job before its first test.
+
 The Go test suites run in the Go gates and race jobs only. The packages build
 without a `checkPhase`, since it would run the same tests again in each build
 job; Nix checks run what the gates cannot, such as `splash-plymouth-client`,

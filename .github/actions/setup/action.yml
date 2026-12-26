@@ -137,6 +137,7 @@ runs:
           experimental-features = nix-command flakes
           accept-flake-config = true
           always-allow-substitutes = true
+          flake-registry =
           max-jobs = ${{ inputs.substitute-only == 'true' && '0' || 'auto' }}
 
     - uses: stubbedev/xilo@e23c96316500d2e4b668f20313ef3c76e103b5d9 # v2.0.2
