@@ -19,6 +19,13 @@ func presented(p *Pacer, k int) {
 	p.Presented(Frame{}, vblank(k), refresh)
 }
 
+func waits(p *Pacer, now time.Time) (time.Time, bool) {
+	if !p.Waits(now) {
+		return time.Time{}, false
+	}
+	return p.Armed()
+}
+
 func frameAt(p *Pacer, now time.Time, cost time.Duration) Frame {
 	f := p.Begin(now)
 	p.Committed(&f, f.start.Add(cost))
@@ -27,14 +34,14 @@ func frameAt(p *Pacer, now time.Time, cost time.Duration) Frame {
 
 func TestAPacerWithoutFeedbackNeverWaits(t *testing.T) {
 	var p Pacer
-	if at, wait := p.Wake(origin); wait {
+	if at, wait := waits(&p, origin); wait {
 		t.Fatalf("waits until %v with no presentation heard", at)
 	}
 	if f := p.Begin(origin); !f.target.IsZero() {
 		t.Errorf("aims at %v with no presentation heard", f.target)
 	}
 	p.Presented(Frame{}, origin, 0)
-	if at, wait := p.Wake(origin.Add(time.Millisecond)); wait {
+	if at, wait := waits(&p, origin.Add(time.Millisecond)); wait {
 		t.Errorf("waits until %v on an output of unknown refresh", at)
 	}
 }
@@ -43,15 +50,15 @@ func TestAFrameOwedAfterAVblankStartsBeforeTheNextByMarginAndCost(t *testing.T) 
 	var p Pacer
 	presented(&p, 0)
 	now := vblank(0).Add(time.Millisecond)
-	at, wait := p.Wake(now)
+	at, wait := waits(&p, now)
 	want := vblank(1).Add(-p.margin - p.cost())
 	if !wait || !at.Equal(want) {
-		t.Fatalf("Wake = %v, %v, want to wait until %v", at, wait, want)
+		t.Fatalf("Waits = %v, %v, want to wait until %v", at, wait, want)
 	}
 	if armed, ok := p.Armed(); !ok || !armed.Equal(want) {
 		t.Errorf("Armed = %v, %v, want %v", armed, ok, want)
 	}
-	if _, wait := p.Wake(want); wait {
+	if p.Waits(want) {
 		t.Fatal("still waits once its start came")
 	}
 	late := want.Add(2 * time.Millisecond)
@@ -72,7 +79,7 @@ func TestAFrameOwedPastItsStartDrawsAtOnceForTheVblankItStillReaches(t *testing.
 	var p Pacer
 	presented(&p, 0)
 	now := vblank(1).Add(-time.Millisecond)
-	if _, wait := p.Wake(now); wait {
+	if p.Waits(now) {
 		t.Fatal("waits though its start before the next vblank has passed")
 	}
 	if f := p.Begin(now); !f.target.Equal(vblank(2)) {
@@ -83,10 +90,10 @@ func TestAFrameOwedPastItsStartDrawsAtOnceForTheVblankItStillReaches(t *testing.
 func TestAPresentationOlderThanThreeRefreshesStopsPacing(t *testing.T) {
 	var p Pacer
 	presented(&p, 0)
-	if _, wait := p.Wake(vblank(3).Add(time.Millisecond)); wait {
+	if p.Waits(vblank(3).Add(time.Millisecond)) {
 		t.Error("waits on a vblank predicted from a stale presentation")
 	}
-	if _, wait := p.Wake(vblank(2).Add(time.Millisecond)); !wait {
+	if !p.Waits(vblank(2).Add(time.Millisecond)) {
 		t.Error("does not wait on a presentation two refreshes old")
 	}
 }
@@ -94,7 +101,7 @@ func TestAPresentationOlderThanThreeRefreshesStopsPacing(t *testing.T) {
 func TestATightMissRaisesTheMarginPastIt(t *testing.T) {
 	var p Pacer
 	presented(&p, 0)
-	at, _ := p.Wake(vblank(0))
+	at, _ := waits(&p, vblank(0))
 	margin := p.margin
 	f := frameAt(&p, at, 0)
 	p.Presented(f, vblank(2), refresh)
@@ -114,7 +121,7 @@ func TestATightMissRaisesTheMarginPastIt(t *testing.T) {
 func TestAnOverrunHoldsPacingOffAndALaggedFrameChangesNothing(t *testing.T) {
 	var p Pacer
 	presented(&p, 0)
-	at, _ := p.Wake(vblank(0))
+	at, _ := waits(&p, vblank(0))
 	margin := p.margin
 	f := frameAt(&p, at, p.cost()+time.Millisecond)
 	p.Presented(f, vblank(2), refresh)
@@ -125,13 +132,13 @@ func TestAnOverrunHoldsPacingOffAndALaggedFrameChangesNothing(t *testing.T) {
 		t.Errorf("margin %v edge %v hold-off %d, want the margin kept at %v and %d frames drawn at once", p.margin, p.edge, p.holdOff, margin, patienceStart)
 	}
 	for i := range patienceStart {
-		if _, wait := p.Wake(vblank(2)); wait {
+		if p.Waits(vblank(2)) {
 			t.Fatalf("frame %d of the hold-off waits", i)
 		}
 		f := p.Begin(vblank(2))
 		p.Committed(&f, vblank(2))
 	}
-	if _, wait := p.Wake(vblank(2)); !wait {
+	if !p.Waits(vblank(2)) {
 		t.Error("the hold-off never ended")
 	}
 	early := p.Begin(vblank(2))
@@ -147,13 +154,13 @@ func TestAnOverrunHoldsPacingOffAndALaggedFrameChangesNothing(t *testing.T) {
 func TestFramesNeverCommittedSpendNoHoldOff(t *testing.T) {
 	var p Pacer
 	presented(&p, 0)
-	at, _ := p.Wake(vblank(0))
+	at, _ := waits(&p, vblank(0))
 	p.Presented(frameAt(&p, at, p.cost()+time.Millisecond), vblank(2), refresh)
 	if p.holdOff != patienceStart {
 		t.Fatalf("hold-off %d after an overrun, want %d", p.holdOff, patienceStart)
 	}
 	for range 3 * patienceStart {
-		p.Wake(vblank(2))
+		p.Waits(vblank(2))
 		p.Begin(vblank(2))
 	}
 	if p.holdOff != patienceStart {
@@ -171,7 +178,7 @@ func TestHitsShrinkTheMarginToTheEdgeThenWaitForThePatience(t *testing.T) {
 	presented(&p, 0)
 	k := 0
 	hit := func() {
-		at, wait := p.Wake(vblank(k))
+		at, wait := waits(&p, vblank(k))
 		if !wait {
 			t.Fatalf("frame %d starts at once with margin %v", k, p.margin)
 		}
@@ -234,9 +241,9 @@ func TestALeadReplacesTheLearnedMargin(t *testing.T) {
 	if got, want := p.effective(), lead+p.step(); got != want {
 		t.Fatalf("margin %v with a %v lead, want %v", got, lead, want)
 	}
-	at, wait := p.Wake(vblank(0))
+	at, wait := waits(&p, vblank(0))
 	if want := vblank(1).Add(-lead - p.step() - p.cost()); !wait || !at.Equal(want) {
-		t.Fatalf("Wake = %v, %v, want to wait until %v", at, wait, want)
+		t.Fatalf("Waits = %v, %v, want to wait until %v", at, wait, want)
 	}
 	p.margin += refresh / 8
 	p.edge = time.Millisecond
@@ -264,7 +271,7 @@ func TestAMissPastTheLeadRaisesTheMarginAboveIt(t *testing.T) {
 	presented(&p, 0)
 	const lead = 3 * time.Millisecond
 	p.SetLead(lead)
-	at, _ := p.Wake(vblank(0))
+	at, _ := waits(&p, vblank(0))
 	f := frameAt(&p, at, 0)
 	p.Presented(f, vblank(2), refresh)
 	if s := p.Stats(); s.Missed != 1 || p.effective() != lead+2*p.step() || p.lead != lead {
@@ -286,16 +293,16 @@ func TestTheLoopsLatenessCountsIntoTheCost(t *testing.T) {
 	if got := p.cost(); got != cost+5*time.Millisecond {
 		t.Fatalf("cost %v after the loop heard a presentation 5ms late, want %v", got, cost+5*time.Millisecond)
 	}
-	at, wait := p.Wake(vblank(0).Add(time.Millisecond))
+	at, wait := waits(&p, vblank(0).Add(time.Millisecond))
 	if !wait || !at.Equal(vblank(1).Add(-p.effective()-p.cost())) {
-		t.Errorf("Wake = %v, %v, want the start moved earlier by the lateness", at, wait)
+		t.Errorf("Waits = %v, %v, want the start moved earlier by the lateness", at, wait)
 	}
 }
 
 func TestAPacerDrawsAtOnceUntilItHasSeenAFewFrames(t *testing.T) {
 	var p Pacer
 	p.Presented(Frame{}, vblank(0), refresh)
-	if _, wait := p.Wake(vblank(0).Add(time.Millisecond)); wait {
+	if p.Waits(vblank(0).Add(time.Millisecond)) {
 		t.Error("a pacer that timed no frame yet waits")
 	}
 }

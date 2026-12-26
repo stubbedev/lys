@@ -978,7 +978,7 @@ type popPainter interface {
 	// SetStreaming says whether the surface's size moves from frame to
 	// frame.
 	SetStreaming(on bool)
-	Pass(now time.Time) (bool, error)
+	Pass(now time.Time) error
 	Deadline() (time.Time, bool)
 	TakeFrame() (ms uint32, arrived, pending bool)
 	// SetContentFade hands the compositor the content's own fade,
@@ -1172,7 +1172,7 @@ func (a *Application) drivePopovers(now time.Time) error {
 		}
 		if !a.stalled && !op.holdsFirstFrame(now) {
 			op.hostForFirstFrame(a.anim)
-			if _, err := op.painter.Pass(now); err != nil {
+			if err := op.painter.Pass(now); err != nil {
 				return fmt.Errorf("app: popover paint: %w", err)
 			}
 		}

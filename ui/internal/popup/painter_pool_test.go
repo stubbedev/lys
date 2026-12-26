@@ -86,8 +86,8 @@ func TestAPopupWhoseFirstBufferFailedEndsAtItsFirstPass(t *testing.T) {
 	p, _ := wireFreePopup(t, surfx.KindMenu)
 	p.w, p.h = 40, 20
 	pc := p.NewPainter(wlsession.Unconnected(), &refusingBuffers{}, 0, widget.NewSpacer(40, 20), render.RGB(0, 0, 0))
-	if live, err := pc.Pass(time.Now()); live || !errors.Is(err, errNoBuffer) {
-		t.Errorf("the first pass = %v, %v; want the popup ended by the buffer's failure", live, err)
+	if err := pc.Pass(time.Now()); !errors.Is(err, errNoBuffer) {
+		t.Errorf("the first pass = %v, want the buffer's failure", err)
 	}
 }
 
@@ -215,7 +215,7 @@ func TestAWatchedPopupReportsItsPasses(t *testing.T) {
 	pc.Watch(&heard)
 	pc.arrange(40, 20)
 	settle()
-	if _, _, err := pc.frame(); err != nil {
+	if _, err := pc.frame(); err != nil {
 		t.Fatal(err)
 	}
 	if len(heard.passed) != 1 || heard.passed[0].Drawn || heard.painting != 0 {
@@ -223,7 +223,7 @@ func TestAWatchedPopupReportsItsPasses(t *testing.T) {
 	}
 	pc.Watch(nil)
 	settle()
-	if _, _, err := pc.frame(); err != nil {
+	if _, err := pc.frame(); err != nil {
 		t.Fatal(err)
 	}
 	if len(heard.passed) != 1 {

@@ -1208,8 +1208,7 @@ func (a *Application) tick(step func() error, now time.Time) error {
 	if t, ok := a.anim.Next(pace); ok {
 		animFrame = t
 	}
-	wakeAt, _ := nextWake(repNext, animFrame, windowNext, a.queues.nextDeadline(), now)
-	a.arm(wakeAt)
+	a.arm(nextWake(repNext, animFrame, windowNext, a.queues.nextDeadline(), now))
 	if err := step(); err != nil {
 		// A dead connection (compositor restart, protocol verdict)
 		// runs the disconnect policy here; other dispatch failures

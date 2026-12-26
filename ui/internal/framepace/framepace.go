@@ -74,28 +74,28 @@ type Frame struct {
 	held bool
 }
 
-// Wake reports when a frame owed at now should start: the deadline and
-// true to wait for it, false to start now. A frame waits only while the
-// next vblank is predictable from a recent presentation and its start
-// before that vblank is still ahead.
-func (p *Pacer) Wake(now time.Time) (time.Time, bool) {
+// Waits reports whether a frame owed at now should wait for its start,
+// which Armed then is, rather than start now. A frame waits only while
+// the next vblank is predictable from a recent presentation and its
+// start before that vblank is still ahead.
+func (p *Pacer) Waits(now time.Time) bool {
 	if !p.live(now) || p.sampled < warmSamples || p.holdOff > 0 {
 		p.armed = time.Time{}
-		return time.Time{}, false
+		return false
 	}
 	aim := p.vblankAfter(now)
 	start := aim.Add(-p.effective() - p.cost())
 	if start.After(now) {
 		p.armed, p.aim = start, aim
-		return start, true
+		return true
 	}
 	if !p.armed.Equal(start) {
 		p.armed = time.Time{}
 	}
-	return time.Time{}, false
+	return false
 }
 
-// Armed is the start Wake asked the frame to wait for, until the frame
+// Armed is the start Waits asked the frame to wait for, until the frame
 // begins.
 func (p *Pacer) Armed() (time.Time, bool) { return p.armed, !p.armed.IsZero() }
 

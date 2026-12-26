@@ -89,7 +89,7 @@ func (f *fakePopPainter) Collect() bool {
 	_, damaged := widget.CollectDamage(f.root)
 	return damaged
 }
-func (f *fakePopPainter) Pass(time.Time) (bool, error)    { f.passes++; return true, f.err }
+func (f *fakePopPainter) Pass(time.Time) error            { f.passes++; return f.err }
 func (f *fakePopPainter) Deadline() (time.Time, bool)     { return time.Time{}, false }
 func (f *fakePopPainter) TakeFrame() (uint32, bool, bool) { return 0, false, false }
 func (f *fakePopPainter) Close()                          { f.closes++ }

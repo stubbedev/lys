@@ -274,27 +274,24 @@ func (pc *Painter) TakeFrame() (ms uint32, arrived, pending bool) {
 // buffer is stale in), commit, and arm the next frame callback. The
 // whole wire sequence holds p.mu, serialized against the dismissal
 // state machine's SealInput and Destroy. While the popup waits on its
-// first configure the frame stays owed and nothing goes out. It returns
-// false when the popup is destroyed and the painter is spent.
-func (pc *Painter) Pass(now time.Time) (bool, error) {
+// first configure the frame stays owed and nothing goes out, and a
+// destroyed popup has none.
+func (pc *Painter) Pass(now time.Time) error {
 	if pc.p.Destroyed() {
-		return false, nil
+		return nil
 	}
 	if err := pc.warmErr; err != nil {
-		return false, err
+		return err
 	}
 	if !pc.p.configured {
-		return true, nil
+		return nil
 	}
 	if pc.p.dirty.CompareAndSwap(true, false) {
 		pc.dirty.Store(true)
 	}
 	pc.TakeFrame()
-	if !pc.dirty.Load() || pc.framePending {
-		return true, nil
-	}
-	if _, wait := pc.pacing.Pacer.Wake(now); wait {
-		return true, nil
+	if !pc.dirty.Load() || pc.framePending || pc.pacing.Pacer.Waits(now) {
+		return nil
 	}
 	pc.dirty.Store(false)
 	pc.p.flushMotion()
@@ -303,28 +300,27 @@ func (pc *Painter) Pass(now time.Time) (bool, error) {
 	}
 	pc.followSize()
 	pc.p.enterIfDue()
-	committed, live, err := pc.frame()
+	committed, err := pc.frame()
 	if !committed || err != nil {
-		return live, err
+		return err
 	}
 	if !pc.mapped {
 		pc.mapped = true
 		_, h := pc.p.Size()
 		pc.p.checkSide(intconv.Clamp[int32](h))
 	}
-	return true, nil
+	return nil
 }
 
 // frame is Pass's wire sequence under p.mu: lay out, paint what is
-// owed, and commit. It reports whether a frame went out, and live as
-// Pass does.
-func (pc *Painter) frame() (committed, live bool, err error) {
+// owed, and commit. It reports whether a frame went out.
+func (pc *Painter) frame() (committed bool, err error) {
 	plan := pc.pacing.Pacer.Begin(pc.clock.Now())
 	p := pc.p
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.Destroyed() {
-		return false, false, nil
+		return false, nil
 	}
 	w, h := p.Size()
 	_ = p.sc.Apply(pc.frac120, w, h)
@@ -340,7 +336,7 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 			pc.watcher.Passed(repaint.Pass{})
 		}
 		if !pc.stateOwed {
-			return false, true, nil
+			return false, nil
 		}
 		return pc.commitState()
 	}
@@ -351,10 +347,10 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 		// the owed region waits in damage.
 		debug.Log("frame", "popup frame deferred: pool busy (a buffer held, or its import pending)")
 		pc.dirty.Store(true)
-		return false, true, nil
+		return false, nil
 	}
 	if err != nil {
-		return false, false, err
+		return false, err
 	}
 	start := time.Now()
 	front := pc.pool.MoveSource(b)
@@ -368,25 +364,25 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 	}
 	outcome, err := pc.paint(b, carry, regions)
 	if err != nil {
-		return false, false, err
+		return false, err
 	}
 	if outcome != buffer.FrameDrawn {
 		pc.dirty.Store(true)
-		return false, true, nil
+		return false, nil
 	}
 
 	if err := pc.surf.Attach(b.WL, 0, 0); err != nil {
-		return false, false, err
+		return false, err
 	}
 	if err := pc.crop(b); err != nil {
-		return false, false, err
+		return false, err
 	}
 	if err := pc.sync.Points(pc.sess.SyncobjManager(), pc.surf, b); err != nil {
-		return false, false, err
+		return false, err
 	}
 	for _, r := range rects {
 		if err := pc.surf.DamageBuffer(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y), intconv.Clamp[int32](r.W), intconv.Clamp[int32](r.H)); err != nil {
-			return false, false, err
+			return false, err
 		}
 	}
 	// The frame request is double-buffered state: it must precede the
@@ -395,7 +391,7 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 	// it is waiting for has fired.
 	cb, err := pc.surf.Frame()
 	if err != nil {
-		return false, false, err
+		return false, err
 	}
 	wlclient.CallbackAddListener(cb, &pc.frameDone)
 	feedback := pc.pacing.Commit(nil)
@@ -405,10 +401,10 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 		feedback = nil
 	case err != nil:
 		pc.pacing.Release(feedback)
-		return false, false, err
+		return false, err
 	}
 	if err := pc.surf.Commit(); err != nil {
-		return false, false, err
+		return false, err
 	}
 	pc.pacing.Pacer.Committed(&plan, pc.clock.Now())
 	if feedback != nil {
@@ -416,7 +412,7 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 	}
 	pc.stateOwed = false
 	if err := pc.presented(b, changed); err != nil {
-		return false, false, err
+		return false, err
 	}
 	if pc.watcher != nil {
 		pc.watcher.Passed(repaint.DrawnPass(b, pc.gpu, rects, repaint.Area(regions)))
@@ -428,7 +424,7 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 		}
 		debug.Log("frame", "popup %d committed %dx%d: %d region(s), %d px in %v", pc.surf.Id(), b.Width, b.Height, len(regions), painted, time.Since(start))
 	}
-	return true, true, nil
+	return true, nil
 }
 
 // arrange lays the visual out over a w by h surface and limits the
@@ -520,21 +516,21 @@ func (pc *Painter) OweState() {
 
 // commitState commits the surface state frame owes with no new
 // buffer: an opacity that changed while nothing repainted.
-func (pc *Painter) commitState() (committed, live bool, err error) {
+func (pc *Painter) commitState() (committed bool, err error) {
 	if !pc.mapped {
-		return false, true, nil
+		return false, nil
 	}
 	cb, err := pc.surf.Frame()
 	if err != nil {
-		return false, false, err
+		return false, err
 	}
 	wlclient.CallbackAddListener(cb, &pc.frameDone)
 	if err := pc.surf.Commit(); err != nil {
-		return false, false, err
+		return false, err
 	}
 	pc.stateOwed = false
 	pc.framePending = true
-	return true, true, nil
+	return true, nil
 }
 
 // paint draws the visual into b within the device region: through the

@@ -448,8 +448,8 @@ func TestTheFirstFrameStartsTheEnter(t *testing.T) {
 	if _, _, placed := p.Position(); placed {
 		t.Error("a popup with no configure yet reads placed")
 	}
-	if live, err := painter.Pass(time.Now()); !live || err != nil {
-		t.Errorf("Pass while pending = %v, %v; want it alive and idle", live, err)
+	if err := painter.Pass(time.Now()); err != nil {
+		t.Errorf("Pass while pending: %v", err)
 	}
 	if !painter.Owes() {
 		t.Error("the frame a pending popup owes was spent")
@@ -578,8 +578,8 @@ func TestAPacedPopupFrameWaitsForItsStart(t *testing.T) {
 	painter.pacing.Commit(nil).Presented(base, time.Second/60, true)
 	painter.dirty.Store(true)
 	now := base.Add(time.Millisecond)
-	if live, err := painter.Pass(now); !live || err != nil {
-		t.Fatalf("Pass = %v, %v; want it alive and holding", live, err)
+	if err := painter.Pass(now); err != nil {
+		t.Fatalf("Pass: %v", err)
 	}
 	start, held := painter.Deadline()
 	if !painter.Owes() || !held || !start.After(now) || !start.Before(base.Add(time.Second/60)) {
@@ -603,8 +603,8 @@ func TestAnIdlePopupHoldsNoFrame(t *testing.T) {
 	}
 	painter.pacing.Commit(nil).Presented(base, time.Second/60, true)
 	for i := range 8 {
-		if live, err := painter.Pass(base.Add(time.Duration(i) * time.Millisecond)); !live || err != nil {
-			t.Fatalf("Pass = %v, %v", live, err)
+		if err := painter.Pass(base.Add(time.Duration(i) * time.Millisecond)); err != nil {
+			t.Fatalf("Pass: %v", err)
 		}
 		if at, held := painter.Deadline(); held {
 			t.Fatalf("an idle popup holds a frame until %v", at)
@@ -654,11 +654,15 @@ func TestPopupMotionRoutesOnceAFrame(t *testing.T) {
 	if !pc.Owes() && !p.dirty.Load() {
 		t.Fatal("the motions owed no frame")
 	}
-	_, _ = pc.Pass(time.Now())
+	if err := pc.Pass(time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	if probe.hits != 1 || probe.at != (widget.Point{X: 9, Y: 5}) {
 		t.Errorf("the frame routed %d hit tests, the last at %v; want one at the last position (9,5)", probe.hits, probe.at)
 	}
-	_, _ = pc.Pass(time.Now())
+	if err := pc.Pass(time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	if probe.hits != 1 {
 		t.Errorf("a frame without motion routed %d hit tests in all, want still one", probe.hits)
 	}

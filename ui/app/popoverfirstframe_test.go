@@ -45,15 +45,15 @@ type framePainter struct {
 	record  func()
 }
 
-func (f *framePainter) Pass(time.Time) (bool, error) {
+func (f *framePainter) Pass(time.Time) error {
 	if f.surf.destroyed || f.surf.EnsureUsable() != nil {
-		return true, nil
+		return nil
 	}
 	f.commits++
 	if f.record != nil {
 		f.record()
 	}
-	return true, nil
+	return nil
 }
 
 func (f *framePainter) Shown() bool { return f.commits > 0 }

@@ -172,7 +172,7 @@ func (s *gpuSurface) deliver() {
 // start before the next vblank came; until then the frame is held and
 // the loop wakes for it (paceDeadline).
 func (s *gpuSurface) offer(now time.Time) {
-	if _, wait := s.pacing.Pacer.Wake(now); wait {
+	if s.pacing.Pacer.Waits(now) {
 		s.held = true
 		return
 	}

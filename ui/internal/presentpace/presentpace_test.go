@@ -24,10 +24,10 @@ func TestAShownCommitRunsItsWaitersAndTeachesThePacer(t *testing.T) {
 	}
 	s.Commit(nil).Presented(base, refresh, true)
 	now := base.Add(time.Millisecond)
-	start, wait := s.Pacer.Wake(now)
-	if !wait {
+	if !s.Pacer.Waits(now) {
 		t.Fatal("a presentation did not reach the pacer")
 	}
+	start, _ := s.Pacer.Armed()
 	c := s.Commit([]func(){func() { ran++ }})
 	f := s.Pacer.Begin(start)
 	s.Pacer.Committed(&f, start)
@@ -58,7 +58,7 @@ func TestADiscardedCommitHandsItsWaitersBackUnshown(t *testing.T) {
 func TestATimeOffTheLocalClockLeavesThePacerUntaught(t *testing.T) {
 	s := NewSurface(time.Now)
 	s.Commit(nil).Presented(time.Unix(1000, 0), refresh, false)
-	if _, wait := s.Pacer.Wake(time.Unix(1000, 0).Add(time.Millisecond)); wait {
+	if s.Pacer.Waits(time.Unix(1000, 0).Add(time.Millisecond)) {
 		t.Error("a presentation off the local clock paced the next frame")
 	}
 }

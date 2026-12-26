@@ -194,8 +194,7 @@ func TestEveryDeadlineJoinsWakeBudget(t *testing.T) {
 	now := time.Now()
 	wakes := 0
 	for range 8 { // 4 simulated seconds at 2Hz
-		_, ok := nextWake(time.Time{}, time.Time{}, time.Time{}, a.queues.nextDeadline(), now)
-		if !ok {
+		if wake := nextWake(time.Time{}, time.Time{}, time.Time{}, a.queues.nextDeadline(), now); wake.IsZero() {
 			t.Fatal("pending Every scheduled no wake; the tick would never fire")
 		}
 		wakes++
@@ -214,7 +213,7 @@ func TestEveryDeadlineJoinsWakeBudget(t *testing.T) {
 	if ticks != 8 {
 		t.Errorf("canceled Every ticked %d more times", ticks-8)
 	}
-	if _, ok := nextWake(time.Time{}, time.Time{}, time.Time{}, a.queues.nextDeadline(), now); ok {
+	if wake := nextWake(time.Time{}, time.Time{}, time.Time{}, a.queues.nextDeadline(), now); !wake.IsZero() {
 		t.Error("canceled Every still drives the wake computation; the loop would never park")
 	}
 	if got := a.queues.timerCount(); got != 0 {

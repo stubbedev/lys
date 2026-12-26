@@ -451,32 +451,31 @@ func (in *surfaceInput) pinCursor(shape string) {
 }
 
 // nextWake computes the earliest timer deadline the parked loop must
-// wake for; false means nothing is pending and the loop may sleep until
-// the next compositor event. animFrame is the animation clock's next
+// wake for; the zero time means nothing is pending and the loop may
+// sleep until the next compositor event. animFrame is the animation clock's next
 // tick deadline while tweens run; timers is the earliest Every poller
 // deadline. A repeat already due wakes at once, since the next pass
 // asks the compositor to confirm it. Other deadlines already
-// due return false: the next loop iteration handles them, and parking
+// due give none: the next loop iteration handles them, and parking
 // for zero duration would only burn a cycle.
-func nextWake(repeat, animFrame, windowNext, timers, now time.Time) (time.Time, bool) {
+func nextWake(repeat, animFrame, windowNext, timers, now time.Time) time.Time {
 	if !repeat.IsZero() && !repeat.After(now) {
-		return now, true
+		return now
 	}
-	wake := time.Time{}
-	found := false
+	var wake time.Time
 	consider := func(t time.Time) {
 		if t.IsZero() || !t.After(now) {
 			return
 		}
-		if !found || t.Before(wake) {
-			wake, found = t, true
+		if wake.IsZero() || t.Before(wake) {
+			wake = t
 		}
 	}
 	consider(repeat)
 	consider(animFrame)
 	consider(windowNext)
 	consider(timers)
-	return wake, found
+	return wake
 }
 
 // shouldDraw reports whether a dirty window may paint this iteration.
@@ -487,7 +486,7 @@ func nextWake(repeat, animFrame, windowNext, timers, now time.Time) (time.Time, 
 // committed: a frame of it that was put off (no buffer free, refused, its
 // content not there yet) is not gated either. Otherwise the previous
 // frame's callback must have returned (frameOwed), and the frame waits
-// until its pacer's start before the next vblank (framepace.Pacer.Wake).
+// until its pacer's start before the next vblank (framepace.Pacer.Waits).
 func shouldDraw(w *hostWindow, now time.Time) bool {
 	if !w.dirty {
 		return false
@@ -498,8 +497,7 @@ func shouldDraw(w *hostWindow, now time.Time) bool {
 	if !w.frameOwed() {
 		return false
 	}
-	_, wait := w.pacing.Pacer.Wake(now)
-	return !wait
+	return !w.pacing.Pacer.Waits(now)
 }
 
 // paceDeadline is when a window holding its owed frame for the pacer,
