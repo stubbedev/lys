@@ -178,6 +178,16 @@ Drop the copy once upstream carries every fix below.
 - `sig.go`, `wireFields`: the fields of a struct that go on the wire are
   found once for each type, for its signature, its encoding and `Store`
   alike.
+- `lys_convert.go` (with `dbus.go`'s `setDest`, `isConvertibleTo` and
+  `storeMapIntoMap`): `Store` converts an integer to another integer type
+  that has it, and every other value within its kind. Upstream took every
+  conversion Go has: an integer was stored into a string as the character of
+  that code, a string into a `[]byte`, a double into an integer without its
+  fraction, an integer into a narrower one wrapped, where two keys of a dict
+  could become one, and an integer, or the index of an `h` that came without
+  descriptors, into a `UnixFD`, which the receiver then used and closed as
+  its own. Pinned by `TestStoreMakesNoOtherValue` and
+  `TestStoreKeepsTheValueInAnotherType`.
 - `dbus.go`, `storeElement`: a Variant stored as a Variant out of a dict or
   an array keeps its signature. Upstream took its value out and made a new
   Variant of the value's Go type, which for a struct is `[]any`: an `(sv)` or

@@ -19,8 +19,9 @@ func (e InvalidTypeError) Error() string {
 
 // Store copies the values contained in src to dest, which must be a slice of
 // pointers. It converts slices of interfaces from src to corresponding structs
-// in dest. An error is returned if the lengths of src and dest or the types of
-// their elements don't match.
+// in dest, and an integer to another integer type. An error is returned if the
+// lengths of src and dest or the types of their elements don't match, or an
+// integer does not fit.
 func Store(src []any, dest ...any) error {
 	if len(src) != len(dest) {
 		return errors.New("dbus.Store: length mismatch")
@@ -69,12 +70,11 @@ func setDest(dest, src reflect.Value) error {
 		src = getVariantValue(src)
 		return store(dest, src)
 	}
-	if !src.Type().ConvertibleTo(dest.Type()) {
-		return fmt.Errorf(
-			"dbus.Store: type mismatch: cannot convert %s to %s",
-			src.Type(), dest.Type())
+	value, err := convert(dest.Type(), src)
+	if err != nil {
+		return err
 	}
-	dest.Set(src.Convert(dest.Type()))
+	dest.Set(value)
 	return nil
 }
 
@@ -104,7 +104,7 @@ func isConvertibleTo(dest, src reflect.Type) bool {
 	case dest.Kind() == reflect.Struct:
 		return src == reflect.TypeFor[[]any]() || dest.Kind() == src.Kind()
 	default:
-		return src.ConvertibleTo(dest)
+		return convertible(dest, src)
 	}
 }
 
@@ -162,10 +162,12 @@ func storeMapIntoMap(dest, src reflect.Value) error {
 	}
 	keys := src.MapKeys()
 	for _, key := range keys {
-		dkey := key.Convert(dest.Type().Key())
-		dval := reflect.New(dest.Type().Elem()).Elem()
-		err := storeElement(dval, src.MapIndex(key))
+		dkey, err := convert(dest.Type().Key(), key)
 		if err != nil {
+			return err
+		}
+		dval := reflect.New(dest.Type().Elem()).Elem()
+		if err := storeElement(dval, src.MapIndex(key)); err != nil {
 			return err
 		}
 		dest.SetMapIndex(dkey, dval)
