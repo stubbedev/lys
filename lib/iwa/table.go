@@ -669,7 +669,7 @@ func (d *docReading) tile(t *Table, tr *tableReading, id uint64, decal uint64, c
 			if !ok {
 				continue
 			}
-			c, shows := tr.cell(v)
+			c, shows := d.cell(tr, v)
 			c.Style = d.cellStyleOf(tr, v)
 			if !shows && c.Style == (CellStyle{}) {
 				continue
@@ -738,7 +738,7 @@ type cellValue struct {
 
 // cell is the cell record v says, as text, false for one that shows
 // nothing.
-func (tr *tableReading) cell(v cellValue) (Cell, bool) {
+func (d *docReading) cell(tr *tableReading, v cellValue) (Cell, bool) {
 	switch {
 	case v.hasFormatted:
 		s, ok := tr.formatted[v.formatted]
@@ -755,7 +755,7 @@ func (tr *tableReading) cell(v cellValue) (Cell, bool) {
 	if v.hasFormat {
 		format = tr.formats[v.format]
 	}
-	return Cell{Text: formatValue(v, format), Numeric: true}, true
+	return Cell{Text: d.formatValue(v, format), Numeric: true}, true
 }
 
 // parseCell reads a cell record: its kind (byte 1) and, after its flags
@@ -909,8 +909,7 @@ const iworkEpoch = 978307200
 // as a percentage or in scientific notation; a date in its pattern; a
 // truth value as TRUE or FALSE; a duration as hours, minutes and
 // seconds.
-func formatValue(v cellValue, f Msg) string {
-	var r reading
+func (r *reading) formatValue(v cellValue, f Msg) string {
 	typ, _ := r.uint(f, 1)
 	if typ == formatControl {
 		typ, _ = r.uint(f, 24)

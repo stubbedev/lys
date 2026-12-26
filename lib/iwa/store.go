@@ -70,7 +70,9 @@ func Open(p Parts) (*Store, error) {
 	if len(s.objects) == 0 {
 		return nil, fmt.Errorf("%w: no archive holds any object", ErrUnsupported)
 	}
-	s.readFiles()
+	if err := s.readFiles(); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -142,10 +144,10 @@ const packageMetadata = 2
 // readFiles reads the data files the package metadata lists: each an
 // identifier and its file under Data/, by the name it is kept by and
 // the one it was made from, the first the package holds its file.
-func (s *Store) readFiles() {
+func (s *Store) readFiles() error {
 	m, ok := s.objects[packageMetadata]
 	if !ok {
-		return
+		return nil
 	}
 	var r reading
 	for _, f := range r.subs(Msg(m.Data), 4) {
@@ -159,6 +161,10 @@ func (s *Store) readFiles() {
 			}
 		}
 	}
+	if r.err != nil {
+		return fmt.Errorf("iwa: reading the package metadata: %w", r.err)
+	}
+	return nil
 }
 
 // object is the message of object id, false for one the store does not

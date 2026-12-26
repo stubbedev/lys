@@ -160,6 +160,46 @@ func TestADamagedIWorkDocumentFails(t *testing.T) {
 	}
 }
 
+// numbersWithFormat is NumbersObjects with format for the format its number
+// takes, index 1 of its format list.
+func numbersWithFormat(format []byte) []iwatest.Object {
+	objects := iwatest.NumbersObjects()
+	for i, o := range objects {
+		if o.ID == 14 {
+			objects[i] = obj(o.ID, 6005, msg(vint(1, 2), field(3, msg(vint(1, 1), field(6, format)))))
+		}
+	}
+	return objects
+}
+
+// A cell whose format is not well formed fails its document, as any other
+// message does, and is not shown as a plain number.
+func TestAMalformedCellFormatIsInvalid(t *testing.T) {
+	s, err := iwa.Open(parts(numbersWithFormat([]byte{0x08, 0x80}), nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := iwa.Read(s); !errors.Is(err, iwa.ErrInvalid) {
+		t.Errorf("a document of a format cut short = %+v, %v; want invalid", d, err)
+	}
+	for name, format := range map[string][]byte{"no field": nil, "an unknown kind": vint(1, 9999)} {
+		d := read(t, parts(numbersWithFormat(format), nil))
+		if got := d.Sheets[0].Tables[0].Cells[2].Text; got != "123456.78" {
+			t.Errorf("a number in a format of %s reads %q", name, got)
+		}
+	}
+}
+
+// Package metadata that is not well formed is invalid: the data files it
+// lists would else be missing without a word.
+func TestMalformedPackageMetadataIsInvalid(t *testing.T) {
+	objects, extra := iwatest.KeynoteObjects()
+	extra["Index/Metadata.iwa"] = iwatest.Archive(iwatest.Stream(obj(2, 11006, []byte{0x22, 0x10})), 1<<10)
+	if _, err := iwa.Open(parts(objects, extra)); !errors.Is(err, iwa.ErrInvalid) {
+		t.Errorf("package metadata cut short: %v, want invalid", err)
+	}
+}
+
 // A document whose archives older versions keep in Index.zip reads
 // from it.
 func TestAnIndexZipReads(t *testing.T) {
