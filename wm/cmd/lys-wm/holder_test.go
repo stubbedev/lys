@@ -21,7 +21,15 @@ type upgradingHolder struct {
 	release *os.File
 }
 
-func holdUpgrade(t *testing.T, lysWMGone bool) upgradingHolder {
+type lysWMState int
+
+const (
+	lysWMRuns lysWMState = iota
+	lysWMGone
+	lysWMGoneWithAMessageUnread
+)
+
+func holdUpgrade(t *testing.T, state lysWMState) upgradingHolder {
 	t.Helper()
 	l, err := loop.New()
 	if err != nil {
@@ -32,12 +40,15 @@ func holdUpgrade(t *testing.T, lysWMGone bool) upgradingHolder {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if lysWMGone {
-		if err := unix.Close(pair[1]); err != nil {
+	if state == lysWMGoneWithAMessageUnread {
+		if err := session.SendHolder(pair[0], session.HolderMsg{Op: session.OpSleep, On: true}); err != nil {
 			t.Fatal(err)
 		}
-	} else {
+	}
+	if state == lysWMRuns {
 		t.Cleanup(func() { _ = unix.Close(pair[1]) })
+	} else if err := unix.Close(pair[1]); err != nil {
+		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = unix.Close(pair[0]) })
 	current := &holderWorker{pid: -1, fd: pair[0]}
@@ -67,7 +78,7 @@ func (u upgradingHolder) childExits(t *testing.T) {
 }
 
 func TestTheHolderTellsARunningLysWMThatTheUpgradesChildExited(t *testing.T) {
-	u := holdUpgrade(t, false)
+	u := holdUpgrade(t, lysWMRuns)
 	u.childExits(t)
 	m, fds, err := session.RecvHolder(u.lysWM)
 	if err != nil {
@@ -79,14 +90,18 @@ func TestTheHolderTellsARunningLysWMThatTheUpgradesChildExited(t *testing.T) {
 }
 
 func TestTheSessionEndsWithStatusZeroWhenTheUpgradesChildOutlivesLysWM(t *testing.T) {
-	u := holdUpgrade(t, true)
-	u.childExits(t)
-	u.h.l.Hand("the exit of lys-wm", func() error { return u.h.exited(u.h.current, nil) })
-	if err := u.h.l.Run(); err != nil {
-		t.Fatalf("the session ended with %v", err)
-	}
-	if u.h.status != 0 {
-		t.Fatalf("the holder exits with status %d, want 0", u.h.status)
+	for name, state := range map[string]lysWMState{"nothing unread": lysWMGone, "a message unread": lysWMGoneWithAMessageUnread} {
+		t.Run(name, func(t *testing.T) {
+			u := holdUpgrade(t, state)
+			u.childExits(t)
+			u.h.l.Hand("the exit of lys-wm", func() error { return u.h.exited(u.h.current, nil) })
+			if err := u.h.l.Run(); err != nil {
+				t.Fatalf("the session ended with %v", err)
+			}
+			if u.h.status != 0 {
+				t.Fatalf("the holder exits with status %d, want 0", u.h.status)
+			}
+		})
 	}
 }
 

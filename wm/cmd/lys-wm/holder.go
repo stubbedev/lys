@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/peergone"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/session"
 )
@@ -213,7 +214,7 @@ func (h *holder) notify(m session.HolderMsg, fds ...int) error {
 	if h.current == nil {
 		return nil
 	}
-	if err := session.SendHolder(h.current.fd, m, fds...); !errors.Is(err, unix.EPIPE) {
+	if err := session.SendHolder(h.current.fd, m, fds...); !peergone.Is(err) {
 		return err
 	}
 	return nil

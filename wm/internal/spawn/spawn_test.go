@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/rtkit/rtkittest"
+	"github.com/stubbedev/lys/wm/internal/fdmsg"
 )
 
 const (
@@ -209,17 +210,22 @@ func TestALostSpawnerFailsEverySpawnAndWait(t *testing.T) {
 
 func waitExit(t *testing.T, pidfd int, what string) {
 	t.Helper()
-	fds := []unix.PollFd{{Fd: int32(pidfd), Events: unix.POLLIN}}
+	awaitInput(t, pidfd, what+" still runs")
+}
+
+func awaitInput(t *testing.T, fd int, failure string) {
+	t.Helper()
+	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
 	for {
 		n, err := unix.Poll(fds, int(exitBound.Milliseconds()))
 		if errors.Is(err, unix.EINTR) {
 			continue
 		}
 		if err != nil {
-			t.Fatalf("poll the pidfd of %s: %v", what, err)
+			t.Fatalf("poll for input: %v", err)
 		}
 		if n == 0 {
-			t.Fatalf("%s still runs %v later", what, exitBound)
+			t.Fatalf("%s %v later", failure, exitBound)
 		}
 		return
 	}
@@ -276,6 +282,32 @@ func TestTheSpawnerEndsWithItsParentAndTheChildrenItStartedOutliveBoth(t *testin
 	}
 	waitExit(t, spawnerFD, "the spawner of the killed parent")
 	requireUnsignalled(t, child, childFD, "the child of the killed parent's spawner")
+}
+
+func TestTheSpawnerEndsInOrderWithAParentThatLeftAnEventUnread(t *testing.T) {
+	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_SEQPACKET|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := os.NewFile(uintptr(pair[1]), "spawner")
+	var stderr bytes.Buffer
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), spawnerEnv+"="+strconv.Itoa(socketFD))
+	cmd.ExtraFiles = []*os.File{child}
+	cmd.Stderr = &stderr
+	if err := errors.Join(cmd.Start(), child.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if err := fdmsg.Send(pair[0], request{ID: 1, Path: "/nonexistent"}); err != nil {
+		t.Fatal(err)
+	}
+	awaitInput(t, pair[0], "the spawner has not answered")
+	if err := unix.Close(pair[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil || stderr.Len() != 0 {
+		t.Errorf("the spawner ended with %v, saying %q", err, stderr.String())
+	}
 }
 
 func pidfdOf(t *testing.T, pid int) int {

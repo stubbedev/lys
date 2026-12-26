@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/peergone"
 	"github.com/stubbedev/lys/wm/internal/fdmsg"
 )
 
@@ -48,13 +49,13 @@ func serve(value string) error {
 	r := fdmsg.NewReceiver(fd, maxMessage, maxFDs)
 	for {
 		req, fds, err := fdmsg.Recv[request](r)
-		if errors.Is(err, os.ErrClosed) {
+		if errors.Is(err, os.ErrClosed) || peergone.Is(err) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		if err := start(fd, req, fds); errors.Is(err, unix.EPIPE) {
+		if err := start(fd, req, fds); peergone.Is(err) {
 			return nil
 		} else if err != nil {
 			return err
@@ -91,7 +92,7 @@ func report(sock int, id uint64, p *os.Process) {
 	if err == nil {
 		return
 	}
-	if errors.Is(err, unix.EPIPE) {
+	if peergone.Is(err) {
 		os.Exit(0)
 	}
 	fmt.Fprintln(os.Stderr, "lys-wm: spawner:", err)
