@@ -552,6 +552,28 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 	}
 }
 
+// freshSwitchAllocs is what the first frame of a switch to page
+// allocates, the page dropped after a visit and between run since. The
+// collector waits meanwhile: the visit fills the process's sync.Pools,
+// two collections before the frame ends would empty them, and the frame
+// would count what fills them again.
+func freshSwitchAllocs(t *testing.T, d *frames, win *window, page string, between func()) uint64 {
+	t.Helper()
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	away := "launcher"
+	if page == away {
+		away = barPageID
+	}
+	win.navigate(page)
+	settle(t, d)
+	win.navigate(away)
+	settle(t, d)
+	win.drop(page)
+	between()
+	d.input(func() { win.navigate(page) })
+	return d.frame(t).Allocs
+}
+
 // A fresh switch's first frame allocates for the view it builds,
 // styles and lays out, not for work that view does not need (#577): a
 // wrapped label shapes its line once, not each of its break
@@ -585,17 +607,7 @@ func TestAFreshSwitchsFirstFrameAllocatesForItsView(t *testing.T) {
 		{"wm-binds", 6623},
 		{"launcher", 3827},
 	} {
-		away := "launcher"
-		if page.id == away {
-			away = "bar"
-		}
-		win.navigate(page.id)
-		settle(t, d)
-		win.navigate(away)
-		settle(t, d)
-		win.drop(page.id)
-		d.input(func() { win.navigate(page.id) })
-		got := d.frame(t).Allocs
+		got := freshSwitchAllocs(t, d, win, page.id, func() {})
 		if got > page.allocs {
 			t.Errorf("the first frame of a fresh switch to %s allocated %d times, budget %d", page.id, got, page.allocs)
 		}
@@ -605,6 +617,38 @@ func TestAFreshSwitchsFirstFrameAllocatesForItsView(t *testing.T) {
 		settle(t, d)
 	}
 }
+
+// The collector running between a page's visit and the frame counted had
+// the launcher's allocate 3850 times against 3827 (#1231). Garbage that
+// makes a collector let loose run many times leaves the count within a
+// fiftieth, and what the switch itself allocates is still counted whole.
+func TestACollectionLeavesAFreshSwitchsCount(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	defer debug.SetGCPercent(debug.SetGCPercent(1))
+	const page = "launcher"
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), page)
+	quiet := freshSwitchAllocs(t, d, win, page, func() {})
+	spread := quiet / 50
+	if got := freshSwitchAllocs(t, d, win, page, func() {
+		for range 64 {
+			garbage = make([]byte, 1<<20)
+		}
+	}); got > quiet+spread {
+		t.Errorf("the first frame of a fresh switch to %s allocated %d times after garbage was made, %d without it, want at most %d more", page, got, quiet, spread)
+	}
+	if got := freshSwitchAllocs(t, d, win, page, func() {
+		d.input(func() {
+			for range quiet {
+				garbage = make([]byte, 1<<10)
+			}
+		})
+	}); got < 2*quiet-spread {
+		t.Errorf("a switch that allocates %d times more counts %d, %d without them", quiet, got, quiet)
+	}
+}
+
+// garbage keeps what a test allocates on the heap until the next is made.
+var garbage []byte
 
 // presentedWindow is frameWindow as lys-settings presents it: lys-wm's
 // config opened, then the window presented on page, settled once it
@@ -628,6 +672,7 @@ func presentedWindow(t *testing.T, mode treetest.DrawMode, size treetest.ReportS
 // at the owner's laptop size on 2026-12-19, plus a tenth; a change that
 // lowers one tightens its bound in the same change.
 func TestTheFirstSwitchInANewWindowCascadesNothingAnew(t *testing.T) {
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
 	d, win := presentedWindow(t, treetest.DrawRecorded, gateSize(), "osd")
 	for _, page := range []struct {
 		id     string
@@ -749,6 +794,7 @@ func TestAFreshSwitchAfterARestOnARowStylesAsOneWithout(t *testing.T) {
 		allocs   uint64
 	}
 	fresh := func(rest bool) work {
+		defer debug.SetGCPercent(debug.SetGCPercent(-1))
 		win.navigate(barPageID)
 		settle(t, d)
 		win.navigate("launcher")
@@ -787,6 +833,7 @@ func TestTheFirstSwitchToAWMPageAllocatesForItsView(t *testing.T) {
 		t.Skip("allocations count only in a build whose instrumentation does not allocate")
 	}
 	const budget = 12322
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "osd")
 	win.k.openWM()
 	settle(t, d)
