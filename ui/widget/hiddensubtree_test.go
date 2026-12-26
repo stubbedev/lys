@@ -85,7 +85,7 @@ func hiddenFrameAllocs(t *testing.T, withSubtree bool) float64 {
 		tree.frame(cv, i)
 		i++
 	}
-	return testing.AllocsPerRun(50, func() {
+	return testbuild.AllocsPerRun(50, func() {
 		tree.frame(cv, i)
 		i++
 	})

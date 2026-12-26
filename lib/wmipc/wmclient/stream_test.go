@@ -195,7 +195,7 @@ func TestAnEventTheWatchDoesNotFollowAllocatesNothing(t *testing.T) {
 		}
 		feed := &repeating{line: line}
 		followed := &Stream{cn: &conn{ctx: t.Context(), r: bufio.NewReader(feed)}, kinds: []wmipc.EventKind{kind}}
-		if n := testing.AllocsPerRun(100, func() {
+		if n := testbuild.AllocsPerRun(100, func() {
 			if _, err := followed.Next(); err != nil {
 				t.Fatal(err)
 			}
@@ -203,7 +203,7 @@ func TestAnEventTheWatchDoesNotFollowAllocatesNothing(t *testing.T) {
 			t.Errorf("reading a followed %s event allocates %v times, want at most the %v of before", kind, n, c.most)
 		}
 		raw := &Stream{cn: &conn{ctx: t.Context(), r: bufio.NewReader(feed)}}
-		if n := testing.AllocsPerRun(100, func() {
+		if n := testbuild.AllocsPerRun(100, func() {
 			if _, err := raw.NextLine(); err != nil {
 				t.Fatal(err)
 			}
@@ -215,7 +215,7 @@ func TestAnEventTheWatchDoesNotFollowAllocatesNothing(t *testing.T) {
 	s := &Stream{cn: &conn{ctx: t.Context(), r: bufio.NewReader(mixed)}, kinds: []wmipc.EventKind{wmipc.EventMode}}
 	alone := &Stream{cn: &conn{ctx: t.Context(), r: bufio.NewReader(&repeating{line: []byte(`{"event":"mode","window":7}` + "\n")})}, kinds: s.kinds}
 	count := func(s *Stream) float64 {
-		return testing.AllocsPerRun(100, func() {
+		return testbuild.AllocsPerRun(100, func() {
 			if _, err := s.Next(); err != nil {
 				t.Fatal(err)
 			}

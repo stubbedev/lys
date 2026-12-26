@@ -53,7 +53,7 @@ func TestAllocBudgetIdleLoopTick(t *testing.T) {
 	}
 	tick() // warm: tooltip bookkeeping, icon maps, theme stamps
 	const budget = 0
-	allocs := testing.AllocsPerRun(100, tick)
+	allocs := testbuild.AllocsPerRun(100, tick)
 	if allocs > budget {
 		t.Errorf("idle loop tick allocates %v allocs/op, budget %d", allocs, budget)
 	}
@@ -71,7 +71,7 @@ func TestAllocBudgetKeyDelivery(t *testing.T) {
 	deliver := func() { a.deliverKey(a.sess, 30, 0) }
 	deliver()
 	const budget = 0
-	allocs := testing.AllocsPerRun(100, deliver)
+	allocs := testbuild.AllocsPerRun(100, deliver)
 	if allocs > budget {
 		t.Errorf("key delivery allocates %v allocs/op, budget %d", allocs, budget)
 	}
@@ -90,7 +90,7 @@ func TestAllocBudgetIconReap(t *testing.T) {
 	}
 	a.reapWindowIcons()
 	const budget = 0
-	allocs := testing.AllocsPerRun(100, a.reapWindowIcons)
+	allocs := testbuild.AllocsPerRun(100, a.reapWindowIcons)
 	if allocs > budget {
 		t.Errorf("icon reap allocates %v allocs/op, budget %d", allocs, budget)
 	}
@@ -126,7 +126,7 @@ func TestAllocBudgetFileWatchDrain(t *testing.T) {
 	}
 	tick()
 	const budget = 0
-	allocs := testing.AllocsPerRun(100, tick)
+	allocs := testbuild.AllocsPerRun(100, tick)
 	if allocs > budget {
 		t.Errorf("file watch drain allocates %v allocs/op, budget %d", allocs, budget)
 	}
@@ -142,7 +142,7 @@ func TestAllocBudgetToastDamageWalk(t *testing.T) {
 	var damage widget.DamageCollector
 	damage.Collect(layer)
 	const budget = 0
-	allocs := testing.AllocsPerRun(100, func() { damage.Collect(layer) })
+	allocs := testbuild.AllocsPerRun(100, func() { damage.Collect(layer) })
 	if allocs > budget {
 		t.Errorf("toast damage walk allocates %v allocs/op, budget %d", allocs, budget)
 	}
@@ -168,7 +168,7 @@ func TestAllocBudgetWindowFrame(t *testing.T) {
 		t.Error("an invalidating frame ran no damage walk")
 	}
 	const budget = 0
-	allocs := testing.AllocsPerRun(50, frame)
+	allocs := testbuild.AllocsPerRun(50, frame)
 	if allocs > budget {
 		t.Errorf("window frame allocates %v allocs/op, budget %d", allocs, budget)
 	}
@@ -269,7 +269,7 @@ func TestAllocBudgetFocusedTextAreaTick(t *testing.T) {
 		t.Errorf("pushed %d bytes of surrounding text, the protocol allows %d", n, wlsession.MaxIMESurrounding)
 	}
 	const budget = 0
-	if allocs := testing.AllocsPerRun(100, tick); allocs > budget {
+	if allocs := testbuild.AllocsPerRun(100, tick); allocs > budget {
 		t.Errorf("a tick with a focused text area allocates %v allocs/op, budget %d", allocs, budget)
 	}
 	if len(wire.updates) != pushed {
@@ -307,7 +307,7 @@ func TestAllocBudgetSurfaceStateFrame(t *testing.T) {
 				h.frame()
 			}
 			h.warm(frame, 3)
-			if allocs := testing.AllocsPerRun(50, frame); allocs != 0 {
+			if allocs := testbuild.AllocsPerRun(50, frame); allocs != 0 {
 				t.Errorf("a frame allocates %v", allocs)
 			}
 		})

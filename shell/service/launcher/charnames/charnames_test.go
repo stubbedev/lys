@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/lib/posixlocale"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
@@ -114,7 +115,7 @@ func TestSearchingEveryNameAllocatesNothing(t *testing.T) {
 	for _, query := range []string{"letter", "a", "right arrow", "qqqzzz", "", "U+2192"} {
 		q := launchermatch.NewFuzzyQuery(query)
 		s.Search(q, query, 200)
-		allocs := testing.AllocsPerRun(5, func() { s.Search(q, query, 200) })
+		allocs := testbuild.AllocsPerRun(5, func() { s.Search(q, query, 200) })
 		if allocs != 0 {
 			t.Errorf("%q: %v allocations per search", query, allocs)
 		}

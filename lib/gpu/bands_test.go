@@ -66,7 +66,7 @@ func TestBandsAllocateNothing(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	area, hollow := render.Rect{W: 600, H: 600}, render.SolidOf([4]float32{10, 10, 590, 590}, [4]float32{90, 90, 90, 90})
 	bands := 0
-	if n := testing.AllocsPerRun(20, func() { _, bands = around(area, hollow) }); n != 0 {
+	if n := testbuild.AllocsPerRun(20, func() { _, bands = around(area, hollow) }); n != 0 {
 		t.Errorf("%v allocations", n)
 	}
 	if bands != maxBands {

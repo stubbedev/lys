@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // A wrapping rich label breaks the text at words to the offered width:
@@ -200,7 +201,7 @@ func TestRichLabelWrapsALongWordPerRow(t *testing.T) {
 		t.Fatalf("%d rows for a 2000-rune word in %dpx", len(l.lines), w)
 	}
 	rows := float64(len(l.lines))
-	allocs := testing.AllocsPerRun(5, func() {
+	allocs := testbuild.AllocsPerRun(5, func() {
 		l.fitW = -2
 		l.reflow(w)
 	})

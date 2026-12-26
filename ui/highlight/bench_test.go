@@ -57,7 +57,7 @@ func BenchmarkGo40Lines(b *testing.B) {
 func TestHighlightingFortyLinesAllocatesPerLine(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	lines := benchLines()
-	allocs := testing.AllocsPerRun(20, func() {
+	allocs := testbuild.AllocsPerRun(20, func() {
 		state := 0
 		for _, l := range lines {
 			_, state = langRust.Highlight(l, state)

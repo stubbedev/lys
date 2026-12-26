@@ -16,7 +16,7 @@ func TestAddingInternedClassesAllocatesNothing(t *testing.T) {
 		fresh[i] = NewSpacer(0, 0)
 	}
 	i := 0
-	allocs := testing.AllocsPerRun(len(fresh)-1, func() {
+	allocs := testbuild.AllocsPerRun(len(fresh)-1, func() {
 		fresh[i].AddClass("row")
 		fresh[i].AddClass("dim")
 		i++
@@ -70,7 +70,7 @@ func TestTogglingAClassAllocatesNothing(t *testing.T) {
 		w.SetClass("urgent", true)
 	}
 	toggle()
-	if allocs := testing.AllocsPerRun(100, toggle); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, toggle); allocs != 0 {
 		t.Errorf("toggling a class allocates %v times, want none", allocs)
 	}
 	if got := w.Classes(); !slices.Equal(got, []string{"segment", "occupied", "urgent"}) {

@@ -142,7 +142,7 @@ func TestAPicturesPixelsCostNoAllocations(t *testing.T) {
 			for _, style := range []string{"", "width:300px;height:200px"} {
 				d := prepare(t, photos(1, style), map[string][]byte{"cid:0": encode(390, 260)}, oneToOne)
 				settle(t, d, 0, 1)
-				n := testing.AllocsPerRun(3, func() {
+				n := testbuild.AllocsPerRun(3, func() {
 					if err := d.Drop(); err != nil {
 						t.Fatal(err)
 					}

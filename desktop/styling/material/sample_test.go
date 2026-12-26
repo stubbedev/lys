@@ -27,7 +27,7 @@ func extractAllocs(img *image.RGBA) (allocs float64, bytes uint64) {
 	run()
 	runtime.GC()
 	bytes = testbuild.Allocated(run).Bytes
-	return testing.AllocsPerRun(3, run), bytes
+	return testbuild.AllocsPerRun(3, run), bytes
 }
 
 func TestExtractionAllocationsDoNotGrowWithTheWallpaper(t *testing.T) {

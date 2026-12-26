@@ -84,7 +84,7 @@ func TestAHoverAllocatesWithinTheBudgetOfWhatItChanges(t *testing.T) {
 			x, y := linkCentre(t, d)
 			ys := [2]float64{y, y + 200}
 			i := 0
-			n := testing.AllocsPerRun(10, func() {
+			n := testbuild.AllocsPerRun(10, func() {
 				i++
 				if _, _, err := d.Hover(x, ys[i%2]); err != nil {
 					t.Fatal(err)

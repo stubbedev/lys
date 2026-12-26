@@ -7,6 +7,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/dsptest"
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/levels"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 const (
@@ -335,7 +337,7 @@ func TestNoAllocations(t *testing.T) {
 	y, _ := newFgyCase[uint16](12, 3)
 	uv, _ := newFguvCase[uint16](0, 12, 3)
 	buf := make([]Grain, GrainHeight+1)
-	if n := testing.AllocsPerRun(5, func() {
+	if n := testbuild.AllocsPerRun(5, func() {
 		y.runY(&dsp)
 		uv.runUV(&dsp)
 		dsp.GenerateGrainY(buf, y.data, 4095)

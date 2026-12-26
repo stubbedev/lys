@@ -3,6 +3,8 @@ package wm
 import (
 	"regexp"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestSteamRules(t *testing.T) {
@@ -75,7 +77,7 @@ func TestDecidingAllocatesNothing(t *testing.T) {
 		{Match: Match{InitialTitle: regexp.MustCompile(`Friends`)}, Size: Px(400, 900)},
 	}
 	s := Subject{AppID: "steam", Title: "Friends List", InitialTitle: "Friends List"}
-	if n := testing.AllocsPerRun(100, func() { Decide(rules, s) }); n != 0 {
+	if n := testbuild.AllocsPerRun(100, func() { Decide(rules, s) }); n != 0 {
 		t.Fatalf("deciding a window's rules allocated %g times; regexps compile once at load", n)
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/atspi"
@@ -346,7 +347,7 @@ func TestOpenPopoversCostNothingWhileNothingIsRead(t *testing.T) {
 	if len(roots) != 3 {
 		t.Fatalf("%d roots, want the window, the menu and its submenu", len(roots))
 	}
-	if got := testing.AllocsPerRun(20, func() { roots = s.a.AppendRoots(roots[:0]); s.a.Focused() }); got != 0 {
+	if got := testbuild.AllocsPerRun(20, func() { roots = s.a.AppendRoots(roots[:0]); s.a.Focused() }); got != 0 {
 		t.Errorf("listing the roots and the focus allocates %.0f times, want none", got)
 	}
 }

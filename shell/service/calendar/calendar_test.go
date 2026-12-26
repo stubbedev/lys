@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -390,7 +391,7 @@ func TestLongRunningSeriesExpandWithoutWalkingFromTheStart(t *testing.T) {
 	if calls != 30 {
 		t.Errorf("%d occurrences in November, want 30", calls)
 	}
-	allocs := testing.AllocsPerRun(10, func() {
+	allocs := testbuild.AllocsPerRun(10, func() {
 		events[0].occurrences(from, from.AddDate(0, 1, 0), func(time.Time) bool { return true })
 	})
 	if allocs > 0 {

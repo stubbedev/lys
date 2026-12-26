@@ -41,8 +41,8 @@ func TestParsingMoreKeysAllocatesOnlyForChunks(t *testing.T) {
 		}
 	}
 	const few, many = 64, 4096
-	base := testing.AllocsPerRun(5, parse(keymapWithKeys(few)))
-	more := testing.AllocsPerRun(5, parse(keymapWithKeys(many)))
+	base := testbuild.AllocsPerRun(5, parse(keymapWithKeys(few)))
+	more := testbuild.AllocsPerRun(5, parse(keymapWithKeys(many)))
 	perKey := (more - base) / (many - few)
 	t.Logf("parsing %d keys allocates %v times, %d keys %v times: %.3f a key", few, base, many, more, perKey)
 	if perKey > 0.1 {
@@ -66,8 +66,8 @@ func TestCompilingMoreKeysCarvesTheirGroupsAndLevelsFromChunks(t *testing.T) {
 		}
 	}
 	const few, many = 64, 1024
-	base := testing.AllocsPerRun(5, compile(keymapWithKeys(few)))
-	more := testing.AllocsPerRun(5, compile(keymapWithKeys(many)))
+	base := testbuild.AllocsPerRun(5, compile(keymapWithKeys(few)))
+	more := testbuild.AllocsPerRun(5, compile(keymapWithKeys(many)))
 	perKey := (more - base) / (many - few)
 	t.Logf("compiling %d keys allocates %v times, %d keys %v times: %.3f a key", few, base, many, more, perKey)
 	if perKey > 5.5 {
@@ -105,8 +105,8 @@ func TestParsingMoreInterpretsCarvesTheirBodiesAndArgumentsFromChunks(t *testing
 		}
 	}
 	const few, many = 64, 1024
-	base := testing.AllocsPerRun(5, parse(keymapWithInterprets(few)))
-	more := testing.AllocsPerRun(5, parse(keymapWithInterprets(many)))
+	base := testbuild.AllocsPerRun(5, parse(keymapWithInterprets(few)))
+	more := testbuild.AllocsPerRun(5, parse(keymapWithInterprets(many)))
 	perInterpret := (more - base) / (many - few)
 	t.Logf("parsing %d interprets allocates %v times, %d interprets %v times: %.3f an interpret", few, base, many, more, perInterpret)
 	if perInterpret > 0.2 {
@@ -152,8 +152,8 @@ func TestAnUnrecognizedKeysymCostsNothingUnlessItsWarningIsWanted(t *testing.T) 
 	testbuild.SkipAllocBudget(t)
 	ctx.SetLogLevel(LogCritical)
 	const few, many = 64, 1024
-	base := testing.AllocsPerRun(5, parse(keymap(few)))
-	more := testing.AllocsPerRun(5, parse(keymap(many)))
+	base := testbuild.AllocsPerRun(5, parse(keymap(few)))
+	more := testbuild.AllocsPerRun(5, parse(keymap(many)))
 	if perKey := (more - base) / (many - few); perKey > 0.1 {
 		t.Errorf("with warnings off, each further unrecognized keysym allocates %.3f times", perKey)
 	}

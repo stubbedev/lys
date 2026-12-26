@@ -121,7 +121,7 @@ func TestAllocBudgetGPUVideoFrameDraw(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	d := newVideoDraw(t, 96, 72)
 	d.draw(t)
-	allocs := testing.AllocsPerRun(20, func() { d.draw(t) })
+	allocs := testbuild.AllocsPerRun(20, func() { d.draw(t) })
 	t.Logf("%v heap allocations per frame drawn", allocs)
 	if allocs != 0 {
 		t.Errorf("%v heap allocations per frame drawn, want none", allocs)

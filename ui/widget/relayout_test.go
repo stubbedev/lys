@@ -837,7 +837,7 @@ func TestATextChangeInAPageCosts(t *testing.T) {
 			}
 			Rearrange(label)
 			lay()
-			if allocs := testing.AllocsPerRun(20, func() {
+			if allocs := testbuild.AllocsPerRun(20, func() {
 				Rearrange(label)
 				lay()
 			}); testbuild.AllocBudgetsHold && allocs != 0 {

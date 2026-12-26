@@ -172,7 +172,7 @@ func TestATypeAheadKeyAllocatesNothing(t *testing.T) {
 		}
 	}
 	chain()
-	if allocs := testing.AllocsPerRun(50, chain); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(50, chain); allocs != 0 {
 		t.Errorf("a chain of %d type-ahead keys allocates %v times, want 0", len(keys), allocs)
 	}
 }

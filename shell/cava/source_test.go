@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/pulse/pulsetest"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -206,7 +207,7 @@ func TestPushS16DecodesWholeFramesAndReusesItsBuffer(t *testing.T) {
 	}
 	chunk := make([]byte, 16)
 	s.pushS16(chunk)
-	if allocs := testing.AllocsPerRun(100, func() {
+	if allocs := testbuild.AllocsPerRun(100, func() {
 		s.pushS16(chunk)
 		s.drained(s.pend[:0])
 	}); allocs != 0 {

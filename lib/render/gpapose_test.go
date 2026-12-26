@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 const posedSVG = `<svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='https://www.gtk.org/grappa' xmlns:lys='https://github.com/stubbedev/lys/icon'
@@ -183,7 +185,7 @@ func TestStatefulDrawOfABlendAllocatesNothing(t *testing.T) {
 	p := NewIconPlayer(icon, 0)
 	on := true
 	now := time.Duration(0)
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		now += 16 * time.Millisecond
 		if now%(400*time.Millisecond) < 16*time.Millisecond {
 			p.SetState(icon, map[bool]int{true: 1, false: 0}[on], now)

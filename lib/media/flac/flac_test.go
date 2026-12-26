@@ -208,7 +208,7 @@ func TestDecodeAllocatesNothing(t *testing.T) {
 	}
 	dst := make([]int16, 0, d.info.MaxBlockSize*d.Channels())
 	i := 0
-	if allocs := testing.AllocsPerRun(len(packets)-1, func() {
+	if allocs := testbuild.AllocsPerRun(len(packets)-1, func() {
 		if _, err := d.Decode(dst[:0], packets[i]); err != nil {
 			t.Fatal(err)
 		}

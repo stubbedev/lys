@@ -188,7 +188,7 @@ func TestEncodingAnEventAllocatesNoMoreThanItsJSON(t *testing.T) {
 		{FocusEvent{Window: &id}, 2},
 		{RectEvent{Window: 7, Output: "DP-1", Rect: Rect{Width: 4, Height: 5}}, 0},
 	} {
-		if n := testing.AllocsPerRun(100, func() {
+		if n := testbuild.AllocsPerRun(100, func() {
 			var err error
 			if buf, err = AppendEvent(buf[:0], c.event); err != nil {
 				t.Fatal(err)
@@ -202,7 +202,7 @@ func TestEncodingAnEventAllocatesNoMoreThanItsJSON(t *testing.T) {
 func TestReadingAnEventsKindAllocatesNothing(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	line := []byte(`{"event":"switcher","open":false,"selected":null,"title":""}` + "\n")
-	if n := testing.AllocsPerRun(100, func() {
+	if n := testbuild.AllocsPerRun(100, func() {
 		if kind, err := EventKindOf(line); err != nil || kind != EventSwitcher {
 			t.Fatal(kind, err)
 		}
@@ -221,7 +221,7 @@ func TestDecodingAnEventAllocatesNoMoreThanBeforeItWasTyped(t *testing.T) {
 		`{"event":"mode","window":7,"floating":true,"fullscreen":false,"maximized":false,"client_fullscreen":false}`: 3,
 	} {
 		line := []byte(text)
-		if n := testing.AllocsPerRun(100, func() {
+		if n := testbuild.AllocsPerRun(100, func() {
 			kind, err := EventKindOf(line)
 			if err != nil {
 				t.Fatal(err)

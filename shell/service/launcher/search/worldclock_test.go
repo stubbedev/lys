@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func loadZones(t *testing.T, names ...string) []*time.Location {
@@ -48,7 +49,7 @@ func TestOnlyTimeAsksTheWorldClock(t *testing.T) {
 			t.Errorf("%q: %+v", q, rows)
 		}
 	}
-	if allocs := testing.AllocsPerRun(100, func() { w.Answer("timestamp 1700000000") }); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, func() { w.Answer("timestamp 1700000000") }); allocs != 0 {
 		t.Errorf("a query it does not answer allocates %.0f", allocs)
 	}
 }

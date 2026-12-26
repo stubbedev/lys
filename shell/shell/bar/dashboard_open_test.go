@@ -352,7 +352,7 @@ func TestDashboardPollCounts(t *testing.T) {
 	v := openView(t, ctx, noRadiosDashboard).(*dashboardView)
 	v.poll()
 	v.diskIn = 0
-	allocs := testing.AllocsPerRun(dashboardDiskPolls, v.poll)
+	allocs := testbuild.AllocsPerRun(dashboardDiskPolls, v.poll)
 	v.diskIn = 0
 	reads := procReads(t, func() {
 		for range dashboardDiskPolls {

@@ -3,6 +3,8 @@ package loop
 import (
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestMonotonicReadsTheKernelsMonotonicClock(t *testing.T) {
@@ -22,7 +24,7 @@ func TestMonotonicReadsTheKernelsMonotonicClock(t *testing.T) {
 }
 
 func TestMonotonicDoesNotAllocate(t *testing.T) {
-	if n := testing.AllocsPerRun(100, func() { Monotonic() }); n != 0 {
+	if n := testbuild.AllocsPerRun(100, func() { Monotonic() }); n != 0 {
 		t.Fatalf("Monotonic allocates %v times", n)
 	}
 }

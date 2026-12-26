@@ -75,7 +75,7 @@ func TestReleasedBatchCarriesTheNextOne(t *testing.T) {
 	}
 	cycle()
 	cycle()
-	if allocs := testing.AllocsPerRun(100, cycle); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, cycle); allocs != 0 {
 		t.Errorf("a put, take and release allocate %v", allocs)
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestSelectInterface(t *testing.T) {
@@ -94,7 +96,7 @@ func TestReadNetTotalsWithoutTheFile(t *testing.T) {
 
 func TestParseNetDevCountersDoesNotAllocate(t *testing.T) {
 	line := []byte(" 2048 5 0 0 0 0 0 0 4096 6 0 0 0 0 0 0")
-	if got := testing.AllocsPerRun(100, func() {
+	if got := testbuild.AllocsPerRun(100, func() {
 		if totals, ok := parseNetDevCounters(line); !ok || totals.Tx != 4096 {
 			t.Fatal(totals, ok)
 		}

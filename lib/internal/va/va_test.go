@@ -52,7 +52,7 @@ func TestCodedSegmentsJoin(t *testing.T) {
 	head := CodedBufferSegment{Size: 3, Buf: unsafe.Pointer(&first[0]), Next: unsafe.Pointer(&empty)}
 	dst := make([]byte, 0, 16)
 	var out []byte
-	if n := testing.AllocsPerRun(100, func() { out, _ = appendCoded(dst[:1], &head) }); n != 0 && !testbuild.Race {
+	if n := testbuild.AllocsPerRun(100, func() { out, _ = appendCoded(dst[:1], &head) }); n != 0 && !testbuild.Race {
 		t.Errorf("%v allocations joining segments into a buffer with room, want 0", n)
 	}
 	if want := []byte{0, 1, 2, 3, 4, 5}; !bytes.Equal(out, want) {
@@ -72,7 +72,7 @@ func TestMiscParameterLaysOutItsTypeThenItsParameter(t *testing.T) {
 	param := memory.BorrowValueBytes(&rc)
 	dst := make([]byte, 0, 64)
 	var out []byte
-	if n := testing.AllocsPerRun(100, func() { out = appendMisc(dst[:0], EncMiscParameterTypeFrameRate, param) }); n != 0 && !testbuild.Race {
+	if n := testbuild.AllocsPerRun(100, func() { out = appendMisc(dst[:0], EncMiscParameterTypeFrameRate, param) }); n != 0 && !testbuild.Race {
 		t.Errorf("%v allocations laying out a parameter into a buffer with room, want 0", n)
 	}
 	if len(out) != 4+len(param) || *(*int32)(unsafe.Pointer(&out[0])) != EncMiscParameterTypeFrameRate || !bytes.Equal(out[4:], param) {
@@ -112,7 +112,7 @@ func TestACallAllocatesNothing(t *testing.T) {
 	abs := libcSymbol(t, "abs")
 	c := new(calls)
 	var got int32
-	if n := testing.AllocsPerRun(100, func() { got = status(c.call1(abs, cint(-7))) }); n != 0 {
+	if n := testbuild.AllocsPerRun(100, func() { got = status(c.call1(abs, cint(-7))) }); n != 0 {
 		t.Errorf("%v allocations a call, want 0", n)
 	}
 	if got != 7 {

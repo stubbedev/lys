@@ -420,7 +420,7 @@ func TestSelectorFormsAllocateNothingPerMatch(t *testing.T) {
 	if !v.Has(PropColor) {
 		t.Fatal("the fixture rule did not match")
 	}
-	if got := testing.AllocsPerRun(100, func() {
+	if got := testbuild.AllocsPerRun(100, func() {
 		Compute(layers, n, nil, &v, Env{Rem: 16}, &sc, &v)
 	}); got != 0 {
 		t.Errorf("compute with attribute/:is/:not/of-type selectors allocated %v per run", got)

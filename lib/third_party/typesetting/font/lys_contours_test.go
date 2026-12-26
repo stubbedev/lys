@@ -91,7 +91,7 @@ func TestGlyphContoursAppendToTheBufferGiven(t *testing.T) {
 	if testbuild.Race {
 		return
 	}
-	if allocs := testing.AllocsPerRun(10, func() { got, _ = face.AppendGlyphContours(got[:0], gid) }); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(10, func() { got, _ = face.AppendGlyphContours(got[:0], gid) }); allocs != 0 {
 		t.Errorf("a simple glyph's contours into a buffer that fits them allocate %v times, want none", allocs)
 	}
 }

@@ -101,7 +101,7 @@ func TestASteadyStreamFrameOnTheWireAllocatesNothing(t *testing.T) {
 	if testbuild.Race {
 		t.Skip("the race detector drops pooled objects at random")
 	}
-	if n := testing.AllocsPerRun(200, next); n != 0 {
+	if n := testbuild.AllocsPerRun(200, next); n != 0 {
 		t.Errorf("a steady stream frame allocated %v times", n)
 	}
 }

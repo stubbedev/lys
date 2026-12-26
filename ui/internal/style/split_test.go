@@ -40,10 +40,10 @@ func TestSplittingAValueOfUpToEightPartsAllocatesNothing(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	few, many := tokenize("1px solid calc(2 * 3px), red"), tokenize("1 2 3 4 5 6 7 8 9")
 	n := 0
-	if got := testing.AllocsPerRun(100, func() { n += len(components(few)) + len(splitTop(few, tkComma)) }); got != 0 {
+	if got := testbuild.AllocsPerRun(100, func() { n += len(components(few)) + len(splitTop(few, tkComma)) }); got != 0 {
 		t.Errorf("splitting a short value allocated %v times", got)
 	}
-	if got := testing.AllocsPerRun(100, func() { n += len(components(many)) }); got == 0 {
+	if got := testbuild.AllocsPerRun(100, func() { n += len(components(many)) }); got == 0 {
 		t.Error("nine components fit the stack views; the case no longer covers the heap growth")
 	}
 }
@@ -63,7 +63,7 @@ func TestSingleValueLonghandsParseWithoutAllocating(t *testing.T) {
 		if !def.parse(ts, &cx, &v) {
 			t.Fatalf("%s did not parse", d)
 		}
-		if got := testing.AllocsPerRun(100, func() { def.parse(ts, &cx, &v) }); got != 0 {
+		if got := testbuild.AllocsPerRun(100, func() { def.parse(ts, &cx, &v) }); got != 0 {
 			t.Errorf("parsing %s allocated %v times", d, got)
 		}
 	}

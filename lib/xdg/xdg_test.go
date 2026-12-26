@@ -3,6 +3,8 @@ package xdg
 import (
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func env(vars map[string]string) Env {
@@ -164,7 +166,7 @@ func TestDirListsAreTheCallersToChange(t *testing.T) {
 func TestSearchPathAllocatesItsListOnce(t *testing.T) {
 	vars := map[string]string{"XDG_DATA_HOME": "/x", "XDG_DATA_DIRS": "/a:/b:/c:/d"}
 	e := Env(func(name string) string { return vars[name] })
-	if allocs := testing.AllocsPerRun(100, func() { _ = e.DataSearchPath() }); allocs != 1 {
+	if allocs := testbuild.AllocsPerRun(100, func() { _ = e.DataSearchPath() }); allocs != 1 {
 		t.Errorf("DataSearchPath made %v allocations, want 1", allocs)
 	}
 }

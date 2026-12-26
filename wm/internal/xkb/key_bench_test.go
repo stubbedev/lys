@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 )
 
@@ -25,7 +26,7 @@ func BenchmarkKeyEvent(b *testing.B) {
 
 func TestKeyEventAllocatesNothing(t *testing.T) {
 	st := state(t)
-	if n := testing.AllocsPerRun(100, func() {
+	if n := testbuild.AllocsPerRun(100, func() {
 		st.Key(evdev.KeyA, true)
 		_ = st.Keysym(evdev.KeyA)
 		_ = st.Modifiers()

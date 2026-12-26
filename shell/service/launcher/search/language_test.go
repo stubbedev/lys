@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/shell/service/dictionary"
 	"github.com/stubbedev/lys/shell/service/translate"
 )
@@ -159,7 +160,7 @@ func TestTranslateAnswersOnlyALanguageAndText(t *testing.T) {
 		if rows := a.Answer(q); rows != nil {
 			t.Errorf("%q answered %q", q, answerTitles(rows))
 		}
-		if got := testing.AllocsPerRun(20, func() { a.Answer(q) }); got != 0 && q != "tr deutsch hello" && q != "tr DE hello" {
+		if got := testbuild.AllocsPerRun(20, func() { a.Answer(q) }); got != 0 && q != "tr deutsch hello" && q != "tr DE hello" {
 			t.Errorf("%q: %v allocations", q, got)
 		}
 	}

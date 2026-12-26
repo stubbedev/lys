@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/ioctl"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/udmabuf"
 )
 
@@ -133,7 +134,7 @@ func TestSyncFileQueryMatchesTheKernelsLayout(t *testing.T) {
 func TestSyncFileSignalTimeAllocatesNothingWithinCapacity(t *testing.T) {
 	f := &fakeSyncFile{fences: signalled(7)}
 	call := f.call
-	if allocs := testing.AllocsPerRun(1000, func() {
+	if allocs := testbuild.AllocsPerRun(1000, func() {
 		if _, ok, err := syncFileSignalTime(3, call); !ok || err != nil {
 			t.Fatal(ok, err)
 		}
@@ -202,7 +203,7 @@ func TestSyncFileSignalTimeOnARealSyncFile(t *testing.T) {
 	if err := kernelSyncFileInfo(fd, &counts, nil); err != nil || counts.numFences != 1 || counts.status != fenceSignalled {
 		t.Errorf("the count: %d fences, status %d, %v", counts.numFences, counts.status, err)
 	}
-	if allocs := testing.AllocsPerRun(1000, func() {
+	if allocs := testbuild.AllocsPerRun(1000, func() {
 		if _, ok, err := SyncFileSignalTime(fd); !ok || err != nil {
 			t.Fatal(ok, err)
 		}

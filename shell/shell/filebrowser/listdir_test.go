@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/fsd"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 )
@@ -66,7 +67,7 @@ func TestListingABigFolderIsCounted(t *testing.T) {
 	if dirs != bigDirEntries/10 {
 		t.Errorf("%d folders listed, want %d", dirs, bigDirEntries/10)
 	}
-	allocs := testing.AllocsPerRun(3, func() {
+	allocs := testbuild.AllocsPerRun(3, func() {
 		if _, err := listDir(testMounts, root, FilesAndFolders); err != nil {
 			t.Fatal(err)
 		}
@@ -85,7 +86,7 @@ func TestListingABigFolderIsCounted(t *testing.T) {
 	i := 0
 	for _, sort := range []SortColumn{SortName, SortSize, SortModified, SortKind} {
 		s.view.order.column = sort
-		perKey := testing.AllocsPerRun(len(queries), func() {
+		perKey := testbuild.AllocsPerRun(len(queries), func() {
 			s.setSearch(queries[i%len(queries)])
 			i++
 		})

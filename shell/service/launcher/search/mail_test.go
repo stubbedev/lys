@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -495,7 +496,7 @@ func TestTheMailSourceAsksNothingAndAllocatesNothingWhileTheQueryIsShort(t *test
 		}
 	}
 	typed()
-	if got := testing.AllocsPerRun(20, typed); got != 0 {
+	if got := testbuild.AllocsPerRun(20, typed); got != 0 {
 		t.Errorf("%v allocations per short word with the mail source, want none", got)
 	}
 	loads.Wait()

@@ -342,7 +342,7 @@ func TestSettledDropDoesNoWork(t *testing.T) {
 	r.segs.Paint(cv)
 	t.Run("allocations", func(t *testing.T) {
 		testbuild.SkipAllocBudget(t)
-		if allocs := testing.AllocsPerRun(50, func() {
+		if allocs := testbuild.AllocsPerRun(50, func() {
 			r.drop.follow(r.segs.Segment(3))
 			r.segs.Paint(cv)
 		}); allocs != 0 {

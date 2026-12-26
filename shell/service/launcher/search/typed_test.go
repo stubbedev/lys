@@ -3,6 +3,8 @@ package search
 import (
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestTypedArgIsWhatFollowsTheWord(t *testing.T) {
@@ -40,7 +42,7 @@ func TestTypedPercentIsAWholeNumberUpToAHundred(t *testing.T) {
 
 func TestTypingAQueryThatNamesNoWordAllocatesNothing(t *testing.T) {
 	matched := 0
-	if n := testing.AllocsPerRun(100, func() {
+	if n := testbuild.AllocsPerRun(100, func() {
 		for _, ok := range []bool{
 			func() bool { _, ok := typedArg("firefox", volumePrefix); return ok }(),
 			func() bool { _, ok := caffeinateSpan("firefox"); return ok }(),

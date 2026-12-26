@@ -103,7 +103,7 @@ func TestAllocBudgetPresentationFeedback(t *testing.T) {
 		cycle()
 	}
 	const runs = 100
-	if allocs := testing.AllocsPerRun(runs, cycle); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(runs, cycle); allocs != 0 {
 		t.Errorf("a feedback's create, presented and delete_id allocate %v", allocs)
 	}
 	if a.shown != 4+runs+1 {

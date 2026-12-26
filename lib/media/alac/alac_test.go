@@ -282,7 +282,7 @@ func TestDecodingAllocatesNothing(t *testing.T) {
 	packet := encode(t, s, alactest.Coding{Order: 8, Coefs: []int16{900, -200}, DenShift: 9, PBFactor: 4, MixBits: 2, MixRes: 2, ShiftBytes: 1}, signal(4096, 2, 24, 12, 4096, 40))
 	d := newDecoder(t, s)
 	pcm := make([]int16, 0, 2*4096)
-	if allocs := testing.AllocsPerRun(10, func() {
+	if allocs := testbuild.AllocsPerRun(10, func() {
 		var err error
 		if pcm, err = d.Decode(pcm[:0], packet); err != nil {
 			t.Fatal(err)

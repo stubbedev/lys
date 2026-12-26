@@ -167,7 +167,7 @@ func TestAFadeFrameReadsItsFrostWithoutAWalk(t *testing.T) {
 	}
 	t.Run("allocations", func(t *testing.T) {
 		testbuild.SkipAllocBudget(t)
-		if allocs := testing.AllocsPerRun(50, func() { BackdropLayers(s.root, 1) }); allocs > 0 {
+		if allocs := testbuild.AllocsPerRun(50, func() { BackdropLayers(s.root, 1) }); allocs > 0 {
 			t.Errorf("a fade frame's layers allocate %v", allocs)
 		}
 	})

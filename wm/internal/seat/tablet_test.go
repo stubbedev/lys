@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	ctab "github.com/stubbedev/lys/wm/internal/protocol/client/tablet"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	"github.com/stubbedev/lys/wm/internal/tabletinput"
@@ -157,7 +158,7 @@ func TestTabletToolAndPadEventsAllocateNothing(t *testing.T) {
 				t.Error(err)
 			}
 		}
-		toolAllocs = testing.AllocsPerRun(runs, func() {
+		toolAllocs = testbuild.AllocsPerRun(runs, func() {
 			check(
 				e.seat.TabletToolMotion(time.Second, device, tool, SurfacePoint{Surface: target, X: 1, Y: 2}),
 				e.seat.TabletToolAxes(tool, axes),
@@ -170,7 +171,7 @@ func TestTabletToolAndPadEventsAllocateNothing(t *testing.T) {
 			)
 		})
 		mode := uint32(0)
-		padAllocs = testing.AllocsPerRun(runs, func() {
+		padAllocs = testbuild.AllocsPerRun(runs, func() {
 			mode ^= 1
 			button.Mode, ring.Mode, strip.Mode, dial.Mode = mode, mode, mode, mode
 			check(e.seat.PadButton(pad, button), e.seat.PadRing(pad, ring), e.seat.PadStrip(pad, strip), e.seat.PadDial(pad, dial))

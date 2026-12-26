@@ -30,7 +30,7 @@ func TestAStillImageArrangesAndPaintsWithoutAllocating(t *testing.T) {
 		step()
 	}
 	root.Arrange(r)
-	if got := testing.AllocsPerRun(50, step); got != 0 {
+	if got := testbuild.AllocsPerRun(50, step); got != 0 {
 		t.Errorf("still images, one drawn one to one and one resampled, arranged and painted allocate %v times, want none", got)
 	}
 }
@@ -56,7 +56,7 @@ func TestAnAnimatedImagePlaysItsFramesWithoutAllocating(t *testing.T) {
 		frames++
 	}
 	step()
-	if got := testing.AllocsPerRun(30, step); got != 0 {
+	if got := testbuild.AllocsPerRun(30, step); got != 0 {
 		t.Errorf("an animated image and image view allocate %v times per frame, want none", got)
 	}
 	if frames < 30 {

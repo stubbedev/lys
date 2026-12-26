@@ -641,7 +641,7 @@ func TestCSSGridSteadyFrameAllocatesNothing(t *testing.T) {
 		root.Arrange(render.Rect{W: 400, H: 300})
 	}
 	frame()
-	if allocs := testing.AllocsPerRun(20, frame); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(20, frame); allocs != 0 {
 		t.Errorf("grid layout frame allocates %v allocs/op, want 0", allocs)
 	}
 }

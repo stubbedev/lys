@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -123,7 +124,7 @@ func TestOnlyTheLinesThatFitAreHighlighted(t *testing.T) {
 	if found := len(c.lines); found > shown+1 {
 		t.Errorf("%d lines found for %d shown", found, shown)
 	}
-	allocs := testing.AllocsPerRun(20, func() { layoutAt(root, 360, 300) })
+	allocs := testbuild.AllocsPerRun(20, func() { layoutAt(root, 360, 300) })
 	if c.highlighted != shown {
 		t.Errorf("laying the same text out again highlighted %d more lines", c.highlighted-shown)
 	}

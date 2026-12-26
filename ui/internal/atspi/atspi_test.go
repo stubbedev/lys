@@ -1134,7 +1134,7 @@ func allocsPerLabelChange(t *testing.T, rows int) float64 {
 	scene.refresh(br)
 	texts := [2]string{"one", "two"}
 	i := 0
-	return testing.AllocsPerRun(50, func() {
+	return testbuild.AllocsPerRun(50, func() {
 		i++
 		lbl.SetText(texts[i%2])
 		scene.refresh(br)

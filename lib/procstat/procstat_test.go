@@ -23,7 +23,7 @@ func TestACommandNameWithSpacesAndParenthesesEndsAtItsLastParenthesis(t *testing
 func TestParsingAllocatesTheCommandNameAlone(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	stat := []byte("4242 (foot) S 1 4242 4242 0 -1 4194560 100 0 0 0 31 11 0 0 20 0 1 0 987654 12345 67\n")
-	if allocs := testing.AllocsPerRun(100, func() {
+	if allocs := testbuild.AllocsPerRun(100, func() {
 		if _, err := Parse(stat); err != nil {
 			t.Fatal(err)
 		}

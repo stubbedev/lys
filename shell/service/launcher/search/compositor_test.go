@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
@@ -474,7 +475,7 @@ func TestAWSQueryThatIsNotOneAllocatesNothing(t *testing.T) {
 	p := NewWorkspaces(newFakeWM())
 	loaded(t, p)
 	for _, q := range []string{"firefox", "ws", "ws x", "w", "wsx 3", "ws 2", "ws 1234567890"} {
-		if got := testing.AllocsPerRun(20, func() { p.Answer(q) }); got != 0 {
+		if got := testbuild.AllocsPerRun(20, func() { p.Answer(q) }); got != 0 {
 			t.Errorf("%q: %v allocations per keystroke", q, got)
 		}
 	}

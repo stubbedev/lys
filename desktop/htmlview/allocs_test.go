@@ -26,7 +26,7 @@ func TestADragWithinAParagraphAllocatesAtMostItsBudget(t *testing.T) {
 	}
 	ends := [2]float64{300, 400}
 	i := 0
-	n := testing.AllocsPerRun(20, func() {
+	n := testbuild.AllocsPerRun(20, func() {
 		i++
 		if err := d.Drag(ends[i%2], 50); err != nil {
 			t.Fatal(err)
@@ -44,7 +44,7 @@ func TestAHoverOnAndOffALinkAllocatesAtMostItsBudget(t *testing.T) {
 	xs, ys := linkPoints(t, d)
 	i := 0
 	changed := 0
-	n := testing.AllocsPerRun(20, func() {
+	n := testbuild.AllocsPerRun(20, func() {
 		i++
 		_, shown, err := d.Hover(xs[i%2], ys[i%2])
 		if err != nil {
@@ -66,7 +66,7 @@ func TestRepaintingATileAllocatesAtMostItsBudget(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	d := preparedNewsletter(t)
 	tile := drawnTile(t, d)
-	n := testing.AllocsPerRun(5, func() {
+	n := testbuild.AllocsPerRun(5, func() {
 		if err := d.draw(place{}, tile, tile.pix.Rect); err != nil {
 			t.Fatal(err)
 		}
@@ -80,7 +80,7 @@ func TestLayingOutTheNewsletterAllocatesAtMostItsBudget(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	src := Source{HTML: newsletter(), Look: darkTheme}
 	host := testHost(t)
-	n := testing.AllocsPerRun(2, func() {
+	n := testbuild.AllocsPerRun(2, func() {
 		if _, err := Prepare(context.Background(), src, host, Viewport{Width: 700, DPR: 2}); err != nil {
 			t.Fatal(err)
 		}

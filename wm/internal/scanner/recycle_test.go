@@ -6,6 +6,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	spt "github.com/stubbedev/lys/wm/internal/protocol/server/presentationtime"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/wire"
@@ -33,10 +34,10 @@ func callbackCycle(t testing.TB, p *peer) {
 
 func TestObjectsAnEventEndsDoNotAllocate(t *testing.T) {
 	server, _ := connect(t)
-	if n := testing.AllocsPerRun(1000, func() { feedbackCycle(t, server) }); n != 0 {
+	if n := testbuild.AllocsPerRun(1000, func() { feedbackCycle(t, server) }); n != 0 {
 		t.Errorf("a presentation feedback allocated %v times", n)
 	}
-	if n := testing.AllocsPerRun(1000, func() { callbackCycle(t, server) }); n != 0 {
+	if n := testbuild.AllocsPerRun(1000, func() { callbackCycle(t, server) }); n != 0 {
 		t.Errorf("a callback allocated %v times", n)
 	}
 }

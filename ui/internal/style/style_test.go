@@ -935,7 +935,7 @@ func TestComputeVarFreeAllocatesNothing(t *testing.T) {
 	var pv, v Values
 	Compute(layers, root, nil, nil, Env{}, &sc, &pv)
 	Compute(layers, b, &pv, nil, Env{}, &sc, &v)
-	alloc := testing.AllocsPerRun(100, func() {
+	alloc := testbuild.AllocsPerRun(100, func() {
 		Compute(layers, b, &pv, &v, Env{}, &sc, &v)
 	})
 	if alloc != 0 {

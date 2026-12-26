@@ -283,7 +283,7 @@ func TestRetargetingASpringAllocatesNothing(t *testing.T) {
 	copied := m
 	x := NewMotion(0)
 	step := 0
-	if n := testing.AllocsPerRun(100, func() {
+	if n := testbuild.AllocsPerRun(100, func() {
 		step++
 		at := time.Duration(step) * time.Millisecond
 		m.Set(image.Rect(500+step, 0, 600+step, 100), at, c)

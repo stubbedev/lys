@@ -192,7 +192,7 @@ func TestAStepOfALongSelectionAllocatesAsMuchAsOfAShortOne(t *testing.T) {
 				t.Fatal(err)
 			}
 			steps, i := []Motion{ClusterBack, ClusterForward}, 0
-			return testing.AllocsPerRun(20, func() {
+			return testbuild.AllocsPerRun(20, func() {
 				if err := d.Extend(steps[i%2]); err != nil {
 					t.Fatal(err)
 				}

@@ -41,7 +41,7 @@ func TestResampleOfAPhotoIsMemoryBounded(t *testing.T) {
 	if got := allocated.Bytes; got > out+4<<20 {
 		t.Errorf("resampling allocated %d MB beyond its %d MB output, want under 4 MB", (got-out)>>20, out>>20)
 	}
-	if allocs := testing.AllocsPerRun(1, func() { Resample(src, src.Bounds(), 2560, 1440) }); allocs > 3000 {
+	if allocs := testbuild.AllocsPerRun(1, func() { Resample(src, src.Bounds(), 2560, 1440) }); allocs > 3000 {
 		t.Errorf("%v allocations a call, want them per output pixel row at most", allocs)
 	}
 }
@@ -100,7 +100,7 @@ func TestResampleReadsEveryStandardModelWithoutAllocatingAPixel(t *testing.T) {
 			t.Errorf("%s resamples otherwise than through At", name)
 		}
 		dst := image.NewRGBA(image.Rect(0, 0, 20, 14))
-		n := testing.AllocsPerRun(3, func() {
+		n := testbuild.AllocsPerRun(3, func() {
 			if err := ResampleTo(dst, src, r); err != nil {
 				t.Fatal(err)
 			}
@@ -214,12 +214,12 @@ func TestResampleReadsStillAndVersionedPixelsInPlace(t *testing.T) {
 		rgba.Pix[i] = uint8(i * 13)
 	}
 	want := Resample(rgba, rgba.Rect, 40, 320)
-	plain := testing.AllocsPerRun(1, func() { Resample(rgba, rgba.Rect, 40, 320) })
+	plain := testbuild.AllocsPerRun(1, func() { Resample(rgba, rgba.Rect, 40, 320) })
 	for _, src := range []image.Image{NewStillImage(rgba), VersionedImage{RGBA: rgba, ID: NewImageID(), Version: 1}} {
 		if got := Resample(src, rgba.Rect, 40, 320); string(got.Pix) != string(want.Pix) {
 			t.Errorf("%T resampled to other pixels than its RGBA's", src)
 		}
-		if allocs := testing.AllocsPerRun(1, func() { Resample(src, rgba.Rect, 40, 320) }); allocs > plain {
+		if allocs := testbuild.AllocsPerRun(1, func() { Resample(src, rgba.Rect, 40, 320) }); allocs > plain {
 			t.Errorf("%T: %v allocations a call, its RGBA's %v", src, allocs, plain)
 		}
 	}

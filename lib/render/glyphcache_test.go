@@ -128,7 +128,7 @@ func TestGlyphAtlasWarmDrawAllocatesNothing(t *testing.T) {
 	s := tf.Shape("warm draws allocate nothing per glyph", 16)
 	tf.Draw(cv, s, 4, 30, RGB(255, 255, 255)) // warm every glyph
 
-	allocs := testing.AllocsPerRun(20, func() {
+	allocs := testbuild.AllocsPerRun(20, func() {
 		tf.Draw(cv, s, 4, 30, RGB(255, 255, 255))
 	})
 	if allocs != 0 {
@@ -339,11 +339,11 @@ func TestAColdGlyphRasterAllocatesOnlyItsMask(t *testing.T) {
 		t.Fatal("g has no outline")
 	}
 	key := glyphKey{face: tf.cache.id, scale: scale, gid: gid}
-	cached := testing.AllocsPerRun(50, func() {
+	cached := testbuild.AllocsPerRun(50, func() {
 		glyphs.DropAll()
 		glyphs.Put(key, g, len(g.mask))
 	})
-	cold := testing.AllocsPerRun(50, func() {
+	cold := testbuild.AllocsPerRun(50, func() {
 		glyphs.DropAll()
 		cachedOutlineRaster(GlyphPen{Face: tf, GID: gid, Scale: scale})
 	})

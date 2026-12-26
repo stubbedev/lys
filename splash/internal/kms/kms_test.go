@@ -1418,7 +1418,7 @@ func TestAFlipAllocatesNothing(t *testing.T) {
 	if err := c.Flipped(flip); err != nil {
 		t.Fatal(err)
 	}
-	if n := testing.AllocsPerRun(100, func() {
+	if n := testbuild.AllocsPerRun(100, func() {
 		if err := o.Present(DamageOf(throbber)); err != nil {
 			t.Fatal(err)
 		}

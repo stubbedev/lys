@@ -173,7 +173,7 @@ func TestTextAreaTypingAllocatesPerKeystroke(t *testing.T) {
 	f.ta.SetCursor(1000, 20)
 	f.ta.InsertRune('a')
 	const budget = 1
-	if allocs := testing.AllocsPerRun(100, func() { f.ta.InsertRune('a') }); allocs > budget {
+	if allocs := testbuild.AllocsPerRun(100, func() { f.ta.InsertRune('a') }); allocs > budget {
 		t.Errorf("a keystroke into 2,000 lines allocates %v, want at most %d", allocs, budget)
 	}
 }

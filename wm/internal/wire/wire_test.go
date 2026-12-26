@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func pair(t testing.TB) (*Conn, *Conn) {
@@ -697,10 +698,10 @@ func steadyStateRoundTrip(t testing.TB, a, b *Conn, fd int, title string) {
 func TestSteadyStateAllocations(t *testing.T) {
 	a, b := pair(t)
 	fd := pipe(t)
-	if allocs := testing.AllocsPerRun(1000, func() { steadyStateRoundTrip(t, a, b, fd, "") }); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(1000, func() { steadyStateRoundTrip(t, a, b, fd, "") }); allocs != 0 {
 		t.Errorf("round trip of fixed-size arguments and an fd allocates %v times, want 0", allocs)
 	}
-	if allocs := testing.AllocsPerRun(1000, func() { steadyStateRoundTrip(t, a, b, fd, "title") }); allocs != 1 {
+	if allocs := testbuild.AllocsPerRun(1000, func() { steadyStateRoundTrip(t, a, b, fd, "title") }); allocs != 1 {
 		t.Errorf("round trip with a string allocates %v times, want 1 for the decoded string", allocs)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -181,7 +182,7 @@ func TestASettledOverviewFrameAllocatesNothing(t *testing.T) {
 			return err
 		}
 		var failed error
-		if got := testing.AllocsPerRun(50, func() {
+		if got := testbuild.AllocsPerRun(50, func() {
 			if err := comp.Frame(o); err != nil {
 				failed = err
 			}

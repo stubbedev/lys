@@ -138,7 +138,7 @@ func TestAC3AndEAC3DecodingAllocatesNothing(t *testing.T) {
 				}
 			}
 			decode()
-			if allocs := testing.AllocsPerRun(5, decode); allocs != 0 {
+			if allocs := testbuild.AllocsPerRun(5, decode); allocs != 0 {
 				t.Errorf("%v allocations per stream, want none", allocs)
 			}
 		})

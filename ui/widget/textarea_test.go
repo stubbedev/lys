@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func newTextArea(t *testing.T, s string) *TextArea {
@@ -135,7 +136,7 @@ func TestTextAreaTextJoinsOncePerEdit(t *testing.T) {
 	}
 	ta.SetText(strings.Repeat("a line of the document\n", 1999) + "last")
 	first := Describe(ta).Text
-	if allocs := testing.AllocsPerRun(10, func() { _ = ta.Text() }); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(10, func() { _ = ta.Text() }); allocs != 0 {
 		t.Errorf("reading an unchanged 2,000-line area allocates %v times, want 0", allocs)
 	}
 	if second := Describe(ta).Text; memory.IdentityOf(second) != memory.IdentityOf(first) {

@@ -2250,6 +2250,9 @@
       "strconv",
       "strings"
     ],
+    "testImports": [
+      "lib/testbuild"
+    ],
     "testExternal": [
       "testing"
     ]
@@ -2683,6 +2686,9 @@
       "context",
       "sync"
     ],
+    "testImports": [
+      "lib/testbuild"
+    ],
     "testExternal": [
       "slices",
       "testing"
@@ -2907,6 +2913,7 @@
       "lib/gputest",
       "lib/htmlmark",
       "lib/logtest",
+      "lib/testbuild",
       "lib/xcursor",
       "ui/fontfiles"
     ],
@@ -3125,7 +3132,8 @@
       "desktop/icons/animated/art/export/stamps"
     ],
     "testImports": [
-      "lib/golden"
+      "lib/golden",
+      "lib/testbuild"
     ],
     "testExternal": [
       "image",
@@ -4935,7 +4943,8 @@
       "desktop/resources",
       "desktop/resources/symbolic",
       "desktop/shell/treetest",
-      "lib/evdev"
+      "lib/evdev",
+      "lib/testbuild"
     ],
     "testExternal": [
       "bytes",
@@ -5435,6 +5444,7 @@
       "desktop/resources/symbolic",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -5883,7 +5893,8 @@
       "unsafe"
     ],
     "testImports": [
-      "desktop/vfs/vfstest"
+      "desktop/vfs/vfstest",
+      "lib/testbuild"
     ],
     "testExternal": [
       "sync/atomic",
@@ -6976,6 +6987,9 @@
       "slices",
       "strings",
       "time"
+    ],
+    "testImports": [
+      "lib/testbuild"
     ],
     "testExternal": [
       "encoding/hex",
@@ -8106,6 +8120,9 @@
       "fmt",
       "github.com/stubbedev/memory-go/heapslab",
       "sync"
+    ],
+    "testImports": [
+      "lib/testbuild"
     ],
     "testExternal": [
       "slices",
@@ -9836,6 +9853,7 @@
       "math/bits"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/third_party/dav1d/internal/dsptest"
     ],
     "testExternal": [
@@ -9906,6 +9924,7 @@
       "math/bits"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/third_party/dav1d/internal/dsptest"
     ],
     "testExternal": [
@@ -9958,6 +9977,7 @@
       "math/bits"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/third_party/dav1d/internal/dsptest"
     ],
     "testExternal": [
@@ -9974,6 +9994,7 @@
       "math/bits"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/third_party/dav1d/internal/dsptest"
     ],
     "testExternal": [
@@ -11361,6 +11382,9 @@
       "runtime",
       "sync",
       "unsafe"
+    ],
+    "testImports": [
+      "lib/testbuild"
     ],
     "testExternal": [
       "testing"
@@ -16018,6 +16042,7 @@
       "lib/kernfs",
       "lib/sockdir",
       "lib/sshagent",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
       "secrets/internal/keyring",
@@ -16801,6 +16826,7 @@
     "testImports": [
       "lib/pulse/native",
       "lib/pulse/pulsetest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -16990,7 +17016,8 @@
       "strings"
     ],
     "testImports": [
-      "desktop/icons"
+      "desktop/icons",
+      "lib/testbuild"
     ],
     "testExternal": [
       "fmt",
@@ -17972,6 +17999,7 @@
       "lib/dbustest",
       "lib/logtest",
       "lib/shellbus/shellbustest",
+      "lib/testbuild",
       "lib/waittest"
     ],
     "testExternal": [
@@ -18603,6 +18631,7 @@
     ],
     "testImports": [
       "desktop/identity",
+      "lib/testbuild",
       "lib/waittest"
     ],
     "testExternal": [
@@ -18645,6 +18674,7 @@
     ],
     "testImports": [
       "lib/posixlocale",
+      "lib/testbuild",
       "shell/service/launcher/modes"
     ],
     "testExternal": [
@@ -19931,6 +19961,7 @@
       "time"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/waittest"
     ],
     "testExternal": [
@@ -20650,6 +20681,7 @@
       "strings"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/testhome",
       "shell/internal/apptest",
       "shell/internal/keytest"
@@ -22167,6 +22199,9 @@
       "sync",
       "sync/atomic",
       "time"
+    ],
+    "testImports": [
+      "lib/testbuild"
     ],
     "testExternal": [
       "go/ast",
@@ -24385,6 +24420,7 @@
     ],
     "testImports": [
       "lib/fdtest",
+      "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
@@ -24661,6 +24697,7 @@
       "time"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
@@ -24807,6 +24844,7 @@
     ],
     "testImports": [
       "lib/mediatype",
+      "lib/testbuild",
       "lib/testhome",
       "lib/udmabuf",
       "lib/waittest",
@@ -25032,6 +25070,7 @@
       "time"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
@@ -25412,6 +25451,7 @@
     ],
     "testImports": [
       "lib/fdtest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -26370,6 +26410,7 @@
       "slices"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
@@ -26488,6 +26529,7 @@
       "slices"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/testhome",
       "wm/internal/render/rendertest",
       "wm/internal/render/soft",
@@ -26547,6 +26589,7 @@
     ],
     "testImports": [
       "lib/mediatype",
+      "lib/testbuild",
       "lib/testhome",
       "wm/internal/protocol/client/wayland",
       "wm/internal/protocol/server/cursorshape",
@@ -26591,6 +26634,7 @@
       "time"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/testhome",
       "wm/internal/handover",
       "wm/internal/loop",
@@ -26749,6 +26793,7 @@
       "lib/dbusx",
       "lib/evdev",
       "lib/logind/logindtest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
       "wm/internal/looptest",
@@ -26939,6 +26984,7 @@
       "time"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
       "wm/internal/loop",
@@ -27241,6 +27287,7 @@
       "time"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
@@ -27284,6 +27331,7 @@
     ],
     "testImports": [
       "lib/evdev",
+      "lib/testbuild",
       "lib/testhome",
       "wm/internal/testenv"
     ],

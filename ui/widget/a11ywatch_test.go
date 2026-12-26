@@ -320,12 +320,12 @@ func TestAStoppedWatchHearsNothingAndCostsNothing(t *testing.T) {
 		t.Error("a mark still walks the watches with none left")
 	}
 	testbuild.SkipAllocBudget(t)
-	if allocs := testing.AllocsPerRun(100, MarkA11yChanged); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, MarkA11yChanged); allocs != 0 {
 		t.Errorf("a mark nobody watches allocates %v times", allocs)
 	}
 	_, stop = WatchA11y()
 	defer stop()
-	if allocs := testing.AllocsPerRun(100, MarkA11yChanged); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, MarkA11yChanged); allocs != 0 {
 		t.Errorf("a watched mark allocates %v times", allocs)
 	}
 }

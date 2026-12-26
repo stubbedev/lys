@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 type idleQueue []func() error
@@ -88,7 +90,7 @@ func TestAFrameClockCycleDoesNotAllocate(t *testing.T) {
 		must(t, clock.Request())
 		must(t, queued())
 	}
-	if n := testing.AllocsPerRun(100, cycle); n != 0 {
+	if n := testbuild.AllocsPerRun(100, cycle); n != 0 {
 		t.Fatalf("a frame clock cycle allocated %v times", n)
 	}
 }
@@ -342,7 +344,7 @@ func TestTheLatchDeadlineDoesNotAllocate(t *testing.T) {
 		b.Sample(ms)
 	}
 	now := 100 * ms
-	if n := testing.AllocsPerRun(100, func() {
+	if n := testbuild.AllocsPerRun(100, func() {
 		now += ms
 		b.Deadline(uncapped(100*ms, 16*ms), now)
 	}); n != 0 {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n/settingslocale"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // A settings page asks for its rows' fields with every build: Field
@@ -17,7 +18,7 @@ import (
 func TestFieldReadsATypesSchemaOnce(t *testing.T) {
 	for _, path := range []string{"bar.border-color", "bar.module-spacing", "osd.position", "osd.presets"} {
 		Field(path)
-		if got, limit := testing.AllocsPerRun(20, func() { Field(path) }), 8.0; got > limit {
+		if got, limit := testbuild.AllocsPerRun(20, func() { Field(path) }), 8.0; got > limit {
 			t.Errorf("Field(%s) allocates %.0f times once its type was described, want at most %.0f", path, got, limit)
 		}
 	}

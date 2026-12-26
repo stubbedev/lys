@@ -7,6 +7,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/dsptest"
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/levels"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func calcEIH(lut *FilterLUT, sharp int) {
@@ -196,7 +198,7 @@ func TestNoAllocations(t *testing.T) {
 	var dsp Context[uint16]
 	Init(&dsp)
 	c, _ := newLFCase[uint16](0, 12, 3)
-	if n := testing.AllocsPerRun(10, func() { c.run(&dsp) }); n != 0 {
+	if n := testbuild.AllocsPerRun(10, func() { c.run(&dsp) }); n != 0 {
 		t.Errorf("a superblock column allocates %v times", n)
 	}
 }

@@ -44,7 +44,7 @@ func TestKidStackKeepsItsBuffersAcrossWalks(t *testing.T) {
 	box := NewBox(Row, 0, 0)
 	fill := func(kids []Widget) []Widget { return append(kids, box) }
 	s.each(fill, func(Widget) {})
-	if allocs := testing.AllocsPerRun(10, func() { s.each(fill, func(Widget) {}) }); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(10, func() { s.each(fill, func(Widget) {}) }); allocs != 0 {
 		t.Errorf("a walk over a grown level allocated %v times, want none", allocs)
 	}
 }

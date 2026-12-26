@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/shell/service/brightnessipc"
 	"github.com/stubbedev/lys/shell/service/kbdlight"
 	"github.com/stubbedev/lys/shell/service/nightlightipc"
@@ -386,7 +387,7 @@ func TestTypingAsksTheNightLightNothingAndAllocatesNothing(t *testing.T) {
 	loaded(t, n)
 	before, _ := f.record()
 	for _, q := range []string{"firefox", "night", "night x", "nightly 4000", "n", "night 4000k"} {
-		if got := testing.AllocsPerRun(20, func() { n.Answer(q) }); got != 0 && q != "night 4000k" {
+		if got := testbuild.AllocsPerRun(20, func() { n.Answer(q) }); got != 0 && q != "night 4000k" {
 			t.Errorf("%q: %v allocations per keystroke", q, got)
 		}
 	}

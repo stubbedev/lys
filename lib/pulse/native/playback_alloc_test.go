@@ -4,6 +4,8 @@ import (
 	"context"
 	"net"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestPlaybackWriteDoesNotAllocate(t *testing.T) {
@@ -22,7 +24,7 @@ func TestPlaybackWriteDoesNotAllocate(t *testing.T) {
 	s := &PlaybackStream{ended: make(chan struct{}), c: c, channel: 3, frameSize: 4, wake: make(chan struct{}, 1)}
 	registerStream(c, &c.playbacks, s.channel, s)
 	audio := make([]byte, 1920)
-	allocs := testing.AllocsPerRun(200, func() {
+	allocs := testbuild.AllocsPerRun(200, func() {
 		s.grant(uint32(len(audio)))
 		if err := s.Write(context.Background(), audio); err != nil {
 			t.Fatal(err)

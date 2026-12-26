@@ -328,7 +328,7 @@ func TestASteadyPassDoesNotAllocate(t *testing.T) {
 		}
 	}
 	pass()
-	if n := testing.AllocsPerRun(100, pass); n != 0 {
+	if n := testbuild.AllocsPerRun(100, pass); n != 0 {
 		t.Fatalf("a steady pass allocated %v times", n)
 	}
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -89,7 +90,7 @@ func TestDropdownsBuildAheadOnceABarHasShownItsFirstFrame(t *testing.T) {
 		t.Errorf("a later build told the one waiting for the first again: %d", built)
 	}
 	built0 := r.instances[config.DropdownCalendar]
-	allocs := testing.AllocsPerRun(20, func() {
+	allocs := testbuild.AllocsPerRun(20, func() {
 		if inst, _ := r.instance(config.DropdownCalendar, r.builders[config.DropdownCalendar]); inst != built0 {
 			t.Fatal("the open built the calendar again")
 		}
@@ -99,7 +100,7 @@ func TestDropdownsBuildAheadOnceABarHasShownItsFirstFrame(t *testing.T) {
 	}
 
 	cold, _ := prebuildingRegistry(t, clockOnly())
-	if coldAllocs := testing.AllocsPerRun(1, func() {
+	if coldAllocs := testbuild.AllocsPerRun(1, func() {
 		cold.release()
 		cold.instance(config.DropdownCalendar, cold.builders[config.DropdownCalendar])
 	}); coldAllocs <= 100 {

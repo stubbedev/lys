@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 var vrrEDIDs = []struct {
@@ -41,7 +43,7 @@ func TestParseVRRReadsRealDisplays(t *testing.T) {
 func TestParseVRRAllocatesNothing(t *testing.T) {
 	for _, c := range vrrEDIDs {
 		b := readEDID(t, c.file)
-		if n := testing.AllocsPerRun(100, func() { _, _ = ParseVRR(b) }); n != 0 {
+		if n := testbuild.AllocsPerRun(100, func() { _, _ = ParseVRR(b) }); n != 0 {
 			t.Errorf("%s: %v allocations, want 0", c.file, n)
 		}
 	}

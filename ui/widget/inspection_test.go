@@ -329,7 +329,7 @@ func TestATreeNotInspectedCountsNoPaints(t *testing.T) {
 		t.Fatal("a tree counts paints before it is inspected")
 	}
 	n := nodeOf(btn)
-	if got := testing.AllocsPerRun(100, n.notePaint); got != 0 {
+	if got := testbuild.AllocsPerRun(100, n.notePaint); got != 0 {
 		t.Errorf("a paint nobody counts allocates %v times", got)
 	}
 	Inspect(root).End()

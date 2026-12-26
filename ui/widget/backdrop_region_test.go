@@ -44,7 +44,7 @@ func TestBackdropRegionWalksNothingWithoutAChange(t *testing.T) {
 	}
 	t.Run("allocations", func(t *testing.T) {
 		testbuild.SkipAllocBudget(t)
-		if allocs := testing.AllocsPerRun(50, func() { BackdropRegion(root) }); allocs > 0 {
+		if allocs := testbuild.AllocsPerRun(50, func() { BackdropRegion(root) }); allocs > 0 {
 			t.Errorf("a region nothing moved allocates %v", allocs)
 		}
 	})

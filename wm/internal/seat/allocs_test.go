@@ -8,6 +8,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	cpg "github.com/stubbedev/lys/wm/internal/protocol/client/pointergestures"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
@@ -123,7 +124,7 @@ func (e *env) sendsWithoutAllocating(c *client, seen func() int, events int, wha
 	before := seen()
 	var allocs float64
 	e.on(func() {
-		allocs = testing.AllocsPerRun(measuredRuns, func() {
+		allocs = testbuild.AllocsPerRun(measuredRuns, func() {
 			if err := run(); err != nil {
 				e.t.Error(err)
 			}

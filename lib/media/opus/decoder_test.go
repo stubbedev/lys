@@ -312,7 +312,7 @@ func TestDecodeAllocatesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	i := 1
-	allocs := testing.AllocsPerRun(50, func() {
+	allocs := testbuild.AllocsPerRun(50, func() {
 		if _, err := d.Decode(dst[:0], packets[i%len(packets)]); err != nil {
 			t.Fatal(err)
 		}

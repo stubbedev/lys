@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/tabletinput"
 )
@@ -82,7 +83,7 @@ func TestTranslatingTabletToolMotionAllocatesNothing(t *testing.T) {
 	var into translated
 	for _, typ := range []int32{evTabletToolProximity, evTabletToolAxis, evTabletToolTip, evTabletToolButton} {
 		in.out = in.translate(in.out[:0], &into, d, 1, typ)
-		if n := testing.AllocsPerRun(100, func() {
+		if n := testbuild.AllocsPerRun(100, func() {
 			into.reset()
 			in.out = in.translate(in.out[:0], &into, d, 1, typ)
 		}); n != 0 {

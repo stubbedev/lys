@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -126,7 +127,7 @@ func TestAFailedRenameLeavesTheTargetAndNoTemporary(t *testing.T) {
 func TestWriteFileAllocatesOnlyTheNamesItPassesTheKernel(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "f")
 	data := []byte("content")
-	if allocs := testing.AllocsPerRun(5, func() {
+	if allocs := testbuild.AllocsPerRun(5, func() {
 		if err := WriteFile(path, data, 0o600); err != nil {
 			t.Fatal(err)
 		}

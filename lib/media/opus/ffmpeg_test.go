@@ -351,7 +351,7 @@ func TestDecodeAllocatesNothingInAnyMode(t *testing.T) {
 				}
 			}
 			i := 10
-			allocs := testing.AllocsPerRun(len(packets)-11, func() {
+			allocs := testbuild.AllocsPerRun(len(packets)-11, func() {
 				if _, err := d.Decode(dst[:0], packets[i]); err != nil {
 					t.Fatal(err)
 				}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -113,7 +114,7 @@ func TestAnAnnouncementFromAWidgetNoWindowShowsIsNotSpoken(t *testing.T) {
 func TestAnnounceWithoutAListenerDoesNothing(t *testing.T) {
 	lbl := widget.NewLabel(widget.TextFace{Font: faceOf(t), Px: 13}, "x", render.RGB(0, 0, 0))
 	widget.SetLiveRegion(lbl, widget.Polite)
-	allocs := testing.AllocsPerRun(100, func() { widget.Announce(lbl, "unheard", widget.Assertive) })
+	allocs := testbuild.AllocsPerRun(100, func() { widget.Announce(lbl, "unheard", widget.Assertive) })
 	lbl.SetText("changed")
 	if allocs != 0 {
 		t.Errorf("announcing with no listener allocates %v times", allocs)

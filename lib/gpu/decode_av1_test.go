@@ -177,7 +177,7 @@ func TestDecodeAV1FilmGrainDoesNotAllocate(t *testing.T) {
 	if v.output.copies() && v.grain == nil {
 		t.Fatal("the clip has no film grain for the decoder to synthesize")
 	}
-	if n := testing.AllocsPerRun(len(pkts)-i-1, step); n != 0 {
+	if n := testbuild.AllocsPerRun(len(pkts)-i-1, step); n != 0 {
 		t.Errorf("%.1f allocations a frame, want 0", n)
 	}
 }
@@ -264,7 +264,7 @@ func TestDecodeAV1DoesNotAllocate(t *testing.T) {
 	for range 20 {
 		step()
 	}
-	if n := testing.AllocsPerRun(len(pkts)-i-1, step); n != 0 {
+	if n := testbuild.AllocsPerRun(len(pkts)-i-1, step); n != 0 {
 		t.Errorf("%.1f allocations a frame, want 0", n)
 	}
 }

@@ -3,6 +3,8 @@ package anim
 import (
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 type timerRig struct {
@@ -55,7 +57,7 @@ func TestTimerWakesTheClockOnceAtItsDeadline(t *testing.T) {
 func TestTimerRestartMovesTheDeadlineAndLaunchesNothing(t *testing.T) {
 	r := newTimerRig(t)
 	r.timer.Restart(time.Second)
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		r.now = r.now.Add(time.Millisecond)
 		r.timer.Restart(time.Second)
 	})
@@ -124,7 +126,7 @@ func TestATimerRearmedFromItsCallbackAllocatesNothing(t *testing.T) {
 	})
 	r.timer.Restart(100 * time.Millisecond)
 	r.wake()
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		if !r.wake() {
 			t.Fatal("the rearmed timer left the clock idle")
 		}
@@ -143,7 +145,7 @@ func TestATimerStoppedAndRestartedFiresOnceAtTheNewDeadline(t *testing.T) {
 	r.timer.Restart(100 * time.Millisecond)
 	r.timer.Stop()
 	r.timer.Restart(300 * time.Millisecond)
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		r.timer.Stop()
 		r.timer.Restart(300 * time.Millisecond)
 	})

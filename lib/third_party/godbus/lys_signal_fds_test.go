@@ -3,6 +3,8 @@ package dbus
 import (
 	"reflect"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // TestMapFDsReachesEveryDescriptorOfADecodedBody is the walk the
@@ -66,7 +68,7 @@ func TestClosingTheDescriptorsOfABodyWithoutAnyAllocatesNothing(t *testing.T) {
 		{"name", "", ":1.5"},
 	}
 	wire := &Signal{Body: []any{map[string]map[string]Variant{"i": {"p": MakeVariant(uint32(1))}}}, bare: true}
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		for _, body := range bodies {
 			if err := CloseFDs(body); err != nil {
 				t.Error(err)

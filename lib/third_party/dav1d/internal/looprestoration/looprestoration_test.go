@@ -7,6 +7,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/dsptest"
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/levels"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 const caseStride = 400
@@ -212,7 +214,7 @@ func TestNoAllocations(t *testing.T) {
 	for k := range cases {
 		cases[k], _ = newLRCase[uint16](k, 10, 0)
 	}
-	if n := testing.AllocsPerRun(5, func() {
+	if n := testbuild.AllocsPerRun(5, func() {
 		for _, c := range cases {
 			c.run(&dsp)
 		}

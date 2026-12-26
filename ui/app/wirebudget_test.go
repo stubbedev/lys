@@ -80,7 +80,7 @@ func TestAllocBudgetWireFrame(t *testing.T) {
 	before := h.wnd.paintedPixels
 	sends := sendmsgCalls(t, f.ctx)
 	const runs = 200
-	allocs := testing.AllocsPerRun(runs, frame)
+	allocs := testbuild.AllocsPerRun(runs, frame)
 	t.Logf("real-wire frame and Step: %.2f allocs, %.2f sendmsg, %d px", allocs, float64(sendmsgCalls(t, f.ctx)-sends)/(runs+1), before)
 	if allocs != 0 {
 		t.Errorf("a real-wire frame and Step allocate %v", allocs)
@@ -123,7 +123,7 @@ func TestAllocBudgetSpinnerTick(t *testing.T) {
 		tick()
 	}
 	commits := h.surf.commits
-	if allocs := testing.AllocsPerRun(200, tick); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(200, tick); allocs != 0 {
 		t.Errorf("a spinner's frame allocates %v", allocs)
 	}
 	if h.surf.commits == commits {
@@ -143,7 +143,7 @@ func TestAllocBudgetWithheldWindowTick(t *testing.T) {
 	}
 	tick()
 	commits := h.surf.commits
-	if allocs := testing.AllocsPerRun(100, tick); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, tick); allocs != 0 {
 		t.Errorf("a pass over a withheld spinner allocates %v", allocs)
 	}
 	if h.surf.commits != commits {
@@ -176,7 +176,7 @@ func TestAllocBudgetBlurredWindowTick(t *testing.T) {
 	if a.Animating() {
 		t.Error("a blurred field kept its caret blinking")
 	}
-	if allocs := testing.AllocsPerRun(100, tick); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, tick); allocs != 0 {
 		t.Errorf("a pass over a blurred window allocates %v", allocs)
 	}
 }

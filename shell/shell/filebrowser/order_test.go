@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/fsd"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 )
@@ -218,7 +219,7 @@ func TestAddFoundMergesARankedBatch(t *testing.T) {
 	s.found = slices.Clip(rankMatches(all[:936], root, "a"))
 	batch := rankMatches(all[936:], root, "a")
 	var merged bool
-	allocs := testing.AllocsPerRun(1, func() { merged = s.addFound("a", batch) })
+	allocs := testbuild.AllocsPerRun(1, func() { merged = s.addFound("a", batch) })
 	if !merged {
 		t.Fatal("the batch for the live query was dropped")
 	}

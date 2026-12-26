@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/wm/internal/loop"
 )
 
@@ -34,7 +35,7 @@ func TestAQueuedCommitTargetIsReused(t *testing.T) {
 		}
 	}
 	cycle()
-	if n := testing.AllocsPerRun(100, cycle); n != 0 {
+	if n := testbuild.AllocsPerRun(100, cycle); n != 0 {
 		t.Fatalf("a commit target cycle allocated %v times", n)
 	}
 }

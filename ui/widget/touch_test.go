@@ -178,7 +178,7 @@ func TestATouchDownAllocatesNothing(t *testing.T) {
 		tr.Up(1, NoInputTime)
 	}
 	tap()
-	if allocs := testing.AllocsPerRun(100, tap); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, tap); allocs != 0 {
 		t.Errorf("a touch down and up allocates %v times, want 0", allocs)
 	}
 	tr.Down(1, Point{X: 10, Y: 10}, NoInputTime)

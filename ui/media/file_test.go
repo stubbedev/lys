@@ -199,7 +199,7 @@ func TestSteadySoundAllocatesNothing(t *testing.T) {
 			if _, err := io.ReadFull(pcm, buf); err != nil {
 				t.Fatal(err)
 			}
-			if allocs := testing.AllocsPerRun(20, func() {
+			if allocs := testbuild.AllocsPerRun(20, func() {
 				if _, err := io.ReadFull(pcm, buf); err != nil {
 					t.Fatal(err)
 				}

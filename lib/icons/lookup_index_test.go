@@ -263,7 +263,7 @@ func TestRepeatLookupReadsNothing(t *testing.T) {
 	}
 	t.Run("allocations", func(t *testing.T) {
 		testbuild.SkipAllocBudget(t)
-		if allocs := testing.AllocsPerRun(100, func() { _, _ = c.Lookup("flag", 24, 240) }); allocs != 0 {
+		if allocs := testbuild.AllocsPerRun(100, func() { _, _ = c.Lookup("flag", 24, 240) }); allocs != 0 {
 			t.Errorf("a warm hit allocates %v times, want 0: it did not come from the memo", allocs)
 		}
 	})

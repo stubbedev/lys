@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/fileops"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 type trashFixture struct {
@@ -126,7 +127,7 @@ func TestRestoringLooksEachPathUpOnce(t *testing.T) {
 			f.trash(strconv.Itoa(i), filepath.Join(f.dir, strconv.Itoa(i)))
 			missing[i] = filepath.Join(f.bin, "files", fmt.Sprint("missing", i))
 		}
-		return testing.AllocsPerRun(1, func() {
+		return testbuild.AllocsPerRun(1, func() {
 			if restoreTrashed([]string{f.bin}, missing) == nil {
 				t.Fatal("paths the trash lacks were restored")
 			}

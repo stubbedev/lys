@@ -137,7 +137,7 @@ func TestSliceHeadersAppendWithoutAllocating(t *testing.T) {
 		for _, sinceIDR := range []int{0, 9} {
 			want, wantBits := header(nil, sinceIDR)
 			var bits int
-			if n := testing.AllocsPerRun(100, func() {
+			if n := testbuild.AllocsPerRun(100, func() {
 				unit, bits = header(unit[:0], sinceIDR)
 				stream = AppendAnnexB(stream[:0], unit)
 			}); n != 0 {

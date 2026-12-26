@@ -100,6 +100,18 @@ func LiveHeap() uint64 {
 	return m.HeapAlloc
 }
 
+// AllocsPerRun is the mean number of heap objects a run of f allocates over
+// runs runs, rounded down as testing.AllocsPerRun rounds it, after one run
+// that is not counted. Unlike testing's, it leaves out what the goroutines
+// already waiting allocate, as Allocated does.
+func AllocsPerRun(runs int, f func()) float64 {
+	return float64(AllocatedAfter(f, func() {
+		for range runs {
+			f()
+		}
+	}).Mallocs / uint64(runs)) //nolint:gosec // a count of runs is positive
+}
+
 const steadyRounds = 1 << 16
 
 // SteadyMallocs is how many heap objects f allocates once the runtime's

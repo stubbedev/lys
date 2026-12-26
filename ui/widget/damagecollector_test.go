@@ -95,7 +95,7 @@ func TestAKeptDamageCollectorDrainsWithoutAllocating(t *testing.T) {
 		t.Fatalf("a drained tree owes %v", rects)
 	}
 	const budget = 0
-	if allocs := testing.AllocsPerRun(100, drain); allocs > budget {
+	if allocs := testbuild.AllocsPerRun(100, drain); allocs > budget {
 		t.Errorf("a kept collector's drain allocates %v, budget %d", allocs, budget)
 	}
 }

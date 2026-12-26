@@ -223,7 +223,7 @@ func TestASteadyUpdateDoesNotWaitOrAllocate(t *testing.T) {
 	for range 100 {
 		update()
 	}
-	if n := testing.AllocsPerRun(100, update); n != 0 {
+	if n := testbuild.AllocsPerRun(100, update); n != 0 {
 		t.Fatalf("a steady update allocated %v times", n)
 	}
 }

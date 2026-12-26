@@ -24,7 +24,7 @@ func TestAllocBudgetGalleryFrame(t *testing.T) {
 	stale := render.Rect{W: showW, H: showH}
 	const budget = 2
 	paintFrame(cv, show.root, showW, showH, Current().Bg, stale) // warm the shape and damage paths
-	allocs := testing.AllocsPerRun(50, func() {
+	allocs := testbuild.AllocsPerRun(50, func() {
 		paintFrame(cv, show.root, showW, showH, Current().Bg, stale)
 	})
 	if allocs > budget {
@@ -54,7 +54,7 @@ func TestAllocBudgetStyleFullRestyle(t *testing.T) {
 	}
 	restyle()
 	const budget = 0
-	allocs := testing.AllocsPerRun(50, restyle)
+	allocs := testbuild.AllocsPerRun(50, restyle)
 	if allocs > budget {
 		t.Errorf("full restyle allocates %v allocs/op, budget %d", allocs, budget)
 	}
@@ -89,7 +89,7 @@ func TestAllocBudgetSiblingRestyle(t *testing.T) {
 	}
 	toggle()
 	const budget = 0
-	allocs := testing.AllocsPerRun(50, toggle)
+	allocs := testbuild.AllocsPerRun(50, toggle)
 	if allocs > budget {
 		t.Errorf("sibling restyle allocates %v allocs/op, budget %d", allocs, budget)
 	}
@@ -112,7 +112,7 @@ func TestAllocBudgetComposingDisplay(t *testing.T) {
 	}
 	read()
 	const budget = 0
-	allocs := testing.AllocsPerRun(100, read)
+	allocs := testbuild.AllocsPerRun(100, read)
 	if allocs > budget {
 		t.Errorf("composing display allocates %v allocs/read, budget %d", allocs, budget)
 	}
@@ -125,7 +125,7 @@ func TestAllocBudgetWrappedLabelRepaint(t *testing.T) {
 	cv := render.New(make([]byte, render.Stride(w)*h), render.Stride(w), w, h)
 	settingsFrame(root, cv, w, h)
 	const budget = 0
-	allocs := testing.AllocsPerRun(10, func() { root.Paint(cv) })
+	allocs := testbuild.AllocsPerRun(10, func() { root.Paint(cv) })
 	if allocs > budget {
 		t.Errorf("repainting wrapped labels allocates %v allocs/op, budget %d", allocs, budget)
 	}
@@ -147,7 +147,7 @@ func TestAllocBudgetResizeDamage(t *testing.T) {
 		resize()
 	}
 	const budget = 4
-	allocs := testing.AllocsPerRun(10, resize)
+	allocs := testbuild.AllocsPerRun(10, resize)
 	if allocs > budget {
 		t.Errorf("a resize's damage allocates %v allocs/op, budget %d", allocs, budget)
 	}
@@ -166,7 +166,7 @@ func TestAllocBudgetSteadyLayout(t *testing.T) {
 		damage.Collect(root)
 	}
 	const budget = 0
-	if allocs := testing.AllocsPerRun(50, layout); allocs > budget {
+	if allocs := testbuild.AllocsPerRun(50, layout); allocs > budget {
 		t.Errorf("steady layout allocates %v allocs/op, budget %d", allocs, budget)
 	}
 }

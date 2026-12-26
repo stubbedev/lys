@@ -35,7 +35,7 @@ func TestARGBFromRGBA(t *testing.T) {
 			t.Errorf("row %d wrote past the image into the stride: %v", y, pad)
 		}
 	}
-	if allocs := testing.AllocsPerRun(10, func() { argbFromRGBA(dst, stride, img) }); testbuild.AllocBudgetsHold && allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(10, func() { argbFromRGBA(dst, stride, img) }); testbuild.AllocBudgetsHold && allocs != 0 {
 		t.Errorf("converting allocates %v times, want none", allocs)
 	}
 }

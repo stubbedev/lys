@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/internal/appicons"
@@ -520,7 +521,7 @@ func TestCwsEqualModelsAllocateLittle(t *testing.T) {
 	icon := func() widget.Widget { return treetest.WithClass(m.strip.Segments(), "workspace-icon")[0] }
 	shown, models := icon(), &m.models[0]
 	f.windows = []cwsWindow{{id: 1, workspace: 1, hasWorkspace: true, app: appicons.Window{Title: "another", HasTitle: true}}}
-	got := testing.AllocsPerRun(100, func() {
+	got := testbuild.AllocsPerRun(100, func() {
 		if err := readAndApply(m.read, m.apply); err != nil {
 			t.Fatal(err)
 		}

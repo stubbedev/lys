@@ -1,6 +1,10 @@
 package procstat
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
+)
 
 func TestUnescapeMountResolvesEveryOctalEscape(t *testing.T) {
 	for in, want := range map[string]string{
@@ -19,7 +23,7 @@ func TestUnescapeMountResolvesEveryOctalEscape(t *testing.T) {
 			t.Errorf("UnescapeMount(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if allocs := testing.AllocsPerRun(10, func() { UnescapeMount("/mnt/plain") }); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(10, func() { UnescapeMount("/mnt/plain") }); allocs != 0 {
 		t.Errorf("a field without escapes allocates %.0f times", allocs)
 	}
 }

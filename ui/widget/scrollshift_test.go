@@ -113,7 +113,7 @@ func TestScrollStepAllocatesNothing(t *testing.T) {
 		step()
 	}
 	const budget = 0
-	if allocs := testing.AllocsPerRun(200, step); allocs > budget {
+	if allocs := testbuild.AllocsPerRun(200, step); allocs > budget {
 		t.Errorf("a scroll step allocates %v, budget %d", allocs, budget)
 	}
 }
@@ -241,7 +241,7 @@ func TestListStepAllocatesNothingAcrossRowsItHolds(t *testing.T) {
 		step()
 	}
 	const budget = 0
-	if allocs := testing.AllocsPerRun(100, step); allocs > budget {
+	if allocs := testbuild.AllocsPerRun(100, step); allocs > budget {
 		t.Errorf("a list step over held rows allocates %v, budget %d", allocs, budget)
 	}
 }

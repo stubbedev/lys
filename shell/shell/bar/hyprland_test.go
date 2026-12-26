@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/appicons"
 	"github.com/stubbedev/lys/ui/widget"
@@ -694,7 +695,7 @@ func TestHyprlandRenderAllocationsStayFlat(t *testing.T) {
 		t.Fatalf("workspace 1 icons = %+v", icons)
 	}
 	const limit = 400
-	if allocs := testing.AllocsPerRun(20, m.render); allocs > limit {
+	if allocs := testbuild.AllocsPerRun(20, m.render); allocs > limit {
 		t.Errorf("a render of 30 clients on 10 workspaces allocates %v times, want at most %d", allocs, limit)
 	}
 }
@@ -702,11 +703,11 @@ func TestHyprlandRenderAllocationsStayFlat(t *testing.T) {
 func TestHyprlandApplyRendersOncePerBatch(t *testing.T) {
 	m := hyprBusyModule(t)
 	s := hyprSnapshot{workspaces: m.workspaces, monitors: m.monitors, clients: m.clients}
-	single := testing.AllocsPerRun(20, func() {
+	single := testbuild.AllocsPerRun(20, func() {
 		m.pending = []hyprland.Event{{Kind: hyprland.EventOpenWindow}}
 		m.apply(s)
 	})
-	batch := testing.AllocsPerRun(20, func() {
+	batch := testbuild.AllocsPerRun(20, func() {
 		m.pending = []hyprland.Event{
 			{Kind: hyprland.EventOpenWindow},
 			{Kind: hyprland.EventMoveWindowV2},
@@ -719,7 +720,7 @@ func TestHyprlandApplyRendersOncePerBatch(t *testing.T) {
 	if batch > single*1.5 {
 		t.Errorf("five events in one batch allocate %v times, one event %v: the batch rendered more than once", batch, single)
 	}
-	none := testing.AllocsPerRun(20, func() {
+	none := testbuild.AllocsPerRun(20, func() {
 		m.pending = []hyprland.Event{{Kind: hyprland.EventFocusedMonV2, Name: "DP-2", ID: 3}}
 		m.cfg.MonitorSpecific = true
 		m.apply(s)

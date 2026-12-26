@@ -260,7 +260,7 @@ func TestInputRegionOfWalksWithoutAllocating(t *testing.T) {
 	if _, ok := InputRegionOf(root); ok {
 		t.Fatal("a region found where nothing declares one")
 	}
-	if allocs := testing.AllocsPerRun(100, func() { InputRegionOf(root) }); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, func() { InputRegionOf(root) }); allocs != 0 {
 		t.Errorf("the walk allocates %v times, want none", allocs)
 	}
 }

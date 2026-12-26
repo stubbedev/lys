@@ -17,6 +17,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/language"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func syntheticSnapshot(fonts int) indexSnapshot {
@@ -303,7 +305,7 @@ func TestAnIndexOfAnotherByteOrderOrVersionIsRefused(t *testing.T) {
 func TestLoadingAnIndexAllocatesNoMoreForMoreFonts(t *testing.T) {
 	allocs := func(fonts int) float64 {
 		data := encoded(t, syntheticSnapshot(fonts))
-		return testing.AllocsPerRun(5, func() {
+		return testbuild.AllocsPerRun(5, func() {
 			if _, err := parseIndex(data); err != nil {
 				t.Fatal(err)
 			}

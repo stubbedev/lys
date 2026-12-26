@@ -561,7 +561,7 @@ func TestCwsBlinkAllocatesNothing(t *testing.T) {
 	}
 	m := newTestCws(t, config.DefaultsWorkspaces().View(compositor.Sway), newFakeCws(cwsCostWorkspaces(), nil))
 	models := &m.models[0]
-	if got := testing.AllocsPerRun(100, m.blink.tick); got != 0 {
+	if got := testbuild.AllocsPerRun(100, m.blink.tick); got != 0 {
 		t.Errorf("a cws pulse allocates %.0f times, want none", got)
 	}
 	if &m.models[0] != models {
@@ -570,7 +570,7 @@ func TestCwsBlinkAllocatesNothing(t *testing.T) {
 	_, h := newTestHypr(t, nil)
 	handleNow(t, h, hyprland.Event{Kind: hyprland.EventUrgent, Address: "bb"})
 	hmodels := &h.models[0]
-	if got := testing.AllocsPerRun(100, h.blink.tick); got != 0 {
+	if got := testbuild.AllocsPerRun(100, h.blink.tick); got != 0 {
 		t.Errorf("a Hyprland pulse allocates %.0f times, want none", got)
 	}
 	if &h.models[0] != hmodels {

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 const statefulWifiSVG = `<svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='https://www.gtk.org/grappa'
@@ -515,7 +517,7 @@ func TestStatefulDrawAllocatesNothing(t *testing.T) {
 	p := NewIconPlayer(icon, 0)
 	p.SetState(icon, 1, 0)
 	now := time.Duration(0)
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		now += 16 * time.Millisecond
 		p.Draw(icon, dst, now, RGBA(255, 255, 255, 255))
 	})

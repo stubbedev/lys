@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/launcher/charnames"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -110,7 +111,7 @@ func TestACharacterSearchBuildsOnlyTheRowsItShows(t *testing.T) {
 		if got := c.Search(ask); len(got) != 1 {
 			t.Fatalf("%q found %d", query, len(got))
 		}
-		return testing.AllocsPerRun(10, func() { c.Search(ask) })
+		return testbuild.AllocsPerRun(10, func() { c.Search(ask) })
 	}
 	many, one := cost("letter"), cost("interrobang")
 	if many != one {

@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // The whole-line reference: word segmentation and visual caret order
@@ -264,7 +266,7 @@ func TestLocalWalksCostIsLocal(t *testing.T) {
 		{"VisualStep", func() { VisualStep(longRS, longRuns, at, 1) }},
 		{"VisualWordStep", func() { VisualWordStep(longRS, longRuns, at, -1) }},
 	} {
-		if allocs := testing.AllocsPerRun(20, c.f); allocs != 0 {
+		if allocs := testbuild.AllocsPerRun(20, c.f); allocs != 0 {
 			t.Errorf("%s on a 500,000-rune line allocates %v, want 0", c.name, allocs)
 		}
 	}

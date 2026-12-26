@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/wm/internal/backend"
 )
 
@@ -39,7 +40,7 @@ func TestTranslatingKeyButtonAxisAndTouchEventsAllocatesNothing(t *testing.T) {
 	var into translated
 	for name, typ := range inputKinds {
 		in.out = in.translate(in.out[:0], &into, d, 1, typ)
-		if n := testing.AllocsPerRun(100, func() {
+		if n := testbuild.AllocsPerRun(100, func() {
 			into.reset()
 			in.out = in.translate(in.out[:0], &into, d, 1, typ)
 		}); n != 0 {

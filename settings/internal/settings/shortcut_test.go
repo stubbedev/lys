@@ -413,7 +413,7 @@ func TestAnActionsWhiteSpaceCollapses(t *testing.T) {
 	if !testbuild.AllocBudgetsHold {
 		return
 	}
-	if n := testing.AllocsPerRun(100, func() { collapseSpaces("exec foot --title x") }); n != 0 {
+	if n := testbuild.AllocsPerRun(100, func() { collapseSpaces("exec foot --title x") }); n != 0 {
 		t.Errorf("a collapsed action allocated %v times, want none", n)
 	}
 }

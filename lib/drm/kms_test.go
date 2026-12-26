@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func card(t *testing.T) *drm.Device {
@@ -147,7 +148,7 @@ func TestAtomicRequestsGroupByObject(t *testing.T) {
 		t.Fatalf("objects %v counts %v props %v values %v", objects, counts, props, values)
 	}
 	r.Reset()
-	allocs := testing.AllocsPerRun(50, func() {
+	allocs := testbuild.AllocsPerRun(50, func() {
 		r.Reset()
 		r.Add(7, 1, 10)
 		r.Add(3, 2, 20)

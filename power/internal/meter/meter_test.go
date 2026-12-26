@@ -553,7 +553,7 @@ func gpuApp(t testing.TB, processes, threads int) meter.Meter {
 
 func sampleAllocations(t *testing.T, m meter.Meter) float64 {
 	t.Helper()
-	return testing.AllocsPerRun(10, func() {
+	return testbuild.AllocsPerRun(10, func() {
 		if _, err := m.Sample(func() time.Time { return at }); err != nil {
 			t.Fatal(err)
 		}

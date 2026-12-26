@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/testbuild"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
 	"github.com/stubbedev/lys/ui/widget"
@@ -130,7 +131,7 @@ func TestThePaneRebindsItsWidgetsForAnotherRow(t *testing.T) {
 	if n := mode.captures.Load(); n != 2 {
 		t.Errorf("%d captures for two rested rows", n)
 	}
-	allocs := testing.AllocsPerRun(50, func() {
+	allocs := testbuild.AllocsPerRun(50, func() {
 		h.key("Down")
 		h.key("Up")
 	})
@@ -139,7 +140,7 @@ func TestThePaneRebindsItsWidgetsForAnotherRow(t *testing.T) {
 	}
 	img := image.NewRGBA(image.Rect(0, 0, 2, 1))
 	facts := []engine.PreviewFact{{Label: "Row", Value: "1"}}
-	shown := testing.AllocsPerRun(50, func() {
+	shown := testbuild.AllocsPerRun(50, func() {
 		v.pane.show(facts, engine.PreviewContent{Image: img}, nil)
 	})
 	if shown > 0 {

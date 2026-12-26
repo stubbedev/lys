@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/cavaview"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	analyzer "github.com/stubbedev/lys/shell/cava"
 )
@@ -364,7 +365,7 @@ func TestACavaSlotShowsTheNewestOfABurstOnceWithoutAllocating(t *testing.T) {
 		t.Errorf("the bar shows %v, want the newest frame's %v", got, want.Values())
 	}
 	posted = posted[:0]
-	if allocs := testing.AllocsPerRun(100, func() {
+	if allocs := testbuild.AllocsPerRun(100, func() {
 		slot.Give(frame)
 		slot.Give(frame)
 		fn := posted[0]

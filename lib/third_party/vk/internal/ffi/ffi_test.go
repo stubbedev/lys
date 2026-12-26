@@ -3,6 +3,8 @@ package ffi
 import (
 	"testing"
 	"unsafe"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // A pointer argument reaches C intact however deep the caller's stack
@@ -75,7 +77,7 @@ func TestACallDoesNotAllocate(t *testing.T) {
 	}
 	in, out := int32(-7), int32(0)
 	args := []unsafe.Pointer{unsafe.Pointer(&in)}
-	if n := testing.AllocsPerRun(100, func() {
+	if n := testbuild.AllocsPerRun(100, func() {
 		if _, err := CallFunction(&cif, abs, unsafe.Pointer(&out), args); err != nil {
 			t.Fatal(err)
 		}

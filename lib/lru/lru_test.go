@@ -3,6 +3,8 @@ package lru
 import (
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestLRUEvictionKeepsHotEntries(t *testing.T) {
@@ -46,12 +48,12 @@ func TestLRUEntriesShareChunksAndEvictedSlotsAreReused(t *testing.T) {
 		}
 		return c
 	}
-	if allocs := testing.AllocsPerRun(10, func() { fill() }); allocs > n/16 {
+	if allocs := testbuild.AllocsPerRun(10, func() { fill() }); allocs > n/16 {
 		t.Errorf("filling a cache with %d entries allocates %v times, want entries carved from shared chunks", n, allocs)
 	}
 	c := fill()
 	next := n
-	if allocs := testing.AllocsPerRun(1000, func() {
+	if allocs := testbuild.AllocsPerRun(1000, func() {
 		c.Put(next, v, 1)
 		next++
 	}); allocs != 0 {

@@ -208,7 +208,7 @@ func TestAllocBudgetDeepRepaint(t *testing.T) {
 		damage.Collect(root)
 	}
 	frame()
-	if allocs := testing.AllocsPerRun(50, frame); allocs > 0 {
+	if allocs := testbuild.AllocsPerRun(50, frame); allocs > 0 {
 		t.Errorf("a repaint allocates %v allocs/op, want none", allocs)
 	}
 }

@@ -212,7 +212,7 @@ func TestAChangeCostsOneMessageAndAnUnchangedValueNothing(t *testing.T) {
 	if !testbuild.AllocBudgetsHold {
 		return
 	}
-	if unchanged := testing.AllocsPerRun(100, func() { p.Set(at(changes)) }); unchanged != 0 {
+	if unchanged := testbuild.AllocsPerRun(100, func() { p.Set(at(changes)) }); unchanged != 0 {
 		t.Errorf("setting the value it has allocates %v times", unchanged)
 	}
 }

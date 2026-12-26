@@ -186,7 +186,7 @@ func TestEffectsFastPathAllocationFree(t *testing.T) {
 	paintTree(b, 10, 10)
 	cv := render.New(make([]byte, render.Stride(10)*10), render.Stride(10), 10, 10)
 	b.Paint(cv)
-	allocs := testing.AllocsPerRun(20, func() {
+	allocs := testbuild.AllocsPerRun(20, func() {
 		b.Paint(cv)
 	})
 	if allocs > 0 {

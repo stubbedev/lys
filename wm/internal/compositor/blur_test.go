@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/wm/internal/region"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/render/soft"
@@ -315,7 +316,7 @@ func TestAPartialBlurRedrawAllocatesNothing(t *testing.T) {
 		}
 	}
 	redraw()
-	if allocs := testing.AllocsPerRun(50, redraw); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(50, redraw); allocs != 0 {
 		t.Fatalf("%v allocations per partial blur redraw", allocs)
 	}
 }

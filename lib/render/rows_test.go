@@ -7,6 +7,8 @@ import (
 	"math/rand/v2"
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestScaleIsUnormMulOnEveryLane(t *testing.T) {
@@ -311,7 +313,7 @@ func BenchmarkCompositeCrossFade(b *testing.B) {
 func TestTheRowPassesAllocateNothing(t *testing.T) {
 	cc := compositeCases()[3]
 	c, from, to := cc.canvases()
-	got := testing.AllocsPerRun(20, func() {
+	got := testbuild.AllocsPerRun(20, func() {
 		c.CompositeCrossFade(from, to, cc.region, cc.t)
 		c.Composite(from, cc.region, Translate(3, -2), 0.7)
 		c.DrawLayer(to, cc.region, BlendNormal)

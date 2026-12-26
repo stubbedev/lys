@@ -31,6 +31,7 @@ import (
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/pam"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/login/internal/auth"
 	loginscreen "github.com/stubbedev/lys/login/internal/screen"
 	"github.com/stubbedev/lys/ui/app"
@@ -555,7 +556,7 @@ func TestBlankTimer(t *testing.T) {
 func TestAKeyAllocatesNothing(t *testing.T) {
 	h := newHarness(t, func(l *config.LoginConfig) { l.Lock.BlankTimeoutMS = 30000 })
 	h.lock(t)
-	if n := testing.AllocsPerRun(100, h.s.Activity); n != 0 {
+	if n := testbuild.AllocsPerRun(100, h.s.Activity); n != 0 {
 		t.Errorf("%v allocations per key on the blank timer", n)
 	}
 	if h.blank.resets < 100 {

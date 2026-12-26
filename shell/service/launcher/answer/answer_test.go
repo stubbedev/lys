@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -353,7 +354,7 @@ func TestParsersAllocateNothingOnOtherQueries(t *testing.T) {
 		"firefox", "2+2", "5 km to mi", "open the pod bay doors in space", "sqrt(16)", "weather in paris tomorrow",
 		"Thunderbird Mail", "100 usd", "days of thunder", "to be or not to be", "hello - world",
 	} {
-		allocs := testing.AllocsPerRun(100, func() {
+		allocs := testbuild.AllocsPerRun(100, func() {
 			_, _ = p.Parse(q)
 			_, _ = ParseTime(q)
 			_, _ = EvalDate(q, now)

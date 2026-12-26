@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/text"
 )
 
@@ -324,7 +325,7 @@ func TestTextAreaStepOnALongLineAllocatesNothing(t *testing.T) {
 		{"word start", func() { ta.wordBefore(pos{0, mid}) }},
 		{"word end", func() { ta.wordAfter(pos{0, mid}) }},
 	} {
-		if allocs := testing.AllocsPerRun(20, c.f); allocs != 0 {
+		if allocs := testbuild.AllocsPerRun(20, c.f); allocs != 0 {
 			t.Errorf("a %s allocates %v, want 0", c.name, allocs)
 		}
 	}

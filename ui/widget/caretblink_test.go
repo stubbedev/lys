@@ -197,7 +197,7 @@ func TestTypingMovesTheNextFlipAndLaunchesNothing(t *testing.T) {
 	}
 	t.Run("allocations", func(t *testing.T) {
 		testbuild.SkipAllocBudget(t)
-		if allocs := testing.AllocsPerRun(100, e.RestartBlink); allocs != 0 {
+		if allocs := testbuild.AllocsPerRun(100, e.RestartBlink); allocs != 0 {
 			t.Errorf("a keystroke's blink restart allocates %v", allocs)
 		}
 	})

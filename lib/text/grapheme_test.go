@@ -9,6 +9,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 const (
@@ -101,7 +103,7 @@ func TestClusterRunCostIsLocal(t *testing.T) {
 		t.Errorf("a step segmented %d runes, want at most the %d-byte buffer's worth", long, clusterBuf)
 	}
 	rs := []rune(strings.Repeat("word ", 10000))
-	if allocs := testing.AllocsPerRun(100, func() { NextCluster(rs, 25000) }); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, func() { NextCluster(rs, 25000) }); allocs != 0 {
 		t.Errorf("a caret step allocates %v, want 0", allocs)
 	}
 }

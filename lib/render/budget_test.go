@@ -10,6 +10,8 @@ import (
 	"image"
 	"image/color"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // TestAllocBudgetShape pins the warm text path: one Shape of a stable
@@ -19,7 +21,7 @@ func TestAllocBudgetShape(t *testing.T) {
 	tf := testTypeface(t)
 	const budget = 0
 	tf.Shape(benchText200, 14) // warm the shaping cache
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		if tf.Shape(benchText200, 14) == nil {
 			panic("nil shape")
 		}
@@ -38,7 +40,7 @@ func TestAllocBudgetDrawAligned(t *testing.T) {
 	box := Rect{W: 200, H: 32}
 	line := benchText200[:43]
 	tf.DrawAligned(cv, line, box, 14, RGB(255, 255, 255), AlignStart) // warm
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		if tf.DrawAligned(cv, line, box, 14, RGB(255, 255, 255), AlignStart) == nil {
 			panic("nil shape")
 		}
@@ -57,7 +59,7 @@ func TestAllocBudgetShapeRunes(t *testing.T) {
 	rs := []rune(benchText200)
 	line := rs[:43]
 	tf.ShapeRunes(line, 14) // warm the rune-keyed table
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		if tf.ShapeRunes(line, 14) == nil {
 			panic("nil shape")
 		}
@@ -75,7 +77,7 @@ func TestAllocBudgetCanvasPaint(t *testing.T) {
 	cv, _ := newTestCanvas(320, 200)
 	full := cv.Rect()
 	bg, fg := RGB(24, 24, 28), RGB(200, 200, 200)
-	allocs := testing.AllocsPerRun(50, func() {
+	allocs := testbuild.AllocsPerRun(50, func() {
 		cv.Clear(full, bg)
 		cv.FillRect(Rect{X: 8, Y: 8, W: 120, H: 24}, fg)
 		cv.BorderRect(Rect{X: 8, Y: 40, W: 120, H: 24}, 2, fg)
@@ -94,7 +96,7 @@ func TestAllocBudgetIconDraw(t *testing.T) {
 	}
 	cv, _ := newTestCanvas(16, 16)
 	for name, ic := range map[string]*Icon{"logical": icon, "native": icon.AtScale(DeviceScale{Num: 1, Denom: 1})} {
-		if allocs := testing.AllocsPerRun(100, func() { ic.Draw(cv, 2, 2) }); allocs > 0 {
+		if allocs := testbuild.AllocsPerRun(100, func() { ic.Draw(cv, 2, 2) }); allocs > 0 {
 			t.Errorf("drawing a %s icon allocates %v allocs/op", name, allocs)
 		}
 	}
@@ -104,7 +106,7 @@ func TestAllocBudgetDrawImageRect(t *testing.T) {
 	src := image.NewRGBA(image.Rect(0, 0, 16, 16))
 	cv, _ := newTestCanvas(8, 8)
 	var img image.Image = NewStillImage(src)
-	if allocs := testing.AllocsPerRun(100, func() { cv.DrawImageRect(img, Rect{W: 8, H: 8}) }); allocs > 0 {
+	if allocs := testbuild.AllocsPerRun(100, func() { cv.DrawImageRect(img, Rect{W: 8, H: 8}) }); allocs > 0 {
 		t.Errorf("DrawImageRect of an RGBA raster allocates %v allocs/op", allocs)
 	}
 }
@@ -141,7 +143,7 @@ func TestAllocBudgetDrawImageMappedDecoded(t *testing.T) {
 	for _, img := range []image.Image{image.NewYCbCr(r, image.YCbCrSubsampleRatio420), image.NewNRGBA(r)} {
 		m := Scale(0.3, 0.3)
 		cv.DrawImageMapped(img, Rect{W: 200, H: 200}, m)
-		allocs := testing.AllocsPerRun(20, func() { cv.DrawImageMapped(img, Rect{W: 200, H: 200}, m) })
+		allocs := testbuild.AllocsPerRun(20, func() { cv.DrawImageMapped(img, Rect{W: 200, H: 200}, m) })
 		if allocs > budget {
 			t.Errorf("DrawImageMapped of a %T allocates %v allocs/op, budget %d", img, allocs, budget)
 		}

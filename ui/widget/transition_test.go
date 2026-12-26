@@ -128,7 +128,7 @@ func TestAllocBudgetTransitionedHoverToggle(t *testing.T) {
 	toggle()
 	toggle()
 	const budget = 5
-	if allocs := testing.AllocsPerRun(50, toggle); allocs > budget {
+	if allocs := testbuild.AllocsPerRun(50, toggle); allocs > budget {
 		t.Errorf("a transitioned hover toggle allocates %v allocs/op, budget %d", allocs, budget)
 	}
 }

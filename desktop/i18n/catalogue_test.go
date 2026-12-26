@@ -74,7 +74,7 @@ func TestAMessageAskedForTwiceIsParsedOnce(t *testing.T) {
 		}
 	}
 	testbuild.SkipAllocBudget(t)
-	if n := testing.AllocsPerRun(100, func() { c.message("a") }); n != 0 {
+	if n := testbuild.AllocsPerRun(100, func() { c.message("a") }); n != 0 {
 		t.Errorf("asking again allocates %v objects", n)
 	}
 }

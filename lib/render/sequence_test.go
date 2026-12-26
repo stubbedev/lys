@@ -10,6 +10,7 @@ import (
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/lib/render/fonttest"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func recodedTypeface(t *testing.T, data []byte, glyphs map[rune]rune) *Typeface {
@@ -121,7 +122,7 @@ func TestAKnownClusterIsPickedWithoutAllocating(t *testing.T) {
 	chain := NewChain(letters, symbols, emoji)
 	for _, cluster := range []string{"a", "1\ufe0f\u20e3", "\u2764\ufe0f\u200d\U0001f525"} {
 		rs := []rune(cluster)
-		if n := testing.AllocsPerRun(100, func() { chain.faceFor(rs) }); n != 0 {
+		if n := testbuild.AllocsPerRun(100, func() { chain.faceFor(rs) }); n != 0 {
 			t.Errorf("picking a face for %+q again allocates %v times", cluster, n)
 		}
 	}

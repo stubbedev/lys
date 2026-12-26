@@ -286,7 +286,7 @@ func TestApplyingKeyframesAllocatesNothing(t *testing.T) {
 		to { opacity: 1; transform: rotate(90deg); color: #ffffff; } }`).Keyframes("k")
 	under := initialValues()
 	v := under
-	if got := testing.AllocsPerRun(100, func() { kf.Apply(&v, &under, 0.4, &TimingLinear, false, CompReplace) }); got != 0 {
+	if got := testbuild.AllocsPerRun(100, func() { kf.Apply(&v, &under, 0.4, &TimingLinear, false, CompReplace) }); got != 0 {
 		t.Errorf("applying keyframes allocated %v times per run", got)
 	}
 }

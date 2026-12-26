@@ -58,7 +58,7 @@ func TestCollectAllocatesNothing(t *testing.T) {
 		r.Plan(b, render.FractionalDenom, render.Rect{})
 	}
 	frame()
-	if allocs := testing.AllocsPerRun(50, frame); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(50, frame); allocs != 0 {
 		t.Errorf("a damaged frame allocates %v, want nothing", allocs)
 	}
 }

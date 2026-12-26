@@ -3,6 +3,8 @@ package region
 import (
 	"image"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestSetMatchesRegionAndReusesItsBuffers(t *testing.T) {
@@ -47,7 +49,7 @@ func TestSetMatchesRegionAndReusesItsBuffers(t *testing.T) {
 	if copied.Area() != s.Area() {
 		t.Fatal("CopyFrom lost rectangles")
 	}
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		s.Reset()
 		for _, r := range rects {
 			s.Add(r)
@@ -133,7 +135,7 @@ func TestAddExceptAddsOnlyWhatIsOutside(t *testing.T) {
 	if got := s.Area(); got != 25 {
 		t.Fatalf("area %d: %v", got, s.Rects())
 	}
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		s.Reset()
 		s.AddExcept(image.Rect(0, 0, 10, 10), []image.Rectangle{image.Rect(2, 2, 4, 4)})
 	})
@@ -151,7 +153,7 @@ func TestACappedSetAddsWithoutAllocating(t *testing.T) {
 		}
 	}
 	add()
-	if allocs := testing.AllocsPerRun(100, add); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, add); allocs != 0 {
 		t.Fatalf("%v allocations per reuse", allocs)
 	}
 }
@@ -168,7 +170,7 @@ func TestSubtractKeepsOnlyWhatIsOutside(t *testing.T) {
 	if !s.Empty() {
 		t.Fatalf("subtracting everything left %v", s.Rects())
 	}
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		s.Reset()
 		s.Add(image.Rect(0, 0, 10, 10))
 		s.Subtract(image.Rect(2, 2, 4, 4))

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func app(id string) Window { return Window{AppID: id, HasAppID: true} }
@@ -71,7 +72,7 @@ func TestResolverAnswersARepeatedWindowWithoutAllocating(t *testing.T) {
 	if got := r.Resolve(w); got != symbolic.LogoFirefox {
 		t.Fatalf("got %q", got)
 	}
-	if allocs := testing.AllocsPerRun(100, func() { r.Resolve(w) }); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, func() { r.Resolve(w) }); allocs != 0 {
 		t.Errorf("a repeated window allocates %v times, want 0", allocs)
 	}
 	r.resolved[w] = "memoized"

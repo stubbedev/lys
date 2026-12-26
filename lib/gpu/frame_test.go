@@ -29,7 +29,7 @@ func TestBeginningARenderPassAllocatesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &frame{d: d}
-	if n := testing.AllocsPerRun(100, func() {
+	if n := testbuild.AllocsPerRun(100, func() {
 		f.begin(cb, &tg.s, image.Rect(0, 0, 8, 8))
 		d.cmds.CmdEndRenderPass(cb)
 	}); n != 0 {

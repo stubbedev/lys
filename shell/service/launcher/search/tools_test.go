@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/shell/service/contacts"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -398,7 +399,7 @@ func TestTheToolsAllocateNothingOnAQueryTheyDoNotAnswer(t *testing.T) {
 	}
 	for name, a := range answerers {
 		for _, q := range []string{"firefox", "f", "base", "sha", "uui", "1234", "#", "rg", "upp", "tim", "2023-11"} {
-			if got := testing.AllocsPerRun(20, func() { a.Answer(q) }); got != 0 {
+			if got := testbuild.AllocsPerRun(20, func() { a.Answer(q) }); got != 0 {
 				t.Errorf("%s, %q: %v allocations", name, q, got)
 			}
 		}

@@ -1,6 +1,10 @@
 package render
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
+)
 
 func TestSpacingIsNoFaceOfItsOwn(t *testing.T) {
 	f := testTypeface(t)
@@ -71,7 +75,7 @@ func TestAWarmSpacedShapeAllocatesNothing(t *testing.T) {
 			}
 		}
 		shape()
-		if allocs := testing.AllocsPerRun(100, shape); allocs != 0 {
+		if allocs := testbuild.AllocsPerRun(100, shape); allocs != 0 {
 			t.Errorf("a warm shape over spaced %T allocates %v times, want none", base, allocs)
 		}
 	}

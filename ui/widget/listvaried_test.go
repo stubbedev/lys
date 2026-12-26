@@ -200,7 +200,7 @@ func TestASettledVariedListStepAllocatesNothing(t *testing.T) {
 	for range 20 {
 		step()
 	}
-	if allocs := testing.AllocsPerRun(100, step); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, step); allocs != 0 {
 		t.Errorf("a step of a settled varied list allocates %v times, want 0", allocs)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -274,7 +275,7 @@ func TestSurfacePaintsTheFrame(t *testing.T) {
 	l.Arrange(render.Rect{W: 60, H: 40})
 	data := make([]byte, render.Stride(120)*80)
 	cv := render.NewScaled(data, render.Stride(120), 120, 80, render.DeviceScale{Num: 2, Denom: 1})
-	if n := testing.AllocsPerRun(100, func() { l.Paint(cv) }); n != 0 {
+	if n := testbuild.AllocsPerRun(100, func() { l.Paint(cv) }); n != 0 {
 		t.Errorf("a paint allocates %v times, want never", n)
 	}
 	for _, p := range []image.Point{{0, 0}, {37, 21}, {119, 79}} {

@@ -351,7 +351,7 @@ func TestAnUndamagedDrawOfACenterBoxLayerAllocatesNothing(t *testing.T) {
 		fit: fitAxes{h: true},
 	}
 	ph.warm(nil, 4)
-	if n := testing.AllocsPerRun(50, func() { ph.frame() }); n != 0 {
+	if n := testbuild.AllocsPerRun(50, func() { ph.frame() }); n != 0 {
 		t.Errorf("an undamaged draw of a CenterBox layer allocated %v objects, want none", n)
 	}
 }

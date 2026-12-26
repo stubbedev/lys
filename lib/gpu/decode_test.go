@@ -706,7 +706,7 @@ func TestDecodeDoesNotAllocate(t *testing.T) {
 			for range 20 {
 				step()
 			}
-			if n := testing.AllocsPerRun(len(pkts)-i-1, step); n != 0 {
+			if n := testbuild.AllocsPerRun(len(pkts)-i-1, step); n != 0 {
 				t.Errorf("%.1f allocations a frame, want 0", n)
 			}
 		})

@@ -3,6 +3,8 @@ package i18n
 import (
 	"testing"
 	"testing/fstest"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 const (
@@ -286,7 +288,7 @@ func TestAMessageWithoutPlaceablesAllocatesNothing(t *testing.T) {
 		t.Fatalf("message-0-0 = %q, want fr 0", want)
 	}
 	var got string
-	if allocs := testing.AllocsPerRun(100, func() { got = l.Get("message-0-0") }); allocs > 0 {
+	if allocs := testbuild.AllocsPerRun(100, func() { got = l.Get("message-0-0") }); allocs > 0 {
 		t.Errorf("%v allocations for a message of plain text", allocs)
 	}
 	if got != want {

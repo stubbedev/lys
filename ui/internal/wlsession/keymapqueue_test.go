@@ -247,7 +247,7 @@ func TestKeyWithNoKeymapPendingAllocatesNothing(t *testing.T) {
 	}
 	s := &Session{}
 	s.OnKey = func(uint32, Mods) {}
-	if got := testing.AllocsPerRun(100, func() {
+	if got := testbuild.AllocsPerRun(100, func() {
 		s.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: evdev.KeyY, State: 1})
 	}); got != 0 {
 		t.Errorf("a key allocates %.1f times", got)

@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func requestContext(t testing.TB) (*Context, *os.File) {
@@ -440,7 +442,7 @@ func TestARealWireFrameAllocatesNothing(t *testing.T) {
 	for range 3 {
 		frame()
 	}
-	if n := testing.AllocsPerRun(100, frame); n != 0 {
+	if n := testbuild.AllocsPerRun(100, frame); n != 0 {
 		t.Errorf("%v allocations a frame on the wire, want 0", n)
 	}
 	if handled.n == 0 {

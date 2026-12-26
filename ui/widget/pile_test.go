@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // pileOf is a pile of n cards, each a stub h tall, the pile 200 wide.
@@ -275,10 +276,10 @@ func TestPilePaintAndHitTestAllocateNothing(t *testing.T) {
 		if p.HitTest(at) != Widget(cards[0]) {
 			t.Fatalf("expanded %v: the front card does not take the pointer", expanded)
 		}
-		if got := testing.AllocsPerRun(20, func() { p.Paint(cv) }); got != 0 {
+		if got := testbuild.AllocsPerRun(20, func() { p.Paint(cv) }); got != 0 {
 			t.Errorf("expanded %v: a paint allocates %.0f times, want none", expanded, got)
 		}
-		if got := testing.AllocsPerRun(20, func() { p.HitTest(at) }); got != 0 {
+		if got := testbuild.AllocsPerRun(20, func() { p.HitTest(at) }); got != 0 {
 			t.Errorf("expanded %v: a hit test allocates %.0f times, want none", expanded, got)
 		}
 	}

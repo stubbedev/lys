@@ -16,7 +16,7 @@ func TestFormatLookupsAllocateNothing(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	formats := slices.Concat(textureFormats, floatFormats, yuv444Formats, ycbcrFormats)
 	planes := 0
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		for _, f := range formats {
 			pf, _ := lookupPixelFormat(f)
 			planes += pf.planes

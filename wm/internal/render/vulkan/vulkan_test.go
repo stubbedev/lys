@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/drm"
 	lgpu "github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/render/rendertest"
@@ -318,7 +319,7 @@ func TestASteadyPassDoesNotAllocate(t *testing.T) {
 		}
 	}
 	draw()
-	n := testing.AllocsPerRun(50, draw)
+	n := testbuild.AllocsPerRun(50, draw)
 	if failed != nil {
 		t.Fatal(failed)
 	}

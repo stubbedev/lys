@@ -308,7 +308,7 @@ func TestDecodeAllocatesNothing(t *testing.T) {
 	d, packets := ffmpegPackets(t)
 	dst := make([]int16, 0, FrameSize*2)
 	i := 0
-	allocs := testing.AllocsPerRun(len(packets)-1, func() {
+	allocs := testbuild.AllocsPerRun(len(packets)-1, func() {
 		if _, err := d.Decode(dst[:0], packets[i]); err != nil {
 			t.Fatal(err)
 		}

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/colorspace"
 	"github.com/stubbedev/lys/wm/internal/region"
@@ -168,7 +169,7 @@ func TestAnSDRReplayNeverSetsAColor(t *testing.T) {
 	}
 	to := colorOut{plans: &colorspace.Plans{}}
 	f := benchFrame()
-	allocs := testing.AllocsPerRun(100, func() { f.replay(p, to) })
+	allocs := testbuild.AllocsPerRun(100, func() { f.replay(p, to) })
 	if allocs > 0 {
 		t.Fatalf("an SDR replay allocates %v times", allocs)
 	}
@@ -347,7 +348,7 @@ func TestADiffOfAnInsertAllocatesNothingOnceWarm(t *testing.T) {
 	sc.prev.ops, sc.cur.ops = a, b
 	sc.drawn = true
 	sc.diff(bounds)
-	if allocs := testing.AllocsPerRun(100, func() { sc.diff(bounds) }); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, func() { sc.diff(bounds) }); allocs != 0 {
 		t.Fatalf("%v allocations per diff", allocs)
 	}
 }
@@ -404,7 +405,7 @@ func TestABlurRedrawAllocatesNothingOnceItsChainExists(t *testing.T) {
 		}
 	}
 	redraw()
-	if allocs := testing.AllocsPerRun(50, redraw); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(50, redraw); allocs != 0 {
 		t.Fatalf("%v allocations per blur redraw", allocs)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/media/internal/ogg"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 type fixture struct {
@@ -240,7 +241,7 @@ func TestDecodePacketAllocatesNothing(t *testing.T) {
 				packets = append(packets, slices.Clone(p.data))
 			}
 			out := make([]int16, 0, (len(packets)+1)*f.blocksizes[1]*f.channels)
-			allocs := testing.AllocsPerRun(5, func() {
+			allocs := testbuild.AllocsPerRun(5, func() {
 				d.started = false
 				out = out[:0]
 				for _, p := range packets {
@@ -258,7 +259,7 @@ func TestDecodePacketAllocatesNothing(t *testing.T) {
 
 func TestDecodeAllocatesOnlyItsSetup(t *testing.T) {
 	data := readFixture(t, "stereo-coupled.ogg")
-	allocs := testing.AllocsPerRun(5, func() {
+	allocs := testbuild.AllocsPerRun(5, func() {
 		if _, err := Decode(data); err != nil {
 			t.Fatal(err)
 		}
@@ -267,7 +268,7 @@ func TestDecodeAllocatesOnlyItsSetup(t *testing.T) {
 	if _, err := readHeaders(ogg); err != nil {
 		t.Fatal(err)
 	}
-	setup := testing.AllocsPerRun(5, func() {
+	setup := testbuild.AllocsPerRun(5, func() {
 		if _, err := readHeaders(newOggReader(data)); err != nil {
 			t.Fatal(err)
 		}

@@ -3,6 +3,8 @@ package render
 import (
 	"fmt"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // The per-pixel loops solidSpan shortcuts, kept as the reference.
@@ -166,7 +168,7 @@ func TestPaintGradientVisitsEachPixelOnceAndAllocatesNothing(t *testing.T) {
 	c := New(make([]byte, Stride(w)*h), Stride(w), w, h)
 	g := Linear(45, GradientStop{Pos: 0, Color: RGB(200, 40, 40)}, GradientStop{Pos: 0.4, Color: RGB(40, 200, 40)}, GradientStop{Pos: 1, Color: RGBA(20, 20, 160, 200)})
 	box := Rect{X: 10, Y: 5, W: 100, H: 80}
-	if n := testing.AllocsPerRun(3, func() { c.PaintGradient(box, Corners{}, g) }); n != 0 {
+	if n := testbuild.AllocsPerRun(3, func() { c.PaintGradient(box, Corners{}, g) }); n != 0 {
 		t.Errorf("a gradient allocated %v times", n)
 	}
 	c.touched = 0

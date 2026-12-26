@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/vfstest"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // A location parses into its server and path and prints back as the
@@ -142,7 +143,7 @@ func TestListingABigFolderIsCounted(t *testing.T) {
 	if counts.Getdents > 40 {
 		t.Errorf("%d getdents64 calls for %d entries, want at most 40", counts.Getdents, bigDirEntries)
 	}
-	allocs := testing.AllocsPerRun(3, func() {
+	allocs := testbuild.AllocsPerRun(3, func() {
 		if _, _, err := l.ReadDirCounted(root); err != nil {
 			t.Fatal(err)
 		}

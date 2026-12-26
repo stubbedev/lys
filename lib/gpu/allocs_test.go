@@ -88,7 +88,7 @@ func TestAFramesAllocations(t *testing.T) {
 			}
 			frame()
 			frame()
-			if n := testing.AllocsPerRun(50, frame); n > c.limit {
+			if n := testbuild.AllocsPerRun(50, frame); n > c.limit {
 				t.Errorf("%v allocations a frame, want at most %v", n, c.limit)
 			}
 		})
@@ -115,7 +115,7 @@ func TestANewSemaphoreAllocatesNothing(t *testing.T) {
 		}
 		d.cmds.DestroySemaphore(d.device, s, nil)
 	}
-	if n := testing.AllocsPerRun(20, fresh); n != 0 {
+	if n := testbuild.AllocsPerRun(20, fresh); n != 0 {
 		t.Errorf("%v allocations a semaphore made, want none", n)
 	}
 }

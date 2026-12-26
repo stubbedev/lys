@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/render/soft"
@@ -145,7 +146,7 @@ func TestPlanningACarryAllocatesNothingOnceWarm(t *testing.T) {
 		sc.carry.into(f, sc.repaintFor(f, carryBounds))
 	}
 	step()
-	if allocs := testing.AllocsPerRun(100, step); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, step); allocs != 0 {
 		t.Fatalf("%v allocations per carried diff", allocs)
 	}
 }

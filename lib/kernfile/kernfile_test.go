@@ -238,7 +238,7 @@ func polledDescriptors(t *testing.T) map[int]bool {
 func TestAWarmReaderAllocatesNothing(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	var r Reader
-	if allocs := testing.AllocsPerRun(100, func() {
+	if allocs := testbuild.AllocsPerRun(100, func() {
 		if _, err := r.ReadAt(unix.AT_FDCWD, []byte(kernfs.SelfStatus)); err != nil {
 			t.Fatal(err)
 		}

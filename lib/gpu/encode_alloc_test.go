@@ -37,7 +37,7 @@ func TestEncodeAllocatesOnlyItsPacket(t *testing.T) {
 					for range 2 * cfg.KeyInterval {
 						frame()
 					}
-					if n := testing.AllocsPerRun(4*cfg.KeyInterval, frame); n > 2 {
+					if n := testbuild.AllocsPerRun(4*cfg.KeyInterval, frame); n > 2 {
 						t.Errorf("%.1f allocations a frame, want at most the packet's 2", n)
 					}
 				})

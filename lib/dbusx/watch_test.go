@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/testbuild"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -502,7 +503,7 @@ func TestNameOwnerChangeOfAnotherSignalAllocatesNothing(t *testing.T) {
 		{Sender: "org.freedesktop.DBus", Name: "org.freedesktop.DBus.NameAcquired", Body: []any{watchedName}},
 		{Sender: ":1.3", Path: watchedPath, Name: tickSignal.Name(), Body: []any{uint32(1)}},
 	}
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		for _, sig := range others {
 			if _, _, ok := dbusx.NameOwnerChange(sig, name); ok {
 				t.Error("a signal that is not the name's owner change was read as one")
@@ -527,7 +528,7 @@ func TestDispatchOfASignalItDoesNotDeliverAllocatesNothing(t *testing.T) {
 		{Sender: sender, Path: watchedPath, Name: aboutSignal.Name(), Body: []any{"theirs", uint32(1)}},
 		{Sender: ":1.9", Path: watchedPath, Name: tickSignal.Name(), Body: []any{uint32(1)}},
 	}
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		for _, sig := range others {
 			if err := dbusx.Dispatch(sig, sender, routes); err != nil {
 				t.Error(err)

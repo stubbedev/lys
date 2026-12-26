@@ -292,7 +292,7 @@ func TestAnEventIsDecodedOnceForAllItsFollowersAndNotForOthers(t *testing.T) {
 		for range followers {
 			f.followers = append(f.followers, &Following{feed: f, settled: true, follower: Follower{Kinds: kinds, Take: func(a *Arrival) error { _, err := a.Event(); return err }}})
 		}
-		return testing.AllocsPerRun(100, func() { f.deliver(kind, line) })
+		return testbuild.AllocsPerRun(100, func() { f.deliver(kind, line) })
 	}
 	if one, ten := cost(1, kind), cost(10, kind); one == 0 || one != ten {
 		t.Errorf("an event costs one follower %v allocations and ten %v", one, ten)

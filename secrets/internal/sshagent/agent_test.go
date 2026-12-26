@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/sshagent"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
@@ -395,7 +396,7 @@ func TestADecryptedKeyLivesOffTheHeap(t *testing.T) {
 	if got, want := mustSignEd25519(t, k.mem.Bytes(), message), ed25519.Sign(priv, message); !bytes.Equal(got, want) {
 		t.Errorf("the signature differs from crypto/ed25519's:\n%x\n%x", got, want)
 	}
-	allocs := testing.AllocsPerRun(20, func() { _, _ = signEd25519(k.memory, k.mem.Bytes(), message) })
+	allocs := testbuild.AllocsPerRun(20, func() { _, _ = signEd25519(k.memory, k.mem.Bytes(), message) })
 	if allocs > 2 {
 		t.Errorf("a signature allocates %v times on the heap, want only the signature and its challenge hash", allocs)
 	}

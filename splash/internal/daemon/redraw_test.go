@@ -73,10 +73,10 @@ func TestARedrawAllocatesNothing(t *testing.T) {
 		for range theme.Frames {
 			step()
 		}
-		if n := testing.AllocsPerRun(theme.Frames, step); n != 0 {
+		if n := testbuild.AllocsPerRun(theme.Frames, step); n != 0 {
 			t.Errorf("throbber %v: %v allocations per tick", throbber, n)
 		}
-		if n := testing.AllocsPerRun(100, func() {
+		if n := testbuild.AllocsPerRun(100, func() {
 			if err := d.redraw(); err != nil {
 				t.Fatal(err)
 			}

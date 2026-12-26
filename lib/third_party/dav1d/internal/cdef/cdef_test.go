@@ -7,6 +7,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/dsptest"
 	"github.com/stubbedev/lys/lib/third_party/dav1d/internal/levels"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 const caseStride = 16
@@ -205,7 +207,7 @@ func TestNoAllocations(t *testing.T) {
 	Init(&dsp)
 	c, _ := newFbCase[uint16](0, 12, 3)
 	img, _ := newDirCase[uint16](12, 3)
-	if n := testing.AllocsPerRun(10, func() {
+	if n := testbuild.AllocsPerRun(10, func() {
 		c.run(&dsp)
 		dsp.Dir(img, 8, 4095)
 	}); n != 0 {

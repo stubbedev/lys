@@ -157,7 +157,7 @@ func TestAPlanOfKnownProcessesAllocatesNothingPerWindow(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	p, windows, units := tenApps(t)
 	src := sourcesOf(&windows, units)
-	if n := testing.AllocsPerRun(100, func() {
+	if n := testbuild.AllocsPerRun(100, func() {
 		if _, err := src.Inputs(); err != nil {
 			t.Fatal(err)
 		}

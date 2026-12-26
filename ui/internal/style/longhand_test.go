@@ -208,7 +208,7 @@ func TestCopyingLonghandsAllocatesNothing(t *testing.T) {
 	if !v.Has(PropBorderTopColor) || !v.Has(PropOpacity) {
 		t.Fatal("the initial keywords set nothing")
 	}
-	if got := testing.AllocsPerRun(100, func() { Compute(layers, root, nil, &v, Env{Rem: 16}, &sc, &v) }); got != 0 {
+	if got := testbuild.AllocsPerRun(100, func() { Compute(layers, root, nil, &v, Env{Rem: 16}, &sc, &v) }); got != 0 {
 		t.Errorf("computing initial values allocated %v times per run", got)
 	}
 	if longhandEq(PropFontFamily) != nil {
@@ -218,7 +218,7 @@ func TestCopyingLonghandsAllocatesNothing(t *testing.T) {
 	if !EqualLonghand(a, b, PropFontFamily) {
 		t.Fatal("equal font families compare unequal")
 	}
-	if got := testing.AllocsPerRun(100, func() { EqualLonghand(a, b, PropFontFamily) }); got != 0 {
+	if got := testbuild.AllocsPerRun(100, func() { EqualLonghand(a, b, PropFontFamily) }); got != 0 {
 		t.Errorf("comparing a longhand allocated %v times per run", got)
 	}
 	b.FontFamily = "other"

@@ -29,7 +29,7 @@ func TestNoAllocationPerBlock(t *testing.T) {
 			}
 		}
 		run()
-		if got := testing.AllocsPerRun(3, run); got > float64(perFrame*len(units)) {
+		if got := testbuild.AllocsPerRun(3, run); got > float64(perFrame*len(units)) {
 			t.Errorf("%s: %v allocations for %d frames, want at most %d a frame", name, got, len(units), perFrame)
 		}
 	}

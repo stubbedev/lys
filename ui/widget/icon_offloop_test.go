@@ -299,7 +299,7 @@ func TestRetintReadsNothingAndAllocatesLittle(t *testing.T) {
 				t.Errorf("center = %v, want %v", got, want)
 			}
 			testbuild.SkipAllocBudget(t)
-			if allocs := testing.AllocsPerRun(100, retint); allocs > 2 {
+			if allocs := testbuild.AllocsPerRun(100, retint); allocs > 2 {
 				t.Errorf("a retint step allocates %v, budget 2", allocs)
 			}
 		})

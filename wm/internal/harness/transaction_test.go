@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -835,13 +836,13 @@ func TestLayoutPathAllocations(t *testing.T) {
 	}
 	h.Do(func(b *headless.Backend, comp *compositor.Compositor) error {
 		o := b.Outputs()[0]
-		frame := testing.AllocsPerRun(200, func() {
+		frame := testbuild.AllocsPerRun(200, func() {
 			if err := comp.Frame(o); err != nil {
 				t.Error(err)
 			}
 		})
 		i := 0
-		focus := testing.AllocsPerRun(200, func() {
+		focus := testbuild.AllocsPerRun(200, func() {
 			a := left
 			if i%2 == 1 {
 				a = right
@@ -865,7 +866,7 @@ func TestLayoutPathAllocations(t *testing.T) {
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		o, p := b.Outputs()[0], b.Pointer()
 		x := 0.1
-		motion := testing.AllocsPerRun(200, func() {
+		motion := testbuild.AllocsPerRun(200, func() {
 			x += 0.0005
 			if err := errors.Join(p.MoveTo(o, x, 0.5), p.Frame()); err != nil {
 				t.Error(err)
@@ -1036,7 +1037,7 @@ func TestDragFrameAllocations(t *testing.T) {
 	}
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 		i := 0
-		tiled := testing.AllocsPerRun(200, func() {
+		tiled := testbuild.AllocsPerRun(200, func() {
 			a := wider
 			if i%2 == 1 {
 				a = narrower
@@ -1069,7 +1070,7 @@ func TestDragFrameAllocations(t *testing.T) {
 		t.Helper()
 		h.Do(func(b *headless.Backend, comp *compositor.Compositor) error {
 			o, p := b.Outputs()[0], b.Pointer()
-			allocs := testing.AllocsPerRun(200, func() {
+			allocs := testbuild.AllocsPerRun(200, func() {
 				x += 0.0005
 				if err := errors.Join(p.MoveTo(o, x, 0.5), p.Frame(), comp.Frame(o)); err != nil {
 					t.Error(err)

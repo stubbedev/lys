@@ -265,7 +265,7 @@ func TestDecodingAnEncodedPictureAllocatesTheSameAtAnySize(t *testing.T) {
 	var mem memory.Shared
 	e := read(t, imagedecodetest.PNG(halves(900, 600, opaqueRed, halfBlue)))
 	for _, size := range []image.Point{{X: 900, Y: 600}, {X: 450, Y: 300}, {X: 100, Y: 67}} {
-		n := testing.AllocsPerRun(3, func() {
+		n := testbuild.AllocsPerRun(3, func() {
 			d, _, err := e.Decode(context.Background(), &mem, exif.TopLeft, size)
 			if err := errors.Join(err, d.Free()); err != nil {
 				t.Fatal(err)

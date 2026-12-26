@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/waittest"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func BenchmarkRunPointerMotion(b *testing.B) {
@@ -156,7 +158,7 @@ func TestADeadlineWakeAllocatesNothing(t *testing.T) {
 		}
 	}
 	wake()
-	if n := testing.AllocsPerRun(20, wake); n != 0 {
+	if n := testbuild.AllocsPerRun(20, wake); n != 0 {
 		t.Errorf("a deadline wake allocates %v times, want none", n)
 	}
 }

@@ -933,7 +933,7 @@ func TestAllocBudgetScrollFrame(t *testing.T) {
 		step()
 	}
 	const budget = 0
-	if allocs := testing.AllocsPerRun(100, step); allocs > budget {
+	if allocs := testbuild.AllocsPerRun(100, step); allocs > budget {
 		t.Errorf("a scroll frame through draw allocates %v, budget %d", allocs, budget)
 	}
 }

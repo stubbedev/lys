@@ -595,7 +595,7 @@ func TestAllocBudgetDrivePopovers(t *testing.T) {
 	op.keyRoot.Arrange(render.Rect{W: 100, H: 30})
 	op.painter = &quietPopPainter{}
 	a := &Application{anim: anim.NewClock(time.Now), openPopovers: []*openPopover{op}}
-	if allocs := testing.AllocsPerRun(100, func() {
+	if allocs := testbuild.AllocsPerRun(100, func() {
 		if err := a.drivePopovers(time.Now()); err != nil {
 			t.Fatal(err)
 		}

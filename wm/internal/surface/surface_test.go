@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	cfs "github.com/stubbedev/lys/wm/internal/protocol/client/fractionalscale"
@@ -360,7 +361,7 @@ func TestAnOrdinaryCommitAllocatesNothing(t *testing.T) {
 	e.on(func() {
 		e.rec.quiet = true
 		r := surfaceRequests{srv}
-		allocs = testing.AllocsPerRun(100, func() {
+		allocs = testbuild.AllocsPerRun(100, func() {
 			for _, err := range [...]error{
 				r.Attach(srv.resource, res, 0, 0),
 				r.DamageBuffer(srv.resource, 0, 0, 4, 4),

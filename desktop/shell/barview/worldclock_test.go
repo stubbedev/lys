@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/strftime"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func renderWorldClock(format string, now time.Time) (string, error) {
@@ -98,7 +99,7 @@ func TestWorldClockLoadsEachZoneOnceAndRendersWithinItsBudget(t *testing.T) {
 	if _, err := template.Render(now); err != nil {
 		t.Fatal(err)
 	}
-	allocs := testing.AllocsPerRun(50, func() { _, _ = template.Render(now) })
+	allocs := testbuild.AllocsPerRun(50, func() { _, _ = template.Render(now) })
 	for zone, n := range loads {
 		if n != 1 {
 			t.Errorf("%s loaded %d times, want once", zone, n)

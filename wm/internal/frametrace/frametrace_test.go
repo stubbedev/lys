@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/render"
 )
@@ -592,7 +593,7 @@ func TestGoroutinesWaitingToRunAreTheFramesSchedulerLatency(t *testing.T) {
 func TestReadingRuntimeStatsAllocatesNothing(t *testing.T) {
 	s := newRuntimeStats()
 	s.read()
-	if n := testing.AllocsPerRun(100, func() { s.read() }); n != 0 {
+	if n := testbuild.AllocsPerRun(100, func() { s.read() }); n != 0 {
 		t.Fatalf("reading the runtime stats allocates %v times", n)
 	}
 }

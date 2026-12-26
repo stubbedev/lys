@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -344,7 +345,7 @@ func TestALyingSizeAllocatesNothingLarge(t *testing.T) {
 	data := encode(entry{nominal: 24, size: image.Pt(24, 24)})
 	binary.LittleEndian.PutUint32(data[headerSize+12+16:], maxSide)
 	binary.LittleEndian.PutUint32(data[headerSize+12+20:], maxSide)
-	allocs := testing.AllocsPerRun(1, func() {
+	allocs := testbuild.AllocsPerRun(1, func() {
 		if _, err := Nearest(bytes.NewReader(data), int64(len(data)), 24); err == nil {
 			t.Error("accepted")
 		}

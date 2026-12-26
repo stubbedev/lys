@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/lib/render/fonttest"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font/opentype"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
@@ -196,7 +197,7 @@ func TestTheFacesOfAFileShareOneMapping(t *testing.T) {
 		t.Error("the file was read, not mapped")
 	}
 	var again []byte
-	if n := testing.AllocsPerRun(10, func() { again, err = Face{Location: fontscan.Location{File: path, Index: 1}}.Data() }); n != 0 || err != nil {
+	if n := testbuild.AllocsPerRun(10, func() { again, err = Face{Location: fontscan.Location{File: path, Index: 1}}.Data() }); n != 0 || err != nil {
 		t.Errorf("asking again costs %v allocations (%v), want none", n, err)
 	}
 	if &first[0] != &again[0] {

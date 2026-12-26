@@ -37,7 +37,7 @@ func TestAValueIsMadeOnceForEveryReader(t *testing.T) {
 		t.Errorf("made %d times for eight readers, want 1", n)
 	}
 	testbuild.SkipAllocBudget(t)
-	if n := testing.AllocsPerRun(100, func() { table.Get() }); n != 0 {
+	if n := testbuild.AllocsPerRun(100, func() { table.Get() }); n != 0 {
 		t.Errorf("reading it again allocates %v objects", n)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // entry is what assistive technology reads of one entry of a menu or a
@@ -202,7 +203,7 @@ func TestReadingAMenusRowsAllocatesNothing(t *testing.T) {
 	SizeWithin(m, Size{W: 300, H: 300})
 	m.Arrange(render.Rect{W: 300, H: 300})
 	buf := AppendAccessibleChildren(m, nil)
-	if got := testing.AllocsPerRun(20, func() { buf = AppendAccessibleChildren(m, buf[:0]) }); got != 0 {
+	if got := testbuild.AllocsPerRun(20, func() { buf = AppendAccessibleChildren(m, buf[:0]) }); got != 0 {
 		t.Errorf("%.0f allocations a read, want none", got)
 	}
 }

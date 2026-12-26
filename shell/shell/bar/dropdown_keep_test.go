@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -73,7 +74,7 @@ func TestARemountKeepsTheDropdownsWhoseInputsStayed(t *testing.T) {
 	if r.instances[config.DropdownCalendar] != calendar {
 		t.Fatal("a remount with the same config and style built the calendar again")
 	}
-	allocs := testing.AllocsPerRun(20, func() { r.instance(config.DropdownCalendar, r.builders[config.DropdownCalendar]) })
+	allocs := testbuild.AllocsPerRun(20, func() { r.instance(config.DropdownCalendar, r.builders[config.DropdownCalendar]) })
 	if allocs > 1 {
 		t.Errorf("a first open after a remount allocates %v", allocs)
 	}
@@ -98,7 +99,7 @@ func TestARemountWithANewStyleBuildsTheDropdownsAgainAhead(t *testing.T) {
 	if rebuilt.content == nil || rebuilt == calendar {
 		t.Fatal("the calendar was not built again ahead in the new style")
 	}
-	allocs := testing.AllocsPerRun(20, func() {
+	allocs := testbuild.AllocsPerRun(20, func() {
 		if inst, _ := r.instance(config.DropdownCalendar, r.builders[config.DropdownCalendar]); inst != rebuilt {
 			t.Fatal("the open built the calendar again")
 		}

@@ -435,7 +435,7 @@ func TestWantsExpandWalksWithoutAllocating(t *testing.T) {
 		}
 	}
 	settle()
-	if allocs := testing.AllocsPerRun(50, settle); allocs > 0 {
+	if allocs := testbuild.AllocsPerRun(50, settle); allocs > 0 {
 		t.Errorf("settling the expand of a column of rows allocates %v times, want none", allocs)
 	}
 }

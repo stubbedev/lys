@@ -199,7 +199,7 @@ func TestReplayRingIsBoundedAndAllocationFreeOnceWarm(t *testing.T) {
 	if held := r.Bytes(); held < uint64(gopBytes*seconds/keyframeEverySecs) {
 		t.Errorf("the ring holds %d bytes, less than the span's %d", held, gopBytes*seconds/keyframeEverySecs)
 	}
-	if allocs := testing.AllocsPerRun(20, func() { feed.run(t, gop) }); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(20, func() { feed.run(t, gop) }); allocs != 0 {
 		t.Errorf("a warm GOP allocated %v times, want none", allocs)
 	}
 }

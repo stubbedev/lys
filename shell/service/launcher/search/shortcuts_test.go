@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
@@ -290,7 +291,7 @@ func TestShortcutsCostAKeystrokeNoAllocation(t *testing.T) {
 		}
 	}
 	warm()
-	if got := testing.AllocsPerRun(20, warm); got != 0 {
+	if got := testbuild.AllocsPerRun(20, warm); got != 0 {
 		t.Errorf("%v allocations per typed word, want none", got)
 	}
 	st.query = "rep"

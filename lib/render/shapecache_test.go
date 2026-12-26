@@ -8,6 +8,7 @@ import (
 	"golang.org/x/image/font/gofont/gomono"
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/text"
 )
 
@@ -108,14 +109,14 @@ func TestShapeCacheHitAllocatesNothing(t *testing.T) {
 	tf := testTypeface(t)
 	tf.Shape("steady state", 14) // warm
 
-	hits := testing.AllocsPerRun(100, func() {
+	hits := testbuild.AllocsPerRun(100, func() {
 		tf.Shape("steady state", 14)
 	})
 	if hits != 0 {
 		t.Errorf("warm Shape allocated %v times per op, want 0", hits)
 	}
 	s := tf.Shape("steady state", 14)
-	reads := testing.AllocsPerRun(100, func() {
+	reads := testbuild.AllocsPerRun(100, func() {
 		s.CaretX(4)
 		s.CaretAt(s.CaretX(4))
 	})
@@ -189,7 +190,7 @@ func TestShapeRuneMatchesShapeOfString(t *testing.T) {
 	}
 	// And the probe stays allocation-free warm.
 	tf.ShapeRune('a', 14) // warm
-	if n := testing.AllocsPerRun(100, func() { tf.ShapeRune('a', 14) }); n != 0 {
+	if n := testbuild.AllocsPerRun(100, func() { tf.ShapeRune('a', 14) }); n != 0 {
 		t.Errorf("warm ShapeRune allocated %v times per op, want 0", n)
 	}
 }

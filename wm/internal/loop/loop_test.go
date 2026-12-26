@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -715,7 +716,7 @@ func TestTimersTakeNoFileDescriptors(t *testing.T) {
 	if got := polled(t, l); !slices.Contains(got, strconv.Itoa(r)) {
 		t.Fatalf("the loop polls %v with descriptor %d added", got, r)
 	}
-	if allocs := testing.AllocsPerRun(100, func() {
+	if allocs := testbuild.AllocsPerRun(100, func() {
 		if err := timer.Arm(time.Hour); err != nil {
 			t.Fatal(err)
 		}

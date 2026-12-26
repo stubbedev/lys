@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/ui/anim"
@@ -357,7 +358,7 @@ func TestWholeKeystrokeAllocations(t *testing.T) {
 	for range 4 {
 		run()
 	}
-	got := testing.AllocsPerRun(50, run)
+	got := testbuild.AllocsPerRun(50, run)
 	t.Logf("same rows, query changes the highlights: %v allocations per frame on the UI loop", got)
 	if got > 40 {
 		t.Errorf("%v allocations per keystroke frame", got)

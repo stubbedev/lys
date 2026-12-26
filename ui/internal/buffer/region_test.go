@@ -14,7 +14,7 @@ func TestAddingACrossingBandAllocatesNothing(t *testing.T) {
 	top := render.Rect{W: 1000, H: 20}
 	side := render.Rect{W: 20, H: 800}
 	var g Region
-	allocs := testing.AllocsPerRun(100, func() {
+	allocs := testbuild.AllocsPerRun(100, func() {
 		g.Clear()
 		g.Add(top)
 		g.Add(side)

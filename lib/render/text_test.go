@@ -477,7 +477,7 @@ func TestShapedTextDrawAtAlternatingPhasesAllocatesNothing(t *testing.T) {
 	for range 8 {
 		draw()
 	}
-	if allocs := testing.AllocsPerRun(100, draw); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, draw); allocs != 0 {
 		t.Fatalf("Draw at alternating subpixel phases allocates %v per call, want 0", allocs)
 	}
 }
@@ -492,7 +492,7 @@ func TestEllipsizingAllocatesOnlyItsResult(t *testing.T) {
 		if a := tf.Shape(got, px).Advance(); a > 120 || !strings.Contains(got, Ellipsis) {
 			t.Fatalf("mode %d: %q advances %v, want an ellipsized fit within 120", mode, got, a)
 		}
-		allocs := testing.AllocsPerRun(20, func() { EllipsizeText(tf, text, mode, 120, px) })
+		allocs := testbuild.AllocsPerRun(20, func() { EllipsizeText(tf, text, mode, 120, px) })
 		if allocs > 1 {
 			t.Errorf("mode %d: ellipsizing a shaped label allocates %v times, want only its result string", mode, allocs)
 		}

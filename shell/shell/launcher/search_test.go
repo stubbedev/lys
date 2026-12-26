@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
@@ -992,7 +993,7 @@ func TestFramesAndBindsAllocateLittleOnceWarm(t *testing.T) {
 		p.v.root.Arrange(out)
 	}
 	h.until("every row's and preview's icon", func() bool { return len(p.v.list.waiting) == 0 })
-	selection := testing.AllocsPerRun(50, func() {
+	selection := testbuild.AllocsPerRun(50, func() {
 		p.move(1)
 		p.v.root.Arrange(out)
 	})

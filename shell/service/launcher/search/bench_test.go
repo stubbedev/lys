@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/launchermatch"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -130,7 +131,7 @@ func TestAnsweringAQueryAllocatesNothing(t *testing.T) {
 		}
 	}
 	warm()
-	if got := testing.AllocsPerRun(20, warm); got != 0 {
+	if got := testbuild.AllocsPerRun(20, warm); got != 0 {
 		t.Errorf("%v allocations per typed word, want none", got)
 	}
 }
@@ -138,7 +139,7 @@ func TestAnsweringAQueryAllocatesNothing(t *testing.T) {
 func TestHighlightsAllocateNothing(t *testing.T) {
 	q := launchermatch.NewFuzzyQuery("vsc code")
 	dst := make([]int, 0, 16)
-	if got := testing.AllocsPerRun(20, func() { dst = q.AppendTextPositions(dst[:0], "Visual Studio Code - Insiders") }); got != 0 {
+	if got := testbuild.AllocsPerRun(20, func() { dst = q.AppendTextPositions(dst[:0], "Visual Studio Code - Insiders") }); got != 0 {
 		t.Errorf("%v allocations per row", got)
 	}
 }

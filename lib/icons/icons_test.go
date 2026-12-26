@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -883,7 +884,7 @@ func TestAPeekHitIsOneLookupAndAllocatesNothing(t *testing.T) {
 	if hits, misses := c.entries.TakeCounts(); hits != 1 || misses != 0 {
 		t.Errorf("a hit in a full cache made %d hits and %d misses, want the one hit", hits, misses)
 	}
-	if allocs := testing.AllocsPerRun(100, func() { c.Peek(names[maxEntries/2], 16, 120) }); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, func() { c.Peek(names[maxEntries/2], 16, 120) }); allocs != 0 {
 		t.Errorf("a hit allocates %v times, want none", allocs)
 	}
 }

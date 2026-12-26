@@ -4,6 +4,8 @@ import (
 	"image"
 	"reflect"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func dragState(t testing.TB) State {
@@ -83,17 +85,17 @@ func TestDragStepsAllocateLittle(t *testing.T) {
 	var x Arranger
 	sp := Spacing{}
 	s.ArrangeInto(&x, sp)
-	if n := testing.AllocsPerRun(100, func() { s.ArrangeInto(&x, sp) }); n != 0 {
+	if n := testbuild.AllocsPerRun(100, func() { s.ArrangeInto(&x, sp) }); n != 0 {
 		t.Errorf("arranging into a reused arranger allocates %.0f times", n)
 	}
-	if n := testing.AllocsPerRun(100, func() {
+	if n := testbuild.AllocsPerRun(100, func() {
 		if _, err := s.SetFloatingRect(9, image.Rect(50, 50, 150, 150)); err != nil {
 			t.Error(err)
 		}
 	}); n > 2 {
 		t.Errorf("a floating move allocates %.0f times, want the workspace list and its floating list", n)
 	}
-	if n := testing.AllocsPerRun(100, func() {
+	if n := testbuild.AllocsPerRun(100, func() {
 		if _, err := s.ResizeTiled(3, Right, 4); err != nil {
 			t.Error(err)
 		}
@@ -149,7 +151,7 @@ func TestAFloatDragStepsInPlaceAfterItsFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	step := 0
-	if n := testing.AllocsPerRun(100, func() {
+	if n := testbuild.AllocsPerRun(100, func() {
 		step++
 		var err error
 		if step%2 == 0 {

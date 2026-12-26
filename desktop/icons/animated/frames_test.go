@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/golden"
 	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // keyTransitions are, per icon lys draws from its own art or marks with
@@ -215,7 +216,7 @@ func TestAFrameInFlightAllocatesNothing(t *testing.T) {
 			p.SetState(st, stateIndex(t, st, pairs[0][1]), 0)
 			dst := image.NewRGBA(image.Rect(0, 0, 32, 32))
 			at := time.Duration(0)
-			if allocs := testing.AllocsPerRun(50, func() {
+			if allocs := testbuild.AllocsPerRun(50, func() {
 				at += 4 * time.Millisecond
 				p.Draw(st, dst, at, ink)
 			}); allocs != 0 {

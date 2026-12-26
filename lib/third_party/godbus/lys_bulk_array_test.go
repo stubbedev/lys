@@ -7,6 +7,8 @@ import (
 	"math"
 	"reflect"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 type pixmap struct {
@@ -18,7 +20,7 @@ func decodeAllocs(t *testing.T, sig string, body []byte) float64 {
 	t.Helper()
 	parsed := ParseSignatureMust(sig)
 	dec := newDecoder(body, binary.LittleEndian, nil)
-	return testing.AllocsPerRun(20, func() {
+	return testbuild.AllocsPerRun(20, func() {
 		dec.Reset(body, binary.LittleEndian, nil)
 		if _, err := dec.Decode(parsed); err != nil {
 			t.Fatal(err)

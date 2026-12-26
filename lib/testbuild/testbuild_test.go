@@ -55,6 +55,47 @@ func TestMallocsLeavesOutAnotherGoroutinesAllocations(t *testing.T) {
 	}
 }
 
+func TestAllocsPerRunIsTheMeanOfTheCountedRuns(t *testing.T) {
+	SkipAllocBudget(t)
+	runs := 0
+	n := AllocsPerRun(10, func() {
+		if runs++; runs == 1 {
+			for range 1000 {
+				sink = append(sink[:0], new([64]byte))
+			}
+		}
+		for range 3 {
+			sink = append(sink[:0], new([64]byte))
+		}
+	})
+	sink = nil
+	if n != 3 || runs != 11 {
+		t.Errorf("three allocations a run counted %v over %d runs, want 3 over 11", n, runs)
+	}
+}
+
+func TestAllocsPerRunLeavesOutAGoroutineAlreadyWaiting(t *testing.T) {
+	SkipAllocBudget(t)
+	var done sync.WaitGroup
+	runs := 0
+	n := AllocsPerRun(1, func() {
+		if runs++; runs > 1 {
+			runtime.Gosched()
+			return
+		}
+		done.Go(func() {
+			for range 4096 {
+				theirs = append(theirs, new([64]byte))
+			}
+		})
+	})
+	done.Wait()
+	theirs = nil
+	if n != 0 {
+		t.Errorf("work that allocates nothing counted %v while a goroutine from before it allocated", n)
+	}
+}
+
 func TestAllocatedCountsTheBytesTheWorkAllocates(t *testing.T) {
 	SkipAllocBudget(t)
 	a := Allocated(func() {

@@ -220,7 +220,7 @@ func TestAReportCostsTheSameWhateverTheIntervals(t *testing.T) {
 		for i := range intervals {
 			w.Add(measure(t, at(i), at(i+1)))
 		}
-		return testing.AllocsPerRun(20, func() { w.Report() })
+		return testbuild.AllocsPerRun(20, func() { w.Report() })
 	}
 	few, many := allocs(2), allocs(150)
 	if few != many {

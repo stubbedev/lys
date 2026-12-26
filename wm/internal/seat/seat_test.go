@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -399,7 +400,7 @@ func TestPointerMotionAllocatesNothing(t *testing.T) {
 		if err := e.seat.SetPointerFocus(e.surf.list[0], 1, 1); err != nil {
 			t.Error(err)
 		}
-		allocs = testing.AllocsPerRun(100, func() {
+		allocs = testbuild.AllocsPerRun(100, func() {
 			if err := errors.Join(e.seat.PointerMotion(0, 1, 1), e.seat.RelativeMotion(backend.PointerMotion{DX: 1, DY: 1, UnaccelDX: 1, UnaccelDY: 1}), e.seat.PointerFrame()); err != nil {
 				t.Error(err)
 			}

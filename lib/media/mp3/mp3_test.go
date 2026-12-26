@@ -401,7 +401,7 @@ func TestDecodeAllocatesNothing(t *testing.T) {
 	d := newDecoder(t, track)
 	dst := make([]int16, 0, 1152*track.Channels)
 	i := 0
-	if allocs := testing.AllocsPerRun(len(frames)-1, func() {
+	if allocs := testbuild.AllocsPerRun(len(frames)-1, func() {
 		if _, err := d.Decode(dst[:0], frames[i]); err != nil {
 			t.Fatal(err)
 		}

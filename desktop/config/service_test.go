@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/nixstore"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -543,11 +544,11 @@ func TestMissingRuntimeYAMLIsNoOverrides(t *testing.T) {
 func TestAReadByPathWalksTheConfigEncodedOnceAndHandsOutACopy(t *testing.T) {
 	svc := Load(t.TempDir(), DiscardDiagnostics)
 	defer svc.Close()
-	whole := testing.AllocsPerRun(5, func() { widenFloats(encode(svc.Config())) })
+	whole := testbuild.AllocsPerRun(5, func() { widenFloats(encode(svc.Config())) })
 	if _, err := svc.GetByPath("bar.location"); err != nil {
 		t.Fatal(err)
 	}
-	if leaf := testing.AllocsPerRun(50, func() { _, _ = svc.GetByPath("bar.location") }); leaf*100 > whole {
+	if leaf := testbuild.AllocsPerRun(50, func() { _, _ = svc.GetByPath("bar.location") }); leaf*100 > whole {
 		t.Fatalf("a leaf read allocates %v, near the %v of encoding the whole config", leaf, whole)
 	}
 	bar, err := svc.GetByPath("bar")
@@ -567,11 +568,11 @@ func TestAReadByPathWalksTheConfigEncodedOnceAndHandsOutACopy(t *testing.T) {
 }
 
 func TestADefaultByPathWalksTheDefaultsEncodedOnceAndHandsOutACopy(t *testing.T) {
-	whole := testing.AllocsPerRun(5, func() { widenFloats(encode(Defaults())) })
+	whole := testbuild.AllocsPerRun(5, func() { widenFloats(encode(Defaults())) })
 	if _, err := DefaultValue("bar.location"); err != nil {
 		t.Fatal(err)
 	}
-	if leaf := testing.AllocsPerRun(50, func() { _, _ = DefaultValue("bar.location") }); leaf*100 > whole {
+	if leaf := testbuild.AllocsPerRun(50, func() { _, _ = DefaultValue("bar.location") }); leaf*100 > whole {
 		t.Fatalf("a default read allocates %v, near the %v of encoding the defaults", leaf, whole)
 	}
 	bar, err := DefaultValue("bar")
@@ -699,8 +700,8 @@ func TestAWriteCostsTheSameWhateverElseTheConfigHolds(t *testing.T) {
 			}
 		}
 	}
-	few := testing.AllocsPerRun(50, write(bare))
-	many := testing.AllocsPerRun(50, write(full))
+	few := testbuild.AllocsPerRun(50, write(bare))
+	many := testbuild.AllocsPerRun(50, write(full))
 	if many > few+2 {
 		t.Fatalf("a write allocates %v beside ten overrides and a config file, %v beside none: it rebuilds what it did not touch", many, few)
 	}
@@ -713,7 +714,7 @@ func TestAWriteCostsTheSameWhateverElseTheConfigHolds(t *testing.T) {
 			}
 		}
 	}
-	if withRead := testing.AllocsPerRun(50, read(full)); withRead > many+2 {
+	if withRead := testbuild.AllocsPerRun(50, read(full)); withRead > many+2 {
 		t.Fatalf("a leaf read after a write allocates %v more: it encodes more than the leaf", withRead-many)
 	}
 }
@@ -770,7 +771,7 @@ func TestSaveDoesNoWorkBeyondReadingAndRenderingTheDocument(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	allocs := func(work func()) float64 { return testing.AllocsPerRun(3, work) }
+	allocs := func(work func()) float64 { return testbuild.AllocsPerRun(3, work) }
 	render := allocs(func() {
 		if _, err := yamlDocumentBytes(widenFloats(svc.cur.Load().staged)); err != nil {
 			t.Fatal(err)

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestParseReadsEachForm(t *testing.T) {
@@ -39,7 +40,7 @@ func TestParseRefusesWhatIsNotAColor(t *testing.T) {
 
 func TestTextThatIsNoColorAllocatesNothing(t *testing.T) {
 	for _, text := range []string{"firefox", "rg", "oklc", "12 + 4"} {
-		if n := testing.AllocsPerRun(20, func() { Parse(text) }); n != 0 {
+		if n := testbuild.AllocsPerRun(20, func() { Parse(text) }); n != 0 {
 			t.Errorf("Parse(%q): %v allocations", text, n)
 		}
 	}

@@ -553,7 +553,7 @@ func TestEncodeAllocatesNothing(t *testing.T) {
 	frames := len(pcm) / (2 * FrameSize)
 	dst := make([]byte, 0, enc.MaxPacketBytes())
 	frame := 0
-	allocs := testing.AllocsPerRun(50, func() {
+	allocs := testbuild.AllocsPerRun(50, func() {
 		off := frame % frames * 2 * FrameSize
 		frame++
 		if _, err := enc.Encode(dst[:0], pcm[off:off+2*FrameSize]); err != nil {

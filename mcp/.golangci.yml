@@ -28,6 +28,8 @@ linters:
       forbid:
         - pattern: ^runtime\.MemStats\.(Mallocs|TotalAlloc|Frees)$
           msg: a MemStats delta counts every goroutine's allocations; measure with lys-lib's testbuild.Allocated
+        - pattern: ^testing\.AllocsPerRun$
+          msg: it counts every goroutine's allocations; count with lys-lib's testbuild.AllocsPerRun
     errcheck:
       check-type-assertions: true
       exclude-functions:

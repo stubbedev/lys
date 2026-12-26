@@ -3,6 +3,8 @@ package wm
 import (
 	"image"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 var placeGaps = Gaps{Inner: 10, Outer: Insets{Top: 5, Right: 5, Bottom: 5, Left: 5}}
@@ -152,7 +154,7 @@ func TestSnapCandidatesReuseTheirBuffer(t *testing.T) {
 	if len(buf) != 2 {
 		t.Fatalf("candidates %v", buf)
 	}
-	if n := testing.AllocsPerRun(100, func() {
+	if n := testbuild.AllocsPerRun(100, func() {
 		buf = s.FloatingNeighbours(2, buf[:0])
 		_ = SnapToWindows(image.Rect(712, 520, 812, 620), buf, 16, 10)
 	}); n != 0 {

@@ -612,7 +612,7 @@ func TestAShowAfterADismissalReusesTheTree(t *testing.T) {
 	}
 	h.fire(t, dismiss)
 	testbuild.SkipAllocBudget(t)
-	allocs := testing.AllocsPerRun(20, func() {
+	allocs := testbuild.AllocsPerRun(20, func() {
 		h.osd.Show(osdview.Slider("c", "", 3, false))
 		h.fire(t, dismiss)
 	})

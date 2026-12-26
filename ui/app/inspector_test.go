@@ -292,7 +292,7 @@ func TestTheInspectorOffCostsNothing(t *testing.T) {
 	r := newInspectRig(t, f.root, 400, 300)
 	r.frame()
 	idle := func() float64 {
-		return testing.AllocsPerRun(50, func() { r.app.followSurfaces(); r.app.drawInspector() })
+		return testbuild.AllocsPerRun(50, func() { r.app.followSurfaces(); r.app.drawInspector() })
 	}
 	if got := idle(); got != 0 {
 		t.Errorf("a pass allocates %v times for an inspector never on", got)

@@ -3,6 +3,8 @@ package feed
 import (
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestLatestKeepsOneCallPendingWithTheNewest(t *testing.T) {
@@ -48,7 +50,7 @@ func TestGatherHandsOffFramesWithoutAllocating(t *testing.T) {
 		t.Fatalf("shown %v ending at %v, want the newest frame once", shown, last)
 	}
 	posted, shown = posted[:0], shown[:0]
-	if allocs := testing.AllocsPerRun(100, func() {
+	if allocs := testbuild.AllocsPerRun(100, func() {
 		g.Give(frame)
 		g.Give(frame)
 		fn := posted[0]

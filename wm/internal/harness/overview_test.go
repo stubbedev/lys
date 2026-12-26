@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
@@ -1420,7 +1421,7 @@ func TestAMovingOverviewFrameAllocatesNothing(t *testing.T) {
 	var closed float64
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		hover(b)
-		closed = testing.AllocsPerRun(100, func() { hover(b) })
+		closed = testbuild.AllocsPerRun(100, func() { hover(b) })
 		return nil
 	})
 	h.Hold()
@@ -1437,10 +1438,10 @@ func TestAMovingOverviewFrameAllocatesNothing(t *testing.T) {
 		for range 5 {
 			step()
 		}
-		if got := testing.AllocsPerRun(10, step); got != 0 {
+		if got := testbuild.AllocsPerRun(10, step); got != 0 {
 			t.Errorf("a moving frame allocates %v times", got)
 		}
-		if got := testing.AllocsPerRun(100, func() { hover(b) }); got > closed {
+		if got := testbuild.AllocsPerRun(100, func() { hover(b) }); got > closed {
 			t.Errorf("hovering allocates %v times, against %v with the overview closed", got, closed)
 		}
 		return nil

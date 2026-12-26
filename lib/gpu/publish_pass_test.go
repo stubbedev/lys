@@ -263,7 +263,7 @@ func TestPublishDoesNotAllocate(t *testing.T) {
 			if fenced {
 				stillFencing(t, d)
 			}
-			if n := testing.AllocsPerRun(100, frame); n != 0 {
+			if n := testbuild.AllocsPerRun(100, frame); n != 0 {
 				t.Errorf("%.1f allocations a frame, want 0", n)
 			}
 		})

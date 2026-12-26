@@ -303,7 +303,7 @@ func TestDroppingWhatIsCoveredAllocatesNothing(t *testing.T) {
 		rec.RoundedRect(Rect{X: i, Y: i, W: 80 - i, H: 60 - i}, 6, coverColor)
 		rec.FillRect(Rect{X: 100 - i, Y: 2, W: 10, H: 80}, markColor)
 	}
-	if n := testing.AllocsPerRun(20, func() {
+	if n := testbuild.AllocsPerRun(20, func() {
 		l.culled = false
 		l.cull()
 	}); n != 0 {

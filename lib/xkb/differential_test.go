@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 var namesMatrix = []Names{
@@ -559,7 +561,7 @@ func TestKeyEventPathAllocatesNothing(t *testing.T) {
 		},
 		"KeysymFromName": func() { sink += uint32(KeysymFromName("Return", KeysymNoFlags)) },
 	} {
-		if a := testing.AllocsPerRun(1000, fn); a != 0 {
+		if a := testbuild.AllocsPerRun(1000, fn); a != 0 {
 			t.Errorf("%s allocates %v times", name, a)
 		}
 	}

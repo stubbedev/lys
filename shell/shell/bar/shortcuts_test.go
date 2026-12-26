@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/shellbus"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/shell/service/baripc"
 	"github.com/stubbedev/lys/shell/shell/launcher"
 	"github.com/stubbedev/lys/ui/app"
@@ -118,7 +119,7 @@ func TestAShortcutPressReachesItsPanelWithoutAllocating(t *testing.T) {
 	stop := registerShellShortcuts(f.register, shellShortcuts(func() { opened++ }, func() {}, &surfaceSet[config.BarLayout]{}))
 	defer stop()
 	press := f.presses["launcher"]
-	if allocs := testing.AllocsPerRun(100, func() { press(true, 1) }); allocs != 0 {
+	if allocs := testbuild.AllocsPerRun(100, func() { press(true, 1) }); allocs != 0 {
 		t.Errorf("a launcher press allocates %v on its way to the launcher", allocs)
 	}
 	if opened != 101 {
