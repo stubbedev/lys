@@ -1,6 +1,8 @@
 package openconnect
 
 import (
+	"errors"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -86,8 +88,12 @@ func (c cache) read(uuid, extension string) (string, bool) {
 }
 
 func (c cache) remove(uuid, extension string) {
-	if path, ok := c.path(uuid, extension); ok {
-		_ = os.Remove(path)
+	path, ok := c.path(uuid, extension)
+	if !ok {
+		return
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		log.Printf("vpn: cannot forget VPN credentials: %v", err)
 	}
 }
 

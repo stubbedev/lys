@@ -598,7 +598,10 @@ func claimLockOnStart(env xdg.Env) bool {
 		return true
 	}
 	marker := filepath.Join(dir, "lock-on-start.done")
-	_ = os.MkdirAll(filepath.Dir(marker), 0o700)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		log.Printf("lock: cannot keep the lock-on-start marker, so every start of the shell locks: %v", err)
+		return true
+	}
 	// O_EXCL is the atomic first-writer-wins test: exactly one shell
 	// per session sees success.
 	f, err := os.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // our own runtime marker
@@ -606,6 +609,9 @@ func claimLockOnStart(env xdg.Env) bool {
 		_ = f.Close()
 		return true
 	}
-	// An existing marker is a restart; any other failure locks.
-	return !errors.Is(err, os.ErrExist)
+	if errors.Is(err, os.ErrExist) {
+		return false
+	}
+	log.Printf("lock: cannot keep the lock-on-start marker, so every start of the shell locks: %v", err)
+	return true
 }

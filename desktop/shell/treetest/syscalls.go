@@ -131,14 +131,14 @@ func testRunPattern(name string) string {
 	return strings.Join(parts, "/")
 }
 
-func traceRun(ctx context.Context, strace, name, trace string, env []string) error {
+func traceRun(ctx context.Context, strace, name, trace string, env []string) (err error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	output, err := os.Create(trace + ".out") //nolint:gosec // beside the test's own trace
 	if err != nil {
 		return err
 	}
-	defer func() { _ = output.Close() }()
+	defer func() { err = errors.Join(err, output.Close()) }()
 	cmd := exec.CommandContext(ctx, strace, "--kill-on-exit", "-f", "-qq", "-y", "-o", trace, os.Args[0], "-test.run="+testRunPattern(name), "-test.count=1") //nolint:gosec // this test binary, under strace
 	cmd.Env = append(append(os.Environ(), syscallsChild+"="+name), env...)
 	cmd.Stdout, cmd.Stderr = output, output

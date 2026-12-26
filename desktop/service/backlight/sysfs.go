@@ -3,6 +3,7 @@ package backlight
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log"
 	"os"
 	"sync"
@@ -111,7 +112,10 @@ func (s *Sysfs) rescan(probe *levelProbe) {
 	}
 	if s.watch != nil {
 		for _, entry := range entries {
-			_ = s.watch.Add(fsd.Literal(s.class.device(entry.Name())) + "/*")
+			device := s.class.device(entry.Name())
+			if err := s.watch.Add(fsd.Literal(device) + "/*"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				log.Printf("backlight: cannot follow %s: %v", device, err)
+			}
 		}
 	}
 	probe.open(s.class, entries)

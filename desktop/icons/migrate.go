@@ -42,12 +42,8 @@ func Migrate(dir string) MigrationReport {
 	}
 	sweepOrphanTempfiles(dir)
 	report := scanAndMigrate(dir)
-	if d, err := os.Open(dir); err == nil { //nolint:gosec // the icons directory
-		_ = d.Sync()
-		_ = d.Close()
-	}
 	if report.Failed == 0 {
-		if err := atomicfile.WriteFile(filepath.Join(dir, sentinelFilename), fmt.Appendf(nil, "%d\n", FormatVersion), filePerm); err != nil {
+		if err := atomicfile.WriteFileDurable(filepath.Join(dir, sentinelFilename), fmt.Appendf(nil, "%d\n", FormatVersion), filePerm); err != nil {
 			log.Printf("icons: cannot write migration sentinel; will retry next launch: %v", err)
 		}
 	}
