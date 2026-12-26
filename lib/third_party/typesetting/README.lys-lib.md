@@ -216,6 +216,13 @@ resolved in `/etc/fonts` alone. Its directories are now searched, empty entries 
 then `/etc/fonts`, which fontconfig also always searches last. Pinned by
 `fontscan/lys_fontconfig_test.go`.
 
+### An include that may be missing is passed over in silence
+
+`fontscan/fontconfig.go`: upstream parsed `ignore_missing` and never read it, so every
+`<include ignore_missing="yes">` that is not there (NixOS's `local.conf` and the user's
+`~/.config/fontconfig/fonts.conf`) was logged at each start. As in fontconfig, only a
+missing include without the mark is logged. Pinned by `fontscan/lys_fontconfig_test.go`.
+
 ### A table read in place is not a buffer
 
 `font/opentype/reader.go`, `fontscan/scan.go`: a table of a `Mapped` font comes back as a

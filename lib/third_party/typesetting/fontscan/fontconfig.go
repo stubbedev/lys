@@ -108,11 +108,20 @@ func fontconfigSearchPath(env string) []string {
 
 // resolveRoot returns the path of the root fontconfig file according to the fcVars.
 func (f fcVars) resolveRoot(logger Logger) string {
-	return f.resolvePath(logger, f.configFile)
+	root := f.resolvePath(f.configFile)
+	if root == "" {
+		logUnresolved(logger, f.configFile)
+	}
+	return root
 }
 
-// resolvePath applies fontconfig's heuristics for finding a path referenced within its config.
-func (f fcVars) resolvePath(logger Logger, path string) string {
+func logUnresolved(logger Logger, path string) {
+	logger.Printf("fontconfig referenced path %q, but it could not be resolved to a real path", path)
+}
+
+// resolvePath applies fontconfig's heuristics for finding a path referenced
+// within its config, "" for a relative one found in none of its directories.
+func (f fcVars) resolvePath(path string) string {
 	hasSysroot := len(f.sysroot) > 0
 	if filepath.IsAbs(path) {
 		if hasSysroot && !strings.HasPrefix(path, f.sysroot) {
@@ -138,7 +147,6 @@ func (f fcVars) resolvePath(logger Logger, path string) string {
 		}
 		return candidate
 	}
-	logger.Printf("fontconfig referenced path %q, but it could not be resolved to a real path", path)
 	return ""
 }
 
@@ -155,6 +163,21 @@ const (
 	fcDir
 	fcInclude
 )
+
+// fcIncludeRef is one <include>: the path it resolved to, and whether
+// fontconfig passes over it in silence when it is missing
+// (ignore_missing="yes").
+type fcIncludeRef struct {
+	path          string
+	ignoreMissing bool
+}
+
+// missing logs an include that is not there, unless it may be absent.
+func (r fcIncludeRef) missing(logger Logger) {
+	if !r.ignoreMissing {
+		logger.Printf("missing fontconfig include %s: skipping", r.path)
+	}
+}
 
 // fcDirective is either a <dir> or a <include> element,
 // as indicated by [kind]
@@ -190,7 +213,7 @@ func (directive *fcDirective) UnmarshalXML(d *xml.Decoder, start xml.StartElemen
 // supplementary config files (or directories) to include.
 // The file parameter is expected to already be resolved by
 // resolvePath().
-func (fc fcVars) parseFcFile(logger Logger, file, currentWorkingDir string) (fontDirs, includes []string, _ error) {
+func (fc fcVars) parseFcFile(logger Logger, file, currentWorkingDir string) (fontDirs []string, includes []fcIncludeRef, _ error) {
 	fc.deps.add(file)
 	f, err := os.Open(file)
 	if err != nil {
@@ -226,10 +249,14 @@ func (fc fcVars) parseFcFile(logger Logger, file, currentWorkingDir string) (fon
 			if item.include.Prefix == "xdg" {
 				include = filepath.Join(fc.xdgConfigHome, include)
 			}
-			include = fc.resolvePath(logger, include)
-			if len(include) > 0 {
-				includes = append(includes, include)
+			ref := fcIncludeRef{path: fc.resolvePath(include), ignoreMissing: item.include.IgnoreMissing == "yes"}
+			if ref.path == "" {
+				if !ref.ignoreMissing {
+					logUnresolved(logger, include)
+				}
+				continue
 			}
+			includes = append(includes, ref)
 		}
 	}
 	return
@@ -238,7 +265,7 @@ func (fc fcVars) parseFcFile(logger Logger, file, currentWorkingDir string) (fon
 // parseFcDir processes all the files in [dir] matching the [09]*.conf pattern
 // seen is updated with the processed fontconfig files. The dir parameter is
 // expected to already be resolved by resolvePath.
-func (fc fcVars) parseFcDir(logger Logger, dir, currentWorkingDir string, seen map[string]bool) (fontDirs, includes []string, _ error) {
+func (fc fcVars) parseFcDir(logger Logger, dir, currentWorkingDir string, seen map[string]bool) (fontDirs []string, includes []fcIncludeRef, _ error) {
 	fc.deps.add(dir)
 	entries, err := readDir(dir)
 	if err != nil {
@@ -286,23 +313,24 @@ func (fc fcVars) parseFcConfig(logger Logger, now time.Time) (fontconfigResult, 
 	}
 	for i := 0; i < len(includes); i++ {
 		include := includes[i]
-		if seen[include] {
+		if seen[include.path] {
 			continue
 		}
-		seen[include] = true
+		seen[include.path] = true
 
-		fc.deps.add(include)
-		fi, err := os.Stat(include)
-		if err != nil { // gracefully ignore broken includes
-			logger.Printf("missing fontconfig include %s: skipping", include)
+		fc.deps.add(include.path)
+		fi, err := os.Stat(include.path)
+		if err != nil {
+			include.missing(logger)
 			continue
 		}
 
-		var newDirs, newIncludes []string
+		var newDirs []string
+		var newIncludes []fcIncludeRef
 		if fi.IsDir() {
-			newDirs, newIncludes, err = fc.parseFcDir(logger, include, cwd, seen)
+			newDirs, newIncludes, err = fc.parseFcDir(logger, include.path, cwd, seen)
 		} else {
-			newDirs, newIncludes, err = fc.parseFcFile(logger, include, cwd)
+			newDirs, newIncludes, err = fc.parseFcFile(logger, include.path, cwd)
 		}
 		if err != nil {
 			return fontconfigResult{}, err
