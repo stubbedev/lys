@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,6 +32,33 @@ func serveAt[T any](t *testing.T, s Socket[T], handle handler[T]) string {
 	}
 	go s.serve(ln, handle)
 	return dir
+}
+
+func TestAnExchangeWithoutALimitDoesNotBegin(t *testing.T) {
+	ln, err := CursorSocket.listen(sockdir.Dir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	client, err := net.DialUnix("unix", nil, ln.Addr().(*net.UnixAddr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	conn, err := ln.AcceptUnix()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	err = CursorSocket.answer(conn, func(context.Context, peer, cursorrecord.Cursor) (string, error) {
+		t.Error("the request was handled")
+		return "", nil
+	})
+	if !errors.Is(err, net.ErrClosed) || !strings.Contains(err.Error(), "limit the exchange") {
+		t.Errorf("answer = %v, want the limit refused", err)
+	}
 }
 
 // me is the test's uid, which must not be root's: root may always

@@ -220,7 +220,9 @@ func keyringRequest(path string, op uint32, args ...[]byte) error {
 		return fmt.Errorf("connect %s: %w", path, err)
 	}
 	defer func() { _ = conn.Close() }()
-	_ = conn.SetDeadline(time.Now().Add(keyringTimeout))
+	if err := conn.SetDeadline(time.Now().Add(keyringTimeout)); err != nil {
+		return fmt.Errorf("limit the exchange on %s to %s: %w", path, keyringTimeout, err)
+	}
 
 	size := 8
 	for _, arg := range args {

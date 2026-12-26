@@ -288,7 +288,7 @@ func writeConfig(c greeterconfig.Change, configPath, runtimePath string) (string
 	if err != nil {
 		return "", err
 	}
-	if _, err := migrateGreeterRuntime(configPath, runtimePath, "lys-login apply-config"); err != nil {
+	if err := migrateGreeterRuntime(configPath, runtimePath, "lys-login apply-config"); err != nil {
 		return "", err
 	}
 	return greeterconfig.Write(checked, runtimePath)
@@ -296,18 +296,17 @@ func writeConfig(c greeterconfig.Change, configPath, runtimePath string) (string
 
 // migrateGreeterRuntime moves the login screen's changes lys-login kept beside
 // the greeter's system config, with the background image it wrote there, to
-// runtimePath, saying so as who when there were some, and reports whether it
-// moved any. apply-config runs it before it writes; migrate-greeter runs it as
+// runtimePath, saying so as who when there were some. apply-config runs it before it writes; migrate-greeter runs it as
 // root before the greeter starts, under greetd, which starts no daemon to do it.
-func migrateGreeterRuntime(configPath, runtimePath, who string) (bool, error) {
+func migrateGreeterRuntime(configPath, runtimePath, who string) error {
 	moved, err := greeterconfig.Migrate(configPath, runtimePath)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if moved {
 		fmt.Fprintf(os.Stderr, "%s: moved the login screen's changes from beside %s to %s\n", who, configPath, runtimePath)
 	}
-	return moved, nil
+	return nil
 }
 
 // migrateGreeter is `lys-login migrate-greeter [--config PATH] [--runtime
@@ -332,7 +331,7 @@ func migrateGreeter(args []string) int {
 		fmt.Fprintln(os.Stderr, "lys-login migrate-greeter: only root moves the login screen's changes out of the system config's directory; a user's change goes to the display manager")
 		return 2
 	}
-	if _, err := migrateGreeterRuntime(*configPath, *runtimePath, "lys-login migrate-greeter"); err != nil {
+	if err := migrateGreeterRuntime(*configPath, *runtimePath, "lys-login migrate-greeter"); err != nil {
 		fmt.Fprintln(os.Stderr, "lys-login migrate-greeter:", err)
 		return 1
 	}

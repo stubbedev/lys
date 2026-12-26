@@ -125,6 +125,8 @@ func TestWriteRefusesAMalformedChange(t *testing.T) {
 		"no image":             {Staged: image},
 		"a path as extension":  {Staged: image, Image: &Image{Ext: "/../../evil", Data: []byte("x")}},
 		"an oversized image":   {Staged: image, Image: &Image{Ext: ".png", Data: make([]byte, MaxImage+1)}},
+		"a mode not text":      {Staged: "login:\n  background-mode: [image]\n"},
+		"an image not text":    {Staged: "login:\n  background-mode: image\n  background-image: 5\n"},
 		"an oversized staging": {Staged: "show-clock: true\n" + strings.Repeat("#", MaxStaged)},
 	} {
 		if _, err := checkWrite(c, cfg); !errors.Is(err, ErrInvalid) {
@@ -218,6 +220,27 @@ func TestMigrateLeavesABackgroundItDidNotWrite(t *testing.T) {
 	}
 	if got := readRuntime(t, runtimePath)["login"].(map[string]any)["background-image"]; got != "/usr/share/backgrounds/x.png" {
 		t.Errorf("background-image = %v, want the user's path", got)
+	}
+}
+
+func TestAChangeWhoseBackgroundIsNotTextIsNotStaged(t *testing.T) {
+	for staged, key := range map[string]string{
+		"login:\n  background-mode: 5\n":                             "background-mode",
+		"login:\n  background-mode: image\n  background-image: {}\n": "background-image",
+	} {
+		if _, err := NewChange(staged); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), key) {
+			t.Errorf("%q: %v, want ErrInvalid naming %s", staged, err, key)
+		}
+	}
+	for _, staged := range []string{
+		"login:\n  background-mode: image\n",
+		"login:\n  background-mode: image\n  background-image: \"\"\n",
+		"login:\n  background-mode: color\n  background-image: 5\n",
+		"login:\n  show-clock: true\n",
+	} {
+		if c, err := NewChange(staged); err != nil || c.Image != nil {
+			t.Errorf("%q: %+v, %v; want a change without an image", staged, c, err)
+		}
 	}
 }
 

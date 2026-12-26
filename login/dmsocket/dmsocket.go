@@ -126,7 +126,9 @@ func (e Endpoint[T]) Send(ctx context.Context, runtimeDir string, req T) (string
 		return "", fmt.Errorf("connect to %s: %w", path, err)
 	}
 	defer func() { _ = conn.Close() }()
-	_ = conn.SetDeadline(time.Now().Add(e.Exchange))
+	if err := conn.SetDeadline(time.Now().Add(e.Exchange)); err != nil {
+		return "", fmt.Errorf("limit the exchange on %s to %s: %w", path, e.Exchange, err)
+	}
 	defer context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })()
 	sent := json.NewEncoder(conn).Encode(req)
 	if sent == nil {

@@ -41,7 +41,10 @@ import (
 func DetectCursor(records string, u accounts.User, session string) cursorrecord.Cursor {
 	home := u.Home
 	read := func(rel string) string {
-		data, _ := os.ReadFile(filepath.Join(home, rel)) //nolint:gosec // best-effort dotfile read
+		data, err := os.ReadFile(filepath.Join(home, rel)) //nolint:gosec // best-effort dotfile read
+		if err != nil && !outOfReach(err) {
+			log.Printf("greeter: read the cursor: %v", err)
+		}
 		return string(data)
 	}
 	found := cursorrecord.Recorded(records, u.UID)
@@ -88,19 +91,32 @@ func detectLastCursor(init Init) cursorrecord.Cursor {
 	return DetectCursor(cursorrecord.Dir, u, init.LastSession)
 }
 
-// ApplyCursor exports the resolved cursor for lys-ui's theme loader.
-func ApplyCursor(c cursorrecord.Cursor) {
+// ApplyCursor exports the resolved cursor for lys-ui's theme loader. A theme
+// no environment variable can hold leaves the size applied.
+func ApplyCursor(c cursorrecord.Cursor) error {
+	var themed error
 	if c.Theme != "" {
-		_ = os.Setenv(xcursor.ThemeEnv, c.Theme)
+		if err := os.Setenv(xcursor.ThemeEnv, c.Theme); err != nil {
+			themed = fmt.Errorf("apply the cursor theme %q: %w", c.Theme, err)
+		}
 	}
-	_ = os.Setenv(xcursor.SizeEnv, strconv.FormatUint(uint64(c.Size), 10))
+	if err := os.Setenv(xcursor.SizeEnv, strconv.FormatUint(uint64(c.Size), 10)); err != nil {
+		return errors.Join(themed, fmt.Errorf("apply the cursor size %d: %w", c.Size, err))
+	}
+	return themed
+}
+
+// outOfReach is a dotfile the user has none of, or keeps from the greeter's
+// account.
+func outOfReach(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission)
 }
 
 const environmentDDir = ".config/environment.d"
 
 func environmentDCursor(dir string) (cursorrecord.Cursor, error) {
 	entries, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+	if outOfReach(err) {
 		return cursorrecord.Cursor{}, nil
 	}
 	if err != nil {

@@ -24,9 +24,13 @@ func (l appLocker) Release() {
 	if sl == nil {
 		return
 	}
-	if err := sl.Unlock(); errors.Is(err, app.ErrNotLocked) {
+	err := sl.Unlock()
+	if errors.Is(err, app.ErrNotLocked) {
 		// Still pending: the compositor never confirmed it, withdraw.
-		_ = sl.Cancel()
+		err = sl.Cancel()
+	}
+	if err != nil {
+		log.Printf("lock: the screen stays locked: %v", err)
 	}
 }
 

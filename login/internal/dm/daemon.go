@@ -374,7 +374,7 @@ func (o Options) greet(ctx context.Context, seat greeterSeat, handOff func()) (g
 	}
 	log.Printf("dm: stop the greeter: %s", g.why(err))
 	stopping := time.Now()
-	_ = gw.Process.Signal(syscall.SIGTERM)
+	logUnstopped("the greeter", gw.Process.Signal(syscall.SIGTERM))
 	// The login's session is being readied meanwhile, but its PAM session
 	// opens only after this: the greeter's logind session holds the seat and
 	// the VT, and its compositor the devices, until its worker has ended it.
@@ -888,9 +888,11 @@ func (w *worker) prepare(cmd, env []string) error {
 	return nil
 }
 
-// cancel ends a worker that has not started a session.
+// cancel ends a worker that has not started a session, or ended by itself.
 func (w *worker) cancel() {
-	_ = w.ch.send(request{Op: opCancel})
+	if err := w.ch.send(request{Op: opCancel}); err != nil && !errors.Is(err, syscall.EPIPE) {
+		log.Printf("dm: ask worker %d to drop its login: %v", w.proc.Pid, err)
+	}
 	if err := w.wait(); err != nil {
 		log.Printf("dm: cancel a login: %v", err)
 	}

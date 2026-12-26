@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"os/exec"
@@ -26,9 +27,8 @@ func TestMigrateGreeterRuntimeMovesTheFormerChangesOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	moved, err := migrateGreeterRuntime(configPath, runtimePath, "test")
-	if err != nil || !moved {
-		t.Fatalf("migrateGreeterRuntime = %v, %v; want the former changes moved", moved, err)
+	if err := migrateGreeterRuntime(configPath, runtimePath, "test"); err != nil {
+		t.Fatalf("migrateGreeterRuntime = %v; want the former changes moved", err)
 	}
 	data, err := os.ReadFile(runtimePath)
 	if err != nil {
@@ -44,9 +44,11 @@ func TestMigrateGreeterRuntimeMovesTheFormerChangesOnce(t *testing.T) {
 		}
 	}
 
-	moved, err = migrateGreeterRuntime(configPath, runtimePath, "test")
-	if err != nil || moved {
-		t.Errorf("the second run = %v, %v; want nothing to move and no error", moved, err)
+	if err := migrateGreeterRuntime(configPath, runtimePath, "test"); err != nil {
+		t.Errorf("the second run = %v; want nothing to move and no error", err)
+	}
+	if again, err := os.ReadFile(runtimePath); err != nil || !bytes.Equal(again, data) {
+		t.Errorf("after the second run the runtime file =\n%s\n%v\nwant it as the first left it", again, err)
 	}
 }
 

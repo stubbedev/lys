@@ -121,7 +121,9 @@ func (s Socket[T]) serve(ln *net.UnixListener, handle handler[T]) {
 
 func (s Socket[T]) answer(conn *net.UnixConn, handle handler[T]) error {
 	deadline := time.Now().Add(s.Exchange)
-	_ = conn.SetDeadline(deadline)
+	if err := conn.SetDeadline(deadline); err != nil {
+		return fmt.Errorf("limit the exchange to %s: %w", s.Exchange, err)
+	}
 	p, err := peerOf(conn)
 	if err != nil {
 		return err

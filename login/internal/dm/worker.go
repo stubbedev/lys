@@ -242,33 +242,40 @@ func watchActive() (*activeWatch, error) {
 
 func (w *activeWatch) Close() error { return w.conn.Close() }
 
+// activeSession is a PAM session that is the active one of its seat: the
+// environment PAM opened it with, and its logind session.
+type activeSession struct {
+	env []string
+	id  logind.SessionID
+}
+
 // openActive opens a PAM session with open, on the VT the daemon
-// switched to, and returns its environment and logind session once
+// switched to, and returns it once
 // logind has made the session the active one of its seat: the seat's
 // devices, which a compositor opens at once, are granted to the active
 // session alone. what names the session in the log line that marks it
 // active.
-func (w *activeWatch) openActive(what string, open func() ([]string, error)) ([]string, logind.SessionID, error) {
+func (w *activeWatch) openActive(what string, open func() ([]string, error)) (activeSession, error) {
 	pamEnv, err := open()
 	if err != nil {
-		return nil, "", err
+		return activeSession{}, err
 	}
 	id, err := openedSession(pamEnv)
 	if err != nil {
-		return nil, "", err
+		return activeSession{}, err
 	}
 	if err := w.awaitActive(context.Background(), id, activeWait); err != nil {
-		return nil, "", err
+		return activeSession{}, err
 	}
 	log.Printf("dm: %s: PAM opened logind session %s, now active", what, id)
-	return pamEnv, id, nil
+	return activeSession{env: pamEnv, id: id}, nil
 }
 
 // openActive is activeWatch.openActive with the watch set up right before.
-func openActive(what string, open func() ([]string, error)) ([]string, logind.SessionID, error) {
+func openActive(what string, open func() ([]string, error)) (activeSession, error) {
 	w, err := watchActive()
 	if err != nil {
-		return nil, "", err
+		return activeSession{}, err
 	}
 	defer func() { _ = w.Close() }()
 	return w.openActive(what, open)
@@ -329,7 +336,7 @@ func RunGreeter(o WorkerOptions, greeterUser string, compositor, extraEnv []stri
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(stop)
-	pamEnv, _, err := openActive("the greeter", func() ([]string, error) {
+	opened, err := openActive("the greeter", func() ([]string, error) {
 		return login.OpenSession(o.sessionEnv("greeter", greeterSessionType))
 	})
 	if err != nil {
@@ -341,7 +348,7 @@ func RunGreeter(o WorkerOptions, greeterUser string, compositor, extraEnv []stri
 	if err := left(); err != nil {
 		return err
 	}
-	cmd, err := o.startAs("the greeter", a, compositor, a.environ(pamEnv, extraEnv))
+	cmd, err := o.startAs("the greeter", a, compositor, a.environ(opened.env, extraEnv))
 	if err != nil {
 		return err
 	}
@@ -360,16 +367,24 @@ func RunGreeter(o WorkerOptions, greeterUser string, compositor, extraEnv []stri
 // after the grace. what names it in the log.
 func stopGroup(what string, cmd *exec.Cmd, exited <-chan error) error {
 	stopping := time.Now()
-	_ = cmd.Process.Signal(syscall.SIGTERM)
+	logUnstopped(what, cmd.Process.Signal(syscall.SIGTERM))
 	select {
 	case err := <-exited:
 		log.Printf("dm: the compositor of %s stopped after %dms: %v", what, time.Since(stopping).Milliseconds(), err)
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		logUnstopped("what is left of "+what, syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM))
 		return nil
 	case <-time.After(stopGrace):
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		logUnstopped(what, syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL))
 		err := <-exited
 		return fmt.Errorf("%s did not stop in time and was killed: %w", what, err)
+	}
+}
+
+// logUnstopped logs why the signal that stops what did not reach it; one that
+// ended before it needed none.
+func logUnstopped(what string, err error) {
+	if err != nil && !errors.Is(err, os.ErrProcessDone) && !errors.Is(err, syscall.ESRCH) {
+		log.Printf("dm: stop %s: %v", what, err)
 	}
 }
 
@@ -677,13 +692,13 @@ func RunSession(o WorkerOptions, rw io.ReadWriter) error {
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(stop)
 	opening := time.Now()
-	pamEnv, sessionID, err := p.watch.openActive(what, func() ([]string, error) { return login.OpenSession(p.env) })
+	opened, err := p.watch.openActive(what, func() ([]string, error) { return login.OpenSession(p.env) })
 	if err != nil {
 		return ch.send(event{Kind: evFailed, Text: err.Error()})
 	}
 	log.Printf("dm: %s: PAM opened its session after %dms", what, time.Since(opening).Milliseconds())
 	a := p.account
-	env := a.environ(pamEnv, req.Env)
+	env := a.environ(opened.env, req.Env)
 	argv := append([]string{posixsh.Path, "-c", profileScript, "sh"}, req.Cmd...)
 	held, err := holdSessionLock(o.RuntimeDir, o.VT)
 	if err != nil {
@@ -694,7 +709,7 @@ func RunSession(o WorkerOptions, rw io.ReadWriter) error {
 	if err != nil {
 		return ch.send(event{Kind: evFailed, Text: err.Error()})
 	}
-	if err := ch.send(event{Kind: evStarted, UID: a.uid, SessionID: string(sessionID)}); err != nil {
+	if err := ch.send(event{Kind: evStarted, UID: a.uid, SessionID: string(opened.id)}); err != nil {
 		log.Printf("dm: tell the daemon the session started: %v", err)
 	}
 	if secret.Password != nil {

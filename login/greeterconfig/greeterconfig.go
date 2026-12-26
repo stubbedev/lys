@@ -73,8 +73,11 @@ func NewChange(staged string) (Change, error) {
 	if err != nil {
 		return Change{}, err
 	}
-	src, ok := imagePath(login)
-	if !ok {
+	src, err := imagePath(login)
+	if err != nil {
+		return Change{}, err
+	}
+	if src == "" {
 		return c, nil
 	}
 	data, err := readBounded(src, MaxImage)
@@ -90,10 +93,13 @@ func (c Change) Check() (Checked, error) {
 	if err != nil {
 		return Checked{}, err
 	}
-	if _, ok := imagePath(login); !ok {
-		return Checked{login: login}, nil
+	src, err := imagePath(login)
+	if err != nil {
+		return Checked{}, err
 	}
 	switch {
+	case src == "":
+		return Checked{login: login}, nil
 	case c.Image == nil:
 		return Checked{}, fmt.Errorf("%w: an image background without the image", ErrInvalid)
 	case !imageExt.MatchString(c.Image.Ext):
@@ -169,7 +175,7 @@ func Migrate(configPath, runtimePath string) (bool, error) {
 	}
 	image := ""
 	if login, ok := root["login"].(map[string]any); ok {
-		if path, _ := login[backgroundImageKey].(string); isWrittenBackground(path, filepath.Dir(former)) {
+		if path, ok := login[backgroundImageKey].(string); ok && isWrittenBackground(path, filepath.Dir(former)) {
 			data, err := os.ReadFile(path) //nolint:gosec // the background lys-login wrote beside the system config
 			if err != nil {
 				return false, fmt.Errorf("move %s: the background it names: %w", former, err)
@@ -250,16 +256,31 @@ func (c Change) login() (map[string]any, error) {
 	return login, nil
 }
 
-func imagePath(login map[string]any) (string, bool) {
-	if mode, _ := login["background-mode"].(string); mode != "image" {
-		return "", false
+// imagePath is the image login has as its background, "" for none.
+func imagePath(login map[string]any) (string, error) {
+	mode, err := textAt(login, backgroundModeKey)
+	if err != nil || config.LockBackground(mode) != config.BackgroundImage {
+		return "", err
 	}
-	src, _ := login[backgroundImageKey].(string)
-	return src, src != ""
+	return textAt(login, backgroundImageKey)
+}
+
+// textAt is the text at key, "" for a key that is absent.
+func textAt(login map[string]any, key string) (string, error) {
+	v, ok := login[key]
+	if !ok {
+		return "", nil
+	}
+	text, ok := v.(string)
+	if !ok {
+		return "", fmt.Errorf("%w: staged %s is %v, not text", ErrInvalid, key, v)
+	}
+	return text, nil
 }
 
 const (
 	backgroundName     = "greeter-background"
+	backgroundModeKey  = "background-mode"
 	backgroundImageKey = "background-image"
 )
 

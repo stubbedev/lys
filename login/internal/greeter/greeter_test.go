@@ -150,6 +150,45 @@ func TestDetectCursorFromEnvironmentD(t *testing.T) {
 	}
 }
 
+func TestADotfileThatCannotBeReadIsLoggedAndSkipped(t *testing.T) {
+	home := t.TempDir()
+	broken := filepath.Join(home, ".config/niri/config.kdl")
+	if err := os.MkdirAll(broken, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".config/sway"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".config/sway/config"), []byte("seat * xcursor_theme Bibata 24\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logs := logtest.Capture(t)
+	ada := accounts.User{Name: "ada", UID: 1000, Home: home}
+	if got := DetectCursor(t.TempDir(), ada, "niri"); got != (cursorrecord.Cursor{Theme: "Bibata", Size: 24}) {
+		t.Errorf("found %+v, want sway's", got)
+	}
+	if got := strings.Count(logs.String(), "\n"); got != 1 || !strings.Contains(logs.String(), broken) {
+		t.Errorf("the log %q, want one line naming %s", logs.String(), broken)
+	}
+}
+
+func TestACursorThemeNoVariableHoldsLeavesTheSize(t *testing.T) {
+	t.Setenv(xcursor.ThemeEnv, "before")
+	t.Setenv(xcursor.SizeEnv, "0")
+	if err := ApplyCursor(cursorrecord.Cursor{Theme: "Bib\x00ata", Size: 32}); err == nil || !strings.Contains(err.Error(), "cursor theme") {
+		t.Errorf("ApplyCursor = %v, want the theme refused", err)
+	}
+	if theme, size := os.Getenv(xcursor.ThemeEnv), os.Getenv(xcursor.SizeEnv); theme != "before" || size != "32" {
+		t.Errorf("the cursor is %q at %s, want the theme from before at 32", theme, size)
+	}
+	if err := ApplyCursor(cursorrecord.Cursor{Theme: "Bibata", Size: 24}); err != nil {
+		t.Fatal(err)
+	}
+	if theme, size := os.Getenv(xcursor.ThemeEnv), os.Getenv(xcursor.SizeEnv); theme != "Bibata" || size != "24" {
+		t.Errorf("the cursor is %q at %s, want Bibata at 24", theme, size)
+	}
+}
+
 // The record reaches the greeter when the user's home is closed to it,
 // as a default 0700 home is to the greeter's account.
 func TestDetectCursorThroughAClosedHome(t *testing.T) {

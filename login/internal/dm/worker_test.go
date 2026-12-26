@@ -13,8 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/posixsh"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -302,5 +305,57 @@ func TestASessionThatCannotBePreparedSaysWhy(t *testing.T) {
 	}
 	if _, err := o.prepareSession("the session of mallory", "mallory", []string{logind.SessionTypeEnv + "=wayland"}); err == nil || !strings.Contains(err.Error(), "mallory") {
 		t.Errorf("preparing the session of an unknown user = %v, want an error naming them", err)
+	}
+}
+
+func TestASignalThatStopsNothingIsLoggedUnlessItsTargetEnded(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err    error
+		logged bool
+	}{
+		"delivered":       {nil, false},
+		"ended":           {os.ErrProcessDone, false},
+		"no such process": {syscall.ESRCH, false},
+		"not permitted":   {syscall.EPERM, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logs := logtest.Capture(t)
+			logUnstopped("the greeter", tc.err)
+			if got := strings.Contains(logs.String(), "stop the greeter"); got != tc.logged {
+				t.Errorf("logged %q, want a line: %v", logs.String(), tc.logged)
+			}
+		})
+	}
+}
+
+func TestACancelThatDoesNotReachItsWorkerIsLoggedUnlessTheWorkerEnded(t *testing.T) {
+	for name, tc := range map[string]struct {
+		breakOff func(mine, theirs *os.File) error
+		logged   bool
+	}{
+		"read by the worker": {func(_, _ *os.File) error { return nil }, false},
+		"the worker ended":   {func(_, theirs *os.File) error { return theirs.Close() }, false},
+		"not sent":           {func(mine, _ *os.File) error { return mine.SetWriteDeadline(time.Unix(1, 0)) }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mine, theirs := os.NewFile(uintptr(pair[0]), "dm"), os.NewFile(uintptr(pair[1]), "worker")
+			t.Cleanup(func() { _ = theirs.Close() })
+			cmd := exec.Command("true")
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			if err := tc.breakOff(mine, theirs); err != nil {
+				t.Fatal(err)
+			}
+			logs := logtest.Capture(t)
+			(&worker{proc: cmd.Process, ch: newChannel(mine), f: mine}).cancel()
+			if got := strings.Contains(logs.String(), "drop its login"); got != tc.logged {
+				t.Errorf("logged %q, want a line: %v", logs.String(), tc.logged)
+			}
+		})
 	}
 }

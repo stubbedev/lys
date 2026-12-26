@@ -46,7 +46,9 @@ import (
 func Run(init Init) error {
 	// lys-ui draws the cursor client-side from the XCURSOR_* theme: set
 	// the resolved one before connecting.
-	ApplyCursor(cursorrecord.Resolve(init.Config.Login.Greeter, detectLastCursor(init)))
+	if err := ApplyCursor(cursorrecord.Resolve(init.Config.Login.Greeter, detectLastCursor(init))); err != nil {
+		log.Printf("greeter: %v", err)
+	}
 
 	// The stylesheet's font families and weights resolve through the
 	// system store, as in the shell (the clock's 700 weight).
