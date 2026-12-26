@@ -26,6 +26,7 @@ func TestAThemeChangeRepaintsOnlyTheWidgetsThatPaintFromIt(t *testing.T) {
 	root.Append(reader, false)
 	arrangeTree(t, root, 200, 100)
 	cv := render.NewRecorder(200, 100, render.DeviceScale{Num: 1, Denom: 1})
+	defer cv.Recording().End()
 	PaintRoot(cv, root)
 	CollectDamage(root)
 
@@ -76,6 +77,7 @@ func TestAScaleChangeRepaintsTheWidgetsAColorChangeLeaves(t *testing.T) {
 	root.Append(sep, false)
 	arrangeTree(t, root, 200, 100)
 	cv := render.NewRecorder(200, 100, render.DeviceScale{Num: 1, Denom: 1})
+	defer cv.Recording().End()
 	PaintRoot(cv, root)
 	CollectDamage(root)
 	thin := sep.Bounds().H

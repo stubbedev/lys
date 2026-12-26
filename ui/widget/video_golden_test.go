@@ -97,6 +97,7 @@ func TestAScaledVideoFrameDrawsTheFrameThroughAMap(t *testing.T) {
 		rec := render.NewRecorder(tc.w, tc.h, render.DeviceScale{Num: 1, Denom: 1})
 		v.view.Paint(rec)
 		rec.Recording().Play(c)
+		rec.Recording().End()
 		if len(c.mapped) != tc.mapped || len(c.imgs) != tc.flat {
 			t.Fatalf("%s: drew %d images through a map and %d one to one, want %d and %d", tc.name, len(c.mapped), len(c.imgs), tc.mapped, tc.flat)
 		}

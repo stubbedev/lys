@@ -661,6 +661,8 @@ func TestRevealerLayerIsReusedOnlyByItsOwnList(t *testing.T) {
 	r.SetRevealed(true)
 	advance(c, 30*time.Millisecond)
 	a, b := render.NewRecorder(80, 60, render.DeviceScale{Num: 1, Denom: 1}), render.NewRecorder(80, 60, render.DeviceScale{Num: 1, Denom: 1})
+	defer a.Recording().End()
+	defer b.Recording().End()
 	frame := func(rec *render.Canvas) shot {
 		rec.ResetRecorder(80, 60, render.DeviceScale{Num: 1, Denom: 1})
 		rec.Clear(rec.Rect(), revealBG)

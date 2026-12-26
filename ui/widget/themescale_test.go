@@ -30,6 +30,7 @@ func TestAnIconButtonAndAChipFollowTheThemeScale(t *testing.T) {
 			row.AppendAligned(chip, false, AlignStart)
 			arrangeTree(t, row, 600*scale, 100*scale)
 			cv := render.NewRecorder(600*scale, 100*scale, render.DeviceScale{Num: 1, Denom: 1})
+			defer cv.Recording().End()
 			row.Paint(cv)
 
 			bb := button.Bounds()

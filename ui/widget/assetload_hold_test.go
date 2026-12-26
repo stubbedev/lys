@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -29,6 +30,30 @@ func paintEnded(w Widget, width, height int) {
 	rec := render.NewRecorder(width, height, render.DeviceScale{Num: 1, Denom: 1})
 	w.Paint(rec)
 	rec.Recording().End()
+}
+
+// What the tests paint into a recording holds no free back once painted: the
+// pooled frames of a later test's video would run out.
+func TestTheRecordingsTheTestsPaintIntoEnd(t *testing.T) {
+	still := func() *Image { return NewImage(rampImage(gridDev, gridDev)) }
+	for name, paint := range map[string]func(){
+		"a golden": func() {
+			NewGolden(t, NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "Save", DarkTheme().Text), "label-short")
+		},
+		"an image replayed":   func() { paintImageAt(t, still(), 0, 0) },
+		"the images captured": func() { captureImages(still(), gridSide, gridSide) },
+		"the calls counted":   func() { recordedOps(still()) },
+	} {
+		settleRetires(t)
+		collecting := debug.SetGCPercent(-1)
+		paint()
+		freed := false
+		render.Retire(func() { freed = true })
+		debug.SetGCPercent(collecting)
+		if !freed {
+			t.Errorf("%s left its recording open", name)
+		}
+	}
 }
 
 func TestAHeldLoadKeepsAFreeRetiredWhileItReadsUntilItEnds(t *testing.T) {

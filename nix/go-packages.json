@@ -24030,6 +24030,7 @@
       "math/rand/v2",
       "net/http/httptest",
       "regexp",
+      "runtime/debug",
       "testing",
       "unsafe"
     ]

@@ -134,6 +134,7 @@ func NewGolden(t *testing.T, w Widget, name string, opts ...goldenOption) {
 	}
 	replay := func() []byte {
 		rec := render.NewRecorder(bw, bh, render.DeviceScale{Num: 1, Denom: 1})
+		defer rec.Recording().End()
 		draw(rec)
 		buf := make([]byte, stride*bh)
 		rec.Recording().Raster(render.New(buf, stride, bw, bh))

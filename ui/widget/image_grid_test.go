@@ -30,6 +30,7 @@ func paintImageAt(t *testing.T, im *Image, x, y int) []byte {
 	im.Arrange(render.Rect{X: x, Y: y, W: gridSide, H: gridSide})
 	draw(render.NewScaled(direct, stride, gridCanvas, gridCanvas, render.DeviceScale{Num: gridNum, Denom: gridDenom}))
 	rec := render.NewRecorder(gridCanvas, gridCanvas, render.DeviceScale{Num: gridNum, Denom: gridDenom})
+	defer rec.Recording().End()
 	draw(rec)
 	replayed := make([]byte, stride*gridCanvas)
 	rec.Recording().Raster(render.NewScaled(replayed, stride, gridCanvas, gridCanvas, render.DeviceScale{Num: gridNum, Denom: gridDenom}))

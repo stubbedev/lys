@@ -616,6 +616,7 @@ func drawnImages(w Widget, width, height int) []image.Image {
 // played it.
 func captureImages(w Widget, width, height int) *imageCaptor {
 	rec := render.NewRecorder(width, height, render.DeviceScale{Num: 1, Denom: 1})
+	defer rec.Recording().End()
 	w.Paint(rec)
 	c := &imageCaptor{}
 	rec.Recording().Play(c)
