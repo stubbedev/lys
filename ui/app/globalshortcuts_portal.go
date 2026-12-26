@@ -12,6 +12,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -135,17 +136,9 @@ func (p *portalShortcuts) createSession() error {
 	if resp.code != 0 {
 		return ErrGlobalShortcutDenied
 	}
-	var session dbus.ObjectPath
-	if v, ok := resp.results["session_handle"]; ok {
-		switch h := v.Value().(type) {
-		case dbus.ObjectPath:
-			session = h
-		case string:
-			session = dbus.ObjectPath(h)
-		}
-	}
-	if session == "" {
-		return errors.New("app: portal shortcut session handle missing")
+	session, err := sessionHandle(resp.results)
+	if err != nil {
+		return fmt.Errorf("app: portal shortcut session: %w", err)
 	}
 	p.mu.Lock()
 	p.session = session

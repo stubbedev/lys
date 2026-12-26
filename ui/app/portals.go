@@ -160,24 +160,14 @@ func (d *desktopPortals) ensureMonitor() error {
 	if resp.code != 0 {
 		return fmt.Errorf("app: session monitor: %w", ErrPortalDenied)
 	}
-	handle, ok := objectPath(resp.results["session_handle"])
-	if !ok {
-		return errors.New("app: session monitor: the portal sent no session handle")
+	handle, err := sessionHandle(resp.results)
+	if err != nil {
+		return fmt.Errorf("app: session monitor: %w", err)
 	}
 	d.mu.Lock()
 	d.monitor = handle
 	d.mu.Unlock()
 	return nil
-}
-
-func objectPath(v dbus.Variant) (dbus.ObjectPath, bool) {
-	switch h := v.Value().(type) {
-	case dbus.ObjectPath:
-		return h, h != ""
-	case string:
-		return dbus.ObjectPath(h), h != ""
-	}
-	return "", false
 }
 
 // sessionStateChange is what the Inhibit portal's StateChanged
@@ -192,7 +182,8 @@ var sessionStateChanged = dbusx.NewSignal[sessionStateChange](portalInhibitIface
 // stateChanged hands the session state of this application's monitor
 // to its listener on the loop, and answers a query-end once the
 // listener has had its say. The state carries no descriptor this
-// reads, so those it holds are closed.
+// reads, so those it holds are closed. A portal that names no state runs
+// the session; a state that is no number is told to nobody.
 func (d *desktopPortals) stateChanged(c sessionStateChange, _ dbus.Sequence) error {
 	closed := dbus.CloseFDs([]any{c.State})
 	d.mu.Lock()
@@ -201,18 +192,22 @@ func (d *desktopPortals) stateChanged(c sessionStateChange, _ dbus.Sequence) err
 	if !mine || fn == nil {
 		return closed
 	}
-	state := SessionRunning
-	if v, ok := c.State["session-state"].Value().(uint32); ok {
-		state = SessionState(v)
+	number, named, err := dbusx.Entry[uint32](c.State, "session-state")
+	if err != nil {
+		return errors.Join(err, closed)
 	}
-	screensaver, _ := c.State["screensaver-active"].Value().(bool)
+	state := SessionRunning
+	if named {
+		state = SessionState(number)
+	}
+	screensaver, _, err := dbusx.Entry[bool](c.State, "screensaver-active")
 	d.app.Invoke(func() {
 		fn(state, screensaver)
 		if state == SessionQueryEnd {
 			d.post("answer the query-end", func() error { return d.callPlain(portalQueryEnd, c.Session) }, nil)
 		}
 	})
-	return closed
+	return errors.Join(err, closed)
 }
 
 // BackgroundRequest asks to keep running without windows and,
@@ -237,6 +232,15 @@ type BackgroundResult struct {
 	Autostart bool
 }
 
+func decodeBackground(results map[string]dbus.Variant) (BackgroundResult, error) {
+	background, _, backgroundErr := dbusx.Entry[bool](results, "background")
+	autostart, _, autostartErr := dbusx.Entry[bool](results, "autostart")
+	if err := errors.Join(backgroundErr, autostartErr); err != nil {
+		return BackgroundResult{}, fmt.Errorf("app: background request: %w", err)
+	}
+	return BackgroundResult{Background: background, Autostart: autostart}, nil
+}
+
 // RequestBackground asks the Background portal for permission to run
 // without windows (and to autostart). The desktop may ask the user, so
 // the answer arrives later: done runs on the loop goroutine with the
@@ -259,8 +263,7 @@ func (a *Application) RequestBackground(req BackgroundRequest, done func(Backgro
 		case resp.code != 0:
 			err = fmt.Errorf("app: background request: %w", ErrPortalDenied)
 		default:
-			res.Background, _ = resp.results["background"].Value().(bool)
-			res.Autostart, _ = resp.results["autostart"].Value().(bool)
+			res, err = decodeBackground(resp.results)
 		}
 		a.Invoke(func() { done(res, err) })
 	}()

@@ -275,6 +275,97 @@ func TestSessionStateChangesReachTheLoopAndQueryEndIsAnswered(t *testing.T) {
 	}
 }
 
+// A state the portal mistypes is told to nobody rather than as a running
+// session, and a mistyped screensaver flag costs only itself; each is an
+// error the watch reports.
+func TestSessionStateChangeDecoding(t *testing.T) {
+	const monitor = dbus.ObjectPath("/session/1")
+	type told struct {
+		state       SessionState
+		screensaver bool
+	}
+	for name, tc := range map[string]struct {
+		state map[string]dbus.Variant
+		want  []told
+		err   string
+	}{
+		"both":                 {state: map[string]dbus.Variant{"session-state": dbus.MakeVariant(uint32(SessionEnding)), "screensaver-active": dbus.MakeVariant(true)}, want: []told{{SessionEnding, true}}},
+		"no state is running":  {state: map[string]dbus.Variant{"screensaver-active": dbus.MakeVariant(true)}, want: []told{{SessionRunning, true}}},
+		"a mistyped state":     {state: map[string]dbus.Variant{"session-state": dbus.MakeVariant("ending")}, err: "session-state"},
+		"a mistyped flag only": {state: map[string]dbus.Variant{"session-state": dbus.MakeVariant(uint32(SessionEnding)), "screensaver-active": dbus.MakeVariant("yes")}, want: []told{{SessionEnding, false}}, err: "screensaver-active"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := testApp(nil)
+			d := a.desktop()
+			defer d.close()
+			var got []told
+			d.monitor = monitor
+			d.onState = func(state SessionState, screensaver bool) { got = append(got, told{state, screensaver}) }
+			err := d.stateChanged(sessionStateChange{Session: monitor, State: tc.state}, 0)
+			a.pump(time.Now())
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("told %v, want %v", got, tc.want)
+			}
+			wantErrorNaming(t, err, tc.err)
+		})
+	}
+}
+
+func wantErrorNaming(t *testing.T, err error, what string) {
+	t.Helper()
+	switch {
+	case what == "" && err != nil:
+		t.Errorf("error %v, want none", err)
+	case what != "" && (err == nil || !strings.Contains(err.Error(), what)):
+		t.Errorf("error %v, want one naming %s", err, what)
+	}
+}
+
+func TestBackgroundAnswerDecoding(t *testing.T) {
+	for name, tc := range map[string]struct {
+		results map[string]dbus.Variant
+		want    BackgroundResult
+		err     string
+	}{
+		"granted":            {results: map[string]dbus.Variant{"background": dbus.MakeVariant(true), "autostart": dbus.MakeVariant(false)}, want: BackgroundResult{Background: true}},
+		"an empty answer":    {},
+		"mistyped":           {results: map[string]dbus.Variant{"background": dbus.MakeVariant(uint32(1)), "autostart": dbus.MakeVariant(true)}, err: "background: "},
+		"mistyped autostart": {results: map[string]dbus.Variant{"background": dbus.MakeVariant(true), "autostart": dbus.MakeVariant("yes")}, err: "autostart: "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := decodeBackground(tc.results)
+			if got != tc.want {
+				t.Errorf("decoded %+v, want %+v", got, tc.want)
+			}
+			wantErrorNaming(t, err, tc.err)
+		})
+	}
+}
+
+func TestSessionHandleDecoding(t *testing.T) {
+	const handle = dbus.ObjectPath("/session/1")
+	for name, tc := range map[string]struct {
+		results map[string]dbus.Variant
+		want    dbus.ObjectPath
+		err     string
+	}{
+		"a path":         {results: map[string]dbus.Variant{"session_handle": dbus.MakeVariant(handle)}, want: handle},
+		"a string":       {results: map[string]dbus.Variant{"session_handle": dbus.MakeVariant(string(handle))}, want: handle},
+		"missing":        {err: "session_handle is missing"},
+		"empty":          {results: map[string]dbus.Variant{"session_handle": dbus.MakeVariant("")}, err: "no object path"},
+		"no path at all": {results: map[string]dbus.Variant{"session_handle": dbus.MakeVariant("session 1")}, err: "no object path"},
+		"a number":       {results: map[string]dbus.Variant{"session_handle": dbus.MakeVariant(uint32(1))}, err: "session_handle: "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := sessionHandle(tc.results)
+			if got != tc.want {
+				t.Errorf("decoded %q, want %q", got, tc.want)
+			}
+			wantErrorNaming(t, err, tc.err)
+		})
+	}
+}
+
 func holdWorker(t *testing.T, post func(func()) bool) (release func()) {
 	t.Helper()
 	held, entered := make(chan struct{}), make(chan struct{})

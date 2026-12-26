@@ -9,7 +9,9 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/pdf"
@@ -282,16 +284,22 @@ func (d *desktopPortals) preparePrint(window, title string, settings map[string]
 	if resp.code != 0 {
 		return preparedPrint{}, fmt.Errorf("app: print %q: %w", title, ErrPortalDenied)
 	}
-	token, ok := resp.results["token"].Value().(uint32)
-	if !ok {
-		return preparedPrint{}, fmt.Errorf("app: print %q: the portal sent no print token", title)
+	token, err := requiredEntry[uint32](resp.results, "token")
+	if err != nil {
+		return preparedPrint{}, fmt.Errorf("app: print %q: the portal's answer: %w", title, err)
 	}
-	raw, _ := resp.results["page-setup"].Value().(map[string]dbus.Variant)
+	raw, err := requiredEntry[map[string]dbus.Variant](resp.results, "page-setup")
+	if err != nil {
+		return preparedPrint{}, fmt.Errorf("app: print %q: the portal's answer: %w", title, err)
+	}
 	chosen, err := decodePageSetup(raw)
 	if err != nil {
-		return preparedPrint{}, fmt.Errorf("app: print %q: %w", title, err)
+		return preparedPrint{}, fmt.Errorf("app: print %q: the portal's page setup: %w", title, err)
 	}
-	newSettings, _ := resp.results["settings"].Value().(map[string]dbus.Variant)
+	newSettings, _, err := dbusx.Entry[map[string]dbus.Variant](resp.results, "settings")
+	if err != nil {
+		logutil.L().Warn("app: the next print starts without the settings of this one", "title", title, "err", err)
+	}
 	d.mu.Lock()
 	d.printSettings, d.printSetup = newSettings, &chosen
 	d.mu.Unlock()
@@ -330,13 +338,6 @@ func encodePageSetup(s PageSetup) map[string]dbus.Variant {
 }
 
 func decodePageSetup(m map[string]dbus.Variant) (PageSetup, error) {
-	length := func(key string) (float64, error) {
-		v, ok := m[key].Value().(float64)
-		if !ok {
-			return 0, fmt.Errorf("the portal's page setup has no %s", key)
-		}
-		return v, nil
-	}
 	var s PageSetup
 	var err error
 	for _, f := range []struct {
@@ -350,14 +351,16 @@ func decodePageSetup(m map[string]dbus.Variant) (PageSetup, error) {
 		{"MarginLeft", &s.Margins.Left},
 		{"MarginRight", &s.Margins.Right},
 	} {
-		if *f.dst, err = length(f.key); err != nil {
+		if *f.dst, err = requiredEntry[float64](m, f.key); err != nil {
 			return PageSetup{}, err
 		}
 	}
-	s.Paper.Name, _ = m["Name"].Value().(string)
-	o, ok := m["Orientation"].Value().(string)
-	if !ok {
-		return PageSetup{}, errors.New("the portal's page setup has no Orientation")
+	if s.Paper.Name, _, err = dbusx.Entry[string](m, "Name"); err != nil {
+		logutil.L().Warn("app: print: the next dialog preselects no paper", "err", err)
+	}
+	o, err := requiredEntry[string](m, "Orientation")
+	if err != nil {
+		return PageSetup{}, err
 	}
 	if s.Orientation, err = parseOrientation(o); err != nil {
 		return PageSetup{}, err

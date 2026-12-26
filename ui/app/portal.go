@@ -46,6 +46,34 @@ type portalClient struct {
 	routes    []dbusx.Route
 }
 
+// requiredEntry is dict's entry under key as a T; a dict without one is
+// an error.
+func requiredEntry[T any](dict map[string]dbus.Variant, key string) (T, error) {
+	value, present, err := dbusx.Entry[T](dict, key)
+	if err == nil && !present {
+		err = fmt.Errorf("%s is missing", key)
+	}
+	return value, err
+}
+
+// sessionHandle is the session a portal's results name. Portals send it
+// as a string, though it is an object path; either is taken.
+func sessionHandle(results map[string]dbus.Variant) (dbus.ObjectPath, error) {
+	const key = "session_handle"
+	handle, err := requiredEntry[dbus.ObjectPath](results, key)
+	if err != nil {
+		text, textErr := requiredEntry[string](results, key)
+		if textErr != nil {
+			return "", err
+		}
+		handle = dbus.ObjectPath(text)
+	}
+	if !handle.IsValid() {
+		return "", fmt.Errorf("%s: %q is no object path", key, handle)
+	}
+	return handle, nil
+}
+
 func portalParent(w *Window) string {
 	if w == nil {
 		return ""

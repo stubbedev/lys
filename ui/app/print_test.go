@@ -225,6 +225,35 @@ func TestPrintRendersOnTheConfirmedSetupAndRemembersIt(t *testing.T) {
 	}
 }
 
+func TestPageSetupDecoding(t *testing.T) {
+	want := PageSetup{Paper: PaperLetter, Orientation: Landscape, Margins: PageMargins{Top: 10, Bottom: 11, Left: 12, Right: 13}}
+	unnamed := want
+	unnamed.Paper.Name = ""
+	for name, tc := range map[string]struct {
+		change func(setup map[string]dbus.Variant)
+		want   PageSetup
+		err    string
+	}{
+		"as sent":                {change: func(map[string]dbus.Variant) {}, want: want},
+		"no name":                {change: func(m map[string]dbus.Variant) { delete(m, "Name") }, want: unnamed},
+		"a mistyped name":        {change: func(m map[string]dbus.Variant) { m["Name"] = dbus.MakeVariant(uint32(4)) }, want: unnamed},
+		"no width":               {change: func(m map[string]dbus.Variant) { delete(m, "Width") }, err: "Width is missing"},
+		"a mistyped margin":      {change: func(m map[string]dbus.Variant) { m["MarginTop"] = dbus.MakeVariant("10") }, err: "MarginTop: "},
+		"no orientation":         {change: func(m map[string]dbus.Variant) { delete(m, "Orientation") }, err: "Orientation is missing"},
+		"a mistyped orientation": {change: func(m map[string]dbus.Variant) { m["Orientation"] = dbus.MakeVariant(uint32(1)) }, err: "Orientation: "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sent := encodePageSetup(want)
+			tc.change(sent)
+			got, err := decodePageSetup(sent)
+			if got != tc.want {
+				t.Errorf("decoded %+v, want %+v", got, tc.want)
+			}
+			wantErrorNaming(t, err, tc.err)
+		})
+	}
+}
+
 func TestPrintWithoutAPortalSaysSo(t *testing.T) {
 	dbustest.Session(t)
 	a := testApp(nil)
