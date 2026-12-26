@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/secrets/control"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 	"github.com/stubbedev/lys/secrets/secretbus"
@@ -65,6 +66,13 @@ type stallFixture struct {
 
 func newStallFixture(t *testing.T) *stallFixture {
 	t.Helper()
+	return newStallFixtureHandingOver(t, nil)
+}
+
+// newStallFixtureHandingOver is newStallFixture with handover as the
+// service's LoginHandover.
+func newStallFixtureHandingOver(t *testing.T, handover <-chan struct{}) *stallFixture {
+	t.Helper()
 	f := &stallFixture{fixture: &fixture{bus: dbustest.Session(t), dir: t.TempDir(), prompter: &fakePrompter{}}, kdf: newGate()}
 	stretch := func(password, salt []byte, kdf keyring.KDF) ([]byte, error) {
 		f.stretches.Add(1)
@@ -78,13 +86,20 @@ func newStallFixture(t *testing.T) *stallFixture {
 		}
 		return keyring.Argon2id(password, salt, kdf)
 	}
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: stretch, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, Now: time.Now, Proc: kernfs.Proc, Self: testSelf, Logf: t.Logf})
+	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: stretch, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, Now: time.Now, Proc: kernfs.Proc, Self: testSelf, Logf: t.Logf, LoginHandover: handover})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(svc.Close)
 	f.svc = svc
 	return f
+}
+
+// unlockErr is the error of an UnlockLogin with password, for a goroutine
+// to send.
+func (f *stallFixture) unlockErr(password []byte) error {
+	_, err := f.svc.UnlockLogin(password)
+	return err
 }
 
 func (f *stallFixture) search(t *testing.T) {
@@ -99,14 +114,14 @@ func (f *stallFixture) search(t *testing.T) {
 
 func TestTheKDFRunsWithoutTheLock(t *testing.T) {
 	f := newStallFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	f.svc.LockCollections()
 	f.stretches.Store(0)
 	f.blockStretch.Store(true)
 	unlocked := make(chan error, 1)
-	go func() { unlocked <- f.svc.UnlockLogin([]byte("pw")) }()
+	go func() { unlocked <- f.unlockErr([]byte("pw")) }()
 	f.kdf.reached(t, "the unlock's KDF")
 	f.search(t)
 	close(f.kdf.release)
@@ -131,7 +146,7 @@ func TestChangeLockAndFirstLoginRunTheKDFWithoutTheLock(t *testing.T) {
 	f := newStallFixture(t)
 	f.blockStretch.Store(true)
 	first := make(chan error, 1)
-	go func() { first <- f.svc.UnlockLogin([]byte("pw")) }()
+	go func() { first <- f.unlockErr([]byte("pw")) }()
 	f.kdf.reached(t, "the first login's KDF")
 	f.search(t)
 	f.kdf.release <- struct{}{}
@@ -159,18 +174,18 @@ func TestChangeLockAndFirstLoginRunTheKDFWithoutTheLock(t *testing.T) {
 		t.Errorf("%d KDF calls with the lock held", got)
 	}
 	f.svc.LockCollections()
-	if err := f.svc.UnlockLogin([]byte("new")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("new")); err != nil {
 		t.Errorf("the new password after ChangeLock: %v", err)
 	}
 }
 
 func TestAWrongPasswordDuringTheKDFLeavesItLockedAndSecretsSealed(t *testing.T) {
 	f := newStallFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	f.svc.LockCollections()
-	if err := f.svc.UnlockLogin([]byte("wrong")); err == nil {
+	if _, err := f.svc.UnlockLogin([]byte("wrong")); err == nil {
 		t.Fatal("a wrong password unlocked")
 	}
 	f.svc.mu.Lock()
@@ -179,14 +194,14 @@ func TestAWrongPasswordDuringTheKDFLeavesItLockedAndSecretsSealed(t *testing.T) 
 	if !locked {
 		t.Error("a wrong password left it unlocked")
 	}
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Errorf("the right password after a wrong one: %v", err)
 	}
 }
 
 func TestAConcurrentUnlockPaysForOneKDF(t *testing.T) {
 	f := newStallFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	f.svc.mu.Lock()
@@ -195,17 +210,34 @@ func TestAConcurrentUnlockPaysForOneKDF(t *testing.T) {
 	f.svc.LockCollections()
 	f.stretches.Store(0)
 	f.blockStretch.Store(true)
-	results := make(chan error, 3)
+	type result struct {
+		unlocked control.Unlocked
+		err      error
+	}
+	results := make(chan result, 3)
 	for range 3 {
-		go func() { results <- f.svc.unlock(c, []byte("pw")) }()
+		go func() {
+			unlocked, err := f.svc.unlock(c, []byte("pw"))
+			results <- result{unlocked, err}
+		}()
 	}
 	f.kdf.reached(t, "the first unlock's KDF")
 	f.search(t)
 	close(f.kdf.release)
+	opened := 0
 	for range 3 {
-		if err := finished(t, "an unlock", results); err != nil {
-			t.Error(err)
+		r := finished(t, "an unlock", results)
+		switch {
+		case r.err != nil:
+			t.Error(r.err)
+		case r.unlocked == control.Opened:
+			opened++
+		case r.unlocked != control.WasUnlocked:
+			t.Errorf("an unlock did %v", r.unlocked)
 		}
+	}
+	if opened != 1 {
+		t.Errorf("%d of three unlocks at once opened the collection, want the first alone", opened)
 	}
 	if got := f.stretches.Load(); got != 1 {
 		t.Errorf("%d KDF calls for three unlocks at once", got)
@@ -226,7 +258,7 @@ func slowDisk(s *Service) (*gate, *atomic.Int32) {
 
 func TestAReadCompletesWhileASaveIsPendingAndTheReplyWaitsForTheDisk(t *testing.T) {
 	f := newStallFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	f.svc.mu.Lock()
@@ -299,7 +331,7 @@ func (f *stallFixture) find(t *testing.T, attrs map[string]string) []dbus.Object
 
 func TestChangesToOneCollectionReachTheDiskInTheOrderTheyCommit(t *testing.T) {
 	f := newStallFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	f.svc.mu.Lock()
@@ -337,7 +369,7 @@ func TestChangesToOneCollectionReachTheDiskInTheOrderTheyCommit(t *testing.T) {
 
 func TestALockDuringAWriteLeavesTheChangeOnDiskAndTheCollectionLocked(t *testing.T) {
 	f := newStallFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	f.svc.mu.Lock()
@@ -363,7 +395,7 @@ func TestALockDuringAWriteLeavesTheChangeOnDiskAndTheCollectionLocked(t *testing
 	if !locked {
 		t.Fatal("a collection locked during a write came back unlocked")
 	}
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	if found := f.find(t, map[string]string{"a": "b"}); len(found) != 1 {
@@ -373,7 +405,7 @@ func TestALockDuringAWriteLeavesTheChangeOnDiskAndTheCollectionLocked(t *testing
 
 func TestAnAliasSaveHoldsNoLock(t *testing.T) {
 	f := newStallFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	disk, _ := slowDisk(f.svc)
@@ -399,7 +431,7 @@ func TestAnAliasSaveHoldsNoLock(t *testing.T) {
 
 func TestADeleteWaitsForAChangeInFlightAndStaysDeleted(t *testing.T) {
 	f := newStallFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	f.svc.mu.Lock()
@@ -430,7 +462,7 @@ func TestADeleteWaitsForAChangeInFlightAndStaysDeleted(t *testing.T) {
 
 func TestABlockedBusHoldsNoRead(t *testing.T) {
 	f := newStallFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	f.svc.mu.Lock()

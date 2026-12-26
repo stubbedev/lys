@@ -426,9 +426,9 @@ func TestUnlockKeyringAsRefusedCredentials(t *testing.T) {
 	}
 	other := account{name: "other", uid: uint32(os.Getuid()) + 1, gid: uint32(os.Getgid()) + 1}
 	password := []byte("pw")
-	err := <-unlockKeyringAs(other, []string{xdg.RuntimeDirEnv + "=" + t.TempDir()}, auth.Secret{Password: password})
-	if err == nil || !strings.Contains(err.Error(), "other") {
-		t.Errorf("unlock as another user = %v, want the credentials refused", err)
+	h := <-unlockKeyringAs(other, []string{xdg.RuntimeDirEnv + "=" + t.TempDir()}, auth.Secret{Password: password})
+	if h.err == nil || h.handover != nil || !strings.Contains(h.err.Error(), "other") {
+		t.Errorf("unlock as another user = %v, %v, want the credentials refused", h.handover, h.err)
 	}
 	if os.Getuid() == int(other.uid) || os.Getgid() == int(other.gid) {
 		t.Error("the worker took the keyring thread's credentials")

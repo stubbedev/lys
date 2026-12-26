@@ -155,10 +155,10 @@ func TestLoginPasswordUnlocksAndTheLockScreenRelocks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := control.Unlock(sock, []byte("wrong")); !errors.Is(err, control.ErrWrongPassword) {
+	if _, err := control.Unlock(sock, []byte("wrong")); !errors.Is(err, control.ErrWrongPassword) {
 		t.Fatalf("wrong password over the socket = %v", err)
 	}
-	if err := control.Unlock(sock, []byte("login-pw")); err != nil {
+	if _, err := control.Unlock(sock, []byte("login-pw")); err != nil {
 		t.Fatalf("unlock over the socket: %v", err)
 	}
 	if got, err := secretTool(t, "", "lookup", "app", "a"); err != nil || got != "v1" {
@@ -296,7 +296,7 @@ func unlockWithTheLockScreen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := control.Unlock(sock, []byte("login-pw")); err != nil {
+	if _, err := control.Unlock(sock, []byte("login-pw")); err != nil {
 		t.Errorf("the unlocking lock screen's password = %v", err)
 	}
 	if loginLocked(t) {
@@ -353,7 +353,8 @@ func TestWithoutLogindTheServiceKeepsServingAndSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	waittest.Until(t, func() bool {
-		return control.Unlock(sock, []byte("login-pw")) == nil
+		_, err := control.Unlock(sock, []byte("login-pw"))
+		return err == nil
 	}, "the service to answer an unlock")
 }
 
@@ -419,7 +420,7 @@ func TestAChangedLoginPasswordIsTakenOverThroughOneDialog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := control.Unlock(sock, []byte("new-pw")); !errors.Is(err, control.ErrWrongPassword) {
+	if _, err := control.Unlock(sock, []byte("new-pw")); !errors.Is(err, control.ErrWrongPassword) {
 		t.Fatalf("the new password before the re-key = %v", err)
 	}
 	waittest.For(t, answered, "a dialog asking for the previous password")
@@ -430,7 +431,7 @@ func TestAChangedLoginPasswordIsTakenOverThroughOneDialog(t *testing.T) {
 	if err := conn.Object(secretbus.BusName, secretbus.ServicePath).Call(secretbus.ServiceInterface+".LockService", 0).Err; err != nil {
 		t.Fatal(err)
 	}
-	if err := control.Unlock(sock, []byte("new-pw")); err != nil {
+	if _, err := control.Unlock(sock, []byte("new-pw")); err != nil {
 		t.Errorf("the new password after the re-key = %v", err)
 	}
 	passwords, _ := host.Asked()

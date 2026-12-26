@@ -123,12 +123,12 @@ func (u secretsUnlocker) RekeyLogin(old, next []byte) error {
 	return nil
 }
 
-func (u secretsUnlocker) UnlockLogin(pw []byte) error {
+func (u secretsUnlocker) UnlockLogin(pw []byte) (control.Unlocked, error) {
 	u.got <- string(pw)
 	if string(pw) != "pw" {
-		return control.ErrWrongPassword
+		return 0, control.ErrWrongPassword
 	}
-	return nil
+	return control.Opened, nil
 }
 
 // lys-secrets, when it runs, gets the password and gnome-keyring is not
@@ -145,13 +145,13 @@ func TestLoginKeyringPrefersLysSecrets(t *testing.T) {
 	go control.Serve(ctx, ln, u)
 	gnome, gnomeGot := fakeKeyring(t, 8, keyringResultOK)
 
-	if err := unlockLoginKeyring(secrets, gnome, Secret{Password: []byte("pw")}); err != nil {
+	if handover, err := unlockLoginKeyring(secrets, gnome, Secret{Password: []byte("pw")}); err != nil || handover != (ToLysSecrets{Unlocked: control.Opened}) {
 		t.Fatalf("unlock through lys-secrets: %v", err)
 	}
 	if got := <-u.got; got != "pw" {
 		t.Errorf("lys-secrets got %q", got)
 	}
-	if err := unlockLoginKeyring(secrets, gnome, Secret{Password: []byte("other")}); err == nil || !strings.Contains(err.Error(), secretbus.Program) {
+	if _, err := unlockLoginKeyring(secrets, gnome, Secret{Password: []byte("other")}); err == nil || !strings.Contains(err.Error(), secretbus.Program) {
 		t.Errorf("a wrong password = %v, want lys-secrets' refusal", err)
 	}
 	select {
@@ -161,13 +161,13 @@ func TestLoginKeyringPrefersLysSecrets(t *testing.T) {
 	}
 
 	absent := filepath.Join(sockdir.Dir(t), "absent")
-	if err := unlockLoginKeyring(absent, gnome, Secret{Password: []byte("pw")}); err != nil {
+	if handover, err := unlockLoginKeyring(absent, gnome, Secret{Password: []byte("pw")}); err != nil || handover != (ToGnomeKeyring{}) {
 		t.Fatalf("fall back to gnome-keyring: %v", err)
 	}
 	if msg := <-gnomeGot; !strings.HasSuffix(string(msg), "pw") {
 		t.Errorf("gnome-keyring got %q", msg)
 	}
-	if err := unlockLoginKeyring(absent, filepath.Join(sockdir.Dir(t), "absent2"), Secret{Password: []byte("pw")}); !errors.Is(err, errNoKeyring) {
+	if _, err := unlockLoginKeyring(absent, filepath.Join(sockdir.Dir(t), "absent2"), Secret{Password: []byte("pw")}); !errors.Is(err, errNoKeyring) {
 		t.Errorf("neither running = %v, want errNoKeyring", err)
 	}
 }
@@ -195,17 +195,24 @@ func serveSecrets(t *testing.T, env xdg.Env, u control.Login) {
 func TestAwaitLoginKeyringWaitsForLysSecrets(t *testing.T) {
 	env := sessionEnv(map[string]string{xdg.RuntimeDirEnv: sockdir.Dir(t)})
 	u := secretsUnlocker{got: make(chan string, 1)}
-	errs := make(chan error, 1)
-	go func() { errs <- AwaitLoginKeyring(t.Context(), env, Secret{Password: []byte("pw")}) }()
+	type awaited struct {
+		handover Handover
+		err      error
+	}
+	done := make(chan awaited, 1)
+	go func() {
+		handover, err := AwaitLoginKeyring(t.Context(), env, Secret{Password: []byte("pw")})
+		done <- awaited{handover, err}
+	}()
 	time.Sleep(3 * keyringPoll)
 	select {
-	case err := <-errs:
-		t.Fatalf("returned before a keyring ran: %v", err)
+	case got := <-done:
+		t.Fatalf("returned before a keyring ran: %v, %v", got.handover, got.err)
 	default:
 	}
 	serveSecrets(t, env, u)
-	if err := <-errs; err != nil {
-		t.Fatalf("AwaitLoginKeyring = %v", err)
+	if got := <-done; got.err != nil || got.handover != (ToLysSecrets{Unlocked: control.Opened}) {
+		t.Fatalf("AwaitLoginKeyring = %v, %v, want lys-secrets to open the login collection", got.handover, got.err)
 	}
 	if got := <-u.got; got != "pw" {
 		t.Errorf("lys-secrets got %q", got)
@@ -218,16 +225,16 @@ func TestAwaitLoginKeyringGivesUp(t *testing.T) {
 	env := sessionEnv(map[string]string{xdg.RuntimeDirEnv: sockdir.Dir(t)})
 	ctx, cancel := context.WithTimeout(t.Context(), 2*keyringPoll)
 	defer cancel()
-	if err := AwaitLoginKeyring(ctx, env, Secret{Password: []byte("pw")}); !errors.Is(err, errNoKeyring) || !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := AwaitLoginKeyring(ctx, env, Secret{Password: []byte("pw")}); !errors.Is(err, errNoKeyring) || !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("no keyring = %v, want errNoKeyring and the deadline", err)
 	}
 
 	serveSecrets(t, env, secretsUnlocker{got: make(chan string, 1)})
-	if err := AwaitLoginKeyring(t.Context(), env, Secret{Password: []byte("wrong")}); !errors.Is(err, control.ErrWrongPassword) {
+	if _, err := AwaitLoginKeyring(t.Context(), env, Secret{Password: []byte("wrong")}); !errors.Is(err, control.ErrWrongPassword) {
 		t.Errorf("a wrong password = %v, want lys-secrets' refusal", err)
 	}
 
-	if err := AwaitLoginKeyring(t.Context(), sessionEnv(nil), Secret{Password: []byte("pw")}); err == nil || errors.Is(err, errNoKeyring) {
+	if _, err := AwaitLoginKeyring(t.Context(), sessionEnv(nil), Secret{Password: []byte("pw")}); err == nil || errors.Is(err, errNoKeyring) {
 		t.Errorf("no runtime dir = %v, want that error", err)
 	}
 }
@@ -243,13 +250,13 @@ func TestAChangedPasswordMovesTheLoginCollectionThenUnlocksIt(t *testing.T) {
 	u := secretsUnlocker{got: make(chan string, 4)}
 	go control.Serve(ctx, ln, u)
 	gnome := filepath.Join(sockdir.Dir(t), "absent")
-	if err := unlockLoginKeyring(secrets, gnome, Secret{Password: []byte("pw"), Previous: []byte("pw")}); err != nil {
+	if _, err := unlockLoginKeyring(secrets, gnome, Secret{Password: []byte("pw"), Previous: []byte("pw")}); err != nil {
 		t.Fatal(err)
 	}
 	if got := []string{<-u.got, <-u.got}; got[0] != "rekey pw -> pw" || got[1] != "pw" {
 		t.Errorf("lys-secrets saw %q, want the rekey and then the unlock with the new password", got)
 	}
-	if err := unlockLoginKeyring(secrets, gnome, Secret{Password: []byte("new"), Previous: []byte("wrong")}); err == nil || !strings.Contains(err.Error(), "new password") {
+	if _, err := unlockLoginKeyring(secrets, gnome, Secret{Password: []byte("new"), Previous: []byte("wrong")}); err == nil || !strings.Contains(err.Error(), "new password") {
 		t.Errorf("a rekey from a password that never opened it: %v", err)
 	}
 }

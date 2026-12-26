@@ -11,10 +11,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/xdisplay"
+	"github.com/stubbedev/lys/login/internal/auth"
+	"github.com/stubbedev/lys/secrets/control"
 )
 
 func stderrFile(t *testing.T) (*os.File, string) {
@@ -86,18 +89,18 @@ func runLogin(t *testing.T, login *pendingLogin, workerSide *channel, workerDoes
 
 func TestDaemonLogsTheWorkersKeyringFailureAsItsOwnWarning(t *testing.T) {
 	login, workerSide := pipedLogin(t)
-	unlocked := make(chan error, 1)
-	unlocked <- errors.New("denied")
+	unlocked := make(chan keyringHandover, 1)
+	unlocked <- keyringHandover{err: errors.New("denied"), took: 1500 * time.Millisecond}
 	got := runLogin(t, login, workerSide, func() { reportKeyring(workerSide, "alice", unlocked) })
-	if want := "dm: the login keyring of alice stays locked: denied\n"; got != want {
+	if want := "dm: the login keyring of alice stays locked after 1.5s: denied\n"; got != want {
 		t.Errorf("warnings = %q, want %q", got, want)
 	}
 }
 
 func TestDaemonWarnsOfNothingWhenTheKeyringUnlocks(t *testing.T) {
 	login, workerSide := pipedLogin(t)
-	unlocked := make(chan error, 1)
-	unlocked <- nil
+	unlocked := make(chan keyringHandover, 1)
+	unlocked <- keyringHandover{handover: auth.ToLysSecrets{Unlocked: control.Opened}, took: time.Millisecond}
 	got := runLogin(t, login, workerSide, func() { reportKeyring(workerSide, "alice", unlocked) })
 	if got != "" {
 		t.Errorf("warnings = %q, want none", got)

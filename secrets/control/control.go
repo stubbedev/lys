@@ -9,7 +9,7 @@
 // Wire format: the client sends one request byte, then each of the
 // request's passwords as a big-endian u32 length and the bytes (unlock:
 // the password; rekey: the old password, then the new); the server
-// answers one status byte.
+// answers one status byte, which for an unlock tells what it did.
 package control
 
 import (
@@ -38,7 +38,39 @@ const (
 	statusOK byte = iota
 	statusWrongPassword
 	statusFailed
+	statusWasUnlocked
+	statusCreated
 )
+
+// Unlocked is what an unlock did with the login collection.
+type Unlocked byte
+
+// What an unlock does.
+const (
+	// Opened is the password opening the locked login collection.
+	Opened Unlocked = iota + 1
+	// WasUnlocked is the login collection unlocked already, by a dialog or
+	// an earlier unlock: the password was not tried.
+	WasUnlocked
+	// Created is the login collection made with the password, there being
+	// none.
+	Created
+)
+
+// unlockedStatus is the status byte that answers each Unlocked.
+var unlockedStatus = [...]byte{Opened: statusOK, WasUnlocked: statusWasUnlocked, Created: statusCreated}
+
+func (u Unlocked) String() string {
+	switch u {
+	case Opened:
+		return "the password opened the login collection"
+	case WasUnlocked:
+		return "the login collection was unlocked already, so the password was not tried"
+	case Created:
+		return "the login collection was created with the password"
+	}
+	return fmt.Sprintf("unlock outcome %d", byte(u))
+}
 
 // maxPassword bounds what a client may send.
 const maxPassword = 4096
@@ -64,8 +96,9 @@ func SocketPath(env xdg.Env) (string, error) {
 // Login is the login collection as the socket serves it; a password that
 // does not open it is an error matching ErrWrongPassword.
 type Login interface {
-	// UnlockLogin unlocks it with the login password.
-	UnlockLogin(password []byte) error
+	// UnlockLogin unlocks it with the login password and tells what that
+	// did.
+	UnlockLogin(password []byte) (Unlocked, error)
 	// RekeyLogin moves it from the login password old to next.
 	RekeyLogin(old, next []byte) error
 }
@@ -87,8 +120,7 @@ func Serve(ctx context.Context, ln *usersock.Listener, l Login) {
 
 func handle(conn *net.UnixConn, l Login) error {
 	_ = conn.SetDeadline(time.Now().Add(timeout))
-	err := answer(conn, l)
-	status := statusOK
+	status, err := answer(conn, l)
 	switch {
 	case errors.Is(err, ErrWrongPassword):
 		status = statusWrongPassword
@@ -99,39 +131,42 @@ func handle(conn *net.UnixConn, l Login) error {
 	return err
 }
 
-func answer(r io.Reader, l Login) error {
+// answer reads one request and does it, returning the status that answers
+// a request done.
+func answer(r io.Reader, l Login) (byte, error) {
 	var req [1]byte
 	if _, err := io.ReadFull(r, req[:]); err != nil {
-		return fmt.Errorf("read the request: %w", err)
+		return 0, fmt.Errorf("read the request: %w", err)
 	}
 	switch request(req[0]) {
 	case requestUnlock:
 		password, err := readPassword(r)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		defer clear(password)
-		if err := l.UnlockLogin(password); err != nil {
-			return fmt.Errorf("unlock the login collection: %w", err)
+		unlocked, err := l.UnlockLogin(password)
+		if err != nil {
+			return 0, fmt.Errorf("unlock the login collection: %w", err)
 		}
-		return nil
+		return unlockedStatus[unlocked], nil
 	case requestRekey:
 		old, err := readPassword(r)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		defer clear(old)
 		next, err := readPassword(r)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		defer clear(next)
 		if err := l.RekeyLogin(old, next); err != nil {
-			return fmt.Errorf("move the login collection to the new password: %w", err)
+			return 0, fmt.Errorf("move the login collection to the new password: %w", err)
 		}
-		return nil
+		return statusOK, nil
 	default:
-		return fmt.Errorf("unknown request %d", req[0])
+		return 0, fmt.Errorf("unknown request %d", req[0])
 	}
 }
 
@@ -173,11 +208,20 @@ func ReadPassword(r io.Reader) ([]byte, error) {
 	return password, nil
 }
 
-// Unlock hands password to the lys-secrets serving path. No server is
-// ErrNotRunning; a password that does not open the login collection is
-// ErrWrongPassword.
-func Unlock(path string, password []byte) error {
-	return send(path, requestUnlock, password)
+// Unlock hands password to the lys-secrets serving path and tells what it
+// did. No server is ErrNotRunning; a password that does not open the login
+// collection is ErrWrongPassword.
+func Unlock(path string, password []byte) (Unlocked, error) {
+	status, err := send(path, requestUnlock, password)
+	if err != nil {
+		return 0, err
+	}
+	for u, s := range unlockedStatus {
+		if u != 0 && s == status {
+			return Unlocked(u), nil
+		}
+	}
+	return 0, fmt.Errorf("control: lys-secrets answered the unlock with status %d", status)
 }
 
 // Rekey asks the lys-secrets serving path to move the login collection
@@ -185,23 +229,31 @@ func Unlock(path string, password []byte) error {
 // ErrNotRunning; an old password that does not open the login collection,
 // which next does not open either, is ErrWrongPassword.
 func Rekey(path string, old, next []byte) error {
-	return send(path, requestRekey, old, next)
+	status, err := send(path, requestRekey, old, next)
+	if err != nil {
+		return err
+	}
+	if status != statusOK {
+		return fmt.Errorf("control: lys-secrets answered the re-key with status %d", status)
+	}
+	return nil
 }
 
-func send(path string, req request, passwords ...[]byte) error {
+// send sends one request and returns the status byte of a request done.
+func send(path string, req request, passwords ...[]byte) (byte, error) {
 	size := 1
 	for _, p := range passwords {
 		if len(p) == 0 || len(p) > maxPassword {
-			return fmt.Errorf("control: a password of %d bytes is outside 1-%d", len(p), maxPassword)
+			return 0, fmt.Errorf("control: a password of %d bytes is outside 1-%d", len(p), maxPassword)
 		}
 		size += 4 + len(p)
 	}
 	conn, err := net.DialTimeout("unix", path, timeout)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
-			return ErrNotRunning
+			return 0, ErrNotRunning
 		}
-		return fmt.Errorf("control: connect to %s: %w", path, err)
+		return 0, fmt.Errorf("control: connect to %s: %w", path, err)
 	}
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(timeout))
@@ -212,18 +264,17 @@ func send(path string, req request, passwords ...[]byte) error {
 	}
 	defer clear(msg)
 	if _, err := conn.Write(msg); err != nil {
-		return fmt.Errorf("control: send the request: %w", err)
+		return 0, fmt.Errorf("control: send the request: %w", err)
 	}
 	status := make([]byte, 1)
 	if _, err := io.ReadFull(conn, status); err != nil {
-		return fmt.Errorf("control: read the answer: %w", err)
+		return 0, fmt.Errorf("control: read the answer: %w", err)
 	}
 	switch status[0] {
-	case statusOK:
-		return nil
 	case statusWrongPassword:
-		return ErrWrongPassword
-	default:
-		return errors.New("control: lys-secrets could not do it (see its log)")
+		return 0, ErrWrongPassword
+	case statusFailed:
+		return 0, errors.New("control: lys-secrets could not do it (see its log)")
 	}
+	return status[0], nil
 }

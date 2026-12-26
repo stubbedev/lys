@@ -100,6 +100,12 @@ type Config struct {
 	// ConfirmForeignReads asks the user before a program reads an item it
 	// does not own.
 	ConfirmForeignReads bool
+	// LoginHandover, when set, closes once lys-login has had its chance to
+	// hand over the login password after the service started: a prompt for
+	// the login collection's password waits for it, so a program that asks
+	// for a secret at login does not put a dialog up for the password lys-login
+	// is about to give.
+	LoginHandover <-chan struct{}
 	// Locked, when set, runs each time a collection locks, with its id, under
 	// the service's lock: it must not call back into the Service.
 	Locked func(id string)
@@ -380,8 +386,8 @@ func (s *Service) now() time.Time { return s.cfg.Now() }
 // wrong password matches both control.ErrWrongPassword and
 // keyring.ErrWrongPassword, and leaves it locked: the login password
 // changed, so the user is asked once for the previous one, to move the
-// collection to this one.
-func (s *Service) UnlockLogin(password []byte) error {
+// collection to this one. It tells what it did.
+func (s *Service) UnlockLogin(password []byte) (control.Unlocked, error) {
 	s.loginMu.Lock()
 	defer s.loginMu.Unlock()
 	s.mu.Lock()
@@ -389,27 +395,29 @@ func (s *Service) UnlockLogin(password []byte) error {
 	_, aliased := s.aliases["default"]
 	s.mu.Unlock()
 	if ok {
-		err := s.unlock(c, password)
+		unlocked, err := s.unlock(c, password)
 		switch {
 		case errors.Is(err, keyring.ErrWrongPassword):
 			s.offerRekey(password)
-			return fmt.Errorf("%w: %w", control.ErrWrongPassword, err)
+			return 0, fmt.Errorf("%w: %w", control.ErrWrongPassword, err)
 		case err == nil:
 			s.dropRekey()
 		}
-		return err
+		return unlocked, err
 	}
 	kr, err := keyring.New("Login", password, s.cfg.Derivation, s.now())
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if _, err := s.addCollection(func(func(string) bool) string { return LoginID }, kr); err != nil {
-		return err
+		return 0, err
 	}
 	if !aliased {
-		return s.setAlias("default", LoginID)
+		if err := s.setAlias("default", LoginID); err != nil {
+			return 0, err
+		}
 	}
-	return nil
+	return control.Created, nil
 }
 
 // unlock unlocks c and announces it, rewriting a file of the first format so it
@@ -417,25 +425,29 @@ func (s *Service) UnlockLogin(password []byte) error {
 // costs only that, so it does not fail the unlock. The lock is free while the
 // key is derived, which is what makes it take as long as it does, and while the
 // file is written; a second unlock of c waits for the first and pays nothing if
-// that one worked.
-func (s *Service) unlock(c *collection, password []byte) error {
+// that one worked. It tells whether the password opened c or found it
+// unlocked.
+func (s *Service) unlock(c *collection, password []byte) (control.Unlocked, error) {
 	c.writer.Lock()
 	defer c.writer.Unlock()
 	s.mu.Lock()
 	if s.colls[c.id] != c {
 		s.mu.Unlock()
-		return fmt.Errorf("unlock collection %s: %w", c.id, keyring.ErrChanged)
+		return 0, fmt.Errorf("unlock collection %s: %w", c.id, keyring.ErrChanged)
 	}
 	if !c.kr.Locked() {
 		s.mu.Unlock()
-		return nil
+		return control.WasUnlocked, nil
 	}
 	opening, err := c.kr.BeginUnlock()
 	s.mu.Unlock()
 	if err != nil {
-		return err
+		return 0, err
 	}
-	return s.finishUnlock(c, password, opening)
+	if err := s.finishUnlock(c, password, opening); err != nil {
+		return 0, err
+	}
+	return control.Opened, nil
 }
 
 func (s *Service) finishUnlock(c *collection, password []byte, opening *keyring.Opening) error {

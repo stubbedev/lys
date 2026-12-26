@@ -201,7 +201,7 @@ func run(t *testing.T, stdin string, name string, args ...string) (string, error
 func TestSecretToolStoresLooksUpAndClears(t *testing.T) {
 	tool := requireTool(t, "secret-tool")
 	f := newFixture(t)
-	if err := f.svc.UnlockLogin([]byte("login-pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("login-pw")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := run(t, "s3cret", tool, "store", "--label=Git token", "service", "git", "user", "me"); err != nil {
@@ -268,7 +268,7 @@ func TestSecretToolCreatesTheDefaultCollection(t *testing.T) {
 func TestLockedCollectionPromptsForItsPassword(t *testing.T) {
 	tool := requireTool(t, "secret-tool")
 	f := newFixture(t)
-	if err := f.svc.UnlockLogin([]byte("right")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("right")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := run(t, "v", tool, "store", "--label=x", "k", "v"); err != nil {
@@ -300,7 +300,7 @@ func TestPythonSecretStorageOverDH(t *testing.T) {
 		t.Skip("python secretstorage is not installed (the nix dev shell carries it)")
 	}
 	f := newFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	script := `
@@ -335,7 +335,7 @@ func TestGitCredentialLibsecret(t *testing.T) {
 	for _, confirm := range []bool{false, true} {
 		f := &fixture{bus: dbustest.Session(t), dir: t.TempDir(), prompter: &fakePrompter{}, confirm: confirm}
 		f.start(t)
-		if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+		if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 			t.Fatal(err)
 		}
 		cred := "protocol=https\nhost=example.com\nusername=me\npassword=git-pw\n\n"
@@ -373,7 +373,7 @@ func TestGitCredentialLibsecret(t *testing.T) {
 func TestRestartKeepsItemsBehindThePassword(t *testing.T) {
 	tool := requireTool(t, "secret-tool")
 	f := newFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := run(t, "kept", tool, "store", "--label=x", "k", "v"); err != nil {
@@ -384,13 +384,13 @@ func TestRestartKeepsItemsBehindThePassword(t *testing.T) {
 	if !f.svc.colls[LoginID].kr.Locked() {
 		t.Fatal("a restarted service is unlocked")
 	}
-	if err := f.svc.UnlockLogin([]byte("nope")); !errors.Is(err, keyring.ErrWrongPassword) || !errors.Is(err, control.ErrWrongPassword) {
+	if _, err := f.svc.UnlockLogin([]byte("nope")); !errors.Is(err, keyring.ErrWrongPassword) || !errors.Is(err, control.ErrWrongPassword) {
 		t.Fatalf("UnlockLogin(wrong) = %v", err)
 	}
 	if !f.svc.colls[LoginID].kr.Locked() {
 		t.Fatal("a wrong password unlocked it")
 	}
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := run(t, "", tool, "lookup", "k", "v"); err != nil || got != "kept" {
@@ -418,7 +418,7 @@ func TestStartLeavesAnotherProviderAlone(t *testing.T) {
 // client leaves the bus.
 func TestSessionsBelongToTheirClient(t *testing.T) {
 	f := newFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	alice, mallory := f.bus.Conn(t), f.bus.Conn(t)
@@ -465,7 +465,7 @@ func requireGone(t *testing.T, client, conn *dbus.Conn, path dbus.ObjectPath, me
 
 func TestFailedStartLeavesNothingExported(t *testing.T) {
 	f := newFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	f.svc.Close()
@@ -495,7 +495,7 @@ func TestFailedStartLeavesNothingExported(t *testing.T) {
 
 func TestCloseUnexportsTheService(t *testing.T) {
 	f := newFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	client := f.bus.Conn(t)

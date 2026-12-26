@@ -42,7 +42,7 @@ func Start(t testing.TB, conn *dbus.Conn, password string) *Server {
 		t.Fatalf("secretstest: start the Secret Service: %v", err)
 	}
 	t.Cleanup(svc.Close)
-	if err := svc.UnlockLogin([]byte(password)); err != nil {
+	if _, err := svc.UnlockLogin([]byte(password)); err != nil {
 		t.Fatalf("secretstest: unlock the login collection: %v", err)
 	}
 	return &Server{svc: svc, prompts: p, dir: dir}

@@ -24,7 +24,7 @@ import (
 func loginWithItem(t *testing.T) (*fixture, uint32) {
 	t.Helper()
 	f := newFixture(t)
-	if err := f.svc.UnlockLogin([]byte("old")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("old")); err != nil {
 		t.Fatal(err)
 	}
 	var id uint32
@@ -74,7 +74,7 @@ func (f *fixture) rekeyDialogClosed(t *testing.T) {
 func TestAChangedLoginPasswordAsksOnceForThePreviousOne(t *testing.T) {
 	f, id := loginWithItem(t)
 	f.prompter.script("typo", "old")
-	if err := f.svc.UnlockLogin([]byte("new")); !errors.Is(err, control.ErrWrongPassword) {
+	if _, err := f.svc.UnlockLogin([]byte("new")); !errors.Is(err, control.ErrWrongPassword) {
 		t.Fatalf("the new password before the re-key = %v", err)
 	}
 	f.rekeyDialogClosed(t)
@@ -87,7 +87,7 @@ func TestAChangedLoginPasswordAsksOnceForThePreviousOne(t *testing.T) {
 
 	f.prompter.script()
 	f.svc.LockCollections()
-	if err := f.svc.UnlockLogin([]byte("new")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("new")); err != nil {
 		t.Fatalf("the new password after the re-key = %v", err)
 	}
 	if got := f.prompter.log(); len(got) != 0 {
@@ -95,11 +95,11 @@ func TestAChangedLoginPasswordAsksOnceForThePreviousOne(t *testing.T) {
 	}
 	f.svc.Close()
 	f.start(t)
-	if err := f.svc.UnlockLogin([]byte("new")); err != nil || f.loginSecret(t, id) != "s3cret" {
+	if _, err := f.svc.UnlockLogin([]byte("new")); err != nil || f.loginSecret(t, id) != "s3cret" {
 		t.Errorf("after a restart the new password = %v", err)
 	}
 	f.svc.LockCollections()
-	if err := f.svc.UnlockLogin([]byte("old")); !errors.Is(err, keyring.ErrWrongPassword) {
+	if _, err := f.svc.UnlockLogin([]byte("old")); !errors.Is(err, keyring.ErrWrongPassword) {
 		t.Errorf("the old password after the re-key = %v", err)
 	}
 }
@@ -108,7 +108,7 @@ func TestKeepingTheOldPasswordLeavesTheFileAsItWas(t *testing.T) {
 	f, _ := loginWithItem(t)
 	before := f.loginFile(t)
 	f.prompter.script("")
-	if err := f.svc.UnlockLogin([]byte("new")); !errors.Is(err, control.ErrWrongPassword) {
+	if _, err := f.svc.UnlockLogin([]byte("new")); !errors.Is(err, control.ErrWrongPassword) {
 		t.Fatalf("the new password = %v", err)
 	}
 	f.rekeyDialogClosed(t)
@@ -121,7 +121,7 @@ func TestKeepingTheOldPasswordLeavesTheFileAsItWas(t *testing.T) {
 	if !f.loginLocked() {
 		t.Error("keeping the old password unlocked the collection")
 	}
-	if err := f.svc.UnlockLogin([]byte("old")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("old")); err != nil {
 		t.Errorf("the old password after keeping it = %v", err)
 	}
 }
@@ -148,7 +148,7 @@ func TestTheWaitingNewPasswordIsDestroyedWhicheverButtonIsPressed(t *testing.T) 
 		f, _ := loginWithItem(t)
 		h := &heldPrompter{fakePrompter: f.prompter, shown: make(chan struct{}, 1), answers: make(chan string)}
 		f.svc.cfg.Prompter = h
-		if err := f.svc.UnlockLogin([]byte("new")); !errors.Is(err, control.ErrWrongPassword) {
+		if _, err := f.svc.UnlockLogin([]byte("new")); !errors.Is(err, control.ErrWrongPassword) {
 			t.Fatalf("the new password = %v", err)
 		}
 		waittest.For(t, h.shown, "the re-key dialog to show")
@@ -173,16 +173,16 @@ func TestASecondWrongLoginPasswordReplacesTheOneTheDialogWaitsWith(t *testing.T)
 	f, id := loginWithItem(t)
 	h := &heldPrompter{fakePrompter: f.prompter, shown: make(chan struct{}, 2), answers: make(chan string)}
 	f.svc.cfg.Prompter = h
-	_ = f.svc.UnlockLogin([]byte("first"))
+	_, _ = f.svc.UnlockLogin([]byte("first"))
 	<-h.shown
-	_ = f.svc.UnlockLogin([]byte("second"))
+	_, _ = f.svc.UnlockLogin([]byte("second"))
 	h.answers <- "old"
 	f.rekeyDialogClosed(t)
 	if len(h.shown) != 0 {
 		t.Error("a second wrong password showed a second dialog")
 	}
 	f.svc.LockCollections()
-	if err := f.svc.UnlockLogin([]byte("second")); err != nil || f.loginSecret(t, id) != "s3cret" {
+	if _, err := f.svc.UnlockLogin([]byte("second")); err != nil || f.loginSecret(t, id) != "s3cret" {
 		t.Errorf("the newest login password after the re-key = %v", err)
 	}
 }
@@ -207,7 +207,7 @@ func TestRekeyLoginNeedsNoDialogAndIsSafeTwice(t *testing.T) {
 		t.Errorf("RekeyLogin asked %v", got)
 	}
 	f.svc.LockCollections()
-	if err := f.svc.UnlockLogin([]byte("newer")); err != nil || f.loginSecret(t, id) != "s3cret" {
+	if _, err := f.svc.UnlockLogin([]byte("newer")); err != nil || f.loginSecret(t, id) != "s3cret" {
 		t.Errorf("the newest password = %v", err)
 	}
 }
@@ -232,7 +232,7 @@ func TestACrashDuringARekeyLeavesTheOldFileOrTheNew(t *testing.T) {
 	f.svc.disk.write = atomicfile.WriteFileDurable
 	f.svc.Close()
 	f.start(t)
-	if err := f.svc.UnlockLogin([]byte("old")); err != nil || f.loginSecret(t, id) != "s3cret" {
+	if _, err := f.svc.UnlockLogin([]byte("old")); err != nil || f.loginSecret(t, id) != "s3cret" {
 		t.Fatalf("the old password after a failed re-key = %v", err)
 	}
 	if err := f.svc.RekeyLogin([]byte("old"), []byte("new")); err != nil {
@@ -274,12 +274,12 @@ func TestTheRekeyDialogIsTakenDownWhenTheLoginPasswordOpensIt(t *testing.T) {
 	f, _ := loginWithItem(t)
 	h := &heldPrompter{fakePrompter: f.prompter, shown: make(chan struct{}, 1), answers: make(chan string)}
 	f.svc.cfg.Prompter = h
-	_ = f.svc.UnlockLogin([]byte("new"))
+	_, _ = f.svc.UnlockLogin([]byte("new"))
 	<-h.shown
 	f.svc.rekey.mu.Lock()
 	waiting := f.svc.rekey.next
 	f.svc.rekey.mu.Unlock()
-	if err := f.svc.UnlockLogin([]byte("old")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("old")); err != nil {
 		t.Fatal(err)
 	}
 	f.rekeyDialogClosed(t)

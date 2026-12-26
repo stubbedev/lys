@@ -82,8 +82,8 @@ func fakeKeyringMain(kind, answer string) error {
 
 type fileUnlocker string
 
-func (f fileUnlocker) UnlockLogin(pw []byte) error {
-	return os.WriteFile(string(f), pw, 0o600)
+func (f fileUnlocker) UnlockLogin(pw []byte) (control.Unlocked, error) {
+	return control.Opened, os.WriteFile(string(f), pw, 0o600)
 }
 
 func (f fileUnlocker) RekeyLogin(_, next []byte) error {
@@ -293,7 +293,7 @@ func untilLastActivationAsked(t *testing.T, b *activatableBus) context.Context {
 
 func TestAwaitActivatesTheKeyringNoClientAskedFor(t *testing.T) {
 	b := startActivatableBus(t, fakeService{secretbus.BusName, "gnome", "ok"})
-	if err := AwaitLoginKeyring(testDeadline(t, 15*time.Second), b.env, Secret{Password: []byte("pw")}); err != nil {
+	if _, err := AwaitLoginKeyring(testDeadline(t, 15*time.Second), b.env, Secret{Password: []byte("pw")}); err != nil {
 		t.Fatalf("AwaitLoginKeyring = %v", err)
 	}
 	if got := b.got(t, "gnome"); got != "pw" {
@@ -303,7 +303,7 @@ func TestAwaitActivatesTheKeyringNoClientAskedFor(t *testing.T) {
 
 func TestAwaitActivatesGnomeKeyringByItsOwnName(t *testing.T) {
 	b := startActivatableBus(t, fakeService{gnomeKeyringName, "gnome", "ok"})
-	if err := AwaitLoginKeyring(testDeadline(t, 15*time.Second), b.env, Secret{Password: []byte("pw")}); err != nil {
+	if _, err := AwaitLoginKeyring(testDeadline(t, 15*time.Second), b.env, Secret{Password: []byte("pw")}); err != nil {
 		t.Fatalf("AwaitLoginKeyring = %v", err)
 	}
 	if got := b.got(t, "gnome"); got != "pw" {
@@ -316,7 +316,7 @@ func TestAwaitActivatesOnTheNamedBus(t *testing.T) {
 	elsewhere := filepath.Join(sockdir.Dir(t), "elsewhere")
 	b.startDaemon(t, elsewhere, fakeService{secretbus.BusName, "gnome", "ok"})
 	env := sessionEnv(map[string]string{xdg.RuntimeDirEnv: b.runtime, dbusx.SessionBusEnv: "unix:path=" + elsewhere})
-	if err := AwaitLoginKeyring(testDeadline(t, 15*time.Second), env, Secret{Password: []byte("pw")}); err != nil {
+	if _, err := AwaitLoginKeyring(testDeadline(t, 15*time.Second), env, Secret{Password: []byte("pw")}); err != nil {
 		t.Fatalf("AwaitLoginKeyring = %v", err)
 	}
 	if got := b.got(t, "gnome"); got != "pw" {
@@ -329,7 +329,8 @@ func TestAwaitWaitsForASessionBusThatStartsLate(t *testing.T) {
 	b := &activatableBus{runtime: runtime, marks: t.TempDir(), env: sessionEnv(map[string]string{xdg.RuntimeDirEnv: runtime})}
 	errs := make(chan error, 1)
 	go func() {
-		errs <- AwaitLoginKeyring(testDeadline(t, 15*time.Second), b.env, Secret{Password: []byte("pw")})
+		_, err := AwaitLoginKeyring(testDeadline(t, 15*time.Second), b.env, Secret{Password: []byte("pw")})
+		errs <- err
 	}()
 	time.Sleep(3 * keyringPoll)
 	select {
@@ -352,7 +353,7 @@ func TestAwaitActivatesLysSecretsBeforeGnomeKeyring(t *testing.T) {
 		fakeService{secretbus.BusName, "gnome", "ok"},
 		fakeService{gnomeKeyringName, "gnome", "ok"},
 	)
-	if err := AwaitLoginKeyring(testDeadline(t, 15*time.Second), b.env, Secret{Password: []byte("pw")}); err != nil {
+	if _, err := AwaitLoginKeyring(testDeadline(t, 15*time.Second), b.env, Secret{Password: []byte("pw")}); err != nil {
 		t.Fatalf("AwaitLoginKeyring = %v", err)
 	}
 	if got := b.got(t, secretbus.Program); got != "pw" {
@@ -365,7 +366,7 @@ func TestAwaitActivatesLysSecretsBeforeGnomeKeyring(t *testing.T) {
 
 func TestAwaitReportsADeniedPasswordAtOnce(t *testing.T) {
 	b := startActivatableBus(t, fakeService{secretbus.BusName, "gnome", "denied"})
-	err := AwaitLoginKeyring(testDeadline(t, 15*time.Second), b.env, Secret{Password: []byte("wrong")})
+	_, err := AwaitLoginKeyring(testDeadline(t, 15*time.Second), b.env, Secret{Password: []byte("wrong")})
 	if err == nil || !strings.Contains(err.Error(), "denied") || errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("a refused password = %v, want the denial before the deadline", err)
 	}
@@ -373,7 +374,7 @@ func TestAwaitReportsADeniedPasswordAtOnce(t *testing.T) {
 
 func TestAwaitWithoutAnyKeyringSaysSo(t *testing.T) {
 	b := startActivatableBus(t)
-	err := AwaitLoginKeyring(untilLastActivationAsked(t, b), b.env, Secret{Password: []byte("pw")})
+	_, err := AwaitLoginKeyring(untilLastActivationAsked(t, b), b.env, Secret{Password: []byte("pw")})
 	for _, want := range []error{errNoKeyring, errActivationsAsked} {
 		if !errors.Is(err, want) {
 			t.Errorf("no keyring = %v, want %v", err, want)
@@ -386,7 +387,7 @@ func TestAwaitWithoutAnyKeyringSaysSo(t *testing.T) {
 
 func TestAwaitWithoutASessionBusNamesIt(t *testing.T) {
 	runtime := sockdir.Dir(t)
-	err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), sessionEnv(map[string]string{xdg.RuntimeDirEnv: runtime}), Secret{Password: []byte("pw")})
+	_, err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), sessionEnv(map[string]string{xdg.RuntimeDirEnv: runtime}), Secret{Password: []byte("pw")})
 	if !errors.Is(err, errNoKeyring) || !strings.Contains(err.Error(), "no session bus at unix:path="+runtime) {
 		t.Errorf("no bus = %v, want the derived address named", err)
 	}
@@ -394,7 +395,7 @@ func TestAwaitWithoutASessionBusNamesIt(t *testing.T) {
 
 func TestAwaitFailingActivationIsReported(t *testing.T) {
 	b := startActivatableBus(t, fakeService{secretbus.BusName, "failing", "exit"})
-	err := AwaitLoginKeyring(untilLastActivationAsked(t, b), b.env, Secret{Password: []byte("pw")})
+	_, err := AwaitLoginKeyring(untilLastActivationAsked(t, b), b.env, Secret{Password: []byte("pw")})
 	if !errors.Is(err, errNoKeyring) || !errors.Is(err, errActivationsAsked) || !strings.Contains(err.Error(), secretbus.BusName+": ") || !strings.Contains(err.Error(), "exited with status 1") {
 		t.Errorf("a failing activation = %v, want its reason", err)
 	}
@@ -436,7 +437,7 @@ func ownCollection(t *testing.T, b *activatableBus, locked bool) {
 func TestAwaitNamesAnotherLockedProvider(t *testing.T) {
 	b := startActivatableBus(t)
 	ownCollection(t, b, true)
-	err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")})
+	_, err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")})
 	comm, commErr := os.ReadFile("/proc/self/comm")
 	if commErr != nil {
 		t.Fatal(commErr)
@@ -446,11 +447,15 @@ func TestAwaitNamesAnotherLockedProvider(t *testing.T) {
 	}
 }
 
-func TestAwaitAcceptsAnotherUnlockedProvider(t *testing.T) {
+// A provider lys-login does not know, unlocked without the password, is no
+// failure, and it is reported as what it is: the password went nowhere.
+func TestAwaitReportsAnotherUnlockedProvider(t *testing.T) {
 	b := startActivatableBus(t)
 	ownCollection(t, b, false)
-	if err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")}); err != nil {
-		t.Errorf("an unlocked provider = %v, want no warning", err)
+	handover, err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")})
+	elsewhere, ok := handover.(UnlockedElsewhere)
+	if err != nil || !ok || !strings.Contains(elsewhere.Provider, secretbus.BusName) {
+		t.Errorf("an unlocked provider = %v, %v, want it reported unlocked without the password", handover, err)
 	}
 }
 
@@ -460,7 +465,7 @@ func TestAwaitNamesAProviderWithoutADefaultCollection(t *testing.T) {
 		if _, err := b.conn(t).RequestName(secretbus.BusName, dbus.NameFlagDoNotQueue); err != nil {
 			t.Fatal(err)
 		}
-		err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")})
+		_, err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")})
 		if !errors.Is(err, errNoKeyring) || !strings.Contains(err.Error(), "did not say whether it is locked") {
 			t.Errorf("no Secret Service = %v, want that said", err)
 		}
@@ -474,7 +479,7 @@ func TestAwaitNamesAProviderWithoutADefaultCollection(t *testing.T) {
 		if _, err := conn.RequestName(secretbus.BusName, dbus.NameFlagDoNotQueue); err != nil {
 			t.Fatal(err)
 		}
-		err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")})
+		_, err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")})
 		if !errors.Is(err, errNoKeyring) || !strings.Contains(err.Error(), "no default alias") {
 			t.Errorf("no default alias = %v, want that said", err)
 		}
@@ -507,7 +512,7 @@ func ownKWallet(t *testing.T, b *activatableBus, open bool) {
 func TestAwaitAcceptsAWalletPamKwalletOpened(t *testing.T) {
 	b := startActivatableBus(t)
 	ownKWallet(t, b, true)
-	if err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")}); err != nil {
+	if _, err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")}); err != nil {
 		t.Errorf("an open wallet = %v, want no warning", err)
 	}
 }
@@ -515,7 +520,7 @@ func TestAwaitAcceptsAWalletPamKwalletOpened(t *testing.T) {
 func TestAwaitNamesAClosedWallet(t *testing.T) {
 	b := startActivatableBus(t)
 	ownKWallet(t, b, false)
-	err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")})
+	_, err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")})
 	if !errors.Is(err, errNoKeyring) || !strings.Contains(err.Error(), kwalletServices[0].name) || !strings.Contains(err.Error(), "pam_kwallet") {
 		t.Errorf("a closed wallet = %v, want KWallet and pam_kwallet named", err)
 	}
@@ -523,7 +528,7 @@ func TestAwaitNamesAClosedWallet(t *testing.T) {
 
 func TestAwaitNamesAnInstalledKWalletWithoutStartingIt(t *testing.T) {
 	b := startActivatableBus(t, fakeService{kwalletServices[1].name, "kwallet", "ok"})
-	err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")})
+	_, err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")})
 	if !errors.Is(err, errNoKeyring) || !strings.Contains(err.Error(), kwalletServices[1].name+" is installed") {
 		t.Errorf("a dormant KWallet = %v, want it named", err)
 	}
@@ -535,21 +540,21 @@ func TestAwaitNamesAnInstalledKWalletWithoutStartingIt(t *testing.T) {
 func TestLockScreenWaitOnlyForWhatActivationStarted(t *testing.T) {
 	t.Run("nothing activatable ends at once", func(t *testing.T) {
 		b := startActivatableBus(t)
-		err := awaitKeyring(testDeadline(t, unlockKeyringWait), b.env, Secret{Password: []byte("pw")}, waitForActivation)
+		_, err := awaitKeyring(testDeadline(t, unlockKeyringWait), b.env, Secret{Password: []byte("pw")}, waitForActivation)
 		if !errors.Is(err, errNoKeyring) || errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("no keyring = %v, want it said before the deadline", err)
 		}
 	})
 	t.Run("no bus ends at once", func(t *testing.T) {
 		env := sessionEnv(map[string]string{xdg.RuntimeDirEnv: sockdir.Dir(t)})
-		err := awaitKeyring(testDeadline(t, unlockKeyringWait), env, Secret{Password: []byte("pw")}, waitForActivation)
+		_, err := awaitKeyring(testDeadline(t, unlockKeyringWait), env, Secret{Password: []byte("pw")}, waitForActivation)
 		if !errors.Is(err, errNoKeyring) || !strings.Contains(err.Error(), "no session bus") || errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("no bus = %v, want it said before the deadline", err)
 		}
 	})
 	t.Run("an activated keyring gets the password", func(t *testing.T) {
 		b := startActivatableBus(t, fakeService{secretbus.BusName, "gnome", "ok"})
-		if err := awaitKeyring(testDeadline(t, 15*time.Second), b.env, Secret{Password: []byte("pw")}, waitForActivation); err != nil {
+		if _, err := awaitKeyring(testDeadline(t, 15*time.Second), b.env, Secret{Password: []byte("pw")}, waitForActivation); err != nil {
 			t.Fatalf("awaitKeyring = %v", err)
 		}
 		if got := b.got(t, "gnome"); got != "pw" {
@@ -621,14 +626,15 @@ func TestAwaitReadsTheCollectionBehindAFirstEmptyAlias(t *testing.T) {
 	t.Run("unlocked", func(t *testing.T) {
 		b := startActivatableBus(t)
 		ownRacingCollection(t, b, false)
-		if err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")}); err != nil {
-			t.Errorf("an unlocked keyring = %v, want no warning", err)
+		handover, err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")})
+		if _, ok := handover.(UnlockedElsewhere); err != nil || !ok {
+			t.Errorf("an unlocked keyring = %v, %v, want it reported unlocked without the password", handover, err)
 		}
 	})
 	t.Run("locked", func(t *testing.T) {
 		b := startActivatableBus(t)
 		ownRacingCollection(t, b, true)
-		err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")})
+		_, err := AwaitLoginKeyring(testDeadline(t, 2*keyringPoll), b.env, Secret{Password: []byte("pw")})
 		if !errors.Is(err, errNoKeyring) || !strings.Contains(err.Error(), "default collection is locked") {
 			t.Errorf("a locked keyring = %v, want it reported locked", err)
 		}

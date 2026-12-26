@@ -73,6 +73,11 @@ import (
 // vaultDevice is the name the Bitwarden account's device list shows.
 const vaultDevice = secretbus.Program
 
+// loginHandoverWindow is how long after it starts lys-secrets holds a prompt
+// for the login collection's password back, for lys-login, which starts it
+// at login and hands it the password at once, to unlock it first.
+const loginHandoverWindow = 2 * time.Second
+
 // options are the command line's settings.
 type options struct {
 	unlockFD            int
@@ -189,11 +194,13 @@ func run(o options) error {
 		defer func() { _ = alarm.Close() }()
 		lockIdle = &service.LockIdle{After: o.collectionLockAfter, Timer: alarm}
 	}
+	handover := make(chan struct{})
+	defer time.AfterFunc(loginHandoverWindow, func() { close(handover) }).Stop()
 	svc, err := service.Start(conn, service.Config{
 		Dir: filepath.Join(data, secretbus.Program), Derivation: keyring.Derivation{KDF: keyring.DefaultKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: memory}}, Prompter: dialogs,
 		Now: time.Now, Proc: kernfs.Proc, Self: keyring.Owner(self), Logf: log.Printf,
 		Vault:    vaultCollection{bw: bw, folder: o.vaultFolder},
-		LockIdle: lockIdle, ConfirmForeignReads: o.confirmForeignReads,
+		LockIdle: lockIdle, ConfirmForeignReads: o.confirmForeignReads, LoginHandover: handover,
 		Locked: func(id string) {
 			if a := agent.Load(); a != nil && id == service.LoginID {
 				a.Forget()
@@ -213,8 +220,10 @@ func run(o options) error {
 	secrets.Store(svc)
 
 	if password != nil {
-		if err := svc.UnlockLogin(password); err != nil {
+		if unlocked, err := svc.UnlockLogin(password); err != nil {
 			log.Printf("lys-secrets: the login password does not unlock the login collection: %v", err)
+		} else {
+			log.Printf("lys-secrets: the login password from --unlock-fd: %v", unlocked)
 		}
 		clear(password)
 	}

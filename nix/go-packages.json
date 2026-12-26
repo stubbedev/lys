@@ -12591,7 +12591,8 @@
       "lib/vtconsole/vtconsoletest",
       "lib/waittest",
       "lib/wmipc",
-      "login/internal/keyboard/keyboardtest"
+      "login/internal/keyboard/keyboardtest",
+      "secrets/control"
     ],
     "testExternal": [
       "crypto/rand",

@@ -47,9 +47,42 @@ const (
 func unlockOrRekey(secret Secret) {
 	ctx, cancel := context.WithTimeout(context.Background(), unlockKeyringWait)
 	defer cancel()
-	if err := awaitKeyring(ctx, xdg.OS, secret, waitForActivation); err != nil {
+	handover, err := awaitKeyring(ctx, xdg.OS, secret, waitForActivation)
+	if err != nil {
 		log.Printf("keyring: could not unlock the login keyring: %v", err)
+		return
 	}
+	log.Printf("keyring: %v", handover)
+}
+
+// Handover is where the login password went.
+type Handover interface {
+	fmt.Stringer
+	handover()
+}
+
+// ToLysSecrets is the password handed to lys-secrets, which did Unlocked
+// with it.
+type ToLysSecrets struct{ Unlocked control.Unlocked }
+
+// ToGnomeKeyring is the password handed to gnome-keyring, which unlocked its
+// login keyring with it or found it unlocked; it does not tell which.
+type ToGnomeKeyring struct{}
+
+// UnlockedElsewhere is no keyring lys-login knows taking the password, and
+// Provider, the one on the session bus, unlocked without it.
+type UnlockedElsewhere struct{ Provider string }
+
+func (ToLysSecrets) handover()      {}
+func (ToGnomeKeyring) handover()    {}
+func (UnlockedElsewhere) handover() {}
+
+func (h ToLysSecrets) String() string { return "lys-secrets took the password: " + h.Unlocked.String() }
+
+func (ToGnomeKeyring) String() string { return "gnome-keyring took the password" }
+
+func (h UnlockedElsewhere) String() string {
+	return "no keyring took the password, and " + h.Provider + " is unlocked without it"
 }
 
 // keyringPoll spaces the attempts of a wait for a keyring.
@@ -58,9 +91,9 @@ const keyringPoll = 250 * time.Millisecond
 // AwaitLoginKeyring is unlockOrRekey for a session with
 // environment env that is still starting: it activates a keyring on the
 // session's bus and tries until lys-secrets or gnome-keyring answers,
-// and returns what that keyring said, or what it found instead when
+// and returns where the password went, or what it found instead when
 // none answered before ctx ended.
-func AwaitLoginKeyring(ctx context.Context, env xdg.Env, secret Secret) error {
+func AwaitLoginKeyring(ctx context.Context, env xdg.Env, secret Secret) (Handover, error) {
 	return awaitKeyring(ctx, env, secret, waitForSession)
 }
 
@@ -73,18 +106,18 @@ const (
 	waitForActivation
 )
 
-func awaitKeyring(ctx context.Context, env xdg.Env, secret Secret, patience keyringPatience) error {
+func awaitKeyring(ctx context.Context, env xdg.Env, secret Secret, patience keyringPatience) (Handover, error) {
 	secrets, gnome, err := keyringSockets(env)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	absent := unlockLoginKeyring(secrets, gnome, secret)
+	handover, absent := unlockLoginKeyring(secrets, gnome, secret)
 	if !errors.Is(absent, errNoKeyring) {
-		return absent
+		return handover, absent
 	}
 	address, err := sessionBusAddress(env)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	bus := keyringBus{address: address}
 	defer bus.close()
@@ -99,9 +132,9 @@ func awaitKeyring(ctx context.Context, env xdg.Env, secret Secret, patience keyr
 			return bus.giveUp(ctx, absent)
 		case <-tick.C:
 		}
-		absent = unlockLoginKeyring(secrets, gnome, secret)
+		handover, absent = unlockLoginKeyring(secrets, gnome, secret)
 		if !errors.Is(absent, errNoKeyring) {
-			return absent
+			return handover, absent
 		}
 	}
 }
@@ -110,28 +143,29 @@ func awaitKeyring(ctx context.Context, env xdg.Env, secret Secret, patience keyr
 var errNoKeyring = errors.New("neither lys-secrets nor gnome-keyring is running")
 
 // unlockLoginKeyring tries lys-secrets at secretsSock, then gnome-keyring
-// at gnomeSock when lys-secrets is not running.
-func unlockLoginKeyring(secretsSock, gnomeSock string, secret Secret) error {
-	err := lysSecretsUnlock(secretsSock, secret)
+// at gnomeSock when lys-secrets is not running, and tells which took the
+// password.
+func unlockLoginKeyring(secretsSock, gnomeSock string, secret Secret) (Handover, error) {
+	unlocked, err := lysSecretsUnlock(secretsSock, secret)
 	if err == nil {
-		return nil
+		return ToLysSecrets{Unlocked: unlocked}, nil
 	}
 	if !errors.Is(err, control.ErrNotRunning) {
-		return fmt.Errorf("lys-secrets: %w", err)
+		return nil, fmt.Errorf("lys-secrets: %w", err)
 	}
 	if err := gnomeKeyringUnlock(gnomeSock, secret); err != nil {
 		if errors.Is(err, errKeyringAbsent) {
-			return fmt.Errorf("%w: %w", errNoKeyring, err)
+			return nil, fmt.Errorf("%w: %w", errNoKeyring, err)
 		}
-		return fmt.Errorf("lys-secrets is not running, and gnome-keyring: %w", err)
+		return nil, fmt.Errorf("lys-secrets is not running, and gnome-keyring: %w", err)
 	}
-	return nil
+	return ToGnomeKeyring{}, nil
 }
 
-func lysSecretsUnlock(sock string, secret Secret) error {
+func lysSecretsUnlock(sock string, secret Secret) (control.Unlocked, error) {
 	if secret.Previous != nil {
 		if err := control.Rekey(sock, secret.Previous, secret.Password); err != nil {
-			return fmt.Errorf("move the login collection to the new password: %w", err)
+			return 0, fmt.Errorf("move the login collection to the new password: %w", err)
 		}
 		log.Printf("keyring: lys-secrets moved the login collection to the new password")
 	}

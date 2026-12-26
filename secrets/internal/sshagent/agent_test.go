@@ -256,7 +256,7 @@ func loginService(t *testing.T, bus *dbustest.Bus, dir string, a *atomic.Pointer
 		t.Fatal(err)
 	}
 	t.Cleanup(svc.Close)
-	if err := svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	return svc
@@ -319,7 +319,7 @@ func TestAnEncryptedKeyAsksOnceAndIsRememberedInTheLoginCollection(t *testing.T)
 	if !held.mem.Destroyed() {
 		t.Error("locking the login collection left the decrypted key")
 	}
-	if err := svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.Sign(public, []byte("data")); err != nil {

@@ -111,7 +111,7 @@ func (f *fixture) unlockThroughPrompt(t *testing.T, conn *dbus.Conn, path dbus.O
 func lockedLogin(t *testing.T, restart bool) (f *fixture, conn *dbus.Conn, item dbus.ObjectPath) {
 	t.Helper()
 	f = newFixture(t)
-	if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
 		t.Fatal(err)
 	}
 	conn = f.bus.Conn(t)
@@ -149,7 +149,7 @@ func TestDeletingALockedCollectionIsRefused(t *testing.T) {
 				if asked := f.prompter.log(); len(asked) != 0 {
 					t.Errorf("a refused Delete prompted: %v", asked)
 				}
-				if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
+				if _, err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
 					t.Fatal(err)
 				}
 				var secret Secret
@@ -238,7 +238,7 @@ func TestALockedCollectionRefusesEveryChange(t *testing.T) {
 
 func TestDeletingACollectionDestroysItsKey(t *testing.T) {
 	f := newFixture(t)
-	if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
 		t.Fatal(err)
 	}
 	f.svc.mu.Lock()
@@ -266,7 +266,7 @@ func TestATamperedCollectionIsNotAWrongPassword(t *testing.T) {
 	}
 	f.start(t)
 
-	err := f.svc.UnlockLogin([]byte(loginPassword))
+	_, err := f.svc.UnlockLogin([]byte(loginPassword))
 	if !errors.Is(err, keyring.ErrTampered) || errors.Is(err, control.ErrWrongPassword) {
 		t.Errorf("UnlockLogin = %v, want ErrTampered and not a wrong password", err)
 	}
@@ -289,7 +289,7 @@ func TestUnlockRewritesAFileOfTheFirstFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.start(t)
-	if err := f.svc.UnlockLogin([]byte("hunter2")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("hunter2")); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.loginFile(t); bytes.Equal(got, legacy) || got[7] != 2 {
@@ -298,7 +298,7 @@ func TestUnlockRewritesAFileOfTheFirstFormat(t *testing.T) {
 	f.svc.Lock()
 	f.svc.Close()
 	f.start(t)
-	if err := f.svc.UnlockLogin([]byte("hunter2")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("hunter2")); err != nil {
 		t.Errorf("the rewritten file does not open: %v", err)
 	}
 }
@@ -363,7 +363,7 @@ func TestAnAliasCannotMoveOntoALockedCollection(t *testing.T) {
 
 func TestAnAliasMovesBetweenUnlockedCollections(t *testing.T) {
 	f, conn, _ := lockedLogin(t, false)
-	if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
 		t.Fatal(err)
 	}
 	f.createCollection(t, conn, "other")
@@ -405,7 +405,7 @@ func idleFixture(t *testing.T, lock *LockIdle) (*fixture, *dbus.Conn, dbus.Objec
 	t.Helper()
 	f := idleService(t, lock)
 	conn := f.bus.Conn(t)
-	if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
 		t.Fatal(err)
 	}
 	var item, prompt dbus.ObjectPath
@@ -467,7 +467,7 @@ func TestIdleCollectionsLockOnlyOnceUnused(t *testing.T) {
 		t.Errorf("armed %d times with every collection locked, want none", got-arms)
 	}
 
-	if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
 		t.Fatal(err)
 	}
 	f.svc.lockIdle()
@@ -514,13 +514,13 @@ func TestCollectionsNoTimerWouldLockLockAtOnce(t *testing.T) {
 	timer := deadlinetest.NewTimer()
 	timer.Refuse(func(timerfd.Boot) error { return errors.New("no timer") })
 	f := idleService(t, &LockIdle{After: time.Hour, Timer: timer})
-	if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
 		t.Fatal(err)
 	}
 	waittest.Until(t, f.loginLocked, "the collection no timer would lock to lock")
 
 	timer.Refuse(func(timerfd.Boot) error { return nil })
-	if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
 		t.Fatal(err)
 	}
 	if f.loginLocked() || len(timer.Arms()) != 1 || len(f.svc.unarmed) != 0 {
@@ -535,7 +535,7 @@ func TestANewEmptyCollectionLocksWhenIdleToo(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = alarm.Close() })
 	f := idleService(t, &LockIdle{After: 50 * time.Millisecond, Timer: alarm})
-	if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
 		t.Fatal(err)
 	}
 	waittest.Until(t, f.loginLocked, "the new collection to lock")
@@ -543,7 +543,7 @@ func TestANewEmptyCollectionLocksWhenIdleToo(t *testing.T) {
 
 func TestLockCollectionsLeavesTheVaultOpen(t *testing.T) {
 	f, v := vaultFixture(t)
-	if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
 		t.Fatal(err)
 	}
 	if err := v.Unlock(context.Background(), "master"); err != nil {

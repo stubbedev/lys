@@ -432,7 +432,7 @@ type fakeLogin struct {
 	rekeyCalls int
 }
 
-func (f *fakeLogin) UnlockLogin([]byte) error { return nil }
+func (f *fakeLogin) UnlockLogin([]byte) (secrets.Unlocked, error) { return secrets.Opened, nil }
 
 func (f *fakeLogin) RekeyLogin(old, next []byte) error {
 	f.mu.Lock()

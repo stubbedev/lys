@@ -215,6 +215,15 @@ func (s *Service) promptUnlock(ctx context.Context, id string) bool {
 		if done {
 			return true
 		}
+		if id == LoginID && s.cfg.LoginHandover != nil {
+			select {
+			case <-opened:
+				return true
+			case <-s.cfg.LoginHandover:
+			case <-ctx.Done():
+				return false
+			}
+		}
 		password, ok, err := askUntilOpened(ctx, opened, func(ctx context.Context) ([]byte, bool, error) {
 			return s.cfg.Prompter.Password(ctx, id, try)
 		})
@@ -228,7 +237,7 @@ func (s *Service) promptUnlock(ctx context.Context, id string) bool {
 			s.logPromptErr("unlock "+id, err)
 			return false
 		}
-		err = s.unlock(c, password)
+		_, err = s.unlock(c, password)
 		clear(password)
 		switch {
 		case err == nil:

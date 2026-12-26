@@ -20,19 +20,21 @@ type fakeLogin struct {
 	want string
 	got  []string
 	err  error
+	// unlocked is what an unlock with the right password did.
+	unlocked Unlocked
 }
 
-func (f *fakeLogin) UnlockLogin(password []byte) error {
+func (f *fakeLogin) UnlockLogin(password []byte) (Unlocked, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.got = append(f.got, string(password))
 	if f.err != nil {
-		return f.err
+		return 0, f.err
 	}
 	if string(password) != f.want {
-		return ErrWrongPassword
+		return 0, ErrWrongPassword
 	}
-	return nil
+	return f.unlocked, nil
 }
 
 func (f *fakeLogin) RekeyLogin(old, next []byte) error {
@@ -64,25 +66,57 @@ func serve(t *testing.T, u Login) string {
 }
 
 func TestUnlockOverTheSocket(t *testing.T) {
-	u := &fakeLogin{want: "right"}
+	u := &fakeLogin{want: "right", unlocked: Opened}
 	path := serve(t, u)
-	if err := Unlock(path, []byte("wrong")); !errors.Is(err, ErrWrongPassword) {
-		t.Errorf("wrong password = %v", err)
+	if unlocked, err := Unlock(path, []byte("wrong")); !errors.Is(err, ErrWrongPassword) || unlocked != 0 {
+		t.Errorf("wrong password = %v, %v", unlocked, err)
 	}
-	if err := Unlock(path, []byte("right")); err != nil {
-		t.Errorf("right password = %v", err)
+	if unlocked, err := Unlock(path, []byte("right")); err != nil || unlocked != Opened {
+		t.Errorf("right password = %v, %v", unlocked, err)
 	}
 	if strings.Join(u.got, ",") != "wrong,right" {
 		t.Errorf("the server saw %v", u.got)
 	}
 	u.err = errors.New("disk full")
-	if err := Unlock(path, []byte("right")); err == nil || errors.Is(err, ErrWrongPassword) {
+	if _, err := Unlock(path, []byte("right")); err == nil || errors.Is(err, ErrWrongPassword) {
 		t.Errorf("a failing unlock = %v, want a generic failure", err)
 	}
 }
 
+// The client hears what the unlock did, each outcome as the server's own.
+func TestUnlockTellsWhatItDid(t *testing.T) {
+	for _, want := range []Unlocked{Opened, WasUnlocked, Created} {
+		path := serve(t, &fakeLogin{want: "pw", unlocked: want})
+		if got, err := Unlock(path, []byte("pw")); err != nil || got != want {
+			t.Errorf("Unlock with the server answering %v = %v, %v", want, got, err)
+		}
+	}
+}
+
+// A status the client does not know is an error, not an outcome.
+func TestAnUnknownUnlockStatusIsAnError(t *testing.T) {
+	path := filepath.Join(sockdir.Dir(t), "odd")
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_, _ = conn.Read(make([]byte, 64))
+		_, _ = conn.Write([]byte{200})
+	}()
+	if got, err := Unlock(path, []byte("pw")); err == nil || got != 0 {
+		t.Errorf("Unlock answered with status 200 = %v, %v, want an error", got, err)
+	}
+}
+
 func TestRekeyOverTheSocket(t *testing.T) {
-	u := &fakeLogin{want: "old"}
+	u := &fakeLogin{want: "old", unlocked: Opened}
 	path := serve(t, u)
 	if err := Rekey(path, []byte("typo"), []byte("new")); !errors.Is(err, ErrWrongPassword) {
 		t.Errorf("a wrong old password = %v", err)
@@ -90,7 +124,7 @@ func TestRekeyOverTheSocket(t *testing.T) {
 	if err := Rekey(path, []byte("old"), []byte("new")); err != nil {
 		t.Errorf("the right old password = %v", err)
 	}
-	if err := Unlock(path, []byte("new")); err != nil {
+	if _, err := Unlock(path, []byte("new")); err != nil {
 		t.Errorf("the new password after the re-key = %v", err)
 	}
 	if strings.Join(u.got, ",") != "typo>new,old>new,new" {
@@ -103,10 +137,10 @@ func TestRekeyOverTheSocket(t *testing.T) {
 
 func TestUnlockWithoutAServer(t *testing.T) {
 	path := filepath.Join(sockdir.Dir(t), "absent")
-	if err := Unlock(path, []byte("x")); !errors.Is(err, ErrNotRunning) {
+	if _, err := Unlock(path, []byte("x")); !errors.Is(err, ErrNotRunning) {
 		t.Errorf("Unlock = %v, want ErrNotRunning", err)
 	}
-	if err := Unlock(path, nil); err == nil || errors.Is(err, ErrNotRunning) {
+	if _, err := Unlock(path, nil); err == nil || errors.Is(err, ErrNotRunning) {
 		t.Errorf("empty password = %v, want a refusal before dialing", err)
 	}
 }

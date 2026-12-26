@@ -36,7 +36,7 @@ func chromiumKeepsItsKey(t *testing.T, confirm bool) {
 	if confirm {
 		f.prompter.script("allow", "allow")
 	}
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

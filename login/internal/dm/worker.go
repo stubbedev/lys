@@ -378,8 +378,8 @@ func stopGroup(what string, cmd *exec.Cmd, exited <-chan error) error {
 const keyringWait = time.Minute
 
 // unlockKeyringAs hands password to the login keyring of a's session,
-// whose environment is env, once one runs there, and reports what the
-// keyring said, or why none took it, on the returned channel. The
+// whose environment is env, once one runs there, and reports where it went
+// and how long that took, or why none took it, on the returned channel. The
 // session never waits for it. The thread also activates the keyring on
 // the session's bus, whose authentication goes by its credentials.
 //
@@ -390,32 +390,42 @@ const keyringWait = time.Minute
 // executed for it: under SELinux the session's domain may not enter
 // this program, which is labelled as a display manager's. It takes
 // password over and clears it before it reports.
-func unlockKeyringAs(a account, env []string, secret auth.Secret) <-chan error {
-	done := make(chan error, 1)
+func unlockKeyringAs(a account, env []string, secret auth.Secret) <-chan keyringHandover {
+	done := make(chan keyringHandover, 1)
 	go func() {
+		start := time.Now()
 		runtime.LockOSThread()
-		err := handOverAs(a, env, secret)
+		handover, err := handOverAs(a, env, secret)
 		secret.Clear()
-		done <- err
+		done <- keyringHandover{handover: handover, err: err, took: time.Since(start)}
 	}()
 	return done
 }
 
-func reportKeyring(ch *channel, name string, unlocked <-chan error) {
-	err := <-unlocked
-	if err == nil {
+// keyringHandover is what came of handing the login password to a session's
+// keyring: where it went, or why nowhere, and how long that took.
+type keyringHandover struct {
+	handover auth.Handover
+	err      error
+	took     time.Duration
+}
+
+func reportKeyring(ch *channel, name string, unlocked <-chan keyringHandover) {
+	h := <-unlocked
+	if h.err == nil {
+		log.Printf("dm: the login keyring of %s after %v: %v", name, h.took.Round(time.Millisecond), h.handover)
 		return
 	}
-	text := fmt.Sprintf("dm: the login keyring of %s stays locked: %v", name, err)
+	text := fmt.Sprintf("dm: the login keyring of %s stays locked after %v: %v", name, h.took.Round(time.Millisecond), h.err)
 	if sendErr := ch.send(event{Kind: evKeyringLocked, Text: text}); sendErr != nil {
 		log.Printf("%s; and the daemon could not be told: %v", text, sendErr)
 	}
 }
 
 // handOverAs is unlockKeyringAs on its locked thread.
-func handOverAs(a account, env []string, secret auth.Secret) error {
+func handOverAs(a account, env []string, secret auth.Secret) (auth.Handover, error) {
 	if err := becomeOnThread(a); err != nil {
-		return err
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), keyringWait)
 	defer cancel()

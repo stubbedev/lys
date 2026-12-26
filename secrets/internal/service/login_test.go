@@ -36,7 +36,7 @@ func TestStartRefusesAConfigMissingADependency(t *testing.T) {
 
 func TestALoginSecretIsOwnedByLysSecretsItself(t *testing.T) {
 	f := newFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	attrs := map[string]string{"purpose": "test"}

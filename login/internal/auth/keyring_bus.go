@@ -126,29 +126,34 @@ func (b *keyringBus) startService(ctx context.Context, name string) (started, ru
 	return started, true, nil
 }
 
-func (b *keyringBus) giveUp(ctx context.Context, absent error) error {
+// giveUp is what to report when no keyring took the password: a provider
+// that is unlocked without it, or why the password went nowhere.
+func (b *keyringBus) giveUp(ctx context.Context, absent error) (Handover, error) {
 	if cause := context.Cause(ctx); cause != nil {
 		absent = fmt.Errorf("%w: %w", absent, cause)
 	}
 	if b.conn == nil {
-		return fmt.Errorf("%w; no session bus at %s: %w", absent, b.address, b.connectErr)
+		return nil, fmt.Errorf("%w; no session bus at %s: %w", absent, b.address, b.connectErr)
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), keyringBusTimeout)
 	defer cancel()
 	found, err := b.findProvider(ctx)
 	switch {
 	case err != nil:
-		return fmt.Errorf("%w; asking the session bus who provides secrets: %w", absent, err)
-	case found.unlocked:
-		return nil
+		return nil, fmt.Errorf("%w; asking the session bus who provides secrets: %w", absent, err)
+	case found.unlocked != "":
+		return UnlockedElsewhere{Provider: found.unlocked}, nil
 	case found.locked != "":
-		return fmt.Errorf("%w; %s", absent, found.locked)
+		return nil, fmt.Errorf("%w; %s", absent, found.locked)
 	}
-	return fmt.Errorf("%w; no provider on the session bus: %s", absent, strings.Join(b.refused, "; "))
+	return nil, fmt.Errorf("%w; no provider on the session bus: %s", absent, strings.Join(b.refused, "; "))
 }
 
+// providerFinding is what the session bus said of the provider of secrets:
+// unlocked names one unlocked without the password, locked why the one
+// there stays locked.
 type providerFinding struct {
-	unlocked bool
+	unlocked string
 	locked   string
 }
 
@@ -164,7 +169,7 @@ func (b *keyringBus) findProvider(ctx context.Context) (providerFinding, error) 
 			return providerFinding{locked: fmt.Sprintf("%s is served by %s, whose default collection did not say whether it is locked (%v): %s", secretbus.BusName, who, err, onlyProvidersKnown)}, nil
 		}
 		if !locked {
-			return providerFinding{unlocked: true}, nil
+			return providerFinding{unlocked: fmt.Sprintf("%s, served by %s", secretbus.BusName, who)}, nil
 		}
 		return providerFinding{locked: fmt.Sprintf("%s is served by %s, whose default collection is locked: %s; %s", secretbus.BusName, who, onlyProvidersKnown, pamKwalletAdvice)}, nil
 	}
@@ -181,7 +186,7 @@ func (b *keyringBus) findProvider(ctx context.Context) (providerFinding, error) 
 			return providerFinding{}, fmt.Errorf("%s: %w", kwallet.name, err)
 		}
 		if open {
-			return providerFinding{unlocked: true}, nil
+			return providerFinding{unlocked: fmt.Sprintf("%s, running as %s with its wallet open", kwallet.name, b.describe(ctx, owner))}, nil
 		}
 		return providerFinding{locked: fmt.Sprintf("%s runs as %s with its wallet closed: %s", kwallet.name, b.describe(ctx, owner), pamKwalletAdvice)}, nil
 	}

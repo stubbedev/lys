@@ -160,7 +160,11 @@ func (s *Service) verify(c *collection, password []byte) error {
 	v, err := c.kr.Verifier()
 	s.mu.Unlock()
 	if errors.Is(err, keyring.ErrLocked) {
-		return s.unlock(c, password)
+		unlocked, err := s.unlock(c, password)
+		if err != nil || unlocked == control.Opened {
+			return err
+		}
+		return s.verify(c, password)
 	}
 	if err != nil {
 		return err

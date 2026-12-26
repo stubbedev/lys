@@ -81,7 +81,7 @@ func lookup(t *testing.T, conn *dbus.Conn, attrs map[string]string) (string, err
 func TestAForeignReadAsksAndTheAnswerHolds(t *testing.T) {
 	tool := requireTool(t, "secret-tool")
 	f := confirmingFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	creator := f.bus.Conn(t)
@@ -113,7 +113,7 @@ func TestAForeignReadAsksAndTheAnswerHolds(t *testing.T) {
 	}
 	f.svc.Close()
 	f.start(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	f.prompter.script()
@@ -129,7 +129,7 @@ func TestADeniedReadDismissesThePromptAndReturnsNoSecret(t *testing.T) {
 	f := confirmingFixture(t)
 	foreign := f.bus.Conn(t)
 	f.passAs(foreign, otherProgram(t))
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	attrs := map[string]string{"service": "mail"}
@@ -177,7 +177,7 @@ func TestADeniedReadDismissesThePromptAndReturnsNoSecret(t *testing.T) {
 		t.Errorf("a foreign GetSecrets after Allow = %v, %v", secrets, err)
 	}
 	f.svc.LockCollections()
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	if err := root.Call(secretbus.ServiceInterface+".SearchItems", 0, attrs).Store(&unlocked, &locked); err != nil || len(locked) != 1 {
@@ -189,7 +189,7 @@ func TestAnItemWithNoOwnerBelongsToItsFirstReader(t *testing.T) {
 	f := confirmingFixture(t)
 	first, second := f.bus.Conn(t), f.bus.Conn(t)
 	f.passAs(second, otherProgram(t))
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	f.svc.mu.Lock()
@@ -238,7 +238,7 @@ func TestAnUnidentifiedProgramIsOnlyEverAllowedOnce(t *testing.T) {
 		}
 		return real(ctx, sender)
 	}
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	attrs := map[string]string{"service": "x"}
@@ -267,7 +267,7 @@ func TestWithoutConfirmationAReadAsksTheBusNothing(t *testing.T) {
 		calls.Add(1)
 		return real(ctx, sender)
 	}
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	attrs := map[string]string{"service": "y"}

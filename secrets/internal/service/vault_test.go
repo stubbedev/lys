@@ -214,7 +214,7 @@ func TestVaultCollectionIsReadOnlyAndLocks(t *testing.T) {
 // start, never shadowed.
 func TestVaultCollectionRefusesAClash(t *testing.T) {
 	f := newFixture(t)
-	if err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
 	f.svc.mu.Lock()
