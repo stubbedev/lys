@@ -282,12 +282,17 @@ func sideOf(cfg Config, x, y, w, h int) Gravity {
 	return GravityRight
 }
 
+// repositionSince is the xdg_wm_base version that places an open popup
+// anew.
+const repositionSince = 3
+
 // place sizes a positioner to the popup's content and applies the
 // placement. The compositor places and constrains the window geometry,
 // which is the content (setGeometry): the gutter around it never
 // counts against the room beside the anchor, and only the output's
-// edge can cut it.
-func place(pos *xdg.Positioner, cfg Config) error {
+// edge can cut it. A popup at a rect is placed anew when the output
+// changes, where an xdg_wm_base of version wmBase can.
+func place(pos *xdg.Positioner, cfg Config, wmBase uint32) error {
 	content := contentConfig(cfg)
 	if err := pos.SetSize(intconv.Clamp[int32](content.Width), intconv.Clamp[int32](content.Height)); err != nil {
 		return err
@@ -307,7 +312,12 @@ func place(pos *xdg.Positioner, cfg Config) error {
 		return err
 	}
 	if p.offsetX != 0 || p.offsetY != 0 {
-		return pos.SetOffset(p.offsetX, p.offsetY)
+		if err := pos.SetOffset(p.offsetX, p.offsetY); err != nil {
+			return err
+		}
 	}
-	return nil
+	if cfg.AnchorRect.Empty() || wmBase < repositionSince {
+		return nil
+	}
+	return pos.SetReactive()
 }

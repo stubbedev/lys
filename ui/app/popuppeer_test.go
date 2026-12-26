@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"cmp"
 	"image"
 	"slices"
 	"sync"
@@ -22,6 +23,8 @@ const (
 	positionerGravity      = 4
 	positionerAdjust       = 5
 	positionerOffset       = 6
+	positionerReactive     = 7
+	popupReposition        = 2
 	xdgSurfaceGeometry     = 3
 	xdgDestroy             = 0
 	seatGetPointer         = 0
@@ -36,14 +39,13 @@ const (
 	fixedOne               = 256
 )
 
-var popupGlobals = slices.Concat(kioskGlobals, []fakeGlobal{{"wl_seat", 5}})
-
 type wirePositioner struct {
 	size, offset image.Point
 	rect         image.Rectangle
 	anchor       uint32
 	gravity      uint32
 	adjust       uint32
+	reactive     bool
 }
 
 // side is -1, 0 or 1 as the positioner's edge names the left, neither or
@@ -88,8 +90,11 @@ func (p wirePositioner) place(origin image.Point, width int) image.Rectangle {
 // wirePopup is a popup the client opened: its surface, and its window
 // geometry in its surface and on the screen.
 type wirePopup struct {
-	id       uint32
-	surface  uint32
+	id      uint32
+	surface uint32
+	// origin is its parent's corner on the screen.
+	origin   image.Point
+	reactive bool
 	geometry image.Rectangle
 	screen   image.Rectangle
 	shown    bool
@@ -101,16 +106,24 @@ func (p wirePopup) onScreen(r image.Rectangle) image.Rectangle {
 	return r.Sub(p.geometry.Min).Add(p.screen.Min)
 }
 
-// popupScreen is a fake compositor that places popups on a screen width
-// wide, its toplevel at the screen's origin moved by window, and holds a
-// pointer.
+// popupScreenConfig is a screen width wide with a toplevel of size
+// showing content, its corner at window, under an xdg_wm_base of version shell, 3 when
+// zero.
+type popupScreenConfig struct {
+	width   int
+	window  image.Point
+	content widget.Widget
+	size    widget.Size
+	shell   uint32
+}
+
+// popupScreen is a fake compositor that places popups on the screen of its
+// configuration and holds a pointer.
 type popupScreen struct {
-	f      *fakeCompositor
-	a      *app.Application
-	win    *app.Window
-	width  int
-	window image.Point
-	size   widget.Size
+	popupScreenConfig
+	f   *fakeCompositor
+	a   *app.Application
+	win *app.Window
 	// wanted is since when the application wants every next frame, and
 	// animated the longest it did since the last reset; the loop samples
 	// them.
@@ -125,15 +138,19 @@ type popupScreen struct {
 	pointer     uint32
 	root        uint32
 	serial      uint32
+	// frame is the callback the toplevel waits for and buffer the one it
+	// shows, let go of as it attaches the next.
+	frame, buffer uint32
 }
 
-func newPopupScreen(t *testing.T, width int, window image.Point, root widget.Widget, size widget.Size) *popupScreen {
+func newPopupScreen(t *testing.T, cfg popupScreenConfig) *popupScreen {
 	t.Helper()
+	cfg.shell = cmp.Or(cfg.shell, 3)
 	s := &popupScreen{
-		width: width, window: window, size: size, surfaces: map[uint32]uint32{},
+		popupScreenConfig: cfg, surfaces: map[uint32]uint32{},
 		positioners: map[uint32]*wirePositioner{}, byXdg: map[uint32]*wirePopup{}, serial: 1000,
 	}
-	s.f, s.a = connectFakeWith(t, popupGlobals, func(f *fakeCompositor) {
+	s.f, s.a = connectFakeWith(t, slices.Concat(coreGlobals, []fakeGlobal{{wlclient.WmBaseInterface, cfg.shell}, {"wl_seat", 5}}), func(f *fakeCompositor) {
 		f.onRequest, f.onBind = s.request, func(iface string, id uint32) {
 			if iface == "wl_seat" {
 				f.send(id, seatCapabilities, seatPointer)
@@ -141,7 +158,7 @@ func newPopupScreen(t *testing.T, width int, window image.Point, root widget.Wid
 		}
 		s.f = f
 	})
-	win, err := s.a.NewWindow(app.WindowConfig{Title: "t", Width: uint32(size.W), Height: uint32(size.H), Root: root})
+	win, err := s.a.NewWindow(app.WindowConfig{Title: "t", Width: uint32(cfg.size.W), Height: uint32(cfg.size.H), Root: cfg.content})
 	if err != nil {
 		t.Fatalf("NewWindow: %v", err)
 	}
@@ -190,6 +207,14 @@ func (s *popupScreen) request(iface string, obj, opcode uint32, body []byte) {
 			p.adjust = word(body, 0)
 		case positionerOffset:
 			p.offset = image.Pt(i32(0), i32(1))
+		case positionerReactive:
+			p.reactive = true
+		}
+	case iface == "xdg_popup" && opcode == popupReposition:
+		for xdgSurface, p := range s.byXdg {
+			if p.id == obj {
+				s.configure(xdgSurface, p, *s.positioners[word(body, 0)])
+			}
 		}
 	case iface == wlclient.WmBaseInterface && opcode == wmBaseGetXdgSurface:
 		s.surfaces[word(body, 0)] = word(body, 1)
@@ -201,6 +226,17 @@ func (s *popupScreen) request(iface string, obj, opcode uint32, body []byte) {
 		if p := s.byXdg[obj]; p != nil {
 			p.geometry = image.Rect(i32(0), i32(1), i32(0)+i32(2), i32(1)+i32(3))
 		}
+	case iface == "wl_surface" && opcode == surfaceFrame && obj == s.root:
+		s.frame = word(body, 0)
+	case iface == "wl_surface" && opcode == surfaceCommit && obj == s.root && s.frame != 0:
+		s.f.send(s.frame, callbackEventDone, 0)
+		s.f.send(wlDisplayID, displayEventDeleteID, s.frame)
+		s.frame = 0
+	case iface == "wl_surface" && opcode == surfaceAttach && obj == s.root && word(body, 0) != 0:
+		if s.buffer != 0 {
+			s.f.send(s.buffer, bufferEventRelease)
+		}
+		s.buffer = word(body, 0)
 	case iface == "wl_surface" && opcode == surfaceAttach && word(body, 0) != 0:
 		for _, p := range s.order {
 			p.shown = p.shown || p.surface == obj && !p.gone
@@ -226,15 +262,19 @@ func (s *popupScreen) popup(xdgSurface, id, parent uint32, at wirePositioner) {
 	if p := s.byXdg[parent]; p != nil {
 		origin = p.screen.Min
 	}
-	placed := at.place(origin, s.width)
-	p := &wirePopup{id: id, surface: s.surfaces[xdgSurface], screen: placed.Add(origin)}
+	p := &wirePopup{id: id, surface: s.surfaces[xdgSurface], origin: origin}
 	s.byXdg[xdgSurface], s.order = p, append(s.order, p)
 	s.f.objects[id] = "xdg_popup"
-	s.f.roles[p.surface] = func() {
-		s.f.send(id, popupConfigureEvent, uint32(int32(placed.Min.X)), uint32(int32(placed.Min.Y)), uint32(placed.Dx()), uint32(placed.Dy()))
-		s.f.serial++
-		s.f.send(xdgSurface, configureEvent, s.f.serial)
-	}
+	s.f.roles[p.surface] = func() { s.configure(xdgSurface, p, at) }
+}
+
+// configure places p by at.
+func (s *popupScreen) configure(xdgSurface uint32, p *wirePopup, at wirePositioner) {
+	placed := at.place(p.origin, s.width)
+	p.screen, p.reactive = placed.Add(p.origin), at.reactive
+	s.f.send(p.id, popupConfigureEvent, uint32(int32(placed.Min.X)), uint32(int32(placed.Min.Y)), uint32(placed.Dx()), uint32(placed.Dy()))
+	s.f.serial++
+	s.f.send(xdgSurface, configureEvent, s.f.serial)
 }
 
 // open is the popups standing, the outermost first.

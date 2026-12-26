@@ -22289,6 +22289,7 @@
     ],
     "testExternal": [
       "bytes",
+      "cmp",
       "compress/zlib",
       "github.com/stubbedev/memory-go",
       "go/ast",

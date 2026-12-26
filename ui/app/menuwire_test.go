@@ -90,7 +90,7 @@ func TestWhatAWidgetOpensAnimatesOnlyWhenTheAppAsks(t *testing.T) {
 			t.Run(name+" "+motion, func(t *testing.T) {
 				root := widget.NewBox(widget.Column, 0, 0)
 				root.Append(opener.build(), false)
-				s := newPopupScreen(t, 2000, image.Pt(0, 0), root, widget.Size{W: 400, H: 200})
+				s := newPopupScreen(t, popupScreenConfig{width: 2000, content: root, size: widget.Size{W: 400, H: 200}})
 				s.on(func() { set(s.a) })
 				want := motion == "with a motion set"
 				watch := func(what string, act func(), done func() bool) {
@@ -137,7 +137,7 @@ func TestASubmenusCardTouchesItsParents(t *testing.T) {
 			root := widget.NewBox(widget.Column, 0, 0)
 			button := widget.NewSpacer(200, 40)
 			root.Append(button, false)
-			s := newPopupScreen(t, screen, tc.window, root, widget.Size{W: 240, H: 60})
+			s := newPopupScreen(t, popupScreenConfig{width: screen, window: tc.window, content: root, size: widget.Size{W: 240, H: 60}})
 			s.clickWindow(image.Pt(5, 5), evdev.BTNLeft)
 			var m *app.MenuPopover
 			s.until(t, "the menu to open", func() bool {
@@ -233,7 +233,7 @@ func TestACardSpringsToItsSizeOnlyWherePopoversMove(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := widget.NewSpacer(200, 40)
-			s := newPopupScreen(t, 900, image.Pt(0, 0), root, widget.Size{W: 200, H: 40})
+			s := newPopupScreen(t, popupScreenConfig{width: 900, content: root, size: widget.Size{W: 200, H: 40}})
 			card := widget.NewBox(widget.Column, 0, 0)
 			card.Append(widget.NewSpacer(80, 60), false)
 			content, own := tc.wrap(card)
@@ -246,6 +246,52 @@ func TestACardSpringsToItsSizeOnlyWherePopoversMove(t *testing.T) {
 			})
 			if err != nil || got != tc.want {
 				t.Errorf("layout motion %v (%v), want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// A popover's place follows its anchor's as the window lays it out anew,
+// and it stays against it as the output changes; a compositor that cannot
+// place a popup anew is asked for neither.
+func TestAnOpenPopoverFollowsItsAnchorInTheWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		shell   uint32
+		follows bool
+	}{
+		{"placed anew", 3, true},
+		{"placed once", 2, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, anchor, after := widget.NewSpacer(100, 40), widget.NewSpacer(60, 40), widget.NewSpacer(340, 40)
+			root := widget.NewBox(widget.Row, 0, 0)
+			for _, w := range []widget.Widget{before, anchor, after} {
+				root.Append(w, false)
+			}
+			s := newPopupScreen(t, popupScreenConfig{width: 900, window: image.Pt(100, 100), content: root, size: widget.Size{W: 500, H: 40}, shell: tc.shell})
+			var err error
+			s.on(func() {
+				_, err = s.a.OpenPopover(s.win, app.PopoverConfig{Anchor: anchor, Content: widget.NewSpacer(80, 60), Dismissal: app.PopoverSticky})
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.until(t, "the popover to open", func() bool { return s.shown(1) })
+			centre := func(r image.Rectangle) int { return r.Min.X + r.Max.X }
+			opened := s.open()[0]
+			if got, want := centre(opened.screen), 2*(100+100+30); got != want || opened.reactive != tc.follows {
+				t.Fatalf("it opened with its middle at %d/2, reactive %v; want %d/2 and %v", got, opened.reactive, want, tc.follows)
+			}
+			s.on(func() { before.SetSizeRequest(200, 40) })
+			moved := func() bool { return centre(s.open()[0].screen) == 2*(100+200+30) }
+			if tc.follows {
+				s.until(t, "the popover to follow its anchor", moved)
+				return
+			}
+			s.until(t, "the anchor to move", func() bool { return anchor.Bounds().X == 200 })
+			if got := s.open()[0].screen; got != opened.screen {
+				t.Errorf("it went from %v to %v", opened.screen, got)
 			}
 		})
 	}

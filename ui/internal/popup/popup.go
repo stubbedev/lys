@@ -206,7 +206,7 @@ func New(sess *wlsession.Session, clock *anim.Clock, motion *surfx.Profile, cfg 
 		return nil, fmt.Errorf("popup: create positioner: %w", err)
 	}
 	defer func() { _ = positioner.Destroy() }()
-	if err := place(positioner, cfg); err != nil {
+	if err := place(positioner, cfg, sess.WmBaseVersion()); err != nil {
 		return nil, err
 	}
 
@@ -331,7 +331,7 @@ func (p *Popup) Refit(anchor render.Rect, w, h int) bool {
 // reposition re-places the popup by cfg (xdg_popup.reposition) and
 // makes it the placement; p.mu is held.
 func (p *Popup) reposition(cfg Config) bool {
-	if p.Dismissed() || p.sess.WmBaseVersion() < 3 {
+	if p.Dismissed() || p.sess.WmBaseVersion() < repositionSince {
 		return false
 	}
 	positioner, err := p.sess.WmBase().CreatePositioner()
@@ -339,7 +339,7 @@ func (p *Popup) reposition(cfg Config) bool {
 		return false
 	}
 	defer func() { _ = positioner.Destroy() }()
-	if place(positioner, cfg) != nil || p.setGeometry(cfg.Width, cfg.Height) != nil {
+	if place(positioner, cfg, p.sess.WmBaseVersion()) != nil || p.setGeometry(cfg.Width, cfg.Height) != nil {
 		return false
 	}
 	p.repositions++
