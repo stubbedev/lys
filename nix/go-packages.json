@@ -13208,6 +13208,7 @@
   "mail/cmd/lys-mail": {
     "imports": [
       "lib/dbusx",
+      "lib/third_party/godbus",
       "lib/xdg",
       "mail/account",
       "mail/body",
@@ -13238,6 +13239,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/testhome",
       "secrets/secretstest"
     ],

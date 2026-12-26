@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
@@ -102,6 +103,17 @@ func bodyParser(given string) (string, error) {
 	return body.Beside(exe)
 }
 
+// stayOff leaves mail to the service that has its name. One that let go of it
+// since is an error, as nothing would serve mail then.
+func stayOff(ctx context.Context, conn *dbus.Conn, logger *log.Logger) error {
+	owner, err := dbusx.NameOwner(ctx, conn, mailapi.ServiceAddress.Name)
+	if err != nil {
+		return fmt.Errorf("the service that kept lys-mail from its name: %w", err)
+	}
+	logger.Printf("lys-mail: %s is already served by %s; staying off", mailapi.ServiceAddress.Name, owner)
+	return nil
+}
+
 func run(o options) error {
 	logger := log.New(os.Stderr, "", 0)
 	watcher, err := account.Watch(o.config, account.DefaultQuiet, func(err error) { logger.Printf("lys-mail: %v", err) })
@@ -173,9 +185,7 @@ func run(o options) error {
 	defer svc.Close()
 	release, err := mailbus.Serve(conn, svc)
 	if errors.Is(err, dbusx.ErrNameTaken) {
-		owner, _ := dbusx.NameOwner(ctx, conn, mailapi.ServiceAddress.Name)
-		logger.Printf("lys-mail: %s is already served by %s; staying off", mailapi.ServiceAddress.Name, owner)
-		return nil
+		return stayOff(ctx, conn, logger)
 	}
 	if err != nil {
 		return err

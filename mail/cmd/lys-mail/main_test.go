@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/account"
@@ -42,6 +45,23 @@ func TestParseDefaultsToTheXDGDirectories(t *testing.T) {
 	}
 	if _, err := parse([]string{"-bogus"}, io.Discard); err == nil {
 		t.Fatal("an unknown flag was parsed")
+	}
+}
+
+func TestASecondServiceStaysOffOnlyWhileTheFirstServes(t *testing.T) {
+	bus := dbustest.Start(t)
+	ctx := context.Background()
+	first, second := bus.Conn(t), bus.Conn(t)
+	release := dbusxtest.Own(t, first, mailapi.ServiceAddress.Name)
+	var logs strings.Builder
+	logger := log.New(&logs, "", 0)
+	if err := stayOff(ctx, second, logger); err != nil || !strings.Contains(logs.String(), "already served by "+first.Names()[0]) {
+		t.Fatalf("beside a running service: %v, logged %q", err, logs.String())
+	}
+	logs.Reset()
+	release()
+	if err := stayOff(ctx, second, logger); !dbusx.Unowned(err) || logs.Len() != 0 {
+		t.Fatalf("once the service let go of its name: %v, logged %q", err, logs.String())
 	}
 }
 
