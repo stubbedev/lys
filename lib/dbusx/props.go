@@ -20,7 +20,7 @@ func get[T any](ctx context.Context, obj dbus.BusObject, flags dbus.Flags, iface
 		var zero T
 		return zero, unread(obj, iface, prop, received(err))
 	}
-	v, err := variantAs[T](raw)
+	v, err := VariantAs[T](raw)
 	if err != nil {
 		return v, unread(obj, iface, prop, err)
 	}
@@ -67,10 +67,25 @@ func wireValues(body []any) (map[string]dbus.Variant, error) {
 	return nil, fmt.Errorf("the message carries (%s) where a{sv} belongs", dbus.SignatureOf(body...))
 }
 
-// variantAs is the value of a property as a T. As a dbus.Variant it is
-// whatever the property holds, of its own type or, where the property's
-// type is a variant, of any.
-func variantAs[T any](value dbus.Variant) (T, error) {
+// Entry is the value dict, an a{sv}, holds under key as a T, and whether it
+// holds one: an absent key is no error, and a value whose D-Bus signature
+// is not T's is one, naming the key.
+func Entry[T any](dict map[string]dbus.Variant, key string) (value T, present bool, err error) {
+	raw, present := dict[key]
+	if !present {
+		return value, false, nil
+	}
+	value, err = VariantAs[T](raw)
+	if err != nil {
+		return value, true, fmt.Errorf("%s: %w", key, err)
+	}
+	return value, true, nil
+}
+
+// VariantAs is value as a T. As a dbus.Variant it is whatever value holds,
+// of its own type or, where that type is a variant, of any. A value whose
+// D-Bus signature is not T's is an error: it is never converted.
+func VariantAs[T any](value dbus.Variant) (T, error) {
 	if v, ok := any(value).(T); ok {
 		if held, ok := value.Value().(T); ok {
 			return held, nil

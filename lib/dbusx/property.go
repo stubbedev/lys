@@ -119,7 +119,7 @@ func equality[W any]() func(a, b W) bool {
 }
 
 func decodeVariant[T, W any](p Declaration[T, W], value dbus.Variant) (T, error) {
-	wire, err := variantAs[W](value)
+	wire, err := VariantAs[W](value)
 	if err != nil {
 		var none T
 		return none, err
