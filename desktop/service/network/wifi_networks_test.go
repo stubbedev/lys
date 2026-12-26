@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -47,6 +48,38 @@ func TestNetworksAreThoseInRangeAndThoseSaved(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("networks = %+v\nwant %+v", got, want)
+	}
+}
+
+// gatheredAP is an access point whose properties are answered once those of
+// every other one are asked for too.
+type gatheredAP struct {
+	g    *gathering
+	ssid string
+}
+
+func (a gatheredAP) GetAll(string) (map[string]dbus.Variant, *dbus.Error) {
+	a.g.arrive()
+	return map[string]dbus.Variant{"Ssid": dbus.MakeVariant([]byte(a.ssid))}, nil
+}
+
+func TestTheAccessPointsAreAskedForAllAtOnce(t *testing.T) {
+	fx, w := wifiFixture(t, nil)
+	names := []string{"home", "cafe", "bar"}
+	g := newGathering(t, len(names))
+	for _, name := range names {
+		if err := fx.nm.conn.Export(gatheredAP{g, name}, fx.nm.wifi.addAP(fakeAP{ssid: name}), dbusx.PropertiesInterface); err != nil {
+			t.Fatal(err)
+		}
+	}
+	aps, err := w.AccessPoints(t.Context())
+	if err != nil || len(aps) != len(names) {
+		t.Fatalf("read %+v, %v", aps, err)
+	}
+	for i, ap := range aps {
+		if ap.Name() != names[i] {
+			t.Errorf("access point %d is %q, want %q as NetworkManager listed them", i, ap.Name(), names[i])
+		}
 	}
 }
 

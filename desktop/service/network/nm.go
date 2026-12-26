@@ -107,9 +107,15 @@ func (n nm) read(ctx context.Context, path dbus.ObjectPath, iface string, proper
 	if err != nil {
 		return err
 	}
+	return keep(path, iface, props, properties...)
+}
+
+// keep keeps the properties among props, those of iface on the object at
+// path.
+func keep(path dbus.ObjectPath, iface string, props map[string]dbus.Variant, properties ...property) error {
 	errs := make([]error, 0, len(properties))
-	for _, keep := range properties {
-		errs = append(errs, keep(props))
+	for _, p := range properties {
+		errs = append(errs, p(props))
 	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("%s at %s: %w: %w", iface, path, errMistyped, err)

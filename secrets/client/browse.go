@@ -202,16 +202,16 @@ func variant[T any](v dbus.Variant, name string) (T, error) {
 }
 
 func (c *Client) getAll(ctx context.Context, paths []dbus.ObjectPath, iface string) ([]map[string]dbus.Variant, error) {
-	calls := make([]*dbus.Call, len(paths))
+	objects := make([]dbus.BusObject, len(paths))
 	for i, p := range paths {
-		calls[i] = c.conn.Object(secretbus.BusName, p).GoWithContext(ctx, dbusx.MethodGetAll, 0, make(chan *dbus.Call, 1), iface)
+		objects[i] = c.conn.Object(secretbus.BusName, p)
 	}
 	out := make([]map[string]dbus.Variant, len(paths))
-	for i, call := range calls {
-		<-call.Done
-		if err := call.Store(&out[i]); err != nil {
-			return nil, fmt.Errorf("secrets: describe %s: %w", paths[i], err)
+	for i, read := range dbusx.GetAllOf(ctx, objects, iface) {
+		if read.Err != nil {
+			return nil, fmt.Errorf("secrets: %w", read.Err)
 		}
+		out[i] = read.Values
 	}
 	return out, nil
 }

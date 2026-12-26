@@ -16,6 +16,12 @@ const (
 
 func propsObject(t *testing.T) dbus.BusObject {
 	t.Helper()
+	return propsObjects(t)(propsPath)
+}
+
+// propsObjects looks up the objects of a service that has one at propsPath.
+func propsObjects(t *testing.T) func(dbus.ObjectPath) dbus.BusObject {
+	t.Helper()
 	bus := dbustest.Start(t)
 	server := bus.Conn(t)
 	unexport, err := dbusx.Export(server, propsPath, dbusx.Interface{Name: propsIface, Properties: dbusx.Getters{
@@ -27,7 +33,8 @@ func propsObject(t *testing.T) dbus.BusObject {
 		t.Fatal(err)
 	}
 	t.Cleanup(unexport)
-	return bus.Conn(t).Object(server.Names()[0], propsPath)
+	client := bus.Conn(t)
+	return func(at dbus.ObjectPath) dbus.BusObject { return client.Object(server.Names()[0], at) }
 }
 
 type propsPair struct {
@@ -62,6 +69,18 @@ func TestGetAllAsOfOrdersTheValuesByTheReply(t *testing.T) {
 	}
 	if _, second, err := dbusx.GetAllAsOf(t.Context(), obj, propsIface); err != nil || second <= first {
 		t.Errorf("a later read is as of %d, %v; want one after %d", second, err, first)
+	}
+}
+
+func TestGetAllOfAnswersEachObjectInOrder(t *testing.T) {
+	const missing = propsPath + "/missing"
+	at := propsObjects(t)
+	read := dbusx.GetAllOf(t.Context(), []dbus.BusObject{at(propsPath), at(missing), at(propsPath)}, propsIface)
+	if len(read) != 3 || read[0].Err != nil || read[0].Values["Name"].Value() != "lys" || read[2].Err != nil || len(read[2].Values) != 3 {
+		t.Errorf("read %+v", read)
+	}
+	if err := read[1].Err; !isDBusError(err, dbusx.NameUnknownObject) || !strings.Contains(err.Error(), string(missing)) || read[1].Values != nil {
+		t.Errorf("an object that is not there: %+v, want an error naming %s", read[1], missing)
 	}
 }
 

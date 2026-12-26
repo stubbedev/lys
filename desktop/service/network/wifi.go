@@ -264,7 +264,7 @@ func (w *Wifi) scanRoutes(done func()) []dbusx.Route {
 	}
 }
 
-// AccessPoints reads every visible access point. One that NM took away
+// AccessPoints reads every visible access point, all at once. One that NM took away
 // since it was listed is left out, and one that cannot be understood too,
 // which is logged.
 func (w *Wifi) AccessPoints(ctx context.Context) ([]AccessPoint, error) {
@@ -272,9 +272,13 @@ func (w *Wifi) AccessPoints(ctx context.Context) ([]AccessPoint, error) {
 	if err := w.nm.object(w.Device).CallWithContext(ctx, nmbus.Wireless+".GetAllAccessPoints", 0).Store(&paths); err != nil {
 		return nil, fmt.Errorf("cannot get all access points: %w", err)
 	}
+	objects := make([]dbus.BusObject, len(paths))
+	for i, path := range paths {
+		objects[i] = w.nm.object(path)
+	}
 	aps := make([]AccessPoint, 0, len(paths))
-	for _, path := range paths {
-		ap, err := w.nm.accessPoint(ctx, path)
+	for i, read := range dbusx.GetAllOf(ctx, objects, nmbus.AccessPoint) {
+		ap, err := accessPointOf(paths[i], read)
 		switch {
 		case err == nil:
 			aps = append(aps, ap)
@@ -289,9 +293,18 @@ func (w *Wifi) AccessPoints(ctx context.Context) ([]AccessPoint, error) {
 }
 
 func (n nm) accessPoint(ctx context.Context, path dbus.ObjectPath) (AccessPoint, error) {
+	props, err := dbusx.GetAll(ctx, n.object(path), nmbus.AccessPoint)
+	return accessPointOf(path, dbusx.Properties{Values: props, Err: err})
+}
+
+// accessPointOf is the access point at path, whose properties were read.
+func accessPointOf(path dbus.ObjectPath, read dbusx.Properties) (AccessPoint, error) {
+	if read.Err != nil {
+		return AccessPoint{}, read.Err
+	}
 	ap := AccessPoint{Path: path}
 	var flags, wpa, rsn uint32
-	err := n.read(ctx, path, nmbus.AccessPoint,
+	err := keep(path, nmbus.AccessPoint, read.Values,
 		into("Ssid", &ap.SSID),
 		into("Strength", &ap.Strength),
 		into("Frequency", &ap.Frequency),

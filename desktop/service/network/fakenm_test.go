@@ -786,6 +786,12 @@ type gathering struct {
 	ended   <-chan struct{}
 }
 
+func newGathering(t *testing.T, want int) *gathering {
+	ended := make(chan struct{})
+	t.Cleanup(func() { close(ended) })
+	return &gathering{want: want, all: make(chan struct{}), ended: ended}
+}
+
 func (g *gathering) arrive() {
 	g.mu.Lock()
 	g.arrived++
@@ -801,9 +807,8 @@ func (g *gathering) arrive() {
 
 // gatherSettings holds every GetSettings until n are in flight at once.
 func (f *fakeNM) gatherSettings(n int) {
-	ended := make(chan struct{})
-	f.t.Cleanup(func() { close(ended) })
+	g := newGathering(f.t, n)
 	f.mu.Lock()
-	f.gathered = &gathering{want: n, all: make(chan struct{}), ended: ended}
+	f.gathered = g
 	f.mu.Unlock()
 }

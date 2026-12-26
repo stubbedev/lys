@@ -45,14 +45,42 @@ func GetAllAsOf(ctx context.Context, obj dbus.BusObject, iface string) (props ma
 
 func getAll(ctx context.Context, obj dbus.BusObject, flags dbus.Flags, iface string) (props map[string]dbus.Variant, answered dbus.Sequence, err error) {
 	call := obj.CallWithContext(ctx, MethodGetAll, flags, iface)
-	err = received(call.Err)
+	props, err = propertiesOf(call, obj, iface)
+	return props, call.ResponseSequence, err
+}
+
+// propertiesOf are the properties of iface on obj that call, a finished
+// GetAll, was answered with.
+func propertiesOf(call *dbus.Call, obj dbus.BusObject, iface string) (map[string]dbus.Variant, error) {
+	err := received(call.Err)
 	if err == nil {
-		props, err = wireValues(call.Body)
+		var props map[string]dbus.Variant
+		if props, err = wireValues(call.Body); err == nil {
+			return props, nil
+		}
 	}
-	if err != nil {
-		return nil, call.ResponseSequence, fmt.Errorf("read the properties of %s of %s at %s: %w", iface, obj.Destination(), obj.Path(), err)
+	return nil, fmt.Errorf("read the properties of %s of %s at %s: %w", iface, obj.Destination(), obj.Path(), err)
+}
+
+// Properties are the properties read of one object, or why they were not.
+type Properties struct {
+	Values map[string]dbus.Variant
+	Err    error
+}
+
+// GetAllOf is GetAll on each of objs, asked for all at once, so that many
+// objects take one round trip. The answers are in the order of objs.
+func GetAllOf(ctx context.Context, objs []dbus.BusObject, iface string) []Properties {
+	calls := make([]*dbus.Call, len(objs))
+	for i, obj := range objs {
+		calls[i] = obj.GoWithContext(ctx, MethodGetAll, 0, make(chan *dbus.Call, 1), iface)
 	}
-	return props, call.ResponseSequence, nil
+	read := make([]Properties, len(objs))
+	for i, call := range calls {
+		<-call.Done
+		read[i].Values, read[i].Err = propertiesOf(call, objs[i], iface)
+	}
+	return read
 }
 
 // wireValues are the property values a message carries first in body,
