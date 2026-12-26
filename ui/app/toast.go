@@ -502,10 +502,15 @@ func (l *toastLayer) close() {
 	l.unhosts = nil
 	l.slots = nil
 	l.syncChildren()
-	if l.hw != nil && l.hw.router.Root == widget.Widget(l) {
-		l.hw.setRoot(l.root)
+	if l.hw != nil {
+		l.hw.unwrap(l, l.root)
 	}
 	l.hw = nil
+}
+
+func (l *toastLayer) setRoot(root widget.Widget) {
+	l.root = root
+	l.syncChildren()
 }
 
 // markDirty schedules a full repaint: structural toast changes are

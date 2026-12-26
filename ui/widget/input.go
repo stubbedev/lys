@@ -1335,6 +1335,29 @@ func (r *Router) ClearFocus() {
 	r.focusLanded(nil, false)
 }
 
+// HeldFocus is a focus HoldFocus set aside: the widget that had it and
+// whether it showed its ring.
+type HeldFocus struct {
+	widget Widget
+	ringed bool
+}
+
+// HoldFocus leaves no widget focused, for what covers the tree to take
+// the keys, and returns the focus there was for ReturnFocus.
+func (r *Router) HoldFocus() HeldFocus {
+	held := HeldFocus{widget: r.focus, ringed: FocusVisible(r.focus)}
+	r.ClearFocus()
+	return held
+}
+
+// ReturnFocus gives a held focus back with the ring it showed. A widget
+// that can take none by now leaves none focused.
+func (r *Router) ReturnFocus(held HeldFocus) {
+	if err := r.setFocus(held.widget, held.ringed); err != nil {
+		r.ClearFocus()
+	}
+}
+
 // SetFocusLike moves keyboard focus to w as SetFocus does, showing its
 // ring (:focus-visible) when from shows one: focus a program moves on
 // from a keyboard-focused widget stays keyboard focus, as browsers

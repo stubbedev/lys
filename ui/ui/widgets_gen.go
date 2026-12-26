@@ -8076,6 +8076,12 @@ func Sheet(content Node, body Node, side widget.SheetSide) *SheetBuilder {
 	return b
 }
 
+// Content calls (*widget.Sheet).SetContent.
+func (b *SheetBuilder) Content(child Node) *SheetBuilder {
+	b.do(func(s *Scope, w *widget.Sheet) { w.SetContent(build(s, child)) })
+	return b
+}
+
 // Footer calls (*widget.Sheet).SetFooter.
 func (b *SheetBuilder) Footer(child Node) *SheetBuilder {
 	b.do(func(s *Scope, w *widget.Sheet) { w.SetFooter(build(s, child)) })

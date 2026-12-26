@@ -1396,6 +1396,7 @@ func (a *Application) routeKey(keycode uint32, mods wlsession.Mods) {
 // application-wide one. The hook chain must hang off the FOCUSED
 // window - consulting only the app-level hook silently dropped every
 // Config.OnKey a client passed to Run, so Escape-to-close never fired.
+// A dialog shown as a sheet has its window's keys in the hook's stead.
 // A press that moved the focus on its own - an activation handing the
 // keyboard to the field it opened - ends the held key's repeat
 // (settlePress).
@@ -1435,7 +1436,17 @@ func (a *Application) deliverKey(tr keyTranslator, keycode uint32, mods wlsessio
 	}
 	settle := a.settlePress(target.router)
 	defer settle()
-	routeKey(tr, target.router, keyPress{code: keycode, mods: mods}, keyBindings{clip: a.editClip, accels: a.accels, extra: extra})
+	press, bindings := keyPress{code: keycode, mods: mods}, keyBindings{clip: a.editClip, accels: a.accels}
+	if sheet := target.topSheet(); sheet != nil {
+		routeKey(tr, target.router, press, bindings)
+		sheet.key(sym)
+		if a.onKey != nil {
+			a.onKey(target.router, keycode, mods)
+		}
+		return
+	}
+	bindings.extra = extra
+	routeKey(tr, target.router, press, bindings)
 }
 
 // settlePress reports the check to run after a press is routed through

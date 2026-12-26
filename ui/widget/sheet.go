@@ -172,6 +172,7 @@ func (s *Sheet) SetOpen(on bool) {
 	if on {
 		to = 1
 	}
+	s.InvalidateLayout()
 	s.cancel = anim.Start(s, sheetDuration, func(t float64) {
 		s.progress = from + float64((to-from)*easeOut(t))
 		s.InvalidateLayout()
@@ -181,8 +182,9 @@ func (s *Sheet) SetOpen(on bool) {
 	})
 }
 
-// showing reports whether any of the sheet is on screen.
-func (s *Sheet) showing() bool { return s.progress > 0 }
+// showing reports whether the panel is part of the tree: open, or on
+// screen still as it slides out.
+func (s *Sheet) showing() bool { return s.open || s.progress > 0 }
 
 // sheetRect places the panel for the current progress and drag: a
 // side sheet at most its width (three quarters of the widget) wide
@@ -391,6 +393,9 @@ func (s *Sheet) showsChild(kid Widget) bool { return s.showing() || !sameWidget(
 
 // Content returns the widget the sheet slides over.
 func (s *Sheet) Content() Widget { return s.root }
+
+// SetContent changes the widget the sheet slides over.
+func (s *Sheet) SetContent(w Widget) { s.setRoot(w) }
 
 // CursorName asks for no shape of its own: only part of it is clickable.
 func (*Sheet) CursorName() string { return "" }

@@ -150,7 +150,10 @@ type hostWindow struct {
 	tip                *tooltipCtl
 	// keyChain is the window's OnKey hook pre-chained with the
 	// application-wide one, so a key press allocates nothing.
-	keyChain     func(r *widget.Router, keycode uint32, mods wlsession.Mods)
+	keyChain func(r *widget.Router, keycode uint32, mods wlsession.Mods)
+	// sheets are the dialogs shown as bottom sheets over the window's
+	// tree, the topmost last.
+	sheets       []*sheetDialog
 	lastW, lastH int
 	// resized marks a size the window has not committed a buffer at yet:
 	// its next frame commits one even when nothing in it changed, and
@@ -406,6 +409,26 @@ func (w *hostWindow) setRoot(root widget.Widget) {
 	w.router.Root = root
 	w.dirty = true
 	widget.MarkA11yChanged()
+}
+
+// unwrap puts inner in the place of wrapper, one of the overlays (toasts,
+// sheets) around the window's tree, whatever else wraps it by now.
+func (w *hostWindow) unwrap(wrapper, inner widget.Widget) {
+	for at, put := w.router.Root, w.setRoot; ; {
+		if at == wrapper {
+			put(inner)
+			w.dirty = true
+			return
+		}
+		switch outer := at.(type) {
+		case *toastLayer:
+			at, put = outer.root, outer.setRoot
+		case *widget.Sheet:
+			at, put = outer.Content(), outer.SetContent
+		default:
+			return
+		}
+	}
 }
 
 func (w *hostWindow) oweSpare() { w.spareOwed = true }
