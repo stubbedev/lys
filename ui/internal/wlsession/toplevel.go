@@ -41,7 +41,8 @@ type Toplevel struct {
 	Outputs []*Output
 
 	// req is the wire handle, seen through the narrow interface below
-	// so tests can record the requests; nil on the no-protocol path.
+	// so tests can record the requests; nil on the no-protocol path and
+	// once the window closed.
 	req toplevelHandleAPI
 
 	// sess routes the requests' seat lookup and list bookkeeping.
@@ -252,10 +253,13 @@ func (e *toplevelEvents) HandleZwlrForeignToplevelHandleV1Done(wlr.ZwlrForeignTo
 
 // HandleZwlrForeignToplevelHandleV1Closed implements
 // wlr.ZwlrForeignToplevelHandleV1ClosedHandler: the window is gone;
-// retire the handle and drop it from the list.
+// retire the handle and drop it from the list. Whoever still holds the
+// toplevel sends nothing more: a request on a destroyed handle ends the
+// connection.
 func (e *toplevelEvents) HandleZwlrForeignToplevelHandleV1Closed(wlr.ZwlrForeignToplevelHandleV1ClosedEvent) {
 	if e.tl.req != nil {
 		_ = e.tl.req.Destroy()
+		e.tl.req = nil
 	}
 	e.sess.removeToplevel(e.tl)
 }

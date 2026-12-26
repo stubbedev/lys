@@ -187,6 +187,24 @@ func TestForeignToplevelRoundTrip(t *testing.T) {
 	}
 }
 
+// Whoever still holds a window that closed sends nothing on its
+// destroyed handle.
+func TestAClosedToplevelSendsNoRequest(t *testing.T) {
+	s := &Session{seat: &wl.Seat{}}
+	fake := &fakeToplevelHandle{}
+	tl := s.addToplevel(fake)
+	fake.closedH.HandleZwlrForeignToplevelHandleV1Closed(wlr.ZwlrForeignToplevelHandleV1ClosedEvent{})
+	for _, request := range []func(){
+		tl.Activate, tl.SetMaximized, tl.UnsetMaximized, tl.SetMinimized, tl.UnsetMinimized, tl.Close,
+		func() { tl.SetRectangle(&wl.Surface{}, 1, 2, 3, 4) },
+	} {
+		request()
+	}
+	if want := []string{"destroy"}; !slices.Equal(fake.requests, want) {
+		t.Errorf("requests %v, want %v alone", fake.requests, want)
+	}
+}
+
 // TestDecodeToplevelState pins the state enum mapping.
 func TestDecodeToplevelState(t *testing.T) {
 	max, min, act, full := decodeToplevelState([]int32{
