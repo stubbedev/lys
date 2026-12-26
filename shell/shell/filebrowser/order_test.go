@@ -125,10 +125,12 @@ func TestABatchOfChangesMovesEachEntryOnce(t *testing.T) {
 	for _, n := range []int{200, 800} {
 		s, root := listedSession(t, nil)
 		added, gone := make([]dirChange, n), make([]dirChange, n)
+		var mixed [2][]dirChange
 		for i := range n {
 			name := fmt.Sprintf("file-%05d", n-i)
 			added[i] = dirChange{name: name, entry: Entry{Path: dirPrefix(root) + name, Size: int64(i)}, present: true}
 			gone[n-1-i] = dirChange{name: name}
+			mixed[i%2] = append(mixed[i%2], added[i])
 		}
 		half := n / 2
 		for _, step := range []struct {
@@ -140,6 +142,8 @@ func TestABatchOfChangesMovesEachEntryOnce(t *testing.T) {
 			{"adding the rest", added[:half], n},
 			{"changing them all", added, n},
 			{"taking them away", gone, 0},
+			{"adding every other", mixed[0], n / 2},
+			{"adding the ones between", mixed[1], n},
 		} {
 			s.moved = 0
 			s.applyChanges(root, step.changes)
