@@ -81,14 +81,14 @@ type streamedLine struct {
 }
 
 type Server struct {
-	loop        *loop.Loop
-	handler     Handler
-	report      func(error)
-	ln          *net.UnixListener
-	readTimeout time.Duration
-	done        chan struct{}
-	closing     sync.Once
-	wg          sync.WaitGroup
+	loop    *loop.Loop
+	handler Handler
+	report  func(error)
+	ln      *net.UnixListener
+	timeout time.Duration
+	done    chan struct{}
+	closing sync.Once
+	wg      sync.WaitGroup
 
 	mu       sync.Mutex
 	conns    map[*net.UnixConn]struct{}
@@ -105,7 +105,7 @@ type Server struct {
 }
 
 func Listen(l *loop.Loop, path string, h Handler, report func(error)) (*Server, error) {
-	return listen(path, &Server{loop: l, handler: h, report: report, readTimeout: ioTimeout})
+	return listen(path, &Server{loop: l, handler: h, report: report, timeout: ioTimeout})
 }
 
 func listen(path string, s *Server) (*Server, error) {
@@ -290,7 +290,7 @@ func Adopt(l *loop.Loop, file *os.File, h Handler, report func(error)) (*Server,
 	if !ok {
 		return nil, errors.Join(fmt.Errorf("ipc: adopted a %T listener", fl), fl.Close())
 	}
-	return (&Server{loop: l, handler: h, report: report, readTimeout: ioTimeout}).listening(ln), nil
+	return (&Server{loop: l, handler: h, report: report, timeout: ioTimeout}).listening(ln), nil
 }
 
 func (s *Server) Start() {
@@ -332,8 +332,8 @@ func readLine(r *bufio.Reader) ([]byte, error) {
 	}
 }
 
-func write(conn *net.UnixConn, line []byte) error {
-	if err := conn.SetWriteDeadline(time.Now().Add(ioTimeout)); err != nil {
+func (s *Server) write(conn *net.UnixConn, line []byte) error {
+	if err := conn.SetWriteDeadline(time.Now().Add(s.timeout)); err != nil {
 		return err
 	}
 	_, err := conn.Write(line)
@@ -361,7 +361,9 @@ func (s *Server) reply(conn *net.UnixConn, result any, failure error) {
 		s.reply(conn, nil, err)
 		return
 	}
-	_ = write(conn, line)
+	if err := s.write(conn, line); errors.Is(err, os.ErrDeadlineExceeded) {
+		s.post(func() { s.report(fmt.Errorf("ipc: a client left an answer of %d bytes unread: %w", len(line), err)) })
+	}
 }
 
 func onLoop[T any](s *Server, f func() (T, error)) (T, error) {
@@ -398,7 +400,7 @@ func onLoop[T any](s *Server, f func() (T, error)) (T, error) {
 func (s *Server) serve(conn *net.UnixConn) {
 	defer s.forget(conn)
 	r := bufio.NewReaderSize(conn, requestBuffer)
-	line, err := readRequest(conn, r, s.readTimeout)
+	line, err := readRequest(conn, r, s.timeout)
 	if err != nil {
 		if !errors.Is(err, io.EOF) {
 			s.reply(conn, nil, err)
@@ -614,13 +616,13 @@ func (s *Server) stream(conn *net.UnixConn, w *watcher, state []byte) {
 		delete(s.watching, conn)
 		s.mu.Unlock()
 	}()
-	if len(state) > 0 && write(conn, state) != nil {
+	if len(state) > 0 && s.write(conn, state) != nil {
 		return
 	}
 	for {
 		select {
 		case line, ok := <-w.lines:
-			if !ok || write(conn, line) != nil {
+			if !ok || s.write(conn, line) != nil {
 				return
 			}
 		case <-s.done:

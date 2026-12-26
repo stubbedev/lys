@@ -147,17 +147,17 @@ type rig struct {
 
 func start(t *testing.T) *rig {
 	t.Helper()
-	return startReading(t, ioTimeout)
+	return startWithin(t, ioTimeout)
 }
 
-func startReading(t *testing.T, readTimeout time.Duration) *rig {
+func startWithin(t *testing.T, timeout time.Duration) *rig {
 	t.Helper()
 	l, err := loop.New()
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := &rig{t: t, loop: l, fake: &fake{}, path: filepath.Join(testenv.SocketDir(t), wmipc.Program, "wayland-9.sock"), errs: make(chan error, 16)}
-	if r.server, err = listen(r.path, &Server{loop: l, handler: r.fake, report: func(err error) { r.errs <- err }, readTimeout: readTimeout}); err != nil {
+	if r.server, err = listen(r.path, &Server{loop: l, handler: r.fake, report: func(err error) { r.errs <- err }, timeout: timeout}); err != nil {
 		t.Fatal(err)
 	}
 	r.fake.server = r.server
@@ -701,8 +701,42 @@ func TestSlowWatchersAreDropped(t *testing.T) {
 	})
 }
 
+func (r *rig) asksForMoreThanASocketHolds() net.Conn {
+	r.t.Helper()
+	r.do(func(f *fake) { f.snap.Submap = strings.Repeat("s", 4<<20) })
+	c, err := net.Dial("unix", r.path)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if _, err := c.Write([]byte(`{"request":"submap"}` + "\n")); err != nil {
+		r.t.Fatal(err)
+	}
+	return c
+}
+
+func TestAnAnswerAClientLeavesUnreadIsReported(t *testing.T) {
+	r := startWithin(t, 500*time.Millisecond)
+	defer r.asksForMoreThanASocketHolds().Close()
+	err := waittest.For(t, r.errs, "the unread answer to be reported")
+	if !errors.Is(err, os.ErrDeadlineExceeded) || !strings.Contains(err.Error(), "unread") {
+		t.Errorf("reported %v, want the answer the client did not read", err)
+	}
+}
+
+func TestAClientThatLeavesInTheMiddleOfItsAnswerIsNotReported(t *testing.T) {
+	r := start(t)
+	c := r.asksForMoreThanASocketHolds()
+	if _, err := c.Read(make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool { return r.server.connected() == 0 }, "the server to forget the client that left")
+}
+
 func TestCloseWithClientsConnected(t *testing.T) {
-	r := startReading(t, 2*testenv.HangLimit)
+	r := startWithin(t, 2*testenv.HangLimit)
 	lines, stop := r.watch()
 	defer stop()
 	before := r.server.connected()

@@ -141,7 +141,7 @@ func (s *Server) capture(conn *net.UnixConn, r *bufio.Reader) {
 		defer close(written)
 		defer func() { _ = conn.CloseRead() }()
 		for line := range stream.lines {
-			if write(conn, line) != nil {
+			if s.write(conn, line) != nil {
 				return
 			}
 		}
