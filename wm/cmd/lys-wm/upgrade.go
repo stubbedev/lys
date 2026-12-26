@@ -106,9 +106,7 @@ func preflight(spawner *spawn.Spawner, binary, configPath, runtime string) (pref
 	if err != nil {
 		return preflightInfo{}, fmt.Errorf("%s does not answer as a lys-wm that can take over: %w", binary, err)
 	}
-	timer := time.AfterFunc(preflightLimit, func() { _ = p.Signal(syscall.SIGKILL) })
-	defer timer.Stop()
-	if err := p.Wait(); err != nil {
+	if err := waitWithin(p, preflightLimit); err != nil {
 		return preflightInfo{}, fmt.Errorf("%s does not answer as a lys-wm that can take over: %w: %s", binary, err, strings.TrimSpace(errOut.String()))
 	}
 	var info preflightInfo
@@ -116,6 +114,20 @@ func preflight(spawner *spawn.Spawner, binary, configPath, runtime string) (pref
 		return preflightInfo{}, fmt.Errorf("%s answered %q, which is not a handover description: %w", binary, out.String(), err)
 	}
 	return info, nil
+}
+
+// waitWithin waits for p to exit, and kills it when it has not by limit.
+func waitWithin(p *spawn.Process, limit time.Duration) error {
+	killed := make(chan error, 1)
+	timer := time.AfterFunc(limit, func() { killed <- p.Signal(syscall.SIGKILL) })
+	err := p.Wait()
+	if timer.Stop() {
+		return err
+	}
+	if kill := <-killed; !errors.Is(kill, os.ErrProcessDone) {
+		return errors.Join(fmt.Errorf("still running after %v", limit), kill, err)
+	}
+	return err
 }
 
 func refusal(binary string, info preflightInfo) error {
@@ -455,6 +467,14 @@ type tail struct {
 	closed chan struct{}
 }
 
+func (w *tail) follow(f *os.File) {
+	defer close(w.closed)
+	defer f.Close()
+	if _, err := io.Copy(w, f); err != nil {
+		fmt.Fprintf(w, "lys-wm: %v\n", err)
+	}
+}
+
 func (w *tail) settled() string {
 	select {
 	case <-w.closed:
@@ -492,12 +512,7 @@ func (u *upgrader) spawn(binary string, conn *os.File, resume func(error)) {
 		return
 	}
 	logs := &tail{closed: make(chan struct{})}
-	go func() {
-		defer close(logs.closed)
-		f := os.NewFile(uintptr(stderrPipe[0]), "stderr")
-		defer f.Close()
-		_, _ = io.Copy(logs, f)
-	}()
+	go logs.follow(os.NewFile(uintptr(stderrPipe[0]), "the new lys-wm's stderr"))
 	t := &handover.FDs{}
 	st, err := u.state(conn, t)
 	if err != nil {

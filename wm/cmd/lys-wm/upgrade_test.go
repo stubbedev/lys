@@ -361,6 +361,84 @@ func shellPath(t *testing.T) string {
 	return sh
 }
 
+func startedSpawner(t *testing.T) *spawn.Spawner {
+	t.Helper()
+	s, err := spawn.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return s
+}
+
+func TestAPreflightThatDoesNotEndIsKilledAndSaysSo(t *testing.T) {
+	const overdue = "still running after"
+	spawner := startedSpawner(t)
+	for _, tc := range []struct {
+		name, script string
+		limit        time.Duration
+		status       string
+		overdue      bool
+	}{
+		{"a binary that never answers", "exec sleep 1000", 50 * time.Millisecond, "SIGKILL", true},
+		{"a binary that fails", "exit 3", time.Hour, "exit status 3", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sh := shellPath(t)
+			p, err := spawner.Spawn(spawn.Command{Path: sh, Args: []string{sh, "-c", tc.script}, Env: os.Environ()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = waitWithin(p, tc.limit)
+			if err == nil || !strings.Contains(err.Error(), tc.status) || strings.Contains(err.Error(), overdue) != tc.overdue {
+				t.Errorf("waitWithin = %v, want %s, overdue %t", err, tc.status, tc.overdue)
+			}
+		})
+	}
+}
+
+func TestStderrThatCannotBeReadIsSaidWithWhatWasRead(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		open func(t *testing.T) *os.File
+		want string
+	}{
+		{"read to its end", func(t *testing.T) *os.File { return stderrOf(t, "no GPU\n") }, "no GPU"},
+		{"unreadable", func(t *testing.T) *os.File {
+			f := stderrOf(t, "no GPU\n")
+			if err := f.Close(); err != nil {
+				t.Fatal(err)
+			}
+			return f
+		}, os.ErrClosed.Error()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := &tail{closed: make(chan struct{})}
+			logs.follow(tc.open(t))
+			if got := logs.settled(); !strings.Contains(got, tc.want) {
+				t.Errorf("the tail holds %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func stderrOf(t *testing.T, content string) *os.File {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "stderr")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
 func TestAFailedUpgradeLeavesTheSessionRunningAndSaysWhy(t *testing.T) {
 	binary := buildLysWM(t)
 	s := startProcess(t, binary, "")
@@ -1046,15 +1124,7 @@ func TestAFailedAckPutsTheSurvivingLysWMBackInTheXDisplayLock(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	spawner, err := spawn.Start()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := spawner.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	spawner := startedSpawner(t)
 	dir := testenv.SocketDir(t)
 	xw, err := xwayland.Listen(l, d, xwayland.Options{Binary: shellPath(t), Dir: dir, Log: io.Discard, Report: func(err error) { t.Error(err) }, Listener: absentXListener{}, TransferTimeout: time.Second, IdleGrace: xwayland.IdleGrace, Spawner: spawner})
 	if err != nil {
