@@ -51,7 +51,7 @@
           "runners": ["x86_64"],
           "run": "just in ui gpu headless",
           "covers": ["settings", "shell"],
-          "go-cache-from": "shell/3:gates"
+          "go-cache-from": "shell/4:gates"
         }
       ]
     },
@@ -846,6 +846,16 @@
             "package": "./shell/bar",
             "rest": true
           }
+        ],
+        [
+          {
+            "package": "./shell/bar",
+            "tests": [
+              "TestHeadlessADropdownStopsAtTheOutputsEdge",
+              "TestHeadlessDropdownsStayCentredUnderTheirIcon",
+              "TestHeadlessTheMailDropdownStaysCentredAsTheMailIsRead"
+            ]
+          }
         ]
       ],
       "vms": [["shell-hyprland-vms"]]
@@ -1048,15 +1058,16 @@
       ["secrets", "settings:gates"],
       ["settings/1:race"],
       ["shell/2:race"],
+      ["shell/3:race"],
       ["settings/3:race"],
       ["ui/1:gates", "login:gates"],
       ["wm/2:race"],
       ["ui/2:gates"],
       ["ui/3:gates"],
       ["viewer", "login:race", "power", "mail"],
-      ["shell/1:race", "shell/3:race"],
-      ["shell/3:gates"],
+      ["shell/1:race", "shell/4:race"],
       ["shell/4:gates"],
+      ["shell/5:gates"],
       ["lib:gates", "files"],
       ["desktop:gates"]
     ],

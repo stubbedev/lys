@@ -161,16 +161,18 @@ func TestTheRepositorysSplitRaceSuitesRestOnTheirLastPart(t *testing.T) {
 			t.Errorf("%s rests on %q, want settings/5's job", goJobID(job, X86_64), got)
 		}
 	}
-	if got := bases["go-shell-2-race-x86-64"]; got != "go-shell-1-race-shell-3-race-x86-64" {
-		t.Errorf("shell/2's race job rests on %q, want shell/1 and shell/3's job", got)
+	for _, id := range []string{"go-shell-2-race-x86-64", "go-shell-3-race-x86-64"} {
+		if got := bases[id]; got != "go-shell-1-race-shell-4-race-x86-64" {
+			t.Errorf("%s rests on %q, want shell/1 and shell/4's job", id, got)
+		}
 	}
-	for _, owner := range []string{"go-settings-5-race-x86-64", "go-shell-1-race-shell-3-race-x86-64"} {
+	for _, owner := range []string{"go-settings-5-race-x86-64", "go-shell-1-race-shell-4-race-x86-64"} {
 		if got, ok := bases[owner]; ok {
 			t.Errorf("%s owns its group but rests on %s", owner, got)
 		}
 	}
 	for id, want := range map[string]string{
-		"go-shell-4-gates-x86-64": "go-shell-3-gates-x86-64",
+		"go-shell-5-gates-x86-64": "go-shell-4-gates-x86-64",
 		"go-ui-3-gates-x86-64":    "go-ui-2-gates-x86-64",
 	} {
 		if got := bases[id]; got != want {
@@ -297,10 +299,10 @@ func TestTheRepositorysJobsRestOnTheirRunnersRoots(t *testing.T) {
 	for id, want := range map[string]map[Suite]string{
 		"go-settings-1-race-x86-64":                                         {Race: "go-desktop-race-x86-64"},
 		"go-settings-5-race-x86-64":                                         {Race: "go-desktop-race-x86-64"},
-		"go-shell-1-race-shell-3-race-x86-64":                               {Race: "go-desktop-race-x86-64"},
+		"go-shell-1-race-shell-4-race-x86-64":                               {Race: "go-desktop-race-x86-64"},
 		"go-desktop-race-x86-64":                                            {Race: "go-lib-2-race-x86-64"},
 		"go-viewer-login-race-power-mail-x86-64":                            {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
-		"go-shell-4-gates-x86-64":                                           {GoGates: "go-desktop-gates-x86-64"},
+		"go-shell-5-gates-x86-64":                                           {GoGates: "go-desktop-gates-x86-64"},
 		"go-lib-gates-files-x86-64":                                         {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
 		"go-secrets-settings-gates-x86-64":                                  {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
 		"go-wm-aarch64":                                                     {GoGates: "go-ui-aarch64"},
@@ -780,7 +782,7 @@ func TestThePlanForGitHubNamesWhatThePackageAndGPUJobsRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const lender = "go-shell-3-gates-x86-64"
+	const lender = "go-shell-4-gates-x86-64"
 	if got := outputs["package-cache-root"]; got != strconv.Quote(lender) {
 		t.Errorf("package-cache-root = %s, want shell's dist gate job, %q", got, lender)
 	}
