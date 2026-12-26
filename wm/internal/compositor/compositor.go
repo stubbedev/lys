@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/drm"
+	"github.com/stubbedev/lys/lib/evdev"
 	lgpu "github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/icontheme"
 	gtext "github.com/stubbedev/lys/lib/render"
@@ -229,7 +230,7 @@ type Compositor struct {
 	deviceOutputs      map[string]wm.OutputMatch
 	primaryOutput      *wm.OutputMatch
 	devices            []backend.Device
-	buttons            seat.Holders[any]
+	buttons            evdev.Holders[any]
 	leds               xkb.Locks
 	shell              *shell.Shell
 	textures           map[*surface.Surface]texture

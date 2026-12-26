@@ -1,6 +1,7 @@
 // Package evdev names the numbers of the kernel's input events, as
 // linux/input-event-codes.h spells them: the codes a compositor, a
-// client and a virtual device give the same button and the same key.
+// client and a virtual device give the same button and the same key. It
+// also keeps which device holds which of them down.
 package evdev
 
 // The event types.

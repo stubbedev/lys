@@ -7077,7 +7077,14 @@
       "unsafe"
     ]
   },
-  "lib/evdev": {},
+  "lib/evdev": {
+    "external": [
+      "slices"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/exif": {
     "imports": [
       "lib/filemagic"

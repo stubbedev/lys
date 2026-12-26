@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/surface"
@@ -20,7 +21,7 @@ type keyboardState struct {
 	pressed   []uint32
 	grab      KeyboardGrab
 	grabbed   []uint32
-	virtual   Holders[*VirtualKeyboard]
+	virtual   evdev.Holders[*VirtualKeyboard]
 	sticky    uint32
 	suspended bool
 }

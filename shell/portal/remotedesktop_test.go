@@ -403,7 +403,7 @@ func TestKeysymsReachLevelThree(t *testing.T) {
 	sink := &fakeSink{keymap: []byte(level3Keymap)}
 	in := &remoteInput{sink: sink, granted: deviceKeyboard, getenv: noEnv}
 	const euroSign, cent = 0x20ac, 0xa2
-	for _, err := range []error{in.keysym(euroSign, true), in.keysym(euroSign, false), in.keysym(cent, true)} {
+	for _, err := range []error{in.keysym(notifyCalls, euroSign, true), in.keysym(notifyCalls, euroSign, false), in.keysym(notifyCalls, cent, true)} {
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -606,8 +606,119 @@ func TestClosedDevicesTakeNoEISClient(t *testing.T) {
 	if err := in.close(); err != nil {
 		t.Fatal(err)
 	}
-	if f, err := in.connect(eisInput{in: in}, nil); f != nil || err == nil || !strings.Contains(err.Error(), "devices are closed") {
+	if f, err := (eisInput{in: in}).connect(nil); f != nil || err == nil || !strings.Contains(err.Error(), "devices are closed") {
 		t.Errorf("connecting to closed devices = %v, %v", f, err)
+	}
+}
+
+// drive runs a libei client of the session that emulates input on each of
+// the devices it binds with caps, and leaves.
+func (r *rig) drive(t *testing.T, caps []uintptr, devices int, emulate func(eistest.Device)) {
+	t.Helper()
+	var fd dbus.UnixFD
+	if err := r.obj.Call(RemoteDesktopIface+".ConnectToEIS", 0, sessA, "org.app", Vardict{}).Store(&fd); err != nil {
+		t.Fatal(err)
+	}
+	eistest.Load(t).Drive(t, int(fd), "lys-shell-test", caps, devices, 5*time.Second, func(d eistest.Device) {
+		d.Start()
+		emulate(d)
+		d.Frame()
+	})
+}
+
+// Each EIS client that leaves mid-press releases what it alone holds: not
+// what a Notify* call holds, nor what the session's other client does.
+func TestAnEISClientThatLeavesReleasesOnlyWhatItAloneHolds(t *testing.T) {
+	r, sink := remoteRig(t, nil)
+	serveDialogs(t, r, true)
+	r.remoteStart(t, Vardict{})
+	releases := func() []string {
+		return slices.DeleteFunc(slices.Clone(sink.events.Load()), func(e string) bool { return !strings.HasSuffix(e, " false") })
+	}
+	released := func(want ...string) {
+		t.Helper()
+		waittest.Until(t, func() bool { return len(releases()) >= len(want) }, "the releases")
+		if got := releases(); !slices.Equal(got, want) {
+			t.Fatalf("released %q, want %q", got, want)
+		}
+	}
+	r.notify(t, "NotifyKeyboardKeycode", int32(evdev.KeyLeftCtrl), uint32(1))
+	r.notify(t, "NotifyPointerButton", int32(evdev.BTNRight), uint32(1))
+	r.drive(t, []uintptr{eistest.CapKeyboard}, 1, func(stays eistest.Device) {
+		stays.Key(evdev.KeyS, true)
+		stays.Frame()
+		waittest.Until(t, func() bool { return slices.Contains(sink.events.Load(), sprint("key", evdev.KeyS, true)) }, "the staying client's key")
+		r.drive(t, []uintptr{eistest.CapKeyboard, eistest.CapPointer, eistest.CapButton}, 2, func(leaves eistest.Device) {
+			if leaves.Has(eistest.CapKeyboard) {
+				for _, code := range []uint32{evdev.KeyA, evdev.KeyS, evdev.KeyLeftCtrl, evdev.KeyLeftShift} {
+					leaves.Key(code, true)
+				}
+				return
+			}
+			leaves.Button(evdev.BTNLeft, true)
+			leaves.Button(evdev.BTNRight, true)
+		})
+		released(sprint("key", evdev.KeyLeftShift, false), sprint("key", evdev.KeyA, false), sprint("button", evdev.BTNLeft, false))
+	})
+	released(sprint("key", evdev.KeyLeftShift, false), sprint("key", evdev.KeyA, false), sprint("button", evdev.BTNLeft, false), sprint("key", evdev.KeyS, false))
+
+	sink.events.Store(nil)
+	r.closeSession(t, sessA)
+	released(sprint("key", evdev.KeyLeftCtrl, false), sprint("button", evdev.BTNRight, false))
+}
+
+func TestAnEISClientsTouchesEndWithIt(t *testing.T) {
+	const leaving, staying inputSource = 1, 2
+	at := absolutePoint{1, 2, 10, 10}
+	for name, tc := range map[string]struct {
+		others []inputSource
+		want   []string
+	}{
+		"alone on the screen":             {nil, []string{"touch cancel"}},
+		"beside a client and a D-Bus one": {[]inputSource{notifyCalls, staying}, []string{"touch up 2", "touch up 3"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sink := &fakeSink{}
+			in := &remoteInput{sink: sink, granted: allDevices}
+			downs := make([]error, 0, 4)
+			for _, from := range tc.others {
+				downs = append(downs, in.touchDown(touchKey{from: from, id: 7}, at))
+			}
+			downs = append(downs, in.touchDown(touchKey{from: leaving, id: 7}, at), in.touchDown(touchKey{from: leaving, id: 8}, at))
+			if err := errors.Join(downs...); err != nil {
+				t.Fatal(err)
+			}
+			sink.events.Store(nil)
+			for range 2 {
+				if err := in.release(leaving); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := sink.events.Load(); !slices.Equal(got, tc.want) {
+				t.Errorf("leaving sent %q, want %q", got, tc.want)
+			}
+			if len(in.touches) != len(tc.others) {
+				t.Errorf("%d points are down, want the %d of the others", len(in.touches), len(tc.others))
+			}
+		})
+	}
+}
+
+// A release that does not reach the devices ends the session, as any other
+// lost input does.
+func TestALostReleaseOfAnEISClientThatLeftEndsTheSession(t *testing.T) {
+	r, sink := remoteRig(t, nil)
+	serveDialogs(t, r, true)
+	r.remoteStart(t, Vardict{})
+	if err := r.client.AddMatchSignal(dbus.WithMatchObjectPath(sessA)); err != nil {
+		t.Fatal(err)
+	}
+	sink.failing.Store(sprint("key", evdev.KeyA, false))
+	r.drive(t, []uintptr{eistest.CapKeyboard}, 1, func(d eistest.Device) { d.Key(evdev.KeyA, true) })
+	for nextSignal(t, r.signals, SessionIface+".Closed").Path != sessA {
+	}
+	if !sink.closed.Load() {
+		t.Error("the devices outlived the session")
 	}
 }
 

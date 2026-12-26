@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -114,28 +115,47 @@ type remoteInput struct {
 	touchIDs uint64
 
 	heldMu sync.Mutex
-	// keys and buttons are the evdev codes down, oldest first.
-	keys, buttons []uint32
+	// keys and buttons are the evdev codes down, by who pressed them.
+	keys, buttons evdev.Holders[inputSource]
 
 	eisMu sync.Mutex
 	// senders are the app's EIS connections, which end with the devices.
 	senders []*eis.Sender
-	closed  bool
+	// connected counts the connections ever made, which numbers them.
+	connected inputSource
+	closed    bool
 }
 
-// connect hands out an EIS connection that drives h until the devices
-// close; closed devices are an error.
-func (in *remoteInput) connect(h eis.Handler, regions []eis.Region) (*os.File, error) {
+// inputSource is who sent a session's input: notifyCalls, or the number of
+// an EIS connection.
+type inputSource uint64
+
+// notifyCalls is the source of the Notify* methods' input.
+const notifyCalls inputSource = 0
+
+// connect hands out an EIS connection that drives e's devices until they
+// close, and releases what it holds when the client leaves before that;
+// closed devices are an error.
+func (e eisInput) connect(regions []eis.Region) (*os.File, error) {
+	in := e.in
 	in.eisMu.Lock()
 	defer in.eisMu.Unlock()
 	if in.closed {
 		return nil, errors.New("connect to EIS: the session's devices are closed")
 	}
-	sender, client, err := eis.Pair(h, shellName, regions)
+	in.connected++
+	e.from = in.connected
+	sender, client, err := eis.Pair(e, shellName, regions)
 	if err != nil {
 		return nil, err
 	}
 	in.senders = append(slices.DeleteFunc(in.senders, disconnected), sender)
+	go func() {
+		<-sender.Done()
+		if err := in.release(e.from); err != nil {
+			e.lost(err)
+		}
+	}()
 	return client, nil
 }
 
@@ -162,31 +182,49 @@ func (in *remoteInput) disconnect() error {
 }
 
 // key presses or releases an evdev key.
-func (in *remoteInput) key(code uint32, pressed bool) error {
+func (in *remoteInput) key(from inputSource, code uint32, pressed bool) error {
 	in.heldMu.Lock()
 	defer in.heldMu.Unlock()
-	return press(&in.keys, in.sink.Key, code, pressed)
+	return press(&in.keys, in.sink.Key, from, code, pressed)
 }
 
 // button presses or releases an evdev button.
-func (in *remoteInput) button(code uint32, pressed bool) error {
+func (in *remoteInput) button(from inputSource, code uint32, pressed bool) error {
 	in.heldMu.Lock()
 	defer in.heldMu.Unlock()
-	return press(&in.buttons, in.sink.Button, code, pressed)
+	return press(&in.buttons, in.sink.Button, from, code, pressed)
 }
 
 // press sends code and keeps it in held for as long as it may be down: a
 // press that failed may have arrived, and a release that failed may not.
-func press(held *[]uint32, send func(code uint32, pressed bool) error, code uint32, pressed bool) error {
-	if pressed && !slices.Contains(*held, code) {
-		*held = append(*held, code)
+func press(held *evdev.Holders[inputSource], send func(code uint32, pressed bool) error, from inputSource, code uint32, pressed bool) error {
+	if pressed {
+		held.Press(from, code)
 	}
 	if err := send(code, pressed); err != nil {
 		return err
 	}
 	if !pressed {
-		*held = slices.DeleteFunc(*held, func(c uint32) bool { return c == code })
+		held.Release(code)
 	}
+	return nil
+}
+
+// release lets go of the keys, buttons and touch points that from alone
+// holds down, the last one pressed first.
+func (in *remoteInput) release(from inputSource) error {
+	in.heldMu.Lock()
+	defer in.heldMu.Unlock()
+	return errors.Join(releaseHeld(&in.keys, in.sink.Key, from), releaseHeld(&in.buttons, in.sink.Button, from), in.touchRelease(from))
+}
+
+func releaseHeld(held *evdev.Holders[inputSource], send func(code uint32, pressed bool) error, from inputSource) error {
+	for _, code := range held.HeldAlone(from) {
+		if err := press(held, send, from, code, false); err != nil {
+			return err
+		}
+	}
+	held.Drop(from)
 	return nil
 }
 
@@ -197,13 +235,14 @@ func (in *remoteInput) close() error {
 	errs := []error{in.disconnect()}
 	in.heldMu.Lock()
 	defer in.heldMu.Unlock()
-	for _, code := range slices.Backward(in.keys) {
+	for _, code := range in.keys.Codes() {
 		errs = append(errs, in.sink.Key(code, false))
 	}
-	for _, code := range slices.Backward(in.buttons) {
+	for _, code := range in.buttons.Codes() {
 		errs = append(errs, in.sink.Button(code, false))
 	}
-	in.keys, in.buttons = nil, nil
+	in.keys.Clear()
+	in.buttons.Clear()
 	errs = append(errs, in.touchCancel())
 	in.sink.Close()
 	if err := errors.Join(errs...); err != nil {
@@ -212,11 +251,11 @@ func (in *remoteInput) close() error {
 	return nil
 }
 
-// touchKey is a touch point as its sender numbers it: a D-Bus slot or an
+// touchKey is a touch point as its source numbers it: a D-Bus slot or an
 // EIS touch id, which may coincide.
 type touchKey struct {
-	eis bool
-	id  uint32
+	from inputSource
+	id   uint32
 }
 
 // maxTouches bounds the points down at once, below the virtual
@@ -253,6 +292,33 @@ func (in *remoteInput) touchMotion(k touchKey, p absolutePoint) error {
 func (in *remoteInput) touchUp(k touchKey) error {
 	in.touchMu.Lock()
 	defer in.touchMu.Unlock()
+	return in.liftTouch(k)
+}
+
+// touchRelease lifts the points from put down, or cancels them when no
+// other source has one down: a cancel takes every point with it.
+func (in *remoteInput) touchRelease(from inputSource) error {
+	in.touchMu.Lock()
+	defer in.touchMu.Unlock()
+	var own []touchKey
+	for k := range in.touches {
+		if k.from == from {
+			own = append(own, k)
+		}
+	}
+	if len(own) == len(in.touches) {
+		return in.cancelTouches()
+	}
+	slices.SortFunc(own, func(a, b touchKey) int { return cmp.Compare(a.id, b.id) })
+	for _, k := range own {
+		if err := in.liftTouch(k); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (in *remoteInput) liftTouch(k touchKey) error {
 	id, down := in.touches[k]
 	if !down {
 		return nil
@@ -269,6 +335,10 @@ func (in *remoteInput) touchUp(k touchKey) error {
 func (in *remoteInput) touchCancel() error {
 	in.touchMu.Lock()
 	defer in.touchMu.Unlock()
+	return in.cancelTouches()
+}
+
+func (in *remoteInput) cancelTouches() error {
 	if len(in.touches) == 0 {
 		return nil
 	}
@@ -288,7 +358,7 @@ type keysymKey struct {
 // keysym types a keysym by its key in the seat's keymap, with shift
 // and AltGr held as its level needs; one the keymap does not carry is
 // dropped.
-func (in *remoteInput) keysym(sym uint32, pressed bool) error {
+func (in *remoteInput) keysym(from inputSource, sym uint32, pressed bool) error {
 	in.once.Do(func() { in.keysyms = keysymTable(in.sink.Keymap(), in.getenv) })
 	k, ok := in.keysyms[sym]
 	if !ok {
@@ -306,7 +376,7 @@ func (in *remoteInput) keysym(sym uint32, pressed bool) error {
 		slices.Reverse(codes)
 	}
 	for _, code := range codes {
-		if err := in.key(code, pressed); err != nil {
+		if err := in.key(from, code, pressed); err != nil {
 			return err
 		}
 	}
@@ -797,7 +867,7 @@ func (o remoteDesktopObject) NotifyPointerButton(session dbus.ObjectPath, _ Vard
 	if derr != nil {
 		return derr
 	}
-	return o.with(session, devicePointer, func(in *remoteInput) error { return in.button(code, state != 0) })
+	return o.with(session, devicePointer, func(in *remoteInput) error { return in.button(notifyCalls, code, state != 0) })
 }
 
 func inputCode(what string, v int32) (uint32, *dbus.Error) {
@@ -868,7 +938,7 @@ func (o remoteDesktopObject) NotifyKeyboardKeycode(session dbus.ObjectPath, _ Va
 	if derr != nil {
 		return derr
 	}
-	return o.with(session, deviceKeyboard, func(in *remoteInput) error { return in.key(code, state != 0) })
+	return o.with(session, deviceKeyboard, func(in *remoteInput) error { return in.key(notifyCalls, code, state != 0) })
 }
 
 // NotifyKeyboardKeysym types a keysym through the seat's keymap.
@@ -877,7 +947,7 @@ func (o remoteDesktopObject) NotifyKeyboardKeysym(session dbus.ObjectPath, _ Var
 	if derr != nil {
 		return derr
 	}
-	return o.with(session, deviceKeyboard, func(in *remoteInput) error { return in.keysym(sym, state != 0) })
+	return o.with(session, deviceKeyboard, func(in *remoteInput) error { return in.keysym(notifyCalls, sym, state != 0) })
 }
 
 // NotifyTouchDown puts touch point slot down at (x, y) of one of the
@@ -888,7 +958,7 @@ func (o remoteDesktopObject) NotifyTouchDown(session dbus.ObjectPath, _ Vardict,
 	if derr != nil {
 		return derr
 	}
-	return o.with(session, deviceTouchscreen, func(in *remoteInput) error { return in.touchDown(touchKey{id: slot}, p) })
+	return o.with(session, deviceTouchscreen, func(in *remoteInput) error { return in.touchDown(touchKey{from: notifyCalls, id: slot}, p) })
 }
 
 // NotifyTouchMotion moves touch point slot to (x, y) of a stream.
@@ -897,20 +967,22 @@ func (o remoteDesktopObject) NotifyTouchMotion(session dbus.ObjectPath, _ Vardic
 	if derr != nil {
 		return derr
 	}
-	return o.with(session, deviceTouchscreen, func(in *remoteInput) error { return in.touchMotion(touchKey{id: slot}, p) })
+	return o.with(session, deviceTouchscreen, func(in *remoteInput) error { return in.touchMotion(touchKey{from: notifyCalls, id: slot}, p) })
 }
 
 // NotifyTouchUp lifts touch point slot.
 func (o remoteDesktopObject) NotifyTouchUp(session dbus.ObjectPath, _ Vardict, slot uint32) *dbus.Error {
-	return o.with(session, deviceTouchscreen, func(in *remoteInput) error { return in.touchUp(touchKey{id: slot}) })
+	return o.with(session, deviceTouchscreen, func(in *remoteInput) error { return in.touchUp(touchKey{from: notifyCalls, id: slot}) })
 }
 
 // eisInput replays an EIS client's emulation onto a session's devices,
 // the device types the user granted only. box is the layout the EIS
 // regions were cut from: an absolute position is offset from its corner.
-// lost hears of input that failed to reach the devices.
+// from is the connection the input comes by, and lost hears of input that
+// failed to reach the devices.
 type eisInput struct {
 	in   *remoteInput
+	from inputSource
 	box  image.Rectangle
 	lost func(error)
 }
@@ -933,18 +1005,18 @@ func (e eisInput) MotionAbsolute(x, y float64) {
 
 func (e eisInput) TouchDown(id uint32, x, y float64) {
 	e.with(deviceTouchscreen, func(in *remoteInput) error {
-		return in.touchDown(touchKey{eis: true, id: id}, layoutPoint(e.box, x, y))
+		return in.touchDown(touchKey{from: e.from, id: id}, layoutPoint(e.box, x, y))
 	})
 }
 
 func (e eisInput) TouchMotion(id uint32, x, y float64) {
 	e.with(deviceTouchscreen, func(in *remoteInput) error {
-		return in.touchMotion(touchKey{eis: true, id: id}, layoutPoint(e.box, x, y))
+		return in.touchMotion(touchKey{from: e.from, id: id}, layoutPoint(e.box, x, y))
 	})
 }
 
 func (e eisInput) TouchUp(id uint32) {
-	e.with(deviceTouchscreen, func(in *remoteInput) error { return in.touchUp(touchKey{eis: true, id: id}) })
+	e.with(deviceTouchscreen, func(in *remoteInput) error { return in.touchUp(touchKey{from: e.from, id: id}) })
 }
 
 func (e eisInput) TouchCancel(uint32) {
@@ -956,7 +1028,7 @@ func (e eisInput) Motion(dx, dy float64) {
 }
 
 func (e eisInput) Button(code uint32, pressed bool) {
-	e.with(devicePointer, func(in *remoteInput) error { return in.button(code, pressed) })
+	e.with(devicePointer, func(in *remoteInput) error { return in.button(e.from, code, pressed) })
 }
 
 func (e eisInput) Scroll(dx, dy float64) {
@@ -964,11 +1036,11 @@ func (e eisInput) Scroll(dx, dy float64) {
 }
 
 func (e eisInput) Key(code uint32, pressed bool) {
-	e.with(deviceKeyboard, func(in *remoteInput) error { return in.key(code, pressed) })
+	e.with(deviceKeyboard, func(in *remoteInput) error { return in.key(e.from, code, pressed) })
 }
 
 func (e eisInput) Keysym(sym uint32, pressed bool) {
-	e.with(deviceKeyboard, func(in *remoteInput) error { return in.keysym(sym, pressed) })
+	e.with(deviceKeyboard, func(in *remoteInput) error { return in.keysym(e.from, sym, pressed) })
 }
 
 // ScrollDiscrete scrolls 120ths of a detent, vertical then horizontal.
@@ -1000,7 +1072,7 @@ func (o remoteDesktopObject) ConnectToEIS(session dbus.ObjectPath, _ string, _ V
 	if err != nil {
 		return nil, dbusx.Failed(err.Error())
 	}
-	f, err := in.connect(eisInput{in: in, box: box, lost: func(err error) { o.r.inputLost(s, in, err) }}, regions)
+	f, err := eisInput{in: in, box: box, lost: func(err error) { o.r.inputLost(s, in, err) }}.connect(regions)
 	if err != nil {
 		return nil, dbusx.Failed(err.Error())
 	}
