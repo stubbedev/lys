@@ -197,11 +197,11 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inboxID, err := st.UpsertFolder(ctx, a, store.Mailbox{Name: account.Inbox, Role: mailapi.RoleInbox})
-	if err != nil {
+	if err := st.UpsertFolders(ctx, a, []store.Mailbox{{Name: account.Inbox, Role: mailapi.RoleInbox}, {Name: "Archive", Role: mailapi.RoleArchive, Delim: "/"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.UpsertFolder(ctx, a, store.Mailbox{Name: "Archive", Role: mailapi.RoleArchive, Delim: "/"}); err != nil {
+	inbox, err := st.FolderByName(ctx, a, account.Inbox)
+	if err != nil {
 		t.Fatal(err)
 	}
 	var msgs []store.NewMessage
@@ -221,11 +221,11 @@ func newFixture(t *testing.T) *fixture {
 			Attachments: i == 3,
 		})
 	}
-	ids, err := st.AddMessages(ctx, inboxID, msgs)
+	ids, err := st.AddMessages(ctx, inbox.ID, msgs)
 	if err != nil {
 		t.Fatal(err)
 	}
-	inbox, err := st.Folder(ctx, inboxID)
+	inbox, err = st.Folder(ctx, inbox.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

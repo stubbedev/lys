@@ -38,9 +38,10 @@ const (
 	accountDropSQL   = `DELETE FROM accounts WHERE id = ?`
 	accountsSQL      = `SELECT id, name FROM accounts ORDER BY name`
 
-	folderColumns   = `id, account, name, role, delim, uidvalidity, uidnext, highestmodseq, unread`
-	folderUpsertSQL = `INSERT INTO folders (account, name, role, delim) VALUES (?, ?, ?, ?)
-		ON CONFLICT (account, name) DO UPDATE SET role = excluded.role, delim = excluded.delim RETURNING id`
+	folderColumns    = `id, account, name, role, delim, uidvalidity, uidnext, highestmodseq, unread`
+	foldersUpsertSQL = `INSERT INTO folders (account, name, role, delim)
+		SELECT ?1, value ->> 'Name', value ->> 'Role', value ->> 'Delim' FROM json_each(?2) WHERE true
+		ON CONFLICT (account, name) DO UPDATE SET role = excluded.role, delim = excluded.delim`
 	foldersSQL        = `SELECT ` + folderColumns + ` FROM folders WHERE account = ? ORDER BY name`
 	folderByNameSQL   = `SELECT ` + folderColumns + ` FROM folders WHERE account = ? AND name = ?`
 	folderByIDSQL     = `SELECT ` + folderColumns + ` FROM folders WHERE id = ?`
@@ -250,12 +251,16 @@ func (s *Store) DropAccount(ctx context.Context, name string) error {
 	})
 }
 
-func (s *Store) UpsertFolder(ctx context.Context, account AccountID, m Mailbox) (FolderID, error) {
-	var id FolderID
-	if err := s.write.QueryRowContext(ctx, folderUpsertSQL, account, m.Name, string(m.Role), m.Delim).Scan(&id); err != nil {
-		return 0, fmt.Errorf("store folder %q: %w", m.Name, err)
+func (s *Store) UpsertFolders(ctx context.Context, account AccountID, boxes []Mailbox) error {
+	what := fmt.Sprintf("store %d folders of account %d", len(boxes), account)
+	list, err := jsonList(boxes)
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
 	}
-	return id, nil
+	if _, err := s.write.ExecContext(ctx, foldersUpsertSQL, account, list); err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	return nil
 }
 
 func scanFolder(row interface{ Scan(...any) error }) (Folder, error) {
@@ -373,6 +378,9 @@ func (s *Store) DropFolder(ctx context.Context, id FolderID) error {
 }
 
 func jsonList[T any](v []T) (string, error) {
+	if len(v) == 0 {
+		return "[]", nil
+	}
 	b, err := json.Marshal(v)
 	if err != nil {
 		return "", err

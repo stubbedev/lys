@@ -402,12 +402,12 @@ func (c *conn) syncFolders(ctx context.Context) ([]store.Folder, error) {
 		return nil, e.fail("", "list the folders", err)
 	}
 	synced := syncedFolders(e.cfg.Account, srv, lists)
+	if err := e.cfg.Store.UpsertFolders(ctx, e.id, synced); err != nil {
+		return nil, e.fail("", "store the folders", err)
+	}
 	seen := make(map[string]bool, len(synced))
 	for _, m := range synced {
 		seen[m.Name] = true
-		if _, err := e.cfg.Store.UpsertFolder(ctx, e.id, m); err != nil {
-			return nil, e.fail(m.Name, "store the folder", err)
-		}
 	}
 	folders, err := e.cfg.Store.Folders(ctx, e.id)
 	if err != nil {

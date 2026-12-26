@@ -33,20 +33,7 @@ func openStore(t *testing.T) *Store {
 
 func folderOf(t *testing.T, s *Store, account, name string) Folder {
 	t.Helper()
-	ctx := context.Background()
-	a, err := s.EnsureAccount(ctx, account)
-	if err != nil {
-		t.Fatal(err)
-	}
-	id, err := s.UpsertFolder(ctx, a, Mailbox{Name: name, Role: mailapi.RoleInbox})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f, err := s.Folder(ctx, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return f
+	return folderWithRole(t, s, account, name, mailapi.RoleInbox)
 }
 
 var epoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -599,7 +586,7 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		{"account by name", accountByNameSQL, []any{"x"}, []string{"SEARCH accounts USING COVERING INDEX accounts_by_name (name=?)"}},
 		{"accounts", accountsSQL, nil, []string{"SCAN accounts USING COVERING INDEX accounts_by_name"}},
 		{"account drop", accountDropSQL, []any{1}, []string{"SEARCH accounts USING INTEGER PRIMARY KEY (rowid=?)"}},
-		{"folder upsert", folderUpsertSQL, []any{1, "x", "", "/"}, nil},
+		{"folders upsert", foldersUpsertSQL, []any{1, `[{"Name":"x","Role":"","Delim":"/"}]`}, []string{"SCAN json_each"}},
 		{"folders", foldersSQL, []any{1}, []string{"SEARCH folders USING INDEX folders_by_name (account=?)"}},
 		{"folder by name", folderByNameSQL, []any{1, "INBOX"}, []string{"SEARCH folders USING INDEX folders_by_name (account=? AND name=?)"}},
 		{"folders listed", foldersListedSQL, []any{1}, []string{"SEARCH folders USING COVERING INDEX folders_by_name (account=?)"}},
@@ -785,22 +772,40 @@ func TestFoldersAreListedOnceTheAccountStoresOneAndNotBefore(t *testing.T) {
 	}
 }
 
-func TestAFolderKeepsTheDelimiterItWasLastListedWith(t *testing.T) {
+func TestFoldersKeepTheirIDsAndWhatTheyWereLastListedWith(t *testing.T) {
 	s := openStore(t)
 	ctx := context.Background()
 	a, err := s.EnsureAccount(ctx, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, delim := range []string{"/", ".", ""} {
-		id, err := s.UpsertFolder(ctx, a, Mailbox{Name: "Calendar/Birthdays", Delim: delim})
-		if err != nil {
+	other := folderOf(t, s, "home", "Entwürfe")
+	ids := map[string]FolderID{}
+	for _, listed := range [][]Mailbox{
+		{{Name: "Calendar/Birthdays", Delim: "/"}, {Name: "Entwürfe", Role: mailapi.RoleDrafts, Delim: "/"}},
+		{{Name: `a "quoted" \ name`, Delim: "."}, {Name: "Entwürfe", Delim: "."}, {Name: "Calendar/Birthdays"}},
+		{{Name: "Entwürfe", Role: mailapi.RoleArchive}},
+		nil,
+	} {
+		if err := s.UpsertFolders(ctx, a, listed); err != nil {
 			t.Fatal(err)
 		}
-		f, err := s.Folder(ctx, id)
-		if err != nil || f.Delim != delim || f.Name != "Calendar/Birthdays" {
-			t.Fatalf("listed with %q, stored %+v (%v)", delim, f, err)
+		for _, m := range listed {
+			f, err := s.FolderByName(ctx, a, m.Name)
+			if err != nil || f.Role != m.Role || f.Delim != m.Delim {
+				t.Fatalf("listed as %+v, stored %+v (%v)", m, f, err)
+			}
+			if id, known := ids[m.Name]; known && id != f.ID {
+				t.Errorf("folder %q was %d and is %d once listed again", m.Name, id, f.ID)
+			}
+			ids[m.Name] = f.ID
 		}
+	}
+	if folders, err := s.Folders(ctx, a); err != nil || len(folders) != len(ids) {
+		t.Errorf("folders %+v (%v), want the %d listed", folders, err, len(ids))
+	}
+	if f, err := s.Folder(ctx, other.ID); err != nil || f != other {
+		t.Errorf("another account's folder of the same name is %+v (%v), was %+v", f, err, other)
 	}
 }
 
@@ -811,11 +816,10 @@ func folderWithRole(t *testing.T, s *Store, account, name string, role mailapi.R
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := s.UpsertFolder(ctx, a, Mailbox{Name: name, Role: role})
-	if err != nil {
+	if err := s.UpsertFolders(ctx, a, []Mailbox{{Name: name, Role: role}}); err != nil {
 		t.Fatal(err)
 	}
-	f, err := s.Folder(ctx, id)
+	f, err := s.FolderByName(ctx, a, name)
 	if err != nil {
 		t.Fatal(err)
 	}
