@@ -2,6 +2,8 @@ package logging
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -9,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/logtest"
@@ -73,6 +77,90 @@ func TestDailyFileRollsAndPrunes(t *testing.T) {
 	}
 	if _, err := os.Stat(other); err != nil {
 		t.Errorf("another prefix's log was pruned: %v", err)
+	}
+}
+
+// unremovable makes prefix's log of day one no os.Remove takes away: a
+// directory that is not empty.
+func unremovable(t *testing.T, dir, prefix, day string) string {
+	t.Helper()
+	name := filepath.Join(dir, prefix+"."+day+".log")
+	if err := os.MkdirAll(filepath.Join(name, "kept"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return name
+}
+
+func olderLogs(t *testing.T, dir, prefix string) {
+	t.Helper()
+	for day := 2; day <= daysToKeep+1; day++ {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%s.2026-01-%02d.log", prefix, day)), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestAnOldLogThatCannotBeRemovedIsHandedOnWithTheLineWritten(t *testing.T) {
+	dir := t.TempDir()
+	stuck := unremovable(t, dir, identity.Name, "2026-01-01")
+	olderLogs(t, dir, identity.Name)
+	w := &dailyFile{dir: dir, prefix: identity.Name, now: func() time.Time { return time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC) }}
+	defer w.Close()
+	n, err := w.Write([]byte("one\n"))
+	if n != len("one\n") || !errors.Is(err, unix.ENOTEMPTY) || !strings.Contains(err.Error(), stuck) {
+		t.Errorf("the first line of a day = %d, %v; want it written and the failure to remove %s", n, err, stuck)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "lys-shell.2026-01-02.log")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the next old log was not pruned: %v", err)
+	}
+	if n, err := w.Write([]byte("two\n")); n != len("two\n") || err != nil {
+		t.Errorf("the second line = %d, %v; want it written alone", n, err)
+	}
+	if body, _ := os.ReadFile(filepath.Join(dir, "lys-shell.2026-09-30.log")); string(body) != "one\ntwo\n" {
+		t.Errorf("the log is %q", body)
+	}
+}
+
+func TestAnOldLogThatCannotBeRemovedIsLogged(t *testing.T) {
+	t.Setenv(xdg.StateHomeEnv, t.TempDir())
+	logtest.Capture(t)
+	dir, err := Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stuck := unremovable(t, dir, identity.Name, "2026-01-01")
+	olderLogs(t, dir, identity.Name)
+	var console bytes.Buffer
+	closer, err := Setup(identity.Name, &console)
+	if err != nil {
+		t.Fatalf("an old log that stays keeps the shell from logging: %v", err)
+	}
+	defer closer.Close()
+	log.Print("hello")
+	files, _ := filepath.Glob(filepath.Join(dir, "lys-shell.*.log"))
+	body, err := os.ReadFile(files[len(files)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, got := range map[string]string{"file": string(body), "console": console.String()} {
+		if strings.Count(got, stuck) != 1 || !strings.Contains(got, "hello") {
+			t.Errorf("the %s has %q, want %s named once and the line after it", name, got, stuck)
+		}
+	}
+}
+
+type failing struct{ err error }
+
+func (f failing) Write([]byte) (int, error) { return 0, f.err }
+
+func TestALineTheFileDoesNotTakeIsStillEchoedWithTheReason(t *testing.T) {
+	var console, own bytes.Buffer
+	out := &output{file: failing{unix.ENOSPC}, console: &console, own: log.New(&own, "", 0)}
+	if n, err := out.Write([]byte("line\n")); n != len("line\n") || !errors.Is(err, unix.ENOSPC) {
+		t.Errorf("Write = %d, %v; want the echo's length and why the file did not take it", n, err)
+	}
+	if console.String() != "line\n" || own.String() != unix.ENOSPC.Error()+"\n" {
+		t.Errorf("echoed %q and logged %q", console.String(), own.String())
 	}
 }
 

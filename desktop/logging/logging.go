@@ -6,7 +6,9 @@ package logging
 
 import (
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"log/slog"
 	"os"
@@ -34,8 +36,9 @@ func Dir() (string, error) {
 }
 
 // Setup routes the standard logger to prefix's daily file in Dir, and
-// also to console when it is non-nil. Close flushes nothing (writes
-// are unbuffered) but closes the file.
+// also to console when it is non-nil. An old file that cannot be removed
+// is logged, there and whenever a new day's file starts. Close flushes
+// nothing (writes are unbuffered) but closes the file.
 func Setup(prefix string, console io.Writer) (io.Closer, error) {
 	dir, err := Dir()
 	if err != nil {
@@ -47,16 +50,38 @@ func Setup(prefix string, console io.Writer) (io.Closer, error) {
 	w := &dailyFile{dir: dir, prefix: prefix, now: time.Now}
 	// The appender opens today's file up front, as tracing_appender's
 	// builder does.
-	if _, err := w.Write(nil); err != nil {
+	if err := w.open(w.today()); err != nil {
 		return nil, err
 	}
-	var out io.Writer = w
-	if console != nil {
-		out = io.MultiWriter(w, console)
+	if console == nil {
+		console = io.Discard
 	}
-	log.SetOutput(out)
-	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
+	own := log.New(io.MultiWriter(console, w), "", flags)
+	if err := w.prune(); err != nil {
+		own.Print(err)
+	}
+	log.SetOutput(&output{file: w, console: console, own: own})
+	log.SetFlags(flags)
 	return w, nil
+}
+
+const flags = log.LstdFlags | log.Lmicroseconds
+
+// output writes the standard logger's lines to the file and the console.
+// That logger drops the error of its output and holds a lock while it
+// writes, so own logs what the file could not do.
+type output struct {
+	file, console io.Writer
+	own           *log.Logger
+}
+
+func (o *output) Write(p []byte) (int, error) {
+	_, failed := o.file.Write(p)
+	n, err := o.console.Write(p)
+	if failed != nil {
+		o.own.Print(failed)
+	}
+	return n, errors.Join(failed, err)
 }
 
 // Library is the logger handed to lys-ui (app.SetLogger): its warnings
@@ -80,29 +105,43 @@ type dailyFile struct {
 
 func (d *dailyFile) name(day string) string { return d.prefix + "." + day + ".log" }
 
+func (d *dailyFile) today() string { return d.now().UTC().Format(time.DateOnly) }
+
+// Write appends p to today's file. Where that is a new file, the error may
+// be that of pruning the old ones: p is written then too.
 func (d *dailyFile) Write(p []byte) (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	day := d.now().UTC().Format(time.DateOnly)
-	if d.file == nil || day != d.day {
-		if d.file != nil {
-			_ = d.file.Close()
-		}
-		f, err := os.OpenFile(filepath.Join(d.dir, d.name(day)), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-		if err != nil {
+	var pruned error
+	if day := d.today(); d.file == nil || day != d.day {
+		if err := d.open(day); err != nil {
 			return 0, err
 		}
-		d.file, d.day = f, day
-		d.prune()
+		pruned = d.prune()
 	}
-	return d.file.Write(p)
+	n, err := d.file.Write(p)
+	return n, errors.Join(err, pruned)
+}
+
+// open makes day's file the current one.
+func (d *dailyFile) open(day string) error {
+	if d.file != nil {
+		_ = d.file.Close()
+		d.file = nil
+	}
+	f, err := os.OpenFile(filepath.Join(d.dir, d.name(day)), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return fmt.Errorf("logging: open the log of %s: %w", day, err)
+	}
+	d.file, d.day = f, day
+	return nil
 }
 
 // prune removes all but the newest daysToKeep files of this prefix.
-func (d *dailyFile) prune() {
+func (d *dailyFile) prune() error {
 	entries, err := os.ReadDir(d.dir)
 	if err != nil {
-		return
+		return fmt.Errorf("logging: find the old logs: %w", err)
 	}
 	var logs []string
 	for _, e := range entries {
@@ -116,10 +155,13 @@ func (d *dailyFile) prune() {
 		}
 	}
 	sort.Strings(logs)
-	for len(logs) > daysToKeep {
-		_ = os.Remove(filepath.Join(d.dir, logs[0]))
-		logs = logs[1:]
+	var errs []error
+	for _, name := range logs[:max(len(logs)-daysToKeep, 0)] {
+		if err := os.Remove(filepath.Join(d.dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("logging: remove an old log: %w", err))
+		}
 	}
+	return errors.Join(errs...)
 }
 
 // Close closes the current file.
