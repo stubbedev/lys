@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/third_party/rasterx"
 )
 
@@ -218,6 +219,7 @@ func TestLoadStatefulSVGAttachRejects(t *testing.T) {
 }
 
 func TestStatefulDrawAttachedAndMorphAllocatesNothing(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
 	svg := strings.Replace(attachedArrowSVG, "stroke-linecap='round'", "stroke-linecap='round' gpa:transition-type='morph' gpa:transition-duration='240ms'", 1)
 	icon := mustLoadStateful(t, svg, 48)
 	if icon.transition[arrowHead][0] == nil {
@@ -227,11 +229,17 @@ func TestStatefulDrawAttachedAndMorphAllocatesNothing(t *testing.T) {
 	p := NewIconPlayer(icon, 0)
 	p.SetState(icon, 1, 0)
 	now := time.Duration(0)
-	allocs := testing.AllocsPerRun(20, func() {
+	const frames = 20
+	frame := func() {
 		now += 8 * time.Millisecond
 		p.Draw(icon, dst, now, RGBA(255, 255, 255, 255))
-	})
+	}
+	allocs := testbuild.AllocatedAfter(frame, func() {
+		for range frames {
+			frame()
+		}
+	}).Mallocs
 	if allocs != 0 {
-		t.Fatalf("a frame with an attached, morphing path allocates %v times", allocs)
+		t.Fatalf("%d frames with an attached, morphing path allocate %d times", frames, allocs)
 	}
 }
