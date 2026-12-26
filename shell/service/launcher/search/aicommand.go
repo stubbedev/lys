@@ -350,7 +350,7 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 						show(ev.Text)
 					}
 				})
-				_ = sess.Close()
+				sess.Close()
 			}
 		} else {
 			err = errAINoProvider

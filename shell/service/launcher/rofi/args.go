@@ -318,7 +318,7 @@ func (c Command) parse(args []string, stderr io.Writer) (invocation, error) {
 		case "on-screenshot-taken":
 			// The launcher takes no screenshots: say so, but consume the
 			// value or it would be read as the next flag.
-			_, _ = value(flag)
+			_, err = value(flag)
 			c.warn(stderr, "-%s is ignored — the launcher takes no screenshots", flag)
 
 		// ---- session: appearance ----
@@ -336,11 +336,11 @@ func (c Command) parse(args []string, stderr io.Writer) (invocation, error) {
 		// ---- accepted + ignored ----
 		case "plugin-path", "plugins", "no-plugins":
 			if flag == "plugin-path" {
-				_, _ = value(flag)
+				_, err = value(flag)
 			}
 			c.warn(stderr, "-%s is ignored — lys-shell has no plugin ABI; use a script mode (-modes 'name:/path/to/script' or [launcher.scripts])", flag)
 		case "theme", "theme-str":
-			_, _ = value(flag)
+			_, err = value(flag)
 			c.warn(stderr, "-%s is ignored — lys-shell has no rasi themes; style the launcher with the styling section of config.yaml", flag)
 
 		default:
@@ -372,7 +372,7 @@ func (c Command) parse(args []string, stderr io.Writer) (invocation, error) {
 					opts.DisplayNames[strings.TrimPrefix(flag, "display-")] = v
 				}
 			case slices.Contains(ignoredWithValue, flag):
-				_, _ = value(flag)
+				_, err = value(flag)
 				c.warn(stderr, "-%s is not supported by lys-shell and was ignored", flag)
 			case slices.Contains(ignoredBare, flag):
 				c.warn(stderr, "-%s is not supported by lys-shell and was ignored", flag)

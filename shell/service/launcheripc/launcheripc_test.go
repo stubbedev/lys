@@ -165,6 +165,23 @@ func (h *recordingHandler) Open(s *Session) { h.opened <- s }
 
 func (h *recordingHandler) ClientGone(id uint64) { h.gone <- id }
 
+func TestAStaleSocketThatCannotBeRemovedFailsTheListen(t *testing.T) {
+	t.Setenv(xdg.RuntimeDirEnv, sockdir.Dir(t))
+	path, err := SocketPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(path, "occupied"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if stop, err := NewServer(newRecordingHandler()).Listen(); err == nil {
+		stop()
+		t.Error("the server listens where a directory is")
+	} else if !strings.Contains(err.Error(), "stale launcher socket") {
+		t.Errorf("Listen = %v, want the removal named", err)
+	}
+}
+
 func serve(t *testing.T) *recordingHandler {
 	t.Helper()
 	t.Setenv(xdg.RuntimeDirEnv, sockdir.Dir(t))

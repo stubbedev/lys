@@ -245,9 +245,7 @@ func TestHarnessBackendAttachesSendsReceivesAndCancels(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the second turn was never sent")
 	}
-	if err := sess.Cancel(); err != nil {
-		t.Errorf("Cancel: %v", err)
-	}
+	sess.Cancel()
 	select {
 	case err := <-cancelErr:
 		if !errors.Is(err, context.Canceled) {
@@ -256,9 +254,7 @@ func TestHarnessBackendAttachesSendsReceivesAndCancels(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("Cancel did not stop Send")
 	}
-	if err := sess.Close(); err != nil {
-		t.Errorf("Close: %v", err)
-	}
+	sess.Close()
 	<-done
 }
 
@@ -349,7 +345,7 @@ func TestHarnessBackendReportsDisconnectedAndTimeout(t *testing.T) {
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("Send error = %v, want a timeout", err)
 		}
-		_ = sess.Close()
+		sess.Close()
 	})
 }
 
@@ -594,5 +590,25 @@ func TestAnInstalledHarnessIsAChatBackendWithoutConfiguration(t *testing.T) {
 				t.Errorf("entries %q default %q, want %q led by %q", names, ai.defaultName, tc.want, tc.want[0])
 			}
 		})
+	}
+}
+
+func TestRemovingAnInboxFileMindsOnlyWhatStays(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{file, filepath.Join(dir, "missing")} {
+		if err := removeIfThere(path); err != nil {
+			t.Errorf("removeIfThere(%s) = %v", path, err)
+		}
+	}
+	occupied := filepath.Join(dir, "occupied")
+	if err := os.MkdirAll(filepath.Join(occupied, "entry"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeIfThere(occupied); err == nil {
+		t.Error("a directory that stays was no error")
 	}
 }

@@ -3,6 +3,9 @@ package launcheripc
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
 	"log"
 	"net"
 	"os"
@@ -78,7 +81,9 @@ func (s *Server) Listen() (stop func(), err error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	_ = os.Remove(path)
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("remove the stale launcher socket: %w", err)
+	}
 	ln, err := net.Listen("unix", path)
 	if err != nil {
 		return nil, err
@@ -110,6 +115,7 @@ func writeFrame(conn net.Conn, f ServerFrame) {
 	}
 	line, err := json.Marshal(f)
 	if err != nil {
+		log.Printf("launcher: encode the %s frame: %v", f.Type, err)
 		return
 	}
 	_, _ = conn.Write(append(line, '\n'))

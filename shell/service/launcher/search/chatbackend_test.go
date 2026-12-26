@@ -80,18 +80,16 @@ func (s *fakeChatSession) Send(ctx context.Context, turn ChatTurn, emit func(Cha
 	return s.send(ctx, turn, emit)
 }
 
-func (s *fakeChatSession) Cancel() error {
+func (s *fakeChatSession) Cancel() {
 	s.mu.Lock()
 	s.cancels++
 	s.mu.Unlock()
-	return nil
 }
 
-func (s *fakeChatSession) Close() error {
+func (s *fakeChatSession) Close() {
 	s.mu.Lock()
 	s.closes++
 	s.mu.Unlock()
-	return nil
 }
 
 func (s *fakeChatSession) cancelCount() int {
@@ -389,7 +387,7 @@ func TestExternalChatBackendSpeaksTheLineProtocolWithToolDecisions(t *testing.T)
 	if err != nil {
 		t.Fatalf("second Send: %v", err)
 	}
-	_ = sess.Close()
+	sess.Close()
 	<-done
 
 	if res.Answer != "Hello" || res.SessionID != "sess-9" {
@@ -475,7 +473,7 @@ func TestExternalChatBackendDeniesAToolThroughThePolicy(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Send: %v", err)
 			}
-			_ = sess.Close()
+			sess.Close()
 			<-done
 			decision := <-decisions
 			if decision.Allow || decision.Decision != string(dialogqueueipc.Deny) || !strings.Contains(decision.Reason, tc.reason) {
@@ -535,7 +533,7 @@ func TestExternalChatBackendRepeatsOnlyWhatACallTellsIsPublic(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_ = sess.Close()
+			sess.Close()
 			<-done
 			shown := renderTranscript(AIChat{Messages: res.Steps})
 			if got := strings.Contains(shown, "in "+secret); got != tc.args {
@@ -567,7 +565,7 @@ func TestExternalChatBackendRunsACommandOverStdinAndStdout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	_ = sess.Close()
+	sess.Close()
 	if res.Answer != "ok" {
 		t.Errorf("answer = %q, want ok", res.Answer)
 	}
@@ -729,9 +727,7 @@ func TestExternalChatBackendCancelDropsTheTurnAndReconnects(t *testing.T) {
 		sendErr <- err
 	}()
 	<-turnSeen
-	if err := sess.Cancel(); err != nil {
-		t.Errorf("Cancel: %v", err)
-	}
+	sess.Cancel()
 	if err := <-sendErr; !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled Send error = %v, want context.Canceled", err)
 	}
@@ -749,6 +745,6 @@ func TestExternalChatBackendCancelDropsTheTurnAndReconnects(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Error("the backend never received the reconnected turn")
 	}
-	_ = sess.Close()
+	sess.Close()
 	<-done
 }

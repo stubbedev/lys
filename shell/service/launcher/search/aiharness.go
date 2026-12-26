@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -463,12 +464,21 @@ type harnessInbox struct {
 func (in *harnessInbox) close() {
 	in.once.Do(func() {
 		close(in.done)
-		_ = in.ln.Close()
-		_ = os.Remove(in.path)
+		err := errors.Join(in.ln.Close(), removeIfThere(in.path))
 		if in.record != "" {
-			_ = os.Remove(in.record)
+			err = errors.Join(err, removeIfThere(in.record))
+		}
+		if err != nil {
+			log.Printf("launcher: close the harness inbox: %v", err)
 		}
 	})
+}
+
+func removeIfThere(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 type harnessChatSession struct {
@@ -528,13 +538,17 @@ func (s *harnessChatSession) ensureInbox() (*harnessInbox, error) {
 	seq := s.backend.nextSeq()
 	name := fmt.Sprintf("lys-%d-%d", os.Getpid(), seq)
 	sockPath := filepath.Join(dir, name+".sock")
-	_ = os.Remove(sockPath)
+	if err := removeIfThere(sockPath); err != nil {
+		return nil, fmt.Errorf("%w: %w", errAIBackendUnavailable, err)
+	}
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sockPath, Net: "unix"})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errAIBackendUnavailable, err)
 	}
 	ln.SetUnlinkOnClose(false)
-	_ = os.Chmod(sockPath, 0o600)
+	if err := os.Chmod(sockPath, 0o600); err != nil {
+		return nil, fmt.Errorf("%w: %w", errAIBackendUnavailable, errors.Join(err, ln.Close(), os.Remove(sockPath)))
+	}
 
 	sessionsDir, err := harnessSessionsDir()
 	if err == nil {
@@ -892,7 +906,7 @@ func (b *boundedBuffer) Write(p []byte) (int, error) {
 // Cancel implements ChatSession: the waiting turn stops, and the launcher's
 // temporary inbox record is removed. A peer message already handed to the
 // receiving session cannot be withdrawn and is not treated as user consent.
-func (s *harnessChatSession) Cancel() error {
+func (s *harnessChatSession) Cancel() {
 	s.mu.Lock()
 	cancel := s.cancel
 	inbox := s.inbox
@@ -906,11 +920,10 @@ func (s *harnessChatSession) Cancel() error {
 	if inbox != nil {
 		inbox.close()
 	}
-	return nil
 }
 
 // Close implements ChatSession.
-func (s *harnessChatSession) Close() error {
+func (s *harnessChatSession) Close() {
 	s.mu.Lock()
 	s.closed = true
 	cancel := s.cancel
@@ -925,7 +938,6 @@ func (s *harnessChatSession) Close() error {
 	if inbox != nil {
 		inbox.close()
 	}
-	return nil
 }
 
 // ChatSessionLister is implemented by chat backends whose live sessions can

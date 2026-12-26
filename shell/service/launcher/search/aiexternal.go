@@ -457,7 +457,7 @@ func (s *externalChatSession) judge(ctx context.Context, call AIChatToolCall) (d
 
 // Cancel implements ChatSession: the running turn stops and its connection
 // is dropped so the next turn starts or resumes cleanly.
-func (s *externalChatSession) Cancel() error {
+func (s *externalChatSession) Cancel() {
 	s.mu.Lock()
 	cancel := s.cancel
 	conn := s.conn
@@ -469,11 +469,10 @@ func (s *externalChatSession) Cancel() error {
 	if conn != nil {
 		s.dropConn(conn)
 	}
-	return nil
 }
 
 // Close implements ChatSession.
-func (s *externalChatSession) Close() error {
+func (s *externalChatSession) Close() {
 	s.mu.Lock()
 	s.closed = true
 	cancel := s.cancel
@@ -487,5 +486,4 @@ func (s *externalChatSession) Close() error {
 	if conn != nil {
 		conn.closeConn()
 	}
-	return nil
 }

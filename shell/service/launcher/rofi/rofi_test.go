@@ -180,6 +180,14 @@ func TestTheScreenshotHookIsIgnoredWithItsValue(t *testing.T) {
 	}
 }
 
+func TestAnIgnoredFlagWithoutItsValueIsAUsageError(t *testing.T) {
+	for _, flag := range []string{"-on-screenshot-taken", "-plugin-path", "-theme", "-theme-str", "-" + ignoredWithValue[0], "-font"} {
+		if inv, err := rofi.parse([]string{flag}, io.Discard); err == nil {
+			t.Errorf("%s without a value parsed as %+v", flag, inv.options)
+		}
+	}
+}
+
 func TestMouseBindingsKeepTheirNamespacePrefix(t *testing.T) {
 	inv := parseOK(t, "-me-accept-entry", "MousePrimary", "-ml-row-down", "ScrollDown")
 	if inv.options.MouseOverrides["me-accept-entry"] != "MousePrimary" || inv.options.MouseOverrides["ml-row-down"] != "ScrollDown" {

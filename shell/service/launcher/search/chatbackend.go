@@ -62,8 +62,8 @@ type ChatResult struct {
 type ChatSession interface {
 	SessionID() string
 	Send(ctx context.Context, turn ChatTurn, emit func(ChatEvent)) (ChatResult, error)
-	Cancel() error
-	Close() error
+	Cancel()
+	Close()
 }
 
 // ChatBackend is a chat implementation behind the launcher's chat mode: an
@@ -134,12 +134,11 @@ func (s *providerChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 }
 
 // Cancel implements ChatSession: the turn context cancels the provider.
-func (*providerChatSession) Cancel() error { return nil }
+func (*providerChatSession) Cancel() {}
 
 // Close implements ChatSession.
-func (s *providerChatSession) Close() error {
+func (s *providerChatSession) Close() {
 	s.mu.Lock()
 	s.closed = true
 	s.mu.Unlock()
-	return nil
 }

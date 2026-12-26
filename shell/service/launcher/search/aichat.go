@@ -517,7 +517,7 @@ func (s *aiChatSession) backendSession(ctx context.Context) (ChatSession, error)
 	}
 	existing := s.session
 	s.mu.Unlock()
-	_ = sess.Close()
+	sess.Close()
 	return existing, nil
 }
 
@@ -785,7 +785,7 @@ func (s *aiChatSession) stop() Outcome {
 		s.mu.Unlock()
 		cancel()
 		if sess != nil {
-			_ = sess.Cancel()
+			sess.Cancel()
 		}
 		return Return{}
 	}
@@ -843,7 +843,7 @@ func (s *aiChatSession) closeTools() {
 	s.session = nil
 	s.mu.Unlock()
 	if sess != nil {
-		_ = sess.Close()
+		sess.Close()
 	}
 }
 

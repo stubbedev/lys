@@ -180,11 +180,14 @@ type rowActionKind struct {
 	run                  func(ctx context.Context, f *scriptFilter, arg string) Outcome
 }
 
+// copyRowAction is what a row that names no actions has.
+var copyRowAction = &rowActionKind{word: "copy", titleKey: "launcher-action-copy", icon: symbolic.Copy, run: func(_ context.Context, _ *scriptFilter, arg string) Outcome {
+	return Copy{Text: arg}
+}}
+
 // rowActionKinds are the kinds of action a row may have.
 var rowActionKinds = []*rowActionKind{
-	{word: "copy", titleKey: "launcher-action-copy", icon: symbolic.Copy, run: func(_ context.Context, _ *scriptFilter, arg string) Outcome {
-		return Copy{Text: arg}
-	}},
+	copyRowAction,
 	{word: "paste", titleKey: "launcher-action-paste", icon: symbolic.Clipboard, run: func(_ context.Context, _ *scriptFilter, arg string) Outcome {
 		return Type{Text: arg}
 	}},
@@ -342,8 +345,7 @@ func scriptRowActions(item scriptItemJSON) ([]scriptRowAction, error) {
 		if arg == "" {
 			arg = item.Title
 		}
-		copyKind, _ := rowActionKindOf("copy")
-		return []scriptRowAction{{title: shelllocale.T(copyKind.titleKey), kind: copyKind, arg: arg}}, nil
+		return []scriptRowAction{{title: shelllocale.T(copyRowAction.titleKey), kind: copyRowAction, arg: arg}}, nil
 	}
 	out := make([]scriptRowAction, len(item.Actions))
 	for i, a := range item.Actions {
