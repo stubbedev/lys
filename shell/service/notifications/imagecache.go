@@ -18,7 +18,7 @@ import (
 // $XDG_CACHE_HOME/lys-shell/notifications/<content hash>.png, written once.
 // Only 8-bit RGB and RGBA are supported; anything else, or a buffer too
 // short for its geometry, caches nothing.
-func cacheImage(img imageData) (string, bool) {
+func cacheImage(img ImageData) (string, bool) {
 	dir, ok := xdg.OS.CacheDir(identity.Name)
 	if !ok {
 		return "", false
@@ -26,18 +26,18 @@ func cacheImage(img imageData) (string, bool) {
 	return cacheImageIn(filepath.Join(dir, "notifications"), img)
 }
 
-func cacheImageIn(dir string, img imageData) (string, bool) {
-	if img.bitsPerSample != 8 || img.channels != 3 && img.channels != 4 {
-		log.Printf("notifications: unsupported image data (%d bits, %d channels)", img.bitsPerSample, img.channels)
+func cacheImageIn(dir string, img ImageData) (string, bool) {
+	if img.BitsPerSample != 8 || img.Channels != 3 && img.Channels != 4 {
+		log.Printf("notifications: unsupported image data (%d bits, %d channels)", img.BitsPerSample, img.Channels)
 		return "", false
 	}
 	rgba, ok := imageRGBA(img)
 	if !ok {
-		log.Printf("notifications: image data shorter than %dx%d", img.width, img.height)
+		log.Printf("notifications: image data shorter than %dx%d", img.Width, img.Height)
 		return "", false
 	}
 	h := fnv.New64a()
-	_, _ = h.Write(img.data)
+	_, _ = h.Write(img.Data)
 	path := filepath.Join(dir, fmt.Sprintf("%016x.png", h.Sum64()))
 	if _, err := os.Stat(path); err == nil {
 		return path, true
@@ -55,14 +55,14 @@ func cacheImageIn(dir string, img imageData) (string, bool) {
 }
 
 // imageRGBA unpacks the rows, dropping any rowstride padding.
-func imageRGBA(img imageData) (*image.NRGBA, bool) {
-	w, hgt, ch, stride := int(img.width), int(img.height), int(img.channels), int(img.rowstride)
-	if w <= 0 || hgt <= 0 || stride < w*ch || len(img.data) < (hgt-1)*stride+w*ch {
+func imageRGBA(img ImageData) (*image.NRGBA, bool) {
+	w, hgt, ch, stride := int(img.Width), int(img.Height), int(img.Channels), int(img.Rowstride)
+	if w <= 0 || hgt <= 0 || stride < w*ch || len(img.Data) < (hgt-1)*stride+w*ch {
 		return nil, false
 	}
 	out := image.NewNRGBA(image.Rect(0, 0, w, hgt))
 	for y := range hgt {
-		row := img.data[y*stride:]
+		row := img.Data[y*stride:]
 		for x := range w {
 			px := row[x*ch:]
 			a := byte(0xff)

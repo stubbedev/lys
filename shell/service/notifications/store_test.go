@@ -162,7 +162,7 @@ func TestStoreReadsSignedHintsNullColumnsAndTheImagePath(t *testing.T) {
 	if n.Urgency != fdnotify.UrgencyCritical || n.DesktopEntry != "gmail" || n.ImagePath != "/icons/gmail.svg" {
 		t.Errorf("hints: urgency %v entry %q image %q", n.Urgency, n.DesktopEntry, n.ImagePath)
 	}
-	if _, ok := n.DefaultAction(); !ok {
+	if !n.OffersDefault() {
 		t.Error("the stored default action was lost")
 	}
 	if n.Added.UnixMilli() != 1790883830548 {
@@ -658,7 +658,7 @@ func TestHintsAreParsedNotKept(t *testing.T) {
 	if n.ID != id || n.Urgency != fdnotify.UrgencyLow || n.DesktopEntry != "org.mail" || !n.Resident || n.Transient || n.ImagePath != "/tmp/pic.png" {
 		t.Errorf("typed fields = %+v", n)
 	}
-	if a, ok := n.DefaultAction(); !ok || a.Label != "Open" || len(n.Actions) != 2 {
+	if !n.OffersDefault() || len(n.Actions) != 2 || !slices.ContainsFunc(n.Actions, func(a Action) bool { return a.ID == notifymodel.DefaultActionID && a.Label == "Open" }) {
 		t.Errorf("actions = %v", n.Actions)
 	}
 }

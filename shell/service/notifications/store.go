@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/livedb"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
@@ -215,11 +216,12 @@ func (st *Store) Prune(n int) (int, error) {
 }
 
 // SweepExpired deletes, in batches, every notification whose positive
-// timeout ran out by now, reporting how many it deleted.
-func (st *Store) SweepExpired(now time.Time) (int, error) {
-	return st.deleteBatched("sweeping expired notifications", -1, func(limit int) (sql.Result, error) {
+// timeout ran out by now.
+func (st *Store) SweepExpired(now time.Time) error {
+	_, err := st.deleteBatched("sweeping expired notifications", -1, func(limit int) (sql.Result, error) {
 		return st.db.Exec(sweepSQL, now.UnixMilli(), limit)
 	})
+	return err
 }
 
 // deleteBatched runs del with batches of at most deleteBatch rows until
@@ -278,15 +280,15 @@ func (st *Store) Page(before *notificationsipc.Key, limit int) ([]*Notification,
 }
 
 // Find reads one notification by id.
-func (st *Store) Find(id uint32) (*Notification, bool, error) {
+func (st *Store) Find(id uint32) (*Notification, error) {
 	n, err := scanNotification(st.db.QueryRow(findSQL, id))
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		return nil, false, nil
+		return nil, nil
 	case err != nil:
-		return nil, false, fmt.Errorf("reading notification %d: %w", id, err)
+		return nil, fmt.Errorf("reading notification %d: %w", id, err)
 	}
-	return n, true, nil
+	return n, nil
 }
 
 // Count is how many notifications the store holds; read once, when the
@@ -361,7 +363,7 @@ func scanNotification(row interface{ Scan(...any) error }) (*Notification, error
 	if imagePath.Valid {
 		raw[fdnotify.ImagePathHint] = dbus.MakeVariant(imagePath.String)
 	}
-	h := decodeHints(raw, func(imageData) (string, bool) { return "", false })
+	h := decodeHints(vardict.New(raw, func(err error) { log.Printf("notifications: a stored hint of %d: %v", id, err) }), func(ImageData) (string, bool) { return "", false })
 	expire := storedInt(id, "expire_timeout", timeout, int32(-1))
 	n := &Notification{
 		ID:               id,

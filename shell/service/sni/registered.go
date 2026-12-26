@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/statusnotifier"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -28,9 +29,10 @@ func Registered(ctx context.Context, conn *dbus.Conn) ([]Item, error) {
 	}
 	items := make([]Item, 0, len(regs))
 	var errs []error
+	reader := itemReader{conn: conn, refused: logutil.Logged("sni")}
 	for _, reg := range regs {
 		bus, path := ParseAddress(reg)
-		it, _, err := itemReader{conn: conn}.item(ctx, bus, path)
+		it, _, err := reader.item(ctx, bus, path)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("read the tray item %s: %w", reg, err))
 			continue

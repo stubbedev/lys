@@ -124,6 +124,19 @@ func TestAppsSkipEntriesNothingCouldStop(t *testing.T) {
 	}
 }
 
+func TestAMistypedMessageIsReportedAndTheAppListed(t *testing.T) {
+	logged := logtest.Capture(t)
+	odd := entry("com.example.App", "99", "")
+	odd["message"] = dbus.MakeVariant(int32(3))
+	apps := (&Apps{describe: describe}).parse([]map[string]dbus.Variant{odd, entry("org.gnome.Fractal", "1234", "Syncing")})
+	if len(apps) != 2 || apps[0].ID != "com.example.App" || apps[0].Message != "" || apps[1].Message != "Syncing" {
+		t.Errorf("apps = %+v, want both, the first without a message", apps)
+	}
+	if got := logged.String(); strings.Count(got, "message:") != 1 {
+		t.Errorf("logged %q, want the one mistyped message", got)
+	}
+}
+
 func TestNoMonitorListsNothingAndLogsOnce(t *testing.T) {
 	logged := logtest.Capture(t)
 	bus := dbustest.Start(t)

@@ -578,7 +578,7 @@ func (p *Popups) newCard(n *notifications.Notification) *card {
 		Icons: p.icons,
 		Look:  notifyview.Looker("notification popups", p.look),
 	}
-	if _, ok := n.DefaultAction(); ok {
+	if n.OffersDefault() {
 		h.Open = cmd.Open
 	}
 	c.Card = notifyview.NewCard(notifyview.Env{Config: p.cfg, Font: p.font, Now: p.now()}, p.content(n), h)
@@ -605,7 +605,7 @@ func (p *Popups) content(n *notifications.Notification) notifyview.Content {
 		buttons[i] = notifyview.Action{Label: a.Label, Purpose: a.Purpose}
 	}
 	var reply *notifyview.Reply
-	if _, ok := n.InlineReply(); ok {
+	if n.OffersReply() {
 		reply = &notifyview.Reply{Placeholder: n.ReplyPlaceholder}
 	}
 	icon := notifyui.ResolveIcon(p.cfg.Notification.IconSource, n)

@@ -3,11 +3,13 @@ package sni
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 	"github.com/stubbedev/lys/shell/service/trayipc"
 )
 
@@ -97,58 +99,52 @@ func (m MenuItem) appendShown(to []trayipc.Entry, parent int32, enabled bool) []
 	return to
 }
 
-// parseMenuNode converts one (ia{sv}av) layout node, as godbus decodes
-// a struct inside a variant: []any{int32, map[string]Variant,
-// []Variant}. Malformed children are skipped.
-func parseMenuNode(id int32, props map[string]dbus.Variant, children []dbus.Variant) MenuItem {
-	item := MenuItem{ID: id, Enabled: true, Visible: true, ToggleState: ToggleUnchecked}
-	if v, ok := props["label"]; ok {
-		item.Label, _ = v.Value().(string)
-	}
-	if v, ok := props["enabled"]; ok {
-		if b, ok := v.Value().(bool); ok {
-			item.Enabled = b
+// menuNode is one (ia{sv}av) layout node as GetLayout sends it, a child
+// in a variant.
+type menuNode struct {
+	ID       int32
+	Props    map[string]dbus.Variant
+	Children []dbus.Variant
+}
+
+// menuNodeOf is a child as the wire typed it: dbus.Store would rebuild the
+// variants of its own children and lose that they are structs.
+func menuNodeOf(child dbus.Variant) (menuNode, error) {
+	if fields, ok := child.Value().([]any); ok && len(fields) == 3 {
+		id, okID := fields[0].(int32)
+		props, okProps := fields[1].(map[string]dbus.Variant)
+		children, okChildren := fields[2].([]dbus.Variant)
+		if okID && okProps && okChildren {
+			return menuNode{ID: id, Props: props, Children: children}, nil
 		}
 	}
-	if v, ok := props["visible"]; ok {
-		if b, ok := v.Value().(bool); ok {
-			item.Visible = b
-		}
+	return menuNode{}, fmt.Errorf("the value is a %T of signature %s, not a menu entry (ia{sv}av)", child.Value(), child.Signature())
+}
+
+// parseMenuNode is node as a menu shows it. A mistyped property reads as
+// absent and a malformed child is left out, each reported to refused.
+func parseMenuNode(node menuNode, refused func(error)) MenuItem {
+	at := func(err error) { refused(fmt.Errorf("menu entry %d: %w", node.ID, err)) }
+	props := vardict.New(node.Props, at)
+	item := MenuItem{
+		ID:          node.ID,
+		Label:       vardict.Value[string](props, "label"),
+		Enabled:     vardict.Or(props, "enabled", true),
+		Visible:     vardict.Or(props, "visible", true),
+		Separator:   vardict.Value[string](props, "type") == "separator",
+		Toggle:      parseToggleType(vardict.Value[string](props, "toggle-type")),
+		ToggleState: parseToggleState(vardict.Value[int32](props, "toggle-state")),
+		IconName:    vardict.Value[string](props, "icon-name"),
+		IconData:    vardict.Value[[]byte](props, "icon-data"),
+		Shortcut:    vardict.Value[[][]string](props, "shortcut"),
 	}
-	if v, ok := props["type"]; ok {
-		s, _ := v.Value().(string)
-		item.Separator = s == "separator"
-	}
-	if v, ok := props["toggle-type"]; ok {
-		s, _ := v.Value().(string)
-		item.Toggle = parseToggleType(s)
-	}
-	if v, ok := props["toggle-state"]; ok {
-		if n, ok := v.Value().(int32); ok {
-			item.ToggleState = parseToggleState(n)
-		}
-	}
-	if v, ok := props["icon-name"]; ok {
-		item.IconName, _ = v.Value().(string)
-	}
-	if v, ok := props["icon-data"]; ok {
-		item.IconData, _ = v.Value().([]byte)
-	}
-	if v, ok := props["shortcut"]; ok {
-		item.Shortcut, _ = v.Value().([][]string)
-	}
-	for _, child := range children {
-		fields, ok := child.Value().([]any)
-		if !ok || len(fields) != 3 {
+	for i, child := range node.Children {
+		kid, err := menuNodeOf(child)
+		if err != nil {
+			at(fmt.Errorf("child %d: %w", i, err))
 			continue
 		}
-		cid, ok1 := fields[0].(int32)
-		cprops, ok2 := fields[1].(map[string]dbus.Variant)
-		ckids, ok3 := fields[2].([]dbus.Variant)
-		if !ok1 || !ok2 || !ok3 {
-			continue
-		}
-		item.Children = append(item.Children, parseMenuNode(cid, cprops, ckids))
+		item.Children = append(item.Children, parseMenuNode(kid, refused))
 	}
 	return item
 }
@@ -201,15 +197,11 @@ func (a *Actions) MenuLayout(ctx context.Context, it Item) (MenuItem, error) {
 		return MenuItem{}, err
 	}
 	var revision uint32
-	var layout struct {
-		ID       int32
-		Props    map[string]dbus.Variant
-		Children []dbus.Variant
-	}
+	var layout menuNode
 	if err := obj.CallWithContext(ctx, MenuIface+".GetLayout", 0, int32(0), int32(-1), []string{}).Store(&revision, &layout); err != nil {
 		return MenuItem{}, fmt.Errorf("sni: %s GetLayout: %w", it.Key(), err)
 	}
-	return parseMenuNode(layout.ID, layout.Props, layout.Children), nil
+	return parseMenuNode(layout, func(err error) { log.Printf("sni: %s: %v", it.Key(), err) }), nil
 }
 
 // MenuClicked sends the clicked event for a row (Event "clicked", data

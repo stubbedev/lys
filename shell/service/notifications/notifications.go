@@ -29,6 +29,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/clock"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
@@ -117,25 +118,18 @@ type Notification struct {
 	Sender string
 }
 
-// action is the action id, when the sender offered it.
-func (n *Notification) action(id string) (Action, bool) {
-	for _, a := range n.Actions {
-		if a.ID == id {
-			return a, true
-		}
-	}
-	return Action{}, false
+func (n *Notification) offers(id string) bool {
+	return slices.ContainsFunc(n.Actions, func(a Action) bool { return a.ID == id })
 }
 
-// InlineReply is the inline-reply action, when the sender offered one.
-func (n *Notification) InlineReply() (Action, bool) { return n.action(notifymodel.InlineReplyActionID) }
+// OffersReply is whether the sender takes an inline reply.
+func (n *Notification) OffersReply() bool { return n.offers(notifymodel.InlineReplyActionID) }
 
-// DefaultAction is the "default" action, when the sender offered one.
-func (n *Notification) DefaultAction() (Action, bool) { return n.action(notifymodel.DefaultActionID) }
+// OffersDefault is whether the sender offered a "default" action.
+func (n *Notification) OffersDefault() bool { return n.offers(notifymodel.DefaultActionID) }
 
-// LookAction is the Quick Look action, when lys-shell's own sender
-// offered one.
-func (n *Notification) LookAction() (Action, bool) { return n.action(notifymodel.LookActionID) }
+// OffersLook is whether lys-shell's own sender offered a Quick Look.
+func (n *Notification) OffersLook() bool { return n.offers(notifymodel.LookActionID) }
 
 // Expired reports whether the expiry elapsed at now.
 func (n *Notification) Expired(now time.Time) bool {
@@ -224,7 +218,7 @@ type Service struct {
 	// off the bus, where no sender is.
 	present Presence
 	// cacheImage turns inline image data into a file path.
-	cacheImage func(imageData) (string, bool)
+	cacheImage func(ImageData) (string, bool)
 	// store persists the history; nil keeps it in memory only.
 	store *Store
 	// writes queues the store and state-file writes; storeTail closes once
@@ -554,7 +548,7 @@ type Request struct {
 // up but skips the history. The hints are parsed into the typed fields
 // and not kept.
 func (s *Service) Receive(r Request) uint32 {
-	h := decodeHints(r.Hints, s.cacheImage)
+	h := decodeHints(vardict.New(r.Hints, func(err error) { log.Printf("notifications: a hint of %q: %v", r.AppName, err) }), s.cacheImage)
 	stored, onDisk := s.storedOwner(r.ReplacesID)
 	s.mu.Lock()
 	id := r.ReplacesID
@@ -694,8 +688,7 @@ func (s *Service) storedOnly(id uint32) (*Notification, error) {
 		return nil, nil
 	}
 	<-tail
-	n, _, err := st.Find(id)
-	return n, err
+	return st.Find(id)
 }
 
 // addPopupLocked shows n as a popup: unless do-not-disturb holds it
@@ -1145,7 +1138,7 @@ func (s *Service) AttachStore(st *Store) error {
 		return errors.New("notifications: the store attaches once, before the first notification")
 	}
 	if removeExpired {
-		if _, err := st.SweepExpired(now); err != nil {
+		if err := st.SweepExpired(now); err != nil {
 			return fmt.Errorf("notifications: restoring the history: %w", err)
 		}
 	}
@@ -1358,7 +1351,7 @@ func (s *Service) Reply(id uint32, text string) bool {
 	if n == nil {
 		return false
 	}
-	if _, ok := n.InlineReply(); !ok {
+	if !n.OffersReply() {
 		return false
 	}
 	if emit != nil {

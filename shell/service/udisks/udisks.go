@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 )
 
 // The UDisks2 names a client talks to.
@@ -91,47 +92,130 @@ func (c *Client) Volumes(ctx context.Context) ([]Volume, error) {
 	if err := c.conn.Object(BusName, ManagerPath).CallWithContext(ctx, dbusx.ObjectManagerInterface+".GetManagedObjects", 0).Store(&objs); err != nil {
 		return nil, fmt.Errorf("udisks: listing objects: %w", err)
 	}
-	return volumesOf(objs, c.unnamed), nil
+	return volumesOf(devicesOf(objs, logutil.Logged("udisks")), c.unnamed), nil
 }
 
-// volumesOf picks the volumes a user sees from UDisks2's objects:
-// block devices with a filesystem or a locked encrypted container,
-// neither marked to ignore nor a system device. unnamed labels one
-// without a label.
-func volumesOf(objs objects, unnamed func(Volume) string) []Volume {
-	var vols []Volume
+// device is what an object says of itself through the interfaces a volume
+// is read from, nil for one it does not have.
+type device struct {
+	block     *blockDevice
+	mounts    *mountPoints
+	encrypted *encryptedDevice
+	drive     *driveDevice
+}
+
+type blockDevice struct {
+	hidden bool
+	file   string
+	size   uint64
+	// backing is the encrypted device this is the cleartext of, and drive
+	// the one it is on, noObject for none.
+	backing, drive dbus.ObjectPath
+	label, icon    string
+}
+
+type mountPoints struct{ paths []string }
+
+type encryptedDevice struct{ cleartext dbus.ObjectPath }
+
+type driveDevice struct{ powersOff, ejects, removable bool }
+
+// devicesOf decodes UDisks2's objects. A mistyped property reads as absent
+// and is reported to refused.
+func devicesOf(objs objects, refused func(error)) map[dbus.ObjectPath]device {
+	devices := make(map[dbus.ObjectPath]device, len(objs))
 	for path, ifaces := range objs {
-		block, ok := ifaces[BlockIface]
-		if !ok || boolOf(block, "HintIgnore") || boolOf(block, "HintSystem") {
+		properties := func(iface string) (*vardict.Dict, bool) {
+			props, ok := ifaces[iface]
+			return vardict.New(props, func(err error) { refused(fmt.Errorf("the %s of %s: %w", iface, path, err)) }), ok
+		}
+		var d device
+		if props, ok := properties(BlockIface); ok {
+			d.block = blockOf(props)
+		}
+		if props, ok := properties(FilesystemIface); ok {
+			d.mounts = &mountPoints{paths: mountPathsOf(props)}
+		}
+		if props, ok := properties(EncryptedIface); ok {
+			d.encrypted = &encryptedDevice{cleartext: pathOf(props, "CleartextDevice")}
+		}
+		if props, ok := properties(DriveIface); ok {
+			d.drive = &driveDevice{
+				powersOff: vardict.Value[bool](props, "CanPowerOff"),
+				ejects:    vardict.Value[bool](props, "Ejectable"),
+				removable: vardict.Value[bool](props, "Removable"),
+			}
+		}
+		devices[path] = d
+	}
+	return devices
+}
+
+func blockOf(props *vardict.Dict) *blockDevice {
+	ignored, system := vardict.Value[bool](props, "HintIgnore"), vardict.Value[bool](props, "HintSystem")
+	return &blockDevice{
+		hidden:  ignored || system,
+		file:    pathText(vardict.Value[[]byte](props, "Device")),
+		size:    vardict.Value[uint64](props, "Size"),
+		backing: pathOf(props, "CryptoBackingDevice"),
+		drive:   pathOf(props, "Drive"),
+		label:   cmp.Or(vardict.Value[string](props, "IdLabel"), vardict.Value[string](props, "HintName")),
+		icon:    cmp.Or(vardict.Value[string](props, "HintSymbolicIconName"), vardict.Value[string](props, "HintIconName")),
+	}
+}
+
+func pathOf(props *vardict.Dict, key string) dbus.ObjectPath {
+	return cmp.Or(vardict.Value[dbus.ObjectPath](props, key), noObject)
+}
+
+// mountPathsOf reads MountPoints, an aay of NUL-terminated paths.
+func mountPathsOf(props *vardict.Dict) []string {
+	raw := vardict.Value[[][]byte](props, "MountPoints")
+	paths := make([]string, len(raw))
+	for i, b := range raw {
+		paths[i] = pathText(b)
+	}
+	return paths
+}
+
+// pathText is a path without the NUL that ends it.
+func pathText(b []byte) string {
+	path, _, _ := bytes.Cut(b, []byte{0})
+	return string(path)
+}
+
+// volumesOf picks the volumes a user sees from UDisks2's devices: block
+// devices with a filesystem or a locked encrypted container, neither
+// marked to ignore nor a system device. unnamed labels one without a
+// label.
+func volumesOf(devices map[dbus.ObjectPath]device, unnamed func(Volume) string) []Volume {
+	var vols []Volume
+	for path, d := range devices {
+		if d.block == nil || d.block.hidden {
 			continue
 		}
-		v := Volume{Object: path, Device: pathText(bytesOf(block, "Device")), Size: uint64Of(block, "Size"), container: pathOf(block, "CryptoBackingDevice"), drive: pathOf(block, "Drive")}
-		_, isFS := ifaces[FilesystemIface]
-		_, isCrypto := ifaces[EncryptedIface]
+		v := Volume{Object: path, Device: d.block.file, Label: d.block.label, Size: d.block.size, Icon: d.block.icon, container: d.block.backing, drive: d.block.drive}
 		switch {
-		case isCrypto && !unlocked(objs, path, ifaces):
+		case d.encrypted != nil && !unlocked(devices, path):
 			v.Locked = true
-		case isFS:
-			v.MountPoints = bytesListOf(ifaces[FilesystemIface], "MountPoints")
+		case d.mounts != nil:
+			v.MountPoints = d.mounts.paths
 		default:
 			continue
 		}
-		if v.container != noObject {
-			if outer, ok := objs[v.container][BlockIface]; ok {
-				if boolOf(outer, "HintIgnore") || boolOf(outer, "HintSystem") {
-					continue
-				}
-				v.drive = pathOf(outer, "Drive")
+		if outer := devices[v.container].block; outer != nil {
+			if outer.hidden {
+				continue
 			}
+			v.drive = outer.drive
 		}
-		if drive, ok := objs[v.drive][DriveIface]; ok {
-			v.powerOff = boolOf(drive, "CanPowerOff")
-			v.Removable = boolOf(drive, "Removable") && (v.powerOff || boolOf(drive, "Ejectable"))
+		if drive := devices[v.drive].drive; drive != nil {
+			v.powerOff = drive.powersOff
+			v.Removable = drive.removable && (drive.powersOff || drive.ejects)
 		}
-		if v.Label = cmp.Or(stringOf(block, "IdLabel"), stringOf(block, "HintName")); v.Label == "" {
+		if v.Label == "" {
 			v.Label = unnamed(v)
 		}
-		v.Icon = cmp.Or(stringOf(block, "HintSymbolicIconName"), stringOf(block, "HintIconName"))
 		vols = append(vols, v)
 	}
 	slices.SortFunc(vols, func(a, b Volume) int { return cmp.Compare(a.Object, b.Object) })
@@ -141,12 +225,12 @@ func volumesOf(objs objects, unnamed func(Volume) string) []Volume {
 // unlocked reports an encrypted container whose cleartext device is
 // there: its CleartextDevice, or, before UDisks2 had that property, a
 // block device it backs.
-func unlocked(objs objects, path dbus.ObjectPath, ifaces map[string]map[string]dbus.Variant) bool {
-	if clear := pathOf(ifaces[EncryptedIface], "CleartextDevice"); clear != noObject {
+func unlocked(devices map[dbus.ObjectPath]device, container dbus.ObjectPath) bool {
+	if devices[container].encrypted.cleartext != noObject {
 		return true
 	}
-	for _, other := range objs {
-		if b, ok := other[BlockIface]; ok && pathOf(b, "CryptoBackingDevice") == path {
+	for _, other := range devices {
+		if other.block != nil && other.block.backing == container {
 			return true
 		}
 	}
@@ -263,47 +347,4 @@ func (c *Client) Eject(ctx context.Context, v Volume) error {
 		return fmt.Errorf("udisks: ejecting %s: %w", v.drive, err)
 	}
 	return nil
-}
-
-func boolOf(props map[string]dbus.Variant, key string) bool {
-	b, _ := props[key].Value().(bool)
-	return b
-}
-
-func stringOf(props map[string]dbus.Variant, key string) string {
-	s, _ := props[key].Value().(string)
-	return s
-}
-
-func uint64Of(props map[string]dbus.Variant, key string) uint64 {
-	n, _ := props[key].Value().(uint64)
-	return n
-}
-
-func pathOf(props map[string]dbus.Variant, key string) dbus.ObjectPath {
-	if p, ok := props[key].Value().(dbus.ObjectPath); ok && p != "" {
-		return p
-	}
-	return noObject
-}
-
-// bytesListOf reads an aay of NUL-terminated paths, as MountPoints is.
-func bytesListOf(props map[string]dbus.Variant, key string) []string {
-	raw, _ := props[key].Value().([][]byte)
-	out := make([]string, 0, len(raw))
-	for _, b := range raw {
-		out = append(out, pathText(b))
-	}
-	return out
-}
-
-func bytesOf(props map[string]dbus.Variant, key string) []byte {
-	b, _ := props[key].Value().([]byte)
-	return b
-}
-
-// pathText is a path without the NUL that ends it.
-func pathText(b []byte) string {
-	path, _, _ := bytes.Cut(b, []byte{0})
-	return string(path)
 }

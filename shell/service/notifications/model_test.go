@@ -6,12 +6,16 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/lib/logtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 )
 
 func TestParseActions(t *testing.T) {
@@ -42,56 +46,85 @@ func rgbImage(w, h, stride int32) dbus.Variant {
 	return dbus.MakeVariant([]any{w, h, stride, false, int32(8), int32(3), data})
 }
 
+func hintsOf(t *testing.T, raw map[string]dbus.Variant) *vardict.Dict {
+	t.Helper()
+	return vardict.New(raw, func(err error) { t.Logf("refused: %v", err) })
+}
+
 func TestDecodeHints(t *testing.T) {
-	none := func(imageData) (string, bool) { t.Error("cached without image data"); return "", false }
-	h := decodeHints(nil, none)
+	none := func(ImageData) (string, bool) { t.Error("cached without image data"); return "", false }
+	h := decodeHints(hintsOf(t, nil), none)
 	if !reflect.DeepEqual(h, hints{urgency: fdnotify.UrgencyNormal}) {
 		t.Errorf("no hints = %+v, want normal urgency only", h)
 	}
-	h = decodeHints(map[string]dbus.Variant{
+	h = decodeHints(hintsOf(t, map[string]dbus.Variant{
 		"urgency":       dbus.MakeVariant(byte(2)),
 		"image-path":    dbus.MakeVariant("/img.png"),
 		"desktop-entry": dbus.MakeVariant("firefox"),
 		"transient":     dbus.MakeVariant(true),
 		"resident":      dbus.MakeVariant(true),
-	}, none)
+	}), none)
 	want := hints{urgency: fdnotify.UrgencyCritical, imagePath: "/img.png", desktopEntry: "firefox", transient: true, resident: true}
 	if !reflect.DeepEqual(h, want) {
 		t.Errorf("hints = %+v, want %+v", h, want)
 	}
 	// Mistyped hints keep their defaults.
-	h = decodeHints(map[string]dbus.Variant{"urgency": dbus.MakeVariant(int32(2)), "transient": dbus.MakeVariant("yes")}, none)
+	h = decodeHints(hintsOf(t, map[string]dbus.Variant{"urgency": dbus.MakeVariant(int32(2)), "transient": dbus.MakeVariant("yes")}), none)
 	if h.urgency != fdnotify.UrgencyNormal || h.transient {
 		t.Errorf("mistyped = %+v", h)
 	}
 }
 
+func TestAMistypedHintIsReportedAndTheNotificationShown(t *testing.T) {
+	logged := logtest.Capture(t)
+	s := newTestService(t)
+	hints := map[string]dbus.Variant{
+		"transient":     dbus.MakeVariant(int32(1)),
+		"value":         dbus.MakeVariant("40"),
+		"image-data":    dbus.MakeVariant("pixels"),
+		"desktop-entry": dbus.MakeVariant("firefox"),
+	}
+	s.Receive(Request{AppName: "browser", Summary: "Download finished", Hints: hints})
+	popups := s.Popups()
+	if len(popups) != 1 || popups[0].Summary != "Download finished" || popups[0].DesktopEntry != "firefox" {
+		t.Fatalf("popups = %+v, want the notification with its well-typed hint", popups)
+	}
+	for _, key := range []string{"transient", "value", "image-data"} {
+		if got := logged.String(); !strings.Contains(got, `"browser": `+key+":") {
+			t.Errorf("the log %q does not name the mistyped %s", got, key)
+		}
+	}
+	if got := logged.String(); strings.Contains(got, "desktop-entry") {
+		t.Errorf("a well-typed hint was reported: %q", got)
+	}
+}
+
 func TestDecodeHintsCachesImageData(t *testing.T) {
-	var cached []imageData
-	cache := func(img imageData) (string, bool) {
+	var cached []ImageData
+	cache := func(img ImageData) (string, bool) {
 		cached = append(cached, img)
 		return "/cache/x.png", true
 	}
 	// image-data wins over image-path and the deprecated keys.
-	h := decodeHints(map[string]dbus.Variant{
+	h := decodeHints(hintsOf(t, map[string]dbus.Variant{
 		"image-path": dbus.MakeVariant("/hint.png"),
 		"image-data": rgbImage(2, 1, 6),
 		"icon_data":  rgbImage(9, 9, 27),
-	}, cache)
-	if h.imagePath != "/cache/x.png" || len(cached) != 1 || cached[0].width != 2 {
+	}), cache)
+	if h.imagePath != "/cache/x.png" || len(cached) != 1 || cached[0].Width != 2 {
 		t.Errorf("image-data: path %q, cached %+v", h.imagePath, cached)
 	}
 	cached = nil
-	h = decodeHints(map[string]dbus.Variant{"image_data": rgbImage(3, 1, 9)}, cache)
-	if len(cached) != 1 || cached[0].width != 3 {
+	h = decodeHints(hintsOf(t, map[string]dbus.Variant{"image_data": rgbImage(3, 1, 9)}), cache)
+	if len(cached) != 1 || cached[0].Width != 3 {
 		t.Errorf("legacy key not read: %+v", cached)
 	}
 	// A malformed struct caches nothing and keeps image-path.
 	cached = nil
-	h = decodeHints(map[string]dbus.Variant{
+	h = decodeHints(hintsOf(t, map[string]dbus.Variant{
 		"image-path": dbus.MakeVariant("/hint.png"),
 		"image-data": dbus.MakeVariant([]any{int32(1)}),
-	}, cache)
+	}), cache)
 	if len(cached) != 0 || h.imagePath != "/hint.png" {
 		t.Errorf("malformed: cached %v path %q", cached, h.imagePath)
 	}
@@ -100,9 +133,9 @@ func TestDecodeHintsCachesImageData(t *testing.T) {
 func TestCacheImageWritesPNGOnce(t *testing.T) {
 	dir := t.TempDir()
 	// Two RGB pixels per row with two bytes of padding.
-	img := imageData{
-		width: 2, height: 2, rowstride: 8, bitsPerSample: 8, channels: 3,
-		data: []byte{1, 2, 3, 4, 5, 6, 0, 0, 7, 8, 9, 10, 11, 12, 0, 0},
+	img := ImageData{
+		Width: 2, Height: 2, Rowstride: 8, BitsPerSample: 8, Channels: 3,
+		Data: []byte{1, 2, 3, 4, 5, 6, 0, 0, 7, 8, 9, 10, 11, 12, 0, 0},
 	}
 	path, ok := cacheImageIn(dir, img)
 	if !ok || filepath.Dir(path) != dir {
@@ -131,11 +164,11 @@ func TestCacheImageWritesPNGOnce(t *testing.T) {
 
 func TestCacheImageRejectsUnsupported(t *testing.T) {
 	dir := t.TempDir()
-	for name, img := range map[string]imageData{
-		"16-bit":     {width: 1, height: 1, rowstride: 6, bitsPerSample: 16, channels: 3, data: make([]byte, 6)},
-		"2 channels": {width: 1, height: 1, rowstride: 2, bitsPerSample: 8, channels: 2, data: make([]byte, 2)},
-		"short":      {width: 4, height: 4, rowstride: 16, bitsPerSample: 8, channels: 4, data: make([]byte, 10)},
-		"empty":      {width: 0, height: 0, rowstride: 0, bitsPerSample: 8, channels: 4},
+	for name, img := range map[string]ImageData{
+		"16-bit":     {Width: 1, Height: 1, Rowstride: 6, BitsPerSample: 16, Channels: 3, Data: make([]byte, 6)},
+		"2 channels": {Width: 1, Height: 1, Rowstride: 2, BitsPerSample: 8, Channels: 2, Data: make([]byte, 2)},
+		"short":      {Width: 4, Height: 4, Rowstride: 16, BitsPerSample: 8, Channels: 4, Data: make([]byte, 10)},
+		"empty":      {Width: 0, Height: 0, Rowstride: 0, BitsPerSample: 8, Channels: 4},
 	} {
 		if path, ok := cacheImageIn(dir, img); ok {
 			t.Errorf("%s cached to %q", name, path)
@@ -205,11 +238,11 @@ func TestInvokeActionResidentStays(t *testing.T) {
 
 func TestDefaultAction(t *testing.T) {
 	n := &Notification{Actions: ParseActions([]string{"reply", "Reply", "default", "Open"})}
-	if a, ok := n.DefaultAction(); !ok || a.Label != "Open" {
-		t.Errorf("default = %v %v", a, ok)
+	if !n.OffersDefault() || !slices.ContainsFunc(n.Actions, func(a Action) bool { return a.ID == notifymodel.DefaultActionID && a.Label == "Open" }) {
+		t.Errorf("actions = %+v, want the default one offered", n.Actions)
 	}
 	n = &Notification{Actions: ParseActions([]string{"reply", "Reply"})}
-	if _, ok := n.DefaultAction(); ok {
+	if n.OffersDefault() {
 		t.Error("no default action reported one")
 	}
 }
@@ -241,7 +274,7 @@ func TestServerNotifyDecodesHints(t *testing.T) {
 	if _, err := os.Stat(n.ImagePath); err != nil {
 		t.Errorf("cached image: %v", err)
 	}
-	if _, ok := n.DefaultAction(); !ok {
+	if !n.OffersDefault() {
 		t.Error("default action lost")
 	}
 }

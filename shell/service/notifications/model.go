@@ -1,12 +1,14 @@
 package notifications
 
 import (
+	"fmt"
 	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/fileuri"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 )
 
 // Action is one notification action: the id ActionInvoked reports, its
@@ -54,37 +56,40 @@ type hints struct {
 	suppressSound    bool
 }
 
+// The spec's image-data hint, then its deprecated names, by preference.
+var imageDataHints = []string{"image-data", "image_data", "icon_data"}
+
 // decodeHints reads the spec hints; a missing or mistyped hint keeps
-// its default. Inline image data (image-data, then the deprecated
-// image_data and icon_data) is cached as a PNG whose path replaces
-// image-path; cache turns pixels into a path.
-func decodeHints(raw map[string]dbus.Variant, cache func(imageData) (string, bool)) hints {
-	var h hints
-	if v, ok := raw[fdnotify.UrgencyHint].Value().(byte); ok {
-		h.urgency = fdnotify.UrgencyFromByte(v)
+// its default. Inline image data (imageDataHints) is cached as a PNG whose
+// path replaces image-path; cache turns pixels into a path.
+func decodeHints(raw *vardict.Dict, cache func(ImageData) (string, bool)) hints {
+	h := hints{
+		imagePath:        vardict.Value[string](raw, fdnotify.ImagePathHint),
+		desktopEntry:     vardict.Value[string](raw, "desktop-entry"),
+		transient:        vardict.Value[bool](raw, "transient"),
+		resident:         vardict.Value[bool](raw, "resident"),
+		progress:         progressHint(raw),
+		stackTag:         stackTagHint(raw),
+		replyPlaceholder: vardict.Value[string](raw, "x-kde-reply-placeholder-text"),
+		soundFile:        soundFilePath(vardict.Value[string](raw, "sound-file")),
+		soundName:        vardict.Value[string](raw, "sound-name"),
+		suppressSound:    vardict.Value[bool](raw, "suppress-sound"),
+		purposes:         vardict.Value[map[string]string](raw, ActionPurposesHint),
+		ref:              vardict.Value[string](raw, fdnotify.RefHint),
 	}
-	h.imagePath, _ = raw[fdnotify.ImagePathHint].Value().(string)
-	h.desktopEntry, _ = raw["desktop-entry"].Value().(string)
-	h.transient, _ = raw["transient"].Value().(bool)
-	h.resident, _ = raw["resident"].Value().(bool)
-	h.progress = progressHint(raw["value"])
-	h.stackTag = stackTagHint(raw)
-	h.replyPlaceholder, _ = raw["x-kde-reply-placeholder-text"].Value().(string)
-	h.soundFile = soundFileHint(raw["sound-file"])
-	h.soundName, _ = raw["sound-name"].Value().(string)
-	h.suppressSound, _ = raw["suppress-sound"].Value().(bool)
-	h.purposes, _ = raw[ActionPurposesHint].Value().(map[string]string)
-	h.ref, _ = raw[fdnotify.RefHint].Value().(string)
-	for _, key := range []string{"image-data", "image_data", "icon_data"} {
-		v, ok := raw[key]
+	if urgency, ok := vardict.Lookup[byte](raw, fdnotify.UrgencyHint); ok {
+		h.urgency = fdnotify.UrgencyFromByte(urgency)
+	}
+	for _, key := range imageDataHints {
+		v, ok := vardict.Lookup[dbus.Variant](raw, key)
 		if !ok {
 			continue
 		}
-		img, ok := parseImageData(v)
-		if !ok {
-			// A malformed preferred key does not fall through to the
-			// deprecated ones: IncomingHints fails that key's
-			// deserialization and keeps none.
+		// A malformed preferred hint does not fall through to the
+		// deprecated ones.
+		img, err := parseImageData(v)
+		if err != nil {
+			raw.Refuse(key, err)
 			break
 		}
 		if path, ok := cache(img); ok {
@@ -95,40 +100,40 @@ func decodeHints(raw map[string]dbus.Variant, cache func(imageData) (string, boo
 	return h
 }
 
-// imageData is the spec's (iiibiiay) image struct.
-type imageData struct {
-	width, height, rowstride int32
-	hasAlpha                 bool
-	bitsPerSample, channels  int32
-	data                     []byte
+// ImageData is the spec's (iiibiiay) image struct.
+type ImageData struct {
+	Width, Height, Rowstride int32
+	HasAlpha                 bool
+	BitsPerSample, Channels  int32
+	Data                     []byte
 }
 
-// parseImageData decodes an (iiibiiay) variant.
-func parseImageData(v dbus.Variant) (imageData, bool) {
-	fields, ok := v.Value().([]any)
-	if !ok || len(fields) != 7 {
-		return imageData{}, false
-	}
-	var img imageData
-	ints := []*int32{&img.width, &img.height, &img.rowstride, nil, &img.bitsPerSample, &img.channels}
-	for i, dst := range ints {
-		if dst == nil {
-			if img.hasAlpha, ok = fields[i].(bool); !ok {
-				return imageData{}, false
-			}
-			continue
-		}
-		if *dst, ok = fields[i].(int32); !ok {
-			return imageData{}, false
+// parseImageData decodes an (iiibiiay) variant, whose pixels stay the
+// message's: dbus.Store copies them byte by byte.
+func parseImageData(v dbus.Variant) (ImageData, error) {
+	if fields, ok := v.Value().([]any); ok && len(fields) == 7 {
+		width, okWidth := fields[0].(int32)
+		height, okHeight := fields[1].(int32)
+		rowstride, okRowstride := fields[2].(int32)
+		hasAlpha, okAlpha := fields[3].(bool)
+		bits, okBits := fields[4].(int32)
+		channels, okChannels := fields[5].(int32)
+		data, okData := fields[6].([]byte)
+		if okWidth && okHeight && okRowstride && okAlpha && okBits && okChannels && okData {
+			return ImageData{Width: width, Height: height, Rowstride: rowstride, HasAlpha: hasAlpha, BitsPerSample: bits, Channels: channels, Data: data}, nil
 		}
 	}
-	if img.data, ok = fields[6].([]byte); !ok {
-		return imageData{}, false
-	}
-	return img, true
+	return ImageData{}, fmt.Errorf("the value is a %T of signature %s, not an image (iiibiiay)", v.Value(), v.Signature())
 }
 
-func progressHint(v dbus.Variant) notifymodel.Progress {
+const progressKey = "value"
+
+// progressHint is the value hint, an integer of any width.
+func progressHint(raw *vardict.Dict) notifymodel.Progress {
+	v, ok := vardict.Lookup[dbus.Variant](raw, progressKey)
+	if !ok {
+		return notifymodel.Progress{}
+	}
 	switch n := v.Value().(type) {
 	case int32:
 		return notifymodel.NewProgress(int64(n))
@@ -145,6 +150,7 @@ func progressHint(v dbus.Variant) notifymodel.Progress {
 	case byte:
 		return notifymodel.NewProgress(int64(n))
 	}
+	raw.Refuse(progressKey, fmt.Errorf("the value is a %T, not an integer", v.Value()))
 	return notifymodel.Progress{}
 }
 
@@ -155,26 +161,26 @@ const (
 	stackTagCanonical = "x-canonical-private-synchronous"
 )
 
-func stackTagHint(raw map[string]dbus.Variant) string {
+func stackTagHint(raw *vardict.Dict) string {
 	for _, key := range []string{stackTagDunst, stackTagCanonical} {
-		if tag, ok := raw[key].Value().(string); ok && tag != "" {
+		if tag := vardict.Value[string](raw, key); tag != "" {
 			return tag
 		}
 	}
 	return ""
 }
 
-// soundFileHint is the sound-file hint as a path: an absolute path, or a
+// soundFilePath is the sound-file hint as a path: an absolute path, or a
 // file URI of one; anything else names no file.
-func soundFileHint(v dbus.Variant) string {
-	raw, _ := v.Value().(string)
-	if path, ok := fileuri.Path(raw); ok {
-		raw = path
+func soundFilePath(hint string) string {
+	path := hint
+	if local, ok := fileuri.Path(hint); ok {
+		path = local
 	}
-	if !filepath.IsAbs(raw) {
+	if !filepath.IsAbs(path) {
 		return ""
 	}
-	return filepath.Clean(raw)
+	return filepath.Clean(path)
 }
 
 // withPurposes is actions with the purposes the hint gave their ids.

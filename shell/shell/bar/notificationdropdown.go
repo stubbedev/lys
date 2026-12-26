@@ -611,7 +611,7 @@ func newNotifItem(v *notificationView, n *notifications.Notification) *notifItem
 	// A default action makes the item open on a click anywhere its
 	// buttons and body links do not take, and on the title row's
 	// keyboard activation.
-	if _, ok := n.DefaultAction(); ok {
+	if n.OffersDefault() {
 		it.main.AddClass("notification-dropdown-item-default")
 		it.SetCursorName(xcursor.ShapePointer)
 		it.main.SetOnActivate(it.invokeDefault)
@@ -705,7 +705,7 @@ func (it *notifItem) InterceptKey(target widget.Widget, a widget.KeyAction, mods
 	if a != widget.KeySpace || mods != 0 || target != widget.Widget(it.main) {
 		return false
 	}
-	if _, ok := it.n.LookAction(); !ok {
+	if !it.n.OffersLook() {
 		return false
 	}
 	it.view.popdown()

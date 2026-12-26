@@ -362,21 +362,7 @@ func (h *Host) wantedPixmapSizes() []int {
 func (h *Host) externalRoutes() []dbusx.Route {
 	return []dbusx.Route{
 		dbusx.OnOthers(statusnotifier.WatcherInterface, statusnotifier.WatcherPath, func(sig *dbus.Signal) error {
-			reg, _ := firstString(sig.Body)
-			name := sig.Name
-			h.onLoop(func() {
-				if h.watcher != nil {
-					return
-				}
-				switch name {
-				case statusnotifier.WatcherInterface + ".StatusNotifierItemRegistered":
-					h.registered(reg)
-				case statusnotifier.WatcherInterface + ".StatusNotifierItemUnregistered":
-					bus, path := ParseAddress(reg)
-					h.forget(bus, path)
-				}
-			})
-			return sig.CloseFDs()
+			return errors.Join(h.watcherSaid(sig), sig.CloseFDs())
 		}),
 		dbusx.OnOwnerChange(WatcherName, func(_, owner string, announced dbus.Sequence) error {
 			h.onLoop(func() {
@@ -502,6 +488,29 @@ func firstString(body []any) (string, bool) {
 	}
 	s, ok := body[0].(string)
 	return s, ok
+}
+
+// watcherSaid follows an external watcher's list of items.
+func (h *Host) watcherSaid(sig *dbus.Signal) error {
+	var hear func(reg string)
+	switch sig.Name {
+	case statusnotifier.WatcherInterface + ".StatusNotifierItemRegistered":
+		hear = h.registered
+	case statusnotifier.WatcherInterface + ".StatusNotifierItemUnregistered":
+		hear = func(reg string) { h.forget(ParseAddress(reg)) }
+	default:
+		return nil
+	}
+	reg, ok := firstString(sig.Body)
+	if !ok {
+		return fmt.Errorf("%s carries %v, not an item", sig.Name, sig.Body)
+	}
+	h.onLoop(func() {
+		if h.watcher == nil {
+			hear(reg)
+		}
+	})
+	return nil
 }
 
 // resync reads an external watcher's RegisteredStatusNotifierItems.
@@ -685,7 +694,7 @@ func (h *Host) start(r *read) {
 		return
 	}
 	h.reads[key] = r
-	reader := itemReader{conn: h.conn, sizes: h.wantedPixmapSizes()}
+	reader := itemReader{conn: h.conn, sizes: h.wantedPixmapSizes(), refused: h.failed}
 	fetch := h.read
 	if h.follows[key] == nil {
 		fetch = h.followAndRead

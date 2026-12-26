@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -562,6 +563,37 @@ func startQuietWatcher(t *testing.T, bus *dbustest.Bus) *dbus.Conn {
 		t.Fatalf("own %s: %v %v", statusnotifier.WatcherName, reply, err)
 	}
 	return conn
+}
+
+func TestAWatcherSignalThatNamesNoItemIsReported(t *testing.T) {
+	bus := dbustest.Start(t)
+	watcher := startQuietWatcher(t, bus)
+	store := NewStore()
+	refused := make(chan error, 8)
+	host, err := newHost(bus.Conn(t), store, dbusx.AnswerTimeout, func(err error) { refused <- err })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	emit := func(member string, args ...any) {
+		t.Helper()
+		if err := watcher.Emit(statusnotifier.WatcherPath, statusnotifier.WatcherInterface+"."+member, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	emit("StatusNotifierHostRegistered")
+	emit("StatusNotifierItemRegistered", int32(7))
+	if err := waittest.For(t, refused, "the malformed signal to be reported"); !strings.Contains(err.Error(), "StatusNotifierItemRegistered carries [7]") {
+		t.Errorf("reported %v, want the registration without an item", err)
+	}
+	item := startItem(t, bus, "app")
+	emit("StatusNotifierItemRegistered", item.conn.Names()[0]+statusnotifier.ItemPath)
+	waitItems(t, store, func(i []Item) bool { return len(i) == 1 })
+	select {
+	case err := <-refused:
+		t.Errorf("also reported %v", err)
+	default:
+	}
 }
 
 // Against an external watcher the host drops the items of a connection

@@ -123,7 +123,7 @@ func (s served) Invoke(ctx context.Context, id uint32, action string) error {
 	if err != nil {
 		return err
 	}
-	if _, ok := n.action(action); !ok {
+	if !n.offers(action) {
 		return &NoActionError{ID: id, Action: action}
 	}
 	reach, err := s.Reach(ctx, id)

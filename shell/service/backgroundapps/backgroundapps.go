@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 )
 
 // D-Bus identity of the frontend's background monitor.
@@ -117,22 +118,18 @@ func (a *Apps) refresh(ctx context.Context) {
 func (a *Apps) parse(raw []map[string]dbus.Variant) []App {
 	out := make([]App, 0, len(raw))
 	for _, e := range raw {
-		instance, err := ParseInstanceID(str(e, "instance"))
-		id := str(e, "app_id")
+		entry := vardict.New(e, logutil.Logged("background apps"))
+		id, sent := vardict.Value[string](entry, "app_id"), vardict.Value[string](entry, "instance")
+		instance, err := ParseInstanceID(sent)
 		if id == "" || err != nil {
-			log.Printf("background apps: skipping an entry with app id %q and instance %q", id, str(e, "instance"))
+			log.Printf("background apps: skipping an entry with app id %q and instance %q", id, sent)
 			continue
 		}
-		app := App{ID: id, Instance: instance, Message: str(e, "message")}
+		app := App{ID: id, Instance: instance, Message: vardict.Value[string](entry, "message")}
 		app.Name, app.Icon = a.describe(app.ID)
 		out = append(out, app)
 	}
 	return out
-}
-
-func str(e map[string]dbus.Variant, key string) string {
-	s, _ := e[key].Value().(string)
-	return s
 }
 
 // List is the apps running in the background now.

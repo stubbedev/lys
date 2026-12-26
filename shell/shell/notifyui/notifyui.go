@@ -104,7 +104,7 @@ type Commands struct {
 // Look and the close button, each running the command c gives it and
 // disabled when it does not apply to n.
 func Menu(n *notifications.Notification, c Commands) []widget.MenuItem {
-	_, opens := n.DefaultAction()
+	opens := n.OffersDefault()
 	items := []widget.MenuItem{{Label: shelllocale.T("notification-open"), OnClick: c.Open, Disabled: !opens}}
 	for _, a := range VisibleActions(n) {
 		id := a.ID

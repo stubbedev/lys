@@ -38,7 +38,7 @@ func (n *launcherNotifications) History(context.Context) ([]search.HistoryNotifi
 			ID: note.ID, App: notifyview.AppLabel(note.AppName), Summary: note.Summary, Body: body,
 			Icon: launcherIconOf(notifyui.ResolveIcon(n.icons, note)),
 		}
-		_, h.Default = note.DefaultAction()
+		h.Default = note.OffersDefault()
 		for _, a := range notifyui.VisibleActions(note) {
 			h.Actions = append(h.Actions, search.NotificationAction{Key: a.ID, Label: a.Label})
 		}

@@ -17449,6 +17449,21 @@
       "testing"
     ]
   },
+  "shell/internal/vardict": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "fmt"
+    ],
+    "testExternal": [
+      "errors",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
   "shell/internal/walltimer": {
     "imports": [
       "lib/timerfd"
@@ -17740,7 +17755,8 @@
       "lib/kernfs",
       "lib/logutil",
       "lib/third_party/godbus",
-      "lib/xdg"
+      "lib/xdg",
+      "shell/internal/vardict"
     ],
     "external": [
       "context",
@@ -19313,6 +19329,7 @@
       "lib/third_party/godbus",
       "lib/xdg",
       "shell/internal/clock",
+      "shell/internal/vardict",
       "shell/service/notificationsipc"
     ],
     "external": [
@@ -19772,6 +19789,7 @@
       "lib/statusnotifier",
       "lib/third_party/godbus",
       "lib/third_party/godbus/prop",
+      "shell/internal/vardict",
       "shell/service/trayipc"
     ],
     "external": [
@@ -19781,6 +19799,7 @@
       "errors",
       "fmt",
       "iter",
+      "log",
       "math",
       "slices",
       "strings",
@@ -20020,7 +20039,8 @@
     "imports": [
       "lib/dbusx",
       "lib/logutil",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "shell/internal/vardict"
     ],
     "external": [
       "bytes",
