@@ -253,11 +253,19 @@ func (s *screen) start() {
 		s.prompt.Username.SetText(s.init.LastUser)
 		s.wantLayoutOf(s.init.LastUser)
 		s.first = s.prompt.Entry
-		s.d.focus(s.first)
+		s.focusFirst()
 		s.listenFor(s.init.LastUser)
 		return
 	}
-	s.d.focus(s.first)
+	s.focusFirst()
+}
+
+// focusFirst gives the first field the keyboard, unless the form waits under
+// the splash's picture, out of the tree until fadeIn reveals and focuses it.
+func (s *screen) focusFirst() {
+	if s.over == nil {
+		s.d.focus(s.first)
+	}
 }
 
 // markPresented notes that the compositor showed the form's first frame.

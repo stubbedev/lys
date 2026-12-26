@@ -70,6 +70,8 @@ type rig struct {
 	prepared   *lockview.PendingBackdrop
 	offLoop    func(func())
 	treeFocus  bool
+	// focusAsked is every widget focus was asked for, taken or refused.
+	focusAsked []widget.Widget
 	scale      int
 	invoke     func(func())
 	save       func(path, value string)
@@ -177,6 +179,7 @@ func buildRig(t *testing.T, edit func(*Init), r *rig) *rig {
 			return greeterstate.SaveLast(path, value)
 		},
 		focus: func(w widget.Widget) {
+			r.focusAsked = append(r.focusAsked, w)
 			if !r.treeFocus || holds(r.s.root, w) {
 				r.focused = w
 			}

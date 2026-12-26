@@ -197,8 +197,8 @@ func TestTheUsernameFieldTakesTheKeyboardOnceTheGreeterFadesInOverTheSplash(t *t
 	r := splashRig(t, nil, lysFrame(image.Pt(800, 600), 1))
 	r.keyboard, r.treeFocus = true, true
 	r.s.start()
-	if r.focused != nil {
-		t.Fatalf("%T holds the focus inside the greeter's UI before it shows", r.focused)
+	if r.focused != nil || len(r.focusAsked) != 0 {
+		t.Fatalf("%T holds the focus, and focus was asked for %v, inside the greeter's UI before it shows", r.focused, r.focusAsked)
 	}
 	r.s.markPresented()
 	if r.focused != r.s.prompt.Username {
