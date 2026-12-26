@@ -18,7 +18,7 @@ func (c *Browser) Reload() {
 	if !c.active || c.s.loading {
 		return
 	}
-	c.reloading, c.reloadKeep = true, c.selectedPath()
+	c.reloading = true
 	c.s.reload()
 }
 

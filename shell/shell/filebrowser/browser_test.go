@@ -665,6 +665,34 @@ func TestListingFollowsTheFolder(t *testing.T) {
 	hs.hide()
 }
 
+// Files picked together stay picked while the folder changes around them,
+// row by row or read again whole, but for one that is gone.
+func TestAPickOfSeveralOutlivesChangesToTheFolder(t *testing.T) {
+	hs := newHarness(t, "")
+	hs.open(t, openFiles)
+	hs.do(func() { hs.c.selectPaths([]string{filepath.Join(hs.root, "a.png"), filepath.Join(hs.root, "b.txt")}) })
+	picked := func(when string, want ...string) {
+		t.Helper()
+		if got := hs.selectedNames(); !slices.Equal(got, want) {
+			t.Errorf("%s %v are selected, want %v", when, got, want)
+		}
+	}
+	picked("before any change", "a.png", "b.txt")
+	if err := os.WriteFile(filepath.Join(hs.root, "0.txt"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool { return slices.Contains(hs.shown(), "0.txt") }, "the new file to list")
+	picked("after a file came above them", "a.png", "b.txt")
+	hs.do(hs.c.Reload)
+	picked("after the folder was read again", "a.png", "b.txt")
+	if err := os.Remove(filepath.Join(hs.root, "a.png")); err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool { return !slices.Contains(hs.shown(), "a.png") }, "the removed file to leave the list")
+	picked("after one of them was removed", "b.txt")
+	hs.hide()
+}
+
 // A mount coming or going rebuilds Locations; the watch stops with the
 // dialog.
 func TestLocationsFollowTheMounts(t *testing.T) {

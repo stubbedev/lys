@@ -277,10 +277,8 @@ type Browser struct {
 	watcher    watchSource
 	stopMounts func()
 	reloading  bool
-	// reloadKeep is the path selected when the reload started, and
-	// selectNext the paths to select once the coming listing lands (a
+	// selectNext are the paths to select once the coming listing lands (a
 	// dropped file, the files Reveal shows).
-	reloadKeep string
 	selectNext []string
 	// renaming is the inline rename showing, nil for none.
 	renaming *rename
@@ -834,7 +832,11 @@ func (c *Browser) requestListing(s *session, dir string) {
 	c.offLoop.Go(func() {
 		l := s.read(dir)
 		c.d.Invoke(func() {
-			if c.s != s || !s.setListing(dir, l) {
+			if c.s != s {
+				return
+			}
+			kept := c.selectedPaths()
+			if !s.setListing(dir, l) {
 				return
 			}
 			if l.err != nil {
@@ -842,7 +844,7 @@ func (c *Browser) requestListing(s *session, dir string) {
 			}
 			if c.reloading {
 				c.reloading = false
-				c.relistKeeping(c.reloadKeep)
+				c.relistKeeping(kept)
 				c.applySelectNext()
 				return
 			}
@@ -894,14 +896,14 @@ func (c *Browser) followWatched(w watchSource, dir string, s *session) {
 			}
 			if u.rescan {
 				if !s.loading {
-					c.reloading, c.reloadKeep = true, c.selectedPath()
+					c.reloading = true
 					s.reload()
 				}
 				return
 			}
-			keep := c.selectedPath()
+			kept := c.selectedPaths()
 			if s.applyChanges(dir, u.changes) {
-				c.relistKeeping(keep)
+				c.relistKeeping(kept)
 			}
 		})
 		return ran
@@ -1555,10 +1557,9 @@ func (c *Browser) landItems(set *itemSet, key itemKey, n int) {
 		}
 	}
 	if c.s.view.order.column == SortSize && len(set.waiting) == 0 && !c.s.searching() {
-		c.selectNext = c.selectedPaths()
+		kept := c.selectedPaths()
 		c.s.resort()
-		c.relistKeeping("")
-		c.applySelectNext()
+		c.relistKeeping(kept)
 	}
 }
 
@@ -1677,12 +1678,10 @@ func (c *Browser) fillCrumbs() {
 }
 
 // relistKeeping repaints a listing read again where it stands: the
-// scroll stays, and the entry selected (the first, in a multiple
-// pick: the list sets one at a time) stays selected where it still
-// is. kept is the path selected before the listing changed. An inline
+// scroll stays, and so do the entries selected, those still listed.
+// kept are the paths selected before the listing changed. An inline
 // rename of a path no longer listed ends.
-func (c *Browser) relistKeeping(kept string) {
-	view := c.activeView()
+func (c *Browser) relistKeeping(kept []string) {
 	u := c.ui
 	if r := c.renaming; r != nil && !slices.ContainsFunc(c.s.entries, func(e Entry) bool { return e.Path == r.path }) {
 		c.renaming = nil
@@ -1691,7 +1690,7 @@ func (c *Browser) relistKeeping(kept string) {
 	u.list.Refresh()
 	u.grid.Refresh()
 	u.empty.SetVisible(len(c.s.entries) == 0)
-	view.Select(slices.IndexFunc(c.s.entries, func(e Entry) bool { return e.Path == kept }))
+	c.selectPaths(kept)
 	c.refreshPreview()
 	c.selectionChanged()
 	c.countFolders()
@@ -1705,14 +1704,6 @@ func (c *Browser) selectedPaths() []string {
 		paths[i] = e.Path
 	}
 	return paths
-}
-
-// selectedPath is the path of the first entry selected, "" for none.
-func (c *Browser) selectedPath() string {
-	if e, ok := c.selected(); ok {
-		return e.Path
-	}
-	return ""
 }
 
 func (c *Browser) goTo(dir string) {
@@ -1807,8 +1798,15 @@ func (c *Browser) applySelectNext() {
 	if c.selectNext == nil {
 		return
 	}
-	rows := rowsAt(c.s.entries, slices.Values(c.selectNext))
+	c.selectPaths(c.selectNext)
 	c.selectNext = nil
+	c.refreshPreview()
+}
+
+// selectPaths selects the entries at paths, those listed: the first of them
+// alone where the view takes one.
+func (c *Browser) selectPaths(paths []string) {
+	rows := rowsAt(c.s.entries, slices.Values(paths))
 	view := c.activeView()
 	switch {
 	case len(rows) == 0:
@@ -1818,7 +1816,6 @@ func (c *Browser) applySelectNext() {
 	default:
 		view.Select(rows[0])
 	}
-	c.refreshPreview()
 }
 
 // typeAhead is the type-ahead of the file views: / or ~ typed with a
