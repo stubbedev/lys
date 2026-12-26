@@ -460,31 +460,30 @@ func TestHelperOutputWaitsForTheBudget(t *testing.T) {
 }
 
 // Fit is a raster image decoded whole into the box, its aspect kept and
-// never scaled up, with its source size; a document is lys-docthumb's
-// page, of no known source size.
+// never scaled up; a document is lys-docthumb's page.
 func TestFitKeepsTheAspect(t *testing.T) {
 	path := photo(t, 400, 300)
 	doc, th := pdfWith(t, thumbnailtest.Page)
-	got, size, err := th.Fit(context.Background(), path, "", image.Pt(200, 200))
+	got, err := th.Fit(context.Background(), path, "", image.Pt(200, 200))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b := got.Image.Bounds(); b.Dx() != 200 || b.Dy() != 150 || size != image.Pt(400, 300) {
-		t.Errorf("the fitted photo is %v of %v, want 200x150 of 400x300", b, size)
+	if b := got.Image.Bounds(); b.Dx() != 200 || b.Dy() != 150 {
+		t.Errorf("the fitted photo is %v, want 200x150", b)
 	}
-	small, size, err := th.Fit(context.Background(), photo(t, 40, 30), "", image.Pt(200, 200))
+	small, err := th.Fit(context.Background(), photo(t, 40, 30), "", image.Pt(200, 200))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b := small.Image.Bounds(); b.Dx() != 40 || size != image.Pt(40, 30) {
+	if b := small.Image.Bounds(); b.Dx() != 40 {
 		t.Errorf("a small photo fitted to %v, want it kept at 40x30", b)
 	}
-	page, size, err := th.Fit(context.Background(), doc, mediatype.PDF, image.Pt(400, 400))
+	page, err := th.Fit(context.Background(), doc, mediatype.PDF, image.Pt(400, 400))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b := page.Image.Bounds(); b.Dx() != thumbnailtest.PageW || b.Dy() != thumbnailtest.PageH || size != (image.Point{}) {
-		t.Errorf("the PDF's page is %v of %v, want the helper's %dx%d of no known size", b, size, thumbnailtest.PageW, thumbnailtest.PageH)
+	if b := page.Image.Bounds(); b.Dx() != thumbnailtest.PageW || b.Dy() != thumbnailtest.PageH {
+		t.Errorf("the PDF's page is %v, want the helper's %dx%d", b, thumbnailtest.PageW, thumbnailtest.PageH)
 	}
 	if err := th.Free(got, small, page); err != nil {
 		t.Fatal(err)

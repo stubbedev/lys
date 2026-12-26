@@ -62,12 +62,12 @@ type Head struct {
 	Transform           Transform
 }
 
-// CurrentMode is the head's current mode, false while it has none.
-func (h Head) CurrentMode() (Mode, bool) {
+// CurrentMode is the head's current mode, the zero Mode while it has none.
+func (h Head) CurrentMode() Mode {
 	if h.Current < 0 || h.Current >= len(h.Modes) {
-		return Mode{}, false
+		return Mode{}
 	}
-	return h.Modes[h.Current], true
+	return h.Modes[h.Current]
 }
 
 // Setting is what a configuration asks of one head.
@@ -84,8 +84,7 @@ type Setting struct {
 func Settings(heads []Head) []Setting {
 	out := make([]Setting, len(heads))
 	for i, h := range heads {
-		mode, _ := h.CurrentMode()
-		out[i] = Setting{Name: h.Name, Enabled: h.Enabled, Mode: mode, X: h.X, Y: h.Y, Scale: h.Scale, Transform: h.Transform}
+		out[i] = Setting{Name: h.Name, Enabled: h.Enabled, Mode: h.CurrentMode(), X: h.X, Y: h.Y, Scale: h.Scale, Transform: h.Transform}
 	}
 	return out
 }

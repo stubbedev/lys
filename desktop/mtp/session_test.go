@@ -203,17 +203,27 @@ func TestOpenReaderNeedsPartialReads(t *testing.T) {
 	}
 }
 
+// onlyIn is the one object the folder in holds.
+func onlyIn(t *testing.T, s *Session, in ptp.Folder) Object {
+	t.Helper()
+	objects, err := s.List(t.Context(), in)
+	if err != nil || len(objects) != 1 {
+		t.Fatalf("the folder holds %+v, %v; want one object", objects, err)
+	}
+	return objects[0]
+}
+
 func TestUploadCreatesTheFile(t *testing.T) {
 	t.Parallel()
 	d, id, s := phone(t)
 	dir := d.AddFolder(id, ptp.Root, "Download")
 	want := content(300 << 10)
-	o, err := s.Upload(t.Context(), ptp.Folder{Storage: id, Handle: dir}, NewFile{Name: "notes.txt", Size: int64(len(want)), Modified: day}, bytes.NewReader(want))
-	if err != nil {
+	if err := s.Upload(t.Context(), ptp.Folder{Storage: id, Handle: dir}, NewFile{Name: "notes.txt", Size: int64(len(want)), Modified: day}, bytes.NewReader(want)); err != nil {
 		t.Fatal(err)
 	}
+	o := onlyIn(t, s, ptp.Folder{Storage: id, Handle: dir})
 	if o.Name != "notes.txt" || o.Size != int64(len(want)) || o.Parent != dir || !o.ModTime.Equal(day) {
-		t.Fatalf("Upload gave %+v", o)
+		t.Fatalf("Upload made %+v", o)
 	}
 	if got, _, _ := d.Content(o.Handle); !bytes.Equal(got, want) {
 		t.Fatalf("the device holds %d other bytes", len(got))
@@ -223,7 +233,7 @@ func TestUploadCreatesTheFile(t *testing.T) {
 func TestAnUploadOfShortContentLeavesNoFile(t *testing.T) {
 	t.Parallel()
 	d, id, s := phone(t)
-	if _, err := s.Upload(t.Context(), ptp.Folder{Storage: id, Handle: ptp.Root}, NewFile{Name: "short", Size: 1000, Modified: day}, bytes.NewReader(content(10))); !errors.Is(err, io.ErrUnexpectedEOF) {
+	if err := s.Upload(t.Context(), ptp.Folder{Storage: id, Handle: ptp.Root}, NewFile{Name: "short", Size: 1000, Modified: day}, bytes.NewReader(content(10))); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("Upload of short content answered %v", err)
 	}
 	if got := d.Names(id, ptp.Root); len(got) != 0 {
@@ -234,9 +244,12 @@ func TestAnUploadOfShortContentLeavesNoFile(t *testing.T) {
 func TestMkdirDeleteRenameAndMove(t *testing.T) {
 	t.Parallel()
 	d, id, s := phone(t)
-	dir, err := s.Mkdir(t.Context(), ptp.Folder{Storage: id, Handle: ptp.Root}, "Trip")
-	if err != nil || !dir.Dir || dir.Name != "Trip" || dir.Parent != ptp.Root {
-		t.Fatalf("Mkdir = %+v, %v", dir, err)
+	if err := s.Mkdir(t.Context(), ptp.Folder{Storage: id, Handle: ptp.Root}, "Trip"); err != nil {
+		t.Fatal(err)
+	}
+	dir := onlyIn(t, s, ptp.Folder{Storage: id, Handle: ptp.Root})
+	if !dir.Dir || dir.Name != "Trip" || dir.Parent != ptp.Root {
+		t.Fatalf("Mkdir made %+v", dir)
 	}
 	f := d.AddFile(id, ptp.Root, "a.jpg", content(5), day)
 	if err := s.Move(t.Context(), f, ptp.Folder{Storage: id, Handle: dir.Handle}); err != nil {

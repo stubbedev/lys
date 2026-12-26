@@ -12,14 +12,14 @@ import (
 
 func TestTheFortinetSessionCookieIsTheOneOpenconnectAsksFor(t *testing.T) {
 	r := cookieReply("SVPNCOOKIE=abc123; path=/; secure; HttpOnly", "other=x")
-	if got, ok := r.namedCookie(fortiCookieName); !ok || got != "SVPNCOOKIE=abc123" {
-		t.Errorf("cookie = %q, %v", got, ok)
+	if got := r.namedCookie(fortiCookieName); got != "SVPNCOOKIE=abc123" {
+		t.Errorf("cookie = %q", got)
 	}
 }
 
 func TestAnEmptiedFortinetCookieIsADeletionAndNotASession(t *testing.T) {
 	for _, lines := range [][]string{{"SVPNCOOKIE=; path=/"}, {"SVPNCOOKIE=  ; Max-Age=0"}, {"JSESSIONID=abc"}, nil} {
-		if got, ok := cookieReply(lines...).namedCookie(fortiCookieName); ok {
+		if got := cookieReply(lines...).namedCookie(fortiCookieName); got != "" {
 			t.Errorf("%q: cookie = %q", lines, got)
 		}
 	}

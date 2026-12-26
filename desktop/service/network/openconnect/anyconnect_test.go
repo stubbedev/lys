@@ -159,8 +159,8 @@ func cookieReply(lines ...string) reply {
 }
 
 func TestTheSessionCookieIsTheOneOpenconnectTakes(t *testing.T) {
-	if got, ok := cookieReply("webvpn=SESSIONVALUE; path=/; secure; HttpOnly").namedCookie(acCookieName); !ok || got != "webvpn=SESSIONVALUE" {
-		t.Errorf("cookie = %q, %v", got, ok)
+	if got := cookieReply("webvpn=SESSIONVALUE; path=/; secure; HttpOnly").namedCookie(acCookieName); got != "webvpn=SESSIONVALUE" {
+		t.Errorf("cookie = %q", got)
 	}
 }
 
@@ -169,10 +169,10 @@ func TestAClearedOrAbsentCookieIsNotASession(t *testing.T) {
 	// session; taking that as the cookie would hand the plugin an empty
 	// one and fail at connect time instead of at sign-in time.
 	cleared := cookieReply("webvpn=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/", "webvpnc=bu:/CACHE/; path=/")
-	if got, ok := cleared.namedCookie(acCookieName); ok {
+	if got := cleared.namedCookie(acCookieName); got != "" {
 		t.Errorf("cookie = %q", got)
 	}
-	if got, ok := cookieReply().namedCookie(acCookieName); ok {
+	if got := cookieReply().namedCookie(acCookieName); got != "" {
 		t.Errorf("cookie = %q", got)
 	}
 }

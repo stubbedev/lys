@@ -22,22 +22,22 @@ import (
 // RawSubjectPublicKeyInfo.
 
 // certPin is the pin-sha256: fingerprint of a DER-encoded certificate,
-// or false when the bytes are not a certificate this can read.
-func certPin(der []byte) (string, bool) {
+// or "" when the bytes are not a certificate this can read.
+func certPin(der []byte) string {
 	cert, err := x509.ParseCertificate(der)
 	if err != nil || len(cert.RawSubjectPublicKeyInfo) == 0 {
-		return "", false
+		return ""
 	}
 	digest := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
-	return "pin-sha256:" + base64.StdEncoding.EncodeToString(digest[:]), true
+	return "pin-sha256:" + base64.StdEncoding.EncodeToString(digest[:])
 }
 
 // peerPin is the certificate pin of whoever answered this response, or
-// false on a response with no verified TLS peer — a pin invented for a
+// "" on a response with no verified TLS peer — a pin invented for a
 // connection nobody verified would be worse than no sign-in at all.
-func peerPin(resp *http.Response) (string, bool) {
+func peerPin(resp *http.Response) string {
 	if resp.TLS == nil || len(resp.TLS.PeerCertificates) == 0 {
-		return "", false
+		return ""
 	}
 	return certPin(resp.TLS.PeerCertificates[0].Raw)
 }

@@ -251,12 +251,12 @@ func TestKeyboardLayoutsDecodeAndPickTheCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("KeyboardLayouts: %v", err)
 	}
-	if got, ok := layouts.Current(); !ok || got != "German" {
-		t.Errorf("current = %q, %v; want German", got, ok)
+	if got := layouts.Current(); got != "German" {
+		t.Errorf("current = %q, want German", got)
 	}
 	// An index past the names is no layout, not a panic.
-	if got, ok := (KeyboardLayouts{Names: []string{"us"}, CurrentIdx: 1}).Current(); ok || got != "" {
-		t.Errorf("out of range = %q, %v; want none", got, ok)
+	if got := (KeyboardLayouts{Names: []string{"us"}, CurrentIdx: 1}).Current(); got != "" {
+		t.Errorf("out of range = %q, want none", got)
 	}
 }
 

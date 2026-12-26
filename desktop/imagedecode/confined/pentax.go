@@ -111,15 +111,24 @@ func (s pentaxSource) id() uint64 {
 	return uint64(v)
 }
 
+// rawSize is the raw image's size, its tags'.
+func (s pentaxSource) rawSize() (w, h int, err error) {
+	width, okW := s.t.first(s.ifd, tagImageWidth)
+	height, okH := s.t.first(s.ifd, tagImageLength)
+	if !okW || !okH {
+		return 0, 0, fmt.Errorf("%w: a Pentax raw image of no size", ErrDamaged)
+	}
+	return int(width), int(height), nil
+}
+
 // crop is LibRaw's crop of the camera's raw image of its size, the zero
 // crop (the whole raw image) for none.
 func (s pentaxSource) crop() (libraw.Crop, error) {
-	w, okW := s.t.first(s.ifd, tagImageWidth)
-	h, okH := s.t.first(s.ifd, tagImageLength)
-	if !okW || !okH {
-		return libraw.Crop{}, fmt.Errorf("%w: a Pentax raw image of no size", ErrDamaged)
+	w, h, err := s.rawSize()
+	if err != nil {
+		return libraw.Crop{}, err
 	}
-	c, _ := libraw.PentaxCropOf(s.id(), int(w), int(h))
+	c, _ := libraw.PentaxCropOf(s.id(), w, h)
 	return c, nil
 }
 
@@ -131,9 +140,11 @@ func (s pentaxSource) area() (image.Rectangle, error) {
 	if err != nil {
 		return image.Rectangle{}, err
 	}
-	w, _ := s.t.first(s.ifd, tagImageWidth)
-	h, _ := s.t.first(s.ifd, tagImageLength)
-	vw, vh := c.Size(int(w), int(h))
+	w, h, err := s.rawSize()
+	if err != nil {
+		return image.Rectangle{}, err
+	}
+	vw, vh := c.Size(w, h)
 	left, top := c.Left, c.Top
 	if top%2 == 1 {
 		top, vh = top+1, vh-1

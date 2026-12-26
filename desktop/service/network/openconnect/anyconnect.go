@@ -134,7 +134,7 @@ func (a *attempt) acPost(body, dhPubkey string) (form acForm, cookie, gwcert str
 	if gwcert, err = r.requirePin(); err != nil {
 		return acForm{}, "", "", false, err
 	}
-	cookie, _ = r.namedCookie(acCookieName)
+	cookie = r.namedCookie(acCookieName)
 	if !r.success() {
 		return acForm{}, "", "", false,
 			unsupported("the gateway answered " + statusText(r.status) + " to an AnyConnect authentication")

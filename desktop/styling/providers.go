@@ -215,7 +215,7 @@ func ResolvePalette(fallback config.Palette, s config.StylingConfig) (config.Pal
 	default:
 		return fallback, nil
 	}
-	path, _, err := extract.ColorsPath(extract.ToolFor(ce.ThemeProvider))
+	path, err := extract.ColorsPath(extract.ToolFor(ce.ThemeProvider))
 	if err != nil {
 		return fallback, fmt.Errorf("styling: %s palette load failed: %w", ce.ThemeProvider, err)
 	}

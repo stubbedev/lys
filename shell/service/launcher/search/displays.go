@@ -117,8 +117,7 @@ func displayEntries(v outputs.View) []Entry {
 		if roles && h.Enabled && r.mirrorOf == "" {
 			r.sources = slices.DeleteFunc(slices.Clone(lit), func(n string) bool { return n == h.Name })
 		}
-		mode, _ := h.CurrentMode()
-		out = append(out, displayEntry(r, mode))
+		out = append(out, displayEntry(r, h.CurrentMode()))
 	}
 	for _, o := range v.Outputs {
 		if o.MirrorOf == "" || slices.ContainsFunc(v.Heads, func(h outputs.Head) bool { return h.Name == o.Name }) {

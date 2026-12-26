@@ -72,12 +72,12 @@ func isBlue(c color.RGBA) bool { return c.B > 150 && c.R < 100 }
 
 // A picture is thumbnailed in process as its EXIF orientation shows it:
 // a 40x20 picture stored turned a quarter (RightTop) shows 20x40, the
-// stored left half on top, and its shown size is the source's.
+// stored left half on top.
 func TestAPictureIsThumbnailedUpright(t *testing.T) {
 	path := orientedPNG(t, 40, 20, exif.RightTop)
 	th := New(configIn(t.TempDir()))
 	decodes := countDecodes(th)
-	got, size, err := th.Fit(context.Background(), path, mediatype.PNG, image.Pt(128, 128))
+	got, err := th.Fit(context.Background(), path, mediatype.PNG, image.Pt(128, 128))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,8 +86,8 @@ func TestAPictureIsThumbnailedUpright(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	if b := got.Image.Bounds(); b.Dx() != 20 || b.Dy() != 40 || size != image.Pt(20, 40) {
-		t.Fatalf("the turned picture is %v of %v, want 20x40 of 20x40", b, size)
+	if b := got.Image.Bounds(); b.Dx() != 20 || b.Dy() != 40 {
+		t.Fatalf("the turned picture is %v, want 20x40", b)
 	}
 	if top, bottom := got.Image.RGBAAt(10, 2), got.Image.RGBAAt(10, 37); !isRed(top) || !isBlue(bottom) {
 		t.Errorf("top %v / bottom %v, want the stored left half (red) on top", top, bottom)
@@ -102,7 +102,7 @@ func TestAPictureIsThumbnailedUpright(t *testing.T) {
 	if n := decodes.Load(); n != 2 {
 		t.Errorf("the picture was decoded %d times, want once for Fit and once for the cache", n)
 	}
-	stored, _, err := th.Fit(context.Background(), orientedPNG(t, 40, 20, exif.TopLeft), mediatype.PNG, image.Pt(128, 128))
+	stored, err := th.Fit(context.Background(), orientedPNG(t, 40, 20, exif.TopLeft), mediatype.PNG, image.Pt(128, 128))
 	if err != nil {
 		t.Fatal(err)
 	}

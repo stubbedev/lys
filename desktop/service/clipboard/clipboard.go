@@ -679,7 +679,7 @@ func (c *Clipboard) remember(r *pendingRead) {
 		log.Printf("clipboard: cannot take the %s selection read: %v", r.mime, err)
 		return
 	}
-	id, _, err := c.history.pushOwned(r.mime, buf)
+	id, err := c.history.pushOwned(r.mime, buf)
 	r.id = id
 	if err != nil {
 		log.Printf("clipboard: cannot remember the selection (%s, %d bytes): %v", r.mime, buf.Len(), err)

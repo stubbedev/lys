@@ -125,13 +125,12 @@ func (c *client) do(ctx context.Context, r request) (reply, error) {
 	if err != nil {
 		return reply{}, incomplete("cannot read the gateway's reply: " + err.Error())
 	}
-	pin, _ := peerPin(resp)
 	return reply{
 		status: resp.StatusCode,
 		header: resp.Header,
 		body:   string(raw),
 		hops:   append(hops, resp.Header),
-		pin:    pin,
+		pin:    peerPin(resp),
 		url:    resp.Request.URL.String(),
 	}, nil
 }
@@ -170,13 +169,13 @@ func (r reply) setCookie(accept func(name, value string) bool) (name, value stri
 }
 
 // namedCookie is setCookie for one exact name, as openconnect's --cookie
-// wants it: "name=value".
-func (r reply) namedCookie(want string) (string, bool) {
+// wants it: "name=value", "" for none.
+func (r reply) namedCookie(want string) string {
 	name, value, ok := r.setCookie(func(name, _ string) bool { return name == want })
 	if !ok {
-		return "", false
+		return ""
 	}
-	return name + "=" + value, true
+	return name + "=" + value
 }
 
 // statusText renders a status as "404 Not Found", or

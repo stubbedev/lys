@@ -288,26 +288,24 @@ type NewFile struct {
 // Upload creates file in the folder in from exactly file.Size bytes of
 // content. A content shorter than that cancels the transfer and leaves
 // no file behind.
-func (s *Session) Upload(ctx context.Context, in ptp.Folder, file NewFile, content io.Reader) (Object, error) {
+func (s *Session) Upload(ctx context.Context, in ptp.Folder, file NewFile, content io.Reader) error {
 	if content == nil {
-		return Object{}, fmt.Errorf("mtp: upload %q without content", file.Name)
+		return fmt.Errorf("mtp: upload %q without content", file.Name)
 	}
 	info := ptp.ObjectInfo{StorageID: in.Storage, Parent: in.Handle, Format: ptp.FormatUndefined, Filename: file.Name, ModificationDate: file.Modified}
-	h, err := s.conn.SendObject(ctx, info, file.Size, content)
-	if err != nil {
-		return Object{}, fmt.Errorf("mtp: upload %q: %w", file.Name, err)
+	if _, err := s.conn.SendObject(ctx, info, file.Size, content); err != nil {
+		return fmt.Errorf("mtp: upload %q: %w", file.Name, err)
 	}
-	return s.Stat(ctx, h)
+	return nil
 }
 
 // Mkdir creates a folder named name in the folder in.
-func (s *Session) Mkdir(ctx context.Context, in ptp.Folder, name string) (Object, error) {
+func (s *Session) Mkdir(ctx context.Context, in ptp.Folder, name string) error {
 	info := ptp.ObjectInfo{StorageID: in.Storage, Parent: in.Handle, Format: ptp.FormatAssociation, AssociationType: ptp.AssociationGenericFolder, Filename: name}
-	h, err := s.conn.SendObject(ctx, info, 0, nil)
-	if err != nil {
-		return Object{}, fmt.Errorf("mtp: create folder %q: %w", name, err)
+	if _, err := s.conn.SendObject(ctx, info, 0, nil); err != nil {
+		return fmt.Errorf("mtp: create folder %q: %w", name, err)
 	}
-	return s.Stat(ctx, h)
+	return nil
 }
 
 // Delete deletes the object h, and everything in it if it is a folder.

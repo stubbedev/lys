@@ -91,8 +91,7 @@ func niriLayoutSource(ModuleContext) (layoutSource, error) {
 			if err != nil {
 				return "", err
 			}
-			name, _ := layouts.Current()
-			return name, nil
+			return layouts.Current(), nil
 		},
 		subscribe: func(context.Context) (<-chan struct{}, func(), error) { return niri.Subscribe() },
 		close:     func() { _ = conn.Close() },

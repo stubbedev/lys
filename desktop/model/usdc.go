@@ -623,7 +623,7 @@ func (c *crate) layer() (*usdLayer, error) {
 			if !strings.Contains(raw, "{") {
 				l.byPath[raw] = p
 			}
-			owner, _ := splitPrimPath(raw)
+			owner := primOwner(raw)
 			prims = append(prims, owned{owner: owner, prim: p})
 			if names, err := c.texts(fields, "primChildren"); err == nil {
 				childOrder[raw] = names
@@ -700,19 +700,17 @@ func (c *crate) layer() (*usdLayer, error) {
 	return l, nil
 }
 
-// splitPrimPath is the spec path a prim's spec path raw is under (a
-// prim's, a variant's, or the root) and its name.
-func splitPrimPath(raw string) (string, string) {
+// primOwner is the spec path a prim's spec path raw is under: a prim's, a
+// variant's, or the root.
+func primOwner(raw string) string {
 	i := strings.LastIndexAny(raw, "/}")
 	switch {
-	case i < 0:
-		return "/", raw
+	case i <= 0:
+		return "/"
 	case raw[i] == '}':
-		return raw[:i+1], raw[i+1:]
-	case i == 0:
-		return "/", raw[1:]
+		return raw[:i+1]
 	}
-	return raw[:i], raw[i+1:]
+	return raw[:i]
 }
 
 // stripVariants is the spec path raw without the variant selections

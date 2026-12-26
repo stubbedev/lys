@@ -64,23 +64,17 @@ func PywalColorsPath() (string, error) {
 }
 
 // ColorsPath is the cache file the given tool leaves its palette in;
-// false for None.
-func ColorsPath(t Tool) (string, bool, error) {
-	var (
-		path string
-		err  error
-	)
+// "" for None.
+func ColorsPath(t Tool) (string, error) {
 	switch t {
 	case Matugen:
-		path, err = MatugenColorsPath()
+		return MatugenColorsPath()
 	case Wallust:
-		path, err = WallustColorsPath()
+		return WallustColorsPath()
 	case Pywal:
-		path, err = PywalColorsPath()
+		return PywalColorsPath()
 	case Material:
-		path, err = WallpaperColorsPath()
-	default:
-		return "", false, nil
+		return WallpaperColorsPath()
 	}
-	return path, err == nil, err
+	return "", nil
 }

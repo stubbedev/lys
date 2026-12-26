@@ -89,7 +89,7 @@ func (a *attempt) fortinet() (signIn, error) {
 		if err != nil {
 			return signIn{}, err
 		}
-		cookie, _ := r.namedCookie(fortiCookieName)
+		cookie := r.namedCookie(fortiCookieName)
 		next, err := parseForti(r.body, cookie, r.status)
 		if err != nil {
 			return signIn{}, err

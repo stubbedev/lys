@@ -495,15 +495,15 @@ func (h *History) Push(mime string, data []byte) (uint64, bool, error) {
 
 // pushOwned is Push of bytes already off the heap in the history's
 // memory, taking buf: it becomes the entry, or is freed.
-func (h *History) pushOwned(mime string, buf memory.Slice[byte]) (uint64, bool, error) {
+func (h *History) pushOwned(mime string, buf memory.Slice[byte]) (uint64, error) {
 	v := h.judge(mime, buf.Elems())
 	if v.settled {
 		if err := offheap.Free(&h.mem, buf); err != nil {
 			v.err = errors.Join(v.err, fmt.Errorf("clipboard: freeing a selection not kept: %w", err))
 		}
-		return v.id, v.kept, v.err
+		return v.id, v.err
 	}
-	return h.place(mime, buf, v), true, nil
+	return h.place(mime, buf, v), nil
 }
 
 // place stores buf: as the bytes of the restored entry judge matched and

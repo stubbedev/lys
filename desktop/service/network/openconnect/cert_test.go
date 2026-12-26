@@ -32,8 +32,8 @@ func fixtureDER(t *testing.T) []byte {
 }
 
 func TestACertificatePinsToTheHashOpenconnectPrints(t *testing.T) {
-	if got, ok := certPin(fixtureDER(t)); !ok || got != expectedPin {
-		t.Errorf("pin = %q, %v; want %q", got, ok, expectedPin)
+	if got := certPin(fixtureDER(t)); got != expectedPin {
+		t.Errorf("pin = %q, want %q", got, expectedPin)
 	}
 }
 
@@ -43,8 +43,8 @@ func TestTheFakeGatewaysCertificatePinsToTheCommittedConstant(t *testing.T) {
 		t.Fatal(err)
 	}
 	block, _ := pem.Decode(raw)
-	if got, ok := certPin(block.Bytes); !ok || got != fakePin {
-		t.Errorf("pin = %q, %v; want %q", got, ok, fakePin)
+	if got := certPin(block.Bytes); got != fakePin {
+		t.Errorf("pin = %q, want %q", got, fakePin)
 	}
 }
 
@@ -53,7 +53,7 @@ func TestThePinIsOfThePublicKeyNotOfTheWholeCertificate(t *testing.T) {
 	// not what openconnect compares a pin-sha256: against.
 	der := fixtureDER(t)
 	whole := sha256.Sum256(der)
-	if got, _ := certPin(der); got == "pin-sha256:"+base64.StdEncoding.EncodeToString(whole[:]) {
+	if got := certPin(der); got == "pin-sha256:"+base64.StdEncoding.EncodeToString(whole[:]) {
 		t.Error("pinned the whole certificate")
 	}
 }
@@ -62,7 +62,7 @@ func TestBytesThatAreNotACertificateProduceNoPin(t *testing.T) {
 	// Silently pinning garbage would hand the plugin a value that only
 	// fails once the tunnel is being brought up.
 	for _, der := range [][]byte{nil, []byte("not der at all"), {0x30, 0x02, 0x01, 0x00}, {0x30, 0x82, 0xff, 0xff, 0x00}} {
-		if got, ok := certPin(der); ok {
+		if got := certPin(der); got != "" {
 			t.Errorf("pin(%x) = %q", der, got)
 		}
 	}
@@ -71,7 +71,7 @@ func TestBytesThatAreNotACertificateProduceNoPin(t *testing.T) {
 func TestATruncatedCertificateIsRefusedRatherThanReadShort(t *testing.T) {
 	der := fixtureDER(t)
 	for _, cut := range []int{len(der) / 2, len(der) - 1} {
-		if got, ok := certPin(der[:cut]); ok {
+		if got := certPin(der[:cut]); got != "" {
 			t.Errorf("truncated at %d: pin = %q", cut, got)
 		}
 	}

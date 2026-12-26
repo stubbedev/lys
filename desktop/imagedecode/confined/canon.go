@@ -43,6 +43,8 @@ type canonSource struct {
 	ifd   map[uint16]ifdEntry
 	note  map[uint16]ifdEntry
 	model string
+	// strip is ifd's one strip, a lossless JPEG.
+	strip []byte
 }
 
 // canonSource finds a CR2's raw image: the IFD of the chain from IFD0
@@ -61,8 +63,10 @@ func (t rawTIFF) canonSource(ifd0 map[uint16]ifdEntry) (rawSource, error) {
 		if err != nil {
 			return nil, err
 		}
-		if c, ok := t.first(ifd, tagCompression); ok && c == cr2Compression && t.lj92Strip(ifd) {
-			s.ifd = ifd
+		if c, ok := t.first(ifd, tagCompression); ok && c == cr2Compression {
+			if strip, ok := t.lj92Strip(ifd); ok {
+				s.ifd, s.strip = ifd, strip
+			}
 		}
 		next = after
 	}
@@ -83,12 +87,12 @@ func (t rawTIFF) canonSource(ifd0 map[uint16]ifdEntry) (rawSource, error) {
 	return s, nil
 }
 
-// lj92Strip reports whether an IFD's one strip is lossless JPEG.
-func (t rawTIFF) lj92Strip(ifd map[uint16]ifdEntry) bool {
+// lj92Strip is an IFD's one strip, false where it is no lossless JPEG.
+func (t rawTIFF) lj92Strip(ifd map[uint16]ifdEntry) ([]byte, bool) {
 	off, okO := t.first(ifd, tagStripOffsets)
 	n, okN := t.first(ifd, tagStripCounts)
 	b, ok := t.span(off, n)
-	return okO && okN && ok && bytes.HasPrefix(b, []byte{0xFF, 0xD8}) && bytes.Contains(b[:min(len(b), 1024)], []byte{0xFF, 0xC3})
+	return b, okO && okN && ok && bytes.HasPrefix(b, []byte{0xFF, 0xD8}) && bytes.Contains(b[:min(len(b), 1024)], []byte{0xFF, 0xC3})
 }
 
 // sensorInfo is the maker note's sensor info, nil where it has none or
@@ -123,10 +127,7 @@ func (s canonSource) visible(w, h int) image.Rectangle {
 // size is the raw image's visible size: its sensor's visible area,
 // the lossless JPEG's size read from its frame header.
 func (s canonSource) size() (image.Point, error) {
-	off, _ := s.t.first(s.ifd, tagStripOffsets)
-	n, _ := s.t.first(s.ifd, tagStripCounts)
-	data, _ := s.t.span(off, n)
-	f, err := lj92Frame(data)
+	f, err := lj92Frame(s.strip)
 	if err != nil {
 		return image.Point{}, err
 	}
@@ -162,10 +163,7 @@ func (s canonSource) layout(total int) (int, int, error) {
 func (s canonSource) slices() ([3]int, error) {
 	e, ok := s.ifd[tagCR2Slices]
 	if !ok {
-		off, _ := s.t.first(s.ifd, tagStripOffsets)
-		n, _ := s.t.first(s.ifd, tagStripCounts)
-		data, _ := s.t.span(off, n)
-		f, err := lj92Frame(data)
+		f, err := lj92Frame(s.strip)
 		if err != nil {
 			return [3]int{}, err
 		}
@@ -192,13 +190,7 @@ func (s canonSource) slices() ([3]int, error) {
 // which run through each slice in turn row by row, laid out as LibRaw
 // lays them.
 func (s canonSource) samples(maxPixels int) (dngRaw, int, error) {
-	off, okO := s.t.first(s.ifd, tagStripOffsets)
-	n, okN := s.t.first(s.ifd, tagStripCounts)
-	data, ok := s.t.span(off, n)
-	if !okO || !okN || !ok {
-		return dngRaw{}, 0, fmt.Errorf("%w: a CR2 strip past the file", ErrDamaged)
-	}
-	f, err := lj92Frame(data)
+	f, err := lj92Frame(s.strip)
 	if err != nil {
 		return dngRaw{}, 0, err
 	}
@@ -210,7 +202,7 @@ func (s canonSource) samples(maxPixels int) (dngRaw, int, error) {
 	if err := checkSize(w, h, maxPixels); err != nil {
 		return dngRaw{}, 0, err
 	}
-	j, err := decodeLJ92(data, total)
+	j, err := decodeLJ92(s.strip, total)
 	if err != nil {
 		return dngRaw{}, 0, err
 	}

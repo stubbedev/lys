@@ -175,13 +175,13 @@ func TestColorsPaths(t *testing.T) {
 		Wallust: filepath.Join(cache, identity.Name, "wallust-colors.json"),
 		Pywal:   filepath.Join(cache, "wal", "colors.json"),
 	} {
-		got, ok, err := ColorsPath(tool)
-		if err != nil || !ok || got != want {
-			t.Errorf("ColorsPath(%v) = %q %v %v, want %q", tool, got, ok, err, want)
+		got, err := ColorsPath(tool)
+		if err != nil || got != want {
+			t.Errorf("ColorsPath(%v) = %q %v, want %q", tool, got, err, want)
 		}
 	}
-	if _, ok, err := ColorsPath(None); ok || err != nil {
-		t.Errorf("ColorsPath(None) = ok %v err %v, want no path", ok, err)
+	if got, err := ColorsPath(None); got != "" || err != nil {
+		t.Errorf("ColorsPath(None) = %q %v, want no path", got, err)
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -190,13 +190,13 @@ func TestColorsPaths(t *testing.T) {
 		Matugen: filepath.Join(home, ".cache", identity.Name, "matugen-colors.json"),
 		Pywal:   filepath.Join(home, ".cache", "wal", "colors.json"),
 	} {
-		if got, ok, err := ColorsPath(tool); err != nil || !ok || got != want {
-			t.Errorf("a relative XDG_CACHE_HOME: ColorsPath(%v) = %q %v %v, want the HOME fallback %q", tool, got, ok, err, want)
+		if got, err := ColorsPath(tool); err != nil || got != want {
+			t.Errorf("a relative XDG_CACHE_HOME: ColorsPath(%v) = %q %v, want the HOME fallback %q", tool, got, err, want)
 		}
 	}
 	t.Setenv(xdg.CacheHomeEnv, "")
 	t.Setenv("HOME", "relative/home")
-	if _, ok, err := ColorsPath(Pywal); ok || err == nil {
+	if got, err := ColorsPath(Pywal); got != "" || err == nil {
 		t.Error("a path resolved with neither XDG_CACHE_HOME nor HOME absolute")
 	}
 }

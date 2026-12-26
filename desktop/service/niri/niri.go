@@ -196,13 +196,13 @@ type KeyboardLayouts struct {
 	CurrentIdx uint8    `json:"current_idx"`
 }
 
-// Current is the active layout's name; false when the index points
-// past the names.
-func (k KeyboardLayouts) Current() (string, bool) {
+// Current is the active layout's name, "" when the index points past the
+// names.
+func (k KeyboardLayouts) Current() string {
 	if int(k.CurrentIdx) >= len(k.Names) {
-		return "", false
+		return ""
 	}
-	return k.Names[k.CurrentIdx], true
+	return k.Names[k.CurrentIdx]
 }
 
 // KeyboardLayouts is Request::KeyboardLayouts.

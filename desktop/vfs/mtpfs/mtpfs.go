@@ -28,8 +28,8 @@ type session interface {
 	List(ctx context.Context, in ptp.Folder) ([]mtp.Object, error)
 	OpenReader(ctx context.Context, h ptp.ObjectHandle) (*mtp.Reader, error)
 	Download(ctx context.Context, h ptp.ObjectHandle, w io.Writer) error
-	Upload(ctx context.Context, in ptp.Folder, file mtp.NewFile, content io.Reader) (mtp.Object, error)
-	Mkdir(ctx context.Context, in ptp.Folder, name string) (mtp.Object, error)
+	Upload(ctx context.Context, in ptp.Folder, file mtp.NewFile, content io.Reader) error
+	Mkdir(ctx context.Context, in ptp.Folder, name string) error
 	Delete(ctx context.Context, h ptp.ObjectHandle) error
 	Rename(ctx context.Context, h ptp.ObjectHandle, name string) error
 	Move(ctx context.Context, h ptp.ObjectHandle, to ptp.Folder) error
@@ -275,7 +275,7 @@ func (u *upload) Close() error {
 	if _, err := u.tmp.Seek(0, io.SeekStart); err != nil {
 		return &fs.PathError{Op: "create", Path: u.p, Err: err}
 	}
-	_, err := u.c.s.Upload(u.ctx, u.parent.folder(), mtp.NewFile{Name: u.name, Size: u.size, Modified: time.Now()}, u.tmp)
+	err := u.c.s.Upload(u.ctx, u.parent.folder(), mtp.NewFile{Name: u.name, Size: u.size, Modified: time.Now()}, u.tmp)
 	if err != nil {
 		return &fs.PathError{Op: "create", Path: u.p, Err: err}
 	}
@@ -288,7 +288,7 @@ func (c *conn) Mkdir(ctx context.Context, p string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := c.s.Mkdir(ctx, parent.folder(), name); err != nil {
+	if err := c.s.Mkdir(ctx, parent.folder(), name); err != nil {
 		return &fs.PathError{Op: "mkdir", Path: p, Err: err}
 	}
 	return nil

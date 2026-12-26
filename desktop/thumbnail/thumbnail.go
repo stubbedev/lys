@@ -196,14 +196,12 @@ func (th *Thumbnailer) Square(ctx context.Context, path, mimeType string, px int
 }
 
 // Fit is the file's image fitted into box, its aspect kept and
-// never scaled up, and the source's pixel size as shown: a raster image
-// decoded in process whole within the budget, else the thumbnail the cache holds or
-// one made at the box's size (whose source size is not known). The
-// caller frees the result.
-func (th *Thumbnailer) Fit(ctx context.Context, path, mimeType string, box image.Point) (Raster, image.Point, error) {
+// never scaled up: a raster image decoded in process whole within the
+// budget, else the thumbnail the cache holds or one made at the box's
+// size. The caller frees the result.
+func (th *Thumbnailer) Fit(ctx context.Context, path, mimeType string, box image.Point) (Raster, error) {
 	w, h := box.X, box.Y
 	var out Raster
-	var size image.Point
 	err := th.withWorker(ctx, func() error {
 		var src source
 		var err error
@@ -214,7 +212,7 @@ func (th *Thumbnailer) Fit(ctx context.Context, path, mimeType string, box image
 			if info, err = os.Stat(path); err == nil {
 				pic, err = th.core.decodePicture(ctx, path, info, max(w, h))
 			}
-			src, size = source{img: pic.img, held: pic.held}, pic.size
+			src = source{img: pic.img, held: pic.held}
 			inProcess = !errors.Is(err, imagedecode.ErrNeedsHelper)
 		}
 		if !inProcess {
@@ -226,7 +224,7 @@ func (th *Thumbnailer) Fit(ctx context.Context, path, mimeType string, box image
 		out, err = th.fitRaster(src.img, w, h)
 		return errors.Join(err, src.free())
 	})
-	return out, size, err
+	return out, err
 }
 
 // Image is the file's thumbnail fitted into a px square, its aspect
