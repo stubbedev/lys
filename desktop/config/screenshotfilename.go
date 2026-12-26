@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/strftime"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // ScreenshotCounter is the token a screenshot file name numbers its
@@ -117,5 +118,5 @@ func (f *ScreenshotFilename) UnmarshalConfig(v any) error {
 func (f ScreenshotFilename) MarshalConfig() any { return f.src }
 
 func (ScreenshotFilename) configSchema(*schemaGen) Schema {
-	return Schema{Type: SchemaString, Format: "screenshot-filename", Description: "A strftime pattern (`Screenshot_%Y-%m-%d.png`) that may hold `" + ScreenshotCounter + "` once, which numbers the files 1, 2, 3 and on."}
+	return Schema{Type: jsontype.String, Format: "screenshot-filename", Description: "A strftime pattern (`Screenshot_%Y-%m-%d.png`) that may hold `" + ScreenshotCounter + "` once, which numbers the files 1, 2, 3 and on."}
 }

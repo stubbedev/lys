@@ -297,7 +297,8 @@
       "ctl/internal/markdown",
       "ctl/locale",
       "ctl/op",
-      "desktop/i18n"
+      "desktop/i18n",
+      "lib/jsontype"
     ],
     "external": [
       "bufio",
@@ -500,7 +501,8 @@
   "ctl/op": {
     "imports": [
       "ctl/locale",
-      "desktop/i18n"
+      "desktop/i18n",
+      "lib/jsontype"
     ],
     "external": [
       "bytes",
@@ -2276,6 +2278,7 @@
       "lib/compositor",
       "lib/hexcolor",
       "lib/intconv",
+      "lib/jsontype",
       "lib/lazy",
       "lib/logind",
       "lib/nixstore",
@@ -7930,6 +7933,7 @@
       "strconv"
     ]
   },
+  "lib/jsontype": {},
   "lib/kernfile": {
     "external": [
       "bytes",
@@ -14152,6 +14156,7 @@
       "desktop/identity",
       "desktop/imagedecode",
       "lib/exif",
+      "lib/jsontype",
       "lib/mediatype",
       "lib/render",
       "lib/third_party/godbus",
@@ -17086,7 +17091,8 @@
   "shell/internal/configdocs": {
     "imports": [
       "desktop/config",
-      "desktop/i18n/settingslocale"
+      "desktop/i18n/settingslocale",
+      "lib/jsontype"
     ],
     "external": [
       "cmp",
@@ -25372,6 +25378,7 @@
       "ctl/op",
       "ctl/ops",
       "lib/evdev",
+      "lib/jsontype",
       "lib/kernfs",
       "lib/testbuild",
       "lib/testhome",

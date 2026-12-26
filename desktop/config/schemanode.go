@@ -1,19 +1,9 @@
 package config
 
-import "strings"
+import (
+	"strings"
 
-// SchemaType is what a JSON Schema's "type" names.
-type SchemaType string
-
-// The types a schema of the config is of.
-const (
-	SchemaBoolean SchemaType = "boolean"
-	SchemaInteger SchemaType = "integer"
-	SchemaNumber  SchemaType = "number"
-	SchemaString  SchemaType = "string"
-	SchemaArray   SchemaType = "array"
-	SchemaObject  SchemaType = "object"
-	SchemaNull    SchemaType = "null"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // Schema is one JSON Schema object. A keyword it does not hold is the
@@ -22,7 +12,7 @@ type Schema struct {
 	Dialect, ID        string
 	Ref                string
 	Title, Description string
-	Type               SchemaType
+	Type               jsontype.Name
 	// Nullable is a Type that takes null too.
 	Nullable        bool
 	Format, Pattern string
@@ -65,13 +55,13 @@ func refTo(name string) Schema { return Schema{Ref: refPrefix + name} }
 func (s Schema) RefName() string { return strings.TrimPrefix(s.Ref, refPrefix) }
 
 // isOnly reports whether values of s are of type t and never null.
-func (s Schema) isOnly(t SchemaType) bool { return s.Type == t && !s.Nullable }
+func (s Schema) isOnly(t jsontype.Name) bool { return s.Type == t && !s.Nullable }
 
 // nullable makes s accept null: an inline type gains "null", and what
 // has none becomes anyOf [s, null].
 func (s Schema) nullable() Schema {
 	if s.Ref != "" || s.Type == "" {
-		return Schema{AnyOf: []Schema{s, {Type: SchemaNull}}}
+		return Schema{AnyOf: []Schema{s, {Type: jsontype.Null}}}
 	}
 	s.Nullable = true
 	return s
@@ -94,7 +84,7 @@ func (s Schema) tree() map[string]any {
 		}
 	}
 	if s.Nullable {
-		out["type"] = []any{string(s.Type), string(SchemaNull)}
+		out["type"] = []any{string(s.Type), string(jsontype.Null)}
 	}
 	for key, list := range map[string][]any{
 		"enum": anySlice(s.Enum), "required": anySlice(s.Required), "x-variants": anySlice(s.Variants),

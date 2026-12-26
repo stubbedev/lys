@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 func TestRehostHeadings(t *testing.T) {
@@ -78,10 +79,10 @@ func TestTypeSlugAndCells(t *testing.T) {
 		t.Error("plain and primitive names")
 	}
 	for want, prop := range map[string]config.Schema{
-		"string":         {Type: config.SchemaString},
-		"string or null": {Type: config.SchemaString, Nullable: true},
-		"u32 or null":    {Type: config.SchemaInteger, Format: "uint32", Nullable: true},
-		"array":          {Type: config.SchemaArray},
+		"string":         {Type: jsontype.String},
+		"string or null": {Type: jsontype.String, Nullable: true},
+		"u32 or null":    {Type: jsontype.Integer, Format: "uint32", Nullable: true},
+		"array":          {Type: jsontype.Array},
 	} {
 		if got := typeCell(prop, known); got != want {
 			t.Errorf("the type of %+v is %s, want %s", prop, got, want)

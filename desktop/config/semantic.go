@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/stubbedev/lys/lib/jsontype"
 	"github.com/stubbedev/lys/lib/lazy"
 )
 
@@ -72,7 +73,7 @@ func (g *schemaGen) semanticRef(t reflect.Type, name string) Schema {
 	}
 	return g.define("prop:"+name, name, func() Schema {
 		s := semanticStrings.Get()[name]
-		return Schema{Type: SchemaString, Description: s.doc, Variants: s.variants}
+		return Schema{Type: jsontype.String, Description: s.doc, Variants: s.variants}
 	})
 }
 

@@ -3,6 +3,8 @@ package config
 import (
 	"log"
 	"reflect"
+
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // Clamped numeric newtypes. Each decodes its primitive, warns when the
@@ -42,9 +44,9 @@ func decodeClamped[N number](v any, lo, hi N, what string) (N, error) {
 // rangedSchema is a transparent newtype's schema: the primitive's
 // schema, its bounds, and the type's doc.
 func rangedSchema(t reflect.Type, lo, hi any) Schema {
-	kind := SchemaInteger
+	kind := jsontype.Integer
 	if k := t.Kind(); k == reflect.Float32 || k == reflect.Float64 {
-		kind = SchemaNumber
+		kind = jsontype.Number
 	}
 	return Schema{Type: kind, Format: primitiveFormat(t.Kind()), Minimum: lo, Maximum: hi, Description: typeDoc(t)}
 }

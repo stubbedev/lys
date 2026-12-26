@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 const typeSectionDepth = 2
@@ -156,7 +157,7 @@ func enumValues(def config.Schema) (string, bool) {
 }
 
 func numericRange(def config.Schema) (string, bool) {
-	if def.Type != config.SchemaInteger && def.Type != config.SchemaNumber {
+	if def.Type != jsontype.Integer && def.Type != jsontype.Number {
 		return "", false
 	}
 	lo, hi := def.Minimum, def.Maximum
@@ -178,7 +179,7 @@ func numericRange(def config.Schema) (string, bool) {
 }
 
 func stringPattern(def config.Schema) (string, bool) {
-	if def.Type != config.SchemaString {
+	if def.Type != jsontype.String {
 		return "", false
 	}
 	block := "String"
@@ -189,7 +190,7 @@ func stringPattern(def config.Schema) (string, bool) {
 }
 
 func objectShape(def config.Schema) (string, bool) {
-	if def.Type != config.SchemaObject || len(def.Properties) == 0 {
+	if def.Type != jsontype.Object || len(def.Properties) == 0 {
 		return "", false
 	}
 	var b strings.Builder

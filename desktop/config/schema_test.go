@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config/internal/schemadoc"
 	"github.com/stubbedev/lys/desktop/i18n/settingslocale"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // TestSchemaDocsAreCurrent fails when schemadoc_gen.go is stale:
@@ -45,12 +46,12 @@ func TestPropertiesAreInDeclarationOrder(t *testing.T) {
 func TestASchemasJSONHoldsWhatItHas(t *testing.T) {
 	for want, s := range map[string]Schema{
 		`{}`:                {},
-		`{"type":"string"}`: {Type: SchemaString},
-		`{"default":null,"type":["string","null"]}`:            Schema{Type: SchemaString, Default: &SchemaDefault{}}.nullable(),
-		`{"minimum":0,"type":"integer"}`:                       {Type: SchemaInteger, Minimum: int64(0)},
-		`{"properties":{},"type":"object"}`:                    {Type: SchemaObject, Properties: []SchemaProperty{}},
+		`{"type":"string"}`: {Type: jsontype.String},
+		`{"default":null,"type":["string","null"]}`:            Schema{Type: jsontype.String, Default: &SchemaDefault{}}.nullable(),
+		`{"minimum":0,"type":"integer"}`:                       {Type: jsontype.Integer, Minimum: int64(0)},
+		`{"properties":{},"type":"object"}`:                    {Type: jsontype.Object, Properties: []SchemaProperty{}},
 		`{"anyOf":[{"$ref":"#/$defs/Place"},{"type":"null"}]}`: refTo("Place").nullable(),
-		`{"items":{"const":"a","type":"string"},"minItems":1}`: {Items: &Schema{Type: SchemaString, Const: "a"}, MinItems: 1},
+		`{"items":{"const":"a","type":"string"},"minItems":1}`: {Items: &Schema{Type: jsontype.String, Const: "a"}, MinItems: 1},
 	} {
 		if got := marshalJSON(s.tree()); got != want {
 			t.Errorf("%+v is written %s, want %s", s, got, want)
@@ -59,7 +60,7 @@ func TestASchemasJSONHoldsWhatItHas(t *testing.T) {
 	if got := refTo("Place").RefName(); got != "Place" {
 		t.Errorf("a reference to Place names %q", got)
 	}
-	if got := (Schema{Type: SchemaString}).RefName(); got != "" {
+	if got := (Schema{Type: jsontype.String}).RefName(); got != "" {
 		t.Errorf("a string refers to %q", got)
 	}
 }

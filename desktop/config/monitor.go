@@ -1,6 +1,10 @@
 package config
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/stubbedev/lys/lib/jsontype"
+)
 
 // PrimaryMonitor is the value that targets the primary output instead of a
 // connector.
@@ -55,7 +59,7 @@ func (m monitorTarget) MarshalConfig() any {
 
 func (monitorTarget) configSchema(*schemaGen) Schema {
 	return Schema{
-		Type:        SchemaString,
+		Type:        jsontype.String,
 		Description: `"primary" (lys-wm's primary_output, else the first output) or a monitor connector name (e.g. "DP-1")`,
 		Default:     &SchemaDefault{PrimaryMonitor},
 		Variants:    []string{PrimaryMonitor},

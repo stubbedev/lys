@@ -1,6 +1,10 @@
 package config
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/stubbedev/lys/lib/jsontype"
+)
 
 // CssToken names a design token a ColorValue can reference; the values
 // are the config strings ("bg-surface", "border-accent", ...). The
@@ -185,14 +189,14 @@ func (ColorValue) configSchema(*schemaGen) Schema {
 	variants := enumVariants(cssTokenType)
 	tokens := make([]Schema, len(variants))
 	for i, v := range variants {
-		tokens[i] = Schema{Const: v, Type: SchemaString, Description: schemaDoc("CssToken=" + v)}
+		tokens[i] = Schema{Const: v, Type: jsontype.String, Description: schemaDoc("CssToken=" + v)}
 	}
 	return Schema{
 		Description: "CSS token, hex color (#rgb, #rgba, #rrggbb, or #rrggbbaa), 'transparent', or 'auto'",
 		AnyOf: []Schema{
 			{OneOf: tokens},
 			{Enum: []string{ColorTransparentName, ColorAutoName}},
-			{Type: SchemaString, Pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"},
+			{Type: jsontype.String, Pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"},
 		},
 	}
 }

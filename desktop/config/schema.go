@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // schemaProvider is implemented by leaf types with a hand-written
@@ -227,25 +229,25 @@ func (g *schemaGen) plainSchema(t reflect.Type) Schema {
 	}
 	switch t.Kind() {
 	case reflect.Bool:
-		return Schema{Type: SchemaBoolean}
+		return Schema{Type: jsontype.Boolean}
 	case reflect.String:
-		return Schema{Type: SchemaString}
+		return Schema{Type: jsontype.String}
 	case reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Int:
-		return Schema{Type: SchemaInteger, Format: primitiveFormat(t.Kind())}
+		return Schema{Type: jsontype.Integer, Format: primitiveFormat(t.Kind())}
 	case reflect.Uint8:
-		return Schema{Type: SchemaInteger, Format: "uint8", Minimum: int64(0), Maximum: int64(math.MaxUint8)}
+		return Schema{Type: jsontype.Integer, Format: "uint8", Minimum: int64(0), Maximum: int64(math.MaxUint8)}
 	case reflect.Uint16:
-		return Schema{Type: SchemaInteger, Format: "uint16", Minimum: int64(0), Maximum: int64(math.MaxUint16)}
+		return Schema{Type: jsontype.Integer, Format: "uint16", Minimum: int64(0), Maximum: int64(math.MaxUint16)}
 	case reflect.Uint32, reflect.Uint64, reflect.Uint:
-		return Schema{Type: SchemaInteger, Format: primitiveFormat(t.Kind()), Minimum: int64(0)}
+		return Schema{Type: jsontype.Integer, Format: primitiveFormat(t.Kind()), Minimum: int64(0)}
 	case reflect.Float32, reflect.Float64:
-		return Schema{Type: SchemaNumber, Format: primitiveFormat(t.Kind())}
+		return Schema{Type: jsontype.Number, Format: primitiveFormat(t.Kind())}
 	case reflect.Pointer:
 		return g.subschema(t.Elem()).nullable()
 	case reflect.Slice:
-		return Schema{Type: SchemaArray, Items: new(g.subschema(t.Elem()))}
+		return Schema{Type: jsontype.Array, Items: new(g.subschema(t.Elem()))}
 	case reflect.Map:
-		return Schema{Type: SchemaObject, AdditionalProperties: new(g.subschema(t.Elem()))}
+		return Schema{Type: jsontype.Object, AdditionalProperties: new(g.subschema(t.Elem()))}
 	case reflect.Struct:
 		return g.structSchema(t)
 	}
@@ -255,7 +257,7 @@ func (g *schemaGen) plainSchema(t reflect.Type) Schema {
 func (g *schemaGen) enumSchema(t reflect.Type, variants []string) Schema {
 	oneOf := make([]Schema, len(variants))
 	for i, v := range variants {
-		oneOf[i] = Schema{Const: v, Type: SchemaString, Description: schemaDoc(t.Name() + "=" + v)}
+		oneOf[i] = Schema{Const: v, Type: jsontype.String, Description: schemaDoc(t.Name() + "=" + v)}
 	}
 	return Schema{OneOf: oneOf, Description: schemaDoc(t.Name())}
 }
@@ -275,7 +277,7 @@ func (g *schemaGen) structSchema(t reflect.Type) Schema {
 			d.setDefaults()
 		}
 	}
-	s := Schema{Type: SchemaObject, Description: typeDoc(t), Properties: make([]SchemaProperty, 0, len(fieldsOf(t)))}
+	s := Schema{Type: jsontype.Object, Description: typeDoc(t), Properties: make([]SchemaProperty, 0, len(fieldsOf(t)))}
 	for _, f := range fieldsOf(t) {
 		var prop Schema
 		switch {
@@ -462,7 +464,7 @@ func writeJSONString(b *strings.Builder, s string) {
 func uint32RangeSchema(t reflect.Type, lo, hi int64) Schema {
 	return Schema{
 		Description: typeDoc(t),
-		Type:        SchemaInteger,
+		Type:        jsontype.Integer,
 		Format:      "uint32",
 		Minimum:     lo,
 		Maximum:     hi,

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // FieldKind is the control a leaf's type calls for: what the settings
@@ -206,19 +208,19 @@ func schemaRange(t reflect.Type, lo, hi float64) (float64, float64) {
 // encodesAsBool reports whether t's schema is a boolean: its value is a
 // switch.
 func encodesAsBool(t reflect.Type) bool {
-	return newSchemaGen().plainSchema(t).isOnly(SchemaBoolean)
+	return newSchemaGen().plainSchema(t).isOnly(jsontype.Boolean)
 }
 
 // encodesAsInteger reports whether t's schema is an integer: a
 // validated struct leaf that serializes as a whole number.
 func encodesAsInteger(t reflect.Type) bool {
-	return newSchemaGen().plainSchema(t).isOnly(SchemaInteger)
+	return newSchemaGen().plainSchema(t).isOnly(jsontype.Integer)
 }
 
 // encodesAsString reports whether t's schema is a plain string: every
 // value serializes as one.
 func encodesAsString(t reflect.Type) bool {
-	return newSchemaGen().plainSchema(t).isOnly(SchemaString)
+	return newSchemaGen().plainSchema(t).isOnly(jsontype.String)
 }
 
 // EnumLabelKey is the Fluent key labeling one enum value:

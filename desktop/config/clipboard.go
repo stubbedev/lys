@@ -4,6 +4,7 @@ import (
 	"reflect"
 
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // ClipboardConfig is the clipboard section: the session's clipboard
@@ -66,7 +67,7 @@ func (m ClipboardMiB) MarshalConfig() any { return m.budget.MiB() }
 func (ClipboardMiB) configSchema(*schemaGen) Schema {
 	return Schema{
 		Description: typeDoc(typeOf[ClipboardMiB]()),
-		Type:        SchemaInteger,
+		Type:        jsontype.Integer,
 		Format:      "uint32",
 		Minimum:     int64(historybudget.MinBudgetMiB),
 		Maximum:     int64(historybudget.MaxBudgetMiB),

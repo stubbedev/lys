@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 
 	"github.com/stubbedev/lys/ctl/locale"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // Schema is the JSON schema of the object Decode takes.
@@ -39,7 +40,7 @@ func (p *Param) schema() map[string]any {
 	value["description"] = p.Help.In(locale.English())
 	switch {
 	case p.Default == "":
-	case p.Type == String:
+	case p.Type == jsontype.String:
 		value["default"] = p.Default
 	default:
 		value["default"] = jsontext.Value(p.Default)

@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops"
+	"github.com/stubbedev/lys/lib/jsontype"
 	"github.com/stubbedev/lys/lib/wmipc"
 )
 
@@ -48,7 +49,7 @@ func commandLines(t *testing.T, operation op.Operation) [][]string {
 	for i := range call.Params {
 		p := &call.Params[i]
 		values := p.Values
-		if p.Type == op.Boolean {
+		if p.Type == jsontype.Boolean {
 			values = []string{"true"}
 		}
 		if values == nil {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -149,7 +150,7 @@ func TestAnEnvironmentLineStacksItsNameOverItsValueRatherThanCutIt(t *testing.T)
 func TestAVariableWrittenAsABareNumberReadsAndStaysAsItsText(t *testing.T) {
 	k, w, _, files := wmKit(t, "env: {XCURSOR_SIZE: 24, EDITOR: nvim}\n")
 	c := envEditor(t, k, w)
-	if got, want := c.values(), []pair{{"EDITOR", "nvim"}, {"XCURSOR_SIZE", "24"}}; !slices.Equal(got, want) {
+	if got, want := c.values(), []pair{{"EDITOR", "nvim"}, {xcursor.SizeEnv, "24"}}; !slices.Equal(got, want) {
 		t.Fatalf("the variables read %v, want %v", got, want)
 	}
 	c.items[0].(*envItem).entry.SetText("hx")

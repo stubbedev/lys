@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/lib/hexcolor"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // HexColor is a validated GTK4 CSS hex color: #rgb, #rgba, #rrggbb, or
@@ -67,7 +68,7 @@ func (c HexColor) MarshalConfig() any { return c.s }
 func (HexColor) configSchema(*schemaGen) Schema {
 	return Schema{
 		Description: "GTK4 CSS hex color (#rgb, #rgba, #rrggbb, or #rrggbbaa)",
-		Type:        SchemaString,
+		Type:        jsontype.String,
 		Pattern:     "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
 	}
 }

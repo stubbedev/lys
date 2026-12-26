@@ -1,6 +1,9 @@
 package config
 
-import "github.com/stubbedev/lys/desktop/resources/symbolic"
+import (
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/jsontype"
+)
 
 // StorageConfig configures the storage module.
 //
@@ -128,8 +131,8 @@ func (StorageMountPoint) configSchema(*schemaGen) Schema {
 	return Schema{
 		Description: typeDoc(typeOf[StorageMountPoint]()),
 		AnyOf: []Schema{
-			{Type: SchemaString, Description: "Monitor a single mount path."},
-			{Type: SchemaArray, Items: &Schema{Type: SchemaString}, Description: "Monitor multiple mount paths."},
+			{Type: jsontype.String, Description: "Monitor a single mount path."},
+			{Type: jsontype.Array, Items: &Schema{Type: jsontype.String}, Description: "Monitor multiple mount paths."},
 		},
 	}
 }

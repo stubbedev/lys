@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // Types the workspaces module uses.
@@ -113,7 +115,7 @@ func (a WorkspaceClickAction) MarshalConfig() any { return a.String() }
 
 func (WorkspaceClickAction) configSchema(*schemaGen) Schema {
 	return Schema{
-		Type:        SchemaString,
+		Type:        jsontype.String,
 		Description: "Click/scroll action: focus:this | focus:next | focus:previous | focus:last | dropdown:NAME | shell command | empty for none",
 	}
 }
@@ -145,7 +147,7 @@ type WorkspaceClicks struct {
 type WorkspaceMap map[string]WorkspaceStyle
 
 func (WorkspaceMap) configSchema(g *schemaGen) Schema {
-	return Schema{Type: SchemaObject, AdditionalProperties: new(g.subschema(typeOf[WorkspaceStyle]())), Description: typeDoc(typeOf[WorkspaceMap]())}
+	return Schema{Type: jsontype.Object, AdditionalProperties: new(g.subschema(typeOf[WorkspaceStyle]())), Description: typeDoc(typeOf[WorkspaceMap]())}
 }
 
 // The workspace modules' size bases (ICON_BASE_REM, LABEL_BASE_REM:

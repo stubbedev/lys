@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 const (
@@ -304,7 +305,7 @@ func (f flagValue) Type() string {
 
 func (s *session) flag(command *cobra.Command, call *op.Call, p *op.Param) {
 	flag := command.Flags().VarPF(flagValue{session: s, param: p}, p.Name, p.Shorthand, "")
-	if p.Type == op.Boolean {
+	if p.Type == jsontype.Boolean {
 		flag.NoOptDefVal = "true"
 	}
 	if !s.completing {

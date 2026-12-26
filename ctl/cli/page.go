@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // page is the help of a command, before it is laid out for a terminal or
@@ -167,7 +168,7 @@ func (s *session) options(c *cobra.Command) section {
 			switch {
 			case value.param.Secret:
 				name += " " + standardInput
-			case value.param.Type != op.Boolean:
+			case value.param.Type != jsontype.Boolean:
 				name += " " + strings.ToUpper(string(value.param.Type))
 			}
 		}

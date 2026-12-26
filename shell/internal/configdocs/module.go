@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 const (
@@ -142,11 +143,11 @@ func typeLink(name string, known map[string]bool) string {
 }
 
 // primitiveName is the display name of a JSON Schema type and format.
-func primitiveName(schemaType config.SchemaType, format string) string {
+func primitiveName(schemaType jsontype.Name, format string) string {
 	switch schemaType {
-	case config.SchemaBoolean:
+	case jsontype.Boolean:
 		return "bool"
-	case config.SchemaInteger:
+	case jsontype.Integer:
 		switch format {
 		case "uint32":
 			return "u32"
@@ -161,7 +162,7 @@ func primitiveName(schemaType config.SchemaType, format string) string {
 		case "int":
 			return "isize"
 		}
-	case config.SchemaNumber:
+	case jsontype.Number:
 		switch format {
 		case "float":
 			return "f32"

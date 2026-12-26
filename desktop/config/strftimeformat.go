@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/strftime"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // StrftimeFormat is a chrono strftime format string compiled at load,
@@ -61,5 +62,5 @@ func (f *StrftimeFormat) UnmarshalConfig(v any) error {
 func (f StrftimeFormat) MarshalConfig() any { return f.src }
 
 func (StrftimeFormat) configSchema(*schemaGen) Schema {
-	return Schema{Type: SchemaString, Format: "strftime", Description: "A strftime pattern (`%H:%M`)."}
+	return Schema{Type: jsontype.String, Format: "strftime", Description: "A strftime pattern (`%H:%M`)."}
 }

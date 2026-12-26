@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // NounGroups is the operations of the nouns as tools, a group for each noun
@@ -66,7 +67,7 @@ func operationTool(operation op.Operation, getenv func(string) string, words fun
 		if p.Files {
 			t.ScopeArgs[name] = op.Path
 		}
-		if p.Type == op.Integer && !p.Repeats {
+		if p.Type == jsontype.Integer && !p.Repeats {
 			t.integers = append(t.integers, name)
 		}
 		if p.Secret {

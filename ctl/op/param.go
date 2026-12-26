@@ -16,17 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/ctl/locale"
-)
-
-// Type is the JSON type of a parameter's value.
-type Type string
-
-// The types of a value.
-const (
-	String  Type = "string"
-	Boolean Type = "boolean"
-	Integer Type = "integer"
-	Number  Type = "number"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // Candidate is one completion of a parameter.
@@ -51,7 +41,7 @@ type Param struct {
 	Required   bool
 	// Repeats marks a parameter that takes any number of values.
 	Repeats bool
-	Type    Type
+	Type    jsontype.Name
 	// Values is every value the parameter takes, nil when any will do.
 	Values []string
 	// Default is the value of a parameter that is not given, empty when
@@ -176,10 +166,10 @@ func param(name string, into any, help locale.Text) Param {
 	return p
 }
 
-func typeOf(name string, zero any) Type {
+func typeOf(name string, zero any) jsontype.Name {
 	switch zero.(type) {
 	case encoding.TextUnmarshaler, *time.Duration:
-		return String
+		return jsontype.String
 	}
 	t := reflect.TypeOf(zero).Elem()
 	basic, ok := basicType(t)
@@ -190,17 +180,17 @@ func typeOf(name string, zero any) Type {
 }
 
 // basicType is the type of t's kind, false when it is none of the types.
-func basicType(t reflect.Type) (Type, bool) {
+func basicType(t reflect.Type) (jsontype.Name, bool) {
 	switch t.Kind() {
 	case reflect.String:
-		return String, true
+		return jsontype.String, true
 	case reflect.Bool:
-		return Boolean, true
+		return jsontype.Boolean, true
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return Integer, true
+		return jsontype.Integer, true
 	case reflect.Float32, reflect.Float64:
-		return Number, true
+		return jsontype.Number, true
 	default:
 		return "", false
 	}
@@ -307,18 +297,18 @@ func (p *Param) decodeOne(raw jsontext.Value) error {
 	text := string(raw)
 	switch raw.Kind() {
 	case jsontext.KindString:
-		if p.Type != String {
+		if p.Type != jsontype.String {
 			return wrong()
 		}
 		if err := json.Unmarshal(raw, &text); err != nil {
 			return &locale.Error{Text: locale.Verbatim(p.Property()), Err: err}
 		}
 	case jsontext.KindTrue, jsontext.KindFalse:
-		if p.Type != Boolean {
+		if p.Type != jsontype.Boolean {
 			return wrong()
 		}
 	case jsontext.KindNumber:
-		if p.Type != Integer && p.Type != Number {
+		if p.Type != jsontype.Integer && p.Type != jsontype.Number {
 			return wrong()
 		}
 	default:

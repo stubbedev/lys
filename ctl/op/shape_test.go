@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 type mood string
@@ -63,26 +64,26 @@ func member(t *testing.T, s *op.Shape, name string) op.Member {
 
 func TestAShapeIsWhatJSONWrites(t *testing.T) {
 	shape := op.ShapeOf(reflect.TypeFor[tree]())
-	text := op.Shape{Type: op.String}
+	text := op.Shape{Type: jsontype.String}
 	for name, want := range map[string]op.Member{
-		"id":       {Shape: &op.Shape{Type: op.Integer}},
+		"id":       {Shape: &op.Shape{Type: jsontype.Integer}},
 		"note":     {Shape: &text, Optional: true},
 		"name":     {Shape: &text},
-		"mood":     {Shape: &op.Shape{Type: op.String, Values: []string{"good", "bad"}}, Optional: true},
-		"ratio":    {Shape: &op.Shape{Type: op.Number, Nullable: true}},
+		"mood":     {Shape: &op.Shape{Type: jsontype.String, Values: []string{"good", "bad"}}, Optional: true},
+		"ratio":    {Shape: &op.Shape{Type: jsontype.Number, Nullable: true}},
 		"at":       {Shape: &text},
 		"bytes":    {Shape: &text},
 		"raw":      {Shape: &op.Shape{Type: op.Any}},
 		"wire":     {Shape: &op.Shape{Type: op.Any}},
-		"named":    {Shape: &op.Shape{Type: op.Object, Items: &op.Shape{Type: op.Object, Items: &op.Shape{Type: op.Boolean}}}},
-		"Untagged": {Shape: &op.Shape{Type: op.Integer}},
+		"named":    {Shape: &op.Shape{Type: jsontype.Object, Items: &op.Shape{Type: jsontype.Object, Items: &op.Shape{Type: jsontype.Boolean}}}},
+		"Untagged": {Shape: &op.Shape{Type: jsontype.Integer}},
 	} {
 		want.Name = name
 		if got := member(t, shape, name); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: got %+v of %+v, want %+v of %+v", name, got, got.Shape, want, want.Shape)
 		}
 	}
-	if children := member(t, shape, "children").Shape; children.Type != op.Array || children.Items != shape {
+	if children := member(t, shape, "children").Shape; children.Type != jsontype.Array || children.Items != shape {
 		t.Errorf("the children are %+v, want an array of the shape itself", children)
 	}
 	parent := member(t, shape, "parent")
@@ -113,7 +114,7 @@ func TestAnOperationKnowsItsResult(t *testing.T) {
 	if got := echo().Returns; got != reflect.TypeFor[params]() {
 		t.Errorf("the result is a %s", got)
 	}
-	if got := op.ShapeOf(reflect.TypeFor[op.None]()); got.Type != op.Object || got.Members == nil || len(got.Members) != 0 {
+	if got := op.ShapeOf(reflect.TypeFor[op.None]()); got.Type != jsontype.Object || got.Members == nil || len(got.Members) != 0 {
 		t.Errorf("None is %+v, want an object with nothing in it", got)
 	}
 }

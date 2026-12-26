@@ -5,6 +5,8 @@ import (
 	"log"
 	"slices"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // BarItem is one entry in a bar layout section: a bare module name, a
@@ -127,10 +129,10 @@ func (BarItem) configSchema(g *schemaGen) Schema {
 		classed := g.define("derived:ClassedModule", "ClassedModule", func() Schema {
 			return Schema{
 				Description: "A module with an associated CSS class for custom styling.",
-				Type:        SchemaObject,
+				Type:        jsontype.Object,
 				Properties: []SchemaProperty{
 					{"module", g.subschema(typeOf[BarModule]()).described("The module type.")},
-					{"class", Schema{Type: SchemaString, Description: "CSS class added to the module's GTK widget."}},
+					{"class", Schema{Type: jsontype.String, Description: "CSS class added to the module's GTK widget."}},
 				},
 				Required: []string{"module", "class"},
 			}
@@ -146,10 +148,10 @@ func (BarItem) configSchema(g *schemaGen) Schema {
 	group := g.define("derived:BarGroup", "BarGroup", func() Schema {
 		return Schema{
 			Description: "Named group of modules. The name becomes a CSS ID selector.",
-			Type:        SchemaObject,
+			Type:        jsontype.Object,
 			Properties: []SchemaProperty{
-				{"name", Schema{Type: SchemaString, Description: "Unique name for CSS targeting (becomes `#name` selector)."}},
-				{"modules", Schema{Type: SchemaArray, Items: &moduleRef, Description: "Modules contained in this group."}},
+				{"name", Schema{Type: jsontype.String, Description: "Unique name for CSS targeting (becomes `#name` selector)."}},
+				{"modules", Schema{Type: jsontype.Array, Items: &moduleRef, Description: "Modules contained in this group."}},
 			},
 			Required: []string{"name", "modules"},
 		}
@@ -316,7 +318,7 @@ func (BarModule) configSchema(*schemaGen) Schema {
 		AnyOf: []Schema{
 			{Enum: names(BuiltinModules...)},
 			{
-				Type:        SchemaString,
+				Type:        jsontype.String,
 				Pattern:     "^custom-[a-z0-9-]+$",
 				Description: "Custom module ID (e.g., 'custom-gpu-temp')",
 			},

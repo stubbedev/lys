@@ -2,6 +2,7 @@ package config
 
 import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/jsontype"
 	"github.com/stubbedev/lys/lib/vaultserver"
 )
 
@@ -58,7 +59,7 @@ func (b *BitwardenServer) UnmarshalConfig(v any) error {
 func (b BitwardenServer) MarshalConfig() any { return b.src }
 
 func (BitwardenServer) configSchema(*schemaGen) Schema {
-	return Schema{Type: SchemaString, Description: typeDoc(typeOf[BitwardenServer]())}
+	return Schema{Type: jsontype.String, Description: typeDoc(typeOf[BitwardenServer]())}
 }
 
 // BitwardenConfig is the `modules.bitwarden` section.

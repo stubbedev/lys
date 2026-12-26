@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // LauncherAIBackend is a [launcher] schema type.
@@ -89,7 +91,7 @@ func (l AIBackendList) MarshalConfig() any {
 
 // configSchema documents the registry as an object keyed by backend id.
 func (AIBackendList) configSchema(g *schemaGen) Schema {
-	return Schema{Type: SchemaObject, AdditionalProperties: new(g.subschema(reflect.TypeFor[LauncherAIBackend]()))}
+	return Schema{Type: jsontype.Object, AdditionalProperties: new(g.subschema(reflect.TypeFor[LauncherAIBackend]()))}
 }
 
 // MarshalConfig implements Marshaler, writing the configured connection

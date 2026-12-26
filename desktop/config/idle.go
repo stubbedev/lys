@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
+	"github.com/stubbedev/lys/lib/jsontype"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/wallclock"
 )
@@ -254,7 +255,7 @@ func (t IdleTimeout) MarshalConfig() any {
 func (IdleTimeout) configSchema(*schemaGen) Schema {
 	return Schema{
 		Description: typeDoc(typeOf[IdleTimeout]()),
-		Type:        SchemaString,
+		Type:        jsontype.String,
 		Pattern:     `^(never|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`,
 	}
 }

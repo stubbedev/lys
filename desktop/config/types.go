@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/jsontype"
 	"github.com/stubbedev/lys/lib/wmipc"
 )
 
@@ -219,8 +220,8 @@ func (Size) configSchema(*schemaGen) Schema {
 	return Schema{
 		Description: "Size as a scale multiplier (number) or absolute pixels (e.g. \"24px\")",
 		AnyOf: []Schema{
-			{Type: SchemaNumber, Minimum: 0.0},
-			{Type: SchemaString, Pattern: sizePxPattern},
+			{Type: jsontype.Number, Minimum: 0.0},
+			{Type: jsontype.String, Pattern: sizePxPattern},
 		},
 	}
 }
@@ -260,7 +261,7 @@ func (p PixelLength) MarshalConfig() any { return Px(float32(p)).String() }
 func (PixelLength) configSchema(*schemaGen) Schema {
 	return Schema{
 		Description: typeDoc(typeOf[PixelLength]()),
-		Type:        SchemaString,
+		Type:        jsontype.String,
 		Pattern:     sizePxPattern,
 	}
 }

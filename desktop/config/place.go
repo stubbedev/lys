@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/geo"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // Place is a named position, refused at load off the globe or at 0, 0.
@@ -149,7 +150,7 @@ func (AutoPlace) configSchema(g *schemaGen) Schema {
 	return Schema{
 		Description: typeDoc(typeOf[AutoPlace]()),
 		OneOf: []Schema{
-			{Const: Automatic, Type: SchemaString, Description: "Follow the place of the system time zone."},
+			{Const: Automatic, Type: jsontype.String, Description: "Follow the place of the system time zone."},
 			g.subschema(typeOf[Place]()),
 		},
 	}

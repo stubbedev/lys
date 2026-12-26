@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/boundcommand"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // ClickAction is one module input binding, parsed from the schema's
@@ -177,7 +178,7 @@ func (a *ClickAction) UnmarshalConfig(v any) error {
 // MarshalConfig implements Marshaler.
 func (a ClickAction) MarshalConfig() any { return a.String() }
 
-func (ClickAction) configSchema(*schemaGen) Schema { return Schema{Type: SchemaString} }
+func (ClickAction) configSchema(*schemaGen) Schema { return Schema{Type: jsontype.String} }
 
 // ClickConfig is a module's five input bindings as one value, the view
 // the bar's input routing takes; each module config declares the five

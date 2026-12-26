@@ -9,19 +9,16 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
-// The JSON types that only a result has.
-const (
-	Object Type = "object"
-	Array  Type = "array"
-	// Any is a value whose JSON its Go type does not tell.
-	Any Type = "any"
-)
+// Any is the type of a value whose JSON its Go type does not tell.
+const Any jsontype.Name = "any"
 
 // Shape is the JSON form of a result.
 type Shape struct {
-	Type Type
+	Type jsontype.Name
 	// Nullable marks a value that may be null.
 	Nullable bool
 	// Values is every value of a string, nil when it may be any.
@@ -59,20 +56,20 @@ func (s shapes) of(t reflect.Type) *Shape {
 	_, marshalsJSONTo := marshaler.(json.MarshalerTo)
 	switch {
 	case t == reflect.TypeFor[time.Time]():
-		return &Shape{Type: String, Nullable: nullable}
+		return &Shape{Type: jsontype.String, Nullable: nullable}
 	case t == reflect.TypeFor[jsontext.Value](), t.Kind() == reflect.Interface, marshalsJSON, marshalsJSONTo:
 		return &Shape{Type: Any, Nullable: nullable}
 	case marshalsText:
-		return &Shape{Type: String, Nullable: nullable, Values: valuesOf(t)}
+		return &Shape{Type: jsontype.String, Nullable: nullable, Values: valuesOf(t)}
 	}
 	switch t.Kind() {
 	case reflect.Slice, reflect.Array:
 		if t.Elem().Kind() == reflect.Uint8 {
-			return &Shape{Type: String, Nullable: nullable}
+			return &Shape{Type: jsontype.String, Nullable: nullable}
 		}
-		return &Shape{Type: Array, Nullable: nullable, Items: s.of(t.Elem())}
+		return &Shape{Type: jsontype.Array, Nullable: nullable, Items: s.of(t.Elem())}
 	case reflect.Map:
-		return &Shape{Type: Object, Nullable: nullable, Items: s.of(t.Elem())}
+		return &Shape{Type: jsontype.Object, Nullable: nullable, Items: s.of(t.Elem())}
 	case reflect.Struct:
 		return s.object(t, nullable)
 	}
@@ -98,7 +95,7 @@ func (s shapes) object(t reflect.Type, nullable bool) *Shape {
 	if known, ok := s[key]; ok {
 		return known
 	}
-	object := &Shape{Type: Object, Nullable: nullable, Members: []Member{}}
+	object := &Shape{Type: jsontype.Object, Nullable: nullable, Members: []Member{}}
 	s[key] = object
 	for i := range t.NumField() {
 		f := t.Field(i)

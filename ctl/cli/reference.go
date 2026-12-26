@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/ctl/internal/markdown"
 	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // Reference is the reference of p as Markdown pages for the manual, by file
@@ -128,7 +129,7 @@ type members struct {
 func (m *members) of(path string, shape *op.Shape) {
 	if shape.Items != nil {
 		each := ".*"
-		if shape.Type == op.Array {
+		if shape.Type == jsontype.Array {
 			each = "[]"
 		}
 		m.of(path+each, shape.Items)
@@ -157,11 +158,11 @@ func described(shape *op.Shape, whole bool) string {
 	switch {
 	case shape.Type == op.Any:
 		text = anyJSON
-	case shape.Items != nil && shape.Type == op.Array:
+	case shape.Items != nil && shape.Type == jsontype.Array:
 		text += " of " + several(shape.Items)
 	case shape.Items != nil:
 		text += " from names to " + several(shape.Items)
-	case shape.Type == op.Object && len(shape.Members) == 0:
+	case shape.Type == jsontype.Object && len(shape.Members) == 0:
 		text = "empty object"
 	case shape.Values != nil:
 		text += " (" + strings.Join(shape.Values, ", ") + ")"

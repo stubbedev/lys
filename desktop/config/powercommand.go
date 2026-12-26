@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // PowerBuiltin is one of the session actions the shell runs in process,
@@ -112,4 +114,4 @@ func (c *PowerCommand) UnmarshalConfig(v any) error {
 // MarshalConfig implements Marshaler.
 func (c PowerCommand) MarshalConfig() any { return c.String() }
 
-func (PowerCommand) configSchema(*schemaGen) Schema { return Schema{Type: SchemaString} }
+func (PowerCommand) configSchema(*schemaGen) Schema { return Schema{Type: jsontype.String} }

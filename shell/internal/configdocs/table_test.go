@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 var unescapedPipe = regexp.MustCompile(`(^|[^\\])\|`)
@@ -44,7 +45,7 @@ func TestEnumValueRowsAreSingleLines(t *testing.T) {
 }
 
 func TestObjectFieldRowsAreSingleLines(t *testing.T) {
-	got, ok := objectShape(config.Schema{Type: config.SchemaObject, Properties: []config.SchemaProperty{
+	got, ok := objectShape(config.Schema{Type: jsontype.Object, Properties: []config.SchemaProperty{
 		{Name: "wrapped", Description: "First line\nwraps here.\n\nSecond paragraph."},
 		{Name: "plain", Description: "One line."},
 		{Name: "piped", Description: "Either a | b."},

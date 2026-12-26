@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/service/bitwarden/generator"
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // PasswordCharset is a generator character class.
@@ -99,7 +100,7 @@ func (c PasswordCharsets) MarshalConfig() any {
 func (PasswordCharsets) configSchema(g *schemaGen) Schema {
 	return Schema{
 		Description: typeDoc(typeOf[PasswordCharsets]()),
-		Type:        SchemaArray,
+		Type:        jsontype.Array,
 		Items:       new(g.subschema(typeOf[PasswordCharset]())),
 		MinItems:    1,
 	}
