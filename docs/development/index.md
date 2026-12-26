@@ -780,7 +780,10 @@ whether the run pushes.
 
 To regroup, edit `go-jobs` or a component's `vms` from the job times of a recent
 full run (`gh run view <run> --json jobs`); `go run ./ci/affected` prints the
-full plan.
+full plan. Keep each list longest first: in run 51998640017 `shell/3:race`
+(531 s) had slipped to sixteenth, started 930 s in and ran on alone after
+most runners were idle, and the same job times in order come to about two
+minutes less by a list-scheduling simulation of 16 to 20 runners.
 
 `./.github/actions/setup` turns Nix's global flake registry off: Nix fetches
 it from `channels.nixos.org` even for a flake that `--inputs-from` pins, and
