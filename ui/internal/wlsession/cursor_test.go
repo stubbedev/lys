@@ -298,9 +298,8 @@ func newCursorHarness(t *testing.T, cursors map[string]*themedCursor) *cursorHar
 		}
 		return cur, name, nil
 	}
-	s.crs.push = func(img *cursorImage) error {
+	s.crs.push = func(img *cursorImage) {
 		h.frames = append(h.frames, img)
-		return nil
 	}
 	return h
 }
@@ -485,10 +484,7 @@ func TestACursorFrameLeavesWithoutALoopPass(t *testing.T) {
 	wire.Display.Context().SetBuffered(true)
 	h := newCursorHarness(t, map[string]*themedCursor{defaultCursor: fakeCursor(30, 40)})
 	h.s.Display = wire.Display
-	h.s.crs.push = func(*cursorImage) error {
-		_, err := wire.Display.Sync()
-		return err
-	}
+	h.s.crs.push = func(*cursorImage) { wire.Display.Sync() }
 	if err := h.s.SetCursor(defaultCursor); err != nil {
 		t.Fatalf("SetCursor: %v", err)
 	}

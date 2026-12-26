@@ -94,12 +94,14 @@ func TestImageSendByMime(t *testing.T) {
 // text-only offer reports ErrUnavailable.
 func TestReadOfferImage(t *testing.T) {
 	t.Run("round-trips a small png payload", func(t *testing.T) {
-		receive := func(mime string, fd uintptr) error {
+		receive := func(mime string, fd uintptr) {
 			if mime != mediatype.PNG {
 				t.Errorf("requested %q, want image/png", mime)
 			}
 			wait := fdtest.Stream(t, fd, []byte("fake-png-bytes"))
-			return wait()
+			if err := wait(); err != nil {
+				t.Error(err)
+			}
 		}
 		data, mime, err := readOfferImage(t, receive, map[string]bool{mediatype.PNG: true})
 		if err != nil || mime != mediatype.PNG {
@@ -111,7 +113,7 @@ func TestReadOfferImage(t *testing.T) {
 	})
 
 	t.Run("a text-only offer is unavailable", func(t *testing.T) {
-		if _, _, err := readOfferImage(t, func(string, uintptr) error { return nil }, map[string]bool{mediatype.Text: true}); !errors.Is(err, ErrUnavailable) {
+		if _, _, err := readOfferImage(t, func(string, uintptr) {}, map[string]bool{mediatype.Text: true}); !errors.Is(err, ErrUnavailable) {
 			t.Errorf("text offer read = %v, want ErrUnavailable", err)
 		}
 	})

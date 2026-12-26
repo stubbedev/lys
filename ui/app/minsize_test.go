@@ -21,10 +21,7 @@ func newMinSizeHarness(t *testing.T, root widget.Widget, content *widget.Drawing
 	h.wnd.limits = limits.SizeLimits
 	minW, minH, _, _ := limits.SizeLimits()
 	h.wnd.minSent = widget.Size{W: minW, H: minH}
-	h.wnd.publishMin = func(s widget.Size) error {
-		h.sent = append(h.sent, s)
-		return nil
-	}
+	h.wnd.publishMin = func(s widget.Size) { h.sent = append(h.sent, s) }
 	return h
 }
 
@@ -63,12 +60,8 @@ func TestAToplevelsMinimumFollowsItsContent(t *testing.T) {
 func TestAToplevelsMinimumStaysWithinItsConfiguredLimits(t *testing.T) {
 	content := widget.NewDrawingArea(200, 60)
 	limits := &window.Window{}
-	if err := limits.SetMinSize(250, 100); err != nil {
-		t.Fatal(err)
-	}
-	if err := limits.SetMaxSize(0, 220); err != nil {
-		t.Fatal(err)
-	}
+	limits.SetMinSize(250, 100)
+	limits.SetMaxSize(0, 220)
 	h := newMinSizeHarness(t, content, content, limits)
 	h.frame()
 	h.wantSent(t, "content inside the configured minimum")

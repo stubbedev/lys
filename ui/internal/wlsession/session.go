@@ -473,16 +473,11 @@ func Connect(env xdgenv.Env) (*Session, error) {
 	d.Context().SetBuffered(true)
 	s.loadCompose(func() *compose.Table { return compose.Load(env) })
 
-	reg, err := d.GetRegistry()
-	if err != nil {
-		s.Close()
-		return nil, fmt.Errorf("wlsession: registry: %w", err)
-	}
-	s.registry = reg
+	s.registry = d.GetRegistry()
 	// Record the compositor's fatal protocol errors, so a killed
 	// connection reports what the compositor objected to.
 	d.AddErrorHandler(s)
-	wlclient.RegistryAddListener(reg, s)
+	wlclient.RegistryAddListener(s.registry, s)
 
 	if err := s.Roundtrip(); err != nil {
 		s.Close()
@@ -562,40 +557,30 @@ func (s *Session) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 		shell := wlr.NewZwlrLayerShellV1(ctx)
 		// v4: set_layer (v2), on-demand keyboard interactivity (v4).
 		s.layerShellVersion = bindVersion(ev.Version, 4)
-		_ = s.registry.Bind(ev.Name, ev.Interface, s.layerShellVersion, shell)
+		s.registry.Bind(ev.Name, ev.Interface, s.layerShellVersion, shell)
 		s.layerShell = shell
 	case "wp_viewporter":
 		ctx := s.registry.Context()
 		vp := wlr.NewWpViewporter(ctx)
-		if !s.bindOptional(ev, 1, vp) {
-			return
-		}
+		s.bindGlobal(ev, 1, vp)
 		s.viewporter = vp
 	case "wp_presentation":
 		p := wlr.NewWpPresentation(s.registry.Context())
 		p.AddClockIdHandler(&s.presentClock)
-		if !s.bindOptional(ev, 1, p) {
-			return
-		}
+		s.bindGlobal(ev, 1, p)
 		s.presentation = p
 	case "lys_commit_deadline_manager_v1":
 		m := wlr.NewLysCommitDeadlineManagerV1(s.registry.Context())
-		if !s.bindOptional(ev, 1, m) {
-			return
-		}
+		s.bindGlobal(ev, 1, m)
 		s.deadlines = m
 	case "wp_linux_drm_syncobj_manager_v1":
 		m := wlr.NewWpDrmSyncobjManagerV1(s.registry.Context())
-		if !s.bindOptional(ev, 1, m) {
-			return
-		}
+		s.bindGlobal(ev, 1, m)
 		s.syncobj = m
 	case "wp_fractional_scale_manager_v1":
 		ctx := s.registry.Context()
 		mgr := wlr.NewWpScaleManagerV1(ctx)
-		if !s.bindOptional(ev, 1, mgr) {
-			return
-		}
+		s.bindGlobal(ev, 1, mgr)
 		s.fracScaleManager = mgr
 	case wlclient.SeatInterface:
 		s.seat = wlclient.RegistryBindSeatInterface(s.registry, ev.Name, bindVersion(ev.Version, 7))
@@ -610,19 +595,19 @@ func (s *Session) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 		ctx := s.registry.Context()
 		wmBase := xdg.NewShell(ctx)
 		s.wmBaseVersion = bindVersion(ev.Version, 5)
-		_ = s.registry.Bind(ev.Name, ev.Interface, s.wmBaseVersion, wmBase)
+		s.registry.Bind(ev.Name, ev.Interface, s.wmBaseVersion, wmBase)
 		xdg.WmBaseAddListener(wmBase, s)
 		s.wmBase = wmBase
 	case "wl_data_device_manager":
 		ctx := s.registry.Context()
 		s.dataDeviceManager = wl.NewDataDeviceManager(ctx)
 		s.dataDeviceVersion = bindVersion(ev.Version, minDataDeviceVersion)
-		_ = s.registry.Bind(ev.Name, ev.Interface, s.dataDeviceVersion, s.dataDeviceManager)
+		s.registry.Bind(ev.Name, ev.Interface, s.dataDeviceVersion, s.dataDeviceManager)
 		s.ensureDataDevice()
 	case "zxdg_decoration_manager_v1":
 		ctx := s.registry.Context()
 		s.decorationManager = deco.NewZxdgDecorationManagerV1(ctx)
-		_ = s.registry.Bind(ev.Name, ev.Interface, bindVersion(ev.Version, 2), s.decorationManager)
+		s.registry.Bind(ev.Name, ev.Interface, bindVersion(ev.Version, 2), s.decorationManager)
 	case "zwp_text_input_manager_v3":
 		s.bindTextInputManager(ev)
 	case "zwp_primary_selection_device_manager_v1":
@@ -686,12 +671,7 @@ func (s *Session) ensureDataDevice() {
 	if s.dataDevice != nil || s.dataDeviceManager == nil || s.seat == nil {
 		return
 	}
-	dev, err := s.dataDeviceManager.GetDataDevice(s.seat)
-	if err != nil {
-		logutil.L().Debug("wlsession: wl_data_device bind failed; drag-and-drop and clipboard transfer disabled",
-			slog.Any("err", err))
-		return
-	}
+	dev := s.dataDeviceManager.GetDataDevice(s.seat)
 	// The session routes the drag-and-drop events per surface; the
 	// selection and data_offer events go to internal/clipboard and
 	// internal/dragdrop, which register their own handlers.
@@ -802,8 +782,8 @@ const minSeatReleaseVersion = 5
 // arrive. wireSeat adapts the generated proxy; tests substitute a
 // recorder so unplug-replug cycles run without a live connection.
 type seatDevices interface {
-	GetPointer() (pointerAPI, error)
-	GetKeyboard() (keyboardAPI, error)
+	GetPointer() pointerAPI
+	GetKeyboard() keyboardAPI
 }
 
 // pointerAPI is the request and listener side of wl_pointer the
@@ -811,8 +791,8 @@ type seatDevices interface {
 // the release the spec asks for on capability loss. wirePointer
 // adapts the generated proxy; tests substitute a recorder.
 type pointerAPI interface {
-	SetCursor(serial uint32, surface *wl.Surface, hotspotX, hotspotY int32) error
-	Release() error
+	SetCursor(serial uint32, surface *wl.Surface, hotspotX, hotspotY int32)
+	Release()
 	AddListener(h wlclient.PointerListener)
 }
 
@@ -820,7 +800,7 @@ type pointerAPI interface {
 // wireKeyboard adapts the generated proxy, tests substitute a
 // recorder.
 type keyboardAPI interface {
-	Release() error
+	Release()
 	AddListener(h wlclient.KeyboardListener)
 }
 
@@ -830,21 +810,13 @@ type keyboardAPI interface {
 type wireSeat struct{ seat *wl.Seat }
 
 // GetPointer implements seatDevices.
-func (w wireSeat) GetPointer() (pointerAPI, error) {
-	p, err := w.seat.GetPointer()
-	if err != nil {
-		return nil, err
-	}
-	return wirePointer{p: p}, nil
+func (w wireSeat) GetPointer() pointerAPI {
+	return wirePointer{p: w.seat.GetPointer()}
 }
 
 // GetKeyboard implements seatDevices.
-func (w wireSeat) GetKeyboard() (keyboardAPI, error) {
-	k, err := w.seat.GetKeyboard()
-	if err != nil {
-		return nil, err
-	}
-	return wireKeyboard{k: k}, nil
+func (w wireSeat) GetKeyboard() keyboardAPI {
+	return wireKeyboard{k: w.seat.GetKeyboard()}
 }
 
 // wirePointer adapts the generated wl_pointer proxy to pointerAPI;
@@ -852,12 +824,12 @@ func (w wireSeat) GetKeyboard() (keyboardAPI, error) {
 type wirePointer struct{ p *wl.Pointer }
 
 // SetCursor implements pointerAPI.
-func (w wirePointer) SetCursor(serial uint32, surface *wl.Surface, hotspotX, hotspotY int32) error {
-	return w.p.SetCursor(serial, surface, hotspotX, hotspotY)
+func (w wirePointer) SetCursor(serial uint32, surface *wl.Surface, hotspotX, hotspotY int32) {
+	w.p.SetCursor(serial, surface, hotspotX, hotspotY)
 }
 
 // Release implements pointerAPI.
-func (w wirePointer) Release() error { return w.p.Release() }
+func (w wirePointer) Release() { w.p.Release() }
 
 // AddListener implements pointerAPI.
 func (w wirePointer) AddListener(h wlclient.PointerListener) { wlclient.PointerAddListener(w.p, h) }
@@ -866,7 +838,7 @@ func (w wirePointer) AddListener(h wlclient.PointerListener) { wlclient.PointerA
 type wireKeyboard struct{ k *wl.Keyboard }
 
 // Release implements keyboardAPI.
-func (w wireKeyboard) Release() error { return w.k.Release() }
+func (w wireKeyboard) Release() { w.k.Release() }
 
 // AddListener implements keyboardAPI.
 func (w wireKeyboard) AddListener(h wlclient.KeyboardListener) { wlclient.KeyboardAddListener(w.k, h) }
@@ -896,44 +868,34 @@ func (s *Session) handleCapabilities(hasPointer, hasKeyboard bool) {
 		s.pointerLost()
 	}
 	if hasPointer && s.pointer == nil {
-		p, err := s.seatDev.GetPointer()
-		if err != nil {
-			logutil.L().Debug("wlsession: get_pointer failed; pointer input disabled", slog.Any("err", err))
-		} else {
-			p.AddListener(s)
-			s.pointer = p
-			s.ensurePointerGestures()
-			s.ensureCursorShape()
-			s.ensureRelativePointer()
-			s.preloadCursors()
-			debug.Log("seat", "pointer capability gained")
-		}
+		s.pointer = s.seatDev.GetPointer()
+		s.pointer.AddListener(s)
+		s.ensurePointerGestures()
+		s.ensureCursorShape()
+		s.ensureRelativePointer()
+		s.preloadCursors()
+		debug.Log("seat", "pointer capability gained")
 	}
 	if !hasKeyboard && s.keyboard != nil {
 		debug.Log("seat", "keyboard capability lost")
 		s.keyboardLost()
 	}
 	if hasKeyboard && s.keyboard == nil {
-		k, err := s.seatDev.GetKeyboard()
-		if err != nil {
-			logutil.L().Debug("wlsession: get_keyboard failed; keyboard input disabled", slog.Any("err", err))
-		} else {
-			k.AddListener(s)
-			s.keyboard = k
-			// The text-input object hangs off the seat proxy, not the
-			// keyboard, so the IME enable state survives this loss;
-			// when the compositor re-establishes focus for the new
-			// keyboard it sends text-input enter, and the OnIMEFocus
-			// hook makes the host re-push its state.
-			debug.Log("seat", "keyboard capability gained")
-		}
+		s.keyboard = s.seatDev.GetKeyboard()
+		s.keyboard.AddListener(s)
+		// The text-input object hangs off the seat proxy, not the
+		// keyboard, so the IME enable state survives this loss;
+		// when the compositor re-establishes focus for the new
+		// keyboard it sends text-input enter, and the OnIMEFocus
+		// hook makes the host re-push its state.
+		debug.Log("seat", "keyboard capability gained")
 	}
 	// Re-enter the seat-attached setup paths after every transition.
 	// All three are guarded no-ops while their objects are bound; they
-	// act only when an earlier attempt failed or the manager global
-	// arrived after the seat. Deliberately eager rather than lazy at
-	// next use: the setup is cheap and idempotent, and laziness would
-	// push capability awareness into the clipboard and IME paths.
+	// act only when the manager global arrived after the seat.
+	// Deliberately eager rather than lazy at next use: the setup is cheap
+	// and idempotent, and laziness would push capability awareness into
+	// the clipboard and IME paths.
 	s.ensureDataDevice()
 	s.ensureTextInput()
 	s.ensurePrimarySelectionDevice()
@@ -953,7 +915,7 @@ func (s *Session) pointerLost() {
 	if p := s.pointer; p != nil {
 		s.pointer = nil
 		if s.seatVersion >= minSeatReleaseVersion {
-			_ = p.Release()
+			p.Release()
 		}
 	}
 	s.crs.mu.Lock()
@@ -991,7 +953,7 @@ func (s *Session) keyboardLost() {
 	if k := s.keyboard; k != nil {
 		s.keyboard = nil
 		if s.seatVersion >= minSeatReleaseVersion {
-			_ = k.Release()
+			k.Release()
 		}
 	}
 	if s.keyboardQueued() {
@@ -1138,9 +1100,7 @@ func (s *Session) HandleSeatName(wl.SeatNameEvent) {}
 // it). The answer goes out from the dispatch itself, so it only fails
 // to arrive when the loop really is stuck.
 func (s *Session) HandleWmBasePing(ev xdg.WmBasePingEvent) {
-	if err := s.wmBase.Pong(ev.Serial); err != nil {
-		logutil.L().Debug("wlsession: pong failed", slog.Any("serial", ev.Serial), slog.Any("err", err))
-	}
+	s.wmBase.Pong(ev.Serial)
 }
 
 // HandlePointerEnter implements wl.PointerEnterHandler: the pointer
@@ -1643,10 +1603,7 @@ func (s *Session) DecorationManager() *deco.ZxdgDecorationManagerV1 {
 // dispatch is a Step, so destroyed proxies and dead connections are
 // handled as Step handles them.
 func (s *Session) Roundtrip() error {
-	cb, err := s.Display.Sync()
-	if err != nil {
-		return s.asDisconnect(err)
-	}
+	cb := s.Display.Sync()
 	defer cb.Unregister()
 	var synced syncDone
 	cb.AddDoneHandler(&synced)
@@ -1671,7 +1628,8 @@ func (s *Session) AfterSync(fn func()) error {
 	ctx := s.Display.Context()
 	cb := wl.NewCallback(ctx)
 	cb.AddDoneHandler(&afterSync{cb: cb, fn: fn})
-	if err := ctx.SendRequest(s.Display, displaySyncOpcode, cb); err != nil {
+	ctx.SendRequest(s.Display, displaySyncOpcode, cb)
+	if err := ctx.Err(); err != nil {
 		cb.Unregister()
 		return s.asDisconnect(err)
 	}
@@ -1767,7 +1725,7 @@ func (s *Session) flush(ctx *wl.Context) (bool, error) {
 }
 
 func (s *Session) watchWritable(ctx *wl.Context) {
-	if err := ctx.WaitWritable(); err != nil && !s.closed.Load() {
+	if err := ctx.WaitWritable(); err != nil && !s.closed.Load() && ctx.Err() == nil {
 		logutil.L().Error("wlsession: wait for room in the socket", slog.Any("err", err))
 	}
 	s.watchingWrite.Store(false)

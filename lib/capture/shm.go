@@ -54,20 +54,11 @@ func newShmBuffer(shm *wl.Shm, width, height, stride int, format Format) (*shmBu
 		return nil, fmt.Errorf("capture: mmap: %w", err)
 	}
 	b := &shmBuffer{file: file, mapped: mapped, width: width, height: height, stride: stride, format: format, wlWidth: wire[0], wlHeight: wire[1]}
-	pool, err := shm.CreatePool(file.Fd(), wire[3])
-	if err != nil {
-		b.unmap()
-		return nil, fmt.Errorf("capture: wl_shm.create_pool: %w", err)
-	}
-	buf, err := pool.CreateBuffer(0, wire[0], wire[1], wire[2], uint32(format))
+	pool := shm.CreatePool(file.Fd(), wire[3])
+	b.wl = pool.CreateBuffer(0, wire[0], wire[1], wire[2], uint32(format))
 	// The buffer keeps the pool's memory alive compositor-side; the
 	// pool object itself is not needed past this point.
-	_ = pool.Destroy()
-	if err != nil {
-		b.unmap()
-		return nil, fmt.Errorf("capture: wl_shm_pool.create_buffer: %w", err)
-	}
-	b.wl = buf
+	pool.Destroy()
 	return b, nil
 }
 
@@ -125,7 +116,7 @@ func (b *shmBuffer) readRects(dst []byte, rects []Rect) int {
 // release destroys the wl_buffer and drops the client mapping.
 func (b *shmBuffer) release() {
 	if b.wl != nil {
-		_ = b.wl.Destroy()
+		b.wl.Destroy()
 		b.wl = nil
 	}
 	b.unmap()

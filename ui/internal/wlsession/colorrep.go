@@ -25,9 +25,7 @@ func (s *Session) bindColorRepresentation(ev wl.RegistryGlobalEvent) {
 	mgr := wlr.NewWpColorRepresentationManagerV1(s.registry.Context())
 	s.colorReps = map[ColorRepresentation]bool{}
 	mgr.AddSupportedCoefficientsAndRangesHandler(colorRepresentations{s})
-	if !s.bindOptional(ev, 1, mgr) {
-		return
-	}
+	s.bindGlobal(ev, 1, mgr)
 	s.colorRepMgr = mgr
 	debug.Log("shell", "wp_color_representation_manager_v1 bound")
 }
@@ -44,13 +42,7 @@ func (s *Session) NewColorRepresentation(surf *wl.Surface, c ColorRepresentation
 	if !s.colorReps[c] {
 		return nil, fmt.Errorf("wlsession: the compositor represents no coefficients %d in range %d", c.Coefficients, c.Range)
 	}
-	obj, err := s.colorRepMgr.GetSurface(surf)
-	if err != nil {
-		return nil, fmt.Errorf("wlsession: color representation get_surface: %w", err)
-	}
-	if err := obj.SetCoefficientsAndRange(c.Coefficients, c.Range); err != nil {
-		_ = obj.Destroy()
-		return nil, fmt.Errorf("wlsession: set_coefficients_and_range: %w", err)
-	}
+	obj := s.colorRepMgr.GetSurface(surf)
+	obj.SetCoefficientsAndRange(c.Coefficients, c.Range)
 	return obj, nil
 }

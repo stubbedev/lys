@@ -119,11 +119,8 @@ func DefaultFeedback(mgr *wlr.ZwpDmabufV1, version uint32, roundtrip func() erro
 	if err := feedbackVersion(version); err != nil {
 		return Feedback{}, err
 	}
-	fb, err := mgr.GetDefaultFeedback()
-	if err != nil {
-		return Feedback{}, fmt.Errorf("dmabuf: get_default_feedback: %w", err)
-	}
-	defer func() { _ = fb.Destroy() }()
+	fb := mgr.GetDefaultFeedback()
+	defer fb.Destroy()
 	st := &feedbackState{}
 	st.listen(fb)
 	for range 4 {
@@ -162,22 +159,14 @@ func WatchSurfaceFeedback(mgr *wlr.ZwpDmabufV1, version uint32, surface *wlr.Sur
 	if surface == nil || update == nil {
 		return nil, errors.New("dmabuf: surface feedback needs a surface and an update")
 	}
-	fb, err := mgr.GetSurfaceFeedback(surface)
-	if err != nil {
-		return nil, fmt.Errorf("dmabuf: get_surface_feedback: %w", err)
-	}
+	fb := mgr.GetSurfaceFeedback(surface)
 	s := &SurfaceFeedback{fb: fb, st: feedbackState{update: update}}
 	s.st.listen(fb)
 	return s, nil
 }
 
 // Destroy stops following the feedback and releases its object.
-func (s *SurfaceFeedback) Destroy() error {
-	if err := s.fb.Destroy(); err != nil {
-		return fmt.Errorf("dmabuf: destroy the surface feedback: %w", err)
-	}
-	return nil
-}
+func (s *SurfaceFeedback) Destroy() { s.fb.Destroy() }
 
 // HandleZwpDmabufFeedbackV1FormatTable maps the format table: 16-byte
 // entries of a format, padding and a modifier.

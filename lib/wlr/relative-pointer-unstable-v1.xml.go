@@ -22,16 +22,16 @@ func NewZwpRelativePointerManagerV1(ctx *Context) *ZwpRelativePointerManagerV1 {
 }
 
 // Destroy destroy the relative pointer manager object
-func (p *ZwpRelativePointerManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpRelativePointerManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetPointer get a relative pointer object
-func (p *ZwpRelativePointerManagerV1) GetPointer(Pointer *Pointer) (*ZwpRelativePointerV1, error) {
+func (p *ZwpRelativePointerManagerV1) GetPointer(Pointer *Pointer) *ZwpRelativePointerV1 {
 	retId := NewZwpRelativePointerV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Pointer)
+	p.Context().SendRequest(p, 1, retId, Pointer)
+	return retId
 }
 
 // Dispatch dispatches event for object ZwpRelativePointerManagerV1
@@ -62,10 +62,9 @@ func NewZwpRelativePointerV1(ctx *Context) *ZwpRelativePointerV1 {
 }
 
 // Destroy release the relative pointer object
-func (p *ZwpRelativePointerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpRelativePointerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpRelativePointerV1

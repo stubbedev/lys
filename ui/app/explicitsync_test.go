@@ -64,13 +64,13 @@ type pointsSurface struct {
 	plain  int
 }
 
-func (p *pointsSurface) Attach(b *buffer.Buffer) error {
+func (p *pointsSurface) Attach(b *buffer.Buffer) {
 	if t := b.Timeline; t != nil {
 		p.points = append(p.points, [2]uint64{t.Acquire, t.Release})
 	} else {
 		p.plain++
 	}
-	return p.fakeSurface.Attach(b)
+	p.fakeSurface.Attach(b)
 }
 
 func explicitHarness(t *testing.T, explicit bool) (*paintHarness, *pointsSurface, *fakeTimelines, *[2]int) {

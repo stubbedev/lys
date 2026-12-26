@@ -26,19 +26,19 @@ const maxActivationVersion = 1
 // through the narrow interface below so tests can record the
 // requests. The wire proxy satisfies it through wireActivation.
 type activationAPI interface {
-	GetActivationToken() (activationTokenAPI, error)
-	Activate(token string, surface *wl.Surface) error
+	GetActivationToken() activationTokenAPI
+	Activate(token string, surface *wl.Surface)
 }
 
 // activationTokenAPI is the request and listener side of
 // xdg_activation_token_v1. *wlr.ActivationTokenV1 satisfies it;
 // tests substitute a recorder.
 type activationTokenAPI interface {
-	SetSerial(serial uint32, seat *wl.Seat) error
-	SetAppId(appID string) error
-	SetSurface(surface *wl.Surface) error
-	Commit() error
-	Destroy() error
+	SetSerial(serial uint32, seat *wl.Seat)
+	SetAppId(appID string)
+	SetSurface(surface *wl.Surface)
+	Commit()
+	Destroy()
 	AddDoneHandler(h wlr.ActivationTokenV1DoneHandler)
 }
 
@@ -47,17 +47,13 @@ type activationTokenAPI interface {
 type wireActivation struct{ mgr *wlr.ActivationV1 }
 
 // GetActivationToken implements activationAPI.
-func (a wireActivation) GetActivationToken() (activationTokenAPI, error) {
-	t, err := a.mgr.GetActivationToken()
-	if err != nil {
-		return nil, err
-	}
-	return t, nil
+func (a wireActivation) GetActivationToken() activationTokenAPI {
+	return a.mgr.GetActivationToken()
 }
 
 // Activate implements activationAPI.
-func (a wireActivation) Activate(token string, surface *wl.Surface) error {
-	return a.mgr.Activate(token, surface)
+func (a wireActivation) Activate(token string, surface *wl.Surface) {
+	a.mgr.Activate(token, surface)
 }
 
 // ActivationAvailable reports whether the compositor advertised
@@ -69,9 +65,7 @@ func (s *Session) ActivationAvailable() bool { return s.activation != nil }
 func (s *Session) bindActivation(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewActivationV1(ctx)
-	if !s.bindOptional(ev, maxActivationVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, maxActivationVersion, mgr)
 	s.activation = wireActivation{mgr: mgr}
 	debug.Log("shell", "xdg-activation-v1 bound")
 }
@@ -86,46 +80,29 @@ var ErrActivationUnavailable = errors.New("wlsession: the compositor offers no x
 // focus). done always runs once: with the issued token - each request
 // its own, so concurrent requests (a launch, an attention request)
 // never trade tokens - or with ErrActivationUnavailable without the
-// protocol, or the request's failure, including a serial or surface
-// that could not be set.
+// protocol, or the failure that ended the connection it was sent on.
 func (s *Session) RequestActivationToken(surface *wl.Surface, serial uint32, done func(token string, err error)) {
 	req := s.activation
 	if req == nil {
 		done("", ErrActivationUnavailable)
 		return
 	}
-	tokReq, err := req.GetActivationToken()
-	if err != nil {
-		done("", fmt.Errorf("wlsession: request an activation token: %w", err))
-		return
+	tokReq := req.GetActivationToken()
+	if serial != 0 && s.seat != nil {
+		tokReq.SetSerial(serial, s.seat)
 	}
-	if err := s.anchorActivationToken(tokReq, surface, serial); err != nil {
-		_ = tokReq.Destroy()
-		done("", err)
-		return
+	if surface != nil {
+		tokReq.SetSurface(surface)
 	}
 	tok := &activationToken{sess: s, req: tokReq, done: done}
 	s.activationTokens = append(s.activationTokens, tok)
 	tokReq.AddDoneHandler(tok)
-	if err := tokReq.Commit(); err != nil {
+	tokReq.Commit()
+	if err := s.SendErr(); err != nil {
 		s.removeActivationToken(tok)
-		_ = tokReq.Destroy()
-		done("", fmt.Errorf("wlsession: commit an activation token request: %w", err))
+		tokReq.Destroy()
+		done("", fmt.Errorf("wlsession: request an activation token: %w", err))
 	}
-}
-
-func (s *Session) anchorActivationToken(tokReq activationTokenAPI, surface *wl.Surface, serial uint32) error {
-	if serial != 0 && s.seat != nil {
-		if err := tokReq.SetSerial(serial, s.seat); err != nil {
-			return fmt.Errorf("wlsession: anchor an activation token to serial %d: %w", serial, err)
-		}
-	}
-	if surface != nil {
-		if err := tokReq.SetSurface(surface); err != nil {
-			return fmt.Errorf("wlsession: anchor an activation token to surface %d: %w", surface.Id(), err)
-		}
-	}
-	return nil
 }
 
 // Activate raises and focuses surface with a token the compositor
@@ -135,7 +112,11 @@ func (s *Session) Activate(surface *wl.Surface, token string) {
 	if s.activation == nil || token == "" || surface == nil {
 		return
 	}
-	_ = s.activation.Activate(token, surface)
+	if err := wl.CheckStrings(token); err != nil {
+		debug.Log("shell", "activation token no compositor issued: %v", err)
+		return
+	}
+	s.activation.Activate(token, surface)
 }
 
 // activationToken tracks one in-flight token request.
@@ -150,7 +131,7 @@ type activationToken struct {
 // hand it to the host and tear the object down.
 func (t *activationToken) HandleActivationTokenV1Done(ev wlr.ActivationTokenV1DoneEvent) {
 	t.sess.removeActivationToken(t)
-	_ = t.req.Destroy()
+	t.req.Destroy()
 	t.done(ev.Token, nil)
 }
 

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 )
 
@@ -56,11 +57,11 @@ func (a *Application) GlobalShortcutsAvailable(done func(bool)) {
 // answering.
 func (a *Application) RegisterGlobalShortcut(id, appID, description, trigger string, on func(pressed bool, unixSec uint64), done func(*GlobalShortcut, error)) {
 	if mgr := a.sess.GlobalShortcutsManager(); mgr != nil {
-		p, err := mgr.RegisterShortcut(id, appID, description, trigger)
-		if err != nil {
-			a.Invoke(func() { done(nil, err) })
+		if err := wl.CheckStrings(id, appID, description, trigger); err != nil {
+			a.Invoke(func() { done(nil, fmt.Errorf("app: global shortcut: %w", err)) })
 			return
 		}
+		p := mgr.RegisterShortcut(id, appID, description, trigger)
 		s := &GlobalShortcut{p: p, on: on}
 		p.AddPressedHandler(s)
 		p.AddReleasedHandler(s)
@@ -91,7 +92,7 @@ func (s *GlobalShortcut) Destroy() {
 	if s.p == nil {
 		return
 	}
-	_ = s.p.Destroy()
+	s.p.Destroy()
 	s.p = nil
 }
 

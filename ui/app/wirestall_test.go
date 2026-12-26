@@ -43,14 +43,9 @@ func newWireFixture(t *testing.T, name string) *wireFixture {
 	t.Cleanup(func() { _ = peer.Close() })
 	sess := sessionOn(d)
 	t.Cleanup(sess.Close)
-	reg, err := d.GetRegistry()
-	if err != nil {
-		t.Fatalf("get the registry: %v", err)
-	}
+	reg := d.GetRegistry()
 	comp := wl.NewCompositor(d.Context())
-	if err := reg.Bind(1, wlclient.CompositorInterface, 4, comp); err != nil {
-		t.Fatalf("bind the compositor: %v", err)
-	}
+	reg.Bind(1, wlclient.CompositorInterface, 4, comp)
 	if _, err := d.Context().Flush(); err != nil {
 		t.Fatalf("flush the setup: %v", err)
 	}
@@ -59,10 +54,7 @@ func newWireFixture(t *testing.T, name string) *wireFixture {
 
 func (f *wireFixture) window(t *testing.T, a *Application) *paintHarness {
 	t.Helper()
-	surf, err := f.comp.CreateSurface()
-	if err != nil {
-		t.Fatalf("create a surface: %v", err)
-	}
+	surf := f.comp.CreateSurface()
 	h := newPaintHarness(widget.NewDrawingArea(64, 48), 64, 48)
 	h.wnd.surf = wireSurface{wl: surf, comp: f.comp, sess: f.sess, sync: &h.wnd.surfSync}
 	h.wnd.sess = f.sess
@@ -117,9 +109,7 @@ func TestStalledWireSkipsFramesAndOwesThem(t *testing.T) {
 		if filled > 1<<20 {
 			t.Fatal("the socket took a million commits without filling")
 		}
-		if err := surf.Commit(); err != nil {
-			t.Fatalf("commit %d: %v", filled, err)
-		}
+		surf.Commit()
 		var err error
 		if pending, err = f.ctx.Flush(); err != nil {
 			t.Fatalf("flush commit %d: %v", filled, err)
@@ -180,14 +170,10 @@ func TestStalledWireSkipsFramesAndOwesThem(t *testing.T) {
 func TestStalledLoopWakesOnlyForWritableSocket(t *testing.T) {
 	f := newWireFixture(t, "wayland-stall-park")
 	f.ctx.SetBuffered(true)
-	surf, err := f.comp.CreateSurface()
-	if err != nil {
-		t.Fatal(err)
-	}
+	surf := f.comp.CreateSurface()
 	for pending := false; !pending; {
-		if err := surf.Commit(); err != nil {
-			t.Fatal(err)
-		}
+		surf.Commit()
+		var err error
 		if pending, err = f.ctx.Flush(); err != nil {
 			t.Fatal(err)
 		}

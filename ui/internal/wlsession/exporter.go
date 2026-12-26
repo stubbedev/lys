@@ -22,9 +22,7 @@ const (
 func (s *Session) bindExporter(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	exp := wlr.NewZxdgExporterV2(ctx)
-	if !s.bindOptional(ev, maxExporterVersion, exp) {
-		return
-	}
+	s.bindGlobal(ev, maxExporterVersion, exp)
 	s.exporter = exp
 	debug.Log("shell", "xdg-foreign exporter bound")
 }
@@ -32,9 +30,7 @@ func (s *Session) bindExporter(ev wl.RegistryGlobalEvent) {
 func (s *Session) bindImporter(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	imp := wlr.NewZxdgImporterV2(ctx)
-	if !s.bindOptional(ev, maxImporterVersion, imp) {
-		return
-	}
+	s.bindGlobal(ev, maxImporterVersion, imp)
 	s.importer = imp
 	debug.Log("shell", "xdg-foreign importer bound")
 }

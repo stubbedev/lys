@@ -10,23 +10,19 @@ import (
 // fakeIdleInhibitor records one inhibitor's requests.
 type fakeIdleInhibitor struct{ destroyed int }
 
-func (f *fakeIdleInhibitor) Destroy() error { f.destroyed++; return nil }
+func (f *fakeIdleInhibitor) Destroy() { f.destroyed++ }
 
 // fakeIdleInhibit records the manager's create requests.
 type fakeIdleInhibit struct {
 	surfaces []*wl.Surface
 	created  []*fakeIdleInhibitor
-	err      error
 }
 
-func (f *fakeIdleInhibit) CreateInhibitor(surface *wl.Surface) (idleInhibitorAPI, error) {
-	if f.err != nil {
-		return nil, f.err
-	}
+func (f *fakeIdleInhibit) CreateInhibitor(surface *wl.Surface) idleInhibitorAPI {
 	i := &fakeIdleInhibitor{}
 	f.surfaces = append(f.surfaces, surface)
 	f.created = append(f.created, i)
-	return i, nil
+	return i
 }
 
 // TestIdleInhibitIsOptional pins the bind-or-skip contract: the
@@ -87,11 +83,5 @@ func TestIdleInhibitCreateDestroy(t *testing.T) {
 	}
 	if len(fake.surfaces) != 1 {
 		t.Error("rejected request reached the wire")
-	}
-
-	// A wire-level failure surfaces as an error, not a half inhibitor.
-	fake.err = errors.New("create failed")
-	if _, err := s.InhibitIdle(surf); err == nil {
-		t.Error("wire failure must surface")
 	}
 }

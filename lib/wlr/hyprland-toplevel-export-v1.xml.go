@@ -31,22 +31,23 @@ func NewToplevelExportManagerV1(ctx *Context) *ToplevelExportManagerV1 {
 }
 
 // CaptureToplevel capture a toplevel
-func (p *ToplevelExportManagerV1) CaptureToplevel(OverlayCursor int32, Handle uint32) (*ToplevelExportFrameV1, error) {
+func (p *ToplevelExportManagerV1) CaptureToplevel(OverlayCursor int32, Handle uint32) *ToplevelExportFrameV1 {
 	retFrame := NewToplevelExportFrameV1(p.Context())
-	return retFrame, p.Context().SendRequest(p, 0, retFrame, OverlayCursor, Handle)
+	p.Context().SendRequest(p, 0, retFrame, OverlayCursor, Handle)
+	return retFrame
 }
 
 // Destroy destroy the manager
-func (p *ToplevelExportManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ToplevelExportManagerV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // CaptureToplevelWithWlrToplevelHandle capture a toplevel
-func (p *ToplevelExportManagerV1) CaptureToplevelWithWlrToplevelHandle(OverlayCursor int32, Handle *ZwlrForeignToplevelHandleV1) (*ToplevelExportFrameV1, error) {
+func (p *ToplevelExportManagerV1) CaptureToplevelWithWlrToplevelHandle(OverlayCursor int32, Handle *ZwlrForeignToplevelHandleV1) *ToplevelExportFrameV1 {
 	retFrame := NewToplevelExportFrameV1(p.Context())
-	return retFrame, p.Context().SendRequest(p, 2, retFrame, OverlayCursor, Handle)
+	p.Context().SendRequest(p, 2, retFrame, OverlayCursor, Handle)
+	return retFrame
 }
 
 // Dispatch dispatches event for object ToplevelExportManagerV1
@@ -89,16 +90,14 @@ func NewToplevelExportFrameV1(ctx *Context) *ToplevelExportFrameV1 {
 }
 
 // Copy copy the frame
-func (p *ToplevelExportFrameV1) Copy(Buffer *Buffer, IgnoreDamage int32) error {
-
-	return p.Context().SendRequest(p, 0, Buffer, IgnoreDamage)
+func (p *ToplevelExportFrameV1) Copy(Buffer *Buffer, IgnoreDamage int32) {
+	p.Context().SendRequest(p, 0, Buffer, IgnoreDamage)
 }
 
 // Destroy delete this object, used or not
-func (p *ToplevelExportFrameV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ToplevelExportFrameV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ToplevelExportFrameV1

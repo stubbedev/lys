@@ -34,21 +34,17 @@ func (c *feedbackClient) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 	switch ev.Interface {
 	case wlclient.CompositorInterface:
 		c.comp = wl.NewCompositor(c.display.Context())
-		_ = c.reg.Bind(ev.Name, ev.Interface, 4, c.comp)
+		c.reg.Bind(ev.Name, ev.Interface, 4, c.comp)
 	case wlr.DmabufInterface:
 		c.dmabuf = wlr.NewZwpDmabufV1(c.display.Context())
-		_ = c.reg.Bind(ev.Name, ev.Interface, 4, c.dmabuf)
+		c.reg.Bind(ev.Name, ev.Interface, 4, c.dmabuf)
 	}
 }
 
 func (c *feedbackClient) HandleRegistryGlobalRemove(wl.RegistryGlobalRemoveEvent) {}
 
 func (c *feedbackClient) roundtrip() error {
-	cb, err := c.display.Sync()
-	if err != nil {
-		return err
-	}
-	return c.display.Context().RunTill(cb)
+	return c.display.Context().RunTill(c.display.Sync())
 }
 
 func connectFeedbackClient(t *testing.T) *feedbackClient {
@@ -59,9 +55,7 @@ func connectFeedbackClient(t *testing.T) *feedbackClient {
 	}
 	t.Cleanup(func() { _ = display.Context().Close() })
 	c := &feedbackClient{display: display}
-	if c.reg, err = display.GetRegistry(); err != nil {
-		t.Fatal(err)
-	}
+	c.reg = display.GetRegistry()
 	c.reg.AddGlobalHandler(c)
 	if err := c.roundtrip(); err != nil {
 		t.Fatal(err)
@@ -75,10 +69,7 @@ func connectFeedbackClient(t *testing.T) *feedbackClient {
 func TestASurfaceFeedbackReportsEachUpdateWithItsTrancheFlags(t *testing.T) {
 	f := wltest.NewDmabufFeedback(t, mainDevice, scanoutTranche, renderTranche)
 	c := connectFeedbackClient(t)
-	surface, err := c.comp.CreateSurface()
-	if err != nil {
-		t.Fatal(err)
-	}
+	surface := c.comp.CreateSurface()
 	var got []dmabufwl.Feedback
 	w, err := dmabufwl.WatchSurfaceFeedback(c.dmabuf, 4, surface, func(fb dmabufwl.Feedback, err error) {
 		if err != nil {
@@ -115,9 +106,7 @@ func TestASurfaceFeedbackReportsEachUpdateWithItsTrancheFlags(t *testing.T) {
 	if first.Equal(second) || !second.Equal(second) {
 		t.Error("Equal does not tell the feedbacks apart")
 	}
-	if err := w.Destroy(); err != nil {
-		t.Fatal(err)
-	}
+	w.Destroy()
 	if err := c.roundtrip(); err != nil {
 		t.Fatal(err)
 	}

@@ -152,9 +152,7 @@ func TestConfigureStateTracking(t *testing.T) {
 
 	t.Run("a stateless configure reports the request refused", func(t *testing.T) {
 		w := &Window{}
-		if err := w.Maximize(); err != nil {
-			t.Fatal(err)
-		}
+		w.Maximize()
 		w.HandleToplevelConfigure(xdg.ToplevelConfigureEvent{
 			Width: 800, Height: 600,
 		}) // no states: the compositor said no
@@ -165,9 +163,7 @@ func TestConfigureStateTracking(t *testing.T) {
 
 	t.Run("a configure confirms the state only after the request", func(t *testing.T) {
 		w := &Window{}
-		if err := w.Maximize(); err != nil {
-			t.Fatal(err)
-		}
+		w.Maximize()
 		if w.State().Maximized {
 			t.Fatal("the request itself leaked into the reported state")
 		}
@@ -220,17 +216,11 @@ func TestConfigureStateTracking(t *testing.T) {
 // panicking, exactly like Resize and the size limits.
 func TestStateRequestsOnWirelessWindow(t *testing.T) {
 	w := &Window{}
-	for name, fn := range map[string]func() error{
-		"maximize":      w.Maximize,
-		"unmaximize":    w.Unmaximize,
-		"fullscreen":    func() error { return w.Fullscreen(nil) },
-		"unfullscreen":  w.Unfullscreen,
-		"set_minimized": w.SetMinimized,
-	} {
-		if err := fn(); err != nil {
-			t.Errorf("wire-free %s = %v, want nil", name, err)
-		}
-	}
+	w.Maximize()
+	w.Unmaximize()
+	w.Fullscreen(nil)
+	w.Unfullscreen()
+	w.SetMinimized()
 }
 
 func TestEnsureUsable(t *testing.T) {
@@ -263,9 +253,7 @@ func TestEnsureUsable(t *testing.T) {
 
 func TestDecorateNilManager(t *testing.T) {
 	t.Run("a nil decoration manager is a silent no-op", func(t *testing.T) {
-		if err := (&Window{}).Decorate(nil); err != nil {
-			t.Errorf("Decorate(nil) = %v, want nil", err)
-		}
+		(&Window{}).Decorate(nil)
 	})
 }
 
@@ -274,19 +262,13 @@ func TestDecorateNilManager(t *testing.T) {
 // treats resize grabs as no-ops instead of panicking.
 func TestLimitAndResizeStateOnWirelessWindow(t *testing.T) {
 	w := &Window{}
-	if err := w.SetMinSize(100, 50); err != nil {
-		t.Errorf("wire-free SetMinSize = %v, want nil", err)
-	}
-	if err := w.SetMaxSize(400, 300); err != nil {
-		t.Errorf("wire-free SetMaxSize = %v, want nil", err)
-	}
+	w.SetMinSize(100, 50)
+	w.SetMaxSize(400, 300)
 	minW, minH, maxW, maxH := w.SizeLimits()
 	if minW != 100 || minH != 50 || maxW != 400 || maxH != 300 {
 		t.Errorf("SizeLimits = %d,%d,%d,%d, want 100,50,400,300", minW, minH, maxW, maxH)
 	}
-	if err := w.Resize(nil, 1, 10); err != nil {
-		t.Errorf("wire-free Resize = %v, want nil", err)
-	}
+	w.Resize(nil, 1, 10)
 	if w.ServerDecorated() {
 		t.Error("undecorated window reports server decorations")
 	}
@@ -364,9 +346,7 @@ func TestWmCapabilities(t *testing.T) {
 // A wireless window survives the requests that need a toplevel.
 func TestWirelessMoveAndParent(t *testing.T) {
 	w := &Window{}
-	if err := w.Move(nil, 1); err != nil {
-		t.Errorf("Move on a wireless window: %v", err)
-	}
+	w.Move(nil, 1)
 	w.SetParent(nil)
 	w.SetParent(&Window{})
 }

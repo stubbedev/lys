@@ -137,10 +137,8 @@ func (c *Client) screencopy1(o Output, region *image.Rectangle, opts Options) (*
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = frame.Destroy() }()
-	if err := c.declareScreencopy(frame, opts.Intent); err != nil {
-		return nil, err
-	}
+	defer frame.Destroy()
+	c.declareScreencopy(frame, opts.Intent)
 	wait := frameWait{client: c}
 	if err := c.awaitAdvertised(wait, st); err != nil {
 		return nil, err
@@ -174,18 +172,14 @@ func (c *Client) startScreencopy(o Output, region *image.Rectangle, cursor Curso
 	}
 	overlay := cursor.screencopyOverlay()
 	var frame *wlr.ZwlrScreencopyFrameV1
-	var err error
 	if region != nil {
-		r, rerr := int32s(region.Min.X, region.Min.Y, region.Dx(), region.Dy())
-		if rerr != nil {
-			return nil, nil, fmt.Errorf("capture: screencopy region %v: %w", *region, rerr)
+		r, err := int32s(region.Min.X, region.Min.Y, region.Dx(), region.Dy())
+		if err != nil {
+			return nil, nil, fmt.Errorf("capture: screencopy region %v: %w", *region, err)
 		}
-		frame, err = c.screencopy.CaptureOutputRegion(overlay, o.wl, r[0], r[1], r[2], r[3])
+		frame = c.screencopy.CaptureOutputRegion(overlay, o.wl, r[0], r[1], r[2], r[3])
 	} else {
-		frame, err = c.screencopy.CaptureOutput(overlay, o.wl)
-	}
-	if err != nil {
-		return nil, nil, fmt.Errorf("capture: screencopy request: %w", err)
+		frame = c.screencopy.CaptureOutput(overlay, o.wl)
 	}
 	st := &copyState{}
 	scEvents{st}.listen(frame)
@@ -194,26 +188,18 @@ func (c *Client) startScreencopy(o Output, region *image.Rectangle, cursor Curso
 
 // declareScreencopy declares a Screenshot frame one-shot before its copy,
 // where the compositor offers lys_capture_hint_v1.
-func (c *Client) declareScreencopy(frame *wlr.ZwlrScreencopyFrameV1, intent Intent) error {
-	if intent != Screenshot || c.captureHint == nil {
-		return nil
+func (c *Client) declareScreencopy(frame *wlr.ZwlrScreencopyFrameV1, intent Intent) {
+	if intent == Screenshot && c.captureHint != nil {
+		c.captureHint.OneshotScreencopy(frame)
 	}
-	if err := c.captureHint.OneshotScreencopy(frame); err != nil {
-		return fmt.Errorf("capture: declare a screencopy frame one-shot: %w", err)
-	}
-	return nil
 }
 
 // declareSession declares a Screenshot session one-shot before its first
 // frame, where the compositor offers lys_capture_hint_v1.
-func (c *Client) declareSession(session *wlr.ImageCopyCaptureSessionV1, intent Intent) error {
-	if intent != Screenshot || c.captureHint == nil {
-		return nil
+func (c *Client) declareSession(session *wlr.ImageCopyCaptureSessionV1, intent Intent) {
+	if intent == Screenshot && c.captureHint != nil {
+		c.captureHint.OneshotSession(session)
 	}
-	if err := c.captureHint.OneshotSession(session); err != nil {
-		return fmt.Errorf("capture: declare a capture session one-shot: %w", err)
-	}
-	return nil
 }
 
 // awaitAdvertised waits, as wait does, until the compositor sent every
@@ -247,14 +233,10 @@ func (c *Client) awaitAdvertised(wait frameWait, st *copyState) error {
 // its verdict: copy_with_damage waits for the output to change, a plain
 // copy takes the next frame.
 func (c *Client) copyIntoAs(wait frameWait, frame *wlr.ZwlrScreencopyFrameV1, st *copyState, target *wl.Buffer, withDamage bool) error {
-	var err error
 	if withDamage {
-		err = frame.CopyWithDamage(target)
+		frame.CopyWithDamage(target)
 	} else {
-		err = frame.Copy(target)
-	}
-	if err != nil {
-		return fmt.Errorf("capture: screencopy copy: %w", err)
+		frame.Copy(target)
 	}
 	if err := wait.until(st.finished); err != nil {
 		return err

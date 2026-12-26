@@ -74,28 +74,30 @@ func NewZwpDmabufV1(ctx *Context) *ZwpDmabufV1 {
 }
 
 // Destroy unbind the factory
-func (p *ZwpDmabufV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpDmabufV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // CreateParams create a temporary object for buffer parameters
-func (p *ZwpDmabufV1) CreateParams() (*ZwpBufferParamsV1, error) {
+func (p *ZwpDmabufV1) CreateParams() *ZwpBufferParamsV1 {
 	retParamsId := NewZwpBufferParamsV1(p.Context())
-	return retParamsId, p.Context().SendRequest(p, 1, retParamsId)
+	p.Context().SendRequest(p, 1, retParamsId)
+	return retParamsId
 }
 
 // GetDefaultFeedback get default feedback
-func (p *ZwpDmabufV1) GetDefaultFeedback() (*ZwpDmabufFeedbackV1, error) {
+func (p *ZwpDmabufV1) GetDefaultFeedback() *ZwpDmabufFeedbackV1 {
 	retId := NewZwpDmabufFeedbackV1(p.Context())
-	return retId, p.Context().SendRequest(p, 2, retId)
+	p.Context().SendRequest(p, 2, retId)
+	return retId
 }
 
 // GetSurfaceFeedback get feedback for a surface
-func (p *ZwpDmabufV1) GetSurfaceFeedback(Surface *Surface) (*ZwpDmabufFeedbackV1, error) {
+func (p *ZwpDmabufV1) GetSurfaceFeedback(Surface *Surface) *ZwpDmabufFeedbackV1 {
 	retId := NewZwpDmabufFeedbackV1(p.Context())
-	return retId, p.Context().SendRequest(p, 3, retId, Surface)
+	p.Context().SendRequest(p, 3, retId, Surface)
+	return retId
 }
 
 // Dispatch dispatches event for object ZwpDmabufV1
@@ -210,34 +212,31 @@ func NewZwpBufferParamsV1(ctx *Context) *ZwpBufferParamsV1 {
 }
 
 // Destroy delete this object, used or not
-func (p *ZwpBufferParamsV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpBufferParamsV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Add add a dmabuf to the temporary set
-func (p *ZwpBufferParamsV1) Add(Fd uintptr, PlaneIdx uint32, Offset uint32, Stride uint32, ModifierHi uint32, ModifierLo uint32) error {
-
-	return p.Context().SendRequest(p, 1, Fd, PlaneIdx, Offset, Stride, ModifierHi, ModifierLo)
+func (p *ZwpBufferParamsV1) Add(Fd uintptr, PlaneIdx uint32, Offset uint32, Stride uint32, ModifierHi uint32, ModifierLo uint32) {
+	p.Context().SendRequest(p, 1, Fd, PlaneIdx, Offset, Stride, ModifierHi, ModifierLo)
 }
 
 // Create create a wl_buffer from the given dmabufs
-func (p *ZwpBufferParamsV1) Create(Width int32, Height int32, Format uint32, Flags uint32) error {
-
-	return p.Context().SendRequest(p, 2, Width, Height, Format, Flags)
+func (p *ZwpBufferParamsV1) Create(Width int32, Height int32, Format uint32, Flags uint32) {
+	p.Context().SendRequest(p, 2, Width, Height, Format, Flags)
 }
 
 // CreateImmed immediately create a wl_buffer from the given dmabufs
-func (p *ZwpBufferParamsV1) CreateImmed(Width int32, Height int32, Format uint32, Flags uint32) (*Buffer, error) {
+func (p *ZwpBufferParamsV1) CreateImmed(Width int32, Height int32, Format uint32, Flags uint32) *Buffer {
 	retBufferId := NewBuffer(p.Context())
-	return retBufferId, p.Context().SendRequest(p, 3, retBufferId, Width, Height, Format, Flags)
+	p.Context().SendRequest(p, 3, retBufferId, Width, Height, Format, Flags)
+	return retBufferId
 }
 
 // SetSamplingDevice set the target device of the wl_buffer
-func (p *ZwpBufferParamsV1) SetSamplingDevice(Device []int32) error {
-
-	return p.Context().SendRequest(p, 4, Device)
+func (p *ZwpBufferParamsV1) SetSamplingDevice(Device []int32) {
+	p.Context().SendRequest(p, 4, Device)
 }
 
 // Dispatch dispatches event for object ZwpBufferParamsV1
@@ -353,10 +352,9 @@ func NewZwpDmabufFeedbackV1(ctx *Context) *ZwpDmabufFeedbackV1 {
 }
 
 // Destroy destroy the feedback object
-func (p *ZwpDmabufFeedbackV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpDmabufFeedbackV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpDmabufFeedbackV1

@@ -326,15 +326,9 @@ func (c *Client) openSession(src Source, cursor CursorMode, intent Intent) (*cop
 	if err != nil {
 		return nil, err
 	}
-	session, err := c.copyCapture.CreateSession(source, cursor.sessionOptions())
-	if err != nil {
-		release()
-		return nil, errors.Join(fmt.Errorf("capture: create a capture session: %w", err), source.Destroy())
-	}
+	session := c.copyCapture.CreateSession(source, cursor.sessionOptions())
 	cs := newCopySession(source, release, session, nil)
-	if err := c.declareSession(session, intent); err != nil {
-		return nil, errors.Join(err, cs.destroy())
-	}
+	c.declareSession(session, intent)
 	if err := c.dispatchUntil(func() bool { return cs.state.stopped || cs.state.generation > 0 }); err != nil {
 		return nil, errors.Join(err, cs.destroy())
 	}
@@ -364,15 +358,16 @@ func (cs *copySession) usable() error {
 	return cs.state.err
 }
 
-// destroy releases the session, its source and its claim on it.
+// destroy releases the session, its source and its claim on it, failing when
+// the connection no longer carries that to the compositor.
 func (cs *copySession) destroy() error {
 	cs.release()
-	err := cs.session.Destroy()
+	cs.session.Destroy()
 	if cs.cursor != nil {
-		err = errors.Join(err, cs.cursor.Destroy())
+		cs.cursor.Destroy()
 	}
-	err = errors.Join(err, cs.source.Destroy())
-	if err != nil {
+	cs.source.Destroy()
+	if err := cs.source.Context().Err(); err != nil {
 		return fmt.Errorf("capture: destroy the capture session: %w", err)
 	}
 	return nil
@@ -402,25 +397,15 @@ func (w frameWait) until(done func() bool) error {
 // wait's quit. A frame failed because the session stopped marks it
 // stopped, ahead of its stopped event.
 func (cs *copySession) captureFrame(wait frameWait, buf *wl.Buffer, width, height int32, fs *frameState) error {
-	frame, err := cs.session.CreateFrame()
-	if err != nil {
-		return fmt.Errorf("capture: create a capture frame: %w", err)
-	}
-	defer func() { _ = frame.Destroy() }()
+	frame := cs.session.CreateFrame()
+	defer frame.Destroy()
 	fs.reset()
 	fs.listen(frame)
 	gen := cs.state.generation
-	if err := frame.AttachBuffer(buf); err != nil {
-		return fmt.Errorf("capture: attach the %dx%d buffer: %w", width, height, err)
-	}
-	if err := cs.damageBuffer(frame, buf, gen, width, height); err != nil {
-		return fmt.Errorf("capture: damage the %dx%d buffer: %w", width, height, err)
-	}
-	if err := frame.Capture(); err != nil {
-		cs.damage.filled(buf, gen, nil, false)
-		return fmt.Errorf("capture: capture a frame: %w", err)
-	}
-	err = wait.until(func() bool { return fs.finished() || cs.state.stopped })
+	frame.AttachBuffer(buf)
+	cs.damageBuffer(frame, buf, gen, width, height)
+	frame.Capture()
+	err := wait.until(func() bool { return fs.finished() || cs.state.stopped })
 	cs.damage.filled(buf, gen, fs.info.Damage, err == nil && fs.ready)
 	if err != nil {
 		return err
@@ -433,10 +418,11 @@ func (cs *copySession) captureFrame(wait frameWait, buf *wl.Buffer, width, heigh
 
 // damageBuffer sends frame the damage buf is stale by, clipped to its
 // width x height.
-func (cs *copySession) damageBuffer(frame *wlr.ImageCopyCaptureFrameV1, buf *wl.Buffer, gen uint64, width, height int32) error {
+func (cs *copySession) damageBuffer(frame *wlr.ImageCopyCaptureFrameV1, buf *wl.Buffer, gen uint64, width, height int32) {
 	rects, whole := cs.damage.stale(buf, gen)
 	if whole {
-		return frame.DamageBuffer(0, 0, width, height)
+		frame.DamageBuffer(0, 0, width, height)
+		return
 	}
 	for _, r := range rects {
 		x0, y0 := max(r.X, 0), max(r.Y, 0)
@@ -444,11 +430,8 @@ func (cs *copySession) damageBuffer(frame *wlr.ImageCopyCaptureFrameV1, buf *wl.
 		if x1 <= x0 || y1 <= y0 {
 			continue
 		}
-		if err := frame.DamageBuffer(int32(x0), int32(y0), int32(x1-x0), int32(y1-y0)); err != nil { //nolint:gosec // clipped to the int32 buffer size
-			return err
-		}
+		frame.DamageBuffer(int32(x0), int32(y0), int32(x1-x0), int32(y1-y0)) //nolint:gosec // clipped to the int32 buffer size
 	}
-	return nil
 }
 
 // verdict is a finished frame's outcome: nil when it is ready.

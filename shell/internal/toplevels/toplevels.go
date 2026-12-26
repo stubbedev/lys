@@ -60,11 +60,7 @@ func Watch(changed func()) (*Watcher, error) {
 	if err != nil {
 		return nil, fmt.Errorf("toplevels: connect: %w", err)
 	}
-	w := &Watcher{ctx: display.Context(), tracker: newTracker(), ended: make(chan struct{})}
-	if w.reg, err = display.GetRegistry(); err != nil {
-		_ = w.ctx.Close()
-		return nil, fmt.Errorf("toplevels: registry: %w", err)
-	}
+	w := &Watcher{ctx: display.Context(), reg: display.GetRegistry(), tracker: newTracker(), ended: make(chan struct{})}
 	wlclient.RegistryAddListener(w.reg, w)
 	// The first roundtrip binds the manager, the second brings every
 	// window's first batch.
@@ -104,7 +100,7 @@ func (w *Watcher) Err() error {
 // broken, and the read loop ends on that.
 func (w *Watcher) Close() {
 	w.stopping.Store(true)
-	_ = w.mgr.Stop()
+	w.mgr.Stop()
 	<-w.ended
 }
 
@@ -131,9 +127,7 @@ func (w *Watcher) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 		return
 	}
 	mgr := wlr.NewZwlrForeignToplevelManagerV1(w.ctx)
-	if err := w.reg.Bind(ev.Name, ev.Interface, min(ev.Version, maxManagerVersion), mgr); err != nil {
-		return
-	}
+	w.reg.Bind(ev.Name, ev.Interface, min(ev.Version, maxManagerVersion), mgr)
 	mgr.AddToplevelHandler(w)
 	mgr.AddFinishedHandler(w)
 	w.mgr = mgr
@@ -148,7 +142,7 @@ func (w *Watcher) HandleZwlrForeignToplevelManagerV1Toplevel(ev wlr.ZwlrForeignT
 	if ev.Toplevel == nil {
 		return
 	}
-	h := w.tracker.add(ev.Toplevel, func() { _ = ev.Toplevel.Destroy() })
+	h := w.tracker.add(ev.Toplevel, ev.Toplevel.Destroy)
 	ev.Toplevel.AddAppIdHandler(h)
 	ev.Toplevel.AddStateHandler(h)
 	ev.Toplevel.AddParentHandler(h)
@@ -163,10 +157,7 @@ func (w *Watcher) HandleZwlrForeignToplevelManagerV1Finished(wlr.ZwlrForeignTopl
 }
 
 func roundtrip(display *wl.Display) error {
-	cb, err := display.Sync()
-	if err != nil {
-		return err
-	}
+	cb := display.Sync()
 	return display.Context().RunTill(cb)
 }
 

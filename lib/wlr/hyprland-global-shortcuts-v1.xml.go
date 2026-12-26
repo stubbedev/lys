@@ -25,16 +25,16 @@ func NewGlobalShortcutsManagerV1(ctx *Context) *GlobalShortcutsManagerV1 {
 }
 
 // RegisterShortcut register a shortcut
-func (p *GlobalShortcutsManagerV1) RegisterShortcut(Id string, AppId string, Description string, TriggerDescription string) (*GlobalShortcutV1, error) {
+func (p *GlobalShortcutsManagerV1) RegisterShortcut(Id string, AppId string, Description string, TriggerDescription string) *GlobalShortcutV1 {
 	retShortcut := NewGlobalShortcutV1(p.Context())
-	return retShortcut, p.Context().SendRequest(p, 0, retShortcut, Id, AppId, Description, TriggerDescription)
+	p.Context().SendRequest(p, 0, retShortcut, Id, AppId, Description, TriggerDescription)
+	return retShortcut
 }
 
 // Destroy destroy the manager
-func (p *GlobalShortcutsManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *GlobalShortcutsManagerV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object GlobalShortcutsManagerV1
@@ -67,10 +67,9 @@ func NewGlobalShortcutV1(ctx *Context) *GlobalShortcutV1 {
 }
 
 // Destroy delete this object, used or not
-func (p *GlobalShortcutV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *GlobalShortcutV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object GlobalShortcutV1

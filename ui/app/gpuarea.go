@@ -60,10 +60,7 @@ func (a *Application) gpuSurfaceFor(area *widget.GPUArea) (widget.GPUSurface, er
 		return nil, ErrNoSubsurfaces
 	}
 	parent := hw.host.HostSurface()
-	ss, err := a.newSubsurface(sub, parent, subsurfaceBelow, subsurfaceDesync)
-	if err != nil {
-		return nil, fmt.Errorf("app: GPUArea: %w", err)
-	}
+	ss := a.newSubsurface(sub, parent, subsurfaceBelow, subsurfaceDesync)
 	sc, err := scale.Over(ss.surf, ss.vp)
 	if err != nil {
 		ss.destroy()
@@ -118,37 +115,27 @@ func (s *gpuSurface) Place(r render.Rect) {
 	moved, resized := r.X != s.bounds.X || r.Y != s.bounds.Y, r.W != s.bounds.W || r.H != s.bounds.H
 	s.bounds = r
 	if moved {
-		s.check(s.sub.SetPosition(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y)))
+		s.sub.SetPosition(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y))
 	}
 	if resized {
-		s.applyScale()
-		s.check(s.surf.Commit())
+		s.scale.Apply(s.hw.frac120, s.bounds.W, s.bounds.H)
+		s.surf.Commit()
 		s.RequestFrame()
 	}
 }
 
 // scaleApplier publishes a surface's device scale (scale.Applier).
 type scaleApplier interface {
-	Apply(frac120 uint32, w, h int) error
-}
-
-func (s *gpuSurface) applyScale() {
-	s.check(s.scale.Apply(s.hw.frac120, s.bounds.W, s.bounds.H))
+	Apply(frac120 uint32, w, h int)
 }
 
 func (s *gpuSurface) rescaled() {
 	if s.closed || s.bounds.Empty() {
 		return
 	}
-	s.applyScale()
-	s.check(s.surf.Commit())
+	s.scale.Apply(s.hw.frac120, s.bounds.W, s.bounds.H)
+	s.surf.Commit()
 	s.RequestFrame()
-}
-
-func (s *gpuSurface) check(err error) {
-	if err != nil {
-		debug.Log("frame", "GPUArea surface %d: %v", s.surf.Id(), err)
-	}
 }
 
 func (s *gpuSurface) RequestFrame() {
@@ -195,33 +182,20 @@ func (s *gpuSurface) HandleCallbackDone(ev wl.CallbackDoneEvent) {
 	}
 }
 
-func (s *gpuSurface) commit(b *wl.Buffer, w, h int) error {
-	if err := s.surf.Attach(b, 0, 0); err != nil {
-		return fmt.Errorf("app: GPUArea attach: %w", err)
-	}
-	if err := s.surf.DamageBuffer(0, 0, intconv.Clamp[int32](w), intconv.Clamp[int32](h)); err != nil {
-		return fmt.Errorf("app: GPUArea damage: %w", err)
-	}
+func (s *gpuSurface) commit(b *wl.Buffer, w, h int) {
+	s.surf.Attach(b, 0, 0)
+	s.surf.DamageBuffer(0, 0, intconv.Clamp[int32](w), intconv.Clamp[int32](h))
 	if !s.armed {
-		cb, err := s.surf.Frame()
-		if err != nil {
-			return fmt.Errorf("app: GPUArea frame callback: %w", err)
-		}
+		cb := s.surf.Frame()
 		cb.AddDoneHandler(s)
 		s.armed = true
 	}
 	feedback := s.pacing.Commit(nil)
-	switch err := feedback.Request(s.app.sess, s.surf); {
-	case errors.Is(err, presentpace.ErrNoPresentation):
+	if !feedback.Request(s.app.sess, s.surf) {
 		s.pacing.Release(feedback)
 		feedback = nil
-	case err != nil:
-		s.pacing.Release(feedback)
-		return fmt.Errorf("app: GPUArea presentation feedback: %w", err)
 	}
-	if err := s.surf.Commit(); err != nil {
-		return fmt.Errorf("app: GPUArea commit: %w", err)
-	}
+	s.surf.Commit()
 	if s.planned {
 		s.planned = false
 		s.pacing.Pacer.Committed(&s.plan, s.hw.anim.Now())
@@ -230,7 +204,6 @@ func (s *gpuSurface) commit(b *wl.Buffer, w, h int) error {
 		}
 	}
 	debug.Log("frame", "GPUArea frame committed %dx%d", w, h)
-	return nil
 }
 
 func (s *gpuSurface) PresentImage(img *image.RGBA) error {
@@ -249,10 +222,7 @@ func (s *gpuSurface) PresentImage(img *image.RGBA) error {
 		return fmt.Errorf("app: GPUArea image buffer %dx%d: %w", size.W, size.H, err)
 	}
 	argbFromRGBA(b.Data, b.Stride, img)
-	if err := s.commit(b.WL, size.W, size.H); err != nil {
-		b.Release()
-		return err
-	}
+	s.commit(b.WL, size.W, size.H)
 	return nil
 }
 
@@ -305,18 +275,15 @@ func (s *gpuSurface) Import(d dmabuf.Buffer) (widget.GPUBuffer, error) {
 	params.AddFailedHandler(b)
 	w, err := intconv.Exact[int32](d.Width)
 	if err != nil {
-		_ = params.Destroy()
+		params.Destroy()
 		return nil, fmt.Errorf("app: dmabuf width: %w", err)
 	}
 	h, err := intconv.Exact[int32](d.Height)
 	if err != nil {
-		_ = params.Destroy()
+		params.Destroy()
 		return nil, fmt.Errorf("app: dmabuf height: %w", err)
 	}
-	if err := params.Create(w, h, uint32(d.Format), 0); err != nil {
-		_ = params.Destroy()
-		return nil, fmt.Errorf("app: dmabuf create: %w", err)
-	}
+	params.Create(w, h, uint32(d.Format), 0)
 	s.buffers = append(s.buffers, b)
 	return b, nil
 }
@@ -333,9 +300,7 @@ func (s *gpuSurface) Present(gb widget.GPUBuffer) error {
 		s.waiting = b
 		return nil
 	}
-	if err := s.commit(b.wl, b.desc.Width, b.desc.Height); err != nil {
-		return err
-	}
+	s.commit(b.wl, b.desc.Width, b.desc.Height)
 	b.busy = true
 	return nil
 }
@@ -372,7 +337,7 @@ func (b *gpuBuffer) HandleZwpBufferParamsV1Created(ev wlr.ZwpBufferParamsV1Creat
 	b.wl = ev.Buffer
 	b.wl.AddReleaseHandler(b)
 	if b.err != nil {
-		_ = b.wl.Destroy()
+		b.wl.Destroy()
 		b.wl = nil
 		return
 	}
@@ -396,7 +361,7 @@ func (b *gpuBuffer) HandleZwpBufferParamsV1Failed(wlr.ZwpBufferParamsV1FailedEve
 
 func (b *gpuBuffer) finishImport() {
 	if b.params != nil {
-		_ = b.params.Destroy()
+		b.params.Destroy()
 		b.params = nil
 	}
 }
@@ -425,7 +390,7 @@ func (b *gpuBuffer) drop() {
 		b.err = ErrGPUSurfaceGone
 	}
 	if b.wl != nil {
-		_ = b.wl.Destroy()
+		b.wl.Destroy()
 		b.wl = nil
 	}
 	b.busy = false

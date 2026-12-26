@@ -120,12 +120,8 @@ func Open(changed func()) (*Filter, error) {
 		return nil, fmt.Errorf("nightlight: connect: %w", err)
 	}
 	f := &Filter{
-		ctx: display.Context(), display: display, changed: changed,
+		ctx: display.Context(), display: display, reg: display.GetRegistry(), changed: changed,
 		ended: make(chan struct{}), outputs: map[uint32]*output{},
-	}
-	if f.reg, err = display.GetRegistry(); err != nil {
-		_ = f.ctx.Close()
-		return nil, fmt.Errorf("nightlight: registry: %w", err)
 	}
 	wlclient.RegistryAddListener(f.reg, f)
 	// The first roundtrip lists the globals, the second brings the
@@ -179,9 +175,14 @@ func (f *Filter) Apply(s Setting) error {
 	}
 	f.setting = &s
 	if f.ctmName != 0 {
-		return f.applyCTMLocked()
+		f.applyCTMLocked()
+	} else if err := f.applyGammaLocked(); err != nil {
+		return err
 	}
-	return f.applyGammaLocked()
+	if err := f.ctx.Err(); err != nil {
+		return fmt.Errorf("nightlight: apply: %w", err)
+	}
+	return nil
 }
 
 // Clear lets go of the protocol, which returns every output to the
@@ -189,7 +190,11 @@ func (f *Filter) Apply(s Setting) error {
 func (f *Filter) Clear() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.clearLocked()
+	f.clearLocked()
+	if err := f.ctx.Err(); err != nil {
+		return fmt.Errorf("nightlight: clear: %w", err)
+	}
+	return nil
 }
 
 // Refused is why the compositor turned the filter away, nil while it
@@ -221,78 +226,64 @@ func (f *Filter) Err() error {
 // read loop ends on that instead.
 func (f *Filter) Close() {
 	f.mu.Lock()
-	_ = f.clearLocked()
+	f.clearLocked()
 	f.closing = true
 	cb := wl.NewCallback(f.ctx)
 	cb.AddDoneHandler(f)
-	_ = f.ctx.SendRequest(f.display, 0, cb)
+	f.ctx.SendRequest(f.display, 0, cb)
 	f.mu.Unlock()
 	<-f.ended
 }
 
-func (f *Filter) clearLocked() error {
+func (f *Filter) clearLocked() {
 	f.setting, f.refused, f.sentCTM = nil, nil, nil
-	var err error
 	if f.ctm != nil {
-		err = f.ctm.Destroy()
+		f.ctm.Destroy()
 		f.ctm = nil
 	}
 	for _, o := range f.outputs {
-		err = errors.Join(err, o.dropControl())
+		o.dropControl()
 	}
 	if f.gamma != nil {
-		err = errors.Join(err, f.gamma.Destroy())
+		f.gamma.Destroy()
 		f.gamma = nil
 	}
-	if err != nil {
-		return fmt.Errorf("nightlight: clear: %w", err)
-	}
-	return nil
 }
 
-func (f *Filter) applyCTMLocked() error {
+func (f *Filter) applyCTMLocked() {
 	if f.ctm == nil {
 		m := wlr.NewCtmControlManagerV1(f.ctx)
 		m.AddBlockedHandler(f)
-		if err := f.reg.Bind(f.ctmName, ctmIface, f.ctmVersion, m); err != nil {
-			return fmt.Errorf("nightlight: bind %s: %w", ctmIface, err)
-		}
+		f.reg.Bind(f.ctmName, ctmIface, f.ctmVersion, m)
 		f.ctm = m
 	}
-	return f.commitCTMLocked()
+	f.commitCTMLocked()
 }
 
 // commitCTMLocked sets the matrix on every output and commits; an
 // output left out would reset to the identity. A matrix that encodes the
 // same as the one every output holds sends nothing: wl_fixed's 1/256
 // steps are far coarser than an ease's.
-func (f *Filter) commitCTMLocked() error {
+func (f *Filter) commitCTMLocked() {
 	m := f.setting.Matrix()
 	encoded := encodeMatrix(m)
 	if f.sentCTM != nil && *f.sentCTM == encoded {
-		return nil
+		return
 	}
 	for _, o := range f.outputs {
-		if err := f.ctm.SetCtmForOutput(o.wl,
+		f.ctm.SetCtmForOutput(o.wl,
 			float32(m[0]), float32(m[1]), float32(m[2]),
 			float32(m[3]), float32(m[4]), float32(m[5]),
-			float32(m[6]), float32(m[7]), float32(m[8])); err != nil {
-			return fmt.Errorf("nightlight: set the matrix of output %s: %w", o.name, err)
-		}
+			float32(m[6]), float32(m[7]), float32(m[8]))
 	}
-	if err := f.ctm.Commit(); err != nil {
-		return fmt.Errorf("nightlight: commit the matrices: %w", err)
-	}
+	f.ctm.Commit()
 	f.sentCTM = &encoded
-	return nil
 }
 
 func (f *Filter) applyGammaLocked() error {
 	if f.gamma == nil {
 		m := wlr.NewZwlrGammaControlManagerV1(f.ctx)
-		if err := f.reg.Bind(f.gammaName, gammaIface, maxGammaVersion, m); err != nil {
-			return fmt.Errorf("nightlight: bind %s: %w", gammaIface, err)
-		}
+		f.reg.Bind(f.gammaName, gammaIface, maxGammaVersion, m)
 		f.gamma = m
 	}
 	for _, o := range f.outputs {
@@ -312,9 +303,7 @@ func (f *Filter) gammaOutputLocked(o *output) error {
 		c.AddGammaSizeHandler(h)
 		c.AddFailedHandler(h)
 		o.control, o.size, o.sentRamps = c, 0, nil
-		if err := f.ctx.SendRequest(f.gamma, 0, c, o.wl); err != nil {
-			return fmt.Errorf("nightlight: gamma control for output %s: %w", o.name, err)
-		}
+		f.ctx.SendRequest(f.gamma, 0, c, o.wl)
 		return nil
 	}
 	if o.size == 0 {
@@ -338,20 +327,17 @@ func (o *output) sendRamps(ramps []uint16) error {
 		return fmt.Errorf("nightlight: the ramps of output %s: %w", o.name, err)
 	}
 	defer func() { _ = unix.Close(fd) }()
-	if err := o.control.SetGamma(uintptr(fd)); err != nil {
-		return fmt.Errorf("nightlight: set the ramps of output %s: %w", o.name, err)
-	}
+	o.control.SetGamma(uintptr(fd))
 	o.sentRamps = ramps
 	return nil
 }
 
-func (o *output) dropControl() error {
+func (o *output) dropControl() {
 	if o.control == nil {
-		return nil
+		return
 	}
-	err := o.control.Destroy()
+	o.control.Destroy()
 	o.control, o.size, o.sentRamps = nil, 0, nil
-	return err
 }
 
 // refuseLocked records the first refusal.
@@ -379,9 +365,9 @@ func (f *Filter) sync(ctx context.Context) error {
 	f.mu.Lock()
 	cb := wl.NewCallback(f.ctx)
 	cb.AddDoneHandler(reply)
-	err := f.ctx.SendRequest(f.display, 0, cb)
+	f.ctx.SendRequest(f.display, 0, cb)
 	f.mu.Unlock()
-	if err != nil {
+	if err := f.ctx.Err(); err != nil {
 		return fmt.Errorf("nightlight: ask the compositor whether it is done: %w", err)
 	}
 	select {
@@ -444,9 +430,7 @@ func (f *Filter) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 func (f *Filter) addOutputLocked(ev wl.RegistryGlobalEvent) {
 	wo := wl.NewOutput(f.ctx)
 	version := min(ev.Version, maxOutputVersion)
-	if err := f.reg.Bind(ev.Name, ev.Interface, version, wo); err != nil {
-		return
-	}
+	f.reg.Bind(ev.Name, ev.Interface, version, wo)
 	o := &output{name: strconv.FormatUint(uint64(ev.Name), 10), wl: wo, version: version}
 	if version >= 4 {
 		wo.AddNameHandler(outputName{o})
@@ -455,16 +439,14 @@ func (f *Filter) addOutputLocked(ev wl.RegistryGlobalEvent) {
 	if f.setting == nil || f.refused != nil {
 		return
 	}
-	var err error
 	switch {
 	case f.ctm != nil:
 		f.sentCTM = nil
-		err = f.commitCTMLocked()
+		f.commitCTMLocked()
 	case f.gamma != nil:
-		err = f.gammaOutputLocked(o)
-	}
-	if err != nil {
-		f.refuseLocked(err)
+		if err := f.gammaOutputLocked(o); err != nil {
+			f.refuseLocked(err)
+		}
 	}
 }
 
@@ -477,9 +459,9 @@ func (f *Filter) HandleRegistryGlobalRemove(ev wl.RegistryGlobalRemoveEvent) {
 		return
 	}
 	delete(f.outputs, ev.Name)
-	_ = o.dropControl()
+	o.dropControl()
 	if o.version >= 3 {
-		_ = o.wl.Release()
+		o.wl.Release()
 	}
 }
 
@@ -524,16 +506,13 @@ func (h *gammaHandler) HandleZwlrGammaControlV1GammaSize(ev wlr.ZwlrGammaControl
 // output's ramps: another client holds them, or the output has none.
 func (h *gammaHandler) HandleZwlrGammaControlV1Failed(wlr.ZwlrGammaControlV1FailedEvent) {
 	h.f.mu.Lock()
-	_ = h.o.dropControl()
+	h.o.dropControl()
 	h.f.refuseLocked(&RefusedError{Protocol: gammaIface, Output: h.o.name})
 	h.f.mu.Unlock()
 	h.f.notify()
 }
 
 func roundtrip(display *wl.Display) error {
-	cb, err := display.Sync()
-	if err != nil {
-		return err
-	}
+	cb := display.Sync()
 	return display.Context().RunTill(cb)
 }

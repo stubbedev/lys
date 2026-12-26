@@ -14,9 +14,7 @@ import (
 func (s *Session) bindGlobalShortcutsManager(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewGlobalShortcutsManagerV1(ctx)
-	if !s.bindOptional(ev, 1, mgr) {
-		return
-	}
+	s.bindGlobal(ev, 1, mgr)
 	s.globalShortcutsMgr = mgr
 	debug.Log("input", "hyprland-global-shortcuts-v1 bound")
 }

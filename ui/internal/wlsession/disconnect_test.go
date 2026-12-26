@@ -281,7 +281,8 @@ func closedAfterVerdict(t *testing.T, verdict bool) (*Session, error) {
 		}
 	}
 	conn.Close()
-	_, err = d.Sync()
+	d.Sync()
+	err = d.Context().Err()
 	if err == nil {
 		t.Fatal("a write to the closed compositor succeeded")
 	}
@@ -312,11 +313,14 @@ func TestWriteAfterSilentCloseIsConnectionLost(t *testing.T) {
 	}
 }
 
-func TestARefusedRequestIsALostConnection(t *testing.T) {
-	s := &Session{}
-	err := s.Classify(fmt.Errorf("commit: %w", wl.ErrContextBacklogFull))
+func TestAFailedRequestMakesEveryLaterFailureALostConnection(t *testing.T) {
+	failure := errors.New("no events within the deadline")
+	if err := (&Session{}).Classify(failure); errors.Is(err, ErrDisconnected) {
+		t.Errorf("Classify = %v on a connection whose requests went out", err)
+	}
+	err := (&Session{Display: wltest.EndedDisplay(t)}).Classify(failure)
 	de, ok := errors.AsType[*DisconnectError](err)
-	if !ok || de.Reason != DisconnectConnectionLost {
-		t.Fatalf("Classify = %v, want a lost connection", err)
+	if !ok || de.Reason != DisconnectConnectionLost || !errors.Is(err, failure) {
+		t.Errorf("Classify = %v, want a lost connection naming %v", err, failure)
 	}
 }

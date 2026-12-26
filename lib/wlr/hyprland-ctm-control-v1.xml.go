@@ -33,22 +33,19 @@ func NewCtmControlManagerV1(ctx *Context) *CtmControlManagerV1 {
 }
 
 // SetCtmForOutput set the CTM of an output
-func (p *CtmControlManagerV1) SetCtmForOutput(Output *Output, Mat0 float32, Mat1 float32, Mat2 float32, Mat3 float32, Mat4 float32, Mat5 float32, Mat6 float32, Mat7 float32, Mat8 float32) error {
-
-	return p.Context().SendRequest(p, 0, Output, Mat0, Mat1, Mat2, Mat3, Mat4, Mat5, Mat6, Mat7, Mat8)
+func (p *CtmControlManagerV1) SetCtmForOutput(Output *Output, Mat0 float32, Mat1 float32, Mat2 float32, Mat3 float32, Mat4 float32, Mat5 float32, Mat6 float32, Mat7 float32, Mat8 float32) {
+	p.Context().SendRequest(p, 0, Output, Mat0, Mat1, Mat2, Mat3, Mat4, Mat5, Mat6, Mat7, Mat8)
 }
 
 // Commit commit the pending state
-func (p *CtmControlManagerV1) Commit() error {
-
-	return p.Context().SendRequest(p, 1)
+func (p *CtmControlManagerV1) Commit() {
+	p.Context().SendRequest(p, 1)
 }
 
 // Destroy destroy the manager
-func (p *CtmControlManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 2)
+func (p *CtmControlManagerV1) Destroy() {
+	p.Context().SendRequest(p, 2)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object CtmControlManagerV1

@@ -22,16 +22,16 @@ func NewZxdgOutputManagerV1(ctx *Context) *ZxdgOutputManagerV1 {
 }
 
 // Destroy destroy the xdg_output_manager object
-func (p *ZxdgOutputManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZxdgOutputManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetOutput create an xdg output from a wl_output
-func (p *ZxdgOutputManagerV1) GetOutput(Output *Output) (*ZxdgOutputV1, error) {
+func (p *ZxdgOutputManagerV1) GetOutput(Output *Output) *ZxdgOutputV1 {
 	retId := NewZxdgOutputV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Output)
+	p.Context().SendRequest(p, 1, retId, Output)
+	return retId
 }
 
 // Dispatch dispatches event for object ZxdgOutputManagerV1
@@ -70,10 +70,9 @@ func NewZxdgOutputV1(ctx *Context) *ZxdgOutputV1 {
 }
 
 // Destroy destroy the xdg_output object
-func (p *ZxdgOutputV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZxdgOutputV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZxdgOutputV1

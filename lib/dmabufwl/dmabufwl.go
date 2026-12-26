@@ -4,7 +4,6 @@
 package dmabufwl
 
 import (
-	"fmt"
 	"math"
 
 	"github.com/stubbedev/lys/lib/dmabuf"
@@ -17,16 +16,10 @@ func Params(mgr *wlr.ZwpDmabufV1, b dmabuf.Buffer) (*wlr.ZwpBufferParamsV1, erro
 	if err := b.Validate(); err != nil {
 		return nil, err
 	}
-	params, err := mgr.CreateParams()
-	if err != nil {
-		return nil, fmt.Errorf("dmabuf: create params: %w", err)
-	}
+	params := mgr.CreateParams()
 	hi, lo := uint32(b.Modifier>>32), uint32(b.Modifier&math.MaxUint32)
 	for i, p := range b.Planes {
-		if err := params.Add(uintptr(p.FD), uint32(i), p.Offset, p.Stride, hi, lo); err != nil {
-			_ = params.Destroy()
-			return nil, fmt.Errorf("dmabuf: plane %d: %w", i, err)
-		}
+		params.Add(uintptr(p.FD), uint32(i), p.Offset, p.Stride, hi, lo)
 	}
 	return params, nil
 }

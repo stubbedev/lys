@@ -19,28 +19,24 @@ type fakePlane struct {
 	destroyed bool
 }
 
-func (p *fakePlane) Map() error {
+func (p *fakePlane) Map() {
 	p.mapped = true
 	p.sends = append(p.sends, "map")
-	return nil
 }
 
-func (p *fakePlane) Unmap() error {
+func (p *fakePlane) Unmap() {
 	p.mapped = false
 	p.sends = append(p.sends, "unmap")
-	return nil
 }
 
-func (p *fakePlane) Move(x, y int) error {
+func (p *fakePlane) Move(x, y int) {
 	p.state.at.X, p.state.at.Y = x, y
 	p.sends = append(p.sends, "move")
-	return nil
 }
 
-func (p *fakePlane) Resize(w, h int) error {
+func (p *fakePlane) Resize(w, h int) {
 	p.state.at.W, p.state.at.H = w, h
 	p.sends = append(p.sends, "resize")
-	return nil
 }
 
 func (p *fakePlane) SetShape(rects []render.Rect) error {
@@ -55,12 +51,11 @@ func (p *fakePlane) SetAlpha(alpha float64) error {
 	return nil
 }
 
-func (p *fakePlane) Commit() error {
+func (p *fakePlane) Commit() {
 	if p.mapped {
 		p.commits = append(p.commits, p.state)
 	}
 	p.sends = append(p.sends, "commit")
-	return nil
 }
 
 func (p *fakePlane) Destroy() error {

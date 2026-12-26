@@ -35,16 +35,16 @@ func NewWpContentTypeManagerV1(ctx *Context) *WpContentTypeManagerV1 {
 }
 
 // Destroy destroy the content type manager object
-func (p *WpContentTypeManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpContentTypeManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetSurfaceType create a new content type object
-func (p *WpContentTypeManagerV1) GetSurfaceType(Surface *Surface) (*WpContentTypeV1, error) {
+func (p *WpContentTypeManagerV1) GetSurfaceType(Surface *Surface) *WpContentTypeV1 {
 	retId := NewWpContentTypeV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Surface)
+	p.Context().SendRequest(p, 1, retId, Surface)
+	return retId
 }
 
 // Dispatch dispatches event for object WpContentTypeManagerV1
@@ -67,16 +67,14 @@ func NewWpContentTypeV1(ctx *Context) *WpContentTypeV1 {
 }
 
 // Destroy destroy the content type object
-func (p *WpContentTypeV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpContentTypeV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetType specify the content type
-func (p *WpContentTypeV1) SetType(Type uint32) error {
-
-	return p.Context().SendRequest(p, 1, Type)
+func (p *WpContentTypeV1) SetType(Type uint32) {
+	p.Context().SendRequest(p, 1, Type)
 }
 
 // Dispatch dispatches event for object WpContentTypeV1

@@ -6,19 +6,13 @@
 package presentpace
 
 import (
-	"errors"
 	"time"
 
-	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/ui/internal/framepace"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
-
-// ErrNoPresentation is a feedback request on a compositor without
-// wp_presentation.
-var ErrNoPresentation = errors.New("presentpace: compositor has no wp_presentation")
 
 // Surface is one surface's pacing. NewSurface makes one, which paces
 // with no lead and runs no callbacks when a commit is shown.
@@ -63,13 +57,8 @@ func (s *Surface) Follow(sess *wlsession.Session, surf *wl.Surface) {
 	if m == nil {
 		return
 	}
-	d, err := m.GetDeadline(surf)
-	if err != nil {
-		debug.Log("frame", "follow the surface's commit deadline: %v", err)
-		return
-	}
-	d.AddLeadHandler(s)
-	s.deadline = d
+	s.deadline = m.GetDeadline(surf)
+	s.deadline.AddLeadHandler(s)
 }
 
 // HandleLysCommitDeadlineV1Lead implements wlr.LysCommitDeadlineV1LeadHandler.
@@ -82,9 +71,7 @@ func (s *Surface) Close() {
 	if s.deadline == nil {
 		return
 	}
-	if err := s.deadline.Destroy(); err != nil {
-		debug.Log("frame", "stop following the surface's commit deadline: %v", err)
-	}
+	s.deadline.Destroy()
 	s.deadline = nil
 }
 
@@ -110,20 +97,17 @@ func (s *Surface) Release(c *Commit) {
 }
 
 // Request asks sess's wp_presentation for the feedback of surf's next
-// commit, or fails with ErrNoPresentation.
-func (c *Commit) Request(sess *wlsession.Session, surf *wl.Surface) error {
+// commit; false on a compositor without it.
+func (c *Commit) Request(sess *wlsession.Session, surf *wl.Surface) bool {
 	pr := sess.Presentation()
 	if pr == nil {
-		return ErrNoPresentation
+		return false
 	}
-	fb, err := pr.Feedback(surf)
-	if err != nil {
-		return err
-	}
+	fb := pr.Feedback(surf)
 	c.fb, c.sess = fb, sess
 	fb.AddPresentedHandler(c)
 	fb.AddDiscardedHandler(c)
-	return nil
+	return true
 }
 
 // Plan records the frame the commit carries, after Pacer.Committed.

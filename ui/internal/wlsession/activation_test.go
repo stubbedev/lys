@@ -7,46 +7,35 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
+	"github.com/stubbedev/lys/lib/wltest"
 )
 
 // fakeActivationToken records one token object's requests and keeps
 // the done listener the session registered.
 type fakeActivationToken struct {
-	serial     uint32
-	seat       *wl.Seat
-	surface    *wl.Surface
-	committed  int
-	destroyed  int
-	commitErr  error
-	serialErr  error
-	surfaceErr error
-	doneH      wlr.ActivationTokenV1DoneHandler
+	serial    uint32
+	seat      *wl.Seat
+	surface   *wl.Surface
+	committed int
+	destroyed int
+	doneH     wlr.ActivationTokenV1DoneHandler
 }
 
-func (f *fakeActivationToken) SetSerial(serial uint32, seat *wl.Seat) error {
-	if f.serialErr != nil {
-		return f.serialErr
-	}
+func (f *fakeActivationToken) SetSerial(serial uint32, seat *wl.Seat) {
 	f.serial, f.seat = serial, seat
-	return nil
 }
 
-func (f *fakeActivationToken) SetAppId(string) error { return nil }
+func (f *fakeActivationToken) SetAppId(string) {}
 
-func (f *fakeActivationToken) SetSurface(surface *wl.Surface) error {
-	if f.surfaceErr != nil {
-		return f.surfaceErr
-	}
+func (f *fakeActivationToken) SetSurface(surface *wl.Surface) {
 	f.surface = surface
-	return nil
 }
 
-func (f *fakeActivationToken) Commit() error {
+func (f *fakeActivationToken) Commit() {
 	f.committed++
-	return f.commitErr
 }
 
-func (f *fakeActivationToken) Destroy() error { f.destroyed++; return nil }
+func (f *fakeActivationToken) Destroy() { f.destroyed++ }
 
 func (f *fakeActivationToken) AddDoneHandler(h wlr.ActivationTokenV1DoneHandler) { f.doneH = h }
 
@@ -55,10 +44,6 @@ func (f *fakeActivationToken) AddDoneHandler(h wlr.ActivationTokenV1DoneHandler)
 type fakeActivation struct {
 	tokens      []*fakeActivationToken
 	activations []activationCall
-	tokenErr    error
-	commitErr   error
-	serialErr   error
-	surfaceErr  error
 }
 
 type activationCall struct {
@@ -66,18 +51,14 @@ type activationCall struct {
 	surface *wl.Surface
 }
 
-func (f *fakeActivation) GetActivationToken() (activationTokenAPI, error) {
-	if f.tokenErr != nil {
-		return nil, f.tokenErr
-	}
-	t := &fakeActivationToken{commitErr: f.commitErr, serialErr: f.serialErr, surfaceErr: f.surfaceErr}
+func (f *fakeActivation) GetActivationToken() activationTokenAPI {
+	t := &fakeActivationToken{}
 	f.tokens = append(f.tokens, t)
-	return t, nil
+	return t
 }
 
-func (f *fakeActivation) Activate(token string, surface *wl.Surface) error {
+func (f *fakeActivation) Activate(token string, surface *wl.Surface) {
 	f.activations = append(f.activations, activationCall{token, surface})
-	return nil
 }
 
 // TestActivationIsOptional pins the bind-or-skip contract: the
@@ -157,66 +138,34 @@ func TestActivationTokenFlow(t *testing.T) {
 	}
 }
 
-// TestActivationTokenCommitFailure rolls a failed commit back: the
-// token object is destroyed, the request leaves the in-flight list,
-// and done hears the failure.
-func TestActivationTokenCommitFailure(t *testing.T) {
+// A request on a connection that ended is rolled back: the token object
+// is destroyed, only the requests before it stay in flight, and done
+// hears the failure once.
+func TestActivationTokenOnAnEndedConnection(t *testing.T) {
 	s := &Session{seat: &wl.Seat{}}
-	good := &fakeActivation{}
-	s.activation = good
+	fake := &fakeActivation{}
+	s.activation = fake
 	s.RequestActivationToken(nil, 5, func(string, error) {})
-	if len(s.activationTokens) != 1 || good.tokens[0].destroyed != 0 {
+	if len(s.activationTokens) != 1 || fake.tokens[0].destroyed != 0 {
 		t.Fatalf("healthy request not in flight: %+v", s.activationTokens)
 	}
 
-	broken := &fakeActivation{commitErr: errors.New("commit failed")}
-	s.activation = broken
-	var failed error
-	s.RequestActivationToken(nil, 6, func(_ string, err error) { failed = err })
-	if failed == nil {
-		t.Error("a failed commit was not reported")
+	s.Display = wltest.EndedDisplay(t)
+	var answers []error
+	s.RequestActivationToken(&wl.Surface{}, 6, func(token string, err error) {
+		if token != "" {
+			t.Errorf("a token %q from an ended connection", token)
+		}
+		answers = append(answers, err)
+	})
+	if len(answers) != 1 || !errors.Is(answers[0], s.SendErr()) {
+		t.Errorf("answers %v, want %v once", answers, s.SendErr())
 	}
-	if len(broken.tokens) != 1 || broken.tokens[0].destroyed != 1 {
-		t.Fatal("failed commit left the token object alive")
+	if len(fake.tokens) != 2 || fake.tokens[1].destroyed != 1 {
+		t.Fatal("the failed request left its token object alive")
 	}
 	if len(s.activationTokens) != 1 {
 		t.Errorf("in-flight requests = %d, want only the healthy one", len(s.activationTokens))
-	}
-}
-
-func TestActivationTokenAnchorFailure(t *testing.T) {
-	setSerial := errors.New("set_serial failed")
-	setSurface := errors.New("set_surface failed")
-	for _, tc := range []struct {
-		name  string
-		fake  *fakeActivation
-		want  error
-		names string
-	}{
-		{"serial", &fakeActivation{serialErr: setSerial}, setSerial, "serial 42"},
-		{"surface", &fakeActivation{surfaceErr: setSurface}, setSurface, "surface 9"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := &Session{seat: &wl.Seat{}}
-			s.activation = tc.fake
-			surf := &wl.Surface{}
-			surf.SetId(9)
-			var token string
-			var got error
-			calls := 0
-			s.RequestActivationToken(surf, 42, func(tok string, err error) { token, got = tok, err; calls++ })
-			if calls != 1 || !errors.Is(got, tc.want) || token != "" {
-				t.Fatalf("done ran %d times with %q, %v; want once with %v", calls, token, got, tc.want)
-			}
-			if !strings.Contains(got.Error(), tc.names) {
-				t.Errorf("error %q does not name the %s", got, tc.names)
-			}
-			tok := tc.fake.tokens[0]
-			if tok.committed != 0 || tok.destroyed != 1 || len(s.activationTokens) != 0 {
-				t.Errorf("committed %d, destroyed %d, in flight %d; want an unanchored token never committed and torn down",
-					tok.committed, tok.destroyed, len(s.activationTokens))
-			}
-		})
 	}
 }
 
@@ -240,6 +189,10 @@ func TestActivateSpendsToken(t *testing.T) {
 	s.Activate(nil, "tok")
 	if len(fake.activations) != 1 {
 		t.Error("nil surface must not reach the wire")
+	}
+	s.Activate(surf, strings.Repeat("t", wl.MaxString+1))
+	if len(fake.activations) != 1 {
+		t.Error("a token longer than the wire takes must not reach it")
 	}
 }
 

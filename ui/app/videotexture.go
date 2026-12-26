@@ -152,9 +152,7 @@ func (s *textureSurface) Present(f *gpu.VideoFrame) (bool, error) {
 	case !drawn:
 		return false, nil
 	}
-	if err := s.show(i, s.damage[0].Dx(), s.damage[0].Dy()); err != nil {
-		return false, err
-	}
+	s.show(i, s.damage[0].Dx(), s.damage[0].Dy())
 	return true, nil
 }
 

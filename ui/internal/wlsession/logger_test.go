@@ -2,7 +2,6 @@ package wlsession
 
 import (
 	"bytes"
-	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -90,20 +89,15 @@ func (c *capturedOutput) Stdout() string {
 }
 
 // driveLifecycle walks one fake session through the states that emit
-// library output: an optional global bind, the post-registry scan for
-// missing optional globals, the compositor raising a fatal protocol
-// error, and teardown. No compositor and no wire objects: every step
-// is the same code path a live connection runs (bindFailed is the
-// funnel of every optional bind site; Close is nil-safe on a session
-// that never fully connected). In a prod build (no lysdebug tag) the
+// library output: the post-registry scan for missing optional globals,
+// the compositor raising a fatal protocol error, and teardown. No compositor and no wire objects: every step
+// is the same code path a live connection runs (Close is nil-safe on a
+// session that never fully connected). In a prod build (no lysdebug tag) the
 // trace facility at these sites is compiled out, so only the injected
 // logger can produce output.
 func driveLifecycle(t *testing.T) {
 	t.Helper()
 	s := &Session{globals: make(map[string]bool), ifaceNames: make(map[uint32]string)}
-
-	// Bind: an advertised optional global refuses the bind.
-	s.bindFailed("xdg_activation_v1", errors.New("version unsupported"))
 
 	// Optional globals missing: the scan Connect runs after the
 	// registry burst (globals empty — a compositor with none of them).
@@ -148,10 +142,9 @@ func TestLifecycleSilentByDefault(t *testing.T) {
 	}
 }
 
-// TestLifecycleInjectedLogger pins the levels contract: the bind
-// failure is Warn (degraded but running), the missing optional
-// protocols are Debug chatter, the compositor's fatal protocol error
-// is Error (terminal), and nothing is ever Info.
+// TestLifecycleInjectedLogger pins the levels contract: the missing
+// optional protocols are Debug chatter, the compositor's fatal protocol
+// error is Error (terminal), and nothing is ever Info.
 func TestLifecycleInjectedLogger(t *testing.T) {
 	var buf bytes.Buffer
 	SetLogger(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
@@ -160,13 +153,8 @@ func TestLifecycleInjectedLogger(t *testing.T) {
 	driveLifecycle(t)
 	got := buf.String()
 
-	for _, want := range []string{
-		`level=WARN msg="wlsession: optional global bind failed; feature disabled" global=xdg_activation_v1`,
-		`level=ERROR msg="wlsession: compositor fatal protocol error"`,
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("log missing %q\nfull output:\n%s", want, got)
-		}
+	if want := `level=ERROR msg="wlsession: compositor fatal protocol error"`; !strings.Contains(got, want) {
+		t.Errorf("log missing %q\nfull output:\n%s", want, got)
 	}
 	if n := strings.Count(got, `level=DEBUG msg="wlsession: optional protocol not advertised"`); n != len(optionalGlobals) {
 		t.Errorf("missing-optional Debug records = %d, want %d (one per optional global)\nfull output:\n%s",
@@ -199,8 +187,8 @@ func TestNilLoggerDiscards(t *testing.T) {
 }
 
 // TestDebugChatterBelowWarnLevel: an application running its logger at
-// the usual Warn threshold hears the warnings and the terminal error
-// but none of the protocol chatter.
+// the usual Warn threshold hears the terminal error but none of the
+// protocol chatter.
 func TestDebugChatterBelowWarnLevel(t *testing.T) {
 	var buf bytes.Buffer
 	SetLogger(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
@@ -212,8 +200,8 @@ func TestDebugChatterBelowWarnLevel(t *testing.T) {
 	if strings.Contains(got, "level=DEBUG") {
 		t.Errorf("Debug chatter passed a Warn-level handler:\n%s", got)
 	}
-	if !strings.Contains(got, `level=WARN`) || !strings.Contains(got, `level=ERROR`) {
-		t.Errorf("Warn/Error records missing at a Warn threshold:\n%s", got)
+	if !strings.Contains(got, `level=ERROR`) {
+		t.Errorf("the Error record is missing at a Warn threshold:\n%s", got)
 	}
 }
 

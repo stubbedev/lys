@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/internal/xfer"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -20,7 +21,6 @@ type fakeOffer struct {
 	accepts    []acceptCall
 	setActions [][2]uint32
 	received   []string
-	receiveErr error
 	finished   int
 }
 
@@ -29,22 +29,19 @@ type acceptCall struct {
 	mime   string
 }
 
-func (f *fakeOffer) Accept(serial uint32, mimeType string) error {
+func (f *fakeOffer) Accept(serial uint32, mimeType string) {
 	f.accepts = append(f.accepts, acceptCall{serial, mimeType})
-	return nil
 }
 
-func (f *fakeOffer) SetActions(dndActions, preferredAction uint32) error {
+func (f *fakeOffer) SetActions(dndActions, preferredAction uint32) {
 	f.setActions = append(f.setActions, [2]uint32{dndActions, preferredAction})
-	return nil
 }
 
-func (f *fakeOffer) Receive(mimeType string, fd uintptr) error {
+func (f *fakeOffer) Receive(mimeType string, fd uintptr) {
 	f.received = append(f.received, mimeType)
-	return f.receiveErr
 }
 
-func (f *fakeOffer) Finish() error { f.finished++; return nil }
+func (f *fakeOffer) Finish() { f.finished++ }
 
 // fakeSource records the requests the controller sends to one source.
 type fakeSource struct {
@@ -53,17 +50,15 @@ type fakeSource struct {
 	destroyed int
 }
 
-func (f *fakeSource) Offer(mimeType string) error {
+func (f *fakeSource) Offer(mimeType string) {
 	f.offers = append(f.offers, mimeType)
-	return nil
 }
 
-func (f *fakeSource) SetActions(dndActions uint32) error {
+func (f *fakeSource) SetActions(dndActions uint32) {
 	f.actions = append(f.actions, dndActions)
-	return nil
 }
 
-func (f *fakeSource) Destroy() error { f.destroyed++; return nil }
+func (f *fakeSource) Destroy() { f.destroyed++ }
 
 func (f *fakeSource) AddSendHandler(wl.DataSourceSendHandler)                         {}
 func (f *fakeSource) AddCancelledHandler(wl.DataSourceCancelledHandler)               {}
@@ -76,17 +71,15 @@ func (f *fakeSource) AddActionHandler(wl.DataSourceActionHandler)               
 // identity the controller only names in start_drag.
 type fakeMaker struct {
 	src *fakeSource
-	err error
 }
 
-func (m fakeMaker) CreateDataSource() (*wl.DataSource, sourceAPI, error) {
-	return &wl.DataSource{}, m.src, m.err
+func (m fakeMaker) CreateDataSource() (*wl.DataSource, sourceAPI) {
+	return &wl.DataSource{}, m.src
 }
 
 // fakeDevice records start_drag requests.
 type fakeDevice struct {
 	drags []dragCall
-	err   error
 }
 
 type dragCall struct {
@@ -95,9 +88,8 @@ type dragCall struct {
 	serial       uint32
 }
 
-func (d *fakeDevice) StartDrag(source *wl.DataSource, origin, icon *wl.Surface, serial uint32) error {
+func (d *fakeDevice) StartDrag(source *wl.DataSource, origin, icon *wl.Surface, serial uint32) {
 	d.drags = append(d.drags, dragCall{source, origin, icon, serial})
-	return d.err
 }
 
 // recordingTarget plays a drop target and records what it received.
@@ -314,6 +306,7 @@ func TestDropDeliversOnlyWhenAccepted(t *testing.T) {
 // its source factory at the given data-device version.
 func newSourceController(dev *fakeDevice, src *fakeSource, version uint32) *Controller {
 	return &Controller{
+		sess:    &wlsession.Session{},
 		dev:     dev,
 		invoke:  func(fn func()) { fn() },
 		timeout: xfer.DefaultTimeout,
@@ -426,12 +419,12 @@ type destroyRecorder struct {
 
 func (d *destroyRecorder) Surface() *wl.Surface { return d.surf }
 
-func (d *destroyRecorder) Destroy() error { d.destroyed++; return nil }
+func (d *destroyRecorder) Destroy() { d.destroyed++ }
 
-func TestStartDragDeviceErrorConcludes(t *testing.T) {
-	dev := &fakeDevice{err: errors.New("boom")}
+func TestStartDragOnAnEndedConnectionConcludes(t *testing.T) {
 	src := &fakeSource{}
-	c := newSourceController(dev, src, minActionVersion)
+	c := newSourceController(&fakeDevice{}, src, minActionVersion)
+	c.sess.Display = wltest.EndedDisplay(t)
 	concluded := -1
 	err := c.StartDrag(StartConfig{
 		GrabSerial: 7,
@@ -440,8 +433,8 @@ func TestStartDragDeviceErrorConcludes(t *testing.T) {
 			OnDone:  func(a transfer.Action) { concluded = boolInt(a != transfer.ActionNone) },
 		},
 	})
-	if err == nil {
-		t.Fatal("StartDrag succeeded despite the device error")
+	if want := c.sess.SendErr(); !errors.Is(err, want) {
+		t.Fatalf("StartDrag = %v, want %v", err, want)
 	}
 	if concluded != 0 {
 		t.Errorf("OnDone(dropped=%d), want 0 for a drag that never started", concluded)
@@ -591,7 +584,8 @@ func TestReadPayloadRequiresADrag(t *testing.T) {
 		t.Errorf("no drag = %v, want ErrNoPayload", r.err)
 	}
 	// An accepted drag whose receive fails surfaces the error.
-	c.dragOffer = &fakeOffer{receiveErr: errors.New("no fd")}
+	c.dragOffer = &fakeOffer{}
+	c.sess.Display = wltest.EndedDisplay(t)
 	c.accepted = "a/b"
 	if r := readPayload(t, c, "a/b"); r.err == nil {
 		t.Error("failed receive returned no error")

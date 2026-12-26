@@ -104,7 +104,7 @@ func (c *Client) dmabufFormat(o Output, region *image.Rectangle, cursor CursorMo
 		return DmabufFormat{}, err
 	}
 	err = c.awaitAdvertised(frameWait{client: c}, st)
-	_ = frame.Destroy()
+	frame.Destroy()
 	if err != nil {
 		// A failed probe is transient: do not cache it.
 		return DmabufFormat{}, err
@@ -179,7 +179,7 @@ func (c *Client) ImportDmabuf(d dmabuf.Buffer) (*DmabufBuffer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("capture: %w", err)
 	}
-	defer func() { _ = params.Destroy() }()
+	defer params.Destroy()
 	st := &paramsState{}
 	params.AddCreatedHandler(st)
 	params.AddFailedHandler(st)
@@ -187,9 +187,7 @@ func (c *Client) ImportDmabuf(d dmabuf.Buffer) (*DmabufBuffer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("capture: dmabuf %dx%d: %w", d.Width, d.Height, err)
 	}
-	if err := params.Create(size[0], size[1], uint32(d.Format), 0); err != nil {
-		return nil, fmt.Errorf("capture: dmabuf create: %w", err)
-	}
+	params.Create(size[0], size[1], uint32(d.Format), 0)
 	if err := c.roundtrip(); err != nil {
 		return nil, err
 	}
@@ -208,7 +206,7 @@ func (b *DmabufBuffer) Destroy() {
 	b.client.mu.Lock()
 	defer b.client.mu.Unlock()
 	if b.wl != nil && !b.client.closed {
-		_ = b.wl.Destroy()
+		b.wl.Destroy()
 	}
 	b.wl = nil
 }
@@ -321,7 +319,7 @@ func (s *ScreencopySession) Capture(buf *DmabufBuffer) (FrameInfo, error) {
 	if err != nil {
 		return FrameInfo{}, err
 	}
-	defer func() { _ = frame.Destroy() }()
+	defer frame.Destroy()
 	wait := frameWait{client: c, yield: true, quit: &s.closing}
 	if err := c.awaitAdvertised(wait, st); err != nil {
 		return FrameInfo{}, c.screencopyFailed(s.output, err)
@@ -362,7 +360,8 @@ func (s *ScreencopySession) Close() error {
 	if s.closing.Swap(true) {
 		return nil
 	}
-	if _, err := s.client.display.Sync(); err != nil {
+	s.client.display.Sync()
+	if err := s.client.ctx.Err(); err != nil {
 		return fmt.Errorf("capture: wake the screencopy session's capture: %w", err)
 	}
 	return nil

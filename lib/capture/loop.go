@@ -76,7 +76,7 @@ func (l *captureLoop) stop() bool {
 // static source dispatches the sync's reply, an event, and sees interrupt.
 func (l *captureLoop) wake() {
 	l.interrupt.Store(true)
-	_, _ = l.client.display.Sync()
+	l.client.display.Sync()
 }
 
 // wait is how the loop waits for a frame: holding the client, until the

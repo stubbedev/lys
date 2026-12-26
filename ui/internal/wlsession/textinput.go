@@ -69,13 +69,13 @@ func (c IMEContent) contentType() (hint, purpose uint32) {
 // textInputAPI is the text input's request side; tests substitute a
 // recorder.
 type textInputAPI interface {
-	Enable() error
-	Disable() error
-	SetChangeCause(cause uint32) error
-	SetContentType(hint, purpose uint32) error
-	SetSurroundingText(text string, cursor, anchor int32) error
-	SetCursorRectangle(x, y, w, h int32) error
-	Commit() error
+	Enable()
+	Disable()
+	SetChangeCause(cause uint32)
+	SetContentType(hint, purpose uint32)
+	SetSurroundingText(text string, cursor, anchor int32)
+	SetCursorRectangle(x, y, w, h int32)
+	Commit()
 }
 
 // Rect is a rectangle in surface-local coordinates.
@@ -121,9 +121,7 @@ type tiPending struct {
 func (s *Session) bindTextInputManager(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := text.NewZwpInputManagerV3(ctx)
-	if !s.bindOptional(ev, 1, mgr) {
-		return
-	}
+	s.bindGlobal(ev, 1, mgr)
 	s.textInputMgr = mgr
 	s.ensureTextInput()
 }
@@ -134,10 +132,7 @@ func (s *Session) ensureTextInput() {
 	if s.textInput != nil || s.textInputMgr == nil || s.seat == nil {
 		return
 	}
-	ti, err := s.textInputMgr.GetInput(s.seat)
-	if err != nil {
-		return
-	}
+	ti := s.textInputMgr.GetInput(s.seat)
 	s.textInput = ti
 	ti.AddEnterHandler(s)
 	ti.AddLeaveHandler(s)
@@ -163,19 +158,18 @@ func (s *Session) UpdateIME(st IMEState) {
 		return
 	}
 	if st.Enabled {
-		_ = ti.Enable()
+		ti.Enable()
 		if st.CauseOther {
-			_ = ti.SetChangeCause(text.ZwpInputV3ChangeCauseOther)
+			ti.SetChangeCause(text.ZwpInputV3ChangeCauseOther)
 		}
-		_ = ti.SetContentType(st.Content.contentType())
-		_ = ti.SetSurroundingText(st.Surrounding, intconv.Clamp[int32](st.Cursor), intconv.Clamp[int32](st.Anchor))
-		_ = ti.SetCursorRectangle(st.CursorRect.X, st.CursorRect.Y, st.CursorRect.W, st.CursorRect.H)
+		ti.SetContentType(st.Content.contentType())
+		ti.SetSurroundingText(st.Surrounding, intconv.Clamp[int32](st.Cursor), intconv.Clamp[int32](st.Anchor))
+		ti.SetCursorRectangle(st.CursorRect.X, st.CursorRect.Y, st.CursorRect.W, st.CursorRect.H)
 	} else {
-		_ = ti.Disable()
+		ti.Disable()
 	}
-	if err := ti.Commit(); err == nil {
-		s.tiSerial++
-	}
+	ti.Commit()
+	s.tiSerial++
 }
 
 // HandleZwpInputV3Enter implements text.ZwpInputV3EnterHandler: the

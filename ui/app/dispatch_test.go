@@ -73,17 +73,11 @@ func TestEventBurstCostsOneTickAndOneDraw(t *testing.T) {
 	handled := 0
 	ids := make([]uint32, 0, burst)
 	for range burst {
-		cb, err := d.Sync()
-		if err != nil {
-			t.Fatal(err)
-		}
+		cb := d.Sync()
 		cb.AddDoneHandler(burstEvent{handled: &handled, wnd: wnd, target: target})
 		ids = append(ids, readSyncID(t, srv))
 	}
-	wake, err := d.Sync()
-	if err != nil {
-		t.Fatal(err)
-	}
+	wake := d.Sync()
 	wakeID := readSyncID(t, srv)
 
 	tick := func() {

@@ -101,7 +101,7 @@ func (b *Buffer) recycle() bool { return b.dmabufs != nil && b.dmabufs.keep(b) }
 func (b *Buffer) destroy() {
 	b.closeTarget()
 	if b.WL != nil {
-		_ = b.WL.Destroy()
+		b.WL.Destroy()
 		b.WL = nil
 	}
 }

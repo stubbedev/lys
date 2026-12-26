@@ -201,23 +201,16 @@ func New(sess *wlsession.Session, clock *anim.Clock, motion *surfx.Profile, cfg 
 	if wmBase == nil {
 		return nil, errors.New("popup: compositor has no xdg_wm_base")
 	}
-	positioner, err := wmBase.CreatePositioner()
-	if err != nil {
-		return nil, fmt.Errorf("popup: create positioner: %w", err)
-	}
-	defer func() { _ = positioner.Destroy() }()
-	if err := place(positioner, cfg, sess.WmBaseVersion()); err != nil {
-		return nil, err
-	}
+	positioner := wmBase.CreatePositioner()
+	defer positioner.Destroy()
+	place(positioner, cfg, sess.WmBaseVersion())
 
-	surf, err := sess.Compositor().CreateSurface()
-	if err != nil {
-		return nil, fmt.Errorf("popup: create surface: %w", err)
-	}
+	surf := sess.Compositor().CreateSurface()
 	debug.Log("input", "popup surface %d created", surf.Id())
 	p := &Popup{WLSurface: surf, clock: clock, w: intconv.Clamp[int32](cfg.Width), h: intconv.Clamp[int32](cfg.Height), sess: sess, gravity: cfg.Gravity, gutter: cfg.Gutter, cfg: cfg}
+	var err error
 	if p.sc, err = scale.New(sess, surf, nil); err != nil {
-		_ = surf.Destroy()
+		surf.Destroy()
 		return nil, fmt.Errorf("popup: %w", err)
 	}
 	p.fx = surfx.NewCoordinator(clock, motion, cfg.Kind, p, func() anim.Motion { return widget.ThemedMotion(clock) })
@@ -228,26 +221,16 @@ func New(sess *wlsession.Session, clock *anim.Clock, motion *surfx.Profile, cfg 
 	// until changed).
 	p.sealGutter(cfg.Width, cfg.Height)
 
-	xdgSurf, err := wmBase.GetSurface(surf)
-	if err != nil {
-		return nil, fmt.Errorf("popup: get xdg surface: %w", err)
-	}
-	pop, err := xdgSurf.GetPopup(cfg.Parent, positioner)
-	if err != nil {
-		return nil, fmt.Errorf("popup: get popup: %w", err)
-	}
+	xdgSurf := wmBase.GetSurface(surf)
+	pop := xdgSurf.GetPopup(cfg.Parent, positioner)
 	// A layer-shell parent has no xdg_surface: the popup is created
 	// parentless and the layer surface adopts it (get_popup), before
 	// the grab and the mapping commit.
 	if cfg.LayerParent != nil {
-		if err := cfg.LayerParent.GetPopup(pop); err != nil {
-			return nil, fmt.Errorf("popup: layer get_popup: %w", err)
-		}
+		cfg.LayerParent.GetPopup(pop)
 	}
 	p.XdgSurface, p.XdgPopup = xdgSurf, pop
-	if err := p.setGeometry(cfg.Width, cfg.Height); err != nil {
-		return nil, fmt.Errorf("popup: window geometry: %w", err)
-	}
+	p.setGeometry(cfg.Width, cfg.Height)
 	debug.Log("input", "popup xdg_surface %d xdg_popup %d", xdgSurf.Id(), pop.Id())
 	xdgSurf.AddConfigureHandler(p)
 	pop.AddConfigureHandler(p)
@@ -263,14 +246,10 @@ func New(sess *wlsession.Session, clock *anim.Clock, motion *surfx.Profile, cfg 
 	// keeps its place after the grab.
 	if !cfg.NoGrab {
 		debug.Log("input", "popup grab serial=%d", serial)
-		if err := pop.Grab(sess.Seat(), serial); err != nil {
-			return nil, fmt.Errorf("popup: grab: %w", err)
-		}
+		pop.Grab(sess.Seat(), serial)
 		p.grabbing = true
 	}
-	if err := surf.Commit(); err != nil {
-		return nil, fmt.Errorf("popup: commit: %w", err)
-	}
+	surf.Commit()
 	return p, nil
 }
 
@@ -297,22 +276,18 @@ func (p *Popup) sealInput(shown render.Rect, w, h int) {
 	if p.WLSurface == nil || p.sess == nil {
 		return
 	}
-	region, err := p.sess.Compositor().CreateRegion()
-	if err != nil {
-		debug.Log("input", "popup input region: %v", err)
-		return
-	}
-	_ = region.Add(intconv.Clamp[int32](shown.X), intconv.Clamp[int32](shown.Y), intconv.Clamp[int32](shown.W), intconv.Clamp[int32](shown.H))
-	_ = p.WLSurface.SetInputRegion(region)
-	_ = region.Destroy()
+	region := p.sess.Compositor().CreateRegion()
+	region.Add(intconv.Clamp[int32](shown.X), intconv.Clamp[int32](shown.Y), intconv.Clamp[int32](shown.W), intconv.Clamp[int32](shown.H))
+	p.WLSurface.SetInputRegion(region)
+	region.Destroy()
 }
 
 // setGeometry makes the content inside the gutter of a w by h surface
 // the window geometry the compositor places, constrains and configures.
-func (p *Popup) setGeometry(w, h int) error {
+func (p *Popup) setGeometry(w, h int) {
 	g := max(0, p.gutter)
 	content := contentConfig(Config{Width: w, Height: h, Gutter: g})
-	return p.XdgSurface.SetWindowGeometry(intconv.Clamp[int32](g), intconv.Clamp[int32](g), intconv.Clamp[int32](content.Width), intconv.Clamp[int32](content.Height))
+	p.XdgSurface.SetWindowGeometry(intconv.Clamp[int32](g), intconv.Clamp[int32](g), intconv.Clamp[int32](content.Width), intconv.Clamp[int32](content.Height))
 }
 
 // Refit re-places the popup against anchor at a new size
@@ -334,18 +309,12 @@ func (p *Popup) reposition(cfg Config) bool {
 	if p.Dismissed() || p.sess.WmBaseVersion() < repositionSince {
 		return false
 	}
-	positioner, err := p.sess.WmBase().CreatePositioner()
-	if err != nil {
-		return false
-	}
-	defer func() { _ = positioner.Destroy() }()
-	if place(positioner, cfg, p.sess.WmBaseVersion()) != nil || p.setGeometry(cfg.Width, cfg.Height) != nil {
-		return false
-	}
+	positioner := p.sess.WmBase().CreatePositioner()
+	defer positioner.Destroy()
+	place(positioner, cfg, p.sess.WmBaseVersion())
+	p.setGeometry(cfg.Width, cfg.Height)
 	p.repositions++
-	if p.XdgPopup.Reposition(positioner, p.repositions) != nil {
-		return false
-	}
+	p.XdgPopup.Reposition(positioner, p.repositions)
 	p.cfg = cfg
 	p.sealGutter(cfg.Width, cfg.Height)
 	return true
@@ -469,7 +438,7 @@ func (p *Popup) Gutter() int { return p.gutter }
 func (p *Popup) HandleSurfaceConfigure(ev xdg.SurfaceConfigureEvent) {
 	p.configured = true
 	if p.XdgSurface != nil {
-		_ = p.XdgSurface.AckConfigure(ev.Serial)
+		p.XdgSurface.AckConfigure(ev.Serial)
 	}
 	p.dirty.Store(true)
 	if p.painter != nil {
@@ -617,20 +586,18 @@ func (p *Popup) Close() {
 func (p *Popup) Destroy() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if err := p.sc.Destroy(); err != nil {
-		debug.Log("input", "popup scale objects: %v", err)
-	}
+	p.sc.Destroy()
 	if p.XdgPopup != nil {
-		_ = p.XdgPopup.Destroy()
+		p.XdgPopup.Destroy()
 		p.XdgPopup = nil
 	}
 	if p.XdgSurface != nil {
-		_ = p.XdgSurface.Destroy()
+		p.XdgSurface.Destroy()
 		p.XdgSurface = nil
 	}
 	if p.WLSurface != nil {
 		debug.Log("input", "popup %d destroyed", p.WLSurface.Id())
-		_ = p.WLSurface.Destroy()
+		p.WLSurface.Destroy()
 		p.WLSurface = nil
 	}
 }
@@ -649,15 +616,12 @@ func (p *Popup) SealInput() {
 	if p.WLSurface == nil || p.sess == nil {
 		return
 	}
-	region, err := p.sess.Compositor().CreateRegion()
-	if err != nil {
-		return
-	}
-	_ = region.Add(0, 0, 0, 0)
-	_ = p.WLSurface.SetInputRegion(region)
-	_ = region.Destroy()
+	region := p.sess.Compositor().CreateRegion()
+	region.Add(0, 0, 0, 0)
+	p.WLSurface.SetInputRegion(region)
+	region.Destroy()
 	if p.configured {
-		_ = p.WLSurface.Commit()
+		p.WLSurface.Commit()
 	}
 }
 

@@ -39,16 +39,16 @@ func NewExtBackgroundEffectManagerV1(ctx *Context) *ExtBackgroundEffectManagerV1
 }
 
 // Destroy destroy the background effect manager
-func (p *ExtBackgroundEffectManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ExtBackgroundEffectManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetExtBackgroundEffect get a background effects object
-func (p *ExtBackgroundEffectManagerV1) GetExtBackgroundEffect(Surface *Surface) (*ExtBackgroundEffectSurfaceV1, error) {
+func (p *ExtBackgroundEffectManagerV1) GetExtBackgroundEffect(Surface *Surface) *ExtBackgroundEffectSurfaceV1 {
 	retId := NewExtBackgroundEffectSurfaceV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Surface)
+	p.Context().SendRequest(p, 1, retId, Surface)
+	return retId
 }
 
 // Dispatch dispatches event for object ExtBackgroundEffectManagerV1
@@ -109,16 +109,14 @@ func NewExtBackgroundEffectSurfaceV1(ctx *Context) *ExtBackgroundEffectSurfaceV1
 }
 
 // Destroy release the blur object
-func (p *ExtBackgroundEffectSurfaceV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ExtBackgroundEffectSurfaceV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetBlurRegion set blur region
-func (p *ExtBackgroundEffectSurfaceV1) SetBlurRegion(Region *Region) error {
-
-	return p.Context().SendRequest(p, 1, Region)
+func (p *ExtBackgroundEffectSurfaceV1) SetBlurRegion(Region *Region) {
+	p.Context().SendRequest(p, 1, Region)
 }
 
 // Dispatch dispatches event for object ExtBackgroundEffectSurfaceV1

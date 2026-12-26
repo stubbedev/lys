@@ -168,7 +168,7 @@ type hostWindow struct {
 	// limits are clamped before layout and buffers see them. Nil for
 	// hosts without limits (layer surfaces).
 	limits     func() (minW, minH, maxW, maxH int)
-	publishMin func(widget.Size) error
+	publishMin func(widget.Size)
 	minSent    widget.Size
 	// startResize engages the compositor's interactive resize grab;
 	// nil for hosts without edges (layer surfaces). startMove is its
@@ -312,8 +312,8 @@ func (a *Application) newHostWindow(host surfaceOwner, initialScale int, root wi
 		w.minSent = widget.Size{W: minW, H: minH}
 	}
 	if mp, ok := host.(minPublisher); ok {
-		w.publishMin = func(s widget.Size) error {
-			return mp.PublishMinSize(intconv.Clamp[uint32](s.W), intconv.Clamp[uint32](s.H))
+		w.publishMin = func(s widget.Size) {
+			mp.PublishMinSize(intconv.Clamp[uint32](s.W), intconv.Clamp[uint32](s.H))
 		}
 	}
 	if rz, ok := host.(resizer); ok {
@@ -322,18 +322,14 @@ func (a *Application) newHostWindow(host surfaceOwner, initialScale int, root wi
 			if seat == nil {
 				return
 			}
-			if err := rz.Resize(seat, serial, edges); err != nil {
-				debug.Log("input", "interactive resize: %v", err)
-			}
+			rz.Resize(seat, serial, edges)
 		}
 		w.startMove = func(serial uint32) {
 			seat := sess.Seat()
 			if seat == nil {
 				return
 			}
-			if err := rz.Move(seat, serial); err != nil {
-				debug.Log("input", "interactive move: %v", err)
-			}
+			rz.Move(seat, serial)
 		}
 	}
 	if sd, ok := host.(serverDecorated); ok {
@@ -463,15 +459,11 @@ func (w *hostWindow) hostRoot() {
 func (w *hostWindow) release(reclaimed func()) {
 	w.pacing.Close()
 	if w.feedbackWatch != nil {
-		if err := w.feedbackWatch.Destroy(); err != nil {
-			debug.Log("gpu", "stop following the surface's dmabuf feedback: %v", err)
-		}
+		w.feedbackWatch.Destroy()
 		w.feedbackWatch = nil
 	}
 	if w.sc != nil {
-		if err := w.sc.Destroy(); err != nil {
-			debug.Log("frame", "destroy the scale objects: %v", err)
-		}
+		w.sc.Destroy()
 	}
 	if w.unhost != nil {
 		w.unhost()
@@ -490,9 +482,7 @@ func (w *hostWindow) release(reclaimed func()) {
 	if w.dnd != nil {
 		w.dnd.Bind(w.host.HostSurface(), nil)
 	}
-	if err := w.surfSync.Close(); err != nil {
-		debug.Log("frame", "destroy the explicit sync object: %v", err)
-	}
+	w.surfSync.Close()
 	if err := w.frost.close(); err != nil {
 		debug.Log("frame", "destroy the frost planes: %v", err)
 	}
@@ -571,26 +561,16 @@ func (w *hostWindow) applyInputRegion() {
 	if w.regionSet && slices.Equal(want, w.inputRegion) {
 		return
 	}
-	region, err := w.sess.Compositor().CreateRegion()
-	if err != nil {
-		debug.Log("input", "input region: %v", err)
-		return
-	}
-	defer func() { _ = region.Destroy() }()
+	region := w.sess.Compositor().CreateRegion()
+	defer region.Destroy()
 	rects := want
 	if len(rects) == 0 {
 		rects = []render.Rect{{W: math.MaxInt32 / 2, H: math.MaxInt32 / 2}}
 	}
 	for _, r := range rects {
-		if err := region.Add(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y), intconv.Clamp[int32](r.W), intconv.Clamp[int32](r.H)); err != nil {
-			debug.Log("input", "input region: %v", err)
-			return
-		}
+		region.Add(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y), intconv.Clamp[int32](r.W), intconv.Clamp[int32](r.H))
 	}
-	if err := w.host.HostSurface().SetInputRegion(region); err != nil {
-		debug.Log("input", "input region: %v", err)
-		return
-	}
+	w.host.HostSurface().SetInputRegion(region)
 	w.inputRegion, w.regionSet = slices.Clone(want), true
 }
 
@@ -632,14 +612,11 @@ func (w *hostWindow) SealInput() {
 	if w.sess == nil {
 		return
 	}
-	region, err := w.sess.Compositor().CreateRegion()
-	if err != nil {
-		return
-	}
-	_ = region.Add(0, 0, 0, 0)
-	_ = w.host.HostSurface().SetInputRegion(region)
-	_ = region.Destroy()
-	_ = w.host.HostSurface().Commit()
+	region := w.sess.Compositor().CreateRegion()
+	region.Add(0, 0, 0, 0)
+	w.host.HostSurface().SetInputRegion(region)
+	region.Destroy()
+	w.host.HostSurface().Commit()
 }
 
 // Destroy implements surfx.Driver: the real teardown, reached only
@@ -771,12 +748,12 @@ type scaleWire interface {
 	// Apply publishes device scale frac120 for a surface of logical
 	// size w x h: the viewport destination in fractional mode, the
 	// rounded-up set_buffer_scale in integer mode.
-	Apply(frac120 uint32, w, h int) error
+	Apply(frac120 uint32, w, h int)
 	// SetTransform publishes the output transform the buffers are
 	// submitted for (rotated outputs).
-	SetTransform(t int32) error
+	SetTransform(t int32)
 	// Destroy releases the scale objects with the window.
-	Destroy() error
+	Destroy()
 }
 
 // allocator is the pool's buffer source: it always consults the
@@ -835,20 +812,17 @@ func minSizeFor(least widget.Size, minW, minH, maxW, maxH int) widget.Size {
 	return widget.Size{W: axis(least.W, minW, maxW), H: axis(least.H, minH, maxH)}
 }
 
-func (w *hostWindow) syncMinSize(width int) error {
+func (w *hostWindow) syncMinSize(width int) {
 	if w.publishMin == nil || w.limits == nil || w.styleRoot == nil {
-		return nil
+		return
 	}
 	minW, minH, maxW, maxH := w.limits()
 	want := minSizeFor(leastSize(w.styleRoot, width), minW, minH, maxW, maxH)
 	if want == w.minSent {
-		return nil
+		return
 	}
-	if err := w.publishMin(want); err != nil {
-		return fmt.Errorf("app: set_min_size %dx%d: %w", want.W, want.H, err)
-	}
+	w.publishMin(want)
 	w.minSent, w.stateOwed = want, true
-	return nil
 }
 
 // syncSize picks up a size change, a configure or a fitted layer asking
@@ -881,7 +855,7 @@ func (w *hostWindow) syncSize() bool {
 	// follow every resize, or the compositor shows the new buffer
 	// squeezed into the first size.
 	if w.sc != nil && w.scaleApplied {
-		_ = w.sc.Apply(w.frac120, bw, bh)
+		w.sc.Apply(w.frac120, bw, bh)
 	}
 	w.dirty = true
 	debug.Log("frame", "configure resize: %dx%d", bw, bh)
@@ -929,7 +903,7 @@ func (w *hostWindow) rescale(frac120 uint32) {
 	w.scale = scale.IntegerScale(frac120)
 	bw, bh := w.layoutSize()
 	if w.sc != nil {
-		_ = w.sc.Apply(frac120, bw, bh)
+		w.sc.Apply(frac120, bw, bh)
 	}
 	w.scaleApplied = true
 	w.pool.Resize(w.allocator(), buffer.DropContent)
@@ -970,18 +944,18 @@ func (w *hostWindow) crop(b *buffer.Buffer) error {
 // a wayland connection.
 type surfaceHandle interface {
 	// Attach presents b on the surface.
-	Attach(b *buffer.Buffer) error
+	Attach(b *buffer.Buffer)
 	// Damage marks rects, in buffer pixels, as changed since the last
 	// frame.
-	Damage(rects []render.Rect) error
+	Damage(rects []render.Rect)
 	// Commit applies attach and damage atomically.
-	Commit() error
+	Commit()
 	// Frame arms the compositor callback that fires ready once the
 	// frame may be followed by another.
-	Frame(done *wlsession.FrameDone) error
-	// Feedback asks for c's commit's presentation feedback, or fails
-	// with presentpace.ErrNoPresentation.
-	Feedback(c *presentpace.Commit) error
+	Frame(done *wlsession.FrameDone)
+	// Feedback asks for c's commit's presentation feedback; false where
+	// the compositor reports none.
+	Feedback(c *presentpace.Commit) bool
 	// BlurAvailable reports whether the compositor blurs behind
 	// surfaces now (its offer can come and go).
 	BlurAvailable() bool
@@ -993,7 +967,7 @@ type surfaceHandle interface {
 	// pixels) less holes holds opaque content, so the compositor can skip blending behind
 	// the surface. Double-buffered state like the scale: it applies at
 	// the next commit and only needs re-sending when the size changes.
-	SetOpaqueRegion(w, h int, holes []render.Rect) error
+	SetOpaqueRegion(w, h int, holes []render.Rect)
 }
 
 // wireSurface is the production surfaceHandle over a wl_surface.
@@ -1015,63 +989,42 @@ func (s wireSurface) SetBlurRegion(rects []render.Rect) error {
 
 // Attach implements surfaceHandle, with b's explicit synchronization points
 // where it has a timeline.
-func (s wireSurface) Attach(b *buffer.Buffer) error {
-	if err := s.wl.Attach(b.WL, 0, 0); err != nil {
-		return err
-	}
-	return s.sync.Points(s.sess.SyncobjManager(), s.wl, b)
+func (s wireSurface) Attach(b *buffer.Buffer) {
+	s.wl.Attach(b.WL, 0, 0)
+	s.sync.Points(s.sess.SyncobjManager(), s.wl, b)
 }
 
 // Damage implements surfaceHandle: one damage_buffer call per rect, in
 // buffer pixels.
-func (s wireSurface) Damage(rects []render.Rect) error {
+func (s wireSurface) Damage(rects []render.Rect) {
 	for _, r := range rects {
-		if err := s.wl.DamageBuffer(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y), intconv.Clamp[int32](r.W), intconv.Clamp[int32](r.H)); err != nil {
-			return err
-		}
+		s.wl.DamageBuffer(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y), intconv.Clamp[int32](r.W), intconv.Clamp[int32](r.H))
 	}
-	return nil
 }
 
 // Commit implements surfaceHandle.
-func (s wireSurface) Commit() error { return s.wl.Commit() }
+func (s wireSurface) Commit() { s.wl.Commit() }
 
 // Frame implements surfaceHandle.
-func (s wireSurface) Frame(done *wlsession.FrameDone) error {
-	cb, err := s.wl.Frame()
-	if err != nil {
-		return err
-	}
+func (s wireSurface) Frame(done *wlsession.FrameDone) {
+	cb := s.wl.Frame()
 	wlclient.CallbackAddListener(cb, done)
-	return nil
 }
 
-func (s wireSurface) Feedback(c *presentpace.Commit) error { return c.Request(s.sess, s.wl) }
+func (s wireSurface) Feedback(c *presentpace.Commit) bool { return c.Request(s.sess, s.wl) }
 
 // SetOpaqueRegion implements surfaceHandle: the compositor's region
 // object carries the full rect, the surface keeps a copy at
 // set_opaque_region, and the region dies right after - it is a
 // set-once-per-size message, not a long-lived proxy.
-func (s wireSurface) SetOpaqueRegion(w, h int, holes []render.Rect) error {
-	region, err := s.comp.CreateRegion()
-	if err != nil {
-		return fmt.Errorf("app: create region: %w", err)
-	}
-	if err := region.Add(0, 0, intconv.Clamp[int32](w), intconv.Clamp[int32](h)); err != nil {
-		_ = region.Destroy()
-		return fmt.Errorf("app: region add: %w", err)
-	}
+func (s wireSurface) SetOpaqueRegion(w, h int, holes []render.Rect) {
+	region := s.comp.CreateRegion()
+	region.Add(0, 0, intconv.Clamp[int32](w), intconv.Clamp[int32](h))
 	for _, r := range holes {
-		if err := region.Subtract(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y), intconv.Clamp[int32](r.W), intconv.Clamp[int32](r.H)); err != nil {
-			_ = region.Destroy()
-			return fmt.Errorf("app: region subtract: %w", err)
-		}
+		region.Subtract(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y), intconv.Clamp[int32](r.W), intconv.Clamp[int32](r.H))
 	}
-	if err := s.wl.SetOpaqueRegion(region); err != nil {
-		_ = region.Destroy()
-		return fmt.Errorf("app: set_opaque_region: %w", err)
-	}
-	return region.Destroy()
+	s.wl.SetOpaqueRegion(region)
+	region.Destroy()
 }
 
 // maxLayoutPasses bounds the re-layouts one draw runs while the tree
@@ -1091,8 +1044,7 @@ func (w *hostWindow) frameOwed() bool { return !w.framePending }
 // nothing in between - the region is surface
 // state that tracks the buffer size, not per-frame traffic. Opaque
 // windows only: a translucent background must stay blendable, so it
-// never sets a region (opaqueFor). A failed set leaves the state
-// unset, so the next frame retries.
+// never sets a region (opaqueFor).
 func (w *hostWindow) syncOpaque(bw, bh int) {
 	if !w.cfg.opaque || bw <= 0 || bh <= 0 {
 		return
@@ -1101,10 +1053,7 @@ func (w *hostWindow) syncOpaque(bw, bh int) {
 	if w.opaqueSet && bw == w.opaqueW && bh == w.opaqueH && slices.Equal(holes, w.opaqueHoles) {
 		return
 	}
-	if err := w.surf.SetOpaqueRegion(bw, bh, holes); err != nil {
-		debug.Log("frame", "opaque region: %v", err)
-		return
-	}
+	w.surf.SetOpaqueRegion(bw, bh, holes)
 	w.opaqueSet, w.opaqueW, w.opaqueH = true, bw, bh
 	w.opaqueHoles = append(w.opaqueHoles[:0], holes...)
 	debug.Log("frame", "opaque region %dx%d less %d holes", bw, bh, len(holes))
@@ -1176,9 +1125,8 @@ func (w *hostWindow) draw() bool {
 	// a surface created unconfigured has nothing to scale yet. Fractional
 	// windows have already applied theirs through rescale.
 	if w.sc != nil && !w.scaleApplied && bw > 0 && bh > 0 {
-		if err := w.sc.Apply(w.frac120, bw, bh); err == nil {
-			w.scaleApplied = true
-		}
+		w.sc.Apply(w.frac120, bw, bh)
+		w.scaleApplied = true
 	}
 	// Arrange (measures are cached per widget: a static tree costs
 	// nothing); Arrange invalidates the old rect of anything that moved,
@@ -1202,10 +1150,7 @@ func (w *hostWindow) draw() bool {
 	if report := widget.MeasureMissReport(); report != "" {
 		debug.Log("measure", "%dx%d layout missed the measure cache: %s", bw, bh, report)
 	}
-	if err := w.syncMinSize(bw); err != nil {
-		w.drawErr = err
-		return false
-	}
+	w.syncMinSize(bw)
 	w.input.rehover()
 	w.applyInputRegion()
 	// Same surface-state shape as the scale: the opaque region tracks
@@ -1300,10 +1245,7 @@ func (w *hostWindow) draw() bool {
 	}
 	w.lastDamage = append(w.lastDamage[:0], rects...)
 
-	if err := w.surf.Attach(b); err != nil {
-		w.drawErr = fmt.Errorf("app: attach: %w", err)
-		return false
-	}
+	w.surf.Attach(b)
 	if err := w.crop(b); err != nil {
 		w.drawErr = err
 		return false
@@ -1316,34 +1258,19 @@ func (w *hostWindow) draw() bool {
 		wire = append(w.wholeDamage[:0], render.Rect{W: b.Width, H: b.Height})
 		w.wholeDamage = wire
 	}
-	if err := w.surf.Damage(wire); err != nil {
-		w.drawErr = fmt.Errorf("app: damage: %w", err)
-		return false
-	}
+	w.surf.Damage(wire)
 	// The frame callback is double-buffered state: requested before the
 	// commit it rides on this frame. Requested after, it waited on a
 	// next commit that the pending callback itself held back, so a
 	// window with no animation running painted once and never again.
-	if err := w.surf.Frame(&w.frame); err != nil {
-		w.drawErr = fmt.Errorf("app: frame callback: %w", err)
-		return false
-	}
+	w.surf.Frame(&w.frame)
 	pc := w.pacing.Commit(w.takePresentWaiters())
-	switch err := w.surf.Feedback(pc); {
-	case errors.Is(err, presentpace.ErrNoPresentation):
+	if !w.surf.Feedback(pc) {
 		w.presentOnFrame = append(w.presentOnFrame, pc.Waiters...)
 		w.pacing.Release(pc)
 		pc = nil
-	case err != nil:
-		w.whenPresented = append(pc.Waiters, w.whenPresented...)
-		w.pacing.Release(pc)
-		w.drawErr = fmt.Errorf("app: presentation feedback: %w", err)
-		return false
 	}
-	if err := w.surf.Commit(); err != nil {
-		w.drawErr = fmt.Errorf("app: commit: %w", err)
-		return false
-	}
+	w.surf.Commit()
 	w.pacing.Pacer.Committed(&frame, w.anim.Now())
 	if pc != nil {
 		pc.Plan(frame)
@@ -1443,14 +1370,8 @@ func (w *hostWindow) moveGutter(layout, bounds render.Rect, move int) {
 }
 
 func (w *hostWindow) commitState() bool {
-	if err := w.surf.Frame(&w.frame); err != nil {
-		w.drawErr = fmt.Errorf("app: frame callback: %w", err)
-		return false
-	}
-	if err := w.surf.Commit(); err != nil {
-		w.drawErr = fmt.Errorf("app: commit: %w", err)
-		return false
-	}
+	w.surf.Frame(&w.frame)
+	w.surf.Commit()
 	w.stateOwed = false
 	debug.Log("frame", "surface state committed, waiting for callback")
 	w.framePending = true

@@ -85,12 +85,8 @@ func NewPainter(t *testing.T) *Painter {
 		t.Fatalf("wltest: connect: %v", err)
 	}
 	p := &Painter{t: t, display: display, ctx: display.Context()}
-	reg, err := display.GetRegistry()
-	if err != nil {
-		t.Fatalf("wltest: registry: %v", err)
-	}
-	p.reg = reg
-	wlclient.RegistryAddListener(reg, p)
+	p.reg = display.GetRegistry()
+	wlclient.RegistryAddListener(p.reg, p)
 	if err := p.roundtrip(); err != nil {
 		t.Fatalf("wltest: globals: %v", err)
 	}
@@ -113,10 +109,8 @@ func (p *Painter) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 		p.wm = wlclient.RegistryBindWmBaseInterface(p.reg, ev.Name, 1)
 		p.wm.AddPingHandler(p)
 	case "zwlr_layer_shell_v1":
-		l := wlr.NewZwlrLayerShellV1(p.ctx)
-		if p.reg.Bind(ev.Name, ev.Interface, min(ev.Version, 4), l) == nil {
-			p.layers = l
-		}
+		p.layers = wlr.NewZwlrLayerShellV1(p.ctx)
+		p.reg.Bind(ev.Name, ev.Interface, min(ev.Version, 4), p.layers)
 	case wlclient.SeatInterface:
 		if p.seat == nil {
 			p.seat = wlclient.RegistryBindSeatInterface(p.reg, ev.Name, 1)
@@ -134,13 +128,8 @@ func (p *Painter) HandleSeatCapabilities(ev wl.SeatCapabilitiesEvent) {
 	if ev.Capabilities&wl.SeatCapabilityPointer == 0 || p.pointer != nil {
 		return
 	}
-	pointer, err := p.seat.GetPointer()
-	if err != nil {
-		p.fail(fmt.Errorf("wltest: the seat's pointer: %w", err))
-		return
-	}
-	pointer.AddEnterHandler(p)
-	p.pointer = pointer
+	p.pointer = p.seat.GetPointer()
+	p.pointer.AddEnterHandler(p)
 }
 
 // HandlePointerEnter keeps the enter's serial, which setting the
@@ -155,7 +144,7 @@ func (p *Painter) HandlePointerEnter(ev wl.PointerEnterEvent) {
 func (p *Painter) HandleRegistryGlobalRemove(wl.RegistryGlobalRemoveEvent) {}
 
 // HandleWmBasePing answers the compositor's ping.
-func (p *Painter) HandleWmBasePing(ev xdg.WmBasePingEvent) { p.fail(p.wm.Pong(ev.Serial)) }
+func (p *Painter) HandleWmBasePing(ev xdg.WmBasePingEvent) { p.wm.Pong(ev.Serial) }
 
 // close closes the connection once no configure is painting.
 func (p *Painter) close() {
@@ -166,11 +155,7 @@ func (p *Painter) close() {
 }
 
 func (p *Painter) roundtrip() error {
-	cb, err := p.display.Sync()
-	if err != nil {
-		return err
-	}
-	return p.ctx.RunTill(cb)
+	return p.ctx.RunTill(p.display.Sync())
 }
 
 func (p *Painter) fail(err error) {
@@ -190,23 +175,15 @@ func (p *Painter) fail(err error) {
 func (p *Painter) Layer(anchor uint32, w, h int32, c color.RGBA) {
 	p.t.Helper()
 	s := p.newSurface(c)
-	ls, err := p.layers.GetLayerSurface(s.s, p.output, wlr.ZwlrLayerShellV1LayerOverlay, "lys-test")
-	if err != nil {
-		p.t.Fatalf("wltest: layer surface: %v", err)
-	}
-	s.layer = ls
-	ls.AddConfigureHandler(s)
+	s.layer = p.layers.GetLayerSurface(s.s, p.output, wlr.ZwlrLayerShellV1LayerOverlay, "lys-test")
+	s.layer.AddConfigureHandler(s)
 	sw, errW := intconv.Exact[uint32](w)
 	sh, errH := intconv.Exact[uint32](h)
 	if err := errors.Join(errW, errH); err != nil {
 		p.t.Fatalf("wltest: layer size %dx%d: %v", w, h, err)
 	}
-	if err := ls.SetSize(sw, sh); err != nil {
-		p.t.Fatal(err)
-	}
-	if err := ls.SetAnchor(anchor); err != nil {
-		p.t.Fatal(err)
-	}
+	s.layer.SetSize(sw, sh)
+	s.layer.SetAnchor(anchor)
 	p.show(s)
 }
 
@@ -230,7 +207,8 @@ func (p *Painter) Cursor(side int32, c color.RGBA) {
 	defer p.paintMu.Unlock()
 	s := p.newSurface(c)
 	s.w, s.h = side, side
-	if err := errors.Join(p.pointer.SetCursor(serial, s.s, side/2, side/2), s.paint()); err != nil {
+	p.pointer.SetCursor(serial, s.s, side/2, side/2)
+	if err := s.paint(); err != nil {
 		p.t.Fatalf("wltest: set a %dx%d pointer image: %v", side, side, err)
 	}
 }
@@ -245,24 +223,12 @@ func (p *Painter) Window(appID, title string, w, h int32, c color.RGBA) *Window 
 	p.t.Helper()
 	s := p.newSurface(c)
 	s.w, s.h = w, h
-	xs, err := p.wm.GetSurface(s.s)
-	if err != nil {
-		p.t.Fatalf("wltest: xdg surface: %v", err)
-	}
-	s.xs = xs
-	xs.AddConfigureHandler(s)
-	top, err := xs.GetToplevel()
-	if err != nil {
-		p.t.Fatalf("wltest: toplevel: %v", err)
-	}
-	s.top = top
-	top.AddConfigureHandler(s)
-	if err := top.SetAppId(appID); err != nil {
-		p.t.Fatal(err)
-	}
-	if err := top.SetTitle(title); err != nil {
-		p.t.Fatal(err)
-	}
+	s.xs = p.wm.GetSurface(s.s)
+	s.xs.AddConfigureHandler(s)
+	s.top = s.xs.GetToplevel()
+	s.top.AddConfigureHandler(s)
+	s.top.SetAppId(appID)
+	s.top.SetTitle(title)
 	p.show(s)
 	return &Window{s: s}
 }
@@ -282,7 +248,8 @@ func (w *Window) Fullscreen() {
 	p.t.Helper()
 	p.paintMu.Lock()
 	defer p.paintMu.Unlock()
-	if err := w.s.top.SetFullscreen(nil); err != nil {
+	w.s.top.SetFullscreen(nil)
+	if err := p.ctx.Err(); err != nil {
 		p.t.Fatalf("wltest: fullscreen the window: %v", err)
 	}
 }
@@ -306,22 +273,19 @@ func (w *Window) Close() {
 	p.paintMu.Lock()
 	defer p.paintMu.Unlock()
 	s := w.s
-	err := errors.Join(s.top.Destroy(), s.xs.Destroy(), s.s.Destroy())
+	s.top.Destroy()
+	s.xs.Destroy()
+	s.s.Destroy()
 	if s.buffer != nil {
-		err = errors.Join(err, s.buffer.Destroy())
+		s.buffer.Destroy()
 	}
-	if err != nil {
+	if err := p.ctx.Err(); err != nil {
 		p.t.Fatalf("wltest: close the window: %v", err)
 	}
 }
 
 func (p *Painter) newSurface(c color.RGBA) *painted {
-	p.t.Helper()
-	ws, err := p.comp.CreateSurface()
-	if err != nil {
-		p.t.Fatalf("wltest: surface: %v", err)
-	}
-	s := &painted{p: p, s: ws, color: c}
+	s := &painted{p: p, s: p.comp.CreateSurface(), color: c}
 	p.surface = append(p.surface, s)
 	return s
 }
@@ -331,9 +295,7 @@ func (p *Painter) newSurface(c color.RGBA) *painted {
 // surface is up.
 func (p *Painter) show(s *painted) {
 	p.t.Helper()
-	if err := s.s.Commit(); err != nil {
-		p.t.Fatal(err)
-	}
+	s.s.Commit()
 	for !s.shown {
 		if err := p.ctx.Run(); err != nil {
 			p.t.Fatalf("wltest: waiting for the first configure: %v", err)
@@ -375,7 +337,7 @@ func (s *painted) HandleZwlrLayerSurfaceV1Configure(ev wlr.ZwlrLayerSurfaceV1Con
 	if s.p.closed {
 		return
 	}
-	s.p.fail(s.layer.AckConfigure(ev.Serial))
+	s.layer.AckConfigure(ev.Serial)
 	w, errW := intconv.Exact[int32](ev.Width)
 	h, errH := intconv.Exact[int32](ev.Height)
 	if err := errors.Join(errW, errH); err != nil {
@@ -400,7 +362,7 @@ func (s *painted) HandleSurfaceConfigure(ev xdg.SurfaceConfigureEvent) {
 	if s.p.closed {
 		return
 	}
-	s.p.fail(s.xs.AckConfigure(ev.Serial))
+	s.xs.AckConfigure(ev.Serial)
 	if s.configW > 0 {
 		s.w = s.configW
 	}
@@ -437,26 +399,20 @@ func (s *painted) paint() error {
 	if err := mapped.Close(); err != nil {
 		return fmt.Errorf("wltest: unmap the buffer: %w", err)
 	}
-	pool, err := s.p.shm.CreatePool(uintptr(fd), size)
-	if err != nil {
-		return fmt.Errorf("wltest: shm pool: %w", err)
-	}
-	defer func() { _ = pool.Destroy() }()
-	buf, err := pool.CreateBuffer(0, w, h, stride, wl.ShmFormatArgb8888)
-	if err != nil {
-		return fmt.Errorf("wltest: shm buffer: %w", err)
-	}
+	pool := s.p.shm.CreatePool(uintptr(fd), size)
+	defer pool.Destroy()
+	buf := pool.CreateBuffer(0, w, h, stride, wl.ShmFormatArgb8888)
 	if s.buffer != nil {
-		_ = s.buffer.Destroy()
+		s.buffer.Destroy()
 	}
 	s.buffer = buf
-	if err := s.s.Attach(buf, 0, 0); err != nil {
-		return err
-	}
-	if err := s.s.Damage(0, 0, w, h); err != nil {
-		return err
-	}
+	s.s.Attach(buf, 0, 0)
+	s.s.Damage(0, 0, w, h)
 	s.shown = true
 	s.paints++
-	return s.s.Commit()
+	s.s.Commit()
+	if err := s.p.ctx.Err(); err != nil {
+		return fmt.Errorf("wltest: commit the %dx%d buffer: %w", w, h, err)
+	}
+	return nil
 }

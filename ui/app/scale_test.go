@@ -31,14 +31,12 @@ type fakeScaleWire struct {
 	destroyed  int
 }
 
-func (f *fakeScaleWire) Apply(frac120 uint32, w, h int) error {
+func (f *fakeScaleWire) Apply(frac120 uint32, w, h int) {
 	f.applies = append(f.applies, scaleApply{frac120, w, h})
-	return nil
 }
 
-func (f *fakeScaleWire) SetTransform(t int32) error {
+func (f *fakeScaleWire) SetTransform(t int32) {
 	f.transforms = append(f.transforms, t)
-	return nil
 }
 
 func (f *fakeScaleWire) Crops() bool { return f.viewport }
@@ -48,9 +46,8 @@ func (f *fakeScaleWire) Crop(w, h int) error {
 	return nil
 }
 
-func (f *fakeScaleWire) Destroy() error {
+func (f *fakeScaleWire) Destroy() {
 	f.destroyed++
-	return nil
 }
 
 // fracHarness extends the paint harness with a device scale and the

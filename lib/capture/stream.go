@@ -1100,7 +1100,7 @@ func (c *Client) screencopyFrames(o Output, region *image.Rectangle, cursor Curs
 		return nil, err
 	}
 	err = c.awaitAdvertised(frameWait{client: c}, st)
-	_ = frame.Destroy()
+	frame.Destroy()
 	if err != nil {
 		return nil, err
 	}
@@ -1115,7 +1115,7 @@ func (f *screencopyStream) next(wait frameWait, buf *shmBuffer, fs *frameState) 
 	if err != nil {
 		return false, err
 	}
-	defer func() { _ = frame.Destroy() }()
+	defer frame.Destroy()
 	if err := f.c.awaitAdvertised(wait, st); err != nil {
 		return false, f.c.screencopyFailed(f.output, err)
 	}

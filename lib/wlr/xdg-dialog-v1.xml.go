@@ -23,16 +23,16 @@ func NewWmDialogV1(ctx *Context) *WmDialogV1 {
 }
 
 // Destroy destroy the dialog manager object
-func (p *WmDialogV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WmDialogV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetDialog create a dialog object
-func (p *WmDialogV1) GetDialog(Toplevel *Toplevel) (*DialogV1, error) {
+func (p *WmDialogV1) GetDialog(Toplevel *Toplevel) *DialogV1 {
 	retId := NewDialogV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Toplevel)
+	p.Context().SendRequest(p, 1, retId, Toplevel)
+	return retId
 }
 
 // Dispatch dispatches event for object WmDialogV1
@@ -55,22 +55,19 @@ func NewDialogV1(ctx *Context) *DialogV1 {
 }
 
 // Destroy destroy the dialog object
-func (p *DialogV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *DialogV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetModal mark dialog as modal
-func (p *DialogV1) SetModal() error {
-
-	return p.Context().SendRequest(p, 1)
+func (p *DialogV1) SetModal() {
+	p.Context().SendRequest(p, 1)
 }
 
 // UnsetModal mark dialog as not modal
-func (p *DialogV1) UnsetModal() error {
-
-	return p.Context().SendRequest(p, 2)
+func (p *DialogV1) UnsetModal() {
+	p.Context().SendRequest(p, 2)
 }
 
 // Dispatch dispatches event for object DialogV1

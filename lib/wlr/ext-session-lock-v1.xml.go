@@ -49,16 +49,16 @@ func NewSessionLockManagerV1(ctx *Context) *SessionLockManagerV1 {
 }
 
 // Destroy destroy the session lock manager object
-func (p *SessionLockManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *SessionLockManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Lock attempt to lock the session
-func (p *SessionLockManagerV1) Lock() (*SessionLockV1, error) {
+func (p *SessionLockManagerV1) Lock() *SessionLockV1 {
 	retId := NewSessionLockV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId)
+	p.Context().SendRequest(p, 1, retId)
+	return retId
 }
 
 // Dispatch dispatches event for object SessionLockManagerV1
@@ -91,23 +91,22 @@ func NewSessionLockV1(ctx *Context) *SessionLockV1 {
 }
 
 // Destroy destroy the session lock
-func (p *SessionLockV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *SessionLockV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetLockSurface create a lock surface for a given output
-func (p *SessionLockV1) GetLockSurface(Surface *Surface, Output *Output) (*SessionLockSurfaceV1, error) {
+func (p *SessionLockV1) GetLockSurface(Surface *Surface, Output *Output) *SessionLockSurfaceV1 {
 	retId := NewSessionLockSurfaceV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Surface, Output)
+	p.Context().SendRequest(p, 1, retId, Surface, Output)
+	return retId
 }
 
 // UnlockAndDestroy unlock the session, destroying the object
-func (p *SessionLockV1) UnlockAndDestroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 2)
+func (p *SessionLockV1) UnlockAndDestroy() {
+	p.Context().SendRequest(p, 2)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object SessionLockV1
@@ -208,16 +207,14 @@ func NewSessionLockSurfaceV1(ctx *Context) *SessionLockSurfaceV1 {
 }
 
 // Destroy destroy the lock surface object
-func (p *SessionLockSurfaceV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *SessionLockSurfaceV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // AckConfigure ack a configure event
-func (p *SessionLockSurfaceV1) AckConfigure(Serial uint32) error {
-
-	return p.Context().SendRequest(p, 1, Serial)
+func (p *SessionLockSurfaceV1) AckConfigure(Serial uint32) {
+	p.Context().SendRequest(p, 1, Serial)
 }
 
 // Dispatch dispatches event for object SessionLockSurfaceV1

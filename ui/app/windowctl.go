@@ -54,7 +54,7 @@ func (w *Window) BeginResize(edge ResizeEdge) {
 // the second monitor. See Maximize for the state-request contract.
 func (w *Window) FullscreenOn(output *wlsession.Output) {
 	if w.win != nil {
-		_ = w.win.Fullscreen(outputWire(output))
+		w.win.Fullscreen(outputWire(output))
 	}
 }
 

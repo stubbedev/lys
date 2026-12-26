@@ -15,28 +15,28 @@ import (
 // wireManager is the request side of a data-control manager.
 type wireManager interface {
 	// createSource makes a data source whose events reach sink.
-	createSource(sink eventSink) (wireSource, error)
+	createSource(sink eventSink) wireSource
 }
 
 // wireDevice is the request side of a data-control device.
 type wireDevice interface {
-	setSelection(source wireSource) error
-	setPrimarySelection(source wireSource) error
-	destroy() error
+	setSelection(source wireSource)
+	setPrimarySelection(source wireSource)
+	destroy()
 }
 
 // wireSource is the request side of a data-control source. Adapters
 // are comparable values so the core can key its claims by them.
 type wireSource interface {
-	offer(mime string) error
-	destroy() error
+	offer(mime string)
+	destroy()
 }
 
 // wireOffer is the request side of a data-control offer, comparable
 // like wireSource.
 type wireOffer interface {
-	receive(mime string, fd uintptr) error
-	destroy() error
+	receive(mime string, fd uintptr)
+	destroy()
 }
 
 // eventSink is the event side, implemented by *Device.
@@ -60,20 +60,14 @@ func Bind(sess *wlsession.Session, invoke func(func())) (*Device, error) {
 		return nil, ErrUnavailable
 	}
 	if mgr := sess.ExtDataControlManager(); mgr != nil {
-		d := newDevice(binding{proto: ProtocolExt, carried: setOf(Clipboard, Primary), mgr: extManager{mgr}}, invoke, sess.AfterSync)
-		dev, err := mgr.GetDataDevice(seat)
-		if err != nil {
-			return nil, err
-		}
+		d := newDevice(binding{proto: ProtocolExt, carried: setOf(Clipboard, Primary), mgr: extManager{mgr}}, invoke, sess)
+		dev := mgr.GetDataDevice(seat)
 		d.dev = newExtDevice(dev, d)
 		return d, nil
 	}
 	if mgr, version := sess.WlrDataControlManager(); mgr != nil {
-		d := newDevice(binding{proto: ProtocolWlr, carried: wlrSelections(version), mgr: wlrManager{mgr}}, invoke, sess.AfterSync)
-		dev, err := mgr.GetDataDevice(seat)
-		if err != nil {
-			return nil, err
-		}
+		d := newDevice(binding{proto: ProtocolWlr, carried: wlrSelections(version), mgr: wlrManager{mgr}}, invoke, sess)
+		dev := mgr.GetDataDevice(seat)
 		d.dev = newWlrDevice(dev, d)
 		return d, nil
 	}
@@ -98,15 +92,12 @@ type (
 	}
 )
 
-func (m extManager) createSource(sink eventSink) (wireSource, error) {
-	p, err := m.p.CreateDataSource()
-	if err != nil {
-		return nil, err
-	}
+func (m extManager) createSource(sink eventSink) wireSource {
+	p := m.p.CreateDataSource()
 	s := extSource{p: p, sink: sink}
 	p.AddSendHandler(s)
 	p.AddCancelledHandler(s)
-	return s, nil
+	return s
 }
 
 func newExtDevice(p *wlr.DataControlDeviceV1, sink eventSink) extDevice {
@@ -118,15 +109,15 @@ func newExtDevice(p *wlr.DataControlDeviceV1, sink eventSink) extDevice {
 	return d
 }
 
-func (d extDevice) setSelection(s wireSource) error {
-	return d.p.SetSelection(extSourceProxy(s))
+func (d extDevice) setSelection(s wireSource) {
+	d.p.SetSelection(extSourceProxy(s))
 }
 
-func (d extDevice) setPrimarySelection(s wireSource) error {
-	return d.p.SetPrimarySelection(extSourceProxy(s))
+func (d extDevice) setPrimarySelection(s wireSource) {
+	d.p.SetPrimarySelection(extSourceProxy(s))
 }
 
-func (d extDevice) destroy() error { return d.p.Destroy() }
+func (d extDevice) destroy() { d.p.Destroy() }
 
 // extSourceProxy unwraps a source for a request; nil clears.
 func extSourceProxy(s wireSource) *wlr.DataControlSourceV1 {
@@ -165,8 +156,8 @@ func (d extDevice) offer(p *wlr.DataControlOfferV1) wireOffer {
 	return extOffer{p: p, sink: d.sink}
 }
 
-func (s extSource) offer(mime string) error { return s.p.Offer(mime) }
-func (s extSource) destroy() error          { return s.p.Destroy() }
+func (s extSource) offer(mime string) { s.p.Offer(mime) }
+func (s extSource) destroy()          { s.p.Destroy() }
 
 func (s extSource) HandleDataControlSourceV1Send(ev wlr.DataControlSourceV1SendEvent) {
 	s.sink.send(s, ev.MimeType, ev.Fd, ev.FdError)
@@ -176,8 +167,8 @@ func (s extSource) HandleDataControlSourceV1Cancelled(wlr.DataControlSourceV1Can
 	s.sink.cancelled(s)
 }
 
-func (o extOffer) receive(mime string, fd uintptr) error { return o.p.Receive(mime, fd) }
-func (o extOffer) destroy() error                        { return o.p.Destroy() }
+func (o extOffer) receive(mime string, fd uintptr) { o.p.Receive(mime, fd) }
+func (o extOffer) destroy()                        { o.p.Destroy() }
 
 func (o extOffer) HandleDataControlOfferV1Offer(ev wlr.DataControlOfferV1OfferEvent) {
 	o.sink.offerMime(o, ev.MimeType)
@@ -201,15 +192,12 @@ type (
 	}
 )
 
-func (m wlrManager) createSource(sink eventSink) (wireSource, error) {
-	p, err := m.p.CreateDataSource()
-	if err != nil {
-		return nil, err
-	}
+func (m wlrManager) createSource(sink eventSink) wireSource {
+	p := m.p.CreateDataSource()
 	s := wlrSource{p: p, sink: sink}
 	p.AddSendHandler(s)
 	p.AddCancelledHandler(s)
-	return s, nil
+	return s
 }
 
 func newWlrDevice(p *wlr.ZwlrDataControlDeviceV1, sink eventSink) wlrDevice {
@@ -221,15 +209,15 @@ func newWlrDevice(p *wlr.ZwlrDataControlDeviceV1, sink eventSink) wlrDevice {
 	return d
 }
 
-func (d wlrDevice) setSelection(s wireSource) error {
-	return d.p.SetSelection(wlrSourceProxy(s))
+func (d wlrDevice) setSelection(s wireSource) {
+	d.p.SetSelection(wlrSourceProxy(s))
 }
 
-func (d wlrDevice) setPrimarySelection(s wireSource) error {
-	return d.p.SetPrimarySelection(wlrSourceProxy(s))
+func (d wlrDevice) setPrimarySelection(s wireSource) {
+	d.p.SetPrimarySelection(wlrSourceProxy(s))
 }
 
-func (d wlrDevice) destroy() error { return d.p.Destroy() }
+func (d wlrDevice) destroy() { d.p.Destroy() }
 
 // wlrSourceProxy unwraps a source for a request; nil clears.
 func wlrSourceProxy(s wireSource) *wlr.ZwlrDataControlSourceV1 {
@@ -268,8 +256,8 @@ func (d wlrDevice) offer(p *wlr.ZwlrDataControlOfferV1) wireOffer {
 	return wlrOffer{p: p, sink: d.sink}
 }
 
-func (s wlrSource) offer(mime string) error { return s.p.Offer(mime) }
-func (s wlrSource) destroy() error          { return s.p.Destroy() }
+func (s wlrSource) offer(mime string) { s.p.Offer(mime) }
+func (s wlrSource) destroy()          { s.p.Destroy() }
 
 func (s wlrSource) HandleZwlrDataControlSourceV1Send(ev wlr.ZwlrDataControlSourceV1SendEvent) {
 	s.sink.send(s, ev.MimeType, ev.Fd, ev.FdError)
@@ -279,8 +267,8 @@ func (s wlrSource) HandleZwlrDataControlSourceV1Cancelled(wlr.ZwlrDataControlSou
 	s.sink.cancelled(s)
 }
 
-func (o wlrOffer) receive(mime string, fd uintptr) error { return o.p.Receive(mime, fd) }
-func (o wlrOffer) destroy() error                        { return o.p.Destroy() }
+func (o wlrOffer) receive(mime string, fd uintptr) { o.p.Receive(mime, fd) }
+func (o wlrOffer) destroy()                        { o.p.Destroy() }
 
 func (o wlrOffer) HandleZwlrDataControlOfferV1Offer(ev wlr.ZwlrDataControlOfferV1OfferEvent) {
 	o.sink.offerMime(o, ev.MimeType)

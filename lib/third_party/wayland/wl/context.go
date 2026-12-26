@@ -371,10 +371,16 @@ func (ctx *Context) run(cb *Callback) (err error) {
 // SetReadDeadline makes reads blocked in Run or ReadReady, and later ones,
 // fail with a timeout at t, leaving a partly read event in place for the next
 // read: a loop parked in Run wakes for its own timer without a request to the
-// compositor. A zero t clears it. Safe from any goroutine.
+// compositor. A zero t clears it. Safe from any goroutine. No read waits once a
+// request has failed (Err), so there is no deadline to set then.
 func (ctx *Context) SetReadDeadline(t time.Time) error {
 	if err := ctx.unusable(); err != nil {
 		return err
+	}
+	ctx.sendMu.Lock()
+	defer ctx.sendMu.Unlock()
+	if ctx.sendErr != nil {
+		return nil
 	}
 	if err := ctx.setReadDeadline(t); err != nil {
 		return fmt.Errorf("wl: set the read deadline: %w", ctx.closedOr(err))
@@ -426,9 +432,7 @@ func (ctx *Context) Close() (err error) {
 		return
 	}
 	ctx.sendMu.Lock()
-	if ctx.sendErr == nil {
-		ctx.failSendLocked(ErrContextClosed)
-	}
+	ctx.failSendLocked(ErrContextClosed)
 	ctx.out = nil
 	ctx.sendMu.Unlock()
 	ctx.mu.Lock()

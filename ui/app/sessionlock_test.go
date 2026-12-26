@@ -6,7 +6,10 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wlr"
+	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/internal/sessionlock"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -139,4 +142,23 @@ func TestHoldKeepsLoopAlive(t *testing.T) {
 		t.Error("Quit must end the loop even while held")
 	}
 	release()
+}
+
+// An unlock the compositor never hears of leaves the session locked, so
+// the caller is told, though the lock is over on this side.
+func TestUnlockOnAnEndedConnectionSaysSo(t *testing.T) {
+	a := &Application{anim: anim.NewClock(time.Now), sess: sessionOn(wltest.EndedDisplay(t))}
+	lock, err := sessionlock.New(wlr.NewSessionLockManagerV1(a.sess.Display.Context()), sessionlock.Hooks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock.HandleSessionLockV1Locked(wlr.SessionLockV1LockedEvent{})
+	held := &SessionLock{app: a, lock: lock}
+	a.sessionLock = held
+	if err := held.Unlock(); !errors.Is(err, a.sess.SendErr()) {
+		t.Errorf("Unlock = %v, want %v", err, a.sess.SendErr())
+	}
+	if a.SessionLock() != nil {
+		t.Error("the ended lock is still held")
+	}
 }

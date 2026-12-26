@@ -22,22 +22,23 @@ func NewExtIdleNotifierV1(ctx *Context) *ExtIdleNotifierV1 {
 }
 
 // Destroy destroy the manager
-func (p *ExtIdleNotifierV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ExtIdleNotifierV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetIdleNotification create a notification object
-func (p *ExtIdleNotifierV1) GetIdleNotification(Timeout uint32, Seat *Seat) (*ExtIdleNotificationV1, error) {
+func (p *ExtIdleNotifierV1) GetIdleNotification(Timeout uint32, Seat *Seat) *ExtIdleNotificationV1 {
 	retId := NewExtIdleNotificationV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Timeout, Seat)
+	p.Context().SendRequest(p, 1, retId, Timeout, Seat)
+	return retId
 }
 
 // GetInputIdleNotification create a notification object
-func (p *ExtIdleNotifierV1) GetInputIdleNotification(Timeout uint32, Seat *Seat) (*ExtIdleNotificationV1, error) {
+func (p *ExtIdleNotifierV1) GetInputIdleNotification(Timeout uint32, Seat *Seat) *ExtIdleNotificationV1 {
 	retId := NewExtIdleNotificationV1(p.Context())
-	return retId, p.Context().SendRequest(p, 2, retId, Timeout, Seat)
+	p.Context().SendRequest(p, 2, retId, Timeout, Seat)
+	return retId
 }
 
 // Dispatch dispatches event for object ExtIdleNotifierV1
@@ -70,10 +71,9 @@ func NewExtIdleNotificationV1(ctx *Context) *ExtIdleNotificationV1 {
 }
 
 // Destroy destroy the notification object
-func (p *ExtIdleNotificationV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ExtIdleNotificationV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ExtIdleNotificationV1

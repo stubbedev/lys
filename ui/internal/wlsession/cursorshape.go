@@ -19,8 +19,8 @@ import (
 // shapeAPI is the shape device's request side; tests substitute a
 // recorder.
 type shapeAPI interface {
-	SetShape(serial, shape uint32) error
-	Destroy() error
+	SetShape(serial, shape uint32)
+	Destroy()
 }
 
 // cursorShapeVersion is the version the manager is bound at, whose shapes end
@@ -66,9 +66,7 @@ func (s *Session) bindCursorShapeManager(ev wl.RegistryGlobalEvent) {
 	}
 	ctx := s.registry.Context()
 	mgr := wlr.NewWpCursorShapeManagerV1(ctx)
-	if !s.bindOptional(ev, cursorShapeVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, cursorShapeVersion, mgr)
 	s.shapeMgr = mgr
 	debug.Log("shell", "cursor-shape-v1 bound")
 	s.ensureCursorShape()
@@ -84,15 +82,13 @@ func (s *Session) ensureCursorShape() {
 	if !ok || raw.wlPointer() == nil {
 		return
 	}
-	if dev, err := s.shapeMgr.GetPointer(raw.wlPointer()); err == nil {
-		s.shapeDevice = dev
-	}
+	s.shapeDevice = s.shapeMgr.GetPointer(raw.wlPointer())
 }
 
 // dropCursorShape destroys the shape device with its pointer.
 func (s *Session) dropCursorShape() {
 	if s.shapeDevice != nil {
-		_ = s.shapeDevice.Destroy()
+		s.shapeDevice.Destroy()
 		s.shapeDevice = nil
 	}
 }
@@ -108,9 +104,7 @@ func (s *Session) applyShapeLocked(desired string) bool {
 	if !ok {
 		return false
 	}
-	if err := s.shapeDevice.SetShape(s.pointerEnterSerial, shape); err != nil {
-		return false
-	}
+	s.shapeDevice.SetShape(s.pointerEnterSerial, shape)
 	debug.Log("input", "cursor shape %q -> %d", desired, shape)
 	return true
 }

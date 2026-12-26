@@ -25,16 +25,16 @@ func NewZwlrGammaControlManagerV1(ctx *Context) *ZwlrGammaControlManagerV1 {
 }
 
 // GetGammaControl get a gamma control for an output
-func (p *ZwlrGammaControlManagerV1) GetGammaControl(Output *Output) (*ZwlrGammaControlV1, error) {
+func (p *ZwlrGammaControlManagerV1) GetGammaControl(Output *Output) *ZwlrGammaControlV1 {
 	retId := NewZwlrGammaControlV1(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId, Output)
+	p.Context().SendRequest(p, 0, retId, Output)
+	return retId
 }
 
 // Destroy destroy the manager
-func (p *ZwlrGammaControlManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwlrGammaControlManagerV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwlrGammaControlManagerV1
@@ -67,16 +67,14 @@ func NewZwlrGammaControlV1(ctx *Context) *ZwlrGammaControlV1 {
 }
 
 // SetGamma set the gamma table
-func (p *ZwlrGammaControlV1) SetGamma(Fd uintptr) error {
-
-	return p.Context().SendRequest(p, 0, Fd)
+func (p *ZwlrGammaControlV1) SetGamma(Fd uintptr) {
+	p.Context().SendRequest(p, 0, Fd)
 }
 
 // Destroy destroy this control
-func (p *ZwlrGammaControlV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwlrGammaControlV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwlrGammaControlV1

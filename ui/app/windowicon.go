@@ -37,7 +37,7 @@ func (p *postedIcon) release() {
 		return
 	}
 	if p.icon != nil {
-		_ = p.icon.Destroy()
+		p.icon.Destroy()
 		p.icon = nil
 	}
 	for _, b := range p.buffers {
@@ -108,12 +108,7 @@ func (a *Application) buildIcon(img image.Image) *postedIcon {
 	if img == nil {
 		return nil
 	}
-	icon, err := mgr.CreateIcon()
-	if err != nil {
-		logutil.L().Warn("app: window icon: create icon", "err", err)
-		return nil
-	}
-	p := &postedIcon{icon: icon}
+	p := &postedIcon{icon: mgr.CreateIcon()}
 	sizes := a.sess.PreferredIconSizes()
 	if len(sizes) == 0 {
 		sizes = defaultIconSizes
@@ -133,11 +128,7 @@ func (a *Application) buildIcon(img image.Image) *postedIcon {
 		// to the full square, the same kernel widget.Image uses.
 		src, dst := render.PlaceImage(img.Bounds().Dx(), img.Bounds().Dy(), size, size, render.ImageCover, render.ImageCentered)
 		cv.DrawImageDevice(render.Resample(img, src, dst.W, dst.H), dst.X, dst.Y)
-		if err := icon.AddBuffer(b.WL, 1); err != nil {
-			logutil.L().Warn("app: window icon: add buffer", "size", size, "err", err)
-			buffer.Cancel(b)
-			continue
-		}
+		p.icon.AddBuffer(b.WL, 1)
 		p.buffers = append(p.buffers, b)
 	}
 	if len(p.buffers) == 0 {
@@ -170,17 +161,11 @@ func (a *Application) applyWindowIcon(w *hostWindow, icon *postedIcon) {
 	}
 	if icon == nil {
 		// Reset to the compositor default (a NULL icon).
-		if err := mgr.SetIcon(toplevel, nil); err != nil {
-			logutil.L().Warn("app: window icon: clear", "err", err)
-		}
+		mgr.SetIcon(toplevel, nil)
 		w.dirty = true
 		return
 	}
-	if err := mgr.SetIcon(toplevel, icon.icon); err != nil {
-		logutil.L().Warn("app: window icon: set", "err", err)
-		icon.release()
-		return
-	}
+	mgr.SetIcon(toplevel, icon.icon)
 	a.appliedIcons[w] = icon
 	w.dirty = true
 }

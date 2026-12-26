@@ -81,5 +81,6 @@ func (s *Session) pushFileCursorLocked(fc fileCursor) error {
 	}
 	img := *ib
 	img.hotspotX, img.hotspotY = fc.hx, fc.hy
-	return s.crs.push(&img)
+	s.crs.push(&img)
+	return nil
 }

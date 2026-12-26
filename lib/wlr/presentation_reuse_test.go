@@ -77,29 +77,16 @@ func TestAllocBudgetPresentationFeedback(t *testing.T) {
 	}
 	t.Cleanup(func() { conn.Close() })
 	ctx := disp.Context()
-	reg, err := disp.GetRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
+	reg := disp.GetRegistry()
 	comp := wl.NewCompositor(ctx)
-	if err := reg.Bind(1, wlclient.CompositorInterface, 4, comp); err != nil {
-		t.Fatal(err)
-	}
+	reg.Bind(1, wlclient.CompositorInterface, 4, comp)
 	pres := wlr.NewWpPresentation(ctx)
-	if err := reg.Bind(2, "wp_presentation", 1, pres); err != nil {
-		t.Fatal(err)
-	}
-	surf, err := comp.CreateSurface()
-	if err != nil {
-		t.Fatal(err)
-	}
+	reg.Bind(2, "wp_presentation", 1, pres)
+	surf := comp.CreateSurface()
 	peer := &presentationPeer{conn: conn, msg: make([]byte, 1<<16)}
 	var a answered
 	cycle := func() {
-		fb, err := pres.Feedback(surf)
-		if err != nil {
-			t.Fatal(err)
-		}
+		fb := pres.Feedback(surf)
 		a.fb = fb
 		fb.AddPresentedHandler(&a)
 		if _, err := ctx.Flush(); err != nil {

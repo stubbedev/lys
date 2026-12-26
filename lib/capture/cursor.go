@@ -97,32 +97,19 @@ func (k *Cursor) open(src Source) (*copySession, error) {
 		return nil, fmt.Errorf("%w: %s with a seat pointer", ErrUnsupported, ifaceCopyCapture)
 	}
 	if c.pointer == nil {
-		pointer, err := c.seat.GetPointer()
-		if err != nil {
-			return nil, fmt.Errorf("capture: get the seat's pointer: %w", err)
-		}
-		c.pointer = pointer
+		c.pointer = c.seat.GetPointer()
 	}
 	source, release, err := src.imageSource(c)
 	if err != nil {
 		return nil, err
 	}
-	cursor, err := c.copyCapture.CreatePointerCursorSession(source, c.pointer)
-	if err != nil {
-		release()
-		return nil, errors.Join(fmt.Errorf("capture: create a cursor session: %w", err), source.Destroy())
-	}
+	cursor := c.copyCapture.CreatePointerCursorSession(source, c.pointer)
 	events := cursorEvents{k}
 	cursor.AddEnterHandler(events)
 	cursor.AddLeaveHandler(events)
 	cursor.AddPositionHandler(events)
 	cursor.AddHotspotHandler(events)
-	session, err := cursor.GetCaptureSession()
-	if err != nil {
-		release()
-		return nil, errors.Join(fmt.Errorf("capture: get the cursor's capture session: %w", err), cursor.Destroy(), source.Destroy())
-	}
-	cs := newCopySession(source, release, session, cursor)
+	cs := newCopySession(source, release, cursor.GetCaptureSession(), cursor)
 	if err := c.roundtrip(); err != nil {
 		return nil, errors.Join(err, cs.destroy())
 	}

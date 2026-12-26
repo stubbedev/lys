@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	stdos "os"
 	"syscall"
+	"unicode/utf8"
 	"unsafe"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/os"
@@ -29,13 +31,11 @@ const (
 )
 
 // maxBacklog bounds the requests a compositor that stopped reading can pile
-// up in the client. Past it SendRequest fails with ErrContextBacklogFull.
+// up in the client. Past it a request fails with ErrContextBacklogFull.
 const maxBacklog = 1 << 20
 
-// ErrContextBacklogFull reports a request refused because maxBacklog bytes
-// already wait for a compositor that is not reading. A protocol stream with a
-// request missing means nothing, so the connection writes no more: this request
-// and every later one fail with it, while reads go on to what the compositor sent.
+// ErrContextBacklogFull is why writing ended when maxBacklog bytes already
+// waited for a compositor that is not reading.
 var ErrContextBacklogFull = errors.New("wl: the compositor is not reading: request backlog full")
 
 // CommitDeferred is implemented by a proxy with requests whose only
@@ -57,35 +57,25 @@ func (p *Surface) DeferredRequest(opcode uint32) bool {
 	return opcode != surfaceCommit && opcode != surfaceDestroy
 }
 
-// SendRequest (Context SendRequest) sends a specific request with arguments to the compositor
-func (ctx *Context) SendRequest(proxy Proxy, opcode uint32, args ...interface{}) error {
+// SendRequest (Context SendRequest) sends a specific request with arguments to
+// the compositor. A protocol stream with a request missing means nothing, so
+// the first request that fails ends writing on the connection for good: Err and
+// Flush return its error at once, and every read once it has dispatched what
+// the compositor had sent.
+func (ctx *Context) SendRequest(proxy Proxy, opcode uint32, args ...interface{}) {
 	ctx.sendMu.Lock()
 	defer ctx.sendMu.Unlock()
-	err := ctx.sendLocked(proxy, opcode, args)
-	if err != nil {
-		for _, arg := range args {
-			if p, ok := arg.(Proxy); ok && !isNil(p) {
-				ctx.forgetUnsentLocked(p.Id())
-			}
-		}
-	}
-	return err
+	ctx.sendLocked(proxy, opcode, args)
 }
 
-func (ctx *Context) sendLocked(proxy Proxy, opcode uint32, args []interface{}) error {
+func (ctx *Context) sendLocked(proxy Proxy, opcode uint32, args []interface{}) {
 	if ctx.conn == nil {
-		return ErrContextConnNil
-	}
-	if ctx.sendErr != nil {
-		return ctx.sendErr
+		ctx.failSendLocked(ErrContextConnNil)
 	}
 	if len(ctx.out) >= maxBacklog {
-		if _, err := ctx.flushLocked(); err != nil {
-			return err
-		}
+		ctx.flushLocked()
 		if len(ctx.out) >= maxBacklog {
 			ctx.failSendLocked(fmt.Errorf("%w: %d bytes to object %d's opcode %d", ErrContextBacklogFull, len(ctx.out), proxy.Id(), opcode))
-			return ctx.sendErr
 		}
 	}
 	// A new id may only go out once every smaller id is on the wire; see
@@ -101,14 +91,15 @@ func (ctx *Context) sendLocked(proxy Proxy, opcode uint32, args []interface{}) e
 				for ctx.sendErr == nil && ctx.smallerUnsentLocked(id) {
 					ctx.sendCond.Wait()
 				}
-				if ctx.sendErr != nil {
-					return ctx.sendErr
-				}
 			}
 		}
 	}
+	if ctx.sendErr != nil {
+		return
+	}
 	if err := ctx.encodeRequest(proxy.Id(), opcode, args); err != nil {
-		return err
+		ctx.failSendLocked(err)
+		return
 	}
 	if len(ctx.unsent) > 0 {
 		for _, arg := range args {
@@ -119,42 +110,62 @@ func (ctx *Context) sendLocked(proxy Proxy, opcode uint32, args []interface{}) e
 	}
 	if len(ctx.out) < maxBufferedRequests && len(ctx.outFDs) < maxBufferedFDs {
 		if ctx.buffered {
-			return nil
+			return
 		}
 		if d, ok := proxy.(CommitDeferred); ok && d.DeferredRequest(opcode) {
-			return nil
+			return
 		}
 	}
-	_, err := ctx.flushLocked()
-	return err
+	ctx.flushLocked()
 }
 
-// encodeRequest appends the request to the buffer, or nothing on a bad
-// argument.
+// encodeRequest appends the request to the buffer, which a bad argument leaves
+// with part of one.
 func (ctx *Context) encodeRequest(id ProxyId, opcode uint32, args []interface{}) error {
-	start, oob, fds := len(ctx.out), len(ctx.outOOB), len(ctx.outFDs)
-	undo := func() {
-		ctx.out, ctx.outOOB = ctx.out[:start], ctx.outOOB[:oob]
-		for _, fd := range ctx.outFDs[fds:] {
-			_ = syscall.Close(fd)
-		}
-		ctx.outFDs = ctx.outFDs[:fds]
-	}
+	start := len(ctx.out)
 	ctx.out = binary.NativeEndian.AppendUint32(ctx.out, uint32(id))
 	ctx.out = binary.NativeEndian.AppendUint32(ctx.out, 0)
 	for _, arg := range args {
 		if err := ctx.encodeArgument(arg); err != nil {
-			undo()
-			return err
+			return fmt.Errorf("wl: encode a request to object %d's opcode %d: %w", id, opcode, err)
 		}
 	}
 	size := len(ctx.out) - start
 	if size > math.MaxUint16 {
-		undo()
 		return fmt.Errorf("wl: a request of %d bytes to object %d exceeds the wire's 16-bit size", size, id)
 	}
 	binary.NativeEndian.PutUint32(ctx.out[start+4:], uint32(size)<<16|opcode&0xffff)
 	return nil
+}
+
+// MaxString is the longest string any compositor takes: libwayland refuses a
+// message of more than 4096 bytes and ends the connection that sent it.
+const MaxString = 4000
+
+// CheckStrings fails when the strings of one request, together longer than
+// MaxString, would end the connection.
+func CheckStrings(ss ...string) error {
+	n := 0
+	for _, s := range ss {
+		n += len(s)
+	}
+	if n > MaxString {
+		return fmt.Errorf("wl: %d bytes of text in one request, the most is %d", n, MaxString)
+	}
+	return nil
+}
+
+// ClipString is s cut to MaxString at the end of a character, for text whose
+// length its author chose.
+func ClipString(s string) string {
+	if len(s) <= MaxString {
+		return s
+	}
+	end := MaxString
+	for !utf8.RuneStart(s[end]) {
+		end--
+	}
+	return s[:end]
 }
 
 func (ctx *Context) encodeArgument(arg interface{}) error {
@@ -183,7 +194,7 @@ func (ctx *Context) encodeArgument(arg interface{}) error {
 	case uintptr:
 		fd, _, errno := syscall.Syscall(syscall.SYS_FCNTL, t, syscall.F_DUPFD_CLOEXEC, 0)
 		if errno != 0 {
-			return fmt.Errorf("wl: hold fd %d until it is sent: %w", t, errno)
+			return fmt.Errorf("hold fd %d until it is sent: %w", t, errno)
 		}
 		ctx.outFDs = append(ctx.outFDs, int(fd))
 		ctx.outOOB = append(ctx.outOOB, os.UnixRights(int(fd))...)
@@ -203,51 +214,56 @@ func isNil(p Proxy) bool {
 // Flush makes one non-blocking try at writing the buffered requests and
 // reports whether some are left: the socket is full because the compositor
 // has not read it, and WaitWritable says when to try again. It never blocks.
+// Its error is Err's.
 func (ctx *Context) Flush() (pending bool, err error) {
 	ctx.sendMu.Lock()
 	defer ctx.sendMu.Unlock()
-	return ctx.flushLocked()
+	ctx.flushLocked()
+	return len(ctx.out) > 0, ctx.sendErr
 }
 
-// flushBeforeRead flushes what a read may be waiting on the answer to. A write
-// that fails is kept for the next request to report: what the compositor sent
-// before it went away, a protocol error above all, is still there to read.
-func (ctx *Context) flushBeforeRead() {
+// Err is the error of the first request that failed, which ended writing on
+// the connection: every request since was dropped. It is nil while requests go
+// out, and ErrContextClosed after a Close that ended a working connection.
+func (ctx *Context) Err() error {
 	ctx.sendMu.Lock()
 	defer ctx.sendMu.Unlock()
-	_, _ = ctx.flushLocked()
+	return ctx.sendErr
 }
 
-// failSendLocked ends writing for good: the first error stays, nothing queued
-// will ever go, and a writer waiting on id order is let go.
+// failSendLocked ends writing for good, unless it already ended: the first
+// error stays, nothing queued will ever go, and whoever waits on id order or
+// on the socket is let go to find the error.
 func (ctx *Context) failSendLocked(err error) {
+	if ctx.sendErr != nil {
+		return
+	}
 	ctx.sendErr = err
 	ctx.closeSentFDs()
 	ctx.out = ctx.out[:0]
 	if ctx.sendCond != nil {
 		ctx.sendCond.Broadcast()
 	}
+	if ctx.conn != nil {
+		ctx.wakeSocketWaits()
+	}
 }
 
-func (ctx *Context) flushLocked() (bool, error) {
-	if ctx.sendErr != nil {
-		return false, ctx.sendErr
-	}
+func (ctx *Context) flushLocked() {
 	if len(ctx.out) == 0 {
-		return false, nil
+		return
 	}
 	n, err := ctx.socketSend()
 	ctx.sends++
 	if err != nil {
 		ctx.failSendLocked(combinedError{ErrContextSendRequestConn, err})
-		return false, ctx.sendErr
+		return
 	}
 	if n == 0 {
-		return true, nil
+		return
 	}
 	ctx.closeSentFDs()
 	ctx.out = ctx.out[:copy(ctx.out, ctx.out[n:])]
-	return len(ctx.out) > 0, nil
 }
 
 func (ctx *Context) closeSentFDs() {
@@ -277,13 +293,16 @@ func (ctx *Context) SetBuffered(buffered bool) {
 	ctx.sendMu.Unlock()
 }
 
-// WaitWritable blocks until the socket may take more requests or is closed;
-// a wakeup with no room is possible.
+// WaitWritable blocks until the socket may take more requests, a request
+// fails or the context is closed; a wakeup with no room is possible.
 func (ctx *Context) WaitWritable() error {
 	if err := ctx.unusable(); err != nil {
 		return err
 	}
 	err := ctx.sock.raw.Write(writable)
+	if errors.Is(err, stdos.ErrDeadlineExceeded) {
+		return ctx.Err()
+	}
 	if err != nil {
 		return fmt.Errorf("wl: wait for room in the socket: %w", ctx.closedOr(err))
 	}

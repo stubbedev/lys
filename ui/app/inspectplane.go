@@ -32,10 +32,7 @@ func (a *Application) openInspectPlane(parent *wl.Surface) (inspectPlane, error)
 	if subc == nil {
 		return nil, ErrNoSubsurfaces
 	}
-	ss, err := a.newSubsurface(subc, parent, subsurfaceAbove, subsurfaceDesync)
-	if err != nil {
-		return nil, err
-	}
+	ss := a.newSubsurface(subc, parent, subsurfaceAbove, subsurfaceDesync)
 	sc, err := scale.Over(ss.surf, ss.vp)
 	if err != nil {
 		ss.destroy()
@@ -58,9 +55,7 @@ type wireInspectPlane struct {
 }
 
 func (p *wireInspectPlane) draw(r render.Rect, frac120 uint32, paint func(cv *render.Canvas)) (bool, error) {
-	if err := p.place(r, frac120); err != nil {
-		return false, err
-	}
+	p.place(r, frac120)
 	if p.pending && !p.frame.Ready {
 		return false, nil
 	}
@@ -76,31 +71,23 @@ func (p *wireInspectPlane) draw(r render.Rect, frac120 uint32, paint func(cv *re
 	cv := render.NewScaled(b.Data, b.Stride, b.Width, b.Height, render.FractionalScale(p.drawnScale(frac120)))
 	cv.ClearDevice(whole, 0)
 	paint(cv)
-	if err := p.commit(b); err != nil {
-		b.Release()
-		return false, fmt.Errorf("app: inspector plane: %w", err)
-	}
+	p.commit(b)
 	return true, nil
 }
 
 // place moves and sizes the plane; the size goes out with the next
 // commit, the position with the parent's.
-func (p *wireInspectPlane) place(r render.Rect, frac120 uint32) error {
+func (p *wireInspectPlane) place(r render.Rect, frac120 uint32) {
 	was, wasScale := p.at, p.frac120
 	p.at, p.frac120 = r, frac120
 	if r.X != was.X || r.Y != was.Y {
-		if err := p.sub.SetPosition(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y)); err != nil {
-			return fmt.Errorf("app: move the inspector plane: %w", err)
-		}
+		p.sub.SetPosition(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y))
 	}
 	if r.W == was.W && r.H == was.H && frac120 == wasScale {
-		return nil
+		return
 	}
-	if err := p.scale.Apply(frac120, r.W, r.H); err != nil {
-		return fmt.Errorf("app: scale the inspector plane: %w", err)
-	}
+	p.scale.Apply(frac120, r.W, r.H)
 	p.pool.Resize(p.create, buffer.DropContent)
-	return nil
 }
 
 func (p *wireInspectPlane) create() (*buffer.Buffer, error) {
@@ -108,20 +95,13 @@ func (p *wireInspectPlane) create() (*buffer.Buffer, error) {
 	return p.sess.Arena().Acquire(size.W, size.H, 1)
 }
 
-func (p *wireInspectPlane) commit(b *buffer.Buffer) error {
-	if err := p.surf.Attach(b.WL, 0, 0); err != nil {
-		return err
-	}
-	if err := p.surf.DamageBuffer(0, 0, intconv.Clamp[int32](b.Width), intconv.Clamp[int32](b.Height)); err != nil {
-		return err
-	}
-	cb, err := p.surf.Frame()
-	if err != nil {
-		return err
-	}
+func (p *wireInspectPlane) commit(b *buffer.Buffer) {
+	p.surf.Attach(b.WL, 0, 0)
+	p.surf.DamageBuffer(0, 0, intconv.Clamp[int32](b.Width), intconv.Clamp[int32](b.Height))
+	cb := p.surf.Frame()
 	wlclient.CallbackAddListener(cb, &p.frame)
 	p.pending = true
-	return p.surf.Commit()
+	p.surf.Commit()
 }
 
 func (p *wireInspectPlane) close() {

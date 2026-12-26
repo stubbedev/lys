@@ -27,13 +27,13 @@ var ErrIdleInhibitUnavailable = errors.New("wlsession: no idle-inhibit protocol"
 // seen through the narrow interface below so tests can record the
 // requests. The wire proxy satisfies it through wireIdleInhibit.
 type idleInhibitAPI interface {
-	CreateInhibitor(surface *wl.Surface) (idleInhibitorAPI, error)
+	CreateInhibitor(surface *wl.Surface) idleInhibitorAPI
 }
 
 // idleInhibitorAPI is the request side of a zwp_idle_inhibitor_v1.
 // *wlr.ZwpInhibitorV1 satisfies it; tests substitute a recorder.
 type idleInhibitorAPI interface {
-	Destroy() error
+	Destroy()
 }
 
 // wireIdleInhibit adapts the generated manager proxy to the narrow
@@ -41,12 +41,8 @@ type idleInhibitorAPI interface {
 type wireIdleInhibit struct{ mgr *wlr.ZwpInhibitManagerV1 }
 
 // CreateInhibitor implements idleInhibitAPI.
-func (m wireIdleInhibit) CreateInhibitor(surface *wl.Surface) (idleInhibitorAPI, error) {
-	i, err := m.mgr.CreateInhibitor(surface)
-	if err != nil {
-		return nil, err
-	}
-	return i, nil
+func (m wireIdleInhibit) CreateInhibitor(surface *wl.Surface) idleInhibitorAPI {
+	return m.mgr.CreateInhibitor(surface)
 }
 
 // IdleInhibitor keeps the compositor from idling while its surface is
@@ -64,7 +60,7 @@ func (i *IdleInhibitor) Destroy() {
 	}
 	i.done = true
 	if i.req != nil {
-		_ = i.req.Destroy()
+		i.req.Destroy()
 	}
 }
 
@@ -77,9 +73,7 @@ func (s *Session) IdleInhibitAvailable() bool { return s.idleInhibitMgr != nil }
 func (s *Session) bindIdleInhibitManager(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewZwpInhibitManagerV1(ctx)
-	if !s.bindOptional(ev, maxIdleInhibitVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, maxIdleInhibitVersion, mgr)
 	s.idleInhibitMgr = wireIdleInhibit{mgr: mgr}
 	debug.Log("shell", "idle-inhibit-v1 bound")
 }
@@ -95,9 +89,5 @@ func (s *Session) InhibitIdle(surface *wl.Surface) (*IdleInhibitor, error) {
 	if surface == nil {
 		return nil, errors.New("wlsession: idle inhibit needs a surface")
 	}
-	req, err := s.idleInhibitMgr.CreateInhibitor(surface)
-	if err != nil {
-		return nil, err
-	}
-	return &IdleInhibitor{req: req}, nil
+	return &IdleInhibitor{req: s.idleInhibitMgr.CreateInhibitor(surface)}, nil
 }

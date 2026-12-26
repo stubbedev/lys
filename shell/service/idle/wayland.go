@@ -60,11 +60,7 @@ func Connect() (*Compositor, error) {
 	if err != nil {
 		return nil, fmt.Errorf("idle: connect: %w", err)
 	}
-	c := &Compositor{ctx: display.Context(), display: display, ended: make(chan struct{}), outputs: map[uint32]*powerOutput{}}
-	if c.reg, err = display.GetRegistry(); err != nil {
-		_ = c.ctx.Close()
-		return nil, fmt.Errorf("idle: registry: %w", err)
-	}
+	c := &Compositor{ctx: display.Context(), display: display, reg: display.GetRegistry(), ended: make(chan struct{}), outputs: map[uint32]*powerOutput{}}
 	wlclient.RegistryAddListener(c.reg, c)
 	if err := roundtrip(display); err != nil {
 		_ = c.ctx.Close()
@@ -86,17 +82,17 @@ func (c *Compositor) Watch(after time.Duration, idle, resume func()) (func(), er
 	if c.closing {
 		return nil, errors.New("idle: the compositor connection is closed")
 	}
-	n, err := c.notifier.GetIdleNotification(intconv.Clamp[uint32](after.Milliseconds()), c.seat)
-	if err != nil {
-		return nil, fmt.Errorf("idle: get_idle_notification: %w", err)
-	}
+	n := c.notifier.GetIdleNotification(intconv.Clamp[uint32](after.Milliseconds()), c.seat)
 	h := &notification{idle: idle, resume: resume}
 	n.AddIdledHandler(h)
 	n.AddResumedHandler(h)
+	if err := c.ctx.Err(); err != nil {
+		return nil, fmt.Errorf("idle: watch the seat: %w", err)
+	}
 	return func() {
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		_ = n.Destroy()
+		n.Destroy()
 	}, nil
 }
 
@@ -133,16 +129,15 @@ func (c *Compositor) powerOn() error {
 }
 
 func (c *Compositor) setModeLocked(mode uint32) error {
-	var err error
-	for name, o := range c.outputs {
-		if o.power == nil {
-			continue
-		}
-		if e := o.power.SetMode(mode); e != nil {
-			err = errors.Join(err, fmt.Errorf("idle: set output %d power mode %d: %w", name, mode, e))
+	for _, o := range c.outputs {
+		if o.power != nil {
+			o.power.SetMode(mode)
 		}
 	}
-	return err
+	if err := c.ctx.Err(); err != nil {
+		return fmt.Errorf("idle: set the outputs' power mode %d: %w", mode, err)
+	}
+	return nil
 }
 
 // Ended closes once the connection is gone; Err then says why.
@@ -173,7 +168,7 @@ func (c *Compositor) Close() {
 	c.closing = true
 	cb := wl.NewCallback(c.ctx)
 	cb.AddDoneHandler(c)
-	_ = c.ctx.SendRequest(c.display, 0, cb)
+	c.ctx.SendRequest(c.display, 0, cb)
 	c.mu.Unlock()
 	<-c.ended
 }
@@ -208,36 +203,30 @@ func (c *Compositor) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 	switch ev.Interface {
 	case notifierIface:
 		n := wlr.NewExtIdleNotifierV1(c.ctx)
-		if c.reg.Bind(ev.Name, ev.Interface, 1, n) == nil {
-			c.notifier = n
-		}
+		c.reg.Bind(ev.Name, ev.Interface, 1, n)
+		c.notifier = n
 	case wlclient.SeatInterface:
 		if c.seat != nil {
 			return
 		}
 		s := wl.NewSeat(c.ctx)
-		if c.reg.Bind(ev.Name, ev.Interface, 1, s) == nil {
-			c.seat = s
-		}
+		c.reg.Bind(ev.Name, ev.Interface, 1, s)
+		c.seat = s
 	case powerIface:
 		m := wlr.NewZwlrOutputPowerManagerV1(c.ctx)
-		if c.reg.Bind(ev.Name, ev.Interface, 1, m) != nil {
-			return
-		}
+		c.reg.Bind(ev.Name, ev.Interface, 1, m)
 		c.power = m
 		for _, o := range c.outputs {
 			c.controlLocked(o)
 		}
 	case wlclient.OutputInterface:
 		wo := wl.NewOutput(c.ctx)
-		if c.reg.Bind(ev.Name, ev.Interface, 1, wo) != nil {
-			return
-		}
+		c.reg.Bind(ev.Name, ev.Interface, 1, wo)
 		o := &powerOutput{wl: wo}
 		c.outputs[ev.Name] = o
 		c.controlLocked(o)
 		if c.off && o.power != nil {
-			_ = o.power.SetMode(wlr.ZwlrOutputPowerV1ModeOff)
+			o.power.SetMode(wlr.ZwlrOutputPowerV1ModeOff)
 		}
 	}
 }
@@ -246,10 +235,7 @@ func (c *Compositor) controlLocked(o *powerOutput) {
 	if c.power == nil || o.power != nil {
 		return
 	}
-	p, err := c.power.GetOutputPower(o.wl)
-	if err != nil {
-		return
-	}
+	p := c.power.GetOutputPower(o.wl)
 	p.AddFailedHandler(failedPower{c: c, o: o})
 	o.power = p
 }
@@ -266,7 +252,7 @@ func (f failedPower) HandleZwlrOutputPowerV1Failed(wlr.ZwlrOutputPowerV1FailedEv
 	f.c.mu.Lock()
 	defer f.c.mu.Unlock()
 	if f.o.power != nil {
-		_ = f.o.power.Destroy()
+		f.o.power.Destroy()
 		f.o.power = nil
 	}
 }
@@ -281,14 +267,11 @@ func (c *Compositor) HandleRegistryGlobalRemove(ev wl.RegistryGlobalRemoveEvent)
 	}
 	delete(c.outputs, ev.Name)
 	if o.power != nil {
-		_ = o.power.Destroy()
+		o.power.Destroy()
 	}
 }
 
 func roundtrip(display *wl.Display) error {
-	cb, err := display.Sync()
-	if err != nil {
-		return err
-	}
+	cb := display.Sync()
 	return display.Context().RunTill(cb)
 }

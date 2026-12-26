@@ -173,7 +173,7 @@ func TestSetSizeKeepsTheAutoAxisRule(t *testing.T) {
 // nor acked (the ack would name a dead object).
 func TestConfigureAfterDestroyIsNotAcked(t *testing.T) {
 	var acked []uint32
-	ack := func(serial uint32) error { acked = append(acked, serial); return nil }
+	ack := func(serial uint32) { acked = append(acked, serial) }
 
 	s := &Surface{}
 	s.configure(7, 800, 32, ack)
@@ -268,13 +268,13 @@ func TestOnConfiguredRunsAfterTheAck(t *testing.T) {
 		}
 		w, h = s.Size()
 	})
-	s.configure(1, 100, 50, func(uint32) error { acked = true; return nil })
+	s.configure(1, 100, 50, func(uint32) { acked = true })
 	if w != 100 || h != 50 {
 		t.Errorf("listener saw %dx%d, want 100x50", w, h)
 	}
 	s.destroyed = true
 	s.OnConfigured(func() { t.Error("a destroyed surface's listener ran") })
-	s.configure(2, 1, 1, func(uint32) error { return nil })
+	s.configure(2, 1, 1, func(uint32) {})
 }
 
 // layerOnSocket is a layer surface whose requests go to a socket the

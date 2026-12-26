@@ -20,9 +20,7 @@ const maxPrimarySelectionVersion = 1
 func (s *Session) bindPrimarySelectionManager(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewZwpPrimarySelectionDeviceManagerV1(ctx)
-	if !s.bindOptional(ev, maxPrimarySelectionVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, maxPrimarySelectionVersion, mgr)
 	s.primarySelectionMgr = mgr
 	s.ensurePrimarySelectionDevice()
 }
@@ -34,11 +32,7 @@ func (s *Session) ensurePrimarySelectionDevice() {
 	if s.primarySelectionDev != nil || s.primarySelectionMgr == nil || s.seat == nil {
 		return
 	}
-	dev, err := s.primarySelectionMgr.GetDevice(s.seat)
-	if err != nil {
-		return
-	}
-	s.primarySelectionDev = dev
+	s.primarySelectionDev = s.primarySelectionMgr.GetDevice(s.seat)
 	// The data_offer and selection events go to
 	// internal/clipboard, which registers its own handlers — the
 	// session only owns the objects.

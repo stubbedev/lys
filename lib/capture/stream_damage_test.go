@@ -156,9 +156,7 @@ func TestAnInterruptedScreencopyDoesNotWaitForDamageOnAStillOutput(t *testing.T)
 	}()
 	waittest.Until(t, func() bool { return len(f.copyKindsNow()) == 2 }, "the next copy to wait for damage")
 	quit.Store(true)
-	if _, err := c.display.Sync(); err != nil {
-		t.Fatal(err)
-	}
+	c.display.Sync()
 	if err := waittest.For(t, done, "the interrupted copy"); !errors.Is(err, errInterrupted) {
 		t.Fatalf("the interrupted copy = %v, want errInterrupted", err)
 	}

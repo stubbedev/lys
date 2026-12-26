@@ -9,7 +9,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -125,23 +124,10 @@ type appLoop struct{ a *app.Application }
 func (l appLoop) Invoke(fn func()) { l.a.Invoke(fn) }
 
 func (l appLoop) Settle(done func()) {
-	cb, err := l.a.Session().Display.Sync()
-	if err != nil {
+	if err := l.a.Session().AfterSync(done); err != nil {
 		log.Printf("region overlay: confirm the overlay left the screen: %v: the connection and its surfaces are gone", err)
 		done()
-		return
 	}
-	cb.AddDoneHandler(settled{cb: cb, done: done})
-}
-
-type settled struct {
-	cb   *wl.Callback
-	done func()
-}
-
-func (s settled) HandleCallbackDone(wl.CallbackDoneEvent) {
-	s.cb.Unregister()
-	s.done()
 }
 
 // settleTimeout bounds how long an ended session waits for the compositor

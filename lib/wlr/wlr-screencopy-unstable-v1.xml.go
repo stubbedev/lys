@@ -31,22 +31,23 @@ func NewZwlrScreencopyManagerV1(ctx *Context) *ZwlrScreencopyManagerV1 {
 }
 
 // CaptureOutput capture an output
-func (p *ZwlrScreencopyManagerV1) CaptureOutput(OverlayCursor int32, Output *Output) (*ZwlrScreencopyFrameV1, error) {
+func (p *ZwlrScreencopyManagerV1) CaptureOutput(OverlayCursor int32, Output *Output) *ZwlrScreencopyFrameV1 {
 	retFrame := NewZwlrScreencopyFrameV1(p.Context())
-	return retFrame, p.Context().SendRequest(p, 0, retFrame, OverlayCursor, Output)
+	p.Context().SendRequest(p, 0, retFrame, OverlayCursor, Output)
+	return retFrame
 }
 
 // CaptureOutputRegion capture an output's region
-func (p *ZwlrScreencopyManagerV1) CaptureOutputRegion(OverlayCursor int32, Output *Output, X int32, Y int32, Width int32, Height int32) (*ZwlrScreencopyFrameV1, error) {
+func (p *ZwlrScreencopyManagerV1) CaptureOutputRegion(OverlayCursor int32, Output *Output, X int32, Y int32, Width int32, Height int32) *ZwlrScreencopyFrameV1 {
 	retFrame := NewZwlrScreencopyFrameV1(p.Context())
-	return retFrame, p.Context().SendRequest(p, 1, retFrame, OverlayCursor, Output, X, Y, Width, Height)
+	p.Context().SendRequest(p, 1, retFrame, OverlayCursor, Output, X, Y, Width, Height)
+	return retFrame
 }
 
 // Destroy destroy the manager
-func (p *ZwlrScreencopyManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 2)
+func (p *ZwlrScreencopyManagerV1) Destroy() {
+	p.Context().SendRequest(p, 2)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwlrScreencopyManagerV1
@@ -89,22 +90,19 @@ func NewZwlrScreencopyFrameV1(ctx *Context) *ZwlrScreencopyFrameV1 {
 }
 
 // Copy copy the frame
-func (p *ZwlrScreencopyFrameV1) Copy(Buffer *Buffer) error {
-
-	return p.Context().SendRequest(p, 0, Buffer)
+func (p *ZwlrScreencopyFrameV1) Copy(Buffer *Buffer) {
+	p.Context().SendRequest(p, 0, Buffer)
 }
 
 // Destroy delete this object, used or not
-func (p *ZwlrScreencopyFrameV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwlrScreencopyFrameV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // CopyWithDamage copy the frame when it's damaged
-func (p *ZwlrScreencopyFrameV1) CopyWithDamage(Buffer *Buffer) error {
-
-	return p.Context().SendRequest(p, 2, Buffer)
+func (p *ZwlrScreencopyFrameV1) CopyWithDamage(Buffer *Buffer) {
+	p.Context().SendRequest(p, 2, Buffer)
 }
 
 // Dispatch dispatches event for object ZwlrScreencopyFrameV1

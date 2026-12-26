@@ -141,7 +141,7 @@ func TestClosingWithOutputsThatDoNotComeBackOnSaysSo(t *testing.T) {
 			c := &Compositor{ctx: gone, display: display, ended: ended, off: off, outputs: map[uint32]*powerOutput{7: {power: wlr.NewZwlrOutputPowerV1(gone)}}}
 			logged := logtest.Capture(t)
 			c.Close()
-			if said := strings.Contains(logged.String(), "idle: closing with outputs off: idle: set output 7 power mode"); said != off {
+			if said := strings.Contains(logged.String(), "idle: closing with outputs off: idle: set the outputs' power mode"); said != off {
 				t.Errorf("logged %q with the outputs off %t", logged.String(), off)
 			}
 		})

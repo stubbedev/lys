@@ -22,28 +22,30 @@ func NewZwpGesturesV1(ctx *Context) *ZwpGesturesV1 {
 }
 
 // GetSwipeGesture get swipe gesture
-func (p *ZwpGesturesV1) GetSwipeGesture(Pointer *Pointer) (*ZwpGestureSwipeV1, error) {
+func (p *ZwpGesturesV1) GetSwipeGesture(Pointer *Pointer) *ZwpGestureSwipeV1 {
 	retId := NewZwpGestureSwipeV1(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId, Pointer)
+	p.Context().SendRequest(p, 0, retId, Pointer)
+	return retId
 }
 
 // GetPinchGesture get pinch gesture
-func (p *ZwpGesturesV1) GetPinchGesture(Pointer *Pointer) (*ZwpGesturePinchV1, error) {
+func (p *ZwpGesturesV1) GetPinchGesture(Pointer *Pointer) *ZwpGesturePinchV1 {
 	retId := NewZwpGesturePinchV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Pointer)
+	p.Context().SendRequest(p, 1, retId, Pointer)
+	return retId
 }
 
 // Release destroy the pointer gesture object
-func (p *ZwpGesturesV1) Release() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 2)
+func (p *ZwpGesturesV1) Release() {
+	p.Context().SendRequest(p, 2)
+	p.Unregister()
 }
 
 // GetHoldGesture get hold gesture
-func (p *ZwpGesturesV1) GetHoldGesture(Pointer *Pointer) (*ZwpGestureHoldV1, error) {
+func (p *ZwpGesturesV1) GetHoldGesture(Pointer *Pointer) *ZwpGestureHoldV1 {
 	retId := NewZwpGestureHoldV1(p.Context())
-	return retId, p.Context().SendRequest(p, 3, retId, Pointer)
+	p.Context().SendRequest(p, 3, retId, Pointer)
+	return retId
 }
 
 // Dispatch dispatches event for object ZwpGesturesV1
@@ -78,10 +80,9 @@ func NewZwpGestureSwipeV1(ctx *Context) *ZwpGestureSwipeV1 {
 }
 
 // Destroy destroy the pointer swipe gesture object
-func (p *ZwpGestureSwipeV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpGestureSwipeV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpGestureSwipeV1
@@ -251,10 +252,9 @@ func NewZwpGesturePinchV1(ctx *Context) *ZwpGesturePinchV1 {
 }
 
 // Destroy destroy the pinch gesture object
-func (p *ZwpGesturePinchV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpGesturePinchV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpGesturePinchV1
@@ -428,10 +428,9 @@ func NewZwpGestureHoldV1(ctx *Context) *ZwpGestureHoldV1 {
 }
 
 // Destroy destroy the hold gesture object
-func (p *ZwpGestureHoldV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpGestureHoldV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpGestureHoldV1

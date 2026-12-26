@@ -41,10 +41,7 @@ func TestASurfacesDmabufFeedbackIsFollowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = display.Context().Close() })
-	reg, err := display.GetRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
+	reg := display.GetRegistry()
 	s := &Session{}
 	if fb, err := s.WatchDmabufFeedback(nil, nil); fb != nil || err != nil {
 		t.Fatalf("a session without linux-dmabuf followed feedback: %v, %v", fb, err)
@@ -53,20 +50,14 @@ func TestASurfacesDmabufFeedbackIsFollowed(t *testing.T) {
 	reg.AddGlobalHandler(b)
 	roundtrip := func() {
 		t.Helper()
-		cb, err := display.Sync()
-		if err != nil {
-			t.Fatal(err)
-		}
+		cb := display.Sync()
 		if err := display.Context().RunTill(cb); err != nil {
 			t.Fatal(err)
 		}
 	}
 	roundtrip()
 	s.dmabuf, s.dmabufVersion = b.dmabuf, 4
-	surface, err := b.comp.CreateSurface()
-	if err != nil {
-		t.Fatal(err)
-	}
+	surface := b.comp.CreateSurface()
 	var got []dmabufwl.Feedback
 	watch, err := s.WatchDmabufFeedback(surface, func(fb dmabufwl.Feedback, err error) {
 		if err != nil {
@@ -83,9 +74,7 @@ func TestASurfacesDmabufFeedbackIsFollowed(t *testing.T) {
 	if len(got) != 2 || len(got[0].Tranches) != 1 || got[0].Tranches[0].Scanout() || len(got[1].Tranches) != 2 || !got[1].Tranches[0].Scanout() {
 		t.Errorf("followed %+v, want the first feedback and then the scanout tranche", got)
 	}
-	if err := watch.Destroy(); err != nil {
-		t.Fatal(err)
-	}
+	watch.Destroy()
 }
 
 type feedbackBinder struct {
@@ -99,10 +88,10 @@ func (b *feedbackBinder) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 	switch ev.Interface {
 	case wlclient.CompositorInterface:
 		b.comp = wl.NewCompositor(b.display.Context())
-		_ = b.reg.Bind(ev.Name, ev.Interface, 4, b.comp)
+		b.reg.Bind(ev.Name, ev.Interface, 4, b.comp)
 	case wlr.DmabufInterface:
 		b.dmabuf = wlr.NewZwpDmabufV1(b.display.Context())
-		_ = b.reg.Bind(ev.Name, ev.Interface, 4, b.dmabuf)
+		b.reg.Bind(ev.Name, ev.Interface, 4, b.dmabuf)
 	}
 }
 

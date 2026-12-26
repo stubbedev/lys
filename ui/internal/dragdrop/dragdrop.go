@@ -40,7 +40,7 @@ var ErrNoPayload = errors.New("dragdrop: no drag payload available")
 // everything it holds once the drag ends.
 type Icon interface {
 	Surface() *wl.Surface
-	Destroy() error
+	Destroy()
 }
 
 // StartConfig describes one start_drag request.
@@ -135,23 +135,23 @@ type Controller struct {
 // dataDeviceAPI is the slice of wl.DataDevice the controller sends.
 // *wl.DataDevice satisfies it; tests substitute a recorder.
 type dataDeviceAPI interface {
-	StartDrag(source *wl.DataSource, origin, icon *wl.Surface, serial uint32) error
+	StartDrag(source *wl.DataSource, origin, icon *wl.Surface, serial uint32)
 }
 
 // dataSourceMaker creates fresh data sources. The wire proxy and its
 // request side are the same object in production; they are separate so
 // tests can record the requests.
 type dataSourceMaker interface {
-	CreateDataSource() (*wl.DataSource, sourceAPI, error)
+	CreateDataSource() (*wl.DataSource, sourceAPI)
 }
 
 // sourceAPI is the request and listener side of a wl_data_source:
 // offer the mimes, declare the actions, and receive the transfer
 // events. *wl.DataSource satisfies it; tests substitute a recorder.
 type sourceAPI interface {
-	Offer(mimeType string) error
-	SetActions(dndActions uint32) error
-	Destroy() error
+	Offer(mimeType string)
+	SetActions(dndActions uint32)
+	Destroy()
 	AddSendHandler(h wl.DataSourceSendHandler)
 	AddCancelledHandler(h wl.DataSourceCancelledHandler)
 	AddDndDropPerformedHandler(h wl.DataSourceDndDropPerformedHandler)
@@ -164,10 +164,10 @@ type sourceAPI interface {
 // enter serial, transfer on request, acknowledge with finish.
 // *wl.DataOffer satisfies it; tests substitute a recorder.
 type offerAPI interface {
-	Accept(serial uint32, mimeType string) error
-	SetActions(dndActions, preferredAction uint32) error
-	Receive(mimeType string, fd uintptr) error
-	Finish() error
+	Accept(serial uint32, mimeType string)
+	SetActions(dndActions, preferredAction uint32)
+	Receive(mimeType string, fd uintptr)
+	Finish()
 }
 
 // offerMimes collects what one wl_data_offer advertises: its mime
@@ -206,9 +206,9 @@ func (o *offerMimes) HandleDataOfferOffer(ev wl.DataOfferOfferEvent) {
 type wireSourceMaker struct{ mgr *wl.DataDeviceManager }
 
 // CreateDataSource implements dataSourceMaker.
-func (m wireSourceMaker) CreateDataSource() (*wl.DataSource, sourceAPI, error) {
-	s, err := m.mgr.CreateDataSource()
-	return s, s, err
+func (m wireSourceMaker) CreateDataSource() (*wl.DataSource, sourceAPI) {
+	s := m.mgr.CreateDataSource()
+	return s, s
 }
 
 // New wires a controller to the session's data device and starts
@@ -377,12 +377,12 @@ func (c *Controller) accept(mime string) {
 	if c.dragOffer == nil {
 		return
 	}
-	_ = c.dragOffer.Accept(c.serial, mime)
+	c.dragOffer.Accept(c.serial, mime)
 	if c.version < minActionVersion {
 		return
 	}
 	if mime == "" {
-		_ = c.dragOffer.SetActions(0, 0)
+		c.dragOffer.SetActions(0, 0)
 		return
 	}
 	offered := c.dragActions
@@ -395,7 +395,7 @@ func (c *Controller) accept(mime string) {
 			preferred = a
 		}
 	}
-	_ = c.dragOffer.SetActions(uint32(transfer.ActionCopy|transfer.ActionMove|preferred), uint32(preferred))
+	c.dragOffer.SetActions(uint32(transfer.ActionCopy|transfer.ActionMove|preferred), uint32(preferred))
 }
 
 // negotiated is the action the compositor last named for the drag's
@@ -445,10 +445,7 @@ func (c *Controller) StartDrag(cfg StartConfig) error {
 	if cfg.Content.Empty() {
 		return errors.New("dragdrop: drag content needs mimes and a writer")
 	}
-	source, req, err := c.maker.CreateDataSource()
-	if err != nil {
-		return fmt.Errorf("dragdrop: create source: %w", err)
-	}
+	source, req := c.maker.CreateDataSource()
 	if source == nil || req == nil {
 		return errors.New("dragdrop: data source unavailable")
 	}
@@ -457,16 +454,10 @@ func (c *Controller) StartDrag(cfg StartConfig) error {
 	c.srcData = cfg.Content
 	c.feedback = transfer.Feedback{}
 	for _, m := range cfg.Content.Mimes {
-		if err := req.Offer(m); err != nil {
-			c.concludeSource(transfer.ActionNone)
-			return fmt.Errorf("dragdrop: offer %q: %w", m, err)
-		}
+		req.Offer(m)
 	}
 	if c.version >= minActionVersion {
-		if err := req.SetActions(uint32(cfg.Content.Offered())); err != nil {
-			c.concludeSource(transfer.ActionNone)
-			return fmt.Errorf("dragdrop: set actions: %w", err)
-		}
+		req.SetActions(uint32(cfg.Content.Offered()))
 	}
 	c.icon = cfg.Icon
 	var iconSurface *wl.Surface
@@ -480,7 +471,8 @@ func (c *Controller) StartDrag(cfg StartConfig) error {
 	req.AddTargetHandler(c)
 	req.AddActionHandler(c)
 
-	if err := c.dev.StartDrag(source, cfg.Origin, iconSurface, cfg.GrabSerial); err != nil {
+	c.dev.StartDrag(source, cfg.Origin, iconSurface, cfg.GrabSerial)
+	if err := c.sess.SendErr(); err != nil {
 		c.concludeSource(transfer.ActionNone)
 		return fmt.Errorf("dragdrop: start drag: %w", err)
 	}
@@ -585,7 +577,10 @@ func (c *Controller) finishedAction() transfer.Action {
 func (c *Controller) receive(offer offerAPI, mime string, done func([]byte, error)) {
 	version, resolve := c.version, c.resolve
 	err := c.xf.Receive(xfer.MaxPayload, c.timeout,
-		func(fd uintptr) error { return offer.Receive(mime, fd) },
+		func(fd uintptr) error {
+			offer.Receive(mime, fd)
+			return c.sess.SendErr()
+		},
 		func(data []byte, err error) {
 			c.invoke(func() {
 				if err != nil {
@@ -594,9 +589,9 @@ func (c *Controller) receive(offer offerAPI, mime string, done func([]byte, erro
 				}
 				if version >= minActionVersion {
 					if resolve != transfer.ActionNone {
-						_ = offer.SetActions(uint32(resolve), uint32(resolve))
+						offer.SetActions(uint32(resolve), uint32(resolve))
 					}
-					_ = offer.Finish()
+					offer.Finish()
 				}
 				done(data, nil)
 			})
@@ -615,7 +610,7 @@ func (c *Controller) Stop() { c.xf.Stop() }
 // cancelled drag.
 func (c *Controller) concludeSource(done transfer.Action) {
 	if c.icon != nil {
-		_ = c.icon.Destroy()
+		c.icon.Destroy()
 		c.icon = nil
 	}
 	if fn := c.srcData.OnDone; fn != nil {
@@ -623,7 +618,7 @@ func (c *Controller) concludeSource(done transfer.Action) {
 		fn(done)
 	}
 	if c.srcReq != nil {
-		_ = c.srcReq.Destroy()
+		c.srcReq.Destroy()
 	}
 	c.src = nil
 	c.srcReq = nil
@@ -686,7 +681,7 @@ func (c *Controller) setFeedback(f transfer.Feedback) {
 // goes away while the transfer may still run.
 func (c *Controller) HandleDataSourceDndDropPerformed(wl.DataSourceDndDropPerformedEvent) {
 	if c.icon != nil {
-		_ = c.icon.Destroy()
+		c.icon.Destroy()
 		c.icon = nil
 	}
 	// Below version 3 there is no dnd_finished: conclude as dropped.

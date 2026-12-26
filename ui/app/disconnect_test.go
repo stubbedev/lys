@@ -7,11 +7,9 @@ package app
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/kernfs"
@@ -155,32 +153,38 @@ func TestDisconnectDefaultPolicyCleansUp(t *testing.T) {
 	}
 }
 
-// failingSurface is a fakeSurface whose commit hits a dead socket: the
-// frame path must classify like the dispatch path.
+// failingSurface is a fakeSurface whose commit is a request that cannot
+// be sent.
 type failingSurface struct {
 	fakeSurface
+	display *wl.Display
 }
 
-func (f *failingSurface) Commit() error {
-	return fmt.Errorf("write unix ->@dead: %w", syscall.EPIPE)
+func (f *failingSurface) Commit() {
+	f.fakeSurface.Commit()
+	f.display.Context().SendRequest(f.display, 0, 3.5)
 }
 
-// TestDisconnectThroughFramePath: a wire failure mid-frame (attach,
-// damage, commit on a dead socket) surfaces through drawErr and runs
-// the same policy — the audit covers every dispatch surface, not just
-// the park.
+// A request that fails in the middle of a frame ends the connection and
+// so the application, though the compositor is there and sends nothing.
 func TestDisconnectThroughFramePath(t *testing.T) {
-	sess, _ := deadPeerSession(t)
-	a, _, h := disconnectApp(t, sess)
-	h.wnd.surf = &failingSurface{fakeSurface{}}
+	ln := wltest.LoopbackDisplay(t, "wayland-frame")
+	t.Cleanup(func() { _ = ln.Close() })
+	d, err := wl.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Context().Close() })
+	a, _, h := disconnectApp(t, sessionOn(d))
+	h.wnd.surf = &failingSurface{display: d}
 	h.wnd.dirty = true
 
 	var fired int
 	a.OnDisconnect(func(DisconnectedEvent) { fired++ })
 
-	err := a.Run()
-	if !errors.Is(err, ErrDisconnected) {
-		t.Fatalf("Run = %v, want ErrDisconnected (drawErr = %v)", err, h.wnd.drawErr)
+	err = a.Run()
+	if !errors.Is(err, ErrDisconnected) || !errors.Is(err, d.Context().Err()) {
+		t.Fatalf("Run = %v, want ErrDisconnected with the request's failure %v", err, d.Context().Err())
 	}
 	de, ok := errors.AsType[*wlsession.DisconnectError](err)
 	if !ok || de.Reason != wlsession.DisconnectConnectionLost {

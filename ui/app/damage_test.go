@@ -75,37 +75,33 @@ func (f *fakeSurface) SetBlurRegion(rects []render.Rect) error {
 	return nil
 }
 
-func (f *fakeSurface) Attach(b *buffer.Buffer) error {
+func (f *fakeSurface) Attach(b *buffer.Buffer) {
 	f.attaches++
 	f.shown = append(f.shown, b)
-	return nil
 }
 
-func (f *fakeSurface) Damage(rects []render.Rect) error {
+func (f *fakeSurface) Damage(rects []render.Rect) {
 	f.damage = append(f.damage, rects...)
-	return nil
 }
 
-func (f *fakeSurface) Commit() error {
+func (f *fakeSurface) Commit() {
 	f.commits++
 	f.calls = append(f.calls, "commit")
-	return nil
 }
 
-func (f *fakeSurface) Frame(done *wlsession.FrameDone) error {
+func (f *fakeSurface) Frame(done *wlsession.FrameDone) {
 	f.frames++
 	f.calls = append(f.calls, "frame")
 	done.Ready = !f.withholdFrames
-	return nil
 }
 
-func (f *fakeSurface) Feedback(c *presentpace.Commit) error {
+func (f *fakeSurface) Feedback(c *presentpace.Commit) bool {
 	if !f.presentation {
-		return presentpace.ErrNoPresentation
+		return false
 	}
 	f.calls = append(f.calls, "feedback")
 	f.feedback = append(f.feedback, c)
-	return nil
+	return true
 }
 
 // show answers the i-th feedback as the compositor does: presented, or
@@ -119,10 +115,9 @@ func (f *fakeSurface) show(i int, shown bool) {
 	c.Discarded()
 }
 
-func (f *fakeSurface) SetOpaqueRegion(w, h int, holes []render.Rect) error {
+func (f *fakeSurface) SetOpaqueRegion(w, h int, holes []render.Rect) {
 	f.opaque = append(f.opaque, render.Rect{W: w, H: h})
 	f.holes = append(f.holes, slices.Clone(holes))
-	return nil
 }
 
 // fakeBuffer is a pooled buffer without a wire object; Stale starts

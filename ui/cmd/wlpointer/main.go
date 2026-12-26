@@ -87,13 +87,10 @@ func (r *registry) HandleOutputScale(wl.OutputScaleEvent)       {}
 // retrying past proxies destroyed mid-queue the way lys-ui's session
 // does.
 func roundtrip(d *wl.Display) error {
-	cb, err := d.Sync()
-	if err != nil {
-		return err
-	}
+	cb := d.Sync()
 	defer wlclient.CallbackDestroy(cb)
 	for {
-		err = d.Context().RunTill(cb)
+		err := d.Context().RunTill(cb)
 		if err == nil {
 			return nil
 		}
@@ -120,7 +117,7 @@ func main() {
 		die("connect: %v", err)
 	}
 	defer func() { _ = d.Context().Close() }()
-	reg, _ := d.GetRegistry()
+	reg := d.GetRegistry()
 	g := &registry{}
 	wlclient.RegistryAddListener(reg, g)
 	if err := roundtrip(d); err != nil {
@@ -147,29 +144,21 @@ func main() {
 	ctx := reg.Context()
 	seat := wlclient.RegistryBindSeatInterface(reg, g.seatName, 1)
 	mgr := newVPManager(ctx)
-	if err := reg.Bind(g.vpName, "zwlr_virtual_pointer_manager_v1", 1, mgr); err != nil {
-		die("bind manager: %v", err)
-	}
+	reg.Bind(g.vpName, "zwlr_virtual_pointer_manager_v1", 1, mgr)
 	vp := newVirtualPointer(ctx)
-	if err := ctx.SendRequest(mgr, 0, seat, vp); err != nil {
-		die("create virtual pointer: %v", err)
-	}
+	ctx.SendRequest(mgr, 0, seat, vp)
 	if err := roundtrip(d); err != nil {
 		die("post-create roundtrip: %v", err)
 	}
 
 	t := func() uint32 { return uint32(time.Now().UnixMilli() & math.MaxUint32) }
 	move := func(x, y int32) {
-		if err := ctx.SendRequest(vp, 1, t(), intconv.Clamp[uint32](x), intconv.Clamp[uint32](y), intconv.Clamp[uint32](g.modeW), intconv.Clamp[uint32](g.modeH)); err != nil {
-			die("motion_absolute: %v", err)
-		}
-		_ = ctx.SendRequest(vp, 4)
+		ctx.SendRequest(vp, 1, t(), intconv.Clamp[uint32](x), intconv.Clamp[uint32](y), intconv.Clamp[uint32](g.modeW), intconv.Clamp[uint32](g.modeH))
+		ctx.SendRequest(vp, 4)
 	}
 	button := func(code, state uint32) {
-		if err := ctx.SendRequest(vp, 2, t(), code, state); err != nil {
-			die("button: %v", err)
-		}
-		_ = ctx.SendRequest(vp, 4)
+		ctx.SendRequest(vp, 2, t(), code, state)
+		ctx.SendRequest(vp, 4)
 	}
 	settle := func(pause time.Duration) {
 		if err := roundtrip(d); err != nil {
@@ -252,10 +241,8 @@ func main() {
 		}
 		move(atoi(rest[0]), atoi(rest[1]))
 		settle(moved)
-		if err := ctx.SendRequest(vp, 3, t(), uint32(0), float32(dy)); err != nil {
-			die("axis: %v", err)
-		}
-		_ = ctx.SendRequest(vp, 4)
+		ctx.SendRequest(vp, 3, t(), uint32(0), float32(dy))
+		ctx.SendRequest(vp, 4)
 		settle(60 * time.Millisecond)
 	case "dwell":
 		// Rest the pointer on X Y for MS milliseconds, keeping the
@@ -275,6 +262,6 @@ func main() {
 		die("unknown command %q", cmd)
 	}
 
-	_ = ctx.SendRequest(vp, 8)
-	_ = ctx.SendRequest(mgr, 1)
+	ctx.SendRequest(vp, 8)
+	ctx.SendRequest(mgr, 1)
 }

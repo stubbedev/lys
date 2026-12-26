@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wlr"
+	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/internal/xfer"
 	"github.com/stubbedev/lys/ui/transfer"
 )
@@ -20,7 +21,7 @@ const shortTransferTimeout = 100 * time.Millisecond
 
 func testClipboard(t *testing.T) *Clipboard {
 	t.Helper()
-	c := &Clipboard{invoke: func(fn func()) { fn() }, timeout: xfer.DefaultTimeout}
+	c := &Clipboard{sess: &wlsession.Session{}, invoke: func(fn func()) { fn() }, timeout: xfer.DefaultTimeout}
 	t.Cleanup(c.Stop)
 	return c
 }
@@ -49,9 +50,8 @@ func collectText(t *testing.T, start func(done func(string, error))) (string, er
 // The offer pipeline keeps working for an honest peer.
 func TestReadOfferTextRoundtripsASmallPayload(t *testing.T) {
 	var wait func() error
-	receive := func(mime string, fd uintptr) error {
+	receive := func(mime string, fd uintptr) {
 		wait = fdtest.Stream(t, fd, []byte("pasted text"))
-		return nil
 	}
 	text, err := readOfferText(t, receive, map[string]bool{mediatype.UTF8Text: true})
 	if err != nil {
@@ -72,9 +72,8 @@ func TestReadOfferTextRoundtripsASmallPayload(t *testing.T) {
 func TestReadOfferTextRefusesAnOversizePeer(t *testing.T) {
 	payload := bytes.Repeat([]byte{0xE5}, xfer.MaxPayload+64)
 	var wait func() error
-	receive := func(mime string, fd uintptr) error {
+	receive := func(mime string, fd uintptr) {
 		wait = fdtest.Stream(t, fd, payload)
-		return nil
 	}
 	text, err := readOfferText(t, receive, map[string]bool{mediatype.Text: true})
 	if !errors.Is(err, xfer.ErrTooLarge) {
@@ -93,9 +92,8 @@ func TestReadOfferTextRefusesAnOversizePeer(t *testing.T) {
 func TestReadOfferTextCutsOffASilentPeer(t *testing.T) {
 	c := testClipboard(t)
 	c.timeout = shortTransferTimeout
-	receive := func(mime string, fd uintptr) error {
+	receive := func(mime string, fd uintptr) {
 		fdtest.HoldSilent(t, fd)
-		return nil
 	}
 	ch := make(chan error, 1)
 	c.fetchText(selectionView{receive: receive, mimes: map[string]bool{mediatype.Text: true}}, transfer.TextMimes(), bytesToString,
@@ -108,10 +106,9 @@ func TestReadOfferTextCutsOffASilentPeer(t *testing.T) {
 func TestReadReturnsBeforeASilentPeerAndStopEndsIt(t *testing.T) {
 	c := testClipboard(t)
 	receives := 0
-	receive := func(mime string, fd uintptr) error {
+	receive := func(mime string, fd uintptr) {
 		receives++
 		fdtest.HoldSilent(t, fd)
-		return nil
 	}
 	delivered := make(chan error, 1)
 	c.fetchText(selectionView{receive: receive, mimes: map[string]bool{mediatype.Text: true}}, transfer.TextMimes(), bytesToString,
@@ -134,9 +131,8 @@ func TestReadReturnsBeforeASilentPeerAndStopEndsIt(t *testing.T) {
 // bound, and refused on the loop like any other result.
 func TestReadsPastTheBoundAreRefused(t *testing.T) {
 	c := testClipboard(t)
-	receive := func(mime string, fd uintptr) error {
+	receive := func(mime string, fd uintptr) {
 		fdtest.HoldSilent(t, fd)
-		return nil
 	}
 	view := selectionView{receive: receive, mimes: map[string]bool{mediatype.Text: true}}
 	for range xfer.MaxTransfers {
@@ -200,7 +196,7 @@ func TestSendToAClosedConsumerEndsOnEPIPE(t *testing.T) {
 
 // readOfferText and readOfferImage read an offer the way ReadText and
 // ReadImageBytes do, against an injected receive.
-func readOfferText(t *testing.T, receive func(string, uintptr) error, mimes map[string]bool) (string, error) {
+func readOfferText(t *testing.T, receive func(string, uintptr), mimes map[string]bool) (string, error) {
 	t.Helper()
 	c := testClipboard(t)
 	return collectText(t, func(done func(string, error)) {
@@ -208,7 +204,7 @@ func readOfferText(t *testing.T, receive func(string, uintptr) error, mimes map[
 	})
 }
 
-func readOfferImage(t *testing.T, receive func(string, uintptr) error, mimes map[string]bool) ([]byte, string, error) {
+func readOfferImage(t *testing.T, receive func(string, uintptr), mimes map[string]bool) ([]byte, string, error) {
 	t.Helper()
 	c := testClipboard(t)
 	r := collectRead(t, func(done func([]byte, string, error)) {

@@ -146,13 +146,8 @@ func ConnectTo(socket string) (*Client, error) {
 		sessionToplevels: make(map[*wlr.ForeignToplevelHandleV1]struct{}),
 	}
 	display.AddErrorHandler(c)
-	reg, err := display.GetRegistry()
-	if err != nil {
-		_ = c.Close()
-		return nil, fmt.Errorf("capture: registry: %w", err)
-	}
-	c.reg = reg
-	wlclient.RegistryAddListener(reg, c)
+	c.reg = display.GetRegistry()
+	wlclient.RegistryAddListener(c.reg, c)
 	// The first roundtrip delivers the globals; the second the bound
 	// objects' initial bursts (output geometry/mode/name, the
 	// toplevel list's handles and their metadata).
@@ -228,65 +223,54 @@ func (c *Client) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 		c.shm = wlclient.RegistryBindShmInterface(c.reg, ev.Name, 1)
 	case wlclient.OutputInterface:
 		out := wl.NewOutput(c.ctx)
-		if c.bind(ev, maxOutputVersion, out) {
-			c.addOutput(out, ev.Name)
-		}
+		c.bind(ev, maxOutputVersion, out)
+		c.addOutput(out, ev.Name)
 	case wlclient.SeatInterface:
 		if c.seat != nil {
 			return
 		}
 		seat := wl.NewSeat(c.ctx)
-		if c.bind(ev, 1, seat) {
-			c.seat = seat
-			seat.AddCapabilitiesHandler(c)
-		}
+		c.bind(ev, 1, seat)
+		c.seat = seat
+		seat.AddCapabilitiesHandler(c)
 	case ifaceScreencopy:
 		mgr := wlr.NewZwlrScreencopyManagerV1(c.ctx)
-		if c.bind(ev, maxScreencopyVersion, mgr) {
-			c.screencopy = mgr
-			c.scVersion = min(ev.Version, maxScreencopyVersion)
-		}
+		c.bind(ev, maxScreencopyVersion, mgr)
+		c.screencopy = mgr
+		c.scVersion = min(ev.Version, maxScreencopyVersion)
 	case wlr.DmabufInterface:
 		d := wlr.NewZwpDmabufV1(c.ctx)
-		if c.bind(ev, maxDmabufVersion, d) {
-			c.dmabuf, c.dmabufVersion = d, min(ev.Version, maxDmabufVersion)
-		}
+		c.bind(ev, maxDmabufVersion, d)
+		c.dmabuf, c.dmabufVersion = d, min(ev.Version, maxDmabufVersion)
 	case ifaceCopyCapture:
 		mgr := wlr.NewImageCopyCaptureManagerV1(c.ctx)
-		if c.bind(ev, 1, mgr) {
-			c.copyCapture = mgr
-		}
+		c.bind(ev, 1, mgr)
+		c.copyCapture = mgr
 	case ifaceOutputSource:
 		mgr := wlr.NewOutputImageCaptureSourceManagerV1(c.ctx)
-		if c.bind(ev, 1, mgr) {
-			c.outputSource = mgr
-		}
+		c.bind(ev, 1, mgr)
+		c.outputSource = mgr
 	case ifaceToplevelSrc:
 		mgr := wlr.NewForeignToplevelImageCaptureSourceManagerV1(c.ctx)
-		if c.bind(ev, 1, mgr) {
-			c.toplevelSrc = mgr
-		}
+		c.bind(ev, 1, mgr)
+		c.toplevelSrc = mgr
 	case ifaceToplevelList:
 		list := wlr.NewForeignToplevelListV1(c.ctx)
-		if c.bind(ev, 1, list) {
-			c.toplevelList = list
-			list.AddToplevelHandler(c)
-		}
+		c.bind(ev, 1, list)
+		c.toplevelList = list
+		list.AddToplevelHandler(c)
 	case ifaceHyprlandShare:
 		mgr := wlr.NewToplevelExportManagerV1(c.ctx)
-		if c.bind(ev, maxHyprlandVersion, mgr) {
-			c.hyprland = mgr
-		}
+		c.bind(ev, maxHyprlandVersion, mgr)
+		c.hyprland = mgr
 	case ifaceCaptureHint:
 		mgr := wlr.NewLysCaptureHintManagerV1(c.ctx)
-		if c.bind(ev, 1, mgr) {
-			c.captureHint = mgr
-		}
+		c.bind(ev, 1, mgr)
+		c.captureHint = mgr
 	case ifaceDynamicSource:
 		mgr := wlr.NewLysDynamicCaptureSourceManagerV1(c.ctx)
-		if c.bind(ev, 1, mgr) {
-			c.dynamicSource = mgr
-		}
+		c.bind(ev, 1, mgr)
+		c.dynamicSource = mgr
 	}
 }
 
@@ -304,9 +288,9 @@ func (c *Client) HandleRegistryGlobalRemove(ev wl.RegistryGlobalRemoveEvent) {
 	}
 }
 
-// bind binds one global at min(advertised, ceiling), reporting success.
-func (c *Client) bind(ev wl.RegistryGlobalEvent, ceiling uint32, obj wl.Proxy) bool {
-	return c.reg.Bind(ev.Name, ev.Interface, min(ev.Version, ceiling), obj) == nil
+// bind binds one global at min(advertised, ceiling).
+func (c *Client) bind(ev wl.RegistryGlobalEvent, ceiling uint32, obj wl.Proxy) {
+	c.reg.Bind(ev.Name, ev.Interface, min(ev.Version, ceiling), obj)
 }
 
 // HandleDisplayError implements wl.DisplayErrorHandler: keep the
@@ -331,11 +315,7 @@ func (c *Client) usable() error {
 // roundtrip blocks until the compositor processed every request sent
 // so far and every event it answered with was dispatched.
 func (c *Client) roundtrip() error {
-	cb, err := c.display.Sync()
-	if err != nil {
-		return err
-	}
-	err = c.check(c.ctx.RunTill(cb))
+	err := c.check(c.ctx.RunTill(c.display.Sync()))
 	c.wakeYieldersLocked()
 	return err
 }
@@ -358,9 +338,8 @@ func (c *Client) dispatchUntil(done func() bool) error {
 // mu is held.
 func (c *Client) wakeYieldersLocked() {
 	if c.yielders > 0 && !c.yieldWakePending {
-		if _, err := c.display.Sync(); err == nil {
-			c.yieldWakePending = true
-		}
+		c.display.Sync()
+		c.yieldWakePending = true
 	}
 }
 

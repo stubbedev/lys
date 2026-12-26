@@ -20,10 +20,9 @@ func NewImageCaptureSourceV1(ctx *Context) *ImageCaptureSourceV1 {
 }
 
 // Destroy delete this object
-func (p *ImageCaptureSourceV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ImageCaptureSourceV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ImageCaptureSourceV1
@@ -46,16 +45,16 @@ func NewOutputImageCaptureSourceManagerV1(ctx *Context) *OutputImageCaptureSourc
 }
 
 // CreateSource create source object for output
-func (p *OutputImageCaptureSourceManagerV1) CreateSource(Output *Output) (*ImageCaptureSourceV1, error) {
+func (p *OutputImageCaptureSourceManagerV1) CreateSource(Output *Output) *ImageCaptureSourceV1 {
 	retSource := NewImageCaptureSourceV1(p.Context())
-	return retSource, p.Context().SendRequest(p, 0, retSource, Output)
+	p.Context().SendRequest(p, 0, retSource, Output)
+	return retSource
 }
 
 // Destroy delete this object
-func (p *OutputImageCaptureSourceManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *OutputImageCaptureSourceManagerV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object OutputImageCaptureSourceManagerV1
@@ -78,16 +77,16 @@ func NewForeignToplevelImageCaptureSourceManagerV1(ctx *Context) *ForeignTopleve
 }
 
 // CreateSource create source object for foreign toplevel
-func (p *ForeignToplevelImageCaptureSourceManagerV1) CreateSource(ToplevelHandle *ForeignToplevelHandleV1) (*ImageCaptureSourceV1, error) {
+func (p *ForeignToplevelImageCaptureSourceManagerV1) CreateSource(ToplevelHandle *ForeignToplevelHandleV1) *ImageCaptureSourceV1 {
 	retSource := NewImageCaptureSourceV1(p.Context())
-	return retSource, p.Context().SendRequest(p, 0, retSource, ToplevelHandle)
+	p.Context().SendRequest(p, 0, retSource, ToplevelHandle)
+	return retSource
 }
 
 // Destroy delete this object
-func (p *ForeignToplevelImageCaptureSourceManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ForeignToplevelImageCaptureSourceManagerV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ForeignToplevelImageCaptureSourceManagerV1

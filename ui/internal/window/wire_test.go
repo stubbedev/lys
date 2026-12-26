@@ -7,6 +7,7 @@ package window
 import (
 	"encoding/binary"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,10 +48,7 @@ func newWireWindow(t *testing.T, cfg Config) *Window {
 	// the wait); the requests below still go out with their ids.
 	wmBase.Unregister()
 	surf.Unregister()
-	w, err := New(wmBase, surf, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	w := New(wmBase, surf, cfg)
 	return w
 }
 
@@ -105,18 +103,14 @@ func TestNoLimitRequestsWhenUnconstrained(t *testing.T) {
 	drain()
 
 	// Live limit updates go out on the wire and land in the tracked state.
-	if err := w.SetMinSize(120, 80); err != nil {
-		t.Fatal(err)
-	}
+	w.SetMinSize(120, 80)
 	f := headlesstest.WaitForFrame(t, frames, "set_min_size", func(f headlesstest.WireFrame) bool {
 		return f.Opcode == opSetMinSize
 	})
 	if len(f.Body) != 8 || f.Word(0) != 120 || f.Word(1) != 80 {
 		t.Errorf("set_min_size payload %v, want (120, 80)", f.Body)
 	}
-	if err := w.SetMaxSize(0, 0); err != nil {
-		t.Fatal(err)
-	}
+	w.SetMaxSize(0, 0)
 	f = headlesstest.WaitForFrame(t, frames, "set_max_size", func(f headlesstest.WireFrame) bool {
 		return f.Opcode == opSetMaxSize
 	})
@@ -134,9 +128,7 @@ func TestResizeRequest(t *testing.T) {
 
 	t.Run("the grab carries the seat, serial, and edges", func(t *testing.T) {
 		seat := wl.NewSeat(w.Toplevel.Context())
-		if err := w.Resize(seat, 4242, xdg.ToplevelResizeEdgeBottomRight); err != nil {
-			t.Fatal(err)
-		}
+		w.Resize(seat, 4242, xdg.ToplevelResizeEdgeBottomRight)
 		f := headlesstest.WaitForFrame(t, frames, "resize", func(f headlesstest.WireFrame) bool {
 			return f.Opcode == opResize
 		})
@@ -155,12 +147,8 @@ func TestResizeRequest(t *testing.T) {
 	})
 
 	t.Run("a none edge or missing seat is a no-op", func(t *testing.T) {
-		if err := w.Resize(nil, 6, xdg.ToplevelResizeEdgeBottomRight); err != nil {
-			t.Fatal(err)
-		}
-		if err := w.Resize(nil, 7, xdg.ToplevelResizeEdgeNone); err != nil {
-			t.Fatal(err)
-		}
+		w.Resize(nil, 6, xdg.ToplevelResizeEdgeBottomRight)
+		w.Resize(nil, 7, xdg.ToplevelResizeEdgeNone)
 		select {
 		case f := <-frames:
 			if f.Opcode == opResize {
@@ -248,22 +236,20 @@ func TestWindowStateRequests(t *testing.T) {
 	requests := []struct {
 		name    string
 		opcode  uint32
-		send    func() error
+		send    func()
 		words   int
 		payload int32
 	}{
 		{"set_maximized", opSetMaximized, w.Maximize, 0, 0},
 		{"unset_maximized", opUnsetMaximized, w.Unmaximize, 0, 0},
-		{"set_fullscreen", opSetFullscreen, func() error { return w.Fullscreen(nil) }, 1, 0},
+		{"set_fullscreen", opSetFullscreen, func() { w.Fullscreen(nil) }, 1, 0},
 		{"unset_fullscreen", opUnsetFullscreen, w.Unfullscreen, 0, 0},
 		{"set_minimized", opSetMinimized, w.SetMinimized, 0, 0},
 	}
 	for _, req := range requests {
 		t.Run(req.name+" carries the protocol opcode", func(t *testing.T) {
 			drain()
-			if err := req.send(); err != nil {
-				t.Fatal(err)
-			}
+			req.send()
 			f := headlesstest.WaitForFrame(t, frames, req.name, func(f headlesstest.WireFrame) bool {
 				return f.Opcode == req.opcode
 			})
@@ -338,10 +324,7 @@ func TestDialogModalityRequests(t *testing.T) {
 	newWin := func(title string) *Window {
 		surf := wl.NewSurface(ctx)
 		surf.Unregister()
-		w, err := New(wmBase, surf, Config{Title: title})
-		if err != nil {
-			t.Fatal(err)
-		}
+		w := New(wmBase, surf, Config{Title: title})
 		return w
 	}
 	parent := newWin("parent")
@@ -349,9 +332,7 @@ func TestDialogModalityRequests(t *testing.T) {
 	dialog.SetParent(parent)
 
 	t.Run("set, and close on the wire", func(t *testing.T) {
-		if err := dialog.MarkModal(mgr); err != nil {
-			t.Fatal(err)
-		}
+		dialog.MarkModal(mgr)
 		if !dialog.ModalHinted() {
 			t.Fatal("MarkModal left no live hint")
 		}
@@ -389,9 +370,7 @@ func TestDialogModalityRequests(t *testing.T) {
 		headlesstest.WaitForFrame(t, frames, "setup", func(f headlesstest.WireFrame) bool {
 			return f.Obj == uint32(other.Toplevel.Id()) && f.Opcode == 3
 		})
-		if err := other.MarkModal(nil); err != nil {
-			t.Fatal(err)
-		}
+		other.MarkModal(nil)
 		if other.ModalHinted() {
 			t.Error("a nil manager hinted modality")
 		}
@@ -416,9 +395,7 @@ func TestExportRequestsAHandleAndDropsItOnClose(t *testing.T) {
 	w := newWireWindow(t, Config{Title: "t"})
 	exp := wlr.NewZxdgExporterV2(w.WLSurface.Context())
 	exp.Unregister()
-	if err := w.Export(exp); err != nil {
-		t.Fatal(err)
-	}
+	w.Export(exp)
 	f := headlesstest.WaitForFrame(t, frames, "export_toplevel", func(f headlesstest.WireFrame) bool {
 		return f.Obj == uint32(exp.Id()) && f.Opcode == 1
 	})
@@ -433,7 +410,8 @@ func TestExportRequestsAHandleAndDropsItOnClose(t *testing.T) {
 		t.Errorf("handle %q after the handle event", got)
 	}
 	first := w.exported
-	if err := w.Export(exp); err != nil || w.exported != first {
+	w.Export(exp)
+	if w.exported != first {
 		t.Error("a second Export replaced the first")
 	}
 	w.Toplevel.Dispatch(&wl.Event{Opcode: 1})
@@ -444,7 +422,8 @@ func TestExportRequestsAHandleAndDropsItOnClose(t *testing.T) {
 		t.Error("a closed window kept its handle")
 	}
 	other := newWireWindow(t, Config{Title: "u"})
-	if err := other.Export(nil); err != nil || other.exported != nil {
+	other.Export(nil)
+	if other.exported != nil {
 		t.Error("a nil exporter exported")
 	}
 }
@@ -459,7 +438,7 @@ func TestCloseDestroysTheRole(t *testing.T) {
 	toplevel, xdgSurface := uint32(w.Toplevel.Id()), uint32(w.XdgSurface.Id())
 	w.Close()
 	w.Close()
-	_ = w.SetTitle("after close")
+	w.SetTitle("after close")
 	if w.Toplevel != nil || w.XdgSurface != nil {
 		t.Fatal("the closed window kept its role objects")
 	}
@@ -489,9 +468,7 @@ func TestForeignParentImportsBeforeTheFirstCommit(t *testing.T) {
 	if err := w.SetForeignParent(imp, "app-handle", func() { lost++ }); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.WLSurface.Commit(); err != nil {
-		t.Fatal(err)
-	}
+	w.WLSurface.Commit()
 	f := headlesstest.WaitForFrame(t, frames, "import_toplevel", func(f headlesstest.WireFrame) bool {
 		return f.Obj == uint32(imp.Id()) && f.Opcode == 1
 	})
@@ -572,10 +549,7 @@ func TestForeignAndLocalParentsReplaceEachOther(t *testing.T) {
 	ownerSurface.Unregister()
 	wmBase := xdg.NewWmBase(ctx)
 	wmBase.Unregister()
-	owner, err := New(wmBase, ownerSurface, Config{Title: "owner"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	owner := New(wmBase, ownerSurface, Config{Title: "owner"})
 	imp := wlr.NewZxdgImporterV2(ctx)
 	imp.Unregister()
 	w.SetParent(owner)
@@ -622,9 +596,7 @@ func TestAMarginStaysOutsideTheWindowOnTheWire(t *testing.T) {
 		t.Errorf("SizeLimits = %d,%d,%d,%d, want the surface's 320,200,800,600", minW, minH, maxW, maxH)
 	}
 
-	if err := w.PublishMinSize(100, 0); err != nil {
-		t.Fatal(err)
-	}
+	w.PublishMinSize(100, 0)
 	f = headlesstest.WaitForFrame(t, frames, "set_min_size", func(f headlesstest.WireFrame) bool {
 		return f.Opcode == opSetMinSize
 	})
@@ -670,9 +642,7 @@ func TestAWindowWithoutAMarginSetsNoGeometry(t *testing.T) {
 	if err := w.SyncGeometry(640, 400); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.SetMinSize(7, 7); err != nil {
-		t.Fatal(err)
-	}
+	w.SetMinSize(7, 7)
 	headlesstest.WaitForFrame(t, frames, "set_min_size", func(f headlesstest.WireFrame) bool {
 		if f.Obj == uint32(w.XdgSurface.Id()) && f.Opcode == opSetWindowGeometry {
 			t.Errorf("a window without a margin sent set_window_geometry %v", f.Body)
@@ -695,14 +665,9 @@ func TestMarkDialogNamesTheToplevelADialogWithoutModality(t *testing.T) {
 	mgr.Unregister()
 	surf := wl.NewSurface(ctx)
 	surf.Unregister()
-	w, err := New(wmBase, surf, Config{Title: "alert"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	w := New(wmBase, surf, Config{Title: "alert"})
 
-	if err := w.MarkDialog(mgr); err != nil {
-		t.Fatal(err)
-	}
+	w.MarkDialog(mgr)
 	headlesstest.WaitForFrame(t, frames, "get_xdg_dialog", func(f headlesstest.WireFrame) bool {
 		return f.Obj == uint32(mgr.Id()) && f.Opcode == 1
 	})
@@ -710,12 +675,8 @@ func TestMarkDialogNamesTheToplevelADialogWithoutModality(t *testing.T) {
 		t.Error("naming the window a dialog hinted it modal")
 	}
 	first := w.dialog
-	if err := w.MarkDialog(mgr); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.MarkModal(mgr); err != nil {
-		t.Fatal(err)
-	}
+	w.MarkDialog(mgr)
+	w.MarkModal(mgr)
 	if w.dialog != first {
 		t.Error("a second xdg_dialog_v1 was made for the toplevel, a protocol error")
 	}
@@ -726,10 +687,42 @@ func TestMarkDialogNamesTheToplevelADialogWithoutModality(t *testing.T) {
 		return f.Obj == uint32(first.Id()) && f.Opcode == 1
 	})
 
-	if err := (&Window{}).MarkDialog(mgr); err != nil {
-		t.Errorf("a wireless window's MarkDialog = %v, want nil", err)
+	(&Window{}).MarkDialog(mgr)
+	w.MarkDialog(nil)
+}
+
+// A title is its author's, a page's or a file's: one longer than a
+// compositor takes is shortened instead of ending the connection.
+func TestATitleIsClippedToWhatTheWireTakes(t *testing.T) {
+	const opSetTitle = 2
+	frames := headlesstest.WireServer(t, "wayland-test")
+	long := strings.Repeat("t", wl.MaxString+1)
+	w := newWireWindow(t, Config{Title: long})
+	want := string(wireString(long[:wl.MaxString]))
+	w.SetTitle("between")
+	w.SetTitle(long)
+	for _, title := range []string{want, string(wireString("between")), want} {
+		f := headlesstest.WaitForFrame(t, frames, "set_title", func(f headlesstest.WireFrame) bool {
+			return f.Obj == uint32(w.Toplevel.Id()) && f.Opcode == opSetTitle
+		})
+		if string(f.Body) != title {
+			t.Errorf("a title of %d bytes on the wire, want %d", len(f.Body), len(title))
+		}
 	}
-	if err := w.MarkDialog(nil); err != nil {
-		t.Errorf("MarkDialog without the manager = %v, want nil", err)
+}
+
+func TestAForeignParentHandleTooLongForTheWireIsRefused(t *testing.T) {
+	headlesstest.WireServer(t, "wayland-test")
+	w := newWireWindow(t, Config{Title: "dialog"})
+	imp := wlr.NewZxdgImporterV2(w.WLSurface.Context())
+	imp.Unregister()
+	if err := w.SetForeignParent(imp, strings.Repeat("h", wl.MaxString+1), nil); err == nil {
+		t.Error("a handle past the longest string was sent")
+	}
+	if w.ForeignParented() {
+		t.Error("a refused handle left the window parented")
+	}
+	if err := w.WLSurface.Context().Err(); err != nil {
+		t.Errorf("the refusal ended the connection: %v", err)
 	}
 }

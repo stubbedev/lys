@@ -23,22 +23,19 @@ func NewLysCaptureHintManagerV1(ctx *Context) *LysCaptureHintManagerV1 {
 }
 
 // Destroy destroy the manager
-func (p *LysCaptureHintManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *LysCaptureHintManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // OneshotSession declare an image copy capture session one-shot
-func (p *LysCaptureHintManagerV1) OneshotSession(Session *ImageCopyCaptureSessionV1) error {
-
-	return p.Context().SendRequest(p, 1, Session)
+func (p *LysCaptureHintManagerV1) OneshotSession(Session *ImageCopyCaptureSessionV1) {
+	p.Context().SendRequest(p, 1, Session)
 }
 
 // OneshotScreencopy declare a screencopy frame one-shot
-func (p *LysCaptureHintManagerV1) OneshotScreencopy(Frame *ZwlrScreencopyFrameV1) error {
-
-	return p.Context().SendRequest(p, 2, Frame)
+func (p *LysCaptureHintManagerV1) OneshotScreencopy(Frame *ZwlrScreencopyFrameV1) {
+	p.Context().SendRequest(p, 2, Frame)
 }
 
 // Dispatch dispatches event for object LysCaptureHintManagerV1

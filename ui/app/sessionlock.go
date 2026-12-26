@@ -165,6 +165,9 @@ func (l *SessionLock) Unlock() error {
 		return err
 	}
 	l.end()
+	if err := l.app.sess.SendErr(); err != nil {
+		return fmt.Errorf("app: unlock the session: %w", err)
+	}
 	return nil
 }
 
@@ -284,10 +287,7 @@ func (l *SessionLock) uncover(out *Output) {
 // commit_before_first_ack protocol error — the host stays unusable
 // (nothing draws, nothing commits) until the ack.
 func (a *Application) newLockWindow(lock *sessionlock.Lock, out *Output, content LockSurface) (*hostWindow, error) {
-	surf, err := a.sess.Compositor().CreateSurface()
-	if err != nil {
-		return nil, fmt.Errorf("app: create surface: %w", err)
-	}
+	surf := a.sess.Compositor().CreateSurface()
 	ls, err := lock.NewSurface(surf, out.WL)
 	if err != nil {
 		return nil, err
@@ -310,7 +310,7 @@ func (a *Application) newLockWindow(lock *sessionlock.Lock, out *Output, content
 		return nil, err
 	}
 	if out.Transform != 0 && hw.sc != nil {
-		_ = hw.sc.SetTransform(out.Transform)
+		hw.sc.SetTransform(out.Transform)
 	}
 	return hw, nil
 }

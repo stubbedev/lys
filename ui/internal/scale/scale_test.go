@@ -3,8 +3,6 @@ package scale
 import (
 	"errors"
 	"image"
-	"net"
-	"path/filepath"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
@@ -16,18 +14,15 @@ type fakeSurface struct {
 	scale     int32
 	scales    int
 	transform int32
-	err       error
 }
 
-func (f *fakeSurface) SetBufferScale(s int32) error {
+func (f *fakeSurface) SetBufferScale(s int32) {
 	f.scale = s
 	f.scales++
-	return f.err
 }
 
-func (f *fakeSurface) SetBufferTransform(t int32) error {
+func (f *fakeSurface) SetBufferTransform(t int32) {
 	f.transform = t
-	return f.err
 }
 
 // fakeViewport records the wp_viewport destination requests.
@@ -36,23 +31,19 @@ type fakeViewport struct {
 	dests        int
 	sources      [][4]float32
 	destroyed    int
-	err          error
 }
 
-func (f *fakeViewport) SetSource(x, y, w, h float32) error {
+func (f *fakeViewport) SetSource(x, y, w, h float32) {
 	f.sources = append(f.sources, [4]float32{x, y, w, h})
-	return f.err
 }
 
-func (f *fakeViewport) SetDestination(w, h int32) error {
+func (f *fakeViewport) SetDestination(w, h int32) {
 	f.destW, f.destH = w, h
 	f.dests++
-	return f.err
 }
 
-func (f *fakeViewport) Destroy() error {
+func (f *fakeViewport) Destroy() {
 	f.destroyed++
-	return f.err
 }
 
 func TestDeviceSizeRoundsToNearest(t *testing.T) {
@@ -102,18 +93,14 @@ func TestApplyIntegerFallback(t *testing.T) {
 	if c.Fractional() {
 		t.Error("a controller without protocol objects must report integer mode")
 	}
-	if err := c.Apply(150, 100, 50); err != nil {
-		t.Fatalf("apply: %v", err)
-	}
+	c.Apply(150, 100, 50)
 	if surf.scale != 2 {
 		t.Errorf("set_buffer_scale = %d, want 2", surf.scale)
 	}
 	// A surface without a size yet must not touch the wire: the first
 	// configure has not arrived.
 	surf.scale = 0
-	if err := c.Apply(150, 0, 0); err != nil {
-		t.Fatalf("apply before configure: %v", err)
-	}
+	c.Apply(150, 0, 0)
 	if surf.scale != 0 {
 		t.Errorf("set_buffer_scale = %d before configure, want untouched", surf.scale)
 	}
@@ -129,9 +116,7 @@ func TestApplyFractionalSetsDestination(t *testing.T) {
 	if !c.Fractional() {
 		t.Error("a controller with a viewport must report fractional mode")
 	}
-	if err := c.Apply(150, 100, 50); err != nil {
-		t.Fatalf("apply: %v", err)
-	}
+	c.Apply(150, 100, 50)
 	if vp.destW != 100 || vp.destH != 50 {
 		t.Errorf("destination = %dx%d, want 100x50 (logical)", vp.destW, vp.destH)
 	}
@@ -148,16 +133,12 @@ func TestApplySendsOnlyAChange(t *testing.T) {
 	vp := &fakeViewport{}
 	c := &Controller{surf: &fakeSurface{}, viewport: vp}
 	for range 5 {
-		if err := c.Apply(150, 100, 50); err != nil {
-			t.Fatal(err)
-		}
+		c.Apply(150, 100, 50)
 	}
 	if vp.dests != 1 {
 		t.Errorf("5 frames at 100x50 sent %d destinations, want 1", vp.dests)
 	}
-	if err := c.Apply(150, 120, 50); err != nil {
-		t.Fatal(err)
-	}
+	c.Apply(150, 120, 50)
 	if vp.dests != 2 || vp.destW != 120 {
 		t.Errorf("a resize to 120x50 left %d destinations, the last %dx%d, want a second at 120x50", vp.dests, vp.destW, vp.destH)
 	}
@@ -165,55 +146,22 @@ func TestApplySendsOnlyAChange(t *testing.T) {
 	surf := &fakeSurface{}
 	c = &Controller{surf: surf}
 	for _, size := range [][2]int{{100, 50}, {120, 50}} {
-		if err := c.Apply(150, size[0], size[1]); err != nil {
-			t.Fatal(err)
-		}
+		c.Apply(150, size[0], size[1])
 	}
-	if err := c.Apply(240, 120, 50); err != nil {
-		t.Fatal(err)
-	}
+	c.Apply(240, 120, 50)
 	if surf.scales != 1 {
 		t.Errorf("scales 150, 150, 240 at two sizes sent %d buffer scales, want 1 (both round up to 2)", surf.scales)
 	}
-	if err := c.Apply(360, 120, 50); err != nil {
-		t.Fatal(err)
-	}
+	c.Apply(360, 120, 50)
 	if surf.scales != 2 || surf.scale != 3 {
 		t.Errorf("scale 360 left %d buffer scales, the last %d, want a second at 3", surf.scales, surf.scale)
-	}
-}
-
-// A send that failed is not taken for sent: the next Apply tries again.
-func TestApplyRetriesAFailedSend(t *testing.T) {
-	vp := &fakeViewport{err: errors.New("boom")}
-	c := &Controller{surf: &fakeSurface{}, viewport: vp}
-	_ = c.Apply(150, 100, 50)
-	vp.err = nil
-	if err := c.Apply(150, 100, 50); err != nil || vp.dests != 2 {
-		t.Errorf("the apply after a failed one sent %d destinations with %v, want it sent again", vp.dests, err)
-	}
-}
-
-func TestApplyPropagatesWireErrors(t *testing.T) {
-	boom := errors.New("boom")
-	surf := &fakeSurface{err: boom}
-	c := &Controller{surf: surf}
-	if err := c.Apply(240, 10, 10); !errors.Is(err, boom) {
-		t.Errorf("apply error = %v, want the wire error", err)
-	}
-	vp := &fakeViewport{err: boom}
-	c2 := &Controller{surf: &fakeSurface{}, viewport: vp}
-	if err := c2.Apply(240, 10, 10); !errors.Is(err, boom) {
-		t.Errorf("apply error = %v, want the wire error", err)
 	}
 }
 
 func TestSetTransform(t *testing.T) {
 	surf := &fakeSurface{}
 	c := &Controller{surf: surf}
-	if err := c.SetTransform(3); err != nil {
-		t.Fatalf("set transform: %v", err)
-	}
+	c.SetTransform(3)
 	if surf.transform != 3 {
 		t.Errorf("set_buffer_transform = %d, want 3", surf.transform)
 	}
@@ -237,33 +185,17 @@ func TestPreferredScaleHandler(t *testing.T) {
 func TestDestroyReleasesTheViewportOnce(t *testing.T) {
 	vp := &fakeViewport{}
 	c := &Controller{surf: &fakeSurface{}, viewport: vp}
-	if err := c.Destroy(); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.Destroy(); err != nil {
-		t.Fatal(err)
-	}
+	c.Destroy()
+	c.Destroy()
 	if vp.destroyed != 1 {
 		t.Errorf("viewport destroyed %d times, want once", vp.destroyed)
 	}
 	if c.Fractional() {
 		t.Error("a destroyed controller still reports fractional scaling")
 	}
-	if err := c.Apply(150, 10, 10); err != nil {
-		t.Errorf("Apply on a destroyed controller = %v, want an inert no-op", err)
-	}
+	c.Apply(150, 10, 10)
 	var none *Controller
-	if err := none.Destroy(); err != nil {
-		t.Errorf("nil controller Destroy = %v", err)
-	}
-}
-
-func TestDestroyReportsTheWireError(t *testing.T) {
-	broken := errors.New("connection gone")
-	c := &Controller{surf: &fakeSurface{}, viewport: &fakeViewport{err: broken}}
-	if err := c.Destroy(); !errors.Is(err, broken) {
-		t.Errorf("Destroy = %v, want %v", err, broken)
-	}
+	none.Destroy()
 }
 
 func TestCropShowsTheBuffersCornerOnlyWhenItChanges(t *testing.T) {
@@ -297,9 +229,7 @@ func TestAnApplierSendsOnlyChanges(t *testing.T) {
 		frac120 uint32
 		w, h    int
 	}{{120, 10, 10}, {120, 20, 20}, {110, 20, 20}, {240, 20, 20}, {240, 30, 20}} {
-		if err := a.Apply(s.frac120, s.w, s.h); err != nil {
-			t.Fatal(err)
-		}
+		a.Apply(s.frac120, s.w, s.h)
 	}
 	if surf.scales != 2 || surf.scale != 2 {
 		t.Errorf("without a viewport: %d buffer scales sent, the last %d; want 2, the last 2", surf.scales, surf.scale)
@@ -310,9 +240,7 @@ func TestAnApplierSendsOnlyChanges(t *testing.T) {
 		frac120 uint32
 		w, h    int
 	}{{150, 10, 10}, {180, 10, 10}, {180, 20, 10}, {180, 20, 10}} {
-		if err := a.Apply(s.frac120, s.w, s.h); err != nil {
-			t.Fatal(err)
-		}
+		a.Apply(s.frac120, s.w, s.h)
 	}
 	if vp.dests != 2 || vp.destW != 20 || vp.destH != 10 {
 		t.Errorf("with a viewport: %d destinations sent, the last %dx%d; want 2, the last 20x10", vp.dests, vp.destW, vp.destH)
@@ -375,45 +303,7 @@ func TestShowSendsTheSourceOnlyWhenItChanges(t *testing.T) {
 	}
 }
 
-// closedGlobals binds wp_viewporter and wp_fractional_scale_manager_v1
-// on a connection that is closed already, so creating an object of
-// either fails.
-func closedGlobals(t *testing.T) (*wlr.WpViewporter, *wlr.WpScaleManagerV1) {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "wayland")
-	l, err := net.Listen("unix", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	display, err := wl.Connect(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	peer, err := l.Accept()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = peer.Close() })
-	ctx := display.Context()
-	vp, mgr := wlr.NewWpViewporter(ctx), wlr.NewWpScaleManagerV1(ctx)
-	if err := ctx.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return vp, mgr
-}
-
-// A compositor offering the fractional-scale protocols whose objects
-// cannot be made fails the controller, where one without them scales by
-// the integer buffer scale.
-func TestAFailedProtocolObjectFailsTheController(t *testing.T) {
-	vp, mgr := closedGlobals(t)
-	if c, err := wire(&wl.Surface{}, vp, nil, nil); err == nil || c != nil {
-		t.Errorf("wire with a failing viewport = %v, %v, want an error", c, err)
-	}
-	if c, err := wire(&wl.Surface{}, nil, mgr, nil); err == nil || c != nil {
-		t.Errorf("wire with a failing fractional scale = %v, %v, want an error", c, err)
-	}
+func TestWithoutTheProtocolsTheControllerScalesByAnInteger(t *testing.T) {
 	c, err := wire(&wl.Surface{}, nil, nil, nil)
 	if err != nil || c.Fractional() {
 		t.Errorf("wire without the protocols = %v, %v, want an integer controller", c, err)

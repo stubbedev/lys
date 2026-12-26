@@ -22,22 +22,23 @@ func NewLysEscapeManagerV1(ctx *Context) *LysEscapeManagerV1 {
 }
 
 // Destroy destroy the manager
-func (p *LysEscapeManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *LysEscapeManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Arm take the next Escape press
-func (p *LysEscapeManagerV1) Arm() (*LysEscapeArmV1, error) {
+func (p *LysEscapeManagerV1) Arm() *LysEscapeArmV1 {
 	retId := NewLysEscapeArmV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId)
+	p.Context().SendRequest(p, 1, retId)
+	return retId
 }
 
 // WatchPresses hear presses outside some surfaces
-func (p *LysEscapeManagerV1) WatchPresses() (*LysPressWatchV1, error) {
+func (p *LysEscapeManagerV1) WatchPresses() *LysPressWatchV1 {
 	retId := NewLysPressWatchV1(p.Context())
-	return retId, p.Context().SendRequest(p, 2, retId)
+	p.Context().SendRequest(p, 2, retId)
+	return retId
 }
 
 // Dispatch dispatches event for object LysEscapeManagerV1
@@ -68,10 +69,9 @@ func NewLysEscapeArmV1(ctx *Context) *LysEscapeArmV1 {
 }
 
 // Destroy disarm
-func (p *LysEscapeArmV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *LysEscapeArmV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object LysEscapeArmV1
@@ -137,16 +137,14 @@ func NewLysPressWatchV1(ctx *Context) *LysPressWatchV1 {
 }
 
 // Destroy stop watching
-func (p *LysPressWatchV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *LysPressWatchV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Ignore leave presses on a surface unheard
-func (p *LysPressWatchV1) Ignore(Surface *Surface) error {
-
-	return p.Context().SendRequest(p, 1, Surface)
+func (p *LysPressWatchV1) Ignore(Surface *Surface) {
+	p.Context().SendRequest(p, 1, Surface)
 }
 
 // Dispatch dispatches event for object LysPressWatchV1

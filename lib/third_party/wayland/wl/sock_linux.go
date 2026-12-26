@@ -66,6 +66,10 @@ func (ctx *Context) openSocket() error {
 
 func (ctx *Context) setReadDeadline(t time.Time) error { return ctx.sock.file.SetReadDeadline(t) }
 
+// wakeSocketWaits ends every wait on the socket, now and later, once writing
+// has ended; it fails only on a closed socket, which nothing waits on.
+func (ctx *Context) wakeSocketWaits() { _ = ctx.sock.file.SetDeadline(time.Unix(1, 0)) }
+
 func (ctx *Context) closeSocket() error { return ctx.sock.file.Close() }
 
 func (ctx *Context) sendOnce(fd uintptr) {

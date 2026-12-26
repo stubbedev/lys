@@ -7,6 +7,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/lib/wltest"
 )
 
 // An image's premultiplied RGBA pixels land in the buffer as ARGB8888's
@@ -40,9 +42,8 @@ func TestARGBFromRGBA(t *testing.T) {
 
 type recordedScale struct{ applied [][3]int }
 
-func (r *recordedScale) Apply(frac120 uint32, w, h int) error {
+func (r *recordedScale) Apply(frac120 uint32, w, h int) {
 	r.applied = append(r.applied, [3]int{int(frac120), w, h})
-	return nil
 }
 
 // A GPUArea's surface publishes its window's scale for its logical size
@@ -50,10 +51,11 @@ func (r *recordedScale) Apply(frac120 uint32, w, h int) error {
 func TestAGPUAreaScalesThroughItsApplier(t *testing.T) {
 	rec := &recordedScale{}
 	hw := &hostWindow{frac120: 150}
-	s := &gpuSurface{hw: hw, scale: rec, bounds: render.Rect{W: 40, H: 30}}
-	s.applyScale()
+	surf := wl.NewSurface(wltest.EndedDisplay(t).Context())
+	s := &gpuSurface{hw: hw, surf: surf, scale: rec, bounds: render.Rect{W: 40, H: 30}, owed: true}
+	s.rescaled()
 	hw.frac120 = 240
-	s.applyScale()
+	s.rescaled()
 	if want := [][3]int{{150, 40, 30}, {240, 40, 30}}; !slices.Equal(rec.applied, want) {
 		t.Errorf("the area applied %v, want %v", rec.applied, want)
 	}

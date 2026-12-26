@@ -5,7 +5,6 @@ package popup
 
 import (
 	"errors"
-	"fmt"
 	"sync/atomic"
 	"time"
 
@@ -216,10 +215,7 @@ func (pc *Painter) crop(b *buffer.Buffer) error {
 	if b.Cropped() {
 		w, h = b.Width, b.Height
 	}
-	if err := pc.sc.Crop(w, h); err != nil {
-		return fmt.Errorf("popup: show the %dx%d corner of the buffer: %w", b.Width, b.Height, err)
-	}
-	return nil
+	return pc.sc.Crop(w, h)
 }
 
 // dropGPU turns the popup to the CPU after a GPU frame failed: the pool
@@ -323,7 +319,7 @@ func (pc *Painter) frame() (committed bool, err error) {
 		return false, nil
 	}
 	w, h := p.Size()
-	_ = p.sc.Apply(pc.frac120, w, h)
+	p.sc.Apply(pc.frac120, w, h)
 	pc.arrange(w, h)
 	pc.syncSurface()
 	bounds := render.Rect{W: w, H: h}
@@ -338,7 +334,7 @@ func (pc *Painter) frame() (committed bool, err error) {
 		if !pc.stateOwed {
 			return false, nil
 		}
-		return pc.commitState()
+		return pc.commitState(), nil
 	}
 
 	b, err := pc.pool.Acquire()
@@ -371,41 +367,26 @@ func (pc *Painter) frame() (committed bool, err error) {
 		return false, nil
 	}
 
-	if err := pc.surf.Attach(b.WL, 0, 0); err != nil {
-		return false, err
-	}
+	pc.surf.Attach(b.WL, 0, 0)
 	if err := pc.crop(b); err != nil {
 		return false, err
 	}
-	if err := pc.sync.Points(pc.sess.SyncobjManager(), pc.surf, b); err != nil {
-		return false, err
-	}
+	pc.sync.Points(pc.sess.SyncobjManager(), pc.surf, b)
 	for _, r := range rects {
-		if err := pc.surf.DamageBuffer(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y), intconv.Clamp[int32](r.W), intconv.Clamp[int32](r.H)); err != nil {
-			return false, err
-		}
+		pc.surf.DamageBuffer(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y), intconv.Clamp[int32](r.W), intconv.Clamp[int32](r.H))
 	}
 	// The frame request is double-buffered state: it must precede the
 	// commit it rides on. Requested after, it would wait for a commit
 	// that never comes - this pass only commits again once the callback
 	// it is waiting for has fired.
-	cb, err := pc.surf.Frame()
-	if err != nil {
-		return false, err
-	}
+	cb := pc.surf.Frame()
 	wlclient.CallbackAddListener(cb, &pc.frameDone)
 	feedback := pc.pacing.Commit(nil)
-	switch err := feedback.Request(pc.sess, pc.surf); {
-	case errors.Is(err, presentpace.ErrNoPresentation):
+	if !feedback.Request(pc.sess, pc.surf) {
 		pc.pacing.Release(feedback)
 		feedback = nil
-	case err != nil:
-		pc.pacing.Release(feedback)
-		return false, err
 	}
-	if err := pc.surf.Commit(); err != nil {
-		return false, err
-	}
+	pc.surf.Commit()
 	pc.pacing.Pacer.Committed(&plan, pc.clock.Now())
 	if feedback != nil {
 		feedback.Plan(plan)
@@ -516,21 +497,16 @@ func (pc *Painter) OweState() {
 
 // commitState commits the surface state frame owes with no new
 // buffer: an opacity that changed while nothing repainted.
-func (pc *Painter) commitState() (committed bool, err error) {
+func (pc *Painter) commitState() (committed bool) {
 	if !pc.mapped {
-		return false, nil
+		return false
 	}
-	cb, err := pc.surf.Frame()
-	if err != nil {
-		return false, err
-	}
+	cb := pc.surf.Frame()
 	wlclient.CallbackAddListener(cb, &pc.frameDone)
-	if err := pc.surf.Commit(); err != nil {
-		return false, err
-	}
+	pc.surf.Commit()
 	pc.stateOwed = false
 	pc.framePending = true
-	return true, nil
+	return true
 }
 
 // paint draws the visual into b within the device region: through the
@@ -593,9 +569,7 @@ func (pc *Painter) PaceStats() framepace.Stats { return pc.pacing.Pacer.Stats() 
 func (pc *Painter) Close() {
 	pc.pacing.Close()
 	pc.unhost()
-	if err := pc.sync.Close(); err != nil {
-		debug.Log("frame", "popup: destroy the explicit sync object: %v", err)
-	}
+	pc.sync.Close()
 	pc.pool.Close()
 }
 

@@ -50,6 +50,8 @@ type Manager struct {
 	serial   uint32
 	closing  bool
 	finished bool
+	// err is why the connection ended, set before ended closes.
+	err error
 }
 
 // Connect connects to the compositor named by WAYLAND_DISPLAY; onHeads
@@ -60,11 +62,7 @@ func Connect(onHeads func([]Head)) (*Manager, error) {
 	if err != nil {
 		return nil, fmt.Errorf("outputs: connect: %w", err)
 	}
-	m := &Manager{ctx: display.Context(), display: display, onHeads: onHeads, ended: make(chan struct{})}
-	if m.reg, err = display.GetRegistry(); err != nil {
-		_ = m.ctx.Close()
-		return nil, fmt.Errorf("outputs: registry: %w", err)
-	}
+	m := &Manager{ctx: display.Context(), display: display, reg: display.GetRegistry(), onHeads: onHeads, ended: make(chan struct{})}
 	wlclient.RegistryAddListener(m.reg, m)
 	if err := m.roundtrip(); err != nil {
 		_ = m.ctx.Close()
@@ -83,10 +81,7 @@ func Connect(onHeads func([]Head)) (*Manager, error) {
 }
 
 func (m *Manager) roundtrip() error {
-	cb, err := m.display.Sync()
-	if err != nil {
-		return err
-	}
+	cb := m.display.Sync()
 	return m.ctx.RunTill(cb)
 }
 
@@ -95,11 +90,11 @@ func (m *Manager) Close() {
 	m.mu.Lock()
 	m.closing = true
 	if m.manager != nil {
-		_ = m.manager.Stop()
+		m.manager.Stop()
 	}
 	cb := wl.NewCallback(m.ctx)
 	cb.AddDoneHandler(m)
-	_ = m.ctx.SendRequest(m.display, 0, cb)
+	m.ctx.SendRequest(m.display, 0, cb)
 	m.mu.Unlock()
 	<-m.ended
 }
@@ -116,6 +111,7 @@ func (m *Manager) dispatch() {
 			continue
 		}
 		if err != nil {
+			m.err = err
 			return
 		}
 	}
@@ -130,9 +126,8 @@ func (m *Manager) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 	mgr.AddHeadHandler(m)
 	mgr.AddDoneHandler(m)
 	mgr.AddFinishedHandler(m)
-	if m.reg.Bind(ev.Name, ev.Interface, min(ev.Version, managerVersion), mgr) == nil {
-		m.manager = mgr
-	}
+	m.reg.Bind(ev.Name, ev.Interface, min(ev.Version, managerVersion), mgr)
+	m.manager = mgr
 }
 
 // HandleRegistryGlobalRemove ignores globals going away; a head leaving
@@ -261,7 +256,7 @@ func (h *head) HandleZwlrOutputHeadV1Finished(wlr.ZwlrOutputHeadV1FinishedEvent)
 	h.m.mu.Lock()
 	h.m.heads = slices.DeleteFunc(h.m.heads, func(x *head) bool { return x == h })
 	h.m.mu.Unlock()
-	_ = h.obj.Release()
+	h.obj.Release()
 }
 
 func (md *mode) HandleZwlrOutputModeV1Size(ev wlr.ZwlrOutputModeV1SizeEvent) {
@@ -294,7 +289,7 @@ func (g *modeGone) HandleZwlrOutputModeV1Finished(wlr.ZwlrOutputModeV1FinishedEv
 		g.h.current = nil
 	}
 	g.h.m.mu.Unlock()
-	_ = g.md.obj.Release()
+	g.md.obj.Release()
 }
 
 type outcome struct{ result chan error }
@@ -323,38 +318,33 @@ func (m *Manager) Apply(settings []Setting) error {
 
 // configure fills a configuration with settings and sends it with send,
 // the request testing it or applying it, waiting for the answer.
-func (m *Manager) configure(settings []Setting, send func(*wlr.ZwlrOutputConfigurationV1) error) error {
+func (m *Manager) configure(settings []Setting, send func(*wlr.ZwlrOutputConfigurationV1)) error {
 	m.mu.Lock()
 	if m.manager == nil || m.closing {
 		m.mu.Unlock()
 		return ErrNoOutputManagement
 	}
-	cfg, err := m.manager.CreateConfiguration(m.serial)
-	if err != nil {
-		m.mu.Unlock()
-		return fmt.Errorf("outputs: create a configuration: %w", err)
-	}
+	cfg := m.manager.CreateConfiguration(m.serial)
+	defer cfg.Destroy()
 	o := outcome{result: make(chan error, 1)}
 	cfg.AddSucceededHandler(o)
 	cfg.AddFailedHandler(o)
 	cfg.AddCancelledHandler(o)
-	err = m.fillLocked(cfg, settings)
+	err := m.fillLocked(cfg, settings)
 	if err == nil {
-		err = send(cfg)
+		send(cfg)
 	}
 	m.mu.Unlock()
 	if err != nil {
-		_ = cfg.Destroy()
 		return err
 	}
-	defer func() { _ = cfg.Destroy() }()
 	select {
 	case err := <-o.result:
 		return err
 	case <-time.After(answerTimeout):
 		return fmt.Errorf("outputs: the compositor did not answer the configuration in %s", answerTimeout)
 	case <-m.ended:
-		return errors.New("outputs: the compositor connection ended")
+		return errors.Join(errors.New("outputs: the compositor connection ended"), m.err)
 	}
 }
 
@@ -366,27 +356,23 @@ func (m *Manager) fillLocked(cfg *wlr.ZwlrOutputConfigurationV1, settings []Sett
 		}
 		h := m.heads[i]
 		if !s.Enabled {
-			if err := cfg.DisableHead(h.obj); err != nil {
-				return fmt.Errorf("outputs: disable %s: %w", s.Name, err)
-			}
+			cfg.DisableHead(h.obj)
 			continue
 		}
 		j := slices.IndexFunc(h.modes, func(md *mode) bool { return md.mode == s.Mode })
 		if j < 0 {
 			return fmt.Errorf("outputs: %s has no mode %dx%d@%d", s.Name, s.Mode.Width, s.Mode.Height, s.Mode.RefreshMHz)
 		}
-		ch, err := cfg.EnableHead(h.obj)
-		if err != nil {
-			return fmt.Errorf("outputs: enable %s: %w", s.Name, err)
-		}
+		ch := cfg.EnableHead(h.obj)
 		x, errX := intconv.Exact[int32](s.X)
 		y, errY := intconv.Exact[int32](s.Y)
 		if err := errors.Join(errX, errY); err != nil {
 			return fmt.Errorf("outputs: position %s: %w", s.Name, err)
 		}
-		if err := errors.Join(ch.SetMode(h.modes[j].obj), ch.SetPosition(x, y), ch.SetScale(float32(s.Scale)), ch.SetTransform(int32(s.Transform))); err != nil {
-			return fmt.Errorf("outputs: configure %s: %w", s.Name, err)
-		}
+		ch.SetMode(h.modes[j].obj)
+		ch.SetPosition(x, y)
+		ch.SetScale(float32(s.Scale))
+		ch.SetTransform(int32(s.Transform))
 	}
 	return nil
 }

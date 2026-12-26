@@ -109,16 +109,16 @@ func NewWpColorRepresentationManagerV1(ctx *Context) *WpColorRepresentationManag
 }
 
 // Destroy destroy the manager
-func (p *WpColorRepresentationManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpColorRepresentationManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetSurface create a color representation interface for a wl_surface
-func (p *WpColorRepresentationManagerV1) GetSurface(Surface *Surface) (*WpColorRepresentationSurfaceV1, error) {
+func (p *WpColorRepresentationManagerV1) GetSurface(Surface *Surface) *WpColorRepresentationSurfaceV1 {
 	retId := NewWpColorRepresentationSurfaceV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Surface)
+	p.Context().SendRequest(p, 1, retId, Surface)
+	return retId
 }
 
 // Dispatch dispatches event for object WpColorRepresentationManagerV1
@@ -255,28 +255,24 @@ func NewWpColorRepresentationSurfaceV1(ctx *Context) *WpColorRepresentationSurfa
 }
 
 // Destroy destroy the color representation
-func (p *WpColorRepresentationSurfaceV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpColorRepresentationSurfaceV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetAlphaMode set the surface alpha mode
-func (p *WpColorRepresentationSurfaceV1) SetAlphaMode(AlphaMode uint32) error {
-
-	return p.Context().SendRequest(p, 1, AlphaMode)
+func (p *WpColorRepresentationSurfaceV1) SetAlphaMode(AlphaMode uint32) {
+	p.Context().SendRequest(p, 1, AlphaMode)
 }
 
 // SetCoefficientsAndRange set the matrix coefficients and range
-func (p *WpColorRepresentationSurfaceV1) SetCoefficientsAndRange(Coefficients uint32, Range uint32) error {
-
-	return p.Context().SendRequest(p, 2, Coefficients, Range)
+func (p *WpColorRepresentationSurfaceV1) SetCoefficientsAndRange(Coefficients uint32, Range uint32) {
+	p.Context().SendRequest(p, 2, Coefficients, Range)
 }
 
 // SetChromaLocation set the chroma location
-func (p *WpColorRepresentationSurfaceV1) SetChromaLocation(ChromaLocation uint32) error {
-
-	return p.Context().SendRequest(p, 3, ChromaLocation)
+func (p *WpColorRepresentationSurfaceV1) SetChromaLocation(ChromaLocation uint32) {
+	p.Context().SendRequest(p, 3, ChromaLocation)
 }
 
 // Dispatch dispatches event for object WpColorRepresentationSurfaceV1

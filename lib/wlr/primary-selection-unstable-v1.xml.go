@@ -22,22 +22,23 @@ func NewZwpPrimarySelectionDeviceManagerV1(ctx *Context) *ZwpPrimarySelectionDev
 }
 
 // CreateSource create a new primary selection source
-func (p *ZwpPrimarySelectionDeviceManagerV1) CreateSource() (*ZwpPrimarySelectionSourceV1, error) {
+func (p *ZwpPrimarySelectionDeviceManagerV1) CreateSource() *ZwpPrimarySelectionSourceV1 {
 	retId := NewZwpPrimarySelectionSourceV1(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId)
+	p.Context().SendRequest(p, 0, retId)
+	return retId
 }
 
 // GetDevice create a new primary selection device
-func (p *ZwpPrimarySelectionDeviceManagerV1) GetDevice(Seat *Seat) (*ZwpPrimarySelectionDeviceV1, error) {
+func (p *ZwpPrimarySelectionDeviceManagerV1) GetDevice(Seat *Seat) *ZwpPrimarySelectionDeviceV1 {
 	retId := NewZwpPrimarySelectionDeviceV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Seat)
+	p.Context().SendRequest(p, 1, retId, Seat)
+	return retId
 }
 
 // Destroy destroy the primary selection device manager
-func (p *ZwpPrimarySelectionDeviceManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 2)
+func (p *ZwpPrimarySelectionDeviceManagerV1) Destroy() {
+	p.Context().SendRequest(p, 2)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpPrimarySelectionDeviceManagerV1
@@ -70,16 +71,14 @@ func NewZwpPrimarySelectionDeviceV1(ctx *Context) *ZwpPrimarySelectionDeviceV1 {
 }
 
 // SetSelection set the primary selection
-func (p *ZwpPrimarySelectionDeviceV1) SetSelection(Source *ZwpPrimarySelectionSourceV1, Serial uint32) error {
-
-	return p.Context().SendRequest(p, 0, Source, Serial)
+func (p *ZwpPrimarySelectionDeviceV1) SetSelection(Source *ZwpPrimarySelectionSourceV1, Serial uint32) {
+	p.Context().SendRequest(p, 0, Source, Serial)
 }
 
 // Destroy destroy the primary selection device
-func (p *ZwpPrimarySelectionDeviceV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwpPrimarySelectionDeviceV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpPrimarySelectionDeviceV1
@@ -190,16 +189,14 @@ func NewZwpPrimarySelectionOfferV1(ctx *Context) *ZwpPrimarySelectionOfferV1 {
 }
 
 // Receive request that the data is transferred
-func (p *ZwpPrimarySelectionOfferV1) Receive(MimeType string, Fd uintptr) error {
-
-	return p.Context().SendRequest(p, 0, MimeType, Fd)
+func (p *ZwpPrimarySelectionOfferV1) Receive(MimeType string, Fd uintptr) {
+	p.Context().SendRequest(p, 0, MimeType, Fd)
 }
 
 // Destroy destroy the primary selection offer
-func (p *ZwpPrimarySelectionOfferV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwpPrimarySelectionOfferV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpPrimarySelectionOfferV1
@@ -270,16 +267,14 @@ func NewZwpPrimarySelectionSourceV1(ctx *Context) *ZwpPrimarySelectionSourceV1 {
 }
 
 // Offer add an offered mime type
-func (p *ZwpPrimarySelectionSourceV1) Offer(MimeType string) error {
-
-	return p.Context().SendRequest(p, 0, MimeType)
+func (p *ZwpPrimarySelectionSourceV1) Offer(MimeType string) {
+	p.Context().SendRequest(p, 0, MimeType)
 }
 
 // Destroy destroy the primary selection source
-func (p *ZwpPrimarySelectionSourceV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwpPrimarySelectionSourceV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpPrimarySelectionSourceV1

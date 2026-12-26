@@ -86,9 +86,7 @@ const maxTabletVersion = 1
 func (s *Session) bindTabletManager(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewZwpTabletManagerV2(ctx)
-	if !s.bindOptional(ev, maxTabletVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, maxTabletVersion, mgr)
 	s.tabletMgr = mgr
 	debug.Log("shell", "tablet-v2 bound")
 	s.ensureTabletSeat()
@@ -100,12 +98,8 @@ func (s *Session) ensureTabletSeat() {
 	if s.tabletMgr == nil || s.seat == nil || s.tabletSeat != nil {
 		return
 	}
-	ts, err := s.tabletMgr.GetSeat(s.seat)
-	if err != nil {
-		return
-	}
-	s.tabletSeat = ts
-	ts.AddToolAddedHandler(s)
+	s.tabletSeat = s.tabletMgr.GetSeat(s.seat)
+	s.tabletSeat.AddToolAddedHandler(s)
 }
 
 // HandleZwpTabletSeatV2ToolAdded wires a new tool's events.

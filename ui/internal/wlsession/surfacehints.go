@@ -2,7 +2,6 @@ package wlsession
 
 import (
 	"errors"
-	"fmt"
 	"math"
 
 	"github.com/stubbedev/lys/lib/debug"
@@ -40,25 +39,21 @@ func (s *Session) bindSurfaceHint(ev wl.RegistryGlobalEvent) {
 	switch ev.Interface {
 	case "wp_content_type_manager_v1":
 		mgr := wlr.NewWpContentTypeManagerV1(ctx)
-		if s.bindOptional(ev, 1, mgr) {
-			s.contentTypeMgr = mgr
-		}
+		s.bindGlobal(ev, 1, mgr)
+		s.contentTypeMgr = mgr
 	case "wp_alpha_modifier_v1":
 		mgr := wlr.NewWpAlphaModifierV1(ctx)
-		if s.bindOptional(ev, 1, mgr) {
-			s.alphaMgr = mgr
-		}
+		s.bindGlobal(ev, 1, mgr)
+		s.alphaMgr = mgr
 	case "ext_background_effect_manager_v1":
 		mgr := wlr.NewExtBackgroundEffectManagerV1(ctx)
-		if s.bindOptional(ev, 1, mgr) {
-			s.blurMgr = mgr
-			mgr.AddCapabilitiesHandler(blurCapabilities{s})
-		}
+		s.bindGlobal(ev, 1, mgr)
+		s.blurMgr = mgr
+		mgr.AddCapabilitiesHandler(blurCapabilities{s})
 	case "xdg_system_bell_v1":
 		bell := wlr.NewXdgSystemBellV1(ctx)
-		if s.bindOptional(ev, 1, bell) {
-			s.bell = bell
-		}
+		s.bindGlobal(ev, 1, bell)
+		s.bell = bell
 	default:
 		return
 	}
@@ -73,16 +68,14 @@ func (s *Session) SetContentType(surf *wl.Surface, ct ContentType) error {
 	}
 	obj := s.contentTypes[surf]
 	if obj == nil {
-		var err error
-		if obj, err = s.contentTypeMgr.GetSurfaceType(surf); err != nil {
-			return err
-		}
+		obj = s.contentTypeMgr.GetSurfaceType(surf)
 		if s.contentTypes == nil {
 			s.contentTypes = map[*wl.Surface]*wlr.WpContentTypeV1{}
 		}
 		s.contentTypes[surf] = obj
 	}
-	return obj.SetType(uint32(ct))
+	obj.SetType(uint32(ct))
+	return nil
 }
 
 // SurfaceAlphaAvailable reports whether the compositor applies a
@@ -98,17 +91,15 @@ func (s *Session) SetSurfaceAlpha(surf *wl.Surface, alpha float64) error {
 	}
 	obj := s.alphaSurfaces[surf]
 	if obj == nil {
-		var err error
-		if obj, err = s.alphaMgr.GetSurface(surf); err != nil {
-			return err
-		}
+		obj = s.alphaMgr.GetSurface(surf)
 		if s.alphaSurfaces == nil {
 			s.alphaSurfaces = map[*wl.Surface]*wlr.WpAlphaModifierSurfaceV1{}
 		}
 		s.alphaSurfaces[surf] = obj
 	}
 	alpha = math.Min(1, math.Max(0, alpha))
-	return obj.SetMultiplier(uint32(math.Round(alpha * math.MaxUint32)))
+	obj.SetMultiplier(uint32(math.Round(alpha * math.MaxUint32)))
+	return nil
 }
 
 // blurCapabilities tracks the background effect manager's offer: the
@@ -134,33 +125,23 @@ func (s *Session) SetBlurRegion(surf *wl.Surface, rects []render.Rect) error {
 	}
 	obj := s.blurSurfaces[surf]
 	if obj == nil {
-		var err error
-		if obj, err = s.blurMgr.GetExtBackgroundEffect(surf); err != nil {
-			return err
-		}
+		obj = s.blurMgr.GetExtBackgroundEffect(surf)
 		if s.blurSurfaces == nil {
 			s.blurSurfaces = map[*wl.Surface]*wlr.ExtBackgroundEffectSurfaceV1{}
 		}
 		s.blurSurfaces[surf] = obj
 	}
 	if len(rects) == 0 {
-		return obj.SetBlurRegion(nil)
+		obj.SetBlurRegion(nil)
+		return nil
 	}
-	region, err := s.compositor.CreateRegion()
-	if err != nil {
-		return fmt.Errorf("wlsession: blur region: %w", err)
-	}
+	region := s.compositor.CreateRegion()
 	for _, r := range rects {
-		if err := region.Add(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y), intconv.Clamp[int32](r.W), intconv.Clamp[int32](r.H)); err != nil {
-			_ = region.Destroy()
-			return fmt.Errorf("wlsession: blur region add: %w", err)
-		}
+		region.Add(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y), intconv.Clamp[int32](r.W), intconv.Clamp[int32](r.H))
 	}
-	if err := obj.SetBlurRegion(region); err != nil {
-		_ = region.Destroy()
-		return fmt.Errorf("wlsession: set_blur_region: %w", err)
-	}
-	return region.Destroy()
+	obj.SetBlurRegion(region)
+	region.Destroy()
+	return nil
 }
 
 // Bell rings the system bell for surf (nil: the session's), the error
@@ -169,22 +150,23 @@ func (s *Session) Bell(surf *wl.Surface) error {
 	if s.bell == nil {
 		return ErrProtocolUnavailable
 	}
-	return s.bell.Ring(surf)
+	s.bell.Ring(surf)
+	return nil
 }
 
 // ReleaseSurfaceHints destroys surf's hint objects: with its input, or
 // before a surface that never took input is destroyed.
 func (s *Session) ReleaseSurfaceHints(surf *wl.Surface) {
 	if obj := s.contentTypes[surf]; obj != nil {
-		_ = obj.Destroy()
+		obj.Destroy()
 		delete(s.contentTypes, surf)
 	}
 	if obj := s.alphaSurfaces[surf]; obj != nil {
-		_ = obj.Destroy()
+		obj.Destroy()
 		delete(s.alphaSurfaces, surf)
 	}
 	if obj := s.blurSurfaces[surf]; obj != nil {
-		_ = obj.Destroy()
+		obj.Destroy()
 		delete(s.blurSurfaces, surf)
 	}
 }

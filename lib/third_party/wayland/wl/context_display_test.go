@@ -22,8 +22,8 @@ func TestFirstRequestAfterConnectDoesNotWaitForDisplay(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := display.GetRegistry()
-		done <- err
+		display.GetRegistry()
+		done <- ctx.Err()
 	}()
 	select {
 	case err := <-done:

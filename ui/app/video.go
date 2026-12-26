@@ -235,10 +235,7 @@ type videoOutput struct {
 
 func (o *videoOutput) open(a *Application, hw *hostWindow, subc *wl.Subcompositor, wake func()) error {
 	parent := hw.host.HostSurface()
-	ss, err := a.newSubsurface(subc, parent, subsurfaceBelow, subsurfaceDesync)
-	if err != nil {
-		return fmt.Errorf("app: video: %w", err)
-	}
+	ss := a.newSubsurface(subc, parent, subsurfaceBelow, subsurfaceDesync)
 	sc, err := scale.Over(ss.surf, ss.vp)
 	if err != nil {
 		ss.destroy()
@@ -252,12 +249,6 @@ func (o *videoOutput) open(a *Application, hw *hostWindow, subc *wl.Subcomposito
 	return nil
 }
 
-func (o *videoOutput) check(err error) {
-	if err != nil {
-		debug.Log("frame", "video surface %d: %v", o.surf.Id(), err)
-	}
-}
-
 func (o *videoOutput) Place(dst render.Rect, src image.Rectangle) {
 	if o.closed || dst == o.bounds && src == o.src {
 		return
@@ -267,33 +258,30 @@ func (o *videoOutput) Place(dst render.Rect, src image.Rectangle) {
 	o.hw.dirty = true
 	switch {
 	case dst.Empty() && !was.Empty():
-		o.check(o.surf.Attach(nil, 0, 0))
-		o.check(o.surf.Commit())
+		o.surf.Attach(nil, 0, 0)
+		o.surf.Commit()
 		return
 	case dst.Empty():
 		return
 	}
 	if was.Empty() || dst.X != was.X || dst.Y != was.Y {
-		o.check(o.sub.SetPosition(intconv.Clamp[int32](dst.X), intconv.Clamp[int32](dst.Y)))
+		o.sub.SetPosition(intconv.Clamp[int32](dst.X), intconv.Clamp[int32](dst.Y))
 	}
-	o.check(o.scale.Show(src))
-	o.check(o.scale.Apply(o.hw.frac120, dst.W, dst.H))
+	if err := o.scale.Show(src); err != nil {
+		debug.Log("frame", "video surface %d: %v", o.surf.Id(), err)
+	}
+	o.scale.Apply(o.hw.frac120, dst.W, dst.H)
 	if dst.W != was.W || dst.H != was.H {
-		o.check(o.setOpaque(dst.W, dst.H))
+		o.setOpaque(dst.W, dst.H)
 	}
-	o.check(o.surf.Commit())
+	o.surf.Commit()
 }
 
-func (o *videoOutput) setOpaque(w, h int) error {
-	region, err := o.app.sess.Compositor().CreateRegion()
-	if err != nil {
-		return fmt.Errorf("app: video opaque region: %w", err)
-	}
-	defer func() { _ = region.Destroy() }()
-	if err := region.Add(0, 0, intconv.Clamp[int32](w), intconv.Clamp[int32](h)); err != nil {
-		return fmt.Errorf("app: video opaque region add: %w", err)
-	}
-	return o.surf.SetOpaqueRegion(region)
+func (o *videoOutput) setOpaque(w, h int) {
+	region := o.app.sess.Compositor().CreateRegion()
+	defer region.Destroy()
+	region.Add(0, 0, intconv.Clamp[int32](w), intconv.Clamp[int32](h))
+	o.surf.SetOpaqueRegion(region)
 }
 
 // writable is the index of a buffer to present a frame in, -1 when the
@@ -318,19 +306,12 @@ func (o *videoOutput) writable() (int, error) {
 }
 
 // show attaches buffer i, a w x h frame, and commits it.
-func (o *videoOutput) show(i, w, h int) error {
+func (o *videoOutput) show(i, w, h int) {
 	b := &o.ring[i]
-	if err := o.surf.Attach(b.wl, 0, 0); err != nil {
-		return fmt.Errorf("app: video attach: %w", err)
-	}
-	if err := o.surf.DamageBuffer(0, 0, intconv.Clamp[int32](w), intconv.Clamp[int32](h)); err != nil {
-		return fmt.Errorf("app: video damage: %w", err)
-	}
-	if err := o.surf.Commit(); err != nil {
-		return fmt.Errorf("app: video commit: %w", err)
-	}
+	o.surf.Attach(b.wl, 0, 0)
+	o.surf.DamageBuffer(0, 0, intconv.Clamp[int32](w), intconv.Clamp[int32](h))
+	o.surf.Commit()
 	b.busy = true
-	return nil
 }
 
 // freed wakes the Video when a buffer frees after a dropped frame.
@@ -417,9 +398,7 @@ func (s *videoSurface) Present(f *media.YUVFrame) (bool, error) {
 	if err := mem.endWrite(); err != nil {
 		return false, fmt.Errorf("app: video frame: %w", err)
 	}
-	if err := s.show(i, f.Width, f.Height); err != nil {
-		return false, err
-	}
+	s.show(i, f.Width, f.Height)
 	return true, nil
 }
 
@@ -434,7 +413,7 @@ func (s *videoSurface) Close() {
 			}
 		}
 		if s.color != nil {
-			_ = s.color.Destroy()
+			s.color.Destroy()
 		}
 	})
 }
@@ -462,16 +441,14 @@ func (b *videoBuffer) importDmabuf(d dmabuf.Buffer) error {
 	if err := errors.Join(errW, errH); err != nil {
 		return fmt.Errorf("app: video size: %w", err)
 	}
-	if err := params.Create(w, h, uint32(d.Format), 0); err != nil {
-		return fmt.Errorf("app: dmabuf create: %w", err)
-	}
+	params.Create(w, h, uint32(d.Format), 0)
 	return nil
 }
 
 func (b *videoBuffer) HandleZwpBufferParamsV1Created(ev wlr.ZwpBufferParamsV1CreatedEvent) {
 	b.finishImport()
 	if b.out.closed {
-		_ = ev.Buffer.Destroy()
+		ev.Buffer.Destroy()
 		return
 	}
 	b.wl = ev.Buffer
@@ -494,7 +471,7 @@ func (b *videoBuffer) HandleBufferRelease(wl.BufferReleaseEvent) {
 
 func (b *videoBuffer) finishImport() {
 	if b.params != nil {
-		_ = b.params.Destroy()
+		b.params.Destroy()
 		b.params = nil
 	}
 }
@@ -502,7 +479,7 @@ func (b *videoBuffer) finishImport() {
 func (b *videoBuffer) drop() {
 	b.finishImport()
 	if b.wl != nil {
-		_ = b.wl.Destroy()
+		b.wl.Destroy()
 		b.wl = nil
 	}
 	b.busy = false

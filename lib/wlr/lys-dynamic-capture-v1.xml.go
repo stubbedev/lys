@@ -20,16 +20,16 @@ func NewLysDynamicCaptureSourceManagerV1(ctx *Context) *LysDynamicCaptureSourceM
 }
 
 // Destroy destroy the manager
-func (p *LysDynamicCaptureSourceManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *LysDynamicCaptureSourceManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // CreateSource create a source that follows the cast target
-func (p *LysDynamicCaptureSourceManagerV1) CreateSource() (*ImageCaptureSourceV1, error) {
+func (p *LysDynamicCaptureSourceManagerV1) CreateSource() *ImageCaptureSourceV1 {
 	retSource := NewImageCaptureSourceV1(p.Context())
-	return retSource, p.Context().SendRequest(p, 1, retSource)
+	p.Context().SendRequest(p, 1, retSource)
+	return retSource
 }
 
 // Dispatch dispatches event for object LysDynamicCaptureSourceManagerV1

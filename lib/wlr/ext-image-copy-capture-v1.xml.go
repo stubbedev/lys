@@ -52,22 +52,23 @@ func NewImageCopyCaptureManagerV1(ctx *Context) *ImageCopyCaptureManagerV1 {
 }
 
 // CreateSession capture an image capture source
-func (p *ImageCopyCaptureManagerV1) CreateSession(Source *ImageCaptureSourceV1, Options uint32) (*ImageCopyCaptureSessionV1, error) {
+func (p *ImageCopyCaptureManagerV1) CreateSession(Source *ImageCaptureSourceV1, Options uint32) *ImageCopyCaptureSessionV1 {
 	retSession := NewImageCopyCaptureSessionV1(p.Context())
-	return retSession, p.Context().SendRequest(p, 0, retSession, Source, Options)
+	p.Context().SendRequest(p, 0, retSession, Source, Options)
+	return retSession
 }
 
 // CreatePointerCursorSession capture the pointer cursor of an image capture source
-func (p *ImageCopyCaptureManagerV1) CreatePointerCursorSession(Source *ImageCaptureSourceV1, Pointer *Pointer) (*ImageCopyCaptureCursorSessionV1, error) {
+func (p *ImageCopyCaptureManagerV1) CreatePointerCursorSession(Source *ImageCaptureSourceV1, Pointer *Pointer) *ImageCopyCaptureCursorSessionV1 {
 	retSession := NewImageCopyCaptureCursorSessionV1(p.Context())
-	return retSession, p.Context().SendRequest(p, 1, retSession, Source, Pointer)
+	p.Context().SendRequest(p, 1, retSession, Source, Pointer)
+	return retSession
 }
 
 // Destroy destroy the manager
-func (p *ImageCopyCaptureManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 2)
+func (p *ImageCopyCaptureManagerV1) Destroy() {
+	p.Context().SendRequest(p, 2)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ImageCopyCaptureManagerV1
@@ -108,16 +109,16 @@ func NewImageCopyCaptureSessionV1(ctx *Context) *ImageCopyCaptureSessionV1 {
 }
 
 // CreateFrame create a frame
-func (p *ImageCopyCaptureSessionV1) CreateFrame() (*ImageCopyCaptureFrameV1, error) {
+func (p *ImageCopyCaptureSessionV1) CreateFrame() *ImageCopyCaptureFrameV1 {
 	retFrame := NewImageCopyCaptureFrameV1(p.Context())
-	return retFrame, p.Context().SendRequest(p, 0, retFrame)
+	p.Context().SendRequest(p, 0, retFrame)
+	return retFrame
 }
 
 // Destroy delete this object
-func (p *ImageCopyCaptureSessionV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ImageCopyCaptureSessionV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ImageCopyCaptureSessionV1
@@ -398,28 +399,24 @@ func NewImageCopyCaptureFrameV1(ctx *Context) *ImageCopyCaptureFrameV1 {
 }
 
 // Destroy destroy this object
-func (p *ImageCopyCaptureFrameV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ImageCopyCaptureFrameV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // AttachBuffer attach buffer to session
-func (p *ImageCopyCaptureFrameV1) AttachBuffer(Buffer *Buffer) error {
-
-	return p.Context().SendRequest(p, 1, Buffer)
+func (p *ImageCopyCaptureFrameV1) AttachBuffer(Buffer *Buffer) {
+	p.Context().SendRequest(p, 1, Buffer)
 }
 
 // DamageBuffer damage buffer
-func (p *ImageCopyCaptureFrameV1) DamageBuffer(X int32, Y int32, Width int32, Height int32) error {
-
-	return p.Context().SendRequest(p, 2, X, Y, Width, Height)
+func (p *ImageCopyCaptureFrameV1) DamageBuffer(X int32, Y int32, Width int32, Height int32) {
+	p.Context().SendRequest(p, 2, X, Y, Width, Height)
 }
 
 // Capture capture a frame
-func (p *ImageCopyCaptureFrameV1) Capture() error {
-
-	return p.Context().SendRequest(p, 3)
+func (p *ImageCopyCaptureFrameV1) Capture() {
+	p.Context().SendRequest(p, 3)
 }
 
 // Dispatch dispatches event for object ImageCopyCaptureFrameV1
@@ -658,16 +655,16 @@ func NewImageCopyCaptureCursorSessionV1(ctx *Context) *ImageCopyCaptureCursorSes
 }
 
 // Destroy delete this object
-func (p *ImageCopyCaptureCursorSessionV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ImageCopyCaptureCursorSessionV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetCaptureSession get image copy capturer session
-func (p *ImageCopyCaptureCursorSessionV1) GetCaptureSession() (*ImageCopyCaptureSessionV1, error) {
+func (p *ImageCopyCaptureCursorSessionV1) GetCaptureSession() *ImageCopyCaptureSessionV1 {
 	retSession := NewImageCopyCaptureSessionV1(p.Context())
-	return retSession, p.Context().SendRequest(p, 1, retSession)
+	p.Context().SendRequest(p, 1, retSession)
+	return retSession
 }
 
 // Dispatch dispatches event for object ImageCopyCaptureCursorSessionV1

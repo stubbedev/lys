@@ -31,22 +31,23 @@ func NewZwpPointerConstraintsV1(ctx *Context) *ZwpPointerConstraintsV1 {
 }
 
 // Destroy destroy the pointer constraints manager object
-func (p *ZwpPointerConstraintsV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpPointerConstraintsV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // LockPointer lock pointer to a position
-func (p *ZwpPointerConstraintsV1) LockPointer(Surface *Surface, Pointer *Pointer, Region *Region, Lifetime uint32) (*ZwpLockedPointerV1, error) {
+func (p *ZwpPointerConstraintsV1) LockPointer(Surface *Surface, Pointer *Pointer, Region *Region, Lifetime uint32) *ZwpLockedPointerV1 {
 	retId := NewZwpLockedPointerV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Surface, Pointer, Region, Lifetime)
+	p.Context().SendRequest(p, 1, retId, Surface, Pointer, Region, Lifetime)
+	return retId
 }
 
 // ConfinePointer confine pointer to a region
-func (p *ZwpPointerConstraintsV1) ConfinePointer(Surface *Surface, Pointer *Pointer, Region *Region, Lifetime uint32) (*ZwpConfinedPointerV1, error) {
+func (p *ZwpPointerConstraintsV1) ConfinePointer(Surface *Surface, Pointer *Pointer, Region *Region, Lifetime uint32) *ZwpConfinedPointerV1 {
 	retId := NewZwpConfinedPointerV1(p.Context())
-	return retId, p.Context().SendRequest(p, 2, retId, Surface, Pointer, Region, Lifetime)
+	p.Context().SendRequest(p, 2, retId, Surface, Pointer, Region, Lifetime)
+	return retId
 }
 
 // Dispatch dispatches event for object ZwpPointerConstraintsV1
@@ -79,22 +80,19 @@ func NewZwpLockedPointerV1(ctx *Context) *ZwpLockedPointerV1 {
 }
 
 // Destroy destroy the locked pointer object
-func (p *ZwpLockedPointerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpLockedPointerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetCursorPositionHint set the pointer cursor position hint
-func (p *ZwpLockedPointerV1) SetCursorPositionHint(SurfaceX float32, SurfaceY float32) error {
-
-	return p.Context().SendRequest(p, 1, SurfaceX, SurfaceY)
+func (p *ZwpLockedPointerV1) SetCursorPositionHint(SurfaceX float32, SurfaceY float32) {
+	p.Context().SendRequest(p, 1, SurfaceX, SurfaceY)
 }
 
 // SetRegion set a new lock region
-func (p *ZwpLockedPointerV1) SetRegion(Region *Region) error {
-
-	return p.Context().SendRequest(p, 2, Region)
+func (p *ZwpLockedPointerV1) SetRegion(Region *Region) {
+	p.Context().SendRequest(p, 2, Region)
 }
 
 // Dispatch dispatches event for object ZwpLockedPointerV1
@@ -197,16 +195,14 @@ func NewZwpConfinedPointerV1(ctx *Context) *ZwpConfinedPointerV1 {
 }
 
 // Destroy destroy the confined pointer object
-func (p *ZwpConfinedPointerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpConfinedPointerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetRegion set a new confine region
-func (p *ZwpConfinedPointerV1) SetRegion(Region *Region) error {
-
-	return p.Context().SendRequest(p, 1, Region)
+func (p *ZwpConfinedPointerV1) SetRegion(Region *Region) {
+	p.Context().SendRequest(p, 1, Region)
 }
 
 // Dispatch dispatches event for object ZwpConfinedPointerV1

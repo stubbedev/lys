@@ -45,18 +45,10 @@ func TestACatcherSendsItsViewportDestinationOncePerSize(t *testing.T) {
 	done := make(chan struct{})
 	display := socketDisplay(t, recordRequests(&got, done))
 	surf, ls := socketSurface(t, display, 1, 1)
-	reg, err := display.GetRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
+	reg := display.GetRegistry()
 	viewporter := wlr.NewWpViewporter(display.Context())
-	if err := reg.Bind(3, "wp_viewporter", 1, viewporter); err != nil {
-		t.Fatal(err)
-	}
-	vp, err := viewporter.GetViewport(surf)
-	if err != nil {
-		t.Fatal(err)
-	}
+	reg.Bind(3, "wp_viewporter", 1, viewporter)
+	vp := viewporter.GetViewport(surf)
 	sc, err := scale.Over(surf, vp)
 	if err != nil {
 		t.Fatal(err)

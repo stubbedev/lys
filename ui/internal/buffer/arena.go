@@ -115,11 +115,7 @@ func (a *Arena) AcquireExtent(ext Extent, scale int) (*Buffer, error) {
 	a.lastFormat = Format
 	var wlBuf *wl.Buffer
 	if a.pool != nil {
-		wlBuf, err = a.pool.CreateBuffer(intconv.Clamp[int32](s.offset), intconv.Clamp[int32](bufW), intconv.Clamp[int32](bufH), intconv.Clamp[int32](stride), a.lastFormat)
-		if err != nil {
-			a.put(s)
-			return nil, fmt.Errorf("buffer: wl_shm_pool.create_buffer: %w", err)
-		}
+		wlBuf = a.pool.CreateBuffer(intconv.Clamp[int32](s.offset), intconv.Clamp[int32](bufW), intconv.Clamp[int32](bufH), intconv.Clamp[int32](stride), a.lastFormat)
 	}
 	a.live++
 	b := &Buffer{
@@ -312,13 +308,9 @@ func (a *Arena) ensure(size int) error {
 	}
 	if a.shm != nil {
 		if a.pool == nil {
-			pool, err := a.shm.CreatePool(a.file.Fd(), wireSize)
-			if err != nil {
-				return fmt.Errorf("buffer: wl_shm.create_pool: %w", err)
-			}
-			a.pool = pool
-		} else if err := a.pool.Resize(wireSize); err != nil {
-			return fmt.Errorf("buffer: wl_shm_pool.resize: %w", err)
+			a.pool = a.shm.CreatePool(a.file.Fd(), wireSize)
+		} else {
+			a.pool.Resize(wireSize)
 		}
 	}
 	if err := a.remap(size); err != nil {
@@ -448,7 +440,7 @@ func (a *Arena) retire(b *Buffer) {
 		return
 	}
 	if b.WL != nil {
-		_ = b.WL.Destroy()
+		b.WL.Destroy()
 		b.WL = nil
 	}
 	s := b.slot
@@ -490,15 +482,13 @@ func (a *Arena) Resizes() int { return a.resizes }
 func (a *Arena) Close() error {
 	a.closed = true
 	a.awaitPrefault()
-	var err error
 	if a.pool != nil {
-		err = a.pool.Destroy()
+		a.pool.Destroy()
 		a.pool = nil
 	}
+	var err error
 	if a.mapped != nil {
-		if uerr := a.mapped.Close(); err == nil {
-			err = uerr
-		}
+		err = a.mapped.Close()
 		a.mapped = nil
 	}
 	if a.file != nil {

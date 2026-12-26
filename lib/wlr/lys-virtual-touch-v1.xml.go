@@ -26,16 +26,16 @@ func NewLysVirtualTouchManagerV1(ctx *Context) *LysVirtualTouchManagerV1 {
 }
 
 // Destroy destroy the manager
-func (p *LysVirtualTouchManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *LysVirtualTouchManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // CreateVirtualTouch create a virtual touch device
-func (p *LysVirtualTouchManagerV1) CreateVirtualTouch(Seat *Seat) (*LysVirtualTouchV1, error) {
+func (p *LysVirtualTouchManagerV1) CreateVirtualTouch(Seat *Seat) *LysVirtualTouchV1 {
 	retId := NewLysVirtualTouchV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, Seat, retId)
+	p.Context().SendRequest(p, 1, Seat, retId)
+	return retId
 }
 
 // Dispatch dispatches event for object LysVirtualTouchManagerV1
@@ -58,40 +58,34 @@ func NewLysVirtualTouchV1(ctx *Context) *LysVirtualTouchV1 {
 }
 
 // Down a touch point goes down
-func (p *LysVirtualTouchV1) Down(Time uint32, Id uint32, X uint32, Y uint32, XExtent uint32, YExtent uint32) error {
-
-	return p.Context().SendRequest(p, 0, Time, Id, X, Y, XExtent, YExtent)
+func (p *LysVirtualTouchV1) Down(Time uint32, Id uint32, X uint32, Y uint32, XExtent uint32, YExtent uint32) {
+	p.Context().SendRequest(p, 0, Time, Id, X, Y, XExtent, YExtent)
 }
 
 // Motion a touch point moves
-func (p *LysVirtualTouchV1) Motion(Time uint32, Id uint32, X uint32, Y uint32, XExtent uint32, YExtent uint32) error {
-
-	return p.Context().SendRequest(p, 1, Time, Id, X, Y, XExtent, YExtent)
+func (p *LysVirtualTouchV1) Motion(Time uint32, Id uint32, X uint32, Y uint32, XExtent uint32, YExtent uint32) {
+	p.Context().SendRequest(p, 1, Time, Id, X, Y, XExtent, YExtent)
 }
 
 // Up a touch point lifts
-func (p *LysVirtualTouchV1) Up(Time uint32, Id uint32) error {
-
-	return p.Context().SendRequest(p, 2, Time, Id)
+func (p *LysVirtualTouchV1) Up(Time uint32, Id uint32) {
+	p.Context().SendRequest(p, 2, Time, Id)
 }
 
 // Cancel every touch point of the device is cancelled
-func (p *LysVirtualTouchV1) Cancel() error {
-
-	return p.Context().SendRequest(p, 3)
+func (p *LysVirtualTouchV1) Cancel() {
+	p.Context().SendRequest(p, 3)
 }
 
 // Frame the end of a set of changes
-func (p *LysVirtualTouchV1) Frame() error {
-
-	return p.Context().SendRequest(p, 4)
+func (p *LysVirtualTouchV1) Frame() {
+	p.Context().SendRequest(p, 4)
 }
 
 // Destroy destroy the device
-func (p *LysVirtualTouchV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 5)
+func (p *LysVirtualTouchV1) Destroy() {
+	p.Context().SendRequest(p, 5)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object LysVirtualTouchV1

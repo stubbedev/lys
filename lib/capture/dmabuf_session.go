@@ -262,14 +262,11 @@ func (s *DmabufSession) end() error {
 	if s.ended.Swap(true) {
 		return nil
 	}
-	var wake error
-	if _, err := s.client.display.Sync(); err != nil {
-		wake = fmt.Errorf("capture: wake the dmabuf session's capture: %w", err)
-	}
+	s.client.display.Sync()
 	s.client.mu.Lock()
 	defer s.client.mu.Unlock()
 	if s.client.closed {
 		return nil
 	}
-	return errors.Join(wake, s.cs.destroy())
+	return s.cs.destroy()
 }

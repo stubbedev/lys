@@ -1,8 +1,6 @@
 package buffer
 
 import (
-	"fmt"
-
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
@@ -41,27 +39,19 @@ type SurfaceSync struct {
 
 // Points sets b's acquire and release points on surf for the commit that
 // attaches b, as the protocol requires of every commit attaching a buffer.
-func (s *SurfaceSync) Points(mgr *wlr.WpDrmSyncobjManagerV1, surf *wl.Surface, b *Buffer) error {
+func (s *SurfaceSync) Points(mgr *wlr.WpDrmSyncobjManagerV1, surf *wl.Surface, b *Buffer) {
 	t := b.Timeline
 	if t == nil {
-		return s.Close()
+		s.Close()
+		return
 	}
 	if s.obj == nil {
-		obj, err := mgr.GetSurface(surf)
-		if err != nil {
-			return fmt.Errorf("buffer: explicit sync for surface %d: %w", surf.Id(), err)
-		}
-		s.obj = obj
+		s.obj = mgr.GetSurface(surf)
 	}
 	hi, lo := split(t.Acquire)
-	if err := s.obj.SetAcquirePoint(t.WL, hi, lo); err != nil {
-		return fmt.Errorf("buffer: acquire point %d: %w", t.Acquire, err)
-	}
+	s.obj.SetAcquirePoint(t.WL, hi, lo)
 	hi, lo = split(t.Release)
-	if err := s.obj.SetReleasePoint(t.WL, hi, lo); err != nil {
-		return fmt.Errorf("buffer: release point %d: %w", t.Release, err)
-	}
-	return nil
+	s.obj.SetReleasePoint(t.WL, hi, lo)
 }
 
 func split(point uint64) (hi, lo uint32) {
@@ -69,11 +59,10 @@ func split(point uint64) (hi, lo uint32) {
 }
 
 // Close destroys the surface's object, if it has one.
-func (s *SurfaceSync) Close() error {
+func (s *SurfaceSync) Close() {
 	if s.obj == nil {
-		return nil
+		return
 	}
-	err := s.obj.Destroy()
+	s.obj.Destroy()
 	s.obj = nil
-	return err
 }

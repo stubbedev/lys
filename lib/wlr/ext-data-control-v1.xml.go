@@ -28,22 +28,23 @@ func NewDataControlManagerV1(ctx *Context) *DataControlManagerV1 {
 }
 
 // CreateDataSource create a new data source
-func (p *DataControlManagerV1) CreateDataSource() (*DataControlSourceV1, error) {
+func (p *DataControlManagerV1) CreateDataSource() *DataControlSourceV1 {
 	retId := NewDataControlSourceV1(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId)
+	p.Context().SendRequest(p, 0, retId)
+	return retId
 }
 
 // GetDataDevice get a data device for a seat
-func (p *DataControlManagerV1) GetDataDevice(Seat *Seat) (*DataControlDeviceV1, error) {
+func (p *DataControlManagerV1) GetDataDevice(Seat *Seat) *DataControlDeviceV1 {
 	retId := NewDataControlDeviceV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Seat)
+	p.Context().SendRequest(p, 1, retId, Seat)
+	return retId
 }
 
 // Destroy destroy the manager
-func (p *DataControlManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 2)
+func (p *DataControlManagerV1) Destroy() {
+	p.Context().SendRequest(p, 2)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object DataControlManagerV1
@@ -80,22 +81,19 @@ func NewDataControlDeviceV1(ctx *Context) *DataControlDeviceV1 {
 }
 
 // SetSelection copy data to the selection
-func (p *DataControlDeviceV1) SetSelection(Source *DataControlSourceV1) error {
-
-	return p.Context().SendRequest(p, 0, Source)
+func (p *DataControlDeviceV1) SetSelection(Source *DataControlSourceV1) {
+	p.Context().SendRequest(p, 0, Source)
 }
 
 // Destroy destroy this data device
-func (p *DataControlDeviceV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *DataControlDeviceV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // SetPrimarySelection copy data to the primary selection
-func (p *DataControlDeviceV1) SetPrimarySelection(Source *DataControlSourceV1) error {
-
-	return p.Context().SendRequest(p, 2, Source)
+func (p *DataControlDeviceV1) SetPrimarySelection(Source *DataControlSourceV1) {
+	p.Context().SendRequest(p, 2, Source)
 }
 
 // Dispatch dispatches event for object DataControlDeviceV1
@@ -281,16 +279,14 @@ func NewDataControlSourceV1(ctx *Context) *DataControlSourceV1 {
 }
 
 // Offer add an offered MIME type
-func (p *DataControlSourceV1) Offer(MimeType string) error {
-
-	return p.Context().SendRequest(p, 0, MimeType)
+func (p *DataControlSourceV1) Offer(MimeType string) {
+	p.Context().SendRequest(p, 0, MimeType)
 }
 
 // Destroy destroy this source
-func (p *DataControlSourceV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *DataControlSourceV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object DataControlSourceV1
@@ -408,16 +404,14 @@ func NewDataControlOfferV1(ctx *Context) *DataControlOfferV1 {
 }
 
 // Receive request that the data is transferred
-func (p *DataControlOfferV1) Receive(MimeType string, Fd uintptr) error {
-
-	return p.Context().SendRequest(p, 0, MimeType, Fd)
+func (p *DataControlOfferV1) Receive(MimeType string, Fd uintptr) {
+	p.Context().SendRequest(p, 0, MimeType, Fd)
 }
 
 // Destroy destroy this offer
-func (p *DataControlOfferV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *DataControlOfferV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object DataControlOfferV1

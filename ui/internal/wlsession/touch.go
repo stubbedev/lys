@@ -1,11 +1,9 @@
 package wlsession
 
 import (
-	"log/slog"
 	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
-	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/wlr"
@@ -83,29 +81,26 @@ type SurfaceGestureHandler interface {
 
 // touchAPI is the release side of wl_touch.
 type touchAPI interface {
-	Release() error
+	Release()
 }
 
 // touchSeat is the optional touch side of seatDevices.
 type touchSeat interface {
-	GetTouch(l wlclient.TouchListener) (touchAPI, error)
+	GetTouch(l wlclient.TouchListener) touchAPI
 }
 
 // GetTouch implements touchSeat.
-func (w wireSeat) GetTouch(l wlclient.TouchListener) (touchAPI, error) {
-	t, err := w.seat.GetTouch()
-	if err != nil {
-		return nil, err
-	}
+func (w wireSeat) GetTouch(l wlclient.TouchListener) touchAPI {
+	t := w.seat.GetTouch()
 	wlclient.TouchAddListener(t, l)
-	return wireTouch{t: t}, nil
+	return wireTouch{t: t}
 }
 
 // wireTouch adapts the generated wl_touch proxy.
 type wireTouch struct{ t *wl.Touch }
 
 // Release implements touchAPI.
-func (w wireTouch) Release() error { return w.t.Release() }
+func (w wireTouch) Release() { w.t.Release() }
 
 // wlPointer exposes the generated proxy for the gesture objects.
 func (w wirePointer) wlPointer() *wl.Pointer { return w.p }
@@ -117,19 +112,14 @@ func (s *Session) handleTouchCapability(has bool) {
 	if !has && s.touch != nil {
 		debug.Log("seat", "touch capability lost")
 		if s.seatVersion >= minSeatReleaseVersion {
-			_ = s.touch.Release()
+			s.touch.Release()
 		}
 		s.touch = nil
 		s.cancelTouches()
 	}
 	ts, ok := s.seatDev.(touchSeat)
 	if has && s.touch == nil && ok {
-		t, err := ts.GetTouch(s)
-		if err != nil {
-			logutil.L().Debug("wlsession: get_touch failed; touch input disabled", slog.Any("err", err))
-			return
-		}
-		s.touch = t
+		s.touch = ts.GetTouch(s)
 		debug.Log("seat", "touch capability gained")
 	}
 }
@@ -205,9 +195,7 @@ const maxPointerGesturesVersion = 3
 func (s *Session) bindPointerGestures(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewZwpGesturesV1(ctx)
-	if !s.bindOptional(ev, maxPointerGesturesVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, maxPointerGesturesVersion, mgr)
 	s.gestures = mgr
 	s.gesturesVersion = min(ev.Version, maxPointerGesturesVersion)
 	debug.Log("shell", "pointer-gestures-v1 bound")
@@ -225,37 +213,31 @@ func (s *Session) ensurePointerGestures() {
 		return
 	}
 	p := raw.wlPointer()
-	if sw, err := s.gestures.GetSwipeGesture(p); err == nil {
-		s.swipe = sw
-		sw.AddBeginHandler(gestureBegin{s, GestureSwipe})
-		sw.AddUpdateHandler(swipeUpdate{s})
-		sw.AddEndHandler(gestureEnd{s, GestureSwipe})
-	}
-	if pi, err := s.gestures.GetPinchGesture(p); err == nil {
-		s.pinch = pi
-		pi.AddBeginHandler(gestureBegin{s, GesturePinch})
-		pi.AddUpdateHandler(pinchUpdate{s})
-		pi.AddEndHandler(gestureEnd{s, GesturePinch})
-	}
+	s.swipe = s.gestures.GetSwipeGesture(p)
+	s.swipe.AddBeginHandler(gestureBegin{s, GestureSwipe})
+	s.swipe.AddUpdateHandler(swipeUpdate{s})
+	s.swipe.AddEndHandler(gestureEnd{s, GestureSwipe})
+	s.pinch = s.gestures.GetPinchGesture(p)
+	s.pinch.AddBeginHandler(gestureBegin{s, GesturePinch})
+	s.pinch.AddUpdateHandler(pinchUpdate{s})
+	s.pinch.AddEndHandler(gestureEnd{s, GesturePinch})
 	if s.gesturesVersion >= 3 {
-		if ho, err := s.gestures.GetHoldGesture(p); err == nil {
-			s.hold = ho
-			ho.AddBeginHandler(gestureBegin{s, GestureHold})
-			ho.AddEndHandler(gestureEnd{s, GestureHold})
-		}
+		s.hold = s.gestures.GetHoldGesture(p)
+		s.hold.AddBeginHandler(gestureBegin{s, GestureHold})
+		s.hold.AddEndHandler(gestureEnd{s, GestureHold})
 	}
 }
 
 // dropPointerGestures destroys the gesture objects with their pointer.
 func (s *Session) dropPointerGestures() {
 	if s.swipe != nil {
-		_ = s.swipe.Destroy()
+		s.swipe.Destroy()
 	}
 	if s.pinch != nil {
-		_ = s.pinch.Destroy()
+		s.pinch.Destroy()
 	}
 	if s.hold != nil {
-		_ = s.hold.Destroy()
+		s.hold.Destroy()
 	}
 	s.swipe, s.pinch, s.hold = nil, nil, nil
 	s.gestureSurface = nil

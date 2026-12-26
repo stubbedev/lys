@@ -44,10 +44,10 @@ func (c *feedbackClient) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 	switch ev.Interface {
 	case wlclient.CompositorInterface:
 		c.comp = wl.NewCompositor(c.display.Context())
-		_ = c.reg.Bind(ev.Name, ev.Interface, 4, c.comp)
+		c.reg.Bind(ev.Name, ev.Interface, 4, c.comp)
 	case wlr.DmabufInterface:
 		c.dmabuf = wlr.NewZwpDmabufV1(c.display.Context())
-		_ = c.reg.Bind(ev.Name, ev.Interface, 4, c.dmabuf)
+		c.reg.Bind(ev.Name, ev.Interface, 4, c.dmabuf)
 	}
 }
 
@@ -55,10 +55,7 @@ func (c *feedbackClient) HandleRegistryGlobalRemove(wl.RegistryGlobalRemoveEvent
 
 func (c *feedbackClient) roundtrip(t *testing.T) {
 	t.Helper()
-	cb, err := c.display.Sync()
-	if err != nil {
-		t.Fatal(err)
-	}
+	cb := c.display.Sync()
 	if err := c.display.Context().RunTill(cb); err != nil {
 		t.Fatal(err)
 	}
@@ -72,9 +69,7 @@ func connectFeedbackClient(t *testing.T) *feedbackClient {
 	}
 	t.Cleanup(func() { _ = display.Context().Close() })
 	c := &feedbackClient{display: display}
-	if c.reg, err = display.GetRegistry(); err != nil {
-		t.Fatal(err)
-	}
+	c.reg = display.GetRegistry()
 	c.reg.AddGlobalHandler(c)
 	c.roundtrip(t)
 	if c.comp == nil || c.dmabuf == nil {
@@ -105,10 +100,7 @@ func newScanoutHarness(t *testing.T, c *feedbackClient) *scanoutHarness {
 		return b, nil
 	}
 	w.pool = buffer.New(w.allocator(), 3)
-	surface, err := c.comp.CreateSurface()
-	if err != nil {
-		t.Fatal(err)
-	}
+	surface := c.comp.CreateSurface()
 	watch, err := dmabufwl.WatchSurfaceFeedback(c.dmabuf, 4, surface, w.dmabufFeedback)
 	if err != nil {
 		t.Fatal(err)
@@ -152,9 +144,7 @@ func TestAWindowAllocatesFromItsSurfacesScanoutTranche(t *testing.T) {
 	if want := [][]fourcc.Modifier{nil}; !slices.EqualFunc(h.allocs, want, slices.Equal) {
 		t.Errorf("after the scanout buffer failed the window allocated %v, want %v", h.allocs, want)
 	}
-	if err := h.wnd.feedbackWatch.Destroy(); err != nil {
-		t.Fatal(err)
-	}
+	h.wnd.feedbackWatch.Destroy()
 }
 
 func TestAFeedbackResentUnchangedReallocatesNothing(t *testing.T) {

@@ -3,8 +3,10 @@ package wlsession
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/lib/xkb"
 )
@@ -23,13 +25,12 @@ type fakeHotkey struct {
 	released    wlr.HotkeyV1ReleasedHandler
 }
 
-func (f *fakeHotkey) SetDescription(d string) error { f.description = d; return nil }
-func (f *fakeHotkey) SetKeyTrigger(k, m uint32) error {
+func (f *fakeHotkey) SetDescription(d string) { f.description = d }
+func (f *fakeHotkey) SetKeyTrigger(k, m uint32) {
 	f.triggers = append(f.triggers, hotkeyTrigger{k, m})
-	return nil
 }
-func (f *fakeHotkey) Commit() error                                  { f.commits++; return nil }
-func (f *fakeHotkey) Destroy() error                                 { f.destroyed++; return nil }
+func (f *fakeHotkey) Commit()                                        { f.commits++ }
+func (f *fakeHotkey) Destroy()                                       { f.destroyed++ }
 func (f *fakeHotkey) AddBoundHandler(h wlr.HotkeyV1BoundHandler)     { f.bound = h }
 func (f *fakeHotkey) AddDeniedHandler(h wlr.HotkeyV1DeniedHandler)   { f.denied = h }
 func (f *fakeHotkey) AddRevokedHandler(h wlr.HotkeyV1RevokedHandler) { f.revoked = h }
@@ -44,21 +45,21 @@ type fakeHotkeyManager struct {
 	destroyed int
 }
 
-func (m *fakeHotkeyManager) SetAppId(id string) error { m.appIDs = append(m.appIDs, id); return nil }
+func (m *fakeHotkeyManager) SetAppId(id string) { m.appIDs = append(m.appIDs, id) }
 
-func (m *fakeHotkeyManager) CreateHotkey() (hotkeyAPI, error) {
+func (m *fakeHotkeyManager) CreateHotkey() hotkeyAPI {
 	k := &fakeHotkey{}
 	m.hotkeys = append(m.hotkeys, k)
-	return k, nil
+	return k
 }
-func (m *fakeHotkeyManager) Destroy() error { m.destroyed++; return nil }
+func (m *fakeHotkeyManager) Destroy() { m.destroyed++ }
 
 type fakeHotkeyGlobal struct{ managers []*fakeHotkeyManager }
 
-func (g *fakeHotkeyGlobal) bind() (hotkeyManagerAPI, error) {
+func (g *fakeHotkeyGlobal) bind() hotkeyManagerAPI {
 	m := &fakeHotkeyManager{}
 	g.managers = append(g.managers, m)
-	return m, nil
+	return m
 }
 
 func TestHotkeysAreOptional(t *testing.T) {
@@ -101,11 +102,30 @@ func newTestHotkey(t *testing.T, events HotkeyEvents) (*Hotkey, *fakeHotkey) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	k, err := h.NewHotkey("Toggle", events)
+	k := h.NewHotkey("Toggle", events)
+	return k, g.managers[0].hotkeys[0]
+}
+
+func TestAHotkeyDescriptionIsClippedToWhatTheWireTakes(t *testing.T) {
+	g := &fakeHotkeyGlobal{}
+	h, err := (&Session{hotkeyGlobal: g}).NewHotkeys("org.example.App")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return k, g.managers[0].hotkeys[0]
+	h.NewHotkey(strings.Repeat("d", wl.MaxString+1), HotkeyEvents{})
+	if got := g.managers[0].hotkeys[0].description; got != strings.Repeat("d", wl.MaxString) {
+		t.Errorf("a description of %d bytes was sent, want %d", len(got), wl.MaxString)
+	}
+}
+
+func TestAHotkeysAppIDTooLongForTheWireIsRefused(t *testing.T) {
+	g := &fakeHotkeyGlobal{}
+	if _, err := (&Session{hotkeyGlobal: g}).NewHotkeys(strings.Repeat("a", wl.MaxString+1)); err == nil {
+		t.Error("the app id was accepted")
+	}
+	if len(g.managers) != 0 {
+		t.Error("a manager was bound for it")
+	}
 }
 
 func TestHotkeyBindAnswersEachCommitInOrder(t *testing.T) {

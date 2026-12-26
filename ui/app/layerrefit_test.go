@@ -1,7 +1,6 @@
 package app
 
 import (
-	"errors"
 	"io"
 	"net"
 	"path/filepath"
@@ -62,18 +61,11 @@ func socketDisplay(t *testing.T, serve func(io.Reader)) *wl.Display {
 func socketSurface(t *testing.T, display *wl.Display, w, h uint32) (*wl.Surface, *layersurface.Surface) {
 	t.Helper()
 	ctx := display.Context()
-	reg, err := display.GetRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
+	reg := display.GetRegistry()
 	shell, comp := wlr.NewZwlrLayerShellV1(ctx), wl.NewCompositor(ctx)
-	if err := errors.Join(reg.Bind(1, "zwlr_layer_shell_v1", 4, shell), reg.Bind(2, wlclient.CompositorInterface, 6, comp)); err != nil {
-		t.Fatal(err)
-	}
-	surf, err := comp.CreateSurface()
-	if err != nil {
-		t.Fatal(err)
-	}
+	reg.Bind(1, "zwlr_layer_shell_v1", 4, shell)
+	reg.Bind(2, wlclient.CompositorInterface, 6, comp)
+	surf := comp.CreateSurface()
 	ls, err := layersurface.New(socketShell{shell}, surf, nil, layersurface.Config{
 		Anchor: layersurface.AnchorBottom,
 		Width:  w,

@@ -73,22 +73,7 @@ func (s *Session) logOptionalGlobals() {
 	}
 }
 
-// bindOptional binds an optional global at the capped version. False
-// means the bind failed and the caller must skip every use of obj;
-// the failure is reported through bindFailed.
-func (s *Session) bindOptional(ev wl.RegistryGlobalEvent, maxVersion uint32, obj wl.Proxy) bool {
-	if err := s.registry.Bind(ev.Name, ev.Interface, bindVersion(ev.Version, maxVersion), obj); err != nil {
-		s.bindFailed(ev.Interface, err)
-		return false
-	}
-	return true
-}
-
-// bindFailed reports an advertised optional global whose bind failed.
-// The compositor advertised the protocol, so this is real degradation —
-// the feature silently disappears — and is Warn, not Debug: degraded
-// but running. The shared funnel of every optional bind site.
-func (s *Session) bindFailed(global string, err error) {
-	logutil.L().Warn("wlsession: optional global bind failed; feature disabled",
-		slog.String("global", global), slog.Any("err", err))
+// bindGlobal binds a global at the capped version.
+func (s *Session) bindGlobal(ev wl.RegistryGlobalEvent, maxVersion uint32, obj wl.Proxy) {
+	s.registry.Bind(ev.Name, ev.Interface, bindVersion(ev.Version, maxVersion), obj)
 }

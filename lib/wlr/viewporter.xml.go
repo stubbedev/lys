@@ -35,16 +35,16 @@ func NewWpViewporter(ctx *Context) *WpViewporter {
 }
 
 // Destroy unbind from the cropping and scaling interface
-func (p *WpViewporter) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpViewporter) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetViewport extend surface interface for crop and scale
-func (p *WpViewporter) GetViewport(Surface *Surface) (*WpViewport, error) {
+func (p *WpViewporter) GetViewport(Surface *Surface) *WpViewport {
 	retId := NewWpViewport(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Surface)
+	p.Context().SendRequest(p, 1, retId, Surface)
+	return retId
 }
 
 // Dispatch dispatches event for object WpViewporter
@@ -67,22 +67,19 @@ func NewWpViewport(ctx *Context) *WpViewport {
 }
 
 // Destroy remove scaling and cropping from the surface
-func (p *WpViewport) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpViewport) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetSource set the source rectangle for cropping
-func (p *WpViewport) SetSource(X float32, Y float32, Width float32, Height float32) error {
-
-	return p.Context().SendRequest(p, 1, X, Y, Width, Height)
+func (p *WpViewport) SetSource(X float32, Y float32, Width float32, Height float32) {
+	p.Context().SendRequest(p, 1, X, Y, Width, Height)
 }
 
 // SetDestination set the surface size for scaling
-func (p *WpViewport) SetDestination(Width int32, Height int32) error {
-
-	return p.Context().SendRequest(p, 2, Width, Height)
+func (p *WpViewport) SetDestination(Width int32, Height int32) {
+	p.Context().SendRequest(p, 2, Width, Height)
 }
 
 // Dispatch dispatches event for object WpViewport

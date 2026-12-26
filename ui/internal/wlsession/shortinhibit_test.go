@@ -16,7 +16,7 @@ type fakeShortcutsInhibitor struct {
 	inactiveH wlr.ZwpShortcutsInhibitorV1InactiveHandler
 }
 
-func (f *fakeShortcutsInhibitor) Destroy() error { f.destroyed++; return nil }
+func (f *fakeShortcutsInhibitor) Destroy() { f.destroyed++ }
 
 func (f *fakeShortcutsInhibitor) AddActiveHandler(h wlr.ZwpShortcutsInhibitorV1ActiveHandler) {
 	f.activeH = h
@@ -31,18 +31,14 @@ type fakeShortcutsInhibit struct {
 	surfaces []*wl.Surface
 	seats    []*wl.Seat
 	created  []*fakeShortcutsInhibitor
-	err      error
 }
 
-func (f *fakeShortcutsInhibit) InhibitShortcuts(surface *wl.Surface, seat *wl.Seat) (shortcutsInhibitorAPI, error) {
-	if f.err != nil {
-		return nil, f.err
-	}
+func (f *fakeShortcutsInhibit) InhibitShortcuts(surface *wl.Surface, seat *wl.Seat) shortcutsInhibitorAPI {
 	i := &fakeShortcutsInhibitor{}
 	f.surfaces = append(f.surfaces, surface)
 	f.seats = append(f.seats, seat)
 	f.created = append(f.created, i)
-	return i, nil
+	return i
 }
 
 // TestShortcutsInhibitIsOptional pins the bind-or-skip contract: the
@@ -121,11 +117,5 @@ func TestShortcutsInhibitRoundTrip(t *testing.T) {
 	}
 	if len(fake.surfaces) != 1 {
 		t.Error("rejected requests reached the wire")
-	}
-
-	// A wire-level failure surfaces as an error.
-	fake.err = errors.New("create failed")
-	if _, err := s.InhibitShortcuts(surf, seat); err == nil {
-		t.Error("wire failure must surface")
 	}
 }

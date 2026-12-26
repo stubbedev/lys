@@ -146,9 +146,5 @@ func (o Output) imageSource(c *Client) (*wlr.ImageCaptureSourceV1, func(), error
 	if !c.lists(o) {
 		return nil, nil, fmt.Errorf("capture: output %q is not one of this client's", o.Name)
 	}
-	source, err := c.outputSource.CreateSource(o.wl)
-	if err != nil {
-		return nil, nil, fmt.Errorf("capture: output %q source: %w", o.Name, err)
-	}
-	return source, func() {}, nil
+	return c.outputSource.CreateSource(o.wl), func() {}, nil
 }

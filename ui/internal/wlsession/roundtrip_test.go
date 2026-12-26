@@ -52,10 +52,7 @@ func TestRoundtripSurvivesARoundtripInsideItsDispatch(t *testing.T) {
 	defer srv.Close()
 
 	s := &Session{Display: d}
-	trigger, err := d.Sync()
-	if err != nil {
-		t.Fatal(err)
-	}
+	trigger := d.Sync()
 	inner := make(chan error, 1)
 	trigger.AddDoneHandler(roundtripOnDone{s: s, inner: inner})
 	outer := make(chan error, 1)

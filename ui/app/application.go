@@ -668,24 +668,16 @@ func (a *Application) openWindow(w *Window, cfg WindowConfig) (*hostWindow, erro
 	if err := cfg.parentErr(a.sess.Importer() != nil); err != nil {
 		return nil, err
 	}
-	surf, err := a.sess.Compositor().CreateSurface()
-	if err != nil {
-		return nil, fmt.Errorf("app: create surface: %w", err)
-	}
+	surf := a.sess.Compositor().CreateSurface()
 	w.trackOutputs(surf, cfg.OnOutputs)
 	width, height := defaultSize(cfg.Root, cfg.Width, cfg.Height, a.sess.Outputs())
-	win, err := window.New(a.sess.WmBase(), surf, window.Config{
+	win := window.New(a.sess.WmBase(), surf, window.Config{
 		Title: cfg.Title, AppID: cfg.AppID, Width: width, Height: height,
 		MinWidth: cfg.MinWidth, MinHeight: cfg.MinHeight,
 		MaxWidth: cfg.MaxWidth, MaxHeight: cfg.MaxHeight,
 		Margin: cfg.margin,
 	})
-	if err != nil {
-		return nil, err
-	}
-	if err := win.Export(a.sess.Exporter()); err != nil {
-		return nil, fmt.Errorf("app: %w", err)
-	}
+	win.Export(a.sess.Exporter())
 	w.win = win
 	hw, err := a.newWindow(win, max(cfg.Scale, 1), cfg.Root, windowHooks{
 		background:  cfg.Background,
@@ -710,19 +702,13 @@ func (a *Application) openWindow(w *Window, cfg WindowConfig) (*hostWindow, erro
 		return nil, fmt.Errorf("app: %w", err)
 	}
 	if w.kind == surfx.KindDialog {
-		if err := win.MarkDialog(a.sess.DialogManager()); err != nil {
-			return nil, fmt.Errorf("app: %w", err)
-		}
+		win.MarkDialog(a.sess.DialogManager())
 	}
 	if cfg.Modal {
-		if err := win.MarkModal(a.sess.DialogManager()); err != nil {
-			return nil, fmt.Errorf("app: %w", err)
-		}
+		win.MarkModal(a.sess.DialogManager())
 	}
 	a.initialHints(surf, cfg.ContentType)
-	if err := surf.Commit(); err != nil {
-		return nil, fmt.Errorf("app: initial commit: %w", err)
-	}
+	surf.Commit()
 	return hw, nil
 }
 
@@ -766,10 +752,7 @@ func (a *Application) openLayer(l *LayerWindow, cfg LayerConfig) (*hostWindow, e
 	if a.sess.LayerShell() == nil {
 		return nil, ErrLayerShellUnavailable
 	}
-	surf, err := a.sess.Compositor().CreateSurface()
-	if err != nil {
-		return nil, fmt.Errorf("app: create surface: %w", err)
-	}
+	surf := a.sess.Compositor().CreateSurface()
 	scale := cfg.Scale
 	if scale == 0 && cfg.Output != nil {
 		scale = cfg.Output.Scale
@@ -824,12 +807,10 @@ func (a *Application) openLayer(l *LayerWindow, cfg LayerConfig) (*hostWindow, e
 	// A rotated output's transform must be published before the first
 	// commit so the compositor maps the buffers correctly.
 	if cfg.Output != nil && cfg.Output.Transform != 0 && hw.sc != nil {
-		_ = hw.sc.SetTransform(cfg.Output.Transform)
+		hw.sc.SetTransform(cfg.Output.Transform)
 	}
 	a.initialHints(surf, cfg.ContentType)
-	if err := surf.Commit(); err != nil {
-		return nil, fmt.Errorf("app: initial commit: %w", err)
-	}
+	surf.Commit()
 	return hw, nil
 }
 
@@ -1676,9 +1657,7 @@ func (w *Window) SetMinSize(width, height uint32) {
 	if w.win == nil {
 		return
 	}
-	// A failed request means the connection is dying; the next
-	// frame fails with the same cause.
-	_ = w.win.SetMinSize(width, height)
+	w.win.SetMinSize(width, height)
 	if hw := w.app.hostWindowOf(w); hw != nil {
 		hw.minSent = widget.Size{W: intconv.Clamp[int](width), H: intconv.Clamp[int](height)}
 		hw.dirty = true
@@ -1692,7 +1671,7 @@ func (w *Window) SetMaxSize(width, height uint32) {
 	if w.win == nil {
 		return
 	}
-	_ = w.win.SetMaxSize(width, height)
+	w.win.SetMaxSize(width, height)
 	if hw := w.app.hostWindowOf(w); hw != nil {
 		hw.dirty = true
 	}
@@ -1725,16 +1704,14 @@ func (w *Window) SetSize(width, height int) {
 // the same relayout path as any other resize.
 func (w *Window) Maximize() {
 	if w.win != nil {
-		// A failed request means the connection is dying; the next
-		// frame fails with the same cause.
-		_ = w.win.Maximize()
+		w.win.Maximize()
 	}
 }
 
 // Unmaximize asks the compositor to restore the window. See Maximize.
 func (w *Window) Unmaximize() {
 	if w.win != nil {
-		_ = w.win.Unmaximize()
+		w.win.Unmaximize()
 	}
 }
 
@@ -1745,7 +1722,7 @@ func (w *Window) Fullscreen() { w.FullscreenOn(nil) }
 // Unfullscreen asks the compositor to leave fullscreen. See Maximize.
 func (w *Window) Unfullscreen() {
 	if w.win != nil {
-		_ = w.win.Unfullscreen()
+		w.win.Unfullscreen()
 	}
 }
 
@@ -1755,7 +1732,7 @@ func (w *Window) Unfullscreen() {
 // on.
 func (w *Window) SetMinimized() {
 	if w.win != nil {
-		_ = w.win.SetMinimized()
+		w.win.SetMinimized()
 	}
 }
 

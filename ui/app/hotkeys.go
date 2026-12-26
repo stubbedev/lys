@@ -64,12 +64,8 @@ type Hotkey struct{ k *wlsession.Hotkey }
 // NewHotkey makes a hotkey the compositor shows as description.
 // Nothing fires before a Bind is answered bound. Call on the loop
 // goroutine.
-func (h *Hotkeys) NewHotkey(description string, events HotkeyEvents) (*Hotkey, error) {
-	k, err := h.h.NewHotkey(description, events)
-	if err != nil {
-		return nil, err
-	}
-	return &Hotkey{k: k}, nil
+func (h *Hotkeys) NewHotkey(description string, events HotkeyEvents) *Hotkey {
+	return &Hotkey{k: h.h.NewHotkey(description, events)}
 }
 
 // Bind asks the compositor for trigger; done runs on the loop once it

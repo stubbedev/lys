@@ -47,9 +47,8 @@ func NewZwlrForeignToplevelManagerV1(ctx *Context) *ZwlrForeignToplevelManagerV1
 }
 
 // Stop stop sending events
-func (p *ZwlrForeignToplevelManagerV1) Stop() error {
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwlrForeignToplevelManagerV1) Stop() {
+	p.Context().SendRequest(p, 0)
 }
 
 // Dispatch dispatches event for object ZwlrForeignToplevelManagerV1
@@ -171,64 +170,54 @@ func NewZwlrForeignToplevelHandleV1(ctx *Context) *ZwlrForeignToplevelHandleV1 {
 }
 
 // SetMaximized requests that the toplevel be maximized
-func (p *ZwlrForeignToplevelHandleV1) SetMaximized() error {
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwlrForeignToplevelHandleV1) SetMaximized() {
+	p.Context().SendRequest(p, 0)
 }
 
 // UnsetMaximized requests that the toplevel be unmaximized
-func (p *ZwlrForeignToplevelHandleV1) UnsetMaximized() error {
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwlrForeignToplevelHandleV1) UnsetMaximized() {
+	p.Context().SendRequest(p, 1)
 }
 
 // SetMinimized requests that the toplevel be minimized
-func (p *ZwlrForeignToplevelHandleV1) SetMinimized() error {
-
-	return p.Context().SendRequest(p, 2)
+func (p *ZwlrForeignToplevelHandleV1) SetMinimized() {
+	p.Context().SendRequest(p, 2)
 }
 
 // UnsetMinimized requests that the toplevel be unminimized
-func (p *ZwlrForeignToplevelHandleV1) UnsetMinimized() error {
-
-	return p.Context().SendRequest(p, 3)
+func (p *ZwlrForeignToplevelHandleV1) UnsetMinimized() {
+	p.Context().SendRequest(p, 3)
 }
 
 // Activate activate the toplevel
-func (p *ZwlrForeignToplevelHandleV1) Activate(Seat *Seat) error {
-
-	return p.Context().SendRequest(p, 4, Seat)
+func (p *ZwlrForeignToplevelHandleV1) Activate(Seat *Seat) {
+	p.Context().SendRequest(p, 4, Seat)
 }
 
 // Close request that the toplevel be closed
-func (p *ZwlrForeignToplevelHandleV1) Close() error {
-
-	return p.Context().SendRequest(p, 5)
+func (p *ZwlrForeignToplevelHandleV1) Close() {
+	p.Context().SendRequest(p, 5)
 }
 
 // SetRectangle the rectangle which represents the toplevel
-func (p *ZwlrForeignToplevelHandleV1) SetRectangle(Surface *Surface, X int32, Y int32, Width int32, Height int32) error {
-
-	return p.Context().SendRequest(p, 6, Surface, X, Y, Width, Height)
+func (p *ZwlrForeignToplevelHandleV1) SetRectangle(Surface *Surface, X int32, Y int32, Width int32, Height int32) {
+	p.Context().SendRequest(p, 6, Surface, X, Y, Width, Height)
 }
 
 // Destroy destroy the zwlr_foreign_toplevel_handle_v1 object
-func (p *ZwlrForeignToplevelHandleV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 7)
+func (p *ZwlrForeignToplevelHandleV1) Destroy() {
+	p.Context().SendRequest(p, 7)
+	p.Unregister()
 }
 
 // SetFullscreen request that the toplevel be fullscreened
-func (p *ZwlrForeignToplevelHandleV1) SetFullscreen(Output *Output) error {
-
-	return p.Context().SendRequest(p, 8, Output)
+func (p *ZwlrForeignToplevelHandleV1) SetFullscreen(Output *Output) {
+	p.Context().SendRequest(p, 8, Output)
 }
 
 // UnsetFullscreen request that the toplevel be unfullscreened
-func (p *ZwlrForeignToplevelHandleV1) UnsetFullscreen() error {
-
-	return p.Context().SendRequest(p, 9)
+func (p *ZwlrForeignToplevelHandleV1) UnsetFullscreen() {
+	p.Context().SendRequest(p, 9)
 }
 
 // Dispatch dispatches event for object ZwlrForeignToplevelHandleV1

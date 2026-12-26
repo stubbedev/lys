@@ -23,9 +23,7 @@ const maxDialogManagerVersion = 1
 func (s *Session) bindDialogManager(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewWmDialogV1(ctx)
-	if !s.bindOptional(ev, maxDialogManagerVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, maxDialogManagerVersion, mgr)
 	s.dialogMgr = mgr
 	debug.Log("shell", "xdg-dialog-v1 bound")
 }

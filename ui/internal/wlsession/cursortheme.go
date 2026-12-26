@@ -74,12 +74,8 @@ func newCursorTheme(shm *wl.Shm) (*cursorTheme, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cursor pool file: %w", err)
 	}
-	pool, err := shm.CreatePool(file.Fd(), initialPoolSize)
-	if err != nil {
-		return nil, errors.Join(fmt.Errorf("cursor pool: %w", err), file.Close())
-	}
 	return &cursorTheme{
-		pool:     pool,
+		pool:     shm.CreatePool(file.Fd(), initialPoolSize),
 		file:     file,
 		poolSize: initialPoolSize,
 		cursors:  make(map[string]*themedCursor),
@@ -276,10 +272,7 @@ func (t *cursorTheme) addImages(frames []xcursor.Image) ([]*cursorImage, error) 
 	backing := make([]cursorImage, len(frames))
 	for i := range frames {
 		w, h := intconv.Clamp[int32](frames[i].Size.X), intconv.Clamp[int32](frames[i].Size.Y)
-		buffer, err := t.pool.CreateBuffer(intconv.Clamp[int32](t.used), w, h, w*4, wl.ShmFormatArgb8888)
-		if err != nil {
-			return nil, fmt.Errorf("cursor buffer: %w", err)
-		}
+		buffer := t.pool.CreateBuffer(intconv.Clamp[int32](t.used), w, h, w*4, wl.ShmFormatArgb8888)
 		t.used += int64(len(frames[i].Pixels))
 		backing[i] = cursorImage{
 			buffer:   buffer,
@@ -324,9 +317,7 @@ func (t *cursorTheme) grow(size int32) error {
 	if err := t.file.Truncate(int64(size)); err != nil {
 		return fmt.Errorf("grow the cursor pool file to %d: %w", size, err)
 	}
-	if err := t.pool.Resize(size); err != nil {
-		return fmt.Errorf("resize the cursor pool to %d: %w", size, err)
-	}
+	t.pool.Resize(size)
 	t.poolSize = size
 	return nil
 }

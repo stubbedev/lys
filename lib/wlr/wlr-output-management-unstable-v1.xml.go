@@ -67,15 +67,15 @@ func NewZwlrOutputManagerV1(ctx *Context) *ZwlrOutputManagerV1 {
 }
 
 // CreateConfiguration create a new output configuration object
-func (p *ZwlrOutputManagerV1) CreateConfiguration(Serial uint32) (*ZwlrOutputConfigurationV1, error) {
+func (p *ZwlrOutputManagerV1) CreateConfiguration(Serial uint32) *ZwlrOutputConfigurationV1 {
 	retId := NewZwlrOutputConfigurationV1(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId, Serial)
+	p.Context().SendRequest(p, 0, retId, Serial)
+	return retId
 }
 
 // Stop stop sending events
-func (p *ZwlrOutputManagerV1) Stop() error {
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwlrOutputManagerV1) Stop() {
+	p.Context().SendRequest(p, 1)
 }
 
 // Dispatch dispatches event for object ZwlrOutputManagerV1
@@ -247,10 +247,9 @@ func NewZwlrOutputHeadV1(ctx *Context) *ZwlrOutputHeadV1 {
 }
 
 // Release destroy the head object
-func (p *ZwlrOutputHeadV1) Release() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwlrOutputHeadV1) Release() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwlrOutputHeadV1
@@ -826,10 +825,9 @@ func NewZwlrOutputModeV1(ctx *Context) *ZwlrOutputModeV1 {
 }
 
 // Release destroy the mode object
-func (p *ZwlrOutputModeV1) Release() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwlrOutputModeV1) Release() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwlrOutputModeV1
@@ -1013,34 +1011,31 @@ func NewZwlrOutputConfigurationV1(ctx *Context) *ZwlrOutputConfigurationV1 {
 }
 
 // EnableHead enable and configure a head
-func (p *ZwlrOutputConfigurationV1) EnableHead(Head *ZwlrOutputHeadV1) (*ZwlrOutputConfigurationHeadV1, error) {
+func (p *ZwlrOutputConfigurationV1) EnableHead(Head *ZwlrOutputHeadV1) *ZwlrOutputConfigurationHeadV1 {
 	retId := NewZwlrOutputConfigurationHeadV1(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId, Head)
+	p.Context().SendRequest(p, 0, retId, Head)
+	return retId
 }
 
 // DisableHead disable a head
-func (p *ZwlrOutputConfigurationV1) DisableHead(Head *ZwlrOutputHeadV1) error {
-
-	return p.Context().SendRequest(p, 1, Head)
+func (p *ZwlrOutputConfigurationV1) DisableHead(Head *ZwlrOutputHeadV1) {
+	p.Context().SendRequest(p, 1, Head)
 }
 
 // Apply apply the configuration
-func (p *ZwlrOutputConfigurationV1) Apply() error {
-
-	return p.Context().SendRequest(p, 2)
+func (p *ZwlrOutputConfigurationV1) Apply() {
+	p.Context().SendRequest(p, 2)
 }
 
 // Test test the configuration
-func (p *ZwlrOutputConfigurationV1) Test() error {
-
-	return p.Context().SendRequest(p, 3)
+func (p *ZwlrOutputConfigurationV1) Test() {
+	p.Context().SendRequest(p, 3)
 }
 
 // Destroy destroy the output configuration
-func (p *ZwlrOutputConfigurationV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 4)
+func (p *ZwlrOutputConfigurationV1) Destroy() {
+	p.Context().SendRequest(p, 4)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwlrOutputConfigurationV1
@@ -1168,39 +1163,33 @@ func NewZwlrOutputConfigurationHeadV1(ctx *Context) *ZwlrOutputConfigurationHead
 }
 
 // SetMode set the mode
-func (p *ZwlrOutputConfigurationHeadV1) SetMode(Mode *ZwlrOutputModeV1) error {
-
-	return p.Context().SendRequest(p, 0, Mode)
+func (p *ZwlrOutputConfigurationHeadV1) SetMode(Mode *ZwlrOutputModeV1) {
+	p.Context().SendRequest(p, 0, Mode)
 }
 
 // SetCustomMode set a custom mode
-func (p *ZwlrOutputConfigurationHeadV1) SetCustomMode(Width int32, Height int32, Refresh int32) error {
-
-	return p.Context().SendRequest(p, 1, Width, Height, Refresh)
+func (p *ZwlrOutputConfigurationHeadV1) SetCustomMode(Width int32, Height int32, Refresh int32) {
+	p.Context().SendRequest(p, 1, Width, Height, Refresh)
 }
 
 // SetPosition set the position
-func (p *ZwlrOutputConfigurationHeadV1) SetPosition(X int32, Y int32) error {
-
-	return p.Context().SendRequest(p, 2, X, Y)
+func (p *ZwlrOutputConfigurationHeadV1) SetPosition(X int32, Y int32) {
+	p.Context().SendRequest(p, 2, X, Y)
 }
 
 // SetTransform set the transform
-func (p *ZwlrOutputConfigurationHeadV1) SetTransform(Transform int32) error {
-
-	return p.Context().SendRequest(p, 3, Transform)
+func (p *ZwlrOutputConfigurationHeadV1) SetTransform(Transform int32) {
+	p.Context().SendRequest(p, 3, Transform)
 }
 
 // SetScale set the scale
-func (p *ZwlrOutputConfigurationHeadV1) SetScale(Scale float32) error {
-
-	return p.Context().SendRequest(p, 4, Scale)
+func (p *ZwlrOutputConfigurationHeadV1) SetScale(Scale float32) {
+	p.Context().SendRequest(p, 4, Scale)
 }
 
 // SetAdaptiveSync enable/disable adaptive sync
-func (p *ZwlrOutputConfigurationHeadV1) SetAdaptiveSync(State uint32) error {
-
-	return p.Context().SendRequest(p, 5, State)
+func (p *ZwlrOutputConfigurationHeadV1) SetAdaptiveSync(State uint32) {
+	p.Context().SendRequest(p, 5, State)
 }
 
 // Dispatch dispatches event for object ZwlrOutputConfigurationHeadV1

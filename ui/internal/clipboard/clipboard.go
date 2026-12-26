@@ -188,7 +188,7 @@ func (c *Clipboard) HandleZwpPrimarySelectionDeviceV1Selection(ev wlr.ZwpPrimary
 // client's own claim, a foreign offer, or neither.
 type selectionView struct {
 	claim   *transfer.Content
-	receive func(mime string, fd uintptr) error
+	receive func(mime string, fd uintptr)
 	mimes   map[string]bool
 }
 
@@ -235,7 +235,10 @@ func (c *Clipboard) fetch(view selectionView, prefs []string, finish func(data [
 		return
 	}
 	err := c.xf.Receive(xfer.MaxPayload, c.timeout,
-		func(fd uintptr) error { return view.receive(mime, fd) },
+		func(fd uintptr) error {
+			view.receive(mime, fd)
+			return c.sess.SendErr()
+		},
 		func(data []byte, err error) {
 			if err != nil {
 				c.invoke(finish(nil, "", fmt.Errorf("clipboard: transfer %s: %w", mime, err)))
@@ -387,9 +390,7 @@ func (c *Clipboard) expire(source *wl.DataSource) {
 		return
 	}
 	if dev := c.sess.DataDevice(); dev != nil {
-		if err := dev.SetSelection(nil, serial); err != nil {
-			debug.Log("input", "clipboard expire: %v", err)
-		}
+		dev.SetSelection(nil, serial)
 	}
 }
 
@@ -411,20 +412,16 @@ func (c *Clipboard) claim(content transfer.Content) (*wl.DataSource, error) {
 	if serial == 0 {
 		return nil, fmt.Errorf("clipboard: set selection: %w", wlsession.ErrNoInputEvent)
 	}
-	source, err := mgr.CreateDataSource()
-	if err != nil {
-		return nil, fmt.Errorf("clipboard: create source: %w", err)
-	}
+	source := mgr.CreateDataSource()
 	for _, m := range content.Mimes {
-		if err := source.Offer(m); err != nil {
-			return nil, fmt.Errorf("clipboard: offer: %w", err)
-		}
+		source.Offer(m)
 	}
 	c.dropClaim()
 	c.source, c.content, c.serial = source, content, serial
 	source.AddSendHandler(c)
 	source.AddCancelledHandler(c)
-	if err := dev.SetSelection(source, serial); err != nil {
+	dev.SetSelection(source, serial)
+	if err := c.sess.SendErr(); err != nil {
 		return nil, fmt.Errorf("clipboard: set selection: %w", err)
 	}
 	return source, nil
@@ -456,19 +453,15 @@ func (c *Clipboard) WritePrimary(s string, serial uint32) error {
 		return ErrUnavailable
 	}
 	content := transfer.Text(s)
-	source, err := mgr.CreateSource()
-	if err != nil {
-		return fmt.Errorf("clipboard: create primary source: %w", err)
-	}
+	source := mgr.CreateSource()
 	for _, m := range content.Mimes {
-		if err := source.Offer(m); err != nil {
-			return fmt.Errorf("clipboard: offer: %w", err)
-		}
+		source.Offer(m)
 	}
 	c.primarySource, c.primaryContent = source, content
 	source.AddSendHandler(c)
 	source.AddCancelledHandler(c)
-	if err := dev.SetSelection(source, serial); err != nil {
+	dev.SetSelection(source, serial)
+	if err := c.sess.SendErr(); err != nil {
 		return fmt.Errorf("clipboard: set primary selection: %w", err)
 	}
 	return nil
@@ -477,7 +470,7 @@ func (c *Clipboard) WritePrimary(s string, serial uint32) error {
 // dropClaim tears down our claim on the regular selection, if any.
 func (c *Clipboard) dropClaim() {
 	if c.source != nil {
-		_ = c.source.Destroy()
+		c.source.Destroy()
 	}
 	c.source, c.content, c.serial = nil, transfer.Content{}, 0
 }
@@ -528,7 +521,7 @@ func (c *Clipboard) HandleZwpPrimarySelectionSourceV1Send(ev wlr.ZwpPrimarySelec
 // wlr.ZwpPrimarySelectionSourceV1CancelledHandler.
 func (c *Clipboard) HandleZwpPrimarySelectionSourceV1Cancelled(wlr.ZwpPrimarySelectionSourceV1CancelledEvent) {
 	if c.primarySource != nil {
-		_ = c.primarySource.Destroy()
+		c.primarySource.Destroy()
 		c.primarySource = nil
 	}
 	c.primaryContent = transfer.Content{}

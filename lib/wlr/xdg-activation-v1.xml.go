@@ -25,22 +25,21 @@ func NewActivationV1(ctx *Context) *ActivationV1 {
 }
 
 // Destroy destroy the xdg_activation object
-func (p *ActivationV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ActivationV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetActivationToken requests a token
-func (p *ActivationV1) GetActivationToken() (*ActivationTokenV1, error) {
+func (p *ActivationV1) GetActivationToken() *ActivationTokenV1 {
 	retId := NewActivationTokenV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId)
+	p.Context().SendRequest(p, 1, retId)
+	return retId
 }
 
 // Activate notify new interaction being available
-func (p *ActivationV1) Activate(Token string, Surface *Surface) error {
-
-	return p.Context().SendRequest(p, 2, Token, Surface)
+func (p *ActivationV1) Activate(Token string, Surface *Surface) {
+	p.Context().SendRequest(p, 2, Token, Surface)
 }
 
 // Dispatch dispatches event for object ActivationV1
@@ -71,34 +70,29 @@ func NewActivationTokenV1(ctx *Context) *ActivationTokenV1 {
 }
 
 // SetSerial specifies the seat and serial of the activating event
-func (p *ActivationTokenV1) SetSerial(Serial uint32, Seat *Seat) error {
-
-	return p.Context().SendRequest(p, 0, Serial, Seat)
+func (p *ActivationTokenV1) SetSerial(Serial uint32, Seat *Seat) {
+	p.Context().SendRequest(p, 0, Serial, Seat)
 }
 
 // SetAppId specifies the application being activated
-func (p *ActivationTokenV1) SetAppId(AppId string) error {
-
-	return p.Context().SendRequest(p, 1, AppId)
+func (p *ActivationTokenV1) SetAppId(AppId string) {
+	p.Context().SendRequest(p, 1, AppId)
 }
 
 // SetSurface specifies the surface requesting activation
-func (p *ActivationTokenV1) SetSurface(Surface *Surface) error {
-
-	return p.Context().SendRequest(p, 2, Surface)
+func (p *ActivationTokenV1) SetSurface(Surface *Surface) {
+	p.Context().SendRequest(p, 2, Surface)
 }
 
 // Commit issues the token request
-func (p *ActivationTokenV1) Commit() error {
-
-	return p.Context().SendRequest(p, 3)
+func (p *ActivationTokenV1) Commit() {
+	p.Context().SendRequest(p, 3)
 }
 
 // Destroy destroy the xdg_activation_token_v1 object
-func (p *ActivationTokenV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 4)
+func (p *ActivationTokenV1) Destroy() {
+	p.Context().SendRequest(p, 4)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ActivationTokenV1

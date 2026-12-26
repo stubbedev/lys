@@ -5,8 +5,6 @@
 package app
 
 import (
-	"errors"
-
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
@@ -112,35 +110,19 @@ func renderDragIcon(sess *wlsession.Session, w widget.Widget, frac120 uint32) dr
 	widget.ArrangeOwn(w, render.Rect{X: 0, Y: 0, W: size.W, H: size.H})
 	cv := render.NewScaled(b.Data, b.Stride, b.Width, b.Height, deviceScale(frac120))
 	widget.PaintRoot(cv, w)
-	surf, err := sess.Compositor().CreateSurface()
-	if err != nil {
-		buffer.Cancel(b)
-		debug.Log("frame", "dnd icon surface: %v", err)
-		return nil
-	}
+	surf := sess.Compositor().CreateSurface()
 	sc, err := scale.New(sess, surf, nil)
 	if err != nil {
-		_ = surf.Destroy()
+		surf.Destroy()
 		buffer.Cancel(b)
 		debug.Log("frame", "dnd icon scale: %v", err)
 		return nil
 	}
 	icon := &dragIcon{surf: surf, sc: sc}
-	_ = icon.sc.Apply(frac120, size.W, size.H)
-	attach := func(err error, what string) bool {
-		if err != nil {
-			debug.Log("frame", "dnd icon %s: %v", what, err)
-			_ = icon.Destroy()
-			buffer.Cancel(b)
-			return false
-		}
-		return true
-	}
-	if !attach(surf.Attach(b.WL, 0, 0), "attach") ||
-		!attach(surf.DamageBuffer(0, 0, intconv.Clamp[int32](b.Width), intconv.Clamp[int32](b.Height)), "damage") ||
-		!attach(surf.Commit(), "commit") {
-		return nil
-	}
+	icon.sc.Apply(frac120, size.W, size.H)
+	surf.Attach(b.WL, 0, 0)
+	surf.DamageBuffer(0, 0, intconv.Clamp[int32](b.Width), intconv.Clamp[int32](b.Height))
+	surf.Commit()
 	// One-shot: the commit was the buffer's only user. Its arena slot
 	// returns when the compositor releases the buffer (the icon surface
 	// itself is destroyed at drag end).
@@ -154,8 +136,9 @@ type dragIcon struct {
 
 func (i *dragIcon) Surface() *wl.Surface { return i.surf }
 
-func (i *dragIcon) Destroy() error {
-	return errors.Join(i.sc.Destroy(), i.surf.Destroy())
+func (i *dragIcon) Destroy() {
+	i.sc.Destroy()
+	i.surf.Destroy()
 }
 
 // DragEnter implements dragdrop.Target: route through the widget tree

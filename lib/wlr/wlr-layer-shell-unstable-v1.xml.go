@@ -79,16 +79,16 @@ func NewZwlrLayerShellV1(ctx *Context) *ZwlrLayerShellV1 {
 }
 
 // GetLayerSurface create a layer_surface from a surface
-func (p *ZwlrLayerShellV1) GetLayerSurface(Surface *Surface, Output *Output, Layer uint32, Namespace string) (*ZwlrLayerSurfaceV1, error) {
+func (p *ZwlrLayerShellV1) GetLayerSurface(Surface *Surface, Output *Output, Layer uint32, Namespace string) *ZwlrLayerSurfaceV1 {
 	retId := NewZwlrLayerSurfaceV1(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId, Surface, Output, Layer, Namespace)
+	p.Context().SendRequest(p, 0, retId, Surface, Output, Layer, Namespace)
+	return retId
 }
 
 // Destroy destroy the layer_shell object
-func (p *ZwlrLayerShellV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwlrLayerShellV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwlrLayerShellV1
@@ -121,64 +121,54 @@ func NewZwlrLayerSurfaceV1(ctx *Context) *ZwlrLayerSurfaceV1 {
 }
 
 // SetSize sets the size of the surface
-func (p *ZwlrLayerSurfaceV1) SetSize(Width uint32, Height uint32) error {
-
-	return p.Context().SendRequest(p, 0, Width, Height)
+func (p *ZwlrLayerSurfaceV1) SetSize(Width uint32, Height uint32) {
+	p.Context().SendRequest(p, 0, Width, Height)
 }
 
 // SetAnchor configures the anchor point of the surface
-func (p *ZwlrLayerSurfaceV1) SetAnchor(Anchor uint32) error {
-
-	return p.Context().SendRequest(p, 1, Anchor)
+func (p *ZwlrLayerSurfaceV1) SetAnchor(Anchor uint32) {
+	p.Context().SendRequest(p, 1, Anchor)
 }
 
 // SetExclusiveZone configures the exclusive geometry of this surface
-func (p *ZwlrLayerSurfaceV1) SetExclusiveZone(Zone int32) error {
-
-	return p.Context().SendRequest(p, 2, Zone)
+func (p *ZwlrLayerSurfaceV1) SetExclusiveZone(Zone int32) {
+	p.Context().SendRequest(p, 2, Zone)
 }
 
 // SetMargin sets a margin from the anchor point
-func (p *ZwlrLayerSurfaceV1) SetMargin(Top int32, Right int32, Bottom int32, Left int32) error {
-
-	return p.Context().SendRequest(p, 3, Top, Right, Bottom, Left)
+func (p *ZwlrLayerSurfaceV1) SetMargin(Top int32, Right int32, Bottom int32, Left int32) {
+	p.Context().SendRequest(p, 3, Top, Right, Bottom, Left)
 }
 
 // SetKeyboardInteractivity requests keyboard events
-func (p *ZwlrLayerSurfaceV1) SetKeyboardInteractivity(KeyboardInteractivity uint32) error {
-
-	return p.Context().SendRequest(p, 4, KeyboardInteractivity)
+func (p *ZwlrLayerSurfaceV1) SetKeyboardInteractivity(KeyboardInteractivity uint32) {
+	p.Context().SendRequest(p, 4, KeyboardInteractivity)
 }
 
 // GetPopup assign this layer_surface as an xdg_popup parent
-func (p *ZwlrLayerSurfaceV1) GetPopup(Popup *XdgPopup) error {
-
-	return p.Context().SendRequest(p, 5, Popup)
+func (p *ZwlrLayerSurfaceV1) GetPopup(Popup *XdgPopup) {
+	p.Context().SendRequest(p, 5, Popup)
 }
 
 // AckConfigure ack a configure event
-func (p *ZwlrLayerSurfaceV1) AckConfigure(Serial uint32) error {
-
-	return p.Context().SendRequest(p, 6, Serial)
+func (p *ZwlrLayerSurfaceV1) AckConfigure(Serial uint32) {
+	p.Context().SendRequest(p, 6, Serial)
 }
 
 // Destroy destroy the layer_surface
-func (p *ZwlrLayerSurfaceV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 7)
+func (p *ZwlrLayerSurfaceV1) Destroy() {
+	p.Context().SendRequest(p, 7)
+	p.Unregister()
 }
 
 // SetLayer change the layer of the surface
-func (p *ZwlrLayerSurfaceV1) SetLayer(Layer uint32) error {
-
-	return p.Context().SendRequest(p, 8, Layer)
+func (p *ZwlrLayerSurfaceV1) SetLayer(Layer uint32) {
+	p.Context().SendRequest(p, 8, Layer)
 }
 
 // SetExclusiveEdge set the edge the exclusive zone will be applied to
-func (p *ZwlrLayerSurfaceV1) SetExclusiveEdge(Edge uint32) error {
-
-	return p.Context().SendRequest(p, 9, Edge)
+func (p *ZwlrLayerSurfaceV1) SetExclusiveEdge(Edge uint32) {
+	p.Context().SendRequest(p, 9, Edge)
 }
 
 // Dispatch dispatches event for object ZwlrLayerSurfaceV1

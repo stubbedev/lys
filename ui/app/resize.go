@@ -22,10 +22,10 @@ var (
 
 type resizer interface {
 	// Resize starts an interactive compositor-driven resize.
-	Resize(seat *wl.Seat, serial uint32, edges uint32) error
+	Resize(seat *wl.Seat, serial uint32, edges uint32)
 	// Move starts an interactive compositor-driven move - the CSD
 	// header grab (#91).
-	Move(seat *wl.Seat, serial uint32) error
+	Move(seat *wl.Seat, serial uint32)
 }
 
 // sizeLimiter exposes a host's min/max size constraints; layer
@@ -38,7 +38,7 @@ type sizeLimiter interface {
 // resize them to without recording it as their limit: toplevels, which
 // the content's least size keeps from being squeezed.
 type minPublisher interface {
-	PublishMinSize(width, height uint32) error
+	PublishMinSize(width, height uint32)
 }
 
 type margined interface {

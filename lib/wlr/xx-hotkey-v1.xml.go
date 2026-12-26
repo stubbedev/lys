@@ -49,22 +49,21 @@ func NewHotkeyManagerV1(ctx *Context) *HotkeyManagerV1 {
 }
 
 // Destroy destroy the manager
-func (p *HotkeyManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *HotkeyManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetAppId set the application identifier
-func (p *HotkeyManagerV1) SetAppId(AppId string) error {
-
-	return p.Context().SendRequest(p, 1, AppId)
+func (p *HotkeyManagerV1) SetAppId(AppId string) {
+	p.Context().SendRequest(p, 1, AppId)
 }
 
 // CreateHotkey create a hotkey
-func (p *HotkeyManagerV1) CreateHotkey() (*HotkeyV1, error) {
+func (p *HotkeyManagerV1) CreateHotkey() *HotkeyV1 {
 	retId := NewHotkeyV1(p.Context())
-	return retId, p.Context().SendRequest(p, 2, retId)
+	p.Context().SendRequest(p, 2, retId)
+	return retId
 }
 
 // Dispatch dispatches event for object HotkeyManagerV1
@@ -103,40 +102,34 @@ func NewHotkeyV1(ctx *Context) *HotkeyV1 {
 }
 
 // Destroy release the hotkey
-func (p *HotkeyV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *HotkeyV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetDescription set the human-readable description
-func (p *HotkeyV1) SetDescription(Description string) error {
-
-	return p.Context().SendRequest(p, 1, Description)
+func (p *HotkeyV1) SetDescription(Description string) {
+	p.Context().SendRequest(p, 1, Description)
 }
 
 // SetSeat restrict the hotkey to one seat
-func (p *HotkeyV1) SetSeat(Seat *Seat) error {
-
-	return p.Context().SendRequest(p, 2, Seat)
+func (p *HotkeyV1) SetSeat(Seat *Seat) {
+	p.Context().SendRequest(p, 2, Seat)
 }
 
 // SetKeyTrigger trigger on a key
-func (p *HotkeyV1) SetKeyTrigger(Keysym uint32, Modifiers uint32) error {
-
-	return p.Context().SendRequest(p, 3, Keysym, Modifiers)
+func (p *HotkeyV1) SetKeyTrigger(Keysym uint32, Modifiers uint32) {
+	p.Context().SendRequest(p, 3, Keysym, Modifiers)
 }
 
 // SetButtonTrigger trigger on a pointer button
-func (p *HotkeyV1) SetButtonTrigger(Button uint32, Modifiers uint32) error {
-
-	return p.Context().SendRequest(p, 4, Button, Modifiers)
+func (p *HotkeyV1) SetButtonTrigger(Button uint32, Modifiers uint32) {
+	p.Context().SendRequest(p, 4, Button, Modifiers)
 }
 
 // Commit apply the hotkey
-func (p *HotkeyV1) Commit() error {
-
-	return p.Context().SendRequest(p, 5)
+func (p *HotkeyV1) Commit() {
+	p.Context().SendRequest(p, 5)
 }
 
 // Dispatch dispatches event for object HotkeyV1

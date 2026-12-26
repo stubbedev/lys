@@ -292,32 +292,19 @@ const repositionSince = 3
 // counts against the room beside the anchor, and only the output's
 // edge can cut it. A popup at a rect is placed anew when the output
 // changes, where an xdg_wm_base of version wmBase can.
-func place(pos *xdg.Positioner, cfg Config, wmBase uint32) error {
+func place(pos *xdg.Positioner, cfg Config, wmBase uint32) {
 	content := contentConfig(cfg)
-	if err := pos.SetSize(intconv.Clamp[int32](content.Width), intconv.Clamp[int32](content.Height)); err != nil {
-		return err
-	}
+	pos.SetSize(intconv.Clamp[int32](content.Width), intconv.Clamp[int32](content.Height))
 	p := placementFor(content)
 	r := p.rect
-	if err := pos.SetAnchorRect(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y), intconv.Clamp[int32](r.W), intconv.Clamp[int32](r.H)); err != nil {
-		return err
-	}
-	if err := pos.SetAnchor(p.anchor); err != nil {
-		return err
-	}
-	if err := pos.SetGravity(p.gravity); err != nil {
-		return err
-	}
-	if err := pos.SetConstraintAdjustment(p.adjust); err != nil {
-		return err
-	}
+	pos.SetAnchorRect(intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y), intconv.Clamp[int32](r.W), intconv.Clamp[int32](r.H))
+	pos.SetAnchor(p.anchor)
+	pos.SetGravity(p.gravity)
+	pos.SetConstraintAdjustment(p.adjust)
 	if p.offsetX != 0 || p.offsetY != 0 {
-		if err := pos.SetOffset(p.offsetX, p.offsetY); err != nil {
-			return err
-		}
+		pos.SetOffset(p.offsetX, p.offsetY)
 	}
-	if cfg.AnchorRect.Empty() || wmBase < repositionSince {
-		return nil
+	if !cfg.AnchorRect.Empty() && wmBase >= repositionSince {
+		pos.SetReactive()
 	}
-	return pos.SetReactive()
 }

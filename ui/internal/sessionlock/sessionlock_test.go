@@ -11,40 +11,31 @@ import (
 type fakeSurface struct {
 	acks      []uint32
 	destroyed int
-	ackErr    error
 }
 
-func (f *fakeSurface) AckConfigure(serial uint32) error {
-	if f.ackErr != nil {
-		return f.ackErr
-	}
+func (f *fakeSurface) AckConfigure(serial uint32) {
 	f.acks = append(f.acks, serial)
-	return nil
 }
 
-func (f *fakeSurface) Destroy() error { f.destroyed++; return nil }
+func (f *fakeSurface) Destroy() { f.destroyed++ }
 
 // fakeLock records the lock object's requests.
 type fakeLock struct {
-	surfaces  []*fakeSurface
-	outputs   []*wl.Output
-	unlocks   int
-	destroys  int
-	createErr error
+	surfaces []*fakeSurface
+	outputs  []*wl.Output
+	unlocks  int
+	destroys int
 }
 
-func (f *fakeLock) GetLockSurface(_ *wl.Surface, out *wl.Output) (surfaceAPI, error) {
-	if f.createErr != nil {
-		return nil, f.createErr
-	}
+func (f *fakeLock) GetLockSurface(_ *wl.Surface, out *wl.Output) surfaceAPI {
 	s := &fakeSurface{}
 	f.surfaces = append(f.surfaces, s)
 	f.outputs = append(f.outputs, out)
-	return s, nil
+	return s
 }
 
-func (f *fakeLock) UnlockAndDestroy() error { f.unlocks++; return nil }
-func (f *fakeLock) Destroy() error          { f.destroys++; return nil }
+func (f *fakeLock) UnlockAndDestroy() { f.unlocks++ }
+func (f *fakeLock) Destroy()          { f.destroys++ }
 
 func newTestLock(t *testing.T) (*Lock, *fakeLock, *int, *int) {
 	t.Helper()
@@ -264,21 +255,6 @@ func TestSurfaceConfigureGate(t *testing.T) {
 	s.Close()
 	if fake.surfaces[0].destroyed != 1 {
 		t.Errorf("double close sent %d destroys, want 1", fake.surfaces[0].destroyed)
-	}
-}
-
-// TestFailedAckKeepsSurfaceGated: an ack that failed on the wire must
-// not unlock drawing, or the next commit is commit_before_first_ack.
-func TestFailedAckKeepsSurfaceGated(t *testing.T) {
-	l, fake, _, _ := newTestLock(t)
-	s, err := l.NewSurface(&wl.Surface{}, &wl.Output{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fake.surfaces[0].ackErr = errors.New("broken pipe")
-	s.configure(1, 100, 100)
-	if err := s.EnsureUsable(); !errors.Is(err, ErrNotConfigured) {
-		t.Errorf("EnsureUsable after a failed ack = %v, want ErrNotConfigured", err)
 	}
 }
 

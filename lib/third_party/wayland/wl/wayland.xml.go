@@ -722,15 +722,17 @@ func NewDisplay(ctx *Context) *Display {
 }
 
 // Sync asynchronous roundtrip
-func (p *Display) Sync() (*Callback, error) {
+func (p *Display) Sync() *Callback {
 	retCallback := NewCallback(p.Context())
-	return retCallback, p.Context().SendRequest(p, 0, retCallback)
+	p.Context().SendRequest(p, 0, retCallback)
+	return retCallback
 }
 
 // GetRegistry get global registry object
-func (p *Display) GetRegistry() (*Registry, error) {
+func (p *Display) GetRegistry() *Registry {
 	retRegistry := NewRegistry(p.Context())
-	return retRegistry, p.Context().SendRequest(p, 1, retRegistry)
+	p.Context().SendRequest(p, 1, retRegistry)
+	return retRegistry
 }
 
 // Dispatch dispatches event for object Display
@@ -845,9 +847,8 @@ func NewRegistry(ctx *Context) *Registry {
 }
 
 // Bind bind an object to the display
-func (p *Registry) Bind(Name uint32, Iface string, Version uint32, Id Proxy) error {
-
-	return p.Context().SendRequest(p, 0, Name, Iface, Version, Id)
+func (p *Registry) Bind(Name uint32, Iface string, Version uint32, Id Proxy) {
+	p.Context().SendRequest(p, 0, Name, Iface, Version, Id)
 }
 
 // Dispatch dispatches event for object Registry
@@ -1040,22 +1041,23 @@ func NewCompositor(ctx *Context) *Compositor {
 }
 
 // CreateSurface create new surface
-func (p *Compositor) CreateSurface() (*Surface, error) {
+func (p *Compositor) CreateSurface() *Surface {
 	retId := NewSurface(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId)
+	p.Context().SendRequest(p, 0, retId)
+	return retId
 }
 
 // CreateRegion create new region
-func (p *Compositor) CreateRegion() (*Region, error) {
+func (p *Compositor) CreateRegion() *Region {
 	retId := NewRegion(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId)
+	p.Context().SendRequest(p, 1, retId)
+	return retId
 }
 
 // Release destroy wl_compositor
-func (p *Compositor) Release() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 2)
+func (p *Compositor) Release() {
+	p.Context().SendRequest(p, 2)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object Compositor
@@ -1078,22 +1080,21 @@ func NewShmPool(ctx *Context) *ShmPool {
 }
 
 // CreateBuffer create a buffer from the pool
-func (p *ShmPool) CreateBuffer(Offset int32, Width int32, Height int32, Stride int32, Format uint32) (*Buffer, error) {
+func (p *ShmPool) CreateBuffer(Offset int32, Width int32, Height int32, Stride int32, Format uint32) *Buffer {
 	retId := NewBuffer(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId, Offset, Width, Height, Stride, Format)
+	p.Context().SendRequest(p, 0, retId, Offset, Width, Height, Stride, Format)
+	return retId
 }
 
 // Destroy destroy the pool
-func (p *ShmPool) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ShmPool) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Resize change the size of the pool mapping
-func (p *ShmPool) Resize(Size int32) error {
-
-	return p.Context().SendRequest(p, 2, Size)
+func (p *ShmPool) Resize(Size int32) {
+	p.Context().SendRequest(p, 2, Size)
 }
 
 // Dispatch dispatches event for object ShmPool
@@ -1124,16 +1125,16 @@ func NewShm(ctx *Context) *Shm {
 }
 
 // CreatePool create a shm pool
-func (p *Shm) CreatePool(Fd uintptr, Size int32) (*ShmPool, error) {
+func (p *Shm) CreatePool(Fd uintptr, Size int32) *ShmPool {
 	retId := NewShmPool(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId, Fd, Size)
+	p.Context().SendRequest(p, 0, retId, Fd, Size)
+	return retId
 }
 
 // Release release the shm object
-func (p *Shm) Release() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *Shm) Release() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object Shm
@@ -1202,10 +1203,9 @@ func NewBuffer(ctx *Context) *Buffer {
 }
 
 // Destroy destroy a buffer
-func (p *Buffer) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *Buffer) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object Buffer
@@ -1277,34 +1277,29 @@ func NewDataOffer(ctx *Context) *DataOffer {
 }
 
 // Accept accept one of the offered mime types
-func (p *DataOffer) Accept(Serial uint32, MimeType string) error {
-
-	return p.Context().SendRequest(p, 0, Serial, MimeType)
+func (p *DataOffer) Accept(Serial uint32, MimeType string) {
+	p.Context().SendRequest(p, 0, Serial, MimeType)
 }
 
 // Receive request that the data is transferred
-func (p *DataOffer) Receive(MimeType string, Fd uintptr) error {
-
-	return p.Context().SendRequest(p, 1, MimeType, Fd)
+func (p *DataOffer) Receive(MimeType string, Fd uintptr) {
+	p.Context().SendRequest(p, 1, MimeType, Fd)
 }
 
 // Destroy destroy data offer
-func (p *DataOffer) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 2)
+func (p *DataOffer) Destroy() {
+	p.Context().SendRequest(p, 2)
+	p.Unregister()
 }
 
 // Finish the offer will no longer be used
-func (p *DataOffer) Finish() error {
-
-	return p.Context().SendRequest(p, 3)
+func (p *DataOffer) Finish() {
+	p.Context().SendRequest(p, 3)
 }
 
 // SetActions set the available/preferred drag-and-drop actions
-func (p *DataOffer) SetActions(DndActions uint32, PreferredAction uint32) error {
-
-	return p.Context().SendRequest(p, 4, DndActions, PreferredAction)
+func (p *DataOffer) SetActions(DndActions uint32, PreferredAction uint32) {
+	p.Context().SendRequest(p, 4, DndActions, PreferredAction)
 }
 
 // Dispatch dispatches event for object DataOffer
@@ -1459,22 +1454,19 @@ func NewDataSource(ctx *Context) *DataSource {
 }
 
 // Offer add an offered mime type
-func (p *DataSource) Offer(MimeType string) error {
-
-	return p.Context().SendRequest(p, 0, MimeType)
+func (p *DataSource) Offer(MimeType string) {
+	p.Context().SendRequest(p, 0, MimeType)
 }
 
 // Destroy destroy the data source
-func (p *DataSource) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *DataSource) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // SetActions set the available drag-and-drop actions
-func (p *DataSource) SetActions(DndActions uint32) error {
-
-	return p.Context().SendRequest(p, 2, DndActions)
+func (p *DataSource) SetActions(DndActions uint32) {
+	p.Context().SendRequest(p, 2, DndActions)
 }
 
 // Dispatch dispatches event for object DataSource
@@ -1748,22 +1740,19 @@ func NewDataDevice(ctx *Context) *DataDevice {
 }
 
 // StartDrag start drag-and-drop operation
-func (p *DataDevice) StartDrag(Source *DataSource, Origin *Surface, Icon *Surface, Serial uint32) error {
-
-	return p.Context().SendRequest(p, 0, Source, Origin, Icon, Serial)
+func (p *DataDevice) StartDrag(Source *DataSource, Origin *Surface, Icon *Surface, Serial uint32) {
+	p.Context().SendRequest(p, 0, Source, Origin, Icon, Serial)
 }
 
 // SetSelection copy data to the selection
-func (p *DataDevice) SetSelection(Source *DataSource, Serial uint32) error {
-
-	return p.Context().SendRequest(p, 1, Source, Serial)
+func (p *DataDevice) SetSelection(Source *DataSource, Serial uint32) {
+	p.Context().SendRequest(p, 1, Source, Serial)
 }
 
 // Release destroy data device
-func (p *DataDevice) Release() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 2)
+func (p *DataDevice) Release() {
+	p.Context().SendRequest(p, 2)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object DataDevice
@@ -2030,22 +2019,23 @@ func NewDataDeviceManager(ctx *Context) *DataDeviceManager {
 }
 
 // CreateDataSource create a new data source
-func (p *DataDeviceManager) CreateDataSource() (*DataSource, error) {
+func (p *DataDeviceManager) CreateDataSource() *DataSource {
 	retId := NewDataSource(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId)
+	p.Context().SendRequest(p, 0, retId)
+	return retId
 }
 
 // GetDataDevice create a new data device
-func (p *DataDeviceManager) GetDataDevice(Seat *Seat) (*DataDevice, error) {
+func (p *DataDeviceManager) GetDataDevice(Seat *Seat) *DataDevice {
 	retId := NewDataDevice(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Seat)
+	p.Context().SendRequest(p, 1, retId, Seat)
+	return retId
 }
 
 // Release destroy wl_data_device_manager
-func (p *DataDeviceManager) Release() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 2)
+func (p *DataDeviceManager) Release() {
+	p.Context().SendRequest(p, 2)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object DataDeviceManager
@@ -2068,9 +2058,10 @@ func NewShell(ctx *Context) *Shell {
 }
 
 // GetShellSurface create a shell surface from a surface
-func (p *Shell) GetShellSurface(Surface *Surface) (*ShellSurface, error) {
+func (p *Shell) GetShellSurface(Surface *Surface) *ShellSurface {
 	retId := NewShellSurface(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId, Surface)
+	p.Context().SendRequest(p, 0, retId, Surface)
+	return retId
 }
 
 // Dispatch dispatches event for object Shell
@@ -2105,63 +2096,53 @@ func NewShellSurface(ctx *Context) *ShellSurface {
 }
 
 // Pong respond to a ping event
-func (p *ShellSurface) Pong(Serial uint32) error {
-
-	return p.Context().SendRequest(p, 0, Serial)
+func (p *ShellSurface) Pong(Serial uint32) {
+	p.Context().SendRequest(p, 0, Serial)
 }
 
 // Move start an interactive move
-func (p *ShellSurface) Move(Seat *Seat, Serial uint32) error {
-
-	return p.Context().SendRequest(p, 1, Seat, Serial)
+func (p *ShellSurface) Move(Seat *Seat, Serial uint32) {
+	p.Context().SendRequest(p, 1, Seat, Serial)
 }
 
 // Resize start an interactive resize
-func (p *ShellSurface) Resize(Seat *Seat, Serial uint32, Edges uint32) error {
-
-	return p.Context().SendRequest(p, 2, Seat, Serial, Edges)
+func (p *ShellSurface) Resize(Seat *Seat, Serial uint32, Edges uint32) {
+	p.Context().SendRequest(p, 2, Seat, Serial, Edges)
 }
 
 // SetToplevel make the surface a toplevel surface
-func (p *ShellSurface) SetToplevel() error {
-
-	return p.Context().SendRequest(p, 3)
+func (p *ShellSurface) SetToplevel() {
+	p.Context().SendRequest(p, 3)
 }
 
 // SetTransient make the surface a transient surface
-func (p *ShellSurface) SetTransient(Parent *Surface, X int32, Y int32, Flags uint32) error {
-
-	return p.Context().SendRequest(p, 4, Parent, X, Y, Flags)
+func (p *ShellSurface) SetTransient(Parent *Surface, X int32, Y int32, Flags uint32) {
+	p.Context().SendRequest(p, 4, Parent, X, Y, Flags)
 }
 
 // SetFullscreen make the surface a fullscreen surface
-func (p *ShellSurface) SetFullscreen(Method uint32, Framerate uint32, Output *Output) error {
-
-	return p.Context().SendRequest(p, 5, Method, Framerate, Output)
+func (p *ShellSurface) SetFullscreen(Method uint32, Framerate uint32, Output *Output) {
+	p.Context().SendRequest(p, 5, Method, Framerate, Output)
 }
 
 // SetPopup make the surface a popup surface
-func (p *ShellSurface) SetPopup(Seat *Seat, Serial uint32, Parent *Surface, X int32, Y int32, Flags uint32) error {
-
-	return p.Context().SendRequest(p, 6, Seat, Serial, Parent, X, Y, Flags)
+func (p *ShellSurface) SetPopup(Seat *Seat, Serial uint32, Parent *Surface, X int32, Y int32, Flags uint32) {
+	p.Context().SendRequest(p, 6, Seat, Serial, Parent, X, Y, Flags)
 }
 
 // SetMaximized make the surface a maximized surface
-func (p *ShellSurface) SetMaximized(Output *Output) error {
-
-	return p.Context().SendRequest(p, 7, Output)
+func (p *ShellSurface) SetMaximized(Output *Output) {
+	p.Context().SendRequest(p, 7, Output)
 }
 
 // SetTitle set surface title
-func (p *ShellSurface) SetTitle(Title string) error {
-
-	return p.Context().SendRequest(p, 8, Title)
+func (p *ShellSurface) SetTitle(Title string) {
+	p.Context().SendRequest(p, 8, Title)
 }
 
 // SetClass set surface class
-func (p *ShellSurface) SetClass(Class string) error {
-
-	return p.Context().SendRequest(p, 9, Class)
+func (p *ShellSurface) SetClass(Class string) {
+	p.Context().SendRequest(p, 9, Class)
 }
 
 // Dispatch dispatches event for object ShellSurface
@@ -2315,76 +2296,68 @@ func NewSurface(ctx *Context) *Surface {
 }
 
 // Destroy delete surface
-func (p *Surface) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *Surface) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Attach set the surface contents
-func (p *Surface) Attach(Buffer *Buffer, X int32, Y int32) error {
-
-	return p.Context().SendRequest(p, 1, Buffer, X, Y)
+func (p *Surface) Attach(Buffer *Buffer, X int32, Y int32) {
+	p.Context().SendRequest(p, 1, Buffer, X, Y)
 }
 
 // Damage mark part of the surface damaged
-func (p *Surface) Damage(X int32, Y int32, Width int32, Height int32) error {
-
-	return p.Context().SendRequest(p, 2, X, Y, Width, Height)
+func (p *Surface) Damage(X int32, Y int32, Width int32, Height int32) {
+	p.Context().SendRequest(p, 2, X, Y, Width, Height)
 }
 
 // Frame request a frame throttling hint
-func (p *Surface) Frame() (*Callback, error) {
+func (p *Surface) Frame() *Callback {
 	retCallback := NewCallback(p.Context())
-	return retCallback, p.Context().SendRequest(p, 3, retCallback)
+	p.Context().SendRequest(p, 3, retCallback)
+	return retCallback
 }
 
 // SetOpaqueRegion set opaque region
-func (p *Surface) SetOpaqueRegion(Region *Region) error {
-
-	return p.Context().SendRequest(p, 4, Region)
+func (p *Surface) SetOpaqueRegion(Region *Region) {
+	p.Context().SendRequest(p, 4, Region)
 }
 
 // SetInputRegion set input region
-func (p *Surface) SetInputRegion(Region *Region) error {
-
-	return p.Context().SendRequest(p, 5, Region)
+func (p *Surface) SetInputRegion(Region *Region) {
+	p.Context().SendRequest(p, 5, Region)
 }
 
 // Commit commit pending surface state
-func (p *Surface) Commit() error {
-
-	return p.Context().SendRequest(p, 6)
+func (p *Surface) Commit() {
+	p.Context().SendRequest(p, 6)
 }
 
 // SetBufferTransform sets the buffer transformation
-func (p *Surface) SetBufferTransform(Transform int32) error {
-
-	return p.Context().SendRequest(p, 7, Transform)
+func (p *Surface) SetBufferTransform(Transform int32) {
+	p.Context().SendRequest(p, 7, Transform)
 }
 
 // SetBufferScale sets the buffer scaling factor
-func (p *Surface) SetBufferScale(Scale int32) error {
-
-	return p.Context().SendRequest(p, 8, Scale)
+func (p *Surface) SetBufferScale(Scale int32) {
+	p.Context().SendRequest(p, 8, Scale)
 }
 
 // DamageBuffer mark part of the surface damaged using buffer coordinates
-func (p *Surface) DamageBuffer(X int32, Y int32, Width int32, Height int32) error {
-
-	return p.Context().SendRequest(p, 9, X, Y, Width, Height)
+func (p *Surface) DamageBuffer(X int32, Y int32, Width int32, Height int32) {
+	p.Context().SendRequest(p, 9, X, Y, Width, Height)
 }
 
 // Offset set the surface contents offset
-func (p *Surface) Offset(X int32, Y int32) error {
-
-	return p.Context().SendRequest(p, 10, X, Y)
+func (p *Surface) Offset(X int32, Y int32) {
+	p.Context().SendRequest(p, 10, X, Y)
 }
 
 // GetRelease get a release callback
-func (p *Surface) GetRelease() (*Callback, error) {
+func (p *Surface) GetRelease() *Callback {
 	retCallback := NewCallback(p.Context())
-	return retCallback, p.Context().SendRequest(p, 11, retCallback)
+	p.Context().SendRequest(p, 11, retCallback)
+	return retCallback
 }
 
 // Dispatch dispatches event for object Surface
@@ -2569,28 +2542,30 @@ func NewSeat(ctx *Context) *Seat {
 }
 
 // GetPointer return pointer object
-func (p *Seat) GetPointer() (*Pointer, error) {
+func (p *Seat) GetPointer() *Pointer {
 	retId := NewPointer(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId)
+	p.Context().SendRequest(p, 0, retId)
+	return retId
 }
 
 // GetKeyboard return keyboard object
-func (p *Seat) GetKeyboard() (*Keyboard, error) {
+func (p *Seat) GetKeyboard() *Keyboard {
 	retId := NewKeyboard(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId)
+	p.Context().SendRequest(p, 1, retId)
+	return retId
 }
 
 // GetTouch return touch object
-func (p *Seat) GetTouch() (*Touch, error) {
+func (p *Seat) GetTouch() *Touch {
 	retId := NewTouch(p.Context())
-	return retId, p.Context().SendRequest(p, 2, retId)
+	p.Context().SendRequest(p, 2, retId)
+	return retId
 }
 
 // Release release the seat object
-func (p *Seat) Release() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 3)
+func (p *Seat) Release() {
+	p.Context().SendRequest(p, 3)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object Seat
@@ -2719,16 +2694,14 @@ func NewPointer(ctx *Context) *Pointer {
 }
 
 // SetCursor set the pointer surface
-func (p *Pointer) SetCursor(Serial uint32, Surface *Surface, HotspotX int32, HotspotY int32) error {
-
-	return p.Context().SendRequest(p, 0, Serial, Surface, HotspotX, HotspotY)
+func (p *Pointer) SetCursor(Serial uint32, Surface *Surface, HotspotX int32, HotspotY int32) {
+	p.Context().SendRequest(p, 0, Serial, Surface, HotspotX, HotspotY)
 }
 
 // Release release the pointer object
-func (p *Pointer) Release() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *Pointer) Release() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object Pointer
@@ -3274,10 +3247,9 @@ func NewKeyboard(ctx *Context) *Keyboard {
 }
 
 // Release release the keyboard object
-func (p *Keyboard) Release() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *Keyboard) Release() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object Keyboard
@@ -3598,10 +3570,9 @@ func NewTouch(ctx *Context) *Touch {
 }
 
 // Release release the touch object
-func (p *Touch) Release() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *Touch) Release() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object Touch
@@ -3941,10 +3912,9 @@ func NewOutput(ctx *Context) *Output {
 }
 
 // Release release the output object
-func (p *Output) Release() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *Output) Release() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object Output
@@ -4222,22 +4192,19 @@ func NewRegion(ctx *Context) *Region {
 }
 
 // Destroy destroy region
-func (p *Region) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *Region) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Add add rectangle to region
-func (p *Region) Add(X int32, Y int32, Width int32, Height int32) error {
-
-	return p.Context().SendRequest(p, 1, X, Y, Width, Height)
+func (p *Region) Add(X int32, Y int32, Width int32, Height int32) {
+	p.Context().SendRequest(p, 1, X, Y, Width, Height)
 }
 
 // Subtract subtract rectangle from region
-func (p *Region) Subtract(X int32, Y int32, Width int32, Height int32) error {
-
-	return p.Context().SendRequest(p, 2, X, Y, Width, Height)
+func (p *Region) Subtract(X int32, Y int32, Width int32, Height int32) {
+	p.Context().SendRequest(p, 2, X, Y, Width, Height)
 }
 
 // Dispatch dispatches event for object Region
@@ -4260,16 +4227,16 @@ func NewSubcompositor(ctx *Context) *Subcompositor {
 }
 
 // Destroy unbind from the subcompositor interface
-func (p *Subcompositor) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *Subcompositor) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetSubsurface give a surface the role sub-surface
-func (p *Subcompositor) GetSubsurface(Surface *Surface, Parent *Surface) (*Subsurface, error) {
+func (p *Subcompositor) GetSubsurface(Surface *Surface, Parent *Surface) *Subsurface {
 	retId := NewSubsurface(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Surface, Parent)
+	p.Context().SendRequest(p, 1, retId, Surface, Parent)
+	return retId
 }
 
 // Dispatch dispatches event for object Subcompositor
@@ -4292,40 +4259,34 @@ func NewSubsurface(ctx *Context) *Subsurface {
 }
 
 // Destroy remove sub-surface interface
-func (p *Subsurface) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *Subsurface) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetPosition reposition the sub-surface
-func (p *Subsurface) SetPosition(X int32, Y int32) error {
-
-	return p.Context().SendRequest(p, 1, X, Y)
+func (p *Subsurface) SetPosition(X int32, Y int32) {
+	p.Context().SendRequest(p, 1, X, Y)
 }
 
 // PlaceAbove restack the sub-surface
-func (p *Subsurface) PlaceAbove(Sibling *Surface) error {
-
-	return p.Context().SendRequest(p, 2, Sibling)
+func (p *Subsurface) PlaceAbove(Sibling *Surface) {
+	p.Context().SendRequest(p, 2, Sibling)
 }
 
 // PlaceBelow restack the sub-surface
-func (p *Subsurface) PlaceBelow(Sibling *Surface) error {
-
-	return p.Context().SendRequest(p, 3, Sibling)
+func (p *Subsurface) PlaceBelow(Sibling *Surface) {
+	p.Context().SendRequest(p, 3, Sibling)
 }
 
 // SetSync set sub-surface to synchronized mode
-func (p *Subsurface) SetSync() error {
-
-	return p.Context().SendRequest(p, 4)
+func (p *Subsurface) SetSync() {
+	p.Context().SendRequest(p, 4)
 }
 
 // SetDesync set sub-surface to desynchronized mode
-func (p *Subsurface) SetDesync() error {
-
-	return p.Context().SendRequest(p, 5)
+func (p *Subsurface) SetDesync() {
+	p.Context().SendRequest(p, 5)
 }
 
 // Dispatch dispatches event for object Subsurface
@@ -4348,22 +4309,19 @@ func NewFixes(ctx *Context) *Fixes {
 }
 
 // Destroy destroys this object
-func (p *Fixes) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *Fixes) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // DestroyRegistry destroy a wl_registry
-func (p *Fixes) DestroyRegistry(Registry *Registry) error {
-
-	return p.Context().SendRequest(p, 1, Registry)
+func (p *Fixes) DestroyRegistry(Registry *Registry) {
+	p.Context().SendRequest(p, 1, Registry)
 }
 
 // AckGlobalRemove acknowledge global removal
-func (p *Fixes) AckGlobalRemove(Registry *Registry, Name uint32) error {
-
-	return p.Context().SendRequest(p, 2, Registry, Name)
+func (p *Fixes) AckGlobalRemove(Registry *Registry, Name uint32) {
+	p.Context().SendRequest(p, 2, Registry, Name)
 }
 
 // Dispatch dispatches event for object Fixes

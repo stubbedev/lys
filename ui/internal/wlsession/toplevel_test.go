@@ -27,22 +27,20 @@ type fakeToplevelHandle struct {
 
 func (f *fakeToplevelHandle) do(name string) { f.requests = append(f.requests, name) }
 
-func (f *fakeToplevelHandle) SetMaximized() error   { f.do("set_maximized"); return nil }
-func (f *fakeToplevelHandle) UnsetMaximized() error { f.do("unset_maximized"); return nil }
-func (f *fakeToplevelHandle) SetMinimized() error   { f.do("set_minimized"); return nil }
-func (f *fakeToplevelHandle) UnsetMinimized() error { f.do("unset_minimized"); return nil }
-func (f *fakeToplevelHandle) Activate(seat *wl.Seat) error {
+func (f *fakeToplevelHandle) SetMaximized()   { f.do("set_maximized") }
+func (f *fakeToplevelHandle) UnsetMaximized() { f.do("unset_maximized") }
+func (f *fakeToplevelHandle) SetMinimized()   { f.do("set_minimized") }
+func (f *fakeToplevelHandle) UnsetMinimized() { f.do("unset_minimized") }
+func (f *fakeToplevelHandle) Activate(seat *wl.Seat) {
 	f.seat = seat
 	f.do("activate")
-	return nil
 }
-func (f *fakeToplevelHandle) Close() error   { f.do("close"); return nil }
-func (f *fakeToplevelHandle) Destroy() error { f.do("destroy"); return nil }
+func (f *fakeToplevelHandle) Close()   { f.do("close") }
+func (f *fakeToplevelHandle) Destroy() { f.do("destroy") }
 
-func (f *fakeToplevelHandle) SetRectangle(_ *wl.Surface, x, y, width, height int32) error {
+func (f *fakeToplevelHandle) SetRectangle(_ *wl.Surface, x, y, width, height int32) {
 	f.rect = [4]int32{x, y, width, height}
 	f.do("set_rectangle")
-	return nil
 }
 
 func (f *fakeToplevelHandle) AddOutputEnterHandler(h wlr.ZwlrForeignToplevelHandleV1OutputEnterHandler) {

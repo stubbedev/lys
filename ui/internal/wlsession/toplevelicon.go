@@ -45,9 +45,7 @@ func (l *iconSizeListener) HandleToplevelIconManagerV1Done(wlr.ToplevelIconManag
 func (s *Session) bindToplevelIconManager(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewToplevelIconManagerV1(ctx)
-	if !s.bindOptional(ev, maxToplevelIconManagerVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, maxToplevelIconManagerVersion, mgr)
 	l := &iconSizeListener{session: s}
 	mgr.AddIconSizeHandler(l)
 	mgr.AddDoneHandler(l)

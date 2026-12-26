@@ -16,11 +16,7 @@ func (Dynamic) imageSource(c *Client) (*wlr.ImageCaptureSourceV1, func(), error)
 	if c.copyCapture == nil || c.dynamicSource == nil {
 		return nil, nil, fmt.Errorf("%w: %s + %s", ErrUnsupported, ifaceCopyCapture, ifaceDynamicSource)
 	}
-	source, err := c.dynamicSource.CreateSource()
-	if err != nil {
-		return nil, nil, fmt.Errorf("capture: dynamic source: %w", err)
-	}
-	return source, func() {}, nil
+	return c.dynamicSource.CreateSource(), func() {}, nil
 }
 
 // CaptureDynamic copies one frame of the cast target. Before a target is

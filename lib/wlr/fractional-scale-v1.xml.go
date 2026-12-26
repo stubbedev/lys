@@ -25,16 +25,16 @@ func NewWpScaleManagerV1(ctx *Context) *WpScaleManagerV1 {
 }
 
 // Destroy unbind the fractional surface scale interface
-func (p *WpScaleManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpScaleManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetScale extend surface interface for scale information
-func (p *WpScaleManagerV1) GetScale(Surface *Surface) (*WpScaleV1, error) {
+func (p *WpScaleManagerV1) GetScale(Surface *Surface) *WpScaleV1 {
 	retId := NewWpScaleV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Surface)
+	p.Context().SendRequest(p, 1, retId, Surface)
+	return retId
 }
 
 // Dispatch dispatches event for object WpScaleManagerV1
@@ -65,10 +65,9 @@ func NewWpScaleV1(ctx *Context) *WpScaleV1 {
 }
 
 // Destroy remove surface scale information for surface
-func (p *WpScaleV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpScaleV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object WpScaleV1

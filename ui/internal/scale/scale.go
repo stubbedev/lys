@@ -14,7 +14,6 @@ package scale
 
 import (
 	"errors"
-	"fmt"
 	"image"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -29,15 +28,15 @@ var errNoSurface = errors.New("scale: no wl_surface to scale")
 // surfaceWire is the wl_surface half of the scale state; an interface so
 // tests can record the requests.
 type surfaceWire interface {
-	SetBufferScale(int32) error
-	SetBufferTransform(int32) error
+	SetBufferScale(int32)
+	SetBufferTransform(int32)
 }
 
 // viewportWire is the wp_viewport half; nil without wp_viewporter.
 type viewportWire interface {
-	SetDestination(width, height int32) error
-	SetSource(x, y, width, height float32) error
-	Destroy() error
+	SetDestination(width, height int32)
+	SetSource(x, y, width, height float32)
+	Destroy()
 }
 
 // Applier publishes one surface's device scale, sending only what
@@ -81,8 +80,6 @@ type Controller struct {
 // every preferred_scale event through fn; a compositor without them
 // (or no session) leaves the controller on integer
 // wl_surface.set_buffer_scale, Fractional false, and fn never fires.
-// Failing to create an object of a protocol the compositor offers is an
-// error, never a quiet drop to the integer scale.
 //
 // Only one Controller may exist per surface: wp_viewporter allows a
 // single wp_viewport per wl_surface, and a second get_viewport is a
@@ -104,21 +101,11 @@ func wire(surf *wl.Surface, vp *wlr.WpViewporter, mgr *wlr.WpScaleManagerV1, fn 
 	}
 	c := &Controller{surf: surf, onPreferred: fn}
 	if vp != nil {
-		v, err := vp.GetViewport(surf)
-		if err != nil {
-			v.Unregister()
-			return nil, fmt.Errorf("scale: get viewport: %w", err)
-		}
-		c.viewport = v
+		c.viewport = vp.GetViewport(surf)
 	}
 	if mgr != nil {
-		f, err := mgr.GetScale(surf)
-		if err != nil {
-			f.Unregister()
-			return nil, errors.Join(fmt.Errorf("scale: get fractional scale: %w", err), c.Destroy())
-		}
-		c.frac = f
-		f.AddPreferredScaleHandler(c)
+		c.frac = mgr.GetScale(surf)
+		c.frac.AddPreferredScaleHandler(c)
 	}
 	return c, nil
 }
@@ -135,22 +122,20 @@ func (c *Controller) HandleWpScaleV1PreferredScale(ev wlr.WpScaleV1PreferredScal
 // objects, which the client otherwise keeps registered, with their
 // handler, for as long as the connection lives. The controller is inert
 // afterwards; a nil controller and a second Destroy are no-ops.
-func (c *Controller) Destroy() error {
+func (c *Controller) Destroy() {
 	if c == nil {
-		return nil
+		return
 	}
-	var errs []error
 	if c.frac != nil {
 		c.frac.RemovePreferredScaleHandler(c)
-		errs = append(errs, c.frac.Destroy())
+		c.frac.Destroy()
 		c.frac = nil
 	}
 	if c.viewport != nil {
-		errs = append(errs, c.viewport.Destroy())
+		c.viewport.Destroy()
 		c.viewport = nil
 	}
 	c.surf, c.onPreferred = nil, nil
-	return errors.Join(errs...)
 }
 
 // applied is a surface's published scale state: a viewport destination
@@ -168,8 +153,8 @@ func (c *Controller) Fractional() bool { return c.viewport != nil || c.frac != n
 // SetTransform publishes the buffer transform (an output's rotation, as
 // wl_output.geometry reports it) the surface's buffers are submitted
 // for. It is double-buffered state, applied at the next commit.
-func (c *Controller) SetTransform(transform int32) error {
-	return c.surf.SetBufferTransform(transform)
+func (c *Controller) SetTransform(transform int32) {
+	c.surf.SetBufferTransform(transform)
 }
 
 // Apply publishes device scale frac120 (120-based) for a surface of
@@ -179,28 +164,23 @@ func (c *Controller) SetTransform(transform int32) error {
 // destination must be positive - so callers re-apply once the first
 // configure arrived - and sends nothing when the surface already has
 // that state.
-func (a *Applier) Apply(frac120 uint32, w, h int) error {
+func (a *Applier) Apply(frac120 uint32, w, h int) {
 	if a.surf == nil || w <= 0 || h <= 0 {
-		return nil
+		return
 	}
 	want := applied{scale: intconv.Clamp[int32](IntegerScale(frac120))}
 	if a.viewport != nil {
 		want = applied{w: w, h: h}
 	}
 	if want == a.applied {
-		return nil
+		return
 	}
-	var err error
 	if a.viewport != nil {
-		err = a.viewport.SetDestination(intconv.Clamp[int32](w), intconv.Clamp[int32](h))
+		a.viewport.SetDestination(intconv.Clamp[int32](w), intconv.Clamp[int32](h))
 	} else {
-		err = a.surf.SetBufferScale(want.scale)
-	}
-	if err != nil {
-		return err
+		a.surf.SetBufferScale(want.scale)
 	}
 	a.applied = want
-	return nil
 }
 
 // Crops reports whether the surface can show a corner of its buffers
@@ -230,9 +210,7 @@ func (a *Applier) Show(src image.Rectangle) error {
 	if !src.Empty() {
 		x, y, w, h = float32(src.Min.X), float32(src.Min.Y), float32(src.Dx()), float32(src.Dy())
 	}
-	if err := a.viewport.SetSource(x, y, w, h); err != nil {
-		return err
-	}
+	a.viewport.SetSource(x, y, w, h)
 	a.source = src
 	return nil
 }

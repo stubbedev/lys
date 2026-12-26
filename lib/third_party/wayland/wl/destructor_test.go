@@ -11,15 +11,11 @@ func TestDestructorRequestUnregistersTheProxy(t *testing.T) {
 	ctx, _ := newSocketContext(t)
 	ctx.newDisplay()
 	src := NewDataSource(ctx)
-	if err := src.Offer("text/plain"); err != nil {
-		t.Fatal(err)
-	}
+	src.Offer("text/plain")
 	if ctx.LookupProxy(src.Id()) == nil {
 		t.Fatal("an ordinary request unregistered the proxy")
 	}
-	if err := src.Destroy(); err != nil {
-		t.Fatal(err)
-	}
+	src.Destroy()
 	if ctx.LookupProxy(src.Id()) != nil {
 		t.Fatal("a destroyed proxy is still registered, keeping its handlers alive")
 	}

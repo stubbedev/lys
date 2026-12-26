@@ -27,9 +27,7 @@ const maxWlrDataControlVersion = 2
 func (s *Session) bindExtDataControlManager(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewDataControlManagerV1(ctx)
-	if !s.bindOptional(ev, maxExtDataControlVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, maxExtDataControlVersion, mgr)
 	s.extDataControlMgr = mgr
 	debug.Log("input", "ext-data-control-v1 bound")
 }
@@ -40,9 +38,7 @@ func (s *Session) bindExtDataControlManager(ev wl.RegistryGlobalEvent) {
 func (s *Session) bindWlrDataControlManager(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewZwlrDataControlManagerV1(ctx)
-	if !s.bindOptional(ev, maxWlrDataControlVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, maxWlrDataControlVersion, mgr)
 	s.wlrDataControlMgr = mgr
 	s.wlrDataControlVersion = bindVersion(ev.Version, maxWlrDataControlVersion)
 	debug.Log("input", "wlr-data-control-unstable-v1 bound")

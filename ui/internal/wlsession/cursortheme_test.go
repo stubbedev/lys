@@ -107,14 +107,9 @@ func loadedTheme(t *testing.T, base, theme string) *loadedCursors {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Context().Close() })
-	registry, err := d.GetRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
+	registry := d.GetRegistry()
 	shm := wl.NewShm(d.Context())
-	if err := registry.Bind(1, wlclient.ShmInterface, 1, shm); err != nil {
-		t.Fatal(err)
-	}
+	registry.Bind(1, wlclient.ShmInterface, 1, shm)
 	pool, err := newCursorTheme(shm)
 	if err != nil {
 		t.Fatal(err)
@@ -302,9 +297,8 @@ func newCursorRig(t *testing.T) *cursorRig {
 	t.Cleanup(s.stopBackground)
 	s.crs.pool = loaded.cursorTheme
 	s.crs.surface = &wl.Surface{}
-	s.crs.push = func(img *cursorImage) error {
+	s.crs.push = func(img *cursorImage) {
 		r.pushed = append(r.pushed, img)
-		return nil
 	}
 	s.crs.readFrames = func(name string) ([]xcursor.Image, error) {
 		r.reads <- goroutineID()

@@ -72,14 +72,11 @@ func (imp *dmabufImport) allocated(mgr *wlr.ZwpDmabufV1, t *gpu.Target, w, h int
 		imp.failed(fmt.Errorf("buffer: dmabuf %dx%d: %w", b.Width, b.Height, err))
 		return
 	}
-	imp.done = func() { _ = params.Destroy() }
+	imp.done = params.Destroy
 	imp.sent = time.Now()
 	params.AddCreatedHandler(imp)
 	params.AddFailedHandler(imp)
-	if err := params.Create(w, h, uint32(fourcc.ARGB8888), 0); err != nil {
-		_ = params.Destroy()
-		imp.failed(fmt.Errorf("buffer: dmabuf create %dx%d: %w", b.Width, b.Height, err))
-	}
+	params.Create(w, h, uint32(fourcc.ARGB8888), 0)
 }
 
 // dmabufImport is one pending import's verdict handler.
@@ -146,7 +143,7 @@ func (b *Buffer) closeTarget() {
 		return
 	}
 	if b.WL != nil {
-		_ = b.WL.Destroy()
+		b.WL.Destroy()
 		b.WL = nil
 	}
 	b.Target.Close()

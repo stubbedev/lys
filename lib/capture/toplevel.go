@@ -65,7 +65,7 @@ func (s *toplevelState) HandleForeignToplevelHandleV1Closed(wlr.ForeignToplevelH
 	if i := slices.Index(c.toplevels, s); i >= 0 {
 		c.toplevels = slices.Delete(c.toplevels, i, i+1)
 	}
-	_ = s.tl.handle.Destroy()
+	s.tl.handle.Destroy()
 }
 
 // Toplevels lists the windows the compositor currently advertises, in
@@ -136,12 +136,8 @@ func (t Toplevel) imageSource(c *Client) (*wlr.ImageCaptureSourceV1, func(), err
 	if _, busy := c.sessionToplevels[t.handle]; busy {
 		return nil, nil, fmt.Errorf("%w: %q", ErrToplevelBusy, t.Title)
 	}
-	source, err := c.toplevelSrc.CreateSource(t.handle)
-	if err != nil {
-		return nil, nil, fmt.Errorf("capture: toplevel %q source: %w", t.Title, err)
-	}
 	c.sessionToplevels[t.handle] = struct{}{}
-	return source, func() { delete(c.sessionToplevels, t.handle) }, nil
+	return c.toplevelSrc.CreateSource(t.handle), func() { delete(c.sessionToplevels, t.handle) }, nil
 }
 
 // maxOneShotResizes is how many times a one-shot capture follows its

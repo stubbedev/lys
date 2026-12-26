@@ -93,30 +93,26 @@ func (s State) Ended() bool { return s >= Unlocked }
 // lockAPI is the request side of ext_session_lock_v1, narrowed so
 // tests record the requests. wireLock adapts the generated proxy.
 type lockAPI interface {
-	GetLockSurface(surf *wl.Surface, out *wl.Output) (surfaceAPI, error)
-	UnlockAndDestroy() error
-	Destroy() error
+	GetLockSurface(surf *wl.Surface, out *wl.Output) surfaceAPI
+	UnlockAndDestroy()
+	Destroy()
 }
 
 // surfaceAPI is the request side of ext_session_lock_surface_v1.
 type surfaceAPI interface {
-	AckConfigure(serial uint32) error
-	Destroy() error
+	AckConfigure(serial uint32)
+	Destroy()
 }
 
 // wireLock adapts *wlr.SessionLockV1 to lockAPI.
 type wireLock struct{ l *wlr.SessionLockV1 }
 
-func (w wireLock) GetLockSurface(surf *wl.Surface, out *wl.Output) (surfaceAPI, error) {
-	s, err := w.l.GetLockSurface(surf, out)
-	if err != nil {
-		return nil, err
-	}
-	return s, nil
+func (w wireLock) GetLockSurface(surf *wl.Surface, out *wl.Output) surfaceAPI {
+	return w.l.GetLockSurface(surf, out)
 }
 
-func (w wireLock) UnlockAndDestroy() error { return w.l.UnlockAndDestroy() }
-func (w wireLock) Destroy() error          { return w.l.Destroy() }
+func (w wireLock) UnlockAndDestroy() { w.l.UnlockAndDestroy() }
+func (w wireLock) Destroy()          { w.l.Destroy() }
 
 // Hooks observe the compositor's verdicts. Both run on the event-loop
 // goroutine, inside dispatch.
@@ -145,10 +141,7 @@ func New(mgr *wlr.SessionLockManagerV1, hooks Hooks) (*Lock, error) {
 	if mgr == nil {
 		return nil, errors.New("sessionlock: no lock manager")
 	}
-	l, err := mgr.Lock()
-	if err != nil {
-		return nil, fmt.Errorf("sessionlock: lock: %w", err)
-	}
+	l := mgr.Lock()
 	lock := newLock(wireLock{l: l}, hooks)
 	l.AddLockedHandler(lock)
 	l.AddFinishedHandler(lock)
@@ -191,9 +184,9 @@ func (l *Lock) onFinished() {
 		return
 	}
 	if l.state == Locked {
-		_ = l.req.UnlockAndDestroy()
+		l.req.UnlockAndDestroy()
 	} else {
-		_ = l.req.Destroy()
+		l.req.Destroy()
 	}
 	l.state = Finished
 	l.closeSurfaces()
@@ -216,10 +209,7 @@ func (l *Lock) NewSurface(surf *wl.Surface, out *wl.Output) (*Surface, error) {
 	if _, ok := l.outputs[out]; ok {
 		return nil, ErrDuplicateOutput
 	}
-	req, err := l.req.GetLockSurface(surf, out)
-	if err != nil {
-		return nil, fmt.Errorf("sessionlock: get_lock_surface: %w", err)
-	}
+	req := l.req.GetLockSurface(surf, out)
 	s := &Surface{WLSurface: surf, req: req, lock: l, out: out}
 	if wire, ok := req.(*wlr.SessionLockSurfaceV1); ok {
 		wire.AddConfigureHandler(s)
@@ -249,9 +239,7 @@ func (l *Lock) Unlock() error {
 	default:
 		return ErrEnded
 	}
-	if err := l.req.UnlockAndDestroy(); err != nil {
-		return fmt.Errorf("sessionlock: unlock_and_destroy: %w", err)
-	}
+	l.req.UnlockAndDestroy()
 	debug.Log("shell", "session lock: unlock_and_destroy sent")
 	l.state = Unlocked
 	l.closeSurfaces()
@@ -269,9 +257,7 @@ func (l *Lock) Cancel() error {
 	default:
 		return ErrEnded
 	}
-	if err := l.req.Destroy(); err != nil {
-		return fmt.Errorf("sessionlock: destroy: %w", err)
-	}
+	l.req.Destroy()
 	l.state = Cancelled
 	l.closeSurfaces()
 	return nil
@@ -314,9 +300,8 @@ func (s *Surface) configure(serial, width, height uint32) {
 		return
 	}
 	s.width, s.height = width, height
-	if err := s.req.AckConfigure(serial); err == nil {
-		s.acked = true
-	}
+	s.req.AckConfigure(serial)
+	s.acked = true
 }
 
 // EnsureUsable gates drawing: nothing may commit before the first
@@ -350,7 +335,7 @@ func (s *Surface) Close() {
 		return
 	}
 	s.closed = true
-	_ = s.req.Destroy()
+	s.req.Destroy()
 	if s.lock != nil && s.lock.outputs[s.out] == s {
 		delete(s.lock.outputs, s.out)
 	}
@@ -361,7 +346,7 @@ func (s *Surface) Close() {
 func (s *Surface) DestroySurface() {
 	s.Close()
 	if s.WLSurface != nil {
-		_ = s.WLSurface.Destroy()
+		s.WLSurface.Destroy()
 		s.WLSurface = nil
 	}
 }

@@ -67,7 +67,7 @@ type cursorState struct {
 	now        func() time.Time
 	after      func(time.Duration, func())
 	theme      func(desired string) (*themedCursor, string, error)
-	push       func(*cursorImage) error
+	push       func(*cursorImage)
 	readFrames func(name string) ([]xcursor.Image, error)
 	readFile   func(path string) (xcursor.Image, error)
 }
@@ -132,12 +132,8 @@ func (s *Session) applyCursor() error {
 		return nil
 	}
 	if c.surface == nil {
-		surf, err := s.Compositor().CreateSurface()
-		if err != nil {
-			return fmt.Errorf("cursor surface: %w", err)
-		}
-		c.surface = surf
-		debug.Log("input", "cursor surface %d created", surf.Id())
+		c.surface = s.Compositor().CreateSurface()
+		debug.Log("input", "cursor surface %d created", c.surface.Id())
 	}
 	c.gen++
 	shape := cmp.Or(c.pinned, c.desired)
@@ -161,7 +157,8 @@ func (s *Session) applyNamedCursorLocked(desired string) error {
 	}
 	if desired == CursorHidden {
 		c.shown, c.cur = CursorHidden, nil
-		return s.crs.push(nil)
+		s.crs.push(nil)
+		return nil
 	}
 	cur, name, err := s.crs.theme(desired)
 	if errors.Is(err, errCursorPending) {
@@ -180,9 +177,7 @@ func (s *Session) applyNamedCursorLocked(desired string) error {
 		c.start = s.crs.now()
 	}
 	img, rest := c.frame(s.crs.now)
-	if err := s.crs.push(img); err != nil {
-		return err
-	}
+	s.crs.push(img)
 	debug.Log("input", "cursor %q -> %q (%d frames, %dms loop)", desired, name, len(cur.images), c.totalMs)
 	s.armCursorLocked(rest)
 	return nil
@@ -325,29 +320,18 @@ func (s *Session) closeCursorPool() {
 // pushCursorLocked attaches one frame of the shown cursor to the
 // cursor surface and hands it to the compositor for the current enter
 // serial. Called with cursorState.mu held.
-func (s *Session) pushCursorLocked(img *cursorImage) error {
+func (s *Session) pushCursorLocked(img *cursorImage) {
 	if img == nil {
 		// Hidden: set_cursor with a null surface. The zero Surface has
 		// id 0, which is how the wire spells null; a nil *wl.Surface
 		// would crash the binding's new-id bookkeeping instead.
-		if err := s.pointer.SetCursor(s.pointerEnterSerial, &wl.Surface{}, 0, 0); err != nil {
-			return fmt.Errorf("hide cursor: %w", err)
-		}
-		return nil
+		s.pointer.SetCursor(s.pointerEnterSerial, &wl.Surface{}, 0, 0)
+		return
 	}
-	if err := s.crs.surface.Attach(img.buffer, 0, 0); err != nil {
-		return fmt.Errorf("cursor attach: %w", err)
-	}
-	if err := s.crs.surface.DamageBuffer(0, 0, img.width, img.height); err != nil {
-		return fmt.Errorf("cursor damage: %w", err)
-	}
-	if err := s.crs.surface.Commit(); err != nil {
-		return fmt.Errorf("cursor commit: %w", err)
-	}
-	if err := s.pointer.SetCursor(s.pointerEnterSerial, s.crs.surface, img.hotspotX, img.hotspotY); err != nil {
-		return fmt.Errorf("set cursor: %w", err)
-	}
-	return nil
+	s.crs.surface.Attach(img.buffer, 0, 0)
+	s.crs.surface.DamageBuffer(0, 0, img.width, img.height)
+	s.crs.surface.Commit()
+	s.pointer.SetCursor(s.pointerEnterSerial, s.crs.surface, img.hotspotX, img.hotspotY)
 }
 
 // advanceCursor shows the frame due now for the animated cursor armed
@@ -380,9 +364,7 @@ func (s *Session) pushNextCursorFrame(gen uint64) bool {
 	if img == nil {
 		return false
 	}
-	if err := s.crs.push(img); err != nil {
-		return false
-	}
+	s.crs.push(img)
 	s.armCursorLocked(rest)
 	return true
 }

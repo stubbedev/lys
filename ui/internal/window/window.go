@@ -179,15 +179,9 @@ type Window struct {
 // New assigns the xdg_toplevel role and sends the initial state. The
 // caller must still commit the wl_surface; the compositor answers with
 // the first configure round.
-func New(wmBase *xdg.WmBase, surf *wl.Surface, cfg Config) (*Window, error) {
-	xdgSurf, err := wmBase.GetSurface(surf)
-	if err != nil {
-		return nil, fmt.Errorf("window: get_xdg_surface: %w", err)
-	}
-	tl, err := xdgSurf.GetToplevel()
-	if err != nil {
-		return nil, fmt.Errorf("window: get_toplevel: %w", err)
-	}
+func New(wmBase *xdg.WmBase, surf *wl.Surface, cfg Config) *Window {
+	xdgSurf := wmBase.GetSurface(surf)
+	tl := xdgSurf.GetToplevel()
 	w := &Window{
 		WLSurface: surf, XdgSurface: xdgSurf, Toplevel: tl,
 		width: cfg.Width, height: cfg.Height,
@@ -202,23 +196,15 @@ func New(wmBase *xdg.WmBase, surf *wl.Surface, cfg Config) (*Window, error) {
 	tl.AddCloseHandler(w)
 	tl.AddWmCapabilitiesHandler(w)
 
-	if err := tl.SetTitle(cfg.Title); err != nil {
-		return nil, fmt.Errorf("window: set_title: %w", err)
-	}
-	if err := tl.SetAppId(cfg.AppID); err != nil {
-		return nil, fmt.Errorf("window: set_app_id: %w", err)
-	}
+	tl.SetTitle(wl.ClipString(cfg.Title))
+	tl.SetAppId(cfg.AppID)
 	if cfg.MinWidth != 0 || cfg.MinHeight != 0 {
-		if err := w.PublishMinSize(cfg.MinWidth, cfg.MinHeight); err != nil {
-			return nil, fmt.Errorf("window: set_min_size: %w", err)
-		}
+		w.PublishMinSize(cfg.MinWidth, cfg.MinHeight)
 	}
 	if cfg.MaxWidth != 0 || cfg.MaxHeight != 0 {
-		if err := tl.SetMaxSize(w.wireExtent(cfg.MaxWidth), w.wireExtent(cfg.MaxHeight)); err != nil {
-			return nil, fmt.Errorf("window: set_max_size: %w", err)
-		}
+		tl.SetMaxSize(w.wireExtent(cfg.MaxWidth), w.wireExtent(cfg.MaxHeight))
 	}
-	return w, nil
+	return w
 }
 
 func (w *Window) wireExtent(surface uint32) int32 {
@@ -252,19 +238,17 @@ func (w *Window) SyncGeometry(width, height int) error {
 	if gw <= 0 || gh <= 0 {
 		return fmt.Errorf("window: a %dx%d surface leaves no window inside its %d margin", width, height, w.margin)
 	}
-	if err := w.XdgSurface.SetWindowGeometry(m, m, gw, gh); err != nil {
-		return fmt.Errorf("window: set_window_geometry: %w", err)
-	}
+	w.XdgSurface.SetWindowGeometry(m, m, gw, gh)
 	return nil
 }
 
 // PublishMinSize sends the smallest surface size the compositor may
 // resize the window to, without recording it as the window's limit.
-func (w *Window) PublishMinSize(width, height uint32) error {
+func (w *Window) PublishMinSize(width, height uint32) {
 	if w.Toplevel == nil {
-		return nil
+		return
 	}
-	return w.Toplevel.SetMinSize(w.wireExtent(width), w.wireExtent(height))
+	w.Toplevel.SetMinSize(w.wireExtent(width), w.wireExtent(height))
 }
 
 // HandleSurfaceConfigure completes the configure round: it marks the
@@ -273,7 +257,7 @@ func (w *Window) PublishMinSize(width, height uint32) error {
 func (w *Window) HandleSurfaceConfigure(ev xdg.SurfaceConfigureEvent) {
 	w.configured = true
 	if w.XdgSurface != nil {
-		_ = w.XdgSurface.AckConfigure(ev.Serial)
+		w.XdgSurface.AckConfigure(ev.Serial)
 	}
 }
 
@@ -360,30 +344,30 @@ func (w *Window) State() State { return w.state }
 // configure carrying the maximized state, which the compositor is free
 // to refuse - judge the outcome through State. A wireless window
 // (tests) sends nothing.
-func (w *Window) Maximize() error {
+func (w *Window) Maximize() {
 	if w.Toplevel == nil {
-		return nil
+		return
 	}
-	return w.Toplevel.SetMaximized()
+	w.Toplevel.SetMaximized()
 }
 
 // Unmaximize asks the compositor to restore the window. See Maximize.
-func (w *Window) Unmaximize() error {
+func (w *Window) Unmaximize() {
 	if w.Toplevel == nil {
-		return nil
+		return
 	}
-	return w.Toplevel.UnsetMaximized()
+	w.Toplevel.UnsetMaximized()
 }
 
 // SetTitle updates the compositor-visible title at runtime; the
 // xdg_toplevel title is a hint surfaces show in their own chrome
 // (taskbars, alt-tab) - CSD apps paint HeaderBar themselves.
-func (w *Window) SetTitle(title string) error {
+func (w *Window) SetTitle(title string) {
 	w.title = title
 	if w.Toplevel == nil {
-		return nil
+		return
 	}
-	return w.Toplevel.SetTitle(title)
+	w.Toplevel.SetTitle(wl.ClipString(title))
 }
 
 // Title is the title last set (at creation or by SetTitle).
@@ -394,30 +378,30 @@ func (w *Window) Parent() *Window { return w.parent }
 
 // Minimize asks the compositor to minimize the window; a hint
 // compositors without a minimized concept ignore.
-func (w *Window) Minimize() error {
+func (w *Window) Minimize() {
 	if w.Toplevel == nil {
-		return nil
+		return
 	}
-	return w.Toplevel.SetMinimized()
+	w.Toplevel.SetMinimized()
 }
 
 // Move starts the compositor's xdg_toplevel.move grab: the pointer
 // drags the window from the point of the press with the given serial.
 // Like resize, the grab replaces the widget press.
-func (w *Window) Move(seat *wl.Seat, serial uint32) error {
+func (w *Window) Move(seat *wl.Seat, serial uint32) {
 	if w.Toplevel == nil {
-		return nil
+		return
 	}
-	return w.Toplevel.Move(seat, serial)
+	w.Toplevel.Move(seat, serial)
 }
 
 // Fullscreen asks the compositor to show the window fullscreen; a nil
 // output lets the compositor pick (the usual choice). The confirmed
 // fullscreen state arrives with the output-sized configure. See
 // Maximize.
-func (w *Window) Fullscreen(output *wl.Output) error {
+func (w *Window) Fullscreen(output *wl.Output) {
 	if w.Toplevel == nil {
-		return nil
+		return
 	}
 	if output == nil {
 		// The protocol's NULL: the compositor picks the output. A plain
@@ -426,26 +410,26 @@ func (w *Window) Fullscreen(output *wl.Output) error {
 		// the zero-value stand-in writes the 0 object word instead.
 		output = &wl.Output{}
 	}
-	return w.Toplevel.SetFullscreen(output)
+	w.Toplevel.SetFullscreen(output)
 }
 
 // Unfullscreen asks the compositor to leave fullscreen. See Maximize.
-func (w *Window) Unfullscreen() error {
+func (w *Window) Unfullscreen() {
 	if w.Toplevel == nil {
-		return nil
+		return
 	}
-	return w.Toplevel.UnsetFullscreen()
+	w.Toplevel.UnsetFullscreen()
 }
 
 // SetMinimized asks the compositor to minimize the window. The
 // protocol defines no minimized state event, so State keeps reporting
 // whatever was confirmed before; treat the window as invisible from
 // here on. See Maximize.
-func (w *Window) SetMinimized() error {
+func (w *Window) SetMinimized() {
 	if w.Toplevel == nil {
-		return nil
+		return
 	}
-	return w.Toplevel.SetMinimized()
+	w.Toplevel.SetMinimized()
 }
 
 // SetCloseRequest installs a veto callback: returning false keeps the
@@ -459,19 +443,19 @@ func (w *Window) SetCloseRequest(veto func() bool) { w.onCloseRequest = veto }
 // client-side (SizeLimits) so layout clamps to them when a compositor
 // configures outside them anyway. A wireless window (tests) records
 // the limits without sending anything.
-func (w *Window) SetMinSize(width, height uint32) error {
+func (w *Window) SetMinSize(width, height uint32) {
 	w.minW, w.minH = width, height
-	return w.PublishMinSize(width, height)
+	w.PublishMinSize(width, height)
 }
 
 // SetMaxSize publishes the largest size the compositor may resize the
 // window to; zero axes are unconstrained. See SetMinSize.
-func (w *Window) SetMaxSize(width, height uint32) error {
+func (w *Window) SetMaxSize(width, height uint32) {
 	w.maxW, w.maxH = width, height
 	if w.Toplevel == nil {
-		return nil
+		return
 	}
-	return w.Toplevel.SetMaxSize(w.wireExtent(width), w.wireExtent(height))
+	w.Toplevel.SetMaxSize(w.wireExtent(width), w.wireExtent(height))
 }
 
 // SizeLimits returns the current min/max size in surface (logical)
@@ -486,11 +470,11 @@ func (w *Window) SizeLimits() (minW, minH, maxW, maxH int) {
 // the button press that started the gesture; edges is a combination of
 // the xdg_toplevel.resize_edge bits. A none (zero) edges value or a
 // missing seat is a no-op: there is nothing to resize with.
-func (w *Window) Resize(seat *wl.Seat, serial uint32, edges uint32) error {
+func (w *Window) Resize(seat *wl.Seat, serial uint32, edges uint32) {
 	if w.Toplevel == nil || seat == nil || edges == xdg.ToplevelResizeEdgeNone {
-		return nil
+		return
 	}
-	return w.Toplevel.Resize(seat, serial, edges)
+	w.Toplevel.Resize(seat, serial, edges)
 }
 
 // ServerDecorated reports whether server-side decorations were
@@ -512,10 +496,10 @@ func (w *Window) SetParent(parent *Window) {
 		return
 	}
 	if parent == nil || parent.Toplevel == nil {
-		_ = w.Toplevel.SetParent(nil)
+		w.Toplevel.SetParent(nil)
 		return
 	}
-	_ = w.Toplevel.SetParent(parent.Toplevel)
+	w.Toplevel.SetParent(parent.Toplevel)
 }
 
 // HandleToplevelClose marks the window closed unless a close-request
@@ -560,15 +544,15 @@ func (w *Window) Close() {
 // request method already tolerates.
 func (w *Window) teardownRole() {
 	if w.decoration != nil {
-		_ = w.decoration.Destroy()
+		w.decoration.Destroy()
 		w.decoration = nil
 	}
 	if w.Toplevel != nil {
-		_ = w.Toplevel.Destroy()
+		w.Toplevel.Destroy()
 		w.Toplevel = nil
 	}
 	if w.XdgSurface != nil {
-		_ = w.XdgSurface.Destroy()
+		w.XdgSurface.Destroy()
 		w.XdgSurface = nil
 	}
 }
@@ -579,7 +563,7 @@ func (w *Window) DestroySurface() {
 	w.teardownRole()
 	w.closed = true
 	if w.WLSurface != nil {
-		_ = w.WLSurface.Destroy()
+		w.WLSurface.Destroy()
 		w.WLSurface = nil
 	}
 }
@@ -612,16 +596,12 @@ func (w *Window) TooltipSurface() *xdg.Surface { return w.XdgSurface }
 // Decorate requests server-side title bars and borders through the
 // xdg-decoration manager. A nil manager (compositor without the
 // global) is a silent no-op: the window simply stays undecorated.
-func (w *Window) Decorate(mgr *xdeco.ZxdgDecorationManagerV1) error {
+func (w *Window) Decorate(mgr *xdeco.ZxdgDecorationManagerV1) {
 	if mgr == nil {
-		return nil
+		return
 	}
-	dec, err := mgr.GetToplevelDecoration(w.Toplevel)
-	if err != nil {
-		return err
-	}
-	w.decoration = dec
-	return dec.SetMode(xdeco.ZxdgToplevelDecorationV1ModeServerSide)
+	w.decoration = mgr.GetToplevelDecoration(w.Toplevel)
+	w.decoration.SetMode(xdeco.ZxdgToplevelDecorationV1ModeServerSide)
 }
 
 // MarkModal hints, through the optional xdg-dialog-v1 protocol, that
@@ -636,34 +616,24 @@ func (w *Window) Decorate(mgr *xdeco.ZxdgDecorationManagerV1) error {
 // a no-op: modality degrades to the application-level block, which
 // callers keep as the floor. The dialog object is shared with
 // MarkDialog; closing the window unsets and destroys it.
-func (w *Window) MarkModal(mgr *wlr.WmDialogV1) error {
+func (w *Window) MarkModal(mgr *wlr.WmDialogV1) {
 	if mgr == nil || w.Toplevel == nil {
-		return nil
+		return
 	}
-	if err := w.MarkDialog(mgr); err != nil {
-		return err
-	}
-	if err := w.dialog.SetModal(); err != nil {
-		return err
-	}
+	w.MarkDialog(mgr)
+	w.dialog.SetModal()
 	w.dialogModalled = true
-	return nil
 }
 
 // MarkDialog names the toplevel a dialog to the compositor
 // (xdg_wm_dialog_v1.get_xdg_dialog), modal or not, so a tiling
 // compositor floats it at its own size; sent before the first commit.
 // Like MarkModal it is silent without the manager or the wire.
-func (w *Window) MarkDialog(mgr *wlr.WmDialogV1) error {
+func (w *Window) MarkDialog(mgr *wlr.WmDialogV1) {
 	if mgr == nil || w.Toplevel == nil || w.dialog != nil {
-		return nil
+		return
 	}
-	d, err := mgr.GetDialog(w.Toplevel)
-	if err != nil {
-		return fmt.Errorf("window: get_xdg_dialog: %w", err)
-	}
-	w.dialog = d
-	return nil
+	w.dialog = mgr.GetDialog(w.Toplevel)
 }
 
 // Export publishes the toplevel through xdg-foreign so other clients,
@@ -671,17 +641,12 @@ func (w *Window) MarkDialog(mgr *wlr.WmDialogV1) error {
 // with the handle asynchronously; ExportHandle reports it once it has
 // arrived. A nil exporter (no xdg-foreign v2) is a no-op, and a second
 // call keeps the first export.
-func (w *Window) Export(exp *wlr.ZxdgExporterV2) error {
+func (w *Window) Export(exp *wlr.ZxdgExporterV2) {
 	if exp == nil || w.exported != nil {
-		return nil
+		return
 	}
-	e, err := exp.ExportToplevel(w.WLSurface)
-	if err != nil {
-		return fmt.Errorf("window: export_toplevel: %w", err)
-	}
-	e.AddHandleHandler(exportHandler{w})
-	w.exported = e
-	return nil
+	w.exported = exp.ExportToplevel(w.WLSurface)
+	w.exported.AddHandleHandler(exportHandler{w})
 }
 
 // SetForeignParent parents this toplevel to another client's, named by
@@ -698,18 +663,16 @@ func (w *Window) SetForeignParent(imp *wlr.ZxdgImporterV2, handle string, lost f
 	if imp == nil {
 		return ErrNoImporter
 	}
+	if err := wl.CheckStrings(handle); err != nil {
+		return fmt.Errorf("window: the foreign parent's handle: %w", err)
+	}
 	if w.parent != nil {
 		w.SetParent(nil)
 	}
-	im, err := imp.ImportToplevel(handle)
-	if err != nil {
-		return fmt.Errorf("window: import_toplevel %q: %w", handle, err)
-	}
+	im := imp.ImportToplevel(handle)
 	w.imported = im
 	im.AddDestroyedHandler(&importLost{w: w, im: im, lost: lost})
-	if err := im.SetParentOf(w.WLSurface); err != nil {
-		return fmt.Errorf("window: set_parent_of %q: %w", handle, err)
-	}
+	im.SetParentOf(w.WLSurface)
 	return nil
 }
 
@@ -739,7 +702,7 @@ func (w *Window) teardownImport() {
 	if w.imported == nil {
 		return
 	}
-	_ = w.imported.Destroy()
+	w.imported.Destroy()
 	w.imported = nil
 }
 
@@ -758,7 +721,7 @@ func (w *Window) teardownExport() {
 	if w.exported == nil {
 		return
 	}
-	_ = w.exported.Destroy()
+	w.exported.Destroy()
 	w.exported = nil
 	w.exportHandle = ""
 }
@@ -775,8 +738,8 @@ func (w *Window) teardownDialog() {
 	if w.dialog == nil {
 		return
 	}
-	_ = w.dialog.UnsetModal()
-	_ = w.dialog.Destroy()
+	w.dialog.UnsetModal()
+	w.dialog.Destroy()
 	w.dialog = nil
 	w.dialogModalled = false
 }

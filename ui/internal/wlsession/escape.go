@@ -7,9 +7,7 @@ package wlsession
 
 import (
 	"errors"
-	"fmt"
 
-	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 )
@@ -21,7 +19,7 @@ var ErrEscapeUnavailable = errors.New("wlsession: no lys-escape protocol")
 // escapeManagerAPI is the request side of lys_escape_manager_v1, seen
 // through a narrow interface so tests can record the requests.
 type escapeManagerAPI interface {
-	Arm() (escapeArmAPI, error)
+	Arm() escapeArmAPI
 }
 
 // ErrPressWatchUnavailable reports that the compositor's
@@ -31,20 +29,20 @@ var ErrPressWatchUnavailable = errors.New("wlsession: no lys-escape press watch"
 // pressWatchManagerAPI is the press watch request of a version 2
 // lys_escape_manager_v1.
 type pressWatchManagerAPI interface {
-	WatchPresses() (pressWatchAPI, error)
+	WatchPresses() pressWatchAPI
 }
 
 // pressWatchAPI is a lys_press_watch_v1. *wlr.LysPressWatchV1 satisfies
 // it.
 type pressWatchAPI interface {
-	Destroy() error
-	Ignore(surface *wl.Surface) error
+	Destroy()
+	Ignore(surface *wl.Surface)
 	AddPressedHandler(h wlr.LysPressWatchV1PressedHandler)
 }
 
 // escapeArmAPI is a lys_escape_arm_v1. *wlr.LysEscapeArmV1 satisfies it.
 type escapeArmAPI interface {
-	Destroy() error
+	Destroy()
 	AddPressedHandler(h wlr.LysEscapeArmV1PressedHandler)
 }
 
@@ -55,21 +53,13 @@ type wireEscapeManager struct {
 }
 
 // Arm implements escapeManagerAPI.
-func (m wireEscapeManager) Arm() (escapeArmAPI, error) {
-	a, err := m.mgr.Arm()
-	if err != nil {
-		return nil, err
-	}
-	return a, nil
+func (m wireEscapeManager) Arm() escapeArmAPI {
+	return m.mgr.Arm()
 }
 
 // WatchPresses implements pressWatchManagerAPI.
-func (m wireEscapeManager) WatchPresses() (pressWatchAPI, error) {
-	w, err := m.mgr.WatchPresses()
-	if err != nil {
-		return nil, err
-	}
-	return w, nil
+func (m wireEscapeManager) WatchPresses() pressWatchAPI {
+	return m.mgr.WatchPresses()
 }
 
 // pressWatchVersion is the lys_escape_manager_v1 version that brought
@@ -80,9 +70,7 @@ const pressWatchVersion = 2
 // watch where the compositor's version has one.
 func (s *Session) bindEscapeManager(ev wl.RegistryGlobalEvent) {
 	mgr := wlr.NewLysEscapeManagerV1(s.registry.Context())
-	if !s.bindOptional(ev, pressWatchVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, pressWatchVersion, mgr)
 	wire := wireEscapeManager{mgr: mgr}
 	s.escapeMgr = wire
 	if bindVersion(ev.Version, pressWatchVersion) >= pressWatchVersion {
@@ -102,10 +90,7 @@ func (s *Session) ArmEscape(pressed func()) (*EscapeArm, error) {
 	if s.escapeMgr == nil {
 		return nil, ErrEscapeUnavailable
 	}
-	req, err := s.escapeMgr.Arm()
-	if err != nil {
-		return nil, fmt.Errorf("wlsession: arm escape: %w", err)
-	}
+	req := s.escapeMgr.Arm()
 	a := &EscapeArm{req: req, pressed: pressed}
 	req.AddPressedHandler(a)
 	return a, nil
@@ -124,9 +109,7 @@ func (a *EscapeArm) Disarm() {
 	if a.req == nil {
 		return
 	}
-	if err := a.req.Destroy(); err != nil {
-		debug.Log("input", "escape disarm: %v", err)
-	}
+	a.req.Destroy()
 	a.req = nil
 }
 
@@ -143,17 +126,11 @@ func (s *Session) WatchPresses(pressed func(), ignore ...*wl.Surface) (*PressWat
 	if s.pressWatchMgr == nil {
 		return nil, ErrPressWatchUnavailable
 	}
-	req, err := s.pressWatchMgr.WatchPresses()
-	if err != nil {
-		return nil, fmt.Errorf("wlsession: watch presses: %w", err)
-	}
+	req := s.pressWatchMgr.WatchPresses()
 	w := &PressWatch{req: req, pressed: pressed}
 	req.AddPressedHandler(w)
 	for _, surf := range ignore {
-		if err := w.Ignore(surf); err != nil {
-			w.Close()
-			return nil, err
-		}
+		req.Ignore(surf)
 	}
 	return w, nil
 }
@@ -163,9 +140,7 @@ func (w *PressWatch) Ignore(surf *wl.Surface) error {
 	if w.req == nil {
 		return errors.New("wlsession: ignore a surface on a closed press watch")
 	}
-	if err := w.req.Ignore(surf); err != nil {
-		return fmt.Errorf("wlsession: press watch ignore: %w", err)
-	}
+	w.req.Ignore(surf)
 	return nil
 }
 
@@ -182,8 +157,6 @@ func (w *PressWatch) Close() {
 	if w.req == nil {
 		return
 	}
-	if err := w.req.Destroy(); err != nil {
-		debug.Log("input", "press watch destroy: %v", err)
-	}
+	w.req.Destroy()
 	w.req = nil
 }

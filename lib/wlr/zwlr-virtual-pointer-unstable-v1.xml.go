@@ -26,58 +26,49 @@ func NewZwlrVirtualPointerV1(ctx *Context) *ZwlrVirtualPointerV1 {
 }
 
 // Motion pointer relative motion event
-func (p *ZwlrVirtualPointerV1) Motion(Time uint32, Dx float32, Dy float32) error {
-
-	return p.Context().SendRequest(p, 0, Time, Dx, Dy)
+func (p *ZwlrVirtualPointerV1) Motion(Time uint32, Dx float32, Dy float32) {
+	p.Context().SendRequest(p, 0, Time, Dx, Dy)
 }
 
 // MotionAbsolute pointer absolute motion event
-func (p *ZwlrVirtualPointerV1) MotionAbsolute(Time uint32, X uint32, Y uint32, XExtent uint32, YExtent uint32) error {
-
-	return p.Context().SendRequest(p, 1, Time, X, Y, XExtent, YExtent)
+func (p *ZwlrVirtualPointerV1) MotionAbsolute(Time uint32, X uint32, Y uint32, XExtent uint32, YExtent uint32) {
+	p.Context().SendRequest(p, 1, Time, X, Y, XExtent, YExtent)
 }
 
 // Button button event
-func (p *ZwlrVirtualPointerV1) Button(Time uint32, Button uint32, State uint32) error {
-
-	return p.Context().SendRequest(p, 2, Time, Button, State)
+func (p *ZwlrVirtualPointerV1) Button(Time uint32, Button uint32, State uint32) {
+	p.Context().SendRequest(p, 2, Time, Button, State)
 }
 
 // Axis axis event
-func (p *ZwlrVirtualPointerV1) Axis(Time uint32, Axis uint32, Value float32) error {
-
-	return p.Context().SendRequest(p, 3, Time, Axis, Value)
+func (p *ZwlrVirtualPointerV1) Axis(Time uint32, Axis uint32, Value float32) {
+	p.Context().SendRequest(p, 3, Time, Axis, Value)
 }
 
 // Frame end of a pointer event sequence
-func (p *ZwlrVirtualPointerV1) Frame() error {
-
-	return p.Context().SendRequest(p, 4)
+func (p *ZwlrVirtualPointerV1) Frame() {
+	p.Context().SendRequest(p, 4)
 }
 
 // AxisSource axis source event
-func (p *ZwlrVirtualPointerV1) AxisSource(AxisSource uint32) error {
-
-	return p.Context().SendRequest(p, 5, AxisSource)
+func (p *ZwlrVirtualPointerV1) AxisSource(AxisSource uint32) {
+	p.Context().SendRequest(p, 5, AxisSource)
 }
 
 // AxisStop axis stop event
-func (p *ZwlrVirtualPointerV1) AxisStop(Time uint32, Axis uint32) error {
-
-	return p.Context().SendRequest(p, 6, Time, Axis)
+func (p *ZwlrVirtualPointerV1) AxisStop(Time uint32, Axis uint32) {
+	p.Context().SendRequest(p, 6, Time, Axis)
 }
 
 // AxisDiscrete axis click event
-func (p *ZwlrVirtualPointerV1) AxisDiscrete(Time uint32, Axis uint32, Value float32, Discrete int32) error {
-
-	return p.Context().SendRequest(p, 7, Time, Axis, Value, Discrete)
+func (p *ZwlrVirtualPointerV1) AxisDiscrete(Time uint32, Axis uint32, Value float32, Discrete int32) {
+	p.Context().SendRequest(p, 7, Time, Axis, Value, Discrete)
 }
 
 // Destroy destroy the virtual pointer object
-func (p *ZwlrVirtualPointerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 8)
+func (p *ZwlrVirtualPointerV1) Destroy() {
+	p.Context().SendRequest(p, 8)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwlrVirtualPointerV1
@@ -100,22 +91,23 @@ func NewZwlrVirtualPointerManagerV1(ctx *Context) *ZwlrVirtualPointerManagerV1 {
 }
 
 // CreateVirtualPointer Create a new virtual pointer
-func (p *ZwlrVirtualPointerManagerV1) CreateVirtualPointer(Seat *Seat) (*ZwlrVirtualPointerV1, error) {
+func (p *ZwlrVirtualPointerManagerV1) CreateVirtualPointer(Seat *Seat) *ZwlrVirtualPointerV1 {
 	retId := NewZwlrVirtualPointerV1(p.Context())
-	return retId, p.Context().SendRequest(p, 0, Seat, retId)
+	p.Context().SendRequest(p, 0, Seat, retId)
+	return retId
 }
 
 // Destroy destroy the virtual pointer manager
-func (p *ZwlrVirtualPointerManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwlrVirtualPointerManagerV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // CreateVirtualPointerWithOutput Create a new virtual pointer
-func (p *ZwlrVirtualPointerManagerV1) CreateVirtualPointerWithOutput(Seat *Seat, Output *Output) (*ZwlrVirtualPointerV1, error) {
+func (p *ZwlrVirtualPointerManagerV1) CreateVirtualPointerWithOutput(Seat *Seat, Output *Output) *ZwlrVirtualPointerV1 {
 	retId := NewZwlrVirtualPointerV1(p.Context())
-	return retId, p.Context().SendRequest(p, 2, Seat, Output, retId)
+	p.Context().SendRequest(p, 2, Seat, Output, retId)
+	return retId
 }
 
 // Dispatch dispatches event for object ZwlrVirtualPointerManagerV1

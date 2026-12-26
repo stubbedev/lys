@@ -1,7 +1,6 @@
 package wlsession
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/evdev"
@@ -16,9 +15,9 @@ type fakePointer struct {
 	listeners []wlclient.PointerListener
 }
 
-func (f *fakePointer) SetCursor(uint32, *wl.Surface, int32, int32) error { return nil }
+func (f *fakePointer) SetCursor(uint32, *wl.Surface, int32, int32) {}
 
-func (f *fakePointer) Release() error { f.releases++; return nil }
+func (f *fakePointer) Release() { f.releases++ }
 func (f *fakePointer) AddListener(h wlclient.PointerListener) {
 	f.listeners = append(f.listeners, h)
 }
@@ -30,7 +29,7 @@ type fakeKeyboard struct {
 	listeners []wlclient.KeyboardListener
 }
 
-func (f *fakeKeyboard) Release() error { f.releases++; return nil }
+func (f *fakeKeyboard) Release() { f.releases++ }
 
 func (f *fakeKeyboard) AddListener(h wlclient.KeyboardListener) {
 	f.listeners = append(f.listeners, h)
@@ -42,30 +41,22 @@ func (f *fakeKeyboard) AddListener(h wlclient.KeyboardListener) {
 type fakeSeatDev struct {
 	getPointers  int
 	getKeyboards int
-	pointerErr   error
-	keyboardErr  error
 	pointers     []*fakePointer
 	keyboards    []*fakeKeyboard
 }
 
-func (f *fakeSeatDev) GetPointer() (pointerAPI, error) {
+func (f *fakeSeatDev) GetPointer() pointerAPI {
 	f.getPointers++
-	if f.pointerErr != nil {
-		return nil, f.pointerErr
-	}
 	p := &fakePointer{}
 	f.pointers = append(f.pointers, p)
-	return p, nil
+	return p
 }
 
-func (f *fakeSeatDev) GetKeyboard() (keyboardAPI, error) {
+func (f *fakeSeatDev) GetKeyboard() keyboardAPI {
 	f.getKeyboards++
-	if f.keyboardErr != nil {
-		return nil, f.keyboardErr
-	}
 	k := &fakeKeyboard{}
 	f.keyboards = append(f.keyboards, k)
-	return k, nil
+	return k
 }
 
 // seatFixture is a session with a recorder seat and the cursor wire
@@ -88,9 +79,8 @@ func newSeatFixture() *seatFixture {
 	f.s.crs.theme = func(desired string) (*themedCursor, string, error) {
 		return fakeCursor(1), defaultCursor, nil
 	}
-	f.s.crs.push = func(*cursorImage) error {
+	f.s.crs.push = func(*cursorImage) {
 		f.pushes++
-		return nil
 	}
 	return f
 }
@@ -266,23 +256,6 @@ func TestSeatCapabilityEdgePaths(t *testing.T) {
 		f.s.HandleSeatCapabilities(wl.SeatCapabilitiesEvent{Capabilities: capPointer | capKeyboard})
 		if f.seat.getPointers != 1 || f.seat.getKeyboards != 1 {
 			t.Errorf("re-sent set re-acquired: %d/%d", f.seat.getPointers, f.seat.getKeyboards)
-		}
-	})
-
-	t.Run("a failed rebind stays consistent and retries on the next arrival", func(t *testing.T) {
-		f := newSeatFixture()
-		f.s.HandleSeatCapabilities(wl.SeatCapabilitiesEvent{Capabilities: capPointer})
-		f.s.HandleSeatCapabilities(wl.SeatCapabilitiesEvent{}) // unplug
-		f.seat.pointerErr = errors.New("wire dead")
-		f.s.HandleSeatCapabilities(wl.SeatCapabilitiesEvent{Capabilities: capPointer})
-		if f.s.pointer != nil {
-			t.Error("a failed get_pointer must not leave a half-bound pointer")
-		}
-		f.seat.pointerErr = nil
-		f.s.HandleSeatCapabilities(wl.SeatCapabilitiesEvent{})
-		f.s.HandleSeatCapabilities(wl.SeatCapabilitiesEvent{Capabilities: capPointer})
-		if f.s.pointer == nil {
-			t.Error("the next arrival did not retry the failed bind")
 		}
 	})
 

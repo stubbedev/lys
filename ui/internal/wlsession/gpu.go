@@ -43,9 +43,7 @@ func (f dmabufFormats) HandleZwpDmabufV1Modifier(ev wlr.ZwpDmabufV1ModifierEvent
 func (s *Session) bindSubcompositor(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	sub := wl.NewSubcompositor(ctx)
-	if !s.bindOptional(ev, 1, sub) {
-		return
-	}
+	s.bindGlobal(ev, 1, sub)
 	s.subcompositor = sub
 	debug.Log("shell", "wl_subcompositor bound")
 }
@@ -61,9 +59,7 @@ func (s *Session) bindDmabuf(ev wl.RegistryGlobalEvent) {
 	formats := dmabufFormats{s: s, version: version}
 	mgr.AddFormatHandler(formats)
 	mgr.AddModifierHandler(formats)
-	if !s.bindOptional(ev, maxDmabufVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, maxDmabufVersion, mgr)
 	s.dmabuf, s.dmabufVersion = mgr, version
 	debug.Log("shell", "linux-dmabuf v%d bound", version)
 }

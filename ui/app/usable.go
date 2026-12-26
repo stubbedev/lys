@@ -54,10 +54,7 @@ func (a *Application) WatchUsable(out *Output, fn func(widget.Size)) (stop func(
 // commits it bufferless, which asks the compositor for its first
 // configure.
 func (a *Application) openProbe(p *usableProbe) error {
-	surf, err := a.sess.Compositor().CreateSurface()
-	if err != nil {
-		return fmt.Errorf("create surface: %w", err)
-	}
+	surf := a.sess.Compositor().CreateSurface()
 	ls, err := layersurface.New(a.sess, surf, p.out.WL, layersurface.Config{
 		Layer:     layersurface.LayerBackground,
 		Anchor:    layersurface.AnchorTop | layersurface.AnchorBottom | layersurface.AnchorLeft | layersurface.AnchorRight,
@@ -65,15 +62,12 @@ func (a *Application) openProbe(p *usableProbe) error {
 		Namespace: usableNamespace,
 	})
 	if err != nil {
-		_ = surf.Destroy()
+		surf.Destroy()
 		return err
 	}
 	p.ls = ls
 	ls.OnConfigured(p.configured)
-	if err := surf.Commit(); err != nil {
-		p.close()
-		return fmt.Errorf("commit: %w", err)
-	}
+	surf.Commit()
 	return nil
 }
 

@@ -64,14 +64,14 @@ type fakeTouchSeat struct {
 	releases int
 }
 
-func (f *fakeTouchSeat) GetTouch(wlclient.TouchListener) (touchAPI, error) {
+func (f *fakeTouchSeat) GetTouch(wlclient.TouchListener) touchAPI {
 	f.touches++
-	return fakeTouch{f}, nil
+	return fakeTouch{f}
 }
 
 type fakeTouch struct{ seat *fakeTouchSeat }
 
-func (t fakeTouch) Release() error { t.seat.releases++; return nil }
+func (t fakeTouch) Release() { t.seat.releases++ }
 
 // The touch capability binds once, releases on loss, and cancels the
 // contacts in flight.

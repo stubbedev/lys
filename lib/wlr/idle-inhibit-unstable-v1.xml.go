@@ -20,16 +20,16 @@ func NewZwpInhibitManagerV1(ctx *Context) *ZwpInhibitManagerV1 {
 }
 
 // Destroy destroy the idle inhibitor object
-func (p *ZwpInhibitManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpInhibitManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // CreateInhibitor create a new inhibitor object
-func (p *ZwpInhibitManagerV1) CreateInhibitor(Surface *Surface) (*ZwpInhibitorV1, error) {
+func (p *ZwpInhibitManagerV1) CreateInhibitor(Surface *Surface) *ZwpInhibitorV1 {
 	retId := NewZwpInhibitorV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Surface)
+	p.Context().SendRequest(p, 1, retId, Surface)
+	return retId
 }
 
 // Dispatch dispatches event for object ZwpInhibitManagerV1
@@ -52,10 +52,9 @@ func NewZwpInhibitorV1(ctx *Context) *ZwpInhibitorV1 {
 }
 
 // Destroy destroy the idle inhibitor object
-func (p *ZwpInhibitorV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpInhibitorV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpInhibitorV1

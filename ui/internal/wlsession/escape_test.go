@@ -14,24 +14,19 @@ type fakeEscapeArm struct {
 	destroyed int
 }
 
-func (f *fakeEscapeArm) Destroy() error {
+func (f *fakeEscapeArm) Destroy() {
 	f.destroyed++
-	return nil
 }
 
 func (f *fakeEscapeArm) AddPressedHandler(h wlr.LysEscapeArmV1PressedHandler) { f.handler = h }
 
 type fakeEscapeManager struct {
 	arm *fakeEscapeArm
-	err error
 }
 
-func (f *fakeEscapeManager) Arm() (escapeArmAPI, error) {
-	if f.err != nil {
-		return nil, f.err
-	}
+func (f *fakeEscapeManager) Arm() escapeArmAPI {
 	f.arm = &fakeEscapeArm{}
-	return f.arm, nil
+	return f.arm
 }
 
 func TestEscapeArmIsOptional(t *testing.T) {
@@ -71,37 +66,27 @@ func TestEscapeArmReportsThePressUntilDisarmed(t *testing.T) {
 	}
 }
 
-func TestEscapeArmFailureSaysSo(t *testing.T) {
-	boom := errors.New("boom")
-	s := &Session{escapeMgr: &fakeEscapeManager{err: boom}}
-	if _, err := s.ArmEscape(func() {}); !errors.Is(err, boom) {
-		t.Errorf("ArmEscape = %v, want it to wrap the failure", err)
-	}
-}
-
 type fakePressWatch struct {
 	handler   wlr.LysPressWatchV1PressedHandler
 	ignored   []*wl.Surface
 	destroyed int
 }
 
-func (f *fakePressWatch) Destroy() error {
+func (f *fakePressWatch) Destroy() {
 	f.destroyed++
-	return nil
 }
 
-func (f *fakePressWatch) Ignore(s *wl.Surface) error {
+func (f *fakePressWatch) Ignore(s *wl.Surface) {
 	f.ignored = append(f.ignored, s)
-	return nil
 }
 
 func (f *fakePressWatch) AddPressedHandler(h wlr.LysPressWatchV1PressedHandler) { f.handler = h }
 
 type fakePressWatchManager struct{ watch *fakePressWatch }
 
-func (f *fakePressWatchManager) WatchPresses() (pressWatchAPI, error) {
+func (f *fakePressWatchManager) WatchPresses() pressWatchAPI {
 	f.watch = &fakePressWatch{}
-	return f.watch, nil
+	return f.watch
 }
 
 func TestThePressWatchNeedsTheSecondVersion(t *testing.T) {

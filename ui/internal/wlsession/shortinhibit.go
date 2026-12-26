@@ -29,14 +29,14 @@ var ErrShortcutsInhibitUnavailable = errors.New("wlsession: no keyboard-shortcut
 // interface below so tests can record the requests. The wire proxy
 // satisfies it through wireShortcutsInhibit.
 type shortcutsInhibitAPI interface {
-	InhibitShortcuts(surface *wl.Surface, seat *wl.Seat) (shortcutsInhibitorAPI, error)
+	InhibitShortcuts(surface *wl.Surface, seat *wl.Seat) shortcutsInhibitorAPI
 }
 
 // shortcutsInhibitorAPI is the request and listener side of a
 // zwp_keyboard_shortcuts_inhibitor_v1. *wlr.ZwpShortcutsInhibitorV1
 // satisfies it; tests substitute a recorder.
 type shortcutsInhibitorAPI interface {
-	Destroy() error
+	Destroy()
 	AddActiveHandler(h wlr.ZwpShortcutsInhibitorV1ActiveHandler)
 	AddInactiveHandler(h wlr.ZwpShortcutsInhibitorV1InactiveHandler)
 }
@@ -48,12 +48,8 @@ type wireShortcutsInhibit struct {
 }
 
 // InhibitShortcuts implements shortcutsInhibitAPI.
-func (m wireShortcutsInhibit) InhibitShortcuts(surface *wl.Surface, seat *wl.Seat) (shortcutsInhibitorAPI, error) {
-	i, err := m.mgr.InhibitShortcuts(surface, seat)
-	if err != nil {
-		return nil, err
-	}
-	return i, nil
+func (m wireShortcutsInhibit) InhibitShortcuts(surface *wl.Surface, seat *wl.Seat) shortcutsInhibitorAPI {
+	return m.mgr.InhibitShortcuts(surface, seat)
 }
 
 // ShortcutsInhibitor suppresses the compositor's own shortcuts while
@@ -79,7 +75,7 @@ func (i *ShortcutsInhibitor) Destroy() {
 	i.done = true
 	i.active = false
 	if i.req != nil {
-		_ = i.req.Destroy()
+		i.req.Destroy()
 	}
 }
 
@@ -105,9 +101,7 @@ func (s *Session) ShortcutsInhibitAvailable() bool { return s.shortcutsInhibitMg
 func (s *Session) bindShortcutsInhibitManager(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewZwpShortcutsInhibitManagerV1(ctx)
-	if !s.bindOptional(ev, maxShortcutsInhibitVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, maxShortcutsInhibitVersion, mgr)
 	s.shortcutsInhibitMgr = wireShortcutsInhibit{mgr: mgr}
 	debug.Log("shell", "keyboard-shortcuts-inhibit-v1 bound")
 }
@@ -123,10 +117,7 @@ func (s *Session) InhibitShortcuts(surface *wl.Surface, seat *wl.Seat) (*Shortcu
 	if surface == nil || seat == nil {
 		return nil, errors.New("wlsession: shortcuts inhibit needs a surface and a seat")
 	}
-	req, err := s.shortcutsInhibitMgr.InhibitShortcuts(surface, seat)
-	if err != nil {
-		return nil, err
-	}
+	req := s.shortcutsInhibitMgr.InhibitShortcuts(surface, seat)
 	inh := &ShortcutsInhibitor{req: req}
 	req.AddActiveHandler(inh)
 	req.AddInactiveHandler(inh)

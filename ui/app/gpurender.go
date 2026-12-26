@@ -448,17 +448,15 @@ func (r *gpuRenderer) newTimeline() (*buffer.Timeline, error) {
 	if err != nil {
 		return nil, fmt.Errorf("app: a buffer's timeline: %w", err)
 	}
-	wlt, err := r.plan.syncobj.ImportTimeline(uintptr(fd))
-	if cerr := unix.Close(fd); err == nil && cerr != nil {
-		err = cerr
-	}
-	if err != nil {
+	wlt := r.plan.syncobj.ImportTimeline(uintptr(fd))
+	if err := unix.Close(fd); err != nil {
+		wlt.Destroy()
 		r.timelines.destroy(s)
 		return nil, fmt.Errorf("app: import a buffer's timeline: %w", err)
 	}
 	timelines := r.timelines
 	return buffer.NewTimeline(wlt, s, func() {
-		_ = wlt.Destroy()
+		wlt.Destroy()
 		timelines.destroy(s)
 	}), nil
 }

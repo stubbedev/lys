@@ -25,16 +25,16 @@ func NewZwpShortcutsInhibitManagerV1(ctx *Context) *ZwpShortcutsInhibitManagerV1
 }
 
 // Destroy destroy the keyboard shortcuts inhibitor object
-func (p *ZwpShortcutsInhibitManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpShortcutsInhibitManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // InhibitShortcuts create a new keyboard shortcuts inhibitor object
-func (p *ZwpShortcutsInhibitManagerV1) InhibitShortcuts(Surface *Surface, Seat *Seat) (*ZwpShortcutsInhibitorV1, error) {
+func (p *ZwpShortcutsInhibitManagerV1) InhibitShortcuts(Surface *Surface, Seat *Seat) *ZwpShortcutsInhibitorV1 {
 	retId := NewZwpShortcutsInhibitorV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Surface, Seat)
+	p.Context().SendRequest(p, 1, retId, Surface, Seat)
+	return retId
 }
 
 // Dispatch dispatches event for object ZwpShortcutsInhibitManagerV1
@@ -67,10 +67,9 @@ func NewZwpShortcutsInhibitorV1(ctx *Context) *ZwpShortcutsInhibitorV1 {
 }
 
 // Destroy destroy the keyboard shortcuts inhibitor object
-func (p *ZwpShortcutsInhibitorV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpShortcutsInhibitorV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpShortcutsInhibitorV1

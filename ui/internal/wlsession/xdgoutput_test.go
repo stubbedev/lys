@@ -1,7 +1,6 @@
 package wlsession
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
@@ -20,7 +19,7 @@ type fakeXdgOutput struct {
 	descH     wlr.ZxdgOutputV1DescriptionHandler
 }
 
-func (f *fakeXdgOutput) Destroy() error { f.destroyed++; return nil }
+func (f *fakeXdgOutput) Destroy() { f.destroyed++ }
 
 func (f *fakeXdgOutput) AddLogicalPositionHandler(h wlr.ZxdgOutputV1LogicalPositionHandler) {
 	f.posH = h
@@ -35,17 +34,13 @@ func (f *fakeXdgOutput) AddDescriptionHandler(h wlr.ZxdgOutputV1DescriptionHandl
 type fakeXdgOutputMaker struct {
 	wlOutputs []*wl.Output
 	outs      []*fakeXdgOutput
-	err       error
 }
 
-func (f *fakeXdgOutputMaker) GetOutput(out *wl.Output) (xdgOutputAPI, error) {
-	if f.err != nil {
-		return nil, f.err
-	}
+func (f *fakeXdgOutputMaker) GetOutput(out *wl.Output) xdgOutputAPI {
 	o := &fakeXdgOutput{}
 	f.wlOutputs = append(f.wlOutputs, out)
 	f.outs = append(f.outs, o)
-	return o, nil
+	return o
 }
 
 // TestXdgOutputIsOptional pins the bind-or-skip contract: the manager
@@ -122,19 +117,7 @@ func TestXdgOutputNameLandsOnOutput(t *testing.T) {
 	if len(fake.outs) != 2 || fake.wlOutputs[1] != second.WL {
 		t.Fatalf("after hotplug: get_xdg_output calls = %d, want 2 (one per output)", len(fake.outs))
 	}
-
-	// A wire failure leaves the output discoverable but unnamed, and
-	// the next ensure retries it.
-	fake.err = errXdgFail
-	third := &Output{WL: &wl.Output{}, Scale: 1, name: 42}
-	s.trackOutput(third)
-	s.ensureXdgOutputs()
-	if len(fake.outs) != 2 || third.xdg != nil {
-		t.Fatalf("failed get_xdg_output must not attach: outs=%d attached=%v", len(fake.outs), third.xdg != nil)
-	}
 }
-
-var errXdgFail = errors.New("get_xdg_output failed")
 
 // Every identity watcher hears a name after the hook; a stopped one
 // hears nothing more, and an unchanged name notifies no one.

@@ -57,17 +57,17 @@ func (c *PointerConstraint) Active() bool { return c.active }
 // next commit. Confinements ignore it.
 func (c *PointerConstraint) SetCursorHint(x, y float64) {
 	if c.locked != nil {
-		_ = c.locked.SetCursorPositionHint(float32(x), float32(y))
+		c.locked.SetCursorPositionHint(float32(x), float32(y))
 	}
 }
 
 // Release removes the constraint.
 func (c *PointerConstraint) Release() {
 	if c.locked != nil {
-		_ = c.locked.Destroy()
+		c.locked.Destroy()
 	}
 	if c.confined != nil {
-		_ = c.confined.Destroy()
+		c.confined.Destroy()
 	}
 	c.locked, c.confined = nil, nil
 	if c.s.constraints[c.surface] == c {
@@ -111,21 +111,19 @@ func (c *PointerConstraint) HandleZwpConfinedPointerV1Unconfined(wlr.ZwpConfined
 func (s *Session) bindPointerConstraints(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewZwpPointerConstraintsV1(ctx)
-	if s.bindOptional(ev, 1, mgr) {
-		s.constraintsMgr = mgr
-		debug.Log("shell", "pointer-constraints-v1 bound")
-	}
+	s.bindGlobal(ev, 1, mgr)
+	s.constraintsMgr = mgr
+	debug.Log("shell", "pointer-constraints-v1 bound")
 }
 
 // bindRelativePointer binds the relative pointer manager.
 func (s *Session) bindRelativePointer(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewZwpRelativePointerManagerV1(ctx)
-	if s.bindOptional(ev, 1, mgr) {
-		s.relativeMgr = mgr
-		debug.Log("shell", "relative-pointer-v1 bound")
-		s.ensureRelativePointer()
-	}
+	s.bindGlobal(ev, 1, mgr)
+	s.relativeMgr = mgr
+	debug.Log("shell", "relative-pointer-v1 bound")
+	s.ensureRelativePointer()
 }
 
 // rawPointer is the bound wl_pointer proxy, nil without one.
@@ -146,16 +144,14 @@ func (s *Session) ensureRelativePointer() {
 	if p == nil {
 		return
 	}
-	if rp, err := s.relativeMgr.GetPointer(p); err == nil {
-		s.relative = rp
-		rp.AddMotionHandler(s)
-	}
+	s.relative = s.relativeMgr.GetPointer(p)
+	s.relative.AddMotionHandler(s)
 }
 
 // dropRelativePointer destroys the relative object with its pointer.
 func (s *Session) dropRelativePointer() {
 	if s.relative != nil {
-		_ = s.relative.Destroy()
+		s.relative.Destroy()
 		s.relative = nil
 	}
 }
@@ -224,22 +220,17 @@ func (s *Session) constrain(surf *wl.Surface, region []image.Rectangle, lifetime
 	}
 	var reg *wl.Region
 	if region != nil {
-		r, err := s.Compositor().CreateRegion()
-		if err != nil {
-			return nil, err
-		}
+		r := s.Compositor().CreateRegion()
 		for _, rc := range region {
-			_ = r.Add(intconv.Clamp[int32](rc.Min.X), intconv.Clamp[int32](rc.Min.Y), intconv.Clamp[int32](rc.Dx()), intconv.Clamp[int32](rc.Dy()))
+			r.Add(intconv.Clamp[int32](rc.Min.X), intconv.Clamp[int32](rc.Min.Y), intconv.Clamp[int32](rc.Dx()), intconv.Clamp[int32](rc.Dy()))
 		}
-		defer func() { _ = r.Destroy() }()
+		defer r.Destroy()
 		reg = r
 	}
 	c := &PointerConstraint{s: s, surface: surf}
 	ctx := s.constraintsMgr.Context()
 	opcode, proxy := request(c, ctx)
-	if err := ctx.SendRequest(s.constraintsMgr, opcode, proxy, surf, p, reg, uint32(lifetime)); err != nil {
-		return nil, err
-	}
+	ctx.SendRequest(s.constraintsMgr, opcode, proxy, surf, p, reg, uint32(lifetime))
 	if s.constraints == nil {
 		s.constraints = map[*wl.Surface]*PointerConstraint{}
 	}

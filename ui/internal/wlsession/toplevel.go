@@ -53,14 +53,14 @@ type Toplevel struct {
 // zwlr_foreign_toplevel_handle_v1. *wlr.ZwlrForeignToplevelHandleV1
 // satisfies it; tests substitute a recorder.
 type toplevelHandleAPI interface {
-	SetMaximized() error
-	UnsetMaximized() error
-	SetMinimized() error
-	UnsetMinimized() error
-	Activate(seat *wl.Seat) error
-	Close() error
-	SetRectangle(surface *wl.Surface, x, y, width, height int32) error
-	Destroy() error
+	SetMaximized()
+	UnsetMaximized()
+	SetMinimized()
+	UnsetMinimized()
+	Activate(seat *wl.Seat)
+	Close()
+	SetRectangle(surface *wl.Surface, x, y, width, height int32)
+	Destroy()
 	AddTitleHandler(h wlr.ZwlrForeignToplevelHandleV1TitleHandler)
 	AddAppIdHandler(h wlr.ZwlrForeignToplevelHandleV1AppIdHandler)
 	AddStateHandler(h wlr.ZwlrForeignToplevelHandleV1StateHandler)
@@ -74,7 +74,7 @@ type toplevelHandleAPI interface {
 // register for new handles, stop the stream on teardown.
 // *wlr.ZwlrForeignToplevelManagerV1 satisfies it.
 type foreignToplevelManagerAPI interface {
-	Stop() error
+	Stop()
 	AddToplevelHandler(h wlr.ZwlrForeignToplevelManagerV1ToplevelHandler)
 }
 
@@ -94,9 +94,7 @@ func (s *Session) Toplevels() []*Toplevel { return s.toplevels }
 func (s *Session) bindForeignToplevelManager(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewZwlrForeignToplevelManagerV1(ctx)
-	if !s.bindOptional(ev, maxForeignToplevelVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, maxForeignToplevelVersion, mgr)
 	s.foreignToplevelMgr = mgr
 	mgr.AddToplevelHandler(s)
 	debug.Log("shell", "foreign-toplevel-management-v1 bound")
@@ -160,14 +158,14 @@ func (t *Toplevel) Activate() {
 	if t == nil || t.req == nil || t.sess == nil || t.sess.seat == nil {
 		return
 	}
-	_ = t.req.Activate(t.sess.seat)
+	t.req.Activate(t.sess.seat)
 }
 
 // SetMaximized asks the compositor to maximize the window. No-op
 // without the protocol.
 func (t *Toplevel) SetMaximized() {
 	if t != nil && t.req != nil {
-		_ = t.req.SetMaximized()
+		t.req.SetMaximized()
 	}
 }
 
@@ -175,7 +173,7 @@ func (t *Toplevel) SetMaximized() {
 // No-op without the protocol.
 func (t *Toplevel) UnsetMaximized() {
 	if t != nil && t.req != nil {
-		_ = t.req.UnsetMaximized()
+		t.req.UnsetMaximized()
 	}
 }
 
@@ -183,7 +181,7 @@ func (t *Toplevel) UnsetMaximized() {
 // without the protocol.
 func (t *Toplevel) SetMinimized() {
 	if t != nil && t.req != nil {
-		_ = t.req.SetMinimized()
+		t.req.SetMinimized()
 	}
 }
 
@@ -191,7 +189,7 @@ func (t *Toplevel) SetMinimized() {
 // No-op without the protocol.
 func (t *Toplevel) UnsetMinimized() {
 	if t != nil && t.req != nil {
-		_ = t.req.UnsetMinimized()
+		t.req.UnsetMinimized()
 	}
 }
 
@@ -199,7 +197,7 @@ func (t *Toplevel) UnsetMinimized() {
 // protocol.
 func (t *Toplevel) Close() {
 	if t != nil && t.req != nil {
-		_ = t.req.Close()
+		t.req.Close()
 	}
 }
 
@@ -258,7 +256,7 @@ func (e *toplevelEvents) HandleZwlrForeignToplevelHandleV1Done(wlr.ZwlrForeignTo
 // connection.
 func (e *toplevelEvents) HandleZwlrForeignToplevelHandleV1Closed(wlr.ZwlrForeignToplevelHandleV1ClosedEvent) {
 	if e.tl.req != nil {
-		_ = e.tl.req.Destroy()
+		e.tl.req.Destroy()
 		e.tl.req = nil
 	}
 	e.sess.removeToplevel(e.tl)
@@ -286,7 +284,7 @@ func decodeToplevelState(states []int32) (maximized, minimized, activated, fulls
 // a zero width and height withdraw it. No-op without the protocol.
 func (t *Toplevel) SetRectangle(surface *wl.Surface, x, y, width, height int32) {
 	if t != nil && t.req != nil && surface != nil {
-		_ = t.req.SetRectangle(surface, x, y, width, height)
+		t.req.SetRectangle(surface, x, y, width, height)
 	}
 }
 

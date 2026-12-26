@@ -58,9 +58,7 @@ func TestClearSelectionSendsTheNullSource(t *testing.T) {
 	// No compositor answers here, so drop the id from the unsent
 	// bookkeeping a later new-id request would wait on.
 	dev.Unregister()
-	if err := dev.SetSelection(nil, 42); err != nil {
-		t.Fatal(err)
-	}
+	dev.SetSelection(nil, 42)
 	f := headlesstest.WaitForFrame(t, frames, "set_selection", func(f headlesstest.WireFrame) bool {
 		return f.Obj == uint32(dev.Id()) && f.Opcode == dataDeviceSetSelection
 	})

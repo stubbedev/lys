@@ -257,19 +257,14 @@ func newLayerCatcher(sess *wlsession.Session, out *wlsession.Output, press, rele
 	if vp == nil {
 		return nil, errors.New("the compositor has no wp_viewporter")
 	}
-	surf, err := sess.Compositor().CreateSurface()
-	if err != nil {
-		return nil, fmt.Errorf("create surface: %w", err)
-	}
+	surf := sess.Compositor().CreateSurface()
 	c = &layerCatcher{sess: sess, surf: surf, press: press, release: release}
 	defer func() {
 		if err != nil {
 			c.destroy()
 		}
 	}()
-	if c.viewport, err = vp.GetViewport(surf); err != nil {
-		return c, fmt.Errorf("get viewport: %w", err)
-	}
+	c.viewport = vp.GetViewport(surf)
 	if c.sc, err = scale.Over(surf, c.viewport); err != nil {
 		return c, err
 	}
@@ -288,9 +283,7 @@ func newLayerCatcher(sess *wlsession.Session, out *wlsession.Output, press, rele
 	}
 	c.ls.OnConfigured(c.configured)
 	sess.SetSurfaceInput(surf, c)
-	if err = surf.Commit(); err != nil {
-		return c, fmt.Errorf("commit: %w", err)
-	}
+	surf.Commit()
 	return c, nil
 }
 
@@ -303,17 +296,12 @@ func (c *layerCatcher) configured() {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	err := c.sc.Apply(render.FractionalDenom, w, h)
-	if err == nil && !c.attached {
-		err = c.surf.Attach(c.buf.WL, 0, 0)
-		c.attached = err == nil
+	c.sc.Apply(render.FractionalDenom, w, h)
+	if !c.attached {
+		c.surf.Attach(c.buf.WL, 0, 0)
+		c.attached = true
 	}
-	if err == nil {
-		err = c.surf.Commit()
-	}
-	if err != nil {
-		debug.Log("input", "click-away catcher configure: %v", err)
-	}
+	c.surf.Commit()
 }
 
 func (c *layerCatcher) destroy() {
@@ -325,17 +313,13 @@ func (c *layerCatcher) destroy() {
 	if !c.attached {
 		buffer.Cancel(c.buf)
 	}
-	var errs []error
 	if c.viewport != nil {
-		errs = append(errs, c.viewport.Destroy())
+		c.viewport.Destroy()
 	}
 	if c.ls != nil {
 		c.ls.Close()
 	}
-	errs = append(errs, c.surf.Destroy())
-	if err := errors.Join(errs...); err != nil {
-		debug.Log("input", "click-away catcher destroy: %v", err)
-	}
+	c.surf.Destroy()
 }
 
 // HandlePointerEnter implements wlsession.SurfacePointerHandler.

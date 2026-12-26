@@ -17,13 +17,13 @@ import (
 const maxFadingFrosts = 4
 
 type frostPlane interface {
-	Map() error
-	Unmap() error
-	Move(x, y int) error
-	Resize(w, h int) error
+	Map()
+	Unmap()
+	Move(x, y int)
+	Resize(w, h int)
 	SetShape(rects []render.Rect) error
 	SetAlpha(alpha float64) error
-	Commit() error
+	Commit()
 	Destroy() error
 }
 
@@ -79,11 +79,7 @@ func (f *fadingFrosts) show(frosts []widget.FadingFrost, opacity float64) (bool,
 		i++
 	}
 	for j := i; j < len(f.slots); j++ {
-		c, err := f.slots[j].hide()
-		if err != nil {
-			return changed, err
-		}
-		changed = changed || c
+		changed = f.slots[j].hide() || changed
 	}
 	return changed, nil
 }
@@ -106,23 +102,23 @@ func (s *frostSlot) show(next planeState) (bool, error) {
 	if s.mapped && next.at == prev.at && next.alpha == prev.alpha && slices.Equal(next.shape, prev.shape) {
 		return false, nil
 	}
-	var errs []error
 	if !s.mapped {
-		errs = append(errs, s.plane.Map())
+		s.plane.Map()
 	}
 	if next.at.X != prev.at.X || next.at.Y != prev.at.Y {
-		errs = append(errs, s.plane.Move(next.at.X, next.at.Y))
+		s.plane.Move(next.at.X, next.at.Y)
 	}
 	if next.at.W != prev.at.W || next.at.H != prev.at.H {
-		errs = append(errs, s.plane.Resize(next.at.W, next.at.H))
+		s.plane.Resize(next.at.W, next.at.H)
 	}
+	var errs []error
 	if !slices.Equal(next.shape, prev.shape) {
 		errs = append(errs, s.plane.SetShape(next.shape))
 	}
 	if next.alpha != prev.alpha {
 		errs = append(errs, s.plane.SetAlpha(next.alpha))
 	}
-	errs = append(errs, s.plane.Commit())
+	s.plane.Commit()
 	if err := errors.Join(errs...); err != nil {
 		return true, fmt.Errorf("app: show a frost plane at %v: %w", next.at, err)
 	}
@@ -131,15 +127,14 @@ func (s *frostSlot) show(next planeState) (bool, error) {
 	return true, nil
 }
 
-func (s *frostSlot) hide() (bool, error) {
+func (s *frostSlot) hide() bool {
 	if !s.mapped {
-		return false, nil
+		return false
 	}
-	if err := errors.Join(s.plane.Unmap(), s.plane.Commit()); err != nil {
-		return true, fmt.Errorf("app: hide a frost plane: %w", err)
-	}
+	s.plane.Unmap()
+	s.plane.Commit()
 	s.mapped = false
-	return true, nil
+	return true
 }
 
 func (a *Application) frostPlanes(parent *wl.Surface) func() (frostPlane, error) {
@@ -162,11 +157,7 @@ type wirePlane struct {
 const clearPixel = 4
 
 func (a *Application) openFrostPlane(subc *wl.Subcompositor, parent *wl.Surface) (frostPlane, error) {
-	ss, err := a.newSubsurface(subc, parent, subsurfaceBelow, subsurfaceSynced)
-	if err != nil {
-		return nil, err
-	}
-	p := &wirePlane{subsurface: ss, sess: a.sess}
+	p := &wirePlane{subsurface: a.newSubsurface(subc, parent, subsurfaceBelow, subsurfaceSynced), sess: a.sess}
 	if err := p.initBuffer(); err != nil {
 		return nil, errors.Join(err, p.Destroy())
 	}
@@ -178,50 +169,43 @@ func (p *wirePlane) initBuffer() error {
 	if p.file, err = sys.CreateAnonymousFile(clearPixel); err != nil {
 		return fmt.Errorf("app: frost plane buffer file: %w", err)
 	}
-	if p.pool, err = p.sess.Shm().CreatePool(p.file.Fd(), clearPixel); err != nil {
-		return fmt.Errorf("app: frost plane pool: %w", err)
-	}
-	if p.buf, err = p.pool.CreateBuffer(0, 1, 1, clearPixel, wl.ShmFormatArgb8888); err != nil {
-		return fmt.Errorf("app: frost plane buffer: %w", err)
-	}
+	p.pool = p.sess.Shm().CreatePool(p.file.Fd(), clearPixel)
+	p.buf = p.pool.CreateBuffer(0, 1, 1, clearPixel, wl.ShmFormatArgb8888)
 	return nil
 }
 
-func (p *wirePlane) Map() error {
-	if err := p.surf.Attach(p.buf, 0, 0); err != nil {
-		return err
-	}
-	return p.surf.DamageBuffer(0, 0, 1, 1)
+func (p *wirePlane) Map() {
+	p.surf.Attach(p.buf, 0, 0)
+	p.surf.DamageBuffer(0, 0, 1, 1)
 }
 
-func (p *wirePlane) Unmap() error { return p.surf.Attach(nil, 0, 0) }
+func (p *wirePlane) Unmap() { p.surf.Attach(nil, 0, 0) }
 
-func (p *wirePlane) Move(x, y int) error {
-	return p.sub.SetPosition(intconv.Clamp[int32](x), intconv.Clamp[int32](y))
+func (p *wirePlane) Move(x, y int) {
+	p.sub.SetPosition(intconv.Clamp[int32](x), intconv.Clamp[int32](y))
 }
 
-func (p *wirePlane) Resize(w, h int) error {
-	return p.vp.SetDestination(intconv.Clamp[int32](w), intconv.Clamp[int32](h))
+func (p *wirePlane) Resize(w, h int) {
+	p.vp.SetDestination(intconv.Clamp[int32](w), intconv.Clamp[int32](h))
 }
 
 func (p *wirePlane) SetShape(rects []render.Rect) error { return p.sess.SetBlurRegion(p.surf, rects) }
 
 func (p *wirePlane) SetAlpha(alpha float64) error { return p.sess.SetSurfaceAlpha(p.surf, alpha) }
 
-func (p *wirePlane) Commit() error { return p.surf.Commit() }
+func (p *wirePlane) Commit() { p.surf.Commit() }
 
 func (p *wirePlane) Destroy() error {
 	p.sess.ReleaseSurfaceHints(p.surf)
-	var errs []error
 	if p.buf != nil {
-		errs = append(errs, p.buf.Destroy())
+		p.buf.Destroy()
 	}
 	if p.pool != nil {
-		errs = append(errs, p.pool.Destroy())
-	}
-	if p.file != nil {
-		errs = append(errs, p.file.Close())
+		p.pool.Destroy()
 	}
 	p.destroy()
-	return errors.Join(errs...)
+	if p.file == nil {
+		return nil
+	}
+	return p.file.Close()
 }

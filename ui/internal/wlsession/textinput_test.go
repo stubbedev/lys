@@ -132,20 +132,18 @@ type fakeTextInput struct {
 	commits      int
 }
 
-func (f *fakeTextInput) Enable() error                             { return nil }
-func (f *fakeTextInput) Disable() error                            { return nil }
-func (f *fakeTextInput) SetChangeCause(uint32) error               { return nil }
-func (f *fakeTextInput) SetCursorRectangle(_, _, _, _ int32) error { return nil }
-func (f *fakeTextInput) Commit() error                             { f.commits++; return nil }
+func (f *fakeTextInput) Enable()                             {}
+func (f *fakeTextInput) Disable()                            {}
+func (f *fakeTextInput) SetChangeCause(uint32)               {}
+func (f *fakeTextInput) SetCursorRectangle(_, _, _, _ int32) {}
+func (f *fakeTextInput) Commit()                             { f.commits++ }
 
-func (f *fakeTextInput) SetContentType(hint, purpose uint32) error {
+func (f *fakeTextInput) SetContentType(hint, purpose uint32) {
 	f.contentTypes = append(f.contentTypes, contentTypeRequest{hint, purpose})
-	return nil
 }
 
-func (f *fakeTextInput) SetSurroundingText(text string, cursor, anchor int32) error {
+func (f *fakeTextInput) SetSurroundingText(text string, cursor, anchor int32) {
 	f.surroundings = append(f.surroundings, surroundingRequest{text, cursor, anchor})
-	return nil
 }
 
 func TestUpdateIMESendsTheContentType(t *testing.T) {

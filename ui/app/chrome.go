@@ -30,7 +30,7 @@ import (
 // HeaderBar text is separate and stays the app's to update.
 func (w *Window) SetTitle(title string) {
 	if w.win != nil {
-		_ = w.win.SetTitle(title)
+		w.win.SetTitle(title)
 	}
 }
 
@@ -39,7 +39,7 @@ func (w *Window) SetTitle(title string) {
 // the state-request contract.
 func (w *Window) Minimize() {
 	if w.win != nil {
-		_ = w.win.Minimize()
+		w.win.Minimize()
 	}
 }
 

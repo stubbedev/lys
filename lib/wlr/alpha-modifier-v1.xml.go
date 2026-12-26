@@ -26,16 +26,16 @@ func NewWpAlphaModifierV1(ctx *Context) *WpAlphaModifierV1 {
 }
 
 // Destroy destroy the alpha modifier manager object
-func (p *WpAlphaModifierV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpAlphaModifierV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetSurface create a new alpha modifier surface object
-func (p *WpAlphaModifierV1) GetSurface(Surface *Surface) (*WpAlphaModifierSurfaceV1, error) {
+func (p *WpAlphaModifierV1) GetSurface(Surface *Surface) *WpAlphaModifierSurfaceV1 {
 	retId := NewWpAlphaModifierSurfaceV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Surface)
+	p.Context().SendRequest(p, 1, retId, Surface)
+	return retId
 }
 
 // Dispatch dispatches event for object WpAlphaModifierV1
@@ -58,16 +58,14 @@ func NewWpAlphaModifierSurfaceV1(ctx *Context) *WpAlphaModifierSurfaceV1 {
 }
 
 // Destroy destroy the alpha modifier object
-func (p *WpAlphaModifierSurfaceV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpAlphaModifierSurfaceV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetMultiplier specify the alpha multiplier
-func (p *WpAlphaModifierSurfaceV1) SetMultiplier(Factor uint32) error {
-
-	return p.Context().SendRequest(p, 1, Factor)
+func (p *WpAlphaModifierSurfaceV1) SetMultiplier(Factor uint32) {
+	p.Context().SendRequest(p, 1, Factor)
 }
 
 // Dispatch dispatches event for object WpAlphaModifierSurfaceV1

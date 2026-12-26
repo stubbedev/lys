@@ -66,11 +66,8 @@ func (c *Client) CaptureHyprlandWindow(address uint64, opts Options) (*Frame, er
 	overlay := opts.Cursor.screencopyOverlay()
 	// The protocol carries the address's low 32 bits, which is what
 	// Hyprland matches windows by.
-	frame, err := c.hyprland.CaptureToplevel(overlay, uint32(address&math.MaxUint32))
-	if err != nil {
-		return nil, fmt.Errorf("capture: toplevel export request: %w", err)
-	}
-	defer func() { _ = frame.Destroy() }()
+	frame := c.hyprland.CaptureToplevel(overlay, uint32(address&math.MaxUint32))
+	defer frame.Destroy()
 	st := &copyState{}
 	hlEvents{st}.listen(frame)
 	if err := c.dispatchUntil(func() bool { return st.failed || st.shm != nil }); err != nil {
@@ -84,9 +81,7 @@ func (c *Client) CaptureHyprlandWindow(address uint64, opts Options) (*Frame, er
 		return nil, err
 	}
 	defer buf.release()
-	if err := frame.Copy(buf.wl, 1); err != nil {
-		return nil, fmt.Errorf("capture: toplevel export copy: %w", err)
-	}
+	frame.Copy(buf.wl, 1)
 	if err := c.dispatchUntil(st.finished); err != nil {
 		return nil, err
 	}

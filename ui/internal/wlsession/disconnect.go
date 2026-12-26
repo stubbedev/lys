@@ -97,9 +97,11 @@ func runThroughProxyNil(run func() error) error {
 // asDisconnect classifies a dispatch or send failure. Connection-death
 // shapes (EOF, dead-socket errnos, the post-close context state, a
 // compositor verdict) become a *DisconnectError matching
-// ErrDisconnected; anything else — a timeout, a decode failure with no
-// verdict — comes back decorated but unclassified, because treating
-// every wire hiccup as a disconnect would kill sessions for nothing.
+// ErrDisconnected, and so does anything after a failed request, which
+// leaves the two sides disagreeing on the objects; anything else — a
+// timeout, a decode failure with no verdict — comes back decorated but
+// unclassified, because treating every wire hiccup as a disconnect would
+// kill sessions for nothing.
 func (s *Session) asDisconnect(err error) error {
 	if err == nil {
 		return nil
@@ -108,7 +110,7 @@ func (s *Session) asDisconnect(err error) error {
 		s.drainVerdict()
 	}
 	protocol := s.protoErr != nil || carriesExternal(err, wl.ErrContextRunProtocolError)
-	if !protocol && !isConnectionDeath(err) {
+	if !protocol && s.SendErr() == nil && !isConnectionDeath(err) {
 		return s.withProtoErr(err)
 	}
 	reason := DisconnectConnectionLost
@@ -152,6 +154,15 @@ func peerClosed(err error) bool {
 	return ok && (errno == syscall.EPIPE || errno == syscall.ECONNRESET)
 }
 
+// SendErr is the request failure that ended the connection, nil while
+// requests still reach the compositor.
+func (s *Session) SendErr() error {
+	if s.Display == nil {
+		return nil
+	}
+	return s.Display.Context().Err()
+}
+
 // Classify maps a raw wire failure onto the disconnect taxonomy — the
 // same mapping Step and Roundtrip apply before returning. The app loop
 // runs it on failures that surface outside the park (a frame's
@@ -162,12 +173,10 @@ func (s *Session) Classify(err error) error { return s.asDisconnect(err) }
 // isConnectionDeath reports whether err is a shape the wire returns
 // when the connection is dead or dying: the peer closed (EOF), a socket
 // operation failed with a dead-connection errno, the local context was
-// closed under the dispatch, a dispatched event carried the compositor's
-// fatal protocol verdict, or a request was refused because the compositor
-// stopped reading, after which the two disagree on the objects.
+// closed under the dispatch, or a dispatched event carried the
+// compositor's fatal protocol verdict.
 func isConnectionDeath(err error) bool {
 	if errors.Is(err, wl.ErrContextRunConnectionClosed) ||
-		errors.Is(err, wl.ErrContextBacklogFull) ||
 		errors.Is(err, wl.ErrContextConnNil) ||
 		errors.Is(err, wl.ErrContextNil) {
 		return true

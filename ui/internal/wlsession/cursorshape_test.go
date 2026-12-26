@@ -15,12 +15,11 @@ type fakeShapeDevice struct {
 	destroys int
 }
 
-func (f *fakeShapeDevice) SetShape(serial, shape uint32) error {
+func (f *fakeShapeDevice) SetShape(serial, shape uint32) {
 	f.serials = append(f.serials, serial)
 	f.shapes = append(f.shapes, shape)
-	return nil
 }
-func (f *fakeShapeDevice) Destroy() error { f.destroys++; return nil }
+func (f *fakeShapeDevice) Destroy() { f.destroys++ }
 
 // With the shape device, a known name is one set_shape with the enter
 // serial and no buffer; an unmapped name and the hidden cursor fall

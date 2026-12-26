@@ -32,16 +32,14 @@ func NewForeignToplevelListV1(ctx *Context) *ForeignToplevelListV1 {
 }
 
 // Stop stop sending events
-func (p *ForeignToplevelListV1) Stop() error {
-
-	return p.Context().SendRequest(p, 0)
+func (p *ForeignToplevelListV1) Stop() {
+	p.Context().SendRequest(p, 0)
 }
 
 // Destroy destroy the ext_foreign_toplevel_list_v1 object
-func (p *ForeignToplevelListV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ForeignToplevelListV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ForeignToplevelListV1
@@ -157,10 +155,9 @@ func NewForeignToplevelHandleV1(ctx *Context) *ForeignToplevelHandleV1 {
 }
 
 // Destroy destroy the ext_foreign_toplevel_handle_v1 object
-func (p *ForeignToplevelHandleV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ForeignToplevelHandleV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ForeignToplevelHandleV1

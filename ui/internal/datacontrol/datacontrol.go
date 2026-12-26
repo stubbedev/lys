@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/ui/internal/xfer"
 )
 
@@ -103,7 +104,7 @@ type Device struct {
 	mgr     wireManager
 	dev     wireDevice
 	invoke  func(func())
-	sync    func(func()) error
+	conn    connection
 	// timeout bounds one offer read or claim write against a stalled
 	// peer.
 	timeout time.Duration
@@ -145,15 +146,23 @@ func setOf(ss ...Selection) selectionSet {
 
 func (set selectionSet) has(s Selection) bool { return set&(1<<s) != 0 }
 
+// connection is what the core needs of the session: a wait for the
+// compositor to have handled what was sent, and the failure that ended
+// sending.
+type connection interface {
+	AfterSync(fn func()) error
+	SendErr() error
+}
+
 // newDevice builds the device core over a binding; the wire adapter
 // creates the protocol device with the core as its event sink.
-func newDevice(b binding, invoke func(func()), sync func(func()) error) *Device {
+func newDevice(b binding, invoke func(func()), conn connection) *Device {
 	return &Device{
 		proto:   b.proto,
 		carried: b.carried,
 		mgr:     b.mgr,
 		invoke:  invoke,
-		sync:    sync,
+		conn:    conn,
 		timeout: xfer.DefaultTimeout,
 		pending: make(map[wireOffer]*Offer),
 		sources: make(map[wireSource]*Claim),
@@ -202,7 +211,7 @@ func (d *Device) AfterSync(fn func()) error {
 	if d.finished {
 		return ErrFinished
 	}
-	if err := d.sync(fn); err != nil {
+	if err := d.conn.AfterSync(fn); err != nil {
 		return fmt.Errorf("datacontrol: sync: %w", err)
 	}
 	return nil
@@ -247,6 +256,9 @@ func (s Source) validate() error {
 		if m == "" {
 			return errors.New("datacontrol: empty mime type")
 		}
+		if err := wl.CheckStrings(m); err != nil {
+			return fmt.Errorf("datacontrol: mime type: %w", err)
+		}
 		if seen[m] {
 			return fmt.Errorf("datacontrol: mime type %q offered twice", m)
 		}
@@ -266,18 +278,13 @@ func (d *Device) SetSelection(sel Selection, src Source) (*Claim, error) {
 	if err := src.validate(); err != nil {
 		return nil, err
 	}
-	source, err := d.mgr.createSource(d)
-	if err != nil {
-		return nil, fmt.Errorf("datacontrol: create source: %w", err)
-	}
+	source := d.mgr.createSource(d)
 	for _, m := range src.Mimes {
-		if err := source.offer(m); err != nil {
-			_ = source.destroy()
-			return nil, fmt.Errorf("datacontrol: offer: %w", err)
-		}
+		source.offer(m)
 	}
-	if err := d.setWire(sel, source); err != nil {
-		_ = source.destroy()
+	d.setWire(sel, source)
+	if err := d.conn.SendErr(); err != nil {
+		source.destroy()
 		return nil, fmt.Errorf("datacontrol: set %s selection: %w", sel, err)
 	}
 	c := &Claim{
@@ -301,7 +308,8 @@ func (d *Device) ClearSelection(sel Selection) error {
 	if err := d.usable(sel); err != nil {
 		return err
 	}
-	if err := d.setWire(sel, nil); err != nil {
+	d.setWire(sel, nil)
+	if err := d.conn.SendErr(); err != nil {
 		return fmt.Errorf("datacontrol: clear %s selection: %w", sel, err)
 	}
 	old := d.claims[sel]
@@ -325,11 +333,12 @@ func (d *Device) usable(sel Selection) error {
 }
 
 // setWire sends set_selection or set_primary_selection.
-func (d *Device) setWire(sel Selection, source wireSource) error {
+func (d *Device) setWire(sel Selection, source wireSource) {
 	if sel == Primary {
-		return d.dev.setPrimarySelection(source)
+		d.dev.setPrimarySelection(source)
+		return
 	}
-	return d.dev.setSelection(source)
+	d.dev.setSelection(source)
 }
 
 // dataOffer implements eventSink: a new offer object; its mimes follow.
@@ -402,7 +411,7 @@ func (d *Device) finish() {
 		d.claims[sel] = nil
 		old.end()
 	}
-	_ = d.dev.destroy()
+	d.dev.destroy()
 }
 
 // emit runs the selection handlers over a snapshot, so a handler that
@@ -519,9 +528,9 @@ func (o *Offer) Receive(mime string) (*os.File, error) {
 	// so the compositor holds its own copy once receive returns;
 	// dropping ours is what lets the reader see EOF at the owner's
 	// last byte.
-	err = o.wire.receive(mime, w.Fd())
+	o.wire.receive(mime, w.Fd())
 	_ = w.Close()
-	if err != nil {
+	if err := o.dev.conn.SendErr(); err != nil {
 		_ = r.Close()
 		return nil, fmt.Errorf("datacontrol: receive: %w", err)
 	}
@@ -579,7 +588,7 @@ func (o *Offer) ReadTo(mime string, limit int64, w io.Writer, done func(int64, e
 // destroy retires the offer object.
 func (o *Offer) destroy() {
 	o.live = false
-	_ = o.wire.destroy()
+	o.wire.destroy()
 }
 
 // Claim is our ownership of one selection, live until another client
@@ -631,7 +640,7 @@ func (c *Claim) end() {
 		return
 	}
 	c.live = false
-	_ = c.wire.destroy()
+	c.wire.destroy()
 	delete(c.dev.sources, c.wire)
 	// The object stays registered with the connection until the
 	// compositor acknowledges the destroy, so a late send can still

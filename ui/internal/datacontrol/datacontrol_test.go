@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/ui/internal/xfer"
@@ -23,16 +24,12 @@ import (
 // fakeManager records the sources the core creates.
 type fakeManager struct {
 	sources []*fakeSource
-	fail    error
 }
 
-func (m *fakeManager) createSource(eventSink) (wireSource, error) {
-	if m.fail != nil {
-		return nil, m.fail
-	}
+func (m *fakeManager) createSource(eventSink) wireSource {
 	s := &fakeSource{}
 	m.sources = append(m.sources, s)
-	return s, nil
+	return s
 }
 
 // fakeDevice records set_selection / set_primary_selection requests;
@@ -41,22 +38,32 @@ type fakeDevice struct {
 	selections []wireSource
 	primaries  []wireSource
 	destroyed  bool
-	syncs      []func()
 }
 
-func (d *fakeDevice) setSelection(s wireSource) error {
+// fakeConnection holds back the syncs asked for; err is the failure that
+// ended it.
+type fakeConnection struct {
+	syncs []func()
+	err   error
+}
+
+func (c *fakeConnection) AfterSync(fn func()) error {
+	c.syncs = append(c.syncs, fn)
+	return c.err
+}
+
+func (c *fakeConnection) SendErr() error { return c.err }
+
+func (d *fakeDevice) setSelection(s wireSource) {
 	d.selections = append(d.selections, s)
-	return nil
 }
 
-func (d *fakeDevice) setPrimarySelection(s wireSource) error {
+func (d *fakeDevice) setPrimarySelection(s wireSource) {
 	d.primaries = append(d.primaries, s)
-	return nil
 }
 
-func (d *fakeDevice) destroy() error {
+func (d *fakeDevice) destroy() {
 	d.destroyed = true
-	return nil
 }
 
 type fakeSource struct {
@@ -64,14 +71,12 @@ type fakeSource struct {
 	destroyed bool
 }
 
-func (s *fakeSource) offer(m string) error {
+func (s *fakeSource) offer(m string) {
 	s.offered = append(s.offered, m)
-	return nil
 }
 
-func (s *fakeSource) destroy() error {
+func (s *fakeSource) destroy() {
 	s.destroyed = true
-	return nil
 }
 
 // fakeOffer plays the selection owner: receive hands the dup'ed write
@@ -82,34 +87,34 @@ type fakeOffer struct {
 	write     func(w *os.File)
 }
 
-func (o *fakeOffer) receive(mime string, fd uintptr) error {
+func (o *fakeOffer) receive(mime string, fd uintptr) {
 	o.received = append(o.received, mime)
 	dup, err := syscall.Dup(int(fd))
 	if err != nil {
-		return err
+		panic(err)
 	}
 	w := os.NewFile(uintptr(dup), "fake-owner")
 	if o.write == nil {
-		return w.Close()
+		_ = w.Close()
+		return
 	}
 	go o.write(w)
-	return nil
 }
 
-func (o *fakeOffer) destroy() error {
+func (o *fakeOffer) destroy() {
 	o.destroyed = true
-	return nil
 }
 
 // newTestDevice builds a core over fakes; invoke runs inline on the
 // reading goroutine, so tests synchronize through channels.
 func newTestDevice(carried selectionSet) (*Device, *fakeManager, *fakeDevice) {
+	return newConnectedDevice(carried, &fakeConnection{})
+}
+
+func newConnectedDevice(carried selectionSet, conn *fakeConnection) (*Device, *fakeManager, *fakeDevice) {
 	mgr := &fakeManager{}
 	dev := &fakeDevice{}
-	d := newDevice(binding{proto: ProtocolExt, carried: carried, mgr: mgr}, func(fn func()) { fn() }, func(fn func()) error {
-		dev.syncs = append(dev.syncs, fn)
-		return nil
-	})
+	d := newDevice(binding{proto: ProtocolExt, carried: carried, mgr: mgr}, func(fn func()) { fn() }, conn)
 	d.dev = dev
 	return d, mgr, dev
 }
@@ -571,15 +576,36 @@ func TestFinishedRetiresEverything(t *testing.T) {
 	}
 }
 
-func TestSourceCreationFailureReachesNoWire(t *testing.T) {
-	d, mgr, dev := newTestDevice(setOf(Clipboard, Primary))
-	mgr.fail = errors.New("boom")
+func TestAnEndedConnectionFailsWhatIsAskedOfIt(t *testing.T) {
+	conn := &fakeConnection{}
+	d, mgr, _ := newConnectedDevice(setOf(Clipboard, Primary), conn)
+	announce(d, Primary, &fakeOffer{}, mediatype.Text)
+	conn.err = errors.New("backlog full")
 
-	if _, err := d.SetSelection(Clipboard, textSource("a", mediatype.Text)); err == nil {
-		t.Fatal("a failed source creation was not reported")
+	if c, err := d.SetSelection(Clipboard, textSource("a", mediatype.Text)); !errors.Is(err, conn.err) || c != nil {
+		t.Errorf("SetSelection = %v, %v, want no claim and %v", c, err, conn.err)
 	}
-	if len(dev.selections) != 0 {
-		t.Fatal("a failed claim still set the selection")
+	if len(mgr.sources) != 1 || !mgr.sources[0].destroyed || len(d.sources) != 0 {
+		t.Error("the failed claim kept its source")
+	}
+	if err := d.ClearSelection(Clipboard); !errors.Is(err, conn.err) {
+		t.Errorf("ClearSelection = %v, want %v", err, conn.err)
+	}
+	if r, err := d.Offer(Primary).Receive(mediatype.Text); !errors.Is(err, conn.err) || r != nil {
+		t.Errorf("Receive = %v, %v, want no file and %v", r, err, conn.err)
+	}
+}
+
+func TestAMimeTypeTooLongForTheWireIsRefused(t *testing.T) {
+	d, mgr, _ := newTestDevice(setOf(Clipboard))
+	if _, err := d.SetSelection(Clipboard, textSource("a", strings.Repeat("m", wl.MaxString))); err != nil {
+		t.Errorf("a mime type of the longest size: %v", err)
+	}
+	if _, err := d.SetSelection(Clipboard, textSource("a", strings.Repeat("m", wl.MaxString+1))); err == nil {
+		t.Error("a mime type past the longest was offered")
+	}
+	if len(mgr.sources) != 1 {
+		t.Errorf("%d sources created, want the refused one never made", len(mgr.sources))
 	}
 }
 
@@ -741,15 +767,16 @@ func TestSendRequestsCloseTheirFds(t *testing.T) {
 // AfterSync hands fn to the session's sync while the device lives, and
 // fails with ErrFinished, queueing nothing, once it was retired.
 func TestAfterSyncWaitsForTheCompositorUntilTheDeviceFinished(t *testing.T) {
-	d, _, dev := newTestDevice(setOf(Clipboard, Primary))
+	conn := &fakeConnection{}
+	d, _, _ := newConnectedDevice(setOf(Clipboard, Primary), conn)
 	ran := false
 	if err := d.AfterSync(func() { ran = true }); err != nil {
 		t.Fatalf("AfterSync on a live device: %v", err)
 	}
-	if ran || len(dev.syncs) != 1 {
-		t.Fatalf("ran %v with %d syncs queued, want it waiting on one", ran, len(dev.syncs))
+	if ran || len(conn.syncs) != 1 {
+		t.Fatalf("ran %v with %d syncs queued, want it waiting on one", ran, len(conn.syncs))
 	}
-	dev.syncs[0]()
+	conn.syncs[0]()
 	if !ran {
 		t.Fatal("the sync's answer did not run fn")
 	}
@@ -757,7 +784,7 @@ func TestAfterSyncWaitsForTheCompositorUntilTheDeviceFinished(t *testing.T) {
 	if err := d.AfterSync(func() { t.Error("ran after the device finished") }); !errors.Is(err, ErrFinished) {
 		t.Fatalf("AfterSync on a finished device = %v, want ErrFinished", err)
 	}
-	if len(dev.syncs) != 1 {
-		t.Fatalf("%d syncs queued, want none past the first", len(dev.syncs))
+	if len(conn.syncs) != 1 {
+		t.Fatalf("%d syncs queued, want none past the first", len(conn.syncs))
 	}
 }

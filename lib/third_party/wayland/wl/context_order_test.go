@@ -31,10 +31,7 @@ func TestNewIdsReachTheWireInOrder(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := 0; i < perWorker; i++ {
-				if _, err := display.Sync(); err != nil {
-					t.Error(err)
-					return
-				}
+				display.Sync()
 			}
 		}()
 	}
@@ -86,9 +83,7 @@ func TestNilObjectArgument(t *testing.T) {
 	dev := &DataDevice{}
 	dev.SetContext(ctx)
 	dev.SetId(5)
-	if err := dev.SetSelection(nil, 42); err != nil {
-		t.Fatal(err)
-	}
+	dev.SetSelection(nil, 42)
 	msg := make([]byte, 16) // object, size<<16|opcode, source, serial
 	if _, err := io.ReadFull(reader, msg); err != nil {
 		t.Fatal(err)

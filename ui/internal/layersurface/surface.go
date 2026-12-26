@@ -120,7 +120,7 @@ type Margins struct {
 
 // Set applies the margins to the layer surface.
 func (m Margins) Set(ls *wlr.ZwlrLayerSurfaceV1) {
-	_ = ls.SetMargin(m.Top, m.Right, m.Bottom, m.Left)
+	ls.SetMargin(m.Top, m.Right, m.Bottom, m.Left)
 }
 
 // Surface is one layer surface and its configure handshake.
@@ -156,27 +156,16 @@ func New(shell Shell, surf *wl.Surface, output *wl.Output, cfg Config) (*Surface
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
-	ls, err := shell.LayerShell().GetLayerSurface(surf, output, uint32(cfg.Layer), cfg.Namespace)
-	if err != nil {
-		return nil, fmt.Errorf("layersurface: get_layer_surface: %w", err)
-	}
+	ls := shell.LayerShell().GetLayerSurface(surf, output, uint32(cfg.Layer), cfg.Namespace)
 	s := &Surface{WLSurface: surf, Layer: ls, cfg: cfg}
 	ls.AddConfigureHandler(s)
 	ls.AddClosedHandler(s)
 
-	if err := ls.SetSize(cfg.Width, cfg.Height); err != nil {
-		return nil, fmt.Errorf("layersurface: set_size: %w", err)
-	}
-	if err := ls.SetAnchor(uint32(cfg.Anchor)); err != nil {
-		return nil, fmt.Errorf("layersurface: set_anchor: %w", err)
-	}
-	if err := ls.SetExclusiveZone(cfg.ExclusiveZone); err != nil {
-		return nil, fmt.Errorf("layersurface: set_exclusive_zone: %w", err)
-	}
+	ls.SetSize(cfg.Width, cfg.Height)
+	ls.SetAnchor(uint32(cfg.Anchor))
+	ls.SetExclusiveZone(cfg.ExclusiveZone)
 	cfg.Margin.Set(ls)
-	if err := ls.SetKeyboardInteractivity(uint32(cfg.Keyboard)); err != nil {
-		return nil, fmt.Errorf("layersurface: set_keyboard_interactivity: %w", err)
-	}
+	ls.SetKeyboardInteractivity(uint32(cfg.Keyboard))
 	return s, nil
 }
 
@@ -199,8 +188,8 @@ func (c Config) validate() error {
 // rule as the initial size applies and is enforced locally; the size
 // is double-buffered on the wire, so it lands with the next commit.
 func (s *Surface) SetSize(width, height uint32) (Sent, error) {
-	return s.change(func(c Config) Config { c.Width, c.Height = width, height; return c }, "set_size",
-		func() error { return s.Layer.SetSize(width, height) })
+	return s.change(func(c Config) Config { c.Width, c.Height = width, height; return c },
+		func() { s.Layer.SetSize(width, height) })
 }
 
 // SetAnchor re-anchors the surface after creation (gtk4-layer-shell
@@ -208,8 +197,8 @@ func (s *Surface) SetSize(width, height uint32) (Sent, error) {
 // top edge to the bottom. The auto-axis rule is checked against the
 // current size; the change lands with the next commit.
 func (s *Surface) SetAnchor(a Anchor) (Sent, error) {
-	return s.change(func(c Config) Config { c.Anchor = a; return c }, "set_anchor",
-		func() error { return s.Layer.SetAnchor(uint32(a)) })
+	return s.change(func(c Config) Config { c.Anchor = a; return c },
+		func() { s.Layer.SetAnchor(uint32(a)) })
 }
 
 // Reshape changes the anchor and the size together, validated as one
@@ -217,26 +206,24 @@ func (s *Surface) SetAnchor(a Anchor) (Sent, error) {
 // one of its anchors, which SetAnchor and SetSize alone would each
 // refuse. Both requests land with the next commit.
 func (s *Surface) Reshape(a Anchor, width, height uint32) (Sent, error) {
-	return s.change(func(c Config) Config { c.Anchor, c.Width, c.Height = a, width, height; return c }, "reshape",
-		func() error {
-			if err := s.Layer.SetSize(width, height); err != nil {
-				return err
-			}
-			return s.Layer.SetAnchor(uint32(a))
+	return s.change(func(c Config) Config { c.Anchor, c.Width, c.Height = a, width, height; return c },
+		func() {
+			s.Layer.SetSize(width, height)
+			s.Layer.SetAnchor(uint32(a))
 		})
 }
 
 // SetMargin changes the distances from the anchored edges.
 func (s *Surface) SetMargin(m Margins) (Sent, error) {
-	return s.change(func(c Config) Config { c.Margin = m; return c }, "set_margin",
-		func() error { return s.Layer.SetMargin(m.Top, m.Right, m.Bottom, m.Left) })
+	return s.change(func(c Config) Config { c.Margin = m; return c },
+		func() { s.Layer.SetMargin(m.Top, m.Right, m.Bottom, m.Left) })
 }
 
 // SetExclusiveZone changes the reserved space along the anchored edge
 // (a bar auto-hiding gives its zone back).
 func (s *Surface) SetExclusiveZone(zone int32) (Sent, error) {
-	return s.change(func(c Config) Config { c.ExclusiveZone = zone; return c }, "set_exclusive_zone",
-		func() error { return s.Layer.SetExclusiveZone(zone) })
+	return s.change(func(c Config) Config { c.ExclusiveZone = zone; return c },
+		func() { s.Layer.SetExclusiveZone(zone) })
 }
 
 // SetLayer moves the surface to another stack layer (layer shell v2).
@@ -244,8 +231,8 @@ func (s *Surface) SetLayer(l Layer) (Sent, error) {
 	if max(s.cfg.shellVersion, 1) < versionSetLayer {
 		return false, fmt.Errorf("%w: set_layer needs v%d", ErrShellTooOld, versionSetLayer)
 	}
-	return s.change(func(c Config) Config { c.Layer = l; return c }, "set_layer",
-		func() error { return s.Layer.SetLayer(uint32(l)) })
+	return s.change(func(c Config) Config { c.Layer = l; return c },
+		func() { s.Layer.SetLayer(uint32(l)) })
 }
 
 // Sent reports whether a runtime change went to the compositor: a
@@ -257,7 +244,7 @@ type Sent bool
 // config, refuse on a closed surface, skip a change to the current
 // state, send, record. The properties are double-buffered, so they
 // land with the next commit.
-func (s *Surface) change(edit func(Config) Config, request string, send func() error) (Sent, error) {
+func (s *Surface) change(edit func(Config) Config, send func()) (Sent, error) {
 	next := edit(s.cfg)
 	if err := next.validate(); err != nil {
 		return false, err
@@ -268,9 +255,7 @@ func (s *Surface) change(edit func(Config) Config, request string, send func() e
 	if next == s.cfg {
 		return false, nil
 	}
-	if err := send(); err != nil {
-		return false, fmt.Errorf("layersurface: %s: %w", request, err)
-	}
+	send()
 	s.cfg = next
 	return true, nil
 }
@@ -297,11 +282,10 @@ func (s *Surface) SetKeyboardMode(mode KeyboardMode) error {
 	if err := keyboardSupported(mode, s.cfg.shellVersion); err != nil {
 		return err
 	}
-	if err := s.Layer.SetKeyboardInteractivity(uint32(mode)); err != nil {
-		return fmt.Errorf("layersurface: set_keyboard_interactivity: %w", err)
-	}
+	s.Layer.SetKeyboardInteractivity(uint32(mode))
 	s.cfg.Keyboard = mode
-	return s.WLSurface.Commit()
+	s.WLSurface.Commit()
+	return nil
 }
 
 // HandleZwlrLayerSurfaceV1Configure implements the configure handler: it
@@ -315,12 +299,12 @@ func (s *Surface) HandleZwlrLayerSurfaceV1Configure(ev wlr.ZwlrLayerSurfaceV1Con
 // the client destroyed ignores the configures still in flight: the
 // proxy stays registered until the compositor's delete_id, and acking
 // the destroyed object is a fatal protocol error ("invalid object").
-func (s *Surface) configure(serial, width, height uint32, ack func(uint32) error) {
+func (s *Surface) configure(serial, width, height uint32, ack func(uint32)) {
 	if s.destroyed {
 		return
 	}
 	s.applyConfigure(width, height)
-	_ = ack(serial)
+	ack(serial)
 	if s.onConfigured != nil {
 		s.onConfigured()
 	}
@@ -370,7 +354,7 @@ func (s *Surface) Close() {
 		return
 	}
 	s.destroyed = true
-	_ = s.Layer.Destroy()
+	s.Layer.Destroy()
 }
 
 // DestroySurface destroys the layer role, closed by the client or the
@@ -378,7 +362,7 @@ func (s *Surface) Close() {
 func (s *Surface) DestroySurface() {
 	s.Close()
 	if s.WLSurface != nil {
-		_ = s.WLSurface.Destroy()
+		s.WLSurface.Destroy()
 		s.WLSurface = nil
 	}
 }

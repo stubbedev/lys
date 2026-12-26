@@ -303,38 +303,17 @@ func (m *GoMethod) Serialize(num int, s *GoStruct) string {
 			b.WriteString(arg.Type.Serialize())
 		}
 	}
-	b.WriteString(`) (`)
+	b.WriteString(") ")
+	b.WriteString(m.results())
+	b.WriteString("{\n")
+	var outputs []string
 	for _, arg := range m.Args {
 		if arg.IsOutput() {
-			b.WriteString(arg.Type.Serialize())
-			b.WriteString(", ")
+			outputs = append(outputs, "ret"+arg.Name)
+			fmt.Fprintf(&b, "\tret%s := %s\n", arg.Name, arg.Type.SerializeNew())
 		}
 	}
-	b.WriteString(`error) {
-	`)
-	if m.Destructor {
-		b.WriteString("defer p.Unregister()\n")
-	}
-	for _, arg := range m.Args {
-		if arg.IsOutput() {
-			b.WriteString("ret")
-			b.WriteString(arg.Name)
-			b.WriteString(" := ")
-			b.WriteString(arg.Type.SerializeNew())
-		}
-	}
-	b.WriteString(`
-	return `)
-
-	for _, arg := range m.Args {
-		if arg.IsOutput() {
-			b.WriteString("ret")
-			b.WriteString(arg.Name)
-			b.WriteString(", ")
-		}
-	}
-
-	b.WriteString(`p.Context().SendRequest(p, `)
+	b.WriteString("\tp.Context().SendRequest(p, ")
 	fmt.Fprintf(&b, "%d", num)
 	for _, arg := range m.Args {
 		if arg.IsOutput() {
@@ -346,8 +325,33 @@ func (m *GoMethod) Serialize(num int, s *GoStruct) string {
 			b.WriteString(arg.Name)
 		}
 	}
-	b.WriteString(")\n}\n")
+	b.WriteString(")\n")
+	if m.Destructor {
+		b.WriteString("\tp.Unregister()\n")
+	}
+	if len(outputs) > 0 {
+		fmt.Fprintf(&b, "\treturn %s\n", strings.Join(outputs, ", "))
+	}
+	b.WriteString("}\n")
 	return b.String()
+}
+
+// results is the method's result list with the space that follows it: the
+// objects the request creates.
+func (m *GoMethod) results() string {
+	var types []string
+	for _, arg := range m.Args {
+		if arg.IsOutput() {
+			types = append(types, arg.Type.Serialize())
+		}
+	}
+	switch len(types) {
+	case 0:
+		return ""
+	case 1:
+		return types[0] + " "
+	}
+	return "(" + strings.Join(types, ", ") + ") "
 }
 
 type GoEvent struct {

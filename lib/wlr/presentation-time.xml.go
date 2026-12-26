@@ -48,16 +48,16 @@ func NewWpPresentation(ctx *Context) *WpPresentation {
 }
 
 // Destroy unbind from the presentation interface
-func (p *WpPresentation) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpPresentation) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Feedback request presentation feedback information
-func (p *WpPresentation) Feedback(Surface *Surface) (*WpPresentationFeedback, error) {
+func (p *WpPresentation) Feedback(Surface *Surface) *WpPresentationFeedback {
 	retCallback := NewWpPresentationFeedback(p.Context())
-	return retCallback, p.Context().SendRequest(p, 1, Surface, retCallback)
+	p.Context().SendRequest(p, 1, Surface, retCallback)
+	return retCallback
 }
 
 // Dispatch dispatches event for object WpPresentation

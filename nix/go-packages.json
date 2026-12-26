@@ -4579,7 +4579,8 @@
       "desktop/fakeclock",
       "desktop/service/lyswm/lyswmtest",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "lib/wltest"
     ],
     "testExternal": [
       "testing"
@@ -11442,6 +11443,7 @@
       "sync/atomic",
       "syscall",
       "time",
+      "unicode/utf8",
       "unsafe",
       "weak"
     ],
@@ -21514,7 +21516,6 @@
       "desktop/styling",
       "lib/dbusx",
       "lib/render",
-      "lib/third_party/wayland/wl",
       "lib/xcursor",
       "lib/xkb",
       "shell/service/sharepickeripc",
@@ -23123,6 +23124,7 @@
   "ui/internal/datacontrol": {
     "imports": [
       "lib/debug",
+      "lib/third_party/wayland/wl",
       "lib/wlr",
       "ui/internal/wlsession",
       "ui/internal/xfer"
@@ -23165,7 +23167,8 @@
     "testImports": [
       "lib/fdtest",
       "lib/mediatype",
-      "lib/waittest"
+      "lib/waittest",
+      "lib/wltest"
     ],
     "testExternal": [
       "bytes",
@@ -23423,14 +23426,12 @@
   },
   "ui/internal/presentpace": {
     "imports": [
-      "lib/debug",
       "lib/third_party/wayland/wl",
       "lib/wlr",
       "ui/internal/framepace",
       "ui/internal/wlsession"
     ],
     "external": [
-      "errors",
       "time"
     ],
     "testExternal": [
@@ -23496,12 +23497,9 @@
     ],
     "external": [
       "errors",
-      "fmt",
       "image"
     ],
     "testExternal": [
-      "net",
-      "path/filepath",
       "testing"
     ]
   },

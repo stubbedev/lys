@@ -28,16 +28,16 @@ func NewZxdgExporterV2(ctx *Context) *ZxdgExporterV2 {
 }
 
 // Destroy destroy the xdg_exporter object
-func (p *ZxdgExporterV2) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZxdgExporterV2) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // ExportToplevel export a toplevel surface
-func (p *ZxdgExporterV2) ExportToplevel(Surface *Surface) (*ZxdgExportedV2, error) {
+func (p *ZxdgExporterV2) ExportToplevel(Surface *Surface) *ZxdgExportedV2 {
 	retId := NewZxdgExportedV2(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Surface)
+	p.Context().SendRequest(p, 1, retId, Surface)
+	return retId
 }
 
 // Dispatch dispatches event for object ZxdgExporterV2
@@ -60,16 +60,16 @@ func NewZxdgImporterV2(ctx *Context) *ZxdgImporterV2 {
 }
 
 // Destroy destroy the xdg_importer object
-func (p *ZxdgImporterV2) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZxdgImporterV2) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // ImportToplevel import a toplevel surface
-func (p *ZxdgImporterV2) ImportToplevel(Handle string) (*ZxdgImportedV2, error) {
+func (p *ZxdgImporterV2) ImportToplevel(Handle string) *ZxdgImportedV2 {
 	retId := NewZxdgImportedV2(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Handle)
+	p.Context().SendRequest(p, 1, retId, Handle)
+	return retId
 }
 
 // Dispatch dispatches event for object ZxdgImporterV2
@@ -100,10 +100,9 @@ func NewZxdgExportedV2(ctx *Context) *ZxdgExportedV2 {
 }
 
 // Destroy unexport the exported surface
-func (p *ZxdgExportedV2) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZxdgExportedV2) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZxdgExportedV2
@@ -172,16 +171,14 @@ func NewZxdgImportedV2(ctx *Context) *ZxdgImportedV2 {
 }
 
 // Destroy destroy the xdg_imported object
-func (p *ZxdgImportedV2) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZxdgImportedV2) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetParentOf set as the parent of some surface
-func (p *ZxdgImportedV2) SetParentOf(Surface *Surface) error {
-
-	return p.Context().SendRequest(p, 1, Surface)
+func (p *ZxdgImportedV2) SetParentOf(Surface *Surface) {
+	p.Context().SendRequest(p, 1, Surface)
 }
 
 // Dispatch dispatches event for object ZxdgImportedV2

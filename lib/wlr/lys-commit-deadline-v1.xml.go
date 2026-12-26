@@ -22,16 +22,16 @@ func NewLysCommitDeadlineManagerV1(ctx *Context) *LysCommitDeadlineManagerV1 {
 }
 
 // Destroy destroy the manager
-func (p *LysCommitDeadlineManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *LysCommitDeadlineManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetDeadline follow a surface's commit deadline
-func (p *LysCommitDeadlineManagerV1) GetDeadline(Surface *Surface) (*LysCommitDeadlineV1, error) {
+func (p *LysCommitDeadlineManagerV1) GetDeadline(Surface *Surface) *LysCommitDeadlineV1 {
 	retId := NewLysCommitDeadlineV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Surface)
+	p.Context().SendRequest(p, 1, retId, Surface)
+	return retId
 }
 
 // Dispatch dispatches event for object LysCommitDeadlineManagerV1
@@ -62,10 +62,9 @@ func NewLysCommitDeadlineV1(ctx *Context) *LysCommitDeadlineV1 {
 }
 
 // Destroy stop following the deadline
-func (p *LysCommitDeadlineV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *LysCommitDeadlineV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object LysCommitDeadlineV1

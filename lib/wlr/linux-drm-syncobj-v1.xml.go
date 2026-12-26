@@ -44,22 +44,23 @@ func NewWpDrmSyncobjManagerV1(ctx *Context) *WpDrmSyncobjManagerV1 {
 }
 
 // Destroy destroy explicit synchronization factory object
-func (p *WpDrmSyncobjManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpDrmSyncobjManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetSurface extend surface interface for explicit synchronization
-func (p *WpDrmSyncobjManagerV1) GetSurface(Surface *Surface) (*WpDrmSyncobjSurfaceV1, error) {
+func (p *WpDrmSyncobjManagerV1) GetSurface(Surface *Surface) *WpDrmSyncobjSurfaceV1 {
 	retId := NewWpDrmSyncobjSurfaceV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Surface)
+	p.Context().SendRequest(p, 1, retId, Surface)
+	return retId
 }
 
 // ImportTimeline import a DRM syncobj timeline
-func (p *WpDrmSyncobjManagerV1) ImportTimeline(Fd uintptr) (*WpDrmSyncobjTimelineV1, error) {
+func (p *WpDrmSyncobjManagerV1) ImportTimeline(Fd uintptr) *WpDrmSyncobjTimelineV1 {
 	retId := NewWpDrmSyncobjTimelineV1(p.Context())
-	return retId, p.Context().SendRequest(p, 2, retId, Fd)
+	p.Context().SendRequest(p, 2, retId, Fd)
+	return retId
 }
 
 // Dispatch dispatches event for object WpDrmSyncobjManagerV1
@@ -82,10 +83,9 @@ func NewWpDrmSyncobjTimelineV1(ctx *Context) *WpDrmSyncobjTimelineV1 {
 }
 
 // Destroy destroy the timeline
-func (p *WpDrmSyncobjTimelineV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpDrmSyncobjTimelineV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object WpDrmSyncobjTimelineV1
@@ -108,22 +108,19 @@ func NewWpDrmSyncobjSurfaceV1(ctx *Context) *WpDrmSyncobjSurfaceV1 {
 }
 
 // Destroy destroy the surface synchronization object
-func (p *WpDrmSyncobjSurfaceV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpDrmSyncobjSurfaceV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetAcquirePoint set the acquire timeline point
-func (p *WpDrmSyncobjSurfaceV1) SetAcquirePoint(Timeline *WpDrmSyncobjTimelineV1, PointHi uint32, PointLo uint32) error {
-
-	return p.Context().SendRequest(p, 1, Timeline, PointHi, PointLo)
+func (p *WpDrmSyncobjSurfaceV1) SetAcquirePoint(Timeline *WpDrmSyncobjTimelineV1, PointHi uint32, PointLo uint32) {
+	p.Context().SendRequest(p, 1, Timeline, PointHi, PointLo)
 }
 
 // SetReleasePoint set the release timeline point
-func (p *WpDrmSyncobjSurfaceV1) SetReleasePoint(Timeline *WpDrmSyncobjTimelineV1, PointHi uint32, PointLo uint32) error {
-
-	return p.Context().SendRequest(p, 2, Timeline, PointHi, PointLo)
+func (p *WpDrmSyncobjSurfaceV1) SetReleasePoint(Timeline *WpDrmSyncobjTimelineV1, PointHi uint32, PointLo uint32) {
+	p.Context().SendRequest(p, 2, Timeline, PointHi, PointLo)
 }
 
 // Dispatch dispatches event for object WpDrmSyncobjSurfaceV1

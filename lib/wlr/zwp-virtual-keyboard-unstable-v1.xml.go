@@ -26,28 +26,24 @@ func NewZwpKeyboardV1(ctx *Context) *ZwpKeyboardV1 {
 }
 
 // Keymap keyboard mapping
-func (p *ZwpKeyboardV1) Keymap(Format uint32, Fd uintptr, Size uint32) error {
-
-	return p.Context().SendRequest(p, 0, Format, Fd, Size)
+func (p *ZwpKeyboardV1) Keymap(Format uint32, Fd uintptr, Size uint32) {
+	p.Context().SendRequest(p, 0, Format, Fd, Size)
 }
 
 // Key key event
-func (p *ZwpKeyboardV1) Key(Time uint32, Key uint32, State uint32) error {
-
-	return p.Context().SendRequest(p, 1, Time, Key, State)
+func (p *ZwpKeyboardV1) Key(Time uint32, Key uint32, State uint32) {
+	p.Context().SendRequest(p, 1, Time, Key, State)
 }
 
 // Modifiers modifier and group state
-func (p *ZwpKeyboardV1) Modifiers(ModsDepressed uint32, ModsLatched uint32, ModsLocked uint32, Group uint32) error {
-
-	return p.Context().SendRequest(p, 2, ModsDepressed, ModsLatched, ModsLocked, Group)
+func (p *ZwpKeyboardV1) Modifiers(ModsDepressed uint32, ModsLatched uint32, ModsLocked uint32, Group uint32) {
+	p.Context().SendRequest(p, 2, ModsDepressed, ModsLatched, ModsLocked, Group)
 }
 
 // Destroy destroy the virtual keyboard keyboard object
-func (p *ZwpKeyboardV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 3)
+func (p *ZwpKeyboardV1) Destroy() {
+	p.Context().SendRequest(p, 3)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpKeyboardV1
@@ -70,9 +66,10 @@ func NewZwpKeyboardManagerV1(ctx *Context) *ZwpKeyboardManagerV1 {
 }
 
 // CreateKeyboard Create a new virtual keyboard
-func (p *ZwpKeyboardManagerV1) CreateKeyboard(Seat *Seat) (*ZwpKeyboardV1, error) {
+func (p *ZwpKeyboardManagerV1) CreateKeyboard(Seat *Seat) *ZwpKeyboardV1 {
 	retId := NewZwpKeyboardV1(p.Context())
-	return retId, p.Context().SendRequest(p, 0, Seat, retId)
+	p.Context().SendRequest(p, 0, Seat, retId)
+	return retId
 }
 
 // Dispatch dispatches event for object ZwpKeyboardManagerV1

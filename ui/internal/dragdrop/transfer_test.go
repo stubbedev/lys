@@ -22,9 +22,8 @@ type capturingOffer struct {
 	onReceive func(fd uintptr)
 }
 
-func (c *capturingOffer) Receive(mimeType string, fd uintptr) error {
+func (c *capturingOffer) Receive(mimeType string, fd uintptr) {
 	c.onReceive(fd)
-	return c.receiveErr
 }
 
 // fakeSourceWriter adapts a payload into the Content provider shape.

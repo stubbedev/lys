@@ -108,12 +108,30 @@ integration choice rather than an upstream bug.
 client's loop inside `WriteMsgUnix`, with `sendMu` held. Every write is now one
 non-blocking `sendmsg`; what the socket does not take stays in the buffer,
 `Flush` reports it, `WaitWritable` waits for room, `Backlog` lets a frame loop
-skip a frame, and past `maxBacklog` a request fails with `ErrContextBacklogFull`.
+skip a frame, and past `maxBacklog` the connection ends with
+`ErrContextBacklogFull`.
 Reads flush first, so a blocking read never parks with requests waiting. With
 requests staying in the buffer past their call, the context holds a duplicate of
 every fd until it is sent. `SetBuffered` makes every request wait for a flush,
 not only `CommitDeferred`'s; it is opt-in, since a client that never reads
 (`vinput`) has nothing else to flush it. `sockFD` is gone: only tests used it.
+
+### A failed request ends the connection
+
+Not upstream yet.
+
+`wl/request.go`, `wl/context.go`, `wl/event.go`, `wl/sock_linux.go`,
+`cmd/wayland-scanner`, and every binding it generates: each request method
+returned an error that callers dropped, some failures were kept for the next
+request and others (no connection, an argument that cannot be encoded, an fd
+that cannot be duplicated) reached only the dropped result, and a client that
+only dispatches heard of none of them. As in libwayland, a request method now
+returns nothing but the object it creates, and the first request to fail ends
+the connection: `Err` and `Flush` return its error, later requests are dropped
+and do not replace it, and a read or a wait, one already parked too, returns it
+once what the compositor had sent is dispatched. An oversized request being fatal,
+`CheckStrings` and `ClipString` bound the strings whose length a client does not
+choose. `wl/failure_test.go` holds the tests.
 
 ### A read allocates nothing
 

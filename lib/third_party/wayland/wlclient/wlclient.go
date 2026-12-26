@@ -192,8 +192,7 @@ func ShmAddListener(p *wl.Shm, data wl.ShmFormatHandler) {
 }
 func RegionDestroy(p *wl.Region) {
 	wl.DeleteUserData(p)
-	_ = p.Destroy() // Ignore error during cleanup
-	p.Unregister()
+	p.Destroy()
 }
 func CallbackDestroy(p *wl.Callback) {
 	wl.DeleteUserData(p)
@@ -202,8 +201,7 @@ func CallbackDestroy(p *wl.Callback) {
 }
 func SubsurfaceDestroy(p *wl.Subsurface) {
 	wl.DeleteUserData(p)
-	_ = p.Destroy() // Ignore error during cleanup
-	p.Unregister()
+	p.Destroy()
 }
 func DataDeviceDestroy(p *wl.DataDevice) {
 	wl.DeleteUserData(p)
@@ -283,21 +281,21 @@ func RegistryBindCompositorInterface(r *wl.Registry, name uint32, version uint32
 	ctx, _ := wl.GetUserData[wl.Context](r)
 
 	c := wl.NewCompositor(ctx)
-	_ = r.Bind(name, CompositorInterface, version, c)
+	r.Bind(name, CompositorInterface, version, c)
 	return c
 }
 
 func RegistryBindShmInterface(r *wl.Registry, name uint32, version uint32) *wl.Shm {
 	ctx, _ := wl.GetUserData[wl.Context](r)
 	s := wl.NewShm(ctx)
-	_ = r.Bind(name, ShmInterface, version, s)
+	r.Bind(name, ShmInterface, version, s)
 	return s
 }
 
 func RegistryBindSubcompositorInterface(r *wl.Registry, name uint32, version uint32) *wl.Subcompositor {
 	ctx, _ := wl.GetUserData[wl.Context](r)
 	s := wl.NewSubcompositor(ctx)
-	_ = r.Bind(name, "wl_subcompositor", version, s)
+	r.Bind(name, "wl_subcompositor", version, s)
 	return s
 }
 
@@ -308,35 +306,35 @@ func RegistryBindDataDeviceManagerInterface(
 ) *wl.DataDeviceManager {
 	ctx, _ := wl.GetUserData[wl.Context](r)
 	d := wl.NewDataDeviceManager(ctx)
-	_ = r.Bind(name, "wl_data_device_manager", version, d)
+	r.Bind(name, "wl_data_device_manager", version, d)
 	return d
 }
 
 func RegistryBindOutputInterface(r *wl.Registry, name uint32, version uint32) *wl.Output {
 	ctx, _ := wl.GetUserData[wl.Context](r)
 	d := wl.NewOutput(ctx)
-	_ = r.Bind(name, OutputInterface, version, d)
+	r.Bind(name, OutputInterface, version, d)
 	return d
 }
 
 func RegistryBindSeatInterface(r *wl.Registry, name uint32, version uint32) *wl.Seat {
 	ctx, _ := wl.GetUserData[wl.Context](r)
 	d := wl.NewSeat(ctx)
-	_ = r.Bind(name, SeatInterface, version, d)
+	r.Bind(name, SeatInterface, version, d)
 	return d
 }
 
 func RegistryBindWmBaseInterface(r *wl.Registry, name uint32, version uint32) *xdg.WmBase {
 	ctx, _ := wl.GetUserData[wl.Context](r)
 	d := xdg.NewShell(ctx)
-	_ = r.Bind(name, WmBaseInterface, version, d)
+	r.Bind(name, WmBaseInterface, version, d)
 	return d
 }
 
 func DisplayConnect(name []byte) (*wl.Display, error) {
 	return wl.Connect(string(name))
 }
-func DisplayGetRegistry(d *wl.Display) (*wl.Registry, error) {
+func DisplayGetRegistry(d *wl.Display) *wl.Registry {
 	return d.GetRegistry()
 }
 
@@ -348,13 +346,7 @@ func DisplayRun(d *wl.Display) (err error) {
 	return err
 }
 func DisplayRoundtrip(d *wl.Display) error {
-	cb, err := d.Sync()
-	if err != nil {
-		return err
-	}
-
-	err = d.Context().RunTill(cb)
-	return err
+	return d.Context().RunTill(d.Sync())
 }
 func DisplayDisconnect(display *wl.Display) {
 	display.Context().Close()

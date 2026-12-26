@@ -26,9 +26,7 @@ func (s *Session) SessionLockManager() *wlr.SessionLockManagerV1 { return s.sess
 func (s *Session) bindSessionLockManager(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewSessionLockManagerV1(ctx)
-	if !s.bindOptional(ev, maxSessionLockVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, maxSessionLockVersion, mgr)
 	s.sessionLockMgr = mgr
 	debug.Log("shell", "ext-session-lock-v1 bound")
 }

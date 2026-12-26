@@ -31,16 +31,16 @@ func NewZwlrOutputPowerManagerV1(ctx *Context) *ZwlrOutputPowerManagerV1 {
 }
 
 // GetOutputPower get a power management for an output
-func (p *ZwlrOutputPowerManagerV1) GetOutputPower(Output *Output) (*ZwlrOutputPowerV1, error) {
+func (p *ZwlrOutputPowerManagerV1) GetOutputPower(Output *Output) *ZwlrOutputPowerV1 {
 	retId := NewZwlrOutputPowerV1(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId, Output)
+	p.Context().SendRequest(p, 0, retId, Output)
+	return retId
 }
 
 // Destroy destroy the manager
-func (p *ZwlrOutputPowerManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwlrOutputPowerManagerV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwlrOutputPowerManagerV1
@@ -73,16 +73,14 @@ func NewZwlrOutputPowerV1(ctx *Context) *ZwlrOutputPowerV1 {
 }
 
 // SetMode Set an outputs power save mode
-func (p *ZwlrOutputPowerV1) SetMode(Mode uint32) error {
-
-	return p.Context().SendRequest(p, 0, Mode)
+func (p *ZwlrOutputPowerV1) SetMode(Mode uint32) {
+	p.Context().SendRequest(p, 0, Mode)
 }
 
 // Destroy destroy this power management
-func (p *ZwlrOutputPowerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwlrOutputPowerV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwlrOutputPowerV1

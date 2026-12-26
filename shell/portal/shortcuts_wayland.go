@@ -89,17 +89,13 @@ func (w *waylandHotkeys) bind(key, appID, description string, trigger app.Accel)
 			return
 		}
 		var k *app.Hotkey
-		k, err = h.NewHotkey(description, app.HotkeyEvents{
+		k = h.NewHotkey(description, app.HotkeyEvents{
 			Pressed: func(pressed bool) { go w.events.pressed(key, pressed) },
 			Revoked: func(message string) {
 				k.Destroy()
 				go w.events.revoked(key, message)
 			},
 		})
-		if err != nil {
-			reply(bound{err: err})
-			return
-		}
 		answered := func(err error) {
 			if err != nil {
 				k.Destroy()

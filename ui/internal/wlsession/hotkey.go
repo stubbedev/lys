@@ -64,23 +64,23 @@ func (e *HotkeyDeniedError) Error() string {
 // hotkeyManagerAPI is the request side of xx_hotkey_manager_v1, seen
 // through a narrow interface so tests can record the requests.
 type hotkeyManagerAPI interface {
-	SetAppId(appID string) error
-	CreateHotkey() (hotkeyAPI, error)
-	Destroy() error
+	SetAppId(appID string)
+	CreateHotkey() hotkeyAPI
+	Destroy()
 }
 
 // hotkeyGlobal binds a fresh manager on the advertised global, once per
 // app id.
 type hotkeyGlobal interface {
-	bind() (hotkeyManagerAPI, error)
+	bind() hotkeyManagerAPI
 }
 
 // hotkeyAPI is an xx_hotkey_v1. *wlr.HotkeyV1 satisfies it.
 type hotkeyAPI interface {
-	SetDescription(description string) error
-	SetKeyTrigger(keysym, modifiers uint32) error
-	Commit() error
-	Destroy() error
+	SetDescription(description string)
+	SetKeyTrigger(keysym, modifiers uint32)
+	Commit()
+	Destroy()
 	AddBoundHandler(h wlr.HotkeyV1BoundHandler)
 	AddDeniedHandler(h wlr.HotkeyV1DeniedHandler)
 	AddRevokedHandler(h wlr.HotkeyV1RevokedHandler)
@@ -95,16 +95,12 @@ type wireHotkeyManager struct {
 }
 
 // CreateHotkey implements hotkeyManagerAPI.
-func (m wireHotkeyManager) CreateHotkey() (hotkeyAPI, error) {
-	k, err := m.mgr.CreateHotkey()
-	if err != nil {
-		return nil, err
-	}
-	return k, nil
+func (m wireHotkeyManager) CreateHotkey() hotkeyAPI {
+	return m.mgr.CreateHotkey()
 }
 
 // Destroy implements hotkeyManagerAPI.
-func (m wireHotkeyManager) Destroy() error { return m.mgr.Destroy() }
+func (m wireHotkeyManager) Destroy() { m.mgr.Destroy() }
 
 // wireHotkeyGlobal is the advertised xx_hotkey_manager_v1 global.
 type wireHotkeyGlobal struct {
@@ -113,13 +109,11 @@ type wireHotkeyGlobal struct {
 }
 
 // bind implements hotkeyGlobal.
-func (g wireHotkeyGlobal) bind() (hotkeyManagerAPI, error) {
+func (g wireHotkeyGlobal) bind() hotkeyManagerAPI {
 	ev := g.ev
 	mgr := wlr.NewHotkeyManagerV1(g.registry.Context())
-	if err := g.registry.Bind(ev.Name, ev.Interface, bindVersion(ev.Version, 1), mgr); err != nil {
-		return nil, err
-	}
-	return wireHotkeyManager{mgr: mgr}, nil
+	g.registry.Bind(ev.Name, ev.Interface, bindVersion(ev.Version, 1), mgr)
+	return wireHotkeyManager{mgr: mgr}
 }
 
 // HotkeysAvailable reports whether the compositor offers xx_hotkey_v1.
@@ -136,27 +130,21 @@ func (s *Session) NewHotkeys(appID string) (*Hotkeys, error) {
 	if s.hotkeyGlobal == nil {
 		return nil, ErrHotkeysUnavailable
 	}
-	mgr, err := s.hotkeyGlobal.bind()
-	if err != nil {
-		return nil, fmt.Errorf("wlsession: bind xx_hotkey_manager_v1 for %q: %w", appID, err)
+	if err := wl.CheckStrings(appID); err != nil {
+		return nil, fmt.Errorf("wlsession: hotkeys app id: %w", err)
 	}
+	mgr := s.hotkeyGlobal.bind()
 	if appID != "" {
-		if err := mgr.SetAppId(appID); err != nil {
-			return nil, fmt.Errorf("wlsession: hotkeys app id %q: %w", appID, err)
-		}
+		mgr.SetAppId(appID)
 	}
 	return &Hotkeys{mgr: mgr}, nil
 }
 
 // SetAppId implements hotkeyManagerAPI.
-func (m wireHotkeyManager) SetAppId(appID string) error { return m.mgr.SetAppId(appID) }
+func (m wireHotkeyManager) SetAppId(appID string) { m.mgr.SetAppId(appID) }
 
 // Close destroys the manager; its hotkeys stay valid.
-func (h *Hotkeys) Close() {
-	if err := h.mgr.Destroy(); err != nil {
-		debug.Log("input", "hotkey manager destroy: %v", err)
-	}
-}
+func (h *Hotkeys) Close() { h.mgr.Destroy() }
 
 // HotkeyEvents are what a bound hotkey reports: each press and release
 // of its trigger, and the compositor withdrawing the binding.
@@ -174,15 +162,10 @@ type Hotkey struct {
 
 // NewHotkey creates a hotkey shown as description; nothing fires
 // before a Bind is answered bound.
-func (h *Hotkeys) NewHotkey(description string, events HotkeyEvents) (*Hotkey, error) {
-	req, err := h.mgr.CreateHotkey()
-	if err != nil {
-		return nil, fmt.Errorf("wlsession: create hotkey %q: %w", description, err)
-	}
+func (h *Hotkeys) NewHotkey(description string, events HotkeyEvents) *Hotkey {
+	req := h.mgr.CreateHotkey()
 	if description != "" {
-		if err := req.SetDescription(description); err != nil {
-			return nil, fmt.Errorf("wlsession: describe hotkey %q: %w", description, err)
-		}
+		req.SetDescription(wl.ClipString(description))
 	}
 	k := &Hotkey{req: req, events: events}
 	req.AddBoundHandler(k)
@@ -190,7 +173,7 @@ func (h *Hotkeys) NewHotkey(description string, events HotkeyEvents) (*Hotkey, e
 	req.AddRevokedHandler(k)
 	req.AddTriggeredHandler(k)
 	req.AddReleasedHandler(k)
-	return k, nil
+	return k
 }
 
 // HotkeyModifiers is mods as xx_hotkey_manager_v1.modifiers bits; Caps
@@ -223,12 +206,8 @@ func (k *Hotkey) Bind(sym xkb.Keysym, mods Mods, done func(error)) error {
 	if sym == xkb.KeyNoSymbol {
 		return errors.New("wlsession: hotkey trigger without a key")
 	}
-	if err := k.req.SetKeyTrigger(uint32(sym), HotkeyModifiers(mods)); err != nil {
-		return fmt.Errorf("wlsession: hotkey trigger: %w", err)
-	}
-	if err := k.req.Commit(); err != nil {
-		return fmt.Errorf("wlsession: hotkey commit: %w", err)
-	}
+	k.req.SetKeyTrigger(uint32(sym), HotkeyModifiers(mods))
+	k.req.Commit()
 	k.pending = append(k.pending, done)
 	return nil
 }
@@ -239,9 +218,7 @@ func (k *Hotkey) Destroy() {
 	if k.req == nil {
 		return
 	}
-	if err := k.req.Destroy(); err != nil {
-		debug.Log("input", "hotkey destroy: %v", err)
-	}
+	k.req.Destroy()
 	k.req = nil
 	pending := k.pending
 	k.pending = nil

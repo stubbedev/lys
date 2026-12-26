@@ -28,22 +28,23 @@ func NewZwlrDataControlManagerV1(ctx *Context) *ZwlrDataControlManagerV1 {
 }
 
 // CreateDataSource create a new data source
-func (p *ZwlrDataControlManagerV1) CreateDataSource() (*ZwlrDataControlSourceV1, error) {
+func (p *ZwlrDataControlManagerV1) CreateDataSource() *ZwlrDataControlSourceV1 {
 	retId := NewZwlrDataControlSourceV1(p.Context())
-	return retId, p.Context().SendRequest(p, 0, retId)
+	p.Context().SendRequest(p, 0, retId)
+	return retId
 }
 
 // GetDataDevice get a data device for a seat
-func (p *ZwlrDataControlManagerV1) GetDataDevice(Seat *Seat) (*ZwlrDataControlDeviceV1, error) {
+func (p *ZwlrDataControlManagerV1) GetDataDevice(Seat *Seat) *ZwlrDataControlDeviceV1 {
 	retId := NewZwlrDataControlDeviceV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId, Seat)
+	p.Context().SendRequest(p, 1, retId, Seat)
+	return retId
 }
 
 // Destroy destroy the manager
-func (p *ZwlrDataControlManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 2)
+func (p *ZwlrDataControlManagerV1) Destroy() {
+	p.Context().SendRequest(p, 2)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwlrDataControlManagerV1
@@ -80,22 +81,19 @@ func NewZwlrDataControlDeviceV1(ctx *Context) *ZwlrDataControlDeviceV1 {
 }
 
 // SetSelection copy data to the selection
-func (p *ZwlrDataControlDeviceV1) SetSelection(Source *ZwlrDataControlSourceV1) error {
-
-	return p.Context().SendRequest(p, 0, Source)
+func (p *ZwlrDataControlDeviceV1) SetSelection(Source *ZwlrDataControlSourceV1) {
+	p.Context().SendRequest(p, 0, Source)
 }
 
 // Destroy destroy this data device
-func (p *ZwlrDataControlDeviceV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwlrDataControlDeviceV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // SetPrimarySelection copy data to the primary selection
-func (p *ZwlrDataControlDeviceV1) SetPrimarySelection(Source *ZwlrDataControlSourceV1) error {
-
-	return p.Context().SendRequest(p, 2, Source)
+func (p *ZwlrDataControlDeviceV1) SetPrimarySelection(Source *ZwlrDataControlSourceV1) {
+	p.Context().SendRequest(p, 2, Source)
 }
 
 // Dispatch dispatches event for object ZwlrDataControlDeviceV1
@@ -281,16 +279,14 @@ func NewZwlrDataControlSourceV1(ctx *Context) *ZwlrDataControlSourceV1 {
 }
 
 // Offer add an offered MIME type
-func (p *ZwlrDataControlSourceV1) Offer(MimeType string) error {
-
-	return p.Context().SendRequest(p, 0, MimeType)
+func (p *ZwlrDataControlSourceV1) Offer(MimeType string) {
+	p.Context().SendRequest(p, 0, MimeType)
 }
 
 // Destroy destroy this source
-func (p *ZwlrDataControlSourceV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwlrDataControlSourceV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwlrDataControlSourceV1
@@ -408,16 +404,14 @@ func NewZwlrDataControlOfferV1(ctx *Context) *ZwlrDataControlOfferV1 {
 }
 
 // Receive request that the data is transferred
-func (p *ZwlrDataControlOfferV1) Receive(MimeType string, Fd uintptr) error {
-
-	return p.Context().SendRequest(p, 0, MimeType, Fd)
+func (p *ZwlrDataControlOfferV1) Receive(MimeType string, Fd uintptr) {
+	p.Context().SendRequest(p, 0, MimeType, Fd)
 }
 
 // Destroy destroy this offer
-func (p *ZwlrDataControlOfferV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwlrDataControlOfferV1) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwlrDataControlOfferV1

@@ -36,20 +36,14 @@ func BenchmarkSurfaceFrame(b *testing.B) {
 	reaper := idReaper{ctx}
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := surface.Attach(buffer, 0, 0); err != nil {
-			b.Fatal(err)
-		}
-		if err := surface.DamageBuffer(0, 0, 1920, 1080); err != nil {
-			b.Fatal(err)
-		}
-		cb, err := surface.Frame()
-		if err != nil {
-			b.Fatal(err)
-		}
-		if err := surface.Commit(); err != nil {
-			b.Fatal(err)
-		}
+		surface.Attach(buffer, 0, 0)
+		surface.DamageBuffer(0, 0, 1920, 1080)
+		cb := surface.Frame()
+		surface.Commit()
 		reaper.HandleDisplayDeleteId(DisplayDeleteIdEvent{Id: uint32(cb.Id())})
+	}
+	if err := ctx.Err(); err != nil {
+		b.Fatal(err)
 	}
 	_ = ctx.conn.CloseWrite()
 	<-done
@@ -76,18 +70,12 @@ func TestSurfaceStateWaitsForItsCommit(t *testing.T) {
 	ctx, peer := requestContext(t)
 	defer peer.Close()
 	s := NewSurface(ctx)
-	if err := s.Attach(nil, 1, 2); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.DamageBuffer(0, 0, 640, 480); err != nil {
-		t.Fatal(err)
-	}
+	s.Attach(nil, 1, 2)
+	s.DamageBuffer(0, 0, 640, 480)
 	if _, _, err := syscall.Recvfrom(int(peer.Fd()), make([]byte, 1), syscall.MSG_DONTWAIT); !errors.Is(err, syscall.EAGAIN) {
 		t.Fatalf("surface state reached the socket before its commit: %v", err)
 	}
-	if err := s.Commit(); err != nil {
-		t.Fatal(err)
-	}
+	s.Commit()
 	for _, want := range []uint32{surfaceAttach, surfaceDamageBuffer, surfaceCommit} {
 		id, op, _ := readMessage(t, peer)
 		if id != uint32(s.Id()) || op != want {
@@ -102,12 +90,8 @@ func TestOtherRequestsKeepTheOrder(t *testing.T) {
 	ctx, peer := requestContext(t)
 	defer peer.Close()
 	s, dev := NewSurface(ctx), NewDataDevice(ctx)
-	if err := s.Damage(0, 0, 1, 1); err != nil {
-		t.Fatal(err)
-	}
-	if err := dev.SetSelection(nil, 7); err != nil {
-		t.Fatal(err)
-	}
+	s.Damage(0, 0, 1, 1)
+	dev.SetSelection(nil, 7)
 	if id, op, _ := readMessage(t, peer); id != uint32(s.Id()) || op != surfaceDamage {
 		t.Fatalf("first message: object %d opcode %d", id, op)
 	}
@@ -137,15 +121,9 @@ func TestAFlushLargerThanTheSocketBufferFinishes(t *testing.T) {
 	sent := make(chan error, 1)
 	go func() {
 		for range rounds {
-			if err := s.Damage(0, 0, 1, 1); err != nil {
-				sent <- err
-				return
-			}
+			s.Damage(0, 0, 1, 1)
 		}
-		if err := s.Commit(); err != nil {
-			sent <- err
-			return
-		}
+		s.Commit()
 		for {
 			pending, err := ctx.Flush()
 			if err != nil || !pending {
@@ -192,9 +170,7 @@ func TestWaitWritableSeesRoomMadeBeforeItWaits(t *testing.T) {
 		if queued > 1<<20 {
 			t.Fatal("the socket never filled")
 		}
-		if err := s.Damage(0, 0, 1, 1); err != nil {
-			t.Fatal(err)
-		}
+		s.Damage(0, 0, 1, 1)
 		queued += damageSize
 	}
 	if _, err := io.ReadFull(peer, make([]byte, queued-ctx.Backlog())); err != nil {
@@ -216,9 +192,7 @@ func TestStringAndArrayWireForm(t *testing.T) {
 	ctx, peer := requestContext(t)
 	defer peer.Close()
 	src := NewDataSource(ctx)
-	if err := ctx.SendRequest(src, 0, "abc", []int32{5, 6}, uint32(9)); err != nil {
-		t.Fatal(err)
-	}
+	ctx.SendRequest(src, 0, "abc", []int32{5, 6}, uint32(9))
 	_, _, body := readMessage(t, peer)
 	want := []byte{}
 	want = binary.NativeEndian.AppendUint32(want, 4)
@@ -235,15 +209,15 @@ func TestStringAndArrayWireForm(t *testing.T) {
 func TestABadArgumentSendsNothing(t *testing.T) {
 	ctx, peer := requestContext(t)
 	defer peer.Close()
-	s := NewSurface(ctx)
-	if err := ctx.SendRequest(s, 2, 3.5); err == nil {
+	ctx.SendRequest(NewSurface(ctx), 2, uint32(1), 3.5)
+	if ctx.Err() == nil {
 		t.Fatal("a float64 argument was accepted")
 	}
-	if err := s.Commit(); err != nil {
+	if err := ctx.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, op, _ := readMessage(t, peer); op != surfaceCommit {
-		t.Fatalf("opcode %d, want the commit alone", op)
+	if n, err := peer.Read(make([]byte, 1)); n != 0 || !errors.Is(err, io.EOF) {
+		t.Fatalf("the peer read %d bytes, %v, want none of the request", n, err)
 	}
 }
 
@@ -271,19 +245,11 @@ func TestABurstOfRequestsIsOneWrite(t *testing.T) {
 	}
 	before := ctx.sends
 	for i := range 8 {
-		if err := r.Add(0, int32(i), 8, 8); err != nil {
-			t.Fatal(err)
-		}
-		if err := dev.SetSelection(nil, uint32(i)); err != nil {
-			t.Fatal(err)
-		}
+		r.Add(0, int32(i), 8, 8)
+		dev.SetSelection(nil, uint32(i))
 	}
-	if err := s.SetInputRegion(r); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Commit(); err != nil {
-		t.Fatal(err)
-	}
+	s.SetInputRegion(r)
+	s.Commit()
 	if n := ctx.sends - before; n != 0 {
 		t.Fatalf("%d writes before the flush", n)
 	}
@@ -313,9 +279,7 @@ func TestABufferedFdOutlivesTheCallersCopy(t *testing.T) {
 	}
 	defer r.Close()
 	dev := NewDataOffer(ctx)
-	if err := dev.Receive("text/plain", w.Fd()); err != nil {
-		t.Fatal(err)
-	}
+	dev.Receive("text/plain", w.Fd())
 	w.Close()
 	if pending, err := ctx.Flush(); pending || err != nil {
 		t.Fatalf("Flush: pending %v, %v", pending, err)
@@ -351,13 +315,10 @@ func TestRequestsToAPeerThatNeverReadsAllReturn(t *testing.T) {
 	s := NewSurface(ctx)
 	returned := make(chan error, 1)
 	go func() {
-		var last error
 		for range 200000 {
-			if err := s.Commit(); err != nil {
-				last = err
-			}
+			s.Commit()
 		}
-		returned <- last
+		returned <- ctx.Err()
 	}()
 	select {
 	case err := <-returned:
@@ -401,7 +362,8 @@ func TestAProtocolErrorIsReadAfterAWriteHitTheClosedSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	peer.Close()
-	if err := s.Commit(); err == nil {
+	s.Commit()
+	if ctx.Err() == nil {
 		t.Fatal("a commit to a closed socket reported nothing")
 	}
 	if err := ctx.Run(); err != nil && !errors.Is(err, ErrContextRunProtocolError) {
@@ -425,18 +387,17 @@ func TestARefusedNewIdRequestBlocksNoLaterOne(t *testing.T) {
 	ctx.forgetUnsent(surface.Id())
 	filler := make([]byte, 60000)
 	for ctx.Backlog() < maxBacklog {
-		if err := ctx.SendRequest(surface, 2, string(filler)); err != nil {
-			t.Fatal(err)
-		}
+		ctx.SendRequest(surface, 2, string(filler))
 	}
 	returned := make(chan error, 1)
 	go func() {
-		if _, err := surface.Frame(); !errors.Is(err, ErrContextBacklogFull) {
+		surface.Frame()
+		if err := ctx.Err(); !errors.Is(err, ErrContextBacklogFull) {
 			returned <- fmt.Errorf("the refused frame request: %w", err)
 			return
 		}
-		_, err := display.Sync()
-		returned <- err
+		display.Sync()
+		returned <- ctx.Err()
 	}()
 	select {
 	case err := <-returned:
@@ -459,17 +420,10 @@ func TestARealWireFrameAllocatesNothing(t *testing.T) {
 	ctx.SetBuffered(true)
 	var handled frameDone
 	frame := func() {
-		if err := surface.Attach(buffer, 0, 0); err != nil {
-			t.Fatal(err)
-		}
-		cb, err := surface.Frame()
-		if err != nil {
-			t.Fatal(err)
-		}
+		surface.Attach(buffer, 0, 0)
+		cb := surface.Frame()
 		cb.AddDoneHandler(&handled)
-		if err := surface.Commit(); err != nil {
-			t.Fatal(err)
-		}
+		surface.Commit()
 		if _, err := ctx.Flush(); err != nil {
 			t.Fatal(err)
 		}
@@ -527,9 +481,7 @@ func fillSocket(t *testing.T, ctx *Context) {
 	t.Helper()
 	s := NewSurface(ctx)
 	for {
-		if err := s.Commit(); err != nil {
-			t.Fatal(err)
-		}
+		s.Commit()
 		if ctx.Backlog() > 0 {
 			return
 		}
@@ -550,9 +502,7 @@ func TestAQueuedFdIsTheOriginalFileHoweverItsNumberIsReused(t *testing.T) {
 	defer r.Close()
 	number := ends[1]
 	defer syscall.Close(number)
-	if err := NewDataOffer(ctx).Receive("text/plain", uintptr(number)); err != nil {
-		t.Fatal(err)
-	}
+	NewDataOffer(ctx).Receive("text/plain", uintptr(number))
 	if ctx.Backlog() == 0 {
 		t.Fatal("the fd's request was not queued behind the full socket")
 	}
@@ -651,9 +601,7 @@ func TestQueuedFdsAreClosedOnceSentAndWithTheConnection(t *testing.T) {
 		defer f.Close()
 		ctx.SetBuffered(true)
 		defer ctx.SetBuffered(false)
-		if err := NewDataOffer(ctx).Receive("text/plain", f.Fd()); err != nil {
-			t.Fatal(err)
-		}
+		NewDataOffer(ctx).Receive("text/plain", f.Fd())
 		if len(ctx.outFDs) != 1 {
 			t.Fatalf("%d fds queued, want 1", len(ctx.outFDs))
 		}

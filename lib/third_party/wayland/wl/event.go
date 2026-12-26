@@ -89,8 +89,16 @@ func (ctx *Context) fill(n int) ([]byte, error) {
 	return ctx.in[ctx.inStart : ctx.inStart+n], nil
 }
 
+// readOnce flushes what the read may be waiting on the answer to, then reads
+// once. When writing has ended, what the compositor sent before, a protocol
+// error above all, is still there to read, but nothing says more will come: it
+// reads without waiting, and fails with Err once nothing is left. Writing that
+// ends while it waits wakes it, having read nothing.
 func (ctx *Context) readOnce(n int, mode recvMode) error {
-	ctx.flushBeforeRead()
+	_, sendErr := ctx.Flush()
+	if sendErr != nil {
+		mode = recvNow
+	}
 	if ctx.inStart > 0 {
 		ctx.in = ctx.in[:copy(ctx.in, ctx.in[ctx.inStart:])]
 		ctx.inStart = 0
@@ -104,6 +112,12 @@ func (ctx *Context) readOnce(n int, mode recvMode) error {
 	if m > 0 {
 		ctx.in = ctx.in[:len(ctx.in)+m]
 	}
+	switch {
+	case sendErr != nil && errors.Is(err, errNothingToRead):
+		return sendErr
+	case sendErr == nil && errors.Is(err, stdos.ErrDeadlineExceeded) && ctx.Err() != nil:
+		return nil
+	}
 	return err
 }
 
@@ -116,7 +130,8 @@ func (ctx *Context) Buffered() bool {
 
 // ReadReady reads once from the socket when it has data, without
 // blocking, and reports whether it did; Buffered then says whether the
-// read completed an event. A peer that hung up reads as io.EOF.
+// read completed an event. A peer that hung up reads as io.EOF, and a
+// connection a failed request ended, once nothing is left to read, as Err.
 func (ctx *Context) ReadReady() (bool, error) {
 	if err := ctx.unusable(); err != nil {
 		return false, err
@@ -144,19 +159,36 @@ const (
 // errNothingToRead is a recvNow read of a socket with no data waiting.
 var errNothingToRead = errors.New("wl: nothing to read")
 
-// WaitReadable blocks until the socket has data or is closed; a wakeup
-// with nothing to read is possible. It is the one call that may run
-// alongside the context's others, so a caller can wait for events without
-// holding the lock that serializes them. Close on another goroutine wakes
-// it with ErrContextClosed.
+// WaitReadable blocks until the socket has data, a request fails or the
+// context is closed; a wakeup with nothing to read is possible. It is the
+// one call that may run alongside the context's others, so a caller can wait
+// for events without holding the lock that serializes them. Close on another
+// goroutine wakes it with ErrContextClosed.
 func (ctx *Context) WaitReadable() error {
 	if err := ctx.unusable(); err != nil {
 		return err
 	}
-	ctx.flushBeforeRead()
+	if _, err := ctx.Flush(); err != nil {
+		return ctx.unreadOr(err)
+	}
 	err := ctx.sock.raw.Read(readable)
+	if errors.Is(err, stdos.ErrDeadlineExceeded) {
+		if sendErr := ctx.Err(); sendErr != nil {
+			return ctx.unreadOr(sendErr)
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("wl: wait for the socket: %w", ctx.closedOr(err))
+	}
+	return nil
+}
+
+// unreadOr is nil while the socket has something to read, and err, which ended
+// writing, once it has not.
+func (ctx *Context) unreadOr(err error) error {
+	unread := false
+	if cerr := ctx.sock.raw.Control(func(fd uintptr) { unread = readable(fd) }); cerr != nil || !unread {
+		return err
 	}
 	return nil
 }

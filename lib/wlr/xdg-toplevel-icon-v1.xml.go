@@ -41,22 +41,21 @@ func NewToplevelIconManagerV1(ctx *Context) *ToplevelIconManagerV1 {
 }
 
 // Destroy destroy the toplevel icon manager
-func (p *ToplevelIconManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ToplevelIconManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // CreateIcon create a new icon instance
-func (p *ToplevelIconManagerV1) CreateIcon() (*ToplevelIconV1, error) {
+func (p *ToplevelIconManagerV1) CreateIcon() *ToplevelIconV1 {
 	retId := NewToplevelIconV1(p.Context())
-	return retId, p.Context().SendRequest(p, 1, retId)
+	p.Context().SendRequest(p, 1, retId)
+	return retId
 }
 
 // SetIcon set an icon on a toplevel window
-func (p *ToplevelIconManagerV1) SetIcon(Toplevel *Toplevel, Icon *ToplevelIconV1) error {
-
-	return p.Context().SendRequest(p, 2, Toplevel, Icon)
+func (p *ToplevelIconManagerV1) SetIcon(Toplevel *Toplevel, Icon *ToplevelIconV1) {
+	p.Context().SendRequest(p, 2, Toplevel, Icon)
 }
 
 // Dispatch dispatches event for object ToplevelIconManagerV1
@@ -152,22 +151,19 @@ func NewToplevelIconV1(ctx *Context) *ToplevelIconV1 {
 }
 
 // Destroy destroy the icon object
-func (p *ToplevelIconV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ToplevelIconV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetName set an icon name
-func (p *ToplevelIconV1) SetName(IconName string) error {
-
-	return p.Context().SendRequest(p, 1, IconName)
+func (p *ToplevelIconV1) SetName(IconName string) {
+	p.Context().SendRequest(p, 1, IconName)
 }
 
 // AddBuffer add icon data from a pixel buffer
-func (p *ToplevelIconV1) AddBuffer(Buffer *Buffer, Scale int32) error {
-
-	return p.Context().SendRequest(p, 2, Buffer, Scale)
+func (p *ToplevelIconV1) AddBuffer(Buffer *Buffer, Scale int32) {
+	p.Context().SendRequest(p, 2, Buffer, Scale)
 }
 
 // Dispatch dispatches event for object ToplevelIconV1

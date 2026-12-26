@@ -23,13 +23,13 @@ const maxXdgOutputVersion = 3
 // the narrow interface below so tests can fake the objects. The wire
 // proxy satisfies it through wireXdgOutputMaker.
 type xdgOutputMaker interface {
-	GetOutput(out *wl.Output) (xdgOutputAPI, error)
+	GetOutput(out *wl.Output) xdgOutputAPI
 }
 
 // xdgOutputAPI is the request and listener side of a zxdg_output_v1.
 // *wlr.ZxdgOutputV1 satisfies it; tests substitute a fake.
 type xdgOutputAPI interface {
-	Destroy() error
+	Destroy()
 	AddLogicalPositionHandler(h wlr.ZxdgOutputV1LogicalPositionHandler)
 	AddLogicalSizeHandler(h wlr.ZxdgOutputV1LogicalSizeHandler)
 	AddDoneHandler(h wlr.ZxdgOutputV1DoneHandler)
@@ -42,12 +42,8 @@ type xdgOutputAPI interface {
 type wireXdgOutputMaker struct{ mgr *wlr.ZxdgOutputManagerV1 }
 
 // GetOutput implements xdgOutputMaker.
-func (m wireXdgOutputMaker) GetOutput(out *wl.Output) (xdgOutputAPI, error) {
-	o, err := m.mgr.GetOutput(out)
-	if err != nil {
-		return nil, err
-	}
-	return o, nil
+func (m wireXdgOutputMaker) GetOutput(out *wl.Output) xdgOutputAPI {
+	return m.mgr.GetOutput(out)
 }
 
 // XdgOutputAvailable reports whether the compositor advertised
@@ -60,9 +56,7 @@ func (s *Session) XdgOutputAvailable() bool { return s.xdgOutputMgr != nil }
 func (s *Session) bindXdgOutputManager(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewZxdgOutputManagerV1(ctx)
-	if !s.bindOptional(ev, maxXdgOutputVersion, mgr) {
-		return
-	}
+	s.bindGlobal(ev, maxXdgOutputVersion, mgr)
 	s.xdgOutputMgr = wireXdgOutputMaker{mgr: mgr}
 	debug.Log("output", "xdg-output-v1 bound")
 	s.ensureXdgOutputs()
@@ -80,10 +74,7 @@ func (s *Session) ensureXdgOutputs() {
 		if out.xdg != nil || out.WL == nil {
 			continue
 		}
-		req, err := s.xdgOutputMgr.GetOutput(out.WL)
-		if err != nil {
-			continue
-		}
+		req := s.xdgOutputMgr.GetOutput(out.WL)
 		out.xdg = req
 		ev := &xdgOutputEvents{sess: s, out: out}
 		req.AddLogicalPositionHandler(ev)

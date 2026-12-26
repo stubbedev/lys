@@ -100,16 +100,16 @@ func NewZwpTabletManagerV2(ctx *Context) *ZwpTabletManagerV2 {
 }
 
 // GetSeat get the tablet seat
-func (p *ZwpTabletManagerV2) GetSeat(Seat *Seat) (*ZwpTabletSeatV2, error) {
+func (p *ZwpTabletManagerV2) GetSeat(Seat *Seat) *ZwpTabletSeatV2 {
 	retSeat := NewZwpTabletSeatV2(p.Context())
-	return retSeat, p.Context().SendRequest(p, 0, retSeat, Seat)
+	p.Context().SendRequest(p, 0, retSeat, Seat)
+	return retSeat
 }
 
 // Destroy release the memory for the tablet manager object
-func (p *ZwpTabletManagerV2) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwpTabletManagerV2) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpTabletManagerV2
@@ -144,10 +144,9 @@ func NewZwpTabletSeatV2(ctx *Context) *ZwpTabletSeatV2 {
 }
 
 // Destroy release the memory for the tablet seat object
-func (p *ZwpTabletSeatV2) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpTabletSeatV2) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpTabletSeatV2
@@ -340,16 +339,14 @@ func NewZwpTabletToolV2(ctx *Context) *ZwpTabletToolV2 {
 }
 
 // SetCursor set the tablet tool's surface
-func (p *ZwpTabletToolV2) SetCursor(Serial uint32, Surface *Surface, HotspotX int32, HotspotY int32) error {
-
-	return p.Context().SendRequest(p, 0, Serial, Surface, HotspotX, HotspotY)
+func (p *ZwpTabletToolV2) SetCursor(Serial uint32, Surface *Surface, HotspotX int32, HotspotY int32) {
+	p.Context().SendRequest(p, 0, Serial, Surface, HotspotX, HotspotY)
 }
 
 // Destroy destroy the tool object
-func (p *ZwpTabletToolV2) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwpTabletToolV2) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpTabletToolV2
@@ -1127,10 +1124,9 @@ func NewZwpTabletV2(ctx *Context) *ZwpTabletV2 {
 }
 
 // Destroy destroy the tablet object
-func (p *ZwpTabletV2) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpTabletV2) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpTabletV2
@@ -1392,16 +1388,14 @@ func NewZwpTabletPadRingV2(ctx *Context) *ZwpTabletPadRingV2 {
 }
 
 // SetFeedback set compositor feedback
-func (p *ZwpTabletPadRingV2) SetFeedback(Description string, Serial uint32) error {
-
-	return p.Context().SendRequest(p, 0, Description, Serial)
+func (p *ZwpTabletPadRingV2) SetFeedback(Description string, Serial uint32) {
+	p.Context().SendRequest(p, 0, Description, Serial)
 }
 
 // Destroy destroy the ring object
-func (p *ZwpTabletPadRingV2) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwpTabletPadRingV2) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpTabletPadRingV2
@@ -1587,16 +1581,14 @@ func NewZwpTabletPadStripV2(ctx *Context) *ZwpTabletPadStripV2 {
 }
 
 // SetFeedback set compositor feedback
-func (p *ZwpTabletPadStripV2) SetFeedback(Description string, Serial uint32) error {
-
-	return p.Context().SendRequest(p, 0, Description, Serial)
+func (p *ZwpTabletPadStripV2) SetFeedback(Description string, Serial uint32) {
+	p.Context().SendRequest(p, 0, Description, Serial)
 }
 
 // Destroy destroy the strip object
-func (p *ZwpTabletPadStripV2) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwpTabletPadStripV2) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpTabletPadStripV2
@@ -1788,10 +1780,9 @@ func NewZwpTabletPadGroupV2(ctx *Context) *ZwpTabletPadGroupV2 {
 }
 
 // Destroy destroy the pad object
-func (p *ZwpTabletPadGroupV2) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *ZwpTabletPadGroupV2) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpTabletPadGroupV2
@@ -2117,16 +2108,14 @@ func NewZwpTabletPadV2(ctx *Context) *ZwpTabletPadV2 {
 }
 
 // SetFeedback set compositor feedback
-func (p *ZwpTabletPadV2) SetFeedback(Button uint32, Description string, Serial uint32) error {
-
-	return p.Context().SendRequest(p, 0, Button, Description, Serial)
+func (p *ZwpTabletPadV2) SetFeedback(Button uint32, Description string, Serial uint32) {
+	p.Context().SendRequest(p, 0, Button, Description, Serial)
 }
 
 // Destroy destroy the pad object
-func (p *ZwpTabletPadV2) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwpTabletPadV2) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpTabletPadV2
@@ -2476,16 +2465,14 @@ func NewZwpTabletPadDialV2(ctx *Context) *ZwpTabletPadDialV2 {
 }
 
 // SetFeedback set compositor feedback
-func (p *ZwpTabletPadDialV2) SetFeedback(Description string, Serial uint32) error {
-
-	return p.Context().SendRequest(p, 0, Description, Serial)
+func (p *ZwpTabletPadDialV2) SetFeedback(Description string, Serial uint32) {
+	p.Context().SendRequest(p, 0, Description, Serial)
 }
 
 // Destroy destroy the dial object
-func (p *ZwpTabletPadDialV2) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 1)
+func (p *ZwpTabletPadDialV2) Destroy() {
+	p.Context().SendRequest(p, 1)
+	p.Unregister()
 }
 
 // Dispatch dispatches event for object ZwpTabletPadDialV2

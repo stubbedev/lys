@@ -131,22 +131,23 @@ func NewWpCursorShapeManagerV1(ctx *Context) *WpCursorShapeManagerV1 {
 }
 
 // Destroy destroy the manager
-func (p *WpCursorShapeManagerV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpCursorShapeManagerV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // GetPointer manage the cursor shape of a pointer device
-func (p *WpCursorShapeManagerV1) GetPointer(Pointer *Pointer) (*WpCursorShapeDeviceV1, error) {
+func (p *WpCursorShapeManagerV1) GetPointer(Pointer *Pointer) *WpCursorShapeDeviceV1 {
 	retShapeDevice := NewWpCursorShapeDeviceV1(p.Context())
-	return retShapeDevice, p.Context().SendRequest(p, 1, retShapeDevice, Pointer)
+	p.Context().SendRequest(p, 1, retShapeDevice, Pointer)
+	return retShapeDevice
 }
 
 // GetTabletToolV2 manage the cursor shape of a tablet tool device
-func (p *WpCursorShapeManagerV1) GetTabletToolV2(TabletTool *ZwpTabletToolV2) (*WpCursorShapeDeviceV1, error) {
+func (p *WpCursorShapeManagerV1) GetTabletToolV2(TabletTool *ZwpTabletToolV2) *WpCursorShapeDeviceV1 {
 	retShapeDevice := NewWpCursorShapeDeviceV1(p.Context())
-	return retShapeDevice, p.Context().SendRequest(p, 2, retShapeDevice, TabletTool)
+	p.Context().SendRequest(p, 2, retShapeDevice, TabletTool)
+	return retShapeDevice
 }
 
 // Dispatch dispatches event for object WpCursorShapeManagerV1
@@ -169,16 +170,14 @@ func NewWpCursorShapeDeviceV1(ctx *Context) *WpCursorShapeDeviceV1 {
 }
 
 // Destroy destroy the cursor shape device
-func (p *WpCursorShapeDeviceV1) Destroy() error {
-	defer p.Unregister()
-
-	return p.Context().SendRequest(p, 0)
+func (p *WpCursorShapeDeviceV1) Destroy() {
+	p.Context().SendRequest(p, 0)
+	p.Unregister()
 }
 
 // SetShape set device cursor to the shape
-func (p *WpCursorShapeDeviceV1) SetShape(Serial uint32, Shape uint32) error {
-
-	return p.Context().SendRequest(p, 1, Serial, Shape)
+func (p *WpCursorShapeDeviceV1) SetShape(Serial uint32, Shape uint32) {
+	p.Context().SendRequest(p, 1, Serial, Shape)
 }
 
 // Dispatch dispatches event for object WpCursorShapeDeviceV1

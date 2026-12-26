@@ -37,7 +37,7 @@ func (n *IdleNotification) Idle() bool { return n.idle }
 // Destroy ends the watch.
 func (n *IdleNotification) Destroy() {
 	if n.n != nil {
-		_ = n.n.Destroy()
+		n.n.Destroy()
 		n.n = nil
 	}
 }
@@ -64,10 +64,9 @@ func (n *IdleNotification) HandleExtIdleNotificationV1Resumed(wlr.ExtIdleNotific
 func (s *Session) bindIdleNotifier(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewExtIdleNotifierV1(ctx)
-	if s.bindOptional(ev, 1, mgr) {
-		s.idleNotifier = mgr
-		debug.Log("shell", "ext-idle-notify-v1 bound")
-	}
+	s.bindGlobal(ev, 1, mgr)
+	s.idleNotifier = mgr
+	debug.Log("shell", "ext-idle-notify-v1 bound")
 }
 
 // IdleNotifyAvailable reports whether the compositor offers idle
@@ -81,10 +80,7 @@ func (s *Session) IdleNotify(timeout time.Duration) (*IdleNotification, error) {
 		return nil, ErrIdleNotifyUnavailable
 	}
 	ms := intconv.Clamp[uint32](max(timeout.Milliseconds(), 1))
-	obj, err := s.idleNotifier.GetIdleNotification(ms, s.seat)
-	if err != nil {
-		return nil, err
-	}
+	obj := s.idleNotifier.GetIdleNotification(ms, s.seat)
 	n := &IdleNotification{n: obj}
 	obj.AddIdledHandler(n)
 	obj.AddResumedHandler(n)

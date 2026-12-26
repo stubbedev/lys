@@ -87,7 +87,7 @@ func On[T any](a *app.Application, fn func() T) T {
 // limit.
 func Dispatched(t *testing.T, a *app.Application) {
 	t.Helper()
-	awaitCallback(t, a, "a display sync", func() (*wl.Callback, error) { return a.Session().Display.Sync() })
+	awaitCallback(t, a, "a display sync", a.Session().Display.Sync)
 }
 
 // Drawn waits until the compositor has taken a frame of surface drawn
@@ -97,27 +97,22 @@ func Dispatched(t *testing.T, a *app.Application) {
 // come within waittest's limit.
 func Drawn(t *testing.T, a *app.Application, surface *wl.Surface, invalidate func()) {
 	t.Helper()
-	awaitCallback(t, a, "a frame callback", func() (*wl.Callback, error) {
-		cb, err := surface.Frame()
-		if err == nil {
-			invalidate()
-		}
-		return cb, err
+	awaitCallback(t, a, "a frame callback", func() *wl.Callback {
+		cb := surface.Frame()
+		invalidate()
+		return cb
 	})
 }
 
 // awaitCallback makes request on a's loop and waits for its callback,
 // what naming it in the failure.
-func awaitCallback(t *testing.T, a *app.Application, what string, request func() (*wl.Callback, error)) {
+func awaitCallback(t *testing.T, a *app.Application, what string, request func() *wl.Callback) {
 	t.Helper()
 	done := make(chan struct{})
 	if err := On(a, func() error {
-		cb, err := request()
-		if err != nil {
-			return err
-		}
+		cb := request()
 		cb.AddDoneHandler(callbackDone{cb: cb, done: done})
-		return nil
+		return a.Session().SendErr()
 	}); err != nil {
 		t.Fatalf("request %s: %v", what, err)
 	}
