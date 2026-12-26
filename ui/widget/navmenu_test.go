@@ -3,6 +3,8 @@ package widget
 import (
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func newTestNavMenu(t *testing.T) (*NavigationMenu, *fakeSurfaceHost, *int) {
@@ -31,10 +33,20 @@ func newTestNavMenuClock(t *testing.T) (*NavigationMenu, *fakeSurfaceHost, *int,
 	return m, host, &docs, c
 }
 
-// Clicking triggers swaps their panels in one viewport and moves the
-// caret; a link runs and closes; clicking the open trigger closes.
+// caretInk reports whether the menu paints a caret under trigger i.
+func caretInk(m *NavigationMenu, i int) bool {
+	b, menu := m.triggers[i].Bounds(), m.Bounds()
+	stride := render.Stride(menu.W)
+	data := make([]byte, stride*menu.H)
+	m.Paint(render.New(data, stride, menu.W, menu.H))
+	return render.ColorFromBytes(data[(menu.H-1)*stride+(b.X+b.W/2)*4:]).A() != 0
+}
+
+// Clicking triggers swaps their panels in one viewport and puts the
+// caret under the open one without a frame of animation; a link runs and
+// closes; clicking the open trigger closes.
 func TestNavigationMenuClicks(t *testing.T) {
-	m, host, docs := newTestNavMenu(t)
+	m, host, docs, c := newTestNavMenuClock(t)
 	m.triggers[0].OnClick()
 	if m.Active() != 0 || len(host.popovers) != 1 || !host.opts[0].NoGrab {
 		t.Fatalf("active %d with %d popovers", m.Active(), len(host.popovers))
@@ -43,9 +55,13 @@ func TestNavigationMenuClicks(t *testing.T) {
 	if m.Active() != 1 || len(host.popovers) != 1 || m.viewport.Children()[0] != m.items[1].Content {
 		t.Fatalf("the second trigger opened another popover (%d) or kept the first panel", len(host.popovers))
 	}
-	b := m.triggers[1].Bounds()
-	if m.at[0] != float64(b.X+b.W/2) || m.at[1] != 1 {
-		t.Errorf("caret at %v, want under the second trigger", m.at)
+	for i := range 2 {
+		if got := caretInk(m, i); got != (i == 1) {
+			t.Errorf("a caret under trigger %d: %v, want it under the second alone", i, got)
+		}
+	}
+	if c.clock.Active() {
+		t.Error("switching panels asked for animation frames")
 	}
 	m.triggers[2].OnClick()
 	if m.Active() != -1 || *docs != 1 || host.closed != 1 {

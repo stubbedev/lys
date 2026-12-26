@@ -67,10 +67,11 @@ type PopoverConfig struct {
 	// case), the card the stylesheet's `popover` element styles. A
 	// Revealer around the card is the card's own motion (OwnMotion):
 	// its child is the card, so the card's whole look - fill, border
-	// and shadow - moves with the transition. A card that sets no
-	// layout motion of its own gets a smooth one, so when it grows
-	// while open the popover springs to the new size: the surface
-	// grows at once, the visible box follows.
+	// and shadow - moves with the transition. In a popover that enters
+	// or exits in motion, a card that sets no layout motion of its own
+	// gets a smooth one, so when it grows while open the popover springs
+	// to the new size: the surface grows at once, the visible box
+	// follows. In an instant one it takes the new size at once.
 	Content widget.Widget
 	// OnClosed runs exactly once when the popover goes away, whatever
 	// the cause.
@@ -118,6 +119,10 @@ type PopoverConfig struct {
 	// Resize, when set, lets the user resize the popover by its free
 	// edge; nil keeps it at its content's size.
 	Resize *PopoverResize
+	// joined lays the card's edge against the anchor's whichever side of
+	// it the popover opens on, left or right (joinedAnchor): a submenu
+	// beside its parent menu's card.
+	joined bool
 }
 
 // PopoverDismissal is how a popover treats a click elsewhere, and with
@@ -609,6 +614,36 @@ func popoverMotion(cfg PopoverConfig) surfx.Kind {
 	return surfx.KindMenu
 }
 
+// popoverAnimates reports whether a popover moves as it opens or closes:
+// its content by its own revealer (OwnMotion), else its surface.
+func popoverAnimates(motion *surfx.Profile, cfg PopoverConfig) bool {
+	if rev, ok := cfg.Content.(*widget.Revealer); ok && cfg.OwnMotion {
+		return rev.Animates()
+	}
+	return motion.Plan(popoverMotion(cfg), anim.MotionFull).Moves()
+}
+
+// seamOverlap is how far, in logical pixels, one card reaches over
+// another it is laid against at a device scale of frac 120ths. At a whole
+// scale the two edges are one. At any other the compositor rounds each
+// surface to the device's pixels by itself, which can part them by one, so
+// the cards overlap by the least that covers it.
+func seamOverlap(frac uint32) int {
+	if frac%render.FractionalDenom == 0 {
+		return 0
+	}
+	return int((render.FractionalDenom + frac - 1) / frac)
+}
+
+// joinedAnchor is the rect a popover of size, its card standing at card
+// inside it, opens beside for the card to reach overlap over anchor's
+// edge: the card's margin on the side that faces the anchor lies over the
+// anchor, on both sides, as the compositor picks one.
+func joinedAnchor(anchor render.Rect, size widget.Size, card render.Rect, overlap int) render.Rect {
+	left, right := card.X+overlap, size.W-card.X-card.W+overlap
+	return render.Rect{X: anchor.X + right, Y: anchor.Y, W: max(1, anchor.W-left-right), H: anchor.H}
+}
+
 // popoverGutter is the room a popover reserves around its content of
 // size: the theme's shadow under the plate, and the reach of the
 // content's own paint (a stylesheet box-shadow with its offset, the
@@ -644,7 +679,7 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 		}
 	}
 	card := popoverCard(cfg.Content)
-	if m, ok := card.(layoutMover); ok && m.LayoutMotion() == widget.LayoutMotionNone {
+	if m, ok := card.(layoutMover); ok && m.LayoutMotion() == widget.LayoutMotionNone && popoverAnimates(&a.surfaces, cfg) {
 		m.SetLayoutMotion(widget.LayoutMotionSmooth)
 	}
 	parent := cfg.Parent
@@ -680,6 +715,10 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 	}
 	size := widget.SizeWithinAsChild(cfg.Content, popoverCeiling(a.outputs(), cfg.MaxWidth, cfg.MaxHeight))
 	gutter := popoverGutter(&a.surfaces, cfg, size)
+	frac := a.fracFor(host)
+	if b, ok := card.(widget.Boundser); ok && cfg.joined {
+		anchor = joinedAnchor(anchor, size, b.Bounds(), seamOverlap(frac))
+	}
 	// The positioner anchors to the anchor widget's rect on the gravity
 	// side and the compositor flips or slides it against the output (a
 	// bar is never tall enough to judge room by). The gutter rides on
@@ -730,7 +769,7 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 	}
 	switch {
 	case parent != nil:
-		pcfg.Parent = parent.pop.XdgSurface
+		pcfg.Parent, pcfg.ParentMargin = parent.pop.XdgSurface, parent.pop.Gutter()
 	default:
 		from, ok := popupParentOf(host)
 		if !ok {
@@ -855,7 +894,7 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 	// holds focus. Content the app mutates from Invoke repaints on the
 	// next pass, and nothing paints from a second goroutine.
 	widget.SetSurfaceHost(cfg.Content, surfaceHost{a: a, host: host, parent: p, router: router})
-	p.frac = a.fracFor(host)
+	p.frac = frac
 	widget.SetDeviceScale(cfg.Content, render.FractionalScale(int(p.frac)))
 	op = &openPopover{
 		host:       host,

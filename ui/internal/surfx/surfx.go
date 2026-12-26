@@ -101,6 +101,11 @@ type Style struct {
 	From        float64
 }
 
+func (s Spec) moves() bool { return s.Spring != nil || s.Duration > 0 }
+
+// Moves reports whether the style plays anything, on the way in or out.
+func (s Style) Moves() bool { return s.Enter.moves() || s.Exit.moves() }
+
 // easingSamples is how many points of an easing curve Reach reads for
 // its extremes.
 const easingSamples = 64
@@ -136,16 +141,13 @@ func easingRange(curve anim.Easing) (high, low float64) {
 	return high, low
 }
 
-// Defaults are the per-kind profiles. Menus and popovers morph out of
-// their anchor on a snappy spring, toasts on a bouncy one, dialogs and
-// overlays (launchers, panel reveals) on a smooth one; tooltips stay a
+// Defaults are the profiles of the kinds that move unless the app says
+// otherwise: toasts morph out of their anchor on a bouncy spring, dialogs
+// and overlays (launchers, panel reveals) on a smooth one; tooltips stay a
 // quick, quiet fade. Every exit is a short emphasized-accelerate tween
-// back into the anchor.
+// back into the anchor. Menus and popovers have none: they open and close
+// at once until the app styles them.
 var Defaults = map[Kind]Style{
-	KindMenu: {
-		Enter: Spec{Spring: &anim.SpringSnappy, Visual: anim.VisualGrow},
-		Exit:  Spec{Duration: anim.DurationShort, Easing: anim.EmphasizedAccelerate, Visual: anim.VisualGrow},
-	},
 	KindTooltip: {
 		Enter: Spec{Duration: anim.DurationShort * 3 / 4, Easing: anim.EmphasizedDecelerate},
 		Exit:  Spec{Duration: anim.DurationShort / 2, Easing: anim.EmphasizedAccelerate},
@@ -164,7 +166,7 @@ var Defaults = map[Kind]Style{
 	},
 }
 
-// reducedMotion is the profile every kind degrades to under a motion
+// reducedMotion is the profile every default degrades to under a motion
 // that does not travel: a short fade, no movement.
 var reducedMotion = Style{
 	Enter: Spec{Duration: anim.DurationShort * 3 / 4, Easing: anim.Linear},
@@ -211,7 +213,8 @@ func (p *Profile) SetEnabled(on bool) {
 // and a motion that does not fade collapse it to zero-duration tweens,
 // which deliver their end state once at launch, so the state machine's
 // shape is identical either way; so does SetEnabled(false) for a kind
-// the app did not style. A motion that does not travel degrades a
+// the app did not style, and one of those without a default never
+// moves. A motion that does not travel degrades a
 // default profile to a short fade with no movement, and an app's
 // profile to a fade over its own durations.
 func (p *Profile) Plan(k Kind, m anim.Motion) Style {
@@ -222,6 +225,7 @@ func (p *Profile) Plan(k Kind, m anim.Motion) Style {
 	own, styled := p.overrides[k]
 	still := p.still
 	p.mu.Unlock()
+	def, moves := Defaults[k]
 	reduced := !m.Travels()
 	switch {
 	case styled && reduced:
@@ -229,12 +233,12 @@ func (p *Profile) Plan(k Kind, m anim.Motion) Style {
 		return own
 	case styled:
 		return own
-	case still:
+	case still || !moves:
 		return Style{}
 	case reduced:
 		return reducedMotion
 	}
-	return Defaults[k]
+	return def
 }
 
 // Driver is the surface-side half the coordinator drives. The surface

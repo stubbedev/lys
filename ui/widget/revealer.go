@@ -166,6 +166,10 @@ func (r *Revealer) shownTransition() RevealTransition {
 // SetDuration sets the full transition length; zero snaps.
 func (r *Revealer) SetDuration(d time.Duration) { r.duration = max(0, d) }
 
+// Animates reports whether the next reveal or hide plays rather than
+// snaps: a transition other than RevealNone, over some time.
+func (r *Revealer) Animates() bool { return r.transition != RevealNone && r.duration > 0 }
+
 // SetGenieEdge picks the edge RevealGenie collapses toward.
 func (r *Revealer) SetGenieEdge(e Edge) { r.edge = e }
 

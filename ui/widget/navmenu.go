@@ -47,7 +47,7 @@ const (
 // NavigationMenu is a site's top navigation: a row of triggers whose
 // panels open in one shared viewport under the menu, so moving between
 // triggers swaps the panel in place and the viewport resizes to it,
-// while a caret under the open trigger slides along. Resting the
+// with a caret under the open trigger. Resting the
 // pointer on a trigger opens its panel, and it stays open while the
 // pointer is on the menu or the panel; Enter, Space or Down on a
 // focused trigger opens it with the keyboard in the panel, Left and
@@ -70,9 +70,6 @@ type NavigationMenu struct {
 	pending             int
 	timer               anim.Timer
 	close               func()
-
-	caret *anim.Spring
-	at    [2]float64 // the caret's center x and whether it shows (0/1)
 }
 
 // navMenuViewport is the shared panel box: it tells the menu while the
@@ -115,10 +112,6 @@ func NewNavigationMenu(face render.Font, items ...NavigationMenuItem) *Navigatio
 		m.chevrons = append(m.chevrons, chevron)
 		m.row.AppendAligned(b, false, AlignCenter)
 	}
-	m.caret = anim.NewSpring(m, anim.SpringSnappy, m.at[:], func(pos []float64) {
-		copy(m.at[:], pos)
-		m.Invalidate()
-	})
 	m.initComposite(m, m.row)
 	m.boxed = true
 	m.timer.Bind(m, m.due)
@@ -218,8 +211,7 @@ func (m *NavigationMenu) show(i int, keyboard bool) {
 	m.active = i
 	m.viewport.Clear()
 	m.viewport.Append(m.items[i].Content, true)
-	b := m.triggers[i].Bounds()
-	m.caret.SetTarget(float64(b.X+b.W/2), 1)
+	m.Invalidate()
 	if m.close != nil && !keyboard {
 		return
 	}
@@ -259,7 +251,7 @@ func (m *NavigationMenu) closed() {
 	for _, b := range m.triggers {
 		b.SetState(StateChecked, false)
 	}
-	m.caret.SetTarget(m.at[0], 0)
+	m.Invalidate()
 }
 
 // InterceptKey implements KeyInterceptor: on a focused trigger, Enter,
@@ -300,17 +292,17 @@ func (m *NavigationMenu) NavigateFocus(target Widget, a KeyAction) Widget {
 // Paint draws the triggers, then the caret under the open one.
 func (m *NavigationMenu) Paint(cv *render.Canvas) {
 	m.composite.Paint(cv)
-	if m.at[1] <= 0 {
+	if m.active < 0 {
 		return
 	}
 	th := Current()
-	x := m.at[0]
+	b := m.triggers[m.active].Bounds()
+	x := float64(b.X + b.W/2)
 	y := float64(m.bounds.Y + m.bounds.H)
 	ind := float64(th.Px(navMenuIndicator))
-	h := float64(ind * m.at[1])
 	p := &render.Path{}
 	p.MoveTo(x-ind, y)
-	p.LineTo(x, y-h)
+	p.LineTo(x, y-ind)
 	p.LineTo(x+ind, y)
 	p.Close()
 	cv.FillPath(p, th.Border)

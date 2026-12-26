@@ -367,7 +367,6 @@ func controlRules() [][2]string {
 		{"sidebar button.trigger:hover", "background-color: @muted_bg_color;"},
 		{"navigationmenu button.trigger", "background-color: transparent; min-height: 36px; padding: 0px 16px; border-radius: {r-2}; font-weight: 500;"},
 		{"navigationmenu button.trigger:hover, navigationmenu button.trigger:checked", "background-color: @muted_bg_color;"},
-		{"navigationmenu .chevron", "transition: transform 300ms;"},
 		{"navigationmenu button.trigger:checked .chevron", "transform: rotate(180deg);"},
 		{"navigationmenu .viewport", "padding: 8px;"},
 		{"navigationmenu button.link", "background-color: transparent; padding: 12px; border-radius: {r-2}; font-weight: 400;"},

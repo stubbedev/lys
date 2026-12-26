@@ -61,7 +61,7 @@ func TestMenuPopoverNestsSubmenus(t *testing.T) {
 	}
 	f := &fakeMenuOpener{}
 	m, err := openMenuPopover(MenuPopoverConfig{
-		Anchor: rowAnchor{render.Rect{W: 10, H: 10}}, Face: face, SizePx: 13, Items: items,
+		Anchor: AnchorRect(render.Rect{W: 10, H: 10}), Face: face, SizePx: 13, Items: items,
 		OnClosed: func() { closed++ },
 	}, f.open)
 	if err != nil || m.Depth() != 1 || len(f.opened) != 1 || f.opened[0].parent != nil {
@@ -132,7 +132,7 @@ func TestMenuPopoverSetItems(t *testing.T) {
 	}
 	f := &fakeMenuOpener{}
 	m, _ := openMenuPopover(MenuPopoverConfig{
-		Anchor: rowAnchor{}, Face: face, SizePx: 13,
+		Anchor: AnchorRect(render.Rect{}), Face: face, SizePx: 13,
 		Items: []widget.MenuItem{{Label: "Sub", Items: []widget.MenuItem{{Label: "x"}}}},
 	}, f.open)
 	m.Level(0).ClickAt(rowPoint(m.Level(0), 0))
@@ -166,7 +166,7 @@ func TestMenuPopoverRootTakesKeys(t *testing.T) {
 	}
 	f := &fakeMenuOpener{}
 	m, _ := openMenuPopover(MenuPopoverConfig{
-		Anchor: rowAnchor{}, Face: face, SizePx: 13,
+		Anchor: AnchorRect(render.Rect{}), Face: face, SizePx: 13,
 		Items: []widget.MenuItem{{Label: "Sub", Items: []widget.MenuItem{{Label: "x"}}}},
 	}, f.open)
 	keys, ok := widget.Widget(m.frame).(widget.KeyActionHandler)
@@ -204,7 +204,7 @@ func TestSubmenuSideAndAccelLabel(t *testing.T) {
 	}
 	f := &fakeMenuOpener{}
 	m, _ := openMenuPopover(MenuPopoverConfig{
-		Anchor: rowAnchor{}, Face: face, SizePx: 13,
+		Anchor: AnchorRect(render.Rect{}), Face: face, SizePx: 13,
 		Items:      []widget.MenuItem{{Label: "Save", Accel: "Ctrl+S", OnClick: func() {}}},
 		AccelLabel: func(a string) string { return "<" + a + ">" },
 	}, f.open)

@@ -69,9 +69,6 @@ func (d *recDriver) Destroy() {
 	d.events = append(d.events, "destroy")
 }
 
-// moves reports whether the spec animates at all.
-func (s Spec) moves() bool { return s.Duration > 0 || s.Spring != nil }
-
 // sameStyle compares two styles' shapes; easings are functions, so
 // only whether each has one counts.
 func sameStyle(a, b Style) bool {
@@ -88,7 +85,7 @@ func TestDismissFiresOnceAndDestroysAfterLastFrame(t *testing.T) {
 	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 
 	d := &recDriver{}
-	fx := NewCoordinator(clock, &Profile{}, KindMenu, d, movesFully)
+	fx := NewCoordinator(clock, &Profile{}, KindToast, d, movesFully)
 	closed := 0
 	fx.SetOnDismissed(func() { closed++ })
 
@@ -149,7 +146,7 @@ func TestTeardownInterruptsTweenWithoutLeaks(t *testing.T) {
 	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 
 	d := &recDriver{}
-	fx := NewCoordinator(clock, &Profile{}, KindMenu, d, movesFully)
+	fx := NewCoordinator(clock, &Profile{}, KindToast, d, movesFully)
 	closed := 0
 	fx.SetOnDismissed(func() { closed++ })
 
@@ -177,7 +174,7 @@ func TestTeardownInterruptsTweenWithoutLeaks(t *testing.T) {
 func TestTeardownWithoutDismissFiresOnce(t *testing.T) {
 	clock := anim.NewClock(time.Now)
 	d := &recDriver{}
-	fx := NewCoordinator(clock, &Profile{}, KindMenu, d, movesFully)
+	fx := NewCoordinator(clock, &Profile{}, KindToast, d, movesFully)
 	closed := 0
 	fx.SetOnDismissed(func() { closed++ })
 	// The error path: never opened, never dismissed, surface dies.
@@ -191,7 +188,7 @@ func TestEnterFirstFrameAtZeroAndRestAtCompletion(t *testing.T) {
 	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 
 	d := &recDriver{}
-	fx := NewCoordinator(clock, &Profile{}, KindMenu, d, movesFully)
+	fx := NewCoordinator(clock, &Profile{}, KindToast, d, movesFully)
 	fx.Enter()
 	// The first frame is at progress 0 — hidden or offset — applied
 	// synchronously, so the surface's first paint can never flash the
@@ -249,7 +246,7 @@ func TestInstantPathsRunTheSameMachine(t *testing.T) {
 			tc.setup(&p)
 
 			d := &recDriver{}
-			fx := NewCoordinator(clock, &p, KindMenu, d, clock.Motion)
+			fx := NewCoordinator(clock, &p, KindDialog, d, clock.Motion)
 			closed := 0
 			fx.SetOnDismissed(func() { closed++ })
 
@@ -278,27 +275,72 @@ func TestInstantPathsRunTheSameMachine(t *testing.T) {
 
 func TestPerKindDefaults(t *testing.T) {
 	var p Profile
-	menu, tooltip, dialog := p.Plan(KindMenu, anim.MotionFull), p.Plan(KindTooltip, anim.MotionFull), p.Plan(KindDialog, anim.MotionFull)
-	// Menus and dialogs morph out of their anchor on springs; tooltips
-	// stay a quick fade.
-	for _, st := range []Style{menu, dialog} {
-		if st.Enter.Spring == nil || st.Enter.Visual != anim.VisualGrow || st.Exit.Visual != anim.VisualGrow {
-			t.Errorf("menu %+v / dialog %+v: want spring enters that grow, and exits that shrink back", menu, dialog)
-		}
+	tooltip, dialog := p.Plan(KindTooltip, anim.MotionFull), p.Plan(KindDialog, anim.MotionFull)
+	// Dialogs morph out of their anchor on a spring; tooltips stay a
+	// quick fade.
+	if dialog.Enter.Spring == nil || dialog.Enter.Visual != anim.VisualGrow || dialog.Exit.Visual != anim.VisualGrow {
+		t.Errorf("dialog %+v: want a spring enter that grows, and an exit that shrinks back", dialog)
 	}
 	if tooltip.Enter.Spring != nil || tooltip.Enter.Duration <= 0 || tooltip.Enter.Visual != anim.VisualFade || tooltip.Exit.Visual != anim.VisualFade {
 		t.Errorf("tooltip %+v: want a short tween fade", tooltip)
 	}
-	if menu.Exit.Duration <= 0 || menu.Exit.Spring != nil {
-		t.Errorf("menu exit %+v: want a short tween", menu.Exit)
+	if dialog.Exit.Duration <= 0 || dialog.Exit.Spring != nil {
+		t.Errorf("dialog exit %+v: want a short tween", dialog.Exit)
 	}
 	// Reduced motion (the theme's switch) is a short fade, no movement;
 	// the profile toggle and MotionNone are instant.
-	if got := p.Plan(KindMenu, anim.MotionReduced); got.Enter.Visual != anim.VisualFade || got.Exit.Visual != anim.VisualFade || got.Enter.Spring != nil || got.Enter.Duration <= 0 || got.Enter.Duration > 100*time.Millisecond {
+	if got := p.Plan(KindDialog, anim.MotionReduced); got.Enter.Visual != anim.VisualFade || got.Exit.Visual != anim.VisualFade || got.Enter.Spring != nil || got.Enter.Duration <= 0 || got.Enter.Duration > 100*time.Millisecond {
 		t.Errorf("reduced-motion plan = %+v, want a short plain fade", got)
 	}
-	if got := p.Plan(KindMenu, anim.MotionNone); got.Enter.moves() || got.Exit.moves() {
+	if got := p.Plan(KindDialog, anim.MotionNone); got.Enter.moves() || got.Exit.moves() {
 		t.Errorf("instant plan = %+v, want no motion", got)
+	}
+}
+
+// Menus and popovers open and close at once, asking for no frame, under
+// every motion and whatever the other surfaces do, until the app styles
+// them; its style then plays both ways, and as a fade under reduced
+// motion.
+func TestMenusStandStillUntilTheAppStylesThem(t *testing.T) {
+	for _, motion := range []anim.Motion{anim.MotionFull, anim.MotionReduced, anim.MotionNone} {
+		for name, setup := range map[string]func(*Profile){
+			"unset":              func(*Profile) {},
+			"surface motion on":  func(p *Profile) { p.SetEnabled(true) },
+			"surface motion off": func(p *Profile) { p.SetEnabled(false) },
+		} {
+			clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
+			clock.SetMotion(motion)
+			var p Profile
+			setup(&p)
+			d := &recDriver{}
+			fx := NewCoordinator(clock, &p, KindMenu, d, clock.Motion)
+			fx.Enter()
+			if d.reveal != 1 || clock.Active() {
+				t.Errorf("%s, motion %v: opened at %v, animating %v; want at rest at once", name, motion, d.reveal, clock.Active())
+			}
+			fx.Dismiss()
+			if d.destroyed != 1 || clock.Active() {
+				t.Errorf("%s, motion %v: destroyed %d times on dismissal, animating %v; want gone at once", name, motion, d.destroyed, clock.Active())
+			}
+		}
+	}
+
+	for _, motion := range []anim.Motion{anim.MotionFull, anim.MotionReduced} {
+		clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
+		clock.SetMotion(motion)
+		var p Profile
+		p.SetStyle(KindMenu, Style{Enter: Spec{Duration: 200 * time.Millisecond}, Exit: Spec{Duration: 100 * time.Millisecond}})
+		d := &recDriver{}
+		fx := NewCoordinator(clock, &p, KindMenu, d, clock.Motion)
+		fx.Enter()
+		if !clock.Active() {
+			t.Errorf("motion %v: a styled menu opened without its animation", motion)
+		}
+		driveClock(t, clock, nil)
+		fx.Dismiss()
+		if !clock.Active() || d.destroyed != 0 {
+			t.Errorf("motion %v: a styled menu closed without its animation", motion)
+		}
 	}
 }
 
@@ -321,12 +363,12 @@ func driveClock(t *testing.T, clock *anim.Clock, onFrame func()) {
 	}
 }
 
-// A menu's spring enter swells past rest, settles exactly at it, and
+// A toast's spring enter swells past rest, settles exactly at it, and
 // morphs all the way; reduced motion only fades.
 func TestSpringEnterOvershootsAndSettles(t *testing.T) {
 	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 	d := &recDriver{}
-	fx := NewCoordinator(clock, &Profile{}, KindMenu, d, movesFully)
+	fx := NewCoordinator(clock, &Profile{}, KindToast, d, movesFully)
 	fx.Enter()
 	peak := 0.0
 	driveClock(t, clock, func() { peak = max(peak, d.reveal) })
@@ -336,7 +378,7 @@ func TestSpringEnterOvershootsAndSettles(t *testing.T) {
 
 	reduced := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 	d = &recDriver{}
-	fx = NewCoordinator(reduced, &Profile{}, KindMenu, d, fadesOnly)
+	fx = NewCoordinator(reduced, &Profile{}, KindToast, d, fadesOnly)
 	fx.Enter()
 	driveClock(t, reduced, nil)
 	if d.reveal != 1 || d.visual != anim.VisualFade || d.frames < 3 {

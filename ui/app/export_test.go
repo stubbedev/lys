@@ -7,6 +7,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/media/demux"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/framepace"
 	"github.com/stubbedev/lys/ui/internal/popup"
 	"github.com/stubbedev/lys/ui/media"
@@ -128,3 +130,15 @@ func (a *Application) GPUImageBuffers() int {
 	}
 	return n
 }
+
+// WantsFrame reports whether a's animation clock wants the frame after
+// now: an animation runs, or a timer is about to ring. It runs on a's loop
+// goroutine.
+func (a *Application) WantsFrame() bool {
+	at, ok := a.anim.Next(anim.PaceTimer)
+	return ok && at.Sub(a.anim.Now()) <= anim.FrameInterval
+}
+
+// Card is where the open menu at depth shows its card, in its popover's
+// surface.
+func (m *MenuPopover) Card(depth int) render.Rect { return m.levels[depth].card.Bounds() }

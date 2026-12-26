@@ -1997,8 +1997,8 @@ func (a *Application) repaintOnIconReset(c *icons.Cache) {
 }
 
 // SetSurfaceMotion turns lys-ui's own surface tweens on or off app-wide:
-// the fade and slide every layer surface, dialog, popover and tooltip
-// plays as it maps and closes. An application that animates its
+// the fade and slide every layer surface, dialog and tooltip plays as it
+// maps and closes. An application that animates its
 // surfaces' content itself (through a widget.Revealer) turns them off
 // so the two do not stack; surfaces then map and close at once, with
 // the same callbacks in the same order.
@@ -2018,8 +2018,8 @@ type PopoverMotion struct {
 // popoverMotionFrom is the reveal a timed popover enter starts at.
 const popoverMotionFrom = 0.4
 
-// SetPopoverMotion sets how popovers enter and exit from now on, in
-// place of lys-ui's default spring: the app's own choice, which holds
+// SetPopoverMotion sets how popovers enter and exit from now on; until
+// it does they are instant. It is the app's own choice, which holds
 // with SetSurfaceMotion off. Reduced motion keeps the durations and
 // fades; LYS_UI_NO_ANIM makes popovers instant. A popover
 // with OwnMotion is never affected.

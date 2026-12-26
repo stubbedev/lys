@@ -131,10 +131,18 @@ func wireFreePopup(t *testing.T, kind surfx.Kind) (*Popup, func()) {
 		}
 	}
 	p := &Popup{clock: clock}
-	p.fx = surfx.NewCoordinator(clock, &surfx.Profile{}, kind, p, clock.Motion)
+	p.fx = surfx.NewCoordinator(clock, movingPopovers(), kind, p, clock.Motion)
 	p.fx.Enter()
 	drive()
 	return p, drive
+}
+
+// movingPopovers is the motion of an application whose popovers grow in
+// and shrink out.
+func movingPopovers() *surfx.Profile {
+	var motion surfx.Profile
+	motion.SetStyle(surfx.KindMenu, popoverStyle(anim.VisualGrow, anim.VisualGrow))
+	return &motion
 }
 
 // TestPopupDoneRoutesThroughDismiss pins the no-fast-path rule: the
@@ -438,7 +446,7 @@ func TestTheFirstFrameStartsTheEnter(t *testing.T) {
 	base := time.Unix(1750000000, 0)
 	clock := anim.NewClock(func() time.Time { return base })
 	p := &Popup{clock: clock}
-	p.fx = surfx.NewCoordinator(clock, &surfx.Profile{}, surfx.KindMenu, p, clock.Motion)
+	p.fx = surfx.NewCoordinator(clock, movingPopovers(), surfx.KindMenu, p, clock.Motion)
 	painter := &Painter{p: p, clock: clock, pacing: presentpace.NewSurface(clock.Now)}
 	painter.dirty.Store(true)
 
@@ -514,6 +522,19 @@ func TestFirstFrameFollowsThePopoverStyle(t *testing.T) {
 	}
 	if p, clock := configured(surfx.KindStill, long); p.Reveal() != 1 || clock.Active() {
 		t.Errorf("still popover: reveal %v, tween running %v; want rest whatever the style", p.Reveal(), clock.Active())
+	}
+}
+
+// A popup's place in its parent's surface counts from the surface's own
+// corner, past the shadow gutter or margin its parent's window geometry
+// starts at.
+func TestAPopupIsPlacedInItsParentsSurface(t *testing.T) {
+	for _, margin := range []int{0, 18} {
+		p := &Popup{gutter: 10, cfg: Config{ParentMargin: margin}}
+		p.HandlePopupConfigure(xdg.PopupConfigureEvent{X: 40, Y: 60, Width: 100, Height: 50})
+		if x, y, _ := p.Position(); x != 40-10+margin || y != 60-10+margin {
+			t.Errorf("inside a margin of %d the surface is at %d,%d, want %d,%d", margin, x, y, 40-10+margin, 60-10+margin)
+		}
 	}
 }
 

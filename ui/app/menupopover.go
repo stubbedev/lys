@@ -56,7 +56,8 @@ func (s SubmenuSide) gravity(dir widget.Direction) Gravity {
 
 // MenuPopover is a menu tree presented as nested popovers: GTK's
 // PopoverMenu with the NESTED flag, where each submenu is its own
-// popover beside its row instead of sliding in place (MenuStack). A
+// popover beside its row, its card against its parent's, instead of
+// taking the parent's place (MenuStack). A
 // submenu opens when its row is hovered, clicked, or entered with
 // Right or Enter; hovering a sibling row closes it; Esc or Left closes
 // the innermost level only; a leaf row closes the whole chain before
@@ -72,9 +73,10 @@ type MenuPopover struct {
 // submenu nested under its parent (parent nil for the root).
 type menuOpener func(parent *Popover, anchor widget.Boundser, content widget.Widget, onClosed func()) (*Popover, error)
 
-// menuLevel is one open menu and its popover.
+// menuLevel is one open menu, the card it shows in and its popover.
 type menuLevel struct {
 	menu *widget.Menu
+	card widget.Boundser
 	pop  *Popover
 }
 
@@ -95,7 +97,7 @@ func (a *Application) OpenMenuPopover(host Host, cfg MenuPopoverConfig) (*MenuPo
 			if m, ok := content.(*widget.Menu); ok {
 				dir = m.Direction()
 			}
-			pc.Gravity = cfg.SubmenuSide.gravity(dir)
+			pc.Gravity, pc.joined = cfg.SubmenuSide.gravity(dir), true
 		}
 		return a.OpenPopover(host, pc)
 	})
@@ -110,6 +112,7 @@ func openMenuPopover(cfg MenuPopoverConfig, open menuOpener) (*MenuPopover, erro
 	// The root menu sits in a frame so a live update can swap it.
 	m.frame = &menuFrame{Box: widget.NewBox(widget.Column, 0, 0), m: m}
 	m.frame.Append(root.menu, true)
+	root.card = m.frame
 	pop, err := open(nil, cfg.Anchor, m.frame, func() {
 		m.levels = nil
 		if cfg.OnClosed != nil {
@@ -143,7 +146,8 @@ func (m *MenuPopover) rows(items []widget.MenuItem) []widget.MenuItem {
 // newLevel builds the menu for one level; depth is its index in the
 // chain.
 func (m *MenuPopover) newLevel(depth int, items []widget.MenuItem) *menuLevel {
-	lvl := &menuLevel{menu: widget.NewMenu(widget.TextFace{Font: m.cfg.Face, Px: m.cfg.SizePx}, m.rows(items)...)}
+	menu := widget.NewMenu(widget.TextFace{Font: m.cfg.Face, Px: m.cfg.SizePx}, m.rows(items)...)
+	lvl := &menuLevel{menu: menu, card: menu}
 	lvl.menu.AccelLabel = m.cfg.AccelLabel
 	lvl.menu.OnDismiss = func() {
 		if lvl.pop != nil {
@@ -161,10 +165,13 @@ func (m *MenuPopover) newLevel(depth int, items []widget.MenuItem) *menuLevel {
 	return lvl
 }
 
-// rowAnchor anchors a submenu to its row.
-type rowAnchor struct{ r render.Rect }
-
-func (a rowAnchor) Bounds() render.Rect { return a.r }
+// rowAnchor is what row's submenu opens beside: the row's height across
+// the whole of the level's card.
+func (l *menuLevel) rowAnchor(row int) widget.Boundser {
+	r, card := l.menu.RowBounds(row), l.card.Bounds()
+	r.X, r.W = card.X, card.W
+	return AnchorRect(r)
+}
 
 // openSubmenu opens row's submenu beside it at depth+1, closing what
 // was open deeper; the row whose submenu is already open stays as is.
@@ -181,7 +188,7 @@ func (m *MenuPopover) openSubmenu(depth, row int, items []widget.MenuItem) {
 		open()
 	}
 	lvl := m.newLevel(depth+1, items)
-	pop, err := m.open(parent.pop, rowAnchor{parent.menu.RowBounds(row)}, lvl.menu, func() {
+	pop, err := m.open(parent.pop, parent.rowAnchor(row), lvl.menu, func() {
 		// Closed on its own (Esc, Left) or with its parent: the chain
 		// ends above it.
 		if depth+1 < len(m.levels) && m.levels[depth+1] == lvl {

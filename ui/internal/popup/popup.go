@@ -126,6 +126,9 @@ type Config struct {
 	// LayerParent parents the popup to a layer surface (bars, panels).
 	LayerParent *wlr.ZwlrLayerSurfaceV1
 
+	// ParentMargin is how far inside the parent's surface its window
+	// geometry starts, on every side: the coordinates the compositor
+	// places in start there, those of X, Y and AnchorRect at the surface.
 	ParentMargin int
 
 	// X, Y is the anchor point in parent surface coordinates.
@@ -439,11 +442,12 @@ func (p *Popup) RequestedSize() (int, int) {
 	return p.cfg.Width, p.cfg.Height
 }
 
-// Position is where the compositor placed the popup's surface,
-// relative to its parent's (neither sets a window geometry, so it is
-// surface to surface); false before the first configure.
+// Position is where the compositor placed the popup's surface in its
+// parent's: the compositor places it in the parent's window geometry,
+// which starts ParentMargin inside the parent's surface; false before
+// the first configure.
 func (p *Popup) Position() (x, y int, ok bool) {
-	return int(p.x), int(p.y), p.configured
+	return int(p.x) + p.cfg.ParentMargin, int(p.y) + p.cfg.ParentMargin, p.configured
 }
 
 // Gutter is the shadow margin the content sits inside.

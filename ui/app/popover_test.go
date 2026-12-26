@@ -63,6 +63,41 @@ func TestAPopoverReservesRoomForItsMotion(t *testing.T) {
 	}
 }
 
+// A joined card meets its anchor's edge on whichever side it opens, at
+// most seamOverlap over it: exactly on it at a whole scale, and at any
+// other without a device pixel between the two surfaces, each rounded to
+// the output by itself.
+func TestAJoinedCardLeavesNoPixelToItsAnchor(t *testing.T) {
+	for _, frac := range []uint32{90, 108, 120, 132, 150, 160, 180, 204, 210, 240, 300, 360} {
+		overlap := seamOverlap(frac)
+		if whole := frac%render.FractionalDenom == 0; (overlap == 0) != whole {
+			t.Errorf("scale %d/120: cards overlap by %d, want an overlap: %v", frac, overlap, !whole)
+		}
+		device := func(v int) int { return int(math.Floor(float64(v)*float64(frac)/render.FractionalDenom + 0.5)) }
+		const gutter = 23
+		for at := range 40 {
+			for w := 80; w < 100; w++ {
+				parent := render.Rect{X: 31, W: w, H: 20}
+				size, card := widget.Size{W: 70, H: 50}, render.Rect{X: 11, W: 56, H: 50}
+				anchor := joinedAnchor(parent, size, card, overlap)
+
+				sub := at + anchor.X + anchor.W + card.X
+				if got := at + parent.X + parent.W - sub; got != overlap {
+					t.Fatalf("scale %d/120: opened right the card reaches %d over its anchor, want %d", frac, got, overlap)
+				}
+				if got := at + anchor.X - size.W + card.X + card.W - (at + parent.X); got != overlap {
+					t.Fatalf("scale %d/120: opened left the card reaches %d over its anchor, want %d", frac, got, overlap)
+				}
+				edge := device(at) + device(parent.X+parent.W)
+				start := device(sub-gutter) + device(gutter)
+				if gap := start - edge; gap > 0 || gap < -3*overlap*int(frac)/render.FractionalDenom {
+					t.Fatalf("scale %d/120: a parent at %d, %d wide, ends at pixel %d and its submenu starts at %d", frac, at, w, edge, start)
+				}
+			}
+		}
+	}
+}
+
 // TestPopoverRegistry pins the re-anchor rule: opening a second
 // popover on the same host closes the first; a different host is
 // unaffected.
