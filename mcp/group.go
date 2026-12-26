@@ -52,6 +52,9 @@ type Tool struct {
 	Public    Public
 	ScopeArgs map[string]op.Scope
 
+	// integers are the arguments that are numbers, where a resource's URI
+	// has text.
+	integers []string
 	// begin reads the arguments of a call.
 	begin func(json.RawMessage) (call, error)
 }

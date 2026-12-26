@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/op"
@@ -90,11 +91,10 @@ func (t template) match(uri string) (map[string]string, bool) {
 
 // arguments is values as the tool takes them: a number as such.
 func (t Tool) arguments(values map[string]string) (json.RawMessage, error) {
-	properties, _ := t.InputSchema["properties"].(map[string]any)
 	args := make(map[string]any, len(values))
 	for name, value := range values {
 		args[name] = value
-		if property, _ := properties[name].(map[string]any); property["type"] == string(op.Integer) {
+		if slices.Contains(t.integers, name) {
 			args[name] = json.Number(value)
 		}
 	}

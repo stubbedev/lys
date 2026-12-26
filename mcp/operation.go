@@ -66,6 +66,9 @@ func operationTool(operation op.Operation, getenv func(string) string, words fun
 		if p.Files {
 			t.ScopeArgs[name] = op.Path
 		}
+		if p.Type == op.Integer && !p.Repeats {
+			t.integers = append(t.integers, name)
+		}
 		if p.Secret {
 			continue
 		}
