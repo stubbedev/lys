@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -72,14 +73,13 @@ func (g *globalShortcuts) hotkeyTriggers(owner shortcutOwner, before []permissio
 // preferredTrigger is the app's preferred_trigger, in the XDG shortcut
 // syntax ("CTRL+ALT+p"), as an accelerator label; "" when it gave none
 // or one that names no key.
-func preferredTrigger(sc shortcut) string {
-	preferred := stringOr(sc.Props, "preferred_trigger", "")
-	if preferred == "" {
+func preferredTrigger(sc appShortcut) string {
+	if sc.preferred == "" {
 		return ""
 	}
-	accel, err := app.ParseAccel(preferred)
+	accel, err := app.ParseAccel(sc.preferred)
 	if err != nil {
-		warnf("global shortcuts: %s's preferred trigger %q: %v", sc.ID, preferred, err)
+		warnf("global shortcuts: %s's preferred trigger %q: %v", sc.id, sc.preferred, err)
 		return ""
 	}
 	return accel.String()
@@ -87,12 +87,7 @@ func preferredTrigger(sc shortcut) string {
 
 // shownAs is how the editor and the compositor name a shortcut: its
 // description, else its id.
-func shownAs(sc shortcut) string {
-	if d := stringOr(sc.Props, "description", ""); d != "" {
-		return d
-	}
-	return sc.ID
-}
+func shownAs(sc appShortcut) string { return cmp.Or(sc.description, sc.id) }
 
 // refusal is why the compositor refused trigger, for its row.
 func refusal(trigger string, denied *app.HotkeyDeniedError) string {
@@ -271,19 +266,19 @@ func (b hotkeyBinding) bind(g *globalShortcuts, r bindRequest) (uint32, func(str
 	}
 	var rows []portaldialogs.ShortcutRow
 	for _, sc := range r.shortcuts {
-		kept := slices.IndexFunc(r.before, func(b permissions.Shortcut) bool { return b.ID == sc.ID })
+		kept := slices.IndexFunc(r.before, func(b permissions.Shortcut) bool { return b.ID == sc.id })
 		if kept < 0 {
-			rows = append(rows, portaldialogs.ShortcutRow{ID: sc.ID, Description: shownAs(sc), Trigger: preferredTrigger(sc)})
+			rows = append(rows, portaldialogs.ShortcutRow{ID: sc.id, Description: shownAs(sc), Trigger: preferredTrigger(sc)})
 			continue
 		}
 		trigger := r.before[kept].Trigger
-		why, err := h.tryAssign(sc.ID, shownAs(sc), trigger)
+		why, err := h.tryAssign(sc.id, shownAs(sc), trigger)
 		if err != nil {
 			warnf("global shortcuts: %v", err)
 			return fail(portalrequest.ResponseOther)
 		}
 		if why != "" {
-			rows = append(rows, portaldialogs.ShortcutRow{ID: sc.ID, Description: shownAs(sc), Trigger: trigger, Refusal: why})
+			rows = append(rows, portaldialogs.ShortcutRow{ID: sc.id, Description: shownAs(sc), Trigger: trigger, Refusal: why})
 		}
 	}
 	code := portalrequest.ResponseSuccess
@@ -314,7 +309,7 @@ func (hotkeyBinding) shownTrigger(g *globalShortcuts, owner shortcutOwner, befor
 
 // keyEditor reopens the editor over the session's shortcuts; with none
 // there is nothing to edit.
-func (b hotkeyBinding) keyEditor(g *globalShortcuts, caller portaldialogs.Caller, s *session, list []shortcut) (func(), bool) {
+func (b hotkeyBinding) keyEditor(g *globalShortcuts, caller portaldialogs.Caller, s *session, list []appShortcut) (func(), bool) {
 	if len(list) == 0 {
 		return nil, false
 	}
@@ -324,12 +319,12 @@ func (b hotkeyBinding) keyEditor(g *globalShortcuts, caller portaldialogs.Caller
 func (hotkeyBinding) keysNote() string { return "" }
 
 // unjoined are the routes of the shortcuts session is not yet in.
-func (g *globalShortcuts) unjoined(session dbus.ObjectPath, owner shortcutOwner, shortcuts []shortcut) map[string]bool {
+func (g *globalShortcuts) unjoined(session dbus.ObjectPath, owner shortcutOwner, shortcuts []appShortcut) map[string]bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	out := map[string]bool{}
 	for _, sc := range shortcuts {
-		key := shortcutKey(owner.name, sc.ID)
+		key := shortcutKey(owner.name, sc.id)
 		if reg, ok := g.regs[key]; !ok || !slices.Contains(reg.sessions, session) {
 			out[key] = true
 		}
@@ -340,14 +335,14 @@ func (g *globalShortcuts) unjoined(session dbus.ObjectPath, owner shortcutOwner,
 // configureHotkeys reopens the editor over the session's shortcuts and
 // their triggers; what the user changes is bound, kept, and announced
 // to every session of the app with ShortcutsChanged.
-func (g *globalShortcuts) configureHotkeys(dev hotkeyDevice, caller portaldialogs.Caller, s *session, list []shortcut) {
+func (g *globalShortcuts) configureHotkeys(dev hotkeyDevice, caller portaldialogs.Caller, s *session, list []appShortcut) {
 	owner := ownerOf(s)
 	triggerOf := g.hotkeyTriggers(owner, nil)
 	rows := make([]portaldialogs.ShortcutRow, len(list))
 	was := make(map[string]string, len(list))
 	for i, sc := range list {
-		was[sc.ID] = triggerOf(sc.ID)
-		rows[i] = portaldialogs.ShortcutRow{ID: sc.ID, Description: shownAs(sc), Trigger: was[sc.ID]}
+		was[sc.id] = triggerOf(sc.id)
+		rows[i] = portaldialogs.ShortcutRow{ID: sc.id, Description: shownAs(sc), Trigger: was[sc.id]}
 	}
 	ctx, cancel := context.WithTimeout(g.life, configureDialogTimeout)
 	defer cancel()

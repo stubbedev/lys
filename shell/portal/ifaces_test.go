@@ -153,7 +153,7 @@ func TestUsbDeviceName(t *testing.T) {
 		{props("ID_MODEL_ENC", `a\xZZb\`), `a\xZZb\`},
 		{Vardict{}, "dev7"},
 	} {
-		if got := usbDeviceName("dev7", tc.info); got != tc.want {
+		if got := usbDeviceName("dev7", reading(tc.info)); got != tc.want {
 			t.Errorf("usbDeviceName(%v) = %q, want %q", tc.info, got, tc.want)
 		}
 	}

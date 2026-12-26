@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 )
 
@@ -45,12 +46,15 @@ type wallpaperTarget struct{ desktop, lockScreen bool }
 
 // parseSetOn reads set-on; absent, the picture goes on the desktop
 // only, as the app did not ask for the lock screen.
-func parseSetOn(options Vardict) (wallpaperTarget, error) {
-	v, ok := options["set-on"]
+func parseSetOn(sent Vardict) (wallpaperTarget, error) {
+	place, ok, err := dbusx.Entry[string](sent, "set-on")
+	if err != nil {
+		return wallpaperTarget{}, err
+	}
 	if !ok {
 		return wallpaperTarget{desktop: true}, nil
 	}
-	switch s, _ := v.Value().(string); s {
+	switch place {
 	case "background":
 		return wallpaperTarget{desktop: true}, nil
 	case "lockscreen":
@@ -58,20 +62,21 @@ func parseSetOn(options Vardict) (wallpaperTarget, error) {
 	case "both":
 		return wallpaperTarget{desktop: true, lockScreen: true}, nil
 	}
-	return wallpaperTarget{}, fmt.Errorf("set-on %v is not background, lockscreen or both", v)
+	return wallpaperTarget{}, fmt.Errorf("set-on %q is not background, lockscreen or both", place)
 }
 
 // SetWallpaperURI sets the picture where set-on says, after the
 // preview dialog when show-preview asks for one. The picture is copied
 // into lys-shell's data directory first: the path an app passes may be
 // a document-portal file that goes away with it.
-func (w wallpaperPortal) SetWallpaperURI(handle dbus.ObjectPath, appID, parent, uri string, options Vardict) (uint32, *dbus.Error) {
+func (w wallpaperPortal) SetWallpaperURI(handle dbus.ObjectPath, appID, parent, uri string, sent Vardict) (uint32, *dbus.Error) {
+	options := readOptions("wallpaper", appID, sent)
 	path, ok := fileuri.Path(uri)
 	if !ok {
 		warnf("wallpaper: only file:// URIs are supported: %s", uri)
 		return portalrequest.ResponseOther, nil
 	}
-	target, err := parseSetOn(options)
+	target, err := parseSetOn(sent)
 	if err != nil {
 		warnf("wallpaper: %s: %v", appID, err)
 		return portalrequest.ResponseOther, nil
@@ -82,7 +87,7 @@ func (w wallpaperPortal) SetWallpaperURI(handle dbus.ObjectPath, appID, parent, 
 		return portalrequest.ResponseOther, nil
 	}
 	defer c.end()
-	if preview, _ := optBool(options, "show-preview"); preview {
+	if vardict.Value[bool](options, "show-preview") {
 		set, err := dialogs.ConfirmWallpaper(c.onShell(), c.caller, uri)
 		if code := c.response("wallpaper preview", set, err); code != portalrequest.ResponseSuccess {
 			return code, nil

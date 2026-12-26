@@ -20,6 +20,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -330,7 +331,8 @@ func (o inputCaptureObject) CreateSession2(session dbus.ObjectPath, appID string
 
 // Start asks the user to let the app capture the capabilities it names,
 // then opens the capture on lys-wm and replies the capabilities granted.
-func (o inputCaptureObject) Start(handle, session dbus.ObjectPath, appID, parent string, options Vardict) (uint32, Vardict, *dbus.Error) {
+func (o inputCaptureObject) Start(handle, session dbus.ObjectPath, appID, parent string, sent Vardict) (uint32, Vardict, *dbus.Error) {
+	options := readOptions("inputcapture", appID, sent)
 	ic := o.ic
 	cs, err := ic.lookup(session, appID)
 	if err != nil {
@@ -430,24 +432,16 @@ func onZoneEdge(b wmipc.Barrier, zones []outputGeometry) bool {
 	return false
 }
 
-func parseBarrier(d Vardict) (wmipc.Barrier, uint32, bool) {
+func parseBarrier(d *vardict.Dict) (wmipc.Barrier, uint32, bool) {
 	id, ok := optU32(d, "barrier_id")
 	if !ok || id == 0 {
 		return wmipc.Barrier{}, id, false
 	}
-	pos, ok := d["position"].Value().([]any)
-	if !ok || len(pos) != 4 {
+	pos, ok := vardict.Lookup[struct{ X1, Y1, X2, Y2 int32 }](d, "position")
+	if !ok {
 		return wmipc.Barrier{}, id, false
 	}
-	var c [4]int
-	for i, v := range pos {
-		n, ok := v.(int32)
-		if !ok {
-			return wmipc.Barrier{}, id, false
-		}
-		c[i] = int(n)
-	}
-	return wmipc.Barrier{ID: wmipc.BarrierID(id), X1: c[0], Y1: c[1], X2: c[2], Y2: c[3]}, id, true
+	return wmipc.Barrier{ID: wmipc.BarrierID(id), X1: int(pos.X1), Y1: int(pos.Y1), X2: int(pos.X2), Y2: int(pos.Y2)}, id, true
 }
 
 // SetPointerBarriers replaces the session's barriers with those of
@@ -471,7 +465,7 @@ func (o inputCaptureObject) SetPointerBarriers(_, session dbus.ObjectPath, appID
 	failed := []uint32{}
 	var valid []wmipc.Barrier
 	for _, d := range barriers {
-		b, id, ok := parseBarrier(d)
+		b, id, ok := parseBarrier(readOptions("inputcapture: barrier", appID, d))
 		if !ok || !onZoneEdge(b, set.zones) || slices.ContainsFunc(valid, func(v wmipc.Barrier) bool { return v.ID == wmipc.BarrierID(id) }) {
 			failed = append(failed, id)
 			continue
@@ -519,32 +513,27 @@ func (o inputCaptureObject) Disable(session dbus.ObjectPath, appID string, _ Var
 	return portalrequest.ResponseSuccess, Vardict{}, nil
 }
 
-func cursorPosition(options Vardict) (*wmipc.CapturePoint, bool) {
-	v, ok := options["cursor_position"]
-	if !ok {
-		return nil, true
+func cursorPosition(sent Vardict) (*wmipc.CapturePoint, error) {
+	at, ok, err := dbusx.Entry[wmipc.CapturePoint](sent, "cursor_position")
+	if err != nil || !ok {
+		return nil, err
 	}
-	pos, ok := v.Value().([]any)
-	if !ok || len(pos) != 2 {
-		return nil, false
-	}
-	x, okX := pos[0].(float64)
-	y, okY := pos[1].(float64)
-	return &wmipc.CapturePoint{X: x, Y: y}, okX && okY
+	return &at, nil
 }
 
 // Release ends the session's capture, warping the pointer to
 // cursor_position; a release of an activation that already ended does
 // nothing.
-func (o inputCaptureObject) Release(session dbus.ObjectPath, appID string, options Vardict) (uint32, Vardict, *dbus.Error) {
+func (o inputCaptureObject) Release(session dbus.ObjectPath, appID string, sent Vardict) (uint32, Vardict, *dbus.Error) {
+	options := readOptions("inputcapture", appID, sent)
 	cs, link, err := o.ic.started(session, appID)
 	if err != nil {
 		warnf("inputcapture: Release: %v", err)
 		return portalrequest.ResponseOther, Vardict{}, nil
 	}
-	at, ok := cursorPosition(options)
-	if !ok {
-		warnf("inputcapture: Release: cursor_position %v is not (dd)", options["cursor_position"])
+	at, err := cursorPosition(sent)
+	if err != nil {
+		warnf("inputcapture: Release: %v", err)
 		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	id, named := optU32(options, "activation_id")

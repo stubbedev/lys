@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	login1 "github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -299,6 +301,38 @@ func TestNotificationFileIconBecomesImageData(t *testing.T) {
 	}
 }
 
+func TestAMistypedNotificationFieldIsReportedAndTheRestShown(t *testing.T) {
+	r := newRig(t, nil)
+	d := serveNotifyd(t, r)
+	logged := logtest.Capture(t)
+	n := Vardict{
+		"title":        dbus.MakeVariant(int32(3)),
+		"body":         dbus.MakeVariant("World"),
+		"priority":     dbus.MakeVariant(uint32(2)),
+		"display-hint": dbus.MakeVariant("persistent"),
+		"icon":         dbus.MakeVariant(gicon{"themed", dbus.MakeVariant("mail-unread")}),
+		"sound":        dbus.MakeVariant(true),
+		"buttons": dbus.MakeVariant([]map[string]dbus.Variant{
+			{"label": dbus.MakeVariant("Reply"), "action": dbus.MakeVariant("app.reply"), "purpose": dbus.MakeVariant(int32(1))},
+			{"label": dbus.MakeVariant(int32(1)), "action": dbus.MakeVariant("app.mute")},
+		}),
+	}
+	if err := r.obj.Call(notificationAdd, 0, "org.app", "n1", n).Err; err != nil {
+		t.Fatal(err)
+	}
+	if got := d.last(t); got.summary != "org.app" || got.body != "World" || got.icon != "" || !slices.Equal(got.actions, []string{"button-0", "Reply"}) {
+		t.Errorf("Notify = %+v, want the body and the one whole button", got)
+	}
+	for _, field := range []string{"org.app: title:", "org.app: priority:", "org.app: display-hint:", "icon for org.app:", "sound for org.app:", "org.app: buttons[0]: purpose:", "org.app: buttons[1]: label:"} {
+		if got := strings.Count(logged.String(), field); got != 1 {
+			t.Errorf("%q was reported %d times in %q, want once", field, got, logged)
+		}
+	}
+	if got := logged.String(); strings.Contains(got, "body:") {
+		t.Errorf("a well-typed field was reported: %q", got)
+	}
+}
+
 func TestNotificationDefaultsAndFailures(t *testing.T) {
 	r := newRig(t, nil)
 	d := serveNotifyd(t, r)
@@ -308,8 +342,8 @@ func TestNotificationDefaultsAndFailures(t *testing.T) {
 	if got := d.last(t); got.summary != "org.app" || got.body != "" || got.icon != "" || len(got.actions) != 0 {
 		t.Errorf("Notify = %+v: the app id titles it, no body, no icon, no actions", got)
 	}
-	if got := notificationIcon(Vardict{"icon": dbus.MakeVariant("dialog-information")}); got != "dialog-information" {
-		t.Errorf("bare icon = %q", got)
+	if name, img, err := notificationIcon(reading(Vardict{"icon": dbus.MakeVariant("dialog-information")})); name != "dialog-information" || img != nil || err != nil {
+		t.Errorf("bare icon = %q, %v, %v", name, img, err)
 	}
 	d.fail.Store(true)
 	if err := r.obj.Call(notificationAdd, 0, "org.app", "n2", Vardict{}).Err; err == nil {

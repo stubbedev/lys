@@ -120,8 +120,9 @@ func TestFileChooserWithoutTheShell(t *testing.T) {
 		}
 	}
 	// Malformed filters are dropped rather than failing the dialog.
-	if got := fileFilters(Vardict{"filters": dbus.MakeVariant("nope")}); got != nil {
-		t.Errorf("filters = %v", got)
+	malformed := Vardict{"filters": dbus.MakeVariant("nope"), "accept_label": dbus.MakeVariant("Pick")}
+	if got, err := chooserOptions(reading(malformed), malformed); err != nil || got.filters != nil || got.accept != "Pick" {
+		t.Errorf("options = %+v, %v, want the label without the filters", got, err)
 	}
 }
 

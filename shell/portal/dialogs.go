@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 )
 
 // The consent dialogs' header icons: glyphs the shell installs
@@ -60,7 +61,8 @@ func dialogIfaces(r requests, cfg *config.Service, account func() (useraccount.A
 type accessMethods struct{ dialogs }
 
 // AccessDialog shows a grant/deny prompt.
-func (a accessMethods) AccessDialog(handle dbus.ObjectPath, appID, parent, title, subtitle, body string, options Vardict) (uint32, Vardict, *dbus.Error) {
+func (a accessMethods) AccessDialog(handle dbus.ObjectPath, appID, parent, title, subtitle, body string, sent Vardict) (uint32, Vardict, *dbus.Error) {
+	options := readOptions("access", appID, sent)
 	client := a.client()
 	c, ok := a.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
@@ -68,16 +70,16 @@ func (a accessMethods) AccessDialog(handle dbus.ObjectPath, appID, parent, title
 	}
 	defer c.end()
 	c.modal(options)
-	choices, err := optChoices(options)
+	choices, err := optChoices(sent)
 	if err != nil {
 		warnf("access: %v", err)
 		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	granted, picked, err := client.Access(c.onShell(), c.caller, portaldialogs.AccessRequest{
 		Title: title, Subtitle: subtitle, Body: body,
-		GrantLabel: stringOr(options, "grant_label", shelllocale.T("portal-allow")),
-		DenyLabel:  stringOr(options, "deny_label", shelllocale.T("portal-deny")),
-		Icon:       stringOr(options, "icon", ""),
+		GrantLabel: vardict.Or(options, "grant_label", shelllocale.T("portal-allow")),
+		DenyLabel:  vardict.Or(options, "deny_label", shelllocale.T("portal-deny")),
+		Icon:       vardict.Value[string](options, "icon"),
 		Choices:    choices,
 	})
 	if code := c.response("access", granted, err); code != portalrequest.ResponseSuccess {
@@ -96,7 +98,8 @@ type accountMethods struct{ dialogs }
 // GetUserInformation offers the user's login name, real name and
 // avatar for sharing; the user may edit the name and the picture
 // first. The id is always the passwd login name.
-func (a accountMethods) GetUserInformation(handle dbus.ObjectPath, appID, parent string, options Vardict) (uint32, Vardict, *dbus.Error) {
+func (a accountMethods) GetUserInformation(handle dbus.ObjectPath, appID, parent string, sent Vardict) (uint32, Vardict, *dbus.Error) {
+	options := readOptions("account", appID, sent)
 	acct, err := a.account()
 	if err != nil {
 		warnf("account: %v", err)
@@ -108,7 +111,7 @@ func (a accountMethods) GetUserInformation(handle dbus.ObjectPath, appID, parent
 		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
-	shared, info, err := client.Account(c.onShell(), c.caller, stringOr(options, "reason", ""), portaldialogs.AccountInfo{Name: acct.RealName, Image: acct.Avatar})
+	shared, info, err := client.Account(c.onShell(), c.caller, vardict.Value[string](options, "reason"), portaldialogs.AccountInfo{Name: acct.RealName, Image: acct.Avatar})
 	if code := c.response("account", shared, err); code != portalrequest.ResponseSuccess {
 		return code, Vardict{}, nil
 	}
@@ -128,7 +131,8 @@ type appChooserMethods struct{ dialogs }
 // at once: the frontend still opens what the user picks.
 // The shell cannot mint an activation token, so the one given is
 // handed back for the chosen app.
-func (a appChooserMethods) ChooseApplication(handle dbus.ObjectPath, appID, parent string, choices []string, options Vardict) (uint32, Vardict, *dbus.Error) {
+func (a appChooserMethods) ChooseApplication(handle dbus.ObjectPath, appID, parent string, choices []string, sent Vardict) (uint32, Vardict, *dbus.Error) {
+	options := readOptions("appchooser", appID, sent)
 	client := a.client()
 	c, ok := a.beginOutlivingCaller(handle, appID, parent, client.Dismiss)
 	if !ok {
@@ -138,15 +142,15 @@ func (a appChooserMethods) ChooseApplication(handle dbus.ObjectPath, appID, pare
 	c.modal(options)
 	choice, err := client.ChooseApplication(c.onShell(), c.caller, portaldialogs.ChooserRequest{
 		Choices:     choices,
-		LastChoice:  stringOr(options, "last_choice", ""),
-		ContentType: stringOr(options, "content_type", ""),
-		Target:      stringOr(options, "filename", stringOr(options, "uri", "")),
+		LastChoice:  vardict.Value[string](options, "last_choice"),
+		ContentType: vardict.Value[string](options, "content_type"),
+		Target:      vardict.Or(options, "filename", vardict.Value[string](options, "uri")),
 	})
 	if code := c.response("appchooser", choice != "", err); code != portalrequest.ResponseSuccess {
 		return code, Vardict{}, nil
 	}
 	results := Vardict{"choice": dbus.MakeVariant(choice)}
-	if token := stringOr(options, "activation_token", ""); token != "" {
+	if token := vardict.Value[string](options, "activation_token"); token != "" {
 		results["activation_token"] = dbus.MakeVariant(token)
 	}
 	return portalrequest.ResponseSuccess, results, nil
@@ -183,18 +187,19 @@ const (
 // for a web app, the URL it opens; the user may edit the name unless
 // editable_name is false. The icon goes back as it came (editing it is
 // not supported); the frontend writes the desktop file.
-func (l launcherMethods) PrepareInstall(handle dbus.ObjectPath, appID, parent, name string, icon dbus.Variant, options Vardict) (uint32, Vardict, *dbus.Error) {
+func (l launcherMethods) PrepareInstall(handle dbus.ObjectPath, appID, parent, name string, icon dbus.Variant, sent Vardict) (uint32, Vardict, *dbus.Error) {
+	options := readOptions("dynamiclauncher", appID, sent)
 	data, err := bytesIcon(icon)
 	if err != nil {
 		warnf("dynamiclauncher: %s's launcher %q: %v", appID, name, err)
 		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	req := portaldialogs.LauncherRequest{Name: name, Icon: data, EditableName: true}
-	if editable, ok := optBool(options, "editable_name"); ok {
+	if editable, ok := vardict.Lookup[bool](options, "editable_name"); ok {
 		req.EditableName = editable
 	}
 	if kind, ok := optU32(options, "launcher_type"); ok && kind == launcherWebApp {
-		req.Target = stringOr(options, "target", "")
+		req.Target = vardict.Value[string](options, "target")
 	}
 	client := l.client()
 	c, ok := l.beginOr(handle, appID, parent, client.Dismiss)
@@ -216,16 +221,24 @@ func (l launcherMethods) PrepareInstall(handle dbus.ObjectPath, appID, parent, n
 // bytesIcon is the image of a ('bytes', <ay>) icon, the only kind the
 // frontend passes.
 func bytesIcon(icon dbus.Variant) ([]byte, error) {
-	kind, inner, ok := serializedIcon(icon)
-	if !ok || kind != "bytes" {
+	sent, err := dbusx.VariantAs[serialized](icon)
+	if err != nil || sent.Kind != "bytes" {
 		return nil, fmt.Errorf("icon %v is not a serialized bytes icon", icon)
 	}
-	data, ok := inner.Value().([]byte)
-	if !ok {
-		return nil, errors.New("a bytes icon without bytes")
+	data, err := iconBytes(sent)
+	if err != nil {
+		return nil, err
 	}
 	if len(data) > maxIconBytes {
 		return nil, fmt.Errorf("icon larger than %d bytes", maxIconBytes)
+	}
+	return data, nil
+}
+
+func iconBytes(icon serialized) ([]byte, error) {
+	data, ok := icon.Value.Value().([]byte)
+	if !ok {
+		return nil, errors.New("a bytes icon without bytes")
 	}
 	return data, nil
 }

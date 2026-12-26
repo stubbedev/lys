@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/vardict"
@@ -107,20 +108,6 @@ type menuNode struct {
 	Children []dbus.Variant
 }
 
-// menuNodeOf is a child as the wire typed it: dbus.Store would rebuild the
-// variants of its own children and lose that they are structs.
-func menuNodeOf(child dbus.Variant) (menuNode, error) {
-	if fields, ok := child.Value().([]any); ok && len(fields) == 3 {
-		id, okID := fields[0].(int32)
-		props, okProps := fields[1].(map[string]dbus.Variant)
-		children, okChildren := fields[2].([]dbus.Variant)
-		if okID && okProps && okChildren {
-			return menuNode{ID: id, Props: props, Children: children}, nil
-		}
-	}
-	return menuNode{}, fmt.Errorf("the value is a %T of signature %s, not a menu entry (ia{sv}av)", child.Value(), child.Signature())
-}
-
 // parseMenuNode is node as a menu shows it. A mistyped property reads as
 // absent and a malformed child is left out, each reported to refused.
 func parseMenuNode(node menuNode, refused func(error)) MenuItem {
@@ -139,7 +126,7 @@ func parseMenuNode(node menuNode, refused func(error)) MenuItem {
 		Shortcut:    vardict.Value[[][]string](props, "shortcut"),
 	}
 	for i, child := range node.Children {
-		kid, err := menuNodeOf(child)
+		kid, err := dbusx.VariantAs[menuNode](child)
 		if err != nil {
 			at(fmt.Errorf("child %d: %w", i, err))
 			continue

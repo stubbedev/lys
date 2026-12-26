@@ -13,6 +13,7 @@ import (
 	login1 "github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 )
 
@@ -105,8 +106,9 @@ func shellIdleHold(conn *dbus.Conn) func(app, reason string) (func(), error) {
 // nothing could be taken, so the frontend's Close never meets an
 // unknown object; the call then fails, which the app sees as response
 // 2.
-func (i *inhibitor) Inhibit(handle dbus.ObjectPath, appID, _ string, flags uint32, options Vardict) *dbus.Error {
-	why := stringOr(options, "reason", "")
+func (i *inhibitor) Inhibit(handle dbus.ObjectPath, appID, _ string, flags uint32, sent Vardict) *dbus.Error {
+	options := readOptions("inhibit", appID, sent)
+	why := vardict.Value[string](options, "reason")
 	if why == "" {
 		why = shelllocale.T("portal-inhibit-reason")
 	}

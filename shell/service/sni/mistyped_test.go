@@ -54,7 +54,7 @@ func TestAnItemWithMistypedPropertiesIsShownWithoutThem(t *testing.T) {
 
 func TestAMenuWithMistypedEntriesShowsTheRest(t *testing.T) {
 	entry := func(id int32, props map[string]dbus.Variant) dbus.Variant {
-		return dbus.MakeVariant([]any{id, props, []dbus.Variant{}})
+		return dbus.MakeVariant(menuNode{ID: id, Props: props})
 	}
 	var refused []string
 	menu := parseMenuNode(menuNode{Children: []dbus.Variant{

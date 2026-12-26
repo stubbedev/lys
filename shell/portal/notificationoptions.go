@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 )
 
 // replyPurpose is the button purpose of a messenger's reply button, which
@@ -55,8 +56,8 @@ var categories = []requirement{
 // do-not-disturb's allow-critical lets through.
 var ringingCategories = []string{"call.incoming", "alarm.ringing"}
 
-func ringing(notification Vardict) bool {
-	category, _ := optString(notification, "category")
+func ringing(notification *vardict.Dict) bool {
+	category := vardict.Value[string](notification, "category")
 	return slices.Contains(ringingCategories, category)
 }
 
@@ -115,8 +116,8 @@ func (n *notifier) learnCapabilities() {
 // "default" plays the theme's message sound, and ("file", h) plays the
 // app's file, copied once into the runtime directory under its content
 // hash, since the descriptor dies with the call.
-func (n *notifier) soundHints(appID string, notification Vardict, hints map[string]dbus.Variant) {
-	v, ok := notification["sound"]
+func (n *notifier) soundHints(appID string, notification *vardict.Dict, hints map[string]dbus.Variant) {
+	v, ok := vardict.Lookup[dbus.Variant](notification, "sound")
 	if !ok {
 		return
 	}
@@ -126,14 +127,17 @@ func (n *notifier) soundHints(appID string, notification Vardict, hints map[stri
 			hints["suppress-sound"] = dbus.MakeVariant(true)
 		case "default":
 			hints["sound-name"] = dbus.MakeVariant(defaultSoundName)
+		default:
+			warnf("notification: sound for %s: %q is neither silent nor default", appID, name)
 		}
 		return
 	}
-	kind, inner, ok := serializedIcon(v)
-	if !ok || kind != "file" {
+	sound, err := dbusx.VariantAs[serialized](v)
+	if err != nil || sound.Kind != "file" {
+		warnf("notification: sound for %s: %v is no file sound", appID, v)
 		return
 	}
-	fd, ok := inner.Value().(dbus.UnixFD)
+	fd, ok := sound.Value.Value().(dbus.UnixFD)
 	if !ok {
 		warnf("notification: sound for %s: a file sound without a descriptor", appID)
 		return

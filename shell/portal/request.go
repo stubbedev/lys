@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 )
 
 // RequestIface is the object the frontend passes the handle of into
@@ -179,8 +180,8 @@ func (r requests) begin(at requestAt, life requestLife, dismiss func(ctx context
 
 // modal takes the app's modal option onto the caller; absent, the
 // dialog stays modal.
-func (c *call) modal(options Vardict) {
-	if modal, ok := optBool(options, "modal"); ok {
+func (c *call) modal(options *vardict.Dict) {
+	if modal, ok := vardict.Lookup[bool](options, "modal"); ok {
 		c.caller.Modal = modal
 	}
 }

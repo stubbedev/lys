@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/urischeme"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 )
 
 // email is org.freedesktop.impl.portal.Email: the user's default mail
@@ -46,13 +47,14 @@ func emailIface(r requests, resolve func() opener.Resolver, launch mailLaunch) d
 }
 
 // ComposeEmail opens the compose window.
-func (e email) ComposeEmail(handle dbus.ObjectPath, appID, parent string, options Vardict) (uint32, Vardict, *dbus.Error) {
+func (e email) ComposeEmail(handle dbus.ObjectPath, appID, parent string, sent Vardict) (uint32, Vardict, *dbus.Error) {
+	options := readOptions("email", appID, sent)
 	c, ok := e.beginOr(handle, appID, parent, nil)
 	if !ok {
 		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
-	token, _ := optString(options, "activation_token")
+	token := vardict.Value[string](options, "activation_token")
 	if err := composeEmail(e.resolve(), e.launch, options, token); err != nil {
 		warnf("email: %v", err)
 		return portalrequest.ResponseOther, Vardict{}, nil
@@ -65,7 +67,7 @@ var errNoMailClient = errors.New("no application is the default for " + mediatyp
 
 // composeEmail opens the request's compose window through sp in the
 // default mail client of r, raised by token ("" for none).
-func composeEmail(r opener.Resolver, launch mailLaunch, options Vardict, token string) error {
+func composeEmail(r opener.Resolver, launch mailLaunch, options *vardict.Dict, token string) error {
 	m, err := parseMessage(options)
 	if err != nil {
 		return err
@@ -114,18 +116,18 @@ type message struct {
 // parseMessage reads the options: the addresses list and the single
 // address are the recipients, and each attachment is an absolute path
 // or a file:// URI, as the interface describes them.
-func parseMessage(options Vardict) (message, error) {
+func parseMessage(options *vardict.Dict) (message, error) {
 	m := message{
-		to:  stringList(options, "addresses"),
-		cc:  stringList(options, "cc"),
-		bcc: stringList(options, "bcc"),
+		to:  vardict.Value[[]string](options, "addresses"),
+		cc:  vardict.Value[[]string](options, "cc"),
+		bcc: vardict.Value[[]string](options, "bcc"),
 	}
-	if s, ok := optString(options, "address"); ok {
+	if s, ok := vardict.Lookup[string](options, "address"); ok {
 		m.to = append(m.to, s)
 	}
-	m.subject, _ = optString(options, "subject")
-	m.body, _ = optString(options, "body")
-	for _, a := range stringList(options, "attachments") {
+	m.subject = vardict.Value[string](options, "subject")
+	m.body = vardict.Value[string](options, "body")
+	for _, a := range vardict.Value[[]string](options, "attachments") {
 		path := a
 		if p, ok := fileuri.Path(a); ok {
 			path = p
@@ -316,10 +318,4 @@ func kmailCompose(m message) (launch, error) {
 		args = append(args, "--attach", fileuri.FromPath(path))
 	}
 	return append(append(args, "--"), m.to...), nil
-}
-
-// stringList reads an `as` option.
-func stringList(options Vardict, key string) []string {
-	list, _ := options[key].Value().([]string)
-	return list
 }

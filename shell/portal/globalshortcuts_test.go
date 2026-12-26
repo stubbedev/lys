@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 )
 
 // fakeShortcuts is the compositor's shortcut manager.
@@ -92,7 +93,7 @@ func (r *rig) listShortcuts(t *testing.T, session dbus.ObjectPath) []shortcut {
 func shortcutIDs(list []shortcut) []string {
 	var ids []string
 	for _, s := range list {
-		ids = append(ids, s.ID+"="+stringOr(s.Props, "description", ""))
+		ids = append(ids, s.ID+"="+vardict.Value[string](reading(s.Props), "description"))
 	}
 	return ids
 }
@@ -138,7 +139,7 @@ func TestGlobalShortcutsBindAndActivate(t *testing.T) {
 	if code != portalrequest.ResponseSuccess || !slices.Equal(shortcutIDs(bound), []string{"mic=Toggle mic"}) {
 		t.Fatalf("bind = %d %v", code, bound)
 	}
-	if _, has := bound[0].Props["preferred_trigger"]; has || !strings.Contains(stringOr(bound[0].Props, "trigger_description", ""), "global, org.app:mic") {
+	if _, has := bound[0].Props["preferred_trigger"]; has || !strings.Contains(vardict.Value[string](reading(bound[0].Props), "trigger_description"), "global, org.app:mic") {
 		t.Errorf("bound props %v", bound[0].Props)
 	}
 	if got := f.registered.Load(); !slices.Equal(got, []string{"org.app/mic|Toggle mic|CTRL+M"}) {
@@ -255,7 +256,7 @@ func TestGlobalShortcutsUnidentifiedAppsShareNothing(t *testing.T) {
 	r.shortcutSessionAs(t, sessA, "")
 	r.shortcutSessionAs(t, sessB, "")
 	if code, bound := r.bind(t, sessA, shortcut{"toggle", props("A")}); code != portalrequest.ResponseSuccess ||
-		len(bound) != 1 || !strings.Contains(stringOr(bound[0].Props, "trigger_description", ""), "global, unidentified-1_2-a:toggle") {
+		len(bound) != 1 || !strings.Contains(vardict.Value[string](reading(bound[0].Props), "trigger_description"), "global, unidentified-1_2-a:toggle") {
 		t.Fatalf("bind = %d %v", code, bound)
 	}
 	if body := d.asked.Load()[0].(portaldialogs.AccessRequest).Body; !strings.Contains(body, unidentifiedNote()) {

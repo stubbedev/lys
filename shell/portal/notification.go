@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
@@ -263,14 +264,19 @@ type notificationObject struct{ n *notifier }
 // AddNotification shows a notification, or updates the one the app
 // showed under the same id (replacing it outright with show-as-new).
 // A daemon that refuses it fails the call.
-func (o notificationObject) AddNotification(appID, id string, notification Vardict) *dbus.Error {
+func (o notificationObject) AddNotification(appID, id string, sent Vardict) *dbus.Error {
+	notification := readOptions("notification", appID, sent)
 	key := portalKey{appID, id}
 	buttons := notificationActions(notification)
-	hints := o.n.notificationHints(appID, notification, buttons)
+	iconName, img, err := notificationIcon(notification)
+	if err != nil {
+		warnf("notification: icon for %s: %v", appID, err)
+	}
+	hints := o.n.notificationHints(appID, notification, buttons, img)
 	o.n.mu.Lock()
 	replaces := o.n.byKey[key]
 	o.n.mu.Unlock()
-	if replaces != 0 && slices.Contains(stringList(notification, "display-hint"), "show-as-new") {
+	if replaces != 0 && slices.Contains(vardict.Value[[]string](notification, "display-hint"), "show-as-new") {
 		if err := o.n.close(replaces); err != nil {
 			warnf("notification: show-as-new: %v", err)
 		}
@@ -278,14 +284,14 @@ func (o notificationObject) AddNotification(appID, id string, notification Vardi
 		replaces = 0
 	}
 	var expire time.Duration
-	if slices.Contains(stringList(notification, "display-hint"), "persistent") || ringing(notification) {
+	if slices.Contains(vardict.Value[[]string](notification, "display-hint"), "persistent") || ringing(notification) {
 		expire = neverExpires
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), shellCallTimeout)
 	defer cancel()
 	posted, err := fdnotify.Notify(ctx, o.n.conn, fdnotify.Message{
-		AppName: appID, ReplacesID: replaces, AppIcon: notificationIcon(notification),
-		Summary: stringOr(notification, "title", appID), Body: notificationBody(notification),
+		AppName: appID, ReplacesID: replaces, AppIcon: iconName,
+		Summary: vardict.Or(notification, "title", appID), Body: notificationBody(notification),
 		Actions: buttons.shown, Hints: hints, Timeout: expire,
 	})
 	if err != nil {
@@ -332,24 +338,23 @@ type notificationButtons struct {
 // (the label becoming the field's placeholder), and each other labelled
 // button to a key of its own, its purpose kept. A button without a label
 // (a purpose-only one, such as system.custom-alert) is not shown.
-func notificationActions(notification Vardict) notificationButtons {
+func notificationActions(notification *vardict.Dict) notificationButtons {
 	actions := map[string]portalAction{}
 	shown := []fdnotify.Action{}
 	purposes := map[string]string{}
 	placeholder := ""
-	if def, ok := optString(notification, "default-action"); ok && def != "" {
+	if def, ok := vardict.Lookup[string](notification, "default-action"); ok && def != "" {
 		actions[notifymodel.DefaultActionID] = portalAction{name: def, target: optVariant(notification, "default-action-target")}
 		shown = append(shown, fdnotify.Action{Key: notifymodel.DefaultActionID})
 	}
-	buttons, _ := notification["buttons"].Value().([]map[string]dbus.Variant)
-	for i, b := range buttons {
-		action, okA := optString(b, "action")
-		label, okL := optString(b, "label")
+	for i, b := range notification.List("buttons") {
+		action, okA := vardict.Lookup[string](b, "action")
+		label, okL := vardict.Lookup[string](b, "label")
 		if !okA || !okL || action == "" || label == "" {
 			continue
 		}
 		key := "button-" + strconv.Itoa(i)
-		purpose, _ := optString(b, "purpose")
+		purpose := vardict.Value[string](b, "purpose")
 		if purpose == replyPurpose {
 			key, placeholder = notifymodel.InlineReplyActionID, label
 		} else if purpose != "" {
@@ -362,32 +367,28 @@ func notificationActions(notification Vardict) notificationButtons {
 }
 
 // optVariant is a v option, nil when absent.
-func optVariant(options Vardict, key string) *dbus.Variant {
-	v, ok := options[key]
-	if !ok {
-		return nil
+func optVariant(options *vardict.Dict, key string) *dbus.Variant {
+	if v, ok := vardict.Lookup[dbus.Variant](options, key); ok {
+		return &v
 	}
-	if inner, ok := v.Value().(dbus.Variant); ok {
-		return &inner
-	}
-	return &v
+	return nil
 }
 
 // notificationBody is markup-body (the frontend already cut it to the
 // subset the daemon renders) or the plain body escaped, since the daemon
 // reads every body as markup.
-func notificationBody(notification Vardict) string {
-	if markup, ok := optString(notification, "markup-body"); ok {
+func notificationBody(notification *vardict.Dict) string {
+	if markup, ok := vardict.Lookup[string](notification, "markup-body"); ok {
 		return markup
 	}
-	return html.EscapeString(stringOr(notification, "body", ""))
+	return html.EscapeString(vardict.Value[string](notification, "body"))
 }
 
 // notificationHints carries the portal's options as freedesktop hints:
 // the app for grouping, priority as urgency, the category, the transient
 // and persistent display hints, a silent sound, and a file or bytes icon
 // as image-data.
-func (n *notifier) notificationHints(appID string, notification Vardict, buttons notificationButtons) map[string]dbus.Variant {
+func (n *notifier) notificationHints(appID string, notification *vardict.Dict, buttons notificationButtons, img image.Image) map[string]dbus.Variant {
 	hints := map[string]dbus.Variant{}
 	if buttons.placeholder != "" {
 		hints["x-kde-reply-placeholder-text"] = dbus.MakeVariant(buttons.placeholder)
@@ -398,13 +399,13 @@ func (n *notifier) notificationHints(appID string, notification Vardict, buttons
 	if appID != "" {
 		hints["desktop-entry"] = dbus.MakeVariant(appID)
 	}
-	if priority, ok := optString(notification, "priority"); ok {
+	if priority, ok := vardict.Lookup[string](notification, "priority"); ok {
 		hints[fdnotify.UrgencyHint] = dbus.MakeVariant(priorityUrgency(priority).Byte())
 	}
-	if category, ok := optString(notification, "category"); ok && category != "" {
+	if category, ok := vardict.Lookup[string](notification, "category"); ok && category != "" {
 		hints["category"] = dbus.MakeVariant(category)
 	}
-	display := stringList(notification, "display-hint")
+	display := vardict.Value[[]string](notification, "display-hint")
 	if slices.Contains(display, "transient") {
 		hints["transient"] = dbus.MakeVariant(true)
 	}
@@ -415,9 +416,7 @@ func (n *notifier) notificationHints(appID string, notification Vardict, buttons
 		hints[fdnotify.UrgencyHint] = dbus.MakeVariant(fdnotify.UrgencyCritical.Byte())
 	}
 	n.soundHints(appID, notification, hints)
-	if img, err := iconImage(notification); err != nil {
-		warnf("notification: icon for %s: %v", appID, err)
-	} else if img != nil {
+	if img != nil {
 		if data, err := imageDataOf(img); err != nil {
 			warnf("notification: icon for %s: %v", appID, err)
 		} else {
@@ -439,31 +438,40 @@ func priorityUrgency(priority string) fdnotify.Urgency {
 	return fdnotify.UrgencyNormal
 }
 
-// notificationIcon is a bare icon name, or the first name of a
-// serialized themed icon ('themed', <['name', ...]>).
-func notificationIcon(notification Vardict) string {
-	if name, ok := notification["icon"].Value().(string); ok {
-		return name
+// notificationIcon is a notification's icon: a name, bare or the first of
+// a serialized themed icon ('themed', <['name', ...]>), or the image of a
+// ('file-descriptor', <h>) or ('bytes', <ay>) one; neither without one.
+func notificationIcon(notification *vardict.Dict) (name string, img image.Image, err error) {
+	v, ok := vardict.Lookup[dbus.Variant](notification, "icon")
+	if !ok {
+		return "", nil, nil
 	}
-	if kind, inner, ok := serializedIcon(notification["icon"]); ok && kind == "themed" {
-		if names, ok := inner.Value().([]string); ok && len(names) > 0 {
-			return names[0]
-		}
+	if name, ok := v.Value().(string); ok {
+		return name, nil, nil
 	}
-	return ""
+	icon, err := dbusx.VariantAs[serialized](v)
+	if err != nil {
+		return "", nil, err
+	}
+	if icon.Kind != "themed" {
+		img, err = iconImage(icon)
+		return "", img, err
+	}
+	names, err := dbusx.VariantAs[[]string](icon.Value)
+	if err != nil {
+		return "", nil, fmt.Errorf("a themed icon: %w", err)
+	}
+	if len(names) == 0 {
+		return "", nil, errors.New("a themed icon without a name")
+	}
+	return names[0], nil, nil
 }
 
-// iconImage decodes a ('file-descriptor', <h>) or ('bytes', <ay>) icon;
-// nil without one.
-func iconImage(notification Vardict) (image.Image, error) {
-	kind, inner, ok := serializedIcon(notification["icon"])
-	if !ok {
-		return nil, nil
-	}
+func iconImage(icon serialized) (image.Image, error) {
 	var data []byte
-	switch kind {
+	switch icon.Kind {
 	case "file-descriptor":
-		fd, ok := inner.Value().(dbus.UnixFD)
+		fd, ok := icon.Value.Value().(dbus.UnixFD)
 		if !ok {
 			return nil, errors.New("a file-descriptor icon without a descriptor")
 		}
@@ -478,13 +486,13 @@ func iconImage(notification Vardict) (image.Image, error) {
 		}
 		data = b
 	case "bytes":
-		b, ok := inner.Value().([]byte)
-		if !ok {
-			return nil, errors.New("a bytes icon without bytes")
+		b, err := iconBytes(icon)
+		if err != nil {
+			return nil, err
 		}
 		data = b
 	default:
-		return nil, nil
+		return nil, fmt.Errorf("an icon of the unknown kind %q", icon.Kind)
 	}
 	if len(data) > maxIconBytes {
 		return nil, fmt.Errorf("icon larger than %d bytes", maxIconBytes)
@@ -522,15 +530,8 @@ func fitIcon(img image.Image) image.Image {
 	return dst
 }
 
-// imageData is the freedesktop (iiibiiay) image: straight RGBA, 8 bits.
-type imageData struct {
-	Width, Height, Rowstride int32
-	HasAlpha                 bool
-	BitsPerSample, Channels  int32
-	Data                     []byte
-}
-
-func imageDataOf(img image.Image) (imageData, error) {
+// imageDataOf is img as straight RGBA, 8 bits.
+func imageDataOf(img image.Image) (notifications.ImageData, error) {
 	b := img.Bounds()
 	nrgba := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	draw.Draw(nrgba, nrgba.Bounds(), img, b.Min, draw.Src)
@@ -538,9 +539,9 @@ func imageDataOf(img image.Image) (imageData, error) {
 	height, errH := intconv.Exact[int32](b.Dy())
 	stride, errS := intconv.Exact[int32](nrgba.Stride)
 	if err := errors.Join(errW, errH, errS); err != nil {
-		return imageData{}, fmt.Errorf("a %dx%d icon: %w", b.Dx(), b.Dy(), err)
+		return notifications.ImageData{}, fmt.Errorf("a %dx%d icon: %w", b.Dx(), b.Dy(), err)
 	}
-	return imageData{
+	return notifications.ImageData{
 		Width: width, Height: height, Rowstride: stride,
 		HasAlpha: true, BitsPerSample: 8, Channels: 4, Data: nrgba.Pix,
 	}, nil

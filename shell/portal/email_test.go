@@ -55,12 +55,12 @@ func TestMailtoIsAnRFC6068URI(t *testing.T) {
 }
 
 func TestParseMessageReadsRecipientsAndAttachments(t *testing.T) {
-	m, err := parseMessage(Vardict{
+	m, err := parseMessage(reading(Vardict{
 		"addresses":   dbus.MakeVariant([]string{"x@y.com"}),
 		"address":     dbus.MakeVariant("a@b.com"),
 		"subject":     dbus.MakeVariant("S"),
 		"attachments": dbus.MakeVariant([]string{"/doc/a.txt", "file:///doc/b%20c.pdf"}),
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestParseMessageReadsRecipientsAndAttachments(t *testing.T) {
 		t.Errorf("message = %+v, want %+v", m, want)
 	}
 	for _, bad := range []string{"doc/a.txt", "https://example.com/a.txt"} {
-		if _, err := parseMessage(Vardict{"attachments": dbus.MakeVariant([]string{bad})}); err == nil {
+		if _, err := parseMessage(reading(Vardict{"attachments": dbus.MakeVariant([]string{bad})})); err == nil {
 			t.Errorf("attachment %q was taken as a file", bad)
 		}
 	}
@@ -199,7 +199,7 @@ func TestEmailFailsForAClientWithoutAttachments(t *testing.T) {
 
 func TestEmailFailsWithoutAHandler(t *testing.T) {
 	openertest.New(t)
-	if err := composeEmail(systemResolver(), mailLaunch{spawner: spawn.New(), getenv: noEnv}, Vardict{"address": dbus.MakeVariant("a@b.com")}, ""); !errors.Is(err, errNoMailClient) {
+	if err := composeEmail(systemResolver(), mailLaunch{spawner: spawn.New(), getenv: noEnv}, reading(Vardict{"address": dbus.MakeVariant("a@b.com")}), ""); !errors.Is(err, errNoMailClient) {
 		t.Errorf("err = %v, want %v", err, errNoMailClient)
 	}
 	r := emailRig(t)

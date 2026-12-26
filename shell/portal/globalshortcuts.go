@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 )
 
 // GlobalShortcutsIface bridges org.freedesktop.impl.portal.GlobalShortcuts
@@ -45,7 +46,7 @@ type shortcutBinding interface {
 	shownTrigger(g *globalShortcuts, owner shortcutOwner, before []permissions.Shortcut) func(id string) string
 	// keyEditor is the editor that gives the session's shortcuts their
 	// keys, false where the user gives them in the compositor's config.
-	keyEditor(g *globalShortcuts, caller portaldialogs.Caller, s *session, list []shortcut) (func(), bool)
+	keyEditor(g *globalShortcuts, caller portaldialogs.Caller, s *session, list []appShortcut) (func(), bool)
 	// keysNote says where the shortcuts' keys are set.
 	keysNote() string
 }
@@ -59,7 +60,7 @@ type bindRequest struct {
 	s         *session
 	owner     shortcutOwner
 	before    []permissions.Shortcut
-	shortcuts []shortcut
+	shortcuts []appShortcut
 }
 
 // configDevice registers shortcuts whose keys the compositor's config
@@ -89,11 +90,26 @@ type shortcut struct {
 	Props Vardict
 }
 
+// appShortcut is a shortcut as its app describes it; preferred is the
+// trigger it would have, in the XDG shortcut syntax.
+type appShortcut struct{ id, description, preferred string }
+
+// sentShortcuts are the shortcuts owner sent, their mistyped properties
+// logged and read as absent.
+func sentShortcuts(owner string, sent []shortcut) []appShortcut {
+	out := make([]appShortcut, len(sent))
+	for i, s := range sent {
+		props := readOptions("global shortcuts: "+s.ID, owner, s.Props)
+		out[i] = appShortcut{id: s.ID, description: vardict.Value[string](props, "description"), preferred: vardict.Value[string](props, "preferred_trigger")}
+	}
+	return out
+}
+
 // shortcutState is a GlobalShortcuts session's shortcuts, once it bound
 // some; it lives on the session, guarded by its mu.
 type shortcutState struct {
 	bound     bool
-	shortcuts []shortcut
+	shortcuts []appShortcut
 }
 
 // registration is one compositor registration of an app's shortcut,
@@ -267,9 +283,9 @@ func (g *globalShortcuts) event(key string, pressed bool) {
 // register binds the shortcuts for the session: an owner's shortcut
 // registered for another of its sessions is shared, any other is
 // registered with the compositor.
-func (g *globalShortcuts) register(dev configDevice, session dbus.ObjectPath, owner shortcutOwner, shortcuts []shortcut) error {
+func (g *globalShortcuts) register(dev configDevice, session dbus.ObjectPath, owner shortcutOwner, shortcuts []appShortcut) error {
 	for _, s := range shortcuts {
-		key := shortcutKey(owner.name, s.ID)
+		key := shortcutKey(owner.name, s.id)
 		g.mu.Lock()
 		reg, ok := g.regs[key]
 		if ok && !slices.Contains(reg.sessions, session) {
@@ -280,14 +296,14 @@ func (g *globalShortcuts) register(dev configDevice, session dbus.ObjectPath, ow
 			continue
 		}
 		unregister, err := dev.register(key, deviceShortcut{
-			id: s.ID, appID: owner.name,
-			description: stringOr(s.Props, "description", ""), trigger: stringOr(s.Props, "preferred_trigger", ""),
+			id: s.id, appID: owner.name,
+			description: s.description, trigger: s.preferred,
 		})
 		if err != nil {
-			return fmt.Errorf("register %s: %w", s.ID, err)
+			return fmt.Errorf("register %s: %w", s.id, err)
 		}
 		g.mu.Lock()
-		g.regs[key] = &registration{id: s.ID, owner: owner, unregister: unregister, sessions: []dbus.ObjectPath{session}}
+		g.regs[key] = &registration{id: s.id, owner: owner, unregister: unregister, sessions: []dbus.ObjectPath{session}}
 		g.mu.Unlock()
 	}
 	return nil
@@ -376,21 +392,21 @@ func (g *globalShortcuts) boundBefore(owner shortcutOwner) ([]permissions.Shortc
 	return all[owner.appID], nil
 }
 
-// asShortcuts are stored shortcuts as an app's, (sa{sv}).
-func asShortcuts(kept []permissions.Shortcut) []shortcut {
-	out := make([]shortcut, len(kept))
+// asShortcuts are stored shortcuts as an app's.
+func asShortcuts(kept []permissions.Shortcut) []appShortcut {
+	out := make([]appShortcut, len(kept))
 	for i, s := range kept {
-		out[i] = shortcut{ID: s.ID, Props: Vardict{"description": dbus.MakeVariant(s.Description)}}
+		out[i] = appShortcut{id: s.ID, description: s.Description}
 	}
 	return out
 }
 
 // keptAs are shortcuts as the store keeps them, each with the trigger
 // triggerOf gives it.
-func keptAs(shortcuts []shortcut, triggerOf func(id string) string) []permissions.Shortcut {
+func keptAs(shortcuts []appShortcut, triggerOf func(id string) string) []permissions.Shortcut {
 	kept := make([]permissions.Shortcut, len(shortcuts))
 	for i, s := range shortcuts {
-		kept[i] = permissions.Shortcut{ID: s.ID, Description: stringOr(s.Props, "description", ""), Trigger: triggerOf(s.ID)}
+		kept[i] = permissions.Shortcut{ID: s.id, Description: s.description, Trigger: triggerOf(s.id)}
 	}
 	return kept
 }
@@ -415,25 +431,25 @@ func configTriggers(name string) func(id string) string {
 // described are the shortcuts as the results carry them: the
 // description and the trigger description triggerOf gives, never the
 // app's preferred trigger.
-func described(shortcuts []shortcut, triggerOf func(id string) string) []shortcut {
+func described(shortcuts []appShortcut, triggerOf func(id string) string) []shortcut {
 	out := make([]shortcut, len(shortcuts))
 	for i, s := range shortcuts {
-		out[i] = shortcut{ID: s.ID, Props: Vardict{
-			"description":         dbus.MakeVariant(stringOr(s.Props, "description", "")),
-			"trigger_description": dbus.MakeVariant(triggerOf(s.ID)),
+		out[i] = shortcut{ID: s.id, Props: Vardict{
+			"description":         dbus.MakeVariant(s.description),
+			"trigger_description": dbus.MakeVariant(triggerOf(s.id)),
 		}}
 	}
 	return out
 }
 
-// mergeShortcuts replaces the props of ids already present, in place,
+// mergeShortcuts replaces the shortcuts of ids already present, in place,
 // and appends the new ones, as xdph treats a re-bind as an update.
-func mergeShortcuts(existing, incoming []shortcut) []shortcut {
+func mergeShortcuts(existing, incoming []appShortcut) []appShortcut {
 	for _, in := range incoming {
 		found := false
 		for i := range existing {
-			if existing[i].ID == in.ID {
-				existing[i].Props = in.Props
+			if existing[i].id == in.id {
+				existing[i] = in
 				found = true
 				break
 			}
@@ -446,10 +462,10 @@ func mergeShortcuts(existing, incoming []shortcut) []shortcut {
 }
 
 // shortcutLines lists shortcuts for a dialog, one per line.
-func shortcutLines(name string, shortcuts []shortcut) string {
+func shortcutLines(name string, shortcuts []appShortcut) string {
 	lines := make([]string, len(shortcuts))
 	for i, s := range shortcuts {
-		lines[i] = shelllocale.T("portal-shortcuts-line", i18n.Str("shortcut", stringOr(s.Props, "description", s.ID)), i18n.Str("keys", triggerDescription(name, s.ID)))
+		lines[i] = shelllocale.T("portal-shortcuts-line", i18n.Str("shortcut", shownAs(s)), i18n.Str("keys", triggerDescription(name, s.id)))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -460,7 +476,7 @@ func unidentifiedNote() string { return "\n\n" + shelllocale.T("portal-shortcuts
 
 // consentBody lists the shortcuts to allow, noting when they will not
 // be remembered.
-func consentBody(owner shortcutOwner, shortcuts []shortcut) string {
+func consentBody(owner shortcutOwner, shortcuts []appShortcut) string {
 	body := shortcutLines(owner.name, shortcuts)
 	if !owner.identified() {
 		body += unidentifiedNote()
@@ -490,7 +506,7 @@ func (o globalShortcutsObject) CreateSession(_, session dbus.ObjectPath, appID s
 // the app did not bind before their keys (bindHotkeys); over a
 // configDevice they are listed for the user to allow first, with how to
 // give them keys. A compositor without either protocol fails the call.
-func (o globalShortcutsObject) BindShortcuts(handle, session dbus.ObjectPath, shortcuts []shortcut, parent string, _ Vardict) (uint32, Vardict, *dbus.Error) {
+func (o globalShortcutsObject) BindShortcuts(handle, session dbus.ObjectPath, sent []shortcut, parent string, _ Vardict) (uint32, Vardict, *dbus.Error) {
 	s, err := o.g.session(session)
 	if err != nil {
 		warnf("global shortcuts: BindShortcuts: %v", err)
@@ -502,6 +518,7 @@ func (o globalShortcutsObject) BindShortcuts(handle, session dbus.ObjectPath, sh
 		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	owner := ownerOf(s)
+	shortcuts := sentShortcuts(owner.name, sent)
 	before, err := o.g.boundBefore(owner)
 	if err != nil {
 		warnf("global shortcuts: %v", err)
@@ -539,8 +556,8 @@ type configBinding struct{ dev configDevice }
 // bind asks the user to allow the shortcuts the owner did not bind
 // before and registers them all on the device.
 func (b configBinding) bind(g *globalShortcuts, r bindRequest) (uint32, func(string) string) {
-	fresh := slices.DeleteFunc(slices.Clone(r.shortcuts), func(sc shortcut) bool {
-		return slices.ContainsFunc(r.before, func(b permissions.Shortcut) bool { return b.ID == sc.ID })
+	fresh := slices.DeleteFunc(slices.Clone(r.shortcuts), func(sc appShortcut) bool {
+		return slices.ContainsFunc(r.before, func(b permissions.Shortcut) bool { return b.ID == sc.id })
 	})
 	if len(fresh) > 0 {
 		allowed, _, err := r.dialogs.Access(r.c.onShell(), r.c.caller, portaldialogs.AccessRequest{
@@ -566,7 +583,7 @@ func (configBinding) shownTrigger(_ *globalShortcuts, owner shortcutOwner, _ []p
 	return configTriggers(owner.name)
 }
 
-func (configBinding) keyEditor(*globalShortcuts, portaldialogs.Caller, *session, []shortcut) (func(), bool) {
+func (configBinding) keyEditor(*globalShortcuts, portaldialogs.Caller, *session, []appShortcut) (func(), bool) {
 	return nil, false
 }
 

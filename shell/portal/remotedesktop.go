@@ -23,6 +23,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
@@ -461,7 +462,8 @@ func (o remoteDesktopObject) CreateSession(_, session dbus.ObjectPath, appID str
 
 // SelectDevices records the device types (both when none are named),
 // the persist mode, and a replayed restore token.
-func (o remoteDesktopObject) SelectDevices(_, session dbus.ObjectPath, appID string, options Vardict) (uint32, Vardict, *dbus.Error) {
+func (o remoteDesktopObject) SelectDevices(_, session dbus.ObjectPath, appID string, sent Vardict) (uint32, Vardict, *dbus.Error) {
+	options := readOptions("remotedesktop", appID, sent)
 	s, err := o.r.sessions.lookup(session, appID, kindRemoteDesktop)
 	if err != nil {
 		warnf("remotedesktop: SelectDevices: %v", err)
@@ -478,7 +480,7 @@ func (o remoteDesktopObject) SelectDevices(_, session dbus.ObjectPath, appID str
 	}
 	persist, _ := optU32(options, "persist_mode")
 	var restore *restoreGrant
-	if v, ok := options["restore_data"]; ok {
+	if v, ok := sent["restore_data"]; ok {
 		if r, ok := decodeRestore(v); ok && r.devices != 0 {
 			restore = &r
 		}
@@ -766,8 +768,9 @@ func inputCode(what string, v int32) (uint32, *dbus.Error) {
 // NotifyPointerAxis scrolls smoothly, vertical then horizontal, as a
 // finger scroll does; finish ends the scroll on both axes (the fingers
 // lifted), which lets the app run its kinetic scrolling.
-func (o remoteDesktopObject) NotifyPointerAxis(session dbus.ObjectPath, options Vardict, dx, dy float64) *dbus.Error {
-	finish, _ := optBool(options, "finish")
+func (o remoteDesktopObject) NotifyPointerAxis(session dbus.ObjectPath, sent Vardict, dx, dy float64) *dbus.Error {
+	options := readOptions("remotedesktop", string(session), sent)
+	finish := vardict.Value[bool](options, "finish")
 	return o.with(session, devicePointer, func(in *remoteInput) error {
 		if err := smoothScroll(in.sink, dx, dy); err != nil || !finish {
 			return err

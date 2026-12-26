@@ -255,8 +255,11 @@ func (o clipboardObject) SetSelection(session dbus.ObjectPath, options Vardict) 
 	if dev == nil {
 		return dbusx.Failed("the clipboard went away with the compositor")
 	}
-	mimes, ok := options["mime_types"].Value().([]string)
-	if !ok || len(mimes) == 0 {
+	mimes, _, err := dbusx.Entry[[]string](options, "mime_types")
+	if err != nil {
+		return dbusx.InvalidArgs(fmt.Sprintf("SetSelection: %v", err))
+	}
+	if len(mimes) == 0 {
 		return dbusx.InvalidArgs("SetSelection needs mime_types")
 	}
 	o.c.dropTransfers()

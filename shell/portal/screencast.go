@@ -17,6 +17,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
@@ -469,7 +470,8 @@ func (o screenCastObject) CreateSession(_, session dbus.ObjectPath, appID string
 // a ScreenCast session or a RemoteDesktop one sharing its screens.
 // types defaults to monitor and cursor_mode to hidden, as the spec
 // has them; a type or cursor mode not offered fails the call.
-func (o screenCastObject) SelectSources(_, session dbus.ObjectPath, appID string, options Vardict) (uint32, Vardict, *dbus.Error) {
+func (o screenCastObject) SelectSources(_, session dbus.ObjectPath, appID string, sent Vardict) (uint32, Vardict, *dbus.Error) {
+	options := readOptions("screencast", appID, sent)
 	s, err := o.c.sessions.lookup(session, appID, kindScreenCast, kindRemoteDesktop)
 	if err != nil {
 		warnf("screencast: SelectSources: %v", err)
@@ -491,12 +493,12 @@ func (o screenCastObject) SelectSources(_, session dbus.ObjectPath, appID string
 		}
 	}
 	o.c.sharing(s)
-	multiple, _ := optBool(options, "multiple")
+	multiple := vardict.Value[bool](options, "multiple")
 	persist, _ := optU32(options, "persist_mode")
 	var restore []restoreTarget
 	var restoreVirtual *virtualSize
 	var issued time.Time
-	if v, ok := options["restore_data"]; ok {
+	if v, ok := sent["restore_data"]; ok {
 		if g, ok := decodeRestore(v); ok && g.devices == 0 && g.fits(types) {
 			restore, restoreVirtual, issued = g.targets, g.virtual, g.issued
 		}

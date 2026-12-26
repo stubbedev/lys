@@ -2,73 +2,46 @@ package portal
 
 import (
 	"fmt"
+	"math"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 )
 
 // Vardict is a portal a{sv}: every interactive method's options and
 // results.
 type Vardict = map[string]dbus.Variant
 
+// readOptions is the a{sv} that who sent in a request what serves, whose
+// mistyped entries are logged and read as absent.
+func readOptions(what, who string, sent Vardict) *vardict.Dict {
+	return vardict.New(sent, func(err error) { warnf("%s: %s: %v", what, who, err) })
+}
+
 // optU32 reads a u32 option, also accepting a u64 that fits.
-func optU32(options Vardict, key string) (uint32, bool) {
-	switch v := options[key].Value().(type) {
-	case uint32:
-		return v, true
-	case uint64:
-		if v <= 1<<32-1 {
-			return uint32(v), true
+func optU32(options *vardict.Dict, key string) (uint32, bool) {
+	if held, ok := vardict.Lookup[dbus.Variant](options, key); ok {
+		if wide, ok := held.Value().(uint64); ok && wide <= math.MaxUint32 {
+			return uint32(wide), true
 		}
 	}
-	return 0, false
+	return vardict.Lookup[uint32](options, key)
 }
 
-// optBool reads a bool option.
-func optBool(options Vardict, key string) (value, ok bool) {
-	value, ok = options[key].Value().(bool)
-	return value, ok
-}
-
-// optString reads a string option.
-func optString(options Vardict, key string) (string, bool) {
-	s, ok := options[key].Value().(string)
-	return s, ok
-}
-
-// stringOr is optString with a fallback for a missing or mistyped key.
-func stringOr(options Vardict, key, fallback string) string {
-	if s, ok := optString(options, key); ok {
-		return s
-	}
-	return fallback
-}
-
-// serializedIcon splits a g_icon_serialize() icon, (sv), into its kind
-// and value; false for any other shape.
-func serializedIcon(v dbus.Variant) (kind string, value dbus.Variant, ok bool) {
-	parts, ok := v.Value().([]any)
-	if !ok || len(parts) != 2 {
-		return "", dbus.Variant{}, false
-	}
-	kind, kindOK := parts[0].(string)
-	value, valueOK := parts[1].(dbus.Variant)
-	if !kindOK || !valueOK {
-		return "", dbus.Variant{}, false
-	}
-	return kind, value, true
+// serialized is what g_icon_serialize() makes, (sv): a kind and its value.
+type serialized struct {
+	Kind  string
+	Value dbus.Variant
 }
 
 // optChoices reads a choices option, a(ssa(ss)s); a malformed one, or
 // a list choice without options' ids and labels, is an error.
-func optChoices(options Vardict) ([]portaldialogs.Choice, error) {
-	v, ok := options["choices"]
-	if !ok {
-		return nil, nil
-	}
-	var choices []portaldialogs.Choice
-	if err := dbus.Store([]any{v.Value()}, &choices); err != nil {
-		return nil, fmt.Errorf("malformed choices: %w", err)
+func optChoices(sent Vardict) ([]portaldialogs.Choice, error) {
+	choices, _, err := dbusx.Entry[[]portaldialogs.Choice](sent, "choices")
+	if err != nil {
+		return nil, fmt.Errorf("malformed %w", err)
 	}
 	for _, c := range choices {
 		if c.ID == "" || c.Label == "" {

@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 	"github.com/stubbedev/lys/ui/gtksettings"
 )
@@ -740,29 +741,32 @@ func TestSessionLookupChecksKindAndApp(t *testing.T) {
 	}
 }
 
+// reading are options as a request of org.app's has them.
+func reading(options Vardict) *vardict.Dict { return readOptions("test", "org.app", options) }
+
 func TestOptions(t *testing.T) {
-	o := Vardict{
+	o := reading(Vardict{
 		"u32": dbus.MakeVariant(uint32(7)), "u64": dbus.MakeVariant(uint64(9)), "big": dbus.MakeVariant(uint64(1) << 40),
 		"b": dbus.MakeVariant(true), "s": dbus.MakeVariant("hi"), "wrong": dbus.MakeVariant(int32(3)),
-	}
+	})
 	for key, want := range map[string]uint32{"u32": 7, "u64": 9} {
 		if v, ok := optU32(o, key); !ok || v != want {
 			t.Errorf("optU32 %s = %d, %v", key, v, ok)
 		}
 	}
 	for _, key := range []string{"big", "wrong", "missing"} {
-		if _, ok := optU32(o, key); ok {
+		if v, ok := optU32(o, key); ok || v != 0 {
 			t.Errorf("optU32 %s read a value", key)
 		}
 	}
-	if v, ok := optBool(o, "b"); !ok || !v {
-		t.Error("optBool")
+	if v, ok := vardict.Lookup[bool](o, "b"); !ok || !v {
+		t.Error("a bool option")
 	}
-	if _, ok := optBool(o, "s"); ok {
-		t.Error("optBool read a string")
+	if _, ok := vardict.Lookup[bool](o, "s"); ok {
+		t.Error("a bool option read a string")
 	}
-	if stringOr(o, "s", "x") != "hi" || stringOr(o, "missing", "x") != "x" || stringOr(o, "b", "x") != "x" {
-		t.Error("stringOr")
+	if vardict.Or(o, "s", "x") != "hi" || vardict.Or(o, "missing", "x") != "x" || vardict.Or(o, "b", "x") != "x" {
+		t.Error("a string option with a fallback")
 	}
 }
 

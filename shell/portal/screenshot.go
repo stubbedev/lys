@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 	"github.com/stubbedev/lys/shell/service/screenshotipc"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
@@ -53,10 +54,10 @@ type shot struct {
 // requestedShot is the shot a request's options name; ask is set for
 // an interactive request without a target, whose shot the user
 // chooses; false for a target not offered.
-func requestedShot(options Vardict) (s shot, ask, ok bool) {
+func requestedShot(options *vardict.Dict) (s shot, ask, ok bool) {
 	target, given := optU32(options, "target")
 	if !given {
-		interactive, _ := optBool(options, "interactive")
+		interactive := vardict.Value[bool](options, "interactive")
 		return shot{target: targetScreen}, interactive, true
 	}
 	switch target {
@@ -127,10 +128,11 @@ func chosenShot(selections []portaldialogs.Selection) (shot, bool) {
 // interactive request without a target asks the user what to capture
 // first; a window the user picks comes from the share picker's window
 // page.
-func (s screenshotPortal) Screenshot(handle dbus.ObjectPath, appID, parent string, options Vardict) (uint32, Vardict, *dbus.Error) {
+func (s screenshotPortal) Screenshot(handle dbus.ObjectPath, appID, parent string, sent Vardict) (uint32, Vardict, *dbus.Error) {
+	options := readOptions("screenshot", appID, sent)
 	sh, ask, ok := requestedShot(options)
 	if !ok {
-		warnf("screenshot: target %v, of %#x offered", options["target"], availableTargets)
+		warnf("screenshot: target %v, of %#x offered", sent["target"], availableTargets)
 		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	client := screenshotipc.NewClient(s.conn)
@@ -176,7 +178,8 @@ func (s screenshotPortal) Screenshot(handle dbus.ObjectPath, appID, parent strin
 
 // PickColor samples one screen pixel as an sRGB (ddd): the user's
 // cancel is cancelled, a failure other.
-func (s screenshotPortal) PickColor(handle dbus.ObjectPath, appID, parent string, options Vardict) (uint32, Vardict, *dbus.Error) {
+func (s screenshotPortal) PickColor(handle dbus.ObjectPath, appID, parent string, sent Vardict) (uint32, Vardict, *dbus.Error) {
+	options := readOptions("color pick", appID, sent)
 	client := screenshotipc.NewClient(s.conn)
 	c, ok := s.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {

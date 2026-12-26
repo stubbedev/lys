@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -104,7 +105,7 @@ func preferring(id, description, trigger string) shortcut {
 func triggers(list []shortcut) []string {
 	var out []string
 	for _, s := range list {
-		out = append(out, s.ID+"="+stringOr(s.Props, "trigger_description", "?"))
+		out = append(out, s.ID+"="+vardict.Or(reading(s.Props), "trigger_description", "?"))
 	}
 	return out
 }

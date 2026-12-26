@@ -67,13 +67,13 @@ func Value[T any](d *Dict, key string) T {
 // Under is the a{sv} d holds at key, empty where it holds none. What is
 // mistyped in it is reported under key.
 func (d *Dict) Under(key string) *Dict {
-	return d.nested(key, held[map[string]dbus.Variant](d, key))
+	return d.nested(key, Value[map[string]dbus.Variant](d, key))
 }
 
 // List are the dicts of the aa{sv} d holds at key, none where it holds none.
 // What is mistyped in one is reported under key and its index.
 func (d *Dict) List(key string) []*Dict {
-	entries := held[[]map[string]dbus.Variant](d, key)
+	entries := Value[[]map[string]dbus.Variant](d, key)
 	dicts := make([]*Dict, len(entries))
 	for i, e := range entries {
 		dicts[i] = d.nested(fmt.Sprintf("%s[%d]", key, i), e)
@@ -83,19 +83,4 @@ func (d *Dict) List(key string) []*Dict {
 
 func (d *Dict) nested(at string, entries map[string]dbus.Variant) *Dict {
 	return New(entries, func(err error) { d.report(fmt.Errorf("%s: %w", at, err)) })
-}
-
-// held is the entry at key as the wire typed it: decoding it into a T, as
-// Lookup does, rebuilds the variants within and loses their signatures.
-func held[T any](d *Dict, key string) T {
-	var none T
-	v, ok := Lookup[dbus.Variant](d, key)
-	if !ok {
-		return none
-	}
-	value, ok := v.Value().(T)
-	if !ok {
-		d.Refuse(key, fmt.Errorf("the value is a %T of signature %s, not a %T", v.Value(), v.Signature(), none))
-	}
-	return value
 }

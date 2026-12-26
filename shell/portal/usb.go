@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 )
 
 // usb is org.freedesktop.impl.portal.Usb: the frontend
@@ -45,8 +46,8 @@ type grantedDevice struct {
 func (u usb) AcquireDevices(handle dbus.ObjectPath, parent, appID string, devices []requestedDevice, _ Vardict) (uint32, Vardict, *dbus.Error) {
 	asked := make([]portaldialogs.Device, len(devices))
 	for i, d := range devices {
-		writable, _ := optBool(d.Access, "writable")
-		asked[i] = portaldialogs.Device{ID: d.ID, Name: usbDeviceName(d.ID, d.Info), Writable: writable}
+		writable := vardict.Value[bool](readOptions("usb: "+d.ID, appID, d.Access), "writable")
+		asked[i] = portaldialogs.Device{ID: d.ID, Name: usbDeviceName(d.ID, readOptions("usb: "+d.ID, appID, d.Info)), Writable: writable}
 	}
 	client := u.client()
 	c, ok := u.beginOr(handle, appID, parent, client.Dismiss)
@@ -77,9 +78,9 @@ func (u usb) AcquireDevices(handle dbus.ObjectPath, parent, appID string, device
 // usbDeviceName is how the dialog names a device, from the udev
 // properties the frontend passes: "Vendor Model (vvvv:pppp)", with
 // what is known of it, else its id.
-func usbDeviceName(id string, info Vardict) string {
-	props, _ := info["properties"].Value().(map[string]dbus.Variant)
-	prop := func(key string) string { return stringOr(props, key, "") }
+func usbDeviceName(id string, info *vardict.Dict) string {
+	props := info.Under("properties")
+	prop := func(key string) string { return vardict.Value[string](props, key) }
 	named := func(field string) string {
 		if s := prop("ID_" + field + "_FROM_DATABASE"); s != "" {
 			return s

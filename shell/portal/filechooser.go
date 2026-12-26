@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/internal/vardict"
 	"github.com/stubbedev/lys/shell/service/filechooseripc"
 )
 
@@ -46,13 +47,13 @@ type chooserOpts struct {
 // chooserOptions reads the shared options. A current_filter that is not
 // one of the filters starts on the first; with no filters it is the one
 // filter.
-func chooserOptions(options Vardict) (chooserOpts, error) {
-	o := chooserOpts{filters: fileFilters(options), accept: stringOr(options, "accept_label", "")}
-	if v, ok := options["current_filter"]; ok {
-		var cf filechooseripc.Filter
-		if err := dbus.Store([]any{v.Value()}, &cf); err != nil {
-			return chooserOpts{}, fmt.Errorf("malformed current_filter: %w", err)
-		}
+func chooserOptions(options *vardict.Dict, sent Vardict) (chooserOpts, error) {
+	o := chooserOpts{filters: vardict.Value[[]filechooseripc.Filter](options, "filters"), accept: vardict.Value[string](options, "accept_label")}
+	cf, ok, err := dbusx.Entry[filechooseripc.Filter](sent, "current_filter")
+	if err != nil {
+		return chooserOpts{}, fmt.Errorf("malformed %w", err)
+	}
+	if ok {
 		switch i := slices.IndexFunc(o.filters, func(f filechooseripc.Filter) bool { return reflect.DeepEqual(f, cf) }); {
 		case len(o.filters) == 0:
 			o.filters = []filechooseripc.Filter{cf}
@@ -66,7 +67,7 @@ func chooserOptions(options Vardict) (chooserOpts, error) {
 			warnf("filechooser: current_filter %q is not one of the filters", cf.Name)
 		}
 	}
-	choices, err := optChoices(options)
+	choices, err := optChoices(sent)
 	if err != nil {
 		return chooserOpts{}, err
 	}
@@ -75,8 +76,9 @@ func chooserOptions(options Vardict) (chooserOpts, error) {
 }
 
 // OpenFile opens existing files or directories.
-func (f fileChooser) OpenFile(handle dbus.ObjectPath, appID, parent, title string, options Vardict) (uint32, Vardict, *dbus.Error) {
-	opts, err := chooserOptions(options)
+func (f fileChooser) OpenFile(handle dbus.ObjectPath, appID, parent, title string, sent Vardict) (uint32, Vardict, *dbus.Error) {
+	options := readOptions("filechooser", appID, sent)
+	opts, err := chooserOptions(options, sent)
 	if err != nil {
 		warnf("filechooser: %v", err)
 		return portalrequest.ResponseOther, Vardict{}, nil
@@ -88,8 +90,8 @@ func (f fileChooser) OpenFile(handle dbus.ObjectPath, appID, parent, title strin
 	}
 	defer c.end()
 	c.modal(options)
-	multiple, _ := optBool(options, "multiple")
-	directory, _ := optBool(options, "directory")
+	multiple := vardict.Value[bool](options, "multiple")
+	directory := vardict.Value[bool](options, "directory")
 	res, err := client.Open(c.onShell(), c.caller, filechooseripc.OpenRequest{
 		Title: title, Multiple: multiple, Directory: directory,
 		Filters: opts.filters, CurrentFolder: currentFolder(options),
@@ -100,8 +102,9 @@ func (f fileChooser) OpenFile(handle dbus.ObjectPath, appID, parent, title strin
 
 // SaveFile chooses a save destination; current_file, an existing file
 // saved again, starts in its folder with its name.
-func (f fileChooser) SaveFile(handle dbus.ObjectPath, appID, parent, title string, options Vardict) (uint32, Vardict, *dbus.Error) {
-	opts, err := chooserOptions(options)
+func (f fileChooser) SaveFile(handle dbus.ObjectPath, appID, parent, title string, sent Vardict) (uint32, Vardict, *dbus.Error) {
+	options := readOptions("filechooser", appID, sent)
+	opts, err := chooserOptions(options, sent)
 	if err != nil {
 		warnf("filechooser: %v", err)
 		return portalrequest.ResponseOther, Vardict{}, nil
@@ -113,8 +116,8 @@ func (f fileChooser) SaveFile(handle dbus.ObjectPath, appID, parent, title strin
 	}
 	defer c.end()
 	c.modal(options)
-	folder, name := currentFolder(options), stringOr(options, "current_name", "")
-	if b, _ := options["current_file"].Value().([]byte); len(b) > 0 {
+	folder, name := currentFolder(options), vardict.Value[string](options, "current_name")
+	if b := vardict.Value[[]byte](options, "current_file"); len(b) > 0 {
 		file := cString(b)
 		folder, name = filepath.Dir(file), filepath.Base(file)
 	}
@@ -130,8 +133,9 @@ func (f fileChooser) SaveFile(handle dbus.ObjectPath, appID, parent, title strin
 // numbered ("report (2).pdf") rather than overwritten, as the spec
 // allows. A name that is not a plain file name (empty, ".", "..", or
 // one with a slash) fails the call.
-func (f fileChooser) SaveFiles(handle dbus.ObjectPath, appID, parent, title string, options Vardict) (uint32, Vardict, *dbus.Error) {
-	raw, _ := options["files"].Value().([][]byte)
+func (f fileChooser) SaveFiles(handle dbus.ObjectPath, appID, parent, title string, sent Vardict) (uint32, Vardict, *dbus.Error) {
+	options := readOptions("filechooser", appID, sent)
+	raw := vardict.Value[[][]byte](options, "files")
 	names := make([]string, len(raw))
 	for i, b := range raw {
 		names[i] = cString(b)
@@ -140,7 +144,7 @@ func (f fileChooser) SaveFiles(handle dbus.ObjectPath, appID, parent, title stri
 			return portalrequest.ResponseOther, Vardict{}, nil
 		}
 	}
-	opts, err := chooserOptions(options)
+	opts, err := chooserOptions(options, sent)
 	if err != nil {
 		warnf("filechooser: %v", err)
 		return portalrequest.ResponseOther, Vardict{}, nil
@@ -208,22 +212,9 @@ func (o chooserOpts) reply(c *call, what string, res filechooseripc.Result, err 
 	return portalrequest.ResponseSuccess, results, nil
 }
 
-// fileFilters reads the filters option, a(sa(us)).
-func fileFilters(options Vardict) []filechooseripc.Filter {
-	var filters []filechooseripc.Filter
-	if v, ok := options["filters"]; ok {
-		if err := dbus.Store([]any{v.Value()}, &filters); err != nil {
-			warnf("filechooser: malformed filters: %v", err)
-			return nil
-		}
-	}
-	return filters
-}
-
 // currentFolder reads the current_folder option, a NUL-terminated ay.
-func currentFolder(options Vardict) string {
-	b, _ := options["current_folder"].Value().([]byte)
-	return cString(b)
+func currentFolder(options *vardict.Dict) string {
+	return cString(vardict.Value[[]byte](options, "current_folder"))
 }
 
 // cString is a portal byte string: trailing NULs dropped, invalid
