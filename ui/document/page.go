@@ -560,7 +560,7 @@ func (ruleRow) layout(p *page, l *layout, _ bool, _, _ int) { l.height = p.m.lin
 // its share of the width, the last the rest, each cell a part a
 // selection addresses.
 func (c tableRow) layout(p *page, l *layout, _ bool, x0, cw int) {
-	_, spans := c.selection()
+	spans := c.cellSpans()
 	pad := p.m.cellPad
 	x := x0
 	for k, cell := range c.cells {

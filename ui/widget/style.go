@@ -1110,7 +1110,7 @@ func requestFontFace(family, src string) (inline bool) {
 	var failed error
 	l := currentLoop()
 	loadAsset(fontFaceKey(src), l, func() {
-		_, failed = sysfont.FaceFile(src)
+		failed = sysfont.LoadFaceFile(src)
 	}, func() {
 		if failed != nil {
 			style.Warn(fmt.Sprintf("@font-face %s: load %s: %v", family, src, failed))

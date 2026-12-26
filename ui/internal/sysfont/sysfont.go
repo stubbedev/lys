@@ -349,7 +349,7 @@ func Serif() (*render.Typeface, error) {
 	return system.lookup(fontscan.Serif, regAspect)
 }
 
-// The typefaces FaceFile loaded, by path. A file's mapping lasts as long
+// The typefaces LoadFaceFile loaded, by path. A file's mapping lasts as long
 // as its typeface, the process, so each path is mapped once.
 var (
 	faceFilesMu sync.Mutex
@@ -358,35 +358,36 @@ var (
 	faceFileLoad sync.Mutex
 )
 
-// FaceFile loads a font file's first face once per path — the @font-face
-// loader's entry point for app fonts declared in stylesheets. A file that
+// LoadFaceFile loads a font file's first face, once per path, for
+// PeekFaceFile to return — the @font-face loader's entry point for app
+// fonts declared in stylesheets. A file that
 // fails to load is tried again by the next call. The path is the
 // stylesheet's own src, app input like every stylesheet path. It maps and
 // parses the file, so a first load belongs off the UI loop.
-func FaceFile(path string) (*render.Typeface, error) {
-	if tf, ok := PeekFaceFile(path); ok {
-		return tf, nil
+func LoadFaceFile(path string) error {
+	if _, ok := PeekFaceFile(path); ok {
+		return nil
 	}
 	faceFileLoad.Lock()
 	defer faceFileLoad.Unlock()
-	if tf, ok := PeekFaceFile(path); ok {
-		return tf, nil
+	if _, ok := PeekFaceFile(path); ok {
+		return nil
 	}
 	face, err := faceFromFile(path, 0)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	tf, err := render.NewTypeface(face)
 	if err != nil {
-		return nil, fmt.Errorf("sysfont: typeface of %s: %w", path, err)
+		return fmt.Errorf("sysfont: typeface of %s: %w", path, err)
 	}
 	faceFilesMu.Lock()
 	defer faceFilesMu.Unlock()
 	faceFiles[path] = tf
-	return tf, nil
+	return nil
 }
 
-// PeekFaceFile returns the typeface FaceFile loaded for path, reading
+// PeekFaceFile returns the typeface LoadFaceFile loaded for path, reading
 // nothing.
 func PeekFaceFile(path string) (*render.Typeface, bool) {
 	faceFilesMu.Lock()

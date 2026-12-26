@@ -98,13 +98,12 @@ func (r row) quoted() bool {
 // row or a picture. It estimates its height from its runes at content
 // width cw before it is laid out, lays its widgets out into l across cw
 // from x0, paints what it shows besides its widgets across area, and
-// gives the text it contributes to a copy with the rune span each of
-// its selectable parts shows.
+// gives the text it contributes to a copy.
 type rowContent interface {
 	estimate(m metrics, runes int, cw float64) int
 	layout(p *page, l *layout, quoted bool, x0, cw int)
 	paint(cv *render.Canvas, area render.Rect, th *widget.Theme, l *layout)
-	selection() (string, []span)
+	selectionText() string
 }
 
 // textRow is a row of running text: a paragraph's (or a piece of one),

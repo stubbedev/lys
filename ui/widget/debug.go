@@ -9,7 +9,6 @@ package widget
 
 import (
 	"fmt"
-	"io"
 	"strings"
 )
 
@@ -97,20 +96,14 @@ func InspectTree(root Widget, r *Router) []NodeInfo {
 // pressed. focusable marks Tab-reachable widgets. r may be nil.
 func DumpTree(root Widget, r *Router) string {
 	var b strings.Builder
-	DumpTreeTo(&b, root, r)
-	return b.String()
-}
-
-// DumpTreeTo writes the DumpTree format to w.
-func DumpTreeTo(w io.Writer, root Widget, r *Router) {
-	nodes := InspectTree(root, r)
-	for i, ni := range nodes {
+	for i, ni := range InspectTree(root, r) {
 		if i > 0 {
-			_, _ = io.WriteString(w, "\n")
+			b.WriteByte('\n')
 		}
-		_, _ = io.WriteString(w, ni.dumpLine())
+		b.WriteString(ni.dumpLine())
 	}
-	_, _ = io.WriteString(w, "\n")
+	b.WriteByte('\n')
+	return b.String()
 }
 
 // dumpLine renders one NodeInfo in the DumpTree format. Field order is

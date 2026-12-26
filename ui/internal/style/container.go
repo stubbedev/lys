@@ -1,7 +1,6 @@
 package style
 
 import (
-	"math"
 	"slices"
 	"strings"
 )
@@ -185,31 +184,27 @@ func containerFeatName(name string) string {
 	return name
 }
 
-// cqUnit resolves one container-query unit (css-contain-3 §8): cqw
-// and cqi against the nearest query container, cqh and cqb against the
-// nearest size container (the only kind with a queryable block axis),
-// cqmin and cqmax the smaller and larger of the two. An axis with no
-// eligible container takes the viewport's size, the small viewport
-// the spec names.
-func cqUnit(unit string, conts []Container, vpW, vpH float64) (float64, bool) {
-	w, h := vpW, vpH
-	if len(conts) > 0 {
-		w = conts[0].W
+// cqWidth is the width 100cqw and 100cqi stand for (css-contain-3 §8):
+// the nearest query container's, or the small viewport's with none.
+func (cx *ctx) cqWidth() float64 {
+	cx.dep = true
+	cx.units.Container = true
+	if len(cx.conts) > 0 {
+		return cx.conts[0].W
 	}
-	if i := slices.IndexFunc(conts, func(c Container) bool { return c.Size }); i >= 0 {
-		h = conts[i].H
+	return cx.vpW
+}
+
+// cqHeight is the height 100cqh and 100cqb stand for: that of the
+// nearest size container, the only kind with a queryable block axis, or
+// the small viewport's with none.
+func (cx *ctx) cqHeight() float64 {
+	cx.dep = true
+	cx.units.Container = true
+	if i := slices.IndexFunc(cx.conts, func(c Container) bool { return c.Size }); i >= 0 {
+		return cx.conts[i].H
 	}
-	switch unit {
-	case "cqw", "cqi":
-		return w / 100, true
-	case "cqh", "cqb":
-		return h / 100, true
-	case "cqmin":
-		return math.Min(w, h) / 100, true
-	case "cqmax":
-		return math.Max(w, h) / 100, true
-	}
-	return 0, false
+	return cx.vpH
 }
 
 // parseContainerName parses container-name: none, or a

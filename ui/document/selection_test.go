@@ -203,7 +203,7 @@ func highlights(s *shown, rows ...int) []string {
 	var recs []*recorder
 	var texts []string
 	for _, i := range rows {
-		text, _ := s.p.doc.rows[i].content.selection()
+		text := s.p.doc.rows[i].content.selectionText()
 		for k, sp := range s.p.layouts[i].sel {
 			r := &recorder{selectable: sp.w}
 			s.p.layouts[i].sel[k].w = r

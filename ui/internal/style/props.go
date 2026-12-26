@@ -1180,7 +1180,7 @@ func composeTransform(ts []token, cx *ctx) (Xform, bool) {
 		if len(comp) == 0 || comp[0].kind != tkFunc {
 			return Xform{}, false
 		}
-		_, part, ok := transformPrim(comp[0].s, splitTop(funcArgs(comp), tkComma), cx)
+		part, ok := transformPrim(comp[0].s, splitTop(funcArgs(comp), tkComma), cx)
 		if !ok {
 			return Xform{}, false
 		}
@@ -1189,11 +1189,11 @@ func composeTransform(ts []token, cx *ctx) (Xform, bool) {
 	return x, true
 }
 
-// transformPrim builds one transform function's affine: the name (the
+// transformPrim builds one transform function: the name (the
 // tokenizer lowercases function names) over its comma-separated args.
 // Length and number args resolve per slot; angle args are the
 // functions' own.
-func transformPrim(name string, args [][]token, cx *ctx) (render.Affine, XformPart, bool) {
+func transformPrim(name string, args [][]token, cx *ctx) (XformPart, bool) {
 	num := func(i int) (float64, bool) {
 		if i >= len(args) {
 			return 0, false
@@ -1230,162 +1230,162 @@ func transformPrim(name string, args [][]token, cx *ctx) (render.Affine, XformPa
 	switch name {
 	case "scale":
 		if len(args) == 0 || len(args) > 2 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		sx, ok := num(0)
 		if !ok {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		sy := sx
 		if len(args) == 2 {
 			if sy, ok = num(1); !ok {
-				return render.Affine{}, XformPart{}, false
+				return XformPart{}, false
 			}
 		}
-		return render.Scale(sx, sy), XformPart{Op: XformScale, N: [6]float64{sx, sy}}, true
+		return XformPart{Op: XformScale, N: [6]float64{sx, sy}}, true
 	case "scalex":
 		if len(args) != 1 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		sx, ok := num(0)
 		if !ok {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
-		return render.Scale(sx, 1), XformPart{Op: XformScale, N: [6]float64{sx, 1}}, true
+		return XformPart{Op: XformScale, N: [6]float64{sx, 1}}, true
 	case "scaley":
 		if len(args) != 1 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		sy, ok := num(0)
 		if !ok {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
-		return render.Scale(1, sy), XformPart{Op: XformScale, N: [6]float64{1, sy}}, true
+		return XformPart{Op: XformScale, N: [6]float64{1, sy}}, true
 	case "translate":
 		if len(args) == 0 || len(args) > 2 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		dx, ok := num(0)
 		if !ok {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		dy := 0.0
 		if len(args) == 2 {
 			if dy, ok = num(1); !ok {
-				return render.Affine{}, XformPart{}, false
+				return XformPart{}, false
 			}
 		}
-		return render.Translate(dx, dy), XformPart{Op: XformTranslate, N: [6]float64{dx, dy}}, true
+		return XformPart{Op: XformTranslate, N: [6]float64{dx, dy}}, true
 	case "translatex":
 		if len(args) != 1 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		dx, ok := num(0)
 		if !ok {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
-		return render.Translate(dx, 0), XformPart{Op: XformTranslate, N: [6]float64{dx, 0}}, true
+		return XformPart{Op: XformTranslate, N: [6]float64{dx, 0}}, true
 	case "translatey":
 		if len(args) != 1 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		dy, ok := num(0)
 		if !ok {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
-		return render.Translate(0, dy), XformPart{Op: XformTranslate, N: [6]float64{0, dy}}, true
+		return XformPart{Op: XformTranslate, N: [6]float64{0, dy}}, true
 	case "rotate":
 		if len(args) != 1 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		deg, ok := angle(0)
 		if !ok {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
-		return render.Rotate(deg), XformPart{Op: XformRotate, N: [6]float64{deg}}, true
+		return XformPart{Op: XformRotate, N: [6]float64{deg}}, true
 	case "skew":
 		if len(args) == 0 || len(args) > 2 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		x, ok := angle(0)
 		if !ok {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		y := 0.0
 		if len(args) == 2 {
 			if y, ok = angle(1); !ok {
-				return render.Affine{}, XformPart{}, false
+				return XformPart{}, false
 			}
 		}
-		return skewAffine(x, y), XformPart{Op: XformSkew, N: [6]float64{x, y}}, true
+		return XformPart{Op: XformSkew, N: [6]float64{x, y}}, true
 	case "skewx":
 		if len(args) != 1 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		x, ok := angle(0)
 		if !ok {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
-		return skewAffine(x, 0), XformPart{Op: XformSkew, N: [6]float64{x, 0}}, true
+		return XformPart{Op: XformSkew, N: [6]float64{x, 0}}, true
 	case "skewy":
 		if len(args) != 1 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		y, ok := angle(0)
 		if !ok {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
-		return skewAffine(0, y), XformPart{Op: XformSkew, N: [6]float64{0, y}}, true
+		return XformPart{Op: XformSkew, N: [6]float64{0, y}}, true
 	case "matrix":
 		if len(args) != 6 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		var nums [6]float64
 		for i := range nums {
 			var ok bool
 			if nums[i], ok = num(i); !ok {
-				return render.Affine{}, XformPart{}, false
+				return XformPart{}, false
 			}
 		}
-		return render.Affine{A: nums[0], B: nums[1], C: nums[2], D: nums[3], E: nums[4], F: nums[5]}, XformPart{Op: XformMatrix, N: nums}, true
+		return XformPart{Op: XformMatrix, N: nums}, true
 	case "perspective":
 		if len(args) != 1 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		d, ok := num(0)
 		if !ok || d <= 0 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
-		return render.Identity, XformPart{Op: XformPerspective, N: [6]float64{d}}, true
+		return XformPart{Op: XformPerspective, N: [6]float64{d}}, true
 	case "rotatex":
 		if len(args) != 1 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		deg, ok := angle(0)
 		if !ok {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
-		return render.Identity, XformPart{Op: XformRotateX, N: [6]float64{deg}}, true
+		return XformPart{Op: XformRotateX, N: [6]float64{deg}}, true
 	case "rotatey":
 		if len(args) != 1 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		deg, ok := angle(0)
 		if !ok {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
-		return render.Identity, XformPart{Op: XformRotateY, N: [6]float64{deg}}, true
+		return XformPart{Op: XformRotateY, N: [6]float64{deg}}, true
 	case "translatez":
 		if len(args) != 1 {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
 		dz, ok := num(0)
 		if !ok {
-			return render.Affine{}, XformPart{}, false
+			return XformPart{}, false
 		}
-		return render.Identity, XformPart{Op: XformTranslateZ, N: [6]float64{dz}}, true
+		return XformPart{Op: XformTranslateZ, N: [6]float64{dz}}, true
 	}
-	return render.Affine{}, XformPart{}, false
+	return XformPart{}, false
 }
 
 // skewAffine is the shear by the two angles: x leans by tan(ax), y by

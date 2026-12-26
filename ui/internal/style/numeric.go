@@ -214,11 +214,14 @@ func (cx *ctx) unitScale(unit string) (numKind, float64, bool) {
 		cx.dep = true
 		cx.units.Viewport = true
 		return numLength, math.Max(cx.vpW, cx.vpH) / 100, true
-	case "cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax":
-		cx.dep = true
-		cx.units.Container = true
-		v, _ := cqUnit(unit, cx.conts, cx.vpW, cx.vpH)
-		return numLength, v, true
+	case "cqw", "cqi":
+		return numLength, cx.cqWidth() / 100, true
+	case "cqh", "cqb":
+		return numLength, cx.cqHeight() / 100, true
+	case "cqmin":
+		return numLength, math.Min(cx.cqWidth(), cx.cqHeight()) / 100, true
+	case "cqmax":
+		return numLength, math.Max(cx.cqWidth(), cx.cqHeight()) / 100, true
 	case "pt":
 		return numLength, 96.0 / 72, true
 	case "pc":

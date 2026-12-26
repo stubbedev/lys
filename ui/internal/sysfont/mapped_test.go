@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/internal/uifont"
 )
 
@@ -18,16 +19,24 @@ func isMapped(t *testing.T, path string) bool {
 	return strings.Contains(string(maps), path)
 }
 
+func loadFace(t *testing.T, path string) *render.Typeface {
+	t.Helper()
+	if err := LoadFaceFile(path); err != nil {
+		t.Fatal(err)
+	}
+	tf, ok := PeekFaceFile(path)
+	if !ok {
+		t.Fatalf("%s loaded and is not there to peek at", path)
+	}
+	return tf
+}
+
 func TestAFontFileStaysMappedAsItsFaceReadsIt(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "geist.ttf")
 	if err := os.WriteFile(path, uifont.Sans, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	tf, err := FaceFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if tf == nil {
+	if tf := loadFace(t, path); tf == nil {
 		t.Fatal("no typeface")
 	}
 	if !isMapped(t, path) {
@@ -40,7 +49,7 @@ func TestAFileThatIsNoFontIsAnErrorAndStaysUnmapped(t *testing.T) {
 	if err := os.WriteFile(path, []byte("definitely not a font file"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := FaceFile(path); err == nil || !strings.Contains(err.Error(), path) {
+	if err := LoadFaceFile(path); err == nil || !strings.Contains(err.Error(), path) {
 		t.Errorf("error = %v, want one naming %s", err, path)
 	}
 	if isMapped(t, path) {
@@ -50,7 +59,7 @@ func TestAFileThatIsNoFontIsAnErrorAndStaysUnmapped(t *testing.T) {
 
 func TestAMissingFontFileIsAnError(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing.ttf")
-	if _, err := FaceFile(path); err == nil || !strings.Contains(err.Error(), path) {
+	if err := LoadFaceFile(path); err == nil || !strings.Contains(err.Error(), path) {
 		t.Errorf("error = %v, want one naming %s", err, path)
 	}
 }
@@ -63,21 +72,11 @@ func TestAFontFileMapsOncePerPath(t *testing.T) {
 	if _, ok := PeekFaceFile(path); ok {
 		t.Fatal("nothing has loaded it")
 	}
-	first, err := FaceFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	first := loadFace(t, path)
 	for range 8 {
-		again, err := FaceFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if again != first {
+		if loadFace(t, path) != first {
 			t.Fatal("a second load made a second typeface")
 		}
-	}
-	if peeked, ok := PeekFaceFile(path); !ok || peeked != first {
-		t.Errorf("peek = %v, %v", peeked, ok)
 	}
 	maps, err := os.ReadFile("/proc/self/maps")
 	if err != nil {
@@ -90,13 +89,13 @@ func TestAFontFileMapsOncePerPath(t *testing.T) {
 
 func TestAFontFileThatFailedIsTriedAgain(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "late.ttf")
-	if _, err := FaceFile(path); err == nil {
+	if err := LoadFaceFile(path); err == nil {
 		t.Fatal("a missing file loaded")
 	}
 	if err := os.WriteFile(path, uifont.Sans, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := FaceFile(path); err != nil {
+	if err := LoadFaceFile(path); err != nil {
 		t.Errorf("the file that arrived later: %v", err)
 	}
 }

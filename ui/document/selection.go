@@ -56,50 +56,51 @@ type selPart struct {
 	span
 }
 
-// selection is the text a row of running text contributes to a copy,
-// one span covering it; a table row's separates its cells with a tab,
-// which no span covers; a rule's, and that of a picture that has its
-// pixels, is none.
-func (c textRow) selection() (string, []span) { return wholeRuns(c.runs) }
+// selectionText is the text a row contributes to a copy: a table row's
+// separates its cells with a tab; a rule's, and that of a picture that
+// has its pixels, is none.
+func (c textRow) selectionText() string { return runsText(c.runs) }
 
-func (c sampleRow) selection() (string, []span) { return wholeRuns(c.runs) }
+func (c sampleRow) selectionText() string { return runsText(c.runs) }
 
-func (c codeRow) selection() (string, []span) {
-	text := c.text.DisplayText()
-	return text, []span{wholeSpan(text)}
-}
+func (c codeRow) selectionText() string { return c.text.DisplayText() }
 
-func (ruleRow) selection() (string, []span) { return "", nil }
+func (ruleRow) selectionText() string { return "" }
 
-func (c pictureRow) selection() (string, []span) {
+func (c pictureRow) selectionText() string {
 	if c.image != nil {
-		return "", nil
+		return ""
 	}
-	return wholeRuns(c.text)
+	return runsText(c.text)
 }
 
-func (c tableRow) selection() (string, []span) {
+func (c tableRow) selectionText() string {
 	var b strings.Builder
-	spans := make([]span, 0, len(c.cells))
-	start := 0
 	for i, cell := range c.cells {
 		if i > 0 {
 			b.WriteByte('\t')
-			start++
 		}
-		text := runsText(cell)
-		n := utf8.RuneCountInString(text)
-		spans = append(spans, span{start, start + n})
-		start += n
-		b.WriteString(text)
+		for _, r := range cell {
+			b.WriteString(r.Text)
+		}
 	}
-	return b.String(), spans
+	return b.String()
 }
 
-// wholeRuns is the runs' text and the one span covering it.
-func wholeRuns(runs []widget.MarkupRun) (string, []span) {
-	text := runsText(runs)
-	return text, []span{wholeSpan(text)}
+// cellSpans is the span of selectionText each cell shows, none covering
+// the tabs between them.
+func (c tableRow) cellSpans() []span {
+	spans := make([]span, len(c.cells))
+	start := 0
+	for i, cell := range c.cells {
+		end := start
+		for _, r := range cell {
+			end += utf8.RuneCountInString(r.Text)
+		}
+		spans[i] = span{start, end}
+		start = end + 1
+	}
+	return spans
 }
 
 // runsText is the runs' text, joined.
@@ -156,7 +157,7 @@ func (p *page) SelectedText() (string, bool) {
 	rows := p.rows()
 	var b strings.Builder
 	for i := start.row; i <= end.row && i < len(rows); i++ {
-		text, _ := rows[i].content.selection()
+		text := rows[i].content.selectionText()
 		rs := []rune(text)
 		lo, hi := 0, len(rs)
 		if i == start.row {
@@ -187,7 +188,7 @@ func (p *page) positionAt(pt widget.Point) position {
 		return position{}
 	}
 	i := min(max(p.heights.at(pt.Y-p.origin), 0), len(rows)-1)
-	text, _ := rows[i].content.selection()
+	text := rows[i].content.selectionText()
 	n := utf8.RuneCountInString(text)
 	l := p.layouts[i]
 	if l == nil || len(l.sel) == 0 {

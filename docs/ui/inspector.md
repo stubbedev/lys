@@ -95,9 +95,8 @@ are counted; `ctrl+shift+d` prints them all.
 ## The tree dump
 
 `widget.DumpTree(root, router)` returns one indented line per widget in
-paint order; `widget.DumpTreeTo(w, root, router)` writes it. The
-`ctrl+shift+d` dump adds a banner, and after the tree the selected
-widget:
+paint order. The `ctrl+shift+d` dump adds a banner, and after the tree
+the selected widget:
 
     lys-ui tree dump: 5 widgets
     *widget.Box bounds=0,0+400x300
