@@ -33,7 +33,7 @@ var other = map[string]string{
 // elsewhere is the commands that wait for a person or a new lys-wm, and
 // those that another program answers.
 var elsewhere = []string{
-	"window pick", "wm upgrade",
+	"window pick", "compositor upgrade",
 	"output brightness", "output resume-auto-brightness", "output night-light", "output preview-night-light",
 }
 
