@@ -598,6 +598,10 @@ settings-section-screenshot-shortcuts = Raccourcis
 settings-screenshot-shortcuts = Capturer avec
     .description = Les touches avec lesquelles lys-wm lance chaque capture : enregistrez une combinaison, Retour arrière la retire
 settings-tray-items-none = Aucune app dans la zone de notification
+settings-tray-items-unanswered = { $n ->
+    [one] 1 élément de la zone de notification n'a pas répondu
+   *[other] { $n } éléments de la zone de notification n'ont pas répondu
+}
 settings-tray-item-hidden-by = Masqué par le motif { $pattern }
 settings-state-icons = Icônes d'état
     .description = L'icône du bouton dans chaque état

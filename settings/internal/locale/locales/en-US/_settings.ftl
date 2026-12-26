@@ -156,6 +156,10 @@ settings-section-screenshot-shortcuts = Shortcuts
 settings-screenshot-shortcuts = Capture with
     .description = The keys lys-wm runs each capture on: record a chord, Backspace to unbind it
 settings-tray-items-none = No app is in the tray
+settings-tray-items-unanswered = { $n ->
+    [one] 1 tray item did not answer
+   *[other] { $n } tray items did not answer
+}
 settings-tray-item-hidden-by = Hidden by the pattern { $pattern }
 settings-state-icons = State Icons
     .description = The button's icon in each state

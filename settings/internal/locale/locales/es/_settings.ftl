@@ -156,6 +156,10 @@ settings-section-screenshot-shortcuts = Atajos
 settings-screenshot-shortcuts = Capturar con
     .description = Las teclas con las que lys-wm hace cada captura: graba una combinación, Retroceso la quita
 settings-tray-items-none = No hay ninguna app en la bandeja
+settings-tray-items-unanswered = { $n ->
+    [one] 1 elemento de la bandeja no respondió
+   *[other] { $n } elementos de la bandeja no respondieron
+}
 settings-tray-item-hidden-by = Oculto por el patrón { $pattern }
 settings-state-icons = Iconos de estado
     .description = El icono del botón en cada estado

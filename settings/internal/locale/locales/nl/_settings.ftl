@@ -153,6 +153,10 @@ settings-section-screenshot-shortcuts = Sneltoetsen
 settings-screenshot-shortcuts = Vastleggen met
     .description = De toetsen waarmee lys-wm elke opname start: neem een combinatie op, Backspace verwijdert hem
 settings-tray-items-none = Er staat geen app in het systeemvak
+settings-tray-items-unanswered = { $n ->
+    [one] 1 item in het systeemvak heeft niet gereageerd
+   *[other] { $n } items in het systeemvak hebben niet gereageerd
+}
 settings-tray-item-hidden-by = Verborgen door het patroon { $pattern }
 settings-state-icons = Statuspictogrammen
     .description = Het pictogram van de knop in elke status

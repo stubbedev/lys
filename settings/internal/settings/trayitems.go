@@ -3,6 +3,7 @@ package settings
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -24,9 +25,21 @@ const (
 
 type trayItem struct{ id, title, icon string }
 
+// trayListing is the items that answered, and in err one error joined for
+// each that did not.
 type trayListing struct {
 	items []trayItem
 	err   error
+}
+
+// joinedErrors is how many errors errors.Join put into err, 1 for one it
+// did not make.
+func joinedErrors(err error) int {
+	var joined interface{ Unwrap() []error }
+	if errors.As(err, &joined) {
+		return len(joined.Unwrap())
+	}
+	return 1
 }
 
 // runningTrayItems reads the items registered with the tray's watcher.
@@ -90,8 +103,10 @@ func (c *trayItemsList) refresh() {
 		c.rows.Append(c.itemRow(it))
 	}
 	switch {
-	case c.listing.err != nil:
+	case c.listing.err != nil && len(c.listing.items) == 0:
 		c.state.Unavailable(symbolic.PanelTop, t.Get("settings-tray-items-unreadable"), c.listing.err)
+	case c.listing.err != nil:
+		c.state.Error(t.Get("settings-tray-items-unanswered", i18n.Int("n", int64(joinedErrors(c.listing.err)))), c.listing.err, nil)
 	case len(c.listing.items) == 0:
 		c.state.Empty(symbolic.PanelTop, t.Get("settings-tray-items-none"))
 	default:

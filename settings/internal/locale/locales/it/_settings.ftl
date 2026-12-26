@@ -156,6 +156,10 @@ settings-section-screenshot-shortcuts = Scorciatoie
 settings-screenshot-shortcuts = Cattura con
     .description = I tasti con cui lys-wm avvia ogni cattura: registra una combinazione, Backspace la rimuove
 settings-tray-items-none = Nessuna app nell'area di notifica
+settings-tray-items-unanswered = { $n ->
+    [one] 1 elemento dell'area di notifica non ha risposto
+   *[other] { $n } elementi dell'area di notifica non hanno risposto
+}
 settings-tray-item-hidden-by = Nascosto dal pattern { $pattern }
 settings-state-icons = Icone di stato
     .description = L'icona del pulsante in ogni stato

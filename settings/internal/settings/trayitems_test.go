@@ -2,10 +2,12 @@ package settings
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -82,6 +84,41 @@ func TestATrayItemsIconIsAnOverrideForItsExactID(t *testing.T) {
 	got = k.store.value(trayOverridesPath).([]any)
 	if len(got) != 1 || got[0].(map[string]any)["name"] != "*" {
 		t.Errorf("clearing Steam's icon left %v, want the pattern alone", got)
+	}
+}
+
+func TestTheTrayItemsThatAnsweredStandBesideTheCountOfThoseThatDidNot(t *testing.T) {
+	silent := func(names ...string) error {
+		errs := make([]error, len(names))
+		for i, name := range names {
+			errs[i] = fmt.Errorf("read the tray item %s: context deadline exceeded", name)
+		}
+		return errors.Join(errs...)
+	}
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{nil, ""},
+		{silent(":1.7"), "1 tray item did not answer"},
+		{silent(":1.7", ":1.9"), "2 tray items did not answer"},
+	} {
+		_, list := trayItemsWith(t, "", trayListing{items: discordAndSteam.items, err: c.err})
+		labels := treetest.Labels(list.widget())
+		if !slices.Contains(labels, "Discord") || !slices.Contains(labels, "Steam") || len(treetest.All[*widget.Switch](list.widget())) != 2 {
+			t.Errorf("with %v the rows read %q, want both items that answered and their switches", c.err, labels)
+		}
+		st := list.state
+		if c.err == nil {
+			if st.root.Visible() {
+				t.Errorf("a tray whose items all answered says %q", st.root.Title())
+			}
+			continue
+		}
+		title := i18n.Unisolated(st.root.Title())
+		if !st.root.Visible() || st.kind != stateError || title != c.want || !strings.Contains(st.detail.Text(), ":1.7") || st.detail.Visible() {
+			t.Errorf("the state is %v %q over %q (open %v), want %q over the items by name", st.kind, title, st.detail.Text(), st.detail.Visible(), c.want)
+		}
 	}
 }
 

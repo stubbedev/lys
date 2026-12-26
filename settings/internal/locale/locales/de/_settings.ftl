@@ -156,6 +156,10 @@ settings-section-screenshot-shortcuts = Tastenkürzel
 settings-screenshot-shortcuts = Aufnehmen mit
     .description = Die Tasten, mit denen lys-wm jede Aufnahme startet: ein Kürzel aufnehmen, die Rücktaste entfernt es
 settings-tray-items-none = Keine App ist im Infobereich
+settings-tray-items-unanswered = { $n ->
+    [one] 1 Element im Infobereich hat nicht geantwortet
+   *[other] { $n } Elemente im Infobereich haben nicht geantwortet
+}
 settings-tray-item-hidden-by = Ausgeblendet durch das Muster { $pattern }
 settings-state-icons = Zustandssymbole
     .description = Das Symbol der Schaltfläche in jedem Zustand
