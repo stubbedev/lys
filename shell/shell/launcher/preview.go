@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -419,14 +420,13 @@ func (l *previewLoader) fetch(ctx context.Context, pane *previewPane, p engine.P
 		return
 	}
 	if p.Stream != nil {
+		newest := feed.NewLatest(l.invoke, func(c engine.PreviewContent) {
+			if ctx.Err() == nil {
+				done(c, nil)
+			}
+		})
 		l.spawn(func() {
-			err := p.Stream(ctx, func(c engine.PreviewContent) {
-				l.invoke(func() {
-					if ctx.Err() == nil {
-						done(c, nil)
-					}
-				})
-			})
+			err := p.Stream(ctx, newest.Give)
 			if err != nil && !errors.Is(err, engine.ErrNoPreview) && !errors.Is(err, context.Canceled) {
 				log.Printf("launcher: preview: %v", err)
 			}

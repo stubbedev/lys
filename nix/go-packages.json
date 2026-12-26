@@ -20945,6 +20945,7 @@
     "imports": [
       "desktop/config",
       "desktop/dochelper",
+      "desktop/feed",
       "desktop/htmlview",
       "desktop/i18n",
       "desktop/i18n/shelllocale",
