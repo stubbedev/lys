@@ -134,7 +134,7 @@ jobs:
       XILO_TOKEN: ${{ secrets.XILO_TOKEN }}
 
   shells:
-    needs: [plan, caches]
+    needs: plan
     if: needs.plan.outputs.shells != '[]'
     uses: ./.github/workflows/build.yml
     with:

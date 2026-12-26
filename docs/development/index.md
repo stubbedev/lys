@@ -283,7 +283,7 @@ The same job holds `docs/ctl/reference`, `docs/mcp/tools.md` and the names of th
 MCP tools that lys-settings shows to what the nouns of lysctl declare:
 `just ctl::reference` writes them.
 
-It builds three flake checks first. `packaging-shellcheck` renders every recipe of
+The shared build job runs packaging's three flake checks. `packaging-shellcheck` renders every recipe of
 every justfile the way just runs it, a line recipe line by line in the
 justfile's shell and a script recipe whole, with each `{{ }}` as a plain word
 and exported or positional parameters set, and runs shellcheck over them and
@@ -395,7 +395,7 @@ another lane's build:
    kernel, initrd and `init`, as systemd-boot's entry would, under OVMF.
 2. **Caches**, per architecture: one job, `just build-caches`, builds every
    Go build cache layer the packages take, which a `go.mod` change empties.
-   The dev shells, the shared build and the lanes wait for it, so that cold
+   The shared build and the lanes wait for it, so that cold
    path is paid once here instead of in each job that compiles Go, where it
    ran past the six-minute build step (372 s and 366 s against 27-53 s warm,
    run 47936369312). Its entries get nine minutes rather than six, from the
@@ -419,7 +419,8 @@ another lane's build:
    builds the dev shells of the components with Go suites or packages there,
    which is all the Go jobs, the other further jobs and the package jobs use,
    so they start a minute or so after the plan instead of after the slowest
-   component build. It is the only job that builds them: no VM or
+   component build. It waits for the plan alone: no dev shell takes a Go build
+   cache layer. It is the only job that builds them: no VM or
    `after-build` job uses a dev shell, so a build job fetching the gigabyte
    or more of a dev shell's inputs again would only take time from its own
    six-minute build. It realises the environments side by side, one
