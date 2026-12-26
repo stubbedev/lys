@@ -259,6 +259,10 @@ func TestAPopoverComesBackWithinItsCeiling(t *testing.T) {
 		settle("with a minimum past it", 300)
 		r.content.least = 0
 		r.content.InvalidateLayout()
+		r.next()
+		if got := r.card.Bounds().W; got != 198 {
+			t.Errorf("motion %d, without the minimum: the card makes for a width of %d in the surface still wide for the last, want its ceiling, 198", motion, got)
+		}
 		settle("without the minimum", 198)
 	}
 }
