@@ -13550,6 +13550,7 @@
       "desktop/shell/treetest",
       "lib/gputest",
       "lib/logtest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/urischeme",
       "lib/waittest",

@@ -58,10 +58,13 @@ type messageList struct {
 	cur           *listing
 	view          View
 	rows          []msgRow
-	state         listState
-	loading       bool
-	gen           int
-	want          int64
+	// listed are the rows the list knows of: rows, or while one listing
+	// becomes another, as many of its changes as the list was told.
+	listed  splitRows
+	state   listState
+	loading bool
+	gen     int
+	want    int64
 	// refreshing is that a refresh runs, and again how many messages the one
 	// asked for meanwhile covers, notAgain for none.
 	refreshing bool
@@ -74,11 +77,23 @@ const notAgain = -1
 
 type msgModel struct{ m *messageList }
 
-func (m msgModel) Len() int { return len(m.m.rows) }
+func (m msgModel) Len() int { return m.m.listed.len() }
 
 func (m msgModel) Row(i int) widget.Widget {
 	m.m.ahead(i)
-	return m.m.row(m.m.rows[i])
+	return m.m.row(m.m.listed.at(i))
+}
+
+// splitRows are rows in two runs, the first of tail after the last of head.
+type splitRows struct{ head, tail []msgRow }
+
+func (r splitRows) len() int { return len(r.head) + len(r.tail) }
+
+func (r splitRows) at(i int) msgRow {
+	if i < len(r.head) {
+		return r.head[i]
+	}
+	return r.tail[i-len(r.head)]
 }
 
 func newMessageList(c *Client, view View, filter listFilter) *messageList {
@@ -186,7 +201,7 @@ func (m *messageList) unavailable() {
 func (m *messageList) load(s Source) {
 	m.gen++
 	m.cur = newListing(s, m.only())
-	m.rows = nil
+	m.hold(nil)
 	m.loading, m.refreshing, m.again = false, false, notAgain
 	m.state = listLoading
 	m.list.Reset()
@@ -385,11 +400,18 @@ func (m *messageList) become(now []msgRow) {
 		next[k] = i
 	}
 	stays := make([]bool, len(now))
-	for end := len(was); end > 0; {
-		at, held := next[was[end-1]]
-		start := end - 1
-		if held {
+	kept := make([]msgRow, 0, len(was))
+	for i, k := range was {
+		if at, held := next[k]; held {
 			stays[at] = true
+			kept = append(kept, m.rows[i])
+		}
+	}
+	after := len(kept)
+	for end := len(was); end > 0; {
+		start := end - 1
+		if _, held := next[was[start]]; held {
+			after--
 			end = start
 			continue
 		}
@@ -399,25 +421,32 @@ func (m *messageList) become(now []msgRow) {
 			}
 			start--
 		}
-		m.rows = slices.Delete(slices.Clone(m.rows), start, end)
+		m.listed = splitRows{head: m.rows[:start], tail: kept[after:]}
 		m.list.RowsRemoved(start, end-start)
 		end = start
 	}
+	old := make([]msgRow, 0, max(len(now), len(kept)))
 	for start := 0; start < len(now); {
 		end := start
 		for end < len(now) && !stays[end] {
 			end++
 		}
 		if end > start {
-			m.rows = slices.Insert(slices.Clone(m.rows), start, now[start:end]...)
+			old = append(old, now[start:end]...)
+			m.listed = splitRows{head: old, tail: kept}
 			m.list.RowsInserted(start, end-start)
+		}
+		if end < len(now) {
+			old, kept = append(old, kept[0]), kept[1:]
 		}
 		start = end + 1
 	}
-	old := m.rows
-	m.rows = now
+	old = append(old, kept...)
+	m.hold(now)
 	rowsChanged(m.list, old, now)
 }
+
+func (m *messageList) hold(rows []msgRow) { m.rows, m.listed = rows, splitRows{head: rows} }
 
 func rowsChanged[R any](l *widget.List, old, now []R) {
 	l.RowsChanged(func(i int) bool { return i >= len(old) || i >= len(now) || !reflect.DeepEqual(old[i], now[i]) })
