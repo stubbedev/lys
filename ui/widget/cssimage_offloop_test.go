@@ -2,6 +2,7 @@ package widget
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -99,8 +100,24 @@ func TestStylesheetImageDecodesOnceForEveryWidget(t *testing.T) {
 			t.Errorf("box %d was not repainted by the one decode", i)
 		}
 	}
-	if icon, settled := cssImages.settled(path); !settled || icon == nil {
+	if settled, icon := cssImages.settled(path), bgImageFor(path); !settled || icon == nil {
 		t.Errorf("after the decode: settled %v, image %v", settled, icon)
+	}
+}
+
+// An image whose file cannot be told apart from a later one is shown and
+// not watched, and the reason is given.
+func TestStylesheetImageOfAnUnknownFileShowsUnwatched(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "raced.png")
+	if err := os.WriteFile(path, []byte(redPNG(t)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gone := errors.New("not there yet")
+	fx := realEffects()
+	fx.stat = func(string) (styleFile, error) { return styleFile{}, gone }
+	img, err := fx.readCSSImage(path)
+	if img.icon == nil || img.file.path != "" || !errors.Is(err, gone) {
+		t.Errorf("image %v of file %+v, %v; want the image, no file and the reason", img.icon, img.file, err)
 	}
 }
 
@@ -119,7 +136,7 @@ func TestStylesheetImageFailureSettlesAndWarns(t *testing.T) {
 	if got := render.ColorFromBytes(data[5*render.Stride(10)+5*4:]); got != render.RGB(0, 0, 255) {
 		t.Errorf("center = %v, want the background color alone", got)
 	}
-	if _, settled := cssImages.settled(path); !settled {
+	if !cssImages.settled(path) {
 		t.Error("a file that does not load stays asked for")
 	}
 }
@@ -150,7 +167,7 @@ func TestStylesheetImagesStayWithinTheirBudget(t *testing.T) {
 			t.Fatal(err)
 		}
 		requestCSSImage(path, nil)
-		if icon, settled := cssImages.settled(path); !settled || icon == nil {
+		if !cssImages.settled(path) || bgImageFor(path) == nil {
 			t.Fatalf("image %d did not settle", i)
 		}
 	}

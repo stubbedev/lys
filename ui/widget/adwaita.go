@@ -553,7 +553,10 @@ func radiusStep(s string) (d, n int, ok bool) {
 		if n == 1 {
 			return 0, 0, false
 		}
-		d, _ = strconv.Atoi(s[:n])
+		var err error
+		if d, err = strconv.Atoi(s[:n]); err != nil {
+			return 0, 0, false
+		}
 	}
 	if n >= len(s) || s[n] != '}' {
 		return 0, 0, false

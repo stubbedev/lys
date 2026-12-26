@@ -154,11 +154,11 @@ func TestARewrittenBackgroundImageRepaintsWithItsNewPixels(t *testing.T) {
 	if len(armed) == 0 || !slices.Contains(armed[len(armed)-1], dir) {
 		t.Fatalf("the watch covers %v, want the image's directory %s", armed, dir)
 	}
-	decoded, _ := cssImages.settled(path)
+	decoded := bgImageFor(path)
 
 	replace("other.png", testPNG(t, color.NRGBA{G: 255, A: 255}))
 	changed()
-	if icon, settled := cssImages.settled(path); !settled || icon != decoded {
+	if !cssImages.settled(path) || bgImageFor(path) != decoded {
 		t.Fatal("a change to another file of the directory dropped the image")
 	}
 

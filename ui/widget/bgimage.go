@@ -100,12 +100,21 @@ func cssImagesChanged() {
 }
 
 func (fx assetEffects) reloadCSSImage(was styleFile) cssImageReload {
-	file, err := fx.stat(was.path)
-	if err != nil {
-		return cssImageReload{was: was, err: err}
+	img, err := fx.readCSSImage(was.path)
+	img.published = true
+	return cssImageReload{was: was, img: img, err: err}
+}
+
+// readCSSImage is the image at path and the file it was read from, for
+// the watch to hear it change: one that does not decode still names its
+// file, and one whose file is unknown is shown and not watched.
+func (fx assetEffects) readCSSImage(path string) (cssImage, error) {
+	file, statErr := fx.stat(path)
+	icon, err := fx.decodeCSSImage(path)
+	if err == nil {
+		err = statErr
 	}
-	icon, err := fx.decodeCSSImage(was.path)
-	return cssImageReload{was: was, img: cssImage{icon: icon, file: file, published: true}, err: err}
+	return cssImage{icon: icon, file: file}, err
 }
 
 func applyCSSImageReload(r cssImageReload) bool {
@@ -152,18 +161,17 @@ func bgImageFor(path string) *render.Icon {
 	return img.icon
 }
 
-func (c *cssImageCache) settled(path string) (*render.Icon, bool) {
+func (c *cssImageCache) settled(path string) bool {
 	img, ok := c.imgs.Get(path)
-	return img.icon, ok && img.published
+	return ok && img.published
 }
 
 func (c *cssImageCache) decode(fx assetEffects, path string) error {
 	var err error
 	c.imgs.Fetch(path, func() (cssImage, int) {
-		file, _ := fx.stat(path)
-		var icon *render.Icon
-		icon, err = fx.decodeCSSImage(path)
-		return cssImage{icon: icon, file: file}, cssImageCost(path, icon)
+		var img cssImage
+		img, err = fx.readCSSImage(path)
+		return img, cssImageCost(path, img.icon)
 	})
 	return err
 }
@@ -196,7 +204,7 @@ func requestCSSImage(path string, n *node) {
 	if path == "" {
 		return
 	}
-	if _, ok := cssImages.settled(path); ok {
+	if cssImages.settled(path) {
 		return
 	}
 	l := currentLoop()

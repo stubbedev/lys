@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -13,9 +14,28 @@ import (
 )
 
 var trace = struct {
-	mu                                      sync.Mutex
-	measureMisses, boundsDamage, styleBumps map[string]int
-}{measureMisses: map[string]int{}, boundsDamage: map[string]int{}, styleBumps: map[string]int{}}
+	mu                        sync.Mutex
+	measureMisses, styleBumps map[string]int
+	boundsDamage              map[wholeDamage]int
+}{measureMisses: map[string]int{}, styleBumps: map[string]int{}, boundsDamage: map[wholeDamage]int{}}
+
+// wholeDamage is a widget that owed its whole bounds, w by h, and why.
+type wholeDamage struct {
+	w, h   int
+	widget string
+	why    string
+}
+
+func (d wholeDamage) String() string { return fmt.Sprintf("%dx%d %s %s", d.w, d.h, d.widget, d.why) }
+
+func (d wholeDamage) compare(other wholeDamage) int {
+	return cmp.Or(
+		cmp.Compare(other.w*other.h, d.w*d.h),
+		cmp.Compare(d.w, other.w),
+		cmp.Compare(d.widget, other.widget),
+		cmp.Compare(d.why, other.why),
+	)
+}
 
 // noteMeasureMiss records why n's measure along axis at forSize missed
 // its cache.
@@ -122,7 +142,7 @@ func stampGen(gen *atomic.Uint64, why string) {
 
 // noteDamage records that w owed its whole bounds this frame, and why.
 func noteDamage(w Widget, bounds render.Rect, why string) {
-	key := fmt.Sprintf("%dx%d %T %s", bounds.W, bounds.H, w, why)
+	key := wholeDamage{w: bounds.W, h: bounds.H, widget: fmt.Sprintf("%T", w), why: why}
 	trace.mu.Lock()
 	defer trace.mu.Unlock()
 	trace.boundsDamage[key]++
@@ -142,23 +162,14 @@ func DamageReport() string {
 	if len(boundsDamage) == 0 && len(styleBumps) == 0 {
 		return ""
 	}
-	area := func(k string) int {
-		var w, h int
-		_, _ = fmt.Sscanf(k, "%dx%d", &w, &h)
-		return w * h
-	}
-	keys := slices.SortedFunc(maps.Keys(boundsDamage), func(a, b string) int {
-		if d := area(b) - area(a); d != 0 {
-			return d
-		}
-		return strings.Compare(a, b)
-	})
+	keys := slices.SortedFunc(maps.Keys(boundsDamage), wholeDamage.compare)
 	parts := make([]string, 0, min(len(keys), 8))
 	for _, k := range keys[:min(len(keys), 8)] {
+		part := k.String()
 		if c := boundsDamage[k]; c > 1 {
-			k = fmt.Sprintf("%s (x%d)", k, c)
+			part = fmt.Sprintf("%s (x%d)", part, c)
 		}
-		parts = append(parts, k)
+		parts = append(parts, part)
 	}
 	clear(boundsDamage)
 	if len(styleBumps) > 0 {

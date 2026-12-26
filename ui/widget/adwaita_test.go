@@ -157,6 +157,7 @@ func TestRadiiResolvesItsTokens(t *testing.T) {
 		{"{r-2} {r+6} {r-12}", "6px 14px 0px"},
 		{"{r", "{r"},
 		{"{r-} {r+x} {rr} {r}", "{r-} {r+x} {rr} 8px"},
+		{"{r+99999999999999999999} {r}", "{r+99999999999999999999} 8px"},
 		{"{{r}}", "{8px}"},
 		{"a {r-3}b{r+10}", "a 5pxb18px"},
 		{"none", "none"},
