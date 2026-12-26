@@ -790,9 +790,15 @@ func TestThePlanForGitHubNamesWhatThePackageAndGPUJobsRestore(t *testing.T) {
 	if err := json.Unmarshal([]byte(outputs["jobs"]), &jobs); err != nil {
 		t.Fatal(err)
 	}
+	lenders := map[string]string{"ui-gpu-x86-64": lender, "ui-headless-x86-64": "go-ui-1-gates-login-gates-x86-64"}
 	for _, m := range jobs {
-		if want := m.ID == "ui-gpu-and-headless-x86-64"; m.GoCacheBorrowed != want || want && (m.GoCacheBase != lender || m.GoCacheGatesRoot != "go-desktop-gates-x86-64") {
-			t.Errorf("job %+v: only ui's GPU job borrows a cache, that of %s", m, lender)
+		from, borrows := lenders[m.ID]
+		if m.GoCacheBorrowed != borrows || borrows && (m.GoCacheBase != from || m.GoCacheGatesRoot != "go-desktop-gates-x86-64") {
+			t.Errorf("job %+v: only ui's GPU and headless jobs borrow a cache, those of %v", m, lenders)
 		}
+		delete(lenders, m.ID)
+	}
+	if len(lenders) > 0 {
+		t.Errorf("the plan has no jobs %v", lenders)
 	}
 }

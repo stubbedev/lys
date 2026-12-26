@@ -47,11 +47,17 @@
       "shards": [["./clienttest", "./app"]],
       "jobs": [
         {
-          "name": "GPU and headless",
+          "name": "GPU",
           "runners": ["x86_64"],
-          "run": "just in ui gpu headless",
+          "run": "just in ui gpu",
           "covers": ["settings", "shell"],
           "go-cache-from": "shell/4:gates"
+        },
+        {
+          "name": "headless",
+          "runners": ["x86_64"],
+          "run": "just in ui headless",
+          "go-cache-from": "ui/1:gates"
         }
       ]
     },
