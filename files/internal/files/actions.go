@@ -464,14 +464,18 @@ func restoreTrashed(dirs, paths []string) error {
 	if err != nil {
 		return fmt.Errorf("restore from the trash: %w", err)
 	}
+	trashed := make(map[string]fileops.Item, len(items))
+	for _, it := range items {
+		trashed[it.Path()] = it
+	}
 	var errs []error
 	for _, p := range paths {
-		i := slices.IndexFunc(items, func(it fileops.Item) bool { return it.Path() == p })
-		if i < 0 {
+		it, ok := trashed[p]
+		if !ok {
 			errs = append(errs, fmt.Errorf("restore %s: the trash holds no such file", p))
 			continue
 		}
-		errs = append(errs, fileops.Restore(items[i]))
+		errs = append(errs, fileops.Restore(it))
 	}
 	return errors.Join(errs...)
 }

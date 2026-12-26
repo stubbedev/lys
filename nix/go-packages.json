@@ -6310,6 +6310,7 @@
       "compress/gzip",
       "io",
       "regexp",
+      "strconv",
       "sync/atomic",
       "testing"
     ]
