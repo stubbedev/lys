@@ -8,7 +8,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -171,6 +174,104 @@ func TestClaimSaysWhenItTakesASocketFromItsHolder(t *testing.T) {
 				t.Errorf("the claim logged %q", log.String())
 			}
 		})
+	}
+}
+
+// An instance whose socket another took over leaves it alone as it closes:
+// a later start still reaches the successor, until that closes too.
+func TestAReplacedInstanceLeavesItsSuccessorsSocket(t *testing.T) {
+	wltest.RuntimeDir(t)
+	cfg := InstanceConfig{AppID: "dev.stubbe.test.successor"}
+	claim := func(inv Invocation) (*Instance, bool) {
+		t.Helper()
+		ins, primary, err := ClaimInstance(cfg, inv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ins, primary
+	}
+	old, _ := claim(Invocation{})
+	old.mu.Lock()
+	successor, primary := claim(Invocation{})
+	old.mu.Unlock()
+	if !primary {
+		t.Fatal("an instance that takes no invocation kept its socket")
+	}
+	t.Cleanup(successor.Close)
+
+	old.Close()
+	if later, primary := claim(Invocation{Args: []string{"later"}}); primary {
+		later.Close()
+		t.Fatal("a start after the replaced instance closed became a second instance")
+	}
+	if got := successor.box.Take(); len(got) != 1 || !slices.Equal(got[0].Args, []string{"later"}) {
+		t.Errorf("the successor got %v, want the later start", got)
+	}
+
+	successor.Close()
+	if last, primary := claim(Invocation{}); !primary {
+		t.Error("no start can claim the closed successor's socket")
+	} else {
+		last.Close()
+	}
+}
+
+// A start that reaches an instance on its way out is the next instance: it
+// is not told that the closing one took it.
+func TestAStartAsTheInstanceClosesIsTheNextInstance(t *testing.T) {
+	wltest.RuntimeDir(t)
+	cfg := InstanceConfig{AppID: "dev.stubbe.test.closing"}
+	closing, _, err := ClaimInstance(cfg, Invocation{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closing.box.Stop()
+	next, primary, err := ClaimInstance(cfg, Invocation{Args: []string{"next"}})
+	if err != nil || !primary {
+		t.Fatalf("the start handed itself to the closing instance (%v)", err)
+	}
+	t.Cleanup(next.Close)
+	closing.Close()
+	if err := forwardInvocation(next.ln.Addr().String(), Invocation{}); err != nil {
+		t.Errorf("the closed instance took the next one's socket along: %v", err)
+	}
+}
+
+// However starts and exits interleave, a process claims the instance or
+// reaches the one that did, and two never hold it at once.
+func TestOneInstanceHoldsTheSocketAtATime(t *testing.T) {
+	wltest.RuntimeDir(t)
+	const starters, starts = 6, 40
+	cfg := InstanceConfig{AppID: "dev.stubbe.test.interleaved"}
+	var held, claimed atomic.Int32
+	var wg sync.WaitGroup
+	for range starters {
+		wg.Go(func() {
+			for range starts {
+				ins, primary, err := ClaimInstance(cfg, Invocation{})
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if !primary {
+					continue
+				}
+				claimed.Add(1)
+				if held.Add(1) != 1 {
+					t.Error("two instances hold the socket at once")
+				}
+				if second, primary, err := ClaimInstance(cfg, Invocation{}); err != nil || primary {
+					t.Errorf("a start beside the instance claimed it too (%v)", err)
+					second.Close()
+				}
+				held.Add(-1)
+				ins.Close()
+			}
+		})
+	}
+	wg.Wait()
+	if claimed.Load() == 0 {
+		t.Error("no start claimed the instance")
 	}
 }
 

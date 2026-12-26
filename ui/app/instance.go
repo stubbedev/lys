@@ -14,6 +14,9 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logutil"
@@ -97,12 +100,15 @@ type InstanceConfig struct {
 // or an inert holder when multiple instances are allowed. The zero
 // value is not usable; ClaimInstance builds one.
 type Instance struct {
-	cfg InstanceConfig
-	ln  net.Listener
-	mu  sync.Mutex
-	app *Application
-	id  int
-	box mailbox.Box[Invocation]
+	cfg  InstanceConfig
+	ln   net.Listener
+	sock *instanceSocket
+	// stop is shut, once.
+	stop func()
+	mu   sync.Mutex
+	app  *Application
+	id   int
+	box  mailbox.Box[Invocation]
 }
 
 // invocationWire is the on-socket form of Invocation.
@@ -130,35 +136,111 @@ func ClaimInstance(cfg InstanceConfig, inv Invocation) (*Instance, bool, error) 
 		return nil, false, errors.New("app: single-instance AppID is required")
 	}
 	if cfg.AllowMultipleInstances {
-		return &Instance{cfg: cfg}, true, nil
+		return newInstance(cfg, nil, nil), true, nil
 	}
 	path, err := instanceSocketPath(xdg.OS, cfg.AppID)
 	if err != nil {
 		return nil, false, err
 	}
-	switch err := forwardInvocation(path, inv); {
-	case err == nil:
+	ln, sock, err := forwardOrListen(path, inv)
+	switch {
+	case err != nil:
+		return nil, false, fmt.Errorf("app: claim the instance socket of %s: %w", cfg.AppID, err)
+	case ln == nil:
 		return nil, false, nil
-	case !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ECONNREFUSED):
-		logutil.L().Warn("app: the instance holding the socket took no invocation; taking the socket over", "app", cfg.AppID, "err", err)
 	}
-	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, false, fmt.Errorf("app: reclaim a stale instance socket: %w", err)
-	}
-	ln, err := net.Listen("unix", path)
-	if err != nil {
-		// Another process won the claim race while we cleaned the
-		// stale socket: fall back to forwarding.
-		forwardErr := forwardInvocation(path, inv)
-		if forwardErr == nil {
-			return nil, false, nil
-		}
-		return nil, false, fmt.Errorf("app: claim instance socket: %w", errors.Join(err, forwardErr))
-	}
-	ins := &Instance{cfg: cfg, ln: ln}
+	ins := newInstance(cfg, ln, sock)
 	debug.Log("shell", "instance %s: primary", cfg.AppID)
 	go ins.accept()
 	return ins, true, nil
+}
+
+func newInstance(cfg InstanceConfig, ln net.Listener, sock *instanceSocket) *Instance {
+	ins := &Instance{cfg: cfg, ln: ln, sock: sock}
+	ins.stop = sync.OnceFunc(ins.shut)
+	return ins
+}
+
+// forwardOrListen hands inv to the primary at path, returning no listener,
+// or takes the path from a primary that is gone or takes no invocation. It
+// holds the path's lock, so no other claims the socket or gives it up
+// between the two.
+func forwardOrListen(path string, inv Invocation) (net.Listener, *instanceSocket, error) {
+	unlock, err := atomicfile.Lock(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer unlock()
+	forwardErr := forwardInvocation(path, inv)
+	if forwardErr == nil {
+		return nil, nil, nil
+	}
+	if !nobodyListens(forwardErr) {
+		logutil.L().Warn("app: the instance holding the socket took no invocation; taking the socket over", "socket", path, "err", forwardErr)
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, fmt.Errorf("reclaim a stale socket: %w", err)
+	}
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		return nil, nil, err
+	}
+	ln.SetUnlinkOnClose(false)
+	sock, err := pinSocket(path)
+	if err != nil {
+		return nil, nil, errors.Join(err, os.Remove(path), ln.Close())
+	}
+	return ln, sock, nil
+}
+
+// nobodyListens reports whether err is a dial finding no socket, or one
+// its process left behind.
+func nobodyListens(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED)
+}
+
+// instanceSocket is one socket file, told from another that takes its
+// path: the open descriptor keeps its inode from being used again.
+type instanceSocket struct {
+	path string
+	pin  *os.File
+}
+
+func pinSocket(path string) (*instanceSocket, error) {
+	pin, err := os.OpenFile(path, unix.O_PATH|unix.O_NOFOLLOW, 0) //nolint:gosec // the instance's own socket
+	if err != nil {
+		return nil, fmt.Errorf("hold on to the socket: %w", err)
+	}
+	return &instanceSocket{path: path, pin: pin}, nil
+}
+
+func (s *instanceSocket) unpin() { _ = s.pin.Close() }
+
+// holds reports whether the socket still has its path. It stays so while
+// the caller holds the path's lock.
+func (s *instanceSocket) holds() (bool, error) {
+	mine, err := s.pin.Stat()
+	if err != nil {
+		return false, err
+	}
+	there, err := os.Lstat(s.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil && os.SameFile(mine, there), err
+}
+
+// unlink removes the socket's path, unless another instance took it over.
+func (s *instanceSocket) unlink() error {
+	unlock, err := atomicfile.Lock(s.path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if holds, err := s.holds(); err != nil || !holds {
+		return err
+	}
+	return os.Remove(s.path)
 }
 
 // Bind wires the forwarded invocations onto an application's loop
@@ -234,8 +316,9 @@ func (ins *Instance) activate(token string) {
 }
 
 // receive queues a forwarded invocation and routes the drain onto the
-// loop when one is bound; before Bind the mailbox buffers.
-func (ins *Instance) receive(inv Invocation) {
+// loop when one is bound; before Bind the mailbox buffers. It reports
+// false for one that comes as the instance closes, which it does not take.
+func (ins *Instance) receive(inv Invocation) bool {
 	ins.mu.Lock()
 	route := ins.box.Put(inv) && ins.app != nil
 	app := ins.app
@@ -243,6 +326,7 @@ func (ins *Instance) receive(inv Invocation) {
 	if route {
 		app.Invoke(ins.drain)
 	}
+	return !ins.box.Stopped()
 }
 
 // accept serves secondaries until the listener closes, one forwarded
@@ -279,32 +363,37 @@ func (ins *Instance) serve(conn net.Conn) error {
 	if err != nil {
 		return fmt.Errorf("read it: %w", err)
 	}
-	ins.receive(inv)
+	if !ins.receive(inv) {
+		return errors.New("take it: the instance is closing")
+	}
 	if _, err := conn.Write([]byte{'k'}); err != nil {
 		return fmt.Errorf("acknowledge it: %w", err)
 	}
 	return nil
 }
 
-// stop closes the listener, which unlinks its socket.
-func (ins *Instance) stop() {
+func (ins *Instance) shut() {
 	ins.box.Stop()
 	if ins.ln == nil {
 		return
 	}
-	if err := ins.ln.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+	if err := errors.Join(ins.sock.unlink(), ins.ln.Close()); err != nil {
 		logutil.L().Warn("app: close the instance socket", "app", ins.cfg.AppID, "err", err)
 	}
+	ins.sock.unpin()
 }
 
 // forwardTimeout bounds one forwarded invocation on either side.
 const forwardTimeout = time.Second
 
+// dialTimeout bounds reaching the primary's socket.
+const dialTimeout = 250 * time.Millisecond
+
 // forwardInvocation offers the primary this run's invocation. It fails
 // with fs.ErrNotExist or ECONNREFUSED when nobody holds the AppID, and
 // otherwise when the holder never took it.
 func forwardInvocation(path string, inv Invocation) error {
-	conn, err := net.DialTimeout("unix", path, 250*time.Millisecond)
+	conn, err := net.DialTimeout("unix", path, dialTimeout)
 	if err != nil {
 		return fmt.Errorf("app: reach the instance: %w", err)
 	}
