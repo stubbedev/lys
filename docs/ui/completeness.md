@@ -75,7 +75,7 @@ Screenshots: [Widgets](widgets.md).
 | GestureClick, EventControllerScroll | `SetOnPointer` (any button, click count, modifiers) and `SetOnScroll` (steps, modifiers) on every widget; `List.OnPointer`/`OnScroll` with the row |
 | modern components (no GTK counterpart) | `Accordion`, `Alert`, `Badge`, `Breadcrumb`, `Chart`, `Combobox`, `DataTable`, `DatePicker`, `Form`, `HoverCard`, `InputOTP`, `Pagination`, `Sidebar` |
 | shell parts (no GTK counterpart) | `Bar` (start, center and end zones along an edge, turning with `SetEdge`), `BarButton`, `BarSeparator`, `SegmentIndicator`, `app.NewBar`; `FloatingPanel` (drag, resize, confinement, input-region pass-through via `InputRegioner`); `Card`; `Chip` and the drag-reorderable `ChipBox` |
-| RTL/bidi | UAX #9 in every text path; `Direction` on text widgets, menus, dropdowns and Box |
+| RTL/bidi | UAX #9 in every text path; `Direction` on text widgets, menus, dropdowns and Box; a right-to-left menu mirrors its rows and opens its submenus to the left |
 
 ## Text, rendering and theming
 

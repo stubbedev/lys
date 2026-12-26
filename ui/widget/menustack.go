@@ -172,10 +172,10 @@ func (s *MenuStack) ClickAt(p Point) {
 	s.dispatch(func(m *Menu) { m.ClickAt(p) })
 }
 
-// KeyAction drives the visible level; Left in a submenu goes back a
-// level instead of closing the stack.
+// KeyAction drives the visible level; Left in a submenu, Right in a
+// right-to-left one, goes back a level instead of closing the stack.
 func (s *MenuStack) KeyAction(a KeyAction, mods Mods) {
-	if a == KeyLeft && len(s.path) > 1 {
+	if len(s.path) > 1 && a == s.Top().back() {
 		s.pop()
 		return
 	}

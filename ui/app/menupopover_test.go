@@ -16,25 +16,26 @@ type fakeMenuOpener struct {
 }
 
 type fakeLevel struct {
-	parent *Popover
-	anchor render.Rect
-	pop    *Popover
+	parent  *Popover
+	anchor  render.Rect
+	content widget.Widget
+	pop     *Popover
 }
 
-func (f *fakeMenuOpener) open(parent *Popover, anchor widget.Boundser, content widget.Widget, onClosed func()) (*Popover, error) {
-	p := &Popover{parent: parent}
+func (f *fakeMenuOpener) open(cfg PopoverConfig) (*Popover, error) {
+	p := &Popover{parent: cfg.Parent}
 	done := func() {
 		if p.settle() {
-			onClosed()
+			cfg.OnClosed()
 		}
 	}
 	p.closeFn, p.teardown = done, done
-	if parent != nil {
-		parent.children = append(parent.children, p)
+	if cfg.Parent != nil {
+		cfg.Parent.children = append(cfg.Parent.children, p)
 	}
-	widget.SizeWithin(content, widget.Size{W: 200, H: 400})
-	content.Arrange(render.Rect{W: 200, H: 400})
-	f.opened = append(f.opened, fakeLevel{parent: parent, anchor: anchor.Bounds(), pop: p})
+	widget.SizeWithin(cfg.Content, widget.Size{W: 200, H: 400})
+	cfg.Content.Arrange(render.Rect{W: 200, H: 400})
+	f.opened = append(f.opened, fakeLevel{parent: cfg.Parent, anchor: cfg.Anchor.Bounds(), content: cfg.Content, pop: p})
 	return p, nil
 }
 
@@ -157,8 +158,8 @@ func TestMenuPopoverSetItems(t *testing.T) {
 }
 
 // TestMenuPopoverRootTakesKeys pins the key path into the root menu:
-// the popover hands key actions to its content, the frame, which
-// passes them to the menu, so Down then Right opens a submenu.
+// the popover hands key actions to its content, the menu, so Down then
+// Right opens a submenu.
 func TestMenuPopoverRootTakesKeys(t *testing.T) {
 	face, err := render.LoadFont(goregular.TTF)
 	if err != nil {
@@ -169,7 +170,7 @@ func TestMenuPopoverRootTakesKeys(t *testing.T) {
 		Anchor: AnchorRect(render.Rect{}), Face: face, SizePx: 13,
 		Items: []widget.MenuItem{{Label: "Sub", Items: []widget.MenuItem{{Label: "x"}}}},
 	}, f.open)
-	keys, ok := widget.Widget(m.frame).(widget.KeyActionHandler)
+	keys, ok := f.opened[0].content.(widget.KeyActionHandler)
 	if !ok {
 		t.Fatal("the root content takes no key actions")
 	}

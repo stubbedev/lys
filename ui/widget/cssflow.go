@@ -292,8 +292,8 @@ func (p *cssPass) collect(host *Box, n *int) {
 // rtl reports whether the box's inline axis runs right to left: the
 // CSS direction where declared, the programmatic one otherwise.
 func (b *Box) rtl(v *style.Values) bool {
-	if v.Has(style.PropDirection) {
-		return v.Direction == 2
+	if d, ok := cssDirection(v); ok {
+		return d == DirectionRTL
 	}
 	return b.dir == DirectionRTL
 }

@@ -141,4 +141,4 @@ func (a *Application) WantsFrame() bool {
 
 // Card is where the open menu at depth shows its card, in its popover's
 // surface.
-func (m *MenuPopover) Card(depth int) render.Rect { return m.levels[depth].card.Bounds() }
+func (m *MenuPopover) Card(depth int) render.Rect { return m.levels[depth].menu.Bounds() }

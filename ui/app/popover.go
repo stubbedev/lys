@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -123,6 +124,10 @@ type PopoverConfig struct {
 	// it the popover opens on, left or right (joinedAnchor): a submenu
 	// beside its parent menu's card.
 	joined bool
+	// styledBy is the anchor whose widget the card styles under, Anchor
+	// where nil: a submenu takes its look from what its root menu opened
+	// from.
+	styledBy widget.Boundser
 }
 
 // PopoverDismissal is how a popover treats a click elsewhere, and with
@@ -743,7 +748,7 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 	if c, ok := card.(interface{ AddClass(...string) }); ok {
 		c.AddClass(css.Background)
 	}
-	styleAnchor := widget.AnchorWidget(cfg.Anchor)
+	styleAnchor := widget.AnchorWidget(cmp.Or(cfg.styledBy, cfg.Anchor))
 	if styleAnchor != nil {
 		widget.SetStyleAnchor(cfg.Content, styleAnchor)
 	}

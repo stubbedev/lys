@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"math"
 	"strings"
 	"unicode"
 
@@ -140,11 +141,14 @@ func MenuSeparator() MenuItem { return MenuItem{Kind: ItemSeparator} }
 // :disabled, check and radio rows :checked while on.
 type Menu struct {
 	node
-	face    render.Font
-	sizePx  float64
-	dir     Direction
-	items   []MenuItem
-	hovered int
+	face   render.Font
+	sizePx float64
+	dir    Direction
+	// labelsDir is the direction the first strong character of the labels
+	// asks for, resolved with the items.
+	labelsDir Direction
+	items     []MenuItem
+	hovered   int
 	// keyed marks a highlight the keyboard made: a pointer that is
 	// over no row (the popup's shadow gutter, a separator, outside)
 	// does not take it away - only pointing at a row does. A
@@ -310,6 +314,7 @@ func NewMenu(tf TextFace, items ...MenuItem) *Menu {
 		face:      face,
 		sizePx:    sizePx,
 		items:     items,
+		labelsDir: labelsDirection(items),
 		hovered:   -1,
 		openRow:   -1,
 		itemH:     face.Shape("lg", sizePx).LineHeight() + atScale(menuRowLead),
@@ -327,7 +332,7 @@ func NewMenu(tf TextFace, items ...MenuItem) *Menu {
 // keeps the menu (and its popover) open; the hovered row stays when it
 // still exists.
 func (m *Menu) SetItems(items ...MenuItem) {
-	m.items = items
+	m.items, m.labelsDir = items, labelsDirection(items)
 	m.mnemonics, m.mnemRunes = resolveMnemonics(items)
 	if m.hovered >= len(items) || m.hovered >= 0 && !m.selectable(m.hovered) {
 		m.hovered = -1
@@ -407,9 +412,10 @@ func (m *Menu) syncHovered() {
 }
 
 // SetDirection selects the base paragraph direction the row labels
-// resolve and lay out with: DirectionAuto (the default) reads it off
-// each label's first strong character, and a right-to-left label hugs
-// the row's right edge. Changing the direction invalidates.
+// resolve and lay out with, and the menu's reading direction
+// (ReadingDirection): DirectionAuto (the default) reads it off each
+// label's first strong character, and a right-to-left label hugs the
+// row's right edge. Changing the direction invalidates.
 func (m *Menu) SetDirection(d Direction) {
 	if m.dir == d {
 		return
@@ -421,6 +427,47 @@ func (m *Menu) SetDirection(d Direction) {
 // Direction returns the base paragraph direction the labels resolve
 // with.
 func (m *Menu) Direction() Direction { return m.dir }
+
+// ReadingDirection is the way the menu's rows read, never DirectionAuto:
+// the CSS direction where one is declared, else the one set, else the one
+// the first strong character among the labels asks for. A right-to-left
+// menu mirrors its rows, and its submenus lie to the left.
+func (m *Menu) ReadingDirection() Direction {
+	if d, ok := cssDirection(m.style(m)); ok {
+		return d
+	}
+	if m.dir != DirectionAuto {
+		return m.dir
+	}
+	return m.labelsDir
+}
+
+func labelsDirection(items []MenuItem) Direction {
+	labels := make([]string, len(items))
+	for i := range items {
+		labels[i] = items[i].Label
+	}
+	if text.RTL(strings.Join(labels, " "), DirectionAuto) {
+		return DirectionRTL
+	}
+	return DirectionLTR
+}
+
+// into and back are the keys that open the hovered row's submenu and
+// return from one: along the reading direction and against it.
+func (m *Menu) into() KeyAction {
+	if m.ReadingDirection() == DirectionRTL {
+		return KeyLeft
+	}
+	return KeyRight
+}
+
+func (m *Menu) back() KeyAction {
+	if m.ReadingDirection() == DirectionRTL {
+		return KeyRight
+	}
+	return KeyLeft
+}
 
 // resolveMnemonics assigns each row its Alt-letter: explicit Mnemonic
 // letters first (first declaration wins; duplicates drop with a Debug
@@ -500,6 +547,11 @@ func (m *Menu) Measure(axis Axis, forSize int) Sizes {
 		h := rows + co.Top + co.Bottom
 		return FixedSizes(Size{W: w + co.Left + co.Right, H: h}.Along(axis))
 	}))
+}
+
+// Arrange takes the menu's margin off r: its bounds are its card.
+func (m *Menu) Arrange(r render.Rect) {
+	m.node.Arrange(boxOf(m.style(m), render.Insets{}).margin.Shrink(r))
 }
 
 // menuContentsPad is the unstyled row inset each side at t's scale.
@@ -594,10 +646,10 @@ func (m *Menu) nextSelectable(i, dir int) int {
 // Paint draws the menu through its nodes — the `popover.menu` card,
 // the `contents` inset, and each row (the hovered one :hover, its
 // background and label color from the cascade), with item indicators,
-// accelerator labels, and submenu arrows. Labels resolve under the
-// menu's base direction: a right-to-left label shapes reordered and
-// hugs the row's right edge; the check/radio indicators, accelerators,
-// and submenu arrows keep their positions.
+// accelerator labels, and submenu arrows. A right-to-left menu mirrors
+// its rows whole. In a left-to-right one a right-to-left label shapes
+// reordered and hugs the row's right edge, and the check/radio
+// indicators, accelerators, and submenu arrows keep their positions.
 func (m *Menu) Paint(cv *render.Canvas) {
 	t := Current()
 	v := m.style(m)
@@ -609,7 +661,7 @@ func (m *Menu) Paint(cv *render.Canvas) {
 	fx.pop()
 
 	cw := m.contents.style(&m.contents)
-	_, inside := boxRects(boxOf(v, render.Insets{}), m.bounds)
+	_, inside := boxRects(m.cardBox(), m.bounds)
 	_, rowsRect := boxRects(boxOf(cw, menuContentsPad(t)), inside)
 	ArrangeOwn(&m.contents, rowsRect)
 	cradii := radiusOr(cw, 0)
@@ -620,6 +672,10 @@ func (m *Menu) Paint(cv *render.Canvas) {
 	lineH := m.face.Shape("lg", m.sizePx).LineHeight()
 	slot := m.iconSlot()
 	itemBand := m.bandH()
+	rtl, labelDir, arrow := m.ReadingDirection() == DirectionRTL, m.dir, 0.0
+	if rtl {
+		labelDir, arrow = DirectionRTL, math.Pi
+	}
 	y := rowsRect.Y
 	for i, it := range m.items {
 		band := m.band(i, itemBand)
@@ -644,10 +700,16 @@ func (m *Menu) Paint(cv *render.Canvas) {
 			cv.Line(inside.X, y, inside.X+inside.W, y, t.Px(sepThickness), t.Border)
 			continue
 		}
+		place := func(x, w int) int {
+			if rtl {
+				return 2*rowContent.X + rowContent.W - x - w
+			}
+			return x
+		}
 		x := rowContent.X
 		if it.Kind == ItemCheck || it.Kind == ItemRadio {
 			ind := t.Px(menuIndicatorPx)
-			paintMenuIndicator(cv, it.Kind, it.IsChecked(), !it.inert() && IsEnabled(m), render.Rect{X: x, Y: row.Y + (row.H-ind)/2, W: ind, H: ind})
+			paintMenuIndicator(cv, it.Kind, it.IsChecked(), !it.inert() && IsEnabled(m), render.Rect{X: place(x, ind), Y: row.Y + (row.H-ind)/2, W: ind, H: ind})
 			x += t.Px(menuIndicatorColumn)
 		}
 		if it.Icon != nil {
@@ -655,7 +717,7 @@ func (m *Menu) Paint(cv *render.Canvas) {
 			// switch re-resolves it) and paints centered in its slot.
 			setParents(m, it.Icon)
 			sz := SizeWithin(it.Icon, Size{W: slot, H: row.H})
-			ArrangeOwn(it.Icon, render.Rect{X: x, Y: row.Y + (row.H-sz.H)/2, W: sz.W, H: sz.H})
+			ArrangeOwn(it.Icon, render.Rect{X: place(x, sz.W), Y: row.Y + (row.H-sz.H)/2, W: sz.W, H: sz.H})
 			PaintChild(cv, it.Icon)
 		}
 		x += slot
@@ -667,8 +729,10 @@ func (m *Menu) Paint(cv *render.Canvas) {
 			col = scaleAlpha(col, menuDisabledAlpha)
 		}
 		baseline := row.Y + (row.H-lineH)/2 + int(m.face.Shape("lg", m.sizePx).Ascent()+0.5)
-		sh := m.face.ShapeDir(it.Label, m.sizePx, m.dir)
-		if text.RTL(it.Label, m.dir) {
+		sh := m.face.ShapeDir(it.Label, m.sizePx, labelDir)
+		if rtl {
+			x = place(x, int(sh.Advance()+0.5))
+		} else if text.RTL(it.Label, labelDir) {
 			// A right-to-left label reads from the row's right edge;
 			// keep clear of the accelerator and submenu arrow.
 			x = rowContent.X + rowContent.W - t.Px(menuEndPad) - int(sh.Advance()+0.5)
@@ -691,10 +755,10 @@ func (m *Menu) Paint(cv *render.Canvas) {
 		if acc := m.accelText(it); acc != "" {
 			sh := m.accelShape(acc)
 			aw := int(sh.Advance() + 0.5)
-			m.face.Draw(cv, sh, rowContent.X+rowContent.W-t.Px(menuEndPad)-aw, baseline, t.TextMuted)
+			m.face.Draw(cv, sh, place(rowContent.X+rowContent.W-t.Px(menuEndPad)-aw, aw), baseline, t.TextMuted)
 		}
 		if len(it.Items) > 0 {
-			strokeChevron(cv, rowContent.X+rowContent.W-t.Px(menuArrowInset), row.Y+row.H/2, t.Px(menuArrowHalf), 0, t.TextMuted)
+			strokeChevron(cv, place(rowContent.X+rowContent.W-t.Px(menuArrowInset), 0), row.Y+row.H/2, t.Px(menuArrowHalf), arrow, t.TextMuted)
 		}
 	}
 }
@@ -791,11 +855,19 @@ func (m *Menu) RowBounds(i int) render.Rect {
 // Items returns the menu's rows.
 func (m *Menu) Items() []MenuItem { return m.items }
 
+// cardBox is the menu's own box around its contents, the margin left
+// out, which Arrange took off its bounds.
+func (m *Menu) cardBox() cssInsets {
+	box := boxOf(m.style(m), render.Insets{})
+	box.margin = render.Insets{}
+	return box
+}
+
 // contentsInset is the row area's inset inside the menu's bounds: the
 // menu's own box (its border, say), then the contents node's (the 4px
 // pad unstyled) - where Paint places the rows.
 func (m *Menu) contentsInset() render.Insets {
-	own := boxOf(m.style(m), render.Insets{}).outer()
+	own := m.cardBox().outer()
 	in := boxOf(m.contents.style(&m.contents), menuContentsPad(lengths())).outer()
 	return render.Insets{Top: own.Top + in.Top, Right: own.Right + in.Right, Bottom: own.Bottom + in.Bottom, Left: own.Left + in.Left}
 }
@@ -925,8 +997,8 @@ func (m *Menu) step(dir int) {
 
 // KeyAction implements KeyActionHandler: arrows move the hovered row
 // (clamped at the ends - pinned), Home/End jump, Enter activates, Esc
-// and Left dismiss, Right opens a submenu. A disabled menu ignores
-// keys outright.
+// and Left dismiss, Right opens a submenu, Left and Right changing
+// places in a right-to-left menu. A disabled menu ignores keys outright.
 func (m *Menu) KeyAction(a KeyAction, mods Mods) {
 	if !IsEnabled(m) {
 		return
@@ -956,9 +1028,9 @@ func (m *Menu) KeyAction(a KeyAction, mods Mods) {
 		if m.hovered >= 0 {
 			m.activate(m.hovered)
 		}
-	case KeyDismiss, KeyLeft:
+	case KeyDismiss, m.back():
 		m.dismiss()
-	case KeyRight:
+	case m.into():
 		if m.selectable(m.hovered) && len(m.items[m.hovered].Items) > 0 && m.OnSubmenu != nil {
 			m.OnSubmenu(m.hovered, m.items[m.hovered].Items)
 		}

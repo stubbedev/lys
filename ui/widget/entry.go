@@ -404,11 +404,8 @@ func (e *Entry) Direction() Direction { return e.dir }
 // label rule) over the programmatic one.
 func (e *Entry) effDir() Direction {
 	v := e.style(e)
-	if v.Has(style.PropDirection) {
-		if v.Direction == 2 {
-			return DirectionRTL
-		}
-		return DirectionLTR
+	if d, ok := cssDirection(v); ok {
+		return d
 	}
 	if v.Has(style.PropUnicodeBidi) && (v.UnicodeBidi == style.BidiOverride || v.UnicodeBidi == style.BidiIsolateOverride) {
 		if text.RTL(e.displayText(), e.dir) {

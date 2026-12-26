@@ -44,22 +44,22 @@ func newPopoverStage(t *testing.T) *popoverStage {
 }
 
 // open is a menuOpener.
-func (s *popoverStage) open(parent *Popover, _ widget.Boundser, content widget.Widget, onClosed func()) (*Popover, error) {
-	op, surf, _, _ := newLoopPopover(content)
+func (s *popoverStage) open(cfg PopoverConfig) (*Popover, error) {
+	op, surf, _, _ := newLoopPopover(cfg.Content)
 	surf.x, surf.y = 30, 40
 	op.host = s.win.host
 	p := op.popover
-	p.parent, p.host = parent, s.win.host
+	p.parent, p.host = cfg.Parent, s.win.host
 	done := func() {
 		surf.dismissed, surf.destroyed = true, true
 		if p.settle() {
-			onClosed()
+			cfg.OnClosed()
 		}
 	}
 	op.fireClosed, p.closeFn, p.teardown = done, done, done
 	p.focus = op.router.SetFocus
-	if parent != nil {
-		parent.children = append(parent.children, p)
+	if cfg.Parent != nil {
+		cfg.Parent.children = append(cfg.Parent.children, p)
 	}
 	widget.SizeWithin(op.keyRoot, widget.Size{W: 200, H: 400})
 	op.keyRoot.Arrange(render.Rect{W: 200, H: 400})
@@ -203,10 +203,10 @@ func TestAnOpenMenuIsReadThroughTheBridge(t *testing.T) {
 		t.Error("the checked entry does not read as checked")
 	}
 	open, _ := named(items, "Open")
-	frame := parentOf(parentOf(open))
+	menu := parentOf(open)
 	button, _ := named(items, "File")
-	if button.Role != atRolePushButton || frame.Parent != button.Parent {
-		t.Errorf("the menu's popover is under %v, want the window %v", frame.Parent, button.Parent)
+	if button.Role != atRolePushButton || menu.Parent != button.Parent {
+		t.Errorf("the menu is under %v, want the window %v", menu.Parent, button.Parent)
 	}
 
 	s.key(widget.KeyEnd)
@@ -216,8 +216,8 @@ func TestAnOpenMenuIsReadThroughTheBridge(t *testing.T) {
 	pumpUntil(t, s.a, func() bool { return focusedName(at.items()) == "a.txt" })
 	items = at.items()
 	sub, _ := named(items, "a.txt")
-	if menu := parentOf(sub); menu.Role != atRoleMenu || menu.Parent != frame.Path {
-		t.Errorf("the submenu's entry is in %+v, want a menu under the popover %v", menu, frame.Path)
+	if nested := parentOf(sub); nested.Role != atRoleMenu || nested.Parent != menu.Path {
+		t.Errorf("the submenu's entry is in %+v, want a menu under the first menu %v", nested, menu.Path)
 	}
 	if recent, _ := named(items, "Recent"); !recent.has(atStateExpanded) {
 		t.Error("the entry whose submenu is open does not read as expanded")
@@ -247,7 +247,7 @@ func TestAnOpenMenuIsReadThroughTheBridge(t *testing.T) {
 func TestTheFocusReadIsWhereTheKeysAct(t *testing.T) {
 	s := newPopoverStage(t)
 	entry := widget.NewEntry(widget.TextFace{Font: testFace(t), Px: 14}, 0)
-	p, _ := s.open(nil, s.button, widget.NewBox(widget.Column, 0, 0).Append(entry, false), func() {})
+	p, _ := s.open(PopoverConfig{Anchor: s.button, Content: widget.NewBox(widget.Column, 0, 0).Append(entry, false), OnClosed: func() {}})
 	s.pass(t)
 	if got := s.a.Focused(); got != nil {
 		t.Errorf("a popover with nothing focused reads %T, want nothing: the window's button gets no key", got)
@@ -259,7 +259,7 @@ func TestTheFocusReadIsWhereTheKeysAct(t *testing.T) {
 		t.Errorf("focusing the popover's entry reads %T and left the window on %T", got, s.win.router.Focused())
 	}
 	list := widget.NewCommandList(widget.TextFace{Font: testFace(t), Px: 14}, widget.CommandGroup{Items: []widget.CommandItem{{Label: "One"}, {Label: "Two"}}})
-	nested, _ := s.open(p, s.button, widget.NewBox(widget.Column, 0, 0).Append(list, true), func() {})
+	nested, _ := s.open(PopoverConfig{Parent: p, Anchor: s.button, Content: widget.NewBox(widget.Column, 0, 0).Append(list, true), OnClosed: func() {}})
 	if err := nested.SetFocus(list); err != nil {
 		t.Fatal(err)
 	}
@@ -303,8 +303,10 @@ func TestAPopoverIsARootWhileItIsOpen(t *testing.T) {
 		change func()
 		want   []atspi.Root
 	}{
-		{"placed", func() { p, _ = s.open(nil, s.button, content, func() {}) }, func() { s.pass(t) }, []atspi.Root{window, over}},
-		{"nested placed", func() { nested, _ = s.open(p, s.button, inner, func() {}) }, func() { s.pass(t) }, []atspi.Root{window, over, deep}},
+		{"placed", func() { p, _ = s.open(PopoverConfig{Anchor: s.button, Content: content, OnClosed: func() {}}) }, func() { s.pass(t) }, []atspi.Root{window, over}},
+		{"nested placed", func() {
+			nested, _ = s.open(PopoverConfig{Parent: p, Anchor: s.button, Content: inner, OnClosed: func() {}})
+		}, func() { s.pass(t) }, []atspi.Root{window, over, deep}},
 		{"nested closed", func() {}, func() { nested.Dismiss() }, []atspi.Root{window, over}},
 		{"leaving through its exit", func() {}, func() {
 			p.exitThrough(func(func()) {}, stillSurface{}, func() {}, func() bool { return true })()
@@ -361,8 +363,8 @@ func TestAMovedPopoverIsReadWhereItIs(t *testing.T) {
 		return widget.NewLabel(widget.TextFace{Font: testFace(t), Px: 14}, text, 0)
 	}
 	outer, inner := label("outer"), label("inner")
-	parent, _ := s.open(nil, s.button, outer, func() {})
-	if _, err := s.open(parent, s.button, inner, func() {}); err != nil {
+	parent, _ := s.open(PopoverConfig{Anchor: s.button, Content: outer, OnClosed: func() {}})
+	if _, err := s.open(PopoverConfig{Parent: parent, Anchor: s.button, Content: inner, OnClosed: func() {}}); err != nil {
 		t.Fatal(err)
 	}
 	s.pass(t)
@@ -456,6 +458,6 @@ func (stageHost) OpenMenu(widget.Boundser, widget.TextFace, []widget.MenuItem, w
 func (stageHost) Focus(widget.Widget) error { return nil }
 
 func (h stageHost) OpenPopover(anchor widget.Boundser, content widget.Widget, opts widget.PopoverOptions) func() {
-	p, _ := h.s.open(nil, anchor, content, opts.OnClosed)
+	p, _ := h.s.open(PopoverConfig{Anchor: anchor, Content: content, OnClosed: opts.OnClosed})
 	return p.Close
 }

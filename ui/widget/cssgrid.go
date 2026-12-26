@@ -697,7 +697,8 @@ func gridSelf(al style.BoxAlign, it *cssItem, a Axis, rtl bool) style.BoxAlign {
 			al.Kind = style.BoxStart
 		}
 	case style.BoxSelfStart, style.BoxSelfEnd:
-		flipped := a == Row && it.v.Has(style.PropDirection) && (it.v.Direction == 2) != rtl
+		dir, declared := cssDirection(it.v)
+		flipped := a == Row && declared && (dir == DirectionRTL) != rtl
 		if (al.Kind == style.BoxSelfStart) != flipped {
 			al.Kind = style.BoxStart
 		} else {

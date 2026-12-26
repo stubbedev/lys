@@ -1,6 +1,9 @@
 package widget
 
-import "github.com/stubbedev/lys/lib/text"
+import (
+	"github.com/stubbedev/lys/lib/text"
+	"github.com/stubbedev/lys/ui/internal/style"
+)
 
 // Direction names the base paragraph direction a text widget resolves
 // and lays out with. It is text.Direction — the one resolution every
@@ -20,3 +23,18 @@ const (
 	// and a Box row flows from the right edge.
 	DirectionRTL = text.DirectionRTL
 )
+
+// cssRTL is the value of CSS's direction: rtl.
+const cssRTL = 2
+
+// cssDirection is the CSS direction v declares, false where it declares
+// none.
+func cssDirection(v *style.Values) (Direction, bool) {
+	switch {
+	case !v.Has(style.PropDirection):
+		return DirectionAuto, false
+	case v.Direction == cssRTL:
+		return DirectionRTL, true
+	}
+	return DirectionLTR, true
+}

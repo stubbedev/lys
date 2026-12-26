@@ -33,6 +33,57 @@ func goFace(t *testing.T) *render.Typeface {
 	return face
 }
 
+// menuScreen is a popupScreen with a menu open below a button in its window.
+type menuScreen struct {
+	*popupScreen
+	t    *testing.T
+	menu *app.MenuPopover
+}
+
+// openMenuScreen opens items' menu on the screen cfg declares, whose
+// window's tree has the classes.
+func openMenuScreen(t *testing.T, cfg popupScreenConfig, face render.Font, items []widget.MenuItem, classes ...string) menuScreen {
+	t.Helper()
+	root, button := widget.NewBox(widget.Column, 0, 0), widget.NewSpacer(200, 40)
+	root.AddClass(classes...)
+	root.Append(button, false)
+	cfg.content, cfg.size = root, widget.Size{W: 240, H: 60}
+	s := menuScreen{popupScreen: newPopupScreen(t, cfg), t: t}
+	s.clickWindow(image.Pt(5, 5), evdev.BTNLeft)
+	s.until(t, "the menu to open", func() bool {
+		if s.menu == nil {
+			m, err := s.a.OpenMenuPopover(s.win, app.MenuPopoverConfig{Anchor: button, Face: face, SizePx: 14, Items: items, Gap: widget.PopoverGap()})
+			if err != nil {
+				return false
+			}
+			s.menu = m
+		}
+		return s.shown(1)
+	})
+	return s
+}
+
+// card is where the menu at depth shows its card on the screen.
+func (s menuScreen) card(depth int) (r image.Rectangle) {
+	p := s.open()[depth]
+	s.on(func() { r = p.onScreen(imageRect(s.menu.Card(depth))) })
+	return r
+}
+
+// hover points at a row of the menu at depth, which opens its submenu, and
+// returns where on the menu's surface.
+func (s menuScreen) hover(depth, row int) (at image.Point) {
+	s.t.Helper()
+	p := s.open()[depth]
+	s.on(func() {
+		r := s.menu.Level(depth).RowBounds(row)
+		at = image.Pt(r.X+r.W/2, r.Y+r.H/2)
+	})
+	s.enter(p.surface, at)
+	s.until(s.t, fmt.Sprintf("submenu %d to open", depth+1), func() bool { return s.shown(depth + 2) })
+	return at
+}
+
 func nestedItems() []widget.MenuItem {
 	return []widget.MenuItem{
 		{Label: "Open", OnClick: func() {}},
@@ -134,39 +185,8 @@ func TestASubmenusCardTouchesItsParents(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			face := goFace(t)
 			t.Cleanup(widget.AddStylesheet(tc.sheet, widget.StylePriorityUser).Remove)
-			root := widget.NewBox(widget.Column, 0, 0)
-			button := widget.NewSpacer(200, 40)
-			root.Append(button, false)
-			s := newPopupScreen(t, popupScreenConfig{width: screen, window: tc.window, content: root, size: widget.Size{W: 240, H: 60}})
-			s.clickWindow(image.Pt(5, 5), evdev.BTNLeft)
-			var m *app.MenuPopover
-			s.until(t, "the menu to open", func() bool {
-				if m == nil {
-					var err error
-					m, err = s.a.OpenMenuPopover(s.win, app.MenuPopoverConfig{Anchor: button, Face: face, SizePx: 14, Items: nestedItems(), Gap: widget.PopoverGap()})
-					if err != nil {
-						m = nil
-						return false
-					}
-				}
-				return s.shown(1)
-			})
-			card := func(depth int) (r image.Rectangle) {
-				p := s.open()[depth]
-				s.on(func() { r = p.onScreen(imageRect(m.Card(depth))) })
-				return r
-			}
-			hover := func(depth, row int) image.Point {
-				p := s.open()[depth]
-				var at image.Point
-				s.on(func() {
-					r := m.Level(depth).RowBounds(row)
-					at = image.Pt(r.X+r.W/2, r.Y+r.H/2)
-				})
-				s.enter(p.surface, at)
-				s.until(t, fmt.Sprintf("submenu %d to open", depth+1), func() bool { return s.shown(depth + 2) })
-				return at
-			}
+			s := openMenuScreen(t, popupScreenConfig{width: screen, window: tc.window}, face, nestedItems())
+			card, hover := s.card, s.hover
 			if gap := card(0).Min.Y - (tc.window.Y + 40); gap != widget.PopoverGap()+margin(tc.sheet) {
 				t.Errorf("the root menu keeps %d from its button, want the popover gap %d", gap, widget.PopoverGap())
 			}
@@ -204,6 +224,58 @@ func TestASubmenusCardTouchesItsParents(t *testing.T) {
 				s.leave(child.surface)
 			}
 		})
+	}
+}
+
+// Submenus open the way their menu reads at every depth: to the left of a
+// right-to-left one, whether its labels or the styles where it opened make
+// it one, and to the right of any other.
+func TestSubmenusOpenTheWayTheMenuReads(t *testing.T) {
+	const mirrored = "mirrored"
+	t.Cleanup(widget.AddStylesheet("."+mirrored+" { direction: rtl; }", widget.StylePriorityUser).Remove)
+	items := func(leaf, group string) []widget.MenuItem {
+		return []widget.MenuItem{{Label: leaf}, {Label: group, Items: []widget.MenuItem{{Label: leaf}, {Label: group, Items: []widget.MenuItem{{Label: leaf}}}}}}
+	}
+	for _, tc := range []struct {
+		name    string
+		items   []widget.MenuItem
+		classes []string
+		left    bool
+	}{
+		{"latin labels", items("Open", "Recent"), nil, false},
+		{"hebrew labels", items("פתח", "אחרונים"), nil, true},
+		{"latin labels in a right-to-left window", items("Open", "Recent"), []string{mirrored}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := openMenuScreen(t, popupScreenConfig{width: 1800, window: image.Pt(800, 100)}, goFace(t), tc.items, tc.classes...)
+			for depth := range 2 {
+				s.leave(s.root)
+				s.hover(depth, 1)
+				parent, sub := s.card(depth), s.card(depth+1)
+				if left := sub.Max.X == parent.Min.X; left != tc.left || !left && sub.Min.X != parent.Max.X {
+					t.Errorf("submenu %d at %v beside %v opened left: %v, want %v", depth+1, sub, parent, left, tc.left)
+				}
+				s.leave(s.open()[depth].surface)
+			}
+		})
+	}
+}
+
+// A root menu is one card, with one border and one margin, as a submenu of
+// the same entries is.
+func TestARootMenuIsOneCardAsASubmenuIs(t *testing.T) {
+	t.Cleanup(widget.AddStylesheet(menuSheet, widget.StylePriorityUser).Remove)
+	entries := []widget.MenuItem{{Label: "Open"}, {Label: "Quit"}}
+	size := func(items []widget.MenuItem, depth int) image.Point {
+		s := openMenuScreen(t, popupScreenConfig{width: 1800, window: image.Pt(800, 100)}, goFace(t), items)
+		for at := range depth {
+			s.hover(at, 0)
+		}
+		return s.open()[depth].geometry.Size()
+	}
+	root, sub := size(entries, 0), size([]widget.MenuItem{{Label: "More", Items: entries}}, 1)
+	if root != sub {
+		t.Errorf("a root menu takes %v and a submenu of the same entries %v", root, sub)
 	}
 }
 

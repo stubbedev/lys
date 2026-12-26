@@ -538,11 +538,8 @@ func collapseSpaces(s string, v *style.Values) string {
 // with: the CSS direction (and unicode-bidi's overrides, which force
 // the base the same way) over the programmatic one.
 func (l *Label) effDirection(v *style.Values) Direction {
-	if v.Has(style.PropDirection) {
-		if v.Direction == 2 {
-			return DirectionRTL
-		}
-		return DirectionLTR
+	if d, ok := cssDirection(v); ok {
+		return d
 	}
 	if v.Has(style.PropUnicodeBidi) && (v.UnicodeBidi == style.BidiOverride || v.UnicodeBidi == style.BidiIsolateOverride) {
 		if l.run().RTL() {
