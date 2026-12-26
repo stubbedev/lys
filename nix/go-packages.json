@@ -3463,7 +3463,9 @@
     ],
     "external": [
       "errors",
+      "fmt",
       "io",
+      "io/fs",
       "log",
       "log/slog",
       "os",
@@ -3478,6 +3480,7 @@
     ],
     "testExternal": [
       "bytes",
+      "golang.org/x/sys/unix",
       "slices",
       "testing"
     ]
@@ -7023,7 +7026,8 @@
   "lib/eis": {
     "imports": [
       "lib/logutil",
-      "lib/memfd"
+      "lib/memfd",
+      "lib/peergone"
     ],
     "external": [
       "cmp",
@@ -7049,6 +7053,7 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "runtime",
       "strings",
       "testing"
     ]
@@ -8905,6 +8910,19 @@
       "path/filepath",
       "testing",
       "time"
+    ]
+  },
+  "lib/peergone": {
+    "external": [
+      "errors",
+      "golang.org/x/sys/unix"
+    ],
+    "testExternal": [
+      "fmt",
+      "io",
+      "net",
+      "os",
+      "testing"
     ]
   },
   "lib/pipewire": {
@@ -11992,6 +12010,7 @@
     "imports": [
       "lib/fourcc",
       "lib/intconv",
+      "lib/peergone",
       "lib/third_party/wayland/wl",
       "lib/third_party/wayland/wlclient",
       "lib/third_party/wayland/xdg",
@@ -15697,8 +15716,10 @@
       "secrets/secretbus"
     ],
     "testExternal": [
+      "bytes",
       "path/filepath",
       "slices",
+      "strconv",
       "strings",
       "sync",
       "testing"
@@ -21923,6 +21944,7 @@
   },
   "splash/internal/client": {
     "imports": [
+      "lib/peergone",
       "splash/internal/protocol"
     ],
     "external": [
@@ -21930,7 +21952,6 @@
       "errors",
       "flag",
       "fmt",
-      "golang.org/x/sys/unix",
       "io",
       "net",
       "os",
@@ -22122,12 +22143,12 @@
   "splash/internal/server": {
     "imports": [
       "lib/peercred",
+      "lib/peergone",
       "splash/internal/protocol"
     ],
     "external": [
       "errors",
       "fmt",
-      "golang.org/x/sys/unix",
       "io",
       "log/slog",
       "net",
@@ -22136,16 +22157,19 @@
       "time"
     ],
     "testImports": [
+      "lib/logtest",
       "lib/testbuild",
       "lib/waittest"
     ],
     "testExternal": [
       "bytes",
       "crypto/rand",
+      "golang.org/x/sys/unix",
       "os",
       "os/exec",
       "reflect",
       "slices",
+      "strings",
       "testing"
     ]
   },
@@ -23721,6 +23745,7 @@
       "lib/intconv",
       "lib/keymapfd",
       "lib/logutil",
+      "lib/peergone",
       "lib/render",
       "lib/third_party/wayland/os",
       "lib/third_party/wayland/unstable/text-input-v3",
@@ -24218,6 +24243,7 @@
       "lib/inter",
       "lib/kernfs",
       "lib/logind",
+      "lib/peergone",
       "lib/portalsettings",
       "lib/render",
       "lib/third_party/godbus",
@@ -26932,6 +26958,7 @@
   "wm/internal/spawn": {
     "imports": [
       "lib/kernfs",
+      "lib/peergone",
       "wm/internal/fdmsg"
     ],
     "external": [
@@ -27221,6 +27248,7 @@
   },
   "wm/internal/wlclient": {
     "imports": [
+      "lib/peergone",
       "wm/internal/protocol/client/wayland",
       "wm/internal/wire"
     ],
