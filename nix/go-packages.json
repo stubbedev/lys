@@ -6986,6 +6986,7 @@
   },
   "lib/eis": {
     "imports": [
+      "lib/logutil",
       "lib/memfd"
     ],
     "external": [
@@ -6995,6 +6996,7 @@
       "fmt",
       "golang.org/x/sys/unix",
       "io",
+      "log/slog",
       "maps",
       "math",
       "net",
@@ -7007,6 +7009,7 @@
     "testImports": [
       "lib/eis/eistest",
       "lib/evdev",
+      "lib/logtest",
       "lib/waittest"
     ],
     "testExternal": [
@@ -7588,6 +7591,7 @@
     "testImports": [
       "lib/icons/iconconst",
       "lib/icons/stock",
+      "lib/logtest",
       "lib/testbuild",
       "lib/waittest"
     ],
@@ -12220,6 +12224,7 @@
       "errors",
       "fmt",
       "io",
+      "io/fs",
       "net",
       "os",
       "path/filepath",

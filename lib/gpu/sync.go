@@ -350,8 +350,7 @@ func (d *Device) SyncFile() (int, error) {
 	d.passesExport = true
 	fd, err := d.exportSemaphore(s)
 	if err != nil {
-		d.forgetSignal()
-		return -1, err
+		return -1, errors.Join(err, d.forgetSignal())
 	}
 	return d.keepSyncFile(fd)
 }
@@ -457,13 +456,14 @@ func (d *Device) retireSyncFile() error {
 // forgetSignal destroys the semaphore the newest submission signals,
 // whose export failed: nothing consumed the signal, so it cannot be
 // used again.
-func (d *Device) forgetSignal() {
+func (d *Device) forgetSignal() error {
 	f := &d.inflight[len(d.inflight)-1]
 	last := len(d.heldSemaphores) - 1
 	s := d.heldSemaphores[last]
 	d.heldSemaphores, f.sems = d.heldSemaphores[:last], f.sems-1
-	_ = d.idle()
+	err := d.idle()
 	d.cmds.DestroySemaphore(d.device, s, nil)
+	return err
 }
 
 // timelineWait is a point on a timeline semaphore: the value a

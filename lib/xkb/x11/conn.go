@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -79,10 +80,12 @@ func (c *Conn) Close() error {
 	return nil
 }
 
+var errCutShort = errors.New("an entry is cut short")
+
 func pad4(n int) int { return (4 - n%4) % 4 }
 
 func (c *Conn) setup(display string, getenv func(string) string) error {
-	name, data := authCookie(display, getenv)
+	name, data, cookieErr := authCookie(display, getenv)
 	req := make([]byte, 12, 12+len(name)+pad4(len(name))+len(data)+pad4(len(data)))
 	req[0] = 'l'
 	binary.LittleEndian.PutUint16(req[2:], 11)
@@ -112,29 +115,42 @@ func (c *Conn) setup(display string, getenv func(string) string) error {
 		if n := int(head[1]); n <= len(rest) {
 			reason = rest[:n]
 		}
-		return fmt.Errorf("refused: %s", reason)
+		return errors.Join(fmt.Errorf("refused: %s", reason), cookieErr)
 	}
 	return nil
 }
 
-func authCookie(display string, getenv func(string) string) (name string, data []byte) {
+// authCookie is the cookie the authority file holds for display, none for a
+// display it does not name. The server may let the user in without one, so why
+// the file was not read matters only once it refuses.
+func authCookie(display string, getenv func(string) string) (name string, data []byte, err error) {
 	path := getenv("XAUTHORITY")
 	if path == "" {
 		home := getenv("HOME")
 		if home == "" {
-			return "", nil
+			return "", nil, nil
 		}
 		path = filepath.Join(home, ".Xauthority")
 	}
 	src, err := os.ReadFile(path) //nolint:gosec // the file X11 names for this purpose
-	if err != nil {
-		return "", nil
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil, nil
 	}
-	hostname, _ := os.Hostname()
-	return findCookie(src, display, hostname)
+	if err != nil {
+		return "", nil, fmt.Errorf("the cookie of display %s: %w", display, err)
+	}
+	hostname, err := os.Hostname()
+	if err != nil {
+		return "", nil, fmt.Errorf("the cookie of display %s in %s: %w", display, path, err)
+	}
+	name, data, err = findCookie(src, display, hostname)
+	if err != nil {
+		return "", nil, fmt.Errorf("the cookie of display %s in %s: %w", display, path, err)
+	}
+	return name, data, nil
 }
 
-func findCookie(src []byte, display, hostname string) (string, []byte) {
+func findCookie(src []byte, display, hostname string) (string, []byte, error) {
 	field := func() ([]byte, bool) {
 		if len(src) < 2 {
 			return nil, false
@@ -147,7 +163,10 @@ func findCookie(src []byte, display, hostname string) (string, []byte) {
 		src = src[2+n:]
 		return out, true
 	}
-	for len(src) >= 2 {
+	for len(src) > 0 {
+		if len(src) < 2 {
+			return "", nil, errCutShort
+		}
 		family := binary.BigEndian.Uint16(src)
 		src = src[2:]
 		address, ok1 := field()
@@ -155,7 +174,7 @@ func findCookie(src []byte, display, hostname string) (string, []byte) {
 		name, ok3 := field()
 		data, ok4 := field()
 		if !ok1 || !ok2 || !ok3 || !ok4 {
-			return "", nil
+			return "", nil, errCutShort
 		}
 		if string(name) != authProtocol || (len(number) > 0 && string(number) != display) {
 			continue
@@ -163,9 +182,9 @@ func findCookie(src []byte, display, hostname string) (string, []byte) {
 		if family == familyLocal && string(address) != hostname {
 			continue
 		}
-		return string(name), data
+		return string(name), data, nil
 	}
-	return "", nil
+	return "", nil, nil
 }
 
 // RoundTrip sends one request that has a reply and returns the reply. Events

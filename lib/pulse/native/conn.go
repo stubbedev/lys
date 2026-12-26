@@ -395,7 +395,9 @@ func (c *Conn) write(ctx context.Context, channel uint32, data []byte, chunk int
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	if deadline, ok := ctx.Deadline(); ok {
-		_ = c.nc.SetWriteDeadline(deadline)
+		if err := c.nc.SetWriteDeadline(deadline); err != nil {
+			return err
+		}
 		defer func() { _ = c.nc.SetWriteDeadline(time.Time{}) }()
 	}
 	for {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"iter"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/lib/icons/iconname"
+	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -164,15 +166,32 @@ func (c *Cache) namespaceFile(name string) string {
 
 func buildNamespaceIndex(fsys themeFS, dir string, baseDirs []string) *themeIndex {
 	ix := &themeIndex{fsys: fsys, stems: map[string][]hit{}}
-	for _, base := range baseDirs {
+	unread := make([]error, len(baseDirs))
+	for i, base := range baseDirs {
 		path := filepath.Join(base, dir)
 		des, err := fsys.ReadDir(path)
 		if err != nil {
+			unread[i] = err
 			continue
 		}
 		ix.add(slot{path: path}, des)
 	}
+	warnUnread(unread)
 	return ix
+}
+
+// absent reports that reading a directory failed for there being none.
+func absent(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+}
+
+// warnUnread logs how many of the directories an index was built from failed
+// to read, errs holding what each gave. An absent one is no failure.
+func warnUnread(errs []error) {
+	failed := slices.DeleteFunc(errs, func(err error) bool { return err == nil || absent(err) })
+	if len(failed) > 0 {
+		logutil.L().Warn("icons: directories were not read whole; icons in them may resolve to none", slog.Int("directories", len(failed)), slog.Any("first", failed[0]))
+	}
 }
 
 // themeFS is the file system a theme index reads: the OS's, or a
@@ -346,9 +365,11 @@ func buildThemeIndex(fsys themeFS, theme string, baseDirs []string) *themeIndex 
 		plan(slot{path: filepath.Join(base, "", ""), theme: len(ix.chain)})
 	}
 	listings := make([][]dirEntry, len(paths))
+	unread := make([]error, len(paths))
 	forEachConcurrently(len(paths), func(i int) {
-		listings[i], _ = fsys.ReadDir(paths[i])
+		listings[i], unread[i] = fsys.ReadDir(paths[i])
 	})
+	warnUnread(unread)
 	ix.slots = make([]slot, 0, len(planned))
 	for _, p := range planned {
 		ix.add(p.slot, listings[p.listing])
@@ -367,7 +388,7 @@ type themeRootListing struct {
 
 func themeRoot(fsys themeFS, root string) themeRootListing {
 	des, err := fsys.ReadDir(root)
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+	if absent(err) {
 		return themeRootListing{skip: true}
 	}
 	if err != nil {

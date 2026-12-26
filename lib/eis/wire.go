@@ -44,6 +44,9 @@ func (r *reader) take(n int) []byte {
 	return out
 }
 
+// skip passes over n bytes of arguments.
+func (r *reader) skip(n int) { r.take(n) }
+
 func (r *reader) u32() uint32 { return order.Uint32(r.take(4)) }
 func (r *reader) i32() int32 {
 	b := r.take(4)

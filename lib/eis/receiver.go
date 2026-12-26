@@ -104,7 +104,7 @@ func NewReceiver(seat, keymapText string) (*Receiver, *os.File, error) {
 		started: map[uint64]bool{},
 	}
 	go func() {
-		_ = r.s.run(r.dispatch)
+		warnCutOff(seat, r.s.run(r.dispatch))
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.closed = true

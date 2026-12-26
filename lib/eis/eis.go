@@ -11,10 +11,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"slices"
 	"syscall"
+
+	"github.com/stubbedev/lys/lib/logutil"
 )
 
 // Handler receives the emulated input.
@@ -137,9 +140,18 @@ func Pair(h Handler, seat string, regions []Region) (*os.File, error) {
 	}
 	go func() {
 		defer func() { _ = conn.Close() }()
-		_ = Serve(conn, h, seat, regions)
+		warnCutOff(seat, Serve(conn, h, seat, regions))
 	}()
 	return client, nil
+}
+
+// warnCutOff logs why the client of seat is being disconnected, unless it was
+// the client or a Close that ended the connection.
+func warnCutOff(seat string, err error) {
+	if err == nil || errors.Is(err, net.ErrClosed) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) {
+		return
+	}
+	logutil.L().Warn("eis: a client is cut off", slog.String("seat", seat), slog.Any("err", err))
 }
 
 // server is one connection's state.
@@ -275,7 +287,7 @@ func (s *server) dispatch(m message) (done bool, err error) {
 		switch m.opcode {
 		case 0: // sync(callback new_id, version)
 			id := r.u64()
-			_ = r.u32()
+			r.skip(4)
 			if r.err == nil {
 				err = s.send(newMessage(id, 0).u64(0)) // ei_callback.done
 			}
@@ -318,7 +330,8 @@ func (s *server) dispatch(m message) (done bool, err error) {
 				s.h.ScrollDiscrete(x, y)
 			}
 		case 3: // scroll_stop(x, y, is_cancel)
-			x, y, _ := r.u32(), r.u32(), r.u32()
+			x, y := r.u32(), r.u32()
+			r.skip(4)
 			if r.err == nil {
 				s.h.ScrollStop(x != 0, y != 0)
 			}
