@@ -48,22 +48,29 @@ func TestDropdownBuildersCoverRegistryNames(t *testing.T) {
 }
 
 // A dropdown's card reserves room for every transition it plays, its
-// exit included before the exit starts: under the default lift exit
-// its reach grows past its shadow by the lift's growth on every side,
-// and with a fade exit, which never grows, it is the shadow alone.
+// exit included before the exit starts: under a lift exit its reach
+// grows past its shadow by the lift's growth on every side, and with a
+// fade exit, which never grows, or none, the default, it is the shadow
+// alone.
 func TestADropdownReservesRoomForItsExit(t *testing.T) {
 	network := dropdownFixtures()[slices.IndexFunc(dropdownFixtures(), func(f dropdownFixture) bool { return f.name == "network" })]
-	reach := func(exit config.AnimationType) (render.Insets, int) {
+	reach := func(exit config.AnimationType, moving bool) (render.Insets, int) {
 		ctx := fixtureContext(t)
+		if moving {
+			ctx.Config.Animations.Dropdown = movingDropdowns().Animations.Dropdown
+		}
 		ctx.Config.Animations.Exit = &exit
 		_, _, h, root := paintPreview(ctx, network.build(t, &ctx), network.dropdown)
 		return widget.PaintReach(root), h
 	}
-	faded, h := reach(config.AnimationFade)
+	faded, h := reach(config.AnimationFade, true)
 	if faded.Bottom == 0 || faded.Bottom <= faded.Top {
 		t.Errorf("a fading dropdown reserves %+v, want its shadow, offset down", faded)
 	}
-	lifted, _ := reach(config.AnimationLift)
+	if still, _ := reach(config.AnimationLift, false); still != faded {
+		t.Errorf("a dropdown without motion reserves %+v, want its shadow %+v", still, faded)
+	}
+	lifted, _ := reach(config.AnimationLift, true)
 	growth := int((widget.LiftScale - 1) / 2 * float64(h))
 	if lifted.Top < faded.Top+growth || lifted.Bottom < faded.Bottom+growth {
 		t.Errorf("a lifting dropdown %dpx tall reserves %+v, want its shadow %+v grown by the %dpx its lift adds", h, lifted, faded, growth)
@@ -223,11 +230,21 @@ func TestDropdownScrollIsVerticalOnly(t *testing.T) {
 	}
 }
 
+// movingDropdowns is the defaults with dropdowns the user gave a duration
+// each way.
+func movingDropdowns() *config.Config {
+	cfg := config.Defaults()
+	enter, exit := cfg.Animations.Duration, cfg.Animations.Duration
+	cfg.Animations.Dropdown.EnterDuration, cfg.Animations.Dropdown.ExitDuration = &enter, &exit
+	return cfg
+}
+
 // TestDropdownDismissPlaysTheExit pins the exit: whatever closes it,
 // the popover stays through the card's exit and goes
-// when that lands; disabled animations end it at once.
+// when that lands; by default, and with animations off, it is at rest as
+// it opens and gone as it closes.
 func TestDropdownDismissPlaysTheExit(t *testing.T) {
-	anims := config.DefaultsAnimations()
+	anims := movingDropdowns().Animations
 	rev := widget.NewRevealer(widget.NewBox(widget.Row, 0, 0))
 	reveal.Show(rev, anims, config.AnimDropdown)
 	rev.Finish()
@@ -242,12 +259,17 @@ func TestDropdownDismissPlaysTheExit(t *testing.T) {
 	}
 
 	anims.Enabled = false
-	rev = widget.NewRevealer(widget.NewBox(widget.Row, 0, 0))
-	reveal.Show(rev, anims, config.AnimDropdown)
-	done = 0
-	dropdownExit(rev, anims)(func() { done++ })
-	if done != 1 {
-		t.Errorf("animations off: %d dones, want 1 at once", done)
+	for name, anims := range map[string]config.AnimationsConfig{"by default": config.DefaultsAnimations(), "animations off": anims} {
+		rev = widget.NewRevealer(widget.NewBox(widget.Row, 0, 0))
+		reveal.Show(rev, anims, config.AnimDropdown)
+		if got := rev.Progress(); got != 1 {
+			t.Errorf("%s: a dropdown opens at %v, want at rest", name, got)
+		}
+		done = 0
+		dropdownExit(rev, anims)(func() { done++ })
+		if done != 1 {
+			t.Errorf("%s: %d dones, want 1 at once", name, done)
+		}
 	}
 }
 
@@ -530,7 +552,7 @@ func TestDropdownPopoverAsksForBlurWhenTranslucent(t *testing.T) {
 // from its first frame; a slide still enters from hidden, and the exit
 // still fades all the way out.
 func TestDropdownFadesInFromAReadableOpacity(t *testing.T) {
-	cfg := config.Defaults()
+	cfg := movingDropdowns()
 	rev := dropdownTree(widget.NewBox(widget.Row, 0, 0), cfg)
 	reveal.Show(rev, cfg.Animations, config.AnimDropdown)
 	if got := rev.Progress(); got != reveal.FadeFrom {

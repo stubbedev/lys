@@ -11,12 +11,12 @@ func TestReducedMotionTurnsEveryTransitionIntoAFade(t *testing.T) {
 	slide, none := AnimationSlideUp, AnimationNone
 	a.Transition = AnimationBounce
 	a.Launcher.Enter = &slide
-	a.Osd.Enter = &none
+	a.Dialog.Enter = &none
 	if got := a.TransitionFor(AnimLauncher, Entering); got != AnimationSlideUp {
 		t.Fatalf("launcher without reduced motion: %v", got)
 	}
 	a.ReducedMotion = true
-	for _, s := range []AnimSurface{AnimNotifications, AnimDropdown, AnimLauncher, AnimPower} {
+	for _, s := range []AnimSurface{AnimNotifications, AnimOsd, AnimLauncher, AnimPower} {
 		for _, d := range []AnimDirection{Entering, Exiting} {
 			if got := a.TransitionFor(s, d); got != AnimationFade {
 				t.Errorf("surface %d %v: %v", s, d, got)
@@ -26,7 +26,7 @@ func TestReducedMotionTurnsEveryTransitionIntoAFade(t *testing.T) {
 			}
 		}
 	}
-	if got := a.TransitionFor(AnimOsd, Entering); got != AnimationNone {
+	if got := a.TransitionFor(AnimDialog, Entering); got != AnimationNone {
 		t.Errorf("a surface set to none: %v", got)
 	}
 	if a.PagesSlide() {
@@ -105,30 +105,66 @@ func TestTheOwningCompositorDecidesAndTheKeySaysItHasNoEffect(t *testing.T) {
 	}
 }
 
-func TestMenusAreInstantUnlessAnimationsMenuSaysOtherwise(t *testing.T) {
-	a := DefaultsAnimations()
-	a.Duration = 900
-	long := AnimationMS(700)
-	a.EnterDuration, a.ExitDuration = &long, &long
-	for _, d := range []AnimDirection{Entering, Exiting} {
-		if got := a.DurationFor(AnimMenu, d); got != 0 {
-			t.Errorf("menu %v: %dms by default, want 0 whatever the global durations", d, got)
+// Whatever the user asks of every surface, menus and dropdowns stay
+// still while the notifications and the OSD move both ways; a duration of
+// their own moves them.
+func TestMenusAndDropdownsAreInstantUnlessTheirOwnKeysSayOtherwise(t *testing.T) {
+	for yaml, transition := range map[string]AnimationType{
+		"{}":                 AnimationFade,
+		"{transition: fade}": AnimationFade,
+		"{transition: zoom, enter: zoom, exit: zoom}":                                                                  AnimationZoom,
+		"{duration: 900, enter-duration: 700, exit-duration: 800}":                                                     AnimationFade,
+		"{enabled: true, reduced-motion: true, duration: 900, transition: slide-down, exit: slide-up, ui-duration: 9}": AnimationFade,
+	} {
+		cfg, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "animations: "+yaml+"\n"))
+		if err != nil {
+			t.Fatal(err)
 		}
-		if got := a.DurationFor(AnimDropdown, d); got != 700 {
-			t.Errorf("dropdown %v: %dms, want the global 700", d, got)
+		a := cfg.Animations
+		for _, d := range []AnimDirection{Entering, Exiting} {
+			for name, s := range map[string]AnimSurface{"menu": AnimMenu, "dropdown": AnimDropdown} {
+				if ms, tr := a.DurationFor(s, d), a.TransitionFor(s, d); ms != 0 || tr != AnimationNone {
+					t.Errorf("animations %s: a %s %v by %v over %dms, want none", yaml, name, d, tr, ms)
+				}
+			}
+			for name, s := range map[string]AnimSurface{"notification": AnimNotifications, "OSD": AnimOsd} {
+				if ms, tr := a.DurationFor(s, d), a.TransitionFor(s, d); ms == 0 || tr == AnimationNone {
+					t.Errorf("animations %s: the %s %v by %v over %dms, want it to move", yaml, name, d, tr, ms)
+				}
+			}
+		}
+		if got := a.TransitionFor(AnimOsd, Entering); got != transition {
+			t.Errorf("animations %s: the OSD enters by %v, want %v", yaml, got, transition)
 		}
 	}
-	slide := AnimationSlideDown
-	a.Menu = SurfaceAnimation{EnterDuration: &long, Enter: &slide}
-	if got := a.DurationFor(AnimMenu, Entering); got != 700 {
-		t.Errorf("a configured menu enter: %dms, want 700", got)
+
+	for yaml, want := range map[string]uint32{
+		"{menu: {enter: slide-down}, dropdown: {enter: slide-down}}":                                         uint32(DefaultsAnimations().Duration),
+		"{menu: {enter: slide-down, enter-duration: 90}, dropdown: {enter: slide-down, enter-duration: 90}}": 90,
+	} {
+		cfg, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "animations: "+yaml+"\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, s := range map[string]AnimSurface{"menu": AnimMenu, "dropdown": AnimDropdown} {
+			if ms, tr := cfg.Animations.DurationFor(s, Entering), cfg.Animations.TransitionFor(s, Entering); ms != want || tr != AnimationSlideDown {
+				t.Errorf("animations %s: a %s enters by %v over %dms, want slide-down over %d", yaml, name, tr, ms, want)
+			}
+		}
 	}
-	if got := a.TransitionFor(AnimMenu, Entering); got != AnimationSlideDown {
-		t.Errorf("a configured menu enter: %v, want slide-down", got)
-	}
-	a.Enabled = false
-	if got := a.DurationFor(AnimMenu, Entering); got != 0 {
-		t.Errorf("animations off: a menu enter of %dms, want 0", got)
+
+	long, slide := AnimationMS(700), AnimationSlideDown
+	for name, s := range map[string]AnimSurface{"menu": AnimMenu, "dropdown": AnimDropdown} {
+		a := DefaultsAnimations()
+		own := SurfaceAnimation{EnterDuration: &long, Enter: &slide}
+		a.Menu, a.Dropdown = own, own
+		if ms, tr := a.DurationFor(s, Entering), a.TransitionFor(s, Entering); ms != 700 || tr != AnimationSlideDown {
+			t.Errorf("a configured %s enters by %v over %dms, want slide-down over 700", name, tr, ms)
+		}
+		a.Enabled = false
+		if ms, tr := a.DurationFor(s, Entering), a.TransitionFor(s, Entering); ms != 0 || tr != AnimationNone {
+			t.Errorf("animations off: a configured %s enters by %v over %dms, want none", name, tr, ms)
+		}
 	}
 }
 
@@ -178,7 +214,7 @@ func TestAnimationDurationFieldsCarryTheirRange(t *testing.T) {
 
 func TestTransientSurfacesLiftAwayByDefaultAndEnterAsBefore(t *testing.T) {
 	a := DefaultsAnimations()
-	for _, s := range []AnimSurface{AnimOsd, AnimDropdown, AnimSharePicker, AnimPower, AnimDialog, AnimFileChooser, AnimPrint, AnimLock, AnimLauncher, AnimMenu} {
+	for _, s := range []AnimSurface{AnimOsd, AnimSharePicker, AnimPower, AnimDialog, AnimFileChooser, AnimPrint, AnimLock, AnimLauncher} {
 		if got := a.TransitionFor(s, Exiting); got != AnimationLift {
 			t.Errorf("surface %d leaves by %v, want lift", s, got)
 		}

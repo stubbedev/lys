@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/logging"
+	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
 )
@@ -28,8 +29,9 @@ type Session struct {
 // with opts and themes it from svc's config and the user's styles in
 // its directory: the toolkit logs through
 // desktop/logging before the connection, the app's own icons and
-// lys-shell's join the search path, and the stylesheet follows the
-// user's styles, all before any window opens. Close undoes it.
+// lys-shell's join the search path, menus move as animations.menu says,
+// and the stylesheet follows the user's styles, all before any window
+// opens. Close undoes it.
 func Start(name string, svc *config.Service, fontPx float64, opts ...app.Option) (*Session, error) {
 	cfg := svc.Config()
 	app.SetLogger(logging.Library())
@@ -38,6 +40,7 @@ func Start(name string, svc *config.Service, fontPx float64, opts ...app.Option)
 		return nil, fmt.Errorf("connect: %w", err)
 	}
 	s := &Session{App: app.NewApplication(sess, opts...), Outputs: sess.Outputs, undo: []func(){sess.Close}}
+	s.App.SetPopoverMotion(reveal.PopoverMotion(cfg.Animations))
 	ShipIcons(name)
 	s.undo = append(s.undo, Setup(s.App))
 	s.Theme = NewWithUserStyles(cfg, svc.Dir())

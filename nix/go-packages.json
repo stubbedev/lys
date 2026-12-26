@@ -4867,6 +4867,7 @@
       "desktop/config",
       "desktop/icons",
       "desktop/logging",
+      "desktop/shell/reveal",
       "desktop/styling",
       "lib/render",
       "ui/app",
@@ -5330,6 +5331,8 @@
   "desktop/shell/reveal": {
     "imports": [
       "desktop/config",
+      "ui/anim",
+      "ui/app",
       "ui/widget"
     ],
     "external": [
@@ -20508,7 +20511,6 @@
       "shell/shell/sharepicker",
       "shell/shell/shotthumb",
       "shell/shell/wallpaper",
-      "ui/anim",
       "ui/app",
       "ui/gtksettings",
       "ui/transfer",
@@ -20564,6 +20566,7 @@
       "desktop/styling/material",
       "desktop/swaytest",
       "desktop/vfs/mtpfs/mtpfstest",
+      "lib/capture",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/fdnotify",
@@ -20584,6 +20587,7 @@
       "lib/vinput",
       "lib/waittest",
       "lib/wallclock/wallclocktest",
+      "lib/wltest",
       "secrets/secretstest",
       "shell/internal/apptest",
       "shell/internal/clock/clocktest",
@@ -20594,6 +20598,7 @@
       "shell/service/recorder/recordertest",
       "shell/service/screenshotipc",
       "shell/service/udisks/udiskstest",
+      "ui/anim",
       "ui/atspitest",
       "ui/identity",
       "ui/menutest"
@@ -21197,10 +21202,13 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/third_party/godbus",
-      "lib/waittest"
+      "lib/waittest",
+      "ui/anim"
     ],
     "testExternal": [
       "errors",
+      "os",
+      "path/filepath",
       "slices",
       "sync",
       "testing"
@@ -21255,6 +21263,8 @@
     "testExternal": [
       "bytes",
       "fmt",
+      "os",
+      "path/filepath",
       "strings",
       "sync",
       "testing"

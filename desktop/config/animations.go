@@ -53,7 +53,10 @@ type AnimationsConfig struct {
 	Notifications SurfaceAnimation `cfg:"notifications"`
 	// Per-surface override for the OSD (volume/brightness/toggle/toast).
 	Osd SurfaceAnimation `cfg:"osd"`
-	// Per-surface override for bar widget dropdown foldouts.
+	// Per-surface override for bar widget dropdown foldouts. Left out, both
+	// durations are 0 whatever `duration` says: they open and close at
+	// once, and one that grows while open takes its new size at once. Set,
+	// a duration it leaves out is the global one.
 	Dropdown SurfaceAnimation `cfg:"dropdown"`
 	// Per-surface override for the screen-share picker overlay.
 	SharePicker SurfaceAnimation `cfg:"share-picker"`
@@ -73,9 +76,10 @@ type AnimationsConfig struct {
 	// Per-surface override for the application launcher.
 	Launcher SurfaceAnimation `cfg:"launcher"`
 	// Per-surface override for menus, context menus, the lists of
-	// dropdown inputs and window previews. Enter and exit durations
-	// default to 0, so they open in the frame of the click; a longer one
-	// starts already showing. `fade` only fades, `lift` grows the menu
+	// dropdown inputs and window previews. Left out, both durations are 0
+	// whatever `duration` says: they open in the frame of the click and
+	// close at once. Set, a duration it leaves out is the global one; a menu
+	// that moves starts already showing. `fade` only fades, `lift` grows the menu
 	// about its center as it fades, and any other transition grows it
 	// out of what it opened from and back into it.
 	Menu SurfaceAnimation `cfg:"menu"`
@@ -109,8 +113,10 @@ func (a AnimationsConfig) CompositorOwnsMotion() bool { return a.session != sess
 
 // DefaultsAnimations returns the schema defaults.
 func DefaultsAnimations() AnimationsConfig {
-	enter, exit := AnimationMS(0), AnimationMS(0)
 	lift, slide := AnimationLift, AnimationSlideLeft
+	instant := func() SurfaceAnimation {
+		return SurfaceAnimation{EnterDuration: new(AnimationMS), ExitDuration: new(AnimationMS)}
+	}
 	return AnimationsConfig{
 		Enabled:             true,
 		Duration:            200,
@@ -119,7 +125,8 @@ func DefaultsAnimations() AnimationsConfig {
 		InteractionDuration: 150,
 		UIDuration:          250,
 		Indicators:          true,
-		Menu:                SurfaceAnimation{EnterDuration: &enter, ExitDuration: &exit},
+		Dropdown:            instant(),
+		Menu:                instant(),
 		Notifications:       SurfaceAnimation{Enter: &slide},
 	}
 }
@@ -203,10 +210,10 @@ func (d AnimDirection) String() string {
 }
 
 // TransitionFor is the resolved transition for a surface and
-// direction: none when disabled, else the surface override, the
-// global enter/exit, then `transition`.
+// direction: none when it takes no time (DurationFor), else the surface
+// override, the global enter/exit, then `transition`.
 func (a AnimationsConfig) TransitionFor(s AnimSurface, d AnimDirection) AnimationType {
-	if !a.Enabled {
+	if a.DurationFor(s, d) == 0 {
 		return AnimationNone
 	}
 	sa := a.surface(s)

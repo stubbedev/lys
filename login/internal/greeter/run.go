@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/desktop/outputsize"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
+	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -80,6 +81,7 @@ func Run(init Init) error {
 	defer icons.wait()
 	icons.start(preloadButtonIcons)
 	a := app.NewApplication(sess)
+	a.SetPopoverMotion(reveal.PopoverMotion(init.Config.Animations))
 	scaleText := followTextScale(a)
 	a.SetAccessibility(app.A11yOff)
 	readerPath, readerFound := screenReaderPath(init.Config.Login.Greeter.ScreenReader)

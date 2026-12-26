@@ -39,6 +39,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
 	"github.com/stubbedev/lys/desktop/shell/osdview"
+	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -95,7 +96,6 @@ import (
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/shell/shell/screenshot"
 	wallpapershell "github.com/stubbedev/lys/shell/shell/wallpaper"
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -137,7 +137,7 @@ func followMotion(application *app.Application, cfg *config.Config, svc *config.
 	application.SetSurfaceMotion(false)
 	apply := func(c *config.Config) {
 		application.SetReducedMotion(c.Animations.Reduced())
-		application.SetPopoverMotion(popoverMotion(c.Animations))
+		application.SetPopoverMotion(reveal.PopoverMotion(c.Animations))
 	}
 	apply(cfg)
 	if svc == nil {
@@ -156,35 +156,6 @@ func followMotion(application *app.Application, cfg *config.Config, svc *config.
 		offConfig()
 		restore()
 	}
-}
-
-// popoverMotion is animations.menu as lys-ui's popover motion: each
-// direction's duration, none for a `none` transition, and its visual.
-func popoverMotion(a config.AnimationsConfig) app.PopoverMotion {
-	direction := func(d config.AnimDirection) (time.Duration, anim.Visual) {
-		t := a.TransitionFor(config.AnimMenu, d)
-		if t == config.AnimationNone {
-			return 0, anim.VisualFade
-		}
-		return time.Duration(a.DurationFor(config.AnimMenu, d)) * time.Millisecond, popoverVisual(t)
-	}
-	m := app.PopoverMotion{}
-	m.Enter, m.EnterVisual = direction(config.Entering)
-	m.Exit, m.ExitVisual = direction(config.Exiting)
-	return m
-}
-
-// popoverVisual is how a popover draws a moving transition: a fade
-// fades, a lift lifts, and every other transition grows out of the
-// anchor and back into it.
-func popoverVisual(t config.AnimationType) anim.Visual {
-	switch t {
-	case config.AnimationFade:
-		return anim.VisualFade
-	case config.AnimationLift:
-		return anim.VisualLift
-	}
-	return anim.VisualGrow
 }
 
 // RunWith shows the bar from a prepared config: one layer surface per

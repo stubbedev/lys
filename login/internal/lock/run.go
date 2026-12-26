@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
+	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -94,6 +95,7 @@ func Run(cfg *config.Config, stdout io.Writer, standby io.Reader, vaultHelper []
 		}
 	}()
 	a := app.NewApplication(sess)
+	a.SetPopoverMotion(reveal.PopoverMotion(cfg.Animations))
 	defer apptheme.Setup(a)()
 	base, err := app.Font(cfg.General.FontSans, 16)
 	if err != nil {

@@ -45,7 +45,7 @@ type frameDropdown struct {
 
 func newFrameDropdown(t *testing.T, mode treetest.DrawMode, num int, name config.Dropdown, build func(ModuleContext) widget.Widget) *frameDropdown {
 	t.Helper()
-	return buildFrameDropdown(t, styledContext(t, config.Defaults()), mode, num, name, build)
+	return buildFrameDropdown(t, styledContext(t, movingDropdowns()), mode, num, name, build)
 }
 
 // buildFrameDropdown builds the dropdown in ctx, a bar styled over its

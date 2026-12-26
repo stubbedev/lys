@@ -26,7 +26,7 @@ Enter/exit and change animations for transient surfaces.
 | `indicators` | bool | `true` | Run looping status indicators: spinners, network/bluetooth scan animations, the recording pulse, and the clock blink. Disable (or set `enabled: false`) for a fully static UI. |
 | `notifications` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for notification popup cards. Enter defaults to `slide-left`, which moves a card in from the right edge at its full width instead of growing it into place: the popups hang off the right of the screen. `exit` stays the global lift. |
 | `osd` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the OSD (volume/brightness/toggle/toast). |
-| `dropdown` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for bar widget dropdown foldouts. |
+| `dropdown` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for bar widget dropdown foldouts. Left out, both durations are 0 whatever `duration` says: they open and close at once, and one that grows while open takes its new size at once. Set, a duration it leaves out is the global one. |
 | `share-picker` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the screen-share picker overlay. |
 | `wallpaper` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the wallpaper crossfade between images. |
 | `power` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the power menu overlay. |
@@ -35,7 +35,7 @@ Enter/exit and change animations for transient surfaces.
 | `print` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the portal print surface. |
 | `lock` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the lock screen reveal. |
 | `launcher` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the application launcher. |
-| `menu` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for menus, context menus, the lists of dropdown inputs and window previews. Enter and exit durations default to 0, so they open in the frame of the click; a longer one starts already showing. `fade` only fades, `lift` grows the menu about its center as it fades, and any other transition grows it out of what it opened from and back into it. |
+| `menu` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for menus, context menus, the lists of dropdown inputs and window previews. Left out, both durations are 0 whatever `duration` says: they open in the frame of the click and close at once. Set, a duration it leaves out is the global one; a menu that moves starts already showing. `fade` only fades, `lift` grows the menu about its center as it fades, and any other transition grows it out of what it opened from and back into it. |
 
 ## Default configuration
 

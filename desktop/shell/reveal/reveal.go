@@ -1,12 +1,14 @@
-// Package reveal plays the [animations] config on lys-ui revealers: the
-// transition style and duration each transient surface resolves for
-// entering or exiting (the per-surface, global, base cascade).
+// Package reveal plays the [animations] config on lys-ui revealers and
+// popovers: the transition style and duration each transient surface
+// resolves for entering or exiting (the per-surface, global, base cascade).
 package reveal
 
 import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -57,7 +59,11 @@ func Transition(t config.AnimationType) widget.RevealTransition {
 func Arm(r *widget.Revealer, anims config.AnimationsConfig, s config.AnimSurface, d config.AnimDirection) {
 	Reserve(r, anims, s)
 	r.SetTransition(Transition(anims.TransitionFor(s, d)))
-	r.SetDuration(time.Duration(anims.DurationFor(s, d)) * time.Millisecond)
+	r.SetDuration(duration(anims, s, d))
+}
+
+func duration(anims config.AnimationsConfig, s config.AnimSurface, d config.AnimDirection) time.Duration {
+	return time.Duration(anims.DurationFor(s, d)) * time.Millisecond
 }
 
 // Reserve tells r both transitions surface s plays, entering and
@@ -92,6 +98,35 @@ func Hide(r *widget.Revealer, anims config.AnimationsConfig, s config.AnimSurfac
 		}
 	})
 	r.SetRevealed(false)
+}
+
+// PopoverMotion is animations.menu as lys-ui's popover motion: each
+// direction's duration, none for a `none` transition, and its visual.
+func PopoverMotion(anims config.AnimationsConfig) app.PopoverMotion {
+	direction := func(d config.AnimDirection) (time.Duration, anim.Visual) {
+		t := anims.TransitionFor(config.AnimMenu, d)
+		if t == config.AnimationNone {
+			return 0, anim.VisualFade
+		}
+		return duration(anims, config.AnimMenu, d), popoverVisual(t)
+	}
+	var m app.PopoverMotion
+	m.Enter, m.EnterVisual = direction(config.Entering)
+	m.Exit, m.ExitVisual = direction(config.Exiting)
+	return m
+}
+
+// popoverVisual is how a popover draws a moving transition: a fade
+// fades, a lift lifts, and every other transition grows out of the
+// anchor and back into it.
+func popoverVisual(t config.AnimationType) anim.Visual {
+	switch t {
+	case config.AnimationFade:
+		return anim.VisualFade
+	case config.AnimationLift:
+		return anim.VisualLift
+	}
+	return anim.VisualGrow
 }
 
 // GenieEdge is the edge a genie collapses toward for a surface anchored
