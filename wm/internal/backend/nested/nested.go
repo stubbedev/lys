@@ -230,8 +230,7 @@ func (b *Backend) Start(h backend.Handler) error {
 			return err
 		}
 	}
-	_, err := b.AddOutput()
-	return err
+	return b.AddOutput()
 }
 
 func (b *Backend) Renderer() render.Renderer {
@@ -274,12 +273,12 @@ func (b *Backend) Outputs() []*Output {
 	return slices.Clone(b.outputs)
 }
 
-func (b *Backend) AddOutput() (_ *Output, err error) {
+func (b *Backend) AddOutput() (err error) {
 	b.next++
 	name := fmt.Sprintf("NESTED-%d", b.next)
 	o := &Output{backend: b, name: name, description: "Nested output " + name}
 	if o.clock, o.latch, err = backend.NewLatchedFrameClock(b.loop, o.frameReady, o.runFrame, o.latchWait); err != nil {
-		return nil, err
+		return err
 	}
 	defer func() {
 		if err != nil {
@@ -287,24 +286,24 @@ func (b *Backend) AddOutput() (_ *Output, err error) {
 		}
 	}()
 	if o.surface, err = b.compositor.CreateSurface(surfaceEvents{}); err != nil {
-		return nil, err
+		return err
 	}
 	if b.deadlines != nil {
 		if o.deadline, err = b.deadlines.GetDeadline(hostDeadline{o}, o.surface); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if o.xdgSurface, err = b.wmBase.GetXdgSurface(xdgSurfaceEvents{o}, o.surface); err != nil {
-		return nil, err
+		return err
 	}
 	if o.toplevel, err = o.xdgSurface.GetToplevel(toplevelEvents{o}); err != nil {
-		return nil, err
+		return err
 	}
 	if err := errors.Join(o.toplevel.SetTitle(wmipc.Program+" "+o.name), o.toplevel.SetAppID(wmipc.Program), o.surface.Commit()); err != nil {
-		return nil, err
+		return err
 	}
 	b.outputs = append(b.outputs, o)
-	return o, nil
+	return nil
 }
 
 func (b *Backend) outputFor(s *cw.WlSurface) *Output {

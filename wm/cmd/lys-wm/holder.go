@@ -262,7 +262,7 @@ func runHolder(args []string) (int, error) {
 		return 1, err
 	}
 	h := &holder{l: l, workers: map[int]*holderWorker{}, devices: map[session.Device]heldDevice{}}
-	if _, err := l.AddSignals(func(sig os.Signal) error {
+	if err := l.AddSignals(func(sig os.Signal) error {
 		if s, ok := sig.(syscall.Signal); ok && h.current != nil {
 			return unix.Kill(h.current.pid, s)
 		}

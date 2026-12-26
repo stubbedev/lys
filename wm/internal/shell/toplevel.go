@@ -131,21 +131,21 @@ func (t *Toplevel) Understands(st ToplevelState) bool {
 	return st.Valid(t.resource.Base().Version())
 }
 
-func (t *Toplevel) Configure(s State) (uint32, error) {
+func (t *Toplevel) Configure(s State) error {
 	if t.destroyed {
-		return 0, errors.New("shell: configure of a destroyed xdg_toplevel")
+		return errors.New("shell: configure of a destroyed xdg_toplevel")
 	}
 	width, height, err := wire.Size(s.Size)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	boundsW, boundsH, err := wire.Size(s.Bounds)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if t.resource.Base().Version() >= 4 && s.Bounds != (image.Point{}) {
 		if err := t.resource.SendConfigureBounds(boundsW, boundsH); err != nil {
-			return 0, err
+			return err
 		}
 	}
 	t.wireStates = t.wireStates[:0]
@@ -156,14 +156,14 @@ func (t *Toplevel) Configure(s State) (uint32, error) {
 		t.wireStates = binary.NativeEndian.AppendUint32(t.wireStates, uint32(st))
 	}
 	if err := t.resource.SendConfigure(width, height, t.wireStates); err != nil {
-		return 0, err
+		return err
 	}
 	serial, err := t.xs.sendConfigure()
 	if err != nil {
-		return 0, err
+		return err
 	}
 	t.configures.push(serial, s)
-	return serial, nil
+	return nil
 }
 
 func (t *Toplevel) SendClose() error {
@@ -223,8 +223,7 @@ func (t *Toplevel) initialCommit() error {
 		return err
 	}
 	if len(t.configures.pending) == 0 {
-		_, err := t.Configure(t.Requested())
-		return err
+		return t.Configure(t.Requested())
 	}
 	return nil
 }

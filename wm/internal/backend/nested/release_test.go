@@ -115,9 +115,8 @@ func TestAFailedOutputLeavesNoHostObject(t *testing.T) {
 		}
 		before := h.objects()
 		h.ids = ids
-		o, err := b.AddOutput()
-		if !errors.Is(err, errNoIDs) || o != nil {
-			t.Fatalf("with %d ids, AddOutput = %v, %v; want the host's refusal", ids, o, err)
+		if err := b.AddOutput(); !errors.Is(err, errNoIDs) {
+			t.Fatalf("with %d ids, AddOutput = %v; want the host's refusal", ids, err)
 		}
 		if got := h.objects(); !slices.Equal(got, before) {
 			t.Errorf("with %d ids, a failed output left %v, want only %v", ids, got, before)

@@ -107,8 +107,7 @@ func (t xdgToplevel) pid() int32 {
 }
 
 func (t xdgToplevel) sandboxed() bool {
-	_, sandboxed := t.Surface().Client().SecurityContext()
-	return sandboxed
+	return t.Surface().Client().Sandboxed()
 }
 
 func (t xdgToplevel) parent() toplevel {
@@ -231,8 +230,7 @@ func (t xdgToplevel) apply(w want) error {
 			return err
 		}
 	}
-	_, err := t.Configure(xdgState(w))
-	return err
+	return t.Configure(xdgState(w))
 }
 
 func (t xdgToplevel) resizes(w want) bool {

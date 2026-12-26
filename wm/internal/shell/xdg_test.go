@@ -395,7 +395,7 @@ func TestDefaultConfigureAndMap(t *testing.T) {
 func TestStateAppliesAfterAckAndCommit(t *testing.T) {
 	e := setup(t, func(r *recorder) {
 		r.initial = func(tl *Toplevel) error {
-			_, err := tl.Configure(State{Size: image.Pt(640, 480), States: []ToplevelState{sxdg.XdgToplevelStateActivated, sxdg.XdgToplevelStateSuspended}})
+			err := tl.Configure(State{Size: image.Pt(640, 480), States: []ToplevelState{sxdg.XdgToplevelStateActivated, sxdg.XdgToplevelStateSuspended}})
 			return err
 		}
 	})
@@ -420,7 +420,7 @@ func TestStateAppliesAfterAckAndCommit(t *testing.T) {
 			t.Errorf("current %+v after ack and commit", cur)
 		}
 		for _, size := range []image.Point{image.Pt(100, 100), image.Pt(200, 200)} {
-			if _, err := e.rec.toplevels[0].Configure(State{Size: size}); err != nil {
+			if err := e.rec.toplevels[0].Configure(State{Size: size}); err != nil {
 				t.Error(err)
 			}
 		}

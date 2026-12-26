@@ -194,12 +194,11 @@ func TestDisarmedTimerDoesNotFire(t *testing.T) {
 func TestSignals(t *testing.T) {
 	l := newLoop(t)
 	var got []os.Signal
-	sigs, err := l.AddSignals(func(s os.Signal) error {
+	if err := l.AddSignals(func(s os.Signal) error {
 		got = append(got, s)
 		l.Stop()
 		return nil
-	}, syscall.SIGUSR1)
-	if err != nil {
+	}, syscall.SIGUSR1); err != nil {
 		t.Fatal(err)
 	}
 	if err := unix.Kill(os.Getpid(), unix.SIGUSR1); err != nil {
@@ -209,9 +208,9 @@ func TestSignals(t *testing.T) {
 	if !slices.Equal(got, []os.Signal{syscall.SIGUSR1}) {
 		t.Fatalf("signals = %v, want [SIGUSR1]", got)
 	}
-	sigs.Remove()
+	l.signals[0].remove()
 	if len(l.signals) != 0 {
-		t.Fatal("Remove left the signal source registered")
+		t.Fatal("remove left the signal source registered")
 	}
 }
 
@@ -343,7 +342,7 @@ func TestIdleLoopNeverWakes(t *testing.T) {
 	if _, err := l.AddFD(r, Readable, func(Events) error { return errors.New("silent fd fired") }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.AddSignals(func(os.Signal) error { return nil }, syscall.SIGUSR2); err != nil {
+	if err := l.AddSignals(func(os.Signal) error { return nil }, syscall.SIGUSR2); err != nil {
 		t.Fatal(err)
 	}
 	go func() {
@@ -375,10 +374,10 @@ func TestCloseReleasesEverything(t *testing.T) {
 	if _, err := l.AddFD(r, Readable, func(Events) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	sigs, err := l.AddSignals(func(os.Signal) error { return nil }, syscall.SIGUSR2)
-	if err != nil {
+	if err := l.AddSignals(func(os.Signal) error { return nil }, syscall.SIGUSR2); err != nil {
 		t.Fatal(err)
 	}
+	sigs := l.signals[0]
 	owned := []fdtest.Watch{fdtest.WatchFD(t, l.epfd), fdtest.WatchFD(t, l.mailboxFD)}
 	if err := l.Close(); err != nil {
 		t.Fatal(err)

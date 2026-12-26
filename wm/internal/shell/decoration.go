@@ -102,8 +102,7 @@ func (d decoration) configure() error {
 	if !t.xs.life.initialSent() {
 		return nil
 	}
-	_, err := t.Configure(t.Requested())
-	return err
+	return t.Configure(t.Requested())
 }
 
 func (decoration) Destroy(*sxd.ZxdgToplevelDecorationV1) error {

@@ -35,7 +35,7 @@ func (manager) Destroy(*swsc.WpSecurityContextManagerV1) error { return nil }
 
 func (m manager) CreateListener(obj *swsc.WpSecurityContextManagerV1, res *swsc.WpSecurityContextV1, listenFD, closeFD int) (swsc.WpSecurityContextV1Handler, error) {
 	closeBoth := func() error { return errors.Join(unix.Close(listenFD), unix.Close(closeFD)) }
-	if _, sandboxed := m.c.SecurityContext(); sandboxed {
+	if m.c.Sandboxed() {
 		return nil, errors.Join(obj.ProtocolError(swsc.WpSecurityContextManagerV1ErrorNested, "a sandboxed client cannot create a security context"), closeBoth())
 	}
 	listener, err := server.ListeningSocket(listenFD)

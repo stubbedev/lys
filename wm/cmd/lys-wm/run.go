@@ -240,7 +240,7 @@ func (r *startup) openLoop() error {
 		return err
 	}
 	r.cfg.Hooks.Exit = r.s.exit
-	_, err = r.l.AddSignals(func(sig os.Signal) error {
+	return r.l.AddSignals(func(sig os.Signal) error {
 		if sig != syscall.SIGHUP {
 			r.l.Stop()
 			return nil
@@ -248,7 +248,6 @@ func (r *startup) openLoop() error {
 		r.s.comp.ReloadConfig()
 		return nil
 	}, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
-	return err
 }
 
 func (r *startup) openBackend() error {

@@ -28,15 +28,8 @@ type sandbox struct {
 	closes   *loop.Source
 }
 
-func (c *Client) SecurityContext() (SecurityContext, bool) {
-	if c.context == nil {
-		return SecurityContext{}, false
-	}
-	return *c.context, true
-}
-
-func (c *Client) unsandboxed() bool {
-	return c.context == nil
+func (c *Client) Sandboxed() bool {
+	return c.context != nil
 }
 
 func (d *Display) Restrict(ifaces ...*wire.Interface) {
@@ -54,7 +47,7 @@ func (d *Display) visibility(iface *wire.Interface, visible func(*Client) bool) 
 	if !slices.Contains(d.restricted, iface) {
 		return visible
 	}
-	return func(c *Client) bool { return c.unsandboxed() && visible(c) }
+	return func(c *Client) bool { return !c.Sandboxed() && visible(c) }
 }
 
 type Listener struct{ fd int }

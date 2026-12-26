@@ -78,7 +78,7 @@ type Loop struct {
 	received  []func() error
 	shut      bool
 
-	signals []*Signals
+	signals []*signalSource
 }
 
 func New() (*Loop, error) {
@@ -429,18 +429,18 @@ func waited(n uintptr, errno unix.Errno) (int, error) {
 	return int(n), nil
 }
 
-type Signals struct {
+type signalSource struct {
 	loop *Loop
 	ch   chan os.Signal
 	stop chan struct{}
 	done chan struct{}
 }
 
-func (l *Loop) AddSignals(handler func(os.Signal) error, sigs ...os.Signal) (*Signals, error) {
+func (l *Loop) AddSignals(handler func(os.Signal) error, sigs ...os.Signal) error {
 	if l.closed {
-		return nil, ErrClosed
+		return ErrClosed
 	}
-	s := &Signals{loop: l, ch: make(chan os.Signal, len(sigs)), stop: make(chan struct{}), done: make(chan struct{})}
+	s := &signalSource{loop: l, ch: make(chan os.Signal, len(sigs)), stop: make(chan struct{}), done: make(chan struct{})}
 	signal.Notify(s.ch, sigs...)
 	go func() {
 		defer close(s.done)
@@ -454,10 +454,10 @@ func (l *Loop) AddSignals(handler func(os.Signal) error, sigs ...os.Signal) (*Si
 		}
 	}()
 	l.signals = append(l.signals, s)
-	return s, nil
+	return nil
 }
 
-func (s *Signals) Remove() {
+func (s *signalSource) remove() {
 	if i := slices.Index(s.loop.signals, s); i >= 0 {
 		s.loop.signals = slices.Delete(s.loop.signals, i, i+1)
 		signal.Stop(s.ch)
@@ -701,7 +701,7 @@ func (l *Loop) Close() error {
 	l.shut = true
 	l.mu.Unlock()
 	for len(l.signals) > 0 {
-		l.signals[0].Remove()
+		l.signals[0].remove()
 	}
 	var errs []error
 	for _, t := range slices.Clone(l.timers) {
