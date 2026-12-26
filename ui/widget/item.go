@@ -605,7 +605,7 @@ func (it *Item) SetControl(w Widget, fit ItemControlFit) {
 			v.item = nil
 		}
 		it.control, it.column, it.values = nil, nil, nil
-		it.group.relaySlots()
+		it.relaySlots()
 	}
 	if w == nil {
 		return
@@ -615,7 +615,7 @@ func (it *Item) SetControl(w Widget, fit ItemControlFit) {
 	for _, v := range it.values {
 		v.item = it
 	}
-	defer it.group.relaySlots()
+	defer it.relaySlots()
 	switch fit {
 	case ItemControlWide:
 		it.control = w
@@ -705,6 +705,14 @@ const (
 	slotTrailing
 )
 
+// sharedSlots are the kinds as wide as the widest of their group.
+var sharedSlots = [...]slotKind{slotColumn, slotValue}
+
+// slotWidth is a width slots share. It is marked while each of them owes
+// the measure it was last marked for, so that a run of changes between two
+// layouts marks each slot once.
+type slotWidth struct{ marked bool }
+
 // itemSlot holds a widget as wide as the widest slot of its kind in its
 // item's group, or in its item outside one: the control column (at
 // least ItemColumnWidth), a reading.
@@ -761,6 +769,9 @@ func (s *itemSlot) natural() Sizes { return measureChild(s, s.root, Row, Unknown
 func (s *itemSlot) Measure(axis Axis, forSize int) Sizes {
 	if sz, ok := s.measureHit(axis, forSize); ok {
 		return sz
+	}
+	if s.item != nil && s.item.group != nil && s.kind != slotTrailing {
+		s.item.group.width(s.kind).marked = false
 	}
 	if axis == Column && forSize != Unknown {
 		return s.measureStore(axis, forSize, measureChild(s, s.root, axis, max(0, forSize-s.pad())))
@@ -819,12 +830,8 @@ func (s *itemSlot) markMeasureDirty() bool {
 // its group's, with those of the groups sharing its widths for the
 // control column, or its own outside one.
 func (it *Item) eachPeer(kind slotKind, visit func(*itemSlot)) {
-	switch {
-	case it.group != nil && kind == slotColumn:
-		it.group.eachShared(kind, visit)
-		return
-	case it.group != nil:
-		it.group.eachSlot(kind, visit)
+	if it.group != nil {
+		it.group.eachPeer(kind, visit)
 		return
 	}
 	it.eachSlot(kind, visit)
@@ -843,6 +850,20 @@ func (it *Item) eachSlot(kind slotKind, visit func(*itemSlot)) {
 		}
 	}
 }
+
+// relaySlots remeasures the item's slots after they changed, and those
+// sharing a width with them in its group.
+func (it *Item) relaySlots() {
+	if it.group == nil {
+		return
+	}
+	for _, kind := range sharedSlots {
+		it.eachSlot(kind, relaySlot)
+	}
+	it.group.relaySlots()
+}
+
+func relaySlot(s *itemSlot) { s.InvalidateLayout() }
 
 // SetEllipsize keeps the title and the description on one line each,
 // ending in an ellipsis when the row is too narrow, instead of
@@ -1008,6 +1029,9 @@ type ItemGroup struct {
 	box    *Box
 	items  int
 	widths *ItemWidths
+	// column is the control column's width while the group shares it with
+	// no other, and value its readings'.
+	column, value slotWidth
 }
 
 // ItemWidths joins ItemGroups, the cards of one page, so their items
@@ -1015,7 +1039,10 @@ type ItemGroup struct {
 // joined group start at one x. Readings keep the width their own group
 // shares, so a reading stays beside its track instead of standing as
 // far off as the page's widest reading.
-type ItemWidths struct{ groups []*ItemGroup }
+type ItemWidths struct {
+	groups []*ItemGroup
+	column slotWidth
+}
 
 // NewItemWidths returns widths no group shares yet.
 func NewItemWidths() *ItemWidths { return &ItemWidths{} }
@@ -1037,6 +1064,8 @@ func (g *ItemGroup) SetWidths(w *ItemWidths) {
 	if w != nil {
 		w.groups = append(w.groups, g)
 	}
+	g.column.marked = false
+	g.eachSlot(slotColumn, relaySlot)
 	g.relaySlots()
 }
 
@@ -1092,7 +1121,7 @@ func (g *ItemGroup) separate() {
 func (g *ItemGroup) join(w Widget) {
 	if it := itemOf(w); it != nil {
 		it.group = g
-		g.relaySlots()
+		it.relaySlots()
 	}
 }
 
@@ -1155,23 +1184,19 @@ func (g *ItemGroup) syncSeparators() {
 // SetItems makes ws the group's items, in order, moving the ones it
 // holds into place rather than detaching them and reusing its
 // separators: a filtered or reordered list keeps its rows, their state
-// and their styles, and restyles only the siblings a structural
-// selector reads at each move.
+// and their styles, and the siblings a structural selector reads restyle
+// once for the whole change.
 func (g *ItemGroup) SetItems(ws ...Widget) {
-	keep := make(map[Widget]bool, len(ws))
+	kept := make(map[Widget]bool, len(ws))
 	for _, w := range ws {
-		keep[w] = true
+		kept[w] = true
 	}
 	var seps []Widget
-	for _, w := range slices.Clone(g.box.Children()) {
-		switch {
-		case isSeparator(w):
+	for _, w := range g.box.Children() {
+		if isSeparator(w) {
 			seps = append(seps, w)
-		case !keep[w]:
-			if it := itemOf(w); it != nil {
-				it.group = nil
-			}
-			g.box.Remove(w)
+		} else if it := itemOf(w); it != nil && !kept[w] {
+			it.group = nil
 		}
 	}
 	want := make([]Widget, 0, max(0, 2*len(ws)-1))
@@ -1185,24 +1210,13 @@ func (g *ItemGroup) SetItems(ws ...Widget) {
 		}
 		want = append(want, w)
 	}
-	for _, sep := range seps {
-		g.box.Remove(sep)
-	}
-	for i, w := range want {
-		kids := g.box.Children()
-		if i < len(kids) && kids[i] == w {
-			continue
-		}
-		if j := slices.Index(kids, w); j >= 0 {
-			g.box.Move(j, i)
-			continue
-		}
-		g.box.InsertAt(i, w, false)
-		if it := itemOf(w); it != nil {
-			it.group = g
-		}
-	}
+	g.box.setChildren(want)
 	g.items = len(ws)
+	for _, w := range ws {
+		if it := itemOf(w); it != nil && it.group != g {
+			g.join(w)
+		}
+	}
 	g.relaySlots()
 }
 
@@ -1232,10 +1246,10 @@ func (g *ItemGroup) eachSlot(kind slotKind, visit func(*itemSlot)) {
 	}
 }
 
-// eachShared visits the slots of kind of every group sharing the
-// group's ItemWidths, or its own.
-func (g *ItemGroup) eachShared(kind slotKind, visit func(*itemSlot)) {
-	if g.widths == nil {
+// eachPeer visits the slots of kind sharing a width in the group: its own,
+// and for the control column those of every group sharing its ItemWidths.
+func (g *ItemGroup) eachPeer(kind slotKind, visit func(*itemSlot)) {
+	if g.widths == nil || kind != slotColumn {
 		g.eachSlot(kind, visit)
 		return
 	}
@@ -1244,15 +1258,27 @@ func (g *ItemGroup) eachShared(kind slotKind, visit func(*itemSlot)) {
 	}
 }
 
+// width is the width the group's slots of a shared kind take.
+func (g *ItemGroup) width(kind slotKind) *slotWidth {
+	switch {
+	case kind != slotColumn:
+		return &g.value
+	case g.widths != nil:
+		return &g.widths.column
+	}
+	return &g.column
+}
+
 // relaySlots remeasures every slot sharing a width with the group's
 // slots after they changed: the joined groups' columns, its own
-// readings; nil has none.
+// readings.
 func (g *ItemGroup) relaySlots() {
-	if g == nil {
-		return
+	for _, kind := range sharedSlots {
+		if w := g.width(kind); !w.marked {
+			w.marked = true
+			g.eachPeer(kind, relaySlot)
+		}
 	}
-	g.eachShared(slotColumn, func(s *itemSlot) { s.InvalidateLayout() })
-	g.eachSlot(slotValue, func(s *itemSlot) { s.InvalidateLayout() })
 }
 
 // CursorName asks for no shape of its own: only part of it is clickable.

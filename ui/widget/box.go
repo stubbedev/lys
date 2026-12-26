@@ -184,7 +184,7 @@ func (b *Box) Append(w Widget, expand bool) *Box {
 	b.child = append(b.child, &childEntry{w: w, expand: expand})
 	b.dropSpan()
 	b.InvalidateLayout()
-	restyleChange(b, childAt(len(b.child)-1))
+	restyleAppended(b)
 	return b
 }
 
@@ -229,6 +229,53 @@ func (b *Box) RemoveAt(i int) {
 	b.detachChild(i)
 }
 
+// setChildren makes ws the box's children, in order: one it holds keeps its
+// place in the tree and how it is laid out, one it does not joins as Append
+// adds it, and one ws lacks leaves as Remove drops it.
+func (b *Box) setChildren(ws []Widget) {
+	held := make(map[Widget]*childEntry, len(b.child))
+	for _, c := range b.child {
+		held[c.w] = c
+	}
+	next := make([]*childEntry, len(ws))
+	for i, w := range ws {
+		if next[i] = held[w]; next[i] == nil {
+			b.notePlace(w)
+			next[i] = &childEntry{w: w}
+		}
+		delete(held, w)
+	}
+	var gone []Widget
+	for _, c := range b.child {
+		if held[c.w] == nil {
+			continue
+		}
+		gone = append(gone, c.w)
+		notifyRemoved(c.w)
+		b.forget(c.w)
+	}
+	first := 0
+	for first < min(len(b.child), len(next)) && b.child[first] == next[first] {
+		first++
+	}
+	if first == len(b.child) && first == len(next) {
+		return
+	}
+	same := 0
+	for same < min(len(b.child), len(next))-first && b.child[len(b.child)-1-same] == next[len(next)-1-same] {
+		same++
+	}
+	b.child = next
+	b.dropSpan()
+	for _, w := range gone {
+		if !b.depart(w) {
+			clearParents(w)
+		}
+	}
+	b.InvalidateLayout()
+	restyleChange(b, childrenBetween(first, max(first, len(next)-1-same)))
+}
+
 // Clear detaches every child at once — the wholesale rebuild path.
 // Each child's parent link clears and the removal hook fires per
 // child; clearing an empty box does nothing.
@@ -260,7 +307,7 @@ func (b *Box) AppendAligned(w Widget, expand bool, cross Align) *Box {
 	b.child = append(b.child, &childEntry{w: w, expand: expand, cross: cross})
 	b.dropSpan()
 	b.InvalidateLayout()
-	restyleChange(b, childAt(len(b.child)-1))
+	restyleAppended(b)
 	return b
 }
 

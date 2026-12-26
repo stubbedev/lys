@@ -2800,14 +2800,46 @@ func restyleChange(w Widget, c childChange) {
 	if !sens.structural {
 		return
 	}
+	restyleMoved(w, sens, func(kids []Widget) []Widget {
+		return movedSiblings(appendStyleKids(w, kids), c, sens)
+	})
+}
+
+// restyleAppended is restyleChange for the child added last to b, which a
+// box filled child by child asks for each: it looks only at that child and
+// the one before it, unless a loaded selector counts from the end.
+func restyleAppended(b *Box) {
+	sens := &cascadeOf().sens
+	last := len(b.child) - 1
+	if sens.has || sens.counters || sens.structNthLast {
+		restyleChange(b, childAt(last))
+		return
+	}
+	if !sens.structural {
+		return
+	}
+	restyleMoved(b, sens, func(kids []Widget) []Widget {
+		kids = append(kids, b.child[last].w)
+		for i := last - 1; i >= 0 && sens.structEdges; i-- {
+			siblingSteps.Add(1)
+			if takesPlace(b.child[i].w) {
+				return append(kids, b.child[i].w)
+			}
+		}
+		return kids
+	})
+}
+
+// restyleMoved marks stale the children of w that moved appends to a
+// buffer, below each the subjects of the rules reading a position above
+// them, and w itself for :empty.
+func restyleMoved(w Widget, sens *sensitivity, moved func(buf []Widget) []Widget) {
 	if n := nodeOf(w); sens.structEmpty && n != nil && n.cs != nil {
 		n.markStyleDirty()
 	}
 	below := subtreeReach{subjects: &sens.structBelow}
 	withKidStack(func(s *kidStack) {
-		s.each(func(kids []Widget) []Widget {
-			return movedSiblings(appendStyleKids(w, kids), c, sens)
-		}, func(k Widget) {
+		s.each(moved, func(k Widget) {
 			n := nodeOf(k)
 			if n == nil {
 				restyleBelow(s, k, wholeSubtree)
