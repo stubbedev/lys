@@ -275,20 +275,20 @@ func (m *mp3File) next(selected []bool, buf []byte) (Packet, error) {
 
 // seek starts at the frame that the target sample is in, through an
 // index of the frames built on the first seek.
-func (m *mp3File) seek(_ int, at time.Duration, _ []bool) (time.Duration, error) {
+func (m *mp3File) seek(_ int, at time.Duration, _ []bool) error {
 	if m.index == nil {
 		if err := m.buildIndex(); err != nil {
-			return 0, err
+			return err
 		}
 	}
 	if len(m.index) == 0 {
-		return 0, fmt.Errorf("no frames: %w", io.EOF)
+		return fmt.Errorf("no frames: %w", io.EOF)
 	}
 	spf := int64(m.header.Samples())
 	target := int64(timeToTicks(at, uint64(m.header.SampleRate))) + m.delay //nolint:gosec // bounded by the stream
 	k := min(max(target/spf, 0), int64(len(m.index)-1))
 	m.pos, m.frame = m.index[k], k
-	return m.time(k*spf - m.delay), nil
+	return nil
 }
 
 func (m *mp3File) metadata() *metadata { return &m.meta }

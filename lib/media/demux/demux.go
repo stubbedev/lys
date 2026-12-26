@@ -21,7 +21,7 @@
 //	f, err := demux.OpenFile("clip.mkv")
 //	for _, t := range f.Tracks() { ... }
 //	p, err := f.ReadPacket() // io.EOF after the last packet
-//	at, err := f.Seek(30 * time.Second)
+//	err = f.Seek(30 * time.Second)
 //
 // Every size and count read from the file is checked against the
 // bytes around it before anything is allocated for it, so a malformed
@@ -305,7 +305,7 @@ type container interface {
 	tracks() []Track
 	duration() time.Duration
 	next(selected []bool, buf []byte) (Packet, error)
-	seek(track int, t time.Duration, selected []bool) (time.Duration, error)
+	seek(track int, t time.Duration, selected []bool) error
 	metadata() *metadata
 }
 
@@ -464,10 +464,9 @@ func (f *File) ReadPacket() (Packet, error) {
 // keyframe of the seek track presented at or before t less its
 // SeekPreRoll: the first selected video track, else the first selected
 // track. Other selected tracks resume at their packets presented from
-// that keyframe's time less their own SeekPreRoll. It returns the
-// keyframe's PTS; a caller wanting output from t decodes from there
-// and drops what presents before t.
-func (f *File) Seek(t time.Duration) (time.Duration, error) {
+// that keyframe's time less their own SeekPreRoll. A caller wanting
+// output from t decodes from there and drops what presents before t.
+func (f *File) Seek(t time.Duration) error {
 	track := -1
 	for i, tr := range f.c.tracks() {
 		if !f.selected[i] {
@@ -482,13 +481,12 @@ func (f *File) Seek(t time.Duration) (time.Duration, error) {
 		}
 	}
 	if track < 0 {
-		return 0, fmt.Errorf("demux: %s: seek to %v with no track selected", f.name, t)
+		return fmt.Errorf("demux: %s: seek to %v with no track selected", f.name, t)
 	}
-	at, err := f.c.seek(track, t-f.c.tracks()[track].SeekPreRoll, f.selected)
-	if err != nil {
-		return 0, fmt.Errorf("demux: %s: seek track %d to %v: %w", f.name, track, t, err)
+	if err := f.c.seek(track, t-f.c.tracks()[track].SeekPreRoll, f.selected); err != nil {
+		return fmt.Errorf("demux: %s: seek track %d to %v: %w", f.name, track, t, err)
 	}
-	return at, nil
+	return nil
 }
 
 // Cover is the picture the file embeds as its cover art, as stored

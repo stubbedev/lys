@@ -33,10 +33,10 @@ type sent struct{ summary, body string }
 
 type notifier struct{ sent chan sent }
 
-func (n *notifier) Send(_ context.Context, m desktopnotify.Notice) (uint32, error) {
+func (n *notifier) Send(_ context.Context, m desktopnotify.Notice) error {
 	summary, body := m.Summary, m.Body
 	n.sent <- sent{summary, body}
-	return 1, nil
+	return nil
 }
 
 type rig struct {

@@ -195,12 +195,8 @@ func checkSeeks(t *testing.T, f *File, video []probed) {
 				key = &video[i]
 			}
 		}
-		at, err := f.Seek(target)
-		if err != nil {
+		if err := f.Seek(target); err != nil {
 			t.Fatal(err)
-		}
-		if d := at - key.pts; d > time.Millisecond || d < -time.Millisecond {
-			t.Errorf("seek to %v landed at %v, the keyframe before is at %v", target, at, key.pts)
 		}
 		for {
 			p, err := f.ReadPacket()
@@ -210,7 +206,7 @@ func checkSeeks(t *testing.T, f *File, video []probed) {
 			if p.Track != 0 {
 				continue
 			}
-			if !p.Key || crc32.ChecksumIEEE(p.Data) != key.crc {
+			if d := p.PTS - key.pts; !p.Key || d > time.Millisecond || d < -time.Millisecond || crc32.ChecksumIEEE(p.Data) != key.crc {
 				t.Errorf("seek to %v: first video packet at %v (key %v) is not the keyframe at %v", target, p.PTS, p.Key, key.pts)
 			}
 			break

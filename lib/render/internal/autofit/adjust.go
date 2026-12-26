@@ -194,7 +194,7 @@ func (h *glyphHints) touchContours(top bool, limitContour int) {
 	}
 }
 
-func (h *glyphHints) tildeWiggle(c int, extremumThreshold int64) (int64, bool) {
+func (h *glyphHints) tildeWiggle(c int, extremumThreshold int64) int64 {
 	pts := h.points
 	minY, maxY := h.yMin[c], h.yMax[c]
 	first := h.contours[c]
@@ -230,7 +230,7 @@ func (h *glyphHints) tildeWiggle(c int, extremumThreshold int64) (int64, bool) {
 			break
 		}
 	}
-	return best, taken
+	return best
 }
 
 func (h *glyphHints) stretchTilde(c int, top bool) int64 {
@@ -239,7 +239,7 @@ func (h *glyphHints) stretchTilde(c int, top bool) int64 {
 		return 0
 	}
 	height := maxY - minY
-	measurement, _ := h.tildeWiggle(c, height/8)
+	measurement := h.tildeWiggle(c, height/8)
 	h.touchContours(top, c)
 	target := measurement + 64
 	if height >= target {

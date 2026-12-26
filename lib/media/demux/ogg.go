@@ -592,10 +592,10 @@ func (o *oggFile) buildIndex() error {
 // seek starts each selected stream after its last page that ends at
 // or before the time it is to resume from, the packets on that page
 // and the pages before dropped.
-func (o *oggFile) seek(track int, at time.Duration, selected []bool) (time.Duration, error) {
+func (o *oggFile) seek(track int, at time.Duration, selected []bool) error {
 	if o.index == nil {
 		if err := o.buildIndex(); err != nil {
-			return 0, err
+			return err
 		}
 	}
 	o.restart()
@@ -626,23 +626,22 @@ func (o *oggFile) seek(track int, at time.Duration, selected []bool) (time.Durat
 		return ticksToTime(p.granule-s.offset, s.rate), true
 	}
 	main := o.streams[track]
-	t, ok := seekTo(main, at)
+	landed, ok := seekTo(main, at)
 	if !ok {
 		o.restart()
-		return 0, nil
+		return nil
 	}
-	landed := t
 	for i, s := range o.streams {
 		if i == track || !selected[i] {
 			continue
 		}
 		if _, ok := seekTo(s, landed-s.info.SeekPreRoll); !ok {
 			o.restart()
-			return 0, nil
+			return nil
 		}
 	}
 	o.pos = start
-	return landed, nil
+	return nil
 }
 
 // previousPage is the index of the page of stream s before the one at

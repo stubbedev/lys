@@ -106,25 +106,23 @@ func newConn(fd int) *conn {
 }
 
 // send writes one message: the body (a Struct pod) to object id with
-// the fds, which stay the caller's. It returns the message's sequence
-// number.
-func (c *conn) send(id uint32, opcode uint8, body []byte, fds []int) (uint32, error) {
+// the fds, which stay the caller's.
+func (c *conn) send(id uint32, opcode uint8, body []byte, fds []int) error {
 	size, nfds := len(body), len(fds)
 	if size > maxBodySize {
-		return 0, fmt.Errorf("pipewire: message %d to object %d: body of %d bytes exceeds %d", opcode, id, size, maxBodySize)
+		return fmt.Errorf("pipewire: message %d to object %d: body of %d bytes exceeds %d", opcode, id, size, maxBodySize)
 	}
 	if nfds > maxFdsPerMessage {
-		return 0, fmt.Errorf("pipewire: message %d to object %d carries %d fds, more than %d", opcode, id, nfds, maxFdsPerMessage)
+		return fmt.Errorf("pipewire: message %d to object %d carries %d fds, more than %d", opcode, id, nfds, maxFdsPerMessage)
 	}
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
-	seq := c.seq
-	c.seq++
 	buf := make([]byte, headerSize, headerSize+len(body))
 	binary.LittleEndian.PutUint32(buf[0:], id)
 	binary.LittleEndian.PutUint32(buf[4:], uint32(opcode)<<24|uint32(size))
-	binary.LittleEndian.PutUint32(buf[8:], seq)
+	binary.LittleEndian.PutUint32(buf[8:], c.seq)
 	binary.LittleEndian.PutUint32(buf[12:], uint32(nfds))
+	c.seq++
 	buf = append(buf, body...)
 	var oob []byte
 	if len(fds) > 0 {
@@ -136,11 +134,11 @@ func (c *conn) send(id uint32, opcode uint8, body []byte, fds []int) (uint32, er
 			continue
 		}
 		if err != nil {
-			return 0, fmt.Errorf("pipewire: send message %d to object %d: %w", opcode, id, err)
+			return fmt.Errorf("pipewire: send message %d to object %d: %w", opcode, id, err)
 		}
 		buf, oob = buf[n:], nil
 	}
-	return seq, nil
+	return nil
 }
 
 // recv reads the next message. Only the reader goroutine calls it.

@@ -105,9 +105,7 @@ func init() {
 	}
 	interps[PropFilter] = interp{
 		lerp: func(dst, a, b *Values, t float64) bool {
-			_, ao := a.Filter.BrightnessOnly()
-			_, bo := b.Filter.BrightnessOnly()
-			if !ao && !a.Filter.Empty() || !bo && !b.Filter.Empty() {
+			if !a.Filter.BrightnessOnly() && !a.Filter.Empty() || !b.Filter.BrightnessOnly() && !b.Filter.Empty() {
 				return false
 			}
 			dst.Filter = b.Filter

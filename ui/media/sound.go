@@ -329,7 +329,7 @@ func (s *sound) OpenAudio(t time.Duration) (io.ReadCloser, error) {
 	if s.reader != nil {
 		s.reader.closed = true
 	}
-	if _, err := s.file.Seek(t - max(s.codec.preRoll, 0)); err != nil {
+	if err := s.file.Seek(t - max(s.codec.preRoll, 0)); err != nil {
 		return nil, fmt.Errorf("media: sound of %s from %v: %w", s.path, t, err)
 	}
 	s.codec.codec.Reset()

@@ -32,8 +32,8 @@ func TestFilterParsesFunctionList(t *testing.T) {
 	if v.Brightness != 1.2 {
 		t.Errorf("brightness product = %v", v.Brightness)
 	}
-	if b, ok := v.Filter.BrightnessOnly(); ok {
-		t.Errorf("a mixed list claimed brightness-only: %v %v", b, ok)
+	if v.Filter.BrightnessOnly() {
+		t.Error("a mixed list claimed brightness-only")
 	}
 }
 
@@ -47,8 +47,8 @@ func TestFilterNoneAndLegacyBrightness(t *testing.T) {
 	if v.Brightness != 2 {
 		t.Errorf("brightness(2) = %v", v.Brightness)
 	}
-	if b, ok := v.Filter.BrightnessOnly(); !ok || b != 2 {
-		t.Errorf("brightness-only: %v %v", b, ok)
+	if !v.Filter.BrightnessOnly() {
+		t.Errorf("brightness(2) did not claim brightness-only: %+v", v.Filter)
 	}
 }
 

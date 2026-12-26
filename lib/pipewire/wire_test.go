@@ -37,10 +37,10 @@ func TestConnCarriesMessagesAndTheirFds(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unix.Close(pipe[0])
-	if _, err := a.send(7, 3, podStruct(podInt(1)).bytes(), nil); err != nil {
+	if err := a.send(7, 3, podStruct(podInt(1)).bytes(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.send(9, 255, podStruct(podString("two"), podFd(0)).bytes(), []int{pipe[1]}); err != nil {
+	if err := a.send(9, 255, podStruct(podString("two"), podFd(0)).bytes(), []int{pipe[1]}); err != nil {
 		t.Fatal(err)
 	}
 	_ = unix.Close(pipe[1])
@@ -117,7 +117,7 @@ func TestConnRefusesWhatTheProtocolCannotCarry(t *testing.T) {
 	}
 
 	fds := slices.Repeat([]int{0}, maxFdsPerMessage+1)
-	if _, err := a.send(1, 1, podStruct().bytes(), fds); err == nil || !strings.Contains(err.Error(), "carries 29 fds") {
+	if err := a.send(1, 1, podStruct().bytes(), fds); err == nil || !strings.Contains(err.Error(), "carries 29 fds") {
 		t.Errorf("29 fds: %v", err)
 	}
 

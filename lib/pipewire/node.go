@@ -245,8 +245,7 @@ func (n *node) update() error {
 	info = appendInlineDict(info, n.props)
 	info = appendParamInfos(info, nil)
 	body := podStruct(podInt(nodeUpdateParams|nodeUpdateInfo), podInt(0), podStruct(info...))
-	_, err := n.k.c.send(n.id, nodeMethodUpdate, body.bytes(), nil)
-	return err
+	return n.k.c.send(n.id, nodeMethodUpdate, body.bytes(), nil)
 }
 
 // carried is bit when the info carries n of what bit marks changed, and
@@ -311,8 +310,7 @@ func (n *node) updatePort() error {
 	info = appendInlineDict(info, nil)
 	info = appendParamInfos(info, params)
 	fields = append(fields, podStruct(info...))
-	_, err := n.k.c.send(n.id, nodeMethodPortUpdate, podStruct(fields...).bytes(), nil)
-	return err
+	return n.k.c.send(n.id, nodeMethodPortUpdate, podStruct(fields...).bytes(), nil)
 }
 
 // serial is the serial bit p carries: the previous one, flipped when
@@ -478,7 +476,7 @@ func (n *node) transport(m *message, f *podIter) error {
 	n.mu.Unlock()
 	n.rtFile, n.rtDone, n.writeFd, n.hasXport = rt, make(chan struct{}), writeFd, true
 	go n.realtime()
-	if _, err := n.k.c.send(n.id, nodeMethodSetActive, podStruct(podBool(true)).bytes(), nil); err != nil {
+	if err := n.k.c.send(n.id, nodeMethodSetActive, podStruct(podBool(true)).bytes(), nil); err != nil {
 		return err
 	}
 	n.checkExported()
@@ -758,8 +756,7 @@ func (n *node) portBuffers() error {
 		fields = append(fields, podInt(1), podID(b.dataType), podFd(uint32(i)), podUint(b.dataFlags), podInt(0), podUint(b.maxsize))
 		fds = append(fds, b.fd)
 	}
-	_, err := n.k.c.send(n.id, nodeMethodPortBuffers, podStruct(fields...).bytes(), fds)
-	return err
+	return n.k.c.send(n.id, nodeMethodPortBuffers, podStruct(fields...).bytes(), fds)
 }
 
 // portSetIO takes the io area of one of the port's links.

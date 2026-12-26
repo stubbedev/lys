@@ -52,9 +52,10 @@ func (n Notice) message() fdnotify.Message {
 	return fdnotify.Message{AppName: n.AppName, AppIcon: n.Icon, Summary: n.Summary, Body: n.Body, Hints: hints}
 }
 
-// Send posts n with the daemon's default timeout and returns its id.
-func (s *Sender) Send(ctx context.Context, n Notice) (uint32, error) {
-	return s.send(ctx, n.message())
+// Send posts n with the daemon's default timeout.
+func (s *Sender) Send(ctx context.Context, n Notice) error {
+	_, err := s.send(ctx, n.message())
+	return err
 }
 
 func (s *Sender) send(ctx context.Context, m fdnotify.Message) (uint32, error) {
@@ -81,7 +82,7 @@ func Notify(n Notice) {
 		defer func() { _ = conn.Close() }()
 		ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
 		defer cancel()
-		if _, err := NewSender(conn).Send(ctx, n); err != nil {
+		if err := NewSender(conn).Send(ctx, n); err != nil {
 			log.Printf("notify: %v", err)
 		}
 	}()

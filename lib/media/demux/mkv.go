@@ -1147,15 +1147,15 @@ func withProResHeader(data []byte, at int) []byte {
 	return slices.Insert(data, at, append(header, proresframe.ID...)...)
 }
 
-func (m *mkvFile) seek(track int, at time.Duration, selected []bool) (time.Duration, error) {
+func (m *mkvFile) seek(track int, at time.Duration, selected []bool) error {
 	t := m.trs[track]
 	if len(t.cues) == 0 && !t.scanned {
 		if err := m.scanClusters(t); err != nil {
-			return 0, err
+			return err
 		}
 	}
 	if len(t.cues) == 0 {
-		return 0, fmt.Errorf("track %d has no keyframe: %w", track, io.EOF)
+		return fmt.Errorf("track %d has no keyframe: %w", track, io.EOF)
 	}
 	cue := t.cues[cueAtOrBefore(t.cues, at)]
 	var preRoll time.Duration
@@ -1167,7 +1167,7 @@ func (m *mkvFile) seek(track int, at time.Duration, selected []bool) (time.Durat
 	m.cur = mkvCursor{reading: blockFrames, pos: t.cues[cueAtOrBefore(t.cues, cue.time-preRoll)].cluster}
 	m.blk.frames, m.frame = m.blk.frames[:0], 0
 	m.seekTrack, m.waitKey, m.floor = t, true, cue.time
-	return cue.time, nil
+	return nil
 }
 
 // scanClusters builds t's seek index from the clusters themselves,

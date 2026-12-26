@@ -180,7 +180,7 @@ func connectCore(env xdg.Env, timeout time.Duration, application string, onStop 
 // hello introduces the client as application and waits until the
 // server's info has been checked.
 func (k *core) hello(timeout time.Duration, application string) error {
-	if _, err := k.c.send(coreID, coreMethodHello, podStruct(podInt(coreVersion)).bytes(), nil); err != nil {
+	if err := k.c.send(coreID, coreMethodHello, podStruct(podInt(coreVersion)).bytes(), nil); err != nil {
 		return err
 	}
 	exe, err := os.Executable()
@@ -192,7 +192,7 @@ func (k *core) hello(timeout time.Duration, application string) error {
 		{"application.process.binary", filepath.Base(exe)},
 		{"application.process.id", strconv.Itoa(os.Getpid())},
 	}))
-	if _, err := k.c.send(clientID, clientMethodUpdateProperties, props.bytes(), nil); err != nil {
+	if err := k.c.send(clientID, clientMethodUpdateProperties, props.bytes(), nil); err != nil {
 		return err
 	}
 	if err := k.roundtrip(timeout); err != nil {
@@ -232,8 +232,7 @@ func (k *core) object(id uint32) objectHandler {
 // createObject asks factory for a new object of iface at id.
 func (k *core) createObject(factory, iface string, version uint32, props []dictItem, id uint32) error {
 	body := podStruct(podString(factory), podString(iface), podUint(version), podDict(props), podUint(id))
-	_, err := k.c.send(coreID, coreMethodCreateObject, body.bytes(), nil)
-	return err
+	return k.c.send(coreID, coreMethodCreateObject, body.bytes(), nil)
 }
 
 // roundtrip waits until the server has handled everything sent before
@@ -250,7 +249,7 @@ func (k *core) roundtrip(timeout time.Duration) error {
 	done := make(chan struct{})
 	k.syncs[seq] = done
 	k.mu.Unlock()
-	if _, err := k.c.send(coreID, coreMethodSync, podStruct(podUint(coreID), podUint(seq)).bytes(), nil); err != nil {
+	if err := k.c.send(coreID, coreMethodSync, podStruct(podUint(coreID), podUint(seq)).bytes(), nil); err != nil {
 		return err
 	}
 	timer := time.NewTimer(timeout)
@@ -273,8 +272,7 @@ func (k *core) reportError(id, seq uint32, errno unix.Errno, msg string) error {
 		return fmt.Errorf("pipewire: report error %d on object %d: %w", uintptr(errno), id, err)
 	}
 	body := podStruct(podUint(id), podUint(seq), podInt(-res), podString(msg))
-	_, err = k.c.send(coreID, coreMethodError, body.bytes(), nil)
-	return err
+	return k.c.send(coreID, coreMethodError, body.bytes(), nil)
 }
 
 // read is the event loop: it handles every message in order until the
@@ -363,7 +361,7 @@ func (k *core) coreEvent(m *message) error {
 	case coreEventPing:
 		id, seq := f.int(), f.int()
 		if f.err == nil {
-			_, err = k.c.send(coreID, coreMethodPong, podStruct(podInt(id), podInt(seq)).bytes(), nil)
+			err = k.c.send(coreID, coreMethodPong, podStruct(podInt(id), podInt(seq)).bytes(), nil)
 		}
 	case coreEventError:
 		id, _, res, msg := f.uint(), f.int(), f.int(), f.string()

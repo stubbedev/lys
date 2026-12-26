@@ -245,7 +245,7 @@ func newChooserNetwork(conn *dbus.Conn, home string) chooserNetwork {
 	n.tell = func(summary, body string) {
 		ctx, cancel := context.WithTimeout(context.Background(), notifyTimeout)
 		defer cancel()
-		if _, err := sender.Send(ctx, desktopnotify.Notice{AppName: identity.Name, Summary: summary, Body: body}); err != nil {
+		if err := sender.Send(ctx, desktopnotify.Notice{AppName: identity.Name, Summary: summary, Body: body}); err != nil {
 			log.Printf("file chooser: tell %q: %v", summary, err)
 		}
 	}

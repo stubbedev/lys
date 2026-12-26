@@ -78,7 +78,7 @@ func streamAspect(path string, f *demux.File, video demux.Track, aspect func([]b
 	if x, y, err = aspect(p.Data); err != nil {
 		return 0, 0, fmt.Errorf("media: %s: the aspect of the %s packet at %v: %w", path, video.Codec, p.PTS, err)
 	}
-	if _, err := f.Seek(p.PTS); err != nil {
+	if err := f.Seek(p.PTS); err != nil {
 		return 0, 0, fmt.Errorf("media: %w", err)
 	}
 	return x, y, nil
@@ -151,7 +151,7 @@ func (f *cpuFile) readPacket() error {
 
 func (f *cpuFile) Seek(t time.Duration) error {
 	f.frames, f.next = f.frames[:0], 0
-	if _, err := f.demux.Seek(t); err != nil {
+	if err := f.demux.Seek(t); err != nil {
 		return fmt.Errorf("media: %w", err)
 	}
 	return nil

@@ -54,7 +54,7 @@ func (s *btShown) visible(src bluetooth.Source) bool {
 // btNotifySender is the desktop-notification seam (desktopnotify on the
 // session bus in the shell, a fake in tests).
 type btNotifySender interface {
-	Send(ctx context.Context, n desktopnotify.Notice) (uint32, error)
+	Send(ctx context.Context, n desktopnotify.Notice) error
 	Ask(ctx context.Context, q desktopnotify.Question) (desktopnotify.Answer, error)
 }
 
@@ -147,7 +147,7 @@ func (n *btPairingNotifier) notify(req bluetooth.PairingRequest, display deviceD
 	}
 	respond := btNotifyResponder(n.src, req)
 	if respond == nil {
-		if _, err := n.sender.Send(ctx, notice); err != nil {
+		if err := n.sender.Send(ctx, notice); err != nil {
 			log.Printf("bluetooth: pairing notification: %v", err)
 		}
 		return

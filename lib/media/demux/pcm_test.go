@@ -134,16 +134,15 @@ func TestUncompressedSoundSeeksToTheFrame(t *testing.T) {
 			{550*time.Millisecond + 100*time.Microsecond, 550 * time.Millisecond, 4400},
 			{2 * time.Second, 7999 * time.Second / demuxtest.ToneRate, 7999},
 		} {
-			at, err := f.Seek(c.target)
-			if err != nil {
+			if err := f.Seek(c.target); err != nil {
 				t.Fatal(err)
 			}
 			p, err := f.ReadPacket()
 			if err != nil {
 				t.Fatal(err)
 			}
-			if at != c.at || p.PTS != c.at || !bytes.Equal(p.Data[:2], coded[2*c.frame:2*c.frame+2]) {
-				t.Errorf("%v: seek to %v landed at %v, its packet at %v, want frame %d at %v", b.format, c.target, at, p.PTS, c.frame, c.at)
+			if p.PTS != c.at || !bytes.Equal(p.Data[:2], coded[2*c.frame:2*c.frame+2]) {
+				t.Errorf("%v: seek to %v landed at %v, want frame %d at %v", b.format, c.target, p.PTS, c.frame, c.at)
 			}
 		}
 	}
@@ -281,7 +280,7 @@ func FuzzOpenUncompressedSound(f *testing.F) {
 				break
 			}
 		}
-		if _, err := file.Seek(10 * time.Millisecond); err != nil {
+		if err := file.Seek(10 * time.Millisecond); err != nil {
 			return
 		}
 		_, _ = file.ReadPacket()

@@ -54,9 +54,11 @@ func TestReadsProRes(t *testing.T) {
 				t.Errorf("%s: packet %d of %d bytes at %v (key %v)", tag, i, len(p.Data), p.PTS, p.Key)
 			}
 		}
-		landed, err := f.Seek(at(2) + time.Millisecond)
-		if err != nil || landed != at(2) {
-			t.Errorf("%s: a seek into the third frame landed at %v: %v", tag, landed, err)
+		if err := f.Seek(at(2) + time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+		if p, err := f.ReadPacket(); err != nil || p.PTS != at(2) {
+			t.Errorf("%s: a seek into the third frame landed at %v: %v", tag, p.PTS, err)
 		}
 	}
 	other := open(t, demuxtest.MOV(demuxtest.Video{Codec: "apcx", Width: 64, Height: 32, Frames: frames, Duration: 1, Timescale: 25}), "apcx").Tracks()[0]

@@ -50,10 +50,10 @@ func newNotifier() *notifier {
 	return &notifier{asked: make(chan question, 16), answers: make(chan string, 16), sent: make(chan notice, 16)}
 }
 
-func (n *notifier) Send(_ context.Context, m desktopnotify.Notice) (uint32, error) {
+func (n *notifier) Send(_ context.Context, m desktopnotify.Notice) error {
 	summary, body := m.Summary, m.Body
 	n.sent <- notice{summary, body}
-	return 1, nil
+	return nil
 }
 
 func (n *notifier) Ask(ctx context.Context, q desktopnotify.Question) (desktopnotify.Answer, error) {

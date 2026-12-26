@@ -130,13 +130,13 @@ func (f *cafPacketFile) next(selected []bool, buf []byte) (Packet, error) {
 
 // seek starts at the packet holding the frame presented at t, the last
 // packet for a t past the end.
-func (f *cafPacketFile) seek(_ int, t time.Duration, _ []bool) (time.Duration, error) {
+func (f *cafPacketFile) seek(_ int, t time.Duration, _ []bool) error {
 	if f.packets() == 0 {
-		return 0, fmt.Errorf("no packets: %w", io.EOF)
+		return fmt.Errorf("no packets: %w", io.EOF)
 	}
 	frame := min(timeToTicks(t, f.rate), uint64(f.valid)) + uint64(f.priming) //nolint:gosec // both are checked non-negative
 	f.pos = int(min(frame/uint64(f.framesPerPacket), uint64(f.packets()-1)))  //nolint:gosec // bounded by the packet count
-	return f.time(f.start(f.pos)), nil
+	return nil
 }
 
 func (f *cafPacketFile) metadata() *metadata { return &f.meta }

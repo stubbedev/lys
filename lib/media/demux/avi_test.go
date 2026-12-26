@@ -61,10 +61,11 @@ func TestReadsAVI(t *testing.T) {
 		if len(video) != len(frames) || !bytes.Equal(bytes.Join(video, nil), bytes.Join(frames, nil)) || !bytes.Equal(pcm, coded) {
 			t.Errorf("%s: %d frames and %d bytes of sound, want %d and %d", name, len(video), len(pcm), len(frames), len(coded))
 		}
-		at, err := f.Seek(250 * time.Millisecond)
-		p, rerr := f.ReadPacket()
-		if err != nil || rerr != nil || at != 200*time.Millisecond || !bytes.Equal(p.Data, frames[2]) {
-			t.Errorf("%s: a seek to 250ms landed at %v on %q: %v, %v", name, at, p.Data, err, rerr)
+		if err := f.Seek(250 * time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+		if p, err := f.ReadPacket(); err != nil || p.PTS != 200*time.Millisecond || !bytes.Equal(p.Data, frames[2]) {
+			t.Errorf("%s: a seek to 250ms landed at %v on %q: %v", name, p.PTS, p.Data, err)
 		}
 	}
 }
@@ -149,7 +150,7 @@ func FuzzOpenAVI(f *testing.F) {
 				break
 			}
 		}
-		if _, err := file.Seek(150 * time.Millisecond); err == nil {
+		if err := file.Seek(150 * time.Millisecond); err == nil {
 			_, _ = file.ReadPacket()
 		}
 	})
@@ -186,8 +187,11 @@ func TestAVIKeyframesFromItsIndex(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, c := range []struct{ target, at time.Duration }{{250 * time.Millisecond, 0}, {350 * time.Millisecond, 300 * time.Millisecond}, {time.Second, 300 * time.Millisecond}} {
-			if at, err := f.Seek(c.target); err != nil || at != c.at {
-				t.Errorf("%s: a seek to %v landed at %v, want %v: %v", name, c.target, at, c.at, err)
+			if err := f.Seek(c.target); err != nil {
+				t.Fatal(err)
+			}
+			if p, err := f.ReadPacket(); err != nil || p.PTS != c.at || !p.Key {
+				t.Errorf("%s: a seek to %v landed at %v (key %v), want the keyframe at %v: %v", name, c.target, p.PTS, p.Key, c.at, err)
 			}
 		}
 	}

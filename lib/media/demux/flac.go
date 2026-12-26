@@ -261,14 +261,14 @@ func (f *flacFile) next(selected []bool, buf []byte) (Packet, error) {
 
 // seek bisects the file for the last frame starting at or before at,
 // then walks the frames from there.
-func (f *flacFile) seek(_ int, at time.Duration, _ []bool) (time.Duration, error) {
+func (f *flacFile) seek(_ int, at time.Duration, _ []bool) error {
 	target := timeToTicks(at, uint64(f.stream.SampleRate)) //nolint:gosec // a STREAMINFO rate is 20 bits
 	lo, hi := f.first, f.end
 	for hi-lo > flacSeekLinear {
 		mid := lo + (hi-lo)/2
 		off, h, ok, err := f.syncFrom(mid)
 		if err != nil {
-			return 0, err
+			return err
 		}
 		if ok && off < hi && f.firstSample(h) <= target {
 			lo = off
@@ -276,28 +276,27 @@ func (f *flacFile) seek(_ int, at time.Duration, _ []bool) (time.Duration, error
 			hi = mid
 		}
 	}
-	h, ok := f.header(lo)
-	if !ok {
-		return 0, fmt.Errorf("no FLAC frame at offset %d: %w", lo, ErrMalformed)
+	if _, ok := f.header(lo); !ok {
+		return fmt.Errorf("no FLAC frame at offset %d: %w", lo, ErrMalformed)
 	}
 	for {
 		data, _, ok, err := f.frame(f.scratch[:0], lo)
 		f.scratch = data
 		if err != nil {
-			return 0, err
+			return err
 		}
 		if !ok {
-			return 0, fmt.Errorf("no FLAC frame at offset %d: %w", lo, ErrMalformed)
+			return fmt.Errorf("no FLAC frame at offset %d: %w", lo, ErrMalformed)
 		}
 		next := lo + int64(len(data))
 		nh, more := f.header(next)
 		if next >= f.end || !more || f.firstSample(nh) > target {
 			break
 		}
-		lo, h = next, nh
+		lo = next
 	}
 	f.pos = lo
-	return f.time(f.firstSample(h)), nil
+	return nil
 }
 
 func (f *flacFile) metadata() *metadata { return &f.meta }

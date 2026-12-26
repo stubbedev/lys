@@ -44,7 +44,7 @@ func effectsHeavy(v *style.Values) bool {
 		return true
 	}
 	if v.Has(style.PropFilter) && !v.Filter.Empty() {
-		if _, only := v.Filter.BrightnessOnly(); !only {
+		if !v.Filter.BrightnessOnly() {
 			return true
 		}
 	}
@@ -130,7 +130,7 @@ func pushLayerEffects(cv *render.Canvas, v *style.Values, bounds render.Rect, ra
 	}
 	e.op = v.Has(style.PropOpacity) && v.Opacity != 1
 	if v.Has(style.PropFilter) && v.Brightness != 1 {
-		if _, only := v.Filter.BrightnessOnly(); only || v.Filter.Empty() {
+		if v.Filter.BrightnessOnly() || v.Filter.Empty() {
 			e.br = true
 		}
 	}

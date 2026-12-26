@@ -232,7 +232,7 @@ func (f *file) ReadPacket() (demux.Packet, error) {
 }
 
 func (f *file) Seek(t time.Duration) error {
-	if _, err := f.demux.Seek(t); err != nil {
+	if err := f.demux.Seek(t); err != nil {
 		return fmt.Errorf("media: %w", err)
 	}
 	return nil

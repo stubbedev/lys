@@ -54,7 +54,7 @@ func (b *RMLVOBuilder) AppendOption(option string) error {
 	return nil
 }
 
-func (b *RMLVOBuilder) matcher(s *session) (*matcher, string, Names) {
+func (b *RMLVOBuilder) matcher(s *session) (*matcher, string) {
 	names := Names{Rules: b.rules, Model: b.model}
 	if len(b.layouts) > 0 {
 		names.Layout, names.Variant = "x", "x"
@@ -77,7 +77,7 @@ func (b *RMLVOBuilder) matcher(s *session) (*matcher, string, Names) {
 			m.options = append(m.options, matchedValue{value: o.option, layout: o.layout})
 		}
 	}
-	return m, sane.Rules, sane
+	return m, sane.Rules
 }
 
 // NewKeymap compiles the builder's keymap in a format.
@@ -89,7 +89,7 @@ func (b *RMLVOBuilder) NewKeymap(format KeymapFormat) (*Keymap, error) {
 	if len(s.paths) == 0 {
 		return nil, fmt.Errorf("compile keymap: %w", ErrNoData)
 	}
-	m, rules, _ := b.matcher(s)
+	m, rules := b.matcher(s)
 	kccgst, layouts, err := s.resolveWith(m, rules)
 	if err != nil {
 		b.ctx.log(LogError, 0, keymapCompilationFailed, "Couldn't look up rules from the RMLVO builder\n")

@@ -50,24 +50,20 @@ func (s *FragmentShader) Prepare(t *Target) error {
 	case t.s.d != s.d:
 		return errors.New("gpu: Prepare for another device's target")
 	}
-	_, err := s.pipeline(t.s.format())
-	return err
-}
-
-func (s *FragmentShader) pipeline(format vk.Format) (vk.Pipeline, error) {
-	if p, ok := s.pipelines[format]; ok {
-		return p, nil
+	format := t.s.format()
+	if _, ok := s.pipelines[format]; ok {
+		return nil
 	}
 	ct, err := s.d.compTargetOf(format)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	p, err := s.build(ct, s.module)
 	if err != nil {
-		return 0, fmt.Errorf("gpu: a pipeline of a fragment shader: %w", err)
+		return fmt.Errorf("gpu: a pipeline of a fragment shader: %w", err)
 	}
 	s.pipelines[format] = p
-	return p, nil
+	return nil
 }
 
 func (s *FragmentShader) pipelineOnce(format vk.Format) (vk.Pipeline, error) {

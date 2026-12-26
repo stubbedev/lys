@@ -27,7 +27,7 @@ import (
 // Notifier posts a notification, and one with buttons whose answer it
 // waits for; desktopnotify's Sender is one.
 type Notifier interface {
-	Send(ctx context.Context, n desktopnotify.Notice) (uint32, error)
+	Send(ctx context.Context, n desktopnotify.Notice) error
 	Ask(ctx context.Context, q desktopnotify.Question) (desktopnotify.Answer, error)
 }
 
@@ -194,7 +194,7 @@ func (m *mounter) fail(summary string, err error) {
 func (m *mounter) notify(summary, body string) {
 	call, cancel := context.WithTimeout(m.life, callTimeout)
 	defer cancel()
-	if _, err := m.Notifier.Send(call, m.notice(summary, body)); err != nil {
+	if err := m.Notifier.Send(call, m.notice(summary, body)); err != nil {
 		log.Printf("automount: notify %q: %v", summary, err)
 	}
 }

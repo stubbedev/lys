@@ -593,10 +593,10 @@ type fakeNotifier struct {
 	answered    bool
 }
 
-func (f *fakeNotifier) Send(_ context.Context, n desktopnotify.Notice) (uint32, error) {
+func (f *fakeNotifier) Send(_ context.Context, n desktopnotify.Notice) error {
 	summary, body := n.Summary, n.Body
 	f.sent = append(f.sent, summary+": "+body)
-	return 1, nil
+	return nil
 }
 
 func (f *fakeNotifier) Ask(_ context.Context, q desktopnotify.Question) (desktopnotify.Answer, error) {

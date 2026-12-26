@@ -88,18 +88,15 @@ func (f *Filters) Append(op FilterOp) {
 // Empty reports a list that filters nothing.
 func (f *Filters) Empty() bool { return f.N == 0 }
 
-// BrightnessOnly reports a list made solely of brightness() factors
-// and their product: the PushBrightness fast path paints those
-// without an offscreen layer.
-func (f *Filters) BrightnessOnly() (float64, bool) {
-	b := 1.0
+// BrightnessOnly reports a list made solely of brightness() factors:
+// the PushBrightness fast path paints those without an offscreen layer.
+func (f *Filters) BrightnessOnly() bool {
 	for i := range f.N {
 		if f.Ops[i].Kind != FilterBrightness {
-			return 0, false
+			return false
 		}
-		b *= f.Ops[i].Amount
 	}
-	return b, f.N > 0
+	return f.N > 0
 }
 
 // Extent is how far the filters paint outside the box they apply to:

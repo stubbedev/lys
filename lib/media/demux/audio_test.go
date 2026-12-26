@@ -148,9 +148,14 @@ func TestMatroskaCoversAreAttachedImages(t *testing.T) {
 	}
 }
 
+// oggSeekEarly is how long before its target a seek in the Ogg fixtures
+// may resume: a page of them, and Opus's pre-roll.
+const oggSeekEarly = 160 * time.Millisecond
+
 // After a seek the packets are the file's own from the last that
-// starts at or before the target, a Vorbis stream's first of them
-// timed as the decoder outputs it: nothing, at its end.
+// starts at or before the target, in an Ogg file from a page's first, a
+// Vorbis stream's first of them timed as the decoder outputs it: nothing,
+// at its end.
 func TestSeekResumesAtThePacketBefore(t *testing.T) {
 	for _, c := range audioFixtures {
 		if c.format != Ogg && c.format != NativeFLAC && c.format != MPEGAudio {
@@ -159,9 +164,12 @@ func TestSeekResumesAtThePacketBefore(t *testing.T) {
 		t.Run(c.file, func(t *testing.T) {
 			f := openBytes(t, audioFixture(t, c.file), c.file)
 			all := readPackets(t, f)
+			var early time.Duration
+			if c.format == Ogg {
+				early = oggSeekEarly
+			}
 			for _, target := range []time.Duration{550 * time.Millisecond, 200 * time.Millisecond, 0, 950 * time.Millisecond, 2 * time.Second} {
-				at, err := f.Seek(target)
-				if err != nil {
+				if err := f.Seek(target); err != nil {
 					t.Fatal(err)
 				}
 				after := readPackets(t, f)
@@ -169,8 +177,11 @@ func TestSeekResumesAtThePacketBefore(t *testing.T) {
 				if j < 0 || len(after) == 0 {
 					t.Fatalf("seek to %v: %d packets after, %d in the file", target, len(after), len(all))
 				}
-				if at > target || all[j].PTS > max(target, 0) || all[j].PTS < at && j > 0 {
-					t.Errorf("seek to %v landed at %v, resuming with the packet at %v", target, at, all[j].PTS)
+				if all[j].PTS > max(target, 0) {
+					t.Errorf("seek to %v resumes with the packet at %v", target, all[j].PTS)
+				}
+				if j+1 < len(all) && all[j+1].PTS <= target-early {
+					t.Errorf("seek to %v resumes with the packet at %v, before the one at %v", target, all[j].PTS, all[j+1].PTS)
 				}
 				for i, p := range after {
 					w := all[j+i]

@@ -106,16 +106,15 @@ func (p *pcmFile) next(selected []bool, buf []byte) (Packet, error) {
 
 // seek starts at the frame presented at t, the last frame for a t past
 // the end.
-func (p *pcmFile) seek(_ int, t time.Duration, _ []bool) (time.Duration, error) {
+func (p *pcmFile) seek(_ int, t time.Duration, _ []bool) error {
 	if p.frame == 0 {
-		return 0, p.unknownCoding()
+		return p.unknownCoding()
 	}
 	if p.stream.frames == 0 {
-		return 0, fmt.Errorf("no frames: %w", io.EOF)
+		return fmt.Errorf("no frames: %w", io.EOF)
 	}
-	at := int64(min(timeToTicks(t, uint64(p.stream.rate)), uint64(p.stream.frames-1))) //nolint:gosec // bounded by the frame count
-	p.pos = at
-	return p.time(at), nil
+	p.pos = int64(min(timeToTicks(t, uint64(p.stream.rate)), uint64(p.stream.frames-1))) //nolint:gosec // bounded by the frame count
+	return nil
 }
 
 // unknownCoding is the error of reading a sound coded so no decoder

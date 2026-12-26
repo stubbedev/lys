@@ -32,7 +32,7 @@ type Config struct {
 // Notifier posts a critical notification, and a notification with
 // buttons whose answer it waits for; desktopnotify's Sender is one.
 type Notifier interface {
-	Send(ctx context.Context, n desktopnotify.Notice) (uint32, error)
+	Send(ctx context.Context, n desktopnotify.Notice) error
 	Ask(ctx context.Context, q desktopnotify.Question) (desktopnotify.Answer, error)
 }
 
@@ -219,7 +219,7 @@ func (w *watcher) readPeripherals(ctx context.Context) {
 }
 
 func (w *watcher) send(ctx context.Context, summary, body, icon string) {
-	if _, err := w.notifier.Send(ctx, desktopnotify.Notice{AppName: identity.Name, Summary: summary, Body: body, Icon: icon, Urgency: fdnotify.UrgencyCritical}); err != nil {
+	if err := w.notifier.Send(ctx, desktopnotify.Notice{AppName: identity.Name, Summary: summary, Body: body, Icon: icon, Urgency: fdnotify.UrgencyCritical}); err != nil {
 		log.Printf("battery alerts: %v", err)
 	}
 }

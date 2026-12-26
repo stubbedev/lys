@@ -120,16 +120,16 @@ func TestFilterChainComposes(t *testing.T) {
 
 func TestFilterBrightnessOnlyFast(t *testing.T) {
 	var f Filters
-	if _, ok := f.BrightnessOnly(); ok {
+	if f.BrightnessOnly() {
 		t.Error("an empty list claimed brightness-only")
 	}
 	f.Append(FilterOp{Kind: FilterBrightness, Amount: 2})
 	f.Append(FilterOp{Kind: FilterBrightness, Amount: 0.5})
-	if b, ok := f.BrightnessOnly(); !ok || b != 1 {
-		t.Errorf("brightness-only product = %v %v, want 1 true", b, ok)
+	if !f.BrightnessOnly() {
+		t.Error("a list of brightness factors did not claim brightness-only")
 	}
 	f.Append(FilterOp{Kind: FilterBlur, Amount: 2})
-	if _, ok := f.BrightnessOnly(); ok {
+	if f.BrightnessOnly() {
 		t.Error("a mixed list claimed brightness-only")
 	}
 }

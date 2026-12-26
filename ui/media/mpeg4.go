@@ -242,7 +242,7 @@ func (d *rgbaPacketDecoder) decode(dst *image.RGBA, _ []byte) error {
 }
 
 func (m *mpeg4File) Seek(t time.Duration) error {
-	if _, err := m.demux.Seek(t); err != nil {
+	if err := m.demux.Seek(t); err != nil {
 		return fmt.Errorf("media: %w", err)
 	}
 	m.dec.Reset()

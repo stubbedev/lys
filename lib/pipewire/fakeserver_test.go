@@ -81,10 +81,11 @@ func (s *fakeServer) expect(id uint32, op uint8) message {
 	return m
 }
 
+// event sends the client a message and returns its sequence number.
 func (s *fakeServer) event(id uint32, op uint8, body pod, fds ...int) uint32 {
 	s.t.Helper()
-	seq, err := s.c.send(id, op, body.bytes(), fds)
-	if err != nil {
+	seq := s.c.seq
+	if err := s.c.send(id, op, body.bytes(), fds); err != nil {
 		s.t.Fatal(err)
 	}
 	return seq

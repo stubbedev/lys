@@ -168,7 +168,7 @@ func drained(r sleep.Report, milliwatts uint64) string {
 
 // Notifier posts a notification; desktopnotify's Sender is one.
 type Notifier interface {
-	Send(ctx context.Context, n desktopnotify.Notice) (uint32, error)
+	Send(ctx context.Context, n desktopnotify.Notice) error
 }
 
 // callTimeout bounds posting one notification.
@@ -222,7 +222,7 @@ func (a *announcer) tell(ctx context.Context, n Notifier, r sleep.Report) {
 	summary, body := Message(r)
 	call, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	if _, err := n.Send(call, desktopnotify.Notice{AppName: identity.Name, Summary: summary, Body: body, Icon: icon}); err != nil {
+	if err := n.Send(call, desktopnotify.Notice{AppName: identity.Name, Summary: summary, Body: body, Icon: icon}); err != nil {
 		log.Printf("sleep report: tell of the sleep from %s: %v", r.Slept, err)
 	}
 }

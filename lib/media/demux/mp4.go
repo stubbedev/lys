@@ -1650,14 +1650,14 @@ func (m *mp4File) next(selected []bool, buf []byte) (Packet, error) {
 	}, nil
 }
 
-func (m *mp4File) seek(track int, at time.Duration, selected []bool) (time.Duration, error) {
+func (m *mp4File) seek(track int, at time.Duration, selected []bool) error {
 	t := m.trs[track]
 	if len(t.samples) == 0 {
-		return 0, fmt.Errorf("track %d has no samples: %w", track, io.EOF)
+		return fmt.Errorf("track %d has no samples: %w", track, io.EOF)
 	}
 	key := t.keyAtOrBefore(at)
 	if key < 0 {
-		return 0, fmt.Errorf("track %d has no sync sample: %w", track, ErrMalformed)
+		return fmt.Errorf("track %d has no sync sample: %w", track, ErrMalformed)
 	}
 	t.cursor = key
 	landed := t.time(t.samples[key].pts())
@@ -1670,7 +1670,7 @@ func (m *mp4File) seek(track int, at time.Duration, selected []bool) (time.Durat
 			return o.time(o.samples[j].pts()) >= from
 		})
 	}
-	return landed, nil
+	return nil
 }
 
 // keyAtOrBefore is the index of the sync sample presented last at or

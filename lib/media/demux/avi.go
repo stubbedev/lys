@@ -384,17 +384,17 @@ func (f *aviFile) order() {
 // seek starts at the track's last keyframe presented at or before t, its
 // first chunk for a t before any; the other streams resume at their
 // chunks after it.
-func (f *aviFile) seek(track int, t time.Duration, _ []bool) (time.Duration, error) {
+func (f *aviFile) seek(track int, t time.Duration, _ []bool) error {
 	s := f.streams[track]
 	if len(s.packets) == 0 {
-		return 0, fmt.Errorf("no chunks of stream %d: %w", track, io.EOF)
+		return fmt.Errorf("no chunks of stream %d: %w", track, io.EOF)
 	}
 	i := max(sort.Search(len(s.packets), func(i int) bool { return f.packets[s.packets[i]].pts > t })-1, 0)
 	for i > 0 && !f.packets[s.packets[i]].key {
 		i--
 	}
 	f.pos = s.packets[i]
-	return f.packets[f.pos].pts, nil
+	return nil
 }
 
 // flagKeyframes marks the video chunks idx1 lists keyframes or not by

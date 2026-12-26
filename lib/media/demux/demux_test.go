@@ -205,14 +205,13 @@ func TestSeekLandsOnTheKeyframeBefore(t *testing.T) {
 			for _, target := range []time.Duration{1250 * time.Millisecond, 0, 2900 * time.Millisecond, 400 * time.Millisecond, -time.Second, time.Hour} {
 				key := min(max(target, 0)/(keyEvery*frameStep), (testFrames-1)/keyEvery) * keyEvery
 				wantAt := key * frameStep
-				at, err := f.Seek(target)
-				if err != nil {
+				if err := f.Seek(target); err != nil {
 					t.Fatal(err)
 				}
-				if at != wantAt {
-					t.Errorf("seek to %v landed at %v, want %v", target, at, wantAt)
-				}
 				got := readAll(t, f)
+				if len(got[0]) == 0 || got[0][0].PTS != wantAt || !got[0][0].Key {
+					t.Errorf("seek to %v did not land on the keyframe at %v", target, wantAt)
+				}
 				checkPackets(t, "video after seek", got[0], want.video[key:], time.Millisecond)
 				if len(got[1]) == 0 {
 					t.Fatalf("seek to %v: no audio after", target)
@@ -317,7 +316,7 @@ func FuzzOpen(f *testing.F) {
 				break
 			}
 		}
-		if _, err := file.Seek(time.Second); err != nil {
+		if err := file.Seek(time.Second); err != nil {
 			return
 		}
 		for range 100 {

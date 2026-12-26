@@ -69,8 +69,7 @@ type DesktopNotifier struct {
 func (d DesktopNotifier) Tell(ctx context.Context, n Note) error {
 	call, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	_, err := d.Sender.Send(call, n.notice())
-	return err
+	return d.Sender.Send(call, n.notice())
 }
 
 // Offer posts n with its actions.

@@ -61,13 +61,12 @@ func TestReadsALAC(t *testing.T) {
 				t.Errorf("%s: packet %d of %d bytes at %v (key %v), want the %d coded at %v", name, i, len(got.Data), got.PTS, got.Key, len(p.Packets[i]), want)
 			}
 		}
-		at, err := f.Seek(packetTime + time.Millisecond)
-		if err != nil {
+		if err := f.Seek(packetTime + time.Millisecond); err != nil {
 			t.Fatal(err)
 		}
 		next, err := f.ReadPacket()
-		if err != nil || at != packetTime || next.PTS != packetTime || !bytes.Equal(next.Data, p.Packets[1]) {
-			t.Errorf("%s: a seek into the second packet landed at %v on a packet at %v: %v", name, at, next.PTS, err)
+		if err != nil || next.PTS != packetTime || !bytes.Equal(next.Data, p.Packets[1]) {
+			t.Errorf("%s: a seek into the second packet landed on a packet at %v: %v", name, next.PTS, err)
 		}
 	}
 }
@@ -136,7 +135,7 @@ func FuzzOpenALAC(f *testing.F) {
 				break
 			}
 		}
-		if _, err := file.Seek(50 * time.Millisecond); err != nil {
+		if err := file.Seek(50 * time.Millisecond); err != nil {
 			return
 		}
 		_, _ = file.ReadPacket()

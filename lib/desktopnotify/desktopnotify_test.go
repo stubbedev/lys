@@ -13,9 +13,9 @@ import (
 
 func TestSendDeliversToTheDaemon(t *testing.T) {
 	bus, d := fdnotifytest.StartDaemon(t)
-	id, err := NewSender(bus.Conn(t)).Send(context.Background(), Notice{AppName: "Messages", Summary: "Alice", Body: "Lunch?", Icon: stock.HelpAbout})
-	if err != nil || id != fdnotifytest.DaemonID {
-		t.Fatalf("Send = %d, %v; want the daemon's %d", id, err, fdnotifytest.DaemonID)
+	err := NewSender(bus.Conn(t)).Send(context.Background(), Notice{AppName: "Messages", Summary: "Alice", Body: "Lunch?", Icon: stock.HelpAbout})
+	if err != nil {
+		t.Fatal(err)
 	}
 	if got := d.Last(t); got.AppName != "Messages" || got.Icon != stock.HelpAbout || got.Summary != "Alice" || got.Body != "Lunch?" || got.Timeout != -1 {
 		t.Errorf("the daemon got %+v", got)
@@ -24,7 +24,7 @@ func TestSendDeliversToTheDaemon(t *testing.T) {
 
 func TestSendWithoutADaemonErrors(t *testing.T) {
 	bus := dbustest.Start(t)
-	if _, err := NewSender(bus.Conn(t)).Send(context.Background(), Notice{AppName: "Messages", Summary: "s"}); err == nil {
+	if err := NewSender(bus.Conn(t)).Send(context.Background(), Notice{AppName: "Messages", Summary: "s"}); err == nil {
 		t.Error("no daemon on the bus: want an error")
 	}
 }
@@ -42,7 +42,7 @@ func TestANoticeCarriesOnlyTheHintsItHas(t *testing.T) {
 		"critical": {Notice{Urgency: fdnotify.UrgencyCritical}, map[string]any{fdnotify.UrgencyHint: byte(2)}},
 		"about":    {Notice{Ref: "lys-mail:message:7"}, map[string]any{fdnotify.RefHint: "lys-mail:message:7"}},
 	} {
-		if _, err := sender.Send(context.Background(), c.notice); err != nil {
+		if err := sender.Send(context.Background(), c.notice); err != nil {
 			t.Fatal(err)
 		}
 		got := d.Last(t).Hints

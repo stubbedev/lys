@@ -50,15 +50,15 @@ func (f *fakeNotifier) asks() []sent {
 	return slices.Clone(f.asked)
 }
 
-func (f *fakeNotifier) Send(_ context.Context, n desktopnotify.Notice) (uint32, error) {
+func (f *fakeNotifier) Send(_ context.Context, n desktopnotify.Notice) error {
 	if n.Urgency != fdnotify.UrgencyCritical {
-		return 0, fmt.Errorf("the alert %q is not critical", n.Summary)
+		return fmt.Errorf("the alert %q is not critical", n.Summary)
 	}
 	summary, body, icon := n.Summary, n.Body, n.Icon
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sent = append(f.sent, sent{summary, body, icon})
-	return uint32(len(f.sent)), nil
+	return nil
 }
 
 func (f *fakeNotifier) all() []sent {
