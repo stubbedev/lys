@@ -52,7 +52,11 @@ func Private(t *testing.T) (config, runtime string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Logf("remove lys-wm's private home: %v", err)
+		}
+	})
 	config = filepath.Join(dir, "config")
 	runtime = filepath.Join(dir, "run")
 	if err := os.Mkdir(runtime, 0o700); err != nil {
@@ -126,7 +130,9 @@ func Start(t *testing.T, config string) *Session {
 			return
 		}
 		stopped = true
-		_ = cmd.Process.Signal(os.Interrupt)
+		if err := cmd.Process.Signal(os.Interrupt); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			t.Logf("interrupt lys-wm: %v", err)
+		}
 		var err error
 		select {
 		case <-exited:

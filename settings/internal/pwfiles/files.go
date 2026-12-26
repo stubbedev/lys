@@ -61,12 +61,7 @@ func TakeLock(ctx context.Context, dir string) (*Lock, error) {
 }
 
 // Unlock releases the lock.
-func (l *Lock) Unlock() error {
-	if err := l.f.Close(); err != nil {
-		return fmt.Errorf("pwfiles: release %s: %w", l.f.Name(), err)
-	}
-	return nil
-}
+func (l *Lock) Unlock() { _ = l.f.Close() }
 
 const backupSuffix = "-"
 

@@ -374,7 +374,7 @@ func TestLockedAccountFilesAreBusyAndChangeNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = held.Unlock() }()
+	defer held.Unlock()
 	before := m.snapshot(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()

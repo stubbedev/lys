@@ -182,7 +182,7 @@ func TestTheLockExcludesAnotherHolderUntilItIsReleased(t *testing.T) {
 	defer cancel()
 	if l, err := TakeLock(ctx, dir); !errors.Is(err, ErrLocked) {
 		if l != nil {
-			_ = l.Unlock()
+			l.Unlock()
 		}
 		t.Fatalf("a second holder: %v, want %v", err, ErrLocked)
 	}
@@ -190,13 +190,11 @@ func TestTheLockExcludesAnotherHolderUntilItIsReleased(t *testing.T) {
 	go func() {
 		l, err := TakeLock(t.Context(), dir)
 		if err == nil {
-			err = l.Unlock()
+			l.Unlock()
 		}
 		got <- err
 	}()
-	if err := held.Unlock(); err != nil {
-		t.Fatal(err)
-	}
+	held.Unlock()
 	select {
 	case err := <-got:
 		if err != nil {

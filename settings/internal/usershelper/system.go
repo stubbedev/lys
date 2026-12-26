@@ -89,7 +89,7 @@ func (s system) change(ctx context.Context, uid uint32, r accounts.Request) *acc
 	if err != nil {
 		return failed(err)
 	}
-	defer func() { _ = lock.Unlock() }()
+	defer lock.Unlock()
 	files, err := pwfiles.Load(s.etc)
 	if err != nil {
 		return failed(err)
