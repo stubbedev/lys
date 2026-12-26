@@ -6,14 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/internal/mailbox"
@@ -94,13 +97,12 @@ type InstanceConfig struct {
 // or an inert holder when multiple instances are allowed. The zero
 // value is not usable; ClaimInstance builds one.
 type Instance struct {
-	cfg  InstanceConfig
-	path string
-	ln   net.Listener
-	mu   sync.Mutex
-	app  *Application
-	id   int
-	box  mailbox.Box[Invocation]
+	cfg InstanceConfig
+	ln  net.Listener
+	mu  sync.Mutex
+	app *Application
+	id  int
+	box mailbox.Box[Invocation]
 }
 
 // invocationWire is the on-socket form of Invocation.
@@ -134,20 +136,26 @@ func ClaimInstance(cfg InstanceConfig, inv Invocation) (*Instance, bool, error) 
 	if err != nil {
 		return nil, false, err
 	}
-	if forwardInvocation(path, inv) {
+	switch err := forwardInvocation(path, inv); {
+	case err == nil:
 		return nil, false, nil
+	case !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ECONNREFUSED):
+		logutil.L().Warn("app: the instance holding the socket took no invocation; taking the socket over", "app", cfg.AppID, "err", err)
 	}
-	os.Remove(path) //nolint:gosec,errcheck // reclaiming a stale socket: nothing to do when it is gone
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, false, fmt.Errorf("app: reclaim a stale instance socket: %w", err)
+	}
 	ln, err := net.Listen("unix", path)
 	if err != nil {
 		// Another process won the claim race while we cleaned the
 		// stale socket: fall back to forwarding.
-		if forwardInvocation(path, inv) {
+		forwardErr := forwardInvocation(path, inv)
+		if forwardErr == nil {
 			return nil, false, nil
 		}
-		return nil, false, fmt.Errorf("app: claim instance socket: %w", err)
+		return nil, false, fmt.Errorf("app: claim instance socket: %w", errors.Join(err, forwardErr))
 	}
-	ins := &Instance{cfg: cfg, path: path, ln: ln}
+	ins := &Instance{cfg: cfg, ln: ln}
 	debug.Log("shell", "instance %s: primary", cfg.AppID)
 	go ins.accept()
 	return ins, true, nil
@@ -237,51 +245,81 @@ func (ins *Instance) receive(inv Invocation) {
 	}
 }
 
-// accept serves secondaries until the listener closes: one forwarded
-// invocation per connection, acknowledged after queueing so the
-// secondary can tell a forward from a dead socket. The order matters:
-// once the secondary holds the ack the invocation must already be in
-// the mailbox, or a Bind or pump that the ack happens-before can miss
-// it and the hooks fire a loop iteration late.
+// accept serves secondaries until the listener closes, one forwarded
+// invocation per connection, each on its own so that one that stalls
+// keeps no other waiting.
 func (ins *Instance) accept() {
 	for {
 		conn, err := ins.ln.Accept()
 		if err != nil {
+			if !errors.Is(err, net.ErrClosed) {
+				logutil.L().Warn("app: no more forwarded invocations arrive", "app", ins.cfg.AppID, "err", err)
+			}
 			return
 		}
-		inv, err := readInvocation(conn)
-		if err == nil {
-			ins.receive(inv)
-			_, _ = conn.Write([]byte{'k'})
-		}
-		_ = conn.Close()
+		go func() {
+			if err := ins.serve(conn); err != nil {
+				logutil.L().Warn("app: a forwarded invocation failed", "app", ins.cfg.AppID, "err", err)
+			}
+		}()
 	}
 }
 
+// serve takes the invocation conn forwards, acknowledged after queueing
+// so the secondary can tell a forward from a dead socket. The order
+// matters: once the secondary holds the ack the invocation must already
+// be in the mailbox, or a Bind or pump that the ack happens-before can
+// miss it and the hooks fire a loop iteration late.
+func (ins *Instance) serve(conn net.Conn) error {
+	defer func() { _ = conn.Close() }()
+	if err := conn.SetDeadline(time.Now().Add(forwardTimeout)); err != nil {
+		return fmt.Errorf("bound its connection: %w", err)
+	}
+	inv, err := readInvocation(conn)
+	if err != nil {
+		return fmt.Errorf("read it: %w", err)
+	}
+	ins.receive(inv)
+	if _, err := conn.Write([]byte{'k'}); err != nil {
+		return fmt.Errorf("acknowledge it: %w", err)
+	}
+	return nil
+}
+
+// stop closes the listener, which unlinks its socket.
 func (ins *Instance) stop() {
 	ins.box.Stop()
-	if ins.ln != nil {
-		_ = ins.ln.Close()
-		_ = os.Remove(ins.path)
+	if ins.ln == nil {
+		return
+	}
+	if err := ins.ln.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+		logutil.L().Warn("app: close the instance socket", "app", ins.cfg.AppID, "err", err)
 	}
 }
 
-// forwardInvocation offers the primary this run's invocation: true when
-// a primary took it, false when nobody holds the AppID (or the holder
-// never answered - a stale socket the caller may reclaim).
-func forwardInvocation(path string, inv Invocation) bool {
+// forwardTimeout bounds one forwarded invocation on either side.
+const forwardTimeout = time.Second
+
+// forwardInvocation offers the primary this run's invocation. It fails
+// with fs.ErrNotExist or ECONNREFUSED when nobody holds the AppID, and
+// otherwise when the holder never took it.
+func forwardInvocation(path string, inv Invocation) error {
 	conn, err := net.DialTimeout("unix", path, 250*time.Millisecond)
 	if err != nil {
-		return false
+		return fmt.Errorf("app: reach the instance: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
-	_ = conn.SetDeadline(time.Now().Add(time.Second))
+	if err := conn.SetDeadline(time.Now().Add(forwardTimeout)); err != nil {
+		return fmt.Errorf("app: bound the forward to the instance: %w", err)
+	}
 	if err := writeInvocation(conn, inv); err != nil {
-		return false
+		return fmt.Errorf("app: forward to the instance: %w", err)
 	}
 	ack := make([]byte, 1)
-	_, err = io.ReadFull(conn, ack)
-	return err == nil
+	if _, err := io.ReadFull(conn, ack); err != nil {
+		return fmt.Errorf("app: hear from the instance: %w", err)
+	}
+	return nil
 }
 
 func writeInvocation(conn net.Conn, inv Invocation) error {

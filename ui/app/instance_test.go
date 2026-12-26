@@ -1,47 +1,29 @@
 package app
 
 import (
+	"bytes"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
-// feedForward hands the primary a forwarded invocation the way a
-// secondary process would: dial, write, wait for the ack.
+// feedForward hands the primary a forwarded invocation as a secondary
+// process does.
 func feedForward(t *testing.T, ins *Instance, inv Invocation) {
 	t.Helper()
-	conn, err := net.Dial("unix", ins.path)
-	if err != nil {
-		t.Fatalf("dial instance socket: %v", err)
+	if err := forwardInvocation(ins.ln.Addr().String(), inv); err != nil {
+		t.Fatal(err)
 	}
-	defer func() { _ = conn.Close() }()
-	if err := writeInvocation(conn, inv); err != nil {
-		t.Fatalf("write invocation: %v", err)
-	}
-	ack := make([]byte, 1)
-	if _, err := readFullDeadline(conn, ack); err != nil {
-		t.Fatalf("no ack from primary: %v", err)
-	}
-}
-
-func readFullDeadline(conn net.Conn, buf []byte) (int, error) {
-	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	total := 0
-	for total < len(buf) {
-		n, err := conn.Read(buf[total:])
-		total += n
-		if err != nil {
-			return total, err
-		}
-	}
-	return total, nil
 }
 
 // TestClaimTwoProcessesOneWins is the single-instance acceptance with
@@ -144,6 +126,70 @@ func TestClaimReclaimsStaleSocket(t *testing.T) {
 	ins.Close()
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Error("Close left the instance socket behind")
+	}
+}
+
+// A holder that answers the socket and takes no invocation loses it to
+// the next claim, which says so; a socket nobody holds is taken over in
+// silence.
+func TestClaimSaysWhenItTakesASocketFromItsHolder(t *testing.T) {
+	const appID = "dev.stubbe.test.takeover"
+	for _, tc := range []struct {
+		name string
+		held bool
+	}{{"held", true}, {"stale", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			wltest.RuntimeDir(t)
+			var log bytes.Buffer
+			logutil.Set(slog.New(slog.NewTextHandler(&log, nil)))
+			t.Cleanup(func() { logutil.Set(nil) })
+			path, err := instanceSocketPath(xdg.OS, appID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			holder, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			holder.SetUnlinkOnClose(false)
+			if tc.held {
+				t.Cleanup(func() { _ = holder.Close() })
+				go func() {
+					if conn, err := holder.Accept(); err == nil {
+						_ = conn.Close()
+					}
+				}()
+			} else if err := holder.Close(); err != nil {
+				t.Fatal(err)
+			}
+			ins, primary, err := ClaimInstance(InstanceConfig{AppID: appID}, Invocation{})
+			if err != nil || !primary {
+				t.Fatalf("claim: primary=%v err=%v", primary, err)
+			}
+			ins.Close()
+			if said := strings.Contains(log.String(), "took no invocation"); said != tc.held {
+				t.Errorf("the claim logged %q", log.String())
+			}
+		})
+	}
+}
+
+// A secondary that connects and stalls keeps no other from forwarding.
+func TestAStalledSecondaryHoldsNoOtherUp(t *testing.T) {
+	wltest.RuntimeDir(t)
+	ins, primary, err := ClaimInstance(InstanceConfig{AppID: "dev.stubbe.test.stall"}, Invocation{})
+	if err != nil || !primary {
+		t.Fatalf("claim: primary=%v err=%v", primary, err)
+	}
+	t.Cleanup(ins.Close)
+	stalled, err := net.Dial("unix", ins.ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = stalled.Close() })
+	feedForward(t, ins, Invocation{Args: []string{"next"}})
+	if got := ins.box.Take(); len(got) != 1 || got[0].Args[0] != "next" {
+		t.Errorf("the primary took %+v, want the one that forwarded", got)
 	}
 }
 

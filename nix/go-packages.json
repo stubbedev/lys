@@ -22216,6 +22216,7 @@
       "strings",
       "sync",
       "sync/atomic",
+      "syscall",
       "time",
       "unicode/utf8"
     ],
@@ -22254,7 +22255,6 @@
       "os/exec",
       "regexp",
       "runtime/debug",
-      "syscall",
       "testing",
       "weak"
     ]
