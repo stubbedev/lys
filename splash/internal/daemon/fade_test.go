@@ -264,6 +264,27 @@ func (r *run) vblanksUntilShown(t *testing.T) {
 	}
 }
 
+// vblanksUntil gives every frame the splash presents its vblank until done
+// is closed: a splash that draws slowly may present more after the test saw
+// the screen still.
+func (r *run) vblanksUntil(t *testing.T, done <-chan struct{}) {
+	t.Helper()
+	ended := func() bool {
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	}
+	for !ended() {
+		waittest.Until(t, func() bool { return ended() || !r.screen().Shown() }, "an answer, or another frame to show")
+		if !r.screen().Shown() {
+			r.vblank(t)
+		}
+	}
+}
+
 func TestAQuitBeforeTheResetIsAnsweredOnceTheFadedFrameIsOnScreen(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []Mode{Shutdown, Reboot, Kexec} {
@@ -286,11 +307,20 @@ func TestAQuitBeforeTheResetIsAnsweredOnceTheFadedFrameIsOnScreen(t *testing.T) 
 			if got, err := protocol.ReadResponse(c); !errors.Is(err, os.ErrDeadlineExceeded) {
 				t.Fatalf("answered %#v (err %v) while the leave's last frame waits for its vblank, want no answer until it is on screen", got, err)
 			}
-			if err := c.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			if err := c.SetReadDeadline(time.Time{}); err != nil {
 				t.Fatal(err)
 			}
-			r.vblanksUntilShown(t)
-			expect(t, c, protocol.Ack{})
+			var got protocol.Response
+			var readErr error
+			answered := make(chan struct{})
+			go func() {
+				defer close(answered)
+				got, readErr = protocol.ReadResponse(c)
+			}()
+			r.vblanksUntil(t, answered)
+			if got != (protocol.Ack{}) || readErr != nil {
+				t.Fatalf("answered %#v (err %v) once the leave's last frame was on screen, want an acknowledgement", got, readErr)
+			}
 			if !bytes.Equal(r.screen().picture(), lysPicture(t)) {
 				t.Error("the frame on screen once the quit is answered is not the logo alone")
 			}
