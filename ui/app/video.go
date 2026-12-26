@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/dmabufwl"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/udmabuf"
@@ -426,7 +427,9 @@ func (s *videoSurface) Close() {
 	s.close(func() {
 		for i, m := range s.mem {
 			if m != nil {
-				_ = m.close()
+				if err := m.close(); err != nil {
+					logutil.L().Warn("app: free a video buffer's memory", "err", err)
+				}
 				s.mem[i] = nil
 			}
 		}

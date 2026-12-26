@@ -1,8 +1,13 @@
 package app
 
 import (
+	"bytes"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/logutil"
 )
 
 func TestASurfaceFadeScalesTheAppsOpacity(t *testing.T) {
@@ -38,5 +43,32 @@ func TestARefusedSurfaceFadeIsNotKept(t *testing.T) {
 	}
 	if v, set := o.value(); set || v != 1 {
 		t.Errorf("a refused fade left opacity %v (set %v)", v, set)
+	}
+}
+
+func TestARebuiltSurfaceSaysWhenItLosesItsOpacity(t *testing.T) {
+	refused := errors.New("no alpha modifier")
+	faded := surfaceOpacity{}
+	faded.setApp(0.5)
+	for name, tc := range map[string]struct {
+		opacity surfaceOpacity
+		answer  error
+		sent    int
+		said    bool
+	}{
+		"never set": {answer: refused},
+		"taken":     {opacity: faded, sent: 1},
+		"refused":   {opacity: faded, answer: refused, sent: 1, said: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var log bytes.Buffer
+			logutil.Set(slog.New(slog.NewTextHandler(&log, nil)))
+			t.Cleanup(func() { logutil.Set(nil) })
+			sent := 0
+			restoreOpacity(tc.opacity, func(surfaceOpacity) error { sent++; return tc.answer })
+			if sent != tc.sent || strings.Contains(log.String(), refused.Error()) != tc.said {
+				t.Errorf("sent %d times, logged %q", sent, log.String())
+			}
+		})
 	}
 }

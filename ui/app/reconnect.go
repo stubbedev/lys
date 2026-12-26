@@ -271,9 +271,7 @@ func (a *Application) rebuildToplevel(old *hostWindow) error {
 	if state.Fullscreen {
 		w.Fullscreen()
 	}
-	if _, set := w.opacity.value(); set {
-		_ = w.sendOpacity(w.opacity)
-	}
+	restoreOpacity(w.opacity, w.sendOpacity)
 	return nil
 }
 
@@ -294,9 +292,7 @@ func (a *Application) rebuildLayer(old *hostWindow) error {
 	if err := a.carryOver(old, hw); err != nil {
 		return fmt.Errorf("app: rebuild layer %q: %w", cfg.Namespace, err)
 	}
-	if _, set := l.opacity.value(); set {
-		_ = l.sendOpacity(l.opacity)
-	}
+	restoreOpacity(l.opacity, l.sendOpacity)
 	return nil
 }
 

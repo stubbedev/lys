@@ -1329,6 +1329,12 @@ var ErrNotInTree = errors.New("widget: not in the focused tree")
 // ErrNotInTree, leaving focus where it was; nil clears focus.
 func (r *Router) SetFocus(w Widget) error { return r.setFocus(w, false) }
 
+// ClearFocus leaves no widget focused.
+func (r *Router) ClearFocus() {
+	setFocusStyle(r.focus, nil, false)
+	r.focusLanded(nil, false)
+}
+
 // SetFocusLike moves keyboard focus to w as SetFocus does, showing its
 // ring (:focus-visible) when from shows one: focus a program moves on
 // from a keyboard-focused widget stays keyboard focus, as browsers
@@ -1340,8 +1346,7 @@ func (r *Router) SetFocusLike(w, from Widget) error {
 
 func (r *Router) setFocus(w Widget, visible bool) error {
 	if w == nil {
-		setFocusStyle(r.focus, nil, false)
-		r.focusLanded(nil, false)
+		r.ClearFocus()
 		return nil
 	}
 	if !isFocusable(w) {

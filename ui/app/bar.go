@@ -158,7 +158,7 @@ func (w *BarWindow) WalkKeyboard(done func()) error {
 		w.walkDone()
 	}
 	w.walkDone = done
-	_ = hw.router.SetFocus(nil)
+	hw.router.ClearFocus()
 	hw.router.FocusNext()
 	w.requestFrame()
 	return nil
@@ -201,7 +201,7 @@ func (w *BarWindow) walkKey(a Accel) bool {
 func (w *BarWindow) endWalk(hw *hostWindow) {
 	done := w.walkDone
 	w.walkDone = nil
-	_ = hw.router.SetFocus(nil)
+	hw.router.ClearFocus()
 	if err := w.holdKeyboard(w.LayerWindow.cfg.Keyboard); err != nil {
 		logutil.L().Warn("app: bar: give the keyboard back", "err", err)
 	}

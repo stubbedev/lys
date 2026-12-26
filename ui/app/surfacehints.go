@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 
+	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/ui/internal/window"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -151,12 +152,16 @@ func (l *LayerWindow) requestFrame() {
 	}
 }
 
-// Bell rings the system bell for host (nil: the application's).
-func (a *Application) Bell(host Host) error {
-	if host == nil {
-		return a.sess.Bell(nil)
+// Bell rings the system bell for host (nil: the application's); a
+// compositor without one stays silent.
+func (a *Application) Bell(host Host) {
+	var surf *wl.Surface
+	if host != nil {
+		surf = host.HostSurface()
 	}
-	return a.sess.Bell(host.HostSurface())
+	if err := a.sess.Bell(surf); err != nil && !errors.Is(err, wlsession.ErrProtocolUnavailable) {
+		logutil.L().Warn("app: ring the system bell", "err", err)
+	}
 }
 
 // ringFor is the widget error bell: it rings the window holding w, or the
@@ -164,14 +169,14 @@ func (a *Application) Bell(host Host) error {
 // compositor marks.
 func (a *Application) ringFor(w widget.Widget) {
 	if op := a.popoverOf(w); op != nil {
-		_ = a.Bell(op.host)
+		a.Bell(op.host)
 		return
 	}
 	if hw := a.windowOf(w); hw != nil {
-		_ = a.Bell(hw.host)
+		a.Bell(hw.host)
 		return
 	}
-	_ = a.Bell(nil)
+	a.Bell(nil)
 }
 
 func (a *Application) fadeSurface(root widget.Widget, alpha float64) bool {

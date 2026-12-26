@@ -67,8 +67,6 @@ func TestSurfaceHintsWithoutProtocol(t *testing.T) {
 	if err := win.SetOpacity(0.5); !errors.Is(err, wlsession.ErrProtocolUnavailable) {
 		t.Errorf("opacity: %v", err)
 	}
-	if err := a.Bell(nil); !errors.Is(err, wlsession.ErrProtocolUnavailable) {
-		t.Errorf("bell: %v", err)
-	}
+	a.Bell(nil)
 	a.ringFor(widget.NewBox(widget.Row, 0, 0))
 }

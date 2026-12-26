@@ -226,7 +226,7 @@ func (n *Notifier) dialAndProbe() {
 	}
 	mode := n.probe(bus)
 	if mode == transportNone {
-		_ = bus.Close()
+		n.release(bus, nil)
 		return
 	}
 	unwatch := n.subscribe(bus, mode)
@@ -313,7 +313,9 @@ func (n *Notifier) release(bus Bus, unwatch func() error) {
 			logutil.L().Debug("notify: stop watching the signals", "err", err)
 		}
 	}
-	_ = bus.Close()
+	if err := bus.Close(); err != nil {
+		logutil.L().Debug("notify: close the session bus", "err", err)
+	}
 }
 
 // Notify queues nf for the worker and returns its id at once: generated
