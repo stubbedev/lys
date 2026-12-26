@@ -15592,8 +15592,10 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/fdtest",
       "lib/logind/logindtest",
+      "lib/logtest",
       "lib/portaldialogs",
       "lib/sockdir",
       "lib/testhome",

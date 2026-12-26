@@ -168,8 +168,7 @@ func run(o options) error {
 		}
 	})
 	if errors.Is(err, dbusx.ErrNameTaken) {
-		log.Printf("lys-secrets: %s is already served by %s; staying off", vault.ServiceName, holder(ctx, conn, vault.ServiceName))
-		return nil
+		return stayOff(ctx, conn)
 	}
 	if err != nil {
 		return err
@@ -244,6 +243,18 @@ func run(o options) error {
 	}
 	log.Printf("lys-secrets: serving %s and %s, unlock socket %s", secretbus.BusName, vault.ServiceName, sock)
 	control.Serve(ctx, ln, svc)
+	return nil
+}
+
+// stayOff leaves the vault, and the keyring with it, to the lys-secrets that
+// has its name. One that let go of it since is an error, as nothing would serve
+// the session's secrets then.
+func stayOff(ctx context.Context, conn *dbus.Conn) error {
+	owner, err := dbusx.NameOwner(ctx, conn, vault.ServiceName)
+	if err != nil {
+		return fmt.Errorf("the service that kept lys-secrets from its name: %w", err)
+	}
+	log.Printf("lys-secrets: %s is already served by %s; staying off", vault.ServiceName, owner)
 	return nil
 }
 

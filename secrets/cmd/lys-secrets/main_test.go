@@ -18,8 +18,10 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/sshagent"
@@ -259,6 +261,21 @@ func TestAnotherProviderKeepsTheName(t *testing.T) {
 	}
 	if first.cmd.ProcessState != nil {
 		t.Error("the first instance died")
+	}
+}
+
+func TestASecondServiceStaysOffOnlyWhileTheFirstServes(t *testing.T) {
+	bus := dbustest.Session(t)
+	first, second := bus.Conn(t), bus.Conn(t)
+	release := dbusxtest.Own(t, first, vault.ServiceName)
+	logs := logtest.Capture(t)
+	if err := stayOff(t.Context(), second); err != nil || !strings.Contains(logs.String(), "already served by "+first.Names()[0]) {
+		t.Fatalf("beside a running service: %v, logged %q", err, logs.String())
+	}
+	logs.Reset()
+	release()
+	if err := stayOff(t.Context(), second); !dbusx.Unowned(err) || logs.String() != "" {
+		t.Fatalf("once the service let go of its name: %v, logged %q", err, logs.String())
 	}
 }
 
