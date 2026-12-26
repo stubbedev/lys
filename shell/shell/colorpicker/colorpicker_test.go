@@ -107,7 +107,7 @@ func TestSavingTheHistoryReplacesTheFileWhole(t *testing.T) {
 	if err := saveHistory(path, []colorformat.RGB{{R: 1, G: 2, B: 3}}); err != nil {
 		t.Fatal(err)
 	}
-	old, err := os.Open(path) //nolint:gosec // the test's own file
+	old, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
