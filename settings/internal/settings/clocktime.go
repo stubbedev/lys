@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"slices"
@@ -81,7 +82,7 @@ func minuteChoices(step, current int) []int {
 
 type clockTimeEditor struct {
 	*widget.Box
-	slot       slot
+	slot       slot[daytime.Time]
 	avoid      func() (daytime.Time, bool)
 	step       int
 	hourLabels []string
@@ -92,7 +93,7 @@ type clockTimeEditor struct {
 	problem    *inlineState
 }
 
-func newClockTimeEditor(k *kit, s slot, name string, step int, avoid func() (daytime.Time, bool)) *clockTimeEditor {
+func newClockTimeEditor(k *kit, s slot[daytime.Time], name string, step int, avoid func() (daytime.Time, bool)) *clockTimeEditor {
 	t := locale.T()
 	e := &clockTimeEditor{Box: gapBox(widget.Column), slot: s, avoid: avoid, step: step, hourLabels: hourLabels(k)}
 	e.hour = widget.NewDropdown(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, -1)
@@ -114,20 +115,25 @@ func newClockTimeEditor(k *kit, s slot, name string, step int, avoid func() (day
 
 func anyClockTime() (daytime.Time, bool) { return daytime.Time{}, false }
 
-func clockTimeOf(s slot) func() (daytime.Time, bool) {
+// clockTimeSlot is the time of day at at, as HH:MM.
+func clockTimeSlot(at valuePlace) slot[daytime.Time] {
+	return mapped(slotOf[string](at), daytime.Parse, func(t daytime.Time) (string, error) { return t.String(), nil })
+}
+
+// clockTimeOf is the time s holds, false while it holds none.
+func clockTimeOf(s slot[daytime.Time]) func() (daytime.Time, bool) {
 	return func() (daytime.Time, bool) {
-		raw, _ := s.get().(string)
-		at, err := daytime.Parse(raw)
-		return at, err == nil
+		at, set, err := s.lookup()
+		return at, set && err == nil
 	}
 }
 
 func (e *clockTimeEditor) value() (daytime.Time, error) {
-	raw, ok := e.slot.get().(string)
-	if !ok {
-		return daytime.Time{}, fmt.Errorf("read the time of day: %v is not HH:MM", e.slot.get())
+	at, set, err := e.slot.lookup()
+	if err == nil && !set {
+		err = errors.New("no time of day is set")
 	}
-	return daytime.Parse(raw)
+	return at, err
 }
 
 func (e *clockTimeEditor) write() {
@@ -137,7 +143,7 @@ func (e *clockTimeEditor) write() {
 	}
 	at, err := daytime.At(e.hours[h], e.minutes[mi])
 	if err == nil {
-		err = e.slot.set(at.String())
+		err = e.slot.set(at)
 	}
 	e.refresh()
 	if err != nil {

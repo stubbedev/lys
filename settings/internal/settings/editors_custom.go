@@ -22,8 +22,11 @@ var (
 	customCards = customCardSpec()
 )
 
-func listOf(spec func(k *kit) listSpec) func(k *kit, s slot, _ config.FieldMeta) control {
-	return func(k *kit, s slot, _ config.FieldMeta) control { return newListEditor(k, s, spec(k)) }
+func listOf[E comparable](spec func(k *kit) listSpec[E]) func(k *kit, at valuePlace, _ config.FieldMeta) control {
+	return func(k *kit, at valuePlace, _ config.FieldMeta) control {
+		s := spec(k)
+		return newListEditor(k, s.slot(at), s)
+	}
 }
 
 // customItemKeys are a custom module definition's keys, as its Bar Item
@@ -41,15 +44,18 @@ func customItemKeys(f itemForm[config.CustomModuleDefinition]) barItemKeys {
 func customCardSpec() cardSpec {
 	f := customForm
 	fields := []cardField{
-		filled(f.group("settings-custom-bar", []string{"id"}, func(k *kit, slots []slot) control {
+		filled(f.group("settings-custom-bar", []string{"id"}, func(k *kit, slots []valuePlace) control {
+			id := slotOf[string](slots[0])
 			module := func() (config.BarModule, bool) {
-				id := slots[0].text()
+				id := id.shown()
 				return config.CustomModule(id), id != ""
 			}
 			return newBarItemHead(k, module, barItemPreview(k, module))
 		})),
 		filled(f.field("command")),
-		f.group("settings-custom-run", []string{"command"}, func(k *kit, slots []slot) control { return newCommandRun(k, slots[0], "settings-custom-run-empty") }),
+		f.group("settings-custom-run", []string{"command"}, func(k *kit, slots []valuePlace) control {
+			return newCommandRun(k, slotOf[string](slots[0]), "settings-custom-run-empty")
+		}),
 		f.field("mode"),
 		f.field("interval-ms"),
 		f.field("restart-policy"),
@@ -59,7 +65,7 @@ func customCardSpec() cardSpec {
 		f.field("hide-if-empty"),
 		f.with("icon-name", iconEditorOf),
 		filled(f.with("icon-names", listOf(iconListSpec))),
-		filled(f.with("icon-map", listOf(func(*kit) listSpec { return iconMapSpec() }))),
+		filled(f.with("icon-map", listOf(func(*kit) listSpec[pair] { return iconMapSpec() }))),
 	}
 	for _, p := range barItemSectionParts(customItemKeys(f), func(host) []actionChoice { return nil }) {
 		fields = append(fields, p.cardField(f))
@@ -80,12 +86,10 @@ func customCardSpec() cardSpec {
 	}
 }
 
-func beyondCards(v any, edited []string) []string {
-	items, _ := v.([]any)
+func beyondCards(items []map[string]any, edited []string) []string {
 	beyond := map[string]bool{}
 	for _, it := range items {
-		m, _ := it.(map[string]any)
-		for key, value := range m {
+		for key, value := range it {
 			if value != nil && !slices.Contains(edited, key) {
 				beyond[key] = true
 			}
@@ -96,7 +100,7 @@ func beyondCards(v any, edited []string) []string {
 
 type customModulesEditor struct {
 	*widget.Box
-	slot   slot
+	slot   slot[[]map[string]any]
 	edited []string
 	cards  *cardList
 	notice *widget.Label
@@ -106,14 +110,14 @@ type customModulesEditor struct {
 
 var customModulesRow rowOpt = func(r *rowSpec) {
 	r.fullWidth = true
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newCustomModulesEditor(k, s) }
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control { return newCustomModulesEditor(k, s) }
 }
 
-func newCustomModulesEditor(k *kit, s slot) *customModulesEditor {
-	e := &customModulesEditor{Box: gapBox(widget.Column), slot: s, edited: customCards.editedKeys()}
-	e.cards = newCardList(k, s, customCards)
+func newCustomModulesEditor(k *kit, s valuePlace) *customModulesEditor {
+	e := &customModulesEditor{Box: gapBox(widget.Column), slot: slotOf[[]map[string]any](s), edited: customCards.editedKeys()}
+	e.cards = newCardList(k, e.slot, customCards)
 	e.notice = k.note("")
-	e.raw = newYAMLEditor(k, s, "custom")
+	e.raw = newYAMLEditor(k, slotOf[any](s), "custom")
 	e.toggle = k.textModeToggle(func(bool) { e.refresh() })
 	e.Append(e.notice, false)
 	e.Append(e.cards, false)
@@ -127,7 +131,7 @@ func (e *customModulesEditor) dirtyBadge() *widget.Badge { return e.raw.dirtyBad
 
 func (e *customModulesEditor) refresh() {
 	t := locale.T()
-	beyond := beyondCards(e.slot.get(), e.edited)
+	beyond := beyondCards(e.slot.shown(), e.edited)
 	e.notice.SetVisible(len(beyond) > 0)
 	e.notice.SetText(t.Get("settings-custom-handwritten", i18n.Str("keys", strings.Join(beyond, ", "))))
 	e.toggle.SetVisible(len(beyond) == 0)
@@ -156,14 +160,14 @@ func runCustomCommand(command string) commandOutcome {
 type commandRun struct {
 	*widget.Box
 	k        *kit
-	command  slot
+	command  slot[string]
 	emptyKey string
 	output   *widget.Label
 	problem  *inlineState
 	runs     int
 }
 
-func newCommandRun(k *kit, command slot, emptyKey string) *commandRun {
+func newCommandRun(k *kit, command slot[string], emptyKey string) *commandRun {
 	c := &commandRun{Box: gapBox(widget.Column), k: k, command: command, emptyKey: emptyKey}
 	c.output = k.note("", "format-preview")
 	c.output.SetVisible(false)
@@ -178,7 +182,7 @@ func (c *commandRun) run() {
 	t := locale.T()
 	c.problem.Clear()
 	c.output.SetVisible(true)
-	command := c.command.text()
+	command := c.command.shown()
 	if command == "" {
 		c.output.SetText(t.Get("settings-custom-run-no-command"))
 		return

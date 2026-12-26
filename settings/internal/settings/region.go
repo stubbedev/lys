@@ -209,7 +209,7 @@ func regionFooter(k *kit) widget.Widget {
 	t := locale.T()
 	p := newSysPanel(k, localeName, localePath, symbolic.Globe)
 	lang := func() string {
-		for _, kv := range p.props.strs("Locale") {
+		for _, kv := range sysProp[[]string](p, "Locale") {
 			if v, ok := strings.CutPrefix(kv, posixlocale.LangEnv+"="); ok {
 				return v
 			}
@@ -229,15 +229,9 @@ func regionFooter(k *kit) widget.Widget {
 				p.do("SetLocale", []string{posixlocale.LangEnv + "=" + locales.names[i]}, interactive)
 			}
 		}
-		keymap := newChoiceEditor(k, slot{
-			get: func() any { return p.props.str("VConsoleKeymap") },
-			set: func(v any) error {
-				s, _ := v.(string)
-				p.do("SetVConsoleKeyboard", s, "", false, interactive)
-				return nil
-			},
-			unset: func() {},
-		}, choiceSpec{list: fixedChoices(keymaps), known: func(current string, items []choice) bool { return hasValue(items, current) }})
+		keymap := newChoiceEditor(k, keptSlot(func() string { return sysProp[string](p, "VConsoleKeymap") }, func(keymap string) {
+			p.do("SetVConsoleKeyboard", keymap, "", false, interactive)
+		}), choiceSpec{list: fixedChoices(keymaps), known: func(current string, items []choice) bool { return hasValue(items, current) }})
 		layout := k.label("", css.Caption, css.DimLabel)
 		copyLayout := k.secondaryButton(t.Get("settings-region-copy-layout"), func() {
 			kb := wmKeyboard(k)
@@ -253,7 +247,7 @@ func regionFooter(k *kit) widget.Widget {
 				language.show(i)
 			}
 			keymap.refresh()
-			layout.SetText(i18n.Detail(p.props.str("X11Layout"), p.props.str("X11Variant"), p.props.str("X11Options")))
+			layout.SetText(i18n.Detail(sysProp[string](p, "X11Layout"), sysProp[string](p, "X11Variant"), sysProp[string](p, "X11Options")))
 			showPreview()
 		}
 		p.refresh = refresh
@@ -283,6 +277,6 @@ func wmKeyboard(k *kit) keyboardNames {
 	if err != nil {
 		return keyboardNames{}
 	}
-	get := func(key string) string { s, _ := w.value("input.keyboard." + key).(string); return s }
+	get := func(key string) string { return slotAt[string](w, "input.keyboard."+key).shown() }
 	return keyboardNames{layout: get("layout"), model: get("model"), variant: get("variant"), options: get("options")}
 }

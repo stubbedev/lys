@@ -2,6 +2,7 @@ package settings
 
 import (
 	"cmp"
+	"fmt"
 	"log"
 	"slices"
 	"strings"
@@ -54,7 +55,7 @@ const (
 type fontEditor struct {
 	*widget.Box
 	k         *kit
-	slot      slot
+	slot      slot[string]
 	monospace bool
 	unset     string
 	label     *widget.Label
@@ -71,7 +72,7 @@ type loadedFamily struct {
 	err    error
 }
 
-func newFontEditor(k *kit, s slot, monospace bool) *fontEditor {
+func newFontEditor(k *kit, s slot[string], monospace bool) *fontEditor {
 	c := &fontEditor{Box: widget.NewBox(widget.Row, 0, 0), below: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, slot: s, monospace: monospace, unset: locale.T().Get("settings-choice-default")}
 	menu := widget.NewBox(widget.Row, 0, 0)
 	menu.SetElement("menubutton")
@@ -107,7 +108,7 @@ func (c *fontEditor) whenUnset(text string) {
 }
 
 func (c *fontEditor) refresh() {
-	family, _ := c.slot.get().(string)
+	family := c.slot.shown()
 	if family == "" {
 		c.label.SetText(c.unset)
 		c.shown = ""
@@ -143,8 +144,7 @@ func (c *fontEditor) open() {
 	if c.k.pickers == nil {
 		return
 	}
-	current, _ := c.slot.get().(string)
-	c.k.pickers.font(current, c.monospace, func(family string) { _ = c.slot.set(family) })
+	c.k.pickers.font(c.slot.shown(), c.monospace, func(family string) { c.slot.commit(c, family) })
 }
 
 // openPicker opens the popover build makes beside anchor. build gets
@@ -329,7 +329,7 @@ func (p *searchPicker) filter(query string) {
 // alpha).
 type colorEditor struct {
 	*widget.ColorButton
-	slot slot
+	slot slot[string]
 }
 
 // hexColorEditor is a row's color: its hex, then its button, so a
@@ -341,7 +341,7 @@ type hexColorEditor struct {
 	hex    *widget.Label
 }
 
-func newHexColorEditor(k *kit, s slot) *hexColorEditor {
+func newHexColorEditor(k *kit, s slot[string]) *hexColorEditor {
 	c := &hexColorEditor{Box: gapBox(widget.Row), button: colorButton(k, s), hex: k.label("", css.Monospace, css.DimLabel)}
 	c.AppendAligned(c.hex, false, widget.AlignCenter)
 	c.AppendAligned(c.button, false, widget.AlignCenter)
@@ -356,19 +356,19 @@ func (c *hexColorEditor) refresh() {
 
 // colorButton is the editor before it read its value: the color-value
 // control shows it only over a hex.
-func colorButton(k *kit, s slot) *colorEditor {
+func colorButton(k *kit, s slot[string]) *colorEditor {
 	c := &colorEditor{ColorButton: widget.NewColorButton(widget.TextFace{Font: k.face, Px: k.textPx()}, 0), slot: s}
-	c.OnColorSet = func(col render.Color) { _ = c.slot.set(styling.HexRGBA(col)) }
+	c.OnColorSet = func(col render.Color) { c.slot.commit(c, styling.HexRGBA(col)) }
 	return c
 }
 
-// refresh shows the stored hex; a value that is no hex color is
-// logged, the button keeping what it showed.
+// refresh shows the stored hex; for a value that is no hex color the
+// button keeps what it showed.
 func (c *colorEditor) refresh() {
-	s, _ := c.slot.get().(string)
+	s := c.slot.shown()
 	col, ok := styling.ParseHex(s)
 	if !ok {
-		log.Printf("settings: color editor: %q is no hex color", s)
+		c.slot.unread(fmt.Errorf("%q is no hex color", s))
 		return
 	}
 	c.SetColor(col)
@@ -401,11 +401,11 @@ var (
 	folderPaths = pathKind{placeholder: "settings-folder-path-placeholder", browse: (*kit).folderButton}
 )
 
-func newFileEditor(k *kit, s slot) *fileEditor { return newPathEditor(k, s, filePaths) }
+func newFileEditor(k *kit, s slot[string]) *fileEditor { return newPathEditor(k, s, filePaths) }
 
-func newFolderEditor(k *kit, s slot) *fileEditor { return newPathEditor(k, s, folderPaths) }
+func newFolderEditor(k *kit, s slot[string]) *fileEditor { return newPathEditor(k, s, folderPaths) }
 
-func newPathEditor(k *kit, s slot, kind pathKind) *fileEditor {
+func newPathEditor(k *kit, s slot[string], kind pathKind) *fileEditor {
 	c := &fileEditor{Box: gapBox(widget.Row), entry: newText(k, s, false)}
 	c.entry.SetWidthChars(pathEntryChars, pathEntryChars)
 	c.entry.SetEllipsize(widget.EllipsizeMiddle)
@@ -440,20 +440,21 @@ type folderItem struct {
 	value *string
 }
 
-func (f folderItem) itemValue() any { return *f.value }
+func (f folderItem) itemValue() string { return *f.value }
+
+func folderItemOf(k *kit, path string, changed func() error) listItem[string] {
+	return folderItem{newFolderEditor(k, stringSlot(&path, changed)), &path}
+}
 
 var folderList rowOpt = func(r *rowSpec) {
 	r.fullWidth = true
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-		return newListEditor(k, s, listSpec{
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		return newListEditor(k, slotOf[[]string](s), listSpec[string]{
 			addKey: "settings-browse-folder", rowClass: "string-list-row", reorder: true,
-			item: func(k *kit, v any, changed func()) listItem {
-				path, _ := v.(string)
-				return folderItem{newFolderEditor(k, stringSlot(&path, changed)), &path}
-			},
-			pick: func(_ widget.Widget, choose func(any)) {
+			item: folderItemOf,
+			pick: func(_ widget.Widget, choose func(string)) {
 				if k.pickers != nil {
-					k.pickers.openFolder(func(path string) { choose(path) })
+					k.pickers.openFolder(choose)
 				}
 			},
 		})
@@ -461,13 +462,17 @@ var folderList rowOpt = func(r *rowSpec) {
 }
 
 // filePath is a file picker row.
-var filePath = withEditor(func(k *kit, s slot, _ config.FieldMeta) control { return newFileEditor(k, s) })
+var filePath = withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control { return newFileEditor(k, slotOf[string](s)) })
 
 // fontRow is a font picker row; monoFontRow offers monospace
 // families only.
 var (
-	fontRow     = withEditor(func(k *kit, s slot, _ config.FieldMeta) control { return newFontEditor(k, s, false) })
-	monoFontRow = withEditor(func(k *kit, s slot, _ config.FieldMeta) control { return newFontEditor(k, s, true) })
+	fontRow = withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		return newFontEditor(k, slotOf[string](s), false)
+	})
+	monoFontRow = withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		return newFontEditor(k, slotOf[string](s), true)
+	})
 )
 
 // Icon picker geometry: the preview size (editors/icon's
@@ -512,14 +517,14 @@ func installedIconNames() []string {
 type iconEditor struct {
 	*widget.Box
 	k      *kit
-	slot   slot
+	slot   slot[string]
 	btn    *widget.Button
 	icon   *iconPreview
 	picker *iconPicker
 	cell   func(name string) widget.Widget
 }
 
-func newIconEditor(k *kit, s slot) *iconEditor {
+func newIconEditor(k *kit, s slot[string]) *iconEditor {
 	c := &iconEditor{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s, cell: iconCell}
 	c.SetElement("menubutton")
 	c.AddClass("icon-picker-trigger")
@@ -533,7 +538,8 @@ func newIconEditor(k *kit, s slot) *iconEditor {
 // refresh shows the icon, or the image placeholder, and names it, or
 // "None", in the tooltip.
 func (c *iconEditor) refresh() {
-	name, shown := c.slot.text(), c.slot.text()
+	name := c.slot.shown()
+	shown := name
 	if name == "" {
 		name, shown = locale.T().Get("settings-icon-none"), symbolic.Image
 	}
@@ -547,7 +553,7 @@ func (c *iconEditor) open() {
 		return
 	}
 	openPicker(c.k, c.btn, func(name string) {
-		_ = c.slot.set(name)
+		c.slot.commit(c, name)
 		c.refresh()
 	}, func(pick func(string)) (*widget.Box, widget.Widget) {
 		c.picker = c.newPicker(pick)
@@ -578,7 +584,7 @@ type iconPicker struct {
 // selected.
 func (c *iconEditor) newPicker(pick func(string)) *iconPicker {
 	k, width := c.k, iconPickerWidth()
-	p := &iconPicker{all: k.iconNames(), current: c.slot.text(), pick: pick, cell: c.cell}
+	p := &iconPicker{all: k.iconNames(), current: c.slot.shown(), pick: pick, cell: c.cell}
 	root, contents := pickerFrame("icon-picker-popover")
 	contents.SetSizeRequest(width, 0)
 	contents.SetMaximumSize(width, 0)
@@ -642,6 +648,6 @@ func iconCell(name string) widget.Widget {
 }
 
 // iconRow is an icon picker row.
-var iconRow = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-	return newIconEditor(k, s)
+var iconRow = withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+	return newIconEditor(k, slotOf[string](s))
 })

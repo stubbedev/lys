@@ -25,7 +25,7 @@ const (
 )
 
 var wallpaperGridRow rowOpt = func(r *rowSpec) {
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newWallpaperGrid(k, s) }
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control { return newWallpaperGrid(k, slotOf[string](s)) }
 }
 
 func cachedThumb(thumbs *thumbnail.Thumbnailer, db *mime.Database) func(path string) wallpaperThumb {
@@ -49,7 +49,7 @@ type pictureListing struct {
 type wallpaperGrid struct {
 	*widget.Box
 	k        *kit
-	slot     slot
+	slot     slot[string]
 	path     *fileEditor
 	under    *widget.Box
 	grid     *widget.FlowBox
@@ -64,7 +64,7 @@ type wallpaperGrid struct {
 	closed   bool
 }
 
-func newWallpaperGrid(k *kit, s slot) *wallpaperGrid {
+func newWallpaperGrid(k *kit, s slot[string]) *wallpaperGrid {
 	pictures, unfound := wallpaper.PicturesDir(xdg.OS)
 	g := &wallpaperGrid{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s, pictures: pictures, unfound: unfound}
 	g.AddClass("wallpaper-grid")
@@ -94,10 +94,7 @@ func (g *wallpaperGrid) close() {
 	g.thumbs.close()
 }
 
-func (g *wallpaperGrid) current() string {
-	p, _ := g.slot.get().(string)
-	return p
-}
+func (g *wallpaperGrid) current() string { return g.slot.shown() }
 
 func (g *wallpaperGrid) refresh() {
 	g.path.refresh()
@@ -155,9 +152,7 @@ func (g *wallpaperGrid) paintThumbs() {
 }
 
 func (g *wallpaperGrid) choose(path string) {
-	if g.slot.set(path) != nil {
-		return
-	}
+	g.slot.commit(g, path)
 	g.refresh()
 }
 

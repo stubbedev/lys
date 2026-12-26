@@ -15,8 +15,8 @@ import (
 func TestAnUnsetWMColourWithoutADefaultReadsNone(t *testing.T) {
 	k, _, _, _ := wmKit(t, "")
 	var stored any
-	s := slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() { stored = nil }}
-	c := wmColorEditor(k, s, true)
+	s := memoryPlace(&stored, nil)
+	c := wmColorEditor(k, slotOf[string](s), true)
 	if got := c.ids[c.drop.Selected()]; got != colorUnset || c.swatch.Visible() {
 		t.Fatalf("an unset tint shows row %q, the colour button %v", got, c.swatch.Visible())
 	}
@@ -31,7 +31,7 @@ func TestAnUnsetWMColourWithoutADefaultReadsNone(t *testing.T) {
 	if stored != nil || c.swatch.Visible() {
 		t.Errorf("picking None left %v, the colour button %v", stored, c.swatch.Visible())
 	}
-	if withDefault := newWMColorEditor(k, s); slices.Contains(withDefault.ids, colorUnset) {
+	if withDefault := newWMColorEditor(k, slotOf[string](s)); slices.Contains(withDefault.ids, colorUnset) {
 		t.Error("a colour with a default lists None")
 	}
 }

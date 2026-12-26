@@ -46,7 +46,7 @@ func alertList(t *testing.T, k *kit, names ...string) *alertSoundList {
 	for i, n := range names {
 		listed[i] = choice{value: n, label: n}
 	}
-	return newAlertSoundList(k, k.store.slot(soundDefaultPath), fixedChoices(listed))
+	return newAlertSoundList(k, slotAt[string](k.store, soundDefaultPath), fixedChoices(listed))
 }
 
 func (e *alertSoundList) sound(t *testing.T, name string) alertSound {

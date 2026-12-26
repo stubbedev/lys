@@ -65,7 +65,7 @@ func TestTheThemePageShowsOnlyTheActiveProvidersSettings(t *testing.T) {
 		t.Fatalf("with lys-shell's theme the provider sections shown are %v", got)
 	}
 	provider := slices.IndexFunc(p.rows, func(r *fieldRow) bool { return r.path == "styling.theme-provider" })
-	if err := p.rows[provider].be.slot("styling.theme-provider").set("matugen"); err != nil {
+	if err := p.rows[provider].be.place("styling.theme-provider").set("matugen"); err != nil {
 		t.Fatal(err)
 	}
 	if got := visible(); len(got) != 1 || got[0] != tr.Get("settings-section-matugen") {
@@ -91,7 +91,7 @@ func TestTheLockPageShowsOnlyTheChosenBackgroundsSettings(t *testing.T) {
 	}
 	shown := func(path string) bool { return row(path).Visible() }
 	set := func(path string, v any) {
-		if err := row(path).be.slot(path).set(v); err != nil {
+		if err := row(path).be.place(path).set(v); err != nil {
 			t.Fatal(err)
 		}
 	}

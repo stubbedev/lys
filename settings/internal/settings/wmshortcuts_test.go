@@ -54,7 +54,10 @@ func runtimeTree(t *testing.T, files wmFiles) map[string]any {
 }
 
 func actionsOf(items any) []string {
-	list, _ := items.([]any)
+	list, err := readAs[[]map[string]any](items)
+	if err != nil {
+		panic(err)
+	}
 	out := make([]string, 0, len(list))
 	for _, it := range list {
 		out = append(out, bindAction(it))
@@ -307,7 +310,7 @@ func TestAModesBindIsWrittenUnderItsModeAlone(t *testing.T) {
 }
 
 func TestShortcutsEditsWriteOnlyWhatChanged(t *testing.T) {
-	was := shortcuts{binds: []any{map[string]any{chordKey: "SUPER + Q", actionKey: "kill"}}, modes: map[string]any{"a": []any{}}}
+	was := shortcuts{binds: []map[string]any{{chordKey: "SUPER + Q", actionKey: "kill"}}, modes: map[string][]map[string]any{"a": {}}}
 	if got := was.renamed("a", "c").edits(was); len(got) != 1 || got[0].Path[0] != submapsKey {
 		t.Fatalf("renaming a mode no bind enters edits %v", got)
 	}

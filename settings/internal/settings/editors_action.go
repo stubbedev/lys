@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // actionChoice is ActionChoice: a preset command and its label's message
@@ -38,7 +39,7 @@ const (
 type actionEditor struct {
 	*widget.Box
 	k       *kit
-	slot    slot
+	slot    slot[string]
 	menu    commandMenu
 	choices []actionChoice
 	pick    *customDropdown
@@ -48,11 +49,11 @@ type actionEditor struct {
 	syncing bool
 }
 
-func newActionEditor(k *kit, s slot, choices []actionChoice) *actionEditor {
+func newActionEditor(k *kit, s slot[string], choices []actionChoice) *actionEditor {
 	return newCommandMenu(k, s, choices, clickMenu)
 }
 
-func newCommandMenu(k *kit, s slot, choices []actionChoice, menu commandMenu) *actionEditor {
+func newCommandMenu(k *kit, s slot[string], choices []actionChoice, menu commandMenu) *actionEditor {
 	c := &actionEditor{Box: gapBox(widget.Column), k: k, slot: s, menu: menu, choices: choices}
 	t := locale.T()
 	labels := make([]string, 0, len(choices)+1)
@@ -66,7 +67,7 @@ func newCommandMenu(k *kit, s slot, choices []actionChoice, menu commandMenu) *a
 	c.entry.SetPlaceholder(t.Get("settings-action-placeholder"))
 	c.entry.OnChanged = func(text string) {
 		if c.custom && !c.syncing {
-			_ = c.slot.set(text)
+			c.entry.SetClass(css.Error, c.slot.set(text) != nil)
 		}
 	}
 	c.pick = newCustomDropdown(k, labels, t.Get("settings-action-custom"), c.entry)
@@ -86,10 +87,7 @@ func newCommandMenu(k *kit, s slot, choices []actionChoice, menu commandMenu) *a
 // of one card start and end at one x whatever each shows.
 func (c *actionEditor) fit() widget.ItemControlFit { return widget.ItemControlColumn }
 
-func (c *actionEditor) command() string {
-	s, _ := c.slot.get().(string)
-	return s
-}
+func (c *actionEditor) command() string { return c.slot.shown() }
 
 func (c *actionEditor) noneIndex() int {
 	if c.menu != clickMenu {
@@ -110,12 +108,12 @@ func (c *actionEditor) selected(i int) {
 	c.custom = i == c.customIndex()
 	switch {
 	case i < len(c.choices):
-		_ = c.slot.set(c.choices[i].command)
+		c.slot.commit(c, c.choices[i].command)
 	case i == c.noneIndex():
-		_ = c.slot.set("")
+		c.slot.commit(c, "")
 	default:
 		if text := c.entry.Text(); text != "" {
-			_ = c.slot.set(text)
+			c.slot.commit(c, text)
 		}
 	}
 	c.showRun()

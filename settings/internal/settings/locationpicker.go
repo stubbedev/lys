@@ -28,8 +28,8 @@ const (
 func locationRow(choice locationChoice) rowOpt {
 	return func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			return newLocationPicker(k, s, choice, k.host.zonePlaces)
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newLocationPicker(k, slotOf[config.AutoPlace](s), choice, k.host.zonePlaces)
 		}
 	}
 }
@@ -37,7 +37,7 @@ func locationRow(choice locationChoice) rowOpt {
 type locationPicker struct {
 	*widget.Box
 	k         *kit
-	slot      slot
+	slot      slot[config.AutoPlace]
 	choice    locationChoice
 	automatic *widget.Switch
 	syncing   bool
@@ -54,7 +54,7 @@ type locationPicker struct {
 	picker    *searchPicker
 }
 
-func newLocationPicker(k *kit, s slot, choice locationChoice, places func() ([]zonePlace, error)) *locationPicker {
+func newLocationPicker(k *kit, s slot[config.AutoPlace], choice locationChoice, places func() ([]zonePlace, error)) *locationPicker {
 	t := locale.T()
 	p := &locationPicker{Box: gapBox(widget.Column), k: k, slot: s, choice: choice}
 	p.AddClass("location-picker")
@@ -110,18 +110,15 @@ func (p *locationPicker) listed(r placesResult) {
 }
 
 func (p *locationPicker) current() (geo.Place, bool, error) {
-	var a config.AutoPlace
-	if err := a.UnmarshalConfig(p.slot.get()); err != nil {
-		return geo.Place{}, false, err
-	}
+	a, err := p.slot.get()
 	place, pinned := a.Pinned()
-	return place, pinned, nil
+	return place, pinned, err
 }
 
 func (p *locationPicker) refresh() {
 	place, pinned, err := p.current()
 	if err != nil {
-		p.fail(err)
+		p.slot.unread(err)
 		return
 	}
 	p.problem.Clear()
@@ -162,7 +159,7 @@ func (p *locationPicker) switched(on bool) {
 	}
 	if on {
 		p.choosing = false
-		if err := p.slot.set(config.AutoPlace{}.MarshalConfig()); err != nil {
+		if err := p.slot.set(config.AutoPlace{}); err != nil {
 			p.fail(err)
 		}
 		p.refresh()
@@ -201,7 +198,7 @@ func (p *locationPicker) pin(place geo.Place) {
 		p.fail(err)
 		return
 	}
-	if err := p.slot.set(config.PinPlace(geo.NewPlace(place.Name(), rounded)).MarshalConfig()); err != nil {
+	if err := p.slot.set(config.PinPlace(geo.NewPlace(place.Name(), rounded))); err != nil {
 		p.fail(err)
 		return
 	}
@@ -238,17 +235,16 @@ var (
 	}
 )
 
-func (p *locationPicker) coordinate(axis coordinateAxis) slot {
-	return slot{
-		get: func() any {
+func (p *locationPicker) coordinate(axis coordinateAxis) slot[float64] {
+	return slot[float64]{
+		read: func() (float64, bool, error) {
 			place, pinned, err := p.current()
 			if err != nil || !pinned {
-				return 0.0
+				return 0, err == nil, err
 			}
-			return axis.of(place.Coordinates())
+			return axis.of(place.Coordinates()), true, nil
 		},
-		set: func(v any) error {
-			degrees, _ := numeric(v)
+		write: func(degrees float64) error {
 			place, _, err := p.current()
 			if err != nil {
 				return err
@@ -258,7 +254,7 @@ func (p *locationPicker) coordinate(axis coordinateAxis) slot {
 				p.fail(err)
 				return err
 			}
-			if err := p.slot.set(config.PinPlace(geo.NewPlace("", at)).MarshalConfig()); err != nil {
+			if err := p.slot.set(config.PinPlace(geo.NewPlace("", at))); err != nil {
 				p.fail(err)
 				return err
 			}
@@ -266,6 +262,7 @@ func (p *locationPicker) coordinate(axis coordinateAxis) slot {
 			p.showCity(placeLabel(geo.NewPlace("", at), true))
 			return nil
 		},
-		unset: func() {},
+		drop: p.slot.unset,
+		say:  p.slot.unread,
 	}
 }

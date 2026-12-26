@@ -2,6 +2,7 @@ package settings
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -22,8 +23,8 @@ import (
 // control the row's spare width instead of the label.
 type cardField struct {
 	key, label string
-	editor     func(k *kit, s slot) control
-	item       func(k *kit, field func(key string) slot) control
+	editor     func(k *kit, s valuePlace) control
+	item       func(k *kit, field func(key string) valuePlace) control
 	keys       []string
 	fill       bool
 }
@@ -33,7 +34,7 @@ type cardField struct {
 // editor is marked while two do.
 type identityField struct {
 	key, label string
-	editor     func(k *kit, s slot) identityControl
+	editor     func(k *kit, s valuePlace) identityControl
 	fill       bool
 	unique     bool
 }
@@ -48,7 +49,7 @@ type identityControl interface {
 }
 
 // build is the field's control over the item whose key slots field gives.
-func (f cardField) build(k *kit, field func(key string) slot) control {
+func (f cardField) build(k *kit, field func(key string) valuePlace) control {
 	if f.item != nil {
 		return f.item(k, field)
 	}
@@ -139,7 +140,7 @@ type cardSpec struct {
 	// returns, on the loop, the work that says off it why the target would
 	// refuse the items. A refused write is held as a draft, shown with the
 	// reason and written once the cards make one the target takes.
-	check func(items []any) func() error
+	check func(items []map[string]any) func() error
 	// addKey labels the add button (settings-list-add).
 	addKey  string
 	pick    *cardPick
@@ -160,7 +161,7 @@ type cardList struct {
 	// spins are the spin widths of the page the list was built on, which
 	// a card built later joins too.
 	spins *spinWidths
-	slot  slot
+	slot  slot[[]map[string]any]
 	spec  cardSpec
 	list  *widget.Box
 	local []map[string]any
@@ -174,7 +175,7 @@ type cardList struct {
 	// checks counts the checks asked, so only the latest answer applies.
 	draft    *inlineState
 	end      listEnd
-	drafted  any
+	drafted  []map[string]any
 	drafting bool
 	checks   int
 	partners []int
@@ -234,7 +235,7 @@ type card struct {
 	disclose *disclosure
 }
 
-func newCardList(k *kit, s slot, spec cardSpec) *cardList {
+func newCardList(k *kit, s slot[[]map[string]any], spec cardSpec) *cardList {
 	c := &cardList{Box: gapBox(widget.Column), k: k, page: k.page, spins: k.spins, slot: s, spec: spec}
 	c.AddClass(append([]string{spec.look().editor}, spec.classes...)...)
 	switch {
@@ -262,7 +263,7 @@ func newCardList(k *kit, s slot, spec cardSpec) *cardList {
 		c.Append(c.picking, false)
 	}
 	c.Append(c.draft, false)
-	c.local = c.stored()
+	c.local = s.shown()
 	c.rebuild()
 	return c
 }
@@ -306,20 +307,9 @@ func (c *cardList) pickButton(pick cardPick) *widget.Button {
 	return b
 }
 
-// stored are the slot's items, plain.
-func (c *cardList) stored() []map[string]any {
-	v, _ := c.slot.get().([]any)
-	out := make([]map[string]any, 0, len(v))
-	for _, it := range v {
-		m, _ := it.(map[string]any)
-		out = append(out, maps.Clone(m))
-	}
-	return out
-}
-
 // written is what the cards store: the kept items, cleaned.
-func (c *cardList) written() []any {
-	out := make([]any, 0, len(c.local))
+func (c *cardList) written() []map[string]any {
+	out := make([]map[string]any, 0, len(c.local))
 	for _, m := range c.local {
 		if c.spec.keep != nil && !c.spec.keep(m) {
 			continue
@@ -353,8 +343,14 @@ func (c *cardList) commit() {
 	})
 }
 
-func (c *cardList) write(items []any) {
-	if err := c.slot.set(items); err != nil {
+// write stores items over the list the cards were made of: one that
+// cannot be read stays as it is.
+func (c *cardList) write(items []map[string]any) {
+	_, err := c.slot.get()
+	if err == nil {
+		err = c.slot.set(items)
+	}
+	if err != nil {
 		c.hold(err)
 		return
 	}
@@ -377,38 +373,56 @@ func (c *cardList) discardDraft() {
 // hold keeps the cards as a draft over what is stored, saying why the
 // target refuses them.
 func (c *cardList) hold(err error) {
-	c.drafting, c.drafted = true, c.slot.get()
+	c.drafting, c.drafted = true, c.slot.shown()
 	c.draft.Error(locale.T().Get("settings-list-draft"), err, nil)
 }
 
 // fieldSlot is the slot of one key of card i: unset removes the key.
-func (c *cardList) fieldSlot(i int, key string) slot {
-	write := func(v any, remove bool) {
-		if i >= len(c.local) {
-			return
-		}
-		if c.local[i] == nil {
-			c.local[i] = map[string]any{}
-		}
-		if remove {
-			delete(c.local[i], key)
-		} else {
-			c.local[i][key] = v
-		}
-		c.commit()
-		c.retitle(i)
-		c.regroup(i)
+func (c *cardList) fieldSlot(i int, key string) valuePlace {
+	return cardPlace{cards: c, i: i, key: key}
+}
+
+// cardPlace is one key of card i of cards.
+type cardPlace struct {
+	cards *cardList
+	i     int
+	key   string
+}
+
+func (p cardPlace) get() (any, error) {
+	if p.i < len(p.cards.local) {
+		return p.cards.local[p.i][p.key], nil
 	}
-	return slot{
-		get: func() any {
-			if i < len(c.local) {
-				return c.local[i][key]
-			}
-			return nil
-		},
-		set:   func(v any) error { write(v, false); return nil },
-		unset: func() { write(nil, true) },
+	return nil, nil
+}
+
+// edit commits what change makes of the card's item.
+func (p cardPlace) edit(change func(item map[string]any)) {
+	c := p.cards
+	if p.i >= len(c.local) {
+		return
 	}
+	if c.local[p.i] == nil {
+		c.local[p.i] = map[string]any{}
+	}
+	change(c.local[p.i])
+	c.commit()
+	c.retitle(p.i)
+	c.regroup(p.i)
+}
+
+func (p cardPlace) set(v any) error {
+	p.edit(func(item map[string]any) { item[p.key] = v })
+	return nil
+}
+
+func (p cardPlace) unset() error {
+	p.edit(func(item map[string]any) { delete(item, p.key) })
+	return nil
+}
+
+func (p cardPlace) unread(err error) {
+	p.cards.slot.unread(fmt.Errorf("item %d: %s: %w", p.i+1, p.key, err))
 }
 
 func (c *cardList) rebuild() {
@@ -446,8 +460,7 @@ func (c *cardList) itemName(i int) string {
 		return c.spec.title(c.local[i], i+1)
 	}
 	if id := c.spec.identity; id != nil {
-		name, _ := c.local[i][id.key].(string)
-		return name
+		return valueText(c.local[i][id.key])
 	}
 	return ""
 }
@@ -456,12 +469,12 @@ func (c *cardList) itemName(i int) string {
 // cards keep, those cards take the stored values in place; with
 // another count the cards are replaced.
 func (c *cardList) refresh() {
-	if c.drafting && reflect.DeepEqual(c.slot.get(), c.drafted) {
+	if c.drafting && reflect.DeepEqual(c.slot.shown(), c.drafted) {
 		return
 	}
 	c.drafting = false
 	c.draft.Clear()
-	stored := c.stored()
+	stored := c.slot.shown()
 	var kept []int
 	for i, m := range c.local {
 		if c.spec.keep == nil || c.spec.keep(m) {
@@ -502,6 +515,8 @@ func cardRow(spec cardSpec) rowOpt {
 func cardRowFor(spec func(k *kit) cardSpec) rowOpt {
 	return func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newCardList(k, s, spec(k)) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newCardList(k, slotOf[[]map[string]any](s), spec(k))
+		}
 	}
 }

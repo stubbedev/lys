@@ -51,7 +51,7 @@ func TestRemovingAHotkeyUnbindsItAndDropsItsRow(t *testing.T) {
 	if got := fileText(t, files.runtime); strings.Contains(got, "apps/foot.desktop") || !strings.Contains(got, "kill") {
 		t.Fatalf("removing Foot's hotkey left lys-wm with %q", got)
 	}
-	left := launcherHotkeysOf(k.store.value(config.LauncherHotkeysPath))
+	left := launcherHotkeysOf(slotAt[[]map[string]any](k.store, config.LauncherHotkeysPath).shown())
 	if len(left) != 1 || left[0].title != "a b.txt" {
 		t.Fatalf("the hotkeys left are %v", left)
 	}
@@ -81,10 +81,10 @@ func TestTheSearchPanelPageShowsTheHotkeysOnceOneIsSet(t *testing.T) {
 	if spec.shownWhen.path != config.LauncherHotkeysPath {
 		t.Fatalf("the search panel page has no hotkeys row shown by its hotkeys: %+v", spec.shownWhen)
 	}
-	if spec.shownWhen.holds([]any{}) || spec.shownWhen.holds(nil) {
+	if spec.shownWhen.holds(placeHolding([]any{})) || spec.shownWhen.holds(placeHolding(nil)) {
 		t.Error("the hotkeys row shows with no hotkey")
 	}
-	if !spec.shownWhen.holds([]any{map[string]any{"row": "apps/foot.desktop"}}) {
+	if !spec.shownWhen.holds(placeHolding([]any{map[string]any{"row": "apps/foot.desktop"}})) {
 		t.Error("the hotkeys row hides with a hotkey")
 	}
 }

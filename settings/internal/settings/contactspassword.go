@@ -24,7 +24,7 @@ const (
 func carddavPasswordRow() rowSpec {
 	return field(carddavUsernamePath, withKey(carddavPasswordKey), shownWhen(carddavURLPath, valueNot("")), enabledWhile(carddavUsernamePath, valueNot("")), func(r *rowSpec) {
 		r.action = true
-		r.editor = func(k *kit, _ slot, _ config.FieldMeta) control { return newCarddavPassword(k) }
+		r.editor = func(k *kit, _ valuePlace, _ config.FieldMeta) control { return newCarddavPassword(k) }
 	})
 }
 
@@ -54,8 +54,8 @@ func (c *carddavPassword) save() {
 		c.outcome.Error(t.Get(carddavPasswordKey+"-empty"), nil, nil)
 		return
 	}
-	url, _ := c.k.store.value(carddavURLPath).(string)
-	username, _ := c.k.store.value(carddavUsernamePath).(string)
+	url := slotAt[string](c.k.store, carddavURLPath).shown()
+	username := slotAt[string](c.k.store, carddavUsernamePath).shown()
 	c.button.SetEnabled(false)
 	async(c.k, func() error {
 		defer clear(password)

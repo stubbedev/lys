@@ -243,7 +243,9 @@ func nightlightWords(k *kit, on bool, now time.Time) (string, error) {
 	return t.Get("settings-nightlight-turn-on-until", i18n.Str("time", at)), err
 }
 
-var kelvin = withEditor(func(k *kit, s slot, _ config.FieldMeta) control { return newKelvinEditor(k, s) })
+var kelvin = withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+	return newKelvinEditor(k, numberSlot(s, config.FieldInt))
+})
 
 // kelvinEditor is the night light's temperature: a slider tinted as the
 // filter tints white, and a button showing the slider's temperature on
@@ -258,7 +260,7 @@ type kelvinEditor struct {
 	problem *inlineState
 }
 
-func newKelvinEditor(k *kit, s slot) *kelvinEditor {
+func newKelvinEditor(k *kit, s slot[float64]) *kelvinEditor {
 	t := locale.T()
 	e := &kelvinEditor{Box: gapBox(widget.Column), k: k}
 	e.slider = newSlider(k, s, sliderSpec{lo: warmestKelvin, hi: coolestKelvin, precision: wholeNumbers, format: unitKelvin.format(0)})

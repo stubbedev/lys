@@ -13,11 +13,11 @@ import (
 // switched-on variants in the rows' order, so none is listed twice.
 var enumList = func(r *rowSpec) {
 	r.fullWidth = true
-	r.editor = func(k *kit, s slot, meta config.FieldMeta) control {
+	r.editor = func(k *kit, s valuePlace, meta config.FieldMeta) control {
 		if meta.Elem == nil {
 			log.Panicf("settings: %s is no list of an enum", r.path)
 		}
-		return newEnumSet(k, s, *meta.Elem)
+		return newEnumSet(k, slotOf[[]string](s), *meta.Elem)
 	}
 }
 
@@ -26,12 +26,12 @@ var enumList = func(r *rowSpec) {
 // enum's order. The last least chosen chips cannot be let go.
 type enumChips struct {
 	*widget.ChoiceChips
-	slot     slot
+	slot     slot[[]string]
 	variants []string
 	least    int
 }
 
-func newEnumChips(k *kit, s slot, elem config.FieldMeta, least int) *enumChips {
+func newEnumChips(k *kit, s slot[[]string], elem config.FieldMeta, least int) *enumChips {
 	c := &enumChips{ChoiceChips: newChipGroup(k, widget.ChooseMany, enumLabels(elem)), slot: s, variants: elem.Variants, least: least}
 	c.AddClass("enum-chips")
 	c.OnChanged = func(int, bool) { c.commit() }
@@ -41,7 +41,7 @@ func newEnumChips(k *kit, s slot, elem config.FieldMeta, least int) *enumChips {
 
 func (c *enumChips) commit() {
 	checked := c.Checked()
-	out := make([]any, len(checked))
+	out := make([]string, len(checked))
 	for i, at := range checked {
 		out[i] = c.variants[at]
 	}
@@ -53,7 +53,7 @@ func (c *enumChips) commit() {
 }
 
 func (c *enumChips) refresh() {
-	listed := listedVariants(c.slot.get())
+	listed := c.slot.shown()
 	markChips(c.ChoiceChips, func(i int) bool { return slices.Contains(listed, c.variants[i]) })
 	c.fit(len(c.Checked()))
 }
@@ -71,19 +71,19 @@ func (c *enumChips) fit(chosen int) {
 type enumSet struct {
 	*widget.Box
 	k        *kit
-	slot     slot
+	slot     slot[[]string]
 	labels   map[string]string
 	order    []string
 	switches map[string]*widget.Switch
 }
 
-func newEnumSet(k *kit, s slot, elem config.FieldMeta) *enumSet {
+func newEnumSet(k *kit, s slot[[]string], elem config.FieldMeta) *enumSet {
 	c := &enumSet{Box: widget.NewBox(widget.Column, 0, 0), k: k, slot: s, labels: map[string]string{}}
 	c.AddClass("enum-set")
 	for i, label := range enumLabels(elem) {
 		c.labels[elem.Variants[i]] = label
 	}
-	c.order = setOrder(elem.Variants, listedVariants(s.get()))
+	c.order = setOrder(elem.Variants, s.shown())
 	c.rebuild()
 	return c
 }
@@ -100,19 +100,8 @@ func setOrder(variants, listed []string) []string {
 	return out
 }
 
-func listedVariants(v any) []string {
-	items, _ := v.([]any)
-	out := make([]string, 0, len(items))
-	for _, it := range items {
-		if s, ok := it.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 func (c *enumSet) chosen() []string {
-	listed := listedVariants(c.slot.get())
+	listed := c.slot.shown()
 	out := make([]string, 0, len(c.order))
 	for _, v := range c.order {
 		if slices.Contains(listed, v) {
@@ -124,7 +113,7 @@ func (c *enumSet) chosen() []string {
 
 func (c *enumSet) rebuild() {
 	c.Clear()
-	listed := listedVariants(c.slot.get())
+	listed := c.slot.shown()
 	c.switches = make(map[string]*widget.Switch, len(c.order))
 	for i, v := range c.order {
 		sw := widget.NewSwitch(slices.Contains(listed, v))
@@ -147,15 +136,13 @@ func (c *enumSet) rebuild() {
 }
 
 func (c *enumSet) commit() {
-	out := make([]any, 0, len(c.order))
+	out := make([]string, 0, len(c.order))
 	for _, v := range c.order {
 		if c.switches[v].On() {
 			out = append(out, v)
 		}
 	}
-	if err := c.slot.set(out); err != nil {
-		c.rebuild()
-	}
+	c.slot.commit(c, out)
 }
 
 func (c *enumSet) move(v string, delta int) {
@@ -172,7 +159,7 @@ func (c *enumSet) move(v string, delta int) {
 // refresh follows an outside change: the rows reorder and switch to the
 // stored list when it is not what they hold.
 func (c *enumSet) refresh() {
-	listed := listedVariants(c.slot.get())
+	listed := c.slot.shown()
 	if slices.Equal(listed, c.chosen()) && c.switchesMatch(listed) {
 		return
 	}

@@ -17,7 +17,7 @@ import (
 func TestAClockTimeIsPickedAsHourAndMinute(t *testing.T) {
 	k := testKit(t, "modules:\n  clock:\n    format: \"%H:%M\"\n")
 	var held any = "22:00"
-	e := newClockTimeEditor(k, memorySlot(&held, nil), "From", everyFiveMinutes, anyClockTime)
+	e := newClockTimeEditor(k, clockTimeSlot(memoryPlace(&held, nil)), "From", everyFiveMinutes, anyClockTime)
 	if e.hour.Selected() != 22 || e.minutes[e.minute.Selected()] != 0 || e.problem.Visible() {
 		t.Fatalf("22:00 shows hour %d minute %d", e.hour.Selected(), e.minute.Selected())
 	}
@@ -37,7 +37,7 @@ func TestAClockTimeIsPickedAsHourAndMinute(t *testing.T) {
 func TestAClockTimeOffTheFiveMinuteStepsKeepsItsMinute(t *testing.T) {
 	k := testKit(t, "")
 	var held any = "06:07"
-	e := newClockTimeEditor(k, memorySlot(&held, nil), "To", everyFiveMinutes, anyClockTime)
+	e := newClockTimeEditor(k, clockTimeSlot(memoryPlace(&held, nil)), "To", everyFiveMinutes, anyClockTime)
 	if !slices.Contains(e.minutes, 7) || e.minutes[e.minute.Selected()] != 7 {
 		t.Fatalf("06:07 offers %v with %d picked", e.minutes, e.minute.Selected())
 	}
@@ -56,7 +56,7 @@ func TestATwelveHourClockNamesTheHoursSo(t *testing.T) {
 		k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
 		t.Setenv(posixlocale.AllEnv, locale)
 		var held any = "22:00"
-		e := newClockTimeEditor(k, memorySlot(&held, nil), "From", everyFiveMinutes, anyClockTime)
+		e := newClockTimeEditor(k, clockTimeSlot(memoryPlace(&held, nil)), "From", everyFiveMinutes, anyClockTime)
 		if got := e.hour.Items()[22]; got != want {
 			t.Errorf("a 12-hour clock in %s names hour 22 %q, want %q", locale, got, want)
 		}
@@ -71,7 +71,7 @@ func TestATwentyFourHourClockNamesTheHoursAsDigits(t *testing.T) {
 	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
 	t.Setenv(posixlocale.AllEnv, "en_US.utf8")
 	var held any = "22:00"
-	e := newClockTimeEditor(k, memorySlot(&held, nil), "From", everyFiveMinutes, anyClockTime)
+	e := newClockTimeEditor(k, clockTimeSlot(memoryPlace(&held, nil)), "From", everyFiveMinutes, anyClockTime)
 	if got := e.hour.Items()[22]; got != "22" {
 		t.Errorf("a 24-hour clock names hour 22 %q", got)
 	}
@@ -80,7 +80,7 @@ func TestATwentyFourHourClockNamesTheHoursAsDigits(t *testing.T) {
 func TestAClockTimeThatIsNotOneSaysSo(t *testing.T) {
 	k := testKit(t, "")
 	var held any = "7 o'clock"
-	e := newClockTimeEditor(k, memorySlot(&held, nil), "From", everyFiveMinutes, anyClockTime)
+	e := newClockTimeEditor(k, clockTimeSlot(memoryPlace(&held, nil)), "From", everyFiveMinutes, anyClockTime)
 	if !e.problem.Visible() || e.problem.Text() != locale.T().Get("settings-clock-time-unreadable") || !strings.Contains(e.problem.detail.Text(), "7 o'clock") || widget.IsEnabled(e.hour) || widget.IsEnabled(e.minute) {
 		t.Fatalf("a malformed time shows problem %v reading %q over %q, pickers enabled %v %v", e.problem.Visible(), e.problem.Text(), e.problem.detail.Text(), widget.IsEnabled(e.hour), widget.IsEnabled(e.minute))
 	}
@@ -89,7 +89,7 @@ func TestAClockTimeThatIsNotOneSaysSo(t *testing.T) {
 		t.Errorf("an hour picked over a malformed time stored %v", held)
 	}
 	held = "09:00"
-	r := newClockTimeEditor(k, memorySlot(&held, func(any) bool { return true }), "From", everyFiveMinutes, anyClockTime)
+	r := newClockTimeEditor(k, clockTimeSlot(memoryPlace(&held, func(any) bool { return true })), "From", everyFiveMinutes, anyClockTime)
 	r.hour.SetSelected(10)
 	if !r.problem.Visible() || r.problem.Text() != locale.T().Get("settings-clock-time-not-set") || r.problem.detail.Text() != "refused" || r.hour.Selected() != 9 {
 		t.Errorf("a refused time shows %q over %q (%v), hour %d", r.problem.Text(), r.problem.detail.Text(), r.problem.Visible(), r.hour.Selected())
@@ -129,7 +129,7 @@ func TestAScheduleWindowReadsItsTimesAsTheClockDoes(t *testing.T) {
 		t.Errorf("22:00-07:00 on a 12-hour clock reads %q, want %q", got, want)
 	}
 	var held any = "22:00"
-	e := newClockTimeEditor(k, memorySlot(&held, nil), "From", everyFiveMinutes, anyClockTime)
+	e := newClockTimeEditor(k, clockTimeSlot(memoryPlace(&held, nil)), "From", everyFiveMinutes, anyClockTime)
 	if hour := e.hour.Items()[22]; !strings.Contains(got, strings.TrimSuffix(hour, " PM")+":00 PM") {
 		t.Errorf("the title %q does not read hour 22 as its picker's %q", got, hour)
 	}
@@ -161,11 +161,11 @@ func TestTheScheduleTimesArePickers(t *testing.T) {
 func TestAClockTimeAvoidingAnotherOffersEverythingElse(t *testing.T) {
 	k := testKit(t, "")
 	var held, other any = "07:30", "07:00"
-	e := newClockTimeEditor(k, memorySlot(&held, nil), "To", everyFiveMinutes, clockTimeOf(memorySlot(&other, nil)))
+	e := newClockTimeEditor(k, clockTimeSlot(memoryPlace(&held, nil)), "To", everyFiveMinutes, clockTimeOf(clockTimeSlot(memoryPlace(&other, nil))))
 	if slices.Contains(e.minutes, 0) || !slices.Contains(e.minutes, 5) || len(e.hours) != hoursPerDay {
 		t.Fatalf("07:30 avoiding 07:00 offers minutes %v, hours %v", e.minutes, e.hours)
 	}
-	free := newClockTimeEditor(k, memorySlot(&held, nil), "To", everyFiveMinutes, anyClockTime)
+	free := newClockTimeEditor(k, clockTimeSlot(memoryPlace(&held, nil)), "To", everyFiveMinutes, anyClockTime)
 	if !slices.Contains(free.minutes, 0) {
 		t.Errorf("a time avoiding nothing leaves out minute 0: %v", free.minutes)
 	}

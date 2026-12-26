@@ -427,17 +427,9 @@ func (p *powerPanel) modeRows() widget.Widget {
 			labels = append(labels, t.Get("settings-power-mode-"+profile))
 		}
 	}
-	return widget.NewItemGroup(newInsetAction(newCards(p.k, slot{
-		get: func() any { return p.state.profiles.Active },
-		set: func(v any) error {
-			profile, ok := v.(string)
-			if !ok {
-				return fmt.Errorf("a power mode is a profile name, not %T", v)
-			}
-			p.run(powerActionProfile, func(ctx context.Context, ctl powerControl) error { return ctl.setProfile(ctx, profile) })
-			return nil
-		},
-	}, cardChoices{values: values, labels: labels, pictures: powerModePictures})))
+	return widget.NewItemGroup(newInsetAction(newCards(p.k, keptSlot(func() string { return p.state.profiles.Active }, func(profile string) {
+		p.run(powerActionProfile, func(ctx context.Context, ctl powerControl) error { return ctl.setProfile(ctx, profile) })
+	}), cardChoices{values: values, labels: labels, pictures: powerModePictures})))
 }
 
 type batteryPresence struct {

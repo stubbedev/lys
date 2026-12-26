@@ -20,12 +20,12 @@ func screenshotShortcutsRow() rowSpec {
 	return wmField(bindsKey, withKey(screenshotShortcutsKey), func(r *rowSpec) {
 		r.action = true
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
 			recorders := make([]bindRecorder, len(screenshotCaptures))
 			for i, c := range screenshotCaptures {
 				recorders[i] = bindRecorder{action: c.bind(), key: c.key}
 			}
-			return newBindRecorders(k, s, recorders)
+			return newBindRecorders(k, slotOf[[]map[string]any](s), recorders)
 		}
 	})
 }

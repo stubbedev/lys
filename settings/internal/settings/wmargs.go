@@ -30,7 +30,7 @@ type holeKind interface {
 	start() string
 	typed() int
 	rest() bool
-	control(k *kit, s slot, w argWord, hole argHole) control
+	control(k *kit, s slot[string], w argWord, hole argHole) control
 }
 
 type textHole struct{}

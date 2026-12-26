@@ -341,8 +341,11 @@ func (h host) consoleKeymaps() []choice {
 	seen := map[string]bool{}
 	for _, parts := range keymapDirs {
 		root := h.path(parts...)
-		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
+				if !errors.Is(err, fs.ErrNotExist) {
+					log.Printf("settings: list the keymaps: %v", err)
+				}
 				return nil
 			}
 			if d.IsDir() && d.Name() == "include" {
@@ -356,6 +359,9 @@ func (h host) consoleKeymaps() []choice {
 			out = append(out, choice{value: name, label: name, group: filepath.Base(filepath.Dir(path))})
 			return nil
 		})
+		if err != nil {
+			log.Printf("settings: list the keymaps in %s: %v", root, err)
+		}
 	}
 	return sortedChoices(out)
 }

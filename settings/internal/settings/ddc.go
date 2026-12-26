@@ -47,8 +47,8 @@ func (a i2cAccess) words() string {
 // ddcRow is enable-external with what it needs: the I2C buses and the
 // right to open them, said under the row's text, and switching on held
 // back while there is no bus to open.
-var ddcRow = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-	return newDDCSwitch(k, s, k.i2c)
+var ddcRow = withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+	return newDDCSwitch(k, slotOf[bool](s), k.i2c)
 })
 
 type ddcSwitch struct {
@@ -58,7 +58,7 @@ type ddcSwitch struct {
 	known  bool
 }
 
-func newDDCSwitch(k *kit, s slot, scan func() i2cAccess) *ddcSwitch {
+func newDDCSwitch(k *kit, s slot[bool], scan func() i2cAccess) *ddcSwitch {
 	c := &ddcSwitch{toggle: newToggle(k, s), status: wrapped(k.label("", css.Caption, css.DimLabel))}
 	async(k, scan, func(a i2cAccess) {
 		c.access, c.known = a, true

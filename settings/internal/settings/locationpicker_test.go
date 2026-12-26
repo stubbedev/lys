@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/tzdb"
@@ -71,7 +72,7 @@ func TestTheWeatherLocationIsPickedFromTheCities(t *testing.T) {
 	k := testKit(t, "")
 	f := &fakePickers{}
 	k.pickers = f
-	p := newLocationPicker(k, k.store.slot("modules.weather.location"), pinnedOnly, listedPlaces(testZonePlaces(t), nil))
+	p := newLocationPicker(k, slotAt[config.AutoPlace](k.store, "modules.weather.location"), pinnedOnly, listedPlaces(testZonePlaces(t), nil))
 	if p.automatic != nil {
 		t.Error("the weather offers an automatic location it cannot follow")
 	}
@@ -100,7 +101,7 @@ func TestTheWeatherLocationIsPickedFromTheCities(t *testing.T) {
 
 func TestAHandSetPositionDropsTheCityName(t *testing.T) {
 	k := testKit(t, "")
-	p := newLocationPicker(k, k.store.slot("modules.weather.location"), pinnedOnly, listedPlaces(nil, nil))
+	p := newLocationPicker(k, slotAt[config.AutoPlace](k.store, "modules.weather.location"), pinnedOnly, listedPlaces(nil, nil))
 	p.latitude.SetValue(40.5)
 	p.latitude.OnValueChanged(p.latitude.Value())
 	want := map[string]any{"latitude": 40.5, "longitude": -122.4194}
@@ -114,7 +115,7 @@ func TestAHandSetPositionDropsTheCityName(t *testing.T) {
 
 func TestAPositionOffTheGlobeIsRefusedAndShown(t *testing.T) {
 	k := testKit(t, "")
-	p := newLocationPicker(k, k.store.slot("modules.weather.location"), pinnedOnly, listedPlaces(nil, nil))
+	p := newLocationPicker(k, slotAt[config.AutoPlace](k.store, "modules.weather.location"), pinnedOnly, listedPlaces(nil, nil))
 	before := k.store.value("modules.weather.location")
 	if err := p.coordinate(longitudeAxis).set(181.0); err == nil {
 		t.Fatal("a longitude of 181 was accepted")
@@ -132,7 +133,7 @@ func TestTheNightLightLocationIsAutomaticOrAPickedCity(t *testing.T) {
 	f := &fakePickers{}
 	k.pickers = f
 	const path = "modules.nightlight.location"
-	p := newLocationPicker(k, k.store.slot(path), automaticOrPinned, listedPlaces(testZonePlaces(t), nil))
+	p := newLocationPicker(k, slotAt[config.AutoPlace](k.store, path), automaticOrPinned, listedPlaces(testZonePlaces(t), nil))
 	if p.automatic == nil || !p.automatic.On() || p.manual.Visible() {
 		t.Fatal("the default location is not shown as automatic")
 	}
@@ -166,7 +167,7 @@ func TestTheNightLightLocationIsAutomaticOrAPickedCity(t *testing.T) {
 
 func TestWithoutACityListTheCoordinatesStillPinTheLocation(t *testing.T) {
 	k := testKit(t, "")
-	p := newLocationPicker(k, k.store.slot("modules.nightlight.location"), automaticOrPinned, listedPlaces(nil, tzdb.ErrNoZoneTable))
+	p := newLocationPicker(k, slotAt[config.AutoPlace](k.store, "modules.nightlight.location"), automaticOrPinned, listedPlaces(nil, tzdb.ErrNoZoneTable))
 	if !p.notice.Visible() || p.notice.Text() != locale.T().Get("settings-location-no-cities") || !strings.Contains(p.notice.detail.Text(), "zone1970.tab") {
 		t.Errorf("the missing list reads %v %q over %q", p.notice.Visible(), p.notice.Text(), p.notice.detail.Text())
 	}

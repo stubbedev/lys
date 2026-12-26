@@ -31,9 +31,43 @@ const (
 	oneOrFourSides
 )
 
+// sides are the pixels of each side, one says they were given as a single
+// number.
+type sides struct {
+	px  [4]float64
+	one bool
+}
+
+func decodeSides(v any) (sides, error) {
+	if n, ok := numeric(v); ok {
+		return sides{px: [4]float64{n, n, n, n}, one: true}, nil
+	}
+	list, err := decodeList[float64](v)
+	if err != nil {
+		return sides{}, err
+	}
+	var s sides
+	if len(list) != len(s.px) {
+		return sides{}, fmt.Errorf("%d sides, not %d", len(list), len(s.px))
+	}
+	copy(s.px[:], list)
+	return s, nil
+}
+
+func (s sides) value() any {
+	if s.one {
+		return int64(math.Round(s.px[0]))
+	}
+	out := make([]any, len(s.px))
+	for i, px := range s.px {
+		out[i] = int64(math.Round(px))
+	}
+	return out
+}
+
 type sidesEditor struct {
 	*widget.Box
-	slot    slot
+	slot    slot[sides]
 	spins   [4]*widget.SpinButton
 	all     *widget.SpinButton
 	allIn   *widget.InputGroup
@@ -43,16 +77,16 @@ type sidesEditor struct {
 	syncing bool
 }
 
-func newSidesEditor(k *kit, s slot, form sidesForm) *sidesEditor {
+func newSidesEditor(k *kit, at valuePlace, form sidesForm) *sidesEditor {
 	t := locale.T()
-	c := &sidesEditor{Box: gapBox(widget.Column), slot: s, form: form}
+	c := &sidesEditor{Box: gapBox(widget.Column), slot: codedSlot(at, decodeSides, sides.value), form: form}
 	c.AddClass("sides-editor")
 	spin := func(name string) *widget.SpinButton {
 		sb := k.spinButton(wholeSpin(0, math.MaxInt32))
 		sb.SetOptional(t.Get("settings-inherited"))
 		sb.SetTooltip(name)
 		sb.SetAccessibleName(name)
-		sb.OnCleared = s.unset
+		sb.OnCleared = func() { c.slot.clear(c) }
 		k.joinSpin(sb)
 		return sb
 	}
@@ -113,27 +147,27 @@ func (c *sidesEditor) writeAll(v float64) {
 		s.SetValue(v)
 	}
 	if c.form == oneOrFourSides {
-		_ = c.slot.set(int64(math.Round(v)))
+		c.slot.commit(c, sides{px: [4]float64{v, v, v, v}, one: true})
 		return
 	}
 	c.writeSides(v)
 }
 
 func (c *sidesEditor) writeSides(v float64) {
-	sides := make([]any, len(c.spins))
+	var next sides
 	for i, s := range c.spins {
 		if s.Empty() {
 			s.SetValue(v)
 		}
-		sides[i] = int64(math.Round(s.Value()))
+		next.px[i] = s.Value()
 	}
-	_ = c.slot.set(sides)
+	c.slot.commit(c, next)
 }
 
 func (c *sidesEditor) refresh() {
-	v := c.slot.get()
-	c.same.SetEnabled(v != nil)
-	if v == nil {
+	held, set := c.slot.held()
+	c.same.SetEnabled(set)
+	if !set {
 		for _, s := range c.spins {
 			s.Clear()
 		}
@@ -141,23 +175,11 @@ func (c *sidesEditor) refresh() {
 		c.show(c.form == oneOrFourSides)
 		return
 	}
-	sides := [4]float64{}
-	split := true
-	switch v := v.(type) {
-	case int64:
-		sides, split = [4]float64{float64(v), float64(v), float64(v), float64(v)}, false
-	case int:
-		sides, split = [4]float64{float64(v), float64(v), float64(v), float64(v)}, false
-	case []any:
-		for i := range min(len(v), len(sides)) {
-			sides[i] = toFloat(v[i])
-		}
-	}
 	for i, s := range c.spins {
-		s.SetValue(sides[i])
+		s.SetValue(held.px[i])
 	}
-	c.all.SetValue(sides[0])
-	c.show(c.form == oneOrFourSides && !split)
+	c.all.SetValue(held.px[0])
+	c.show(c.form == oneOrFourSides && held.one)
 }
 
 func (c *sidesEditor) show(same bool) {
@@ -171,40 +193,98 @@ func (c *sidesEditor) show(same bool) {
 // maxBorderAngle bounds a gradient's angle: a full turn.
 const maxBorderAngle = 360
 
+// border is a border's colours, and the angle of the gradient several
+// make.
+type border struct {
+	colors []string
+	angle  float64
+}
+
+func decodeBorder(v any) (border, error) {
+	if color, ok := v.(string); ok {
+		return border{colors: []string{color}}, nil
+	}
+	m, err := decodeAs[map[string]any](v)
+	if err != nil {
+		return border{}, err
+	}
+	colors, err := readAs[[]string](m["colors"])
+	if err != nil {
+		return border{}, fmt.Errorf("colors: %w", err)
+	}
+	angle, err := readAs[float64](m["angle"])
+	if err != nil {
+		return border{}, fmt.Errorf("angle: %w", err)
+	}
+	return border{colors: colors, angle: angle}, nil
+}
+
+// value is one colour at no angle as the colour itself, and more as a
+// gradient.
+func (b border) value() any {
+	if len(b.colors) == 1 && b.angle == 0 {
+		return b.colors[0]
+	}
+	return map[string]any{"colors": plainOf(b.colors), "angle": int64(math.Round(b.angle))}
+}
+
+// borderSlot is the border at at, no colour leaving it unset.
+func borderSlot(at valuePlace) slot[border] {
+	s := codedSlot(at, decodeBorder, border.value)
+	s.write = func(b border) error {
+		if len(b.colors) == 0 {
+			return at.unset()
+		}
+		return at.set(b.value())
+	}
+	return s
+}
+
+// borderPart is a part of the border s holds, set with the rest of it as
+// it stands.
+func borderPart[T any](s slot[border], part func(*border) *T) slot[T] {
+	return slot[T]{
+		read: func() (T, bool, error) {
+			b, set, err := s.lookup()
+			return *part(&b), set, err
+		},
+		write: func(v T) error {
+			b, err := s.get()
+			if err != nil {
+				return err
+			}
+			*part(&b) = v
+			return s.set(b)
+		},
+		drop: s.unset,
+		say:  s.unread,
+	}
+}
+
 // borderEditor is a border's colours, one or a gradient's, and the
 // gradient's angle, lys-wm's own while the key is unset; removing every
 // colour leaves the key to lys-wm again.
 type borderEditor struct {
 	*widget.Box
-	colors *listEditor
+	colors *listEditor[string]
 	angle  *slider
 	angled *widget.Box
-	slot   slot
+	slot   slot[border]
 }
 
-func newBorderEditor(k *kit, s slot, colors wmconfig.Field) *borderEditor {
+func newBorderEditor(k *kit, s slot[border], colors wmconfig.Field) *borderEditor {
 	c := &borderEditor{Box: gapBox(widget.Column), slot: s}
-	c.colors = newListEditor(k, slot{
-		get: func() any { colors, _ := c.parts(); return colors },
-		set: func(v any) error { colors, _ := v.([]any); _, angle := c.parts(); return c.write(colors, angle) },
-	}, listSpec{
+	c.colors = newListEditor(k, borderPart(s, func(b *border) *[]string { return &b.colors }), listSpec[string]{
 		addKey: "wm-border-add-color", rowClass: "string-list-row", reorder: true,
-		pick: func(anchor widget.Widget, choose func(any)) { c.pickColour(k, anchor, choose) },
-		full: func(listed []any) bool { return len(listed) >= colors.MaxItems },
-		item: func(k *kit, v any, changed func()) listItem {
-			value, _ := v.(string)
-			item := &colorItem{value: value}
-			item.swatchPicker = newWMColorEditor(k, slot{
-				get: func() any { return item.value },
-				set: func(nv any) error { item.value, _ = nv.(string); changed(); return nil },
-			})
+		pick: func(anchor widget.Widget, choose func(string)) { c.pickColour(k, anchor, choose) },
+		full: func(listed []string) bool { return len(listed) >= colors.MaxItems },
+		item: func(k *kit, color string, changed func() error) listItem[string] {
+			item := &colorItem{value: color}
+			item.swatchPicker = newWMColorEditor(k, stringSlot(&item.value, changed))
 			return item
 		},
 	})
-	c.angle = newSlider(k, slot{
-		get: func() any { _, angle := c.parts(); return angle },
-		set: func(v any) error { colors, _ := c.parts(); return c.write(colors, toFloat(v)) },
-	}, sliderSpec{lo: 0, hi: maxBorderAngle, precision: wholeNumbers, format: unitDegrees.format(0)})
+	c.angle = newSlider(k, borderPart(s, func(b *border) *float64 { return &b.angle }), sliderSpec{lo: 0, hi: maxBorderAngle, precision: wholeNumbers, format: unitDegrees.format(0)})
 	c.angled = gapBox(widget.Row)
 	c.angled.AppendAligned(k.label(locale.T().Get("wm-border-angle"), css.DimLabel), false, widget.AlignCenter)
 	c.angled.Append(c.angle, true)
@@ -217,14 +297,13 @@ func newBorderEditor(k *kit, s slot, colors wmconfig.Field) *borderEditor {
 // pickColour opens the colour picker beside anchor at the border's last
 // colour, its colours offered as the custom row; a pick chooses the new
 // colour and closes it.
-func (c *borderEditor) pickColour(k *kit, anchor widget.Widget, choose func(any)) {
+func (c *borderEditor) pickColour(k *kit, anchor widget.Widget, choose func(string)) {
 	if k.pickers == nil {
 		return
 	}
-	colors, _ := c.parts()
 	var shown []render.Color
-	for _, v := range colors {
-		if col, ok := wmColorRGB(k, fmt.Sprint(v)); ok {
+	for _, v := range c.slot.shown().colors {
+		if col, ok := wmColorRGB(k, v); ok {
 			shown = append(shown, col)
 		}
 	}
@@ -249,36 +328,10 @@ type colorItem struct {
 	value string
 }
 
-func (i *colorItem) itemValue() any { return i.value }
-
-// parts are the border's colours and angle, whichever form it takes.
-func (c *borderEditor) parts() ([]any, float64) {
-	switch v := c.slot.get().(type) {
-	case string:
-		return []any{v}, 0
-	case map[string]any:
-		colors, _ := v["colors"].([]any)
-		return colors, toFloat(v["angle"])
-	}
-	return nil, 0
-}
-
-// write stores one colour at no angle as the colour itself, more as a
-// gradient, and none as no value.
-func (c *borderEditor) write(colors []any, angle float64) error {
-	switch {
-	case len(colors) == 0:
-		c.slot.unset()
-		return nil
-	case len(colors) == 1 && angle == 0:
-		return c.slot.set(colors[0])
-	}
-	return c.slot.set(map[string]any{"colors": colors, "angle": int64(math.Round(angle))})
-}
+func (i *colorItem) itemValue() string { return i.value }
 
 func (c *borderEditor) refresh() {
-	colors, _ := c.parts()
-	c.angled.SetVisible(len(colors) > 1)
+	c.angled.SetVisible(len(c.slot.shown().colors) > 1)
 	c.colors.refresh()
 	c.angle.refresh()
 }
@@ -287,7 +340,7 @@ func (c *borderEditor) refresh() {
 func outerGaps() rowSpec {
 	return wmField("gaps.outer", func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newSidesEditor(k, s, oneOrFourSides) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control { return newSidesEditor(k, s, oneOrFourSides) }
 	})
 }
 
@@ -301,14 +354,14 @@ type offsetEditor struct {
 	axes [2]*softRange
 }
 
-func newOffsetEditor(k *kit, s slot, path string, lo, hi float64) *offsetEditor {
+func newOffsetEditor(k *kit, s slot[offset], lo, hi float64) *offsetEditor {
 	t := locale.T()
 	c := &offsetEditor{Box: gapBox(widget.Column)}
 	c.AddClass("offset-editor")
 	grid := k.formGrid()
 	whole := config.FieldMeta{Min: math.MinInt32, Max: math.MaxInt32}
 	for i, key := range offsetAxes {
-		axis := newSoftRange(k, offsetAxisSlot(s, path, i), whole, softSpan{lo: lo, hi: hi, step: 1, unit: unitPixels})
+		axis := newSoftRange(k, offsetAxisSlot(s, i), whole, softSpan{lo: lo, hi: hi, step: 1, unit: unitPixels})
 		axis.SetAccessibleName(t.Get(key))
 		axis.number.SetAccessibleName(t.Get(key))
 		c.Append(grid.row(grid.label(t.Get(key)), axis, true), false)
@@ -328,52 +381,51 @@ func (c *offsetEditor) refresh() {
 	}
 }
 
-// offsetAxisSlot is axis i of the [x, y] offset s holds, writing the pair
-// with the other axis as it stands.
-func offsetAxisSlot(s slot, path string, i int) slot {
-	return slot{
-		get: func() any {
-			pair, err := offsetPair(path, s.get())
-			if err != nil {
-				log.Printf("settings: show the offset: %v", err)
-				return nil
-			}
-			return pair[i]
+// offset is an [x, y] offset in whole pixels.
+type offset [2]int64
+
+func decodeOffset(v any) (offset, error) {
+	list, err := decodeList[int64](v)
+	if err != nil {
+		return offset{}, err
+	}
+	var o offset
+	if len(list) != len(o) {
+		return offset{}, fmt.Errorf("%d numbers, not [x, y]", len(list))
+	}
+	copy(o[:], list)
+	return o, nil
+}
+
+func (o offset) value() any { return plainList(o[:]) }
+
+// offsetAxisSlot is axis i of the offset s holds, writing the pair with the
+// other axis as it stands.
+func offsetAxisSlot(s slot[offset], i int) slot[float64] {
+	return slot[float64]{
+		read: func() (float64, bool, error) {
+			o, set, err := s.lookup()
+			return float64(o[i]), set, err
 		},
-		set: func(v any) error {
-			pair, err := offsetPair(path, s.get())
+		write: func(v float64) error {
+			o, err := s.get()
 			if err != nil {
 				return err
 			}
-			pair[i] = int64(math.Round(toFloat(v)))
-			return s.set([]any{pair[0], pair[1]})
+			o[i] = int64(math.Round(v))
+			return s.set(o)
 		},
-		unset: s.unset,
+		drop: s.unset,
+		say:  s.unread,
 	}
-}
-
-// offsetPair is the [x, y] v holds, or why it holds none.
-func offsetPair(path string, v any) ([2]int64, error) {
-	list, ok := v.([]any)
-	if !ok || len(list) != len(offsetAxes) {
-		return [2]int64{}, fmt.Errorf("settings: lys-wm's %s holds %v, not [x, y]", path, v)
-	}
-	var out [2]int64
-	for i, n := range list {
-		switch n.(type) {
-		case int, int64:
-			out[i] = int64(toFloat(n))
-		default:
-			return [2]int64{}, fmt.Errorf("settings: lys-wm's %s holds %v, not whole pixels", path, v)
-		}
-	}
-	return out, nil
 }
 
 // wmOffset is the row of an [x, y] pixel offset, its sliders over lo to hi.
 func wmOffset(path string, lo, hi float64) rowSpec {
 	return wmField(path, func(r *rowSpec) {
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newOffsetEditor(k, s, path, lo, hi) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newOffsetEditor(k, codedSlot(s, decodeOffset, offset.value), lo, hi)
+		}
 	})
 }
 
@@ -381,39 +433,39 @@ func wmOffset(path string, lo, hi float64) rowSpec {
 func wmBorder(path string) rowSpec {
 	return wmField(path, func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return wmBorderEditor(k, s, wmPath(path)) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control { return wmBorderEditor(k, s, wmPath(path)) }
 	})
 }
 
 // wmBorderEditor is the border editor of the key at path, its gradient
 // taking as many colours as lys-wm's schema allows.
-func wmBorderEditor(k *kit, s slot, path []string) control {
+func wmBorderEditor(k *kit, s valuePlace, path []string) control {
 	colors, ok := k.wm.schema.Field(append(slices.Clone(path), "colors"))
 	if !ok {
 		log.Panicf("settings: lys-wm's %s takes no colours", strings.Join(path, "."))
 	}
-	return newBorderEditor(k, s, colors)
+	return newBorderEditor(k, borderSlot(s), colors)
 }
 
 // wmDisplayEditor is a display's name, picked from the connected ones or
 // typed, empty for lys-wm's own choice.
-func wmDisplayEditor(k *kit, s slot, _ []string) control {
-	return newChoiceEditor(k, s, choiceSpec{list: k.lists[listMonitors], unset: unsetDefault})
+func wmDisplayEditor(k *kit, s valuePlace, _ []string) control {
+	return newChoiceEditor(k, slotOf[string](s), choiceSpec{list: k.lists[listMonitors], unset: unsetDefault})
 }
 
 // wmPathText is a file's path lys-wm reads, empty for none, saying so
 // while empty.
-func wmPathText(k *kit, s slot, _ []string) control {
-	c := newText(k, s, true)
+func wmPathText(k *kit, s valuePlace, _ []string) control {
+	c := newText(k, slotOf[string](s), true)
 	c.SetPlaceholder(locale.T().Get("settings-file-path-placeholder"))
 	return c
 }
 
 // wmItemEditors are the editors, by schema path, of the item keys whose
 // form the schema's types alone do not settle.
-var wmItemEditors = map[string]func(k *kit, s slot, path []string) control{
-	"outputs.[].reserved":      func(k *kit, s slot, _ []string) control { return newSidesEditor(k, s, fourSides) },
-	"workspaces.[].gaps.outer": func(k *kit, s slot, _ []string) control { return newSidesEditor(k, s, oneOrFourSides) },
+var wmItemEditors = map[string]func(k *kit, s valuePlace, path []string) control{
+	"outputs.[].reserved":      func(k *kit, s valuePlace, _ []string) control { return newSidesEditor(k, s, fourSides) },
+	"workspaces.[].gaps.outer": func(k *kit, s valuePlace, _ []string) control { return newSidesEditor(k, s, oneOrFourSides) },
 	"workspaces.[].output":     wmDisplayEditor,
 	"outputs.[].mirror":        wmDisplayEditor,
 	"outputs.[].icc":           wmPathText,
@@ -423,29 +475,23 @@ var wmItemEditors = map[string]func(k *kit, s slot, path []string) control{
 	"rules.[].border.inactive": wmBorderEditor,
 }
 
-// wmPaletteRow is the palette row: the names the user gives, which lys-wm
-// sets over its built-in ones.
 // wmOwnPalette is the palette without the built-in names it holds
 // unchanged, so writing it back never pins lys-wm's own colours.
-func wmOwnPalette(w *wmBackend, s slot) slot {
-	builtIn, _ := w.defaultOf("palette")
-	return slot{
-		get: func() any {
-			own := map[string]any{}
-			for name, v := range asMap(s.get()) {
-				if asMap(builtIn)[name] != v {
-					own[name] = v
-				}
+func wmOwnPalette(s slot[map[string]any], builtIn map[string]any) slot[map[string]any] {
+	own := mapped(s, func(all map[string]any) (map[string]any, error) {
+		out := map[string]any{}
+		for name, v := range all {
+			if builtIn[name] != v {
+				out[name] = v
 			}
-			return own
-		},
-		set: func(v any) error {
-			if len(asMap(v)) == 0 {
-				s.unset()
-				return nil
-			}
-			return s.set(v)
-		},
-		unset: s.unset,
+		}
+		return out, nil
+	}, func(own map[string]any) (map[string]any, error) { return own, nil })
+	own.write = func(palette map[string]any) error {
+		if len(palette) == 0 {
+			return s.unset()
+		}
+		return s.set(palette)
 	}
+	return own
 }

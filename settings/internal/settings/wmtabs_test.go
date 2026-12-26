@@ -44,17 +44,18 @@ func TestTheTabBarPreviewPaintsEachTabInItsColours(t *testing.T) {
 	screen := render.Rect{W: w, H: h}
 	data := make([]byte, render.Stride(w)*h)
 	paintTabs(render.New(data, render.Stride(w), w, h), k.face, l, screen, [tabStates]string{})
-	strip, tabs, body := tabStrip(screen, l)
+	tabs, body := tabStrip(screen, l)
+	bottom := tabs[0].Y + tabs[0].H
 	at := func(x, y int) render.Color { return render.ColorFromBytes(data[y*render.Stride(w)+x*4:]) }
 	for i, want := range []render.Color{red, green, blue} {
 		if got := at(tabs[i].X+tabs[i].W/2, tabs[i].Y+1); got != want {
 			t.Errorf("tab %d paints %#x, want %#x", i, got, want)
 		}
 	}
-	if body.Y-(strip.Y+strip.H) != 10 {
-		t.Errorf("a padding of 10 leaves %d px between strip and window", body.Y-(strip.Y+strip.H))
+	if body.Y-bottom != 10 {
+		t.Errorf("a padding of 10 leaves %d px between strip and window", body.Y-bottom)
 	}
-	if got := at(w/2, strip.Y+strip.H+5); got == red || got == green || got == blue {
+	if got := at(w/2, bottom+5); got == red || got == green || got == blue {
 		t.Error("the padding paints a tab's colour")
 	}
 }

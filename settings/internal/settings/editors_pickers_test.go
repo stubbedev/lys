@@ -101,7 +101,7 @@ func openIconPickerOver(t *testing.T, current string, cell func(string) widget.W
 	f := &fakePickers{}
 	k.pickers = f
 	theme := apptheme.New(k.store.svc.Config())
-	c := newIconEditor(k, pathSlot(k.store, iconPickerPath))
+	c := newIconEditor(k, slotAt[string](k.store, iconPickerPath))
 	c.cell = cell
 	theme.Attach(c.Box)
 	sz := widget.SizeWithinAsChild(c.Box, widget.Size{W: 1400, H: 200})
@@ -902,7 +902,7 @@ func TestShortPathFieldShowsWhole(t *testing.T) {
 // An empty path field shows its placeholder and has no tooltip.
 func TestEmptyPathFieldShowsItsPlaceholder(t *testing.T) {
 	k := testKit(t, "")
-	c := newFileEditor(k, pathSlot(k.store, "login.background-image"))
+	c := newFileEditor(k, slotAt[string](k.store, "login.background-image"))
 	if want := locale.T().Get("settings-file-path-placeholder"); c.entry.Placeholder() != want || c.entry.TooltipText() != "" {
 		t.Errorf("an empty field shows %q with tooltip %q, want %q and none", c.entry.Placeholder(), c.entry.TooltipText(), want)
 	}

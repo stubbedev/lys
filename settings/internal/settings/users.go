@@ -202,7 +202,7 @@ func usersFooter(k *kit) widget.Widget {
 func (p *usersPanel) identityHeader() widget.Widget {
 	t := locale.T()
 	p.face = widget.NewAvatar(p.k.face, identityAvatar, "")
-	p.realName = newText(p.k, slot{get: func() any { return p.name }, set: p.rename, unset: func() {}}, false)
+	p.realName = newText(p.k, heldSlot(func() string { return p.name }, p.rename), false)
 	p.realName.SetAccessibleName(t.Get("settings-users-name"))
 	p.realName.SetTooltip(t.Attr("settings-users-name", "description"))
 	p.realName.SetEnabled(false)
@@ -228,11 +228,7 @@ func (p *usersPanel) identityHeader() widget.Widget {
 
 // rename makes the full name typed, trimmed, the account's; a refused
 // change puts the name back.
-func (p *usersPanel) rename(v any) error {
-	text, ok := v.(string)
-	if !ok {
-		return fmt.Errorf("a full name is text, not %T", v)
-	}
+func (p *usersPanel) rename(text string) error {
 	name, err := accounts.ParseRealName(text)
 	if err != nil {
 		return err

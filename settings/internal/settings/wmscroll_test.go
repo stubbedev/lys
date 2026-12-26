@@ -88,7 +88,7 @@ func TestAColumnWidthLysWMWouldRefuseIsNamedNotDrawn(t *testing.T) {
 			t.Errorf("%v writes back as %v", v, w.value())
 		}
 	}
-	c := newColumnPresets(testKit(t, ""), slot{get: func() any { return []any{0.5, "wide"} }})
+	c := newColumnPresets(testKit(t, ""), codedSlot(placeHolding([]any{0.5, "wide"}), parseColumnWidths, columnWidthValues))
 	if c.cards.Visible() || c.adder.Visible() {
 		t.Error("a list with a width lys-wm would refuse is drawn instead of named")
 	}

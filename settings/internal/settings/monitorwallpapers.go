@@ -11,29 +11,12 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func monitorEntries(v any) []map[string]any {
-	items, _ := v.([]any)
-	out := make([]map[string]any, 0, len(items))
-	for _, it := range items {
-		if m, ok := it.(map[string]any); ok {
-			out = append(out, m)
-		}
-	}
-	return out
+func monitorAt(entries []map[string]any, name string) int {
+	return slices.IndexFunc(entries, func(m map[string]any) bool { return m["name"] == name })
 }
 
-func monitorEntry(v any, name string) (map[string]any, bool) {
-	entries := monitorEntries(v)
-	i := slices.IndexFunc(entries, func(m map[string]any) bool { return m["name"] == name })
-	if i < 0 {
-		return nil, false
-	}
-	return entries[i], true
-}
-
-func withMonitorField(v any, name, key string, value any) []any {
-	entries := monitorEntries(v)
-	out := make([]any, 0, len(entries)+1)
+func withMonitorField(entries []map[string]any, name, key string, value any) []map[string]any {
+	out := make([]map[string]any, 0, len(entries)+1)
 	found := false
 	for _, m := range entries {
 		c := maps.Clone(m)
@@ -48,20 +31,14 @@ func withMonitorField(v any, name, key string, value any) []any {
 	return out
 }
 
-func withoutMonitor(v any, name string) []any {
-	out := []any{}
-	for _, m := range monitorEntries(v) {
-		if m["name"] != name {
-			out = append(out, m)
-		}
-	}
-	return out
+func withoutMonitor(entries []map[string]any, name string) []map[string]any {
+	return slices.DeleteFunc(entries, func(m map[string]any) bool { return m["name"] == name })
 }
 
 type monitorWallpapers struct {
 	*widget.Box
 	k      *kit
-	slot   slot
+	slot   slot[[]map[string]any]
 	picker *monitorPicker
 	detail *widget.ItemGroup
 	away   *widget.ItemGroup
@@ -71,7 +48,7 @@ type monitorWallpapers struct {
 	thumbs *thumbCache
 }
 
-func newMonitorWallpapers(k *kit, s slot) *monitorWallpapers {
+func newMonitorWallpapers(k *kit, s slot[[]map[string]any]) *monitorWallpapers {
 	c := &monitorWallpapers{Box: gapBox(widget.Column), k: k, slot: s}
 	c.thumbs = newThumbCache(k, decodeThumb, c.paintThumbs)
 	c.AddClass("monitor-wallpapers")
@@ -105,13 +82,13 @@ func (c *monitorWallpapers) showTiles(tiles []monitorTile) {
 }
 
 func (c *monitorWallpapers) wallpaperOf(name string) string {
-	if m, ok := monitorEntry(c.slot.get(), name); ok {
-		if p, _ := m["wallpaper"].(string); p != "" {
+	entries := c.slot.shown()
+	if i := monitorAt(entries, name); i >= 0 {
+		if p := valueText(entries[i]["wallpaper"]); p != "" {
 			return p
 		}
 	}
-	p, _ := c.k.store.value("wallpaper.wallpaper").(string)
-	return p
+	return c.k.store.svc.Config().Wallpaper.Wallpaper
 }
 
 func (c *monitorWallpapers) paintThumbs() {
@@ -137,46 +114,60 @@ func (c *monitorWallpapers) showDetail() {
 		return
 	}
 	t := locale.T()
-	_, own := monitorEntry(c.slot.get(), name)
+	own := monitorAt(c.slot.shown(), name) >= 0
 	sw := widget.NewSwitch(own)
 	sw.SetAccessibleName(t.Get("settings-wallpaper-monitor-own", i18n.Str("monitor", name)))
 	sw.OnChanged = func(on bool) {
-		if on {
-			_ = c.slot.set(withMonitorField(c.slot.get(), name, "wallpaper", c.wallpaperOf(name)))
-		} else {
-			_ = c.slot.set(withoutMonitor(c.slot.get(), name))
-		}
+		c.slot.change(c, func(entries []map[string]any) []map[string]any {
+			if on {
+				return withMonitorField(entries, name, "wallpaper", c.wallpaperOf(name))
+			}
+			return withoutMonitor(entries, name)
+		})
 		c.refresh()
 	}
 	c.detail.Append(c.k.row(t.Get("settings-wallpaper-monitor-own", i18n.Str("monitor", name)), description("settings-wallpaper-monitor-own")).withControl(sw))
 	if !own {
 		return
 	}
-	field := func(key string) slot {
-		return slot{
-			get: func() any {
-				m, _ := monitorEntry(c.slot.get(), name)
-				return m[key]
-			},
-			set: func(v any) error {
-				err := c.slot.set(withMonitorField(c.slot.get(), name, key, v))
-				c.paintThumbs()
-				return err
-			},
-			unset: func() { _ = c.slot.set(withMonitorField(c.slot.get(), name, key, "")) },
-		}
-	}
-	path := newFileEditor(c.k, field("wallpaper"))
-	fit := newChoiceCards(c.k, field("fit-mode"), config.MetaOf[wallpapermode.FitMode](), fitPictures)
+	path := newFileEditor(c.k, c.field(name, "wallpaper"))
+	fit := newChoiceCards(c.k, c.field(name, "fit-mode"), config.MetaOf[wallpapermode.FitMode](), fitPictures)
 	c.detail.Append(c.k.row(t.Get("settings-wallpaper-path-label"), "").withControl(path))
 	c.detail.Append(c.k.row(t.Get("settings-wallpaper-monitor-fit"), "").withControl(fit))
+}
+
+// field is the text under key of the entry of the display name.
+func (c *monitorWallpapers) field(name, key string) slot[string] {
+	set := func(v string) error {
+		entries, err := c.slot.get()
+		if err != nil {
+			return err
+		}
+		err = c.slot.set(withMonitorField(entries, name, key, v))
+		c.paintThumbs()
+		return err
+	}
+	return slot[string]{
+		read: func() (string, bool, error) {
+			entries, err := c.slot.get()
+			i := monitorAt(entries, name)
+			if err != nil || i < 0 {
+				return "", false, err
+			}
+			v, err := readAs[string](entries[i][key])
+			return v, err == nil, err
+		},
+		write: set,
+		drop:  func() error { return set("") },
+		say:   c.slot.unread,
+	}
 }
 
 func (c *monitorWallpapers) showAway() {
 	c.away.Clear()
 	t := locale.T()
-	for _, m := range monitorEntries(c.slot.get()) {
-		name, _ := m["name"].(string)
+	for _, m := range c.slot.shown() {
+		name := valueText(m["name"])
 		if slices.ContainsFunc(c.tiles, func(tile monitorTile) bool { return tile.name == name }) {
 			continue
 		}
@@ -188,20 +179,21 @@ func (c *monitorWallpapers) showAway() {
 // removeAway takes the wallpaper of the display name, not connected, off
 // the list, its Undo putting it back where it stood.
 func (c *monitorWallpapers) removeAway(name string) {
-	stored, _ := c.slot.get().([]any)
-	at := slices.IndexFunc(stored, func(v any) bool { m, _ := v.(map[string]any); return m["name"] == name })
+	stored := c.slot.shown()
+	at := monitorAt(stored, name)
 	if at < 0 {
 		return
 	}
 	entry := stored[at]
-	_ = c.slot.set(withoutMonitor(stored, name))
+	c.slot.commit(c, withoutMonitor(stored, name))
 	c.refresh()
 	c.k.offerUndo(name, func() {
-		if _, ok := monitorEntry(c.slot.get(), name); ok {
-			return
-		}
-		stored, _ := c.slot.get().([]any)
-		_ = c.slot.set(insertAt(stored, at, entry))
+		c.slot.change(c, func(entries []map[string]any) []map[string]any {
+			if monitorAt(entries, name) >= 0 {
+				return entries
+			}
+			return insertAt(entries, at, entry)
+		})
 		c.refresh()
 	})
 }

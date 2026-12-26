@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"errors"
 	"slices"
 	"testing"
 
@@ -11,26 +10,12 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func memorySlot(stored *any, refuse func(v any) bool) slot {
-	return slot{
-		get: func() any { return *stored },
-		set: func(v any) error {
-			if refuse != nil && refuse(v) {
-				return errors.New("refused")
-			}
-			*stored = v
-			return nil
-		},
-		unset: func() { *stored = nil },
-	}
-}
-
 var windowButtons = config.FieldMeta{Kind: config.FieldEnum, Variants: []string{"close", "minimize", "maximize"}}
 
 func TestAnEnumSetListsEachVariantOnceInItsRowsOrder(t *testing.T) {
 	k := testKit(t, "")
 	var stored any = []any{"maximize", "close"}
-	c := newEnumSet(k, memorySlot(&stored, nil), windowButtons)
+	c := newEnumSet(k, slotOf[[]string](memoryPlace(&stored, nil)), windowButtons)
 	if !slices.Equal(c.order, []string{"maximize", "close", "minimize"}) {
 		t.Fatalf("rows %v, want the listed values first, then the rest", c.order)
 	}
@@ -51,7 +36,7 @@ func TestAnEnumSetListsEachVariantOnceInItsRowsOrder(t *testing.T) {
 func TestAnEnumSetDoesNotMovePastItsEnds(t *testing.T) {
 	k := testKit(t, "")
 	var stored any = []any{"close", "minimize"}
-	c := newEnumSet(k, memorySlot(&stored, nil), windowButtons)
+	c := newEnumSet(k, slotOf[[]string](memoryPlace(&stored, nil)), windowButtons)
 	c.move("close", -1)
 	c.move("maximize", 1)
 	if !slices.Equal(c.order, []string{"close", "minimize", "maximize"}) || !slices.Equal(stored.([]any), []any{"close", "minimize"}) {
@@ -62,7 +47,7 @@ func TestAnEnumSetDoesNotMovePastItsEnds(t *testing.T) {
 func TestAnEnumSetFollowsAnOutsideChangeAndARefusal(t *testing.T) {
 	k := testKit(t, "")
 	var stored any = []any{"close"}
-	c := newEnumSet(k, memorySlot(&stored, func(v any) bool { return len(v.([]any)) == 0 }), windowButtons)
+	c := newEnumSet(k, slotOf[[]string](memoryPlace(&stored, func(v any) bool { return len(v.([]any)) == 0 })), windowButtons)
 	stored = []any{"maximize", "minimize"}
 	c.refresh()
 	if !slices.Equal(c.order[:2], []string{"maximize", "minimize"}) || c.switches["close"].On() {
@@ -85,7 +70,7 @@ func TestTheDashboardSessionButtonsAreAnEnumSet(t *testing.T) {
 func TestEnumChipsKeepTheEnumsOrder(t *testing.T) {
 	k := testKit(t, "")
 	var stored any = []any{"maximize"}
-	c := newEnumChips(k, memorySlot(&stored, nil), windowButtons, 1)
+	c := newEnumChips(k, slotOf[[]string](memoryPlace(&stored, nil)), windowButtons, 1)
 	pressChip(c.ChoiceChips, 0)
 	if got := stored.([]any); !slices.Equal(got, []any{"close", "maximize"}) {
 		t.Errorf("choosing close stored %v, want the enum's order", got)
@@ -100,7 +85,7 @@ func TestEnumChipsKeepTheEnumsOrder(t *testing.T) {
 func TestEnumChipsHoldTheLastChoiceTheListNeeds(t *testing.T) {
 	k := testKit(t, "")
 	var stored any = []any{"close", "minimize"}
-	c := newEnumChips(k, memorySlot(&stored, nil), windowButtons, 1)
+	c := newEnumChips(k, slotOf[[]string](memoryPlace(&stored, nil)), windowButtons, 1)
 	if !widget.IsEnabled(c.Chip(0)) || !widget.IsEnabled(c.Chip(2)) {
 		t.Fatal("a chip is held with two chosen")
 	}

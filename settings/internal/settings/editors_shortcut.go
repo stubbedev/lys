@@ -163,20 +163,20 @@ func chordClashes[K comparable](chords []string, normal func(string) K) []int {
 type chordEditor struct {
 	*widget.Box
 	k        *kit
-	slot     slot
+	slot     slot[string]
 	recorder *widget.ShortcutRecorder
 	text     *text
 }
 
-func newChordEditor(k *kit, s slot) *chordEditor {
+func newChordEditor(k *kit, s slot[string]) *chordEditor {
 	e := &chordEditor{Box: gapBox(widget.Row), k: k, slot: s}
 	e.recorder = k.wmChordRecorder(locale.T().Get("wm-binds-chord"))
 	onChordRecorded(e.recorder, func(chord string) {
 		if chord == "" {
-			e.slot.unset()
+			e.slot.clear(e)
 			return
 		}
-		_ = e.slot.set(chord)
+		e.slot.commit(e, chord)
 	})
 	e.text = newText(k, s, false)
 	e.AppendAligned(e.recorder, true, widget.AlignCenter)
@@ -186,7 +186,7 @@ func newChordEditor(k *kit, s slot) *chordEditor {
 }
 
 func (e *chordEditor) refresh() {
-	byText := !showChord(e.recorder, e.slot.text())
+	byText := !showChord(e.recorder, e.slot.shown())
 	e.recorder.SetVisible(!byText)
 	e.text.SetVisible(byText)
 	if byText {
@@ -229,7 +229,7 @@ type appShortcutsListing struct {
 type appShortcutsEditor struct {
 	*widget.Box
 	k         *kit
-	binds     slot
+	binds     slot[[]map[string]any]
 	rows      *widget.ItemGroup
 	state     *cardState
 	reload    *widget.Button
@@ -241,7 +241,9 @@ type appShortcutsEditor struct {
 func appShortcutsRow() rowSpec {
 	return wmField(bindsKey, withKey("wm-app-shortcuts"), func(r *rowSpec) {
 		r.fullWidth, r.action = true, true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newAppShortcutsEditor(k, s) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newAppShortcutsEditor(k, slotOf[[]map[string]any](s))
+		}
 	})
 }
 
@@ -250,7 +252,7 @@ func bindActionNames(k *kit) *bindNames {
 	return &bindNames{actions: action.Actions}
 }
 
-func newAppShortcutsEditor(k *kit, binds slot) *appShortcutsEditor {
+func newAppShortcutsEditor(k *kit, binds slot[[]map[string]any]) *appShortcutsEditor {
 	e := &appShortcutsEditor{Box: gapBox(widget.Column), k: k, binds: binds, names: bindActionNames(k)}
 	e.state = k.cardState()
 	e.rows = widget.NewItemGroup()
@@ -319,11 +321,7 @@ func heldChord(sc appShortcut) string {
 	return c.WM()
 }
 
-func bindAction(item any) string {
-	m, _ := item.(map[string]any)
-	a, _ := m[actionKey].(string)
-	return collapseSpaces(a)
-}
+func bindAction(item map[string]any) string { return collapseSpaces(valueText(item[actionKey])) }
 
 // collapseSpaces is s with each run of white space one space and none at
 // either end: s itself when it reads so already, as an action written
@@ -355,10 +353,12 @@ type actionChord struct {
 	clash    *widget.Label
 }
 
-func newActionChord(k *kit, binds slot, names *bindNames, action, name string) *actionChord {
+func newActionChord(k *kit, binds slot[[]map[string]any], names *bindNames, action, name string) *actionChord {
 	c := newHeldChord(k, names, action, "")
 	c.recorder = k.wmChordRecorder(name)
-	onChordRecorded(c.recorder, func(chord string) { _ = binds.set(rebound(bindItems(binds), action, chord)) })
+	onChordRecorded(c.recorder, func(chord string) {
+		binds.change(shownOver{c, binds}, func(items []map[string]any) []map[string]any { return rebound(items, action, chord) })
+	})
 	return c
 }
 
@@ -371,15 +371,18 @@ func newHeldChord(k *kit, names *bindNames, action, held string) *actionChord {
 	return c
 }
 
-func bindItems(binds slot) []any {
-	items, _ := binds.get().([]any)
-	return slices.Clone(items)
+// shownOver is chord as binds has it.
+type shownOver struct {
+	chord *actionChord
+	binds slot[[]map[string]any]
 }
+
+func (s shownOver) refresh() { s.chord.refresh(s.binds) }
 
 // rebound is items with action bound to chord alone, or to nothing for
 // an empty chord.
-func rebound(items []any, action, chord string) []any {
-	items = slices.DeleteFunc(items, func(it any) bool { return bindAction(it) == action })
+func rebound(items []map[string]any, action, chord string) []map[string]any {
+	items = slices.DeleteFunc(items, func(it map[string]any) bool { return bindAction(it) == action })
 	if chord == "" {
 		return items
 	}
@@ -388,14 +391,12 @@ func rebound(items []any, action, chord string) []any {
 
 // chord is what the action is pressed with: its bind's chord, else the
 // key its app holds.
-func (c *actionChord) chord(items []any) string {
-	j := slices.IndexFunc(items, func(it any) bool { return bindAction(it) == c.action })
+func (c *actionChord) chord(items []map[string]any) string {
+	j := slices.IndexFunc(items, func(it map[string]any) bool { return bindAction(it) == c.action })
 	if j < 0 {
 		return c.held
 	}
-	m, _ := items[j].(map[string]any)
-	chord, _ := m[chordKey].(string)
-	return chord
+	return valueText(items[j][chordKey])
 }
 
 // clashText says the lys-wm chord is also bound by other, the chord as
@@ -404,10 +405,10 @@ func clashText(chord, other string) string {
 	return locale.T().Get("settings-clash", i18n.Str("value", keys.WM.Text(chord)), i18n.Str("other", other))
 }
 
-func (c *actionChord) refresh(binds slot) {
-	items := bindItems(binds)
+func (c *actionChord) refresh(binds slot[[]map[string]any]) {
+	items := binds.shown()
 	chord := c.chord(items)
-	rest := slices.DeleteFunc(slices.Clone(items), func(it any) bool { return bindAction(it) == c.action })
+	rest := slices.DeleteFunc(items, func(it map[string]any) bool { return bindAction(it) == c.action })
 	owner, clashes := clashWith(chord, append(bindOwners(rest, c.names, ""), submapOwners(c.k.wm, c.names)...))
 	c.clash.SetVisible(clashes)
 	if clashes {
@@ -429,8 +430,8 @@ const launcherShortcutKey = "settings-launcher-shortcut"
 func launcherShortcutRow() rowSpec {
 	return wmField(bindsKey, withKey(launcherShortcutKey), func(r *rowSpec) {
 		r.action, r.fullWidth = true, true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			return newBindRecorders(k, s, []bindRecorder{{action: launcherAction, key: "settings-action-launcher"}})
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newBindRecorders(k, slotOf[[]map[string]any](s), []bindRecorder{{action: launcherAction, key: "settings-action-launcher"}})
 		}
 	})
 }
@@ -443,14 +444,14 @@ type bindRecorder struct{ action, key string }
 // row leading to every other shortcut.
 type bindRecorders struct {
 	*widget.Box
-	binds  slot
+	binds  slot[[]map[string]any]
 	chords []*actionChord
 }
 
 // allShortcutsLink ends every list of shortcut recorders.
 var allShortcutsLink = pageLink{wmBindsID, "settings-shortcuts-all-detail"}
 
-func newBindRecorders(k *kit, binds slot, recorders []bindRecorder) *bindRecorders {
+func newBindRecorders(k *kit, binds slot[[]map[string]any], recorders []bindRecorder) *bindRecorders {
 	t := locale.T()
 	names := bindActionNames(k)
 	b := &bindRecorders{Box: gapBox(widget.Column), binds: binds}

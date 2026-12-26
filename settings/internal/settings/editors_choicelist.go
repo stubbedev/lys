@@ -13,16 +13,12 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
-const (
-	launcherScriptsPath = "launcher.scripts"
-)
-
 type choiceItem struct {
 	*widget.Box
 	value string
 }
 
-func (c choiceItem) itemValue() any { return c.value }
+func (c choiceItem) itemValue() string { return c.value }
 
 func listedChoice(items []choice, value string) choice {
 	if i := slices.IndexFunc(items, func(o choice) bool { return o.value == value }); i >= 0 {
@@ -37,42 +33,46 @@ type namedChoiceItem struct {
 	name *widget.Entry
 }
 
-func (n namedChoiceItem) itemValue() any { return [2]string{n.key, n.name.Text()} }
+func (n namedChoiceItem) itemValue() pair { return pair{n.key, n.name.Text()} }
 
-type choiceShape struct {
-	key     func(v any) string
-	item    func(k *kit, o choice, v any, changed func()) listItem
-	picked  func(value string) any
+type choiceShape[E comparable] struct {
+	key     func(v E) string
+	item    func(k *kit, o choice, v E, changed func() error) listItem[E]
+	picked  func(value string) E
 	reorder bool
-	decode  func(v any) []any
-	encode  func(items []any) any
+	decode  func(v any) ([]E, error)
+	encode  func(items []E) any
 }
 
-var plainChoices = choiceShape{
-	key: func(v any) string { s, _ := v.(string); return s },
-	item: func(k *kit, o choice, _ any, _ func()) listItem {
+var plainChoices = choiceShape[string]{
+	key: func(v string) string { return v },
+	item: func(k *kit, o choice, _ string, _ func() error) listItem[string] {
 		return choiceItem{choiceRow(k, o), o.value}
 	},
-	picked:  func(value string) any { return value },
+	picked:  func(value string) string { return value },
 	reorder: true,
 }
 
-var namedChoices = choiceShape{
-	key: func(v any) string { pair, _ := v.([2]string); return pair[0] },
-	item: func(k *kit, o choice, v any, changed func()) listItem {
-		pair, _ := v.([2]string)
+var namedChoices = choiceShape[pair]{
+	key: func(p pair) string { return p[0] },
+	item: func(k *kit, o choice, p pair, changed func() error) listItem[pair] {
 		row := namedChoiceItem{Box: gapBox(widget.Row), key: o.value, name: k.entry()}
 		row.SetHomogeneous(true)
 		row.name.SetPlaceholder(locale.T().Get("settings-map-name-placeholder"))
-		row.name.SetText(pair[1])
-		row.name.OnChanged = func(string) { changed() }
+		row.name.SetText(p[1])
+		row.name.OnChanged = typed(row.name, changed)
 		row.AppendAligned(captionedChoice(k, o), true, widget.AlignCenter)
 		row.AppendAligned(row.name, true, widget.AlignCenter)
 		return row
 	},
-	picked: func(value string) any { return [2]string{value, ""} },
+	picked: func(value string) pair { return pair{value, ""} },
 	decode: decodePairs,
-	encode: encodePairs(func(pair [2]string) bool { return pair[0] != "" && pair[1] != "" }),
+	encode: encodePairs(func(p pair) bool { return p[0] != "" && p[1] != "" }),
+}
+
+// slot is the list at at, its items as the shape reads and writes them.
+func (s choiceShape[E]) slot(at valuePlace) slot[[]E] {
+	return listSpec[E]{decode: s.decode, encode: s.encode}.slot(at)
 }
 
 func captionedChoice(k *kit, o choice) *widget.Box {
@@ -88,15 +88,15 @@ func captionedChoice(k *kit, o choice) *widget.Box {
 	return column
 }
 
-type choiceListEditor struct {
-	*listEditor
+type choiceListEditor[E comparable] struct {
+	*listEditor[E]
 	picker *searchPicker
 }
 
-func newChoiceListEditor(k *kit, s slot, list lister, shape choiceShape) *choiceListEditor {
+func newChoiceListEditor[E comparable](k *kit, s slot[[]E], list lister, shape choiceShape[E]) *choiceListEditor[E] {
 	var items []choice
 	loaded := false
-	c := &choiceListEditor{}
+	c := &choiceListEditor[E]{}
 	keys := func() []string {
 		values := c.values()
 		out := make([]string, len(values))
@@ -105,12 +105,17 @@ func newChoiceListEditor(k *kit, s slot, list lister, shape choiceShape) *choice
 		}
 		return out
 	}
-	c.listEditor = newListEditor(k, s, listSpec{
+	pinned := s
+	pinned.read = func() ([]E, bool, error) {
+		listed, set, err := s.lookup()
+		return withPinned(items, listed, shape), set, err
+	}
+	c.listEditor = newListEditor(k, pinned, listSpec[E]{
 		addKey: "settings-list-add", rowClass: "string-list-row", reorder: shape.reorder,
-		item: func(k *kit, v any, changed func()) listItem {
+		item: func(k *kit, v E, changed func() error) listItem[E] {
 			return shape.item(k, listedChoice(items, shape.key(v)), v, changed)
 		},
-		pick: func(anchor widget.Widget, choose func(any)) {
+		pick: func(anchor widget.Widget, choose func(E)) {
 			if k.pickers == nil {
 				return
 			}
@@ -118,14 +123,7 @@ func newChoiceListEditor(k *kit, s slot, list lister, shape choiceShape) *choice
 			open := slices.DeleteFunc(slices.Clone(items), func(o choice) bool { return slices.Contains(listed, o.value) })
 			c.picker = openChoicePicker(k, anchor, open, func(v string) { choose(shape.picked(v)) })
 		},
-		full: func([]any) bool { return !loaded || allChosen(items, keys()) },
-		decode: func(v any) []any {
-			if shape.decode != nil {
-				return withPinned(items, shape.decode(v), shape)
-			}
-			listed, _ := v.([]any)
-			return withPinned(items, listed, shape)
-		},
+		full:   func([]E) bool { return !loaded || allChosen(items, keys()) },
 		encode: shape.encode,
 	})
 	async(k, list, func(cs []choice) {
@@ -136,10 +134,10 @@ func newChoiceListEditor(k *kit, s slot, list lister, shape choiceShape) *choice
 }
 
 // withPinned is values with a new item for each pinned choice none holds.
-func withPinned(items []choice, values []any, shape choiceShape) []any {
+func withPinned[E comparable](items []choice, values []E, shape choiceShape[E]) []E {
 	out := slices.Clone(values)
 	for _, o := range items {
-		if o.pinned && !slices.ContainsFunc(out, func(v any) bool { return shape.key(v) == o.value }) {
+		if o.pinned && !slices.ContainsFunc(out, func(v E) bool { return shape.key(v) == o.value }) {
 			out = append(out, shape.picked(o.value))
 		}
 	}
@@ -150,16 +148,17 @@ func allChosen(items []choice, listed []string) bool {
 	return !slices.ContainsFunc(items, func(o choice) bool { return !slices.Contains(listed, o.value) })
 }
 
-func choiceListRow(list func(k *kit) lister, shape choiceShape) rowOpt {
+func choiceListRow[E comparable](list func(k *kit) lister, shape choiceShape[E]) rowOpt {
 	return func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newChoiceListEditor(k, s, list(k), shape) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newChoiceListEditor(k, shape.slot(s), list(k), shape)
+		}
 	}
 }
 
 func launcherModes(k *kit) lister {
-	scripts, _ := k.store.value(launcherScriptsPath).(map[string]any)
-	names := slices.Sorted(maps.Keys(scripts))
+	names := slices.Sorted(maps.Keys(k.store.svc.Config().Launcher.Scripts))
 	return func() []choice {
 		t := locale.T()
 		out := make([]choice, 0, len(config.LauncherBuiltinModes)+len(names))
@@ -205,9 +204,9 @@ var (
 	launcherModesRow     = choiceListRow(launcherModes, plainChoices)
 	spellDictionariesRow = choiceListRow(func(k *kit) lister { return k.lists[listSpellDictionaries] }, plainChoices)
 	desktopCategoriesRow = choiceListRow(desktopCategories, plainChoices)
-	scriptsRow           = listRow(func(*kit, config.FieldMeta) listSpec {
-		return pairMapSpec("settings-map-mode-name-placeholder", true, func(k *kit, value *string, changed func()) widget.Widget {
-			return newFileEditor(k, stringSlot(value, changed))
+	scriptsRow           = listRow(func(*kit, config.FieldMeta) listSpec[pair] {
+		return pairMapSpec("settings-map-mode-name-placeholder", true, func(k *kit, value slot[string]) widget.Widget {
+			return newFileEditor(k, value)
 		})
 	})
 )

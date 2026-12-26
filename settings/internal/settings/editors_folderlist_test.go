@@ -16,7 +16,7 @@ func TestAFolderListAddsWhatTheFolderDialogPicks(t *testing.T) {
 		if err := k.store.set(path, []any{"~/Documents"}); err != nil {
 			t.Fatal(err)
 		}
-		c, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*listEditor)
+		c, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*listEditor[string])
 		if !ok {
 			t.Fatalf("%s is not a folder list", path)
 		}

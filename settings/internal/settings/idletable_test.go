@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -133,9 +134,9 @@ func TestAnIdleTimeOffThePresetsIsListedInWordsAndEditedInMinutes(t *testing.T) 
 
 func TestAnIdleTimeIsRefusedOutsideMinutes(t *testing.T) {
 	k := testKit(t, "")
-	s := idleMinutes(k.store.slot("idle.dim.ac"))
-	if err := s.set("5m"); err == nil {
-		t.Error("a text idle time was taken as minutes")
+	s := idleMinutes(idleTimeSlot(k.store.place("idle.dim.ac")))
+	if err := s.set(2 * idlepolicy.MaxTimeout.Minutes()); err == nil {
+		t.Error("an idle time past the longest was taken")
 	}
 	if v := k.store.value("idle.dim.ac"); v != "4m" {
 		t.Errorf("a refused idle time left %v", v)
@@ -148,7 +149,7 @@ func TestAnIdleTimeFieldAnywhereIsAPresetDropdown(t *testing.T) {
 	if !ok {
 		t.Fatal("no idle.screen-off.battery field")
 	}
-	c, ok := semanticEditor(k, k.store.slot("idle.screen-off.battery"), "idle.screen-off.battery", meta)
+	c, ok := semanticEditor(k, k.store.place("idle.screen-off.battery"), "idle.screen-off.battery", meta)
 	if _, dropdown := c.(*presetDropdown[float64]); !ok || !dropdown {
 		t.Fatalf("an idle time is edited by %T", c)
 	}

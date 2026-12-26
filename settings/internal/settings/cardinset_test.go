@@ -118,7 +118,7 @@ func networkRowTitled(t *testing.T, p *networkPanel, name string) *settingRow {
 // against their own borders: each tile's content sits inset in it.
 func TestTheCaptureTilesHoldTheirContentInset(t *testing.T) {
 	k := testKit(t, "")
-	c := newCaptureTiles(k)
+	c := newCaptureTiles(k, k.store)
 	themed(k, c)
 	for _, tile := range microphoneCaptureTiles {
 		insetInItsCard(t, c, treetest.LabelReading(t, c, locale.T().Get(tile.title)), "the "+tile.title+" title")

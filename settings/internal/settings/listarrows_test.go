@@ -12,8 +12,8 @@ import (
 // former last row's down arrow comes on once a row is added after it.
 func TestAListsArrowsMoveOnlyWhereThereIsARow(t *testing.T) {
 	stored := any([]any{"a", "b", "c"})
-	s := slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() {}}
-	c := newListEditor(testKit(t, ""), s, stringListSpec())
+	s := memoryPlace(&stored, nil)
+	c := newListEditor(testKit(t, ""), slotOf[[]string](s), stringListSpec())
 	want := [][2]bool{{false, true}, {true, true}, {true, false}}
 	for i, a := range c.arrows {
 		if got := [2]bool{widget.IsEnabled(a[0]), widget.IsEnabled(a[1])}; got != want[i] {

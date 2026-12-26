@@ -91,7 +91,7 @@ func parseColumnWidths(v any) ([]columnWidth, error) {
 	return out, nil
 }
 
-func columnWidthValues(widths []columnWidth) []any {
+func columnWidthValues(widths []columnWidth) any {
 	out := make([]any, len(widths))
 	for i, w := range widths {
 		out[i] = w.value()
@@ -128,7 +128,7 @@ var layoutPictures = map[string]picture{
 type columnPresets struct {
 	*widget.Box
 	k       *kit
-	slot    slot
+	slot    slot[[]columnWidth]
 	cards   *widget.FlowBox
 	problem *inlineState
 	adder   *reflow
@@ -144,7 +144,7 @@ const (
 	presetUnitPixels
 )
 
-func newColumnPresets(k *kit, s slot) *columnPresets {
+func newColumnPresets(k *kit, s slot[[]columnWidth]) *columnPresets {
 	t := locale.T()
 	c := &columnPresets{Box: gapBox(widget.Column), k: k, slot: s}
 	c.AddClass("column-presets")
@@ -170,7 +170,7 @@ func newColumnPresets(k *kit, s slot) *columnPresets {
 func (c *columnPresets) stacked() {}
 
 func (c *columnPresets) refresh() {
-	widths, err := parseColumnWidths(c.slot.get())
+	widths, err := c.slot.get()
 	c.problem.Result(locale.T().Get("wm-column-widths-unreadable"), err)
 	c.cards.SetVisible(err == nil)
 	c.adder.SetVisible(err == nil)
@@ -214,7 +214,7 @@ func (c *columnPresets) card(i int, w columnWidth) widget.Widget {
 }
 
 func (c *columnPresets) write(widths []columnWidth) {
-	err := c.slot.set(columnWidthValues(widths))
+	err := c.slot.set(widths)
 	c.clearAdder()
 	if err == nil {
 		c.refresh()
@@ -273,5 +273,7 @@ func (c *columnPresets) addWidth() {
 
 var columnPresetsRow rowOpt = func(r *rowSpec) {
 	r.fullWidth = true
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newColumnPresets(k, s) }
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		return newColumnPresets(k, codedSlot(s, parseColumnWidths, columnWidthValues))
+	}
 }

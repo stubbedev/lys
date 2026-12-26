@@ -10,9 +10,9 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func envEditor(t *testing.T, k *kit, w *wmBackend) *listEditor {
+func envEditor(t *testing.T, k *kit, w *wmBackend) *listEditor[pair] {
 	t.Helper()
-	c, ok := fieldControl(k, w, wmField("env", wmEnvRow)).(*listEditor)
+	c, ok := fieldControl(k, w, wmField("env", wmEnvRow)).(*listEditor[pair])
 	if !ok {
 		t.Fatal("the environment is not a table")
 	}
@@ -143,5 +143,17 @@ func TestAnEnvironmentLineStacksItsNameOverItsValueRatherThanCutIt(t *testing.T)
 				t.Errorf("at %dpx %s's value at %v stands under its name at %v: %v, want %v", tc.width, e.name, value, name, under, tc.stacked)
 			}
 		}
+	}
+}
+
+func TestAVariableWrittenAsABareNumberReadsAndStaysAsItsText(t *testing.T) {
+	k, w, _, files := wmKit(t, "env: {XCURSOR_SIZE: 24, EDITOR: nvim}\n")
+	c := envEditor(t, k, w)
+	if got, want := c.values(), []pair{{"EDITOR", "nvim"}, {"XCURSOR_SIZE", "24"}}; !slices.Equal(got, want) {
+		t.Fatalf("the variables read %v, want %v", got, want)
+	}
+	c.items[0].(*envItem).entry.SetText("hx")
+	if got := fileText(t, files.runtime); strings.Contains(got, `XCURSOR_SIZE: ""`) || !strings.Contains(got, "24") || !strings.Contains(got, "hx") {
+		t.Errorf("editing one variable wrote %q", got)
 	}
 }

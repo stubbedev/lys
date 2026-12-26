@@ -28,18 +28,14 @@ var dndScheduleList = cardRowFor(func(k *kit) cardSpec {
 	return cardSpec{
 		title: func(item map[string]any, _ int) string { return scheduleTitle(k, item) },
 		fields: []cardField{
-			{key: "days", label: "settings-schedule-days", editor: func(k *kit, s slot) control { return newWeekdaysEditor(k, s) }},
+			{key: "days", label: "settings-schedule-days", editor: func(k *kit, s valuePlace) control { return newWeekdaysEditor(k, slotOf[[]string](s)) }},
 			scheduleTimeField(rangeFrom),
 			scheduleTimeField(rangeTo),
 		},
 		blank: func() map[string]any { return map[string]any{"from": scheduleFrom, "to": scheduleTo} },
-		keep: func(m map[string]any) bool {
-			from, _ := m["from"].(string)
-			to, _ := m["to"].(string)
-			return from != "" && to != ""
-		},
+		keep:  func(m map[string]any) bool { return keyed("from")(m) && keyed("to")(m) },
 		clean: func(m map[string]any) map[string]any {
-			if days, _ := m["days"].([]any); len(days) == 0 {
+			if emptyStored(m["days"]) {
 				delete(m, "days")
 			}
 			return m
@@ -57,17 +53,17 @@ var (
 )
 
 func scheduleTimeField(end rangeEnd) cardField {
-	return cardField{label: end.label, keys: []string{end.key}, item: func(k *kit, field func(key string) slot) control {
+	return cardField{label: end.label, keys: []string{end.key}, item: func(k *kit, field func(key string) valuePlace) control {
 		return clockTimeApart(k, field, end)
 	}}
 }
 
-func clockTimeApart(k *kit, field func(key string) slot, end rangeEnd) *clockTimeEditor {
-	return newClockTimeEditor(k, field(end.key), locale.T().Get(end.label), everyFiveMinutes, clockTimeOf(field(end.other)))
+func clockTimeApart(k *kit, field func(key string) valuePlace, end rangeEnd) *clockTimeEditor {
+	return newClockTimeEditor(k, clockTimeSlot(field(end.key)), locale.T().Get(end.label), everyFiveMinutes, clockTimeOf(clockTimeSlot(field(end.other))))
 }
 
 func clockRangeRow(r *rowSpec) {
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newClockRange(k, s) }
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control { return newClockRange(k, s) }
 }
 
 type clockRange struct {
@@ -75,8 +71,8 @@ type clockRange struct {
 	from, to *clockTimeEditor
 }
 
-func newClockRange(k *kit, s slot) *clockRange {
-	field := func(key string) slot { return nestedSlot(s, []string{key}) }
+func newClockRange(k *kit, s valuePlace) *clockRange {
+	field := func(key string) valuePlace { return nestedPlace(s, []string{key}) }
 	c := &clockRange{
 		Box:  gapBox(widget.Row),
 		from: clockTimeApart(k, field, rangeFrom),
@@ -102,10 +98,8 @@ func (c *clockRange) refresh() {
 // scheduleTitle is the window's times, or that one is no time of day,
 // which the card's time editor shows with the error behind it.
 func scheduleTitle(k *kit, item map[string]any) string {
-	rawFrom, _ := item["from"].(string)
-	rawTo, _ := item["to"].(string)
-	from, fromErr := daytime.Parse(rawFrom)
-	to, toErr := daytime.Parse(rawTo)
+	from, fromErr := daytime.Parse(valueText(item["from"]))
+	to, toErr := daytime.Parse(valueText(item["to"]))
 	if fromErr != nil || toErr != nil {
 		return locale.T().Get("settings-clock-time-unreadable")
 	}
@@ -114,10 +108,10 @@ func scheduleTitle(k *kit, item map[string]any) string {
 
 type weekdaysEditor struct {
 	*widget.ChoiceChips
-	slot slot
+	slot slot[[]string]
 }
 
-func newWeekdaysEditor(k *kit, s slot) *weekdaysEditor {
+func newWeekdaysEditor(k *kit, s slot[[]string]) *weekdaysEditor {
 	t := locale.T()
 	labels := make([]string, len(weekdays))
 	for i, d := range weekdays {
@@ -125,13 +119,13 @@ func newWeekdaysEditor(k *kit, s slot) *weekdaysEditor {
 	}
 	e := &weekdaysEditor{ChoiceChips: newChipGroup(k, widget.ChooseMany, labels), slot: s}
 	e.AddClass("weekdays-editor")
-	e.OnChanged = func(int, bool) { _ = e.slot.set(e.selected()) }
+	e.OnChanged = func(int, bool) { e.slot.commit(e, e.selected()) }
 	e.refresh()
 	return e
 }
 
-func (e *weekdaysEditor) selected() []any {
-	out := []any{}
+func (e *weekdaysEditor) selected() []string {
+	out := []string{}
 	for _, i := range e.Checked() {
 		out = append(out, string(weekdays[i]))
 	}
@@ -139,6 +133,6 @@ func (e *weekdaysEditor) selected() []any {
 }
 
 func (e *weekdaysEditor) refresh() {
-	stored, _ := e.slot.get().([]any)
-	markChips(e.ChoiceChips, func(i int) bool { return slices.Contains(stored, any(string(weekdays[i]))) })
+	stored := e.slot.shown()
+	markChips(e.ChoiceChips, func(i int) bool { return slices.Contains(stored, string(weekdays[i])) })
 }

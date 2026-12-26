@@ -20,7 +20,9 @@ const (
 // range above the cards with each threshold's colours.
 var thresholdList = func(r *rowSpec) {
 	r.fullWidth = true
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newThresholdEditor(k, s, nil) }
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		return newThresholdEditor(k, slotOf[[]map[string]any](s), nil)
+	}
 }
 
 type thresholdEditor struct {
@@ -29,20 +31,10 @@ type thresholdEditor struct {
 	cards *cardList
 }
 
-func newThresholdEditor(k *kit, s slot, levels *levelBands) *thresholdEditor {
+func newThresholdEditor(k *kit, s slot[[]map[string]any], levels *levelBands) *thresholdEditor {
 	e := &thresholdEditor{Box: gapBox(widget.Column)}
-	then := func(after func()) slot {
-		return slot{get: s.get, set: func(v any) error {
-			err := s.set(v)
-			after()
-			return err
-		}, unset: func() {
-			s.unset()
-			after()
-		}}
-	}
-	e.bar = newThresholdBar(k, then(func() { e.cards.refresh() }), levels)
-	e.cards = newCardList(k, then(func() { e.bar.refresh() }), thresholdCards)
+	e.bar = newThresholdBar(k, s.then(func() { e.cards.refresh() }), levels)
+	e.cards = newCardList(k, s.then(func() { e.bar.refresh() }), thresholdCards)
 	e.Append(e.bar, false)
 	e.Append(e.cards, false)
 	return e
@@ -68,18 +60,18 @@ var thresholdCards = cardSpec{
 	fields: []cardField{
 		{key: "above", label: "settings-threshold-above", editor: thresholdBound},
 		{key: "below", label: "settings-threshold-below", editor: thresholdBound},
-		{key: "icon-color", label: "settings-threshold-icon-color", editor: optionalColor},
-		{key: "label-color", label: "settings-threshold-label-color", editor: optionalColor},
-		{key: "icon-bg-color", label: "settings-threshold-icon-bg-color", editor: optionalColor},
-		{key: "button-bg-color", label: "settings-threshold-button-bg-color", editor: optionalColor},
-		{key: "border-color", label: "settings-threshold-border-color", editor: optionalColor},
+		{key: "icon-color", label: "settings-threshold-icon-color", editor: optionalColorField},
+		{key: "label-color", label: "settings-threshold-label-color", editor: optionalColorField},
+		{key: "icon-bg-color", label: "settings-threshold-icon-bg-color", editor: optionalColorField},
+		{key: "button-bg-color", label: "settings-threshold-button-bg-color", editor: optionalColorField},
+		{key: "border-color", label: "settings-threshold-border-color", editor: optionalColorField},
 	},
 }
 
 // thresholdBound is the override switch and spin over an optional
 // bound (optional_number_f64_widget at whole numbers).
-func thresholdBound(k *kit, s slot) control {
-	return newOptionalNumber(k, s, wholeSpin(0, maxThreshold), thresholdFallback)
+func thresholdBound(k *kit, s valuePlace) control {
+	return newOptionalNumber(k, slotOf[float64](s), wholeSpin(0, maxThreshold), thresholdFallback)
 }
 
 // thresholdTitle is card_title: the range the entry covers, every

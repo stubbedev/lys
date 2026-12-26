@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"reflect"
 	"slices"
 	"strings"
 
@@ -14,7 +13,6 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/proxyenv"
-	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -100,7 +98,7 @@ type proxyForm struct {
 	noManual *inlineState
 	manual   *widget.Box
 	servers  [len(proxyenv.Kinds)]proxyServerInput
-	exclude  []any
+	exclude  []string
 	chips    *nameChips
 	problem  *inlineState
 	status   *wmStatus
@@ -192,11 +190,7 @@ func (f *proxyForm) manualForm() *widget.Box {
 		in.field = widget.NewField(k.face, t.Get(proxyServerLabels[kind]), line)
 		box.Append(in.field, false)
 	}
-	f.chips = newNameChips(k, slot{
-		get:   func() any { return f.exclude },
-		set:   func(v any) error { f.exclude, _ = v.([]any); return nil },
-		unset: func() { f.exclude = nil },
-	}, nameChipsSpec{
+	f.chips = newNameChips(k, keptSlot(func() []string { return slices.Clone(f.exclude) }, func(names []string) { f.exclude = names }), nameChipsSpec{
 		offered: func(*kit) func() offeredNames {
 			return func() offeredNames { return offeredNames{names: proxyExclusionExamples} }
 		},
@@ -303,7 +297,7 @@ func (f *proxyForm) fill(m proxyenv.Manual) {
 		in.field.SetError("")
 	}
 	exclusions := m.Exclusions()
-	f.exclude = make([]any, len(exclusions))
+	f.exclude = make([]string, len(exclusions))
 	for i, x := range exclusions {
 		f.exclude[i] = x.String()
 	}
@@ -311,18 +305,7 @@ func (f *proxyForm) fill(m proxyenv.Manual) {
 	f.problem.Clear()
 }
 
-func wmEnv(w *wmBackend) (map[string]string, error) {
-	raw, _ := w.value(wmEnvPath).(map[string]any)
-	env := make(map[string]string, len(raw))
-	for name, v := range raw {
-		s, ok := v.(string)
-		if !ok {
-			return nil, fmt.Errorf("settings: lys-wm's env %s is a %T, not a string", name, v)
-		}
-		env[name] = s
-	}
-	return env, nil
-}
+func wmEnv(w *wmBackend) (map[string]string, error) { return textsOf(w.place(wmEnvPath)).get() }
 
 func (f *proxyForm) choose(choice proxyChoice) {
 	if f.path == "" {
@@ -399,7 +382,7 @@ func (f *proxyForm) parse() (proxyenv.Manual, bool) {
 		servers[kind] = s
 	}
 	exclusions := make([]proxyenv.Exclusion, 0, len(f.exclude))
-	for _, name := range f.chips.names() {
+	for _, name := range f.exclude {
 		x, err := proxyenv.ParseExclusion(name)
 		if err != nil {
 			f.showProblem(err)
@@ -437,17 +420,22 @@ func (e *proxyInConfigError) Error() string {
 }
 
 func writeProxyEnv(w *wmBackend, m *proxyenv.Manual) error {
-	env, _ := w.value(wmEnvPath).(map[string]any)
+	place := textsOf(w.place(wmEnvPath))
+	env, err := place.get()
+	if err != nil {
+		return err
+	}
 	next := proxyenv.WithoutVariables(env)
 	if m != nil {
 		if next == nil {
-			next = map[string]any{}
+			next = map[string]string{}
 		}
-		for name, v := range m.Env() {
-			next[name] = v
-		}
+		maps.Copy(next, m.Env())
 	}
-	base, _ := w.baseValue(wmEnvPath).(map[string]any)
+	base, err := readAs[map[string]any](w.baseValue(wmEnvPath))
+	if err != nil {
+		return err
+	}
 	kept := proxyenv.WithoutVariables(base)
 	var stuck []string
 	for name := range base {
@@ -461,11 +449,11 @@ func writeProxyEnv(w *wmBackend, m *proxyenv.Manual) error {
 		slices.Sort(stuck)
 		return &proxyInConfigError{names: stuck}
 	}
-	if maps.EqualFunc(env, next, func(a, b any) bool { return reflect.DeepEqual(a, b) }) {
+	if maps.Equal(env, next) {
 		return nil
 	}
 	if len(next) == 0 {
-		return w.edit(wmconfig.Edit{Path: wmPath(wmEnvPath), Unset: true})
+		return place.unset()
 	}
-	return w.edit(wmconfig.Edit{Path: wmPath(wmEnvPath), Value: next})
+	return place.set(next)
 }

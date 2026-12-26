@@ -26,7 +26,7 @@ type resolvedFont struct {
 type wmFontEditor struct {
 	*widget.Box
 	k       *kit
-	slot    slot
+	slot    slot[string]
 	picker  *fontEditor
 	browse  *widget.Button
 	file    *widget.Label
@@ -35,13 +35,13 @@ type wmFontEditor struct {
 	family  string
 }
 
-func newWMFontEditor(k *kit, s slot) *wmFontEditor {
+func newWMFontEditor(k *kit, s slot[string]) *wmFontEditor {
 	c := &wmFontEditor{Box: gapBox(widget.Column), k: k, slot: s}
-	c.picker = newFontEditor(k, slot{get: func() any { return c.family }, set: c.pick, unset: s.unset}, false)
+	c.picker = newFontEditor(k, heldSlot(func() string { return c.family }, c.pick), false)
 	c.picker.whenUnset(locale.T().Get("wm-tabs-font-built-in"))
 	head := gapBox(widget.Row)
 	head.AppendAligned(c.picker, true, widget.AlignStart)
-	c.browse = k.browseButton(func(path string) { _ = c.slot.set(path) })
+	c.browse = k.browseButton(func(path string) { c.slot.commit(c, path) })
 	head.AppendAligned(c.browse, false, widget.AlignStart)
 	c.file = k.note("", "font-file")
 	c.problem = k.inlineState()
@@ -55,7 +55,7 @@ func newWMFontEditor(k *kit, s slot) *wmFontEditor {
 func (c *wmFontEditor) stacked() {}
 
 func (c *wmFontEditor) refresh() {
-	path := c.slot.text()
+	path := c.slot.shown()
 	c.file.SetText(path)
 	c.file.SetVisible(path != "")
 	if path != c.read {
@@ -80,15 +80,11 @@ func (c *wmFontEditor) showFamily(r readFamily) {
 	c.picker.refresh()
 }
 
-func (c *wmFontEditor) pick(v any) error {
-	family, ok := v.(string)
-	if !ok {
-		return fmt.Errorf("settings: a font family is a name, not %v", v)
-	}
+func (c *wmFontEditor) pick(family string) error {
 	async(c.k, func() resolvedFont { return c.k.wmFontFile(family) }, func(r resolvedFont) {
 		c.problem.Result(r.failed, r.err)
 		if r.err == nil {
-			_ = c.slot.set(r.path)
+			c.slot.commit(c, r.path)
 		}
 	})
 	return nil

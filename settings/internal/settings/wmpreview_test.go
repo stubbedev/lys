@@ -131,13 +131,13 @@ func TestTheShadowOffsetIsAnXYPairTheEffectsPagePreviews(t *testing.T) {
 		t.Errorf("the vertical axis reads %v, want lys-wm's default 8", got)
 	}
 	ed.axes[0].OnCommit(-12)
-	if got, err := offsetPair("decoration.shadow.offset", k.wm.value("decoration.shadow.offset")); err != nil || got != [2]int64{-12, 8} {
+	if got, err := decodeOffset(k.wm.value("decoration.shadow.offset")); err != nil || got != (offset{-12, 8}) {
 		t.Errorf("moving the shadow left wrote %v, want [-12 8]", got)
 	}
 	if pv.look.shadow.offset != [2]int{-12, 8} {
 		t.Errorf("the preview draws the offset %v after the edit", pv.look.shadow.offset)
 	}
-	if err := offsetAxisSlot(slot{get: func() any { return int64(4) }}, "decoration.shadow.offset", 0).set(int64(1)); err == nil {
+	if err := offsetAxisSlot(codedSlot(placeHolding(int64(4)), decodeOffset, offset.value), 0).set(1); err == nil {
 		t.Error("an axis wrote over a value that is no [x, y] pair")
 	}
 }

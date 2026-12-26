@@ -122,9 +122,3 @@ func numeric(v any) (float64, bool) {
 	}
 	return 0, false
 }
-
-// toFloat is a decoded YAML number as a float, 0 for anything else.
-func toFloat(v any) float64 {
-	f, _ := numeric(v)
-	return f
-}

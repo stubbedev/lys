@@ -103,8 +103,8 @@ func rangeRow(low, high, key string, spec rangeSpec) rowSpec {
 	return field(low, withKey(key), func(r *rowSpec) {
 		r.fullWidth = true
 		r.also = []string{high}
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			return newRangeSlider(k, [2]slot{s, k.store.slot(high)}, spec)
+		r.composed = func(k *kit, be backend, meta config.FieldMeta) control {
+			return newRangeSlider(k, [2]slot[float64]{numberSlot(be.place(low), meta.Kind), numberSlot(be.place(high), meta.Kind)}, spec)
 		}
 	})
 }
@@ -112,7 +112,7 @@ func rangeRow(low, high, key string, spec rangeSpec) rowSpec {
 type rangeSlider struct {
 	widget.Base
 	k      *kit
-	slots  [2]slot
+	slots  [2]slot[float64]
 	spec   rangeSpec
 	thumbs [2]*rangeThumb
 	drag   *rangeThumb
@@ -126,7 +126,7 @@ type rangeThumb struct {
 	name   string
 }
 
-func newRangeSlider(k *kit, slots [2]slot, spec rangeSpec) *rangeSlider {
+func newRangeSlider(k *kit, slots [2]slot[float64], spec rangeSpec) *rangeSlider {
 	if spec.bands == nil {
 		spec.bands = betweenThumbs
 	}
@@ -141,10 +141,7 @@ func newRangeSlider(k *kit, slots [2]slot, spec rangeSpec) *rangeSlider {
 	return s
 }
 
-func (s *rangeSlider) value(i int) float64 {
-	v, _ := numeric(s.slots[i].get())
-	return v
-}
+func (s *rangeSlider) value(i int) float64 { return s.slots[i].shown() }
 
 func (s *rangeSlider) top() float64 { return max(s.spec.axis.hi, s.value(1)) }
 
@@ -173,13 +170,7 @@ func (s *rangeSlider) move(i int, v float64) {
 	if v == s.value(i) {
 		return
 	}
-	var stored any = v
-	if _, whole := s.slots[i].get().(int64); whole {
-		stored = int64(v)
-	}
-	if err := s.slots[i].set(stored); err != nil {
-		return
-	}
+	s.slots[i].commit(s, v)
 	s.refresh()
 }
 

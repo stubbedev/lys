@@ -55,6 +55,10 @@ lys-wm leaves to the system, such as the keyboard layout or a touchpad setting
 libinput decides, show **Inherited**. The focus border
 defaults to `accent`, which follows the desktop accent set on the **Theme** page.
 
+A value written by hand that its control cannot show, such as a word where a list
+belongs, stays in the file as it is; the row says what it holds until it is reset
+or set again.
+
 Without a `config.yaml`, lys-wm's built-in config applies under the overrides, so
 its default binds keep working.
 

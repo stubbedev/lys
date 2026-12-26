@@ -114,7 +114,10 @@ func submapStates(k *kit, _ *config.Config) ([]barState, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read lys-wm's submaps: %w", err)
 	}
-	submaps, _ := w.value(submapsKey).(map[string]any)
+	submaps, err := slotAt[map[string]any](w, submapsKey).get()
+	if err != nil {
+		return nil, fmt.Errorf("read lys-wm's submaps: %w", err)
+	}
 	out := []barState{{name: locale.T().Get("settings-keybind-mode-default"), state: barview.KeybindModeState("")}}
 	for _, name := range slices.Sorted(maps.Keys(submaps)) {
 		out = append(out, barState{name: name, state: barview.KeybindModeState(name)})

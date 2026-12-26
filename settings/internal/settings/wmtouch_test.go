@@ -51,8 +51,8 @@ func TestATouchSwipeIsBuiltFromPicturesAndAnAction(t *testing.T) {
 		t.Errorf("the card reads %q", got)
 	}
 	start.starts.choose(touchFingers)
-	if !start.swipe.Visible() || start.count.slot.get() != int64(3) {
-		t.Fatalf("swiping with fingers shows the count %v reading %v, want lys-wm's fewest 3", start.swipe.Visible(), start.count.slot.get())
+	if !start.swipe.Visible() || start.count.slot.shown() != 3 {
+		t.Fatalf("swiping with fingers shows the count %v reading %v, want lys-wm's fewest 3", start.swipe.Visible(), start.count.slot.shown())
 	}
 	start.directions.choose("vertical")
 	want = []any{map[string]any{"fingers": 3, "direction": "vertical", "drive": "overview"}}

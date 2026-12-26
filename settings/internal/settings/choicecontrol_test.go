@@ -41,11 +41,11 @@ type strayBackend struct {
 	path string
 }
 
-func (b strayBackend) slot(path string) slot {
+func (b strayBackend) place(path string) valuePlace {
 	if path != b.path {
-		return b.backend.slot(path)
+		return b.backend.place(path)
 	}
-	return slot{get: func() any { return strayValue }, set: func(any) error { return nil }, unset: func() {}}
+	return partPlace{read: func() (any, error) { return strayValue, nil }, write: func(any) error { return nil }, drop: func() error { return nil }, say: func(error) {}}
 }
 
 // Every closed choice on every page, given a stored value outside its
@@ -72,7 +72,7 @@ func TestEveryClosedChoiceShowsAStoredValueOutsideItsOptions(t *testing.T) {
 						continue
 					}
 					for _, c := range treetest.All[*choiceControl](fieldControl(k, strayBackend{be, r.path}, r)) {
-						if c.slot.get() != strayValue {
+						if c.slot.shown() != strayValue {
 							continue
 						}
 						checked[r.path] = true
@@ -101,7 +101,7 @@ func TestEveryClosedChoiceShowsAStoredValueOutsideItsOptions(t *testing.T) {
 func TestAKeptValueGoesOnceAnotherIsPicked(t *testing.T) {
 	k := testKit(t, "")
 	stored := "sideways"
-	c := newChoiceControl(k, stringSlot(&stored, func() {}), closedChoice{options: []choice{{value: "left", label: "Left"}, {value: "right", label: "Right"}}})
+	c := newChoiceControl(k, stringSlot(&stored, func() error { return nil }), closedChoice{options: []choice{{value: "left", label: "Left"}, {value: "right", label: "Right"}}})
 	if c.pick.segments == nil || len(c.pick.Items()) != 3 || !c.unknown.Visible() {
 		t.Fatalf("a stray value shows %q, marked %v", c.pick.Items(), c.unknown.Visible())
 	}
@@ -119,8 +119,8 @@ func TestAKeptValueGoesOnceAnotherIsPicked(t *testing.T) {
 func TestARefusedPickShowsTheStoredValue(t *testing.T) {
 	k := testKit(t, "")
 	stored := "left"
-	s := slot{get: func() any { return stored }, set: func(any) error { return errors.New("refused") }}
-	c := newChoiceControl(k, s, closedChoice{options: []choice{{value: "left", label: "Left"}, {value: "right", label: "Right"}}})
+	s := partPlace{read: func() (any, error) { return stored, nil }, write: func(any) error { return errors.New("refused") }}
+	c := newChoiceControl(k, slotOf[string](s), closedChoice{options: []choice{{value: "left", label: "Left"}, {value: "right", label: "Right"}}})
 	pickChoice(c.pick, 1)
 	if stored != "left" || c.pick.Selected() != 0 {
 		t.Errorf("a refused pick left %q showing %d", stored, c.pick.Selected())

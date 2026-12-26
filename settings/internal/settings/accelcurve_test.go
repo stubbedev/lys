@@ -46,7 +46,7 @@ func TestADrawnCurveReplacesTheProfileAndLysWMTakesIt(t *testing.T) {
 	if got := k.wm.value("input.pointer.accel_profile"); got != nil {
 		t.Errorf("drawing a curve left the profile %v, want it cleared", got)
 	}
-	if got, ok := parseAccelCurve(k.wm.value(accelPointsPath("input.pointer"))); !ok || !reflect.DeepEqual(got, starterAccelCurve) {
+	if got, err := parseAccelCurve(k.wm.value(accelPointsPath("input.pointer"))); err != nil || !reflect.DeepEqual(got, starterAccelCurve) {
 		t.Fatalf("drawing a curve wrote %v, want %v", got, starterAccelCurve)
 	}
 	if profile.Visible() {
@@ -89,8 +89,8 @@ func TestAPointDraggedOnTheCanvasWritesItsSpeed(t *testing.T) {
 	c.canvas.DragMove(widget.Point{X: int(math.Round(hx)), Y: int(math.Round(ty))})
 	c.canvas.PressEnd()
 	acceptedByLysWM(t, k)
-	got, ok := parseAccelCurve(k.wm.value(accelPointsPath("input.touchpad")))
-	if !ok || got.step != 2 || len(got.points) != 4 || math.Abs(got.points[2]-5) > 0.1 || got.points[1] != 1 || got.points[3] != 6 {
+	got, err := parseAccelCurve(k.wm.value(accelPointsPath("input.touchpad")))
+	if err != nil || got.step != 2 || len(got.points) != 4 || math.Abs(got.points[2]-5) > 0.1 || got.points[1] != 1 || got.points[3] != 6 {
 		t.Fatalf("dragging the third point to 5 wrote %v", got)
 	}
 }
@@ -139,7 +139,7 @@ func TestARestepedCurveIsWrittenAndAZeroStepIsRefused(t *testing.T) {
 	if got, _ := parseAccelCurve(k.wm.value(accelPointsPath("input.pointer"))); got.step != 2.5 {
 		t.Fatalf("a step of 2.5 wrote %v", got.step)
 	}
-	if err := k.wm.slot(accelPointsPath("input.pointer")).set(accelCurve{step: 0, points: []float64{0, 1}}.value()); err != nil {
+	if err := k.wm.place(accelPointsPath("input.pointer")).set(accelCurve{step: 0, points: []float64{0, 1}}.value()); err != nil {
 		t.Fatal(err)
 	}
 	if !k.wm.notice.failed() || !strings.Contains(errText(k.wm.notice.err), "step") {
@@ -154,18 +154,18 @@ func TestACurveTheEditorCannotReadIsKeptAndMarked(t *testing.T) {
 		map[string]any{"step": 1.0, "points": []any{0.0, "one"}},
 		[]any{0.0, 1.0},
 	} {
-		if _, ok := parseAccelCurve(v); ok {
+		if _, err := parseAccelCurve(v); err == nil {
 			t.Errorf("%v reads as a curve", v)
 		}
 	}
-	got, ok := parseAccelCurve(map[string]any{"step": 1, "points": []any{0, 1.5, int64(3)}})
-	if !ok || got.step != 1 || !reflect.DeepEqual(got.points, []float64{0, 1.5, 3}) {
-		t.Fatalf("a curve of whole and fractional numbers reads %v %v", got, ok)
+	got, err := parseAccelCurve(map[string]any{"step": 1, "points": []any{0, 1.5, int64(3)}})
+	if err != nil || got.step != 1 || !reflect.DeepEqual(got.points, []float64{0, 1.5, 3}) {
+		t.Fatalf("a curve of whole and fractional numbers reads %v %v", got, err)
 	}
 	k := lysWMKit(t, "")
 	stored := map[string]any{"step": 1.0}
-	s := slot{get: func() any { return stored }, set: func(any) error { t.Fatal("an unreadable curve was rewritten"); return nil }, unset: func() {}}
-	c := newAccelCurveEditor(k, k.wm, s, "input.pointer")
+	s := partPlace{read: func() (any, error) { return stored, nil }, write: func(any) error { t.Fatal("an unreadable curve was rewritten"); return nil }, drop: func() error { return nil }, say: func(error) {}}
+	c := newAccelCurveEditor(k, k.wm, codedSlot(s, parseAccelCurve, accelCurve.value), "input.pointer")
 	if !c.unknown.Visible() || !c.stop.Visible() || c.drawn.Visible() || c.start.Visible() {
 		t.Fatalf("an unreadable curve shows unknown %v, stop %v, canvas %v, start %v", c.unknown.Visible(), c.stop.Visible(), c.drawn.Visible(), c.start.Visible())
 	}

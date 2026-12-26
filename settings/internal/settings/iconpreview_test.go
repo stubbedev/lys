@@ -309,7 +309,7 @@ func TestTheIconPickerPreviewsItsIcons(t *testing.T) {
 
 // batteryIconList is the battery's level icon list editor over levels,
 // its icon picker offering the battery's animated icon and plain ones.
-func batteryIconList(t *testing.T, levels []any) (*kit, *listEditor) {
+func batteryIconList(t *testing.T, levels []string) (*kit, *listEditor[string]) {
 	t.Helper()
 	bundledIcons(t)
 	k := testKit(t, "")
@@ -317,16 +317,16 @@ func batteryIconList(t *testing.T, levels []any) (*kit, *listEditor) {
 		return []string{config.BatteryAnimatedIcon, symbolic.BatteryFull, symbolic.BatteryLow, symbolic.BatteryMedium}
 	}
 	k.pickers = &fakePickers{}
-	if err := k.store.set(batteryLevels, levels); err != nil {
+	if err := k.store.set(batteryLevels, plainList(levels)); err != nil {
 		t.Fatal(err)
 	}
-	return k, fieldControl(k, k.store, field(batteryLevels, iconList)).(*listEditor)
+	return k, fieldControl(k, k.store, field(batteryLevels, iconList)).(*listEditor[string])
 }
 
 const batteryLevels = "modules.battery.level-icons"
 
 // pickListIcon picks name in the icon list's row i.
-func pickListIcon(t *testing.T, c *listEditor, i int, name string) {
+func pickListIcon(t *testing.T, c *listEditor[string], i int, name string) {
 	t.Helper()
 	row := c.items[i].(iconItem)
 	row.btn.ClickAt(widget.Point{})
@@ -336,7 +336,7 @@ func pickListIcon(t *testing.T, c *listEditor, i int, name string) {
 // An existing list of plain icons loads a row per icon and writes back
 // unchanged.
 func TestAnIconListRoundTripsUnchanged(t *testing.T) {
-	levels := []any{symbolic.BatteryLow, symbolic.BatteryMedium, symbolic.BatteryFull}
+	levels := []string{symbolic.BatteryLow, symbolic.BatteryMedium, symbolic.BatteryFull}
 	k, c := batteryIconList(t, levels)
 	if got := c.values(); !slices.Equal(got, levels) {
 		t.Fatalf("the list shows %v, want %v", got, levels)
@@ -350,12 +350,12 @@ func TestAnIconListRoundTripsUnchanged(t *testing.T) {
 		t.Error("a list of plain icons takes no more")
 	}
 	c.commit()
-	if got, _ := k.store.value(batteryLevels).([]any); !slices.Equal(got, levels) {
+	if got := slotAt[[]string](k.store, batteryLevels).shown(); !slices.Equal(got, levels) {
 		t.Errorf("writing the list back stored %v, want %v", got, levels)
 	}
 	pickListIcon(t, c, 1, symbolic.BatteryFull)
-	want := []any{symbolic.BatteryLow, symbolic.BatteryFull, symbolic.BatteryFull}
-	if got, _ := k.store.value(batteryLevels).([]any); !slices.Equal(got, want) {
+	want := []string{symbolic.BatteryLow, symbolic.BatteryFull, symbolic.BatteryFull}
+	if got := slotAt[[]string](k.store, batteryLevels).shown(); !slices.Equal(got, want) {
 		t.Errorf("choosing a plain icon stored %v, want %v", got, want)
 	}
 }
@@ -364,10 +364,10 @@ func TestAnIconListRoundTripsUnchanged(t *testing.T) {
 // which then takes no more; choosing a plain icon over it makes it a list
 // again.
 func TestChoosingAStatefulIconWritesItAlone(t *testing.T) {
-	k, c := batteryIconList(t, []any{symbolic.BatteryLow, symbolic.BatteryMedium, symbolic.BatteryFull})
+	k, c := batteryIconList(t, []string{symbolic.BatteryLow, symbolic.BatteryMedium, symbolic.BatteryFull})
 	pickListIcon(t, c, 1, config.BatteryAnimatedIcon)
-	want := []any{config.BatteryAnimatedIcon}
-	if got, _ := k.store.value(batteryLevels).([]any); !slices.Equal(got, want) {
+	want := []string{config.BatteryAnimatedIcon}
+	if got := slotAt[[]string](k.store, batteryLevels).shown(); !slices.Equal(got, want) {
 		t.Fatalf("choosing the animated icon stored %v, want %v", got, want)
 	}
 	if got := c.values(); !slices.Equal(got, want) {
@@ -377,8 +377,8 @@ func TestChoosingAStatefulIconWritesItAlone(t *testing.T) {
 		t.Error("a list holding a stateful icon offers to add another")
 	}
 	pickListIcon(t, c, 0, symbolic.BatteryLow)
-	want = []any{symbolic.BatteryLow}
-	if got, _ := k.store.value(batteryLevels).([]any); !slices.Equal(got, want) {
+	want = []string{symbolic.BatteryLow}
+	if got := slotAt[[]string](k.store, batteryLevels).shown(); !slices.Equal(got, want) {
 		t.Errorf("choosing a plain icon over the animated one stored %v, want %v", got, want)
 	}
 	if !c.end.add.Visible() {
@@ -390,14 +390,14 @@ func TestChoosingAStatefulIconWritesItAlone(t *testing.T) {
 // before, and leaves lists of plain icons as they are.
 func TestSettleIconListKeepsTheChosenStatefulIcon(t *testing.T) {
 	bundledIcons(t)
-	stored := []any{config.WifiAnimatedIcon, symbolic.WifiLow}
-	if got := settleIconList(icons.Default(), stored, []any{config.WifiAnimatedIcon, config.BatteryAnimatedIcon}); !slices.Equal(got, []any{config.BatteryAnimatedIcon}) {
+	stored := []string{config.WifiAnimatedIcon, symbolic.WifiLow}
+	if got := settleIconList(icons.Default(), stored, []string{config.WifiAnimatedIcon, config.BatteryAnimatedIcon}); !slices.Equal(got, []string{config.BatteryAnimatedIcon}) {
 		t.Errorf("the list settled on %v, want the icon just chosen", got)
 	}
-	if got := settleIconList(icons.Default(), stored, []any{config.WifiAnimatedIcon, symbolic.WifiHigh}); !slices.Equal(got, []any{config.WifiAnimatedIcon}) {
+	if got := settleIconList(icons.Default(), stored, []string{config.WifiAnimatedIcon, symbolic.WifiHigh}); !slices.Equal(got, []string{config.WifiAnimatedIcon}) {
 		t.Errorf("the list settled on %v, want the stateful icon it held", got)
 	}
-	plain := []any{symbolic.WifiLow, symbolic.WifiHigh}
+	plain := []string{symbolic.WifiLow, symbolic.WifiHigh}
 	if got := settleIconList(icons.Default(), plain, plain); !slices.Equal(got, plain) {
 		t.Errorf("a list of plain icons settled on %v", got)
 	}

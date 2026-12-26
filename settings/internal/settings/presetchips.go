@@ -42,24 +42,10 @@ type customUnit struct {
 
 type presetValue interface{ int64 | float64 }
 
-func scaledSlot[T presetValue](u customUnit, s slot) slot {
-	return slot{
-		get: func() any {
-			v, ok := s.get().(T)
-			if !ok {
-				return nil
-			}
-			return float64(v) / u.per
-		},
-		set: func(v any) error {
-			f, ok := v.(float64)
-			if !ok {
-				return fmt.Errorf("a custom value of %T, not a number", v)
-			}
-			return s.set(storedAs[T](f * u.per))
-		},
-		unset: s.unset,
-	}
+func scaledSlot[T presetValue](u customUnit, s slot[T]) slot[float64] {
+	return mapped(s,
+		func(v T) (float64, error) { return float64(v) / u.per, nil },
+		func(v float64) (T, error) { return storedAs[T](v * u.per), nil })
 }
 
 func storedAs[T presetValue](f float64) T {
@@ -180,8 +166,8 @@ func countChips(u countUnit, values ...int64) rowOpt {
 func presetChips[T presetValue](unit customUnit, presets []preset[T]) rowOpt {
 	return func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, meta config.FieldMeta) control {
-			return newPresetPicker(k, s, presetSpec[T]{presets: presets, unit: unit, bounds: meta})
+		r.editor = func(k *kit, s valuePlace, meta config.FieldMeta) control {
+			return newPresetPicker(k, slotOf[T](s), presetSpec[T]{presets: presets, unit: unit, bounds: meta})
 		}
 	}
 }
@@ -200,15 +186,15 @@ type presetSpec[T presetValue] struct {
 // still the one it was chosen over.
 type presetPicker[T presetValue] struct {
 	*widget.ChoiceChips
-	slot     slot
+	slot     slot[T]
 	presets  []preset[T]
 	custom   *number
 	typed    *widget.InputGroup
 	choosing bool
-	chosenAt any
+	chosenAt T
 }
 
-func newPresetPicker[T presetValue](k *kit, s slot, spec presetSpec[T]) *presetPicker[T] {
+func newPresetPicker[T presetValue](k *kit, s slot[T], spec presetSpec[T]) *presetPicker[T] {
 	p := &presetPicker[T]{ChoiceChips: newChipGroup(k, widget.ChooseOne, presetLabels(spec.presets)), slot: s, presets: spec.presets}
 	p.OnChanged = func(i int, _ bool) { p.pick(i) }
 	p.custom, p.typed = spec.customNumber(k, s)
@@ -231,42 +217,39 @@ func presetLabels[T presetValue](presets []preset[T]) []string {
 // the unit as its trailing addon, as wide as its page's spins without
 // widening them (followSpin): from the field's least value, the unit's
 // least where no preset is zero, to its greatest.
-func (p presetSpec[T]) customNumber(k *kit, s slot) (*number, *widget.InputGroup) {
+func (p presetSpec[T]) customNumber(k *kit, s slot[T]) (*number, *widget.InputGroup) {
 	lo := p.bounds.Min / p.unit.per
 	if !slices.ContainsFunc(p.presets, func(pr preset[T]) bool { return pr.value == 0 }) {
 		lo = max(lo, p.unit.least)
 	}
-	n := newNumber(k, scaledSlot[T](p.unit, s), spinRange{lo: lo, hi: p.bounds.Max / p.unit.per, step: 1, digits: p.unit.digits})
+	n := newNumber(k, scaledSlot(p.unit, s), spinRange{lo: lo, hi: p.bounds.Max / p.unit.per, step: 1, digits: p.unit.digits})
 	n.SetAccessibleName(locale.T().Get("settings-duration-custom"))
 	k.followSpin(n.SpinButton)
 	return n, k.inUnit(n, p.unit.unit)
 }
 
-// presetAt is the index of the preset holding stored, -1 for a value
-// no preset holds.
-func presetAt[T presetValue](presets []preset[T], stored any) int {
-	v, ok := stored.(T)
-	if !ok {
-		return -1
-	}
+// presetAt is the index of the preset holding v, -1 for a value no
+// preset holds.
+func presetAt[T presetValue](presets []preset[T], v T) int {
 	return slices.IndexFunc(presets, func(pr preset[T]) bool { return pr.value == v })
 }
 
 func (p *presetPicker[T]) pick(i int) {
 	p.choosing = i == len(p.presets)
 	if p.choosing {
-		p.chosenAt = p.slot.get()
-	} else {
-		_ = p.slot.set(p.presets[i].value)
+		p.chosenAt = p.slot.shown()
+		p.refresh()
+		return
 	}
+	p.slot.commit(p, p.presets[i].value)
 	p.refresh()
 }
 
 func (p *presetPicker[T]) refresh() {
-	stored := p.slot.get()
+	stored, set := p.slot.held()
 	p.choosing = p.choosing && stored == p.chosenAt
 	at := presetAt(p.presets, stored)
-	custom := p.choosing || at < 0
+	custom := p.choosing || !set || at < 0
 	if custom {
 		at = len(p.presets)
 	}
@@ -293,14 +276,14 @@ func (p *presetPicker[T]) active() int {
 type presetDropdown[T presetValue] struct {
 	*widget.Box
 	k     *kit
-	slot  slot
+	slot  slot[T]
 	spec  presetSpec[T]
 	words func(T) string
 	pick  *choicePick
 	width int
 }
 
-func newPresetDropdown[T presetValue](k *kit, s slot, spec presetSpec[T], words func(T) string) *presetDropdown[T] {
+func newPresetDropdown[T presetValue](k *kit, s slot[T], spec presetSpec[T], words func(T) string) *presetDropdown[T] {
 	d := &presetDropdown[T]{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s, spec: spec, words: words}
 	d.pick = newDropdownPick(k, presetLabels(spec.presets), 0)
 	d.pick.fill = true
@@ -329,7 +312,7 @@ func (d *presetDropdown[T]) customIndex() int { return len(d.pick.labels) - 1 }
 func (d *presetDropdown[T]) picked(i int) {
 	switch {
 	case i < len(d.spec.presets):
-		_ = d.slot.set(d.spec.presets[i].value)
+		d.slot.commit(d, d.spec.presets[i].value)
 	case i == d.customIndex():
 		d.openCustom()
 	}
@@ -356,15 +339,13 @@ func (d *presetDropdown[T]) openCustom() {
 // refresh lists the stored value in words where no preset holds it and
 // shows it; a value that cannot be read shows Custom….
 func (d *presetDropdown[T]) refresh() {
-	stored := d.slot.get()
 	labels := presetLabels(d.spec.presets)
-	at := presetAt(d.spec.presets, stored)
-	if v, ok := stored.(T); ok && at < 0 {
-		at = len(d.spec.presets)
-		labels = slices.Insert(labels, at, d.words(v))
-	}
-	if at < 0 {
-		at = len(labels) - 1
+	at := len(labels) - 1
+	if stored, set := d.slot.held(); set {
+		if at = presetAt(d.spec.presets, stored); at < 0 {
+			at = len(d.spec.presets)
+			labels = slices.Insert(labels, at, d.words(stored))
+		}
 	}
 	if !slices.Equal(labels, d.pick.labels) {
 		d.pick.setLabels(labels, at)

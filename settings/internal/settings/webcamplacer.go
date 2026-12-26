@@ -26,8 +26,8 @@ const (
 func webcamPlacerRow(r *rowSpec) {
 	r.fullWidth = true
 	r.also = []string{config.RecorderWebcamYPath, webcamSizePath}
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-		return newWebcamPlacer(s, pathSlot(k.store, config.RecorderWebcamYPath), pathSlot(k.store, webcamSizePath))
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		return newWebcamPlacer(slotOf[int64](s), slotAt[int64](k.store, config.RecorderWebcamYPath), slotAt[int64](k.store, webcamSizePath))
 	}
 }
 
@@ -41,27 +41,21 @@ const (
 
 type webcamPlacer struct {
 	widget.Base
-	x, y, size slot
+	x, y, size slot[int64]
 	placed     webcamframe.Placement
 	gesture    webcamGesture
 	from       widget.Point
 	fromFrame  render.Rect
 }
 
-func newWebcamPlacer(x, y, size slot) *webcamPlacer {
+func newWebcamPlacer(x, y, size slot[int64]) *webcamPlacer {
 	p := &webcamPlacer{Base: widget.NewBase(), x: x, y: y, size: size}
 	p.SetAccessibleName(locale.T().Get("settings-recorder-webcam-place"))
 	p.refresh()
 	return p
 }
 
-func slotPercent(s slot) uint32 {
-	n, ok := numeric(s.get())
-	if !ok {
-		return 0
-	}
-	return uint32(min(max(n, 0), webcamMaxPct))
-}
+func slotPercent(s slot[int64]) uint32 { return uint32(min(max(s.shown(), 0), webcamMaxPct)) }
 
 func (p *webcamPlacer) refresh() {
 	if p.gesture != webcamIdle {
@@ -109,11 +103,11 @@ func (p *webcamPlacer) placeAt(f render.Rect) {
 func (p *webcamPlacer) commit() {
 	stored := webcamframe.Placement{X: slotPercent(p.x), Y: slotPercent(p.y), Size: slotPercent(p.size)}
 	for _, w := range []struct {
-		s         slot
+		s         slot[int64]
 		was, want uint32
 	}{{p.x, stored.X, p.placed.X}, {p.y, stored.Y, p.placed.Y}, {p.size, stored.Size, p.placed.Size}} {
 		if w.was != w.want {
-			_ = w.s.set(int64(w.want))
+			w.s.commit(p, int64(w.want))
 		}
 	}
 }

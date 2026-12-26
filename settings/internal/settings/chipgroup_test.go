@@ -99,7 +99,7 @@ func checkPresetPicker[T presetValue](t *testing.T, k *kit, p *presetPicker[T]) 
 	if !slices.Equal(p.Checked(), []int{custom}) || !p.typed.Visible() {
 		t.Fatalf("%v, off the presets, checks %v with the input shown %v", off, p.Checked(), p.typed.Visible())
 	}
-	want, _ := p.custom.slot.get().(float64)
+	want := p.custom.slot.shown()
 	if got := p.custom.Value(); math.Abs(got-want) > 0.01 {
 		t.Errorf("the input shows %v for %v, want %v", got, off, want)
 	}
@@ -107,7 +107,7 @@ func checkPresetPicker[T presetValue](t *testing.T, k *kit, p *presetPicker[T]) 
 	if !slices.Equal(p.Checked(), []int{0}) || p.typed.Visible() {
 		t.Errorf("picking the first preset checks %v with the input shown %v", p.Checked(), p.typed.Visible())
 	}
-	if v, _ := p.slot.get().(T); v != p.presets[0].value {
+	if v := p.slot.shown(); v != p.presets[0].value {
 		t.Errorf("picking the first preset stored %v, want %v", v, p.presets[0].value)
 	}
 }

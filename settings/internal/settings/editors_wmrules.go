@@ -88,8 +88,8 @@ var windowRules = ruleKind{
 		"above_layers": ruleBehaviour, "vrr": rulePerformance, "tearing": rulePerformance, "content": rulePerformance,
 	},
 	match: func(w *wmBackend, item []string) []cardField {
-		app := cardField{key: appIDKey, label: wmKey(rulesLabels + "." + appIDKey), fill: true, editor: func(k *kit, s slot) control {
-			return newChoiceEditor(k, s, choiceSpec{list: func() []choice { return ruleAppChoices(k) }, free: true})
+		app := cardField{key: appIDKey, label: wmKey(rulesLabels + "." + appIDKey), fill: true, editor: func(k *kit, s valuePlace) control {
+			return newChoiceEditor(k, slotOf[string](s), choiceSpec{list: func() []choice { return ruleAppChoices(k) }, free: true})
 		}}
 		return append([]cardField{app}, wmKeyFields(w, wmObject(item, rulesLabels).key(titleKey))...)
 	},
@@ -97,7 +97,7 @@ var windowRules = ruleKind{
 		return wmCardTitle(item, number, []string{appIDKey, titleKey}, appNames(apps))
 	},
 	icon: func(item map[string]any, apps installedApps) string {
-		pattern, _ := item[appIDKey].(string)
+		pattern := valueText(item[appIDKey])
 		if id, exact := exactAppID(pattern); exact {
 			if a, ok := apps.byID[id]; ok && a.Icon() != "" {
 				return a.Icon()
@@ -124,12 +124,12 @@ var layerRules = ruleKind{
 		"block_out_from": ruleBehaviour,
 	},
 	match: func(*wmBackend, []string) []cardField {
-		return []cardField{{key: namespaceKey, label: wmKey(rulesLabels + "." + namespaceKey), fill: true, editor: func(k *kit, s slot) control {
-			return newChoiceEditor(k, s, choiceSpec{list: layerChoices, free: true})
+		return []cardField{{key: namespaceKey, label: wmKey(rulesLabels + "." + namespaceKey), fill: true, editor: func(k *kit, s valuePlace) control {
+			return newChoiceEditor(k, slotOf[string](s), choiceSpec{list: layerChoices, free: true})
 		}}}
 	},
 	title: func(item map[string]any, number int, _ installedApps) string {
-		pattern, _ := item[namespaceKey].(string)
+		pattern := valueText(item[namespaceKey])
 		if s, ok := layerOfPattern(pattern); ok {
 			return layerLabel(s)
 		}
@@ -224,28 +224,29 @@ func splitRuleKeys(w *wmBackend, kind ruleKind) ruleParts {
 func wmRules(kind ruleKind) rowSpec {
 	return wmField(kind.path, func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newRuleList(k, s, kind) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newRuleList(k, slotOf[[]map[string]any](s), kind)
+		}
 	})
 }
 
-func newRuleList(k *kit, s slot, kind ruleKind) *cardList {
+func newRuleList(k *kit, s slot[[]map[string]any], kind ruleKind) *cardList {
 	w := k.wm
 	item := []string{kind.path, wmconfig.Each}
 	parts := splitRuleKeys(w, kind)
 	more := ruleKeysOf(w, item, parts.more)
 	effects := ruleKeysOf(w, item, parts.effects)
 	var apps installedApps
-	check := w.checker(kind.path)
 	spec := cardSpec{
-		check:  func(items []any) func() error { return check(items) },
+		check:  w.checkItems(kind.path),
 		title:  func(it map[string]any, number int) string { return kind.title(it, number, apps) },
 		aside:  func(k *kit) cardAside { return newRuleChips(k, parts) },
 		toggle: &parts.toggle,
 		fields: []cardField{
-			{label: ruleMatch.labelKey(), fill: true, keys: append(slices.Clone(parts.match), parts.more...), item: func(k *kit, field func(key string) slot) control {
+			{label: ruleMatch.labelKey(), fill: true, keys: append(slices.Clone(parts.match), parts.more...), item: func(k *kit, field func(key string) valuePlace) control {
 				return newRuleMatch(k, kind.match(w, item), more, field)
 			}},
-			{label: "wm-rules-then", fill: true, keys: parts.effects, item: func(k *kit, field func(key string) slot) control {
+			{label: "wm-rules-then", fill: true, keys: parts.effects, item: func(k *kit, field func(key string) valuePlace) control {
 				return newRuleEffects(k, parts, effects, field)
 			}},
 		},
@@ -297,7 +298,7 @@ func effectLabel(key string) string { return locale.T().Get(wmKey(rulesLabels + 
 
 // fieldRows lays out fields over the item whose key slots field gives,
 // their labels sized alike, and answers the controls they hold.
-func fieldRows(k *kit, box *widget.Box, fields []cardField, grid formGrid, field func(key string) slot) ([]control, []*reflow) {
+func fieldRows(k *kit, box *widget.Box, fields []cardField, grid formGrid, field func(key string) valuePlace) ([]control, []*reflow) {
 	controls := make([]control, 0, len(fields))
 	rows := make([]*reflow, 0, len(fields))
 	for _, f := range fields {
@@ -342,7 +343,7 @@ type ruleMatchEditor struct {
 	toggle   *modeToggle
 }
 
-func newRuleMatch(k *kit, primary []cardField, more ruleKeys, field func(key string) slot) *ruleMatchEditor {
+func newRuleMatch(k *kit, primary []cardField, more ruleKeys, field func(key string) valuePlace) *ruleMatchEditor {
 	m := &ruleMatchEditor{Box: gapBox(widget.Column)}
 	m.AddClass("rule-match")
 	grid := k.formGrid()
@@ -352,7 +353,7 @@ func newRuleMatch(k *kit, primary []cardField, more ruleKeys, field func(key str
 	for _, key := range more.keys {
 		ctls, _ := fieldRows(k, m.more, more.fields[key], grid, field)
 		m.controls = append(m.controls, ctls...)
-		open = open || field(key).get() != nil
+		open = open || holdsValue(field(key))
 	}
 	t := locale.T()
 	m.toggle = k.modeToggle(t.Get(ruleMoreMatch.labelKey()), t.Get("wm-rules-fewer-conditions"), m.more.SetVisible)
@@ -377,7 +378,7 @@ type ruleEffects struct {
 	k        *kit
 	parts    ruleParts
 	effects  ruleKeys
-	field    func(key string) slot
+	field    func(key string) valuePlace
 	added    []string
 	shown    []string
 	body     *widget.Box
@@ -385,7 +386,7 @@ type ruleEffects struct {
 	controls []control
 }
 
-func newRuleEffects(k *kit, parts ruleParts, effects ruleKeys, field func(key string) slot) *ruleEffects {
+func newRuleEffects(k *kit, parts ruleParts, effects ruleKeys, field func(key string) valuePlace) *ruleEffects {
 	r := &ruleEffects{Box: gapBox(widget.Column), k: k, parts: parts, effects: effects, field: field}
 	r.AddClass("rule-effects")
 	r.body = gapBox(widget.Column)
@@ -403,7 +404,7 @@ func newRuleEffects(k *kit, parts ruleParts, effects ruleKeys, field func(key st
 func (r *ruleEffects) current() []string {
 	var out []string
 	for _, key := range r.parts.effects {
-		if r.field(key).get() != nil || slices.Contains(r.added, key) {
+		if holdsValue(r.field(key)) || slices.Contains(r.added, key) {
 			out = append(out, key)
 		}
 	}
@@ -466,10 +467,8 @@ func (r *ruleEffects) addEffect(key string) {
 	if !slices.Contains(r.added, key) {
 		r.added = append(r.added, key)
 	}
-	if start := r.effects.starts[key]; start != nil && r.field(key).get() == nil {
-		if err := r.field(key).set(start); err != nil {
-			log.Printf("settings: add the effect %s: %v", key, err)
-		}
+	if start := r.effects.starts[key]; start != nil && !holdsValue(r.field(key)) {
+		slotOf[any](r.field(key)).commit(r, start)
 	}
 	r.rebuild()
 }
@@ -478,19 +477,18 @@ func (r *ruleEffects) addEffect(key string) {
 // back as it was set.
 func (r *ruleEffects) removeEffect(key string) {
 	r.added = slices.DeleteFunc(r.added, func(a string) bool { return a == key })
-	was := r.field(key).get()
-	if was != nil {
-		r.field(key).unset()
+	effect := slotOf[any](r.field(key))
+	was, set := effect.held()
+	if set {
+		effect.clear(r)
 	}
 	r.rebuild()
 	r.k.offerUndo(effectLabel(key), func() {
 		if !slices.Contains(r.added, key) {
 			r.added = append(r.added, key)
 		}
-		if was != nil {
-			if err := r.field(key).set(was); err != nil {
-				log.Printf("settings: restore the effect %s: %v", key, err)
-			}
+		if set {
+			effect.commit(r, was)
 		}
 		r.rebuild()
 	})

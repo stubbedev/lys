@@ -102,9 +102,9 @@ func TestADevicesCardOverridesItsClassForItAlone(t *testing.T) {
 	c := devicesOf(t, k, wmPointerPage())
 	cd := cardNamed(t, c, "Synaptics TM3276")
 	c.fill(cd)
-	tap := cd.scope.slot("input.touchpad.tap")
-	if tap.get() != nil {
-		t.Fatalf("a device without its own tap reads %v, want it inherited", tap.get())
+	tap := cd.scope.place("input.touchpad.tap")
+	if holdsValue(tap) {
+		t.Fatalf("a device without its own tap reads %v, want it inherited", slotOf[any](tap).shown())
 	}
 	if err := tap.set(wmToggleOff); err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestADevicesCardOverridesItsClassForItAlone(t *testing.T) {
 	}
 	cd.scope.reset("input.touchpad.tap")
 	acceptedByLysWM(t, k)
-	if _, set := asMap(k.wm.value(devicesPath))["Synaptics TM3276"]; set {
+	if _, set := slotAt[map[string]any](k.wm, devicesPath).shown()["Synaptics TM3276"]; set {
 		t.Errorf("a reset left the device's entry: %v", k.wm.value(devicesPath))
 	}
 }
@@ -129,7 +129,7 @@ func TestADottedDeviceNameIsOneKey(t *testing.T) {
 	if got := cd.scope.value("input.pointer.natural_scroll"); got != true {
 		t.Fatalf("the device's natural_scroll reads %v, want true", got)
 	}
-	if err := cd.scope.slot("input.pointer.accel_speed").set(0.5); err != nil {
+	if err := cd.scope.place("input.pointer.accel_speed").set(0.5); err != nil {
 		t.Fatal(err)
 	}
 	acceptedByLysWM(t, k)
@@ -173,7 +173,7 @@ func TestADeviceCardsOwnCurveLeavesTheClassProfile(t *testing.T) {
 	if got := k.wm.value("input.pointer.accel_profile"); got != "adaptive" {
 		t.Errorf("drawing the device's curve changed the mouse section's profile to %v", got)
 	}
-	if _, ok := parseAccelCurve(k.wm.valueAt([]string{"input", "devices", "G305", "accel_points"})); !ok {
+	if _, err := parseAccelCurve(k.wm.valueAt([]string{"input", "devices", "G305", "accel_points"})); err != nil {
 		t.Errorf("the device holds no curve: %v", k.wm.value(devicesPath))
 	}
 	c.refresh()

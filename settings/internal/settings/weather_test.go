@@ -35,7 +35,7 @@ func TestTheWeatherPageAsksOnlyForTheChosenProvidersKey(t *testing.T) {
 		{config.WeatherProviderVisualCrossing, visual, weatherAPI},
 		{config.WeatherProviderWeatherApi, weatherAPI, visual},
 	} {
-		if err := p.rows[provider].be.slot("modules.weather.provider").set(string(c.provider)); err != nil {
+		if err := p.rows[provider].be.place("modules.weather.provider").set(string(c.provider)); err != nil {
 			t.Fatal(err)
 		}
 		if !keyShown(c.shown) || keyShown(c.other) {

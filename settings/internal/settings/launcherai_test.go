@@ -43,8 +43,8 @@ func aiProvidersControl(t *testing.T, k *kit) *aiProviders {
 func TestAProviderIsAddedEditedAndRoundTripsThroughSettings(t *testing.T) {
 	k := testKit(t, "")
 	a := aiProvidersControl(t, k)
-	if len(a.providers()) != 0 {
-		t.Fatalf("providers before adding = %v", a.providers())
+	if len(a.slot.shown()) != 0 {
+		t.Fatalf("providers before adding = %v", a.slot.shown())
 	}
 
 	f := newAIProviderForm(a, "", nil)
@@ -83,13 +83,13 @@ func TestAProviderIsAddedEditedAndRoundTripsThroughSettings(t *testing.T) {
 		t.Errorf("recent models after adding = %v", recent)
 	}
 	a.refresh()
-	if len(a.providers()) != 1 || a.providers()["claude"].Type != config.ProviderAnthropic {
-		t.Fatalf("the row did not reload the provider: %+v", a.providers())
+	if len(a.slot.shown()) != 1 || a.slot.shown()["claude"].Type != config.ProviderAnthropic {
+		t.Fatalf("the row did not reload the provider: %+v", a.slot.shown())
 	}
 
 	// Editing changes the provider in place and records the newly picked
 	// default model as recently used.
-	p := a.providers()["claude"]
+	p := a.slot.shown()["claude"]
 	edit := newAIProviderForm(a, "claude", &p)
 	if edit.id.Text() != "claude" || edit.kind.Selected() != 0 || edit.baseURL.Text() != "https://proxy.example/v1" || len(edit.entries) != 2 {
 		t.Fatalf("edit form filled %q %d %q %d", edit.id.Text(), edit.kind.Selected(), edit.baseURL.Text(), len(edit.entries))
@@ -98,7 +98,7 @@ func TestAProviderIsAddedEditedAndRoundTripsThroughSettings(t *testing.T) {
 	edit.syncDefaultChoices()
 	edit.submit(func() {})
 	a.refresh()
-	p = a.providers()["claude"]
+	p = a.slot.shown()["claude"]
 	if p.DefaultModel != "opus" || len(p.Models) != 2 || p.Models[1].ID != "opus" || p.TimeoutSeconds != 30 {
 		t.Errorf("edited provider = %+v", p)
 	}
@@ -123,8 +123,8 @@ func TestAIProviderHeaderAndModelValidationShowProblems(t *testing.T) {
 	if !strings.Contains(f.messages.Text(), locale.T().Get("settings-launcher-ai-bad-headers")) {
 		t.Errorf("bad headers message = %q", f.messages.Text())
 	}
-	if len(a.providers()) != 0 {
-		t.Fatalf("a bad provider was written: %+v", a.providers())
+	if len(a.slot.shown()) != 0 {
+		t.Fatalf("a bad provider was written: %+v", a.slot.shown())
 	}
 	f.headers.SetText("X-Title: lys")
 	f.addModel(config.LauncherAIModel{ID: "m"})
@@ -160,7 +160,7 @@ func TestAIProviderKeyIsKeptInTheSecretServiceAndRemovedWithItsProvider(t *testi
 	if f.key.Text() != "" {
 		t.Error("the API key entry was not cleared after storing")
 	}
-	if _, ok := a.providers()["claude"]; !ok {
+	if _, ok := a.slot.shown()["claude"]; !ok {
 		t.Fatal("the provider was not saved")
 	}
 	key, err := client.Password(context.Background(), client.NewKeychain(conn), config.AIProviderKeyAttributes("claude"))
@@ -168,8 +168,8 @@ func TestAIProviderKeyIsKeptInTheSecretServiceAndRemovedWithItsProvider(t *testi
 		t.Fatalf("stored key = %q, %v", key, err)
 	}
 	a.remove("claude")
-	if len(a.providers()) != 0 {
-		t.Fatalf("provider survived removal: %+v", a.providers())
+	if len(a.slot.shown()) != 0 {
+		t.Fatalf("provider survived removal: %+v", a.slot.shown())
 	}
 	if _, err := client.Password(context.Background(), client.NewKeychain(conn), config.AIProviderKeyAttributes("claude")); !errors.Is(err, client.ErrNoPassword) {
 		t.Errorf("key after removing the provider: %v", err)

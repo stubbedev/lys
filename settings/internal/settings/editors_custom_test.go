@@ -52,27 +52,27 @@ func TestCustomModulesAreCardsThatWriteOnlyTheirField(t *testing.T) {
 }
 
 func TestACustomModuleCardShowsTheDefaultsOfWhatItLeavesOut(t *testing.T) {
-	unset := slot{get: func() any { return nil }, set: func(any) error { return nil }, unset: func() {}}
+	unset := placeHolding(nil)
 	for key, want := range map[string]any{"icon-show": true, "mode": "poll", "interval-ms": int64(5000), "format": "{{ output }}"} {
-		if got := customForm.shown(unset, key).get(); !reflect.DeepEqual(got, want) {
+		if got := slotOf[any](customForm.shown(unset, key)).shown(); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s shows %v (%T), want %v", key, got, got, want)
 		}
 	}
-	set := slot{get: func() any { return false }}
-	if got := customForm.shown(set, "icon-show").get(); got != false {
+	set := placeHolding(false)
+	if got := slotOf[any](customForm.shown(set, "icon-show")).shown(); got != false {
 		t.Errorf("a stored value showed as %v", got)
 	}
 }
 
 func TestEveryFieldOfADefaultCustomModuleIsOnItsCard(t *testing.T) {
-	def := []any{config.Encode(config.DefaultsCustomModuleDefinition())}
+	def := []map[string]any{encodedFields(config.DefaultsCustomModuleDefinition())}
 	if beyond := beyondCards(def, customCards.editedKeys()); len(beyond) != 0 {
 		t.Errorf("fields with values no card edits: %v", beyond)
 	}
 	if meta := customForm.meta("on-action"); meta.Type != "Command" {
 		t.Errorf("on-action is a %s, not a command", meta.Type)
 	}
-	if _, ok := customForm.field("command").editor(testKit(t, ""), slot{get: func() any { return nil }}).(*choiceEditor); !ok {
+	if _, ok := customForm.field("command").editor(testKit(t, ""), placeHolding(nil)).(*choiceEditor); !ok {
 		t.Error("the command is not picked from the command presets")
 	}
 }
@@ -125,14 +125,14 @@ func TestRunOnceShowsWhatTheCommandPrints(t *testing.T) {
 		"":        t2.Get("settings-custom-run-no-command"),
 	} {
 		value := command
-		r := newCommandRun(k, stringSlot(&value, func() {}), "settings-custom-run-empty")
+		r := newCommandRun(k, stringSlot(&value, func() error { return nil }), "settings-custom-run-empty")
 		r.run()
 		if got := r.output.Text(); !strings.Contains(got, want) || !r.output.Visible() || r.problem.Visible() {
 			t.Errorf("%q shows %q, want %q", command, got, want)
 		}
 	}
 	value := "echo no; exit 3"
-	r := newCommandRun(k, stringSlot(&value, func() {}), "settings-custom-run-empty")
+	r := newCommandRun(k, stringSlot(&value, func() error { return nil }), "settings-custom-run-empty")
 	r.run()
 	if r.output.Visible() || !failedWith(r.problem, t2.Get("settings-custom-run-failed"), "exit status 3") {
 		t.Errorf("a failing command shows output %v, says %q over %q", r.output.Visible(), r.problem.Text(), r.problem.detail.Text())

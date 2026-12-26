@@ -206,10 +206,10 @@ func (r rowSpec) asWMTwin() rowSpec {
 func twinToggle(shellPath, wmPath string) rowSpec {
 	return field(shellPath, func(r *rowSpec) {
 		r.wmTwin = wmPath
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			var slots []slot
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			var slots []slot[bool]
 			if k.parts.shell {
-				slots = append(slots, s)
+				slots = append(slots, slotOf[bool](s))
 			}
 			if k.parts.wm {
 				w, err := k.wmBackend()
@@ -220,7 +220,7 @@ func twinToggle(shellPath, wmPath string) rowSpec {
 					if !ok {
 						log.Panicf("settings: lys-wm has no %s", wmPath)
 					}
-					slots = append(slots, wmChoiceSlot(f, w.slot(wmPath)))
+					slots = append(slots, slotOf[bool](wmChoicePlace(f, w.place(wmPath))))
 				}
 			}
 			return newToggle(k, joinSlots(slots))
@@ -230,27 +230,25 @@ func twinToggle(shellPath, wmPath string) rowSpec {
 
 // joinSlots reads the first slot and writes every one, the first refusal
 // stopping the rest.
-func joinSlots(slots []slot) slot {
-	return slot{
-		get: func() any {
+func joinSlots(slots []slot[bool]) slot[bool] {
+	each := func(write func(slot[bool]) error) error {
+		for _, s := range slots {
+			if err := write(s); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return slot[bool]{
+		read: func() (bool, bool, error) {
 			if len(slots) == 0 {
-				return nil
+				return false, false, nil
 			}
-			return slots[0].get()
+			return slots[0].lookup()
 		},
-		set: func(v any) error {
-			for _, s := range slots {
-				if err := s.set(v); err != nil {
-					return err
-				}
-			}
-			return nil
-		},
-		unset: func() {
-			for _, s := range slots {
-				s.unset()
-			}
-		},
+		write: func(on bool) error { return each(func(s slot[bool]) error { return s.set(on) }) },
+		drop:  func() error { return each(func(s slot[bool]) error { return s.unset() }) },
+		say:   func(err error) { slots[0].unread(err) },
 	}
 }
 

@@ -231,7 +231,7 @@ func launcherModesPage(*config.Config) pageSpec {
 			field("launcher.search.translate.api-key"),
 		}},
 		{title: "settings-section-launcher-scripts", rows: []rowSpec{
-			field(launcherScriptsPath, scriptsRow),
+			field("launcher.scripts", scriptsRow),
 		}},
 	}, related: linksTo(pageLink{"launcher-sources", "settings-launcher-link-sources"}, pageLink{launcherAIPageID, "settings-launcher-link-ai"})}
 }

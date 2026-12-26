@@ -13,27 +13,41 @@ import (
 )
 
 // editorFunc builds the control for the field at path.
-type editorFunc func(k *kit, s slot, meta config.FieldMeta) control
+type editorFunc func(k *kit, s valuePlace, meta config.FieldMeta) control
+
+// composedEditor builds the control of a row of several fields, which it
+// reaches through be, the backend the row edits: a write refused at any of
+// them, and a value of any that cannot be read, is the row's to say.
+type composedEditor func(k *kit, be backend, meta config.FieldMeta) control
+
+// placesAt are the values at paths of be.
+func placesAt(be backend, paths []string) []valuePlace {
+	places := make([]valuePlace, len(paths))
+	for i, path := range paths {
+		places[i] = be.place(path)
+	}
+	return places
+}
 
 // autoEditor is the control a field's type calls for: toggle, a closed
 // choice, number_*, a percentage read in percent, text, size, color, and
 // the optional (inherit) forms.
-func autoEditor(k *kit, s slot, path string, meta config.FieldMeta) (control, error) {
+func autoEditor(k *kit, s valuePlace, path string, meta config.FieldMeta) (control, error) {
 	switch {
 	case meta.Type == "Size":
-		return newSizeEditor(k, s, 1), nil
+		return newSizeEditor(k, slotOf[config.Size](s), 1), nil
 	case meta.Type == "PixelLength" && meta.Optional:
 		return k.numberField(newOptionalNumber(k, pixelLength(s), wholeSpin(0, maxPixels), pixelsFallback), unitPixels), nil
 	case meta.Type == "PixelLength":
 		return k.numberField(newNumber(k, pixelLength(s), wholeSpin(0, maxPixels)), unitPixels), nil
 	case meta.Type == "HexColor":
-		return newHexColorEditor(k, s), nil
+		return newHexColorEditor(k, slotOf[string](s)), nil
 	case meta.Type == "ColorValue":
-		return newColorValueEditor(k, s), nil
+		return newColorValueEditor(k, slotOf[string](s)), nil
 	case meta.Optional && meta.Kind == config.FieldInt:
-		return newOptionalNumber(k, s, wholeSpin(meta.Min, meta.Max), 0), nil
+		return newOptionalNumber(k, numberSlot(s, meta.Kind), wholeSpin(meta.Min, meta.Max), 0), nil
 	case meta.Optional && meta.Kind == config.FieldFloat:
-		return newOptionalNumber(k, s, spinRange{lo: meta.Min, hi: meta.Max, step: optionalFloatStep, digits: 2}, min(max(0, meta.Min), meta.Max)), nil
+		return newOptionalNumber(k, numberSlot(s, meta.Kind), spinRange{lo: meta.Min, hi: meta.Max, step: optionalFloatStep, digits: 2}, min(max(0, meta.Min), meta.Max)), nil
 	case meta.Type == "Percentage":
 		return numberEditor(k, s, meta, unitPercent), nil
 	}
@@ -42,13 +56,13 @@ func autoEditor(k *kit, s slot, path string, meta config.FieldMeta) (control, er
 	}
 	switch meta.Kind {
 	case config.FieldBool:
-		return newToggle(k, s), nil
+		return newToggle(k, slotOf[bool](s)), nil
 	case config.FieldEnum:
 		return enumEditor(k, s, meta), nil
 	case config.FieldInt, config.FieldFloat:
 		return numberEditor(k, s, meta, bareCount), nil
 	case config.FieldText:
-		return newText(k, s, meta.Optional), nil
+		return newText(k, slotOf[string](s), meta.Optional), nil
 	}
 	return nil, fmt.Errorf("settings: a %s needs its own editor", meta.Type)
 }
@@ -68,7 +82,7 @@ func fitsSlider(meta config.FieldMeta) bool { return meta.Max-meta.Min <= slider
 // numberEditor is a required number in u: a slider reading the value in
 // u when its bounds fit one, else a field typing it with u as its addon;
 // whole for an integer, in hundredths for a float.
-func numberEditor(k *kit, s slot, meta config.FieldMeta, u unit) control {
+func numberEditor(k *kit, s valuePlace, meta config.FieldMeta, u unit) control {
 	if meta.Optional || (meta.Kind != config.FieldInt && meta.Kind != config.FieldFloat) {
 		log.Panicf("settings: a %s is no required number to edit in %q", meta.Type, u)
 	}
@@ -77,29 +91,29 @@ func numberEditor(k *kit, s slot, meta config.FieldMeta, u unit) control {
 		p = wholeNumbers
 	}
 	if fitsSlider(meta) {
-		return newSlider(k, s, sliderSpec{lo: meta.Min, hi: meta.Max, precision: p, format: u.format(p.digits())})
+		return newSlider(k, numberSlot(s, meta.Kind), sliderSpec{lo: meta.Min, hi: meta.Max, precision: p, format: u.format(p.digits())})
 	}
-	return k.numberField(newNumber(k, s, spinRange{lo: meta.Min, hi: meta.Max, step: p.step(), digits: p.digits()}), u)
+	return k.numberField(newNumber(k, numberSlot(s, meta.Kind), spinRange{lo: meta.Min, hi: meta.Max, step: p.step(), digits: p.digits()}), u)
 }
 
 // measuredIn edits a number field in u.
 func measuredIn(u unit) rowOpt {
-	return withEditor(func(k *kit, s slot, meta config.FieldMeta) control { return numberEditor(k, s, meta, u) })
+	return withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control { return numberEditor(k, s, meta, u) })
 }
 
 // toggle is ToggleControl: a switch writing the bool.
 type toggle struct {
 	*widget.Switch
 	k       *kit
-	slot    slot
+	slot    slot[bool]
 	syncing bool
 }
 
-func newToggle(k *kit, s slot) *toggle {
+func newToggle(k *kit, s slot[bool]) *toggle {
 	c := &toggle{Switch: widget.NewSwitch(false), k: k, slot: s}
 	c.OnChanged = func(on bool) {
 		if !c.syncing {
-			_ = c.slot.set(on)
+			c.slot.commit(c, on)
 		}
 	}
 	c.refresh()
@@ -107,19 +121,16 @@ func newToggle(k *kit, s slot) *toggle {
 }
 
 func (c *toggle) refresh() {
-	on, _ := c.slot.get().(bool)
+	on := c.slot.shown()
 	c.syncing = true
 	c.SetOn(on)
 	c.syncing = false
 }
 
 // negated is s seen through a not: on while the bool it holds is false.
-func negated(s slot) slot {
-	return slot{
-		get:   func() any { on, _ := s.get().(bool); return !on },
-		set:   func(v any) error { on, _ := v.(bool); return s.set(!on) },
-		unset: s.unset,
-	}
+func negated(s slot[bool]) slot[bool] {
+	not := func(on bool) (bool, error) { return !on, nil }
+	return mapped(s, not, not)
 }
 
 // invertedSwitch is a switch labelled by key that is on while the bool
@@ -127,7 +138,7 @@ func negated(s slot) slot {
 func invertedSwitch(key string) rowOpt {
 	return func(r *rowSpec) {
 		r.key = key
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newToggle(k, negated(s)) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control { return newToggle(k, negated(slotOf[bool](s))) }
 	}
 }
 
@@ -135,10 +146,7 @@ func invertedSwitch(key string) rowOpt {
 type number struct {
 	*widget.SpinButton
 	k    *kit
-	slot slot
-	// whole writes integers: the field's value reads as one (a float
-	// field takes floats whatever the shown digits).
-	whole bool
+	slot slot[float64]
 }
 
 // spinRange is what a spin button spans: lo to hi, stepping by step and
@@ -156,15 +164,9 @@ func (k *kit) spinButton(r spinRange) *widget.SpinButton {
 	return widget.NewSpinButton(widget.TextFace{Font: k.face, Px: k.textPx()}, 0, r.lo, r.hi, r.step, r.digits)
 }
 
-func newNumber(k *kit, s slot, r spinRange) *number {
-	c := &number{SpinButton: k.spinButton(r), k: k, slot: s, whole: r.digits == 0}
-	c.OnValueChanged = func(v float64) {
-		if c.whole {
-			_ = c.slot.set(int64(math.Round(v)))
-			return
-		}
-		_ = c.slot.set(v)
-	}
+func newNumber(k *kit, s slot[float64], r spinRange) *number {
+	c := &number{SpinButton: k.spinButton(r), k: k, slot: s}
+	c.OnValueChanged = func(v float64) { c.slot.commit(c, v) }
 	c.refresh()
 	return c
 }
@@ -175,12 +177,7 @@ func (c *number) spin() {}
 func (c *number) spinButton() *widget.SpinButton { return c.SpinButton }
 
 func (c *number) refresh() {
-	switch v := c.slot.get().(type) {
-	case int64:
-		c.whole = true
-		c.SetValue(float64(v))
-	case float64:
-		c.whole = false
+	if v, ok := c.slot.held(); ok {
 		c.SetValue(v)
 	}
 }
@@ -191,26 +188,26 @@ func (c *number) refresh() {
 type text struct {
 	*widget.Entry
 	k        *kit
-	slot     slot
+	slot     slot[string]
 	optional bool
 	badge    *widget.Badge
 	syncing  bool
 }
 
-func newText(k *kit, s slot, optional bool) *text { return bindText(k, k.entry(), s, optional) }
+func newText(k *kit, s slot[string], optional bool) *text { return bindText(k, k.entry(), s, optional) }
 
 // hinted is a text row whose empty field shows placeholder's text, what
 // the field takes or what leaving it empty does.
 func hinted(placeholder func() string) rowOpt {
-	return withEditor(func(k *kit, s slot, meta config.FieldMeta) control {
-		c := newText(k, s, meta.Optional)
+	return withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
+		c := newText(k, slotOf[string](s), meta.Optional)
 		c.SetPlaceholder(placeholder())
 		return c
 	})
 }
 
 // bindText has e edit s as a text control.
-func bindText(k *kit, e *widget.Entry, s slot, optional bool) *text {
+func bindText(k *kit, e *widget.Entry, s slot[string], optional bool) *text {
 	t := locale.T()
 	c := &text{Entry: e, k: k, slot: s, optional: optional}
 	c.AddClass("setting-text-entry")
@@ -241,14 +238,13 @@ func (c *text) dirtyBadge() *widget.Badge { return c.badge }
 // badge stays up).
 func (c *text) commit(s string) bool {
 	if c.optional && s == "" {
-		c.slot.unset()
-		return true
+		return c.slot.unset() == nil
 	}
 	return c.slot.set(s) == nil
 }
 
 func (c *text) refresh() {
-	s, _ := c.slot.get().(string)
+	s := c.slot.shown()
 	c.syncing = true
 	c.SetText(s)
 	c.syncing = false
@@ -262,12 +258,15 @@ func fieldControl(k *kit, be backend, spec rowSpec) control {
 		log.Panicf("settings: page row %q names no config field", spec.path)
 	}
 	if spec.scoped != nil {
-		return spec.scoped(k, k.wm, be.slot(spec.path), meta)
+		return spec.scoped(k, k.wm, be.place(spec.path), meta)
+	}
+	if spec.composed != nil {
+		return spec.composed(k, be, meta)
 	}
 	if spec.editor != nil {
-		return spec.editor(k, be.slot(spec.path), meta)
+		return spec.editor(k, be.place(spec.path), meta)
 	}
-	c, err := autoEditor(k, be.slot(spec.path), spec.path, meta)
+	c, err := autoEditor(k, be.place(spec.path), spec.path, meta)
 	if err != nil {
 		log.Panicf("settings: %s: %v", spec.path, err)
 	}
@@ -295,7 +294,7 @@ func (k *kit) fieldSlider(lo, hi float64, field widget.Widget) *widgets.Debounce
 // to its slot at its precision.
 type slider struct {
 	*widgets.DebouncedSlider
-	slot slot
+	slot slot[float64]
 }
 
 // sliderPrecision rounds what a slider writes to the hundredths its label
@@ -310,20 +309,20 @@ const (
 	hundredths
 )
 
-// precisions is each precision's spin step and digits, and the value it
-// writes for a number: an int64, or a float64 rounded to hundredths.
+// precisions is each precision's spin step and digits, and what it rounds
+// a number to.
 var precisions = [...]struct {
 	step   float64
 	digits int
-	value  func(float64) any
+	round  func(float64) float64
 }{
-	wholeNumbers: {step: 1, digits: 0, value: func(v float64) any { return int64(math.Round(v)) }},
-	hundredths:   {step: 0.05, digits: 2, value: func(v float64) any { return roundHundredths(v) }},
+	wholeNumbers: {step: 1, digits: 0, round: math.Round},
+	hundredths:   {step: 0.05, digits: 2, round: roundHundredths},
 }
 
-func (p precision) step() float64       { return precisions[p].step }
-func (p precision) digits() int         { return precisions[p].digits }
-func (p precision) value(v float64) any { return precisions[p].value(v) }
+func (p precision) step() float64           { return precisions[p].step }
+func (p precision) digits() int             { return precisions[p].digits }
+func (p precision) round(v float64) float64 { return precisions[p].round(v) }
 
 // sliderSpec is a slider's range, the precision it writes in and the
 // format reading its value.
@@ -334,58 +333,46 @@ type sliderSpec struct {
 }
 
 // newSlider is a slider over the spec's range, read in its format.
-func newSlider(k *kit, s slot, spec sliderSpec) *slider {
+func newSlider(k *kit, s slot[float64], spec sliderSpec) *slider {
 	return bindSlider(k.valueSlider(spec.lo, spec.hi, spec.format), s, spec.precision)
 }
 
 // bindSlider has d show s and write what it commits to it in p.
-func bindSlider(d *widgets.DebouncedSlider, s slot, p precision) *slider {
+func bindSlider(d *widgets.DebouncedSlider, s slot[float64], p precision) *slider {
 	c := &slider{DebouncedSlider: d, slot: s}
-	c.OnCommit = func(v float64) { _ = c.slot.set(p.value(v)) }
+	c.OnCommit = func(v float64) { c.slot.commit(c, p.round(v)) }
 	c.refresh()
 	return c
 }
 
 func (c *slider) refresh() {
-	if v, ok := numeric(c.slot.get()); ok {
+	if v, ok := c.slot.held(); ok {
 		c.Set(v)
 	}
 }
 
 // normalized is a 0-1 slider labeled with two decimals.
-var normalized = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-	return newSlider(k, s, sliderSpec{lo: 0, hi: 1, precision: hundredths, format: bareCount.format(2)})
+var normalized = withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
+	return newSlider(k, numberSlot(s, meta.Kind), sliderSpec{lo: 0, hi: 1, precision: hundredths, format: bareCount.format(2)})
 })
 
 // signedNormalized is a -1-1 slider labeled with two decimals.
-var signedNormalized = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-	return newSlider(k, s, sliderSpec{lo: -1, hi: 1, precision: hundredths, format: bareCount.format(2)})
+var signedNormalized = withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
+	return newSlider(k, numberSlot(s, meta.Kind), sliderSpec{lo: -1, hi: 1, precision: hundredths, format: bareCount.format(2)})
 })
 
 // fraction is a 0-1 value shown and set as a whole percent.
-var fraction = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-	return newSlider(k, slot{
-		get: func() any {
-			switch v := s.get().(type) {
-			case float64:
-				return math.Round(v * 100)
-			case int64:
-				return float64(v * 100)
-			}
-			return nil
-		},
-		set: func(v any) error {
-			pct, _ := v.(int64)
-			return s.set(float64(pct) / 100)
-		},
-		unset: s.unset,
-	}, sliderSpec{lo: 0, hi: 100, precision: wholeNumbers, format: unitPercent.format(0)})
+var fraction = withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+	percent := mapped(slotOf[float64](s),
+		func(v float64) (float64, error) { return math.Round(v * 100), nil },
+		func(pct float64) (float64, error) { return pct / 100, nil })
+	return newSlider(k, percent, sliderSpec{lo: 0, hi: 100, precision: wholeNumbers, format: unitPercent.format(0)})
 })
 
 // wholePixels is a pixel length lys-wm stores as a number with a
 // fraction, typed and shown in whole pixels with the unit as its addon.
-var wholePixels = withEditor(func(k *kit, s slot, meta config.FieldMeta) control {
-	return k.numberField(newNumber(k, s, wholeSpin(meta.Min, meta.Max)), unitPixels)
+var wholePixels = withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
+	return k.numberField(newNumber(k, numberSlot(s, meta.Kind), wholeSpin(meta.Min, meta.Max)), unitPixels)
 })
 
 // softPixels is a slider over the pixel range nearly every setup sits
@@ -405,8 +392,8 @@ func softMilliseconds(lo, hi float64) rowOpt {
 
 // softIn is a softRange over [lo, hi] in u, its field stepping by step.
 func softIn(lo, hi, step float64, u unit) rowOpt {
-	return withEditor(func(k *kit, s slot, meta config.FieldMeta) control {
-		return newSoftRange(k, s, meta, softSpan{lo: lo, hi: hi, step: step, unit: u})
+	return withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
+		return newSoftRange(k, numberSlot(s, meta.Kind), meta, softSpan{lo: lo, hi: hi, step: step, unit: u})
 	})
 }
 
@@ -427,7 +414,7 @@ type softRange struct {
 	number *number
 }
 
-func newSoftRange(k *kit, s slot, meta config.FieldMeta, span softSpan) *softRange {
+func newSoftRange(k *kit, s slot[float64], meta config.FieldMeta, span softSpan) *softRange {
 	n := newNumber(k, s, spinRange{lo: meta.Min, hi: meta.Max, step: span.step})
 	n.SetFitRange(span.lo, span.hi)
 	c := &softRange{slider: bindSlider(k.fieldSlider(span.lo, span.hi, k.numberField(n, span.unit)), s, wholeNumbers), number: n}
@@ -450,7 +437,7 @@ func (c *softRange) refresh() {
 }
 
 func countSlider(lo, hi float64) rowOpt {
-	return withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-		return newSlider(k, s, sliderSpec{lo: lo, hi: hi, precision: wholeNumbers, format: bareCount.format(0)})
+	return withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
+		return newSlider(k, numberSlot(s, meta.Kind), sliderSpec{lo: lo, hi: hi, precision: wholeNumbers, format: bareCount.format(0)})
 	})
 }

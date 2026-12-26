@@ -34,10 +34,10 @@ func notifyAppsRow() rowSpec {
 		for _, rule := range appRules[1:] {
 			r.also = append(r.also, rule.path)
 		}
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			slots := []slot{s}
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			slots := []slot[[]string]{slotOf[[]string](s)}
 			for _, rule := range appRules[1:] {
-				slots = append(slots, k.store.slot(rule.path))
+				slots = append(slots, slotAt[[]string](k.store, rule.path))
 			}
 			return newNotifyApps(k, slots)
 		}
@@ -48,12 +48,12 @@ func notifyAppsRow() rowSpec {
 // apps added that no rule names yet; an app pattern can be typed too.
 type notifyApps struct {
 	*appList
-	slots   []slot
+	slots   []slot[[]string]
 	pattern *widget.Entry
 	checks  map[string][]*widget.CheckButton
 }
 
-func newNotifyApps(k *kit, slots []slot) *notifyApps {
+func newNotifyApps(k *kit, slots []slot[[]string]) *notifyApps {
 	t := locale.T()
 	c := &notifyApps{slots: slots, checks: map[string][]*widget.CheckButton{}}
 	c.pattern = k.entry()
@@ -74,14 +74,14 @@ func newNotifyApps(k *kit, slots []slot) *notifyApps {
 		stored: func() []string {
 			var all []string
 			for i := range c.slots {
-				all = append(all, c.listed(i)...)
+				all = append(all, c.slots[i].shown()...)
 			}
 			return all
 		},
 		controls: c.ruleChecks,
 		show: func(rows []string) {
 			for i := range appRules {
-				listed := c.listed(i)
+				listed := c.slots[i].shown()
 				for _, pattern := range rows {
 					if cs, ok := c.checks[pattern]; ok {
 						cs[i].SetChecked(slices.Contains(listed, pattern))
@@ -92,37 +92,22 @@ func newNotifyApps(k *kit, slots []slot) *notifyApps {
 		drop: func(pattern string) func() {
 			was := make([]int, len(c.slots))
 			for i := range c.slots {
-				listed := c.listed(i)
+				listed := c.slots[i].shown()
 				was[i] = slices.Index(listed, pattern)
 				if was[i] >= 0 {
-					c.write(i, slices.DeleteFunc(listed, func(p string) bool { return p == pattern }))
+					c.slots[i].commit(c, slices.DeleteFunc(listed, func(p string) bool { return p == pattern }))
 				}
 			}
 			return func() {
 				for i, at := range was {
-					if listed := c.listed(i); at >= 0 && !slices.Contains(listed, pattern) {
-						c.write(i, insertAt(listed, at, pattern))
+					if listed := c.slots[i].shown(); at >= 0 && !slices.Contains(listed, pattern) {
+						c.slots[i].change(c, func(listed []string) []string { return insertAt(listed, at, pattern) })
 					}
 				}
 			}
 		},
 	})
 	return c
-}
-
-func (c *notifyApps) listed(i int) []string {
-	var out []string
-	switch v := c.slots[i].get().(type) {
-	case []any:
-		for _, it := range v {
-			if s, ok := it.(string); ok {
-				out = append(out, s)
-			}
-		}
-	case []string:
-		out = slices.Clone(v)
-	}
-	return out
 }
 
 // ruleChecks are pattern's checks, one per rule.
@@ -149,18 +134,12 @@ func (c *notifyApps) ruleChecks(list *appList, pattern string) []widget.Widget {
 // until it is removed.
 func (c *notifyApps) set(list *appList, i int, pattern string, on bool) {
 	list.keep(pattern)
-	listed := slices.DeleteFunc(c.listed(i), func(p string) bool { return p == pattern })
-	if on {
-		listed = append(listed, pattern)
-	}
-	c.write(i, listed)
+	c.slots[i].change(c, func(listed []string) []string {
+		listed = slices.DeleteFunc(listed, func(p string) bool { return p == pattern })
+		if on {
+			listed = append(listed, pattern)
+		}
+		return listed
+	})
 	list.refresh()
-}
-
-func (c *notifyApps) write(i int, patterns []string) {
-	out := make([]any, len(patterns))
-	for j, p := range patterns {
-		out[j] = p
-	}
-	_ = c.slots[i].set(out)
 }

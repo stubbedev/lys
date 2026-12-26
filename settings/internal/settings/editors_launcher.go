@@ -11,14 +11,14 @@ import (
 
 // launcherStylesRow is launcher.styles: a look per row, named as -style takes
 // it, its CSS in a text area of its own.
-var launcherStylesRow = listRow(func(*kit, config.FieldMeta) listSpec {
-	return mapSpec(func(k *kit, pair [2]string, changed func()) listItem {
+var launcherStylesRow = listRow(func(*kit, config.FieldMeta) listSpec[pair] {
+	return mapSpec(func(k *kit, p pair, changed func() error) listItem[pair] {
 		t := locale.T()
-		row := mapItem{Box: gapBox(widget.Column), key: k.entry(), value: &pair[1]}
+		row := mapItem{Box: gapBox(widget.Column), key: k.entry(), value: &p[1]}
 		row.key.SetPlaceholder(t.Get("settings-launcher-style-name"))
 		row.key.SetAccessibleName(t.Get("settings-launcher-style-name"))
-		row.key.SetText(pair[0])
-		row.key.OnChanged = func(string) { changed() }
+		row.key.SetText(p[0])
+		row.key.OnChanged = typed(row.key, changed)
 		area := liveTextAreaOf(k, stringSlot(row.value, changed))
 		area.SetWrap(false)
 		area.AddClass(css.Monospace)
@@ -102,7 +102,9 @@ var focusProfileCards = cardSpec{
 	fields: []cardField{
 		filled(focusProfileForm.with("block-apps", appIDsEditor(focusBlockedSpec))),
 		filled(focusProfileForm.with("allow-apps", appIDsEditor(focusAllowedSpec))),
-		filled(focusProfileForm.with("allow-people", func(k *kit, s slot, _ config.FieldMeta) control { return newNameChips(k, s, focusPeopleSpec) })),
+		filled(focusProfileForm.with("allow-people", func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newNameChips(k, slotOf[[]string](s), focusPeopleSpec)
+		})),
 	},
 	blank:  func() map[string]any { return map[string]any{"name": ""} },
 	keep:   keyed("name"),

@@ -16,7 +16,7 @@ const appNapPath = "modules.battery.app-nap"
 func appNapRow() rowSpec {
 	return field(appNapPath, func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newNapApps(k, s) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control { return newNapApps(k, textsOf(s)) }
 	})
 }
 
@@ -27,16 +27,16 @@ type napApps struct {
 	levels map[string]*widget.Dropdown
 }
 
-func newNapApps(k *kit, s slot) *napApps {
+func newNapApps(k *kit, s slot[map[string]string]) *napApps {
 	c := &napApps{levels: map[string]*widget.Dropdown{}}
 	c.appList = newAppList(k, appListSpec{
 		addKey:   "settings-app-nap-add",
 		emptyKey: "settings-app-nap-none",
 		rowClass: "nap-app",
-		stored:   func() []string { return slices.Sorted(maps.Keys(storedNapLevels(s))) },
+		stored:   func() []string { return slices.Sorted(maps.Keys(s.shown())) },
 		controls: func(list *appList, app string) []widget.Widget { return []widget.Widget{c.levelPick(list, s, app)} },
 		show: func(rows []string) {
-			stored := storedNapLevels(s)
+			stored := s.shown()
 			for _, app := range rows {
 				if pick, ok := c.levels[app]; ok {
 					pick.SetSelected(max(slices.Index(config.NapLevels(), config.NapLevel(stored[app])), 0))
@@ -44,45 +44,23 @@ func newNapApps(k *kit, s slot) *napApps {
 			}
 		},
 		drop: func(app string) func() {
-			stored := storedNapLevels(s)
-			level, had := stored[app]
-			delete(stored, app)
-			writeNapLevels(s, stored)
+			level, had := s.shown()[app]
+			s.change(c, func(levels map[string]string) map[string]string {
+				delete(levels, app)
+				return levels
+			})
 			return func() {
-				if !had {
-					return
+				if had {
+					s.change(c, func(levels map[string]string) map[string]string { return withText(levels, app, level) })
 				}
-				stored := storedNapLevels(s)
-				stored[app] = level
-				writeNapLevels(s, stored)
 			}
 		},
 	})
 	return c
 }
 
-// storedNapLevels is each app's stored nap level.
-func storedNapLevels(s slot) map[string]string {
-	out := map[string]string{}
-	v, _ := s.get().(map[string]any)
-	for app, level := range v {
-		if l, ok := level.(string); ok {
-			out[app] = l
-		}
-	}
-	return out
-}
-
-func writeNapLevels(s slot, stored map[string]string) {
-	out := make(map[string]any, len(stored))
-	for app, level := range stored {
-		out[app] = level
-	}
-	_ = s.set(out)
-}
-
 // levelPick is app's level dropdown, writing the level picked.
-func (c *napApps) levelPick(list *appList, s slot, app string) *widget.Dropdown {
+func (c *napApps) levelPick(list *appList, s slot[map[string]string], app string) *widget.Dropdown {
 	levels := config.NapLevels()
 	level := widget.NewDropdown(widget.TextFace{Font: list.k.face, Px: list.k.textPx()}, napLevelLabels(), 0)
 	level.SetAccessibleName(locale.T().Get("settings-modules-battery-app-nap"))
@@ -90,9 +68,7 @@ func (c *napApps) levelPick(list *appList, s slot, app string) *widget.Dropdown 
 		if list.syncing || i < 0 || i >= len(levels) {
 			return
 		}
-		stored := storedNapLevels(s)
-		stored[app] = string(levels[i])
-		writeNapLevels(s, stored)
+		s.change(c, func(own map[string]string) map[string]string { return withText(own, app, string(levels[i])) })
 		list.refresh()
 	}
 	c.levels[app] = level

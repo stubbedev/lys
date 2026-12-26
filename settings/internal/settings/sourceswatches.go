@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
 	"github.com/stubbedev/lys/desktop/styling/material"
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -18,7 +19,7 @@ import (
 
 var sourceColorRow rowOpt = func(r *rowSpec) {
 	r.fullWidth = true
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newSourceSwatches(k, s) }
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control { return newSourceSwatches(k, slotOf[int64](s)) }
 }
 
 func themingWallpaper(w config.WallpaperConfig, theming string, outputs []string) (path string, cycling bool) {
@@ -75,7 +76,7 @@ type sourceInputs struct {
 type sourceSwatches struct {
 	*widget.Box
 	k       *kit
-	slot    slot
+	slot    slot[int64]
 	cards   *widget.Box
 	note    *widget.Label
 	problem *inlineState
@@ -85,7 +86,7 @@ type sourceSwatches struct {
 	closed  bool
 }
 
-func newSourceSwatches(k *kit, s slot) *sourceSwatches {
+func newSourceSwatches(k *kit, s slot[int64]) *sourceSwatches {
 	c := &sourceSwatches{Box: gapBox(widget.Column), k: k, slot: s}
 	c.AddClass("source-swatches")
 	c.cards = gapBox(widget.Column)
@@ -155,20 +156,9 @@ func (c *sourceSwatches) show(o sourceOffer) {
 	c.problem.Result(t.Get("settings-matugen-source-failed", i18n.Str("file", o.path)), o.err)
 }
 
-func (c *sourceSwatches) indexSlot(count int) slot {
-	return slot{
-		get: func() any {
-			stored := c.k.store.svc.Config().Styling.ColorExtractor.MatugenSourceColor
-			return strconv.Itoa(extract.SourceColorIndex(stored, count))
-		},
-		set: func(v any) error {
-			s, _ := v.(string)
-			i, err := strconv.ParseInt(s, 10, 64)
-			if err != nil {
-				log.Panicf("settings: the source colour card %q is no index: %v", s, err)
-			}
-			return c.slot.set(i)
-		},
-		unset: c.slot.unset,
-	}
+func (c *sourceSwatches) indexSlot(count int) slot[string] {
+	return mapped(c.slot, func(stored int64) (string, error) {
+		source, err := intconv.Exact[uint8](stored)
+		return strconv.Itoa(extract.SourceColorIndex(source, count)), err
+	}, func(card string) (int64, error) { return strconv.ParseInt(card, 10, 64) })
 }

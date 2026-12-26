@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"errors"
+	"fmt"
 	"log"
 	"maps"
 	"math"
@@ -28,8 +30,8 @@ func wmCurvesRow() rowSpec {
 	return wmNamedCards(curvesPath, "wm-animations-curves-name", func(k *kit) namedCardBody {
 		builtIns := wmBuiltInCurves(k.wm)
 		return namedCardBody{
-			fields: []cardField{{label: "wm-animations-curves-shape", keys: []string{bezierKey, springKey}, fill: true, item: func(k *kit, field func(string) slot) control {
-				return newCurveEditor(k, field(bezierKey), field(springKey), builtIns)
+			fields: []cardField{{label: "wm-animations-curves-shape", keys: []string{bezierKey, springKey}, fill: true, item: func(k *kit, field func(string) valuePlace) control {
+				return newCurveEditor(k, codedSlot(field(bezierKey), decodeBezier, bezierValue), codedSlot(field(springKey), decodeSpring, springValue), builtIns)
 			}}},
 			blank: func() map[string]any {
 				return map[string]any{bezierKey: bezierValue(*firstBuiltIn(builtIns, bezierKey).Bezier)}
@@ -56,7 +58,7 @@ func firstBuiltIn(curves []wmconfig.Curve, kind string) wmconfig.Curve {
 	return curves[i]
 }
 
-func bezierValue(p [4]float64) []any {
+func bezierValue(p [4]float64) any {
 	out := make([]any, len(p))
 	for i, v := range p {
 		out[i] = math.Round(float64(v*100)) / 100
@@ -64,24 +66,44 @@ func bezierValue(p [4]float64) []any {
 	return out
 }
 
-func bezierPoints(v any) ([4]float64, bool) {
-	items, ok := v.([]any)
-	if !ok || len(items) != 4 {
-		return [4]float64{}, false
-	}
+func decodeBezier(v any) ([4]float64, error) {
 	var p [4]float64
-	for i, it := range items {
-		n, ok := numeric(it)
-		if !ok {
-			return [4]float64{}, false
-		}
-		p[i] = n
+	list, err := decodeList[float64](v)
+	if err != nil {
+		return p, err
 	}
-	return p, true
+	if len(list) != len(p) {
+		return p, fmt.Errorf("%d numbers, not [x1, y1, x2, y2]", len(list))
+	}
+	copy(p[:], list)
+	return p, nil
 }
 
-func springValue(s wmconfig.Spring) map[string]any {
-	return map[string]any{"stiffness": s.Stiffness, "damping": s.Damping, "mass": s.Mass}
+// springFields are the spring's constants, in springParts' order.
+func springFields(s *wmconfig.Spring) [3]*float64 {
+	return [3]*float64{&s.Stiffness, &s.Damping, &s.Mass}
+}
+
+func decodeSpring(v any) (wmconfig.Spring, error) {
+	var s wmconfig.Spring
+	m, err := decodeAs[map[string]any](v)
+	if err != nil {
+		return s, err
+	}
+	for i, field := range springFields(&s) {
+		if *field, err = readAs[float64](m[springParts[i]]); err != nil {
+			return wmconfig.Spring{}, fmt.Errorf("%s: %w", springParts[i], err)
+		}
+	}
+	return s, nil
+}
+
+func springValue(s wmconfig.Spring) any {
+	out := make(map[string]any, len(springParts))
+	for i, field := range springFields(&s) {
+		out[springParts[i]] = *field
+	}
+	return out
 }
 
 var (
@@ -101,19 +123,20 @@ const (
 // and marked until it is edited.
 type curveEditor struct {
 	*widget.Box
-	bezier, spring slot
-	builtIns       []wmconfig.Curve
-	kind           *choicePick
-	unknown        *widget.Badge
-	canvas         *bezierCanvas
-	points         [4]*widget.SpinButton
-	springs        [3]*widget.SpinButton
-	bezierPart     *widget.Box
-	springPart     *widget.Box
-	syncing        bool
+	bezier     slot[[4]float64]
+	spring     slot[wmconfig.Spring]
+	builtIns   []wmconfig.Curve
+	kind       *choicePick
+	unknown    *widget.Badge
+	canvas     *bezierCanvas
+	points     [4]*widget.SpinButton
+	springs    [3]*widget.SpinButton
+	bezierPart *widget.Box
+	springPart *widget.Box
+	syncing    bool
 }
 
-func newCurveEditor(k *kit, bezier, spring slot, builtIns []wmconfig.Curve) *curveEditor {
+func newCurveEditor(k *kit, bezier slot[[4]float64], spring slot[wmconfig.Spring], builtIns []wmconfig.Curve) *curveEditor {
 	t := locale.T()
 	c := &curveEditor{Box: gapBox(widget.Column), bezier: bezier, spring: spring, builtIns: builtIns}
 	c.AddClass("curve-editor")
@@ -205,10 +228,9 @@ func (c *curveEditor) chooseKind(i int) {
 	case curveKindBezier:
 		c.writeBezier(*firstBuiltIn(c.builtIns, bezierKey).Bezier)
 	case curveKindSpring:
-		if err := c.spring.set(springValue(*firstBuiltIn(c.builtIns, springKey).Spring)); err != nil {
-			return
+		if c.spring.set(*firstBuiltIn(c.builtIns, springKey).Spring) == nil {
+			c.bezier.clear(c)
 		}
-		c.bezier.unset()
 	}
 	c.refresh()
 }
@@ -217,11 +239,8 @@ func (c *curveEditor) writeBezier(p [4]float64) {
 	if c.syncing {
 		return
 	}
-	if err := c.bezier.set(bezierValue(p)); err != nil {
-		return
-	}
-	if c.spring.get() != nil {
-		c.spring.unset()
+	if c.bezier.set(p) == nil {
+		c.spring.clear(c)
 	}
 	c.refresh()
 }
@@ -230,24 +249,26 @@ func (c *curveEditor) writeSpring() {
 	if c.syncing {
 		return
 	}
-	v := map[string]any{}
-	for i, sb := range c.springs {
-		v[springParts[i]] = sb.Value()
+	var next wmconfig.Spring
+	for i, field := range springFields(&next) {
+		*field = c.springs[i].Value()
 	}
-	_ = c.spring.set(v)
+	c.spring.commit(c, next)
 }
 
 func (c *curveEditor) refresh() {
 	c.syncing = true
 	defer func() { c.syncing = false }()
-	raw := c.bezier.get()
-	spring := asMap(c.spring.get())
-	points, isBezier := bezierPoints(raw)
+	points, isBezier, bezierErr := c.bezier.lookup()
+	spring, isSpring, springErr := c.spring.lookup()
+	if err := errors.Join(bezierErr, springErr); err != nil {
+		c.bezier.unread(err)
+	}
 	switch {
-	case spring != nil && raw == nil:
+	case isSpring && !isBezier && bezierErr == nil:
 		c.kind.show(curveKindSpring)
-		for i, sb := range c.springs {
-			sb.SetValue(toFloat(spring[springParts[i]]))
+		for i, field := range springFields(&spring) {
+			c.springs[i].SetValue(*field)
 		}
 		c.unknown.SetVisible(false)
 	default:
@@ -405,7 +426,7 @@ func (c *bezierCanvas) PressEnd() {
 func wmEventsRow() rowSpec {
 	return wmField(eventsPath, func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newEventTable(k, s) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control { return newEventTable(k, s) }
 	})
 }
 
@@ -424,7 +445,7 @@ type eventRow struct {
 	curve, style *choiceEditor
 }
 
-func newEventTable(k *kit, s slot) *eventTable {
+func newEventTable(k *kit, s valuePlace) *eventTable {
 	t := locale.T()
 	f, ok := k.wm.fieldOf(eventsPath)
 	if !ok || len(f.Events) == 0 {
@@ -438,18 +459,18 @@ func newEventTable(k *kit, s slot) *eventTable {
 	depth := eventDepths(f.Events)
 	th := widget.Current()
 	for _, e := range f.Events {
-		key := func(field string) slot { return nestedSlot(s, []string{e.Name, field}) }
+		key := func(field string) valuePlace { return nestedPlace(s, []string{e.Name, field}) }
 		r := &eventRow{
 			name:     widget.NewBox(widget.Row, 0, 0),
 			on:       enabled(k, key("enabled")),
 			duration: duration(k, key("duration")),
-			curve:    newChoiceEditor(k, key("curve"), choiceSpec{list: fixedChoices(eventCurveChoices(k.wm)), unset: unsetInherited}),
+			curve:    newChoiceEditor(k, slotOf[string](key("curve")), choiceSpec{list: fixedChoices(eventCurveChoices(k.wm)), unset: unsetInherited}),
 		}
 		r.name.SetPadding(render.Insets{Left: depth[e.Name] * 2 * th.Padding})
 		r.name.Append(k.label(eventLabel(e.Name)), true)
 		cells := []aligned{alignedOf(r.on), r.curve, alignedOf(r.duration), nil}
 		if len(e.Styles) > 0 {
-			r.style = newChoiceEditor(k, key("style"), choiceSpec{list: fixedChoices(styleChoices(e.Styles)), unset: unsetInherited, known: styleListed(e.Styles)})
+			r.style = newChoiceEditor(k, slotOf[string](key("style")), choiceSpec{list: fixedChoices(styleChoices(e.Styles)), unset: unsetInherited, known: styleListed(e.Styles)})
 			cells[3] = r.style
 		}
 		g.addRow(r.name, cells)
@@ -529,7 +550,7 @@ func styleListed(styles []string) func(current string, _ []choice) bool {
 // eventCurveChoices are the curves an event can take: the user's own, then
 // lys-wm's built-in ones.
 func eventCurveChoices(w *wmBackend) []choice {
-	own := slices.Sorted(maps.Keys(asMap(w.value(curvesPath))))
+	own := slices.Sorted(maps.Keys(slotAt[map[string]any](w, curvesPath).shown()))
 	out := make([]choice, 0, len(own))
 	for _, name := range own {
 		out = append(out, choice{value: name, label: name, group: locale.T().Get("wm-curve-own")})

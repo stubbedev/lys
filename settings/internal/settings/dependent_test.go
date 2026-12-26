@@ -20,7 +20,7 @@ func TestARowFollowsTheSwitchThatEnablesIt(t *testing.T) {
 	if widget.IsEnabled(dependent) {
 		t.Fatal("a row is enabled while its switch is off")
 	}
-	if err := p.rows[0].be.slot("bar.dropdown-shadow").set(true); err != nil {
+	if err := p.rows[0].be.place("bar.dropdown-shadow").set(true); err != nil {
 		t.Fatal(err)
 	}
 	if !widget.IsEnabled(dependent) || !widget.IsEnabled(p.rows[0]) {
@@ -32,7 +32,7 @@ func fractionOver(t *testing.T, stored *any) *slider {
 	t.Helper()
 	var r rowSpec
 	fraction(&r)
-	s := slot{get: func() any { return *stored }, set: func(v any) error { *stored = v; return nil }, unset: func() {}}
+	s := memoryPlace(stored, nil)
 	return r.editor(testKit(t, ""), s, config.FieldMeta{}).(*slider)
 }
 
@@ -57,8 +57,8 @@ func TestSoftPixelsKeepAValuePastTheSlider(t *testing.T) {
 	var r rowSpec
 	softPixels(0, 48)(&r)
 	var stored any = int64(400)
-	s := slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() {}}
-	c := r.editor(testKit(t, ""), s, config.FieldMeta{Min: 0, Max: 1 << 31}).(*softRange)
+	s := memoryPlace(&stored, nil)
+	c := r.editor(testKit(t, ""), s, config.FieldMeta{Kind: config.FieldInt, Min: 0, Max: 1 << 31}).(*softRange)
 	if got := c.number.Value(); got != 400 {
 		t.Fatalf("400 px reads %v in the number", got)
 	}
@@ -80,7 +80,7 @@ func rowOf(t *testing.T, p *settingsPage, path string) *fieldRow {
 func setRow(t *testing.T, p *settingsPage, path string, v any) {
 	t.Helper()
 	r := rowOf(t, p, path)
-	if err := r.be.slot(path).set(v); err != nil {
+	if err := r.be.place(path).set(v); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -276,7 +276,7 @@ func TestRowsOfAnOffFeatureFollowItsSwitch(t *testing.T) {
 					continue
 				}
 				governed++
-				if r.enabledWhen.path != tc.master || r.enabledWhen.holds(false) || !r.enabledWhen.holds(true) {
+				if r.enabledWhen.path != tc.master || r.enabledWhen.holds(placeHolding(false)) || !r.enabledWhen.holds(placeHolding(true)) {
 					t.Errorf("%s: %s is enabled by %q, want by the switch %s", tc.page, path, r.enabledWhen.path, tc.master)
 				}
 			}

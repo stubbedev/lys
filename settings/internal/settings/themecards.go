@@ -82,18 +82,15 @@ func themeCards(k *kit) *choiceCards {
 		pictures[th.Name] = drawn(miniDesktop(colors))
 		byName[th.Name] = th
 	}
-	c := newCards(k, slot{
-		get: func() any { return k.store.value(config.PaletteBaseThemePath) },
-		set: func(v any) error {
-			name, ok := v.(string)
-			th, known := byName[name]
-			if !ok || !known {
-				return fmt.Errorf("settings: %v is no theme preset", v)
-			}
-			return applyTheme(k.store, th)
-		},
-		unset: func() {},
-	}, cardChoices{values: names, labels: titles, pictures: pictures})
+	base := slotAt[string](k.store, config.PaletteBaseThemePath)
+	base.write = func(name string) error {
+		th, known := byName[name]
+		if !known {
+			return fmt.Errorf("settings: %q is no theme preset", name)
+		}
+		return applyTheme(k.store, th)
+	}
+	c := newCards(k, base, cardChoices{values: names, labels: titles, pictures: pictures})
 	c.AddClass("theme-cards")
 	return c
 }
@@ -112,6 +109,6 @@ func applyTheme(s store, th config.ThemeEntry) error {
 func themePreset() rowSpec {
 	return rowSpec{
 		path: config.PaletteBaseThemePath, key: "settings-theme-preset", action: true,
-		editor: func(k *kit, _ slot, _ config.FieldMeta) control { return themeCards(k) },
+		editor: func(k *kit, _ valuePlace, _ config.FieldMeta) control { return themeCards(k) },
 	}
 }

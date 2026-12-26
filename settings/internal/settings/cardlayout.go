@@ -22,9 +22,9 @@ func (c *cardList) applyFilter() {
 		c.filter.SetVisible(len(c.cards) > 0)
 	}
 	filter := newWordFilter(c.filter.Text())
-	search := itemText
-	if c.spec.search != nil {
-		search = func(v any) string { m, _ := v.(map[string]any); return c.spec.search(m) }
+	search := c.spec.search
+	if search == nil {
+		search = func(item map[string]any) string { return itemText(item) }
 	}
 	for i, cd := range c.cards {
 		cd.shown = len(filter) == 0 || filter.matches(search(c.local[i]))
@@ -203,11 +203,12 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 			if cd.syncing {
 				return
 			}
-			s := c.fieldSlot(i, tg.key)
+			write := func() error { return c.fieldSlot(i, tg.key).set(false) }
 			if on {
-				s.unset()
-			} else if err := s.set(false); err != nil {
-				log.Printf("settings: switch off item %d: %v", i, err)
+				write = c.fieldSlot(i, tg.key).unset
+			}
+			if err := write(); err != nil {
+				log.Printf("settings: switch item %d: %v", i, err)
 			}
 		}
 		header.AppendAligned(cd.toggle, false, widget.AlignCenter)
@@ -217,7 +218,7 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 	body.AddClass(look.body)
 	fill := func() {
 		for _, f := range c.spec.fields {
-			ctl := f.build(c.k, func(key string) slot { return c.fieldSlot(i, key) })
+			ctl := f.build(c.k, func(key string) valuePlace { return c.fieldSlot(i, key) })
 			row := grid.row(formLabel(f.label), ctl, f.fill)
 			row.AddClass(look.row)
 			body.Append(row, false)

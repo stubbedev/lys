@@ -11,19 +11,19 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func aliasEditor(t *testing.T, stored *any, codes []string) *choiceListEditor {
+func aliasEditor(t *testing.T, stored *any, codes []string) *choiceListEditor[pair] {
 	t.Helper()
 	k := testKit(t, "")
 	names := listFixtures[listLayoutNames]
-	return newChoiceListEditor(k, memorySlot(stored, nil), func() []choice { return pinLayouts(names, codes) }, namedChoices)
+	return newChoiceListEditor(k, namedChoices.slot(memoryPlace(stored, nil)), func() []choice { return pinLayouts(names, codes) }, namedChoices)
 }
 
-func layOutChoiceList(c *choiceListEditor) {
+func layOutChoiceList(c *choiceListEditor[pair]) {
 	sz := widget.SizeWithin(c, widget.Size{W: 700, H: 4000})
 	c.Arrange(render.Rect{W: 700, H: sz.H})
 }
 
-func orderedAliasRows(t *testing.T, c *choiceListEditor) []namedChoiceItem {
+func orderedAliasRows(t *testing.T, c *choiceListEditor[pair]) []namedChoiceItem {
 	t.Helper()
 	out := make([]namedChoiceItem, len(c.items))
 	for i, it := range c.items {
@@ -52,7 +52,7 @@ func readsWhole(t *testing.T, l *widget.Label) {
 	}
 }
 
-func aliasRows(c *choiceListEditor) map[string]namedChoiceItem {
+func aliasRows(c *choiceListEditor[pair]) map[string]namedChoiceItem {
 	out := map[string]namedChoiceItem{}
 	for _, it := range c.items {
 		row := it.(namedChoiceItem)
@@ -117,7 +117,7 @@ func TestLayoutNamesAreTheDescriptionsUnderTheirCodes(t *testing.T) {
 
 func TestTheKeyboardInputAliasesArePickedNotTyped(t *testing.T) {
 	k := testKit(t, "")
-	if _, ok := fieldControl(k, k.store, pageRow(t, "keyboard-input", "modules.keyboard-input.layout-alias-map")).(*choiceListEditor); !ok {
+	if _, ok := fieldControl(k, k.store, pageRow(t, "keyboard-input", "modules.keyboard-input.layout-alias-map")).(*choiceListEditor[pair]); !ok {
 		t.Error("the layout aliases are a free map")
 	}
 }
@@ -154,7 +154,7 @@ func TestNamedChoicesWithoutCodesKeepOneLineRows(t *testing.T) {
 	var stored any = map[string]any{"Alpha": "A", "A much longer choice name": "L"}
 	k := testKit(t, "")
 	listed := []choice{{value: "Alpha", label: "Alpha", pinned: true}, {value: "A much longer choice name", label: "A much longer choice name", pinned: true}}
-	c := newChoiceListEditor(k, memorySlot(&stored, nil), func() []choice { return listed }, namedChoices)
+	c := newChoiceListEditor(k, namedChoices.slot(memoryPlace(&stored, nil)), func() []choice { return listed }, namedChoices)
 	layOutChoiceList(c)
 	rows := orderedAliasRows(t, c)
 	fieldsShareOneColumn(t, rows)

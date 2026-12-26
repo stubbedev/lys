@@ -27,12 +27,12 @@ func inputSources(t *testing.T, k *kit, w *wmBackend) control {
 
 func TestInputSourcesAreAListOfLayoutsThatKeepsTheVariantsAligned(t *testing.T) {
 	k, w, _, files := wmKit(t, "input:\n  keyboard:\n    layout: us,dk\n    variant: \",nodeadkeys\"\n")
-	c, ok := inputSources(t, k, w).(*choiceListEditor)
+	c, ok := inputSources(t, k, w).(*choiceListEditor[string])
 	if !ok {
 		t.Fatal("the layouts are not a list of input sources")
 	}
 	k.pickers = &fakePickers{}
-	if got := c.values(); !slices.Equal(got, []any{"us", "dk(nodeadkeys)"}) {
+	if got := c.values(); !slices.Equal(got, []string{"us", "dk(nodeadkeys)"}) {
 		t.Fatalf("rows %v", got)
 	}
 	if !containsLabel(c, "Danish (no dead keys)") {

@@ -18,7 +18,7 @@ const everyMonitor = "*"
 type monitorSet struct {
 	*widget.Box
 	k       *kit
-	slot    slot
+	slot    slot[[]string]
 	all     *widget.Switch
 	picker  *monitorPicker
 	state   *cardState
@@ -30,10 +30,10 @@ type monitorSet struct {
 
 var monitorSetRow rowOpt = func(r *rowSpec) {
 	r.fullWidth = true
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newMonitorSet(k, s) }
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control { return newMonitorSet(k, slotOf[[]string](s)) }
 }
 
-func newMonitorSet(k *kit, s slot) *monitorSet {
+func newMonitorSet(k *kit, s slot[[]string]) *monitorSet {
 	t := locale.T()
 	c := &monitorSet{Box: gapBox(widget.Column), k: k, slot: s}
 	c.AddClass("monitor-set")
@@ -68,35 +68,15 @@ func (c *monitorSet) showTiles(tiles []monitorTile) {
 	c.refresh()
 }
 
-// listed is the stored list of display names.
-func (c *monitorSet) listed() []string {
-	var out []string
-	switch v := c.slot.get().(type) {
-	case []any:
-		for _, it := range v {
-			if s, ok := it.(string); ok {
-				out = append(out, s)
-			}
-		}
-	case []string:
-		out = slices.Clone(v)
-	}
-	return out
-}
-
 // notConnected are the displays listed by name that are not connected.
 func (c *monitorSet) notConnected() []string {
-	return slices.DeleteFunc(c.listed(), func(n string) bool {
+	return slices.DeleteFunc(c.slot.shown(), func(n string) bool {
 		return n == everyMonitor || slices.ContainsFunc(c.tiles, func(t monitorTile) bool { return t.name == n })
 	})
 }
 
 func (c *monitorSet) write(names []string) {
-	out := make([]any, 0, len(names))
-	for _, n := range names {
-		out = append(out, n)
-	}
-	_ = c.slot.set(out)
+	c.slot.commit(c, names)
 	c.refresh()
 }
 
@@ -114,7 +94,7 @@ func (c *monitorSet) setAll(on bool) {
 }
 
 func (c *monitorSet) refresh() {
-	listed := c.listed()
+	listed := c.slot.shown()
 	all := slices.Contains(listed, everyMonitor)
 	c.syncing = true
 	c.all.SetOn(all)
@@ -142,14 +122,14 @@ func (c *monitorSet) refresh() {
 // removeAway takes the display name, not connected, off the list, its
 // Undo putting it back where it stood.
 func (c *monitorSet) removeAway(name string) {
-	listed := c.listed()
+	listed := c.slot.shown()
 	at := slices.Index(listed, name)
 	if at < 0 {
 		return
 	}
 	c.write(slices.Delete(listed, at, at+1))
 	c.k.offerUndo(name, func() {
-		if listed := c.listed(); !slices.Contains(listed, name) {
+		if listed := c.slot.shown(); !slices.Contains(listed, name) {
 			c.write(insertAt(listed, at, name))
 		}
 	})

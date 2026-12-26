@@ -44,8 +44,8 @@ var webEngines = []webEngine{
 type webEngineEditor struct {
 	*widget.Box
 	k       *kit
-	name    slot
-	url     slot
+	name    slot[string]
+	url     slot[string]
 	pick    *widget.Dropdown
 	custom  *widget.Box
 	inputs  []*liveText
@@ -57,12 +57,12 @@ type webEngineEditor struct {
 
 var webEngineRow rowOpt = func(r *rowSpec) {
 	r.also = []string{webURLPath}
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-		return newWebEngineEditor(k, s, k.store.slot(webURLPath))
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		return newWebEngineEditor(k, slotOf[string](s), slotAt[string](k.store, webURLPath))
 	}
 }
 
-func newWebEngineEditor(k *kit, name, url slot) *webEngineEditor {
+func newWebEngineEditor(k *kit, name, url slot[string]) *webEngineEditor {
 	t := locale.T()
 	labels := make([]string, 0, len(webEngines)+1)
 	for _, e := range webEngines {
@@ -76,7 +76,7 @@ func newWebEngineEditor(k *kit, name, url slot) *webEngineEditor {
 	e.pick.OnSelect = e.choose
 	e.custom = gapBox(widget.Column)
 	for _, f := range []struct {
-		s           slot
+		s           slot[string]
 		label, hint string
 	}{{name, "settings-web-engine-name", "Searx"}, {url, "settings-web-engine-url", "https://example.org/search?q={query}"}} {
 		in := newLiveText(k, f.s, f.hint)
@@ -107,7 +107,7 @@ func (e *webEngineEditor) fit() widget.ItemControlFit { return widget.ItemContro
 func (e *webEngineEditor) below() widget.Widget { return e.custom }
 
 func (e *webEngineEditor) known() int {
-	cur := webEngine{e.name.text(), e.url.text()}
+	cur := webEngine{e.name.shown(), e.url.shown()}
 	return slices.Index(webEngines, cur)
 }
 
@@ -121,10 +121,9 @@ func (e *webEngineEditor) choose(i int) {
 		return
 	}
 	e.chosen = false
-	if err := e.url.set(webEngines[i].url); err != nil {
-		return
+	if e.url.set(webEngines[i].url) == nil {
+		e.name.commit(e, webEngines[i].name)
 	}
-	_ = e.name.set(webEngines[i].name)
 	e.refresh()
 }
 
@@ -147,7 +146,7 @@ func (e *webEngineEditor) test() {
 	t := locale.T()
 	e.problem.Clear()
 	e.tried.SetVisible(true)
-	target, ok := config.FillQueryURL(e.url.text(), webSearchSample)
+	target, ok := config.FillQueryURL(e.url.shown(), webSearchSample)
 	if !ok {
 		e.tried.SetText(t.Get("settings-web-engine-no-query", i18n.Str("token", config.QueryToken)))
 		return

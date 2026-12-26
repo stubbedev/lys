@@ -36,13 +36,13 @@ func cellOf(value string) cell {
 type positionPicker struct {
 	widget.Base
 	k       *kit
-	slot    slot
+	slot    slot[string]
 	values  []string
 	handles []*spot[string]
 	current string
 }
 
-func newPositionPicker(k *kit, s slot, meta config.FieldMeta) *positionPicker {
+func newPositionPicker(k *kit, s slot[string], meta config.FieldMeta) *positionPicker {
 	p := &positionPicker{Base: widget.NewBase(), k: k, slot: s, values: meta.Variants}
 	labels := enumLabels(meta)
 	for i, v := range p.values {
@@ -60,15 +60,12 @@ func newPositionPicker(k *kit, s slot, meta config.FieldMeta) *positionPicker {
 }
 
 func (p *positionPicker) refresh() {
-	v, _ := p.slot.get().(string)
-	p.current = v
+	p.current = p.slot.shown()
 	p.Invalidate()
 }
 
 func (p *positionPicker) choose(value string) {
-	if err := p.slot.set(value); err != nil {
-		return
-	}
+	p.slot.commit(p, value)
 	p.refresh()
 }
 
@@ -145,6 +142,6 @@ func (p *positionPicker) PressAt(pt widget.Point) {
 
 func (p *positionPicker) FocusMoved(_, _ widget.Widget) { p.Invalidate() }
 
-var screenPosition = withEditor(func(k *kit, s slot, meta config.FieldMeta) control {
-	return newPositionPicker(k, s, meta)
+var screenPosition = withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
+	return newPositionPicker(k, slotOf[string](s), meta)
 })

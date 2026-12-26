@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"errors"
 	"log"
 	"math"
 	"slices"
@@ -163,14 +164,13 @@ var drivePictures = map[string]picture{
 func touchGesturesRow() rowSpec {
 	return wmField(touchGesturesPath, func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			check := k.wm.checker(touchGesturesPath)
-			return newTouchGestures(k, s, func(items []any) func() error { return check(items) })
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newTouchGestures(k, slotOf[[]map[string]any](s), k.wm.checkItems(touchGesturesPath))
 		}
 	})
 }
 
-func newTouchGestures(k *kit, s slot, check func(items []any) func() error) *cardList {
+func newTouchGestures(k *kit, s slot[[]map[string]any], check func(items []map[string]any) func() error) *cardList {
 	w := k.wm
 	edges, directions, drives := touchChoices(w, "edge"), touchChoices(w, "direction"), touchChoices(w, "drive")
 	edgeCards := touchPictures(edges, drawEdgeSwipe, func(v string) bool { _, ok := edgeInward[v]; return ok })
@@ -202,10 +202,10 @@ func newTouchGestures(k *kit, s slot, check func(items []any) func() error) *car
 		title: touchTitle,
 		aside: func(k *kit) cardAside { return newTouchPicture(k) },
 		fields: []cardField{
-			{label: "wm-gestures-touch-start", keys: []string{"edge", "fingers", "direction"}, fill: true, item: func(k *kit, field func(key string) slot) control {
+			{label: "wm-gestures-touch-start", keys: []string{"edge", "fingers", "direction"}, fill: true, item: func(k *kit, field func(key string) valuePlace) control {
 				return newTouchStart(k, field, start)
 			}},
-			{label: "wm-gestures-touch-does", keys: []string{"action", "drive"}, fill: true, item: func(k *kit, field func(key string) slot) control {
+			{label: "wm-gestures-touch-does", keys: []string{"action", "drive"}, fill: true, item: func(k *kit, field func(key string) valuePlace) control {
 				return newTouchTarget(k, field, target)
 			}},
 		},
@@ -219,9 +219,8 @@ func touchTitle(item map[string]any, number int) string {
 	if edge, ok := item["edge"].(string); ok {
 		return t.Get("wm-gestures-touch-edge-title", i18n.Str("edge", edge))
 	}
-	if n, ok := item["fingers"]; ok {
-		direction, _ := item["direction"].(string)
-		return t.Get("wm-gestures-touch-fingers-title", i18n.Int("fingers", int64(toFloat(n))), i18n.Str("direction", direction))
+	if n, ok := numeric(item["fingers"]); ok {
+		return t.Get("wm-gestures-touch-fingers-title", i18n.Int("fingers", int64(n)), i18n.Str("direction", valueText(item["direction"])))
 	}
 	return t.Get("wm-card-number", i18n.Int("number", int64(number)))
 }
@@ -240,9 +239,8 @@ func newTouchPicture(k *kit) *touchPicture {
 				drawEdgeSwipe(cv, s, edge)
 				return
 			}
-			if n, ok := p.item["fingers"]; ok {
-				direction, _ := p.item["direction"].(string)
-				drawFingers(cv, s, int(toFloat(n)), direction)
+			if n, ok := numeric(p.item["fingers"]); ok {
+				drawFingers(cv, s, int(n), valueText(p.item["direction"]))
 			}
 		})
 	}
@@ -262,18 +260,19 @@ type touchStartSpec struct {
 
 type touchStart struct {
 	*widget.Box
-	edge, fingers, direction slot
-	starts                   *choiceCards
-	swipe                    *widget.Box
-	count                    *slider
-	directions               *choiceCards
-	fewest                   int64
+	edge, direction slot[string]
+	fingers         slot[float64]
+	starts          *choiceCards
+	swipe           *widget.Box
+	count           *slider
+	directions      *choiceCards
+	fewest          float64
 }
 
-func newTouchStart(k *kit, field func(key string) slot, spec touchStartSpec) *touchStart {
+func newTouchStart(k *kit, field func(key string) valuePlace, spec touchStartSpec) *touchStart {
 	t := locale.T()
-	c := &touchStart{Box: gapBox(widget.Column), edge: field("edge"), fingers: wholeSlot(field("fingers")), direction: field("direction"), fewest: int64(spec.fewest)}
-	c.starts = newCards(k, slot{get: c.start, set: c.setStart, unset: c.edge.unset}, spec.starts)
+	c := &touchStart{Box: gapBox(widget.Column), edge: slotOf[string](field("edge")), fingers: numberSlot(field("fingers"), config.FieldInt), direction: slotOf[string](field("direction")), fewest: spec.fewest}
+	c.starts = newCards(k, slot[string]{read: c.start, write: c.setStart, drop: c.edge.unset, say: c.edge.unread}, spec.starts)
 	c.count = newSlider(k, c.fingers, sliderSpec{lo: spec.fewest, hi: spec.most, precision: wholeNumbers, format: bareCount.format(0)})
 	c.directions = newCards(k, c.direction, spec.directions)
 	grid := k.formGrid()
@@ -289,58 +288,43 @@ func newTouchStart(k *kit, field func(key string) slot, spec touchStartSpec) *to
 
 func (c *touchStart) stacked() {}
 
-func wholeSlot(s slot) slot {
-	return slot{
-		get: func() any {
-			v := s.get()
-			if v == nil {
-				return nil
-			}
-			return int64(toFloat(v))
-		},
-		set:   s.set,
-		unset: s.unset,
+// start is where the gesture starts: its edge, or touchFingers.
+func (c *touchStart) start() (string, bool, error) {
+	edge, set, err := c.edge.lookup()
+	if set || err != nil {
+		return edge, set, err
 	}
+	if _, set, err = c.fingers.lookup(); !set || err != nil {
+		return "", false, err
+	}
+	return touchFingers, true, nil
 }
 
-func (c *touchStart) start() any {
-	if edge, ok := c.edge.get().(string); ok {
-		return edge
+func (c *touchStart) setStart(start string) error {
+	defer c.refresh()
+	if start != touchFingers {
+		return errors.Join(c.fingers.unset(), c.direction.unset(), c.edge.set(start))
 	}
-	if c.fingers.get() != nil {
-		return touchFingers
+	_, set, err := c.fingers.lookup()
+	if err != nil {
+		return err
 	}
-	return nil
-}
-
-func (c *touchStart) setStart(v any) error {
-	if v == touchFingers {
-		c.edge.unset()
-		if c.fingers.get() == nil {
-			if err := c.fingers.set(c.fewest); err != nil {
-				return err
-			}
-		}
-		c.refresh()
-		return nil
+	if !set {
+		err = c.fingers.set(c.fewest)
 	}
-	c.fingers.unset()
-	c.direction.unset()
-	err := c.edge.set(v)
-	c.refresh()
-	return err
+	return errors.Join(c.edge.unset(), err)
 }
 
 func (c *touchStart) refresh() {
 	c.starts.refresh()
 	c.count.refresh()
 	c.directions.refresh()
-	c.swipe.SetVisible(c.start() == touchFingers)
+	c.swipe.SetVisible(c.starts.current == touchFingers)
 }
 
 type touchTarget struct {
 	*widget.Box
-	action, drive slot
+	action, drive slot[string]
 	mode          *choicePick
 	follow        bool
 	run           *wmActionEditor
@@ -354,9 +338,9 @@ type touchTargetSpec struct {
 	drives  cardChoices
 }
 
-func newTouchTarget(k *kit, field func(key string) slot, spec touchTargetSpec) *touchTarget {
+func newTouchTarget(k *kit, field func(key string) valuePlace, spec touchTargetSpec) *touchTarget {
 	t := locale.T()
-	c := &touchTarget{Box: gapBox(widget.Column), action: field("action"), drive: field("drive")}
+	c := &touchTarget{Box: gapBox(widget.Column), action: slotOf[string](field("action")), drive: slotOf[string](field("drive"))}
 	c.mode = newChoicePick(k, []string{t.Get("wm-gestures-touch-run"), t.Get("wm-gestures-touch-follow")}, touchRun)
 	c.mode.OnSelect = c.choose
 	c.run = newWMActionEditor(k, c.action, spec.actions)
@@ -373,18 +357,17 @@ func (c *touchTarget) stacked() {}
 func (c *touchTarget) choose(i int) {
 	c.follow = i == touchFollow
 	if c.follow {
-		c.action.unset()
+		c.action.clear(c)
 	} else {
-		c.drive.unset()
+		c.drive.clear(c)
 	}
 	c.refresh()
 }
 
 func (c *touchTarget) refresh() {
-	switch {
-	case c.drive.get() != nil:
+	if _, driven := c.drive.held(); driven {
 		c.follow = true
-	case strings.TrimSpace(c.action.text()) != "":
+	} else if strings.TrimSpace(c.action.shown()) != "" {
 		c.follow = false
 	}
 	c.mode.show(touchRun)

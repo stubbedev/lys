@@ -89,7 +89,7 @@ func TestATabFontFileThatCannotBeReadSaysSo(t *testing.T) {
 	if !failedWith(c.problem, locale.T().Get("wm-tabs-font-file-unreadable"), "not a font lys-wm reads") {
 		t.Errorf("an unreadable font file says %q over %q", c.problem.Text(), c.problem.detail.Text())
 	}
-	if err := w.slot("tabs.font").set("/fonts/Inter-Regular.ttf"); err != nil {
+	if err := w.place("tabs.font").set("/fonts/Inter-Regular.ttf"); err != nil {
 		t.Fatal(err)
 	}
 	c.refresh()

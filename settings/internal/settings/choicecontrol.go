@@ -227,19 +227,19 @@ type namedValue struct{ value, key string }
 
 // namedChoiceRow edits a row as the closed choice of values.
 func namedChoiceRow(values ...namedValue) rowOpt {
-	return withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
+	return withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
 		t := locale.T()
 		options := make([]choice, len(values))
 		for i, v := range values {
 			options[i] = choice{value: v.value, label: t.Get(v.key)}
 		}
-		return newChoiceControl(k, s, closedChoice{options: options})
+		return newChoiceControl(k, slotOf[string](s), closedChoice{options: options})
 	})
 }
 
 // enumEditor edits an enum field.
-func enumEditor(k *kit, s slot, meta config.FieldMeta) control {
-	return newChoiceControl(k, s, enumChoice(meta))
+func enumEditor(k *kit, s valuePlace, meta config.FieldMeta) control {
+	return newChoiceControl(k, slotOf[string](s), enumChoice(meta))
 }
 
 // choiceShown is one option a choiceControl shows: a value, the option
@@ -259,12 +259,12 @@ type choiceControl struct {
 	*widget.Box
 	pick    *choicePick
 	unknown *widget.Badge
-	slot    slot
+	slot    slot[string]
 	choice  closedChoice
 	shown   []choiceShown
 }
 
-func newChoiceControl(k *kit, s slot, c closedChoice) *choiceControl {
+func newChoiceControl(k *kit, s slot[string], c closedChoice) *choiceControl {
 	cc := &choiceControl{Box: gapBox(widget.Row), unknown: k.unknownBadge(), slot: s}
 	cc.choice, cc.shown = c, cc.offered(c)
 	labels := cc.labels()
@@ -347,11 +347,10 @@ func (c *choiceControl) setOptions(options []choice) {
 
 // current is the shown option the slot holds, kept when no option does.
 func (c *choiceControl) current() (choiceShown, int) {
-	v := c.slot.get()
-	if v == nil && c.choice.unset != "" {
+	text, set := c.slot.held()
+	if !set && c.choice.unset != "" {
 		return choiceShown{unset: true}, 0
 	}
-	text, _ := v.(string)
 	at := slices.IndexFunc(c.choice.options, func(o choice) bool { return o.value == text })
 	if at < 0 {
 		return choiceShown{value: text, kept: true}, -1
@@ -383,11 +382,9 @@ func (c *choiceControl) choose(i int) {
 	case s.kept:
 		return
 	case s.unset:
-		c.slot.unset()
+		c.slot.clear(c)
 	default:
-		if err := c.slot.set(s.value); err != nil {
-			kept = true
-		}
+		c.slot.commit(c, s.value)
 	}
 	if kept {
 		c.refresh()

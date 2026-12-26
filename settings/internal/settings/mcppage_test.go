@@ -15,9 +15,9 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func mcpListControl(t *testing.T, k *kit, path string) *listEditor {
+func mcpListControl(t *testing.T, k *kit, path string) *listEditor[string] {
 	t.Helper()
-	c, ok := fieldControl(k, k.store, pageRow(t, mcpPageID, path)).(*listEditor)
+	c, ok := fieldControl(k, k.store, pageRow(t, mcpPageID, path)).(*listEditor[string])
 	if !ok {
 		t.Fatalf("%s is not edited as a list", path)
 	}

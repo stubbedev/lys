@@ -495,8 +495,8 @@ func TestAnEnumOfBooleansAndWordsWritesEachAsItsOwnType(t *testing.T) {
 
 func TestAChoiceSlotRefusesANameItDoesNotOffer(t *testing.T) {
 	var stored any = "fullscreen"
-	raw := slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() { stored = nil }}
-	s := wmChoiceSlot(wmconfig.Field{Kind: wmconfig.Enum, Variants: []any{false, "fullscreen", true}}, raw)
+	raw := memoryPlace(&stored, nil)
+	s := wmChoicePlace(wmconfig.Field{Kind: wmconfig.Enum, Variants: []any{false, "fullscreen", true}}, raw)
 	if err := s.set("false"); err == nil {
 		t.Fatal("the word false was taken for the boolean")
 	}
@@ -506,11 +506,11 @@ func TestAChoiceSlotRefusesANameItDoesNotOffer(t *testing.T) {
 	if err := s.set(wmToggleOff); err != nil || stored != false {
 		t.Fatalf("off stored %#v: %v", stored, err)
 	}
-	if got := s.get(); got != wmToggleOff {
+	if got := slotOf[any](s).shown(); got != wmToggleOff {
 		t.Fatalf("false reads as %#v", got)
 	}
 	stored = nil
-	if got := s.get(); got != nil {
+	if got := slotOf[any](s).shown(); got != nil {
 		t.Fatalf("unset reads as %#v", got)
 	}
 }
@@ -597,7 +597,7 @@ func TestARulesNestedObjectAndToggleWriteInsideTheItem(t *testing.T) {
 	if ctl, ok := c.cards[0].controls[4].(*choiceControl); !ok || ctl.choice.unset == "" {
 		t.Fatalf("a rule's float takes %T, want the inherit-or-pick select", c.cards[0].controls[4])
 	}
-	grain := nestedSlot(c.fieldSlot(0, "blur_look"), []string{"grain"})
+	grain := nestedPlace(c.fieldSlot(0, "blur_look"), []string{"grain"})
 	if err := grain.set(0.5); err != nil {
 		t.Fatal(err)
 	}
@@ -639,7 +639,7 @@ func TestAnOffOrObjectKeyInheritsTurnsOffOrTakesItsFields(t *testing.T) {
 	if sw.choice.Selected() != switchOn || !sw.body.Visible() {
 		t.Fatalf("on shows %d, fields shown %v", sw.choice.Selected(), sw.body.Visible())
 	}
-	if err := nestedSlot(c.fieldSlot(0, "animation"), []string{"in"}).set("fade"); err != nil {
+	if err := nestedPlace(switchedPlace{c.fieldSlot(0, "animation")}, []string{"in"}).set("fade"); err != nil {
 		t.Fatal(err)
 	}
 	if got := fileText(t, files.runtime); !strings.Contains(got, "in: fade") || strings.Contains(got, "animation: false") {
@@ -657,7 +657,7 @@ func TestAnOffOrObjectKeyInheritsTurnsOffOrTakesItsFields(t *testing.T) {
 func TestABorderIsAColourOrAGradient(t *testing.T) {
 	k, w, _, files := wmKit(t, "")
 	c := fieldControl(k, w, wmBorder("borders.active")).(*borderEditor)
-	if err := c.write([]any{"blue"}, 0); err != nil {
+	if err := c.slot.set(border{colors: []string{"blue"}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := fileText(t, files.runtime); !strings.Contains(got, "active: blue") {
@@ -667,17 +667,17 @@ func TestABorderIsAColourOrAGradient(t *testing.T) {
 	if c.angled.Visible() {
 		t.Error("one colour shows a gradient's angle")
 	}
-	if err := c.write([]any{"mauve", "blue"}, 45); err != nil {
+	if err := c.slot.set(border{colors: []string{"mauve", "blue"}, angle: 45}); err != nil {
 		t.Fatal(err)
 	}
 	c.refresh()
 	if got := fileText(t, files.runtime); !strings.Contains(got, "angle: 45") || !strings.Contains(got, "mauve") || !c.angled.Visible() {
 		t.Fatalf("a gradient: %q", got)
 	}
-	if colors, angle := c.parts(); len(colors) != 2 || angle != 45 {
-		t.Errorf("parts %v %v", colors, angle)
+	if b := c.slot.shown(); len(b.colors) != 2 || b.angle != 45 {
+		t.Errorf("the border reads %v", b)
 	}
-	if err := c.write(nil, 45); err != nil {
+	if err := c.slot.set(border{angle: 45}); err != nil {
 		t.Fatal(err)
 	}
 	if got := fileText(t, files.runtime); strings.Contains(got, "active") {
@@ -708,11 +708,11 @@ func TestChangesMadeWhileOneIsOnItsWayLandAsOneLatest(t *testing.T) {
 	var queued []func()
 	k.background = func(fn func()) { queued = append(queued, fn) }
 	k.invoke = func(fn func()) { fn() }
-	if err := w.slot("gaps.inner").set(int64(2)); err != nil {
+	if err := w.place("gaps.inner").set(int64(2)); err != nil {
 		t.Fatal(err)
 	}
 	for v := int64(3); v <= 9; v++ {
-		if err := w.slot("gaps.inner").set(v); err != nil {
+		if err := w.place("gaps.inner").set(v); err != nil {
 			t.Fatal(err)
 		}
 		if got := w.value("gaps.inner"); got != v {
@@ -841,9 +841,7 @@ func TestAPageSaysWhatOfItsConfigLysWMDidNotApply(t *testing.T) {
 	_, w, fake, _ := wmKit(t, "gaps: {inner: 3}\n")
 	fake.problems = []string{"config.yaml:9: gpu: no such device", "config.yaml:12: bad bind"}
 	edit := func(v int) {
-		if err := w.edit(wmconfig.Edit{Path: wmPath("gaps.inner"), Value: v}); err != nil {
-			t.Fatal(err)
-		}
+		w.edit(wmconfig.Edit{Path: wmPath("gaps.inner"), Value: v})
 	}
 	edit(5)
 	if w.notice.failed() || w.notice.summary != locale.T().Get("wm-status-partly-applied") || w.notice.err.Error() != strings.Join(fake.problems, "\n") {
@@ -988,7 +986,7 @@ func TestTheKeyboardLayoutsAreToggledInOrderAndTheVariantsFollowThem(t *testing.
 	if variant.unknown.Visible() {
 		t.Fatal("a listed variant is unknown")
 	}
-	if err := w.slot("input.keyboard.variant").set("nodeadkeys"); err != nil {
+	if err := w.place("input.keyboard.variant").set("nodeadkeys"); err != nil {
 		t.Fatal(err)
 	}
 	variant.refresh()
@@ -1028,7 +1026,7 @@ func TestAWMColorTakesAHexOrAPaletteName(t *testing.T) {
 	if got := w.value("decoration.shadow.color"); got != "accent" || c.swatch.Visible() {
 		t.Fatalf("picking accent wrote %v, the colour button %v", got, c.swatch.Visible())
 	}
-	if err := w.slot("decoration.shadow.color").set("teal"); err != nil {
+	if err := w.place("decoration.shadow.color").set("teal"); err != nil {
 		t.Fatal(err)
 	}
 	c.refresh()
@@ -1164,7 +1162,7 @@ func TestTheTitleBarSideIsPickedFromPictures(t *testing.T) {
 	}
 	var stored any = "right"
 	r := wmField("titlebars.side", pictureChoice(titlebarSidePictures))
-	c := r.editor(k, slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() {}}, meta).(*choiceCards)
+	c := r.editor(k, memoryPlace(&stored, nil), meta).(*choiceCards)
 	if len(c.cards) != 2 || c.cards[0].label != locale.T().Get("enum-wm-side-left") || c.current != "right" {
 		t.Fatalf("%d cards, first %q, current %q", len(c.cards), c.cards[0].label, c.current)
 	}
@@ -1211,7 +1209,7 @@ func TestOuterGapsWriteOneNumberOrFour(t *testing.T) {
 func TestSidesThatTakeNoSingleNumberWriteFourEvenWhenEqual(t *testing.T) {
 	k, _, _, _ := wmKit(t, "")
 	var stored any
-	c := newSidesEditor(k, slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() { stored = nil }}, fourSides)
+	c := newSidesEditor(k, memoryPlace(&stored, nil), fourSides)
 	if !c.diagram.Visible() {
 		t.Fatal("a key with no single number hides its sides")
 	}
@@ -1226,13 +1224,13 @@ func TestTheSplitIsTheStoredFormAndARefusalReturnsToIt(t *testing.T) {
 	k, _, _, _ := wmKit(t, "")
 	var stored any = int64(6)
 	refuse := false
-	c := newSidesEditor(k, slot{get: func() any { return stored }, set: func(v any) error {
+	c := newSidesEditor(k, partPlace{read: func() (any, error) { return stored, nil }, write: func(v any) error {
 		if refuse {
 			return errors.New("refused")
 		}
 		stored = v
 		return nil
-	}, unset: func() {}}, oneOrFourSides)
+	}, drop: func() error { return nil }, say: func(error) {}}, oneOrFourSides)
 	refuse = true
 	c.same.OnChanged(false)
 	c.refresh()
@@ -1281,12 +1279,12 @@ func TestHotCornersArePickedOnAScreen(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored := map[string]any{}
-	slots := make([]slot, len(hotCornerKeys))
+	slots := make([]valuePlace, len(hotCornerKeys))
 	paths := make([]string, len(hotCornerKeys))
 	for i, c := range hotCornerKeys {
 		path := "hot_corners." + c
 		paths[i] = path
-		slots[i] = slot{get: func() any { return stored[path] }, set: func(v any) error { stored[path] = v; return nil }, unset: func() { delete(stored, path) }}
+		slots[i] = partPlace{read: func() (any, error) { return stored[path], nil }, write: func(v any) error { stored[path] = v; return nil }, drop: func() error { delete(stored, path); return nil }, say: func(error) {}}
 	}
 	h := newHotCorners(k, paths, slots)
 	if h.selected != 0 || h.set(0) {

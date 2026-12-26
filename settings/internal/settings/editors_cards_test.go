@@ -15,15 +15,15 @@ func TestARefusedCardWriteIsHeldAsADraftWithTheReason(t *testing.T) {
 	var stored any = []any{}
 	item := map[string]any{"above": int64(5)}
 	refused := errors.New("the target refuses it")
-	s := slot{get: func() any { return stored }, set: func(any) error { return refused }, unset: func() {}}
-	c := newCardList(k, s, thresholdCards)
+	s := partPlace{read: func() (any, error) { return stored, nil }, write: func(any) error { return refused }, drop: func() error { return nil }, say: func(error) {}}
+	c := newCardList(k, slotOf[[]map[string]any](s), thresholdCards)
 	c.local = append(c.local, item)
 	c.commit()
 	if !failedWith(c.draft, locale.T().Get("settings-list-draft"), refused.Error()) || !c.drafting {
 		t.Fatalf("a refused write shows draft %v %q over %q", c.draft.Visible(), c.draft.Text(), c.draft.detail.Text())
 	}
-	accepted := slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() {}}
-	c = newCardList(k, accepted, thresholdCards)
+	accepted := memoryPlace(&stored, nil)
+	c = newCardList(k, slotOf[[]map[string]any](accepted), thresholdCards)
 	c.local = append(c.local, item)
 	c.commit()
 	if c.draft.Visible() || c.drafting || !reflect.DeepEqual(stored, []any{item}) {
@@ -38,7 +38,7 @@ func TestACardListWearsTheCardFormClassesUnlessItNamesItsOwn(t *testing.T) {
 	k := testKit(t, "")
 	item := map[string]any{"above": int64(5)}
 	var stored any = []any{item}
-	s := slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() {}}
+	s := memoryPlace(&stored, nil)
 	plain := thresholdCards
 	plain.classed = nil
 	for name, tc := range map[string]struct {
@@ -48,7 +48,7 @@ func TestACardListWearsTheCardFormClassesUnlessItNamesItsOwn(t *testing.T) {
 		"the card form's": {plain, cardFormClasses},
 		"its own":         {thresholdCards, thresholdClasses},
 	} {
-		c := newCardList(k, s, tc.spec)
+		c := newCardList(k, slotOf[[]map[string]any](s), tc.spec)
 		layOutCards(c)
 		for class, n := range map[string]int{tc.want.editor: 1, tc.want.list: 1, tc.want.card: 1, tc.want.header: 1, tc.want.body: 1, tc.want.row: len(tc.spec.fields), tc.want.label: len(tc.spec.fields)} {
 			if got := len(treetest.WithClass(c, class)); got != n {
@@ -68,8 +68,8 @@ func TestACardListWearsTheCardFormClassesUnlessItNamesItsOwn(t *testing.T) {
 func TestACardListBuildsEachCardWhenALayoutReachesIt(t *testing.T) {
 	k := testKit(t, "")
 	stored := any([]any{map[string]any{"above": int64(10)}, map[string]any{"above": int64(20)}})
-	s := slot{get: func() any { return stored }, set: func(any) error { return nil }, unset: func() {}}
-	c := newCardList(k, s, thresholdCards)
+	s := partPlace{read: func() (any, error) { return stored, nil }, write: func(any) error { return nil }, drop: func() error { return nil }, say: func(error) {}}
+	c := newCardList(k, slotOf[[]map[string]any](s), thresholdCards)
 	for i, cd := range c.cards {
 		if cd.root != nil || !cd.place.Waiting() {
 			t.Fatalf("card %d is built before a layout reached the list", i)

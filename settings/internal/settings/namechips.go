@@ -40,14 +40,16 @@ var fileExcludeRow = nameChipsRow(nameChipsSpec{
 func nameChipsRow(spec nameChipsSpec) rowOpt {
 	return func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newNameChips(k, s, spec) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newNameChips(k, slotOf[[]string](s), spec)
+		}
 	}
 }
 
 type nameChips struct {
 	*widget.Box
 	k       *kit
-	slot    slot
+	slot    slot[[]string]
 	spec    nameChipsSpec
 	offered []string
 	chips   *widget.ChoiceChips
@@ -57,7 +59,7 @@ type nameChips struct {
 	unread  *inlineState
 }
 
-func newNameChips(k *kit, s slot, spec nameChipsSpec) *nameChips {
+func newNameChips(k *kit, s slot[[]string], spec nameChipsSpec) *nameChips {
 	t := locale.T()
 	c := &nameChips{Box: gapBox(widget.Column), k: k, slot: s, spec: spec}
 	c.chips = newChipGroup(k, widget.ChooseMany, nil)
@@ -87,36 +89,16 @@ func newNameChips(k *kit, s slot, spec nameChipsSpec) *nameChips {
 	return c
 }
 
-func (c *nameChips) names() []string {
-	listed, _ := c.slot.get().([]any)
-	out := make([]string, 0, len(listed))
-	for _, v := range listed {
-		if s, ok := v.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
-func (c *nameChips) write(names []string) {
-	out := make([]any, len(names))
-	for i, n := range names {
-		out[i] = n
-	}
-	_ = c.slot.set(out)
-}
-
 func (c *nameChips) toggle(name string, on bool) {
-	names := c.names()
-	switch has := slices.Contains(names, name); {
-	case on && !has:
-		names = append(names, name)
-	case !on && has:
-		names = slices.DeleteFunc(names, func(n string) bool { return n == name })
-	default:
+	if slices.Contains(c.slot.shown(), name) == on {
 		return
 	}
-	c.write(names)
+	c.slot.change(c, func(names []string) []string {
+		if on {
+			return append(names, name)
+		}
+		return slices.DeleteFunc(names, func(n string) bool { return n == name })
+	})
 	c.refresh()
 }
 
@@ -134,21 +116,20 @@ func folderNameProblem(name string, listed []string) string {
 
 func (c *nameChips) add() {
 	name := strings.TrimSpace(c.entry.Text())
-	names := c.names()
-	if key := c.spec.problem(name, names); key != "" {
+	if key := c.spec.problem(name, c.slot.shown()); key != "" {
 		c.problem.SetText(locale.T().Get(key))
 		c.problem.SetVisible(true)
 		return
 	}
 	c.problem.SetVisible(false)
-	c.write(append(names, name))
+	c.slot.change(c, func(names []string) []string { return append(names, name) })
 	c.entry.SetText("")
 	c.refresh()
 }
 
 func (c *nameChips) shown() []string {
 	out := slices.Clone(c.offered)
-	for _, n := range c.names() {
+	for _, n := range c.slot.shown() {
 		if !slices.Contains(out, n) {
 			out = append(out, n)
 		}
@@ -157,7 +138,7 @@ func (c *nameChips) shown() []string {
 }
 
 func (c *nameChips) refresh() {
-	names := c.names()
+	names := c.slot.shown()
 	if shown := c.shown(); !slices.Equal(c.labels, shown) {
 		c.labels = shown
 		setChips(c.k, c.chips, shown)

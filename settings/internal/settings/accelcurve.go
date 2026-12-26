@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"fmt"
 	"log"
 	"math"
 	"slices"
@@ -27,7 +28,7 @@ var starterAccelCurve = accelCurve{step: 1, points: []float64{0, 1, 2, 3, 4, 5, 
 
 func accelPointsPath(class string) string { return class + accelPointsKey }
 
-func noAccelCurve(v any) bool { return v == nil }
+func noAccelCurve(at valuePlace) bool { return slotOf[any](at).shown() == nil }
 
 // wmAccelRows are a pointer class's acceleration: its profile, shown
 // while no custom curve replaces it, the curve and the speed.
@@ -43,8 +44,8 @@ func wmAccelRows(class string) []rowSpec {
 func wmAccelCurve(class string) rowSpec {
 	return wmField(accelPointsPath(class), func(r *rowSpec) {
 		r.fullWidth = true
-		r.scoped = func(k *kit, sc wmScope, s slot, _ config.FieldMeta) control {
-			return newAccelCurveEditor(k, sc, s, class)
+		r.scoped = func(k *kit, sc wmScope, s valuePlace, _ config.FieldMeta) control {
+			return newAccelCurveEditor(k, sc, codedSlot(clearable(sc, s, accelPointsPath(class)), parseAccelCurve, accelCurve.value), class)
 		}
 	})
 }
@@ -54,29 +55,26 @@ type accelCurve struct {
 	points []float64
 }
 
-func parseAccelCurve(v any) (accelCurve, bool) {
-	m, ok := v.(map[string]any)
-	if !ok || len(m) != 2 {
-		return accelCurve{}, false
+func parseAccelCurve(v any) (accelCurve, error) {
+	m, err := decodeAs[map[string]any](v)
+	if err != nil {
+		return accelCurve{}, err
 	}
-	step, ok := numeric(m[accelStepKey])
-	if !ok {
-		return accelCurve{}, false
+	if len(m) != 2 {
+		return accelCurve{}, fmt.Errorf("a curve of %d keys, not %s and %s", len(m), accelStepKey, accelCurveKey)
 	}
-	items, ok := m[accelCurveKey].([]any)
-	if !ok {
-		return accelCurve{}, false
+	step, err := decodeAs[float64](m[accelStepKey])
+	if err != nil {
+		return accelCurve{}, fmt.Errorf("%s: %w", accelStepKey, err)
 	}
-	points := make([]float64, len(items))
-	for i, it := range items {
-		if points[i], ok = numeric(it); !ok {
-			return accelCurve{}, false
-		}
+	points, err := decodeList[float64](m[accelCurveKey])
+	if err != nil {
+		return accelCurve{}, fmt.Errorf("%s: %w", accelCurveKey, err)
 	}
-	return accelCurve{step: step, points: points}, true
+	return accelCurve{step: step, points: points}, nil
 }
 
-func (c accelCurve) value() map[string]any {
+func (c accelCurve) value() any {
 	points := make([]any, len(c.points))
 	for i, p := range c.points {
 		points[i] = roundHundredths(p)
@@ -117,7 +115,7 @@ func (b accelBounds) clampPoint(v float64) float64 { return min(max(v, b.pointLo
 type accelCurveEditor struct {
 	*widget.Box
 	scope   wmScope
-	slot    slot
+	slot    slot[accelCurve]
 	class   string
 	bounds  accelBounds
 	curve   accelCurve
@@ -134,7 +132,7 @@ type accelCurveEditor struct {
 
 const accelSpinStep = 0.1
 
-func newAccelCurveEditor(k *kit, sc wmScope, s slot, class string) *accelCurveEditor {
+func newAccelCurveEditor(k *kit, sc wmScope, s slot[accelCurve], class string) *accelCurveEditor {
 	t := locale.T()
 	c := &accelCurveEditor{Box: gapBox(widget.Column), scope: sc, slot: s, class: class, bounds: wmAccelBounds(k.wm, class)}
 	c.AddClass("accel-curve-editor")
@@ -172,12 +170,12 @@ func newAccelCurveEditor(k *kit, sc wmScope, s slot, class string) *accelCurveEd
 func (c *accelCurveEditor) stacked() {}
 
 func (c *accelCurveEditor) begin() {
-	_ = c.scope.edit(c.scope.clearing(c.class + accelProfileKey))
+	c.scope.edit(c.scope.clearing(c.class + accelProfileKey))
 	c.write(starterAccelCurve)
 }
 
 func (c *accelCurveEditor) end() {
-	clearIn(c.scope, c.slot, accelPointsPath(c.class))
+	c.slot.clear(c)
 	c.refresh()
 }
 
@@ -185,7 +183,7 @@ func (c *accelCurveEditor) write(next accelCurve) {
 	if c.syncing {
 		return
 	}
-	_ = c.slot.set(next.value())
+	c.slot.commit(c, next)
 	c.refresh()
 }
 
@@ -217,9 +215,8 @@ func (c *accelCurveEditor) dropPoint() {
 func (c *accelCurveEditor) refresh() {
 	c.syncing = true
 	defer func() { c.syncing = false }()
-	raw := c.slot.get()
-	curve, ok := parseAccelCurve(raw)
-	none := raw == nil
+	curve, ok, err := c.slot.lookup()
+	none := !ok && err == nil
 	if none {
 		t := locale.T()
 		c.start.Offer(symbolic.Mouse, t.Get("wm-accel-curve-none"), t.Get("wm-accel-curve-start"), c.begin)
@@ -227,7 +224,7 @@ func (c *accelCurveEditor) refresh() {
 		c.start.Clear()
 	}
 	c.drawn.SetVisible(ok)
-	c.unknown.SetVisible(!none && !ok)
+	c.unknown.SetVisible(err != nil)
 	c.stop.SetVisible(!none)
 	if !ok {
 		return

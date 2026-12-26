@@ -92,8 +92,8 @@ func TestEveryDisplayFieldHasItsLabelAgainstLysWM(t *testing.T) {
 func missingLabels(k *kit, fields []cardField) []string {
 	tr := locale.T()
 	var stored any
-	field := func(string) slot {
-		return slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() { stored = nil }}
+	field := func(string) valuePlace {
+		return memoryPlace(&stored, nil)
 	}
 	var missing []string
 	for _, f := range fields {

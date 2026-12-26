@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"maps"
 	"slices"
 	"time"
 
@@ -53,8 +52,8 @@ var trayItemsRow = func(r *rowSpec) {
 	r.key = "settings-tray-items"
 	r.fullWidth = true
 	r.also = []string{trayOverridesPath}
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-		c := &trayItemsList{k: k, blacklist: s, overrides: k.store.slot(trayOverridesPath)}
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		c := &trayItemsList{k: k, blacklist: slotOf[[]string](s), overrides: slotAt[[]map[string]any](k.store, trayOverridesPath)}
 		c.liveList = newLiveList(k, "settings-tray-items-reading", "settings-tray-items-reload", func() { c.load() })
 		c.load()
 		return c
@@ -63,9 +62,10 @@ var trayItemsRow = func(r *rowSpec) {
 
 type trayItemsList struct {
 	*liveList
-	k                    *kit
-	blacklist, overrides slot
-	listing              *trayListing
+	k         *kit
+	blacklist slot[[]string]
+	overrides slot[[]map[string]any]
+	listing   *trayListing
 }
 
 func (c *trayItemsList) load() {
@@ -98,17 +98,6 @@ func (c *trayItemsList) refresh() {
 	}
 }
 
-func (c *trayItemsList) patterns() []string {
-	list, _ := c.blacklist.get().([]any)
-	out := make([]string, 0, len(list))
-	for _, v := range list {
-		if s, ok := v.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 func hidingPattern(patterns []string, it trayItem) (string, bool) {
 	for _, p := range patterns {
 		if (config.SystrayConfig{Blacklist: []string{p}}).Hidden(it.id, it.title) {
@@ -120,7 +109,7 @@ func hidingPattern(patterns []string, it trayItem) (string, bool) {
 
 func (c *trayItemsList) itemRow(it trayItem) *settingRow {
 	t := locale.T()
-	patterns := c.patterns()
+	patterns := c.blacklist.shown()
 	pattern, hidden := hidingPattern(patterns, it)
 	byRule := hidden && !slices.Contains(patterns, it.id) && !slices.Contains(patterns, it.title)
 	detail := it.id
@@ -140,66 +129,56 @@ func (c *trayItemsList) itemRow(it trayItem) *settingRow {
 }
 
 func (c *trayItemsList) setShown(it trayItem, on bool) {
-	patterns := c.patterns()
-	if on {
-		patterns = slices.DeleteFunc(patterns, func(p string) bool { return p == it.id || p == it.title })
-	} else if !slices.Contains(patterns, it.id) {
-		patterns = append(patterns, it.id)
-	}
-	out := make([]any, len(patterns))
-	for i, p := range patterns {
-		out[i] = p
-	}
-	_ = c.blacklist.set(out)
+	c.blacklist.change(c, func(patterns []string) []string {
+		if on {
+			return slices.DeleteFunc(patterns, func(p string) bool { return p == it.id || p == it.title })
+		}
+		if slices.Contains(patterns, it.id) {
+			return patterns
+		}
+		return append(patterns, it.id)
+	})
 	c.refresh()
 }
 
-func (c *trayItemsList) overrideList() []any {
-	list, _ := c.overrides.get().([]any)
-	out := make([]any, len(list))
-	for i, v := range list {
-		m, _ := v.(map[string]any)
-		out[i] = maps.Clone(m)
-	}
-	return out
+func overrideAt(list []map[string]any, id string) int {
+	return slices.IndexFunc(list, func(m map[string]any) bool { return m["name"] == id })
 }
 
-func overrideAt(list []any, id string) int {
-	return slices.IndexFunc(list, func(v any) bool { m, _ := v.(map[string]any); return m["name"] == id })
-}
-
-func (c *trayItemsList) overrideIcon(id string) slot {
-	set := func(v any) error {
-		icon, _ := v.(string)
-		list := c.overrideList()
+func (c *trayItemsList) overrideIcon(id string) slot[string] {
+	set := func(icon string) error {
+		list, err := c.overrides.get()
+		if err != nil {
+			return err
+		}
 		at := overrideAt(list, id)
 		switch {
 		case at < 0 && icon == "":
 			return nil
 		case at < 0:
-			list = slices.Insert(list, 0, any(map[string]any{"name": id, "icon": icon}))
+			list = slices.Insert(list, 0, map[string]any{"name": id, "icon": icon})
 		case icon != "":
-			m, _ := list[at].(map[string]any)
-			m["icon"] = icon
+			list[at]["icon"] = icon
 		default:
-			m, _ := list[at].(map[string]any)
-			delete(m, "icon")
-			if len(m) == 1 {
+			delete(list[at], "icon")
+			if len(list[at]) == 1 {
 				list = slices.Delete(list, at, at+1)
 			}
 		}
 		return c.overrides.set(list)
 	}
-	return slot{
-		get: func() any {
-			list := c.overrideList()
-			if at := overrideAt(list, id); at >= 0 {
-				icon, _ := list[at].(map[string]any)["icon"].(string)
-				return icon
+	return slot[string]{
+		read: func() (string, bool, error) {
+			list, err := c.overrides.get()
+			at := overrideAt(list, id)
+			if err != nil || at < 0 {
+				return "", false, err
 			}
-			return ""
+			icon, err := readAs[string](list[at]["icon"])
+			return icon, err == nil, err
 		},
-		set:   set,
-		unset: func() { _ = set("") },
+		write: set,
+		drop:  func() error { return set("") },
+		say:   c.overrides.unread,
 	}
 }

@@ -27,12 +27,13 @@ type thresholdStop struct {
 	bar   *thresholdBar
 	entry int
 	key   string
+	value float64
 }
 
 type thresholdBar struct {
 	widget.Base
 	k      *kit
-	slot   slot
+	slot   slot[[]map[string]any]
 	items  []map[string]any
 	stops  []*thresholdStop
 	max    float64
@@ -41,7 +42,7 @@ type thresholdBar struct {
 	look   *widget.SliderLook
 }
 
-func newThresholdBar(k *kit, s slot, levels *levelBands) *thresholdBar {
+func newThresholdBar(k *kit, s slot[[]map[string]any], levels *levelBands) *thresholdBar {
 	b := &thresholdBar{Base: widget.NewBase(), k: k, slot: s, max: thresholdScaleMax, levels: levels}
 	b.look = widget.NewSliderLook(b)
 	b.AddClass("threshold-bar")
@@ -50,12 +51,9 @@ func newThresholdBar(k *kit, s slot, levels *levelBands) *thresholdBar {
 }
 
 func (b *thresholdBar) refresh() {
-	raw, _ := b.slot.get().([]any)
-	b.items = b.items[:0]
+	b.items = b.slot.shown()
 	b.max = thresholdScaleMax
-	for _, it := range raw {
-		m, _ := it.(map[string]any)
-		b.items = append(b.items, m)
+	for _, m := range b.items {
 		for _, key := range []string{"above", "below"} {
 			if v, ok := numeric(m[key]); ok && v > b.max {
 				b.max = math.Ceil(float64(v*1.2)/10) * 10
@@ -67,7 +65,7 @@ func (b *thresholdBar) refresh() {
 	for i, m := range b.items {
 		for _, key := range []string{"above", "below"} {
 			if v, ok := numeric(m[key]); ok {
-				s := &thresholdStop{Base: widget.NewBase(), bar: b, entry: i, key: key}
+				s := &thresholdStop{Base: widget.NewBase(), bar: b, entry: i, key: key, value: v}
 				s.SetAccessibleName(fmt.Sprintf("%s %d: %s %g", t.Get("settings-threshold-card-title"), i+1, t.Get("settings-threshold-"+key), v))
 				b.stops = append(b.stops, s)
 			}
@@ -110,7 +108,7 @@ func (b *thresholdBar) colorOf(m map[string]any) render.Color {
 	th := widget.Current()
 	p := b.k.palette()
 	for _, key := range thresholdColorKeys {
-		s, _ := m[key].(string)
+		s := valueText(m[key])
 		cv, err := config.ParseColorValue(s)
 		if s == "" || err != nil {
 			continue
@@ -150,10 +148,7 @@ func (b *thresholdBar) Measure(axis widget.Axis, _ int) widget.Sizes {
 	return widget.FixedSizes(b.barH())
 }
 
-func (b *thresholdBar) stopValue(s *thresholdStop) float64 {
-	v, _ := numeric(b.items[s.entry][s.key])
-	return v
-}
+func (b *thresholdBar) stopValue(s *thresholdStop) float64 { return s.value }
 
 func (b *thresholdBar) Arrange(r render.Rect) {
 	b.ArrangeSelf(r)
@@ -281,16 +276,16 @@ func (b *thresholdBar) move(s *thresholdStop, v float64) {
 	if v == b.stopValue(s) {
 		return
 	}
-	raw, _ := b.slot.get().([]any)
-	out := slices.Clone(raw)
-	m, _ := out[s.entry].(map[string]any)
-	c := maps.Clone(m)
-	c[s.key] = v
-	out[s.entry] = c
-	if err := b.slot.set(out); err != nil {
+	items := slices.Clone(b.items)
+	items[s.entry] = maps.Clone(items[s.entry])
+	items[s.entry][s.key] = v
+	was := s.value
+	s.value = v
+	if b.slot.set(items) != nil {
+		s.value = was
 		return
 	}
-	b.items[s.entry] = c
+	b.items = items
 	b.InvalidateLayout()
 	b.Invalidate()
 }

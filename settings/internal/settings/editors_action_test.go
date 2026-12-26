@@ -65,7 +65,7 @@ func TestTheAudioAndMicrophoneOfferTheirOwnDevicesActions(t *testing.T) {
 
 func TestTheActionMenuReadsItsPresetsInTheLanguage(t *testing.T) {
 	k := testKit(t, "")
-	c := newActionEditor(k, k.store.slot("modules.media.left-click"), actionChoices(config.ModuleMedia))
+	c := newActionEditor(k, slotAt[string](k.store, "modules.media.left-click"), actionChoices(config.ModuleMedia))
 	items := c.pick.pick.Items()
 	tr := locale.T()
 	want := []string{tr.Get("settings-action-media-play-pause"), tr.Get("settings-action-none"), tr.Get("settings-action-custom")}
@@ -83,7 +83,7 @@ func TestTheActionMenuReadsItsPresetsInTheLanguage(t *testing.T) {
 
 func TestACustomClickCommandCanBeRunOnce(t *testing.T) {
 	k := testKit(t, "")
-	c := newActionEditor(k, k.store.slot("modules.media.left-click"), actionChoices(config.ModuleMedia))
+	c := newActionEditor(k, slotAt[string](k.store, "modules.media.left-click"), actionChoices(config.ModuleMedia))
 	pickChoice(c.pick.pick, c.customIndex())
 	if !c.entry.Visible() {
 		t.Fatal("the custom command is not shown")

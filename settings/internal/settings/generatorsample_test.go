@@ -67,7 +67,7 @@ func TestAPassphrasePresetShowsASampleOfItsWords(t *testing.T) {
 
 func TestAPresetWhoseRulesDoNotHoldShowsWhyInsteadOfASample(t *testing.T) {
 	rules := map[string]any{"length": int64(2)}
-	field := func(key string) slot { return slot{get: func() any { return rules[key] }} }
+	field := func(key string) valuePlace { return placeHolding(rules[key]) }
 	if _, err := passwordRules(field); err == nil || !strings.Contains(err.Error(), "length") {
 		t.Fatalf("a 2-character password reads as rules: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestAPresetWhoseRulesDoNotHoldShowsWhyInsteadOfASample(t *testing.T) {
 // button. Both are framed alike.
 func TestASamplesCopyIsFramedAsItsRedraw(t *testing.T) {
 	k := testKit(t, "")
-	g := newGeneratorSample(k, func(string) slot { var v any; return memSlot(&v) }, passwordRules)
+	g := newGeneratorSample(k, func(string) valuePlace { var v any; return memoryPlace(&v, nil) }, passwordRules)
 	for _, b := range []*widget.Button{g.again, g.copy} {
 		if r, ok := roleOf(b); !ok || r.classes()[0] != css.Outline {
 			t.Errorf("a sample button wears %v, want the outline frame", b.Classes())

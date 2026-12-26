@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -36,10 +37,7 @@ func splitLayoutCode(code string) (layout, variant string) {
 	return layout, strings.TrimSuffix(rest, ")")
 }
 
-func wmText(sc wmScope, path string) string {
-	s, _ := sc.value(path).(string)
-	return s
-}
+func wmText(sc wmScope, path string) string { return slotAt[string](sc, path).shown() }
 
 // sourcesAligned says whether every variant has its layout, so the pair of
 // keys reads as a list of input sources.
@@ -47,48 +45,40 @@ func sourcesAligned(sc wmScope) bool {
 	return len(splitList(wmText(sc, wmVariantPath))) <= len(splitList(wmText(sc, wmLayoutPath)))
 }
 
-// inputSourcesSlot is the layout and variant keys as one list of layout
-// codes, written together so the two lists never part.
-func inputSourcesSlot(sc wmScope) slot {
-	return slot{
-		get: func() any {
-			codes := layoutCodes(keyboardNames{layout: wmText(sc, wmLayoutPath), variant: wmText(sc, wmVariantPath)})
-			out := make([]any, len(codes))
-			for i, c := range codes {
-				out[i] = c
+// inputSourcesSlot is the layout, at at, and variant keys as one list of
+// layout codes, written together so the two lists never part.
+func inputSourcesSlot(sc wmScope, at valuePlace) slot[[]string] {
+	layout, variant := slotOf[string](at), slotAt[string](sc, wmVariantPath)
+	return slot[[]string]{
+		read: func() ([]string, bool, error) {
+			layouts, layoutErr := layout.get()
+			variants, variantErr := variant.get()
+			if err := errors.Join(layoutErr, variantErr); err != nil {
+				return nil, false, err
 			}
-			return out
+			return layoutCodes(keyboardNames{layout: layouts, variant: variants}), true, nil
 		},
-		set: func(v any) error {
-			items, ok := v.([]any)
-			if !ok {
-				return fmt.Errorf("settings: input sources %v are not a list", v)
-			}
-			layouts, variants := make([]string, len(items)), make([]string, len(items))
-			for i, it := range items {
-				code, ok := it.(string)
-				if !ok {
-					return fmt.Errorf("settings: input source %v is not a layout code", it)
-				}
+		write: func(codes []string) error {
+			layouts, variants := make([]string, len(codes)), make([]string, len(codes))
+			for i, code := range codes {
 				layouts[i], variants[i] = splitLayoutCode(code)
 			}
-			return sc.edit(sc.editing(wmLayoutPath, strings.Join(layouts, ",")), sc.editing(wmVariantPath, joinTrimmed(variants)))
+			sc.edit(sc.editing(wmLayoutPath, strings.Join(layouts, ",")), sc.editing(wmVariantPath, joinTrimmed(variants)))
+			return nil
 		},
-		unset: func() {
-			sc.slot(wmVariantPath).unset()
-			sc.slot(wmLayoutPath).unset()
-		},
+		drop: func() error { return errors.Join(variant.unset(), layout.unset()) },
+		say:  layout.unread,
 	}
 }
 
 var inputSourcesRow rowOpt = func(r *rowSpec) {
 	r.fullWidth = true
 	r.also = []string{wmVariantPath}
-	r.scoped = func(k *kit, sc wmScope, s slot, meta config.FieldMeta) control {
+	r.scoped = func(k *kit, sc wmScope, s valuePlace, meta config.FieldMeta) control {
 		if !sourcesAligned(sc) {
 			return newMisalignedSources(k, sc, s, meta)
 		}
-		return newChoiceListEditor(k, inputSourcesSlot(sc), k.lists[listXKBSource], plainChoices)
+		return newChoiceListEditor(k, inputSourcesSlot(sc, s), k.lists[listXKBSource], plainChoices)
 	}
 }
 
@@ -100,15 +90,15 @@ type misalignedSources struct {
 	controls []control
 }
 
-func newMisalignedSources(k *kit, sc wmScope, layout slot, layoutMeta config.FieldMeta) *misalignedSources {
+func newMisalignedSources(k *kit, sc wmScope, layout valuePlace, layoutMeta config.FieldMeta) *misalignedSources {
 	m := &misalignedSources{Box: gapBox(widget.Column)}
 	m.Append(k.note(locale.T().Get("wm-input-sources-misaligned"), "format-preview"), false)
 	variantMeta, _ := sc.field(wmVariantPath)
 	for _, f := range []struct {
 		path string
-		s    slot
+		s    valuePlace
 		meta config.FieldMeta
-	}{{wmLayoutPath, layout, layoutMeta}, {wmVariantPath, sc.slot(wmVariantPath), variantMeta}} {
+	}{{wmLayoutPath, layout, layoutMeta}, {wmVariantPath, sc.place(wmVariantPath), variantMeta}} {
 		c, ok := semanticEditor(k, f.s, f.path, f.meta)
 		if !ok {
 			panic(fmt.Sprintf("settings: %s has no xkb list", f.path))

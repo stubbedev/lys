@@ -22,8 +22,8 @@ import (
 
 func soundNameRow(r *rowSpec) {
 	r.fullWidth = true
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-		return newAlertSoundList(k, s, k.lists[listSoundNames])
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		return newAlertSoundList(k, slotOf[string](s), k.lists[listSoundNames])
 	}
 }
 
@@ -46,7 +46,7 @@ type alertSound struct {
 type alertSoundList struct {
 	*widget.Box
 	k       *kit
-	slot    slot
+	slot    slot[string]
 	list    lister
 	rows    *widget.ItemGroup
 	sounds  []alertSound
@@ -55,7 +55,7 @@ type alertSoundList struct {
 	syncing bool
 }
 
-func newAlertSoundList(k *kit, s slot, list lister) *alertSoundList {
+func newAlertSoundList(k *kit, s slot[string], list lister) *alertSoundList {
 	e := &alertSoundList{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, slot: s, list: list}
 	e.AddClass("alert-sound-list")
 	e.rows = widget.NewItemGroup()
@@ -66,7 +66,7 @@ func newAlertSoundList(k *kit, s slot, list lister) *alertSoundList {
 	e.problem = k.inlineState()
 	e.Append(scroll, false)
 	e.Append(e.problem, false)
-	e.build(alertSoundNames(list(), s.text()))
+	e.build(alertSoundNames(list(), s.shown()))
 	e.refresh()
 	return e
 }
@@ -99,7 +99,7 @@ func soundLabel(name string) string {
 }
 
 func (e *alertSoundList) refresh() {
-	current := e.slot.text()
+	current := e.slot.shown()
 	names := alertSoundNames(e.list(), current)
 	if !slices.EqualFunc(names, e.sounds, func(n string, s alertSound) bool { return n == s.name }) {
 		e.build(names)

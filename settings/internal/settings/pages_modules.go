@@ -351,8 +351,8 @@ const (
 	kelvinStops   = 8
 )
 
-var gammaPercent = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-	return newSlider(k, s, sliderSpec{lo: 0, hi: gammaMost, precision: wholeNumbers, format: unitPercent.format(0)})
+var gammaPercent = withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
+	return newSlider(k, numberSlot(s, meta.Kind), sliderSpec{lo: 0, hi: gammaMost, precision: wholeNumbers, format: unitPercent.format(0)})
 })
 
 // idleInhibitPage is pages/modules/idle_inhibit.
@@ -482,8 +482,8 @@ func powerProfilesPage(*config.Config) pageSpec {
 var powerMenuActions = []string{"lock", "logout", "suspend", "reboot", "shutdown"}
 
 func sessionCommandRow(path string) rowOpt {
-	return withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-		return newCommandMenu(k, s, commandChoices(path), sessionMenu)
+	return withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		return newCommandMenu(k, slotOf[string](s), commandChoices(path), sessionMenu)
 	})
 }
 

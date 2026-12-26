@@ -110,26 +110,15 @@ func (d *deviceLevel) close() {
 // it names below it: target is what a stored name records.
 type levelledDevice struct {
 	*widget.Box
-	slot   slot
+	slot   slot[string]
 	pick   control
 	level  *deviceLevel
 	target func(name string) (pulse.CaptureTarget, error)
 }
 
-func newLevelledDevice(k *kit, s slot, target func(name string) (pulse.CaptureTarget, error), pick func(s slot) control) *levelledDevice {
+func newLevelledDevice(k *kit, s slot[string], target func(name string) (pulse.CaptureTarget, error), pick func(s slot[string]) control) *levelledDevice {
 	c := &levelledDevice{Box: gapBox(widget.Column), slot: s, target: target, level: newDeviceLevel(k)}
-	c.pick = pick(slot{
-		get: s.get,
-		set: func(v any) error {
-			err := s.set(v)
-			c.follow()
-			return err
-		},
-		unset: func() {
-			s.unset()
-			c.follow()
-		},
-	})
+	c.pick = pick(s.then(c.follow))
 	c.Append(c.pick, false)
 	c.Append(c.level, false)
 	c.follow()
@@ -145,7 +134,7 @@ func (c *levelledDevice) fit() widget.ItemControlFit { return widget.ItemControl
 // every field of the card.
 func (c *levelledDevice) detail() widget.Widget { return c.level.state }
 
-func (c *levelledDevice) follow() { c.level.follow(c.target(c.slot.text())) }
+func (c *levelledDevice) follow() { c.level.follow(c.target(c.slot.shown())) }
 
 func (c *levelledDevice) refresh() {
 	c.pick.refresh()
@@ -164,6 +153,6 @@ func microphoneTarget(name string) (pulse.CaptureTarget, error) {
 }
 
 // audioSourceEditor is cava's source picker with its live level below it.
-func audioSourceEditor(k *kit, s slot, spec choiceSpec) control {
-	return newLevelledDevice(k, s, cava.Target, func(s slot) control { return newChoiceEditor(k, s, spec) })
+func audioSourceEditor(k *kit, s slot[string], spec choiceSpec) control {
+	return newLevelledDevice(k, s, cava.Target, func(s slot[string]) control { return newChoiceEditor(k, s, spec) })
 }

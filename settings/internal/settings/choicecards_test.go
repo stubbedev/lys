@@ -178,7 +178,7 @@ func TestACardPaintsWithinItsBounds(t *testing.T) {
 		painted++
 		cv.FillRect(render.Rect{X: r.X - 50, Y: r.Y - 50, W: r.W + 100, H: r.H + 100}, render.RGB(255, 0, 0))
 	})
-	c := newCards(k, k.store.slot("styling.appearance"), cardChoices{values: []string{"a"}, labels: []string{"A"}, pictures: map[string]picture{"a": spill}})
+	c := newCards(k, slotAt[string](k.store, "styling.appearance"), cardChoices{values: []string{"a"}, labels: []string{"A"}, pictures: map[string]picture{"a": spill}})
 	card := c.cards[0]
 	widget.SizeWithin(c, widget.Size{W: 400, H: 300})
 	c.Arrange(render.Rect{X: 60, Y: 60, W: 400, H: 300})

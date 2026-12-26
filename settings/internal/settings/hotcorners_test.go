@@ -18,12 +18,12 @@ func storedHotCorners(t *testing.T) (*kit, *hotCorners, map[string]any, []string
 		t.Fatal(err)
 	}
 	stored := map[string]any{}
-	slots := make([]slot, len(hotCornerKeys))
+	slots := make([]valuePlace, len(hotCornerKeys))
 	paths := make([]string, len(hotCornerKeys))
 	for i, c := range hotCornerKeys {
 		path := "hot_corners." + c
 		paths[i] = path
-		slots[i] = slot{get: func() any { return stored[path] }, set: func(v any) error { stored[path] = v; return nil }, unset: func() { delete(stored, path) }}
+		slots[i] = partPlace{read: func() (any, error) { return stored[path], nil }, write: func(v any) error { stored[path] = v; return nil }, drop: func() error { delete(stored, path); return nil }, say: func(error) {}}
 	}
 	return k, newHotCorners(k, paths, slots), stored, paths
 }

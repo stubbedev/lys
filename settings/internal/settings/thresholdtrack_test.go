@@ -28,7 +28,7 @@ func pixelOf(w widget.Widget, r render.Rect, x, y int) render.Color {
 // does, in the same place of the same theme.
 func TestThresholdAndRangeSlidersPaintAsTheSlider(t *testing.T) {
 	k := testKit(t, "")
-	bar := newThresholdBar(k, slot{get: func() any { return nil }, set: func(any) error { return nil }, unset: func() {}}, nil)
+	bar := newThresholdBar(k, slotOf[[]map[string]any](placeHolding(nil)), nil)
 	ref := widget.NewSlider(0, 100, 1, 0)
 	host := themed(k, gapBox(widget.Column))
 	host.Append(bar, false)

@@ -341,7 +341,11 @@ func applyGreeterAsRoot(h host, run wmconfig.Runner, body string) error {
 	if err != nil {
 		return fmt.Errorf("stage the login screen settings for root: %w", err)
 	}
-	defer func() { _ = h.files.RemoveAll(dir) }()
+	defer func() {
+		if err := h.files.RemoveAll(dir); err != nil {
+			log.Printf("settings: remove the staged login screen settings: %v", err)
+		}
+	}()
 	staged := filepath.Join(dir, "staged.yaml")
 	if err := h.files.WriteFile(staged, []byte(body), 0o600); err != nil {
 		return fmt.Errorf("stage the login screen settings for root: %w", err)

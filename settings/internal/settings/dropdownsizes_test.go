@@ -51,7 +51,7 @@ func TestTheBarPageSizesEveryDropdownInOneTable(t *testing.T) {
 	if !ok {
 		t.Fatalf("the second dropdown's height field holds a %T", field.number)
 	}
-	if err := height.slot.set(int64(300)); err != nil {
+	if err := height.slot.set(300); err != nil {
 		t.Fatal(err)
 	}
 	if v := k.store.value(names[1].SizePath() + ".height"); v != "300px" {

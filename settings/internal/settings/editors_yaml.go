@@ -15,7 +15,7 @@ import (
 type yamlEditor struct {
 	*widget.Box
 	k      *kit
-	slot   slot
+	slot   slot[any]
 	key    string
 	scroll *widget.Scroll
 	area   *widget.TextArea
@@ -25,7 +25,7 @@ type yamlEditor struct {
 	shown string
 }
 
-func newYAMLEditor(k *kit, s slot, key string) *yamlEditor {
+func newYAMLEditor(k *kit, s slot[any], key string) *yamlEditor {
 	c := &yamlEditor{Box: widget.NewBox(widget.Column, 0, 0), k: k, slot: s, key: key}
 	c.badge = k.badge(locale.T().Get("settings-source-unsaved"), "warning")
 	c.badge.SetVisible(false)
@@ -49,9 +49,9 @@ func (c *yamlEditor) dirtyBadge() *widget.Badge { return c.badge }
 
 // document renders the stored value under the key.
 func (c *yamlEditor) document() string {
-	text, err := config.YAMLDocument(map[string]any{c.key: c.slot.get()})
+	text, err := config.YAMLDocument(map[string]any{c.key: c.slot.shown()})
 	if err != nil {
-		return ""
+		c.slot.unread(err)
 	}
 	return text
 }

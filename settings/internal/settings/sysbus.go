@@ -11,21 +11,6 @@ import (
 
 type sysProps map[string]dbus.Variant
 
-func (p sysProps) str(key string) string {
-	s, _ := p[key].Value().(string)
-	return s
-}
-
-func (p sysProps) flag(key string) bool {
-	b, _ := p[key].Value().(bool)
-	return b
-}
-
-func (p sysProps) strs(key string) []string {
-	s, _ := p[key].Value().([]string)
-	return s
-}
-
 type sysService struct {
 	conn        *dbus.Conn
 	name, iface string

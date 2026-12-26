@@ -12,11 +12,11 @@ func bind(chord, action string) map[string]any {
 }
 
 func TestAChangedBindGoesBackToTheBuiltInOne(t *testing.T) {
-	defaults := []any{
+	defaults := []map[string]any{
 		bind("SUPER + Q", "kill"),
 		bind("SUPER + H", "focus left"),
 		bind("SUPER + Left", "focus left"),
-		map[string]any{"chord": "ALT + Tab", "action": "switcher next", "description": "Switch windows"},
+		{"chord": "ALT + Tab", "action": "switcher next", "description": "Switch windows"},
 	}
 	for _, tc := range []struct {
 		name  string
@@ -26,7 +26,7 @@ func TestAChangedBindGoesBackToTheBuiltInOne(t *testing.T) {
 		{"a moved chord", []map[string]any{bind("SUPER + SHIFT + K", "kill")}, bind("SUPER + Q", "kill")},
 		{"a changed action", []map[string]any{bind("super+q", "exec foot")}, bind("SUPER + Q", "kill")},
 		{"one of two chords moved", []map[string]any{bind("SUPER + B", "focus left"), bind("SUPER + Left", "focus left")}, bind("SUPER + H", "focus left")},
-		{"a dropped description", []map[string]any{bind("ALT + Tab", "switcher  next")}, defaults[3].(map[string]any)},
+		{"a dropped description", []map[string]any{bind("ALT + Tab", "switcher  next")}, defaults[3]},
 	} {
 		got, ok := newBindDefaults(defaults).of(tc.items, 0)
 		if !ok || !reflect.DeepEqual(got, tc.want) {

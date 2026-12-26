@@ -90,11 +90,7 @@ func idleTimesOn(s store, source idleSource) (map[idleStage]idleTime, error) {
 	times := make(map[idleStage]idleTime, len(idleStages))
 	for _, stage := range idleStages {
 		path := stage.path(source)
-		raw, ok := s.value(path).(string)
-		if !ok {
-			return nil, fmt.Errorf("read %s: not a duration", path)
-		}
-		t, err := parseIdleTime(raw)
+		t, err := idleTimeSlot(s.place(path)).get()
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", path, err)
 		}
@@ -108,39 +104,27 @@ var idleChoices = []durationChoice{
 	after(15 * time.Minute), after(30 * time.Minute), after(time.Hour), zeroAs(never),
 }
 
-func idleMinutes(s slot) slot {
-	return slot{
-		get: func() any {
-			raw, ok := s.get().(string)
-			if !ok {
-				return nil
-			}
-			t, err := parseIdleTime(raw)
-			if err != nil {
-				return nil
-			}
-			if t.never {
-				return float64(0)
-			}
-			return t.after.Minutes()
-		},
-		set: func(v any) error {
-			m, ok := v.(float64)
-			if !ok {
-				return fmt.Errorf("an idle time of %T, not minutes", v)
-			}
-			if m == 0 {
-				return s.set(config.IdleNever)
-			}
-			return s.set(wallclock.FormatDuration(time.Duration(m * float64(time.Minute)).Round(time.Second)))
-		},
-		unset: s.unset,
-	}
+func idleTimeSlot(at valuePlace) slot[idleTime] {
+	return mapped(slotOf[string](at), parseIdleTime, func(t idleTime) (string, error) {
+		if t.never {
+			return config.IdleNever, nil
+		}
+		return wallclock.FormatDuration(t.after), nil
+	})
+}
+
+// idleMinutes is an idle time in minutes, Never as none.
+func idleMinutes(s slot[idleTime]) slot[float64] {
+	return mapped(s,
+		func(t idleTime) (float64, error) { return t.after.Minutes(), nil },
+		func(minutes float64) (idleTime, error) {
+			return idleTime{never: minutes == 0, after: time.Duration(minutes * float64(time.Minute)).Round(time.Second)}, nil
+		})
 }
 
 // newIdleTimes is an idle time's dropdown: the presets, Never and
 // Custom…, whose minutes open in a popover from it.
-func newIdleTimes(k *kit, s slot) *presetDropdown[float64] {
+func newIdleTimes(k *kit, s slot[idleTime]) *presetDropdown[float64] {
 	presets := make([]preset[float64], len(idleChoices))
 	for i, c := range idleChoices {
 		presets[i] = preset[float64]{value: c.span.Minutes(), label: c.label}
@@ -169,9 +153,9 @@ type idleCell struct {
 	state  *inlineState
 }
 
-func newIdleCell(k *kit, stage idleStage, source idleSource) *idleCell {
+func newIdleCell(k *kit, be backend, stage idleStage, source idleSource) *idleCell {
 	c := &idleCell{Box: gapBox(widget.Column), k: k, stage: stage, source: source}
-	c.times = newIdleTimes(k, k.store.slot(stage.path(source)))
+	c.times = newIdleTimes(k, idleTimeSlot(be.place(stage.path(source))))
 	c.times.SetAccessibleName(locale.T().Get("settings-idle-cell", i18n.Str("stage", stage.name()), i18n.Str("source", source.name())))
 	c.state = k.inlineState()
 	c.state.summary.SetMaxWidthChars(1)
@@ -214,7 +198,7 @@ type idleTable struct {
 	cells []*idleCell
 }
 
-func newIdleTable(k *kit) *idleTable {
+func newIdleTable(k *kit, be backend) *idleTable {
 	g := &idleTable{foldTable: newFoldTable(len(idleSources), func(c int) aligned {
 		head := gapBox(widget.Row)
 		head.AppendAligned(k.icon(idleSources[c].icon()), false, widget.AlignCenter)
@@ -225,7 +209,7 @@ func newIdleTable(k *kit) *idleTable {
 	for _, stage := range idleStages {
 		cells := make([]aligned, len(idleSources))
 		for c, source := range idleSources {
-			cell := newIdleCell(k, stage, source)
+			cell := newIdleCell(k, be, stage, source)
 			cells[c] = cell
 			g.cells = append(g.cells, cell)
 		}
@@ -259,6 +243,6 @@ func idleTimesRow() rowSpec {
 	return field(paths[0], withKey("settings-idle-times"), idleEnabled, func(r *rowSpec) {
 		r.fullWidth = true
 		r.also = paths[1:]
-		r.editor = func(k *kit, _ slot, _ config.FieldMeta) control { return newIdleTable(k) }
+		r.composed = func(k *kit, be backend, _ config.FieldMeta) control { return newIdleTable(k, be) }
 	})
 }

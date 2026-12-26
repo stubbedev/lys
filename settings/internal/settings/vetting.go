@@ -16,28 +16,27 @@ type vettingBackend struct {
 	v *vetter
 }
 
-func (b vettingBackend) slot(path string) slot {
-	s := b.backend.slot(path)
-	return slot{
-		get: s.get,
-		set: func(value any) error {
-			b.v.start(value, func() error { return s.set(value) })
-			return nil
-		},
-		unset: s.unset,
-	}
+func (b vettingBackend) place(path string) valuePlace {
+	return vettedPlace{b.backend.place(path), b.v}
 }
 
-func (b vettingBackend) reset(path string) {
+type vettedPlace struct {
+	valuePlace
+	v *vetter
+}
+
+func (p vettedPlace) set(value any) error {
+	p.v.start(value, func() error { return p.valuePlace.set(value) })
+	return nil
+}
+
+func (b vettingBackend) reset(path string) error {
 	d, ok := b.defaultOf(path)
 	if !ok {
-		b.v.row.showProblem(rowProblem{summary: locale.T().Get("settings-row-not-reset"), err: fmt.Errorf("settings: %s has no default to check before resetting it", path)})
-		return
+		return fmt.Errorf("settings: %s has no default to check before resetting it", path)
 	}
-	b.v.start(d, func() error {
-		b.backend.reset(path)
-		return nil
-	})
+	b.v.start(d, func() error { return b.backend.reset(path) })
+	return nil
 }
 
 // vetter runs a row's vet off the loop while the row says the value is
@@ -96,25 +95,57 @@ func checkTimedOut(value any) rowProblem {
 	}
 }
 
-// reportingBackend hands report the outcome of every write through its
-// slots: the error a refused value gets, nil once one lands.
+// reportingBackend tells its row the outcome of every reset and of every
+// write through its places, and why a value held there is not one its
+// editor reads.
 type reportingBackend struct {
 	backend
-	report func(error)
+	row *rowReports
 }
 
-func (b reportingBackend) slot(path string) slot {
-	s := b.backend.slot(path)
-	return slot{
-		get: s.get,
-		set: func(v any) error {
-			err := s.set(v)
-			b.report(err)
-			return err
-		},
-		unset: func() {
-			s.unset()
-			b.report(nil)
-		},
+func (b reportingBackend) place(path string) valuePlace {
+	return reportedPlace{b.backend.place(path), b.row}
+}
+
+func (b reportingBackend) reset(path string) error { return b.row.wrote(b.backend.reset(path)) }
+
+type reportedPlace struct {
+	valuePlace
+	row *rowReports
+}
+
+func (p reportedPlace) set(v any) error  { return p.row.wrote(p.valuePlace.set(v)) }
+func (p reportedPlace) unset() error     { return p.row.wrote(p.valuePlace.unset()) }
+func (p reportedPlace) unread(err error) { p.row.unread(err) }
+
+// rowReports are a row's reports from its control, which is built, and
+// reads the value held, before the row stands.
+type rowReports struct {
+	row   *fieldRow
+	early error
+}
+
+// wrote is err, the error a refused value gets, or nil once one lands.
+func (r *rowReports) wrote(err error) error {
+	if r.row != nil {
+		r.row.showProblem(notSaved(err))
+	}
+	return err
+}
+
+func (r *rowReports) unread(err error) {
+	if r.row == nil {
+		r.early = err
+		return
+	}
+	r.row.cannotRead(err)
+}
+
+// to says to row what its control reported while it was built, and all it
+// reports from then on.
+func (r *rowReports) to(row *fieldRow) {
+	r.row = row
+	if r.early != nil {
+		row.cannotRead(r.early)
 	}
 }

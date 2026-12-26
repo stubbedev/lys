@@ -46,9 +46,9 @@ func readTabLook(value func(path string) any, colour func(text string) (render.C
 	return l, nil
 }
 
-func tabStrip(screen render.Rect, l tabLook) (strip render.Rect, tabs [tabStates]render.Rect, body render.Rect) {
+func tabStrip(screen render.Rect, l tabLook) (tabs [tabStates]render.Rect, body render.Rect) {
 	inset := render.UniformInsets(max(4, screen.H/12)).Shrink(screen)
-	strip = render.Rect{X: inset.X, Y: inset.Y, W: inset.W, H: min(l.height, inset.H)}
+	strip := render.Rect{X: inset.X, Y: inset.Y, W: inset.W, H: min(l.height, inset.H)}
 	w := strip.W / int(tabStates)
 	for i := range tabs {
 		tabs[i] = render.Rect{X: strip.X + i*w, Y: strip.Y, W: w, H: strip.H}
@@ -56,12 +56,12 @@ func tabStrip(screen render.Rect, l tabLook) (strip render.Rect, tabs [tabStates
 	tabs[tabStates-1].W = strip.X + strip.W - tabs[tabStates-1].X
 	top := strip.Y + strip.H + l.padding
 	body = render.Rect{X: inset.X, Y: top, W: inset.W, H: max(0, inset.Y+inset.H-top)}
-	return strip, tabs, body
+	return tabs, body
 }
 
 func paintTabs(cv *render.Canvas, face render.Font, l tabLook, screen render.Rect, titles [tabStates]string) {
 	th := widget.Current()
-	_, tabs, body := tabStrip(screen, l)
+	tabs, body := tabStrip(screen, l)
 	for i, r := range tabs {
 		c := l.colors[i]
 		cv.FillRect(r, c.background)

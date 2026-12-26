@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -13,16 +14,20 @@ import (
 )
 
 func wmPaletteRow() rowSpec {
-	return wmField("palette", func(r *rowSpec) {
+	return wmField(palettePath, func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newPaletteGrid(k, s) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newPaletteGrid(k, slotOf[map[string]any](s))
+		}
 	})
 }
+
+const palettePath = "palette"
 
 type paletteGrid struct {
 	*widget.Box
 	k       *kit
-	own     slot
+	own     slot[map[string]any]
 	builtIn map[string]any
 	grid    *widget.FlowBox
 	tiles   []control
@@ -32,10 +37,10 @@ type paletteGrid struct {
 	shown   []string
 }
 
-func newPaletteGrid(k *kit, s slot) *paletteGrid {
+func newPaletteGrid(k *kit, s slot[map[string]any]) *paletteGrid {
 	t := locale.T()
-	builtIn, _ := k.wm.defaultOf("palette")
-	p := &paletteGrid{Box: gapBox(widget.Column), k: k, own: wmOwnPalette(k.wm, s), builtIn: asMap(builtIn)}
+	builtIn := builtInAs[map[string]any](k.wm, palettePath)
+	p := &paletteGrid{Box: gapBox(widget.Column), k: k, own: wmOwnPalette(s, builtIn), builtIn: builtIn}
 	p.AddClass("wm-palette")
 	p.grid = widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyEqual)
 	p.name = k.entry()
@@ -59,46 +64,58 @@ func (p *paletteGrid) names() []string {
 	if all == nil {
 		all = map[string]any{}
 	}
-	maps.Copy(all, asMap(p.own.get()))
+	maps.Copy(all, p.own.shown())
 	return slices.Sorted(maps.Keys(all))
 }
 
-func (p *paletteGrid) colorSlot(name string) slot {
-	return slot{
-		get: func() any {
-			if v, ok := asMap(p.own.get())[name]; ok {
-				return v
+func (p *paletteGrid) colorSlot(name string) slot[string] {
+	return slot[string]{
+		read: func() (string, bool, error) {
+			own, err := p.own.get()
+			color := own[name]
+			if color == nil {
+				color = p.builtIn[name]
 			}
-			return p.builtIn[name]
+			if color == nil || err != nil {
+				return "", false, err
+			}
+			hex, err := decodeAs[string](color)
+			return hex, err == nil, err
 		},
-		set: func(v any) error {
-			own := maps.Clone(asMap(p.own.get()))
-			if own == nil {
-				own = map[string]any{}
-			}
-			own[name] = v
-			if err := p.own.set(own); err != nil {
-				return err
-			}
-			p.refresh()
-			return nil
+		write: func(color string) error {
+			return p.edit(func(own map[string]any) { own[name] = color })
 		},
-		unset: func() { p.reset(name) },
+		drop: func() error { return p.edit(func(own map[string]any) { delete(own, name) }) },
+		say:  func(err error) { p.own.unread(fmt.Errorf("%s: %w", name, err)) },
 	}
 }
 
-func (p *paletteGrid) reset(name string) {
-	own := maps.Clone(asMap(p.own.get()))
-	delete(own, name)
-	p.problem.Result(locale.T().Get("wm-palette-reset-failed", i18n.Str("name", name)), p.own.set(own))
+// edit writes what change makes of the palette's own colours.
+func (p *paletteGrid) edit(change func(own map[string]any)) error {
+	own, err := p.own.get()
+	if err != nil {
+		return err
+	}
+	if own == nil {
+		own = map[string]any{}
+	}
+	change(own)
+	if err := p.own.set(own); err != nil {
+		return err
+	}
 	p.refresh()
+	return nil
+}
+
+func (p *paletteGrid) reset(name string) {
+	p.problem.Result(locale.T().Get("wm-palette-reset-failed", i18n.Str("name", name)), p.colorSlot(name).unset())
 }
 
 func (p *paletteGrid) refresh() {
 	if names := p.names(); !slices.Equal(names, p.shown) {
 		p.rebuild(names)
 	}
-	own := asMap(p.own.get())
+	own := p.own.shown()
 	for i, name := range p.shown {
 		_, overridden := own[name]
 		p.resets[i].show(overridden)

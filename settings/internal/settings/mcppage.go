@@ -57,13 +57,13 @@ type mcpListSpec struct {
 	placeholderKey string
 	addKey         string
 	pick           func(k *kit, anchor widget.Widget, pick func(string))
-	item           func(k *kit, v any, changed func()) listItem
+	item           func(k *kit, v string, changed func() error) listItem[string]
 }
 
 func mcpListRow(spec mcpListSpec) rowOpt {
 	return func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
 			t := locale.T()
 			placeholder := t.Get(spec.placeholderKey)
 			ls := textListSpec(placeholder)
@@ -72,11 +72,9 @@ func mcpListRow(spec mcpListSpec) rowOpt {
 				ls.item = spec.item
 			}
 			if spec.pick != nil {
-				ls.pick = func(anchor widget.Widget, choose func(any)) {
-					spec.pick(k, anchor, func(v string) { choose(v) })
-				}
+				ls.pick = func(anchor widget.Widget, choose func(string)) { spec.pick(k, anchor, choose) }
 			}
-			ls.extra = func(k *kit, add func(any)) widget.Widget {
+			ls.extra = func(k *kit, add func(string)) widget.Widget {
 				e := k.entry()
 				e.SetPlaceholder(placeholder)
 				e.SetAccessibleName(placeholder)
@@ -89,7 +87,7 @@ func mcpListRow(spec mcpListSpec) rowOpt {
 				}
 				return e
 			}
-			return newListEditor(k, s, ls)
+			return newListEditor(k, slotOf[[]string](s), ls)
 		}
 	}
 }
@@ -124,10 +122,7 @@ var mcpAppsRow = mcpListRow(mcpListSpec{
 var mcpPathsRow = mcpListRow(mcpListSpec{
 	placeholderKey: "settings-mcp-path-placeholder",
 	addKey:         "settings-mcp-add-path",
-	item: func(k *kit, v any, changed func()) listItem {
-		path, _ := v.(string)
-		return folderItem{newFolderEditor(k, stringSlot(&path, changed)), &path}
-	},
+	item:           folderItemOf,
 	pick: func(k *kit, _ widget.Widget, pick func(string)) {
 		if k.pickers != nil {
 			k.pickers.openFolder(func(path string) { pick(path) })

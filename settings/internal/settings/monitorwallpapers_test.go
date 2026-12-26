@@ -117,19 +117,19 @@ func pickerNames(p *monitorPicker) []string {
 }
 
 func TestMonitorWallpaperEntriesChangeOnlyTheirMonitor(t *testing.T) {
-	stored := []any{map[string]any{"name": "DP-1", "wallpaper": "/a.png", "fit-mode": "fill"}}
+	stored := []map[string]any{{"name": "DP-1", "wallpaper": "/a.png", "fit-mode": "fill"}}
 	added := withMonitorField(stored, "HDMI-A-1", "wallpaper", "/b.png")
-	if len(added) != 2 || added[1].(map[string]any)["wallpaper"] != "/b.png" || added[1].(map[string]any)["fit-mode"] != "fill" {
+	if len(added) != 2 || added[1]["wallpaper"] != "/b.png" || added[1]["fit-mode"] != "fill" {
 		t.Errorf("adding a monitor: %v", added)
 	}
 	changed := withMonitorField(added, "DP-1", "fit-mode", "fit")
-	if m, _ := monitorEntry(changed, "DP-1"); m["fit-mode"] != "fit" || m["wallpaper"] != "/a.png" {
+	if m := changed[monitorAt(changed, "DP-1")]; m["fit-mode"] != "fit" || m["wallpaper"] != "/a.png" {
 		t.Errorf("changing DP-1's fit: %v", m)
 	}
-	if m, _ := monitorEntry(stored, "DP-1"); m["fit-mode"] != "fill" {
+	if m := stored[monitorAt(stored, "DP-1")]; m["fit-mode"] != "fill" {
 		t.Error("a change edited the stored entries in place")
 	}
-	if left := withoutMonitor(changed, "DP-1"); len(left) != 1 || left[0].(map[string]any)["name"] != "HDMI-A-1" {
+	if left := withoutMonitor(changed, "DP-1"); len(left) != 1 || left[0]["name"] != "HDMI-A-1" {
 		t.Errorf("removing DP-1: %v", left)
 	}
 }
@@ -146,18 +146,18 @@ func TestThePickerShowsTheConnectedDisplaysAndGivesOneItsOwnWallpaper(t *testing
 		t.Fatalf("Enter on the second display selected %q", c.picker.selected)
 	}
 	treetest.First[*widget.Switch](t, c.detail).SetOn(true)
-	if m, ok := monitorEntry(k.store.value("wallpaper.monitors"), "HDMI-A-1"); !ok || m["wallpaper"] != "/walls/default.png" {
-		t.Fatalf("its own wallpaper starts from the default: %v %v", m, ok)
+	if got := c.slot.shown(); monitorAt(got, "HDMI-A-1") < 0 || got[monitorAt(got, "HDMI-A-1")]["wallpaper"] != "/walls/default.png" {
+		t.Fatalf("its own wallpaper starts from the default: %v", got)
 	}
 	treetest.First[*widget.Switch](t, c.detail).SetOn(false)
-	if _, ok := monitorEntry(k.store.value("wallpaper.monitors"), "HDMI-A-1"); ok {
+	if monitorAt(c.slot.shown(), "HDMI-A-1") >= 0 {
 		t.Fatal("switching off kept its entry")
 	}
-	if _, ok := monitorEntry(k.store.value("wallpaper.monitors"), "DP-9"); !ok {
+	if monitorAt(c.slot.shown(), "DP-9") < 0 {
 		t.Fatal("a disconnected display's entry was lost")
 	}
 	treetest.First[*widget.Button](t, c.away).OnClick()
-	if _, ok := monitorEntry(k.store.value("wallpaper.monitors"), "DP-9"); ok {
+	if monitorAt(c.slot.shown(), "DP-9") >= 0 {
 		t.Error("removing the disconnected display kept it")
 	}
 	c.close()

@@ -13,9 +13,9 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func choiceList(t *testing.T, k *kit, page, path string) *choiceListEditor {
+func choiceList(t *testing.T, k *kit, page, path string) *choiceListEditor[string] {
 	t.Helper()
-	c, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*choiceListEditor)
+	c, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*choiceListEditor[string])
 	if !ok {
 		t.Fatalf("%s is not picked from a list", path)
 	}
@@ -23,7 +23,7 @@ func choiceList(t *testing.T, k *kit, page, path string) *choiceListEditor {
 	return c
 }
 
-func openAdd(t *testing.T, c *choiceListEditor) *searchPicker {
+func openAdd(t *testing.T, c *choiceListEditor[string]) *searchPicker {
 	t.Helper()
 	if !c.end.add.Visible() {
 		t.Fatal("the list offers no add")
@@ -37,21 +37,21 @@ func openAdd(t *testing.T, c *choiceListEditor) *searchPicker {
 
 func TestAScriptModeNamesItsExecutableFile(t *testing.T) {
 	k := testKit(t, "launcher:\n  scripts:\n    notes: ~/bin/notes\n")
-	c, ok := fieldControl(k, k.store, pageRow(t, "launcher-modes", launcherScriptsPath)).(*listEditor)
+	c, ok := fieldControl(k, k.store, pageRow(t, "launcher-modes", "launcher.scripts")).(*listEditor[pair])
 	if !ok || len(c.items) != 1 {
-		t.Fatalf("the scripts are not a list of name and file: %T", fieldControl(k, k.store, pageRow(t, "launcher-modes", launcherScriptsPath)))
+		t.Fatalf("the scripts are not a list of name and file: %T", fieldControl(k, k.store, pageRow(t, "launcher-modes", "launcher.scripts")))
 	}
 	file, ok := c.items[0].(mapItem).editor.(*fileEditor)
 	if !ok {
 		t.Fatalf("the executable is a %T, not a file picker", c.items[0].(mapItem).editor)
 	}
 	file.entry.OnActivate("~/bin/notes2")
-	if got := k.store.value(launcherScriptsPath); !reflect.DeepEqual(got, map[string]any{"notes": "~/bin/notes2"}) {
+	if got := k.store.value("launcher.scripts"); !reflect.DeepEqual(got, map[string]any{"notes": "~/bin/notes2"}) {
 		t.Errorf("stored %v", got)
 	}
 	c.end.add.OnClick()
 	c.items[1].(mapItem).editor.(*fileEditor).entry.OnActivate("~/bin/orphan")
-	if got, _ := k.store.value(launcherScriptsPath).(map[string]any); len(got) != 1 {
+	if got, _ := k.store.value("launcher.scripts").(map[string]any); len(got) != 1 {
 		t.Errorf("a script without a mode name was written: %v", got)
 	}
 	if !slices.Contains(config.LauncherBuiltinModes, "drun") {

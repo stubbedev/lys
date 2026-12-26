@@ -232,7 +232,7 @@ func TestAPaletteColoursMenuResetsItWhileItIsOverridden(t *testing.T) {
 func TestAnEnumSetsRowOffersItsMovesAndItsSwitch(t *testing.T) {
 	k := testKit(t, "")
 	var stored any = []any{"close"}
-	c := newEnumSet(k, memorySlot(&stored, nil), windowButtons)
+	c := newEnumSet(k, slotOf[[]string](memoryPlace(&stored, nil)), windowButtons)
 	root, host := hosted(c)
 	tr := locale.T()
 	rightClick(root, c.switches["close"])

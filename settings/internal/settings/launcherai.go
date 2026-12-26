@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -69,7 +70,9 @@ func launcherAIPage(*config.Config) pageSpec {
 func launcherAIProvidersRow() rowSpec {
 	return field(config.AIProvidersPath, withKey("settings-launcher-ai-providers"), func(r *rowSpec) {
 		r.fullWidth, r.action = true, true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newAIProviders(k, s) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newAIProviders(k, aiProvidersSlot(k.store, s))
+		}
 	})
 }
 
@@ -92,14 +95,14 @@ var aiCommandCards = cardSpec{
 type aiProviders struct {
 	*widget.Box
 	k       *kit
-	slot    slot
+	slot    slot[map[string]config.LauncherAIProvider]
 	rows    *widget.ItemGroup
 	state   *cardState
 	add     *widget.Button
 	outcome *inlineState
 }
 
-func newAIProviders(k *kit, s slot) *aiProviders {
+func newAIProviders(k *kit, s slot[map[string]config.LauncherAIProvider]) *aiProviders {
 	a := &aiProviders{Box: gapBox(widget.Column), k: k, slot: s, rows: widget.NewItemGroup(), state: k.cardState(), outcome: k.inlineState()}
 	a.AddClass("ai-providers")
 	a.add = k.listAddButton("settings-launcher-ai-provider-add", func() { a.openForm("", nil) })
@@ -112,14 +115,21 @@ func newAIProviders(k *kit, s slot) *aiProviders {
 
 func (a *aiProviders) refresh() { a.show() }
 
-func (a *aiProviders) providers() map[string]config.LauncherAIProvider {
-	return maps.Clone(a.k.store.svc.Config().Launcher.Search.AI.ProviderMap())
+// aiProvidersSlot is the provider registry, at at in s.
+func aiProvidersSlot(s store, at valuePlace) slot[map[string]config.LauncherAIProvider] {
+	return slot[map[string]config.LauncherAIProvider]{
+		at: at,
+		read: func() (map[string]config.LauncherAIProvider, bool, error) {
+			return maps.Clone(s.svc.Config().Launcher.Search.AI.ProviderMap()), true, nil
+		},
+		write: func(providers map[string]config.LauncherAIProvider) error { return at.set(config.Encode(providers)) },
+	}
 }
 
 func (a *aiProviders) show() {
 	t := locale.T()
 	a.rows.Clear()
-	providers := a.providers()
+	providers := a.slot.shown()
 	if len(providers) == 0 {
 		a.rows.Append(a.state)
 		a.state.Empty(symbolic.MessageCircle, t.Get("settings-launcher-ai-providers-empty"))
@@ -172,9 +182,9 @@ func (a *aiProviders) askRemove(id string) {
 }
 
 func (a *aiProviders) remove(id string) {
-	providers := a.providers()
+	providers := a.slot.shown()
 	delete(providers, id)
-	if err := a.slot.set(config.Encode(providers)); err != nil {
+	if err := a.slot.set(providers); err != nil {
 		a.outcome.Error(locale.T().Get("settings-launcher-ai-provider-remove-failed"), err, nil)
 		return
 	}
@@ -207,19 +217,20 @@ func (a *aiProviders) test(id string, p config.LauncherAIProvider) {
 }
 
 func (a *aiProviders) commitProvider(oldID, id string, p config.LauncherAIProvider, closeDialog func()) error {
-	providers := a.providers()
+	providers := a.slot.shown()
 	old, hadOld := providers[oldID]
 	if oldID != "" && oldID != id {
 		delete(providers, oldID)
 	}
 	providers[id] = p
-	if err := a.slot.set(config.Encode(providers)); err != nil {
+	if err := a.slot.set(providers); err != nil {
 		return err
 	}
+	var unrecorded error
 	if p.DefaultModel != "" && (!hadOld || oldID != id || old.DefaultModel != p.DefaultModel) {
-		a.k.recordAIModelUse(id, p.DefaultModel)
+		unrecorded = a.k.recordAIModelUse(id, p.DefaultModel)
 	}
-	a.outcome.Clear()
+	a.outcome.Result(locale.T().Get("settings-launcher-ai-model-not-recorded"), unrecorded)
 	a.show()
 	if closeDialog != nil {
 		closeDialog()
@@ -246,28 +257,31 @@ func (k *kit) aiProviderTimeout(p config.LauncherAIProvider) time.Duration {
 // recordAIModelUse puts provider/model first in the recently used models,
 // keeping at most launcherAIModelUseLimit, and fills the default model
 // when it is empty.
-func (k *kit) recordAIModelUse(providerID, modelID string) {
+func (k *kit) recordAIModelUse(providerID, modelID string) error {
 	ref := config.AIModelRef(providerID, modelID)
 	if ref == "" {
-		return
+		return nil
 	}
-	recent := stringsOf(k.store.value(launcherAIRecentModels))
+	recentModels, defaultModel := slotAt[[]string](k.store, launcherAIRecentModels), slotAt[string](k.store, launcherAIDefaultModel)
+	recent, recentErr := recentModels.get()
+	cur, curErr := defaultModel.get()
+	if err := errors.Join(recentErr, curErr); err != nil {
+		return err
+	}
 	recent = slices.DeleteFunc(recent, func(s string) bool { return s == ref })
 	recent = append([]string{ref}, recent...)
 	if len(recent) > launcherAIModelUseLimit {
 		recent = recent[:launcherAIModelUseLimit]
 	}
-	values := make([]any, len(recent))
-	for i, s := range recent {
-		values[i] = s
+	if err := recentModels.set(recent); err != nil {
+		return err
 	}
-	_ = k.store.set(launcherAIRecentModels, values)
-	cur, _ := k.store.value(launcherAIDefaultModel).(string)
 	cur = strings.TrimSpace(cur)
 	_, curModel, split := config.SplitAIModelRef(cur)
 	if cur == "" || (split && strings.HasPrefix(cur, providerID+"/") && curModel != "") {
-		_ = k.store.set(launcherAIDefaultModel, ref)
+		return defaultModel.set(ref)
 	}
+	return nil
 }
 
 // aiModelEntry is one model row of the provider form.

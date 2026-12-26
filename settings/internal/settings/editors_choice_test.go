@@ -427,7 +427,7 @@ func TestADirectoryRowPicksAFolder(t *testing.T) {
 	if c.entry.Placeholder() != locale.T().Get("settings-folder-path-placeholder") {
 		t.Fatalf("placeholder %q", c.entry.Placeholder())
 	}
-	file := newFileEditor(k, pathSlot(k.store, "login.background-image"))
+	file := newFileEditor(k, slotAt[string](k.store, "login.background-image"))
 	file.browse.ClickAt(widget.Point{})
 	if f.fileFn == nil {
 		t.Fatal("a file row stopped asking for a file")
@@ -714,14 +714,14 @@ func TestEmptyFieldsSayWhatTheyTake(t *testing.T) {
 			t.Errorf("%s: a %T reading %q, placeholder %q, want %q", path, c, c.Text(), c.Placeholder(), want)
 		}
 	}
-	installers := fieldControl(k, k.store, pageRow(t, "privacy", "portal.dynamic-launcher.install-token-apps")).(*listEditor)
+	installers := fieldControl(k, k.store, pageRow(t, "privacy", "portal.dynamic-launcher.install-token-apps")).(*listEditor[string])
 	installers.appendRow("")
 	if got := installers.items[0].(textItem).Placeholder(); got != tr.Get("settings-portal-installer-placeholder") {
 		t.Errorf("a new trusted installer's entry says %q", got)
 	}
 	for _, path := range []string{"modules.bitwarden.network-folder", "modules.bitwarden.portal-folder"} {
 		c := fieldControl(k, k.store, pageRow(t, "bitwarden", path)).(*choiceEditor)
-		if got := c.combo.Entry().Placeholder(); c.slot.text() != "" || got != tr.Get("settings-choice-none") {
+		if got := c.combo.Entry().Placeholder(); c.slot.shown() != "" || got != tr.Get("settings-choice-none") {
 			t.Errorf("%s empty reads %q, want None", path, got)
 		}
 	}

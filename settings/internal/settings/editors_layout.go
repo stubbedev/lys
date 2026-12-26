@@ -34,13 +34,15 @@ const modulePickerListPx = 300
 
 var layoutRow = func(r *rowSpec) {
 	r.fullWidth = true
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newLayoutEditor(k, s) }
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		return newLayoutEditor(k, layoutSlot(k.store, s))
+	}
 }
 
 type layoutEditor struct {
 	*widget.Box
 	k       *kit
-	slot    slot
+	slot    slot[[]config.BarLayout]
 	tabs    *widget.ToggleGroup
 	at      int
 	header  *reflow
@@ -115,7 +117,7 @@ func gatherStatus(items []config.BarItem) []config.BarItem {
 // barLayoutTabs styles the tabs switching between the bar's layouts.
 const barLayoutTabs = "bar-layout-tabs"
 
-func newLayoutEditor(k *kit, s slot) *layoutEditor {
+func newLayoutEditor(k *kit, s slot[[]config.BarLayout]) *layoutEditor {
 	c := &layoutEditor{Box: gapBox(widget.Column), k: k, slot: s}
 	c.AddClass("bar-layout-control")
 	c.tabs = widget.NewToggleGroup()
@@ -141,7 +143,7 @@ func newLayoutEditor(k *kit, s slot) *layoutEditor {
 	c.Append(c.header, false)
 	c.Append(c.preview, false)
 	c.Append(c.body, false)
-	c.layouts = c.stored()
+	c.layouts = c.slot.shown()
 	c.rebuild()
 	return c
 }
@@ -153,8 +155,18 @@ func (c *layoutEditor) shownMonitor() string {
 	return everyMonitor
 }
 
-func (c *layoutEditor) stored() []config.BarLayout {
-	out := slices.Clone(c.k.store.svc.Config().Bar.Layout)
+// layoutSlot is the bar's layouts, at at in s, each read a copy the caller
+// owns.
+func layoutSlot(s store, at valuePlace) slot[[]config.BarLayout] {
+	return slot[[]config.BarLayout]{
+		at:    at,
+		read:  func() ([]config.BarLayout, bool, error) { return cloneLayouts(s.svc.Config().Bar.Layout), true, nil },
+		write: func(layouts []config.BarLayout) error { return at.set(config.Encode(layouts)) },
+	}
+}
+
+func cloneLayouts(layouts []config.BarLayout) []config.BarLayout {
+	out := slices.Clone(layouts)
 	for i := range out {
 		out[i].Left = cloneItems(out[i].Left)
 		out[i].Center = cloneItems(out[i].Center)
@@ -173,11 +185,11 @@ func cloneItems(items []config.BarItem) []config.BarItem {
 	return out
 }
 
-func (c *layoutEditor) commit() { _ = c.slot.set(config.Encode(c.layouts)) }
+func (c *layoutEditor) commit() { c.slot.commit(c, c.layouts) }
 
 func (c *layoutEditor) refresh() {
-	if !reflect.DeepEqual(config.Encode(c.layouts), config.Plain(c.slot.get())) {
-		c.layouts = c.stored()
+	if stored := c.slot.shown(); !reflect.DeepEqual(config.Encode(c.layouts), config.Encode(stored)) {
+		c.layouts = stored
 		c.rebuild()
 	}
 	c.preview.configChanged()

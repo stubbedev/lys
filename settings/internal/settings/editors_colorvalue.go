@@ -42,7 +42,7 @@ type colorNames func() (keywords, named []swatchName)
 type swatchPicker struct {
 	*widget.Box
 	k      *kit
-	slot   slot
+	slot   slot[string]
 	names  colorNames
 	drop   *widget.Dropdown
 	swatch *colorEditor
@@ -65,7 +65,7 @@ const (
 	colorUnset  = "#unset"
 )
 
-func newSwatchPicker(k *kit, s slot, names colorNames, unsettable bool) *swatchPicker {
+func newSwatchPicker(k *kit, s slot[string], names colorNames, unsettable bool) *swatchPicker {
 	c := &swatchPicker{Box: gapBox(widget.Row), k: k, slot: s, names: names, unsettable: unsettable}
 	c.drop = widget.NewDropdownRows(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, -1)
 	c.drop.OnSelect = c.picked
@@ -97,18 +97,18 @@ func (c *swatchPicker) valueWidth() int {
 
 // newColorValueEditor is ColorValueControl: the swatch picker over
 // lys-shell's keywords and palette tokens.
-func newColorValueEditor(k *kit, s slot) *swatchPicker {
+func newColorValueEditor(k *kit, s slot[string]) *swatchPicker {
 	return newSwatchPicker(k, s, func() ([]swatchName, []swatchName) { return shellColorNames(k.palette()) }, false)
 }
 
 // newWMColorEditor is a lys-wm colour with a default: the swatch picker
 // over lys-wm's palette names.
-func newWMColorEditor(k *kit, s slot) *swatchPicker { return wmColorEditor(k, s, false) }
+func newWMColorEditor(k *kit, s slot[string]) *swatchPicker { return wmColorEditor(k, s, false) }
 
 // wmColorEditor is a lys-wm colour, listing None ahead of the custom
 // colour when unsettable: a colour without a default, which lys-wm
 // leaves out while it is unset (a blur's tint).
-func wmColorEditor(k *kit, s slot, unsettable bool) *swatchPicker {
+func wmColorEditor(k *kit, s slot[string], unsettable bool) *swatchPicker {
 	return newSwatchPicker(k, s, func() ([]swatchName, []swatchName) { return nil, wmColorNames(k) }, unsettable)
 }
 
@@ -138,14 +138,14 @@ func shellColorNames(p styling.Palette) (keywords, named []swatchName) {
 func wmColorNames(k *kit) []swatchName {
 	t := locale.T()
 	palette := wmPalette(k)
-	builtIn, _ := k.wm.defaultOf("palette")
+	builtIn := builtInAs[map[string]any](k.wm, palettePath)
 	groups := []struct {
 		key   string
 		holds func(name string) bool
 	}{
 		{"settings-wm-color-group-desktop", func(name string) bool { return name == wmschema.AccentColor }},
-		{"settings-wm-color-group-built-in", func(name string) bool { _, ok := asMap(builtIn)[name]; return ok && name != wmschema.AccentColor }},
-		{"settings-wm-color-group-own", func(name string) bool { _, ok := asMap(builtIn)[name]; return !ok && name != wmschema.AccentColor }},
+		{"settings-wm-color-group-built-in", func(name string) bool { _, ok := builtIn[name]; return ok && name != wmschema.AccentColor }},
+		{"settings-wm-color-group-own", func(name string) bool { _, ok := builtIn[name]; return !ok && name != wmschema.AccentColor }},
 	}
 	names := slices.Sorted(maps.Keys(palette))
 	out := make([]swatchName, 0, len(names))
@@ -229,7 +229,7 @@ func (c *swatchPicker) picked(i int) {
 	v := c.ids[i]
 	if v == colorUnset {
 		c.swatch.SetVisible(false)
-		c.slot.unset()
+		c.slot.clear(c)
 		return
 	}
 	if v == colorCustom {
@@ -238,13 +238,13 @@ func (c *swatchPicker) picked(i int) {
 		v = "#ffffff"
 	}
 	c.swatch.SetVisible(v[0] == '#')
-	_ = c.slot.set(v)
+	c.slot.commit(c, v)
 }
 
 // refresh selects the stored value's row, the rows rebuilt when the
 // names or their colours changed.
 func (c *swatchPicker) refresh() {
-	v, _ := c.slot.get().(string)
+	v := c.slot.shown()
 	id := v
 	switch {
 	case v == "" && c.unsettable:

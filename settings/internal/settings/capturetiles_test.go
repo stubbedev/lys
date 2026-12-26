@@ -23,8 +23,8 @@ func TestTheMicrophoneCaptureIndicatorsAreOneRowOfTiles(t *testing.T) {
 	if len(c.icons) != 4 {
 		t.Fatalf("%d icon pickers, want one per state", len(c.icons))
 	}
-	if c.icons[0].slot.text() != symbolic.Mic || c.icons[2].slot.text() != symbolic.Webcam {
-		t.Errorf("the tiles show %q and %q", c.icons[0].slot.text(), c.icons[2].slot.text())
+	if c.icons[0].slot.shown() != symbolic.Mic || c.icons[2].slot.shown() != symbolic.Webcam {
+		t.Errorf("the tiles show %q and %q", c.icons[0].slot.shown(), c.icons[2].slot.shown())
 	}
 	if c.hide.Selected() != 1 {
 		t.Errorf("a microphone hidden while idle shows choice %d", c.hide.Selected())

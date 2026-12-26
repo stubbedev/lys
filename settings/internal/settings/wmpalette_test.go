@@ -86,7 +86,7 @@ func TestAPaletteChangeThatCannotBeWrittenSaysSoInTheAppsWords(t *testing.T) {
 	p := fieldControl(k, w, wmPaletteRow()).(*paletteGrid)
 	tr := locale.T()
 	own := p.own
-	p.own = slot{get: own.get, set: func(any) error { return actionFailure("write the palette") }, unset: own.unset}
+	p.own.write = func(map[string]any) error { return actionFailure("write the palette") }
 	said := func(want string) {
 		t.Helper()
 		if !p.problem.Visible() || p.problem.kind != stateError || p.problem.Text() != want || !strings.Contains(p.problem.detail.Text(), "dial unix") || p.problem.detail.Visible() {

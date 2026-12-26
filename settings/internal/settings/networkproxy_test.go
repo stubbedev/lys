@@ -157,8 +157,8 @@ func TestASavedManualProxyIsShownAsManual(t *testing.T) {
 	if in := p.proxy.servers[proxyenv.HTTPS]; in.host.Text() != "" {
 		t.Errorf("HTTPS reads %q", in.host.Text())
 	}
-	if !slices.Equal(p.proxy.chips.names(), []string{"localhost", ".corp.example"}) {
-		t.Errorf("the exclusions read %v", p.proxy.chips.names())
+	if !slices.Equal(p.proxy.chips.slot.shown(), []string{"localhost", ".corp.example"}) {
+		t.Errorf("the exclusions read %v", p.proxy.chips.slot.shown())
 	}
 	if p.proxy.problem.Visible() {
 		t.Errorf("a proxy this page wrote shows %q", p.proxy.problem.Text())
@@ -268,8 +268,8 @@ func TestAManualProxyThatCannotBeOneIsSaidAndNotWritten(t *testing.T) {
 		for in, key := range map[string]string{"corp.example:443": "settings-proxy-exclude-invalid", "localhost": "settings-proxy-exclude-listed"} {
 			p.proxy.chips.entry.SetText(in)
 			p.proxy.chips.add()
-			if p.proxy.chips.problem.Text() != locale.T().Get(key) || !slices.Equal(p.proxy.chips.names(), []string{"localhost"}) {
-				t.Errorf("%q says %q and lists %v, want %s", in, p.proxy.chips.problem.Text(), p.proxy.chips.names(), key)
+			if p.proxy.chips.problem.Text() != locale.T().Get(key) || !slices.Equal(p.proxy.chips.slot.shown(), []string{"localhost"}) {
+				t.Errorf("%q says %q and lists %v, want %s", in, p.proxy.chips.problem.Text(), p.proxy.chips.slot.shown(), key)
 			}
 		}
 	})

@@ -26,11 +26,11 @@ var (
 func monitorChoiceRow(special monitorSpecial) rowOpt {
 	return func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, meta config.FieldMeta) control {
+		r.editor = func(k *kit, s valuePlace, meta config.FieldMeta) control {
 			if special.value != "" && !slices.Contains(meta.Variants, special.value) {
 				log.Panicf("settings: a %s display field does not take %q", meta.Type, special.value)
 			}
-			return newMonitorChoice(k, s, special)
+			return newMonitorChoice(k, slotOf[string](s), special)
 		}
 	}
 }
@@ -41,7 +41,7 @@ func monitorChoiceRow(special monitorSpecial) rowOpt {
 type monitorChoice struct {
 	*widget.Box
 	k       *kit
-	slot    slot
+	slot    slot[string]
 	special monitorSpecial
 	follow  *widget.Switch
 	picker  *monitorPicker
@@ -51,7 +51,7 @@ type monitorChoice struct {
 	syncing bool
 }
 
-func newMonitorChoice(k *kit, s slot, special monitorSpecial) *monitorChoice {
+func newMonitorChoice(k *kit, s slot[string], special monitorSpecial) *monitorChoice {
 	t := locale.T()
 	c := &monitorChoice{Box: gapBox(widget.Column), k: k, slot: s, special: special}
 	c.AddClass("monitor-choice")
@@ -84,7 +84,7 @@ func (c *monitorChoice) showTiles(tiles []monitorTile) {
 }
 
 func (c *monitorChoice) write(value string) {
-	_ = c.slot.set(value)
+	c.slot.commit(c, value)
 	c.refresh()
 }
 
@@ -103,7 +103,7 @@ func (c *monitorChoice) connected(name string) bool {
 }
 
 func (c *monitorChoice) refresh() {
-	current := c.slot.text()
+	current := c.slot.shown()
 	following := current == c.special.value
 	c.syncing = true
 	c.follow.SetOn(following)

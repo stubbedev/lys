@@ -22,7 +22,7 @@ func TestAFontEditorWithoutAFamilyReadsItsUnsetText(t *testing.T) {
 		}
 		return k.face, nil
 	}
-	c := newFontEditor(k, pathSlot(k.store, "launcher.font"), false)
+	c := newFontEditor(k, slotAt[string](k.store, "launcher.font"), false)
 	if got, want := c.label.Text(), locale.T().Get("settings-choice-default"); got != want {
 		t.Errorf("an unset launcher font reads %q, want %q", got, want)
 	}
@@ -34,7 +34,7 @@ func TestAFontEditorWithoutAFamilyReadsItsUnsetText(t *testing.T) {
 	if c.label.Text() != builtIn {
 		t.Errorf("an unset font with its caller's text reads %q, want %q", c.label.Text(), builtIn)
 	}
-	if err := k.store.slot("launcher.font").set("Noto Sans"); err != nil {
+	if err := k.store.place("launcher.font").set("Noto Sans"); err != nil {
 		t.Fatal(err)
 	}
 	c.refresh()

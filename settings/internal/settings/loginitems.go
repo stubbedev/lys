@@ -576,9 +576,9 @@ func (l *loginItems) serviceRow(u userUnit) widget.Widget {
 
 func commandList(r *rowSpec) {
 	r.fullWidth = true
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
 		spec := stringListSpec()
-		spec.pick = func(anchor widget.Widget, choose func(any)) {
+		spec.pick = func(anchor widget.Widget, choose func(string)) {
 			programs := k.host.programs()
 			names := make([]string, len(programs))
 			for i, p := range programs {
@@ -587,8 +587,8 @@ func commandList(r *rowSpec) {
 			openSearchPicker(k, anchor, names, pickerSpec{
 				class: "choice-popover", placeholder: "settings-choice-search", maxH: choiceListPx,
 				row: func(k *kit, name string) widget.Widget { return k.label(name) },
-			}, func(name string) { choose(name) })
+			}, choose)
 		}
-		return newListEditor(k, s, spec)
+		return newListEditor(k, slotOf[[]string](s), spec)
 	}
 }

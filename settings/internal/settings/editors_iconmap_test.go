@@ -14,7 +14,7 @@ func TestAnIconMapPicksTheIconForEachPattern(t *testing.T) {
 	} {
 		k := testKit(t, "")
 		_ = k.store.set(path, map[string]any{"firefox*": symbolic.Globe})
-		c, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*listEditor)
+		c, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*listEditor[pair])
 		if !ok || len(c.items) != 1 {
 			t.Fatalf("%s is not a pattern list: %T", path, fieldControl(k, k.store, pageRow(t, page, path)))
 		}
@@ -29,7 +29,7 @@ func TestAnIconMapPicksTheIconForEachPattern(t *testing.T) {
 		if got := k.store.value(path); !reflect.DeepEqual(got, map[string]any{"firefox*": "ld-flame-symbolic"}) {
 			t.Errorf("%s: stored %v", path, got)
 		}
-		if err := icon.slot.set(42); err == nil {
+		if err := k.store.set(path, map[string]any{"firefox*": 42}); err == nil {
 			t.Errorf("%s: a value that is not an icon name was taken", path)
 		}
 		c.end.add.OnClick()

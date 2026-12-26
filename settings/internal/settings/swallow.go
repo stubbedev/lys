@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,16 +21,15 @@ func wmSwallowRows() []rowSpec {
 	return []rowSpec{
 		wmField(swallowTerminalsPath, func(r *rowSpec) {
 			r.fullWidth = true
-			r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newSwallowTerminals(k, s) }
+			r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+				return newSwallowTerminals(k, slotOf[string](clearable(k.wm, s, swallowTerminalsPath)))
+			}
 		}),
 		wmField(swallowExceptPath, enabledWhile(swallowTerminalsPath, swallowing)),
 	}
 }
 
-func swallowing(v any) bool {
-	pattern, _ := v.(string)
-	return pattern != ""
-}
+var swallowing = valueNot("")
 
 // terminalsPattern is the app_id pattern matching exactly the apps ids.
 func terminalsPattern(ids []string) string {
@@ -98,18 +96,16 @@ var terminalsSpec = appStripSpec{
 // list says is shown as it is and kept until it is replaced by a list.
 type swallowTerminals struct {
 	*widget.Box
-	w       *wmBackend
-	slot    slot
+	slot    slot[string]
 	strip   *appStrip
 	written *widget.Box
 	pattern *widget.Label
 }
 
-func newSwallowTerminals(k *kit, s slot) *swallowTerminals {
+func newSwallowTerminals(k *kit, s slot[string]) *swallowTerminals {
 	t := locale.T()
-	c := &swallowTerminals{Box: gapBox(widget.Column), w: k.wm, slot: s}
-	ids, _ := terminalIDs(s.text())
-	c.strip = newAppStrip(k, terminalsSpec, ids, c.write)
+	c := &swallowTerminals{Box: gapBox(widget.Column), slot: s}
+	c.strip = newAppStrip(k, terminalsSpec, nil, c.write)
 	c.written = gapBox(widget.Row)
 	c.written.AddClass("swallow-terminals-pattern")
 	c.pattern = wrapped(k.label("", "swallow-terminals-written", css.Monospace))
@@ -126,29 +122,26 @@ func (c *swallowTerminals) stacked() {}
 
 func (c *swallowTerminals) write(ids []string) {
 	if len(ids) == 0 {
-		c.w.clear(c.slot, swallowTerminalsPath)
+		c.slot.clear(c)
 		return
 	}
-	_ = c.slot.set(terminalsPattern(ids))
+	c.slot.commit(c, terminalsPattern(ids))
 }
 
 func (c *swallowTerminals) replace() {
-	c.w.clear(c.slot, swallowTerminalsPath)
+	c.slot.clear(c)
 	c.refresh()
 }
 
 func (c *swallowTerminals) refresh() {
-	raw := c.slot.get()
-	pattern, isText := raw.(string)
+	pattern := c.slot.shown()
 	ids, listed := terminalIDs(pattern)
-	if raw == nil || pattern == "" && isText {
-		ids, listed = nil, true
-	}
+	listed = listed || pattern == ""
 	c.strip.SetVisible(listed)
 	c.written.SetVisible(!listed)
 	if listed {
 		c.strip.show(ids)
 		return
 	}
-	c.pattern.SetText(fmt.Sprint(raw))
+	c.pattern.SetText(pattern)
 }

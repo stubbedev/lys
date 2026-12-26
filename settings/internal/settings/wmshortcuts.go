@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -27,9 +29,37 @@ func enterModeAction(name string) string { return wmipc.ActionSubmap + " " + nam
 // one of theirs that is dropped is written as null, which lys-wm reads as a
 // mode with no binds and the table as no mode.
 type shortcuts struct {
-	binds []any
-	modes map[string]any
+	binds []map[string]any
+	modes map[string][]map[string]any
 	below []string
+}
+
+// decodeModes are the binds of each mode v holds, nil for one covered by
+// null.
+func decodeModes(v any) (map[string][]map[string]any, error) {
+	held, err := readAs[map[string]any](v)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]map[string]any, len(held))
+	for name, binds := range held {
+		if out[name], err = readAs[[]map[string]any](binds); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	return out, nil
+}
+
+// encodeModes is modes as lys-wm's config holds them.
+func encodeModes(modes map[string][]map[string]any) any {
+	out := make(map[string]any, len(modes))
+	for name, binds := range modes {
+		out[name] = nil
+		if binds != nil {
+			out[name] = plainOf(binds)
+		}
+	}
+	return out
 }
 
 func (s shortcuts) names() []string {
@@ -69,18 +99,18 @@ func parseModeName(text string, taken []string) (name, problem string) {
 }
 
 // entersMode reports whether item is a bind entering the mode name.
-func entersMode(item any, name string) bool {
+func entersMode(item map[string]any, name string) bool {
 	a := splitAction(bindAction(item))
 	return a.name == wmipc.ActionSubmap && len(a.args) == 1 && a.args[0] == name
 }
 
 // eachList is every list of binds: the binds, then each mode's in name order.
-func (s shortcuts) eachList(edit func(items []any) []any) shortcuts {
-	out := shortcuts{binds: edit(s.binds), modes: make(map[string]any, len(s.modes)), below: s.below}
+func (s shortcuts) eachList(edit func(items []map[string]any) []map[string]any) shortcuts {
+	out := shortcuts{binds: edit(s.binds), modes: make(map[string][]map[string]any, len(s.modes)), below: s.below}
 	for name, items := range s.modes {
 		out.modes[name] = nil
-		if list, ok := items.([]any); ok {
-			out.modes[name] = edit(list)
+		if items != nil {
+			out.modes[name] = edit(items)
 		}
 	}
 	return out
@@ -88,8 +118,8 @@ func (s shortcuts) eachList(edit func(items []any) []any) shortcuts {
 
 // withMode is s with a mode name, left by Escape, entered by chord.
 func (s shortcuts) withMode(name, chord string) shortcuts {
-	out := s.eachList(slices.Clone)
-	out.modes[name] = []any{map[string]any{chordKey: leaveModeKey, actionKey: enterModeAction(wmipc.SubmapReset)}}
+	out := s.eachList(slices.Clone[[]map[string]any])
+	out.modes[name] = []map[string]any{{chordKey: leaveModeKey, actionKey: enterModeAction(wmipc.SubmapReset)}}
 	out.binds = append(out.binds, map[string]any{chordKey: chord, actionKey: enterModeAction(name)})
 	return out
 }
@@ -97,14 +127,13 @@ func (s shortcuts) withMode(name, chord string) shortcuts {
 // renamed is s with the mode from named to, every bind entering it entering
 // it under that name, each bind otherwise as it was.
 func (s shortcuts) renamed(from, to string) shortcuts {
-	out := s.eachList(func(items []any) []any {
+	out := s.eachList(func(items []map[string]any) []map[string]any {
 		next := slices.Clone(items)
 		for i, it := range next {
 			if !entersMode(it, from) {
 				continue
 			}
-			m, _ := it.(map[string]any)
-			m = maps.Clone(m)
+			m := maps.Clone(it)
 			m[actionKey] = enterModeAction(to)
 			next[i] = m
 		}
@@ -117,8 +146,8 @@ func (s shortcuts) renamed(from, to string) shortcuts {
 
 // without is s without the mode name and the binds that enter it.
 func (s shortcuts) without(name string) shortcuts {
-	out := s.eachList(func(items []any) []any {
-		return slices.DeleteFunc(slices.Clone(items), func(it any) bool { return entersMode(it, name) })
+	out := s.eachList(func(items []map[string]any) []map[string]any {
+		return slices.DeleteFunc(slices.Clone(items), func(it map[string]any) bool { return entersMode(it, name) })
 	})
 	out.drop(name)
 	return out
@@ -128,10 +157,10 @@ func (s shortcuts) without(name string) shortcuts {
 func (s shortcuts) edits(was shortcuts) []wmconfig.Edit {
 	var out []wmconfig.Edit
 	if !reflect.DeepEqual(s.binds, was.binds) {
-		out = append(out, wmconfig.Edit{Path: []string{bindsKey}, Value: s.binds})
+		out = append(out, wmconfig.Edit{Path: []string{bindsKey}, Value: plainOf(s.binds)})
 	}
 	if !reflect.DeepEqual(s.modes, was.modes) {
-		out = append(out, wmconfig.Edit{Path: []string{submapsKey}, Value: s.modes})
+		out = append(out, wmconfig.Edit{Path: []string{submapsKey}, Value: encodeModes(s.modes)})
 	}
 	return out
 }
@@ -143,15 +172,17 @@ func wmShortcutsRow() rowSpec {
 	return wmField(bindsKey, func(r *rowSpec) {
 		r.fullWidth = true
 		r.also = []string{submapsKey}
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newShortcutTable(k, s) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newShortcutTable(k, slotOf[[]map[string]any](s))
+		}
 	})
 }
 
 type shortcutTable struct {
 	*widget.Box
 	k      *kit
-	binds  slot
-	modes  slot
+	binds  slot[[]map[string]any]
+	modes  slot[map[string][]map[string]any]
 	names  *bindNames
 	inMode *bindNames
 	filter *widget.SearchEntry
@@ -165,7 +196,7 @@ type shortcutTable struct {
 	problem *inlineState
 }
 
-func newShortcutTable(k *kit, binds slot) *shortcutTable {
+func newShortcutTable(k *kit, binds slot[[]map[string]any]) *shortcutTable {
 	t := locale.T()
 	actions := func(list string) []wmconfig.Action {
 		f, _ := k.wm.fieldOf(list + "." + wmconfig.Each + "." + actionKey)
@@ -173,20 +204,17 @@ func newShortcutTable(k *kit, binds slot) *shortcutTable {
 	}
 	modeActions, _ := k.wm.schema.Field([]string{submapsKey, wmconfig.Each, wmconfig.Each, actionKey})
 	tb := &shortcutTable{
-		Box: gapBox(widget.Column), k: k, binds: binds, modes: k.wm.slot(submapsKey),
+		Box: gapBox(widget.Column), k: k, binds: binds, modes: codedSlot(k.wm.place(submapsKey), decodeModes, encodeModes),
 		names: &bindNames{actions: actions(bindsKey)}, inMode: &bindNames{actions: modeActions.Actions},
 	}
 	tb.filter = widget.NewSearchEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, t.Get("wm-binds-search"))
 	tb.filter.SetDelay(0)
 	tb.filter.OnSearchChanged = func(string) { tb.applyFilter() }
 	tb.Append(tb.filter, false)
-	check := k.wm.checker(bindsKey)
-	main := tb.bindCards(tb.names, []string{bindsKey, wmconfig.Each}, func(items []any) func() error { return check(items) }, func() []clashOwner { return submapOwners(k.wm, tb.inMode) })
+	main := tb.bindCards(tb.names, []string{bindsKey, wmconfig.Each}, k.wm.checkItems(bindsKey), func() []clashOwner { return submapOwners(k.wm, tb.inMode) })
 	main.group = tb.names.group
 	main.resetKey = "wm-binds-reset"
-	builtIn, _ := k.wm.defaultOf(bindsKey)
-	defaults, _ := builtIn.([]any)
-	main.reset = newBindDefaults(defaults).of
+	main.reset = newBindDefaults(builtInAs[[]map[string]any](k.wm, bindsKey)).of
 	main.addKey = "settings-binds-add"
 	tb.main = newCardList(k, binds, main)
 	tb.Append(tb.main, false)
@@ -215,7 +243,7 @@ func newShortcutTable(k *kit, binds slot) *shortcutTable {
 // bindCards is the card list of a list of binds whose items' schema is at
 // item: titled by what each does, found by the table's search, its chords
 // checked against others too.
-func (tb *shortcutTable) bindCards(names *bindNames, item []string, check func([]any) func() error, others func() []clashOwner) cardSpec {
+func (tb *shortcutTable) bindCards(names *bindNames, item []string, check func([]map[string]any) func() error, others func() []clashOwner) cardSpec {
 	return cardSpec{
 		check:       check,
 		title:       func(item map[string]any, _ int) string { return names.bindLabel(item) },
@@ -227,21 +255,38 @@ func (tb *shortcutTable) bindCards(names *bindNames, item []string, check func([
 		aside:       func(k *kit) cardAside { return newBindAside(k, names) },
 		clashKey:    chordKey,
 		clashOthers: others,
-		keep:        func(m map[string]any) bool { chord, _ := m[chordKey].(string); return chord != "" },
+		keep:        keyed(chordKey),
 	}
 }
 
-func (tb *shortcutTable) current() shortcuts {
-	binds, _ := tb.binds.get().([]any)
-	modes, _ := tb.modes.get().(map[string]any)
-	below, _ := tb.k.wm.baseValue(submapsKey).(map[string]any)
-	return shortcuts{binds: binds, modes: modes, below: slices.Sorted(maps.Keys(below))}
+func (tb *shortcutTable) current() (shortcuts, error) {
+	binds, bindsErr := tb.binds.get()
+	modes, modesErr := tb.modes.get()
+	below, belowErr := decodeModes(tb.k.wm.baseValue(submapsKey))
+	return shortcuts{binds: binds, modes: modes, below: slices.Sorted(maps.Keys(below))}, errors.Join(bindsErr, modesErr, belowErr)
 }
 
-// apply writes next over what is stored once lys-wm would take it, else says
-// in problem why it would not; done runs once it is written.
-func (tb *shortcutTable) apply(next shortcuts, problem *inlineState, done func()) {
-	edits := next.edits(tb.current())
+// shownModes are the names of the modes stored, none while the shortcuts
+// cannot be read, which the row says.
+func (tb *shortcutTable) shownModes() []string {
+	now, err := tb.current()
+	if err != nil {
+		tb.binds.unread(err)
+		return nil
+	}
+	return now.names()
+}
+
+// apply writes what edit makes of the shortcuts stored once lys-wm would
+// take it, else says in problem why it would not; done runs once it is
+// written.
+func (tb *shortcutTable) apply(edit func(now shortcuts) shortcuts, problem *inlineState, done func()) {
+	now, err := tb.current()
+	if err != nil {
+		problem.Error(locale.T().Get("wm-mode-not-saved"), err, nil)
+		return
+	}
+	edits := edit(now).edits(now)
 	if len(edits) == 0 {
 		done()
 		return
@@ -253,10 +298,7 @@ func (tb *shortcutTable) apply(next shortcuts, problem *inlineState, done func()
 			return
 		}
 		problem.Clear()
-		if err := tb.k.wm.edit(edits...); err != nil {
-			problem.Error(t.Get("wm-mode-not-saved"), err, nil)
-			return
-		}
+		tb.k.wm.edit(edits...)
 		done()
 		tb.refresh()
 	})
@@ -270,12 +312,11 @@ func (tb *shortcutTable) showAdding(open bool) {
 
 // owners are the chords every bind and every mode's binds hold.
 func (tb *shortcutTable) owners() []clashOwner {
-	return append(bindOwners(tb.binds.get(), tb.names, ""), submapOwners(tb.k.wm, tb.inMode)...)
+	return append(bindOwners(tb.binds.shown(), tb.names, ""), submapOwners(tb.k.wm, tb.inMode)...)
 }
 
 func (tb *shortcutTable) addMode(text, chord string) {
-	now := tb.current()
-	name, problem := parseModeName(text, now.names())
+	name, problem := parseModeName(text, tb.shownModes())
 	if problem != "" {
 		tb.adding.fail(problem)
 		return
@@ -288,26 +329,25 @@ func (tb *shortcutTable) addMode(text, chord string) {
 		tb.adding.fail(clashText(chord, owner.owner()))
 		return
 	}
-	tb.apply(now.withMode(name, chord), tb.adding.problem, func() { tb.showAdding(false) })
+	tb.apply(func(now shortcuts) shortcuts { return now.withMode(name, chord) }, tb.adding.problem, func() { tb.showAdding(false) })
 }
 
 func (tb *shortcutTable) renameMode(g *modeGroup, text string) {
-	now := tb.current()
 	if strings.TrimSpace(text) == g.name {
 		g.showRenaming(false)
 		return
 	}
-	name, problem := parseModeName(text, now.names())
+	name, problem := parseModeName(text, tb.shownModes())
 	if problem != "" {
 		g.form.fail(problem)
 		return
 	}
-	tb.apply(now.renamed(g.name, name), g.form.problem, func() { g.showRenaming(false) })
+	tb.apply(func(now shortcuts) shortcuts { return now.renamed(g.name, name) }, g.form.problem, func() { g.showRenaming(false) })
 }
 
 func (tb *shortcutTable) deleteMode(name string) {
 	err := tb.k.confirm("delete mode "+name, "wm-mode-delete", func() {
-		tb.apply(tb.current().without(name), tb.problem, func() {})
+		tb.apply(func(now shortcuts) shortcuts { return now.without(name) }, tb.problem, func() {})
 	}, i18n.Str("mode", name))
 	if err != nil {
 		tb.problem.Error(locale.T().Get("wm-mode-delete-failed"), err, nil)
@@ -318,7 +358,7 @@ func (tb *shortcutTable) deleteMode(name string) {
 func (tb *shortcutTable) buildModes() {
 	tb.groups.Clear()
 	tb.group = tb.group[:0]
-	tb.shown = tb.current().names()
+	tb.shown = tb.shownModes()
 	for _, name := range tb.shown {
 		g := newModeGroup(tb, name)
 		tb.group = append(tb.group, g)
@@ -329,7 +369,7 @@ func (tb *shortcutTable) buildModes() {
 
 func (tb *shortcutTable) refresh() {
 	tb.main.refresh()
-	if !slices.Equal(tb.current().names(), tb.shown) {
+	if !slices.Equal(tb.shownModes(), tb.shown) {
 		tb.buildModes()
 		return
 	}
@@ -398,16 +438,19 @@ func newModeGroup(tb *shortcutTable, name string) *modeGroup {
 	g.none = wrapped(k.label(t.Get("wm-mode-unreachable"), css.Caption, css.Warning))
 	g.root.Append(g.none, false)
 	g.root.Append(g.enter.clash, false)
-	spec := tb.bindCards(tb.inMode, []string{submapsKey, wmconfig.Each, wmconfig.Each}, func(items []any) func() error {
-		modes := maps.Clone(tb.current().modes)
+	spec := tb.bindCards(tb.inMode, []string{submapsKey, wmconfig.Each, wmconfig.Each}, func(items []map[string]any) func() error {
+		modes, err := tb.modes.get()
+		if err != nil {
+			return func() error { return err }
+		}
 		if modes == nil {
-			modes = map[string]any{}
+			modes = map[string][]map[string]any{}
 		}
 		modes[name] = items
-		return k.wm.checker(submapsKey)(modes)
-	}, func() []clashOwner { return bindOwners(tb.binds.get(), tb.names, "") })
+		return k.wm.checker(submapsKey)(encodeModes(modes))
+	}, func() []clashOwner { return bindOwners(tb.binds.shown(), tb.names, "") })
 	spec.search = func(item map[string]any) string { return tb.inMode.searchText(item) + " " + title }
-	g.list = newCardList(k, nestedSlot(tb.modes, []string{name}), spec)
+	g.list = newCardList(k, slotOf[[]map[string]any](nestedPlace(k.wm.place(submapsKey), []string{name})), spec)
 	g.root.Append(g.list, false)
 	g.refresh()
 	return g
@@ -422,7 +465,7 @@ func (g *modeGroup) showRenaming(open bool) {
 func (g *modeGroup) refresh() {
 	g.list.refresh()
 	g.enter.refresh(g.tb.binds)
-	g.none.SetVisible(!slices.ContainsFunc(bindItems(g.tb.binds), func(it any) bool { return entersMode(it, g.name) }))
+	g.none.SetVisible(!slices.ContainsFunc(g.tb.binds.shown(), func(it map[string]any) bool { return entersMode(it, g.name) }))
 }
 
 // modeForm asks for a mode's name, and with a chord for the chord entering

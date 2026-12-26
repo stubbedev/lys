@@ -43,8 +43,8 @@ func cellGridRow(key string, columns []string, rows ...gridRow) rowSpec {
 	return field(paths[0], withKey(key), func(r *rowSpec) {
 		r.fullWidth = true
 		r.also = paths[1:]
-		r.editor = func(k *kit, _ slot, _ config.FieldMeta) control {
-			return newCellGrid(k, columns, rows)
+		r.composed = func(k *kit, be backend, _ config.FieldMeta) control {
+			return newCellGrid(k, be, columns, rows)
 		}
 	})
 }
@@ -60,6 +60,7 @@ func cellGridRow(key string, columns []string, rows ...gridRow) rowSpec {
 type cellGrid struct {
 	*widget.Box
 	k     *kit
+	be    backend
 	cells []cellOfGrid
 }
 
@@ -68,8 +69,8 @@ type cellOfGrid struct {
 	spec rowSpec
 }
 
-func newCellGrid(k *kit, columns []string, rows []gridRow) *cellGrid {
-	g := &cellGrid{Box: widget.NewBox(widget.Column, choiceCardGap, 0), k: k}
+func newCellGrid(k *kit, be backend, columns []string, rows []gridRow) *cellGrid {
+	g := &cellGrid{Box: widget.NewBox(widget.Column, choiceCardGap, 0), k: k, be: be}
 	g.AddClass("cell-grid")
 	if slices.ContainsFunc(rows, gridRow.withHeader) {
 		g.table(k, columns, rows)
@@ -86,7 +87,7 @@ func columnHeading(k *kit, key string) *widget.Label {
 
 // control is the cell's control, refreshed with the grid.
 func (g *cellGrid) control(k *kit, spec rowSpec) control {
-	cell := fieldControl(k, k.store, spec)
+	cell := fieldControl(k, g.be, spec)
 	k.spinOf(cell)
 	g.cells = append(g.cells, cellOfGrid{cell, spec})
 	return cell
@@ -220,6 +221,6 @@ func (g *cellGrid) itemsAt(at widget.Point) []widget.MenuItem {
 			items = append(items, it)
 		}
 	}
-	reset := widget.MenuItem{Label: locale.T().Get("settings-reset-setting"), OnClick: func() { g.k.store.reset(c.spec.path) }, Disabled: !g.k.store.source(c.spec.path).reset}
+	reset := widget.MenuItem{Label: locale.T().Get("settings-reset-setting"), OnClick: func() { restoreOn(g, g.be.reset(c.spec.path)) }, Disabled: !g.be.source(c.spec.path).reset}
 	return append(items, reset)
 }

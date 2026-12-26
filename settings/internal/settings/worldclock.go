@@ -107,22 +107,18 @@ func (w worldClocks) render(at time.Time) (string, error) {
 	return b.String(), nil
 }
 
-func (w worldClocks) items() []any {
-	out := make([]any, len(w.clocks))
+func (w worldClocks) items() []map[string]any {
+	out := make([]map[string]any, len(w.clocks))
 	for i, c := range w.clocks {
 		out[i] = map[string]any{"before": c.before, "zone": c.zone, "format": c.layout}
 	}
 	return out
 }
 
-func clocksOf(items []any) []zoneClock {
-	out := make([]zoneClock, 0, len(items))
-	for _, it := range items {
-		m, _ := it.(map[string]any)
-		before, _ := m["before"].(string)
-		zone, _ := m["zone"].(string)
-		layout, _ := m["format"].(string)
-		out = append(out, zoneClock{before: before, zone: zone, layout: layout})
+func clocksOf(items []map[string]any) []zoneClock {
+	out := make([]zoneClock, len(items))
+	for i, m := range items {
+		out[i] = zoneClock{before: valueText(m["before"]), zone: valueText(m["zone"]), layout: valueText(m["format"])}
 	}
 	return out
 }
@@ -151,8 +147,8 @@ func worldClockParts() formatKind {
 type worldClockEditor struct {
 	*widget.Box
 	k       *kit
-	slot    slot
-	clocks  slot
+	slot    slot[string]
+	clocks  slot[[]map[string]any]
 	cards   *cardList
 	notice  *widget.Label
 	preview *formatPreview
@@ -162,52 +158,62 @@ type worldClockEditor struct {
 
 var worldClockRow rowOpt = func(r *rowSpec) {
 	r.fullWidth = true
-	r.editor = func(k *kit, s slot, meta config.FieldMeta) control { return newWorldClockEditor(k, s, meta) }
+	r.editor = func(k *kit, s valuePlace, meta config.FieldMeta) control {
+		return newWorldClockEditor(k, slotOf[string](s), meta)
+	}
 }
 
-func newWorldClockEditor(k *kit, s slot, meta config.FieldMeta) *worldClockEditor {
+func newWorldClockEditor(k *kit, s slot[string], meta config.FieldMeta) *worldClockEditor {
 	t := locale.T()
 	e := &worldClockEditor{Box: gapBox(widget.Column), k: k, slot: s}
 	e.AddClass("world-clock-editor")
-	e.clocks = slot{
-		get: func() any {
-			w, _ := parseWorldClocks(e.slot.text())
-			return w.items()
+	e.clocks = slot[[]map[string]any]{
+		read: func() ([]map[string]any, bool, error) {
+			format, err := s.get()
+			w, ok := parseWorldClocks(format)
+			return w.items(), ok, err
 		},
-		set: func(v any) error {
-			items, _ := v.([]any)
-			w, _ := parseWorldClocks(e.slot.text())
+		write: func(items []map[string]any) error {
+			format, err := s.get()
+			if err != nil {
+				return err
+			}
+			w, ok := parseWorldClocks(format)
+			if !ok {
+				return errors.New("settings: the world clock's format is not clocks alone")
+			}
 			w.clocks = clocksOf(items)
 			text, err := w.String()
 			if err != nil {
 				return fmt.Errorf("write the world clocks: %w", err)
 			}
-			if err := e.slot.set(text); err != nil {
+			if err := s.set(text); err != nil {
 				return err
 			}
 			e.showPreview()
 			return nil
 		},
-		unset: func() {},
+		drop: s.unset,
+		say:  s.unread,
 	}
 	zones := k.lists[listTimeZones]
 	e.cards = newCardList(k, e.clocks, cardSpec{
-		title: func(item map[string]any, _ int) string { zone, _ := item["zone"].(string); return zone },
+		title: func(item map[string]any, _ int) string { return valueText(item["zone"]) },
 		fields: []cardField{
-			{key: "zone", label: "settings-world-clock-zone", fill: true, editor: func(k *kit, s slot) control {
-				return newChoiceEditor(k, s, choiceSpec{list: zones})
+			{key: "zone", label: "settings-world-clock-zone", fill: true, editor: func(k *kit, s valuePlace) control {
+				return newChoiceEditor(k, slotOf[string](s), choiceSpec{list: zones})
 			}},
-			{key: "before", label: "settings-world-clock-before", fill: true, editor: func(k *kit, s slot) control {
-				return newLiveText(k, s, t.Get("settings-world-clock-before-placeholder"))
+			{key: "before", label: "settings-world-clock-before", fill: true, editor: func(k *kit, s valuePlace) control {
+				return newLiveText(k, slotOf[string](s), t.Get("settings-world-clock-before-placeholder"))
 			}},
-			{key: "format", label: "settings-world-clock-time", fill: true, editor: func(k *kit, s slot) control {
-				return newFormatParts(k, s, worldClockParts())
+			{key: "format", label: "settings-world-clock-time", fill: true, editor: func(k *kit, s valuePlace) control {
+				return newFormatParts(k, slotOf[string](s), worldClockParts())
 			}},
 		},
 		blank: func() map[string]any {
 			return map[string]any{"before": clockSeparator(len(e.cards.local)), "zone": "UTC", "format": "%H:%M"}
 		},
-		keep: func(item map[string]any) bool { zone, _ := item["zone"].(string); return zone != "" },
+		keep: keyed("zone"),
 	})
 	e.notice = k.note(t.Get("settings-world-clock-handwritten"))
 	e.preview = k.formatPreview()
@@ -234,7 +240,7 @@ func clockSeparator(held int) string {
 func (e *worldClockEditor) dirtyBadge() *widget.Badge { return e.raw.dirtyBadge() }
 
 func (e *worldClockEditor) structured() bool {
-	_, ok := parseWorldClocks(e.slot.text())
+	_, ok := parseWorldClocks(e.slot.shown())
 	return ok
 }
 
@@ -254,8 +260,8 @@ func (e *worldClockEditor) refresh() {
 // showPreview previews the clocks, unless the format is empty, as the
 // clocks' list then says, or not clocks alone.
 func (e *worldClockEditor) showPreview() {
-	w, ok := parseWorldClocks(e.slot.text())
-	e.preview.SetVisible(ok && e.slot.text() != "")
+	w, ok := parseWorldClocks(e.slot.shown())
+	e.preview.SetVisible(ok && e.slot.shown() != "")
 	if !ok {
 		return
 	}

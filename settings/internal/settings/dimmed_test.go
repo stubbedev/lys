@@ -37,7 +37,7 @@ func TestARowOffItsSwitchDimsItsText(t *testing.T) {
 	for _, l := range labels {
 		off[l.Text()] = strength(l)
 	}
-	if err := governing.be.slot("dock.enabled").set(true); err != nil {
+	if err := governing.be.place("dock.enabled").set(true); err != nil {
 		t.Fatal(err)
 	}
 	layOut(win, sweepW)

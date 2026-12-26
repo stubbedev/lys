@@ -54,35 +54,29 @@ type envItem struct {
 	problem *widget.Label
 }
 
-func (e *envItem) itemValue() any { return [2]string{e.name, e.value} }
+func (e *envItem) itemValue() pair { return pair{e.name, e.value} }
 
 func (e *envItem) showProblem() {
 	e.problem.SetVisible(e.name != "" && !validVariableName(e.name))
 }
 
-func newEnvItem(k *kit, pair [2]string, changed func()) *envItem {
+func newEnvItem(k *kit, p pair, changed func() error) *envItem {
 	t := locale.T()
-	e := &envItem{Box: gapBox(widget.Column), name: pair[0], value: pair[1]}
+	e := &envItem{Box: gapBox(widget.Column), name: p[0], value: p[1]}
 	e.entry = k.entry()
 	e.entry.SetPlaceholder(t.Get("settings-map-value-placeholder"))
 	e.entry.SetText(e.value)
 	e.entry.OnChanged = func(s string) {
 		e.value = s
-		changed()
+		typed(e.entry, changed)(s)
 	}
-	name := slot{
-		get: func() any { return e.name },
-		set: func(v any) error {
-			e.name, _ = v.(string)
-			if i := knownVariableIndex(e.name); i >= 0 && e.value == "" {
-				e.entry.SetText(knownVariables[i].value)
-			}
-			e.showProblem()
-			changed()
-			return nil
-		},
-		unset: func() { e.name = ""; e.showProblem(); changed() },
-	}
+	name := stringSlot(&e.name, func() error {
+		if i := knownVariableIndex(e.name); i >= 0 && e.value == "" {
+			e.entry.SetText(knownVariables[i].value)
+		}
+		e.showProblem()
+		return changed()
+	})
 	e.names = newChoiceEditor(k, name, choiceSpec{list: knownVariableChoices, free: true})
 	e.names.entry.SetPlaceholder(t.Get("wm-env-name-placeholder"))
 	e.problem = k.errorText(t.Get("wm-env-name-invalid"))
@@ -107,6 +101,6 @@ func knownVariableIndex(name string) int {
 	return slices.IndexFunc(knownVariables, func(v knownVariable) bool { return v.name == name })
 }
 
-var wmEnvRow = listRow(func(*kit, config.FieldMeta) listSpec {
-	return mapSpec(func(k *kit, pair [2]string, changed func()) listItem { return newEnvItem(k, pair, changed) }, validVariableName)
+var wmEnvRow = listRow(func(*kit, config.FieldMeta) listSpec[pair] {
+	return mapSpec(func(k *kit, p pair, changed func() error) listItem[pair] { return newEnvItem(k, p, changed) }, validVariableName)
 })

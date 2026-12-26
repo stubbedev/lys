@@ -75,7 +75,7 @@ func TestATrayItemsIconIsAnOverrideForItsExactID(t *testing.T) {
 	if len(got) != 2 || got[0].(map[string]any)["name"] != "steam" || got[0].(map[string]any)["icon"] != "ld-gamepad-symbolic" {
 		t.Fatalf("picking Steam's icon stored %v, want its own override ahead of the pattern", got)
 	}
-	if s.get() != "ld-gamepad-symbolic" || c.overrideIcon("com.discord.Discord").get() != "" {
+	if s.shown() != "ld-gamepad-symbolic" || c.overrideIcon("com.discord.Discord").shown() != "" {
 		t.Error("the icons read back wrong")
 	}
 	s.unset()

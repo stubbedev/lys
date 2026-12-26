@@ -225,13 +225,13 @@ func (w *wmBackend) notApplied(err error) {
 
 // edit queues changes that land in one write; an edit of the same key still
 // queued is replaced, so dragging a value through ten steps writes one file.
-func (w *wmBackend) edit(edits ...wmconfig.Edit) error {
+// How it went is the notice's to say (settled).
+func (w *wmBackend) edit(edits ...wmconfig.Edit) {
 	for _, e := range edits {
 		w.pending = slices.DeleteFunc(w.pending, func(old wmconfig.Edit) bool { return slices.Equal(old.Path, e.Path) })
 		w.pending = append(w.pending, e)
 	}
 	w.flush()
-	return nil
 }
 
 func (w *wmBackend) flush() {
@@ -269,8 +269,8 @@ func (w *wmBackend) settled(applied wmconfig.Applied, err error, read wmRead) {
 		w.notApplied(err)
 	case applied.Reload == wmconfig.NotRunning:
 		w.show(wmNotice{kind: stateEmpty, summary: locale.T().Get("wm-status-not-running")})
-	case len(applied.Problems) > 0:
-		w.show(wmNotice{kind: stateEmpty, summary: locale.T().Get("wm-status-partly-applied"), err: errors.New(strings.Join(applied.Problems, "\n"))})
+	case applied.Refused() != nil:
+		w.show(wmNotice{kind: stateEmpty, summary: locale.T().Get("wm-status-partly-applied"), err: applied.Refused()})
 	}
 	if w.k.onWMChange != nil {
 		w.k.onWMChange()

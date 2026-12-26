@@ -16,7 +16,7 @@ var windowTitleShows = []struct{ format, key, icon string }{
 
 var windowTitleShow = func(r *rowSpec) {
 	r.key = "settings-window-title-show"
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
 		values := make([]string, len(windowTitleShows))
 		labels := make([]string, len(windowTitleShows))
 		pictures := make(map[string]picture, len(windowTitleShows))
@@ -24,6 +24,6 @@ var windowTitleShow = func(r *rowSpec) {
 			values[i], labels[i] = show.format, locale.T().Get(show.key)
 			pictures[show.format] = picture{icon: show.icon}
 		}
-		return newCards(k, s, cardChoices{values: values, labels: labels, pictures: pictures})
+		return newCards(k, slotOf[string](s), cardChoices{values: values, labels: labels, pictures: pictures})
 	}
 }

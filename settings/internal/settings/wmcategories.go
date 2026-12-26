@@ -71,7 +71,7 @@ const screenshotWord = "screenshot"
 // by its key or program to screenshots or media; an action lys-wm does not
 // know is custom.
 func (n bindNames) category(item map[string]any) bindCategory {
-	text, _ := item[actionKey].(string)
+	text := valueText(item[actionKey])
 	a := splitAction(text)
 	if !n.known(a.name) {
 		return categoryCustom
@@ -83,7 +83,7 @@ func (n bindNames) category(item map[string]any) bindCategory {
 	if c != categoryApps {
 		return c
 	}
-	chord, _ := item[chordKey].(string)
+	chord := valueText(item[chordKey])
 	key := ""
 	if c, err := keys.WM.Parse(chord); err == nil {
 		if sym, ok := c.Keysym(); ok {
@@ -112,6 +112,6 @@ func (n bindNames) group(item map[string]any) cardGroupKey {
 // searchText is what a bind is found by: what it does, its category, its
 // action as written and its chord, as typed and as it reads.
 func (n bindNames) searchText(item map[string]any) string {
-	chord, _ := item[chordKey].(string)
+	chord := valueText(item[chordKey])
 	return strings.Join([]string{n.bindLabel(item), n.category(item).label(), itemText(item), keys.WM.Text(chord)}, " ")
 }

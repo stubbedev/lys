@@ -165,15 +165,19 @@ func (r *fieldRow) copyItems() []widget.MenuItem {
 	if !ok || r.action || !slices.Contains(copyableKinds, m.Kind) {
 		return nil
 	}
-	text := valueText(r.be.slot(r.path).get())
+	text := valueText(slotOf[any](r.be.place(r.path)).shown())
 	return []widget.MenuItem{{Label: locale.T().Get("settings-copy-value"), OnClick: func() { r.copyValue(text) }, Disabled: text == ""}}
 }
 
 func valueText(v any) string {
-	if v == nil {
+	switch v := v.(type) {
+	case nil:
 		return ""
+	case string:
+		return v
+	default:
+		return fmt.Sprint(v)
 	}
-	return fmt.Sprint(v)
 }
 
 func (r *fieldRow) copyValue(text string) {

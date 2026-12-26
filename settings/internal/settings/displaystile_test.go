@@ -40,7 +40,7 @@ func TestAnUnselectedDisplayTileHasAnEdge(t *testing.T) {
 // mirror is a display's name, offering the connected ones.
 func TestADisplaysEmptyPathAndMirrorFieldsSaySo(t *testing.T) {
 	k := testKit(t, "")
-	empty := func() slot { var v any; return memSlot(&v) }
+	empty := func() valuePlace { var v any; return memoryPlace(&v, nil) }
 	for _, key := range []string{"icc", "shader"} {
 		c, ok := wmItemEditors["outputs.[]."+key](k, empty(), nil).(*text)
 		if !ok {
@@ -58,7 +58,7 @@ func TestADisplaysEmptyPathAndMirrorFieldsSaySo(t *testing.T) {
 		t.Error("an empty mirror says nothing")
 	}
 	m.entry.OnActivate("")
-	if v := m.slot.get(); v != nil {
+	if v, set := m.slot.held(); set {
 		t.Errorf("clearing the mirror stored %v", v)
 	}
 }
@@ -71,7 +71,7 @@ func TestADisplaysEmptyPathAndMirrorFieldsSaySo(t *testing.T) {
 // control edge, the corners' fields under the text.
 func TestWideDisplayControlsStackUnderTheirText(t *testing.T) {
 	k := testKit(t, "")
-	empty := func() slot { var v any; return memSlot(&v) }
+	empty := func() valuePlace { var v any; return memoryPlace(&v, nil) }
 	laidOut := func(name string, ctl widget.Widget) (*settingRow, *widget.Entry) {
 		row := k.row(name, "").withControl(ctl)
 		field := k.entry()

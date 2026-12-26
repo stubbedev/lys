@@ -96,10 +96,10 @@ func TestAFingerprintRowsEnrolStandsUnderItsTextAsAWideControlDoes(t *testing.T)
 func TestAnOffOrFieldsSwitchsFieldsStandUnderItsTextAsAWideControlDoes(t *testing.T) {
 	k := testKit(t, "")
 	var stored any
-	fields := []cardField{{label: belowLineKey, item: func(k *kit, field func(key string) slot) control {
-		return newToggle(k, field("on"))
+	fields := []cardField{{label: belowLineKey, item: func(k *kit, field func(key string) valuePlace) control {
+		return newToggle(k, slotOf[bool](field("on")))
 	}}}
-	sw := newWMSwitch(k, memSlot(&stored), fields)
+	sw := newWMSwitch(k, memoryPlace(&stored, nil), fields)
 	r := k.keyRow(belowLineKey).withControl(sw)
 	sw.choose(switchOn)
 	arrangeRow(r, sweepW)

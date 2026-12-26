@@ -313,10 +313,8 @@ type refusingBackend struct {
 	err error
 }
 
-func (b refusingBackend) slot(path string) slot {
-	s := b.backend.slot(path)
-	s.set = func(any) error { return b.err }
-	return s
+func (b refusingBackend) place(path string) valuePlace {
+	return partPlace{valuePlace: b.backend.place(path), write: func(any) error { return b.err }}
 }
 
 // Every lys-shell row whose write is refused says so in the app's

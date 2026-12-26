@@ -65,7 +65,10 @@ func (f *fprint) stages(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	n, _ := props["num-enroll-stages"].Value().(int32)
+	n, _, err := dbusx.Entry[int32](props, "num-enroll-stages")
+	if err != nil {
+		return 0, err
+	}
 	if n <= 0 {
 		return 0, fmt.Errorf("the reader reports %d enrolment stages", n)
 	}
@@ -137,18 +140,18 @@ func (p *usersPanel) loadFingerprint() {
 		err    error
 	}
 	async(p.k, func() opened {
-		return withTimeoutValue(func(ctx context.Context) opened {
-			fp, err := openFprint(ctx, conn, user)
-			if err != nil {
-				return opened{err: err}
-			}
-			stages, err := fp.stages(ctx)
-			if err != nil {
-				return opened{err: err}
-			}
-			enrolled, err := fp.enrolled(ctx)
-			return opened{fingerReader{fp, stages, enrolled}, err}
-		})
+		ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
+		defer cancel()
+		fp, err := openFprint(ctx, conn, user)
+		if err != nil {
+			return opened{err: err}
+		}
+		stages, err := fp.stages(ctx)
+		if err != nil {
+			return opened{err: err}
+		}
+		enrolled, err := fp.enrolled(ctx)
+		return opened{fingerReader{fp, stages, enrolled}, err}
 	}, func(o opened) {
 		if o.err != nil {
 			p.noFingerprint(o.err)
@@ -170,11 +173,6 @@ func (p *usersPanel) noFingerprint(err error) {
 		why.Unavailable(symbolic.Fingerprint, locale.T().Get("settings-fingerprint-unavailable"), err)
 	}
 	p.Append(newSection(p.k, "settings-section-users-fingerprint", widget.NewItemGroup(why)), false)
-}
-
-func withTimeoutValue[T any](fn func(context.Context) T) T {
-	v, _ := withTimeout(func(ctx context.Context) (T, error) { return fn(ctx), nil })
-	return v
 }
 
 func newFingerprintSection(k *kit, r fingerReader, fail func(error)) *fingerprintSection {
@@ -451,8 +449,8 @@ func fingersEnrolled(systemBus func() (*dbus.Conn, error)) (int, error) {
 // fingerprintRow is a switch letting a finger unlock, held back while no
 // reader is there or no finger is enrolled, saying which under the row's
 // text with a way to enrol one.
-var fingerprintRow = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-	return newFingerprintSwitch(k, s)
+var fingerprintRow = withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+	return newFingerprintSwitch(k, slotOf[bool](s))
 })
 
 type fingerprintReading struct {
@@ -471,7 +469,7 @@ type fingerprintSwitch struct {
 	known   bool
 }
 
-func newFingerprintSwitch(k *kit, s slot) *fingerprintSwitch {
+func newFingerprintSwitch(k *kit, s slot[bool]) *fingerprintSwitch {
 	c := &fingerprintSwitch{toggle: newToggle(k, s), status: k.inlineState(), under: gapBox(widget.Column)}
 	if enrol, ok := k.pageButton(locale.T().Get("settings-fingerprint-enrol"), usersID); ok {
 		c.enrol = enrol

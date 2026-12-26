@@ -27,13 +27,13 @@ const (
 func wmWorkspacesRow() rowSpec {
 	return wmField(workspacesPath, func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			check := k.wm.checker(workspacesPath)
-			return newCardList(k, s, cardSpec{
-				check:      func(items []any) func() error { return check(items) },
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			rules := slotOf[[]map[string]any](s)
+			return newCardList(k, rules, cardSpec{
+				check:      k.wm.checkItems(workspacesPath),
 				title:      workspaceTitle,
 				fields:     wmItemFields(k.wm, wmObject([]string{workspacesPath, wmconfig.Each}, workspacesPath)),
-				blank:      func() map[string]any { return map[string]any{"id": nextWorkspaceID(s.get())} },
+				blank:      func() map[string]any { return map[string]any{"id": nextWorkspaceID(rules.shown())} },
 				searchable: true,
 				collapsed:  true,
 			})
@@ -43,11 +43,11 @@ func wmWorkspacesRow() rowSpec {
 
 func workspaceTitle(item map[string]any, number int) string {
 	t := locale.T()
-	if name, _ := item[itemNameKey].(string); name != "" {
+	if name := valueText(item[itemNameKey]); name != "" {
 		return name
 	}
-	if id, ok := item["id"]; ok {
-		return t.Get("wm-workspace-number", i18n.Int("number", int64(toFloat(id))))
+	if id, ok := numeric(item["id"]); ok {
+		return t.Get("wm-workspace-number", i18n.Int("number", int64(id)))
 	}
 	if match, ok := item["match"].(string); ok {
 		if key := config.EnumLabelKey(wmChoiceType("workspaces.match"), match); t.Has(key) {
@@ -58,12 +58,11 @@ func workspaceTitle(item map[string]any, number int) string {
 	return t.Get("wm-card-number", i18n.Int("number", int64(number)))
 }
 
-func nextWorkspaceID(rules any) int64 {
+func nextWorkspaceID(rules []map[string]any) int64 {
 	taken := map[int64]bool{}
-	items, _ := rules.([]any)
-	for _, it := range items {
-		if id, ok := asMap(it)["id"]; ok {
-			taken[int64(toFloat(id))] = true
+	for _, rule := range rules {
+		if id, ok := numeric(rule["id"]); ok {
+			taken[int64(id)] = true
 		}
 	}
 	id := int64(1)
@@ -92,7 +91,7 @@ type namedCardBody struct {
 func wmNamedCards(path, nameKey string, body func(k *kit) namedCardBody) rowSpec {
 	return wmField(path, func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
 			check := k.wm.checker(path)
 			var b namedCardBody
 			if body != nil {
@@ -100,16 +99,16 @@ func wmNamedCards(path, nameKey string, body func(k *kit) namedCardBody) rowSpec
 			} else {
 				b = namedCardBody{fields: wmItemFields(k.wm, wmObject([]string{path, wmconfig.Each}, path)), blank: func() map[string]any { return map[string]any{} }}
 			}
-			return newCardList(k, namedItemsSlot(s), cardSpec{
-				check: func(items []any) func() error {
+			return newCardList(k, namedItemsSlot(slotOf[map[string]any](s)), cardSpec{
+				check: func(items []map[string]any) func() error {
 					named, err := namedItems(items)
 					if err != nil {
 						return func() error { return err }
 					}
 					return check(named)
 				},
-				identity: &identityField{key: itemNameKey, label: nameKey, fill: true, unique: true, editor: func(k *kit, s slot) identityControl {
-					return newLiveText(k, s, locale.T().Get(nameKey))
+				identity: &identityField{key: itemNameKey, label: nameKey, fill: true, unique: true, editor: func(k *kit, s valuePlace) identityControl {
+					return newLiveText(k, slotOf[string](s), locale.T().Get(nameKey))
 				}},
 				fields: b.fields,
 				blank:  b.blank,
@@ -122,47 +121,39 @@ func wmNamedCards(path, nameKey string, body func(k *kit) namedCardBody) rowSpec
 // namedItemsSlot shows a mapping of names to objects as a list of
 // objects, each holding its name under name, in the order of the names;
 // a list written back is the mapping again.
-func namedItemsSlot(s slot) slot {
-	return slot{
-		get: func() any {
-			m := asMap(s.get())
-			out := make([]any, 0, len(m))
-			for _, name := range slices.Sorted(maps.Keys(m)) {
-				item := maps.Clone(asMap(m[name]))
-				if item == nil {
-					item = map[string]any{}
-				}
-				item[itemNameKey] = name
-				out = append(out, item)
-			}
-			return out
-		},
-		set: func(v any) error {
-			items, ok := v.([]any)
-			if !ok {
-				return fmt.Errorf("settings: %v is no list of named items", v)
-			}
-			named, err := namedItems(items)
+func namedItemsSlot(s slot[map[string]any]) slot[[]map[string]any] {
+	items := mapped(s, func(m map[string]any) ([]map[string]any, error) {
+		out := make([]map[string]any, 0, len(m))
+		for _, name := range slices.Sorted(maps.Keys(m)) {
+			item, err := readAs[map[string]any](m[name])
 			if err != nil {
-				return err
+				return nil, fmt.Errorf("%s: %w", name, err)
 			}
-			if len(named) == 0 {
-				s.unset()
-				return nil
+			if item = maps.Clone(item); item == nil {
+				item = map[string]any{}
 			}
-			return s.set(named)
-		},
-		unset: s.unset,
+			item[itemNameKey] = name
+			out = append(out, item)
+		}
+		return out, nil
+	}, namedItems)
+	write := items.write
+	items.write = func(list []map[string]any) error {
+		if len(list) == 0 {
+			return s.unset()
+		}
+		return write(list)
 	}
+	return items
 }
 
 // namedItems is the mapping a list of named objects stands for, refusing
 // an item without a name and a name given twice.
-func namedItems(items []any) (map[string]any, error) {
+func namedItems(items []map[string]any) (map[string]any, error) {
 	out := make(map[string]any, len(items))
 	for _, it := range items {
-		item := maps.Clone(asMap(it))
-		name, _ := item[itemNameKey].(string)
+		item := maps.Clone(it)
+		name := valueText(item[itemNameKey])
 		if name == "" {
 			return nil, fmt.Errorf("settings: %v has no name", it)
 		}
@@ -181,7 +172,7 @@ func namedItems(items []any) (map[string]any, error) {
 // until one of them is changed.
 type percentSizeEditor struct {
 	*widget.Box
-	slot    slot
+	slot    slot[string]
 	sides   [2]*widget.SpinButton
 	unknown *widget.Badge
 	syncing bool
@@ -189,9 +180,9 @@ type percentSizeEditor struct {
 
 var percentSizeLabels = [2]string{"wm-size-width", "wm-size-height"}
 
-func newPercentSizeEditor(k *kit, s slot, _ []string) control {
+func newPercentSizeEditor(k *kit, s valuePlace, _ []string) control {
 	t := locale.T()
-	c := &percentSizeEditor{Box: gapBox(widget.Row), slot: s}
+	c := &percentSizeEditor{Box: gapBox(widget.Row), slot: slotOf[string](s)}
 	c.unknown = k.unknownBadge()
 	c.AppendAligned(c.unknown, false, widget.AlignCenter)
 	for i := range c.sides {
@@ -200,7 +191,7 @@ func newPercentSizeEditor(k *kit, s slot, _ []string) control {
 		sb.SetOptional(t.Get("settings-inherited"))
 		sb.SetTooltip(name)
 		sb.SetAccessibleName(name)
-		sb.OnCleared = s.unset
+		sb.OnCleared = func() { c.slot.clear(c) }
 		sb.OnValueChanged = func(float64) { c.write() }
 		c.sides[i] = sb
 		field := k.inUnit(sb, unitPercent)
@@ -222,13 +213,13 @@ func (c *percentSizeEditor) write() {
 		}
 		parts[i] = strconv.Itoa(int(math.Round(sb.Value()))) + "%"
 	}
-	_ = c.slot.set(parts[0] + "x" + parts[1])
+	c.slot.commit(c, parts[0]+"x"+parts[1])
 }
 
 func (c *percentSizeEditor) refresh() {
 	c.syncing = true
 	defer func() { c.syncing = false }()
-	text, _ := c.slot.get().(string)
+	text := c.slot.shown()
 	w, h, ok := parsePercentSize(text)
 	c.unknown.SetVisible(text != "" && !ok)
 	if !ok {

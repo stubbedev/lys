@@ -194,11 +194,11 @@ func TestAUnitReadsOnceOnSlidersAndFields(t *testing.T) {
 		t.Errorf("a bare count reads %q with the addon %q", got, bareCount.addon())
 	}
 	k := testKit(t, "")
-	n := k.numberField(newNumber(k, slot{get: func() any { return int64(300) }, set: func(any) error { return nil }}, wholeSpin(0, 5000)), unitMilliseconds)
+	n := k.numberField(newNumber(k, slotOf[float64](partPlace{read: func() (any, error) { return int64(300), nil }, write: func(any) error { return nil }}), wholeSpin(0, 5000)), unitMilliseconds)
 	if labels := treetest.Labels(n); len(labels) != 1 || labels[0] != unitMilliseconds.addon() {
 		t.Errorf("a field in milliseconds reads %q beside it", labels)
 	}
-	if _, ok := k.numberField(newNumber(k, slot{get: func() any { return int64(3) }}, wholeSpin(0, 10)), bareCount).(*number); !ok {
+	if _, ok := k.numberField(newNumber(k, slotOf[float64](placeHolding(int64(3))), wholeSpin(0, 10)), bareCount).(*number); !ok {
 		t.Error("a bare count's field is not the number alone")
 	}
 	defer func() {

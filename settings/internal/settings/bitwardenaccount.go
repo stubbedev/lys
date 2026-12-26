@@ -327,8 +327,8 @@ func (a *vaultAccount) close() {
 
 // vaultFolderRow picks a vault folder from the open vault's folders, or
 // takes one typed while the vault is not open; empty reads None.
-var vaultFolderRow = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-	return newChoiceEditor(k, s, choiceSpec{list: func() []choice { return vaultFolderChoices(k) }, free: true, unset: unsetNone})
+var vaultFolderRow = withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+	return newChoiceEditor(k, slotOf[string](s), choiceSpec{list: func() []choice { return vaultFolderChoices(k) }, free: true, unset: unsetNone})
 })
 
 func vaultFolderChoices(k *kit) []choice {

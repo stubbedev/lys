@@ -33,16 +33,15 @@ func wmObjects(path string, title ...string) rowSpec {
 	spec := wmObjectSpec{schema: wmPath(path), labels: wmPath(path)[0], title: title}
 	return wmField(path, func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			check := k.wm.checker(path)
-			return newWMObjects(k, s, spec, func(items []any) func() error { return check(items) })
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newWMObjects(k, slotOf[[]map[string]any](s), spec, k.wm.checkItems(path))
 		}
 	})
 }
 
 // newWMObjects is the cards of the list in s; check, nil for a list inside
 // another's card, is asked before each write.
-func newWMObjects(k *kit, s slot, spec wmObjectSpec, check func(items []any) func() error) *cardList {
+func newWMObjects(k *kit, s slot[[]map[string]any], spec wmObjectSpec, check func(items []map[string]any) func() error) *cardList {
 	item := append(slices.Clone(spec.schema), wmconfig.Each)
 	var apps map[string]string
 	list := newCardList(k, s, cardSpec{
@@ -119,8 +118,8 @@ func (o wmObjectAt) key(key string) wmObjectAt {
 	}
 }
 
-func (o wmObjectAt) slot(field func(key string) slot) slot {
-	return nestedSlot(field(o.within[0]), o.within[1:])
+func (o wmObjectAt) place(field func(key string) valuePlace) valuePlace {
+	return nestedPlace(field(o.within[0]), o.within[1:])
 }
 
 // wmItemFields is a card field per key of the object at o.
@@ -140,8 +139,8 @@ func wmItemFields(w *wmBackend, o wmObjectAt) []cardField {
 // them out: one, or one per key of a nested object.
 func wmKeyFields(w *wmBackend, at wmObjectAt) []cardField {
 	if edit, ok := wmItemEditors[strings.Join(at.schema, ".")]; ok {
-		return []cardField{{label: wmKey(at.labels), fill: true, item: func(k *kit, field func(key string) slot) control {
-			return edit(k, at.slot(field), at.schema)
+		return []cardField{{label: wmKey(at.labels), fill: true, item: func(k *kit, field func(key string) valuePlace) control {
+			return edit(k, at.place(field), at.schema)
 		}}}
 	}
 	f, _ := w.schema.Field(at.schema)
@@ -150,8 +149,8 @@ func wmKeyFields(w *wmBackend, at wmObjectAt) []cardField {
 
 func switchCard(w *wmBackend, at wmObjectAt) []cardField {
 	fields := wmItemFields(w, wmObject(at.schema, at.labels))
-	return []cardField{{label: wmKey(at.labels), fill: true, item: func(k *kit, field func(key string) slot) control {
-		return newWMSwitch(k, at.slot(field), fields)
+	return []cardField{{label: wmKey(at.labels), fill: true, item: func(k *kit, field func(key string) valuePlace) control {
+		return newWMSwitch(k, at.place(field), fields)
 	}}}
 }
 
@@ -169,13 +168,13 @@ func keyCard(w *wmBackend, at wmObjectAt, shape cardField) []cardField {
 	}
 	edit := wmLeafEditor(w, at.schema)
 	shape.label = wmKey(at.labels)
-	shape.item = func(k *kit, field func(key string) slot) control { return edit(k, at.slot(field)) }
+	shape.item = func(k *kit, field func(key string) valuePlace) control { return edit(k, at.place(field)) }
 	return []cardField{shape}
 }
 
 // wmLeafEditor is the editor of a key of a lys-wm item: the control its
 // kind calls for.
-func wmLeafEditor(w *wmBackend, path []string) func(k *kit, s slot) control {
+func wmLeafEditor(w *wmBackend, path []string) func(k *kit, s valuePlace) control {
 	name := strings.Join(path, ".")
 	f, ok := w.schema.Field(path)
 	if !ok {
@@ -185,26 +184,26 @@ func wmLeafEditor(w *wmBackend, path []string) func(k *kit, s slot) control {
 }
 
 // listLeaf edits a list of words as a list editor.
-func listLeaf(w *wmBackend, _ wmconfig.Field, path []string) func(k *kit, s slot) control {
+func listLeaf(w *wmBackend, _ wmconfig.Field, path []string) func(k *kit, s valuePlace) control {
 	each := append(slices.Clone(path), wmconfig.Each)
 	elem, ok := w.field(strings.Join(each, "."))
 	words, _ := w.schema.Field(each)
 	switch choices, named := wmChoices(words); {
 	case ok && named && !slices.ContainsFunc(choices, isBool):
-		return func(k *kit, s slot) control { return newListEditor(k, s, enumListSpec(elem)) }
+		return func(k *kit, s valuePlace) control { return newListEditor(k, slotOf[[]string](s), enumListSpec(elem)) }
 	case ok && elem.Kind == config.FieldText:
-		return func(k *kit, s slot) control { return newListEditor(k, s, stringListSpec()) }
+		return func(k *kit, s valuePlace) control { return newListEditor(k, slotOf[[]string](s), stringListSpec()) }
 	}
 	log.Panicf("settings: lys-wm's %s needs its own editor", strings.Join(path, "."))
 	return nil
 }
 
 // autoLeaf edits a key as the control its type calls for.
-func autoLeaf(w *wmBackend, f wmconfig.Field, path []string) func(k *kit, s slot) control {
+func autoLeaf(w *wmBackend, f wmconfig.Field, path []string) func(k *kit, s valuePlace) control {
 	name := strings.Join(path, ".")
 	meta, _ := w.field(name)
-	return func(k *kit, s slot) control {
-		c, err := autoEditor(k, wmChoiceSlot(f, s), name, meta)
+	return func(k *kit, s valuePlace) control {
+		c, err := autoEditor(k, wmChoicePlace(f, s), name, meta)
 		if err != nil {
 			log.Panicf("settings: %s: %v", name, err)
 		}
@@ -212,47 +211,62 @@ func autoLeaf(w *wmBackend, f wmconfig.Field, path []string) func(k *kit, s slot
 	}
 }
 
-// nestedSlot is the value under keys inside the mapping s holds: setting
+// nestedPlace is the value under keys inside the mapping s holds: setting
 // it writes the mapping with that value, unsetting drops the key and
 // then the mapping once it holds nothing.
-func nestedSlot(s slot, keys []string) slot {
+func nestedPlace(s valuePlace, keys []string) valuePlace {
 	if len(keys) == 0 {
 		return s
 	}
-	parent := nestedSlot(s, keys[:len(keys)-1])
-	key := keys[len(keys)-1]
-	current := func() map[string]any {
-		m, _ := parent.get().(map[string]any)
-		return maps.Clone(m)
+	last := len(keys) - 1
+	return keyPlace{nestedPlace(s, keys[:last]), keys[last]}
+}
+
+// keyPlace is the value under key inside the mapping the place it embeds
+// holds.
+type keyPlace struct {
+	valuePlace
+	key string
+}
+
+func (p keyPlace) holder() (map[string]any, error) {
+	return slotOf[map[string]any](p.valuePlace).get()
+}
+
+func (p keyPlace) get() (any, error) {
+	m, err := p.holder()
+	return m[p.key], err
+}
+
+func (p keyPlace) set(v any) error {
+	m, err := p.holder()
+	if err != nil {
+		return err
 	}
-	return slot{
-		get: func() any {
-			m, _ := parent.get().(map[string]any)
-			return m[key]
-		},
-		set: func(v any) error {
-			m := current()
-			if m == nil {
-				m = map[string]any{}
-			}
-			m[key] = v
-			return parent.set(m)
-		},
-		unset: func() {
-			m := current()
-			delete(m, key)
-			if len(m) == 0 {
-				parent.unset()
-				return
-			}
-			_ = parent.set(m)
-		},
+	m = maps.Clone(m)
+	if m == nil {
+		m = map[string]any{}
 	}
+	m[p.key] = v
+	return p.valuePlace.set(m)
+}
+
+func (p keyPlace) unset() error {
+	m, err := p.holder()
+	if err != nil {
+		return err
+	}
+	m = maps.Clone(m)
+	delete(m, p.key)
+	if len(m) == 0 {
+		return p.valuePlace.unset()
+	}
+	return p.valuePlace.set(m)
 }
 
 func wmListRow(path string) rowSpec {
 	return wmField(path, func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return wmLeafEditor(k.wm, wmPath(path))(k, s) }
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control { return wmLeafEditor(k.wm, wmPath(path))(k, s) }
 	})
 }

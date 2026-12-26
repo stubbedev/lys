@@ -353,8 +353,8 @@ func TestPasswordEntriesLineUpWithAndWithoutTheirReveal(t *testing.T) {
 func TestAChoiceEditorFitsTheControlColumn(t *testing.T) {
 	k := testKit(t, "")
 	value := "foot"
-	s := slot{get: func() any { return value }, set: func(v any) error { value, _ = v.(string); return nil }, unset: func() { value = "" }}
-	choice := newChoiceEditor(k, s, choiceSpec{list: fixed("foot", "kitty")})
+	s := partPlace{read: func() (any, error) { return value, nil }, write: func(v any) error { value, _ = v.(string); return nil }, drop: func() error { value = ""; return nil }, say: func(error) {}}
+	choice := newChoiceEditor(k, slotOf[string](s), choiceSpec{list: fixed("foot", "kitty")})
 	entry := k.entry()
 	rows := widget.NewItemGroup(k.row("Terminal", "").withControl(choice), k.row("Name", "").withControl(entry))
 	box := widget.NewBox(widget.Column, 0, 0)
@@ -449,18 +449,18 @@ func TestALevelledDevicesFailureLeavesTheControlColumnItsWidth(t *testing.T) {
 // and an offset's two.
 func TestCompositeEditorsKeepTheirOwnWidth(t *testing.T) {
 	k := testKit(t, "")
-	stored := func(v any) slot { return memSlot(&v) }
+	stored := func(v any) valuePlace { return memoryPlace(&v, nil) }
 	whole := config.FieldMeta{Min: 0, Max: 1000}
 	editors := []struct {
 		name string
 		ctl  widget.Widget
 	}{
-		{"path", newFileEditor(k, stored("/usr/share/backgrounds/default.png"))},
-		{"button", newNamedOrWhole(k, stored(int64(275)), config.FieldMeta{Variants: []string{"left", "right", "middle"}, Min: 0, Max: 1000})},
-		{"size", newSizeEditor(k, stored(1.0), 1)},
-		{"size slider", newSizeSliderEditor(k, stored(1.0), 1, 100, 800)},
-		{"soft range", newSoftRange(k, stored(int64(10)), whole, softSpan{hi: 100, step: 1, unit: unitPixels})},
-		{"offset", newOffsetEditor(k, stored([]any{int64(0), int64(4)}), "decoration.shadow.offset", -32, 32)},
+		{"path", newFileEditor(k, slotOf[string](stored("/usr/share/backgrounds/default.png")))},
+		{"button", newNamedOrWhole(k, slotOf[any](stored(int64(275))), config.FieldMeta{Variants: []string{"left", "right", "middle"}, Min: 0, Max: 1000})},
+		{"size", newSizeEditor(k, slotOf[config.Size](stored(1.0)), 1)},
+		{"size slider", newSizeSliderEditor(k, slotOf[config.Size](stored(1.0)), 1, 100, 800)},
+		{"soft range", newSoftRange(k, slotOf[float64](stored(int64(10))), whole, softSpan{hi: 100, step: 1, unit: unitPixels})},
+		{"offset", newOffsetEditor(k, codedSlot(stored([]any{int64(0), int64(4)}), decodeOffset, offset.value), -32, 32)},
 	}
 	for _, e := range editors {
 		t.Run(e.name, func(t *testing.T) {

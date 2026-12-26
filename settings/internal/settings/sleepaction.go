@@ -15,7 +15,9 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-var sleepActionRow = withEditor(func(k *kit, s slot, meta config.FieldMeta) control { return newSleepAction(k, s, meta) })
+var sleepActionRow = withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
+	return newSleepAction(k, slotOf[string](s), meta)
+})
 
 var sleepRefusals = map[logind.Availability]string{
 	logind.NeedsAuthentication: "settings-sleep-reason-challenge",
@@ -69,7 +71,7 @@ func queryLogind(k *kit, variants []string) sleepAvailability {
 type sleepAction struct {
 	*widget.Box
 	pick     *choiceControl
-	slot     slot
+	slot     slot[string]
 	variants []string
 	labels   []string
 	below    *widget.Box
@@ -84,9 +86,11 @@ type sleepAction struct {
 // errSleepRefused is the write of an action the system cannot take.
 var errSleepRefused = errors.New("settings: the system cannot take this sleep action")
 
-func newSleepAction(k *kit, s slot, meta config.FieldMeta) *sleepAction {
+func newSleepAction(k *kit, s slot[string], meta config.FieldMeta) *sleepAction {
 	c := &sleepAction{Box: gapBox(widget.Column), below: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), slot: s, variants: meta.Variants, labels: enumLabels(meta)}
-	c.pick = newChoiceControl(k, slot{get: s.get, set: c.write, unset: s.unset}, closedChoice{options: c.options()})
+	picked := s
+	picked.write = c.write
+	c.pick = newChoiceControl(k, picked, closedChoice{options: c.options()})
 	c.pick.SetAccessibleName(locale.T().Get("settings-sleep-action"))
 	c.Append(c.pick, false)
 	c.does = k.inlineState()
@@ -132,15 +136,14 @@ func (c *sleepAction) options() []choice {
 
 // write stores the action picked, or refuses one the system cannot take
 // and says why.
-func (c *sleepAction) write(v any) error {
-	action, _ := v.(string)
+func (c *sleepAction) write(action string) error {
 	c.refused = ""
 	if !c.usable(action) {
 		c.refused = action
 		c.refresh()
 		return errSleepRefused
 	}
-	err := c.slot.set(v)
+	err := c.slot.set(action)
 	c.refresh()
 	return err
 }
@@ -149,7 +152,7 @@ func (c *sleepAction) label(v string) string { return c.labels[slices.Index(c.va
 
 func (c *sleepAction) refresh() {
 	t := locale.T()
-	current, _ := c.slot.get().(string)
+	current := c.slot.shown()
 	c.pick.refresh()
 	known := slices.Contains(c.variants, current)
 	switch text, err := c.describe(current); {

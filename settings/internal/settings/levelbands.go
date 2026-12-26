@@ -49,14 +49,14 @@ type levelBands struct {
 func levelThresholdList(scale levelScale) rowOpt {
 	return func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			return newThresholdEditor(k, s, &levelBands{k: k, scale: scale})
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newThresholdEditor(k, slotOf[[]map[string]any](s), &levelBands{k: k, scale: scale})
 		}
 	}
 }
 
 func (l *levelBands) refresh() {
-	names, _ := l.k.store.value(l.scale.icons).([]any)
+	names := slotAt[[]string](l.k.store, l.scale.icons).shown()
 	l.icons = l.icons[:0]
 	for i, band := range l.bands(names) {
 		icon := widget.NewThemeIcon(band.Name, levelIconPx)
@@ -70,31 +70,28 @@ func (l *levelBands) refresh() {
 	}
 	l.muted = nil
 	if l.scale.muted != "" {
-		name, _ := l.k.store.value(l.scale.muted).(string)
-		l.muted = widget.NewThemeIcon(name, levelIconPx)
+		l.muted = widget.NewThemeIcon(slotAt[string](l.k.store, l.scale.muted).shown(), levelIconPx)
 		l.muted.SetIconState(string(l.scale.mutedState))
 		l.muted.SetTooltip(locale.T().Get("settings-level-muted"))
 	}
 	l.floor = 0
 	if l.scale.floor != "" {
-		l.floor, _ = numeric(l.k.store.value(l.scale.floor))
+		l.floor = slotAt[float64](l.k.store, l.scale.floor).shown()
 	}
 }
 
 // bands are the icons the level list divides 0–100 % among: each name
 // in turn, or, for one stateful icon, that icon in each level state.
-func (l *levelBands) bands(names []any) []config.IconChoice {
+func (l *levelBands) bands(names []string) []config.IconChoice {
 	if len(names) == 1 && statefulIconItemIn(l.k.iconCache)(names[0]) {
-		name, _ := names[0].(string)
 		out := make([]config.IconChoice, len(l.scale.levels))
 		for i, level := range l.scale.levels {
-			out[i] = config.IconChoice{Name: name, State: level}
+			out[i] = config.IconChoice{Name: names[0], State: level}
 		}
 		return out
 	}
 	out := make([]config.IconChoice, len(names))
-	for i, v := range names {
-		name, _ := v.(string)
+	for i, name := range names {
 		out[i] = config.IconChoice{Name: name}
 	}
 	return out

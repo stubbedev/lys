@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"maps"
@@ -49,7 +50,7 @@ type wmKindView struct {
 	meta    func(meta config.FieldMeta, f wmconfig.Field, key string) config.FieldMeta
 	choices func(f wmconfig.Field) ([]any, bool)
 	start   any
-	leaf    func(w *wmBackend, f wmconfig.Field, path []string) func(k *kit, s slot) control
+	leaf    func(w *wmBackend, f wmconfig.Field, path []string) func(k *kit, s valuePlace) control
 	card    func(w *wmBackend, at wmObjectAt) []cardField
 }
 
@@ -182,6 +183,23 @@ func (w *wmBackend) baseAt(keys []string) any {
 
 func (w *wmBackend) value(path string) any { return w.valueAt(wmPath(path)) }
 
+// builtInAs is lys-wm's own default at path as a T, the zero T for a key
+// without one.
+func builtInAs[T any](w *wmBackend, path string) T {
+	d, _ := w.defaultOf(path)
+	v, err := readAs[T](d)
+	if err != nil {
+		log.Printf("settings: read lys-wm's default %s: %v", path, err)
+	}
+	return v
+}
+
+// checkItems is checker for a list of items at path.
+func (w *wmBackend) checkItems(path string) func(items []map[string]any) func() error {
+	check := w.checker(path)
+	return func(items []map[string]any) func() error { return check(plainOf(items)) }
+}
+
 // valueAt is the key at keys as lys-wm reads it once the edits still
 // queued land, the caller's own to change.
 func (w *wmBackend) valueAt(keys []string) any { return wmconfig.Copy(w.heldAt(keys)) }
@@ -230,66 +248,70 @@ func (w *wmBackend) normal(keys []string, v any) any {
 	return v
 }
 
-func (w *wmBackend) slot(path string) slot {
-	raw := slot{
-		get:   func() any { return w.value(path) },
-		set:   func(v any) error { return w.edit(wmconfig.Edit{Path: wmPath(path), Value: v}) },
-		unset: func() { w.dropOverride(path) },
-	}
+func (w *wmBackend) place(path string) valuePlace {
+	keys := wmPath(path)
+	raw := wmKeyPlace{w: w, keys: keys}
 	f, ok := w.fieldOf(path)
 	if !ok {
 		return raw
 	}
-	return wmChoiceSlot(f, raw)
+	return wmChoicePlace(f, raw)
 }
 
-// wmChoiceSlot shows a key with named choices by those names and stores the
+// wmKeyPlace is the key at keys of lys-wm's config, whose unset drops its
+// override. Its writes are queued: settled says what became of them.
+type wmKeyPlace struct {
+	w    *wmBackend
+	keys []string
+}
+
+func (p wmKeyPlace) get() (any, error) { return p.w.valueAt(p.keys), nil }
+
+func (p wmKeyPlace) set(v any) error {
+	p.w.edit(wmconfig.Edit{Path: p.keys, Value: v})
+	return nil
+}
+
+func (p wmKeyPlace) unset() error {
+	p.w.edit(wmconfig.Edit{Path: p.keys, Unset: true})
+	return nil
+}
+
+func (p wmKeyPlace) unread(err error) { logUnread(strings.Join(p.keys, "."), err) }
+
+// wmChoicePlace shows a key with named choices by those names and stores the
 // value a name stands for; any other key passes through.
-func wmChoiceSlot(f wmconfig.Field, raw slot) slot {
+func wmChoicePlace(f wmconfig.Field, raw valuePlace) valuePlace {
 	choices, ok := wmChoices(f)
 	if !ok {
 		return raw
 	}
 	names := wmChoiceNames(choices)
-	return slot{
-		get: func() any {
-			v := raw.get()
-			if i := slices.Index(choices, v); i >= 0 {
-				return names[i]
-			}
-			return v
-		},
-		set: func(v any) error {
-			name, _ := v.(string)
-			i := slices.Index(names, name)
-			if i < 0 {
-				return fmt.Errorf("settings: %v is not one of lys-wm's choices %v", v, names)
-			}
-			return raw.set(choices[i])
-		},
-		unset: raw.unset,
-	}
+	return partPlace{valuePlace: raw, read: func() (any, error) {
+		v, err := raw.get()
+		if i := slices.Index(choices, v); i >= 0 {
+			return names[i], err
+		}
+		return v, err
+	}, write: func(v any) error {
+		i := slices.IndexFunc(names, func(name string) bool { return name == v })
+		if i < 0 {
+			return fmt.Errorf("settings: %v is not one of lys-wm's choices %v", v, names)
+		}
+		return raw.set(choices[i])
+	}}
 }
 
 // reset puts the key back to its default: its override drops, unless the
 // config file declares another value, or the key is all that keeps its
 // on/off group on, which an override holding the default then covers.
-func (w *wmBackend) reset(path string) {
+func (w *wmBackend) reset(path string) error {
 	e := wmconfig.Edit{Path: wmPath(path), Unset: true}
 	if d, ok := w.defaultOf(path); ok && (!w.baseIsDefault(path) || w.inGroupAlone(path)) {
 		e = wmconfig.Edit{Path: wmPath(path), Value: d}
 	}
-	if err := w.edit(e); err != nil {
-		log.Printf("settings: reset %s: %v", path, err)
-	}
-}
-
-// dropOverride drops the key's override, so the config file's value, else
-// the built-in one, applies again.
-func (w *wmBackend) dropOverride(path string) {
-	if err := w.edit(wmconfig.Edit{Path: wmPath(path), Unset: true}); err != nil {
-		log.Printf("settings: unset %s: %v", path, err)
-	}
+	w.edit(e)
+	return nil
 }
 
 // clearing is the edit taking the key out of what lys-wm reads: its override
@@ -302,10 +324,6 @@ func (w *wmBackend) clearingAt(keys []string) wmconfig.Edit {
 	}
 	return wmconfig.Edit{Path: keys}
 }
-
-// clear takes the key at path out of what lys-wm reads through s, the
-// key's slot.
-func (w *wmBackend) clear(s slot, path string) { clearIn(w, s, path) }
 
 // baseIsDefault reports whether the key without its override holds its
 // default.
@@ -374,8 +392,8 @@ func (k *kit) resetAll() {
 		return
 	}
 	async(k, func() error {
-		_, err := file.ResetAll()
-		return err
+		applied, err := file.ResetAll()
+		return errors.Join(err, applied.Refused())
 	}, func(err error) {
 		if err != nil {
 			log.Printf("settings: reset-all: %v", err)

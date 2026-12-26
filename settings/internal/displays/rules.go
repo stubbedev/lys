@@ -49,7 +49,7 @@ func ScaleValue(s float64) float64 {
 // position, scale and enabled state: a rule that names the head is
 // updated in place and keeps its other keys, a head no rule names gets
 // one, and rules for other outputs stay as they are.
-func Rules(existing []any, heads []outputs.Head, settings []outputs.Setting) []any {
+func Rules(existing []map[string]any, heads []outputs.Head, settings []outputs.Setting) []map[string]any {
 	out := slices.Clone(existing)
 	for _, s := range settings {
 		i := slices.IndexFunc(heads, func(h outputs.Head) bool { return h.Name == s.Name })
@@ -57,15 +57,13 @@ func Rules(existing []any, heads []outputs.Head, settings []outputs.Setting) []a
 			continue
 		}
 		h := heads[i]
-		at := slices.IndexFunc(out, func(r any) bool {
-			m, ok := r.(map[string]any)
-			match, _ := m["match"].(string)
+		at := slices.IndexFunc(out, func(rule map[string]any) bool {
+			match, ok := rule["match"].(string)
 			return ok && names(match, h)
 		})
 		rule := map[string]any{}
 		if at >= 0 {
-			found, _ := out[at].(map[string]any)
-			rule = maps.Clone(found)
+			maps.Copy(rule, out[at])
 		}
 		rule["match"] = Match(h)
 		rule["mode"] = ModeText(s.Mode)

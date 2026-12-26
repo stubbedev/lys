@@ -35,7 +35,7 @@ func borderPicker(t *testing.T, f *fakePickers, c *borderEditor) *widget.SwatchP
 func TestABorderAtItsDefaultShowsTheAccentItInherits(t *testing.T) {
 	k, w, _, files := wmKit(t, "")
 	c := fieldControl(k, w, wmBorder("borders.active")).(*borderEditor)
-	if colors := c.colors.values(); !slices.Equal(colors, []any{"accent"}) {
+	if colors := c.colors.values(); !slices.Equal(colors, []string{"accent"}) {
 		t.Fatalf("shows %v, not the accent lys-wm uses", colors)
 	}
 	item := c.colors.items[0].(*colorItem)
@@ -104,7 +104,7 @@ func TestARefusedBorderColourPutsTheRowBack(t *testing.T) {
 	c := row.ctl.(*borderEditor)
 	fake.reject = "borders.active: refused"
 	borderPicker(t, f, c).OnPicked(render.RGBA(0x44, 0x55, 0x66, 0xff))
-	if colors := c.colors.values(); !slices.Equal(colors, []any{"accent"}) {
+	if colors := c.colors.values(); !slices.Equal(colors, []string{"accent"}) {
 		t.Fatalf("after the refusal the row shows %v", colors)
 	}
 	if !w.notice.failed() || !strings.Contains(errText(w.notice.err), "refused") {

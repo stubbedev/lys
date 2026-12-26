@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"fmt"
 	"log"
 	"math"
 	"strconv"
@@ -36,17 +35,16 @@ func enumLabels(meta config.FieldMeta) []string {
 // fallback) setting it, and emptying it inheriting again.
 type optionalNumber struct {
 	*widget.SpinButton
-	k     *kit
-	slot  slot
-	whole bool
+	k    *kit
+	slot slot[float64]
 }
 
-func newOptionalNumber(k *kit, s slot, r spinRange, fallback float64) *optionalNumber {
-	c := &optionalNumber{SpinButton: k.spinButton(r), k: k, slot: s, whole: r.digits == 0}
+func newOptionalNumber(k *kit, s slot[float64], r spinRange, fallback float64) *optionalNumber {
+	c := &optionalNumber{SpinButton: k.spinButton(r), k: k, slot: s}
 	c.SetOptional(locale.T().Get("settings-inherited"))
 	c.SetValue(fallback)
-	c.OnValueChanged = c.write
-	c.OnCleared = s.unset
+	c.OnValueChanged = func(v float64) { c.slot.commit(c, v) }
+	c.OnCleared = func() { c.slot.clear(c) }
 	c.refresh()
 	return c
 }
@@ -57,18 +55,8 @@ func (c *optionalNumber) spin() {}
 
 func (c *optionalNumber) spinButton() *widget.SpinButton { return c.SpinButton }
 
-// write stores a whole number (float fields take it as one), or the
-// fraction when the spin shows digits.
-func (c *optionalNumber) write(v float64) {
-	if c.whole {
-		_ = c.slot.set(int64(math.Round(v)))
-		return
-	}
-	_ = c.slot.set(v)
-}
-
 func (c *optionalNumber) refresh() {
-	if n, ok := numeric(c.slot.get()); ok {
+	if n, ok := c.slot.held(); ok {
 		c.SetValue(n)
 		return
 	}
@@ -92,7 +80,7 @@ type sizeMode interface {
 	// describes a size shown in the mode.
 	descriptionAttr() string
 	// stored is what a size shown at v writes.
-	stored(v float64) any
+	stored(v float64) config.Size
 	// ofPixels is px pixels shown in the mode.
 	ofPixels(px, basePx float64) float64
 	// switched is v, shown in the other mode, shown in this one.
@@ -109,7 +97,7 @@ type scaleSize struct{}
 func (scaleSize) precision() precision                { return hundredths }
 func (scaleSize) unit() unit                          { return bareCount }
 func (scaleSize) descriptionAttr() string             { return "description" }
-func (scaleSize) stored(v float64) any                { return v }
+func (scaleSize) stored(v float64) config.Size        { return config.Scale(float32(v)) }
 func (scaleSize) ofPixels(px, basePx float64) float64 { return px / basePx }
 
 func (scaleSize) switched(v, basePx float64) float64 {
@@ -119,17 +107,14 @@ func (scaleSize) switched(v, basePx float64) float64 {
 	return v
 }
 
-// pixelSize shows a size in whole pixels, stored as a "<n>px" string.
+// pixelSize shows a size in whole pixels.
 type pixelSize struct{}
 
 func (pixelSize) precision() precision           { return wholeNumbers }
 func (pixelSize) unit() unit                     { return unitPixels }
 func (pixelSize) descriptionAttr() string        { return pixelsDescription }
+func (pixelSize) stored(v float64) config.Size   { return config.Px(float32(math.Round(v))) }
 func (pixelSize) ofPixels(px, _ float64) float64 { return px }
-
-func (pixelSize) stored(v float64) any {
-	return strconv.FormatFloat(math.Round(v), 'f', 0, 64) + "px"
-}
 
 func (pixelSize) switched(v, basePx float64) float64 { return math.Round(v * basePx) }
 
@@ -148,7 +133,7 @@ const (
 type sizeEditor struct {
 	*reflow
 	k      *kit
-	slot   slot
+	slot   slot[config.Size]
 	basePx float64
 	mode   *choicePick
 	spin   *widget.SpinButton
@@ -170,7 +155,7 @@ type sizeEditor struct {
 	syncing    bool
 }
 
-func newSizeEditor(k *kit, s slot, baseRem float64) *sizeEditor {
+func newSizeEditor(k *kit, s slot[config.Size], baseRem float64) *sizeEditor {
 	c := newSizeParts(k, s, baseRem)
 	c.add(c.mode, false, widget.AlignCenter)
 	c.add(c.field, false, widget.AlignCenter)
@@ -180,7 +165,7 @@ func newSizeEditor(k *kit, s slot, baseRem float64) *sizeEditor {
 
 // newSizeSliderEditor is newSizeEditor with a slider over loPx to hiPx
 // pixels, or the scales that make them, read by the spin.
-func newSizeSliderEditor(k *kit, s slot, baseRem, loPx, hiPx float64) *sizeEditor {
+func newSizeSliderEditor(k *kit, s slot[config.Size], baseRem, loPx, hiPx float64) *sizeEditor {
 	c := newSizeParts(k, s, baseRem)
 	c.loPx, c.hiPx = loPx, hiPx
 	c.slide = k.fieldSlider(loPx/c.basePx, hiPx/c.basePx, c.field)
@@ -201,7 +186,7 @@ func newSizeSliderEditor(k *kit, s slot, baseRem, loPx, hiPx float64) *sizeEdito
 
 // newSizeParts is a size editor's mode dropdown and spin, not yet
 // placed.
-func newSizeParts(k *kit, s slot, baseRem float64) *sizeEditor {
+func newSizeParts(k *kit, s slot[config.Size], baseRem float64) *sizeEditor {
 	t := locale.T()
 	c := &sizeEditor{reflow: newReflow(widget.Current().Spacing), k: k, slot: s, basePx: baseRem * remBasePx}
 	c.mode = newChoicePick(k, []string{t.Get("settings-size-scale"), t.Get("settings-size-px")}, sizeScale)
@@ -280,35 +265,28 @@ func (c *sizeEditor) describeModes(describe func(sizeMode)) {
 var sizeChars = len(strconv.FormatFloat(maxPixels, 'f', 2, 64))
 
 func (c *sizeEditor) commit() {
-	_ = c.slot.set(c.shown().stored(c.spin.Value()))
+	c.slot.commit(c, c.shown().stored(c.spin.Value()))
 }
 
-// refresh shows the stored size: a number is a scale, a "<n>px" string
-// pixels.
+// refresh shows the stored size.
 func (c *sizeEditor) refresh() {
 	c.syncing = true
 	defer func() {
 		c.syncing = false
 		c.syncSlide()
 	}()
-	switch v := c.slot.get().(type) {
-	case nil:
+	size, set := c.slot.held()
+	switch {
+	case !set:
 		c.mode.show(sizeScale)
 		c.configure(scaleSize{}, 1)
 		c.spin.Clear()
-	case float64:
-		c.mode.show(sizeScale)
-		c.configure(scaleSize{}, v)
-	case int64:
-		c.mode.show(sizeScale)
-		c.configure(scaleSize{}, float64(v))
-	case string:
-		px, err := strconv.ParseFloat(strings.TrimSuffix(v, "px"), 64)
-		if err != nil {
-			return
-		}
+	case size.Unit == config.SizePixels:
 		c.mode.show(sizePx)
-		c.configure(pixelSize{}, math.Round(px))
+		c.configure(pixelSize{}, math.Round(float64(size.Value)))
+	default:
+		c.mode.show(sizeScale)
+		c.configure(scaleSize{}, roundHundredths(float64(size.Value)))
 	}
 }
 
@@ -327,43 +305,24 @@ func (c *sizeEditor) syncSlide() {
 	c.slide.Set(c.spin.Value())
 }
 
-// pixelLength is a pixel length ("400px") as the whole pixels a spin edits.
-func pixelLength(s slot) slot {
-	return slot{
-		get: func() any {
-			text, ok := s.get().(string)
-			if !ok {
-				return nil
-			}
-			px, err := strconv.ParseFloat(strings.TrimSuffix(text, "px"), 64)
-			if err != nil {
-				log.Printf("settings: %q is no pixel length", text)
-				return nil
-			}
-			return int64(math.Round(px))
-		},
-		set: func(v any) error {
-			px, ok := v.(int64)
-			if !ok {
-				return fmt.Errorf("settings: %v is no whole number of pixels", v)
-			}
-			return s.set(strconv.FormatInt(px, 10) + "px")
-		},
-		unset: s.unset,
-	}
+// pixelLength is the pixel length at at as the whole pixels a spin edits.
+func pixelLength(at valuePlace) slot[float64] {
+	return mapped(slotOf[config.PixelLength](at),
+		func(l config.PixelLength) (float64, error) { return math.Round(float64(l)), nil },
+		func(px float64) (config.PixelLength, error) { return config.PixelLength(math.Round(px)), nil })
 }
 
 // sizeBase is size_with_base for a row: the base rem a scale of 1 is.
 func sizeBase(rem float64) rowOpt {
-	return withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-		return newSizeEditor(k, s, rem)
+	return withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		return newSizeEditor(k, slotOf[config.Size](s), rem)
 	})
 }
 
 // sizeSlider is sizeBase with a slider over loPx to hiPx pixels.
 func sizeSlider(rem, loPx, hiPx float64) rowOpt {
-	return withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-		return newSizeSliderEditor(k, s, rem, loPx, hiPx)
+	return withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		return newSizeSliderEditor(k, slotOf[config.Size](s), rem, loPx, hiPx)
 	})
 }
 
@@ -411,11 +370,11 @@ const (
 	durationFallbackMS = 200
 )
 
-var animationDuration = withEditor(func(k *kit, s slot, meta config.FieldMeta) control {
+var animationDuration = withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
 	if meta.Optional {
-		return newOptionalNumber(k, s, spinRange{lo: meta.Min, hi: meta.Max, step: durationStepMS}, durationFallbackMS)
+		return newOptionalNumber(k, numberSlot(s, meta.Kind), spinRange{lo: meta.Min, hi: meta.Max, step: durationStepMS}, durationFallbackMS)
 	}
-	return newSoftRange(k, s, meta, softSpan{hi: animationSliderMS, step: durationStepMS, unit: unitMilliseconds})
+	return newSoftRange(k, numberSlot(s, meta.Kind), meta, softSpan{hi: animationSliderMS, step: durationStepMS, unit: unitMilliseconds})
 })
 
 // animationSliderMS is the end of an animation duration's slider, past
@@ -425,10 +384,10 @@ const animationSliderMS = 2000
 // newOptionalSize is dropdown_size's size_control: the size editor over
 // an optional size, its spin empty and reading "Inherited" while unset; a
 // value typed or stepped (from a scale of 1) sets it, emptying it unsets.
-func newOptionalSize(k *kit, s slot, baseRem float64) *sizeEditor {
+func newOptionalSize(k *kit, s slot[config.Size], baseRem float64) *sizeEditor {
 	c := newSizeEditor(k, s, baseRem)
 	c.spin.SetOptional(locale.T().Get("settings-inherited"))
-	c.spin.OnCleared = s.unset
+	c.spin.OnCleared = func() { c.slot.clear(c) }
 	c.refresh()
 	return c
 }
@@ -436,7 +395,9 @@ func newOptionalSize(k *kit, s slot, baseRem float64) *sizeEditor {
 // dropdownSizeRows are dropdown_size_rows for the dropdown at path:
 // its optional width and height.
 func dropdownSizeRows(path string) []rowSpec {
-	size := withEditor(func(k *kit, s slot, _ config.FieldMeta) control { return newOptionalSize(k, s, 1) })
+	size := withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		return newOptionalSize(k, slotOf[config.Size](s), 1)
+	})
 	return []rowSpec{
 		field(path+".width", withKey("settings-dropdown-width"), size),
 		field(path+".height", withKey("settings-dropdown-height")),

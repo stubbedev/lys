@@ -53,16 +53,16 @@ func (n bindNames) known(name string) bool {
 	return slices.ContainsFunc(n.actions, func(a wmconfig.Action) bool { return a.Name == name })
 }
 
-// actionLabel is what the action text does, and whether lys-wm knows its
-// action; an unknown one reads as written.
-func (n bindNames) actionLabel(text string) (string, bool) {
+// actionLabel is what the action text does; an action lys-wm does not know
+// reads as written.
+func (n bindNames) actionLabel(text string) string {
 	a := splitAction(text)
 	if !n.known(a.name) {
-		return strings.TrimSpace(text), false
+		return strings.TrimSpace(text)
 	}
 	t := locale.T()
 	if app, ok := n.launches[a.argText()]; ok && a.name == execAction {
-		return t.Get("wm-action-launch", i18n.Str("app", app)), true
+		return t.Get("wm-action-launch", i18n.Str("app", app))
 	}
 	key := "wm-action-" + a.name
 	if !t.Has(key) {
@@ -73,24 +73,23 @@ func (n bindNames) actionLabel(text string) (string, bool) {
 		first, rest = a.args[0], strings.Join(a.args[1:], " ")
 	}
 	label := t.Get(key, i18n.Str("first", first), i18n.Str("args", a.argText()), i18n.Str("rest", rest))
-	return strings.TrimSpace(strings.ReplaceAll(label, emptyIsolate, "")), true
+	return strings.TrimSpace(strings.ReplaceAll(label, emptyIsolate, ""))
 }
 
 // bindLabel titles a bind: its own description, else what its action
 // does, else that it is a new shortcut, nothing set yet.
 func (n bindNames) bindLabel(item map[string]any) string {
-	if d, _ := item[descriptionKey].(string); strings.TrimSpace(d) != "" {
+	if d := valueText(item[descriptionKey]); strings.TrimSpace(d) != "" {
 		return d
 	}
-	if text, _ := item[actionKey].(string); strings.TrimSpace(text) != "" {
-		label, _ := n.actionLabel(text)
-		return label
+	if text := valueText(item[actionKey]); strings.TrimSpace(text) != "" {
+		return n.actionLabel(text)
 	}
 	return locale.T().Get("wm-binds-new")
 }
 
 func (n bindNames) unknown(item map[string]any) bool {
-	text, _ := item[actionKey].(string)
+	text := valueText(item[actionKey])
 	return strings.TrimSpace(text) != "" && !n.known(splitAction(text).name)
 }
 
@@ -121,12 +120,10 @@ func (o clashOwner) owner() string {
 
 // bindOwners are the chords of binds, each held by its bind, in mode
 // when they are a submap's.
-func bindOwners(items any, names *bindNames, mode string) []clashOwner {
-	list, _ := items.([]any)
-	out := make([]clashOwner, 0, len(list))
-	for _, it := range list {
-		m, _ := it.(map[string]any)
-		chord, _ := m[chordKey].(string)
+func bindOwners(binds []map[string]any, names *bindNames, mode string) []clashOwner {
+	out := make([]clashOwner, 0, len(binds))
+	for _, m := range binds {
+		chord := valueText(m[chordKey])
 		if strings.TrimSpace(chord) == "" {
 			continue
 		}
@@ -138,7 +135,10 @@ func bindOwners(items any, names *bindNames, mode string) []clashOwner {
 // submapOwners are the chords every submap binds, the submaps in name
 // order.
 func submapOwners(w *wmBackend, names *bindNames) []clashOwner {
-	submaps, _ := w.held(submapsKey).(map[string]any)
+	submaps, err := decodeModes(w.held(submapsKey))
+	if err != nil {
+		log.Printf("settings: read %s: %v", submapsKey, err)
+	}
 	var out []clashOwner
 	for _, mode := range slices.Sorted(maps.Keys(submaps)) {
 		out = append(out, bindOwners(submaps[mode], names, mode)...)
@@ -155,10 +155,7 @@ func normalBind(m map[string]any) map[string]any {
 	return out
 }
 
-func bindChord(m map[string]any) chordIdentity {
-	chord, _ := m[chordKey].(string)
-	return identifyChord(chord)
-}
+func bindChord(m map[string]any) chordIdentity { return identifyChord(valueText(m[chordKey])) }
 
 // bindDefaults are the built-in binds a bind can go back to, each read
 // once with its meaning beside it, chord and action, so going through a
@@ -174,14 +171,9 @@ type bindDefaults struct {
 	identities map[string]chordIdentity
 }
 
-func newBindDefaults(defaults []any) *bindDefaults {
-	b := &bindDefaults{held: map[chordIdentity]bool{}, identities: map[string]chordIdentity{}}
-	for _, d := range defaults {
-		m, ok := d.(map[string]any)
-		if !ok {
-			continue
-		}
-		b.builtIn = append(b.builtIn, m)
+func newBindDefaults(defaults []map[string]any) *bindDefaults {
+	b := &bindDefaults{builtIn: defaults, held: map[chordIdentity]bool{}, identities: map[string]chordIdentity{}}
+	for _, m := range defaults {
 		b.normal = append(b.normal, normalBind(m))
 		b.chords = append(b.chords, bindChord(m))
 		b.actions = append(b.actions, bindAction(m))
@@ -192,7 +184,7 @@ func newBindDefaults(defaults []any) *bindDefaults {
 // chordOf is the bind's chord as the clash check reads it, each chord
 // written read once.
 func (b *bindDefaults) chordOf(m map[string]any) chordIdentity {
-	chord, _ := m[chordKey].(string)
+	chord := valueText(m[chordKey])
 	id, ok := b.identities[chord]
 	if !ok {
 		id = identifyChord(chord)
@@ -294,7 +286,7 @@ func newBindAside(k *kit, names *bindNames) cardAside {
 
 func (a *bindAside) show(item map[string]any) {
 	a.unknown.SetVisible(a.names.unknown(item))
-	chord, _ := item[chordKey].(string)
+	chord := valueText(item[chordKey])
 	var labels []string
 	if strings.TrimSpace(chord) != "" {
 		labels = keys.WM.Labels(chord)

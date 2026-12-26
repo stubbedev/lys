@@ -85,7 +85,7 @@ func TestResettingAGroupsLastKeyKeepsTheGroupOn(t *testing.T) {
 	if got := k.wm.value("decoration.blur.specular.width"); got != int64(1) {
 		t.Errorf("the reset width reads %v, want lys-wm's 1", got)
 	}
-	if err := k.wm.slot("gaps.inner").set(int64(3)); err != nil {
+	if err := k.wm.place("gaps.inner").set(int64(3)); err != nil {
 		t.Fatal(err)
 	}
 	k.wm.reset("gaps.inner")
@@ -135,12 +135,9 @@ func TestThePreviewLightsTheRimSheenOnBlurredGlass(t *testing.T) {
 	}
 }
 
-func TestAGroupSwitchTakesOnlyOnOrOff(t *testing.T) {
+func TestAGroupSwitchWritesOnlyWhatTheConfigDoesNotSay(t *testing.T) {
 	wrote := false
-	s := groupSlot(slot{get: func() any { return nil }, set: func(any) error { wrote = true; return nil }, unset: func() { wrote = true }}, func() bool { return false })
-	if err := s.set("yes"); err == nil || wrote {
-		t.Errorf("a group set to %q wrote %v and said %v", "yes", wrote, err)
-	}
+	s := groupSlot(partPlace{read: func() (any, error) { return nil, nil }, write: func(any) error { wrote = true; return nil }, drop: func() error { wrote = true; return nil }, say: func(error) {}}, func() bool { return false })
 	if err := s.set(true); err != nil || !wrote {
 		t.Errorf("a group turned on wrote %v and said %v", wrote, err)
 	}

@@ -37,14 +37,14 @@ const (
 type dependentRow struct {
 	row       *fieldRow
 	on        rowCondition
-	value     slot
+	value     valuePlace
 	unmet     unmetCondition
 	governing *fieldRow
 }
 
 func (d dependentRow) hides() bool { return d.unmet == unmetHides }
 
-func (d dependentRow) holds() bool { return d.on.holds(d.value.get()) }
+func (d dependentRow) holds() bool { return d.on.holds(d.value) }
 
 // shownBox is a part of the page that shows or hides: a section's place
 // in it.
@@ -102,7 +102,7 @@ func (p *settingsPage) follow(row *fieldRow, be backend, c rowCondition, unmet u
 	if !c.set() {
 		return
 	}
-	p.dependent = append(p.dependent, dependentRow{row: row, on: c, value: be.slot(c.path), unmet: unmet})
+	p.dependent = append(p.dependent, dependentRow{row: row, on: c, value: be.place(c.path), unmet: unmet})
 }
 
 // governDependents finds, for each dependent row, the row editing the
@@ -131,18 +131,19 @@ type notifyingBackend struct {
 	changed func()
 }
 
-func (b notifyingBackend) slot(path string) slot {
-	s := b.backend.slot(path)
-	return slot{
-		get: s.get,
-		set: func(v any) error {
-			err := s.set(v)
-			b.changed()
-			return err
-		},
-		unset: func() {
-			s.unset()
-			b.changed()
-		},
-	}
+func (b notifyingBackend) place(path string) valuePlace {
+	return notifiedPlace{b.backend.place(path), b.changed}
 }
+
+type notifiedPlace struct {
+	valuePlace
+	changed func()
+}
+
+func (p notifiedPlace) told(err error) error {
+	p.changed()
+	return err
+}
+
+func (p notifiedPlace) set(v any) error { return p.told(p.valuePlace.set(v)) }
+func (p notifiedPlace) unset() error    { return p.told(p.valuePlace.unset()) }

@@ -103,14 +103,18 @@ func (r *lookReader) fail(path string, v any) {
 	}
 }
 
-func (r *lookReader) number(path string) float64 {
-	v := r.value(path)
-	if n, ok := numeric(v); ok {
-		return n
+// lookAt is the value at path as decode reads it, the zero T for one it
+// refuses.
+func lookAt[T any](r *lookReader, path string, decode func(any) (T, error)) T {
+	raw := r.value(path)
+	v, err := decode(raw)
+	if err != nil {
+		r.fail(path, raw)
 	}
-	r.fail(path, v)
-	return 0
+	return v
 }
+
+func (r *lookReader) number(path string) float64 { return lookAt(r, path, decodeAs[float64]) }
 
 func (r *lookReader) pixels(path string) int {
 	n := r.number(path)
@@ -130,114 +134,63 @@ func (r *lookReader) fraction(path string) float64 {
 	return n
 }
 
-func (r *lookReader) flag(path string) bool {
-	v := r.value(path)
-	on, ok := v.(bool)
-	if !ok {
-		r.fail(path, v)
-	}
-	return on
-}
+func (r *lookReader) flag(path string) bool { return lookAt(r, path, decodeAs[bool]) }
 
-func (r *lookReader) colourOf(path string, v any) render.Color {
-	text, _ := v.(string)
-	c, ok := r.colour(text)
+func (r *lookReader) colourOf(path, name string) render.Color {
+	c, ok := r.colour(name)
 	if !ok {
-		r.fail(path, v)
+		r.fail(path, name)
 	}
 	return c
 }
 
-func (r *lookReader) color(path string) render.Color { return r.colourOf(path, r.value(path)) }
+func (r *lookReader) color(path string) render.Color {
+	return r.colourOf(path, lookAt(r, path, decodeAs[string]))
+}
 
 func (r *lookReader) optionalColor(path string) (render.Color, bool) {
-	v := r.value(path)
-	if v == nil {
+	if r.value(path) == nil {
 		return 0, false
 	}
-	return r.colourOf(path, v), true
+	return r.color(path), true
 }
 
 func (r *lookReader) sides(path string) [4]int {
-	v := r.value(path)
-	switch v := v.(type) {
-	case []any:
-		if len(v) != len(sideKeys) {
-			break
+	var out [4]int
+	for i, px := range lookAt(r, path, decodeSides).px {
+		if px < 0 {
+			r.fail(path, r.value(path))
 		}
-		var out [4]int
-		for i, n := range v {
-			f := toFloat(n)
-			if f < 0 {
-				r.fail(path, v)
-			}
-			out[i] = int(math.Round(f))
-		}
-		return out
-	case nil:
-	default:
-		n := r.pixels(path)
-		return [4]int{n, n, n, n}
-	}
-	r.fail(path, v)
-	return [4]int{}
-}
-
-func (r *lookReader) pair(path string) [2]int {
-	v := r.value(path)
-	p, err := offsetPair(path, v)
-	if err != nil {
-		r.fail(path, v)
-	}
-	return [2]int{int(p[0]), int(p[1])}
-}
-
-func (r *lookReader) border(path string) borderLook {
-	v := r.value(path)
-	switch v := v.(type) {
-	case string:
-		return borderLook{colors: []render.Color{r.colourOf(path, v)}}
-	case map[string]any:
-		colors, _ := v["colors"].([]any)
-		if len(colors) == 0 {
-			break
-		}
-		out := borderLook{angle: toFloat(v["angle"])}
-		for _, c := range colors {
-			out.colors = append(out.colors, r.colourOf(path, c))
-		}
-		return out
-	}
-	r.fail(path, v)
-	return borderLook{}
-}
-
-func (r *lookReader) words(path string) []string {
-	v := r.value(path)
-	list, ok := v.([]any)
-	if !ok {
-		r.fail(path, v)
-		return nil
-	}
-	out := make([]string, 0, len(list))
-	for _, w := range list {
-		s, ok := w.(string)
-		if !ok {
-			r.fail(path, v)
-		}
-		out = append(out, s)
+		out[i] = int(math.Round(px))
 	}
 	return out
 }
 
+func (r *lookReader) pair(path string) [2]int {
+	o := lookAt(r, path, decodeOffset)
+	return [2]int{int(o[0]), int(o[1])}
+}
+
+func (r *lookReader) border(path string) borderLook {
+	b := lookAt(r, path, decodeBorder)
+	if len(b.colors) == 0 {
+		r.fail(path, r.value(path))
+	}
+	out := borderLook{angle: b.angle}
+	for _, c := range b.colors {
+		out.colors = append(out.colors, r.colourOf(path, c))
+	}
+	return out
+}
+
+func (r *lookReader) words(path string) []string { return lookAt(r, path, decodeAs[[]string]) }
+
 func (r *lookReader) side(path string) titlebarSide {
-	v := r.value(path)
-	name, _ := v.(string)
-	switch side := titlebarSide(name); side {
+	switch side := titlebarSide(lookAt(r, path, decodeAs[string])); side {
 	case buttonsLeft, buttonsRight:
 		return side
 	}
-	r.fail(path, v)
+	r.fail(path, r.value(path))
 	return buttonsRight
 }
 

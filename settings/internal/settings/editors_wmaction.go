@@ -33,7 +33,7 @@ const (
 type wmActionEditor struct {
 	*widget.Box
 	k        *kit
-	slot     slot
+	slot     slot[string]
 	names    bindNames
 	grammars map[string]argGrammar
 	pick     *widget.Button
@@ -48,7 +48,7 @@ type wmActionEditor struct {
 	written  string
 }
 
-func newWMActionEditor(k *kit, s slot, actions []wmconfig.Action) *wmActionEditor {
+func newWMActionEditor(k *kit, s slot[string], actions []wmconfig.Action) *wmActionEditor {
 	t := locale.T()
 	e := &wmActionEditor{Box: gapBox(widget.Column), k: k, slot: s, names: bindNames{actions: actions}, grammars: map[string]argGrammar{}}
 	for _, a := range actions {
@@ -96,8 +96,7 @@ func (e *wmActionEditor) choices() []choice {
 	}
 	entries := make([]entry, 0, len(e.names.actions))
 	for _, a := range e.names.actions {
-		label, _ := e.names.actionLabel(a.Name)
-		entries = append(entries, entry{choice{value: a.Name, label: label, group: a.Name}, e.names.category(map[string]any{actionKey: a.Name})})
+		entries = append(entries, entry{choice{value: a.Name, label: e.names.actionLabel(a.Name), group: a.Name}, e.names.category(map[string]any{actionKey: a.Name})})
 	}
 	slices.SortStableFunc(entries, func(x, y entry) int {
 		return cmp.Or(cmp.Compare(x.category, y.category), strings.Compare(x.label, y.label))
@@ -123,18 +122,18 @@ func (e *wmActionEditor) choose(name string) {
 
 func (e *wmActionEditor) write(text string) {
 	e.written = text
-	_ = e.slot.set(text)
+	e.slot.commit(e, text)
 	e.refresh()
 }
 
 func (e *wmActionEditor) refresh() {
-	text := e.slot.text()
+	text := e.slot.shown()
 	a := splitAction(text)
 	if text != e.written || a.name != e.name || e.form != formFields {
 		e.parse(a)
 	}
 	e.written = text
-	label, _ := e.names.actionLabel(text)
+	label := e.names.actionLabel(text)
 	if a.name == "" {
 		label = locale.T().Get("wm-action-pick")
 	}
@@ -208,16 +207,10 @@ func (e *wmActionEditor) add(lead widget.Widget, controls ...control) {
 }
 
 // argsText is the arguments as one text, the action's name kept.
-func (e *wmActionEditor) argsText() slot {
-	return slot{
-		get: func() any { return splitAction(e.slot.text()).argText() },
-		set: func(v any) error {
-			s, _ := v.(string)
-			e.write(strings.TrimSpace(e.name + " " + collapseSpaces(s)))
-			return nil
-		},
-		unset: func() { e.write(e.name) },
-	}
+func (e *wmActionEditor) argsText() slot[string] {
+	return keptSlot(func() string { return splitAction(e.slot.shown()).argText() }, func(args string) {
+		e.write(strings.TrimSpace(e.name + " " + collapseSpaces(args)))
+	})
 }
 
 func (e *wmActionEditor) store() {
@@ -235,43 +228,32 @@ func argLabel(key string) string {
 
 func (e *wmActionEditor) buildSlot(i int, s argSlot) {
 	if lits, ok := s.literals(); ok && s.optional && len(lits) == 1 {
-		on := slot{
-			get: func() any { return e.values[i].alt == 0 },
-			set: func(v any) error {
-				e.values[i] = slotValue{alt: -1}
-				if on, _ := v.(bool); on {
-					e.values[i] = s.choose(0)
-				}
-				e.store()
-				return nil
-			},
-			unset: func() {},
-		}
+		on := keptSlot(func() bool { return e.values[i].alt == 0 }, func(on bool) {
+			e.values[i] = slotValue{alt: -1}
+			if on {
+				e.values[i] = s.choose(0)
+			}
+			e.store()
+		})
 		e.add(e.k.label(argLabel(lits[0]), "action-arg-label"), newToggle(e.k, on))
 		return
 	}
 	keys := s.altKeys()
-	pick := slot{
-		get: func() any {
-			if e.values[i].alt < 0 {
-				return argOmitted
-			}
-			return argAltKey(s.alts[e.values[i].alt])
-		},
-		set: func(v any) error {
-			key, _ := v.(string)
-			e.values[i] = slotValue{alt: -1}
-			if j := slices.IndexFunc(s.alts, func(a argAlt) bool { return argAltKey(a) == key }); j >= 0 {
-				e.values[i] = s.choose(j)
-			}
-			e.store()
-			return nil
-		},
-		unset: func() {},
-	}
+	pick := keptSlot(func() string {
+		if e.values[i].alt < 0 {
+			return argOmitted
+		}
+		return argAltKey(s.alts[e.values[i].alt])
+	}, func(key string) {
+		e.values[i] = slotValue{alt: -1}
+		if j := slices.IndexFunc(s.alts, func(a argAlt) bool { return argAltKey(a) == key }); j >= 0 {
+			e.values[i] = s.choose(j)
+		}
+		e.store()
+	})
 	var controls []control
 	if len(keys) > 1 {
-		controls = append(controls, enumEditor(e.k, pick, argMeta(keys)))
+		controls = append(controls, newChoiceControl(e.k, pick, enumChoice(argMeta(keys))))
 	}
 	if alt := e.values[i].alt; alt >= 0 {
 		for j, w := range s.alts[alt] {
@@ -287,65 +269,43 @@ func (e *wmActionEditor) buildSlot(i int, s argSlot) {
 
 type holeAt struct{ slot, word, hole int }
 
-func (e *wmActionEditor) holeSlot(at holeAt, w argWord) slot {
+func (e *wmActionEditor) holeSlot(at holeAt, w argWord) slot[string] {
 	word := func() *wordValue { return &e.values[at.slot].words[at.word] }
-	return slot{
-		get: func() any { return word().holes[at.hole] },
-		set: func(v any) error {
-			wv := word()
-			wv.holes[at.hole] = asText(v)
-			wv.present = !w.optional || wv.holes[at.hole] != ""
-			e.store()
-			return nil
-		},
-		unset: func() {
-			wv := word()
-			wv.holes[at.hole] = ""
-			wv.present = !w.optional
-			e.store()
-		},
-	}
+	s := keptSlot(func() string { return word().holes[at.hole] }, func(text string) {
+		wv := word()
+		wv.holes[at.hole] = strings.TrimSpace(text)
+		wv.present = !w.optional || wv.holes[at.hole] != ""
+		e.store()
+	})
+	s.drop = func() error { return s.write("") }
+	s.say = e.slot.unread
+	return s
 }
 
-func asText(v any) string { s, _ := v.(string); return strings.TrimSpace(s) }
-
-func (textHole) control(k *kit, s slot, w argWord, hole argHole) control {
+func (textHole) control(k *kit, s slot[string], w argWord, hole argHole) control {
 	return placeholderText(k, s, w, hole)
 }
 
-func (restHole) control(k *kit, s slot, w argWord, hole argHole) control {
+func (restHole) control(k *kit, s slot[string], w argWord, hole argHole) control {
 	return placeholderText(k, s, w, hole)
 }
 
-func placeholderText(k *kit, s slot, w argWord, hole argHole) control {
+func placeholderText(k *kit, s slot[string], w argWord, hole argHole) control {
 	c := newText(k, s, w.optional)
 	c.SetPlaceholder(argLabel(string(hole)))
 	return c
 }
 
-func (commandHole) control(k *kit, s slot, _ argWord, _ argHole) control {
+func (commandHole) control(k *kit, s slot[string], _ argWord, _ argHole) control {
 	return newChoiceEditor(k, s, choiceSpec{list: fixed(), free: true, browse: (*kit).appCommandButton})
 }
 
-func (n numberHole) control(k *kit, s slot, _ argWord, _ argHole) control {
-	whole := n.bounds.digits == 0
-	return newNumber(k, slot{
-		get: func() any {
-			f, _ := strconv.ParseFloat(s.text(), 64)
-			if whole {
-				return int64(f)
-			}
-			return f
-		},
-		set: func(v any) error {
-			switch n := v.(type) {
-			case int64:
-				return s.set(strconv.FormatInt(n, 10))
-			case float64:
-				return s.set(strconv.FormatFloat(n, 'f', -1, 64))
-			}
-			return s.set("")
-		},
-		unset: s.unset,
-	}, n.bounds)
+func (n numberHole) control(k *kit, s slot[string], _ argWord, _ argHole) control {
+	number := mapped(s, func(text string) (float64, error) {
+		if text == "" {
+			return 0, nil
+		}
+		return strconv.ParseFloat(text, 64)
+	}, func(v float64) (string, error) { return strconv.FormatFloat(v, 'f', -1, 64), nil })
+	return newNumber(k, number, n.bounds)
 }

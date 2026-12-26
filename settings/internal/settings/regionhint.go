@@ -22,10 +22,10 @@ func followsRegion(regional string, words func(host, region.Prefs) (string, erro
 	follow := regionFollow{regional: regional, words: words}
 	return func(r *rowSpec) {
 		inner, path := r.editor, r.path
-		r.editor = func(k *kit, s slot, meta config.FieldMeta) control {
+		r.editor = func(k *kit, s valuePlace, meta config.FieldMeta) control {
 			c := inner
 			if c == nil {
-				c = func(k *kit, s slot, meta config.FieldMeta) control {
+				c = func(k *kit, s valuePlace, meta config.FieldMeta) control {
 					ctl, err := autoEditor(k, s, path, meta)
 					if err != nil {
 						log.Panicf("settings: %s: %v", path, err)
@@ -33,7 +33,7 @@ func followsRegion(regional string, words func(host, region.Prefs) (string, erro
 					return ctl
 				}
 			}
-			return newRegionHint(k, s, c(k, s, meta), follow)
+			return newRegionHint(k, slotOf[string](s), c(k, s, meta), follow)
 		}
 	}
 }
@@ -50,13 +50,13 @@ type regionFollow struct {
 type regionHint struct {
 	*widget.Box
 	k      *kit
-	slot   slot
+	slot   slot[string]
 	inner  control
 	hint   *inlineState
 	follow regionFollow
 }
 
-func newRegionHint(k *kit, s slot, inner control, follow regionFollow) *regionHint {
+func newRegionHint(k *kit, s slot[string], inner control, follow regionFollow) *regionHint {
 	h := &regionHint{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, slot: s, inner: inner, follow: follow}
 	h.hint = k.inlineState()
 	h.Append(inner, false)
@@ -71,7 +71,7 @@ func (h *regionHint) refresh() {
 }
 
 func (h *regionHint) show() {
-	if v, _ := h.slot.get().(string); v != h.follow.regional {
+	if h.slot.shown() != h.follow.regional {
 		h.hint.Clear()
 		return
 	}

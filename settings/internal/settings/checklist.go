@@ -26,14 +26,16 @@ type checklistSpec struct {
 	icon                                        string
 	read                                        func(k *kit) checkListing
 	keepOne                                     bool
-	label                                       func(value string) string
+	// slot is the list of what is checked, at the row's place.
+	slot  func(at valuePlace) slot[[]string]
+	label func(value string) string
 }
 
 func checklistRow(spec checklistSpec) rowOpt {
 	return func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			c := &checklist{k: k, slot: s, spec: spec}
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			c := &checklist{k: k, slot: spec.slot(s), spec: spec}
 			c.liveList = newLiveList(k, spec.readingKey, spec.reloadKey, func() { c.load() })
 			c.load()
 			return c
@@ -44,7 +46,7 @@ func checklistRow(spec checklistSpec) rowOpt {
 type checklist struct {
 	*liveList
 	k       *kit
-	slot    slot
+	slot    slot[[]string]
 	spec    checklistSpec
 	listing *checkListing
 }
@@ -69,28 +71,12 @@ func (c *checklist) show(l checkListing) {
 	c.refresh()
 }
 
-func stringsOf(v any) []string {
-	switch v := v.(type) {
-	case string:
-		return []string{v}
-	case []any:
-		out := make([]string, 0, len(v))
-		for _, p := range v {
-			if s, ok := p.(string); ok {
-				out = append(out, s)
-			}
-		}
-		return out
-	}
-	return nil
-}
-
 func (c *checklist) refresh() {
 	if c.listing == nil {
 		return
 	}
 	t := locale.T()
-	chosen := stringsOf(c.slot.get())
+	chosen := c.slot.shown()
 	c.clearRows()
 	for _, v := range chosen {
 		if !slices.ContainsFunc(c.listing.items, func(it checkItem) bool { return it.value == v }) {
@@ -128,14 +114,12 @@ func (c *checklist) itemRow(it checkItem, chosen []string) *settingRow {
 }
 
 func (c *checklist) choose(value string, on bool) {
-	chosen := slices.DeleteFunc(stringsOf(c.slot.get()), func(v string) bool { return v == value })
-	if on {
-		chosen = append(chosen, value)
-	}
-	out := make([]any, len(chosen))
-	for i, v := range chosen {
-		out[i] = v
-	}
-	_ = c.slot.set(out)
+	c.slot.change(c, func(chosen []string) []string {
+		chosen = slices.DeleteFunc(chosen, func(v string) bool { return v == value })
+		if on {
+			chosen = append(chosen, value)
+		}
+		return chosen
+	})
 	c.refresh()
 }

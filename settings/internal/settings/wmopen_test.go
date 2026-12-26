@@ -151,9 +151,7 @@ func TestALysWMChangeReadsTheFilesOffTheLoop(t *testing.T) {
 	k, w, _, files := wmKit(t, "gaps:\n  inner: 4\n")
 	q := &queuedLoop{}
 	q.attach(k)
-	if err := w.edit(wmconfig.Edit{Path: wmPath("gaps.inner"), Value: 8}); err != nil {
-		t.Fatal(err)
-	}
+	w.edit(wmconfig.Edit{Path: wmPath("gaps.inner"), Value: 8})
 	parses := w.parses
 	q.runOff()
 	writeFile(t, files.runtime, "gaps:\n  inner: 16\n")

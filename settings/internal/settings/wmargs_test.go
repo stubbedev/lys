@@ -137,8 +137,8 @@ func wmActionEditorOver(t *testing.T, action string) (*wmActionEditor, *string) 
 	actions := lysWMActions(t)
 	k := testKit(t, "")
 	stored := action
-	s := slot{get: func() any { return stored }, set: func(v any) error { stored, _ = v.(string); return nil }, unset: func() { stored = "" }}
-	return newWMActionEditor(k, s, actions), &stored
+	s := partPlace{read: func() (any, error) { return stored, nil }, write: func(v any) error { stored, _ = v.(string); return nil }, drop: func() error { stored = ""; return nil }, say: func(error) {}}
+	return newWMActionEditor(k, slotOf[string](s), actions), &stored
 }
 
 func TestAnActionsArgumentsArePickedFromItsForm(t *testing.T) {

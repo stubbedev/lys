@@ -15,7 +15,9 @@ func cyclingReveal(path string, rows ...rowSpec) rowSpec {
 	return rowSpec{
 		path: path, key: "settings-wallpaper-cycling-options", fullWidth: true, action: true, nested: rows,
 		shownWhen: rowCondition{path: path, holds: valueNot("")},
-		editor:    func(k *kit, s slot, _ config.FieldMeta) control { return newCyclingOptions(k, s, rows) },
+		editor: func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newCyclingOptions(k, slotOf[string](s), rows)
+		},
 	}
 }
 
@@ -23,11 +25,11 @@ func cyclingReveal(path string, rows ...rowSpec) rowSpec {
 // is not empty.
 type cyclingOptions struct {
 	*widget.Box
-	slot slot
+	slot slot[string]
 	rows []*fieldRow
 }
 
-func newCyclingOptions(k *kit, s slot, specs []rowSpec) *cyclingOptions {
+func newCyclingOptions(k *kit, s slot[string], specs []rowSpec) *cyclingOptions {
 	g := &cyclingOptions{Box: widget.NewBox(widget.Column, 0, 0), slot: s}
 	for _, rs := range specs {
 		row := newFieldRow(k, k.store, rs)
@@ -39,10 +41,7 @@ func newCyclingOptions(k *kit, s slot, specs []rowSpec) *cyclingOptions {
 
 func (g *cyclingOptions) nestedRows() []*fieldRow { return g.rows }
 
-func (g *cyclingOptions) showsNested() bool {
-	dir, _ := g.slot.get().(string)
-	return dir != ""
-}
+func (g *cyclingOptions) showsNested() bool { return g.slot.shown() != "" }
 
 func (g *cyclingOptions) refresh() {
 	for _, r := range g.rows {
@@ -50,4 +49,6 @@ func (g *cyclingOptions) refresh() {
 	}
 }
 
-var monitorWallpaperRow = withEditor(func(k *kit, s slot, _ config.FieldMeta) control { return newMonitorWallpapers(k, s) })
+var monitorWallpaperRow = withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+	return newMonitorWallpapers(k, slotOf[[]map[string]any](s))
+})

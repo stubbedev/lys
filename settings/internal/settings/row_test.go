@@ -24,8 +24,8 @@ func problemText(r *settingRow) string {
 func TestRowSaysWhyAValueWasRefused(t *testing.T) {
 	k := testKit(t, "")
 	const path = "styling.palette.bg"
-	row := newFieldRow(k, k.store, field(path, withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-		return newText(k, s, false)
+	row := newFieldRow(k, k.store, field(path, withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+		return newText(k, slotOf[string](s), false)
 	})))
 	entry := row.ctl.(*text)
 	if row.problem != nil {
@@ -56,7 +56,7 @@ func TestRowSaysWhyAValueWasRefused(t *testing.T) {
 func TestTextCommitsWhenItLosesTheKeys(t *testing.T) {
 	k := testKit(t, "")
 	const path = "modules.screenshot.label"
-	entry := newText(k, pathSlot(k.store, path), false)
+	entry := newText(k, slotAt[string](k.store, path), false)
 	other := widget.NewSwitch(false)
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.Append(entry, false)
@@ -100,7 +100,7 @@ func TestNarrowRangesGetSlidersThatWriteWhatTheyShow(t *testing.T) {
 	if floats != 0.12 || frac.ValueLabel().Text() != "0.12" {
 		t.Errorf("a float slider wrote %#v showing %q", floats, frac.ValueLabel().Text())
 	}
-	wide, err := autoEditor(k, slot{get: func() any { return int64(0) }}, "x", config.FieldMeta{Kind: config.FieldInt, Min: 0, Max: sliderSpan + 1})
+	wide, err := autoEditor(k, placeHolding(int64(0)), "x", config.FieldMeta{Kind: config.FieldInt, Min: 0, Max: sliderSpan + 1})
 	if _, ok := wide.(*number); err != nil || !ok {
 		t.Errorf("a range wider than a slider takes %T (%v), want the spin button", wide, err)
 	}
@@ -108,7 +108,7 @@ func TestNarrowRangesGetSlidersThatWriteWhatTheyShow(t *testing.T) {
 
 func autoSlider(t *testing.T, k *kit, meta config.FieldMeta, stored *any) *slider {
 	t.Helper()
-	s := slot{get: func() any { return *stored }, set: func(v any) error { *stored = v; return nil }}
+	s := partPlace{read: func() (any, error) { return *stored, nil }, write: func(v any) error { *stored = v; return nil }}
 	c, err := autoEditor(k, s, "x", meta)
 	sl, ok := c.(*slider)
 	if err != nil || !ok {
@@ -120,7 +120,7 @@ func autoSlider(t *testing.T, k *kit, meta config.FieldMeta, stored *any) *slide
 func TestAnUnsetOptionalFractionInheritsUntilOverridden(t *testing.T) {
 	k := testKit(t, "")
 	var stored any
-	s := slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() { stored = nil }}
+	s := memoryPlace(&stored, nil)
 	c, err := autoEditor(k, s, "x", config.FieldMeta{Kind: config.FieldFloat, Min: -1, Max: 1, Optional: true})
 	opt, ok := c.(*optionalNumber)
 	if err != nil || !ok {
@@ -159,7 +159,7 @@ func TestSmallEnumsAreSegmentedControls(t *testing.T) {
 	k := testKit(t, "")
 	var stored any = "b"
 	writes := 0
-	s := slot{get: func() any { return stored }, set: func(v any) error { stored = v; writes++; return nil }}
+	s := partPlace{read: func() (any, error) { return stored, nil }, write: func(v any) error { stored = v; writes++; return nil }}
 	c, err := autoEditor(k, s, "x", config.FieldMeta{Kind: config.FieldEnum, Variants: []string{"a", "b", "c"}})
 	cc, ok := c.(*choiceControl)
 	if err != nil || !ok || cc.pick.segments == nil {

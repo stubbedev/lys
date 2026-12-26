@@ -268,7 +268,7 @@ func TestAWorkspaceMapEntrySpacesItsFieldsEvenly(t *testing.T) {
 	k := testKit(t, "")
 	const path = "modules.workspaces.workspace-map"
 	_ = k.store.set(path, map[string]any{"1": map[string]any{"label": "one"}})
-	c := fieldControl(k, k.store, field(path, workspaceStyleMap)).(*listEditor)
+	c := fieldControl(k, k.store, field(path, workspaceStyleMap)).(*listEditor[workspaceStyle])
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.Append(c, false)
 	styledLayOut(k, root, 700)

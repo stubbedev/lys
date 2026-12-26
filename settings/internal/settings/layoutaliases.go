@@ -13,13 +13,13 @@ const listLayoutNames = "keyboard-layout-name"
 // xkb layouts and variants, with lys-wm's own layouts always listed.
 var layoutAliasRow = func(r *rowSpec) {
 	r.fullWidth = true
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
+	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
 		var configured []string
 		if k.parts.wm {
 			configured = layoutCodes(wmKeyboard(k))
 		}
 		all := k.lists[listLayoutNames]
-		return newChoiceListEditor(k, s, func() []choice { return pinLayouts(all(), configured) }, namedChoices)
+		return newChoiceListEditor(k, namedChoices.slot(s), func() []choice { return pinLayouts(all(), configured) }, namedChoices)
 	}
 }
 

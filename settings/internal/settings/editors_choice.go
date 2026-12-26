@@ -81,13 +81,14 @@ func fixed(values ...string) lister {
 	}
 }
 
+// shellDefault is the default text of the command field at path, "" for
+// none.
 func shellDefault(path string) string {
 	v, err := config.DefaultValue(path)
 	if err != nil {
 		return ""
 	}
-	s, _ := config.Plain(v).(string)
-	return s
+	return valueText(config.Plain(v))
 }
 
 // commandChoices are what a command field offers besides a command of
@@ -121,45 +122,45 @@ func commandsFor(path string) []choice {
 	return out
 }
 
-func semanticEditor(k *kit, s slot, path string, meta config.FieldMeta) (control, bool) {
+func semanticEditor(k *kit, s valuePlace, path string, meta config.FieldMeta) (control, bool) {
 	if meta.Kind != config.FieldText {
 		return nil, false
 	}
 	switch meta.Type {
 	case "StrftimeFormat":
-		return newLabelBuilder(k, s, meta.Optional, strftimeParts()), true
+		return newLabelBuilder(k, slotOf[string](s), meta.Optional, strftimeParts()), true
 	case "Secret":
-		return newSecretEditor(k, s, meta.Optional), true
+		return newSecretEditor(k, slotOf[string](s), meta.Optional), true
 	case "Directory":
-		return newFolderEditor(k, s), true
+		return newFolderEditor(k, slotOf[string](s)), true
 	case "Command":
 		if len(meta.Placeholders) > 0 {
-			return newLabelBuilder(k, s, meta.Optional, placeholderFormat(meta.Placeholders)), true
+			return newLabelBuilder(k, slotOf[string](s), meta.Optional, placeholderFormat(meta.Placeholders)), true
 		}
-		return newChoiceEditor(k, s, choiceSpec{list: fixedChoices(commandsFor(path)), free: true, unset: optionalUnset(meta.Optional), browse: (*kit).appCommandButton}), true
+		return newChoiceEditor(k, slotOf[string](s), choiceSpec{list: fixedChoices(commandsFor(path)), free: true, unset: optionalUnset(meta.Optional), browse: (*kit).appCommandButton}), true
 	case "BitwardenServer":
-		return newChoiceEditor(k, s, choiceSpec{list: fixed(bitwardenServers...), free: true}), true
+		return newChoiceEditor(k, slotOf[string](s), choiceSpec{list: fixed(bitwardenServers...), free: true}), true
 	case "IdleTimeout":
-		return newIdleTimes(k, s), true
+		return newIdleTimes(k, idleTimeSlot(s)), true
 	case wmschema.Color:
-		return wmColorEditor(k, s, meta.Optional), true
+		return wmColorEditor(k, slotOf[string](s), meta.Optional), true
 	case wmschema.FontFile:
-		return newWMFontEditor(k, s), true
+		return newWMFontEditor(k, slotOf[string](s)), true
 	case wmschema.Chord:
-		return newChordEditor(k, s), true
+		return newChordEditor(k, slotOf[string](s)), true
 	case wmschema.Command:
-		return newChoiceEditor(k, s, choiceSpec{list: k.appCommands, unset: optionalUnset(meta.Optional)}), true
+		return newChoiceEditor(k, slotOf[string](s), choiceSpec{list: k.appCommands, unset: optionalUnset(meta.Optional)}), true
 	case wmschema.Action:
 		f, _ := k.wm.fieldOf(path)
-		return newWMActionEditor(k, s, f.Actions), true
+		return newWMActionEditor(k, slotOf[string](s), f.Actions), true
 	}
 	if len(meta.Placeholders) > 0 && meta.Markup {
 		f := placeholderFormat(meta.Placeholders)
 		f.markup = true
-		return newFormatEditor(k, s, meta.Optional, f), true
+		return newFormatEditor(k, slotOf[string](s), meta.Optional, f), true
 	}
 	if len(meta.Placeholders) > 0 {
-		return newLabelBuilder(k, s, meta.Optional, placeholderFormat(meta.Placeholders)), true
+		return newLabelBuilder(k, slotOf[string](s), meta.Optional, placeholderFormat(meta.Placeholders)), true
 	}
 	list, ok := k.lists[meta.Type]
 	if !ok {
@@ -177,9 +178,9 @@ func semanticEditor(k *kit, s slot, path string, meta config.FieldMeta) (control
 			return strings.Contains(current, "/") || hasValue(items, current)
 		}
 	case "AudioSource":
-		return audioSourceEditor(k, s, spec), true
+		return audioSourceEditor(k, slotOf[string](s), spec), true
 	}
-	return newChoiceEditor(k, s, spec), true
+	return newChoiceEditor(k, slotOf[string](s), spec), true
 }
 
 func wmSibling(k *kit, path, key string) string {
@@ -188,13 +189,12 @@ func wmSibling(k *kit, path, key string) string {
 	}
 	keys := wmPath(path)
 	keys[len(keys)-1] = key
-	v, _ := k.wm.value(strings.Join(keys, ".")).(string)
-	return v
+	return slotAt[string](k.wm, strings.Join(keys, ".")).shown()
 }
 
 func programRow(list string) rowOpt {
-	return withEditor(func(k *kit, s slot, meta config.FieldMeta) control {
-		return newChoiceEditor(k, s, choiceSpec{list: k.lists[list], special: meta.Variants, free: true, unset: optionalUnset(meta.Optional), browse: (*kit).appCommandButton})
+	return withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
+		return newChoiceEditor(k, slotOf[string](s), choiceSpec{list: k.lists[list], special: meta.Variants, free: true, unset: optionalUnset(meta.Optional), browse: (*kit).appCommandButton})
 	})
 }
 
@@ -211,12 +211,12 @@ var screenReaders = []choice{{value: "orca", label: "Orca"}}
 // screenReaderRow is the greeter's screen reader: the installed ones
 // listed, each read by its name, and a program no list holds marked as
 // not found.
-var screenReaderRow = withEditor(func(k *kit, s slot, meta config.FieldMeta) control {
+var screenReaderRow = withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
 	installed := func() []choice {
 		programs := k.lists["Program"]()
 		return slices.DeleteFunc(slices.Clone(screenReaders), func(c choice) bool { return !hasValue(programs, c.value) })
 	}
-	return newChoiceEditor(k, namedValues(s, screenReaders), choiceSpec{
+	return newChoiceEditor(k, namedValues(slotOf[string](s), screenReaders), choiceSpec{
 		list:  installed,
 		unset: optionalUnset(meta.Optional),
 		known: func(current string, items []choice) bool {
@@ -227,24 +227,18 @@ var screenReaderRow = withEditor(func(k *kit, s slot, meta config.FieldMeta) con
 
 // namedValues is s as a field reads and types it: a value names lists
 // by its name, which the field writes back as the value.
-func namedValues(s slot, names []choice) slot {
-	return slot{
-		get: func() any {
-			v, _ := s.get().(string)
-			if i := slices.IndexFunc(names, func(c choice) bool { return c.value == v }); i >= 0 {
-				return names[i].label
-			}
-			return s.get()
-		},
-		set: func(v any) error {
-			text, _ := v.(string)
-			if i := slices.IndexFunc(names, func(c choice) bool { return c.label == text }); i >= 0 {
-				return s.set(names[i].value)
-			}
-			return s.set(v)
-		},
-		unset: s.unset,
-	}
+func namedValues(s slot[string], names []choice) slot[string] {
+	return mapped(s, func(v string) (string, error) {
+		if i := slices.IndexFunc(names, func(c choice) bool { return c.value == v }); i >= 0 {
+			return names[i].label, nil
+		}
+		return v, nil
+	}, func(text string) (string, error) {
+		if i := slices.IndexFunc(names, func(c choice) bool { return c.label == text }); i >= 0 {
+			return names[i].value, nil
+		}
+		return text, nil
+	})
 }
 
 type choiceSpec struct {
@@ -297,7 +291,7 @@ func (u unsetValue) label() string {
 type choiceEditor struct {
 	*widget.Box
 	k       *kit
-	slot    slot
+	slot    slot[string]
 	spec    choiceSpec
 	combo   *widget.ComboboxEntry
 	entry   *text
@@ -328,29 +322,23 @@ func specialLabel(v string) string {
 // specialsByLabel is s as a choice's field reads and types it: a special
 // value (auto, primary) by its label, which the field writes back as the
 // value.
-func specialsByLabel(s slot, specials []string) slot {
-	return slot{
-		get: func() any {
-			v, _ := s.get().(string)
-			if v != "" && slices.Contains(specials, v) {
-				return specialLabel(v)
+func specialsByLabel(s slot[string], specials []string) slot[string] {
+	return mapped(s, func(v string) (string, error) {
+		if v != "" && slices.Contains(specials, v) {
+			return specialLabel(v), nil
+		}
+		return v, nil
+	}, func(text string) (string, error) {
+		for _, sp := range specials {
+			if sp != "" && text == specialLabel(sp) {
+				return sp, nil
 			}
-			return s.get()
-		},
-		set: func(v any) error {
-			text, _ := v.(string)
-			for _, sp := range specials {
-				if sp != "" && text == specialLabel(sp) {
-					return s.set(sp)
-				}
-			}
-			return s.set(v)
-		},
-		unset: s.unset,
-	}
+		}
+		return text, nil
+	})
 }
 
-func newChoiceEditor(k *kit, s slot, spec choiceSpec) *choiceEditor {
+func newChoiceEditor(k *kit, s slot[string], spec choiceSpec) *choiceEditor {
 	c := &choiceEditor{Box: gapBox(widget.Row), k: k, slot: s, spec: spec, combo: widget.NewComboboxEntry(widget.TextFace{Font: k.face, Px: k.textPx()}), unknown: k.unknownBadge()}
 	c.combo.Entry().SetTextWidth(widget.GTKTextWidth())
 	c.combo.SetSearchPlaceholder(locale.T().Get("settings-choice-search"))
@@ -417,7 +405,7 @@ func hasValue(items []choice, v string) bool {
 // refreshUnknown marks a value no list holds and offers the choices
 // the value calls for.
 func (c *choiceEditor) refreshUnknown() {
-	current := c.slot.text()
+	current := c.slot.shown()
 	unknown := c.listed && !c.isKnown(current)
 	c.unknown.SetVisible(unknown)
 	c.combo.SetOptions(c.options(current, unknown)...)
@@ -490,9 +478,11 @@ func choiceRow(k *kit, o choice) *widget.Box {
 // pick writes the value picked from the list or browsed for; a refused
 // one stays in the field, marked unsaved.
 func (c *choiceEditor) pick(v string) {
+	write := func() error { return c.slot.set(v) }
 	if c.spec.unset != unsetRefused && v == "" {
-		c.slot.unset()
-	} else if c.slot.set(v) != nil {
+		write = c.slot.unset
+	}
+	if write() != nil {
 		return
 	}
 	c.entry.badge.SetVisible(false)
@@ -687,7 +677,7 @@ var formatSampleTime = barview.SampleTime
 type formatEditor struct {
 	*widget.Box
 	k       *kit
-	slot    slot
+	slot    slot[string]
 	kind    formatKind
 	entry   *text
 	open    *widget.Button
@@ -695,7 +685,7 @@ type formatEditor struct {
 	picker  *searchPicker
 }
 
-func newFormatEditor(k *kit, s slot, optional bool, kind formatKind) *formatEditor {
+func newFormatEditor(k *kit, s slot[string], optional bool, kind formatKind) *formatEditor {
 	c := &formatEditor{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, slot: s, kind: kind, entry: newText(k, s, optional)}
 	icon, tip := symbolic.Plus, "settings-format-insert"
 	if len(kind.insert) == 0 {
@@ -802,7 +792,7 @@ func (c *formatEditor) options() []choice {
 		return c.kind.insert
 	}
 	out := make([]choice, 0, len(c.kind.presets)+1)
-	if current := c.slot.text(); current != "" && !slices.Contains(c.kind.presets, current) {
+	if current := c.slot.shown(); current != "" && !slices.Contains(c.kind.presets, current) {
 		out = append(out, choice{value: current, label: c.kind.label(current), group: current})
 	}
 	for _, p := range c.kind.presets {
@@ -828,7 +818,7 @@ func (c *formatEditor) pick(v string) {
 	c.refresh()
 }
 
-func newSecretEditor(k *kit, s slot, optional bool) *text {
+func newSecretEditor(k *kit, s slot[string], optional bool) *text {
 	c := newText(k, s, optional)
 	c.SetEcho(widget.EchoPassword)
 	c.SetPlaceholder(locale.T().Get("settings-secret-placeholder"))
@@ -843,28 +833,21 @@ func wmPalette(k *kit) map[string]render.Color {
 	if k.wm == nil {
 		return out
 	}
-	builtIn, _ := k.wm.defaultOf("palette")
-	own, _ := k.wm.value("palette").(map[string]any)
+	own := slotAt[map[string]any](k.wm, palettePath).shown()
 	add := func(names map[string]any) {
 		for name, v := range names {
-			hex, _ := v.(string)
-			if c, ok := styling.ParseHex(hex); ok {
+			if c, ok := styling.ParseHex(valueText(v)); ok {
 				out[name] = c
 			}
 		}
 	}
-	add(asMap(builtIn))
+	add(builtInAs[map[string]any](k.wm, palettePath))
 	shell := k.palette()
 	if c, ok := shell.Token(config.TokenAccent); ok {
 		out[wmschema.AccentColor] = c
 	}
 	add(own)
 	return out
-}
-
-func asMap(v any) map[string]any {
-	m, _ := v.(map[string]any)
-	return m
 }
 
 // wmColorRGB is the colour a lys-wm colour value names: a hex, or a name
@@ -878,8 +861,9 @@ func wmColorRGB(k *kit, value string) (render.Color, bool) {
 }
 
 func audioSources() []choice {
-	sources, ok := audioDaemonSources()
-	if !ok {
+	sources, err := audioDaemonSources()
+	if err != nil {
+		log.Printf("settings: the audio sources: %v", err)
 		return nil
 	}
 	out := make([]choice, 0, len(sources))

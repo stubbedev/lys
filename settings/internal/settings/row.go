@@ -185,6 +185,16 @@ func notSaved(err error) rowProblem {
 	return rowProblem{summary: locale.T().Get("settings-row-not-saved"), err: err}
 }
 
+// notReset is the problem of a reset that failed with err.
+func notReset(err error) rowProblem {
+	return rowProblem{summary: locale.T().Get("settings-row-not-reset"), err: err}
+}
+
+// notRead is the problem of a stored value the row's control cannot show.
+func notRead(err error) rowProblem {
+	return rowProblem{summary: locale.T().Get("settings-row-unreadable"), err: err}
+}
+
 // problemLine is the row's problem line, made and placed under its text
 // the first time it is asked for.
 func (r *settingRow) problemLine() *inlineState {
@@ -222,27 +232,33 @@ type fieldRow struct {
 	reset resetButton
 	// action is the row's RowBehavior::Action.
 	action bool
+	// unread is why the control could not show the value held, until it is
+	// read again.
+	unread error
 }
 
 // newFieldRow is the row for spec with its field's control, whose refused
 // writes the row reports under its label. A row with a vet writes a value,
 // its reset's included, only once the vet passed it.
 func newFieldRow(k *kit, be backend, spec rowSpec) *fieldRow {
-	var r *fieldRow
-	report := func(err error) {
-		if r != nil {
-			r.showProblem(notSaved(err))
-		}
-	}
+	reports := &rowReports{}
+	reporting := reportingBackend{be, reports}
 	if spec.vet == nil {
-		r = newSettingRow(k, be, spec, fieldControl(k, reportingBackend{be, report}, spec))
+		r := newSettingRow(k, be, spec, fieldControl(k, reporting, spec))
+		reports.to(r)
 		return r
 	}
 	v := &vetter{k: k, check: func(ctx context.Context, value any) rowProblem { return spec.vet(ctx, k, value) }}
-	vetted := vettingBackend{reportingBackend{be, report}, v}
-	r = newSettingRow(k, vetted, spec, fieldControl(k, vetted, spec))
-	v.row = r
-	return r
+	vetted := vettingBackend{reporting, v}
+	v.row = newSettingRow(k, vetted, spec, fieldControl(k, vetted, spec))
+	reports.to(v.row)
+	return v.row
+}
+
+// cannotRead says the row's control does not show the value held.
+func (r *fieldRow) cannotRead(err error) {
+	r.unread = err
+	r.showProblem(notRead(err))
 }
 
 // newSettingRow is the row for spec around ctl, its reset button ahead
@@ -267,7 +283,9 @@ func newSettingRow(k *kit, be backend, spec rowSpec, ctl control) *fieldRow {
 			d.discardDraft()
 		}
 		r.showProblem(rowProblem{})
-		be.reset(spec.path)
+		if err := be.reset(spec.path); err != nil {
+			r.showProblem(notReset(err))
+		}
 	})
 	fit := controlFit(ctl)
 	if spec.fullWidth {
@@ -301,6 +319,10 @@ func newSettingRow(k *kit, be backend, spec rowSpec, ctl control) *fieldRow {
 // refresh re-reads the source and the control's value.
 func (r *fieldRow) refresh() {
 	r.refreshSource()
+	if r.unread != nil {
+		r.unread = nil
+		r.showProblem(rowProblem{})
+	}
 	r.ctl.refresh()
 }
 

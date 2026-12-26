@@ -8,6 +8,7 @@
 package settings
 
 import (
+	"fmt"
 	"log"
 	"reflect"
 
@@ -25,27 +26,42 @@ type store struct {
 
 func newStore(svc *config.Service) store { return store{svc: svc, writer: config.NewWriter(svc)} }
 
-// value is the effective value at path, plain; nil for an unset
+// read is the effective value at path, plain; nil for an unset
 // optional.
-func (s store) value(path string) any {
+func (s store) read(path string) (any, error) {
 	leaf, sub, ok := config.LeafPath(path)
 	if !ok {
-		log.Printf("settings: %s names no config field", path)
-		return nil
+		return nil, fmt.Errorf("settings: %s names no config field", path)
 	}
 	v, err := s.svc.GetByPath(leaf)
 	if err != nil {
 		if m, ok := config.Field(path); ok && m.Optional {
-			return nil // unset: the encoding leaves it out
+			return nil, nil // unset: the encoding leaves it out
 		}
-		log.Printf("settings: %s: %v", path, err)
-		return nil
+		return nil, fmt.Errorf("settings: read %s: %w", path, err)
 	}
-	v = config.Plain(v)
-	if sub != "" {
-		v, _ = config.PathValue(v, sub)
+	return fieldOf(config.Plain(v), sub), nil
+}
+
+// value is read, a path that cannot be read logged and nil.
+func (s store) value(path string) any {
+	v, err := s.read(path)
+	if err != nil {
+		log.Print(err)
 	}
 	return v
+}
+
+// fieldOf is the field at sub of a plain value struct, nil for an unset
+// one, and v itself for no sub.
+func fieldOf(v any, sub string) any {
+	if sub == "" {
+		return v
+	}
+	if held, set := config.PathValue(v, sub); set {
+		return held
+	}
+	return nil
 }
 
 // set writes a runtime override; a value the field rejects is logged
@@ -68,11 +84,14 @@ func (s store) update(path string, next func() any) error {
 // reset puts the setting at path back to its default: the runtime
 // override drops, and where the config declares another value, an override
 // holding the default takes its place.
-func (s store) reset(path string) {
-	s.dropOverride(path)
-	if d := s.defaultValue(path); d != nil && !s.isDefault(path) {
-		_ = s.set(path, d)
+func (s store) reset(path string) error {
+	if err := s.dropOverride(path); err != nil {
+		return err
 	}
+	if d := s.defaultValue(path); d != nil && !s.isDefault(path) {
+		return s.set(path, d)
+	}
+	return nil
 }
 
 // defaultValue is the built-in value at path, plain; nil for an optional
@@ -86,11 +105,7 @@ func (s store) defaultValue(path string) any {
 	if err != nil {
 		return nil
 	}
-	v := config.Plain(d)
-	if sub != "" {
-		v, _ = config.PathValue(v, sub)
-	}
-	return v
+	return fieldOf(config.Plain(d), sub)
 }
 
 // isDefault reports whether the setting at path holds its default.
@@ -101,24 +116,24 @@ func (s store) isDefault(path string) bool {
 // dropOverride drops the runtime override at path. A field of a value
 // struct takes what the config file sets, or else the default; without an
 // override of the struct there is nothing to drop.
-func (s store) dropOverride(path string) {
+func (s store) dropOverride(path string) error {
 	if _, err := s.svc.ResetByPath(path); err != nil {
 		log.Printf("settings: reset %s: %v", path, err)
-		return
+		return err
 	}
 	s.save()
+	return nil
 }
 
 // unset clears an optional field (a None). A leaf's runtime override
 // drops, which is where a runtime None lands once runtime.yaml
 // (which cannot hold one) is read back; a value struct's field leaves
 // the struct.
-func (s store) unset(path string) {
+func (s store) unset(path string) error {
 	if _, sub, _ := config.LeafPath(path); sub != "" {
-		_ = s.set(path, nil)
-		return
+		return s.set(path, nil)
 	}
-	s.dropOverride(path)
+	return s.dropOverride(path)
 }
 
 // resetAll drops every runtime override (perform_reset_all).
@@ -197,8 +212,8 @@ func runtimeSource(inConfig bool) sourceInfo {
 // package, lys-wm's through its config file.
 type backend interface {
 	field(path string) (config.FieldMeta, bool)
-	slot(path string) slot
-	reset(path string)
+	place(path string) valuePlace
+	reset(path string) error
 	defaultOf(path string) (any, bool)
 	source(path string) sourceInfo
 }
@@ -212,7 +227,20 @@ func (s store) defaultOf(path string) (any, bool) {
 
 func (s store) field(path string) (config.FieldMeta, bool) { return config.Field(path) }
 
-func (s store) slot(path string) slot { return pathSlot(s, path) }
+func (s store) place(path string) valuePlace {
+	return storePlace{store: s, path: path}
+}
+
+// storePlace is the setting at path of lys-shell's config.
+type storePlace struct {
+	store store
+	path  string
+}
+
+func (p storePlace) get() (any, error) { return p.store.read(p.path) }
+func (p storePlace) set(v any) error   { return p.store.set(p.path, v) }
+func (p storePlace) unset() error      { return p.store.unset(p.path) }
+func (p storePlace) unread(err error)  { logUnread(p.path, err) }
 
 // source is the row state at path, the reset live while the value is not
 // the default and something can bring it back: an override to drop, or a
@@ -222,24 +250,4 @@ func (s store) source(path string) sourceInfo {
 	leaf, _, _ := config.LeafPath(path)
 	info.reset = !s.isDefault(path) && (s.defaultValue(path) != nil || s.svc.Source(leaf) == config.SourceRuntime)
 	return info
-}
-
-// slot is where an editor reads and writes its value: a config path,
-// or one item of a list editor (written back with the whole list).
-type slot struct {
-	get func() any
-	set func(any) error
-	// unset clears an optional value (store.unset, or the item's key).
-	unset func()
-}
-
-// pathSlot is the value at a config path.
-func pathSlot(s store, path string) slot {
-	return slot{get: func() any { return s.value(path) }, set: func(v any) error { return s.set(path, v) }, unset: func() { s.unset(path) }}
-}
-
-// text is the slot's value as a string ("" for anything else).
-func (s slot) text() string {
-	v, _ := s.get().(string)
-	return v
 }

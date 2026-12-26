@@ -102,7 +102,7 @@ func TestACurveShapeOfNeitherFormIsKeptAndMarked(t *testing.T) {
 func TestANewCurveStartsAsTheFirstBuiltInBezier(t *testing.T) {
 	c, _, _ := curveCards(t, "")
 	item := c.spec.blank()
-	if p, ok := bezierPoints(item[bezierKey]); !ok || p != [4]float64{0.25, 0.1, 0.25, 1} {
+	if p, err := decodeBezier(item[bezierKey]); err != nil || p != [4]float64{0.25, 0.1, 0.25, 1} {
 		t.Fatalf("a new curve is %v", item)
 	}
 }
@@ -134,7 +134,7 @@ func TestAnEventTableWritesInsideItsEventAndKeepsTheRest(t *testing.T) {
 	if text := fileText(t, files.runtime); strings.Contains(text, "workspaces:") {
 		t.Errorf("clearing the event's last key left %q", text)
 	}
-	if got := w.value("animations.events"); asMap(got)["mystery"] == nil {
+	if got := slotAt[map[string]any](w, "animations.events").shown(); got["mystery"] == nil {
 		t.Errorf("the unknown event went: %v", got)
 	}
 }
@@ -232,7 +232,7 @@ func TestTheMotionEditorsWriteWhatLysWMAccepts(t *testing.T) {
 	if err := w.file.Check(nil); err != nil || w.notice.failed() {
 		t.Fatalf("lys-wm refuses what the editors wrote: %v %v", err, w.notice.err)
 	}
-	w.slot(eventsPath).set(map[string]any{"windows": map[string]any{"duration": int64(0)}})
+	w.place(eventsPath).set(map[string]any{"windows": map[string]any{"duration": int64(0)}})
 	if !w.notice.failed() {
 		t.Error("a zero duration was taken")
 	}

@@ -3,7 +3,6 @@ package settings
 import (
 	"cmp"
 	"errors"
-	"fmt"
 	"log"
 	"maps"
 	"slices"
@@ -327,9 +326,13 @@ func (p *displaysPanel) render() {
 	p.primaryAt = -1
 	p.virtual = nil
 	if wmErr == nil {
-		text, _ := w.value(primaryPath).(string)
-		p.primaryAt = displays.Primary(text, p.heads)
-		p.virtual = virtualNames(w)
+		primary, err := slotAt[string](w, primaryPath).get()
+		virtual, virtualErr := virtualOutputs(w).get()
+		if err := errors.Join(err, virtualErr); err != nil {
+			p.fail("settings-wm-unreadable", err)
+		}
+		p.primaryAt = displays.Primary(primary, p.heads)
+		p.virtual = virtualNames(virtual)
 	}
 	p.addVirtual.SetVisible(wmErr == nil)
 	p.canvas.layout()
@@ -419,7 +422,7 @@ func (p *displaysPanel) makePrimary() {
 		p.fail("settings-wm-unreadable", err)
 		return
 	}
-	if err := w.edit(wmconfig.Edit{Path: []string{primaryPath}, Value: displays.Match(p.heads[p.selected])}); err != nil {
+	if err := slotAt[string](w, primaryPath).set(displays.Match(p.heads[p.selected])); err != nil {
 		p.fail("settings-displays-save-failed", err)
 	}
 	p.render()
@@ -446,26 +449,22 @@ func (p *displaysPanel) setSize(size [2]int) {
 // displayScalePicker picks a display's scale from s: the preset
 // percentages, or a custom multiple of the normal size from
 // minCustomScale to maxCustomScale.
-func displayScalePicker(k *kit, s slot) *presetPicker[float64] {
+func displayScalePicker(k *kit, s slot[float64]) *presetPicker[float64] {
 	return newPresetPicker(k, s, presetSpec[float64]{presets: scalePicks(outputs.ScalePresets), unit: scaleUnit, bounds: config.FieldMeta{Min: minCustomScale, Max: maxCustomScale}})
 }
 
 // scaleSlot is the selected display's scale, held to the steps lys-wm
 // takes; it has none while no display is selected.
-func (p *displaysPanel) scaleSlot() slot {
-	return slot{
-		get: func() any {
+func (p *displaysPanel) scaleSlot() slot[float64] {
+	return slot[float64]{
+		read: func() (float64, bool, error) {
 			if p.selected < 0 || p.selected >= len(p.draft) {
-				return nil
+				return 0, false, nil
 			}
-			return displays.ScaleValue(p.draft[p.selected].Scale)
+			return displays.ScaleValue(p.draft[p.selected].Scale), true, nil
 		},
-		set: func(v any) error {
-			f, ok := v.(float64)
-			if !ok {
-				return fmt.Errorf("a display scale of %T, not a number", v)
-			}
-			p.setScale(displays.ScaleValue(f))
+		write: func(v float64) error {
+			p.setScale(displays.ScaleValue(v))
 			return nil
 		},
 	}
@@ -633,8 +632,12 @@ func (p *displaysPanel) keepLayout() {
 		p.fail("settings-wm-unreadable", err)
 		return
 	}
-	existing, _ := w.value(outputsPath).([]any)
-	if err := w.edit(wmconfig.Edit{Path: []string{outputsPath}, Value: displays.Rules(existing, c.heads, c.applied)}); err != nil {
+	rules := slotAt[[]map[string]any](w, outputsPath)
+	existing, err := rules.get()
+	if err == nil {
+		err = rules.set(displays.Rules(existing, c.heads, c.applied))
+	}
+	if err != nil {
 		p.fail("settings-displays-save-failed", err)
 	}
 	p.showHeads(p.heads)
@@ -690,8 +693,12 @@ func (p *displaysPanel) showExtraRows() {
 		return
 	}
 	h := p.heads[p.selected]
-	rule := func() slot { return outputRuleSlot(w, h) }
-	set, _ := rule().get().(map[string]any)
+	rule := outputRulePlace(w, h)
+	set, err := slotOf[map[string]any](rule).get()
+	if err != nil {
+		p.fail("settings-wm-unreadable", err)
+		return
+	}
 	caps, known := p.caps.of(h.Name)
 	p.showVirtualRows(w, h.Name)
 	hidden := false
@@ -703,7 +710,7 @@ func (p *displaysPanel) showExtraRows() {
 			hidden = true
 			continue
 		}
-		ctl := f.item(p.k, func(key string) slot { return nestedSlot(rule(), []string{key}) })
+		ctl := f.item(p.k, func(key string) valuePlace { return nestedPlace(rule, []string{key}) })
 		p.addExtra(p.k.keyRow(f.label).withControl(ctl))
 	}
 	note, why := p.caps.note(h.Name, hidden)
@@ -777,49 +784,48 @@ func arranged(f cardField) bool {
 	return slices.ContainsFunc(arrangedKeys, func(key string) bool { return f.label == wmKey(outputsPath+"."+key) })
 }
 
-func outputRuleSlot(w *wmBackend, h outputs.Head) slot {
+// outputRulePlace is lys-wm's rule for the display of h: setting it adds
+// the rule where there is none.
+func outputRulePlace(w *wmBackend, h outputs.Head) valuePlace {
 	match := displays.Match(h)
-	find := func(rules []any) int {
-		return slices.IndexFunc(rules, func(r any) bool {
-			m, _ := r.(map[string]any)
-			text, _ := m["match"].(string)
-			return text == match || text == h.Name
-		})
+	list := w.place(outputsPath)
+	rules := slotOf[[]map[string]any](list)
+	find := func(all []map[string]any) int {
+		return slices.IndexFunc(all, func(rule map[string]any) bool { return rule["match"] == match || rule["match"] == h.Name })
 	}
-	write := func(rule map[string]any) error {
-		rules, _ := w.value(outputsPath).([]any)
-		rules = slices.Clone(rules)
-		if i := find(rules); i >= 0 {
-			rules[i] = rule
-		} else {
-			rules = append(rules, rule)
+	return partPlace{valuePlace: list, read: func() (any, error) {
+		all, err := rules.get()
+		if i := find(all); i >= 0 {
+			return all[i], err
 		}
-		return w.edit(wmconfig.Edit{Path: []string{outputsPath}, Value: rules})
-	}
-	return slot{
-		get: func() any {
-			rules, _ := w.value(outputsPath).([]any)
-			if i := find(rules); i >= 0 {
-				return rules[i]
-			}
-			return nil
-		},
-		set: func(v any) error {
-			rule, _ := v.(map[string]any)
-			rule = maps.Clone(rule)
-			if rule == nil {
-				rule = map[string]any{}
-			}
-			if _, ok := rule["match"]; !ok {
-				rule["match"] = match
-			}
-			return write(rule)
-		},
-		unset: func() {
-			rules, _ := w.value(outputsPath).([]any)
-			if i := find(rules); i >= 0 {
-				_ = w.edit(wmconfig.Edit{Path: []string{outputsPath}, Value: slices.Delete(slices.Clone(rules), i, i+1)})
-			}
-		},
-	}
+		return nil, err
+	}, write: func(v any) error {
+		rule, err := decodeAs[map[string]any](v)
+		if err != nil {
+			return err
+		}
+		all, err := rules.get()
+		if err != nil {
+			return err
+		}
+		rule = maps.Clone(rule)
+		if _, ok := rule["match"]; !ok {
+			rule["match"] = match
+		}
+		if i := find(all); i >= 0 {
+			all[i] = rule
+		} else {
+			all = append(all, rule)
+		}
+		return rules.set(all)
+	}, drop: func() error {
+		all, err := rules.get()
+		if err != nil {
+			return err
+		}
+		if i := find(all); i >= 0 {
+			return rules.set(slices.Delete(all, i, i+1))
+		}
+		return nil
+	}}
 }

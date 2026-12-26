@@ -71,8 +71,8 @@ func TestAPositionPickersUnselectedCellsStandOutFromItsScreen(t *testing.T) {
 func TestHotCornersUnselectedCornersStandOut(t *testing.T) {
 	k := testKit(t, "")
 	themed(k, gapBox(widget.Column))
-	unset := slot{get: func() any { return nil }}
-	h := &hotCorners{k: k, paths: hotCornerKeys, slots: []slot{unset, unset, unset, unset}}
+	unset := placeHolding(nil)
+	h := &hotCorners{k: k, paths: hotCornerKeys, slots: []valuePlace{unset, unset, unset, unset}}
 	s := newCornerScreen(h)
 	r := render.Rect{W: cornerScreenW, H: cornerScreenH}
 	s.Arrange(r)

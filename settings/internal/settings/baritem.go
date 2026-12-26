@@ -58,7 +58,7 @@ func moduleKeys(section string) barItemKeys {
 type barItemPart struct {
 	label string
 	keys  []string
-	build func(k *kit, slots []slot) control
+	build func(k *kit, slots []valuePlace) control
 }
 
 // barItemSectionParts are a Bar Item section's controls over the keys the item
@@ -84,12 +84,12 @@ func barItemSectionParts(keys barItemKeys, choices func(host) []actionChoice) []
 	case 1:
 		parts = append(parts, barItemPart{keys: colors})
 	default:
-		parts = append(parts, barItemPart{label: "settings-bar-item-colors", keys: colors, build: func(k *kit, slots []slot) control {
+		parts = append(parts, barItemPart{label: "settings-bar-item-colors", keys: colors, build: func(k *kit, slots []valuePlace) control {
 			return newColorStrip(k, slots, labels)
 		}})
 	}
 	if keys.has(mouseButtons[0]) {
-		parts = append(parts, barItemPart{label: "settings-bar-item-mouse", keys: mouseButtons, build: func(k *kit, slots []slot) control {
+		parts = append(parts, barItemPart{label: "settings-bar-item-mouse", keys: mouseButtons, build: func(k *kit, slots []valuePlace) control {
 			return newMouseActions(k, slots, choices(k.host))
 		}})
 	}
@@ -109,14 +109,7 @@ func (p barItemPart) row(section string) rowSpec {
 	return field(paths[0], withKey(p.label), func(r *rowSpec) {
 		r.fullWidth = true
 		r.also = paths[1:]
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			slots := make([]slot, len(paths))
-			slots[0] = s
-			for i := 1; i < len(paths); i++ {
-				slots[i] = k.store.slot(paths[i])
-			}
-			return p.build(k, slots)
-		}
+		r.composed = func(k *kit, be backend, _ config.FieldMeta) control { return p.build(k, placesAt(be, paths)) }
 	})
 }
 
@@ -144,10 +137,10 @@ func barItemSection(module config.BarModule) sectionSpec {
 
 // newColorStrip is a bar item's colours, a picker each, as a strip of
 // the pickers under the headings the keys of labels title.
-func newColorStrip(k *kit, slots []slot, labels []string) *colorStrip {
+func newColorStrip(k *kit, slots []valuePlace, labels []string) *colorStrip {
 	c := &colorStrip{editors: make([]*swatchPicker, len(slots))}
 	c.FlowBox = newStrip(k, labels, 1, func(i, _ int) widget.Widget {
-		c.editors[i] = newColorValueEditor(k, slots[i])
+		c.editors[i] = newColorValueEditor(k, slotOf[string](slots[i]))
 		return c.editors[i]
 	})
 	return c
@@ -167,7 +160,7 @@ func (c *colorStrip) refresh() {
 type mouseActions struct {
 	*widget.Box
 	k        *kit
-	slots    []slot
+	slots    []valuePlace
 	choices  []actionChoice
 	mouse    *mouseDrawing
 	title    *widget.Label
@@ -175,7 +168,7 @@ type mouseActions struct {
 	selected int
 }
 
-func newMouseActions(k *kit, slots []slot, choices []actionChoice) *mouseActions {
+func newMouseActions(k *kit, slots []valuePlace, choices []actionChoice) *mouseActions {
 	m := &mouseActions{Box: gapBox(widget.Row), k: k, slots: slots, choices: choices}
 	m.AddClass("mouse-actions")
 	m.mouse = newMouseDrawing(m)
@@ -194,7 +187,7 @@ func (m *mouseActions) choose(i int) {
 	m.selected = i
 	m.title.SetText(locale.T().Get("settings-mouse-" + mouseButtons[i]))
 	m.editor.Clear()
-	ed := newActionEditor(m.k, m.slots[i], m.choices)
+	ed := newActionEditor(m.k, slotOf[string](m.slots[i]), m.choices)
 	ed.SetHAlign(widget.AlignFill)
 	m.editor.Append(ed, false)
 	m.mouse.Invalidate()

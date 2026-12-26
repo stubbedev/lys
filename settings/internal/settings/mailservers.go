@@ -25,7 +25,7 @@ const (
 func mailServersRow() rowSpec {
 	return field(mailServersPath, withKey(mailServersKey), func(r *rowSpec) {
 		r.fullWidth, r.action = true, true
-		r.editor = func(k *kit, _ slot, _ config.FieldMeta) control { return newMailServers(k) }
+		r.editor = func(k *kit, _ valuePlace, _ config.FieldMeta) control { return newMailServers(k) }
 	})
 }
 

@@ -23,7 +23,7 @@ func clearHistoryOver(dial func() (*dbus.Conn, error)) error {
 func clearHistoryRow() rowSpec {
 	return field("launcher.history.enable", withKey(clearHistoryKey), func(r *rowSpec) {
 		r.action = true
-		r.editor = func(k *kit, _ slot, _ config.FieldMeta) control { return newClearHistory(k) }
+		r.editor = func(k *kit, _ valuePlace, _ config.FieldMeta) control { return newClearHistory(k) }
 	})
 }
 

@@ -80,7 +80,7 @@ func isListAdd(w widget.Widget) bool {
 // holds one, and its add button reads what it adds.
 func TestAListEditorSaysWhenItIsEmpty(t *testing.T) {
 	k := testKit(t, "")
-	c := fieldControl(k, k.store, field("launcher.styles", launcherStylesRow)).(*listEditor)
+	c := fieldControl(k, k.store, field("launcher.styles", launcherStylesRow)).(*listEditor[pair])
 	if !c.end.empty.Visible() || c.end.empty.Text() != locale.T().Get("settings-list-empty") {
 		t.Fatalf("an empty list reads %q, shown %v", c.end.empty.Text(), c.end.empty.Visible())
 	}
@@ -114,7 +114,7 @@ func TestACardListSaysWhenItIsEmpty(t *testing.T) {
 func TestAListOfChoicesLinesItsEntriesUp(t *testing.T) {
 	win := laidOutPage(t, "", "wm-windows", windowWidth)
 	for _, r := range win.page.rows {
-		l, ok := r.ctl.(*listEditor)
+		l, ok := r.ctl.(*listEditor[string])
 		if r.path != "titlebars.buttons" || !ok {
 			continue
 		}

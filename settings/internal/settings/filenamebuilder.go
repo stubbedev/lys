@@ -91,16 +91,16 @@ func parseFilename(format string) (filenameParts, bool) {
 
 var screenshotNameRow rowOpt = func(r *rowSpec) {
 	r.fullWidth = true
-	r.editor = func(k *kit, s slot, meta config.FieldMeta) control {
-		return newFilenameEditor(k, s, k.store.slot(screenshotDirPath), newLabelBuilder(k, s, meta.Optional, screenshotNameParts()))
+	r.editor = func(k *kit, s valuePlace, meta config.FieldMeta) control {
+		return newFilenameEditor(k, slotOf[string](s), slotAt[string](k.store, screenshotDirPath), newLabelBuilder(k, slotOf[string](s), meta.Optional, screenshotNameParts()))
 	}
 }
 
 type filenameEditor struct {
 	*widget.Box
 	k       *kit
-	slot    slot
-	dir     slot
+	slot    slot[string]
+	dir     slot[string]
 	simple  *widget.Box
 	prefix  *widget.Entry
 	date    *choicePick
@@ -128,7 +128,7 @@ func counterLabels() []string {
 	return []string{t.Get("settings-filename-none"), t.Get("settings-filename-counter-sample")}
 }
 
-func newFilenameEditor(k *kit, s, dir slot, custom *labelBuilder) *filenameEditor {
+func newFilenameEditor(k *kit, s, dir slot[string], custom *labelBuilder) *filenameEditor {
 	t := locale.T()
 	e := &filenameEditor{Box: gapBox(widget.Column), k: k, slot: s, dir: dir, custom: custom}
 	e.prefix = k.entry()
@@ -198,7 +198,7 @@ func (e *filenameEditor) write() {
 
 func (e *filenameEditor) refresh() {
 	t := locale.T()
-	format := e.slot.text()
+	format := e.slot.shown()
 	p, simple := parseFilename(format)
 	if simple {
 		e.syncing = true
@@ -216,7 +216,7 @@ func (e *filenameEditor) refresh() {
 	e.custom.SetVisible(!simple || e.toggle.isOn())
 	name, err := renderScreenshotName(format)
 	e.path.SetVisible(err == nil)
-	full := filepath.Join(config.ScreenshotDirectory(e.dir.text(), e.k.host.env), name)
+	full := filepath.Join(config.ScreenshotDirectory(e.dir.shown(), e.k.host.env), name)
 	key := "settings-filename-path"
 	switch {
 	case strings.Contains(format, config.ScreenshotCounter):

@@ -60,7 +60,7 @@ var keyboardDevices = deviceKind{
 func wmDevicesRow(kind deviceKind) rowSpec {
 	return wmField(devicesPath, withKey(kind.key), func(r *rowSpec) {
 		r.fullWidth, r.action = true, true
-		r.editor = func(k *kit, _ slot, _ config.FieldMeta) control { return newDeviceCards(k, kind) }
+		r.editor = func(k *kit, _ valuePlace, _ config.FieldMeta) control { return newDeviceCards(k, kind) }
 	})
 }
 
@@ -134,7 +134,7 @@ func (c *deviceCards) shown() []*deviceCard {
 			out = append(out, c.card(d.Name, d.Class, true))
 		}
 	}
-	configured := asMap(c.k.wm.valueAt(wmPath(devicesPath)))
+	configured := slotAt[map[string]any](c.k.wm, devicesPath).shown()
 	for _, name := range slices.Sorted(maps.Keys(configured)) {
 		if slices.ContainsFunc(out, func(cd *deviceCard) bool { return cd.name == name }) {
 			continue
@@ -231,7 +231,7 @@ func (c *deviceCards) control(scope deviceScope, spec rowSpec) control {
 	if !ok {
 		log.Panicf("settings: lys-wm's devices have no %s", spec.path)
 	}
-	return spec.scoped(c.k, scope, scope.slot(spec.path), meta)
+	return spec.scoped(c.k, scope, scope.place(spec.path), meta)
 }
 
 // follow shows and enables each row of the card as its conditions over
@@ -240,10 +240,10 @@ func (c *deviceCards) follow(cd *deviceCard) {
 	for i, row := range cd.rows {
 		spec := cd.specs[i]
 		if spec.shownWhen.set() {
-			row.SetVisible(spec.shownWhen.holds(cd.scope.slot(spec.shownWhen.path).get()))
+			row.SetVisible(spec.shownWhen.holds(cd.scope.place(spec.shownWhen.path)))
 		}
 		if spec.enabledWhen.set() {
-			row.SetEnabled(spec.enabledWhen.holds(cd.scope.slot(spec.enabledWhen.path).get()))
+			row.SetEnabled(spec.enabledWhen.holds(cd.scope.place(spec.enabledWhen.path)))
 		}
 	}
 }
@@ -260,16 +260,13 @@ func (c *deviceCards) forget(cd *deviceCard) {
 			}
 		}
 	}
-	c.edit("forget", cd.name, edits)
-	c.k.offerUndo(cd.name, func() { c.edit("restore", cd.name, undo) })
+	c.edit(edits)
+	c.k.offerUndo(cd.name, func() { c.edit(undo) })
 }
 
-// edit applies the edits to device name's keys, what saying why in the
-// error, and rebuilds the cards.
-func (c *deviceCards) edit(what, name string, edits []wmconfig.Edit) {
-	if err := c.k.wm.edit(edits...); err != nil {
-		log.Printf("settings: %s the device %s: %v", what, name, err)
-	}
+// edit applies the edits and rebuilds the cards.
+func (c *deviceCards) edit(edits []wmconfig.Edit) {
+	c.k.wm.edit(edits...)
 	c.rebuild()
 }
 

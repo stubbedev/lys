@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"fmt"
 	"log"
 	"slices"
 	"strings"
@@ -64,13 +63,13 @@ func wmGroup(path string, rows ...rowSpec) []rowSpec {
 	if !slices.Contains(wmGroups, path) {
 		log.Panicf("settings: lys-wm's %s is no on/off group", path)
 	}
-	master := wmField(path, withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
+	master := wmField(path, withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
 		return newToggle(k, groupSlot(s, func() bool { return isObject(k.wm.baseValue(path)) }))
 	}))
-	return governed(master, isObject, rows)
+	return governed(master, holding(isObject), rows)
 }
 
-func governed(master rowSpec, holds func(any) bool, rows []rowSpec) []rowSpec {
+func governed(master rowSpec, holds condition, rows []rowSpec) []rowSpec {
 	out := []rowSpec{master}
 	for _, r := range rows {
 		r.enabledWhen = rowCondition{path: master.path, holds: holds}
@@ -84,24 +83,23 @@ func isObject(v any) bool {
 	return ok
 }
 
-func groupSlot(s slot, inConfig func() bool) slot {
-	return slot{
-		get: func() any { return isObject(s.get()) },
-		set: func(v any) error {
-			on, ok := v.(bool)
+func groupSlot(at valuePlace, inConfig func() bool) slot[bool] {
+	return slot[bool]{
+		at: at,
+		read: func() (bool, bool, error) {
+			v, err := at.get()
+			return isObject(v), err == nil, err
+		},
+		write: func(on bool) error {
 			switch {
-			case !ok:
-				return fmt.Errorf("settings: an on/off group is turned on or off, not set to %v", v)
 			case on == inConfig():
-				s.unset()
-				return nil
+				return at.unset()
 			case on:
-				return s.set(map[string]any{})
+				return at.set(map[string]any{})
 			default:
-				return s.set(nil)
+				return at.set(nil)
 			}
 		},
-		unset: s.unset,
 	}
 }
 

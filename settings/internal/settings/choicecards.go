@@ -35,7 +35,7 @@ func onBackdrop(f func(cv *render.Canvas, r render.Rect, bd screenBackdrop)) pic
 
 type choiceCards struct {
 	*widget.FlowBox
-	slot    slot
+	slot    slot[string]
 	cards   []*choiceCard
 	current string
 }
@@ -50,7 +50,7 @@ type choiceCard struct {
 	icon  *widget.Icon
 }
 
-func newChoiceCards(k *kit, s slot, meta config.FieldMeta, pictures map[string]picture) *choiceCards {
+func newChoiceCards(k *kit, s slot[string], meta config.FieldMeta, pictures map[string]picture) *choiceCards {
 	return newCards(k, s, cardChoices{values: meta.Variants, labels: enumLabels(meta), pictures: pictures})
 }
 
@@ -61,7 +61,7 @@ type cardChoices struct {
 	pictures       map[string]picture
 }
 
-func newCards(k *kit, s slot, choices cardChoices) *choiceCards {
+func newCards(k *kit, s slot[string], choices cardChoices) *choiceCards {
 	values, labels, pictures := choices.values, choices.labels, choices.pictures
 	c := &choiceCards{FlowBox: widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyStart), slot: s}
 	c.SetMaxChildrenPerLineFor(c.perLine)
@@ -115,8 +115,7 @@ func balancedColumns(n, fit int) int {
 }
 
 func (c *choiceCards) refresh() {
-	v, _ := c.slot.get().(string)
-	c.current = v
+	c.current = c.slot.shown()
 	for _, card := range c.cards {
 		card.Invalidate()
 	}
@@ -131,9 +130,7 @@ func (c *choiceCards) choiceItems() []widget.MenuItem {
 }
 
 func (c *choiceCards) choose(value string) {
-	if err := c.slot.set(value); err != nil {
-		return
-	}
+	c.slot.commit(c, value)
 	c.refresh()
 }
 
@@ -269,13 +266,13 @@ func cardLabelLines(face render.Font, label string, w int, px float64) []string 
 
 func pictureChoice(pictures map[string]picture) rowOpt {
 	return func(r *rowSpec) {
-		r.editor = func(k *kit, s slot, meta config.FieldMeta) control {
+		r.editor = func(k *kit, s valuePlace, meta config.FieldMeta) control {
 			for _, v := range meta.Variants {
 				if _, ok := pictures[v]; !ok {
 					log.Panicf("settings: the picture choice for %v has no picture for %s", meta.Variants, v)
 				}
 			}
-			return newChoiceCards(k, s, meta, pictures)
+			return newChoiceCards(k, slotOf[string](s), meta, pictures)
 		}
 	}
 }

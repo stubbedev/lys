@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"maps"
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -70,8 +69,8 @@ func launcherModeListRow() rowSpec {
 		r.fullWidth = true
 		r.also = []string{launcherDisplayNamesPath}
 		r.nested = nested
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			return newLauncherModeList(k, s, k.store.slot(launcherDisplayNamesPath))
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newLauncherModeList(k, slotOf[[]string](s), textsOf(k.store.place(launcherDisplayNamesPath)))
 		}
 	})
 }
@@ -82,8 +81,8 @@ func launcherModeListRow() rowSpec {
 type launcherModeList struct {
 	*widget.Box
 	k        *kit
-	modes    slot
-	names    slot
+	modes    slot[[]string]
+	names    slot[map[string]string]
 	selected string
 	list     *widget.ItemGroup
 	options  *widget.Box
@@ -96,7 +95,7 @@ type launcherModeList struct {
 	syncing  bool
 }
 
-func newLauncherModeList(k *kit, modes, names slot) *launcherModeList {
+func newLauncherModeList(k *kit, modes slot[[]string], names slot[map[string]string]) *launcherModeList {
 	t := locale.T()
 	c := &launcherModeList{Box: widget.NewBox(widget.Column, sectionGap(), 0), k: k, modes: modes, names: names}
 	c.list = widget.NewItemGroup()
@@ -205,7 +204,7 @@ type launcherModeEntry struct {
 // built-in nor a script is kept, marked as unknown.
 func (c *launcherModeList) entries() []launcherModeEntry {
 	known := launcherModes(c.k)()
-	on := stringsOf(c.modes.get())
+	on := c.modes.shown()
 	out := make([]launcherModeEntry, 0, len(known)+len(on))
 	for _, m := range on {
 		out = append(out, launcherModeEntry{listedChoice(known, m), true})
@@ -216,11 +215,6 @@ func (c *launcherModeList) entries() []launcherModeEntry {
 		}
 	}
 	return out
-}
-
-func (c *launcherModeList) displayNames() map[string]any {
-	names, _ := c.names.get().(map[string]any)
-	return maps.Clone(names)
 }
 
 func (c *launcherModeList) refresh() {
@@ -235,7 +229,7 @@ func (c *launcherModeList) refresh() {
 	}
 	c.title.SetTitle(entries[at].label)
 	c.syncing = true
-	name, _ := c.displayNames()[c.selected].(string)
+	name := c.names.shown()[c.selected]
 	if c.name.Text() != name {
 		c.name.SetText(name)
 	}
@@ -263,13 +257,13 @@ func (c *launcherModeList) refresh() {
 // modeRow is mode e's row: activating it selects the mode, its moves
 // stand ahead of its switch, which ends on the control edge as every
 // switch of the card does.
-func (c *launcherModeList) modeRow(e launcherModeEntry, names map[string]any, on []string) *settingRow {
+func (c *launcherModeList) modeRow(e launcherModeEntry, names map[string]string, on []string) *settingRow {
 	t := locale.T()
 	detail := e.group
 	if e.group == e.value {
 		detail = ""
 	}
-	if name, _ := names[e.value].(string); name != "" {
+	if name := names[e.value]; name != "" {
 		detail = t.Get("settings-launcher-mode-shown-as", i18n.Str("name", name))
 	}
 	row := c.k.row(e.label, detail)
@@ -293,59 +287,49 @@ func (c *launcherModeList) modeRow(e launcherModeEntry, names map[string]any, on
 	return row.withActions(up, down).withControl(sw)
 }
 
-func (c *launcherModeList) writeModes(modes []string) {
-	out := make([]any, len(modes))
-	for i, m := range modes {
-		out[i] = m
-	}
-	_ = c.modes.set(out)
-	c.refresh()
-}
-
 // turn adds mode to the end of the tabs, or takes it off them; the last
 // mode stays, as the launcher refuses to open with none.
 func (c *launcherModeList) turn(mode string, on bool) {
-	modes := slices.DeleteFunc(stringsOf(c.modes.get()), func(m string) bool { return m == mode })
-	if on {
-		modes = append(modes, mode)
-	}
 	c.selected = mode
-	c.writeModes(modes)
+	c.modes.change(c, func(modes []string) []string {
+		modes = slices.DeleteFunc(modes, func(m string) bool { return m == mode })
+		if on {
+			modes = append(modes, mode)
+		}
+		return modes
+	})
+	c.refresh()
 }
 
 func (c *launcherModeList) move(mode string, delta int) {
-	modes := stringsOf(c.modes.get())
-	i := slices.Index(modes, mode)
-	j := i + delta
-	if i < 0 || j < 0 || j >= len(modes) {
-		return
-	}
-	modes[i], modes[j] = modes[j], modes[i]
-	c.writeModes(modes)
+	c.modes.change(c, func(modes []string) []string {
+		i := slices.Index(modes, mode)
+		if j := i + delta; i >= 0 && j >= 0 && j < len(modes) {
+			modes[i], modes[j] = modes[j], modes[i]
+		}
+		return modes
+	})
+	c.refresh()
 }
 
 // rename gives the selected mode the name the launcher shows it by; an
 // empty one takes it off launcher.display-names.
 func (c *launcherModeList) rename(name string) {
-	names := c.displayNames()
-	if names == nil {
-		names = map[string]any{}
-	}
-	if name == "" {
+	c.names.change(c, func(names map[string]string) map[string]string {
+		if name != "" {
+			return withText(names, c.selected, name)
+		}
 		delete(names, c.selected)
-	} else {
-		names[c.selected] = name
-	}
-	if c.names.set(names) == nil {
-		c.refreshList()
-	}
+		return names
+	})
+	c.refreshList()
 }
 
 // refreshList redraws the modes alone, so typing a name keeps its field,
 // and returns them.
 func (c *launcherModeList) refreshList() []launcherModeEntry {
-	names := c.displayNames()
-	on := stringsOf(c.modes.get())
+	names := c.names.shown()
+	on := c.modes.shown()
 	entries := c.entries()
 	c.list.Clear()
 	for _, e := range entries {

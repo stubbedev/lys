@@ -40,28 +40,17 @@ type manualTime struct {
 	calendar *widget.Calendar
 	clock    *clockTimeEditor
 	set      *widget.Button
-	time     string
+	time     daytime.Time
 }
 
 func newManualTime(k *kit, now time.Time) *manualTime {
 	t := locale.T()
-	m := &manualTime{time: daytime.Of(now).String()}
+	m := &manualTime{time: daytime.Of(now)}
 	m.calendar = widget.NewCalendar(widget.TextFace{Font: k.face, Px: k.textPx()}, widget.DateOf(now), widget.DateOf(now))
 	names := k.host.timeLocale()
 	m.calendar.SetNames(localeCalendar{names: names, first: k.store.svc.Config().Clock.CalendarWeekdayStart.Weekday(names.FirstWeekday())})
 	m.calendar.SetAccessibleName(t.Get("settings-date-manual-day"))
-	held := slot{
-		get: func() any { return m.time },
-		set: func(v any) error {
-			s, ok := v.(string)
-			if !ok {
-				return fmt.Errorf("a time of day of %T, not HH:MM", v)
-			}
-			m.time = s
-			return nil
-		},
-		unset: func() {},
-	}
+	held := keptSlot(func() daytime.Time { return m.time }, func(t daytime.Time) { m.time = t })
 	m.clock = newClockTimeEditor(k, held, t.Get("settings-date-manual"), everyMinute, anyClockTime)
 	m.set = k.primaryButton(t.Get("settings-date-set"), nil)
 	return m
@@ -79,11 +68,7 @@ func (m *manualTime) at(zone string) (time.Time, error) {
 	if day.IsZero() {
 		return time.Time{}, fmt.Errorf("set the date and time: %s", locale.T().Get("settings-date-manual-no-day"))
 	}
-	clock, err := daytime.Parse(m.time)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("set the date and time: %w", err)
-	}
-	return time.Date(day.Year, day.Month, day.Day, clock.Hour(), clock.Minute(), 0, 0, loc), nil
+	return time.Date(day.Year, day.Month, day.Day, m.time.Hour(), m.time.Minute(), 0, 0, loc), nil
 }
 
 func (m *manualTime) setEnabled(on bool) {

@@ -76,7 +76,7 @@ func joinSegments(segs []segment) string {
 type formatParts struct {
 	*firstLineRow
 	k      *kit
-	slot   slot
+	slot   slot[string]
 	kind   formatKind
 	names  map[string]string
 	segs   []segment
@@ -87,7 +87,7 @@ type formatParts struct {
 	after  func()
 }
 
-func newFormatParts(k *kit, s slot, kind formatKind) *formatParts {
+func newFormatParts(k *kit, s slot[string], kind formatKind) *formatParts {
 	p := &formatParts{firstLineRow: &firstLineRow{Box: gapBox(widget.Row)}, k: k, slot: s, kind: kind, names: map[string]string{}}
 	p.AddClass("label-builder-parts")
 	for _, c := range kind.insert {
@@ -122,7 +122,7 @@ type labelBuilder struct {
 	toggle  *modeToggle
 }
 
-func newLabelBuilder(k *kit, s slot, optional bool, kind formatKind) *labelBuilder {
+func newLabelBuilder(k *kit, s slot[string], optional bool, kind formatKind) *labelBuilder {
 	b := &labelBuilder{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), formatParts: newFormatParts(k, s, kind)}
 	b.AddClass("label-builder")
 	b.preview = k.formatPreview()
@@ -266,7 +266,7 @@ func (b *formatParts) literalChip(text string) *widget.Chip {
 }
 
 func (b *formatParts) refresh() {
-	b.segs = parseTemplate(b.slot.text(), b.tokens(), b.kind.escapes)
+	b.segs = parseTemplate(b.slot.shown(), b.tokens(), b.kind.escapes)
 	b.chips.Clear()
 	for i, s := range b.segs {
 		chip := b.tokenChip(b.chipText(s))
@@ -287,7 +287,7 @@ func (b *formatParts) refresh() {
 // empty, as the parts then say, and its raw text.
 func (b *labelBuilder) showFormat() {
 	b.preview.SetVisible(len(b.segs) > 0)
-	b.preview.show(b.kind.render(b.slot.text()))
+	b.preview.show(b.kind.render(b.slot.shown()))
 	b.raw.refresh()
 }
 
@@ -295,22 +295,22 @@ func (b *labelBuilder) showFormat() {
 // label back as it was while nothing changed it since: the text around a
 // removed part merges, so only the whole label says where it stood.
 func (b *formatParts) removeSegment(i int) {
-	before, name := b.slot.text(), b.chipText(b.segs[i])
+	before, name := b.slot.shown(), b.chipText(b.segs[i])
 	b.segs = slices.Delete(b.segs, i, i+1)
 	b.write()
-	after := b.slot.text()
+	after := b.slot.shown()
 	b.k.offerUndo(name, func() {
-		if now := b.slot.text(); now != after {
+		if now := b.slot.shown(); now != after {
 			log.Printf("settings: undo removing %s from the label: it changed since, to %q", name, now)
 			return
 		}
-		_ = b.slot.set(before)
+		b.slot.commit(b, before)
 		b.refresh()
 	})
 }
 
 func (b *formatParts) write() {
-	_ = b.slot.set(joinSegments(b.segs))
+	b.slot.commit(b, joinSegments(b.segs))
 	b.refresh()
 }
 
@@ -332,7 +332,7 @@ func (b *formatParts) pickPart() {
 	}
 	b.picker = openChoicePicker(b.k, b.add, b.options(), func(v string) {
 		if slices.Contains(b.kind.presets, v) {
-			_ = b.slot.set(v)
+			b.slot.commit(b, v)
 			b.refresh()
 			return
 		}

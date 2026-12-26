@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/render"
@@ -40,7 +41,7 @@ func speedTimes(factor float64) []int64 {
 func speedRow() rowSpec {
 	return rowSpec{
 		path: speedDurations[0], key: "settings-animations-speed", action: true,
-		editor: func(k *kit, _ slot, _ config.FieldMeta) control {
+		editor: func(k *kit, _ valuePlace, _ config.FieldMeta) control {
 			values, labels := make([]string, len(animationSpeeds)), make([]string, len(animationSpeeds))
 			pictures := map[string]picture{}
 			for i, sp := range animationSpeeds {
@@ -52,30 +53,31 @@ func speedRow() rowSpec {
 	}
 }
 
-func speedSlot(k *kit) slot {
-	slots := make([]slot, len(speedDurations))
+func speedSlot(k *kit) slot[string] {
+	slots := make([]slot[int64], len(speedDurations))
 	for i, p := range speedDurations {
-		slots[i] = k.store.slot(p)
+		slots[i] = slotAt[int64](k.store, p)
 	}
-	stored := func() []int64 {
-		out := make([]int64, len(slots))
-		for i, s := range slots {
-			out[i], _ = s.get().(int64)
-		}
-		return out
-	}
-	return slot{
-		get: func() any {
-			now := stored()
-			if i := slices.IndexFunc(animationSpeeds, func(sp animationSpeed) bool { return slices.Equal(speedTimes(sp.factor), now) }); i >= 0 {
-				return animationSpeeds[i].name
+	return slot[string]{
+		read: func() (string, bool, error) {
+			now := make([]int64, len(slots))
+			for i, s := range slots {
+				ms, err := s.get()
+				if err != nil {
+					return "", false, err
+				}
+				now[i] = ms
 			}
-			return ""
-		},
-		set: func(v any) error {
-			i := slices.IndexFunc(animationSpeeds, func(sp animationSpeed) bool { return sp.name == v })
+			i := slices.IndexFunc(animationSpeeds, func(sp animationSpeed) bool { return slices.Equal(speedTimes(sp.factor), now) })
 			if i < 0 {
-				return fmt.Errorf("settings: no animation speed %v", v)
+				return "", false, nil
+			}
+			return animationSpeeds[i].name, true, nil
+		},
+		write: func(name string) error {
+			i := slices.IndexFunc(animationSpeeds, func(sp animationSpeed) bool { return sp.name == name })
+			if i < 0 {
+				return fmt.Errorf("settings: no animation speed %q", name)
 			}
 			var errs []error
 			for j, ms := range speedTimes(animationSpeeds[i].factor) {
@@ -83,11 +85,14 @@ func speedSlot(k *kit) slot {
 			}
 			return errors.Join(errs...)
 		},
-		unset: func() {
-			for _, s := range slots {
-				s.unset()
+		drop: func() error {
+			errs := make([]error, len(slots))
+			for i, s := range slots {
+				errs[i] = s.unset()
 			}
+			return errors.Join(errs...)
 		},
+		say: func(err error) { logUnread(strings.Join(speedDurations, ", "), err) },
 	}
 }
 

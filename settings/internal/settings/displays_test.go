@@ -459,7 +459,7 @@ func TestADisplayTurnedOffCannotBeMadePrimary(t *testing.T) {
 func TestTheDisplayScaleIsAPresetOrAClampedNumber(t *testing.T) {
 	k := testKit(t, "")
 	var stored any = 1.25
-	p := displayScalePicker(k, memorySlot(&stored, nil))
+	p := displayScalePicker(k, slotOf[float64](memoryPlace(&stored, nil)))
 	if got := chipLabels(p); len(got) != len(outputs.ScalePresets) || got[0] != scalePercent(1) || got[len(got)-1] != scalePercent(3) {
 		t.Fatalf("the scale chips read %q", got)
 	}

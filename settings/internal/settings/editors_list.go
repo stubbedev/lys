@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"fmt"
 	"log"
 	"maps"
 	"reflect"
@@ -11,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // The list editors (string_list, icon_list, enum_list): one row per
@@ -18,58 +18,79 @@ import (
 // edit writing the whole list; an outside change rebuilds the rows.
 
 // listItem is one row's control over one item.
-type listItem interface {
+type listItem[E any] interface {
 	widget.Widget
-	itemValue() any
+	itemValue() E
 }
 
 // listSpec shapes a list editor: the add button's message key, the
 // row's class, whether rows reorder, the item control for a value
-// (changed writes the list), and a new item's value.
-type listSpec struct {
+// (changed writes the list, or says why it is refused), and a new item's
+// value.
+type listSpec[E comparable] struct {
 	addKey   string
 	rowClass string
 	reorder  bool
-	item     func(k *kit, v any, changed func()) listItem
-	blank    func(listed []any) any
+	item     func(k *kit, v E, changed func() error) listItem[E]
+	blank    func(listed []E) E
 	classes  []string
 	// listCls is the rows container's class (string-list).
 	listCls string
 	// decode turns the stored value into items, encode items into the
 	// stored value (a map's pairs); nil for a plain list.
-	decode func(v any) []any
-	encode func(items []any) any
+	decode func(v any) ([]E, error)
+	encode func(items []E) any
 	// pick, when set, chooses a new item instead of adding blank: it opens
 	// beside the add button and calls choose with each value the user
 	// settles on, the first adding the item and later ones replacing it, so
 	// a dismissed pick adds nothing.
-	pick func(anchor widget.Widget, choose func(v any))
+	pick func(anchor widget.Widget, choose func(v E))
 	// full reports whether the listed items take no more; nil never do.
-	full func(listed []any) bool
+	full func(listed []E) bool
 	// settle, when set, turns the rows into the list they stand for
 	// before each write, given the stored items they were edited from;
 	// rows it changes are rebuilt.
-	settle func(stored, listed []any) []any
+	settle func(stored, listed []E) []E
 	// extra, when set, sits beside the add button: another way to add an
 	// item, through add.
-	extra func(k *kit, add func(any)) widget.Widget
+	extra func(k *kit, add func(E)) widget.Widget
 }
 
-type listEditor struct {
+// slot is the list at at, its items as the spec reads and writes them.
+func (s listSpec[E]) slot(at valuePlace) slot[[]E] {
+	if s.decode == nil {
+		return slotOf[[]E](at)
+	}
+	return codedSlot(at, s.decode, s.encode)
+}
+
+// stored is items as the config holds them.
+func (s listSpec[E]) stored(items []E) any {
+	if s.encode == nil {
+		return items
+	}
+	return s.encode(items)
+}
+
+type listEditor[E comparable] struct {
 	*widget.Box
 	k     *kit
-	slot  slot
-	spec  listSpec
+	slot  slot[[]E]
+	spec  listSpec[E]
 	rows  *widget.Box
 	end   listEnd
-	items []listItem
+	items []listItem[E]
 	// arrows are each row's move up and move down buttons, nil without
 	// reordering.
 	arrows [][2]*widget.Button
+	// drafting says the config refused the rows, which stay for their user
+	// to finish while it still holds drafted.
+	drafting bool
+	drafted  []E
 }
 
-func newListEditor(k *kit, s slot, spec listSpec) *listEditor {
-	c := &listEditor{Box: gapBox(widget.Column), k: k, slot: s, spec: spec}
+func newListEditor[E comparable](k *kit, s slot[[]E], spec listSpec[E]) *listEditor[E] {
+	c := &listEditor[E]{Box: gapBox(widget.Column), k: k, slot: s, spec: spec}
 	c.AddClass(append([]string{"string-list-editor"}, spec.classes...)...)
 	c.rows = gapBox(widget.Column)
 	listCls := spec.listCls
@@ -91,56 +112,80 @@ func newListEditor(k *kit, s slot, spec listSpec) *listEditor {
 		}
 		c.appendRow(spec.blank(c.values()))
 		c.fit()
-		if !sameStored(c.slot.get(), c.encoded()) {
-			c.commit()
+		if !c.shows(c.slot.shown()) {
+			c.addDraft()
 		}
 	}, beside...)
-	c.rebuild(c.stored())
+	c.rebuild(c.slot.shown())
 	return c
 }
 
 // addValue appends an item to the list (a typed pattern beside Add).
-func (c *listEditor) addValue(v any) {
+func (c *listEditor[E]) addValue(v E) {
 	c.rebuild(append(c.values(), v))
 	c.commit()
 }
 
-func (c *listEditor) stored() []any {
-	if c.spec.decode != nil {
-		return c.spec.decode(c.slot.get())
-	}
-	v, _ := c.slot.get().([]any)
-	return v
+// shows reports whether the rows stand for the stored list.
+func (c *listEditor[E]) shows(stored []E) bool {
+	return sameStored(c.spec.stored(stored), c.spec.stored(c.values()))
 }
 
-// encoded is the rows as the stored value.
-func (c *listEditor) encoded() any {
-	if c.spec.encode != nil {
-		return c.spec.encode(c.values())
-	}
-	return c.values()
-}
-
-func (c *listEditor) values() []any {
-	out := make([]any, len(c.items))
+func (c *listEditor[E]) values() []E {
+	out := make([]E, len(c.items))
 	for i, it := range c.items {
 		out[i] = it.itemValue()
 	}
 	return out
 }
 
-func (c *listEditor) commit() {
+// commit writes the rows, or puts them back to the stored list.
+func (c *listEditor[E]) commit() {
+	c.drafting = false
+	restoreOn(c, c.write())
+}
+
+// draft writes the rows as an item is edited: refused, they stay to be
+// finished.
+func (c *listEditor[E]) draft() error {
+	err := c.write()
+	c.drafting, c.drafted = err != nil, c.slot.shown()
+	return err
+}
+
+// addDraft writes a new blank item, which its user fills where the config
+// refuses it blank.
+func (c *listEditor[E]) addDraft() {
+	if err := c.draft(); err != nil {
+		log.Printf("settings: a new list item is still a draft: %v", err)
+	}
+}
+
+// discardDraft puts the rows back to the stored list.
+func (c *listEditor[E]) discardDraft() {
+	c.drafting = false
+	c.refresh()
+}
+
+// write stores the rows over the list they were edited from: one that
+// cannot be read stays as it is.
+func (c *listEditor[E]) write() error {
+	stored, err := c.slot.get()
+	if err != nil {
+		c.slot.unread(err)
+		return err
+	}
 	if c.spec.settle != nil {
 		values := c.values()
-		if settled := c.spec.settle(c.stored(), values); !slices.Equal(settled, values) {
+		if settled := c.spec.settle(stored, values); !slices.Equal(settled, values) {
 			c.rebuild(settled)
 		}
 	}
 	c.fit()
-	_ = c.slot.set(c.encoded())
+	return c.slot.set(c.values())
 }
 
-func (c *listEditor) rebuild(values []any) {
+func (c *listEditor[E]) rebuild(values []E) {
 	c.rows.Clear()
 	c.items, c.arrows = nil, nil
 	for _, v := range values {
@@ -152,7 +197,7 @@ func (c *listEditor) rebuild(values []any) {
 // fit shows the empty line while there is no row, hides the add button
 // once the list is full, and enables each row's arrows only toward a row
 // they can swap with.
-func (c *listEditor) fit() {
+func (c *listEditor[E]) fit() {
 	c.end.show(len(c.items))
 	c.end.add.SetVisible(c.spec.full == nil || !c.spec.full(c.values()))
 	for i, a := range c.arrows {
@@ -163,9 +208,9 @@ func (c *listEditor) fit() {
 
 // pickNew has the spec's pick choose a new item: its first choice adds
 // the item, each later one replaces it.
-func (c *listEditor) pickNew() {
+func (c *listEditor[E]) pickNew() {
 	at := -1
-	c.spec.pick(c.end.add, func(v any) {
+	c.spec.pick(c.end.add, func(v E) {
 		values := c.values()
 		if at < 0 || at >= len(values) {
 			at = len(values)
@@ -178,8 +223,8 @@ func (c *listEditor) pickNew() {
 	})
 }
 
-func (c *listEditor) appendRow(v any) {
-	item := c.spec.item(c.k, v, c.commit)
+func (c *listEditor[E]) appendRow(v E) {
+	item := c.spec.item(c.k, v, c.draft)
 	row := gapBox(widget.Row)
 	row.AddClass(c.spec.rowClass)
 	row.Append(item, true)
@@ -194,7 +239,7 @@ func (c *listEditor) appendRow(v any) {
 	c.items = append(c.items, item)
 }
 
-func (c *listEditor) remove(item listItem) {
+func (c *listEditor[E]) remove(item listItem[E]) {
 	i := slices.Index(c.items, item)
 	if i < 0 {
 		return
@@ -204,7 +249,7 @@ func (c *listEditor) remove(item listItem) {
 	c.rebuild(slices.Delete(values, i, i+1))
 	c.commit()
 	c.k.offerUndo(listEntryName(removed), func() {
-		c.rebuild(insertAt(c.stored(), i, removed))
+		c.rebuild(insertAt(c.slot.shown(), i, removed))
 		c.commit()
 	})
 }
@@ -215,13 +260,13 @@ func listEntryName(v any) string {
 	switch v := v.(type) {
 	case string:
 		return v
-	case [2]string:
+	case pair:
 		return v[0]
 	}
 	return ""
 }
 
-func (c *listEditor) move(item listItem, delta int) {
+func (c *listEditor[E]) move(item listItem[E], delta int) {
 	i := slices.Index(c.items, item)
 	j := i + delta
 	if i < 0 || j < 0 || j >= len(c.items) {
@@ -235,20 +280,24 @@ func (c *listEditor) move(item listItem, delta int) {
 
 // refresh rebuilds only when the stored list moved away from the rows
 // (the watcher's check), so typing keeps its entry.
-func (c *listEditor) refresh() {
-	raw := c.slot.get()
-	if sameStored(raw, c.encoded()) {
+func (c *listEditor[E]) refresh() {
+	stored := c.slot.shown()
+	if c.drafting && sameStored(stored, c.drafted) {
 		return
 	}
-	c.rebuild(c.stored())
+	c.drafting = false
+	if !c.shows(stored) {
+		c.rebuild(stored)
+	}
 }
 
 // listRow makes a full-width row with the list editor spec builds.
-func listRow(spec func(k *kit, meta config.FieldMeta) listSpec) rowOpt {
+func listRow[E comparable](spec func(k *kit, meta config.FieldMeta) listSpec[E]) rowOpt {
 	return func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, meta config.FieldMeta) control {
-			return newListEditor(k, s, spec(k, meta))
+		r.editor = func(k *kit, at valuePlace, meta config.FieldMeta) control {
+			s := spec(k, meta)
+			return newListEditor(k, s.slot(at), s)
 		}
 	}
 }
@@ -256,31 +305,30 @@ func listRow(spec func(k *kit, meta config.FieldMeta) listSpec) rowOpt {
 // textItem is a string_list row: an entry.
 type textItem struct{ *widget.Entry }
 
-func (t textItem) itemValue() any { return t.Text() }
+func (t textItem) itemValue() string { return t.Text() }
 
 // stringList edits a list of strings.
-var stringList = listRow(func(*kit, config.FieldMeta) listSpec { return stringListSpec() })
+var stringList = listRow(func(*kit, config.FieldMeta) listSpec[string] { return stringListSpec() })
 
 // stringListSpec is a list of words, an entry per item.
-func stringListSpec() listSpec { return textListSpec("") }
+func stringListSpec() listSpec[string] { return textListSpec("") }
 
 // hintedList is a list of words whose empty entries show the message
 // key's text, what an item holds.
 func hintedList(key string) rowOpt {
-	return listRow(func(*kit, config.FieldMeta) listSpec { return textListSpec(locale.T().Get(key)) })
+	return listRow(func(*kit, config.FieldMeta) listSpec[string] { return textListSpec(locale.T().Get(key)) })
 }
 
 // textListSpec is a list of words, an entry per item showing
 // placeholder while empty.
-func textListSpec(placeholder string) listSpec {
-	return listSpec{
+func textListSpec(placeholder string) listSpec[string] {
+	return listSpec[string]{
 		addKey: "settings-list-add", rowClass: "string-list-row", reorder: true, blank: always(""),
-		item: func(k *kit, v any, changed func()) listItem {
+		item: func(k *kit, v string, changed func() error) listItem[string] {
 			e := k.entry()
-			s, _ := v.(string)
-			e.SetText(s)
+			e.SetText(v)
 			e.SetPlaceholder(placeholder)
-			e.OnChanged = func(string) { changed() }
+			e.OnChanged = typed(e, changed)
 			return textItem{e}
 		},
 	}
@@ -292,37 +340,35 @@ type iconItem struct {
 	value *string
 }
 
-func (i iconItem) itemValue() any { return *i.value }
+func (i iconItem) itemValue() string { return *i.value }
 
 // iconList edits a list of icon names, or holds one stateful icon: a
 // module steps a stateful icon through its states itself, so choosing
 // one makes it the whole list and the list takes no more until it is
 // changed back to a plain icon.
-var iconList = listRow(func(k *kit, _ config.FieldMeta) listSpec { return iconListSpec(k) })
+var iconList = listRow(func(k *kit, _ config.FieldMeta) listSpec[string] { return iconListSpec(k) })
 
-func iconListSpec(k *kit) listSpec {
+func iconListSpec(k *kit) listSpec[string] {
 	cache := k.iconCache
-	return listSpec{
+	return listSpec[string]{
 		addKey: "settings-list-add", rowClass: "string-list-row", reorder: true, blank: always(""),
-		item: func(k *kit, v any, changed func()) listItem {
-			s, _ := v.(string)
-			value := &s
-			return iconItem{newIconEditor(k, stringSlot(value, changed)), value}
+		item: func(k *kit, v string, changed func() error) listItem[string] {
+			return iconItem{newIconEditor(k, stringSlot(&v, changed)), &v}
 		},
-		full:   func(listed []any) bool { return slices.ContainsFunc(listed, statefulIconItemIn(cache)) },
-		settle: func(stored, listed []any) []any { return settleIconList(cache, stored, listed) },
+		full:   func(listed []string) bool { return slices.ContainsFunc(listed, statefulIconItemIn(cache)) },
+		settle: func(stored, listed []string) []string { return settleIconList(cache, stored, listed) },
 	}
 }
 
 // settleIconList is the icon list the rows stand for, as cache
 // resolves its icons: a stateful icon alone, the one just chosen over
 // one the list held before, else the rows as they are.
-func settleIconList(cache *icons.Cache, stored, listed []any) []any {
+func settleIconList(cache *icons.Cache, stored, listed []string) []string {
 	if len(listed) < 2 {
 		return listed
 	}
 	stateful := statefulIconItemIn(cache)
-	i := slices.IndexFunc(listed, func(v any) bool { return !slices.Contains(stored, v) && stateful(v) })
+	i := slices.IndexFunc(listed, func(v string) bool { return !slices.Contains(stored, v) && stateful(v) })
 	if i < 0 {
 		i = slices.IndexFunc(listed, stateful)
 	}
@@ -335,9 +381,8 @@ func settleIconList(cache *icons.Cache, stored, listed []any) []any {
 // statefulIconItemIn reports whether an icon list item names an icon
 // cache resolves to a stateful one; one that cannot be loaded is logged
 // and counts as plain, which every list entry may be.
-func statefulIconItemIn(cache *icons.Cache) func(v any) bool {
-	return func(v any) bool {
-		name, _ := v.(string)
+func statefulIconItemIn(cache *icons.Cache) func(name string) bool {
+	return func(name string) bool {
 		stateful, err := iconHasStates(cache, name)
 		if err != nil {
 			log.Printf("settings: icon list: %v", err)
@@ -352,42 +397,43 @@ type enumItem struct {
 	value *string
 }
 
-func (e enumItem) itemValue() any { return *e.value }
+func (e enumItem) itemValue() string { return *e.value }
 
-func enumListSpec(elem config.FieldMeta) listSpec {
-	return listSpec{
+func enumListSpec(elem config.FieldMeta) listSpec[string] {
+	return listSpec[string]{
 		addKey: "settings-list-add", rowClass: "string-list-row", reorder: true,
-		blank: func(listed []any) any {
+		blank: func(listed []string) string {
 			for _, v := range elem.Variants {
-				if !slices.Contains(listed, any(v)) {
+				if !slices.Contains(listed, v) {
 					return v
 				}
 			}
 			return ""
 		},
-		full: func(listed []any) bool { return len(listed) >= len(elem.Variants) },
-		item: func(k *kit, v any, changed func()) listItem {
-			s, _ := v.(string)
-			value := &s
-			return enumItem{newChoiceControl(k, stringSlot(value, changed), enumChoice(elem)).filling(), value}
+		full: func(listed []string) bool { return len(listed) >= len(elem.Variants) },
+		item: func(k *kit, v string, changed func() error) listItem[string] {
+			return enumItem{newChoiceControl(k, stringSlot(&v, changed), enumChoice(elem)).filling(), &v}
 		},
 	}
 }
 
-func always(v any) func([]any) any { return func([]any) any { return v } }
+func always[E any](v E) func([]E) E { return func([]E) E { return v } }
 
 // sameStored compares stored values, an empty list or map equal to
 // none.
 func sameStored(a, b any) bool {
-	empty := func(v any) bool {
-		rv := reflect.ValueOf(v)
-		return v == nil || ((rv.Kind() == reflect.Slice || rv.Kind() == reflect.Map) && rv.Len() == 0)
-	}
-	if empty(a) && empty(b) {
-		return true
-	}
-	return reflect.DeepEqual(a, b)
+	return emptyStored(a) && emptyStored(b) || reflect.DeepEqual(a, b)
 }
+
+// emptyStored is whether a stored value holds nothing: none, or an empty
+// list or map.
+func emptyStored(v any) bool {
+	rv := reflect.ValueOf(v)
+	return v == nil || ((rv.Kind() == reflect.Slice || rv.Kind() == reflect.Map) && rv.Len() == 0)
+}
+
+// pair is a map's entry: its key and its value.
+type pair = [2]string
 
 type mapItem struct {
 	*widget.Box
@@ -396,40 +442,50 @@ type mapItem struct {
 	editor widget.Widget
 }
 
-func (m mapItem) itemValue() any { return [2]string{m.key.Text(), *m.value} }
+func (m mapItem) itemValue() pair { return pair{m.key.Text(), *m.value} }
 
-var iconMap = listRow(func(*kit, config.FieldMeta) listSpec { return iconMapSpec() })
+var iconMap = listRow(func(*kit, config.FieldMeta) listSpec[pair] { return iconMapSpec() })
 
-func stringSlot(value *string, changed func()) slot {
-	return slot{
-		get: func() any { return *value },
-		set: func(v any) error {
-			s, ok := v.(string)
-			if !ok {
-				return fmt.Errorf("settings: %v is not text", v)
-			}
-			*value = s
-			changed()
-			return nil
-		},
-		unset: func() { *value = ""; changed() },
+// typed is what an item's entry does as it is typed into: a text the list
+// is refused with stays in the entry, marked, to be typed right.
+func typed(e *widget.Entry, changed func() error) func(string) {
+	return func(string) { e.SetClass(css.Error, changed() != nil) }
+}
+
+// stringSlot is the item value holds, changed writing the list it is in;
+// a refused one is taken back. "" is no value.
+func stringSlot(value *string, changed func() error) slot[string] {
+	set := func(v string) error {
+		was := *value
+		*value = v
+		err := changed()
+		if err != nil {
+			*value = was
+		}
+		return err
+	}
+	return slot[string]{
+		read:  func() (string, bool, error) { return *value, *value != "", nil },
+		write: set,
+		drop:  func() error { return set("") },
+		say:   func(err error) { logUnread("a list's item", err) },
 	}
 }
 
-func iconMapSpec() listSpec {
-	return pairMapSpec("settings-map-pattern-placeholder", false, func(k *kit, value *string, changed func()) widget.Widget {
-		return newIconEditor(k, stringSlot(value, changed))
+func iconMapSpec() listSpec[pair] {
+	return pairMapSpec("settings-map-pattern-placeholder", false, func(k *kit, value slot[string]) widget.Widget {
+		return newIconEditor(k, value)
 	})
 }
 
-func pairMapSpec(keyPlaceholder string, fill bool, value func(k *kit, value *string, changed func()) widget.Widget) listSpec {
-	return mapSpec(func(k *kit, pair [2]string, changed func()) listItem {
-		row := mapItem{Box: gapBox(widget.Row), key: k.entry(), value: &pair[1]}
+func pairMapSpec(keyPlaceholder string, fill bool, value func(k *kit, value slot[string]) widget.Widget) listSpec[pair] {
+	return mapSpec(func(k *kit, p pair, changed func() error) listItem[pair] {
+		row := mapItem{Box: gapBox(widget.Row), key: k.entry(), value: &p[1]}
 		row.key.SetPlaceholder(locale.T().Get(keyPlaceholder))
-		row.key.SetText(pair[0])
-		row.key.OnChanged = func(string) { changed() }
+		row.key.SetText(p[0])
+		row.key.OnChanged = typed(row.key, changed)
 		row.Append(row.key, true)
-		row.editor = value(k, row.value, changed)
+		row.editor = value(k, stringSlot(row.value, changed))
 		row.AppendAligned(row.editor, fill, widget.AlignCenter)
 		return row
 	}, func(key string) bool { return key != "" })
@@ -437,35 +493,33 @@ func pairMapSpec(keyPlaceholder string, fill bool, value func(k *kit, value *str
 
 // mapSpec is a map of strings as a row per pair, a pair stored once keep
 // holds for its key.
-func mapSpec(item func(k *kit, pair [2]string, changed func()) listItem, keep func(key string) bool) listSpec {
-	return listSpec{
-		addKey: "settings-map-add", rowClass: "string-map-row", blank: always([2]string{}), classes: []string{"string-map-editor"}, listCls: "string-map",
-		item: func(k *kit, v any, changed func()) listItem {
-			pair, _ := v.([2]string)
-			return item(k, pair, changed)
-		},
+func mapSpec(item func(k *kit, p pair, changed func() error) listItem[pair], keep func(key string) bool) listSpec[pair] {
+	return listSpec[pair]{
+		addKey: "settings-map-add", rowClass: "string-map-row", blank: always(pair{}), classes: []string{"string-map-editor"}, listCls: "string-map",
+		item:   item,
 		decode: decodePairs,
-		encode: encodePairs(func(pair [2]string) bool { return keep(pair[0]) }),
+		encode: encodePairs(func(p pair) bool { return keep(p[0]) }),
 	}
 }
 
-func decodePairs(v any) []any {
-	m, _ := v.(map[string]any)
-	keys := slices.Sorted(maps.Keys(m))
-	out := make([]any, len(keys))
-	for i, key := range keys {
-		s, _ := m[key].(string)
-		out[i] = [2]string{key, s}
+func decodePairs(v any) ([]pair, error) {
+	texts, err := decodeTexts(v)
+	if err != nil {
+		return nil, err
 	}
-	return out
+	out := make([]pair, 0, len(texts))
+	for _, key := range slices.Sorted(maps.Keys(texts)) {
+		out = append(out, pair{key, texts[key]})
+	}
+	return out, nil
 }
 
-func encodePairs(keep func(pair [2]string) bool) func(items []any) any {
-	return func(items []any) any {
+func encodePairs(keep func(pair) bool) func([]pair) any {
+	return func(pairs []pair) any {
 		out := map[string]any{}
-		for _, it := range items {
-			if pair, _ := it.([2]string); keep(pair) {
-				out[pair[0]] = pair[1]
+		for _, p := range pairs {
+			if keep(p) {
+				out[p[0]] = p[1]
 			}
 		}
 		return out

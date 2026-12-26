@@ -447,15 +447,16 @@ func actionFailure(action string) error {
 
 // refusingSlot swaps a slot for one refusing every write with the
 // error it is given; given nil, it restores the slot it first swapped.
-func refusingSlot() func(s *slot, err error) {
-	var held slot
-	return func(s *slot, err error) {
-		if held.set == nil {
-			held = *s
+func refusingSlot[T any]() func(s *slot[T], err error) {
+	var held *slot[T]
+	return func(s *slot[T], err error) {
+		if held == nil {
+			first := *s
+			held = &first
 		}
-		*s = held
+		*s = *held
 		if err != nil {
-			s.set = func(any) error { return err }
+			s.write = func(T) error { return err }
 		}
 	}
 }
@@ -525,7 +526,7 @@ func TestEveryPagesActionFailureIsSaidInTheAppsWords(t *testing.T) {
 			return p.status
 		}},
 		{soundID, tr.Get("settings-sound-alert-not-set"), func() func(widget.Widget, error) *inlineState {
-			refuse := refusingSlot()
+			refuse := refusingSlot[string]()
 			return func(page widget.Widget, err error) *inlineState {
 				e := treetest.First[*alertSoundList](t, page)
 				refuse(&e.slot, err)
@@ -561,7 +562,7 @@ func TestEveryPagesActionFailureIsSaidInTheAppsWords(t *testing.T) {
 			return f.problem
 		}},
 		{"wm-session", tr.Get("wm-palette-add-failed", i18n.Str("name", "mint")), func() func(widget.Widget, error) *inlineState {
-			refuse := refusingSlot()
+			refuse := refusingSlot[map[string]any]()
 			return func(page widget.Widget, err error) *inlineState {
 				p := treetest.First[*paletteGrid](t, page)
 				refuse(&p.own, err)

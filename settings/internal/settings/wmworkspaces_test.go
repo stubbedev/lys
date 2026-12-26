@@ -40,7 +40,7 @@ func TestANewWorkspaceRuleTakesTheLowestFreeNumberAndKeepsUnknownKeys(t *testing
 	if !strings.Contains(got, "id: 3") || !strings.Contains(got, "frobnicate: 7") || fake.checks == 0 {
 		t.Fatalf("adding a rule wrote %q after %d checks", got, fake.checks)
 	}
-	if n := nextWorkspaceID([]any{map[string]any{"id": int64(2)}, map[string]any{"match": "any"}}); n != 1 {
+	if n := nextWorkspaceID([]map[string]any{{"id": int64(2)}, {"match": "any"}}); n != 1 {
 		t.Errorf("the lowest free number is %d, want 1", n)
 	}
 }
@@ -119,31 +119,31 @@ func TestScratchpadsAreCardsNamedByTheirKey(t *testing.T) {
 }
 
 func TestNamedItemsRefuseANamelessOrRepeatedItem(t *testing.T) {
-	if _, err := namedItems([]any{map[string]any{"exec": "foot"}}); err == nil {
+	if _, err := namedItems([]map[string]any{{"exec": "foot"}}); err == nil {
 		t.Error("an item without a name was taken")
 	}
-	if _, err := namedItems([]any{map[string]any{"name": "a"}, map[string]any{"name": "a"}}); err == nil {
+	if _, err := namedItems([]map[string]any{{"name": "a"}, {"name": "a"}}); err == nil {
 		t.Error("a name given twice was taken")
 	}
 	var stored any
-	s := namedItemsSlot(slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() { stored = nil }})
-	if err := s.set([]any{map[string]any{"name": "b", "x": 1}, map[string]any{"name": "a"}}); err != nil {
+	s := namedItemsSlot(slotOf[map[string]any](memoryPlace(&stored, nil)))
+	if err := s.set([]map[string]any{{"name": "b", "x": 1}, {"name": "a"}}); err != nil {
 		t.Fatal(err)
 	}
 	if want := map[string]any{"a": map[string]any{}, "b": map[string]any{"x": 1}}; !reflect.DeepEqual(stored, want) {
 		t.Fatalf("stored %v, want %v", stored, want)
 	}
-	if got := s.get().([]any); asMap(got[0])["name"] != "a" || asMap(got[1])["name"] != "b" {
+	if got := s.shown(); got[0]["name"] != "a" || got[1]["name"] != "b" {
 		t.Errorf("read back %v, want the names in order", got)
 	}
-	if err := s.set([]any{}); err != nil || stored != nil {
+	if err := s.set(nil); err != nil || stored != nil {
 		t.Errorf("no items left %v (%v), want the key dropped", stored, err)
 	}
 }
 
 func TestAScratchpadSizeIsTwoPercentages(t *testing.T) {
 	var stored any = "80%x60%"
-	s := slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() { stored = nil }}
+	s := memoryPlace(&stored, nil)
 	k := testKit(t, "")
 	c := newPercentSizeEditor(k, s, nil).(*percentSizeEditor)
 	if c.sides[0].Value() != 80 || c.sides[1].Value() != 60 || c.unknown.Visible() {
@@ -185,7 +185,7 @@ func TestWorkspaceAndScratchpadCardsWriteWhatLysWMAccepts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := nestedSlot(ws.fieldSlot(0, "gaps"), []string{"outer"}).set([]any{int64(1), int64(2), int64(3), int64(4)}); err != nil {
+	if err := nestedPlace(ws.fieldSlot(0, "gaps"), []string{"outer"}).set([]any{int64(1), int64(2), int64(3), int64(4)}); err != nil {
 		t.Fatal(err)
 	}
 	if ws.draft.Visible() {

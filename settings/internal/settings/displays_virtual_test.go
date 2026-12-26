@@ -24,24 +24,24 @@ func TestAVirtualDisplaysSizeReadsAsWords(t *testing.T) {
 
 func TestAVirtualDisplayIsEditedAndRemovedByName(t *testing.T) {
 	_, w, _, files := wmKit(t, "virtual_outputs:\n  - {name: VIRT-1, mode: 1920x1080@60}\n  - {name: VIRT-2, mode: 1280x720}\n")
-	if got := virtualNames(w); !slices.Equal(got, []string{"VIRT-1", "VIRT-2"}) {
+	if got := virtualNames(virtualOutputs(w).shown()); !slices.Equal(got, []string{"VIRT-1", "VIRT-2"}) {
 		t.Fatalf("the virtual displays %v", got)
 	}
-	s := virtualSlot(w, "VIRT-2")
-	if err := nestedSlot(s, []string{"mode"}).set("2560x1440@60"); err != nil {
+	s := virtualPlace(w, "VIRT-2")
+	if err := nestedPlace(s, []string{"mode"}).set("2560x1440@60"); err != nil {
 		t.Fatal(err)
 	}
 	if got := fileText(t, files.runtime); !strings.Contains(got, "2560x1440@60") || !strings.Contains(got, "VIRT-1") {
 		t.Fatalf("resizing VIRT-2 wrote %q", got)
 	}
 	s.unset()
-	if got := virtualNames(w); !slices.Equal(got, []string{"VIRT-1"}) {
+	if got := virtualNames(virtualOutputs(w).shown()); !slices.Equal(got, []string{"VIRT-1"}) {
 		t.Fatalf("after removing VIRT-2: %v", got)
 	}
-	if err := virtualSlot(w, "VIRT-9").set(map[string]any{"name": "VIRT-9"}); err == nil {
+	if err := virtualPlace(w, "VIRT-9").set(map[string]any{"name": "VIRT-9"}); err == nil {
 		t.Error("a display the config does not define was written")
 	}
-	virtualSlot(w, "VIRT-1").unset()
+	virtualPlace(w, "VIRT-1").unset()
 	if got, _ := w.value(virtualOutputsPath).([]any); len(got) != 0 {
 		t.Errorf("removing the last virtual display left %v", got)
 	}
@@ -67,7 +67,7 @@ func TestAVirtualDisplayIsAddedToTheArrangementSizedAndRemoved(t *testing.T) {
 	if !slices.Contains(labels, tr.Get("settings-displays-virtual-mode")) || len(extraButtons(r.p, tr.Get("settings-displays-virtual-remove"))) != 1 {
 		t.Fatalf("the virtual display's rows: %v", labels)
 	}
-	if err := nestedSlot(virtualSlot(r.k.wm, "VIRT-1"), []string{"mode"}).set(virtualModes[0]); err != nil {
+	if err := nestedPlace(virtualPlace(r.k.wm, "VIRT-1"), []string{"mode"}).set(virtualModes[0]); err != nil {
 		t.Fatal(err)
 	}
 	r.l.until("lys-wm to resize the virtual display", func() bool {

@@ -2,6 +2,7 @@ package settings
 
 import (
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"io"
 
@@ -20,52 +21,50 @@ type generatorRules interface {
 // presetRules reads a generator preset card into the rules lys-shell's
 // generator draws from: a key the card leaves unset is the preset's
 // default, as the shell reads it.
-type presetRules func(field func(key string) slot) (generatorRules, error)
+type presetRules func(field func(key string) valuePlace) (generatorRules, error)
 
-func unmarshalSet(field func(key string) slot, key string, into interface{ UnmarshalConfig(any) error }) error {
-	v := field(key).get()
-	if v == nil {
-		return nil
-	}
-	if err := into.UnmarshalConfig(v); err != nil {
+// readSet reads the card's field at key into into, which keeps what it
+// holds while the field is unset.
+func readSet[T any](field func(key string) valuePlace, key string, into *T) error {
+	v, set, err := slotOf[T](field(key)).lookup()
+	if err != nil {
 		return fmt.Errorf("%s: %w", key, err)
+	}
+	if set {
+		*into = v
 	}
 	return nil
 }
 
-func passwordRules(field func(key string) slot) (generatorRules, error) {
+func passwordRules(field func(key string) valuePlace) (generatorRules, error) {
 	p := config.DefaultsBitwardenPasswordPreset()
-	if err := unmarshalSet(field, "length", &p.Length); err != nil {
+	err := errors.Join(
+		readSet(field, "length", &p.Length),
+		readSet(field, "charsets", &p.Charsets),
+		readSet(field, "avoid-ambiguous", &p.AvoidAmbiguous),
+	)
+	if err != nil {
 		return nil, err
-	}
-	if err := unmarshalSet(field, "charsets", &p.Charsets); err != nil {
-		return nil, err
-	}
-	if v, ok := field("avoid-ambiguous").get().(bool); ok {
-		p.AvoidAmbiguous = v
 	}
 	return p.Rules(), nil
 }
 
-func passphraseRules(field func(key string) slot) (generatorRules, error) {
+func passphraseRules(field func(key string) valuePlace) (generatorRules, error) {
 	p := config.DefaultsBitwardenPassphrasePreset()
-	if err := unmarshalSet(field, "words", &p.Words); err != nil {
+	err := errors.Join(
+		readSet(field, "words", &p.Words),
+		readSet(field, "separator", &p.Separator),
+		readSet(field, "capitalize", &p.Capitalize),
+		readSet(field, "number", &p.Number),
+	)
+	if err != nil {
 		return nil, err
-	}
-	if v, ok := field("separator").get().(string); ok {
-		p.Separator = v
-	}
-	if v, ok := field("capitalize").get().(bool); ok {
-		p.Capitalize = v
-	}
-	if v, ok := field("number").get().(bool); ok {
-		p.Number = v
 	}
 	return p.Rules(), nil
 }
 
 func generatorSampleField(rules presetRules) cardField {
-	return cardField{label: "settings-generator-sample", fill: true, item: func(k *kit, field func(string) slot) control {
+	return cardField{label: "settings-generator-sample", fill: true, item: func(k *kit, field func(string) valuePlace) control {
 		return newGeneratorSample(k, field, rules)
 	}}
 }
@@ -76,7 +75,7 @@ func generatorSampleField(rules presetRules) cardField {
 type generatorSample struct {
 	*widget.Box
 	k       *kit
-	field   func(key string) slot
+	field   func(key string) valuePlace
 	rules   presetRules
 	text    *widget.Label
 	again   *widget.Button
@@ -85,7 +84,7 @@ type generatorSample struct {
 	sample  string
 }
 
-func newGeneratorSample(k *kit, field func(key string) slot, rules presetRules) *generatorSample {
+func newGeneratorSample(k *kit, field func(key string) valuePlace, rules presetRules) *generatorSample {
 	g := &generatorSample{Box: gapBox(widget.Column), k: k, field: field, rules: rules, problem: k.inlineState()}
 	g.AddClass("generator-sample")
 	g.text = k.label("", "generator-sample-text", css.Monospace)

@@ -3,6 +3,7 @@ package settings
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -333,12 +334,11 @@ func (d *defaultApps) categoryTile(title string, types []string) *appTile {
 func (d *defaultApps) terminalTile() *appTile {
 	t := locale.T()
 	title := t.Get("settings-default-terminal")
-	current, _ := d.k.store.value(terminalPath).(string)
+	current := d.k.store.svc.Config().Launcher.Terminal
 	var reset func()
 	if !d.k.store.isDefault(terminalPath) {
 		reset = func() {
-			d.k.store.reset(terminalPath)
-			d.fail(nil)
+			d.fail(d.k.store.reset(terminalPath))
 			d.show(d.ix)
 		}
 	}
@@ -347,7 +347,11 @@ func (d *defaultApps) terminalTile() *appTile {
 	if len(apps) > 0 {
 		pick = func(anchor widget.Widget) {
 			openAppPicker(d.k, anchor, apps, func(a desktopentry.App) {
-				program, _ := execProgram(a.Exec())
+				program, ok := execProgram(a.Exec())
+				if !ok {
+					d.fail(fmt.Errorf("settings: %s names no program to run", a.ID))
+					return
+				}
 				d.fail(d.k.store.set(terminalPath, program))
 				d.show(d.ix)
 			})
@@ -357,7 +361,7 @@ func (d *defaultApps) terminalTile() *appTile {
 		return d.tile(title, shownApp{terminalIcon, t.Get("settings-default-terminal-auto")}, pick, reset)
 	}
 	for _, a := range apps {
-		if program, _ := execProgram(a.Exec()); program == current {
+		if program, ok := execProgram(a.Exec()); ok && program == current {
 			return d.tile(title, shownApp{cmp.Or(a.Icon(), terminalIcon), a.DisplayName()}, pick, reset)
 		}
 	}

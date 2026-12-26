@@ -37,7 +37,7 @@ func captureTilesRow() rowSpec {
 	return field(paths[0], withKey("settings-capture-tiles"), func(r *rowSpec) {
 		r.fullWidth = true
 		r.also = paths[1:]
-		r.editor = func(k *kit, _ slot, _ config.FieldMeta) control { return newCaptureTiles(k) }
+		r.composed = func(k *kit, be backend, _ config.FieldMeta) control { return newCaptureTiles(k, be) }
 	})
 }
 
@@ -47,13 +47,13 @@ type captureTiles struct {
 	*widget.Box
 	icons  []*iconEditor
 	hide   *choicePick
-	hideAt slot
+	hideAt slot[bool]
 	color  *swatchPicker
 }
 
-func newCaptureTiles(k *kit) *captureTiles {
+func newCaptureTiles(k *kit, be backend) *captureTiles {
 	t := locale.T()
-	c := &captureTiles{Box: gapBox(widget.Column), hideAt: k.store.slot(hideWhenIdle)}
+	c := &captureTiles{Box: gapBox(widget.Column), hideAt: slotAt[bool](be, hideWhenIdle)}
 	c.AddClass("capture-tiles")
 	row := widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyStart)
 	size := widget.NewSizeGroup(widget.SizeGroupBoth)
@@ -64,21 +64,21 @@ func newCaptureTiles(k *kit) *captureTiles {
 		card.Append(k.label(t.Get(tile.title)), false)
 		icons := gapBox(widget.Row)
 		for _, icon := range tile.icons {
-			ed := newIconEditor(k, k.store.slot(microphonePath+"."+icon.key))
+			ed := newIconEditor(k, slotAt[string](be, microphonePath+"."+icon.key))
 			icons.Append(k.captioned(t.Get(icon.label), ed), false)
 			c.icons = append(c.icons, ed)
 		}
 		card.Append(icons, false)
 		if i == 0 {
 			c.hide = newChoicePick(k, []string{t.Get("settings-capture-mic-always"), t.Get("settings-capture-mic-recording")}, 0)
-			c.hide.OnSelect = func(at int) { _ = c.hideAt.set(at == 1) }
+			c.hide.OnSelect = func(at int) { c.hideAt.commit(c, at == 1) }
 			card.Append(k.captioned(t.Get("settings-capture-mic-shown"), c.hide), false)
 		}
 		row.Append(size.Add(card))
 	}
 	c.Append(row, false)
 	label, _ := config.I18nKey(captureColor)
-	c.color = newColorValueEditor(k, k.store.slot(captureColor))
+	c.color = newColorValueEditor(k, slotAt[string](be, captureColor))
 	c.Append(k.captioned(t.Get(label), c.color), false)
 	c.refresh()
 	return c
@@ -88,8 +88,7 @@ func (c *captureTiles) refresh() {
 	for _, ed := range c.icons {
 		ed.refresh()
 	}
-	hidden, _ := c.hideAt.get().(bool)
-	if hidden {
+	if c.hideAt.shown() {
 		c.hide.show(1)
 	} else {
 		c.hide.show(0)

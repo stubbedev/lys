@@ -306,7 +306,7 @@ func TestSourceBadges(t *testing.T) {
 
 func TestToggleWritesAndPersistsAndRefreshesSilently(t *testing.T) {
 	k := testKit(t, "")
-	c := newToggle(k, pathSlot(k.store, "bar.dropdown-shadow"))
+	c := newToggle(k, slotAt[bool](k.store, "bar.dropdown-shadow"))
 	if !c.On() {
 		t.Fatal("the switch does not show the default (on)")
 	}
@@ -328,7 +328,7 @@ func TestToggleWritesAndPersistsAndRefreshesSilently(t *testing.T) {
 func TestEnumSelectLabelsAndWrites(t *testing.T) {
 	k := testKit(t, "")
 	meta, _ := config.Field("osd.position")
-	c := newChoiceControl(k, pathSlot(k.store, "osd.position"), enumChoice(meta))
+	c := newChoiceControl(k, slotAt[string](k.store, "osd.position"), enumChoice(meta))
 	selection := func(c *choiceControl) string { return c.pick.Items()[c.pick.Selected()] }
 	if got, want := selection(c), locale.T().Get("enum-screen-position-bottom-center"); got != want {
 		t.Errorf("selection %q, want the default's label %q", got, want)
@@ -338,7 +338,7 @@ func TestEnumSelectLabelsAndWrites(t *testing.T) {
 		t.Errorf("value = %v, want top-left", v)
 	}
 	vpn, _ := config.Field("modules.network.vpn-show")
-	named := newChoiceControl(k, pathSlot(k.store, "modules.network.vpn-show"), enumChoice(vpn))
+	named := newChoiceControl(k, slotAt[string](k.store, "modules.network.vpn-show"), enumChoice(vpn))
 	if got, want := selection(named), locale.T().Get("enum-vpn-show-auto"); got != want {
 		t.Errorf("Show VPN State reads %q, want its label %q", got, want)
 	}
@@ -353,7 +353,7 @@ func TestEnumSelectLabelsAndWrites(t *testing.T) {
 func TestNumberWritesWholeNumbersAndClamps(t *testing.T) {
 	k := testKit(t, "")
 	meta, _ := config.Field("osd.duration")
-	c, err := autoEditor(k, pathSlot(k.store, "osd.duration"), "osd.duration", meta)
+	c, err := autoEditor(k, k.store.place("osd.duration"), "osd.duration", meta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +366,7 @@ func TestNumberWritesWholeNumbersAndClamps(t *testing.T) {
 		t.Errorf("stored %#v, want int64 2501", v)
 	}
 	scale, _ := config.Field("styling.scale")
-	s := newNumber(k, pathSlot(k.store, "styling.scale"), spinRange{lo: scale.Min, hi: scale.Max, step: 0.05, digits: 2})
+	s := newNumber(k, slotAt[float64](k.store, "styling.scale"), spinRange{lo: scale.Min, hi: scale.Max, step: 0.05, digits: 2})
 	s.SelectAll()
 	s.Insert("9")
 	s.KeyAction(widget.KeyEnter, 0)
@@ -379,7 +379,7 @@ func TestTextCommitsOnEnterWithTheDirtyBadge(t *testing.T) {
 	k := testKit(t, "")
 	const path = "modules.screenshot.label"
 	meta, _ := config.Field(path)
-	c, _ := autoEditor(k, pathSlot(k.store, path), path, meta)
+	c, _ := autoEditor(k, k.store.place(path), path, meta)
 	tx := c.(*text)
 	if want, _ := k.store.value(path).(string); tx.Text() != want || tx.badge.Visible() {
 		t.Fatalf("initial %q badge %v", tx.Text(), tx.badge.Visible())
@@ -394,7 +394,7 @@ func TestTextCommitsOnEnterWithTheDirtyBadge(t *testing.T) {
 		t.Errorf("after Enter value %v badge %v", v, tx.badge.Visible())
 	}
 	// A value the field refuses keeps the badge up and writes nothing.
-	bg := newText(k, pathSlot(k.store, "styling.palette.bg"), false)
+	bg := newText(k, slotAt[string](k.store, "styling.palette.bg"), false)
 	bg.SelectAll()
 	bg.Insert("#zz")
 	bg.KeyAction(widget.KeyEnter, 0)
@@ -408,7 +408,7 @@ func TestTextCommitsOnEnterWithTheDirtyBadge(t *testing.T) {
 	}
 	// Clearing an optional drops its override.
 	opt, _ := config.Field("modules.weather.visual-crossing-key")
-	key := newText(k, pathSlot(k.store, "modules.weather.visual-crossing-key"), opt.Optional)
+	key := newText(k, slotAt[string](k.store, "modules.weather.visual-crossing-key"), opt.Optional)
 	key.Insert("abc")
 	key.KeyAction(widget.KeyEnter, 0)
 	if k.store.svc.Source("modules.weather.visual-crossing-key") != config.SourceRuntime {
@@ -437,7 +437,7 @@ func TestSliderCommitsPercentages(t *testing.T) {
 func TestFieldControlRefusesWhatItCannotEdit(t *testing.T) {
 	k := testKit(t, "")
 	meta, _ := config.Field("osd.presets")
-	if _, err := autoEditor(k, pathSlot(k.store, "osd.presets"), "osd.presets", meta); err == nil {
+	if _, err := autoEditor(k, k.store.place("osd.presets"), "osd.presets", meta); err == nil {
 		t.Error("a list got an auto editor")
 	}
 	defer func() {
@@ -703,7 +703,7 @@ func TestAFieldOfAValueStructKeepsWhatAnotherProgramMadeOfTheStruct(t *testing.T
 func TestOptionalEnumInheritsOrPicks(t *testing.T) {
 	k := testKit(t, "")
 	meta, _ := config.Field("animations.enter")
-	c := newChoiceControl(k, pathSlot(k.store, "animations.enter"), enumChoice(meta))
+	c := newChoiceControl(k, slotAt[string](k.store, "animations.enter"), enumChoice(meta))
 	if c.pick.Selected() != 0 || c.pick.Items()[0] != locale.T().Get("settings-inherited") {
 		t.Fatalf("unset shows %q", c.pick.Items()[c.pick.Selected()])
 	}
@@ -727,8 +727,8 @@ func TestOptionalEnumInheritsOrPicks(t *testing.T) {
 func TestAnOptionalFractionKeepsItsFraction(t *testing.T) {
 	k := testKit(t, "")
 	var stored any
-	s := slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() { stored = nil }}
-	c := newOptionalNumber(k, s, spinRange{lo: -90, hi: 90, step: 0.1, digits: 4}, 0)
+	s := memoryPlace(&stored, nil)
+	c := newOptionalNumber(k, slotOf[float64](s), spinRange{lo: -90, hi: 90, step: 0.1, digits: 4}, 0)
 	if !c.Empty() || c.Placeholder() != locale.T().Get("settings-inherited") {
 		t.Fatal("an unset fraction does not read as inherited")
 	}
@@ -784,7 +784,7 @@ func emptySpin(s *widget.SpinButton) {
 
 func TestSizeEditorModes(t *testing.T) {
 	k := testKit(t, "")
-	c := newSizeEditor(k, pathSlot(k.store, "osd.margin"), config.OsdMarginBaseRem)
+	c := newSizeEditor(k, slotAt[config.Size](k.store, "osd.margin"), config.OsdMarginBaseRem)
 	if c.mode.Selected() != sizeScale || c.spin.Value() != 1 {
 		t.Fatalf("default margin shows mode %d value %v, want scale 1", c.mode.Selected(), c.spin.Value())
 	}
@@ -860,7 +860,7 @@ func TestFontEditorPicksAFamily(t *testing.T) {
 	k := testKit(t, "")
 	f := &fakePickers{}
 	k.pickers = f
-	c := newFontEditor(k, pathSlot(k.store, "general.font-sans"), false)
+	c := newFontEditor(k, slotAt[string](k.store, "general.font-sans"), false)
 	want, _ := k.store.value("general.font-sans").(string)
 	if c.label.Text() != want {
 		t.Fatalf("label %q, want the configured family %q", c.label.Text(), want)
@@ -877,7 +877,7 @@ func TestFontEditorPicksAFamily(t *testing.T) {
 	if c.label.Text() != "Noto Sans" {
 		t.Errorf("label %q after the pick", c.label.Text())
 	}
-	mono := newFontEditor(k, pathSlot(k.store, "general.font-mono"), true)
+	mono := newFontEditor(k, slotAt[string](k.store, "general.font-mono"), true)
 	mono.btn.ClickAt(widget.Point{})
 	if !f.fontMono {
 		t.Error("the monospace field's dialog offers every family")
@@ -989,7 +989,7 @@ func click(root widget.Widget, target widget.Boundser) {
 // refresh shows the stored color without writing it back.
 func TestColorEditorWritesThePickersPick(t *testing.T) {
 	k := testKit(t, "lock:\n  background-color: \"#336699\"\n")
-	c := newHexColorEditor(k, pathSlot(k.store, "login.background-color")).button
+	c := newHexColorEditor(k, slotAt[string](k.store, "login.background-color")).button
 	root, host := hosted(c)
 	if c.Color() != render.RGB(0x33, 0x66, 0x99) {
 		t.Fatalf("shows %#08x, want the stored #336699", uint32(c.Color()))
@@ -1028,7 +1028,7 @@ func TestFileEditorBrowses(t *testing.T) {
 	k := testKit(t, "")
 	f := &fakePickers{}
 	k.pickers = f
-	c := newFileEditor(k, pathSlot(k.store, "login.background-image"))
+	c := newFileEditor(k, slotAt[string](k.store, "login.background-image"))
 	c.entry.Insert("/typed")
 	if !c.entry.badge.Visible() {
 		t.Fatal("typing did not raise the unsaved badge")
@@ -1149,7 +1149,7 @@ func TestIconEditorPicks(t *testing.T) {
 	k.pickers = f
 	k.iconNames = func() []string { return []string{symbolic.Battery, symbolic.Bell, "tb-cpu-symbolic"} }
 	path := "modules.clock.icon-name"
-	c := newIconEditor(k, pathSlot(k.store, path))
+	c := newIconEditor(k, slotAt[string](k.store, path))
 	if cur, _ := k.store.value(path).(string); c.btn.TooltipText() != cur || c.icon.Name() != cur {
 		t.Fatalf("trigger shows %q/%q, want %q", c.btn.TooltipText(), c.icon.Name(), cur)
 	}
@@ -1185,7 +1185,7 @@ func TestActionEditor(t *testing.T) {
 	path := "modules.audio.left-click"
 	choices := actionChoices(config.ModuleAudio)
 	_ = k.store.set(path, "")
-	c := newActionEditor(k, pathSlot(k.store, path), choices)
+	c := newActionEditor(k, slotAt[string](k.store, path), choices)
 	if c.pick.pick.Selected() != c.noneIndex() || c.entry.Visible() {
 		t.Fatalf("an empty action shows %d (entry %v), want None", c.pick.pick.Selected(), c.entry.Visible())
 	}
@@ -1219,7 +1219,7 @@ func TestActionEditor(t *testing.T) {
 	}
 	// An unknown command opens as custom.
 	_ = k.store.set(path, "my-script")
-	if d := newActionEditor(k, pathSlot(k.store, path), choices); d.pick.pick.Selected() != d.customIndex() || d.entry.Text() != "my-script" {
+	if d := newActionEditor(k, slotAt[string](k.store, path), choices); d.pick.pick.Selected() != d.customIndex() || d.entry.Text() != "my-script" {
 		t.Errorf("an unknown command opens at %d with %q", d.pick.pick.Selected(), d.entry.Text())
 	}
 	pickChoice(c.pick.pick, c.noneIndex())
@@ -1234,7 +1234,7 @@ func TestStringListEditor(t *testing.T) {
 	if err := k.store.set(path, []any{symbolic.BatteryLow, symbolic.BatteryMedium, symbolic.BatteryFull}); err != nil {
 		t.Fatal(err)
 	}
-	c := fieldControl(k, k.store, field(path, stringList)).(*listEditor)
+	c := fieldControl(k, k.store, field(path, stringList)).(*listEditor[string])
 	start, _ := k.store.value(path).([]any)
 	if len(c.items) != len(start) || len(start) < 2 {
 		t.Fatalf("%d rows for %v", len(c.items), start)
@@ -1293,7 +1293,7 @@ func TestEnumAndIconListItems(t *testing.T) {
 	f := &fakePickers{}
 	k.pickers = f
 	k.iconNames = func() []string { return []string{"ld-a-symbolic"} }
-	icons := fieldControl(k, k.store, field("modules.battery.level-icons", iconList)).(*listEditor)
+	icons := fieldControl(k, k.store, field("modules.battery.level-icons", iconList)).(*listEditor[string])
 	first := icons.items[0].(iconItem)
 	first.btn.ClickAt(widget.Point{})
 	clickIcon(t, first.picker, "ld-a-symbolic")
@@ -1387,7 +1387,7 @@ func TestALauncherStyleIsANameOverItsCSS(t *testing.T) {
 	k := testKit(t, "")
 	path := "launcher.styles"
 	_ = k.store.set(path, map[string]any{"wide": ".launcher-surface { min-width: 60em; }", "compact": ".launcher-row { padding: 0; }"})
-	c := fieldControl(k, k.store, field(path, launcherStylesRow)).(*listEditor)
+	c := fieldControl(k, k.store, field(path, launcherStylesRow)).(*listEditor[pair])
 	if len(c.items) != 2 || c.items[0].itemValue() != [2]string{"compact", ".launcher-row { padding: 0; }"} {
 		t.Fatalf("rows %v, want the styles sorted by name", c.values())
 	}
@@ -1592,8 +1592,8 @@ func TestACardLabelTooLongEndsInAnEllipsis(t *testing.T) {
 func TestEntriesKeepTheirGtkWidth(t *testing.T) {
 	k := testKit(t, "")
 	con := widget.Size{W: 2000, H: 100}
-	file := newFileEditor(k, pathSlot(k.store, "login.background-image"))
-	live := newLiveText(k, pathSlot(k.store, "wallpaper.wallpaper"), "")
+	file := newFileEditor(k, slotAt[string](k.store, "login.background-image"))
+	live := newLiveText(k, slotAt[string](k.store, "wallpaper.wallpaper"), "")
 	if empty := widget.SizeWithin(live, con).W; empty < widget.GTKTextWidth() {
 		t.Errorf("an empty live entry measures %d, want GTK's %d text width", empty, widget.GTKTextWidth())
 	}
@@ -1608,7 +1608,7 @@ func TestEntriesKeepTheirGtkWidth(t *testing.T) {
 
 func TestListAddWritesOnlyAChange(t *testing.T) {
 	k := testKit(t, "")
-	m := fieldControl(k, k.store, field("launcher.styles", launcherStylesRow)).(*listEditor)
+	m := fieldControl(k, k.store, field("launcher.styles", launcherStylesRow)).(*listEditor[pair])
 	if m.rows.HasClass("string-list") || !m.rows.HasClass("string-map") {
 		t.Error("the map's rows lack string_map's class")
 	}
@@ -1616,7 +1616,7 @@ func TestListAddWritesOnlyAChange(t *testing.T) {
 	if len(m.items) != 1 || k.store.svc.Source("launcher.styles") != config.SourceDefault {
 		t.Errorf("a blank pair wrote the map (%d rows, source %v)", len(m.items), k.store.svc.Source("launcher.styles"))
 	}
-	l := fieldControl(k, k.store, field("modules.notifications.blocklist", stringList)).(*listEditor)
+	l := fieldControl(k, k.store, field("modules.notifications.blocklist", stringList)).(*listEditor[string])
 	if !l.rows.HasClass("string-list") {
 		t.Error("a list lost string-list")
 	}
@@ -1636,10 +1636,10 @@ func TestWorkspaceStyleMapNumericKeys(t *testing.T) {
 		"2":  map[string]any{"icon": symbolic.Globe, "color": "#4a90d9"},
 		"-1": map[string]any{},
 	})
-	c := fieldControl(k, k.store, field(path, workspaceStyleMap)).(*listEditor)
+	c := fieldControl(k, k.store, field(path, workspaceStyleMap)).(*listEditor[workspaceStyle])
 	var keys []string
 	for _, it := range c.items {
-		keys = append(keys, it.itemValue().(workspaceStyle).key)
+		keys = append(keys, it.itemValue().key)
 	}
 	if !slices.Equal(keys, []string{"-1", "2", "10"}) {
 		t.Fatalf("rows %v, want numeric order", keys)
@@ -1682,17 +1682,17 @@ func TestWorkspaceStyleMapNamedKeys(t *testing.T) {
 	k := testKit(t, "")
 	path := "modules.workspaces.workspace-map"
 	_ = k.store.set(path, map[string]any{"web": map[string]any{}, "chat": map[string]any{"label": "c"}, "3": map[string]any{}, "12": map[string]any{}})
-	c := fieldControl(k, k.store, field(path, workspaceStyleMap)).(*listEditor)
+	c := fieldControl(k, k.store, field(path, workspaceStyleMap)).(*listEditor[workspaceStyle])
 	var keys []string
 	for _, it := range c.items {
-		keys = append(keys, it.itemValue().(workspaceStyle).key)
+		keys = append(keys, it.itemValue().key)
 	}
 	if !slices.Equal(keys, []string{"3", "12", "chat", "web"}) {
 		t.Fatalf("rows %v, want numbers in numeric order, then names", keys)
 	}
 	_ = k.store.set(path, map[string]any{"web": map[string]any{}, "chat": map[string]any{"label": "c"}})
-	c = fieldControl(k, k.store, field(path, workspaceStyleMap)).(*listEditor)
-	if c.items[0].itemValue().(workspaceStyle).key != "chat" {
+	c = fieldControl(k, k.store, field(path, workspaceStyleMap)).(*listEditor[workspaceStyle])
+	if c.items[0].itemValue().key != "chat" {
 		t.Errorf("first row %v, want names sorted", c.items[0].itemValue())
 	}
 	c.items[0].(workspaceStyleItem).key.SelectAll()
@@ -1727,7 +1727,7 @@ func TestWorkspaceChoicesAreFocusActions(t *testing.T) {
 
 func TestActionCustomEntryCollapsesWhileHidden(t *testing.T) {
 	k := testKit(t, "")
-	c := newActionEditor(k, pathSlot(k.store, "modules.battery.left-click"), actionChoices(config.ModuleBattery))
+	c := newActionEditor(k, slotAt[string](k.store, "modules.battery.left-click"), actionChoices(config.ModuleBattery))
 	con := widget.Size{W: 400, H: 400}
 	hidden := widget.SizeWithin(c, con).H
 	pickChoice(c.pick.pick, c.customIndex())
@@ -1839,7 +1839,7 @@ func TestTrayOverrideCards(t *testing.T) {
 
 func TestYAMLEditor(t *testing.T) {
 	k := testKit(t, "modules:\n  custom:\n    - id: cpu\n      command: echo 1\n")
-	c := newYAMLEditor(k, k.store.slot("modules.custom"), "custom")
+	c := newYAMLEditor(k, slotAt[any](k.store, "modules.custom"), "custom")
 	if !strings.HasPrefix(c.area.Text(), "custom:\n  - ") || !strings.Contains(c.area.Text(), "id: cpu") {
 		t.Fatalf("document %q, want the module under custom", c.area.Text())
 	}
@@ -2097,7 +2097,7 @@ func TestLayoutEditorModulesAndGroups(t *testing.T) {
 	if len(storedLayouts(k)[0].Center) != 1 {
 		t.Error("an unknown name was added")
 	}
-	c.layouts = c.stored()
+	c.layouts = c.slot.shown()
 	c.rebuild()
 	left := zoneChips(t, root, c, 0, zoneLeft)
 	group := left.ChipAt(1)
@@ -2541,7 +2541,7 @@ func TestRowBadgeIsALysUIBadgeWithOneTint(t *testing.T) {
 // nothing, its rules written for GTK's colorbutton tree).
 func TestColorEditorShowsItsColor(t *testing.T) {
 	k := testKit(t, "lock:\n  background-color: \"#336699\"\n")
-	c := newHexColorEditor(k, pathSlot(k.store, "login.background-color")).button
+	c := newHexColorEditor(k, slotAt[string](k.store, "login.background-color")).button
 	slot := widget.NewBox(widget.Row, 0, 0)
 	slot.Append(c, false)
 	cfg := config.Defaults()
@@ -2861,7 +2861,7 @@ func TestAnEnumListAddsOnlyValuesItDoesNotHoldAndStopsWhenAllAre(t *testing.T) {
 	k := testKit(t, "")
 	elem := config.FieldMeta{Kind: config.FieldEnum, Variants: []string{"close", "minimize", "maximize"}}
 	var stored any = []any{"close"}
-	c := newListEditor(k, slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() { stored = nil }}, enumListSpec(elem))
+	c := newListEditor(k, slotOf[[]string](memoryPlace(&stored, nil)), enumListSpec(elem))
 	c.end.add.OnClick()
 	c.end.add.OnClick()
 	if got, _ := stored.([]any); !slices.Equal(got, []any{"close", "minimize", "maximize"}) {
@@ -2886,7 +2886,7 @@ func TestAnEnumListAddsOnlyValuesItDoesNotHoldAndStopsWhenAllAre(t *testing.T) {
 // its field as wide, so nothing beside it moves.
 func TestASizeFieldReadsItsUnitAndKeepsItsWidthAcrossModes(t *testing.T) {
 	k := testKit(t, "")
-	c := newSizeEditor(k, pathSlot(k.store, "osd.margin"), config.OsdMarginBaseRem)
+	c := newSizeEditor(k, slotAt[config.Size](k.store, "osd.margin"), config.OsdMarginBaseRem)
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.AppendAligned(c, false, widget.AlignStart)
 	styledLayOut(k, root, 900)

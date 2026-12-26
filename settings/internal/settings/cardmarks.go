@@ -23,7 +23,7 @@ func (c *cardList) markUnique(i int, cd *card) {
 	if id == nil || !id.unique || cd.identity == nil || i >= len(c.local) {
 		return
 	}
-	s, _ := c.local[i][id.key].(string)
+	s := valueText(c.local[i][id.key])
 	if s != "" && c.keyCount(id.key, s) > 1 {
 		cd.identity.AddClass(css.Error)
 		cd.identity.SetTooltip(locale.T().Get("settings-toast-preset-id-duplicate"))
@@ -37,7 +37,7 @@ func (c *cardList) markUnique(i int, cd *card) {
 func (c *cardList) keyCount(key, value string) int {
 	n := 0
 	for _, m := range c.local {
-		if s, _ := m[key].(string); s == value {
+		if valueText(m[key]) == value {
 			n++
 		}
 	}
@@ -81,7 +81,7 @@ func (c *cardList) clashPartners() []int {
 	}
 	all := make([]string, len(c.local))
 	for i, m := range c.local {
-		all[i], _ = m[c.spec.clashKey].(string)
+		all[i] = valueText(m[c.spec.clashKey])
 	}
 	for _, o := range c.clashOwners() {
 		all = append(all, o.value)
@@ -130,8 +130,7 @@ func (c *cardList) markClash(i int, cd *card) {
 	} else {
 		other = c.clashOwners()[p-values].owner()
 	}
-	value, _ := c.local[i][c.spec.clashKey].(string)
-	cd.clashMsg.SetText(clashText(value, other))
+	cd.clashMsg.SetText(clashText(valueText(c.local[i][c.spec.clashKey]), other))
 }
 
 // markResets shows the reset of each card with an item to go back to. A

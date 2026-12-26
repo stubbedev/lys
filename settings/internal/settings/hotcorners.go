@@ -25,13 +25,8 @@ func hotCornersRow() rowSpec {
 	return wmField(paths[0], withKey("wm-hot-corners-corners"), func(r *rowSpec) {
 		r.fullWidth = true
 		r.also = paths[1:]
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			slots := make([]slot, len(paths))
-			slots[0] = s
-			for i := 1; i < len(paths); i++ {
-				slots[i] = k.wm.slot(paths[i])
-			}
-			return newHotCorners(k, paths, slots)
+		r.composed = func(k *kit, be backend, _ config.FieldMeta) control {
+			return newHotCorners(k, paths, placesAt(be, paths))
 		}
 	})
 }
@@ -40,7 +35,7 @@ type hotCorners struct {
 	*reflow
 	k        *kit
 	paths    []string
-	slots    []slot
+	slots    []valuePlace
 	screen   *cornerScreen
 	title    *widget.Label
 	editor   *widget.Box
@@ -53,7 +48,7 @@ type hotCorners struct {
 // Inherit, Off and On end it on the control edge, the corner's fields
 // under them. The screen stands a section's gap off the side, so its
 // right-hand corners never touch the name.
-func newHotCorners(k *kit, paths []string, slots []slot) *hotCorners {
+func newHotCorners(k *kit, paths []string, slots []valuePlace) *hotCorners {
 	h := &hotCorners{reflow: newReflow(sectionGap()), k: k, paths: paths, slots: slots}
 	h.AddClass("hot-corners")
 	h.screen = newCornerScreen(h)
@@ -65,7 +60,7 @@ func newHotCorners(k *kit, paths []string, slots []slot) *hotCorners {
 }
 
 func (h *hotCorners) set(i int) bool {
-	v := h.slots[i].get()
+	v := slotOf[any](h.slots[i]).shown()
 	on, isBool := v.(bool)
 	return v != nil && (!isBool || on)
 }

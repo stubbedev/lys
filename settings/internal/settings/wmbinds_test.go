@@ -30,7 +30,7 @@ func TestEveryLysWMActionReadsAsWhatItDoes(t *testing.T) {
 	names := bindNames{actions: lysWMActions(t)}
 	for _, a := range names.actions {
 		for _, text := range []string{a.Name, a.Name + " left", a.Name + " 3 follow"} {
-			label, known := names.actionLabel(text)
+			label, known := names.actionLabel(text), names.known(a.Name)
 			if !known || label == "" || strings.Contains(label, "wm-action") || label == text {
 				t.Errorf("%q reads %q, known %v", text, label, known)
 			}
@@ -52,11 +52,11 @@ func TestABindReadsAsItsActionWithTheArgumentsFilledIn(t *testing.T) {
 		"scratchpad toggle term": "Toggle scratchpad term",
 		"zoom set 2":             "Set zoom to 2",
 	} {
-		if got, known := names.actionLabel(text); i18n.Unisolated(got) != want || !known {
+		if got, known := names.actionLabel(text), names.known(splitAction(text).name); i18n.Unisolated(got) != want || !known {
 			t.Errorf("%q reads %q (known %v), want %q", text, got, known, want)
 		}
 	}
-	if got, known := names.actionLabel("frobnicate  2"); known || got != "frobnicate  2" {
+	if got, known := names.actionLabel("frobnicate  2"), names.known("frobnicate"); known || got != "frobnicate  2" {
 		t.Errorf("an action lys-wm lacks reads %q, known %v; want it as written and unknown", got, known)
 	}
 	described := map[string]any{"action": "switcher next", "description": "Alt-Tab"}

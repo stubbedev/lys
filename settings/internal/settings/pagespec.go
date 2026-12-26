@@ -75,7 +75,10 @@ type rowSpec struct {
 	editor editorFunc
 	// scoped, set in place of editor, is a lys-wm row's editor that edits
 	// through the scope of its row.
-	scoped    scopedEditor
+	scoped scopedEditor
+	// composed, set in place of editor, is the editor of a row of several
+	// fields.
+	composed  composedEditor
 	fullWidth bool
 	wm        bool
 	// action marks a row that acts rather than holds a value
@@ -96,7 +99,15 @@ type rowSpec struct {
 // backend, must hold for a row to be in use.
 type rowCondition struct {
 	path  string
-	holds func(v any) bool
+	holds condition
+}
+
+// condition is whether what a place holds puts a row in use.
+type condition func(at valuePlace) bool
+
+// holding is the condition of a T, one that cannot be read as the zero T.
+func holding[T any](holds func(T) bool) condition {
+	return func(at valuePlace) bool { return holds(slotOf[T](at).shown()) }
 }
 
 func (c rowCondition) set() bool { return c.path != "" }
@@ -107,46 +118,35 @@ func stackedRow(r *rowSpec) { r.fullWidth = true }
 func enabledBy(path string) rowOpt { return enabledWhile(path, switchedOn) }
 
 // enabledWhile disables the row while the field at path does not hold.
-func enabledWhile(path string, holds func(v any) bool) rowOpt {
+func enabledWhile(path string, holds condition) rowOpt {
 	return func(r *rowSpec) { r.enabledWhen = rowCondition{path: path, holds: holds} }
 }
 
 // shownWhen hides the row while the field at path does not hold.
-func shownWhen(path string, holds func(v any) bool) rowOpt {
+func shownWhen(path string, holds condition) rowOpt {
 	return func(r *rowSpec) { r.shownWhen = rowCondition{path: path, holds: holds} }
 }
 
-func switchedOn(v any) bool {
-	on, _ := v.(bool)
-	return on
-}
+var switchedOn = holding(func(on bool) bool { return on })
 
-func switchedOff(v any) bool {
-	on, isSwitch := v.(bool)
-	return isSwitch && !on
+// switchedOff holds for a switch that is set, and off.
+func switchedOff(at valuePlace) bool {
+	on, set := slotOf[bool](at).held()
+	return set && !on
 }
 
 // valueIn holds for a value that is one of values.
-func valueIn(values ...string) func(any) bool {
-	return func(v any) bool {
-		s, _ := v.(string)
-		return slices.Contains(values, s)
-	}
+func valueIn(values ...string) condition {
+	return holding(func(v string) bool { return slices.Contains(values, v) })
 }
 
 // valueNot holds for any value but value.
-func valueNot(value string) func(any) bool {
-	return func(v any) bool {
-		s, _ := v.(string)
-		return s != value
-	}
+func valueNot(value string) condition {
+	return holding(func(v string) bool { return v != value })
 }
 
 func valueIs(path, want string) func(store) bool {
-	return func(s store) bool {
-		v, _ := s.value(path).(string)
-		return v == want
-	}
+	return func(s store) bool { return slotAt[string](s, path).shown() == want }
 }
 
 func (r rowSpec) flat() []rowSpec {
@@ -210,7 +210,7 @@ func withEditor(e editorFunc) rowOpt { return func(r *rowSpec) { r.editor = e } 
 // spin is a number row with explicit bounds (number_f64,
 // number_u32_range, number_newtype).
 func spin(r spinRange) rowOpt {
-	return withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-		return k.numberField(newNumber(k, s, r), bareCount)
+	return withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
+		return k.numberField(newNumber(k, numberSlot(s, meta.Kind), r), bareCount)
 	})
 }

@@ -108,6 +108,16 @@ func (p *sysPanel) changed(changed sysProps) {
 	}
 }
 
+// sysProp is the service's property key, the zero T for one it does not
+// have, and for one that is no T, which the panel says.
+func sysProp[T any](p *sysPanel, key string) T {
+	v, _, err := dbusx.Entry[T](p.props, key)
+	if err != nil {
+		p.fail(err)
+	}
+	return v
+}
+
 func (p *sysPanel) fail(err error) {
 	p.problem.Result(locale.T().Get("settings-sys-failed", i18n.Str("service", p.svc.name)), err)
 }

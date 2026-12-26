@@ -2,7 +2,6 @@ package settings
 
 import (
 	"log"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,7 +32,7 @@ func launcherActionLabel(action string) string {
 type launcherBindings struct {
 	*widget.Box
 	k      *kit
-	slot   slot
+	slot   slot[map[string]string]
 	input  launcherInput
 	rows   []func()
 	resets []resetButton
@@ -66,13 +65,13 @@ var (
 func launcherBindingsRow(input launcherInput) rowOpt {
 	return func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			return newLauncherBindings(k, s, input)
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newLauncherBindings(k, textsOf(s), input)
 		}
 	}
 }
 
-func newLauncherBindings(k *kit, s slot, input launcherInput) *launcherBindings {
+func newLauncherBindings(k *kit, s slot[map[string]string], input launcherInput) *launcherBindings {
 	b := &launcherBindings{Box: gapBox(widget.Column), k: k, slot: s, input: input}
 	b.AddClass("launcher-bindings")
 	list := widget.NewItemGroup()
@@ -83,34 +82,30 @@ func newLauncherBindings(k *kit, s slot, input launcherInput) *launcherBindings 
 	return b
 }
 
-func (b *launcherBindings) overrides() map[string]any {
-	m, _ := b.slot.get().(map[string]any)
-	return m
-}
-
 func (b *launcherBindings) keys(d config.LauncherBinding) (string, bool) {
-	if v, ok := b.overrides()[d.Action].(string); ok {
+	if v, ok := b.slot.shown()[d.Action]; ok {
 		return v, true
 	}
 	return d.Keys, false
 }
 
-func (b *launcherBindings) write(action string, keys *string) {
-	next := maps.Clone(b.overrides())
-	if next == nil {
-		next = map[string]any{}
-	}
-	if keys == nil {
-		delete(next, action)
-	} else {
-		next[action] = *keys
-	}
-	_ = b.slot.set(next)
+// bind presses action with keys.
+func (b *launcherBindings) bind(action, keys string) {
+	b.slot.change(b, func(own map[string]string) map[string]string { return withText(own, action, keys) })
+	b.refresh()
+}
+
+// release puts action back to its default keys.
+func (b *launcherBindings) release(action string) {
+	b.slot.change(b, func(own map[string]string) map[string]string {
+		delete(own, action)
+		return own
+	})
 	b.refresh()
 }
 
 func (b *launcherBindings) row(d config.LauncherBinding) widget.Widget {
-	reset := b.k.resetButton("settings-launcher-kb-reset", func() { b.write(d.Action, nil) })
+	reset := b.k.resetButton("settings-launcher-kb-reset", func() { b.release(d.Action) })
 	b.resets = append(b.resets, reset)
 	editor, sync := b.input.pick(b, d)
 	row := b.k.row(launcherActionLabel(d.Action), "").withActions(reset.Button).withControl(editor)
@@ -142,26 +137,32 @@ func (b *launcherBindings) keyRecorder(d config.LauncherBinding) (widget.Widget,
 			return
 		}
 		if accel == "" {
-			b.write(d.Action, nil)
+			b.release(d.Action)
 			return
 		}
 		c, err := keys.Accel.Parse(accel)
 		if err != nil {
 			log.Panicf("settings: the recorder recorded %v", err)
 		}
-		rofi, _ := c.Rofi()
-		b.write(d.Action, &rofi)
+		rofi, ok := c.Rofi()
+		if !ok {
+			log.Panicf("settings: the recorder recorded %q, which is no key", accel)
+		}
+		b.bind(d.Action, rofi)
 	}
 	return rec, func(first string) {
 		syncing = true
 		defer func() { syncing = false }()
 		c, err := keys.Rofi.Parse(first)
-		if err != nil {
+		accel, ok := "", false
+		if err == nil {
+			accel, ok = c.Accel()
+		}
+		if !ok {
 			rec.SetAccel("")
 			rec.SetError(locale.T().Get("settings-launcher-kb-unreadable", i18n.Str("keys", keys.Rofi.Text(first))))
 			return
 		}
-		accel, _ := c.Accel()
 		rec.SetAccel(accel)
 	}
 }
@@ -173,8 +174,7 @@ func (b *launcherBindings) mousePick(d config.LauncherBinding) (widget.Widget, f
 	syncing := false
 	pick.OnSelect = func(i int) {
 		if !syncing && i >= 0 && i < len(launcherMouseTokens) {
-			tok := launcherMouseTokens[i]
-			b.write(d.Action, &tok)
+			b.bind(d.Action, launcherMouseTokens[i])
 		}
 	}
 	return pick, func(first string) {

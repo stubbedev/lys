@@ -84,13 +84,13 @@ func TestAFocusProfilesAppsArePickedAsAppsAndItsPeopleKeptAsTyped(t *testing.T) 
 		t.Fatalf("%d cards; stored %v, was %v", len(c.cards), k.store.value(focusProfilesPath), before)
 	}
 	blocked, ok := c.cards[0].controls[0].(*appIDStrip)
-	if !ok || !slices.Equal(blocked.stored(), []string{"slack"}) {
+	if !ok || !slices.Equal(blocked.slot.shown(), []string{"slack"}) {
 		t.Fatalf("the blocked apps are a %T, not a strip of the apps", c.cards[0].controls[0])
 	}
 	if _, ok := c.cards[0].controls[1].(*appIDStrip); !ok {
 		t.Fatalf("the apps let through are a %T, not a strip of the apps", c.cards[0].controls[1])
 	}
-	blocked.commit([]string{"slack", "org.telegram.desktop"})
+	blocked.slot.commit(blocked, []string{"slack", "org.telegram.desktop"})
 	want := []any{map[string]any{"name": "Deep Work", "block-apps": []any{"slack", "org.telegram.desktop"}, "allow-apps": []any{}, "allow-people": []any{"Ada*"}}}
 	if got := k.store.value(focusProfilesPath); !reflect.DeepEqual(got, want) {
 		t.Errorf("stored %v, want %v", got, want)

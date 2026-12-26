@@ -62,9 +62,10 @@ var weekStartRow rowOpt = func(r *rowSpec) {
 	r.editor = weekStartPictures
 }
 
-func weekStartPictures(k *kit, s slot, meta config.FieldMeta) control {
+func weekStartPictures(k *kit, s valuePlace, meta config.FieldMeta) control {
 	values := slices.Clone(commonWeekStarts)
-	if current, _ := s.get().(string); !slices.Contains(values, current) && slices.Contains(meta.Variants, current) {
+	start := slotOf[string](s)
+	if current := start.shown(); !slices.Contains(values, current) && slices.Contains(meta.Variants, current) {
 		values = append(values, current)
 	}
 	all := enumLabels(meta)
@@ -79,7 +80,7 @@ func weekStartPictures(k *kit, s slot, meta config.FieldMeta) control {
 		day := mondayFirst(config.WeekStart(v).Weekday(regional.WeekStart))
 		pictures[v] = drawn(func(cv *render.Canvas, r render.Rect) { weekGrid(cv, r, day) })
 	}
-	return newCards(k, s, cardChoices{values: values, labels: labels, pictures: pictures})
+	return newCards(k, start, cardChoices{values: values, labels: labels, pictures: pictures})
 }
 
 func mondayFirst(d time.Weekday) int { return (int(d) + weekDays - 1) % weekDays }
@@ -177,7 +178,7 @@ func dateTimeLead(k *kit) widget.Widget {
 		}
 		return k.host.zoneCatalog(zones, now)
 	}, func(catalog zoneCatalog) {
-		ntp := widget.NewSwitch(p.props.flag("NTP"))
+		ntp := widget.NewSwitch(sysProp[bool](p, "NTP"))
 		ntp.SetAccessibleName(t.Get("settings-date-ntp"))
 		syncing := false
 		ntp.OnChanged = func(on bool) {
@@ -187,7 +188,7 @@ func dateTimeLead(k *kit) widget.Widget {
 		}
 		manual := newManualTime(k, k.clock.Now())
 		manual.set.OnClick = func() {
-			at, err := manual.at(p.props.str("Timezone"))
+			at, err := manual.at(sysProp[string](p, "Timezone"))
 			if err != nil {
 				p.fail(err)
 				return
@@ -205,13 +206,13 @@ func dateTimeLead(k *kit) widget.Widget {
 		refresh := func() {
 			syncing = true
 			defer func() { syncing = false }()
-			ntp.SetEnabled(p.props.flag("CanNTP"))
-			if ntp.On() != p.props.flag("NTP") {
-				ntp.SetOn(p.props.flag("NTP"))
+			ntp.SetEnabled(sysProp[bool](p, "CanNTP"))
+			if ntp.On() != sysProp[bool](p, "NTP") {
+				ntp.SetOn(sysProp[bool](p, "NTP"))
 			}
-			manual.setEnabled(!p.props.flag("NTP"))
-			zone.show(p.props.str("Timezone"))
-			card.showSystem(p.props.str("Timezone"), p.props.flag("NTP"), p.props.flag("NTPSynchronized"))
+			manual.setEnabled(!sysProp[bool](p, "NTP"))
+			zone.show(sysProp[string](p, "Timezone"))
+			card.showSystem(sysProp[string](p, "Timezone"), sysProp[bool](p, "NTP"), sysProp[bool](p, "NTPSynchronized"))
 		}
 		p.refresh = refresh
 		refresh()
@@ -266,7 +267,9 @@ func (h host) timeLocale() *glibclocale.Time {
 	names, err := h.locales.Time(name)
 	if err != nil {
 		log.Printf("settings: the time locale %s, using C's as glibc does: %v", name, err)
-		names, _ = h.locales.Time("C")
+		if names, err = h.locales.Time("C"); err != nil {
+			log.Panicf("settings: the time locale built in: %v", err)
+		}
 	}
 	return names
 }
@@ -281,7 +284,7 @@ func clockTimeFormat(cycle strftime.HourCycle) string {
 }
 
 func clockLayout(s store) (*strftime.Layout, error) {
-	f, _ := s.value(clockFormatPath).(string)
+	f := s.svc.Config().Clock.Format.String()
 	l, err := strftime.Compile(f)
 	if err != nil {
 		return nil, fmt.Errorf("read the clock format %q: %w", f, err)

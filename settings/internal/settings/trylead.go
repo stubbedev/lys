@@ -80,21 +80,21 @@ func tryLead(labelKey string, try func(k *kit) error) func(k *kit) widget.Widget
 
 type presetTry struct {
 	*widget.Box
-	id      slot
+	id      slot[string]
 	command *widget.Label
 }
 
-func newPresetTry(k *kit, id slot) *presetTry {
+func newPresetTry(k *kit, id slot[string]) *presetTry {
 	p := &presetTry{Box: gapBox(widget.Column), id: id, command: k.label("", css.Caption, css.DimLabel, css.Monospace)}
 	p.command.SetWrap(true)
-	p.Append(newTryButton(k, "settings-show-toast", func() error { return k.showToast(widgetipc.Toast{Preset: p.id.text()}) }), false)
+	p.Append(newTryButton(k, "settings-show-toast", func() error { return k.showToast(widgetipc.Toast{Preset: p.id.shown()}) }), false)
 	p.Append(p.command, false)
 	p.refresh()
 	return p
 }
 
 func (p *presetTry) refresh() {
-	p.command.SetText(toastPresetCommand + p.id.text())
+	p.command.SetText(toastPresetCommand + p.id.shown())
 }
 
 // notificationSender is the app name lys-settings' notifications carry.

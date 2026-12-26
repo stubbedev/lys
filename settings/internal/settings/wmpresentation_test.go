@@ -20,7 +20,7 @@ func presented(t *testing.T, path string, v any, meta config.FieldMeta) control 
 		t.Fatalf("%s has no presentation of its own", path)
 	}
 	opt(&r)
-	s := slot{get: func() any { return v }, set: func(nv any) error { v = nv; return nil }, unset: func() {}}
+	s := memoryPlace(&v, nil)
 	return r.editor(testKit(t, ""), s, meta)
 }
 

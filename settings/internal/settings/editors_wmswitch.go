@@ -17,7 +17,7 @@ const (
 // the object once one of them is set.
 type wmSwitch struct {
 	*widget.Box
-	slot slot
+	slot slot[any]
 	// headed marks a switch whose choices end a heading's line.
 	headed bool
 	choice *choicePick
@@ -27,25 +27,38 @@ type wmSwitch struct {
 	on     bool
 }
 
-func newWMSwitch(k *kit, s slot, fields []cardField) *wmSwitch {
+// switchedPlace is the object of a key that is false or an object: a key
+// switched off has none.
+type switchedPlace struct{ valuePlace }
+
+func (p switchedPlace) get() (any, error) {
+	v, err := p.valuePlace.get()
+	if v == false {
+		return nil, err
+	}
+	return v, err
+}
+
+func newWMSwitch(k *kit, s valuePlace, fields []cardField) *wmSwitch {
 	return newHeadedWMSwitch(k, s, fields, nil)
 }
 
 // newHeadedWMSwitch is a wmSwitch whose choices end the line heading
 // starts, on the control edge, its fields under both; nil heading leaves
 // the choices alone on their line, at its start.
-func newHeadedWMSwitch(k *kit, s slot, fields []cardField, heading widget.Widget) *wmSwitch {
+func newHeadedWMSwitch(k *kit, s valuePlace, fields []cardField, heading widget.Widget) *wmSwitch {
 	t := locale.T()
 	choices := []string{
 		t.Get("settings-inherited"),
 		t.Get(config.EnumLabelKey(wmToggleType, wmToggleOff)),
 		t.Get(config.EnumLabelKey(wmToggleType, wmToggleOn)),
 	}
-	c := &wmSwitch{Box: gapBox(widget.Column), slot: s, headed: heading != nil, choice: newChoicePick(k, choices, switchInherit), body: gapBox(widget.Column)}
+	c := &wmSwitch{Box: gapBox(widget.Column), slot: slotOf[any](s), headed: heading != nil, choice: newChoicePick(k, choices, switchInherit), body: gapBox(widget.Column)}
 	c.choice.OnSelect = c.choose
 	grid := k.formGrid()
+	object := switchedPlace{s}
 	for _, f := range fields {
-		ctl := f.item(k, func(key string) slot { return nestedSlot(s, []string{key}) })
+		ctl := f.item(k, func(key string) valuePlace { return nestedPlace(object, []string{key}) })
 		c.body.Append(grid.row(grid.label(t.Get(f.label)), ctl, f.fill), false)
 		c.fields = append(c.fields, ctl)
 		c.labels = append(c.labels, f.label)
@@ -85,19 +98,18 @@ func (c *wmSwitch) choose(i int) {
 	c.on = i == switchOn
 	switch i {
 	case switchInherit:
-		c.slot.unset()
+		c.slot.clear(c)
 	case switchOff:
-		_ = c.slot.set(false)
+		c.slot.commit(c, false)
 	}
 	c.refresh()
 }
 
 func (c *wmSwitch) refresh() {
-	v := c.slot.get()
-	_, object := v.(map[string]any)
+	v := c.slot.shown()
 	selected := switchInherit
 	switch {
-	case object || c.on:
+	case isObject(v) || c.on:
 		selected = switchOn
 	case v == false:
 		selected = switchOff

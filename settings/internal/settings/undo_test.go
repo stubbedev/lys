@@ -116,32 +116,28 @@ func TestWithoutAToastTheRemovalStands(t *testing.T) {
 	}
 }
 
-func memSlot(v *any) slot {
-	return slot{get: func() any { return *v }, set: func(nv any) error { *v = nv; return nil }, unset: func() { *v = nil }}
-}
-
 // A string list's removed word comes back at its place on Undo, rows and
 // config alike; expired, it stays gone; two removals keep the first.
 func TestAStringListRemovalIsUndoneInPlace(t *testing.T) {
 	k := testKit(t, "")
 	shown := undoToasts(k)
 	var stored any = []any{"a", "b", "c", "d"}
-	c := newListEditor(k, memSlot(&stored), stringListSpec())
+	c := newListEditor(k, slotOf[[]string](memoryPlace(&stored, nil)), stringListSpec())
 	c.remove(c.items[1])
-	if got := stored.([]any); !slices.Equal(got, []any{"a", "c", "d"}) {
+	if got := slotOf[[]string](memoryPlace(&stored, nil)).shown(); !slices.Equal(got, []string{"a", "c", "d"}) {
 		t.Fatalf("removing b stored %v", got)
 	}
 	if d := lastUndo(t, shown).Description(); d != "b" {
 		t.Errorf("the undo names %q, want b", d)
 	}
 	pressUndo(t, lastUndo(t, shown))
-	if got := stored.([]any); !slices.Equal(got, []any{"a", "b", "c", "d"}) || !slices.Equal(c.values(), got) {
+	if got := slotOf[[]string](memoryPlace(&stored, nil)).shown(); !slices.Equal(got, []string{"a", "b", "c", "d"}) || !slices.Equal(c.values(), got) {
 		t.Fatalf("undo stored %v showing %v, want b back at its place", got, c.values())
 	}
 
 	c.remove(c.items[0])
 	lastUndo(t, shown).Dismiss()
-	if got := stored.([]any); !slices.Equal(got, []any{"b", "c", "d"}) || len(c.items) != 3 {
+	if got := slotOf[[]string](memoryPlace(&stored, nil)).shown(); !slices.Equal(got, []string{"b", "c", "d"}) || len(c.items) != 3 {
 		t.Fatalf("after the undo expired: stored %v, %d rows", got, len(c.items))
 	}
 
@@ -152,7 +148,7 @@ func TestAStringListRemovalIsUndoneInPlace(t *testing.T) {
 		t.Fatal("the first removal's undo survived the second")
 	}
 	pressUndo(t, lastUndo(t, shown))
-	if got := stored.([]any); !slices.Equal(got, []any{"c", "d"}) || !slices.Equal(c.values(), got) {
+	if got := slotOf[[]string](memoryPlace(&stored, nil)).shown(); !slices.Equal(got, []string{"c", "d"}) || !slices.Equal(c.values(), got) {
 		t.Fatalf("undoing the second of two removals stored %v showing %v, want d back and b gone", got, c.values())
 	}
 }
@@ -167,7 +163,7 @@ func TestACardRemovalIsUndoneWithItsExactItem(t *testing.T) {
 		map[string]any{"above": int64(60)},
 	}
 	var stored any = slices.Clone(items)
-	c := newCardList(k, memSlot(&stored), thresholdCards)
+	c := newCardList(k, slotOf[[]map[string]any](memoryPlace(&stored, nil)), thresholdCards)
 	layOutCards(c)
 	title := c.cards[1].title.Text()
 	c.removeItem(1)
@@ -246,11 +242,11 @@ func TestANappingAppIsRestoredAtItsLevel(t *testing.T) {
 	}
 	c := fieldControl(k, k.store, appNapRow()).(*napApps)
 	c.remove("firefox")
-	if got := storedNapLevels(k.store.slot(appNapPath)); len(got) != 0 {
+	if got := textsOf(k.store.place(appNapPath)).shown(); len(got) != 0 {
 		t.Fatalf("removing firefox left %v", got)
 	}
 	pressUndo(t, lastUndo(t, shown))
-	if got := storedNapLevels(k.store.slot(appNapPath)); got["firefox"] != level || len(got) != 1 {
+	if got := textsOf(k.store.place(appNapPath)).shown(); got["firefox"] != level || len(got) != 1 {
 		t.Fatalf("undo stored %v, want firefox at %s", got, level)
 	}
 }
@@ -280,7 +276,7 @@ func TestAnAppStripRemovalIsUndoneInPlace(t *testing.T) {
 func TestABarLayoutsRemovalsAreUndoneInPlace(t *testing.T) {
 	k := testKit(t, "")
 	shown := undoToasts(k)
-	c := newLayoutEditor(k, k.store.slot("bar.layout"))
+	c := newLayoutEditor(k, layoutSlot(k.store, k.store.place("bar.layout")))
 	stored := func() any { return config.Plain(k.store.value("bar.layout")) }
 	before := stored()
 	zone := func() *[]config.BarItem { return c.zone(0, zoneLeft) }
@@ -360,7 +356,7 @@ func TestADisplayWallpaperRemovalIsUndoneWithItsEntry(t *testing.T) {
 	c := fieldControl(k, k.store, field("wallpaper.monitors", monitorWallpaperRow)).(*monitorWallpapers)
 	before := k.store.value("wallpaper.monitors")
 	treetest.First[*widget.Button](t, c.away).OnClick()
-	if _, ok := monitorEntry(k.store.value("wallpaper.monitors"), "DP-9"); ok {
+	if monitorAt(slotAt[[]map[string]any](k.store, "wallpaper.monitors").shown(), "DP-9") >= 0 {
 		t.Fatal("removing DP-9 kept it")
 	}
 	pressUndo(t, lastUndo(t, shown))
@@ -421,8 +417,8 @@ func TestARulesEffectRemovalIsUndone(t *testing.T) {
 		t.Fatal("removing float kept it shown")
 	}
 	pressUndo(t, lastUndo(t, shown))
-	if !slices.Equal(effects.shown, []string{"float"}) || effects.field("float").get() != true {
-		t.Fatalf("undo shows %v with float %v", effects.shown, effects.field("float").get())
+	if !slices.Equal(effects.shown, []string{"float"}) || slotOf[any](effects.field("float")).shown() != true {
+		t.Fatalf("undo shows %v with float %v", effects.shown, slotOf[any](effects.field("float")).shown())
 	}
 }
 

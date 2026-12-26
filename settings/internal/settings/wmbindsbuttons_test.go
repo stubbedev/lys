@@ -35,7 +35,7 @@ func TestKeyboardShortcutsButtonsSayWhatTheyDo(t *testing.T) {
 // mode's as from what comes above it (EvenlySpaced).
 func TestTheBindsAddButtonsAreEvenlySpaced(t *testing.T) {
 	k, w, _, _ := wmKit(t, "binds: []\n")
-	tb := newShortcutTable(k, w.slot(bindsKey))
+	tb := newShortcutTable(k, slotAt[[]map[string]any](w, bindsKey))
 	laidOut(tb)
 	tr := locale.T()
 	bind := treetest.Button(t, tb, tr.Get("settings-binds-add")).Bounds()

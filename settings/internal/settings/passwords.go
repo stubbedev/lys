@@ -598,7 +598,7 @@ func (p *passwordsPanel) showDetail(it client.Item) {
 }
 
 func (p *passwordsPanel) repromptDue() bool {
-	minutes, _ := p.k.store.value(repromptPath).(int64)
+	minutes := slotAt[int64](p.k.store, repromptPath).shown()
 	if minutes == 0 {
 		return false
 	}

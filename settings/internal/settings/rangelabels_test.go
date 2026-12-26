@@ -21,9 +21,9 @@ func TestARangeSlidersReadingsNeverRunTogether(t *testing.T) {
 	}
 	for _, at := range [][2]int64{{3, 4}, {1, 2}, {11, 12}, {2, 10}} {
 		values := at
-		slots := [2]slot{}
+		slots := [2]slot[float64]{}
 		for i := range slots {
-			slots[i] = slot{get: func() any { return values[i] }, set: func(v any) error { values[i] = v.(int64); return nil }, unset: func() {}}
+			slots[i] = keptSlot(func() float64 { return float64(values[i]) }, func(v float64) { values[i] = int64(v) })
 		}
 		s := newRangeSlider(k, slots, windowsPerRow)
 		themed(k, s)
