@@ -221,7 +221,7 @@ func (s *Store) loadDirLocked(source int) error {
 		}
 	}
 	for _, e := range entries {
-		if e.Type().IsRegular() && strings.EqualFold(filepath.Ext(e.Name()), ".ics") {
+		if e.Type().IsRegular() && isCalendarFile(e.Name()) {
 			s.loadFileLocked(source, filepath.Join(dir, e.Name()))
 		}
 	}
@@ -277,17 +277,14 @@ func (s *Store) follow(w *fsd.Watcher, source int, events <-chan fsd.Event, errs
 			if !ok {
 				return
 			}
-			s.mu.Lock()
-			if !slices.Contains(s.watchers, w) {
-				s.mu.Unlock()
+			paths, open := calendarFiles(ev, events)
+			if len(paths) > 0 && !s.reload(w, func() {
+				for _, path := range paths {
+					s.loadFileLocked(source, path)
+				}
+			}) || !open {
 				return
 			}
-			if strings.EqualFold(filepath.Ext(ev.Path), ".ics") {
-				s.loadFileLocked(source, ev.Path)
-			}
-			s.changedLocked()
-			s.mu.Unlock()
-			feed.Notify(s.changes)
 		case err, ok := <-errs:
 			if !ok {
 				errs = nil
@@ -297,19 +294,55 @@ func (s *Store) follow(w *fsd.Watcher, source int, events <-chan fsd.Event, errs
 				log.Printf("calendar: watch %s: %v", s.sources[source].Dir, err)
 				continue
 			}
-			s.mu.Lock()
-			if !slices.Contains(s.watchers, w) {
-				s.mu.Unlock()
+			if !s.reload(w, func() {
+				if err := s.loadDirLocked(source); err != nil {
+					log.Print(err)
+				}
+			}) {
 				return
 			}
-			if err := s.loadDirLocked(source); err != nil {
-				log.Print(err)
-			}
-			s.changedLocked()
-			s.mu.Unlock()
-			feed.Notify(s.changes)
 		}
 	}
+}
+
+// calendarFiles are the .ics files that ev and the events already waiting
+// after it name, each once: a sync writes one a file, and the months and
+// the next alarm are worked out from all of them, so once for them all.
+// It reports false for open once events closed.
+func calendarFiles(ev fsd.Event, events <-chan fsd.Event) (paths []string, open bool) {
+	seen := map[string]bool{}
+	for {
+		if !seen[ev.Path] && isCalendarFile(ev.Path) {
+			seen[ev.Path] = true
+			paths = append(paths, ev.Path)
+		}
+		select {
+		case next, ok := <-events:
+			if !ok {
+				return paths, false
+			}
+			ev = next
+		default:
+			return paths, true
+		}
+	}
+}
+
+func isCalendarFile(path string) bool { return strings.EqualFold(filepath.Ext(path), ".ics") }
+
+// reload runs load on the store, locked, and tells the followers of the
+// change; false, and nothing done, once the store watches w no more.
+func (s *Store) reload(w *fsd.Watcher, load func()) bool {
+	s.mu.Lock()
+	if !slices.Contains(s.watchers, w) {
+		s.mu.Unlock()
+		return false
+	}
+	load()
+	s.changedLocked()
+	s.mu.Unlock()
+	feed.Notify(s.changes)
+	return true
 }
 
 func (s *Store) changedLocked() {
