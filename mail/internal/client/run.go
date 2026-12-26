@@ -451,7 +451,7 @@ func (h *host) OpenURI(uri string) {
 func (h *host) QuickLook(path string) { h.look.Open(quicklook.Item{Path: path}, quicklook.Look{}) }
 
 func (h *host) ChooseFiles(title string, chose func(paths []string)) {
-	if _, err := h.app.OpenFilesDialog(h.win, app.FileDialogConfig{Title: title, OnOpen: chose}); err != nil {
+	if err := h.app.OpenFilesDialog(h.win, app.FileDialogConfig{Title: title, OnOpen: chose}); err != nil {
 		log.Printf("mail: choose files: %v", err)
 	}
 }

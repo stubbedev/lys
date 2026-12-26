@@ -96,7 +96,9 @@ func run() error {
 
 	broker = app.NewStream[announceMsg](application)
 	broker.Subscribe(func(m announceMsg) {
-		_, _ = application.ShowToast(m.text, 3*time.Second, nil)
+		if _, err := application.ShowToast(m.text, 3*time.Second, nil); err != nil {
+			log.Printf("toast %q: %v", m.text, err)
+		}
 	})
 
 	// The shared state: one counter, every window's label subscribes, so

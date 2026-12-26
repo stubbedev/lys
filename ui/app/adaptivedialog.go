@@ -6,7 +6,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// DialogPresentation is how an AdaptiveDialog shows.
+// DialogPresentation is how an adaptive dialog shows.
 type DialogPresentation uint8
 
 const (
@@ -33,85 +33,64 @@ type AdaptiveDialogConfig struct {
 	SheetBelow int
 }
 
-// AdaptiveDialog is libadwaita's adaptive AdwDialog: over a wide
-// parent it is a regular window-modal dialog; over a narrow one it is
-// a bottom sheet sliding up inside the parent window, closed by a
-// response, Esc, a click on the scrim or a drag down. The presentation
-// is decided when the dialog opens.
-type AdaptiveDialog struct {
-	app       *Application
-	cfg       AdaptiveDialogConfig
-	floating  *Dialog
+// AdaptiveDialog opens a dialog over parent as libadwaita's adaptive
+// AdwDialog does: over a wide parent a regular window-modal dialog, over
+// a narrow one a bottom sheet sliding up inside the parent window,
+// closed by a response, Esc, a click on the scrim or a drag down.
+// cfg.Presentation picks one, decided when the dialog opens.
+func (a *Application) AdaptiveDialog(parent *Window, cfg AdaptiveDialogConfig) error {
+	if parent == nil {
+		return errors.New("app: an adaptive dialog needs a parent window")
+	}
+	if cfg.presentOver(parent) == PresentFloating {
+		_, err := a.NewDialog(parent, cfg.DialogConfig)
+		return err
+	}
+	return a.openSheetDialog(parent, cfg.DialogConfig)
+}
+
+func (cfg AdaptiveDialogConfig) presentOver(parent *Window) DialogPresentation {
+	if cfg.Presentation != PresentAuto {
+		return cfg.Presentation
+	}
+	below := cfg.SheetBelow
+	if below <= 0 {
+		below = defaultSheetBelow
+	}
+	if w, _ := parent.Size(); w > 0 && w < below {
+		return PresentBottomSheet
+	}
+	return PresentFloating
+}
+
+// sheetDialog is a dialog shown as a bottom sheet over its host's tree.
+type sheetDialog struct {
+	cfg       DialogConfig
 	sheet     *widget.Sheet
 	host      *hostWindow
-	presented DialogPresentation
 	responded bool
 	closed    bool
 }
 
-// AdaptiveDialog opens a dialog over parent, floating or as a bottom
-// sheet per cfg.Presentation.
-func (a *Application) AdaptiveDialog(parent *Window, cfg AdaptiveDialogConfig) (*AdaptiveDialog, error) {
-	if parent == nil {
-		return nil, errors.New("app: an adaptive dialog needs a parent window")
-	}
-	d := &AdaptiveDialog{app: a, cfg: cfg, presented: cfg.Presentation}
-	if d.presented == PresentAuto {
-		below := cfg.SheetBelow
-		if below <= 0 {
-			below = defaultSheetBelow
-		}
-		d.presented = PresentFloating
-		if w, _ := parent.Size(); w > 0 && w < below {
-			d.presented = PresentBottomSheet
-		}
-	}
-	if d.presented == PresentFloating {
-		inner := cfg.DialogConfig
-		inner.OnClosed = d.chainClosed(inner.OnClosed)
-		f, err := a.NewDialog(parent, inner)
-		if err != nil {
-			return nil, err
-		}
-		d.floating = f
-		return d, nil
-	}
+func (a *Application) openSheetDialog(parent *Window, cfg DialogConfig) error {
 	hw := a.hostWindowOf(parent)
 	if hw == nil {
-		return nil, errors.New("app: the dialog's parent window is not open")
+		return errors.New("app: the dialog's parent window is not open")
 	}
-	frame, err := a.dialogRoot(cfg.DialogConfig, d.Respond)
+	d := &sheetDialog{cfg: cfg, host: hw}
+	frame, err := a.dialogRoot(cfg, d.respond)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	d.host = hw
 	d.sheet = widget.NewBottomSheet(hw.router.Root, frame.root)
 	d.sheet.OnClosed = d.sheetClosed
 	hw.setRoot(d.sheet)
 	d.sheet.SetOpen(true)
-	return d, nil
+	return nil
 }
 
-func (d *AdaptiveDialog) chainClosed(then func()) func() {
-	return func() {
-		d.closed = true
-		if then != nil {
-			then()
-		}
-	}
-}
-
-// Presentation reports how the dialog was presented.
-func (d *AdaptiveDialog) Presentation() DialogPresentation { return d.presented }
-
-// Respond answers the dialog with response, as its buttons, Esc and
-// Enter do: ValidateResponse may refuse, OnResponse hears it, and the
-// dialog closes.
-func (d *AdaptiveDialog) Respond(response string) {
-	if d.floating != nil {
-		d.floating.Respond(response)
-		return
-	}
+// respond answers the dialog as Dialog.Respond does.
+func (d *sheetDialog) respond(response string) {
 	if d.responded || d.closed {
 		return
 	}
@@ -125,25 +104,7 @@ func (d *AdaptiveDialog) Respond(response string) {
 	d.sheet.SetOpen(false)
 }
 
-// Close closes the dialog without a response.
-func (d *AdaptiveDialog) Close() {
-	if d.floating != nil {
-		d.floating.Close()
-		return
-	}
-	d.responded = true
-	d.sheet.SetOpen(false)
-}
-
-// Closed reports whether the dialog has closed or is closing.
-func (d *AdaptiveDialog) Closed() bool {
-	if d.floating != nil {
-		return d.floating.Closed()
-	}
-	return d.closed || d.responded
-}
-
-func (d *AdaptiveDialog) sheetClosed() {
+func (d *sheetDialog) sheetClosed() {
 	if d.closed {
 		return
 	}

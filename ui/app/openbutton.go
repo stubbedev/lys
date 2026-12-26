@@ -123,11 +123,8 @@ func (cfg OpenButtonConfig) recentSize() int {
 }
 
 func (a *Application) openButtonDialog(parent *Window, mode widget.FileMode, cfg FileDialogConfig) error {
-	var err error
 	if mode == widget.FileModeOpenFolder {
-		_, err = a.OpenFolderDialog(parent, cfg)
-	} else {
-		_, err = a.OpenFileDialog(parent, cfg)
+		return a.OpenFolderDialog(parent, cfg)
 	}
-	return err
+	return a.OpenFileDialog(parent, cfg)
 }

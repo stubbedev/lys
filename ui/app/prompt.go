@@ -18,12 +18,13 @@ type PromptConfig struct {
 // text, Enter confirms with the entry's text (OnText, exactly once, on
 // the loop), Escape cancels. Empty text refuses to close the dialog:
 // prompts answer with something.
-func (a *Application) PromptDialog(parent *Window, cfg PromptConfig) (*Dialog, error) {
+func (a *Application) PromptDialog(parent *Window, cfg PromptConfig) error {
 	face := a.resolveFace(nil)
 	if face == nil {
-		return nil, ErrNoDialogFace
+		return ErrNoDialogFace
 	}
-	return a.NewDialog(parent, promptDialogConfig(face, cfg))
+	_, err := a.NewDialog(parent, promptDialogConfig(face, cfg))
+	return err
 }
 
 func promptDialogConfig(face render.Font, cfg PromptConfig) DialogConfig {

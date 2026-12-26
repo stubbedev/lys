@@ -298,7 +298,7 @@ func loadFamily(family string) (render.Font, error) {
 // font opens lys-ui's font dialog for families alone (FontButton's
 // family-only level), monospace ones only when monospace.
 func (p windowPickers) font(family string, monospace bool, fn func(string)) {
-	if _, err := p.app.FontChooserDialog(p.win, app.FontChooserConfig{
+	if err := p.app.FontChooserDialog(p.win, app.FontChooserConfig{
 		Family: family, FamilyOnly: true, MonospaceOnly: monospace,
 		OnFont: func(picked string, _ float64) { fn(picked) },
 	}); err != nil {
@@ -309,7 +309,7 @@ func (p windowPickers) font(family string, monospace bool, fn func(string)) {
 // openFile asks lys-ui's file picker for one file: a settings app runs where no
 // portal does, on lys-wm without the shell.
 func (p windowPickers) openFile(fn func(path string)) {
-	if _, err := p.app.OpenFileDialog(p.win, app.FileDialogConfig{
+	if err := p.app.OpenFileDialog(p.win, app.FileDialogConfig{
 		OnOpen: func(paths []string) {
 			if len(paths) > 0 {
 				fn(paths[0])
@@ -321,7 +321,7 @@ func (p windowPickers) openFile(fn func(path string)) {
 }
 
 func (p windowPickers) openFolder(fn func(path string)) {
-	if _, err := p.app.OpenFolderDialog(p.win, app.FileDialogConfig{
+	if err := p.app.OpenFolderDialog(p.win, app.FileDialogConfig{
 		OnOpen: func(paths []string) {
 			if len(paths) > 0 {
 				fn(paths[0])

@@ -395,12 +395,12 @@ func (a *Application) DescribeAction(action widget.Activatable, section, title s
 // every app-wide binding of the registry, grouped by the sections
 // DescribeAction gave their actions, keys drawn as keycaps. Esc
 // closes it.
-func (a *Application) ShortcutsDialog(parent *Window) (*Dialog, error) {
+func (a *Application) ShortcutsDialog(parent *Window) error {
 	face := a.resolveFace(nil)
 	if face == nil {
-		return nil, ErrNoDialogFace
+		return ErrNoDialogFace
 	}
-	return a.NewDialog(parent, DialogConfig{
+	_, err := a.NewDialog(parent, DialogConfig{
 		Title:          widget.Tr("Keyboard Shortcuts"),
 		Width:          420,
 		Height:         480,
@@ -408,6 +408,7 @@ func (a *Application) ShortcutsDialog(parent *Window) (*Dialog, error) {
 		Buttons:        []DialogButton{{Label: widget.Tr("Close"), Response: ResponseClose, Role: ButtonRoleCancel}},
 		CancelResponse: ResponseClose,
 	})
+	return err
 }
 
 // Accels lists every binding in registration order, read-only (a

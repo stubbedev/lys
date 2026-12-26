@@ -145,7 +145,7 @@ func (e *Editor) Save() { e.write(e.d.Save, e.path) }
 // SaveAs asks where to save a copy and writes it there as Save does.
 func (e *Editor) SaveAs() {
 	e.view.commitText()
-	_, err := e.d.App.SaveFileDialog(e.win, app.SaveDialogConfig{
+	err := e.d.App.SaveFileDialog(e.win, app.SaveDialogConfig{
 		Title:     shelllocale.T("screenshot-editor-save-as"),
 		StartDir:  filepath.Dir(e.path),
 		StartName: filepath.Base(e.path),

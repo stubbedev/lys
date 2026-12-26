@@ -74,10 +74,10 @@ func aboutSections(cfg AboutConfig) []aboutSection {
 // release notes, credits, and license scrolled beneath, one Close
 // button, Escape closes. It rides the standard Dialog machinery like
 // every other dialog.
-func (a *Application) AboutDialog(parent *Window, cfg AboutConfig) (*Dialog, error) {
+func (a *Application) AboutDialog(parent *Window, cfg AboutConfig) error {
 	face := a.resolveFace(nil)
 	if face == nil {
-		return nil, ErrNoDialogFace
+		return ErrNoDialogFace
 	}
 	head := widget.NewBox(widget.Column, 4, 0)
 	if cfg.Logo != nil {
@@ -117,7 +117,7 @@ func (a *Application) AboutDialog(parent *Window, cfg AboutConfig) (*Dialog, err
 		scroll.SetMaxContentHeight(220)
 		content.Append(scroll, true)
 	}
-	return a.NewDialog(parent, DialogConfig{
+	_, err := a.NewDialog(parent, DialogConfig{
 		Title: widget.Tr("About") + " " + cfg.Name,
 		Width: 380, Height: 320,
 		Content:         content,
@@ -125,6 +125,7 @@ func (a *Application) AboutDialog(parent *Window, cfg AboutConfig) (*Dialog, err
 		DefaultResponse: ResponseClose,
 		CancelResponse:  ResponseClose,
 	})
+	return err
 }
 
 // aboutLabel is a line of the about dialog in the class's color.

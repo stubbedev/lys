@@ -362,17 +362,17 @@ func (p *appPalette) remember(col render.Color) {
 // application's custom palette. Confirming responds "ok" and fires
 // onColor with the exact picked color (and the pick joins the
 // palette); Esc responds "cancel".
-func (a *Application) ColorChooserDialog(parent *Window, initial render.Color, onColor func(render.Color)) (*Dialog, error) {
+func (a *Application) ColorChooserDialog(parent *Window, initial render.Color, onColor func(render.Color)) error {
 	face := a.resolveFace(nil)
 	if face == nil {
-		return nil, ErrNoDialogFace
+		return ErrNoDialogFace
 	}
 	chooser := widget.NewColorChooser(widget.TextFace{Font: face, Px: 13}, initial)
 	chooser.SetPaletteSource(func() []render.Color { return a.palette.colors }, a.palette.remember)
 	if a.eyedropperAvailable() {
 		chooser.SetEyedropper(func() { a.startEyedrop(chooser) })
 	}
-	return a.NewDialog(parent, DialogConfig{
+	_, err := a.NewDialog(parent, DialogConfig{
 		Title:   widget.Tr("Pick a color"),
 		Width:   300,
 		Height:  310,
@@ -393,6 +393,7 @@ func (a *Application) ColorChooserDialog(parent *Window, initial render.Color, o
 			}
 		},
 	})
+	return err
 }
 
 // fontFilter narrows a family list by the chooser's controls: query
@@ -459,16 +460,17 @@ type FontChooserConfig struct {
 // OnFont; Esc responds "cancel". The monospace filter classifies
 // families by their fixed-width flag on first use (cached; face parses
 // ride the shared face cache).
-func (a *Application) FontChooserDialog(parent *Window, cfg FontChooserConfig) (*Dialog, error) {
+func (a *Application) FontChooserDialog(parent *Window, cfg FontChooserConfig) error {
 	face := a.resolveFace(nil)
 	if face == nil {
-		return nil, ErrNoDialogFace
+		return ErrNoDialogFace
 	}
 	families, err := sysfont.Families()
 	if err != nil {
-		return nil, fmt.Errorf("app: font chooser: %w", err)
+		return fmt.Errorf("app: font chooser: %w", err)
 	}
-	return a.NewDialog(parent, fontChooserDialog(face, families, sysfont.Best, cfg))
+	_, err = a.NewDialog(parent, fontChooserDialog(face, families, sysfont.Best, cfg))
+	return err
 }
 
 // fontChooserDialog is the font picker FontChooserDialog opens over
@@ -609,10 +611,10 @@ func cssFontFamily(family string) string {
 // through OnResponse when a day is picked (the dialog closes) and
 // "cancel" on Esc. onSelect is the Calendar's own hook for apps that
 // want every applied selection, not just the closing one.
-func (a *Application) CalendarDialog(parent *Window, initial widget.Date, onSelect func(widget.Date)) (*Dialog, error) {
+func (a *Application) CalendarDialog(parent *Window, initial widget.Date, onSelect func(widget.Date)) error {
 	face := a.resolveFace(nil)
 	if face == nil {
-		return nil, ErrNoDialogFace
+		return ErrNoDialogFace
 	}
 	cal := widget.NewCalendar(widget.TextFace{Font: face, Px: 14}, widget.DateOf(a.anim.Now()), initial)
 	var d *Dialog
@@ -634,7 +636,7 @@ func (a *Application) CalendarDialog(parent *Window, initial widget.Date, onSele
 		Buttons:        []DialogButton{{Label: widget.Tr("Cancel"), Response: ResponseCancel, Role: ButtonRoleCancel}},
 		CancelResponse: ResponseCancel,
 	})
-	return d, err
+	return err
 }
 
 // messageBoxWidth is a message box's width.

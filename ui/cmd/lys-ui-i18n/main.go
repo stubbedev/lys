@@ -73,11 +73,13 @@ func (g *greeter) apply() {
 }
 
 func (g *greeter) ask() {
-	_, _ = g.app.MessageBox(nil, widget.Tr("question"), widget.Tr("greeting"),
+	if _, err := g.app.MessageBox(nil, widget.Tr("question"), widget.Tr("greeting"),
 		[]app.DialogButton{
 			{Label: widget.Tr("Cancel"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel},
 			{Label: widget.Tr("OK"), Response: app.ResponseOK, Role: app.ButtonRoleDefault},
-		})
+		}); err != nil {
+		log.Printf("ask the question: %v", err)
+	}
 }
 
 func main() {

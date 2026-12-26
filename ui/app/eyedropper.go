@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -67,7 +68,9 @@ func (a *Application) startEyedrop(chooser *widget.ColorChooser) {
 		a.Invoke(func() {
 			if err != nil {
 				debug.Log("shell", "eyedropper: capture: %v", err)
-				_, _ = a.MessageBox(nil, widget.Tr("Pick from screen"), widget.Tr("The screen could not be captured on this compositor."), []DialogButton{{Label: widget.Tr("Close"), Response: ResponseClose, Role: ButtonRoleCancel}})
+				if _, err := a.MessageBox(nil, widget.Tr("Pick from screen"), widget.Tr("The screen could not be captured on this compositor."), []DialogButton{{Label: widget.Tr("Close"), Response: ResponseClose, Role: ButtonRoleCancel}}); err != nil {
+					logutil.L().Warn("app: say that the screen could not be captured", "err", err)
+				}
 				return
 			}
 			a.openEyedrop(chooser, img)
@@ -87,7 +90,8 @@ func (a *Application) openEyedrop(chooser *widget.ColorChooser, img image.Image)
 			d.Respond(ResponseCancel)
 		}
 	}
-	d, _ = a.NewDialog(nil, DialogConfig{
+	var err error
+	d, err = a.NewDialog(nil, DialogConfig{
 		Title:          widget.Tr("Pick from screen"),
 		Width:          520,
 		Height:         400,
@@ -96,4 +100,7 @@ func (a *Application) openEyedrop(chooser *widget.ColorChooser, img image.Image)
 		Buttons:        []DialogButton{{Label: widget.Tr("Cancel"), Response: ResponseCancel, Role: ButtonRoleCancel}},
 		CancelResponse: ResponseCancel,
 	})
+	if err != nil {
+		logutil.L().Warn("app: show the captured screen to pick from", "err", err)
+	}
 }

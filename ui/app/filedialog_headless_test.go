@@ -45,12 +45,15 @@ func TestHeadlessSaveDialogAsksBeforeReplacing(t *testing.T) {
 	open := func(name string, skip bool) (d *app.Dialog) {
 		t.Helper()
 		onLoop(func() error {
-			var err error
-			d, err = a.SaveFileDialog(parent, app.SaveDialogConfig{
+			if err := a.SaveFileDialog(parent, app.SaveDialogConfig{
 				StartDir: dir, StartName: name, SkipOverwriteConfirm: skip,
 				OnSave: func(path string) { saved <- path },
-			})
-			return err
+			}); err != nil {
+				return err
+			}
+			dialogs := a.OpenDialogs()
+			d = dialogs[len(dialogs)-1]
+			return nil
 		})
 		return d
 	}

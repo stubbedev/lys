@@ -90,54 +90,47 @@ func run() error {
 		return err
 	}))
 	dialogs.Append(button("prompt", func() error {
-		_, err := application.PromptDialog(w, app.PromptConfig{Title: "Name the pet", Message: "Give it a name:", OnText: func(text string) {
+		return application.PromptDialog(w, app.PromptConfig{Title: "Name the pet", Message: "Give it a name:", OnText: func(text string) {
 			say("prompt answered %q", text)
 		}})
-		return err
 	}))
 	dialogs.Append(button("color", func() error {
-		_, err := application.ColorChooserDialog(w, theme.Accent, func(c render.Color) {
+		return application.ColorChooserDialog(w, theme.Accent, func(c render.Color) {
 			say("color chosen %06x", uint32(c)>>8)
 		})
-		return err
 	}))
 	dialogs.Append(button("font", func() error {
-		_, err := application.FontChooserDialog(w, app.FontChooserConfig{Family: "sans-serif", Size: 14, OnFont: func(family string, size float64) {
+		return application.FontChooserDialog(w, app.FontChooserConfig{Family: "sans-serif", Size: 14, OnFont: func(family string, size float64) {
 			say("font chosen %s %gpx", family, size)
 		}})
-		return err
 	}))
 	dialogs.Append(button("calendar", func() error {
-		_, err := application.CalendarDialog(w, widget.DateOf(time.Now()), func(d widget.Date) {
+		return application.CalendarDialog(w, widget.DateOf(time.Now()), func(d widget.Date) {
 			say("date chosen %s", d)
 		})
-		return err
 	}))
 	dialogs.Append(button("open file", func() error {
-		_, err := application.OpenFileDialog(w, app.FileDialogConfig{
+		return application.OpenFileDialog(w, app.FileDialogConfig{
 			Recents: true,
 			OnOpen:  func(paths []string) { say("opened %d file(s)", len(paths)) },
 		})
-		return err
 	}))
 	dialogs.Append(button("save file", func() error {
-		_, err := application.SaveFileDialog(w, app.SaveDialogConfig{
+		return application.SaveFileDialog(w, app.SaveDialogConfig{
 			StartName: "untitled.png",
 			OnSave:    func(path string) { say("saving to %s", path) },
 		})
-		return err
 	}))
 	dialogs.Append(button("adaptive", func() error {
 		content := widget.NewBox(widget.Column, 8, 16)
 		content.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "narrow the window: this becomes a bottom sheet", theme.Text), false)
-		_, err := application.AdaptiveDialog(w, app.AdaptiveDialogConfig{
+		return application.AdaptiveDialog(w, app.AdaptiveDialogConfig{
 			Title:   "Adaptive dialog",
 			Content: content,
 		})
-		return err
 	}))
 	dialogs.Append(button("about", func() error {
-		_, err := application.AboutDialog(w, app.AboutConfig{
+		return application.AboutDialog(w, app.AboutConfig{
 			Name:     identity.Name,
 			Version:  "0.1.0",
 			Comments: "a pure-Go Wayland toolkit",
@@ -145,7 +138,6 @@ func run() error {
 			License:  "MIT",
 			Credits:  []app.AboutCredit{{Role: "Authors", Names: []string{"stubbe"}}},
 		})
-		return err
 	}))
 
 	hint := widget.NewLabel(widget.TextFace{Font: face, Px: 12}, "Escape cancels the preset dialogs; Enter picks their default", theme.TextMuted)

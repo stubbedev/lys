@@ -53,23 +53,23 @@ type SaveDialogConfig struct {
 }
 
 // OpenFileDialog opens the file picker for one existing file.
-func (a *Application) OpenFileDialog(parent *Window, cfg FileDialogConfig) (*Dialog, error) {
+func (a *Application) OpenFileDialog(parent *Window, cfg FileDialogConfig) error {
 	return a.fileDialog(parent, widget.FileModeOpen, "Open File", "Open", cfg, nil)
 }
 
 // OpenFilesDialog opens the file picker for any set of existing files.
-func (a *Application) OpenFilesDialog(parent *Window, cfg FileDialogConfig) (*Dialog, error) {
+func (a *Application) OpenFilesDialog(parent *Window, cfg FileDialogConfig) error {
 	return a.fileDialog(parent, widget.FileModeOpenMultiple, "Open Files", "Open", cfg, nil)
 }
 
 // OpenFolderDialog opens the picker for one directory.
-func (a *Application) OpenFolderDialog(parent *Window, cfg FileDialogConfig) (*Dialog, error) {
+func (a *Application) OpenFolderDialog(parent *Window, cfg FileDialogConfig) error {
 	return a.fileDialog(parent, widget.FileModeOpenFolder, "Select Folder", "Select", cfg, nil)
 }
 
 // SaveFileDialog opens the picker for naming a file to write, with
 // overwrite confirmation unless turned off.
-func (a *Application) SaveFileDialog(parent *Window, cfg SaveDialogConfig) (*Dialog, error) {
+func (a *Application) SaveFileDialog(parent *Window, cfg SaveDialogConfig) error {
 	fc := FileDialogConfig{
 		Title: cfg.Title, StartDir: cfg.StartDir, StartName: cfg.StartName,
 		Filters: cfg.Filters, Recents: cfg.Recents,
@@ -81,10 +81,10 @@ func (a *Application) SaveFileDialog(parent *Window, cfg SaveDialogConfig) (*Dia
 // Dialog whose ok button validates through the chooser, recents wired
 // when asked, and the save-side replace question asked over the picker,
 // which stays open until the question is answered.
-func (a *Application) fileDialog(parent *Window, mode widget.FileMode, defTitle, okLabel string, cfg FileDialogConfig, save *SaveDialogConfig) (*Dialog, error) {
+func (a *Application) fileDialog(parent *Window, mode widget.FileMode, defTitle, okLabel string, cfg FileDialogConfig, save *SaveDialogConfig) error {
 	face := a.resolveFace(nil)
 	if face == nil {
-		return nil, ErrNoDialogFace
+		return ErrNoDialogFace
 	}
 	title := cfg.Title
 	if title == "" {
@@ -205,10 +205,7 @@ func (a *Application) fileDialog(parent *Window, mode widget.FileMode, defTitle,
 			}
 		},
 	})
-	if err != nil {
-		return nil, err
-	}
-	return d, nil
+	return err
 }
 
 // confirmBody builds the replace-question card body.
