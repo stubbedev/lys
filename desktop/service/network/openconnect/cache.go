@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -25,9 +26,9 @@ import (
 // artifacts in a shape no other NM client can interpret. They live in
 // $XDG_STATE_HOME/lys-shell/vpn as <uuid>.cookie (three lines: cookie,
 // host, gwcert) and <uuid>.password (the password as typed), plain
-// text. The directory is created 0700 and the files written
-// 0600 through the open mode rather than a chmod afterwards, so there is
-// no window in which a session cookie is world-readable.
+// text. The directory is created 0700 and the files are 0600
+// from the start, so there is no window in which a session cookie is
+// world-readable, and each is replaced whole.
 
 // cache is the credential cache in dir; the zero cache, with no
 // directory, keeps nothing.
@@ -63,14 +64,7 @@ func (c cache) writePrivate(uuid, extension, contents string) {
 		log.Printf("vpn: cannot create the VPN credential directory: %v", err)
 		return
 	}
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // cache.path refuses anything that could leave the state directory
-	if err == nil {
-		_, err = file.WriteString(contents)
-		if closeErr := file.Close(); err == nil {
-			err = closeErr
-		}
-	}
-	if err != nil {
+	if err := atomicfile.WriteFile(path, []byte(contents), 0o600); err != nil {
 		log.Printf("vpn: cannot write VPN credentials: %v", err)
 	}
 }

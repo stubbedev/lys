@@ -4405,6 +4405,7 @@
       "desktop/opener",
       "desktop/service/network/secrets",
       "desktop/spawn",
+      "lib/atomicfile",
       "lib/fileuri",
       "lib/mediatype",
       "lib/third_party/godbus",

@@ -73,6 +73,24 @@ func TestWithNoStateDirectoryNothingIsCached(t *testing.T) {
 	}
 }
 
+func TestAStoredPasswordIsReplacedWholeAndNotRewrittenInPlace(t *testing.T) {
+	c := testSigner(t).cache
+	c.storePassword("p", "first")
+	path, _ := c.path("p", "password")
+	before := filepath.Join(t.TempDir(), "before")
+	if err := os.Link(path, before); err != nil {
+		t.Fatal(err)
+	}
+	c.storePassword("p", "second")
+	old, err := os.ReadFile(before)
+	if err != nil || string(old) != "first" {
+		t.Errorf("the file that was replaced holds %q, %v; want it untouched", old, err)
+	}
+	if got, ok := c.password("p"); !ok || got != "second" {
+		t.Errorf("password = %q, %v", got, ok)
+	}
+}
+
 func TestCredentialsAreWrittenPrivateAndInTheirFormat(t *testing.T) {
 	signer := testSigner(t)
 	base := signer.cache.dir
