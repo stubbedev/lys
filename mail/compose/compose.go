@@ -2,6 +2,7 @@ package compose
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -33,7 +34,6 @@ const (
 	idRandomBytes  = 16
 	maxWord        = 60
 	wordBytes      = 45
-	defaultType    = mediatype.Bytes
 	boundaryPrefix = "=_lys_"
 	htmlType       = mediatype.HTML + "; charset=utf-8"
 	// headerRoom is the most a message's header, its parts' headers and
@@ -52,9 +52,30 @@ var (
 	ErrTooLarge     = body.ErrTooLarge
 )
 
+// MediaType is the type a part is sent as, its parameters left out. The zero
+// one is that of bytes of which nothing is known.
+type MediaType struct{ name string }
+
+// ParseMediaType reads the type s names, "" being the zero one.
+func ParseMediaType(s string) (MediaType, error) {
+	if s == "" {
+		return MediaType{}, nil
+	}
+	name, _, err := mime.ParseMediaType(s)
+	if err != nil {
+		return MediaType{}, fmt.Errorf("media type %q: %w", s, err)
+	}
+	if !strings.Contains(name, "/") {
+		return MediaType{}, fmt.Errorf("media type %q: want a type and a subtype", s)
+	}
+	return MediaType{name: name}, nil
+}
+
+func (m MediaType) String() string { return cmp.Or(m.name, mediatype.Bytes) }
+
 type Attachment struct {
 	Name string
-	Type string
+	Type MediaType
 	Data []byte
 }
 
@@ -198,9 +219,6 @@ func checkAttachment(a Attachment) error {
 	if envelope.FileName(a.Name) == "" {
 		return fmt.Errorf("an attachment named %q: want a file name", a.Name)
 	}
-	if _, _, err := mime.ParseMediaType(a.Type); a.Type != "" && err != nil {
-		return fmt.Errorf("attachment %q: type %q: %w", a.Name, a.Type, err)
-	}
 	return nil
 }
 
@@ -216,8 +234,8 @@ func checkPictures(m Message) error {
 		if err := checkAttachment(p.Attachment); err != nil {
 			return err
 		}
-		if media, _, _ := mime.ParseMediaType(p.Type); !body.IsPicture(media) {
-			return fmt.Errorf("picture %q: type %q is no picture's", p.Name, p.Type)
+		if !body.IsPicture(p.Type.String()) {
+			return fmt.Errorf("picture %q: type %s is no picture's", p.Name, p.Type)
 		}
 		if !body.ValidContentID(p.ContentID) || seen[p.ContentID] {
 			return fmt.Errorf("picture %q: content id %q: want one of its own", p.Name, p.ContentID)
@@ -426,7 +444,7 @@ func (w *writer) html(m Message) error {
 // attachment writes a as a part. A message goes as one only where it needs no
 // encoding, which RFC 2046 section 5.2.1 does not allow it, and else as a file.
 func (w *writer) attachment(a Attachment) {
-	if media, _, _ := mime.ParseMediaType(a.Type); media == mediatype.Mail {
+	if a.Type.String() == mediatype.Mail {
 		if plain(string(a.Data)) {
 			w.file(a, "attachment")
 			w.field("Content-Transfer-Encoding", "7bit")
@@ -434,7 +452,7 @@ func (w *writer) attachment(a Attachment) {
 			w.b = append(w.b, a.Data...)
 			return
 		}
-		a.Type = defaultType
+		a.Type = MediaType{}
 	}
 	w.file(a, "attachment")
 	w.encoded(a.Data)
@@ -443,11 +461,7 @@ func (w *writer) attachment(a Attachment) {
 // file writes the fields naming a file's type, name and disposition.
 func (w *writer) file(a Attachment, disposition string) {
 	name := envelope.FileName(a.Name)
-	media := defaultType
-	if a.Type != "" {
-		media, _, _ = mime.ParseMediaType(a.Type)
-	}
-	w.field("Content-Type", named(media, "name", name))
+	w.field("Content-Type", named(a.Type.String(), "name", name))
 	w.field("Content-Disposition", named(disposition, "filename", name))
 }
 

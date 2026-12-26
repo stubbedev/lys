@@ -211,7 +211,10 @@ func TestWhatCannotBeSentIsRefusedAndNothingGoesOut(t *testing.T) {
 	c := startComposing(t, func(*account.Account) {})
 	ctx := context.Background()
 	parent := c.inbox(t)
+	untyped := attach(t, "plan.txt", "the plan")
+	untyped.Type = "text"
 	for name, d := range map[string]mailapi.Draft{
+		"a file of no type":   {Account: "work", From: mailtest.User, To: grace, Files: []mailapi.DraftFile{untyped}},
 		"another's address":   {Account: "work", From: "grace@navy.example", To: grace, Subject: "x"},
 		"no recipient":        {Account: "work", From: mailtest.User, Subject: "x"},
 		"no address":          {Account: "work", From: mailtest.User, To: []mailapi.Address{{Addr: "grace"}}},
@@ -234,6 +237,67 @@ func TestWhatCannotBeSentIsRefusedAndNothingGoesOut(t *testing.T) {
 	}
 	if got := c.smtp.Delivered(); len(got) != 0 {
 		t.Fatalf("delivered %+v", got)
+	}
+}
+
+func TestAPartOfATypeThatCannotBeWrittenIsForwardedWithoutIt(t *testing.T) {
+	c := startComposing(t, func(*account.Account) {})
+	ctx := context.Background()
+	imaptest.Append(t, c.imap.Admin(), account.Inbox, []byte(strings.ReplaceAll(`From: Grace <grace@navy.example>
+To: Ada <ada@example.org>
+Subject: Two plans
+Message-ID: <plans@navy.example>
+Date: Mon, 02 Mar 2026 11:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=b
+
+--b
+Content-Type: text/plain
+
+Both attached.
+--b
+Content-Type: application/p@df; name=odd.pdf
+
+odd plan
+--b
+Content-Type: application/pdf; name=good.pdf
+
+good plan
+--b--
+`, "\n", "\r\n")))
+	var plans mailapi.Summary
+	waittest.Until(t, func() bool {
+		page := c.page(t, account.Inbox)
+		at := slices.IndexFunc(page, func(s mailapi.Summary) bool { return s.Subject == "Two plans" })
+		if at >= 0 {
+			plans = page[at]
+		}
+		return at >= 0
+	}, "the plans to arrive")
+	problems, err := c.client.Send(ctx, mailapi.Draft{
+		Account: "work", From: mailtest.User, To: grace, Subject: "Fwd: Two plans", Text: "See both.\n",
+		Parts: []mailapi.Part{{Message: plans.ID, Part: "2"}, {Message: plans.ID, Part: "3"}},
+	})
+	if err != nil || len(problems) != 0 {
+		t.Fatalf("forward the plans: %v %q", err, problems)
+	}
+	sent := c.smtp.Delivered()
+	if len(sent) != 1 {
+		t.Fatalf("delivered %+v", sent)
+	}
+	shown, err := body.Show(sent[0].Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []body.Attachment{
+		{Part: compose.AttachmentPart(0), Type: mediatype.Bytes, Name: "odd.pdf", Size: int64(len("odd plan"))},
+		{Part: compose.AttachmentPart(1), Type: mediatype.PDF, Name: "good.pdf", Size: int64(len("good plan"))},
+	}
+	if !slices.Equal(shown.Attachments, want) {
+		t.Errorf("the forward carries %+v, want %+v", shown.Attachments, want)
+	}
+	if !c.logs.has(`"application/p@df"`) {
+		t.Error("the type left out was not logged")
 	}
 }
 

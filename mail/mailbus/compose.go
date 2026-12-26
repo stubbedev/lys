@@ -125,6 +125,8 @@ type source struct {
 	what string
 }
 
+// parts are the parts of stored messages that a draft carries. One whose
+// sender gave it a type that cannot be written is carried without it.
 func (m methods) parts(ctx context.Context, parts []mailapi.Part) ([]compose.Attachment, *dbus.Error) {
 	sources := map[int64]source{}
 	out := make([]compose.Attachment, 0, len(parts))
@@ -154,7 +156,11 @@ func (m methods) parts(ctx context.Context, parts []mailapi.Part) ([]compose.Att
 			return nil, failed(fmt.Errorf("%s: part %s: %w", src.what, p.Part, err))
 		}
 		a := src.body.Attachments[at]
-		out = append(out, compose.Attachment{Name: a.Name, Type: a.Type, Data: data})
+		media, err := compose.ParseMediaType(a.Type)
+		if err != nil {
+			m.s.log.Printf("lys-mail: %s: part %s is carried as %s: %v", src.what, p.Part, media, err)
+		}
+		out = append(out, compose.Attachment{Name: a.Name, Type: media, Data: data})
 	}
 	return out, nil
 }
@@ -162,6 +168,10 @@ func (m methods) parts(ctx context.Context, parts []mailapi.Part) ([]compose.Att
 func readFiles(files mailapi.Received, meta []mailapi.File, budget int) ([]compose.Attachment, *dbus.Error) {
 	out := make([]compose.Attachment, 0, len(files))
 	for i, f := range files {
+		media, err := compose.ParseMediaType(meta[i].Type)
+		if err != nil {
+			return nil, dbusx.InvalidArgs(fmt.Sprintf("the attachment %q: %v", meta[i].Name, err))
+		}
 		data, err := io.ReadAll(io.LimitReader(f, int64(budget)+1))
 		if err != nil {
 			return nil, failed(fmt.Errorf("read the attachment %q: %w", meta[i].Name, err))
@@ -170,7 +180,7 @@ func readFiles(files mailapi.Received, meta []mailapi.File, budget int) ([]compo
 			return nil, tooLarge(fmt.Errorf("the attachments from %q on: %w: past %d bytes in all", meta[i].Name, compose.ErrTooLarge, compose.MaxAttached))
 		}
 		budget -= len(data)
-		out = append(out, compose.Attachment{Name: meta[i].Name, Type: meta[i].Type, Data: data})
+		out = append(out, compose.Attachment{Name: meta[i].Name, Type: media, Data: data})
 	}
 	return out, nil
 }

@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/mail"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -180,13 +181,41 @@ func TestALineOfTheLongestLengthStaysSevenBit(t *testing.T) {
 	}
 }
 
+func TestAMediaTypeReadsWithoutItsParametersOrIsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		in, want string
+		refused  bool
+	}{
+		{in: "", want: mediatype.Bytes},
+		{in: mediatype.PDF, want: mediatype.PDF},
+		{in: "Application/X-Thing; foo=bar", want: "application/x-thing"},
+		{in: "///", refused: true},
+		{in: "pdf", refused: true},
+		{in: "application/", refused: true},
+		{in: "image/p@ng", refused: true},
+		{in: "application/x\r\nBcc: a@example.org", refused: true},
+		{in: "application/x; foo", refused: true},
+	} {
+		got, err := ParseMediaType(tc.in)
+		if tc.refused {
+			if err == nil || !strings.Contains(err.Error(), strconv.Quote(tc.in)) {
+				t.Errorf("%q reads as %s, %v; want it refused by name", tc.in, got, err)
+			}
+			continue
+		}
+		if err != nil || got.String() != tc.want {
+			t.Errorf("%q reads as %s, %v; want %s", tc.in, got, err, tc.want)
+		}
+	}
+}
+
 func TestAttachmentsReadBackByNameTypeAndBytes(t *testing.T) {
 	m := message()
 	pdf := bytes.Repeat([]byte{0, 1, 2, 0xff, '\r', '\n'}, 300)
 	m.Attachments = []Attachment{
-		{Name: "/home/ada/notes/Bericht über Maschinen.pdf", Type: mediatype.PDF, Data: pdf},
+		{Name: "/home/ada/notes/Bericht über Maschinen.pdf", Type: MediaType{mediatype.PDF}, Data: pdf},
 		{Name: "plain.txt", Data: []byte("hello")},
-		{Name: "empty.bin", Type: "application/x-thing; foo=bar", Data: nil},
+		{Name: "empty.bin", Type: MediaType{"application/x-thing"}, Data: nil},
 	}
 	r := build(t, m, Draft)
 	want := []body.Attachment{
@@ -253,11 +282,10 @@ func TestWhatCannotBeSentIsRefusedWithWhy(t *testing.T) {
 		"in-reply-to not an id":           func(m *Message) { m.InReplyTo = "<x>" },
 		"too many references":             func(m *Message) { m.References = slices.Repeat([]string{"r@x"}, MaxReferences+1) },
 		"attachment without a name":       func(m *Message) { m.Attachments = []Attachment{{Name: "dir/", Data: []byte("x")}} },
-		"attachment of no type":           func(m *Message) { m.Attachments = []Attachment{{Name: "a", Type: "///"}} },
 		"a picture without HTML":          func(m *Message) { m.Pictures = []Picture{catPicture()} },
 		"a picture not of a picture's type": func(m *Message) {
 			m.HTML, m.Pictures = catHTML, []Picture{catPicture()}
-			m.Pictures[0].Type = mediatype.PDF
+			m.Pictures[0].Type = MediaType{mediatype.PDF}
 		},
 		"a picture without a content id": func(m *Message) {
 			m.HTML, m.Pictures = catHTML, []Picture{catPicture()}
@@ -390,11 +418,11 @@ func FuzzBuild(f *testing.F) {
 const catHTML = `<html><body><div>Look:</div><div><img src="cid:cat.1@lys.example" alt="cat.png"></div></body></html>`
 
 func catPicture() Picture {
-	return Picture{ContentID: "cat.1@lys.example", Name: "cat.png", Type: mediatype.PNG, Data: []byte("\x89PNG\r\n\x1a\n cat")}
+	return Picture{ContentID: "cat.1@lys.example", Name: "cat.png", Type: MediaType{mediatype.PNG}, Data: []byte("\x89PNG\r\n\x1a\n cat")}
 }
 
 func TestPicturesGoRelatedToTheHTMLAndShowDrawnNotListed(t *testing.T) {
-	for _, attached := range [][]Attachment{nil, {{Name: "plan.pdf", Type: mediatype.PDF, Data: []byte("%PDF")}}} {
+	for _, attached := range [][]Attachment{nil, {{Name: "plan.pdf", Type: MediaType{mediatype.PDF}, Data: []byte("%PDF")}}} {
 		m := message()
 		m.HTML, m.Pictures, m.Attachments = catHTML, []Picture{catPicture()}, attached
 		r := build(t, m, Submission)
@@ -414,7 +442,7 @@ func TestPicturesGoRelatedToTheHTMLAndShowDrawnNotListed(t *testing.T) {
 		}
 		want := make([]body.Attachment, len(attached))
 		for i, a := range attached {
-			want[i] = body.Attachment{Part: AttachmentPart(i), Type: a.Type, Name: a.Name, Size: int64(len(a.Data))}
+			want[i] = body.Attachment{Part: AttachmentPart(i), Type: a.Type.String(), Name: a.Name, Size: int64(len(a.Data))}
 		}
 		if !slices.Equal(d.Attachments, want) {
 			t.Errorf("with %d attachments the message shows %+v listed, want %+v", len(attached), d.Attachments, want)
@@ -467,7 +495,7 @@ func TestALongLineIsBrokenInOnePass(t *testing.T) {
 func TestLongFileNamesGoInPieces(t *testing.T) {
 	m := message()
 	for _, name := range []string{"short.pdf", strings.Repeat("n", 251) + ".pdf", strings.Repeat("ß", 200) + ".pdf", "a 'b' (c); *d=100%" + strings.Repeat(" e", 60) + ".pdf"} {
-		m.Attachments = []Attachment{{Name: name, Type: mediatype.PDF, Data: []byte("%PDF")}}
+		m.Attachments = []Attachment{{Name: name, Type: MediaType{mediatype.PDF}, Data: []byte("%PDF")}}
 		r := build(t, m, Submission)
 		if len(r.body.Attachments) != 1 || r.body.Attachments[0].Name != name {
 			t.Errorf("%q reads back as %+v", name, r.body.Attachments)
@@ -491,7 +519,7 @@ func TestAMessageGoesAsOneOnlyUnencoded(t *testing.T) {
 		"bare line feeds": {strings.ReplaceAll(simple, "\r\n", "\n"), mediatype.Bytes, "base64"},
 	} {
 		m := message()
-		m.Attachments = []Attachment{{Name: "x.eml", Type: mediatype.Mail, Data: []byte(c.data)}}
+		m.Attachments = []Attachment{{Name: "x.eml", Type: MediaType{mediatype.Mail}, Data: []byte(c.data)}}
 		r := build(t, m, Submission)
 		if len(r.body.Attachments) != 1 || r.body.Attachments[0].Type != c.media || r.body.Attachments[0].Name != "x.eml" {
 			t.Fatalf("%s: the attachments %+v, want a %s", name, r.body.Attachments, c.media)

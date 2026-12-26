@@ -89,7 +89,11 @@ func built(t *testing.T, d mailapi.Draft, files []sentFile) []byte {
 		Text: d.Text, HTML: d.HTML, Date: time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC), MessageID: "1@work.example",
 	}
 	for i, f := range files {
-		a := compose.Attachment{Name: f.name, Type: f.media, Data: []byte(f.data)}
+		media, err := compose.ParseMediaType(f.media)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := compose.Attachment{Name: f.name, Type: media, Data: []byte(f.data)}
 		if cid := d.Files[i].ContentID; cid != "" {
 			m.Pictures = append(m.Pictures, compose.Picture{ContentID: cid, Attachment: a})
 			continue
