@@ -19,7 +19,7 @@
     clients = lib.optional (cfg.clients != {}) "${pkgs.writeShellScript "lys-wm-restart-clients" ''
       set -euo pipefail
       code=0
-      running=$(${lysctl} wm binary) || code=$?
+      running=$(${lysctl} compositor binary) || code=$?
       case $code in
         0) ;;
         ${toString otherVersion}) exit 0 ;;
@@ -154,7 +154,7 @@
       for socket in "$1"/*.sock; do
         [[ -S $socket ]] || continue
         code=0
-        running=$(LYS_WM_SOCKET=$socket ${lysctl} wm binary 2>&1) || code=$?
+        running=$(LYS_WM_SOCKET=$socket ${lysctl} compositor binary 2>&1) || code=$?
         case $code in
           0) ;;
           3) continue ;;
@@ -170,7 +170,7 @@
           continue
         fi
         code=0
-        output=$(LYS_WM_SOCKET=$socket ${lysctl} wm reload 2>&1) || code=$?
+        output=$(LYS_WM_SOCKET=$socket ${lysctl} compositor reload 2>&1) || code=$?
         case $code in
           0) ;;
           3) continue ;;

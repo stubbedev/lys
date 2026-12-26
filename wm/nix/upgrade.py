@@ -11,7 +11,7 @@ def headless(socket, args):
 
 
 def start(command):
-    return lysctl(f'wm dispatch "exec {command}"')
+    return lysctl(f'compositor dispatch "exec {command}"')
 
 
 def windows():
@@ -80,7 +80,7 @@ try:
     machine.succeed(start(params["mako"]))
     machine.wait_until_succeeds(as_alice("busctl --user status org.freedesktop.Notifications"), timeout=60)
     machine.succeed(start(params["notify"]))
-    machine.wait_until_succeeds(lysctl("wm layers --json") + " | jq -e 'any(.[]; .namespace == \"notifications\")'", timeout=60)
+    machine.wait_until_succeeds(lysctl("compositor layers --json") + " | jq -e 'any(.[]; .namespace == \"notifications\")'", timeout=60)
     machine.succeed(start(params["typed"]))
     machine.wait_until_succeeds(lysctl("window list --json") + " | jq -e 'map(select(.app_id == \"typed\")) | length == 1'", timeout=60)
     machine.wait_until_succeeds("test -e /tmp/typed", timeout=30)

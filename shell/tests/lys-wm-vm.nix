@@ -691,7 +691,7 @@ in {
               else:
                   wait(f"the {mode} dialog's confirm button on screen", lambda: len(confirm_points()) > shown)
                   x, y = map(int, confirm_points()[-1])
-                  dialog = [l for l in lysctl("wm layers") if l["namespace"] == "lys-shell-portal-dialog"][0]["rect"]
+                  dialog = [l for l in lysctl("compositor layers") if l["namespace"] == "lys-shell-portal-dialog"][0]["rect"]
                   click(dialog["x"] + x, dialog["y"] + y)
 
           portals = "/run/current-system/sw/share/xdg-desktop-portal/portals"
