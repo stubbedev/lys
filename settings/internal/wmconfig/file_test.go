@@ -752,6 +752,8 @@ func TestNormalGivesEditorsTheTypeTheyExpect(t *testing.T) {
 		{Field{Kind: Float}, int64(1), 1.0},
 		{Field{Kind: Text}, 1, "1"},
 		{Field{Kind: Text}, 1.5, "1.5"},
+		{Field{Kind: Text}, int64(7), "7"},
+		{Field{Kind: Text}, true, "true"},
 		{Field{Kind: Bool}, true, true},
 		{Field{Kind: Int}, "x", "x"},
 		{Field{Kind: NamedOrWhole}, 2.0, int64(2)},
@@ -822,6 +824,33 @@ func TestNormalReadsACompositeAsTheFileWould(t *testing.T) {
 	}
 	if got := f.Normal(from); !reflect.DeepEqual(got, f.Normal(file["x"])) || !reflect.DeepEqual(got, file["x"]) {
 		t.Fatalf("%#v, the file reads %#v", got, file["x"])
+	}
+}
+
+func TestNormalReadsTheTextsInACompositeAsLysWMDoes(t *testing.T) {
+	s, err := ParseSchema([]byte(`{"type":"object","properties":{
+	"env":{"type":"object","additionalProperties":{"type":"string"}},
+	"binds":{"type":"array","items":{"type":"object","properties":{"chord":{"type":"string"},"repeat":{"type":"integer"},"locked":{"type":"boolean"}}}},
+	"border":{"oneOf":[{"type":"string"},{"type":"object","properties":{"colors":{"type":"array","items":{"type":"string"}}}}]}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := Tree([]byte("env: {SIZE: 24, WAYLAND: true, EDITOR: nvim}\nbinds: [{chord: 1, repeat: 2, locked: true}, {chord: [1], other: 3}]\nborder: {colors: [1, red]}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]any{
+		"env":    map[string]any{"SIZE": "24", "WAYLAND": "true", "EDITOR": "nvim"},
+		"binds":  []any{map[string]any{"chord": "1", "repeat": 2, "locked": true}, map[string]any{"chord": []any{1}, "other": 3}},
+		"border": map[string]any{"colors": []any{"1", "red"}},
+	} {
+		f, ok := s.Field([]string{key})
+		if !ok {
+			t.Fatalf("the schema has no %s", key)
+		}
+		if got := f.Normal(file[key]); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %#v, want %#v", key, got, want)
+		}
 	}
 }
 

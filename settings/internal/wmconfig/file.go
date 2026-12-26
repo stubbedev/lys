@@ -297,6 +297,15 @@ func (f *File) Apply(edits []Edit) (Applied, error) {
 	return Applied{}, fmt.Errorf("wmconfig: %s keeps changing; try again", f.runtime)
 }
 
+// Refused is why lys-wm did not take all of what was applied, nil when it
+// did.
+func (a Applied) Refused() error {
+	if len(a.Problems) == 0 {
+		return nil
+	}
+	return errors.New(strings.Join(a.Problems, "\n"))
+}
+
 func (f *File) ResetAll() (Applied, error) {
 	over, err := f.Overrides()
 	if err != nil {
@@ -574,6 +583,8 @@ type Field struct {
 	// built-in curves a mapping of curves may not redefine.
 	Events []Event
 	Curves []Curve
+
+	node *schemaNode
 }
 
 // Event is an animation event: its parent, whose settings it inherits,
@@ -750,7 +761,7 @@ func (s *Schema) node(path []string) (*schemaNode, bool) {
 }
 
 func (n *schemaNode) readField() (Field, bool, error) {
-	f := Field{Min: -unboundedInt, Max: unboundedInt, MaxItems: unboundedInt, Format: n.Format, Actions: n.Actions, Events: n.Events, Curves: n.Curves}
+	f := Field{Min: -unboundedInt, Max: unboundedInt, MaxItems: unboundedInt, Format: n.Format, Actions: n.Actions, Events: n.Events, Curves: n.Curves, node: n}
 	for _, c := range n.Curves {
 		if (c.Bezier == nil) == (c.Spring == nil) {
 			return Field{}, false, fmt.Errorf("the built-in curve %q has not exactly one of bezier and spring", c.Name)
@@ -807,8 +818,57 @@ func (n *schemaNode) readField() (Field, bool, error) {
 
 // Normal is a value as an editor of this key expects it: whole numbers as
 // int64 and the others as float64, whichever form the file wrote, and a
-// list or mapping as the file's decoder reads it.
-func (f Field) Normal(v any) any { return kindNormals[f.Kind](v) }
+// list or mapping as the file's decoder reads it, but for the texts in it:
+// one the file writes as a bare number or boolean is the text lys-wm reads.
+func (f Field) Normal(v any) any {
+	v = kindNormals[f.Kind](v)
+	if f.node != nil {
+		return f.node.withTexts(v)
+	}
+	return v
+}
+
+// withTexts is v, the value of n, with each scalar in it that n reads as a
+// text as one.
+func (n *schemaNode) withTexts(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		for key, held := range v {
+			child := n.property(key)
+			if child == nil {
+				child = n.Values
+			}
+			if child != nil {
+				v[key] = child.withTexts(held)
+			}
+		}
+	case []any:
+		if items := n.items(); items != nil {
+			for i, held := range v {
+				v[i] = items.withTexts(held)
+			}
+		}
+	default:
+		if n.asField.Kind == Text && n.hasField {
+			return normalText(v)
+		}
+	}
+	return v
+}
+
+// items is what the list n takes holds, or the list form of a key taking
+// either of two forms.
+func (n *schemaNode) items() *schemaNode {
+	if n.Items != nil {
+		return n.Items
+	}
+	for _, form := range n.OneOf {
+		if form.Items != nil {
+			return form.Items
+		}
+	}
+	return nil
+}
 
 var kindNormals = [kindCount]func(any) any{
 	Composite:    normalTree,
@@ -852,8 +912,12 @@ func normalFraction(v any) any {
 
 func normalText(v any) any {
 	switch n := v.(type) {
+	case bool:
+		return strconv.FormatBool(n)
 	case int:
 		return strconv.Itoa(n)
+	case int64:
+		return strconv.FormatInt(n, 10)
 	case float64:
 		return strconv.FormatFloat(n, 'g', -1, 64)
 	}
