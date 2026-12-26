@@ -2,7 +2,9 @@ package network
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -76,6 +78,109 @@ func (n nm) object(path dbus.ObjectPath) dbus.BusObject {
 func (n nm) prop(ctx context.Context, path dbus.ObjectPath, iface, name string, out any) error {
 	return n.object(path).CallWithContext(ctx, dbusx.MethodGet, 0, iface, name).Store(out)
 }
+
+// property is one property of an object and where its value is kept.
+type property func(map[string]dbus.Variant) error
+
+// into keeps the property key in out, which stays as it is where the
+// object has none.
+func into[T any](key string, out *T) property {
+	return func(props map[string]dbus.Variant) error {
+		value, present, err := dbusx.Entry[T](props, key)
+		if err != nil {
+			return err
+		}
+		if present {
+			*out = value
+		}
+		return nil
+	}
+}
+
+// errMistyped is an object holding a property of another type than
+// NetworkManager gives it.
+var errMistyped = errors.New("a property is of another type than NetworkManager gives it")
+
+// read reads properties of one interface of the object at path at once.
+func (n nm) read(ctx context.Context, path dbus.ObjectPath, iface string, properties ...property) error {
+	props, err := dbusx.GetAll(ctx, n.object(path), iface)
+	if err != nil {
+		return err
+	}
+	errs := make([]error, 0, len(properties))
+	for _, keep := range properties {
+		errs = append(errs, keep(props))
+	}
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("%s at %s: %w: %w", iface, path, errMistyped, err)
+	}
+	return nil
+}
+
+// absent are the errors a call gets when its object, or an interface of
+// it, is not there.
+var absent = []string{dbusx.NameUnknownObject, dbusx.NameUnknownInterface, dbusx.NameUnknownMethod}
+
+// gone reports a read NM answered with having no such object: it took the
+// object away since it named it.
+func gone(err error) bool {
+	reply, ok := errors.AsType[dbus.Error](err)
+	return ok && slices.Contains(absent, reply.Name)
+}
+
+// unlessGone is err, or none where the object it was read from is gone.
+func unlessGone(err error) error {
+	if gone(err) {
+		return nil
+	}
+	return err
+}
+
+// device is one network device as a read found it.
+type device struct {
+	path            dbus.ObjectPath
+	kind            uint32
+	state           DeviceState
+	hardwareAddress string
+	ip4, ip6        dbus.ObjectPath
+}
+
+// managedDevices are the devices NetworkManager manages: a radio it
+// leaves alone, an access point hostapd runs, is not one it scans or
+// connects on.
+func (n nm) managedDevices(ctx context.Context) ([]device, error) {
+	var paths []dbus.ObjectPath
+	if err := n.manager().CallWithContext(ctx, networkmanager.Interface+".GetDevices", 0).Store(&paths); err != nil {
+		return nil, fmt.Errorf("GetDevices: %w", err)
+	}
+	devices := make([]device, 0, len(paths))
+	for _, path := range paths {
+		d := device{path: path}
+		var state uint32
+		var managed bool
+		err := n.read(ctx, path, nmbus.Device,
+			into("DeviceType", &d.kind),
+			into("State", &state),
+			into("Managed", &managed),
+			into("HwAddress", &d.hardwareAddress),
+			into("Ip4Config", &d.ip4),
+			into("Ip6Config", &d.ip6))
+		switch {
+		case gone(err):
+			continue
+		case err != nil:
+			return nil, err
+		}
+		if managed {
+			d.state = DeviceState(state)
+			devices = append(devices, d)
+		}
+	}
+	return devices, nil
+}
+
+// isObject reports whether path names an object: NM says "/" for none.
+func isObject(path dbus.ObjectPath) bool { return path != rootPath && path != "" }
 
 // activeConnections lists NM's active-connection objects.
 func (n nm) activeConnections(ctx context.Context) ([]dbus.ObjectPath, error) {
@@ -151,20 +256,53 @@ func (n nm) activeState(ctx context.Context, path dbus.ObjectPath) (ActiveState,
 	return ActiveState(state), nil
 }
 
-// configAddresses reads an IP config object's addresses (AddressData),
-// none when it cannot be read.
-func (n nm) configAddresses(ctx context.Context, config dbus.ObjectPath, iface string) []string {
-	var data []map[string]dbus.Variant
-	if err := n.prop(ctx, config, iface, propAddressData, &data); err != nil {
+// addressing is what an IP config object holds.
+type addressing struct {
+	addresses   []string
+	gateway     string
+	nameservers []string
+}
+
+// address is the first address, "" when there is none.
+func (c addressing) address() string {
+	if len(c.addresses) == 0 {
+		return ""
+	}
+	return c.addresses[0]
+}
+
+// ipConfig reads the IP config object at path: nothing where path names
+// none, or one NM took away since.
+func (n nm) ipConfig(ctx context.Context, path dbus.ObjectPath, iface string) (addressing, error) {
+	if !isObject(path) {
+		return addressing{}, nil
+	}
+	var c addressing
+	err := n.read(ctx, path, iface,
+		into("Gateway", &c.gateway),
+		intoAddresses(propAddressData, &c.addresses),
+		intoAddresses("NameserverData", &c.nameservers))
+	return c, unlessGone(err)
+}
+
+// intoAddresses keeps the addresses the property key lists in out.
+func intoAddresses(key string, out *[]string) property {
+	return func(props map[string]dbus.Variant) error {
+		var data []map[string]dbus.Variant
+		if err := into(key, &data)(props); err != nil {
+			return err
+		}
+		for _, entry := range data {
+			var address string
+			if err := into("address", &address)(entry); err != nil {
+				return fmt.Errorf("%s: %w", key, err)
+			}
+			if address != "" {
+				*out = append(*out, address)
+			}
+		}
 		return nil
 	}
-	addresses := make([]string, 0, len(data))
-	for _, entry := range data {
-		if address, ok := entry["address"].Value().(string); ok {
-			addresses = append(addresses, address)
-		}
-	}
-	return addresses
 }
 
 // managerState reads NMState.
@@ -174,14 +312,6 @@ func (n nm) managerState(ctx context.Context) networkmanager.State {
 		return networkmanager.StateUnknown
 	}
 	return networkmanager.State(state)
-}
-
-// managed reports whether NetworkManager manages the device at path: a
-// radio it leaves alone, an access point hostapd runs, is not one it
-// scans or connects on.
-func (n nm) managed(ctx context.Context, path dbus.ObjectPath) bool {
-	var on bool
-	return n.prop(ctx, path, nmbus.Device, "Managed", &on) == nil && on
 }
 
 // activate starts a saved profile on device/specific object ("/" lets
@@ -212,12 +342,6 @@ func (n nm) getSettings(ctx context.Context, path dbus.ObjectPath) (ConnectionDi
 func variantString(v dbus.Variant) string {
 	s, _ := v.Value().(string)
 	return s
-}
-
-// stringDict reads an a{ss} variant (vpn.data, vpn.secrets).
-func stringDict(v dbus.Variant) map[string]string {
-	m, _ := v.Value().(map[string]string)
-	return m
 }
 
 // dictReader reads the handful of fields the service pulls out of a

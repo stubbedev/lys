@@ -113,7 +113,11 @@ func startProfiles(ctx context.Context, n nm, owner string, held *unwind) (*Serv
 	}
 	held.push(stopSettings)
 	svc := &Service{Settings: settings}
-	if device, ok := findWifiDevice(ctx, n); ok {
+	device, ok, err := findWifiDevice(ctx, n)
+	if err != nil {
+		return nil, fmt.Errorf("cannot initialize network service: %w", err)
+	}
+	if ok {
 		svc.Wifi = &Wifi{nm: n, settings: settings, Device: device}
 	}
 	return svc, nil

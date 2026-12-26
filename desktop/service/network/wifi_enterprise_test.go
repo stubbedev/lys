@@ -104,7 +104,7 @@ func sectionKeys(section map[string]dbus.Variant) []string {
 func TestAPEAPJoinWithACABuildsTheExpectedProfile(t *testing.T) {
 	fx, w := wifiFixture(t, nil)
 	ap := fx.nm.wifi.addAP(fakeAP{ssid: "eduroam", strength: 70, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmt8021X})
-	if _, err := w.ConnectEnterprise(t.Context(), ap, eapSettings(t, peapInput())); err != nil {
+	if err := w.ConnectEnterprise(t.Context(), ap, eapSettings(t, peapInput())); err != nil {
 		t.Fatal(err)
 	}
 	dict, specifics := addedProfile(t, fx)
@@ -142,7 +142,7 @@ func TestAPEAPJoinWithACABuildsTheExpectedProfile(t *testing.T) {
 func TestATLSJoinCarriesItsCertificateAndKey(t *testing.T) {
 	fx, w := wifiFixture(t, nil)
 	ap := fx.nm.wifi.addAP(fakeAP{ssid: "corp", strength: 70, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmt8021X})
-	if _, err := w.ConnectEnterprise(t.Context(), ap, eapSettings(t, tlsInput())); err != nil {
+	if err := w.ConnectEnterprise(t.Context(), ap, eapSettings(t, tlsInput())); err != nil {
 		t.Fatal(err)
 	}
 	dict, _ := addedProfile(t, fx)
@@ -164,7 +164,7 @@ func TestATLSJoinCarriesItsCertificateAndKey(t *testing.T) {
 func TestAnEnterpriseJoinGivesASavedProfileTheNewSignIn(t *testing.T) {
 	fx, w := wifiFixture(t, withProfiles(wifiConnection("edu-uuid", "eduroam", []byte("eduroam"))))
 	ap := fx.nm.wifi.addAP(fakeAP{ssid: "eduroam", strength: 70, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmt8021X})
-	if _, err := w.ConnectEnterprise(t.Context(), ap, eapSettings(t, peapInput())); err != nil {
+	if err := w.ConnectEnterprise(t.Context(), ap, eapSettings(t, peapInput())); err != nil {
 		t.Fatal(err)
 	}
 	fx.nm.mu.Lock()
@@ -182,11 +182,11 @@ func TestAnEnterpriseJoinGivesASavedProfileTheNewSignIn(t *testing.T) {
 func TestAnEnterpriseSignInGoesToEnterpriseNetworksOnly(t *testing.T) {
 	fx, w := wifiFixture(t, nil)
 	home := fx.nm.wifi.addAP(fakeAP{ssid: "home", strength: 70, rsn: nmbus.KeyMgmtPSK})
-	if _, err := w.ConnectEnterprise(t.Context(), home, eapSettings(t, peapInput())); !errors.Is(err, ErrNotEnterprise) {
+	if err := w.ConnectEnterprise(t.Context(), home, eapSettings(t, peapInput())); !errors.Is(err, ErrNotEnterprise) {
 		t.Errorf("an EAP sign-in to a WPA2 network = %v, want %v", err, ErrNotEnterprise)
 	}
 	corp := fx.nm.wifi.addAP(fakeAP{ssid: "corp", strength: 70, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmt8021X})
-	if _, err := w.Connect(t.Context(), corp, "a password"); !errors.Is(err, ErrEnterprisePassword) {
+	if err := w.Connect(t.Context(), corp, "a password"); !errors.Is(err, ErrEnterprisePassword) {
 		t.Errorf("a password alone for an enterprise network = %v, want %v", err, ErrEnterprisePassword)
 	}
 	fx.nm.mu.Lock()
@@ -198,7 +198,7 @@ func TestAnEnterpriseSignInGoesToEnterpriseNetworksOnly(t *testing.T) {
 
 func TestAHiddenPEAPJoinBuildsAHiddenProfileWithItsSignIn(t *testing.T) {
 	fx, w := wifiFixture(t, nil)
-	if _, err := w.JoinHiddenEnterprise(t.Context(), hiddenNetwork(t, "corp", SecurityEnterprise), eapSettings(t, peapInput())); err != nil {
+	if err := w.JoinHiddenEnterprise(t.Context(), hiddenNetwork(t, "corp", SecurityEnterprise), eapSettings(t, peapInput())); err != nil {
 		t.Fatal(err)
 	}
 	dict, specifics := addedProfile(t, fx)
@@ -226,13 +226,13 @@ func TestAHiddenPEAPJoinBuildsAHiddenProfileWithItsSignIn(t *testing.T) {
 
 func TestAHiddenEnterpriseNetworkJoinsBySignInOrSavedProfileOnly(t *testing.T) {
 	fx, w := wifiFixture(t, withProfiles(wifiConnection("corp-uuid", "corp", []byte("corp"))))
-	if _, err := w.JoinHiddenEnterprise(t.Context(), hiddenNetwork(t, "lab", SecurityWPA2), eapSettings(t, peapInput())); !errors.Is(err, ErrNotEnterprise) {
+	if err := w.JoinHiddenEnterprise(t.Context(), hiddenNetwork(t, "lab", SecurityWPA2), eapSettings(t, peapInput())); !errors.Is(err, ErrNotEnterprise) {
 		t.Errorf("an EAP sign-in to a hidden WPA2 network = %v, want %v", err, ErrNotEnterprise)
 	}
-	if _, err := w.JoinHidden(t.Context(), hiddenNetwork(t, "other", SecurityEnterprise), ""); !errors.Is(err, ErrEnterpriseSignIn) {
+	if err := w.JoinHidden(t.Context(), hiddenNetwork(t, "other", SecurityEnterprise), ""); !errors.Is(err, ErrEnterpriseSignIn) {
 		t.Errorf("an unsaved hidden enterprise network without a sign-in = %v, want %v", err, ErrEnterpriseSignIn)
 	}
-	if _, err := w.JoinHidden(t.Context(), hiddenNetwork(t, "corp", SecurityEnterprise), "a password"); !errors.Is(err, ErrEnterprisePassword) {
+	if err := w.JoinHidden(t.Context(), hiddenNetwork(t, "corp", SecurityEnterprise), "a password"); !errors.Is(err, ErrEnterprisePassword) {
 		t.Errorf("a password alone for a hidden enterprise network = %v, want %v", err, ErrEnterprisePassword)
 	}
 	fx.nm.mu.Lock()
@@ -241,7 +241,7 @@ func TestAHiddenEnterpriseNetworkJoinsBySignInOrSavedProfileOnly(t *testing.T) {
 	if refusedReached {
 		t.Fatal("a refused hidden join reached NetworkManager")
 	}
-	if _, err := w.JoinHidden(t.Context(), hiddenNetwork(t, "corp", SecurityEnterprise), ""); err != nil {
+	if err := w.JoinHidden(t.Context(), hiddenNetwork(t, "corp", SecurityEnterprise), ""); err != nil {
 		t.Fatalf("the saved hidden enterprise network: %v", err)
 	}
 	fx.nm.mu.Lock()

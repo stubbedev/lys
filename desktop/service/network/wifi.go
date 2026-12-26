@@ -178,22 +178,20 @@ type Wifi struct {
 	Device dbus.ObjectPath
 }
 
-// findWifiDevice is the first wireless device NM manages, the reads
-// bounded by callTimeout.
-func findWifiDevice(ctx context.Context, n nm) (dbus.ObjectPath, bool) {
+// findWifiDevice is the first wireless device NM manages, false when
+// there is none; the reads are bounded by callTimeout.
+func findWifiDevice(ctx context.Context, n nm) (dbus.ObjectPath, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	var devices []dbus.ObjectPath
-	if err := n.manager().CallWithContext(ctx, networkmanager.Interface+".GetDevices", 0).Store(&devices); err != nil {
-		return "", false
+	devices, err := n.managedDevices(ctx)
+	if err != nil {
+		return "", false, fmt.Errorf("find the wifi device: %w", err)
 	}
-	for _, path := range devices {
-		var deviceType uint32
-		if err := n.prop(ctx, path, nmbus.Device, "DeviceType", &deviceType); err == nil && deviceType == nmbus.DeviceWifi && n.managed(ctx, path) {
-			return path, true
-		}
+	i := slices.IndexFunc(devices, func(d device) bool { return d.kind == nmbus.DeviceWifi })
+	if i < 0 {
+		return "", false, nil
 	}
-	return "", false
+	return devices[i].path, true, nil
 }
 
 // Enabled is NM's WirelessEnabled.
@@ -213,18 +211,25 @@ func (w *Wifi) SetEnabled(ctx context.Context, on bool) error {
 	return nil
 }
 
-// Scan asks NM for a fresh scan. A refusal is usually NM saying one is
-// already running, which still ends with a LastScan bump.
-func (w *Wifi) Scan(ctx context.Context) error {
+// scan asks NM for a fresh scan. A refusal is no error: NM is scanning
+// already, which ends with a LastScan bump too, or has just done so.
+func (w *Wifi) scan(ctx context.Context) error {
 	err := w.nm.object(w.Device).CallWithContext(ctx, nmbus.Wireless+".RequestScan", 0, map[string]dbus.Variant{}).Err
+	if refusal, ok := errors.AsType[dbus.Error](err); ok && refusal.Name == errScanNotAllowed {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("cannot request wifi scan: %w", err)
 	}
 	return nil
 }
 
+// errScanNotAllowed is what NM refuses a scan with that comes too soon.
+const errScanNotAllowed = nmbus.Device + ".NotAllowed"
+
 // ScanAndWait scans and returns once NM moves the device's LastScan, its
-// one sign that a scan is done, or after timeout.
+// one sign that a scan is done, or after timeout. A scan that cannot be
+// asked for is logged.
 func (w *Wifi) ScanAndWait(ctx context.Context, timeout time.Duration) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -238,7 +243,10 @@ func (w *Wifi) ScanAndWait(ctx context.Context, timeout time.Duration) {
 			log.Printf("network: %v", err)
 		}
 	}()
-	_ = w.Scan(ctx)
+	if err := w.scan(ctx); err != nil {
+		log.Printf("network: %v", err)
+		return
+	}
 	select {
 	case <-done:
 	case <-ctx.Done():
@@ -256,7 +264,9 @@ func (w *Wifi) scanRoutes(done func()) []dbusx.Route {
 	}
 }
 
-// AccessPoints reads every visible access point.
+// AccessPoints reads every visible access point. One that NM took away
+// since it was listed is left out, and one that cannot be understood too,
+// which is logged.
 func (w *Wifi) AccessPoints(ctx context.Context) ([]AccessPoint, error) {
 	var paths []dbus.ObjectPath
 	if err := w.nm.object(w.Device).CallWithContext(ctx, nmbus.Wireless+".GetAllAccessPoints", 0).Store(&paths); err != nil {
@@ -264,44 +274,61 @@ func (w *Wifi) AccessPoints(ctx context.Context) ([]AccessPoint, error) {
 	}
 	aps := make([]AccessPoint, 0, len(paths))
 	for _, path := range paths {
-		if ap, err := w.accessPoint(ctx, path); err == nil {
+		ap, err := w.nm.accessPoint(ctx, path)
+		switch {
+		case err == nil:
 			aps = append(aps, ap)
+		case gone(err):
+		case errors.Is(err, errMistyped):
+			log.Printf("network: leave out an access point: %v", err)
+		default:
+			return nil, fmt.Errorf("cannot get all access points: %w", err)
 		}
 	}
 	return aps, nil
 }
 
-func (w *Wifi) accessPoint(ctx context.Context, path dbus.ObjectPath) (AccessPoint, error) {
-	var props map[string]dbus.Variant
-	if err := w.nm.object(path).CallWithContext(ctx, dbusx.MethodGetAll, 0, nmbus.AccessPoint).Store(&props); err != nil {
+func (n nm) accessPoint(ctx context.Context, path dbus.ObjectPath) (AccessPoint, error) {
+	ap := AccessPoint{Path: path}
+	var flags, wpa, rsn uint32
+	err := n.read(ctx, path, nmbus.AccessPoint,
+		into("Ssid", &ap.SSID),
+		into("Strength", &ap.Strength),
+		into("Frequency", &ap.Frequency),
+		into("HwAddress", &ap.BSSID),
+		into("Flags", &flags),
+		into("WpaFlags", &wpa),
+		into("RsnFlags", &rsn))
+	if err != nil {
 		return AccessPoint{}, err
 	}
-	u32 := func(key string) uint32 { v, _ := props[key].Value().(uint32); return v }
-	ssid, _ := props["Ssid"].Value().([]byte)
-	strength, _ := props["Strength"].Value().(byte)
-	bssid, _ := props["HwAddress"].Value().(string)
-	return AccessPoint{
-		Path:      path,
-		SSID:      ssid,
-		Strength:  strength,
-		Security:  securityFromFlags(u32("Flags"), u32("WpaFlags"), u32("RsnFlags")),
-		Frequency: u32("Frequency"),
-		BSSID:     bssid,
-	}, nil
+	ap.Security = securityFromFlags(flags, wpa, rsn)
+	return ap, nil
+}
+
+// activeAccessPoint is the access point the wireless device at path is on,
+// false when it is on none.
+func (n nm) activeAccessPoint(ctx context.Context, path dbus.ObjectPath) (AccessPoint, bool, error) {
+	var active dbus.ObjectPath
+	err := n.read(ctx, path, nmbus.Wireless, into("ActiveAccessPoint", &active))
+	if err != nil || !isObject(active) {
+		return AccessPoint{}, false, unlessGone(err)
+	}
+	ap, err := n.accessPoint(ctx, active)
+	if err != nil {
+		return AccessPoint{}, false, unlessGone(err)
+	}
+	return ap, true, nil
 }
 
 // ActiveSSID is the SSID of the access point the device is on, "" when
-// it is on none.
+// it is on none or NM cannot be asked.
 func (w *Wifi) ActiveSSID(ctx context.Context) string {
-	var ap dbus.ObjectPath
-	if err := w.nm.prop(ctx, w.Device, nmbus.Wireless, "ActiveAccessPoint", &ap); err != nil || ap == rootPath || ap == "" {
+	ap, on, err := w.nm.activeAccessPoint(ctx, w.Device)
+	if err != nil || !on {
 		return ""
 	}
-	point, err := w.accessPoint(ctx, ap)
-	if err != nil {
-		return ""
-	}
-	return point.Name()
+	return ap.Name()
 }
 
 // KnownSSIDs are the SSIDs a saved profile exists for.
@@ -324,15 +351,14 @@ func (w *Wifi) Forget(ctx context.Context, ssid string) error {
 // (its password updated when one is given); otherwise a new profile is
 // made, locked to the BSSID for a manufacturer-default SSID. An
 // enterprise network takes no password here: it connects by its saved
-// profile, or through ConnectEnterprise. It returns the active
-// connection.
-func (w *Wifi) Connect(ctx context.Context, apPath dbus.ObjectPath, password string) (dbus.ObjectPath, error) {
-	ap, err := w.accessPoint(ctx, apPath)
+// profile, or through ConnectEnterprise.
+func (w *Wifi) Connect(ctx context.Context, apPath dbus.ObjectPath, password string) error {
+	ap, err := w.nm.accessPoint(ctx, apPath)
 	if err != nil {
-		return "", fmt.Errorf("cannot get ssid: %w", err)
+		return fmt.Errorf("cannot get ssid: %w", err)
 	}
 	if ap.Security == SecurityEnterprise && password != "" {
-		return "", fmt.Errorf("%w: %q", ErrEnterprisePassword, ap.Name())
+		return fmt.Errorf("%w: %q", ErrEnterprisePassword, ap.Name())
 	}
 	return w.join(ctx, wifiTarget{ssid: ap.SSID, specific: apPath, profile: newWifiProfile(ap)}, passwordSecurity(ap.Security, password))
 }
@@ -376,23 +402,20 @@ func (h HiddenNetwork) Security() SecurityType { return h.security }
 // otherwise a new hidden profile is made, which a password-secured
 // network needs a password for. An enterprise network takes no
 // password here: it joins by its saved profile, or through
-// JoinHiddenEnterprise. It returns the active connection.
-func (w *Wifi) JoinHidden(ctx context.Context, net HiddenNetwork, password string) (dbus.ObjectPath, error) {
+// JoinHiddenEnterprise.
+func (w *Wifi) JoinHidden(ctx context.Context, net HiddenNetwork, password string) error {
 	saved := len(w.settings.ForSSID(net.ssid)) > 0
 	switch {
 	case net.security == SecurityEnterprise && password != "":
-		return "", fmt.Errorf("%w: %q", ErrEnterprisePassword, net.Name())
+		return fmt.Errorf("%w: %q", ErrEnterprisePassword, net.Name())
 	case net.security == SecurityEnterprise && !saved:
-		return "", fmt.Errorf("%w: %q", ErrEnterpriseSignIn, net.Name())
+		return fmt.Errorf("%w: %q", ErrEnterpriseSignIn, net.Name())
 	case net.security.RequiresPassword() && password == "" && !saved:
-		return "", fmt.Errorf("%w: %q", ErrPasswordNeeded, net.Name())
+		return fmt.Errorf("%w: %q", ErrPasswordNeeded, net.Name())
 	}
 	return w.join(ctx, wifiTarget{ssid: net.ssid, specific: rootPath, profile: hiddenWifiProfile(net)}, passwordSecurity(net.security, password))
 }
 
-// join activates the saved profile for ssid, secured anew by secure
-// when that is not nil, or adds profile secured by secure and
-// activates it.
 // wifiTarget is a network to join: its SSID, the access point NM is to
 // use (rootPath for a hidden network, which has none), and the profile
 // added for it when none is saved.
@@ -402,28 +425,29 @@ type wifiTarget struct {
 	profile  ConnectionDict
 }
 
-func (w *Wifi) join(ctx context.Context, t wifiTarget, secure func(ConnectionDict)) (dbus.ObjectPath, error) {
+// join activates the saved profile for t's SSID, secured anew by secure
+// when that is not nil, or adds t's profile secured by secure and
+// activates it.
+func (w *Wifi) join(ctx context.Context, t wifiTarget, secure func(ConnectionDict)) error {
 	if saved := w.settings.ForSSID(t.ssid); len(saved) > 0 {
 		path := saved[0].Path
 		if secure != nil {
 			if err := w.resecure(ctx, path, secure); err != nil {
-				return "", err
+				return err
 			}
 		}
-		active, err := w.nm.activate(ctx, path, w.Device, t.specific)
-		if err != nil {
-			return "", fmt.Errorf("cannot activate existing connection: %w", err)
+		if _, err := w.nm.activate(ctx, path, w.Device, t.specific); err != nil {
+			return fmt.Errorf("cannot activate existing connection: %w", err)
 		}
-		return active, nil
+		return nil
 	}
 	if secure != nil {
 		secure(t.profile)
 	}
-	var settingsPath, active dbus.ObjectPath
-	if err := w.nm.manager().CallWithContext(ctx, networkmanager.Interface+".AddAndActivateConnection", 0, t.profile, w.Device, t.specific).Store(&settingsPath, &active); err != nil {
-		return "", fmt.Errorf("cannot add and activate connection: %w", err)
+	if err := w.nm.manager().CallWithContext(ctx, networkmanager.Interface+".AddAndActivateConnection", 0, t.profile, w.Device, t.specific).Err; err != nil {
+		return fmt.Errorf("cannot add and activate connection: %w", err)
 	}
-	return active, nil
+	return nil
 }
 
 // newWifiProfile is a new profile for an access point.
@@ -564,8 +588,7 @@ var deviceStateChanged = dbusx.NewSignal[deviceTransition](nmbus.Device, "StateC
 // until it is up, fails, or ConnectTimeout passes (watchJoin).
 func (w *Wifi) ConnectAndWait(ctx context.Context, apPath dbus.ObjectPath, password string, progress func(DeviceState)) error {
 	return w.watchJoin(ctx, progress, func(ctx context.Context) error {
-		_, err := w.Connect(ctx, apPath, password)
-		return err
+		return w.Connect(ctx, apPath, password)
 	})
 }
 
@@ -573,8 +596,7 @@ func (w *Wifi) ConnectAndWait(ctx context.Context, apPath dbus.ObjectPath, passw
 // ConnectAndWait does.
 func (w *Wifi) JoinHiddenAndWait(ctx context.Context, net HiddenNetwork, password string, progress func(DeviceState)) error {
 	return w.watchJoin(ctx, progress, func(ctx context.Context) error {
-		_, err := w.JoinHidden(ctx, net, password)
-		return err
+		return w.JoinHidden(ctx, net, password)
 	})
 }
 

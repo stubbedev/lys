@@ -334,15 +334,21 @@ func (n nm) networkUsable(ctx context.Context) bool {
 		}
 		active = base
 	}
-	return slices.ContainsFunc(ipFamilies[:], func(f ipFamily) bool { return n.configRoutable(ctx, active, f) })
+	for _, f := range ipFamilies {
+		if routable, err := n.configRoutable(ctx, active, f); err != nil || routable {
+			return true
+		}
+	}
+	return false
 }
 
 // configRoutable reports whether the active connection's IP config of
 // one family holds a routable address.
-func (n nm) configRoutable(ctx context.Context, active dbus.ObjectPath, f ipFamily) bool {
-	var config dbus.ObjectPath
-	if err := n.prop(ctx, active, nmbus.Active, f.property, &config); err != nil || config == rootPath {
-		return false
+func (n nm) configRoutable(ctx context.Context, active dbus.ObjectPath, f ipFamily) (bool, error) {
+	var path dbus.ObjectPath
+	if err := n.read(ctx, active, nmbus.Active, into(f.property, &path)); err != nil {
+		return false, unlessGone(err)
 	}
-	return slices.ContainsFunc(n.configAddresses(ctx, config, f.iface), f.routable)
+	config, err := n.ipConfig(ctx, path, f.iface)
+	return slices.ContainsFunc(config.addresses, f.routable), err
 }

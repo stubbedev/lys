@@ -3,8 +3,15 @@ package network
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/networkmanager"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -157,5 +164,137 @@ func TestARadioNetworkManagerLeavesAloneIsNotTheWifi(t *testing.T) {
 	snap, err := (&System{conn: f.client()}).Read(t.Context())
 	if err != nil || !snap.HasWifi || snap.Wifi != StatusDisconnected {
 		t.Fatalf("snapshot %+v, %v", snap, err)
+	}
+}
+
+// refusingObject answers every read of its properties with err.
+type refusingObject struct{ err *dbus.Error }
+
+func (r refusingObject) Get(string, string) (dbus.Variant, *dbus.Error) {
+	return dbus.Variant{}, r.err
+}
+
+func (r refusingObject) GetAll(string) (map[string]dbus.Variant, *dbus.Error) { return nil, r.err }
+
+// connectedNM is a fake NM with a wired link and a Wi-Fi one up, and the
+// access point the Wi-Fi is on.
+func connectedNM(t *testing.T) (*fakeNM, dbus.ObjectPath) {
+	t.Helper()
+	f := startFakeNM(t)
+	ap := f.wifi.addAP(fakeAP{ssid: "home", strength: 71})
+	f.wifi.associate(ap, "192.168.1.20")
+	f.exportWired(1000, "10.0.0.5")
+	return f, ap
+}
+
+func TestAReadNMFailsIsNoStateAtAll(t *testing.T) {
+	const wifiConfig = dbus.ObjectPath("/org/freedesktop/NetworkManager/IP4Config/1")
+	for name, c := range map[string]struct {
+		at      func(ap dbus.ObjectPath) dbus.ObjectPath
+		details bool
+	}{
+		"the manager":      {at: func(dbus.ObjectPath) dbus.ObjectPath { return networkmanager.Path }},
+		"a device":         {at: func(dbus.ObjectPath) dbus.ObjectPath { return fakeWiredPath }, details: true},
+		"the access point": {at: func(ap dbus.ObjectPath) dbus.ObjectPath { return ap }},
+		"an IP config":     {at: func(dbus.ObjectPath) dbus.ObjectPath { return wifiConfig }, details: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, ap := connectedNM(t)
+			sys := NewOn(f.client())
+			must(t, f.conn.Export(refusingObject{dbusx.Failed("out of memory")}, c.at(ap), dbusx.PropertiesInterface))
+			if snap, err := sys.Read(t.Context()); err == nil || !strings.Contains(err.Error(), "out of memory") || snap != (Snapshot{}) {
+				t.Errorf("read %+v, %v; want the failure and no snapshot", snap, err)
+			}
+			_, connected, err := sys.Details(t.Context(), LinkWifi)
+			if failed := err != nil; failed != c.details || connected == c.details {
+				t.Errorf("the details: connected %v, %v", connected, err)
+			}
+		})
+	}
+}
+
+func TestAnObjectNMTookAwayIsAbsentFromTheSnapshot(t *testing.T) {
+	f, ap := connectedNM(t)
+	sys := NewOn(f.client())
+	before, err := sys.Read(t.Context())
+	must(t, err)
+	for _, name := range []string{dbusx.NameUnknownObject, dbusx.NameUnknownMethod} {
+		must(t, f.conn.Export(refusingObject{dbus.NewError(name, []any{"gone"})}, ap, dbusx.PropertiesInterface))
+		want := before
+		want.WifiSSID, want.WifiStrength, want.WifiFrequency = "", 0, 0
+		if snap, err := sys.Read(t.Context()); err != nil || snap != want {
+			t.Errorf("%s from the access point: %+v, %v\nwant %+v", name, snap, err, want)
+		}
+	}
+	must(t, f.conn.Export(refusingObject{dbus.NewError(dbusx.NameUnknownObject, []any{"gone"})}, fakeWiredPath, dbusx.PropertiesInterface))
+	if snap, err := sys.Read(t.Context()); err != nil || snap.HasWired || !snap.HasWifi {
+		t.Errorf("without the wired device: %+v, %v", snap, err)
+	}
+}
+
+func TestAPropertyNMLeavesOutIsZeroAndAMistypedOneFails(t *testing.T) {
+	f, ap := connectedNM(t)
+	sys := NewOn(f.client())
+	export := func(props map[string]*prop.Prop) {
+		t.Helper()
+		_, err := prop.Export(f.conn, ap, prop.Map{nmbus.AccessPoint: props})
+		must(t, err)
+	}
+	export(map[string]*prop.Prop{"Ssid": {Value: []byte("home")}, "Strength": {Value: uint8(40)}})
+	if snap, err := sys.Read(t.Context()); err != nil || snap.WifiSSID != "home" || snap.WifiStrength != 40 || snap.WifiFrequency != 0 {
+		t.Errorf("an access point without a Frequency: %+v, %v", snap, err)
+	}
+	export(map[string]*prop.Prop{"Ssid": {Value: []byte("home")}, "Strength": {Value: "strong"}})
+	if snap, err := sys.Read(t.Context()); err == nil || !strings.Contains(err.Error(), "Strength") {
+		t.Errorf("a Strength that is a string: %+v, %v", snap, err)
+	}
+}
+
+func TestAnOddAccessPointLeavesTheOthersListed(t *testing.T) {
+	fx, w := wifiFixture(t, nil)
+	f := fx.nm
+	f.wifi.addAP(fakeAP{ssid: "home", strength: 71})
+	odd := f.wifi.addAP(fakeAP{ssid: "odd"})
+	left := f.wifi.addAP(fakeAP{ssid: "left"})
+	f.wifi.addAP(fakeAP{ssid: "cafe", strength: 30})
+	_, err := prop.Export(f.conn, odd, prop.Map{nmbus.AccessPoint: {"Ssid": {Value: "odd"}}})
+	must(t, err)
+	must(t, f.conn.Export(refusingObject{dbus.NewError(dbusx.NameUnknownObject, []any{"gone"})}, left, dbusx.PropertiesInterface))
+	aps, err := w.AccessPoints(t.Context())
+	names := make([]string, 0, len(aps))
+	for _, ap := range aps {
+		names = append(names, ap.Name())
+	}
+	if err != nil || !slices.Equal(names, []string{"home", "cafe"}) {
+		t.Errorf("listed %q, %v", names, err)
+	}
+	must(t, f.conn.Export(refusingObject{dbusx.Failed("out of memory")}, left, dbusx.PropertiesInterface))
+	if aps, err := w.AccessPoints(t.Context()); err == nil {
+		t.Errorf("with an access point that cannot be read: %+v", aps)
+	}
+}
+
+func TestTheWifiDeviceNMCannotNameIsAFailureNotNone(t *testing.T) {
+	f := startFakeNM(t)
+	client := NewClient(f.client())
+	if _, ok, err := client.Wifi(t.Context()); err != nil || !ok {
+		t.Fatalf("the fake's device: %v, %v", ok, err)
+	}
+	must(t, f.conn.Export(refusingObject{dbusx.Failed("out of memory")}, fakeWifiPath, dbusx.PropertiesInterface))
+	if _, ok, err := client.Wifi(t.Context()); err == nil || ok {
+		t.Errorf("a device that cannot be read: %v, %v", ok, err)
+	}
+}
+
+func TestTheNetworkUnderATunnelIsNotLostOnAGuess(t *testing.T) {
+	f := startFakeNM(t)
+	n := nm{conn: f.client()}
+	f.setUnderlay()
+	if n.networkUsable(t.Context()) {
+		t.Fatal("a network without an address is usable")
+	}
+	must(t, f.conn.Export(refusingObject{dbusx.Failed("out of memory")}, fakeIP4Path, dbusx.PropertiesInterface))
+	if !n.networkUsable(t.Context()) {
+		t.Error("a network whose addresses cannot be read counts as lost")
 	}
 }

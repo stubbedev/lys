@@ -680,6 +680,12 @@ func (a fakeAgentManager) Unregister(sender dbus.Sender) *dbus.Error {
 
 // Connection dictionaries as NM sends them.
 
+// stringDict reads an a{ss} variant (vpn.data, vpn.secrets).
+func stringDict(v dbus.Variant) map[string]string {
+	m, _ := v.Value().(map[string]string)
+	return m
+}
+
 func connectionSection(uuid, name, kind string) map[string]dbus.Variant {
 	return map[string]dbus.Variant{
 		"id":   dbus.MakeVariant(name),

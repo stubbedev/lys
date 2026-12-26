@@ -250,14 +250,14 @@ func (e EAPSettings) secure(dict ConnectionDict) {
 
 // ConnectEnterprise joins an enterprise access point with eap: a saved
 // profile for its SSID gets eap as its sign-in; otherwise a new profile
-// is made. It returns the active connection.
-func (w *Wifi) ConnectEnterprise(ctx context.Context, apPath dbus.ObjectPath, eap EAPSettings) (dbus.ObjectPath, error) {
-	ap, err := w.accessPoint(ctx, apPath)
+// is made.
+func (w *Wifi) ConnectEnterprise(ctx context.Context, apPath dbus.ObjectPath, eap EAPSettings) error {
+	ap, err := w.nm.accessPoint(ctx, apPath)
 	if err != nil {
-		return "", fmt.Errorf("cannot get ssid: %w", err)
+		return fmt.Errorf("cannot get ssid: %w", err)
 	}
 	if ap.Security != SecurityEnterprise {
-		return "", fmt.Errorf("%w: %q is %v", ErrNotEnterprise, ap.Name(), ap.Security)
+		return fmt.Errorf("%w: %q is %v", ErrNotEnterprise, ap.Name(), ap.Security)
 	}
 	return w.join(ctx, wifiTarget{ssid: ap.SSID, specific: apPath, profile: newWifiProfile(ap)}, eap.secure)
 }
@@ -266,18 +266,16 @@ func (w *Wifi) ConnectEnterprise(ctx context.Context, apPath dbus.ObjectPath, ea
 // the device as ConnectAndWait does.
 func (w *Wifi) ConnectEnterpriseAndWait(ctx context.Context, apPath dbus.ObjectPath, eap EAPSettings, progress func(DeviceState)) error {
 	return w.watchJoin(ctx, progress, func(ctx context.Context) error {
-		_, err := w.ConnectEnterprise(ctx, apPath, eap)
-		return err
+		return w.ConnectEnterprise(ctx, apPath, eap)
 	})
 }
 
 // JoinHiddenEnterprise joins an enterprise network that does not
 // broadcast its name with eap: a saved profile for it gets eap as its
-// sign-in; otherwise a new hidden profile is made. It returns the
-// active connection.
-func (w *Wifi) JoinHiddenEnterprise(ctx context.Context, net HiddenNetwork, eap EAPSettings) (dbus.ObjectPath, error) {
+// sign-in; otherwise a new hidden profile is made.
+func (w *Wifi) JoinHiddenEnterprise(ctx context.Context, net HiddenNetwork, eap EAPSettings) error {
 	if net.security != SecurityEnterprise {
-		return "", fmt.Errorf("%w: %q is %v", ErrNotEnterprise, net.Name(), net.security)
+		return fmt.Errorf("%w: %q is %v", ErrNotEnterprise, net.Name(), net.security)
 	}
 	return w.join(ctx, wifiTarget{ssid: net.ssid, specific: rootPath, profile: hiddenWifiProfile(net)}, eap.secure)
 }
@@ -286,7 +284,6 @@ func (w *Wifi) JoinHiddenEnterprise(ctx context.Context, net HiddenNetwork, eap 
 // follows the device as ConnectAndWait does.
 func (w *Wifi) JoinHiddenEnterpriseAndWait(ctx context.Context, net HiddenNetwork, eap EAPSettings, progress func(DeviceState)) error {
 	return w.watchJoin(ctx, progress, func(ctx context.Context) error {
-		_, err := w.JoinHiddenEnterprise(ctx, net, eap)
-		return err
+		return w.JoinHiddenEnterprise(ctx, net, eap)
 	})
 }

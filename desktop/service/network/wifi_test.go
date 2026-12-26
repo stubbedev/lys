@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -58,7 +59,7 @@ func TestSecurityIsTheStrongestTheAPOffers(t *testing.T) {
 func TestANewNetworkGetsAProfileWithItsKey(t *testing.T) {
 	fx, w := wifiFixture(t, nil)
 	ap := fx.nm.wifi.addAP(fakeAP{ssid: "cafe", strength: 70, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmtPSK, bssid: "AA:BB:CC:DD:EE:FF"})
-	if _, err := w.Connect(t.Context(), ap, "correct horse"); err != nil {
+	if err := w.Connect(t.Context(), ap, "correct horse"); err != nil {
 		t.Fatal(err)
 	}
 	fx.nm.mu.Lock()
@@ -79,7 +80,7 @@ func TestANewNetworkGetsAProfileWithItsKey(t *testing.T) {
 func TestAManufacturerDefaultSSIDIsLockedToItsRouter(t *testing.T) {
 	fx, w := wifiFixture(t, nil)
 	ap := fx.nm.wifi.addAP(fakeAP{ssid: "NETGEAR", strength: 70, bssid: "AA:BB:CC:DD:EE:FF"})
-	if _, err := w.Connect(t.Context(), ap, ""); err != nil {
+	if err := w.Connect(t.Context(), ap, ""); err != nil {
 		t.Fatal(err)
 	}
 	fx.nm.mu.Lock()
@@ -96,7 +97,7 @@ func TestAManufacturerDefaultSSIDIsLockedToItsRouter(t *testing.T) {
 func TestASavedNetworkReusesItsProfileAndTakesANewPassword(t *testing.T) {
 	fx, w := wifiFixture(t, withProfiles(wifiConnection("home-uuid", "Home", []byte("home"))))
 	ap := fx.nm.wifi.addAP(fakeAP{ssid: "home", strength: 70, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmtSAE})
-	if _, err := w.Connect(t.Context(), ap, "new-pass"); err != nil {
+	if err := w.Connect(t.Context(), ap, "new-pass"); err != nil {
 		t.Fatal(err)
 	}
 	fx.nm.mu.Lock()
@@ -112,7 +113,7 @@ func TestASavedNetworkReusesItsProfileAndTakesANewPassword(t *testing.T) {
 	}
 	// Without a password the saved one is left alone.
 	before, _ := fx.nm.profile(settingPath(1))
-	if _, err := w.Connect(t.Context(), ap, ""); err != nil {
+	if err := w.Connect(t.Context(), ap, ""); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := fx.nm.profile(settingPath(1))
@@ -220,6 +221,31 @@ func TestAScanThatNeverEndsIsLeftAfterTheTimeout(t *testing.T) {
 	waittest.For(t, returned, "the wait to time out")
 }
 
+func TestAScanNMRefusesIsWaitedForAndOneItFailsIsNot(t *testing.T) {
+	for name, waits := range map[string]bool{errScanNotAllowed: true, dbusx.NameFailed: false} {
+		t.Run(name, func(t *testing.T) {
+			f := startFakeNM(t)
+			f.wifi.refuseScans(dbus.NewError(name, []any{"no"}))
+			w := &Wifi{nm: nm{conn: f.client()}, Device: fakeWifiPath}
+			returned := make(chan struct{})
+			go func() {
+				w.ScanAndWait(t.Context(), time.Minute)
+				close(returned)
+			}()
+			waittest.Until(t, func() bool { return f.wifi.scanCount() > 0 }, "the scan to be asked for")
+			if waits {
+				select {
+				case <-returned:
+					t.Fatal("a scan already running was not waited for")
+				case <-time.After(quietWindow):
+				}
+				f.wifi.finishScan()
+			}
+			waittest.For(t, returned, "the wait to end")
+		})
+	}
+}
+
 func TestNewHiddenNetworkRefusesWhatANameAndPasswordCannotJoin(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -255,7 +281,7 @@ func hiddenNetwork(t *testing.T, name string, security SecurityType) HiddenNetwo
 
 func TestAHiddenNetworkGetsAProfileNMProbesForByName(t *testing.T) {
 	fx, w := wifiFixture(t, nil)
-	if _, err := w.JoinHidden(t.Context(), hiddenNetwork(t, "lab", SecurityWPA2), "correct horse"); err != nil {
+	if err := w.JoinHidden(t.Context(), hiddenNetwork(t, "lab", SecurityWPA2), "correct horse"); err != nil {
 		t.Fatal(err)
 	}
 	fx.nm.mu.Lock()
@@ -283,7 +309,7 @@ func TestAHiddenNetworkGetsAProfileNMProbesForByName(t *testing.T) {
 
 func TestAnOpenHiddenNetworkGetsNoSecurity(t *testing.T) {
 	fx, w := wifiFixture(t, nil)
-	if _, err := w.JoinHidden(t.Context(), hiddenNetwork(t, "guest", SecurityNone), ""); err != nil {
+	if err := w.JoinHidden(t.Context(), hiddenNetwork(t, "guest", SecurityNone), ""); err != nil {
 		t.Fatal(err)
 	}
 	fx.nm.mu.Lock()
@@ -296,10 +322,10 @@ func TestAnOpenHiddenNetworkGetsNoSecurity(t *testing.T) {
 
 func TestASecuredHiddenNetworkNeedsAPasswordUnlessSaved(t *testing.T) {
 	fx, w := wifiFixture(t, withProfiles(wifiConnection("lab-uuid", "Lab", []byte("lab"))))
-	if _, err := w.JoinHidden(t.Context(), hiddenNetwork(t, "other", SecurityWPA2), ""); !errors.Is(err, ErrPasswordNeeded) {
+	if err := w.JoinHidden(t.Context(), hiddenNetwork(t, "other", SecurityWPA2), ""); !errors.Is(err, ErrPasswordNeeded) {
 		t.Errorf("an unsaved secured network without a password = %v, want %v", err, ErrPasswordNeeded)
 	}
-	if _, err := w.JoinHidden(t.Context(), hiddenNetwork(t, "lab", SecurityWPA2), ""); err != nil {
+	if err := w.JoinHidden(t.Context(), hiddenNetwork(t, "lab", SecurityWPA2), ""); err != nil {
 		t.Fatalf("the saved network: %v", err)
 	}
 	fx.nm.mu.Lock()
@@ -327,7 +353,7 @@ func TestJoinHiddenAndWaitFollowsTheDeviceUp(t *testing.T) {
 func TestASavedEnterpriseNetworkConnectsByItsProfile(t *testing.T) {
 	fx, w := wifiFixture(t, withProfiles(wifiConnection("edu-uuid", "eduroam", []byte("eduroam"))))
 	ap := fx.nm.wifi.addAP(fakeAP{ssid: "eduroam", strength: 70, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmt8021X})
-	if _, err := w.Connect(t.Context(), ap, ""); err != nil {
+	if err := w.Connect(t.Context(), ap, ""); err != nil {
 		t.Fatal(err)
 	}
 	fx.nm.mu.Lock()

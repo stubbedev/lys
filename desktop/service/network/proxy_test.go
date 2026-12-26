@@ -3,6 +3,7 @@ package network
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -51,6 +52,9 @@ func TestAProfileWithoutAProxySettingIsReachedDirectly(t *testing.T) {
 }
 
 func TestAProxyMethodNetworkManagerDoesNotDefineIsRefused(t *testing.T) {
+	if p, err := proxyOf(ConnectionDict{proxySection: {proxyMethod: dbus.MakeVariant(int32(ProxyAuto)), proxyPACURL: dbus.MakeVariant(int32(1))}}); err == nil || !strings.Contains(err.Error(), proxyPACURL) {
+		t.Errorf("a PAC URL that is a number read as %+v, %v", p, err)
+	}
 	for _, v := range []dbus.Variant{dbus.MakeVariant(int32(7)), dbus.MakeVariant("auto")} {
 		if p, err := proxyOf(ConnectionDict{proxySection: {proxyMethod: v}}); err == nil {
 			t.Errorf("proxy.method %v read as %+v", v, p)

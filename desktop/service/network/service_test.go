@@ -247,10 +247,23 @@ func TestAProfileSaysAndSetsWhetherItJoinsByItself(t *testing.T) {
 	}
 }
 
-func TestAProfileWhoseAutoconnectIsNotABooleanIsRefused(t *testing.T) {
-	dict := wifiConnection("u-odd", "Odd", []byte("odd"))
-	dict["connection"]["autoconnect"] = dbus.MakeVariant("yes")
-	if _, err := autoconnectOf(dict); err == nil || !strings.Contains(err.Error(), "not a boolean") {
-		t.Errorf("a string autoconnect read as %v", err)
+func TestAProfileWithAMistypedSettingIsRefused(t *testing.T) {
+	for _, c := range []struct {
+		section, key string
+		value        any
+	}{
+		{"connection", autoconnectKey, "yes"},
+		{"connection", "uuid", uint32(7)},
+		{"connection", "type", true},
+		{TypeWifi, "ssid", "odd"},
+	} {
+		dict := wifiConnection("u-odd", "Odd", []byte("odd"))
+		if p, err := profileOf("/p", dict); err != nil || p.UUID != "u-odd" || string(p.SSID) != "odd" || !p.Autoconnect {
+			t.Fatalf("the profile reads as %+v, %v", p, err)
+		}
+		dict[c.section][c.key] = dbus.MakeVariant(c.value)
+		if p, err := profileOf("/p", dict); err == nil || !strings.Contains(err.Error(), c.key) {
+			t.Errorf("a %s of %v read as %+v, %v", c.key, c.value, p, err)
+		}
 	}
 }

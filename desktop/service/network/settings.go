@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"slices"
 	"sync"
@@ -106,9 +107,12 @@ func (s *Settings) reload(ctx context.Context) error {
 		if err := call.Store(&dict); err != nil {
 			continue
 		}
-		if p, err := profileOf(paths[i], dict); err == nil {
-			profiles = append(profiles, p)
+		p, err := profileOf(paths[i], dict)
+		if err != nil {
+			log.Printf("network: leave out a saved connection: %v", err)
+			continue
 		}
+		profiles = append(profiles, p)
 	}
 	s.mu.Lock()
 	s.profiles = profiles
@@ -125,38 +129,21 @@ func (s *Settings) read(ctx context.Context, path dbus.ObjectPath) (Profile, err
 	return profileOf(path, dict)
 }
 
-// profileOf is the profile at path NM's settings dict describes.
+// profileOf is the profile at path NM's settings dict describes, joining by
+// itself unless it says not to, as NetworkManager has it.
 func profileOf(path dbus.ObjectPath, dict ConnectionDict) (Profile, error) {
-	r := dictReader(dict)
-	p := Profile{
-		Path: path,
-		UUID: r.str("connection", "uuid"),
-		ID:   r.str("connection", "id"),
-		Type: r.str("connection", "type"),
-	}
-	if ssid, ok := dict[TypeWifi]["ssid"].Value().([]byte); ok {
-		p.SSID = ssid
-	}
-	auto, err := autoconnectOf(dict)
+	p := Profile{Path: path, Autoconnect: true}
+	connection := dict["connection"]
+	err := errors.Join(
+		into("uuid", &p.UUID)(connection),
+		into("id", &p.ID)(connection),
+		into("type", &p.Type)(connection),
+		into(autoconnectKey, &p.Autoconnect)(connection),
+		into("ssid", &p.SSID)(dict[TypeWifi]))
 	if err != nil {
 		return Profile{}, fmt.Errorf("read the profile %s: %w", path, err)
 	}
-	p.Autoconnect = auto
 	return p, nil
-}
-
-// autoconnectOf is connection.autoconnect, NetworkManager's true when
-// the profile leaves it out.
-func autoconnectOf(dict ConnectionDict) (bool, error) {
-	v, ok := dict["connection"][autoconnectKey]
-	if !ok {
-		return true, nil
-	}
-	on, ok := v.Value().(bool)
-	if !ok {
-		return false, fmt.Errorf("connection.%s is %v, not a boolean", autoconnectKey, v)
-	}
-	return on, nil
 }
 
 const autoconnectKey = "autoconnect"
@@ -288,12 +275,11 @@ func (s *Settings) DeleteForSSID(ctx context.Context, ssid []byte) error {
 }
 
 // Add saves a new profile to disk (AddConnection).
-func (s *Settings) Add(ctx context.Context, dict ConnectionDict) (dbus.ObjectPath, error) {
-	var path dbus.ObjectPath
-	if err := s.nm.object(nmbus.SettingsPath).CallWithContext(ctx, nmbus.Settings+".AddConnection", 0, dict).Store(&path); err != nil {
-		return "", fmt.Errorf("dbus operation failed: %w", err)
+func (s *Settings) Add(ctx context.Context, dict ConnectionDict) error {
+	if err := s.nm.object(nmbus.SettingsPath).CallWithContext(ctx, nmbus.Settings+".AddConnection", 0, dict).Err; err != nil {
+		return fmt.Errorf("dbus operation failed: %w", err)
 	}
-	return path, nil
+	return nil
 }
 
 // Update rewrites a saved profile in place.
@@ -310,7 +296,7 @@ func (s *Settings) Update(ctx context.Context, path dbus.ObjectPath, dict Connec
 func (s *Settings) AddVPN(ctx context.Context, in VPNInput) error {
 	dict := BuildProfile(in, newUUID())
 	s.own(in.Kind, dict)
-	if _, err := s.Add(ctx, dict); err != nil {
+	if err := s.Add(ctx, dict); err != nil {
 		return fmt.Errorf("add the VPN profile %q: %w", in.Name, err)
 	}
 	return nil

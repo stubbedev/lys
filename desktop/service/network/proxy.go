@@ -89,23 +89,16 @@ func (p Proxy) Method() ProxyMethod { return p.method }
 func (p Proxy) PACURL() string { return p.pac }
 
 func proxyOf(dict ConnectionDict) (Proxy, error) {
-	section, ok := dict[proxySection]
-	if !ok {
-		return NoProxy(), nil
-	}
-	v, ok := section[proxyMethod]
-	if !ok {
-		return NoProxy(), nil
-	}
-	method, ok := v.Value().(int32)
-	if !ok {
-		return Proxy{}, fmt.Errorf("proxy.method is a %s, not an int32", v.Signature())
+	section := dict[proxySection]
+	method, pac := int32(ProxyNone), ""
+	if err := errors.Join(into(proxyMethod, &method)(section), into(proxyPACURL, &pac)(section)); err != nil {
+		return Proxy{}, err
 	}
 	switch ProxyMethod(method) {
 	case ProxyNone:
 		return NoProxy(), nil
 	case ProxyAuto:
-		return Proxy{method: ProxyAuto, pac: variantString(section[proxyPACURL])}, nil
+		return Proxy{method: ProxyAuto, pac: pac}, nil
 	}
 	return Proxy{}, fmt.Errorf("proxy.method %d is not one NetworkManager defines", method)
 }

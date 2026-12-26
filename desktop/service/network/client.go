@@ -40,9 +40,9 @@ func (c *Client) Settings(ctx context.Context) (*Settings, error) {
 // Wifi is the wireless device with the saved profiles, false when there
 // is none.
 func (c *Client) Wifi(ctx context.Context) (*Wifi, bool, error) {
-	device, ok := findWifiDevice(ctx, c.n)
-	if !ok {
-		return nil, false, nil
+	device, ok, err := findWifiDevice(ctx, c.n)
+	if err != nil || !ok {
+		return nil, false, err
 	}
 	s, err := c.Settings(ctx)
 	if err != nil {

@@ -6,6 +6,7 @@ package network
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
@@ -152,81 +153,78 @@ type System struct {
 // NewOn reads NetworkManager over conn, which stays the caller's.
 func NewOn(conn *dbus.Conn) *System { return &System{conn: conn} }
 
-func (s *System) prop(ctx context.Context, iface, name string, out any) error {
-	obj := s.conn.Object(networkmanager.BusName, networkmanager.Path)
-	return obj.CallWithContext(ctx, dbusx.MethodGet, 0, iface, name).Store(out)
+// Read collects the snapshot. A property NM does not report reads as its
+// zero, and a device or an access point NM takes away meanwhile as absent;
+// what NM cannot be asked fails the read.
+func (s *System) Read(ctx context.Context) (Snapshot, error) {
+	snap, err := s.read(ctx)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("network: read NetworkManager's state: %w", err)
+	}
+	return snap, nil
 }
 
-// Read collects the snapshot.
-func (s *System) Read(ctx context.Context) (Snapshot, error) {
-	snap := Snapshot{}
-	// WirelessEnabled and Connectivity are best-effort: a property NM
-	// does not report leaves wifi absent and the connectivity unknown,
-	// not fatal.
-	_ = s.prop(ctx, networkmanager.Interface, "WirelessEnabled", &snap.WifiEnabled)
+func (s *System) read(ctx context.Context) (Snapshot, error) {
+	n := nm{s.conn}
+	var snap Snapshot
 	var connectivity uint32
-	_ = s.prop(ctx, networkmanager.Interface, "Connectivity", &connectivity)
-	snap.Connectivity = connectivityOf(connectivity)
 	var primary string
-	if err := s.prop(ctx, networkmanager.Interface, "PrimaryConnectionType", &primary); err != nil {
-		return snap, fmt.Errorf("network: PrimaryConnectionType: %w", err)
+	err := n.read(ctx, networkmanager.Path, networkmanager.Interface,
+		into("WirelessEnabled", &snap.WifiEnabled),
+		into("Connectivity", &connectivity),
+		into("PrimaryConnectionType", &primary))
+	if err != nil {
+		return snap, err
 	}
-	snap.Primary = connectionTypeOf(primary)
-
-	var devices []dbus.ObjectPath
-	obj := s.conn.Object(networkmanager.BusName, networkmanager.Path)
-	if err := obj.CallWithContext(ctx, networkmanager.Interface+".GetDevices", 0).Store(&devices); err != nil {
-		return snap, fmt.Errorf("network: GetDevices: %w", err)
+	snap.Connectivity, snap.Primary = connectivityOf(connectivity), connectionTypeOf(primary)
+	devices, err := n.managedDevices(ctx)
+	if err != nil {
+		return snap, err
 	}
-	for _, devicePath := range devices {
-		if !(nm{s.conn}).managed(ctx, devicePath) {
-			continue
-		}
-		dev := s.conn.Object(networkmanager.BusName, devicePath)
-		var deviceType uint32
-		if err := dev.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.Device, "DeviceType").Store(&deviceType); err != nil {
-			continue
-		}
-		var state uint32
-		if err := dev.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.Device, "State").Store(&state); err != nil {
-			continue
-		}
-		status := statusOf(DeviceState(state))
-		switch deviceType {
+	for _, d := range devices {
+		status := statusOf(d.state)
+		switch d.kind {
 		case nmbus.DeviceEthernet:
-			snap.HasWired = true
 			if status == StatusConnected && snap.Wired != StatusConnected {
-				_ = dev.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.Wired, "Speed").Store(&snap.WiredSpeed)
-				snap.WiredIP4 = s.ip4(ctx, dev)
+				if snap.WiredSpeed, snap.WiredIP4, err = n.wiredLink(ctx, d); err != nil {
+					return snap, err
+				}
 			}
-			snap.Wired = max(snap.Wired, status)
+			snap.HasWired, snap.Wired = true, max(snap.Wired, status)
 		case nmbus.DeviceWifi:
-			snap.HasWifi = true
-			if status != StatusConnected || snap.Wifi == StatusConnected {
-				snap.Wifi = max(snap.Wifi, status)
-				continue
+			if status == StatusConnected && snap.Wifi != StatusConnected {
+				ap, ip4, err := n.wifiLink(ctx, d)
+				if err != nil {
+					return snap, err
+				}
+				snap.WifiSSID, snap.WifiStrength, snap.WifiFrequency = strings.TrimRight(string(ap.SSID), "\x00"), ap.Strength, ap.Frequency
+				snap.WifiIP4 = ip4
 			}
-			snap.Wifi = StatusConnected
-			var ap dbus.ObjectPath
-			// ActiveAccessPoint is a Device.Wireless property, not a
-			// Device one.
-			if err := dev.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.Wireless, "ActiveAccessPoint").Store(&ap); err != nil || ap == "/" {
-				continue
-			}
-			apObj := s.conn.Object(networkmanager.BusName, ap)
-			var ssidBytes []byte
-			var strength uint8
-			if err := apObj.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.AccessPoint, "Ssid").Store(&ssidBytes); err != nil {
-				continue
-			}
-			_ = apObj.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.AccessPoint, "Strength").Store(&strength)
-			_ = apObj.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.AccessPoint, "Frequency").Store(&snap.WifiFrequency)
-			snap.WifiIP4 = s.ip4(ctx, dev)
-			snap.WifiSSID = strings.TrimRight(string(ssidBytes), "\x00")
-			snap.WifiStrength = strength
+			snap.HasWifi, snap.Wifi = true, max(snap.Wifi, status)
 		}
 	}
 	return snap, nil
+}
+
+// wiredLink is the speed of a connected ethernet device in Mb/s, and its
+// first IPv4 address.
+func (n nm) wiredLink(ctx context.Context, d device) (speed uint32, ip4 string, err error) {
+	if err := unlessGone(n.read(ctx, d.path, nmbus.Wired, into("Speed", &speed))); err != nil {
+		return 0, "", err
+	}
+	config, err := n.ipConfig(ctx, d.ip4, nmbus.IP4Config)
+	return speed, config.address(), err
+}
+
+// wifiLink is the access point a connected wireless device is on, the zero
+// one while it is between two, and the device's first IPv4 address.
+func (n nm) wifiLink(ctx context.Context, d device) (ap AccessPoint, ip4 string, err error) {
+	ap, _, err = n.activeAccessPoint(ctx, d.path)
+	if err != nil {
+		return AccessPoint{}, "", err
+	}
+	config, err := n.ipConfig(ctx, d.ip4, nmbus.IP4Config)
+	return ap, config.address(), err
 }
 
 // Subscribe ticks on NM's StateChanged and on property changes of the
@@ -301,56 +299,30 @@ type LinkDetails struct {
 // Details reads the first connected device of kind; false when none
 // of that kind is connected.
 func (s *System) Details(ctx context.Context, kind Link) (LinkDetails, bool, error) {
-	var devices []dbus.ObjectPath
-	if err := s.conn.Object(networkmanager.BusName, networkmanager.Path).CallWithContext(ctx, networkmanager.Interface+".GetDevices", 0).Store(&devices); err != nil {
-		return LinkDetails{}, false, fmt.Errorf("network: GetDevices: %w", err)
+	details, connected, err := (nm{s.conn}).linkDetails(ctx, linkDeviceTypes[kind])
+	if err != nil {
+		return LinkDetails{}, false, fmt.Errorf("network: read a link's details: %w", err)
 	}
-	n := nm{s.conn}
-	for _, path := range devices {
-		var deviceType, state uint32
-		if n.prop(ctx, path, nmbus.Device, "DeviceType", &deviceType) != nil || deviceType != linkDeviceTypes[kind] || !n.managed(ctx, path) {
-			continue
-		}
-		if n.prop(ctx, path, nmbus.Device, "State", &state) != nil || statusOf(DeviceState(state)) != StatusConnected {
-			continue
-		}
-		var d LinkDetails
-		if err := n.prop(ctx, path, nmbus.Device, "HwAddress", &d.HardwareAddress); err != nil {
-			return LinkDetails{}, false, fmt.Errorf("network: the hardware address of %s: %w", path, err)
-		}
-		var ip4, ip6 dbus.ObjectPath
-		if n.prop(ctx, path, nmbus.Device, "Ip4Config", &ip4) == nil && ip4 != rootPath && ip4 != "" {
-			_ = n.prop(ctx, ip4, nmbus.IP4Config, "Gateway", &d.Gateway)
-			var servers []map[string]dbus.Variant
-			if n.prop(ctx, ip4, nmbus.IP4Config, "NameserverData", &servers) == nil {
-				for _, srv := range servers {
-					if addr, ok := srv["address"].Value().(string); ok {
-						d.DNS = append(d.DNS, addr)
-					}
-				}
-			}
-		}
-		if n.prop(ctx, path, nmbus.Device, "Ip6Config", &ip6) == nil && ip6 != rootPath && ip6 != "" {
-			if addrs := n.configAddresses(ctx, ip6, nmbus.IP6Config); len(addrs) > 0 {
-				d.IP6 = addrs[0]
-			}
-		}
-		return d, true, nil
-	}
-	return LinkDetails{}, false, nil
+	return details, connected, nil
 }
 
-// ip4 is a device's first IPv4 address (Ip4Config's AddressData), ""
-// when it has none.
-func (s *System) ip4(ctx context.Context, dev dbus.BusObject) string {
-	var cfg dbus.ObjectPath
-	if err := dev.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.Device, "Ip4Config").Store(&cfg); err != nil || cfg == "/" || cfg == "" {
-		return ""
+func (n nm) linkDetails(ctx context.Context, kind uint32) (LinkDetails, bool, error) {
+	devices, err := n.managedDevices(ctx)
+	if err != nil {
+		return LinkDetails{}, false, err
 	}
-	for _, addr := range (nm{s.conn}).configAddresses(ctx, cfg, nmbus.IP4Config) {
-		if addr != "" {
-			return addr
-		}
+	i := slices.IndexFunc(devices, func(d device) bool { return d.kind == kind && statusOf(d.state) == StatusConnected })
+	if i < 0 {
+		return LinkDetails{}, false, nil
 	}
-	return ""
+	d := devices[i]
+	ip4, err := n.ipConfig(ctx, d.ip4, nmbus.IP4Config)
+	if err != nil {
+		return LinkDetails{}, false, err
+	}
+	ip6, err := n.ipConfig(ctx, d.ip6, nmbus.IP6Config)
+	if err != nil {
+		return LinkDetails{}, false, err
+	}
+	return LinkDetails{HardwareAddress: d.hardwareAddress, Gateway: ip4.gateway, DNS: ip4.nameservers, IP6: ip6.address()}, true, nil
 }

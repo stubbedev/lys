@@ -22,6 +22,8 @@ type fakeWifi struct {
 	scans  int
 	// held leaves the scans asked for running until holdScans' finish.
 	held bool
+	// refusal, when set, is what a scan is answered with.
+	refusal *dbus.Error
 }
 
 type fakeAP struct {
@@ -103,8 +105,11 @@ func (x fakeWireless) RequestScan(map[string]dbus.Variant) *dbus.Error {
 	defer done()
 	x.w.mu.Lock()
 	x.w.scans++
-	held := x.w.held
+	held, refusal := x.w.held, x.w.refusal
 	x.w.mu.Unlock()
+	if refusal != nil {
+		return refusal
+	}
 	if !held {
 		x.w.finishScan()
 	}
@@ -123,6 +128,12 @@ func (w *fakeWifi) holdScans() (finish func()) {
 	defer w.mu.Unlock()
 	w.held = true
 	return w.finishScan
+}
+
+func (w *fakeWifi) refuseScans(with *dbus.Error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.refusal = with
 }
 
 func (w *fakeWifi) scanCount() int {
