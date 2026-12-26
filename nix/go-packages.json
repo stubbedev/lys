@@ -5880,7 +5880,8 @@
   "desktop/vfs/davfs": {
     "imports": [
       "desktop/vfs",
-      "lib/fileuri"
+      "lib/fileuri",
+      "lib/intconv"
     ],
     "external": [
       "context",
@@ -5889,6 +5890,7 @@
       "fmt",
       "io",
       "io/fs",
+      "log",
       "maps",
       "net",
       "net/http",

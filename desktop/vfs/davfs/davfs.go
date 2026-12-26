@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"maps"
 	"net"
 	"net/http"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 // headerTimeout bounds how long a server may take to answer a request.
@@ -162,12 +164,19 @@ type propstat struct {
 	} `xml:"DAV: prop"`
 }
 
+// stated is one entry of an answer: what the server states of it, or why
+// that cannot be understood.
+type stated struct {
+	info vfs.Info
+	err  error
+}
+
 // maxListing bounds a PROPFIND answer read.
 const maxListing = 64 << 20
 
 // propfind states p, and with depth 1 what the folder p holds, each by
 // its path.
-func (c *conn) propfind(ctx context.Context, op, p string, depth int) (map[string]vfs.Info, error) {
+func (c *conn) propfind(ctx context.Context, op, p string, depth int) (map[string]stated, error) {
 	h := http.Header{"Depth": {strconv.Itoa(depth)}, "Content-Type": {"application/xml; charset=utf-8"}}
 	resp, err := c.do(ctx, op, "PROPFIND", p, strings.NewReader(propfindBody), h, http.StatusMultiStatus)
 	if err != nil {
@@ -178,26 +187,41 @@ func (c *conn) propfind(ctx context.Context, op, p string, depth int) (map[strin
 	if err := xml.NewDecoder(io.LimitReader(resp.Body, maxListing)).Decode(&ms); err != nil {
 		return nil, &fs.PathError{Op: op, Path: p, Err: fmt.Errorf("the server's listing: %w", err)}
 	}
-	infos := make(map[string]vfs.Info, len(ms.Responses))
+	entries := make(map[string]stated, len(ms.Responses))
 	for _, r := range ms.Responses {
 		rp, ok := c.hrefPath(r.Href)
 		if !ok {
 			continue
 		}
-		info := vfs.Info{Name: path.Base(rp)}
-		for _, ps := range r.Propstat {
-			if !strings.Contains(ps.Status, " 200") {
-				continue
-			}
-			info.IsDir = ps.Prop.ResourceType.Collection != nil
-			info.Size, _ = strconv.ParseInt(strings.TrimSpace(ps.Prop.Length), 10, 64)
-			if t, err := http.ParseTime(strings.TrimSpace(ps.Prop.Modified)); err == nil {
-				info.Modified = t
-			}
+		info, err := r.info(path.Base(rp))
+		if err != nil {
+			err = &fs.PathError{Op: op, Path: rp, Err: err}
 		}
-		infos[rp] = info
+		entries[rp] = stated{info: info, err: err}
 	}
-	return infos, nil
+	return entries, nil
+}
+
+// info is what the response states of the entry called name.
+func (r response) info(name string) (vfs.Info, error) {
+	info := vfs.Info{Name: name}
+	for _, ps := range r.Propstat {
+		if !strings.Contains(ps.Status, " 200") {
+			continue
+		}
+		info.IsDir = ps.Prop.ResourceType.Collection != nil
+		if length := strings.TrimSpace(ps.Prop.Length); length != "" && !info.IsDir {
+			size, err := strconv.ParseUint(length, 10, 63)
+			if err != nil {
+				return vfs.Info{}, fmt.Errorf("the server's getcontentlength: %w", err)
+			}
+			info.Size = intconv.Must[int64](size)
+		}
+		if t, err := http.ParseTime(strings.TrimSpace(ps.Prop.Modified)); err == nil {
+			info.Modified = t
+		}
+	}
+	return info, nil
 }
 
 // hrefPath is the path a response's href names, a path or a URL,
@@ -210,20 +234,29 @@ func (c *conn) hrefPath(href string) (string, bool) {
 	return path.Clean(u.Path), true
 }
 
-// ReadDir implements vfs.FS.
+// ReadDir implements vfs.FS. An entry the server states in a way that
+// cannot be understood is logged and left out.
 func (c *conn) ReadDir(ctx context.Context, dir string) ([]vfs.Info, error) {
-	infos, err := c.propfind(ctx, "readdir", dir, 1)
+	entries, err := c.propfind(ctx, "readdir", dir, 1)
 	if err != nil {
 		return nil, err
 	}
 	self := path.Clean(dir)
-	if info, ok := infos[self]; ok && !info.IsDir {
+	folder, ok := entries[self]
+	if folder.err != nil {
+		return nil, folder.err
+	}
+	if ok && !folder.info.IsDir {
 		return nil, &fs.PathError{Op: "readdir", Path: dir, Err: errors.New("not a folder")}
 	}
-	list := make([]vfs.Info, 0, len(infos))
-	for p, info := range infos {
-		if p != self {
-			list = append(list, info)
+	list := make([]vfs.Info, 0, len(entries))
+	for p, entry := range entries {
+		switch {
+		case p == self:
+		case entry.err != nil:
+			log.Printf("webdav: leave out an entry of %s: %v", dir, entry.err)
+		default:
+			list = append(list, entry.info)
 		}
 	}
 	return list, nil
@@ -231,16 +264,16 @@ func (c *conn) ReadDir(ctx context.Context, dir string) ([]vfs.Info, error) {
 
 // Stat implements vfs.FS.
 func (c *conn) Stat(ctx context.Context, p string) (vfs.Info, error) {
-	infos, err := c.propfind(ctx, "stat", p, 0)
+	entries, err := c.propfind(ctx, "stat", p, 0)
 	if err != nil {
 		return vfs.Info{}, err
 	}
-	if info, ok := infos[path.Clean(p)]; ok {
-		return info, nil
+	if entry, ok := entries[path.Clean(p)]; ok {
+		return entry.info, entry.err
 	}
-	if len(infos) == 1 {
-		for _, info := range infos {
-			return info, nil
+	if len(entries) == 1 {
+		for _, entry := range entries {
+			return entry.info, entry.err
 		}
 	}
 	return vfs.Info{}, &fs.PathError{Op: "stat", Path: p, Err: fs.ErrNotExist}
