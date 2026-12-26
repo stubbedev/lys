@@ -2,6 +2,7 @@ package bluetooth
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -160,15 +161,19 @@ func TestApplyDeviceSkipsWrongTypes(t *testing.T) {
 	rank := uint8(2)
 	err = applyDevice(&d, map[string]dbus.Variant{
 		"Sets": dbus.MakeVariant(map[dbus.ObjectPath]map[string]dbus.Variant{
+			"/org/bluez/set_3": {},
 			"/org/bluez/set_1": {"Rank": dbus.MakeVariant(rank)},
+			"/org/bluez/set_4": {},
+			"/org/bluez/set_2": {},
 		}),
 		"AdvertisingData":  dbus.MakeVariant(map[uint8]dbus.Variant{0x16: dbus.MakeVariant([]byte{9})}),
 		"ServiceData":      dbus.MakeVariant(map[string]dbus.Variant{"u": dbus.MakeVariant([]byte{1}), "bad": dbus.MakeVariant(3)}),
 		"PreferredBearer":  dbus.MakeVariant("le"),
 		"AdvertisingFlags": dbus.MakeVariant([]byte{6}),
 	}, nil)
-	if len(d.Sets) != 1 || d.Sets[0].Rank == nil || *d.Sets[0].Rank != 2 {
-		t.Errorf("sets = %+v", d.Sets)
+	if len(d.Sets) != 4 || d.Sets[0].Rank == nil || *d.Sets[0].Rank != 2 || d.Sets[1].Rank != nil ||
+		!slices.IsSortedFunc(d.Sets, func(a, b DeviceSet) int { return strings.Compare(string(a.Path), string(b.Path)) }) {
+		t.Errorf("sets = %+v, want the four by path, the first alone ranked", d.Sets)
 	}
 	if string(d.AdvertisingData[0x16]) != "\x09" || len(d.ServiceData) != 1 || d.PreferredBearer == nil || *d.PreferredBearer != BearerLE {
 		t.Errorf("maps = %+v", d)

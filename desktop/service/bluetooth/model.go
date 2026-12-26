@@ -3,6 +3,8 @@ package bluetooth
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -273,12 +275,12 @@ func applyBattery(d *Device, props map[string]dbus.Variant, invalidated []string
 const propSets = "Sets"
 
 // deviceSets reads the a{oa{sv}} Sets property, a set whose rank is none
-// among them without it.
+// among them without it, in the order of their paths.
 func deviceSets(m map[dbus.ObjectPath]map[string]dbus.Variant) ([]DeviceSet, error) {
 	sets := make([]DeviceSet, 0, len(m))
 	var errs []error
-	for path, props := range m {
-		f := &folding{props: props}
+	for _, path := range slices.Sorted(maps.Keys(m)) {
+		f := &folding{props: m[path]}
 		set := DeviceSet{Path: path}
 		optFrom(f, "Rank", &set.Rank)
 		sets = append(sets, set)
