@@ -86,6 +86,10 @@ type fmtSpec struct {
 	location                     int
 }
 
+// fieldBits bounds a width and a precision, whose padding is built in
+// memory.
+const fieldBits = 16
+
 func parseSpec(s string, location int) (fmtSpec, int, error) {
 	spec := fmtSpec{width: -1, precision: -1, location: location}
 	i := 0
@@ -113,25 +117,33 @@ flags:
 	if spec.left {
 		spec.zero = false
 	}
-	number := func() int {
+	number := func(what string) (int, error) {
 		start := i
 		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
 			i++
 		}
 		if i == start {
-			return -1
+			return -1, nil
 		}
-		n, _ := strconv.Atoi(s[start:i])
-		return n
+		n, err := strconv.ParseUint(s[start:i], 10, fieldBits)
+		if err != nil {
+			return -1, errorf("the %s %s of the format spec at offset %d is past %d", what, s[start:i], location, 1<<fieldBits-1)
+		}
+		return int(n), nil
 	}
-	spec.width = number()
+	var err error
+	if spec.width, err = number("width"); err != nil {
+		return spec, 0, err
+	}
 	if spec.zero && spec.width < 0 {
 		spec.zero = false
 		spec.width = 0
 	}
 	if i < len(s) && s[i] == '.' {
 		i++
-		spec.precision = number()
+		if spec.precision, err = number("precision"); err != nil {
+			return spec, 0, err
+		}
 	}
 	if i < len(s) && strings.IndexByte("hlL", s[i]) >= 0 {
 		i++

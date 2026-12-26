@@ -128,3 +128,45 @@ func TestGoValuesNormalize(t *testing.T) {
 		t.Error("a non-map context was accepted")
 	}
 }
+
+// A path no step of which is there is undefined, which default replaces,
+// whether the step is a name or an index.
+func TestAPathThroughWhatIsMissingIsUndefined(t *testing.T) {
+	rows := map[string]any{"rows": []any{map[string]any{"cells": []any{"a", "b"}}, map[string]any{}}}
+	for template, want := range map[string]string{
+		`{{ rows | map(attribute="cells.1", default="-") | join(",") }}`: "b,-",
+		`{{ rows | map(attribute="cells.x", default="-") | join(",") }}`: "-,-",
+	} {
+		if got, err := Render(template, rows); err != nil || got != want {
+			t.Errorf("%s = %q, %v; want %q", template, got, err, want)
+		}
+	}
+}
+
+func TestRoundTakesWholePlaces(t *testing.T) {
+	for template, want := range map[string]string{
+		`{{ 2.345 | round }}`: "2.0", `{{ 2.345 | round(1) }}`: "2.3", `{{ 2.345 | round(1.0) }}`: "2.3", `{{ 2.345 | round(none) }}`: "2.0",
+	} {
+		if got, err := Render(template, nil); err != nil || got != want {
+			t.Errorf("%s = %q, %v; want %q", template, got, err, want)
+		}
+	}
+	for _, template := range []string{`{{ 2.345 | round("two") }}`, `{{ 2.345 | round(1.5) }}`} {
+		if got, err := Render(template, nil); err == nil || !strings.Contains(err.Error(), "round") {
+			t.Errorf("%s = %q, %v; want an error", template, got, err)
+		}
+	}
+}
+
+func TestAFormatWiderThanMemoryIsAnError(t *testing.T) {
+	for _, template := range []string{
+		`{{ "%99999999999999999999d" | format(1) }}`, `{{ "%.99999999999999999999f" | format(1) }}`, `{{ "%65536d" | format(1) }}`,
+	} {
+		if got, err := Render(template, nil); err == nil || !strings.Contains(err.Error(), "past 65535") {
+			t.Errorf("%s = %d bytes, %v; want an error", template, len(got), err)
+		}
+	}
+	if got, err := Render(`{{ "%65535d" | format(1) }}`, nil); err != nil || len(got) != 65535 {
+		t.Errorf("the widest format gives %d bytes, %v", len(got), err)
+	}
+}

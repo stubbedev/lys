@@ -320,11 +320,14 @@ func roundFilter(_ *evaluator, v any, args []any, kwargs map[string]any) (any, e
 	case int64:
 		return x, nil
 	case float64:
-		precision := int64(0)
-		if p, ok := argAt(args, kwargs, 0, "precision"); ok {
-			precision, _ = asInt(p)
+		precision := 0.0
+		if p, ok := argAt(args, kwargs, 0, "precision"); ok && p != nil && !isUndefined(p) {
+			var isNumber bool
+			if precision, isNumber = asFloat(p); !isNumber || precision != math.Trunc(precision) {
+				return nil, errorf("cannot round to %s places", display(p))
+			}
 		}
-		scale := gomath.Pow(10, float64(precision))
+		scale := gomath.Pow(10, precision)
 		return math.Round(x*scale) / scale, nil
 	}
 	return nil, errorf("cannot round value (%s)", kind(v))
@@ -627,12 +630,13 @@ func indentFilter(_ *evaluator, v any, args []any, _ map[string]any) (any, error
 // miss.
 func path(v any, dotted string) any {
 	for part := range strings.SplitSeq(dotted, ".") {
-		if i, err := strconv.ParseInt(part, 10, 64); err == nil {
-			v, _ = getItem(v, i)
-			continue
-		}
 		var err error
-		if v, err = getAttr(v, part); err != nil {
+		if i, notIndex := strconv.ParseInt(part, 10, 64); notIndex == nil {
+			v, err = getItem(v, i)
+		} else {
+			v, err = getAttr(v, part)
+		}
+		if err != nil {
 			return Undefined
 		}
 	}
