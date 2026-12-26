@@ -805,6 +805,13 @@ func (g *gathering) arrive() {
 	}
 }
 
+// refuseSettings has GetSettings refuse the profiles at the paths of refusals.
+func (f *fakeNM) refuseSettings(refusals map[dbus.ObjectPath]*dbus.Error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.settingsErr = refusals
+}
+
 // gatherSettings holds every GetSettings until n are in flight at once.
 func (f *fakeNM) gatherSettings(n int) {
 	g := newGathering(f.t, n)

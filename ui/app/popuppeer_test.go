@@ -150,7 +150,7 @@ func newPopupScreen(t *testing.T, cfg popupScreenConfig) *popupScreen {
 		popupScreenConfig: cfg, surfaces: map[uint32]uint32{},
 		positioners: map[uint32]*wirePositioner{}, byXdg: map[uint32]*wirePopup{}, serial: 1000,
 	}
-	s.f, s.a = connectFakeWith(t, slices.Concat(coreGlobals, []fakeGlobal{{wlclient.WmBaseInterface, cfg.shell}, {"wl_seat", 5}}), func(f *fakeCompositor) {
+	_, s.a = connectFakeWith(t, slices.Concat(coreGlobals, []fakeGlobal{{wlclient.WmBaseInterface, cfg.shell}, {"wl_seat", 5}}), func(f *fakeCompositor) {
 		f.onRequest, f.onBind = s.request, func(iface string, id uint32) {
 			if iface == "wl_seat" {
 				f.send(id, seatCapabilities, seatPointer)

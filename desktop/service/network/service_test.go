@@ -144,10 +144,10 @@ func TestAProfileThatCannotBeReadIsLoggedUnlessItIsGone(t *testing.T) {
 	f.addProfile(wifiConnection("Home", "Home", []byte("Home")))
 	refused := f.addProfile(wifiConnection("Office", "Office", []byte("Office")))
 	away := f.addProfile(wifiConnection("Cafe", "Cafe", []byte("Cafe")))
-	f.settingsErr = map[dbus.ObjectPath]*dbus.Error{
+	f.refuseSettings(map[dbus.ObjectPath]*dbus.Error{
 		refused: dbus.NewError(dbusx.StandardErrors+"NoReply", []any{"too slow"}),
 		away:    dbus.NewError(dbusx.NameUnknownObject, []any{"gone"}),
-	}
+	})
 	logged := logtest.Capture(t)
 	svc, err := startConnections(t.Context(), f.client(), testOwner)
 	if err != nil {
