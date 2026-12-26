@@ -1,6 +1,10 @@
 package widget
 
-import "github.com/stubbedev/lys/lib/render"
+import (
+	"time"
+
+	"github.com/stubbedev/lys/lib/render"
+)
 
 // AccordionMode is how many of an accordion's items may be open.
 type AccordionMode uint8
@@ -13,9 +17,6 @@ const (
 	// AccordionMultiple lets any number be open.
 	AccordionMultiple
 )
-
-// accordionDuration is the content's reveal.
-const accordionDuration = defaultRevealDuration
 
 // Accordion is a vertical stack of collapsible sections: each item a
 // trigger row - the title, and a chevron that turns over as the item
@@ -153,7 +154,6 @@ func NewAccordionItem(face render.Font, title string, content Widget) *Accordion
 	it.reveal = NewRevealer(body)
 	it.reveal.SetTransition(RevealSlideDown)
 	it.reveal.SetCollapse(true)
-	it.reveal.SetDuration(accordionDuration)
 	it.column.Append(it.trigger, false)
 	it.column.Append(it.reveal, false)
 	it.initComposite(it, it.column)
@@ -227,6 +227,10 @@ func (it *AccordionItem) SetTrailing(w Widget) {
 		it.row.InsertAligned(len(it.row.Children())-1, w, false, AlignCenter)
 	}
 }
+
+// SetDuration changes how long the item takes to open or close; zero
+// does either at once.
+func (it *AccordionItem) SetDuration(d time.Duration) { it.reveal.SetDuration(d) }
 
 // Finish lands the content at its open state at once, for an item
 // built open whose content should show without a reveal.

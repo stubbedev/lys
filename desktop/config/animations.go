@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"math"
+	"time"
 )
 
 // AnimationsConfig is the [animations] section
@@ -254,11 +255,11 @@ func (a AnimationsConfig) DurationFor(s AnimSurface, d AnimDirection) uint32 {
 	return uint32(a.Duration)
 }
 
-// InteractionDurationMs is the in-place dropdown transition duration;
-// 0 when disabled.
-func (a AnimationsConfig) InteractionDurationMs() uint32 {
+// InteractionTime is how long an in-place transition runs, inside a
+// dropdown and on the bar and the dock; 0, at once, when disabled.
+func (a AnimationsConfig) InteractionTime() time.Duration {
 	if a.Enabled {
-		return uint32(a.InteractionDuration)
+		return time.Duration(a.InteractionDuration) * time.Millisecond
 	}
 	return 0
 }

@@ -399,8 +399,7 @@ func (v *treemanView) newCard(name string) *treemanCard {
 	c.AddClass(css.Card, "treeman-repo")
 	expanded := !v.collapsed[name]
 	c.fold = widget.NewRevealer(c.group)
-	c.fold.SetTransition(widget.RevealSlideDown)
-	c.fold.SetCollapse(true)
+	slideOpen(c.fold, v.ctx.Config)
 	head := widget.NewItem(v.font, name, "")
 	head.SetSmall(true)
 	head.SetEllipsize(true)
@@ -482,7 +481,7 @@ func (v *treemanView) worktreeRow(wt treeman.Worktree) widget.Widget {
 	path := wt.Path
 	buttons := append([]*widget.Button{ghostIconButton(widget.NewThemeIcon(symbolic.Info, itemIconPx), shelllocale.T("dropdown-treeman-action-info"), func() { v.openDetail(path) })}, v.actionButtons(wt)...)
 	slot := widget.NewStack()
-	slot.SetTransition(widget.StackCrossfade, hoverTransition)
+	crossfade(slot, v.ctx.Config)
 	slot.Add("state", atEnd(state))
 	slot.Add("actions", treemanActions(buttons))
 	row.SetOnActivate(func() { v.openDetail(path) })

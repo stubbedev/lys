@@ -91,7 +91,7 @@ type Zoom struct {
 // Motion is how long the dock's in-place motion runs at cfg: the hover
 // zoom, the slide to and from its edge; nothing with animations off.
 func Motion(cfg *config.Config) time.Duration {
-	return time.Duration(cfg.Animations.InteractionDurationMs()) * time.Millisecond
+	return cfg.Animations.InteractionTime()
 }
 
 // ZoomOf is the zoom dock asks for at cfg's bar scale.

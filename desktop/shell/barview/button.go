@@ -160,7 +160,7 @@ func (b *Button) revealLabel(motion labelMotion) {
 	}
 	duration, transition := time.Duration(0), widget.RevealNone
 	if motion == labelEases && b.cfg != nil && anim.MotionOf(b).Travels() {
-		duration = time.Duration(b.cfg.Animations.InteractionDurationMs()) * time.Millisecond
+		duration = b.cfg.Animations.InteractionTime()
 		transition = widget.RevealSlideLeft
 		if b.cfg.Bar.ButtonIconPosition == config.IconEnd {
 			transition = widget.RevealSlideRight

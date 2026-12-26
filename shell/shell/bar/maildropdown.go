@@ -181,6 +181,7 @@ func (v *mailView) newSection(id string) *mailSection {
 	s.body.AddClass("mail-section-body")
 	s.item = widget.NewAccordionItem(v.font, "", s.body)
 	s.item.AddClass("mail-section", "mail-dropdown-row")
+	s.item.SetDuration(v.ctx.Config.Animations.InteractionTime())
 	s.icon = widget.NewThemeIcon("", itemIconPx)
 	s.item.SetLeading(s.icon)
 	s.count = widget.NewBadge(v.font, "")

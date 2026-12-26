@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -14,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -284,25 +286,101 @@ func TestDropdownGenieEdgeIsTheBars(t *testing.T) {
 	}
 }
 
-func TestPageSlideFollowsInteractionDuration(t *testing.T) {
-	build := func(cfg *config.Config) *widget.Stack {
-		s := widget.NewStack()
-		pageSlide(s, cfg)
-		s.Add("a", widget.NewBox(widget.Row, 0, 0))
-		s.Add("b", widget.NewBox(widget.Row, 0, 0))
-		return s
+// What moves inside a dropdown runs for the configured
+// interaction-duration, and not at all with animations off.
+func TestDropdownTransitionsFollowInteractionDuration(t *testing.T) {
+	stack := func(set func(*widget.Stack, *config.Config)) func(*config.Config) (widget.Widget, func(), func() bool) {
+		return func(cfg *config.Config) (widget.Widget, func(), func() bool) {
+			s := widget.NewStack()
+			set(s, cfg)
+			s.Add("a", widget.NewBox(widget.Row, 0, 0))
+			s.Add("b", widget.NewBox(widget.Row, 0, 0))
+			return s, func() { s.Show("b") }, s.Switching
+		}
 	}
-	cfg := config.Defaults()
-	s := build(cfg)
-	s.Show("b")
-	if !s.Switching() {
-		t.Error("a page switch did not slide")
+	for name, build := range map[string]func(*config.Config) (widget.Widget, func(), func() bool){
+		"a page switch": stack(pageSlide),
+		"a hover swap":  stack(crossfade),
+		"a fold": func(cfg *config.Config) (widget.Widget, func(), func() bool) {
+			fold := widget.NewRevealer(widget.NewSpacer(10, 10))
+			slideOpen(fold, cfg)
+			return fold, func() { fold.SetRevealed(true) }, func() bool { return fold.Progress() < 1 }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, enabled := range []bool{true, false} {
+				cfg := config.Defaults()
+				cfg.Animations.Enabled, cfg.Animations.InteractionDuration = enabled, 80
+				now := time.Unix(0, 0)
+				clock := anim.NewClock(func() time.Time { return now })
+				w, move, moving := build(cfg)
+				t.Cleanup(widget.Host(w, clock))
+				move()
+				if moving() != enabled {
+					t.Errorf("animations enabled %v: it moves: %v", enabled, moving())
+				}
+				now = now.Add(79 * time.Millisecond)
+				clock.Tick(now)
+				if moving() != enabled {
+					t.Errorf("animations enabled %v: it moves short of interaction-duration: %v", enabled, moving())
+				}
+				now = now.Add(time.Millisecond)
+				clock.Tick(now)
+				if moving() {
+					t.Errorf("animations enabled %v: it moves past interaction-duration", enabled)
+				}
+			}
+		})
 	}
-	cfg.Animations.Enabled = false
-	s = build(cfg)
-	s.Show("b")
-	if s.Switching() {
-		t.Error("animations off: the switch still slid")
+}
+
+// movingParts names the stacks and folds of a dropdown's content, hidden
+// pages included, that take time to change.
+func movingParts(content widget.Widget) (moving []string) {
+	walkPages(content, func(w widget.Widget) {
+		switch part := w.(type) {
+		case *widget.Stack:
+			for _, page := range part.Order() {
+				if page == part.Visible() {
+					continue
+				}
+				if part.Show(page); part.Switching() {
+					moving = append(moving, fmt.Sprintf("stack %v", part.Order()))
+				}
+				return
+			}
+		case *widget.Revealer:
+			if part.Animates() {
+				moving = append(moving, "fold")
+			}
+		}
+	})
+	return moving
+}
+
+// With animations off nothing inside any dropdown moves; with them on the
+// pages, rows and folds of those that have them do.
+func TestNoDropdownMovesInsideWithAnimationsOff(t *testing.T) {
+	moves := map[string]string{
+		"network": "stack [idle actions]", "network-vpn-edit": "stack [" + netPageBrowse + " " + netPageEdit + "]",
+		"bluetooth": "stack [" + btSlotStatus + " " + btSlotActions + "]", "weather": "stack [loading error loaded]",
+		"treeman": "fold", "treeman-detail": "stack [state actions]", "mail": "fold",
+	}
+	for _, f := range dropdownFixtures() {
+		t.Run(f.name, func(t *testing.T) {
+			for _, enabled := range []bool{true, false} {
+				ctx := fixtureContext(t)
+				ctx.Config.Animations.Enabled = enabled
+				content := f.build(t, &ctx)
+				moving := onLoopOf(ctx, func() []string { return movingParts(content) })
+				if want, ok := moves[f.name]; enabled && ok && !slices.Contains(moving, want) {
+					t.Errorf("%q moves with animations on, want %s among them", moving, want)
+				}
+				if !enabled && len(moving) > 0 {
+					t.Errorf("%q still moves with animations off", moving)
+				}
+			}
+		})
 	}
 }
 

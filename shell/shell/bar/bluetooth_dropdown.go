@@ -392,7 +392,7 @@ func (d *btDropdown) buildRow(s deviceSnapshot) *btDeviceRow {
 		// The hover stack crossfades between them,
 		// as wide as the wider page so hovering never shifts the row.
 		row.slot = widget.NewStack()
-		row.slot.SetTransition(widget.StackCrossfade, hoverTransition)
+		crossfade(row.slot, d.ctx.Config)
 		row.slot.Add(btSlotStatus, statusPage)
 		row.slot.Add(btSlotActions, actions)
 		row.AddAction(row.slot)

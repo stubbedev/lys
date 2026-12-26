@@ -416,6 +416,18 @@ func (b *AccordionItemBuilder) Font(tf widget.TextFace) *AccordionItemBuilder {
 	return b
 }
 
+// Duration calls (*widget.AccordionItem).SetDuration.
+func (b *AccordionItemBuilder) Duration(d time.Duration) *AccordionItemBuilder {
+	b.do(func(s *Scope, w *widget.AccordionItem) { w.SetDuration(d) })
+	return b
+}
+
+// WatchDuration re-applies SetDuration with get's value after every update.
+func (b *AccordionItemBuilder) WatchDuration(get func() time.Duration) *AccordionItemBuilder {
+	b.watch(func(w *widget.AccordionItem) { w.SetDuration(get()) })
+	return b
+}
+
 // Leading calls (*widget.AccordionItem).SetLeading.
 func (b *AccordionItemBuilder) Leading(child Node) *AccordionItemBuilder {
 	b.do(func(s *Scope, w *widget.AccordionItem) { w.SetLeading(build(s, child)) })

@@ -5,7 +5,6 @@ import (
 	"log"
 	"math"
 	"sync"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -500,13 +499,6 @@ func dropdownScroll(child widget.Widget, class string) *widget.Scroll {
 	return s
 }
 
-// Stack transition timings: a GtkStack's default duration, the hover
-// swaps', and the page slides' interaction-duration.
-const (
-	gtkStackDuration = 200 * time.Millisecond
-	hoverTransition  = 150 * time.Millisecond
-)
-
 // dropdownSearch is a dropdown's search field: lys-ui's SearchEntry,
 // changed hearing the settled query; Esc clears a query before it
 // closes the dropdown.
@@ -530,9 +522,24 @@ func pageStack() *widget.Stack {
 // the configured interaction-duration (zero, an instant switch, with
 // animations off), a cross-fade under reduced motion.
 func pageSlide(s *widget.Stack, cfg *config.Config) {
-	transition := widget.StackCrossfade
-	if cfg.Animations.PagesSlide() {
-		transition = widget.StackSlideLeftRight
+	if !cfg.Animations.PagesSlide() {
+		crossfade(s, cfg)
+		return
 	}
-	s.SetTransition(transition, time.Duration(cfg.Animations.InteractionDurationMs())*time.Millisecond)
+	s.SetTransition(widget.StackSlideLeftRight, cfg.Animations.InteractionTime())
+}
+
+// crossfade gives a dropdown's stack its cross-fade between states, or
+// between a row's rest and the actions it shows hovered, as long as
+// pageSlide's slide.
+func crossfade(s *widget.Stack, cfg *config.Config) {
+	s.SetTransition(widget.StackCrossfade, cfg.Animations.InteractionTime())
+}
+
+// slideOpen gives the fold of a dropdown's rows its slide down, as long
+// as pageSlide's slide.
+func slideOpen(fold *widget.Revealer, cfg *config.Config) {
+	fold.SetTransition(widget.RevealSlideDown)
+	fold.SetCollapse(true)
+	fold.SetDuration(cfg.Animations.InteractionTime())
 }

@@ -149,7 +149,7 @@ func weatherDropdown(ctx ModuleContext) widget.Widget {
 	header, refresh := v.header()
 	v.Append(header, false)
 	v.pages = pageStack()
-	v.pages.SetTransition(widget.StackCrossfade, gtkStackDuration)
+	crossfade(v.pages, ctx.Config)
 	v.pages.Add("loading", v.loadingPage())
 	v.pages.Add("error", v.errorPage())
 	v.loaded = widget.NewBox(widget.Column, 2*widget.Current().Spacing, 0)

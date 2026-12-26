@@ -192,7 +192,7 @@ func dropdownFixtures() []dropdownFixture {
 		{"network", config.DropdownNetwork, func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			wifi := &fakeWifiCtl{aps: []network.AccessPoint{
 				netAP("home", 80, network.SecurityWPA2, "/ap/1"), netAP("cafe", 60, network.SecurityNone, "/ap/2"),
-			}}
+			}, known: map[string]bool{"cafe": true}}
 			ctx.Network = &fakeNetworkSource{snap: network.Snapshot{
 				WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnected, WifiSSID: "mine", WifiStrength: 90, WifiFrequency: 5180, WifiIP4: "192.168.1.9",
 			}, ticks: make(chan struct{}, 2)}
