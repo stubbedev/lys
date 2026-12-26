@@ -134,15 +134,19 @@ func Parse(data string, local *time.Location) ([]Event, []Skip, error) {
 }
 
 func applyOverrides(events []Event) []Event {
+	series := map[string][]int{}
+	for i := range events {
+		if events[i].recurrenceID.IsZero() {
+			series[events[i].UID] = append(series[events[i].UID], i)
+		}
+	}
 	for i := range events {
 		if events[i].recurrenceID.IsZero() {
 			continue
 		}
 		events[i].rule = nil
-		for j := range events {
-			if events[j].UID == events[i].UID && events[j].recurrenceID.IsZero() {
-				events[j].except = append(events[j].except, events[i].recurrenceID)
-			}
+		for _, j := range series[events[i].UID] {
+			events[j].except = append(events[j].except, events[i].recurrenceID)
 		}
 	}
 	return events
