@@ -131,8 +131,8 @@ func readObservance(c *contentline.Component) (observance, bool) {
 	}
 	o.recurs, o.month, o.nth, o.weekday = true, time.Month(month), nth, weekday
 	if u, ok := parts["UNTIL"]; ok {
-		if until, _, ok := localTime(strings.TrimSuffix(u, "Z")); ok {
-			o.until = until
+		if o.until, _, ok = localTime(strings.TrimSuffix(u, "Z")); !ok {
+			return observance{}, false
 		}
 	}
 	return o, true

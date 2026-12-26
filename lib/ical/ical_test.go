@@ -66,6 +66,41 @@ func TestATimeOfAnUnknownZoneIsTheReaders(t *testing.T) {
 	}
 }
 
+// A zone's observance recurs until its rule's end, and a rule whose end does
+// not read leaves the observance out, rather than have it never end.
+func TestAnObservanceEndsWhereItsRuleSays(t *testing.T) {
+	summer := func(until string) *contentline.Component {
+		return &contentline.Component{Name: "DAYLIGHT", Lines: []contentline.Line{
+			{Name: "DTSTART", Value: "19700329T020000"},
+			{Name: "TZOFFSETFROM", Value: "+0100"},
+			{Name: "TZOFFSETTO", Value: "+0200"},
+			{Name: "RRULE", Value: "FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU" + until},
+		}}
+	}
+	for until, want := range map[string]struct {
+		reads, in2026 bool
+	}{
+		"":                        {true, true},
+		";UNTIL=20300101T000000Z": {true, true},
+		";UNTIL=20200101T000000Z": {true, false},
+		";UNTIL=20200101":         {true, false},
+		";UNTIL=someday":          {false, false},
+		";UNTIL=":                 {false, false},
+	} {
+		o, reads := readObservance(summer(until))
+		if reads != want.reads {
+			t.Errorf("a rule%s reads: %v, want %v", until, reads, want.reads)
+			continue
+		}
+		if !reads {
+			continue
+		}
+		if _, on := o.onset(time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)); on != want.in2026 {
+			t.Errorf("a rule%s holds in 2026: %v, want %v", until, on, want.in2026)
+		}
+	}
+}
+
 // A file that is no calendar, or nests past the bound, does not read.
 func TestABrokenCalendarDoesNotRead(t *testing.T) {
 	if _, err := Read([]byte("BEGIN:VCARD\r\nEND:VCARD\r\n"), time.UTC); !errors.Is(err, ErrNoCalendar) {
