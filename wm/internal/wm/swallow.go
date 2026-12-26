@@ -16,23 +16,19 @@ func (s State) swallowIndex(id WindowID) int {
 	return slices.IndexFunc(s.swallows, func(p Swallow) bool { return p.Terminal == id || p.By == id })
 }
 
-func (s State) hiddenBy(id WindowID) (WindowID, bool) {
+// SwallowedBy is the window that swallowed id and hides it, or 0.
+func (s State) SwallowedBy(id WindowID) WindowID {
 	for _, p := range s.swallows {
 		if p.Hidden && p.Terminal == id {
-			return p.By, true
+			return p.By
 		}
 	}
-	return 0, false
-}
-
-func (s State) SwallowedBy(id WindowID) (WindowID, bool) {
-	return s.hiddenBy(id)
+	return 0
 }
 
 func (s State) Swallowable(id WindowID) bool {
 	w := s.windowWorkspace(id)
-	_, hidden := s.hiddenBy(id)
-	return w != nil && !hidden && s.swallowIndex(id) < 0 && w.Tree.Contains(id) && w.Cover.ID != id
+	return w != nil && s.SwallowedBy(id) == 0 && s.swallowIndex(id) < 0 && w.Tree.Contains(id) && w.Cover.ID != id
 }
 
 func (s *State) dropSwallows(id WindowID) {

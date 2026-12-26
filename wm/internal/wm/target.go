@@ -44,7 +44,7 @@ func (s State) targetOf(id WindowID) Target {
 }
 
 func (s *State) holder(id WindowID) (*Workspace, error) {
-	if _, hidden := s.hiddenBy(id); hidden {
+	if s.SwallowedBy(id) != 0 {
 		return nil, fmt.Errorf("window %d: %w", id, ErrSwallowedWindow)
 	}
 	w := s.workspaceHolding(id)

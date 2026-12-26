@@ -31,8 +31,8 @@ func swallowing(t *testing.T) State {
 	if p := placementOfOK(t, s, 2); p.Visible || p.Laid || p.Minimized {
 		t.Fatalf("the swallowed terminal is placed %+v", p)
 	}
-	if by, ok := s.SwallowedBy(2); !ok || by != 9 {
-		t.Fatalf("swallowed by %d %t", by, ok)
+	if by := s.SwallowedBy(2); by != 9 {
+		t.Fatalf("swallowed by %d", by)
 	}
 	return s
 }
@@ -45,7 +45,7 @@ func TestAWindowSwallowsItsTerminalAndGivesItBack(t *testing.T) {
 		t.Fatalf("closing the child left %s, want the terminal back in its slot", got)
 	}
 	focusedIs(t, s, "A", 2)
-	if _, ok := s.SwallowedBy(2); ok {
+	if by := s.SwallowedBy(2); by != 0 {
 		t.Fatal("the terminal is still swallowed")
 	}
 
@@ -65,7 +65,7 @@ func TestSwallowToggleShowsBothAndHidesAgain(t *testing.T) {
 		t.Fatalf("swallow off gave %s", got)
 	}
 	focusedIs(t, s, "A", 9)
-	if _, ok := s.SwallowedBy(2); ok {
+	if by := s.SwallowedBy(2); by != 0 {
 		t.Fatal("a shown terminal reports being swallowed")
 	}
 	s = run(t, s, "swallow")
@@ -107,7 +107,7 @@ func TestASwallowSurvivesAHandover(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if by, ok := s.SwallowedBy(2); !ok || by != 9 {
-		t.Fatalf("after a handover swallowed by %d %t", by, ok)
+	if by := s.SwallowedBy(2); by != 9 {
+		t.Fatalf("after a handover swallowed by %d", by)
 	}
 }

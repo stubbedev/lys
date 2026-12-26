@@ -258,7 +258,7 @@ func (s State) Workspace(id WorkspaceID) (Workspace, bool) {
 }
 
 func (s *State) windowWorkspace(id WindowID) *Workspace {
-	if by, hidden := s.hiddenBy(id); hidden {
+	if by := s.SwallowedBy(id); by != 0 {
 		return s.windowWorkspace(by)
 	}
 	return s.workspaceHolding(id)
@@ -520,7 +520,7 @@ func (s State) UnmapWindow(id WindowID) (State, error) {
 }
 
 func (s State) FocusWindow(id WindowID, st Stacking) (State, error) {
-	if by, hidden := s.hiddenBy(id); hidden {
+	if by := s.SwallowedBy(id); by != 0 {
 		id = by
 	}
 	s = s.clone()

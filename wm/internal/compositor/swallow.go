@@ -109,8 +109,3 @@ func hostProc() fs.ReadFileFS {
 	}
 	return proc
 }
-
-func swallowedBy(s wm.State, id wm.WindowID) wm.WindowID {
-	by, _ := s.SwallowedBy(id)
-	return by
-}

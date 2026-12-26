@@ -163,7 +163,7 @@ func (c *Compositor) FillWatchState(state *ipc.WatchState) {
 			ContentType:       contentType,
 			ContentSource:     contentSource,
 			Icon:              w.wireIcon(),
-			SwallowedBy:       swallowedBy(s, w.id),
+			SwallowedBy:       s.SwallowedBy(w.id),
 			FocusTimestamp:    c.mru.stamp(w.id),
 		}, stack, group)
 	}

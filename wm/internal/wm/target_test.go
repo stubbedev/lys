@@ -80,7 +80,7 @@ func TestAnActionOnANamedWindowLeavesTheFocusWhereItIs(t *testing.T) {
 		{"move left", elsewhereWin, func(s State) bool { ws, _ := s.WorkspaceOf(elsewhereWin); return ws == 1 }},
 		{"movetoscratchpad notes", tiledWin, func(s State) bool { ws, _ := s.WorkspaceOf(tiledWin); return ws < 0 }},
 		{"togglefloating", scratchWin, func(s State) bool { return s.Floats(scratchWin) }},
-		{"swallow off", swallowerWin, func(s State) bool { _, hidden := s.SwallowedBy(terminalWin); return !hidden }},
+		{"swallow off", swallowerWin, func(s State) bool { return s.SwallowedBy(terminalWin) == 0 }},
 	} {
 		after, err := dispatchOn(t, before, tc.on, tc.action)
 		if err != nil {

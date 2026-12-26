@@ -178,12 +178,12 @@ func (s State) checkLayout(l WorkspaceLayout) error {
 }
 
 func (s State) checkLaidOut(id WindowID, again bool) error {
-	switch _, swallowed := s.hiddenBy(id); {
+	switch {
 	case id == 0:
 		return fmt.Errorf("%w: %w", wmipc.ErrLayoutImpossible, ErrReservedWindow)
 	case again:
 		return impossible("window %d is named twice", id)
-	case swallowed:
+	case s.SwallowedBy(id) != 0:
 		return impossible("window %d is swallowed by another", id)
 	case s.workspaceHolding(id) == nil:
 		return fmt.Errorf("%w: window %d: %w", wmipc.ErrLayoutStale, id, ErrUnknownWindow)
