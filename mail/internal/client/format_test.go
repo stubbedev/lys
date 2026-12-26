@@ -149,14 +149,17 @@ func TestCtrlKLinksTheTextToAnAddressThatReadsAndNoOther(t *testing.T) {
 	hs.do(func() { row.entry.SetText("not an address") })
 	hs.key(row.entry, xkb.KeyReturn, 0)
 	hs.run(func() {
-		if _, _, linked := m.text.Link(); linked || row.problem.Text() != locale.T().Get("mail-format-link-invalid") || !row.Visible() {
+		if _, linked := m.text.Link(); linked || row.problem.Text() != locale.T().Get("mail-format-link-invalid") || !row.Visible() {
 			t.Errorf("an address that does not read: linked %t, problem %q, row shown %t", linked, row.problem.Text(), row.Visible())
 		}
 	})
 	hs.do(func() { row.entry.SetText("example.org/docs") })
 	hs.key(row.entry, xkb.KeyReturn, 0)
 	hs.run(func() {
-		l, text, linked := m.text.Link()
+		l, linked := m.text.Link()
+		at, _ := m.text.Selection()
+		_, from, to, _ := m.text.Document().LinkAt(at)
+		text := m.text.Document().Slice(from, to).Text()
 		if !linked || l.String() != "https://example.org/docs" || text != "docs" || row.Visible() {
 			t.Errorf("linked %t to %q over %q, row shown %t", linked, l.String(), text, row.Visible())
 		}
@@ -210,7 +213,7 @@ func TestUnlinkingTakesTheLinkOffTheText(t *testing.T) {
 	})
 	hs.do(func() { row.unlink.OnClick() })
 	hs.run(func() {
-		if _, _, linked := m.text.Link(); linked || m.text.Text() != "docs\n\n-- \nAda\nAnalyst\n" {
+		if _, linked := m.text.Link(); linked || m.text.Text() != "docs\n\n-- \nAda\nAnalyst\n" {
 			t.Errorf("after unlinking: linked %t, text %q", linked, m.text.Text())
 		}
 	})

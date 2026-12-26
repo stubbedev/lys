@@ -781,15 +781,12 @@ func (e *RichEditor) outdent(at richtext.Pos) bool {
 	return ok
 }
 
-// Link is the link of the selection's start or of the caret, and the
-// text it links; false for none.
-func (e *RichEditor) Link() (richtext.Link, string, bool) {
+// Link is the link of the selection's start or of the caret; false for
+// none.
+func (e *RichEditor) Link() (richtext.Link, bool) {
 	start, _ := e.Selection()
-	l, from, to, ok := e.doc.LinkAt(start)
-	if !ok {
-		return richtext.Link{}, "", false
-	}
-	return l, e.doc.Slice(from, to).Text(), true
+	l, _, _, ok := e.doc.LinkAt(start)
+	return l, ok
 }
 
 // SetLink links the selection to l, or, with nothing selected, the

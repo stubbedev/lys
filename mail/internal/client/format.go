@@ -227,7 +227,7 @@ func (m *composer) syncFormat() {
 	for _, t := range f.kinds {
 		t.SetActive(uniform && kind == t.kind)
 	}
-	_, _, linked := m.text.Link()
+	_, linked := m.text.Link()
 	f.link.SetActive(linked || f.linkRow.Visible())
 	_, picked := m.text.SelectedPicture()
 	f.attach.SetVisible(picked)
@@ -236,7 +236,7 @@ func (m *composer) syncFormat() {
 // askLink opens the link row on the link at the caret, or an empty one.
 func (m *composer) askLink() {
 	r := m.format.linkRow
-	l, _, linked := m.text.Link()
+	l, linked := m.text.Link()
 	r.entry.SetText(l.String())
 	r.problem.SetText("")
 	r.unlink.SetVisible(linked)

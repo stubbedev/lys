@@ -132,8 +132,13 @@ func TestALinkIsSetOnTheSelectionOrInsertedAtTheCaret(t *testing.T) {
 	}
 	e.Select(4, 8)
 	e.SetLink(l)
-	if got, text, ok := e.Link(); !ok || got != l || text != "here" {
-		t.Fatalf("the link at the selection is %q over %q (%v)", got, text, ok)
+	if got, ok := e.Link(); !ok || got != l {
+		t.Fatalf("the link at the selection is %q (%v)", got, ok)
+	}
+	at, _ := e.Selection()
+	_, from, to, _ := e.Document().LinkAt(at)
+	if text := e.Document().Slice(from, to).Text(); text != "here" {
+		t.Fatalf("the link at the selection covers %q", text)
 	}
 	e.SetCaret(5)
 	e.SetLink(richtext.Link{})
