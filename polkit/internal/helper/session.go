@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -76,10 +77,9 @@ func dial(ctx context.Context, t Transport, user string) (link, error) {
 	conn, err := d.DialContext(ctx, "unix", t.Socket)
 	switch {
 	case err == nil:
-		s := &socketLink{conn: conn}
+		s := newSocketLink(conn)
 		if _, err := io.WriteString(conn, user+"\n"); err != nil {
-			s.abort()
-			return nil, fmt.Errorf("send user to helper socket %s: %w", t.Socket, err)
+			return nil, errors.Join(fmt.Errorf("send user to helper socket %s: %w", t.Socket, err), s.finish())
 		}
 		return s, nil
 	case errors.Is(err, syscall.ENOENT):
@@ -173,21 +173,25 @@ func (s *Session) send(ev Event) bool {
 
 type socketLink struct {
 	conn  net.Conn
-	close sync.Once
+	close func() error
+}
+
+func newSocketLink(conn net.Conn) *socketLink {
+	return &socketLink{conn: conn, close: sync.OnceValue(func() error {
+		if err := conn.Close(); err != nil {
+			return fmt.Errorf("close helper socket: %w", err)
+		}
+		return nil
+	})}
 }
 
 func (l *socketLink) Read(p []byte) (int, error)  { return l.conn.Read(p) }
 func (l *socketLink) Write(p []byte) (int, error) { return l.conn.Write(p) }
-func (l *socketLink) abort()                      { _ = l.finish() }
 
-func (l *socketLink) finish() error {
-	var err error
-	l.close.Do(func() { err = l.conn.Close() })
-	if err != nil {
-		return fmt.Errorf("close helper socket: %w", err)
-	}
-	return nil
-}
+// abort leaves the error of the close to finish, which every abort is
+// followed by.
+func (l *socketLink) abort()        { _ = l.close() }
+func (l *socketLink) finish() error { return l.close() }
 
 type processLink struct {
 	cmd    *exec.Cmd
@@ -236,7 +240,9 @@ func (l *processLink) Write(p []byte) (int, error) { return l.stdin.Write(p) }
 
 func (l *processLink) abort() {
 	_ = l.stdin.Close()
-	_ = l.cmd.Process.Signal(syscall.SIGTERM)
+	if err := l.cmd.Process.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		slog.Warn("polkit agent helper: stop it, which now ends only by itself", "helper", l.cmd.Path, "err", err)
+	}
 }
 
 func (l *processLink) finish() error {

@@ -14303,6 +14303,7 @@
       "io",
       "log/slog",
       "net",
+      "os",
       "os/exec",
       "strings",
       "sync",
@@ -14316,7 +14317,6 @@
       "polkit/internal/helper/helpertest"
     ],
     "testExternal": [
-      "os",
       "path/filepath",
       "reflect",
       "testing"
