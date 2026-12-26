@@ -69,6 +69,7 @@ func (c *clipboardBridge) iface() dbusx.Interface {
 		Name:       ClipboardIface,
 		Methods:    clipboardObject{c},
 		Properties: dbusx.Getters{"version": func() any { return uint32(1) }},
+		Signals:    []dbusx.SignalDecl{selectionOwnerChanged, selectionTransfer},
 	}
 }
 
@@ -161,9 +162,7 @@ func (c *clipboardBridge) selectionChanged(change selectionChange) {
 	}
 	for _, s := range c.enabledSessions() {
 		options := Vardict{"mime_types": dbus.MakeVariant(mimes), "session_is_owner": dbus.MakeVariant(s == owner)}
-		if err := c.conn.Emit(ObjectPath, ClipboardIface+".SelectionOwnerChanged", s, options); err != nil {
-			warnf("clipboard: SelectionOwnerChanged for %s: %v", s, err)
-		}
+		announce(c.conn, ObjectPath, selectionOwnerChanged, sessionOptions{Session: s, Options: options})
 	}
 }
 
@@ -182,9 +181,7 @@ func (c *clipboardBridge) transfer(mime string, pipe *os.File) {
 	serial := c.serial
 	c.transfers[serial] = clipTransfer{session: owner, pipe: pipe}
 	c.mu.Unlock()
-	if err := c.conn.Emit(ObjectPath, ClipboardIface+".SelectionTransfer", owner, mime, serial); err != nil {
-		warnf("clipboard: SelectionTransfer for %s: %v", owner, err)
-	}
+	announce(c.conn, ObjectPath, selectionTransfer, selectionRequest{Session: owner, MimeType: mime, Serial: serial})
 }
 
 // dropTransfers closes the pipes no session took: a new selection

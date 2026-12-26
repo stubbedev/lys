@@ -33,9 +33,7 @@ func (sh *shares) iface() dbusx.Interface {
 
 // changed tells the shell the shares changed.
 func (sh *shares) changed() {
-	if err := screenshare.Changed.Emit(sh.conn, ObjectPath, struct{}{}); err != nil {
-		warnf("screen shares: %v", err)
-	}
+	announce(sh.conn, ObjectPath, screenshare.Changed, struct{}{})
 }
 
 // streaming is whether s streams anything.

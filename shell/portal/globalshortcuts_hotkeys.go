@@ -218,9 +218,7 @@ func (g *globalShortcuts) triggersChanged(owner shortcutOwner) {
 		if !bound {
 			continue
 		}
-		if err := g.conn.Emit(ObjectPath, GlobalShortcutsIface+".ShortcutsChanged", s.path, described(list, triggerOf)); err != nil {
-			warnf("global shortcuts: ShortcutsChanged for %s: %v", s.path, err)
-		}
+		announce(g.conn, ObjectPath, shortcutsChanged, sessionShortcuts{Session: s.path, Shortcuts: described(list, triggerOf)})
 	}
 }
 

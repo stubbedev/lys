@@ -306,6 +306,7 @@ func (s *settings) iface() dbusx.Interface {
 		Name:       SettingsIface,
 		Methods:    s,
 		Properties: dbusx.Getters{"version": func() any { return uint32(2) }},
+		Signals:    []dbusx.SignalDecl{settingChanged},
 	}
 }
 
@@ -393,7 +394,7 @@ func (s *settings) watch(conn *dbus.Conn) (stop func()) {
 			if !ok || wasOK && reflect.DeepEqual(was, now) {
 				continue
 			}
-			_ = conn.Emit(ObjectPath, SettingsIface+".SettingChanged", st.ns, st.key, dbus.MakeVariant(now))
+			announce(conn, ObjectPath, settingChanged, settingChange{Namespace: st.ns, Key: st.key, Value: dbus.MakeVariant(now)})
 		}
 		last = next
 	}

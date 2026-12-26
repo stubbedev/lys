@@ -196,6 +196,7 @@ func (g *globalShortcuts) iface() dbusx.Interface {
 		Name:       GlobalShortcutsIface,
 		Methods:    globalShortcutsObject{g},
 		Properties: dbusx.Getters{"version": func() any { return uint32(2) }},
+		Signals:    []dbusx.SignalDecl{shortcutActivated, shortcutDeactivated, shortcutsChanged},
 	}
 }
 
@@ -254,14 +255,12 @@ func (g *globalShortcuts) event(key string, pressed bool) {
 		id, sessions = reg.id, slices.Clone(reg.sessions)
 	}
 	g.mu.Unlock()
-	member := ".Deactivated"
+	signal := shortcutDeactivated
 	if pressed {
-		member = ".Activated"
+		signal = shortcutActivated
 	}
 	for _, s := range sessions {
-		if err := g.conn.Emit(ObjectPath, GlobalShortcutsIface+member, s, id, stamp, Vardict{}); err != nil {
-			warnf("global shortcuts: %s for %s: %v", member[1:], s, err)
-		}
+		announce(g.conn, ObjectPath, signal, shortcutPress{Session: s, Shortcut: id, Timestamp: stamp, Options: Vardict{}})
 	}
 }
 

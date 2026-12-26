@@ -126,6 +126,7 @@ func (r *sessions) create(path dbus.ObjectPath, kind sessionKind, appID string) 
 		Name:       SessionIface,
 		Methods:    sessionObject{r: r, s: s},
 		Properties: dbusx.Getters{"version": func() any { return uint32(1) }},
+		Signals:    []dbusx.SignalDecl{sessionClosed},
 	})
 	if err != nil {
 		return nil, err
@@ -192,7 +193,7 @@ type sessionRequests struct {
 func (r *sessions) close(s *session) {
 	s.once.Do(func() {
 		r.release(s)
-		_ = r.conn.Emit(s.path, SessionIface+".Closed")
+		announce(r.conn, s.path, sessionClosed, struct{}{})
 		s.unexport()
 	})
 }

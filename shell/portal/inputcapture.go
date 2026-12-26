@@ -92,6 +92,7 @@ func (ic *inputCapture) iface() dbusx.Interface {
 			"SupportedCapabilities": func() any { return captureCapabilities },
 			"version":               func() any { return uint32(2) },
 		},
+		Signals: []dbusx.SignalDecl{captureActivated, captureDeactivated, captureDisabled, captureZonesChanged},
 	}
 }
 
@@ -122,15 +123,13 @@ func (ic *inputCapture) refreshZones() (zoneSet, error) {
 		return set, nil
 	}
 	for _, s := range started {
-		ic.emit(s, "ZonesChanged", Vardict{"zone_set": dbus.MakeVariant(old.id)})
+		ic.emit(s, captureZonesChanged, Vardict{"zone_set": dbus.MakeVariant(old.id)})
 	}
 	return set, nil
 }
 
-func (ic *inputCapture) emit(s *session, signal string, options Vardict) {
-	if err := ic.conn.Emit(ObjectPath, InputCaptureIface+"."+signal, s.path, options); err != nil {
-		warnf("inputcapture: emit %s for %s: %v", signal, s.path, err)
-	}
+func (ic *inputCapture) emit(s *session, signal dbusx.Signal[sessionOptions], options Vardict) {
+	announce(ic.conn, ObjectPath, signal, sessionOptions{Session: s.path, Options: options})
 }
 
 func (ic *inputCapture) add(s *session) error {
@@ -249,14 +248,14 @@ func (ic *inputCapture) handle(cs *captureSession, e wmipc.CaptureEvent) {
 		if recv != nil {
 			err = recv.Start(e.Activation)
 		}
-		ic.emit(cs.s, "Activated", Vardict{
+		ic.emit(cs.s, captureActivated, Vardict{
 			"activation_id": dbus.MakeVariant(e.Activation), "cursor_position": capturePosition(e.At), "barrier_id": dbus.MakeVariant(uint32(e.Barrier)),
 		})
 	case wmipc.CaptureDeactivatedEvent:
 		err = ic.stopEmulating(cs)
-		ic.emit(cs.s, "Deactivated", Vardict{"activation_id": dbus.MakeVariant(e.Activation), "cursor_position": capturePosition(e.At)})
+		ic.emit(cs.s, captureDeactivated, Vardict{"activation_id": dbus.MakeVariant(e.Activation), "cursor_position": capturePosition(e.At)})
 	case wmipc.CaptureDisabledEvent:
-		ic.emit(cs.s, "Disabled", Vardict{})
+		ic.emit(cs.s, captureDisabled, Vardict{})
 	default:
 		err = forwardCaptured(recv, caps, e)
 	}

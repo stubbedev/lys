@@ -75,6 +75,7 @@ func (i *inhibitor) iface() dbusx.Interface {
 	return dbusx.Interface{
 		Name:    InhibitIface,
 		Methods: i,
+		Signals: []dbusx.SignalDecl{inhibitStateChanged},
 	}
 }
 
@@ -249,5 +250,5 @@ func (i *inhibitor) emitState(session dbus.ObjectPath, active bool) {
 		return
 	}
 	state := Vardict{"screensaver-active": dbus.MakeVariant(active), "session-state": dbus.MakeVariant(uint32(sessionRunning))}
-	_ = i.conn.Emit(ObjectPath, InhibitIface+".StateChanged", session, state)
+	announce(i.conn, ObjectPath, inhibitStateChanged, inhibitState{Session: session, State: state})
 }

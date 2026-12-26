@@ -95,6 +95,7 @@ func (n *notifier) iface() dbusx.Interface {
 		Methods:    notificationObject{n},
 		Properties: dbusx.Getters{"version": func() any { return uint32(2) }},
 		Published:  []dbusx.PublishedProperty{n.options},
+		Signals:    []dbusx.SignalDecl{notificationActionInvoked},
 	}
 }
 
@@ -177,7 +178,7 @@ func (n *notifier) actionInvoked(invoked fdnotify.ActionInvocation, _ dbus.Seque
 	if token != "" {
 		parameter = append(parameter, dbus.MakeVariant(Vardict{"activation-token": dbus.MakeVariant(token)}))
 	}
-	_ = n.conn.Emit(ObjectPath, NotificationIface+".ActionInvoked", sh.key.appID, sh.key.id, action.name, parameter)
+	announce(n.conn, ObjectPath, notificationActionInvoked, appActionInvocation{AppID: sh.key.appID, ID: sh.key.id, Action: action.name, Parameter: parameter})
 	return nil
 }
 
@@ -187,7 +188,7 @@ func (n *notifier) replied(reply notifications.InlineReply, _ dbus.Sequence) err
 	action, known := sh.actions[notifymodel.InlineReplyActionID]
 	n.mu.Unlock()
 	if ok && known {
-		_ = n.conn.Emit(ObjectPath, NotificationIface+".ActionInvoked", sh.key.appID, sh.key.id, action.name, []dbus.Variant{dbus.MakeVariant(reply.Text)})
+		announce(n.conn, ObjectPath, notificationActionInvoked, appActionInvocation{AppID: sh.key.appID, ID: sh.key.id, Action: action.name, Parameter: []dbus.Variant{dbus.MakeVariant(reply.Text)}})
 	}
 	return nil
 }

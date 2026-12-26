@@ -79,6 +79,7 @@ func (b background) iface() dbusx.Interface {
 	return dbusx.Interface{
 		Name:    BackgroundIface,
 		Methods: b,
+		Signals: []dbusx.SignalDecl{runningApplicationsChanged},
 	}
 }
 
@@ -174,9 +175,7 @@ func (l *windowList) windows() ([]toplevels.Window, error) {
 }
 
 func (l *windowList) changed() {
-	if err := l.conn.Emit(ObjectPath, BackgroundIface+".RunningApplicationsChanged"); err != nil {
-		warnf("background: RunningApplicationsChanged: %v", err)
-	}
+	announce(l.conn, ObjectPath, runningApplicationsChanged, struct{}{})
 }
 
 // close stops following the windows.
