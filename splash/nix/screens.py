@@ -14,9 +14,19 @@ def logs_on_failure(machine, command=splash_logs):
     try:
         yield
     except BaseException:
-        _, logs = machine.execute(f"{{ {command}; }} 2>&1")
-        print(f"--- {command}\n{logs}")
+        print(failure_logs(machine, command))
         raise
+
+
+def failure_logs(m, logs):
+    console = f"--- {m.name}'s console\n" + m.get_console_log()[-20000:]
+    if not m.is_up() or "paused" in m.send_monitor_command("info status"):
+        return console
+    try:
+        _, out = m.execute(f"{{ {logs}; }} 2>&1", timeout=seconds(30))
+    except BaseException:
+        return console
+    return f"--- {m.name}: {logs}\n{out}"
 
 
 def seconds(n):

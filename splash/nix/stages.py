@@ -452,17 +452,6 @@ def login_breakdown(m):
     readied_beside_the_greeters_stop(m)
 
 
-def failure_logs(m, logs):
-    console = f"--- {m.name}'s console\n" + m.get_console_log()[-20000:]
-    if not m.is_up():
-        return console
-    try:
-        _, out = m.execute(f"{{ {logs}; }} 2>&1", timeout=seconds(30))
-    except BaseException:
-        return console
-    return f"--- {m.name}: {logs}\n{out}"
-
-
 @contextlib.contextmanager
 def stage(m, name, logs="journalctl -b --no-pager -o short-monotonic -u 'lys-splash*' -u 'systemd-cryptsetup@*'"):
     try:
