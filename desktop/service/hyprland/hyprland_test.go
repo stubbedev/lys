@@ -221,8 +221,8 @@ func TestEvents(t *testing.T) {
 }
 
 func TestParseEventRejectsMissingSeparator(t *testing.T) {
-	if _, ok := ParseEvent("garbage-line"); ok {
-		t.Fatal("line without >>: want a failed parse")
+	if ev, err := ParseEvent("garbage-line"); err == nil {
+		t.Fatalf("line without >> parsed as %+v", ev)
 	}
 }
 
@@ -265,17 +265,45 @@ func TestParseEventWindowAddressesAndV2Payloads(t *testing.T) {
 		{"movewindowv2>>55d0a1,4,DP-1", Event{Kind: EventMoveWindowV2, ID: 4, Name: "DP-1", Address: "55d0a1"}},
 		{"configreloaded>>", Event{Kind: EventConfigReloaded, ID: -1}},
 	} {
-		got, ok := ParseEvent(tc.line)
-		if !ok {
-			t.Errorf("%s: parse failed", tc.line)
+		got, err := ParseEvent(tc.line)
+		if err != nil {
+			t.Error(err)
 			continue
 		}
 		if got.Kind != tc.want.Kind || got.Name != tc.want.Name || got.ID != tc.want.ID || got.Address != tc.want.Address || got.Title != tc.want.Title {
 			t.Errorf("%s = %+v, want %+v", tc.line, got, tc.want)
 		}
 	}
-	if _, ok := ParseEvent("focusedmonv2>>DP-2"); ok {
-		t.Error("focusedmonv2 without a workspace id parsed")
+}
+
+func TestAnEventWithoutTheIDItsKindCarriesIsNotOfWorkspaceZero(t *testing.T) {
+	malformed := []string{
+		"workspacev2>>two,web",
+		"workspacev2>>web",
+		"createworkspacev2>>,web",
+		"destroyworkspacev2>>99999999999999999999,web",
+		"focusedmonv2>>DP-2",
+		"focusedmonv2>>DP-2,web",
+		"movewindowv2>>55d0a1,web,DP-1",
+		"movewindowv2>>55d0a1",
+	}
+	for _, line := range malformed {
+		if ev, err := ParseEvent(line); err == nil || !strings.Contains(err.Error(), line) {
+			t.Errorf("%s = %+v, %v; want an error quoting it", line, ev, err)
+		}
+	}
+	if ev, err := ParseEvent("focusedmon>>DP-1,name:web"); err != nil || ev.ID != -1 || ev.Name != "DP-1" {
+		t.Errorf("a monitor on a workspace known by name alone = %+v, %v; want no id", ev, err)
+	}
+
+	fake := startFake(t, nil)
+	events, err := ConnectTo(fake.commandPath, fake.eventPath).Events(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake.PushEvents(t, append(malformed, "workspacev2>>3,web")...)
+	if ev := waittest.For(t, events, "the event after the malformed ones"); ev.ID != 3 || ev.Name != "web" {
+		t.Errorf("after the malformed events came %+v, want workspace 3", ev)
 	}
 }
 

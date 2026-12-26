@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"log"
 
 	"github.com/stubbedev/lys/desktop/ipcsock"
 )
@@ -11,7 +12,7 @@ import (
 // Events subscribes to the event socket and returns a stream of parsed
 // events. The returned channel closes when the context is canceled or
 // the compositor closes the socket. Lines that fail to parse are
-// dropped.
+// logged and dropped.
 func (c *Connection) Events(ctx context.Context) (<-chan Event, error) {
 	conn, err := ipcsock.Dial(c.eventPath)
 	if err != nil {
@@ -33,10 +34,14 @@ func (c *Connection) Events(ctx context.Context) (<-chan Event, error) {
 			default:
 			}
 			if !scanner.Scan() {
+				if err := scanner.Err(); err != nil && ctx.Err() == nil {
+					log.Printf("hyprland: read the event socket: %v", err)
+				}
 				return
 			}
-			ev, ok := ParseEvent(scanner.Text())
-			if !ok {
+			ev, err := ParseEvent(scanner.Text())
+			if err != nil {
+				log.Print(err)
 				continue
 			}
 			select {

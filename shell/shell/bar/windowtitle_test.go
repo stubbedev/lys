@@ -40,21 +40,21 @@ func TestWindowTitleLabel(t *testing.T) {
 }
 
 func TestParseEventActiveWindow(t *testing.T) {
-	event, ok := hyprland.ParseEvent("activewindow>>foot,tmux a -t work, more")
-	if !ok {
-		t.Fatal("parse failed")
+	event, err := hyprland.ParseEvent("activewindow>>foot,tmux a -t work, more")
+	if err != nil {
+		t.Fatal(err)
 	}
 	if event.Class != "foot" || event.Title != "tmux a -t work, more" {
 		t.Errorf("class=%q title=%q, want the title run to end-of-line", event.Class, event.Title)
 	}
 	// Focus lost: hyprland emits an empty pair.
-	event, ok = hyprland.ParseEvent("activewindow>>,")
-	if !ok || event.Class != "" || event.Title != "" {
-		t.Errorf("= %+v ok=%v, want an empty window", event, ok)
+	event, err = hyprland.ParseEvent("activewindow>>,")
+	if err != nil || event.Class != "" || event.Title != "" {
+		t.Errorf("= %+v %v, want an empty window", event, err)
 	}
 	// No comma at all fails to parse.
-	if _, ok := hyprland.ParseEvent("activewindow>>"); ok {
-		t.Error("missing comma: want ok=false")
+	if _, err := hyprland.ParseEvent("activewindow>>"); err == nil {
+		t.Error("missing comma: want an error")
 	}
 }
 

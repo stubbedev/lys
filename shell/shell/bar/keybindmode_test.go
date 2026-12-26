@@ -39,14 +39,14 @@ func TestKeybindModeVisibility(t *testing.T) {
 }
 
 func TestParseEventSubmap(t *testing.T) {
-	event, ok := hyprland.ParseEvent("submap>>resize")
-	if !ok || event.Kind != hyprland.EventSubmap || event.Name != "resize" {
-		t.Errorf("= %+v ok=%v", event, ok)
+	event, err := hyprland.ParseEvent("submap>>resize")
+	if err != nil || event.Kind != hyprland.EventSubmap || event.Name != "resize" {
+		t.Errorf("= %+v, %v", event, err)
 	}
 	// Empty payload: the default submap.
-	event, ok = hyprland.ParseEvent("submap>>")
-	if !ok || event.Name != "" {
-		t.Errorf("= %+v ok=%v, want an empty submap", event, ok)
+	event, err = hyprland.ParseEvent("submap>>")
+	if err != nil || event.Name != "" {
+		t.Errorf("= %+v, %v, want an empty submap", event, err)
 	}
 }
 

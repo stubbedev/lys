@@ -2,6 +2,7 @@ package hyprland
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -77,19 +78,33 @@ type Event struct {
 	Payload string
 }
 
-// ParseEvent splits one socket2 line into an Event. Lines without the
-// ">>" separator fail the parse (ok=false).
-func ParseEvent(line string) (Event, bool) {
+// ParseEvent reads one socket2 line. A line that is no event, or whose
+// payload lacks what its kind carries, is an error quoting it.
+func ParseEvent(line string) (Event, error) {
 	kind, data, found := strings.Cut(line, ">>")
 	if !found {
-		return Event{}, false
+		return Event{}, fmt.Errorf("hyprland: %q is not an event", line)
 	}
 	ev := Event{Kind: EventKind(kind), Payload: data, ID: -1}
+	if err := ev.readPayload(); err != nil {
+		return Event{}, fmt.Errorf("hyprland: the event %q: %w", line, err)
+	}
+	return ev, nil
+}
+
+func (ev *Event) readPayload() (err error) {
+	data := ev.Payload
 	switch ev.Kind {
 	case EventWorkspace:
 		ev.Name = data
 	case EventWorkspaceV2, EventCreateWspcV2, EventDestroyWspcV2:
-		ev.ID, ev.Name = splitIDName(data)
+		// "id,name".
+		id, name, found := strings.Cut(data, ",")
+		if !found {
+			return errMissingField
+		}
+		ev.Name = name
+		ev.ID, err = parseID(id)
 	case EventCreateWorkspc, EventDestroyWorkspc:
 		ev.Name = data
 	case EventFocusedMon:
@@ -99,9 +114,10 @@ func ParseEvent(line string) (Event, bool) {
 		// "name,workspace_id".
 		monitor, id, found := strings.Cut(data, ",")
 		if !found {
-			return ev, false
+			return errMissingField
 		}
-		ev.Name, ev.ID = monitor, atoiOr(id)
+		ev.Name = monitor
+		ev.ID, err = parseID(id)
 	case EventMoveWorkspace, EventMoveWindow:
 		// "name,monitor" / "address,monitor"
 		first, monitor, _ := strings.Cut(data, ",")
@@ -112,10 +128,11 @@ func ParseEvent(line string) (Event, bool) {
 	case EventMoveWindowV2:
 		// "address,workspaceid,monitorname"
 		parts := strings.SplitN(data, ",", 3)
-		if len(parts) == 3 {
-			ev.ID, ev.Name = atoiOr(parts[1]), parts[2]
+		if len(parts) != 3 {
+			return errMissingField
 		}
-		ev.Address = NormalizeAddress(parts[0])
+		ev.Address, ev.Name = NormalizeAddress(parts[0]), parts[2]
+		ev.ID, err = parseID(parts[1])
 	case EventOpenWindow:
 		// "address,workspacename,class,title"
 		parts := strings.SplitN(data, ",", 3)
@@ -139,7 +156,7 @@ func ParseEvent(line string) (Event, bool) {
 		// carry commas itself.
 		class, title, found := strings.Cut(data, ",")
 		if !found {
-			return ev, false
+			return errMissingField
 		}
 		ev.Class, ev.Title = class, title
 	case EventSubmap:
@@ -148,32 +165,27 @@ func ParseEvent(line string) (Event, bool) {
 	case EventActiveWindowV2:
 		ev.Address = NormalizeAddress(data)
 	}
-	return ev, true
+	return err
 }
 
-// splitIDName decodes the "id,name" payload of v2 workspace events.
-func splitIDName(data string) (int, string) {
-	id, name, found := strings.Cut(data, ",")
-	if !found {
-		return -1, data
+var errMissingField = errors.New("a field is missing")
+
+func parseID(s string) (int, error) {
+	id, err := strconv.Atoi(s)
+	if err != nil {
+		return -1, fmt.Errorf("the id: %w", err)
 	}
-	return atoiOr(id), name
+	return id, nil
 }
 
 // wsNameToID converts a v1 workspace name to its numeric form:
 // "name:3" carries the id after the colon, plain names parse directly,
-// special workspaces have no number and map to -1.
+// and any other name, a special workspace's too, has no number and maps
+// to -1.
 func wsNameToID(name string) int {
-	if rest, found := strings.CutPrefix(name, "name:"); found {
-		return atoiOr(rest)
+	id, err := parseID(strings.TrimPrefix(name, "name:"))
+	if err != nil {
+		return -1
 	}
-	if id, err := strconv.Atoi(name); err == nil {
-		return id
-	}
-	return -1
-}
-
-func atoiOr(s string) int {
-	id, _ := strconv.Atoi(s)
 	return id
 }
