@@ -965,7 +965,7 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 		return nil
 	}
 	op.detach, op.pointer = pop.AttachInput(a.sess, router, func() {
-		op.tip.press()
+		op.tip.press(router.Hovered())
 		if p.takeKeys != nil {
 			p.takeKeys(router.Focused())
 		}

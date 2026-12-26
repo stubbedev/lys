@@ -109,13 +109,31 @@ type tooltipCtl struct {
 	// without a hover change, and the change restarts the dwell.
 	text string
 	// delay is the dwell (TooltipOptions); zero is the default.
-	delay   time.Duration
-	pressed bool
+	delay time.Duration
+	// pressed is where the pointer pressed last, until it hovers another
+	// spot: the press is about to show what the tooltip would cover.
+	pressed tipSpot
 	stalled bool
 }
 
-func (t *tooltipCtl) press() {
-	t.pressed = true
+// tipSpot is what a tooltip belongs to: a widget, or the part of it a
+// TooltipAnchorer names.
+type tipSpot struct {
+	widget widget.Widget
+	part   render.Rect
+}
+
+func spotOf(hover widget.Widget) tipSpot {
+	if a, ok := hover.(widget.TooltipAnchorer); ok {
+		return tipSpot{widget: hover, part: a.TooltipAnchor()}
+	}
+	return tipSpot{widget: hover}
+}
+
+// press closes the tooltip and keeps hover's away until the pointer leaves
+// the spot.
+func (t *tooltipCtl) press(hover widget.Widget) {
+	t.pressed = spotOf(hover)
 	if t.open != nil {
 		t.open.Dismiss()
 		t.open, t.painter = nil, nil
@@ -129,7 +147,7 @@ func (t *tooltipCtl) dwell() time.Duration { return orDefault(t.delay, tooltipDe
 // with text, not yet open, one delay away. False when nothing is
 // pending, so the loop need not wake for tooltips.
 func (t *tooltipCtl) next() (time.Time, bool) {
-	if t.open != nil || t.hover == nil || t.pressed {
+	if t.open != nil || t.hover == nil || t.pressed.widget != nil {
 		return time.Time{}, false
 	}
 	if text := hoverTooltipText(t.hover); text != "" {
@@ -158,7 +176,10 @@ func (t *tooltipCtl) update(router *widget.Router, now time.Time, opener func(wi
 	text := hoverTooltipText(h)
 	changed := h != t.hover || text != t.text
 	if changed {
-		t.hover, t.text, t.since, t.pressed = h, text, now, false
+		t.hover, t.text, t.since = h, text, now
+	}
+	if t.pressed != spotOf(h) {
+		t.pressed = tipSpot{}
 	}
 	if tooltipShouldClose(t.open != nil, changed, text != "") {
 		// Traced as "tooltip closed": the headless harness waits on it.
@@ -166,11 +187,11 @@ func (t *tooltipCtl) update(router *widget.Router, now time.Time, opener func(wi
 		t.open.Dismiss()
 		t.open, t.painter = nil, nil
 	}
-	if !t.pressed && tooltipShouldOpen(t.open != nil, h, text, t.since, now, t.dwell()) {
+	if t.pressed.widget == nil && tooltipShouldOpen(t.open != nil, h, text, t.since, now, t.dwell()) {
 		p, pc := opener(h, text)
 		switch {
 		case p == nil:
-		case t.pressed:
+		case t.pressed.widget != nil:
 			p.Dismiss()
 		default:
 			t.open, t.painter = p, pc

@@ -302,7 +302,7 @@ func TestTooltipStaysHiddenAfterAPressUntilTheHoverChanges(t *testing.T) {
 		t.Fatalf("dwell opened %d tooltips, want 1", len(opened))
 	}
 
-	ctl.press()
+	ctl.press(target)
 	if opened[0].closed != 1 {
 		t.Errorf("the press closed the open tooltip %d times, want 1", opened[0].closed)
 	}
@@ -325,6 +325,58 @@ func TestTooltipStaysHiddenAfterAPressUntilTheHoverChanges(t *testing.T) {
 	}
 }
 
+// partedTarget is a tipTarget whose tooltip belongs to the part at part.
+type partedTarget struct {
+	*tipTarget
+	part render.Rect
+}
+
+func (p *partedTarget) TooltipAnchor() render.Rect { return p.part }
+
+func (p *partedTarget) HitTest(at widget.Point) widget.Widget {
+	if p.bounds.Contains(at.X, at.Y) {
+		return p
+	}
+	return nil
+}
+
+// A press keeps the tooltip of what it pressed away however it came: in the
+// pass that brought the pointer there, and past a text that changes under a
+// resting pointer, a clock's. Another part of the same widget shows its own.
+func TestAPressKeepsTheTooltipOfItsSpotAway(t *testing.T) {
+	target := &partedTarget{tipTarget: newTipTarget("12:01"), part: render.Rect{W: 10, H: 20}}
+	target.Arrange(render.Rect{W: 100, H: 20})
+	router := &widget.Router{Root: target}
+	opened := 0
+	opener := func(widget.Widget, string) (tooltipWindow, tooltipPainter) {
+		opened++
+		return &stub{}, nil
+	}
+	ctl := &tooltipCtl{}
+	at := time.Unix(1750000000, 0)
+	dwell := func() {
+		ctl.update(router, at, opener)
+		at = at.Add(tooltipDelay)
+		ctl.update(router, at, opener)
+	}
+	router.Move(widget.Point{X: 5, Y: 10})
+	ctl.press(router.Hovered())
+	if dwell(); opened != 0 {
+		t.Error("the tooltip opened over what a press in the pointer's first pass pressed")
+	}
+	target.tooltip = "12:02"
+	if dwell(); opened != 0 {
+		t.Error("the tooltip opened over what was pressed as its text changed")
+	}
+	if _, pending := ctl.next(); pending {
+		t.Error("the suppressed tooltip schedules a wake")
+	}
+	target.part.X = 10
+	if dwell(); opened != 1 {
+		t.Errorf("hovering another part opened %d tooltips, want its own", opened)
+	}
+}
+
 func TestTooltipOpenedAcrossAPressIsDismissed(t *testing.T) {
 	target := newTipTarget("hover text")
 	target.Arrange(render.Rect{W: 100, H: 20})
@@ -333,7 +385,7 @@ func TestTooltipOpenedAcrossAPressIsDismissed(t *testing.T) {
 	var opened *stub
 	opener := func(widget.Widget, string) (tooltipWindow, tooltipPainter) {
 		opened = &stub{}
-		ctl.press()
+		ctl.press(target)
 		return opened, nil
 	}
 	at := time.Now()
@@ -438,7 +490,7 @@ func TestAPopoverTooltipWaitsForItsDwell(t *testing.T) {
 	if !ok || !at.Equal(start.Add(tooltipDelay)) {
 		t.Errorf("a hovered popover widget's tooltip is due %v, %v; want one dwell after %v", at, ok, start)
 	}
-	op.tip.press()
+	op.tip.press(op.router.Hovered())
 	if _, ok := op.tip.next(); ok {
 		t.Error("a press in the popover left its tooltip due")
 	}

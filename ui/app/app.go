@@ -303,7 +303,7 @@ func (in *surfaceInput) HandlePointerButton(button, state, serial uint32, t time
 		button, buttonStateName(state), in.x, in.y, in.router.Hovered())
 	if state == 1 {
 		if in.tip != nil {
-			in.tip.press()
+			in.tip.press(in.router.Hovered())
 		}
 		if in.dismissPopover != nil && in.dismissPopover() {
 			debug.Log("input", "press dismissed the open popover")
