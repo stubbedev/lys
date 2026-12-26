@@ -127,7 +127,10 @@ func mergeWithImports(data []byte, path, importBase string, chain *[]string) (an
 	if err != nil {
 		return nil, &LoadError{msg: fmt.Sprintf("%s: %v", path, err), err: err}
 	}
-	importPaths := importList(main)
+	importPaths, err := importList(main)
+	if err != nil {
+		return nil, &LoadError{msg: fmt.Sprintf("%s: %v", path, err), err: err}
+	}
 	imported := make([]any, 0, len(importPaths))
 	for _, imp := range importPaths {
 		resolved := resolveImport(importBase, imp)
@@ -183,18 +186,26 @@ func detectCycle(chain []string, path string) error {
 	return nil
 }
 
-// importList reads the string entries of a top-level `imports` array;
-// non-strings are skipped and a non-array is no imports.
-func importList(tree any) []string {
-	raw, _ := lookup(tree, "imports")
-	list, _ := raw.([]any)
-	var out []string
-	for _, entry := range list {
-		if s, ok := entry.(string); ok {
-			out = append(out, s)
-		}
+// importList is the paths of a top-level `imports` list, none for a file
+// without one.
+func importList(tree any) ([]string, error) {
+	imports, ok := lookup(tree, "imports")
+	if !ok {
+		return nil, nil
 	}
-	return out
+	list, ok := imports.([]any)
+	if !ok {
+		return nil, fmt.Errorf("imports is %v, not a list of paths", imports)
+	}
+	out := make([]string, len(list))
+	for i, entry := range list {
+		path, ok := entry.(string)
+		if !ok {
+			return nil, fmt.Errorf("imports[%d] is %v, not a path", i, entry)
+		}
+		out[i] = path
+	}
+	return out, nil
 }
 
 // resolveImport resolves an import against the importing file's

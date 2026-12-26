@@ -245,6 +245,25 @@ func TestImportCycleMissingAndNonYAMLImportsFail(t *testing.T) {
 	}
 }
 
+func TestImportsThatAreNoListOfPathsFail(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "one.yaml", "bar:\n  location: left\n")
+	for content, want := range map[string]string{
+		"imports: one.yaml\n":           "imports is one.yaml, not a list of paths",
+		"imports: [one.yaml, 2]\n":      "imports[1] is 2, not a path",
+		"imports: [{path: one.yaml}]\n": "imports[0] is",
+		"imports: {first: one.yaml}\n":  "not a list of paths",
+	} {
+		main := writeFile(t, dir, "config.yaml", content)
+		if _, err := LoadFile(main); err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), main) {
+			t.Errorf("%q: %v, want %q naming the file", content, err, want)
+		}
+	}
+	if _, err := LoadFile(writeFile(t, dir, "config.yaml", "imports: []\n")); err != nil {
+		t.Errorf("no imports: %v", err)
+	}
+}
+
 func TestResolveImportPrefersYAMLForBareNames(t *testing.T) {
 	dir := t.TempDir()
 	base := filepath.Join(dir, "config.yaml")

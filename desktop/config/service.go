@@ -234,16 +234,17 @@ func (s *Service) ClearSessionReducedMotion() {
 }
 
 func (s *Service) setSessionMotion(say sessionMotion) {
-	_ = s.change(func(report DiagnosticSink) error {
-		return s.swap(report, func(cur layers) (*revision, error) {
-			if s.session == say {
-				return nil, nil
-			}
-			s.session = say
-			cfg := *cur.cfg
-			cur.cfg = &cfg
-			return &revision{layers: cur}, nil
-		})
+	s.reporting(func(report DiagnosticSink) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.session == say {
+			return
+		}
+		s.session = say
+		cur := *s.cur.Load()
+		cfg := *cur.cfg
+		cur.cfg = &cfg
+		s.adopt(report, revision{layers: cur})
 	})
 }
 

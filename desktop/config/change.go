@@ -27,14 +27,18 @@ func Set(path string, value any) Change {
 // change has work make changes to the config, and what it reports and
 // publishes told once work holds no lock any more: a sink or a subscriber
 // may change the config itself.
-func (s *Service) change(work func(report DiagnosticSink) error) error {
+func (s *Service) change(work func(report DiagnosticSink) error) (err error) {
+	s.reporting(func(report DiagnosticSink) { err = work(report) })
+	return err
+}
+
+func (s *Service) reporting(work func(report DiagnosticSink)) {
 	var found []Diagnostic
-	err := work(func(d Diagnostic) { found = append(found, d) })
+	work(func(d Diagnostic) { found = append(found, d) })
 	for _, d := range found {
 		s.sink(d)
 	}
 	s.deliver()
-	return err
 }
 
 // revision is a config to publish. Only the session and the leaves the
@@ -52,11 +56,17 @@ type revision struct {
 func (s *Service) swap(report DiagnosticSink, next func(cur layers) (*revision, error)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	old := *s.cur.Load()
-	to, err := next(old)
+	to, err := next(*s.cur.Load())
 	if to == nil || err != nil {
 		return err
 	}
+	s.adopt(report, *to)
+	return nil
+}
+
+// adopt makes to the current config. s.mu is held.
+func (s *Service) adopt(report DiagnosticSink, to revision) {
+	old := *s.cur.Load()
 	to.cfg.Animations.session = s.session
 	s.cur.Store(&to.layers)
 	if old.cfg.Animations.session != to.cfg.Animations.session || leavesDiffer(old.cfg, to.cfg, to.touched) {
@@ -67,7 +77,6 @@ func (s *Service) swap(report DiagnosticSink, next func(cur layers) (*revision, 
 	if warning := s.shadowedMotionKey(to.layers); warning != nil {
 		report(*warning)
 	}
-	return nil
 }
 
 type subscription struct {
