@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -418,6 +419,46 @@ func TestAReportedChangeReadsTheRecentFilesAgainWhateverTheirTime(t *testing.T) 
 	}
 	if !tr.update(context.Background(), changeBatch{Dirs: []string{data}}) || !slices.Equal(tr.recent, []string{root + "/two.txt", root + "/one.txt"}) {
 		t.Errorf("a change reported beside the recent list left it at %v", tr.recent)
+	}
+}
+
+// A change in the tree looks which recent files exist and reads their list,
+// which it cannot have changed, no more.
+func TestATreeChangeReadsTheRecentListNoMore(t *testing.T) {
+	const files, slack = 10, 200
+	allocated := func(gone int) uint64 {
+		root, data := t.TempDir(), t.TempDir()
+		var listed []string
+		for i := range gone {
+			listed = append(listed, fmt.Sprintf("/nowhere/%d", i%7))
+		}
+		for i := range files {
+			name := fmt.Sprint(i, ".txt")
+			touch(t, root, name)
+			listed = append(listed, filepath.Join(root, name))
+		}
+		xbel := filepath.Join(data, "recently-used.xbel")
+		writeXbel(t, xbel, listed...)
+		tr := &tree{cfg: Config{Roots: []string{root}, Max: DefaultMax, RecentPath: xbel}, dirs: map[string]*node{}, watches: watched{}, disk: diskOf(Rules{})}
+		tr.update(t.Context(), changeBatch{})
+		if len(tr.recent) != files {
+			t.Fatalf("%d recent files, want %d", len(tr.recent), files)
+		}
+		if err := os.Remove(filepath.Join(root, "3.txt")); err != nil {
+			t.Fatal(err)
+		}
+		got := testbuild.Allocated(func() { tr.update(t.Context(), changeBatch{Dirs: []string{root}}) }).Mallocs
+		if len(tr.recent) != files-1 || slices.Contains(tr.recent, filepath.Join(root, "3.txt")) {
+			t.Errorf("the deleted file is still among the recent ones: %v", tr.recent)
+		}
+		touch(t, root, "3.txt")
+		if !tr.update(t.Context(), changeBatch{Dirs: []string{root}}) || len(tr.recent) != files {
+			t.Errorf("the file made again is not among the recent ones: %v", tr.recent)
+		}
+		return got
+	}
+	if small, large := allocated(20), allocated(2000); large > small+slack {
+		t.Errorf("a change of the tree allocates %d objects with a short recent list, %d with a long one", small, large)
 	}
 }
 

@@ -283,7 +283,7 @@ func (ix *Index) Close() {
 
 func (ix *Index) run(ctx context.Context, t *tree, events <-chan fsd.Event, errs <-chan error) {
 	defer close(ix.done)
-	if t.refreshRecent() {
+	if t.followRecent(false, false) {
 		ix.publish(&Snapshot{Recent: t.recent})
 	}
 	t.update(ctx, changeBatch{})
@@ -373,6 +373,7 @@ type tree struct {
 	loggedFull                 bool
 	recentMtime                int64
 	recent                     []string
+	recentListed               []string
 	// round numbers the snapshots, path is where a child's path is put
 	// together to look it up, and kept a folder's names listed again.
 	round uint64
@@ -386,23 +387,20 @@ func (t *tree) child(dir, name string) *node {
 	return t.dirs[string(t.path)]
 }
 
-// update applies what the watch saw to the tree, then reads the recent
-// files again when the watch saw their list's directory change, or any
-// indexed directory changed, since a recent file deleted leaves them;
-// otherwise only when the list's modification time moved. The time
-// alone does not tell: the kernel stamps a rewrite with a coarse clock,
-// so one soon after the last read can keep the old time. It reports
-// whether anything changed.
+// update applies what the watch saw to the tree, then reads the list of
+// recent files again when the watch saw its directory change or its
+// modification time moved. The time alone does not tell: the kernel
+// stamps a rewrite with a coarse clock, so one soon after the last read
+// can keep the old time. When an indexed directory changed, it looks
+// which of the listed files exist, since one deleted leaves them. It
+// reports whether anything changed.
 func (t *tree) update(ctx context.Context, b changeBatch) bool {
 	changed := t.updateTree(ctx, b)
 	if ctx.Err() != nil {
 		return changed
 	}
 	t.unwatchGone()
-	if changed || t.recentReported(b) {
-		return t.rereadRecent() || changed
-	}
-	return t.refreshRecent()
+	return t.followRecent(t.recentReported(b), changed) || changed
 }
 
 // recentReported reports whether b names the recent list's directory,
@@ -476,21 +474,20 @@ func (t *tree) walkMissingRoots(ctx context.Context) bool {
 	return changed
 }
 
-// refreshRecent reads the recent files again when their list moved and
-// reports whether they changed.
-func (t *tree) refreshRecent() bool {
+// followRecent brings the recent files up to their list, read again when a
+// change beside it was reported or it moved, and to the files that exist,
+// looked at again when the tree changed. It reports whether they changed.
+func (t *tree) followRecent(reported, changed bool) bool {
 	mtime, followed := t.recentListMtime()
-	if !followed || mtime == t.recentMtime && t.recent != nil {
+	switch {
+	case !followed:
 		return false
+	case reported, mtime != t.recentMtime, t.recent == nil:
+		return t.readRecent(mtime)
+	case changed:
+		return t.settleRecent()
 	}
-	return t.readRecent(mtime)
-}
-
-// rereadRecent reads the recent files again and reports whether they
-// changed.
-func (t *tree) rereadRecent() bool {
-	mtime, followed := t.recentListMtime()
-	return followed && t.readRecent(mtime)
+	return false
 }
 
 func (t *tree) recentListMtime() (mtime int64, followed bool) {
@@ -509,13 +506,18 @@ func (t *tree) readRecent(mtime int64) bool {
 		t.watchDir(t.cfg.recentDir())
 	}
 	t.recentMtime = mtime
-	recent, err := ReadRecent(t.cfg.RecentPath, RecentMax)
+	listed, err := listedRecent(t.cfg.RecentPath)
 	if err != nil {
 		log.Printf("fileindex: recent files: %v", err)
 	}
-	if recent == nil {
-		recent = []string{}
-	}
+	t.recentListed = listed
+	return t.settleRecent()
+}
+
+// settleRecent takes the files of the list that exist and reports whether
+// they are others than before.
+func (t *tree) settleRecent() bool {
+	recent := existing(t.recentListed, RecentMax)
 	if slices.Equal(recent, t.recent) && t.recent != nil {
 		return false
 	}
