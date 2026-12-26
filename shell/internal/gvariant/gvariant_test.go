@@ -1,6 +1,7 @@
 package gvariant
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -81,6 +82,21 @@ func TestVariantUnwraps(t *testing.T) {
 	child, err := v.Variant()
 	if err != nil || child.Type != "(su)" {
 		t.Fatalf("variant = %+v %v", child, err)
+	}
+}
+
+func TestATypeWithAnythingAfterItIsMalformed(t *testing.T) {
+	for _, typ := range []string{"ss", "s)", "(su)u", "au\x01", "vv"} {
+		v, err := New("v", append(mustEncode(t, "s", "x"), "\x00"+typ...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if child, err := v.Variant(); !errors.Is(err, ErrMalformed) {
+			t.Errorf("a variant of type %q = %+v, %v; want ErrMalformed", typ, child, err)
+		}
+		if v, err := New(typ, nil); !errors.Is(err, ErrMalformed) {
+			t.Errorf("a value of type %q = %+v, %v; want ErrMalformed", typ, v, err)
+		}
 	}
 }
 

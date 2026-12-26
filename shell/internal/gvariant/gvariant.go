@@ -23,10 +23,14 @@ type Value struct {
 	Data []byte
 }
 
-// New wraps bytes of a known type.
+// New wraps bytes of a known type, one complete type and nothing after it.
 func New(typ string, data []byte) (Value, error) {
-	if _, err := typeEnd(typ, 0); err != nil {
+	end, err := typeEnd(typ, 0)
+	if err != nil {
 		return Value{}, err
+	}
+	if end != len(typ) {
+		return Value{}, fmt.Errorf("%w: %q after the type %q", ErrMalformed, typ[end:], typ[:end])
 	}
 	return Value{Type: typ, Data: data}, nil
 }
@@ -253,11 +257,7 @@ func (v Value) Variant() (Value, error) {
 	if i < 0 {
 		return Value{}, ErrMalformed
 	}
-	child := string(v.Data[i+1:])
-	if _, err := typeEnd(child, 0); err != nil {
-		return Value{}, err
-	}
-	return Value{Type: child, Data: v.Data[:i]}, nil
+	return New(string(v.Data[i+1:]), v.Data[:i])
 }
 
 // Uint32s reads an au.
