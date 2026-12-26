@@ -4,12 +4,12 @@ import (
 	"errors"
 	"net"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/lys/lib/peergone"
 )
 
 // HungUp reports whether err is a write to a client that is gone, which a
-// test's end makes of any client: EPIPE, ECONNRESET for one that left with
-// something unread, or the connection closed on this side.
+// test's end makes of any client: its end closed, or the connection on this
+// side.
 func HungUp(err error) bool {
-	return errors.Is(err, unix.EPIPE) || errors.Is(err, unix.ECONNRESET) || errors.Is(err, net.ErrClosed)
+	return peergone.Is(err) || errors.Is(err, net.ErrClosed)
 }

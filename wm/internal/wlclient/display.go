@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/peergone"
 	"github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	"github.com/stubbedev/lys/wm/internal/wire"
 )
@@ -150,12 +151,8 @@ func (d *Display) poll(events int16) error {
 	}
 }
 
-func closedByPeer(err error) bool {
-	return errors.Is(err, unix.EPIPE) || errors.Is(err, unix.ECONNRESET)
-}
-
 func (d *Display) Dispatch() error {
-	if err := d.Flush(); err != nil && !closedByPeer(err) {
+	if err := d.Flush(); err != nil && !peergone.Is(err) {
 		return err
 	}
 	if err := d.poll(unix.POLLIN); err != nil {

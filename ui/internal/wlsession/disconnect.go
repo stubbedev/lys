@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stubbedev/lys/lib/peergone"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 )
 
@@ -106,7 +107,7 @@ func (s *Session) asDisconnect(err error) error {
 	if err == nil {
 		return nil
 	}
-	if s.protoErr == nil && peerClosed(err) {
+	if s.protoErr == nil && peergone.Is(err) {
 		s.drainVerdict()
 	}
 	protocol := s.protoErr != nil || carriesExternal(err, wl.ErrContextRunProtocolError)
@@ -146,14 +147,6 @@ func (s *Session) drainVerdict() {
 	}
 }
 
-// peerClosed reports whether err is a write or read on a socket whose
-// peer has closed (EPIPE, ECONNRESET), the shapes after which the
-// queued events are still readable without blocking.
-func peerClosed(err error) bool {
-	errno, ok := errors.AsType[syscall.Errno](err)
-	return ok && (errno == syscall.EPIPE || errno == syscall.ECONNRESET)
-}
-
 // SendErr is the request failure that ended the connection, nil while
 // requests still reach the compositor.
 func (s *Session) SendErr() error {
@@ -186,7 +179,7 @@ func isConnectionDeath(err error) bool {
 	// shape, which the combined wrapper defeats), so look for EOF
 	// through the unwrap too. In this wire EOF can only come from the
 	// socket: the compositor is gone.
-	if errors.Is(err, io.EOF) {
+	if errors.Is(err, io.EOF) || peergone.Is(err) {
 		return true
 	}
 	if carriesExternal(err, wl.ErrContextRunProtocolError) {
@@ -194,9 +187,9 @@ func isConnectionDeath(err error) bool {
 	}
 	if errno, ok := errors.AsType[syscall.Errno](err); ok {
 		switch errno {
-		case syscall.EPIPE, syscall.ECONNRESET, syscall.ECONNABORTED,
-			syscall.ENOTCONN, syscall.ENETDOWN, syscall.ENETUNREACH,
-			syscall.ENETRESET, syscall.ESHUTDOWN, syscall.EBADF:
+		case syscall.ECONNABORTED, syscall.ENOTCONN, syscall.ENETDOWN,
+			syscall.ENETUNREACH, syscall.ENETRESET, syscall.ESHUTDOWN,
+			syscall.EBADF:
 			return true
 		}
 	}

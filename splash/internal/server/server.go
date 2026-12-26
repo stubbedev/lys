@@ -13,9 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/stubbedev/lys/lib/peercred"
+	"github.com/stubbedev/lys/lib/peergone"
 	"github.com/stubbedev/lys/splash/internal/protocol"
 )
 
@@ -158,7 +157,7 @@ func (c *Conn) write(out []byte) error {
 	if err == nil {
 		return nil
 	}
-	if !errors.Is(err, syscall.EPIPE) && !errors.Is(err, syscall.ECONNRESET) {
+	if !peergone.Is(err) {
 		c.log.Warn("dropping a client whose reply could not be written", "pid", c.peer.PID, "err", err)
 	}
 	c.mu.Lock()
@@ -267,7 +266,7 @@ func (s *Server) serve(c *Conn) {
 			s.log.Warn("refusing a request", "pid", c.peer.PID, "err", err)
 			s.nak(c)
 			continue
-		case errors.Is(err, io.EOF), errors.Is(err, unix.ECONNRESET):
+		case errors.Is(err, io.EOF), peergone.Is(err):
 			return
 		default:
 			s.log.Warn("dropping a connection", "pid", c.peer.PID, "err", err)

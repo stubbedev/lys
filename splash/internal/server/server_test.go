@@ -11,10 +11,14 @@ import (
 	"os/exec"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/splash/internal/protocol"
@@ -352,12 +356,12 @@ func (s *stalled) counts() (writes, onLoop int) {
 	return len(s.writes), s.onLoop
 }
 
-func serveStalled(t *testing.T) (*recorder, *stalled, *net.UnixConn) {
+func serveStalled(t *testing.T, log slog.Handler) (*recorder, *stalled, *net.UnixConn) {
 	t.Helper()
 	name := socketName()
 	st := &stalled{loop: testbuild.GoroutineID(), entered: make(chan struct{}, 64), end: make(chan error, 64)}
 	r := &recorder{events: make(chan event, 64), answer: func(*Call) (protocol.Response, bool) { return nil, false }}
-	s, err := Listen(name, uid(), slog.New(slog.DiscardHandler))
+	s, err := Listen(name, uid(), slog.New(log))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,7 +390,7 @@ func serveStalled(t *testing.T) (*recorder, *stalled, *net.UnixConn) {
 
 func TestAClientThatStopsReadingCostsTheLoopNoWrites(t *testing.T) {
 	t.Parallel()
-	r, st, c := serveStalled(t)
+	r, st, c := serveStalled(t, slog.DiscardHandler)
 	send(t, c, "P\x00")
 	call := r.request(t)
 	if err := call.Reply(protocol.Ack{}); err != nil {
@@ -422,7 +426,7 @@ func TestAClientThatStopsReadingCostsTheLoopNoWrites(t *testing.T) {
 
 func TestATimedOutWriteDropsTheConnection(t *testing.T) {
 	t.Parallel()
-	r, st, c := serveStalled(t)
+	r, st, c := serveStalled(t, slog.DiscardHandler)
 	send(t, c, "P\x00")
 	call := r.request(t)
 	st.end <- os.ErrDeadlineExceeded
@@ -439,9 +443,38 @@ func TestATimedOutWriteDropsTheConnection(t *testing.T) {
 	}
 }
 
+func TestOnlyAWriteToAClientStillThereIsWarnedOf(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		err    error
+		warned bool
+	}{
+		{os.NewSyscallError("write", unix.EPIPE), false},
+		{os.NewSyscallError("write", unix.ECONNRESET), false},
+		{os.ErrDeadlineExceeded, true},
+		{os.NewSyscallError("write", unix.ENOBUFS), true},
+	} {
+		t.Run(c.err.Error(), func(t *testing.T) {
+			t.Parallel()
+			var log logtest.Log
+			r, st, client := serveStalled(t, slog.NewTextHandler(&log, nil))
+			send(t, client, "P\x00")
+			call := r.request(t)
+			st.end <- c.err
+			if err := call.Reply(protocol.Ack{}); err != nil {
+				t.Fatal(err)
+			}
+			r.hangUp(t)
+			if got := log.String(); strings.Contains(got, "could not be written") != c.warned {
+				t.Errorf("logged %q, want a warning: %v", got, c.warned)
+			}
+		})
+	}
+}
+
 func TestQueuedAnswersAreZeroedWrittenOrDropped(t *testing.T) {
 	t.Parallel()
-	r, st, c := serveStalled(t)
+	r, st, c := serveStalled(t, slog.DiscardHandler)
 	send(t, c, "P\x00")
 	call := r.request(t)
 	secret := protocol.Answer{Data: []byte("hunter2")}
