@@ -100,7 +100,7 @@ func (l *loadedCursors) readFile(path string) (*cursorImage, error) {
 // only has to hold the socket open: the pool's file is what is checked.
 func loadedTheme(t *testing.T, base, theme string) *loadedCursors {
 	t.Helper()
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-cursor-theme")
+	ln := wltest.LoopbackDisplay(t, "wayland-cursor-theme")
 	t.Cleanup(func() { _ = ln.Close() })
 	d, err := wl.Connect("")
 	if err != nil {

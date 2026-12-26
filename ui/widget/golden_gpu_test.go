@@ -17,7 +17,7 @@ import (
 // goldenDevice is the GPU the goldens also render on when
 // LYS_TEST_GPU asks for it, opened once for the run.
 var goldenDevice = sync.OnceValues(func() (*gpu.Device, error) {
-	if _, err := gputest.Setup(os.Setenv); err != nil {
+	if err := gputest.Setup(os.Setenv); err != nil {
 		return nil, err
 	}
 	return gpu.Open(xdg.OS)

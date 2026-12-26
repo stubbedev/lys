@@ -30,7 +30,7 @@ type wireFixture struct {
 
 func newWireFixture(t *testing.T, name string) *wireFixture {
 	t.Helper()
-	ln, _ := wltest.LoopbackDisplay(t, name)
+	ln := wltest.LoopbackDisplay(t, name)
 	t.Cleanup(func() { _ = ln.Close() })
 	d, err := wl.Connect("")
 	if err != nil {

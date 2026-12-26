@@ -53,7 +53,7 @@ func RuntimeDir(t *testing.T) string {
 // no compositor involved. The socket lives in a fresh RuntimeDir and
 // the process env is pointed at the display, so wl.Connect("")
 // reaches the listener. The caller closes the listener.
-func LoopbackDisplay(t *testing.T, display string) (*net.UnixListener, string) {
+func LoopbackDisplay(t *testing.T, display string) *net.UnixListener {
 	t.Helper()
 	sock := filepath.Join(RuntimeDir(t), display)
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
@@ -61,7 +61,7 @@ func LoopbackDisplay(t *testing.T, display string) (*net.UnixListener, string) {
 		t.Fatal(err)
 	}
 	t.Setenv(wldisplay.Env, display)
-	return ln, sock
+	return ln
 }
 
 // Eventually retries fn until it succeeds, failing the test with fn's

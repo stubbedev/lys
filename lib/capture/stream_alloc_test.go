@@ -23,7 +23,7 @@ const fakeProcessEnv = "LYS_CAPTURE_FAKE_PROCESS"
 // with every capture landing.
 func startFakeCompositorProcess(t *testing.T) {
 	t.Helper()
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-capture-fake-process")
+	ln := wltest.LoopbackDisplay(t, "wayland-capture-fake-process")
 	file, err := ln.File()
 	if err != nil {
 		t.Fatal(err)

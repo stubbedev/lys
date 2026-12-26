@@ -218,7 +218,7 @@ func TestACompositorWithoutExplicitSyncKeepsTodaysPath(t *testing.T) {
 }
 
 func TestADeviceWithoutARenderNodeSyncsImplicitly(t *testing.T) {
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	dev, err := gpu.Open(xdg.OS)

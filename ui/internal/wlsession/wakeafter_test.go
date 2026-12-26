@@ -58,7 +58,7 @@ func syncCompositor(c net.Conn, answered *atomic.Int32) {
 // end of the connection the test plays.
 func newLoopbackSession(t *testing.T) (*Session, net.Conn) {
 	t.Helper()
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-wake")
+	ln := wltest.LoopbackDisplay(t, "wayland-wake")
 	t.Cleanup(func() { _ = ln.Close() })
 	d, err := wl.Connect("")
 	if err != nil {

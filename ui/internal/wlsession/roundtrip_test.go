@@ -38,7 +38,7 @@ func readSync(t *testing.T, c net.Conn) uint32 {
 }
 
 func TestRoundtripSurvivesARoundtripInsideItsDispatch(t *testing.T) {
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-nested")
+	ln := wltest.LoopbackDisplay(t, "wayland-nested")
 	defer ln.Close()
 	d, err := wl.Connect("")
 	if err != nil {

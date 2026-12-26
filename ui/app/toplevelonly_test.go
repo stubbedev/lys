@@ -76,7 +76,7 @@ type fakeCompositor struct {
 
 func startFakeCompositor(t *testing.T, globals []fakeGlobal, setup ...func(*fakeCompositor)) *fakeCompositor {
 	t.Helper()
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-fake")
+	ln := wltest.LoopbackDisplay(t, "wayland-fake")
 	t.Cleanup(func() { _ = ln.Close() })
 	f := &fakeCompositor{
 		globals:  globals,

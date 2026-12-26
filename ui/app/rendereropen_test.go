@@ -16,7 +16,7 @@ import (
 )
 
 func TestTheGPUDeviceOpensOffTheLoopAndTheWindowsMoveToIt(t *testing.T) {
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	h := newPaintHarness(widget.NewSpacer(40, 30), 40, 30)
@@ -74,7 +74,7 @@ func TestTheGPUDeviceOpensOffTheLoopAndTheWindowsMoveToIt(t *testing.T) {
 }
 
 func TestARendererLandingAfterTheLoopEndedIsClosed(t *testing.T) {
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	a := &Application{anim: anim.NewClock(time.Now)}
@@ -107,7 +107,7 @@ func TestARendererLandingAfterTheLoopEndedIsClosed(t *testing.T) {
 }
 
 func TestAnEntranceWaitsForTheRendererToReachTheWindows(t *testing.T) {
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	h := newPaintHarness(widget.NewSpacer(40, 30), 40, 30)

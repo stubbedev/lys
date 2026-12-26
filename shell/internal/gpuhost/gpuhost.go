@@ -25,7 +25,7 @@ import (
 // node), is Absent; any other failure to open it fails.
 func Node(t testing.TB) (path string, dev uint64, d *gpu.Device) {
 	t.Helper()
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	nodes, err := filepath.Glob(drm.RenderNodeGlob)

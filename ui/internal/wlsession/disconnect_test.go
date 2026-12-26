@@ -20,7 +20,7 @@ import (
 // compositor needed. The caller must Close the session.
 func deadSocketSession(t *testing.T) *Session {
 	t.Helper()
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-dead")
+	ln := wltest.LoopbackDisplay(t, "wayland-dead")
 	d, err := wl.Connect("")
 	if err != nil {
 		ln.Close()
@@ -252,7 +252,7 @@ func TestEachSessionOwnsItsArena(t *testing.T) {
 // verdict was read. It returns the session and that write's error.
 func closedAfterVerdict(t *testing.T, verdict bool) (*Session, error) {
 	t.Helper()
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-verdict")
+	ln := wltest.LoopbackDisplay(t, "wayland-verdict")
 	d, err := wl.Connect("")
 	if err != nil {
 		ln.Close()

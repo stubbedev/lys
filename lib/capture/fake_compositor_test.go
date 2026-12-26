@@ -131,7 +131,7 @@ var (
 // WAYLAND_DISPLAY then names.
 func startFakeCompositor(t *testing.T) *fakeCompositor {
 	t.Helper()
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-capture-fake")
+	ln := wltest.LoopbackDisplay(t, "wayland-capture-fake")
 	f := newFakeCompositor(t)
 	done := make(chan struct{})
 	t.Cleanup(func() {

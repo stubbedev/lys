@@ -40,7 +40,7 @@ type compositor struct {
 
 func newCompositor(t *testing.T, offerCTM, offerGamma bool) *compositor {
 	t.Helper()
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-nightlight")
+	ln := wltest.LoopbackDisplay(t, "wayland-nightlight")
 	c := &compositor{
 		ln: ln, offerCTM: offerCTM, offerGam: offerGamma, gammaSize: 256, nextName: 100,
 		outputs: map[uint32]string{}, ctm: map[string][9]float64{},

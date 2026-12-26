@@ -28,7 +28,7 @@ import (
 // state a SIGKILLed compositor leaves. The caller must Close it.
 func deadPeerSession(t *testing.T) (*wlsession.Session, string) {
 	t.Helper()
-	ln, sock := wltest.LoopbackDisplay(t, "wayland-dead")
+	ln := wltest.LoopbackDisplay(t, "wayland-dead")
 	d, err := wl.Connect("")
 	if err != nil {
 		ln.Close()
@@ -36,7 +36,7 @@ func deadPeerSession(t *testing.T) (*wlsession.Session, string) {
 	}
 	ln.Close()
 	t.Cleanup(func() { _ = d.Context().Close() })
-	return sessionOn(d), sock
+	return sessionOn(d), ln.Addr().String()
 }
 
 // disconnectApp builds an Application over the dead session carrying
@@ -210,7 +210,7 @@ func TestDisconnectedEventCarriesUnderlyingError(t *testing.T) {
 // with its send lock held. Here the peer never answers, so a settle
 // would block on the roundtrip forever (#277).
 func TestRunPanicSkipsTheWireSettle(t *testing.T) {
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-panic")
+	ln := wltest.LoopbackDisplay(t, "wayland-panic")
 	t.Cleanup(func() { _ = ln.Close() })
 	d, err := wl.Connect("")
 	if err != nil {

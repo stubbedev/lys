@@ -30,7 +30,7 @@ func (f WireFrame) Word(i int) int32 {
 // cleanup.
 func WireServer(t *testing.T, display string) <-chan WireFrame {
 	t.Helper()
-	ln, _ := wltest.LoopbackDisplay(t, display)
+	ln := wltest.LoopbackDisplay(t, display)
 	t.Cleanup(func() { _ = ln.Close() })
 
 	frames := make(chan WireFrame, 64)

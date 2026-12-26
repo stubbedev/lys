@@ -40,7 +40,7 @@ func h264Modifiers(t *testing.T) []fourcc.Modifier {
 	if !gputest.Enabled() {
 		t.Skip("LYS_TEST_GPU is unset")
 	}
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	dev, err := gpu.Open(xdg.OS)

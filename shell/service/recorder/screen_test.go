@@ -344,7 +344,7 @@ func lastFrame(t *testing.T, path string, size image.Point) *image.RGBA {
 // with no video queue) is the defined ErrNoVideoEncoder, from the check
 // and from the encoder itself; one that does passes the check.
 func TestNoH264EncoderIsTheDefinedError(t *testing.T) {
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	d, err := gpu.Open(xdg.OS)

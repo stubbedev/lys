@@ -20,7 +20,7 @@ func (c *created) HandleZwpBufferParamsV1Created(ev wlr.ZwpBufferParamsV1Created
 }
 
 func TestServerCreatedBufferTakesReleaseHandlers(t *testing.T) {
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-wlr-test")
+	ln := wltest.LoopbackDisplay(t, "wayland-wlr-test")
 	t.Cleanup(func() { ln.Close() })
 	go func() {
 		if conn, err := ln.AcceptUnix(); err == nil {

@@ -60,7 +60,7 @@ func TestRendererModes(t *testing.T) {
 // pass repaints the window into one; under LYS_UI_RENDERER=gpu the
 // failure is the loop's error instead.
 func TestGPUFrameFailureFallsBackToCPU(t *testing.T) {
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	dev, err := gpu.Open(xdg.OS)
@@ -122,7 +122,7 @@ func TestGPUFrameFailureFallsBackToCPU(t *testing.T) {
 // compositor: one without linux-dmabuf sends the app to the CPU, or,
 // under LYS_UI_RENDERER=gpu, fails the reconnect.
 func TestReconnectReagreesRenderer(t *testing.T) {
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	for _, required := range []bool{false, true} {
@@ -192,7 +192,7 @@ func TestRefusedImportFallsBackToCPU(t *testing.T) {
 // main device no Vulkan device is fails, rather than opening another
 // GPU whose buffers the compositor cannot import (#365).
 func TestRendererOpensTheCompositorsDevice(t *testing.T) {
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	nodev := unix.Mkdev(1, 3) // /dev/null, a character device no GPU is
@@ -230,7 +230,7 @@ func TestRefusedImportIsLoggedAsARefusal(t *testing.T) {
 // On the GPU a reused buffer copies what it owes from the target
 // presented last, and the frame records only its own damage (#395).
 func TestGPUReusedBufferCopiesForward(t *testing.T) {
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	dev, err := gpu.Open(xdg.OS)
@@ -316,7 +316,7 @@ func TestForgetImage(t *testing.T) {
 // drawn nothing for a whole interval, keeps the timer running while it
 // draws, and trims it once, not on every tick.
 func TestGPUTrimWaitsForAnIdleDevice(t *testing.T) {
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	dev, err := gpu.Open(xdg.OS)
@@ -354,7 +354,7 @@ func TestGPUTrimWaitsForAnIdleDevice(t *testing.T) {
 }
 
 func TestAnApplicationThatDrewOnceAndWentIdleHoldsOnlyItsBuffersOnTheGPU(t *testing.T) {
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	dev, err := gpu.Open(xdg.OS)
@@ -510,7 +510,7 @@ func awaitPipelines(t *testing.T, dev *gpu.Device) {
 // with no session: the layouts it agrees on are the device's own.
 func openPreparedRenderer(t *testing.T) *gpuRenderer {
 	t.Helper()
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	probe, err := gpu.Open(xdg.OS)
@@ -610,7 +610,7 @@ func TestAWidgetFirstOpenedAndFirstClickedAwayBuildsNoPipelineInsideItsFrame(t *
 }
 
 func TestAGPUScrollMatchesAWholeRepaint(t *testing.T) {
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	dev, err := gpu.Open(xdg.OS)
@@ -690,7 +690,7 @@ func TestAGPUScrollMatchesAWholeRepaint(t *testing.T) {
 }
 
 func TestATargetIsAllocatedOffTheLoopAndLandsThroughIt(t *testing.T) {
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	dev, err := gpu.Open(xdg.OS)

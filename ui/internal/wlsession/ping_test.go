@@ -17,7 +17,7 @@ import (
 // serial, unprompted by any application hook. A client that never
 // pongs gets Hyprland's not-responding dialog mapped over it.
 func TestPingIsAnsweredWithPong(t *testing.T) {
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-ping")
+	ln := wltest.LoopbackDisplay(t, "wayland-ping")
 	defer ln.Close()
 	d, err := wl.Connect("")
 	if err != nil {

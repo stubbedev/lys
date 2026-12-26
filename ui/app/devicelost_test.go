@@ -38,7 +38,7 @@ type lossRig struct {
 
 func newLossRig(t *testing.T) *lossRig {
 	t.Helper()
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	rig := &lossRig{t: t, bar: widget.NewProgressBar(0), woke: make(chan struct{}, 8)}

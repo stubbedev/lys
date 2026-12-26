@@ -52,7 +52,7 @@ func callbackDones(ids []uint32) []byte {
 }
 
 func TestEventBurstCostsOneTickAndOneDraw(t *testing.T) {
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-burst")
+	ln := wltest.LoopbackDisplay(t, "wayland-burst")
 	defer ln.Close()
 	d, err := wl.Connect("")
 	if err != nil {

@@ -44,7 +44,7 @@ func (g *gpuFrames) Failed() bool { return g.failed }
 
 func openGPU(t *testing.T) *gpu.Device {
 	t.Helper()
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	dev, err := gpu.Open(xdg.OS)

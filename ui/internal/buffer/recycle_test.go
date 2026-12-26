@@ -22,7 +22,7 @@ type dmabufRig struct {
 
 func newDmabufRig(t *testing.T) *dmabufRig {
 	t.Helper()
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	dev, err := gpu.Open(xdg.OS)

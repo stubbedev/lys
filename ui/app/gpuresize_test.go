@@ -106,7 +106,7 @@ func newDragRig(t *testing.T, w, hgt int) *dragRig {
 
 func newDragRigOf(t *testing.T, root widget.Widget, w, hgt int) *dragRig {
 	t.Helper()
-	if _, err := gputest.SetupTest(t); err != nil {
+	if err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	dev, err := gpu.Open(xdg.OS)

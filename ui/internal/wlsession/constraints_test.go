@@ -61,7 +61,7 @@ func TestPointerConstraintLifecycle(t *testing.T) {
 }
 
 func TestConstraintRequestsBuildTheirOwnKind(t *testing.T) {
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-constraint-requests")
+	ln := wltest.LoopbackDisplay(t, "wayland-constraint-requests")
 	t.Cleanup(func() { _ = ln.Close() })
 	d, err := wl.Connect("")
 	if err != nil {

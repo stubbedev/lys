@@ -18,9 +18,9 @@ func TestParseModeRefusesAnUnknownDevice(t *testing.T) {
 		}
 	}
 	t.Setenv("LYS_TEST_GPU", "nvidia")
-	required, err := SetupTest(t)
-	if err == nil || err.Error() != `gputest: LYS_TEST_GPU="nvidia", want lavapipe or host` || !required {
-		t.Errorf("Setup with LYS_TEST_GPU=nvidia: required %v, %v", required, err)
+	err := SetupTest(t)
+	if err == nil || err.Error() != `gputest: LYS_TEST_GPU="nvidia", want lavapipe or host` {
+		t.Errorf("Setup with LYS_TEST_GPU=nvidia: %v", err)
 	}
 }
 
@@ -62,9 +62,9 @@ func TestHostModeFailsWhenTheLoaderIsPinnedToLavapipe(t *testing.T) {
 	}
 	t.Setenv("LYS_TEST_GPU", "host")
 	t.Setenv(vkenv.DriverFiles, icd)
-	required, err := SetupTest(t)
-	if !required || err == nil {
-		t.Fatalf("host mode pinned to %s: required %v, %v, want a failure", icd, required, err)
+	err := SetupTest(t)
+	if err == nil {
+		t.Fatalf("host mode pinned to %s: no failure", icd)
 	}
 	for _, want := range []string{"only devices on the CPU: llvmpipe", vkenv.DriverFiles + "=" + icd, "run host mode without"} {
 		if !strings.Contains(err.Error(), want) {
@@ -79,7 +79,7 @@ func TestHostModeOpensADeviceOffTheCPU(t *testing.T) {
 	if os.Getenv("LYS_TEST_GPU") != "host" {
 		t.Skip("LYS_TEST_GPU is not host")
 	}
-	if _, err := SetupTest(t); err != nil {
+	if err := SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
 	devices, err := enumerate()

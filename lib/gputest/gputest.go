@@ -50,23 +50,20 @@ func parseMode(v string) (mode, error) {
 // LYS_TEST_GPU asks for, and at the validation layer when
 // LYS_TEST_VULKAN_LAYERS names the directory of its manifest (the
 // dev shell does): any error the layer finds stops the test with a
-// SIGTRAP at the offending call, after logging it. required is whether
-// a missing device fails the test rather than skipping it. In host
-// mode it fails unless the loader offers a device that is not on the
-// CPU: a session that points the loader at lavapipe would otherwise
-// run every host test on llvmpipe.
-func Setup(setenv func(key, value string) error) (required bool, err error) {
-	v := os.Getenv(Env)
-	m, err := parseMode(v)
-	required = v != ""
+// SIGTRAP at the offending call, after logging it. In host mode it
+// fails unless the loader offers a device that is not on the CPU: a
+// session that points the loader at lavapipe would otherwise run every
+// host test on llvmpipe.
+func Setup(setenv func(key, value string) error) error {
+	m, err := parseMode(os.Getenv(Env))
 	if err != nil {
-		return required, err
+		return err
 	}
 	env := [][2]string{{xdg.CacheHomeEnv, filepath.Join(os.TempDir(), "lys-gputest-cache")}}
 	if m == lavapipe {
 		icd := os.Getenv("LYS_TEST_LAVAPIPE")
 		if icd == "" {
-			return required, errors.New(Env + "=lavapipe without LYS_TEST_LAVAPIPE (the dev shell sets it)")
+			return errors.New(Env + "=lavapipe without LYS_TEST_LAVAPIPE (the dev shell sets it)")
 		}
 		env = append(env, [2]string{vkenv.DriverFiles, icd})
 	}
@@ -79,17 +76,17 @@ func Setup(setenv func(key, value string) error) (required bool, err error) {
 	}
 	for _, kv := range env {
 		if err := setenv(kv[0], kv[1]); err != nil {
-			return required, fmt.Errorf("gputest: setting %s: %w", kv[0], err)
+			return fmt.Errorf("gputest: setting %s: %w", kv[0], err)
 		}
 	}
 	if m == host {
-		return required, hostOffersAGPU()
+		return hostOffersAGPU()
 	}
-	return required, nil
+	return nil
 }
 
 // SetupTest is Setup for t alone, through t.Setenv.
-func SetupTest(t testing.TB) (required bool, err error) {
+func SetupTest(t testing.TB) error {
 	return Setup(func(key, value string) error {
 		t.Setenv(key, value)
 		return nil

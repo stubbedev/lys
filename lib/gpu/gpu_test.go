@@ -24,7 +24,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if _, err := gputest.Setup(os.Setenv); err != nil {
+	if err := gputest.Setup(os.Setenv); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

@@ -115,7 +115,7 @@ func TestHyprInstanceDirPrefersTheEnvAndThenTheOnlyLiveOne(t *testing.T) {
 
 func fakeHyprControl(t *testing.T, reply string) (string, <-chan string) {
 	t.Helper()
-	ln, sock := wltest.LoopbackDisplay(t, "ctl-sock")
+	ln := wltest.LoopbackDisplay(t, "ctl-sock")
 	requests := make(chan string, 1)
 	go func() {
 		conn, err := ln.AcceptUnix()
@@ -128,7 +128,7 @@ func fakeHyprControl(t *testing.T, reply string) (string, <-chan string) {
 		requests <- string(buf[:n])
 		_, _ = conn.Write([]byte(reply + "\n"))
 	}()
-	return sock, requests
+	return ln.Addr().String(), requests
 }
 
 func TestHyprControlCommandRoundTripsOneRequest(t *testing.T) {

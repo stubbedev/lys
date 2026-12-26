@@ -70,7 +70,7 @@ func TestKeymapEventsLeaveNoDescriptorBehind(t *testing.T) {
 		{"a seat without a keymap", keymapFormatNone, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ln, _ := wltest.LoopbackDisplay(t, "wayland-vinput-keymap")
+			ln := wltest.LoopbackDisplay(t, "wayland-vinput-keymap")
 			defer func() { _ = ln.Close() }()
 			d, err := wl.Connect("")
 			if err != nil {

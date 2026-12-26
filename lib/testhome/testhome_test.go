@@ -425,7 +425,7 @@ func TestTheGuardFailsASystemBusThatAnswers(t *testing.T) {
 }
 
 func TestTheGuardFailsACompositorThatAnswers(t *testing.T) {
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-host")
+	ln := wltest.LoopbackDisplay(t, "wayland-host")
 	defer func() { _ = ln.Close() }()
 	errs := guard(t)
 	if len(errs) != 2 || !strings.Contains(errs[0], "names a display") || !strings.Contains(errs[1], "a compositor answers at wayland-host") {

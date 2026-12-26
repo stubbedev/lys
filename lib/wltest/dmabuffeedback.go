@@ -54,7 +54,7 @@ const (
 // tranches until SetFeedback changes them.
 func NewDmabufFeedback(t *testing.T, device uint64, tranches ...FeedbackTranche) *DmabufFeedback {
 	t.Helper()
-	ln, _ := LoopbackDisplay(t, "wayland-dmabuf-feedback")
+	ln := LoopbackDisplay(t, "wayland-dmabuf-feedback")
 	f := &DmabufFeedback{t: t, ifaces: map[uint32]string{1: "wl_display"}, device: device, tranches: tranches}
 	done := make(chan struct{})
 	t.Cleanup(func() {

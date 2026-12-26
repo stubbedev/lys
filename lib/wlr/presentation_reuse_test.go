@@ -64,7 +64,7 @@ func (p *presentationPeer) present(t *testing.T, id uint32) {
 
 func TestAllocBudgetPresentationFeedback(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
-	ln, _ := wltest.LoopbackDisplay(t, "wayland-presentation-test")
+	ln := wltest.LoopbackDisplay(t, "wayland-presentation-test")
 	t.Cleanup(func() { ln.Close() })
 	disp, err := wl.Connect("")
 	if err != nil {
