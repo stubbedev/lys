@@ -612,11 +612,11 @@ func (s *Service) Receive(r Request) uint32 {
 		}
 	case replaced:
 		s.total--
-		s.owners[n.ID] = r.AppName
-	default:
-		s.owners[n.ID] = r.AppName
 	}
 	s.addPopupLocked(n)
+	if n.Transient && holds(s.popups, id) {
+		s.owners[id] = r.AppName
+	}
 	s.persistUnlock(func(st *Store) {
 		switch {
 		case !n.Transient:
@@ -902,7 +902,7 @@ func (s *Service) InvokeAction(id uint32, key, token string) {
 // DismissPopup hides a popup, keeping the notification in the history.
 func (s *Service) DismissPopup(id uint32) {
 	s.mu.Lock()
-	dropped := s.dropPopupLocked(id)
+	dropped := s.endPopupLocked(id)
 	s.mu.Unlock()
 	if dropped {
 		s.notify(Event{Kind: EventPopups, ID: id})
@@ -934,7 +934,7 @@ func (s *Service) ReleasePopup(id uint32) {
 		return
 	}
 	if t.duration <= 0 {
-		dropped := s.dropPopupLocked(id)
+		dropped := s.endPopupLocked(id)
 		s.mu.Unlock()
 		if dropped {
 			s.notify(Event{Kind: EventPopups, ID: id})
@@ -960,13 +960,28 @@ func (s *Service) startPopupTimerLocked(id uint32, d time.Duration) {
 			s.mu.Unlock()
 			return
 		}
-		dropped := s.dropPopupLocked(id)
+		dropped := s.endPopupLocked(id)
 		s.mu.Unlock()
 		if dropped {
 			s.notify(Event{Kind: EventPopups, ID: id})
 		}
 	})
 	s.timers[id] = t
+}
+
+func holds(list []*Notification, id uint32) bool {
+	return slices.ContainsFunc(list, func(n *Notification) bool { return n.ID == id })
+}
+
+// endPopupLocked removes a popup nothing shows again, and forgets the
+// owner of one the history's window does not hold: a transient
+// notification is known only while it shows. It reports whether the popup
+// was on the list. The caller holds mu.
+func (s *Service) endPopupLocked(id uint32) bool {
+	if !holds(s.recent, id) {
+		delete(s.owners, id)
+	}
+	return s.dropPopupLocked(id)
 }
 
 // dropPopupLocked removes a popup and its countdown, reporting whether
