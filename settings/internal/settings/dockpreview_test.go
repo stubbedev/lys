@@ -12,7 +12,7 @@ import (
 
 func dockPagePreview(t *testing.T, p *settingsPage) *dockPreview {
 	t.Helper()
-	previews := treetest.All[*dockPreview](p)
+	previews := partsIn[*dockPreview](p)
 	if len(previews) != 1 {
 		t.Fatalf("the dock page holds %d dock previews, want one", len(previews))
 	}
@@ -27,12 +27,12 @@ type previewedEntry struct {
 func previewedDock(t *testing.T, p *settingsPage) (*widget.Box, []previewedEntry) {
 	t.Helper()
 	preview := dockPagePreview(t, p)
-	panels := treetest.WithClass(preview, "dock")
+	panels := treetest.WithClass(preview.widget(), "dock")
 	if len(panels) != 1 {
-		t.Fatalf("the preview shows %v instead of one dock", treetest.Labels(preview))
+		t.Fatalf("the preview shows %v instead of one dock", treetest.Labels(preview.widget()))
 	}
 	var out []previewedEntry
-	for _, e := range treetest.All[*dockview.TaskButton](preview) {
+	for _, e := range treetest.All[*dockview.TaskButton](preview.widget()) {
 		out = append(out, previewedEntry{icon: e.Icon(), name: e.TooltipText(), running: e.HasClass("running")})
 	}
 	return panels[0].(*widget.Box), out
@@ -75,11 +75,11 @@ func TestADisabledDockPreviewsThatNothingShows(t *testing.T) {
 	k := testKit(t, "dock:\n  enabled: false\n  pinned: [firefox]\n")
 	p := buildPage(k, dockPage(nil))
 	preview := dockPagePreview(t, p)
-	if docks := treetest.WithClass(preview, "dock"); len(docks) != 0 {
+	if docks := treetest.WithClass(preview.widget(), "dock"); len(docks) != 0 {
 		t.Error("a disabled dock still previews its panel")
 	}
-	if want := locale.T().Get("settings-dock-preview-off"); !slices.Contains(treetest.Labels(preview), want) {
-		t.Errorf("the preview says %v, want %q", treetest.Labels(preview), want)
+	if want := locale.T().Get("settings-dock-preview-off"); !slices.Contains(treetest.Labels(preview.widget()), want) {
+		t.Errorf("the preview says %v, want %q", treetest.Labels(preview.widget()), want)
 	}
 	set(t, k, p, "dock.enabled", true)
 	previewedDock(t, p)

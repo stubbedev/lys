@@ -16,8 +16,8 @@ import (
 // them.
 func TestTheBarLayoutsZonesShareOneWidthAndItsTabsTheirPlusHeight(t *testing.T) {
 	win := laidOutPage(t, "", "bar", sweepW)
-	c := treetest.First[*layoutEditor](t, win.page)
-	zones := treetest.WithClass(c, "layout-zone")
+	c := firstPart[*layoutEditor](t, win.page)
+	zones := treetest.WithClass(c.widget(), "layout-zone")
 	if len(zones) != zoneCount {
 		t.Fatalf("the layout shows %d zones", len(zones))
 	}
@@ -31,7 +31,7 @@ func TestTheBarLayoutsZonesShareOneWidthAndItsTabsTheirPlusHeight(t *testing.T) 
 			break
 		}
 	}
-	add := treetest.Button(t, c, locale.T().Get("settings-layout-add")).Bounds()
+	add := treetest.Button(t, c.widget(), locale.T().Get("settings-layout-add")).Bounds()
 	if tabs := c.tabs.Bounds(); tabs.H != add.H {
 		t.Errorf("the display tabs are %dpx tall beside a %dpx +", tabs.H, add.H)
 	}
@@ -45,8 +45,8 @@ func TestTheBarLayoutsZonesShareOneWidthAndItsTabsTheirPlusHeight(t *testing.T) 
 // own, no card.
 func TestTheBarLayoutsGroupsAreHeadedCards(t *testing.T) {
 	win := laidOutPage(t, "bar:\n  layout:\n    - monitor: '*'\n      left: [{name: sys, modules: [cpu, ram]}, battery, network]\n      right: [{name: status, modules: [battery, bluetooth, network, audio, notifications]}]\n", "bar", sweepW)
-	c := treetest.First[*layoutEditor](t, win.page)
-	groups := treetest.WithClass(c, layoutGroupClass)
+	c := firstPart[*layoutEditor](t, win.page)
+	groups := treetest.WithClass(c.widget(), layoutGroupClass)
 	if len(groups) != 2 {
 		t.Fatalf("the layout shows %d groups, want the two it names", len(groups))
 	}
@@ -64,7 +64,7 @@ func TestTheBarLayoutsGroupsAreHeadedCards(t *testing.T) {
 	if r.H <= r.W/2 {
 		t.Fatalf("the status group is %dx%d, too short to tell a card from a pill", r.W, r.H)
 	}
-	zone := treetest.WithClass(c, "layout-zone")[zoneRight]
+	zone := treetest.WithClass(c.widget(), "layout-zone")[zoneRight]
 	at := zone.(widget.Boundser).Bounds()
 	side := paintedAt(zone, at, r.X+2, r.Y+r.H/2)
 	if corner := paintedAt(zone, at, r.X+4, r.Y+4); corner != side {
@@ -80,7 +80,7 @@ func TestTheBarLayoutsGroupsAreHeadedCards(t *testing.T) {
 // side stacks them, each label over its control.
 func TestTheBarLayoutsShowSwitchIsNamedAndLabelled(t *testing.T) {
 	win := laidOutPage(t, "", "bar", sweepW)
-	c := treetest.First[*layoutEditor](t, win.page)
+	c := firstPart[*layoutEditor](t, win.page)
 	want := locale.T().Get("settings-layout-show-label")
 	switches := treetest.All[*widget.Switch](c.header)
 	if len(switches) != 1 {
@@ -111,8 +111,8 @@ func TestTheBarLayoutsShowSwitchIsNamedAndLabelled(t *testing.T) {
 // on the name entry, at the card's end.
 func TestABarLayoutGroupsDismissStandsOnItsTitleLine(t *testing.T) {
 	win := laidOutPage(t, "bar:\n  layout:\n    - monitor: '*'\n      right: [{name: status, modules: [battery, bluetooth, network, audio, notifications]}]\n", "bar", sweepW)
-	c := treetest.First[*layoutEditor](t, win.page)
-	group := treetest.WithClass(c, layoutGroupClass)[0].(*widget.Chip)
+	c := firstPart[*layoutEditor](t, win.page)
+	group := treetest.WithClass(c.widget(), layoutGroupClass)[0].(*widget.Chip)
 	name := treetest.First[*widget.Entry](t, group).Bounds()
 	dismiss := treetest.Button(t, group, chipRemoveName(locale.T())("status")).Bounds()
 	members := boundsOf(treetest.WithClass(group, "layout-group-members")[0])

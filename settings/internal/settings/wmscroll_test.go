@@ -12,7 +12,7 @@ import (
 
 func presetsOf(t *testing.T, p *settingsPage) *columnPresets {
 	t.Helper()
-	c, ok := rowOf(t, p, columnPresetsPath).ctl.(*columnPresets)
+	c, ok := partAt[*columnPresets](rowOf(t, p, columnPresetsPath).ctl.widget())
 	if !ok {
 		t.Fatalf("the %s row holds %T, want the width cards", columnPresetsPath, rowOf(t, p, columnPresetsPath).ctl)
 	}
@@ -98,7 +98,7 @@ func TestAColumnWidthLysWMWouldRefuseIsNamedNotDrawn(t *testing.T) {
 func TestTheLayoutIsPickedFromPictures(t *testing.T) {
 	k := lysWMKit(t, "")
 	p := layoutPage(t, k, "wm-tiling")
-	cards, ok := rowOf(t, p, "layout").ctl.(*choiceCards)
+	cards, ok := partAt[*choiceCards](rowOf(t, p, "layout").ctl.widget())
 	if !ok {
 		t.Fatalf("the layout row holds %T, want picture cards", rowOf(t, p, "layout").ctl)
 	}
@@ -115,7 +115,7 @@ func TestTheLayoutIsPickedFromPictures(t *testing.T) {
 func TestAColumnWidthCardStandsAsAChoiceCard(t *testing.T) {
 	win := laidOutPage(t, "", "wm-tiling", sweepW)
 	choice := treetest.First[*choiceCard](t, win.page).Bounds()
-	c := treetest.First[*columnPresets](t, win.page)
+	c := firstPart[*columnPresets](t, win.page)
 	cards := c.cards.Children()
 	if len(cards) == 0 {
 		t.Fatal("no column width card")

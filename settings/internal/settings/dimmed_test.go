@@ -27,13 +27,13 @@ func TestARowOffItsSwitchDimsItsText(t *testing.T) {
 	if dependent == nil || governing == nil {
 		t.Fatal("the Dock page has no Show Dock or Icon Size row")
 	}
-	if widget.IsEnabled(dependent) {
+	if widget.IsEnabled(dependent.widget()) {
 		t.Fatal("Icon Size is enabled with the dock off")
 	}
-	card := backgroundBehind(dependent)
+	card := backgroundBehind(dependent.widget())
 	strength := func(l *widget.Label) float64 { return contrastOf(over(widget.CascadeColor(l), card), card) }
 	off := map[string]float64{}
-	labels := treetest.All[*widget.Label](dependent)
+	labels := treetest.All[*widget.Label](dependent.widget())
 	for _, l := range labels {
 		off[l.Text()] = strength(l)
 	}
@@ -42,7 +42,7 @@ func TestARowOffItsSwitchDimsItsText(t *testing.T) {
 	}
 	layOut(win, sweepW)
 	paint(win.root, sweepW, windowHeight)
-	if !widget.IsEnabled(dependent) {
+	if !widget.IsEnabled(dependent.widget()) {
 		t.Fatal("Icon Size stays disabled with the dock on")
 	}
 	dimmed := 0

@@ -16,7 +16,7 @@ const notificationPreviewScreenH = 240
 // wallpaper, where popup-position puts it, showing the notification Send
 // test notification sends.
 func notificationPreview(k *kit) widget.Widget {
-	return newLivePreview(k, "settings-notification-preview", drawNotificationOnScreen)
+	return newLivePreview(k, "settings-notification-preview", drawNotificationOnScreen).widget()
 }
 
 func drawNotificationOnScreen(k *kit, cfg *config.Config, font render.Font) widget.Widget {

@@ -34,17 +34,18 @@ func enumLabels(meta config.FieldMeta) []string {
 // reading "Inherited" while unset, a value typed or stepped (from the
 // fallback) setting it, and emptying it inheriting again.
 type optionalNumber struct {
-	*widget.SpinButton
+	onSpin
 	k    *kit
 	slot slot[float64]
 }
 
 func newOptionalNumber(k *kit, s slot[float64], r spinRange, fallback float64) *optionalNumber {
-	c := &optionalNumber{SpinButton: k.spinButton(r), k: k, slot: s}
-	c.SetOptional(locale.T().Get("settings-inherited"))
-	c.SetValue(fallback)
-	c.OnValueChanged = func(v float64) { c.slot.commit(c, v) }
-	c.OnCleared = func() { c.slot.clear(c) }
+	c := &optionalNumber{k: k, slot: s}
+	c.root = rootSpin{k.spinButton(r), owned{c}}
+	c.root.SetOptional(locale.T().Get("settings-inherited"))
+	c.root.SetValue(fallback)
+	c.root.OnValueChanged = func(v float64) { c.slot.commit(c, v) }
+	c.root.OnCleared = func() { c.slot.clear(c) }
 	c.refresh()
 	return c
 }
@@ -53,14 +54,14 @@ func newOptionalNumber(k *kit, s slot[float64], r spinRange, fallback float64) *
 // (controlFit).
 func (c *optionalNumber) spin() {}
 
-func (c *optionalNumber) spinButton() *widget.SpinButton { return c.SpinButton }
+func (c *optionalNumber) spinButton() *widget.SpinButton { return c.root.SpinButton }
 
 func (c *optionalNumber) refresh() {
 	if n, ok := c.slot.held(); ok {
-		c.SetValue(n)
+		c.root.SetValue(n)
 		return
 	}
-	c.Clear()
+	c.root.Clear()
 }
 
 // Size modes (editors/size).
@@ -131,7 +132,7 @@ const (
 // spin. Switching the mode converts the value through the base (a
 // scale of base rem), so the size stays put.
 type sizeEditor struct {
-	*reflow
+	onOwn[*reflow]
 	k      *kit
 	slot   slot[config.Size]
 	basePx float64
@@ -157,8 +158,8 @@ type sizeEditor struct {
 
 func newSizeEditor(k *kit, s slot[config.Size], baseRem float64) *sizeEditor {
 	c := newSizeParts(k, s, baseRem)
-	c.add(c.mode, false, widget.AlignCenter)
-	c.add(c.field, false, widget.AlignCenter)
+	c.root.add(c.mode, false, widget.AlignCenter)
+	c.root.add(c.field, false, widget.AlignCenter)
 	c.refresh()
 	return c
 }
@@ -178,8 +179,8 @@ func newSizeSliderEditor(k *kit, s slot[config.Size], baseRem, loPx, hiPx float6
 		c.spin.SetValue(v)
 		c.commit()
 	}
-	c.add(c.mode, false, widget.AlignCenter)
-	c.add(c.slide, true, widget.AlignFill)
+	c.root.add(c.mode, false, widget.AlignCenter)
+	c.root.add(c.slide, true, widget.AlignFill)
 	c.refresh()
 	return c
 }
@@ -188,7 +189,8 @@ func newSizeSliderEditor(k *kit, s slot[config.Size], baseRem, loPx, hiPx float6
 // placed.
 func newSizeParts(k *kit, s slot[config.Size], baseRem float64) *sizeEditor {
 	t := locale.T()
-	c := &sizeEditor{reflow: newReflow(widget.Current().Spacing), k: k, slot: s, basePx: baseRem * remBasePx}
+	c := &sizeEditor{k: k, slot: s, basePx: baseRem * remBasePx}
+	c.setRoot(newReflow(widget.Current().Spacing), c)
 	c.mode = newChoicePick(k, []string{t.Get("settings-size-scale"), t.Get("settings-size-px")}, sizeScale)
 	c.spin = k.spinButton(spinRange{hi: maxPixels, step: hundredths.step(), digits: hundredths.digits()})
 	c.unit = k.label("")

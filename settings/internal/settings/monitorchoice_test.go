@@ -13,12 +13,12 @@ import (
 func TestTheOsdDisplayIsThePrimaryOrATileChosen(t *testing.T) {
 	k := testKit(t, "")
 	mgr := fakeHeads(k, []outputs.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
-	c, ok := fieldControl(k, k.store, pageRow(t, "osd", "osd.monitor")).(*monitorChoice)
+	c, ok := partAt[*monitorChoice](fieldControl(k, k.store, pageRow(t, "osd", "osd.monitor")).widget())
 	if !ok {
 		t.Fatal("osd.monitor is no display picker")
 	}
-	if !c.follow.On() || c.picker.Visible() || c.note.Visible() {
-		t.Fatalf("by default primary is followed %v, tiles shown %v, note shown %v", c.follow.On(), c.picker.Visible(), c.note.Visible())
+	if !c.follow.On() || c.picker.Visible() || c.note.root.Visible() {
+		t.Fatalf("by default primary is followed %v, tiles shown %v, note shown %v", c.follow.On(), c.picker.Visible(), c.note.root.Visible())
 	}
 	c.follow.SetOn(false)
 	if got := k.store.value("osd.monitor"); got != "DP-1" {
@@ -44,21 +44,21 @@ func TestTheOsdDisplayIsThePrimaryOrATileChosen(t *testing.T) {
 func TestADisplayChosenButNotConnectedIsSaid(t *testing.T) {
 	k := testKit(t, "modules:\n  notifications:\n    popup-monitor: DP-9\n")
 	fakeHeads(k, []outputs.Head{head("DP-1", 0)}, nil)
-	c := fieldControl(k, k.store, pageRow(t, "notifications", "modules.notifications.popup-monitor")).(*monitorChoice)
+	c := mustPartAt[*monitorChoice](fieldControl(k, k.store, pageRow(t, "notifications", "modules.notifications.popup-monitor")).widget())
 	want := locale.T().Get("settings-monitor-away", i18n.Str("name", "DP-9"))
-	if c.follow.On() || !c.note.Visible() || c.note.kind != stateUnavailable || c.note.Text() != want || c.picker.isSelected("DP-1") {
-		t.Fatalf("following %v, note %v %q, DP-1 chosen %v", c.follow.On(), c.note.Visible(), c.note.Text(), c.picker.isSelected("DP-1"))
+	if c.follow.On() || !c.note.root.Visible() || c.note.kind != stateUnavailable || c.note.Text() != want || c.picker.isSelected("DP-1") {
+		t.Fatalf("following %v, note %v %q, DP-1 chosen %v", c.follow.On(), c.note.root.Visible(), c.note.Text(), c.picker.isSelected("DP-1"))
 	}
 	c.picker.handles[0].KeyAction(widget.KeyEnter, 0)
-	if got := k.store.value("modules.notifications.popup-monitor"); got != "DP-1" || c.note.Visible() {
-		t.Errorf("choosing DP-1 stored %v, the note still shown %v", got, c.note.Visible())
+	if got := k.store.value("modules.notifications.popup-monitor"); got != "DP-1" || c.note.root.Visible() {
+		t.Errorf("choosing DP-1 stored %v, the note still shown %v", got, c.note.root.Visible())
 	}
 }
 
 func TestTheLauncherFollowsTheFocusedDisplayUntilOneIsNamed(t *testing.T) {
 	k := testKit(t, "")
 	fakeHeads(k, []outputs.Head{head("eDP-1", 0)}, nil)
-	c := fieldControl(k, k.store, pageRow(t, "launcher", "launcher.monitor")).(*monitorChoice)
+	c := mustPartAt[*monitorChoice](fieldControl(k, k.store, pageRow(t, "launcher", "launcher.monitor")).widget())
 	if !c.follow.On() || c.follow.AccessibleName() != locale.T().Get("settings-monitor-focused") {
 		t.Fatalf("the launcher follows %v under %q", c.follow.On(), c.follow.AccessibleName())
 	}
@@ -76,9 +76,9 @@ func TestWithoutADisplayToNameTheSwitchStaysOnAndSaysWhy(t *testing.T) {
 	k := testKit(t, "")
 	fakeHeads(k, nil, errors.New("no output manager"))
 	k.lists[listMonitors] = fixed()
-	c := fieldControl(k, k.store, pageRow(t, "osd", "osd.monitor")).(*monitorChoice)
-	if !c.follow.On() || widget.IsEnabled(c.follow) || !c.note.Visible() || c.note.kind != stateEmpty || c.note.Text() != locale.T().Get("settings-monitors-none") {
-		t.Errorf("with no display the switch is on %v, enabled %v, the note %v %q", c.follow.On(), widget.IsEnabled(c.follow), c.note.Visible(), c.note.Text())
+	c := mustPartAt[*monitorChoice](fieldControl(k, k.store, pageRow(t, "osd", "osd.monitor")).widget())
+	if !c.follow.On() || widget.IsEnabled(c.follow) || !c.note.root.Visible() || c.note.kind != stateEmpty || c.note.Text() != locale.T().Get("settings-monitors-none") {
+		t.Errorf("with no display the switch is on %v, enabled %v, the note %v %q", c.follow.On(), widget.IsEnabled(c.follow), c.note.root.Visible(), c.note.Text())
 	}
 }
 
@@ -95,7 +95,7 @@ func TestADisplayFieldRefusesAFollowValueItDoesNotTake(t *testing.T) {
 func TestThemingFollowsTheFirstDisplayUntilOneIsNamed(t *testing.T) {
 	k := testKit(t, "")
 	fakeHeads(k, []outputs.Head{head("eDP-1", 0), head("DP-1", 1920)}, nil)
-	c := fieldControl(k, k.store, pageRow(t, "theme", "styling.theming-monitor")).(*monitorChoice)
+	c := mustPartAt[*monitorChoice](fieldControl(k, k.store, pageRow(t, "theme", "styling.theming-monitor")).widget())
 	if !c.follow.On() || c.follow.AccessibleName() != locale.T().Get("settings-monitor-first") {
 		t.Fatalf("theming follows %v under %q", c.follow.On(), c.follow.AccessibleName())
 	}

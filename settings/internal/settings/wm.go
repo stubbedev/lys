@@ -286,7 +286,8 @@ type wmStatus struct {
 
 func newWMStatus(k *kit, w *wmBackend) *wmStatus {
 	s := &wmStatus{inlineState: k.inlineState(), w: w}
-	s.AddClass("wm-status")
+	s.root.claim(s)
+	s.root.AddClass("wm-status")
 	s.refresh()
 	return s
 }

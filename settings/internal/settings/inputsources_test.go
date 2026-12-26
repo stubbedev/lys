@@ -27,7 +27,7 @@ func inputSources(t *testing.T, k *kit, w *wmBackend) control {
 
 func TestInputSourcesAreAListOfLayoutsThatKeepsTheVariantsAligned(t *testing.T) {
 	k, w, _, files := wmKit(t, "input:\n  keyboard:\n    layout: us,dk\n    variant: \",nodeadkeys\"\n")
-	c, ok := inputSources(t, k, w).(*choiceListEditor[string])
+	c, ok := partAt[*choiceListEditor[string]](inputSources(t, k, w).widget())
 	if !ok {
 		t.Fatal("the layouts are not a list of input sources")
 	}
@@ -35,7 +35,7 @@ func TestInputSourcesAreAListOfLayoutsThatKeepsTheVariantsAligned(t *testing.T) 
 	if got := c.values(); !slices.Equal(got, []string{"us", "dk(nodeadkeys)"}) {
 		t.Fatalf("rows %v", got)
 	}
-	if !containsLabel(c, "Danish (no dead keys)") {
+	if !containsLabel(c.widget(), "Danish (no dead keys)") {
 		t.Error("a source does not read as its name")
 	}
 	p := openAdd(t, c)
@@ -63,7 +63,7 @@ func TestInputSourcesAreAListOfLayoutsThatKeepsTheVariantsAligned(t *testing.T) 
 func TestSourcesThatDoNotPairUpAreShownAsWrittenAndKept(t *testing.T) {
 	const yaml = "input:\n  keyboard:\n    layout: us\n    variant: \"intl,nodeadkeys\"\n"
 	k, w, _, files := wmKit(t, yaml)
-	c, ok := inputSources(t, k, w).(*misalignedSources)
+	c, ok := partAt[*misalignedSources](inputSources(t, k, w).widget())
 	if !ok {
 		t.Fatal("misaligned layouts and variants are read as a list")
 	}

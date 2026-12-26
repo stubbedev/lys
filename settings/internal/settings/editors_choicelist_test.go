@@ -15,7 +15,7 @@ import (
 
 func choiceList(t *testing.T, k *kit, page, path string) *choiceListEditor[string] {
 	t.Helper()
-	c, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*choiceListEditor[string])
+	c, ok := partAt[*choiceListEditor[string]](fieldControl(k, k.store, pageRow(t, page, path)).widget())
 	if !ok {
 		t.Fatalf("%s is not picked from a list", path)
 	}
@@ -37,20 +37,20 @@ func openAdd(t *testing.T, c *choiceListEditor[string]) *searchPicker {
 
 func TestAScriptModeNamesItsExecutableFile(t *testing.T) {
 	k := testKit(t, "launcher:\n  scripts:\n    notes: ~/bin/notes\n")
-	c, ok := fieldControl(k, k.store, pageRow(t, "launcher-modes", "launcher.scripts")).(*listEditor[pair])
+	c, ok := partAt[*listEditor[pair]](fieldControl(k, k.store, pageRow(t, "launcher-modes", "launcher.scripts")).widget())
 	if !ok || len(c.items) != 1 {
 		t.Fatalf("the scripts are not a list of name and file: %T", fieldControl(k, k.store, pageRow(t, "launcher-modes", "launcher.scripts")))
 	}
-	file, ok := c.items[0].(mapItem).editor.(*fileEditor)
+	file, ok := partAt[*fileEditor](mustPartAt[*mapItem](c.items[0].widget()).editor)
 	if !ok {
-		t.Fatalf("the executable is a %T, not a file picker", c.items[0].(mapItem).editor)
+		t.Fatalf("the executable is a %T, not a file picker", mustPartAt[*mapItem](c.items[0].widget()).editor)
 	}
-	file.entry.OnActivate("~/bin/notes2")
+	file.entry.root.OnActivate("~/bin/notes2")
 	if got := k.store.value("launcher.scripts"); !reflect.DeepEqual(got, map[string]any{"notes": "~/bin/notes2"}) {
 		t.Errorf("stored %v", got)
 	}
 	c.end.add.OnClick()
-	c.items[1].(mapItem).editor.(*fileEditor).entry.OnActivate("~/bin/orphan")
+	mustPartAt[*fileEditor](mustPartAt[*mapItem](c.items[1].widget()).editor).entry.root.OnActivate("~/bin/orphan")
 	if got, _ := k.store.value("launcher.scripts").(map[string]any); len(got) != 1 {
 		t.Errorf("a script without a mode name was written: %v", got)
 	}
@@ -64,10 +64,10 @@ func TestAppCategoriesArePickedFromTheMainOnesAndTheInstalledApps(t *testing.T) 
 	put(t, filepath.Join(os.Getenv(xdg.DataHomeEnv), "applications", "gimp.desktop"), "[Desktop Entry]\nType=Application\nExec=true\nName=GIMP\nCategories=Graphics;RasterGraphics;\n")
 	k := testKit(t, "launcher:\n  drun:\n    categories: [Office, X-Unlisted]\n")
 	c := choiceList(t, k, "launcher-modes", "launcher.drun.categories")
-	if !containsLabel(c, locale.T().Get("settings-desktop-category-office")) {
+	if !containsLabel(c.widget(), locale.T().Get("settings-desktop-category-office")) {
 		t.Error("a main category row shows its id, not its name")
 	}
-	if !containsLabel(c, locale.T().Get("settings-choice-unknown")) {
+	if !containsLabel(c.widget(), locale.T().Get("settings-choice-unknown")) {
 		t.Error("a category no app or list names is not marked as outside the list")
 	}
 	p := openAdd(t, c)

@@ -46,7 +46,7 @@ func validVariableName(name string) bool {
 }
 
 type envItem struct {
-	*widget.Box
+	onBox
 	name    string
 	value   string
 	names   *choiceEditor
@@ -62,7 +62,8 @@ func (e *envItem) showProblem() {
 
 func newEnvItem(k *kit, p pair, changed func() error) *envItem {
 	t := locale.T()
-	e := &envItem{Box: gapBox(widget.Column), name: p[0], value: p[1]}
+	e := &envItem{name: p[0], value: p[1]}
+	e.root = rootBox{gapBox(widget.Column), owned{e}}
 	e.entry = k.entry()
 	e.entry.SetPlaceholder(t.Get("settings-map-value-placeholder"))
 	e.entry.SetText(e.value)
@@ -78,12 +79,12 @@ func newEnvItem(k *kit, p pair, changed func() error) *envItem {
 		return changed()
 	})
 	e.names = newChoiceEditor(k, name, choiceSpec{list: knownVariableChoices, free: true})
-	e.names.entry.SetPlaceholder(t.Get("wm-env-name-placeholder"))
+	e.names.entry.root.SetPlaceholder(t.Get("wm-env-name-placeholder"))
 	e.problem = k.errorText(t.Get("wm-env-name-invalid"))
 	e.names.combo.Entry().SetWidthText(widestKnownVariable())
-	line := newReflow(widget.Current().Spacing).addWhole(e.names, widget.AlignCenter).add(e.entry, true, widget.AlignCenter)
-	e.Append(line, false)
-	e.Append(e.problem, false)
+	line := newReflow(widget.Current().Spacing).addWhole(&e.names.root, widget.AlignCenter).add(e.entry, true, widget.AlignCenter)
+	e.root.Append(line, false)
+	e.root.Append(e.problem, false)
 	e.showProblem()
 	return e
 }

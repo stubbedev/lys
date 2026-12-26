@@ -13,7 +13,7 @@ import (
 // master password, the code a login can stop at, or the master password
 // opening a locked vault. One step shows at a time, none until asked.
 type vaultForm struct {
-	*widget.Box
+	onBox
 	a         *vaultAccount
 	login     *widget.Box
 	email     *widget.Entry
@@ -30,7 +30,8 @@ type vaultForm struct {
 
 func newVaultForm(a *vaultAccount) *vaultForm {
 	k := a.k
-	f := &vaultForm{Box: gapBox(widget.Column), a: a}
+	f := &vaultForm{a: a}
+	f.root = rootBox{gapBox(widget.Column), owned{f}}
 	f.email = k.entry()
 	f.email.SetPlaceholder(shelllocale.T("dropdown-bitwarden-email-placeholder"))
 	f.email.SetAccessibleName(shelllocale.T("dropdown-bitwarden-email"))
@@ -71,9 +72,9 @@ func newVaultForm(a *vaultAccount) *vaultForm {
 		k.primaryButton(shelllocale.T("dropdown-bitwarden-unlock"), f.open),
 	), false)
 
-	f.Append(f.login, false)
-	f.Append(f.code, false)
-	f.Append(f.unlock, false)
+	f.root.Append(f.login, false)
+	f.root.Append(f.code, false)
+	f.root.Append(f.unlock, false)
 	f.close()
 	return f
 }
@@ -100,7 +101,7 @@ func (f *vaultForm) step(shown *widget.Box) {
 	for _, s := range []*widget.Box{f.login, f.code, f.unlock} {
 		s.SetVisible(s == shown)
 	}
-	f.SetVisible(shown != nil)
+	f.root.SetVisible(shown != nil)
 }
 
 // close hides the form and forgets everything typed into it but the

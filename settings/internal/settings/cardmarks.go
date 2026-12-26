@@ -25,12 +25,12 @@ func (c *cardList) markUnique(i int, cd *card) {
 	}
 	s := valueText(c.local[i][id.key])
 	if s != "" && c.keyCount(id.key, s) > 1 {
-		cd.identity.AddClass(css.Error)
-		cd.identity.SetTooltip(locale.T().Get("settings-toast-preset-id-duplicate"))
+		cd.identity.marked().AddClass(css.Error)
+		cd.identity.marked().SetTooltip(locale.T().Get("settings-toast-preset-id-duplicate"))
 		return
 	}
-	cd.identity.RemoveClass(css.Error)
-	cd.identity.SetTooltip("")
+	cd.identity.marked().RemoveClass(css.Error)
+	cd.identity.marked().SetTooltip("")
 }
 
 // keyCount is how many items hold value under key.
@@ -143,7 +143,7 @@ func (c *cardList) markResets() {
 
 // markReset shows card i's reset while there is an item to go back to.
 func (c *cardList) markReset(i int, cd *card) {
-	if c.spec.reset == nil || cd.reset.Button == nil || i >= len(c.local) {
+	if c.spec.reset == nil || cd.reset.button == nil || i >= len(c.local) {
 		return
 	}
 	_, ok := c.spec.reset(c.local, i)

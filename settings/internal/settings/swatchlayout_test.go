@@ -14,16 +14,16 @@ import (
 // button following it on its right.
 func TestEveryColourDropdownStartsAtOneXWithItsSwatchInside(t *testing.T) {
 	k := testKit(t, "modules:\n  clock:\n    icon-color: \"#123456\"\n    label-color: red\n")
-	custom := fieldControl(k, k.store, field("modules.clock.icon-color")).(*swatchPicker)
-	named := fieldControl(k, k.store, field("modules.clock.label-color")).(*swatchPicker)
+	custom := mustPartAt[*swatchPicker](fieldControl(k, k.store, field("modules.clock.icon-color")).widget())
+	named := mustPartAt[*swatchPicker](fieldControl(k, k.store, field("modules.clock.label-color")).widget())
 	col := gapBox(widget.Column)
-	col.Append(custom, false)
-	col.Append(named, false)
+	col.Append(custom.widget(), false)
+	col.Append(named.widget(), false)
 	themed(k, col)
 	if c, n := custom.drop.Bounds().X, named.drop.Bounds().X; c != n {
 		t.Errorf("a custom colour's dropdown starts at x=%d, a named one's at %d", c, n)
 	}
-	if b, d := custom.swatch.Bounds(), custom.drop.Bounds(); b.X < d.X+d.W {
+	if b, d := custom.swatch.root.Bounds(), custom.drop.Bounds(); b.X < d.X+d.W {
 		t.Errorf("the colour button at x=%d stands before the dropdown ending at %d", b.X, d.X+d.W)
 	}
 	for _, p := range []*swatchPicker{custom, named} {
@@ -41,19 +41,19 @@ func TestEveryColourDropdownStartsAtOneXWithItsSwatchInside(t *testing.T) {
 // button comes and goes.
 func TestAColourLinesDropdownEndsOnTheControlEdge(t *testing.T) {
 	k := testKit(t, "modules:\n  clock:\n    icon-color: \"#123456\"\n    label-color: red\n    border-color: \"#654321\"\n")
-	custom := fieldControl(k, k.store, field("modules.clock.icon-color")).(*swatchPicker)
-	named := fieldControl(k, k.store, field("modules.clock.label-color")).(*swatchPicker)
+	custom := mustPartAt[*swatchPicker](fieldControl(k, k.store, field("modules.clock.icon-color")).widget())
+	named := mustPartAt[*swatchPicker](fieldControl(k, k.store, field("modules.clock.label-color")).widget())
 	entry := k.entry()
 	group := widget.NewItemGroup(
-		k.keyRow(belowLineKey).withControl(custom),
-		k.keyRow(belowLineKey).withControl(named),
+		k.keyRow(belowLineKey).withControl(custom.widget()),
+		k.keyRow(belowLineKey).withControl(named.widget()),
 		k.keyRow(belowLineKey).withControl(entry),
 	)
 	grid := k.formGrid()
-	formed := fieldControl(k, k.store, field("modules.clock.border-color")).(*swatchPicker)
+	formed := mustPartAt[*swatchPicker](fieldControl(k, k.store, field("modules.clock.border-color")).widget())
 	formEntry := k.entry()
 	form := gapBox(widget.Column)
-	form.Append(grid.row(grid.label("Border"), formed, false), false)
+	form.Append(grid.row(grid.label("Border"), formed.widget(), false), false)
 	form.Append(grid.row(grid.label("Name"), formEntry, false), false)
 	box := gapBox(widget.Column)
 	box.Append(group, false)
@@ -70,10 +70,10 @@ func TestAColourLinesDropdownEndsOnTheControlEdge(t *testing.T) {
 		t.Errorf("a form's colour dropdown ends at x=%d, its fields at %d", got, formEdge)
 	}
 	for _, p := range []*swatchPicker{custom, formed} {
-		if !shown(p.swatch) {
+		if !shown(p.swatch.widget()) {
 			t.Fatal("a custom colour shows no colour button")
 		}
-		if s := p.swatch.Bounds(); end(s) > p.drop.Bounds().X {
+		if s := p.swatch.root.Bounds(); end(s) > p.drop.Bounds().X {
 			t.Errorf("the colour button at %v does not stand ahead of the dropdown at %v", s, p.drop.Bounds())
 		}
 	}
@@ -83,7 +83,7 @@ func TestAColourLinesDropdownEndsOnTheControlEdge(t *testing.T) {
 	}
 	custom.refresh()
 	root.Arrange(render.Rect{W: 800, H: 600})
-	if shown(custom.swatch) {
+	if shown(custom.swatch.widget()) {
 		t.Fatal("a named colour still shows the colour button")
 	}
 	if after := custom.drop.Bounds(); after != before {

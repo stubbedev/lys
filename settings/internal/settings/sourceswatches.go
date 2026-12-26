@@ -74,7 +74,7 @@ type sourceInputs struct {
 }
 
 type sourceSwatches struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slot    slot[int64]
 	cards   *widget.Box
@@ -87,14 +87,15 @@ type sourceSwatches struct {
 }
 
 func newSourceSwatches(k *kit, s slot[int64]) *sourceSwatches {
-	c := &sourceSwatches{Box: gapBox(widget.Column), k: k, slot: s}
-	c.AddClass("source-swatches")
+	c := &sourceSwatches{k: k, slot: s}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
+	c.root.AddClass("source-swatches")
 	c.cards = gapBox(widget.Column)
 	c.note = k.note("")
 	c.problem = k.inlineState()
-	c.Append(c.cards, false)
-	c.Append(c.note, false)
-	c.Append(c.problem, false)
+	c.root.Append(c.cards, false)
+	c.root.Append(c.note, false)
+	c.root.Append(c.problem.widget(), false)
 	c.note.SetVisible(false)
 	c.refresh()
 	return c
@@ -145,7 +146,7 @@ func (c *sourceSwatches) show(o sourceOffer) {
 	}
 	c.shown = newCards(c.k, c.indexSlot(count), cardChoices{values: values, labels: labels, pictures: pictures})
 	c.cards.Clear()
-	c.cards.Append(c.shown, false)
+	c.cards.Append(c.shown.widget(), false)
 	c.note.SetVisible(o.err == nil && len(o.colors) == 0)
 	switch {
 	case o.cycling:

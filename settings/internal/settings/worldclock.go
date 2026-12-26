@@ -145,7 +145,7 @@ func worldClockParts() formatKind {
 }
 
 type worldClockEditor struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slot    slot[string]
 	clocks  slot[[]map[string]any]
@@ -165,8 +165,9 @@ var worldClockRow rowOpt = func(r *rowSpec) {
 
 func newWorldClockEditor(k *kit, s slot[string], meta config.FieldMeta) *worldClockEditor {
 	t := locale.T()
-	e := &worldClockEditor{Box: gapBox(widget.Column), k: k, slot: s}
-	e.AddClass("world-clock-editor")
+	e := &worldClockEditor{k: k, slot: s}
+	e.root = rootBox{gapBox(widget.Column), owned{e}}
+	e.root.AddClass("world-clock-editor")
 	e.clocks = slot[[]map[string]any]{
 		read: func() ([]map[string]any, bool, error) {
 			format, err := s.get()
@@ -219,11 +220,11 @@ func newWorldClockEditor(k *kit, s slot[string], meta config.FieldMeta) *worldCl
 	e.preview = k.formatPreview()
 	e.raw = newFormatEditor(k, s, meta.Optional, placeholderFormat(meta.Placeholders))
 	e.toggle = k.textModeToggle(func(bool) { e.refresh() })
-	e.Append(e.notice, false)
-	e.Append(e.cards, false)
-	e.Append(e.preview, false)
-	e.AppendAligned(e.toggle, false, widget.AlignStart)
-	e.Append(e.raw, false)
+	e.root.Append(e.notice, false)
+	e.root.Append(e.cards.widget(), false)
+	e.root.Append(e.preview.widget(), false)
+	e.root.AppendAligned(e.toggle.widget(), false, widget.AlignStart)
+	e.root.Append(e.raw.widget(), false)
 	e.refresh()
 	return e
 }
@@ -247,9 +248,9 @@ func (e *worldClockEditor) structured() bool {
 func (e *worldClockEditor) refresh() {
 	ok := e.structured()
 	e.notice.SetVisible(!ok)
-	e.cards.SetVisible(ok)
-	e.toggle.SetVisible(ok)
-	e.raw.SetVisible(!ok || e.toggle.isOn())
+	e.cards.root.SetVisible(ok)
+	e.toggle.root.SetVisible(ok)
+	e.raw.root.SetVisible(!ok || e.toggle.isOn())
 	if ok {
 		e.cards.refresh()
 	}
@@ -261,7 +262,7 @@ func (e *worldClockEditor) refresh() {
 // clocks' list then says, or not clocks alone.
 func (e *worldClockEditor) showPreview() {
 	w, ok := parseWorldClocks(e.slot.shown())
-	e.preview.SetVisible(ok && e.slot.shown() != "")
+	e.preview.root.SetVisible(ok && e.slot.shown() != "")
 	if !ok {
 		return
 	}

@@ -89,7 +89,7 @@ func TestTheLockPageShowsOnlyTheChosenBackgroundsSettings(t *testing.T) {
 		}
 		return p.rows[i]
 	}
-	shown := func(path string) bool { return row(path).Visible() }
+	shown := func(path string) bool { return row(path).root.Visible() }
 	set := func(path string, v any) {
 		if err := row(path).be.place(path).set(v); err != nil {
 			t.Fatal(err)

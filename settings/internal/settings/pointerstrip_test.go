@@ -54,7 +54,7 @@ func TestASectionShowsOnlyWhileItsDeviceIsConnected(t *testing.T) {
 	if got, want := shownSections(p), map[string]bool{"pointer": false, "touchpad": true}; !maps.Equal(got, want) {
 		t.Errorf("with a touchpad and no mouse, the sections show %v, want %v", got, want)
 	}
-	if text := p.pointers.Text(); !strings.Contains(text, "Synaptics TM3276") || strings.Contains(text, "AT keyboard") || !p.pointers.Visible() {
+	if text := p.pointers.Text(); !strings.Contains(text, "Synaptics TM3276") || strings.Contains(text, "AT keyboard") || !p.pointers.root.Visible() {
 		t.Errorf("the strip says %q, want the touchpad and not the keyboard", text)
 	}
 	if !slices.ContainsFunc(p.rows, func(r *fieldRow) bool { return r.path == "gaps.inner" }) {

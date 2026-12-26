@@ -289,7 +289,7 @@ func (u unsetValue) label() string {
 // holds is offered under its own heading and marked by the unknown badge
 // beside the field, unless the field is free text.
 type choiceEditor struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slot    slot[string]
 	spec    choiceSpec
@@ -339,7 +339,8 @@ func specialsByLabel(s slot[string], specials []string) slot[string] {
 }
 
 func newChoiceEditor(k *kit, s slot[string], spec choiceSpec) *choiceEditor {
-	c := &choiceEditor{Box: gapBox(widget.Row), k: k, slot: s, spec: spec, combo: widget.NewComboboxEntry(widget.TextFace{Font: k.face, Px: k.textPx()}), unknown: k.unknownBadge()}
+	c := &choiceEditor{k: k, slot: s, spec: spec, combo: widget.NewComboboxEntry(widget.TextFace{Font: k.face, Px: k.textPx()}), unknown: k.unknownBadge()}
+	c.root = rootBox{gapBox(widget.Row), owned{c}}
 	c.combo.Entry().SetTextWidth(widget.GTKTextWidth())
 	c.combo.SetSearchPlaceholder(locale.T().Get("settings-choice-search"))
 	c.combo.OnPick = c.pick
@@ -350,16 +351,16 @@ func newChoiceEditor(k *kit, s slot[string], spec choiceSpec) *choiceEditor {
 	case spec.unset != unsetRefused:
 		c.combo.Entry().SetEmptyValue(spec.unset.label())
 	}
-	committed := c.entry.OnActivate
-	c.entry.OnActivate = func(text string) {
+	committed := c.entry.root.OnActivate
+	c.entry.root.OnActivate = func(text string) {
 		committed(text)
 		c.refreshUnknown()
 	}
 	if spec.browse != nil {
 		c.combo.SetAction(spec.browse(k, c.pick))
 	}
-	c.AppendAligned(c.unknown, false, widget.AlignCenter)
-	c.AppendAligned(c.combo, true, widget.AlignCenter)
+	c.root.AppendAligned(c.unknown, false, widget.AlignCenter)
+	c.root.AppendAligned(c.combo, true, widget.AlignCenter)
 	c.refresh()
 	async(k, spec.list, c.setItems)
 	return c
@@ -373,7 +374,7 @@ func (c *choiceEditor) columnField() {}
 // own line: a row sets it on its title line, where it leaves the
 // combobox and the row's description their width.
 func (c *choiceEditor) unknownToTitle(place func(widget.Widget)) {
-	moveUnknown(c.Box, c.unknown, place)
+	moveUnknown(c.root.Box, c.unknown, place)
 }
 
 func (c *choiceEditor) dirtyBadge() *widget.Badge { return c.entry.badge }
@@ -675,7 +676,7 @@ var formatSampleTime = barview.SampleTime
 // the button after the entry and its sample under it. A Pango markup
 // format, long with its tags, takes its line's width.
 type formatEditor struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slot    slot[string]
 	kind    formatKind
@@ -686,23 +687,24 @@ type formatEditor struct {
 }
 
 func newFormatEditor(k *kit, s slot[string], optional bool, kind formatKind) *formatEditor {
-	c := &formatEditor{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, slot: s, kind: kind, entry: newText(k, s, optional)}
+	c := &formatEditor{k: k, slot: s, kind: kind, entry: newText(k, s, optional)}
+	c.root = rootBox{widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), owned{c}}
 	icon, tip := symbolic.Plus, "settings-format-insert"
 	if len(kind.insert) == 0 {
 		icon, tip = symbolic.ChevronDown, "settings-format-presets"
 	}
 	c.open = k.pickerIconButton(icon, tip, c.show)
 	c.preview = k.formatPreview()
-	typed := c.entry.OnChanged
-	c.entry.OnChanged = func(text string) {
+	typed := c.entry.root.OnChanged
+	c.entry.root.OnChanged = func(text string) {
 		typed(text)
 		c.showPreview(text)
 	}
 	line := gapBox(widget.Row)
-	line.AppendAligned(c.entry, kind.markup, widget.AlignCenter)
+	line.AppendAligned(c.entry.widget(), kind.markup, widget.AlignCenter)
 	line.AppendAligned(c.open, false, widget.AlignCenter)
-	c.Append(line, false)
-	c.Append(c.preview, false)
+	c.root.Append(line, false)
+	c.root.Append(c.preview.widget(), false)
 	c.refresh()
 	return c
 }
@@ -711,7 +713,7 @@ func (c *formatEditor) dirtyBadge() *widget.Badge { return c.entry.badge }
 
 func (c *formatEditor) refresh() {
 	c.entry.refresh()
-	c.showPreview(c.entry.Text())
+	c.showPreview(c.entry.root.Text())
 }
 
 func (c *formatEditor) showPreview(text string) {
@@ -727,7 +729,7 @@ func (c *formatEditor) showPreview(text string) {
 // sample time, or, for one that does not parse, that it is no valid
 // format, the error behind the disclosure.
 type formatPreview struct {
-	*widget.Box
+	onBox
 	sample *widget.Label
 	// styled is the sample of a format rendering Pango markup.
 	styled  *widget.RichLabel
@@ -735,14 +737,15 @@ type formatPreview struct {
 }
 
 func (k *kit) formatPreview() *formatPreview {
-	p := &formatPreview{Box: widget.NewBox(widget.Column, 0, 0), sample: k.label("", "format-preview", css.Caption, css.DimLabel), invalid: k.inlineState()}
+	p := &formatPreview{sample: k.label("", "format-preview", css.Caption, css.DimLabel), invalid: k.inlineState()}
+	p.root = rootBox{widget.NewBox(widget.Column, 0, 0), owned{p}}
 	p.sample.SetEllipsize(widget.EllipsizeEnd)
 	p.styled = widget.NewRichLabel(widget.TextFace{Font: k.face, Px: k.textPx()}, "", 0)
 	p.styled.AddClass("format-preview", css.Caption, css.DimLabel)
 	p.styled.SetVisible(false)
-	p.Append(p.sample, false)
-	p.Append(p.styled, false)
-	p.Append(p.invalid, false)
+	p.root.Append(p.sample, false)
+	p.root.Append(p.styled, false)
+	p.root.Append(p.invalid.widget(), false)
 	return p
 }
 
@@ -809,8 +812,8 @@ func (c *formatEditor) show() {
 
 func (c *formatEditor) pick(v string) {
 	if len(c.kind.insert) > 0 {
-		c.entry.Insert(v)
-		v = c.entry.Text()
+		c.entry.root.Insert(v)
+		v = c.entry.root.Text()
 	}
 	if c.entry.commit(v) {
 		c.entry.badge.SetVisible(false)
@@ -820,8 +823,8 @@ func (c *formatEditor) pick(v string) {
 
 func newSecretEditor(k *kit, s slot[string], optional bool) *text {
 	c := newText(k, s, optional)
-	c.SetEcho(widget.EchoPassword)
-	c.SetPlaceholder(locale.T().Get("settings-secret-placeholder"))
+	c.root.SetEcho(widget.EchoPassword)
+	c.root.SetPlaceholder(locale.T().Get("settings-secret-placeholder"))
 	return c
 }
 

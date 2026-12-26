@@ -67,7 +67,7 @@ func wmDevicesRow(kind deviceKind) rowSpec {
 // deviceCards lists a page's devices, each a card of its overrides that
 // opens to the rows of its class.
 type deviceCards struct {
-	*widget.Box
+	onBox
 	k         *kit
 	kind      deviceKind
 	state     *cardState
@@ -97,14 +97,15 @@ type devicesRead struct {
 }
 
 func newDeviceCards(k *kit, kind deviceKind) *deviceCards {
-	c := &deviceCards{Box: gapBox(widget.Column), k: k, kind: kind}
-	c.AddClass(cardFormClasses.editor)
+	c := &deviceCards{k: k, kind: kind}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
+	c.root.AddClass(cardFormClasses.editor)
 	c.state = k.cardState()
 	c.list = gapBox(widget.Column)
-	c.Append(c.state.lone(), false)
-	c.Append(c.list, false)
+	c.root.Append(c.state.lone(), false)
+	c.root.Append(c.list, false)
 	c.reload = k.reloadButton("wm-devices-reload", c.load)
-	c.AppendAligned(c.reload, false, widget.AlignStart)
+	c.root.AppendAligned(c.reload, false, widget.AlignStart)
 	c.rebuild()
 	c.load()
 	return c
@@ -218,7 +219,7 @@ func (c *deviceCards) fill(cd *deviceCard) {
 	for _, spec := range cd.specs {
 		row := newSettingRow(c.k, cd.scope, spec, c.control(cd.scope, spec))
 		cd.rows = append(cd.rows, row)
-		cd.body.Append(row, false)
+		cd.body.Append(row.widget(), false)
 	}
 	c.follow(cd)
 }
@@ -240,10 +241,10 @@ func (c *deviceCards) follow(cd *deviceCard) {
 	for i, row := range cd.rows {
 		spec := cd.specs[i]
 		if spec.shownWhen.set() {
-			row.SetVisible(spec.shownWhen.holds(cd.scope.place(spec.shownWhen.path)))
+			row.root.SetVisible(spec.shownWhen.holds(cd.scope.place(spec.shownWhen.path)))
 		}
 		if spec.enabledWhen.set() {
-			row.SetEnabled(spec.enabledWhen.holds(cd.scope.place(spec.enabledWhen.path)))
+			row.root.SetEnabled(spec.enabledWhen.holds(cd.scope.place(spec.enabledWhen.path)))
 		}
 	}
 }

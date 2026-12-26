@@ -107,8 +107,8 @@ func defaultAppsFixture(t *testing.T) (config string, choices *fakeChoices) {
 	return config, choices
 }
 
-func named[W widget.Widget](root widget.Widget, want string, name func(W) string) (W, bool) {
-	for _, w := range treetest.All[W](root) {
+func named[W any](root widget.Widget, want string, name func(W) string) (W, bool) {
+	for _, w := range partsIn[W](root) {
 		if name(w) == want {
 			return w, true
 		}
@@ -117,7 +117,7 @@ func named[W widget.Widget](root widget.Widget, want string, name func(W) string
 	return zero, false
 }
 
-func mustNamed[W widget.Widget](t testing.TB, root widget.Widget, kind, want string, name func(W) string) W {
+func mustNamed[W any](t testing.TB, root widget.Widget, kind, want string, name func(W) string) W {
 	t.Helper()
 	w, ok := named(root, want, name)
 	if !ok {
@@ -268,7 +268,7 @@ func TestTheTerminalIsATileWritingTheLaunchersTerminal(t *testing.T) {
 	}
 	wmOnly := testKit(t, "")
 	wmOnly.parts = parts{wm: true}
-	for _, tile := range treetest.All[*appTile](defaultAppsFooter(wmOnly)) {
+	for _, tile := range partsIn[*appTile](defaultAppsFooter(wmOnly)) {
 		if tile.button.AccessibleName() == terminal {
 			t.Error("without lys-shell Default Apps offers lys-shell's terminal")
 		}
@@ -439,14 +439,14 @@ func TestALookupThatMissesFailsNamingWhatIsMissing(t *testing.T) {
 func TestTheDefaultAppsPageTurnsRemovableDriveMountingOffAndOn(t *testing.T) {
 	k := testKit(t, "")
 	sw := automountToggle(t, k)
-	if !sw.On() {
+	if !sw.root.On() {
 		t.Fatal("the removable drives switch starts off, want on as drives.automount is by default")
 	}
-	sw.Toggle()
+	sw.root.Toggle()
 	if got := k.store.value("drives.automount"); got != false {
 		t.Fatalf("turning the switch off stored %v, want false", got)
 	}
-	sw.Toggle()
+	sw.root.Toggle()
 	if got := k.store.value("drives.automount"); got != true {
 		t.Errorf("turning the switch on again stored %v, want true", got)
 	}
@@ -454,7 +454,7 @@ func TestTheDefaultAppsPageTurnsRemovableDriveMountingOffAndOn(t *testing.T) {
 
 func TestTheRemovableDrivesSwitchReadsAnAutomountTurnedOff(t *testing.T) {
 	k := testKit(t, "drives:\n  automount: false\n")
-	if automountToggle(t, k).On() {
+	if automountToggle(t, k).root.On() {
 		t.Error("the removable drives switch is on with drives.automount: false")
 	}
 }
@@ -462,7 +462,7 @@ func TestTheRemovableDrivesSwitchReadsAnAutomountTurnedOff(t *testing.T) {
 func automountToggle(t *testing.T, k *kit) *toggle {
 	t.Helper()
 	ctl := fieldControl(k, k.store, pageRow(t, defaultAppsID, "drives.automount"))
-	c, ok := ctl.(*toggle)
+	c, ok := partAt[*toggle](ctl.widget())
 	if !ok {
 		t.Fatalf("drives.automount on the Default Apps page is %T, want a switch", ctl)
 	}

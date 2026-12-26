@@ -129,11 +129,13 @@ func onChordRecorded(r *widget.ShortcutRecorder, record func(chord string)) {
 
 // keycaps is a chord drawn as lys-ui's keycaps: one picture, its keys
 // set apart by the keycaps' own spacing.
-type keycaps struct{ *widget.Box }
+type keycaps struct{ onBox }
 
 // keycaps draws labels, a chord's keys as they read, as keycaps.
-func (k *kit) keycaps(labels []string) keycaps {
-	return keycaps{widget.NewKbdGroup(k.face, labels...)}
+func (k *kit) keycaps(labels []string) *keycaps {
+	c := &keycaps{}
+	c.root = rootBox{widget.NewKbdGroup(k.face, labels...), owned{c}}
+	return c
 }
 
 // chordClashes pairs each chord with another that normal says is the
@@ -161,7 +163,7 @@ func chordClashes[K comparable](chords []string, normal func(string) K) []int {
 }
 
 type chordEditor struct {
-	*widget.Box
+	onBox
 	k        *kit
 	slot     slot[string]
 	recorder *widget.ShortcutRecorder
@@ -169,7 +171,8 @@ type chordEditor struct {
 }
 
 func newChordEditor(k *kit, s slot[string]) *chordEditor {
-	e := &chordEditor{Box: gapBox(widget.Row), k: k, slot: s}
+	e := &chordEditor{k: k, slot: s}
+	e.root = rootBox{gapBox(widget.Row), owned{e}}
 	e.recorder = k.wmChordRecorder(locale.T().Get("wm-binds-chord"))
 	onChordRecorded(e.recorder, func(chord string) {
 		if chord == "" {
@@ -179,8 +182,8 @@ func newChordEditor(k *kit, s slot[string]) *chordEditor {
 		e.slot.commit(e, chord)
 	})
 	e.text = newText(k, s, false)
-	e.AppendAligned(e.recorder, true, widget.AlignCenter)
-	e.AppendAligned(e.text, true, widget.AlignCenter)
+	e.root.AppendAligned(e.recorder, true, widget.AlignCenter)
+	e.root.AppendAligned(e.text.widget(), true, widget.AlignCenter)
 	e.refresh()
 	return e
 }
@@ -188,7 +191,7 @@ func newChordEditor(k *kit, s slot[string]) *chordEditor {
 func (e *chordEditor) refresh() {
 	byText := !showChord(e.recorder, e.slot.shown())
 	e.recorder.SetVisible(!byText)
-	e.text.SetVisible(byText)
+	e.text.root.SetVisible(byText)
 	if byText {
 		e.text.refresh()
 	}
@@ -227,7 +230,7 @@ type appShortcutsListing struct {
 }
 
 type appShortcutsEditor struct {
-	*widget.Box
+	onBox
 	k         *kit
 	binds     slot[[]map[string]any]
 	rows      *widget.ItemGroup
@@ -253,13 +256,14 @@ func bindActionNames(k *kit) *bindNames {
 }
 
 func newAppShortcutsEditor(k *kit, binds slot[[]map[string]any]) *appShortcutsEditor {
-	e := &appShortcutsEditor{Box: gapBox(widget.Column), k: k, binds: binds, names: bindActionNames(k)}
+	e := &appShortcutsEditor{k: k, binds: binds, names: bindActionNames(k)}
+	e.root = rootBox{gapBox(widget.Column), owned{e}}
 	e.state = k.cardState()
 	e.rows = widget.NewItemGroup()
-	e.Append(e.rows, false)
+	e.root.Append(e.rows, false)
 	e.reload, _ = k.contentButton(roleSecondary, symbolic.RefreshCw, locale.T().Get("wm-app-shortcuts-reload"), e.load)
 	e.reload.SetHAlign(widget.AlignStart)
-	e.Append(e.reload, false)
+	e.root.Append(e.reload, false)
 	e.load()
 	return e
 }
@@ -274,7 +278,7 @@ func (e *appShortcutsEditor) load() {
 func (e *appShortcutsEditor) show(l appShortcutsListing) {
 	t := locale.T()
 	e.rows.Clear()
-	e.rows.Append(e.state)
+	e.rows.Append(e.state.widget())
 	e.entries, e.shortcuts = e.entries[:0], l.shortcuts
 	e.reload.SetVisible(l.err == nil)
 	switch {
@@ -291,7 +295,7 @@ func (e *appShortcutsEditor) show(l appShortcutsListing) {
 		var entry *actionChord
 		if sc.Trigger != "" {
 			entry = newHeldChord(e.k, e.names, sc.action(), heldChord(sc))
-			row.withControl(e.k.keycaps(keys.Accel.Labels(sc.Trigger)))
+			row.withControl(e.k.keycaps(keys.Accel.Labels(sc.Trigger)).widget())
 			row.SetTooltip(t.Get("wm-app-shortcuts-hotkey"))
 		} else {
 			entry = newActionChord(e.k, e.binds, e.names, sc.action(), name)
@@ -443,7 +447,7 @@ type bindRecorder struct{ action, key string }
 // bindRecorders is a row with a recorder for each bind action, then the
 // row leading to every other shortcut.
 type bindRecorders struct {
-	*widget.Box
+	onBox
 	binds  slot[[]map[string]any]
 	chords []*actionChord
 }
@@ -454,7 +458,8 @@ var allShortcutsLink = pageLink{wmBindsID, "settings-shortcuts-all-detail"}
 func newBindRecorders(k *kit, binds slot[[]map[string]any], recorders []bindRecorder) *bindRecorders {
 	t := locale.T()
 	names := bindActionNames(k)
-	b := &bindRecorders{Box: gapBox(widget.Column), binds: binds}
+	b := &bindRecorders{binds: binds}
+	b.root = rootBox{gapBox(widget.Column), owned{b}}
 	rows := widget.NewItemGroup()
 	for _, r := range recorders {
 		chord := newActionChord(k, binds, names, r.action, t.Get(r.key))
@@ -464,9 +469,9 @@ func newBindRecorders(k *kit, binds slot[[]map[string]any], recorders []bindReco
 		rows.Append(row)
 	}
 	if all, ok := k.pageLinkRow(allShortcutsLink); ok {
-		rows.Append(all)
+		rows.Append(all.widget())
 	}
-	b.Append(rows, false)
+	b.root.Append(rows, false)
 	b.refresh()
 	return b
 }

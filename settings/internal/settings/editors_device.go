@@ -74,7 +74,7 @@ var webcamDevice = withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) con
 		if l.err != nil {
 			problem := k.inlineState()
 			problem.Result(locale.T().Get("settings-cameras-not-listed"), l.err)
-			c.Append(problem, false)
+			c.root.Append(problem.widget(), false)
 			return
 		}
 		c.setOptions(deviceOptions(l.devices))

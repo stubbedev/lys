@@ -168,7 +168,7 @@ func powerBatteryPage(*config.Config) pageSpec {
 	return pageSpec{
 		id: powerPageID, navKey: "settings-nav-power-battery", icon: symbolic.BatteryFull,
 		header: "settings-page-power-battery",
-		lead:   func(k *kit) widget.Widget { return newPowerPanel(k) },
+		lead:   func(k *kit) widget.Widget { return newPowerPanel(k).widget() },
 		sections: []sectionSpec{
 			{title: "settings-section-power-alerts", rows: fields(
 				"modules.battery.notify-low", "modules.battery.notify-charged-at", "modules.power-profiles.auto-saver-at")},
@@ -192,7 +192,7 @@ var powerRefusalKeys = map[powerAction]string{
 }
 
 type powerPanel struct {
-	*widget.Box
+	onBox
 	k       *kit
 	ctl     powerControl
 	stop    context.CancelFunc
@@ -204,13 +204,14 @@ type powerPanel struct {
 }
 
 func newPowerPanel(k *kit) *powerPanel {
-	p := &powerPanel{Box: sectionStack(), k: k, battery: k.stateBox(), modes: k.stateBox()}
-	p.AddClass("power-panel")
+	p := &powerPanel{k: k, battery: k.stateBox(), modes: k.stateBox()}
+	p.root = rootBox{sectionStack(), owned{p}}
+	p.root.AddClass("power-panel")
 	p.problem = k.inlineState()
-	p.Append(p.problem, false)
-	p.Append(newSection(k, "settings-power-section-battery", p.battery), false)
-	p.Append(newSection(k, "settings-power-section-mode", p.modes), false)
-	p.Append(newPausing(k), false)
+	p.root.Append(p.problem.widget(), false)
+	p.root.Append(newSection(k, "settings-power-section-battery", p.battery.widget()), false)
+	p.root.Append(newSection(k, "settings-power-section-mode", p.modes.widget()), false)
+	p.root.Append(newPausing(k).widget(), false)
 	p.battery.state.Loading(locale.T().Get("settings-power-loading"))
 	type opened struct {
 		ctl   powerControl
@@ -429,7 +430,7 @@ func (p *powerPanel) modeRows() widget.Widget {
 	}
 	return widget.NewItemGroup(newInsetAction(newCards(p.k, keptSlot(func() string { return p.state.profiles.Active }, func(profile string) {
 		p.run(powerActionProfile, func(ctx context.Context, ctl powerControl) error { return ctl.setProfile(ctx, profile) })
-	}), cardChoices{values: values, labels: labels, pictures: powerModePictures})))
+	}), cardChoices{values: values, labels: labels, pictures: powerModePictures}).widget()).widget())
 }
 
 type batteryPresence struct {

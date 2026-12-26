@@ -11,7 +11,7 @@ const clashingModes = "binds:\n  - {chord: SUPER + Q, action: kill}\n  - {chord:
 
 func TestABindClashingWithAModeIsMarkedOnBoth(t *testing.T) {
 	k, w, _, _ := wmKit(t, clashingModes)
-	table := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable)
+	table := mustPartAt[*shortcutTable](fieldControl(k, w, wmShortcutsRow()).widget())
 	binds := table.main
 	layOutCards(binds)
 	if !clashShown(binds.cards[0]) {
@@ -43,7 +43,7 @@ func TestABindClashingWithAModeIsMarkedOnBoth(t *testing.T) {
 func TestAnAppShortcutClashingWithABindIsMarked(t *testing.T) {
 	registerAppShortcuts(t, `{"org.example.Recorder":[{"id":"start","description":"Start recording"},{"id":"stop","description":"Stop recording"},{"id":"held","description":"Push to talk","trigger":"Super+Escape"}]}`)
 	k, w, _, _ := wmKit(t, "binds:\n  - {chord: SUPER + ALT + R, action: global org.example.Recorder:start}\n  - {chord: SUPER + ALT + R, action: exec foot}\n  - {chord: SUPER + ALT + S, action: global org.example.Recorder:stop}\nsubmaps:\n  resize:\n    - {chord: SUPER + Escape, action: kill}\n")
-	e := fieldControl(k, w, appShortcutsRow()).(*appShortcutsEditor)
+	e := mustPartAt[*appShortcutsEditor](fieldControl(k, w, appShortcutsRow()).widget())
 	if len(e.entries) != 3 {
 		t.Fatalf("%d clash lines for 3 shortcuts", len(e.entries))
 	}

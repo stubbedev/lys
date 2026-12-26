@@ -14,7 +14,7 @@ import (
 // ones each under their header.
 func TestAWMColoursMenuReadsAsNamesUnderGroups(t *testing.T) {
 	k, w, _, _ := wmKit(t, "palette:\n  overlay0: '#6c7086'\n")
-	c := fieldControl(k, w, wmField("decoration.shadow.color")).(*swatchPicker)
+	c := mustPartAt[*swatchPicker](fieldControl(k, w, wmField("decoration.shadow.color")).widget())
 	tr := locale.T()
 	var got []string
 	for _, n := range c.shown {

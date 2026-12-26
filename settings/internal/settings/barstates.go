@@ -27,7 +27,7 @@ type barStates func(k *kit, cfg *config.Config) ([]barState, error)
 // picks the one shown, and a press on the module's own chip shows the
 // next, as the bar steps through them.
 type steppedPreview struct {
-	*widget.Box
+	onBox
 	k       *kit
 	module  config.BarModule
 	read    barStates
@@ -46,16 +46,17 @@ func steppingThrough(module config.BarModule, read barStates, captionKey string)
 }
 
 func newSteppedPreview(k *kit, module config.BarModule, read barStates, captionKey string) *steppedPreview {
-	p := &steppedPreview{Box: gapBox(widget.Column), k: k, module: module, read: read}
+	p := &steppedPreview{k: k, module: module, read: read}
+	p.root = rootBox{gapBox(widget.Column), owned{p}}
 	p.chips = newChipGroup(k, widget.ChooseOne, nil)
 	p.chips.OnChanged = func(i int, _ bool) { p.show(i) }
 	p.picker = k.captioned(locale.T().Get(captionKey), p.chips)
 	p.problem = k.inlineState()
 	p.readStates()
 	p.shown = newLivePreview(k, "settings-bar-item-preview", p.draw)
-	p.Append(p.shown, false)
-	p.Append(p.picker, false)
-	p.Append(p.problem, false)
+	p.root.Append(p.shown.widget(), false)
+	p.root.Append(p.picker, false)
+	p.root.Append(p.problem.widget(), false)
 	return p
 }
 

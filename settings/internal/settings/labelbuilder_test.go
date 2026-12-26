@@ -65,33 +65,33 @@ func TestTheLabelBuilderShowsChipsAndBuildsTheTemplate(t *testing.T) {
 	const path = "modules.battery.format"
 	ps := config.Placeholders(path)
 	k := testKit(t, "modules:\n  battery:\n    format: \""+ps[0].Token+" x\"\n")
-	b := shellControl(t, k, path).(*labelBuilder)
-	if b.chips.Len() != 2 {
-		t.Fatalf("%d chips for a placeholder and a text", b.chips.Len())
+	b := mustPartAt[*labelBuilder](shellControl(t, k, path).widget())
+	if b.parts.chips.Len() != 2 {
+		t.Fatalf("%d chips for a placeholder and a text", b.parts.chips.Len())
 	}
 	fp := &fakePickers{}
 	k.pickers = fp
-	b.pickPart()
-	opts := b.options()
+	b.parts.pickPart()
+	opts := b.parts.options()
 	sep := opts[len(opts)-1].value
-	b.segs = append(b.segs, segment{text: sep})
-	b.write()
+	b.parts.segs = append(b.parts.segs, segment{text: sep})
+	b.parts.write()
 	if v := k.store.value(path); v != ps[0].Token+" x"+sep {
 		t.Fatalf("adding a separator stored %v", v)
 	}
-	if b.chips.Len() != 2 {
-		t.Errorf("text next to text reads back as %d chips, want one text chip", b.chips.Len())
+	if b.parts.chips.Len() != 2 {
+		t.Errorf("text next to text reads back as %d chips, want one text chip", b.parts.chips.Len())
 	}
-	b.segs = slices.Delete(b.segs, 1, 2)
-	b.write()
+	b.parts.segs = slices.Delete(b.parts.segs, 1, 2)
+	b.parts.write()
 	if v := k.store.value(path); v != ps[0].Token {
 		t.Errorf("removing the text stored %v", v)
 	}
-	if b.raw.Visible() {
+	if b.raw.root.Visible() {
 		t.Error("the raw template shows before Edit as text was chosen")
 	}
-	b.toggle.OnClick()
-	if !b.raw.Visible() {
+	b.toggle.root.OnClick()
+	if !b.raw.root.Visible() {
 		t.Error("Edit as text did not show the raw template")
 	}
 }
@@ -99,16 +99,16 @@ func TestTheLabelBuilderShowsChipsAndBuildsTheTemplate(t *testing.T) {
 func TestATimeFormatIsBuiltFromNamedParts(t *testing.T) {
 	const path = "modules.clock.format"
 	k := testKit(t, "modules:\n  clock:\n    format: \"%H:%M\"\n")
-	b := shellControl(t, k, path).(*labelBuilder)
+	b := mustPartAt[*labelBuilder](shellControl(t, k, path).widget())
 	want := []segment{{token: "%H"}, {text: ":"}, {token: "%M"}}
-	if !slices.Equal(b.segs, want) {
-		t.Fatalf("%%H:%%M reads as %+v, want %+v", b.segs, want)
+	if !slices.Equal(b.parts.segs, want) {
+		t.Fatalf("%%H:%%M reads as %+v, want %+v", b.parts.segs, want)
 	}
-	if got := b.chipText(b.segs[0]); got == "%H" || got == "" {
+	if got := b.parts.chipText(b.parts.segs[0]); got == "%H" || got == "" {
 		t.Errorf("the hour chip reads %q, not a name", got)
 	}
 	var whole, parts int
-	for _, o := range b.options() {
+	for _, o := range b.parts.options() {
 		switch {
 		case slices.Contains(strftimePresets, o.value):
 			whole++
@@ -119,12 +119,12 @@ func TestATimeFormatIsBuiltFromNamedParts(t *testing.T) {
 	if whole != len(strftimePresets) || parts != 1 {
 		t.Errorf("the picker offers %d whole formats and %d day-without-zero parts", whole, parts)
 	}
-	b.segs = slices.Insert(b.segs, 0, segment{token: "%-d"}, segment{text: " "})
-	b.write()
+	b.parts.segs = slices.Insert(b.parts.segs, 0, segment{token: "%-d"}, segment{text: " "})
+	b.parts.write()
 	if v := k.store.value(path); v != "%-d %H:%M" {
 		t.Errorf("adding a day stored %v", v)
 	}
-	for _, s := range parseTemplate("%%H", b.tokens(), b.kind.escapes) {
+	for _, s := range parseTemplate("%%H", b.parts.tokens(), b.parts.kind.escapes) {
 		if s.token == "%H" {
 			t.Error("an escaped percent was read as the hour")
 		}
@@ -134,8 +134,8 @@ func TestATimeFormatIsBuiltFromNamedParts(t *testing.T) {
 func TestATemplatedCommandIsBuiltFromItsPlaceholders(t *testing.T) {
 	const path = "launcher.ssh.command"
 	k := testKit(t, "")
-	b := shellControl(t, k, path).(*labelBuilder)
-	tokens := b.tokens()
+	b := mustPartAt[*labelBuilder](shellControl(t, k, path).widget())
+	tokens := b.parts.tokens()
 	for _, want := range []string{"{terminal}", "{ssh-client}", "{host}"} {
 		if !slices.Contains(tokens, want) {
 			t.Errorf("the connect command offers %q, not %s", tokens, want)
@@ -144,7 +144,7 @@ func TestATemplatedCommandIsBuiltFromItsPlaceholders(t *testing.T) {
 	if !strings.Contains(b.preview.Text(), "example.org") {
 		t.Errorf("preview %q", b.preview.Text())
 	}
-	if _, ok := shellControl(t, k, "modules.power.lock-command").(*choiceEditor); !ok {
+	if _, ok := partAt[*choiceEditor](shellControl(t, k, "modules.power.lock-command").widget()); !ok {
 		t.Error("a command without placeholders left the command picker")
 	}
 }
@@ -154,9 +154,9 @@ func TestATemplatedCommandIsBuiltFromItsPlaceholders(t *testing.T) {
 func styledLabelBuilder(t *testing.T, path, configYAML string) (k *kit, b *labelBuilder, relayOut func()) {
 	t.Helper()
 	k = testKit(t, configYAML)
-	b = shellControl(t, k, path).(*labelBuilder)
+	b = mustPartAt[*labelBuilder](shellControl(t, k, path).widget())
 	root := widget.NewBox(widget.Column, 0, 0)
-	root.Append(b, false)
+	root.Append(b.widget(), false)
 	relayOut = func() { styledLayOut(k, root, 700) }
 	relayOut()
 	return k, b, relayOut
@@ -192,10 +192,10 @@ func TestAFormatsAddButtonCentresOnItsChipRow(t *testing.T) {
 	const path = "modules.ram.format"
 	ps := config.Placeholders(path)
 	_, b, _ := styledLabelBuilder(t, path, "modules:\n  ram:\n    format: \""+ps[0].Token+"%\"\n")
-	if b.chips.Len() == 0 {
+	if b.parts.chips.Len() == 0 {
 		t.Fatal("no chips")
 	}
-	if chips, add := b.chips.ChipAt(0).Bounds(), b.add.Bounds(); !centredOn(chips, add) {
+	if chips, add := b.parts.chips.ChipAt(0).Bounds(), b.parts.add.Bounds(); !centredOn(chips, add) {
 		t.Errorf("the chips centre at y %d/2, the add button at %d/2", doubleCentreY(chips), doubleCentreY(add))
 	}
 }
@@ -206,24 +206,24 @@ func TestAnEmptyFormatReadsAsEmptyWithoutABarePreview(t *testing.T) {
 	const path = "modules.ram.format"
 	ps := config.Placeholders(path)
 	k, b, relayOut := styledLabelBuilder(t, path, "modules:\n  ram:\n    format: \""+ps[0].Token+"\"\n")
-	if !b.chips.Visible() || b.empty.Visible() || !b.preview.Visible() {
-		t.Fatalf("with a part: chips %v, empty %v, preview %v", b.chips.Visible(), b.empty.Visible(), b.preview.Visible())
+	if !b.parts.chips.Visible() || b.parts.empty.Visible() || !b.preview.root.Visible() {
+		t.Fatalf("with a part: chips %v, empty %v, preview %v", b.parts.chips.Visible(), b.parts.empty.Visible(), b.preview.root.Visible())
 	}
-	b.removeSegment(0)
+	b.parts.removeSegment(0)
 	if v := k.store.value(path); v != "" {
 		t.Fatalf("removing the only part stored %v", v)
 	}
-	if b.chips.Visible() || !b.empty.Visible() || b.preview.Visible() {
-		t.Fatalf("emptied: chips %v, empty %v, preview %v", b.chips.Visible(), b.empty.Visible(), b.preview.Visible())
+	if b.parts.chips.Visible() || !b.parts.empty.Visible() || b.preview.root.Visible() {
+		t.Fatalf("emptied: chips %v, empty %v, preview %v", b.parts.chips.Visible(), b.parts.empty.Visible(), b.preview.root.Visible())
 	}
-	if got, want := b.empty.Text(), locale.T().Get("settings-format-empty"); got != want {
+	if got, want := b.parts.empty.Text(), locale.T().Get("settings-format-empty"); got != want {
 		t.Errorf("the empty format reads %q, want %q", got, want)
 	}
 	relayOut()
-	if row, add := b.formatParts.Bounds().H, b.add.Bounds().H; row != add {
+	if row, add := b.parts.root.Bounds().H, b.parts.add.Bounds().H; row != add {
 		t.Errorf("the emptied parts row is %dpx tall, its add button %dpx", row, add)
 	}
-	if empty, add := b.empty.Bounds(), b.add.Bounds(); !centredOn(empty, add) {
+	if empty, add := b.parts.empty.Bounds(), b.parts.add.Bounds(); !centredOn(empty, add) {
 		t.Errorf("the empty line centres at y %d/2, the add button at %d/2", doubleCentreY(empty), doubleCentreY(add))
 	}
 }
@@ -233,9 +233,9 @@ func TestAnEmptyFormatReadsAsEmptyWithoutABarePreview(t *testing.T) {
 // picker offers separators the same way.
 func TestAFormatsTextChipsReadPlainWithTheirSpacesMarked(t *testing.T) {
 	k := testKit(t, "modules:\n  clock:\n    format: \"%H:%M - %S\"\n")
-	b := shellControl(t, k, "modules.clock.format").(*labelBuilder)
+	b := mustPartAt[*labelBuilder](shellControl(t, k, "modules.clock.format").widget())
 	var texts []string
-	for _, chip := range b.chips.Chips() {
+	for _, chip := range b.parts.chips.Chips() {
 		if chip.HasClass("label-builder-text") {
 			texts = append(texts, chip.Text())
 		}
@@ -243,7 +243,7 @@ func TestAFormatsTextChipsReadPlainWithTheirSpacesMarked(t *testing.T) {
 	if want := []string{":", spaceMark + "-" + spaceMark}; !slices.Equal(texts, want) {
 		t.Fatalf("the text chips read %q, want %q", texts, want)
 	}
-	dash := b.chips.ChipAt(3)
+	dash := b.parts.chips.ChipAt(3)
 	marks := treetest.WithClass(dash, "label-builder-space")
 	if len(marks) != 2 {
 		t.Fatalf("the dash's chip marks %d spaces", len(marks))
@@ -253,10 +253,10 @@ func TestAFormatsTextChipsReadPlainWithTheirSpacesMarked(t *testing.T) {
 			t.Error("a space mark is not dimmed")
 		}
 	}
-	if marks := treetest.WithClass(b.chips.ChipAt(1), "label-builder-space"); len(marks) != 0 {
+	if marks := treetest.WithClass(b.parts.chips.ChipAt(1), "label-builder-space"); len(marks) != 0 {
 		t.Errorf("the colon's chip marks %d spaces", len(marks))
 	}
-	for _, o := range b.options() {
+	for _, o := range b.parts.options() {
 		if strings.ContainsAny(o.label, "“”") {
 			t.Errorf("the picker offers %q in quotes", o.label)
 		}
@@ -277,23 +277,23 @@ func TestAFormatRowsResetSitsBesideItsAdd(t *testing.T) {
 		t.Fatal("an overridden format shows no reset")
 	}
 	root := widget.NewBox(widget.Column, 0, 0)
-	root.Append(r, false)
+	root.Append(r.widget(), false)
 	styledLayOut(k, root, 900)
-	b := r.ctl.(*labelBuilder)
-	kids := b.formatParts.Children()
-	at := slices.Index(kids, widget.Widget(b.add))
-	if at < 1 || kids[at-1] != widget.Widget(r.reset.Button) {
+	b := mustPartAt[*labelBuilder](r.ctl.widget())
+	kids := b.parts.root.Children()
+	at := slices.Index(kids, widget.Widget(b.parts.add))
+	if at < 1 || kids[at-1] != widget.Widget(r.reset.button) {
 		t.Fatal("the reset is not just ahead of the parts' add button")
 	}
-	reset, add := r.reset.Bounds(), b.add.Bounds()
+	reset, add := r.reset.button.Bounds(), b.parts.add.Bounds()
 	if reset.Y+reset.H/2 != add.Y+add.H/2 {
 		t.Errorf("the reset's middle is at y=%d, the add's at %d", reset.Y+reset.H/2, add.Y+add.H/2)
 	}
 	k.store.unset("modules.clock.format")
 	r.refresh()
 	styledLayOut(k, root, 900)
-	if body := b.body.Bounds(); r.reset.shown() || body.X+body.W+widget.Current().Spacing != b.add.Bounds().X {
-		t.Errorf("with the reset hidden the parts end at %d, the add starts at %d", body.X+body.W, b.add.Bounds().X)
+	if body := b.parts.root.body.Bounds(); r.reset.shown() || body.X+body.W+widget.Current().Spacing != b.parts.add.Bounds().X {
+		t.Errorf("with the reset hidden the parts end at %d, the add starts at %d", body.X+body.W, b.parts.add.Bounds().X)
 	}
 }
 
@@ -306,7 +306,7 @@ func TestAFormatsPreviewStandsOneGapUnderItsChips(t *testing.T) {
 	ps := config.Placeholders(path)
 	gap := func(format string) (int, int) {
 		_, b, _ := styledLabelBuilder(t, path, "modules:\n  ram:\n    format: \""+format+"\"\n")
-		chips, preview := b.chips.Bounds(), b.preview.Bounds()
+		chips, preview := b.parts.chips.Bounds(), b.preview.root.Bounds()
 		return preview.Y - (chips.Y + chips.H), len(chipLines(b))
 	}
 	one, lines := gap(ps[0].Token)
@@ -326,7 +326,7 @@ func TestAFormatsPreviewStandsOneGapUnderItsChips(t *testing.T) {
 // chipLines are the distinct tops of b's chips, one a line.
 func chipLines(b *labelBuilder) []int {
 	var tops []int
-	for _, c := range b.chips.Chips() {
+	for _, c := range b.parts.chips.Chips() {
 		if y := c.Bounds().Y; !slices.Contains(tops, y) {
 			tops = append(tops, y)
 		}

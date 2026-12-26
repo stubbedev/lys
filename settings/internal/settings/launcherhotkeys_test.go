@@ -28,7 +28,7 @@ func hotkeysKit(t *testing.T) (*kit, *wmBackend, wmFiles) {
 
 func TestEachHotkeyRecordsTheBindThatRunsItsRow(t *testing.T) {
 	k, _, files := hotkeysKit(t)
-	e := fieldControl(k, k.store, field(config.LauncherHotkeysPath, launcherHotkeysRow)).(*launcherHotkeysEditor)
+	e := mustPartAt[*launcherHotkeysEditor](fieldControl(k, k.store, field(config.LauncherHotkeysPath, launcherHotkeysRow)).widget())
 	if len(e.chords) != 2 {
 		t.Fatalf("%d hotkeys listed, want Foot and the file, not the row naming none", len(e.chords))
 	}
@@ -46,7 +46,7 @@ func TestEachHotkeyRecordsTheBindThatRunsItsRow(t *testing.T) {
 
 func TestRemovingAHotkeyUnbindsItAndDropsItsRow(t *testing.T) {
 	k, _, files := hotkeysKit(t)
-	e := fieldControl(k, k.store, field(config.LauncherHotkeysPath, launcherHotkeysRow)).(*launcherHotkeysEditor)
+	e := mustPartAt[*launcherHotkeysEditor](fieldControl(k, k.store, field(config.LauncherHotkeysPath, launcherHotkeysRow)).widget())
 	e.remove(rowid.New(config.SearchApps, "foot.desktop"))
 	if got := fileText(t, files.runtime); strings.Contains(got, "apps/foot.desktop") || !strings.Contains(got, "kill") {
 		t.Fatalf("removing Foot's hotkey left lys-wm with %q", got)
@@ -63,8 +63,8 @@ func TestRemovingAHotkeyUnbindsItAndDropsItsRow(t *testing.T) {
 
 func TestNoHotkeyListsNothing(t *testing.T) {
 	k, _, _, _ := wmKit(t, "")
-	e := fieldControl(k, k.store, field(config.LauncherHotkeysPath, launcherHotkeysRow)).(*launcherHotkeysEditor)
-	if recorders := treetest.All[*widget.ShortcutRecorder](e); len(e.chords) != 0 || len(recorders) != 0 {
+	e := mustPartAt[*launcherHotkeysEditor](fieldControl(k, k.store, field(config.LauncherHotkeysPath, launcherHotkeysRow)).widget())
+	if recorders := treetest.All[*widget.ShortcutRecorder](e.widget()); len(e.chords) != 0 || len(recorders) != 0 {
 		t.Errorf("no hotkey lists %d hotkeys and %d recorders", len(e.chords), len(recorders))
 	}
 }

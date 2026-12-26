@@ -177,7 +177,7 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 	header.AddClass(look.header)
 	if id := c.spec.identity; id != nil {
 		cd.identity = id.editor(c.k, c.fieldSlot(i, id.key))
-		header.Append(grid.row(formLabel(id.label), cd.identity, id.fill), true)
+		header.Append(grid.row(formLabel(id.label), cd.identity.widget(), id.fill), true)
 	} else {
 		if c.spec.icon != nil {
 			cd.icon = widget.NewThemeIcon(c.spec.icon(c.local[i]), c.k.px(appIconPx))
@@ -189,11 +189,11 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 	}
 	if c.spec.reset != nil {
 		cd.reset = c.k.resetButton(c.spec.resetKey, func() { c.resetItem(i) })
-		header.AppendAligned(cd.reset.Button, false, widget.AlignCenter)
+		header.AppendAligned(cd.reset.button, false, widget.AlignCenter)
 	}
 	if c.spec.aside != nil {
 		cd.aside = c.spec.aside(c.k)
-		header.AppendAligned(cd.aside, false, widget.AlignCenter)
+		header.AppendAligned(cd.aside.widget(), false, widget.AlignCenter)
 	}
 	if tg := c.spec.toggle; tg != nil {
 		cd.toggle = widget.NewSwitch(true)
@@ -219,7 +219,7 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 	fill := func() {
 		for _, f := range c.spec.fields {
 			ctl := f.build(c.k, func(key string) valuePlace { return c.fieldSlot(i, key) })
-			row := grid.row(formLabel(f.label), ctl, f.fill)
+			row := grid.row(formLabel(f.label), ctl.widget(), f.fill)
 			row.AddClass(look.row)
 			body.Append(row, false)
 			cd.controls = append(cd.controls, ctl)

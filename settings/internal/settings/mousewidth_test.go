@@ -14,11 +14,11 @@ func TestAMouseActionsDropdownIsOneWidthOnEveryPage(t *testing.T) {
 	widths := map[string]int{}
 	for _, id := range []string{"keybind-mode", "world-clock", "clock"} {
 		win := laidOutPage(t, "", id, sweepW)
-		mice := treetest.All[*mouseActions](win.page)
+		mice := partsIn[*mouseActions](win.page)
 		if len(mice) != 1 {
 			t.Fatalf("%s shows %d mouse action editors", id, len(mice))
 		}
-		picks := treetest.All[*choicePick](mice[0])
+		picks := treetest.All[*choicePick](mice[0].widget())
 		if len(picks) != 1 {
 			t.Fatalf("%s's mouse editor shows %d choices", id, len(picks))
 		}

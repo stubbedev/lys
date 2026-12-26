@@ -13,7 +13,7 @@ import (
 func TestPickAWindowIsAnOutlinedPickerBesideTheAdd(t *testing.T) {
 	k, w, _, _ := wmKit(t, "")
 	ctl := fieldControl(k, w, wmRules(windowRules))
-	pick := treetest.Button(t, ctl, locale.T().Get("wm-rules-pick"))
+	pick := treetest.Button(t, ctl.widget(), locale.T().Get("wm-rules-pick"))
 	if r, ok := roleOf(pick); !ok || r != rolePicker {
 		t.Errorf("Pick a window… is role %d, want the picker's", r)
 	}

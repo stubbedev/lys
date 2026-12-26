@@ -39,7 +39,7 @@ func listsEndWithTheirLabelledAdd() pageCheck {
 					t.Errorf("%s: a list's end starts at x=%d, not at its list's start %d", w.pageID, got, want)
 				}
 				for _, after := range kids[i+1:] {
-					if _, state := after.(*inlineState); !state {
+					if _, state := partAt[*inlineState](after); !state {
 						t.Errorf("%s: a list's end is followed by %T", w.pageID, after)
 					}
 				}
@@ -80,7 +80,7 @@ func isListAdd(w widget.Widget) bool {
 // holds one, and its add button reads what it adds.
 func TestAListEditorSaysWhenItIsEmpty(t *testing.T) {
 	k := testKit(t, "")
-	c := fieldControl(k, k.store, field("launcher.styles", launcherStylesRow)).(*listEditor[pair])
+	c := mustPartAt[*listEditor[pair]](fieldControl(k, k.store, field("launcher.styles", launcherStylesRow)).widget())
 	if !c.end.empty.Visible() || c.end.empty.Text() != locale.T().Get("settings-list-empty") {
 		t.Fatalf("an empty list reads %q, shown %v", c.end.empty.Text(), c.end.empty.Visible())
 	}
@@ -97,7 +97,7 @@ func TestAListEditorSaysWhenItIsEmpty(t *testing.T) {
 // card is added; removing the last says so again.
 func TestACardListSaysWhenItIsEmpty(t *testing.T) {
 	k := testKit(t, "")
-	c := fieldControl(k, k.store, field(worldClockPath, worldClockRow)).(*worldClockEditor).cards
+	c := mustPartAt[*worldClockEditor](fieldControl(k, k.store, field(worldClockPath, worldClockRow)).widget()).cards
 	c.removeItem(0)
 	if len(c.cards) != 0 || !c.end.empty.Visible() {
 		t.Fatalf("with %d cards the empty line shows %v", len(c.cards), c.end.empty.Visible())
@@ -114,7 +114,7 @@ func TestACardListSaysWhenItIsEmpty(t *testing.T) {
 func TestAListOfChoicesLinesItsEntriesUp(t *testing.T) {
 	win := laidOutPage(t, "", "wm-windows", windowWidth)
 	for _, r := range win.page.rows {
-		l, ok := r.ctl.(*listEditor[string])
+		l, ok := partAt[*listEditor[string]](r.ctl.widget())
 		if r.path != "titlebars.buttons" || !ok {
 			continue
 		}
@@ -123,7 +123,7 @@ func TestAListOfChoicesLinesItsEntriesUp(t *testing.T) {
 		}
 		starts, ends := map[int]bool{}, map[int]bool{}
 		for _, it := range l.items {
-			b := boundsOf(it.(enumItem).pick)
+			b := boundsOf(mustPartAt[*enumItem](it.widget()).pick)
 			starts[b.X], ends[b.X+b.W] = true, true
 		}
 		if len(starts) != 1 || len(ends) != 1 {

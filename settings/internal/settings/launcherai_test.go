@@ -33,7 +33,7 @@ func aiProvidersControl(t *testing.T, k *kit) *aiProviders {
 	if spec.path == "" {
 		t.Fatalf("no row holding %s on page %s", config.AIProvidersPath, launcherAIPageID)
 	}
-	c, ok := fieldControl(k, k.store, spec).(*aiProviders)
+	c, ok := partAt[*aiProviders](fieldControl(k, k.store, spec).widget())
 	if !ok {
 		t.Fatalf("%s is not edited as providers", config.AIProvidersPath)
 	}

@@ -10,7 +10,7 @@ import (
 
 func pageRange(t *testing.T, k *kit, page, path string) *rangeSlider {
 	t.Helper()
-	c, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*rangeSlider)
+	c, ok := partAt[*rangeSlider](fieldControl(k, k.store, pageRow(t, page, path)).widget())
 	if !ok {
 		t.Fatalf("%s is not a range slider", path)
 	}

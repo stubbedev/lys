@@ -60,7 +60,7 @@ type sectionSpec struct {
 	preview func(k *kit) widget.Widget
 	// lead, when set, builds the row the section's card opens with,
 	// ahead of its setting rows.
-	lead     func(k *kit) rowWidget
+	lead     func(k *kit) rowPart
 	hardware wmipc.DeviceClass
 	// links are rows after the setting rows opening other pages, each
 	// while the sidebar holds it.

@@ -15,7 +15,7 @@ const webcamPlacerW = 384
 func webcamPlacerOf(t *testing.T, yaml string) (*kit, *webcamPlacer) {
 	t.Helper()
 	k := testKit(t, yaml)
-	p, ok := fieldControl(k, k.store, pageRow(t, "recorder", config.RecorderWebcamXPath)).(*webcamPlacer)
+	p, ok := partAt[*webcamPlacer](fieldControl(k, k.store, pageRow(t, "recorder", config.RecorderWebcamXPath)).widget())
 	if !ok {
 		t.Fatal("the webcam's place is not a frame dragged on a screen")
 	}
@@ -116,11 +116,11 @@ func rowTitlesDifferInASection() pageCheck {
 		for _, section := range treetest.WithClass(w.page, "settings-section") {
 			seen := map[string]bool{}
 			walkOwn(section, func(x widget.Widget) {
-				r, ok := x.(*fieldRow)
+				r, ok := partAt[*fieldRow](x)
 				if !ok || !shown(x) {
 					return
 				}
-				title := r.Title()
+				title := r.root.Title()
 				if title != "" && seen[title] {
 					t.Errorf("%s: two rows of %q are titled %q", w.pageID, sectionTitle(section), title)
 				}

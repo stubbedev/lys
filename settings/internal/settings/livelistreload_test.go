@@ -17,22 +17,22 @@ func TestALiveListsReloadIsAnActionOfItsRow(t *testing.T) {
 	var list *trayItemsList
 	var row *fieldRow
 	for _, r := range win.page.rows {
-		if l, ok := r.ctl.(*trayItemsList); ok {
+		if l, ok := partAt[*trayItemsList](r.ctl.widget()); ok {
 			list, row = l, r
 		}
 	}
 	if list == nil {
 		t.Fatal("the System Tray page shows no tray item list")
 	}
-	if treetest.Contains(list.Box, list.reload) {
+	if treetest.Contains(list.root.Box, list.reload) {
 		t.Error("the reload button still stands in the list, above its rows")
 	}
-	if !treetest.Contains(row, list.reload) {
+	if !treetest.Contains(row.widget(), list.reload) {
 		t.Fatal("the list's row does not carry its reload button")
 	}
-	title, reload := row.Bounds(), list.reload.Bounds()
-	for _, l := range treetest.All[*widget.Label](row) {
-		if l.Text() == row.Title() {
+	title, reload := row.root.Bounds(), list.reload.Bounds()
+	for _, l := range treetest.All[*widget.Label](row.widget()) {
+		if l.Text() == row.root.Title() {
 			title = l.Bounds()
 		}
 	}

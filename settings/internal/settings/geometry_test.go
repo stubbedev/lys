@@ -101,8 +101,8 @@ func walkOwn(w widget.Widget, visit func(widget.Widget)) {
 
 // othersInside reports a widget whose inside is not the window's own.
 func othersInside(w widget.Widget) bool {
-	switch w.(type) {
-	case *widget.Chip, *widget.ToggleGroup, *widget.ShortcutRecorder, keycaps, *livePreview:
+	switch behind(w).(type) {
+	case *widget.Chip, *widget.ToggleGroup, *widget.ShortcutRecorder, *keycaps, *livePreview:
 		return true
 	}
 	return false
@@ -240,8 +240,8 @@ func cardFieldsLineUp() pageCheck {
 			}
 			checked[id] = true
 		case "wallpaper":
-			ed := treetest.All[*monitorWallpapers](page)[0]
-			box, pick, detail := ed.Bounds(), ed.picker.Bounds(), ed.detail.Bounds()
+			ed := partsIn[*monitorWallpapers](page)[0]
+			box, pick, detail := ed.root.Bounds(), ed.picker.Bounds(), ed.detail.Bounds()
 			if pick.W != box.W || pick.X != box.X {
 				t.Errorf("%s: the monitor picker spans x %d..%d of the editor's %d..%d", id, pick.X, pick.X+pick.W, box.X, box.X+box.W)
 			}
@@ -266,14 +266,14 @@ func cardFieldsLineUp() pageCheck {
 // apart: the button is lys-ui's outline icon button, not a bare swatch.
 func TestCustomColorButtonMatchesItsDropdown(t *testing.T) {
 	k := testKit(t, "modules:\n  clock:\n    icon-color: \"#123456\"\n")
-	c := fieldControl(k, k.store, field("modules.clock.icon-color")).(*swatchPicker)
-	apptheme.New(k.store.svc.Config()).Attach(c.Box)
-	widget.SizeWithinAsChild(c.Box, widget.Size{W: 600, H: 200})
-	widget.ArrangeAsChild(c.Box, render.Rect{W: 600, H: 200})
-	if !c.swatch.Visible() {
+	c := mustPartAt[*swatchPicker](fieldControl(k, k.store, field("modules.clock.icon-color")).widget())
+	apptheme.New(k.store.svc.Config()).Attach(c.root.Box)
+	widget.SizeWithinAsChild(c.root.Box, widget.Size{W: 600, H: 200})
+	widget.ArrangeAsChild(c.root.Box, render.Rect{W: 600, H: 200})
+	if !c.swatch.root.Visible() {
 		t.Fatal("a custom color hides its color button")
 	}
-	b, d := c.swatch.Bounds(), c.drop.Bounds()
+	b, d := c.swatch.root.Bounds(), c.drop.Bounds()
 	if b.H != d.H {
 		t.Errorf("the color button is %dpx tall beside the %dpx dropdown", b.H, d.H)
 	}
@@ -399,8 +399,8 @@ func layOut(win *window, w int) {
 func pathFieldWidths(t *testing.T, win *window) []int {
 	t.Helper()
 	var widths []int
-	for _, c := range treetest.All[*fileEditor](win.page) {
-		widths = append(widths, c.entry.Bounds().W)
+	for _, c := range partsIn[*fileEditor](win.page) {
+		widths = append(widths, c.entry.root.Bounds().W)
 	}
 	if len(widths) == 0 {
 		t.Fatalf("%s holds no path row", win.pageID)
@@ -476,7 +476,7 @@ func TestAWidePageBuiltAheadLeavesANarrowOpenPageInsideTheWindow(t *testing.T) {
 	}
 	width := win.stack.Bounds().X + win.page.Measure(widget.Row, widget.Unknown).Min
 	layOut(win, width)
-	if got, room := wide.Measure(widget.Row, widget.Unknown).Min, width-win.stack.Bounds().X; got <= room {
+	if got, room := wide.root.Measure(widget.Row, widget.Unknown).Min, width-win.stack.Bounds().X; got <= room {
 		t.Fatalf("the bar page needs %dpx at scale 2, want it wider than the %dpx a %dpx window gives its pages", got, room, width)
 	}
 	if b := win.stack.Bounds(); b.X+b.W > width {
@@ -518,8 +518,8 @@ func TestEveryPageFitsTheWindowAtStylingScaleTwo(t *testing.T) {
 func cutTitles(page widget.Widget) []*widget.Label {
 	unbounded := widget.Size{W: 1 << 20, H: 1 << 20}
 	var cut []*widget.Label
-	for _, row := range treetest.All[*fieldRow](page) {
-		if l := treetest.WithClass(row, "title")[0].(*widget.Label); shown(l) && l.Bounds().W < widget.SizeWithin(l, unbounded).W {
+	for _, row := range partsIn[*fieldRow](page) {
+		if l := treetest.WithClass(row.widget(), "title")[0].(*widget.Label); shown(l) && l.Bounds().W < widget.SizeWithin(l, unbounded).W {
 			cut = append(cut, l)
 		}
 	}
@@ -531,13 +531,13 @@ func cutTitles(page widget.Widget) []*widget.Label {
 func TestPathFieldIsTheNarrowestThatReads(t *testing.T) {
 	win := laidOutPage(t, pathPagesYAML, "lock", windowWidth)
 	twinWin := laidOutPage(t, pathPagesYAML, "lock", windowWidth)
-	c, twin := treetest.All[*fileEditor](win.page)[0], treetest.All[*fileEditor](twinWin.page)[0]
+	c, twin := partsIn[*fileEditor](win.page)[0], partsIn[*fileEditor](twinWin.page)[0]
 	for _, f := range []*fileEditor{c, twin} {
-		f.entry.SetWidthChars(pathEntryChars-1, pathEntryChars-1)
+		f.entry.root.SetWidthChars(pathEntryChars-1, pathEntryChars-1)
 	}
 	layOut(win, windowWidth)
 	layOut(twinWin, windowWidth)
-	if line, ok := restingLine(t, c.entry.Entry, twin.entry.Entry, longPath); ok && readsHeadAndFile(line, longPath) {
+	if line, ok := restingLine(t, c.entry.root.Entry, twin.entry.root.Entry, longPath); ok && readsHeadAndFile(line, longPath) {
 		t.Errorf("path fields %d characters wide still read %q; narrow them", pathEntryChars-1, line)
 	}
 }
@@ -552,7 +552,7 @@ func TestNarrowRowsWrapTheirControlRatherThanCutTheirTitle(t *testing.T) {
 		t.Errorf("%d row titles cut at %dpx; their controls should wrap under them", len(cut), tooNarrow)
 	}
 	walkOwn(win.page, func(x widget.Widget) {
-		if _, ok := x.(*fieldRow); ok && shown(x) {
+		if _, ok := partAt[*fieldRow](x); ok && shown(x) {
 			if b := x.(widget.Boundser).Bounds(); b.X+b.W > tooNarrow {
 				t.Errorf("a row reaches past the %dpx window: %v", tooNarrow, b)
 			}
@@ -691,8 +691,8 @@ func TestRoundingCardsLeaveNoCardAloneOnALine(t *testing.T) {
 			}
 			layOut(win, w)
 			seen := 0
-			for _, c := range treetest.All[*choiceCards](win.page) {
-				if len(c.cards) != len(roundingPictures) || c.Bounds().Empty() {
+			for _, c := range partsIn[*choiceCards](win.page) {
+				if len(c.cards) != len(roundingPictures) || c.root.Bounds().Empty() {
 					continue
 				}
 				seen++
@@ -737,11 +737,11 @@ func TestThemeCardsShareOneSizeWithThePictureCards(t *testing.T) {
 		win := laidOutPage(t, "", "theme", w)
 		sizes := map[widget.Size][]string{}
 		presets := 0
-		for _, c := range treetest.All[*choiceCards](win.page) {
-			if c.Bounds().Empty() {
+		for _, c := range partsIn[*choiceCards](win.page) {
+			if c.root.Bounds().Empty() {
 				continue
 			}
-			if c.HasClass("theme-cards") {
+			if c.root.HasClass("theme-cards") {
 				presets++
 			}
 			for _, card := range c.cards {
@@ -767,9 +767,9 @@ func TestThemeCardsShareOneSizeWithThePictureCards(t *testing.T) {
 // them.
 func TestPictureCardsChooseTheirLinesWithoutAnotherLayout(t *testing.T) {
 	k := testKit(t, "")
-	c := fieldControl(k, k.store, field("styling.theme-provider", pictureChoice(themeProviderPictures))).(*choiceCards)
+	c := mustPartAt[*choiceCards](fieldControl(k, k.store, field("styling.theme-provider", pictureChoice(themeProviderPictures))).widget())
 	root := widget.NewBox(widget.Column, 0, 0)
-	root.Append(c, false)
+	root.Append(c.widget(), false)
 	wide, narrow := 5*choiceCardW+4*choiceCardGap, 3*choiceCardW+2*choiceCardGap
 	for _, step := range []struct {
 		w     int

@@ -31,7 +31,7 @@ func TestTheIdleSequenceIsTheStagesInTheOrderTheyHappen(t *testing.T) {
 
 func idleTimelineOf(t *testing.T, k *kit) *idleTimeline {
 	t.Helper()
-	tl, ok := idleTimelinePreview(k).(*idleTimeline)
+	tl, ok := partAt[*idleTimeline](idleTimelinePreview(k))
 	if !ok {
 		t.Fatal("the idle preview is not the timeline")
 	}
@@ -49,8 +49,8 @@ func TestTheIdleTimelineFollowsTheTimesOfEachSource(t *testing.T) {
 	if want := strings.Join([]string{mark(idleDim, 2*time.Minute), mark(idleLock, 5*time.Minute), mark(idleScreenOff, 10*time.Minute)}, " → "); ac.text.Text() != want {
 		t.Fatalf("plugged in reads %q, want %q", ac.text.Text(), want)
 	}
-	if len(battery.bar.marks) != 5 || battery.bar.marks[0] != (idleMark{idleKeyboard, time.Minute}) || battery.bar.marks[4] != (idleMark{idleSuspend, 15 * time.Minute}) || !battery.Visible() || tl.off.Visible() {
-		t.Fatalf("on battery marks %v, shown %v, off note shown %v", battery.bar.marks, battery.Visible(), tl.off.Visible())
+	if len(battery.bar.marks) != 5 || battery.bar.marks[0] != (idleMark{idleKeyboard, time.Minute}) || battery.bar.marks[4] != (idleMark{idleSuspend, 15 * time.Minute}) || !battery.root.Visible() || tl.off.Visible() {
+		t.Fatalf("on battery marks %v, shown %v, off note shown %v", battery.bar.marks, battery.root.Visible(), tl.off.Visible())
 	}
 	if err := k.store.set("idle.lock.ac", "1m"); err != nil {
 		t.Fatal(err)
@@ -69,8 +69,8 @@ func TestTheIdleTimelineFollowsTheTimesOfEachSource(t *testing.T) {
 func TestTheIdleTimelineSaysWhenAnotherProgramHandlesIdle(t *testing.T) {
 	k := testKit(t, "idle:\n  enable: false\n")
 	tl := idleTimelineOf(t, k)
-	if !tl.off.Visible() || tl.lines[0].Visible() || tl.lines[1].Visible() {
-		t.Fatalf("with idle off the note shows %v, lines %v %v", tl.off.Visible(), tl.lines[0].Visible(), tl.lines[1].Visible())
+	if !tl.off.Visible() || tl.lines[0].root.Visible() || tl.lines[1].root.Visible() {
+		t.Fatalf("with idle off the note shows %v, lines %v %v", tl.off.Visible(), tl.lines[0].root.Visible(), tl.lines[1].root.Visible())
 	}
 }
 
@@ -78,8 +78,8 @@ func TestWithoutABatteryTheTimelineShowsPluggedInAlone(t *testing.T) {
 	k := testKit(t, "")
 	k.battery = &batteryPresence{settled: true, present: false}
 	tl := idleTimelineOf(t, k)
-	if !tl.lines[0].Visible() || tl.lines[1].Visible() {
-		t.Fatalf("without a battery: plugged in shown %v, battery shown %v", tl.lines[0].Visible(), tl.lines[1].Visible())
+	if !tl.lines[0].root.Visible() || tl.lines[1].root.Visible() {
+		t.Fatalf("without a battery: plugged in shown %v, battery shown %v", tl.lines[0].root.Visible(), tl.lines[1].root.Visible())
 	}
 }
 
@@ -88,9 +88,9 @@ func TestWithoutABatteryTheTimelineShowsPluggedInAlone(t *testing.T) {
 // straight onto the page. It starts on the header's column.
 func TestTheIdleTimelineStartsOnItsSectionsColumn(t *testing.T) {
 	win := laidOutPage(t, "", "idle", sweepW)
-	tl := treetest.First[*idleTimeline](t, win.page)
+	tl := firstPart[*idleTimeline](t, win.page)
 	header := treetest.LabelReading(t, win.page, locale.T().Get("settings-section-idle-when")).Bounds()
-	if x := tl.lines[0].Bounds().X; x != header.X {
+	if x := tl.lines[0].root.Bounds().X; x != header.X {
 		t.Errorf("the timeline starts at x=%d, its section's header at %d", x, header.X)
 	}
 }
@@ -117,7 +117,7 @@ func TestAnIdleCaptionBreaksOnlyBetweenSteps(t *testing.T) {
 // does, and the tracks end on the edge the page's controls end on.
 func TestTheIdleTimelinesShareOneScaleAndTheControlColumn(t *testing.T) {
 	win := laidOutPage(t, "idle:\n  dim: {ac: 4m, battery: 2m}\n  screen-off: {ac: 10m, battery: 5m}\n  suspend: {ac: never, battery: 15m}\n", "idle", sweepW)
-	tl := treetest.First[*idleTimeline](t, win.page)
+	tl := firstPart[*idleTimeline](t, win.page)
 	ac, battery := tl.lines[0], tl.lines[1]
 	if ac.bar.span != battery.bar.span || ac.bar.span != 15*time.Minute {
 		t.Fatalf("the tracks span %v and %v, want both the latest step's 15m", ac.bar.span, battery.bar.span)
@@ -129,8 +129,8 @@ func TestTheIdleTimelinesShareOneScaleAndTheControlColumn(t *testing.T) {
 	}
 	edge := -1
 	for _, r := range win.page.rows {
-		if shown(r) && shown(r.ctl) && r.ControlFit() != widget.ItemControlWide {
-			b := r.ctl.(widget.Boundser).Bounds()
+		if shown(r.widget()) && shown(r.ctl.widget()) && r.root.ControlFit() != widget.ItemControlWide {
+			b := r.ctl.widget().(widget.Boundser).Bounds()
 			edge = b.X + b.W
 		}
 	}
@@ -138,7 +138,7 @@ func TestTheIdleTimelinesShareOneScaleAndTheControlColumn(t *testing.T) {
 		t.Fatal("the idle page shows no control")
 	}
 	for _, line := range tl.lines {
-		bar, text := line.bar.Bounds(), line.text.Bounds()
+		bar, text := line.bar.Bounds(), line.text.root.Bounds()
 		if track := bar.X + timelineDot/2; text.X != track {
 			t.Errorf("%s: the caption starts at x=%d, the track at %d", line.source, text.X, track)
 		}

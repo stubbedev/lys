@@ -182,8 +182,8 @@ func valueText(v any) string {
 
 func (r *fieldRow) copyValue(text string) {
 	if err := r.k.copyText(text); err != nil {
-		r.showProblem(rowProblem{summary: locale.T().Get("settings-row-not-copied"), err: err})
+		r.root.showProblem(rowProblem{summary: locale.T().Get("settings-row-not-copied"), err: err})
 		return
 	}
-	r.showProblem(rowProblem{})
+	r.root.showProblem(rowProblem{})
 }

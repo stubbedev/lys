@@ -59,7 +59,7 @@ func launcherHotkeysOf(items []map[string]any) []launcherHotkey {
 // launcherHotkeysEditor lists the hotkeys, each with lys-wm's recorder of
 // its key and a button taking it off.
 type launcherHotkeysEditor struct {
-	*widget.Box
+	onBox
 	k       *kit
 	hotkeys slot[[]map[string]any]
 	rows    *widget.ItemGroup
@@ -70,8 +70,9 @@ type launcherHotkeysEditor struct {
 }
 
 func newLauncherHotkeysEditor(k *kit, hotkeys slot[[]map[string]any]) *launcherHotkeysEditor {
-	e := &launcherHotkeysEditor{Box: gapBox(widget.Column), k: k, hotkeys: hotkeys, rows: widget.NewItemGroup()}
-	e.Append(e.rows, false)
+	e := &launcherHotkeysEditor{k: k, hotkeys: hotkeys, rows: widget.NewItemGroup()}
+	e.root = rootBox{gapBox(widget.Column), owned{e}}
+	e.root.Append(e.rows, false)
 	e.refresh()
 	return e
 }
@@ -101,7 +102,7 @@ func (e *launcherHotkeysEditor) build() {
 	case err != nil:
 		state := e.k.cardState()
 		state.Error(t.Get("settings-launcher-hotkeys-wm"), err, nil)
-		e.rows.Append(state)
+		e.rows.Append(state.widget())
 		return
 	}
 	e.binds = slotAt[[]map[string]any](w, bindsKey)

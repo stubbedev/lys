@@ -59,7 +59,7 @@ type displaysConnection struct {
 }
 
 type displaysPanel struct {
-	*widget.Box
+	onBox
 	k           *kit
 	mgr         displayManager
 	heads       []outputs.Head
@@ -110,13 +110,14 @@ type confirmation struct {
 }
 
 type confirmBox struct {
-	*widget.Box
+	onBox
 	countdown *widget.Label
 }
 
 func displaysLead(k *kit) widget.Widget {
 	t := locale.T()
-	p := &displaysPanel{Box: sectionStack(), k: k, primaryAt: -1}
+	p := &displaysPanel{k: k, primaryAt: -1}
+	p.root = rootBox{sectionStack(), owned{p}}
 	p.status = k.inlineState()
 	p.canvas = newDisplaysCanvas(p)
 	p.canvas.SetAccessibleName(t.Get("settings-displays-arrangement"))
@@ -143,15 +144,15 @@ func displaysLead(k *kit) widget.Widget {
 	p.offTray.AddClass("displays-off-tray")
 	arrangement.Append(p.offTray, false)
 	arrangement.Append(actions, false)
-	arrangement.Append(p.status, false)
-	p.Append(newSection(k, "settings-section-displays-arrangement", arrangement), false)
+	arrangement.Append(p.status.widget(), false)
+	p.root.Append(newSection(k, "settings-section-displays-arrangement", arrangement), false)
 	p.controls = gapBox(widget.Column)
 	p.buildControls()
 	p.output = newSection(k, "settings-section-displays-output", p.controls)
 	p.output.SetVisible(false)
-	p.Append(p.output, false)
+	p.root.Append(p.output, false)
 	p.connect()
-	return p
+	return p.widget()
 }
 
 func (p *displaysPanel) buildControls() {
@@ -193,21 +194,21 @@ func (p *displaysPanel) buildControls() {
 	}
 	rows.Append(k.row(t.Get("settings-displays-refresh"), "").withControl(p.refresh))
 	p.scale = displayScalePicker(k, p.scaleSlot())
-	p.scale.SetAccessibleName(t.Get("settings-displays-scale"))
+	p.scale.root.SetAccessibleName(t.Get("settings-displays-scale"))
 	scale := k.keyRow("settings-displays-scale")
-	scale.SetControl(p.scale, widget.ItemControlWide)
+	scale.SetControl(p.scale.widget(), widget.ItemControlWide)
 	rows.Append(scale)
 	p.lightSlider = k.valueSlider(0, 100, unitPercent.format(0))
 	p.lightSlider.SetAccessibleName(t.Get("settings-displays-brightness"))
 	p.lightSlider.OnCommit = p.setBrightness
 	p.lightRow = k.row(t.Get("settings-displays-brightness"), "").withControl(p.lightSlider)
 	p.lightState = k.inlineState()
-	p.lightRow.AddDetail(p.lightState)
+	p.lightRow.AddDetail(p.lightState.widget())
 	p.lightRow.SetVisible(false)
 	rows.Append(p.lightRow)
 	p.controls.Append(rows, false)
 	p.capsNote = k.inlineState()
-	p.capsRow = newInsetRow(p.capsNote)
+	p.capsRow = newInsetRow(p.capsNote.widget())
 }
 
 // addExtra adds row to the selected display's own rows, after the rows
@@ -383,7 +384,7 @@ func (p *displaysPanel) render() {
 	p.scale.refresh()
 	p.resolution.SetEnabled(s.Enabled)
 	p.refresh.SetEnabled(s.Enabled)
-	p.scale.SetEnabled(s.Enabled)
+	p.scale.root.SetEnabled(s.Enabled)
 	p.showBrightness()
 }
 
@@ -558,14 +559,14 @@ func (p *displaysPanel) startConfirm(previous, applied []outputs.Setting, heads 
 	p.confirm = c
 	inline := p.newConfirmBox()
 	c.boxes = append(c.boxes, inline)
-	p.InsertAt(0, inline, false)
+	p.root.InsertAt(0, inline.widget(), false)
 	if p.k.overlays != nil {
 		for _, s := range applied {
 			if !s.Enabled {
 				continue
 			}
 			box := p.newConfirmBox()
-			done, err := p.k.overlays(s.Name, box, overlayCentred)
+			done, err := p.k.overlays(s.Name, box.widget(), overlayCentred)
 			if err != nil {
 				log.Printf("settings: confirm on %s: %v", s.Name, err)
 				continue
@@ -581,15 +582,16 @@ func (p *displaysPanel) startConfirm(previous, applied []outputs.Setting, heads 
 func (p *displaysPanel) newConfirmBox() *confirmBox {
 	t := locale.T()
 	k := p.k
-	b := &confirmBox{Box: gapBox(widget.Column)}
-	b.AddClass(css.Card, "display-confirm")
-	b.Append(k.label(t.Get("settings-displays-confirm"), css.Heading), false)
+	b := &confirmBox{}
+	b.root = rootBox{gapBox(widget.Column), owned{b}}
+	b.root.AddClass(css.Card, "display-confirm")
+	b.root.Append(k.label(t.Get("settings-displays-confirm"), css.Heading), false)
 	b.countdown = k.label("", css.DimLabel)
-	b.Append(b.countdown, false)
+	b.root.Append(b.countdown, false)
 	buttons := gapBox(widget.Row)
 	buttons.Append(k.secondaryButton(t.Get("settings-displays-revert"), p.revertNow), false)
 	buttons.Append(k.primaryButton(t.Get("settings-displays-keep"), p.keepLayout), false)
-	b.Append(buttons, false)
+	b.root.Append(buttons, false)
 	return b
 }
 
@@ -618,7 +620,7 @@ func (p *displaysPanel) endConfirm() *confirmation {
 	for _, done := range c.overlays {
 		done()
 	}
-	p.Remove(c.boxes[0])
+	p.root.Remove(c.boxes[0].widget())
 	return c
 }
 
@@ -682,7 +684,7 @@ func (p *displaysPanel) showExtraRows() {
 		p.rows.Remove(row)
 	}
 	p.extra = nil
-	p.rows.Remove(p.capsRow)
+	p.rows.Remove(p.capsRow.widget())
 	p.capsNote.Clear()
 	if len(p.heads) == 0 {
 		return
@@ -711,14 +713,14 @@ func (p *displaysPanel) showExtraRows() {
 			continue
 		}
 		ctl := f.item(p.k, func(key string) valuePlace { return nestedPlace(rule, []string{key}) })
-		p.addExtra(p.k.keyRow(f.label).withControl(ctl))
+		p.addExtra(p.k.keyRow(f.label).withControl(ctl.widget()))
 	}
 	note, why := p.caps.note(h.Name, hidden)
 	if note == "" {
 		return
 	}
 	p.capsNote.Note(note, why)
-	p.rows.Append(p.capsRow)
+	p.rows.Append(p.capsRow.widget())
 }
 
 type outputCapabilities struct {

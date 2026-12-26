@@ -114,7 +114,7 @@ func (b *timelineBar) markX(m idleMark, w int) int {
 }
 
 type idleTimelineLine struct {
-	*widget.Box
+	onBox
 	source idleSource
 	bar    *timelineBar
 	text   *inlineState
@@ -136,7 +136,7 @@ func (line *idleTimelineLine) show(times map[idleStage]idleTime, err error) {
 }
 
 type idleTimeline struct {
-	*widget.Box
+	onBox
 	k       *kit
 	lines   []*idleTimelineLine
 	off     *widget.Label
@@ -149,33 +149,35 @@ type idleTimeline struct {
 // each, and ends on the page's control edge.
 func idleTimelinePreview(k *kit) widget.Widget {
 	t := locale.T()
-	tl := &idleTimeline{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, battery: true}
-	tl.SetPadding(pageLeadInsets())
-	tl.SetAccessibleName(t.Get("settings-idle-timeline"))
+	tl := &idleTimeline{k: k, battery: true}
+	tl.root = rootBox{widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), owned{tl}}
+	tl.root.SetPadding(pageLeadInsets())
+	tl.root.SetAccessibleName(t.Get("settings-idle-timeline"))
 	tl.off = k.note(t.Get("settings-idle-timeline-off"), "settings-preview-state")
-	tl.Append(tl.off, false)
+	tl.root.Append(tl.off, false)
 	for _, source := range idleSources {
-		line := &idleTimelineLine{Box: gapBox(widget.Row), source: source, bar: &timelineBar{Base: widget.NewBase()}}
+		line := &idleTimelineLine{source: source, bar: &timelineBar{Base: widget.NewBase()}}
+		line.root = rootBox{gapBox(widget.Row), owned{line}}
 		line.text = k.inlineState()
 		caption := widget.NewBox(widget.Column, 0, 0)
 		caption.SetPadding(render.Insets{Left: timelineDot / 2})
-		caption.Append(line.text, false)
+		caption.Append(line.text.widget(), false)
 		track := widget.NewBox(widget.Column, 0, 0)
 		track.Append(line.bar, false)
 		track.Append(caption, false)
 		ic := k.icon(source.icon())
 		ic.SetAccessibleName(source.name())
-		line.AppendAligned(ic, false, widget.AlignStart)
-		line.Append(track, true)
+		line.root.AppendAligned(ic, false, widget.AlignStart)
+		line.root.Append(track, true)
 		tl.lines = append(tl.lines, line)
-		tl.Append(line, false)
+		tl.root.Append(line.widget(), false)
 	}
 	tl.configChanged()
 	k.whenBatteryKnown(func(present bool) {
 		tl.battery = present
 		tl.configChanged()
 	})
-	return tl
+	return tl.widget()
 }
 
 func (tl *idleTimeline) configChanged() {
@@ -183,9 +185,9 @@ func (tl *idleTimeline) configChanged() {
 	tl.off.SetVisible(!on)
 	shown := make([][]idleMark, 0, len(tl.lines))
 	for _, line := range tl.lines {
-		line.SetVisible(on && (line.source == idleOnAC || tl.battery))
+		line.root.SetVisible(on && (line.source == idleOnAC || tl.battery))
 		line.show(idleTimesOn(tl.k.store, line.source))
-		if line.Visible() {
+		if line.root.Visible() {
 			shown = append(shown, line.bar.marks)
 		}
 	}

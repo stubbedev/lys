@@ -1,10 +1,6 @@
 package settings
 
-import (
-	"testing"
-
-	"github.com/stubbedev/lys/desktop/shell/treetest"
-)
+import "testing"
 
 // asideEnds are the right edges of the chords of the shown cards of l.
 func asideEnds(l *cardList) []int {
@@ -13,7 +9,7 @@ func asideEnds(l *cardList) []int {
 		if cd.root == nil || !shown(cd.root) {
 			continue
 		}
-		if keys := cd.aside.(*bindAside).keys; shown(keys) {
+		if keys := mustPartAt[*bindAside](cd.aside.widget()).keys; shown(keys) {
 			b := keys.Bounds()
 			out = append(out, b.X+b.W)
 		}
@@ -28,7 +24,7 @@ func asideEnds(l *cardList) []int {
 // chord as a row's stands ahead of its control.
 func TestEveryChordOfKeyboardShortcutsEndsAtOneX(t *testing.T) {
 	win := laidOutPage(t, "", wmBindsID, windowWidth)
-	tb := treetest.First[*shortcutTable](t, win.page)
+	tb := firstPart[*shortcutTable](t, win.page)
 	if len(tb.group) == 0 {
 		t.Fatal("the default binds define no mode")
 	}
@@ -55,9 +51,9 @@ func TestEveryChordOfKeyboardShortcutsEndsAtOneX(t *testing.T) {
 		rec := g.enter.recorder.Bounds()
 		check("the chord entering "+g.name, []int{rec.X + rec.W})
 	}
-	if reset := tb.main.cards[0].reset; reset.Button == nil {
+	if reset := tb.main.cards[0].reset; reset.button == nil {
 		t.Fatal("the binds' cards have no reset")
-	} else if keys := tb.main.cards[0].aside.(*bindAside).keys.Bounds(); reset.Bounds().X > keys.X {
-		t.Errorf("the reset at x=%d stands after the chord at %d", reset.Bounds().X, keys.X)
+	} else if keys := mustPartAt[*bindAside](tb.main.cards[0].aside.widget()).keys.Bounds(); reset.button.Bounds().X > keys.X {
+		t.Errorf("the reset at x=%d stands after the chord at %d", reset.button.Bounds().X, keys.X)
 	}
 }

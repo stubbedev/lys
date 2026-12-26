@@ -165,14 +165,14 @@ func TestARefusedPairingSaysSo(t *testing.T) {
 	f := homeBT()
 	f.pairErr = &bluetooth.OperationError{Operation: "pair", Err: dbus.Error{Name: bluetoothtest.ErrAuthenticationRejected}}
 	p := btPanel(t, f)
-	if p.problem.Visible() {
+	if p.problem.root.Visible() {
 		t.Fatal("a problem shows before pairing")
 	}
 	clickText(t, p.found.rows, locale.T().Get("settings-bluetooth-pair"), 0)
 	if !slices.Equal(f.paired, []dbus.ObjectPath{btSpeaker}) {
 		t.Fatalf("paired %q, want the speaker", f.paired)
 	}
-	if !p.problem.Visible() || p.problem.Text() != locale.T().Get("settings-bluetooth-failed-rejected") {
+	if !p.problem.root.Visible() || p.problem.Text() != locale.T().Get("settings-bluetooth-failed-rejected") {
 		t.Errorf("a refused pairing reads %q", p.problem.Text())
 	}
 	f.pairErr = errors.New("bluetooth: cannot pair: something new")
@@ -194,7 +194,7 @@ func TestAPinOrPasskeyIsAnsweredAndAMalformedOneRefused(t *testing.T) {
 	entry = treetest.All[*widget.Entry](p.request)[0]
 	entry.SetText("0000")
 	entry.OnActivate("0000")
-	if !slices.Equal(f.pins, []string{"0000"}) || p.problem.Visible() {
+	if !slices.Equal(f.pins, []string{"0000"}) || p.problem.root.Visible() {
 		t.Fatalf("sent %q, problem %q", f.pins, p.problem.Text())
 	}
 	f.st.Pairing = bluetooth.RequestPasskey{Device: btSpeaker}
@@ -264,7 +264,7 @@ func TestPairedDevicesConnectDisconnectForgetAndRename(t *testing.T) {
 func TestThePowerSwitchSearchAndTheAdapterName(t *testing.T) {
 	f := homeBT()
 	p := btPanel(t, f)
-	switches := treetest.All[*widget.Switch](p.status)
+	switches := treetest.All[*widget.Switch](p.status.widget())
 	if len(switches) != 1 {
 		t.Fatalf("%d switches, want the power switch", len(switches))
 	}
@@ -276,7 +276,7 @@ func TestThePowerSwitchSearchAndTheAdapterName(t *testing.T) {
 	if f.searches != 1 {
 		t.Errorf("searched %d times", f.searches)
 	}
-	name := treetest.All[*widget.Entry](p.status)[0]
+	name := treetest.All[*widget.Entry](p.status.widget())[0]
 	if name.Text() != "laptop" {
 		t.Errorf("the adapter name reads %q", name.Text())
 	}
@@ -287,20 +287,20 @@ func TestThePowerSwitchSearchAndTheAdapterName(t *testing.T) {
 	}
 	f.st.Enabled, f.st.Primary.Powered = false, false
 	p = btPanel(t, f)
-	if p.devicesSec.Visible() || p.nearbySec.Visible() || !strings.Contains(btLabels(p.status), locale.T().Get("settings-bluetooth-off")) {
-		t.Errorf("switched off, devices show %v and the status reads %q", p.devicesSec.Visible(), btLabels(p.status))
+	if p.devicesSec.Visible() || p.nearbySec.Visible() || !strings.Contains(btLabels(p.status.widget()), locale.T().Get("settings-bluetooth-off")) {
+		t.Errorf("switched off, devices show %v and the status reads %q", p.devicesSec.Visible(), btLabels(p.status.widget()))
 	}
 }
 
 func TestNoBlueZAndNoAdapterAreSaid(t *testing.T) {
 	p := newBluetoothPanel(testKit(t, ""))
-	if !strings.Contains(btLabels(p.status), locale.T().Get("settings-bluetooth-unavailable")) || p.devicesSec.Visible() {
-		t.Fatalf("without BlueZ the page reads %q, devices shown %v", btLabels(p.status), p.devicesSec.Visible())
+	if !strings.Contains(btLabels(p.status.widget()), locale.T().Get("settings-bluetooth-unavailable")) || p.devicesSec.Visible() {
+		t.Fatalf("without BlueZ the page reads %q, devices shown %v", btLabels(p.status.widget()), p.devicesSec.Visible())
 	}
 	p = btPanel(t, &fakeBT{})
-	if !strings.Contains(btLabels(p.status), locale.T().Get("settings-bluetooth-no-adapter")) || p.devicesSec.Visible() ||
-		len(treetest.All[*widget.Switch](p.status)) != 0 {
-		t.Errorf("without an adapter the page reads %q, devices shown %v", btLabels(p.status), p.devicesSec.Visible())
+	if !strings.Contains(btLabels(p.status.widget()), locale.T().Get("settings-bluetooth-no-adapter")) || p.devicesSec.Visible() ||
+		len(treetest.All[*widget.Switch](p.status.widget())) != 0 {
+		t.Errorf("without an adapter the page reads %q, devices shown %v", btLabels(p.status.widget()), p.devicesSec.Visible())
 	}
 }
 
@@ -346,7 +346,7 @@ func TestAConnectedHeadsetOpensItsSoundSettings(t *testing.T) {
 	label := locale.T().Get("settings-bluetooth-sound")
 	soundButtons := func() []*widget.Button {
 		var buttons []*widget.Button
-		for _, b := range treetest.All[*widget.Button](newBluetoothPanel(k)) {
+		for _, b := range treetest.All[*widget.Button](newBluetoothPanel(k).widget()) {
 			if slices.Contains(treetest.Labels(b), label) {
 				buttons = append(buttons, b)
 			}
@@ -375,7 +375,7 @@ func TestAConnectedHeadsetOpensItsSoundSettings(t *testing.T) {
 func TestTheSearchRowIsDividedFromTheDevicesFound(t *testing.T) {
 	p := btPanel(t, homeBT())
 	box := widget.NewBox(widget.Column, 0, 0)
-	box.Append(p, false)
+	box.Append(p.widget(), false)
 	styledLayOut(p.k, box, 1000)
 	if !strings.Contains(btLabels(p.found.rows), locale.T().Get("settings-bluetooth-search-title")) || !strings.Contains(btLabels(p.found.rows), "Speaker") {
 		t.Fatalf("the nearby card reads %q", btLabels(p.found.rows))
@@ -395,7 +395,7 @@ func TestTheRenameFieldStartsUnderTheTitle(t *testing.T) {
 	p := btPanel(t, homeBT())
 	clickText(t, p.devices.rows, locale.T().Get("settings-bluetooth-rename"), 0)
 	box := widget.NewBox(widget.Column, 0, 0)
-	box.Append(p, false)
+	box.Append(p.widget(), false)
 	styledLayOut(p.k, box, 1000)
 	entries := treetest.All[*widget.Entry](p.devices.rows)
 	if len(entries) != 1 {

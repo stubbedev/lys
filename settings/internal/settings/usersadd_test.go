@@ -72,7 +72,7 @@ func addUserDialog(t *testing.T, refuse error) (*usersPanel, *loop, *fakePickers
 		t.Fatalf("Add User opened %d dialogs", len(pickers.dialogs))
 	}
 	cfg := pickers.dialogs[0]
-	form := cfg.Content.(*addUserForm)
+	form := mustPartAt[*addUserForm](cfg.Content)
 	if !cfg.Modal || cfg.CancelResponse != app.ResponseCancel || cfg.DefaultResponse != responseConfirm || cfg.Focus != form.full {
 		t.Fatalf("dialog modal %v cancel %q default %q", cfg.Modal, cfg.CancelResponse, cfg.DefaultResponse)
 	}
@@ -100,7 +100,7 @@ func TestAddingAUserCreatesItWithAHashOfItsPassword(t *testing.T) {
 	for _, taken := range []string{"bob", "svc"} {
 		form.login.SetText(taken)
 		form.login.OnChanged(taken)
-		if want := locale.T().Get("settings-users-add-name-taken", i18n.Str("name", taken)); form.messages.Text() != want || !form.messages.Visible() {
+		if want := locale.T().Get("settings-users-add-name-taken", i18n.Str("name", taken)); form.messages.Text() != want || !form.messages.root.Visible() {
 			t.Fatalf("a taken login reads %q, want %q", form.messages.Text(), want)
 		}
 	}
@@ -108,7 +108,7 @@ func TestAddingAUserCreatesItWithAHashOfItsPassword(t *testing.T) {
 	form.login.OnChanged("zoe")
 	form.full.SetText("Zoë Smith-Jones")
 	form.full.OnChanged("Zoë Smith-Jones")
-	if form.login.Text() != "zoe" || form.messages.Visible() {
+	if form.login.Text() != "zoe" || form.messages.root.Visible() {
 		t.Fatalf("an edited login name became %q, message %q", form.login.Text(), form.messages.Text())
 	}
 	if pickers.respond(responseConfirm) {
@@ -123,7 +123,7 @@ func TestAddingAUserCreatesItWithAHashOfItsPassword(t *testing.T) {
 	if ok, err := shacrypt.Verify([]byte("correct-Horse-9"), string(c.Hash)); !ok || err != nil {
 		t.Fatalf("the hash does not verify: %v", err)
 	}
-	if p.problem.Visible() || f.named("zoe").name != "zoe" {
+	if p.problem.root.Visible() || f.named("zoe").name != "zoe" {
 		t.Fatalf("the page shows %q, zoe is %+v", p.problem.Text(), f.named("zoe"))
 	}
 	l.until("zoe listed", func() bool { return len(p.others) == 3 })
@@ -157,7 +157,7 @@ func TestARefusedCreateKeepsTheDialogOpenAndAddsNobody(t *testing.T) {
 	p, l, pickers, form, f := addUserDialog(t, accounts.Errorf(accounts.ErrFailed, "pwfiles: write /etc/shadow: no space left on device"))
 	fill(form, "Zoë", "zoe", "pw", "pw")
 	pickers.respond(responseConfirm)
-	l.until("the refusal", func() bool { return form.messages.Visible() })
+	l.until("the refusal", func() bool { return form.messages.root.Visible() })
 	if form.messages.Text() != locale.T().Get("settings-users-add-failed") || !strings.Contains(form.messages.detail.Text(), "no space left on device") || pickers.dialogsClosed != 0 {
 		t.Fatalf("the dialog reads %q over %q, closed %d", form.messages.Text(), form.messages.detail.Text(), pickers.dialogsClosed)
 	}
@@ -168,11 +168,11 @@ func TestARefusedCreateKeepsTheDialogOpenAndAddsNobody(t *testing.T) {
 }
 
 func TestWithoutAWindowAddingAUserIsRefused(t *testing.T) {
-	p := usersFooter(testKit(t, "")).(*usersPanel)
+	p := mustPartAt[*usersPanel](usersFooter(testKit(t, "")))
 	t.Cleanup(p.close)
 	p.k.pickers = nil
 	p.openAddUserDialog()
-	if !p.problem.Visible() {
+	if !p.problem.root.Visible() {
 		t.Fatal("adding a user without a window said nothing")
 	}
 }

@@ -20,14 +20,14 @@ func TestARefusedCardWriteIsHeldAsADraftWithTheReason(t *testing.T) {
 	c.local = append(c.local, item)
 	c.commit()
 	if !failedWith(c.draft, locale.T().Get("settings-list-draft"), refused.Error()) || !c.drafting {
-		t.Fatalf("a refused write shows draft %v %q over %q", c.draft.Visible(), c.draft.Text(), c.draft.detail.Text())
+		t.Fatalf("a refused write shows draft %v %q over %q", c.draft.root.Visible(), c.draft.Text(), c.draft.detail.Text())
 	}
 	accepted := memoryPlace(&stored, nil)
 	c = newCardList(k, slotOf[[]map[string]any](accepted), thresholdCards)
 	c.local = append(c.local, item)
 	c.commit()
-	if c.draft.Visible() || c.drafting || !reflect.DeepEqual(stored, []any{item}) {
-		t.Errorf("an accepted write shows draft %v and stored %v", c.draft.Visible(), stored)
+	if c.draft.root.Visible() || c.drafting || !reflect.DeepEqual(stored, []any{item}) {
+		t.Errorf("an accepted write shows draft %v and stored %v", c.draft.root.Visible(), stored)
 	}
 }
 
@@ -51,7 +51,7 @@ func TestACardListWearsTheCardFormClassesUnlessItNamesItsOwn(t *testing.T) {
 		c := newCardList(k, slotOf[[]map[string]any](s), tc.spec)
 		layOutCards(c)
 		for class, n := range map[string]int{tc.want.editor: 1, tc.want.list: 1, tc.want.card: 1, tc.want.header: 1, tc.want.body: 1, tc.want.row: len(tc.spec.fields), tc.want.label: len(tc.spec.fields)} {
-			if got := len(treetest.WithClass(c, class)); got != n {
+			if got := len(treetest.WithClass(c.widget(), class)); got != n {
 				t.Errorf("%s classes: %d widgets wear %q, want %d", name, got, class, n)
 			}
 		}
@@ -75,7 +75,7 @@ func TestACardListBuildsEachCardWhenALayoutReachesIt(t *testing.T) {
 			t.Fatalf("card %d is built before a layout reached the list", i)
 		}
 	}
-	if n := len(treetest.All[*widget.Entry](c)); n != 0 {
+	if n := len(treetest.All[*widget.Entry](c.widget())); n != 0 {
 		t.Errorf("the list holds %d card widgets before a layout reached it, want none", n)
 	}
 	layOutCards(c)
@@ -103,12 +103,12 @@ func TestACardsIdentitySitsWhereItsFieldsWould(t *testing.T) {
 		{"mail", "modules.mail.accounts"},
 	} {
 		c := cardListFor(t, k, k.store, pageRow(t, tc.page, tc.path))
-		themed(k, c)
+		themed(k, c.widget())
 		if len(c.cards) != 1 {
 			t.Fatalf("%s: %d cards", tc.path, len(c.cards))
 		}
 		end := 0
-		treetest.Walk(c.cards[0].identity, func(w widget.Widget) {
+		treetest.Walk(c.cards[0].identity.widget(), func(w widget.Widget) {
 			r, ok := w.(interface{ Role() widget.Role })
 			if ok && (r.Role() == widget.RoleEntry || r.Role() == widget.RoleButton) {
 				b := w.(widget.Boundser).Bounds()

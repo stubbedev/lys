@@ -48,7 +48,7 @@ type regionFollow struct {
 // regionHint is a field's control with what the region resolves it to
 // below it while the field follows the region.
 type regionHint struct {
-	*widget.Box
+	onBox
 	k      *kit
 	slot   slot[string]
 	inner  control
@@ -57,10 +57,11 @@ type regionHint struct {
 }
 
 func newRegionHint(k *kit, s slot[string], inner control, follow regionFollow) *regionHint {
-	h := &regionHint{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, slot: s, inner: inner, follow: follow}
+	h := &regionHint{k: k, slot: s, inner: inner, follow: follow}
+	h.root = rootBox{widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), owned{h}}
 	h.hint = k.inlineState()
-	h.Append(inner, false)
-	h.Append(h.hint, false)
+	h.root.Append(inner.widget(), false)
+	h.root.Append(h.hint.widget(), false)
 	h.show()
 	return h
 }

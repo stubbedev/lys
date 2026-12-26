@@ -39,6 +39,7 @@ type wholePart struct{ least, held int }
 
 type reflow struct {
 	*widget.Box
+	owned
 	parts   []reflowPart
 	stacked bool
 	even    bool
@@ -201,6 +202,7 @@ func (h rowHeads) standing(heads, cols widget.Sizes, gap int) widget.Sizes {
 
 type foldTable struct {
 	*widget.Box
+	owned
 	header   *widget.Box
 	headings *widget.Box
 	heading  func(c int) aligned
@@ -368,7 +370,7 @@ func (t *foldTable) sizes() (standing, folded widget.Sizes) {
 // least.
 func cellSizes(cell widget.Widget) widget.Sizes {
 	s := widget.MeasureAsChild(cell, widget.Row, widget.Unknown)
-	if v, ok := cell.(interface{ valueWidth() int }); ok {
+	if v, ok := partAt[interface{ valueWidth() int }](cell); ok {
 		s.Min = min(s.Nat, max(s.Min, v.valueWidth()))
 	}
 	return s

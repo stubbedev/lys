@@ -20,6 +20,7 @@ import (
 // shows it builds what its first view meets.
 type settingsPage struct {
 	*widget.Scroll
+	owned
 	rows    []*fieldRow
 	targets []*fieldRow
 	hosts   map[*fieldRow]nestHost
@@ -123,7 +124,7 @@ func buildPageIn(k *kit, spec pageSpec, landing pageLanding) *settingsPage {
 			missing := k.wmMissing(err)
 			card := widget.NewBox(widget.Column, 0, 0)
 			card.AddClass(css.Card)
-			card.Append(widget.NewItemGroup(missing), false)
+			card.Append(widget.NewItemGroup(missing.widget()), false)
 			content.Append(card, false)
 			p.Scroll = k.pageScroll(content)
 			return p
@@ -132,10 +133,10 @@ func buildPageIn(k *kit, spec pageSpec, landing pageLanding) *settingsPage {
 			be = w
 		}
 		p.status = newWMStatus(k, w)
-		content.Append(p.status, false)
+		content.Append(p.status.widget(), false)
 		if slices.ContainsFunc(spec.sections, func(s sectionSpec) bool { return s.hardware != "" }) {
 			p.pointers = newPointerStrip(k, w)
-			content.Append(p.pointers, false)
+			content.Append(p.pointers.widget(), false)
 		}
 	}
 	if spec.lead != nil {
@@ -214,12 +215,12 @@ func (p *settingsPage) buildSection(plan sectionPlan, box shownBox) *widget.Box 
 		section.InsertAt(len(section.Children())-1, p.own(p.extra(s.preview(k))), false)
 	}
 	if s.lead != nil {
-		rows.Append(p.own(p.extra(s.lead(k))))
+		rows.Append(p.own(p.extra(s.lead(k).widget())))
 	}
 	linked := 0
 	for _, l := range s.links {
 		if row, ok := k.pageLinkRow(l); ok {
-			rows.Append(row)
+			rows.Append(row.widget())
 			linked++
 		}
 	}
@@ -293,7 +294,7 @@ func (p *settingsPage) buildRows(plan sectionPlan, rows *widget.ItemGroup, first
 			if err != nil {
 				if wmMissing == nil {
 					wmMissing = k.wmMissing(err)
-					rows.Append(wmMissing)
+					rows.Append(wmMissing.widget())
 				}
 				p.takeTargets(len(rs.flat()))
 				continue
@@ -303,8 +304,8 @@ func (p *settingsPage) buildRows(plan sectionPlan, rows *widget.ItemGroup, first
 		row := newFieldRow(k, rowBackend, rs)
 		p.follow(row, rowBackend, rs.enabledWhen, unmetDisables)
 		p.follow(row, rowBackend, rs.shownWhen, unmetHides)
-		p.own(row.ctl)
-		rows.Append(row)
+		p.own(row.ctl.widget())
+		rows.Append(row.widget())
 		p.rows = append(p.rows, row)
 		p.addTarget(row)
 	}
@@ -314,7 +315,7 @@ func (p *settingsPage) buildRows(plan sectionPlan, rows *widget.ItemGroup, first
 }
 
 func (p *settingsPage) extra(w widget.Widget) widget.Widget {
-	if r, ok := w.(configWatcher); ok {
+	if r, ok := partAt[configWatcher](w); ok {
 		p.extras = append(p.extras, r)
 	}
 	return w
@@ -360,7 +361,7 @@ func (p *settingsPage) Arrange(r render.Rect) {
 	p.Scroll.Arrange(r)
 	if row := p.revealing; row != nil {
 		p.revealing = nil
-		widget.RevealRect(row, row.Bounds())
+		widget.RevealRect(row.widget(), row.root.Bounds())
 		p.Scroll.Arrange(r)
 	}
 	if give := p.focusing; give != nil {
@@ -402,7 +403,7 @@ func (p *settingsPage) KeyAction(a widget.KeyAction, _ widget.Mods) {
 // keyboard focus, "" when none does.
 func (p *settingsPage) keyedRow() string {
 	for _, r := range slices.Backward(p.targets) {
-		if r != nil && focusShownIn(r) {
+		if r != nil && focusShownIn(r.widget()) {
 			return r.path
 		}
 	}
@@ -426,9 +427,9 @@ type quietHidden interface{ quietHidden() }
 
 // own takes on w's close, run when the page is dropped.
 func (p *settingsPage) own(w widget.Widget) widget.Widget {
-	if c, ok := w.(interface{ close() }); ok {
+	if c, ok := partAt[interface{ close() }](w); ok {
 		p.releases = append(p.releases, c.close)
-		if _, quiet := w.(quietHidden); !quiet {
+		if _, quiet := partAt[quietHidden](w); !quiet {
 			p.live = true
 		}
 	}

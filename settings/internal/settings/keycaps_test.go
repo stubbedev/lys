@@ -126,7 +126,7 @@ func TestAClashSaysTheChordAsItReads(t *testing.T) {
 
 func TestAChordNothingReadsStillShowsAsKeycaps(t *testing.T) {
 	c, _ := bindCards(t, "binds:\n  - {chord: HYPER + grave, action: kill}\n")
-	aside := c.cards[0].aside.(*bindAside)
+	aside := mustPartAt[*bindAside](c.cards[0].aside.widget())
 	if got := treetest.Labels(aside.keys); !slices.Equal(got, []string{"HYPER", "Backtick"}) {
 		t.Fatalf("the keycaps read %q", got)
 	}
@@ -185,10 +185,10 @@ func TestBindKeycapsAndRecorderKeycapsLookTheSame(t *testing.T) {
 	rec.SetAccel("Super+Q")
 	host := widget.NewBox(widget.Column, 0, 0)
 	host.AddClass("settings-page")
-	host.Append(c, false)
+	host.Append(c.widget(), false)
 	host.Append(rec, false)
 	themed(k, host)
-	cardFill, cardInk := keycapLook(t, c.cards[0].aside.(*bindAside).keys)
+	cardFill, cardInk := keycapLook(t, mustPartAt[*bindAside](c.cards[0].aside.widget()).keys)
 	recFill, recInk := keycapLook(t, rec)
 	if cardFill != recFill || cardInk != recInk {
 		t.Errorf("a bind card's keycap reads %v on %v, the recorder's %v on %v", cardInk, cardFill, recInk, recFill)
@@ -197,7 +197,7 @@ func TestBindKeycapsAndRecorderKeycapsLookTheSame(t *testing.T) {
 	if got := uint32(cardInk[2])<<16 | uint32(cardInk[1])<<8 | uint32(cardInk[0]); got != fg&0xffffff {
 		t.Errorf("the keycaps' text is %#06x, not the window's text %#06x", got, fg&0xffffff)
 	}
-	if bg := widget.StyleBackground(treetest.WithClass(rec, css.Keycap)[0]); bg.A() == 0 || bg != widget.StyleBackground(treetest.WithClass(c, css.Keycap)[0]) {
+	if bg := widget.StyleBackground(treetest.WithClass(rec, css.Keycap)[0]); bg.A() == 0 || bg != widget.StyleBackground(treetest.WithClass(c.widget(), css.Keycap)[0]) {
 		t.Errorf("the keycaps' backgrounds differ or are none: %#x", uint32(bg))
 	}
 }
@@ -227,12 +227,12 @@ func clearButtons(root widget.Widget) int {
 func TestALauncherKeyResetsInsteadOfClearing(t *testing.T) {
 	const path = "launcher.keybindings"
 	k := testKit(t, "launcher:\n  keybindings:\n    cancel: \"Control+q\"\n")
-	c := fieldControl(k, k.store, field(path, launcherKeysRow)).(*launcherBindings)
-	if n := clearButtons(c); n != 0 {
+	c := mustPartAt[*launcherBindings](fieldControl(k, k.store, field(path, launcherKeysRow)).widget())
+	if n := clearButtons(c.widget()); n != 0 {
 		t.Fatalf("%d clear buttons on the launcher's keys, want the resets alone", n)
 	}
 	i := slices.IndexFunc(config.LauncherDefaultKeybindings, func(b config.LauncherBinding) bool { return b.Action == "cancel" })
-	rec := treetest.All[*widget.ShortcutRecorder](c)[i]
+	rec := treetest.All[*widget.ShortcutRecorder](c.widget())[i]
 	if rec.Accel() != "Ctrl+Q" || !c.resets[i].shown() {
 		t.Fatalf("the override reads %q, reset shown %v", rec.Accel(), c.resets[i].shown())
 	}
@@ -248,9 +248,9 @@ func TestALauncherKeyResetsInsteadOfClearing(t *testing.T) {
 
 func TestALauncherKeyLysShellCannotReadSaysSo(t *testing.T) {
 	k := testKit(t, "launcher:\n  keybindings:\n    cancel: \"Hyper+bracketleft\"\n")
-	c := fieldControl(k, k.store, field("launcher.keybindings", launcherKeysRow)).(*launcherBindings)
+	c := mustPartAt[*launcherBindings](fieldControl(k, k.store, field("launcher.keybindings", launcherKeysRow)).widget())
 	i := slices.IndexFunc(config.LauncherDefaultKeybindings, func(b config.LauncherBinding) bool { return b.Action == "cancel" })
-	rec := treetest.All[*widget.ShortcutRecorder](c)[i]
+	rec := treetest.All[*widget.ShortcutRecorder](c.widget())[i]
 	if rec.Accel() != "" || i18n.Unisolated(rec.Error()) != "lys-shell does not read Hyper+[ as a key" {
 		t.Errorf("an unreadable key reads %q with %q", rec.Accel(), i18n.Unisolated(rec.Error()))
 	}
@@ -276,15 +276,15 @@ func TestTheWayToEveryShortcutEndsBothShortcutLists(t *testing.T) {
 	k, w, _, _ := wmKit(t, "")
 	k.nav = layout(k.store.svc.Config(), bothParts)
 	for _, row := range []rowSpec{launcherShortcutRow(), screenshotShortcutsRow()} {
-		b := fieldControl(k, w, row).(*bindRecorders)
-		rows := treetest.All[*settingRow](b)
-		links := treetest.All[*pageLinkRow](b)
+		b := mustPartAt[*bindRecorders](fieldControl(k, w, row).widget())
+		rows := partsIn[*settingRow](b.widget())
+		links := partsIn[*pageLinkRow](b.widget())
 		if len(rows) != len(b.chords) || len(links) != 1 || links[0].page != wmBindsID {
 			t.Errorf("%s holds %d rows for %d recorders and the links %v, want one to every shortcut", row.key, len(rows), len(b.chords), links)
 		}
 	}
 	k.nav = layout(k.store.svc.Config(), parts{shell: true})
-	if links := treetest.All[*pageLinkRow](fieldControl(k, w, launcherShortcutRow())); len(links) != 0 {
+	if links := partsIn[*pageLinkRow](fieldControl(k, w, launcherShortcutRow()).widget()); len(links) != 0 {
 		t.Errorf("without the Keyboard Shortcuts page the recorders still link to it: %v", links)
 	}
 }

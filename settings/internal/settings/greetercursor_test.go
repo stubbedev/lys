@@ -11,15 +11,15 @@ func TestTheGreeterMatchesMyCursorUntilItIsGivenItsOwn(t *testing.T) {
 	p := layoutPage(t, k, "lock")
 	match := rowOf(t, p, "login.greeter.match-cursor")
 	theme, size := rowOf(t, p, "login.greeter.cursor-theme"), rowOf(t, p, "login.greeter.cursor-size")
-	if !match.Visible() {
+	if !match.root.Visible() {
 		t.Fatal("Match my cursor is hidden")
 	}
-	if theme.Visible() || size.Visible() {
-		t.Fatalf("matching my cursor, the theme shows %v and the size %v", theme.Visible(), size.Visible())
+	if theme.root.Visible() || size.root.Visible() {
+		t.Fatalf("matching my cursor, the theme shows %v and the size %v", theme.root.Visible(), size.root.Visible())
 	}
 	setRow(t, p, "login.greeter.match-cursor", false)
-	if !theme.Visible() || !size.Visible() {
-		t.Errorf("with a cursor of its own, the theme shows %v and the size %v", theme.Visible(), size.Visible())
+	if !theme.root.Visible() || !size.root.Visible() {
+		t.Errorf("with a cursor of its own, the theme shows %v and the size %v", theme.root.Visible(), size.root.Visible())
 	}
 }
 

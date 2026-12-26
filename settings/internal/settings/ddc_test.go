@@ -39,15 +39,15 @@ func TestTheExternalBrightnessSwitchSaysWhatItLacks(t *testing.T) {
 		}
 		k := testKit(t, yaml)
 		k.i2c = func() i2cAccess { return tc.access }
-		c, ok := fieldControl(k, k.store, pageRow(t, displaysID, "modules.brightness.enable-external")).(*ddcSwitch)
+		c, ok := partAt[*ddcSwitch](fieldControl(k, k.store, pageRow(t, displaysID, "modules.brightness.enable-external")).widget())
 		if !ok {
 			t.Fatal("enable-external is a plain switch")
 		}
 		if c.status.Text() != tc.words {
 			t.Errorf("%+v: the status reads %q, want %q", tc.access, c.status.Text(), tc.words)
 		}
-		if widget.IsEnabled(c.toggle) != tc.enabled {
-			t.Errorf("%+v, on %v: the switch is enabled %v", tc.access, tc.on, widget.IsEnabled(c.toggle))
+		if widget.IsEnabled(c.widget()) != tc.enabled {
+			t.Errorf("%+v, on %v: the switch is enabled %v", tc.access, tc.on, widget.IsEnabled(c.widget()))
 		}
 	}
 }
@@ -59,16 +59,16 @@ func TestTheExternalBrightnessSwitchSaysWhatItLacks(t *testing.T) {
 // switch as wide as the page's others.
 func TestTheI2CSentenceIsTheRowsDetail(t *testing.T) {
 	win := laidOutPage(t, "", displaysID, 1664)
-	ddc := treetest.All[*ddcSwitch](win.page)
+	ddc := partsIn[*ddcSwitch](win.page)
 	if len(ddc) != 1 || !shown(ddc[0].status) {
 		t.Fatalf("%d external brightness switches on Displays, the status shown %v", len(ddc), len(ddc) == 1 && shown(ddc[0].status))
 	}
-	if treetest.Contains(ddc[0].toggle, ddc[0].status) {
+	if treetest.Contains(ddc[0].widget(), ddc[0].status) {
 		t.Error("the status sits in the switch's control")
 	}
 	var other *widget.Switch
 	for _, sw := range treetest.All[*widget.Switch](win.page) {
-		if !treetest.Contains(ddc[0], sw) && shownIn(win.page, sw) {
+		if !treetest.Contains(ddc[0].widget(), sw) && shownIn(win.page, sw) {
 			other = sw
 			break
 		}
@@ -76,7 +76,7 @@ func TestTheI2CSentenceIsTheRowsDetail(t *testing.T) {
 	if other == nil {
 		t.Fatal("Displays shows no other switch")
 	}
-	if c, o := ddc[0].Bounds(), other.Bounds(); c.W != o.W || c.X != o.X {
+	if c, o := ddc[0].root.Bounds(), other.Bounds(); c.W != o.W || c.X != o.X {
 		t.Errorf("the external brightness control spans %d..%d, a switch %d..%d", c.X, c.X+c.W, o.X, o.X+o.W)
 	}
 }

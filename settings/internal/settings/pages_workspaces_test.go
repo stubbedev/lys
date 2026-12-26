@@ -83,7 +83,7 @@ func TestTheWorkspacesPageNamesTheCompositorItFollows(t *testing.T) {
 
 func workspaceDivider(t *testing.T, k *kit) *choiceControl {
 	t.Helper()
-	c, ok := fieldControl(k, k.store, pageRow(t, "workspaces", workspacesModule+".divider")).(*choiceControl)
+	c, ok := partAt[*choiceControl](fieldControl(k, k.store, pageRow(t, "workspaces", workspacesModule+".divider")).widget())
 	if !ok {
 		t.Fatal("the workspace divider is not picked from a list")
 	}
@@ -126,7 +126,7 @@ const workspaceIgnorePath = workspacesModule + ".workspace-ignore"
 
 func workspaceIgnoreChips(t *testing.T, k *kit, on compositor.Kind) *nameChips {
 	t.Helper()
-	return fieldControl(k, k.store, field(workspaceIgnorePath, workspaceIgnoreRow(on))).(*nameChips)
+	return mustPartAt[*nameChips](fieldControl(k, k.store, field(workspaceIgnorePath, workspaceIgnoreRow(on))).widget())
 }
 
 func TestUnderLysWMEachWorkspaceItKeepsIsAChipThatHidesIt(t *testing.T) {
@@ -136,8 +136,8 @@ func TestUnderLysWMEachWorkspaceItKeepsIsAChipThatHidesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := workspaceIgnoreChips(t, k, compositor.LysWM)
-	if want := []string{"1", "2", "5", "scratch*"}; !slices.Equal(c.labels, want) || c.unread.Visible() {
-		t.Fatalf("chips %q (unread %v), want %q", c.labels, c.unread.Visible(), want)
+	if want := []string{"1", "2", "5", "scratch*"}; !slices.Equal(c.labels, want) || c.unread.root.Visible() {
+		t.Fatalf("chips %q (unread %v), want %q", c.labels, c.unread.root.Visible(), want)
 	}
 	if !slices.Equal(c.chips.Checked(), []int{3}) {
 		t.Fatal("the chips do not show what is hidden")
@@ -176,8 +176,8 @@ func TestUnderHyprlandNiriAndSwayEachWorkspaceIsAChipThatHidesIt(t *testing.T) {
 				t.Fatal(err)
 			}
 			c := workspaceIgnoreChips(t, k, tc.on)
-			if !slices.Equal(c.labels, tc.labels) || c.unread.Visible() {
-				t.Fatalf("chips %q (unread %v %q), want %q", c.labels, c.unread.Visible(), c.unread.Text(), tc.labels)
+			if !slices.Equal(c.labels, tc.labels) || c.unread.root.Visible() {
+				t.Fatalf("chips %q (unread %v %q), want %q", c.labels, c.unread.root.Visible(), c.unread.Text(), tc.labels)
 			}
 			at := slices.Index(c.labels, tc.hidden)
 			if !slices.Equal(c.chips.Checked(), []int{len(c.labels) - 1}) {
@@ -205,8 +205,8 @@ func TestATypedWorkspacePatternIsHiddenOnce(t *testing.T) {
 	k := testKit(t, "")
 	c := workspaceIgnoreChips(t, k, compositor.Unknown)
 	tr := locale.T()
-	if len(c.labels) != 0 || c.unread.Visible() {
-		t.Fatalf("without a compositor the chips offer %q, unread %v", c.labels, c.unread.Visible())
+	if len(c.labels) != 0 || c.unread.root.Visible() {
+		t.Fatalf("without a compositor the chips offer %q, unread %v", c.labels, c.unread.root.Visible())
 	}
 	c.entry.SetText("  ")
 	c.add()
@@ -241,23 +241,23 @@ func TestTheWorkspaceWindowPreviewsRowWritesTheKey(t *testing.T) {
 	if label := locale.T().Get(spec.labelKey()); label == "" || label == spec.labelKey() {
 		t.Errorf("the row reads %q", label)
 	}
-	c, ok := fieldControl(k, k.store, spec).(*toggle)
+	c, ok := partAt[*toggle](fieldControl(k, k.store, spec).widget())
 	if !ok {
 		t.Fatalf("the row is a %T, want a switch", fieldControl(k, k.store, spec))
 	}
-	if c.On() {
+	if c.root.On() {
 		t.Fatal("window previews are on by default")
 	}
-	c.Toggle()
+	c.root.Toggle()
 	if v := k.store.value(windowPreviewsPath); v != true {
 		t.Fatalf("turning previews on stored %v, want true", v)
 	}
-	c.Toggle()
+	c.root.Toggle()
 	if v := k.store.value(windowPreviewsPath); v != false {
 		t.Fatalf("turning previews off stored %v, want false", v)
 	}
 	k2 := testKit(t, "modules:\n  workspaces:\n    window-previews: true\n")
-	if c := fieldControl(k2, k2.store, spec).(*toggle); !c.On() {
+	if c := mustPartAt[*toggle](fieldControl(k2, k2.store, spec).widget()); !c.root.On() {
 		t.Error("with window-previews: true the switch is off")
 	}
 }
@@ -268,12 +268,12 @@ func TestAWorkspaceMapEntrySpacesItsFieldsEvenly(t *testing.T) {
 	k := testKit(t, "")
 	const path = "modules.workspaces.workspace-map"
 	_ = k.store.set(path, map[string]any{"1": map[string]any{"label": "one"}})
-	c := fieldControl(k, k.store, field(path, workspaceStyleMap)).(*listEditor[workspaceStyle])
+	c := mustPartAt[*listEditor[workspaceStyle]](fieldControl(k, k.store, field(path, workspaceStyleMap)).widget())
 	root := widget.NewBox(widget.Column, 0, 0)
-	root.Append(c, false)
+	root.Append(c.widget(), false)
 	styledLayOut(k, root, 700)
-	row := c.items[0].(workspaceStyleItem)
-	kids := []widget.Widget{row.key, row.icon.btn, row.label, row.color}
+	row := mustPartAt[*workspaceStyleItem](c.items[0].widget())
+	kids := []widget.Widget{row.key, row.icon.btn, row.label, row.color.widget()}
 	var gaps []int
 	for i := 1; i < len(kids); i++ {
 		prev, next := kids[i-1].(widget.Boundser).Bounds(), kids[i].(widget.Boundser).Bounds()
@@ -290,15 +290,15 @@ func TestAWorkspaceMapEntrySpacesItsFieldsEvenly(t *testing.T) {
 // below the one before it, not at the gap within a head.
 func TestTheCompositorNoteIsSetApartFromInYourBar(t *testing.T) {
 	win := laidOutPage(t, "", "workspaces", 1000)
-	head := treetest.All[*barItemHead](win.page)
+	head := partsIn[*barItemHead](win.page)
 	if len(head) != 1 {
 		t.Fatalf("%d heads on the workspaces page", len(head))
 	}
-	note := head[0].Children()[0].(*widget.Label)
+	note := head[0].root.Children()[0].(*widget.Label)
 	if got := note.Text(); got != locale.T().Get("settings-workspaces-no-compositor") {
 		t.Fatalf("the head opens with %q", got)
 	}
-	if gap := head[0].placement.Bounds().Y - (note.Bounds().Y + note.Bounds().H); gap != sectionGap() {
+	if gap := head[0].placement.root.Bounds().Y - (note.Bounds().Y + note.Bounds().H); gap != sectionGap() {
 		t.Errorf("the note sits %dpx above In your bar, want the %dpx between sections", gap, sectionGap())
 	}
 }

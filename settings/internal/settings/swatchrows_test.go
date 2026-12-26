@@ -17,8 +17,8 @@ func TestAnUnsetWMColourWithoutADefaultReadsNone(t *testing.T) {
 	var stored any
 	s := memoryPlace(&stored, nil)
 	c := wmColorEditor(k, slotOf[string](s), true)
-	if got := c.ids[c.drop.Selected()]; got != colorUnset || c.swatch.Visible() {
-		t.Fatalf("an unset tint shows row %q, the colour button %v", got, c.swatch.Visible())
+	if got := c.ids[c.drop.Selected()]; got != colorUnset || c.swatch.root.Visible() {
+		t.Fatalf("an unset tint shows row %q, the colour button %v", got, c.swatch.root.Visible())
 	}
 	if got := c.shown[c.drop.Selected()].label; got != locale.T().Get("settings-color-none") {
 		t.Errorf("the unset row reads %q", got)
@@ -28,8 +28,8 @@ func TestAnUnsetWMColourWithoutADefaultReadsNone(t *testing.T) {
 		t.Fatalf("picking blue stored %v", stored)
 	}
 	c.drop.SetSelected(slices.Index(c.ids, colorUnset))
-	if stored != nil || c.swatch.Visible() {
-		t.Errorf("picking None left %v, the colour button %v", stored, c.swatch.Visible())
+	if stored != nil || c.swatch.root.Visible() {
+		t.Errorf("picking None left %v, the colour button %v", stored, c.swatch.root.Visible())
 	}
 	if withDefault := newWMColorEditor(k, slotOf[string](s)); slices.Contains(withDefault.ids, colorUnset) {
 		t.Error("a colour with a default lists None")
@@ -41,7 +41,7 @@ func TestAnUnsetWMColourWithoutADefaultReadsNone(t *testing.T) {
 // the fields around them. A row leads with a swatch only for a colour.
 func TestOnlyAColourRowLeadsWithASwatch(t *testing.T) {
 	k := testKit(t, "")
-	c := fieldControl(k, k.store, field("modules.clock.icon-color")).(*swatchPicker)
+	c := mustPartAt[*swatchPicker](fieldControl(k, k.store, field("modules.clock.icon-color")).widget())
 	for i, row := range dropdownRows(c.shown) {
 		if has := row.Leading.Set(); has != c.shown[i].swatch {
 			t.Errorf("the %q row leads with a swatch %v, has a colour %v", row.Label, has, c.shown[i].swatch)
@@ -56,12 +56,12 @@ func TestARowsColourReadsItsHex(t *testing.T) {
 	win := laidOutPage(t, "", "theme", sweepW)
 	checked := 0
 	for _, r := range win.page.rows {
-		c, ok := r.ctl.(*hexColorEditor)
+		c, ok := partAt[*hexColorEditor](r.ctl.widget())
 		if !ok {
 			continue
 		}
 		checked++
-		if want := styling.HexRGBA(c.button.Color()); c.hex.Text() != want || !shown(c.hex) || !treetest.Contains(r, c.hex) {
+		if want := styling.HexRGBA(c.button.root.Color()); c.hex.Text() != want || !shown(c.hex) || !treetest.Contains(r.widget(), c.hex) {
 			t.Errorf("%s shows %q for %s", r.path, c.hex.Text(), want)
 		}
 	}

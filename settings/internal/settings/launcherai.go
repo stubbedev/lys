@@ -93,7 +93,7 @@ var aiCommandCards = cardSpec{
 // aiProviders is the provider registry editor: one row per provider, with
 // add, edit, test and remove.
 type aiProviders struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slot    slot[map[string]config.LauncherAIProvider]
 	rows    *widget.ItemGroup
@@ -103,12 +103,13 @@ type aiProviders struct {
 }
 
 func newAIProviders(k *kit, s slot[map[string]config.LauncherAIProvider]) *aiProviders {
-	a := &aiProviders{Box: gapBox(widget.Column), k: k, slot: s, rows: widget.NewItemGroup(), state: k.cardState(), outcome: k.inlineState()}
-	a.AddClass("ai-providers")
+	a := &aiProviders{k: k, slot: s, rows: widget.NewItemGroup(), state: k.cardState(), outcome: k.inlineState()}
+	a.root = rootBox{gapBox(widget.Column), owned{a}}
+	a.root.AddClass("ai-providers")
 	a.add = k.listAddButton("settings-launcher-ai-provider-add", func() { a.openForm("", nil) })
-	a.Append(a.rows, false)
-	a.Append(a.outcome, false)
-	a.AppendAligned(a.add, false, widget.AlignStart)
+	a.root.Append(a.rows, false)
+	a.root.Append(a.outcome.widget(), false)
+	a.root.AppendAligned(a.add, false, widget.AlignStart)
 	a.show()
 	return a
 }
@@ -131,7 +132,7 @@ func (a *aiProviders) show() {
 	a.rows.Clear()
 	providers := a.slot.shown()
 	if len(providers) == 0 {
-		a.rows.Append(a.state)
+		a.rows.Append(a.state.widget())
 		a.state.Empty(symbolic.MessageCircle, t.Get("settings-launcher-ai-providers-empty"))
 		return
 	}
@@ -163,7 +164,7 @@ func (a *aiProviders) openForm(editing string, p *config.LauncherAIProvider) {
 	_, err := a.k.openDialog("set up an AI provider", dialogSpec{
 		title:    title,
 		width:    passwordDialogWidth + 80,
-		content:  f,
+		content:  f.widget(),
 		focus:    f.id,
 		apply:    t.Get("settings-launcher-ai-provider-save"),
 		submit:   func(closeDialog func()) { f.submit(closeDialog) },
@@ -293,7 +294,7 @@ type aiModelEntry struct {
 // aiProviderForm edits one provider: id, type, base URL, headers, model
 // discovery, its models and the picked default model, timeout and API key.
 type aiProviderForm struct {
-	*widget.Box
+	onBox
 	owner    *aiProviders
 	k        *kit
 	editing  string
@@ -319,10 +320,11 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 	t := locale.T()
 	k := owner.k
 	f := &aiProviderForm{
-		Box: gapBox(widget.Column), owner: owner, k: k, editing: editing,
+		owner: owner, k: k, editing: editing,
 		kinds: config.LauncherProviderTypes(),
 	}
-	f.AddClass("ai-provider-form")
+	f.root = rootBox{gapBox(widget.Column), owned{f}}
+	f.root.AddClass("ai-provider-form")
 	rows := widget.NewItemGroup()
 	text := func(labelKey, value string) *widget.Entry {
 		e := k.entry()
@@ -378,9 +380,9 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 	modelHead := gapBox(widget.Row)
 	modelHead.AppendAligned(k.label(t.Get("settings-launcher-ai-models"), itemTitle), true, widget.AlignCenter)
 	modelHead.AppendAligned(k.secondaryButton(t.Get("settings-launcher-ai-model-add"), func() { f.addModel(config.LauncherAIModel{}) }), false, widget.AlignCenter)
-	f.Append(rows, false)
-	f.Append(modelHead, false)
-	f.Append(f.models, false)
+	f.root.Append(rows, false)
+	f.root.Append(modelHead, false)
+	f.root.Append(f.models, false)
 
 	defaultRow := widget.NewItemGroup()
 	f.pick = newDropdownPick(k, []string{t.Get("settings-launcher-ai-default-model-first")}, 0)
@@ -394,7 +396,7 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 		}
 	}
 	defaultRow.Append(dialogField(k.row(t.Get("settings-launcher-ai-default-model"), ""), f.pick))
-	f.Append(defaultRow, false)
+	f.root.Append(defaultRow, false)
 
 	recent := ""
 	if p != nil {
@@ -416,14 +418,14 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 	rows2 := widget.NewItemGroup()
 	rows2.Append(dialogField(k.row(t.Get("settings-launcher-ai-api-key"), ""), key).withTrailing(k.revealButton(key)))
 	f.key = key
-	f.Append(rows2, false)
+	f.root.Append(rows2, false)
 
 	f.testBtn = k.secondaryButton(t.Get("settings-launcher-ai-test"), f.test)
 	actions := gapBox(widget.Row)
 	actions.AppendAligned(f.testBtn, false, widget.AlignCenter)
-	f.Append(actions, false)
+	f.root.Append(actions, false)
 	f.messages = k.inlineState()
-	f.Append(f.messages, false)
+	f.root.Append(f.messages.widget(), false)
 
 	if p != nil {
 		f.defaultM = p.DefaultModel

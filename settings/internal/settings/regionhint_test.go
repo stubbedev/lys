@@ -12,7 +12,7 @@ import (
 
 func regionRow(t *testing.T, k *kit, page, path string) *regionHint {
 	t.Helper()
-	h, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*regionHint)
+	h, ok := partAt[*regionHint](fieldControl(k, k.store, pageRow(t, page, path)).widget())
 	if !ok {
 		t.Fatalf("%s says nothing of the region", path)
 	}
@@ -28,8 +28,8 @@ func TestAFieldFollowingTheRegionSaysWhatItResolvesTo(t *testing.T) {
 		return region.Prefs{Imperial: true, TwelveHour: true, WeekStart: time.Sunday}, nil
 	}
 	units := regionRow(t, k, "weather", "modules.weather.units")
-	if !units.hint.Visible() || units.hint.Text() != tr.Get("settings-region-follows-fahrenheit") {
-		t.Errorf("the units read %q (%v)", units.hint.Text(), units.hint.Visible())
+	if !units.hint.root.Visible() || units.hint.Text() != tr.Get("settings-region-follows-fahrenheit") {
+		t.Errorf("the units read %q (%v)", units.hint.Text(), units.hint.root.Visible())
 	}
 	clock := regionRow(t, k, "weather", "modules.weather.time-format")
 	if clock.hint.Text() != tr.Get("settings-region-follows-12h") {
@@ -54,7 +54,7 @@ func TestAFieldFollowingTheRegionSaysWhatItResolvesTo(t *testing.T) {
 		t.Fatal(err)
 	}
 	units.refresh()
-	if units.hint.Visible() {
+	if units.hint.root.Visible() {
 		t.Errorf("units set by hand still say %q", units.hint.Text())
 	}
 }

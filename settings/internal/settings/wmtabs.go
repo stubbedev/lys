@@ -78,7 +78,7 @@ func paintTabs(cv *render.Canvas, face render.Font, l tabLook, screen render.Rec
 }
 
 type tabPreview struct {
-	*widget.Box
+	onBox
 	k      *kit
 	area   *widget.DrawingArea
 	state  *widget.Label
@@ -89,9 +89,10 @@ type tabPreview struct {
 
 func newTabPreview(k *kit) widget.Widget {
 	t := locale.T()
-	p := &tabPreview{Box: widget.NewBox(widget.Column, 0, 0), k: k}
-	p.AddClass("settings-live-preview")
-	p.SetAccessibleName(t.Get("wm-preview-tabs"))
+	p := &tabPreview{k: k}
+	p.root = rootBox{widget.NewBox(widget.Column, 0, 0), owned{p}}
+	p.root.AddClass("settings-live-preview")
+	p.root.SetAccessibleName(t.Get("wm-preview-tabs"))
 	for i, key := range tabStateKeys {
 		p.titles[i] = t.Get("wm-preview-tab-" + key)
 	}
@@ -102,10 +103,10 @@ func newTabPreview(k *kit) widget.Widget {
 	}
 	p.state = k.note("", "settings-preview-state")
 	p.state.SetAlignment(render.AlignCenter)
-	p.Append(p.area, false)
-	p.Append(p.state, false)
+	p.root.Append(p.area, false)
+	p.root.Append(p.state, false)
 	p.configChanged()
-	return p
+	return p.widget()
 }
 
 func (p *tabPreview) configChanged() {

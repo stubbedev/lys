@@ -9,9 +9,9 @@ import (
 )
 
 func typeNumber(n *number, text string) {
-	n.SelectAll()
-	n.Insert(text)
-	n.KeyAction(widget.KeyEnter, 0)
+	n.root.SelectAll()
+	n.root.Insert(text)
+	n.root.KeyAction(widget.KeyEnter, 0)
 }
 
 func TestPasswordPresetCards(t *testing.T) {
@@ -28,7 +28,7 @@ func TestPasswordPresetCards(t *testing.T) {
 	if got, _ := k.store.value(path).([]any); len(got) != 1 {
 		t.Fatalf("a nameless preset was stored: %v", got)
 	}
-	c.cards[1].identity.(*liveText).Insert("PIN")
+	mustPartAt[*liveText](c.cards[1].identity.widget()).root.Insert("PIN")
 	got, _ := k.store.value(path).([]any)
 	if len(got) != 2 {
 		t.Fatalf("named preset stored %v", got)
@@ -38,9 +38,9 @@ func TestPasswordPresetCards(t *testing.T) {
 		!slices.Equal(added["charsets"].([]any), []any{"lowercase", "uppercase", "digits", "symbols"}) {
 		t.Errorf("a new preset is %v, want the defaults under its name", added)
 	}
-	typeNumber(c.cards[1].controls[0].(*number), "12")
-	pressChip(c.cards[1].controls[1].(*enumChips).ChoiceChips, 0)
-	c.cards[1].controls[2].(*toggle).SetOn(true)
+	typeNumber(mustPartAt[*number](c.cards[1].controls[0].widget()), "12")
+	pressChip(mustPartAt[*enumChips](c.cards[1].controls[1].widget()).root.ChoiceChips, 0)
+	mustPartAt[*toggle](c.cards[1].controls[2].widget()).root.SetOn(true)
 	cfg := k.store.svc.Config()
 	if len(cfg.Bitwarden.GeneratorPasswords) != 2 {
 		t.Fatalf("config presets %+v", cfg.Bitwarden.GeneratorPasswords)
@@ -55,10 +55,10 @@ func TestPasswordPresetCardsKeepTheLastCharset(t *testing.T) {
 	k := testKit(t, "")
 	path := "modules.bitwarden.generator-passwords"
 	c := cardListFor(t, k, k.store, field(path, passwordPresetList))
-	charsets := c.cards[0].controls[1].(*enumChips)
-	for i := range charsets.Len() {
-		if widget.IsEnabled(charsets.Chip(i)) {
-			pressChip(charsets.ChoiceChips, i)
+	charsets := mustPartAt[*enumChips](c.cards[0].controls[1].widget())
+	for i := range charsets.root.Len() {
+		if widget.IsEnabled(charsets.root.Chip(i)) {
+			pressChip(charsets.root.ChoiceChips, i)
 		}
 	}
 	got := k.store.svc.Config().Bitwarden.GeneratorPasswords
@@ -71,12 +71,12 @@ func TestPassphrasePresetCards(t *testing.T) {
 	k := testKit(t, "")
 	path := "modules.bitwarden.generator-passphrases"
 	c := cardListFor(t, k, k.store, field(path, passphrasePresetList))
-	typeNumber(c.cards[0].controls[0].(*number), "4")
-	sep := c.cards[0].controls[1].(*liveText)
-	sep.SetText("")
-	sep.Insert(".")
-	c.cards[0].controls[2].(*toggle).SetOn(false)
-	c.cards[0].controls[3].(*toggle).SetOn(false)
+	typeNumber(mustPartAt[*number](c.cards[0].controls[0].widget()), "4")
+	sep := mustPartAt[*liveText](c.cards[0].controls[1].widget())
+	sep.root.SetText("")
+	sep.root.Insert(".")
+	mustPartAt[*toggle](c.cards[0].controls[2].widget()).root.SetOn(false)
+	mustPartAt[*toggle](c.cards[0].controls[3].widget()).root.SetOn(false)
 	got := k.store.svc.Config().Bitwarden.GeneratorPassphrases
 	if len(got) != 1 {
 		t.Fatalf("config presets %+v", got)
@@ -84,7 +84,7 @@ func TestPassphrasePresetCards(t *testing.T) {
 	if r := got[0].Rules(); r.Words.Int() != 4 || r.Separator != "." || r.Capitalize || r.Number || got[0].Name != config.DefaultsBitwarden().GeneratorPassphrases[0].Name {
 		t.Errorf("edited preset %+v rules %+v", got[0], r)
 	}
-	typeNumber(c.cards[0].controls[0].(*number), "99")
+	typeNumber(mustPartAt[*number](c.cards[0].controls[0].widget()), "99")
 	if r := k.store.svc.Config().Bitwarden.GeneratorPassphrases[0].Rules(); r.Words.Int() != 20 {
 		t.Errorf("the words spin went past its bound: %d", r.Words.Int())
 	}

@@ -66,7 +66,7 @@ func (s sides) value() any {
 }
 
 type sidesEditor struct {
-	*widget.Box
+	onBox
 	slot    slot[sides]
 	spins   [4]*widget.SpinButton
 	all     *widget.SpinButton
@@ -79,8 +79,9 @@ type sidesEditor struct {
 
 func newSidesEditor(k *kit, at valuePlace, form sidesForm) *sidesEditor {
 	t := locale.T()
-	c := &sidesEditor{Box: gapBox(widget.Column), slot: codedSlot(at, decodeSides, sides.value), form: form}
-	c.AddClass("sides-editor")
+	c := &sidesEditor{slot: codedSlot(at, decodeSides, sides.value), form: form}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
+	c.root.AddClass("sides-editor")
 	spin := func(name string) *widget.SpinButton {
 		sb := k.spinButton(wholeSpin(0, math.MaxInt32))
 		sb.SetOptional(t.Get("settings-inherited"))
@@ -106,8 +107,8 @@ func newSidesEditor(k *kit, at valuePlace, form sidesForm) *sidesEditor {
 	head.AppendAligned(c.allIn, false, widget.AlignCenter)
 	head.SetVisible(form == oneOrFourSides)
 	c.diagram = c.sideDiagram(k)
-	c.Append(head, false)
-	c.Append(c.diagram, false)
+	c.root.Append(head, false)
+	c.root.Append(c.diagram, false)
 	c.refresh()
 	return c
 }
@@ -265,7 +266,7 @@ func borderPart[T any](s slot[border], part func(*border) *T) slot[T] {
 // gradient's angle, lys-wm's own while the key is unset; removing every
 // colour leaves the key to lys-wm again.
 type borderEditor struct {
-	*widget.Box
+	onBox
 	colors *listEditor[string]
 	angle  *slider
 	angled *widget.Box
@@ -273,7 +274,8 @@ type borderEditor struct {
 }
 
 func newBorderEditor(k *kit, s slot[border], colors wmconfig.Field) *borderEditor {
-	c := &borderEditor{Box: gapBox(widget.Column), slot: s}
+	c := &borderEditor{slot: s}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	c.colors = newListEditor(k, borderPart(s, func(b *border) *[]string { return &b.colors }), listSpec[string]{
 		addKey: "wm-border-add-color", rowClass: "string-list-row", reorder: true,
 		pick: func(anchor widget.Widget, choose func(string)) { c.pickColour(k, anchor, choose) },
@@ -281,15 +283,16 @@ func newBorderEditor(k *kit, s slot[border], colors wmconfig.Field) *borderEdito
 		item: func(k *kit, color string, changed func() error) listItem[string] {
 			item := &colorItem{value: color}
 			item.swatchPicker = newWMColorEditor(k, stringSlot(&item.value, changed))
+			item.root.claim(item)
 			return item
 		},
 	})
 	c.angle = newSlider(k, borderPart(s, func(b *border) *float64 { return &b.angle }), sliderSpec{lo: 0, hi: maxBorderAngle, precision: wholeNumbers, format: unitDegrees.format(0)})
 	c.angled = gapBox(widget.Row)
 	c.angled.AppendAligned(k.label(locale.T().Get("wm-border-angle"), css.DimLabel), false, widget.AlignCenter)
-	c.angled.Append(c.angle, true)
-	c.Append(c.colors, false)
-	c.Append(c.angled, false)
+	c.angled.Append(c.angle.widget(), true)
+	c.root.Append(c.colors.widget(), false)
+	c.root.Append(c.angled, false)
 	c.refresh()
 	return c
 }
@@ -350,21 +353,22 @@ var offsetAxes = [2]string{"wm-shadow-offset-x", "wm-shadow-offset-y"}
 // offsetEditor is an [x, y] offset in pixels: each axis a slider over
 // lo to hi beside a number taking any whole pixel count.
 type offsetEditor struct {
-	*widget.Box
+	onBox
 	axes [2]*softRange
 }
 
 func newOffsetEditor(k *kit, s slot[offset], lo, hi float64) *offsetEditor {
 	t := locale.T()
-	c := &offsetEditor{Box: gapBox(widget.Column)}
-	c.AddClass("offset-editor")
+	c := &offsetEditor{}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
+	c.root.AddClass("offset-editor")
 	grid := k.formGrid()
 	whole := config.FieldMeta{Min: math.MinInt32, Max: math.MaxInt32}
 	for i, key := range offsetAxes {
 		axis := newSoftRange(k, offsetAxisSlot(s, i), whole, softSpan{lo: lo, hi: hi, step: 1, unit: unitPixels})
-		axis.SetAccessibleName(t.Get(key))
-		axis.number.SetAccessibleName(t.Get(key))
-		c.Append(grid.row(grid.label(t.Get(key)), axis, true), false)
+		axis.root.SetAccessibleName(t.Get(key))
+		axis.number.root.SetAccessibleName(t.Get(key))
+		c.root.Append(grid.row(grid.label(t.Get(key)), axis.widget(), true), false)
 		c.axes[i] = axis
 	}
 	return c
@@ -457,7 +461,7 @@ func wmDisplayEditor(k *kit, s valuePlace, _ []string) control {
 // while empty.
 func wmPathText(k *kit, s valuePlace, _ []string) control {
 	c := newText(k, slotOf[string](s), true)
-	c.SetPlaceholder(locale.T().Get("settings-file-path-placeholder"))
+	c.root.SetPlaceholder(locale.T().Get("settings-file-path-placeholder"))
 	return c
 }
 

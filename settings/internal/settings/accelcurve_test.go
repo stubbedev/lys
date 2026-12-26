@@ -13,7 +13,7 @@ import (
 
 func accelEditorOf(t *testing.T, p *settingsPage, class string) *accelCurveEditor {
 	t.Helper()
-	c, ok := rowOf(t, p, accelPointsPath(class)).ctl.(*accelCurveEditor)
+	c, ok := partAt[*accelCurveEditor](rowOf(t, p, accelPointsPath(class)).ctl.widget())
 	if !ok {
 		t.Fatalf("the %s row holds %T, want the curve editor", accelPointsPath(class), rowOf(t, p, accelPointsPath(class)).ctl)
 	}
@@ -35,10 +35,10 @@ func TestADrawnCurveReplacesTheProfileAndLysWMTakesIt(t *testing.T) {
 	p := layoutPage(t, k, "wm-pointer")
 	c := accelEditorOf(t, p, "input.pointer")
 	profile := rowOf(t, p, "input.pointer.accel_profile")
-	if !c.start.Visible() || c.start.Text() != locale.T().Get("wm-accel-curve-none") || !c.start.action.Visible() || c.drawn.Visible() || c.stop.Visible() || c.unknown.Visible() {
+	if !c.start.root.Visible() || c.start.Text() != locale.T().Get("wm-accel-curve-none") || !c.start.action.Visible() || c.drawn.Visible() || c.stop.Visible() || c.unknown.Visible() {
 		t.Fatal("without a curve the editor does not offer to draw one")
 	}
-	if !profile.Visible() {
+	if !profile.root.Visible() {
 		t.Fatal("without a curve the profile is hidden")
 	}
 	c.start.action.OnClick()
@@ -49,15 +49,15 @@ func TestADrawnCurveReplacesTheProfileAndLysWMTakesIt(t *testing.T) {
 	if got, err := parseAccelCurve(k.wm.value(accelPointsPath("input.pointer"))); err != nil || !reflect.DeepEqual(got, starterAccelCurve) {
 		t.Fatalf("drawing a curve wrote %v, want %v", got, starterAccelCurve)
 	}
-	if profile.Visible() {
+	if profile.root.Visible() {
 		t.Error("a drawn curve still shows the profile it replaces")
 	}
-	if !c.drawn.Visible() || c.start.Visible() {
+	if !c.drawn.Visible() || c.start.root.Visible() {
 		t.Error("a drawn curve does not show the canvas")
 	}
 	c.end()
 	acceptedByLysWM(t, k)
-	if k.wm.value(accelPointsPath("input.pointer")) != nil || !profile.Visible() || !c.start.Visible() {
+	if k.wm.value(accelPointsPath("input.pointer")) != nil || !profile.root.Visible() || !c.start.root.Visible() {
 		t.Fatal("going back to the profile kept the curve")
 	}
 }
@@ -66,12 +66,12 @@ func TestACurveInTheConfigIsCoveredWhenTheProfileTakesOver(t *testing.T) {
 	k := lysWMKit(t, "input:\n  pointer:\n    accel_points: {step: 1, points: [0, 2]}\n")
 	p := layoutPage(t, k, "wm-pointer")
 	c := accelEditorOf(t, p, "input.pointer")
-	if !c.drawn.Visible() || rowOf(t, p, "input.pointer.accel_profile").Visible() {
+	if !c.drawn.Visible() || rowOf(t, p, "input.pointer.accel_profile").root.Visible() {
 		t.Fatal("a curve in the config is not drawn in place of the profile")
 	}
 	c.end()
 	acceptedByLysWM(t, k)
-	if k.wm.value(accelPointsPath("input.pointer")) != nil || !c.start.Visible() || !rowOf(t, p, "input.pointer.accel_profile").Visible() {
+	if k.wm.value(accelPointsPath("input.pointer")) != nil || !c.start.root.Visible() || !rowOf(t, p, "input.pointer.accel_profile").root.Visible() {
 		t.Fatalf("the config's curve still holds: %v", k.wm.value(accelPointsPath("input.pointer")))
 	}
 }
@@ -166,7 +166,7 @@ func TestACurveTheEditorCannotReadIsKeptAndMarked(t *testing.T) {
 	stored := map[string]any{"step": 1.0}
 	s := partPlace{read: func() (any, error) { return stored, nil }, write: func(any) error { t.Fatal("an unreadable curve was rewritten"); return nil }, drop: func() error { return nil }, say: func(error) {}}
 	c := newAccelCurveEditor(k, k.wm, codedSlot(s, parseAccelCurve, accelCurve.value), "input.pointer")
-	if !c.unknown.Visible() || !c.stop.Visible() || c.drawn.Visible() || c.start.Visible() {
-		t.Fatalf("an unreadable curve shows unknown %v, stop %v, canvas %v, start %v", c.unknown.Visible(), c.stop.Visible(), c.drawn.Visible(), c.start.Visible())
+	if !c.unknown.Visible() || !c.stop.Visible() || c.drawn.Visible() || c.start.root.Visible() {
+		t.Fatalf("an unreadable curve shows unknown %v, stop %v, canvas %v, start %v", c.unknown.Visible(), c.stop.Visible(), c.drawn.Visible(), c.start.root.Visible())
 	}
 }

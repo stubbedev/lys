@@ -24,12 +24,12 @@ func openRule(t *testing.T, c *cardList, i int) (*ruleMatchEditor, *ruleEffects)
 	if len(c.cards[i].controls) != 2 {
 		t.Fatalf("an open rule holds %d parts, want what it applies to and its effects", len(c.cards[i].controls))
 	}
-	return c.cards[i].controls[0].(*ruleMatchEditor), c.cards[i].controls[1].(*ruleEffects)
+	return mustPartAt[*ruleMatchEditor](c.cards[i].controls[0].widget()), mustPartAt[*ruleEffects](c.cards[i].controls[1].widget())
 }
 
 func chipTexts(c cardAside) []string {
 	var out []string
-	for _, chip := range treetest.All[*widget.Chip](c) {
+	for _, chip := range treetest.All[*widget.Chip](c.widget()) {
 		out = append(out, chip.Text())
 	}
 	return out
@@ -135,7 +135,7 @@ func TestFurtherConditionsShowWhenARuleHasOne(t *testing.T) {
 	if !floating.more.Visible() {
 		t.Error("a rule matching floating windows hides that condition")
 	}
-	plain.toggle.OnClick()
+	plain.toggle.root.OnClick()
 	if !plain.more.Visible() || plain.toggle.label.Text() != locale.T().Get("wm-rules-fewer-conditions") {
 		t.Errorf("the toggle shows the conditions %t and reads %q", plain.more.Visible(), plain.toggle.label.Text())
 	}

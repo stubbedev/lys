@@ -35,8 +35,8 @@ func relatedOpens(k *kit, groups []linkGroup) []string {
 	if !ok {
 		return nil
 	}
-	for _, l := range treetest.All[*pageLinkRow](section) {
-		l.ClickAt(widget.Point{})
+	for _, l := range partsIn[*pageLinkRow](section) {
+		l.root.ClickAt(widget.Point{})
 	}
 	return opened
 }
@@ -195,7 +195,7 @@ func oneRelatedSectionLast() pageCheck {
 			t.Errorf("%s: the Related section is section %d of %d, not the last", w.pageID, linking[0]+1, len(sections))
 		}
 		seen := map[string]bool{}
-		for _, r := range treetest.All[*pageLinkRow](w.page) {
+		for _, r := range partsIn[*pageLinkRow](w.page) {
 			if seen[r.page] {
 				t.Errorf("%s: links to %s twice", w.pageID, r.page)
 			}
@@ -217,9 +217,9 @@ func sectionTitle(section widget.Widget) string {
 
 // linksOnly says whether every row of section links to another page.
 func linksOnly(section widget.Widget) bool {
-	rows := treetest.All[rowWidget](section)
-	return len(rows) > 0 && !slices.ContainsFunc(rows, func(r rowWidget) bool {
-		_, link := r.(*pageLinkRow)
+	rows := partsIn[rowPart](section)
+	return len(rows) > 0 && !slices.ContainsFunc(rows, func(r rowPart) bool {
+		_, link := partAt[*pageLinkRow](r.widget())
 		return !link
 	})
 }

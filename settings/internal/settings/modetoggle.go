@@ -11,7 +11,7 @@ import (
 // padding across away, so its text starts where the editor's content
 // does, at the row's inset.
 type modeToggle struct {
-	*widget.Button
+	onButton
 	label   *widget.Label
 	off, on string
 	active  bool
@@ -22,8 +22,8 @@ type modeToggle struct {
 // on every click.
 func (k *kit) modeToggle(off, on string, flip func(on bool)) *modeToggle {
 	m := &modeToggle{label: k.label(off), off: off, on: on, flip: flip}
-	m.Button = k.roleButton(roleLink, m.label, func() { m.set(!m.active) })
-	m.AddClass("mode-toggle")
+	m.root = rootButton{k.roleButton(roleLink, m.label, func() { m.set(!m.active) }), owned{m}}
+	m.root.AddClass("mode-toggle")
 	return m
 }
 

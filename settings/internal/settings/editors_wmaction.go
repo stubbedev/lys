@@ -31,7 +31,7 @@ const (
 // where the arguments are outside that form or it has none the editor
 // builds.
 type wmActionEditor struct {
-	*widget.Box
+	onBox
 	k        *kit
 	slot     slot[string]
 	names    bindNames
@@ -50,7 +50,8 @@ type wmActionEditor struct {
 
 func newWMActionEditor(k *kit, s slot[string], actions []wmconfig.Action) *wmActionEditor {
 	t := locale.T()
-	e := &wmActionEditor{Box: gapBox(widget.Column), k: k, slot: s, names: bindNames{actions: actions}, grammars: map[string]argGrammar{}}
+	e := &wmActionEditor{k: k, slot: s, names: bindNames{actions: actions}, grammars: map[string]argGrammar{}}
+	e.root = rootBox{gapBox(widget.Column), owned{e}}
 	for _, a := range actions {
 		if a.Args == "" {
 			e.grammars[a.Name] = argGrammar{}
@@ -74,8 +75,8 @@ func newWMActionEditor(k *kit, s slot[string], actions []wmconfig.Action) *wmAct
 	head.AppendAligned(e.pick, true, widget.AlignCenter)
 	head.AppendAligned(e.outside, false, widget.AlignCenter)
 	e.args = gapBox(widget.Column)
-	e.Append(head, false)
-	e.Append(e.args, false)
+	e.root.Append(head, false)
+	e.root.Append(e.args, false)
 	e.refresh()
 	return e
 }
@@ -200,7 +201,7 @@ func (e *wmActionEditor) add(lead widget.Widget, controls ...control) {
 		row.AppendAligned(lead, false, widget.AlignCenter)
 	}
 	for _, c := range controls {
-		row.AppendAligned(c, true, widget.AlignCenter)
+		row.AppendAligned(c.widget(), true, widget.AlignCenter)
 		e.controls = append(e.controls, c)
 	}
 	e.args.Append(row, false)
@@ -292,7 +293,7 @@ func (restHole) control(k *kit, s slot[string], w argWord, hole argHole) control
 
 func placeholderText(k *kit, s slot[string], w argWord, hole argHole) control {
 	c := newText(k, s, w.optional)
-	c.SetPlaceholder(argLabel(string(hole)))
+	c.root.SetPlaceholder(argLabel(string(hole)))
 	return c
 }
 

@@ -31,9 +31,9 @@ func TestEveryDropdownShowsItsValueWholeAndAChoiceIsAsWideAsIt(t *testing.T) {
 				t.Errorf("%s: the choice %q is %dpx wide, want its value's %dpx", id, p.drop.Selection(), got, want)
 			}
 		}
-		for _, m := range treetest.All[*mouseActions](win.page) {
+		for _, m := range partsIn[*mouseActions](win.page) {
 			line := m.editor.Bounds()
-			for _, p := range treetest.All[*choicePick](m) {
+			for _, p := range treetest.All[*choicePick](m.widget()) {
 				if d := p.drop.Bounds(); d.X != line.X || d.W != line.W {
 					t.Errorf("%s: the click action spans %d+%d, its line %d+%d", id, d.X, d.W, line.X, line.W)
 				}

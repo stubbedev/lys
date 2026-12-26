@@ -44,7 +44,7 @@ const itemTitle = "title"
 func (g formGrid) row(label widget.Widget, ctl widget.Widget, fill bool, more ...widget.Widget) *reflow {
 	row := newReflow(widget.Current().Spacing)
 	row.add(alignedOf(label), !fill, widget.AlignCenter)
-	if a, ok := ctl.(interface{ rowActions() []widget.Widget }); ok {
+	if a, ok := partAt[interface{ rowActions() []widget.Widget }](ctl); ok {
 		for _, w := range a.rowActions() {
 			row.add(alignedOf(w), false, widget.AlignCenter)
 		}

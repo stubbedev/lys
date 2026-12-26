@@ -18,8 +18,8 @@ func TestTheStatusRowsShareOneTitleColumn(t *testing.T) {
 	noWifi.state.wifi = false
 	for name, f := range map[string]*fakeNet{"connected and wired": connected, "not connected": offline, "without Wi-Fi": noWifi} {
 		k, p := netPanel(t, f)
-		themed(k, p)
-		rows := treetest.All[*settingRow](p.status)
+		themed(k, p.widget())
+		rows := partsIn[*settingRow](p.status.widget())
 		if len(rows) < 2 {
 			t.Fatalf("%s: %d status rows", name, len(rows))
 		}

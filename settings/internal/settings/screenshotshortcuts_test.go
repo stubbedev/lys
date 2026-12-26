@@ -23,7 +23,7 @@ func screenshotChord(t *testing.T, s *bindRecorders, sub string) *actionChord {
 
 func TestTheScreenshotPageRecordsTheChordOfEachCapture(t *testing.T) {
 	k, w, _, files := wmKit(t, "binds:\n  - {chord: SUPER + Print, action: exec lysctl capture region}\n  - {chord: SUPER + Q, action: kill}\n")
-	s := fieldControl(k, w, screenshotShortcutsRow()).(*bindRecorders)
+	s := mustPartAt[*bindRecorders](fieldControl(k, w, screenshotShortcutsRow()).widget())
 	if len(s.chords) != len(screenshotCaptures) {
 		t.Fatalf("%d recorders for %d captures", len(s.chords), len(screenshotCaptures))
 	}
@@ -55,16 +55,16 @@ func TestTheScreenshotShortcutsLinkToEveryShortcutOnlyWhereThatPageIs(t *testing
 	k.nav = layout(k.store.svc.Config(), bothParts)
 	var opened []string
 	k.openPage = func(id string) { opened = append(opened, id) }
-	links := treetest.All[*pageLinkRow](fieldControl(k, w, screenshotShortcutsRow()))
+	links := partsIn[*pageLinkRow](fieldControl(k, w, screenshotShortcutsRow()).widget())
 	if len(links) != 1 {
 		t.Fatalf("%d links beside the captures, want one", len(links))
 	}
-	links[0].ClickAt(widget.Point{})
+	links[0].root.ClickAt(widget.Point{})
 	if !slices.Equal(opened, []string{wmBindsID}) {
 		t.Errorf("opened %q", opened)
 	}
 	k.nav = nil
-	if buttons := treetest.All[*widget.Button](fieldControl(k, w, screenshotShortcutsRow())); len(buttons) != 0 {
+	if buttons := treetest.All[*widget.Button](fieldControl(k, w, screenshotShortcutsRow()).widget()); len(buttons) != 0 {
 		t.Errorf("without the shortcuts page %d buttons remain", len(buttons))
 	}
 }

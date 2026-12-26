@@ -30,7 +30,7 @@ func mailServersRow() rowSpec {
 }
 
 type mailServers struct {
-	*widget.Box
+	onBox
 	k       *kit
 	rows    *widget.ItemGroup
 	state   *cardState
@@ -46,12 +46,13 @@ type mailRead struct {
 }
 
 func newMailServers(k *kit) *mailServers {
-	s := &mailServers{Box: gapBox(widget.Column), k: k, rows: widget.NewItemGroup(), state: k.cardState(), outcome: k.inlineState()}
-	s.AddClass("mail-servers")
+	s := &mailServers{k: k, rows: widget.NewItemGroup(), state: k.cardState(), outcome: k.inlineState()}
+	s.root = rootBox{gapBox(widget.Column), owned{s}}
+	s.root.AddClass("mail-servers")
 	s.add = k.listAddButton("settings-mail-servers-add", func() { s.openForm(nil) })
-	s.Append(s.rows, false)
-	s.Append(s.outcome, false)
-	s.AppendAligned(s.add, false, widget.AlignStart)
+	s.root.Append(s.rows, false)
+	s.root.Append(s.outcome.widget(), false)
+	s.root.AppendAligned(s.add, false, widget.AlignStart)
 	s.load()
 	return s
 }
@@ -70,7 +71,7 @@ func withMail[T any](k *kit, use func(mailControl) (T, error)) (T, error) {
 
 func (s *mailServers) load() {
 	s.rows.Clear()
-	s.rows.Append(s.state)
+	s.rows.Append(s.state.widget())
 	s.state.Loading(locale.T().Get("settings-mail-servers-reading"))
 	s.add.SetEnabled(false)
 	async(s.k, func() mailRead {
@@ -83,14 +84,14 @@ func (s *mailServers) show(r mailRead) {
 	t := locale.T()
 	s.rows.Clear()
 	if r.err != nil {
-		s.rows.Append(s.state)
+		s.rows.Append(s.state.widget())
 		s.state.Error(t.Get("settings-mail-servers-unread"), r.err, s.load)
 		return
 	}
 	s.cfg = r.cfg
 	s.add.SetEnabled(true)
 	if len(r.cfg.Accounts) == 0 {
-		s.rows.Append(s.state)
+		s.rows.Append(s.state.widget())
 		s.state.Empty(mailIcon, t.Get("settings-mail-servers-empty"))
 		return
 	}
@@ -173,7 +174,7 @@ type mailServerFields struct {
 }
 
 type mailServerForm struct {
-	*widget.Box
+	onBox
 	name, identityName, address, username, password *widget.Entry
 	auth                                            *widget.DropdownOf[string]
 	imap, smtp                                      mailServerFields
@@ -185,8 +186,9 @@ type mailServerForm struct {
 func (s *mailServers) newForm(editing *account.Account) *mailServerForm {
 	t := locale.T()
 	k := s.k
-	f := &mailServerForm{Box: gapBox(widget.Column), editing: editing}
-	f.AddClass("mail-server-form")
+	f := &mailServerForm{editing: editing}
+	f.root = rootBox{gapBox(widget.Column), owned{f}}
+	f.root.AddClass("mail-server-form")
 	rows := widget.NewItemGroup()
 	text := func(key string) *widget.Entry {
 		e := k.entry()
@@ -225,9 +227,9 @@ func (s *mailServers) newForm(editing *account.Account) *mailServerForm {
 	f.username.SetPlaceholder(t.Get("settings-mail-server-username-default"))
 	f.password = k.passwordEntry("settings-mail-server-password")
 	rows.Append(dialogField(k.row(t.Get("settings-mail-server-password"), ""), f.password).withTrailing(k.revealButton(f.password)))
-	f.Append(rows, false)
+	f.root.Append(rows, false)
 	f.messages = k.inlineState()
-	f.Append(f.messages, false)
+	f.root.Append(f.messages.widget(), false)
 	if editing != nil {
 		f.fill(*editing)
 	}
@@ -288,7 +290,7 @@ func (s *mailServers) openForm(editing *account.Account) {
 	_, err := s.k.openDialog("set up a mail account", dialogSpec{
 		title:    title,
 		width:    passwordDialogWidth,
-		content:  f,
+		content:  f.widget(),
 		focus:    f.name,
 		apply:    t.Get("settings-mail-server-save"),
 		submit:   func(closeDialog func()) { s.submit(f, closeDialog) },

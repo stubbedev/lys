@@ -14,9 +14,9 @@ import (
 func previewedSpectrum(t *testing.T, p *settingsPage) *cavaview.Spectrum {
 	t.Helper()
 	var found []*cavaview.Spectrum
-	for _, preview := range treetest.All[*livePreview](p) {
-		if preview.AccessibleName() == locale.T().Get("settings-cava-preview") {
-			found = append(found, treetest.All[*cavaview.Spectrum](preview)...)
+	for _, preview := range partsIn[*livePreview](p) {
+		if preview.root.AccessibleName() == locale.T().Get("settings-cava-preview") {
+			found = append(found, treetest.All[*cavaview.Spectrum](preview.widget())...)
 		}
 	}
 	if len(found) != 1 {

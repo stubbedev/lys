@@ -145,6 +145,8 @@ func (s *rangeSlider) value(i int) float64 { return s.slots[i].shown() }
 
 func (s *rangeSlider) top() float64 { return max(s.spec.axis.hi, s.value(1)) }
 
+func (s *rangeSlider) widget() widget.Widget { return s }
+
 func (s *rangeSlider) refresh() {
 	for _, t := range s.thumbs {
 		t.SetAccessibleName(fmt.Sprintf("%s: %s", t.name, s.reading(s.value(t.at))))

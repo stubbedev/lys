@@ -67,25 +67,25 @@ func clockRangeRow(r *rowSpec) {
 }
 
 type clockRange struct {
-	*widget.Box
+	onBox
 	from, to *clockTimeEditor
 }
 
 func newClockRange(k *kit, s valuePlace) *clockRange {
 	field := func(key string) valuePlace { return nestedPlace(s, []string{key}) }
 	c := &clockRange{
-		Box:  gapBox(widget.Row),
 		from: clockTimeApart(k, field, rangeFrom),
 		to:   clockTimeApart(k, field, rangeTo),
 	}
-	c.AddClass("clock-range")
+	c.root = rootBox{gapBox(widget.Row), owned{c}}
+	c.root.AddClass("clock-range")
 	t := locale.T()
 	for _, part := range []struct {
 		label  string
 		editor *clockTimeEditor
 	}{{"settings-schedule-from", c.from}, {"settings-schedule-to", c.to}} {
-		c.AppendAligned(k.label(t.Get(part.label), css.DimLabel), false, widget.AlignCenter)
-		c.AppendAligned(part.editor, false, widget.AlignCenter)
+		c.root.AppendAligned(k.label(t.Get(part.label), css.DimLabel), false, widget.AlignCenter)
+		c.root.AppendAligned(part.editor.widget(), false, widget.AlignCenter)
 	}
 	return c
 }
@@ -107,7 +107,7 @@ func scheduleTitle(k *kit, item map[string]any) string {
 }
 
 type weekdaysEditor struct {
-	*widget.ChoiceChips
+	onChips
 	slot slot[[]string]
 }
 
@@ -117,16 +117,17 @@ func newWeekdaysEditor(k *kit, s slot[[]string]) *weekdaysEditor {
 	for i, d := range weekdays {
 		labels[i] = t.Get("settings-weekday-" + string(d))
 	}
-	e := &weekdaysEditor{ChoiceChips: newChipGroup(k, widget.ChooseMany, labels), slot: s}
-	e.AddClass("weekdays-editor")
-	e.OnChanged = func(int, bool) { e.slot.commit(e, e.selected()) }
+	e := &weekdaysEditor{slot: s}
+	e.root = rootChips{newChipGroup(k, widget.ChooseMany, labels), owned{e}}
+	e.root.AddClass("weekdays-editor")
+	e.root.OnChanged = func(int, bool) { e.slot.commit(e, e.selected()) }
 	e.refresh()
 	return e
 }
 
 func (e *weekdaysEditor) selected() []string {
 	out := []string{}
-	for _, i := range e.Checked() {
+	for _, i := range e.root.Checked() {
 		out = append(out, string(weekdays[i]))
 	}
 	return out
@@ -134,5 +135,5 @@ func (e *weekdaysEditor) selected() []string {
 
 func (e *weekdaysEditor) refresh() {
 	stored := e.slot.shown()
-	markChips(e.ChoiceChips, func(i int) bool { return slices.Contains(stored, string(weekdays[i])) })
+	markChips(e.root.ChoiceChips, func(i int) bool { return slices.Contains(stored, string(weekdays[i])) })
 }

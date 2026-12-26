@@ -35,24 +35,24 @@ func TestADisabledRowsChipsAndPreviewDimWithItsTitle(t *testing.T) {
 		if r.path != "modules.mail.notify-summary" && r.path != "modules.mail.notify-body" {
 			continue
 		}
-		if widget.IsEnabled(r) {
+		if widget.IsEnabled(r.widget()) {
 			t.Fatalf("%s is enabled with notifications off", r.path)
 		}
-		b, ok := r.ctl.(*labelBuilder)
+		b, ok := partAt[*labelBuilder](r.ctl.widget())
 		if !ok {
 			t.Fatalf("%s is a %T, not a label builder", r.path, r.ctl)
 		}
-		area := r.Bounds()
+		area := r.root.Bounds()
 		dim := relativeLuminance(widget.Current().DisabledText()) * 1.05
-		if title := brightestIn(r, area, titleLabel(r).Bounds()); title > dim {
+		if title := brightestIn(r.widget(), area, titleLabel(r.widget()).Bounds()); title > dim {
 			t.Fatalf("%s's disabled title paints %.3f, over the disabled text's %.3f: the measure is wrong", r.path, title, dim)
 		}
-		for _, chip := range treetest.All[*widget.Chip](b.chips) {
-			if got := brightestIn(r, area, chip.Bounds()); got > dim {
+		for _, chip := range treetest.All[*widget.Chip](b.parts.chips) {
+			if got := brightestIn(r.widget(), area, chip.Bounds()); got > dim {
 				t.Errorf("%s's chip paints %.3f, brighter than the disabled text's %.3f", r.path, got, dim)
 			}
 		}
-		if got := brightestIn(r, area, b.preview.sample.Bounds()); got > dim {
+		if got := brightestIn(r.widget(), area, b.preview.sample.Bounds()); got > dim {
 			t.Errorf("%s's preview paints %.3f, brighter than the disabled text's %.3f", r.path, got, dim)
 		}
 		checked++
@@ -72,15 +72,15 @@ func TestADisabledRowsEmptyStateDimsWithItsTitle(t *testing.T) {
 		if r.path != "dock.pinned" {
 			continue
 		}
-		if widget.IsEnabled(r) {
+		if widget.IsEnabled(r.widget()) {
 			t.Fatal("Pinned Apps is enabled with the dock off")
 		}
-		title := brightestIn(r, r.Bounds(), titleLabel(r).Bounds())
-		for _, s := range treetest.All[*inlineState](r) {
-			if !shown(s) {
+		title := brightestIn(r.widget(), r.root.Bounds(), titleLabel(r.widget()).Bounds())
+		for _, s := range partsIn[*inlineState](r.widget()) {
+			if !shown(s.widget()) {
 				continue
 			}
-			if got := brightestIn(r, r.Bounds(), s.summary.Bounds()); got > title*1.02 {
+			if got := brightestIn(r.widget(), r.root.Bounds(), s.summary.Bounds()); got > title*1.02 {
 				t.Errorf("%q paints %.3f, brighter than its disabled title's %.3f", s.Text(), got, title)
 			}
 			checked++
@@ -99,7 +99,7 @@ func TestADisabledRowsPictureMarksItsChoiceDimmed(t *testing.T) {
 	th := widget.Current()
 	pickers := 0
 	for _, r := range win.page.rows {
-		for _, p := range treetest.All[*positionPicker](r) {
+		for _, p := range treetest.All[*positionPicker](r.widget()) {
 			if widget.IsEnabled(p) {
 				t.Fatalf("%s is enabled with the dock off", r.path)
 			}
@@ -109,7 +109,7 @@ func TestADisabledRowsPictureMarksItsChoiceDimmed(t *testing.T) {
 				}
 				cell := p.cellRect(cellOf(h.key))
 				mid := render.Rect{X: cell.X + cell.W/2, Y: cell.Y + cell.H/2, W: 1, H: 1}
-				if got, accent := brightestIn(r, r.Bounds(), mid), relativeLuminance(th.Accent); got > accent/2 {
+				if got, accent := brightestIn(r.widget(), r.root.Bounds(), mid), relativeLuminance(th.Accent); got > accent/2 {
 					t.Errorf("%s's chosen cell paints %.3f, near the full accent's %.3f", r.path, got, accent)
 				}
 			}
@@ -133,7 +133,7 @@ func TestADisabledRowsCardsDimWithItsTitle(t *testing.T) {
 		if r.path != "titlebars.side" {
 			continue
 		}
-		if widget.IsEnabled(r) {
+		if widget.IsEnabled(r.widget()) {
 			t.Fatal("Button side is enabled with title bars off")
 		}
 		buf := make([]byte, 4)
@@ -141,16 +141,16 @@ func TestADisabledRowsCardsDimWithItsTitle(t *testing.T) {
 		swatch.FillRect(render.Rect{W: 1, H: 1}, widget.Current().CardColor())
 		swatch.FillRect(render.Rect{W: 1, H: 1}, win.k.disabledInk())
 		subtle := relativeLuminance(render.RGB(buf[2], buf[1], buf[0]))
-		for _, c := range treetest.All[*choiceCards](r) {
+		for _, c := range partsIn[*choiceCards](r.widget()) {
 			for _, card := range c.cards {
 				for _, line := range card.labelLines() {
-					if got := brightestIn(r, r.Bounds(), line.box); got > subtle*1.05 {
+					if got := brightestIn(r.widget(), r.root.Bounds(), line.box); got > subtle*1.05 {
 						t.Errorf("%q paints %.3f, brighter than the disabled title's ink at %.3f", line.text, got, subtle)
 					}
 				}
 				if card.value == c.current {
 					b := card.Bounds()
-					if got := brightestIn(r, r.Bounds(), render.Rect{X: b.X, Y: b.Y + b.H/2, W: choiceRing, H: 1}); got > accent/2 {
+					if got := brightestIn(r.widget(), r.root.Bounds(), render.Rect{X: b.X, Y: b.Y + b.H/2, W: choiceRing, H: 1}); got > accent/2 {
 						t.Errorf("the chosen %q is ringed at %.3f, near the full accent's %.3f", card.label, got, accent)
 					}
 				}

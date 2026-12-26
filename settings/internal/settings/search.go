@@ -249,7 +249,7 @@ type searchResults struct {
 // resultRow is a pooled row and what it shows: the hit's setting path,
 // "" while it shows none.
 type resultRow struct {
-	*settingRow
+	onRow
 	detail *widget.Label
 	path   string
 }
@@ -319,13 +319,13 @@ func (r *searchResults) toReach(y int) int {
 	if r.bound == 0 {
 		return 1
 	}
-	last := r.pool[r.bound-1].Bounds()
+	last := r.pool[r.bound-1].root.Bounds()
 	if last.Y >= y {
 		return 0
 	}
 	pitch := last.H
 	for i := 1; i < r.bound; i++ {
-		pitch = min(pitch, r.pool[i].Bounds().Y-r.pool[i-1].Bounds().Y)
+		pitch = min(pitch, r.pool[i].root.Bounds().Y-r.pool[i-1].root.Bounds().Y)
 	}
 	return min(len(r.hits)-r.bound, 1+max(0, y-last.Y-last.H)/max(1, pitch))
 }
@@ -338,7 +338,7 @@ func (r *searchResults) restHeight() int {
 	if left == 0 || r.bound == 0 {
 		return 0
 	}
-	first, last := r.pool[0].Bounds(), r.pool[r.bound-1].Bounds()
+	first, last := r.pool[0].root.Bounds(), r.pool[r.bound-1].root.Bounds()
 	pitch := (r.rest.Bounds().Y - first.Y) / r.bound
 	return max(0, left*pitch-(r.rest.Bounds().Y-last.Y-last.H))
 }
@@ -352,18 +352,18 @@ func (r *searchResults) bindTo(n int) {
 		}
 		items := make([]widget.Widget, 0, len(r.pool)+1)
 		for _, row := range r.pool {
-			items = append(items, row.settingRow)
+			items = append(items, row.root)
 		}
 		r.group.SetItems(append(items, r.rest)...)
 	}
 	for i, row := range r.pool {
 		if i >= n {
-			row.SetVisible(false)
+			row.root.SetVisible(false)
 			row.path = ""
 			continue
 		}
 		r.bindRow(row, r.hits[i])
-		row.SetVisible(true)
+		row.root.SetVisible(true)
 	}
 	r.bound = n
 	r.rest.SetVisible(len(r.hits) > n)
@@ -378,8 +378,8 @@ func (r *searchResults) bindRow(row *resultRow, h settingEntry) {
 		r.rebound++
 	}
 	row.path = h.path
-	row.SetTitle(h.label)
-	row.SetDescription(h.place)
+	row.root.SetTitle(h.label)
+	row.root.SetDescription(h.place)
 	row.detail.SetText(h.description)
 	row.detail.SetVisible(h.description != "")
 }
@@ -387,11 +387,12 @@ func (r *searchResults) bindRow(row *resultRow, h settingEntry) {
 // newRow is the pool's row i, opening the hit it shows.
 func (r *searchResults) newRow(i int) *resultRow {
 	r.built++
-	row := &resultRow{settingRow: r.k.row("", "")}
+	row := &resultRow{}
+	row.setRoot(r.k.row("", ""), row)
 	row.detail = r.k.label("", css.Caption, css.DimLabel)
 	row.detail.SetEllipsize(widget.EllipsizeEnd)
-	row.AddDetail(row.detail)
-	row.opens(func() { r.open(r.hits[i]) })
+	row.root.AddDetail(row.detail)
+	row.root.opens(func() { r.open(r.hits[i]) })
 	return row
 }
 

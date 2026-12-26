@@ -29,7 +29,7 @@ func terminalAppsFixture(t *testing.T) {
 
 func swallowOf(t *testing.T, p *settingsPage) *swallowTerminals {
 	t.Helper()
-	c, ok := rowOf(t, p, swallowTerminalsPath).ctl.(*swallowTerminals)
+	c, ok := partAt[*swallowTerminals](rowOf(t, p, swallowTerminalsPath).ctl.widget())
 	if !ok {
 		t.Fatalf("the %s row holds %T, want the terminal list", swallowTerminalsPath, rowOf(t, p, swallowTerminalsPath).ctl)
 	}
@@ -60,10 +60,10 @@ func TestTerminalsArePickedAndWrittenAsTheirExactAppIDs(t *testing.T) {
 	p := layoutPage(t, k, "wm-windows")
 	c := swallowOf(t, p)
 	except := rowOf(t, p, swallowExceptPath)
-	if !c.strip.Visible() || c.written.Visible() || !c.strip.none.Visible() {
+	if !c.strip.root.Visible() || c.written.Visible() || !c.strip.none.root.Visible() {
 		t.Fatal("with no terminals the row is not an empty list")
 	}
-	if widget.IsEnabled(except) {
+	if widget.IsEnabled(except.widget()) {
 		t.Error("the titles that never swallow are editable while nothing swallows")
 	}
 	if offered := pickTerminal(t, k, c, "Foot"); !slices.Equal(offered, []string{"Foot", "WezTerm"}) {
@@ -83,7 +83,7 @@ func TestTerminalsArePickedAndWrittenAsTheirExactAppIDs(t *testing.T) {
 	if got := texts(c.strip.chips); !slices.Equal(got, []string{"Foot", "WezTerm"}) {
 		t.Fatalf("the list reads %q", got)
 	}
-	if !widget.IsEnabled(except) {
+	if !widget.IsEnabled(except.widget()) {
 		t.Error("the titles that never swallow stay disabled while terminals swallow")
 	}
 	c.strip.drop(0)
@@ -99,8 +99,8 @@ func TestAHandWrittenPatternIsKeptUntilReplacedByAList(t *testing.T) {
 	k := lysWMKit(t, "swallow:\n  terminals: ^(foot|kitty).*$\n  except_title: wev\n")
 	p := layoutPage(t, k, "wm-windows")
 	c := swallowOf(t, p)
-	if c.strip.Visible() || !c.written.Visible() || c.pattern.Text() != "^(foot|kitty).*$" {
-		t.Fatalf("a hand-written pattern shows list %v, written %v reading %q", c.strip.Visible(), c.written.Visible(), c.pattern.Text())
+	if c.strip.root.Visible() || !c.written.Visible() || c.pattern.Text() != "^(foot|kitty).*$" {
+		t.Fatalf("a hand-written pattern shows list %v, written %v reading %q", c.strip.root.Visible(), c.written.Visible(), c.pattern.Text())
 	}
 	c.refresh()
 	if got := k.wm.value(swallowTerminalsPath); got != "^(foot|kitty).*$" || len(k.wm.overrides) != 0 {
@@ -111,7 +111,7 @@ func TestAHandWrittenPatternIsKeptUntilReplacedByAList(t *testing.T) {
 	if got := k.wm.value(swallowTerminalsPath); got != nil {
 		t.Fatalf("replacing the pattern left %v", got)
 	}
-	if !c.strip.Visible() || c.written.Visible() || c.strip.chips.Len() != 0 {
+	if !c.strip.root.Visible() || c.written.Visible() || c.strip.chips.Len() != 0 {
 		t.Fatal("after replacing, the row is not an empty list")
 	}
 	pickTerminal(t, k, c, "Foot")
@@ -156,16 +156,16 @@ func TestAnEmptyTerminalListSaysSoFromTheRowsStart(t *testing.T) {
 	terminalAppsFixture(t)
 	k := lysWMKit(t, "")
 	c := swallowOf(t, layoutPage(t, k, "wm-windows"))
-	themed(k, c)
-	if c.strip.chips.Visible() || !c.strip.none.Visible() {
+	themed(k, c.widget())
+	if c.strip.chips.Visible() || !c.strip.none.root.Visible() {
 		t.Fatal("with no terminals the row is not its empty note")
 	}
-	if note, row := c.strip.none.Bounds().X, c.strip.Bounds().X; note != row {
+	if note, row := c.strip.none.root.Bounds().X, c.strip.root.Bounds().X; note != row {
 		t.Errorf("the empty note starts %dpx into its row", note-row)
 	}
 	pickTerminal(t, k, c, "Foot")
 	acceptedByLysWM(t, k)
-	if !c.strip.chips.Visible() || c.strip.none.Visible() {
+	if !c.strip.chips.Visible() || c.strip.none.root.Visible() {
 		t.Error("with Foot listed the row does not show its chips alone")
 	}
 }

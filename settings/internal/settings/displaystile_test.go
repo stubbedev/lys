@@ -42,22 +42,22 @@ func TestADisplaysEmptyPathAndMirrorFieldsSaySo(t *testing.T) {
 	k := testKit(t, "")
 	empty := func() valuePlace { var v any; return memoryPlace(&v, nil) }
 	for _, key := range []string{"icc", "shader"} {
-		c, ok := wmItemEditors["outputs.[]."+key](k, empty(), nil).(*text)
+		c, ok := partAt[*text](wmItemEditors["outputs.[]."+key](k, empty(), nil).widget())
 		if !ok {
 			t.Fatalf("%s is not a text field", key)
 		}
-		if c.Placeholder() != locale.T().Get("settings-file-path-placeholder") {
-			t.Errorf("an empty %s reads %q", key, c.Placeholder())
+		if c.root.Placeholder() != locale.T().Get("settings-file-path-placeholder") {
+			t.Errorf("an empty %s reads %q", key, c.root.Placeholder())
 		}
 	}
-	m, ok := wmItemEditors["outputs.[].mirror"](k, empty(), nil).(*choiceEditor)
+	m, ok := partAt[*choiceEditor](wmItemEditors["outputs.[].mirror"](k, empty(), nil).widget())
 	if !ok {
 		t.Fatal("mirror is not a choice of displays")
 	}
-	if m.entry.Placeholder() == "" {
+	if m.entry.root.Placeholder() == "" {
 		t.Error("an empty mirror says nothing")
 	}
-	m.entry.OnActivate("")
+	m.entry.root.OnActivate("")
 	if v, set := m.slot.held(); set {
 		t.Errorf("clearing the mirror stored %v", v)
 	}
@@ -81,15 +81,15 @@ func TestWideDisplayControlsStackUnderTheirText(t *testing.T) {
 		return row, field
 	}
 	sides := newSidesEditor(k, empty(), fourSides)
-	row, field := laidOut("reserved space", sides)
+	row, field := laidOut("reserved space", sides.widget())
 	if fit := row.ControlFit(); fit != widget.ItemControlWide {
 		t.Fatalf("the reserved space row holds its control at fit %d, want under its text", fit)
 	}
-	if c, f := sides.Bounds(), field.Bounds(); c.X >= f.X || c.X+c.W != f.X+f.W {
+	if c, f := sides.root.Bounds(), field.Bounds(); c.X >= f.X || c.X+c.W != f.X+f.W {
 		t.Errorf("the reserved space spans %d..%d beside a field at %d..%d", c.X, c.X+c.W, f.X, f.X+f.W)
 	}
 	sw := newWMSwitch(k, empty(), nil)
-	row, field = laidOut("hot corners", sw)
+	row, field = laidOut("hot corners", sw.widget())
 	if fit := row.ControlFit(); fit != widget.ItemControlNatural {
 		t.Fatalf("the hot corners row holds its choice at fit %d, want on its title line", fit)
 	}
@@ -100,7 +100,7 @@ func TestWideDisplayControlsStackUnderTheirText(t *testing.T) {
 	if c.Y > title.Y+title.H || c.Y+c.H < title.Y {
 		t.Errorf("the hot corners choice spans y %d..%d, off its title's line %d..%d", c.Y, c.Y+c.H, title.Y, title.Y+title.H)
 	}
-	if !treetest.Contains(row, sw.body) || treetest.Contains(sw, sw.body) {
+	if !treetest.Contains(row, sw.body) || treetest.Contains(sw.widget(), sw.body) {
 		t.Error("the hot corners fields are not under the row's text")
 	}
 }

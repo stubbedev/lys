@@ -12,11 +12,11 @@ import (
 
 func napAppsOf(t *testing.T, k *kit) *napApps {
 	t.Helper()
-	c, ok := fieldControl(k, k.store, pageRow(t, powerPageID, appNapPath)).(*napApps)
+	c, ok := partAt[*napApps](fieldControl(k, k.store, pageRow(t, powerPageID, appNapPath)).widget())
 	if !ok {
 		t.Fatal("the app nap levels are not one list of apps")
 	}
-	layOutAt(c, 900)
+	layOutAt(c.widget(), 900)
 	return c
 }
 
@@ -55,7 +55,7 @@ func TestAnAppIsAddedOnlyFromThePickerAndNapsAtTheDefaultUntilALevelIsPicked(t *
 	dockAppsFixture(t)
 	k := testKit(t, "modules:\n  battery:\n    app-nap:\n      firefox: never\n")
 	c := napAppsOf(t, k)
-	if entries := treetest.All[*widget.Entry](c); len(entries) != 0 {
+	if entries := treetest.All[*widget.Entry](c.widget()); len(entries) != 0 {
 		t.Fatalf("the app nap list has %d text fields; apps are picked, never typed", len(entries))
 	}
 	f := &fakePickers{}
@@ -73,7 +73,7 @@ func TestAnAppIsAddedOnlyFromThePickerAndNapsAtTheDefaultUntilALevelIsPicked(t *
 	if !slices.Equal(c.rows, []string{"firefox", "org.gnome.Calculator"}) {
 		t.Fatalf("rows after picking Calculator %q", c.rows)
 	}
-	layOutAt(c, 900)
+	layOutAt(c.widget(), 900)
 	if got := config.NapLevels()[c.levels["org.gnome.Calculator"].Selected()]; got != config.NapLevelDefault {
 		t.Errorf("a picked app shows %s before a level is chosen, want the default", got)
 	}

@@ -16,7 +16,7 @@ func TestTheIdlePageExplainsTheCameraCheckAndOffersItsChoices(t *testing.T) {
 		t.Error("the attention row has no explanation to read before turning it on")
 	}
 	k := testKit(t, "")
-	c, ok := fieldControl(k, k.store, row).(*choiceControl)
+	c, ok := partAt[*choiceControl](fieldControl(k, k.store, row).widget())
 	if !ok {
 		t.Fatal("the attention row is not a choice")
 	}

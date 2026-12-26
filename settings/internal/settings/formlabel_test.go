@@ -43,13 +43,13 @@ func TestTheFilenameFormsLabelsReadAsItsRowsTitle(t *testing.T) {
 	weighted(t)
 	win := laidOutPage(t, "", "screenshot", windowWidth)
 	for _, r := range win.page.rows {
-		e, ok := r.ctl.(*filenameEditor)
+		e, ok := partAt[*filenameEditor](r.ctl.widget())
 		if !ok {
 			continue
 		}
 		var title *widget.Label
-		for _, l := range treetest.All[*widget.Label](r) {
-			if l.Text() == r.Title() {
+		for _, l := range treetest.All[*widget.Label](r.widget()) {
+			if l.Text() == r.root.Title() {
 				title = l
 			}
 		}

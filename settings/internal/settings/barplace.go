@@ -40,7 +40,7 @@ func withModuleAdded(layouts []config.BarLayout, m config.BarModule) []config.Ba
 // while it is not and, once it is, the way to the Bar page that arranges
 // and removes it.
 type placementRow struct {
-	*widget.Box
+	onBox
 	k       *kit
 	module  barModuleOf
 	status  *widget.Label
@@ -50,8 +50,9 @@ type placementRow struct {
 }
 
 func newPlacementRow(k *kit, module barModuleOf) *placementRow {
-	p := &placementRow{Box: gapBox(widget.Column), k: k, module: module}
-	p.AddClass("settings-bar-placement")
+	p := &placementRow{k: k, module: module}
+	p.root = rootBox{gapBox(widget.Column), owned{p}}
+	p.root.AddClass("settings-bar-placement")
 	p.status = k.label("", "settings-bar-placement-status", css.CaptionHeading, css.DimLabel)
 	p.add = k.listAddButton("settings-bar-placement-add", p.place)
 	p.problem = k.inlineState()
@@ -62,8 +63,8 @@ func newPlacementRow(k *kit, module barModuleOf) *placementRow {
 		p.arrange = arrange
 		line.AppendAligned(p.arrange, false, widget.AlignCenter)
 	}
-	p.Append(line, false)
-	p.Append(p.problem, false)
+	p.root.Append(line, false)
+	p.root.Append(p.problem.widget(), false)
 	p.refresh()
 	return p
 }
@@ -84,7 +85,7 @@ func (p *placementRow) place() {
 
 func (p *placementRow) refresh() {
 	m, ok := p.module()
-	p.SetVisible(ok)
+	p.root.SetVisible(ok)
 	if !ok {
 		return
 	}
@@ -105,18 +106,19 @@ func (p *placementRow) refresh() {
 // apart as a section is. A page's head follows the config, and a custom
 // module card's follows its card.
 type barItemHead struct {
-	*widget.Box
+	onBox
 	placement *placementRow
 	preview   previewWidget
 }
 
 func newBarItemHead(k *kit, module barModuleOf, preview previewWidget) *barItemHead {
-	h := &barItemHead{Box: sectionStack(), placement: newPlacementRow(k, module), preview: preview}
-	h.AddClass("settings-bar-item-head")
+	h := &barItemHead{placement: newPlacementRow(k, module), preview: preview}
+	h.root = rootBox{sectionStack(), owned{h}}
+	h.root.AddClass("settings-bar-item-head")
 	shown := gapBox(widget.Column)
-	shown.Append(h.placement, false)
-	shown.Append(preview, false)
-	h.Append(shown, false)
+	shown.Append(h.placement.widget(), false)
+	shown.Append(preview.widget(), false)
+	h.root.Append(shown, false)
 	return h
 }
 
@@ -124,13 +126,13 @@ func newBarItemHead(k *kit, module barModuleOf, preview previewWidget) *barItemH
 // controls of the cards under it end: a page's head stands outside any
 // card, a custom module card's in a row that ends there already.
 func (h *barItemHead) onPage() *barItemHead {
-	h.placement.SetPadding(pageLeadInsets())
+	h.placement.root.SetPadding(pageLeadInsets())
 	return h
 }
 
 // noted puts note above the head.
 func (h *barItemHead) noted(note widget.Widget) *barItemHead {
-	h.InsertAt(0, note, false)
+	h.root.InsertAt(0, note, false)
 	return h
 }
 

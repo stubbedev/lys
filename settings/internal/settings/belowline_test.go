@@ -3,7 +3,6 @@ package settings
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -40,12 +39,12 @@ func wideControlGap(t *testing.T, k *kit) int {
 // control is.
 func TestACustomWebEnginesFieldsStandUnderItsTextAsAWideControlDoes(t *testing.T) {
 	win := laidOutPage(t, "launcher:\n  search:\n    web-engine: Mine\n    web-url: \"https://mine/?q={query}\"\n", "launcher-modes", sweepW)
-	e := treetest.First[*webEngineEditor](t, win.page)
+	e := firstPart[*webEngineEditor](t, win.page)
 	if !shown(e.custom) {
 		t.Fatal("a custom engine's fields are not shown")
 	}
 	var row *fieldRow
-	for _, r := range treetest.All[*fieldRow](win.page) {
+	for _, r := range partsIn[*fieldRow](win.page) {
 		if r.path == webEnginePath {
 			row = r
 		}
@@ -68,7 +67,7 @@ func TestAFingerprintRowsEnrolStandsUnderItsTextAsAWideControlDoes(t *testing.T)
 	win := laidOutPageOf(k, "lock", sweepW)
 	var row *fieldRow
 	for _, r := range win.page.rows {
-		if _, ok := r.ctl.(*fingerprintSwitch); ok && shown(r) {
+		if _, ok := partAt[*fingerprintSwitch](r.ctl.widget()); ok && shown(r.widget()) {
 			row = r
 			break
 		}
@@ -76,15 +75,15 @@ func TestAFingerprintRowsEnrolStandsUnderItsTextAsAWideControlDoes(t *testing.T)
 	if row == nil {
 		t.Fatal("the lock page shows no fingerprint row")
 	}
-	c := row.ctl.(*fingerprintSwitch)
-	if !shown(c.status) || !shown(c.under) {
-		t.Fatalf("with no finger enrolled the status is shown %v, Enrol %v", shown(c.status), shown(c.under))
+	c := mustPartAt[*fingerprintSwitch](row.ctl.widget())
+	if !shown(c.status.widget()) || !shown(c.under) {
+		t.Fatalf("with no finger enrolled the status is shown %v, Enrol %v", shown(c.status.widget()), shown(c.under))
 	}
 	wide := wideControlGap(t, win.k)
-	if got := gapUnder(c.status.Bounds(), c.under); got != wide {
+	if got := gapUnder(c.status.root.Bounds(), c.under); got != wide {
 		t.Errorf("Enrol stands %dpx under the status, a wide control %dpx under its text", got, wide)
 	}
-	if got := gapUnder(rowDescription(row).Bounds(), c.status); got >= wide {
+	if got := gapUnder(rowDescription(row).Bounds(), c.status.widget()); got >= wide {
 		t.Errorf("the status stands %dpx under the description, as far as a wide control (%dpx), not as text", got, wide)
 	}
 }
@@ -100,7 +99,7 @@ func TestAnOffOrFieldsSwitchsFieldsStandUnderItsTextAsAWideControlDoes(t *testin
 		return newToggle(k, slotOf[bool](field("on")))
 	}}}
 	sw := newWMSwitch(k, memoryPlace(&stored, nil), fields)
-	r := k.keyRow(belowLineKey).withControl(sw)
+	r := k.keyRow(belowLineKey).withControl(sw.widget())
 	sw.choose(switchOn)
 	arrangeRow(r, sweepW)
 	if !shown(sw.body) {

@@ -103,7 +103,7 @@ func TestWithoutTheTzTablesTheZonesAreListedAndTheMapSaysWhy(t *testing.T) {
 	}
 	c := newZoneChooser(testKit(t, ""), cat, func(string) {})
 	wantClosedFailure(t, "the chooser without a map", c.notice.stateParts, c.notice.Text(), locale.T().Get("settings-date-zone-no-map"), tzdb.CountryTableName)
-	if !c.noteRow.Visible() {
+	if !c.noteRow.root.Visible() {
 		t.Error("the note's row is hidden")
 	}
 }

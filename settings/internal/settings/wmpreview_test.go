@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -30,7 +29,7 @@ func lysWMKit(t *testing.T, configYAML string) *kit {
 
 func previewOf(t *testing.T, p *settingsPage) *windowPreview {
 	t.Helper()
-	previews := treetest.All[*windowPreview](p)
+	previews := partsIn[*windowPreview](p)
 	if len(previews) != 1 {
 		t.Fatalf("the page holds %d window previews, want one", len(previews))
 	}
@@ -123,14 +122,14 @@ func TestTheShadowOffsetIsAnXYPairTheEffectsPagePreviews(t *testing.T) {
 	if pv.look.shadow.offset != [2]int{0, 8} {
 		t.Fatalf("lys-wm's default offset previews as %v, want [0 8]", pv.look.shadow.offset)
 	}
-	ed, ok := rowOf(t, p, "decoration.shadow.offset").ctl.(*offsetEditor)
+	ed, ok := partAt[*offsetEditor](rowOf(t, p, "decoration.shadow.offset").ctl.widget())
 	if !ok {
 		t.Fatalf("the offset row holds %T, want the x/y editor", rowOf(t, p, "decoration.shadow.offset").ctl)
 	}
-	if got := ed.axes[1].number.Value(); got != 8 {
+	if got := ed.axes[1].number.root.Value(); got != 8 {
 		t.Errorf("the vertical axis reads %v, want lys-wm's default 8", got)
 	}
-	ed.axes[0].OnCommit(-12)
+	ed.axes[0].root.OnCommit(-12)
 	if got, err := decodeOffset(k.wm.value("decoration.shadow.offset")); err != nil || got != (offset{-12, 8}) {
 		t.Errorf("moving the shadow left wrote %v, want [-12 8]", got)
 	}

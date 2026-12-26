@@ -58,25 +58,26 @@ func tint(s nightlight.Setting) render.Color {
 // midnight tinted as the night light tints white through it, a mark at
 // now, and when the day starts and ends in words.
 type nightlightDay struct {
-	*widget.Box
+	onBox
 	k     *kit
 	strip *dayStrip
 	text  *inlineState
 }
 
 func nightlightDayPreview(k *kit) widget.Widget {
-	d := &nightlightDay{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, widget.Current().Padding), k: k, strip: &dayStrip{Base: widget.NewBase()}}
-	d.SetAccessibleName(locale.T().Get("settings-nightlight-day"))
+	d := &nightlightDay{k: k, strip: &dayStrip{Base: widget.NewBase()}}
+	d.root = rootBox{widget.NewBox(widget.Column, widget.Current().Spacing/2, widget.Current().Padding), owned{d}}
+	d.root.SetAccessibleName(locale.T().Get("settings-nightlight-day"))
 	d.text = k.inlineState()
-	d.Append(d.strip, false)
-	d.Append(d.text, false)
+	d.root.Append(d.strip, false)
+	d.root.Append(d.text.widget(), false)
 	d.configChanged()
-	return d
+	return d.widget()
 }
 
 func (d *nightlightDay) configChanged() {
 	cfg := d.k.store.svc.Config().Nightlight
-	d.SetVisible(cfg.AutoSchedule)
+	d.root.SetVisible(cfg.AutoSchedule)
 	if !cfg.AutoSchedule {
 		return
 	}

@@ -90,7 +90,7 @@ func startSoundOn(t *testing.T, srv *pulsetest.Server) *soundRig {
 	useSoundServer(k, srv)
 	l := &loop{t: t, queue: make(chan func(), 64)}
 	k.invoke = func(fn func()) { l.queue <- fn }
-	p := soundLead(k).(*soundPanel)
+	p := mustPartAt[*soundPanel](soundLead(k))
 	t.Cleanup(p.close)
 	return &soundRig{srv: srv, p: p, l: l}
 }
@@ -107,7 +107,7 @@ func calls(srv *pulsetest.Server, cmd uint32) int {
 
 func openDeviceMenu(t *testing.T, r *soundRig, c *deviceControls) []widget.MenuItem {
 	t.Helper()
-	root, host := hosted(r.p)
+	root, host := hosted(r.p.widget())
 	root.Arrange(render.Rect{W: 800, H: 3000})
 	if !c.more.Visible() {
 		t.Fatal("the device has no port or profile menu")
@@ -225,7 +225,7 @@ func soundWindow(t *testing.T, k *kit) *window {
 	w.stack.SetTransition(widget.StackNone, 0)
 	t.Cleanup(func() {
 		for _, p := range w.pages {
-			p.close()
+			p.root.close()
 		}
 	})
 	return w
@@ -312,19 +312,19 @@ func TestPortsVolumeMuteAndAppsReachTheServer(t *testing.T) {
 	if d, _ := r.srv.Sink(1); d.ActivePort != "headphones" {
 		t.Fatalf("the sink's port is %q", d.ActivePort)
 	}
-	r.p.output.mute.OnClick()
+	r.p.output.mute.root.OnClick()
 	if d, _ := r.srv.Sink(1); !d.Mute {
 		t.Fatal("the sink was not muted")
 	}
-	if !r.p.output.mute.Active() || r.p.output.mute.glyph.Name() != speakerGlyphs.muted {
-		t.Fatalf("the muted output shows %q, pressed %v", r.p.output.mute.glyph.Name(), r.p.output.mute.Active())
+	if !r.p.output.mute.root.Active() || r.p.output.mute.glyph.Name() != speakerGlyphs.muted {
+		t.Fatalf("the muted output shows %q, pressed %v", r.p.output.mute.glyph.Name(), r.p.output.mute.root.Active())
 	}
-	r.p.output.mute.OnClick()
+	r.p.output.mute.root.OnClick()
 	if d, _ := r.srv.Sink(1); d.Mute {
 		t.Fatal("the sink stayed muted")
 	}
-	if r.p.output.mute.Active() || r.p.output.mute.glyph.Name() != speakerGlyphs.sounding {
-		t.Fatalf("the unmuted output shows %q, pressed %v", r.p.output.mute.glyph.Name(), r.p.output.mute.Active())
+	if r.p.output.mute.root.Active() || r.p.output.mute.glyph.Name() != speakerGlyphs.sounding {
+		t.Fatalf("the unmuted output shows %q, pressed %v", r.p.output.mute.glyph.Name(), r.p.output.mute.root.Active())
 	}
 	r.p.output.balance.Knob.SetValue(-50)
 	r.l.until("the balance written", func() bool {
@@ -332,10 +332,10 @@ func TestPortsVolumeMuteAndAppsReachTheServer(t *testing.T) {
 		return d.Volume[0] == 0x8000 && d.Volume[1] == 0x4000
 	})
 	row := r.p.playing.rows[pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}]
-	if title, detail := rowText(row, "title"), rowText(row, "description"); title != "Firefox" || detail != "Song" || row.icon.Name() != "firefox" {
+	if title, detail := rowText(row.widget(), "title"), rowText(row.widget(), "description"); title != "Firefox" || detail != "Song" || row.icon.Name() != "firefox" {
 		t.Fatalf("app row %q, %q with icon %q", title, detail, row.icon.Name())
 	}
-	row.mute.OnClick()
+	row.mute.root.OnClick()
 	if st, _ := r.srv.SinkInput(40); !st.Mute {
 		t.Fatal("the app was not muted")
 	}
@@ -388,7 +388,7 @@ func TestTabReachesEverySoundControl(t *testing.T) {
 	w := soundWindow(t, k)
 	apptheme.New(cfg).Attach(w.root)
 	w.show(soundID)
-	panel := treetest.First[*soundPanel](t, w.page)
+	panel := firstPart[*soundPanel](t, w.page)
 	l.until("the devices shown", func() bool { return len(panel.output.devices.Items()) == 2 })
 	w.root.Arrange(render.Rect{W: 1400, H: 6000})
 	router := &widget.Router{Root: w.root}
@@ -404,7 +404,7 @@ func TestTabReachesEverySoundControl(t *testing.T) {
 		}
 		visited[f] = true
 	}
-	controls := shownControls(panel)
+	controls := shownControls(panel.widget())
 	if len(controls) < 10 {
 		t.Fatalf("only %d controls on the Sound page", len(controls))
 	}
@@ -424,12 +424,12 @@ func TestAMutedServerShowsTheCrossedOutGlyphs(t *testing.T) {
 	mic.Mute = true
 	srv.PutSource(mic)
 	r := startSoundOn(t, srv)
-	r.l.until("the muted input shown", func() bool { return r.p.input.mute.Active() })
+	r.l.until("the muted input shown", func() bool { return r.p.input.mute.root.Active() })
 	if r.p.input.mute.glyph.Name() != micGlyphs.muted {
 		t.Fatalf("the muted input shows %q", r.p.input.mute.glyph.Name())
 	}
-	if r.p.output.mute.Active() || r.p.output.mute.glyph.Name() != speakerGlyphs.sounding {
-		t.Fatalf("the sounding output shows %q, pressed %v", r.p.output.mute.glyph.Name(), r.p.output.mute.Active())
+	if r.p.output.mute.root.Active() || r.p.output.mute.glyph.Name() != speakerGlyphs.sounding {
+		t.Fatalf("the sounding output shows %q, pressed %v", r.p.output.mute.glyph.Name(), r.p.output.mute.root.Active())
 	}
 	if s, _ := srv.Source(10); !s.Mute {
 		t.Fatal("showing the muted input unmuted it on the server")
@@ -541,10 +541,10 @@ func TestTheAppsRecordingTheMicrophoneAreListedAndMuted(t *testing.T) {
 		t.Fatalf("recording streams %v, want the microphone's running one alone", got)
 	}
 	row := r.p.recording.rows[key]
-	if title := rowText(row, "title"); title != "Recorder" || row.icon.Name() != "audio-recorder" || row.mute.glyph.Name() != micGlyphs.sounding || (r.p.recording.state.kind == stateEmpty) {
+	if title := rowText(row.widget(), "title"); title != "Recorder" || row.icon.Name() != "audio-recorder" || row.mute.glyph.Name() != micGlyphs.sounding || (r.p.recording.state.kind == stateEmpty) {
 		t.Fatalf("row %q with icon %q and glyph %q, empty shown %v", title, row.icon.Name(), row.mute.glyph.Name(), (r.p.recording.state.kind == stateEmpty))
 	}
-	row.mute.OnClick()
+	row.mute.root.OnClick()
 	if st, _ := srv.SourceOutput(60); !st.Mute {
 		t.Fatal("the recorder was not muted")
 	}

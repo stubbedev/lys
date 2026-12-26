@@ -8,7 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli/linetest"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
@@ -24,7 +23,7 @@ func pageLead(t *testing.T, k *kit, id string) *tryButton {
 	if !ok || spec.lead == nil {
 		t.Fatalf("page %s has no lead", id)
 	}
-	tries := treetest.All[*tryButton](spec.lead(k))
+	tries := partsIn[*tryButton](spec.lead(k))
 	if len(tries) != 1 {
 		t.Fatalf("page %s leads with %d try buttons", id, len(tries))
 	}
@@ -44,7 +43,7 @@ func TestTheNotificationsPageSendsATestNotification(t *testing.T) {
 	if want := []string{tr.Get("settings-test-notification-summary"), tr.Get("settings-test-notification-body")}; !slices.Equal(sent, want) {
 		t.Fatalf("the button sent %q, want %q", sent, want)
 	}
-	if b.outcome.Visible() {
+	if b.outcome.root.Visible() {
 		t.Errorf("a sent notification shows %q", b.outcome.Text())
 	}
 }
@@ -54,7 +53,7 @@ func TestATestNotificationNoDaemonTakesSaysWhy(t *testing.T) {
 	b := pageLead(t, k, "notifications")
 	b.button.OnClick()
 	if !failedWith(b.outcome, locale.T().Get("settings-try-failed"), "no notification daemon in the tests") {
-		t.Errorf("a refused notification shows %q over %q (visible %v)", b.outcome.Text(), b.outcome.detail.Text(), b.outcome.Visible())
+		t.Errorf("a refused notification shows %q over %q (visible %v)", b.outcome.Text(), b.outcome.detail.Text(), b.outcome.root.Visible())
 	}
 }
 
@@ -80,8 +79,8 @@ func TestAToastPresetCardShowsItsPresetAndItsCommand(t *testing.T) {
 		return errors.New("lys-shell is not running")
 	}
 	c := fieldControl(k, k.store, field("osd.presets", toastPresetList))
-	layOutCards(c.(*cardList))
-	tries := treetest.All[*presetTry](c)
+	layOutCards(mustPartAt[*cardList](c.widget()))
+	tries := partsIn[*presetTry](c.widget())
 	if len(tries) != 1 {
 		t.Fatalf("one preset has %d try controls", len(tries))
 	}
@@ -90,13 +89,13 @@ func TestAToastPresetCardShowsItsPresetAndItsCommand(t *testing.T) {
 		t.Errorf("the preset's command reads %q", got)
 	}
 	linetest.Require(t, []string{p.command.Text()})
-	b := treetest.All[*tryButton](p)[0]
+	b := partsIn[*tryButton](p.widget())[0]
 	b.button.OnClick()
 	if !slices.Equal(shown, []widgetipc.Toast{{Preset: "brb"}}) {
 		t.Errorf("trying the preset showed %+v", shown)
 	}
 	if !failedWith(b.outcome, locale.T().Get("settings-try-failed"), "lys-shell is not running") {
-		t.Errorf("a failed try shows %q over %q (visible %v)", b.outcome.Text(), b.outcome.detail.Text(), b.outcome.Visible())
+		t.Errorf("a failed try shows %q over %q (visible %v)", b.outcome.Text(), b.outcome.detail.Text(), b.outcome.root.Visible())
 	}
 }
 

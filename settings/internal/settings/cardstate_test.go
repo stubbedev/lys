@@ -105,28 +105,28 @@ func TestEveryCardStateKindPaintsItsGlyphAndSummaryInsetLikeARow(t *testing.T) {
 			s := k.cardState()
 			c.set(s)
 			root := widget.NewBox(widget.Column, 0, 0)
-			root.Append(newSection(k, "settings-section-sound-output", widget.NewItemGroup(s)), false)
+			root.Append(newSection(k, "settings-section-sound-output", widget.NewItemGroup(s.widget())), false)
 			styledLayOut(k, root, 900)
-			if !shown(s) || s.kind != c.kind || titleLabel(s).Text() != c.summary {
-				t.Fatalf("shows %v, kind %v, title %q; want %v %q", shown(s), s.kind, titleLabel(s).Text(), c.kind, c.summary)
+			if !shown(s.widget()) || s.kind != c.kind || titleLabel(s.widget()).Text() != c.summary {
+				t.Fatalf("shows %v, kind %v, title %q; want %v %q", shown(s.widget()), s.kind, titleLabel(s.widget()).Text(), c.kind, c.summary)
 			}
-			media, title := insetIn(t, root, s)
+			media, title := insetIn(t, root, s.widget())
 			if media.X != wantMedia.X || title.X != wantTitle.X {
 				t.Errorf("the tile at %v and the title at %v, want a row's %v and %v", media, title, wantMedia, wantTitle)
 			}
-			spinners := treetest.All[*widget.Spinner](mediaTile(s))
+			spinners := treetest.All[*widget.Spinner](mediaTile(s.widget()))
 			switch {
 			case c.kind == stateLoading:
 				if len(spinners) != 1 || !spinners[0].Spinning() {
 					t.Errorf("loading shows %d spinners on its tile", len(spinners))
 				}
-			case len(spinners) != 0 || treetest.First[*widget.Icon](t, mediaTile(s)).Name() != c.glyph:
-				t.Errorf("the tile shows %d spinners and %q, want %q", len(spinners), treetest.First[*widget.Icon](t, mediaTile(s)).Name(), c.glyph)
+			case len(spinners) != 0 || treetest.First[*widget.Icon](t, mediaTile(s.widget())).Name() != c.glyph:
+				t.Errorf("the tile shows %d spinners and %q, want %q", len(spinners), treetest.First[*widget.Icon](t, mediaTile(s.widget())).Name(), c.glyph)
 			}
 			s.Clear()
 			styledLayOut(k, root, 900)
-			if s.Visible() || s.spinner.Spinning() {
-				t.Errorf("cleared, the state shows %v and spins %v", s.Visible(), s.spinner.Spinning())
+			if s.root.Visible() || s.spinner.Spinning() {
+				t.Errorf("cleared, the state shows %v and spins %v", s.root.Visible(), s.spinner.Spinning())
 			}
 		})
 	}
@@ -167,7 +167,7 @@ func TestAnUnavailableStateKeepsItsErrorOutOfSightUntilOpened(t *testing.T) {
 	s := k.cardState()
 	s.Unavailable(symbolic.WifiZero, "Cannot reach it", err)
 	root := widget.NewBox(widget.Column, 0, 0)
-	root.Append(newSection(k, "settings-section-sound-output", widget.NewItemGroup(s)), false)
+	root.Append(newSection(k, "settings-section-sound-output", widget.NewItemGroup(s.widget())), false)
 	styledLayOut(k, root, 900)
 	if texts := shownTexts(root); slices.ContainsFunc(texts, func(x string) bool { return strings.Contains(x, "dial unix") }) || !slices.Contains(texts, "Cannot reach it") {
 		t.Fatalf("closed, the card reads %q", texts)
@@ -242,14 +242,14 @@ func TestSoundWithoutAnOutputDeviceSaysSoInsetLikeARow(t *testing.T) {
 	r := startSoundOn(t, srv)
 	st := r.p.output.state
 	r.l.until("the output said empty", func() bool { return st.kind == stateEmpty })
-	if st.Title() != locale.T().Get("settings-sound-no-output") || r.p.output.rows.Visible() {
-		t.Fatalf("the output card reads %q, its rows shown %v", st.Title(), r.p.output.rows.Visible())
+	if st.root.Title() != locale.T().Get("settings-sound-no-output") || r.p.output.rows.Visible() {
+		t.Fatalf("the output card reads %q, its rows shown %v", st.root.Title(), r.p.output.rows.Visible())
 	}
 	root := widget.NewBox(widget.Column, 0, 0)
-	root.Append(r.p, false)
+	root.Append(r.p.widget(), false)
 	styledLayOut(r.p.k, root, 900)
 	wantMedia, wantTitle := rowInset(t, r.p.k)
-	if media, title := insetIn(t, root, st); media.X != wantMedia.X || title.X != wantTitle.X {
+	if media, title := insetIn(t, root, st.widget()); media.X != wantMedia.X || title.X != wantTitle.X {
 		t.Errorf("no output device is said at %v, %v in its card, want a row's %v, %v", media, title, wantMedia, wantTitle)
 	}
 }
@@ -259,16 +259,16 @@ func TestSoundWithoutAnOutputDeviceSaysSoInsetLikeARow(t *testing.T) {
 func TestDisplaysWithNoDisplaySaySoInsetLikeARow(t *testing.T) {
 	k := testKit(t, "")
 	fakeHeads(k, nil, nil)
-	p := displaysLead(k).(*displaysPanel)
+	p := mustPartAt[*displaysPanel](displaysLead(k))
 	t.Cleanup(p.close)
 	root := widget.NewBox(widget.Column, 0, 0)
-	root.Append(p, false)
+	root.Append(p.widget(), false)
 	styledLayOut(k, root, 900)
-	if p.state.kind != stateEmpty || p.state.Title() != locale.T().Get("settings-displays-none") || p.output.Visible() || p.canvas.Visible() {
-		t.Fatalf("with no display the page shows %v %q, the output card %v, the canvas %v", p.state.kind, p.state.Title(), p.output.Visible(), p.canvas.Visible())
+	if p.state.kind != stateEmpty || p.state.root.Title() != locale.T().Get("settings-displays-none") || p.output.Visible() || p.canvas.Visible() {
+		t.Fatalf("with no display the page shows %v %q, the output card %v, the canvas %v", p.state.kind, p.state.root.Title(), p.output.Visible(), p.canvas.Visible())
 	}
 	wantMedia, wantTitle := rowInset(t, k)
-	if media, title := insetIn(t, root, p.state); media.X != wantMedia.X || title.X != wantTitle.X {
+	if media, title := insetIn(t, root, p.state.widget()); media.X != wantMedia.X || title.X != wantTitle.X {
 		t.Errorf("no display is said at %v, %v in its card, want a row's %v, %v", media, title, wantMedia, wantTitle)
 	}
 }
@@ -276,7 +276,7 @@ func TestDisplaysWithNoDisplaySaySoInsetLikeARow(t *testing.T) {
 // failedWith reports s saying summary, in the app's words, over a
 // closed detail holding cause.
 func failedWith(s *inlineState, summary, cause string) bool {
-	return s != nil && s.Visible() && s.kind == stateError && s.Text() == summary && !rawError(s.Text()) && strings.Contains(s.detail.Text(), cause) && !s.detail.Visible()
+	return s != nil && s.root.Visible() && s.kind == stateError && s.Text() == summary && !rawError(s.Text()) && strings.Contains(s.detail.Text(), cause) && !s.detail.Visible()
 }
 
 // goErrorChain is a label reading as a Go error: a lowercase phrase,
@@ -344,7 +344,7 @@ func checkServicelessPage(t *testing.T, id string, page widget.Widget) {
 		}
 		leaves, states := 0, 0
 		walkShownIn(x, func(y widget.Widget) {
-			if _, ok := y.(*cardState); ok && shown(y) {
+			if _, ok := partAt[*cardState](y); ok && shown(y) {
 				states++
 			}
 			if (leaf(y) || widget.HasClass(y, css.Card)) && shown(y) {
@@ -477,47 +477,47 @@ func TestEveryPagesActionFailureIsSaidInTheAppsWords(t *testing.T) {
 		fail          func(page widget.Widget, err error) *inlineState
 	}{
 		{bluetoothPageID, tr.Get("settings-bluetooth-failed"), func(page widget.Widget, err error) *inlineState {
-			p := treetest.First[*bluetoothPanel](t, page)
+			p := firstPart[*bluetoothPanel](t, page)
 			p.fail(err)
 			return p.problem
 		}},
 		{networkPageID, tr.Get("settings-network-failed"), func(page widget.Widget, err error) *inlineState {
-			p := treetest.First[*networkPanel](t, page)
+			p := firstPart[*networkPanel](t, page)
 			p.fail(err)
 			return p.problem
 		}},
 		{powerPageID, tr.Get("settings-power-mode-refused"), func(page widget.Widget, err error) *inlineState {
-			p := treetest.First[*powerPanel](t, page)
+			p := firstPart[*powerPanel](t, page)
 			p.fail(powerActionProfile, err)
 			return p.problem
 		}},
 		{powerPageID, tr.Get("settings-power-failed"), func(page widget.Widget, err error) *inlineState {
-			p := treetest.First[*powerPanel](t, page)
+			p := firstPart[*powerPanel](t, page)
 			p.fail(powerActionNone, err)
 			return p.problem
 		}},
 		{usersID, tr.Get("settings-users-failed"), func(page widget.Widget, err error) *inlineState {
-			p := treetest.First[*usersPanel](t, page)
+			p := firstPart[*usersPanel](t, page)
 			p.fail(err)
 			return p.problem
 		}},
 		{loginItemsID, tr.Get("settings-login-apps-failed"), func(page widget.Widget, err error) *inlineState {
-			l := treetest.First[*loginItems](t, page)
+			l := firstPart[*loginItems](t, page)
 			l.fail(err)
 			return l.problem
 		}},
 		{passwordsID, tr.Get("settings-passwords-failed"), func(page widget.Widget, err error) *inlineState {
-			p := treetest.First[*passwordsPanel](t, page)
+			p := firstPart[*passwordsPanel](t, page)
 			p.fail(err)
 			return p.problem
 		}},
 		{defaultAppsID, tr.Get("settings-default-apps-failed"), func(page widget.Widget, err error) *inlineState {
-			d := treetest.First[*defaultApps](t, page)
+			d := firstPart[*defaultApps](t, page)
 			d.fail(err)
 			return d.problem
 		}},
 		{displaysID, tr.Get("settings-displays-apply-failed"), func(page widget.Widget, err error) *inlineState {
-			p := treetest.First[*displaysPanel](t, page)
+			p := firstPart[*displaysPanel](t, page)
 			if err == nil {
 				p.moved(nil, nil)
 				return p.status
@@ -528,24 +528,24 @@ func TestEveryPagesActionFailureIsSaidInTheAppsWords(t *testing.T) {
 		{soundID, tr.Get("settings-sound-alert-not-set"), func() func(widget.Widget, error) *inlineState {
 			refuse := refusingSlot[string]()
 			return func(page widget.Widget, err error) *inlineState {
-				e := treetest.First[*alertSoundList](t, page)
+				e := firstPart[*alertSoundList](t, page)
 				refuse(&e.slot, err)
 				e.choose("bell")
 				return e.problem
 			}
 		}()},
 		{dateTimeID, tr.Get("settings-sys-failed", i18n.Str("service", timedateName)), func(page widget.Widget, err error) *inlineState {
-			p := treetest.First[*sysPanel](t, page)
+			p := firstPart[*sysPanel](t, page)
 			p.fail(err)
 			return p.problem
 		}},
 		{regionID, tr.Get("settings-sys-failed", i18n.Str("service", localeName)), func(page widget.Widget, err error) *inlineState {
-			p := treetest.First[*sysPanel](t, page)
+			p := firstPart[*sysPanel](t, page)
 			p.fail(err)
 			return p.problem
 		}},
 		{displaysID, tr.Get("settings-nightlight-preview-failed"), func(page widget.Widget, err error) *inlineState {
-			e := treetest.First[*kelvinEditor](t, page)
+			e := firstPart[*kelvinEditor](t, page)
 			k.nightlight = func() (nightlightControl, error) {
 				if err != nil {
 					return nil, err
@@ -556,7 +556,7 @@ func TestEveryPagesActionFailureIsSaidInTheAppsWords(t *testing.T) {
 			return e.problem
 		}},
 		{"fonts", tr.Get("settings-font-unavailable", i18n.Str("family", "Sans")), func(page widget.Widget, err error) *inlineState {
-			f := treetest.First[*fontEditor](t, page)
+			f := firstPart[*fontEditor](t, page)
 			f.shown = "Sans"
 			f.showSample(loadedFamily{family: "Sans", face: k.face, err: err})
 			return f.problem
@@ -564,7 +564,7 @@ func TestEveryPagesActionFailureIsSaidInTheAppsWords(t *testing.T) {
 		{"wm-session", tr.Get("wm-palette-add-failed", i18n.Str("name", "mint")), func() func(widget.Widget, error) *inlineState {
 			refuse := refusingSlot[map[string]any]()
 			return func(page widget.Widget, err error) *inlineState {
-				p := treetest.First[*paletteGrid](t, page)
+				p := firstPart[*paletteGrid](t, page)
 				refuse(&p.own, err)
 				p.name.SetText("mint")
 				p.add()
@@ -572,18 +572,18 @@ func TestEveryPagesActionFailureIsSaidInTheAppsWords(t *testing.T) {
 			}
 		}()},
 		{"notifications", tr.Get("settings-try-failed"), func(page widget.Widget, err error) *inlineState {
-			b := treetest.First[*tryButton](t, page)
+			b := firstPart[*tryButton](t, page)
 			k.notify = func(string, string) error { return err }
 			b.button.OnClick()
 			return b.outcome
 		}},
 		{"wallpaper", tr.Get("settings-wallpaper-grid-failed"), func(page widget.Widget, err error) *inlineState {
-			g := treetest.First[*wallpaperGrid](t, page)
+			g := firstPart[*wallpaperGrid](t, page)
 			g.show(pictureListing{err: err})
 			return g.problem
 		}},
 		{"bitwarden", tr.Get("settings-generator-sample-copy-failed"), func(page widget.Widget, err error) *inlineState {
-			g := treetest.First[*generatorSample](t, page)
+			g := firstPart[*generatorSample](t, page)
 			k.copySecret = func(string) error { return err }
 			g.copySample()
 			return g.problem
@@ -595,15 +595,15 @@ func TestEveryPagesActionFailureIsSaidInTheAppsWords(t *testing.T) {
 			err := actionFailure("act on " + c.page)
 			st := c.fail(w.page, err)
 			w.root.Arrange(render.Rect{W: sweepW, H: sweepH})
-			if !shown(st) || st.kind != stateError || st.Text() != c.summary {
-				t.Fatalf("the failure shows %v as %v %q, want %q", shown(st), st.kind, st.Text(), c.summary)
+			if !shown(st.widget()) || st.kind != stateError || st.Text() != c.summary {
+				t.Fatalf("the failure shows %v as %v %q, want %q", shown(st.widget()), st.kind, st.Text(), c.summary)
 			}
 			if !strings.Contains(st.detail.Text(), "dial unix") || shown(st.detail) || !shown(st.reveal.button) {
 				t.Errorf("the error waits as %q, shown %v, its disclosure shown %v", st.detail.Text(), shown(st.detail), shown(st.reveal.button))
 			}
 			checkServicelessPage(t, c.page, w.page)
 			c.fail(w.page, nil)
-			if st.Visible() {
+			if st.root.Visible() {
 				t.Errorf("an action that went through leaves %q shown", st.Text())
 			}
 		})
@@ -617,17 +617,17 @@ func TestAnInlineStateSaysEachKindOnALine(t *testing.T) {
 	k := testKit(t, "")
 	s := k.inlineState()
 	root := widget.NewBox(widget.Column, 0, 0)
-	root.Append(s, false)
+	root.Append(s.widget(), false)
 	lay := func() { styledLayOut(k, root, 600) }
 	lay()
-	if shown(s) {
+	if shown(s.widget()) {
 		t.Fatal("a new inline state shows")
 	}
 	err := actionFailure("save")
 	s.Error("It failed", err, nil)
 	lay()
-	if !shown(s) || s.Text() != "It failed" || !widget.HasClass(s.summary, css.Error) || !shown(s.glyph) || shown(s.spinner) || shown(s.action) {
-		t.Fatalf("a failure shows %v %q, red %v, glyph %v, spinner %v, action %v", shown(s), s.Text(), widget.HasClass(s.summary, css.Error), shown(s.glyph), shown(s.spinner), shown(s.action))
+	if !shown(s.widget()) || s.Text() != "It failed" || !widget.HasClass(s.summary, css.Error) || !shown(s.glyph) || shown(s.spinner) || shown(s.action) {
+		t.Fatalf("a failure shows %v %q, red %v, glyph %v, spinner %v, action %v", shown(s.widget()), s.Text(), widget.HasClass(s.summary, css.Error), shown(s.glyph), shown(s.spinner), shown(s.action))
 	}
 	if texts := shownTexts(root); slices.ContainsFunc(texts, rawError) {
 		t.Fatalf("closed, the line reads %q", texts)
@@ -654,7 +654,7 @@ func TestAnInlineStateSaysEachKindOnALine(t *testing.T) {
 	}
 	s.Clear()
 	lay()
-	if shown(s) {
+	if shown(s.widget()) {
 		t.Error("cleared, the line still shows")
 	}
 }

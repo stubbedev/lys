@@ -74,7 +74,7 @@ func joinSegments(segs []segment) string {
 // empty in the chips' place. after, when set, runs once the chips show
 // the format anew.
 type formatParts struct {
-	*firstLineRow
+	onOwn[*firstLineRow]
 	k      *kit
 	slot   slot[string]
 	kind   formatKind
@@ -88,8 +88,9 @@ type formatParts struct {
 }
 
 func newFormatParts(k *kit, s slot[string], kind formatKind) *formatParts {
-	p := &formatParts{firstLineRow: &firstLineRow{Box: gapBox(widget.Row)}, k: k, slot: s, kind: kind, names: map[string]string{}}
-	p.AddClass("label-builder-parts")
+	p := &formatParts{k: k, slot: s, kind: kind, names: map[string]string{}}
+	p.setRoot(&firstLineRow{Box: gapBox(widget.Row)}, p)
+	p.root.AddClass("label-builder-parts")
 	for _, c := range kind.insert {
 		p.names[c.value] = c.label
 	}
@@ -102,9 +103,9 @@ func newFormatParts(k *kit, s slot[string], kind formatKind) *formatParts {
 	}
 	p.empty = k.note(locale.T().Get("settings-format-empty"))
 	p.add = k.addButton("settings-format-insert", p.pickPart)
-	p.AppendAligned(p.chips, true, widget.AlignCenter)
-	p.AppendAligned(p.empty, true, widget.AlignCenter)
-	p.AppendAligned(p.add, false, widget.AlignCenter)
+	p.root.AppendAligned(p.chips, true, widget.AlignCenter)
+	p.root.AppendAligned(p.empty, true, widget.AlignCenter)
+	p.root.AppendAligned(p.add, false, widget.AlignCenter)
 	p.refresh()
 	return p
 }
@@ -112,8 +113,8 @@ func newFormatParts(k *kit, s slot[string], kind formatKind) *formatParts {
 // labelBuilder is a format's parts, its preview and its raw text behind
 // Edit as text.
 type labelBuilder struct {
-	*widget.Box
-	*formatParts
+	onBox
+	parts *formatParts
 	// reset is the row's reset button on the parts' line, nil outside a
 	// row.
 	reset   *widget.Button
@@ -123,26 +124,27 @@ type labelBuilder struct {
 }
 
 func newLabelBuilder(k *kit, s slot[string], optional bool, kind formatKind) *labelBuilder {
-	b := &labelBuilder{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), formatParts: newFormatParts(k, s, kind)}
-	b.AddClass("label-builder")
+	b := &labelBuilder{parts: newFormatParts(k, s, kind)}
+	b.root = rootBox{widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), owned{b}}
+	b.root.AddClass("label-builder")
 	b.preview = k.formatPreview()
 	b.raw = newFormatEditor(k, s, optional, kind)
-	b.raw.SetVisible(false)
-	b.toggle = k.textModeToggle(b.raw.SetVisible)
-	b.formatParts.Remove(b.chips)
-	b.formatParts.Remove(b.empty)
+	b.raw.root.SetVisible(false)
+	b.toggle = k.textModeToggle(b.raw.root.SetVisible)
+	b.parts.root.Remove(b.parts.chips)
+	b.parts.root.Remove(b.parts.empty)
 	body := widget.NewBox(widget.Column, widget.Current().Spacing/2, 0)
-	body.Append(b.chips, false)
-	body.Append(b.empty, false)
-	body.Append(b.preview, false)
-	b.body, b.button, b.line = body, b.add, b.firstLine
-	b.formatParts.InsertAligned(0, body, true, widget.AlignStart)
-	b.formatParts.Remove(b.add)
-	b.formatParts.AppendAligned(b.add, false, widget.AlignStart)
-	b.Append(b.formatParts, false)
-	b.AppendAligned(b.toggle, false, widget.AlignStart)
-	b.Append(b.raw, false)
-	b.after = b.showFormat
+	body.Append(b.parts.chips, false)
+	body.Append(b.parts.empty, false)
+	body.Append(b.preview.widget(), false)
+	b.parts.root.body, b.parts.root.button, b.parts.root.line = body, b.parts.add, b.firstLine
+	b.parts.root.InsertAligned(0, body, true, widget.AlignStart)
+	b.parts.root.Remove(b.parts.add)
+	b.parts.root.AppendAligned(b.parts.add, false, widget.AlignStart)
+	b.root.Append(b.parts.widget(), false)
+	b.root.AppendAligned(b.toggle.widget(), false, widget.AlignStart)
+	b.root.Append(b.raw.widget(), false)
+	b.parts.after = b.showFormat
 	b.refresh()
 	return b
 }
@@ -152,26 +154,20 @@ func (b *labelBuilder) stacked() {}
 // firstLine is the chips' first line, the empty line while there are
 // none.
 func (b *labelBuilder) firstLine() widget.Widget {
-	if b.chips.Visible() && b.chips.Len() > 0 {
-		return b.chips.ChipAt(0)
+	if b.parts.chips.Visible() && b.parts.chips.Len() > 0 {
+		return b.parts.chips.ChipAt(0)
 	}
-	return b.empty
+	return b.parts.empty
 }
 
-// Measure and Arrange are the builder's column's; its parts' row lays
-// itself out (firstLineRow).
-func (b *labelBuilder) Measure(axis widget.Axis, forSize int) widget.Sizes {
-	return b.Box.Measure(axis, forSize)
-}
-
-func (b *labelBuilder) Arrange(r render.Rect) { b.Box.Arrange(r) }
+func (b *labelBuilder) refresh() { b.parts.refresh() }
 
 // holdReset puts the row's reset button on the parts' line, just ahead
 // of their add button, where the row's control would have it, not on
 // the title line above.
 func (b *labelBuilder) holdReset(reset *widget.Button) {
 	b.reset = reset
-	b.formatParts.InsertAligned(slices.Index(b.formatParts.Children(), widget.Widget(b.add)), reset, false, widget.AlignStart)
+	b.parts.root.InsertAligned(slices.Index(b.parts.root.Children(), widget.Widget(b.parts.add)), reset, false, widget.AlignStart)
 }
 
 // showReset gives the hidden reset no room on the parts' line, so the
@@ -286,8 +282,8 @@ func (b *formatParts) refresh() {
 // showFormat shows the format the parts hold: its preview, unless it is
 // empty, as the parts then say, and its raw text.
 func (b *labelBuilder) showFormat() {
-	b.preview.SetVisible(len(b.segs) > 0)
-	b.preview.show(b.kind.render(b.slot.shown()))
+	b.preview.root.SetVisible(len(b.parts.segs) > 0)
+	b.preview.show(b.parts.kind.render(b.parts.slot.shown()))
 	b.raw.refresh()
 }
 
@@ -355,6 +351,7 @@ func (b *formatParts) pickPart() {
 // plain row.
 type firstLineRow struct {
 	*widget.Box
+	owned
 	body   *widget.Box
 	line   func() widget.Widget
 	button widget.Widget

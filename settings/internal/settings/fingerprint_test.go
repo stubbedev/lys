@@ -139,7 +139,7 @@ func enrolledFingers(s *fingerprintSection) []string {
 	var out []string
 	for _, f := range fingers {
 		name := deleteLabel(f)
-		treetest.Walk(s, func(w widget.Widget) {
+		treetest.Walk(s.widget(), func(w widget.Widget) {
 			if widget.Describe(w).Name == name {
 				out = append(out, f)
 			}
@@ -161,19 +161,19 @@ func TestTheEnrolledFingerIsListedAndNotOfferedAgain(t *testing.T) {
 	if offered(s, "right-index-finger") || !offered(s, "left-thumb") {
 		t.Fatal("the enrolled finger is offered for enrolment, or another is not")
 	}
-	if s.progress.Visible() || !s.deleteAll.Visible() {
-		t.Fatalf("progress shown %v, delete all shown %v before any enrolment", s.progress.Visible(), s.deleteAll.Visible())
+	if s.progress.Visible() || !s.deleteAll.root.Visible() {
+		t.Fatalf("progress shown %v, delete all shown %v before any enrolment", s.progress.Visible(), s.deleteAll.root.Visible())
 	}
 }
 
 func TestWithNoFingerEnrolledThereIsNothingToDelete(t *testing.T) {
 	r := startFprintWith(t, true)
 	s := r.section(t)
-	if len(enrolledFingers(s)) != 0 || s.deleteAll.Visible() {
-		t.Fatalf("listed %v, delete all shown %v with nothing enrolled", enrolledFingers(s), s.deleteAll.Visible())
+	if len(enrolledFingers(s)) != 0 || s.deleteAll.root.Visible() {
+		t.Fatalf("listed %v, delete all shown %v with nothing enrolled", enrolledFingers(s), s.deleteAll.root.Visible())
 	}
-	if !slices.Contains(treetest.Labels(s), "No finger enrolled") {
-		t.Fatalf("labels %v, want the empty row", treetest.Labels(s))
+	if !slices.Contains(treetest.Labels(s.widget()), "No finger enrolled") {
+		t.Fatalf("labels %v, want the empty row", treetest.Labels(s.widget()))
 	}
 }
 
@@ -182,7 +182,7 @@ func TestAFiveStageEnrolmentFillsTheRingFiveTimesAndListsTheFinger(t *testing.T)
 	s := r.section(t)
 	s.hands.pick("left-thumb")
 	r.l.until("EnrollStart", func() bool { return slices.Contains(r.methods(), "EnrollStart") })
-	if !s.progress.Visible() || s.hands.enrolling != "left-thumb" || offered(s, "left-index-finger") || s.deleteAll.Visible() {
+	if !s.progress.Visible() || s.hands.enrolling != "left-thumb" || offered(s, "left-index-finger") || s.deleteAll.root.Visible() {
 		t.Fatal("while enrolling the hands do not show the thumb's progress alone")
 	}
 	r.enrolled = append(r.enrolled, "left-thumb")
@@ -212,7 +212,7 @@ func TestCancellingStopsThenReleases(t *testing.T) {
 	r.l.until("EnrollStart", func() bool { return slices.Contains(r.methods(), "EnrollStart") })
 	r.emit(t, statusStage, false)
 	r.l.until("one stage", func() bool { return s.ring.passed == 1 })
-	treetest.Button(t, s, "Cancel").OnClick()
+	treetest.Button(t, s.widget(), "Cancel").OnClick()
 	r.l.until("released", func() bool { return slices.Contains(r.methods(), "Release") })
 	if got := r.methods(); !slices.Equal(got, []string{"Claim", "EnrollStart", "EnrollStop", "Release"}) {
 		t.Fatalf("calls %v, want EnrollStop before Release", got)
@@ -250,7 +250,7 @@ func TestADuplicateOrAFullReaderSaysSoAndReleases(t *testing.T) {
 // cannot be reached.
 func unavailableStates(p widget.Widget) []*cardState {
 	var out []*cardState
-	for _, s := range treetest.All[*cardState](p) {
+	for _, s := range partsIn[*cardState](p) {
 		if s.kind == stateUnavailable {
 			out = append(out, s)
 		}
@@ -276,23 +276,23 @@ func TestWithoutAReaderTheSectionSaysWhyAndDrawsNoHands(t *testing.T) {
 	r := startFprint(t, false)
 	r.l.until("the reader asked for", func() bool { c, _ := r.manager.snapshot(); return len(c) == 1 })
 	r.l.until("the fingerprint section", func() bool {
-		return slices.ContainsFunc(unavailableStates(r.p), func(s *cardState) bool { return s.glyph.Name() == symbolic.Fingerprint })
+		return slices.ContainsFunc(unavailableStates(r.p.widget()), func(s *cardState) bool { return s.glyph.Name() == symbolic.Fingerprint })
 	})
 	if r.p.fingerprint != nil || len(r.methods()) != 0 {
 		t.Fatalf("section %v, device calls %v", r.p.fingerprint != nil, r.methods())
 	}
-	state := unavailableFingerprint(t, r.p)
-	if want := locale.T().Get("settings-fingerprint-no-reader"); state.Title() != want || state.reveal.button.Visible() {
-		t.Errorf("the section says %q, a detail offered %v; want %q and none", state.Title(), state.reveal.button.Visible(), want)
+	state := unavailableFingerprint(t, r.p.widget())
+	if want := locale.T().Get("settings-fingerprint-no-reader"); state.root.Title() != want || state.reveal.button.Visible() {
+		t.Errorf("the section says %q, a detail offered %v; want %q and none", state.root.Title(), state.reveal.button.Visible(), want)
 	}
 }
 
 func TestAFingerprintServiceThatCannotBeReachedSaysWhy(t *testing.T) {
-	p := usersFooter(testKit(t, "")).(*usersPanel)
+	p := mustPartAt[*usersPanel](usersFooter(testKit(t, "")))
 	t.Cleanup(p.close)
-	state := unavailableFingerprint(t, p)
-	if state.Title() != locale.T().Get("settings-fingerprint-unavailable") || !strings.Contains(state.detail.Text(), "no system bus") {
-		t.Errorf("without a system bus the section says %q over %q, want the bus error behind its summary", state.Title(), state.detail.Text())
+	state := unavailableFingerprint(t, p.widget())
+	if state.root.Title() != locale.T().Get("settings-fingerprint-unavailable") || !strings.Contains(state.detail.Text(), "no system bus") {
+		t.Errorf("without a system bus the section says %q over %q, want the bus error behind its summary", state.root.Title(), state.detail.Text())
 	}
 }
 
@@ -304,11 +304,11 @@ func TestAnAccountTheUserDatabaseCannotGiveKeepsTheReaderUnclaimedAndSaysWhy(t *
 	k.systemBus = func() (*dbus.Conn, error) { return dbus.Connect(bus.Address) }
 	socket := userdbtest.Missing(t)
 	k.currentAccount = currentAccountAt(socket)
-	p := usersFooter(k).(*usersPanel)
+	p := mustPartAt[*usersPanel](usersFooter(k))
 	t.Cleanup(p.close)
-	state := unavailableFingerprint(t, p)
-	if state.Title() != locale.T().Get("settings-fingerprint-unavailable") || !strings.Contains(state.detail.Text(), socket) {
-		t.Errorf("without the account the section says %q over %q, want the user database's error behind its summary", state.Title(), state.detail.Text())
+	state := unavailableFingerprint(t, p.widget())
+	if state.root.Title() != locale.T().Get("settings-fingerprint-unavailable") || !strings.Contains(state.detail.Text(), socket) {
+		t.Errorf("without the account the section says %q over %q, want the user database's error behind its summary", state.root.Title(), state.detail.Text())
 	}
 	managerCalls, _ := manager.snapshot()
 	deviceCalls, _ := device.snapshot()
@@ -324,7 +324,7 @@ func TestAnEnrolledFingerIsDeletedAloneOnceConfirmed(t *testing.T) {
 	s := r.section(t)
 	pickers := &fakePickers{}
 	s.k.pickers = pickers
-	treetest.Button(t, s, deleteLabel("right-index-finger")).OnClick()
+	treetest.Button(t, s.widget(), deleteLabel("right-index-finger")).OnClick()
 	if len(pickers.dialogs) != 1 || pickers.dialogs[0].Title != locale.T().Get("settings-fingerprint-delete-finger-title", i18n.Str("finger", fingerName("right-index-finger"))) {
 		t.Fatalf("Delete asked %+v", pickers.dialogs)
 	}
@@ -348,9 +348,9 @@ func TestAReaderThatCannotDeleteOneFingerKeepsEveryOther(t *testing.T) {
 	s := r.section(t)
 	pickers := &fakePickers{}
 	s.k.pickers = pickers
-	treetest.Button(t, s, deleteLabel("right-index-finger")).OnClick()
+	treetest.Button(t, s.widget(), deleteLabel("right-index-finger")).OnClick()
 	pickers.respond(responseConfirm)
-	r.l.until("the refusal reported", func() bool { return r.p.problem.Visible() && slices.Contains(r.methods(), "Release") })
+	r.l.until("the refusal reported", func() bool { return r.p.problem.root.Visible() && slices.Contains(r.methods(), "Release") })
 	if got := r.methods(); !slices.Equal(got, []string{"Claim", "DeleteEnrolledFinger", "Release"}) {
 		t.Fatalf("calls %v, want no DeleteEnrolledFingers2", got)
 	}
@@ -364,7 +364,7 @@ func TestDeletingEveryFingerprintAsksFirst(t *testing.T) {
 	s := r.section(t)
 	pickers := &fakePickers{}
 	s.k.pickers = pickers
-	treetest.Button(t, s, "Delete All Fingerprints").OnClick()
+	treetest.Button(t, s.widget(), "Delete All Fingerprints").OnClick()
 	if len(pickers.dialogs) != 1 {
 		t.Fatalf("delete all opened %d dialogs, want one question", len(pickers.dialogs))
 	}
@@ -388,9 +388,9 @@ func TestWithoutAWindowDeletingEveryFingerprintIsRefused(t *testing.T) {
 	r := startFprint(t, true)
 	s := r.section(t)
 	s.k.pickers = nil
-	treetest.Button(t, s, "Delete All Fingerprints").OnClick()
-	if !r.p.problem.Visible() || len(r.methods()) != 0 {
-		t.Fatalf("problem shown %v, calls %v", r.p.problem.Visible(), r.methods())
+	treetest.Button(t, s.widget(), "Delete All Fingerprints").OnClick()
+	if !r.p.problem.root.Visible() || len(r.methods()) != 0 {
+		t.Fatalf("problem shown %v, calls %v", r.p.problem.root.Visible(), r.methods())
 	}
 }
 
@@ -469,12 +469,12 @@ func TestAFingerprintSwitchIsHeldBackUntilAFingerCanUnlock(t *testing.T) {
 			var opened []string
 			k.openPage = func(id string) { opened = append(opened, id) }
 			k.fingers = func() (int, error) { return tc.reading.fingers, tc.reading.err }
-			c, ok := fieldControl(k, k.store, pageRow(t, "lock", "login.lock.fingerprint")).(*fingerprintSwitch)
+			c, ok := partAt[*fingerprintSwitch](fieldControl(k, k.store, pageRow(t, "lock", "login.lock.fingerprint")).widget())
 			if !ok {
 				t.Fatal("the lock's fingerprint row is a plain switch")
 			}
 			status := ""
-			if c.status.Visible() {
+			if c.status.root.Visible() {
 				status = c.status.Text()
 			}
 			if status != tc.status {
@@ -483,11 +483,11 @@ func TestAFingerprintSwitchIsHeldBackUntilAFingerCanUnlock(t *testing.T) {
 			if want := errText(tc.reading.err); !errors.Is(tc.reading.err, fprintd.ErrNoReader) && (c.status.detail.Text() != want || c.status.detail.Visible() || c.status.reveal.button.Visible() != (want != "")) {
 				t.Errorf("the status explains %q, shown %v, behind a disclosure %v, want %q", c.status.detail.Text(), c.status.detail.Visible(), c.status.reveal.button.Visible(), want)
 			}
-			if c.status.TooltipText() != "" {
-				t.Errorf("the status carries the tooltip %q", c.status.TooltipText())
+			if c.status.root.TooltipText() != "" {
+				t.Errorf("the status carries the tooltip %q", c.status.root.TooltipText())
 			}
-			if widget.IsEnabled(c.toggle) != tc.enabled {
-				t.Errorf("the switch is enabled %v, want %v", widget.IsEnabled(c.toggle), tc.enabled)
+			if widget.IsEnabled(c.widget()) != tc.enabled {
+				t.Errorf("the switch is enabled %v, want %v", widget.IsEnabled(c.widget()), tc.enabled)
 			}
 			if c.under.Visible() != tc.enrol {
 				t.Fatalf("the way to enrol a finger is shown %v, want %v", c.under.Visible(), tc.enrol)
@@ -501,7 +501,7 @@ func TestAFingerprintSwitchIsHeldBackUntilAFingerCanUnlock(t *testing.T) {
 		})
 	}
 	k := testKit(t, "")
-	if _, ok := fieldControl(k, k.store, pageRow(t, "lock", "login.greeter.fingerprint")).(*fingerprintSwitch); !ok {
+	if _, ok := partAt[*fingerprintSwitch](fieldControl(k, k.store, pageRow(t, "lock", "login.greeter.fingerprint")).widget()); !ok {
 		t.Error("the login screen's fingerprint row is a plain switch")
 	}
 }
@@ -510,10 +510,10 @@ func TestWithoutAWindowDeletingAFingerIsRefused(t *testing.T) {
 	r := startFprint(t, true)
 	s := r.section(t)
 	s.k.pickers = nil
-	treetest.Button(t, s, deleteLabel("right-index-finger")).OnClick()
+	treetest.Button(t, s.widget(), deleteLabel("right-index-finger")).OnClick()
 	r.l.drain()
-	if !r.p.problem.Visible() || len(r.methods()) != 0 || len(enrolledFingers(s)) != 1 {
-		t.Fatalf("problem shown %v, calls %v, %d enrolled", r.p.problem.Visible(), r.methods(), len(enrolledFingers(s)))
+	if !r.p.problem.root.Visible() || len(r.methods()) != 0 || len(enrolledFingers(s)) != 1 {
+		t.Fatalf("problem shown %v, calls %v, %d enrolled", r.p.problem.root.Visible(), r.methods(), len(enrolledFingers(s)))
 	}
 }
 
@@ -534,7 +534,7 @@ func TestAnUnreachableReaderReadsAsAFailureOnItsRow(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			k := testKit(t, "")
 			k.fingers = func() (int, error) { return 0, tc.err }
-			c := fieldControl(k, k.store, pageRow(t, "lock", "login.lock.fingerprint")).(*fingerprintSwitch)
+			c := mustPartAt[*fingerprintSwitch](fieldControl(k, k.store, pageRow(t, "lock", "login.lock.fingerprint")).widget())
 			if c.status.kind != tc.kind {
 				t.Errorf("the status is of kind %v, want %v", c.status.kind, tc.kind)
 			}
@@ -552,7 +552,7 @@ func TestAFingerprintRowsWarningReadsUnderItsText(t *testing.T) {
 	win := laidOutPageOf(k, "lock", sweepW)
 	var row *fieldRow
 	for _, r := range win.page.rows {
-		if _, ok := r.ctl.(*fingerprintSwitch); ok && shown(r) {
+		if _, ok := partAt[*fingerprintSwitch](r.ctl.widget()); ok && shown(r.widget()) {
 			row = r
 			break
 		}
@@ -560,11 +560,11 @@ func TestAFingerprintRowsWarningReadsUnderItsText(t *testing.T) {
 	if row == nil {
 		t.Fatal("the lock page shows no fingerprint row")
 	}
-	c := row.ctl.(*fingerprintSwitch)
-	descLabel := treetest.LabelReading(t, row, description("settings-login-lock-fingerprint"))
+	c := mustPartAt[*fingerprintSwitch](row.ctl.widget())
+	descLabel := treetest.LabelReading(t, row.widget(), description("settings-login-lock-fingerprint"))
 	desc := descLabel.Bounds()
-	status, sw := c.status.Bounds(), c.Bounds()
-	if !c.status.Visible() || status.X != desc.X || status.Y < desc.Y+desc.H {
+	status, sw := c.status.root.Bounds(), c.root.Bounds()
+	if !c.status.root.Visible() || status.X != desc.X || status.Y < desc.Y+desc.H {
 		t.Errorf("the warning sits at %+v, the description at %+v; want it under the description", status, desc)
 	}
 	if end := desc.X + descLabel.Measure(widget.Row, widget.Unknown).Nat; end > sw.X {

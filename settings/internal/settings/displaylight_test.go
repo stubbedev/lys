@@ -59,7 +59,7 @@ func lightPanel(t *testing.T, f brightnessControl, err error) *displaysPanel {
 	k := testKit(t, "")
 	fakeHeads(k, []outputs.Head{head("eDP-1", 0), head("HDMI-A-1", 1920)}, nil)
 	k.brightness = func() (brightnessControl, error) { return f, err }
-	p := displaysLead(k).(*displaysPanel)
+	p := mustPartAt[*displaysPanel](displaysLead(k))
 	t.Cleanup(p.close)
 	return p
 }
@@ -67,7 +67,7 @@ func lightPanel(t *testing.T, f brightnessControl, err error) *displaysPanel {
 func TestEachDisplayShowsAndSetsItsOwnBrightness(t *testing.T) {
 	f := &fakeBrightness{at: brightnessipc.Level{Output: "eDP-1", Percent: 60}}
 	p := lightPanel(t, f, nil)
-	if !p.lightRow.Visible() || !p.lightSlider.Visible() || p.lightSlider.Value() != 60 || p.lightState.Visible() {
+	if !p.lightRow.Visible() || !p.lightSlider.Visible() || p.lightSlider.Value() != 60 || p.lightState.root.Visible() {
 		t.Fatalf("the built-in display shows row %v slider %v at %v, note %q", p.lightRow.Visible(), p.lightSlider.Visible(), p.lightSlider.Value(), p.lightState.Text())
 	}
 	p.lightSlider.OnCommit(30)
@@ -75,7 +75,7 @@ func TestEachDisplayShowsAndSetsItsOwnBrightness(t *testing.T) {
 		t.Errorf("sliding to 30 set %v to %+v, the slider shows %v", f.sets, f.at, p.lightSlider.Value())
 	}
 	p.selectOutput(1)
-	if p.lightSlider.Visible() || !p.lightState.Visible() || p.lightState.Text() != locale.T().Get("settings-displays-brightness-none") {
+	if p.lightSlider.Visible() || !p.lightState.root.Visible() || p.lightState.Text() != locale.T().Get("settings-displays-brightness-none") {
 		t.Errorf("a display nothing drives shows slider %v, note %q", p.lightSlider.Visible(), p.lightState.Text())
 	}
 	p.close()
@@ -88,15 +88,15 @@ func TestABrightnessLysShellRefusesIsSaid(t *testing.T) {
 	f := &fakeBrightness{at: brightnessipc.Level{Output: "eDP-1", Percent: 60}, setErr: errors.New("logind: access denied")}
 	p := lightPanel(t, f, nil)
 	p.lightSlider.OnCommit(30)
-	if !p.status.Visible() || p.status.Text() != locale.T().Get("settings-displays-brightness-failed") || p.status.detail.Text() != "logind: access denied" || f.at.Percent != 60 {
-		t.Errorf("a refused level shows status %v %q over %q, level %v", p.status.Visible(), p.status.Text(), p.status.detail.Text(), f.at.Percent)
+	if !p.status.root.Visible() || p.status.Text() != locale.T().Get("settings-displays-brightness-failed") || p.status.detail.Text() != "logind: access denied" || f.at.Percent != 60 {
+		t.Errorf("a refused level shows status %v %q over %q, level %v", p.status.root.Visible(), p.status.Text(), p.status.detail.Text(), f.at.Percent)
 	}
 }
 
 func TestWithoutLysShellTheDisplaysSayTheirBrightnessCannotBeRead(t *testing.T) {
 	p := lightPanel(t, nil, errors.New("no lys-shell"))
 	st := p.lightState
-	if !p.lightRow.Visible() || p.lightSlider.Visible() || !st.Visible() || st.kind != stateUnavailable || st.Text() != locale.T().Get("settings-displays-brightness-unavailable") || st.detail.Text() != "no lys-shell" || st.detail.Visible() {
+	if !p.lightRow.Visible() || p.lightSlider.Visible() || !st.root.Visible() || st.kind != stateUnavailable || st.Text() != locale.T().Get("settings-displays-brightness-unavailable") || st.detail.Text() != "no lys-shell" || st.detail.Visible() {
 		t.Errorf("without lys-shell: row %v, slider %v, note %q over %q", p.lightRow.Visible(), p.lightSlider.Visible(), st.Text(), st.detail.Text())
 	}
 }
@@ -136,7 +136,7 @@ func nightSwitch(t *testing.T, f *fakeNightlight) *shellSwitch[bool] {
 	t.Helper()
 	k := testKit(t, "")
 	k.nightlight = func() (nightlightControl, error) { return f, nil }
-	s := nightlightNow(k).(*shellSwitch[bool])
+	s := mustPartAt[*shellSwitch[bool]](nightlightNow(k).widget())
 	t.Cleanup(s.close)
 	return s
 }
@@ -144,12 +144,12 @@ func nightSwitch(t *testing.T, f *fakeNightlight) *shellSwitch[bool] {
 func TestTheDisplaysPageSwitchesTheNightLight(t *testing.T) {
 	f := &fakeNightlight{}
 	s := nightSwitch(t, f)
-	if s.toggle.On() || s.Description() != locale.T().Get("settings-nightlight-is-off") {
-		t.Fatalf("off reads on %v, %q", s.toggle.On(), s.Description())
+	if s.toggle.On() || s.root.Description() != locale.T().Get("settings-nightlight-is-off") {
+		t.Fatalf("off reads on %v, %q", s.toggle.On(), s.root.Description())
 	}
 	s.toggle.SetOn(true)
-	if !f.on || s.Description() != locale.T().Get("settings-nightlight-is-on") || s.status.Visible() {
-		t.Errorf("switching on left the shell's night light on %v, status %q, problem %q", f.on, s.Description(), s.status.Text())
+	if !f.on || s.root.Description() != locale.T().Get("settings-nightlight-is-on") || s.status.root.Visible() {
+		t.Errorf("switching on left the shell's night light on %v, status %q, problem %q", f.on, s.root.Description(), s.status.Text())
 	}
 }
 
@@ -158,7 +158,7 @@ func TestARefusedNightLightSwitchIsSaid(t *testing.T) {
 	s := nightSwitch(t, f)
 	s.toggle.SetOn(true)
 	if s.status.kind != stateError || s.status.Text() != locale.T().Get("settings-nightlight-refused") || s.toggle.On() {
-		t.Errorf("a refusal shows %q (%v), switch on %v", s.status.Text(), s.status.Visible(), s.toggle.On())
+		t.Errorf("a refusal shows %q (%v), switch on %v", s.status.Text(), s.status.root.Visible(), s.toggle.On())
 	}
 }
 
@@ -230,7 +230,7 @@ func TestTheDisplaysSliderFollowsLysShell(t *testing.T) {
 		t.Errorf("without lys-shell the slider shows %v, note %q", p.lightSlider.Visible(), p.lightState.detail.Text())
 	}
 	f.tell([]brightnessipc.Level{{Output: "eDP-1", Percent: 70}})
-	if !p.lightSlider.Visible() || p.lightState.Visible() || p.lightSlider.Value() != 70 {
+	if !p.lightSlider.Visible() || p.lightState.root.Visible() || p.lightSlider.Value() != 70 {
 		t.Errorf("once lys-shell is back the slider shows %v at %v", p.lightSlider.Visible(), p.lightSlider.Value())
 	}
 	p.close()
@@ -350,7 +350,7 @@ func kelvinRow(t *testing.T, f *fakeNightlight) (*kelvinEditor, *fakeclock.Clock
 	clock := fakeclock.New()
 	k.clock = clock
 	k.nightlight = func() (nightlightControl, error) { return f, nil }
-	c, ok := fieldControl(k, k.store, pageRow(t, displaysID, "modules.nightlight.temperature")).(*kelvinEditor)
+	c, ok := partAt[*kelvinEditor](fieldControl(k, k.store, pageRow(t, displaysID, "modules.nightlight.temperature")).widget())
 	if !ok {
 		t.Fatal("the temperature is not a kelvin slider")
 	}
@@ -374,7 +374,7 @@ func TestTheTemperaturePreviewShowsTheSlidersValueForAWhile(t *testing.T) {
 		t.Error("the button came back before the preview ended")
 	}
 	clock.Advance(time.Millisecond)
-	if !c.button.Enabled() || c.label.Text() != locale.T().Get("settings-nightlight-preview") || c.problem.Visible() {
+	if !c.button.Enabled() || c.label.Text() != locale.T().Get("settings-nightlight-preview") || c.problem.root.Visible() {
 		t.Errorf("after the preview the button is enabled %v, reads %q, problem %q", c.button.Enabled(), c.label.Text(), c.problem.Text())
 	}
 }
@@ -383,8 +383,8 @@ func TestARefusedTemperaturePreviewIsSaid(t *testing.T) {
 	f := &fakeNightlight{previewErr: errors.New("temperature refused")}
 	c, _ := kelvinRow(t, f)
 	c.button.OnClick()
-	if !c.problem.Visible() || c.problem.kind != stateError || c.problem.Text() != locale.T().Get("settings-nightlight-preview-failed") || !strings.Contains(c.problem.detail.Text(), "temperature refused") || c.problem.detail.Visible() {
-		t.Errorf("a refused preview shows %q over %q (%v)", c.problem.Text(), c.problem.detail.Text(), c.problem.Visible())
+	if !c.problem.root.Visible() || c.problem.kind != stateError || c.problem.Text() != locale.T().Get("settings-nightlight-preview-failed") || !strings.Contains(c.problem.detail.Text(), "temperature refused") || c.problem.detail.Visible() {
+		t.Errorf("a refused preview shows %q over %q (%v)", c.problem.Text(), c.problem.detail.Text(), c.problem.root.Visible())
 	}
 	if !c.button.Enabled() {
 		t.Error("a refused preview left the button disabled")

@@ -88,7 +88,7 @@ type spinField interface{ spinButton() *widget.SpinButton }
 // spinOf joins ctl, when it is a spin, to the page's spin widths while a
 // page is being built: a row's or a form's spin.
 func (k *kit) spinOf(ctl widget.Widget) {
-	if s, ok := ctl.(spinField); ok {
+	if s, ok := partAt[spinField](ctl); ok {
 		k.joinSpin(s.spinButton())
 	}
 }

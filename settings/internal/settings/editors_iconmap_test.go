@@ -14,12 +14,12 @@ func TestAnIconMapPicksTheIconForEachPattern(t *testing.T) {
 	} {
 		k := testKit(t, "")
 		_ = k.store.set(path, map[string]any{"firefox*": symbolic.Globe})
-		c, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*listEditor[pair])
+		c, ok := partAt[*listEditor[pair]](fieldControl(k, k.store, pageRow(t, page, path)).widget())
 		if !ok || len(c.items) != 1 {
 			t.Fatalf("%s is not a pattern list: %T", path, fieldControl(k, k.store, pageRow(t, page, path)))
 		}
-		row := c.items[0].(mapItem)
-		icon, ok := row.editor.(*iconEditor)
+		row := mustPartAt[*mapItem](c.items[0].widget())
+		icon, ok := partAt[*iconEditor](row.editor)
 		if !ok {
 			t.Fatalf("%s: the value is a %T, not the icon picker", path, row.editor)
 		}
@@ -33,7 +33,7 @@ func TestAnIconMapPicksTheIconForEachPattern(t *testing.T) {
 			t.Errorf("%s: a value that is not an icon name was taken", path)
 		}
 		c.end.add.OnClick()
-		_ = c.items[1].(mapItem).editor.(*iconEditor).slot.set(symbolic.Close)
+		_ = mustPartAt[*iconEditor](mustPartAt[*mapItem](c.items[1].widget()).editor).slot.set(symbolic.Close)
 		if got, _ := k.store.value(path).(map[string]any); len(got) != 1 {
 			t.Errorf("%s: an icon without a pattern was written: %v", path, got)
 		}

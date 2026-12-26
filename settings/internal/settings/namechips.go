@@ -47,7 +47,7 @@ func nameChipsRow(spec nameChipsSpec) rowOpt {
 }
 
 type nameChips struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slot    slot[[]string]
 	spec    nameChipsSpec
@@ -61,7 +61,8 @@ type nameChips struct {
 
 func newNameChips(k *kit, s slot[[]string], spec nameChipsSpec) *nameChips {
 	t := locale.T()
-	c := &nameChips{Box: gapBox(widget.Column), k: k, slot: s, spec: spec}
+	c := &nameChips{k: k, slot: s, spec: spec}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	c.chips = newChipGroup(k, widget.ChooseMany, nil)
 	c.chips.OnChanged = func(i int, on bool) { c.toggle(c.labels[i], on) }
 	c.entry = k.entry()
@@ -74,10 +75,10 @@ func newNameChips(k *kit, s slot[[]string], spec nameChipsSpec) *nameChips {
 	add := gapBox(widget.Row)
 	add.AppendAligned(c.entry, true, widget.AlignCenter)
 	add.AppendAligned(k.listAddButton(spec.addKey, c.add), false, widget.AlignCenter)
-	c.Append(c.chips, false)
-	c.Append(c.unread, false)
-	c.Append(add, false)
-	c.Append(c.problem, false)
+	c.root.Append(c.chips, false)
+	c.root.Append(c.unread.widget(), false)
+	c.root.Append(add, false)
+	c.root.Append(c.problem, false)
 	c.refresh()
 	async(k, spec.offered(k), func(o offeredNames) {
 		if o.err != nil {

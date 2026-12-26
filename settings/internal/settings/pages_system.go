@@ -87,7 +87,7 @@ func lockPage(*config.Config) pageSpec {
 				field("login.greeter.cursor-size", countChips(inPixels, 24, 32, 48, 64, 96), ownCursor),
 			}},
 		},
-		footer: func(k *kit) widget.Widget { return newGreeterFooter(k) }, extrasOnRows: true,
+		footer: func(k *kit) widget.Widget { return newGreeterFooter(k).widget() }, extrasOnRows: true,
 		related:  []linkGroup{{title: "settings-lock-section-related", links: lockLinks}},
 		animates: "animations.lock",
 	}
@@ -153,7 +153,7 @@ var lockLinks = []pageLink{
 // description, and Apply as its control on the control edge, as every
 // row that runs an action has it.
 type greeterFooter struct {
-	*widget.Box
+	onBox
 	k       *kit
 	row     *settingRow
 	status  *widget.Label
@@ -173,8 +173,8 @@ func newGreeterFooter(k *kit) *greeterFooter {
 	}
 	f.row = k.row(t.Get(greeterApplyLabel), t.Get(greeterApplyHint)).withControl(k.primaryButton(t.Get("settings-apply"), apply))
 	f.row.AddDetail(f.status)
-	f.row.AddDetail(f.outcome)
-	f.Box = sectionGroup(widget.NewItemGroup(f.row))
+	f.row.AddDetail(f.outcome.widget())
+	f.root = rootBox{sectionGroup(widget.NewItemGroup(f.row)), owned{f}}
 	f.configChanged()
 	return f
 }

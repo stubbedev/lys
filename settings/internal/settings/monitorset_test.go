@@ -29,7 +29,7 @@ func storedNames(t *testing.T, k *kit, path string) []string {
 func TestTheDockDisplaysAreAllOrTheTilesChosen(t *testing.T) {
 	k := testKit(t, "dock:\n  monitors: ['*']\n")
 	mgr := fakeHeads(k, []outputs.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
-	c := fieldControl(k, k.store, field("dock.monitors", monitorSetRow)).(*monitorSet)
+	c := mustPartAt[*monitorSet](fieldControl(k, k.store, field("dock.monitors", monitorSetRow)).widget())
 	if !c.all.On() || c.picker.Visible() {
 		t.Fatalf("with * the switch is on %v and the tiles show %v", c.all.On(), c.picker.Visible())
 	}
@@ -61,7 +61,7 @@ func TestTheDockDisplaysAreAllOrTheTilesChosen(t *testing.T) {
 func TestADockDisplayNotConnectedIsKeptUntilRemoved(t *testing.T) {
 	k := testKit(t, "dock:\n  monitors: [DP-1, DP-9]\n")
 	fakeHeads(k, []outputs.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
-	c := fieldControl(k, k.store, field("dock.monitors", monitorSetRow)).(*monitorSet)
+	c := mustPartAt[*monitorSet](fieldControl(k, k.store, field("dock.monitors", monitorSetRow)).widget())
 	if c.picker.isSelected("DP-9") || !c.picker.isSelected("DP-1") {
 		t.Fatalf("chosen tiles %v", c.picker.selected)
 	}
@@ -82,9 +82,9 @@ func TestWithoutDisplaysToReadTheDockSaysSo(t *testing.T) {
 	k := testKit(t, "dock:\n  monitors: [DP-1]\n")
 	fakeHeads(k, nil, errors.New("no output manager"))
 	k.lists = map[string]lister{listMonitors: func() []choice { return nil }}
-	c := fieldControl(k, k.store, field("dock.monitors", monitorSetRow)).(*monitorSet)
-	if c.picker.Visible() || !c.state.Visible() {
-		t.Errorf("with no display to read the tiles show %v and the state %v", c.picker.Visible(), c.state.Visible())
+	c := mustPartAt[*monitorSet](fieldControl(k, k.store, field("dock.monitors", monitorSetRow)).widget())
+	if c.picker.Visible() || !c.state.root.Visible() {
+		t.Errorf("with no display to read the tiles show %v and the state %v", c.picker.Visible(), c.state.root.Visible())
 	}
 }
 
@@ -93,7 +93,7 @@ func TestWithoutDisplaysToReadTheDockSaysSo(t *testing.T) {
 // line against 22px above. Nothing empty shows under the switch.
 func TestAMonitorSetEndsWithItsLastShownPart(t *testing.T) {
 	win := laidOutPage(t, "", "dock", 1664)
-	sets := treetest.All[*monitorSet](win.page)
+	sets := partsIn[*monitorSet](win.page)
 	if len(sets) != 1 {
 		t.Fatalf("%d monitor sets on the dock page", len(sets))
 	}
@@ -102,13 +102,13 @@ func TestAMonitorSetEndsWithItsLastShownPart(t *testing.T) {
 		t.Error("the empty list of displays not connected shows")
 	}
 	end := 0
-	for _, w := range c.Children() {
+	for _, w := range c.root.Children() {
 		if shown(w) {
 			b := w.(widget.Boundser).Bounds()
 			end = max(end, b.Y+b.H)
 		}
 	}
-	if b := c.Bounds(); b.Y+b.H != end {
+	if b := c.root.Bounds(); b.Y+b.H != end {
 		t.Errorf("the monitor set ends at %d, its last shown part at %d", b.Y+b.H, end)
 	}
 }

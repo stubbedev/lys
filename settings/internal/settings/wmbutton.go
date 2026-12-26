@@ -24,6 +24,7 @@ func newNamedOrWhole(k *kit, s slot[any], meta config.FieldMeta) *namedOrWhole {
 	c.code.SetTooltip(t.Attr("wm-button-code", "description"))
 	c.code.OnValueChanged = func(v float64) { c.slot.commit(c, int64(math.Round(v))) }
 	c.customDropdown = newCustomDropdown(k, labels, t.Get("wm-button-code"), c.code)
+	c.root.claim(c)
 	c.OnSelect = c.choose
 	c.refresh()
 	return c

@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/glibclocale/glibclocaletest"
 	"github.com/stubbedev/lys/lib/posixlocale"
@@ -18,7 +17,7 @@ func TestAClockTimeIsPickedAsHourAndMinute(t *testing.T) {
 	k := testKit(t, "modules:\n  clock:\n    format: \"%H:%M\"\n")
 	var held any = "22:00"
 	e := newClockTimeEditor(k, clockTimeSlot(memoryPlace(&held, nil)), "From", everyFiveMinutes, anyClockTime)
-	if e.hour.Selected() != 22 || e.minutes[e.minute.Selected()] != 0 || e.problem.Visible() {
+	if e.hour.Selected() != 22 || e.minutes[e.minute.Selected()] != 0 || e.problem.root.Visible() {
 		t.Fatalf("22:00 shows hour %d minute %d", e.hour.Selected(), e.minute.Selected())
 	}
 	if e.hour.Items()[7] != "07" {
@@ -81,8 +80,8 @@ func TestAClockTimeThatIsNotOneSaysSo(t *testing.T) {
 	k := testKit(t, "")
 	var held any = "7 o'clock"
 	e := newClockTimeEditor(k, clockTimeSlot(memoryPlace(&held, nil)), "From", everyFiveMinutes, anyClockTime)
-	if !e.problem.Visible() || e.problem.Text() != locale.T().Get("settings-clock-time-unreadable") || !strings.Contains(e.problem.detail.Text(), "7 o'clock") || widget.IsEnabled(e.hour) || widget.IsEnabled(e.minute) {
-		t.Fatalf("a malformed time shows problem %v reading %q over %q, pickers enabled %v %v", e.problem.Visible(), e.problem.Text(), e.problem.detail.Text(), widget.IsEnabled(e.hour), widget.IsEnabled(e.minute))
+	if !e.problem.root.Visible() || e.problem.Text() != locale.T().Get("settings-clock-time-unreadable") || !strings.Contains(e.problem.detail.Text(), "7 o'clock") || widget.IsEnabled(e.hour) || widget.IsEnabled(e.minute) {
+		t.Fatalf("a malformed time shows problem %v reading %q over %q, pickers enabled %v %v", e.problem.root.Visible(), e.problem.Text(), e.problem.detail.Text(), widget.IsEnabled(e.hour), widget.IsEnabled(e.minute))
 	}
 	e.hour.SetSelected(3)
 	if held != "7 o'clock" {
@@ -91,8 +90,8 @@ func TestAClockTimeThatIsNotOneSaysSo(t *testing.T) {
 	held = "09:00"
 	r := newClockTimeEditor(k, clockTimeSlot(memoryPlace(&held, func(any) bool { return true })), "From", everyFiveMinutes, anyClockTime)
 	r.hour.SetSelected(10)
-	if !r.problem.Visible() || r.problem.Text() != locale.T().Get("settings-clock-time-not-set") || r.problem.detail.Text() != "refused" || r.hour.Selected() != 9 {
-		t.Errorf("a refused time shows %q over %q (%v), hour %d", r.problem.Text(), r.problem.detail.Text(), r.problem.Visible(), r.hour.Selected())
+	if !r.problem.root.Visible() || r.problem.Text() != locale.T().Get("settings-clock-time-not-set") || r.problem.detail.Text() != "refused" || r.hour.Selected() != 9 {
+		t.Errorf("a refused time shows %q over %q (%v), hour %d", r.problem.Text(), r.problem.detail.Text(), r.problem.root.Visible(), r.hour.Selected())
 	}
 }
 
@@ -138,8 +137,8 @@ func TestAScheduleWindowReadsItsTimesAsTheClockDoes(t *testing.T) {
 func TestTheScheduleTimesArePickers(t *testing.T) {
 	k := testKit(t, "modules:\n  notifications:\n    dnd:\n      schedule:\n        - {from: \"22:00\", to: \"07:00\"}\n")
 	c := fieldControl(k, k.store, pageRow(t, "notifications", "modules.notifications.dnd.schedule"))
-	layOutAt(c, 900)
-	editors := treetest.All[*clockTimeEditor](c)
+	layOutAt(c.widget(), 900)
+	editors := partsIn[*clockTimeEditor](c.widget())
 	if len(editors) != 2 {
 		t.Fatalf("the schedule window has %d time pickers", len(editors))
 	}

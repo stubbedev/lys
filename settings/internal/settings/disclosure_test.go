@@ -165,7 +165,7 @@ func modeTogglesAreInsetLinks(accent render.Color) pageCheck {
 	seen := map[string]bool{}
 	kind := func(above []widget.Widget) string {
 		for _, a := range slices.Backward(above) {
-			switch a.(type) {
+			switch behind(a).(type) {
 			case *customModulesEditor:
 				return "custom"
 			case *worldClockEditor:
@@ -178,21 +178,21 @@ func modeTogglesAreInsetLinks(accent render.Color) pageCheck {
 	}
 	visit := func(t *testing.T, w *window) {
 		walkAncestry(w.page, nil, func(x widget.Widget, above []widget.Widget) {
-			m, ok := x.(*modeToggle)
-			if !ok || !shown(m) {
+			m, ok := partAt[*modeToggle](x)
+			if !ok || !shown(m.widget()) {
 				return
 			}
 			if k := kind(above); k != "" {
 				seen[k] = true
 			}
-			if fill := widget.StyleBackground(m.Button); fill.A() != 0 {
+			if fill := widget.StyleBackground(m.root.Button); fill.A() != 0 {
 				t.Errorf("%s: the toggle %q rests on fill %#x", w.pageID, m.label.Text(), uint32(fill))
 			}
 			if ink := widget.CascadeColor(m.label); ink != accent {
 				t.Errorf("%s: the toggle %q is inked %#x, want the accent %#x", w.pageID, m.label.Text(), uint32(ink), uint32(accent))
 			}
 			editor := above[len(above)-1].(widget.Boundser).Bounds()
-			if b, l := m.Bounds(), m.label.Bounds(); b.X != editor.X || l.X != editor.X {
+			if b, l := m.root.Bounds(), m.label.Bounds(); b.X != editor.X || l.X != editor.X {
 				t.Errorf("%s: the toggle %q starts at x=%d, its text at %d, the editor at %d", w.pageID, m.label.Text(), b.X, l.X, editor.X)
 			}
 		})
@@ -212,14 +212,14 @@ func TestAModeToggleFlipsBetweenItsTwoTexts(t *testing.T) {
 	k := testKit(t, "")
 	var flips []bool
 	m := k.modeToggle("Parts", "Text", func(on bool) { flips = append(flips, on) })
-	if m.isOn() || m.label.Text() != "Parts" || !widget.HasClass(m.Button, css.Link) {
-		t.Fatalf("built on %v reading %q, classes %v", m.isOn(), m.label.Text(), m.Classes())
+	if m.isOn() || m.label.Text() != "Parts" || !widget.HasClass(m.root.Button, css.Link) {
+		t.Fatalf("built on %v reading %q, classes %v", m.isOn(), m.label.Text(), m.root.Classes())
 	}
-	m.OnClick()
+	m.root.OnClick()
 	if !m.isOn() || m.label.Text() != "Text" {
 		t.Fatalf("clicked, on %v reading %q", m.isOn(), m.label.Text())
 	}
-	m.OnClick()
+	m.root.OnClick()
 	if m.isOn() || m.label.Text() != "Parts" || len(flips) != 2 || flips[0] != true || flips[1] != false {
 		t.Errorf("clicked again, on %v reading %q, flips %v", m.isOn(), m.label.Text(), flips)
 	}

@@ -266,7 +266,7 @@ func launchNames(ix installedApps) map[string]string {
 // bindAside is a bind card's header beside its title: the unknown-action
 // mark and the chord's keycaps.
 type bindAside struct {
-	*widget.Box
+	onBox
 	k       *kit
 	names   *bindNames
 	unknown *widget.Badge
@@ -276,11 +276,12 @@ type bindAside struct {
 
 func newBindAside(k *kit, names *bindNames) cardAside {
 	t := locale.T()
-	a := &bindAside{Box: gapBox(widget.Row), k: k, names: names, keys: gapBox(widget.Row)}
+	a := &bindAside{k: k, names: names, keys: gapBox(widget.Row)}
+	a.root = rootBox{gapBox(widget.Row), owned{a}}
 	a.unknown = k.badge(t.Get("wm-binds-unknown-action"), "warning")
 	a.unknown.SetTooltip(t.Attr("wm-binds-unknown-action", "description"))
-	a.AppendAligned(a.unknown, false, widget.AlignCenter)
-	a.AppendAligned(a.keys, false, widget.AlignCenter)
+	a.root.AppendAligned(a.unknown, false, widget.AlignCenter)
+	a.root.AppendAligned(a.keys, false, widget.AlignCenter)
 	return a
 }
 
@@ -297,6 +298,6 @@ func (a *bindAside) show(item map[string]any) {
 	a.shown = labels
 	a.keys.Clear()
 	if len(labels) > 0 {
-		a.keys.AppendAligned(a.k.keycaps(labels), false, widget.AlignCenter)
+		a.keys.AppendAligned(a.k.keycaps(labels).widget(), false, widget.AlignCenter)
 	}
 }

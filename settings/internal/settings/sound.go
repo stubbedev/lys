@@ -59,7 +59,7 @@ type soundConnection struct {
 }
 
 type soundPanel struct {
-	*widget.Box
+	onBox
 	k       *kit
 	svc     *pulse.Service
 	stop    func()
@@ -81,7 +81,8 @@ type soundPanel struct {
 
 func soundLead(k *kit) widget.Widget {
 	t := locale.T()
-	p := &soundPanel{Box: sectionStack(), k: k}
+	p := &soundPanel{k: k}
+	p.root = rootBox{sectionStack(), owned{p}}
 	p.output = newDeviceControls(p, pulse.DeviceOutput)
 	p.input = newDeviceControls(p, pulse.DeviceInput)
 	p.meter = newLevelMeter(k)
@@ -89,7 +90,7 @@ func soundLead(k *kit) widget.Widget {
 	p.input.rows.Append(k.row(t.Get("settings-sound-level"), "").withControl(p.meter))
 	p.playing = newStreamList(p, playbackStreams)
 	p.recording = newStreamList(p, recordingStreams)
-	p.Append(newSection(k, "settings-section-sound-output", p.output.body), false)
+	p.root.Append(newSection(k, "settings-section-sound-output", p.output.body), false)
 	p.connected = []*widget.Box{
 		newSection(k, "settings-section-sound-input", p.input.body),
 		newSection(k, "settings-section-sound-apps", p.playing.body),
@@ -97,11 +98,11 @@ func soundLead(k *kit) widget.Widget {
 	}
 	for _, s := range p.connected {
 		s.SetVisible(false)
-		p.Append(s, false)
+		p.root.Append(s, false)
 	}
 	p.output.state.Loading(t.Get("settings-sound-connecting"))
 	p.connect()
-	return p
+	return p.widget()
 }
 
 func (p *soundPanel) connect() {
@@ -290,7 +291,7 @@ func (l *streamList) show(streams []pulse.AudioStream, devices []pulse.Device) {
 		for _, s := range streams {
 			row := newAppRow(l.p, l.kind, s.Key)
 			l.rows[s.Key] = row
-			l.group.Append(row)
+			l.group.Append(row.widget())
 		}
 		l.keys = keys
 	}
@@ -385,7 +386,7 @@ func newDeviceControls(p *soundPanel, kind pulse.DeviceType) *deviceControls {
 		p.act(func(ctx context.Context, svc *pulse.Service) error { return svc.SetDeviceMute(ctx, key, on) })
 	})
 	c.mute.name(t.Get(muteKey))
-	c.rows.Append(k.row(t.Get("settings-sound-volume"), "").withActions(c.mute).withControl(c.volume))
+	c.rows.Append(k.row(t.Get("settings-sound-volume"), "").withActions(c.mute.widget()).withControl(c.volume))
 	c.balance = k.valueSlider(-balanceRange, balanceRange, balanceLabel)
 	c.balance.Knob.SetAccessibleName(t.Get("settings-sound-balance"))
 	c.balance.Write = func(b float64) func() {
@@ -519,7 +520,7 @@ func setChoices(d *widget.Dropdown, items []string, selected int) {
 }
 
 type appRow struct {
-	*settingRow
+	onRow
 	kind   streamKind
 	icon   *widget.Icon
 	route  *widget.Dropdown
@@ -554,18 +555,18 @@ func newAppRow(p *soundPanel, kind streamKind, key pulse.StreamKey) *appRow {
 		}
 		p.act(func(ctx context.Context, svc *pulse.Service) error { return svc.SetStreamMute(ctx, key, on) })
 	})
-	r.settingRow = k.row("", "").withActions(r.route, r.mute).withControl(r.volume)
-	r.AddClass("sound-app")
-	r.SetMedia(r.icon, widget.MediaBare)
+	r.setRoot(k.row("", "").withActions(r.route, r.mute.widget()).withControl(r.volume), r)
+	r.root.AddClass("sound-app")
+	r.root.SetMedia(r.icon, widget.MediaBare)
 	return r
 }
 
 func (r *appRow) show(s pulse.AudioStream, devices []pulse.Device) {
 	t := locale.T()
 	name := cmp.Or(s.ApplicationName, s.Binary, s.Name)
-	r.SetTitle(name)
+	r.root.SetTitle(name)
 	r.icon.SetThemeName(streamIcon(s))
-	r.SetDescription(cmp.Or(s.Media.Title, s.Name))
+	r.root.SetDescription(cmp.Or(s.Media.Title, s.Name))
 	r.showRoutes(s, devices, name)
 	r.volume.Knob.SetAccessibleName(t.Get("settings-sound-app-volume", i18n.Str("app", name)))
 	r.mute.name(t.Get("settings-sound-app-mute", i18n.Str("app", name)))
@@ -593,17 +594,17 @@ var (
 )
 
 type muteToggle struct {
-	*widget.ToggleButton
+	onToggleButton
 	glyph  *widget.Icon
 	glyphs muteGlyphs
 }
 
 func newMuteToggle(k *kit, glyphs muteGlyphs, onMuted func(bool)) *muteToggle {
 	m := &muteToggle{glyph: k.icon(glyphs.sounding), glyphs: glyphs}
-	m.ToggleButton = widget.NewToggleButton(m.glyph, 0, 0)
-	m.AddClass(roleIcon.classes()...)
-	m.AddClass("sound-mute")
-	m.OnToggled = func(muted bool) {
+	m.root = rootToggleButton{widget.NewToggleButton(m.glyph, 0, 0), owned{m}}
+	m.root.AddClass(roleIcon.classes()...)
+	m.root.AddClass("sound-mute")
+	m.root.OnToggled = func(muted bool) {
 		m.glyph.SetThemeName(m.glyphFor(muted))
 		onMuted(muted)
 	}
@@ -618,11 +619,11 @@ func (m *muteToggle) glyphFor(muted bool) string {
 }
 
 func (m *muteToggle) name(text string) {
-	m.SetAccessibleName(text)
-	m.SetTooltip(text)
+	m.root.SetAccessibleName(text)
+	m.root.SetTooltip(text)
 }
 
 func (m *muteToggle) show(muted bool) {
-	m.SetActive(muted)
+	m.root.SetActive(muted)
 	m.glyph.SetThemeName(m.glyphFor(muted))
 }

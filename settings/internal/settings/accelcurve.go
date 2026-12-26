@@ -113,7 +113,7 @@ func (b accelBounds) clampPoint(v float64) float64 { return min(max(v, b.pointLo
 // one in place of the profile; a curve it cannot read is kept and marked
 // until it is replaced.
 type accelCurveEditor struct {
-	*widget.Box
+	onBox
 	scope   wmScope
 	slot    slot[accelCurve]
 	class   string
@@ -134,11 +134,12 @@ const accelSpinStep = 0.1
 
 func newAccelCurveEditor(k *kit, sc wmScope, s slot[accelCurve], class string) *accelCurveEditor {
 	t := locale.T()
-	c := &accelCurveEditor{Box: gapBox(widget.Column), scope: sc, slot: s, class: class, bounds: wmAccelBounds(k.wm, class)}
-	c.AddClass("accel-curve-editor")
+	c := &accelCurveEditor{scope: sc, slot: s, class: class, bounds: wmAccelBounds(k.wm, class)}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
+	c.root.AddClass("accel-curve-editor")
 
 	c.start = k.inlineState()
-	c.Append(c.start, false)
+	c.root.Append(c.start.widget(), false)
 
 	c.canvas = newAccelCanvas(c.bounds, c.reshape)
 	c.canvas.px = k.px
@@ -155,14 +156,14 @@ func newAccelCurveEditor(k *kit, sc wmScope, s slot[accelCurve], class string) *
 	c.drawn = gapBox(widget.Column)
 	c.drawn.AppendAligned(c.canvas, false, widget.AlignStart)
 	c.drawn.Append(controls, false)
-	c.Append(c.drawn, false)
+	c.root.Append(c.drawn, false)
 
 	tail := gapBox(widget.Row)
 	c.unknown = k.unknownBadge()
 	c.stop = k.secondaryButton(t.Get("wm-accel-curve-stop"), c.end)
 	tail.AppendAligned(c.unknown, false, widget.AlignCenter)
 	tail.AppendAligned(c.stop, false, widget.AlignCenter)
-	c.Append(tail, false)
+	c.root.Append(tail, false)
 	c.refresh()
 	return c
 }

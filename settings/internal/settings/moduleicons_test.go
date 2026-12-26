@@ -32,7 +32,7 @@ func TestEveryModuleWithAPageShowsItsIconInTheLayout(t *testing.T) {
 
 func TestLayoutChipsAndThePickerShowEachModulesIcon(t *testing.T) {
 	_, c := newTestLayout(t)
-	icons := iconsShown(c)
+	icons := iconsShown(c.widget())
 	for _, m := range []config.BarModule{config.ModuleClock, config.ModuleCPU, config.ModuleRAM, config.ModuleBattery, config.ModuleAudio} {
 		want, _ := moduleIcon(m)
 		if !slices.Contains(icons, want) {

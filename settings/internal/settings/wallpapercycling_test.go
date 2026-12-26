@@ -24,15 +24,15 @@ func TestCyclingOptionsShowOnlyWhileADirectoryIsSet(t *testing.T) {
 	k := testKit(t, "")
 	p := layoutPage(t, k, "wallpaper")
 	row := cyclingOptionsRow(t, p)
-	g := row.ctl.(*cyclingOptions)
-	if row.Visible() || g.showsNested() {
-		t.Fatalf("with no directory the options row shows %v, its options %v", row.Visible(), g.showsNested())
+	g := mustPartAt[*cyclingOptions](row.ctl.widget())
+	if row.root.Visible() || g.showsNested() {
+		t.Fatalf("with no directory the options row shows %v, its options %v", row.root.Visible(), g.showsNested())
 	}
 	setRow(t, p, "wallpaper.cycling-directory", "/walls")
-	if !row.Visible() || !g.showsNested() || len(g.rows) != 3 {
-		t.Fatalf("with a directory the options row shows %v, its %d options %v", row.Visible(), len(g.rows), g.showsNested())
+	if !row.root.Visible() || !g.showsNested() || len(g.rows) != 3 {
+		t.Fatalf("with a directory the options row shows %v, its %d options %v", row.root.Visible(), len(g.rows), g.showsNested())
 	}
-	if row.badge.Visible() || row.reset.Enabled() {
+	if row.badge.Visible() || row.reset.button.Enabled() {
 		t.Error("the directory's value badges the options row or arms its reset")
 	}
 	var paths []string
@@ -43,7 +43,7 @@ func TestCyclingOptionsShowOnlyWhileADirectoryIsSet(t *testing.T) {
 		t.Errorf("the options row holds %v, want %v", paths, want)
 	}
 	setRow(t, p, "wallpaper.cycling-directory", "")
-	if row.Visible() {
+	if row.root.Visible() {
 		t.Error("clearing the directory left the options row showing")
 	}
 }
@@ -54,15 +54,15 @@ func TestCyclingOptionsShowOnlyWhileADirectoryIsSet(t *testing.T) {
 // row's title, with the picker grid under the row's text.
 func TestTheWallpapersPathSitsInTheControlColumnLikeCyclingsPath(t *testing.T) {
 	win := laidOutPage(t, "", "wallpaper", windowWidth)
-	files := treetest.All[*fileEditor](win.page)
+	files := partsIn[*fileEditor](win.page)
 	if len(files) != 2 {
 		t.Fatalf("the wallpaper page holds %d path fields, want the image's and cycling's", len(files))
 	}
-	image, cycling := files[0].Bounds(), files[1].Bounds()
+	image, cycling := files[0].root.Bounds(), files[1].root.Bounds()
 	if image.X+image.W != cycling.X+cycling.W || image.X != cycling.X {
 		t.Errorf("the image's path spans %d..%d, cycling's %d..%d", image.X, image.X+image.W, cycling.X, cycling.X+cycling.W)
 	}
-	g := treetest.First[*wallpaperGrid](t, win.page)
+	g := firstPart[*wallpaperGrid](t, win.page)
 	if below := g.under.Bounds(); below.Y < image.Y+image.H || below.X >= image.X {
 		t.Errorf("the picker grid sits at %v beside the path at %v, want it under the row's text", below, image)
 	}
@@ -77,17 +77,17 @@ func TestTheWallpaperGridStandsUnderItsTextAsAWideControlDoes(t *testing.T) {
 	under := func(path string, w widget.Widget) int {
 		for _, r := range win.page.rows {
 			if r.path == path {
-				desc := treetest.LabelReading(t, r, r.Description()).Bounds()
+				desc := treetest.LabelReading(t, r.widget(), r.root.Description()).Bounds()
 				return boundsOf(w).Y - (desc.Y + desc.H)
 			}
 		}
 		t.Fatalf("the page shows no %s row", path)
 		return 0
 	}
-	grid := treetest.First[*wallpaperGrid](t, win.page)
+	grid := firstPart[*wallpaperGrid](t, win.page)
 	var cards *choiceCards
-	for _, c := range treetest.All[*choiceCards](win.page) {
-		if shown(c) && len(c.cards) == len(fitPictures) {
+	for _, c := range partsIn[*choiceCards](win.page) {
+		if shown(c.widget()) && len(c.cards) == len(fitPictures) {
 			cards = c
 			break
 		}
@@ -95,7 +95,7 @@ func TestTheWallpaperGridStandsUnderItsTextAsAWideControlDoes(t *testing.T) {
 	if cards == nil {
 		t.Fatal("the page shows no Scaling cards")
 	}
-	if g, c := under("wallpaper.wallpaper", grid.under), under("wallpaper.fit-mode", cards); g != c {
+	if g, c := under("wallpaper.wallpaper", grid.under), under("wallpaper.fit-mode", cards.widget()); g != c {
 		t.Errorf("the grid stands %dpx under its row's description, Scaling's cards %dpx", g, c)
 	}
 }

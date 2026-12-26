@@ -82,10 +82,10 @@ func (p *settingsPage) showSections() {
 			if d.governing == nil {
 				continue
 			}
-			d.row.SetVisible(p.inEffect(d.row))
+			d.row.root.SetVisible(p.inEffect(d.row))
 			continue
 		}
-		d.row.SetEnabled(d.holds())
+		d.row.root.SetEnabled(d.holds())
 	}
 }
 

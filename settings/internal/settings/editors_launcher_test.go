@@ -17,7 +17,7 @@ const (
 
 func cardsAt(t *testing.T, k *kit, page, path string) *cardList {
 	t.Helper()
-	c, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*cardList)
+	c, ok := partAt[*cardList](fieldControl(k, k.store, pageRow(t, page, path)).widget())
 	if !ok {
 		t.Fatalf("%s is not edited as cards", path)
 	}
@@ -32,7 +32,7 @@ func TestQuickLinksAreCardsAndKeepTheirValuesUntouched(t *testing.T) {
 	if len(c.cards) != 1 || !reflect.DeepEqual(k.store.value(quicklinksPath), before) {
 		t.Fatalf("%d cards; stored %v, was %v", len(c.cards), k.store.value(quicklinksPath), before)
 	}
-	if _, ok := c.cards[0].controls[0].(*labelBuilder); !ok {
+	if _, ok := partAt[*labelBuilder](c.cards[0].controls[0].widget()); !ok {
 		t.Errorf("the address is a %T, not the builder offering {query}", c.cards[0].controls[0])
 	}
 	if err := c.fieldSlot(0, "keyword").set("hub"); err != nil {
@@ -65,11 +65,11 @@ func TestANewQuickLinkIsWrittenOnceNamed(t *testing.T) {
 func TestASnippetKeepsItsLinesAndIsEditedInAnArea(t *testing.T) {
 	k := testKit(t, "launcher:\n  search:\n    snippets:\n      - name: Sign-off\n        text: \"Regards,\\nAda\"\n")
 	c := cardsAt(t, k, "launcher-modes", snippetsPath)
-	area, ok := c.cards[0].controls[0].(*liveTextArea)
-	if !ok || area.Text() != "Regards,\nAda" {
-		t.Fatalf("the text is a %T holding %q", c.cards[0].controls[0], area.Text())
+	area, ok := partAt[*liveTextArea](c.cards[0].controls[0].widget())
+	if !ok || area.root.Text() != "Regards,\nAda" {
+		t.Fatalf("the text is a %T holding %q", c.cards[0].controls[0], area.root.Text())
 	}
-	area.SetText("Best,\nAda")
+	area.root.SetText("Best,\nAda")
 	want := []any{map[string]any{"name": "Sign-off", "text": "Best,\nAda", "keyword": "", "folder": ""}}
 	if got := k.store.value(snippetsPath); !reflect.DeepEqual(got, want) {
 		t.Errorf("stored %v, want %v", got, want)
@@ -83,11 +83,11 @@ func TestAFocusProfilesAppsArePickedAsAppsAndItsPeopleKeptAsTyped(t *testing.T) 
 	if len(c.cards) != 1 || !reflect.DeepEqual(k.store.value(focusProfilesPath), before) {
 		t.Fatalf("%d cards; stored %v, was %v", len(c.cards), k.store.value(focusProfilesPath), before)
 	}
-	blocked, ok := c.cards[0].controls[0].(*appIDStrip)
+	blocked, ok := partAt[*appIDStrip](c.cards[0].controls[0].widget())
 	if !ok || !slices.Equal(blocked.slot.shown(), []string{"slack"}) {
 		t.Fatalf("the blocked apps are a %T, not a strip of the apps", c.cards[0].controls[0])
 	}
-	if _, ok := c.cards[0].controls[1].(*appIDStrip); !ok {
+	if _, ok := partAt[*appIDStrip](c.cards[0].controls[1].widget()); !ok {
 		t.Fatalf("the apps let through are a %T, not a strip of the apps", c.cards[0].controls[1])
 	}
 	blocked.slot.commit(blocked, []string{"slack", "org.telegram.desktop"})
@@ -114,7 +114,7 @@ func TestANewFocusProfileIsWrittenOnceNamed(t *testing.T) {
 
 func negateChar(t *testing.T, k *kit) *choiceControl {
 	t.Helper()
-	c, ok := fieldControl(k, k.store, pageRow(t, "launcher", "launcher.negate-char")).(*choiceControl)
+	c, ok := partAt[*choiceControl](fieldControl(k, k.store, pageRow(t, "launcher", "launcher.negate-char")).widget())
 	if !ok {
 		t.Fatal("the negation character is not picked from a list")
 	}
@@ -151,7 +151,7 @@ func TestANegationCharacterOutsideTheThreeIsKeptAndShown(t *testing.T) {
 
 func fileExclude(t *testing.T, k *kit) *nameChips {
 	t.Helper()
-	c, ok := fieldControl(k, k.store, pageRow(t, "launcher-modes", "launcher.search.file-exclude")).(*nameChips)
+	c, ok := partAt[*nameChips](fieldControl(k, k.store, pageRow(t, "launcher-modes", "launcher.search.file-exclude")).widget())
 	if !ok {
 		t.Fatal("the skipped folders are not chips")
 	}

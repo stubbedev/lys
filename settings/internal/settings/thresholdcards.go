@@ -26,17 +26,18 @@ var thresholdList = func(r *rowSpec) {
 }
 
 type thresholdEditor struct {
-	*widget.Box
+	onBox
 	bar   *thresholdBar
 	cards *cardList
 }
 
 func newThresholdEditor(k *kit, s slot[[]map[string]any], levels *levelBands) *thresholdEditor {
-	e := &thresholdEditor{Box: gapBox(widget.Column)}
+	e := &thresholdEditor{}
+	e.root = rootBox{gapBox(widget.Column), owned{e}}
 	e.bar = newThresholdBar(k, s.then(func() { e.cards.refresh() }), levels)
 	e.cards = newCardList(k, s.then(func() { e.bar.refresh() }), thresholdCards)
-	e.Append(e.bar, false)
-	e.Append(e.cards, false)
+	e.root.Append(e.bar, false)
+	e.root.Append(e.cards.widget(), false)
 	return e
 }
 

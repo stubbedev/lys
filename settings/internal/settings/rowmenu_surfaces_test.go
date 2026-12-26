@@ -29,7 +29,7 @@ func labels(items []widget.MenuItem) []string {
 
 func rowTitled(t *testing.T, root widget.Widget, title string) *settingRow {
 	t.Helper()
-	for _, r := range treetest.All[*settingRow](root) {
+	for _, r := range partsIn[*settingRow](root) {
 		if r.Title() == title {
 			return r
 		}
@@ -48,12 +48,12 @@ func TestAPageLinkOpensItsPageFromItsMenuTheMenuKeyAndALongPress(t *testing.T) {
 		t.Fatal("no link to the keyboard page")
 	}
 	plain := k.row("Plain", "")
-	root, host := rowGroup(link, plain)
+	root, host := rowGroup(link.widget(), plain)
 	want := []menuEntry{{locale.T().Get("settings-row-open"), true}}
 
-	rightClick(root, link.Item)
-	menuKey(t, root, link)
-	if !longPress(root, link.Item) {
+	rightClick(root, link.root.Item)
+	menuKey(t, root, link.widget())
+	if !longPress(root, link.root.Item) {
 		t.Fatal("a long press on the link took no menu")
 	}
 	for i := range 3 {
@@ -81,7 +81,7 @@ func TestASearchResultOpensItsSettingFromItsMenu(t *testing.T) {
 	w.focus = func(widget.Widget) {}
 	searchFor(t, w.search, "tearing mode")
 	w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight})
-	items := w.results.rows()[0].menuItems()
+	items := w.results.rows()[0].root.menuItems()
 	if got, want := labels(items), []string{locale.T().Get("settings-row-open")}; !slices.Equal(got, want) {
 		t.Fatalf("a search result offers %q, want %q", got, want)
 	}
@@ -121,8 +121,8 @@ func TestPictureCardsOfferEachChoiceAsARadioEntry(t *testing.T) {
 	const path = "styling.appearance"
 	k := testKit(t, "")
 	row := newFieldRow(k, k.store, field(path, pictureChoice(appearancePictures)))
-	cards := row.ctl.(*choiceCards)
-	root, host := rowGroup(row)
+	cards := mustPartAt[*choiceCards](row.ctl.widget())
+	root, host := rowGroup(row.widget())
 	rightClick(root, cards.cards[0])
 	items := lastMenu(t, host, 1)
 	if len(items) <= len(cards.cards) {
@@ -147,12 +147,12 @@ func TestPictureCardsOfferEachChoiceAsARadioEntry(t *testing.T) {
 func TestAGridCellsMenuResetsThatCellAlone(t *testing.T) {
 	const m = "modules.network"
 	k := testKit(t, "")
-	g := fieldControl(k, k.store, pageRow(t, "network", m+".wifi-disabled-icon")).(*cellGrid)
+	g := mustPartAt[*cellGrid](fieldControl(k, k.store, pageRow(t, "network", m+".wifi-disabled-icon")).widget())
 	root, host := hosted(g)
 	cell := g.cells[1]
 	reset := locale.T().Get("settings-reset-setting")
 
-	rightClick(root, cell.ctl.(widget.Boundser))
+	rightClick(root, cell.ctl.widget().(widget.Boundser))
 	if got, want := menuEntries(lastMenu(t, host, 1)), []menuEntry{{reset, false}}; !slices.Equal(got, want) {
 		t.Fatalf("a cell at its default offers %v, want %v", got, want)
 	}
@@ -160,7 +160,7 @@ func TestAGridCellsMenuResetsThatCellAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.refresh()
-	rightClick(root, cell.ctl.(widget.Boundser))
+	rightClick(root, cell.ctl.widget().(widget.Boundser))
 	items := lastMenu(t, host, 2)
 	if got, want := menuEntries(items), []menuEntry{{reset, true}}; !slices.Equal(got, want) {
 		t.Fatalf("a changed cell offers %v, want %v", got, want)
@@ -185,7 +185,7 @@ func TestACardsHeaderOffersItsButtonsAndSwitch(t *testing.T) {
 	k := testKit(t, "")
 	_ = k.store.set(path, []any{map[string]any{"name": "discord"}})
 	c := cardListFor(t, k, k.store, field(path, trayOverrideList))
-	root, host := hosted(c)
+	root, host := hosted(c.widget())
 	header := c.cards[0].root.Children()[0].(*commandBox)
 	removeLabel := locale.T().Get("settings-list-remove")
 	i := slices.IndexFunc(header.Children(), func(w widget.Widget) bool { return widget.Describe(w).Name == removeLabel })
@@ -208,16 +208,16 @@ func TestACardsHeaderOffersItsButtonsAndSwitch(t *testing.T) {
 
 func TestAPaletteColoursMenuResetsItWhileItIsOverridden(t *testing.T) {
 	k, w, _, _ := wmKit(t, "")
-	p := fieldControl(k, w, wmPaletteRow()).(*paletteGrid)
-	root, host := hosted(p)
+	p := mustPartAt[*paletteGrid](fieldControl(k, w, wmPaletteRow()).widget())
+	root, host := hosted(p.widget())
 	label := locale.T().Get("wm-palette-reset")
-	red := func() widget.Boundser { return paletteSwatch(t, p, "red") }
+	red := func() widget.Boundser { return &paletteSwatch(t, p, "red").root }
 
 	rightClick(root, red())
 	if got, want := menuEntries(lastMenu(t, host, 1)), []menuEntry{{label, false}}; !slices.Equal(got, want) {
 		t.Fatalf("a built-in colour offers %v, want %v", got, want)
 	}
-	paletteSwatch(t, p, "red").OnColorSet(render.RGBA(0, 255, 0, 255))
+	paletteSwatch(t, p, "red").root.OnColorSet(render.RGBA(0, 255, 0, 255))
 	rightClick(root, red())
 	items := lastMenu(t, host, 2)
 	if got, want := menuEntries(items), []menuEntry{{label, true}}; !slices.Equal(got, want) {
@@ -233,7 +233,7 @@ func TestAnEnumSetsRowOffersItsMovesAndItsSwitch(t *testing.T) {
 	k := testKit(t, "")
 	var stored any = []any{"close"}
 	c := newEnumSet(k, slotOf[[]string](memoryPlace(&stored, nil)), windowButtons)
-	root, host := hosted(c)
+	root, host := hosted(c.widget())
 	tr := locale.T()
 	rightClick(root, c.switches["close"])
 	items := lastMenu(t, host, 1)
@@ -253,9 +253,9 @@ func TestAnEnumSetsRowOffersItsMovesAndItsSwitch(t *testing.T) {
 func TestAnAlertSoundsRowChoosesAndPlaysItFromItsMenu(t *testing.T) {
 	k := testKit(t, "")
 	e := alertList(t, k, "bell", "message-new-instant")
-	root, host := hosted(e)
+	root, host := hosted(e.widget())
 	name := soundLabel("bell")
-	row := rowTitled(t, e, name)
+	row := rowTitled(t, e.widget(), name)
 	rightClick(root, row.Item)
 	items := lastMenu(t, host, 1)
 	if got, want := labels(items), []string{name, locale.T().Get("settings-sound-alert-play") + ": " + name}; !slices.Equal(got, want) {
@@ -276,7 +276,8 @@ func TestUserRowsOfferTheAccountCommands(t *testing.T) {
 	k.pickers = pickers
 	self := accounts.Account{Name: "alice", UID: 1000, FullName: "Alice"}
 	bob := accounts.Account{Name: "bob", UID: 1001, FullName: "Bob"}
-	p := &usersPanel{Box: gapBox(widget.Column), k: k, self: &self, admin: gapBox(widget.Column)}
+	p := &usersPanel{k: k, self: &self, admin: gapBox(widget.Column)}
+	p.root = rootBox{gapBox(widget.Column), owned{p}}
 	p.showAdmin(otherUsersListing{users: []accounts.Account{self, bob}})
 	root, host := hosted(p.admin)
 	tr := locale.T()

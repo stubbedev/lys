@@ -15,7 +15,7 @@ func trayItemsWith(t *testing.T, yaml string, l trayListing) (*kit, *trayItemsLi
 	t.Helper()
 	k := testKit(t, yaml)
 	k.trayItems = func() trayListing { return l }
-	c, ok := fieldControl(k, k.store, pageRow(t, "systray", trayBlacklistPath)).(*trayItemsList)
+	c, ok := partAt[*trayItemsList](fieldControl(k, k.store, pageRow(t, "systray", trayBlacklistPath)).widget())
 	if !ok {
 		t.Fatal("the systray page does not open on the running items")
 	}
@@ -29,11 +29,11 @@ var discordAndSteam = trayListing{items: []trayItem{
 
 func TestTheRunningTrayItemsAreListedAndASwitchHidesOne(t *testing.T) {
 	k, c := trayItemsWith(t, "", discordAndSteam)
-	labels := treetest.Labels(c)
+	labels := treetest.Labels(c.widget())
 	if d, s := slices.Index(labels, "Discord"), slices.Index(labels, "Steam"); d < 0 || s < d {
 		t.Fatalf("the rows read %q, want Discord then Steam", labels)
 	}
-	switches := treetest.All[*widget.Switch](c)
+	switches := treetest.All[*widget.Switch](c.widget())
 	if len(switches) != 2 || !switches[0].On() || !switches[1].On() {
 		t.Fatalf("%d switches, want two on", len(switches))
 	}
@@ -41,7 +41,7 @@ func TestTheRunningTrayItemsAreListedAndASwitchHidesOne(t *testing.T) {
 	if got := k.store.value(trayBlacklistPath); !slices.Equal(got.([]any), []any{"com.discord.Discord"}) {
 		t.Fatalf("hiding Discord stored %v, want its exact id", got)
 	}
-	switches = treetest.All[*widget.Switch](c)
+	switches = treetest.All[*widget.Switch](c.widget())
 	switches[0].Toggle()
 	if got, _ := k.store.value(trayBlacklistPath).([]any); len(got) != 0 {
 		t.Errorf("showing Discord again left %v", got)
@@ -50,14 +50,14 @@ func TestTheRunningTrayItemsAreListedAndASwitchHidesOne(t *testing.T) {
 
 func TestATrayItemHiddenByAPatternSaysSoAndKeepsItsSwitch(t *testing.T) {
 	k, c := trayItemsWith(t, "modules:\n  systray:\n    blacklist: ['*discord*']\n", discordAndSteam)
-	sw := treetest.All[*widget.Switch](c)[0]
+	sw := treetest.All[*widget.Switch](c.widget())[0]
 	if sw.On() || sw.Enabled() {
 		t.Fatalf("Discord under *discord*: switch on %v, enabled %v; want off and fixed", sw.On(), sw.Enabled())
 	}
-	if !slices.ContainsFunc(treetest.Labels(c), func(l string) bool { return strings.Contains(l, "*discord*") }) {
-		t.Errorf("the row does not name the pattern: %q", treetest.Labels(c))
+	if !slices.ContainsFunc(treetest.Labels(c.widget()), func(l string) bool { return strings.Contains(l, "*discord*") }) {
+		t.Errorf("the row does not name the pattern: %q", treetest.Labels(c.widget()))
 	}
-	if steam := treetest.All[*widget.Switch](c)[1]; !steam.On() || !steam.Enabled() {
+	if steam := treetest.All[*widget.Switch](c.widget())[1]; !steam.On() || !steam.Enabled() {
 		t.Error("Steam, which no pattern names, is not shown")
 	}
 	if got := k.store.value(trayBlacklistPath).([]any); !slices.Equal(got, []any{"*discord*"}) {
@@ -88,10 +88,10 @@ func TestATrayItemsIconIsAnOverrideForItsExactID(t *testing.T) {
 func TestATrayThatCannotBeReadSaysWhy(t *testing.T) {
 	_, c := trayItemsWith(t, "", trayListing{err: errors.New("read the items registered with org.kde.StatusNotifierWatcher: no owner")})
 	tr := locale.T()
-	if st := c.state; st.kind != stateUnavailable || st.Title() != tr.Get("settings-tray-items-unreadable") || !strings.Contains(st.detail.Text(), "no owner") || st.detail.Visible() {
-		t.Errorf("an unreadable tray shows %v %q over %q (open %v)", st.kind, st.Title(), st.detail.Text(), st.detail.Visible())
+	if st := c.state; st.kind != stateUnavailable || st.root.Title() != tr.Get("settings-tray-items-unreadable") || !strings.Contains(st.detail.Text(), "no owner") || st.detail.Visible() {
+		t.Errorf("an unreadable tray shows %v %q over %q (open %v)", st.kind, st.root.Title(), st.detail.Text(), st.detail.Visible())
 	}
-	if slices.Contains(treetest.Labels(c), tr.Get("settings-tray-items-none")) {
+	if slices.Contains(treetest.Labels(c.widget()), tr.Get("settings-tray-items-none")) {
 		t.Error("an unreadable tray says it holds nothing")
 	}
 }

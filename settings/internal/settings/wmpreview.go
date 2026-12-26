@@ -387,7 +387,7 @@ func backdrop(cv *render.Canvas, l windowLook, f windowFocus, inner render.Filte
 // wallpaper, decorated as lys-wm's draft values say; a value it cannot
 // draw takes the drawing's place with what it is.
 type windowPreview struct {
-	*widget.Box
+	onBox
 	k     *kit
 	area  *widget.DrawingArea
 	state *widget.Label
@@ -396,9 +396,10 @@ type windowPreview struct {
 }
 
 func newWindowPreview(k *kit) widget.Widget {
-	p := &windowPreview{Box: widget.NewBox(widget.Column, 0, 0), k: k}
-	p.AddClass("settings-live-preview")
-	p.SetAccessibleName(locale.T().Get("wm-preview-windows"))
+	p := &windowPreview{k: k}
+	p.root = rootBox{widget.NewBox(widget.Column, 0, 0), owned{p}}
+	p.root.AddClass("settings-live-preview")
+	p.root.SetAccessibleName(locale.T().Get("wm-preview-windows"))
 	p.area = widget.NewDrawingArea(0, windowPreviewH)
 	bd := k.backdropFor(p.area)
 	p.area.OnDraw = func(cv *render.Canvas, r render.Rect) {
@@ -409,10 +410,10 @@ func newWindowPreview(k *kit) widget.Widget {
 	}
 	p.state = k.note("", "settings-preview-state")
 	p.state.SetAlignment(render.AlignCenter)
-	p.Append(p.area, false)
-	p.Append(p.state, false)
+	p.root.Append(p.area, false)
+	p.root.Append(p.state, false)
 	p.configChanged()
-	return p
+	return p.widget()
 }
 
 func (p *windowPreview) configChanged() {

@@ -24,16 +24,17 @@ func cyclingReveal(path string, rows ...rowSpec) rowSpec {
 // cyclingOptions holds the nested rows, in effect while the slot's text
 // is not empty.
 type cyclingOptions struct {
-	*widget.Box
+	onBox
 	slot slot[string]
 	rows []*fieldRow
 }
 
 func newCyclingOptions(k *kit, s slot[string], specs []rowSpec) *cyclingOptions {
-	g := &cyclingOptions{Box: widget.NewBox(widget.Column, 0, 0), slot: s}
+	g := &cyclingOptions{slot: s}
+	g.root = rootBox{widget.NewBox(widget.Column, 0, 0), owned{g}}
 	for _, rs := range specs {
 		row := newFieldRow(k, k.store, rs)
-		g.Append(row, false)
+		g.root.Append(row.widget(), false)
 		g.rows = append(g.rows, row)
 	}
 	return g

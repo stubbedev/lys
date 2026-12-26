@@ -42,7 +42,7 @@ var webEngines = []webEngine{
 }
 
 type webEngineEditor struct {
-	*widget.Box
+	onBox
 	k       *kit
 	name    slot[string]
 	url     slot[string]
@@ -69,8 +69,9 @@ func newWebEngineEditor(k *kit, name, url slot[string]) *webEngineEditor {
 		labels = append(labels, e.name)
 	}
 	labels = append(labels, t.Get("settings-web-engine-custom"))
-	e := &webEngineEditor{Box: gapBox(widget.Column), k: k, name: name, url: url}
-	e.AddClass("web-engine-editor")
+	e := &webEngineEditor{k: k, name: name, url: url}
+	e.root = rootBox{gapBox(widget.Column), owned{e}}
+	e.root.AddClass("web-engine-editor")
 	e.pick = widget.NewDropdown(widget.TextFace{Font: k.face, Px: k.textPx()}, labels, 0)
 	e.pick.SetAccessibleName(t.Get("settings-web-engine-pick"))
 	e.pick.OnSelect = e.choose
@@ -80,10 +81,10 @@ func newWebEngineEditor(k *kit, name, url slot[string]) *webEngineEditor {
 		label, hint string
 	}{{name, "settings-web-engine-name", "Searx"}, {url, "settings-web-engine-url", "https://example.org/search?q={query}"}} {
 		in := newLiveText(k, f.s, f.hint)
-		in.SetAccessibleName(t.Get(f.label))
+		in.root.SetAccessibleName(t.Get(f.label))
 		line := gapBox(widget.Row)
 		line.AppendAligned(k.label(t.Get(f.label), cardFormClasses.label, css.Caption), false, widget.AlignCenter)
-		line.Append(in, true)
+		line.Append(in.widget(), true)
 		e.custom.Append(line, false)
 		e.inputs = append(e.inputs, in)
 	}
@@ -92,8 +93,8 @@ func newWebEngineEditor(k *kit, name, url slot[string]) *webEngineEditor {
 	e.problem = k.inlineState()
 	e.custom.AppendAligned(k.secondaryButton(t.Get("settings-web-engine-test"), e.test), false, widget.AlignStart)
 	e.custom.Append(e.tried, false)
-	e.custom.Append(e.problem, false)
-	e.Append(e.pick, false)
+	e.custom.Append(e.problem.widget(), false)
+	e.root.Append(e.pick, false)
 	e.refresh()
 	return e
 }

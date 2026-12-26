@@ -40,7 +40,7 @@ func TestAddingAModuleAppendsItToTheEveryMonitorLayout(t *testing.T) {
 func TestABarItemPageSaysWhetherItIsInTheBarAndAddsIt(t *testing.T) {
 	k := testKit(t, "bar:\n  layout:\n    - monitor: \"*\"\n      right: [clock]\n")
 	lead := newPlacementRow(k, only(config.ModuleWeather))
-	add := treetest.Button(t, lead, locale.T().Get("settings-bar-placement-add"))
+	add := treetest.Button(t, lead.widget(), locale.T().Get("settings-bar-placement-add"))
 	if !add.Visible() {
 		t.Fatal("a module outside the bar offers no add")
 	}
@@ -48,11 +48,11 @@ func TestABarItemPageSaysWhetherItIsInTheBarAndAddsIt(t *testing.T) {
 	if !layoutsHold(k.store.svc.Config().Bar.Layout, config.ModuleWeather) {
 		t.Fatal("add did not put the module in the bar")
 	}
-	if add.Visible() || !containsLabel(lead, locale.T().Get("settings-bar-placement-present")) {
+	if add.Visible() || !containsLabel(lead.widget(), locale.T().Get("settings-bar-placement-present")) {
 		t.Error("after adding, the page still offers to add it")
 	}
 	in := newPlacementRow(k, only(config.ModuleClock))
-	if treetest.Button(t, in, locale.T().Get("settings-bar-placement-add")).Visible() {
+	if treetest.Button(t, in.widget(), locale.T().Get("settings-bar-placement-add")).Visible() {
 		t.Error("a module in the bar offers to add it again")
 	}
 }
@@ -80,7 +80,7 @@ func TestAModuleInTheBarOffersTheBarPage(t *testing.T) {
 	var opened []string
 	k.openPage = func(id string) { opened = append(opened, id) }
 	p := newPlacementRow(k, only(config.ModuleWeather))
-	arrange := treetest.Button(t, p, locale.T().Get("settings-bar-placement-arrange"))
+	arrange := treetest.Button(t, p.widget(), locale.T().Get("settings-bar-placement-arrange"))
 	if arrange.Visible() {
 		t.Fatal("a module outside the bar offers to arrange the bar")
 	}
@@ -124,14 +124,14 @@ func TestABarItemPagesPlacementEndsOnTheControlEdge(t *testing.T) {
 	for _, spec := range barItemPages() {
 		win.show(spec.id)
 		layOut(win, windowWidth)
-		heads := treetest.All[*barItemHead](win.page)
+		heads := partsIn[*barItemHead](win.page)
 		if len(heads) != 1 {
 			continue
 		}
 		edge := -1
 		for _, r := range win.page.rows {
-			if shown(r) {
-				b := boundsOf(r.ctl)
+			if shown(r.widget()) {
+				b := boundsOf(r.ctl.widget())
 				edge = b.X + b.W
 				break
 			}

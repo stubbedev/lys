@@ -97,7 +97,7 @@ var screenshotNameRow rowOpt = func(r *rowSpec) {
 }
 
 type filenameEditor struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slot    slot[string]
 	dir     slot[string]
@@ -130,7 +130,8 @@ func counterLabels() []string {
 
 func newFilenameEditor(k *kit, s, dir slot[string], custom *labelBuilder) *filenameEditor {
 	t := locale.T()
-	e := &filenameEditor{Box: gapBox(widget.Column), k: k, slot: s, dir: dir, custom: custom}
+	e := &filenameEditor{k: k, slot: s, dir: dir, custom: custom}
+	e.root = rootBox{gapBox(widget.Column), owned{e}}
 	e.prefix = k.entry()
 	e.prefix.SetAccessibleName(t.Get("settings-filename-prefix"))
 	e.prefix.SetPlaceholder(t.Get("settings-filename-prefix-placeholder"))
@@ -157,12 +158,12 @@ func newFilenameEditor(k *kit, s, dir slot[string], custom *labelBuilder) *filen
 	e.path = k.note("", "format-preview")
 	e.notice = k.note(t.Get("settings-filename-custom-notice"), "format-preview")
 	e.toggle = k.textModeToggle(func(bool) { e.refresh() })
-	e.Append(e.simple, false)
-	e.Append(e.problem, false)
-	e.Append(e.path, false)
-	e.Append(e.notice, false)
-	e.AppendAligned(e.toggle, false, widget.AlignStart)
-	e.Append(e.custom, false)
+	e.root.Append(e.simple, false)
+	e.root.Append(e.problem, false)
+	e.root.Append(e.path, false)
+	e.root.Append(e.notice, false)
+	e.root.AppendAligned(e.toggle.widget(), false, widget.AlignStart)
+	e.root.Append(e.custom.widget(), false)
 	e.refresh()
 	return e
 }
@@ -212,8 +213,8 @@ func (e *filenameEditor) refresh() {
 	}
 	e.simple.SetVisible(simple)
 	e.notice.SetVisible(!simple)
-	e.toggle.SetVisible(simple)
-	e.custom.SetVisible(!simple || e.toggle.isOn())
+	e.toggle.root.SetVisible(simple)
+	e.custom.root.SetVisible(!simple || e.toggle.isOn())
 	name, err := renderScreenshotName(format)
 	e.path.SetVisible(err == nil)
 	full := filepath.Join(config.ScreenshotDirectory(e.dir.shown(), e.k.host.env), name)
@@ -225,5 +226,5 @@ func (e *filenameEditor) refresh() {
 		key = "settings-filename-path-numbered"
 	}
 	e.path.SetText(t.Get(key, i18n.Str("path", full)))
-	e.custom.refresh()
+	e.custom.parts.refresh()
 }

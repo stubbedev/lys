@@ -62,7 +62,7 @@ func TestAnEnumSetFollowsAnOutsideChangeAndARefusal(t *testing.T) {
 
 func TestTheDashboardSessionButtonsAreAnEnumSet(t *testing.T) {
 	k := testKit(t, "")
-	if _, ok := fieldControl(k, k.store, pageRow(t, "dashboard", "modules.dashboard.user-session.actions")).(*enumSet); !ok {
+	if _, ok := partAt[*enumSet](fieldControl(k, k.store, pageRow(t, "dashboard", "modules.dashboard.user-session.actions")).widget()); !ok {
 		t.Error("the session buttons are not switched and ordered")
 	}
 }
@@ -71,13 +71,13 @@ func TestEnumChipsKeepTheEnumsOrder(t *testing.T) {
 	k := testKit(t, "")
 	var stored any = []any{"maximize"}
 	c := newEnumChips(k, slotOf[[]string](memoryPlace(&stored, nil)), windowButtons, 1)
-	pressChip(c.ChoiceChips, 0)
+	pressChip(c.root.ChoiceChips, 0)
 	if got := stored.([]any); !slices.Equal(got, []any{"close", "maximize"}) {
 		t.Errorf("choosing close stored %v, want the enum's order", got)
 	}
 	stored = []any{"minimize"}
 	c.refresh()
-	if !slices.Equal(c.Checked(), []int{1}) {
+	if !slices.Equal(c.root.Checked(), []int{1}) {
 		t.Error("the chips do not follow an outside change")
 	}
 }
@@ -86,15 +86,15 @@ func TestEnumChipsHoldTheLastChoiceTheListNeeds(t *testing.T) {
 	k := testKit(t, "")
 	var stored any = []any{"close", "minimize"}
 	c := newEnumChips(k, slotOf[[]string](memoryPlace(&stored, nil)), windowButtons, 1)
-	if !widget.IsEnabled(c.Chip(0)) || !widget.IsEnabled(c.Chip(2)) {
+	if !widget.IsEnabled(c.root.Chip(0)) || !widget.IsEnabled(c.root.Chip(2)) {
 		t.Fatal("a chip is held with two chosen")
 	}
-	pressChip(c.ChoiceChips, 0)
-	if widget.IsEnabled(c.Chip(1)) || !widget.IsEnabled(c.Chip(0)) || !widget.IsEnabled(c.Chip(2)) {
-		t.Errorf("with one left the last is enabled %v, the others %v %v", widget.IsEnabled(c.Chip(1)), widget.IsEnabled(c.Chip(0)), widget.IsEnabled(c.Chip(2)))
+	pressChip(c.root.ChoiceChips, 0)
+	if widget.IsEnabled(c.root.Chip(1)) || !widget.IsEnabled(c.root.Chip(0)) || !widget.IsEnabled(c.root.Chip(2)) {
+		t.Errorf("with one left the last is enabled %v, the others %v %v", widget.IsEnabled(c.root.Chip(1)), widget.IsEnabled(c.root.Chip(0)), widget.IsEnabled(c.root.Chip(2)))
 	}
-	pressChip(c.ChoiceChips, 2)
-	if !widget.IsEnabled(c.Chip(1)) {
+	pressChip(c.root.ChoiceChips, 2)
+	if !widget.IsEnabled(c.root.Chip(1)) {
 		t.Error("the chip stays held with two chosen again")
 	}
 }
@@ -108,7 +108,7 @@ func TestSessionActionsBadgeACustomOrderOnlyWhileItDiffers(t *testing.T) {
 	k := testKit(t, "")
 	p := layoutPage(t, k, "dashboard")
 	r := rowOf(t, p, path)
-	c := treetest.All[*enumSet](r)[0]
+	c := partsIn[*enumSet](r.widget())[0]
 	first := c.order[0]
 	c.move(first, 1)
 	p.refresh()
@@ -133,15 +133,15 @@ func TestAnOrderedSetsSwitchesEndOnTheControlEdge(t *testing.T) {
 	for _, id := range []string{"control-center", "dashboard"} {
 		t.Run(id, func(t *testing.T) {
 			win := laidOutPage(t, "", id, windowWidth)
-			set := treetest.First[*enumSet](t, win.page)
-			edge := set.Bounds().X + set.Bounds().W
+			set := firstPart[*enumSet](t, win.page)
+			edge := set.root.Bounds().X + set.root.Bounds().W
 			for v, sw := range set.switches {
 				b := sw.Bounds()
 				if b.X+b.W != edge {
 					t.Errorf("%s's switch ends at x=%d, the control edge at %d", v, b.X+b.W, edge)
 				}
-				label := treetest.LabelReading(t, set, set.labels[v]).Bounds()
-				if label.X != set.Bounds().X || label.X+label.W > b.X {
+				label := treetest.LabelReading(t, set.widget(), set.labels[v]).Bounds()
+				if label.X != set.root.Bounds().X || label.X+label.W > b.X {
 					t.Errorf("%s's label at %v does not start the line ahead of its switch at %v", v, label, b)
 				}
 			}

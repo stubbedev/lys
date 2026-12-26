@@ -53,7 +53,7 @@ const (
 // control edge; the sample and why a family cannot load are the row's
 // detail, under its text.
 type fontEditor struct {
-	*widget.Box
+	onBox
 	k         *kit
 	slot      slot[string]
 	monospace bool
@@ -73,7 +73,8 @@ type loadedFamily struct {
 }
 
 func newFontEditor(k *kit, s slot[string], monospace bool) *fontEditor {
-	c := &fontEditor{Box: widget.NewBox(widget.Row, 0, 0), below: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, slot: s, monospace: monospace, unset: locale.T().Get("settings-choice-default")}
+	c := &fontEditor{below: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, slot: s, monospace: monospace, unset: locale.T().Get("settings-choice-default")}
+	c.root = rootBox{widget.NewBox(widget.Row, 0, 0), owned{c}}
 	menu := widget.NewBox(widget.Row, 0, 0)
 	menu.SetElement("menubutton")
 	menu.AddClass("font")
@@ -89,9 +90,9 @@ func newFontEditor(k *kit, s slot[string], monospace bool) *fontEditor {
 	c.sample = wrapped(k.label(locale.T().Get(sampleKey), "font-sample"))
 	c.sample.SetSizePx(fontSamplePx)
 	c.problem = k.inlineState()
-	c.AppendAligned(menu, false, widget.AlignCenter)
+	c.root.AppendAligned(menu, false, widget.AlignCenter)
 	c.below.Append(c.sample, false)
-	c.below.Append(c.problem, false)
+	c.below.Append(c.problem.widget(), false)
 	c.refresh()
 	return c
 }
@@ -329,7 +330,7 @@ func (p *searchPicker) filter(query string) {
 // picker's pick written as hex (rgba_to_hex: #rrggbb, #rrggbbaa with
 // alpha).
 type colorEditor struct {
-	*widget.ColorButton
+	onColorButton
 	slot slot[string]
 }
 
@@ -337,29 +338,31 @@ type colorEditor struct {
 // color the card itself is drawn in (Theme's Elevated) still reads,
 // not as an empty swatch.
 type hexColorEditor struct {
-	*widget.Box
+	onBox
 	button *colorEditor
 	hex    *widget.Label
 }
 
 func newHexColorEditor(k *kit, s slot[string]) *hexColorEditor {
-	c := &hexColorEditor{Box: gapBox(widget.Row), button: colorButton(k, s), hex: k.label("", css.Monospace, css.DimLabel)}
-	c.AppendAligned(c.hex, false, widget.AlignCenter)
-	c.AppendAligned(c.button, false, widget.AlignCenter)
+	c := &hexColorEditor{button: colorButton(k, s), hex: k.label("", css.Monospace, css.DimLabel)}
+	c.root = rootBox{gapBox(widget.Row), owned{c}}
+	c.root.AppendAligned(c.hex, false, widget.AlignCenter)
+	c.root.AppendAligned(c.button.widget(), false, widget.AlignCenter)
 	c.refresh()
 	return c
 }
 
 func (c *hexColorEditor) refresh() {
 	c.button.refresh()
-	c.hex.SetText(styling.HexRGBA(c.button.Color()))
+	c.hex.SetText(styling.HexRGBA(c.button.root.Color()))
 }
 
 // colorButton is the editor before it read its value: the color-value
 // control shows it only over a hex.
 func colorButton(k *kit, s slot[string]) *colorEditor {
-	c := &colorEditor{ColorButton: widget.NewColorButton(widget.TextFace{Font: k.face, Px: k.textPx()}, 0), slot: s}
-	c.OnColorSet = func(col render.Color) { c.slot.commit(c, styling.HexRGBA(col)) }
+	c := &colorEditor{slot: s}
+	c.root = rootColorButton{widget.NewColorButton(widget.TextFace{Font: k.face, Px: k.textPx()}, 0), owned{c}}
+	c.root.OnColorSet = func(col render.Color) { c.slot.commit(c, styling.HexRGBA(col)) }
 	return c
 }
 
@@ -372,7 +375,7 @@ func (c *colorEditor) refresh() {
 		c.slot.unread(fmt.Errorf("%q is no hex color", s))
 		return
 	}
-	c.SetColor(col)
+	c.root.SetColor(col)
 }
 
 // pathEntryChars is a path field's width in characters: every path row
@@ -387,7 +390,7 @@ const pathEntryChars = 12
 // the path ellipsized in the middle, its start and its file name, with
 // the whole path in the tooltip; focused it edits the full text.
 type fileEditor struct {
-	*widget.Box
+	onBox
 	entry  *text
 	browse *widget.Button
 }
@@ -407,23 +410,24 @@ func newFileEditor(k *kit, s slot[string]) *fileEditor { return newPathEditor(k,
 func newFolderEditor(k *kit, s slot[string]) *fileEditor { return newPathEditor(k, s, folderPaths) }
 
 func newPathEditor(k *kit, s slot[string], kind pathKind) *fileEditor {
-	c := &fileEditor{Box: gapBox(widget.Row), entry: newText(k, s, false)}
-	c.entry.SetWidthChars(pathEntryChars, pathEntryChars)
-	c.entry.SetEllipsize(widget.EllipsizeMiddle)
-	c.entry.SetPlaceholder(locale.T().Get(kind.placeholder))
-	edited := c.entry.OnChanged
-	c.entry.OnChanged = func(path string) {
+	c := &fileEditor{entry: newText(k, s, false)}
+	c.root = rootBox{gapBox(widget.Row), owned{c}}
+	c.entry.root.SetWidthChars(pathEntryChars, pathEntryChars)
+	c.entry.root.SetEllipsize(widget.EllipsizeMiddle)
+	c.entry.root.SetPlaceholder(locale.T().Get(kind.placeholder))
+	edited := c.entry.root.OnChanged
+	c.entry.root.OnChanged = func(path string) {
 		edited(path)
-		c.entry.SetTooltip(path)
+		c.entry.root.SetTooltip(path)
 	}
 	c.browse = kind.browse(k, func(file string) {
 		if s.set(file) == nil {
 			c.entry.badge.SetVisible(false)
 		}
 	})
-	c.AppendAligned(c.entry, false, widget.AlignCenter)
-	c.AppendAligned(c.browse, false, widget.AlignCenter)
-	c.entry.SetTooltip(c.entry.Text())
+	c.root.AppendAligned(c.entry.widget(), false, widget.AlignCenter)
+	c.root.AppendAligned(c.browse, false, widget.AlignCenter)
+	c.entry.root.SetTooltip(c.entry.root.Text())
 	return c
 }
 
@@ -436,15 +440,19 @@ func (c *fileEditor) refresh() { c.entry.refresh() }
 // stretched over the card's control column (controlFit).
 func (c *fileEditor) fit() widget.ItemControlFit { return widget.ItemControlNatural }
 
+func (c *fileEditor) marked() markable { return &c.root }
+
 type folderItem struct {
 	*fileEditor
 	value *string
 }
 
-func (f folderItem) itemValue() string { return *f.value }
+func (f *folderItem) itemValue() string { return *f.value }
 
 func folderItemOf(k *kit, path string, changed func() error) listItem[string] {
-	return folderItem{newFolderEditor(k, stringSlot(&path, changed)), &path}
+	item := &folderItem{fileEditor: newFolderEditor(k, stringSlot(&path, changed)), value: &path}
+	item.root.claim(item)
+	return item
 }
 
 var folderList rowOpt = func(r *rowSpec) {
@@ -516,7 +524,7 @@ func installedIconNames() []string {
 // iconEditor is a trigger showing the icon alone, its name in the
 // tooltip, that opens the searchable grid of the icons beneath it.
 type iconEditor struct {
-	*widget.Box
+	onBox
 	k      *kit
 	slot   slot[string]
 	btn    *widget.Button
@@ -526,12 +534,13 @@ type iconEditor struct {
 }
 
 func newIconEditor(k *kit, s slot[string]) *iconEditor {
-	c := &iconEditor{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s, cell: iconCell}
-	c.SetElement("menubutton")
-	c.AddClass("icon-picker-trigger")
+	c := &iconEditor{k: k, slot: s, cell: iconCell}
+	c.root = rootBox{widget.NewBox(widget.Row, 0, 0), owned{c}}
+	c.root.SetElement("menubutton")
+	c.root.AddClass("icon-picker-trigger")
 	c.icon = newIconPreview(symbolic.Image, 16)
 	c.btn = k.roleButton(rolePickerIcon, c.icon, c.open)
-	c.Append(c.btn, false)
+	c.root.Append(c.btn, false)
 	c.refresh()
 	return c
 }

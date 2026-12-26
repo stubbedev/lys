@@ -117,7 +117,7 @@ func TestThePicksShowWithWhatHappenedToThemAndOnlyTheSystemsAndYoursAreListed(t 
 		}
 	}
 	problems := map[string]*inlineState{}
-	for _, row := range treetest.All[*settingRow](s.rows) {
+	for _, row := range partsIn[*settingRow](s.rows) {
 		problems[row.Title()] = row.problem
 	}
 	for unit, want := range map[string]struct{ summary, cause string }{
@@ -174,14 +174,14 @@ func TestARefusedPickIsSaidAndAnUnreachableLysPowerOffersNothing(t *testing.T) {
 	f := &fakePausing{pickErr: errors.New("polkit does not authorize uid 1000")}
 	s := pausingOf(t, f)
 	s.set(sysUnit(t, "docker.service"), true)
-	if !s.problem.Visible() || s.problem.Text() != tr.Get("settings-power-pause-refused") || !strings.Contains(s.problem.detail.Text(), "polkit does not authorize uid 1000") {
+	if !s.problem.root.Visible() || s.problem.Text() != tr.Get("settings-power-pause-refused") || !strings.Contains(s.problem.detail.Text(), "polkit does not authorize uid 1000") {
 		t.Errorf("the problem reads %q", s.problem.Text())
 	}
 
 	down := &fakePausing{unreadable: errors.New("dev.stubbe.lys.Pause1 is not running")}
 	s = pausingOf(t, down)
-	if s.addRow.Visible() || !slices.Contains(treetest.Labels(s.rows), tr.Get("settings-power-pause-unavailable")) {
-		t.Errorf("unreachable: add shown %v, rows %q", s.addRow.Visible(), treetest.Labels(s.rows))
+	if s.addRow.root.Visible() || !slices.Contains(treetest.Labels(s.rows), tr.Get("settings-power-pause-unavailable")) {
+		t.Errorf("unreachable: add shown %v, rows %q", s.addRow.root.Visible(), treetest.Labels(s.rows))
 	}
 	if !slices.Contains(treetest.Labels(s.rows), "dev.stubbe.lys.Pause1 is not running") {
 		t.Error("the reason is not shown")

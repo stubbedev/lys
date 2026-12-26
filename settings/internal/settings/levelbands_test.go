@@ -14,7 +14,7 @@ import (
 func levelEditor(t *testing.T, yaml, page, path string) (*kit, *thresholdEditor) {
 	t.Helper()
 	k := testKit(t, yaml)
-	e := fieldControl(k, k.store, pageRow(t, page, path)).(*thresholdEditor)
+	e := mustPartAt[*thresholdEditor](fieldControl(k, k.store, pageRow(t, page, path)).widget())
 	e.bar.Arrange(render.Rect{W: 320, H: e.bar.barH() + levelRowH})
 	return k, e
 }

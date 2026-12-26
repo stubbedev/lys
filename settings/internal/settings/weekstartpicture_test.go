@@ -41,15 +41,15 @@ func TestFollowRegionsWeekPictureIsTheRegionsWeek(t *testing.T) {
 	}{{time.Monday, "monday"}, {time.Sunday, "sunday"}, {time.Saturday, "saturday"}} {
 		k := testKit(t, "")
 		k.region = func() (region.Prefs, error) { return region.Prefs{WeekStart: day.weekday}, nil }
-		h := fieldControl(k, k.store, pageRow(t, dateTimeID, "modules.clock.calendar-weekday-start")).(*regionHint)
-		c := h.inner.(*choiceCards)
+		h := mustPartAt[*regionHint](fieldControl(k, k.store, pageRow(t, dateTimeID, "modules.clock.calendar-weekday-start")).widget())
+		c := mustPartAt[*choiceCards](h.inner.widget())
 		if !bytes.Equal(weekPicture(t, c, "auto"), weekPicture(t, c, day.value)) {
 			t.Errorf("a region starting its weeks on %s draws Follow region unlike %s", day.weekday, day.value)
 		}
 	}
 	k := testKit(t, "")
 	k.region = func() (region.Prefs, error) { return region.Prefs{}, errors.New("no locale archive") }
-	c := fieldControl(k, k.store, pageRow(t, dateTimeID, "modules.clock.calendar-weekday-start")).(*regionHint).inner.(*choiceCards)
+	c := mustPartAt[*choiceCards](mustPartAt[*regionHint](fieldControl(k, k.store, pageRow(t, dateTimeID, "modules.clock.calendar-weekday-start")).widget()).inner.widget())
 	if weekPicture(t, c, "auto") != nil {
 		t.Error("an unreadable region still draws a week for Follow region")
 	}
@@ -63,15 +63,15 @@ func TestFollowRegionsWeekPictureIsTheRegionsWeek(t *testing.T) {
 // column beside the text.
 func TestTheWeekStartPicturesSpanTheCard(t *testing.T) {
 	win := laidOutPage(t, "", dateTimeID, 1000)
-	cards := treetest.All[*choiceCards](win.page)
+	cards := partsIn[*choiceCards](win.page)
 	if len(cards) != 1 {
 		t.Fatalf("%d picture choices on Date & Time", len(cards))
 	}
-	row := treetest.All[*fieldRow](win.page)[0]
-	title := treetest.LabelReading(t, row, row.Title())
+	row := partsIn[*fieldRow](win.page)[0]
+	title := treetest.LabelReading(t, row.widget(), row.root.Title())
 	c := cards[0]
-	if c.Bounds().X != title.Bounds().X {
-		t.Errorf("the pictures start at x %d, the row's title at %d", c.Bounds().X, title.Bounds().X)
+	if c.root.Bounds().X != title.Bounds().X {
+		t.Errorf("the pictures start at x %d, the row's title at %d", c.root.Bounds().X, title.Bounds().X)
 	}
 	if lines := cardLines(c); len(lines) != 1 {
 		t.Errorf("the pictures lie on %d lines, want one", len(lines))

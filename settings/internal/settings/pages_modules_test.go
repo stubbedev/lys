@@ -11,7 +11,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -104,16 +103,16 @@ func TestTheScreenshotPageGroupsWhatHappensAfterACapture(t *testing.T) {
 
 func TestTheSeparatorsThicknessSlidesOverOneToFourPixels(t *testing.T) {
 	k := testKit(t, "modules:\n  separator:\n    size: 6\n")
-	c, ok := fieldControl(k, k.store, pageRow(t, "separator", "modules.separator.size")).(*softRange)
+	c, ok := partAt[*softRange](fieldControl(k, k.store, pageRow(t, "separator", "modules.separator.size")).widget())
 	if !ok {
 		t.Fatal("the separator's thickness is not a pixel slider")
 	}
-	if c.number.Value() != 6 {
-		t.Errorf("a 6 px line reads %v in the number", c.number.Value())
+	if c.number.root.Value() != 6 {
+		t.Errorf("a 6 px line reads %v in the number", c.number.root.Value())
 	}
 	for v, want := range map[float64]float64{0: 1, 3: 3, 9: 4} {
-		c.Knob.SetValue(v)
-		if got := c.Knob.Value(); got != want {
+		c.root.Knob.SetValue(v)
+		if got := c.root.Knob.Value(); got != want {
 			t.Errorf("sliding to %v rests at %v, want %v", v, got, want)
 		}
 	}
@@ -163,18 +162,18 @@ func TestSearchFindsKeepAwakeByWhatItDoes(t *testing.T) {
 func TestMediaShowsThePlayerIconsOnlyForTheMappedIconType(t *testing.T) {
 	k := testKit(t, "modules:\n  media:\n    icon-type: default\n")
 	p := layoutPage(t, k, "media")
-	if _, ok := rowOf(t, p, "modules.media.icon-type").ctl.(*choiceCards); !ok {
+	if _, ok := partAt[*choiceCards](rowOf(t, p, "modules.media.icon-type").ctl.widget()); !ok {
 		t.Fatal("the media icon type is not chosen by picture")
 	}
-	if _, ok := rowOf(t, p, "modules.media.icon-name").ctl.(*cellGrid); !ok {
+	if _, ok := partAt[*cellGrid](rowOf(t, p, "modules.media.icon-name").ctl.widget()); !ok {
 		t.Fatal("the media icon and the spinning disc are not one grid of state icons")
 	}
 	mapped := rowOf(t, p, "modules.media.player-icons")
-	if mapped.Visible() {
+	if mapped.root.Visible() {
 		t.Fatal("a generic icon shows the player map")
 	}
 	setRow(t, p, "modules.media.icon-type", string(config.MediaIconTypeApplicationMapped))
-	if !mapped.Visible() {
+	if !mapped.root.Visible() {
 		t.Error("a mapped icon hides the player map")
 	}
 }
@@ -191,8 +190,8 @@ func TestThePrivacyPageLeadsToTheOnlineLyrics(t *testing.T) {
 	spec, _ := pageByID(k.nav, "privacy")
 	page := buildPage(k, spec)
 	t.Cleanup(page.close)
-	for _, row := range treetest.All[*pageLinkRow](page) {
-		row.ClickAt(widget.Point{})
+	for _, row := range partsIn[*pageLinkRow](page) {
+		row.root.ClickAt(widget.Point{})
 	}
 	if !slices.Contains(opened, "media") {
 		t.Errorf("the Privacy page's links opened %q, not the Media page", opened)
@@ -242,7 +241,7 @@ func TestTheNightLightScheduleRowsShowOnlyWithTheSchedule(t *testing.T) {
 	shown := func(want map[string]bool) {
 		t.Helper()
 		for path, visible := range want {
-			if got := rowOf(t, p, m+"."+path).Visible(); got != visible {
+			if got := rowOf(t, p, m+"."+path).root.Visible(); got != visible {
 				t.Errorf("%s shows %v, want %v", path, got, visible)
 			}
 		}
@@ -273,7 +272,7 @@ func TestRevealingARowHiddenThroughAChainLandsOnTheRowInUse(t *testing.T) {
 func TestTheCustomHoursArePickedOnTheClockAndNeverMeet(t *testing.T) {
 	const path = "modules.nightlight.custom-hours"
 	k := testKit(t, "modules:\n  clock:\n    format: \"%H:%M\"\n")
-	c := fieldControl(k, k.store, pageRow(t, displaysID, path)).(*clockRange)
+	c := mustPartAt[*clockRange](fieldControl(k, k.store, pageRow(t, displaysID, path)).widget())
 	if c.from.hours[c.from.hour.Selected()] != 21 || c.to.hours[c.to.hour.Selected()] != 7 {
 		t.Fatalf("the default hours read from %d to %d", c.from.hour.Selected(), c.to.hour.Selected())
 	}
@@ -299,11 +298,11 @@ func TestTheCustomHoursArePickedOnTheClockAndNeverMeet(t *testing.T) {
 
 func TestTheNightLightStrengthSlidesInKelvin(t *testing.T) {
 	k := testKit(t, "")
-	c, ok := fieldControl(k, k.store, pageRow(t, displaysID, "modules.nightlight.temperature")).(*kelvinEditor)
+	c, ok := partAt[*kelvinEditor](fieldControl(k, k.store, pageRow(t, displaysID, "modules.nightlight.temperature")).widget())
 	if !ok {
 		t.Fatal("the temperature is not a kelvin slider")
 	}
-	c.slider.OnCommit(3400.4)
+	c.slider.root.OnCommit(3400.4)
 	if v := k.store.value("modules.nightlight.temperature"); v != int64(3400) {
 		t.Errorf("sliding to 3400 K stored %v", v)
 	}
@@ -328,12 +327,12 @@ func TestASlidersTrailingCommitWaitsForTheKitsClock(t *testing.T) {
 	k := testKit(t, "modules:\n  separator:\n    size: 2\n")
 	clock := fakeclock.New()
 	k.clock = clock
-	c, ok := fieldControl(k, k.store, pageRow(t, "separator", "modules.separator.size")).(*softRange)
+	c, ok := partAt[*softRange](fieldControl(k, k.store, pageRow(t, "separator", "modules.separator.size")).widget())
 	if !ok {
 		t.Fatal("the separator's thickness is not a pixel slider")
 	}
-	c.Knob.SetValue(3)
-	c.Knob.SetValue(4)
+	c.root.Knob.SetValue(3)
+	c.root.Knob.SetValue(4)
 	if got := fmt.Sprint(k.store.value("modules.separator.size")); got != "3" {
 		t.Fatalf("before the throttle passed the size is %v, want the first move alone", got)
 	}
@@ -355,7 +354,7 @@ func TestTheResourcePagesAndTheDashboardLinkToTheirOneThresholdSet(t *testing.T)
 		k.openPage = func(id string) { opened = append(opened, id) }
 		for _, l := range pageLinks(p) {
 			if row, ok := k.pageLinkRow(l); ok {
-				row.ClickAt(widget.Point{})
+				row.root.ClickAt(widget.Point{})
 			}
 		}
 		if !slices.Contains(opened, thresholdsPageID) {

@@ -4,7 +4,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -37,7 +36,7 @@ func deviceKit(t *testing.T, configYAML, devices string) *kit {
 
 func devicesOf(t *testing.T, k *kit, page pageSpec) *deviceCards {
 	t.Helper()
-	all := treetest.All[*deviceCards](buildPage(k, page))
+	all := partsIn[*deviceCards](buildPage(k, page))
 	if len(all) != 1 {
 		t.Fatalf("%s holds %d device lists, want one", page.id, len(all))
 	}
@@ -164,7 +163,7 @@ func TestADeviceCardsOwnCurveLeavesTheClassProfile(t *testing.T) {
 	cd := cardNamed(t, c, "G305")
 	c.fill(cd)
 	i := slices.IndexFunc(cd.rows, func(r *fieldRow) bool { return r.path == accelPointsPath("input.pointer") })
-	curve, ok := cd.rows[i].ctl.(*accelCurveEditor)
+	curve, ok := partAt[*accelCurveEditor](cd.rows[i].ctl.widget())
 	if !ok {
 		t.Fatalf("the device's curve row holds %T", cd.rows[i].ctl)
 	}
@@ -178,7 +177,7 @@ func TestADeviceCardsOwnCurveLeavesTheClassProfile(t *testing.T) {
 	}
 	c.refresh()
 	profile := slices.IndexFunc(cd.rows, func(r *fieldRow) bool { return r.path == "input.pointer.accel_profile" })
-	if cd.rows[profile].Visible() {
+	if cd.rows[profile].root.Visible() {
 		t.Error("the device's drawn curve still shows its profile")
 	}
 }
@@ -195,8 +194,8 @@ func TestLookingAgainListsADeviceConnectedSince(t *testing.T) {
 		t.Errorf("a config change listed a device before looking again: %v", cardNames(c))
 	}
 	c.reload.OnClick()
-	if got := cardNames(c); !slices.Equal(got, []string{"G305"}) || c.state.Visible() || !widget.IsEnabled(c.reload) {
-		t.Errorf("looking again lists %v with the state shown %v", got, c.state.Visible())
+	if got := cardNames(c); !slices.Equal(got, []string{"G305"}) || c.state.root.Visible() || !widget.IsEnabled(c.reload) {
+		t.Errorf("looking again lists %v with the state shown %v", got, c.state.root.Visible())
 	}
 }
 
@@ -214,15 +213,15 @@ func TestTheDeviceListSaysWhyItListsOnlyConfiguredDevices(t *testing.T) {
 		k := lysWMKit(t, deviceConfig)
 		k.lysWM = c.wm
 		d := devicesOf(t, k, wmPointerPage())
-		if got := d.state.Title(); d.state.Visible() != (c.want != "") || c.want != "" && got != c.want {
-			t.Errorf("%s: the state says %q (shown %v), want %q", c.name, got, d.state.Visible(), c.want)
+		if got := d.state.root.Title(); d.state.root.Visible() != (c.want != "") || c.want != "" && got != c.want {
+			t.Errorf("%s: the state says %q (shown %v), want %q", c.name, got, d.state.root.Visible(), c.want)
 		}
 		if got := cardNames(d); !slices.Equal(got, []string{"Logitech M720 2.4GHz (absent)"}) {
 			t.Errorf("%s: lists %v, want the configured mouse", c.name, got)
 		}
 	}
 	d := devicesOf(t, deviceKit(t, "", `[]`), wmPointerPage())
-	if got := d.state.Title(); d.state.kind != stateEmpty || got != tr.Get("wm-devices-none") || len(d.cards) != 0 {
+	if got := d.state.root.Title(); d.state.kind != stateEmpty || got != tr.Get("wm-devices-none") || len(d.cards) != 0 {
 		t.Errorf("with nothing to list the state says %q over %d cards", got, len(d.cards))
 	}
 }

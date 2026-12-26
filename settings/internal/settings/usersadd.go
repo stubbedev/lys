@@ -153,7 +153,7 @@ func chosenAccountType(kinds *choicePick) (accounts.Kind, error) {
 }
 
 type addUserForm struct {
-	*widget.Box
+	onBox
 	passwordPair
 	kinds       *choicePick
 	full, login *widget.Entry
@@ -164,8 +164,9 @@ type addUserForm struct {
 
 func (p *usersPanel) newAddUserForm() *addUserForm {
 	t := locale.T()
-	f := &addUserForm{Box: gapBox(widget.Column), derived: true}
-	f.AddClass("user-add")
+	f := &addUserForm{derived: true}
+	f.root = rootBox{gapBox(widget.Column), owned{f}}
+	f.root.AddClass("user-add")
 	f.kinds = p.accountTypeChoice(accounts.Standard)
 	f.full, f.login = p.k.entry(), p.k.entry()
 	f.full.SetAccessibleName(t.Get("settings-users-add-full"))
@@ -184,9 +185,9 @@ func (p *usersPanel) newAddUserForm() *addUserForm {
 	rows.Append(dialogField(p.k.row(t.Get("settings-users-add-full"), ""), f.full))
 	rows.Append(dialogField(p.k.keyRow("settings-users-add-name"), f.login))
 	f.passwordPair = p.newPasswordPair(rows, "settings-users-add-password", "settings-users-add-confirm")
-	f.Append(rows, false)
+	f.root.Append(rows, false)
 	f.messages = p.k.inlineState()
-	f.Append(f.messages, false)
+	f.root.Append(f.messages.widget(), false)
 	return f
 }
 
@@ -208,7 +209,7 @@ func (p *usersPanel) openAddUserDialog() {
 	_, err := p.k.openDialog("add a user", dialogSpec{
 		title:    t.Get("settings-users-add"),
 		width:    passwordDialogWidth,
-		content:  f,
+		content:  f.widget(),
 		focus:    f.full,
 		apply:    t.Get("settings-users-add"),
 		submit:   func(closeDialog func()) { p.addUser(f, closeDialog) },

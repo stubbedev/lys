@@ -122,7 +122,7 @@ const (
 // from; or a spring's three constants. A shape of neither form is kept
 // and marked until it is edited.
 type curveEditor struct {
-	*widget.Box
+	onBox
 	bezier     slot[[4]float64]
 	spring     slot[wmconfig.Spring]
 	builtIns   []wmconfig.Curve
@@ -138,15 +138,16 @@ type curveEditor struct {
 
 func newCurveEditor(k *kit, bezier slot[[4]float64], spring slot[wmconfig.Spring], builtIns []wmconfig.Curve) *curveEditor {
 	t := locale.T()
-	c := &curveEditor{Box: gapBox(widget.Column), bezier: bezier, spring: spring, builtIns: builtIns}
-	c.AddClass("curve-editor")
+	c := &curveEditor{bezier: bezier, spring: spring, builtIns: builtIns}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
+	c.root.AddClass("curve-editor")
 	head := gapBox(widget.Row)
 	c.kind = newChoicePick(k, []string{t.Get("wm-curve-kind-bezier"), t.Get("wm-curve-kind-spring")}, curveKindBezier)
 	c.kind.OnSelect = c.chooseKind
 	c.unknown = k.unknownBadge()
 	head.AppendAligned(c.kind, false, widget.AlignCenter)
 	head.AppendAligned(c.unknown, false, widget.AlignCenter)
-	c.Append(head, false)
+	c.root.Append(head, false)
 
 	c.canvas = newBezierCanvas(c.writeBezier)
 	c.canvas.px = k.px
@@ -174,7 +175,7 @@ func newCurveEditor(k *kit, bezier slot[[4]float64], spring slot[wmconfig.Spring
 	c.bezierPart.AppendAligned(c.canvas, false, widget.AlignStart)
 	c.bezierPart.Append(numbers, false)
 	c.bezierPart.Append(presets, false)
-	c.Append(c.bezierPart, false)
+	c.root.Append(c.bezierPart, false)
 
 	c.springPart = gapBox(widget.Row)
 	for i := range c.springs {
@@ -182,7 +183,7 @@ func newCurveEditor(k *kit, bezier slot[[4]float64], spring slot[wmconfig.Spring
 		c.springPart.AppendAligned(k.label(t.Get(springPartKeys[i]), css.Caption, css.DimLabel), false, widget.AlignCenter)
 		c.springPart.AppendAligned(c.springs[i], false, widget.AlignCenter)
 	}
-	c.Append(c.springPart, false)
+	c.root.Append(c.springPart, false)
 	c.refresh()
 	return c
 }
@@ -433,7 +434,7 @@ func wmEventsRow() rowSpec {
 var eventColumns = []string{"wm-anim-column-enabled", "wm-anim-column-curve", "wm-anim-column-duration", "wm-anim-column-style"}
 
 type eventTable struct {
-	*foldTable
+	onOwn[*foldTable]
 	k    *kit
 	rows map[string]*eventRow
 }
@@ -452,8 +453,9 @@ func newEventTable(k *kit, s valuePlace) *eventTable {
 		log.Panicf("settings: lys-wm publishes no animation events on %s", eventsPath)
 	}
 	heading := func(c int) aligned { return k.label(t.Get(eventColumns[c]), css.Caption, css.DimLabel) }
-	g := &eventTable{foldTable: newFoldTable(len(eventColumns), heading, foldGaps{column: choiceCardGap * 2, row: choiceCardGap}, headsAbove), k: k, rows: make(map[string]*eventRow, len(f.Events))}
-	g.AddClass("cell-grid", "event-table")
+	g := &eventTable{k: k, rows: make(map[string]*eventRow, len(f.Events))}
+	g.setRoot(newFoldTable(len(eventColumns), heading, foldGaps{column: choiceCardGap * 2, row: choiceCardGap}, headsAbove), g)
+	g.root.AddClass("cell-grid", "event-table")
 	enabled := wmLeafEditor(k.wm, wmPath(eventsPath+"."+wmconfig.Each+".enabled"))
 	duration := wmLeafEditor(k.wm, wmPath(eventsPath+"."+wmconfig.Each+".duration"))
 	depth := eventDepths(f.Events)
@@ -468,12 +470,12 @@ func newEventTable(k *kit, s valuePlace) *eventTable {
 		}
 		r.name.SetPadding(render.Insets{Left: depth[e.Name] * 2 * th.Padding})
 		r.name.Append(k.label(eventLabel(e.Name)), true)
-		cells := []aligned{alignedOf(r.on), r.curve, alignedOf(r.duration), nil}
+		cells := []aligned{alignedOf(r.on.widget()), &r.curve.root, alignedOf(r.duration.widget()), nil}
 		if len(e.Styles) > 0 {
 			r.style = newChoiceEditor(k, slotOf[string](key("style")), choiceSpec{list: fixedChoices(styleChoices(e.Styles)), unset: unsetInherited, known: styleListed(e.Styles)})
-			cells[3] = r.style
+			cells[3] = &r.style.root
 		}
-		g.addRow(r.name, cells)
+		g.root.addRow(r.name, cells)
 		g.rows[e.Name] = r
 	}
 	return g

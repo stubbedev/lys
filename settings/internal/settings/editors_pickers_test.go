@@ -103,9 +103,9 @@ func openIconPickerOver(t *testing.T, current string, cell func(string) widget.W
 	theme := apptheme.New(k.store.svc.Config())
 	c := newIconEditor(k, slotAt[string](k.store, iconPickerPath))
 	c.cell = cell
-	theme.Attach(c.Box)
-	sz := widget.SizeWithinAsChild(c.Box, widget.Size{W: 1400, H: 200})
-	widget.ArrangeAsChild(c.Box, render.Rect{X: 300, Y: 40, W: sz.W, H: sz.H})
+	theme.Attach(c.root.Box)
+	sz := widget.SizeWithinAsChild(c.root.Box, widget.Size{W: 1400, H: 200})
+	widget.ArrangeAsChild(c.root.Box, render.Rect{X: 300, Y: 40, W: sz.W, H: sz.H})
 	c.btn.ClickAt(widget.Point{})
 	if c.picker == nil || f.content != widget.Widget(c.picker.root) || f.anchor != widget.Widget(c.btn) {
 		t.Fatal("the trigger opened no picker beside itself")
@@ -837,7 +837,7 @@ func readsHeadAndFile(line, path string) bool {
 func lockPathField(t *testing.T, w int) (*fileEditor, *widget.Router) {
 	t.Helper()
 	win := laidOutPage(t, pathPagesYAML, "lock", w)
-	return treetest.All[*fileEditor](win.page)[0], &widget.Router{Root: win.root}
+	return partsIn[*fileEditor](win.page)[0], &widget.Router{Root: win.root}
 }
 
 // A long path at rest shows ellipsized in the middle, its start and its
@@ -847,38 +847,38 @@ func lockPathField(t *testing.T, w int) (*fileEditor, *widget.Router) {
 func TestPathFieldRestsOnItsFileName(t *testing.T) {
 	c, r := lockPathField(t, windowWidth)
 	twin, _ := lockPathField(t, windowWidth)
-	line, ok := restingLine(t, c.entry.Entry, twin.entry.Entry, longPath)
+	line, ok := restingLine(t, c.entry.root.Entry, twin.entry.root.Entry, longPath)
 	if !ok {
 		t.Fatalf("at rest the field paints no middle ellipsis of %q", longPath)
 	}
 	if !readsHeadAndFile(line, longPath) {
 		t.Errorf("at rest the field reads %q, want the start and the file name of %q", line, longPath)
 	}
-	if tip := c.entry.TooltipText(); tip != longPath {
+	if tip := c.entry.root.TooltipText(); tip != longPath {
 		t.Errorf("the tooltip reads %q, want the whole path", tip)
 	}
 
-	if err := r.SetFocus(c.entry); err != nil {
+	if err := r.SetFocus(c.entry.widget()); err != nil {
 		t.Fatal(err)
 	}
 	plain, plainRouter := lockPathField(t, windowWidth)
-	plain.entry.SetEllipsize(widget.EllipsizeNone)
-	if err := plainRouter.SetFocus(plain.entry); err != nil {
+	plain.entry.root.SetEllipsize(widget.EllipsizeNone)
+	if err := plainRouter.SetFocus(plain.entry.widget()); err != nil {
 		t.Fatal(err)
 	}
-	if c.entry.Text() != longPath || !bytes.Equal(paintedEntry(c.entry.Entry), paintedEntry(plain.entry.Entry)) {
-		t.Errorf("focused, the field holds %q and paints other than a field showing the whole path", c.entry.Text())
+	if c.entry.root.Text() != longPath || !bytes.Equal(paintedEntry(c.entry.root.Entry), paintedEntry(plain.entry.root.Entry)) {
+		t.Errorf("focused, the field holds %q and paints other than a field showing the whole path", c.entry.root.Text())
 	}
 
-	c.entry.Insert("x")
+	c.entry.root.Insert("x")
 	if err := r.SetFocus(nil); err != nil {
 		t.Fatal(err)
 	}
-	line, ok = restingLine(t, c.entry.Entry, twin.entry.Entry, longPath+"x")
+	line, ok = restingLine(t, c.entry.root.Entry, twin.entry.root.Entry, longPath+"x")
 	if !ok || !readsHeadAndFile(line, longPath+"x") {
 		t.Errorf("after an unsaved edit the field reads %q (%v), want the edited path ellipsized", line, ok)
 	}
-	if tip := c.entry.TooltipText(); tip != longPath+"x" {
+	if tip := c.entry.root.TooltipText(); tip != longPath+"x" {
 		t.Errorf("after an unsaved edit the tooltip reads %q, want the edited path", tip)
 	}
 }
@@ -887,14 +887,14 @@ func TestPathFieldRestsOnItsFileName(t *testing.T) {
 func TestShortPathFieldShowsWhole(t *testing.T) {
 	c, _ := lockPathField(t, windowWidth)
 	twin, _ := lockPathField(t, windowWidth)
-	c.entry.SetText("/a.png")
-	c.entry.MoveHome()
-	if line, ok := restingLine(t, c.entry.Entry, twin.entry.Entry, "/a.png"); ok {
+	c.entry.root.SetText("/a.png")
+	c.entry.root.MoveHome()
+	if line, ok := restingLine(t, c.entry.root.Entry, twin.entry.root.Entry, "/a.png"); ok {
 		t.Errorf("a short path reads %q at rest, want it whole", line)
 	}
-	twin.entry.SetText("/a.png")
-	twin.entry.MoveHome()
-	if !bytes.Equal(paintedEntry(c.entry.Entry), paintedEntry(twin.entry.Entry)) {
+	twin.entry.root.SetText("/a.png")
+	twin.entry.root.MoveHome()
+	if !bytes.Equal(paintedEntry(c.entry.root.Entry), paintedEntry(twin.entry.root.Entry)) {
 		t.Error("a short path paints other than a field that ellipsizes nothing")
 	}
 }
@@ -903,7 +903,7 @@ func TestShortPathFieldShowsWhole(t *testing.T) {
 func TestEmptyPathFieldShowsItsPlaceholder(t *testing.T) {
 	k := testKit(t, "")
 	c := newFileEditor(k, slotAt[string](k.store, "login.background-image"))
-	if want := locale.T().Get("settings-file-path-placeholder"); c.entry.Placeholder() != want || c.entry.TooltipText() != "" {
-		t.Errorf("an empty field shows %q with tooltip %q, want %q and none", c.entry.Placeholder(), c.entry.TooltipText(), want)
+	if want := locale.T().Get("settings-file-path-placeholder"); c.entry.root.Placeholder() != want || c.entry.root.TooltipText() != "" {
+		t.Errorf("an empty field shows %q with tooltip %q, want %q and none", c.entry.root.Placeholder(), c.entry.root.TooltipText(), want)
 	}
 }

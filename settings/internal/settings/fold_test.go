@@ -16,7 +16,7 @@ func layOutAt(w widget.Widget, width int) {
 
 // layOutCards lays a card list out, building the cards the layout
 // reaches.
-func layOutCards(c *cardList) { layOutAt(c, 900) }
+func layOutCards(c *cardList) { layOutAt(c.widget(), 900) }
 
 // cardListFor is the card list fieldControl builds for spec, laid out
 // so its cards stand as a shown page's do.

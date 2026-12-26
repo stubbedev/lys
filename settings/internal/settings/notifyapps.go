@@ -107,6 +107,7 @@ func newNotifyApps(k *kit, slots []slot[[]string]) *notifyApps {
 			}
 		},
 	})
+	c.root.claim(c)
 	return c
 }
 

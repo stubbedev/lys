@@ -3,13 +3,12 @@ package settings
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 )
 
 func tabPreviewOf(t *testing.T, p *settingsPage) *tabPreview {
 	t.Helper()
-	previews := treetest.All[*tabPreview](p)
+	previews := partsIn[*tabPreview](p)
 	if len(previews) != 1 {
 		t.Fatalf("the page holds %d tab bar previews, want one", len(previews))
 	}

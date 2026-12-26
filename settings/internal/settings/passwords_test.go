@@ -129,7 +129,7 @@ func startPasswordsWith(t *testing.T, items int, yaml string) *passwordsRig {
 	k.pickers = pickers
 	l := &loop{t: t, queue: make(chan func(), 64)}
 	k.invoke = func(fn func()) { l.queue <- fn }
-	p := passwordsKeyring(k).(*passwordsPanel)
+	p := mustPartAt[*passwordsPanel](passwordsKeyring(k))
 	t.Cleanup(p.close)
 	return &passwordsRig{pickers: pickers, srv: srv, bus: bus, p: p, l: l, mon: mon}
 }
@@ -137,7 +137,7 @@ func startPasswordsWith(t *testing.T, items int, yaml string) *passwordsRig {
 func (r *passwordsRig) itemRows() []*settingRow {
 	var out []*settingRow
 	for _, w := range treetest.WithClass(r.p.list, "password-item") {
-		row, _ := w.(*settingRow)
+		row, _ := behind(w).(*settingRow)
 		out = append(out, row)
 	}
 	return out
@@ -164,7 +164,7 @@ func TestALockedCollectionIsListedWithoutAPromptAndARevealPromptsOnce(t *testing
 func TestDeletingAnItemFollowsItemDeleted(t *testing.T) {
 	r := startPasswords(t, 2)
 	r.srv.Answer("login-pw")
-	treetest.Button(t, r.p, "Unlock…").OnClick()
+	treetest.Button(t, r.p.widget(), "Unlock…").OnClick()
 	r.itemRows()[0].ClickAt(widget.Point{})
 	treetest.Button(t, r.p.detail, "Delete…").OnClick()
 	if len(r.pickers.dialogs) != 1 || r.pickers.dialogs[0].Title != locale.T().Get("settings-passwords-delete-item-title", i18n.Str("label", "token x")) {
@@ -183,7 +183,7 @@ func TestDeletingAnItemFollowsItemDeleted(t *testing.T) {
 func TestChangePasswordRekeysThroughOnePrompt(t *testing.T) {
 	r := startPasswords(t, 1)
 	r.srv.Answer("login-pw")
-	treetest.Button(t, r.p, "Unlock…").OnClick()
+	treetest.Button(t, r.p.widget(), "Unlock…").OnClick()
 	file := filepath.Join(r.srv.Dir(), "login.keyring")
 	before, err := os.ReadFile(file)
 	if err != nil {
@@ -191,7 +191,7 @@ func TestChangePasswordRekeysThroughOnePrompt(t *testing.T) {
 	}
 	asked := r.srv.Asked()
 	r.srv.Answer("new-pw")
-	treetest.Button(t, r.p, "Change Password…").OnClick()
+	treetest.Button(t, r.p.widget(), "Change Password…").OnClick()
 	after, _ := os.ReadFile(file)
 	if r.srv.Asked() != asked+1 || bytes.Equal(before[:64], after[:64]) {
 		t.Fatalf("asked %d more, header changed %v", r.srv.Asked()-asked, !bytes.Equal(before[:64], after[:64]))
@@ -207,7 +207,7 @@ func TestTheItemsLoadWithOneSearchAndOneGetAllAPage(t *testing.T) {
 	if len(r.itemRows()) != itemsPerPage {
 		t.Fatalf("%d rows on the first page", len(r.itemRows()))
 	}
-	treetest.Button(t, r.p, "Show More").OnClick()
+	treetest.Button(t, r.p.widget(), "Show More").OnClick()
 	if calls := r.mon.seen(t); calls["SearchItems"] != 1 || calls["GetAll"] != itemsPerPage+4 || len(r.itemRows()) != itemsPerPage+3 {
 		t.Fatalf("after Show More: SearchItems %d, GetAll %d, rows %d", calls["SearchItems"], calls["GetAll"], len(r.itemRows()))
 	}
@@ -220,7 +220,7 @@ func TestARevealAsksAgainOnceTheCollectionWasOpenTooLongAndACopyIsASecret(t *tes
 	var copied []string
 	r.p.k.copySecret = func(text string) error { copied = append(copied, text); return nil }
 	r.srv.Answer("login-pw")
-	treetest.Button(t, r.p, "Unlock…").OnClick()
+	treetest.Button(t, r.p.widget(), "Unlock…").OnClick()
 	r.itemRows()[0].ClickAt(widget.Point{})
 	asked := r.srv.Asked()
 	treetest.Button(t, r.p.detail, "Copy").OnClick()
@@ -283,17 +283,17 @@ func TestAnAccountNameIsCopiedAsPlainText(t *testing.T) {
 	r.p.k.copyText = func(text string) error { copied = append(copied, text); return nil }
 	r.p.k.copySecret = func(text string) error { secrets = append(secrets, text); return nil }
 	r.srv.Answer("login-pw")
-	treetest.Button(t, r.p, "Unlock…").OnClick()
+	treetest.Button(t, r.p.widget(), "Unlock…").OnClick()
 	r.itemRows()[0].ClickAt(widget.Point{})
 	asked := r.srv.Asked()
 	treetest.Button(t, r.p.detail, "Copy Username").OnClick()
-	if !slices.Equal(copied, []string{"x"}) || len(secrets) != 0 || r.srv.Asked() != asked || r.p.problem.Visible() {
+	if !slices.Equal(copied, []string{"x"}) || len(secrets) != 0 || r.srv.Asked() != asked || r.p.problem.root.Visible() {
 		t.Fatalf("copying the username copied %q as text and %q as a secret, asked %d", copied, secrets, r.srv.Asked()-asked)
 	}
 	r.p.k.copyText = func(string) error { return errors.New("no data device") }
 	treetest.Button(t, r.p.detail, "Copy Username").OnClick()
-	if !r.p.problem.Visible() || r.p.problem.Text() != locale.T().Get("settings-passwords-failed") || !strings.Contains(r.p.problem.detail.Text(), "no data device") {
-		t.Errorf("a failed copy reads %q over %q (%v)", r.p.problem.Text(), r.p.problem.detail.Text(), r.p.problem.Visible())
+	if !r.p.problem.root.Visible() || r.p.problem.Text() != locale.T().Get("settings-passwords-failed") || !strings.Contains(r.p.problem.detail.Text(), "no data device") {
+		t.Errorf("a failed copy reads %q over %q (%v)", r.p.problem.Text(), r.p.problem.detail.Text(), r.p.problem.root.Visible())
 	}
 }
 
@@ -347,7 +347,7 @@ func TestOneCollectionHeadsItsItemsByTitleWithoutAPicker(t *testing.T) {
 		t.Fatalf("the items are headed %q", labels)
 	}
 	r.srv.Answer("login-pw")
-	treetest.Button(t, r.p, "Unlock…").OnClick()
+	treetest.Button(t, r.p.widget(), "Unlock…").OnClick()
 	if labels := r.collectionText(); !slices.Equal(labels, []string{"Login", countText(3)}) {
 		t.Fatalf("unlocked, the items are headed %q", labels)
 	}
@@ -389,7 +389,7 @@ func (r *passwordsRig) addCollection(t *testing.T, label, password string) {
 func TestSeveralCollectionsArePickedFromADropdownInPlaceOfTheTitle(t *testing.T) {
 	r := startPasswords(t, 2)
 	r.srv.Answer("login-pw")
-	treetest.Button(t, r.p, "Unlock…").OnClick()
+	treetest.Button(t, r.p.widget(), "Unlock…").OnClick()
 	r.addCollection(t, "Work", "work-pw")
 	pick := r.p.collPick
 	if pick == nil || !pick.Visible() || pick.drop == nil {
@@ -417,12 +417,12 @@ func TestSeveralCollectionsArePickedFromADropdownInPlaceOfTheTitle(t *testing.T)
 
 func TestAnItemsMenuCopiesItsPasswordAndUsernameAndDeletesItAfterAsking(t *testing.T) {
 	r := startPasswords(t, 2)
-	root, host := hosted(r.p)
+	root, host := hosted(r.p.widget())
 	var copied, secrets []string
 	r.p.k.copyText = func(text string) error { copied = append(copied, text); return nil }
 	r.p.k.copySecret = func(text string) error { secrets = append(secrets, text); return nil }
 	r.srv.Answer("login-pw")
-	treetest.Button(t, r.p, "Unlock…").OnClick()
+	treetest.Button(t, r.p.widget(), "Unlock…").OnClick()
 	root.Arrange(render.Rect{W: 800, H: 3000})
 	more := treetest.WithClass(r.itemRows()[0], css.Icon)
 	if len(more) != 1 {
@@ -488,14 +488,14 @@ func TestANewItemNeedsANameAndAPasswordAndKeepsWhatWasGiven(t *testing.T) {
 func TestAddItemStoresANewItemInTheShownCollectionAndStaysOpenOverAMissingName(t *testing.T) {
 	r := startPasswords(t, 1)
 	r.srv.Answer("login-pw")
-	treetest.Button(t, r.p, "Unlock…").OnClick()
-	treetest.Button(t, r.p, "Add Item…").OnClick()
+	treetest.Button(t, r.p.widget(), "Unlock…").OnClick()
+	treetest.Button(t, r.p.widget(), "Add Item…").OnClick()
 	if len(r.pickers.dialogs) != 1 || r.pickers.dialogs[0].Title != locale.T().Get("settings-passwords-add-title", i18n.Str("collection", "Login")) {
 		t.Fatalf("Add Item opened %+v", r.pickers.dialogs)
 	}
-	f := r.pickers.dialogs[0].Content.(*keyringItemForm)
+	f := mustPartAt[*keyringItemForm](r.pickers.dialogs[0].Content)
 	f.secret.SetText("hunter2")
-	if r.pickers.respond(responseConfirm) || r.pickers.dialogsClosed != 0 || !f.messages.Visible() || f.messages.Text() != "Give the item a name" {
+	if r.pickers.respond(responseConfirm) || r.pickers.dialogsClosed != 0 || !f.messages.root.Visible() || f.messages.Text() != "Give the item a name" {
 		t.Fatalf("an unnamed item closed the dialog or reads %q", f.messages.Text())
 	}
 	f.label.SetText("Mail")
@@ -526,16 +526,16 @@ func TestTheKeyringActionsShowOnlyOverAShownCollection(t *testing.T) {
 	k.keyring = func(context.Context) (*client.Client, func(), error) {
 		return nil, nil, errors.New("no keyring daemon")
 	}
-	p := passwordsKeyring(k).(*passwordsPanel)
+	p := mustPartAt[*passwordsPanel](passwordsKeyring(k))
 	t.Cleanup(p.close)
-	if p.head.Visible() {
+	if p.head.root.Visible() {
 		t.Error("an unreadable keyring offers its collection's actions")
 	}
 	if !treetest.Contains(p.list, p.add) {
 		t.Error("the actions sit outside the card's inset rows")
 	}
 	r := startPasswords(t, 1)
-	r.l.until("the collection shown", func() bool { return r.p.head.Visible() })
+	r.l.until("the collection shown", func() bool { return r.p.head.root.Visible() })
 }
 
 // With no collection to list, the empty collections column kept its gap
@@ -547,10 +547,10 @@ func TestAKeyringWithoutCollectionsSpansItsItemsOverTheCard(t *testing.T) {
 	k.keyring = func(context.Context) (*client.Client, func(), error) {
 		return nil, nil, errors.New("no keyring daemon")
 	}
-	p := passwordsKeyring(k).(*passwordsPanel)
+	p := mustPartAt[*passwordsPanel](passwordsKeyring(k))
 	t.Cleanup(p.close)
-	themed(k, p)
-	card := treetest.WithClass(p, css.Card)
+	themed(k, p.widget())
+	card := treetest.WithClass(p.widget(), css.Card)
 	if len(card) == 0 {
 		t.Fatal("the keyring is on no card")
 	}
@@ -559,7 +559,7 @@ func TestAKeyringWithoutCollectionsSpansItsItemsOverTheCard(t *testing.T) {
 		t.Errorf("the search field stands %dpx into the card on the left, %dpx on the right", left, right)
 	}
 	r := startPasswords(t, 1)
-	r.l.until("the collection listed", func() bool { return r.p.head.Visible() })
+	r.l.until("the collection listed", func() bool { return r.p.head.root.Visible() })
 }
 
 func (r *passwordsRig) laidOutPage(t *testing.T, width int) *passwordsPanel {
@@ -575,16 +575,16 @@ func (r *passwordsRig) laidOutWindow(t *testing.T, width int) (*window, *passwor
 	win.stack.SetTransition(widget.StackNone, 0)
 	apptheme.New(cfg).Attach(win.root)
 	win.show(passwordsID)
-	p := treetest.First[*passwordsPanel](t, win.page)
+	p := firstPart[*passwordsPanel](t, win.page)
 	t.Cleanup(p.close)
-	r.l.until("the page's keyring listed", func() bool { return len(p.colls) == len(r.p.colls) && p.head.Visible() })
+	r.l.until("the page's keyring listed", func() bool { return len(p.colls) == len(r.p.colls) && p.head.root.Visible() })
 	layOut(win, width)
 	return win, p
 }
 
 func keyringFitsItsCard(t *testing.T, p *passwordsPanel, width int) {
 	t.Helper()
-	cards := treetest.WithClass(p, css.Card)
+	cards := treetest.WithClass(p.widget(), css.Card)
 	if len(cards) == 0 {
 		t.Fatal("the keyring is on no card")
 	}
@@ -602,7 +602,7 @@ func keyringFitsItsCard(t *testing.T, p *passwordsPanel, width int) {
 	}
 	parts := []part{{"the collection", p.collHead.Bounds()}}
 	for _, label := range []string{"Add Item…", "Lock", "Change Password…"} {
-		b := treetest.Button(t, p.head, label)
+		b := treetest.Button(t, p.head.widget(), label)
 		labelWhole(t, "a header button", treetest.LabelReading(t, b, label))
 		parts = append(parts, part{label, b.Bounds()})
 	}
@@ -621,7 +621,7 @@ func keyringFitsItsCard(t *testing.T, p *passwordsPanel, width int) {
 func TestTheKeyringCardIsOneColumnAtTheDefaultAndANarrowWidth(t *testing.T) {
 	r := startPasswords(t, 3)
 	r.srv.Answer("login-pw")
-	treetest.Button(t, r.p, "Unlock…").OnClick()
+	treetest.Button(t, r.p.widget(), "Unlock…").OnClick()
 	for _, width := range []int{windowWidth, narrowWindowWidth} {
 		p := r.laidOutPage(t, width)
 		if p.collPick != nil {
@@ -645,7 +645,7 @@ func TestTheKeyringCardIsOneColumnAtTheDefaultAndANarrowWidth(t *testing.T) {
 func TestTheKeyringCardMatchesItsGoldenWithOneCollectionAndWithSeveral(t *testing.T) {
 	r := startPasswords(t, 3)
 	r.srv.Answer("login-pw")
-	treetest.Button(t, r.p, "Unlock…").OnClick()
+	treetest.Button(t, r.p.widget(), "Unlock…").OnClick()
 	shoot := func(collections string) {
 		for _, width := range []int{windowWidth, narrowWindowWidth} {
 			win, p := r.laidOutWindow(t, width)

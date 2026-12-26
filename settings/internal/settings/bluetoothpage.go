@@ -157,7 +157,7 @@ func bluetoothDevicesPage(*config.Config) pageSpec {
 	return pageSpec{
 		id: bluetoothPageID, navKey: "settings-nav-bluetooth-devices", icon: symbolic.Bluetooth,
 		header: "settings-page-bluetooth-devices",
-		footer: func(k *kit) widget.Widget { return newBluetoothPanel(k) },
+		footer: func(k *kit) widget.Widget { return newBluetoothPanel(k).widget() },
 	}
 }
 
@@ -251,7 +251,7 @@ func compareBool(a, b bool) int {
 }
 
 type bluetoothPanel struct {
-	*widget.Box
+	onBox
 	k           *kit
 	ctl         btControl
 	unsubscribe func()
@@ -276,21 +276,22 @@ type bluetoothPanel struct {
 
 func newBluetoothPanel(k *kit) *bluetoothPanel {
 	p := &bluetoothPanel{
-		Box: sectionStack(), k: k, busy: map[dbus.ObjectPath]btBusy{},
+		k: k, busy: map[dbus.ObjectPath]btBusy{},
 		status: k.stateBox(), request: gapBox(widget.Column),
 		devices: btCard{rows: widget.NewItemGroup(), state: k.cardState(), empty: "settings-bluetooth-no-devices"},
 		found:   btCard{rows: widget.NewItemGroup(), state: k.cardState(), empty: "settings-bluetooth-no-nearby"},
 	}
-	p.AddClass("bluetooth-panel")
+	p.root = rootBox{sectionStack(), owned{p}}
+	p.root.AddClass("bluetooth-panel")
 	p.problem = k.inlineState()
-	p.Append(p.problem, false)
+	p.root.Append(p.problem.widget(), false)
 	p.requestSec = newSection(k, "settings-bluetooth-section-request", p.request)
-	p.Append(p.requestSec, false)
-	p.Append(newSection(k, "settings-bluetooth-section-adapter", p.status), false)
+	p.root.Append(p.requestSec, false)
+	p.root.Append(newSection(k, "settings-bluetooth-section-adapter", p.status.widget()), false)
 	p.devicesSec = newSection(k, "settings-bluetooth-section-devices", p.devices.rows)
-	p.Append(p.devicesSec, false)
+	p.root.Append(p.devicesSec, false)
 	p.nearbySec = newSection(k, "settings-bluetooth-section-nearby", p.found.rows)
-	p.Append(p.nearbySec, false)
+	p.root.Append(p.nearbySec, false)
 	p.showSections(false, false)
 	p.status.state.Loading(locale.T().Get("settings-bluetooth-loading"))
 	type opened struct {
@@ -504,7 +505,7 @@ func (p *bluetoothPanel) deviceList(card btCard, rows []btRow, head ...widget.Wi
 	for _, h := range head {
 		card.rows.Append(h)
 	}
-	card.rows.Append(card.state)
+	card.rows.Append(card.state.widget())
 	if len(rows) == 0 {
 		card.state.Empty(symbolic.Bluetooth, locale.T().Get(card.empty))
 		return
@@ -678,6 +679,6 @@ func (p *bluetoothPanel) requestCard(req bluetooth.PairingRequest, device string
 	line.Append(entry, true)
 	line.AppendAligned(dismiss, false, widget.AlignCenter)
 	line.AppendAligned(p.k.primaryButton(t.Get("settings-bluetooth-pair"), send), false, widget.AlignCenter)
-	card.Append(newInsetRow(line))
+	card.Append(newInsetRow(line).widget())
 	return card
 }

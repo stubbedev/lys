@@ -13,7 +13,7 @@ import (
 
 func envEditor(t *testing.T, k *kit, w *wmBackend) *listEditor[pair] {
 	t.Helper()
-	c, ok := fieldControl(k, w, wmField("env", wmEnvRow)).(*listEditor[pair])
+	c, ok := partAt[*listEditor[pair]](fieldControl(k, w, wmField("env", wmEnvRow)).widget())
 	if !ok {
 		t.Fatal("the environment is not a table")
 	}
@@ -27,7 +27,7 @@ func TestAKnownVariableIsPickedByWhatItDoesAndFillsItsValue(t *testing.T) {
 		t.Fatalf("rows %v", c.values())
 	}
 	c.end.add.ClickAt(widget.Point{})
-	row, ok := c.items[1].(*envItem)
+	row, ok := partAt[*envItem](c.items[1].widget())
 	if !ok {
 		t.Fatalf("a new row is a %T", c.items[1])
 	}
@@ -48,7 +48,7 @@ func TestAVariableNameThatCannotBeOneIsShownAndNotStored(t *testing.T) {
 	k, w, _, _ := wmKit(t, "")
 	c := envEditor(t, k, w)
 	c.end.add.ClickAt(widget.Point{})
-	row := c.items[0].(*envItem)
+	row := mustPartAt[*envItem](c.items[0].widget())
 	for _, name := range []string{"1PATH", "MY-VAR", "A B"} {
 		if err := row.names.slot.set(name); err != nil {
 			t.Fatal(err)
@@ -82,11 +82,11 @@ func TestEveryKnownVariableNameReadsWholeBesideItsValue(t *testing.T) {
 	k, w, _, _ := wmKit(t, env.String())
 	c := envEditor(t, k, w)
 	box := widget.NewBox(widget.Column, 0, 0)
-	box.Append(widget.NewItemGroup(k.row("Environment", "").withControl(c)), false)
+	box.Append(widget.NewItemGroup(k.row("Environment", "").withControl(c.widget())), false)
 	styledLayOut(k, box, windowWidth)
 	valueAt := map[int]bool{}
 	for _, it := range c.items {
-		e := it.(*envItem)
+		e := mustPartAt[*envItem](it.widget())
 		field := e.names.combo.Entry()
 		if need, got := huggingWidth(field), field.Bounds().W; got < need {
 			t.Errorf("%s needs %dpx, its field is %dpx", e.name, need, got)
@@ -131,15 +131,15 @@ func TestAnEnvironmentLineStacksItsNameOverItsValueRatherThanCutIt(t *testing.T)
 		k, w, _, _ := wmKit(t, env.String())
 		c := envEditor(t, k, w)
 		box := widget.NewBox(widget.Column, 0, 0)
-		box.Append(widget.NewItemGroup(k.row("Environment", "").withControl(c)), false)
+		box.Append(widget.NewItemGroup(k.row("Environment", "").withControl(c.widget())), false)
 		styledLayOut(k, box, tc.width)
 		for _, it := range c.items {
-			e := it.(*envItem)
+			e := mustPartAt[*envItem](it.widget())
 			field := e.names.combo.Entry()
 			if need, got := huggingWidth(field), field.Bounds().W; got < need && !tc.stacked {
 				t.Errorf("at %dpx %s needs %dpx, its field is %dpx", tc.width, e.name, need, got)
 			}
-			name, value := e.names.Bounds(), e.entry.Bounds()
+			name, value := e.names.root.Bounds(), e.entry.Bounds()
 			if under := value.Y >= name.Y+name.H; under != tc.stacked {
 				t.Errorf("at %dpx %s's value at %v stands under its name at %v: %v, want %v", tc.width, e.name, value, name, under, tc.stacked)
 			}
@@ -153,7 +153,7 @@ func TestAVariableWrittenAsABareNumberReadsAndStaysAsItsText(t *testing.T) {
 	if got, want := c.values(), []pair{{"EDITOR", "nvim"}, {xcursor.SizeEnv, "24"}}; !slices.Equal(got, want) {
 		t.Fatalf("the variables read %v, want %v", got, want)
 	}
-	c.items[0].(*envItem).entry.SetText("hx")
+	mustPartAt[*envItem](c.items[0].widget()).entry.SetText("hx")
 	if got := fileText(t, files.runtime); strings.Contains(got, `XCURSOR_SIZE: ""`) || !strings.Contains(got, "24") || !strings.Contains(got, "hx") {
 		t.Errorf("editing one variable wrote %q", got)
 	}

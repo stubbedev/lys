@@ -21,7 +21,7 @@ func curveCards(t *testing.T, config string) (*cardList, *curveEditor, wmFiles) 
 	if len(c.cards) == 0 {
 		return c, nil, files
 	}
-	e, ok := c.cards[0].controls[0].(*curveEditor)
+	e, ok := partAt[*curveEditor](c.cards[0].controls[0].widget())
 	if !ok {
 		t.Fatalf("a curve's shape takes %T, want the curve editor", c.cards[0].controls[0])
 	}
@@ -110,7 +110,7 @@ func TestANewCurveStartsAsTheFirstBuiltInBezier(t *testing.T) {
 func eventTableOf(t *testing.T, config string) (*eventTable, *wmBackend, wmFiles) {
 	t.Helper()
 	k, w, _, files := wmKit(t, config)
-	return fieldControl(k, w, wmEventsRow()).(*eventTable), w, files
+	return mustPartAt[*eventTable](fieldControl(k, w, wmEventsRow()).widget()), w, files
 }
 
 func TestAnEventTableWritesInsideItsEventAndKeepsTheRest(t *testing.T) {
@@ -208,17 +208,17 @@ func TestTheMotionEditorsWriteWhatLysWMAccepts(t *testing.T) {
 	blank := curves.spec.blank()
 	blank[itemNameKey] = "bouncy"
 	curves.appendItem(blank)
-	if curves.draft.Visible() {
+	if curves.draft.root.Visible() {
 		t.Fatalf("lys-wm refuses a new curve: %s", curves.draft.detail.Text())
 	}
-	e := cardListCard(t, curves, 0).controls[0].(*curveEditor)
+	e := mustPartAt[*curveEditor](cardListCard(t, curves, 0).controls[0].widget())
 	e.writeBezier([4]float64{0.34, 1.56, 0.64, 1})
 	pickChoice(e.kind, curveKindSpring)
 	pickChoice(e.kind, curveKindBezier)
-	if curves.draft.Visible() {
+	if curves.draft.root.Visible() {
 		t.Fatalf("lys-wm refuses the curve the editor wrote: %s", curves.draft.detail.Text())
 	}
-	g := fieldControl(k, w, wmEventsRow()).(*eventTable)
+	g := mustPartAt[*eventTable](fieldControl(k, w, wmEventsRow()).widget())
 	for name, r := range g.rows {
 		if err := r.curve.slot.set("bouncy"); err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -259,10 +259,10 @@ func widestChoice(k *kit, items []choice) int {
 // the old one-line layout squeezed them to their chevron.
 func TestAnEventsPickersShowTheirLongestValue(t *testing.T) {
 	g, _, _ := eventTableOf(t, "")
-	g.Arrange(render.Rect{W: eventTableWidth, H: 4000})
-	g.Arrange(render.Rect{W: eventTableWidth, H: 4000})
+	g.root.Arrange(render.Rect{W: eventTableWidth, H: 4000})
+	g.root.Arrange(render.Rect{W: eventTableWidth, H: 4000})
 	for name, r := range g.rows {
-		if nb, cb := r.name.Bounds(), r.curve.Bounds(); nb.Y+nb.H > cb.Y {
+		if nb, cb := r.name.Bounds(), r.curve.root.Bounds(); nb.Y+nb.H > cb.Y {
 			t.Errorf("%s: its name ends at y=%d below its cells' top %d", name, nb.Y+nb.H, cb.Y)
 		}
 		pickers := map[string]*choiceEditor{"curve": r.curve, "style": r.style}
@@ -289,12 +289,12 @@ func TestAnEventsUnsetPickersReadInherited(t *testing.T) {
 			if p == nil {
 				continue
 			}
-			if got := p.entry.Placeholder(); got != want {
+			if got := p.entry.root.Placeholder(); got != want {
 				t.Errorf("%s: the unset %s reads %q, want %q", name, kind, got, want)
 			}
 		}
 	}
-	if got := g.rows["windows"].curve.entry.Text(); got != "linear" {
+	if got := g.rows["windows"].curve.entry.root.Text(); got != "linear" {
 		t.Errorf("the set curve reads %q, not its value", got)
 	}
 }

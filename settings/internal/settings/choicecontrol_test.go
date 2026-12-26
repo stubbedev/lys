@@ -71,7 +71,7 @@ func TestEveryClosedChoiceShowsAStoredValueOutsideItsOptions(t *testing.T) {
 					if !ok || (meta.Kind != config.FieldEnum && meta.Kind != config.FieldText) {
 						continue
 					}
-					for _, c := range treetest.All[*choiceControl](fieldControl(k, strayBackend{be, r.path}, r)) {
+					for _, c := range partsIn[*choiceControl](fieldControl(k, strayBackend{be, r.path}, r).widget()) {
 						if c.slot.shown() != strayValue {
 							continue
 						}

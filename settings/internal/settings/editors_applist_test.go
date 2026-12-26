@@ -10,11 +10,11 @@ import (
 
 func notifyAppsOf(t *testing.T, k *kit) *notifyApps {
 	t.Helper()
-	c, ok := fieldControl(k, k.store, pageRow(t, "notifications", notifyBlockPath)).(*notifyApps)
+	c, ok := partAt[*notifyApps](fieldControl(k, k.store, pageRow(t, "notifications", notifyBlockPath)).widget())
 	if !ok {
 		t.Fatal("the notification app rules are not one list of apps")
 	}
-	layOutAt(c, 900)
+	layOutAt(c.widget(), 900)
 	return c
 }
 
@@ -89,7 +89,7 @@ func TestAnAppAddedIsPickedFromTheInstalledOnesOrTypedAsAPattern(t *testing.T) {
 	if !slices.Equal(c.rows, []string{"firefox", "org.gnome.Calculator", "org.example.*"}) || c.pattern.Text() != "" {
 		t.Fatalf("rows after typing patterns %q, the field holds %q", c.rows, c.pattern.Text())
 	}
-	layOutAt(c, 900)
+	layOutAt(c.widget(), 900)
 	c.checks["org.example.*"][1].SetChecked(true)
 	if got := storedList(k, notifyMutePath); !slices.Equal(got, []any{"org.example.*"}) {
 		t.Errorf("silencing the pattern wrote %v", got)
@@ -119,7 +119,7 @@ func TestNoAppRuleSaysEveryAppIsLetThrough(t *testing.T) {
 // the line free. It is wide enough to read its placeholder whole.
 func TestTheAppPatternEntryReadsItsPlaceholderWhole(t *testing.T) {
 	win := laidOutPage(t, "", "notifications", sweepW)
-	c := treetest.First[*notifyApps](t, win.page)
+	c := firstPart[*notifyApps](t, win.page)
 	text := win.k.label(c.pattern.Placeholder()).Measure(widget.Row, widget.Unknown).Nat
 	whole := win.k.entry()
 	whole.SetTextWidth(text)

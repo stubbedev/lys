@@ -103,15 +103,16 @@ func measuredIn(u unit) rowOpt {
 
 // toggle is ToggleControl: a switch writing the bool.
 type toggle struct {
-	*widget.Switch
+	onSwitch
 	k       *kit
 	slot    slot[bool]
 	syncing bool
 }
 
 func newToggle(k *kit, s slot[bool]) *toggle {
-	c := &toggle{Switch: widget.NewSwitch(false), k: k, slot: s}
-	c.OnChanged = func(on bool) {
+	c := &toggle{k: k, slot: s}
+	c.root = rootSwitch{widget.NewSwitch(false), owned{c}}
+	c.root.OnChanged = func(on bool) {
 		if !c.syncing {
 			c.slot.commit(c, on)
 		}
@@ -123,7 +124,7 @@ func newToggle(k *kit, s slot[bool]) *toggle {
 func (c *toggle) refresh() {
 	on := c.slot.shown()
 	c.syncing = true
-	c.SetOn(on)
+	c.root.SetOn(on)
 	c.syncing = false
 }
 
@@ -144,7 +145,7 @@ func invertedSwitch(key string) rowOpt {
 
 // number is NumberControl: lys-ui's spin button over a numeric field.
 type number struct {
-	*widget.SpinButton
+	onSpin
 	k    *kit
 	slot slot[float64]
 }
@@ -165,8 +166,9 @@ func (k *kit) spinButton(r spinRange) *widget.SpinButton {
 }
 
 func newNumber(k *kit, s slot[float64], r spinRange) *number {
-	c := &number{SpinButton: k.spinButton(r), k: k, slot: s}
-	c.OnValueChanged = func(v float64) { c.slot.commit(c, v) }
+	c := &number{k: k, slot: s}
+	c.root = rootSpin{k.spinButton(r), owned{c}}
+	c.root.OnValueChanged = func(v float64) { c.slot.commit(c, v) }
 	c.refresh()
 	return c
 }
@@ -174,11 +176,11 @@ func newNumber(k *kit, s slot[float64], r spinRange) *number {
 // spin holds a number at its own width on the control edge (controlFit).
 func (c *number) spin() {}
 
-func (c *number) spinButton() *widget.SpinButton { return c.SpinButton }
+func (c *number) spinButton() *widget.SpinButton { return c.root.SpinButton }
 
 func (c *number) refresh() {
 	if v, ok := c.slot.held(); ok {
-		c.SetValue(v)
+		c.root.SetValue(v)
 	}
 }
 
@@ -186,7 +188,7 @@ func (c *number) refresh() {
 // keys, with the "unsaved" badge up while the typed text is not committed.
 // An optional field's empty text is no value (store.unset).
 type text struct {
-	*widget.Entry
+	onEntry
 	k        *kit
 	slot     slot[string]
 	optional bool
@@ -201,7 +203,7 @@ func newText(k *kit, s slot[string], optional bool) *text { return bindText(k, k
 func hinted(placeholder func() string) rowOpt {
 	return withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
 		c := newText(k, slotOf[string](s), meta.Optional)
-		c.SetPlaceholder(placeholder())
+		c.root.SetPlaceholder(placeholder())
 		return c
 	})
 }
@@ -209,23 +211,24 @@ func hinted(placeholder func() string) rowOpt {
 // bindText has e edit s as a text control.
 func bindText(k *kit, e *widget.Entry, s slot[string], optional bool) *text {
 	t := locale.T()
-	c := &text{Entry: e, k: k, slot: s, optional: optional}
-	c.AddClass("setting-text-entry")
+	c := &text{k: k, slot: s, optional: optional}
+	c.root = rootEntry{e, owned{c}}
+	c.root.AddClass("setting-text-entry")
 	c.badge = k.badge(t.Get("settings-source-unsaved"), "warning")
 	c.badge.SetVisible(false)
-	c.OnChanged = func(string) {
+	c.root.OnChanged = func(string) {
 		if !c.syncing {
 			c.badge.SetVisible(true)
 		}
 	}
-	c.OnActivate = func(s string) {
+	c.root.OnActivate = func(s string) {
 		if c.commit(s) {
 			c.badge.SetVisible(false)
 		}
 	}
-	c.SetOnFocusChanged(func(focused bool) {
+	c.root.SetOnFocusChanged(func(focused bool) {
 		if !focused && c.badge.Visible() {
-			c.OnActivate(c.Text())
+			c.root.OnActivate(c.root.Text())
 		}
 	})
 	c.refresh()
@@ -246,7 +249,7 @@ func (c *text) commit(s string) bool {
 func (c *text) refresh() {
 	s := c.slot.shown()
 	c.syncing = true
-	c.SetText(s)
+	c.root.SetText(s)
 	c.syncing = false
 }
 
@@ -293,7 +296,7 @@ func (k *kit) fieldSlider(lo, hi float64, field widget.Widget) *widgets.Debounce
 // slider is SliderControl: a debounced slider writing what it commits
 // to its slot at its precision.
 type slider struct {
-	*widgets.DebouncedSlider
+	onSlider
 	slot slot[float64]
 }
 
@@ -339,15 +342,16 @@ func newSlider(k *kit, s slot[float64], spec sliderSpec) *slider {
 
 // bindSlider has d show s and write what it commits to it in p.
 func bindSlider(d *widgets.DebouncedSlider, s slot[float64], p precision) *slider {
-	c := &slider{DebouncedSlider: d, slot: s}
-	c.OnCommit = func(v float64) { c.slot.commit(c, p.round(v)) }
+	c := &slider{slot: s}
+	c.root = rootSlider{d, owned{c}}
+	c.root.OnCommit = func(v float64) { c.slot.commit(c, p.round(v)) }
 	c.refresh()
 	return c
 }
 
 func (c *slider) refresh() {
 	if v, ok := c.slot.held(); ok {
-		c.Set(v)
+		c.root.Set(v)
 	}
 }
 
@@ -416,9 +420,10 @@ type softRange struct {
 
 func newSoftRange(k *kit, s slot[float64], meta config.FieldMeta, span softSpan) *softRange {
 	n := newNumber(k, s, spinRange{lo: meta.Min, hi: meta.Max, step: span.step})
-	n.SetFitRange(span.lo, span.hi)
-	c := &softRange{slider: bindSlider(k.fieldSlider(span.lo, span.hi, k.numberField(n, span.unit)), s, wholeNumbers), number: n}
-	c.OnValue = n.SetValue
+	n.root.SetFitRange(span.lo, span.hi)
+	c := &softRange{slider: bindSlider(k.fieldSlider(span.lo, span.hi, k.numberField(n, span.unit).widget()), s, wholeNumbers), number: n}
+	c.root.claim(c)
+	c.root.OnValue = n.root.SetValue
 	n.refresh()
 	return c
 }

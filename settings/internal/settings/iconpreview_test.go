@@ -320,7 +320,7 @@ func batteryIconList(t *testing.T, levels []string) (*kit, *listEditor[string]) 
 	if err := k.store.set(batteryLevels, plainList(levels)); err != nil {
 		t.Fatal(err)
 	}
-	return k, fieldControl(k, k.store, field(batteryLevels, iconList)).(*listEditor[string])
+	return k, mustPartAt[*listEditor[string]](fieldControl(k, k.store, field(batteryLevels, iconList)).widget())
 }
 
 const batteryLevels = "modules.battery.level-icons"
@@ -328,7 +328,7 @@ const batteryLevels = "modules.battery.level-icons"
 // pickListIcon picks name in the icon list's row i.
 func pickListIcon(t *testing.T, c *listEditor[string], i int, name string) {
 	t.Helper()
-	row := c.items[i].(iconItem)
+	row := mustPartAt[*iconItem](c.items[i].widget())
 	row.btn.ClickAt(widget.Point{})
 	clickIcon(t, row.picker, name)
 }
@@ -342,7 +342,7 @@ func TestAnIconListRoundTripsUnchanged(t *testing.T) {
 		t.Fatalf("the list shows %v, want %v", got, levels)
 	}
 	for i, it := range c.items {
-		if tip := it.(iconItem).btn.TooltipText(); tip != levels[i] {
+		if tip := mustPartAt[*iconItem](it.widget()).btn.TooltipText(); tip != levels[i] {
 			t.Errorf("row %d shows %q, want %q", i, tip, levels[i])
 		}
 	}

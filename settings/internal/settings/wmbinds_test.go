@@ -73,14 +73,14 @@ func TestABindCardShowsWhatItDoesAndItsKeys(t *testing.T) {
 	if got := c.cards[0].title.Text(); got != "Close window" {
 		t.Fatalf("the bind is titled %q", got)
 	}
-	aside := c.cards[0].aside.(*bindAside)
+	aside := mustPartAt[*bindAside](c.cards[0].aside.widget())
 	if keys := treetest.Labels(aside.keys); !slices.Equal(keys, []string{"Shift", "Super", "Q"}) {
 		t.Fatalf("the keycaps read %q", keys)
 	}
 	if aside.unknown.Visible() {
 		t.Fatal("a known action is marked unknown")
 	}
-	other := c.cards[1].aside.(*bindAside)
+	other := mustPartAt[*bindAside](c.cards[1].aside.widget())
 	if c.cards[1].title.Text() != "frobnicate" || !other.unknown.Visible() {
 		t.Fatalf("an unknown action reads %q, marked %v; want it as written and marked", c.cards[1].title.Text(), other.unknown.Visible())
 	}

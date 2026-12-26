@@ -40,7 +40,7 @@ func dockPinnedStrip(t *testing.T, k *kit) *appIDStrip {
 	for _, sec := range dockPage(nil).sections {
 		for _, row := range sec.rows {
 			if row.path == "dock.pinned" {
-				return fieldControl(k, k.store, row).(*appIDStrip)
+				return mustPartAt[*appIDStrip](fieldControl(k, k.store, row).widget())
 			}
 		}
 	}
@@ -89,8 +89,8 @@ func shownLabels(flow *widget.FlowBox) []string {
 }
 
 func layOutStrip(c *appIDStrip) {
-	widget.SizeWithin(c, widget.Size{W: 900, H: 200})
-	c.Arrange(render.Rect{W: 900, H: 200})
+	widget.SizeWithin(c.widget(), widget.Size{W: 900, H: 200})
+	c.root.Arrange(render.Rect{W: 900, H: 200})
 }
 
 func TestDockPinnedIsAStripOfAppIconsNamedByAppOrID(t *testing.T) {
@@ -106,7 +106,7 @@ func TestDockPinnedIsAStripOfAppIconsNamedByAppOrID(t *testing.T) {
 	if got := c.chips.ChipAt(0).TooltipText(); got != "Firefox" {
 		t.Errorf("an icon's tooltip reads %q, want its app's name", got)
 	}
-	if c.none.Visible() {
+	if c.none.root.Visible() {
 		t.Error("a strip of pinned apps says none are pinned")
 	}
 	if !slices.Equal(pinnedValue(t, k), []any{"firefox", "gone-app", "hidden"}) {
@@ -126,8 +126,8 @@ func TestAnEmptyDockStripSaysNothingIsPinned(t *testing.T) {
 	dockAppsFixture(t)
 	k := testKit(t, "dock:\n  pinned: []\n")
 	c := dockPinnedStrip(t, k)
-	if c.chips.Len() != 0 || !c.none.Visible() {
-		t.Fatalf("an empty strip shows %d icons, the none note %v", c.chips.Len(), c.none.Visible())
+	if c.chips.Len() != 0 || !c.none.root.Visible() {
+		t.Fatalf("an empty strip shows %d icons, the none note %v", c.chips.Len(), c.none.root.Visible())
 	}
 	if want := locale.T().Get("settings-dock-pinned-none"); c.none.Text() != want {
 		t.Errorf("the none note reads %q, want %q", c.none.Text(), want)
@@ -276,7 +276,7 @@ func TestACommandRunsAPickedApp(t *testing.T) {
 	dockAppsFixture(t)
 	k := testKit(t, "")
 	const path = "modules.power.lock-command"
-	c := shellControl(t, k, path).(*choiceEditor)
+	c := mustPartAt[*choiceEditor](shellControl(t, k, path).widget())
 	f := &fakePickers{}
 	k.pickers = f
 	c.combo.Action().(*widget.Button).ClickAt(widget.Point{})

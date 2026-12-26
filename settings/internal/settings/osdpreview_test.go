@@ -14,7 +14,7 @@ const previewScreenW = 900
 
 func onlyPreview(t *testing.T, p *settingsPage) *livePreview {
 	t.Helper()
-	previews := treetest.All[*livePreview](p)
+	previews := partsIn[*livePreview](p)
 	if len(previews) != 1 {
 		t.Fatalf("the page holds %d previews, want one", len(previews))
 	}
@@ -26,11 +26,11 @@ func onlyPreview(t *testing.T, p *settingsPage) *livePreview {
 func previewedSurface(t *testing.T, p *settingsPage, class string, screenH int) (surface *widget.Box, at render.Rect) {
 	t.Helper()
 	preview := onlyPreview(t, p)
-	found := treetest.WithClass(preview, class)
+	found := treetest.WithClass(preview.widget(), class)
 	if len(found) != 1 {
-		t.Fatalf("the preview shows %v instead of one %s", treetest.Labels(preview), class)
+		t.Fatalf("the preview shows %v instead of one %s", treetest.Labels(preview.widget()), class)
 	}
-	screen := treetest.First[*widget.Overlay](t, preview)
+	screen := treetest.First[*widget.Overlay](t, preview.widget())
 	widget.SizeWithin(screen, widget.Size{W: previewScreenW, H: screenH})
 	screen.Arrange(render.Rect{W: previewScreenW, H: screenH})
 	surface, ok := found[0].(*widget.Box)
@@ -75,11 +75,11 @@ func TestADisabledOsdPreviewsThatNothingShows(t *testing.T) {
 	k := testKit(t, "osd:\n  enabled: false\n")
 	p := buildPage(k, osdPage(nil))
 	preview := onlyPreview(t, p)
-	if cards := treetest.WithClass(preview, "osd"); len(cards) != 0 {
+	if cards := treetest.WithClass(preview.widget(), "osd"); len(cards) != 0 {
 		t.Error("a disabled OSD still previews its card")
 	}
-	if want := locale.T().Get("settings-osd-preview-off"); !slices.Contains(treetest.Labels(preview), want) {
-		t.Errorf("the preview says %v, want %q", treetest.Labels(preview), want)
+	if want := locale.T().Get("settings-osd-preview-off"); !slices.Contains(treetest.Labels(preview.widget()), want) {
+		t.Errorf("the preview says %v, want %q", treetest.Labels(preview.widget()), want)
 	}
 	set(t, k, p, "osd.enabled", true)
 	previewedOsd(t, p)

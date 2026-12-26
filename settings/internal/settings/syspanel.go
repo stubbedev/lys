@@ -15,7 +15,7 @@ import (
 const interactive = true
 
 type sysPanel struct {
-	*widget.Box
+	onBox
 	k       *kit
 	svc     sysService
 	conn    *dbus.Conn
@@ -32,13 +32,14 @@ type sysPanel struct {
 // newSysPanel is the panel of the system service name at path, icon
 // the glyph of its state while the service is asked or unreachable.
 func newSysPanel(k *kit, name string, path dbus.ObjectPath, icon string) *sysPanel {
-	p := &sysPanel{Box: gapBox(widget.Column), k: k, svc: sysService{name: name, iface: name, path: path}, icon: icon, state: k.cardState()}
+	p := &sysPanel{k: k, svc: sysService{name: name, iface: name, path: path}, icon: icon, state: k.cardState()}
+	p.root = rootBox{gapBox(widget.Column), owned{p}}
 	p.problem = k.inlineState()
 	p.body = gapBox(widget.Column)
 	p.state.Loading(locale.T().Get("settings-sys-reading", i18n.Str("service", name)))
-	p.Append(p.problem, false)
-	p.Append(p.state.lone(), false)
-	p.Append(p.body, false)
+	p.root.Append(p.problem.widget(), false)
+	p.root.Append(p.state.lone(), false)
+	p.root.Append(p.body, false)
 	return p
 }
 

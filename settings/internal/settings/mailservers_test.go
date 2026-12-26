@@ -13,7 +13,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/oauth"
@@ -23,8 +22,8 @@ import (
 
 func listedTitles(s *mailServers) []string {
 	var out []string
-	for _, r := range treetest.All[rowWidget](s.rows) {
-		if r.asRow() != s.state.settingRow {
+	for _, r := range partsIn[rowPart](s.rows) {
+		if r.asRow() != s.state.root {
 			out = append(out, r.asRow().Title())
 		}
 	}
@@ -32,7 +31,7 @@ func listedTitles(s *mailServers) []string {
 }
 
 func showsState(s *mailServers) bool {
-	return slices.ContainsFunc(treetest.All[rowWidget](s.rows), func(r rowWidget) bool { return r.asRow() == s.state.settingRow })
+	return slices.ContainsFunc(partsIn[rowPart](s.rows), func(r rowPart) bool { return r.asRow() == s.state.root })
 }
 
 func work() mailAccountInput {
@@ -378,7 +377,7 @@ func TestMailAccountCards(t *testing.T) {
 	if got, _ := k.store.value(path).([]any); len(got) != 0 {
 		t.Fatalf("an account without an id was stored: %v", got)
 	}
-	c.cards[0].identity.(*liveText).Insert("work")
+	mustPartAt[*liveText](c.cards[0].identity.widget()).root.Insert("work")
 	got, _ := k.store.value(path).([]any)
 	if len(got) != 1 {
 		t.Fatalf("an account with an id stored %v", got)
@@ -390,9 +389,9 @@ func TestMailAccountCards(t *testing.T) {
 	if _, has := m["icon"]; has {
 		t.Errorf("an empty icon was stored: %v", m)
 	}
-	provider := c.cards[0].controls[1].(*choiceControl)
+	provider := mustPartAt[*choiceControl](c.cards[0].controls[1].widget())
 	pickChoice(provider.pick, slices.Index(shownValues(provider), "fastmail"))
-	folders := c.cards[0].controls[0].(*nameChips)
+	folders := mustPartAt[*nameChips](c.cards[0].controls[0].widget())
 	folders.entry.SetText("Lists")
 	folders.add()
 	folders.entry.SetText("Lists")

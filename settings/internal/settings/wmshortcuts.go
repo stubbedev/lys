@@ -179,7 +179,7 @@ func wmShortcutsRow() rowSpec {
 }
 
 type shortcutTable struct {
-	*widget.Box
+	onBox
 	k      *kit
 	binds  slot[[]map[string]any]
 	modes  slot[map[string][]map[string]any]
@@ -204,28 +204,29 @@ func newShortcutTable(k *kit, binds slot[[]map[string]any]) *shortcutTable {
 	}
 	modeActions, _ := k.wm.schema.Field([]string{submapsKey, wmconfig.Each, wmconfig.Each, actionKey})
 	tb := &shortcutTable{
-		Box: gapBox(widget.Column), k: k, binds: binds, modes: codedSlot(k.wm.place(submapsKey), decodeModes, encodeModes),
+		k: k, binds: binds, modes: codedSlot(k.wm.place(submapsKey), decodeModes, encodeModes),
 		names: &bindNames{actions: actions(bindsKey)}, inMode: &bindNames{actions: modeActions.Actions},
 	}
+	tb.root = rootBox{gapBox(widget.Column), owned{tb}}
 	tb.filter = widget.NewSearchEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, t.Get("wm-binds-search"))
 	tb.filter.SetDelay(0)
 	tb.filter.OnSearchChanged = func(string) { tb.applyFilter() }
-	tb.Append(tb.filter, false)
+	tb.root.Append(tb.filter, false)
 	main := tb.bindCards(tb.names, []string{bindsKey, wmconfig.Each}, k.wm.checkItems(bindsKey), func() []clashOwner { return submapOwners(k.wm, tb.inMode) })
 	main.group = tb.names.group
 	main.resetKey = "wm-binds-reset"
 	main.reset = newBindDefaults(builtInAs[[]map[string]any](k.wm, bindsKey)).of
 	main.addKey = "settings-binds-add"
 	tb.main = newCardList(k, binds, main)
-	tb.Append(tb.main, false)
+	tb.root.Append(tb.main.widget(), false)
 	tb.groups = gapBox(widget.Column)
-	tb.Append(tb.groups, false)
+	tb.root.Append(tb.groups, false)
 	tb.adding = newAddModeForm(k, tb.addMode, func() { tb.showAdding(false) })
-	tb.Append(tb.adding, false)
+	tb.root.Append(tb.adding.widget(), false)
 	tb.add = k.listAddButton("wm-mode-add", func() { tb.showAdding(true) })
-	tb.AppendAligned(tb.add, false, widget.AlignStart)
+	tb.root.AppendAligned(tb.add, false, widget.AlignStart)
 	tb.problem = k.inlineState()
-	tb.Append(tb.problem, false)
+	tb.root.Append(tb.problem.widget(), false)
 	tb.showAdding(false)
 	tb.buildModes()
 	k.withInstalledApps(func(ix installedApps) {
@@ -306,7 +307,7 @@ func (tb *shortcutTable) apply(edit func(now shortcuts) shortcuts, problem *inli
 
 func (tb *shortcutTable) showAdding(open bool) {
 	tb.adding.reset("")
-	tb.adding.SetVisible(open)
+	tb.adding.root.SetVisible(open)
 	tb.add.SetVisible(!open)
 }
 
@@ -433,8 +434,8 @@ func newModeGroup(tb *shortcutTable, name string) *modeGroup {
 	g.header.SetPadding(render.Insets{Right: hairline + cardInsets().Right})
 	g.root.Append(g.header, false)
 	g.form = newRenameModeForm(k, func(text string) { tb.renameMode(g, text) }, func() { g.showRenaming(false) })
-	g.form.SetVisible(false)
-	g.root.Append(g.form, false)
+	g.form.root.SetVisible(false)
+	g.root.Append(g.form.widget(), false)
 	g.none = wrapped(k.label(t.Get("wm-mode-unreachable"), css.Caption, css.Warning))
 	g.root.Append(g.none, false)
 	g.root.Append(g.enter.clash, false)
@@ -451,14 +452,14 @@ func newModeGroup(tb *shortcutTable, name string) *modeGroup {
 	}, func() []clashOwner { return bindOwners(tb.binds.shown(), tb.names, "") })
 	spec.search = func(item map[string]any) string { return tb.inMode.searchText(item) + " " + title }
 	g.list = newCardList(k, slotOf[[]map[string]any](nestedPlace(k.wm.place(submapsKey), []string{name})), spec)
-	g.root.Append(g.list, false)
+	g.root.Append(g.list.widget(), false)
 	g.refresh()
 	return g
 }
 
 func (g *modeGroup) showRenaming(open bool) {
 	g.form.reset(g.name)
-	g.form.SetVisible(open)
+	g.form.root.SetVisible(open)
 	g.header.SetVisible(!open)
 }
 
@@ -471,7 +472,7 @@ func (g *modeGroup) refresh() {
 // modeForm asks for a mode's name, and with a chord for the chord entering
 // it, saying below why what it was given cannot be taken.
 type modeForm struct {
-	*widget.Box
+	onBox
 	name    *widget.Entry
 	chord   *widget.ShortcutRecorder
 	problem *inlineState
@@ -494,7 +495,7 @@ func newRenameModeForm(k *kit, onConfirm func(name string), onCancel func()) *mo
 
 func (f *modeForm) build(k *kit, confirmKey string, confirm, onCancel func()) {
 	t := locale.T()
-	f.Box = gapBox(widget.Column)
+	f.root = rootBox{gapBox(widget.Column), owned{f}}
 	row := gapBox(widget.Row)
 	row.AppendAligned(k.label(t.Get("wm-mode-name"), css.CaptionHeading, css.DimLabel), false, widget.AlignCenter)
 	f.name = k.entry()
@@ -507,9 +508,9 @@ func (f *modeForm) build(k *kit, confirmKey string, confirm, onCancel func()) {
 	}
 	row.AppendAligned(k.primaryButton(t.Get(confirmKey), confirm), false, widget.AlignCenter)
 	row.AppendAligned(k.cancelButton(onCancel), false, widget.AlignCenter)
-	f.Append(row, false)
+	f.root.Append(row, false)
 	f.problem = k.inlineState()
-	f.Append(f.problem, false)
+	f.root.Append(f.problem.widget(), false)
 }
 
 func (f *modeForm) reset(name string) {

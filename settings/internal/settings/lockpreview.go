@@ -58,14 +58,16 @@ func lockPreview(k *kit) widget.Widget {
 	}
 	column := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
 	column.AppendAligned(modes, false, widget.AlignCenter)
-	column.Append(p, false)
-	return &lockPreviewPanel{Box: column, preview: p}
+	column.Append(p.widget(), false)
+	panel := &lockPreviewPanel{preview: p}
+	panel.root = rootBox{column, owned{panel}}
+	return panel.widget()
 }
 
 // lockPreviewPanel is the lock preview under the switch between its
 // screens.
 type lockPreviewPanel struct {
-	*widget.Box
+	onBox
 	preview *livePreview
 }
 
@@ -92,7 +94,7 @@ func drawLockOnScreen(k *kit, cfg *config.Config, font render.Font, bg *lockBack
 	column.Append(overflowing(screen), false)
 	note := previewState(k)
 	if shown.say(note, cfg.Login.Background) {
-		column.Append(note, false)
+		column.Append(note.widget(), false)
 	}
 	return column
 }

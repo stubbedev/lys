@@ -91,7 +91,7 @@ func themeCards(k *kit) *choiceCards {
 		return applyTheme(k.store, th)
 	}
 	c := newCards(k, base, cardChoices{values: names, labels: titles, pictures: pictures})
-	c.AddClass("theme-cards")
+	c.root.AddClass("theme-cards")
 	return c
 }
 

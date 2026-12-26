@@ -140,7 +140,7 @@ func (w *window) sidebarLimit() int {
 
 // builtPage is a page the window keeps, with what it was built for.
 type builtPage struct {
-	*settingsPage
+	onOwn[*settingsPage]
 	// scale is the styling scale the page was built at, which sizes its
 	// column and its text.
 	scale config.ScaleFactor
@@ -178,10 +178,10 @@ func (w *window) show(id string) {
 		return
 	}
 	if p.stale {
-		p.refresh()
+		p.root.refresh()
 		p.stale = false
 	}
-	w.page, w.pageID = p.settingsPage, id
+	w.page, w.pageID = p.root, id
 	w.shown = append(slices.DeleteFunc(w.shown, func(s string) bool { return s == id }), id)
 	w.stack.Show(id)
 	w.after(pageCleanup, func() {
@@ -249,11 +249,11 @@ func (w *window) built(id string) (*builtPage, bool) {
 		return nil, false
 	}
 	p := w.build(spec)
-	if p.live {
+	if p.root.live {
 		w.live[id] = true
 	}
 	w.pages[id] = p
-	w.stack.Add(id, p)
+	w.stack.Add(id, p.widget())
 	return p, true
 }
 
@@ -267,7 +267,9 @@ func (w *window) build(spec pageSpec) *builtPage {
 		landing = landAcrossFrames
 	}
 	page := buildPageIn(w.k, spec, landing)
-	return &builtPage{settingsPage: page, scale: w.k.store.svc.Config().Styling.Scale}
+	built := &builtPage{scale: w.k.store.svc.Config().Styling.Scale}
+	built.setRoot(page, built)
+	return built
 }
 
 // dropPastKeeping drops every page but the open one, the pages built
@@ -292,7 +294,7 @@ func (w *window) dropPastKeeping() {
 // which no page but the open one keeps, nor holds built ahead.
 func (w *window) isLive(id string) bool {
 	if p, ok := w.pages[id]; ok {
-		return p.live
+		return p.root.live
 	}
 	return w.live[id]
 }
@@ -305,7 +307,7 @@ func (w *window) drop(id string) {
 		return
 	}
 	w.stack.Remove(id)
-	p.close()
+	p.root.close()
 	delete(w.pages, id)
 	w.shown = slices.DeleteFunc(w.shown, func(s string) bool { return s == id })
 	for i, a := range w.ahead {
@@ -340,7 +342,7 @@ func (w *window) highlight(id string, on bool) {
 func (w *window) buildAhead(slot aheadSlot, id string) {
 	w.ahead[slot] = ""
 	if id != "" && !w.isLive(id) {
-		if p, ok := w.built(id); ok && !p.live {
+		if p, ok := w.built(id); ok && !p.root.live {
 			w.ahead[slot] = id
 		}
 	}
@@ -382,8 +384,8 @@ func (w *window) jump(hit settingEntry) {
 		return
 	}
 	if row := w.page.reveal(hit.row, w.focus); row != nil {
-		row.SetTitleClass(css.Accent, true)
-		w.after(revealHighlight, func() { row.SetTitleClass(css.Accent, false) })
+		row.root.SetTitleClass(css.Accent, true)
+		w.after(revealHighlight, func() { row.root.SetTitleClass(css.Accent, false) })
 	}
 }
 
@@ -446,7 +448,7 @@ func (w *window) refresh() {
 		case id == w.pageID && p.scale != scale:
 			w.rebuildOpen()
 		case id == w.pageID:
-			p.refresh()
+			p.root.refresh()
 		case p.scale != scale:
 			w.drop(id)
 		default:
@@ -460,7 +462,7 @@ func (w *window) refresh() {
 func (w *window) wmOpened() {
 	for _, id := range slices.Sorted(maps.Keys(w.pages)) {
 		switch {
-		case !w.pages[id].awaitsWM:
+		case !w.pages[id].root.awaitsWM:
 		case id == w.pageID:
 			w.rebuildOpen()
 		default:
@@ -477,17 +479,17 @@ func (w *window) wmOpened() {
 // page held them.
 func (w *window) rebuildOpen() {
 	old := w.pages[w.pageID]
-	keyed := old.keyedRow()
+	keyed := old.root.keyedRow()
 	spec, _ := pageByID(w.sections, w.pageID)
 	p := w.build(spec)
-	w.stack.Add(w.pageID, p)
-	old.close()
-	w.pages[w.pageID], w.page = p, p.settingsPage
+	w.stack.Add(w.pageID, p.widget())
+	old.root.close()
+	w.pages[w.pageID], w.page = p, p.root
 	if keyed == "" {
 		return
 	}
-	if i := slices.IndexFunc(p.targets, func(r *fieldRow) bool { return r != nil && r.path == keyed }); i >= 0 {
-		p.reveal(i, w.focus)
+	if i := slices.IndexFunc(p.root.targets, func(r *fieldRow) bool { return r != nil && r.path == keyed }); i >= 0 {
+		p.root.reveal(i, w.focus)
 	}
 }
 

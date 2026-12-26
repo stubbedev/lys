@@ -57,7 +57,7 @@ func (v *vetter) start(value any, write func() error) {
 	run := v.current
 	ctx, cancel := context.WithCancel(context.Background())
 	v.cancel = cancel
-	v.row.showPending(value)
+	v.row.root.showPending(value)
 	stop := v.k.clock.AfterFunc(commandTimeout, func() {
 		v.k.invoke(func() { v.settle(run, checkTimedOut(value), write) })
 	})
@@ -82,7 +82,7 @@ func (v *vetter) settle(run uint64, why rowProblem, write func() error) {
 	if why.err == nil {
 		why = notSaved(write())
 	}
-	v.row.showProblem(why)
+	v.row.root.showProblem(why)
 	v.row.refresh()
 }
 
@@ -128,7 +128,7 @@ type rowReports struct {
 // wrote is err, the error a refused value gets, or nil once one lands.
 func (r *rowReports) wrote(err error) error {
 	if r.row != nil {
-		r.row.showProblem(notSaved(err))
+		r.row.root.showProblem(notSaved(err))
 	}
 	return err
 }

@@ -19,35 +19,36 @@ const (
 // livePreview is a lys-shell surface drawn from the config the window
 // edits, redrawn whenever that config changes. It only reads the config.
 type livePreview struct {
-	*widget.Box
+	onBox
 	k    *kit
 	draw func(k *kit, cfg *config.Config, font render.Font) widget.Widget
 }
 
 func newLivePreview(k *kit, name string, draw func(k *kit, cfg *config.Config, font render.Font) widget.Widget) *livePreview {
-	p := &livePreview{Box: widget.NewBox(widget.Column, 0, 0), k: k, draw: draw}
-	p.AddClass("settings-live-preview")
-	p.SetAccessibleName(locale.T().Get(name))
+	p := &livePreview{k: k, draw: draw}
+	p.root = rootBox{widget.NewBox(widget.Column, 0, 0), owned{p}}
+	p.root.AddClass("settings-live-preview")
+	p.root.SetAccessibleName(locale.T().Get(name))
 	p.configChanged()
 	return p
 }
 
 func (p *livePreview) configChanged() {
-	p.Clear()
+	p.root.Clear()
 	cfg := p.k.store.svc.Config()
 	font, err := p.k.barFont(cfg)
 	if err != nil {
-		p.Append(previewFailed(p.k, err), false)
+		p.root.Append(previewFailed(p.k, err).widget(), false)
 		return
 	}
-	p.Append(p.draw(p.k, cfg, font), false)
+	p.root.Append(p.draw(p.k, cfg, font), false)
 }
 
 // previewState is the inline state a preview shows in place of, or
 // beside, what it draws.
 func previewState(k *kit) *inlineState {
 	s := k.inlineState()
-	s.AddClass("settings-preview-state")
+	s.root.AddClass("settings-preview-state")
 	return s
 }
 
@@ -68,7 +69,7 @@ func drawBarOnScreen(k *kit, cfg *config.Config, font render.Font, monitor strin
 	if !ok {
 		none := previewState(k)
 		none.Empty("", locale.T().Get("settings-bar-preview-none"))
-		shown.AppendAligned(none, widget.AlignCenter, widget.AlignCenter)
+		shown.AppendAligned(none.widget(), widget.AlignCenter, widget.AlignCenter)
 		return shown
 	}
 	h, v := edgeAlign(bar.Edge())

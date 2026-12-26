@@ -20,7 +20,7 @@ func steppedOf(t *testing.T, k *kit, page string) *steppedPreview {
 	if !ok {
 		t.Fatalf("no page %q", page)
 	}
-	previews := treetest.All[*steppedPreview](spec.lead(k))
+	previews := partsIn[*steppedPreview](spec.lead(k))
 	if len(previews) != 1 {
 		t.Fatalf("the %s page opens with %d previews stepping through states, want one", page, len(previews))
 	}
@@ -37,7 +37,7 @@ func chipNames(p *steppedPreview) []string {
 
 func previewLabel(t *testing.T, p *steppedPreview) string {
 	t.Helper()
-	buttons := treetest.All[*barview.Button](p.shown)
+	buttons := treetest.All[*barview.Button](p.shown.widget())
 	if len(buttons) != 1 {
 		t.Fatalf("the preview holds %d buttons, want the module's one", len(buttons))
 	}
@@ -60,7 +60,7 @@ func TestTheKeybindModePreviewNamesLysWMsSubmaps(t *testing.T) {
 	if !slices.Equal(p.chips.Checked(), []int{2}) || !p.chips.Chip(2).HasState(widget.StateChecked) {
 		t.Error("the picked chip is not the one marked")
 	}
-	if p.problem.Visible() {
+	if p.problem.root.Visible() {
 		t.Errorf("reading the submaps reports %q", p.problem.Text())
 	}
 }
@@ -80,7 +80,7 @@ func TestTheKeyboardInputChipCyclesThroughTheConfiguredLayouts(t *testing.T) {
 	var seen []string
 	for range 3 {
 		seen = append(seen, previewLabel(t, p))
-		treetest.All[*barview.Button](p.shown)[0].ClickAt(widget.Point{})
+		treetest.All[*barview.Button](p.shown.widget())[0].ClickAt(widget.Point{})
 	}
 	if want := []string{"EN", "German (no dead keys)", "EN"}; !slices.Equal(seen, want) {
 		t.Errorf("pressing the chip showed %v, want %v", seen, want)
@@ -90,8 +90,8 @@ func TestTheKeyboardInputChipCyclesThroughTheConfiguredLayouts(t *testing.T) {
 func TestALayoutOutsideTheXKBRegistryIsSaidNotGuessed(t *testing.T) {
 	k, _, _, _ := wmKit(t, "input:\n  keyboard:\n    layout: us,zz\n")
 	p := steppedOf(t, k, "keyboard-input")
-	if !p.problem.Visible() || len(p.states) != 1 || p.problem.Text() != locale.T().Get("settings-bar-states-unread") || !strings.Contains(p.problem.detail.Text(), "zz") || p.problem.detail.Visible() {
-		t.Errorf("an unknown layout gave states %v and problem shown %v reading %q over %q, want the one known layout and the problem said", chipNames(p), p.problem.Visible(), p.problem.Text(), p.problem.detail.Text())
+	if !p.problem.root.Visible() || len(p.states) != 1 || p.problem.Text() != locale.T().Get("settings-bar-states-unread") || !strings.Contains(p.problem.detail.Text(), "zz") || p.problem.detail.Visible() {
+		t.Errorf("an unknown layout gave states %v and problem shown %v reading %q over %q, want the one known layout and the problem said", chipNames(p), p.problem.root.Visible(), p.problem.Text(), p.problem.detail.Text())
 	}
 	if p.picker.Visible() {
 		t.Error("a single state offers chips to pick it")
@@ -102,8 +102,8 @@ func TestWithoutLysWMThePreviewKeepsItsSamples(t *testing.T) {
 	k := testKit(t, "")
 	k.parts.wm = false
 	p := steppedOf(t, k, "keybind-mode")
-	if len(p.states) != 0 || p.picker.Visible() || p.problem.Visible() {
-		t.Errorf("without lys-wm the preview offers %v, chips shown %v, problem shown %v", chipNames(p), p.picker.Visible(), p.problem.Visible())
+	if len(p.states) != 0 || p.picker.Visible() || p.problem.root.Visible() {
+		t.Errorf("without lys-wm the preview offers %v, chips shown %v, problem shown %v", chipNames(p), p.picker.Visible(), p.problem.root.Visible())
 	}
 	if previewLabel(t, p) == "" {
 		t.Error("without lys-wm the preview shows no sample label")
@@ -121,8 +121,8 @@ func TestASteppedPreviewsChipsStandUnderTheirCaption(t *testing.T) {
 	} {
 		k, _, _, _ := wmKit(t, c.config)
 		p := steppedOf(t, k, c.page)
-		p.Arrange(render.Rect{W: windowWidth, H: widget.SizeWithin(p, widget.Size{W: windowWidth, H: windowHeight}).H})
-		label := treetest.LabelReading(t, p, locale.T().Get(c.caption))
+		p.root.Arrange(render.Rect{W: windowWidth, H: widget.SizeWithin(p.widget(), widget.Size{W: windowWidth, H: windowHeight}).H})
+		label := treetest.LabelReading(t, p.widget(), locale.T().Get(c.caption))
 		caption, chips := label.Bounds(), p.chips.Bounds()
 		if !p.picker.Visible() || !treetest.Contains(p.picker, p.chips) || !label.HasClass(css.Caption) {
 			t.Errorf("%s: the chips stand in no caption tile", c.page)

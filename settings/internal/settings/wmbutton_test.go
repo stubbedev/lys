@@ -7,7 +7,7 @@ import (
 
 func scrollButtonOf(t *testing.T, p *settingsPage, path string) *namedOrWhole {
 	t.Helper()
-	c, ok := rowOf(t, p, path).ctl.(*namedOrWhole)
+	c, ok := partAt[*namedOrWhole](rowOf(t, p, path).ctl.widget())
 	if !ok {
 		t.Fatalf("the %s row holds %T, want the button picker", path, rowOf(t, p, path).ctl)
 	}

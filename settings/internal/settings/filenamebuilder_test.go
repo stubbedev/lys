@@ -46,7 +46,7 @@ func TestAFilenameTheSimpleFormCannotShowIsNotParts(t *testing.T) {
 
 func filenameControl(t *testing.T, k *kit) *filenameEditor {
 	t.Helper()
-	e, ok := fieldControl(k, k.store, pageRow(t, "screenshot", screenshotNamePath)).(*filenameEditor)
+	e, ok := partAt[*filenameEditor](fieldControl(k, k.store, pageRow(t, "screenshot", screenshotNamePath)).widget())
 	if !ok {
 		t.Fatal("the screenshot filename is not the filename form")
 	}
@@ -57,7 +57,7 @@ func TestTheFilenameFormWritesItsPartsAndPreviewsTheFullPath(t *testing.T) {
 	k := testKit(t, "modules:\n  screenshot:\n    output-directory: /shots\n")
 	e := filenameControl(t, k)
 	tr := locale.T()
-	if !e.simple.Visible() || e.notice.Visible() || e.custom.Visible() {
+	if !e.simple.Visible() || e.notice.Visible() || e.custom.root.Visible() {
 		t.Fatal("the default name is not shown as parts")
 	}
 	pickChoice(e.date, slices.Index(filenameDates, "%Y%m%d"))
@@ -106,7 +106,7 @@ func TestTheFilenameFormRefusesANameNoFileCanHave(t *testing.T) {
 func TestAFilenameBeyondTheFormOpensAsAFormatUntouched(t *testing.T) {
 	k := testKit(t, "modules:\n  screenshot:\n    filename-format: \"shot-%j.png\"\n")
 	e := filenameControl(t, k)
-	if e.simple.Visible() || !e.notice.Visible() || !e.custom.Visible() || e.toggle.Visible() {
+	if e.simple.Visible() || !e.notice.Visible() || !e.custom.root.Visible() || e.toggle.root.Visible() {
 		t.Fatal("a custom name is not shown as its format")
 	}
 	if v := k.store.value(screenshotNamePath); v != "shot-%j.png" {
@@ -164,7 +164,7 @@ func TestTheFilenameFormsFieldsShareALeftEdge(t *testing.T) {
 	k := testKit(t, "")
 	e := filenameControl(t, k)
 	root := widget.NewBox(widget.Column, 0, 0)
-	root.Append(e, false)
+	root.Append(e.widget(), false)
 	styledLayOut(k, root, 700)
 	x := e.prefix.Bounds().X
 	for name, w := range map[string]widget.Boundser{"date": e.date, "time": e.clock, "counter": e.counter} {

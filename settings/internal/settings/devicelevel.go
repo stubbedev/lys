@@ -16,7 +16,7 @@ import (
 // fed by a capture of the device at the meter's rate. The connection is made
 // off the loop, and the capture lives until the page drops it.
 type deviceLevel struct {
-	*widget.Box
+	onBox
 	meter   *levelMeter
 	state   *inlineState
 	svc     *pulse.Service
@@ -30,10 +30,11 @@ type deviceLevel struct {
 
 func newDeviceLevel(k *kit) *deviceLevel {
 	t := locale.T()
-	d := &deviceLevel{Box: gapBox(widget.Column), meter: newLevelMeter(k), state: k.inlineState()}
+	d := &deviceLevel{meter: newLevelMeter(k), state: k.inlineState()}
+	d.root = rootBox{gapBox(widget.Column), owned{d}}
 	d.meter.SetAccessibleName(t.Get("settings-device-level"))
 	d.meter.SetTooltip(t.Get("settings-device-level"))
-	d.Append(d.meter, false)
+	d.root.Append(d.meter, false)
 	asyncAlways(k, func() soundConnection {
 		ctx, cancel := context.WithTimeout(context.Background(), soundTimeout)
 		defer cancel()
@@ -109,7 +110,7 @@ func (d *deviceLevel) close() {
 // levelledDevice is a device picker over s with the live level of the device
 // it names below it: target is what a stored name records.
 type levelledDevice struct {
-	*widget.Box
+	onBox
 	slot   slot[string]
 	pick   control
 	level  *deviceLevel
@@ -117,10 +118,11 @@ type levelledDevice struct {
 }
 
 func newLevelledDevice(k *kit, s slot[string], target func(name string) (pulse.CaptureTarget, error), pick func(s slot[string]) control) *levelledDevice {
-	c := &levelledDevice{Box: gapBox(widget.Column), slot: s, target: target, level: newDeviceLevel(k)}
+	c := &levelledDevice{slot: s, target: target, level: newDeviceLevel(k)}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	c.pick = pick(s.then(c.follow))
-	c.Append(c.pick, false)
-	c.Append(c.level, false)
+	c.root.Append(c.pick.widget(), false)
+	c.root.Append(c.level.widget(), false)
 	c.follow()
 	return c
 }
@@ -132,7 +134,7 @@ func (c *levelledDevice) fit() widget.ItemControlFit { return widget.ItemControl
 // detail is why the level cannot be shown, under the row's text rather
 // than in the control column, where its text would set the width of
 // every field of the card.
-func (c *levelledDevice) detail() widget.Widget { return c.level.state }
+func (c *levelledDevice) detail() widget.Widget { return c.level.state.widget() }
 
 func (c *levelledDevice) follow() { c.level.follow(c.target(c.slot.shown())) }
 

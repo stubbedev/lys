@@ -44,7 +44,7 @@ type alertSound struct {
 }
 
 type alertSoundList struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slot    slot[string]
 	list    lister
@@ -56,16 +56,17 @@ type alertSoundList struct {
 }
 
 func newAlertSoundList(k *kit, s slot[string], list lister) *alertSoundList {
-	e := &alertSoundList{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, slot: s, list: list}
-	e.AddClass("alert-sound-list")
+	e := &alertSoundList{k: k, slot: s, list: list}
+	e.root = rootBox{widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), owned{e}}
+	e.root.AddClass("alert-sound-list")
 	e.rows = widget.NewItemGroup()
 	e.state = k.cardState()
 	scroll := widget.NewScroll(e.rows)
 	scroll.VerticalOnly = true
 	scroll.SetMaxContentHeight(choiceListPx)
 	e.problem = k.inlineState()
-	e.Append(scroll, false)
-	e.Append(e.problem, false)
+	e.root.Append(scroll, false)
+	e.root.Append(e.problem.widget(), false)
 	e.build(alertSoundNames(list(), s.shown()))
 	e.refresh()
 	return e
@@ -113,7 +114,7 @@ func (e *alertSoundList) refresh() {
 
 func (e *alertSoundList) build(names []string) {
 	e.rows.Clear()
-	e.rows.Append(e.state)
+	e.rows.Append(e.state.widget())
 	e.sounds = e.sounds[:0]
 	for _, name := range names {
 		label := soundLabel(name)

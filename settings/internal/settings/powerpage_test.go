@@ -91,8 +91,8 @@ func TestTheBatteryShowsItsChargeStateTimeLeftAndHealth(t *testing.T) {
 		detail,
 		tr.Get("settings-power-health-detail", i18n.Int("percent", 92)),
 	} {
-		if !shows(p.battery, want) {
-			t.Errorf("the battery card lacks %q among %q", want, treetest.Labels(p.battery))
+		if !shows(p.battery.widget(), want) {
+			t.Errorf("the battery card lacks %q among %q", want, treetest.Labels(p.battery.widget()))
 		}
 	}
 }
@@ -102,10 +102,10 @@ func TestLysPowersLimitIsPickedFromItsChoices(t *testing.T) {
 	f.state.lysPower = true
 	f.state.charge = charge.State{Limit: charge.Limit85, Reason: charge.ReasonHolding, Dock: charge.DockDocked}
 	p := powerPanelOf(t, f)
-	if n := len(treetest.All[*widget.Switch](p.battery)); n != 0 {
+	if n := len(treetest.All[*widget.Switch](p.battery.widget())); n != 0 {
 		t.Errorf("%d switches beside lys-power's limit", n)
 	}
-	picks := treetest.All[*widget.Dropdown](p.battery)
+	picks := treetest.All[*widget.Dropdown](p.battery.widget())
 	if len(picks) != 1 {
 		t.Fatalf("%d pickers on the battery card, want the charge limit", len(picks))
 	}
@@ -130,8 +130,8 @@ func TestNoLimitIsOfferedWhereLysPowerHoldsNone(t *testing.T) {
 		f := laptop()
 		f.state.lysPower, f.state.charge = st.lysPower, st.charge
 		p := powerPanelOf(t, f)
-		if len(treetest.All[*widget.Switch](p.battery)) != 0 || len(treetest.All[*widget.Dropdown](p.battery)) != 0 {
-			t.Errorf("%s: the battery card reads %q", name, treetest.Labels(p.battery))
+		if len(treetest.All[*widget.Switch](p.battery.widget())) != 0 || len(treetest.All[*widget.Dropdown](p.battery.widget())) != 0 {
+			t.Errorf("%s: the battery card reads %q", name, treetest.Labels(p.battery.widget()))
 		}
 	}
 }
@@ -142,11 +142,11 @@ func TestABatteryWithoutAChargeLimitOrHealthShowsNeither(t *testing.T) {
 	f.state.battery.State, f.state.battery.TimeToEmpty = powersupply.StateFullyCharged, 0
 	p := powerPanelOf(t, f)
 	tr := locale.T()
-	if n := len(treetest.All[*widget.Switch](p.battery)); n != 0 {
+	if n := len(treetest.All[*widget.Switch](p.battery.widget())); n != 0 {
 		t.Errorf("%d switches without a charge limit", n)
 	}
-	if shows(p.battery, tr.Get("settings-power-health")) || !shows(p.battery, tr.Get("settings-power-state-full")) {
-		t.Errorf("a full battery of unknown health reads %q", treetest.Labels(p.battery))
+	if shows(p.battery.widget(), tr.Get("settings-power-health")) || !shows(p.battery.widget(), tr.Get("settings-power-state-full")) {
+		t.Errorf("a full battery of unknown health reads %q", treetest.Labels(p.battery.widget()))
 	}
 }
 
@@ -161,11 +161,11 @@ func TestNoBatteryIsSaid(t *testing.T) {
 		{"no UPower", powerState{battery: powersupply.Device{IsPresent: false, Percentage: 0}}, "settings-power-battery-unknown"},
 	} {
 		p := powerPanelOf(t, &fakePower{state: c.state})
-		labels := treetest.Labels(p.battery)
+		labels := treetest.Labels(p.battery.widget())
 		if !slices.Contains(labels, tr.Get(c.want)) || slices.Contains(labels, tr.Get("settings-power-percent", i18n.Int("percent", 0))) {
 			t.Errorf("%s: the battery card reads %q", c.name, labels)
 		}
-		if n := len(treetest.All[*widget.Switch](p.battery)); n != 0 {
+		if n := len(treetest.All[*widget.Switch](p.battery.widget())); n != 0 {
 			t.Errorf("%s: %d switches", c.name, n)
 		}
 	}
@@ -175,7 +175,7 @@ func TestThePowerModeCardsOfferTheDaemonsProfilesAndSwitchIt(t *testing.T) {
 	f := laptop()
 	p := powerPanelOf(t, f)
 	tr := locale.T()
-	cards := treetest.All[*choiceCard](p.modes)
+	cards := treetest.All[*choiceCard](p.modes.widget())
 	var names []string
 	for _, c := range cards {
 		names = append(names, c.value)
@@ -187,10 +187,10 @@ func TestThePowerModeCardsOfferTheDaemonsProfilesAndSwitchIt(t *testing.T) {
 		t.Fatalf("the first card reads %q with %q chosen", cards[0].label, cards[0].owner.current)
 	}
 	cards[0].PressAt(widget.Point{})
-	if !slices.Equal(f.profiles, []string{powerprofiles.ProfilePowerSaver}) || p.problem.Visible() {
+	if !slices.Equal(f.profiles, []string{powerprofiles.ProfilePowerSaver}) || p.problem.root.Visible() {
 		t.Fatalf("switched to %q, problem %q", f.profiles, p.problem.Text())
 	}
-	if now := treetest.All[*choiceCard](p.modes)[0].owner.current; now != powerprofiles.ProfilePowerSaver {
+	if now := treetest.All[*choiceCard](p.modes.widget())[0].owner.current; now != powerprofiles.ProfilePowerSaver {
 		t.Errorf("after the switch the cards show %q chosen", now)
 	}
 }
@@ -199,12 +199,12 @@ func TestARefusedSwitchIsSaidInTheLanguageAndKeepsTheMode(t *testing.T) {
 	f := laptop()
 	f.profileErr = errors.New("not authorized")
 	p := powerPanelOf(t, f)
-	treetest.All[*choiceCard](p.modes)[0].PressAt(widget.Point{})
+	treetest.All[*choiceCard](p.modes.widget())[0].PressAt(widget.Point{})
 	want := locale.T().Get("settings-power-mode-refused")
-	if !p.problem.Visible() || p.problem.Text() != want || p.problem.detail.Text() != "not authorized" {
-		t.Fatalf("a refused switch reads %q over %q (shown %v), want %q over the refusal", p.problem.Text(), p.problem.detail.Text(), p.problem.Visible(), want)
+	if !p.problem.root.Visible() || p.problem.Text() != want || p.problem.detail.Text() != "not authorized" {
+		t.Fatalf("a refused switch reads %q over %q (shown %v), want %q over the refusal", p.problem.Text(), p.problem.detail.Text(), p.problem.root.Visible(), want)
 	}
-	if now := treetest.All[*choiceCard](p.modes)[0].owner.current; now != powerprofiles.ProfileBalanced {
+	if now := treetest.All[*choiceCard](p.modes.widget())[0].owner.current; now != powerprofiles.ProfileBalanced {
 		t.Errorf("after a refusal the cards show %q chosen", now)
 	}
 }
@@ -213,18 +213,18 @@ func TestNoLysPowerProfileIsSaidWithoutCards(t *testing.T) {
 	f := laptop()
 	f.state.profiles = powerprofiles.Snapshot{}
 	p := powerPanelOf(t, f)
-	if !shows(p.modes, locale.T().Get("settings-power-no-daemon")) || len(treetest.All[*choiceCard](p.modes)) != 0 {
-		t.Errorf("without lys-power's profile the mode reads %q", treetest.Labels(p.modes))
+	if !shows(p.modes.widget(), locale.T().Get("settings-power-no-daemon")) || len(treetest.All[*choiceCard](p.modes.widget())) != 0 {
+		t.Errorf("without lys-power's profile the mode reads %q", treetest.Labels(p.modes.widget()))
 	}
-	if !shows(p.battery, locale.T().Get("settings-power-percent", i18n.Int("percent", 72))) {
+	if !shows(p.battery.widget(), locale.T().Get("settings-power-percent", i18n.Int("percent", 72))) {
 		t.Error("the battery is hidden without lys-power's profile")
 	}
 }
 
 func TestNoSystemBusIsSaid(t *testing.T) {
 	p := newPowerPanel(testKit(t, ""))
-	if !shows(p.battery, locale.T().Get("settings-power-unavailable")) || !shows(p.modes, locale.T().Get("settings-power-unavailable")) {
-		t.Errorf("without a system bus the page reads %q and %q", treetest.Labels(p.battery), treetest.Labels(p.modes))
+	if !shows(p.battery.widget(), locale.T().Get("settings-power-unavailable")) || !shows(p.modes.widget(), locale.T().Get("settings-power-unavailable")) {
+		t.Errorf("without a system bus the page reads %q and %q", treetest.Labels(p.battery.widget()), treetest.Labels(p.modes.widget()))
 	}
 }
 

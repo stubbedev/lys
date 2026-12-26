@@ -108,7 +108,7 @@ func openCaptureSources(k *kit) captureSources {
 }
 
 type inUseStrip struct {
-	*widget.Box
+	onBox
 	l     *grantsList
 	group *widget.ItemGroup
 	state *cardState
@@ -125,7 +125,7 @@ type inUseStrip struct {
 func newInUseStrip(l *grantsList) *inUseStrip {
 	k := l.k
 	s := &inUseStrip{l: l, group: widget.NewItemGroup(), state: k.cardState()}
-	s.Box = newSection(k, "settings-section-privacy-in-use", s.group)
+	s.root = rootBox{newSection(k, "settings-section-privacy-in-use", s.group), owned{s}}
 	s.render()
 	asyncAlways(k, func() captureSources { return openCaptureSources(k) }, s.opened)
 	return s
@@ -193,7 +193,7 @@ func (s *inUseStrip) render() {
 	t := locale.T()
 	k := s.l.k
 	s.group.Clear()
-	s.group.Append(s.state)
+	s.group.Append(s.state.widget())
 	n := 0
 	if svc := s.src.svc; svc != nil {
 		for _, u := range privacy.MicUsers(svc.RecordingStreams(), svc.InputDevices(), intconv.Clamp[uint32](os.Getpid())) {
@@ -203,7 +203,7 @@ func (s *inUseStrip) render() {
 			mute := newMuteToggle(k, micGlyphs, func(on bool) { s.mute(svc, key, on) })
 			mute.name(t.Get("settings-sound-app-mute", i18n.Str("app", u.Name)))
 			mute.show(u.Muted)
-			row.withControl(mute)
+			row.withControl(mute.widget())
 			s.group.Append(row)
 			n++
 		}

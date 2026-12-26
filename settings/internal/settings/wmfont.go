@@ -24,7 +24,7 @@ type resolvedFont struct {
 }
 
 type wmFontEditor struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slot    slot[string]
 	picker  *fontEditor
@@ -36,18 +36,19 @@ type wmFontEditor struct {
 }
 
 func newWMFontEditor(k *kit, s slot[string]) *wmFontEditor {
-	c := &wmFontEditor{Box: gapBox(widget.Column), k: k, slot: s}
+	c := &wmFontEditor{k: k, slot: s}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	c.picker = newFontEditor(k, heldSlot(func() string { return c.family }, c.pick), false)
 	c.picker.whenUnset(locale.T().Get("wm-tabs-font-built-in"))
 	head := gapBox(widget.Row)
-	head.AppendAligned(c.picker, true, widget.AlignStart)
+	head.AppendAligned(c.picker.widget(), true, widget.AlignStart)
 	c.browse = k.browseButton(func(path string) { c.slot.commit(c, path) })
 	head.AppendAligned(c.browse, false, widget.AlignStart)
 	c.file = k.note("", "font-file")
 	c.problem = k.inlineState()
-	c.Append(head, false)
-	c.Append(c.file, false)
-	c.Append(c.problem, false)
+	c.root.Append(head, false)
+	c.root.Append(c.file, false)
+	c.root.Append(c.problem.widget(), false)
 	c.refresh()
 	return c
 }

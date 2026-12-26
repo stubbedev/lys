@@ -132,7 +132,7 @@ func (v *secretsVault) close() error { return v.conn.Close() }
 // Unlock, Lock now and Sign out, under the state saying lys-secrets is
 // being asked or cannot be reached, or the vault's last failure.
 type vaultAccount struct {
-	*widget.Box
+	onBox
 	k      *kit
 	notice *cardState
 	// account is the card's row holding the account, hidden whole, its
@@ -153,8 +153,9 @@ type vaultAccount struct {
 
 func newVaultAccount(k *kit) widget.Widget {
 	t := locale.T()
-	a := &vaultAccount{Box: widget.NewBox(widget.Column, 0, 0), k: k, notice: k.cardState(), body: gapBox(widget.Column)}
-	a.AddClass(css.Card)
+	a := &vaultAccount{k: k, notice: k.cardState(), body: gapBox(widget.Column)}
+	a.root = rootBox{widget.NewBox(widget.Column, 0, 0), owned{a}}
+	a.root.AddClass(css.Card)
 	a.state = wrapped(k.label(""))
 	a.lock = k.secondaryButton(t.Get("settings-vault-lock"), a.lockNow)
 	a.form = newVaultForm(a)
@@ -170,10 +171,10 @@ func newVaultAccount(k *kit) widget.Widget {
 	actions.Append(a.logout, false)
 	a.body.Append(a.state, false)
 	a.body.Append(actions, false)
-	a.body.Append(a.form, false)
+	a.body.Append(a.form.widget(), false)
 	a.body.Append(a.problem, false)
 	a.account = newInsetRow(a.body)
-	a.Append(widget.NewItemGroup(a.notice, a.account), false)
+	a.root.Append(widget.NewItemGroup(a.notice.widget(), a.account.widget()), false)
 	a.show(vault.Status{}, false)
 	type opened struct {
 		ctl vaultControl
@@ -205,7 +206,7 @@ func newVaultAccount(k *kit) widget.Widget {
 		a.follow()
 		a.show(o.st, true)
 	})
-	return a
+	return a.widget()
 }
 
 func (a *vaultAccount) follow() {
@@ -248,7 +249,7 @@ func (a *vaultAccount) reload() {
 // known is false until lys-secrets answered.
 func (a *vaultAccount) show(st vault.Status, known bool) {
 	t := locale.T()
-	a.account.SetVisible(known)
+	a.account.root.SetVisible(known)
 	if known {
 		a.state.SetText(vaultWords(st))
 	}

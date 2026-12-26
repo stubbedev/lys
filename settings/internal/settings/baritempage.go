@@ -32,7 +32,7 @@ type barItemParts struct {
 
 // previewWidget is a preview the page redraws as the config changes.
 type previewWidget interface {
-	widget.Widget
+	part
 	configWatcher
 }
 
@@ -49,9 +49,9 @@ func barItemPage(module config.BarModule, page pageSpec, parts barItemParts) pag
 	page.lead = func(k *kit) widget.Widget {
 		head := newBarItemHead(k, only(module), preview(k)).onPage()
 		if parts.note == nil {
-			return head
+			return head.widget()
 		}
-		return head.noted(parts.note(k))
+		return head.noted(parts.note(k)).widget()
 	}
 	page.sections = slices.Clone(parts.sections)
 	if s, ok := iconsSection(parts.icons, parts.iconRows); ok {

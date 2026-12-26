@@ -45,7 +45,7 @@ func paintedAt(w widget.Widget, r render.Rect, x, y int) render.Color {
 func TestAPositionPickersUnselectedCellsStandOutFromItsScreen(t *testing.T) {
 	k := testKit(t, "")
 	themed(k, gapBox(widget.Column))
-	p := fieldControl(k, k.store, field("osd.position", screenPosition)).(*positionPicker)
+	p := mustPartAt[*positionPicker](fieldControl(k, k.store, field("osd.position", screenPosition)).widget())
 	r := render.Rect{W: positionW, H: positionH}
 	p.Arrange(r)
 	unselected := 0

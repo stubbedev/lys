@@ -12,7 +12,7 @@ import (
 func TestAnInlineStatesGlyphTakesItsSummarysColor(t *testing.T) {
 	k := testKit(t, "")
 	s := k.inlineState()
-	host := themed(k, s)
+	host := themed(k, s.widget())
 	for _, show := range []func(){
 		func() { s.Error("Could not save", errors.New("disk full"), nil) },
 		func() { s.Note("Saved elsewhere", errors.New("moved")) },

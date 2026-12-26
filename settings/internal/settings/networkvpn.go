@@ -35,7 +35,7 @@ type vpnPicker struct {
 }
 
 type vpnForm struct {
-	*widget.Box
+	onBox
 	row        *insetRow
 	p          *networkPanel
 	kinds      []network.VPNKind
@@ -58,40 +58,41 @@ type vpnForm struct {
 
 func newVPNForm(p *networkPanel) *vpnForm {
 	k := p.k
-	f := &vpnForm{Box: gapBox(widget.Column), p: p}
-	f.row = newInsetRow(f)
-	f.AddClass("vpn-form")
-	f.row.SetVisible(false)
+	f := &vpnForm{p: p}
+	f.root = rootBox{gapBox(widget.Column), owned{f}}
+	f.row = newInsetRow(f.widget())
+	f.root.AddClass("vpn-form")
+	f.row.root.SetVisible(false)
 	f.name = k.entry()
 	f.name.SetAccessibleName(shelllocale.T("dropdown-network-vpn-name"))
 	f.name.OnActivate = func(string) { f.save() }
 	f.name.OnChanged = func(string) { f.nameField.SetError("") }
 	f.nameField = widget.NewField(k.face, shelllocale.T("dropdown-network-vpn-name"), f.name)
-	f.Append(f.nameField, false)
+	f.root.Append(f.nameField, false)
 	f.kindSlot = widget.NewBox(widget.Column, 0, 0)
 	f.kindField = widget.NewField(k.face, shelllocale.T("dropdown-network-vpn-type"), f.kindSlot)
-	f.Append(f.kindField, false)
+	f.root.Append(f.kindField, false)
 	f.importBtn = k.secondaryButton(shelllocale.T("dropdown-network-vpn-import"), f.importFile)
-	f.AppendAligned(f.importBtn, false, widget.AlignStart)
+	f.root.AppendAligned(f.importBtn, false, widget.AlignStart)
 	f.fields = gapBox(widget.Column)
-	f.Append(f.fields, false)
+	f.root.Append(f.fields, false)
 	f.rawToggle = k.modeToggle(shelllocale.T("dropdown-network-vpn-advanced-show"), shelllocale.T("dropdown-network-vpn-advanced-hide"), func(bool) { f.syncRaw() })
-	f.AppendAligned(f.rawToggle, false, widget.AlignStart)
+	f.root.AppendAligned(f.rawToggle.widget(), false, widget.AlignStart)
 	f.rawHint = k.note("")
-	f.Append(f.rawHint, false)
+	f.root.Append(f.rawHint, false)
 	f.raw = widget.NewTextArea(widget.TextFace{Font: k.mono, Px: k.textPx()}, 0)
 	f.raw.SetVariants(k.monoVariants)
 	f.raw.SetAccessibleName(shelllocale.T("dropdown-network-vpn-advanced-show"))
 	f.raw.AddClass("vpn-raw")
-	f.Append(f.raw, false)
+	f.root.Append(f.raw, false)
 	f.problem = k.inlineState()
-	f.Append(f.problem, false)
+	f.root.Append(f.problem.widget(), false)
 	cancel := k.cancelButton(f.close)
 	f.saveButton = k.primaryButton(shelllocale.T("dropdown-network-vpn-save"), f.save)
 	actions := gapBox(widget.Row)
 	actions.Append(cancel, false)
 	actions.Append(f.saveButton, false)
-	f.AppendAligned(actions, false, widget.AlignEnd)
+	f.root.AppendAligned(actions, false, widget.AlignEnd)
 	return f
 }
 
@@ -113,7 +114,7 @@ func (f *vpnForm) open(uuid, name string, prof vpnProfile) {
 	f.kindSlot.Append(picker, false)
 	f.kindField.SetVisible(uuid == "")
 	f.rebuild(prof.values)
-	f.row.SetVisible(true)
+	f.row.root.SetVisible(true)
 }
 
 func (f *vpnForm) kind() network.VPNKind {
@@ -220,7 +221,7 @@ func (f *vpnForm) entry(kind network.VPNKind, field network.VPNField, current st
 }
 
 func (f *vpnForm) syncRaw() {
-	f.rawToggle.SetVisible(f.kind().IsTyped())
+	f.rawToggle.root.SetVisible(f.kind().IsTyped())
 	f.rawHint.SetText(vpntext.RawHint(f.kind()))
 	f.rawHint.SetVisible(f.rawToggle.isOn())
 	f.raw.SetVisible(f.rawToggle.isOn())
@@ -325,7 +326,7 @@ func (f *vpnForm) fill(r wgQuickRead) {
 }
 
 func (f *vpnForm) close() {
-	f.row.SetVisible(false)
+	f.row.root.SetVisible(false)
 	f.editing = ""
 }
 
@@ -355,7 +356,7 @@ func (p *networkPanel) showVPNs() {
 		list.Append(p.k.row(v.profile.ID, vpnDetail(v)).withActions(edit, remove).withControl(on))
 	}
 	p.vpn.Append(list, false)
-	p.vpn.Append(newInsetRow(p.k.note(t.Get("settings-vpn-secrets"))), false)
+	p.vpn.Append(newInsetRow(p.k.note(t.Get("settings-vpn-secrets"))).widget(), false)
 }
 
 func (p *networkPanel) editVPN(prof network.Profile) {

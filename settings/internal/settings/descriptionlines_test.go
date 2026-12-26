@@ -50,10 +50,10 @@ func TestADropdownIsAsWideAsItsValue(t *testing.T) {
 	widths := map[string]int{}
 	ends := map[int]bool{}
 	for _, r := range win.page.rows {
-		if !shown(r) || r.ControlFit() == widget.ItemControlWide {
+		if !shown(r.widget()) || r.root.ControlFit() == widget.ItemControlWide {
 			continue
 		}
-		for _, p := range treetest.All[*choicePick](r.ctl) {
+		for _, p := range treetest.All[*choicePick](r.ctl.widget()) {
 			if p.drop != nil && shown(p.drop) {
 				d := p.drop.Bounds()
 				widths[p.drop.Selection()] = d.W
@@ -63,8 +63,8 @@ func TestADropdownIsAsWideAsItsValue(t *testing.T) {
 	}
 	edges := map[int]bool{}
 	for _, r := range win.page.rows {
-		if shown(r) && shown(r.ctl) && r.ControlFit() != widget.ItemControlWide {
-			b := r.ctl.(widget.Boundser).Bounds()
+		if shown(r.widget()) && shown(r.ctl.widget()) && r.root.ControlFit() != widget.ItemControlWide {
+			b := r.ctl.widget().(widget.Boundser).Bounds()
 			edges[b.X+b.W] = true
 		}
 	}

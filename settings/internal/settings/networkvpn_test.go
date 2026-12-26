@@ -39,11 +39,11 @@ func vpnNets() *fakeNet {
 func openVPNAdd(t *testing.T, f *fakeNet) (*kit, *networkPanel) {
 	t.Helper()
 	k, p := netPanel(t, f)
-	if p.vpnForm.row.Visible() {
+	if p.vpnForm.row.root.Visible() {
 		t.Fatal("the VPN form shows before Add VPN")
 	}
 	treetest.Button(t, p.vpnSec, locale.T().Get("settings-vpn-add")).OnClick()
-	if !p.vpnForm.row.Visible() {
+	if !p.vpnForm.row.root.Visible() {
 		t.Fatal("Add VPN opened no form")
 	}
 	return k, p
@@ -82,21 +82,21 @@ func TestAddVPNOffersEveryKindAndWireGuardFirst(t *testing.T) {
 	if got := kindPicker(t, form).Items(); !slices.Equal(got, []string{"WireGuard", "Example", "Raw"}) || !form.kindField.Visible() {
 		t.Fatalf("the type picker offers %q, shown %v", got, form.kindField.Visible())
 	}
-	if !form.importBtn.Visible() || form.raw.Visible() || !form.rawToggle.Visible() {
-		t.Errorf("WireGuard: import %v, raw editor %v, toggle %v", form.importBtn.Visible(), form.raw.Visible(), form.rawToggle.Visible())
+	if !form.importBtn.Visible() || form.raw.Visible() || !form.rawToggle.root.Visible() {
+		t.Errorf("WireGuard: import %v, raw editor %v, toggle %v", form.importBtn.Visible(), form.raw.Visible(), form.rawToggle.root.Visible())
 	}
 	if formEntry(t, form, network.WireGuardPrivateKey).entry.Echo() != widget.EchoPassword || formEntry(t, form, "interface").entry.Echo() == widget.EchoPassword {
 		t.Error("a secret is shown or a plain field masked")
 	}
-	labels := strings.Join(treetest.Labels(form), "|")
+	labels := strings.Join(treetest.Labels(form.widget()), "|")
 	for _, want := range []string{vpntext.SectionHeading("peer"), shelllocale.T("dropdown-network-vpn-field-peer-endpoint") + " *"} {
 		if !strings.Contains(labels, want) {
 			t.Errorf("the form lacks %q: %q", want, labels)
 		}
 	}
-	clickText(t, form, locale.T().Get("settings-cancel"), 0)
-	if form.row.Visible() || len(f.added) != 0 {
-		t.Errorf("Cancel left the form %v, wrote %v", form.row.Visible(), f.added)
+	clickText(t, form.widget(), locale.T().Get("settings-cancel"), 0)
+	if form.row.root.Visible() || len(f.added) != 0 {
+		t.Errorf("Cancel left the form %v, wrote %v", form.row.root.Visible(), f.added)
 	}
 }
 
@@ -105,7 +105,7 @@ func TestANewVPNIsRefusedFieldByFieldAndSavedWhenWhole(t *testing.T) {
 	_, p := openVPNAdd(t, f)
 	form := p.vpnForm
 	save := shelllocale.T("dropdown-network-vpn-save")
-	clickText(t, form, save, 0)
+	clickText(t, form.widget(), save, 0)
 	if len(f.added) != 0 || form.nameField.Error() != shelllocale.T("dropdown-network-vpn-name-required") {
 		t.Fatalf("an empty form saved %v, the name says %q", f.added, form.nameField.Error())
 	}
@@ -123,7 +123,7 @@ func TestANewVPNIsRefusedFieldByFieldAndSavedWhenWhole(t *testing.T) {
 	fillWireGuard(t, form, pair)
 	form.name.SetText("Office")
 	endpoint.entry.SetText("https://vpn.example.com")
-	clickText(t, form, save, 0)
+	clickText(t, form.widget(), save, 0)
 	if len(f.added) != 0 {
 		t.Fatalf("a malformed endpoint saved %v", f.added)
 	}
@@ -135,11 +135,11 @@ func TestANewVPNIsRefusedFieldByFieldAndSavedWhenWhole(t *testing.T) {
 	if endpoint.field.Error() != "" {
 		t.Error("an edited field still shows its refusal")
 	}
-	clickText(t, form, save, 0)
+	clickText(t, form.widget(), save, 0)
 	if len(f.added) != 1 || f.added[0].kind != network.WireGuard || f.added[0].name != "Office" || f.added[0].values[network.WireGuardPrivateKey] != pair.Private || f.added[0].values["interface"] != "wg9" {
 		t.Fatalf("saved %+v", f.added)
 	}
-	if form.row.Visible() {
+	if form.row.root.Visible() {
 		t.Error("the form stays open after a save")
 	}
 }

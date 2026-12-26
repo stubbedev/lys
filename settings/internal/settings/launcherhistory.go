@@ -28,17 +28,18 @@ func clearHistoryRow() rowSpec {
 }
 
 type clearHistory struct {
-	*widget.Box
+	onBox
 	k       *kit
 	button  *widget.Button
 	outcome *inlineState
 }
 
 func newClearHistory(k *kit) *clearHistory {
-	c := &clearHistory{Box: gapBox(widget.Row), k: k, outcome: k.inlineState()}
+	c := &clearHistory{k: k, outcome: k.inlineState()}
+	c.root = rootBox{gapBox(widget.Row), owned{c}}
 	c.button = k.destructiveButton(locale.T().Get(clearHistoryKey+"-button"), c.ask)
-	c.AppendAligned(c.button, false, widget.AlignCenter)
-	c.Append(c.outcome, true)
+	c.root.AppendAligned(c.button, false, widget.AlignCenter)
+	c.root.Append(c.outcome.widget(), true)
 	return c
 }
 

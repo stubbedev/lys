@@ -75,7 +75,7 @@ func launcherPreview(k *kit) widget.Widget {
 		return drawLauncherOnScreen(k, cfg, font, state)
 	})
 	state.redraw = p.configChanged
-	return p
+	return p.widget()
 }
 
 func drawLauncherOnScreen(k *kit, cfg *config.Config, font render.Font, state *launcherPreviewState) widget.Widget {

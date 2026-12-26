@@ -16,7 +16,7 @@ func TestAFolderListAddsWhatTheFolderDialogPicks(t *testing.T) {
 		if err := k.store.set(path, []any{"~/Documents"}); err != nil {
 			t.Fatal(err)
 		}
-		c, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*listEditor[string])
+		c, ok := partAt[*listEditor[string]](fieldControl(k, k.store, pageRow(t, page, path)).widget())
 		if !ok {
 			t.Fatalf("%s is not a folder list", path)
 		}
@@ -33,11 +33,11 @@ func TestAFolderListAddsWhatTheFolderDialogPicks(t *testing.T) {
 		if got := k.store.value(path); !reflect.DeepEqual(got, []any{"~/Documents", "/srv/media"}) {
 			t.Errorf("%s: picking a folder stored %v", path, got)
 		}
-		row, ok := c.items[0].(folderItem)
+		row, ok := partAt[*folderItem](c.items[0].widget())
 		if !ok {
 			t.Fatalf("%s: a row is a %T, not a folder field", path, c.items[0])
 		}
-		row.entry.OnActivate("~/Notes")
+		row.entry.root.OnActivate("~/Notes")
 		if got := k.store.value(path); !reflect.DeepEqual(got, []any{"~/Notes", "/srv/media"}) {
 			t.Errorf("%s: editing a row stored %v", path, got)
 		}

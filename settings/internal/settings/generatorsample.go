@@ -73,7 +73,7 @@ func generatorSampleField(rules presetRules) cardField {
 // as they stand, drawn again on demand or when they change, which can
 // be copied.
 type generatorSample struct {
-	*widget.Box
+	onBox
 	k       *kit
 	field   func(key string) valuePlace
 	rules   presetRules
@@ -85,8 +85,9 @@ type generatorSample struct {
 }
 
 func newGeneratorSample(k *kit, field func(key string) valuePlace, rules presetRules) *generatorSample {
-	g := &generatorSample{Box: gapBox(widget.Column), k: k, field: field, rules: rules, problem: k.inlineState()}
-	g.AddClass("generator-sample")
+	g := &generatorSample{k: k, field: field, rules: rules, problem: k.inlineState()}
+	g.root = rootBox{gapBox(widget.Column), owned{g}}
+	g.root.AddClass("generator-sample")
 	g.text = k.label("", "generator-sample-text", css.Monospace)
 	g.text.SetEllipsize(widget.EllipsizeMiddle)
 	g.text.SetMaxWidthChars(generatorSampleChars)
@@ -96,8 +97,8 @@ func newGeneratorSample(k *kit, field func(key string) valuePlace, rules presetR
 	line.AppendAligned(g.text, true, widget.AlignCenter)
 	line.AppendAligned(g.again, false, widget.AlignCenter)
 	line.AppendAligned(g.copy, false, widget.AlignCenter)
-	g.Append(line, false)
-	g.Append(g.problem, false)
+	g.root.Append(line, false)
+	g.root.Append(g.problem.widget(), false)
 	g.refresh()
 	return g
 }

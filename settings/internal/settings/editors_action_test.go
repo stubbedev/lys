@@ -98,7 +98,7 @@ func TestACustomClickCommandCanBeRunOnce(t *testing.T) {
 			t.Fatalf("typing %q stored %v", command, v)
 		}
 		c.run.run()
-		if got := c.run.output.Text(); got != want || !c.run.output.Visible() || c.run.problem.Visible() {
+		if got := c.run.output.Text(); got != want || !c.run.output.Visible() || c.run.problem.root.Visible() {
 			t.Errorf("%q shows %q, shown %v, problem %q", command, got, c.run.output.Visible(), c.run.problem.Text())
 		}
 	}
@@ -111,7 +111,7 @@ func TestACustomClickCommandCanBeRunOnce(t *testing.T) {
 
 func powerCommand(t *testing.T, k *kit, path string) *actionEditor {
 	t.Helper()
-	c, ok := fieldControl(k, k.store, pageRow(t, "power", path)).(*actionEditor)
+	c, ok := partAt[*actionEditor](fieldControl(k, k.store, pageRow(t, "power", path)).widget())
 	if !ok {
 		t.Fatalf("%s is not a command menu", path)
 	}
@@ -236,7 +236,7 @@ func TestTheMemoryModuleOffersToOpenEachSystemMonitor(t *testing.T) {
 	}
 	k := testKit(t, "")
 	k.host = h
-	m, ok := fieldControl(k, k.store, pageRow(t, "ram", ramPath+".left-click")).(*mouseActions)
+	m, ok := partAt[*mouseActions](fieldControl(k, k.store, pageRow(t, "ram", ramPath+".left-click")).widget())
 	if !ok {
 		t.Fatal("the RAM page has no mouse actions")
 	}
@@ -275,16 +275,16 @@ func TestTheSessionCommandsShareTheControlColumn(t *testing.T) {
 	var menus []*actionEditor
 	for _, a := range powerMenuActions {
 		path := "modules.power." + a + "-command"
-		c := fieldControl(k, k.store, field(path, sessionCommandRow(path))).(*actionEditor)
+		c := mustPartAt[*actionEditor](fieldControl(k, k.store, field(path, sessionCommandRow(path))).widget())
 		menus = append(menus, c)
-		group.Append(k.row(a, "").withControl(c))
+		group.Append(k.row(a, "").withControl(c.widget()))
 	}
 	box := widget.NewBox(widget.Column, 0, 0)
 	box.Append(group, false)
 	styledLayOut(k, box, 1000)
-	first := menus[0].Bounds()
+	first := menus[0].root.Bounds()
 	for i, m := range menus {
-		if b := m.Bounds(); b.X != first.X || b.W != first.W {
+		if b := m.root.Bounds(); b.X != first.X || b.W != first.W {
 			t.Errorf("%s's menu spans %d..%d, %s's %d..%d", powerMenuActions[i], b.X, b.X+b.W, powerMenuActions[0], first.X, first.X+first.W)
 		}
 	}

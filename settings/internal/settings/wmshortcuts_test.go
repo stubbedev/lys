@@ -32,7 +32,7 @@ tearing: true
 func shortcutTableOf(t *testing.T, config string) (*shortcutTable, *wmBackend, *fakeWM, wmFiles) {
 	t.Helper()
 	k, w, fake, files := wmKit(t, config)
-	tb := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable)
+	tb := mustPartAt[*shortcutTable](fieldControl(k, w, wmShortcutsRow()).widget())
 	layOutCards(tb.main)
 	for _, g := range tb.group {
 		layOutCards(g.list)
@@ -91,13 +91,13 @@ func TestEachModeIsAGroupOfItsBindsEnteredByItsChord(t *testing.T) {
 func TestAddingAModeWritesItAndTheBindEnteringIt(t *testing.T) {
 	tb, _, _, files := shortcutTableOf(t, modesConfig)
 	tb.add.OnClick()
-	if !tb.adding.Visible() || tb.add.Visible() {
+	if !tb.adding.root.Visible() || tb.add.Visible() {
 		t.Fatal("Add mode opens no form")
 	}
 	tb.adding.name.SetText(" move ")
 	tb.adding.chord.SetAccel("Super+M")
 	tb.addMode(tb.adding.name.Text(), recorderChord(tb.adding.chord))
-	if tb.adding.Visible() || tb.adding.problem.Visible() {
+	if tb.adding.root.Visible() || tb.adding.problem.root.Visible() {
 		t.Fatalf("the form stays open, saying %q", tb.adding.problem.Text())
 	}
 	tree := runtimeTree(t, files)
@@ -142,15 +142,15 @@ func TestAModeIsNotAddedWithoutANameAndAFreeChord(t *testing.T) {
 		tb.showAdding(true)
 		tb.addMode(c.name, c.chord)
 		if c.want == "" {
-			if tb.adding.problem.Visible() {
+			if tb.adding.problem.root.Visible() {
 				t.Errorf("%q on %q: refused with %q", c.name, c.chord, tb.adding.problem.Text())
 			}
 			continue
 		}
-		if !tb.adding.problem.Visible() || !strings.Contains(i18n.Unisolated(tb.adding.problem.Text()), c.want) {
-			t.Errorf("%q on %q says %v %q, want %q", c.name, c.chord, tb.adding.problem.Visible(), tb.adding.problem.Text(), c.want)
+		if !tb.adding.problem.root.Visible() || !strings.Contains(i18n.Unisolated(tb.adding.problem.Text()), c.want) {
+			t.Errorf("%q on %q says %v %q, want %q", c.name, c.chord, tb.adding.problem.root.Visible(), tb.adding.problem.Text(), c.want)
 		}
-		if !tb.adding.Visible() {
+		if !tb.adding.root.Visible() {
 			t.Errorf("%q on %q: a refusal closed the form", c.name, c.chord)
 		}
 		noFile(t, files.runtime)
@@ -211,11 +211,11 @@ func TestAModeIsNotRenamedOntoAnotherOrLeftAsItWas(t *testing.T) {
 	apps := tb.group[0]
 	apps.showRenaming(true)
 	tb.renameMode(apps, "resize")
-	if !apps.form.problem.Visible() || !strings.Contains(i18n.Unisolated(apps.form.problem.Text()), "resize") {
-		t.Fatalf("renaming onto another mode says %v %q", apps.form.problem.Visible(), apps.form.problem.Text())
+	if !apps.form.problem.root.Visible() || !strings.Contains(i18n.Unisolated(apps.form.problem.Text()), "resize") {
+		t.Fatalf("renaming onto another mode says %v %q", apps.form.problem.root.Visible(), apps.form.problem.Text())
 	}
 	tb.renameMode(apps, " apps ")
-	if apps.form.Visible() || !apps.header.Visible() {
+	if apps.form.root.Visible() || !apps.header.Visible() {
 		t.Fatal("keeping the name leaves the form open")
 	}
 	noFile(t, files.runtime)
@@ -266,7 +266,7 @@ func TestDeletingAModeOnlyTheOverridesHoldDropsItsKey(t *testing.T) {
 		t.Fatalf("the table shows %v", tb.shown)
 	}
 	tb.addMode("resize", "SUPER + M")
-	if !tb.adding.problem.Visible() {
+	if !tb.adding.problem.root.Visible() {
 		t.Fatal("a mode config.yaml still holds can be added twice")
 	}
 }
@@ -337,20 +337,20 @@ func TestLysWMTakesTheBuiltInModeDeletedAndAModeAdded(t *testing.T) {
 	k.wm = w
 	pickers := &fakePickers{}
 	k.pickers = pickers
-	tb := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable)
+	tb := mustPartAt[*shortcutTable](fieldControl(k, w, wmShortcutsRow()).widget())
 	if !slices.Contains(tb.shown, "resize") {
 		t.Fatalf("lys-wm's built-in modes read as %v", tb.shown)
 	}
 	tb.deleteMode("resize")
 	pickers.respond(responseConfirm)
-	if tb.problem.Visible() || w.notice.failed() {
+	if tb.problem.root.Visible() || w.notice.failed() {
 		t.Fatalf("lys-wm refused the deletion: %q %v", tb.problem.Text(), w.notice.err)
 	}
 	if slices.Contains(tb.shown, "resize") {
 		t.Fatalf("the deleted mode is still shown: %v", tb.shown)
 	}
 	tb.addMode("move", "SUPER + ALT + M")
-	if tb.adding.problem.Visible() || w.notice.failed() {
+	if tb.adding.problem.root.Visible() || w.notice.failed() {
 		t.Fatalf("lys-wm refused the new mode: %q %v", tb.adding.problem.Text(), w.notice.err)
 	}
 	if !slices.Equal(tb.shown, []string{"move"}) {

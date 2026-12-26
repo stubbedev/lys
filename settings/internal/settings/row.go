@@ -19,7 +19,7 @@ const rowDescriptionLines = 8
 // control is a row's editor: its widget, and refresh re-reading the
 // value after the config changed.
 type control interface {
-	widget.Widget
+	part
 	refresh()
 }
 
@@ -30,6 +30,7 @@ type control interface {
 // controls of the rows of one card share the card's control column.
 type settingRow struct {
 	*widget.Item
+	owned
 	k *kit
 	// problem says why the row did not do what it was last asked, nil
 	// until it first has to.
@@ -47,13 +48,20 @@ func (k *kit) row(title, description string) *settingRow {
 	return r
 }
 
-// rowWidget is a widget that is a row: a settingRow or one built on it.
-type rowWidget interface {
-	widget.Widget
+// rowPart is a part that is a row: a settingRow or one built on it.
+type rowPart interface {
+	part
 	asRow() *settingRow
 }
 
 func (r *settingRow) asRow() *settingRow { return r }
+
+func (r *settingRow) widget() widget.Widget { return r }
+
+// onRow is a part's hold on the row it is, embedded by the part.
+type onRow struct{ onOwn[*settingRow] }
+
+func (r *onRow) asRow() *settingRow { return r.root }
 
 // keyRow is the row the message key titles, described by its
 // description attribute.
@@ -81,7 +89,7 @@ func (r *settingRow) placeControl(ctl widget.Widget, fit widget.ItemControlFit) 
 // placeActions puts the actions ctl has of its own on the row's title
 // line, ahead of anything added after them.
 func (r *settingRow) placeActions(ctl widget.Widget) {
-	if a, ok := ctl.(interface{ rowActions() []widget.Widget }); ok {
+	if a, ok := partAt[interface{ rowActions() []widget.Widget }](ctl); ok {
 		r.withActions(a.rowActions()...)
 	}
 }
@@ -89,19 +97,19 @@ func (r *settingRow) placeActions(ctl widget.Widget) {
 // setControl is placeControl but for the control's own actions.
 func (r *settingRow) setControl(ctl widget.Widget, fit widget.ItemControlFit) {
 	var under widget.Widget
-	if u, ok := ctl.(interface{ underRow() (widget.Widget, bool) }); ok {
+	if u, ok := partAt[interface{ underRow() (widget.Widget, bool) }](ctl); ok {
 		if w, split := u.underRow(); split {
 			under, fit = w, widget.ItemControlNatural
 		}
 	}
-	if u, ok := ctl.(interface{ unknownToTitle(func(widget.Widget)) }); ok {
+	if u, ok := partAt[interface{ unknownToTitle(func(widget.Widget)) }](ctl); ok {
 		u.unknownToTitle(r.AddTitleSuffix)
 	}
 	r.SetControl(ctl, fit)
-	if d, ok := ctl.(interface{ detail() widget.Widget }); ok {
+	if d, ok := partAt[interface{ detail() widget.Widget }](ctl); ok {
 		r.AddDetail(d.detail())
 	}
-	if b, ok := ctl.(interface{ below() widget.Widget }); ok {
+	if b, ok := partAt[interface{ below() widget.Widget }](ctl); ok {
 		r.AddBelow(b.below())
 	}
 	if under != nil {
@@ -151,16 +159,19 @@ func (r *settingRow) withTrailing(ws ...widget.Widget) *settingRow {
 // editor that reads as one), and at its own width at the row's end
 // otherwise.
 func controlFit(ctl widget.Widget) widget.ItemControlFit {
-	switch c := ctl.(type) {
-	case interface{ fit() widget.ItemControlFit }:
+	if c, ok := partAt[interface{ fit() widget.ItemControlFit }](ctl); ok {
 		return c.fit()
-	case interface{ stacked() }:
+	}
+	if _, ok := partAt[interface{ stacked() }](ctl); ok {
 		return widget.ItemControlWide
-	case interface{ spin() }:
+	}
+	if _, ok := partAt[interface{ spin() }](ctl); ok {
 		return widget.ItemControlNatural
-	case interface{ columnField() }:
+	}
+	if _, ok := partAt[interface{ columnField() }](ctl); ok {
 		return widget.ItemControlColumn
-	case interface{ Role() widget.Role }:
+	}
+	if c, ok := ctl.(interface{ Role() widget.Role }); ok {
 		if r := c.Role(); r == widget.RoleComboBox || r == widget.RoleEntry {
 			return widget.ItemControlColumn
 		}
@@ -200,7 +211,7 @@ func notRead(err error) rowProblem {
 func (r *settingRow) problemLine() *inlineState {
 	if r.problem == nil {
 		r.problem = r.k.inlineState()
-		r.AddDetail(r.problem)
+		r.AddDetail(r.problem.widget())
 	}
 	return r.problem
 }
@@ -223,7 +234,7 @@ func (r *settingRow) showPending(value any) {
 // source badge on the title's line, the reset button and the field's
 // control.
 type fieldRow struct {
-	*settingRow
+	onRow
 	k     *kit
 	be    backend
 	path  string
@@ -258,7 +269,7 @@ func newFieldRow(k *kit, be backend, spec rowSpec) *fieldRow {
 // cannotRead says the row's control does not show the value held.
 func (r *fieldRow) cannotRead(err error) {
 	r.unread = err
-	r.showProblem(notRead(err))
+	r.root.showProblem(notRead(err))
 }
 
 // newSettingRow is the row for spec around ctl, its reset button ahead
@@ -267,48 +278,49 @@ func (r *fieldRow) cannotRead(err error) {
 // its own, after the reset, and stand ahead of the reset beside a
 // control on the title's line, which the reset stands next to.
 func newSettingRow(k *kit, be backend, spec rowSpec, ctl control) *fieldRow {
-	r := &fieldRow{settingRow: k.keyRow(spec.labelKey()), k: k, be: be, path: spec.path, ctl: ctl, action: spec.action}
+	r := &fieldRow{k: k, be: be, path: spec.path, ctl: ctl, action: spec.action}
+	r.setRoot(k.keyRow(spec.labelKey()), r)
 	if c, ok := ctl.(interface{ choiceItems() []widget.MenuItem }); ok {
-		r.menuGroups = slices.Insert(r.menuGroups, 0, c.choiceItems)
+		r.root.menuGroups = slices.Insert(r.root.menuGroups, 0, c.choiceItems)
 	}
-	r.menuGroups = append(r.menuGroups, r.copyItems)
-	r.command(ctl)
+	r.root.menuGroups = append(r.root.menuGroups, r.copyItems)
+	r.root.command(ctl.widget())
 	r.badge = k.badge("")
-	r.AddTitleSuffix(r.badge)
+	r.root.AddTitleSuffix(r.badge)
 	if d, ok := ctl.(interface{ dirtyBadge() *widget.Badge }); ok {
-		r.AddTitleSuffix(d.dirtyBadge())
+		r.root.AddTitleSuffix(d.dirtyBadge())
 	}
 	r.reset = k.resetButton("settings-reset-setting", func() {
 		if d, ok := ctl.(interface{ discardDraft() }); ok {
 			d.discardDraft()
 		}
-		r.showProblem(rowProblem{})
+		r.root.showProblem(rowProblem{})
 		if err := be.reset(spec.path); err != nil {
-			r.showProblem(notReset(err))
+			r.root.showProblem(notReset(err))
 		}
 	})
-	fit := controlFit(ctl)
+	fit := controlFit(ctl.widget())
 	if spec.fullWidth {
 		fit = widget.ItemControlWide
 	}
 	if fit != widget.ItemControlWide {
-		r.placeActions(ctl)
+		r.root.placeActions(ctl.widget())
 	}
 	if h, ok := ctl.(interface{ holdReset(*widget.Button) }); ok {
-		h.holdReset(r.reset.Button)
-		r.command(r.reset.Button)
+		h.holdReset(r.reset.button)
+		r.root.command(r.reset.button)
 	} else {
-		r.AddAction(r.reset.Button)
+		r.root.AddAction(r.reset.button)
 	}
 	if fit == widget.ItemControlWide {
-		r.placeActions(ctl)
+		r.root.placeActions(ctl.widget())
 	}
-	r.setControl(ctl, fit)
-	k.spinOf(ctl)
+	r.root.setControl(ctl.widget(), fit)
+	k.spinOf(ctl.widget())
 	if m, ok := ctl.(interface{ describeModes(func(sizeMode)) }); ok {
 		if key := spec.labelKey(); locale.T().HasAttr(key, pixelsDescription) {
 			m.describeModes(func(mode sizeMode) {
-				r.SetDescription(locale.T().Attr(key, mode.descriptionAttr()))
+				r.root.SetDescription(locale.T().Attr(key, mode.descriptionAttr()))
 			})
 		}
 	}
@@ -321,7 +333,7 @@ func (r *fieldRow) refresh() {
 	r.refreshSource()
 	if r.unread != nil {
 		r.unread = nil
-		r.showProblem(rowProblem{})
+		r.root.showProblem(rowProblem{})
 	}
 	r.ctl.refresh()
 }

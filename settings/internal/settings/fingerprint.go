@@ -107,7 +107,7 @@ func (r *enrollRing) set(passed int) {
 func (r enrollRing) fraction() float64 { return float64(r.passed) / float64(max(1, r.stages)) }
 
 type fingerprintSection struct {
-	*widget.ItemGroup
+	onItemGroup
 	k         *kit
 	fp        *fprint
 	fail      func(error)
@@ -159,7 +159,7 @@ func (p *usersPanel) loadFingerprint() {
 		}
 		s := newFingerprintSection(p.k, o.reader, func(err error) { p.say(fingerprintProblem(err), err) })
 		p.fingerprint = s
-		p.Append(newSection(p.k, "settings-section-users-fingerprint", s), false)
+		p.root.Append(newSection(p.k, "settings-section-users-fingerprint", s.widget()), false)
 	})
 }
 
@@ -172,12 +172,13 @@ func (p *usersPanel) noFingerprint(err error) {
 	} else {
 		why.Unavailable(symbolic.Fingerprint, locale.T().Get("settings-fingerprint-unavailable"), err)
 	}
-	p.Append(newSection(p.k, "settings-section-users-fingerprint", widget.NewItemGroup(why)), false)
+	p.root.Append(newSection(p.k, "settings-section-users-fingerprint", widget.NewItemGroup(why.widget())), false)
 }
 
 func newFingerprintSection(k *kit, r fingerReader, fail func(error)) *fingerprintSection {
 	t := locale.T()
-	s := &fingerprintSection{ItemGroup: widget.NewItemGroup(), k: k, fp: r.fp, fail: fail, enrolled: r.enrolled}
+	s := &fingerprintSection{k: k, fp: r.fp, fail: fail, enrolled: r.enrolled}
+	s.root = rootItemGroup{widget.NewItemGroup(), owned{s}}
 	s.hands = newFingerHands(k, s.enroll)
 	s.hands.SetAccessibleName(t.Get("settings-fingerprint-progress"))
 	s.enrol = k.keyRow("settings-fingerprint-enrol")
@@ -199,7 +200,7 @@ func fingerName(finger string) string {
 }
 
 func (s *fingerprintSection) show() {
-	s.Clear()
+	s.root.Clear()
 	enrolling := ""
 	if s.busy {
 		enrolling = s.ring.finger
@@ -207,10 +208,10 @@ func (s *fingerprintSection) show() {
 	s.hands.set(s.enrolled, enrolling, s.ring.fraction(), s.busy)
 	for _, f := range fingers {
 		if slices.Contains(s.enrolled, f) {
-			s.Append(s.enrolledRow(f))
+			s.root.Append(s.enrolledRow(f))
 		}
 	}
-	s.Append(s.state)
+	s.root.Append(s.state.widget())
 	if len(s.enrolled) == 0 {
 		s.state.Empty(symbolic.LockOpen, locale.T().Get("settings-fingerprint-none"))
 	} else {
@@ -220,9 +221,9 @@ func (s *fingerprintSection) show() {
 	s.cancel.SetVisible(s.busy)
 	s.progress.SetDescription(s.hint)
 	s.progress.SetVisible(s.hint != "")
-	s.deleteAll.SetVisible(!s.busy && len(s.enrolled) > 0)
-	for _, w := range []widget.Widget{s.enrol, s.progress, s.deleteAll, s.note} {
-		s.Append(w)
+	s.deleteAll.root.SetVisible(!s.busy && len(s.enrolled) > 0)
+	for _, w := range []widget.Widget{s.enrol, s.progress, s.deleteAll.widget(), s.note.widget()} {
+		s.root.Append(w)
 	}
 }
 
@@ -471,6 +472,7 @@ type fingerprintSwitch struct {
 
 func newFingerprintSwitch(k *kit, s slot[bool]) *fingerprintSwitch {
 	c := &fingerprintSwitch{toggle: newToggle(k, s), status: k.inlineState(), under: gapBox(widget.Column)}
+	c.root.claim(c)
 	if enrol, ok := k.pageButton(locale.T().Get("settings-fingerprint-enrol"), usersID); ok {
 		c.enrol = enrol
 		c.under.AppendAligned(enrol, false, widget.AlignStart)
@@ -488,7 +490,7 @@ func newFingerprintSwitch(k *kit, s slot[bool]) *fingerprintSwitch {
 
 // detail is what holds the switch back, under the row's text, so it
 // never squeezes the description beside the switch.
-func (c *fingerprintSwitch) detail() widget.Widget { return c.status }
+func (c *fingerprintSwitch) detail() widget.Widget { return c.status.widget() }
 
 // below is the way to enrol a finger, under the row's line, set off from
 // its text as a control is.
@@ -514,7 +516,7 @@ func (c *fingerprintSwitch) fit() {
 	default:
 		c.status.Clear()
 	}
-	c.SetEnabled(c.ready() || c.On() || (r.err != nil && !errors.Is(r.err, fprintd.ErrNoReader)))
+	c.root.SetEnabled(c.ready() || c.root.On() || (r.err != nil && !errors.Is(r.err, fprintd.ErrNoReader)))
 }
 
 func (c *fingerprintSwitch) refresh() {

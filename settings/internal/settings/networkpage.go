@@ -32,12 +32,12 @@ func wifiPage(*config.Config) pageSpec {
 	return pageSpec{
 		id: networkPageID, navKey: "settings-nav-wifi", icon: symbolic.Wifi,
 		header: "settings-page-wifi",
-		footer: func(k *kit) widget.Widget { return newNetworkPanel(k) },
+		footer: func(k *kit) widget.Widget { return newNetworkPanel(k).widget() },
 	}
 }
 
 type networkPanel struct {
-	*widget.Box
+	onBox
 	k        *kit
 	ctl      netControl
 	stop     context.CancelFunc
@@ -63,37 +63,38 @@ type networkPanel struct {
 }
 
 func newNetworkPanel(k *kit) *networkPanel {
-	p := &networkPanel{Box: sectionStack(), k: k, status: k.stateBox(), nets: gapBox(widget.Column)}
-	p.AddClass("network-panel")
+	p := &networkPanel{k: k, status: k.stateBox(), nets: gapBox(widget.Column)}
+	p.root = rootBox{sectionStack(), owned{p}}
+	p.root.AddClass("network-panel")
 	p.problem = k.inlineState()
-	p.Append(p.problem, false)
-	p.Append(newSection(k, "settings-wifi-section-status", p.status), false)
+	p.root.Append(p.problem.widget(), false)
+	p.root.Append(newSection(k, "settings-wifi-section-status", p.status.widget()), false)
 	p.eap = newEAPForm(p)
 	p.netsSec = newSection(k, "settings-wifi-networks", p.nets)
 	p.netsSec.SetVisible(false)
-	p.Append(p.netsSec, false)
+	p.root.Append(p.netsSec, false)
 	p.saved = gapBox(widget.Column)
 	p.savedSec = newSection(k, "settings-wifi-saved-section", p.saved)
 	p.savedSec.SetVisible(false)
-	p.Append(p.savedSec, false)
+	p.root.Append(p.savedSec, false)
 	p.vpn = gapBox(widget.Column)
 	p.vpnForm = newVPNForm(p)
 	vpnBody := gapBox(widget.Column)
 	vpnBody.Append(p.vpn, false)
 	addVPN := k.listAddButton("settings-vpn-add", func() { p.vpnForm.open("", "", vpnProfile{}) })
-	vpnBody.Append(newInsetAction(addVPN), false)
-	vpnBody.Append(p.vpnForm.row, false)
+	vpnBody.Append(newInsetAction(addVPN).widget(), false)
+	vpnBody.Append(p.vpnForm.row.widget(), false)
 	p.vpnSec = newSection(k, "settings-vpn-section", vpnBody)
 	p.vpnSec.SetVisible(false)
-	p.Append(p.vpnSec, false)
+	p.root.Append(p.vpnSec, false)
 	p.proxy = newProxyForm(p)
-	p.proxySec = newSection(k, "settings-proxy-section", p.proxy)
+	p.proxySec = newSection(k, "settings-proxy-section", p.proxy.widget())
 	p.proxySec.SetVisible(false)
-	p.Append(p.proxySec, false)
+	p.root.Append(p.proxySec, false)
 	p.details = gapBox(widget.Column)
 	p.detSec = newSection(k, "settings-wifi-section-details", p.details)
 	p.detSec.SetVisible(false)
-	p.Append(p.detSec, false)
+	p.root.Append(p.detSec, false)
 	p.status.state.Loading(locale.T().Get("settings-wifi-loading"))
 	type opened struct {
 		ctl   netControl
@@ -295,13 +296,13 @@ func (p *networkPanel) show() {
 	for _, ap := range visibleNetworks(st.aps) {
 		list.Append(p.networkRow(ap))
 		if p.signingIn(ap.Name()) {
-			list.Append(p.eap.row)
+			list.Append(p.eap.row.widget())
 			signIn = false
 		}
 	}
-	list.Append(newInsetRow(p.hiddenForm()))
+	list.Append(newInsetRow(p.hiddenForm()).widget())
 	if signIn {
-		list.Append(p.eap.row)
+		list.Append(p.eap.row.widget())
 	}
 	p.nets.Append(list, false)
 }

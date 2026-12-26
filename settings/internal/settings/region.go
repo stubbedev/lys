@@ -151,8 +151,8 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 	head := widget.NewBox(widget.Column, widget.Current().Spacing/2, 0)
 	head.Append(preview, false)
 	head.Append(units, false)
-	head.Append(formatsProblem, false)
-	formats := widget.NewItemGroup(newInsetRow(head), state)
+	head.Append(formatsProblem.widget(), false)
+	formats := widget.NewItemGroup(newInsetRow(head).widget(), state.widget())
 	formats.SetLazy(true)
 	showPreview := func() {
 		values, _, err := conf.read()
@@ -240,7 +240,7 @@ func regionFooter(k *kit) widget.Widget {
 		copyLayout.SetEnabled(k.parts.wm)
 		rows := widget.NewItemGroup()
 		rows.Append(k.keyRow("settings-region-language").withControl(language))
-		rows.Append(k.keyRow("settings-region-keymap").withControl(keymap))
+		rows.Append(k.keyRow("settings-region-keymap").withControl(keymap.widget()))
 		rows.Append(k.keyRow("settings-region-layout").withActions(layout).withControl(copyLayout))
 		refresh := func() {
 			if i := locales.index(lang()); i >= 0 && language.Selected() != i {
@@ -256,8 +256,8 @@ func regionFooter(k *kit) widget.Widget {
 	})
 	content := sectionStack()
 	content.Append(newSection(k, "settings-section-region-formats", formats), false)
-	content.Append(newSection(k, "settings-section-region-system", p), false)
-	return &closingBox{content, p.close}
+	content.Append(newSection(k, "settings-section-region-system", p.widget()), false)
+	return closingOver(content, p.close).widget()
 }
 
 type regionLists struct {

@@ -173,16 +173,16 @@ func (p *settingsPage) reveal(i int, focus func(widget.Widget)) *fieldRow {
 	}
 	row := p.inUse(p.shown(p.targets[i]))
 	give := func() {
-		if target := widget.FirstFocusable(row.ctl); target != nil && focus != nil {
+		if target := widget.FirstFocusable(row.ctl.widget()); target != nil && focus != nil {
 			focus(target)
 		}
 	}
-	if row.Bounds().Empty() {
+	if row.root.Bounds().Empty() {
 		p.revealing, p.focusing = row, give
 		p.InvalidateLayout()
 		return row
 	}
-	widget.RevealRect(row, row.Bounds())
+	widget.RevealRect(row.widget(), row.root.Bounds())
 	p.focusing = nil
 	give()
 	return row

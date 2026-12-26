@@ -33,7 +33,7 @@ func sampleName(key string) string { return locale.T().Get(key) }
 
 func previewQuery(t *testing.T, p *settingsPage) *widget.Entry {
 	t.Helper()
-	entries := treetest.WithClass(onlyPreview(t, p), "launcher-search-entry")
+	entries := treetest.WithClass(onlyPreview(t, p).widget(), "launcher-search-entry")
 	if len(entries) != 1 {
 		t.Fatalf("the preview holds %d query fields, want one", len(entries))
 	}
@@ -99,11 +99,11 @@ func TestTheLauncherPreviewsQueryFiltersTheSampleApps(t *testing.T) {
 		t.Errorf("a query nothing matches previews %v", got)
 	}
 	want := locale.T().Get("settings-launcher-preview-no-match", i18n.Str("query", "zzzz"))
-	if said := treetest.LabelReading(t, onlyPreview(t, p), want); !widget.IsVisible(said) {
+	if said := treetest.LabelReading(t, onlyPreview(t, p).widget(), want); !widget.IsVisible(said) {
 		t.Errorf("the preview does not say %q", want)
 	}
 	previewQuery(t, p).SetText("")
-	if said := treetest.LabelReading(t, onlyPreview(t, p), want); widget.IsVisible(said) {
+	if said := treetest.LabelReading(t, onlyPreview(t, p).widget(), want); widget.IsVisible(said) {
 		t.Error("an empty query still says nothing matches")
 	}
 	if got := runtimeFile(t, k); got != written {
@@ -156,7 +156,7 @@ func TestTheLauncherPreviewDrawsAStylePresetItIsAskedTo(t *testing.T) {
 	if plain > 30 {
 		t.Fatalf("the preview draws the preset before it is chosen, rows at %.1fpx", plain)
 	}
-	chooser := treetest.First[*widget.Dropdown](t, onlyPreview(t, p))
+	chooser := treetest.First[*widget.Dropdown](t, onlyPreview(t, p).widget())
 	chooser.SetSelected(1)
 	chooser.OnSelect(1)
 	if got := rowPx(); got < 30 {
@@ -167,7 +167,7 @@ func TestTheLauncherPreviewDrawsAStylePresetItIsAskedTo(t *testing.T) {
 	if got := rowPx(); math.Abs(got-plain) > 0.5 {
 		t.Errorf("a preset the draft dropped still previews rows at %.1fpx, want %.1f", got, plain)
 	}
-	if dropdowns := treetest.All[*widget.Dropdown](onlyPreview(t, p)); len(dropdowns) != 0 {
+	if dropdowns := treetest.All[*widget.Dropdown](onlyPreview(t, p).widget()); len(dropdowns) != 0 {
 		t.Error("a draft without presets still offers a style to preview with")
 	}
 }
@@ -188,18 +188,18 @@ func TestARefusedLauncherValueLeavesThePreviewAsItWas(t *testing.T) {
 func TestTheLauncherSlidersMoveThePreview(t *testing.T) {
 	k := testKit(t, "")
 	p := buildPage(k, launcherPage(nil))
-	lines, ok := rowOf(t, p, "launcher.lines").ctl.(*softRange)
+	lines, ok := partAt[*softRange](rowOf(t, p, "launcher.lines").ctl.widget())
 	if !ok {
 		t.Fatalf("launcher.lines is a %T, want a slider", rowOf(t, p, "launcher.lines").ctl)
 	}
-	lines.OnCommit(2)
+	lines.root.OnCommit(2)
 	p.refresh()
 	panel, _ := previewedLauncher(t, p)
 	if got := launcherRowTexts(t, panel); len(got) != 2 || k.store.value("launcher.lines") != int64(2) {
 		t.Errorf("the lines slider at 2 stored %v and previews %v", k.store.value("launcher.lines"), got)
 	}
 
-	width, ok := rowOf(t, p, "launcher.width").ctl.(*sizeEditor)
+	width, ok := partAt[*sizeEditor](rowOf(t, p, "launcher.width").ctl.widget())
 	if !ok || width.slide == nil {
 		t.Fatalf("launcher.width is a %T without a slider", rowOf(t, p, "launcher.width").ctl)
 	}

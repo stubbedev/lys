@@ -198,11 +198,11 @@ func dateTimeLead(k *kit) widget.Widget {
 		zone := newZoneChooser(k, catalog, func(name string) { p.do("SetTimezone", name, interactive) })
 		rows := widget.NewItemGroup()
 		rows.Append(k.keyRow("settings-date-ntp").withControl(ntp))
-		rows.Append(k.keyRow("settings-date-manual").withControl(manual.clock).withTrailing(manual.set))
-		rows.Append(newInsetRow(manual.calendar))
+		rows.Append(k.keyRow("settings-date-manual").withControl(manual.clock.widget()).withTrailing(manual.set))
+		rows.Append(newInsetRow(manual.calendar).widget())
 		rows.Append(k.keyRow("settings-date-zone").withControl(zone.button))
-		rows.Append(zone.mapRow)
-		rows.Append(zone.noteRow)
+		rows.Append(zone.mapRow.widget())
+		rows.Append(zone.noteRow.widget())
 		refresh := func() {
 			syncing = true
 			defer func() { syncing = false }()
@@ -219,14 +219,14 @@ func dateTimeLead(k *kit) widget.Widget {
 		p.body.Append(rows, false)
 	})
 	content := sectionStack()
-	content.Append(card, false)
-	content.Append(newSection(k, "settings-section-date-system", p), false)
+	content.Append(card.widget(), false)
+	content.Append(newSection(k, "settings-section-date-system", p.widget()), false)
 	content.Append(newSection(k, "settings-section-date-clock", clock), false)
-	return &closingBox{content, func() { card.close(); p.close() }}
+	return closingOver(content, func() { card.close(); p.close() }).widget()
 }
 
 type clockCard struct {
-	*widget.Box
+	onBox
 	k     *kit
 	date  *widget.Label
 	clock *widget.Label
@@ -242,9 +242,10 @@ type clockCard struct {
 }
 
 func newClockCard(k *kit) *clockCard {
-	c := &clockCard{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k}
-	c.AddClass(css.Card, "clock-card")
-	c.SetPadding(cardInsets())
+	c := &clockCard{k: k}
+	c.root = rootBox{widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), owned{c}}
+	c.root.AddClass(css.Card, "clock-card")
+	c.root.SetPadding(cardInsets())
 	c.clock = k.label("", "clock-card-time", css.Title1, css.Numeric)
 	c.date = k.label("", "clock-card-date", css.H4)
 	c.zone = k.label("", css.Caption, css.DimLabel)
@@ -252,8 +253,8 @@ func newClockCard(k *kit) *clockCard {
 	c.zone.SetVisible(false)
 	c.sync.SetVisible(false)
 	c.problem, c.zoneProblem = k.inlineState(), k.inlineState()
-	for _, w := range []widget.Widget{c.clock, c.date, c.problem, c.zone, c.zoneProblem, c.sync} {
-		c.Append(w, false)
+	for _, w := range []widget.Widget{c.clock, c.date, c.problem.widget(), c.zone, c.zoneProblem.widget(), c.sync} {
+		c.root.Append(w, false)
 	}
 	c.names = k.host.timeLocale()
 	c.tick()

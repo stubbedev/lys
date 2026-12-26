@@ -34,7 +34,7 @@ func TestTheMotionPageAnimatesEverySurfaceInOneTable(t *testing.T) {
 	if spec.enabledWhen.path != "animations.enabled" {
 		t.Errorf("the table follows %q, not the animations switch", spec.enabledWhen.path)
 	}
-	g, ok := fieldControl(k, k.store, spec).(*cellGrid)
+	g, ok := partAt[*cellGrid](fieldControl(k, k.store, spec).widget())
 	if !ok {
 		t.Fatal("the surface animations are not a table")
 	}

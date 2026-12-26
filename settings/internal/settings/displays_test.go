@@ -82,10 +82,10 @@ func startDisplays(t *testing.T) *displaysRig {
 		r.shown = append(r.shown, shownOverlay{output, at})
 		return func() {}, nil
 	}
-	r.p = displaysLead(k).(*displaysPanel)
+	r.p = mustPartAt[*displaysPanel](displaysLead(k))
 	t.Cleanup(r.p.close)
 	l.until("both outputs and the manager", func() bool { return len(r.p.heads) == 2 && r.p.mgr != nil })
-	r.p.Arrange(render.Rect{W: 900, H: 1200})
+	r.p.root.Arrange(render.Rect{W: 900, H: 1200})
 	return r
 }
 
@@ -128,15 +128,15 @@ func (r *displaysRig) dragSecondLeft(t *testing.T) []int {
 	t.Helper()
 	c := r.p.canvas
 	i := slices.Index(c.index, slices.IndexFunc(r.p.draft, func(s outputs.Setting) bool { return s.Name == secondOutput }))
-	widget.CollectDamage(r.p)
+	widget.CollectDamage(r.p.widget())
 	from := tileCenter(c, i)
 	c.PressAt(from)
-	widget.CollectDamage(r.p)
+	widget.CollectDamage(r.p.widget())
 	var regions []int
 	left := c.screen(c.rects[1-i]).X
 	for step := 1; step <= 10; step++ {
 		c.DragMove(widget.Point{X: from.X - step*(from.X-left+40)/10, Y: from.Y})
-		rects, _ := widget.CollectDamage(r.p)
+		rects, _ := widget.CollectDamage(r.p.widget())
 		regions = append(regions, len(rects))
 		for _, d := range rects {
 			if d != c.Bounds() {
@@ -153,7 +153,7 @@ func confirmButton(t *testing.T, p *displaysPanel, key string) *widget.Button {
 	if p.confirm == nil {
 		t.Fatal("no confirmation")
 	}
-	return treetest.Button(t, p.confirm.boxes[0], locale.T().Get(key))
+	return treetest.Button(t, p.confirm.boxes[0].widget(), locale.T().Get(key))
 }
 
 func TestDraggingTheSecondOutputLeftAndKeepingWritesPositionsLysWMTakes(t *testing.T) {
@@ -256,12 +256,12 @@ func TestTheKeyboardAloneArrangesTheOutputs(t *testing.T) {
 	w.stack.SetTransition(widget.StackNone, 0)
 	t.Cleanup(func() {
 		for _, p := range w.pages {
-			p.close()
+			p.root.close()
 		}
 	})
 	apptheme.New(cfg).Attach(w.root)
 	w.show(displaysID)
-	p := treetest.First[*displaysPanel](t, w.page)
+	p := firstPart[*displaysPanel](t, w.page)
 	l.until("both outputs", func() bool { return len(p.heads) == 2 && p.mgr != nil })
 	w.root.Arrange(render.Rect{W: 1400, H: 6000})
 	router := &widget.Router{Root: w.root}
@@ -280,7 +280,7 @@ func TestTheKeyboardAloneArrangesTheOutputs(t *testing.T) {
 		}
 		visited[f] = true
 	}
-	for _, c := range append(shownControls(p), p.canvas.Children()...) {
+	for _, c := range append(shownControls(p.widget()), p.canvas.Children()...) {
 		reached := false
 		treetest.Walk(c, func(x widget.Widget) { reached = reached || visited[widget.TabStopOf(x)] })
 		if !reached {
@@ -308,12 +308,12 @@ func TestTheKeyboardAloneArrangesTheOutputs(t *testing.T) {
 
 func TestTheArrangementsActionsSitInsetInItsCard(t *testing.T) {
 	r := startDisplays(t)
-	if r.p.status.Visible() {
+	if r.p.status.root.Visible() {
 		t.Fatalf("the arrangement says %q", r.p.status.Text())
 	}
 	var actions *reflow
-	for _, w := range ancestors(r.p, r.p.identify) {
-		if a, ok := w.(*reflow); ok {
+	for _, w := range ancestors(r.p.widget(), r.p.identify) {
+		if a, ok := behind(w).(*reflow); ok {
 			actions = a
 		}
 	}
@@ -388,13 +388,13 @@ func TestTheSelectedDisplayOffersOnlyWhatItCanDo(t *testing.T) {
 		if !slices.Contains(labels, shader) {
 			t.Errorf("%s lost the shader, which every display takes: %v", name, labels)
 		}
-		if !r.p.capsNote.Visible() || r.p.capsNote.Text() != tr.Get("settings-displays-caps-hidden") {
+		if !r.p.capsNote.root.Visible() || r.p.capsNote.Text() != tr.Get("settings-displays-caps-hidden") {
 			t.Errorf("%s says %q over its options, want that some are hidden", name, r.p.capsNote.Text())
 		}
-		if !onCard(ancestors(r.p, r.p.capsRow)) || !treetest.Contains(r.p.rows, r.p.capsRow) || !treetest.Contains(r.p.capsRow, r.p.capsNote) {
+		if !onCard(ancestors(r.p.widget(), r.p.capsRow.widget())) || !treetest.Contains(r.p.rows, r.p.capsRow.widget()) || !treetest.Contains(r.p.capsRow.widget(), r.p.capsNote.widget()) {
 			t.Errorf("%s: the note that options are hidden is no inset row of the display's card", name)
 		}
-		if kids := r.p.rows.Children()[0].(interface{ Children() []widget.Widget }).Children(); kids[len(kids)-1] != widget.Widget(r.p.capsRow) {
+		if kids := r.p.rows.Children()[0].(interface{ Children() []widget.Widget }).Children(); kids[len(kids)-1] != r.p.capsRow.widget() {
 			t.Errorf("%s: the note that options are hidden is not the card's last row", name)
 		}
 	}
@@ -463,33 +463,33 @@ func TestTheDisplayScaleIsAPresetOrAClampedNumber(t *testing.T) {
 	if got := chipLabels(p); len(got) != len(outputs.ScalePresets) || got[0] != scalePercent(1) || got[len(got)-1] != scalePercent(3) {
 		t.Fatalf("the scale chips read %q", got)
 	}
-	if !slices.Equal(p.Checked(), []int{slices.Index(outputs.ScalePresets, 1.25)}) || p.typed.Visible() {
-		t.Fatalf("1.25 checks %v with the input shown %v", p.Checked(), p.typed.Visible())
+	if !slices.Equal(p.root.Checked(), []int{slices.Index(outputs.ScalePresets, 1.25)}) || p.typed.Visible() {
+		t.Fatalf("1.25 checks %v with the input shown %v", p.root.Checked(), p.typed.Visible())
 	}
-	if entries := treetest.All[*widget.Entry](p); len(entries) != 0 {
+	if entries := treetest.All[*widget.Entry](p.widget()); len(entries) != 0 {
 		t.Fatalf("the scale has %d free-text entries", len(entries))
 	}
 	stored = 1.33
 	p.refresh()
-	if !slices.Equal(p.Checked(), []int{len(outputs.ScalePresets)}) || !p.typed.Visible() || p.custom.Value() != 1.33 {
-		t.Fatalf("1.33 checks %v, the input shown %v at %v", p.Checked(), p.typed.Visible(), p.custom.Value())
+	if !slices.Equal(p.root.Checked(), []int{len(outputs.ScalePresets)}) || !p.typed.Visible() || p.custom.root.Value() != 1.33 {
+		t.Fatalf("1.33 checks %v, the input shown %v at %v", p.root.Checked(), p.typed.Visible(), p.custom.root.Value())
 	}
 	for _, tc := range []struct {
 		typed string
 		want  float64
 	}{{"50", maxCustomScale}, {"0.01", minCustomScale}, {"-3", minCustomScale}, {"1.5", 1.5}, {"abc", 1.5}, {"", 1.5}} {
-		p.custom.SetText(tc.typed)
-		p.custom.KeyAction(widget.KeyEnter, 0)
+		p.custom.root.SetText(tc.typed)
+		p.custom.root.KeyAction(widget.KeyEnter, 0)
 		if stored != tc.want {
 			t.Errorf("typing %q stored %v, want %v", tc.typed, stored, tc.want)
 		}
-		if p.custom.Text() == tc.typed && tc.want != 1.5 {
+		if p.custom.root.Text() == tc.typed && tc.want != 1.5 {
 			t.Errorf("typing %q left it in the input", tc.typed)
 		}
 	}
-	pressChip(p.ChoiceChips, 0)
-	if stored != outputs.ScalePresets[0] || p.typed.Visible() || !slices.Equal(p.Checked(), []int{0}) {
-		t.Errorf("the first chip stored %v, the input shown %v, %v checked", stored, p.typed.Visible(), p.Checked())
+	pressChip(p.root.ChoiceChips, 0)
+	if stored != outputs.ScalePresets[0] || p.typed.Visible() || !slices.Equal(p.root.Checked(), []int{0}) {
+		t.Errorf("the first chip stored %v, the input shown %v, %v checked", stored, p.typed.Visible(), p.root.Checked())
 	}
 }
 

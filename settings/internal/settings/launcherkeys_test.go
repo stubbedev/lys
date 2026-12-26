@@ -20,8 +20,8 @@ func TestEveryLauncherActionHasALabel(t *testing.T) {
 func TestALauncherKeyIsRecordedAndResetToTheDefault(t *testing.T) {
 	const path = "launcher.keybindings"
 	k := testKit(t, "")
-	c := fieldControl(k, k.store, field(path, launcherKeysRow)).(*launcherBindings)
-	recorders := treetest.All[*widget.ShortcutRecorder](c)
+	c := mustPartAt[*launcherBindings](fieldControl(k, k.store, field(path, launcherKeysRow)).widget())
+	recorders := treetest.All[*widget.ShortcutRecorder](c.widget())
 	if len(recorders) != len(config.LauncherDefaultKeybindings) {
 		t.Fatalf("%d recorders for %d actions", len(recorders), len(config.LauncherDefaultKeybindings))
 	}
@@ -35,9 +35,9 @@ func TestALauncherKeyIsRecordedAndResetToTheDefault(t *testing.T) {
 	}
 	resets := 0
 	for _, b := range c.resets {
-		if widget.IsEnabled(b.Button) {
+		if widget.IsEnabled(b.button) {
 			resets++
-			b.OnClick()
+			b.button.OnClick()
 		}
 	}
 	if resets != 1 {
@@ -51,8 +51,8 @@ func TestALauncherKeyIsRecordedAndResetToTheDefault(t *testing.T) {
 func TestALauncherMouseActionIsPickedFromTheButtons(t *testing.T) {
 	const path = "launcher.mouse-bindings"
 	k := testKit(t, "")
-	c := fieldControl(k, k.store, field(path, launcherMouseRow)).(*launcherBindings)
-	picks := treetest.All[*widget.Dropdown](c)
+	c := mustPartAt[*launcherBindings](fieldControl(k, k.store, field(path, launcherMouseRow)).widget())
+	picks := treetest.All[*widget.Dropdown](c.widget())
 	if len(picks) != len(config.LauncherDefaultMouseBindings) {
 		t.Fatalf("%d pickers for %d actions", len(picks), len(config.LauncherDefaultMouseBindings))
 	}
@@ -65,8 +65,8 @@ func TestALauncherMouseActionIsPickedFromTheButtons(t *testing.T) {
 
 func TestALauncherActionsFurtherKeysReadUnderItsName(t *testing.T) {
 	k := testKit(t, "launcher:\n  keybindings:\n    cancel: \"Escape,Control+q,Control+bracketleft\"\n")
-	c := fieldControl(k, k.store, field("launcher.keybindings", launcherKeysRow)).(*launcherBindings)
-	labels := strings.Join(treetest.Labels(c), "|")
+	c := mustPartAt[*launcherBindings](fieldControl(k, k.store, field("launcher.keybindings", launcherKeysRow)).widget())
+	labels := strings.Join(treetest.Labels(c.widget()), "|")
 	if !strings.Contains(labels, "Close the launcher||Also|Ctrl|Q|Ctrl|[|Esc") {
 		t.Errorf("cancel's further keys are not shown as keycaps under it: %q", labels)
 	}
@@ -74,8 +74,8 @@ func TestALauncherActionsFurtherKeysReadUnderItsName(t *testing.T) {
 		t.Errorf("a further key shows its stored name: %q", labels)
 	}
 	k2 := testKit(t, "")
-	c2 := fieldControl(k2, k2.store, field("launcher.keybindings", launcherKeysRow)).(*launcherBindings)
-	if strings.Contains(strings.Join(treetest.Labels(c2), "|"), "Close the launcher|||Also|Ctrl|Q") {
+	c2 := mustPartAt[*launcherBindings](fieldControl(k2, k2.store, field("launcher.keybindings", launcherKeysRow)).widget())
+	if strings.Contains(strings.Join(treetest.Labels(c2.widget()), "|"), "Close the launcher|||Also|Ctrl|Q") {
 		t.Error("an action without the override shows the override's key")
 	}
 }

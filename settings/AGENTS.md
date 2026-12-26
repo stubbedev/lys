@@ -38,6 +38,10 @@ never wall clock; timeouts only stop hangs.
   An edit that would change more than its key is refused, never approximated.
 - Every message lives in `internal/locale/locales`, in en-US, de, es, fr, it, nl
   and pt (European Portuguese).
+- A part of a page (a row, an editor, a preview) holds its widget in a field and
+  embeds a hold of `internal/settings/part.go` (`onBox`, `onRow`), never the widget:
+  each struct embedding one compiles hundreds of wrappers, and `embeds_test.go`
+  refuses it. What walks the tree finds the part with `partAt`.
 - An icon a page names is one `resources/icons` ships, in the app's own share
   directory, so no file is owned by both lys-settings' package and lys-shell's.
 

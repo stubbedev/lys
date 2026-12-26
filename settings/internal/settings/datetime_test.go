@@ -208,9 +208,9 @@ func TestEachDateControlIsOneInteractiveCallAndARefusalRevertsIt(t *testing.T) {
 	serveFake(t, bus, timedateName, timedatePath, td, fakeTimedate{td})
 	k, l := systemKit(t, bus)
 	k.host.root = h.root
-	footer := dateTimeLead(k).(*closingBox)
+	footer := mustPartAt[*closingBox](dateTimeLead(k))
 	t.Cleanup(footer.close)
-	ntp := switchNamed(t, footer, "Set time automatically")
+	ntp := switchNamed(t, footer.widget(), "Set time automatically")
 	if !ntp.On() {
 		t.Fatal("the switch does not show NTP on")
 	}
@@ -226,28 +226,28 @@ func TestEachDateControlIsOneInteractiveCallAndARefusalRevertsIt(t *testing.T) {
 		t.Fatalf("%+v, want one SetNTP(false, interactive)", calls)
 	}
 	td.set("NTP", false)
-	l.until("the manual date enabled by the change", func() bool { return widget.IsEnabled(treetest.First[*widget.Calendar](t, footer)) })
-	treetest.First[*widget.Calendar](t, footer).Select(widget.Date{Year: 2026, Month: time.March, Day: 4})
-	clock := treetest.First[*clockTimeEditor](t, footer)
+	l.until("the manual date enabled by the change", func() bool { return widget.IsEnabled(treetest.First[*widget.Calendar](t, footer.widget())) })
+	treetest.First[*widget.Calendar](t, footer.widget()).Select(widget.Date{Year: 2026, Month: time.March, Day: 4})
+	clock := firstPart[*clockTimeEditor](t, footer.widget())
 	clock.hour.SetSelected(slices.Index(clock.hours, 13))
 	clock.minute.SetSelected(slices.Index(clock.minutes, 7))
-	treetest.Button(t, footer, "Set").OnClick()
+	treetest.Button(t, footer.widget(), "Set").OnClick()
 	l.until("SetTime", func() bool { c, _ := td.snapshot(); return len(c) == 2 })
 	want := time.Date(2026, time.March, 4, 13, 7, 0, 0, time.UTC).UnixMicro()
 	if calls, _ := td.snapshot(); calls[1].method != "SetTime" || fmt.Sprint(calls[1].args) != fmt.Sprint([]any{want, false, true}) {
 		t.Fatalf("%+v, want one SetTime(%d, absolute, interactive)", calls, want)
 	}
 	td.refuseWith("Changing system settings via systemd is not supported on NixOS.")
-	zone := treetest.First[*zoneMap](t, footer)
+	zone := treetest.First[*zoneMap](t, footer.widget())
 	zone.pick("Europe/Copenhagen")
 	l.until("the refusal shown", func() bool {
-		return treetest.First[*sysPanel](t, footer).problem.Visible()
+		return firstPart[*sysPanel](t, footer.widget()).problem.root.Visible()
 	})
 	calls, _ = td.snapshot()
 	if len(calls) != 3 || calls[2].method != "SetTimezone" || fmt.Sprint(calls[2].args) != "[Europe/Copenhagen true]" {
 		t.Fatalf("%+v", calls)
 	}
-	if p := treetest.First[*sysPanel](t, footer); p.problem.Text() != locale.T().Get("settings-sys-failed", i18n.Str("service", timedateName)) || !strings.Contains(p.problem.detail.Text(), "NixOS") || zone.current != "UTC" {
+	if p := firstPart[*sysPanel](t, footer.widget()); p.problem.Text() != locale.T().Get("settings-sys-failed", i18n.Str("service", timedateName)) || !strings.Contains(p.problem.detail.Text(), "NixOS") || zone.current != "UTC" {
 		t.Fatalf("problem %q over %q, zone %q: want the app's summary over the service's message and the old zone", p.problem.Text(), p.problem.detail.Text(), zone.current)
 	}
 }
@@ -260,10 +260,10 @@ func TestWithoutLocaleDataTheRegionPageSaysWhy(t *testing.T) {
 	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
 	k, l := systemKit(t, bus)
 	k.host.locales = glibclocale.NewSource(filepath.Join(none, "locale-archive"), none)
-	footer := regionFooter(k).(*closingBox)
+	footer := mustPartAt[*closingBox](regionFooter(k))
 	t.Cleanup(footer.close)
-	untilFormats(t, l, footer)
-	for _, lbl := range treetest.All[*widget.Label](footer) {
+	untilFormats(t, l, footer.widget())
+	for _, lbl := range treetest.All[*widget.Label](footer.widget()) {
 		if strings.Contains(lbl.Text(), `no locale "en_US.UTF-8"`) && strings.Contains(lbl.Text(), none) {
 			return
 		}
@@ -345,11 +345,11 @@ func TestTheFormatsWriteLocaleConfAndChangeThePreview(t *testing.T) {
 	k, l := systemKit(t, bus)
 	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
 	k.host.root = h.root
-	footer := regionFooter(k).(*closingBox)
+	footer := mustPartAt[*closingBox](regionFooter(k))
 	t.Cleanup(footer.close)
-	untilFormats(t, l, footer)
+	untilFormats(t, l, footer.widget())
 	preview := func() string {
-		for _, lbl := range treetest.All[*widget.Label](footer) {
+		for _, lbl := range treetest.All[*widget.Label](footer.widget()) {
 			if strings.Count(lbl.Text(), " · ") == 2 {
 				return lbl.Text()
 			}
@@ -360,7 +360,7 @@ func TestTheFormatsWriteLocaleConfAndChangeThePreview(t *testing.T) {
 	if !strings.Contains(first, "$1,234.50") {
 		t.Fatalf("the preview %q is not the language's money", first)
 	}
-	dropdownNamed(t, footer, posixlocale.Monetary).SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
+	dropdownNamed(t, footer.widget(), posixlocale.Monetary).SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
 	if got := fileText(t, filepath.Join(config, "locale.conf")); got != "# mine\nLC_NUMERIC=en_US.UTF-8\nLC_MONETARY=en_GB.utf8\n" {
 		t.Fatalf("locale.conf %q", got)
 	}
@@ -369,7 +369,7 @@ func TestTheFormatsWriteLocaleConfAndChangeThePreview(t *testing.T) {
 	}
 	tr := locale.T()
 	unitsLine := func() string {
-		for _, lbl := range treetest.All[*widget.Label](footer) {
+		for _, lbl := range treetest.All[*widget.Label](footer.widget()) {
 			if strings.Contains(lbl.Text(), "°") {
 				return lbl.Text()
 			}
@@ -380,21 +380,21 @@ func TestTheFormatsWriteLocaleConfAndChangeThePreview(t *testing.T) {
 	if got := unitsLine(); got != us {
 		t.Fatalf("the units read %q, want the language's %q", got, us)
 	}
-	dropdownNamed(t, footer, posixlocale.Paper).SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
-	dropdownNamed(t, footer, posixlocale.Measurement).SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
+	dropdownNamed(t, footer.widget(), posixlocale.Paper).SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
+	dropdownNamed(t, footer.widget(), posixlocale.Measurement).SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
 	metric := tr.Get("settings-region-preview-units", i18n.Str("measurement", tr.Get("settings-region-measurement-metric")), i18n.Str("paper", "A4"))
 	if got := unitsLine(); got != metric {
 		t.Fatalf("the units did not follow LC_PAPER and LC_MEASUREMENT: %q, want %q", got, metric)
 	}
-	dropdownNamed(t, footer, posixlocale.Paper).SetSelected(0)
-	dropdownNamed(t, footer, posixlocale.Measurement).SetSelected(0)
-	dropdownNamed(t, footer, posixlocale.Numeric).SetSelected(0)
+	dropdownNamed(t, footer.widget(), posixlocale.Paper).SetSelected(0)
+	dropdownNamed(t, footer.widget(), posixlocale.Measurement).SetSelected(0)
+	dropdownNamed(t, footer.widget(), posixlocale.Numeric).SetSelected(0)
 	if got := fileText(t, filepath.Join(config, "locale.conf")); got != "# mine\nLC_MONETARY=en_GB.utf8\n" {
 		t.Fatalf("locale.conf %q after the same-as-language choice", got)
 	}
 	notSaved := func() *inlineState {
-		for _, st := range treetest.All[*inlineState](footer) {
-			if st.Visible() && st.Text() == tr.Get("settings-region-format-not-saved") {
+		for _, st := range partsIn[*inlineState](footer.widget()) {
+			if st.root.Visible() && st.Text() == tr.Get("settings-region-format-not-saved") {
 				return st
 			}
 		}
@@ -404,28 +404,28 @@ func TestTheFormatsWriteLocaleConfAndChangeThePreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(config, 0o700) })
-	dropdownNamed(t, footer, posixlocale.Paper).SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
+	dropdownNamed(t, footer.widget(), posixlocale.Paper).SetSelected(1 + slices.Index(glibclocaletest.Names, "en_GB.utf8"))
 	if st := notSaved(); st == nil || st.kind != stateError || !strings.Contains(st.detail.Text(), config) || st.detail.Visible() {
 		t.Fatalf("a locale.conf that cannot be written says %v", st)
 	}
 	if err := os.Chmod(config, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	dropdownNamed(t, footer, posixlocale.Paper).SetSelected(0)
+	dropdownNamed(t, footer.widget(), posixlocale.Paper).SetSelected(0)
 	if st := notSaved(); st != nil {
 		t.Fatalf("a written format still says %q", st.Text())
 	}
 	if calls, _ := lc.snapshot(); len(calls) != 0 {
 		t.Fatalf("the user's formats called localed: %+v", calls)
 	}
-	dropdownNamed(t, footer, "Language").SetSelected(slices.Index(glibclocaletest.Names, "en_GB.utf8"))
+	dropdownNamed(t, footer.widget(), "Language").SetSelected(slices.Index(glibclocaletest.Names, "en_GB.utf8"))
 	l.until("SetLocale", func() bool { c, _ := lc.snapshot(); return len(c) == 1 })
 	if calls, _ := lc.snapshot(); calls[0].method != "SetLocale" || fmt.Sprint(calls[0].args) != "[[LANG=en_GB.utf8] true]" {
 		t.Fatalf("%+v", calls)
 	}
-	keymap := treetest.First[*choiceEditor](t, footer)
-	if keymap.entry.Text() != "us" || !slices.Equal(values(keymap.spec.list()), []string{"dk", "us"}) {
-		t.Fatalf("the keymap shows %q of %q", keymap.entry.Text(), values(keymap.spec.list()))
+	keymap := firstPart[*choiceEditor](t, footer.widget())
+	if keymap.entry.root.Text() != "us" || !slices.Equal(values(keymap.spec.list()), []string{"dk", "us"}) {
+		t.Fatalf("the keymap shows %q of %q", keymap.entry.root.Text(), values(keymap.spec.list()))
 	}
 	keymap.pick("dk")
 	l.until("SetVConsoleKeyboard", func() bool { c, _ := lc.snapshot(); return len(c) == 2 })
@@ -444,10 +444,10 @@ func TestCopyMyLayoutSendsLysWMsKeyboardInOneCall(t *testing.T) {
 	k.systemBus = func() (*dbus.Conn, error) { return dbus.Connect(bus.Address) }
 	l := &loop{t: t, queue: make(chan func(), 64)}
 	k.invoke = func(fn func()) { l.queue <- fn }
-	footer := regionFooter(k).(*closingBox)
+	footer := mustPartAt[*closingBox](regionFooter(k))
 	t.Cleanup(footer.close)
-	untilFormats(t, l, footer)
-	treetest.Button(t, footer, "Copy my layout").OnClick()
+	untilFormats(t, l, footer.widget())
+	treetest.Button(t, footer.widget(), "Copy my layout").OnClick()
 	l.until("SetX11Keyboard", func() bool { c, _ := lc.snapshot(); return len(c) == 1 })
 	if calls, _ := lc.snapshot(); calls[0].method != "SetX11Keyboard" || fmt.Sprint(calls[0].args) != "[us,dk pc105 ,nodeadkeys caps:escape false true]" {
 		t.Fatalf("%+v", calls)
@@ -457,14 +457,14 @@ func TestCopyMyLayoutSendsLysWMsKeyboardInOneCall(t *testing.T) {
 func TestAPageWithoutTheServiceSaysSoAndOffersNothing(t *testing.T) {
 	bus := dbustest.Start(t)
 	k, l := systemKit(t, bus)
-	footer := dateTimeLead(k).(*closingBox)
+	footer := mustPartAt[*closingBox](dateTimeLead(k))
 	t.Cleanup(footer.close)
 	l.drain()
-	if len(treetest.All[*choiceEditor](footer)) != 0 {
+	if len(partsIn[*choiceEditor](footer.widget())) != 0 {
 		t.Fatal("controls without timedated")
 	}
 	found := false
-	for _, lbl := range treetest.All[*widget.Label](footer) {
+	for _, lbl := range treetest.All[*widget.Label](footer.widget()) {
 		found = found || (strings.Contains(lbl.Text(), "org.freedesktop.timedate1") && strings.Contains(lbl.Text(), "is not running"))
 	}
 	if !found {
@@ -495,12 +495,12 @@ func TestWithoutAHomeTheFormatsSayWhyAndTouchNoRelativeLocaleConf(t *testing.T) 
 	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
 	t.Setenv(xdg.ConfigHomeEnv, "")
 	t.Setenv("HOME", "")
-	footer := regionFooter(k).(*closingBox)
+	footer := mustPartAt[*closingBox](regionFooter(k))
 	t.Cleanup(footer.close)
-	if labels := treetest.Labels(footer); !slices.ContainsFunc(labels, func(text string) bool { return strings.Contains(text, errNoConfigHome.Error()) }) {
+	if labels := treetest.Labels(footer.widget()); !slices.ContainsFunc(labels, func(text string) bool { return strings.Contains(text, errNoConfigHome.Error()) }) {
 		t.Fatalf("the page shows %q, not why it has no locale.conf", labels)
 	}
-	for _, dd := range treetest.All[*widget.Dropdown](footer) {
+	for _, dd := range treetest.All[*widget.Dropdown](footer.widget()) {
 		if slices.Contains(userFormats, dd.AccessibleName()) {
 			t.Fatalf("the format %s is offered with no locale.conf to write it to", dd.AccessibleName())
 		}
@@ -526,17 +526,17 @@ func TestTheSystemBusDialReachesTheBusAndNamesItselfOnceWhenItCannot(t *testing.
 	t.Setenv(dbusx.SystemBusEnv, "unix:path="+filepath.Join(t.TempDir(), "none"))
 	k := testKit(t, "")
 	k.systemBus = dialSystemBus
-	footer := dateTimeLead(k).(*closingBox)
+	footer := mustPartAt[*closingBox](dateTimeLead(k))
 	t.Cleanup(footer.close)
 	const dialing = "connect to the system bus"
-	for _, text := range treetest.Labels(footer) {
+	for _, text := range treetest.Labels(footer.widget()) {
 		if n := strings.Count(text, dialing); n == 1 {
 			return
 		} else if n > 1 {
 			t.Fatalf("%q says %q %d times", text, dialing, n)
 		}
 	}
-	t.Fatalf("the page shows %q, not that the system bus cannot be reached", treetest.Labels(footer))
+	t.Fatalf("the page shows %q, not that the system bus cannot be reached", treetest.Labels(footer.widget()))
 }
 
 func TestThe24HourSwitchChangesOnlyTheHourOfACustomClockFormat(t *testing.T) {
@@ -629,15 +629,15 @@ func TestTheClockCardShowsTheZoneAndWhetherTheTimeIsSynchronized(t *testing.T) {
 	if c.zone.Text() != "UTC · UTC+00:00" || c.sync.Text() != tr.Get("settings-date-sync-manual") {
 		t.Fatalf("set by hand: %q, %q", c.zone.Text(), c.sync.Text())
 	}
-	if c.zoneProblem.Visible() {
+	if c.zoneProblem.root.Visible() {
 		t.Fatalf("a known zone says %q", c.zoneProblem.Text())
 	}
 	c.showSystem("Nowhere/Atlantis", true, true)
-	if c.zone.Visible() || !c.zoneProblem.Visible() || c.zoneProblem.Text() != tr.Get("settings-date-zone-unknown", i18n.Str("zone", "Nowhere/Atlantis")) || !strings.Contains(c.zoneProblem.detail.Text(), `"Nowhere/Atlantis"`) || c.zoneProblem.detail.Visible() {
+	if c.zone.Visible() || !c.zoneProblem.root.Visible() || c.zoneProblem.Text() != tr.Get("settings-date-zone-unknown", i18n.Str("zone", "Nowhere/Atlantis")) || !strings.Contains(c.zoneProblem.detail.Text(), `"Nowhere/Atlantis"`) || c.zoneProblem.detail.Visible() {
 		t.Fatalf("an unknown zone shows the zone %v, says %q over %q", c.zone.Visible(), c.zoneProblem.Text(), c.zoneProblem.detail.Text())
 	}
 	c.showSystem("UTC", false, false)
-	if !c.zone.Visible() || c.zoneProblem.Visible() {
+	if !c.zone.Visible() || c.zoneProblem.root.Visible() {
 		t.Fatalf("a known zone again shows the zone %v, says %q", c.zone.Visible(), c.zoneProblem.Text())
 	}
 }
@@ -664,7 +664,7 @@ func TestTheClockCardSaysADateItCannotFormatInTheAppsWords(t *testing.T) {
 	k.clock = fakeclock.At(time.Date(2026, time.November, 19, 14, 5, 0, 0, time.UTC))
 	c := newClockCard(k)
 	t.Cleanup(c.close)
-	if c.clock.Visible() || c.date.Visible() || !c.problem.Visible() || c.problem.Text() != locale.T().Get("settings-date-clock-unformattable") || !strings.Contains(c.problem.detail.Text(), "%5m") || c.problem.detail.Visible() {
+	if c.clock.Visible() || c.date.Visible() || !c.problem.root.Visible() || c.problem.Text() != locale.T().Get("settings-date-clock-unformattable") || !strings.Contains(c.problem.detail.Text(), "%5m") || c.problem.detail.Visible() {
 		t.Fatalf("an unformattable date shows clock %v date %v, says %q over %q", c.clock.Visible(), c.date.Visible(), c.problem.Text(), c.problem.detail.Text())
 	}
 }
@@ -691,11 +691,11 @@ func TestTheWeekStartLivesOnDateAndTimeBesideAWorldClockLink(t *testing.T) {
 func weekStartCards(t *testing.T, yaml string) (*kit, *choiceCards) {
 	t.Helper()
 	k := testKit(t, yaml)
-	h, ok := fieldControl(k, k.store, pageRow(t, dateTimeID, "modules.clock.calendar-weekday-start")).(*regionHint)
+	h, ok := partAt[*regionHint](fieldControl(k, k.store, pageRow(t, dateTimeID, "modules.clock.calendar-weekday-start")).widget())
 	if !ok {
 		t.Fatal("the week start says nothing of the region")
 	}
-	c, ok := h.inner.(*choiceCards)
+	c, ok := partAt[*choiceCards](h.inner.widget())
 	if !ok {
 		t.Fatal("the week start is not picked from cards")
 	}
@@ -807,10 +807,10 @@ func TestTheFormatsDropdownsAreAsWideAsTheirValues(t *testing.T) {
 	k, l := systemKit(t, bus)
 	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
 	k.host.root = t.TempDir()
-	footer := regionFooter(k).(*closingBox)
+	footer := mustPartAt[*closingBox](regionFooter(k))
 	t.Cleanup(footer.close)
-	untilFormats(t, l, footer)
-	same, numeric := dropdownNamed(t, footer, posixlocale.Time).Bounds(), dropdownNamed(t, footer, posixlocale.Numeric).Bounds()
+	untilFormats(t, l, footer.widget())
+	same, numeric := dropdownNamed(t, footer.widget(), posixlocale.Time).Bounds(), dropdownNamed(t, footer.widget(), posixlocale.Numeric).Bounds()
 	if same.W == numeric.W {
 		t.Errorf("the dropdown reading the language and the one reading a locale are both %dpx wide", same.W)
 	}
@@ -844,12 +844,12 @@ func TestTheRegionLanguageIsTheClosedChoice(t *testing.T) {
 			k, l := systemKit(t, bus)
 			k.host.locales = tc.source(t)
 			k.host.root = t.TempDir()
-			footer := regionFooter(k).(*closingBox)
+			footer := mustPartAt[*closingBox](regionFooter(k))
 			t.Cleanup(footer.close)
-			untilFormats(t, l, footer)
+			untilFormats(t, l, footer.widget())
 			name := locale.T().Get("settings-region-language")
 			var pick *choicePick
-			for _, p := range treetest.All[*choicePick](footer) {
+			for _, p := range treetest.All[*choicePick](footer.widget()) {
 				if dropdownName(p.drop) == name {
 					pick = p
 				}

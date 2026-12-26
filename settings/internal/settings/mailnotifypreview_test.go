@@ -15,8 +15,8 @@ import (
 func mailPreview(t *testing.T, p *settingsPage) *livePreview {
 	t.Helper()
 	name := locale.T().Get("settings-mail-notification-preview")
-	for _, lp := range treetest.All[*livePreview](p) {
-		if lp.AccessibleName() == name {
+	for _, lp := range partsIn[*livePreview](p) {
+		if lp.root.AccessibleName() == name {
 			return lp
 		}
 	}
@@ -35,14 +35,14 @@ func previewTexts(w widget.Widget) []string {
 func TestTheMailNotificationIsPreviewedWithSampleWording(t *testing.T) {
 	k := testKit(t, "modules:\n  mail:\n    notify: true\n    notify-summary: \"{{ new }} from {{ sender }}\"\n")
 	p := buildPage(k, mailPage(nil))
-	labels := previewTexts(mailPreview(t, p))
+	labels := previewTexts(mailPreview(t, p).widget())
 	for _, want := range []string{"1 from Ada Lovelace", "Lunch on Friday?", shelllocale.Desktop().Get("notification-source-mail")} {
 		if !slices.Contains(labels, want) {
 			t.Errorf("the preview shows %q, want %q", labels, want)
 		}
 	}
 	set(t, k, p, "modules.mail.notify-body", "{{ count }} unread")
-	if labels := previewTexts(mailPreview(t, p)); !slices.Contains(labels, "3 unread") {
+	if labels := previewTexts(mailPreview(t, p).widget()); !slices.Contains(labels, "3 unread") {
 		t.Errorf("after a new body the preview shows %q", labels)
 	}
 }
@@ -51,11 +51,11 @@ func TestMailNotificationsOffPreviewNoCard(t *testing.T) {
 	k := testKit(t, "modules:\n  mail:\n    notify: false\n")
 	p := buildPage(k, mailPage(nil))
 	preview := mailPreview(t, p)
-	if cards := treetest.WithClass(preview, "notification-popup-card"); len(cards) != 0 {
+	if cards := treetest.WithClass(preview.widget(), "notification-popup-card"); len(cards) != 0 {
 		t.Error("with notifications off the preview still draws a card")
 	}
-	if want := locale.T().Get("settings-mail-notification-preview-off"); !slices.Contains(treetest.Labels(preview), want) {
-		t.Errorf("the preview says %q, want %q", treetest.Labels(preview), want)
+	if want := locale.T().Get("settings-mail-notification-preview-off"); !slices.Contains(treetest.Labels(preview.widget()), want) {
+		t.Errorf("the preview says %q, want %q", treetest.Labels(preview.widget()), want)
 	}
 }
 
@@ -80,7 +80,7 @@ func TestMailNotificationsOffShowTheOffScreen(t *testing.T) {
 	for _, on := range []bool{true, false} {
 		win := laidOutPage(t, fmt.Sprintf("modules:\n  mail:\n    notify: %v\n", on), "mail", 1000)
 		preview := mailPreview(t, win.page)
-		screens := treetest.All[*widget.DrawingArea](preview)
+		screens := treetest.All[*widget.DrawingArea](preview.widget())
 		if len(screens) == 0 {
 			t.Fatalf("notify %v: the preview draws no screen", on)
 		}
@@ -88,7 +88,7 @@ func TestMailNotificationsOffShowTheOffScreen(t *testing.T) {
 		if on {
 			continue
 		}
-		off := treetest.LabelReading(t, preview, locale.T().Get("settings-mail-notification-preview-off"))
+		off := treetest.LabelReading(t, preview.widget(), locale.T().Get("settings-mail-notification-preview-off"))
 		if sb, ob := screens[0].Bounds(), off.Bounds(); ob.Y < sb.Y || ob.Y+ob.H > sb.Y+sb.H {
 			t.Errorf("the off line at %v is not on the screen at %v", ob, sb)
 		}

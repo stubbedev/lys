@@ -47,7 +47,7 @@ func tabFontKit(t *testing.T, config string) (*kit, *wmBackend, *fakePickers) {
 
 func TestTheTabFontIsPickedByFamilyAndWrittenAsItsFile(t *testing.T) {
 	k, w, f := tabFontKit(t, "")
-	c := fieldControl(k, w, wmField("tabs.font")).(*wmFontEditor)
+	c := mustPartAt[*wmFontEditor](fieldControl(k, w, wmField("tabs.font")).widget())
 	if got := c.picker.label.Text(); got != locale.T().Get("wm-tabs-font-built-in") || c.file.Visible() {
 		t.Errorf("an unset tab font's button reads %q, want lys-wm's built-in font, and its file note shows %v", got, c.file.Visible())
 	}
@@ -60,14 +60,14 @@ func TestTheTabFontIsPickedByFamilyAndWrittenAsItsFile(t *testing.T) {
 		t.Fatalf("picking Inter wrote %v, want its regular face's file", got)
 	}
 	c.refresh()
-	if c.picker.label.Text() != "Inter" || c.file.Text() != "/fonts/Inter-Regular.ttf" || !c.file.Visible() || c.problem.Visible() {
-		t.Errorf("the picked font reads %q from %q, problem shown %v", c.picker.label.Text(), c.file.Text(), c.problem.Visible())
+	if c.picker.label.Text() != "Inter" || c.file.Text() != "/fonts/Inter-Regular.ttf" || !c.file.Visible() || c.problem.root.Visible() {
+		t.Errorf("the picked font reads %q from %q, problem shown %v", c.picker.label.Text(), c.file.Text(), c.problem.root.Visible())
 	}
 }
 
 func TestATabFontLysWMCannotReadIsNotWritten(t *testing.T) {
 	k, w, f := tabFontKit(t, "tabs:\n  font: /fonts/Inter-Regular.ttf\n")
-	c := fieldControl(k, w, wmField("tabs.font")).(*wmFontEditor)
+	c := mustPartAt[*wmFontEditor](fieldControl(k, w, wmField("tabs.font")).widget())
 	tr := locale.T()
 	for family, key := range map[string]string{"Noto Sans CJK": "wm-tabs-font-unreadable", "Nowhere Sans": "wm-tabs-font-unresolved"} {
 		c.picker.open()
@@ -75,7 +75,7 @@ func TestATabFontLysWMCannotReadIsNotWritten(t *testing.T) {
 		if got := w.value("tabs.font"); got != "/fonts/Inter-Regular.ttf" {
 			t.Errorf("picking %s wrote %v", family, got)
 		}
-		if want := tr.Get(key, i18n.Str("family", family)); !c.problem.Visible() || c.problem.kind != stateError || c.problem.Text() != want || c.problem.detail.Text() == "" || c.problem.detail.Visible() {
+		if want := tr.Get(key, i18n.Str("family", family)); !c.problem.root.Visible() || c.problem.kind != stateError || c.problem.Text() != want || c.problem.detail.Text() == "" || c.problem.detail.Visible() {
 			t.Errorf("picking %s says %q over %q, want %q", family, c.problem.Text(), c.problem.detail.Text(), want)
 		}
 	}
@@ -85,7 +85,7 @@ func TestATabFontLysWMCannotReadIsNotWritten(t *testing.T) {
 // words, the reader's error in the closed detail.
 func TestATabFontFileThatCannotBeReadSaysSo(t *testing.T) {
 	k, w, _ := tabFontKit(t, "tabs:\n  font: /fonts/Broken.ttf\n")
-	c := fieldControl(k, w, wmField("tabs.font")).(*wmFontEditor)
+	c := mustPartAt[*wmFontEditor](fieldControl(k, w, wmField("tabs.font")).widget())
 	if !failedWith(c.problem, locale.T().Get("wm-tabs-font-file-unreadable"), "not a font lys-wm reads") {
 		t.Errorf("an unreadable font file says %q over %q", c.problem.Text(), c.problem.detail.Text())
 	}
@@ -93,14 +93,14 @@ func TestATabFontFileThatCannotBeReadSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.refresh()
-	if c.problem.Visible() {
+	if c.problem.root.Visible() {
 		t.Errorf("a readable font file still says %q", c.problem.Text())
 	}
 }
 
 func TestATabFontFileOutsideTheFamiliesIsBrowsed(t *testing.T) {
 	k, w, f := tabFontKit(t, "")
-	c := fieldControl(k, w, wmField("tabs.font")).(*wmFontEditor)
+	c := mustPartAt[*wmFontEditor](fieldControl(k, w, wmField("tabs.font")).widget())
 	c.browse.ClickAt(widget.Point{})
 	if f.fileFn == nil {
 		t.Fatal("no file chooser")

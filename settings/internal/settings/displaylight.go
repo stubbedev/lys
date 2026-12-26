@@ -212,7 +212,7 @@ var nightlightSwitch = switchSpec[bool]{
 	refused:     "settings-nightlight-refused",
 }
 
-func nightlightNow(k *kit) rowWidget { return newShellSwitch(k, nightlightSwitch) }
+func nightlightNow(k *kit) rowPart { return newShellSwitch(k, nightlightSwitch) }
 
 // nightlightWords say whether the night light is on and, under a
 // schedule, until when a switch holds: a switch made now lasts until
@@ -252,7 +252,7 @@ var kelvin = withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
 // the screen for nightlightipc.PreviewLength, on its row's title line so
 // the slider's track ends where its page's other sliders' do.
 type kelvinEditor struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slider  *slider
 	button  *widget.Button
@@ -262,15 +262,16 @@ type kelvinEditor struct {
 
 func newKelvinEditor(k *kit, s slot[float64]) *kelvinEditor {
 	t := locale.T()
-	e := &kelvinEditor{Box: gapBox(widget.Column), k: k}
+	e := &kelvinEditor{k: k}
+	e.root = rootBox{gapBox(widget.Column), owned{e}}
 	e.slider = newSlider(k, s, sliderSpec{lo: warmestKelvin, hi: coolestKelvin, precision: wholeNumbers, format: unitKelvin.format(0)})
-	e.slider.Knob.SetTrack(kelvinTrack()...)
+	e.slider.root.Knob.SetTrack(kelvinTrack()...)
 	e.label = k.label(t.Get("settings-nightlight-preview"))
 	e.button = k.roleButton(roleSecondary, e.label, e.preview)
 	e.button.SetTooltip(t.Get("settings-nightlight-preview-tooltip", i18n.Int("seconds", int64(nightlightipc.PreviewLength/time.Second))))
 	e.problem = k.inlineState()
-	e.Append(e.slider, false)
-	e.Append(e.problem, false)
+	e.root.Append(e.slider.widget(), false)
+	e.root.Append(e.problem.widget(), false)
 	return e
 }
 
@@ -282,7 +283,7 @@ func (e *kelvinEditor) refresh() { e.slider.refresh() }
 // saying so until the preview ends.
 func (e *kelvinEditor) preview() {
 	t := locale.T()
-	temp := uint32(math.Round(e.slider.Value()))
+	temp := uint32(math.Round(e.slider.root.Value()))
 	e.previewing(true)
 	e.problem.Clear()
 	async(e.k, func() error {

@@ -34,10 +34,10 @@ func shownSliders(page widget.Widget) []sliderRow {
 		}
 		s := sliderRow{slider: d, ctl: d}
 		for _, a := range slices.Backward(above) {
-			if r, ok := a.(rowWidget); ok && s.row == nil {
+			if r, ok := partAt[rowPart](a); ok && s.row == nil {
 				s.row = r.asRow()
-				if f, ok := r.(*fieldRow); ok {
-					s.ctl = f.ctl
+				if f, ok := partAt[*fieldRow](r.widget()); ok {
+					s.ctl = f.ctl.widget()
 				}
 			}
 			if g, ok := a.(*widget.ItemGroup); ok && s.group == nil {
@@ -51,13 +51,13 @@ func shownSliders(page widget.Widget) []sliderRow {
 
 // embeddedSlider is the slider x is, or the one it is built on.
 func embeddedSlider(x widget.Widget) *widgets.DebouncedSlider {
-	switch c := x.(type) {
+	switch c := behind(x).(type) {
 	case *widgets.DebouncedSlider:
 		return c
 	case *slider:
-		return c.DebouncedSlider
+		return c.root.DebouncedSlider
 	case *softRange:
-		return c.DebouncedSlider
+		return c.root.DebouncedSlider
 	}
 	return nil
 }
@@ -114,9 +114,9 @@ func valueReadouts(ctl widget.Widget) []widget.Widget {
 		if !shown(x) {
 			return
 		}
-		switch c := x.(type) {
+		switch c := behind(x).(type) {
 		case *widget.SpinButton, *number:
-			out = append(out, c)
+			out = append(out, x)
 		case *widget.Label:
 			if strings.IndexFunc(c.Text(), unicode.IsDigit) >= 0 {
 				out = append(out, c)
@@ -157,22 +157,22 @@ func sliderRowsReadTheirValueOnce() pageCheck {
 // value there as it moves.
 func TestASoftRangeReadsItsValueOnceInItsField(t *testing.T) {
 	k := testKit(t, "animations:\n  duration: 5000\n")
-	c := fieldControl(k, k.store, field("animations.duration", animationDuration)).(*softRange)
-	readouts := valueReadouts(laidOut(c))
-	if len(readouts) != 1 || readouts[0] != widget.Widget(c.number) {
+	c := mustPartAt[*softRange](fieldControl(k, k.store, field("animations.duration", animationDuration)).widget())
+	readouts := valueReadouts(laidOut(c.widget()))
+	if len(readouts) != 1 || readouts[0] != c.number.widget() {
 		t.Fatalf("5 s reads in %v, want the one field", readouts)
 	}
-	if c.number.Value() != 5000 || c.Knob.Value() != animationSliderMS {
-		t.Errorf("5 s reads %v with the knob at %v", c.number.Value(), c.Knob.Value())
+	if c.number.root.Value() != 5000 || c.root.Knob.Value() != animationSliderMS {
+		t.Errorf("5 s reads %v with the knob at %v", c.number.root.Value(), c.root.Knob.Value())
 	}
-	if labels := treetest.Labels(c); len(labels) != 1 || labels[0] != unitMilliseconds.addon() {
+	if labels := treetest.Labels(c.widget()); len(labels) != 1 || labels[0] != unitMilliseconds.addon() {
 		t.Errorf("the field's addons read %q, want the unit %q alone", labels, unitMilliseconds.addon())
 	}
-	c.Knob.SetPressed(true)
-	c.Knob.SetValue(300)
-	c.Knob.SetPressed(false)
-	if c.number.Value() != 300 || k.store.value("animations.duration") != int64(300) {
-		t.Errorf("a drag to 300 reads %v and stored %v", c.number.Value(), k.store.value("animations.duration"))
+	c.root.Knob.SetPressed(true)
+	c.root.Knob.SetValue(300)
+	c.root.Knob.SetPressed(false)
+	if c.number.root.Value() != 300 || k.store.value("animations.duration") != int64(300) {
+		t.Errorf("a drag to 300 reads %v and stored %v", c.number.root.Value(), k.store.value("animations.duration"))
 	}
 }
 
@@ -195,10 +195,10 @@ func TestAUnitReadsOnceOnSlidersAndFields(t *testing.T) {
 	}
 	k := testKit(t, "")
 	n := k.numberField(newNumber(k, slotOf[float64](partPlace{read: func() (any, error) { return int64(300), nil }, write: func(any) error { return nil }}), wholeSpin(0, 5000)), unitMilliseconds)
-	if labels := treetest.Labels(n); len(labels) != 1 || labels[0] != unitMilliseconds.addon() {
+	if labels := treetest.Labels(n.widget()); len(labels) != 1 || labels[0] != unitMilliseconds.addon() {
 		t.Errorf("a field in milliseconds reads %q beside it", labels)
 	}
-	if _, ok := k.numberField(newNumber(k, slotOf[float64](placeHolding(int64(3))), wholeSpin(0, 10)), bareCount).(*number); !ok {
+	if _, ok := partAt[*number](k.numberField(newNumber(k, slotOf[float64](placeHolding(int64(3))), wholeSpin(0, 10)), bareCount).widget()); !ok {
 		t.Error("a bare count's field is not the number alone")
 	}
 	defer func() {
@@ -222,7 +222,7 @@ func TestSliderRowTitlesReadWholeAtTheDefaultWidth(t *testing.T) {
 		win := laidOutPage(t, c.yaml, c.page, windowWidth)
 		for _, path := range c.paths {
 			row := rowOf(t, win.page, path)
-			title := treetest.WithClass(row, "title")[0].(*widget.Label)
+			title := treetest.WithClass(row.widget(), "title")[0].(*widget.Label)
 			if !shown(title) {
 				t.Fatalf("%s: %s's title is not shown", c.page, path)
 			}

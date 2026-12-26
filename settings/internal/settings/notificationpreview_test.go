@@ -43,11 +43,11 @@ func TestDisabledNotificationsPreviewThatNoPopupShows(t *testing.T) {
 	k := testKit(t, "modules:\n  notifications:\n    enabled: false\n")
 	p := buildPage(k, notificationsPage(nil))
 	preview := onlyPreview(t, p)
-	if cards := treetest.WithClass(preview, "notification-popup-card"); len(cards) != 0 {
+	if cards := treetest.WithClass(preview.widget(), "notification-popup-card"); len(cards) != 0 {
 		t.Error("disabled notifications still preview a popup")
 	}
-	if want := locale.T().Get("settings-notification-preview-off"); !slices.Contains(treetest.Labels(preview), want) {
-		t.Errorf("the preview says %v, want %q", treetest.Labels(preview), want)
+	if want := locale.T().Get("settings-notification-preview-off"); !slices.Contains(treetest.Labels(preview.widget()), want) {
+		t.Errorf("the preview says %v, want %q", treetest.Labels(preview.widget()), want)
 	}
 	set(t, k, p, "modules.notifications.enabled", true)
 	previewedPopup(t, p)

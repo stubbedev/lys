@@ -85,7 +85,7 @@ type proxyServerInput struct {
 }
 
 type proxyForm struct {
-	*widget.Box
+	onBox
 	p        *networkPanel
 	none     *insetRow
 	row      *settingRow
@@ -112,10 +112,11 @@ type proxyForm struct {
 func newProxyForm(p *networkPanel) *proxyForm {
 	k := p.k
 	t := locale.T()
-	f := &proxyForm{Box: gapBox(widget.Column), p: p, choices: []proxyChoice{proxyChoiceNone, proxyChoiceAuto}}
-	f.AddClass("proxy-form")
+	f := &proxyForm{p: p, choices: []proxyChoice{proxyChoiceNone, proxyChoiceAuto}}
+	f.root = rootBox{gapBox(widget.Column), owned{f}}
+	f.root.AddClass("proxy-form")
 	f.none = newInsetRow(k.note(t.Get("settings-proxy-no-connection")))
-	f.Append(f.none, false)
+	f.root.Append(f.none.widget(), false)
 	f.noManual = k.inlineState()
 	if w, why, err := proxyWM(k); w == nil {
 		f.noManual.Note(why, err)
@@ -133,8 +134,8 @@ func newProxyForm(p *networkPanel) *proxyForm {
 	f.row = k.row("", "").withControl(f.methods)
 	group := widget.NewItemGroup()
 	group.Append(f.row)
-	f.Append(group, false)
-	f.Append(f.noManual, false)
+	f.root.Append(group, false)
+	f.root.Append(f.noManual.widget(), false)
 	f.pac = k.entry()
 	f.pac.SetPlaceholder(t.Get("settings-proxy-pac-hint"))
 	f.pac.SetAccessibleName(t.Get("settings-proxy-pac"))
@@ -144,10 +145,10 @@ func newProxyForm(p *networkPanel) *proxyForm {
 	f.auto = gapBox(widget.Column)
 	f.auto.Append(f.field, false)
 	f.auto.AppendAligned(k.primaryButton(t.Get("settings-proxy-apply"), func() { f.choose(proxyChoiceAuto) }), false, widget.AlignStart)
-	f.Append(f.auto, false)
+	f.root.Append(f.auto, false)
 	if f.wm != nil {
 		f.manual = f.manualForm()
-		f.Append(f.manual, false)
+		f.root.Append(f.manual, false)
 	}
 	f.show(nil)
 	return f
@@ -198,12 +199,12 @@ func (f *proxyForm) manualForm() *widget.Box {
 		addKey:      "settings-proxy-exclude-add",
 		problem:     proxyExclusionProblem,
 	})
-	box.Append(widget.NewField(k.face, t.Get("settings-proxy-exclude"), f.chips), false)
+	box.Append(widget.NewField(k.face, t.Get("settings-proxy-exclude"), f.chips.widget()), false)
 	f.problem = k.inlineState()
-	box.Append(f.problem, false)
+	box.Append(f.problem.widget(), false)
 	box.AppendAligned(k.primaryButton(t.Get("settings-proxy-apply"), f.apply), false, widget.AlignStart)
 	f.status = newWMStatus(k, f.wm)
-	box.Append(f.status, false)
+	box.Append(f.status.widget(), false)
 	return box
 }
 
@@ -226,9 +227,9 @@ func (f *proxyForm) configChanged() {
 
 func (f *proxyForm) show(st *proxyState) {
 	f.st = st
-	f.none.SetVisible(st == nil)
+	f.none.root.SetVisible(st == nil)
 	f.row.SetVisible(st != nil)
-	f.noManual.SetVisible(st != nil && f.wm == nil)
+	f.noManual.root.SetVisible(st != nil && f.wm == nil)
 	f.auto.SetVisible(false)
 	if f.manual != nil {
 		f.manual.SetVisible(false)

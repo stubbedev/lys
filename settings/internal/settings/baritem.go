@@ -139,15 +139,15 @@ func barItemSection(module config.BarModule) sectionSpec {
 // the pickers under the headings the keys of labels title.
 func newColorStrip(k *kit, slots []valuePlace, labels []string) *colorStrip {
 	c := &colorStrip{editors: make([]*swatchPicker, len(slots))}
-	c.FlowBox = newStrip(k, labels, 1, func(i, _ int) widget.Widget {
+	c.root = rootFlow{newStrip(k, labels, 1, func(i, _ int) widget.Widget {
 		c.editors[i] = newColorValueEditor(k, slotOf[string](slots[i]))
-		return c.editors[i]
-	})
+		return c.editors[i].widget()
+	}), owned{c}}
 	return c
 }
 
 type colorStrip struct {
-	*widget.FlowBox
+	onFlow
 	editors []*swatchPicker
 }
 
@@ -158,7 +158,7 @@ func (c *colorStrip) refresh() {
 }
 
 type mouseActions struct {
-	*widget.Box
+	onBox
 	k        *kit
 	slots    []valuePlace
 	choices  []actionChoice
@@ -169,16 +169,17 @@ type mouseActions struct {
 }
 
 func newMouseActions(k *kit, slots []valuePlace, choices []actionChoice) *mouseActions {
-	m := &mouseActions{Box: gapBox(widget.Row), k: k, slots: slots, choices: choices}
-	m.AddClass("mouse-actions")
+	m := &mouseActions{k: k, slots: slots, choices: choices}
+	m.root = rootBox{gapBox(widget.Row), owned{m}}
+	m.root.AddClass("mouse-actions")
 	m.mouse = newMouseDrawing(m)
 	m.title = k.label("")
 	m.editor = gapBox(widget.Column)
 	side := gapBox(widget.Column)
 	side.Append(m.title, false)
 	side.Append(m.editor, false)
-	m.AppendAligned(m.mouse, false, widget.AlignStart)
-	m.AppendAligned(side, true, widget.AlignStart)
+	m.root.AppendAligned(m.mouse, false, widget.AlignStart)
+	m.root.AppendAligned(side, true, widget.AlignStart)
 	m.choose(0)
 	return m
 }
@@ -188,8 +189,8 @@ func (m *mouseActions) choose(i int) {
 	m.title.SetText(locale.T().Get("settings-mouse-" + mouseButtons[i]))
 	m.editor.Clear()
 	ed := newActionEditor(m.k, slotOf[string](m.slots[i]), m.choices)
-	ed.SetHAlign(widget.AlignFill)
-	m.editor.Append(ed, false)
+	ed.root.SetHAlign(widget.AlignFill)
+	m.editor.Append(ed.widget(), false)
 	m.mouse.Invalidate()
 }
 

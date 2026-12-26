@@ -22,8 +22,8 @@ func proxiedNets(proxy network.Proxy) *fakeNet {
 func TestWithoutAConnectionTheProxySaysToConnectFirst(t *testing.T) {
 	f := homeNets()
 	_, p := netPanel(t, f)
-	if !p.proxySec.Visible() || !p.proxy.none.Visible() || p.proxy.row.Visible() {
-		t.Fatalf("without a primary connection the proxy section shows %v, its note %v, its picker %v", p.proxySec.Visible(), p.proxy.none.Visible(), p.proxy.row.Visible())
+	if !p.proxySec.Visible() || !p.proxy.none.root.Visible() || p.proxy.row.Visible() {
+		t.Fatalf("without a primary connection the proxy section shows %v, its note %v, its picker %v", p.proxySec.Visible(), p.proxy.none.root.Visible(), p.proxy.row.Visible())
 	}
 	p.proxy.choose(proxyChoiceNone)
 	if len(f.proxies) != 0 {
@@ -50,7 +50,7 @@ func TestTheProxyOfTheNetworkInUseIsPickedAndReachesNetworkManager(t *testing.T)
 		t.Fatalf("choosing Automatic wrote %v", f.proxies)
 	}
 	p.proxy.pac.SetText("https://wpad.home/proxy.pac")
-	clickText(t, p.proxy, locale.T().Get("settings-proxy-apply"), 0)
+	clickText(t, p.proxy.widget(), locale.T().Get("settings-proxy-apply"), 0)
 	pac, _ := network.AutoProxy("https://wpad.home/proxy.pac")
 	if got := f.proxies[len(f.proxies)-1]; got != (proxyWrite{"/p/home", pac}) {
 		t.Fatalf("applying the URL wrote %v", got)
@@ -160,7 +160,7 @@ func TestASavedManualProxyIsShownAsManual(t *testing.T) {
 	if !slices.Equal(p.proxy.chips.slot.shown(), []string{"localhost", ".corp.example"}) {
 		t.Errorf("the exclusions read %v", p.proxy.chips.slot.shown())
 	}
-	if p.proxy.problem.Visible() {
+	if p.proxy.problem.root.Visible() {
 		t.Errorf("a proxy this page wrote shows %q", p.proxy.problem.Text())
 	}
 }
@@ -194,8 +194,8 @@ func TestAProxyInLysWMsConfigFileIsNotTakenOutBehindIt(t *testing.T) {
 	p, w, files := wmNetPanel(t, f, "env:\n  EDITOR: nvim\n  http_proxy: http://proxy:3128\n  no_proxy: localhost\n", "")
 	pickChoice(p.proxy.methods, 0)
 	want := locale.T().Get("settings-proxy-env-config", i18n.Str("names", "http_proxy, no_proxy"))
-	if !p.proxy.problem.Visible() || p.proxy.problem.Text() != want {
-		t.Fatalf("None says %v %q, want %q", p.proxy.problem.Visible(), p.proxy.problem.Text(), want)
+	if !p.proxy.problem.root.Visible() || p.proxy.problem.Text() != want {
+		t.Fatalf("None says %v %q, want %q", p.proxy.problem.root.Visible(), p.proxy.problem.Text(), want)
 	}
 	if len(f.proxies) != 0 || p.proxy.methods.Selected() != manualIndex(t, p) {
 		t.Fatalf("None wrote %v and shows method %d", f.proxies, p.proxy.methods.Selected())
@@ -210,7 +210,7 @@ func TestAProxyInLysWMsConfigFileIsNotTakenOutBehindIt(t *testing.T) {
 	}
 	p.proxy.chips.toggle("localhost", true)
 	p.proxy.apply()
-	if got, _ := w.value(wmEnvPath).(map[string]any); got["http_proxy"] != "http://other:8080" || got["HTTP_PROXY"] != "http://other:8080" || p.proxy.problem.Visible() {
+	if got, _ := w.value(wmEnvPath).(map[string]any); got["http_proxy"] != "http://other:8080" || got["HTTP_PROXY"] != "http://other:8080" || p.proxy.problem.root.Visible() {
 		t.Fatalf("replacing the config's proxy left %v, problem %q", got, p.proxy.problem.Text())
 	}
 }
@@ -251,8 +251,8 @@ func TestAManualProxyThatCannotBeOneIsSaidAndNotWritten(t *testing.T) {
 		pickChoice(p.proxy.methods, manualIndex(t, p))
 		p.proxy.chips.toggle("localhost", true)
 		p.proxy.apply()
-		if !p.proxy.problem.Visible() || p.proxy.problem.Text() != locale.T().Get("settings-proxy-no-server") {
-			t.Errorf("no server says %v %q", p.proxy.problem.Visible(), p.proxy.problem.Text())
+		if !p.proxy.problem.root.Visible() || p.proxy.problem.Text() != locale.T().Get("settings-proxy-no-server") {
+			t.Errorf("no server says %v %q", p.proxy.problem.root.Visible(), p.proxy.problem.Text())
 		}
 		if w.value(wmEnvPath) != nil || len(f.proxies) != 0 {
 			t.Errorf("no server wrote %v and %v", w.value(wmEnvPath), f.proxies)
@@ -277,8 +277,8 @@ func TestAManualProxyThatCannotBeOneIsSaidAndNotWritten(t *testing.T) {
 
 func TestAProxyInLysWMsEnvironmentThisPageDoesNotWriteIsSaid(t *testing.T) {
 	p, _, _ := wmNetPanel(t, proxiedNets(network.NoProxy()), "env:\n  https_proxy: https://proxy:443\n", "")
-	if p.proxy.methods.Selected() != manualIndex(t, p) || !p.proxy.problem.Visible() {
-		t.Fatalf("an unwritten proxy shows method %d, problem %v", p.proxy.methods.Selected(), p.proxy.problem.Visible())
+	if p.proxy.methods.Selected() != manualIndex(t, p) || !p.proxy.problem.root.Visible() {
+		t.Fatalf("an unwritten proxy shows method %d, problem %v", p.proxy.methods.Selected(), p.proxy.problem.root.Visible())
 	}
 	want := locale.T().Get("settings-proxy-env-unread", i18n.Str("problem", locale.T().Get("settings-proxy-env-scheme")))
 	if !failedWith(p.proxy.problem, want, "https://proxy:443") {
@@ -295,8 +295,8 @@ func TestWithoutLysWMManualIsNotOfferedAndTheReasonIsSaid(t *testing.T) {
 		if slices.Contains(p.proxy.choices, proxyChoiceManual) || len(p.proxy.methods.Items()) != 2 || p.proxy.manual != nil {
 			t.Fatalf("without lys-wm the choices are %v", p.proxy.choices)
 		}
-		if !p.proxy.noManual.Visible() || p.proxy.noManual.Text() != locale.T().Get("settings-proxy-manual-missing") {
-			t.Fatalf("the note shows %v reading %q", p.proxy.noManual.Visible(), p.proxy.noManual.Text())
+		if !p.proxy.noManual.root.Visible() || p.proxy.noManual.Text() != locale.T().Get("settings-proxy-manual-missing") {
+			t.Fatalf("the note shows %v reading %q", p.proxy.noManual.root.Visible(), p.proxy.noManual.Text())
 		}
 	})
 	t.Run("unreadable", func(t *testing.T) {
@@ -307,7 +307,7 @@ func TestWithoutLysWMManualIsNotOfferedAndTheReasonIsSaid(t *testing.T) {
 		if slices.Contains(p.proxy.choices, proxyChoiceManual) {
 			t.Fatalf("an unreadable lys-wm offers %v", p.proxy.choices)
 		}
-		if !p.proxy.noManual.Visible() {
+		if !p.proxy.noManual.root.Visible() {
 			t.Fatal("the note is hidden")
 		}
 		wantClosedFailure(t, "the manual proxy's note", p.proxy.noManual.stateParts, p.proxy.noManual.Text(), locale.T().Get("settings-proxy-manual-unread"), "executable file not found")
@@ -316,7 +316,7 @@ func TestWithoutLysWMManualIsNotOfferedAndTheReasonIsSaid(t *testing.T) {
 		k := testKit(t, "")
 		k.parts.wm = false
 		k.network = func() (netControl, error) { return homeNets(), nil }
-		if p := newNetworkPanel(k); p.proxy.noManual.Visible() {
+		if p := newNetworkPanel(k); p.proxy.noManual.root.Visible() {
 			t.Fatal("the note shows without a connection to set a proxy for")
 		}
 	})

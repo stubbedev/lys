@@ -101,7 +101,7 @@ func keycapTexts(root widget.Widget) []string {
 func bindCards(t *testing.T, declared string) (*cardList, wmFiles) {
 	t.Helper()
 	k, w, _, files := wmKit(t, declared)
-	c := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable).main
+	c := mustPartAt[*shortcutTable](fieldControl(k, w, wmShortcutsRow()).widget()).main
 	layOutCards(c)
 	return c, files
 }
@@ -147,7 +147,7 @@ func TestAClashMarksBothBindsAndReplaceLeavesOne(t *testing.T) {
 // and once one is built the list reads them to mark it (#577).
 func TestABindListReadsOtherChordsOnlyForABuiltCard(t *testing.T) {
 	k, w, _, _ := wmKit(t, "binds:\n  - {chord: SUPER + Q, action: kill}\n  - {chord: SUPER + Return, action: exec foot}\n")
-	c := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable).main
+	c := mustPartAt[*shortcutTable](fieldControl(k, w, wmShortcutsRow()).widget()).main
 	reads := 0
 	others := c.spec.clashOthers
 	c.spec.clashOthers = func() []clashOwner {
@@ -167,11 +167,11 @@ func TestABindListReadsOtherChordsOnlyForABuiltCard(t *testing.T) {
 func TestTheChordIsRecordedAndWrittenInLysWMsSyntax(t *testing.T) {
 	c, files := bindCards(t, "binds:\n  - {chord: SUPER + Q, action: kill}\n")
 	openCard(c, 0)
-	ed, ok := c.cards[0].controls[slices.IndexFunc(c.spec.fields, func(f cardField) bool { return f.label == "wm-binds-chord" })].(*chordEditor)
+	ed, ok := partAt[*chordEditor](c.cards[0].controls[slices.IndexFunc(c.spec.fields, func(f cardField) bool { return f.label == "wm-binds-chord" })].widget())
 	if !ok {
 		t.Fatalf("the chord field is %T, want a recorder", c.cards[0].controls[0])
 	}
-	if ed.recorder.Accel() != "Super+Q" || !ed.recorder.Visible() || ed.text.Visible() {
+	if ed.recorder.Accel() != "Super+Q" || !ed.recorder.Visible() || ed.text.root.Visible() {
 		t.Fatalf("the recorder shows %q", ed.recorder.Accel())
 	}
 	ed.recorder.StartRecording()
@@ -186,9 +186,9 @@ func TestTheChordIsRecordedAndWrittenInLysWMsSyntax(t *testing.T) {
 func TestATapChordIsShownAndRecordedAsLysWMBindsIt(t *testing.T) {
 	c, files := bindCards(t, "binds:\n  - {chord: CTRL + SUPER_L, action: kill}\n")
 	openCard(c, 0)
-	ed := treetest.First[*chordEditor](t, c.cards[0].root)
-	if got, ok := ed.recorder.Tap(); !ok || got != widget.NewTap(widget.ModSuper, widget.ModCtrl) || !ed.recorder.Visible() || ed.text.Visible() {
-		t.Fatalf("the tap chord shows tap %v %v, recorder %v, text %v", got, ok, ed.recorder.Visible(), ed.text.Visible())
+	ed := firstPart[*chordEditor](t, c.cards[0].root)
+	if got, ok := ed.recorder.Tap(); !ok || got != widget.NewTap(widget.ModSuper, widget.ModCtrl) || !ed.recorder.Visible() || ed.text.root.Visible() {
+		t.Fatalf("the tap chord shows tap %v %v, recorder %v, text %v", got, ok, ed.recorder.Visible(), ed.text.root.Visible())
 	}
 	if got := keycapTexts(ed.recorder); !slices.Equal(got, []string{"Ctrl", "Super"}) {
 		t.Fatalf("the recorder's keycaps %v, want [Ctrl Super]", got)
@@ -211,7 +211,7 @@ func TestATapChordIsShownAndRecordedAsLysWMBindsIt(t *testing.T) {
 
 func TestARecordedTapClashesWithTheBindHoldingIt(t *testing.T) {
 	k, w, _, files := wmKit(t, "binds:\n  - {chord: SUPER, action: exec rofi}\n  - {chord: SUPER + Space, action: global dev.stubbe.lys.shell:launcher}\n")
-	e := fieldControl(k, w, launcherShortcutRow()).(*bindRecorders)
+	e := mustPartAt[*bindRecorders](fieldControl(k, w, launcherShortcutRow()).widget())
 	chord := e.chords[0]
 	chord.recorder.StartRecording()
 	chord.recorder.RecordPress(xkb.KeySuperR, 0)
@@ -241,7 +241,7 @@ func TestAModeCanBeEnteredByATap(t *testing.T) {
 	tb.adding.chord.RecordPress(xkb.KeyAltR, 0)
 	tb.adding.chord.RecordRelease(xkb.KeyAltR)
 	tb.addMode(tb.adding.name.Text(), recorderChord(tb.adding.chord))
-	if tb.adding.problem.Visible() {
+	if tb.adding.problem.root.Visible() {
 		t.Fatalf("adding a mode entered by a tap says %q", tb.adding.problem.Text())
 	}
 	binds, _ := runtimeTree(t, files)[bindsKey].([]any)
@@ -254,16 +254,16 @@ func TestAModeCanBeEnteredByATap(t *testing.T) {
 func TestAMouseChordIsEditedAsText(t *testing.T) {
 	c, _ := bindCards(t, "binds:\n  - {chord: SUPER + mouse:272, action: movewindow}\n")
 	openCard(c, 0)
-	ed := treetest.First[*chordEditor](t, c.cards[0].root)
-	if ed.recorder.Visible() || !ed.text.Visible() || ed.text.Text() != "SUPER + mouse:272" {
-		t.Fatalf("recorder %v, text %v %q", ed.recorder.Visible(), ed.text.Visible(), ed.text.Text())
+	ed := firstPart[*chordEditor](t, c.cards[0].root)
+	if ed.recorder.Visible() || !ed.text.root.Visible() || ed.text.root.Text() != "SUPER + mouse:272" {
+		t.Fatalf("recorder %v, text %v %q", ed.recorder.Visible(), ed.text.root.Visible(), ed.text.root.Text())
 	}
 }
 
 func TestTheActionOffersLysWMsActions(t *testing.T) {
 	c, _ := bindCards(t, "binds:\n  - {chord: SUPER + Q, action: kill}\n")
 	openCard(c, 0)
-	ed := treetest.First[*wmActionEditor](t, c.cards[0].root)
+	ed := firstPart[*wmActionEditor](t, c.cards[0].root)
 	names := make([]string, 0, len(ed.choices()))
 	for _, it := range ed.choices() {
 		names = append(names, it.value)
@@ -289,7 +289,7 @@ func registerAppShortcuts(t *testing.T, registered string) {
 func TestAnAppShortcutRecordedBecomesAGlobalBind(t *testing.T) {
 	registerAppShortcuts(t, recorderShortcuts)
 	k, w, _, files := wmKit(t, "binds:\n  - {chord: SUPER + Q, action: kill}\n")
-	e := fieldControl(k, w, appShortcutsRow()).(*appShortcutsEditor)
+	e := mustPartAt[*appShortcutsEditor](fieldControl(k, w, appShortcutsRow()).widget())
 	if len(e.entries) != 2 || e.entries[0].recorder == nil || e.entries[1].recorder != nil {
 		t.Fatalf("recorders %v: the configurable shortcut needs one, the app-held one none", e.entries)
 	}
@@ -315,7 +315,7 @@ func TestAnAppShortcutRecordedBecomesAGlobalBind(t *testing.T) {
 
 func TestTheLauncherPageRecordsTheChordThatOpensIt(t *testing.T) {
 	k, w, _, files := wmKit(t, "binds:\n  - {chord: SUPER + Space, action: global dev.stubbe.lys.shell:launcher}\n  - {chord: SUPER + Q, action: kill}\n")
-	e := fieldControl(k, w, launcherShortcutRow()).(*bindRecorders)
+	e := mustPartAt[*bindRecorders](fieldControl(k, w, launcherShortcutRow()).widget())
 	chord := e.chords[0]
 	rec := chord.recorder
 	if rec.Accel() != "Super+space" || chord.clash.Visible() {
@@ -345,16 +345,16 @@ func TestTheLauncherShortcutLinksToEveryShortcut(t *testing.T) {
 	k.nav = layout(k.store.svc.Config(), bothParts)
 	var opened []string
 	k.openPage = func(id string) { opened = append(opened, id) }
-	links := treetest.All[*pageLinkRow](fieldControl(k, w, launcherShortcutRow()))
+	links := partsIn[*pageLinkRow](fieldControl(k, w, launcherShortcutRow()).widget())
 	if len(links) != 1 {
 		t.Fatalf("%d links beside the launcher's chord, want one", len(links))
 	}
-	links[0].ClickAt(widget.Point{})
+	links[0].root.ClickAt(widget.Point{})
 	if !slices.Equal(opened, []string{wmBindsID}) {
 		t.Errorf("opened %q", opened)
 	}
 	k.nav = nil
-	if buttons := treetest.All[*widget.Button](fieldControl(k, w, launcherShortcutRow())); len(buttons) != 0 {
+	if buttons := treetest.All[*widget.Button](fieldControl(k, w, launcherShortcutRow()).widget()); len(buttons) != 0 {
 		t.Errorf("without the shortcuts page %d buttons remain", len(buttons))
 	}
 }
@@ -372,9 +372,9 @@ func TestTheLauncherPageOpensWithItsShortcut(t *testing.T) {
 func TestALauncherKeyRecordsNoTap(t *testing.T) {
 	const path = "launcher.keybindings"
 	k := testKit(t, "launcher:\n  keybindings:\n    cancel: \"Control+q\"\n")
-	c := fieldControl(k, k.store, field(path, launcherKeysRow)).(*launcherBindings)
+	c := mustPartAt[*launcherBindings](fieldControl(k, k.store, field(path, launcherKeysRow)).widget())
 	i := slices.IndexFunc(config.LauncherDefaultKeybindings, func(b config.LauncherBinding) bool { return b.Action == "cancel" })
-	rec := treetest.All[*widget.ShortcutRecorder](c)[i]
+	rec := treetest.All[*widget.ShortcutRecorder](c.widget())[i]
 	rec.StartRecording()
 	rec.RecordPress(xkb.KeySuperL, 0)
 	rec.RecordRelease(xkb.KeySuperL)

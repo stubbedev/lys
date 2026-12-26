@@ -37,6 +37,7 @@ func checklistRow(spec checklistSpec) rowOpt {
 		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
 			c := &checklist{k: k, slot: spec.slot(s), spec: spec}
 			c.liveList = newLiveList(k, spec.readingKey, spec.reloadKey, func() { c.load() })
+			c.root.claim(c)
 			c.load()
 			return c
 		}

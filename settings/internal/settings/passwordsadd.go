@@ -50,7 +50,7 @@ func parseNewItem(label, username, service string, secret []byte) (newKeyringIte
 }
 
 type keyringItemForm struct {
-	*widget.Box
+	onBox
 	label, username, service, secret *widget.Entry
 	messages                         *inlineState
 	busy                             bool
@@ -58,7 +58,8 @@ type keyringItemForm struct {
 
 func (p *passwordsPanel) newItemForm() *keyringItemForm {
 	t := locale.T()
-	f := &keyringItemForm{Box: gapBox(widget.Column)}
+	f := &keyringItemForm{}
+	f.root = rootBox{gapBox(widget.Column), owned{f}}
 	rows := widget.NewItemGroup()
 	text := func(key string) *widget.Entry {
 		e := p.k.entry()
@@ -71,9 +72,9 @@ func (p *passwordsPanel) newItemForm() *keyringItemForm {
 	f.service = text("settings-passwords-add-service")
 	f.secret = p.k.passwordEntry("settings-passwords-secret")
 	rows.Append(p.k.row(t.Get("settings-passwords-secret"), "").withControl(f.secret).withTrailing(p.k.revealButton(f.secret)))
-	f.Append(rows, false)
+	f.root.Append(rows, false)
 	f.messages = p.k.inlineState()
-	f.Append(f.messages, false)
+	f.root.Append(f.messages.widget(), false)
 	return f
 }
 
@@ -93,7 +94,7 @@ func (p *passwordsPanel) openAddItem() {
 	_, err := p.k.openDialog("add a keyring item", dialogSpec{
 		title:    t.Get("settings-passwords-add-title", i18n.Str("collection", collectionTitle(c))),
 		width:    passwordDialogWidth,
-		content:  f,
+		content:  f.widget(),
 		focus:    f.label,
 		apply:    t.Get("settings-passwords-add-confirm"),
 		submit:   func(closeDialog func()) { p.addItem(f, c.Path, closeDialog) },

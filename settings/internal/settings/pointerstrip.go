@@ -28,7 +28,8 @@ type pointersRead struct {
 
 func newPointerStrip(k *kit, w *wmBackend) *pointerStrip {
 	s := &pointerStrip{inlineState: k.inlineState(), k: k, w: w}
-	s.AddClass("wm-pointers")
+	s.root.claim(s)
+	s.root.AddClass("wm-pointers")
 	return s
 }
 

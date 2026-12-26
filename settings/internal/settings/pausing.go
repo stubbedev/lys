@@ -128,7 +128,7 @@ func withPick(st pause.State, u pause.Unit, on bool) []string {
 }
 
 type pausing struct {
-	*widget.Box
+	onBox
 	k       *kit
 	uid     uint32
 	listing pauseListing
@@ -143,12 +143,12 @@ func newPausing(k *kit) *pausing {
 	s := &pausing{k: k, uid: intconv.Must[uint32](os.Getuid()), rows: widget.NewItemGroup(), state: k.cardState()}
 	body := gapBox(widget.Column)
 	s.problem = k.inlineState()
-	body.Append(s.problem, false)
+	body.Append(s.problem.widget(), false)
 	body.Append(s.rows, false)
 	s.add = k.listAddButton("settings-power-pause-add", s.openPicker)
 	s.addRow = newInsetAction(s.add)
-	body.Append(s.addRow, false)
-	s.Box = newSection(k, "settings-power-section-pause", body)
+	body.Append(s.addRow.widget(), false)
+	s.root = rootBox{newSection(k, "settings-power-section-pause", body), owned{s}}
 	s.load()
 	return s
 }
@@ -177,8 +177,8 @@ func (s *pausing) show(l pauseListing) {
 	t := locale.T()
 	s.listing = l
 	s.rows.Clear()
-	s.rows.Append(s.state)
-	s.addRow.SetVisible(l.err == nil)
+	s.rows.Append(s.state.widget())
+	s.addRow.root.SetVisible(l.err == nil)
 	if l.err != nil {
 		s.state.Unavailable(symbolic.BatteryFull, t.Get("settings-power-pause-unavailable"), l.err)
 		return

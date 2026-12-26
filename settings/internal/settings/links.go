@@ -72,7 +72,7 @@ func relatedSection(k *kit, groups []linkGroup) (widget.Widget, bool) {
 		shown := false
 		for _, l := range g.links {
 			if row, ok := k.pageLinkRow(l); ok {
-				rows.Append(row)
+				rows.Append(row.widget())
 				shown = true
 			}
 		}
@@ -101,7 +101,7 @@ func relatedSection(k *kit, groups []linkGroup) (widget.Widget, bool) {
 // titled by the page's sidebar entry over what the link finds there, its
 // chevron opening it.
 type pageLinkRow struct {
-	*settingRow
+	onRow
 	page string
 }
 
@@ -113,7 +113,9 @@ func (k *kit) pageLinkRow(l pageLink) (*pageLinkRow, bool) {
 		return nil, false
 	}
 	t := locale.T()
-	return &pageLinkRow{k.chevronRow(t.Get(target.navKey), t.Get(l.detail), target.navKey, func() { k.openPage(target.id) }), target.id}, true
+	row := &pageLinkRow{page: target.id}
+	row.setRoot(k.chevronRow(t.Get(target.navKey), t.Get(l.detail), target.navKey, func() { k.openPage(target.id) }), row)
+	return row, true
 }
 
 // pageButton is the link-role button reading text that opens the page

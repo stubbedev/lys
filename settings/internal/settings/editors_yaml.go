@@ -13,7 +13,7 @@ import (
 // document that does not parse, or a value the config refuses, marks
 // the view instead of writing.
 type yamlEditor struct {
-	*widget.Box
+	onBox
 	k      *kit
 	slot   slot[any]
 	key    string
@@ -26,7 +26,8 @@ type yamlEditor struct {
 }
 
 func newYAMLEditor(k *kit, s slot[any], key string) *yamlEditor {
-	c := &yamlEditor{Box: widget.NewBox(widget.Column, 0, 0), k: k, slot: s, key: key}
+	c := &yamlEditor{k: k, slot: s, key: key}
+	c.root = rootBox{widget.NewBox(widget.Column, 0, 0), owned{c}}
 	c.badge = k.badge(locale.T().Get("settings-source-unsaved"), "warning")
 	c.badge.SetVisible(false)
 	c.area = widget.NewTextArea(widget.TextFace{Font: k.mono, Px: k.textPx()}, 0)
@@ -39,8 +40,8 @@ func newYAMLEditor(k *kit, s slot[any], key string) *yamlEditor {
 	c.scroll.VerticalOnly, c.scroll.FillX, c.scroll.ShowBars = true, true, true
 	c.scroll.AddClass("yaml-editor")
 	apply := k.primaryButton(locale.T().Get("settings-apply"), c.apply)
-	c.Append(c.scroll, true)
-	c.AppendAligned(apply, false, widget.AlignEnd)
+	c.root.Append(c.scroll, true)
+	c.root.AppendAligned(apply, false, widget.AlignEnd)
 	c.refresh()
 	return c
 }

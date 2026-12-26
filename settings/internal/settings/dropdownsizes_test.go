@@ -29,7 +29,7 @@ func TestTheBarPageSizesEveryDropdownInOneTable(t *testing.T) {
 			t.Errorf("the dropdown %s belongs to %q, no built-in module", name, dropdownModules[name])
 		}
 	}
-	g, ok := fieldControl(k, k.store, spec).(*cellGrid)
+	g, ok := partAt[*cellGrid](fieldControl(k, k.store, spec).widget())
 	if !ok {
 		t.Fatal("the dropdown sizes are not a table")
 	}
@@ -43,11 +43,11 @@ func TestTheBarPageSizesEveryDropdownInOneTable(t *testing.T) {
 			t.Errorf("the table lacks %q: %q", tr.Get(key), labels)
 		}
 	}
-	field, ok := g.cells[3].ctl.(*unitNumber)
-	if !ok || !slices.Contains(treetest.Labels(field), unitPixels.addon()) {
-		t.Fatalf("the second dropdown's height is a %T reading %q, want a field in pixels", g.cells[3].ctl, treetest.Labels(g.cells[3].ctl))
+	field, ok := partAt[*unitNumber](g.cells[3].ctl.widget())
+	if !ok || !slices.Contains(treetest.Labels(field.widget()), unitPixels.addon()) {
+		t.Fatalf("the second dropdown's height is a %T reading %q, want a field in pixels", g.cells[3].ctl, treetest.Labels(g.cells[3].ctl.widget()))
 	}
-	height, ok := field.number.(*optionalNumber)
+	height, ok := partAt[*optionalNumber](field.number.widget())
 	if !ok {
 		t.Fatalf("the second dropdown's height field holds a %T", field.number)
 	}
@@ -119,7 +119,7 @@ func TestPanelSizesFieldsAreOneWidthUnderTheirHeadings(t *testing.T) {
 				t.Errorf("the Width heading spans ..%d, ending %d, beside a choice ending %d and a field %d..%d", text, head.X+head.W, mode.X+mode.W, field.X, field.X+field.W)
 			}
 		case *unitNumber:
-			widths[f.Bounds().W] = true
+			widths[f.root.Bounds().W] = true
 		default:
 			t.Fatalf("a Panel Sizes cell is a %T", c)
 		}

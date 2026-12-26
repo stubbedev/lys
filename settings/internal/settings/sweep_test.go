@@ -83,14 +83,14 @@ func sweepActions(root widget.Widget, driven map[string]bool, kinds embeddings) 
 		if !shownAndEnabled(w) {
 			return
 		}
-		if s, ok := w.(*slider); ok {
+		if s, ok := partAt[*slider](w); ok {
 			for _, end := range []struct {
 				name string
 				past float64
 			}{{"end", math.MaxFloat64}, {"start", -math.MaxFloat64}} {
 				edit("slider to its "+end.name, func() {
-					s.Set(end.past)
-					s.OnCommit(s.Knob.Value())
+					s.root.Set(end.past)
+					s.root.OnCommit(s.root.Knob.Value())
 				})
 			}
 			return
@@ -204,7 +204,7 @@ func sweepRow(t *testing.T, row *fieldRow, driven map[string]bool, after func(ac
 	}
 	of := func(phase sweepPhase) []sweepAction {
 		var out []sweepAction
-		for _, a := range sweepActions(row, driven, kinds) {
+		for _, a := range sweepActions(row.widget(), driven, kinds) {
 			if a.phase == phase {
 				out = append(out, a)
 			}
@@ -288,9 +288,9 @@ func TestEveryShellControlWritesOnlyWhatLysShellAccepts(t *testing.T) {
 			var steps []string
 			sweepRow(t, row, driven, func(action string) {
 				steps = append(steps, action)
-				if problemShown(row.settingRow) {
-					t.Errorf("%s: refused: %s", action, problemText(row.settingRow))
-					row.showProblem(rowProblem{})
+				if problemShown(row.root) {
+					t.Errorf("%s: refused: %s", action, problemText(row.root))
+					row.root.showProblem(rowProblem{})
 				}
 			})
 			var problems []string
@@ -334,15 +334,15 @@ func TestEveryShellRowSaysARefusedWriteInTheAppsWords(t *testing.T) {
 			err := actionFailure("write " + spec.path)
 			row := newFieldRow(&k, refusingBackend{k.store, err}, spec)
 			sweepRow(t, row, driven, func(action string) {
-				if !problemShown(row.settingRow) {
+				if !problemShown(row.root) {
 					return
 				}
-				p := row.problem
+				p := row.root.problem
 				refusals++
 				if p.kind != stateError || p.Text() != summary || p.detail.Text() != err.Error() || p.detail.Visible() {
 					t.Errorf("%s: the row says %v %q over %q, detail shown %v", action, p.kind, p.Text(), p.detail.Text(), p.detail.Visible())
 				}
-				walkShown(row, func(w widget.Widget) {
+				walkShown(row.widget(), func(w widget.Widget) {
 					if l, ok := w.(*widget.Label); ok && l.Visible() && !widget.HasClass(l, "card-state-detail") && rawError(l.Text()) {
 						t.Errorf("%s: the row reads %q", action, l.Text())
 					}
@@ -499,7 +499,7 @@ func TestARefusedChangeLeavesEveryWMControlAtTheLastAcceptedState(t *testing.T) 
 			notice := w.notice.err
 			w.show(wmNotice{})
 			fresh := newFieldRow(k, w, spec)
-			if got, want := controlState(row), controlState(fresh); !slices.Equal(got, want) {
+			if got, want := controlState(row.widget()), controlState(fresh.widget()); !slices.Equal(got, want) {
 				t.Errorf("%s (%s): after a refused %s (%s) the row shows %q, the stored config %q", spec.path, spec.labelKey(), action, notice, got, want)
 			}
 		})

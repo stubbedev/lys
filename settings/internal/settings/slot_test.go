@@ -207,7 +207,7 @@ func TestNoRowOverTheDefaultConfigsIsUnreadable(t *testing.T) {
 		if row.unread != nil {
 			t.Errorf("%s: %v", r.spec.path, row.unread)
 		}
-		for _, grid := range treetest.All[*cellGrid](row) {
+		for _, grid := range treetest.All[*cellGrid](row.widget()) {
 			for _, cell := range grid.cells {
 				if err := newFieldRow(k, k.store, cell.spec).unread; err != nil {
 					t.Errorf("%s, a cell of %s: %v", cell.spec.path, r.spec.path, err)
@@ -235,17 +235,17 @@ func TestEveryRowSaysAValueItsControlCannotRead(t *testing.T) {
 		if wrote != nil {
 			t.Errorf("%s: showing a mistyped value wrote %v", path, wrote)
 		}
-		if row.problem == nil || !problemShown(row.settingRow) || row.problem.Text() != unread {
+		if row.root.problem == nil || !problemShown(row.root) || row.root.problem.Text() != unread {
 			t.Errorf("%s: a mistyped value leaves the row saying nothing", path)
 			continue
 		}
-		if row.problem.detail.Text() == "" {
+		if row.root.problem.detail.Text() == "" {
 			t.Errorf("%s: the row does not say what it holds", path)
 		}
 		mended = true
 		row.refresh()
-		if problemShown(row.settingRow) {
-			t.Errorf("%s: a value that reads again leaves the row saying %q", path, row.problem.Text())
+		if problemShown(row.root) {
+			t.Errorf("%s: a value that reads again leaves the row saying %q", path, row.root.problem.Text())
 		}
 		said++
 	}
@@ -267,24 +267,24 @@ func TestARowPutsBackARefusedSwitchAndSaysAResetThatFailed(t *testing.T) {
 	k := testKit(t, "")
 	refused := errors.New("refused")
 	row := newFieldRow(k, refusingBackend{k.store, refused}, field(path))
-	sw, ok := row.ctl.(*toggle)
+	sw, ok := partAt[*toggle](row.ctl.widget())
 	if !ok {
 		t.Fatalf("%s is edited by a %T, not a switch", path, row.ctl)
 	}
-	was := sw.On()
-	sw.ClickAt(widget.Point{})
-	if sw.On() != was || !problemShown(row.settingRow) || row.problem.Text() != locale.T().Get("settings-row-not-saved") {
-		t.Errorf("a refused switch reads %v, was %v, its row saying %v", sw.On(), was, problemShown(row.settingRow))
+	was := sw.root.On()
+	sw.root.ClickAt(widget.Point{})
+	if sw.root.On() != was || !problemShown(row.root) || row.root.problem.Text() != locale.T().Get("settings-row-not-saved") {
+		t.Errorf("a refused switch reads %v, was %v, its row saying %v", sw.root.On(), was, problemShown(row.root))
 	}
 	row = newFieldRow(k, failingResets{k.store, refused}, field(path))
-	row.reset.OnClick()
-	if !problemShown(row.settingRow) || row.problem.Text() != locale.T().Get("settings-row-not-reset") || row.problem.detail.Text() != refused.Error() {
+	row.reset.button.OnClick()
+	if !problemShown(row.root) || row.root.problem.Text() != locale.T().Get("settings-row-not-reset") || row.root.problem.detail.Text() != refused.Error() {
 		t.Error("a reset that failed left its row silent")
 	}
 	row = newFieldRow(k, k.store, field(path))
-	row.reset.OnClick()
-	if problemShown(row.settingRow) {
-		t.Errorf("a reset that landed says %q", row.problem.Text())
+	row.reset.button.OnClick()
+	if problemShown(row.root) {
+		t.Errorf("a reset that landed says %q", row.root.problem.Text())
 	}
 }
 
@@ -324,17 +324,17 @@ func TestARowOfSeveralFieldsSaysAWriteRefusedAtAnyOfThem(t *testing.T) {
 		spec  rowSpec
 		write func(ctl control) error
 	}{
-		"the capture tiles": {captureTilesRow(), func(ctl control) error { return ctl.(*captureTiles).hideAt.set(true) }},
-		"the idle times":    {idleTimesRow(), func(ctl control) error { return ctl.(*idleTable).cells[1].times.slot.set(5) }},
+		"the capture tiles": {captureTilesRow(), func(ctl control) error { return mustPartAt[*captureTiles](ctl.widget()).hideAt.set(true) }},
+		"the idle times":    {idleTimesRow(), func(ctl control) error { return mustPartAt[*idleTable](ctl.widget()).cells[1].times.slot.set(5) }},
 		"a grid's cells": {surfaceAnimationTable(), func(ctl control) error {
-			return ctl.(*cellGrid).cells[1].ctl.(*choiceControl).slot.set("fade")
+			return mustPartAt[*choiceControl](mustPartAt[*cellGrid](ctl.widget()).cells[1].ctl.widget()).slot.set("fade")
 		}},
 	} {
 		row := newFieldRow(k, refusingBackend{k.store, refused}, tc.spec)
 		if err := tc.write(row.ctl); !errors.Is(err, refused) {
 			t.Errorf("%s: the write past the first field says %v, want it refused", name, err)
 		}
-		if !problemShown(row.settingRow) || row.problem.Text() != locale.T().Get("settings-row-not-saved") || row.problem.detail.Text() != refused.Error() {
+		if !problemShown(row.root) || row.root.problem.Text() != locale.T().Get("settings-row-not-saved") || row.root.problem.detail.Text() != refused.Error() {
 			t.Errorf("%s: a write refused past the first field left the row silent", name)
 		}
 	}
@@ -354,7 +354,7 @@ func TestTheFieldsOfAKeySwitchedOffAreUnset(t *testing.T) {
 		t.Fatalf("a key switched off shows choice %d and says %v", sw.choice.Selected(), said)
 	}
 	sw.choose(switchOn)
-	if err := sw.fields[0].(*toggle).slot.set(true); err != nil || !reflect.DeepEqual(stored, map[string]any{"on": true}) {
+	if err := mustPartAt[*toggle](sw.fields[0].widget()).slot.set(true); err != nil || !reflect.DeepEqual(stored, map[string]any{"on": true}) {
 		t.Errorf("setting a field of a key switched off stored %v, %v", stored, err)
 	}
 	stored = "sideways"

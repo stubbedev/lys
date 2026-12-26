@@ -69,7 +69,7 @@ func queryLogind(k *kit, variants []string) sleepAvailability {
 // saying why an action cannot be taken are its row's detail, under the
 // row's text, so the choice sits in the card's control column.
 type sleepAction struct {
-	*widget.Box
+	onBox
 	pick     *choiceControl
 	slot     slot[string]
 	variants []string
@@ -87,16 +87,17 @@ type sleepAction struct {
 var errSleepRefused = errors.New("settings: the system cannot take this sleep action")
 
 func newSleepAction(k *kit, s slot[string], meta config.FieldMeta) *sleepAction {
-	c := &sleepAction{Box: gapBox(widget.Column), below: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), slot: s, variants: meta.Variants, labels: enumLabels(meta)}
+	c := &sleepAction{below: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), slot: s, variants: meta.Variants, labels: enumLabels(meta)}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	picked := s
 	picked.write = c.write
 	c.pick = newChoiceControl(k, picked, closedChoice{options: c.options()})
 	c.pick.SetAccessibleName(locale.T().Get("settings-sleep-action"))
-	c.Append(c.pick, false)
+	c.root.Append(c.pick.widget(), false)
 	c.does = k.inlineState()
 	c.problem = k.inlineState()
-	c.below.Append(c.does, false)
-	c.below.Append(c.problem, false)
+	c.below.Append(c.does.widget(), false)
+	c.below.Append(c.problem.widget(), false)
 	c.refresh()
 	async(k, func() sleepAvailability { return querySleepActions(k, c.variants) }, c.know)
 	return c
@@ -104,7 +105,7 @@ func newSleepAction(k *kit, s slot[string], meta config.FieldMeta) *sleepAction 
 
 // fit holds the choice where the page's other choices stand, on the
 // control edge at its value's width.
-func (c *sleepAction) fit() widget.ItemControlFit { return controlFit(c.pick) }
+func (c *sleepAction) fit() widget.ItemControlFit { return controlFit(c.pick.widget()) }
 
 // detail is the lines saying what the stored action does and why one
 // cannot be taken, under the row's text.

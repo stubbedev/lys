@@ -101,7 +101,7 @@ func keyed(key string) func(map[string]any) bool {
 
 // liveTextArea is liveText over lines.
 type liveTextArea struct {
-	*widget.TextArea
+	onTextArea
 	slot    slot[string]
 	syncing bool
 }
@@ -111,12 +111,13 @@ func newLiveTextArea(k *kit, s valuePlace, _ config.FieldMeta) control {
 }
 
 func liveTextAreaOf(k *kit, s slot[string]) *liveTextArea {
-	c := &liveTextArea{TextArea: widget.NewTextArea(widget.TextFace{Font: k.face, Px: k.textPx()}, 0), slot: s}
-	c.SetWrap(true)
-	c.AddClass("live-text-area")
-	c.OnChanged = func() {
+	c := &liveTextArea{slot: s}
+	c.root = rootTextArea{widget.NewTextArea(widget.TextFace{Font: k.face, Px: k.textPx()}, 0), owned{c}}
+	c.root.SetWrap(true)
+	c.root.AddClass("live-text-area")
+	c.root.OnChanged = func() {
 		if !c.syncing {
-			c.SetClass(css.Error, c.slot.set(c.Text()) != nil)
+			c.root.SetClass(css.Error, c.slot.set(c.root.Text()) != nil)
 		}
 	}
 	c.refresh()
@@ -124,10 +125,10 @@ func liveTextAreaOf(k *kit, s slot[string]) *liveTextArea {
 }
 
 func (c *liveTextArea) refresh() {
-	if text := c.slot.shown(); text != c.Text() {
-		c.RemoveClass(css.Error)
+	if text := c.slot.shown(); text != c.root.Text() {
+		c.root.RemoveClass(css.Error)
 		c.syncing = true
-		c.SetText(text)
+		c.root.SetText(text)
 		c.syncing = false
 	}
 }

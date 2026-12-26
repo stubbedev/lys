@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 )
 
 // templateTail is the sections barItemPage closes every page with, in
@@ -29,7 +28,7 @@ func sectionPreviews(k *kit, spec pageSpec) int {
 	n := 0
 	for _, s := range spec.sections {
 		if s.preview != nil {
-			n += len(treetest.All[*livePreview](s.preview(k)))
+			n += len(partsIn[*livePreview](s.preview(k)))
 		}
 	}
 	return n
@@ -66,18 +65,18 @@ func TestEveryBarModuleHasOnePageBuiltFromTheTemplate(t *testing.T) {
 			continue
 		}
 		spec := pages[0]
-		if _, ok := spec.lead(k).(*barItemHead); !ok {
+		if _, ok := partAt[*barItemHead](spec.lead(k)); !ok {
 			t.Errorf("the %s page does not open with its placement and preview", spec.id)
 		}
 		checkTemplateOrder(t, spec)
 		p := buildPage(k, spec)
-		if n := len(treetest.All[*barItemHead](p)); n != 1 {
+		if n := len(partsIn[*barItemHead](p)); n != 1 {
 			t.Errorf("the %s page shows %d heads, want one", spec.id, n)
 		}
-		if n := len(treetest.All[*placementRow](p)); n != 1 {
+		if n := len(partsIn[*placementRow](p)); n != 1 {
 			t.Errorf("the %s page shows %d placement headers, want one", spec.id, n)
 		}
-		if n := len(treetest.All[*livePreview](p)) - sectionPreviews(k, spec); n != 1 {
+		if n := len(partsIn[*livePreview](p)) - sectionPreviews(k, spec); n != 1 {
 			t.Errorf("the %s page shows %d previews of its bar item, want one", spec.id, n)
 		}
 		p.close()
@@ -100,7 +99,7 @@ func TestEachCustomModuleCardOpensWithItsOwnPlacementAndPreview(t *testing.T) {
 		cd.disclose.setOpen(true)
 		var heads []*barItemHead
 		for _, ctl := range cd.controls {
-			if h, ok := ctl.(*barItemHead); ok {
+			if h, ok := partAt[*barItemHead](ctl.widget()); ok {
 				heads = append(heads, h)
 			}
 		}
@@ -108,10 +107,10 @@ func TestEachCustomModuleCardOpensWithItsOwnPlacementAndPreview(t *testing.T) {
 			t.Errorf("card %d opens with %d heads, want one", i, len(heads))
 			continue
 		}
-		if n := len(treetest.All[*livePreview](heads[0])); n != 1 {
+		if n := len(partsIn[*livePreview](heads[0].widget())); n != 1 {
 			t.Errorf("card %d previews its module %d times", i, n)
 		}
-		if !heads[0].placement.Visible() {
+		if !heads[0].placement.root.Visible() {
 			t.Errorf("card %d, which has an id, hides its placement", i)
 		}
 	}
@@ -120,11 +119,11 @@ func TestEachCustomModuleCardOpensWithItsOwnPlacementAndPreview(t *testing.T) {
 func TestABarItemShowsOneStateIconAsARowAndSeveralAsAGrid(t *testing.T) {
 	k := testKit(t, "")
 	one, ok := iconPerState("modules.clock.icon-name").row()
-	if _, isRow := fieldControl(k, k.store, one).(*iconEditor); !ok || !isRow {
+	if _, isRow := partAt[*iconEditor](fieldControl(k, k.store, one).widget()); !ok || !isRow {
 		t.Error("a module's one state icon is not an icon row")
 	}
 	two, ok := iconPerState("modules.nightlight.icon-off", "modules.nightlight.icon-on").row()
-	if _, isGrid := fieldControl(k, k.store, two).(*cellGrid); !ok || !isGrid {
+	if _, isGrid := partAt[*cellGrid](fieldControl(k, k.store, two).widget()); !ok || !isGrid {
 		t.Error("a module's two state icons are not a grid")
 	}
 	if _, ok := (stateIcons{}).row(); ok {
@@ -190,11 +189,11 @@ func TestACustomModuleCardEditsTheKeysABuiltInBarItemDoes(t *testing.T) {
 		return item[key]
 	}
 
-	cardStrip, ok := cardControl("icon-color").(*colorStrip)
+	cardStrip, ok := partAt[*colorStrip](cardControl("icon-color").widget())
 	if !ok {
 		t.Fatal("the card's colours are not the bar item's colour strip")
 	}
-	strip := builtIn("settings-bar-item-colors").(*colorStrip)
+	strip := mustPartAt[*colorStrip](builtIn("settings-bar-item-colors").widget())
 	labelColor := func(keys barItemKeys) int {
 		parts := barItemSectionParts(keys, nil)
 		at := slices.IndexFunc(parts, func(p barItemPart) bool { return p.label == "settings-bar-item-colors" })
@@ -213,11 +212,11 @@ func TestACustomModuleCardEditsTheKeysABuiltInBarItemDoes(t *testing.T) {
 		t.Errorf("the battery's label colour wrote %v to label-color", v)
 	}
 
-	cardMouse, ok := cardControl("left-click").(*mouseActions)
+	cardMouse, ok := partAt[*mouseActions](cardControl("left-click").widget())
 	if !ok {
 		t.Fatal("the card's clicks are not the bar item's mouse actions")
 	}
-	mouse := builtIn("settings-bar-item-mouse").(*mouseActions)
+	mouse := mustPartAt[*mouseActions](builtIn("settings-bar-item-mouse").widget())
 	right := slices.Index(mouseButtons, "right-click")
 	for _, m := range []*mouseActions{cardMouse, mouse} {
 		if err := m.slots[right].set("notify-send right"); err != nil {
@@ -231,11 +230,11 @@ func TestACustomModuleCardEditsTheKeysABuiltInBarItemDoes(t *testing.T) {
 		t.Errorf("the battery's right button wrote %v to right-click", v)
 	}
 
-	cardToggle, ok := cardControl("label-show").(*toggle)
+	cardToggle, ok := partAt[*toggle](cardControl("label-show").widget())
 	if !ok {
 		t.Fatal("the card's label switch is not the bar item's toggle")
 	}
-	cardToggle.Toggle()
+	cardToggle.root.Toggle()
 	if got := written("label-show"); got != false {
 		t.Errorf("the card's label switch wrote %v to label-show", got)
 	}

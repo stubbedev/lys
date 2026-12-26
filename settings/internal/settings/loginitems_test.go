@@ -682,7 +682,7 @@ func TestEachServiceShowsAStatusDotAndTheFilterNarrowsThemByNameOrDescription(t 
 	if got := serviceNames(page); !slices.Equal(got, []string{"Music Player Daemon=" + running, "Syncthing=" + failed, "PipeWire Multimedia Service=" + stopped}) {
 		t.Fatalf("the services read %q", got)
 	}
-	if !page.(*loginItems).filterRow.Visible() {
+	if !mustPartAt[*loginItems](page).filterRow.root.Visible() {
 		t.Fatal("the filter is hidden with three services")
 	}
 	searchFor(t, filter, "SYNC")
@@ -701,7 +701,7 @@ func TestEachServiceShowsAStatusDotAndTheFilterNarrowsThemByNameOrDescription(t 
 
 func TestWithoutServicesThereIsNothingToFilter(t *testing.T) {
 	page, _ := servicesPage(t, nil)
-	if page.(*loginItems).filterRow.Visible() {
+	if mustPartAt[*loginItems](page).filterRow.root.Visible() {
 		t.Error("the filter shows with no service")
 	}
 	if !slices.Contains(treetest.Labels(page), locale.T().Get("settings-login-services-none")) {
@@ -760,9 +760,9 @@ func TestAnEmptyLoginAppsListEndsAsEveryListDoes(t *testing.T) {
 	t.Setenv(xdg.ConfigHomeEnv, empty)
 	t.Setenv(xdg.ConfigDirsEnv, filepath.Join(empty, "none"))
 	win := laidOutPage(t, "", loginItemsID, windowWidth)
-	l := treetest.First[*loginItems](t, win.page)
-	if shown(l.appsState) {
-		t.Errorf("the empty apps list shows a card state reading %q", shownTexts(l.appsState))
+	l := firstPart[*loginItems](t, win.page)
+	if shown(l.appsState.widget()) {
+		t.Errorf("the empty apps list shows a card state reading %q", shownTexts(l.appsState.widget()))
 	}
 	note := treetest.LabelReading(t, l.apps, locale.T().Get("settings-login-apps-none"))
 	if !shown(note) || !note.HasClass("list-empty") {

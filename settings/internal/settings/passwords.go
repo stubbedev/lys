@@ -117,7 +117,7 @@ func openKeyring(ctx context.Context) (*client.Client, func(), error) {
 }
 
 type passwordsPanel struct {
-	*widget.Box
+	onBox
 	k          *kit
 	c          *client.Client
 	release    func()
@@ -153,9 +153,10 @@ type passwordsPanel struct {
 
 func passwordsKeyring(k *kit) widget.Widget {
 	t := locale.T()
-	p := &passwordsPanel{Box: sectionStack(), k: k, seen: map[dbus.ObjectPath]time.Time{}, now: time.Now}
+	p := &passwordsPanel{k: k, seen: map[dbus.ObjectPath]time.Time{}, now: time.Now}
+	p.root = rootBox{sectionStack(), owned{p}}
 	p.problem = k.inlineState()
-	p.Append(p.problem, false)
+	p.root.Append(p.problem.widget(), false)
 	p.collTitle = k.label("", "password-collection-title", css.H4)
 	p.collTitle.SetEllipsize(widget.EllipsizeEnd)
 	p.collCount = k.label("", "password-collection-count", css.Caption, css.DimLabel)
@@ -183,20 +184,20 @@ func passwordsKeyring(k *kit) widget.Widget {
 	p.filter.OnSearchChanged = func(string) { p.showItems() }
 	p.state = k.cardState()
 	p.head = newInsetRow(head)
-	p.list = widget.NewItemGroup(p.head, newInsetRow(p.filter), p.state)
+	p.list = widget.NewItemGroup(p.head.widget(), newInsetRow(p.filter).widget(), p.state.widget())
 	p.more, _ = k.contentButton(roleSecondary, symbolic.ChevronDown, t.Get("settings-passwords-more"), p.loadMore)
 	p.more.SetHAlign(widget.AlignCenter)
 	p.more.SetVisible(false)
 	items := gapBox(widget.Column)
 	items.Append(p.list, false)
 	items.Append(p.more, false)
-	p.Append(newSection(k, "settings-section-passwords-keyring", items), false)
+	p.root.Append(newSection(k, "settings-section-passwords-keyring", items), false)
 	p.detail = widget.NewBox(widget.Column, widget.Current().Spacing, 0)
 	p.detail.AddClass("password-detail")
 	p.detailRow = newInsetRow(p.detail)
 	p.refreshLock()
 	p.open()
-	return p
+	return p.widget()
 }
 
 type keyringOpened struct {
@@ -299,7 +300,7 @@ func (p *passwordsPanel) current() (client.Collection, bool) {
 func (p *passwordsPanel) refreshLock() {
 	t := locale.T()
 	c, ok := p.current()
-	p.head.SetVisible(ok)
+	p.head.root.SetVisible(ok)
 	p.showCollection(c)
 	if c.Locked {
 		p.lockFace.SetIconName(symbolic.LockOpen)
@@ -432,11 +433,11 @@ func (p *passwordsPanel) showItems() {
 	for i, it := range shown {
 		if g := itemGroup(it); i == 0 || g != group {
 			group = g
-			add(newInsetRow(p.k.label(group, "password-group", css.CaptionHeading, css.DimLabel)))
+			add(newInsetRow(p.k.label(group, "password-group", css.CaptionHeading, css.DimLabel)).widget())
 		}
 		add(p.itemRow(it))
 		if it.Path == p.expanded {
-			add(p.detailRow)
+			add(p.detailRow.widget())
 			expandedShown = true
 		}
 	}

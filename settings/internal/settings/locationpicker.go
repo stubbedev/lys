@@ -35,7 +35,7 @@ func locationRow(choice locationChoice) rowOpt {
 }
 
 type locationPicker struct {
-	*widget.Box
+	onBox
 	k         *kit
 	slot      slot[config.AutoPlace]
 	choice    locationChoice
@@ -56,21 +56,22 @@ type locationPicker struct {
 
 func newLocationPicker(k *kit, s slot[config.AutoPlace], choice locationChoice, places func() ([]zonePlace, error)) *locationPicker {
 	t := locale.T()
-	p := &locationPicker{Box: gapBox(widget.Column), k: k, slot: s, choice: choice}
-	p.AddClass("location-picker")
+	p := &locationPicker{k: k, slot: s, choice: choice}
+	p.root = rootBox{gapBox(widget.Column), owned{p}}
+	p.root.AddClass("location-picker")
 	if choice == automaticOrPinned {
 		p.automatic = widget.NewSwitch(false)
 		p.automatic.SetAccessibleName(t.Get("settings-location-automatic"))
 		p.automatic.OnChanged = p.switched
-		p.Append(widget.NewItemGroup(k.keyRow("settings-location-automatic").withControl(p.automatic)), false)
+		p.root.Append(widget.NewItemGroup(k.keyRow("settings-location-automatic").withControl(p.automatic)), false)
 	}
 	p.city, p.cityText = k.contentButton(rolePicker, symbolic.Globe, "", p.openCities)
 	p.city.SetAccessibleName(t.Get("settings-location-city"))
 	p.city.SetEnabled(false)
 	p.latitude = newNumber(k, p.coordinate(latitudeAxis), latitudeAxis.span)
-	p.latitude.SetAccessibleName(t.Get("settings-location-latitude"))
+	p.latitude.root.SetAccessibleName(t.Get("settings-location-latitude"))
 	p.longitude = newNumber(k, p.coordinate(longitudeAxis), longitudeAxis.span)
-	p.longitude.SetAccessibleName(t.Get("settings-location-longitude"))
+	p.longitude.root.SetAccessibleName(t.Get("settings-location-longitude"))
 	coords := newReflow(widget.Current().Spacing)
 	for _, part := range []struct {
 		key string
@@ -78,17 +79,17 @@ func newLocationPicker(k *kit, s slot[config.AutoPlace], choice locationChoice, 
 	}{{"settings-location-latitude", p.latitude}, {"settings-location-longitude", p.longitude}} {
 		pair := gapBox(widget.Row)
 		pair.AppendAligned(k.label(t.Get(part.key), css.DimLabel), false, widget.AlignCenter)
-		pair.AppendAligned(part.n, false, widget.AlignCenter)
+		pair.AppendAligned(part.n.widget(), false, widget.AlignCenter)
 		coords.add(pair, false, widget.AlignCenter)
 	}
 	p.manual = gapBox(widget.Column)
 	p.manual.Append(p.city, false)
 	p.manual.Append(coords, false)
-	p.Append(p.manual, false)
+	p.root.Append(p.manual, false)
 	p.notice = k.inlineState()
-	p.Append(p.notice, false)
+	p.root.Append(p.notice.widget(), false)
 	p.problem = k.inlineState()
-	p.Append(p.problem, false)
+	p.root.Append(p.problem.widget(), false)
 	async(k, func() placesResult { list, err := places(); return placesResult{list, err} }, p.listed)
 	p.refresh()
 	return p

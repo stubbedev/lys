@@ -147,7 +147,7 @@ func usersFixture(t *testing.T, bus *dbustest.Bus, accts ...fakeAccount) (*users
 	if len(accts) > 0 {
 		f = serveAccounts(k, accts[0], accts[1:]...)
 	}
-	p := usersFooter(k).(*usersPanel)
+	p := mustPartAt[*usersPanel](usersFooter(k))
 	t.Cleanup(p.close)
 	return p, l, f
 }
@@ -155,9 +155,9 @@ func usersFixture(t *testing.T, bus *dbustest.Bus, accts ...fakeAccount) (*users
 func TestAStockAvatarIsOnePictureRequestAndTheNameOneRename(t *testing.T) {
 	bus := dbustest.Start(t)
 	p, l, f := usersFixture(t, bus, alice, bob)
-	l.until("the account", func() bool { return p.realName.Enabled() })
-	if p.realName.Text() != "Alice" || p.admin.Visible() {
-		t.Fatalf("name %q, admin section shown %v for a standard user", p.realName.Text(), p.admin.Visible())
+	l.until("the account", func() bool { return p.realName.root.Enabled() })
+	if p.realName.root.Text() != "Alice" || p.admin.Visible() {
+		t.Fatalf("name %q, admin section shown %v for a standard user", p.realName.root.Text(), p.admin.Visible())
 	}
 	stockAvatarChoice(t, p, 0).OnClick()
 	l.until("the picture", func() bool { return len(f.made()) == 1 })
@@ -169,13 +169,13 @@ func TestAStockAvatarIsOnePictureRequestAndTheNameOneRename(t *testing.T) {
 	if err != nil || img.Bounds().Dx() != avatarSide || img.Bounds().Dy() != avatarSide {
 		t.Fatalf("the avatar handed over is %v, %v; want a %dpx PNG", img.Bounds(), err, avatarSide)
 	}
-	p.realName.SetText("Alice Liddell")
-	p.realName.OnActivate("Alice Liddell")
+	p.realName.root.SetText("Alice Liddell")
+	p.realName.root.OnActivate("Alice Liddell")
 	l.until("the rename", func() bool { return len(f.made()) == 2 })
 	if r, ok := f.made()[1].(accounts.Rename); !ok || r.RealName != "Alice Liddell" {
 		t.Fatalf("%#v", f.made()[1])
 	}
-	if got := f.named("alice").full; got != "Alice Liddell" || p.problem.Visible() {
+	if got := f.named("alice").full; got != "Alice Liddell" || p.problem.root.Visible() {
 		t.Fatalf("alice is called %q, the page reads %q", got, p.problem.Text())
 	}
 }
@@ -183,20 +183,20 @@ func TestAStockAvatarIsOnePictureRequestAndTheNameOneRename(t *testing.T) {
 func TestARefusedRenameOrPictureLeavesTheAccountAndSaysWhy(t *testing.T) {
 	bus := dbustest.Start(t)
 	p, l, f := usersFixture(t, bus, alice)
-	l.until("the account", func() bool { return p.realName.Enabled() })
+	l.until("the account", func() bool { return p.realName.root.Enabled() })
 	f.refuseWith(errNotAuthorized)
-	p.realName.SetText("Mallory")
-	p.realName.OnActivate("Mallory")
-	l.until("the refusal", func() bool { return p.problem.Visible() })
+	p.realName.root.SetText("Mallory")
+	p.realName.root.OnActivate("Mallory")
+	l.until("the refusal", func() bool { return p.problem.root.Visible() })
 	if p.problem.Text() != locale.T().Get("settings-users-failed") || p.problem.detail.Text() != errNotAuthorized.Error() {
 		t.Fatalf("the page reads %q over %q", p.problem.Text(), p.problem.detail.Text())
 	}
-	if got := f.named("alice").full; got != "Alice" || p.realName.Text() != "Alice" || p.face.Initials() != "A" {
-		t.Fatalf("after a refused rename alice is %q, the field reads %q, the avatar %q", got, p.realName.Text(), p.face.Initials())
+	if got := f.named("alice").full; got != "Alice" || p.realName.root.Text() != "Alice" || p.face.Initials() != "A" {
+		t.Fatalf("after a refused rename alice is %q, the field reads %q, the avatar %q", got, p.realName.root.Text(), p.face.Initials())
 	}
 	p.problem.Clear()
 	stockAvatarChoice(t, p, 1).OnClick()
-	l.until("the second refusal", func() bool { return p.problem.Visible() })
+	l.until("the second refusal", func() bool { return p.problem.root.Visible() })
 	if _, ok := f.made()[1].(accounts.SetPicture); !ok || p.problem.detail.Text() != errNotAuthorized.Error() {
 		t.Fatalf("asked %#v, the page reads %q", f.made(), p.problem.detail.Text())
 	}
@@ -205,7 +205,7 @@ func TestARefusedRenameOrPictureLeavesTheAccountAndSaysWhy(t *testing.T) {
 func TestANameTheGECOSFieldCannotHoldIsRefusedBeforeTheHelper(t *testing.T) {
 	bus := dbustest.Start(t)
 	p, l, f := usersFixture(t, bus, alice)
-	l.until("the account", func() bool { return p.realName.Enabled() })
+	l.until("the account", func() bool { return p.realName.root.Enabled() })
 	if err := p.rename("Alice:x:0:0"); !errors.Is(err, accounts.ErrRealName) {
 		t.Fatalf("rename: %v, want %v", err, accounts.ErrRealName)
 	}
@@ -220,21 +220,21 @@ func TestTheHeaderShowsWhoYouAreAndKeepsANameTypedAndLeft(t *testing.T) {
 	self.kind = accounts.Admin
 	bus := dbustest.Start(t)
 	p, l, f := usersFixture(t, bus, self)
-	l.until("the account", func() bool { return p.realName.Enabled() })
+	l.until("the account", func() bool { return p.realName.root.Enabled() })
 	tr := locale.T()
 	if want := tr.Get("settings-users-identity", i18n.Str("login", "alice"), i18n.Str("type", tr.Get("settings-users-type-admin"))); p.identity.Text() != want {
 		t.Errorf("the header reads %q, want %q", p.identity.Text(), want)
 	}
-	if p.face.Initials() != "A" || treetest.First[*widget.Avatar](t, p) != p.face {
+	if p.face.Initials() != "A" || treetest.First[*widget.Avatar](t, p.widget()) != p.face {
 		t.Errorf("the header's avatar is not the first picture on the page, or reads %q", p.face.Initials())
 	}
-	p.realName.SetText("Alice Liddell")
-	p.realName.OnChanged("Alice Liddell")
+	p.realName.root.SetText("Alice Liddell")
+	p.realName.root.OnChanged("Alice Liddell")
 	if !p.realName.dirtyBadge().Visible() {
 		t.Fatal("a name typed and not saved shows no unsaved badge")
 	}
-	p.realName.SetText("  Alice Liddell ")
-	p.realName.OnActivate(p.realName.Text())
+	p.realName.root.SetText("  Alice Liddell ")
+	p.realName.root.OnActivate(p.realName.root.Text())
 	l.until("the rename", func() bool { return len(f.made()) == 1 })
 	if r := f.made()[0].(accounts.Rename); r.RealName != "Alice Liddell" || p.realName.dirtyBadge().Visible() {
 		t.Fatalf("the name saved %#v, badge still shown %v", r, p.realName.dirtyBadge().Visible())
@@ -261,11 +261,11 @@ func TestWithoutTheAccountsTheCardSaysSoAndNothingIsChanged(t *testing.T) {
 	bus := dbustest.Start(t)
 	p, l, _ := usersFixture(t, bus)
 	l.drain()
-	if p.realName.Enabled() || p.admin.Visible() {
+	if p.realName.root.Enabled() || p.admin.Visible() {
 		t.Fatal("the name or the admin section without the accounts")
 	}
-	if st, want := p.accounts, locale.T().Get("settings-users-unavailable"); st.kind != stateUnavailable || st.Title() != want || st.detail.Text() == "" || p.realName.Placeholder() != "" {
-		t.Fatalf("without the accounts the card shows %v %q over %q, the name reads %q; want %q", st.kind, st.Title(), st.detail.Text(), p.realName.Placeholder(), want)
+	if st, want := p.accounts, locale.T().Get("settings-users-unavailable"); st.kind != stateUnavailable || st.root.Title() != want || st.detail.Text() == "" || p.realName.root.Placeholder() != "" {
+		t.Fatalf("without the accounts the card shows %v %q over %q, the name reads %q; want %q", st.kind, st.root.Title(), st.detail.Text(), p.realName.root.Placeholder(), want)
 	}
 	if err := p.rename("Mallory"); err == nil {
 		t.Fatal("a rename without the accounts was taken")
@@ -276,7 +276,7 @@ func TestAnAccountNotInThePasswdDatabaseIsUnavailable(t *testing.T) {
 	bus := dbustest.Start(t)
 	p, l, _ := usersFixture(t, bus, fakeAccount{name: "ldap", uid: uint32(os.Getuid()) + 1})
 	l.drain()
-	if p.realName.Enabled() || p.accounts.kind != stateUnavailable || !strings.Contains(p.accounts.detail.Text(), "no entry") {
+	if p.realName.root.Enabled() || p.accounts.kind != stateUnavailable || !strings.Contains(p.accounts.detail.Text(), "no entry") {
 		t.Fatalf("an account the passwd database does not hold shows %v %q", p.accounts.kind, p.accounts.detail.Text())
 	}
 }
@@ -318,7 +318,7 @@ func TestAnAdministratorSeesTheOtherUsers(t *testing.T) {
 	}
 	f.refuseWith(errNotAuthorized)
 	ask.OnResponse(responseKeepHome)
-	l.until("the refusal", func() bool { return p.problem.Visible() })
+	l.until("the refusal", func() bool { return p.problem.root.Visible() })
 	if d, ok := f.made()[0].(accounts.Delete); !ok || d != (accounts.Delete{Login: "bob"}) || f.named("bob").name != "bob" {
 		t.Fatalf("keeping the home folder asked %#v and left %+v", f.made(), f.named("bob"))
 	}
@@ -341,8 +341,8 @@ func TestWithoutAWindowRemovingAUserIsRefused(t *testing.T) {
 	p.k.pickers = nil
 	p.confirmRemove(p.others[1])
 	l.drain()
-	if !p.problem.Visible() || len(f.made()) != 0 {
-		t.Fatalf("problem shown %v, requests %#v", p.problem.Visible(), f.made())
+	if !p.problem.root.Visible() || len(f.made()) != 0 {
+		t.Fatalf("problem shown %v, requests %#v", p.problem.root.Visible(), f.made())
 	}
 }
 
@@ -476,16 +476,17 @@ func passwordDialog(t *testing.T, p *usersPanel) (*fakePickers, *passwordForm) {
 	if len(pickers.dialogs) != 1 {
 		t.Fatalf("changing the password opened %d dialogs, want one", len(pickers.dialogs))
 	}
-	return pickers, pickers.dialogs[0].Content.(*passwordForm)
+	return pickers, mustPartAt[*passwordForm](pickers.dialogs[0].Content)
 }
 
 func TestAPasswordChangeShowsPwqualitysRefusalAndRekeysOnSuccess(t *testing.T) {
 	pc, login := pwqualityStack(t)
 	logged := logtest.Capture(t)
 	k := testKit(t, "")
-	p := &usersPanel{Box: gapBox(widget.Column), k: k, changer: pc, user: "nobody"}
+	p := &usersPanel{k: k, changer: pc, user: "nobody"}
+	p.root = rootBox{gapBox(widget.Column), owned{p}}
 	pickers, f := passwordDialog(t, p)
-	entries := treetest.All[*widget.Entry](f)
+	entries := treetest.All[*widget.Entry](f.widget())
 	if len(entries) != 3 {
 		t.Fatalf("%d entries", len(entries))
 	}
@@ -498,7 +499,7 @@ func TestAPasswordChangeShowsPwqualitysRefusalAndRekeysOnSuccess(t *testing.T) {
 	if set("old-secret-1", "short", "short") {
 		t.Fatal("a refused change closed the dialog")
 	}
-	if !f.messages.Visible() || !strings.Contains(f.messages.Text(), "BAD PASSWORD") {
+	if !f.messages.root.Visible() || !strings.Contains(f.messages.Text(), "BAD PASSWORD") {
 		t.Fatalf("the dialog shows %q, want pwquality's refusal", f.messages.Text())
 	}
 	if login.rekeyCalls != 0 || pickers.dialogsClosed != 0 {
@@ -524,7 +525,7 @@ func TestAPasswordChangeShowsPwqualitysRefusalAndRekeysOnSuccess(t *testing.T) {
 }
 
 func TestThePasswordDialogSaysHowStrongInWordsAndRefusesAMismatch(t *testing.T) {
-	p := usersFooter(testKit(t, "")).(*usersPanel)
+	p := mustPartAt[*usersPanel](usersFooter(testKit(t, "")))
 	t.Cleanup(p.close)
 	pickers, f := passwordDialog(t, p)
 	cfg := pickers.dialogs[0]
@@ -532,11 +533,11 @@ func TestThePasswordDialogSaysHowStrongInWordsAndRefusesAMismatch(t *testing.T) 
 	if !cfg.Modal || cfg.CancelResponse != app.ResponseCancel || cfg.DefaultResponse != responseConfirm || cfg.Focus != widget.Widget(f.current) {
 		t.Fatalf("dialog modal %v cancel %q default %q focus %v", cfg.Modal, cfg.CancelResponse, cfg.DefaultResponse, cfg.Focus)
 	}
-	if len(treetest.WithClass(p, "password-change")) != 0 {
+	if len(treetest.WithClass(p.widget(), "password-change")) != 0 {
 		t.Fatal("the password form is drawn on the page, not in the dialog")
 	}
-	entries := treetest.All[*widget.Entry](f)
-	next, word := entries[1], treetest.WithClass(f, "password-strength")[0].(*widget.Label)
+	entries := treetest.All[*widget.Entry](f.widget())
+	next, word := entries[1], treetest.WithClass(f.widget(), "password-strength")[0].(*widget.Label)
 	for pw, want := range map[string]string{"": "", "abc": tr.Get("settings-users-password-weak"), "correct-Horse-battery-9": tr.Get("settings-users-password-good"), "correct-Horse-battery-staple-9": tr.Get("settings-users-password-strong")} {
 		next.SetText(pw)
 		next.OnChanged(pw)
@@ -544,7 +545,7 @@ func TestThePasswordDialogSaysHowStrongInWordsAndRefusesAMismatch(t *testing.T) 
 			t.Errorf("%q reads %q, want %q", pw, word.Text(), want)
 		}
 	}
-	reveal := slices.DeleteFunc(treetest.WithClass(f, css.Icon), func(w widget.Widget) bool { return treetest.Contains(f.messages, w) })
+	reveal := slices.DeleteFunc(treetest.WithClass(f.widget(), css.Icon), func(w widget.Widget) bool { return treetest.Contains(f.messages.widget(), w) })
 	if len(reveal) != 2 {
 		t.Fatalf("%d reveal buttons, want one for the current and one for the new password", len(reveal))
 	}
@@ -573,11 +574,11 @@ func TestThePasswordDialogSaysHowStrongInWordsAndRefusesAMismatch(t *testing.T) 
 }
 
 func TestWithoutAWindowChangingThePasswordIsRefused(t *testing.T) {
-	p := usersFooter(testKit(t, "")).(*usersPanel)
+	p := mustPartAt[*usersPanel](usersFooter(testKit(t, "")))
 	t.Cleanup(p.close)
 	p.k.pickers = nil
 	p.openPasswordDialog()
-	if !p.problem.Visible() || p.problem.Text() != locale.T().Get("settings-users-failed") || !strings.Contains(p.problem.detail.Text(), "no window") {
+	if !p.problem.root.Visible() || p.problem.Text() != locale.T().Get("settings-users-failed") || !strings.Contains(p.problem.detail.Text(), "no window") {
 		t.Fatalf("without a window the page says %q over %q", p.problem.Text(), p.problem.detail.Text())
 	}
 }
@@ -585,11 +586,11 @@ func TestWithoutAWindowChangingThePasswordIsRefused(t *testing.T) {
 // The identity header is a row of an item group on its card, as every
 // row of a card is, not an inset row placed in the card on its own.
 func TestTheIdentityHeaderIsInAnItemGroupOnItsCard(t *testing.T) {
-	p := usersFooter(testKit(t, "")).(*usersPanel)
+	p := mustPartAt[*usersPanel](usersFooter(testKit(t, "")))
 	found := false
-	walkAncestry(p, nil, func(x widget.Widget, above []widget.Widget) {
-		row, ok := x.(*insetRow)
-		if !ok || !treetest.Contains(row, p.face) {
+	walkAncestry(p.widget(), nil, func(x widget.Widget, above []widget.Widget) {
+		row, ok := partAt[*insetRow](x)
+		if !ok || !treetest.Contains(row.widget(), p.face) {
 			return
 		}
 		found = true

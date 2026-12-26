@@ -9,8 +9,8 @@ import (
 
 func TestAReduceMotionSwitchWritesBothConfigs(t *testing.T) {
 	k, w, _, _ := wmKit(t, "")
-	c := fieldControl(k, k.store, twinToggle("animations.reduced-motion", "animations.reduced_motion")).(*toggle)
-	c.SetOn(true)
+	c := mustPartAt[*toggle](fieldControl(k, k.store, twinToggle("animations.reduced-motion", "animations.reduced_motion")).widget())
+	c.root.SetOn(true)
 	if v := k.store.value("animations.reduced-motion"); v != true {
 		t.Errorf("lys-shell's key holds %v", v)
 	}
@@ -22,12 +22,12 @@ func TestAReduceMotionSwitchWritesBothConfigs(t *testing.T) {
 func TestATwinSwitchWritesOnlyTheConfigInstalled(t *testing.T) {
 	k, w, _, _ := wmKit(t, "")
 	k.parts = parts{shell: true}
-	fieldControl(k, k.store, twinToggle("animations.reduced-motion", "animations.reduced_motion")).(*toggle).SetOn(true)
+	mustPartAt[*toggle](fieldControl(k, k.store, twinToggle("animations.reduced-motion", "animations.reduced_motion")).widget()).root.SetOn(true)
 	if v := w.value("animations.reduced_motion"); v == true {
 		t.Error("lys-shell alone: the switch wrote lys-wm's key")
 	}
 	k.parts = parts{wm: true}
-	fieldControl(k, k.store, twinToggle("animations.enabled", "animations.enabled")).(*toggle).SetOn(false)
+	mustPartAt[*toggle](fieldControl(k, k.store, twinToggle("animations.enabled", "animations.enabled")).widget()).root.SetOn(false)
 	if v := k.store.value("animations.enabled"); v == false {
 		t.Error("lys-wm alone: the switch wrote lys-shell's key")
 	}

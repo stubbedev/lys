@@ -25,7 +25,7 @@ func wmPaletteRow() rowSpec {
 const palettePath = "palette"
 
 type paletteGrid struct {
-	*widget.Box
+	onBox
 	k       *kit
 	own     slot[map[string]any]
 	builtIn map[string]any
@@ -40,8 +40,9 @@ type paletteGrid struct {
 func newPaletteGrid(k *kit, s slot[map[string]any]) *paletteGrid {
 	t := locale.T()
 	builtIn := builtInAs[map[string]any](k.wm, palettePath)
-	p := &paletteGrid{Box: gapBox(widget.Column), k: k, own: wmOwnPalette(s, builtIn), builtIn: builtIn}
-	p.AddClass("wm-palette")
+	p := &paletteGrid{k: k, own: wmOwnPalette(s, builtIn), builtIn: builtIn}
+	p.root = rootBox{gapBox(widget.Column), owned{p}}
+	p.root.AddClass("wm-palette")
 	p.grid = widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyEqual)
 	p.name = k.entry()
 	p.name.SetPlaceholder(t.Get("wm-palette-new-name"))
@@ -52,9 +53,9 @@ func newPaletteGrid(k *kit, s slot[map[string]any]) *paletteGrid {
 	line.Append(p.name, true)
 	line.AppendAligned(add, false, widget.AlignCenter)
 	p.problem = k.inlineState()
-	p.Append(p.grid, false)
-	p.Append(line, false)
-	p.Append(p.problem, false)
+	p.root.Append(p.grid, false)
+	p.root.Append(line, false)
+	p.root.Append(p.problem.widget(), false)
 	p.refresh()
 	return p
 }
@@ -135,8 +136,8 @@ func (p *paletteGrid) rebuild(names []string) {
 		caption.SetEllipsize(widget.EllipsizeEnd)
 		caption.SetTooltip(name)
 		swatch := gapBox(widget.Row)
-		swatch.AppendAligned(p.tiles[i], true, widget.AlignCenter)
-		swatch.AppendAligned(p.resets[i].Button, false, widget.AlignCenter)
+		swatch.AppendAligned(p.tiles[i].widget(), true, widget.AlignCenter)
+		swatch.AppendAligned(p.resets[i].button, false, widget.AlignCenter)
 		tile := &paletteTile{captionTile(caption, p.k.commandBox(swatch))}
 		tile.AddClass("wm-palette-tile")
 		p.grid.Append(tile)

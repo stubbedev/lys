@@ -282,7 +282,7 @@ func (p *networkPanel) hiddenForm() widget.Widget {
 	form.AppendAligned(security, false, widget.AlignStart)
 	form.Append(password, false)
 	form.AppendAligned(join, false, widget.AlignStart)
-	box.AppendAligned(open, false, widget.AlignStart)
+	box.AppendAligned(open.widget(), false, widget.AlignStart)
 	box.Append(form, false)
 	return box
 }

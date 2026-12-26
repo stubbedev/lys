@@ -86,13 +86,14 @@ var inputSourcesRow rowOpt = func(r *rowSpec) {
 // list, more variants than layouts: both keys as they are, untouched until
 // edited.
 type misalignedSources struct {
-	*widget.Box
+	onBox
 	controls []control
 }
 
 func newMisalignedSources(k *kit, sc wmScope, layout valuePlace, layoutMeta config.FieldMeta) *misalignedSources {
-	m := &misalignedSources{Box: gapBox(widget.Column)}
-	m.Append(k.note(locale.T().Get("wm-input-sources-misaligned"), "format-preview"), false)
+	m := &misalignedSources{}
+	m.root = rootBox{gapBox(widget.Column), owned{m}}
+	m.root.Append(k.note(locale.T().Get("wm-input-sources-misaligned"), "format-preview"), false)
 	variantMeta, _ := sc.field(wmVariantPath)
 	for _, f := range []struct {
 		path string
@@ -104,7 +105,7 @@ func newMisalignedSources(k *kit, sc wmScope, layout valuePlace, layoutMeta conf
 			panic(fmt.Sprintf("settings: %s has no xkb list", f.path))
 		}
 		m.controls = append(m.controls, c)
-		m.Append(c, false)
+		m.root.Append(c.widget(), false)
 	}
 	return m
 }

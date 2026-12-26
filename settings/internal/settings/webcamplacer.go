@@ -57,6 +57,8 @@ func newWebcamPlacer(x, y, size slot[int64]) *webcamPlacer {
 
 func slotPercent(s slot[int64]) uint32 { return uint32(min(max(s.shown(), 0), webcamMaxPct)) }
 
+func (p *webcamPlacer) widget() widget.Widget { return p }
+
 func (p *webcamPlacer) refresh() {
 	if p.gesture != webcamIdle {
 		return

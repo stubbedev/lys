@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/vaultlogin"
 	"github.com/stubbedev/lys/secrets/vault"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -94,7 +93,7 @@ func accountOf(t *testing.T, f *fakeVault) (*vaultAccount, *fakePickers) {
 	k.vault = func() (vaultControl, error) { return f, nil }
 	pickers := &fakePickers{}
 	k.pickers = pickers
-	a := newVaultAccount(k).(*vaultAccount)
+	a := mustPartAt[*vaultAccount](newVaultAccount(k))
 	t.Cleanup(a.close)
 	return a, pickers
 }
@@ -143,23 +142,23 @@ func TestARefusedLockIsSaid(t *testing.T) {
 func TestTheVaultsLastFailureIsSaidUntilAnOperationSucceeds(t *testing.T) {
 	f := &fakeVault{st: vault.Status{State: vault.StateLocked, Email: "me@example.org", Err: errors.New("sync: server unreachable")}}
 	a, _ := accountOf(t, f)
-	if want := locale.T().Get("settings-vault-failed"); a.notice.kind != stateError || a.notice.Title() != want || a.notice.detail.Text() != "sync: server unreachable" {
-		t.Fatalf("the vault's failure shows %v %q over %q, want %q", a.notice.kind, a.notice.Title(), a.notice.detail.Text(), want)
+	if want := locale.T().Get("settings-vault-failed"); a.notice.kind != stateError || a.notice.root.Title() != want || a.notice.detail.Text() != "sync: server unreachable" {
+		t.Fatalf("the vault's failure shows %v %q over %q, want %q", a.notice.kind, a.notice.root.Title(), a.notice.detail.Text(), want)
 	}
 	f.st.Err = nil
 	a.reload()
-	if a.notice.Visible() {
+	if a.notice.root.Visible() {
 		t.Error("a vault with no failure still shows one")
 	}
 }
 
 func TestWithoutLysSecretsTheAccountCardSaysSoAndOffersNothing(t *testing.T) {
 	k := testKit(t, "")
-	a := newVaultAccount(k).(*vaultAccount)
+	a := mustPartAt[*vaultAccount](newVaultAccount(k))
 	t.Cleanup(a.close)
 	want := locale.T().Get("settings-vault-unavailable")
-	if a.notice.kind != stateUnavailable || a.notice.Title() != want || a.notice.detail.Text() != "no lys-secrets in the tests" || a.account.Visible() {
-		t.Errorf("without lys-secrets: %v %q over %q, the account shown %v", a.notice.kind, a.notice.Title(), a.notice.detail.Text(), a.account.Visible())
+	if a.notice.kind != stateUnavailable || a.notice.root.Title() != want || a.notice.detail.Text() != "no lys-secrets in the tests" || a.account.root.Visible() {
+		t.Errorf("without lys-secrets: %v %q over %q, the account shown %v", a.notice.kind, a.notice.root.Title(), a.notice.detail.Text(), a.account.root.Visible())
 	}
 }
 
@@ -168,10 +167,10 @@ func TestWithoutLysSecretsTheAccountCardSaysSoAndOffersNothing(t *testing.T) {
 // stayed. The card shows no row under its notice.
 func TestWithoutLysSecretsTheAccountCardEndsAtItsNotice(t *testing.T) {
 	win := laidOutPage(t, "", "bitwarden", windowWidth)
-	a := treetest.First[*vaultAccount](t, win.page)
-	notice := a.notice.Bounds()
-	for _, row := range treetest.All[*insetRow](a) {
-		if b := row.Bounds(); shownIn(win.page, row) && b.H > 0 {
+	a := firstPart[*vaultAccount](t, win.page)
+	notice := a.notice.root.Bounds()
+	for _, row := range partsIn[*insetRow](a.widget()) {
+		if b := row.root.Bounds(); shownIn(win.page, row.widget()) && b.H > 0 {
 			t.Errorf("a row %dpx tall stands under the notice ending at y %d", b.H, notice.Y+notice.H)
 		}
 	}
@@ -182,7 +181,7 @@ func TestTheVaultFoldersAreOfferedOnlyWhileTheVaultIsOpen(t *testing.T) {
 	k := testKit(t, "")
 	k.vault = func() (vaultControl, error) { return f, nil }
 	for _, path := range []string{"modules.bitwarden.network-folder", "modules.bitwarden.portal-folder"} {
-		c, ok := fieldControl(k, k.store, pageRow(t, "bitwarden", path)).(*choiceEditor)
+		c, ok := partAt[*choiceEditor](fieldControl(k, k.store, pageRow(t, "bitwarden", path)).widget())
 		if !ok {
 			t.Fatalf("%s is not a folder picker", path)
 		}
@@ -215,8 +214,8 @@ func TestSigningInAsksForTheCodeTheServerWants(t *testing.T) {
 		&vault.TwoFactorRequiredError{Providers: []vault.TwoFactorProvider{vault.TwoFactorEmail}},
 	}}
 	a, _ := accountOf(t, f)
-	if !a.login.Visible() || a.unlock.Visible() || a.form.Visible() {
-		t.Fatalf("signed out: sign in %v, unlock %v, form %v", a.login.Visible(), a.unlock.Visible(), a.form.Visible())
+	if !a.login.Visible() || a.unlock.Visible() || a.form.root.Visible() {
+		t.Fatalf("signed out: sign in %v, unlock %v, form %v", a.login.Visible(), a.unlock.Visible(), a.form.root.Visible())
 	}
 	a.login.OnClick()
 	if !a.form.login.Visible() || a.form.email.Text() != "ada@example.com" {
@@ -239,8 +238,8 @@ func TestSigningInAsksForTheCodeTheServerWants(t *testing.T) {
 	if len(f.logins) != 2 || f.logins[1].TwoFactor == nil || f.logins[1].TwoFactor.Code != "123456" || f.logins[1].Password != "hunter2" {
 		t.Fatalf("the code sent %+v", f.logins)
 	}
-	if a.form.Visible() || a.form.password.Text() != "" || a.login.Visible() || !a.lock.Enabled() {
-		t.Errorf("signed in: form %v, password kept %q, sign in %v, lock %v", a.form.Visible(), a.form.password.Text(), a.login.Visible(), a.lock.Enabled())
+	if a.form.root.Visible() || a.form.password.Text() != "" || a.login.Visible() || !a.lock.Enabled() {
+		t.Errorf("signed in: form %v, password kept %q, sign in %v, lock %v", a.form.root.Visible(), a.form.password.Text(), a.login.Visible(), a.lock.Enabled())
 	}
 }
 
@@ -277,7 +276,7 @@ func TestALockedVaultUnlocksWithTheMasterPassword(t *testing.T) {
 	f.unlockErr = nil
 	a.form.unlockPw.SetText("right")
 	a.form.unlockPw.OnActivate("right")
-	if !slices.Equal(f.unlocks, []string{"wrong", "right"}) || a.form.Visible() || a.unlock.Visible() || !a.lock.Enabled() || a.problem.Visible() {
-		t.Errorf("unlocking sent %v; form %v, unlock %v, lock %v, problem %q", f.unlocks, a.form.Visible(), a.unlock.Visible(), a.lock.Enabled(), a.problem.Text())
+	if !slices.Equal(f.unlocks, []string{"wrong", "right"}) || a.form.root.Visible() || a.unlock.Visible() || !a.lock.Enabled() || a.problem.Visible() {
+		t.Errorf("unlocking sent %v; form %v, unlock %v, lock %v, problem %q", f.unlocks, a.form.root.Visible(), a.unlock.Visible(), a.lock.Enabled(), a.problem.Text())
 	}
 }

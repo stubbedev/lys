@@ -147,7 +147,7 @@ func TestEveryButtonRolePaintsFromTheTheme(t *testing.T) {
 		roleAdd:         k.addButton("settings-list-add", nil),
 		roleListAdd:     k.listAddButton("settings-list-add", nil),
 		roleRemove:      k.removeButton("settings-list-remove", nil),
-		roleReset:       k.resetButton("settings-reset-setting", nil).Button,
+		roleReset:       k.resetButton("settings-reset-setting", nil).button,
 		roleClear:       k.clearButton("settings-icon-clear", nil),
 		roleReload:      k.reloadButton("settings-wifi-scan", nil),
 		roleIcon:        k.iconButton(symbolic.Image, "settings-icon-clear", nil),
@@ -205,7 +205,7 @@ func TestDeleteAllFingerprintsAndClearHistoryRenderRed(t *testing.T) {
 	s := newFingerprintSection(k, fingerReader{stages: 5, enrolled: []string{"right-index-finger"}}, func(error) {})
 	page := buildPage(k, launcherPage(nil))
 	col := gapBox(widget.Column)
-	col.Append(s, false)
+	col.Append(s.widget(), false)
 	col.Append(page, false)
 	host := themed(k, col)
 	red := namedColor(host, css.DestructiveBgColor)
@@ -258,16 +258,16 @@ func TestButtonsAreBuiltByRoleOnly(t *testing.T) {
 func TestAResetShowingMovesNothing(t *testing.T) {
 	k := testKit(t, "")
 	row := newFieldRow(k, k.store, field("bar.dropdown-shadow"))
-	keys := fieldControl(k, k.store, field("launcher.keybindings", launcherKeysRow)).(*launcherBindings)
+	keys := mustPartAt[*launcherBindings](fieldControl(k, k.store, field("launcher.keybindings", launcherKeysRow)).widget())
 	col := gapBox(widget.Column)
-	col.Append(row, false)
-	col.Append(keys, false)
+	col.Append(row.widget(), false)
+	col.Append(keys.widget(), false)
 	host := themed(k, col)
 	keyReset := keys.resets[0]
-	keyEditor := treetest.All[*widget.ShortcutRecorder](keys)[0]
+	keyEditor := treetest.All[*widget.ShortcutRecorder](keys.widget())[0]
 	at := func() (render.Rect, render.Rect) {
 		host.Arrange(render.Rect{W: 800, H: 600})
-		return row.ctl.(widget.Boundser).Bounds(), keyEditor.Bounds()
+		return row.ctl.widget().(widget.Boundser).Bounds(), keyEditor.Bounds()
 	}
 	row.reset.show(false)
 	keyReset.show(false)
@@ -281,11 +281,11 @@ func TestAResetShowingMovesNothing(t *testing.T) {
 	if keyAfter != keyBefore {
 		t.Errorf("the launcher key's recorder moved from %v to %v as its reset showed", keyBefore, keyAfter)
 	}
-	if !widget.IsEnabled(row.reset.Button) || !widget.IsEnabled(keyReset.Button) {
+	if !widget.IsEnabled(row.reset.button) || !widget.IsEnabled(keyReset.button) {
 		t.Fatal("a shown reset reads as hidden")
 	}
 	row.reset.show(false)
-	if widget.IsEnabled(row.reset.Button) || row.reset.InlineStyle() == "" {
+	if widget.IsEnabled(row.reset.button) || row.reset.button.InlineStyle() == "" {
 		t.Error("a hidden reset still takes a click")
 	}
 }

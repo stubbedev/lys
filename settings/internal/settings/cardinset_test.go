@@ -51,10 +51,10 @@ func TestTheEnterpriseSignInOpensInsetUnderItsNetwork(t *testing.T) {
 	if p.eap.target == nil || p.eap.target.ssid() != "Office" {
 		t.Fatalf("Connect on Office opened the sign-in for %v", p.eap.target)
 	}
-	themed(k, p)
-	insetInItsCard(t, p, p.eap.identity, "the enterprise sign-in's identity")
+	themed(k, p.widget())
+	insetInItsCard(t, p.widget(), p.eap.identity, "the enterprise sign-in's identity")
 	office, cafe := networkRowTitled(t, p, "Office").Bounds(), networkRowTitled(t, p, "Cafe").Bounds()
-	if form := p.eap.Bounds(); form.Y < office.Y+office.H || form.Y+form.H > cafe.Y {
+	if form := p.eap.root.Bounds(); form.Y < office.Y+office.H || form.Y+form.H > cafe.Y {
 		t.Errorf("the sign-in for Office spans y %d..%d, not between Office's row ending at %d and Cafe's starting at %d", form.Y, form.Y+form.H, office.Y+office.H, cafe.Y)
 	}
 }
@@ -71,10 +71,10 @@ func TestAHiddenEnterpriseSignInOpensInsetUnderTheHiddenForm(t *testing.T) {
 	if p.eap.target == nil || p.eap.target.ssid() != "Lab" {
 		t.Fatalf("the hidden enterprise network opened the sign-in for %v", p.eap.target)
 	}
-	themed(k, p)
-	insetInItsCard(t, p, p.eap.identity, "the hidden network's identity")
+	themed(k, p.widget())
+	insetInItsCard(t, p.widget(), p.eap.identity, "the hidden network's identity")
 	join := treetest.Button(t, p.nets, locale.T().Get("settings-wifi-join")).Bounds()
-	if form := p.eap.Bounds(); form.Y < join.Y+join.H {
+	if form := p.eap.root.Bounds(); form.Y < join.Y+join.H {
 		t.Errorf("the hidden network's sign-in starts at y %d, above the hidden form's Join ending at %d", form.Y, join.Y+join.H)
 	}
 }
@@ -82,30 +82,30 @@ func TestAHiddenEnterpriseSignInOpensInsetUnderTheHiddenForm(t *testing.T) {
 // The hidden network form lay against the card's border.
 func TestTheHiddenNetworkFormIsInsetInItsCard(t *testing.T) {
 	k, p := netPanel(t, homeNets())
-	open := treetest.First[*modeToggle](t, p.nets)
-	open.OnClick()
-	themed(k, p)
+	open := firstPart[*modeToggle](t, p.nets)
+	open.root.OnClick()
+	themed(k, p.widget())
 	entries := treetest.All[*widget.Entry](p.nets)
 	name := entries[len(entries)-2]
-	insetInItsCard(t, p, name, "the hidden network's name")
+	insetInItsCard(t, p.widget(), name, "the hidden network's name")
 	if open.label.Bounds().X != name.Bounds().X {
 		t.Errorf("%q starts at x=%d, the form it opens at %d", open.label.Text(), open.label.Bounds().X, name.Bounds().X)
 	}
-	insetInItsCard(t, p, treetest.Button(t, p.nets, locale.T().Get("settings-wifi-join")), "the hidden network's Join")
+	insetInItsCard(t, p.widget(), treetest.Button(t, p.nets, locale.T().Get("settings-wifi-join")), "the hidden network's Join")
 }
 
 // The Add VPN form lay against the card's border.
 func TestTheAddVPNFormIsInsetInItsCard(t *testing.T) {
 	k, p := openVPNAdd(t, vpnNets())
-	themed(k, p)
-	insetInItsCard(t, p, p.vpnForm.name, "the Add VPN form's name")
+	themed(k, p.widget())
+	insetInItsCard(t, p.widget(), p.vpnForm.name, "the Add VPN form's name")
 }
 
 // networkRowTitled is the network list's row for the network named
 // name.
 func networkRowTitled(t *testing.T, p *networkPanel, name string) *settingRow {
 	t.Helper()
-	for _, r := range treetest.All[*settingRow](p.nets) {
+	for _, r := range partsIn[*settingRow](p.nets) {
 		if r.Title() == name {
 			return r
 		}
@@ -119,12 +119,12 @@ func networkRowTitled(t *testing.T, p *networkPanel, name string) *settingRow {
 func TestTheCaptureTilesHoldTheirContentInset(t *testing.T) {
 	k := testKit(t, "")
 	c := newCaptureTiles(k, k.store)
-	themed(k, c)
+	themed(k, c.widget())
 	for _, tile := range microphoneCaptureTiles {
-		insetInItsCard(t, c, treetest.LabelReading(t, c, locale.T().Get(tile.title)), "the "+tile.title+" title")
+		insetInItsCard(t, c.widget(), treetest.LabelReading(t, c.widget(), locale.T().Get(tile.title)), "the "+tile.title+" title")
 	}
 	for i, ed := range c.icons {
-		insetInItsCard(t, c, ed, "capture icon "+string(rune('1'+i)))
+		insetInItsCard(t, c.widget(), ed.widget(), "capture icon "+string(rune('1'+i)))
 	}
 }
 
@@ -138,7 +138,7 @@ func TestLoginItemsAddAppAndFilterAreInsetInTheirCards(t *testing.T) {
 	k := testKit(t, "")
 	k.userManager = fixedUserManager(&staticManager{units_: []userUnit{{name: "mpd.service", active: "active", fileState: "enabled"}}})
 	win := laidOutPageOf(k, loginItemsID, windowWidth)
-	l := treetest.First[*loginItems](t, win.page)
+	l := firstPart[*loginItems](t, win.page)
 	add := treetest.Button(t, l.apps, locale.T().Get("settings-login-apps-add"))
 	insetInItsCard(t, win.page, add, "Add app")
 	insetInItsCard(t, win.page, l.filter, "the services filter")

@@ -8,7 +8,7 @@ import (
 
 func groupSwitch(t *testing.T, p *settingsPage, path string) *toggle {
 	t.Helper()
-	c, ok := rowOf(t, p, path).ctl.(*toggle)
+	c, ok := partAt[*toggle](rowOf(t, p, path).ctl.widget())
 	if !ok {
 		t.Fatalf("the %s row holds %T, want a switch", path, rowOf(t, p, path).ctl)
 	}
@@ -23,29 +23,29 @@ func TestRefractionAndTheRimSheenAreGroupsTheirRowsFollow(t *testing.T) {
 		k := lysWMKit(t, "")
 		p := layoutPage(t, k, "wm-effects")
 		sw := groupSwitch(t, p, group)
-		if sw.On() {
+		if sw.root.On() {
 			t.Fatalf("%s reads on with no config", group)
 		}
 		for _, r := range rows {
-			if rowOf(t, p, r).Enabled() {
+			if rowOf(t, p, r).root.Enabled() {
 				t.Errorf("%s is enabled while %s is off", r, group)
 			}
 		}
-		sw.OnChanged(true)
+		sw.root.OnChanged(true)
 		if got := fileText(t, k.wm.file.Runtime()); got != "decoration:\n  blur:\n    "+group[len("decoration.blur."):]+": {}\n" {
 			t.Errorf("turning %s on wrote %q", group, got)
 		}
 		for _, r := range rows {
-			if !rowOf(t, p, r).Enabled() {
+			if !rowOf(t, p, r).root.Enabled() {
 				t.Errorf("%s stays disabled with %s on", r, group)
 			}
 			if d, _ := k.wm.defaultOf(r); k.wm.value(r) != d || d == nil {
 				t.Errorf("%s reads %v with the group on, want the published default %v", r, k.wm.value(r), d)
 			}
 		}
-		sw.OnChanged(false)
-		if isObject(k.wm.value(group)) || rowOf(t, p, rows[0]).Enabled() {
-			t.Errorf("turning %s off left %v and its rows enabled %v", group, k.wm.value(group), rowOf(t, p, rows[0]).Enabled())
+		sw.root.OnChanged(false)
+		if isObject(k.wm.value(group)) || rowOf(t, p, rows[0]).root.Enabled() {
+			t.Errorf("turning %s off left %v and its rows enabled %v", group, k.wm.value(group), rowOf(t, p, rows[0]).root.Enabled())
 		}
 	}
 }
@@ -54,17 +54,17 @@ func TestTurningOffAGroupTheConfigFileSetsWritesNull(t *testing.T) {
 	k := lysWMKit(t, "decoration:\n  blur:\n    refraction: {amount: 4}\n")
 	p := layoutPage(t, k, "wm-effects")
 	sw := groupSwitch(t, p, "decoration.blur.refraction")
-	if !sw.On() || !rowOf(t, p, "decoration.blur.refraction.amount").Enabled() {
+	if !sw.root.On() || !rowOf(t, p, "decoration.blur.refraction.amount").root.Enabled() {
 		t.Fatal("the config file's refraction reads off")
 	}
-	sw.OnChanged(false)
+	sw.root.OnChanged(false)
 	if got := fileText(t, k.wm.file.Runtime()); got != "decoration:\n  blur:\n    refraction: null\n" {
 		t.Errorf("turning the config file's refraction off wrote %q", got)
 	}
-	if k.wm.value("decoration.blur.refraction") != nil || rowOf(t, p, "decoration.blur.refraction.amount").Enabled() {
+	if k.wm.value("decoration.blur.refraction") != nil || rowOf(t, p, "decoration.blur.refraction.amount").root.Enabled() {
 		t.Error("refraction stays on over the null")
 	}
-	sw.OnChanged(true)
+	sw.root.OnChanged(true)
 	if got := k.wm.value("decoration.blur.refraction.amount"); got != int64(4) {
 		t.Errorf("turning it back on reads amount %v, want the config file's 4", got)
 	}
@@ -76,7 +76,7 @@ func TestTurningOffAGroupTheConfigFileSetsWritesNull(t *testing.T) {
 func TestResettingAGroupsLastKeyKeepsTheGroupOn(t *testing.T) {
 	k := lysWMKit(t, "")
 	p := layoutPage(t, k, "wm-effects")
-	groupSwitch(t, p, "decoration.blur.specular").OnChanged(true)
+	groupSwitch(t, p, "decoration.blur.specular").root.OnChanged(true)
 	setRow(t, p, "decoration.blur.specular.width", int64(3))
 	k.wm.reset("decoration.blur.specular.width")
 	if !isObject(k.wm.value("decoration.blur.specular")) {

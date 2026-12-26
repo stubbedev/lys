@@ -17,14 +17,14 @@ func TestARowFollowsTheSwitchThatEnablesIt(t *testing.T) {
 	}}}}
 	p := buildPage(k, spec)
 	dependent := p.rows[1]
-	if widget.IsEnabled(dependent) {
+	if widget.IsEnabled(dependent.widget()) {
 		t.Fatal("a row is enabled while its switch is off")
 	}
 	if err := p.rows[0].be.place("bar.dropdown-shadow").set(true); err != nil {
 		t.Fatal(err)
 	}
-	if !widget.IsEnabled(dependent) || !widget.IsEnabled(p.rows[0]) {
-		t.Errorf("with the switch on the row is enabled %v, the switch %v", widget.IsEnabled(dependent), widget.IsEnabled(p.rows[0]))
+	if !widget.IsEnabled(dependent.widget()) || !widget.IsEnabled(p.rows[0].widget()) {
+		t.Errorf("with the switch on the row is enabled %v, the switch %v", widget.IsEnabled(dependent.widget()), widget.IsEnabled(p.rows[0].widget()))
 	}
 }
 
@@ -33,22 +33,22 @@ func fractionOver(t *testing.T, stored *any) *slider {
 	var r rowSpec
 	fraction(&r)
 	s := memoryPlace(stored, nil)
-	return r.editor(testKit(t, ""), s, config.FieldMeta{}).(*slider)
+	return mustPartAt[*slider](r.editor(testKit(t, ""), s, config.FieldMeta{}).widget())
 }
 
 func TestAFractionShowsAndWritesAWholePercent(t *testing.T) {
 	var stored any = 0.35
 	c := fractionOver(t, &stored)
-	if got := c.Value(); got != 35 {
+	if got := c.root.Value(); got != 35 {
 		t.Fatalf("0.35 shows as %v", got)
 	}
-	c.OnCommit(80)
+	c.root.OnCommit(80)
 	if stored != 0.8 {
 		t.Errorf("80%% stored %v, want 0.8", stored)
 	}
 	stored = int64(1)
 	c = fractionOver(t, &stored)
-	if got := c.Value(); got != 100 {
+	if got := c.root.Value(); got != 100 {
 		t.Errorf("a whole 1 shows as %v", got)
 	}
 }
@@ -58,11 +58,11 @@ func TestSoftPixelsKeepAValuePastTheSlider(t *testing.T) {
 	softPixels(0, 48)(&r)
 	var stored any = int64(400)
 	s := memoryPlace(&stored, nil)
-	c := r.editor(testKit(t, ""), s, config.FieldMeta{Kind: config.FieldInt, Min: 0, Max: 1 << 31}).(*softRange)
-	if got := c.number.Value(); got != 400 {
+	c := mustPartAt[*softRange](r.editor(testKit(t, ""), s, config.FieldMeta{Kind: config.FieldInt, Min: 0, Max: 1 << 31}).widget())
+	if got := c.number.root.Value(); got != 400 {
 		t.Fatalf("400 px reads %v in the number", got)
 	}
-	c.OnCommit(12)
+	c.root.OnCommit(12)
 	if stored != int64(12) {
 		t.Errorf("the slider stored %v", stored)
 	}
@@ -99,18 +99,18 @@ func TestARowWithNoEffectHidesUntilItHasOne(t *testing.T) {
 	p := layoutPage(t, k, "bar")
 	width, color := rowOf(t, p, "bar.button-group-border-width"), rowOf(t, p, "bar.button-group-border-color")
 	padding := rowOf(t, p, "bar.button-icon-padding")
-	if width.Visible() || color.Visible() {
-		t.Fatalf("without a group border its width shows %v and its color %v", width.Visible(), color.Visible())
+	if width.root.Visible() || color.root.Visible() {
+		t.Fatalf("without a group border its width shows %v and its color %v", width.root.Visible(), color.root.Visible())
 	}
-	if padding.Visible() {
+	if padding.root.Visible() {
 		t.Fatal("the icon padding shows on a basic button, which has no icon container")
 	}
 	setRow(t, p, "bar.button-group-border-location", "all")
-	if !width.Visible() || !color.Visible() {
-		t.Errorf("with a border its width shows %v and its color %v", width.Visible(), color.Visible())
+	if !width.root.Visible() || !color.root.Visible() {
+		t.Errorf("with a border its width shows %v and its color %v", width.root.Visible(), color.root.Visible())
 	}
 	setRow(t, p, "bar.button-variant", "icon-square")
-	if !padding.Visible() {
+	if !padding.root.Visible() {
 		t.Error("the icon padding stays hidden on an icon-square button")
 	}
 }
@@ -145,19 +145,19 @@ func TestTheDockRowsFollowTheDockSwitch(t *testing.T) {
 	k := testKit(t, "dock:\n  enabled: false\n  auto-hide: false\n  hover-zoom: true\n")
 	p := layoutPage(t, k, "dock")
 	icon, delay, zoom := rowOf(t, p, "dock.icon-size"), rowOf(t, p, "dock.auto-hide-delay-ms"), rowOf(t, p, "dock.hover-zoom-size")
-	if widget.IsEnabled(icon) {
+	if widget.IsEnabled(icon.widget()) {
 		t.Error("the dock's icon size is editable while the dock is off")
 	}
-	if delay.Visible() || !zoom.Visible() {
-		t.Errorf("without auto-hide the delay shows %v; with hover zoom its size shows %v", delay.Visible(), zoom.Visible())
+	if delay.root.Visible() || !zoom.root.Visible() {
+		t.Errorf("without auto-hide the delay shows %v; with hover zoom its size shows %v", delay.root.Visible(), zoom.root.Visible())
 	}
 	setRow(t, p, "dock.enabled", true)
 	setRow(t, p, "dock.auto-hide", true)
-	if !widget.IsEnabled(icon) || !delay.Visible() {
-		t.Errorf("with the dock on the icon size is enabled %v; with auto-hide the delay shows %v", widget.IsEnabled(icon), delay.Visible())
+	if !widget.IsEnabled(icon.widget()) || !delay.root.Visible() {
+		t.Errorf("with the dock on the icon size is enabled %v; with auto-hide the delay shows %v", widget.IsEnabled(icon.widget()), delay.root.Visible())
 	}
 	setRow(t, p, "dock.hover-zoom", false)
-	if zoom.Visible() {
+	if zoom.root.Visible() {
 		t.Error("the zoom size shows with hover zoom off")
 	}
 }
@@ -173,20 +173,20 @@ func TestADurationReadsInWholeMilliseconds(t *testing.T) {
 func TestDurationsAreSlidersThatKeepALongerValue(t *testing.T) {
 	k := testKit(t, "animations:\n  duration: 5000\n  ui-duration: 150\ndock:\n  enabled: true\n  auto-hide: true\n")
 	motion := layoutPage(t, k, "motion")
-	long, ok := rowOf(t, motion, "animations.duration").ctl.(*softRange)
+	long, ok := partAt[*softRange](rowOf(t, motion, "animations.duration").ctl.widget())
 	if !ok {
 		t.Fatalf("the animation duration is a %T", rowOf(t, motion, "animations.duration").ctl)
 	}
-	if got, end := long.number.Value(), long.Knob.Value(); got != 5000 || end != animationSliderMS {
+	if got, end := long.number.root.Value(), long.root.Knob.Value(); got != 5000 || end != animationSliderMS {
 		t.Errorf("5 s reads %v in the number and %v on the slider", got, end)
 	}
-	short := rowOf(t, motion, "animations.ui-duration").ctl.(*softRange)
-	short.OnCommit(300)
+	short := mustPartAt[*softRange](rowOf(t, motion, "animations.ui-duration").ctl.widget())
+	short.root.OnCommit(300)
 	if got := k.store.value("animations.ui-duration"); got != int64(300) {
 		t.Errorf("sliding the UI duration to 300 ms stored %v", got)
 	}
 	dock := layoutPage(t, k, "dock")
-	if _, ok := rowOf(t, dock, "dock.auto-hide-delay-ms").ctl.(*softRange); !ok {
+	if _, ok := partAt[*softRange](rowOf(t, dock, "dock.auto-hide-delay-ms").ctl.widget()); !ok {
 		t.Errorf("the dock's hide delay is a %T, not a slider", rowOf(t, dock, "dock.auto-hide-delay-ms").ctl)
 	}
 }
@@ -194,7 +194,7 @@ func TestDurationsAreSlidersThatKeepALongerValue(t *testing.T) {
 func speedCards(t *testing.T, configYAML string) (*kit, *choiceCards) {
 	t.Helper()
 	k := testKit(t, configYAML)
-	return k, fieldControl(k, k.store, speedRow()).(*choiceCards)
+	return k, mustPartAt[*choiceCards](fieldControl(k, k.store, speedRow()).widget())
 }
 
 func TestASpeedSetsTheThreeDurationsTogether(t *testing.T) {
@@ -233,14 +233,14 @@ func TestTheMotionRowsRestWhileAnimationsAreOff(t *testing.T) {
 	p := layoutPage(t, k, "motion")
 	speed := p.rows[slices.IndexFunc(p.rows, func(r *fieldRow) bool { return r.action && r.path == "animations.duration" })]
 	transition, exact := rowOf(t, p, "animations.transition"), rowOf(t, p, "animations.duration")
-	if widget.IsEnabled(speed) || widget.IsEnabled(transition) || widget.IsEnabled(exact) {
-		t.Fatalf("with animations off the speed is enabled %v, the transition %v, the duration %v", widget.IsEnabled(speed), widget.IsEnabled(transition), widget.IsEnabled(exact))
+	if widget.IsEnabled(speed.widget()) || widget.IsEnabled(transition.widget()) || widget.IsEnabled(exact.widget()) {
+		t.Fatalf("with animations off the speed is enabled %v, the transition %v, the duration %v", widget.IsEnabled(speed.widget()), widget.IsEnabled(transition.widget()), widget.IsEnabled(exact.widget()))
 	}
-	if !widget.IsEnabled(rowOf(t, p, "animations.reduced-motion")) {
+	if !widget.IsEnabled(rowOf(t, p, "animations.reduced-motion").widget()) {
 		t.Error("reduce motion rests with the animations it is about")
 	}
 	setRow(t, p, "animations.enabled", true)
-	if !widget.IsEnabled(speed) || !widget.IsEnabled(transition) {
+	if !widget.IsEnabled(speed.widget()) || !widget.IsEnabled(transition.widget()) {
 		t.Error("turning animations on left their rows disabled")
 	}
 }
@@ -287,7 +287,7 @@ func TestRowsOfAnOffFeatureFollowItsSwitch(t *testing.T) {
 	}
 	win := laidOutPage(t, "launcher:\n  sort: false\n", "launcher", sweepW)
 	for _, r := range win.page.rows {
-		if r.path == "launcher.sorting-method" && widget.IsEnabled(r) {
+		if r.path == "launcher.sorting-method" && widget.IsEnabled(r.widget()) {
 			t.Error("Sorting Method is enabled with Sort Results off")
 		}
 	}

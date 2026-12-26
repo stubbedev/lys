@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
@@ -19,7 +18,7 @@ import (
 func clearHistoryControl(t *testing.T, k *kit) *clearHistory {
 	t.Helper()
 	p := buildPage(k, launcherPage(nil))
-	return treetest.First[*clearHistory](t, p)
+	return firstPart[*clearHistory](t, p)
 }
 
 func TestClearingTheLauncherHistoryAsksThenAsksLysShell(t *testing.T) {
@@ -41,15 +40,15 @@ func TestClearingTheLauncherHistoryAsksThenAsksLysShell(t *testing.T) {
 		t.Fatalf("dialog %q modal %v cancel %q", ask.Title, ask.Modal, ask.CancelResponse)
 	}
 	ask.OnResponse(app.ResponseCancel)
-	if cleared != 0 || c.outcome.Visible() {
+	if cleared != 0 || c.outcome.root.Visible() {
 		t.Fatalf("cancelling cleared %d times", cleared)
 	}
 	ask.OnResponse(responseConfirm)
 	if cleared != 1 {
 		t.Fatalf("confirming cleared %d times, want once", cleared)
 	}
-	if !c.outcome.Visible() || c.outcome.kind == stateError || c.outcome.Text() != locale.T().Get(clearHistoryKey+"-done") {
-		t.Errorf("a cleared history shows %q (visible %v)", c.outcome.Text(), c.outcome.Visible())
+	if !c.outcome.root.Visible() || c.outcome.kind == stateError || c.outcome.Text() != locale.T().Get(clearHistoryKey+"-done") {
+		t.Errorf("a cleared history shows %q (visible %v)", c.outcome.Text(), c.outcome.root.Visible())
 	}
 }
 
@@ -62,7 +61,7 @@ func TestAFailedClearSaysWhy(t *testing.T) {
 	c.button.OnClick()
 	pickers.dialogs[0].OnResponse(responseConfirm)
 	if !failedWith(c.outcome, locale.T().Get(clearHistoryKey+"-failed"), "lys-shell is not running") {
-		t.Errorf("a failed clear shows %q over %q (visible %v)", c.outcome.Text(), c.outcome.detail.Text(), c.outcome.Visible())
+		t.Errorf("a failed clear shows %q over %q (visible %v)", c.outcome.Text(), c.outcome.detail.Text(), c.outcome.root.Visible())
 	}
 	if !c.button.Enabled() {
 		t.Error("after a failed clear the button stays disabled")

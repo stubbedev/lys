@@ -30,7 +30,7 @@ func sleepSelectBlocked(t *testing.T, yaml string, can map[string]string, blocke
 	if yaml != "" {
 		k.store = testStore(t, yaml)
 	}
-	c, ok := fieldControl(k, k.store, pageRow(t, "idle", "idle.suspend-action")).(*sleepAction)
+	c, ok := partAt[*sleepAction](fieldControl(k, k.store, pageRow(t, "idle", "idle.suspend-action")).widget())
 	if !ok {
 		t.Fatal("the sleep action is not the sleep action list")
 	}
@@ -48,19 +48,19 @@ func TestASleepModeTheSystemCannotDoIsOfferedAsUnavailable(t *testing.T) {
 	if got := c.pick.pick.Items()[slices.Index(c.variants, "suspend")]; got != c.labels[slices.Index(c.variants, "suspend")] {
 		t.Fatalf("suspend reads %q", got)
 	}
-	if c.problem.Visible() || c.does.Text() != tr.Get("settings-sleep-detail-auto-hibernates") {
-		t.Fatalf("the default auto shows problem %v, detail %q", c.problem.Visible(), c.does.Text())
+	if c.problem.root.Visible() || c.does.Text() != tr.Get("settings-sleep-detail-auto-hibernates") {
+		t.Fatalf("the default auto shows problem %v, detail %q", c.problem.root.Visible(), c.does.Text())
 	}
 	pickChoice(c.pick.pick, hibernate)
 	if v := k.store.value("idle.suspend-action"); v != "auto" {
 		t.Fatalf("an unavailable hibernate was stored: %v", v)
 	}
-	if want := tr.Get("settings-sleep-reason-unsupported", i18n.Str("action", c.labels[hibernate])); !c.problem.Visible() || c.problem.Text() != want {
+	if want := tr.Get("settings-sleep-reason-unsupported", i18n.Str("action", c.labels[hibernate])); !c.problem.root.Visible() || c.problem.Text() != want {
 		t.Fatalf("refusing hibernate says %q", c.problem.Text())
 	}
 	pickChoice(c.pick.pick, slices.Index(c.variants, "suspend-then-hibernate"))
-	if v := k.store.value("idle.suspend-action"); v != "suspend-then-hibernate" || c.problem.Visible() {
-		t.Fatalf("an available mode stored %v, problem shown %v", v, c.problem.Visible())
+	if v := k.store.value("idle.suspend-action"); v != "suspend-then-hibernate" || c.problem.root.Visible() {
+		t.Fatalf("an available mode stored %v, problem shown %v", v, c.problem.root.Visible())
 	}
 }
 
@@ -77,8 +77,8 @@ func TestAStoredSleepModeTheSystemRefusesSaysWhy(t *testing.T) {
 
 func TestWithoutLogindEverySleepModeStaysSelectableAndTheReasonShows(t *testing.T) {
 	_, c, _ := sleepSelect(t, "", map[string]string{"CanSuspend": "perhaps"})
-	if c.unknown == nil || c.problem.Text() != locale.T().Get("settings-sleep-unknown") || !strings.Contains(c.problem.detail.Text(), `answered "perhaps"`) || c.problem.TooltipText() != "" {
-		t.Fatalf("an answer logind does not give shows %q, explained %q, tooltip %q", c.problem.Text(), c.problem.detail.Text(), c.problem.TooltipText())
+	if c.unknown == nil || c.problem.Text() != locale.T().Get("settings-sleep-unknown") || !strings.Contains(c.problem.detail.Text(), `answered "perhaps"`) || c.problem.root.TooltipText() != "" {
+		t.Fatalf("an answer logind does not give shows %q, explained %q, tooltip %q", c.problem.Text(), c.problem.detail.Text(), c.problem.root.TooltipText())
 	}
 	for i, item := range c.pick.pick.Items() {
 		if item != c.labels[i] {
@@ -97,7 +97,7 @@ func TestAutoSaysWhyItOnlySuspendsWhereHibernationIsBlocked(t *testing.T) {
 	if want := tr.Get("settings-sleep-detail-auto-suspends", i18n.Str("reason", reason)); c.does.Text() != want {
 		t.Fatalf("auto without hibernation says %q, want %q", c.does.Text(), want)
 	}
-	if c.problem.Visible() {
+	if c.problem.root.Visible() {
 		t.Errorf("auto, which still suspends, shows the problem %q", c.problem.Text())
 	}
 	if !c.usable("auto") {
@@ -139,25 +139,25 @@ func TestAutoReportsAProbeItCouldNotRun(t *testing.T) {
 // the page's other choices end on.
 func TestTheSleepActionsChoiceEndsWhereThePagesOtherChoicesDo(t *testing.T) {
 	win := laidOutPage(t, "", "idle", windowWidth)
-	sleep := treetest.All[*sleepAction](win.page)
+	sleep := partsIn[*sleepAction](win.page)
 	if len(sleep) != 1 {
 		t.Fatalf("%d sleep actions on the idle page", len(sleep))
 	}
-	if treetest.Contains(sleep[0].pick, sleep[0].does) || !treetest.Contains(win.page, sleep[0].does) {
+	if treetest.Contains(sleep[0].pick.widget(), sleep[0].does.widget()) || !treetest.Contains(win.page, sleep[0].does.widget()) {
 		t.Fatal("the sleep action's lines are not its row's detail")
 	}
 	var others []*choiceControl
-	for _, c := range treetest.All[*choiceControl](win.page) {
-		if c != sleep[0].pick && shownIn(win.page, c) {
+	for _, c := range partsIn[*choiceControl](win.page) {
+		if c != sleep[0].pick && shownIn(win.page, c.widget()) {
 			others = append(others, c)
 		}
 	}
 	if len(others) == 0 {
 		t.Fatal("the idle page shows no other choice")
 	}
-	b := sleep[0].pick.Bounds()
+	b := sleep[0].pick.root.Bounds()
 	for _, o := range others {
-		if ob := o.Bounds(); ob.X+ob.W != b.X+b.W {
+		if ob := o.root.Bounds(); ob.X+ob.W != b.X+b.W {
 			t.Errorf("a choice ends at %d, the sleep action's at %d", ob.X+ob.W, b.X+b.W)
 		}
 	}

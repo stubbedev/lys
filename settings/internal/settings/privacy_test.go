@@ -115,7 +115,7 @@ func twoApps() []permissions.App {
 }
 
 func grantsByAppFooter(k *kit) *grantsList {
-	l := grantsFooter(k).(*grantsList)
+	l := mustPartAt[*grantsList](grantsFooter(k))
 	pickChoice(l.view, grantsByApp)
 	return l
 }
@@ -148,13 +148,13 @@ func TestPrivacyPageListsAndRevokesGrants(t *testing.T) {
 	pickers := &fakePickers{}
 	k.pickers = pickers
 	footer := grantsByAppFooter(k)
-	labels := strings.Join(treetest.Labels(footer), "\n")
+	labels := strings.Join(treetest.Labels(footer.widget()), "\n")
 	for _, want := range []string{"com.obsproject.Studio", "org.app", locale.T().Get("settings-privacy-table-devices") + " · camera", "Toggle recording"} {
 		if !strings.Contains(labels, want) {
 			t.Errorf("the list lacks %q:\n%s", want, labels)
 		}
 	}
-	buttons := revokeButtons(footer)
+	buttons := revokeButtons(footer.widget())
 	if len(buttons) != 3 {
 		t.Fatalf("%d revoke buttons, want one per grant", len(buttons))
 	}
@@ -166,17 +166,17 @@ func TestPrivacyPageListsAndRevokesGrants(t *testing.T) {
 		t.Errorf("the question reads %q", ask.Title)
 	}
 	pickers.respond(app.ResponseCancel)
-	if len(f.revokes) != 0 || len(revokeButtons(footer)) != 3 {
+	if len(f.revokes) != 0 || len(revokeButtons(footer.widget())) != 3 {
 		t.Fatalf("cancelling revoked %+v", f.revokes)
 	}
 	pickers.respond(responseConfirm)
 	if want := []revoked{{"org.app", permissions.Devices, "camera"}}; !slices.Equal(f.revokes, want) {
 		t.Errorf("revoked %+v, want %+v", f.revokes, want)
 	}
-	if labels := strings.Join(treetest.Labels(footer), "\n"); strings.Contains(labels, "· camera") || !strings.Contains(labels, "Toggle recording") {
+	if labels := strings.Join(treetest.Labels(footer.widget()), "\n"); strings.Contains(labels, "· camera") || !strings.Contains(labels, "Toggle recording") {
 		t.Errorf("after the revoke the list reads:\n%s", labels)
 	}
-	if len(revokeButtons(footer)) != 2 {
+	if len(revokeButtons(footer.widget())) != 2 {
 		t.Error("the revoked grant kept its button")
 	}
 	footer.close()
@@ -194,17 +194,17 @@ func TestPrivacyPageFailuresAreShown(t *testing.T) {
 	pickers := &fakePickers{}
 	k.pickers = pickers
 	footer := grantsByAppFooter(k)
-	revokeButtons(footer)[0].ClickAt(widget.Point{})
+	revokeButtons(footer.widget())[0].ClickAt(widget.Point{})
 	pickers.respond(responseConfirm)
-	labels := strings.Join(treetest.Labels(footer), "\n")
-	if st := footer.state; st.kind != stateError || st.Title() != locale.T().Get("settings-privacy-revoke-failed") || st.detail.Text() != "the store went away" || !strings.Contains(labels, "com.obsproject.Studio") {
-		t.Errorf("a failed revoke shows %v %q over %q, the list:\n%s", st.kind, st.Title(), st.detail.Text(), labels)
+	labels := strings.Join(treetest.Labels(footer.widget()), "\n")
+	if st := footer.state; st.kind != stateError || st.root.Title() != locale.T().Get("settings-privacy-revoke-failed") || st.detail.Text() != "the store went away" || !strings.Contains(labels, "com.obsproject.Studio") {
+		t.Errorf("a failed revoke shows %v %q over %q, the list:\n%s", st.kind, st.root.Title(), st.detail.Text(), labels)
 	}
 
 	serveGrants(t, k, &fakeGrants{listErr: errors.New("no permission store")})
-	unreadable := grantsFooter(k).(*grantsList)
-	if st := unreadable.state; st.kind != stateUnavailable || st.Title() != locale.T().Get("settings-privacy-unavailable") || st.detail.Text() != "no permission store" {
-		t.Errorf("an unreadable store shows %v %q over %q", st.kind, st.Title(), st.detail.Text())
+	unreadable := mustPartAt[*grantsList](grantsFooter(k))
+	if st := unreadable.state; st.kind != stateUnavailable || st.root.Title() != locale.T().Get("settings-privacy-unavailable") || st.detail.Text() != "no permission store" {
+		t.Errorf("an unreadable store shows %v %q over %q", st.kind, st.root.Title(), st.detail.Text())
 	}
 
 	serveGrants(t, k, &fakeGrants{})
@@ -240,14 +240,14 @@ func TestBackgroundAndNotificationsAreSwitchesAndTheStoreIsFollowed(t *testing.T
 	f := &fakeGrants{apps: appsWithSwitches()}
 	serveGrants(t, k, f)
 	footer := grantsByAppFooter(k)
-	switches := treetest.All[*widget.Switch](footer)
+	switches := treetest.All[*widget.Switch](footer.widget())
 	if len(switches) != 3 || !switches[0].On() || switches[1].On() {
 		t.Fatalf("%d switches, the first on %v, the second on %v", len(switches), switches[0].On(), switches[1].On())
 	}
-	if len(revokeButtons(footer)) != 1 {
-		t.Fatalf("%d revoke buttons, want only the screen share's: game mode is not lys's to revoke", len(revokeButtons(footer)))
+	if len(revokeButtons(footer.widget())) != 1 {
+		t.Fatalf("%d revoke buttons, want only the screen share's: game mode is not lys's to revoke", len(revokeButtons(footer.widget())))
 	}
-	if !slices.Contains(treetest.Labels(footer), locale.T().Get("settings-privacy-read-only")) {
+	if !slices.Contains(treetest.Labels(footer.widget()), locale.T().Get("settings-privacy-read-only")) {
 		t.Fatal("game mode is not marked as unused by lys")
 	}
 	switches[0].SetOn(false)
@@ -270,7 +270,7 @@ func TestBackgroundAndNotificationsAreSwitchesAndTheStoreIsFollowed(t *testing.T
 
 func resourceHeader(t *testing.T, root widget.Widget, key string) *settingRow {
 	t.Helper()
-	for _, it := range treetest.All[*settingRow](root) {
+	for _, it := range partsIn[*settingRow](root) {
 		if slices.Contains(treetest.Labels(it), locale.T().Get(key)) {
 			return it
 		}
@@ -286,7 +286,7 @@ func TestTheGrantsReadByResourceWithHowManyAppsHoldEach(t *testing.T) {
 		{Table: permissions.Devices, ID: "projector", Value: "no"},
 	}})
 	serveGrants(t, k, &fakeGrants{apps: apps})
-	footer := grantsFooter(k).(*grantsList)
+	footer := mustPartAt[*grantsList](grantsFooter(k))
 	tr := locale.T()
 	count := func(n int64) string { return tr.Get("settings-privacy-resource-apps", i18n.Int("count", n)) }
 	for key, want := range map[string]string{
@@ -296,29 +296,29 @@ func TestTheGrantsReadByResourceWithHowManyAppsHoldEach(t *testing.T) {
 		"settings-privacy-table-background":    count(2),
 		"settings-privacy-table-devices":       count(1),
 	} {
-		if labels := treetest.Labels(resourceHeader(t, footer, key)); !slices.Contains(labels, want) {
+		if labels := treetest.Labels(resourceHeader(t, footer.widget(), key)); !slices.Contains(labels, want) {
 			t.Errorf("%s reads %q, want %q", key, labels, want)
 		}
 	}
-	labels := treetest.Labels(footer)
+	labels := treetest.Labels(footer.widget())
 	if slices.Contains(labels, tr.Get("settings-privacy-table-wallpaper")) || slices.Contains(labels, "org.other") {
 		t.Fatalf("collapsed, a resource no app holds is listed or an app shows:\n%s", strings.Join(labels, "\n"))
 	}
-	resourceHeader(t, footer, "settings-privacy-table-background").ClickAt(widget.Point{})
-	labels = treetest.Labels(footer)
+	resourceHeader(t, footer.widget(), "settings-privacy-table-background").ClickAt(widget.Point{})
+	labels = treetest.Labels(footer.widget())
 	at := slices.Index(labels, tr.Get("settings-privacy-table-background"))
 	if at < 0 || !slices.Contains(labels[at:], "org.app") || !slices.Contains(labels[at:], "org.other") || slices.Contains(labels, "org.cam") {
 		t.Fatalf("background open:\n%s", strings.Join(labels, "\n"))
 	}
-	if n := len(treetest.All[*widget.Switch](footer)); n != 2 {
+	if n := len(treetest.All[*widget.Switch](footer.widget())); n != 2 {
 		t.Fatalf("%d switches under background, want one per app", n)
 	}
-	resourceHeader(t, footer, "settings-privacy-table-background").ClickAt(widget.Point{})
-	if labels := treetest.Labels(footer); slices.Contains(labels, "org.other") {
+	resourceHeader(t, footer.widget(), "settings-privacy-table-background").ClickAt(widget.Point{})
+	if labels := treetest.Labels(footer.widget()); slices.Contains(labels, "org.other") {
 		t.Fatalf("closed again, background still lists its apps:\n%s", strings.Join(labels, "\n"))
 	}
-	resourceHeader(t, footer, "settings-privacy-resource-microphone").ClickAt(widget.Point{})
-	if n := len(treetest.All[*widget.Switch](footer)) + len(revokeButtons(footer)); n != 0 {
+	resourceHeader(t, footer.widget(), "settings-privacy-resource-microphone").ClickAt(widget.Point{})
+	if n := len(treetest.All[*widget.Switch](footer.widget())) + len(revokeButtons(footer.widget())); n != 0 {
 		t.Fatalf("a resource no app holds opened %d controls", n)
 	}
 }
@@ -350,7 +350,7 @@ func TestTabReachesEveryGrantSwitch(t *testing.T) {
 	w.stack.SetTransition(widget.StackNone, 0)
 	apptheme.New(cfg).Attach(w.root)
 	w.show(settingspage.PrivacyID)
-	pickChoice(treetest.First[*grantsList](t, w.page).view, grantsByApp)
+	pickChoice(firstPart[*grantsList](t, w.page).view, grantsByApp)
 	w.root.Arrange(render.Rect{W: 1400, H: 6000})
 	router := &widget.Router{Root: w.root}
 	if err := router.SetFocus(w.search); err != nil {
@@ -419,7 +419,7 @@ func TestShowingThePageListsEachTableOnceAndAHiddenOneNothing(t *testing.T) {
 		}
 		return permissions.Store{Conn: conn}, func() { _ = conn.Close() }, nil
 	}
-	footer := grantsFooter(k).(*grantsList)
+	footer := mustPartAt[*grantsList](grantsFooter(k))
 	lists, lookups := store.counts()
 	for _, table := range permissions.Tables {
 		want := 1
@@ -496,7 +496,7 @@ func TestWithoutAWindowARevokeIsRefused(t *testing.T) {
 	f := &fakeGrants{apps: twoApps()}
 	serveGrants(t, k, f)
 	footer := grantsByAppFooter(k)
-	revokeButtons(footer)[0].ClickAt(widget.Point{})
+	revokeButtons(footer.widget())[0].ClickAt(widget.Point{})
 	if st := footer.state; len(f.revokes) != 0 || st.kind != stateError || !strings.Contains(st.detail.Text(), errNoWindow.Error()) {
 		t.Fatalf("revoked %+v, the state %v %q", f.revokes, st.kind, st.detail.Text())
 	}

@@ -60,6 +60,7 @@ type ddcSwitch struct {
 
 func newDDCSwitch(k *kit, s slot[bool], scan func() i2cAccess) *ddcSwitch {
 	c := &ddcSwitch{toggle: newToggle(k, s), status: wrapped(k.label("", css.Caption, css.DimLabel))}
+	c.root.claim(c)
 	async(k, scan, func(a i2cAccess) {
 		c.access, c.known = a, true
 		c.fit()
@@ -78,7 +79,7 @@ func (c *ddcSwitch) fit() {
 		return
 	}
 	c.status.SetText(c.access.words())
-	c.SetEnabled(c.access.usable > 0 || c.On())
+	c.root.SetEnabled(c.access.usable > 0 || c.root.On())
 }
 
 func (c *ddcSwitch) refresh() {

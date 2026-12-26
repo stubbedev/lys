@@ -47,7 +47,7 @@ type pictureListing struct {
 // every path row has it, over the pictures of the picker directories as
 // a grid of tiles under the row's text.
 type wallpaperGrid struct {
-	*widget.Box
+	onBox
 	k        *kit
 	slot     slot[string]
 	path     *fileEditor
@@ -66,19 +66,20 @@ type wallpaperGrid struct {
 
 func newWallpaperGrid(k *kit, s slot[string]) *wallpaperGrid {
 	pictures, unfound := wallpaper.PicturesDir(xdg.OS)
-	g := &wallpaperGrid{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s, pictures: pictures, unfound: unfound}
-	g.AddClass("wallpaper-grid")
+	g := &wallpaperGrid{k: k, slot: s, pictures: pictures, unfound: unfound}
+	g.root = rootBox{widget.NewBox(widget.Row, 0, 0), owned{g}}
+	g.root.AddClass("wallpaper-grid")
 	g.thumbs = newThumbCache(k, cachedThumb(thumbnail.New(thumbnail.Defaults(xdg.OS, k.mime)), k.mime), g.paintThumbs)
 	g.path = newFileEditor(k, s)
 	g.grid = widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyStart)
 	g.grid.SetAccessibleName(locale.T().Get("settings-wallpaper-grid"))
 	g.note = k.note("")
 	g.problem = k.inlineState()
-	g.Append(g.path, false)
+	g.root.Append(g.path.widget(), false)
 	g.under = gapBox(widget.Column)
 	g.under.Append(g.grid, false)
 	g.under.Append(g.note, false)
-	g.under.Append(g.problem, false)
+	g.under.Append(g.problem.widget(), false)
 	g.refresh()
 	return g
 }

@@ -91,7 +91,7 @@ func plainTextRows(t *testing.T, k *kit, be backend, rows []rowSpec, freeForm []
 		if r.editor != nil {
 			continue
 		}
-		if tx, ok := fieldControl(k, be, r).(*text); ok && tx.Echo() == widget.EchoNormal && !slices.Contains(freeForm, r.path) {
+		if tx, ok := partAt[*text](fieldControl(k, be, r).widget()); ok && tx.root.Echo() == widget.EchoNormal && !slices.Contains(freeForm, r.path) {
 			out = append(out, r.path)
 		}
 	}
@@ -191,7 +191,7 @@ func pickName(t *testing.T, p *searchPicker, name string) {
 
 func TestAListedValueIsOfferedAndPickingItWritesExactlyIt(t *testing.T) {
 	k := testKit(t, "")
-	c := shellControl(t, k, "launcher.icon-theme").(*choiceEditor)
+	c := mustPartAt[*choiceEditor](shellControl(t, k, "launcher.icon-theme").widget())
 	p := openChoices(t, k, c)
 	if !slices.Equal(p.all, []string{"", "Adwaita", "Papirus"}) {
 		t.Fatalf("offered %q", p.all)
@@ -200,16 +200,16 @@ func TestAListedValueIsOfferedAndPickingItWritesExactlyIt(t *testing.T) {
 	if v := k.store.value("launcher.icon-theme"); v != "Papirus" {
 		t.Fatalf("%v", v)
 	}
-	if c.entry.Text() != "Papirus" || c.unknown.Visible() {
-		t.Fatalf("shows %q, unknown %v", c.entry.Text(), c.unknown.Visible())
+	if c.entry.root.Text() != "Papirus" || c.unknown.Visible() {
+		t.Fatalf("shows %q, unknown %v", c.entry.root.Text(), c.unknown.Visible())
 	}
 	p = openChoices(t, k, c)
 	p.pick(t, "")
 	if v := k.store.value("launcher.icon-theme"); v != "" {
 		t.Fatalf("the default entry wrote %v", v)
 	}
-	if c.entry.Placeholder() != locale.T().Get("settings-choice-default") {
-		t.Fatalf("placeholder %q", c.entry.Placeholder())
+	if c.entry.root.Placeholder() != locale.T().Get("settings-choice-default") {
+		t.Fatalf("placeholder %q", c.entry.root.Placeholder())
 	}
 }
 
@@ -218,9 +218,9 @@ func TestAValueOutsideTheListIsKeptAndMarkedUnknown(t *testing.T) {
 	if err := k.store.set("launcher.icon-theme", "Uninstalled"); err != nil {
 		t.Fatal(err)
 	}
-	c := shellControl(t, k, "launcher.icon-theme").(*choiceEditor)
-	if c.entry.Text() != "Uninstalled" || !c.unknown.Visible() {
-		t.Fatalf("shows %q, unknown %v", c.entry.Text(), c.unknown.Visible())
+	c := mustPartAt[*choiceEditor](shellControl(t, k, "launcher.icon-theme").widget())
+	if c.entry.root.Text() != "Uninstalled" || !c.unknown.Visible() {
+		t.Fatalf("shows %q, unknown %v", c.entry.root.Text(), c.unknown.Visible())
 	}
 	p := openChoices(t, k, c)
 	if !slices.Contains(p.all, "Uninstalled") {
@@ -246,7 +246,7 @@ func TestAKeptValueListsDirectlyAfterTheSpecialValues(t *testing.T) {
 	if err := k.store.set(path, "ppp9"); err != nil {
 		t.Fatal(err)
 	}
-	c := shellControl(t, k, path).(*choiceEditor)
+	c := mustPartAt[*choiceEditor](shellControl(t, k, path).widget())
 	p := openChoices(t, k, c)
 	labels := treetest.Labels(p.cmd)
 	order := []string{specialLabel("auto"), locale.T().Get("settings-choice-unknown"), "ppp9", "eth0", "wlan0"}
@@ -270,14 +270,14 @@ func TestAKeptValueListsDirectlyAfterTheSpecialValues(t *testing.T) {
 func TestAnEmptyListStillKeepsTypesAndClears(t *testing.T) {
 	k := testKit(t, "")
 	k.lists["IconTheme"] = func() []choice { return nil }
-	c := shellControl(t, k, "launcher.icon-theme").(*choiceEditor)
+	c := mustPartAt[*choiceEditor](shellControl(t, k, "launcher.icon-theme").widget())
 	p := openChoices(t, k, c)
 	if !slices.Equal(p.all, []string{""}) {
 		t.Fatalf("offered %q", p.all)
 	}
-	c.entry.SelectAll()
-	c.entry.Insert("Mine")
-	c.entry.KeyAction(widget.KeyEnter, 0)
+	c.entry.root.SelectAll()
+	c.entry.root.Insert("Mine")
+	c.entry.root.KeyAction(widget.KeyEnter, 0)
 	if v := k.store.value("launcher.icon-theme"); v != "Mine" {
 		t.Fatalf("custom entry wrote %v", v)
 	}
@@ -304,10 +304,10 @@ func TestSpecialValuesComeFirstWithTheirLabels(t *testing.T) {
 		"login.greeter.screen-reader": {"", "orca", "foot", "ssh", "xdg-open"},
 	} {
 		ctl := shellControl(t, k, path)
-		if levelled, ok := ctl.(*levelledDevice); ok {
+		if levelled, ok := partAt[*levelledDevice](ctl.widget()); ok {
 			ctl = levelled.pick
 		}
-		p := openChoices(t, k, ctl.(*choiceEditor))
+		p := openChoices(t, k, mustPartAt[*choiceEditor](ctl.widget()))
 		if !slices.Equal(p.all, want) {
 			t.Errorf("%s offers %q, want %q", path, p.all, want)
 		}
@@ -320,7 +320,7 @@ func TestSpecialValuesComeFirstWithTheirLabels(t *testing.T) {
 func TestAProgramIsAListedNameOrAPath(t *testing.T) {
 	k := testKit(t, "")
 	const path = "login.greeter.screen-reader"
-	c := shellControl(t, k, path).(*choiceEditor)
+	c := mustPartAt[*choiceEditor](shellControl(t, k, path).widget())
 	for value, unknown := range map[string]bool{"ssh": false, "/opt/bin/ssh": false, "not-installed": true} {
 		if err := k.store.set(path, value); err != nil {
 			t.Fatal(err)
@@ -339,7 +339,7 @@ func TestTheLauncherCommandsOfferWhatIsInstalledForThem(t *testing.T) {
 		"launcher.drun.url-launcher":   {"firefox"},
 		"launcher.filebrowser.command": {"nautilus"},
 	} {
-		c, ok := fieldControl(k, k.store, pageRow(t, "launcher-modes", path)).(*choiceEditor)
+		c, ok := partAt[*choiceEditor](fieldControl(k, k.store, pageRow(t, "launcher-modes", path)).widget())
 		if !ok {
 			t.Fatalf("%s is not picked from a list", path)
 		}
@@ -365,7 +365,7 @@ func TestTheLauncherCommandsOfferWhatIsInstalledForThem(t *testing.T) {
 func TestACommandOffersItsDefaultAndAcceptsAnyCommand(t *testing.T) {
 	k := testKit(t, "")
 	const path = "modules.power.suspend-command"
-	c := shellControl(t, k, path).(*choiceEditor)
+	c := mustPartAt[*choiceEditor](shellControl(t, k, path).widget())
 	p := openChoices(t, k, c)
 	if !slices.Equal(p.all, []string{":suspend"}) {
 		t.Fatalf("offered %q, want the built-in alone", p.all)
@@ -377,9 +377,9 @@ func TestACommandOffersItsDefaultAndAcceptsAnyCommand(t *testing.T) {
 	if v := k.store.value(path); v != ":suspend" {
 		t.Fatalf("%v", v)
 	}
-	c.entry.SelectAll()
-	c.entry.Insert("my-suspend --now")
-	c.entry.KeyAction(widget.KeyEnter, 0)
+	c.entry.root.SelectAll()
+	c.entry.root.Insert("my-suspend --now")
+	c.entry.root.KeyAction(widget.KeyEnter, 0)
 	if v := k.store.value(path); v != "my-suspend --now" || c.unknown.Visible() {
 		t.Fatalf("custom %v, unknown %v", v, c.unknown.Visible())
 	}
@@ -400,7 +400,7 @@ func TestEveryPowerBuiltinIsAMessage(t *testing.T) {
 
 func TestTheBitwardenServerOffersTheHostedRegions(t *testing.T) {
 	k := testKit(t, "")
-	c := shellControl(t, k, "modules.bitwarden.server").(*choiceEditor)
+	c := mustPartAt[*choiceEditor](shellControl(t, k, "modules.bitwarden.server").widget())
 	p := openChoices(t, k, c)
 	if !slices.Equal(p.all, bitwardenServers) {
 		t.Fatalf("offered %q", p.all)
@@ -415,7 +415,7 @@ func TestADirectoryRowPicksAFolder(t *testing.T) {
 	k := testKit(t, "")
 	f := &fakePickers{}
 	k.pickers = f
-	c := shellControl(t, k, "modules.screenshot.output-directory").(*fileEditor)
+	c := mustPartAt[*fileEditor](shellControl(t, k, "modules.screenshot.output-directory").widget())
 	c.browse.ClickAt(widget.Point{})
 	if f.folderFn == nil || f.fileFn != nil {
 		t.Fatal("the browse button did not ask for a folder")
@@ -424,8 +424,8 @@ func TestADirectoryRowPicksAFolder(t *testing.T) {
 	if v := k.store.value("modules.screenshot.output-directory"); v != "/home/me/Shots" {
 		t.Fatalf("%v", v)
 	}
-	if c.entry.Placeholder() != locale.T().Get("settings-folder-path-placeholder") {
-		t.Fatalf("placeholder %q", c.entry.Placeholder())
+	if c.entry.root.Placeholder() != locale.T().Get("settings-folder-path-placeholder") {
+		t.Fatalf("placeholder %q", c.entry.root.Placeholder())
 	}
 	file := newFileEditor(k, slotAt[string](k.store, "login.background-image"))
 	file.browse.ClickAt(widget.Point{})
@@ -451,7 +451,7 @@ func TestEveryDirectoryRowOnAPagePicksAFolder(t *testing.T) {
 					seen++
 					f := &fakePickers{}
 					k.pickers = f
-					c, ok := fieldControl(k, k.store, r).(*fileEditor)
+					c, ok := partAt[*fileEditor](fieldControl(k, k.store, r).widget())
 					if !ok {
 						t.Errorf("%s on %s: a directory row without a path editor", r.path, p.id)
 						continue
@@ -510,16 +510,16 @@ func pageRow(t *testing.T, page, path string) rowSpec {
 func TestASecretIsMasked(t *testing.T) {
 	k := testKit(t, "")
 	const path = "modules.weather.weatherapi-key"
-	c := shellControl(t, k, path).(*text)
-	if c.Echo() != widget.EchoPassword {
+	c := mustPartAt[*text](shellControl(t, k, path).widget())
+	if c.root.Echo() != widget.EchoPassword {
 		t.Fatal("a secret shows in clear text")
 	}
-	c.Insert("s3cret")
-	c.KeyAction(widget.KeyEnter, 0)
+	c.root.Insert("s3cret")
+	c.root.KeyAction(widget.KeyEnter, 0)
 	if v := k.store.value(path); v != "s3cret" {
 		t.Fatalf("%v", v)
 	}
-	if plain := shellControl(t, k, "modules.screenshot.label").(*text); plain.Echo() != widget.EchoNormal {
+	if plain := mustPartAt[*text](shellControl(t, k, "modules.screenshot.label").widget()); plain.root.Echo() != widget.EchoNormal {
 		t.Fatal("a free-form row is masked")
 	}
 }
@@ -527,7 +527,7 @@ func TestASecretIsMasked(t *testing.T) {
 func TestAStrftimeFieldOffersPresetsWithAPreview(t *testing.T) {
 	k := testKit(t, "")
 	const path = "login.clock-format"
-	b := shellControl(t, k, path).(*labelBuilder)
+	b := mustPartAt[*labelBuilder](shellControl(t, k, path).widget())
 	current, _ := k.store.value(path).(string)
 	f, err := config.ParseStrftimeFormat(current)
 	if err != nil {
@@ -538,17 +538,17 @@ func TestAStrftimeFieldOffersPresetsWithAPreview(t *testing.T) {
 	}
 	fp := &fakePickers{}
 	k.pickers = fp
-	b.add.ClickAt(widget.Point{})
-	if !slices.Contains(b.picker.all, "%Y-%m-%d") {
-		t.Fatalf("offered %q", b.picker.all)
+	b.parts.add.ClickAt(widget.Point{})
+	if !slices.Contains(b.parts.picker.all, "%Y-%m-%d") {
+		t.Fatalf("offered %q", b.parts.picker.all)
 	}
-	pickName(t, b.picker, "%Y-%m-%d")
+	pickName(t, b.parts.picker, "%Y-%m-%d")
 	if v := k.store.value(path); v != "%Y-%m-%d" || !strings.Contains(b.preview.Text(), "2026-03-14") {
 		t.Fatalf("%v, preview %q", v, b.preview.Text())
 	}
 	c := b.raw
-	c.entry.SelectAll()
-	c.entry.Insert("%Q")
+	c.entry.root.SelectAll()
+	c.entry.root.Insert("%Q")
 	if want := locale.T().Get("settings-format-invalid"); c.preview.Text() != want || c.preview.sample.Visible() || c.preview.invalid.detail.Text() == "" || c.preview.invalid.reveal.open {
 		t.Fatalf("a bad pattern previews %q, want %q with the error %q in the closed detail", c.preview.Text(), want, c.preview.invalid.detail.Text())
 	}
@@ -564,15 +564,15 @@ func TestAFormatFieldInsertsItsPlaceholdersWithAPreview(t *testing.T) {
 	if len(ps) == 0 {
 		t.Fatal("lys-shell declares no placeholders")
 	}
-	c := shellControl(t, k, path).(*labelBuilder).raw
+	c := mustPartAt[*labelBuilder](shellControl(t, k, path).widget()).raw
 	fp := &fakePickers{}
 	k.pickers = fp
 	c.open.ClickAt(widget.Point{})
 	if !slices.Equal(c.picker.all, []string{ps[0].Token}) {
 		t.Fatalf("offered %q", c.picker.all)
 	}
-	c.entry.SelectAll()
-	c.entry.Insert("Bat ")
+	c.entry.root.SelectAll()
+	c.entry.root.Insert("Bat ")
 	pickName(t, c.picker, ps[0].Token)
 	if v := k.store.value(path); v != "Bat "+ps[0].Token {
 		t.Fatalf("%v", v)
@@ -636,13 +636,13 @@ func TestAChoiceOfTextIsOneCombobox(t *testing.T) {
 		"gpu":                            fieldControl(k, w, wmField("gpu")),
 		"modules.recorder.replay.output": fieldControl(k, k.store, pageRow(t, "recorder", "modules.recorder.replay.output")),
 	} {
-		c, ok := ctl.(*choiceEditor)
+		c, ok := partAt[*choiceEditor](ctl.widget())
 		if !ok {
 			t.Errorf("%s takes %T, want a choice of text", path, ctl)
 			continue
 		}
 		focusable, buttons := 0, 0
-		treetest.Walk(c, func(x widget.Widget) {
+		treetest.Walk(c.widget(), func(x widget.Widget) {
 			if widget.Describe(x).Focusable {
 				focusable++
 			}
@@ -650,7 +650,7 @@ func TestAChoiceOfTextIsOneCombobox(t *testing.T) {
 				buttons++
 			}
 		})
-		combos := treetest.All[*widget.ComboboxEntry](c)
+		combos := treetest.All[*widget.ComboboxEntry](c.widget())
 		if focusable != 1 || buttons != 0 || len(combos) != 1 || widget.RoleOf(combos[0]) != widget.RoleComboBox {
 			t.Errorf("%s: %d focus stops, %d buttons, %d comboboxes; want one combobox and nothing beside it", path, focusable, buttons, len(combos))
 		}
@@ -671,30 +671,30 @@ func TestALauncherTemplatePreviewDropsTheBracketsOfItsOptionalParts(t *testing.T
 func TestTheScreenReaderReadsByItsNameAndIsMarkedWhenNotInstalled(t *testing.T) {
 	k := testKit(t, "")
 	path := "login.greeter.screen-reader"
-	c := shellControl(t, k, path, screenReaderRow).(*choiceEditor)
-	if c.entry.Text() != "Orca" || !c.unknown.Visible() {
-		t.Fatalf("an uninstalled orca shows %q, not found %v", c.entry.Text(), c.unknown.Visible())
+	c := mustPartAt[*choiceEditor](shellControl(t, k, path, screenReaderRow).widget())
+	if c.entry.root.Text() != "Orca" || !c.unknown.Visible() {
+		t.Fatalf("an uninstalled orca shows %q, not found %v", c.entry.root.Text(), c.unknown.Visible())
 	}
 
 	k.lists["Program"] = fixed("foot", "orca")
-	c = shellControl(t, k, path, screenReaderRow).(*choiceEditor)
-	if c.entry.Text() != "Orca" || c.unknown.Visible() {
-		t.Fatalf("an installed orca shows %q, not found %v", c.entry.Text(), c.unknown.Visible())
+	c = mustPartAt[*choiceEditor](shellControl(t, k, path, screenReaderRow).widget())
+	if c.entry.root.Text() != "Orca" || c.unknown.Visible() {
+		t.Fatalf("an installed orca shows %q, not found %v", c.entry.root.Text(), c.unknown.Visible())
 	}
 	p := openChoices(t, k, c)
 	if !slices.Contains(p.all, "orca") || slices.Contains(p.all, "foot") {
 		t.Fatalf("offered %q, want the screen readers alone", p.all)
 	}
-	c.entry.SelectAll()
-	c.entry.Insert("/opt/reader")
-	c.entry.KeyAction(widget.KeyEnter, 0)
+	c.entry.root.SelectAll()
+	c.entry.root.Insert("/opt/reader")
+	c.entry.root.KeyAction(widget.KeyEnter, 0)
 	if v := k.store.value(path); v != "/opt/reader" || c.unknown.Visible() {
 		t.Fatalf("a path wrote %v, not found %v", v, c.unknown.Visible())
 	}
 	p = openChoices(t, k, c)
 	p.pick(t, "orca")
-	if v := k.store.value(path); v != "orca" || c.entry.Text() != "Orca" {
-		t.Fatalf("picking Orca wrote %v and shows %q", v, c.entry.Text())
+	if v := k.store.value(path); v != "orca" || c.entry.root.Text() != "Orca" {
+		t.Fatalf("picking Orca wrote %v and shows %q", v, c.entry.root.Text())
 	}
 }
 
@@ -709,18 +709,18 @@ func TestEmptyFieldsSayWhatTheyTake(t *testing.T) {
 		"modules.bitwarden.email":  shelllocale.T("dropdown-bitwarden-email-placeholder"),
 	} {
 		page := strings.Split(path, ".")[1]
-		c, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*text)
-		if !ok || c.Text() != "" || c.Placeholder() != want || want == "" {
-			t.Errorf("%s: a %T reading %q, placeholder %q, want %q", path, c, c.Text(), c.Placeholder(), want)
+		c, ok := partAt[*text](fieldControl(k, k.store, pageRow(t, page, path)).widget())
+		if !ok || c.root.Text() != "" || c.root.Placeholder() != want || want == "" {
+			t.Errorf("%s: a %T reading %q, placeholder %q, want %q", path, c, c.root.Text(), c.root.Placeholder(), want)
 		}
 	}
-	installers := fieldControl(k, k.store, pageRow(t, "privacy", "portal.dynamic-launcher.install-token-apps")).(*listEditor[string])
+	installers := mustPartAt[*listEditor[string]](fieldControl(k, k.store, pageRow(t, "privacy", "portal.dynamic-launcher.install-token-apps")).widget())
 	installers.appendRow("")
-	if got := installers.items[0].(textItem).Placeholder(); got != tr.Get("settings-portal-installer-placeholder") {
+	if got := mustPartAt[*textItem](installers.items[0].widget()).root.Placeholder(); got != tr.Get("settings-portal-installer-placeholder") {
 		t.Errorf("a new trusted installer's entry says %q", got)
 	}
 	for _, path := range []string{"modules.bitwarden.network-folder", "modules.bitwarden.portal-folder"} {
-		c := fieldControl(k, k.store, pageRow(t, "bitwarden", path)).(*choiceEditor)
+		c := mustPartAt[*choiceEditor](fieldControl(k, k.store, pageRow(t, "bitwarden", path)).widget())
 		if got := c.combo.Entry().Placeholder(); c.slot.shown() != "" || got != tr.Get("settings-choice-none") {
 			t.Errorf("%s empty reads %q, want None", path, got)
 		}

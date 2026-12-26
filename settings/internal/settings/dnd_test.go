@@ -64,15 +64,15 @@ func dndStatusOf(status dndStatus, at string) string {
 func TestTheDoNotDisturbSwitchShowsAndSetsTheShellsState(t *testing.T) {
 	f := &fakeDND{state: dndState{Reason: notificationsipc.FocusOff}}
 	p := dndPanelOf(t, f)
-	if p.toggle.On() || !p.toggle.Enabled() || p.Description() != dndStatusOf(dndOff, "") {
-		t.Fatalf("off reads on %v enabled %v %q", p.toggle.On(), p.toggle.Enabled(), p.Description())
+	if p.toggle.On() || !p.toggle.Enabled() || p.root.Description() != dndStatusOf(dndOff, "") {
+		t.Fatalf("off reads on %v enabled %v %q", p.toggle.On(), p.toggle.Enabled(), p.root.Description())
 	}
 	p.toggle.SetOn(true)
 	if len(f.sets) != 1 || !f.sets[0] {
 		t.Fatalf("switching on asked lys-shell for %v", f.sets)
 	}
-	if !p.toggle.On() || p.Description() != dndStatusOf(dndManual, "") || p.status.Visible() {
-		t.Fatalf("after switching On: on %v %q, problem %q", p.toggle.On(), p.Description(), p.status.Text())
+	if !p.toggle.On() || p.root.Description() != dndStatusOf(dndManual, "") || p.status.root.Visible() {
+		t.Fatalf("after switching On: on %v %q, problem %q", p.toggle.On(), p.root.Description(), p.status.Text())
 	}
 	p.close()
 	if !f.closed {
@@ -85,7 +85,7 @@ func TestARefusedDoNotDisturbSwitchSaysSoAndKeepsTheState(t *testing.T) {
 	p := dndPanelOf(t, f)
 	p.toggle.SetOn(true)
 	if p.status.kind != stateError || p.status.Text() != locale.T().Get("settings-dnd-refused") || p.toggle.On() {
-		t.Fatalf("a refusal shows %q (%v), switch on %v", p.status.Text(), p.status.Visible(), p.toggle.On())
+		t.Fatalf("a refusal shows %q (%v), switch on %v", p.status.Text(), p.status.root.Visible(), p.toggle.On())
 	}
 }
 
@@ -93,8 +93,8 @@ func TestWithoutLysShellTheDoNotDisturbSwitchStaysOff(t *testing.T) {
 	k := testKit(t, "")
 	p := newDNDPanel(k)
 	want := locale.T().Get("settings-dnd-unavailable")
-	if p.toggle.Enabled() || p.status.kind != stateUnavailable || p.status.Text() != want || p.status.detail.Text() != "no lys-shell in the tests" || p.TooltipText() != "" {
-		t.Fatalf("without lys-shell the switch is enabled %v, says %v %q over %q, tooltip %q", p.toggle.Enabled(), p.status.kind, p.status.Text(), p.status.detail.Text(), p.TooltipText())
+	if p.toggle.Enabled() || p.status.kind != stateUnavailable || p.status.Text() != want || p.status.detail.Text() != "no lys-shell in the tests" || p.root.TooltipText() != "" {
+		t.Fatalf("without lys-shell the switch is enabled %v, says %v %q over %q, tooltip %q", p.toggle.Enabled(), p.status.kind, p.status.Text(), p.status.detail.Text(), p.root.TooltipText())
 	}
 	p.toggle.SetOn(true)
 }
@@ -138,13 +138,13 @@ func TestASwitchWhoseTimeCannotBeShownSaysWhy(t *testing.T) {
 	spec.words = func(*kit, dndState) (string, error) { return "Off until 22:00", unclocked }
 	p := newShellSwitch(k, spec)
 	t.Cleanup(p.close)
-	if p.Description() != "Off until 22:00" {
-		t.Errorf("the description reads %q", p.Description())
+	if p.root.Description() != "Off until 22:00" {
+		t.Errorf("the description reads %q", p.root.Description())
 	}
 	wantClosedFailure(t, "the switch with an unshown time", p.status.stateParts, p.status.Text(), locale.T().Get("settings-clock-format-unread"), "unknown directive")
 	unclocked = nil
 	p.configChanged()
-	if p.status.Visible() {
+	if p.status.root.Visible() {
 		t.Errorf("with the time shown again the status says %q", p.status.Text())
 	}
 }

@@ -37,7 +37,7 @@ const (
 // custom command whose entry follows the menu and writes as it is
 // typed.
 type actionEditor struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slot    slot[string]
 	menu    commandMenu
@@ -54,7 +54,8 @@ func newActionEditor(k *kit, s slot[string], choices []actionChoice) *actionEdit
 }
 
 func newCommandMenu(k *kit, s slot[string], choices []actionChoice, menu commandMenu) *actionEditor {
-	c := &actionEditor{Box: gapBox(widget.Column), k: k, slot: s, menu: menu, choices: choices}
+	c := &actionEditor{k: k, slot: s, menu: menu, choices: choices}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	t := locale.T()
 	labels := make([]string, 0, len(choices)+1)
 	for _, ch := range choices {
@@ -72,10 +73,10 @@ func newCommandMenu(k *kit, s slot[string], choices []actionChoice, menu command
 	}
 	c.pick = newCustomDropdown(k, labels, t.Get("settings-action-custom"), c.entry)
 	c.pick.OnSelect = c.selected
-	c.Append(c.pick, false)
+	c.root.Append(c.pick.widget(), false)
 	if menu == clickMenu {
 		c.run = newCommandRun(k, s, "settings-command-run-empty")
-		c.Append(c.run, false)
+		c.root.Append(c.run.widget(), false)
 	}
 	command := c.command()
 	c.custom = command != "" && c.choiceIndex(command) < 0
@@ -147,7 +148,7 @@ func (c *actionEditor) refresh() {
 // showRun shows the custom command's run while custom is chosen.
 func (c *actionEditor) showRun() {
 	if c.run != nil {
-		c.run.SetVisible(c.custom)
+		c.run.root.SetVisible(c.custom)
 	}
 }
 

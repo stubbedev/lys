@@ -146,7 +146,7 @@ func TestAnActionsArgumentsArePickedFromItsForm(t *testing.T) {
 	if e.picked.Text() != "Move window left" || e.outside.Visible() {
 		t.Fatalf("the action reads %q, outside %v", e.picked.Text(), e.outside.Visible())
 	}
-	seg := treetest.First[*choiceControl](t, e.args)
+	seg := firstPart[*choiceControl](t, e.args)
 	if got := seg.pick.Items(); !slices.Equal(got, []string{"Left", "Right", "Up", "Down"}) || seg.pick.segments == nil {
 		t.Fatalf("the directions read %q", got)
 	}
@@ -156,37 +156,37 @@ func TestAnActionsArgumentsArePickedFromItsForm(t *testing.T) {
 	}
 
 	e, stored = wmActionEditorOver(t, "workspace 3")
-	n := treetest.First[*number](t, e.args)
-	if n.Value() != 3 {
-		t.Fatalf("the workspace number reads %v", n.Value())
+	n := firstPart[*number](t, e.args)
+	if n.root.Value() != 3 {
+		t.Fatalf("the workspace number reads %v", n.root.Value())
 	}
-	n.OnValueChanged(5)
+	n.root.OnValueChanged(5)
 	if *stored != "workspace 5" {
 		t.Fatalf("a new number stored %q", *stored)
 	}
-	alts := treetest.First[*choiceControl](t, e.args)
+	alts := firstPart[*choiceControl](t, e.args)
 	pickChoice(alts.pick, slices.Index(shownValues(alts), "previous"))
 	if *stored != "workspace previous" {
 		t.Fatalf("picking previous stored %q", *stored)
 	}
-	if len(treetest.All[*number](e.args)) != 0 {
+	if len(partsIn[*number](e.args)) != 0 {
 		t.Fatal("a choice without a number still shows one")
 	}
 
 	e, stored = wmActionEditorOver(t, "movetoworkspace 2")
-	toggle := treetest.First[*toggle](t, e.args)
-	if toggle.On() {
+	toggle := firstPart[*toggle](t, e.args)
+	if toggle.root.On() {
 		t.Fatal("follow shows on without the word")
 	}
-	toggle.OnChanged(true)
+	toggle.root.OnChanged(true)
 	if *stored != "movetoworkspace 2 follow" {
 		t.Fatalf("following stored %q", *stored)
 	}
 
 	e, stored = wmActionEditorOver(t, "exec foot")
-	ce := treetest.First[*choiceEditor](t, e.args)
-	if ce.combo.Action() == nil || ce.entry.Text() != "foot" {
-		t.Fatalf("the command is %q, app button %v", ce.entry.Text(), ce.combo.Action() != nil)
+	ce := firstPart[*choiceEditor](t, e.args)
+	if ce.combo.Action() == nil || ce.entry.root.Text() != "foot" {
+		t.Fatalf("the command is %q, app button %v", ce.entry.root.Text(), ce.combo.Action() != nil)
 	}
 	ce.pick("firefox --new-window")
 	if *stored != "exec firefox --new-window" {
@@ -199,17 +199,17 @@ func TestArgumentsOutsideTheirFormStayTextAndMarked(t *testing.T) {
 	if !e.outside.Visible() {
 		t.Fatal("arguments outside the form are not marked")
 	}
-	entry := treetest.First[*text](t, e.args)
-	if entry.Text() != "sideways" {
-		t.Fatalf("the arguments read %q", entry.Text())
+	entry := firstPart[*text](t, e.args)
+	if entry.root.Text() != "sideways" {
+		t.Fatalf("the arguments read %q", entry.root.Text())
 	}
-	entry.OnActivate("left")
-	if *stored != "focus left" || e.outside.Visible() || len(treetest.All[*choiceControl](e.args)) != 1 {
+	entry.root.OnActivate("left")
+	if *stored != "focus left" || e.outside.Visible() || len(partsIn[*choiceControl](e.args)) != 1 {
 		t.Fatalf("typing a form's arguments stored %q, outside %v", *stored, e.outside.Visible())
 	}
 
 	e, _ = wmActionEditorOver(t, "debug damage on")
-	if e.outside.Visible() || treetest.First[*text](t, e.args).Text() != "damage on" {
+	if e.outside.Visible() || firstPart[*text](t, e.args).root.Text() != "damage on" {
 		t.Fatal("an action whose form the editor does not build is not plain text")
 	}
 	e, _ = wmActionEditorOver(t, "kill")
@@ -228,7 +228,7 @@ func TestPickingAnActionStartsItsForm(t *testing.T) {
 		t.Fatalf("kill is offered as %+v", choices[i])
 	}
 	e.choose("focus")
-	if *stored != "focus left" || len(treetest.All[*choiceControl](e.args)) != 1 {
+	if *stored != "focus left" || len(partsIn[*choiceControl](e.args)) != 1 {
 		t.Fatalf("picking focus stored %q", *stored)
 	}
 	e.choose("workspace")

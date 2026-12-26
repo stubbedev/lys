@@ -3,7 +3,6 @@ package settings
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -39,7 +38,7 @@ func TestTheHotCornersRowDoesNotRepeatItsSection(t *testing.T) {
 		if r.path != "hot_corners.top_left" {
 			continue
 		}
-		title := titleLabel(r).Text()
+		title := titleLabel(r.widget()).Text()
 		if title == tr.Get("wm-section-hot-corners") || title != tr.Get("wm-hot-corners-corners") {
 			t.Errorf("the hot corners row reads %q", title)
 		}
@@ -92,13 +91,13 @@ func TestThePickedHotCornerFillsWithTheAccent(t *testing.T) {
 func TestTheHotCornersSideStandsOffTheScreenItsChoicesOnTheEdge(t *testing.T) {
 	k, h, _, _ := storedHotCorners(t)
 	box := widget.NewBox(widget.Column, 0, 0)
-	box.Append(h, false)
+	box.Append(h.widget(), false)
 	styledLayOut(k, box, 700)
 	screen, title, side := h.screen.Bounds(), h.title.Bounds(), h.editor.Bounds()
 	if gap := title.X - (screen.X + screen.W); gap < sectionGap() {
 		t.Errorf("the corner's name stands %dpx off the screen, want %d at least", gap, sectionGap())
 	}
-	sw := treetest.First[*wmSwitch](t, h.editor)
+	sw := firstPart[*wmSwitch](t, h.editor)
 	choice := sw.choice.Bounds()
 	if choice.X+choice.W != side.X+side.W {
 		t.Errorf("the choices end at %d, the side at %d", choice.X+choice.W, side.X+side.W)

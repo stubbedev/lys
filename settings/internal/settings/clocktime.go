@@ -81,7 +81,7 @@ func minuteChoices(step, current int) []int {
 }
 
 type clockTimeEditor struct {
-	*widget.Box
+	onBox
 	slot       slot[daytime.Time]
 	avoid      func() (daytime.Time, bool)
 	step       int
@@ -95,7 +95,8 @@ type clockTimeEditor struct {
 
 func newClockTimeEditor(k *kit, s slot[daytime.Time], name string, step int, avoid func() (daytime.Time, bool)) *clockTimeEditor {
 	t := locale.T()
-	e := &clockTimeEditor{Box: gapBox(widget.Column), slot: s, avoid: avoid, step: step, hourLabels: hourLabels(k)}
+	e := &clockTimeEditor{slot: s, avoid: avoid, step: step, hourLabels: hourLabels(k)}
+	e.root = rootBox{gapBox(widget.Column), owned{e}}
 	e.hour = widget.NewDropdown(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, -1)
 	e.hour.SetAccessibleName(t.Get("settings-clock-time-hour", i18n.Str("name", name)))
 	e.minute = widget.NewDropdown(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, -1)
@@ -107,8 +108,8 @@ func newClockTimeEditor(k *kit, s slot[daytime.Time], name string, step int, avo
 	row.AppendAligned(e.hour, false, widget.AlignCenter)
 	row.AppendAligned(k.label(":", css.DimLabel), false, widget.AlignCenter)
 	row.AppendAligned(e.minute, false, widget.AlignCenter)
-	e.Append(row, false)
-	e.Append(e.problem, false)
+	e.root.Append(row, false)
+	e.root.Append(e.problem.widget(), false)
 	e.refresh()
 	return e
 }

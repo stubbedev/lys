@@ -32,7 +32,7 @@ func hotCornersRow() rowSpec {
 }
 
 type hotCorners struct {
-	*reflow
+	onOwn[*reflow]
 	k        *kit
 	paths    []string
 	slots    []valuePlace
@@ -49,12 +49,13 @@ type hotCorners struct {
 // under them. The screen stands a section's gap off the side, so its
 // right-hand corners never touch the name.
 func newHotCorners(k *kit, paths []string, slots []valuePlace) *hotCorners {
-	h := &hotCorners{reflow: newReflow(sectionGap()), k: k, paths: paths, slots: slots}
-	h.AddClass("hot-corners")
+	h := &hotCorners{k: k, paths: paths, slots: slots}
+	h.setRoot(newReflow(sectionGap()), h)
+	h.root.AddClass("hot-corners")
 	h.screen = newCornerScreen(h)
 	h.editor = gapBox(widget.Column)
-	h.add(h.screen, false, widget.AlignStart)
-	h.add(h.editor, true, widget.AlignStart)
+	h.root.add(h.screen, false, widget.AlignStart)
+	h.root.add(h.editor, true, widget.AlignStart)
 	h.choose(0)
 	return h
 }
@@ -70,7 +71,7 @@ func (h *hotCorners) choose(i int) {
 	h.title = h.k.label(locale.T().Get(wmKey(h.paths[i])))
 	h.editor.Clear()
 	h.current = newHeadedWMSwitch(h.k, h.slots[i], wmItemFields(h.k.wm, wmObject(wmPath(h.paths[i]), "hot_corners.corner")), h.title)
-	h.editor.Append(h.current, false)
+	h.editor.Append(h.current.widget(), false)
 	h.screen.Invalidate()
 }
 

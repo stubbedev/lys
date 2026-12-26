@@ -39,7 +39,7 @@ type switchSpec[S any] struct {
 // status saying, under it, that lys-shell is being asked, or why a
 // switch or a read failed. It is a row of the card it is appended to.
 type shellSwitch[S any] struct {
-	*settingRow
+	onRow
 	k       *kit
 	spec    switchSpec[S]
 	ctl     switchControl[S]
@@ -58,13 +58,14 @@ type shellSwitch[S any] struct {
 
 func newShellSwitch[S any](k *kit, spec switchSpec[S]) *shellSwitch[S] {
 	t := locale.T()
-	p := &shellSwitch[S]{settingRow: k.row(t.Get(spec.label), ""), k: k, spec: spec, toggle: widget.NewSwitch(false), status: k.inlineState()}
+	p := &shellSwitch[S]{k: k, spec: spec, toggle: widget.NewSwitch(false), status: k.inlineState()}
+	p.setRoot(k.row(t.Get(spec.label), ""), p)
 	p.status.Loading(t.Get(spec.loading))
-	p.AddDetail(p.status)
+	p.root.AddDetail(p.status.widget())
 	p.toggle.SetAccessibleName(t.Get(spec.label))
 	p.toggle.SetEnabled(false)
 	p.toggle.OnChanged = p.switched
-	p.withControl(p.toggle)
+	p.root.withControl(p.toggle)
 	type opened struct {
 		ctl   switchControl[S]
 		state S
@@ -174,7 +175,7 @@ func (p *shellSwitch[S]) show(st S) {
 // when its time cannot be shown as the clock shows times.
 func (p *shellSwitch[S]) describe() {
 	words, err := p.spec.words(p.k, p.state)
-	p.SetDescription(words)
+	p.root.SetDescription(words)
 	switch {
 	case err != nil:
 		p.unclocked = true

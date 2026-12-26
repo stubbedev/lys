@@ -56,7 +56,7 @@ func TestTheCavaPageDrawsItsLookAndFoldsItsSmoothing(t *testing.T) {
 	k := testKit(t, "")
 	p := layoutPage(t, k, "cava")
 	for _, path := range []string{"modules.cava.style", "modules.cava.direction"} {
-		if _, ok := rowOf(t, p, path).ctl.(*choiceCards); !ok {
+		if _, ok := partAt[*choiceCards](rowOf(t, p, path).ctl.widget()); !ok {
 			t.Errorf("%s is not chosen by picture", path)
 		}
 	}
@@ -71,7 +71,7 @@ func TestTheCavaPageDrawsItsLookAndFoldsItsSmoothing(t *testing.T) {
 			}
 		}
 	}
-	fps, ok := rowOf(t, p, "modules.cava.framerate").ctl.(*presetPicker[int64])
+	fps, ok := partAt[*presetPicker[int64]](rowOf(t, p, "modules.cava.framerate").ctl.widget())
 	if !ok {
 		t.Fatal("the framerate is not chips")
 	}
@@ -89,7 +89,7 @@ func TestCavasBarLengthsReadInPixels(t *testing.T) {
 		if r.path != cavaPath+".bar-width" && r.path != cavaPath+".bar-gap" {
 			continue
 		}
-		if labels := treetest.Labels(r.ctl); !slices.Contains(labels, unitPixels.addon()) {
+		if labels := treetest.Labels(r.ctl.widget()); !slices.Contains(labels, unitPixels.addon()) {
 			t.Errorf("%s reads %q beside its number, want the pixel unit", r.path, labels)
 		}
 		checked++

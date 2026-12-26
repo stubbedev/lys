@@ -36,11 +36,11 @@ func TestKeyboardShortcutsButtonsSayWhatTheyDo(t *testing.T) {
 func TestTheBindsAddButtonsAreEvenlySpaced(t *testing.T) {
 	k, w, _, _ := wmKit(t, "binds: []\n")
 	tb := newShortcutTable(k, slotAt[[]map[string]any](w, bindsKey))
-	laidOut(tb)
+	laidOut(tb.widget())
 	tr := locale.T()
-	bind := treetest.Button(t, tb, tr.Get("settings-binds-add")).Bounds()
-	mode := treetest.Button(t, tb, tr.Get("wm-mode-add")).Bounds()
-	above := treetest.LabelReading(t, tb, tr.Get("settings-list-empty")).Bounds()
+	bind := treetest.Button(t, tb.widget(), tr.Get("settings-binds-add")).Bounds()
+	mode := treetest.Button(t, tb.widget(), tr.Get("wm-mode-add")).Bounds()
+	above := treetest.LabelReading(t, tb.widget(), tr.Get("settings-list-empty")).Bounds()
 	if over, under := bind.Y-(above.Y+above.H), mode.Y-(bind.Y+bind.H); over != under {
 		t.Errorf("the binds' add button sits %dpx under the line above and %dpx over the mode's", over, under)
 	}

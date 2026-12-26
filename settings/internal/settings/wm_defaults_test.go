@@ -34,11 +34,11 @@ func borderPicker(t *testing.T, f *fakePickers, c *borderEditor) *widget.SwatchP
 
 func TestABorderAtItsDefaultShowsTheAccentItInherits(t *testing.T) {
 	k, w, _, files := wmKit(t, "")
-	c := fieldControl(k, w, wmBorder("borders.active")).(*borderEditor)
+	c := mustPartAt[*borderEditor](fieldControl(k, w, wmBorder("borders.active")).widget())
 	if colors := c.colors.values(); !slices.Equal(colors, []string{"accent"}) {
 		t.Fatalf("shows %v, not the accent lys-wm uses", colors)
 	}
-	item := c.colors.items[0].(*colorItem)
+	item := mustPartAt[*colorItem](c.colors.items[0].widget())
 	shown := item.shown[item.drop.Selected()]
 	if shown.value != "accent" {
 		t.Errorf("the colour reads %q", shown.value)
@@ -56,7 +56,7 @@ func TestAddingABorderColourPicksAValidOneAndCancellingAddsNothing(t *testing.T)
 	k, w, fake, files := wmKit(t, "")
 	f := &fakePickers{}
 	k.pickers = f
-	c := fieldControl(k, w, wmBorder("borders.active")).(*borderEditor)
+	c := mustPartAt[*borderEditor](fieldControl(k, w, wmBorder("borders.active")).widget())
 	if p := borderPicker(t, f, c); p.Color() != desktopAccent(t, k) {
 		t.Errorf("the picker opens at %v, not the border's colour", p.Color())
 	}
@@ -85,7 +85,7 @@ func TestAddingABorderColourPicksAValidOneAndCancellingAddsNothing(t *testing.T)
 
 func TestABorderTakesNoMoreColoursThanLysWM(t *testing.T) {
 	k, w, _, _ := wmKitWith(t, "", "borders:\n  active:\n    colors: [red, blue, accent]\n    angle: 0\n")
-	c := fieldControl(k, w, wmBorder("borders.active")).(*borderEditor)
+	c := mustPartAt[*borderEditor](fieldControl(k, w, wmBorder("borders.active")).widget())
 	if c.colors.end.add.Visible() {
 		t.Fatal("+ is offered at lys-wm's most colours")
 	}
@@ -101,7 +101,7 @@ func TestARefusedBorderColourPutsTheRowBack(t *testing.T) {
 	k.pickers = f
 	row := newFieldRow(k, w, wmBorder("borders.active"))
 	k.onWMChange = row.refresh
-	c := row.ctl.(*borderEditor)
+	c := mustPartAt[*borderEditor](row.ctl.widget())
 	fake.reject = "borders.active: refused"
 	borderPicker(t, f, c).OnPicked(render.RGBA(0x44, 0x55, 0x66, 0xff))
 	if colors := c.colors.values(); !slices.Equal(colors, []string{"accent"}) {
@@ -119,7 +119,7 @@ func TestARefusedBorderColourPutsTheRowBack(t *testing.T) {
 	}
 	w.show(wmNotice{})
 	status.refresh()
-	if status.Visible() {
+	if status.root.Visible() {
 		t.Errorf("with nothing to say the status shows %q", status.Text())
 	}
 	noFile(t, files.runtime)

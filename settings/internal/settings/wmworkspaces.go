@@ -171,7 +171,7 @@ func namedItems(items []map[string]any) (map[string]any, error) {
 // its trailing one; a value of another form is kept and marked
 // until one of them is changed.
 type percentSizeEditor struct {
-	*widget.Box
+	onBox
 	slot    slot[string]
 	sides   [2]*widget.SpinButton
 	unknown *widget.Badge
@@ -182,9 +182,10 @@ var percentSizeLabels = [2]string{"wm-size-width", "wm-size-height"}
 
 func newPercentSizeEditor(k *kit, s valuePlace, _ []string) control {
 	t := locale.T()
-	c := &percentSizeEditor{Box: gapBox(widget.Row), slot: slotOf[string](s)}
+	c := &percentSizeEditor{slot: slotOf[string](s)}
+	c.root = rootBox{gapBox(widget.Row), owned{c}}
 	c.unknown = k.unknownBadge()
-	c.AppendAligned(c.unknown, false, widget.AlignCenter)
+	c.root.AppendAligned(c.unknown, false, widget.AlignCenter)
 	for i := range c.sides {
 		sb := k.spinButton(wholeSpin(1, 100))
 		name := t.Get(percentSizeLabels[i])
@@ -196,7 +197,7 @@ func newPercentSizeEditor(k *kit, s valuePlace, _ []string) control {
 		c.sides[i] = sb
 		field := k.inUnit(sb, unitPercent)
 		field.Prepend(k.label(name))
-		c.AppendAligned(field, false, widget.AlignCenter)
+		c.root.AppendAligned(field, false, widget.AlignCenter)
 	}
 	c.refresh()
 	return c

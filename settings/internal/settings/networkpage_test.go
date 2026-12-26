@@ -190,7 +190,7 @@ func TestASecuredNetworkAsksForItsPasswordAndSaysWhenItIsRefused(t *testing.T) {
 	if !slices.Equal(f.connected, []string{"Cafe"}) || !slices.Equal(f.passwords, []string{"hunter2"}) {
 		t.Fatalf("connected %q with %q", f.connected, f.passwords)
 	}
-	if !p.problem.Visible() || p.problem.Text() != locale.T().Get("settings-wifi-failed-auth") {
+	if !p.problem.root.Visible() || p.problem.Text() != locale.T().Get("settings-wifi-failed-auth") {
 		t.Errorf("a refused password reads %q", p.problem.Text())
 	}
 }
@@ -208,7 +208,7 @@ func TestAnEnterpriseNetworkSignsInWithItsEAPSettings(t *testing.T) {
 	f := homeNets()
 	_, p := netPanel(t, f)
 	clickText(t, p.nets, locale.T().Get("settings-wifi-connect"), 0)
-	if len(f.connected) != 0 || p.eap.target == nil || p.eap.target.ssid() != "Office" || !slices.Contains(treetest.All[*eapForm](p.nets), p.eap) {
+	if len(f.connected) != 0 || p.eap.target == nil || p.eap.target.ssid() != "Office" || !slices.Contains(partsIn[*eapForm](p.nets), p.eap) {
 		t.Fatalf("Connect on Office connected %q, opened the sign-in for %v", f.connected, p.eap.target)
 	}
 	if want := locale.T().Get("settings-wifi-enterprise-title", i18n.Str("name", "Office")); p.eap.head.Text() != want {
@@ -249,8 +249,8 @@ func TestAnOpenSignInHoldsItsNetworksOnlyConnectUnderAHeading(t *testing.T) {
 	if head := p.eap.head; !head.HasClass(css.Heading) || head.HasClass(css.DimLabel) {
 		t.Errorf("the sign-in's %q is styled %v, want a heading", head.Text(), head.Classes())
 	}
-	themed(k, p)
-	kids := p.eap.Children()
+	themed(k, p.widget())
+	kids := p.eap.root.Children()
 	head, first, second := p.eap.head.Bounds(), kids[1].(widget.Boundser).Bounds(), kids[2].(widget.Boundser).Bounds()
 	if under, between := first.Y-(head.Y+head.H), second.Y-(first.Y+first.H); under <= between {
 		t.Errorf("the sign-in's heading stands %dpx over its first field, fields stand %dpx apart", under, between)
@@ -300,7 +300,7 @@ func TestAHiddenEnterpriseNetworkSignsInThroughTheForm(t *testing.T) {
 func TestAirplaneModeAndWifiSwitch(t *testing.T) {
 	f := homeNets()
 	_, p := netPanel(t, f)
-	switches := treetest.All[*widget.Switch](p.status)
+	switches := treetest.All[*widget.Switch](p.status.widget())
 	if len(switches) != 2 {
 		t.Fatalf("%d switches, want airplane mode and Wi-Fi", len(switches))
 	}
@@ -311,7 +311,7 @@ func TestAirplaneModeAndWifiSwitch(t *testing.T) {
 	}
 	f.state.radios = false
 	_, p = netPanel(t, f)
-	if n := len(treetest.All[*widget.Switch](p.status)); n != 1 {
+	if n := len(treetest.All[*widget.Switch](p.status.widget())); n != 1 {
 		t.Errorf("without kill switches %d switches show", n)
 	}
 }
@@ -342,11 +342,11 @@ func TestAHiddenNetworkNeedsANameAndAPassword(t *testing.T) {
 func TestNoNetworkManagerIsSaidAndNoDeviceIsSaid(t *testing.T) {
 	k := testKit(t, "")
 	p := newNetworkPanel(k)
-	if labels := strings.Join(treetest.Labels(p.status), "|"); !strings.Contains(labels, locale.T().Get("settings-wifi-unavailable")) || p.netsSec.Visible() {
+	if labels := strings.Join(treetest.Labels(p.status.widget()), "|"); !strings.Contains(labels, locale.T().Get("settings-wifi-unavailable")) || p.netsSec.Visible() {
 		t.Fatalf("without NetworkManager the page reads %q, networks shown %v", labels, p.netsSec.Visible())
 	}
 	_, p = netPanel(t, &fakeNet{state: netState{}})
-	if labels := strings.Join(treetest.Labels(p.status), "|"); !strings.Contains(labels, locale.T().Get("settings-wifi-no-device")) || p.netsSec.Visible() {
+	if labels := strings.Join(treetest.Labels(p.status.widget()), "|"); !strings.Contains(labels, locale.T().Get("settings-wifi-no-device")) || p.netsSec.Visible() {
 		t.Errorf("without a Wi-Fi device the page reads %q, networks shown %v", labels, p.netsSec.Visible())
 	}
 }
@@ -489,7 +489,7 @@ func TestTheConnectedNetworkShowsItsSignal(t *testing.T) {
 	_, p := netPanel(t, homeNets())
 	want := locale.T().Get("settings-wifi-signal", i18n.Int("percent", 80))
 	found := false
-	for _, ic := range treetest.All[*widget.DrawingArea](p.status) {
+	for _, ic := range treetest.All[*widget.DrawingArea](p.status.widget()) {
 		found = found || ic.AccessibleName() == want
 	}
 	if !found {
@@ -498,7 +498,7 @@ func TestTheConnectedNetworkShowsItsSignal(t *testing.T) {
 	f := homeNets()
 	f.state.active = ""
 	_, p = netPanel(t, f)
-	for _, ic := range treetest.All[*widget.DrawingArea](p.status) {
+	for _, ic := range treetest.All[*widget.DrawingArea](p.status.widget()) {
 		if ic.AccessibleName() == want {
 			t.Errorf("a disconnected Wi-Fi shows the signal %q", want)
 		}
@@ -592,10 +592,10 @@ func TestAPasswordFormHasOneConnectAndStartsUnderTheTitle(t *testing.T) {
 		t.Fatal("Connect on Cafe asked no password")
 	}
 	box := widget.NewBox(widget.Column, 0, 0)
-	box.Append(p, false)
+	box.Append(p.widget(), false)
 	styledLayOut(k, box, 1000)
 	var row *settingRow
-	for _, r := range treetest.All[*settingRow](p.nets) {
+	for _, r := range partsIn[*settingRow](p.nets) {
 		if treetest.Contains(r, p.password) {
 			row = r
 		}

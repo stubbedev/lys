@@ -95,7 +95,7 @@ var terminalsSpec = appStripSpec{
 // pattern matching exactly their app ids. A pattern written by hand that no
 // list says is shown as it is and kept until it is replaced by a list.
 type swallowTerminals struct {
-	*widget.Box
+	onBox
 	slot    slot[string]
 	strip   *appStrip
 	written *widget.Box
@@ -104,7 +104,8 @@ type swallowTerminals struct {
 
 func newSwallowTerminals(k *kit, s slot[string]) *swallowTerminals {
 	t := locale.T()
-	c := &swallowTerminals{Box: gapBox(widget.Column), slot: s}
+	c := &swallowTerminals{slot: s}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	c.strip = newAppStrip(k, terminalsSpec, nil, c.write)
 	c.written = gapBox(widget.Row)
 	c.written.AddClass("swallow-terminals-pattern")
@@ -112,8 +113,8 @@ func newSwallowTerminals(k *kit, s slot[string]) *swallowTerminals {
 	c.pattern.SetTooltip(t.Get("wm-swallow-terminals-written"))
 	c.written.AppendAligned(c.pattern, true, widget.AlignCenter)
 	c.written.AppendAligned(k.secondaryButton(t.Get("wm-swallow-terminals-replace"), c.replace), false, widget.AlignCenter)
-	c.Append(c.strip, false)
-	c.Append(c.written, false)
+	c.root.Append(c.strip.widget(), false)
+	c.root.Append(c.written, false)
 	c.refresh()
 	return c
 }
@@ -137,7 +138,7 @@ func (c *swallowTerminals) refresh() {
 	pattern := c.slot.shown()
 	ids, listed := terminalIDs(pattern)
 	listed = listed || pattern == ""
-	c.strip.SetVisible(listed)
+	c.strip.root.SetVisible(listed)
 	c.written.SetVisible(!listed)
 	if listed {
 		c.strip.show(ids)

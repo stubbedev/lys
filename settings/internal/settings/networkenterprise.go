@@ -55,7 +55,7 @@ type eapPhase2 struct {
 // certificate and key, and the CA certificate or server domain the
 // server is checked against.
 type eapForm struct {
-	*widget.Box
+	onBox
 	row            *insetRow
 	p              *networkPanel
 	target         eapTarget
@@ -78,12 +78,13 @@ type eapForm struct {
 
 func newEAPForm(p *networkPanel) *eapForm {
 	k := p.k
-	f := &eapForm{Box: gapBox(widget.Column), p: p}
-	f.row = newInsetRow(f)
-	f.AddClass("network-enterprise")
+	f := &eapForm{p: p}
+	f.root = rootBox{gapBox(widget.Column), owned{f}}
+	f.row = newInsetRow(f.widget())
+	f.root.AddClass("network-enterprise")
 	f.head = wrapped(k.label("", css.Heading))
 	f.head.SetMargin(render.Insets{Bottom: widget.Current().Spacing})
-	f.Append(f.head, false)
+	f.root.Append(f.head, false)
 	methods := make([]widget.DropdownItem[network.EAPMethod], len(network.EAPMethods))
 	for i, m := range network.EAPMethods {
 		methods[i] = widget.DropdownItem[network.EAPMethod]{Label: m.String(), Value: m}
@@ -91,7 +92,7 @@ func newEAPForm(p *networkPanel) *eapForm {
 	f.method = widget.NewDropdownOf(widget.TextFace{Font: k.face, Px: k.textPx()}, methods, 0)
 	f.method.SetAccessibleName(shelllocale.T("dropdown-network-enterprise-method"))
 	f.method.OnSelect = func(int, network.EAPMethod) { f.syncMethod() }
-	f.Append(widget.NewField(k.face, shelllocale.T("dropdown-network-enterprise-method"), f.method), false)
+	f.root.Append(widget.NewField(k.face, shelllocale.T("dropdown-network-enterprise-method"), f.method), false)
 	for _, m := range network.EAPMethods {
 		if !m.UsesPassword() {
 			continue
@@ -103,17 +104,17 @@ func newEAPForm(p *networkPanel) *eapForm {
 		choice := widget.NewDropdownOf(widget.TextFace{Font: k.face, Px: k.textPx()}, items, 0)
 		choice.SetAccessibleName(shelllocale.T("dropdown-network-enterprise-phase2"))
 		field := widget.NewField(k.face, shelllocale.T("dropdown-network-enterprise-phase2"), choice)
-		f.Append(field, false)
+		f.root.Append(field, false)
 		f.phase2s = append(f.phase2s, eapPhase2{method: m, choice: choice, field: field})
 	}
 	var identityField *widget.Field
 	f.identity, identityField = f.text("dropdown-network-enterprise-identity", false)
-	f.Append(identityField, false)
+	f.root.Append(identityField, false)
 	f.anonymous, f.anonymousField = f.text("dropdown-network-enterprise-anonymous-identity", false)
 	f.anonymous.SetPlaceholder(shelllocale.T("dropdown-network-enterprise-optional"))
-	f.Append(f.anonymousField, false)
+	f.root.Append(f.anonymousField, false)
 	f.password, f.passwordField = f.text("dropdown-network-enterprise-password", true)
-	f.Append(f.passwordField, false)
+	f.root.Append(f.passwordField, false)
 	var certField, keyField, keyPasswordField *widget.Field
 	f.clientCert, certField = f.path("dropdown-network-enterprise-client-cert")
 	f.privateKey, keyField = f.path("dropdown-network-enterprise-private-key")
@@ -121,17 +122,17 @@ func newEAPForm(p *networkPanel) *eapForm {
 	f.keyPassword.SetPlaceholder(shelllocale.T("dropdown-network-enterprise-optional"))
 	f.tlsFields = []*widget.Field{certField, keyField, keyPasswordField}
 	for _, field := range f.tlsFields {
-		f.Append(field, false)
+		f.root.Append(field, false)
 	}
 	var caField, domainField *widget.Field
 	f.caCert, caField = f.path("dropdown-network-enterprise-ca-cert")
-	f.Append(caField, false)
+	f.root.Append(caField, false)
 	f.domain, domainField = f.text("dropdown-network-enterprise-domain", false)
-	f.Append(domainField, false)
+	f.root.Append(domainField, false)
 	f.problem = k.errorText("")
 	f.problem.SetVisible(false)
-	f.Append(f.problem, false)
-	f.Append(formButtons(
+	f.root.Append(f.problem, false)
+	f.root.Append(formButtons(
 		k.cancelButton(f.cancel),
 		k.primaryButton(shelllocale.T("dropdown-network-connect"), f.connect),
 	), false)

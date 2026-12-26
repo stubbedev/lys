@@ -40,7 +40,7 @@ func TestEveryPositionRowGivesEachValueItsOwnCell(t *testing.T) {
 
 func TestThePositionPickerWritesTheChosenPlace(t *testing.T) {
 	k := testKit(t, "")
-	c := fieldControl(k, k.store, field("osd.position", screenPosition)).(*positionPicker)
+	c := mustPartAt[*positionPicker](fieldControl(k, k.store, field("osd.position", screenPosition)).widget())
 	c.Arrange(render.Rect{W: positionW, H: positionH})
 	var topLeft *spot[string]
 	for _, h := range c.handles {

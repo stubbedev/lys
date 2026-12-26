@@ -21,7 +21,7 @@ import (
 
 func TestTheSharePickerOpensOnAPagePickedFromPictures(t *testing.T) {
 	k := testKit(t, "")
-	c, ok := fieldControl(k, k.store, pageRow(t, "privacy", "share-picker.default-page")).(*choiceCards)
+	c, ok := partAt[*choiceCards](fieldControl(k, k.store, pageRow(t, "privacy", "share-picker.default-page")).widget())
 	if !ok {
 		t.Fatal("the share picker's first page is not picked from pictures")
 	}
@@ -46,19 +46,19 @@ func TestOfferingToRememberIsTheRestoreCheckboxNotHidden(t *testing.T) {
 	if spec.labelKey() != "settings-share-picker-offer-restore" {
 		t.Errorf("the row reads %s", spec.labelKey())
 	}
-	c, ok := fieldControl(k, k.store, spec).(*toggle)
+	c, ok := partAt[*toggle](fieldControl(k, k.store, spec).widget())
 	if !ok {
 		t.Fatalf("the row is a %T, want a switch", fieldControl(k, k.store, spec))
 	}
-	if !c.On() {
+	if !c.root.On() {
 		t.Fatal("with the checkbox shown, offering to remember is off")
 	}
-	c.Toggle()
+	c.root.Toggle()
 	if v := k.store.value("share-picker.hide-token-restore"); v != true {
 		t.Errorf("turning the offer off stored hide-token-restore %v, want true", v)
 	}
 	k2 := testKit(t, "share-picker:\n  hide-token-restore: true\n")
-	if c := fieldControl(k2, k2.store, spec).(*toggle); c.On() {
+	if c := mustPartAt[*toggle](fieldControl(k2, k2.store, spec).widget()); c.root.On() {
 		t.Error("with the checkbox hidden, offering to remember is on")
 	}
 }
@@ -76,7 +76,7 @@ func TestThePreviewResolutionIsPickedFromVideoHeights(t *testing.T) {
 	if p.active() != len(p.presets) || !p.typed.Visible() {
 		t.Errorf("the default 640 shows chip %d, custom shown %v", p.active(), p.typed.Visible())
 	}
-	pressChip(p.ChoiceChips, 2)
+	pressChip(p.root.ChoiceChips, 2)
 	if v := k.store.value("share-picker.resize-size"); v != int64(720) {
 		t.Errorf("choosing 720p stored %v", v)
 	}
@@ -102,7 +102,7 @@ func TestThePickersGeometryIsUnderMoreOptions(t *testing.T) {
 
 func sharePickerTryButton(t *testing.T, k *kit) *tryButton {
 	t.Helper()
-	tries := treetest.All[*tryButton](buildPage(k, privacyPage(nil)))
+	tries := partsIn[*tryButton](buildPage(k, privacyPage(nil)))
 	if len(tries) != 1 {
 		t.Fatalf("the privacy page has %d try buttons, want the share picker's preview", len(tries))
 	}
@@ -151,7 +151,7 @@ func TestPreviewShowsTheSharePicker(t *testing.T) {
 	if shown != 1 {
 		t.Fatalf("a click showed the picker %d times", shown)
 	}
-	if b.outcome.Visible() {
+	if b.outcome.root.Visible() {
 		t.Errorf("a shown preview reports %q", b.outcome.Text())
 	}
 }
@@ -162,7 +162,7 @@ func TestAPreviewLysShellRefusesSaysWhy(t *testing.T) {
 	b := sharePickerTryButton(t, k)
 	b.button.OnClick()
 	if !failedWith(b.outcome, locale.T().Get("settings-try-failed"), "SharePicker service not running") {
-		t.Errorf("a refused preview shows %q over %q (visible %v)", b.outcome.Text(), b.outcome.detail.Text(), b.outcome.Visible())
+		t.Errorf("a refused preview shows %q over %q (visible %v)", b.outcome.Text(), b.outcome.detail.Text(), b.outcome.root.Visible())
 	}
 }
 
@@ -171,24 +171,24 @@ func TestAPreviewLysShellRefusesSaysWhy(t *testing.T) {
 // opens, ahead of the picker's settings.
 func TestTheSharePickerPreviewIsItsCardsFirstRow(t *testing.T) {
 	win := laidOutPage(t, "", "privacy", 1664)
-	tries := treetest.All[*tryButton](win.page)
+	tries := partsIn[*tryButton](win.page)
 	if len(tries) != 1 {
 		t.Fatalf("%d try buttons on the privacy page", len(tries))
 	}
 	var card *widget.ItemGroup
 	for _, g := range treetest.All[*widget.ItemGroup](win.page) {
-		if treetest.Contains(g, tries[0]) {
+		if treetest.Contains(g, tries[0].widget()) {
 			card = g
 		}
 	}
 	if card == nil {
 		t.Fatal("the preview sits in no card")
 	}
-	rows := treetest.All[*fieldRow](card)
+	rows := partsIn[*fieldRow](card)
 	if len(rows) == 0 {
 		t.Fatal("the preview's card holds no setting")
 	}
-	if try, first := tries[0].Bounds(), rows[0].Bounds(); try.Y >= first.Y {
+	if try, first := tries[0].root.Bounds(), rows[0].root.Bounds(); try.Y >= first.Y {
 		t.Errorf("the preview at y=%d comes after the card's first setting at y=%d", try.Y, first.Y)
 	}
 }

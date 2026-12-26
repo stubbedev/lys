@@ -18,7 +18,7 @@ const (
 // osdPreview is lys-shell's OSD on a small wallpaper, where
 // osd.position puts it, showing the toast Show OSD flashes.
 func osdPreview(k *kit) widget.Widget {
-	return newLivePreview(k, "settings-osd-preview", drawOsdOnScreen)
+	return newLivePreview(k, "settings-osd-preview", drawOsdOnScreen).widget()
 }
 
 func drawOsdOnScreen(k *kit, cfg *config.Config, font render.Font) widget.Widget {

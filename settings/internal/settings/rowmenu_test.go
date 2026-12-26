@@ -64,12 +64,12 @@ func TestAFieldRowsMenuResetsAndCopiesItsValue(t *testing.T) {
 	var copied []string
 	k.copyText = func(text string) error { copied = append(copied, text); return nil }
 	row := newFieldRow(k, k.store, field(path))
-	root, host := rowGroup(row)
+	root, host := rowGroup(row.widget())
 	tr := locale.T()
 	reset, copyValue := tr.Get("settings-reset-setting"), tr.Get("settings-copy-value")
 
-	menuKey(t, root, row.reset.Button)
-	rightClick(root, row.Item)
+	menuKey(t, root, row.reset.button)
+	rightClick(root, row.root.Item)
 	items := lastMenu(t, host, 2)
 	want := []menuEntry{{reset, true}, {"-", false}, {copyValue, true}}
 	if got := menuEntries(host.menus[0]); !slices.Equal(got, want) {
@@ -88,7 +88,7 @@ func TestAFieldRowsMenuResetsAndCopiesItsValue(t *testing.T) {
 		t.Fatalf("Reset left %v, not the default", k.store.value(path))
 	}
 
-	rightClick(root, row.Item)
+	rightClick(root, row.root.Item)
 	if got, want := menuEntries(lastMenu(t, host, 3)), []menuEntry{{reset, false}, {"-", false}, {copyValue, true}}; !slices.Equal(got, want) {
 		t.Errorf("a value at its default opens %v, want %v", got, want)
 	}
@@ -98,10 +98,10 @@ func TestAFieldRowsCopyThatFailsSaysSoUnderTheRow(t *testing.T) {
 	k := testKit(t, "bar:\n  border-width: 3\n")
 	k.copyText = func(string) error { return errors.New("no data device") }
 	row := newFieldRow(k, k.store, field("bar.border-width"))
-	root, host := rowGroup(row)
-	rightClick(root, row.Item)
+	root, host := rowGroup(row.widget())
+	rightClick(root, row.root.Item)
 	menuRow(t, lastMenu(t, host, 1), locale.T().Get("settings-copy-value")).OnClick()
-	if row.problem == nil || row.problem.Text() != locale.T().Get("settings-row-not-copied") {
+	if row.root.problem == nil || row.root.problem.Text() != locale.T().Get("settings-row-not-copied") {
 		t.Fatal("a failed copy says nothing under the row")
 	}
 }
@@ -110,10 +110,10 @@ func TestASwitchRowsMenuFlipsItsSwitchAndOffersNoCopy(t *testing.T) {
 	const path = "bar.dropdown-shadow"
 	k := testKit(t, "bar:\n  dropdown-shadow: false\n")
 	row := newFieldRow(k, k.store, field(path))
-	root, host := rowGroup(row)
-	rightClick(root, row.Item)
+	root, host := rowGroup(row.widget())
+	rightClick(root, row.root.Item)
 	items := lastMenu(t, host, 1)
-	if got, want := menuEntries(items), []menuEntry{{row.Title(), true}, {locale.T().Get("settings-reset-setting"), true}}; !slices.Equal(got, want) {
+	if got, want := menuEntries(items), []menuEntry{{row.root.Title(), true}, {locale.T().Get("settings-reset-setting"), true}}; !slices.Equal(got, want) {
 		t.Fatalf("a switch row opens %v, want %v", got, want)
 	}
 	if it := items[0]; it.Kind != widget.ItemCheck || it.Checked {
@@ -123,12 +123,12 @@ func TestASwitchRowsMenuFlipsItsSwitchAndOffersNoCopy(t *testing.T) {
 	if v := k.store.value(path); v != true {
 		t.Fatalf("choosing the switch's entry stored %v, want true", v)
 	}
-	rightClick(root, row.Item)
+	rightClick(root, row.root.Item)
 	if it := lastMenu(t, host, 2)[0]; !it.Checked {
 		t.Error("the switch's entry does not show the switch on")
 	}
-	row.ctl.(*toggle).SetEnabled(false)
-	rightClick(root, row.Item)
+	mustPartAt[*toggle](row.ctl.widget()).root.SetEnabled(false)
+	rightClick(root, row.root.Item)
 	if it := lastMenu(t, host, 3)[0]; !it.Disabled {
 		t.Error("a disabled switch's entry is enabled")
 	}

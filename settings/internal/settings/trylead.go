@@ -55,40 +55,42 @@ func showToastOver(dial func() (*dbus.Conn, error), toast widgetipc.Toast) error
 }
 
 type tryButton struct {
-	*widget.Box
+	onBox
 	button  *widget.Button
 	outcome *inlineState
 }
 
 func newTryButton(k *kit, labelKey string, try func() error) *tryButton {
 	t := locale.T()
-	b := &tryButton{Box: gapBox(widget.Row), outcome: k.inlineState()}
+	b := &tryButton{outcome: k.inlineState()}
+	b.root = rootBox{gapBox(widget.Row), owned{b}}
 	run := func() {
 		async(k, try, func(err error) { b.outcome.Result(t.Get("settings-try-failed"), err) })
 	}
 	b.button, _ = k.contentButton(roleSecondary, symbolic.Play, t.Get(labelKey), run)
-	b.AppendAligned(b.button, false, widget.AlignCenter)
-	b.Append(b.outcome, true)
+	b.root.AppendAligned(b.button, false, widget.AlignCenter)
+	b.root.Append(b.outcome.widget(), true)
 	return b
 }
 
 func tryLead(labelKey string, try func(k *kit) error) func(k *kit) widget.Widget {
 	return func(k *kit) widget.Widget {
-		return newSection(k, "settings-section-try", newInsetRow(newTryButton(k, labelKey, func() error { return try(k) })))
+		return newSection(k, "settings-section-try", newInsetRow(newTryButton(k, labelKey, func() error { return try(k) }).widget()).widget())
 	}
 }
 
 type presetTry struct {
-	*widget.Box
+	onBox
 	id      slot[string]
 	command *widget.Label
 }
 
 func newPresetTry(k *kit, id slot[string]) *presetTry {
-	p := &presetTry{Box: gapBox(widget.Column), id: id, command: k.label("", css.Caption, css.DimLabel, css.Monospace)}
+	p := &presetTry{id: id, command: k.label("", css.Caption, css.DimLabel, css.Monospace)}
+	p.root = rootBox{gapBox(widget.Column), owned{p}}
 	p.command.SetWrap(true)
-	p.Append(newTryButton(k, "settings-show-toast", func() error { return k.showToast(widgetipc.Toast{Preset: p.id.shown()}) }), false)
-	p.Append(p.command, false)
+	p.root.Append(newTryButton(k, "settings-show-toast", func() error { return k.showToast(widgetipc.Toast{Preset: p.id.shown()}) }).widget(), false)
+	p.root.Append(p.command, false)
 	p.refresh()
 	return p
 }

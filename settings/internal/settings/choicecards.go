@@ -34,7 +34,7 @@ func onBackdrop(f func(cv *render.Canvas, r render.Rect, bd screenBackdrop)) pic
 }
 
 type choiceCards struct {
-	*widget.FlowBox
+	onFlow
 	slot    slot[string]
 	cards   []*choiceCard
 	current string
@@ -63,9 +63,10 @@ type cardChoices struct {
 
 func newCards(k *kit, s slot[string], choices cardChoices) *choiceCards {
 	values, labels, pictures := choices.values, choices.labels, choices.pictures
-	c := &choiceCards{FlowBox: widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyStart), slot: s}
-	c.SetMaxChildrenPerLineFor(c.perLine)
-	c.AddClass("choice-cards")
+	c := &choiceCards{slot: s}
+	c.root = rootFlow{widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyStart), owned{c}}
+	c.root.SetMaxChildrenPerLineFor(c.perLine)
+	c.root.AddClass("choice-cards")
 	for i, v := range values {
 		card := &choiceCard{k: k, owner: c, value: v, label: labels[i], pic: pictures[v]}
 		card.tile = newTile(card, func() { c.choose(v) })
@@ -76,7 +77,7 @@ func newCards(k *kit, s slot[string], choices cardChoices) *choiceCards {
 			widget.SetParents(card, card.icon)
 		}
 		c.cards = append(c.cards, card)
-		c.Append(card)
+		c.root.Append(card)
 	}
 	c.refresh()
 	return c

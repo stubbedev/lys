@@ -36,7 +36,7 @@ type appListSpec struct {
 // added keeps its row, though the config does not name it yet, until it
 // is removed.
 type appList struct {
-	*widget.Box
+	onBox
 	k       *kit
 	spec    appListSpec
 	apps    installedApps
@@ -50,14 +50,15 @@ type appList struct {
 }
 
 func newAppList(k *kit, spec appListSpec) *appList {
-	c := &appList{Box: gapBox(widget.Column), k: k, spec: spec, list: gapBox(widget.Column)}
+	c := &appList{k: k, spec: spec, list: gapBox(widget.Column)}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	c.list.SetLazy(true)
-	c.Append(c.list, false)
+	c.root.Append(c.list, false)
 	var beside []widget.Widget
 	if spec.extra != nil {
 		beside = append(beside, spec.extra)
 	}
-	c.end = k.listEnd(c.Box, spec.emptyKey, spec.addKey, c.pickApp, beside...)
+	c.end = k.listEnd(c.root.Box, spec.emptyKey, spec.addKey, c.pickApp, beside...)
 	k.withInstalledApps(func(ix installedApps) {
 		c.apps = ix
 		c.rebuild()

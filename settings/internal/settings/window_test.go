@@ -42,7 +42,7 @@ func testWindow(t *testing.T) (*window, *fakeAfter) {
 	w := newWindow(k, k.store.svc.Config(), f.after)
 	t.Cleanup(func() {
 		for _, p := range w.pages {
-			p.close()
+			p.root.close()
 		}
 	})
 	return w, f
@@ -85,7 +85,7 @@ func TestWindowKeepsTheLastPagesShownBuilt(t *testing.T) {
 		t.Fatalf("%d pages kept after showing %d, want %d", len(w.pages), len(ids)+1, keptPages)
 	}
 	for _, id := range ids[1:] {
-		if w.stack.Page(id) != w.pages[id] {
+		if w.stack.Page(id) != w.pages[id].widget() {
 			t.Errorf("the page %q shown last is not kept in the stack", id)
 		}
 	}
@@ -162,7 +162,7 @@ func TestAPageKeptAtAnotherScaleIsBuiltAgain(t *testing.T) {
 	if w.stack.Page(ids[0]) != nil || w.pages[ids[0]] != nil {
 		t.Errorf("the page %q built at the old scale is still kept", ids[0])
 	}
-	if w.pageID != ids[1] || w.stack.Visible() != ids[1] || w.stack.Page(ids[1]) != w.pages[ids[1]] || w.page != w.pages[ids[1]].settingsPage {
+	if w.pageID != ids[1] || w.stack.Visible() != ids[1] || w.stack.Page(ids[1]) != w.pages[ids[1]].widget() || w.page != w.pages[ids[1]].root {
 		t.Errorf("the open page %q left the stack on the scale change: %q shows %q", ids[1], w.pageID, w.stack.Visible())
 	}
 	w.show(ids[0])
@@ -219,14 +219,14 @@ func TestAPageThePointerRestsOnInTheSidebarIsBuiltBeforeTheClick(t *testing.T) {
 	}
 	f.run()
 	ahead := w.pages[target]
-	if ahead == nil || w.stack.Page(target) != ahead {
+	if ahead == nil || w.stack.Page(target) != ahead.widget() {
 		t.Fatalf("resting on the row of %q left it unbuilt", target)
 	}
 	if w.pageID != open || w.stack.Visible() != open {
 		t.Fatalf("building %q ahead showed it: page %q showing %q", target, w.pageID, w.stack.Visible())
 	}
 	sidebarRow(t, w, target).ClickAt(widget.Point{})
-	if w.pageID != target || w.page != ahead.settingsPage {
+	if w.pageID != target || w.page != ahead.root {
 		t.Errorf("the click on %q showed %q, not the page built ahead", target, w.pageID)
 	}
 }
@@ -294,7 +294,7 @@ func TestTheOpenPageFollowsAStylingScaleChangeAndKeepsTheKeys(t *testing.T) {
 	w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight})
 	before := w.page
 	row := rowOf(t, before, "styling.scale")
-	target := widget.FirstFocusable(row.ctl)
+	target := widget.FirstFocusable(row.ctl.widget())
 	for range 1000 {
 		if widget.FocusVisible(target) {
 			break
@@ -310,7 +310,7 @@ func TestTheOpenPageFollowsAStylingScaleChangeAndKeepsTheKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.refresh()
-	if w.page == before || w.pages["fonts"].settingsPage != w.page || w.stack.Page("fonts") != w.pages["fonts"] {
+	if w.page == before || w.pages["fonts"].root != w.page || w.stack.Page("fonts") != w.pages["fonts"].widget() {
 		t.Fatal("the open page was not built again at the new scale")
 	}
 	if before.releases != nil {
@@ -322,7 +322,7 @@ func TestTheOpenPageFollowsAStylingScaleChangeAndKeepsTheKeys(t *testing.T) {
 		t.Errorf("at scale 2 the open page's column caps at %d and its text is %.0f px, want %d and %.0f", column, text, wantColumn, wantText)
 	}
 	w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight})
-	if want := widget.FirstFocusable(rowOf(t, w.page, "styling.scale").ctl); focused != want {
+	if want := widget.FirstFocusable(rowOf(t, w.page, "styling.scale").ctl.widget()); focused != want {
 		t.Errorf("the keys went to %T, want the scale row's control again", focused)
 	}
 	page := w.page
@@ -390,14 +390,14 @@ func TestThePagesBesideTheOpenOneAreBuiltOnceTheWindowIsIdle(t *testing.T) {
 	}
 	idle(t, f)
 	for _, nb := range []string{previous, next} {
-		if p := w.pages[nb]; p == nil || w.stack.Page(nb) != p {
+		if p := w.pages[nb]; p == nil || w.stack.Page(nb) != p.widget() {
 			t.Fatalf("the page %q beside the open %q is not built ahead in the stack", nb, id)
 		}
 	}
 	if w.pageID != id || w.stack.Visible() != id {
 		t.Fatalf("building ahead showed %q, want %q open", w.stack.Visible(), id)
 	}
-	ahead := w.pages[next].settingsPage
+	ahead := w.pages[next].root
 	builds := w.k.builds
 	w.navigate(next)
 	if w.page != ahead || w.k.builds != builds {
@@ -460,7 +460,7 @@ func TestTheFirstSearchHitsPageIsBuiltBeforeEnter(t *testing.T) {
 	}
 	builds := w.k.builds
 	w.search.OnActivate(w.search.Text())
-	if w.pageID != hit.page || w.page != ahead.settingsPage || w.k.builds != builds {
+	if w.pageID != hit.page || w.page != ahead.root || w.k.builds != builds {
 		t.Errorf("Enter opened %q building %d pages, want %q built ahead", w.pageID, w.k.builds-builds, hit.page)
 	}
 	searchFor(t, w.search, "launcher")

@@ -51,12 +51,12 @@ func TestAFontButtonEndsOnTheControlEdgeItsSampleUnderTheText(t *testing.T) {
 	win := laidOutPage(t, "", "fonts", sweepW)
 	rows := 0
 	for _, r := range win.page.rows {
-		f, ok := r.ctl.(*fontEditor)
-		if !ok || !shown(r) {
+		f, ok := partAt[*fontEditor](r.ctl.widget())
+		if !ok || !shown(r.widget()) {
 			continue
 		}
 		rows++
-		row, btn, title := r.Bounds(), f.btn.Bounds(), titleLabel(r).Bounds()
+		row, btn, title := r.root.Bounds(), f.btn.Bounds(), titleLabel(r.widget()).Bounds()
 		if end, inset := row.X+row.W-(btn.X+btn.W), title.X-row.X; end != inset {
 			t.Errorf("%s's button ends %dpx short of its row's end, want the row's %dpx inset", r.path, end, inset)
 		}

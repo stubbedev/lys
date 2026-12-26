@@ -43,6 +43,11 @@ type identityField struct {
 // marks with the error class and a tooltip.
 type identityControl interface {
 	control
+	marked() markable
+}
+
+// markable is a widget a mark shows on: its classes and its tooltip.
+type markable interface {
 	AddClass(names ...string)
 	RemoveClass(names ...string)
 	SetTooltip(text string)
@@ -153,7 +158,7 @@ type cardSpec struct {
 // cardList holds its cards as the source of truth (local), writing the
 // kept, cleaned items; an outside change replaces them.
 type cardList struct {
-	*widget.Box
+	onBox
 	k *kit
 	// page is the page the cards are built on, whose work off the loop a
 	// card built after it belongs to.
@@ -207,7 +212,7 @@ func (tg cardToggle) on(item map[string]any) bool { return item[tg.key] != false
 
 // cardAside is a card header's part beside its title, shown for the item.
 type cardAside interface {
-	widget.Widget
+	part
 	show(item map[string]any)
 }
 
@@ -236,8 +241,9 @@ type card struct {
 }
 
 func newCardList(k *kit, s slot[[]map[string]any], spec cardSpec) *cardList {
-	c := &cardList{Box: gapBox(widget.Column), k: k, page: k.page, spins: k.spins, slot: s, spec: spec}
-	c.AddClass(append([]string{spec.look().editor}, spec.classes...)...)
+	c := &cardList{k: k, page: k.page, spins: k.spins, slot: s, spec: spec}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
+	c.root.AddClass(append([]string{spec.look().editor}, spec.classes...)...)
 	switch {
 	case spec.filter != nil:
 		c.filter = spec.filter
@@ -246,23 +252,23 @@ func newCardList(k *kit, s slot[[]map[string]any], spec cardSpec) *cardList {
 		c.filter = widget.NewSearchEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, locale.T().Get(cmp.Or(spec.filterKey, "settings-list-filter")))
 		c.filter.SetDelay(0)
 		c.filter.OnSearchChanged = func(string) { c.applyFilter() }
-		c.Append(c.filter, false)
+		c.root.Append(c.filter, false)
 	}
 	c.list = gapBox(widget.Column)
 	c.list.AddClass(spec.look().list)
 	c.list.SetLazy(true)
-	c.Append(c.list, false)
+	c.root.Append(c.list, false)
 	c.draft = k.inlineState()
 	addKey := cmp.Or(spec.addKey, "settings-list-add")
 	add := func() { c.appendItem(spec.blank()) }
 	if spec.pick == nil {
-		c.end = k.listEnd(c.Box, "", addKey, add)
+		c.end = k.listEnd(c.root.Box, "", addKey, add)
 	} else {
-		c.end = k.listEnd(c.Box, "", addKey, add, c.pickButton(*spec.pick))
+		c.end = k.listEnd(c.root.Box, "", addKey, add, c.pickButton(*spec.pick))
 		c.picking = k.inlineState()
-		c.Append(c.picking, false)
+		c.root.Append(c.picking.widget(), false)
 	}
-	c.Append(c.draft, false)
+	c.root.Append(c.draft.widget(), false)
 	c.local = s.shown()
 	c.rebuild()
 	return c

@@ -88,7 +88,7 @@ func (k *kit) stateParts(face stateFace) *stateParts {
 // once the disclosure at the row's end opens. A failure that can be
 // retried carries the retry as the row's control.
 type cardState struct {
-	*settingRow
+	onRow
 	*stateParts
 	// group is the item group lone made, shown only while the state is.
 	group *widget.ItemGroup
@@ -96,27 +96,28 @@ type cardState struct {
 
 // cardState is a state row showing nothing until it is switched.
 func (k *kit) cardState() *cardState {
-	s := &cardState{settingRow: k.row("", "")}
+	s := &cardState{}
+	s.setRoot(k.row("", ""), s)
 	s.stateParts = k.stateParts(s)
-	s.AddClass("card-state")
-	s.SetLines(0, rowDescriptionLines)
-	s.AddDetail(s.detail)
-	s.AddTrailing(s.reveal.button)
-	s.withControl(s.action)
+	s.root.AddClass("card-state")
+	s.root.SetLines(0, rowDescriptionLines)
+	s.root.AddDetail(s.detail)
+	s.root.AddTrailing(s.reveal.button)
+	s.root.withControl(s.action)
 	s.Clear()
 	return s
 }
 
 func (s *cardState) showState(on bool) {
-	s.SetVisible(on)
+	s.root.SetVisible(on)
 	if s.group != nil {
 		s.group.SetVisible(on)
 	}
 }
 
-func (s *cardState) setSummary(_ cardStateKind, text string) { s.SetTitle(text) }
+func (s *cardState) setSummary(_ cardStateKind, text string) { s.root.SetTitle(text) }
 
-func (s *cardState) setMedia(w widget.Widget) { s.SetMedia(w, widget.MediaTile) }
+func (s *cardState) setMedia(w widget.Widget) { s.root.SetMedia(w, widget.MediaTile) }
 
 // inlineState is the same state outside a card's rows: a page's or a
 // form's line saying why an action failed, a note in a preview, a
@@ -124,24 +125,25 @@ func (s *cardState) setMedia(w widget.Widget) { s.SetMedia(w, widget.MediaTile) 
 // failure and dim otherwise, the disclosure and the action after it,
 // and the detail under the line.
 type inlineState struct {
-	*widget.Box
+	onBox
 	*stateParts
 	summary *widget.Label
 }
 
 // inlineState is an inline state showing nothing until it is switched.
 func (k *kit) inlineState() *inlineState {
-	s := &inlineState{Box: gapBox(widget.Column), summary: wrapped(k.label("", "inline-state-summary", css.Caption))}
+	s := &inlineState{summary: wrapped(k.label("", "inline-state-summary", css.Caption))}
+	s.root = rootBox{gapBox(widget.Column), owned{s}}
 	s.stateParts = k.stateParts(s)
-	s.AddClass("inline-state")
+	s.root.AddClass("inline-state")
 	line := gapBox(widget.Row)
 	line.AppendAligned(s.glyph, false, widget.AlignCenter)
 	line.AppendAligned(s.spinner, false, widget.AlignCenter)
 	line.AppendAligned(s.summary, true, widget.AlignCenter)
 	line.AppendAligned(s.reveal.button, false, widget.AlignCenter)
 	line.AppendAligned(s.action, false, widget.AlignCenter)
-	s.Append(line, false)
-	s.Append(s.detail, false)
+	s.root.Append(line, false)
+	s.root.Append(s.detail, false)
 	s.stateParts.Clear()
 	return s
 }
@@ -152,7 +154,7 @@ func (s *inlineState) Clear() { s.stateParts.Clear() }
 // Text is the summary the line shows.
 func (s *inlineState) Text() string { return s.summary.Text() }
 
-func (s *inlineState) showState(on bool) { s.SetVisible(on) }
+func (s *inlineState) showState(on bool) { s.root.SetVisible(on) }
 
 // setSummary shows text, the glyph beside it in its color: red for a
 // failure, dim otherwise.
@@ -275,7 +277,7 @@ func (s *stateParts) show(v stateView) {
 // content is in no group with it: the group shows only while the state
 // does, so a cleared state leaves no gap above the content.
 func (s *cardState) lone() *widget.ItemGroup {
-	s.group = widget.NewItemGroup(s)
+	s.group = widget.NewItemGroup(s.widget())
 	s.group.SetVisible(s.kind.shown())
 	return s.group
 }
@@ -290,14 +292,15 @@ func (s *stateParts) runAction() {
 // stateBox is the body of a card whose content a service gives: the
 // content, and the cardState shown in its place while there is none.
 type stateBox struct {
-	*widget.Box
+	onBox
 	state   *cardState
 	content *widget.Box
 }
 
 func (k *kit) stateBox() *stateBox {
-	b := &stateBox{Box: gapBox(widget.Column), state: k.cardState(), content: gapBox(widget.Column)}
-	b.Append(b.state.lone(), false)
-	b.Append(b.content, false)
+	b := &stateBox{state: k.cardState(), content: gapBox(widget.Column)}
+	b.root = rootBox{gapBox(widget.Column), owned{b}}
+	b.root.Append(b.state.lone(), false)
+	b.root.Append(b.content, false)
 	return b
 }

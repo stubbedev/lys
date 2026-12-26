@@ -396,24 +396,24 @@ func TestAPageBuiltAheadIsBuiltOutBeforeItShows(t *testing.T) {
 	if page == nil {
 		t.Fatal("resting on the row of osd built no page ahead")
 	}
-	widgets, places := widget.CountWidgets(page), waitingPlaces(page)
+	widgets, places := widget.CountWidgets(page.widget()), waitingPlaces(page.widget())
 	for i := range 3 {
 		f := d.frame(t)
 		if f.Painted != 0 {
 			t.Errorf("frame %d after the rest painted %d device px, want the page built ahead at rest", i+1, f.Painted)
 		}
-		if got := widget.CountWidgets(page); got != widgets {
+		if got := widget.CountWidgets(page.widget()); got != widgets {
 			t.Errorf("frame %d after the rest built the page ahead to %d widgets, want the %d the rest settled it at", i+1, got, widgets)
 		}
-		if got := waitingPlaces(page); got != places {
+		if got := waitingPlaces(page.widget()); got != places {
 			t.Errorf("frame %d after the rest left %d places waiting, want the %d the rest settled with", i+1, got, places)
 		}
 	}
 	switchBy(t, d, win, func() { win.navigate("osd") }, "launcher -> osd, built ahead")
-	if got := widget.CountWidgets(page); got != widgets {
+	if got := widget.CountWidgets(page.widget()); got != widgets {
 		t.Errorf("the first frame of the switch built the page ahead to %d widgets, want the %d built by the rest", got, widgets)
 	}
-	if got := waitingPlaces(page); got != places {
+	if got := waitingPlaces(page.widget()); got != places {
 		t.Errorf("the first frame of the switch left %d places waiting, want the %d the rest settled with", got, places)
 	}
 }
@@ -467,7 +467,7 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 			t.Errorf("the first frame of %s held nothing back: it built %d of the page's %d widgets", page.id, first, whole)
 		}
 		for _, r := range win.page.rows {
-			if widget.IsVisible(r) && r.Bounds().Empty() {
+			if widget.IsVisible(r.widget()) && r.root.Bounds().Empty() {
 				t.Errorf("%s's row %s has no place once the window settled", page.id, r.path)
 			}
 		}
@@ -935,7 +935,7 @@ func TestOpeningAFoldedSectionBuildsItsRowsOnThatFrame(t *testing.T) {
 		t.Errorf("the frame that opened the section built %d of its %d rows, want every one on that frame", got, opened.n)
 	}
 	for i := opened.first; i < opened.first+opened.n; i++ {
-		if p.targets[i].Bounds().Empty() {
+		if p.targets[i].root.Bounds().Empty() {
 			t.Errorf("the row %s has no place on the frame that opened its section", p.targets[i].path)
 		}
 	}
@@ -967,10 +967,10 @@ func TestAJumpIntoAFoldedSectionsRowOpensItAndLands(t *testing.T) {
 	if row := p.targets[hit.row]; row == nil || row.path != path {
 		t.Fatalf("the jump landed on %v, want the row %s at place %d", row, path, hit.row)
 	}
-	if !folded.isOpen() || !widget.IsVisible(p.targets[hit.row]) {
+	if !folded.isOpen() || !widget.IsVisible(p.targets[hit.row].widget()) {
 		t.Error("the row's folded section stayed closed, or kept the row out of sight")
 	}
-	if b, view := p.targets[hit.row].Bounds(), p.Bounds(); b.Empty() || b.Y < view.Y || b.Y+b.H > view.Y+view.H {
+	if b, view := p.targets[hit.row].root.Bounds(), p.Bounds(); b.Empty() || b.Y < view.Y || b.Y+b.H > view.Y+view.H {
 		t.Errorf("the row revealed at %+v is not shown in the page's view %+v", b, view)
 	}
 	if got := builtPlaces(p, folded.first, folded.first+folded.n); got != folded.n {
@@ -1041,7 +1041,7 @@ func TestTheSettledPageHoldsEveryRowItDid(t *testing.T) {
 		}
 	}
 	for _, r := range p.rows {
-		if !widget.IsVisible(r) || r.Bounds().Empty() {
+		if !widget.IsVisible(r.widget()) || r.root.Bounds().Empty() {
 			t.Errorf("the row %s has no place once the page's sections are open", r.path)
 		}
 	}
@@ -1059,10 +1059,10 @@ func TestTheFirstFrameOfATallSectionBuildsOnlyItsView(t *testing.T) {
 	win.drop("wm-binds")
 	d.input(func() { win.navigate("wm-binds") })
 	d.frame(t)
-	binds := treetest.First[*shortcutTable](t, win.page).main
+	binds := firstPart[*shortcutTable](t, win.page).main
 	first := widget.CountWidgets(win.page)
 	built, rows := builtCards(binds), len(binds.cards)
-	waiting := waitingPlaces(binds)
+	waiting := waitingPlaces(binds.widget())
 	if waiting == 0 || built == 0 {
 		t.Fatalf("the first frame built %d of the %d binds, %d places waiting; want its view built and the rest held back", built, rows, waiting)
 	}
@@ -1090,7 +1090,7 @@ func TestTheFirstFrameOfATallSectionBuildsOnlyItsView(t *testing.T) {
 		t.Errorf("%d places wait once the window settled, want nothing left to build", got)
 	}
 	for _, r := range win.page.rows {
-		if widget.IsVisible(r) && r.Bounds().Empty() {
+		if widget.IsVisible(r.widget()) && r.root.Bounds().Empty() {
 			t.Errorf("wm-binds' row %s has no place once the window settled", r.path)
 		}
 	}
@@ -1131,7 +1131,7 @@ func pickFirstFrame(t *testing.T, d *frames, win *window, pick func()) (built, r
 	builds := win.k.builds
 	restyled, arranged := map[*settingsPage]int{}, map[*settingsPage]int{}
 	for _, p := range win.pages {
-		restyled[p.settingsPage], arranged[p.settingsPage] = widget.RestyleCount(p), widget.ArrangeCount(p)
+		restyled[p.root], arranged[p.root] = widget.RestyleCount(p.widget()), widget.ArrangeCount(p.widget())
 	}
 	d.input(pick)
 	d.frame(t)

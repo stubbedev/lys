@@ -88,7 +88,7 @@ func columnHeading(k *kit, key string) *widget.Label {
 // control is the cell's control, refreshed with the grid.
 func (g *cellGrid) control(k *kit, spec rowSpec) control {
 	cell := fieldControl(k, g.be, spec)
-	k.spinOf(cell)
+	k.spinOf(cell.widget())
 	g.cells = append(g.cells, cellOfGrid{cell, spec})
 	return cell
 }
@@ -104,7 +104,7 @@ const stripHeadingChars = 12
 func (g *cellGrid) strip(k *kit, columns []string, rows []gridRow) {
 	g.Append(newStrip(k, columns, len(rows), func(c, i int) widget.Widget {
 		if spec := rows[i].cells[c]; spec.path != "" {
-			return g.control(k, spec)
+			return g.control(k, spec).widget()
 		}
 		return widget.NewBox(widget.Row, 0, 0)
 	}), false)
@@ -160,9 +160,9 @@ func (g *cellGrid) table(k *kit, columns []string, rows []gridRow) {
 			if spec.path == "" {
 				continue
 			}
-			cell := alignedOf(g.control(k, spec))
+			cell := alignedOf(g.control(k, spec).widget())
 			cell.SetHAlign(widget.AlignCenter)
-			_, endsField := cell.(fieldAtEnd)
+			_, endsField := partAt[fieldAtEnd](cell)
 			sized[c] = sized[c] || endsField
 			cells[i][c] = cell
 		}
@@ -195,6 +195,8 @@ func rowHeading(k *kit, text string) *widget.Label {
 	return l
 }
 
+func (g *cellGrid) widget() widget.Widget { return g }
+
 func (g *cellGrid) refresh() {
 	for _, c := range g.cells {
 		c.ctl.refresh()
@@ -210,13 +212,13 @@ func (g *cellGrid) Gesture(gesture widget.Gesture) bool {
 }
 
 func (g *cellGrid) itemsAt(at widget.Point) []widget.MenuItem {
-	i := slices.IndexFunc(g.cells, func(c cellOfGrid) bool { return c.ctl.HitTest(at) != nil })
+	i := slices.IndexFunc(g.cells, func(c cellOfGrid) bool { return c.ctl.widget().HitTest(at) != nil })
 	if i < 0 {
 		return nil
 	}
 	c := g.cells[i]
 	var items []widget.MenuItem
-	if e, ok := commandEntry(c.ctl, func() string { return locale.T().Get(c.spec.labelKey()) }); ok {
+	if e, ok := commandEntry(c.ctl.widget(), func() string { return locale.T().Get(c.spec.labelKey()) }); ok {
 		if it, ok := e(); ok {
 			items = append(items, it)
 		}

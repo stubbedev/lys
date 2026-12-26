@@ -55,6 +55,7 @@ var trayItemsRow = func(r *rowSpec) {
 	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
 		c := &trayItemsList{k: k, blacklist: slotOf[[]string](s), overrides: slotAt[[]map[string]any](k.store, trayOverridesPath)}
 		c.liveList = newLiveList(k, "settings-tray-items-reading", "settings-tray-items-reload", func() { c.load() })
+		c.root.claim(c)
 		c.load()
 		return c
 	}
@@ -119,7 +120,7 @@ func (c *trayItemsList) itemRow(it trayItem) *settingRow {
 	row := c.k.row(it.name(), detail)
 	row.AddClass("tray-item")
 	row.SetMedia(c.k.icon(cmp.Or(it.icon, symbolic.NoApp)), widget.MediaTile)
-	row.AddAction(newIconEditor(c.k, c.overrideIcon(it.id)))
+	row.AddAction(newIconEditor(c.k, c.overrideIcon(it.id)).widget())
 	sw := widget.NewSwitch(!hidden)
 	sw.SetAccessibleName(it.name())
 	sw.SetEnabled(!byRule)

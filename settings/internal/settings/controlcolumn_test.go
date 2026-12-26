@@ -71,14 +71,14 @@ func TestATrailingGlyphButtonEndsOnTheControlEdge(t *testing.T) {
 	}
 	win := laidOutPage(t, "", "thresholds", sweepW)
 	checked := 0
-	for _, e := range treetest.All[*thresholdEditor](win.page) {
+	for _, e := range partsIn[*thresholdEditor](win.page) {
 		edge := 0
-		for _, n := range treetest.All[*optionalNumber](e) {
-			if shown(n) {
-				edge = n.Bounds().X + n.Bounds().W
+		for _, n := range partsIn[*optionalNumber](e.widget()) {
+			if shown(n.widget()) {
+				edge = n.root.Bounds().X + n.root.Bounds().W
 			}
 		}
-		for _, b := range trailing(e, symbolic.Delete) {
+		for _, b := range trailing(e.widget(), symbolic.Delete) {
 			checked++
 			if got := glyphEnd(b); got != edge {
 				t.Errorf("a threshold's trash glyph ends at %d, its fields at %d", got, edge)
@@ -101,15 +101,15 @@ func TestARowsOwnActionsEndOnTheControlEdge(t *testing.T) {
 			checked := 0
 			for _, r := range win.page.rows {
 				a, ok := r.ctl.(interface{ rowActions() []widget.Widget })
-				if !ok || !shown(r) {
+				if !ok || !shown(r.widget()) {
 					continue
 				}
 				actions := a.rowActions()
-				last, ctl := boundsOf(actions[len(actions)-1]), boundsOf(r.ctl)
+				last, ctl := boundsOf(actions[len(actions)-1]), boundsOf(r.ctl.widget())
 				if last.X+last.W != ctl.X+ctl.W {
 					t.Errorf("%s: its last action ends at x %d, its control at %d", r.path, last.X+last.W, ctl.X+ctl.W)
 				}
-				if reset := r.reset.Bounds(); reset.X >= last.X {
+				if reset := r.reset.button.Bounds(); reset.X >= last.X {
 					t.Errorf("%s: the reset button at x %d stands after the control's actions at %d", r.path, reset.X, last.X)
 				}
 				checked++

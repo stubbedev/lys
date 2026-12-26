@@ -45,7 +45,7 @@ func wallpaperGridOf(t *testing.T, configYAML string) (*kit, *wallpaperGrid) {
 	t.Helper()
 	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	k := testKit(t, configYAML)
-	return k, fieldControl(k, k.store, pageRow(t, "wallpaper", "wallpaper.wallpaper")).(*wallpaperGrid)
+	return k, mustPartAt[*wallpaperGrid](fieldControl(k, k.store, pageRow(t, "wallpaper", "wallpaper.wallpaper")).widget())
 }
 
 func tilePaths(g *wallpaperGrid) []string {
@@ -92,7 +92,7 @@ func TestTheWallpaperGridShowsThePickerFoldersPicturesAndSetsOne(t *testing.T) {
 	if err != nil || len(cached) != 1 {
 		t.Errorf("the thumbnail cache holds %v (%v), want the one readable picture's thumbnail", cached, err)
 	}
-	if g.problem.Visible() || g.note.Visible() {
+	if g.problem.root.Visible() || g.note.Visible() {
 		t.Errorf("a listed folder shows the note %q or the problem %q", g.note.Text(), g.problem.Text())
 	}
 	shown.KeyAction(widget.KeyEnter, 0)
@@ -110,7 +110,7 @@ func TestTheWallpaperGridSaysWhyItShowsNoPictures(t *testing.T) {
 	if len(g.tiles) != 0 || g.grid.Visible() || !g.note.Visible() || !strings.Contains(g.note.Text(), empty) {
 		t.Errorf("an empty folder shows %d tiles and the note %q (shown %v)", len(g.tiles), g.note.Text(), g.note.Visible())
 	}
-	if g.problem.Visible() {
+	if g.problem.root.Visible() {
 		t.Errorf("an empty folder is a problem: %q", g.problem.Text())
 	}
 	notDir := filepath.Join(t.TempDir(), "file")
@@ -119,7 +119,7 @@ func TestTheWallpaperGridSaysWhyItShowsNoPictures(t *testing.T) {
 	}
 	k, g := wallpaperGridOf(t, "wallpaper:\n  picker-directories: ["+notDir+"]\n")
 	if !failedWith(g.problem, locale.T().Get("settings-wallpaper-grid-failed"), notDir) {
-		t.Errorf("a folder that cannot be read shows the problem %q over %q (shown %v)", g.problem.Text(), g.problem.detail.Text(), g.problem.Visible())
+		t.Errorf("a folder that cannot be read shows the problem %q over %q (shown %v)", g.problem.Text(), g.problem.detail.Text(), g.problem.root.Visible())
 	}
 	dir := t.TempDir()
 	savePNG(t, filepath.Join(dir, "a.png"), solidImage(8, 8, color.RGBA{R: 0xff, A: 0xff}))
@@ -127,7 +127,7 @@ func TestTheWallpaperGridSaysWhyItShowsNoPictures(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.refresh()
-	if got := tilePaths(g); !slices.Equal(got, []string{filepath.Join(dir, "a.png")}) || g.problem.Visible() {
+	if got := tilePaths(g); !slices.Equal(got, []string{filepath.Join(dir, "a.png")}) || g.problem.root.Visible() {
 		t.Errorf("after the folders change the grid shows %v, problem %q", got, g.problem.Text())
 	}
 }
@@ -145,7 +145,7 @@ func TestTheWallpaperGridSaysWhenUserDirsCannotNameThePicturesFolder(t *testing.
 		t.Errorf("the grid shows %v, want the configured folder's picture", got)
 	}
 	if !failedWith(g.problem, locale.T().Get("settings-wallpaper-grid-failed"), xdg.PicturesDirEnv) {
-		t.Errorf("an unreadable user-dirs.dirs shows the problem %q over %q (shown %v)", g.problem.Text(), g.problem.detail.Text(), g.problem.Visible())
+		t.Errorf("an unreadable user-dirs.dirs shows the problem %q over %q (shown %v)", g.problem.Text(), g.problem.detail.Text(), g.problem.root.Visible())
 	}
 }
 

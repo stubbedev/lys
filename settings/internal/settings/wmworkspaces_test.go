@@ -52,7 +52,7 @@ func TestAWorkspaceRuleLysWMRefusesIsHeldAsADraft(t *testing.T) {
 	c.appendItem(map[string]any{"id": int64(2), "match": "any"})
 	noFile(t, files.runtime)
 	if !failedWith(c.draft, locale.T().Get("settings-list-draft"), "needs exactly one of id and match") {
-		t.Fatalf("the refused rule shows %q over %q (visible %v)", c.draft.Text(), c.draft.detail.Text(), c.draft.Visible())
+		t.Fatalf("the refused rule shows %q over %q (visible %v)", c.draft.Text(), c.draft.detail.Text(), c.draft.root.Visible())
 	}
 }
 
@@ -64,23 +64,23 @@ func TestAWorkspaceRuleTakesItsEditorsFromTheSchema(t *testing.T) {
 	for i, f := range c.spec.fields {
 		byLabel[f.label] = c.cards[0].controls[i]
 	}
-	if _, ok := byLabel["wm-workspaces-gaps-outer"].(*sidesEditor); !ok {
+	if _, ok := partAt[*sidesEditor](byLabel["wm-workspaces-gaps-outer"].widget()); !ok {
 		t.Errorf("gaps.outer takes %T, want the sides editor", byLabel["wm-workspaces-gaps-outer"])
 	}
-	if _, ok := byLabel["wm-workspaces-output"].(*choiceEditor); !ok {
+	if _, ok := partAt[*choiceEditor](byLabel["wm-workspaces-output"].widget()); !ok {
 		t.Errorf("the output takes %T, want a choice of displays", byLabel["wm-workspaces-output"])
 	}
-	if _, ok := byLabel["wm-workspaces-on-created-empty"].(*choiceEditor); !ok {
+	if _, ok := partAt[*choiceEditor](byLabel["wm-workspaces-on-created-empty"].widget()); !ok {
 		t.Errorf("on_created_empty takes %T, want a choice of apps", byLabel["wm-workspaces-on-created-empty"])
 	}
-	layout, ok := byLabel["wm-workspaces-layout"].(*choiceControl)
+	layout, ok := partAt[*choiceControl](byLabel["wm-workspaces-layout"].widget())
 	if !ok || layout.choice.unset == "" {
 		t.Fatalf("the layout takes %T, want the inherit-or-pick choice", byLabel["wm-workspaces-layout"])
 	}
 	if got := shownValues(layout)[1:]; !slices.Equal(got, []string{"scroll", "tree"}) {
 		t.Errorf("the layout offers %q", got)
 	}
-	sides := byLabel["wm-workspaces-gaps-outer"].(*sidesEditor)
+	sides := mustPartAt[*sidesEditor](byLabel["wm-workspaces-gaps-outer"].widget())
 	sides.spins[0].OnValueChanged(12)
 	if got := fileText(t, files.runtime); !strings.Contains(got, "outer:") {
 		t.Fatalf("setting the top gap wrote %q", got)
@@ -102,7 +102,7 @@ func TestAnAppCommandChoiceListsInstalledAppsByName(t *testing.T) {
 func TestScratchpadsAreCardsNamedByTheirKey(t *testing.T) {
 	k, w, _, files := wmKit(t, "scratchpads:\n  term: {exec: foot, size: 80%x60%, frobnicate: 1}\n")
 	c := cardListFor(t, k, w, wmScratchpadsRow())
-	if len(c.cards) != 1 || c.cards[0].identity.(*liveText).Text() != "term" {
+	if len(c.cards) != 1 || mustPartAt[*liveText](c.cards[0].identity.widget()).root.Text() != "term" {
 		t.Fatalf("%d cards", len(c.cards))
 	}
 	if err := c.fieldSlot(0, itemNameKey).set("console"); err != nil {
@@ -145,7 +145,7 @@ func TestAScratchpadSizeIsTwoPercentages(t *testing.T) {
 	var stored any = "80%x60%"
 	s := memoryPlace(&stored, nil)
 	k := testKit(t, "")
-	c := newPercentSizeEditor(k, s, nil).(*percentSizeEditor)
+	c := mustPartAt[*percentSizeEditor](newPercentSizeEditor(k, s, nil).widget())
 	if c.sides[0].Value() != 80 || c.sides[1].Value() != 60 || c.unknown.Visible() {
 		t.Fatalf("80%%x60%% shows %v by %v (unknown %v)", c.sides[0].Value(), c.sides[1].Value(), c.unknown.Visible())
 	}
@@ -177,7 +177,7 @@ func TestWorkspaceAndScratchpadCardsWriteWhatLysWMAccepts(t *testing.T) {
 	k.wm = w
 	ws := cardListFor(t, k, w, wmWorkspacesRow())
 	ws.appendItem(ws.spec.blank())
-	if ws.draft.Visible() {
+	if ws.draft.root.Visible() {
 		t.Fatalf("a new workspace rule is refused: %s", ws.draft.Text())
 	}
 	for key, v := range map[string]any{"layout": "scroll", "name": "web", "persistent": true} {
@@ -188,12 +188,12 @@ func TestWorkspaceAndScratchpadCardsWriteWhatLysWMAccepts(t *testing.T) {
 	if err := nestedPlace(ws.fieldSlot(0, "gaps"), []string{"outer"}).set([]any{int64(1), int64(2), int64(3), int64(4)}); err != nil {
 		t.Fatal(err)
 	}
-	if ws.draft.Visible() {
+	if ws.draft.root.Visible() {
 		t.Fatalf("lys-wm refuses the rule the card wrote: %s", ws.draft.Text())
 	}
 	sp := cardListFor(t, k, w, wmScratchpadsRow())
 	sp.appendItem(map[string]any{"name": "term", "exec": "foot", "size": "80%x60%"})
-	if sp.draft.Visible() {
+	if sp.draft.root.Visible() {
 		t.Fatalf("lys-wm refuses the scratchpad the card wrote: %s", sp.draft.Text())
 	}
 	if err := w.file.Check(nil); err != nil {
@@ -201,7 +201,7 @@ func TestWorkspaceAndScratchpadCardsWriteWhatLysWMAccepts(t *testing.T) {
 	}
 	ws.appendItem(map[string]any{"id": int64(0)})
 	var rejected *wmconfig.RejectedError
-	if !ws.draft.Visible() || !errors.As(w.file.Check([]wmconfig.Edit{{Path: []string{"workspaces"}, Value: []any{map[string]any{"id": 0}}}}), &rejected) {
+	if !ws.draft.root.Visible() || !errors.As(w.file.Check([]wmconfig.Edit{{Path: []string{"workspaces"}, Value: []any{map[string]any{"id": 0}}}}), &rejected) {
 		t.Errorf("workspace 0 is not refused: draft %q", ws.draft.Text())
 	}
 }
@@ -223,7 +223,7 @@ func TestAWorkspaceRulesCardTitleReadsAsARowsTitle(t *testing.T) {
 	k, w, _, _ := wmKit(t, "workspaces:\n  - {id: 4}\n")
 	c := cardListFor(t, k, w, wmWorkspacesRow())
 	text := c.cards[0].title.Text()
-	row := k.row(text, "").withControl(c)
+	row := k.row(text, "").withControl(c.widget())
 	themed(k, widget.NewItemGroup(row))
 	title := treetest.All[*widget.Label](row)[0]
 	if title.Text() != text {

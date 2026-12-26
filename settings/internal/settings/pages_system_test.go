@@ -111,7 +111,7 @@ func clickGreeterApply(t *testing.T, runtimeDir string) *greeterFooter {
 	k.greeter.runtimeDir = runtimeDir
 	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	footer := newGreeterFooter(k)
-	greeterApplyButton(t, footer.Box).ClickAt(widget.Point{})
+	greeterApplyButton(t, footer.root.Box).ClickAt(widget.Point{})
 	return footer
 }
 
@@ -139,7 +139,7 @@ func TestGreeterApplyNamesWhatHappened(t *testing.T) {
 				t.Errorf("the footer says %q, its description %q", f.status.Text(), f.row.Description())
 			}
 			if c.reason == "" {
-				if !f.outcome.Visible() || f.outcome.kind == stateError || f.outcome.Text() != tr.Get(c.want) {
+				if !f.outcome.root.Visible() || f.outcome.kind == stateError || f.outcome.Text() != tr.Get(c.want) {
 					t.Errorf("the outcome reads %v %q, want %q", f.outcome.kind, f.outcome.Text(), tr.Get(c.want))
 				}
 				return
@@ -233,8 +233,8 @@ func TestGreeterApplyFooterStartsWithWhatApplyingChanges(t *testing.T) {
 	tr := locale.T()
 	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	f := newGreeterFooter(testKit(t, ""))
-	if f.status.Text() != tr.Get(greeterPending) || f.row.Description() != tr.Get(greeterApplyHint) || f.outcome.Visible() {
-		t.Errorf("the footer says %q, its description %q, outcome shown %v", f.status.Text(), f.row.Description(), f.outcome.Visible())
+	if f.status.Text() != tr.Get(greeterPending) || f.row.Description() != tr.Get(greeterApplyHint) || f.outcome.root.Visible() {
+		t.Errorf("the footer says %q, its description %q, outcome shown %v", f.status.Text(), f.row.Description(), f.outcome.root.Visible())
 	}
 }
 
@@ -262,7 +262,7 @@ func TestTheLoginScreenSaysWhetherItsSettingsWereApplied(t *testing.T) {
 	k := testKit(t, "")
 	spec, _ := pageByID(layout(k.store.svc.Config(), bothParts), "lock")
 	p := buildPage(k, spec)
-	f := treetest.All[*greeterFooter](p)[0]
+	f := partsIn[*greeterFooter](p)[0]
 	if got := f.status.Text(); got != tr.Get(greeterPending) {
 		t.Fatalf("never applied, the footer says %q", got)
 	}
@@ -374,9 +374,9 @@ func TestTheGreeterApplyHintReadsAsADescription(t *testing.T) {
 func TestApplyToLoginScreenIsAnActionsRowOnTheControlEdge(t *testing.T) {
 	t.Setenv(xdg.StateHomeEnv, t.TempDir())
 	win := laidOutPage(t, "", "lock", sweepW)
-	f := treetest.First[*greeterFooter](t, win.page)
+	f := firstPart[*greeterFooter](t, win.page)
 	var shownButtons []*widget.Button
-	for _, b := range treetest.All[*widget.Button](f) {
+	for _, b := range treetest.All[*widget.Button](f.widget()) {
 		if shown(b) {
 			shownButtons = append(shownButtons, b)
 		}
@@ -387,8 +387,8 @@ func TestApplyToLoginScreenIsAnActionsRowOnTheControlEdge(t *testing.T) {
 	apply := shownButtons[0].Bounds()
 	edge := -1
 	for _, r := range win.page.rows {
-		if sw, ok := r.ctl.(*toggle); ok && shown(sw) {
-			edge = sw.Bounds().X + sw.Bounds().W
+		if sw, ok := partAt[*toggle](r.ctl.widget()); ok && shown(sw.widget()) {
+			edge = sw.root.Bounds().X + sw.root.Bounds().W
 			break
 		}
 	}
@@ -398,7 +398,7 @@ func TestApplyToLoginScreenIsAnActionsRowOnTheControlEdge(t *testing.T) {
 	if end := apply.X + apply.W; end != edge {
 		t.Errorf("Apply ends at x=%d, the page's switches at %d", end, edge)
 	}
-	if !f.HasClass(css.Card) {
+	if !f.root.HasClass(css.Card) {
 		t.Error("the action stands on no card")
 	}
 }

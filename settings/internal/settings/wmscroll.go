@@ -126,7 +126,7 @@ var layoutPictures = map[string]picture{
 }
 
 type columnPresets struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slot    slot[[]columnWidth]
 	cards   *widget.FlowBox
@@ -146,8 +146,9 @@ const (
 
 func newColumnPresets(k *kit, s slot[[]columnWidth]) *columnPresets {
 	t := locale.T()
-	c := &columnPresets{Box: gapBox(widget.Column), k: k, slot: s}
-	c.AddClass("column-presets")
+	c := &columnPresets{k: k, slot: s}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
+	c.root.AddClass("column-presets")
 	c.cards = widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyStart)
 	c.problem = k.inlineState()
 	c.unit = newChoicePick(k, []string{t.Get("wm-scroll-presets-share"), t.Get("wm-scroll-presets-pixels")}, presetUnitShare)
@@ -159,9 +160,9 @@ func newColumnPresets(k *kit, s slot[[]columnWidth]) *columnPresets {
 	c.adder.add(c.unit, false, widget.AlignFill)
 	c.adder.add(c.amount, false, widget.AlignFill)
 	c.adder.add(c.add, false, widget.AlignFill)
-	c.Append(c.cards, false)
-	c.Append(c.problem, false)
-	c.Append(c.adder, false)
+	c.root.Append(c.cards, false)
+	c.root.Append(c.problem.widget(), false)
+	c.root.Append(c.adder, false)
 	c.clearAdder()
 	c.refresh()
 	return c

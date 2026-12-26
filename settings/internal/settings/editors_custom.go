@@ -99,7 +99,7 @@ func beyondCards(items []map[string]any, edited []string) []string {
 }
 
 type customModulesEditor struct {
-	*widget.Box
+	onBox
 	slot   slot[[]map[string]any]
 	edited []string
 	cards  *cardList
@@ -114,15 +114,16 @@ var customModulesRow rowOpt = func(r *rowSpec) {
 }
 
 func newCustomModulesEditor(k *kit, s valuePlace) *customModulesEditor {
-	e := &customModulesEditor{Box: gapBox(widget.Column), slot: slotOf[[]map[string]any](s), edited: customCards.editedKeys()}
+	e := &customModulesEditor{slot: slotOf[[]map[string]any](s), edited: customCards.editedKeys()}
+	e.root = rootBox{gapBox(widget.Column), owned{e}}
 	e.cards = newCardList(k, e.slot, customCards)
 	e.notice = k.note("")
 	e.raw = newYAMLEditor(k, slotOf[any](s), "custom")
 	e.toggle = k.textModeToggle(func(bool) { e.refresh() })
-	e.Append(e.notice, false)
-	e.Append(e.cards, false)
-	e.AppendAligned(e.toggle, false, widget.AlignStart)
-	e.Append(e.raw, false)
+	e.root.Append(e.notice, false)
+	e.root.Append(e.cards.widget(), false)
+	e.root.AppendAligned(e.toggle.widget(), false, widget.AlignStart)
+	e.root.Append(e.raw.widget(), false)
 	e.refresh()
 	return e
 }
@@ -134,8 +135,8 @@ func (e *customModulesEditor) refresh() {
 	beyond := beyondCards(e.slot.shown(), e.edited)
 	e.notice.SetVisible(len(beyond) > 0)
 	e.notice.SetText(t.Get("settings-custom-handwritten", i18n.Str("keys", strings.Join(beyond, ", "))))
-	e.toggle.SetVisible(len(beyond) == 0)
-	e.raw.SetVisible(len(beyond) > 0 || e.toggle.isOn())
+	e.toggle.root.SetVisible(len(beyond) == 0)
+	e.raw.root.SetVisible(len(beyond) > 0 || e.toggle.isOn())
 	e.cards.refresh()
 	e.raw.refresh()
 }
@@ -158,7 +159,7 @@ func runCustomCommand(command string) commandOutcome {
 }
 
 type commandRun struct {
-	*widget.Box
+	onBox
 	k        *kit
 	command  slot[string]
 	emptyKey string
@@ -168,13 +169,14 @@ type commandRun struct {
 }
 
 func newCommandRun(k *kit, command slot[string], emptyKey string) *commandRun {
-	c := &commandRun{Box: gapBox(widget.Column), k: k, command: command, emptyKey: emptyKey}
+	c := &commandRun{k: k, command: command, emptyKey: emptyKey}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	c.output = k.note("", "format-preview")
 	c.output.SetVisible(false)
 	c.problem = k.inlineState()
-	c.AppendAligned(k.secondaryButton(locale.T().Get("settings-custom-run-once"), c.run), false, widget.AlignStart)
-	c.Append(c.output, false)
-	c.Append(c.problem, false)
+	c.root.AppendAligned(k.secondaryButton(locale.T().Get("settings-custom-run-once"), c.run), false, widget.AlignStart)
+	c.root.Append(c.output, false)
+	c.root.Append(c.problem.widget(), false)
 	return c
 }
 

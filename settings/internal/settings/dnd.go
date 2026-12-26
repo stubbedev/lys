@@ -107,9 +107,9 @@ func newDNDPanel(k *kit) *dndPanel { return newShellSwitch(k, dndSwitch) }
 func notificationsLead(k *kit) widget.Widget {
 	content := sectionStack()
 	dnd := newDNDPanel(k)
-	content.Append(newSection(k, "settings-section-dnd", widget.NewItemGroup(dnd)), false)
+	content.Append(newSection(k, "settings-section-dnd", widget.NewItemGroup(dnd.widget())), false)
 	content.Append(tryLead("settings-test-notification", testNotification)(k), false)
-	return &closingBox{content, dnd.close}
+	return closingOver(content, dnd.close).widget()
 }
 
 func dndStatusText(k *kit, st dndState, now time.Time) (string, error) {

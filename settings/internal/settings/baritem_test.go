@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -45,7 +44,7 @@ func TestTheBarItemSectionHoldsOnlyTheKeysAModuleHas(t *testing.T) {
 // written as the picked one; the default reads hover.
 func TestAStatusModulesLabelModeIsPickedFromItsModes(t *testing.T) {
 	k := testKit(t, "")
-	c, ok := fieldControl(k, k.store, field("modules.battery.label")).(*choiceControl)
+	c, ok := partAt[*choiceControl](fieldControl(k, k.store, field("modules.battery.label")).widget())
 	if !ok {
 		t.Fatal("the battery's label mode is not picked from a list")
 	}
@@ -72,7 +71,7 @@ func barItemRow(t *testing.T, module config.BarModule, key string) rowSpec {
 
 func TestTheMouseHotspotsChooseWhichActionIsEdited(t *testing.T) {
 	k := testKit(t, "")
-	m := fieldControl(k, k.store, barItemRow(t, config.ModuleBattery, "settings-bar-item-mouse")).(*mouseActions)
+	m := mustPartAt[*mouseActions](fieldControl(k, k.store, barItemRow(t, config.ModuleBattery, "settings-bar-item-mouse")).widget())
 	m.mouse.Arrange(render.Rect{W: mouseW, H: mouseH})
 	right := m.mouse.parts()[2]
 	m.mouse.PressAt(widget.Point{X: right.X + right.W - 4, Y: right.Y + right.H/2})
@@ -80,7 +79,7 @@ func TestTheMouseHotspotsChooseWhichActionIsEdited(t *testing.T) {
 		t.Fatalf("a press on the right button chose %s", mouseButtons[m.selected])
 	}
 	left := k.store.value("modules.battery.left-click")
-	ed := treetest.First[*actionEditor](t, m.editor)
+	ed := firstPart[*actionEditor](t, m.editor)
 	pickChoice(ed.pick.pick, ed.noneIndex())
 	pickChoice(ed.pick.pick, 0)
 	if v := k.store.value("modules.battery.right-click"); v != actionChoices(config.ModuleBattery)[0].command {
@@ -97,7 +96,7 @@ func TestTheMouseHotspotsChooseWhichActionIsEdited(t *testing.T) {
 
 func TestTheColourStripWritesEachColourToItsOwnKey(t *testing.T) {
 	k := testKit(t, "")
-	c := fieldControl(k, k.store, barItemRow(t, config.ModuleBattery, "settings-bar-item-colors")).(*colorStrip)
+	c := mustPartAt[*colorStrip](fieldControl(k, k.store, barItemRow(t, config.ModuleBattery, "settings-bar-item-colors")).widget())
 	colors := slices.DeleteFunc(slices.Clone(barItemColors), func(key string) bool { return !hasKey("modules.battery." + key) })
 	if len(c.editors) != len(colors) {
 		t.Fatalf("%d editors for the battery's %d colours", len(c.editors), len(colors))
@@ -130,7 +129,7 @@ func TestTheSystemMonitorsOpenTheDashboard(t *testing.T) {
 // clear of the wheel.
 func TestTheMouseHighlightKeepsInsideTheBody(t *testing.T) {
 	k := testKit(t, "")
-	m := fieldControl(k, k.store, barItemRow(t, config.ModuleBattery, "settings-bar-item-mouse")).(*mouseActions)
+	m := mustPartAt[*mouseActions](fieldControl(k, k.store, barItemRow(t, config.ModuleBattery, "settings-bar-item-mouse")).widget())
 	m.mouse.Arrange(render.Rect{W: mouseW, H: mouseH})
 	m.choose(0)
 	buf := make([]byte, mouseW*mouseH*4)
@@ -167,7 +166,7 @@ func closeByte(a, b uint8) bool { return int(a)-int(b) <= 8 && int(b)-int(a) <= 
 // ringed in the outline's colour, so it reads beside an unlit button.
 func TestTheMouseWheelIsOutlined(t *testing.T) {
 	k := testKit(t, "")
-	m := fieldControl(k, k.store, barItemRow(t, config.ModuleBattery, "settings-bar-item-mouse")).(*mouseActions)
+	m := mustPartAt[*mouseActions](fieldControl(k, k.store, barItemRow(t, config.ModuleBattery, "settings-bar-item-mouse")).widget())
 	m.mouse.Arrange(render.Rect{W: mouseW, H: mouseH})
 	m.choose(0)
 	buf := make([]byte, mouseW*mouseH*4)
@@ -192,14 +191,14 @@ func TestTheMouseWheelIsOutlined(t *testing.T) {
 // with several keeps them in one strip.
 func TestALoneBarItemColourIsARow(t *testing.T) {
 	win := laidOutPage(t, "", "workspaces", sweepW)
-	if strips := treetest.All[*colorStrip](win.page); len(strips) != 0 {
+	if strips := partsIn[*colorStrip](win.page); len(strips) != 0 {
 		t.Errorf("the Workspaces page shows %d colour strips", len(strips))
 	}
 	found := false
 	for _, r := range win.page.rows {
 		if r.path == "modules.workspaces.border-color" {
-			_, found = r.ctl.(*swatchPicker)
-			if r.ControlFit() == widget.ItemControlWide {
+			_, found = partAt[*swatchPicker](r.ctl.widget())
+			if r.root.ControlFit() == widget.ItemControlWide {
 				t.Error("the border colour takes a line of its own")
 			}
 		}
@@ -207,7 +206,7 @@ func TestALoneBarItemColourIsARow(t *testing.T) {
 	if !found {
 		t.Error("the Workspaces page has no border colour row with a picker")
 	}
-	if strips := treetest.All[*colorStrip](laidOutPage(t, "", "brightness", sweepW).page); len(strips) != 1 {
+	if strips := partsIn[*colorStrip](laidOutPage(t, "", "brightness", sweepW).page); len(strips) != 1 {
 		t.Errorf("the Brightness page shows %d colour strips, want its one", len(strips))
 	}
 }
@@ -233,8 +232,8 @@ func TestASchemaKeyIsALeafOfTheConfig(t *testing.T) {
 // width whatever a picker shows, the grid's gap apart.
 func TestABarItemsColoursAreAStripAsTheGridsAre(t *testing.T) {
 	win := laidOutPage(t, "modules:\n  control-center:\n    icon-color: \"#123456\"\n", "control-center", sweepW)
-	strip := treetest.First[*colorStrip](t, win.page)
-	tiles := strip.Children()
+	strip := firstPart[*colorStrip](t, win.page)
+	tiles := strip.root.Children()
 	if len(tiles) < 3 {
 		t.Fatalf("the strip holds %d colours", len(tiles))
 	}
@@ -248,7 +247,7 @@ func TestABarItemsColoursAreAStripAsTheGridsAre(t *testing.T) {
 			t.Errorf("colour %d starts at x=%d, %dpx after the one before, want %d", i+1, b.X, b.X-prev.X-prev.W, 2*choiceCardGap)
 		}
 	}
-	if !shown(strip.editors[0].swatch) {
+	if !shown(strip.editors[0].swatch.widget()) {
 		t.Error("the custom icon colour shows no colour button")
 	}
 }

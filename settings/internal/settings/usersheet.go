@@ -49,7 +49,7 @@ func parseAccountEdit(u accounts.Account, f accountForm) (*accounts.Edit, error)
 // userSheet is another user's details as an administrator edits them:
 // the full name, the account type and a new password.
 type userSheet struct {
-	*widget.Box
+	onBox
 	passwordPair
 	user     accounts.Account
 	full     *widget.Entry
@@ -60,8 +60,9 @@ type userSheet struct {
 
 func (p *usersPanel) newUserSheet(u accounts.Account) *userSheet {
 	t := locale.T()
-	f := &userSheet{Box: gapBox(widget.Column), user: u}
-	f.AddClass("user-sheet")
+	f := &userSheet{user: u}
+	f.root = rootBox{gapBox(widget.Column), owned{f}}
+	f.root.AddClass("user-sheet")
 	f.full = p.k.entry()
 	f.full.SetAccessibleName(t.Get("settings-users-add-full"))
 	f.full.SetText(u.FullName)
@@ -70,10 +71,10 @@ func (p *usersPanel) newUserSheet(u accounts.Account) *userSheet {
 	rows.Append(dialogField(p.k.row(t.Get("settings-users-add-full"), ""), f.full))
 	rows.Append(dialogField(p.k.row(t.Get("settings-users-add-type"), ""), f.kinds))
 	f.passwordPair = p.newPasswordPair(rows, "settings-users-password-new", "settings-users-password-confirm")
-	f.Append(rows, false)
-	f.Append(wrapped(p.k.label(t.Get("settings-users-edit-password-keep"))), false)
+	f.root.Append(rows, false)
+	f.root.Append(wrapped(p.k.label(t.Get("settings-users-edit-password-keep"))), false)
 	f.messages = p.k.inlineState()
-	f.Append(f.messages, false)
+	f.root.Append(f.messages.widget(), false)
 	return f
 }
 
@@ -95,7 +96,7 @@ func (p *usersPanel) openUserSheet(u accounts.Account) {
 		title:       u.DisplayName(),
 		description: accountIdentity(u),
 		width:       passwordDialogWidth,
-		content:     f,
+		content:     f.widget(),
 		focus:       f.full,
 		actions:     []dialogAction{{label: t.Get("settings-users-edit-remove"), response: responseRemove, kind: actionDestructive}},
 		apply:       t.Get("settings-users-edit-apply"),

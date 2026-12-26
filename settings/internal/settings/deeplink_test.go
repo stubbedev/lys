@@ -32,14 +32,14 @@ func TestASettingLaunchOpensItsPageFocusedAndHighlighted(t *testing.T) {
 		t.Fatal("no bar.location row")
 	}
 	row := w.page.rows[i]
-	if want := widget.FirstFocusable(row.ctl); focused == nil || focused != want {
+	if want := widget.FirstFocusable(row.ctl.widget()); focused == nil || focused != want {
 		t.Fatalf("focused %T, want the row's control %T", focused, want)
 	}
-	if !widget.HasClass(treetest.WithClass(row, "title")[0], css.Accent) {
+	if !widget.HasClass(treetest.WithClass(row.widget(), "title")[0], css.Accent) {
 		t.Fatal("the revealed row is not highlighted")
 	}
 	f.run()
-	if widget.HasClass(treetest.WithClass(row, "title")[0], css.Accent) {
+	if widget.HasClass(treetest.WithClass(row.widget(), "title")[0], css.Accent) {
 		t.Fatal("the highlight stayed")
 	}
 	w.open(launch{setting: "no.such.setting"})
@@ -61,7 +61,7 @@ func TestASettingLinkToTheShownPageKeepsItsControlFocusedThroughTheNextLayout(t 
 	w.open(launch{setting: "bar.location"})
 	arrange()
 	row := w.page.rows[slices.IndexFunc(w.page.rows, func(r *fieldRow) bool { return r.path == "bar.location" })]
-	control := widget.FirstFocusable(row.ctl)
+	control := widget.FirstFocusable(row.ctl.widget())
 	for _, l := range []launch{{setting: "bar.location"}, {page: "bar"}, {setting: "bar.location"}} {
 		focused = nil
 		w.open(l)
@@ -173,16 +173,16 @@ func TestASettingBelowTheFoldIsScrolledIntoView(t *testing.T) {
 	w.root.Arrange(render.Rect{W: width, H: height})
 	var last *fieldRow
 	for i := len(w.page.rows) - 1; i >= 0 && last == nil; i-- {
-		if b := w.page.rows[i].Bounds(); !b.Empty() && b.H <= height {
+		if b := w.page.rows[i].root.Bounds(); !b.Empty() && b.H <= height {
 			last = w.page.rows[i]
 		}
 	}
-	if last.Bounds().Y+last.Bounds().H <= height {
-		t.Fatalf("the last row at %+v is not below the fold", last.Bounds())
+	if last.root.Bounds().Y+last.root.Bounds().H <= height {
+		t.Fatalf("the last row at %+v is not below the fold", last.root.Bounds())
 	}
 	w.open(launch{setting: last.path})
 	w.root.Arrange(render.Rect{W: width, H: height})
-	if b, view := last.Bounds(), w.page.Bounds(); b.Y < view.Y || b.Y+b.H > view.Y+view.H {
+	if b, view := last.root.Bounds(), w.page.Bounds(); b.Y < view.Y || b.Y+b.H > view.Y+view.H {
 		t.Fatalf("the revealed row at %+v is outside the page's view %+v", b, view)
 	}
 }
@@ -223,7 +223,7 @@ func TestASettingOnAnotherPageBelowTheFoldIsScrolledIntoView(t *testing.T) {
 		w.root.Arrange(render.Rect{W: width, H: height})
 	}
 	last := w.page.rows[slices.IndexFunc(w.page.rows, func(r *fieldRow) bool { return r.path == below })]
-	if b, view := last.Bounds(), w.page.Bounds(); b.Y < view.Y || b.Y+b.H > view.Y+view.H {
+	if b, view := last.root.Bounds(), w.page.Bounds(); b.Y < view.Y || b.Y+b.H > view.Y+view.H {
 		t.Fatalf("the revealed row at %+v is outside the page's view %+v", b, view)
 	}
 }
@@ -269,7 +269,7 @@ func TestANestedSettingLaunchFocusesItOnceItsGroupShows(t *testing.T) {
 		if row.path != c.want || row.action {
 			t.Fatalf("%q: revealed %s (action %v), want %s", c.config, row.path, row.action, c.want)
 		}
-		if want := widget.FirstFocusable(row.ctl); focused == nil || focused != want {
+		if want := widget.FirstFocusable(row.ctl.widget()); focused == nil || focused != want {
 			t.Fatalf("%q: focused %T, want %T", c.config, focused, want)
 		}
 	}
@@ -289,7 +289,7 @@ func TestASettingInAnAdvancedSectionOpensItAndIsScrolledIntoView(t *testing.T) {
 	w.root.Arrange(render.Rect{W: width, H: height})
 	i := slices.IndexFunc(w.page.rows, func(r *fieldRow) bool { return r.path == "bar.button-group-opacity" })
 	row := w.page.rows[i]
-	if b, view := row.Bounds(), w.page.Bounds(); b.Empty() || b.Y < view.Y || b.Y+b.H > view.Y+view.H {
+	if b, view := row.root.Bounds(), w.page.Bounds(); b.Empty() || b.Y < view.Y || b.Y+b.H > view.Y+view.H {
 		t.Fatalf("the revealed row at %+v is not shown in the page's view %+v", b, view)
 	}
 	if d := foldedAt(w.page, i); d != nil && !d.group.Visible() {

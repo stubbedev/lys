@@ -14,19 +14,20 @@ import (
 var launcherStylesRow = listRow(func(*kit, config.FieldMeta) listSpec[pair] {
 	return mapSpec(func(k *kit, p pair, changed func() error) listItem[pair] {
 		t := locale.T()
-		row := mapItem{Box: gapBox(widget.Column), key: k.entry(), value: &p[1]}
+		row := &mapItem{key: k.entry(), value: &p[1]}
+		row.root = rootBox{gapBox(widget.Column), owned{row}}
 		row.key.SetPlaceholder(t.Get("settings-launcher-style-name"))
 		row.key.SetAccessibleName(t.Get("settings-launcher-style-name"))
 		row.key.SetText(p[0])
 		row.key.OnChanged = typed(row.key, changed)
 		area := liveTextAreaOf(k, stringSlot(row.value, changed))
-		area.SetWrap(false)
-		area.AddClass(css.Monospace)
-		area.SetPlaceholder(t.Get("settings-launcher-style-css"))
-		area.SetAccessibleName(t.Get("settings-launcher-style-css"))
-		row.editor = area
-		row.Append(row.key, false)
-		row.Append(area, false)
+		area.root.SetWrap(false)
+		area.root.AddClass(css.Monospace)
+		area.root.SetPlaceholder(t.Get("settings-launcher-style-css"))
+		area.root.SetAccessibleName(t.Get("settings-launcher-style-css"))
+		row.editor = area.widget()
+		row.root.Append(row.key, false)
+		row.root.Append(area.widget(), false)
 		return row
 	}, func(key string) bool { return key != "" })
 })

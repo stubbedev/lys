@@ -161,7 +161,7 @@ func passwordStrength(pw string) int {
 }
 
 type usersPanel struct {
-	*widget.Box
+	onBox
 	k           *kit
 	conn        *dbus.Conn
 	self        *accounts.Account
@@ -181,20 +181,21 @@ type usersPanel struct {
 
 func usersFooter(k *kit) widget.Widget {
 	t := locale.T()
-	p := &usersPanel{Box: sectionStack(), k: k, changer: defaultPasswordChanger}
+	p := &usersPanel{k: k, changer: defaultPasswordChanger}
+	p.root = rootBox{sectionStack(), owned{p}}
 	p.problem = k.inlineState()
-	p.Append(p.problem, false)
-	p.Append(p.identityHeader(), false)
+	p.root.Append(p.problem.widget(), false)
+	p.root.Append(p.identityHeader(), false)
 	change := k.secondaryButton(t.Get("settings-users-password-change"), p.openPasswordDialog)
 	account := widget.NewItemGroup()
 	account.Append(k.keyRow("settings-users-password").withControl(change))
-	p.Append(newSection(k, "settings-section-users-account", account), false)
+	p.root.Append(newSection(k, "settings-section-users-account", account), false)
 	p.admin = gapBox(widget.Column)
 	p.admin.SetVisible(false)
-	p.Append(p.admin, false)
+	p.root.Append(p.admin, false)
 	p.load()
 	p.warmStockAvatars()
-	return p
+	return p.widget()
 }
 
 // identityHeader is the card heading the page: the current picture, the
@@ -203,12 +204,12 @@ func (p *usersPanel) identityHeader() widget.Widget {
 	t := locale.T()
 	p.face = widget.NewAvatar(p.k.face, identityAvatar, "")
 	p.realName = newText(p.k, heldSlot(func() string { return p.name }, p.rename), false)
-	p.realName.SetAccessibleName(t.Get("settings-users-name"))
-	p.realName.SetTooltip(t.Attr("settings-users-name", "description"))
-	p.realName.SetEnabled(false)
+	p.realName.root.SetAccessibleName(t.Get("settings-users-name"))
+	p.realName.root.SetTooltip(t.Attr("settings-users-name", "description"))
+	p.realName.root.SetEnabled(false)
 	p.identity = p.k.label("", "users-identity", css.Caption, css.DimLabel)
 	name := gapBox(widget.Row)
-	name.AppendAligned(p.realName, false, widget.AlignCenter)
+	name.AppendAligned(p.realName.widget(), false, widget.AlignCenter)
 	name.AppendAligned(p.realName.dirtyBadge(), false, widget.AlignCenter)
 	text := widget.NewBox(widget.Column, widget.Current().Spacing/2, 0)
 	text.Append(name, false)
@@ -222,7 +223,7 @@ func (p *usersPanel) identityHeader() widget.Widget {
 	p.accounts = p.k.cardState()
 	card := widget.NewBox(widget.Column, 0, 0)
 	card.AddClass(css.Card, "users-identity-header")
-	card.Append(widget.NewItemGroup(newInsetRow(head), p.accounts), false)
+	card.Append(widget.NewItemGroup(newInsetRow(head).widget(), p.accounts.widget()), false)
 	return card
 }
 
@@ -258,7 +259,7 @@ func (p *usersPanel) showIdentity(self accounts.Account) {
 	p.user = self.Name
 	p.setName(self.FullName)
 	p.realName.refresh()
-	p.realName.SetEnabled(true)
+	p.realName.root.SetEnabled(true)
 	p.identity.SetText(t.Get("settings-users-identity", i18n.Str("login", p.user), i18n.Str("type", accountTypeName(self.Kind))))
 }
 
@@ -577,7 +578,7 @@ func (p *usersPanel) showAdmin(l otherUsersListing) {
 	p.admin.SetVisible(true)
 	body := gapBox(widget.Column)
 	state := p.k.cardState()
-	rows := widget.NewItemGroup(state)
+	rows := widget.NewItemGroup(state.widget())
 	if l.err != nil {
 		state.Error(locale.T().Get("settings-users-others-unreadable"), l.err, p.loadAdmin)
 	}
@@ -593,7 +594,7 @@ func (p *usersPanel) showAdmin(l otherUsersListing) {
 		rows.Append(row)
 	}
 	add := p.k.listAddButton("settings-users-add-open", p.openAddUserDialog)
-	rows.Append(newInsetAction(add))
+	rows.Append(newInsetAction(add).widget())
 	body.Append(rows, false)
 	p.others, p.taken = l.users, l.taken
 	p.admin.Append(newSection(p.k, "settings-section-users-others", body), false)
@@ -683,7 +684,7 @@ const passwordDialogWidth = 480
 // strength of the new password in a meter and in words, and pam's
 // messages.
 type passwordForm struct {
-	*widget.Box
+	onBox
 	current, next, confirm *widget.Entry
 	messages               *inlineState
 	busy                   bool
@@ -691,17 +692,18 @@ type passwordForm struct {
 
 func (p *usersPanel) newPasswordForm() *passwordForm {
 	t := locale.T()
-	f := &passwordForm{Box: gapBox(widget.Column)}
-	f.AddClass("password-change")
+	f := &passwordForm{}
+	f.root = rootBox{gapBox(widget.Column), owned{f}}
+	f.root.AddClass("password-change")
 	f.current, f.next, f.confirm = p.k.passwordEntry("settings-users-password-current"), p.k.passwordEntry("settings-users-password-new"), p.k.passwordEntry("settings-users-password-confirm")
 	rows := widget.NewItemGroup()
 	rows.Append(dialogField(p.k.row(t.Get("settings-users-password-current"), ""), f.current).withTrailing(p.k.revealButton(f.current)))
 	rows.Append(dialogField(p.k.row(t.Get("settings-users-password-new"), ""), f.next).withTrailing(p.k.revealButton(f.next, f.confirm)))
 	rows.Append(dialogField(p.k.row(t.Get("settings-users-password-confirm"), ""), f.confirm))
 	rows.Append(p.strengthRow(f.next))
-	f.Append(rows, false)
+	f.root.Append(rows, false)
 	f.messages = p.k.inlineState()
-	f.Append(f.messages, false)
+	f.root.Append(f.messages.widget(), false)
 	return f
 }
 
@@ -752,7 +754,7 @@ func (p *usersPanel) openPasswordDialog() {
 	_, err := p.k.openDialog("change the password", dialogSpec{
 		title:    t.Get("settings-users-password-apply"),
 		width:    passwordDialogWidth,
-		content:  f,
+		content:  f.widget(),
 		focus:    f.current,
 		apply:    t.Get("settings-users-password-apply"),
 		submit:   func(closeDialog func()) { p.changePassword(f, closeDialog) },

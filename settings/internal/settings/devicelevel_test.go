@@ -18,7 +18,7 @@ func levelledRow(t *testing.T, srv *pulsetest.Server, config, path string, opts 
 	useSoundServer(k, srv)
 	l := &loop{t: t, queue: make(chan func(), 64)}
 	k.invoke = func(fn func()) { l.queue <- fn }
-	c := fieldControl(k, k.store, field(path, opts...)).(*levelledDevice)
+	c := mustPartAt[*levelledDevice](fieldControl(k, k.store, field(path, opts...)).widget())
 	t.Cleanup(c.close)
 	return c, k, l
 }
@@ -34,7 +34,7 @@ func TestTheRecorderMicrophoneShowsTheLevelOfTheDeviceItRecords(t *testing.T) {
 	rec.Push(pcm(20000, 400))
 	l.until("the microphone's level shown", func() bool { return c.level.meter.Value() > 0.9 })
 
-	if err := c.pick.(*choiceControl).slot.set("speakers.monitor"); err != nil {
+	if err := mustPartAt[*choiceControl](c.pick.widget()).slot.set("speakers.monitor"); err != nil {
 		t.Fatal(err)
 	}
 	if v := k.store.value(path); v != "speakers.monitor" {
@@ -74,15 +74,15 @@ func TestCavasSourceShowsTheLevelOfWhatCavaRecords(t *testing.T) {
 		t.Fatalf("a source no capture can name shows %v %q over %q", st.kind, st.Text(), st.detail.Text())
 	}
 	c.refresh()
-	if rec := srv.WaitRecords(t, 1)[0]; rec.Source != "mic" || c.level.state.Visible() {
-		t.Fatalf("the stored source records %q again, its state shown %v", rec.Source, c.level.state.Visible())
+	if rec := srv.WaitRecords(t, 1)[0]; rec.Source != "mic" || c.level.state.root.Visible() {
+		t.Fatalf("the stored source records %q again, its state shown %v", rec.Source, c.level.state.root.Visible())
 	}
 }
 
 func TestADeviceLevelWithoutASoundServerSaysSo(t *testing.T) {
 	k := testKit(t, "")
 	k.sound = func(context.Context) (*pulse.Service, error) { return nil, errors.New("no server in the test") }
-	c := fieldControl(k, k.store, field("modules.recorder.microphone-device", microphoneDevice)).(*levelledDevice)
+	c := mustPartAt[*levelledDevice](fieldControl(k, k.store, field("modules.recorder.microphone-device", microphoneDevice)).widget())
 	t.Cleanup(c.close)
 	if st := c.level.state; st.kind != stateUnavailable || st.Text() != locale.T().Get("settings-sound-unreachable") || st.detail.Text() != "no server in the test" || c.level.meter.Visible() {
 		t.Fatalf("without a server the level shows %v %q over %q, the meter shown %v", st.kind, st.Text(), st.detail.Text(), c.level.meter.Visible())

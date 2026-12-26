@@ -25,8 +25,8 @@ func resetPlacement() pageCheck {
 				}
 				w.root.Arrange(render.Rect{W: sweepW, H: sweepH})
 				for _, r := range w.page.rows {
-					if shown(r.ctl) {
-						out[r] = r.ctl.(widget.Boundser).Bounds()
+					if shown(r.ctl.widget()) {
+						out[r] = r.ctl.widget().(widget.Boundser).Bounds()
 					}
 				}
 				return out
@@ -39,11 +39,11 @@ func resetPlacement() pageCheck {
 			}
 			gap := widget.Current().Spacing
 			for _, r := range w.page.rows {
-				if !shown(r.ctl) || r.ControlFit() == widget.ItemControlWide {
+				if !shown(r.ctl.widget()) || r.root.ControlFit() == widget.ItemControlWide {
 					continue
 				}
 				checked++
-				b, c := r.reset.Bounds(), showing[r]
+				b, c := r.reset.button.Bounds(), showing[r]
 				if got := c.X - (b.X + b.W); got != gap {
 					t.Errorf("%s: %s's reset ends %dpx before its control, want %d", w.pageID, r.path, got, gap)
 				}

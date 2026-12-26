@@ -12,12 +12,12 @@ const themePreviewH = 180
 // themePreview is a small desktop in the colors the draft gives
 // lys-shell's own palette.
 func themePreview(k *kit) widget.Widget {
-	return newLivePreview(k, "settings-theme-preview", drawThemeDesktop)
+	return newLivePreview(k, "settings-theme-preview", drawThemeDesktop).widget()
 }
 
 // themeDesktop is the mini desktop drawn in colors, config.PaletteKeys' order.
 type themeDesktop struct {
-	*widget.DrawingArea
+	onDrawing
 	colors []render.Color
 }
 
@@ -28,13 +28,14 @@ func drawThemeDesktop(k *kit, cfg *config.Config, _ render.Font) widget.Widget {
 	}
 	colors, err := paletteColors(cfg.Styling.ActivePalette())
 	if err != nil {
-		return previewFailed(k, err)
+		return previewFailed(k, err).widget()
 	}
-	d := &themeDesktop{DrawingArea: widget.NewDrawingArea(0, themePreviewH), colors: colors}
-	d.AddClass("settings-theme-preview")
+	d := &themeDesktop{colors: colors}
+	d.root = rootDrawing{widget.NewDrawingArea(0, themePreviewH), owned{d}}
+	d.root.AddClass("settings-theme-preview")
 	desktop := miniDesktop(colors)
-	d.OnDraw = func(cv *render.Canvas, r render.Rect) {
+	d.root.OnDraw = func(cv *render.Canvas, r render.Rect) {
 		previewScreen(cv, r, func(cv *render.Canvas) { desktop(cv, r) })
 	}
-	return d
+	return d.widget()
 }

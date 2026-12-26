@@ -66,7 +66,7 @@ func wmOpenWindow(t *testing.T, run wmconfig.Runner) (*window, *fakeAfter, *coun
 	w := newWindow(k, k.store.svc.Config(), f.after)
 	t.Cleanup(func() {
 		for _, p := range w.pages {
-			p.close()
+			p.root.close()
 		}
 	})
 	w.sections = append(w.sections, navSection{key: "wm-test", pages: []pageSpec{
@@ -87,7 +87,7 @@ func TestHoveringALysWMPageRunsLysWMOffTheLoopOnce(t *testing.T) {
 	if c.calls != 0 {
 		t.Fatalf("building the hovered lys-wm page ahead ran lys-wm %d times on the loop, want none", c.calls)
 	}
-	if waiting == nil || !waiting.awaitsWM || len(waiting.rows) != 0 {
+	if waiting == nil || !waiting.root.awaitsWM || len(waiting.root.rows) != 0 {
 		t.Fatalf("the page built ahead before lys-wm's config landed is %+v, want one waiting for it", waiting)
 	}
 	q.runOff()
@@ -103,7 +103,7 @@ func TestHoveringALysWMPageRunsLysWMOffTheLoopOnce(t *testing.T) {
 	q.runOff()
 	q.runBack()
 	built := w.pages[wmTestPage]
-	if built == nil || built.awaitsWM || len(built.rows) != 1 {
+	if built == nil || built.root.awaitsWM || len(built.root.rows) != 1 {
 		t.Fatalf("the page built after lys-wm's config landed is %+v, want its one row", built)
 	}
 	if c.calls != 2 {
@@ -131,7 +131,7 @@ func TestTheOpenLysWMPageIsBuiltAgainOnceItsConfigLands(t *testing.T) {
 			}
 			q.runOff()
 			q.runBack()
-			if w.page.awaitsWM || len(w.page.rows) != tc.rows || w.stack.Page(wmTestPage) != w.pages[wmTestPage] {
+			if w.page.awaitsWM || len(w.page.rows) != tc.rows || w.stack.Page(wmTestPage) != w.pages[wmTestPage].widget() {
 				t.Fatalf("the open page after lys-wm's config landed waits %v with %d rows, want %d rows in the stack", w.page.awaitsWM, len(w.page.rows), tc.rows)
 			}
 			calls := c.calls
@@ -176,7 +176,7 @@ func TestTheCameraListIsProbedOffTheLoop(t *testing.T) {
 	}
 	q := &queuedLoop{}
 	q.attach(k)
-	cam := fieldControl(k, k.store, field("modules.recorder.webcam-device", webcamDevice)).(*choiceControl)
+	cam := mustPartAt[*choiceControl](fieldControl(k, k.store, field("modules.recorder.webcam-device", webcamDevice)).widget())
 	if probes != 0 || len(cam.pick.Items()) != len(devicechoice.NoCameras()) {
 		t.Fatalf("building the camera list probed %d times and lists %q, want no probe and automatic alone", probes, cam.pick.Items())
 	}

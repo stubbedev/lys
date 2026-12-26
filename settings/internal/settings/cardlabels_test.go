@@ -13,7 +13,7 @@ import (
 func TestEveryThemePresetNameReadsWholeOnItsCard(t *testing.T) {
 	k := testKit(t, "")
 	c := themeCards(k)
-	themed(k, c)
+	themed(k, c.widget())
 	w, px := c.cards[0].labelRect().W, k.textPx()
 	wrappedNames := 0
 	for _, card := range c.cards {

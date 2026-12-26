@@ -14,7 +14,7 @@ import (
 // standing ahead of them after the zone's name.
 func TestAZonesAddButtonsEndOnItsEdgeWhetherItGathersOrNot(t *testing.T) {
 	win := laidOutPage(t, groupLayoutYAML, "bar", sweepW)
-	c := treetest.First[*layoutEditor](t, win.page)
+	c := firstPart[*layoutEditor](t, win.page)
 	add := locale.T().Get("settings-layout-add-group")
 	gathers, inset, first := 0, 0, true
 	for _, v := range c.zones {

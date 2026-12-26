@@ -19,7 +19,7 @@ import (
 
 // listItem is one row's control over one item.
 type listItem[E any] interface {
-	widget.Widget
+	part
 	itemValue() E
 }
 
@@ -73,7 +73,7 @@ func (s listSpec[E]) stored(items []E) any {
 }
 
 type listEditor[E comparable] struct {
-	*widget.Box
+	onBox
 	k     *kit
 	slot  slot[[]E]
 	spec  listSpec[E]
@@ -90,22 +90,23 @@ type listEditor[E comparable] struct {
 }
 
 func newListEditor[E comparable](k *kit, s slot[[]E], spec listSpec[E]) *listEditor[E] {
-	c := &listEditor[E]{Box: gapBox(widget.Column), k: k, slot: s, spec: spec}
-	c.AddClass(append([]string{"string-list-editor"}, spec.classes...)...)
+	c := &listEditor[E]{k: k, slot: s, spec: spec}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
+	c.root.AddClass(append([]string{"string-list-editor"}, spec.classes...)...)
 	c.rows = gapBox(widget.Column)
 	listCls := spec.listCls
 	if listCls == "" {
 		listCls = "string-list"
 	}
 	c.rows.AddClass(listCls)
-	c.Append(c.rows, false)
+	c.root.Append(c.rows, false)
 	// A new row writes only when it changes the stored value: a blank
 	// list item does, a map's keyless pair encodes away and does not.
 	var beside []widget.Widget
 	if spec.extra != nil {
 		beside = append(beside, spec.extra(k, c.addValue))
 	}
-	c.end = k.listEnd(c.Box, "", spec.addKey, func() {
+	c.end = k.listEnd(c.root.Box, "", spec.addKey, func() {
 		if spec.pick != nil {
 			c.pickNew()
 			return
@@ -227,7 +228,7 @@ func (c *listEditor[E]) appendRow(v E) {
 	item := c.spec.item(c.k, v, c.draft)
 	row := gapBox(widget.Row)
 	row.AddClass(c.spec.rowClass)
-	row.Append(item, true)
+	row.Append(item.widget(), true)
 	if c.spec.reorder {
 		up, down := c.k.moveButtons(func(by int) { c.move(item, by) })
 		c.arrows = append(c.arrows, [2]*widget.Button{up, down})
@@ -303,9 +304,9 @@ func listRow[E comparable](spec func(k *kit, meta config.FieldMeta) listSpec[E])
 }
 
 // textItem is a string_list row: an entry.
-type textItem struct{ *widget.Entry }
+type textItem struct{ onEntry }
 
-func (t textItem) itemValue() string { return t.Text() }
+func (t *textItem) itemValue() string { return t.root.Text() }
 
 // stringList edits a list of strings.
 var stringList = listRow(func(*kit, config.FieldMeta) listSpec[string] { return stringListSpec() })
@@ -329,7 +330,9 @@ func textListSpec(placeholder string) listSpec[string] {
 			e.SetText(v)
 			e.SetPlaceholder(placeholder)
 			e.OnChanged = typed(e, changed)
-			return textItem{e}
+			c := &textItem{}
+			c.root = rootEntry{e, owned{c}}
+			return c
 		},
 	}
 }
@@ -340,7 +343,7 @@ type iconItem struct {
 	value *string
 }
 
-func (i iconItem) itemValue() string { return *i.value }
+func (i *iconItem) itemValue() string { return *i.value }
 
 // iconList edits a list of icon names, or holds one stateful icon: a
 // module steps a stateful icon through its states itself, so choosing
@@ -353,7 +356,9 @@ func iconListSpec(k *kit) listSpec[string] {
 	return listSpec[string]{
 		addKey: "settings-list-add", rowClass: "string-list-row", reorder: true, blank: always(""),
 		item: func(k *kit, v string, changed func() error) listItem[string] {
-			return iconItem{newIconEditor(k, stringSlot(&v, changed)), &v}
+			item := &iconItem{iconEditor: newIconEditor(k, stringSlot(&v, changed)), value: &v}
+			item.root.claim(item)
+			return item
 		},
 		full:   func(listed []string) bool { return slices.ContainsFunc(listed, statefulIconItemIn(cache)) },
 		settle: func(stored, listed []string) []string { return settleIconList(cache, stored, listed) },
@@ -397,7 +402,7 @@ type enumItem struct {
 	value *string
 }
 
-func (e enumItem) itemValue() string { return *e.value }
+func (e *enumItem) itemValue() string { return *e.value }
 
 func enumListSpec(elem config.FieldMeta) listSpec[string] {
 	return listSpec[string]{
@@ -412,7 +417,9 @@ func enumListSpec(elem config.FieldMeta) listSpec[string] {
 		},
 		full: func(listed []string) bool { return len(listed) >= len(elem.Variants) },
 		item: func(k *kit, v string, changed func() error) listItem[string] {
-			return enumItem{newChoiceControl(k, stringSlot(&v, changed), enumChoice(elem)).filling(), &v}
+			item := &enumItem{choiceControl: newChoiceControl(k, stringSlot(&v, changed), enumChoice(elem)).filling(), value: &v}
+			item.root.claim(item)
+			return item
 		},
 	}
 }
@@ -436,13 +443,13 @@ func emptyStored(v any) bool {
 type pair = [2]string
 
 type mapItem struct {
-	*widget.Box
+	onBox
 	key    *widget.Entry
 	value  *string
 	editor widget.Widget
 }
 
-func (m mapItem) itemValue() pair { return pair{m.key.Text(), *m.value} }
+func (m *mapItem) itemValue() pair { return pair{m.key.Text(), *m.value} }
 
 var iconMap = listRow(func(*kit, config.FieldMeta) listSpec[pair] { return iconMapSpec() })
 
@@ -474,19 +481,20 @@ func stringSlot(value *string, changed func() error) slot[string] {
 
 func iconMapSpec() listSpec[pair] {
 	return pairMapSpec("settings-map-pattern-placeholder", false, func(k *kit, value slot[string]) widget.Widget {
-		return newIconEditor(k, value)
+		return newIconEditor(k, value).widget()
 	})
 }
 
 func pairMapSpec(keyPlaceholder string, fill bool, value func(k *kit, value slot[string]) widget.Widget) listSpec[pair] {
 	return mapSpec(func(k *kit, p pair, changed func() error) listItem[pair] {
-		row := mapItem{Box: gapBox(widget.Row), key: k.entry(), value: &p[1]}
+		row := &mapItem{key: k.entry(), value: &p[1]}
+		row.root = rootBox{gapBox(widget.Row), owned{row}}
 		row.key.SetPlaceholder(locale.T().Get(keyPlaceholder))
 		row.key.SetText(p[0])
 		row.key.OnChanged = typed(row.key, changed)
-		row.Append(row.key, true)
+		row.root.Append(row.key, true)
 		row.editor = value(k, stringSlot(row.value, changed))
-		row.AppendAligned(row.editor, fill, widget.AlignCenter)
+		row.root.AppendAligned(row.editor, fill, widget.AlignCenter)
 		return row
 	}, func(key string) bool { return key != "" })
 }

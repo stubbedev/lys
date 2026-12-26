@@ -29,7 +29,7 @@ func carddavPasswordRow() rowSpec {
 }
 
 type carddavPassword struct {
-	*widget.Box
+	onBox
 	k        *kit
 	password *widget.Entry
 	button   *widget.Button
@@ -37,11 +37,12 @@ type carddavPassword struct {
 }
 
 func newCarddavPassword(k *kit) *carddavPassword {
-	c := &carddavPassword{Box: gapBox(widget.Row), k: k, password: k.passwordEntry(carddavPasswordKey), outcome: k.inlineState()}
+	c := &carddavPassword{k: k, password: k.passwordEntry(carddavPasswordKey), outcome: k.inlineState()}
+	c.root = rootBox{gapBox(widget.Row), owned{c}}
 	c.button = k.primaryButton(locale.T().Get(carddavPasswordKey+"-button"), c.save)
-	c.AppendAligned(c.password, true, widget.AlignCenter)
-	c.AppendAligned(c.button, false, widget.AlignCenter)
-	c.Append(c.outcome, true)
+	c.root.AppendAligned(c.password, true, widget.AlignCenter)
+	c.root.AppendAligned(c.button, false, widget.AlignCenter)
+	c.root.Append(c.outcome.widget(), true)
 	return c
 }
 

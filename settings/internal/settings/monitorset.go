@@ -16,7 +16,7 @@ const everyMonitor = "*"
 // displays switch, and while it is off the displays drawn as tiles to
 // choose among, with the listed ones not connected kept until removed.
 type monitorSet struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slot    slot[[]string]
 	all     *widget.Switch
@@ -35,8 +35,9 @@ var monitorSetRow rowOpt = func(r *rowSpec) {
 
 func newMonitorSet(k *kit, s slot[[]string]) *monitorSet {
 	t := locale.T()
-	c := &monitorSet{Box: gapBox(widget.Column), k: k, slot: s}
-	c.AddClass("monitor-set")
+	c := &monitorSet{k: k, slot: s}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
+	c.root.AddClass("monitor-set")
 	c.all = widget.NewSwitch(false)
 	c.all.SetAccessibleName(t.Get("settings-monitors-all"))
 	c.all.OnChanged = func(on bool) {
@@ -49,10 +50,10 @@ func newMonitorSet(k *kit, s slot[[]string]) *monitorSet {
 	c.picker.SetAccessibleName(t.Get("settings-monitors"))
 	c.state = k.cardState()
 	c.away = widget.NewItemGroup()
-	c.Append(widget.NewItemGroup(k.keyRow("settings-monitors-all").withControl(c.all)), false)
-	c.Append(c.picker, false)
-	c.Append(c.state.lone(), false)
-	c.Append(c.away, false)
+	c.root.Append(widget.NewItemGroup(k.keyRow("settings-monitors-all").withControl(c.all)), false)
+	c.root.Append(c.picker, false)
+	c.root.Append(c.state.lone(), false)
+	c.root.Append(c.away, false)
 	c.feed = watchTiles(k, c.showTiles)
 	c.refresh()
 	return c

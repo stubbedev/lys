@@ -352,7 +352,7 @@ func withUserManager[T any](open func() (userManager, func(), error), fn func(co
 }
 
 type loginItems struct {
-	*widget.Box
+	onBox
 	k         *kit
 	autostart autostart
 	desktops  []string
@@ -372,24 +372,25 @@ type loginItems struct {
 }
 
 func loginItemsLead(k *kit) widget.Widget {
-	l := &loginItems{Box: sectionStack(), k: k, desktops: desktopentry.CurrentDesktops(k.env)}
+	l := &loginItems{k: k, desktops: desktopentry.CurrentDesktops(k.env)}
+	l.root = rootBox{sectionStack(), owned{l}}
 	l.problem = k.inlineState()
-	l.Append(l.problem, false)
+	l.root.Append(l.problem.widget(), false)
 	l.apps, l.appsState = widget.NewItemGroup(), k.cardState()
-	l.Append(newSection(k, "settings-section-login-apps", l.apps), false)
+	l.root.Append(newSection(k, "settings-section-login-apps", l.apps), false)
 	l.filter = widget.NewSearchEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, locale.T().Get("settings-login-services-filter"))
 	l.filter.SetDelay(0)
 	l.filter.OnSearchChanged = func(string) { l.showServices(l.listing) }
 	l.filterRow = newInsetRow(l.filter)
-	l.filterRow.SetVisible(false)
+	l.filterRow.root.SetVisible(false)
 	l.services, l.servicesState = widget.NewItemGroup(), k.cardState()
 	services := gapBox(widget.Column)
-	services.Append(l.filterRow, false)
+	services.Append(l.filterRow.widget(), false)
 	services.Append(l.services, false)
-	l.Append(newSection(k, "settings-section-login-services", services), false)
+	l.root.Append(newSection(k, "settings-section-login-services", services), false)
 	l.openApps()
 	l.loadServices()
-	return l
+	return l.widget()
 }
 
 func (l *loginItems) openApps() {
@@ -428,7 +429,7 @@ func (l *loginItems) loadApps() {
 func (l *loginItems) showApps(r autostartListing) {
 	t := locale.T()
 	l.apps.Clear()
-	l.apps.Append(l.appsState)
+	l.apps.Append(l.appsState.widget())
 	switch {
 	case r.err != nil:
 		l.appsState.Unavailable(symbolic.Power, t.Get("settings-login-apps-unreadable"), r.err)
@@ -440,7 +441,7 @@ func (l *loginItems) showApps(r autostartListing) {
 	}
 	if l.add != nil {
 		l.end.empty.SetVisible(r.err == nil && len(r.entries) == 0)
-		l.apps.Append(l.add)
+		l.apps.Append(l.add.widget())
 	}
 }
 
@@ -511,8 +512,8 @@ func (l *loginItems) showServices(r unitsListing) {
 	t := locale.T()
 	l.listing = r
 	l.services.Clear()
-	l.services.Append(l.servicesState)
-	l.filterRow.SetVisible(r.err == nil && len(r.units) > 0)
+	l.services.Append(l.servicesState.widget())
+	l.filterRow.root.SetVisible(r.err == nil && len(r.units) > 0)
 	if r.err != nil {
 		l.servicesState.Unavailable(symbolic.Settings, t.Get("settings-login-services-unavailable"), r.err)
 		return

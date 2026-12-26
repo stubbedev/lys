@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/sounds"
@@ -70,7 +69,7 @@ func (e *alertSoundList) checked() []string {
 
 func TestTheAlertSoundIsARadioListOfEverySound(t *testing.T) {
 	k := testKit(t, "modules:\n  notifications:\n    sound-default: bell\n")
-	if _, ok := shellControl(t, k, soundDefaultPath, soundNameRow).(*alertSoundList); !ok {
+	if _, ok := partAt[*alertSoundList](shellControl(t, k, soundDefaultPath, soundNameRow).widget()); !ok {
 		t.Fatal("the alert sound row is not the sound list")
 	}
 	e := alertList(t, k, "bell", "complete", "message-new-instant")
@@ -95,7 +94,7 @@ func TestTheAlertSoundIsARadioListOfEverySound(t *testing.T) {
 func TestClickingASoundsRowPicksIt(t *testing.T) {
 	k := testKit(t, "modules:\n  notifications:\n    sound-default: bell\n")
 	e := alertList(t, k, "bell", "complete")
-	rows := treetest.All[*settingRow](e.rows)
+	rows := partsIn[*settingRow](e.rows)
 	if len(rows) != 2 {
 		t.Fatalf("%d rows, want one per sound", len(rows))
 	}
@@ -116,8 +115,8 @@ func TestASoundNoThemeHoldsKeepsItsOwnCheckedRow(t *testing.T) {
 	}
 	k = testKit(t, "modules:\n  notifications:\n    sound-default: ''\n")
 	e = alertList(t, k)
-	if len(e.sounds) != 0 || len(treetest.All[*settingRow](e.rows)) != 0 || e.state.kind != stateEmpty {
-		t.Fatalf("without sounds %d rows, %d other rows, the state %v", len(e.sounds), len(treetest.All[*settingRow](e.rows)), e.state.kind)
+	if len(e.sounds) != 0 || len(partsIn[*settingRow](e.rows)) != 0 || e.state.kind != stateEmpty {
+		t.Fatalf("without sounds %d rows, %d other rows, the state %v", len(e.sounds), len(partsIn[*settingRow](e.rows)), e.state.kind)
 	}
 }
 
@@ -137,8 +136,8 @@ func TestPlayPreviewsTheChosenAlertSoundAtTheAlertVolume(t *testing.T) {
 	if len(asked) != 1 || asked[0] != "complete" || len(plays) != 1 {
 		t.Fatalf("looked up %q, played %+v", asked, plays)
 	}
-	if plays[0].Volume != native.LinearVolume(0.5) || plays[0].Props["event.id"] != "complete" || e.problem.Visible() {
-		t.Fatalf("played at %#x as %q, problem shown %v", plays[0].Volume, plays[0].Props["event.id"], e.problem.Visible())
+	if plays[0].Volume != native.LinearVolume(0.5) || plays[0].Props["event.id"] != "complete" || e.problem.root.Visible() {
+		t.Fatalf("played at %#x as %q, problem shown %v", plays[0].Volume, plays[0].Props["event.id"], e.problem.root.Visible())
 	}
 	if got := len(srv.Samples()[plays[0].Name].Data); got != 2*800 {
 		t.Fatalf("the uploaded sample holds %d bytes, want the file's %d", got, 2*800)
@@ -155,8 +154,8 @@ func TestASoundTheThemeLacksSaysWhyAndPlaysNothing(t *testing.T) {
 	k.alertSound = func(string) (string, error) { return "", sounds.ErrNoSound }
 	e := alertList(t, k, "bell")
 	e.sound(t, "missing").play.OnClick()
-	if !e.problem.Visible() || e.problem.kind != stateError || e.problem.Text() != locale.T().Get("settings-sound-alert-play-failed") || !strings.Contains(e.problem.detail.Text(), sounds.ErrNoSound.Error()) || e.problem.detail.Visible() {
-		t.Fatalf("the problem reads %q over %q, shown %v, detail shown %v", e.problem.Text(), e.problem.detail.Text(), e.problem.Visible(), e.problem.detail.Visible())
+	if !e.problem.root.Visible() || e.problem.kind != stateError || e.problem.Text() != locale.T().Get("settings-sound-alert-play-failed") || !strings.Contains(e.problem.detail.Text(), sounds.ErrNoSound.Error()) || e.problem.detail.Visible() {
+		t.Fatalf("the problem reads %q over %q, shown %v, detail shown %v", e.problem.Text(), e.problem.detail.Text(), e.problem.root.Visible(), e.problem.detail.Visible())
 	}
 	if plays := srv.Plays(); len(plays) != 0 {
 		t.Fatalf("a missing sound played %+v", plays)
@@ -167,7 +166,7 @@ func TestASoundReadsAsWordsNotItsThemeName(t *testing.T) {
 	k := testKit(t, "modules:\n  notifications:\n    sound-default: bell\n")
 	e := alertList(t, k, "bell", "message-new-instant", "dialog_warning")
 	var titles []string
-	for _, r := range treetest.All[*settingRow](e.rows) {
+	for _, r := range partsIn[*settingRow](e.rows) {
 		titles = append(titles, r.Title())
 	}
 	if want := []string{"Bell", "Message new instant", "Dialog warning"}; !slices.Equal(titles, want) {

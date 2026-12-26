@@ -74,9 +74,9 @@ func previewSharePicker(dial func() (*dbus.Conn, error)) error {
 
 // sharePickerTry is the share picker card's first row, opening the
 // picker as an app sharing the screen would.
-func sharePickerTry(k *kit) rowWidget {
+func sharePickerTry(k *kit) rowPart {
 	try := newTryButton(k, "settings-share-picker-open", k.previewPicker)
-	return k.keyRow("settings-share-picker-preview").withControl(try)
+	return k.keyRow("settings-share-picker-preview").withControl(try.widget())
 }
 
 type grantStore interface {
@@ -117,7 +117,7 @@ type grantsListing struct {
 }
 
 type grantsList struct {
-	*widget.Box
+	onBox
 	k         *kit
 	store     grantStore
 	release   func()
@@ -149,14 +149,15 @@ var privacyLinks = []pageLink{
 
 func grantsFooter(k *kit) widget.Widget {
 	t := locale.T()
-	l := &grantsList{Box: sectionStack(), k: k, rows: widget.NewItemGroup(), state: k.cardState(), opened: map[privacyResource]bool{}}
+	l := &grantsList{k: k, rows: widget.NewItemGroup(), state: k.cardState(), opened: map[privacyResource]bool{}}
+	l.root = rootBox{sectionStack(), owned{l}}
 	l.view = newChoicePick(k, []string{t.Get("settings-privacy-by-permission"), t.Get("settings-privacy-by-app")}, grantsByResource)
 	l.view.SetAccessibleName(t.Get("settings-privacy-view"))
 	l.view.OnSelect = func(int) { l.render() }
 	l.inUse = newInUseStrip(l)
-	l.Append(l.inUse, false)
+	l.root.Append(l.inUse.widget(), false)
 	body := widget.NewItemGroup(k.row(t.Get("settings-privacy-view"), "").withControl(l.view), l.rows)
-	l.Append(newSection(k, "settings-section-app-permissions", body), false)
+	l.root.Append(newSection(k, "settings-section-app-permissions", body), false)
 	k.withInstalledApps(func(ix installedApps) {
 		l.installed = ix
 		l.render()
@@ -166,7 +167,7 @@ func grantsFooter(k *kit) widget.Widget {
 	if err != nil {
 		l.unreadable = err
 		l.render()
-		return l
+		return l.widget()
 	}
 	l.store, l.release = store, release
 	watch, err := store.Watch(context.Background(), func() { k.invoke(l.reload) }, func(err error) {
@@ -177,7 +178,7 @@ func grantsFooter(k *kit) widget.Widget {
 	}
 	l.watch = watch
 	l.reload()
-	return l
+	return l.widget()
 }
 
 func (l *grantsList) close() {
@@ -215,7 +216,7 @@ func (l *grantsList) reload() {
 func (l *grantsList) render() {
 	t := locale.T()
 	l.rows.Clear()
-	l.rows.Append(l.state)
+	l.rows.Append(l.state.widget())
 	group := l.rows
 	switch {
 	case l.unreadable != nil:

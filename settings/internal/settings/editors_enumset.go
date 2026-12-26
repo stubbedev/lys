@@ -25,22 +25,23 @@ var enumList = func(r *rowSpec) {
 // nothing: a chip per variant, the list holding the chosen ones in the
 // enum's order. The last least chosen chips cannot be let go.
 type enumChips struct {
-	*widget.ChoiceChips
+	onChips
 	slot     slot[[]string]
 	variants []string
 	least    int
 }
 
 func newEnumChips(k *kit, s slot[[]string], elem config.FieldMeta, least int) *enumChips {
-	c := &enumChips{ChoiceChips: newChipGroup(k, widget.ChooseMany, enumLabels(elem)), slot: s, variants: elem.Variants, least: least}
-	c.AddClass("enum-chips")
-	c.OnChanged = func(int, bool) { c.commit() }
+	c := &enumChips{slot: s, variants: elem.Variants, least: least}
+	c.root = rootChips{newChipGroup(k, widget.ChooseMany, enumLabels(elem)), owned{c}}
+	c.root.AddClass("enum-chips")
+	c.root.OnChanged = func(int, bool) { c.commit() }
 	c.refresh()
 	return c
 }
 
 func (c *enumChips) commit() {
-	checked := c.Checked()
+	checked := c.root.Checked()
 	out := make([]string, len(checked))
 	for i, at := range checked {
 		out[i] = c.variants[at]
@@ -54,13 +55,13 @@ func (c *enumChips) commit() {
 
 func (c *enumChips) refresh() {
 	listed := c.slot.shown()
-	markChips(c.ChoiceChips, func(i int) bool { return slices.Contains(listed, c.variants[i]) })
-	c.fit(len(c.Checked()))
+	markChips(c.root.ChoiceChips, func(i int) bool { return slices.Contains(listed, c.variants[i]) })
+	c.fit(len(c.root.Checked()))
 }
 
 func (c *enumChips) fit(chosen int) {
-	for i := range c.Len() {
-		chip := c.Chip(i)
+	for i := range c.root.Len() {
+		chip := c.root.Chip(i)
 		chip.SetEnabled(!chip.Checked() || chosen > c.least)
 	}
 }
@@ -69,7 +70,7 @@ func (c *enumChips) fit(chosen int) {
 // its moves after it and its switch last, ending on the control edge as
 // every switch of a list does.
 type enumSet struct {
-	*widget.Box
+	onBox
 	k        *kit
 	slot     slot[[]string]
 	labels   map[string]string
@@ -78,8 +79,9 @@ type enumSet struct {
 }
 
 func newEnumSet(k *kit, s slot[[]string], elem config.FieldMeta) *enumSet {
-	c := &enumSet{Box: widget.NewBox(widget.Column, 0, 0), k: k, slot: s, labels: map[string]string{}}
-	c.AddClass("enum-set")
+	c := &enumSet{k: k, slot: s, labels: map[string]string{}}
+	c.root = rootBox{widget.NewBox(widget.Column, 0, 0), owned{c}}
+	c.root.AddClass("enum-set")
 	for i, label := range enumLabels(elem) {
 		c.labels[elem.Variants[i]] = label
 	}
@@ -112,7 +114,7 @@ func (c *enumSet) chosen() []string {
 }
 
 func (c *enumSet) rebuild() {
-	c.Clear()
+	c.root.Clear()
 	listed := c.slot.shown()
 	c.switches = make(map[string]*widget.Switch, len(c.order))
 	for i, v := range c.order {
@@ -131,7 +133,7 @@ func (c *enumSet) rebuild() {
 		row.AppendAligned(up, false, widget.AlignCenter)
 		row.AppendAligned(down, false, widget.AlignCenter)
 		row.AppendAligned(sw, false, widget.AlignCenter)
-		c.Append(c.k.commandBox(row), false)
+		c.root.Append(c.k.commandBox(row), false)
 	}
 }
 

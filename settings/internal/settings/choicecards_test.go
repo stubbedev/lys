@@ -5,7 +5,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -41,7 +40,7 @@ func TestEveryChoiceOfAPictureRowHasItsPicture(t *testing.T) {
 
 func TestAPictureChoiceWritesTheCardChosen(t *testing.T) {
 	k := testKit(t, "")
-	c := fieldControl(k, k.store, field("styling.appearance", pictureChoice(appearancePictures))).(*choiceCards)
+	c := mustPartAt[*choiceCards](fieldControl(k, k.store, field("styling.appearance", pictureChoice(appearancePictures))).widget())
 	var dark *choiceCard
 	for _, card := range c.cards {
 		if card.value == string(config.AppearanceDark) {
@@ -92,14 +91,14 @@ func TestEachRoundingAndShadowDrawsItsOwnPicture(t *testing.T) {
 func TestTheBarBorderWidthIsASliderOverABarBordersWidths(t *testing.T) {
 	k := testKit(t, "bar:\n  border-location: all\n  border-width: 20\n")
 	p := layoutPage(t, k, "bar")
-	c, ok := rowOf(t, p, "bar.border-width").ctl.(*softRange)
+	c, ok := partAt[*softRange](rowOf(t, p, "bar.border-width").ctl.widget())
 	if !ok {
 		t.Fatalf("the border width is a %T", rowOf(t, p, "bar.border-width").ctl)
 	}
-	if got := c.Knob.Value(); got != 8 {
+	if got := c.root.Knob.Value(); got != 8 {
 		t.Errorf("a 20 px border puts the slider at %v px, want its 8 px end", got)
 	}
-	if got := c.number.Value(); got != 20 {
+	if got := c.number.root.Value(); got != 20 {
 		t.Errorf("a 20 px border reads %v in the number beside the slider", got)
 	}
 }
@@ -125,7 +124,7 @@ func TestACardsNameShowsEveryLineClearOfItsRing(t *testing.T) {
 		win := laidOutPage(t, "", id, sweepW)
 		px := win.k.textPx()
 		twoLines := 0
-		for _, c := range treetest.All[*choiceCards](win.page) {
+		for _, c := range partsIn[*choiceCards](win.page) {
 			for _, card := range c.cards {
 				b := card.Bounds()
 				if b.Empty() {
@@ -180,8 +179,8 @@ func TestACardPaintsWithinItsBounds(t *testing.T) {
 	})
 	c := newCards(k, slotAt[string](k.store, "styling.appearance"), cardChoices{values: []string{"a"}, labels: []string{"A"}, pictures: map[string]picture{"a": spill}})
 	card := c.cards[0]
-	widget.SizeWithin(c, widget.Size{W: 400, H: 300})
-	c.Arrange(render.Rect{X: 60, Y: 60, W: 400, H: 300})
+	widget.SizeWithin(c.widget(), widget.Size{W: 400, H: 300})
+	c.root.Arrange(render.Rect{X: 60, Y: 60, W: 400, H: 300})
 	b := card.Bounds()
 	const w, h = 600, 500
 	data := make([]byte, render.Stride(w)*h)
@@ -209,7 +208,7 @@ func TestACardPaintsWithinItsBounds(t *testing.T) {
 func TestARowOfCardsStartsItsNamesOnOneLine(t *testing.T) {
 	win := laidOutPage(t, "", "media", sweepW)
 	checked := 0
-	for _, c := range treetest.All[*choiceCards](win.page) {
+	for _, c := range partsIn[*choiceCards](win.page) {
 		tops, lines := map[int][]string{}, map[int]bool{}
 		for _, card := range c.cards {
 			if card.Bounds().Empty() {

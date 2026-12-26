@@ -256,7 +256,7 @@ type choiceShown struct {
 // never hidden: a kept option leads the others, selected and reading the
 // value, and the unknown badge beside the pick marks it.
 type choiceControl struct {
-	*widget.Box
+	onBox
 	pick    *choicePick
 	unknown *widget.Badge
 	slot    slot[string]
@@ -265,7 +265,8 @@ type choiceControl struct {
 }
 
 func newChoiceControl(k *kit, s slot[string], c closedChoice) *choiceControl {
-	cc := &choiceControl{Box: gapBox(widget.Row), unknown: k.unknownBadge(), slot: s}
+	cc := &choiceControl{unknown: k.unknownBadge(), slot: s}
+	cc.root = rootBox{gapBox(widget.Row), owned{cc}}
 	cc.choice, cc.shown = c, cc.offered(c)
 	labels := cc.labels()
 	if c.live {
@@ -274,9 +275,9 @@ func newChoiceControl(k *kit, s slot[string], c closedChoice) *choiceControl {
 		cc.pick = newChoicePick(k, labels, 0)
 	}
 	cc.pick.OnSelect = cc.choose
-	cc.AppendAligned(cc.unknown, false, widget.AlignCenter)
-	cc.AppendAligned(cc.pick, false, widget.AlignCenter)
-	cc.SetHAlign(widget.AlignEnd)
+	cc.root.AppendAligned(cc.unknown, false, widget.AlignCenter)
+	cc.root.AppendAligned(cc.pick, false, widget.AlignCenter)
+	cc.root.SetHAlign(widget.AlignEnd)
 	cc.refresh()
 	return cc
 }
@@ -285,13 +286,13 @@ func newChoiceControl(k *kit, s slot[string], c closedChoice) *choiceControl {
 // own line: a row sets it on its title line, where it leaves the pick
 // and the row's description their width.
 func (c *choiceControl) unknownToTitle(place func(widget.Widget)) {
-	moveUnknown(c.Box, c.unknown, place)
+	moveUnknown(c.root.Box, c.unknown, place)
 }
 
 // valueWidth is the width the control reads its value in, the pick at
 // its value's width and the unknown badge while it shows.
 func (c *choiceControl) valueWidth() int {
-	return widget.MeasureAsChild(c.Box, widget.Row, widget.Unknown).Nat
+	return widget.MeasureAsChild(c.root.Box, widget.Row, widget.Unknown).Nat
 }
 
 // filling stretches the control's dropdown over the width it is given,
@@ -300,7 +301,7 @@ func (c *choiceControl) valueWidth() int {
 func (c *choiceControl) filling() *choiceControl {
 	c.pick.fill = true
 	c.pick.SetHExpand(true)
-	c.SetHAlign(widget.AlignFill)
+	c.root.SetHAlign(widget.AlignFill)
 	return c
 }
 

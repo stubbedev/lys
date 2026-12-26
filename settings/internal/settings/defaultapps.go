@@ -147,7 +147,7 @@ func (ix appIndex) currentOf(types []string) (id string, mixed bool) {
 }
 
 type defaultApps struct {
-	*widget.Box
+	onBox
 	k       *kit
 	ix      appIndex
 	cats    *widget.Box
@@ -201,20 +201,21 @@ func withUserAssociations(ix appIndex) indexedApps {
 }
 
 func defaultAppsFooter(k *kit) widget.Widget {
-	d := &defaultApps{Box: sectionStack(), k: k}
+	d := &defaultApps{k: k}
+	d.root = rootBox{sectionStack(), owned{d}}
 	d.problem = k.inlineState()
-	d.Append(d.problem, false)
+	d.root.Append(d.problem.widget(), false)
 	d.cats = gapBox(widget.Column)
-	d.Append(newSection(k, "settings-section-default-categories", d.cats), false)
+	d.root.Append(newSection(k, "settings-section-default-categories", d.cats), false)
 	d.filter = widget.NewSearchEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, locale.T().Get("settings-default-types-filter"))
 	d.filter.SetDelay(0)
 	d.filter.OnSearchChanged = func(string) { d.showTypes() }
-	d.types = widget.NewItemGroup(newInsetRow(d.filter))
-	d.Append(newSection(k, "settings-section-default-types", d.types), false)
+	d.types = widget.NewItemGroup(newInsetRow(d.filter).widget())
+	d.root.Append(newSection(k, "settings-section-default-types", d.types), false)
 	async(k, func() indexedApps {
 		return withUserAssociations(indexApps(k.scanApps, k.env, k.host.entryLocales(), k.mime))
 	}, d.reread)
-	return d
+	return d.widget()
 }
 
 func (d *defaultApps) fail(err error) {
@@ -244,17 +245,17 @@ func (d *defaultApps) show(ix appIndex) {
 	tiles.AddClass("default-app-tiles")
 	t := locale.T()
 	for _, c := range appCategories {
-		tiles.Append(d.categoryTile(t.Get(c.key), c.types))
+		tiles.Append(d.categoryTile(t.Get(c.key), c.types).widget())
 	}
 	if d.k.parts.shell {
-		tiles.Append(d.terminalTile())
+		tiles.Append(d.terminalTile().widget())
 	}
-	d.cats.Append(newInsetRow(tiles), false)
+	d.cats.Append(newInsetRow(tiles).widget(), false)
 	d.showTypes()
 }
 
 type appTile struct {
-	*widget.Box
+	onBox
 	button *widget.Button
 	title  *widget.Label
 	app    *widget.Label
@@ -270,7 +271,8 @@ func (d *defaultApps) tile(title string, shown shownApp, pick func(anchor widget
 	face := widget.NewBox(widget.Column, th.Spacing/2, 0)
 	face.SetPadding(render.Insets{Top: th.Spacing, Bottom: th.Spacing, Left: th.Padding, Right: th.Padding})
 	face.AppendAligned(widget.NewThemeIcon(cmp.Or(icon, symbolic.NoApp), appTileIconPx), false, widget.AlignCenter)
-	tile := &appTile{Box: widget.NewBox(widget.Column, th.Spacing/2, 0), title: d.k.label(title), app: d.k.label(app, css.Caption, css.DimLabel)}
+	tile := &appTile{title: d.k.label(title), app: d.k.label(app, css.Caption, css.DimLabel)}
+	tile.root = rootBox{widget.NewBox(widget.Column, th.Spacing/2, 0), owned{tile}}
 	for _, l := range []*widget.Label{tile.title, tile.app} {
 		l.SetEllipsize(widget.EllipsizeEnd)
 		face.AppendAligned(l, false, widget.AlignCenter)
@@ -288,15 +290,15 @@ func (d *defaultApps) tile(title string, shown shownApp, pick func(anchor widget
 			}
 		}
 	}
-	tile.Append(tile.button, false)
+	tile.root.Append(tile.button, false)
 	if reset != nil {
-		tile.AppendAligned(d.resetFor(title, reset), false, widget.AlignCenter)
+		tile.root.AppendAligned(d.resetFor(title, reset), false, widget.AlignCenter)
 	}
 	return tile
 }
 
 func (d *defaultApps) resetFor(title string, reset func()) *widget.Button {
-	b := d.k.resetButton("settings-default-reset-tooltip", reset).Button
+	b := d.k.resetButton("settings-default-reset-tooltip", reset).button
 	b.SetAccessibleName(locale.T().Get("settings-default-reset-named", i18n.Str("name", title)))
 	return b
 }
@@ -380,7 +382,7 @@ func (d *defaultApps) showTypes() {
 			continue
 		}
 		if len(d.shown) == fileTypesShown {
-			d.showType(newInsetRow(d.k.note(locale.T().Get("settings-default-types-more"))))
+			d.showType(newInsetRow(d.k.note(locale.T().Get("settings-default-types-more"))).widget())
 			break
 		}
 		d.showType(d.chooser(name, []string{mimeType}))

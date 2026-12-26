@@ -56,6 +56,7 @@ func newNapApps(k *kit, s slot[map[string]string]) *napApps {
 			}
 		},
 	})
+	c.root.claim(c)
 	return c
 }
 

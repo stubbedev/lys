@@ -25,7 +25,7 @@ type appStripSpec struct {
 // dismissed to remove, added from the installed apps it offers. Every
 // change hands the whole list to write.
 type appStrip struct {
-	*widget.Box
+	onBox
 	k     *kit
 	spec  appStripSpec
 	write func([]string)
@@ -37,17 +37,18 @@ type appStrip struct {
 }
 
 func newAppStrip(k *kit, spec appStripSpec, ids []string, write func([]string)) *appStrip {
-	c := &appStrip{Box: gapBox(widget.Row), k: k, spec: spec, write: write, ids: slices.Clone(ids)}
-	c.AddClass(spec.class + "-strip")
+	c := &appStrip{k: k, spec: spec, write: write, ids: slices.Clone(ids)}
+	c.root = rootBox{gapBox(widget.Row), owned{c}}
+	c.root.AddClass(spec.class + "-strip")
 	c.chips = widget.NewChipBox()
 	c.chips.OnMoved = func(_ *widget.ChipBox, from, to int) { c.move(from, to) }
 	c.none = k.inlineState()
-	c.none.AddClass(spec.class + "-none")
+	c.none.root.AddClass(spec.class + "-none")
 	c.add = k.addButton(spec.add, c.pick)
 	c.add.SetVisible(false)
-	c.Append(c.chips, true)
-	c.AppendAligned(c.none, true, widget.AlignCenter)
-	c.AppendAligned(c.add, false, widget.AlignCenter)
+	c.root.Append(c.chips, true)
+	c.root.AppendAligned(c.none.widget(), true, widget.AlignCenter)
+	c.root.AppendAligned(c.add, false, widget.AlignCenter)
 	c.rebuild()
 	k.withInstalledApps(func(ix installedApps) {
 		c.apps = ix

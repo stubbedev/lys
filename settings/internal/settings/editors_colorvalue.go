@@ -40,7 +40,7 @@ type colorNames func() (keywords, named []swatchName)
 // button follows the dropdown on its right. A stored name the config
 // does not list is listed with the keywords as it is.
 type swatchPicker struct {
-	*widget.Box
+	onBox
 	k      *kit
 	slot   slot[string]
 	names  colorNames
@@ -66,12 +66,13 @@ const (
 )
 
 func newSwatchPicker(k *kit, s slot[string], names colorNames, unsettable bool) *swatchPicker {
-	c := &swatchPicker{Box: gapBox(widget.Row), k: k, slot: s, names: names, unsettable: unsettable}
+	c := &swatchPicker{k: k, slot: s, names: names, unsettable: unsettable}
+	c.root = rootBox{gapBox(widget.Row), owned{c}}
 	c.drop = widget.NewDropdownRows(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, -1)
 	c.drop.OnSelect = c.picked
 	c.swatch = colorButton(k, s)
-	c.AppendAligned(c.drop, false, widget.AlignCenter)
-	c.AppendAligned(c.swatch, false, widget.AlignCenter)
+	c.root.AppendAligned(c.drop, false, widget.AlignCenter)
+	c.root.AppendAligned(c.swatch.widget(), false, widget.AlignCenter)
 	c.refresh()
 	return c
 }
@@ -79,9 +80,9 @@ func newSwatchPicker(k *kit, s slot[string], names colorNames, unsettable bool) 
 // rowActions hands the line holding the picker its colour button, out of
 // the picker's own box: the line sets it ahead of the dropdown.
 func (c *swatchPicker) rowActions() []widget.Widget {
-	c.Remove(c.swatch)
+	c.root.Remove(c.swatch.widget())
 	c.handed = true
-	return []widget.Widget{c.swatch}
+	return []widget.Widget{c.swatch.widget()}
 }
 
 // valueWidth is the width the picker reads its colour in: the dropdown
@@ -89,8 +90,8 @@ func (c *swatchPicker) rowActions() []widget.Widget {
 // beside it.
 func (c *swatchPicker) valueWidth() int {
 	w := c.drop.SelectionWidth()
-	if !c.handed && c.swatch.Visible() {
-		w += c.Spacing() + widget.MeasureAsChild(c.swatch, widget.Row, widget.Unknown).Nat
+	if !c.handed && c.swatch.root.Visible() {
+		w += c.root.Spacing() + widget.MeasureAsChild(c.swatch.widget(), widget.Row, widget.Unknown).Nat
 	}
 	return w
 }
@@ -228,7 +229,7 @@ func (c *swatchPicker) picked(i int) {
 	}
 	v := c.ids[i]
 	if v == colorUnset {
-		c.swatch.SetVisible(false)
+		c.swatch.root.SetVisible(false)
 		c.slot.clear(c)
 		return
 	}
@@ -237,7 +238,7 @@ func (c *swatchPicker) picked(i int) {
 		// new one at white (select_custom).
 		v = "#ffffff"
 	}
-	c.swatch.SetVisible(v[0] == '#')
+	c.swatch.root.SetVisible(v[0] == '#')
 	c.slot.commit(c, v)
 }
 
@@ -264,7 +265,7 @@ func (c *swatchPicker) refresh() {
 	} else {
 		c.drop.SetSelected(max(slices.Index(c.ids, id), 0))
 	}
-	c.swatch.SetVisible(id == colorCustom)
+	c.swatch.root.SetVisible(id == colorCustom)
 	if id == colorCustom {
 		c.swatch.refresh()
 	}

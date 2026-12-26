@@ -17,13 +17,13 @@ import (
 
 func previewedBar(t *testing.T, p *settingsPage) *widget.Bar {
 	t.Helper()
-	previews := treetest.All[*livePreview](p)
+	previews := partsIn[*livePreview](p)
 	if len(previews) != 1 {
 		t.Fatalf("the page holds %d previews, want one", len(previews))
 	}
-	bars := treetest.All[*widget.Bar](previews[0])
+	bars := treetest.All[*widget.Bar](previews[0].widget())
 	if len(bars) != 1 {
-		t.Fatalf("the preview shows %v instead of one bar", treetest.Labels(previews[0]))
+		t.Fatalf("the preview shows %v instead of one bar", treetest.Labels(previews[0].widget()))
 	}
 	return bars[0]
 }
@@ -109,14 +109,14 @@ func TestABarItemPreviewLabelsItsButtonInItsFormat(t *testing.T) {
 func TestALayoutWithoutABarEverywherePreviewsNoBar(t *testing.T) {
 	k := testKit(t, "bar:\n  layout:\n    - monitor: DP-1\n      show: true\n      center: [clock]\n")
 	p := buildPage(k, barPage(nil))
-	previews := treetest.All[*livePreview](p)
+	previews := partsIn[*livePreview](p)
 	if len(previews) != 1 {
 		t.Fatalf("the page holds %d previews, want one", len(previews))
 	}
-	if bars := treetest.All[*widget.Bar](previews[0]); len(bars) != 0 {
+	if bars := treetest.All[*widget.Bar](previews[0].widget()); len(bars) != 0 {
 		t.Error("a layout for DP-1 alone previews a bar on every monitor")
 	}
-	if st, want := treetest.First[*inlineState](t, previews[0]), locale.T().Get("settings-bar-preview-none"); st.kind != stateEmpty || st.Text() != want {
+	if st, want := firstPart[*inlineState](t, previews[0].widget()), locale.T().Get("settings-bar-preview-none"); st.kind != stateEmpty || st.Text() != want {
 		t.Errorf("the preview says %v %q, want %q", st.kind, st.Text(), want)
 	}
 	set(t, k, p, "bar.layout", []any{map[string]any{"monitor": "*", "show": true, "center": []any{"clock"}}})
@@ -128,11 +128,11 @@ func TestAPreviewWhoseFontDoesNotLoadSaysWhy(t *testing.T) {
 	err := errors.New("no font Sans in the tests")
 	k.barFont = func(*config.Config) (render.Font, error) { return nil, err }
 	p := buildPage(k, barPage(nil))
-	previews := treetest.All[*livePreview](p)
-	if len(previews) != 1 || len(treetest.All[*widget.Bar](previews[0])) != 0 {
+	previews := partsIn[*livePreview](p)
+	if len(previews) != 1 || len(treetest.All[*widget.Bar](previews[0].widget())) != 0 {
 		t.Fatal("a bar font that does not load still previews a bar")
 	}
-	st := treetest.First[*inlineState](t, previews[0])
+	st := firstPart[*inlineState](t, previews[0].widget())
 	if want := locale.T().Get("settings-preview-failed"); st.kind != stateError || st.Text() != want || st.detail.Text() != err.Error() || shown(st.detail) {
 		t.Errorf("the preview says %v %q over %q (shown %v), want %q over the font's error", st.kind, st.Text(), st.detail.Text(), shown(st.detail), want)
 	}
@@ -213,7 +213,7 @@ func TestTheBarPagePreviewsTheWorkspaceStrip(t *testing.T) {
 func TestABarItemPreviewSpansTheColumnOfTheCardsUnderIt(t *testing.T) {
 	for _, id := range []string{"cpu", "keyboard-input"} {
 		win := laidOutPage(t, "", id, sweepW)
-		bars := treetest.All[*widget.Bar](treetest.All[*livePreview](win.page)[0])
+		bars := treetest.All[*widget.Bar](partsIn[*livePreview](win.page)[0].widget())
 		cards := treetest.WithClass(win.page, css.Card)
 		if len(bars) != 1 || len(cards) == 0 {
 			t.Fatalf("%s: %d previewed bars and %d cards", id, len(bars), len(cards))

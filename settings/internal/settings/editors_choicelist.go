@@ -14,11 +14,11 @@ import (
 )
 
 type choiceItem struct {
-	*widget.Box
+	onBox
 	value string
 }
 
-func (c choiceItem) itemValue() string { return c.value }
+func (c *choiceItem) itemValue() string { return c.value }
 
 func listedChoice(items []choice, value string) choice {
 	if i := slices.IndexFunc(items, func(o choice) bool { return o.value == value }); i >= 0 {
@@ -28,12 +28,12 @@ func listedChoice(items []choice, value string) choice {
 }
 
 type namedChoiceItem struct {
-	*widget.Box
+	onBox
 	key  string
 	name *widget.Entry
 }
 
-func (n namedChoiceItem) itemValue() pair { return pair{n.key, n.name.Text()} }
+func (n *namedChoiceItem) itemValue() pair { return pair{n.key, n.name.Text()} }
 
 type choiceShape[E comparable] struct {
 	key     func(v E) string
@@ -47,7 +47,9 @@ type choiceShape[E comparable] struct {
 var plainChoices = choiceShape[string]{
 	key: func(v string) string { return v },
 	item: func(k *kit, o choice, _ string, _ func() error) listItem[string] {
-		return choiceItem{choiceRow(k, o), o.value}
+		c := &choiceItem{value: o.value}
+		c.root = rootBox{choiceRow(k, o), owned{c}}
+		return c
 	},
 	picked:  func(value string) string { return value },
 	reorder: true,
@@ -56,13 +58,14 @@ var plainChoices = choiceShape[string]{
 var namedChoices = choiceShape[pair]{
 	key: func(p pair) string { return p[0] },
 	item: func(k *kit, o choice, p pair, changed func() error) listItem[pair] {
-		row := namedChoiceItem{Box: gapBox(widget.Row), key: o.value, name: k.entry()}
-		row.SetHomogeneous(true)
+		row := &namedChoiceItem{key: o.value, name: k.entry()}
+		row.root = rootBox{gapBox(widget.Row), owned{row}}
+		row.root.SetHomogeneous(true)
 		row.name.SetPlaceholder(locale.T().Get("settings-map-name-placeholder"))
 		row.name.SetText(p[1])
 		row.name.OnChanged = typed(row.name, changed)
-		row.AppendAligned(captionedChoice(k, o), true, widget.AlignCenter)
-		row.AppendAligned(row.name, true, widget.AlignCenter)
+		row.root.AppendAligned(captionedChoice(k, o), true, widget.AlignCenter)
+		row.root.AppendAligned(row.name, true, widget.AlignCenter)
 		return row
 	},
 	picked: func(value string) pair { return pair{value, ""} },
@@ -126,6 +129,7 @@ func newChoiceListEditor[E comparable](k *kit, s slot[[]E], list lister, shape c
 		full:   func([]E) bool { return !loaded || allChosen(items, keys()) },
 		encode: shape.encode,
 	})
+	c.root.claim(c)
 	async(k, list, func(cs []choice) {
 		items, loaded = cs, true
 		c.rebuild(withPinned(items, c.values(), shape))
@@ -206,7 +210,7 @@ var (
 	desktopCategoriesRow = choiceListRow(desktopCategories, plainChoices)
 	scriptsRow           = listRow(func(*kit, config.FieldMeta) listSpec[pair] {
 		return pairMapSpec("settings-map-mode-name-placeholder", true, func(k *kit, value slot[string]) widget.Widget {
-			return newFileEditor(k, value)
+			return newFileEditor(k, value).widget()
 		})
 	})
 )

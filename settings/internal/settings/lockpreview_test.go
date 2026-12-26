@@ -24,15 +24,15 @@ import (
 func previewedLock(t *testing.T, p *settingsPage) (preview *livePreview, labels []string) {
 	t.Helper()
 	preview = onlyPreview(t, p)
-	if len(treetest.WithClass(preview, "lock-window")) != 1 {
-		t.Fatalf("the lock page previews %v instead of one lock screen", treetest.Labels(preview))
+	if len(treetest.WithClass(preview.widget(), "lock-window")) != 1 {
+		t.Fatalf("the lock page previews %v instead of one lock screen", treetest.Labels(preview.widget()))
 	}
-	return preview, treetest.Labels(preview)
+	return preview, treetest.Labels(preview.widget())
 }
 
 func lockClock(t *testing.T, preview *livePreview) *widget.Label {
 	t.Helper()
-	found := treetest.WithClass(preview, "lock-clock")
+	found := treetest.WithClass(preview.widget(), "lock-clock")
 	if len(found) != 1 {
 		t.Fatalf("the lock preview holds %d clocks", len(found))
 	}
@@ -59,7 +59,7 @@ func writePNG(t *testing.T, name string) string {
 
 func backdropImages(preview *livePreview) []*widget.Image {
 	var pics []*widget.Image
-	for _, pic := range treetest.All[*widget.Image](preview) {
+	for _, pic := range treetest.All[*widget.Image](preview.widget()) {
 		if !pic.HasClass("lock-media-art") {
 			pics = append(pics, pic)
 		}
@@ -83,11 +83,11 @@ func previewedBackdrop(t *testing.T, k *kit, preview *livePreview) render.ImageI
 func TestAnotherLockerIsAskedAboutOnlyWhileLockingIsOff(t *testing.T) {
 	p := layoutPage(t, testKit(t, ""), "lock")
 	confirms := rowOf(t, p, "login.lock.external-confirms")
-	if confirms.Visible() {
+	if confirms.root.Visible() {
 		t.Error("with lys-shell locking, the page asks about another locker")
 	}
 	setRow(t, p, "login.lock.enabled", false)
-	if !confirms.Visible() {
+	if !confirms.root.Visible() {
 		t.Error("with lys-shell's locking off, the page does not ask about another locker")
 	}
 }
@@ -106,10 +106,10 @@ func TestTheLockPagePreviewsTheLockScreenItsDraftDraws(t *testing.T) {
 	if !lockClock(t, preview).Visible() {
 		t.Error("the default lock preview hides its clock")
 	}
-	if len(treetest.WithClass(preview, "lock-secret")) != 1 {
+	if len(treetest.WithClass(preview.widget(), "lock-secret")) != 1 {
 		t.Error("the lock preview has no password field")
 	}
-	if len(treetest.WithClass(preview, "lock-bg")) != 1 || len(backdropImages(preview)) != 0 {
+	if len(treetest.WithClass(preview.widget(), "lock-bg")) != 1 || len(backdropImages(preview)) != 0 {
 		t.Error("the default colour background previews no colour fill")
 	}
 
@@ -132,11 +132,11 @@ func TestTheLockPreviewDrawsTheImageBlurredAsTheDraftSays(t *testing.T) {
 	set(t, k, p, "login.background-mode", string(config.BackgroundImage))
 	preview, _ := previewedLock(t, p)
 	first := previewedBackdrop(t, k, preview)
-	if len(treetest.WithClass(preview, "lock-bg-scrim")) != 1 {
+	if len(treetest.WithClass(preview.widget(), "lock-bg-scrim")) != 1 {
 		t.Error("the image previews without the lock screen's scrim")
 	}
-	if len(treetest.WithClass(preview, "settings-preview-state")) != 0 {
-		t.Errorf("a readable image previews with a note: %v", treetest.Labels(preview))
+	if len(treetest.WithClass(preview.widget(), "settings-preview-state")) != 0 {
+		t.Errorf("a readable image previews with a note: %v", treetest.Labels(preview.widget()))
 	}
 	p.refresh()
 	preview, _ = previewedLock(t, p)
@@ -157,12 +157,12 @@ func TestALockBackgroundThatCannotBeShownPreviewsTheColourAndWhy(t *testing.T) {
 	set(t, k, p, "login.background-image", missing)
 	set(t, k, p, "login.background-mode", string(config.BackgroundImage))
 	preview, _ := previewedLock(t, p)
-	if len(backdropImages(preview)) != 0 || len(treetest.WithClass(preview, "lock-bg")) != 1 {
+	if len(backdropImages(preview)) != 0 || len(treetest.WithClass(preview.widget(), "lock-bg")) != 1 {
 		t.Error("an unreadable image does not preview the colour fill")
 	}
 	_, err := os.Open(missing)
 	want := locale.T().Get("settings-lock-preview-unreadable", i18n.Str("path", missing))
-	note := treetest.First[*inlineState](t, preview)
+	note := firstPart[*inlineState](t, preview.widget())
 	if note.kind != stateUnavailable || note.Text() != want || note.detail.Text() != "background "+missing+" unreadable: "+err.Error() || shown(note.detail) {
 		t.Errorf("an unreadable image previews %v %q over %q, want %q over the open's error", note.kind, note.Text(), note.detail.Text(), want)
 	}
@@ -250,7 +250,7 @@ func lockPreviewMode(t *testing.T, p *settingsPage, mode lockview.Mode) {
 
 func shownWithClass(t *testing.T, preview *livePreview, class string) bool {
 	t.Helper()
-	found := treetest.WithClass(preview, class)
+	found := treetest.WithClass(preview.widget(), class)
 	switch len(found) {
 	case 0:
 		return false
@@ -311,7 +311,7 @@ func TestTheLockPreviewDrawsTheGreeterItsDraftDraws(t *testing.T) {
 			t.Errorf("the greeter preview shows %v, want %q", labels, want)
 		}
 	}
-	if users := treetest.WithClass(preview, "lock-user-button"); len(users) != len(lockPreviewAccounts()) || !slices.Contains(users[0].(*widget.Button).Classes(), "selected") {
+	if users := treetest.WithClass(preview.widget(), "lock-user-button"); len(users) != len(lockPreviewAccounts()) || !slices.Contains(users[0].(*widget.Button).Classes(), "selected") {
 		t.Errorf("the greeter preview lists %d accounts, the first selected: want %d", len(users), len(lockPreviewAccounts()))
 	}
 	if shownWithClass(t, preview, "lock-user") || shownWithClass(t, preview, "lock-media") || shownWithClass(t, preview, "lock-switch-user") {
@@ -320,7 +320,7 @@ func TestTheLockPreviewDrawsTheGreeterItsDraftDraws(t *testing.T) {
 	if !shownWithClass(t, preview, "lock-fingerprint") {
 		t.Error("the greeter's fingerprint previews no reader")
 	}
-	untippedIconButtons(t, "the greeter preview", preview)
+	untippedIconButtons(t, "the greeter preview", preview.widget())
 
 	set(t, k, p, "login.greeter.show-user-list", false)
 	set(t, k, p, "login.greeter.show-power-buttons", false)
@@ -329,7 +329,7 @@ func TestTheLockPreviewDrawsTheGreeterItsDraftDraws(t *testing.T) {
 	if shownWithClass(t, preview, "lock-users") || !shownWithClass(t, preview, "lock-user") {
 		t.Error("show-user-list off previews the list instead of the username entry")
 	}
-	if len(treetest.WithClass(preview, "lock-power-button")) != 0 {
+	if len(treetest.WithClass(preview.widget(), "lock-power-button")) != 0 {
 		t.Error("show-power-buttons off previews power buttons")
 	}
 	if shownWithClass(t, preview, "lock-fingerprint") || !shownWithClass(t, preview, "lock-secret") {
@@ -339,7 +339,7 @@ func TestTheLockPreviewDrawsTheGreeterItsDraftDraws(t *testing.T) {
 	draft := runtimeFile(t, k)
 	lockPreviewMode(t, p, lockview.Lock)
 	preview, _ = previewedLock(t, p)
-	if len(treetest.WithClass(preview, "lock-user")) != 0 {
+	if len(treetest.WithClass(preview.widget(), "lock-user")) != 0 {
 		t.Error("switching back to the lock screen keeps the greeter's username entry")
 	}
 	if got := runtimeFile(t, k); got != draft {

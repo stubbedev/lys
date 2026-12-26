@@ -36,7 +36,7 @@ func withoutMonitor(entries []map[string]any, name string) []map[string]any {
 }
 
 type monitorWallpapers struct {
-	*widget.Box
+	onBox
 	k      *kit
 	slot   slot[[]map[string]any]
 	picker *monitorPicker
@@ -49,18 +49,19 @@ type monitorWallpapers struct {
 }
 
 func newMonitorWallpapers(k *kit, s slot[[]map[string]any]) *monitorWallpapers {
-	c := &monitorWallpapers{Box: gapBox(widget.Column), k: k, slot: s}
+	c := &monitorWallpapers{k: k, slot: s}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	c.thumbs = newThumbCache(k, decodeThumb, c.paintThumbs)
-	c.AddClass("monitor-wallpapers")
+	c.root.AddClass("monitor-wallpapers")
 	c.picker = newMonitorPicker(k, func(string) { c.showDetail() })
 	c.picker.SetAccessibleName(locale.T().Get("settings-monitors"))
 	c.note = k.note("")
 	c.detail = widget.NewItemGroup()
 	c.away = widget.NewItemGroup()
-	c.Append(c.picker, false)
-	c.Append(c.note, false)
-	c.Append(c.detail, false)
-	c.Append(c.away, false)
+	c.root.Append(c.picker, false)
+	c.root.Append(c.note, false)
+	c.root.Append(c.detail, false)
+	c.root.Append(c.away, false)
 	c.feed = watchTiles(k, c.showTiles)
 	return c
 }
@@ -132,8 +133,8 @@ func (c *monitorWallpapers) showDetail() {
 	}
 	path := newFileEditor(c.k, c.field(name, "wallpaper"))
 	fit := newChoiceCards(c.k, c.field(name, "fit-mode"), config.MetaOf[wallpapermode.FitMode](), fitPictures)
-	c.detail.Append(c.k.row(t.Get("settings-wallpaper-path-label"), "").withControl(path))
-	c.detail.Append(c.k.row(t.Get("settings-wallpaper-monitor-fit"), "").withControl(fit))
+	c.detail.Append(c.k.row(t.Get("settings-wallpaper-path-label"), "").withControl(path.widget()))
+	c.detail.Append(c.k.row(t.Get("settings-wallpaper-monitor-fit"), "").withControl(fit.widget()))
 }
 
 // field is the text under key of the entry of the display name.

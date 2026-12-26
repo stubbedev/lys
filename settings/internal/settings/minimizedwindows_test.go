@@ -18,7 +18,7 @@ func paintedPicture(t *testing.T, p picture, w, h int) []byte {
 
 func TestTheWindowScopeIsChosenOnAPictureOfTwoDisplays(t *testing.T) {
 	k := testKit(t, "")
-	c, ok := fieldControl(k, k.store, pageRow(t, "minimized-windows", "modules.minimized-windows.scope")).(*choiceCards)
+	c, ok := partAt[*choiceCards](fieldControl(k, k.store, pageRow(t, "minimized-windows", "modules.minimized-windows.scope")).widget())
 	if !ok {
 		t.Fatal("the window scope is not picture cards")
 	}

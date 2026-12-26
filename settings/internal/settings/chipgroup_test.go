@@ -76,16 +76,16 @@ func TestEveryPresetPickerShowsTheStoredValueAsTheCheckedChip(t *testing.T) {
 
 func checkPresetPicker[T presetValue](t *testing.T, k *kit, p *presetPicker[T]) {
 	t.Helper()
-	apptheme.New(k.store.svc.Config()).Attach(p.ChoiceChips)
+	apptheme.New(k.store.svc.Config()).Attach(p.root.ChoiceChips)
 	for i, pr := range p.presets {
 		if err := p.slot.set(pr.value); err != nil {
 			t.Fatalf("storing preset %d: %v", i, err)
 		}
 		p.refresh()
-		if !slices.Equal(p.Checked(), []int{i}) || p.typed.Visible() {
-			t.Fatalf("preset %d stored checks %v with the input shown %v", i, p.Checked(), p.typed.Visible())
+		if !slices.Equal(p.root.Checked(), []int{i}) || p.typed.Visible() {
+			t.Fatalf("preset %d stored checks %v with the input shown %v", i, p.root.Checked(), p.typed.Visible())
 		}
-		on, off := p.Chip(i), p.Chip(len(p.presets))
+		on, off := p.root.Chip(i), p.root.Chip(len(p.presets))
 		if !on.HasState(widget.StateChecked) || widget.StyleBackground(on) == widget.StyleBackground(off) {
 			t.Fatalf("the checked chip %d paints as an unchecked one", i)
 		}
@@ -96,16 +96,16 @@ func checkPresetPicker[T presetValue](t *testing.T, k *kit, p *presetPicker[T]) 
 	}
 	p.refresh()
 	custom := len(p.presets)
-	if !slices.Equal(p.Checked(), []int{custom}) || !p.typed.Visible() {
-		t.Fatalf("%v, off the presets, checks %v with the input shown %v", off, p.Checked(), p.typed.Visible())
+	if !slices.Equal(p.root.Checked(), []int{custom}) || !p.typed.Visible() {
+		t.Fatalf("%v, off the presets, checks %v with the input shown %v", off, p.root.Checked(), p.typed.Visible())
 	}
 	want := p.custom.slot.shown()
-	if got := p.custom.Value(); math.Abs(got-want) > 0.01 {
+	if got := p.custom.root.Value(); math.Abs(got-want) > 0.01 {
 		t.Errorf("the input shows %v for %v, want %v", got, off, want)
 	}
-	pressChip(p.ChoiceChips, 0)
-	if !slices.Equal(p.Checked(), []int{0}) || p.typed.Visible() {
-		t.Errorf("picking the first preset checks %v with the input shown %v", p.Checked(), p.typed.Visible())
+	pressChip(p.root.ChoiceChips, 0)
+	if !slices.Equal(p.root.Checked(), []int{0}) || p.typed.Visible() {
+		t.Errorf("picking the first preset checks %v with the input shown %v", p.root.Checked(), p.typed.Visible())
 	}
 	if v := p.slot.shown(); v != p.presets[0].value {
 		t.Errorf("picking the first preset stored %v, want %v", v, p.presets[0].value)

@@ -287,7 +287,7 @@ func cardInsets() render.Insets {
 // insetRow is a row of its card that holds content rather than a
 // setting, inset like the rows around it: a list's search field, a
 // note, a preview.
-type insetRow struct{ *widget.Box }
+type insetRow struct{ onBox }
 
 func newInsetRow(w widget.Widget) *insetRow { return insetRowOf(w, true) }
 
@@ -296,9 +296,10 @@ func newInsetRow(w widget.Widget) *insetRow { return insetRowOf(w, true) }
 func newInsetAction(w widget.Widget) *insetRow { return insetRowOf(w, false) }
 
 func insetRowOf(w widget.Widget, fill bool) *insetRow {
-	row := &insetRow{widget.NewBox(widget.Row, 0, 0)}
-	row.SetElement("item")
-	row.Append(w, fill)
+	row := &insetRow{}
+	row.root = rootBox{widget.NewBox(widget.Row, 0, 0), owned{row}}
+	row.root.SetElement("item")
+	row.root.Append(w, fill)
 	return row
 }
 

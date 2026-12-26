@@ -40,7 +40,7 @@ var layoutRow = func(r *rowSpec) {
 }
 
 type layoutEditor struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slot    slot[[]config.BarLayout]
 	tabs    *widget.ToggleGroup
@@ -118,8 +118,9 @@ func gatherStatus(items []config.BarItem) []config.BarItem {
 const barLayoutTabs = "bar-layout-tabs"
 
 func newLayoutEditor(k *kit, s slot[[]config.BarLayout]) *layoutEditor {
-	c := &layoutEditor{Box: gapBox(widget.Column), k: k, slot: s}
-	c.AddClass("bar-layout-control")
+	c := &layoutEditor{k: k, slot: s}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
+	c.root.AddClass("bar-layout-control")
 	c.tabs = widget.NewToggleGroup()
 	c.tabs.AddClass(barLayoutTabs)
 	add := k.addButton("settings-layout-add", func() {
@@ -139,10 +140,10 @@ func newLayoutEditor(k *kit, s slot[[]config.BarLayout]) *layoutEditor {
 	c.body = newReflow(widget.Current().Spacing)
 	c.body.AddClass("layout-card-body")
 	c.body.setEven()
-	c.Append(tabRow, false)
-	c.Append(c.header, false)
-	c.Append(c.preview, false)
-	c.Append(c.body, false)
+	c.root.Append(tabRow, false)
+	c.root.Append(c.header, false)
+	c.root.Append(c.preview.widget(), false)
+	c.root.Append(c.body, false)
 	c.layouts = c.slot.shown()
 	c.rebuild()
 	return c

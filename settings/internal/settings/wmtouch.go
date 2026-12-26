@@ -226,14 +226,15 @@ func touchTitle(item map[string]any, number int) string {
 }
 
 type touchPicture struct {
-	*widget.DrawingArea
+	onDrawing
 	item map[string]any
 }
 
 func newTouchPicture(k *kit) *touchPicture {
-	p := &touchPicture{DrawingArea: widget.NewDrawingArea(touchPictureW, touchPictureH)}
-	bd := k.backdropFor(p)
-	p.OnDraw = func(cv *render.Canvas, r render.Rect) {
+	p := &touchPicture{}
+	p.root = rootDrawing{widget.NewDrawingArea(touchPictureW, touchPictureH), owned{p}}
+	bd := k.backdropFor(&p.root)
+	p.root.OnDraw = func(cv *render.Canvas, r render.Rect) {
 		backdropScreen(cv, r, bd, func(cv *render.Canvas, s render.Rect) {
 			if edge, ok := p.item["edge"].(string); ok {
 				drawEdgeSwipe(cv, s, edge)
@@ -249,8 +250,8 @@ func newTouchPicture(k *kit) *touchPicture {
 
 func (p *touchPicture) show(item map[string]any) {
 	p.item = item
-	p.SetAccessibleName(touchTitle(item, 0))
-	p.Invalidate()
+	p.root.SetAccessibleName(touchTitle(item, 0))
+	p.root.Invalidate()
 }
 
 type touchStartSpec struct {
@@ -259,7 +260,7 @@ type touchStartSpec struct {
 }
 
 type touchStart struct {
-	*widget.Box
+	onBox
 	edge, direction slot[string]
 	fingers         slot[float64]
 	starts          *choiceCards
@@ -271,17 +272,18 @@ type touchStart struct {
 
 func newTouchStart(k *kit, field func(key string) valuePlace, spec touchStartSpec) *touchStart {
 	t := locale.T()
-	c := &touchStart{Box: gapBox(widget.Column), edge: slotOf[string](field("edge")), fingers: numberSlot(field("fingers"), config.FieldInt), direction: slotOf[string](field("direction")), fewest: spec.fewest}
+	c := &touchStart{edge: slotOf[string](field("edge")), fingers: numberSlot(field("fingers"), config.FieldInt), direction: slotOf[string](field("direction")), fewest: spec.fewest}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	c.starts = newCards(k, slot[string]{read: c.start, write: c.setStart, drop: c.edge.unset, say: c.edge.unread}, spec.starts)
 	c.count = newSlider(k, c.fingers, sliderSpec{lo: spec.fewest, hi: spec.most, precision: wholeNumbers, format: bareCount.format(0)})
 	c.directions = newCards(k, c.direction, spec.directions)
 	grid := k.formGrid()
 	c.swipe = gapBox(widget.Column)
-	c.swipe.Append(grid.row(grid.label(t.Get("wm-gestures-touch-fingers")), c.count, true), false)
+	c.swipe.Append(grid.row(grid.label(t.Get("wm-gestures-touch-fingers")), c.count.widget(), true), false)
 	c.swipe.Append(k.label(t.Get("wm-gestures-touch-direction"), css.CaptionHeading, css.DimLabel), false)
-	c.swipe.Append(c.directions, false)
-	c.Append(c.starts, false)
-	c.Append(c.swipe, false)
+	c.swipe.Append(c.directions.widget(), false)
+	c.root.Append(c.starts.widget(), false)
+	c.root.Append(c.swipe, false)
 	c.refresh()
 	return c
 }
@@ -323,7 +325,7 @@ func (c *touchStart) refresh() {
 }
 
 type touchTarget struct {
-	*widget.Box
+	onBox
 	action, drive slot[string]
 	mode          *choicePick
 	follow        bool
@@ -340,14 +342,15 @@ type touchTargetSpec struct {
 
 func newTouchTarget(k *kit, field func(key string) valuePlace, spec touchTargetSpec) *touchTarget {
 	t := locale.T()
-	c := &touchTarget{Box: gapBox(widget.Column), action: slotOf[string](field("action")), drive: slotOf[string](field("drive"))}
+	c := &touchTarget{action: slotOf[string](field("action")), drive: slotOf[string](field("drive"))}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	c.mode = newChoicePick(k, []string{t.Get("wm-gestures-touch-run"), t.Get("wm-gestures-touch-follow")}, touchRun)
 	c.mode.OnSelect = c.choose
 	c.run = newWMActionEditor(k, c.action, spec.actions)
 	c.drives = newCards(k, c.drive, spec.drives)
-	c.AppendAligned(c.mode, false, widget.AlignStart)
-	c.Append(c.run, false)
-	c.Append(c.drives, false)
+	c.root.AppendAligned(c.mode, false, widget.AlignStart)
+	c.root.Append(c.run.widget(), false)
+	c.root.Append(c.drives.widget(), false)
 	c.refresh()
 	return c
 }
@@ -376,6 +379,6 @@ func (c *touchTarget) refresh() {
 	}
 	c.run.refresh()
 	c.drives.refresh()
-	c.run.SetVisible(!c.follow)
-	c.drives.SetVisible(c.follow)
+	c.run.root.SetVisible(!c.follow)
+	c.drives.root.SetVisible(c.follow)
 }

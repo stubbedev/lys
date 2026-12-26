@@ -79,7 +79,7 @@ func launcherModeListRow() rowSpec {
 // options under them across the card's width. A mode's options are built
 // the first time its mode shows, so the page holds the others as places.
 type launcherModeList struct {
-	*widget.Box
+	onBox
 	k        *kit
 	modes    slot[[]string]
 	names    slot[map[string]string]
@@ -97,7 +97,8 @@ type launcherModeList struct {
 
 func newLauncherModeList(k *kit, modes slot[[]string], names slot[map[string]string]) *launcherModeList {
 	t := locale.T()
-	c := &launcherModeList{Box: widget.NewBox(widget.Column, sectionGap(), 0), k: k, modes: modes, names: names}
+	c := &launcherModeList{k: k, modes: modes, names: names}
+	c.root = rootBox{widget.NewBox(widget.Column, sectionGap(), 0), owned{c}}
 	c.list = widget.NewItemGroup()
 	c.list.AddClass("launcher-mode-list")
 	c.options = gapBox(widget.Column)
@@ -118,8 +119,8 @@ func newLauncherModeList(k *kit, modes slot[[]string], names slot[map[string]str
 	c.options.Append(c.state.lone(), false)
 	c.groups = make([][]*fieldRow, len(launcherModeOptions))
 	c.built = make([]bool, len(launcherModeOptions))
-	c.Append(c.list, false)
-	c.Append(c.options, false)
+	c.root.Append(c.list, false)
+	c.root.Append(c.options, false)
 	c.refresh()
 	return c
 }
@@ -166,7 +167,7 @@ func (c *launcherModeList) build(g int) {
 	}
 	c.groups[g], c.built[g] = rows, true
 	for _, row := range rows {
-		c.options.Append(row, false)
+		c.options.Append(row.widget(), false)
 		c.rows = append(c.rows, row)
 	}
 }
@@ -243,7 +244,7 @@ func (c *launcherModeList) refresh() {
 		mine := slices.Contains(o.modes, c.selected)
 		shown = shown || mine
 		for _, row := range c.groups[i] {
-			row.SetVisible(mine)
+			row.root.SetVisible(mine)
 			row.refresh()
 		}
 	}

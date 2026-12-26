@@ -20,7 +20,7 @@ import (
 
 func modeList(t *testing.T, k *kit) *launcherModeList {
 	t.Helper()
-	c, ok := fieldControl(k, k.store, pageRow(t, "launcher-modes", launcherModesPath)).(*launcherModeList)
+	c, ok := partAt[*launcherModeList](fieldControl(k, k.store, pageRow(t, "launcher-modes", launcherModesPath)).widget())
 	if !ok {
 		t.Fatalf("launcher.modes is not the mode list: %T", fieldControl(k, k.store, pageRow(t, "launcher-modes", launcherModesPath)))
 	}
@@ -29,7 +29,7 @@ func modeList(t *testing.T, k *kit) *launcherModeList {
 
 func modeTitles(c *launcherModeList) []string {
 	var out []string
-	for _, it := range treetest.All[*settingRow](c.list) {
+	for _, it := range partsIn[*settingRow](c.list) {
 		out = append(out, treetest.Labels(it)[0])
 	}
 	return out
@@ -38,7 +38,7 @@ func modeTitles(c *launcherModeList) []string {
 func modeItem(t *testing.T, c *launcherModeList, mode string) *settingRow {
 	t.Helper()
 	label := locale.T().Get("settings-launcher-mode-" + mode)
-	for _, it := range treetest.All[*settingRow](c.list) {
+	for _, it := range partsIn[*settingRow](c.list) {
 		if treetest.Labels(it)[0] == label {
 			return it
 		}
@@ -125,7 +125,7 @@ func TestModeRowsShareOneHeightAndRunNameMovesSwitch(t *testing.T) {
 	k := testKit(t, "")
 	c := modeList(t, k)
 	laidOut(c.list)
-	rows := treetest.All[*settingRow](c.list)
+	rows := partsIn[*settingRow](c.list)
 	for _, row := range rows {
 		if h, want := row.Bounds().H, rows[0].Bounds().H; h != want {
 			t.Errorf("%s is %dpx tall, the first mode %dpx", row.Title(), h, want)
@@ -181,7 +181,7 @@ func TestTheSelectedModeIsNamedInThePane(t *testing.T) {
 func visibleOptions(c *launcherModeList) []string {
 	var out []string
 	for _, r := range c.rows {
-		if r.Visible() {
+		if r.root.Visible() {
 			out = append(out, r.path)
 		}
 	}
@@ -198,11 +198,11 @@ func TestThePaneShowsOnlyTheSelectedModesOptions(t *testing.T) {
 	if got := visibleOptions(c); !slices.Contains(got, "launcher.window.format") || slices.Contains(got, "launcher.drun.categories") {
 		t.Errorf("windows on this workspace shows %v, want the window options", got)
 	}
-	if c.state.Visible() {
+	if c.state.root.Visible() {
 		t.Error("a mode with options says it has none")
 	}
 	modeItem(t, c, "calc").ClickAt(widget.Point{})
-	if got := visibleOptions(c); len(got) != 0 || !c.state.Visible() {
+	if got := visibleOptions(c); len(got) != 0 || !c.state.root.Visible() {
 		t.Errorf("the calculator shows %v and does not say it has no options", got)
 	}
 }
@@ -214,7 +214,7 @@ func TestThePaneShowsOnlyTheSelectedModesOptions(t *testing.T) {
 func TestFindingAModesOptionBuildsItsModeAndSelectsIt(t *testing.T) {
 	k := testKit(t, "")
 	p := buildPage(k, launcherModesPage(nil))
-	c := treetest.First[*launcherModeList](t, p)
+	c := firstPart[*launcherModeList](t, p)
 	if got, want := len(c.rows), len(launcherModeOptions[0].rows); got != want {
 		t.Fatalf("the list built %d option rows, want only the showing mode's %d", got, want)
 	}
@@ -226,7 +226,7 @@ func TestFindingAModesOptionBuildsItsModeAndSelectsIt(t *testing.T) {
 		t.Fatalf("the page built launcher.ssh.client's row before its mode showed")
 	}
 	row := p.reveal(hit.row, nil)
-	if row == nil || row.path != "launcher.ssh.client" || c.selected != "ssh" || !row.Visible() {
+	if row == nil || row.path != "launcher.ssh.client" || c.selected != "ssh" || !row.root.Visible() {
 		t.Errorf("revealing launcher.ssh.client lands on %v with %s selected", row, c.selected)
 	}
 	if got, want := len(c.rows), len(launcherModeOptions[0].rows)+len(launcherModeOptions[3].rows); got != want {
@@ -258,7 +258,7 @@ const modeGlyphPx = 16
 func laidOutModes(t *testing.T, width int) *launcherModeList {
 	t.Helper()
 	win := laidOutPage(t, "", "launcher-modes", width)
-	return treetest.First[*launcherModeList](t, win.page)
+	return firstPart[*launcherModeList](t, win.page)
 }
 
 func TestTheModesOptionsSitUnderTheListAcrossItsWidth(t *testing.T) {
@@ -288,7 +288,7 @@ func TestTheModesOptionsSitUnderTheListAcrossItsWidth(t *testing.T) {
 
 func TestTabLeavesTheModeListBeforeReachingTheSelectedModesOptions(t *testing.T) {
 	win := laidOutPage(t, "", "launcher-modes", windowWidth)
-	c := treetest.First[*launcherModeList](t, win.page)
+	c := firstPart[*launcherModeList](t, win.page)
 	switches := treetest.All[*widget.Switch](c.list)
 	router := &widget.Router{Root: win.root}
 	if err := router.SetFocus(switches[0]); err != nil {
@@ -323,7 +323,7 @@ func TestTabLeavesTheModeListBeforeReachingTheSelectedModesOptions(t *testing.T)
 func TestTheModeOptionsRowsReadTheirTitlesWhole(t *testing.T) {
 	for _, width := range []int{windowWidth, narrowWindowWidth, sweepW} {
 		win := laidOutPage(t, "", "launcher-modes", width)
-		c := treetest.First[*launcherModeList](t, win.page)
+		c := firstPart[*launcherModeList](t, win.page)
 		for _, mode := range []string{"drun", "window", "ssh", "filebrowser", "combi"} {
 			t.Run(mode, func(t *testing.T) {
 				c.selected = mode
@@ -331,11 +331,11 @@ func TestTheModeOptionsRowsReadTheirTitlesWhole(t *testing.T) {
 				layOut(win, width)
 				shownRows := 0
 				for _, r := range c.rows {
-					if !shown(r) {
+					if !shown(r.widget()) {
 						continue
 					}
 					shownRows++
-					labelWhole(t, r.path+"'s title", treetest.WithClass(r, "title")[0].(*widget.Label))
+					labelWhole(t, r.path+"'s title", treetest.WithClass(r.widget(), "title")[0].(*widget.Label))
 					if d := rowDescription(r); shown(d) && d.Bounds().H < uncappedHeight(d) {
 						t.Errorf("at %dpx %s's description is cut", width, r.path)
 					}
@@ -374,7 +374,7 @@ func TestTheModesCardMatchesItsGoldenAtTheDefaultAndANarrowWidth(t *testing.T) {
 	for _, width := range []int{windowWidth, narrowWindowWidth} {
 		t.Run(strconv.Itoa(width), func(t *testing.T) {
 			win := laidOutPage(t, "", "launcher-modes", width)
-			checkCardGolden(t, win, treetest.First[*launcherModeList](t, win.page), width, fmt.Sprintf("launcher-modes-card-%d", width))
+			checkCardGolden(t, win, firstPart[*launcherModeList](t, win.page).widget(), width, fmt.Sprintf("launcher-modes-card-%d", width))
 		})
 	}
 }
@@ -385,10 +385,10 @@ func TestTheModesCardMatchesItsGoldenAtTheDefaultAndANarrowWidth(t *testing.T) {
 // one x.
 func TestTheModesCardsSwitchesEndOnOneX(t *testing.T) {
 	win := laidOutPage(t, "", "launcher-modes", windowWidth)
-	list := treetest.First[*launcherModeList](t, win.page)
+	list := firstPart[*launcherModeList](t, win.page)
 	ends := map[int]int{}
-	for _, sw := range treetest.All[*widget.Switch](list) {
-		if b := sw.Bounds(); shown(sw) && shownIn(list, sw) {
+	for _, sw := range treetest.All[*widget.Switch](list.widget()) {
+		if b := sw.Bounds(); shown(sw) && shownIn(list.widget(), sw) {
 			ends[b.X+b.W]++
 		}
 	}

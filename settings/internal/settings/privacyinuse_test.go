@@ -73,10 +73,10 @@ func startInUse(t *testing.T, cameras []privacy.CameraUser, shares []screenshare
 func TestInUseNowListsWhatCapturesTheMicrophoneCameraAndScreen(t *testing.T) {
 	r := startInUse(t, []privacy.CameraUser{{PID: 42, Name: "cheese", Device: "/dev/video0"}},
 		[]screenshare.Share{{Session: "/s/1", App: "com.obsproject.Studio", Kind: screenshare.KindScreenCast}})
-	footer := grantsFooter(r.k).(*grantsList)
+	footer := mustPartAt[*grantsList](grantsFooter(r.k))
 	tr := locale.T()
-	r.l.until("the recorder listed", func() bool { return slices.Contains(treetest.Labels(footer.inUse), "Recorder") })
-	labels := treetest.Labels(footer.inUse)
+	r.l.until("the recorder listed", func() bool { return slices.Contains(treetest.Labels(footer.inUse.widget()), "Recorder") })
+	labels := treetest.Labels(footer.inUse.widget())
 	for _, want := range []string{
 		tr.Get("settings-privacy-in-use-microphone", i18n.Str("source", "Microphone")),
 		"cheese", tr.Get("settings-privacy-in-use-camera", i18n.Str("device", "/dev/video0")),
@@ -86,17 +86,17 @@ func TestInUseNowListsWhatCapturesTheMicrophoneCameraAndScreen(t *testing.T) {
 			t.Errorf("the strip lacks %q:\n%s", want, strings.Join(labels, "\n"))
 		}
 	}
-	if footer.inUse.state.Visible() {
+	if footer.inUse.state.root.Visible() {
 		t.Fatalf("a busy strip reads empty or a problem:\n%s", strings.Join(labels, "\n"))
 	}
-	treetest.Button(t, footer.inUse, tr.Get("settings-privacy-in-use-stop-app", i18n.Str("app", "com.obsproject.Studio"))).OnClick()
+	treetest.Button(t, footer.inUse.widget(), tr.Get("settings-privacy-in-use-stop-app", i18n.Str("app", "com.obsproject.Studio"))).OnClick()
 	if !slices.Equal(r.shares.stopped, []dbus.ObjectPath{"/s/1"}) {
 		t.Fatalf("stopped %v", r.shares.stopped)
 	}
 	r.l.until("the stopped share gone", func() bool {
-		return !slices.Contains(treetest.Labels(footer.inUse), tr.Get("settings-privacy-in-use-screen"))
+		return !slices.Contains(treetest.Labels(footer.inUse.widget()), tr.Get("settings-privacy-in-use-screen"))
 	})
-	treetest.All[*muteToggle](footer.inUse)[0].OnClick()
+	partsIn[*muteToggle](footer.inUse.widget())[0].root.OnClick()
 	r.l.until("the recorder muted on the server", func() bool {
 		st, _ := r.srv.SourceOutput(60)
 		return st.Mute
@@ -110,17 +110,17 @@ func TestInUseNowListsWhatCapturesTheMicrophoneCameraAndScreen(t *testing.T) {
 func TestInUseNowFollowsACameraOpeningAndSaysWhenNothingCaptures(t *testing.T) {
 	r := startInUse(t, nil, nil)
 	r.k.screenShares = func() (shareSource, func(), error) { return nil, nil, errors.New("no portal") }
-	footer := grantsFooter(r.k).(*grantsList)
+	footer := mustPartAt[*grantsList](grantsFooter(r.k))
 	tr := locale.T()
-	r.l.until("the recorder listed", func() bool { return slices.Contains(treetest.Labels(footer.inUse), "Recorder") })
+	r.l.until("the recorder listed", func() bool { return slices.Contains(treetest.Labels(footer.inUse.widget()), "Recorder") })
 	st := footer.inUse.state
 	want := tr.Get("settings-privacy-in-use-no-screen")
-	if st.kind != stateUnavailable || st.Title() != want || st.detail.Text() != want+": no portal" {
-		t.Fatalf("the strip shows %v %q over %q, want %q", st.kind, st.Title(), st.detail.Text(), want)
+	if st.kind != stateUnavailable || st.root.Title() != want || st.detail.Text() != want+": no portal" {
+		t.Fatalf("the strip shows %v %q over %q, want %q", st.kind, st.root.Title(), st.detail.Text(), want)
 	}
 	r.cameras.users = []privacy.CameraUser{{PID: 7, Name: "zoom", Device: "/dev/video2"}}
 	feed.Notify(r.cameras.changes)
-	r.l.until("the camera listed", func() bool { return slices.Contains(treetest.Labels(footer.inUse), "zoom") })
+	r.l.until("the camera listed", func() bool { return slices.Contains(treetest.Labels(footer.inUse.widget()), "zoom") })
 	footer.close()
 	if r.shares.released != 0 {
 		t.Fatal("a share source that never opened was released")
@@ -130,11 +130,11 @@ func TestInUseNowFollowsACameraOpeningAndSaysWhenNothingCaptures(t *testing.T) {
 func TestInUseNowWithNothingCapturingSaysSo(t *testing.T) {
 	r := startInUse(t, nil, nil)
 	r.srv.RemoveSourceOutput(60)
-	footer := grantsFooter(r.k).(*grantsList)
+	footer := mustPartAt[*grantsList](grantsFooter(r.k))
 	st := footer.inUse.state
 	r.l.until("the strip read", func() bool { return st.kind != stateLoading })
-	if st.kind != stateEmpty || st.Title() != locale.T().Get("settings-privacy-in-use-none") {
-		t.Fatalf("an idle strip shows %v %q", st.kind, st.Title())
+	if st.kind != stateEmpty || st.root.Title() != locale.T().Get("settings-privacy-in-use-none") {
+		t.Fatalf("an idle strip shows %v %q", st.kind, st.root.Title())
 	}
 	footer.close()
 }
@@ -145,13 +145,13 @@ func TestInUseNowWithNothingCapturingSaysSo(t *testing.T) {
 func TestInUseNowWithNoSourceSaysItCannotRead(t *testing.T) {
 	k := testKit(t, "")
 	serveGrants(t, k, &fakeGrants{})
-	footer := grantsFooter(k).(*grantsList)
+	footer := mustPartAt[*grantsList](grantsFooter(k))
 	st := footer.inUse.state
 	tr := locale.T()
-	if st.kind != stateUnavailable || st.Title() != tr.Get("settings-privacy-in-use-unreadable") {
-		t.Fatalf("an unreachable strip shows %v %q", st.kind, st.Title())
+	if st.kind != stateUnavailable || st.root.Title() != tr.Get("settings-privacy-in-use-unreadable") {
+		t.Fatalf("an unreachable strip shows %v %q", st.kind, st.root.Title())
 	}
-	if slices.Contains(treetest.Labels(footer.inUse), tr.Get("settings-privacy-in-use-none")) {
+	if slices.Contains(treetest.Labels(footer.inUse.widget()), tr.Get("settings-privacy-in-use-none")) {
 		t.Error("an unreachable strip says nothing captures")
 	}
 	for _, key := range []string{"settings-privacy-in-use-no-microphone", "settings-privacy-in-use-no-camera", "settings-privacy-in-use-no-screen"} {

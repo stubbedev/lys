@@ -30,9 +30,9 @@ func usersDialogForms(p *usersPanel) map[string]struct {
 		form   widget.Widget
 		titles []string
 	}{
-		"Change Password": {p.newPasswordForm(), []string{"settings-users-password-current", "settings-users-password-new", "settings-users-password-confirm", "settings-users-password-strength"}},
-		"Add User":        {p.newAddUserForm(), []string{"settings-users-add-type", "settings-users-add-full", "settings-users-add-name", "settings-users-add-password", "settings-users-add-confirm", "settings-users-password-strength"}},
-		"the user sheet":  {p.newUserSheet(u), []string{"settings-users-add-full", "settings-users-add-type", "settings-users-password-new", "settings-users-password-confirm", "settings-users-password-strength"}},
+		"Change Password": {p.newPasswordForm().widget(), []string{"settings-users-password-current", "settings-users-password-new", "settings-users-password-confirm", "settings-users-password-strength"}},
+		"Add User":        {p.newAddUserForm().widget(), []string{"settings-users-add-type", "settings-users-add-full", "settings-users-add-name", "settings-users-add-password", "settings-users-add-confirm", "settings-users-password-strength"}},
+		"the user sheet":  {p.newUserSheet(u).widget(), []string{"settings-users-add-full", "settings-users-add-type", "settings-users-password-new", "settings-users-password-confirm", "settings-users-password-strength"}},
 	}
 }
 
@@ -61,7 +61,7 @@ func truncated(l *widget.Label) bool {
 // reads whole, in every language the app speaks.
 func TestTheUsersDialogFormsLineUpAndReadWhole(t *testing.T) {
 	k := testKit(t, "")
-	p := usersFooter(k).(*usersPanel)
+	p := mustPartAt[*usersPanel](usersFooter(k))
 	t.Cleanup(p.close)
 	langs := []string{"en-US", "de", "es", "fr", "it", "nl", "pt"}
 	for name, d := range usersDialogForms(p) {
@@ -119,7 +119,7 @@ func TestTheUsersDialogFormsLineUpAndReadWhole(t *testing.T) {
 // under the dialog's title.
 func TestAUsersDialogsFieldsStartUnderItsTitle(t *testing.T) {
 	k := testKit(t, "")
-	p := usersFooter(k).(*usersPanel)
+	p := mustPartAt[*usersPanel](usersFooter(k))
 	t.Cleanup(p.close)
 	for name, d := range usersDialogForms(p) {
 		layOutDialogContent(k, d.form)

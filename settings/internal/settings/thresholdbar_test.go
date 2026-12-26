@@ -13,7 +13,7 @@ import (
 func thresholdKit(t *testing.T) (*kit, *thresholdEditor) {
 	t.Helper()
 	k := testKit(t, "thresholds:\n  cpu:\n    - {above: 70, icon-color: \"#ff0000\"}\n    - {below: 10}\n")
-	e := fieldControl(k, k.store, field("thresholds.cpu", thresholdList)).(*thresholdEditor)
+	e := mustPartAt[*thresholdEditor](fieldControl(k, k.store, field("thresholds.cpu", thresholdList)).widget())
 	e.bar.Arrange(render.Rect{W: 320, H: e.bar.barH()})
 	return k, e
 }
@@ -94,7 +94,7 @@ func TestACardEditReachesTheBar(t *testing.T) {
 func TestALevelBarReadsItsBoundariesAndFloor(t *testing.T) {
 	bundledIcons(t)
 	k := testKit(t, "")
-	e := fieldControl(k, k.store, pageRow(t, "brightness", "modules.brightness.thresholds")).(*thresholdEditor)
+	e := mustPartAt[*thresholdEditor](fieldControl(k, k.store, pageRow(t, "brightness", "modules.brightness.thresholds")).widget())
 	e.bar.Arrange(render.Rect{W: 640, H: e.bar.barH() + levelRowH})
 	var texts []string
 	marks := e.bar.marks()
@@ -133,7 +133,7 @@ func TestAThresholdBarHoldsItsMarks(t *testing.T) {
 // colour, standing out from the track as a band out of reach.
 func TestTheBrightnessFloorReadsAsABandNotAHole(t *testing.T) {
 	k := testKit(t, "")
-	e := fieldControl(k, k.store, pageRow(t, "brightness", "modules.brightness.thresholds")).(*thresholdEditor)
+	e := mustPartAt[*thresholdEditor](fieldControl(k, k.store, pageRow(t, "brightness", "modules.brightness.thresholds")).widget())
 	themed(k, gapBox(widget.Column))
 	r := render.Rect{W: 640, H: e.bar.barH() + levelRowH}
 	e.bar.Arrange(r)

@@ -15,7 +15,7 @@ const gpuModule = "modules:\n  custom:\n    - id: gpu\n      command: echo 72\n"
 
 func customEditor(t *testing.T, k *kit) *customModulesEditor {
 	t.Helper()
-	e, ok := fieldControl(k, k.store, pageRow(t, "custom", customModulesPath)).(*customModulesEditor)
+	e, ok := partAt[*customModulesEditor](fieldControl(k, k.store, pageRow(t, "custom", customModulesPath)).widget())
 	if !ok {
 		t.Fatal("the custom modules are not edited as cards")
 	}
@@ -39,8 +39,8 @@ func TestCustomModulesAreCardsThatWriteOnlyTheirField(t *testing.T) {
 	if len(e.cards.cards) != 1 || !reflect.DeepEqual(k.store.value(customModulesPath), before) {
 		t.Fatalf("%d cards; building them changed the modules", len(e.cards.cards))
 	}
-	if e.notice.Visible() || e.raw.Visible() || !e.toggle.Visible() {
-		t.Errorf("plain modules show notice %v, text %v, toggle %v", e.notice.Visible(), e.raw.Visible(), e.toggle.Visible())
+	if e.notice.Visible() || e.raw.root.Visible() || !e.toggle.root.Visible() {
+		t.Errorf("plain modules show notice %v, text %v, toggle %v", e.notice.Visible(), e.raw.root.Visible(), e.toggle.root.Visible())
 	}
 	if err := e.cards.fieldSlot(0, "interval-ms").set(int64(1000)); err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func TestEveryFieldOfADefaultCustomModuleIsOnItsCard(t *testing.T) {
 	if meta := customForm.meta("on-action"); meta.Type != "Command" {
 		t.Errorf("on-action is a %s, not a command", meta.Type)
 	}
-	if _, ok := customForm.field("command").editor(testKit(t, ""), placeHolding(nil)).(*choiceEditor); !ok {
+	if _, ok := partAt[*choiceEditor](customForm.field("command").editor(testKit(t, ""), placeHolding(nil)).widget()); !ok {
 		t.Error("the command is not picked from the command presets")
 	}
 }
@@ -80,8 +80,8 @@ func TestEveryFieldOfADefaultCustomModuleIsOnItsCard(t *testing.T) {
 func TestACustomModuleBeyondTheCardsShowsTheTextWithANotice(t *testing.T) {
 	k := testKit(t, gpuModule+"      color-map:\n        warning:\n          icon-color: red\n")
 	e := customEditor(t, k)
-	if !e.notice.Visible() || !e.raw.Visible() || e.toggle.Visible() || !strings.Contains(e.notice.Text(), "color-map") {
-		t.Fatalf("notice %v %q, text %v, toggle %v", e.notice.Visible(), e.notice.Text(), e.raw.Visible(), e.toggle.Visible())
+	if !e.notice.Visible() || !e.raw.root.Visible() || e.toggle.root.Visible() || !strings.Contains(e.notice.Text(), "color-map") {
+		t.Fatalf("notice %v %q, text %v, toggle %v", e.notice.Visible(), e.notice.Text(), e.raw.root.Visible(), e.toggle.root.Visible())
 	}
 	if !strings.Contains(e.raw.area.Text(), "color-map") {
 		t.Errorf("the text lacks the field beyond the cards: %q", e.raw.area.Text())
@@ -91,9 +91,9 @@ func TestACustomModuleBeyondTheCardsShowsTheTextWithANotice(t *testing.T) {
 		t.Errorf("a card edit dropped the field it does not edit: %v", m)
 	}
 	plain := customEditor(t, testKit(t, gpuModule))
-	plain.toggle.OnClick()
-	if !plain.raw.Visible() || plain.notice.Visible() {
-		t.Errorf("Edit as text shows text %v, notice %v", plain.raw.Visible(), plain.notice.Visible())
+	plain.toggle.root.OnClick()
+	if !plain.raw.root.Visible() || plain.notice.Visible() {
+		t.Errorf("Edit as text shows text %v, notice %v", plain.raw.root.Visible(), plain.notice.Visible())
 	}
 }
 
@@ -102,7 +102,7 @@ func TestACustomModuleTheShellRefusesIsHeldWithTheReason(t *testing.T) {
 	e := customEditor(t, k)
 	_ = e.cards.fieldSlot(0, "mode").set("sometimes")
 	if !failedWith(e.cards.draft, locale.T().Get("settings-list-draft"), "sometimes") {
-		t.Fatalf("a refused mode shows draft %v %q over %q", e.cards.draft.Visible(), e.cards.draft.Text(), e.cards.draft.detail.Text())
+		t.Fatalf("a refused mode shows draft %v %q over %q", e.cards.draft.root.Visible(), e.cards.draft.Text(), e.cards.draft.detail.Text())
 	}
 	if m := customItem(t, k, 0); m["mode"] != "poll" {
 		t.Errorf("the refused mode was stored: %v", m["mode"])
@@ -127,7 +127,7 @@ func TestRunOnceShowsWhatTheCommandPrints(t *testing.T) {
 		value := command
 		r := newCommandRun(k, stringSlot(&value, func() error { return nil }), "settings-custom-run-empty")
 		r.run()
-		if got := r.output.Text(); !strings.Contains(got, want) || !r.output.Visible() || r.problem.Visible() {
+		if got := r.output.Text(); !strings.Contains(got, want) || !r.output.Visible() || r.problem.root.Visible() {
 			t.Errorf("%q shows %q, want %q", command, got, want)
 		}
 	}
@@ -143,7 +143,7 @@ func TestACustomModuleCardAddsItselfToTheBar(t *testing.T) {
 	k := testKit(t, "")
 	id := "gpu"
 	p := newPlacementRow(k, func() (config.BarModule, bool) { return config.CustomModule(id), id != "" })
-	if !p.Visible() || !p.add.Visible() {
+	if !p.root.Visible() || !p.add.Visible() {
 		t.Fatal("a module outside the bar offers no add")
 	}
 	p.add.ClickAt(widget.Point{})
@@ -152,7 +152,7 @@ func TestACustomModuleCardAddsItselfToTheBar(t *testing.T) {
 	}
 	id = ""
 	p.refresh()
-	if p.Visible() {
+	if p.root.Visible() {
 		t.Error("a module without an id offers a bar placement")
 	}
 }

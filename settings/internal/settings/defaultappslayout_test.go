@@ -14,12 +14,12 @@ import (
 func TestTheCategoryTilesAreInsetInTheirCard(t *testing.T) {
 	defaultAppsFixture(t)
 	w := laidOutPage(t, "", defaultAppsID, 1000)
-	tiles := treetest.All[*appTile](w.page)
+	tiles := partsIn[*appTile](w.page)
 	if len(tiles) == 0 {
 		t.Fatal("no category tile")
 	}
 	for _, tile := range tiles {
-		insetInItsCard(t, w.page, tile, "the "+tileName(tile)+" tile")
+		insetInItsCard(t, w.page, tile.widget(), "the "+tileName(tile)+" tile")
 	}
 }
 
@@ -52,7 +52,7 @@ func TestTheFileTypesCardEndsInNoSeparator(t *testing.T) {
 	t.Setenv(xdg.DataHomeEnv, t.TempDir())
 	t.Setenv(xdg.DataDirsEnv, t.TempDir())
 	w := laidOutPage(t, "", defaultAppsID, 1000)
-	d := treetest.First[*defaultApps](t, w.page)
+	d := firstPart[*defaultApps](t, w.page)
 	for _, sep := range treetest.All[*widget.Separator](d.types) {
 		if shown(sep) {
 			t.Errorf("an empty File Types card shows a separator at %+v", sep.Bounds())
@@ -60,7 +60,7 @@ func TestTheFileTypesCardEndsInNoSeparator(t *testing.T) {
 	}
 	defaultAppsFixture(t)
 	w = laidOutPage(t, "", defaultAppsID, 1000)
-	d = treetest.First[*defaultApps](t, w.page)
+	d = firstPart[*defaultApps](t, w.page)
 	seps := 0
 	for _, sep := range treetest.All[*widget.Separator](d.types) {
 		if shown(sep) {
@@ -79,7 +79,7 @@ func TestACategoryTileHoldsItsContentOffItsEdges(t *testing.T) {
 	defaultAppsFixture(t)
 	w := laidOutPage(t, "", defaultAppsID, 1000)
 	gap := widget.Current().Spacing
-	for _, tile := range treetest.All[*appTile](w.page) {
+	for _, tile := range partsIn[*appTile](w.page) {
 		b := tile.button.Bounds()
 		icon := treetest.All[*widget.Icon](tile.button)[0].Bounds()
 		s := tile.app.Bounds()
@@ -97,14 +97,14 @@ func TestTheCategoryTilesShareTheLinesWidth(t *testing.T) {
 	defaultAppsFixture(t)
 	for _, width := range []int{1000, sweepW} {
 		w := laidOutPage(t, "", defaultAppsID, width)
-		tiles := treetest.All[*appTile](w.page)
+		tiles := partsIn[*appTile](w.page)
 		if len(tiles) < 2 {
 			t.Fatalf("%d category tiles", len(tiles))
 		}
 		box := treetest.First[*widget.FlowBox](t, w.page).Bounds()
-		size, end := tiles[0].Bounds().W, 0
+		size, end := tiles[0].root.Bounds().W, 0
 		for _, tile := range tiles {
-			b := tile.Bounds()
+			b := tile.root.Bounds()
 			if b.W < size-1 || b.W > size+1 {
 				t.Errorf("at %dpx the %s tile is %dpx wide, the first %dpx", width, tileName(tile), b.W, size)
 			}

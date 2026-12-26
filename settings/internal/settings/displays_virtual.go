@@ -135,7 +135,7 @@ func (p *displaysPanel) showVirtualRows(w *wmBackend, name string) {
 		return
 	}
 	mode := newChoiceEditor(p.k, slotOf[string](nestedPlace(virtualPlace(w, name), []string{"mode"})), choiceSpec{list: fixedChoices(virtualModeChoices()), free: true})
-	p.addExtra(p.k.keyRow("settings-displays-virtual-mode").withControl(mode))
+	p.addExtra(p.k.keyRow("settings-displays-virtual-mode").withControl(mode.widget()))
 	remove := p.k.removeButton("settings-displays-virtual-remove", func() { p.removeVirtual(w, name) })
 	p.addExtra(p.k.keyRow("settings-displays-virtual").withControl(remove))
 }

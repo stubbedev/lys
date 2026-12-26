@@ -33,8 +33,8 @@ func walkAncestry(w widget.Widget, above []widget.Widget, visit func(w widget.Wi
 }
 
 // rowDescription is row's own description label: the first in its tree.
-func rowDescription(row rowWidget) *widget.Label {
-	return treetest.WithClass(row, "description")[0].(*widget.Label)
+func rowDescription(row rowPart) *widget.Label {
+	return treetest.WithClass(row.widget(), "description")[0].(*widget.Label)
 }
 
 // rowsAreTheRowType holds on every page: every row is the row type (an
@@ -45,7 +45,7 @@ func rowsAreTheRowType(titles ...string) pageCheck {
 	rows := 0
 	met := map[string]bool{}
 	return pageCheck{visit: func(t *testing.T, w *window) {
-		checkRowsAreTheRowType(t, w.pageID, w.page, func(row rowWidget) {
+		checkRowsAreTheRowType(t, w.pageID, w.page, func(row rowPart) {
 			rows++
 			met[row.asRow().Title()] = true
 		})
@@ -63,20 +63,20 @@ func rowsAreTheRowType(titles ...string) pageCheck {
 
 // checkRowsAreTheRowType checks the rows under root, laid out, as
 // rowsAreTheRowType does, handing each shown one to each.
-func checkRowsAreTheRowType(t *testing.T, id string, root widget.Widget, each func(rowWidget)) {
+func checkRowsAreTheRowType(t *testing.T, id string, root widget.Widget, each func(rowPart)) {
 	t.Helper()
 	walkAncestry(root, nil, func(x widget.Widget, above []widget.Widget) {
-		if _, ok := x.(*insetRow); ok {
+		if _, ok := partAt[*insetRow](x); ok {
 			return
 		}
-		row, isRow := x.(rowWidget)
+		row, isRow := partAt[rowPart](x)
 		if !isRow {
 			if el, ok := x.(interface{ Element() string }); ok && el.Element() == "item" {
 				t.Errorf("%s: a %T is a row no row type builds", id, x)
 			}
 			return
 		}
-		if !shown(row) {
+		if !shown(row.widget()) {
 			return
 		}
 		each(row)
@@ -137,7 +137,7 @@ func spinIn(w widget.Widget) (render.Rect, bool) {
 	var at render.Rect
 	found := false
 	treetest.Walk(w, func(x widget.Widget) {
-		if _, ok := x.(interface{ spin() }); ok && !found {
+		if _, ok := partAt[interface{ spin() }](x); ok && !found {
 			at, found = x.(widget.Boundser).Bounds(), true
 		}
 	})
@@ -178,14 +178,14 @@ func TestPointerCardsShareOneControlEdge(t *testing.T) {
 		column := columnEdges{}
 		ends := map[int][]string{}
 		for _, r := range p.rows {
-			if !shown(r) || !treetest.Contains(g, r) {
+			if !shown(r.widget()) || !treetest.Contains(g, r.widget()) {
 				continue
 			}
-			b := r.ctl.(widget.Boundser).Bounds()
-			switch r.ControlFit() {
+			b := r.ctl.widget().(widget.Boundser).Bounds()
+			switch r.root.ControlFit() {
 			case widget.ItemControlWide:
 				wide++
-				if rb := r.Bounds(); b.W < rb.W*3/4 {
+				if rb := r.root.Bounds(); b.W < rb.W*3/4 {
 					t.Errorf("full-width %s is %dpx wide in its %dpx row", r.path, b.W, rb.W)
 				}
 				continue
@@ -215,7 +215,7 @@ func TestPointerCardsShareOneControlEdge(t *testing.T) {
 func TestNightLightSwitchJoinsTheTemperatureCard(t *testing.T) {
 	k := testKit(t, "")
 	p := layoutPage(t, k, displaysID)
-	sw := treetest.All[*shellSwitch[bool]](p)
+	sw := partsIn[*shellSwitch[bool]](p)
 	if len(sw) != 1 {
 		t.Fatalf("%d night light switches on the page, want 1", len(sw))
 	}
@@ -229,8 +229,8 @@ func TestNightLightSwitchJoinsTheTemperatureCard(t *testing.T) {
 		t.Fatal("no temperature row")
 	}
 	for _, g := range treetest.All[*widget.ItemGroup](p) {
-		if treetest.Contains(g, temperature) {
-			if !treetest.Contains(g, sw[0]) {
+		if treetest.Contains(g, temperature.widget()) {
+			if !treetest.Contains(g, sw[0].widget()) {
 				t.Error("the night light switch is not in the temperature row's card")
 			}
 			return
@@ -288,16 +288,16 @@ func styledLayOut(k *kit, root *widget.Box, w int) {
 func TestDisplaysDropdownsHoldTheColumnWhenEmpty(t *testing.T) {
 	k := testKit(t, "")
 	fakeHeads(k, []outputs.Head{{Name: "DP-1", Enabled: true, Scale: 1}}, nil)
-	p := displaysLead(k).(*displaysPanel)
+	p := mustPartAt[*displaysPanel](displaysLead(k))
 	t.Cleanup(p.close)
 	box := widget.NewBox(widget.Column, 0, 0)
-	box.Append(p, false)
+	box.Append(p.widget(), false)
 	styledLayOut(k, box, 900)
 	columnEdges{"resolution": p.resolution.Bounds(), "refresh rate": p.refresh.Bounds()}.shareEdges(t, "displays")
 	if w := p.resolution.Bounds().W; w < widget.ItemColumnWidth() || w <= p.resolution.Measure(widget.Row, widget.Unknown).Nat {
 		t.Errorf("the empty resolution dropdown is %dpx wide, want the column's, at least %d, past its content's %d", w, widget.ItemColumnWidth(), p.resolution.Measure(widget.Row, widget.Unknown).Nat)
 	}
-	if s, r := p.scale.Bounds(), p.resolution.Bounds(); s.W <= r.W || s.X >= r.X {
+	if s, r := p.scale.root.Bounds(), p.resolution.Bounds(); s.W <= r.W || s.X >= r.X {
 		t.Errorf("the scale picker at %v did not take its row's width beside the column at %v", s, r)
 	}
 }
@@ -321,11 +321,11 @@ func TestPasswordEntriesLineUpWithAndWithoutTheirReveal(t *testing.T) {
 	k := testKit(t, "")
 	f := (&usersPanel{k: k}).newPasswordForm()
 	box := widget.NewBox(widget.Column, 0, 0)
-	box.Append(f, false)
+	box.Append(f.widget(), false)
 	styledLayOut(k, box, passwordDialogWidth)
 	columnEdges{"current": f.current.Bounds(), "new": f.next.Bounds(), "confirm": f.confirm.Bounds()}.shareEdges(t, "password dialog")
 	var reveals []*widget.Button
-	for _, b := range treetest.All[*widget.Button](f) {
+	for _, b := range treetest.All[*widget.Button](f.widget()) {
 		if shown(b) {
 			reveals = append(reveals, b)
 		}
@@ -356,7 +356,7 @@ func TestAChoiceEditorFitsTheControlColumn(t *testing.T) {
 	s := partPlace{read: func() (any, error) { return value, nil }, write: func(v any) error { value, _ = v.(string); return nil }, drop: func() error { value = ""; return nil }, say: func(error) {}}
 	choice := newChoiceEditor(k, slotOf[string](s), choiceSpec{list: fixed("foot", "kitty")})
 	entry := k.entry()
-	rows := widget.NewItemGroup(k.row("Terminal", "").withControl(choice), k.row("Name", "").withControl(entry))
+	rows := widget.NewItemGroup(k.row("Terminal", "").withControl(choice.widget()), k.row("Name", "").withControl(entry))
 	box := widget.NewBox(widget.Column, 0, 0)
 	box.Append(rows, false)
 	styledLayOut(k, box, 900)
@@ -367,7 +367,7 @@ func TestAChoiceEditorFitsTheControlColumn(t *testing.T) {
 	if !choice.unknown.Visible() {
 		t.Fatal("an unlisted value shows no unknown badge")
 	}
-	columnEdges{"choice": choice.Bounds(), "entry": entry.Bounds()}.shareEdges(t, "an unknown choice")
+	columnEdges{"choice": choice.root.Bounds(), "entry": entry.Bounds()}.shareEdges(t, "an unknown choice")
 	if c, e := choice.combo.Bounds(), entry.Bounds(); c.X+c.W != e.X+e.W {
 		t.Errorf("beside the badge the combobox ends at x %d, the column at %d", c.X+c.W, e.X+e.W)
 	}
@@ -383,13 +383,13 @@ func TestALevelledDeviceFitsTheControlColumn(t *testing.T) {
 		opts       []rowOpt
 		dropdown   func(*levelledDevice) widget.Boundser
 	}{
-		{"microphone", "modules.recorder.microphone-device", []rowOpt{microphoneDevice}, func(c *levelledDevice) widget.Boundser { return c.pick.(*choiceControl).pick.drop }},
-		{"cava source", "modules.cava.source", nil, func(c *levelledDevice) widget.Boundser { return c.pick.(*choiceEditor).combo }},
+		{"microphone", "modules.recorder.microphone-device", []rowOpt{microphoneDevice}, func(c *levelledDevice) widget.Boundser { return mustPartAt[*choiceControl](c.pick.widget()).pick.drop }},
+		{"cava source", "modules.cava.source", nil, func(c *levelledDevice) widget.Boundser { return mustPartAt[*choiceEditor](c.pick.widget()).combo }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, k, _ := levelledRow(t, soundServer(t), "", tc.path, tc.opts...)
 			entry := k.entry()
-			row := k.row("Device", "").withControl(c)
+			row := k.row("Device", "").withControl(c.widget())
 			rows := widget.NewItemGroup(row, k.row("Name", "").withControl(entry))
 			box := widget.NewBox(widget.Column, 0, 0)
 			box.Append(rows, false)
@@ -400,8 +400,8 @@ func TestALevelledDeviceFitsTheControlColumn(t *testing.T) {
 			if !shown(c.level.meter) {
 				t.Fatal("the level meter is not shown")
 			}
-			columnEdges{"device": c.Bounds(), "level": c.level.meter.Bounds(), "entry": entry.Bounds()}.shareEdges(t, tc.name)
-			if d, dev := tc.dropdown(c).Bounds(), c.Bounds(); d.X < dev.X || d.X+d.W != dev.X+dev.W {
+			columnEdges{"device": c.root.Bounds(), "level": c.level.meter.Bounds(), "entry": entry.Bounds()}.shareEdges(t, tc.name)
+			if d, dev := tc.dropdown(c).Bounds(), c.root.Bounds(); d.X < dev.X || d.X+d.W != dev.X+dev.W {
 				t.Errorf("%s: the picker spans x %d..%d, not ending on the column's end in %d..%d", tc.name, d.X, d.X+d.W, dev.X, dev.X+dev.W)
 			}
 		})
@@ -412,33 +412,33 @@ func TestALevelledDevicesFailureLeavesTheControlColumnItsWidth(t *testing.T) {
 	const path = "modules.recorder.microphone-device"
 	layOut := func(k *kit, c *levelledDevice) (column int, entry widget.Boundser) {
 		e := k.entry()
-		rows := widget.NewItemGroup(k.row("Device", "").withControl(c), k.row("Name", "").withControl(e))
+		rows := widget.NewItemGroup(k.row("Device", "").withControl(c.widget()), k.row("Name", "").withControl(e))
 		box := widget.NewBox(widget.Column, 0, 0)
 		box.Append(rows, false)
 		styledLayOut(k, box, 900)
-		return c.Bounds().W, e
+		return c.root.Bounds().W, e
 	}
 	working, wk, _ := levelledRow(t, soundServer(t), "", path, microphoneDevice)
 	wantColumn, _ := layOut(wk, working)
-	if shown(working.level.state) {
+	if shown(working.level.state.widget()) {
 		t.Fatal("a working level shows a failure")
 	}
 
 	unreachable := errors.New("no sound server answered on any of the sockets this test points at, which makes for a long line of text")
 	k := testKit(t, "")
 	k.sound = func(context.Context) (*pulse.Service, error) { return nil, unreachable }
-	failing := fieldControl(k, k.store, field(path, microphoneDevice)).(*levelledDevice)
+	failing := mustPartAt[*levelledDevice](fieldControl(k, k.store, field(path, microphoneDevice)).widget())
 	t.Cleanup(failing.close)
 	column, entry := layOut(k, failing)
-	if !shown(failing.level.state) || failing.level.state.Text() != locale.T().Get("settings-sound-unreachable") {
-		t.Fatalf("an unreachable server shows %q, shown %v", failing.level.state.Text(), shown(failing.level.state))
+	if !shown(failing.level.state.widget()) || failing.level.state.Text() != locale.T().Get("settings-sound-unreachable") {
+		t.Fatalf("an unreachable server shows %q, shown %v", failing.level.state.Text(), shown(failing.level.state.widget()))
 	}
 	if column != wantColumn {
 		t.Errorf("the failure widened the control column from %d to %d", wantColumn, column)
 	}
-	columnEdges{"device": failing.Bounds(), "entry": entry.Bounds()}.shareEdges(t, "a failed level")
-	if st := failing.level.state.Bounds(); st.X >= failing.Bounds().X {
-		t.Errorf("the failure sits in the control column at x %d, the column starts at %d; want it under the row's text", st.X, failing.Bounds().X)
+	columnEdges{"device": failing.root.Bounds(), "entry": entry.Bounds()}.shareEdges(t, "a failed level")
+	if st := failing.level.state.root.Bounds(); st.X >= failing.root.Bounds().X {
+		t.Errorf("the failure sits in the control column at x %d, the column starts at %d; want it under the row's text", st.X, failing.root.Bounds().X)
 	}
 }
 
@@ -455,12 +455,12 @@ func TestCompositeEditorsKeepTheirOwnWidth(t *testing.T) {
 		name string
 		ctl  widget.Widget
 	}{
-		{"path", newFileEditor(k, slotOf[string](stored("/usr/share/backgrounds/default.png")))},
-		{"button", newNamedOrWhole(k, slotOf[any](stored(int64(275))), config.FieldMeta{Variants: []string{"left", "right", "middle"}, Min: 0, Max: 1000})},
-		{"size", newSizeEditor(k, slotOf[config.Size](stored(1.0)), 1)},
-		{"size slider", newSizeSliderEditor(k, slotOf[config.Size](stored(1.0)), 1, 100, 800)},
-		{"soft range", newSoftRange(k, slotOf[float64](stored(int64(10))), whole, softSpan{hi: 100, step: 1, unit: unitPixels})},
-		{"offset", newOffsetEditor(k, codedSlot(stored([]any{int64(0), int64(4)}), decodeOffset, offset.value), -32, 32)},
+		{"path", newFileEditor(k, slotOf[string](stored("/usr/share/backgrounds/default.png"))).widget()},
+		{"button", newNamedOrWhole(k, slotOf[any](stored(int64(275))), config.FieldMeta{Variants: []string{"left", "right", "middle"}, Min: 0, Max: 1000}).widget()},
+		{"size", newSizeEditor(k, slotOf[config.Size](stored(1.0)), 1).widget()},
+		{"size slider", newSizeSliderEditor(k, slotOf[config.Size](stored(1.0)), 1, 100, 800).widget()},
+		{"soft range", newSoftRange(k, slotOf[float64](stored(int64(10))), whole, softSpan{hi: 100, step: 1, unit: unitPixels}).widget()},
+		{"offset", newOffsetEditor(k, codedSlot(stored([]any{int64(0), int64(4)}), decodeOffset, offset.value), -32, 32).widget()},
 	}
 	for _, e := range editors {
 		t.Run(e.name, func(t *testing.T) {
@@ -514,18 +514,18 @@ func TestARowsUnknownBadgeStandsOnItsTitleLine(t *testing.T) {
 			continue
 		}
 		var title *widget.Label
-		for _, l := range treetest.All[*widget.Label](r) {
-			if l.Text() == r.Title() {
+		for _, l := range treetest.All[*widget.Label](r.widget()) {
+			if l.Text() == r.root.Title() {
 				title = l
 			}
 		}
-		for _, b := range treetest.All[*widget.Badge](r) {
+		for _, b := range treetest.All[*widget.Badge](r.widget()) {
 			if b.Text() != unknown || !shown(b) {
 				continue
 			}
 			checked++
-			bb, tb, cb := b.Bounds(), title.Bounds(), boundsOf(r.ctl)
-			if treetest.Contains(r.ctl, b) || bb.X+bb.W > cb.X {
+			bb, tb, cb := b.Bounds(), title.Bounds(), boundsOf(r.ctl.widget())
+			if treetest.Contains(r.ctl.widget(), b) || bb.X+bb.W > cb.X {
 				t.Errorf("%s: the badge at %v stands in the control at %v", r.path, bb, cb)
 			}
 			if bb.X < tb.X+tb.W || bb.Y > tb.Y+tb.H || bb.Y+bb.H < tb.Y {
@@ -551,8 +551,8 @@ func TestASizeSlidersRowLeavesItsDescriptionItsLine(t *testing.T) {
 			t.Fatal("the launcher page shows no Width row")
 		}
 		r := win.page.rows[i]
-		label := treetest.LabelReading(t, r, r.Description())
-		desc, ctl := label.Bounds(), boundsOf(r.ctl)
+		label := treetest.LabelReading(t, r.widget(), r.root.Description())
+		desc, ctl := label.Bounds(), boundsOf(r.ctl.widget())
 		line := label.Measure(widget.Column, 1<<20).Nat
 		if rows := desc.H / line; rows > 2 {
 			t.Errorf("at %dpx the description %v takes %d rows beside the control %v", w, desc, rows, ctl)
@@ -576,17 +576,17 @@ func TestARowsControlBesideItsTextCostsItsDescriptionOneRowAtMost(t *testing.T) 
 	layOut(win, windowWidth)
 	checked := 0
 	for _, r := range win.page.rows {
-		if !shown(r) || r.Description() == "" || r.ControlFit() == widget.ItemControlWide {
+		if !shown(r.widget()) || r.root.Description() == "" || r.root.ControlFit() == widget.ItemControlWide {
 			continue
 		}
 		label := rowDescription(r)
-		desc, ctl := label.Bounds(), boundsOf(r.ctl)
+		desc, ctl := label.Bounds(), boundsOf(r.ctl.widget())
 		if ctl.Y >= desc.Y+desc.H {
 			continue
 		}
 		checked++
-		bare := win.k.row(r.Title(), r.Description())
-		themed(win.k, bare).Arrange(render.Rect{W: r.Bounds().W, H: 600})
+		bare := win.k.row(r.root.Title(), r.root.Description())
+		themed(win.k, bare).Arrange(render.Rect{W: r.root.Bounds().W, H: 600})
 		line := label.Measure(widget.Column, 1<<20).Nat
 		if rows, whole := desc.H/line, rowDescription(bare).Bounds().H/line; rows > whole+1 {
 			t.Errorf("%s's description takes %d rows beside its control, %d on its whole line", r.path, rows, whole)

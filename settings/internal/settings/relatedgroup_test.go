@@ -57,7 +57,7 @@ func TestARelatedGroupTitleIsACaptionOverItsCard(t *testing.T) {
 			t.Fatalf("the %s page's group title ends its section", id)
 		}
 		card, ok := kids[at+1].(*widget.Box)
-		if !ok || !card.HasClass(css.Card) || len(treetest.All[*pageLinkRow](card)) == 0 {
+		if !ok || !card.HasClass(css.Card) || len(partsIn[*pageLinkRow](card)) == 0 {
 			t.Errorf("the %s page's group title is not over a card of links", id)
 		}
 		b, c := head.(widget.Boundser).Bounds(), kids[at+1].(widget.Boundser).Bounds()

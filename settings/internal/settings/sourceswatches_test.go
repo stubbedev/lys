@@ -54,7 +54,7 @@ func twoHueWallpaper(t *testing.T) string {
 func sourceSwatchesOf(t *testing.T, configYAML string) (*kit, *sourceSwatches) {
 	t.Helper()
 	k := testKit(t, configYAML)
-	return k, fieldControl(k, k.store, pageRow(t, "theme", "styling.matugen-source-color")).(*sourceSwatches)
+	return k, mustPartAt[*sourceSwatches](fieldControl(k, k.store, pageRow(t, "theme", "styling.matugen-source-color")).widget())
 }
 
 func cardLabels(c *choiceCards) []string {
@@ -82,7 +82,7 @@ func TestTheSourceColourIsPickedFromTheWallpapersSwatches(t *testing.T) {
 	if c.shown.cards[0].pic.draw == nil {
 		t.Error("a swatch draws no colour")
 	}
-	if c.note.Visible() || c.problem.Visible() || c.shown.current != "0" {
+	if c.note.Visible() || c.problem.root.Visible() || c.shown.current != "0" {
 		t.Errorf("note %q, problem %q, picked %q; want the first swatch picked and nothing else said", c.note.Text(), c.problem.Text(), c.shown.current)
 	}
 	c.shown.cards[1].KeyAction(widget.KeyEnter, 0)
@@ -106,7 +106,7 @@ func TestTheSourceColourSaysWhyItShowsNoSwatches(t *testing.T) {
 	k, c := sourceSwatchesOf(t, "wallpaper:\n  wallpaper: "+broken+"\n")
 	_, decodeErr := imagedecode.Open(broken)
 	if !failedWith(c.problem, locale.T().Get("settings-matugen-source-failed", i18n.Str("file", broken)), decodeErr.Error()) {
-		t.Errorf("an unreadable wallpaper shows the problem %q over %q (shown %v)", c.problem.Text(), c.problem.detail.Text(), c.problem.Visible())
+		t.Errorf("an unreadable wallpaper shows the problem %q over %q (shown %v)", c.problem.Text(), c.problem.detail.Text(), c.problem.root.Visible())
 	}
 	if n := len(c.shown.cards); n != extract.SourceColorChoices || c.shown.cards[0].pic.draw != nil {
 		t.Errorf("an unreadable wallpaper offers %d cards, want %d ranks without a colour", n, extract.SourceColorChoices)
@@ -116,11 +116,11 @@ func TestTheSourceColourSaysWhyItShowsNoSwatches(t *testing.T) {
 		t.Errorf("picking the third rank stored %d, want 2", got)
 	}
 	_, c = sourceSwatchesOf(t, "wallpaper:\n  cycling-directory: "+t.TempDir()+"\n")
-	if !c.note.Visible() || c.problem.Visible() || len(c.shown.cards) != extract.SourceColorChoices {
+	if !c.note.Visible() || c.problem.root.Visible() || len(c.shown.cards) != extract.SourceColorChoices {
 		t.Errorf("while cycling: note %q (shown %v), problem %q, %d cards", c.note.Text(), c.note.Visible(), c.problem.Text(), len(c.shown.cards))
 	}
 	_, c = sourceSwatchesOf(t, "")
-	if !c.note.Visible() || c.problem.Visible() || c.note.Text() == "" {
+	if !c.note.Visible() || c.problem.root.Visible() || c.note.Text() == "" {
 		t.Errorf("without a wallpaper: note %q (shown %v), problem %q", c.note.Text(), c.note.Visible(), c.problem.Text())
 	}
 }

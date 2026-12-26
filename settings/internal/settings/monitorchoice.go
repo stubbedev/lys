@@ -39,7 +39,7 @@ func monitorChoiceRow(special monitorSpecial) rowOpt {
 // while it is off the displays drawn as tiles to choose one of, a chosen
 // one not connected said beneath them.
 type monitorChoice struct {
-	*widget.Box
+	onBox
 	k       *kit
 	slot    slot[string]
 	special monitorSpecial
@@ -53,8 +53,9 @@ type monitorChoice struct {
 
 func newMonitorChoice(k *kit, s slot[string], special monitorSpecial) *monitorChoice {
 	t := locale.T()
-	c := &monitorChoice{Box: gapBox(widget.Column), k: k, slot: s, special: special}
-	c.AddClass("monitor-choice")
+	c := &monitorChoice{k: k, slot: s, special: special}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
+	c.root.AddClass("monitor-choice")
 	c.follow = widget.NewSwitch(false)
 	c.follow.SetAccessibleName(t.Get(special.key))
 	c.follow.OnChanged = func(on bool) {
@@ -65,9 +66,9 @@ func newMonitorChoice(k *kit, s slot[string], special monitorSpecial) *monitorCh
 	c.picker = newMonitorPicker(k, func(name string) { c.write(name) })
 	c.picker.SetAccessibleName(t.Get("settings-monitors"))
 	c.note = k.inlineState()
-	c.Append(widget.NewItemGroup(k.keyRow(special.key).withControl(c.follow)), false)
-	c.Append(c.picker, false)
-	c.Append(c.note, false)
+	c.root.Append(widget.NewItemGroup(k.keyRow(special.key).withControl(c.follow)), false)
+	c.root.Append(c.picker, false)
+	c.root.Append(c.note.widget(), false)
 	c.feed = watchTiles(k, c.showTiles)
 	c.refresh()
 	return c

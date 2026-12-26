@@ -28,7 +28,7 @@ func TestACardStateReadsInTheRegularWeightOnAVisibleTile(t *testing.T) {
 	setting := k.row(text, "")
 	card := widget.NewBox(widget.Column, 0, 0)
 	card.AddClass(css.Card)
-	card.Append(widget.NewItemGroup(state, setting), false)
+	card.Append(widget.NewItemGroup(state.widget(), setting), false)
 	themed(k, card)
 	titleOf := func(r widget.Widget) widget.Widget {
 		for _, l := range treetest.All[*widget.Label](r) {
@@ -39,12 +39,12 @@ func TestACardStateReadsInTheRegularWeightOnAVisibleTile(t *testing.T) {
 		t.Fatalf("no label reads %q", text)
 		return nil
 	}
-	stateW := titleOf(state).Measure(widget.Row, -1).Nat
+	stateW := titleOf(state.widget()).Measure(widget.Row, -1).Nat
 	settingW := titleOf(setting).Measure(widget.Row, -1).Nat
 	if stateW >= settingW {
 		t.Errorf("the state's message is %dpx wide, a setting's bold title of the same words %dpx", stateW, settingW)
 	}
-	tiles := treetest.WithClass(state, "media")
+	tiles := treetest.WithClass(state.widget(), "media")
 	if len(tiles) == 0 {
 		t.Fatal("the state shows no media tile")
 	}

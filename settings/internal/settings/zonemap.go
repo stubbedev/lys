@@ -335,9 +335,9 @@ func newZoneChooser(k *kit, cat zoneCatalog, choose func(string)) *zoneChooser {
 	c.button.SetAccessibleName(locale.T().Get("settings-date-zone"))
 	c.worldMap = newZoneMap(cat, c.choose)
 	c.notice = k.inlineState()
-	c.mapRow, c.noteRow = newInsetRow(c.worldMap), newInsetRow(c.notice)
-	c.mapRow.SetVisible(len(cat.pins) > 0)
-	c.noteRow.SetVisible(cat.noMap != nil)
+	c.mapRow, c.noteRow = newInsetRow(c.worldMap), newInsetRow(c.notice.widget())
+	c.mapRow.root.SetVisible(len(cat.pins) > 0)
+	c.noteRow.root.SetVisible(cat.noMap != nil)
 	if cat.noMap != nil {
 		c.notice.Note(locale.T().Get("settings-date-zone-no-map"), cat.noMap)
 	}

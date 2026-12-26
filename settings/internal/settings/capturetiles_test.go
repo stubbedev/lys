@@ -19,7 +19,7 @@ func TestTheMicrophoneCaptureIndicatorsAreOneRowOfTiles(t *testing.T) {
 		t.Fatalf("the capture row also holds %q", r.also)
 	}
 	k := testKit(t, "modules:\n  microphone:\n    icon-live: ld-mic-symbolic\n    hide-when-idle: true\n")
-	c := fieldControl(k, k.store, r).(*captureTiles)
+	c := mustPartAt[*captureTiles](fieldControl(k, k.store, r).widget())
 	if len(c.icons) != 4 {
 		t.Fatalf("%d icon pickers, want one per state", len(c.icons))
 	}
@@ -71,12 +71,12 @@ func TestTheAudioPageLeavesTheCaptureIndicatorsToTheMicrophonePage(t *testing.T)
 // one size, and every control in them is captioned.
 func TestTheCaptureIndicatorsAreCardsOfOneSizeWithCaptionedControls(t *testing.T) {
 	win := laidOutPage(t, "", "microphone", windowWidth)
-	tiles := treetest.All[*captureTiles](win.page)
+	tiles := partsIn[*captureTiles](win.page)
 	if len(tiles) != 1 {
 		t.Fatalf("the page shows %d capture rows", len(tiles))
 	}
 	sizes := map[[2]int]bool{}
-	cards := treetest.WithClass(tiles[0], "capture-tile")
+	cards := treetest.WithClass(tiles[0].widget(), "capture-tile")
 	for _, c := range cards {
 		b := boundsOf(c)
 		sizes[[2]int{b.W, b.H}] = true
@@ -84,7 +84,7 @@ func TestTheCaptureIndicatorsAreCardsOfOneSizeWithCaptionedControls(t *testing.T
 	if len(cards) != len(microphoneCaptureTiles) || len(sizes) != 1 {
 		t.Errorf("%d cards of sizes %v, want %d of one size", len(cards), sizes, len(microphoneCaptureTiles))
 	}
-	caption := treetest.LabelReading(t, tiles[0], locale.T().Get("settings-capture-mic-shown")).Bounds()
+	caption := treetest.LabelReading(t, tiles[0].widget(), locale.T().Get("settings-capture-mic-shown")).Bounds()
 	if hide := tiles[0].hide.Bounds(); caption.Y >= hide.Y || caption.X != hide.X {
 		t.Errorf("the caption at %v does not head the dropdown at %v", caption, hide)
 	}

@@ -59,6 +59,8 @@ func newPositionPicker(k *kit, s slot[string], meta config.FieldMeta) *positionP
 	return p
 }
 
+func (p *positionPicker) widget() widget.Widget { return p }
+
 func (p *positionPicker) refresh() {
 	p.current = p.slot.shown()
 	p.Invalidate()

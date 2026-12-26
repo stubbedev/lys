@@ -79,8 +79,8 @@ func TestTheWeatherLocationIsPickedFromTheCities(t *testing.T) {
 	if got := p.cityLabel; got != "San Francisco" {
 		t.Errorf("the button reads %q, want the default place", got)
 	}
-	if !p.manual.Visible() || p.notice.Visible() {
-		t.Errorf("manual shown %v, notice shown %v", p.manual.Visible(), p.notice.Visible())
+	if !p.manual.Visible() || p.notice.root.Visible() {
+		t.Errorf("manual shown %v, notice shown %v", p.manual.Visible(), p.notice.root.Visible())
 	}
 	p.city.ClickAt(widget.Point{})
 	if p.picker == nil || f.anchor != widget.Widget(p.city) {
@@ -94,16 +94,16 @@ func TestTheWeatherLocationIsPickedFromTheCities(t *testing.T) {
 	if got := k.store.value("modules.weather.location"); !reflect.DeepEqual(got, want) {
 		t.Errorf("stored %v, want %v", got, want)
 	}
-	if p.cityLabel != "Tokyo" || p.latitude.Value() != 35.6544 {
-		t.Errorf("shows %q at %v", p.cityLabel, p.latitude.Value())
+	if p.cityLabel != "Tokyo" || p.latitude.root.Value() != 35.6544 {
+		t.Errorf("shows %q at %v", p.cityLabel, p.latitude.root.Value())
 	}
 }
 
 func TestAHandSetPositionDropsTheCityName(t *testing.T) {
 	k := testKit(t, "")
 	p := newLocationPicker(k, slotAt[config.AutoPlace](k.store, "modules.weather.location"), pinnedOnly, listedPlaces(nil, nil))
-	p.latitude.SetValue(40.5)
-	p.latitude.OnValueChanged(p.latitude.Value())
+	p.latitude.root.SetValue(40.5)
+	p.latitude.root.OnValueChanged(p.latitude.root.Value())
 	want := map[string]any{"latitude": 40.5, "longitude": -122.4194}
 	if got := k.store.value("modules.weather.location"); !reflect.DeepEqual(got, want) {
 		t.Errorf("stored %v, want %v", got, want)
@@ -123,8 +123,8 @@ func TestAPositionOffTheGlobeIsRefusedAndShown(t *testing.T) {
 	if got := k.store.value("modules.weather.location"); !reflect.DeepEqual(got, before) {
 		t.Errorf("a refused position stored %v", got)
 	}
-	if !p.problem.Visible() || p.problem.Text() != locale.T().Get("settings-location-not-saved") || !strings.Contains(p.problem.detail.Text(), "181") {
-		t.Errorf("the refusal shows %v %q over %q", p.problem.Visible(), p.problem.Text(), p.problem.detail.Text())
+	if !p.problem.root.Visible() || p.problem.Text() != locale.T().Get("settings-location-not-saved") || !strings.Contains(p.problem.detail.Text(), "181") {
+		t.Errorf("the refusal shows %v %q over %q", p.problem.root.Visible(), p.problem.Text(), p.problem.detail.Text())
 	}
 }
 
@@ -137,7 +137,7 @@ func TestTheNightLightLocationIsAutomaticOrAPickedCity(t *testing.T) {
 	if p.automatic == nil || !p.automatic.On() || p.manual.Visible() {
 		t.Fatal("the default location is not shown as automatic")
 	}
-	rows := treetest.All[*settingRow](p)
+	rows := partsIn[*settingRow](p.widget())
 	if len(rows) != 1 || rows[0].Title() != locale.T().Get("settings-location-automatic") || !slices.Contains(treetest.All[*widget.Switch](rows[0]), p.automatic) {
 		t.Fatalf("the automatic switch is not a setting row's control: %d rows", len(rows))
 	}
@@ -168,8 +168,8 @@ func TestTheNightLightLocationIsAutomaticOrAPickedCity(t *testing.T) {
 func TestWithoutACityListTheCoordinatesStillPinTheLocation(t *testing.T) {
 	k := testKit(t, "")
 	p := newLocationPicker(k, slotAt[config.AutoPlace](k.store, "modules.nightlight.location"), automaticOrPinned, listedPlaces(nil, tzdb.ErrNoZoneTable))
-	if !p.notice.Visible() || p.notice.Text() != locale.T().Get("settings-location-no-cities") || !strings.Contains(p.notice.detail.Text(), "zone1970.tab") {
-		t.Errorf("the missing list reads %v %q over %q", p.notice.Visible(), p.notice.Text(), p.notice.detail.Text())
+	if !p.notice.root.Visible() || p.notice.Text() != locale.T().Get("settings-location-no-cities") || !strings.Contains(p.notice.detail.Text(), "zone1970.tab") {
+		t.Errorf("the missing list reads %v %q over %q", p.notice.root.Visible(), p.notice.Text(), p.notice.detail.Text())
 	}
 	if p.city.Enabled() {
 		t.Error("an empty city list can be opened")
@@ -199,7 +199,7 @@ func mustTestCoordinates(t *testing.T, latitude, longitude float64) geo.Coordina
 func TestThePagesPickTheirLocations(t *testing.T) {
 	k := testKit(t, "")
 	for page, path := range map[string]string{"weather": "modules.weather.location", displaysID: "modules.nightlight.location"} {
-		if _, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*locationPicker); !ok {
+		if _, ok := partAt[*locationPicker](fieldControl(k, k.store, pageRow(t, page, path)).widget()); !ok {
 			t.Errorf("%s is not picked as a location", path)
 		}
 	}

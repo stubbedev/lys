@@ -185,7 +185,7 @@ type presetSpec[T presetValue] struct {
 // while the value is no preset, or Custom… was chosen and the value is
 // still the one it was chosen over.
 type presetPicker[T presetValue] struct {
-	*widget.ChoiceChips
+	onChips
 	slot     slot[T]
 	presets  []preset[T]
 	custom   *number
@@ -195,10 +195,11 @@ type presetPicker[T presetValue] struct {
 }
 
 func newPresetPicker[T presetValue](k *kit, s slot[T], spec presetSpec[T]) *presetPicker[T] {
-	p := &presetPicker[T]{ChoiceChips: newChipGroup(k, widget.ChooseOne, presetLabels(spec.presets)), slot: s, presets: spec.presets}
-	p.OnChanged = func(i int, _ bool) { p.pick(i) }
+	p := &presetPicker[T]{slot: s, presets: spec.presets}
+	p.root = rootChips{newChipGroup(k, widget.ChooseOne, presetLabels(spec.presets)), owned{p}}
+	p.root.OnChanged = func(i int, _ bool) { p.pick(i) }
 	p.custom, p.typed = spec.customNumber(k, s)
-	p.SetTrailing(p.typed)
+	p.root.SetTrailing(p.typed)
 	p.refresh()
 	return p
 }
@@ -223,9 +224,9 @@ func (p presetSpec[T]) customNumber(k *kit, s slot[T]) (*number, *widget.InputGr
 		lo = max(lo, p.unit.least)
 	}
 	n := newNumber(k, scaledSlot(p.unit, s), spinRange{lo: lo, hi: p.bounds.Max / p.unit.per, step: 1, digits: p.unit.digits})
-	n.SetAccessibleName(locale.T().Get("settings-duration-custom"))
-	k.followSpin(n.SpinButton)
-	return n, k.inUnit(n, p.unit.unit)
+	n.root.SetAccessibleName(locale.T().Get("settings-duration-custom"))
+	k.followSpin(n.root.SpinButton)
+	return n, k.inUnit(n.widget(), p.unit.unit)
 }
 
 // presetAt is the index of the preset holding v, -1 for a value no
@@ -253,13 +254,13 @@ func (p *presetPicker[T]) refresh() {
 	if custom {
 		at = len(p.presets)
 	}
-	p.SetChecked(at, true)
+	p.root.SetChecked(at, true)
 	p.typed.SetVisible(custom)
 	p.custom.refresh()
 }
 
 func (p *presetPicker[T]) active() int {
-	checked := p.Checked()
+	checked := p.root.Checked()
 	if len(checked) != 1 {
 		return -1
 	}
@@ -273,18 +274,18 @@ func (p *presetPicker[T]) active() int {
 // shown; Custom… opens the number input, its unit as the trailing addon,
 // in a popover from the dropdown, so the line it stands on keeps its
 // shape whatever its value.
-type presetDropdown[T presetValue] struct {
+type presetDropdown struct {
 	*widget.Box
 	k     *kit
-	slot  slot[T]
-	spec  presetSpec[T]
-	words func(T) string
+	slot  slot[float64]
+	spec  presetSpec[float64]
+	words func(float64) string
 	pick  *choicePick
 	width int
 }
 
-func newPresetDropdown[T presetValue](k *kit, s slot[T], spec presetSpec[T], words func(T) string) *presetDropdown[T] {
-	d := &presetDropdown[T]{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s, spec: spec, words: words}
+func newPresetDropdown(k *kit, s slot[float64], spec presetSpec[float64], words func(float64) string) *presetDropdown {
+	d := &presetDropdown{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s, spec: spec, words: words}
 	d.pick = newDropdownPick(k, presetLabels(spec.presets), 0)
 	d.pick.fill = true
 	d.width = d.pick.drop.Measure(widget.Row, widget.Unknown).Nat
@@ -296,7 +297,7 @@ func newPresetDropdown[T presetValue](k *kit, s slot[T], spec presetSpec[T], wor
 
 // Measure asks across for the width of the presets and Custom…, never
 // for a value's words, which end in an ellipsis where they run longer.
-func (d *presetDropdown[T]) Measure(axis widget.Axis, forSize int) widget.Sizes {
+func (d *presetDropdown) Measure(axis widget.Axis, forSize int) widget.Sizes {
 	if axis == widget.Row {
 		return widget.FixedSizes(d.width)
 	}
@@ -304,12 +305,12 @@ func (d *presetDropdown[T]) Measure(axis widget.Axis, forSize int) widget.Sizes 
 }
 
 // SetAccessibleName names the dropdown.
-func (d *presetDropdown[T]) SetAccessibleName(name string) { d.pick.SetAccessibleName(name) }
+func (d *presetDropdown) SetAccessibleName(name string) { d.pick.SetAccessibleName(name) }
 
 // customIndex is Custom…'s index among the labels shown.
-func (d *presetDropdown[T]) customIndex() int { return len(d.pick.labels) - 1 }
+func (d *presetDropdown) customIndex() int { return len(d.pick.labels) - 1 }
 
-func (d *presetDropdown[T]) picked(i int) {
+func (d *presetDropdown) picked(i int) {
 	switch {
 	case i < len(d.spec.presets):
 		d.slot.commit(d, d.spec.presets[i].value)
@@ -321,24 +322,26 @@ func (d *presetDropdown[T]) picked(i int) {
 
 // openCustom opens the number input from the dropdown, at the stored
 // value; each step it takes is written and shown in the dropdown.
-func (d *presetDropdown[T]) openCustom() {
+func (d *presetDropdown) openCustom() {
 	if d.k.pickers == nil {
 		return
 	}
 	n, typed := d.spec.customNumber(d.k, d.slot)
-	write := n.OnValueChanged
-	n.OnValueChanged = func(v float64) {
+	write := n.root.OnValueChanged
+	n.root.OnValueChanged = func(v float64) {
 		write(v)
 		d.refresh()
 	}
 	root, contents := pickerFrame("custom-value-popover")
 	contents.Append(typed, false)
-	d.k.pickers.popover(d.pick, root, n)
+	d.k.pickers.popover(d.pick, root, n.widget())
 }
+
+func (d *presetDropdown) widget() widget.Widget { return d }
 
 // refresh lists the stored value in words where no preset holds it and
 // shows it; a value that cannot be read shows Custom….
-func (d *presetDropdown[T]) refresh() {
+func (d *presetDropdown) refresh() {
 	labels := presetLabels(d.spec.presets)
 	at := len(labels) - 1
 	if stored, set := d.slot.held(); set {

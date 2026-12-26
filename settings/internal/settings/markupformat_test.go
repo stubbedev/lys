@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -23,7 +22,7 @@ func TestAMarkupFormatPreviewsStyledNotAsTags(t *testing.T) {
 		t.Fatal("the clock's format reads as Pango markup")
 	}
 	k := testKit(t, "")
-	c, ok := fieldControl(k, k.store, field(path)).(*formatEditor)
+	c, ok := partAt[*formatEditor](fieldControl(k, k.store, field(path)).widget())
 	if !ok {
 		t.Fatal("a markup format is not edited as text")
 	}
@@ -40,7 +39,7 @@ func TestAMarkupFormatPreviewsStyledNotAsTags(t *testing.T) {
 		t.Errorf("the preview reads %q", text.String())
 	}
 	c.showPreview("{name} <span weight='light'")
-	if p.styled.Visible() || !p.invalid.Visible() {
+	if p.styled.Visible() || !p.invalid.root.Visible() {
 		t.Error("markup that does not parse still previews styled")
 	}
 }
@@ -52,12 +51,12 @@ func TestAMarkupFormatPreviewsStyledNotAsTags(t *testing.T) {
 func TestAMarkupFormatsEntryTakesItsRowsWidth(t *testing.T) {
 	win := laidOutPage(t, "", "launcher-modes", sweepW)
 	seen := 0
-	for _, c := range treetest.All[*formatEditor](win.page) {
-		if !c.kind.markup || !shownIn(win.page, c) {
+	for _, c := range partsIn[*formatEditor](win.page) {
+		if !c.kind.markup || !shownIn(win.page, c.widget()) {
 			continue
 		}
 		seen++
-		editor, entry, open := c.Bounds(), c.entry.Bounds(), c.open.Bounds()
+		editor, entry, open := c.root.Bounds(), c.entry.root.Bounds(), c.open.Bounds()
 		if spare := editor.W - entry.W - open.W; spare > 2*widget.Current().Spacing {
 			t.Errorf("a markup format's entry is %dpx wide, leaving %dpx of its %dpx line beside the button", entry.W, spare, editor.W)
 		}

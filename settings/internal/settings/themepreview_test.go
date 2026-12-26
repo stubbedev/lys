@@ -12,9 +12,9 @@ import (
 
 func previewedDesktop(t *testing.T, p *settingsPage) *themeDesktop {
 	t.Helper()
-	found := treetest.All[*themeDesktop](onlyPreview(t, p))
+	found := partsIn[*themeDesktop](onlyPreview(t, p).widget())
 	if len(found) != 1 {
-		t.Fatalf("the theme page previews %d desktops, want one: %v", len(found), treetest.Labels(onlyPreview(t, p)))
+		t.Fatalf("the theme page previews %d desktops, want one: %v", len(found), treetest.Labels(onlyPreview(t, p).widget()))
 	}
 	return found[0]
 }
@@ -37,7 +37,7 @@ func TestTheThemePagePreviewsTheDraftsPalette(t *testing.T) {
 
 	set(t, k, p, "styling.theme-provider", string(config.ThemeProviderMatugen))
 	preview := onlyPreview(t, p)
-	if len(treetest.All[*themeDesktop](preview)) != 0 || !slices.Contains(treetest.Labels(preview), locale.T().Get("settings-theme-preview-generated")) {
-		t.Errorf("a generated palette previews %v, want the note that it has none to show", treetest.Labels(preview))
+	if len(partsIn[*themeDesktop](preview.widget())) != 0 || !slices.Contains(treetest.Labels(preview.widget()), locale.T().Get("settings-theme-preview-generated")) {
+		t.Errorf("a generated palette previews %v, want the note that it has none to show", treetest.Labels(preview.widget()))
 	}
 }

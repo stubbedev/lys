@@ -58,7 +58,7 @@ func userSheetFixture(t *testing.T) (*usersPanel, *loop, *fakePickers, *userShee
 		t.Fatalf("the details button opened %d dialogs", len(pickers.dialogs))
 	}
 	cfg := pickers.dialogs[0]
-	sheet := cfg.Content.(*userSheet)
+	sheet := mustPartAt[*userSheet](cfg.Content)
 	if cfg.Title != "Bob" || !cfg.Modal || cfg.CancelResponse != app.ResponseCancel || cfg.DefaultResponse != responseConfirm || cfg.Focus != sheet.full {
 		t.Fatalf("dialog %q modal %v cancel %q default %q", cfg.Title, cfg.Modal, cfg.CancelResponse, cfg.DefaultResponse)
 	}
@@ -89,7 +89,7 @@ func TestTheUserSheetSetsTheNameTypeAndAHashOfTheNewPassword(t *testing.T) {
 	if b := f.named("bob"); b.full != "Robert" || b.kind != accounts.Admin {
 		t.Fatalf("bob is %+v", b)
 	}
-	if sheet.password.Text() != "" || sheet.repeat.Text() != "" || p.problem.Visible() {
+	if sheet.password.Text() != "" || sheet.repeat.Text() != "" || p.problem.root.Visible() {
 		t.Fatalf("the sheet kept the password, or the page reads %q", p.problem.Text())
 	}
 }
@@ -125,7 +125,7 @@ func TestARefusedUserEditKeepsTheSheetOpenWithTheReasonAndTheAccountAsItWas(t *t
 	f.refuseWith(errNotAuthorized)
 	sheet.full.SetText("Robert")
 	pickers.respond(responseConfirm)
-	l.until("the refusal", func() bool { return sheet.messages.Visible() })
+	l.until("the refusal", func() bool { return sheet.messages.root.Visible() })
 	if sheet.messages.Text() != locale.T().Get("settings-users-edit-failed") || sheet.messages.detail.Text() != errNotAuthorized.Error() || pickers.dialogsClosed != 0 {
 		t.Fatalf("the sheet reads %q over %q, closed %d", sheet.messages.Text(), sheet.messages.detail.Text(), pickers.dialogsClosed)
 	}
@@ -155,7 +155,7 @@ func TestWithoutAWindowTheUserSheetIsRefused(t *testing.T) {
 	p.k.pickers = nil
 	p.openUserSheet(p.others[1])
 	l.drain()
-	if !p.problem.Visible() {
+	if !p.problem.root.Visible() {
 		t.Fatal("opening a user's details without a window said nothing")
 	}
 }

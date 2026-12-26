@@ -6,14 +6,13 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 func touchList(t *testing.T, p *settingsPage) *cardList {
 	t.Helper()
-	c, ok := rowOf(t, p, touchGesturesPath).ctl.(*cardList)
+	c, ok := partAt[*cardList](rowOf(t, p, touchGesturesPath).ctl.widget())
 	if !ok {
 		t.Fatalf("the %s row holds %T, want gesture cards", touchGesturesPath, rowOf(t, p, touchGesturesPath).ctl)
 	}
@@ -23,7 +22,7 @@ func touchList(t *testing.T, p *settingsPage) *cardList {
 func touchControls(t *testing.T, c *cardList, i int) (*touchStart, *touchTarget) {
 	t.Helper()
 	layOutCards(c)
-	starts, targets := treetest.All[*touchStart](c.cards[i].root), treetest.All[*touchTarget](c.cards[i].root)
+	starts, targets := partsIn[*touchStart](c.cards[i].root), partsIn[*touchTarget](c.cards[i].root)
 	if len(starts) != 1 || len(targets) != 1 {
 		t.Fatalf("card %d holds %d start and %d target controls", i, len(starts), len(targets))
 	}
@@ -60,7 +59,7 @@ func TestATouchSwipeIsBuiltFromPicturesAndAnAction(t *testing.T) {
 		t.Fatalf("a three-finger vertical swipe wrote %v, want %v", got, want)
 	}
 	pickChoice(target.mode, touchRun)
-	if target.drives.Visible() || !target.run.Visible() {
+	if target.drives.root.Visible() || !target.run.root.Visible() {
 		t.Error("running an action still shows the drives")
 	}
 	if _, held := c.local[0]["drive"]; held {
@@ -83,7 +82,7 @@ func TestATouchSwipeLysWMRefusesIsHeldAsADraft(t *testing.T) {
 	c.appendItem(map[string]any{})
 	start, _ := touchControls(t, c, 0)
 	start.starts.choose(touchFingers)
-	if !c.draft.Visible() {
+	if !c.draft.root.Visible() {
 		t.Error("a swipe with no direction and nothing to do shows no reason it is not written")
 	}
 	if got := k.wm.value(touchGesturesPath); got != nil {
@@ -126,7 +125,7 @@ func TestTheTouchPictureDrawsTheGestureItShows(t *testing.T) {
 		p := newTouchPicture(k)
 		p.show(item)
 		data := make([]byte, render.Stride(w)*h)
-		p.OnDraw(render.New(data, render.Stride(w), w, h), render.Rect{W: w, H: h})
+		p.root.OnDraw(render.New(data, render.Stride(w), w, h), render.Rect{W: w, H: h})
 		return data
 	}
 	bare := paint(map[string]any{})

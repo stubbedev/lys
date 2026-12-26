@@ -15,7 +15,7 @@ const (
 // iconScaleControl is an icon size on a slider between a small and a
 // large icon, read in pixels and written as a scale of its base.
 type iconScaleControl struct {
-	*widget.Box
+	onBox
 	slider *slider
 }
 
@@ -27,12 +27,13 @@ func iconScale(baseRem, lo, hi float64) rowOpt {
 }
 
 func newIconScale(k *kit, s slot[config.Size], basePx, lo, hi float64) *iconScaleControl {
-	c := &iconScaleControl{Box: gapBox(widget.Row)}
+	c := &iconScaleControl{}
+	c.root = rootBox{gapBox(widget.Row), owned{c}}
 	px := unitPixels.format(0)
 	c.slider = newSlider(k, scaleOfSize(s, basePx), sliderSpec{lo: lo, hi: hi, precision: hundredths, format: func(v float64) string { return px(v * basePx) }})
-	c.AppendAligned(widget.NewThemeIcon(iconCapName, iconCapSmall), false, widget.AlignCenter)
-	c.Append(c.slider, true)
-	c.AppendAligned(widget.NewThemeIcon(iconCapName, iconCapLarge), false, widget.AlignCenter)
+	c.root.AppendAligned(widget.NewThemeIcon(iconCapName, iconCapSmall), false, widget.AlignCenter)
+	c.root.Append(c.slider.widget(), true)
+	c.root.AppendAligned(widget.NewThemeIcon(iconCapName, iconCapLarge), false, widget.AlignCenter)
 	return c
 }
 

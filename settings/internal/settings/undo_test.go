@@ -214,7 +214,7 @@ func TestANotificationAppIsRestoredToEachRuleItWasOn(t *testing.T) {
 	dockAppsFixture(t)
 	k := testKit(t, "modules:\n  notifications:\n    blocklist: [a, firefox, b]\n    sound-mute-apps: [firefox]\n")
 	shown := undoToasts(k)
-	c := fieldControl(k, k.store, notifyAppsRow()).(*notifyApps)
+	c := mustPartAt[*notifyApps](fieldControl(k, k.store, notifyAppsRow()).widget())
 	c.remove("firefox")
 	if got := storedNames(t, k, notifyBlockPath); !slices.Equal(got, []string{"a", "b"}) {
 		t.Fatalf("removing firefox left the blocklist %v", got)
@@ -240,7 +240,7 @@ func TestANappingAppIsRestoredAtItsLevel(t *testing.T) {
 	if err := k.store.set(appNapPath, map[string]any{"firefox": level}); err != nil {
 		t.Fatal(err)
 	}
-	c := fieldControl(k, k.store, appNapRow()).(*napApps)
+	c := mustPartAt[*napApps](fieldControl(k, k.store, appNapRow()).widget())
 	c.remove("firefox")
 	if got := textsOf(k.store.place(appNapPath)).shown(); len(got) != 0 {
 		t.Fatalf("removing firefox left %v", got)
@@ -334,7 +334,7 @@ func TestADockDisplayRemovalIsUndoneInPlace(t *testing.T) {
 	k := testKit(t, "dock:\n  monitors: [DP-9, DP-1]\n")
 	shown := undoToasts(k)
 	fakeHeads(k, []outputs.Head{head("DP-1", 0)}, nil)
-	c := fieldControl(k, k.store, field("dock.monitors", monitorSetRow)).(*monitorSet)
+	c := mustPartAt[*monitorSet](fieldControl(k, k.store, field("dock.monitors", monitorSetRow)).widget())
 	treetest.First[*widget.Button](t, c.away).OnClick()
 	if got := storedNames(t, k, "dock.monitors"); !slices.Equal(got, []string{"DP-1"}) {
 		t.Fatalf("removing DP-9 stored %v", got)
@@ -353,7 +353,7 @@ func TestADisplayWallpaperRemovalIsUndoneWithItsEntry(t *testing.T) {
 	k := testKit(t, "wallpaper:\n  monitors:\n    - {name: DP-9, wallpaper: /walls/old.png, fit-mode: fit}\n")
 	shown := undoToasts(k)
 	fakeHeads(k, []outputs.Head{head("DP-1", 0)}, nil)
-	c := fieldControl(k, k.store, field("wallpaper.monitors", monitorWallpaperRow)).(*monitorWallpapers)
+	c := mustPartAt[*monitorWallpapers](fieldControl(k, k.store, field("wallpaper.monitors", monitorWallpaperRow)).widget())
 	before := k.store.value("wallpaper.monitors")
 	treetest.First[*widget.Button](t, c.away).OnClick()
 	if monitorAt(slotAt[[]map[string]any](k.store, "wallpaper.monitors").shown(), "DP-9") >= 0 {
@@ -444,17 +444,17 @@ func TestALabelPartRemovalIsUndoneWhileTheLabelIsUnchanged(t *testing.T) {
 	label := "a " + ps[0].Token + " b"
 	k := testKit(t, "modules:\n  battery:\n    format: \""+label+"\"\n")
 	shown := undoToasts(k)
-	b := shellControl(t, k, path).(*labelBuilder)
-	b.removeSegment(1)
+	b := mustPartAt[*labelBuilder](shellControl(t, k, path).widget())
+	b.parts.removeSegment(1)
 	if v := k.store.value(path); v != "a  b" {
 		t.Fatalf("removing the placeholder stored %v", v)
 	}
-	b.refresh()
+	b.parts.refresh()
 	pressUndo(t, lastUndo(t, shown))
-	if v := k.store.value(path); v != label || b.chips.Len() != 3 {
-		t.Fatalf("undo stored %v with %d chips", v, b.chips.Len())
+	if v := k.store.value(path); v != label || b.parts.chips.Len() != 3 {
+		t.Fatalf("undo stored %v with %d chips", v, b.parts.chips.Len())
 	}
-	b.removeSegment(1)
+	b.parts.removeSegment(1)
 	if err := k.store.set(path, "other"); err != nil {
 		t.Fatal(err)
 	}

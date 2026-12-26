@@ -124,7 +124,7 @@ func idleMinutes(s slot[idleTime]) slot[float64] {
 
 // newIdleTimes is an idle time's dropdown: the presets, Never and
 // Custom…, whose minutes open in a popover from it.
-func newIdleTimes(k *kit, s slot[idleTime]) *presetDropdown[float64] {
+func newIdleTimes(k *kit, s slot[idleTime]) *presetDropdown {
 	presets := make([]preset[float64], len(idleChoices))
 	for i, c := range idleChoices {
 		presets[i] = preset[float64]{value: c.span.Minutes(), label: c.label}
@@ -145,22 +145,23 @@ func newIdleTimes(k *kit, s slot[idleTime]) *presetDropdown[float64] {
 // the times cannot be read. The line wraps at the dropdown's width and
 // never widens the column, so a warning moves no dropdown.
 type idleCell struct {
-	*widget.Box
+	onBox
 	k      *kit
 	stage  idleStage
 	source idleSource
-	times  *presetDropdown[float64]
+	times  *presetDropdown
 	state  *inlineState
 }
 
 func newIdleCell(k *kit, be backend, stage idleStage, source idleSource) *idleCell {
-	c := &idleCell{Box: gapBox(widget.Column), k: k, stage: stage, source: source}
+	c := &idleCell{k: k, stage: stage, source: source}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	c.times = newIdleTimes(k, idleTimeSlot(be.place(stage.path(source))))
 	c.times.SetAccessibleName(locale.T().Get("settings-idle-cell", i18n.Str("stage", stage.name()), i18n.Str("source", source.name())))
 	c.state = k.inlineState()
 	c.state.summary.SetMaxWidthChars(1)
-	c.Append(c.times, false)
-	c.Append(c.state, false)
+	c.root.Append(c.times, false)
+	c.root.Append(c.state.widget(), false)
 	c.refresh()
 	return c
 }
@@ -194,26 +195,27 @@ func (c *idleCell) showTimes(times map[idleStage]idleTime, err error) {
 // columns stacks each stage's dropdowns under its name, captioned by
 // their source.
 type idleTable struct {
-	*foldTable
+	onOwn[*foldTable]
 	cells []*idleCell
 }
 
 func newIdleTable(k *kit, be backend) *idleTable {
-	g := &idleTable{foldTable: newFoldTable(len(idleSources), func(c int) aligned {
+	g := &idleTable{}
+	g.setRoot(newFoldTable(len(idleSources), func(c int) aligned {
 		head := gapBox(widget.Row)
 		head.AppendAligned(k.icon(idleSources[c].icon()), false, widget.AlignCenter)
 		head.AppendAligned(k.label(idleSources[c].name(), css.Caption, css.DimLabel), false, widget.AlignCenter)
 		return head
-	}, foldGaps{column: choiceCardGap * 2, row: choiceCardGap}, headsBeside)}
-	g.AddClass("cell-grid")
+	}, foldGaps{column: choiceCardGap * 2, row: choiceCardGap}, headsBeside), g)
+	g.root.AddClass("cell-grid")
 	for _, stage := range idleStages {
 		cells := make([]aligned, len(idleSources))
 		for c, source := range idleSources {
 			cell := newIdleCell(k, be, stage, source)
-			cells[c] = cell
+			cells[c] = &cell.root
 			g.cells = append(g.cells, cell)
 		}
-		g.addRow(rowHeading(k, stage.name()), cells)
+		g.root.addRow(rowHeading(k, stage.name()), cells)
 	}
 	k.whenBatteryKnown(g.showBattery)
 	return g
@@ -223,7 +225,7 @@ func (g *idleTable) showBattery(present bool) {
 	if present {
 		return
 	}
-	g.removeColumn(slices.Index(idleSources, idleOnBattery))
+	g.root.removeColumn(slices.Index(idleSources, idleOnBattery))
 	g.cells = slices.DeleteFunc(g.cells, func(c *idleCell) bool { return c.source == idleOnBattery })
 }
 

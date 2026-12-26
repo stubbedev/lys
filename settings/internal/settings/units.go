@@ -79,7 +79,7 @@ type spinControl interface {
 
 // unitNumber is a number field with its unit as the trailing addon.
 type unitNumber struct {
-	*widget.InputGroup
+	onInputGroup
 	number spinControl
 }
 
@@ -102,12 +102,16 @@ func (k *kit) numberField(n spinControl, u unit) control {
 		if u == bareCount {
 			return n
 		}
-		return &unitNumber{InputGroup: k.inUnit(n, u), number: n}
+		c := &unitNumber{number: n}
+		c.root = rootInputGroup{k.inUnit(n.widget(), u), owned{c}}
+		return c
 	}
 	k.spins.addSpin(n.spinButton())
-	g := widget.NewInputGroup(n)
+	g := widget.NewInputGroup(n.widget())
 	g.Append(k.spins.unit(k.label(u.addon())))
-	return &unitNumber{InputGroup: g, number: n}
+	c := &unitNumber{number: n}
+	c.root = rootInputGroup{g, owned{c}}
+	return c
 }
 
 // numeric is a decoded YAML number as a float, and whether v is one.

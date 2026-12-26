@@ -44,7 +44,7 @@ func captureTilesRow() rowSpec {
 // captureTiles are the capture indicators, a card per device of one
 // size whatever it holds, each control under its caption.
 type captureTiles struct {
-	*widget.Box
+	onBox
 	icons  []*iconEditor
 	hide   *choicePick
 	hideAt slot[bool]
@@ -53,8 +53,9 @@ type captureTiles struct {
 
 func newCaptureTiles(k *kit, be backend) *captureTiles {
 	t := locale.T()
-	c := &captureTiles{Box: gapBox(widget.Column), hideAt: slotAt[bool](be, hideWhenIdle)}
-	c.AddClass("capture-tiles")
+	c := &captureTiles{hideAt: slotAt[bool](be, hideWhenIdle)}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
+	c.root.AddClass("capture-tiles")
 	row := widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyStart)
 	size := widget.NewSizeGroup(widget.SizeGroupBoth)
 	for i, tile := range microphoneCaptureTiles {
@@ -65,7 +66,7 @@ func newCaptureTiles(k *kit, be backend) *captureTiles {
 		icons := gapBox(widget.Row)
 		for _, icon := range tile.icons {
 			ed := newIconEditor(k, slotAt[string](be, microphonePath+"."+icon.key))
-			icons.Append(k.captioned(t.Get(icon.label), ed), false)
+			icons.Append(k.captioned(t.Get(icon.label), ed.widget()), false)
 			c.icons = append(c.icons, ed)
 		}
 		card.Append(icons, false)
@@ -76,10 +77,10 @@ func newCaptureTiles(k *kit, be backend) *captureTiles {
 		}
 		row.Append(size.Add(card))
 	}
-	c.Append(row, false)
+	c.root.Append(row, false)
 	label, _ := config.I18nKey(captureColor)
 	c.color = newColorValueEditor(k, slotAt[string](be, captureColor))
-	c.Append(k.captioned(t.Get(label), c.color), false)
+	c.root.Append(k.captioned(t.Get(label), c.color.widget()), false)
 	c.refresh()
 	return c
 }

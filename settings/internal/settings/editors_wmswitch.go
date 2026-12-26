@@ -16,7 +16,7 @@ const (
 // lys-wm, Off writes false, and On shows the object's fields, the key taking
 // the object once one of them is set.
 type wmSwitch struct {
-	*widget.Box
+	onBox
 	slot slot[any]
 	// headed marks a switch whose choices end a heading's line.
 	headed bool
@@ -53,25 +53,26 @@ func newHeadedWMSwitch(k *kit, s valuePlace, fields []cardField, heading widget.
 		t.Get(config.EnumLabelKey(wmToggleType, wmToggleOff)),
 		t.Get(config.EnumLabelKey(wmToggleType, wmToggleOn)),
 	}
-	c := &wmSwitch{Box: gapBox(widget.Column), slot: slotOf[any](s), headed: heading != nil, choice: newChoicePick(k, choices, switchInherit), body: gapBox(widget.Column)}
+	c := &wmSwitch{slot: slotOf[any](s), headed: heading != nil, choice: newChoicePick(k, choices, switchInherit), body: gapBox(widget.Column)}
+	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	c.choice.OnSelect = c.choose
 	grid := k.formGrid()
 	object := switchedPlace{s}
 	for _, f := range fields {
 		ctl := f.item(k, func(key string) valuePlace { return nestedPlace(object, []string{key}) })
-		c.body.Append(grid.row(grid.label(t.Get(f.label)), ctl, f.fill), false)
+		c.body.Append(grid.row(grid.label(t.Get(f.label)), ctl.widget(), f.fill), false)
 		c.fields = append(c.fields, ctl)
 		c.labels = append(c.labels, f.label)
 	}
 	if heading == nil {
-		c.AppendAligned(c.choice, false, widget.AlignStart)
+		c.root.AppendAligned(c.choice, false, widget.AlignStart)
 	} else {
 		line := gapBox(widget.Row)
 		line.AppendAligned(heading, true, widget.AlignCenter)
 		line.AppendAligned(c.choice, false, widget.AlignCenter)
-		c.Append(line, false)
+		c.root.Append(line, false)
 	}
-	c.Append(c.body, false)
+	c.root.Append(c.body, false)
 	c.refresh()
 	return c
 }
@@ -88,9 +89,9 @@ func (c *wmSwitch) underRow() (widget.Widget, bool) {
 	if c.headed {
 		return nil, false
 	}
-	c.Remove(c.body)
-	c.Remove(c.choice)
-	c.AppendAligned(c.choice, false, widget.AlignEnd)
+	c.root.Remove(c.body)
+	c.root.Remove(c.choice)
+	c.root.AppendAligned(c.choice, false, widget.AlignEnd)
 	return c.body, true
 }
 

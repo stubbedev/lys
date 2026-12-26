@@ -79,9 +79,9 @@ func TestAZonesOffsetIsTheOneInForceAtTheTimeGiven(t *testing.T) {
 
 func TestTheWorldClockIsEditedAsCards(t *testing.T) {
 	k := testKit(t, "modules:\n  world-clock:\n    format: \"NYC {{ tz('America/New_York', '%H:%M') }}\"\n")
-	e := fieldControl(k, k.store, field(worldClockPath, worldClockRow)).(*worldClockEditor)
-	if len(e.cards.cards) != 1 || e.notice.Visible() || e.raw.Visible() {
-		t.Fatalf("%d cards, notice %v, raw %v", len(e.cards.cards), e.notice.Visible(), e.raw.Visible())
+	e := mustPartAt[*worldClockEditor](fieldControl(k, k.store, field(worldClockPath, worldClockRow)).widget())
+	if len(e.cards.cards) != 1 || e.notice.Visible() || e.raw.root.Visible() {
+		t.Fatalf("%d cards, notice %v, raw %v", len(e.cards.cards), e.notice.Visible(), e.raw.root.Visible())
 	}
 	e.cards.local = append(e.cards.local, e.cards.spec.blank())
 	e.cards.commit()
@@ -95,8 +95,8 @@ func TestTheWorldClockIsEditedAsCards(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.refresh()
-	if !e.notice.Visible() || e.cards.Visible() || !e.raw.Visible() {
-		t.Errorf("a template with more than clocks shows notice %v, cards %v, raw %v", e.notice.Visible(), e.cards.Visible(), e.raw.Visible())
+	if !e.notice.Visible() || e.cards.root.Visible() || !e.raw.root.Visible() {
+		t.Errorf("a template with more than clocks shows notice %v, cards %v, raw %v", e.notice.Visible(), e.cards.root.Visible(), e.raw.root.Visible())
 	}
 }
 
@@ -106,16 +106,16 @@ func TestTheWorldClockIsEditedAsCards(t *testing.T) {
 // control column, as a format editor's ends its parts.
 func TestAWorldClockCardHoldsItsTimeAsNamedPartsAlone(t *testing.T) {
 	k := testKit(t, "modules:\n  world-clock:\n    format: \"{{ tz('UTC', '%H:%M %Z') }}\"\n")
-	e := fieldControl(k, k.store, field(worldClockPath, worldClockRow)).(*worldClockEditor)
+	e := mustPartAt[*worldClockEditor](fieldControl(k, k.store, field(worldClockPath, worldClockRow)).widget())
 	root := widget.NewBox(widget.Column, 0, 0)
-	root.Append(e, false)
+	root.Append(e.widget(), false)
 	styledLayOut(k, root, 900)
 	var previews, toggles int
-	walkOwn(e, func(w widget.Widget) {
+	walkOwn(e.widget(), func(w widget.Widget) {
 		if !shown(w) {
 			return
 		}
-		switch w.(type) {
+		switch behind(w).(type) {
 		case *formatPreview:
 			previews++
 		case *modeToggle:
@@ -125,7 +125,7 @@ func TestAWorldClockCardHoldsItsTimeAsNamedPartsAlone(t *testing.T) {
 	if previews != 1 || toggles != 1 {
 		t.Errorf("the world clock shows %d previews and %d Edit as text toggles, want one of each", previews, toggles)
 	}
-	parts, ok := e.cards.cards[0].controls[2].(*formatParts)
+	parts, ok := partAt[*formatParts](e.cards.cards[0].controls[2].widget())
 	if !ok {
 		t.Fatalf("the time format is a %T, not parts", e.cards.cards[0].controls[2])
 	}
@@ -146,13 +146,13 @@ func TestAWorldClockCardHoldsItsTimeAsNamedPartsAlone(t *testing.T) {
 // says its parts are, and shows no preview of nothing.
 func TestAnEmptiedWorldClockSaysSoAndPreviewsNothing(t *testing.T) {
 	k := testKit(t, "modules:\n  world-clock:\n    format: \"{{ tz('UTC', '%H:%M') }}\"\n")
-	e := fieldControl(k, k.store, field(worldClockPath, worldClockRow)).(*worldClockEditor)
-	if !e.preview.Visible() || e.cards.end.empty.Visible() {
-		t.Fatalf("with a clock the preview shows %v and the empty line %v", e.preview.Visible(), e.cards.end.empty.Visible())
+	e := mustPartAt[*worldClockEditor](fieldControl(k, k.store, field(worldClockPath, worldClockRow)).widget())
+	if !e.preview.root.Visible() || e.cards.end.empty.Visible() {
+		t.Fatalf("with a clock the preview shows %v and the empty line %v", e.preview.root.Visible(), e.cards.end.empty.Visible())
 	}
 	e.cards.removeItem(0)
-	if e.preview.Visible() || !e.cards.end.empty.Visible() {
-		t.Errorf("emptied, the preview shows %v and the empty line %v", e.preview.Visible(), e.cards.end.empty.Visible())
+	if e.preview.root.Visible() || !e.cards.end.empty.Visible() {
+		t.Errorf("emptied, the preview shows %v and the empty line %v", e.preview.root.Visible(), e.cards.end.empty.Visible())
 	}
 }
 
@@ -162,7 +162,7 @@ func TestAnEmptiedWorldClockSaysSoAndPreviewsNothing(t *testing.T) {
 // column, the text before saying what it is for while empty.
 func TestAFirstWorldClockStartsFlushAndItsFieldsShareAColumn(t *testing.T) {
 	k := testKit(t, "modules:\n  world-clock:\n    format: \"\"\n")
-	e := fieldControl(k, k.store, field(worldClockPath, worldClockRow)).(*worldClockEditor)
+	e := mustPartAt[*worldClockEditor](fieldControl(k, k.store, field(worldClockPath, worldClockRow)).widget())
 	e.cards.end.add.OnClick()
 	if v := k.store.value(worldClockPath); v != "{{ tz('UTC', '%H:%M') }}" {
 		t.Fatalf("a first clock stored %q", v)
@@ -175,18 +175,18 @@ func TestAFirstWorldClockStartsFlushAndItsFieldsShareAColumn(t *testing.T) {
 		t.Fatalf("a second clock stored %q", v)
 	}
 	root := widget.NewBox(widget.Column, 0, 0)
-	root.Append(e, false)
+	root.Append(e.widget(), false)
 	styledLayOut(k, root, 900)
 	card := e.cards.cards[0]
 	var xs []int
 	for _, c := range card.controls {
-		xs = append(xs, boundsOf(c).X)
+		xs = append(xs, boundsOf(c.widget()).X)
 	}
 	if xs[0] != xs[1] || xs[1] != xs[2] {
 		t.Errorf("the zone, text before and time start at x %v, not in one column", xs)
 	}
-	before, ok := card.controls[1].(*liveText)
-	if !ok || before.Placeholder() != locale.T().Get("settings-world-clock-before-placeholder") {
-		t.Errorf("the text before is a %T with placeholder %q", card.controls[1], before.Placeholder())
+	before, ok := partAt[*liveText](card.controls[1].widget())
+	if !ok || before.root.Placeholder() != locale.T().Get("settings-world-clock-before-placeholder") {
+		t.Errorf("the text before is a %T with placeholder %q", card.controls[1], before.root.Placeholder())
 	}
 }

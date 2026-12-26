@@ -127,7 +127,7 @@ func TestSearchJumpsToTheSetting(t *testing.T) {
 	if rows := w.results.rows(); len(rows) != len(w.results.hits) || w.results.empty.Visible() {
 		t.Fatalf("%d result rows for %d hits", len(rows), len(w.results.hits))
 	}
-	w.results.rows()[0].ClickAt(widget.Point{})
+	w.results.rows()[0].root.ClickAt(widget.Point{})
 	if w.pageID != displaysID || w.stack.Visible() != displaysID || w.search.Text() != "" {
 		t.Fatalf("after the jump page %q shows %q, search %q", w.pageID, w.stack.Visible(), w.search.Text())
 	}
@@ -139,7 +139,7 @@ func TestSearchJumpsToTheSetting(t *testing.T) {
 		t.Fatalf("focus went to %T before the page was laid out", focused)
 	}
 	w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight})
-	if focused == nil || focused != widget.FirstFocusable(row.ctl) {
+	if focused == nil || focused != widget.FirstFocusable(row.ctl.widget()) {
 		t.Errorf("focus went to %T, want the row's switch", focused)
 	}
 }
@@ -156,7 +156,7 @@ func TestSearchResultsAreSettingRows(t *testing.T) {
 	searchFor(t, w.search, "scale")
 	w.root.Arrange(render.Rect{W: sweepW, H: sweepH})
 	var met []string
-	checkRowsAreTheRowType(t, searchPage, w.results, func(row rowWidget) { met = append(met, row.asRow().Title()) })
+	checkRowsAreTheRowType(t, searchPage, w.results, func(row rowPart) { met = append(met, row.asRow().Title()) })
 	if len(met) == 0 || len(met) > len(w.results.hits) {
 		t.Fatalf("%d result rows met for %d hits", len(met), len(w.results.hits))
 	}
@@ -164,15 +164,15 @@ func TestSearchResultsAreSettingRows(t *testing.T) {
 		if want := w.results.hits[i].label; title != want {
 			t.Errorf("result row %d reads %q, want the hit %q", i, title, want)
 		}
-		if row := w.results.rows()[i].settingRow; !namedIn(row, title) || !widget.Describe(row).Focusable {
+		if row := w.results.rows()[i].root; !namedIn(row, title) || !widget.Describe(row).Focusable {
 			t.Errorf("result row %d gives assistive technology no %q, or takes no focus", i, title)
 		}
 	}
-	if view, last := w.results.Bounds(), w.results.rows()[len(met)-1].Bounds(); len(met) < len(w.results.hits) && last.Y < view.Y+view.H {
+	if view, last := w.results.Bounds(), w.results.rows()[len(met)-1].root.Bounds(); len(met) < len(w.results.hits) && last.Y < view.Y+view.H {
 		t.Errorf("the result rows end at %d, short of the view's bottom %d with hits left", last.Y+last.H, view.Y+view.H)
 	}
 	hit := w.results.hits[0]
-	w.results.rows()[0].KeyAction(widget.KeyEnter, 0)
+	w.results.rows()[0].root.KeyAction(widget.KeyEnter, 0)
 	if w.pageID != hit.page || w.stack.Visible() == searchPage {
 		t.Fatalf("Enter on the first result shows %q on page %q, want %q", w.stack.Visible(), w.pageID, hit.page)
 	}
@@ -499,20 +499,20 @@ func TestOnlyTheResultRowsInViewExistAndFocusScrollsThroughThem(t *testing.T) {
 	}
 	inView := r.bound
 	router := &widget.Router{Root: w.root}
-	if err := router.SetFocus(r.rows()[0].settingRow); err != nil {
+	if err := router.SetFocus(r.rows()[0].root); err != nil {
 		t.Fatal(err)
 	}
 	for i := 1; i < len(r.hits); i++ {
 		router.FocusNext()
 		arrange()
-		if got := router.Focused(); got != widget.Widget(r.pool[i].settingRow) {
+		if got := router.Focused(); got != widget.Widget(r.pool[i].root) {
 			t.Fatalf("moving down from result %d focuses %T, want result %d", i-1, got, i)
 		}
-		if view, row := r.Bounds(), r.pool[i].Bounds(); row.Y < view.Y || row.Y+row.H > view.Y+view.H {
+		if view, row := r.Bounds(), r.pool[i].root.Bounds(); row.Y < view.Y || row.Y+row.H > view.Y+view.H {
 			t.Fatalf("focused result %d lies at %v, out of the view %v", i, row, view)
 		}
-		if r.pool[i].Title() != r.hits[i].label || !namedIn(r.pool[i].settingRow, r.hits[i].label) {
-			t.Fatalf("focused result %d reads %q, want %q to the eye and to assistive technology", i, r.pool[i].Title(), r.hits[i].label)
+		if r.pool[i].root.Title() != r.hits[i].label || !namedIn(r.pool[i].root, r.hits[i].label) {
+			t.Fatalf("focused result %d reads %q, want %q to the eye and to assistive technology", i, r.pool[i].root.Title(), r.hits[i].label)
 		}
 	}
 	if r.bound != len(r.hits) || inView >= r.bound {

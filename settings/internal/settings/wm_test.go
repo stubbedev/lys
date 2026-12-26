@@ -170,7 +170,7 @@ func TestWMRowsFollowTheSchemasTypes(t *testing.T) {
 func TestEachDeviceClassShowsItsOwnAccelerationDefault(t *testing.T) {
 	k, w, _, _ := wmKit(t, "")
 	for path, want := range map[string]string{"input.pointer.accel_profile": "flat", "input.touchpad.accel_profile": "adaptive"} {
-		if c, ok := fieldControl(k, w, wmField(path)).(*choiceControl); !ok || c.choice.unset != "" {
+		if c, ok := partAt[*choiceControl](fieldControl(k, w, wmField(path)).widget()); !ok || c.choice.unset != "" {
 			t.Errorf("%s: %T, want a choice of profiles with no unset entry", path, c)
 		}
 		if got := w.value(path); got != want {
@@ -205,8 +205,8 @@ func TestAWMRowNamingNoKeyIsAPageBug(t *testing.T) {
 func TestAToggleWritesAnOverrideLeavingTheConfigAndReloads(t *testing.T) {
 	const declared = "# mine\nunknown: 1\ntearing: false # why\n"
 	k, w, fake, files := wmKit(t, declared)
-	c := fieldControl(k, w, wmField("tearing")).(*toggle)
-	c.OnChanged(true)
+	c := mustPartAt[*toggle](fieldControl(k, w, wmField("tearing")).widget())
+	c.root.OnChanged(true)
 	if got := fileText(t, files.runtime); got != "tearing: true\n" {
 		t.Fatalf("%q", got)
 	}
@@ -232,8 +232,8 @@ func TestARefusedChangeShowsWhyAndTheRowGoesBack(t *testing.T) {
 	k, w, fake, files := wmKitWith(t, "", before)
 	fake.reject = "gaps.inner: nope"
 	row := newFieldRow(k, w, wmField("gaps.inner"))
-	n := row.ctl.(*number)
-	n.OnValueChanged(9)
+	n := mustPartAt[*number](row.ctl.widget())
+	n.root.OnValueChanged(9)
 	if got := fileText(t, files.runtime); got != before {
 		t.Fatalf("%q", got)
 	}
@@ -247,7 +247,7 @@ func TestARefusedChangeShowsWhyAndTheRowGoesBack(t *testing.T) {
 		t.Fatalf("%v %q over %v", w.notice.kind, w.notice.summary, w.notice.err)
 	}
 	fake.reject = ""
-	n.OnValueChanged(4)
+	n.root.OnValueChanged(4)
 	if w.notice.kind != stateNone {
 		t.Fatalf("a later good change leaves %q over %v", w.notice.summary, w.notice.err)
 	}
@@ -283,8 +283,8 @@ func TestAHomeManagerConfigTakesChangesAsOverrides(t *testing.T) {
 	if w.notice.kind != stateNone {
 		t.Fatalf("a read-only config warns: %q over %v", w.notice.summary, w.notice.err)
 	}
-	c := fieldControl(k, w, wmField("tearing")).(*toggle)
-	c.OnChanged(true)
+	c := mustPartAt[*toggle](fieldControl(k, w, wmField("tearing")).widget())
+	c.root.OnChanged(true)
 	if w.notice.kind != stateNone || fake.checks != 1 || fake.reloads != 1 {
 		t.Fatalf("%q over %v, %d checks, %d reloads", w.notice.summary, w.notice.err, fake.checks, fake.reloads)
 	}
@@ -324,15 +324,15 @@ func TestAReadOnlyOverrideFileShowsOnThePage(t *testing.T) {
 	if !strings.Contains(errText(w.notice.err), runtime) || w.notice.kind != stateUnavailable || w.notice.summary != locale.T().Get("wm-status-read-only") {
 		t.Fatalf("%v %q over %v", w.notice.kind, w.notice.summary, w.notice.err)
 	}
-	c := fieldControl(k, w, wmField("tearing")).(*toggle)
-	c.OnChanged(true)
+	c := mustPartAt[*toggle](fieldControl(k, w, wmField("tearing")).widget())
+	c.root.OnChanged(true)
 	if !strings.Contains(errText(w.notice.err), "read-only") || fake.checks != 0 || fake.reloads != 0 {
 		t.Fatalf("%q over %v, %d checks, %d reloads", w.notice.summary, w.notice.err, fake.checks, fake.reloads)
 	}
 	if got := w.value("tearing"); got != false {
 		t.Fatalf("%v", got)
 	}
-	if !newWMStatus(k, w).Visible() {
+	if !newWMStatus(k, w).root.Visible() {
 		t.Fatal("the page does not show it")
 	}
 }
@@ -430,8 +430,8 @@ func TestWithoutAConfigAChangeWritesOnlyThatKeyAndKeepsTheBuiltInBinds(t *testin
 	if !ok || len(binds) != 1 {
 		t.Fatalf("no file reads the built-in binds: %#v", w.value("binds"))
 	}
-	c := fieldControl(k, w, wmField("tearing")).(*toggle)
-	c.OnChanged(true)
+	c := mustPartAt[*toggle](fieldControl(k, w, wmField("tearing")).widget())
+	c.root.OnChanged(true)
 	if got := fileText(t, files.runtime); got != "tearing: true\n" {
 		t.Fatalf("%q", got)
 	}
@@ -450,7 +450,7 @@ func TestAKeyAFileLeavesOutIsNotTheBuiltInConfigs(t *testing.T) {
 
 func TestAnOptionalToggleWritesABoolAndUnsets(t *testing.T) {
 	k, w, _, files := wmKit(t, "binds: []\n")
-	c := fieldControl(k, w, wmField("input.touchpad.tap")).(*choiceControl)
+	c := mustPartAt[*choiceControl](fieldControl(k, w, wmField("input.touchpad.tap")).widget())
 	if c.pick.Selected() != 0 {
 		t.Fatalf("unset shows %d", c.pick.Selected())
 	}
@@ -477,7 +477,7 @@ func TestAnOptionalToggleWritesABoolAndUnsets(t *testing.T) {
 
 func TestAnEnumOfBooleansAndWordsWritesEachAsItsOwnType(t *testing.T) {
 	k, w, _, files := wmKit(t, "binds: []\n")
-	c := fieldControl(k, w, wmField("hdr")).(*choiceControl)
+	c := mustPartAt[*choiceControl](fieldControl(k, w, wmField("hdr")).widget())
 	if got, want := c.pick.Items(), []string{locale.T().Get("settings-inherited"), "Off", locale.T().Get("enum-wm-toggle-fullscreen"), "On"}; !slices.Equal(got, want) {
 		t.Fatalf("choices %q, want %q", got, want)
 	}
@@ -518,7 +518,7 @@ func TestAChoiceSlotRefusesANameItDoesNotOffer(t *testing.T) {
 func TestBindsAreCardsWithAFilter(t *testing.T) {
 	const declared = "# keep\nbinds:\n  - {chord: SUPER + Q, action: kill}\n  - {chord: SUPER + F, action: fullscreen, flags: [locked]}\ntearing: true\n"
 	k, w, _, files := wmKit(t, declared)
-	c := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable).main
+	c := mustPartAt[*shortcutTable](fieldControl(k, w, wmShortcutsRow()).widget()).main
 	layOutCards(c)
 	if len(c.cards) != 2 || c.cards[1].title.Text() != "fullscreen" {
 		t.Fatalf("%d cards, the second titled %q", len(c.cards), c.cards[1].title.Text())
@@ -554,7 +554,7 @@ func TestBindsAreCardsWithAFilter(t *testing.T) {
 func TestAnEmptyCardFilterReadsNoCardText(t *testing.T) {
 	const declared = "binds:\n  - {chord: SUPER + Q, action: kill}\n  - {chord: SUPER + F, action: fullscreen}\n"
 	k, w, _, _ := wmKit(t, declared)
-	c := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable).main
+	c := mustPartAt[*shortcutTable](fieldControl(k, w, wmShortcutsRow()).widget()).main
 	layOutCards(c)
 	reads := 0
 	search := c.spec.search
@@ -594,7 +594,7 @@ func TestARulesNestedObjectAndToggleWriteInsideTheItem(t *testing.T) {
 	if len(c.cards[0].controls) != 6 || !c.cards[0].root.Children()[2].(*widget.Box).Visible() {
 		t.Fatalf("opening the card built %d controls", len(c.cards[0].controls))
 	}
-	if ctl, ok := c.cards[0].controls[4].(*choiceControl); !ok || ctl.choice.unset == "" {
+	if ctl, ok := partAt[*choiceControl](c.cards[0].controls[4].widget()); !ok || ctl.choice.unset == "" {
 		t.Fatalf("a rule's float takes %T, want the inherit-or-pick select", c.cards[0].controls[4])
 	}
 	grain := nestedPlace(c.fieldSlot(0, "blur_look"), []string{"grain"})
@@ -618,7 +618,7 @@ func TestAnOffOrObjectKeyInheritsTurnsOffOrTakesItsFields(t *testing.T) {
 	k, w, _, files := wmKit(t, "rules:\n  - {app_id: foot}\n")
 	c := cardListFor(t, k, w, wmObjects("rules", "app_id"))
 	treetest.WithClass(c.cards[0].root, "card-disclose")[0].(*widget.Button).ClickAt(widget.Point{})
-	sw, ok := c.cards[0].controls[0].(*wmSwitch)
+	sw, ok := partAt[*wmSwitch](c.cards[0].controls[0].widget())
 	if !ok {
 		t.Fatalf("a rule's animation takes %T, want the off-or-fields switch", c.cards[0].controls[0])
 	}
@@ -656,7 +656,7 @@ func TestAnOffOrObjectKeyInheritsTurnsOffOrTakesItsFields(t *testing.T) {
 
 func TestABorderIsAColourOrAGradient(t *testing.T) {
 	k, w, _, files := wmKit(t, "")
-	c := fieldControl(k, w, wmBorder("borders.active")).(*borderEditor)
+	c := mustPartAt[*borderEditor](fieldControl(k, w, wmBorder("borders.active")).widget())
 	if err := c.slot.set(border{colors: []string{"blue"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -687,7 +687,7 @@ func TestABorderIsAColourOrAGradient(t *testing.T) {
 
 func TestABordersAddButtonOffersAColorUnderItsAmericanID(t *testing.T) {
 	k, w, _, _ := wmKit(t, "")
-	c := fieldControl(k, w, wmBorder("borders.active")).(*borderEditor)
+	c := mustPartAt[*borderEditor](fieldControl(k, w, wmBorder("borders.active")).widget())
 	en, err := i18n.Select(locale.Assets(), []i18n.LangID{i18n.Fallback})
 	if err != nil {
 		t.Fatal(err)
@@ -950,7 +950,7 @@ func TestAWMPageBuildsItsRowsAndStatus(t *testing.T) {
 	if len(page.rows) != 2 || page.status == nil {
 		t.Fatalf("%d rows, status %v", len(page.rows), page.status)
 	}
-	if page.status.Visible() {
+	if page.status.root.Visible() {
 		t.Fatal("a status line with nothing to say")
 	}
 	page.refresh()
@@ -968,13 +968,13 @@ func TestAWMPageWhoseSchemaFailsSaysSoAndStillBuilds(t *testing.T) {
 
 func TestTheKeyboardLayoutsAreToggledInOrderAndTheVariantsFollowThem(t *testing.T) {
 	k, w, _, files := wmKit(t, "input:\n  keyboard:\n    layout: us\n")
-	layout := fieldControl(k, w, wmField("input.keyboard.layout")).(*choiceEditor)
+	layout := mustPartAt[*choiceEditor](fieldControl(k, w, wmField("input.keyboard.layout")).widget())
 	p := openChoices(t, k, layout)
 	p.pick(t, "us,dk")
 	if got := fileText(t, files.runtime); got != "input:\n  keyboard:\n    layout: us,dk\n" {
 		t.Fatalf("%q", got)
 	}
-	variant := fieldControl(k, w, wmField("input.keyboard.variant")).(*choiceEditor)
+	variant := mustPartAt[*choiceEditor](fieldControl(k, w, wmField("input.keyboard.variant")).widget())
 	p = openChoices(t, k, variant)
 	if !slices.Equal(p.all, []string{"intl", ",nodeadkeys"}) {
 		t.Fatalf("offered %q", p.all)
@@ -993,7 +993,7 @@ func TestTheKeyboardLayoutsAreToggledInOrderAndTheVariantsFollowThem(t *testing.
 	if !variant.unknown.Visible() {
 		t.Fatal("a variant of another layout is not marked")
 	}
-	options := fieldControl(k, w, wmField("input.keyboard.options")).(*choiceEditor)
+	options := mustPartAt[*choiceEditor](fieldControl(k, w, wmField("input.keyboard.options")).widget())
 	p = openChoices(t, k, options)
 	p.pick(t, "caps:escape")
 	if got := w.value("input.keyboard.options"); got != "caps:escape" {
@@ -1007,14 +1007,14 @@ func TestTheKeyboardLayoutsAreToggledInOrderAndTheVariantsFollowThem(t *testing.
 // palette lacks is listed as it is.
 func TestAWMColorTakesAHexOrAPaletteName(t *testing.T) {
 	k, w, _, _ := wmKit(t, "palette:\n  accent: '#ff0000'\n")
-	c := fieldControl(k, w, wmField("decoration.shadow.color")).(*swatchPicker)
-	c.swatch.OnColorSet(render.RGBA(0, 255, 0, 255))
+	c := mustPartAt[*swatchPicker](fieldControl(k, w, wmField("decoration.shadow.color")).widget())
+	c.swatch.root.OnColorSet(render.RGBA(0, 255, 0, 255))
 	if got := w.value("decoration.shadow.color"); got != "#00ff00" {
 		t.Fatalf("%v", got)
 	}
 	c.refresh()
-	if c.ids[c.drop.Selected()] != colorCustom || !c.swatch.Visible() {
-		t.Fatalf("a hex shows row %q, the colour button %v", c.ids[c.drop.Selected()], c.swatch.Visible())
+	if c.ids[c.drop.Selected()] != colorCustom || !c.swatch.root.Visible() {
+		t.Fatalf("a hex shows row %q, the colour button %v", c.ids[c.drop.Selected()], c.swatch.root.Visible())
 	}
 	if want := []string{colorCustom, "accent", "blue", "red"}; !slices.Equal(slices.DeleteFunc(slices.Clone(c.ids), func(id string) bool { return id == "" }), want) {
 		t.Fatalf("offered %q, want custom and the palette's names", c.ids)
@@ -1023,8 +1023,8 @@ func TestAWMColorTakesAHexOrAPaletteName(t *testing.T) {
 		t.Fatalf("the rows lead with swatches %x, want the custom green, then the accent's red", got)
 	}
 	c.drop.SetSelected(slices.Index(c.ids, "accent"))
-	if got := w.value("decoration.shadow.color"); got != "accent" || c.swatch.Visible() {
-		t.Fatalf("picking accent wrote %v, the colour button %v", got, c.swatch.Visible())
+	if got := w.value("decoration.shadow.color"); got != "accent" || c.swatch.root.Visible() {
+		t.Fatalf("picking accent wrote %v, the colour button %v", got, c.swatch.root.Visible())
 	}
 	if err := w.place("decoration.shadow.color").set("teal"); err != nil {
 		t.Fatal(err)
@@ -1037,9 +1037,9 @@ func TestAWMColorTakesAHexOrAPaletteName(t *testing.T) {
 
 func TestAnUnlistedDRMDeviceIsKeptAndMarked(t *testing.T) {
 	k, w, _, _ := wmKit(t, "gpu: card7\n")
-	c := fieldControl(k, w, wmField("gpu")).(*choiceEditor)
-	if c.entry.Text() != "card7" || !c.unknown.Visible() {
-		t.Fatalf("%q %v", c.entry.Text(), c.unknown.Visible())
+	c := mustPartAt[*choiceEditor](fieldControl(k, w, wmField("gpu")).widget())
+	if c.entry.root.Text() != "card7" || !c.unknown.Visible() {
+		t.Fatalf("%q %v", c.entry.root.Text(), c.unknown.Visible())
 	}
 	p := openChoices(t, k, c)
 	p.pick(t, "card0")
@@ -1051,10 +1051,10 @@ func TestAnUnlistedDRMDeviceIsKeptAndMarked(t *testing.T) {
 func TestALongCardTitleShrinksInsteadOfWideningTheList(t *testing.T) {
 	long := "exec lysctl launcher -show clipboard && wtype -M ctrl v -m ctrl && notify-send \"Pasted selection\" " + strings.Repeat("and more ", 20)
 	k, w, _, _ := wmKit(t, "binds:\n  - {chord: SUPER + V, action: '"+strings.ReplaceAll(long, "'", "''")+"'}\n")
-	c := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable).main
+	c := mustPartAt[*shortcutTable](fieldControl(k, w, wmShortcutsRow()).widget()).main
 	k, w, _, _ = wmKit(t, "binds:\n  - {chord: SUPER + V, action: kill}\n")
-	short := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable).main
-	if got, base := c.Measure(widget.Row, widget.Unknown).Min, short.Measure(widget.Row, widget.Unknown).Min; got > base {
+	short := mustPartAt[*shortcutTable](fieldControl(k, w, wmShortcutsRow()).widget()).main
+	if got, base := c.root.Measure(widget.Row, widget.Unknown).Min, short.root.Measure(widget.Row, widget.Unknown).Min; got > base {
 		t.Fatalf("a long title makes the list at least %dpx wide, a short one %dpx", got, base)
 	}
 }
@@ -1162,7 +1162,7 @@ func TestTheTitleBarSideIsPickedFromPictures(t *testing.T) {
 	}
 	var stored any = "right"
 	r := wmField("titlebars.side", pictureChoice(titlebarSidePictures))
-	c := r.editor(k, memoryPlace(&stored, nil), meta).(*choiceCards)
+	c := mustPartAt[*choiceCards](r.editor(k, memoryPlace(&stored, nil), meta).widget())
 	if len(c.cards) != 2 || c.cards[0].label != locale.T().Get("enum-wm-side-left") || c.current != "right" {
 		t.Fatalf("%d cards, first %q, current %q", len(c.cards), c.cards[0].label, c.current)
 	}
@@ -1174,7 +1174,7 @@ func TestTheTitleBarSideIsPickedFromPictures(t *testing.T) {
 
 func TestOuterGapsWriteOneNumberOrFour(t *testing.T) {
 	k, w, _, files := wmKit(t, "")
-	c := fieldControl(k, w, outerGaps()).(*sidesEditor)
+	c := mustPartAt[*sidesEditor](fieldControl(k, w, outerGaps()).widget())
 	if !c.all.Empty() || !c.same.On() || widget.IsEnabled(c.same) {
 		t.Fatal("an inherited gap shows a value or offers to split")
 	}
@@ -1252,7 +1252,7 @@ func TestLysWMSpeedsAndRepeatSlideOverTheirUsualRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"input.pointer.accel_speed", "input.touchpad.accel_speed", "input.trackpoint.accel_speed"} {
-		if _, ok := fieldControl(k, w, wmField(path)).(*slider); !ok {
+		if _, ok := partAt[*slider](fieldControl(k, w, wmField(path)).widget()); !ok {
 			t.Errorf("%s is not a slider", path)
 		}
 	}
@@ -1267,7 +1267,7 @@ func TestLysWMSpeedsAndRepeatSlideOverTheirUsualRange(t *testing.T) {
 	if !rows["input.keyboard.repeat_rate"] || !rows["input.keyboard.repeat_delay"] {
 		t.Errorf("the repeat rows keep the plain number: %v", rows)
 	}
-	if _, ok := fieldControl(k, w, wmField("input.pointer.scroll_factor")).(*slider); ok {
+	if _, ok := partAt[*slider](fieldControl(k, w, wmField("input.pointer.scroll_factor")).widget()); ok {
 		t.Error("a key outside the presentation table became a slider")
 	}
 }
@@ -1303,12 +1303,12 @@ func TestHotCornersArePickedOnAScreen(t *testing.T) {
 
 func TestThePaletteIsAGridOfSwatchesThatPinsOnlyWhatChanges(t *testing.T) {
 	k, w, _, files := wmKit(t, "")
-	p := fieldControl(k, w, wmPaletteRow()).(*paletteGrid)
+	p := mustPartAt[*paletteGrid](fieldControl(k, w, wmPaletteRow()).widget())
 	if !slices.Equal(p.shown, []string{"blue", "red"}) {
 		t.Fatalf("the grid shows %q, want the built-in colours", p.shown)
 	}
 	for i, tile := range p.tiles {
-		if _, ok := tile.(*colorEditor); !ok {
+		if _, ok := partAt[*colorEditor](tile.widget()); !ok {
 			t.Fatalf("%s is a %T, not the colour button alone: lys-wm's palette takes no names", p.shown[i], tile)
 		}
 	}
@@ -1325,7 +1325,7 @@ func TestThePaletteIsAGridOfSwatchesThatPinsOnlyWhatChanges(t *testing.T) {
 	}
 	p.name.SetText("blue")
 	p.add()
-	if !p.problem.Visible() || p.problem.Text() != locale.T().Get("wm-palette-taken", i18n.Str("name", "blue")) {
+	if !p.problem.root.Visible() || p.problem.Text() != locale.T().Get("wm-palette-taken", i18n.Str("name", "blue")) {
 		t.Errorf("a taken name says %q", p.problem.Text())
 	}
 	p.reset("red")
@@ -1339,9 +1339,9 @@ func TestThePaletteIsAGridOfSwatchesThatPinsOnlyWhatChanges(t *testing.T) {
 // equal columns, a full line ending on the grid's edge.
 func TestThePaletteGridEndsOnItsEdge(t *testing.T) {
 	k, w, _, _ := wmKit(t, "")
-	p := fieldControl(k, w, wmPaletteRow()).(*paletteGrid)
+	p := mustPartAt[*paletteGrid](fieldControl(k, w, wmPaletteRow()).widget())
 	box := widget.NewBox(widget.Column, 0, 0)
-	box.Append(p, false)
+	box.Append(p.widget(), false)
 	styledLayOut(k, box, 700)
 	grid := p.grid.Bounds()
 	end, width := 0, -1

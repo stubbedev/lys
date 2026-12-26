@@ -56,7 +56,7 @@ func TestAChangedBindIsResetFromItsRow(t *testing.T) {
 	if c.cards[1].reset.shown() {
 		t.Fatal("a bind of the user's own offers a reset")
 	}
-	c.cards[0].reset.OnClick()
+	c.cards[0].reset.button.OnClick()
 	got := fileText(t, files.runtime)
 	if !strings.Contains(got, "chord: SUPER + Q") || strings.Contains(got, "SUPER + SHIFT + K") || !strings.Contains(got, "exec thunar") {
 		t.Fatalf("after the reset the overrides are %q", got)
@@ -64,7 +64,7 @@ func TestAChangedBindIsResetFromItsRow(t *testing.T) {
 	if c.cards[0].reset.shown() {
 		t.Fatal("the reset stays on a bind back at its built-in chord")
 	}
-	if keys := c.cards[0].aside.(*bindAside).shown; !slices.Equal(keys, []string{"Super", "Q"}) {
+	if keys := mustPartAt[*bindAside](c.cards[0].aside.widget()).shown; !slices.Equal(keys, []string{"Super", "Q"}) {
 		t.Fatalf("the reset bind's keycaps read %q", keys)
 	}
 }

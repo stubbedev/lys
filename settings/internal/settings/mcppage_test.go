@@ -17,7 +17,7 @@ import (
 
 func mcpListControl(t *testing.T, k *kit, path string) *listEditor[string] {
 	t.Helper()
-	c, ok := fieldControl(k, k.store, pageRow(t, mcpPageID, path)).(*listEditor[string])
+	c, ok := partAt[*listEditor[string]](fieldControl(k, k.store, pageRow(t, mcpPageID, path)).widget())
 	if !ok {
 		t.Fatalf("%s is not edited as a list", path)
 	}

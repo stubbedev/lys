@@ -19,15 +19,15 @@ func aliasEditor(t *testing.T, stored *any, codes []string) *choiceListEditor[pa
 }
 
 func layOutChoiceList(c *choiceListEditor[pair]) {
-	sz := widget.SizeWithin(c, widget.Size{W: 700, H: 4000})
-	c.Arrange(render.Rect{W: 700, H: sz.H})
+	sz := widget.SizeWithin(c.widget(), widget.Size{W: 700, H: 4000})
+	c.root.Arrange(render.Rect{W: 700, H: sz.H})
 }
 
-func orderedAliasRows(t *testing.T, c *choiceListEditor[pair]) []namedChoiceItem {
+func orderedAliasRows(t *testing.T, c *choiceListEditor[pair]) []*namedChoiceItem {
 	t.Helper()
-	out := make([]namedChoiceItem, len(c.items))
+	out := make([]*namedChoiceItem, len(c.items))
 	for i, it := range c.items {
-		out[i] = it.(namedChoiceItem)
+		out[i] = mustPartAt[*namedChoiceItem](it.widget())
 	}
 	if len(out) < 2 {
 		t.Fatalf("%d rows, want at least two to compare", len(out))
@@ -35,7 +35,7 @@ func orderedAliasRows(t *testing.T, c *choiceListEditor[pair]) []namedChoiceItem
 	return out
 }
 
-func fieldsShareOneColumn(t *testing.T, rows []namedChoiceItem) {
+func fieldsShareOneColumn(t *testing.T, rows []*namedChoiceItem) {
 	t.Helper()
 	first := rows[0].name.Bounds()
 	for _, row := range rows[1:] {
@@ -52,10 +52,10 @@ func readsWhole(t *testing.T, l *widget.Label) {
 	}
 }
 
-func aliasRows(c *choiceListEditor[pair]) map[string]namedChoiceItem {
-	out := map[string]namedChoiceItem{}
+func aliasRows(c *choiceListEditor[pair]) map[string]*namedChoiceItem {
+	out := map[string]*namedChoiceItem{}
 	for _, it := range c.items {
-		row := it.(namedChoiceItem)
+		row := mustPartAt[*namedChoiceItem](it.widget())
 		out[row.key] = row
 	}
 	return out
@@ -117,7 +117,7 @@ func TestLayoutNamesAreTheDescriptionsUnderTheirCodes(t *testing.T) {
 
 func TestTheKeyboardInputAliasesArePickedNotTyped(t *testing.T) {
 	k := testKit(t, "")
-	if _, ok := fieldControl(k, k.store, pageRow(t, "keyboard-input", "modules.keyboard-input.layout-alias-map")).(*choiceListEditor[pair]); !ok {
+	if _, ok := partAt[*choiceListEditor[pair]](fieldControl(k, k.store, pageRow(t, "keyboard-input", "modules.keyboard-input.layout-alias-map")).widget()); !ok {
 		t.Error("the layout aliases are a free map")
 	}
 }
@@ -130,7 +130,7 @@ func TestShortNameFieldsStartAtOneXWhateverTheCodeBesideTheName(t *testing.T) {
 	fieldsShareOneColumn(t, rows)
 	want := map[string]string{"English (US)": "us", "German (no dead keys)": "de(nodeadkeys)", "Czech (QWERTY)": locale.T().Get("settings-choice-unknown")}
 	for _, row := range rows {
-		hints := treetest.WithClass(row, "choice-hint")
+		hints := treetest.WithClass(row.widget(), "choice-hint")
 		if len(hints) != 1 {
 			t.Fatalf("%q shows %d code hints, want one", row.key, len(hints))
 		}
@@ -139,7 +139,7 @@ func TestShortNameFieldsStartAtOneXWhateverTheCodeBesideTheName(t *testing.T) {
 			t.Errorf("%q's hint reads %q, want %q", row.key, hint.Text(), want[row.key])
 		}
 		readsWhole(t, hint)
-		name := treetest.LabelReading(t, row, row.key)
+		name := treetest.LabelReading(t, row.widget(), row.key)
 		h, n, f := hint.Bounds(), name.Bounds(), row.name.Bounds()
 		if h.Y < n.Y+n.H || h.X != n.X {
 			t.Errorf("%q's hint at %v is not a caption under its name at %v", row.key, h, n)
@@ -159,12 +159,12 @@ func TestNamedChoicesWithoutCodesKeepOneLineRows(t *testing.T) {
 	rows := orderedAliasRows(t, c)
 	fieldsShareOneColumn(t, rows)
 	for _, row := range rows {
-		if hints := treetest.WithClass(row, "choice-hint"); len(hints) != 0 {
+		if hints := treetest.WithClass(row.widget(), "choice-hint"); len(hints) != 0 {
 			t.Errorf("%q shows a code hint though its choice has none", row.key)
 		}
-		name := treetest.LabelReading(t, row, row.key)
+		name := treetest.LabelReading(t, row.widget(), row.key)
 		readsWhole(t, name)
-		if h := row.Bounds().H; h != max(name.Bounds().H, row.name.Bounds().H) {
+		if h := row.root.Bounds().H; h != max(name.Bounds().H, row.name.Bounds().H) {
 			t.Errorf("%q's row is %dpx tall, want one line of name or field", row.key, h)
 		}
 	}

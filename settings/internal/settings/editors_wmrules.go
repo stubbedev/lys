@@ -303,7 +303,7 @@ func fieldRows(k *kit, box *widget.Box, fields []cardField, grid formGrid, field
 	rows := make([]*reflow, 0, len(fields))
 	for _, f := range fields {
 		ctl := f.build(k, field)
-		row := grid.row(grid.label(locale.T().Get(f.label)), ctl, f.fill)
+		row := grid.row(grid.label(locale.T().Get(f.label)), ctl.widget(), f.fill)
 		row.AddClass(cardFormClasses.row)
 		box.Append(row, false)
 		controls = append(controls, ctl)
@@ -314,22 +314,23 @@ func fieldRows(k *kit, box *widget.Box, fields []cardField, grid formGrid, field
 
 // ruleChips are a rule card's effects, as chips beside its title.
 type ruleChips struct {
-	*widget.FlowBox
+	onFlow
 	k     *kit
 	parts ruleParts
 }
 
 func newRuleChips(k *kit, parts ruleParts) *ruleChips {
-	c := &ruleChips{FlowBox: widget.NewWrapBox(choiceCardGap/2, choiceCardGap/2, widget.JustifyEnd), k: k, parts: parts}
-	c.AddClass("rule-chips")
+	c := &ruleChips{k: k, parts: parts}
+	c.root = rootFlow{widget.NewWrapBox(choiceCardGap/2, choiceCardGap/2, widget.JustifyEnd), owned{c}}
+	c.root.AddClass("rule-chips")
 	return c
 }
 
 func (c *ruleChips) show(item map[string]any) {
-	c.Clear()
+	c.root.Clear()
 	for _, key := range c.parts.effects {
 		if item[key] != nil {
-			c.Append(widget.NewChip(c.k.face, effectLabel(key)))
+			c.root.Append(widget.NewChip(c.k.face, effectLabel(key)))
 		}
 	}
 }
@@ -337,17 +338,18 @@ func (c *ruleChips) show(item map[string]any) {
 // ruleMatch is what a rule applies to: the keys it leads with, and the
 // further conditions behind a toggle that starts open when one is set.
 type ruleMatchEditor struct {
-	*widget.Box
+	onBox
 	controls []control
 	more     *widget.Box
 	toggle   *modeToggle
 }
 
 func newRuleMatch(k *kit, primary []cardField, more ruleKeys, field func(key string) valuePlace) *ruleMatchEditor {
-	m := &ruleMatchEditor{Box: gapBox(widget.Column)}
-	m.AddClass("rule-match")
+	m := &ruleMatchEditor{}
+	m.root = rootBox{gapBox(widget.Column), owned{m}}
+	m.root.AddClass("rule-match")
 	grid := k.formGrid()
-	m.controls, _ = fieldRows(k, m.Box, primary, grid, field)
+	m.controls, _ = fieldRows(k, m.root.Box, primary, grid, field)
 	m.more = gapBox(widget.Column)
 	open := false
 	for _, key := range more.keys {
@@ -357,9 +359,9 @@ func newRuleMatch(k *kit, primary []cardField, more ruleKeys, field func(key str
 	}
 	t := locale.T()
 	m.toggle = k.modeToggle(t.Get(ruleMoreMatch.labelKey()), t.Get("wm-rules-fewer-conditions"), m.more.SetVisible)
-	m.toggle.AddClass("rule-more-toggle")
-	m.AppendAligned(m.toggle, false, widget.AlignStart)
-	m.Append(m.more, false)
+	m.toggle.root.AddClass("rule-more-toggle")
+	m.root.AppendAligned(m.toggle.widget(), false, widget.AlignStart)
+	m.root.Append(m.more, false)
 	m.toggle.set(open)
 	return m
 }
@@ -374,7 +376,7 @@ func (m *ruleMatchEditor) refresh() {
 // and not yet given a value, filed under their groups, each removable,
 // and a searchable menu over the rest to add one.
 type ruleEffects struct {
-	*widget.Box
+	onBox
 	k        *kit
 	parts    ruleParts
 	effects  ruleKeys
@@ -387,11 +389,12 @@ type ruleEffects struct {
 }
 
 func newRuleEffects(k *kit, parts ruleParts, effects ruleKeys, field func(key string) valuePlace) *ruleEffects {
-	r := &ruleEffects{Box: gapBox(widget.Column), k: k, parts: parts, effects: effects, field: field}
-	r.AddClass("rule-effects")
+	r := &ruleEffects{k: k, parts: parts, effects: effects, field: field}
+	r.root = rootBox{gapBox(widget.Column), owned{r}}
+	r.root.AddClass("rule-effects")
 	r.body = gapBox(widget.Column)
-	r.Append(r.body, false)
-	r.end = k.listEnd(r.Box, "wm-rules-no-effects", "wm-rules-add-effect", func() {
+	r.root.Append(r.body, false)
+	r.end = k.listEnd(r.root.Box, "wm-rules-no-effects", "wm-rules-add-effect", func() {
 		if k.pickers != nil {
 			openChoicePicker(k, r.end.add, r.offered(), r.addEffect)
 		}

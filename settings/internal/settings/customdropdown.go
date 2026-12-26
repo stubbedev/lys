@@ -18,7 +18,7 @@ type customInput interface {
 // is a dropdown however few presets it has, as wide as the line it is
 // on, so it reads alike wherever it stands.
 type customDropdown struct {
-	*widget.Box
+	onBox
 	pick   *choicePick
 	input  customInput
 	custom int
@@ -27,7 +27,8 @@ type customDropdown struct {
 }
 
 func newCustomDropdown(k *kit, choices []string, custom string, input customInput) *customDropdown {
-	d := &customDropdown{Box: gapBox(widget.Row), input: input, custom: len(choices)}
+	d := &customDropdown{input: input, custom: len(choices)}
+	d.root = rootBox{gapBox(widget.Row), owned{d}}
 	d.pick = newDropdownPick(k, append(slices.Clone(choices), custom), 0)
 	d.pick.fill = true
 	d.pick.OnSelect = func(i int) {
@@ -36,8 +37,8 @@ func newCustomDropdown(k *kit, choices []string, custom string, input customInpu
 			d.OnSelect(i)
 		}
 	}
-	d.AppendAligned(d.pick, true, widget.AlignCenter)
-	d.AppendAligned(input, false, widget.AlignCenter)
+	d.root.AppendAligned(d.pick, true, widget.AlignCenter)
+	d.root.AppendAligned(input, false, widget.AlignCenter)
 	input.SetVisible(false)
 	return d
 }

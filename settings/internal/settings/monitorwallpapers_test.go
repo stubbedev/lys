@@ -61,7 +61,7 @@ func TestAWallpaperThatCannotBeDecodedSaysSoOnItsTile(t *testing.T) {
 	})
 	k := testKit(t, "wallpaper:\n  wallpaper: "+good+"\n  monitors:\n    - {name: DP-1, wallpaper: "+broken+"}\n")
 	fakeHeads(k, []outputs.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
-	c := fieldControl(k, k.store, field("wallpaper.monitors", monitorWallpaperRow)).(*monitorWallpapers)
+	c := mustPartAt[*monitorWallpapers](fieldControl(k, k.store, field("wallpaper.monitors", monitorWallpaperRow)).widget())
 	failed := c.picker.thumbs["DP-1"]
 	_, decodeErr := imagedecode.Open(broken)
 	if failed.img != nil || decodeErr == nil || failed.err == nil || failed.err.Error() != decodeErr.Error() {
@@ -137,7 +137,7 @@ func TestMonitorWallpaperEntriesChangeOnlyTheirMonitor(t *testing.T) {
 func TestThePickerShowsTheConnectedDisplaysAndGivesOneItsOwnWallpaper(t *testing.T) {
 	k := testKit(t, "wallpaper:\n  wallpaper: /walls/default.png\n  monitors:\n    - {name: DP-9, wallpaper: /walls/old.png}\n")
 	mgr := fakeHeads(k, []outputs.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
-	c := fieldControl(k, k.store, field("wallpaper.monitors", monitorWallpaperRow)).(*monitorWallpapers)
+	c := mustPartAt[*monitorWallpapers](fieldControl(k, k.store, field("wallpaper.monitors", monitorWallpaperRow)).widget())
 	if got := pickerNames(c.picker); !slices.Equal(got, []string{"DP-1", "HDMI-A-1"}) {
 		t.Fatalf("the picker shows %v", got)
 	}
@@ -169,7 +169,7 @@ func TestThePickerShowsTheConnectedDisplaysAndGivesOneItsOwnWallpaper(t *testing
 func TestWithoutTheDisplayConnectionThePickerShowsTheOutputNames(t *testing.T) {
 	k := testKit(t, "")
 	fakeHeads(k, nil, errors.New("no output manager"))
-	c := fieldControl(k, k.store, field("wallpaper.monitors", monitorWallpaperRow)).(*monitorWallpapers)
+	c := mustPartAt[*monitorWallpapers](fieldControl(k, k.store, field("wallpaper.monitors", monitorWallpaperRow)).widget())
 	if got := pickerNames(c.picker); !slices.Equal(got, []string{"DP-1", "HDMI-A-1"}) {
 		t.Errorf("the fallback shows %v", got)
 	}
@@ -184,9 +184,9 @@ func TestADisplaysFitCardsSpanTheCardAsScalingsDo(t *testing.T) {
 	fakeHeads(k, []outputs.Head{head("DP-1", 0)}, nil)
 	win := laidOutPageOf(k, "wallpaper", sweepW)
 	var spans []render.Rect
-	for _, c := range treetest.All[*choiceCards](win.page) {
-		if shown(c) && len(c.cards) == len(fitPictures) {
-			spans = append(spans, c.Bounds())
+	for _, c := range partsIn[*choiceCards](win.page) {
+		if shown(c.widget()) && len(c.cards) == len(fitPictures) {
+			spans = append(spans, c.root.Bounds())
 		}
 	}
 	if len(spans) != 2 {
@@ -196,7 +196,7 @@ func TestADisplaysFitCardsSpanTheCardAsScalingsDo(t *testing.T) {
 		if r.path != "wallpaper.fit-mode" {
 			continue
 		}
-		title := treetest.LabelReading(t, r, r.Title()).Bounds()
+		title := treetest.LabelReading(t, r.widget(), r.root.Title()).Bounds()
 		for _, span := range spans {
 			if span.X != title.X || span.W != spans[0].W {
 				t.Errorf("fit cards span %v, Scaling's title starts at x %d and its cards span %v", span, title.X, spans[0])

@@ -56,8 +56,8 @@ func TestEveryWMRowBuildsWithLabelsAgainstLysWM(t *testing.T) {
 	}
 	k.wm = w
 	for _, r := range allWMRows() {
-		treetest.Walk(fieldControl(k, w, r), func(x widget.Widget) {
-			c, ok := x.(*cardList)
+		treetest.Walk(fieldControl(k, w, r).widget(), func(x widget.Widget) {
+			c, ok := partAt[*cardList](x)
 			if !ok {
 				return
 			}
@@ -99,8 +99,8 @@ func missingLabels(k *kit, fields []cardField) []string {
 	for _, f := range fields {
 		labels := []string{f.label}
 		if f.item != nil {
-			treetest.Walk(f.item(k, field), func(x widget.Widget) {
-				if sw, ok := x.(*wmSwitch); ok {
+			treetest.Walk(f.item(k, field).widget(), func(x widget.Widget) {
+				if sw, ok := partAt[*wmSwitch](x); ok {
 					labels = append(labels, sw.labels...)
 				}
 			})

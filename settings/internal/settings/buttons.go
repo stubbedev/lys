@@ -243,7 +243,7 @@ const hiddenPriority = apptheme.Priority + 1
 // resetButton puts a value back to its default. Hidden, it keeps its
 // slot, invisible and inert, so the control beside it never moves.
 type resetButton struct {
-	*widget.Button
+	button *widget.Button
 }
 
 // resetButton is a shown reset button.
@@ -253,16 +253,16 @@ func (k *kit) resetButton(tooltipKey string, onClick func()) resetButton {
 
 // show shows the button, or hides it in place.
 func (r resetButton) show(on bool) {
-	r.SetEnabled(on)
+	r.button.SetEnabled(on)
 	if on {
-		r.SetInlineStyle("")
+		r.button.SetInlineStyle("")
 		return
 	}
-	r.SetInlineStylePriority("opacity: 0;", hiddenPriority)
+	r.button.SetInlineStylePriority("opacity: 0;", hiddenPriority)
 }
 
 // shown reports whether the button is on show, not hidden in place.
-func (r resetButton) shown() bool { return r.Enabled() }
+func (r resetButton) shown() bool { return r.button.Enabled() }
 
 // browseButton is the picker asking the file chooser, pick getting the
 // chosen path.

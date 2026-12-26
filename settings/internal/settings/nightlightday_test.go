@@ -63,16 +63,16 @@ func TestTheNightLightSaysHowLongASwitchHolds(t *testing.T) {
 func TestTheNightLightSwitchRewordsWhenTheScheduleChanges(t *testing.T) {
 	k := testKit(t, "modules:\n  nightlight:\n    auto-schedule: true\n    schedule: sunset-to-sunrise\n")
 	k.nightlight = func() (nightlightControl, error) { return &fakeNightlight{on: true}, nil }
-	s := nightlightNow(k).(*shellSwitch[bool])
+	s := mustPartAt[*shellSwitch[bool]](nightlightNow(k).widget())
 	t.Cleanup(s.close)
-	if got := s.Description(); got != locale.T().Get("settings-nightlight-on-until-sunrise") {
+	if got := s.root.Description(); got != locale.T().Get("settings-nightlight-on-until-sunrise") {
 		t.Fatalf("on under the default schedule reads %q", got)
 	}
 	if err := s.k.store.set("modules.nightlight.auto-schedule", false); err != nil {
 		t.Fatal(err)
 	}
 	s.configChanged()
-	if got := s.Description(); got != locale.T().Get("settings-nightlight-is-on") {
+	if got := s.root.Description(); got != locale.T().Get("settings-nightlight-is-on") {
 		t.Errorf("with the schedule off it reads %q", got)
 	}
 }
@@ -109,7 +109,7 @@ func TestTheNightLightDayFollowsThePinnedPlaceOrTheTimeZones(t *testing.T) {
 	if want := locale.T().Get("settings-nightlight-day-unreadable"); tints != nil || text != want || err == nil || err.Error() != "the record is torn" {
 		t.Errorf("with an unreadable place: %q over %v, %d tints, want %q over the error", text, err, len(tints), want)
 	}
-	d := nightlightDayPreview(k).(*nightlightDay)
+	d := mustPartAt[*nightlightDay](nightlightDayPreview(k))
 	wantClosedFailure(t, "the day with an unreadable place", d.text.stateParts, d.text.Text(), locale.T().Get("settings-nightlight-day-unreadable"), "the record is torn")
 	k.nightLocation = func() (geo.Coordinates, error) { return geo.NewCoordinates(78.2, 15.6) }
 	text, tints, _, _ = nightDay(k, k.store.svc.Config().Nightlight, now)
@@ -126,15 +126,15 @@ func TestTheNightLightDayFollowsThePinnedPlaceOrTheTimeZones(t *testing.T) {
 func TestTheNightLightDayHidesWithTheScheduleOff(t *testing.T) {
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
 	k := nightKit(t, customNight, now)
-	d := nightlightDayPreview(k).(*nightlightDay)
-	if !d.Visible() || !d.strip.Visible() {
+	d := mustPartAt[*nightlightDay](nightlightDayPreview(k))
+	if !d.root.Visible() || !d.strip.Visible() {
 		t.Fatal("the day is hidden under custom hours")
 	}
 	if err := k.store.set("modules.nightlight.auto-schedule", false); err != nil {
 		t.Fatal(err)
 	}
 	d.configChanged()
-	if d.Visible() {
+	if d.root.Visible() {
 		t.Error("the day shows with the schedule off")
 	}
 }

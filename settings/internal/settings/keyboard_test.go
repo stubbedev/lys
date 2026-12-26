@@ -54,11 +54,11 @@ func tabReachesEveryControl(w *window) pageCheck {
 			}
 		}
 		for i, row := range w.page.rows {
-			if hidden[row] || !row.Visible() || !widget.IsEnabled(row) {
+			if hidden[row.widget()] || !row.root.Visible() || !widget.IsEnabled(row.widget()) {
 				continue
 			}
 			reached := false
-			treetest.Walk(row.ctl, func(x widget.Widget) { reached = reached || visited[x] })
+			treetest.Walk(row.ctl.widget(), func(x widget.Widget) { reached = reached || visited[x] })
 			if !reached {
 				t.Errorf("%s: row %d (%s), a %T, is out of Tab's reach", id, i, row.path, row.ctl)
 			}

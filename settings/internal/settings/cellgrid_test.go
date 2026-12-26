@@ -25,7 +25,7 @@ func TestTheNetworkIconsAreAGridOfConnectionsByState(t *testing.T) {
 	if !slices.Equal(spec.also, want) {
 		t.Fatalf("the grid also edits %v, want %v", spec.also, want)
 	}
-	g, ok := fieldControl(k, k.store, spec).(*cellGrid)
+	g, ok := partAt[*cellGrid](fieldControl(k, k.store, spec).widget())
 	if !ok {
 		t.Fatal("the network icons are not a grid")
 	}
@@ -42,7 +42,7 @@ func TestTheNetworkIconsAreAGridOfConnectionsByState(t *testing.T) {
 	if slices.Contains(labels, tr.Get("settings-vpn-section")) {
 		t.Errorf("the grid has a VPN column, though a VPN marks the link's icon: %q", labels)
 	}
-	wired, ok := g.cells[1+slices.Index(want, m+".wired-connected-icon")].ctl.(*iconEditor)
+	wired, ok := partAt[*iconEditor](g.cells[1+slices.Index(want, m+".wired-connected-icon")].ctl.widget())
 	if !ok {
 		t.Fatalf("the wired connected cell is a %T", g.cells[1+slices.Index(want, m+".wired-connected-icon")].ctl)
 	}
@@ -56,7 +56,7 @@ func TestTheNetworkIconsAreAGridOfConnectionsByState(t *testing.T) {
 
 func TestAStripHasNoRowHeadings(t *testing.T) {
 	k := testKit(t, "")
-	g := fieldControl(k, k.store, pageRow(t, "treeman", "modules.treeman.icon-name")).(*cellGrid)
+	g := mustPartAt[*cellGrid](fieldControl(k, k.store, pageRow(t, "treeman", "modules.treeman.icon-name")).widget())
 	tr := locale.T()
 	labels := treetest.Labels(g)
 	want := []string{tr.Get("settings-state-ready"), tr.Get("settings-state-preparing"), tr.Get("settings-state-tearing-down"), tr.Get("settings-state-failed")}
@@ -88,7 +88,7 @@ func TestACellGridsColumnsAreEvenWhateverTheirHeadingsRead(t *testing.T) {
 		}
 		var xs []int
 		for _, c := range grids[0].cells {
-			xs = append(xs, c.ctl.(widget.Boundser).Bounds().X)
+			xs = append(xs, c.ctl.widget().(widget.Boundser).Bounds().X)
 		}
 		return xs
 	}
@@ -130,7 +130,7 @@ func TestATablesCellsArePackedAtTheEndInColumns(t *testing.T) {
 	if g == nil {
 		t.Fatal("the bar page has no panel sizes table")
 	}
-	bounds := func(c control) render.Rect { return c.(widget.Boundser).Bounds() }
+	bounds := func(c control) render.Rect { return c.widget().(widget.Boundser).Bounds() }
 	end := g.Bounds().X + g.Bounds().W
 	firstWidth, firstHeight := bounds(g.cells[0].ctl), bounds(g.cells[1].ctl)
 	for i := 0; i+1 < len(g.cells); i += 2 {
@@ -138,7 +138,7 @@ func TestATablesCellsArePackedAtTheEndInColumns(t *testing.T) {
 		if width.X != firstWidth.X || height.X != firstHeight.X {
 			t.Fatalf("row %d's cells start at %d and %d, the first row's at %d and %d", i/2, width.X, height.X, firstWidth.X, firstHeight.X)
 		}
-		if gap := height.X - inkEnd(g.cells[i].ctl); gap > choiceCardGap*4 {
+		if gap := height.X - inkEnd(g.cells[i].ctl.widget()); gap > choiceCardGap*4 {
 			t.Errorf("row %d leaves %dpx between its width and its height", i/2, gap)
 		}
 		if right := end - (height.X + height.W); right > 0 {
@@ -177,7 +177,7 @@ func TestATablesHeadingsAreCentredOverTheirColumns(t *testing.T) {
 	if g == nil {
 		t.Fatal("the network page has no icon table")
 	}
-	tile := g.cells[len(g.cells)-1].ctl.(widget.Boundser).Bounds()
+	tile := g.cells[len(g.cells)-1].ctl.widget().(widget.Boundser).Bounds()
 	for _, l := range treetest.All[*widget.Label](g) {
 		if l.Text() != tr.Get("settings-network-link") {
 			continue
@@ -256,7 +256,7 @@ func TestAStripsColumnsArePackedAtTheLineStart(t *testing.T) {
 func TestASqueezedTablesColumnsStayUnderTheirHeadings(t *testing.T) {
 	win := laidOutPage(t, "", "power-profiles", sweepW)
 	ft := treetest.First[*cellGrid](t, win.page)
-	tables := treetest.All[*foldTable](ft)
+	tables := partsIn[*foldTable](ft)
 	if len(tables) != 1 {
 		t.Fatalf("Power Profiles' grid holds %d tables", len(tables))
 	}

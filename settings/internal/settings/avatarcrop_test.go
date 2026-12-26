@@ -24,7 +24,7 @@ func stockAvatarChoice(t *testing.T, p *usersPanel, i int) *widget.Button {
 	t.Helper()
 	pickers := &fakePickers{}
 	p.k.pickers = pickers
-	treetest.Button(t, p, locale.T().Get("settings-users-avatar-change")).OnClick()
+	treetest.Button(t, p.widget(), locale.T().Get("settings-users-avatar-change")).OnClick()
 	if len(pickers.dialogs) != 1 {
 		t.Fatalf("the avatar opened %d dialogs, want the picture dialog", len(pickers.dialogs))
 	}
@@ -140,7 +140,8 @@ func TestAPictureFromAFileIsCroppedInADialogAndSetOnApply(t *testing.T) {
 	f := serveAccounts(k, alice)
 	pickers := &fakePickers{}
 	k.pickers = pickers
-	p := &usersPanel{Box: gapBox(widget.Column), k: k}
+	p := &usersPanel{k: k}
+	p.root = rootBox{gapBox(widget.Column), owned{p}}
 	p.problem = k.inlineState()
 	p.face = widget.NewAvatar(k.face, identityAvatar, "")
 	p.openAvatarDialog()
@@ -199,7 +200,8 @@ func TestAFileThatIsNoPictureSaysSoOnTheLoopAndOpensNoCrop(t *testing.T) {
 	k := testKit(t, "")
 	pickers := &fakePickers{}
 	k.pickers = pickers
-	p := &usersPanel{Box: gapBox(widget.Column), k: k}
+	p := &usersPanel{k: k}
+	p.root = rootBox{gapBox(widget.Column), owned{p}}
 	p.problem = k.inlineState()
 	release := holdAsync(k)
 	drain := holdLoop(k)
@@ -207,11 +209,11 @@ func TestAFileThatIsNoPictureSaysSoOnTheLoopAndOpensNoCrop(t *testing.T) {
 	put(t, broken, "not a picture")
 	p.cropFile(broken)
 	release()
-	if p.problem.Visible() {
+	if p.problem.root.Visible() {
 		t.Fatal("the unreadable file was reported off the loop")
 	}
 	drain()
-	if len(pickers.dialogs) != 0 || !p.problem.Visible() || !strings.Contains(p.problem.Text(), broken) {
+	if len(pickers.dialogs) != 0 || !p.problem.root.Visible() || !strings.Contains(p.problem.Text(), broken) {
 		t.Fatalf("a broken file opened %d dialogs and says %q", len(pickers.dialogs), p.problem.Text())
 	}
 }
@@ -222,7 +224,8 @@ func TestAPictureFileIsDecodedOffTheLoop(t *testing.T) {
 	k := testKit(t, "")
 	pickers := &fakePickers{}
 	k.pickers = pickers
-	p := &usersPanel{Box: gapBox(widget.Column), k: k}
+	p := &usersPanel{k: k}
+	p.root = rootBox{gapBox(widget.Column), owned{p}}
 	p.problem = k.inlineState()
 	release := holdAsync(k)
 	p.cropFile(avatarFile(t))
@@ -244,7 +247,8 @@ func TestThePictureDialogOpensOnceTheStockPicturesAreDecoded(t *testing.T) {
 	k := testKit(t, "")
 	pickers := &fakePickers{}
 	k.pickers = pickers
-	p := &usersPanel{Box: gapBox(widget.Column), k: k}
+	p := &usersPanel{k: k}
+	p.root = rootBox{gapBox(widget.Column), owned{p}}
 	p.problem = k.inlineState()
 	release := holdAsync(k)
 	p.openAvatarDialog()
@@ -268,10 +272,11 @@ func TestThePictureDialogOpensOnceTheStockPicturesAreDecoded(t *testing.T) {
 
 func TestWithoutAWindowThePictureCannotBeChanged(t *testing.T) {
 	k := testKit(t, "")
-	p := &usersPanel{Box: gapBox(widget.Column), k: k}
+	p := &usersPanel{k: k}
+	p.root = rootBox{gapBox(widget.Column), owned{p}}
 	p.problem = k.inlineState()
 	p.openAvatarDialog()
-	if !p.problem.Visible() || !strings.Contains(p.problem.detail.Text(), "no window") {
+	if !p.problem.root.Visible() || !strings.Contains(p.problem.detail.Text(), "no window") {
 		t.Fatalf("without a window the page says %q over %q", p.problem.Text(), p.problem.detail.Text())
 	}
 }

@@ -9,7 +9,7 @@ import (
 func windowTitleCards(t *testing.T, yaml string) (*kit, *choiceCards) {
 	t.Helper()
 	k := testKit(t, yaml)
-	c, ok := fieldControl(k, k.store, pageRow(t, "window-title", windowTitleFormatPath)).(*choiceCards)
+	c, ok := partAt[*choiceCards](fieldControl(k, k.store, pageRow(t, "window-title", windowTitleFormatPath)).widget())
 	if !ok {
 		t.Fatal("what the window title shows is not picture cards")
 	}

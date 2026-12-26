@@ -17,21 +17,21 @@ func spinsEndOnTheControlEdgeAtOneWidth() pageCheck {
 		visit: func(t *testing.T, w *window) {
 			var edge int
 			for _, r := range w.page.rows {
-				if r.ControlFit() == widget.ItemControlColumn && shown(r.ctl) {
-					b := r.ctl.(widget.Boundser).Bounds()
+				if r.root.ControlFit() == widget.ItemControlColumn && shown(r.ctl.widget()) {
+					b := r.ctl.widget().(widget.Boundser).Bounds()
 					edge = b.X + b.W
 				}
 			}
 			widths := map[bool]map[int]bool{false: {}, true: {}}
 			for _, r := range w.page.rows {
-				if _, ok := r.ctl.(interface{ spin() }); !ok || !shown(r.ctl) {
+				if _, ok := r.ctl.(interface{ spin() }); !ok || !shown(r.ctl.widget()) {
 					continue
 				}
-				b := r.ctl.(widget.Boundser).Bounds()
+				b := r.ctl.widget().(widget.Boundser).Bounds()
 				if edge > 0 && b.X+b.W != edge {
 					t.Errorf("%s: %s's spin ends at %d, the control edge at %d", w.pageID, r.path, b.X+b.W, edge)
 				}
-				_, withUnit := r.ctl.(*unitNumber)
+				_, withUnit := partAt[*unitNumber](r.ctl.widget())
 				widths[withUnit][b.W] = true
 			}
 			for withUnit, ws := range widths {

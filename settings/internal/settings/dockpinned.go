@@ -33,6 +33,7 @@ var pinnedSpec = appStripSpec{class: "dock-pinned", none: "settings-dock-pinned-
 func newAppIDStrip(k *kit, spec appStripSpec, s slot[[]string]) *appIDStrip {
 	c := &appIDStrip{slot: s}
 	c.appStrip = newAppStrip(k, spec, s.shown(), func(ids []string) { s.commit(c, ids) })
+	c.root.claim(c)
 	return c
 }
 

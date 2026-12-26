@@ -17,9 +17,9 @@ func TestACardsSliderFieldsShareOneWidth(t *testing.T) {
 		win := laidOutPage(t, "", id, sweepW)
 		for _, g := range treetest.All[*widget.ItemGroup](win.page) {
 			widths := map[int]bool{}
-			for _, r := range treetest.All[*softRange](g) {
-				if field := treetest.All[*unitNumber](r); len(field) == 1 && shown(field[0]) {
-					widths[field[0].Bounds().W] = true
+			for _, r := range partsIn[*softRange](g) {
+				if field := partsIn[*unitNumber](r.widget()); len(field) == 1 && shown(field[0].widget()) {
+					widths[field[0].root.Bounds().W] = true
 				}
 			}
 			if len(widths) > 1 {
@@ -41,23 +41,23 @@ func TestAPagesNumberFieldsStandInOneColumn(t *testing.T) {
 		win := laidOutPage(t, "", id, sweepW)
 		starts, ends, arrows := map[int]bool{}, map[int]bool{}, map[int]bool{}
 		for _, r := range win.page.rows {
-			if !shown(r) || r.ControlFit() == widget.ItemControlWide {
+			if !shown(r.widget()) || r.root.ControlFit() == widget.ItemControlWide {
 				continue
 			}
-			for _, n := range treetest.All[*number](r.ctl) {
-				if !shown(n) {
+			for _, n := range partsIn[*number](r.ctl.widget()) {
+				if !shown(n.widget()) {
 					continue
 				}
-				b := n.Bounds()
-				for _, f := range treetest.All[*unitNumber](r.ctl) {
-					if f.number == n {
-						b = f.Bounds()
+				b := n.root.Bounds()
+				for _, f := range partsIn[*unitNumber](r.ctl.widget()) {
+					if f.number.widget() == n.widget() {
+						b = f.root.Bounds()
 					}
 				}
-				s := n.Bounds()
+				s := n.root.Bounds()
 				starts[b.X], ends[b.X+b.W], arrows[s.X+s.W] = true, true, true
 			}
-			for _, c := range treetest.All[*sizeEditor](r.ctl) {
+			for _, c := range partsIn[*sizeEditor](r.ctl.widget()) {
 				b, s := c.field.Bounds(), c.spin.Bounds()
 				starts[b.X], ends[b.X+b.W], arrows[s.X+s.W] = true, true, true
 			}
@@ -82,10 +82,10 @@ func TestAPagesSliderTracksEndAtOneX(t *testing.T) {
 		win := laidOutPage(t, "", id, sweepW)
 		ends := map[int][]string{}
 		for _, r := range win.page.rows {
-			if !shown(r) || r.ControlFit() == widget.ItemControlWide {
+			if !shown(r.widget()) || r.root.ControlFit() == widget.ItemControlWide {
 				continue
 			}
-			for _, v := range treetest.All[*widget.ItemValue](r.ctl) {
+			for _, v := range treetest.All[*widget.ItemValue](r.ctl.widget()) {
 				if shown(v) {
 					ends[v.Bounds().X] = append(ends[v.Bounds().X], r.path)
 				}
@@ -106,16 +106,16 @@ func TestAPagesSliderTracksEndAtOneX(t *testing.T) {
 // wide as the page's other spins.
 func TestARebuiltCardsSpinsKeepThePagesWidth(t *testing.T) {
 	win := laidOutPage(t, "", "thresholds", sweepW)
-	editors := treetest.All[*thresholdEditor](win.page)
+	editors := partsIn[*thresholdEditor](win.page)
 	if len(editors) < 2 {
 		t.Fatalf("the Thresholds page shows %d threshold lists", len(editors))
 	}
 	editors[0].cards.rebuild()
 	layOut(win, sweepW)
 	widths := map[int]bool{}
-	for _, n := range treetest.All[*optionalNumber](win.page) {
-		if shown(n) {
-			widths[n.Bounds().W] = true
+	for _, n := range partsIn[*optionalNumber](win.page) {
+		if shown(n.widget()) {
+			widths[n.root.Bounds().W] = true
 		}
 	}
 	if len(widths) != 1 {
@@ -152,7 +152,7 @@ func TestAnUnsetSpinReadsItsPlaceholderWhole(t *testing.T) {
 // pageSpins are the spin buttons under root, bare or a field's own.
 func pageSpins(root widget.Widget) []*widget.SpinButton {
 	spins := treetest.All[*widget.SpinButton](root)
-	for _, f := range treetest.All[spinControl](root) {
+	for _, f := range partsIn[spinControl](root) {
 		spins = append(spins, f.spinButton())
 	}
 	return spins
@@ -177,7 +177,7 @@ func TestTheGapEditorsSpinsTakeThePagesWidth(t *testing.T) {
 	for _, f := range win.page.advanced {
 		f.setOpen(true)
 	}
-	gaps := treetest.All[*sidesEditor](win.page)
+	gaps := partsIn[*sidesEditor](win.page)
 	if len(gaps) != 1 {
 		t.Fatalf("the page shows %d gap editors", len(gaps))
 	}
