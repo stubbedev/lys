@@ -28,24 +28,23 @@ func TestCapacity(t *testing.T) {
 		name  string
 		attrs map[string]string
 		want  charge.Capacity
-		ok    bool
 	}{
-		{"energy", map[string]string{"energy_full": "48670000", "energy_full_design": "57000000"}, charge.Capacity{Full: 48670000, Design: 57000000, Unit: charge.UnitEnergy}, true},
-		{"charge", map[string]string{"charge_full": "4200000", "charge_full_design": "5000000"}, charge.Capacity{Full: 4200000, Design: 5000000, Unit: charge.UnitCharge}, true},
-		{"energy without its design takes the charge pair", map[string]string{"energy_full": "48670000", "charge_full": "4200000", "charge_full_design": "5000000"}, charge.Capacity{Full: 4200000, Design: 5000000, Unit: charge.UnitCharge}, true},
-		{"no design hides it", map[string]string{"energy_full": "48670000", "charge_full": "4200000"}, charge.Capacity{}, false},
-		{"a design of zero hides it", map[string]string{"energy_full": "48670000", "energy_full_design": "0"}, charge.Capacity{}, false},
-		{"nothing reported", map[string]string{}, charge.Capacity{}, false},
+		{"energy", map[string]string{"energy_full": "48670000", "energy_full_design": "57000000"}, charge.Capacity{Full: 48670000, Design: 57000000, Unit: charge.UnitEnergy}},
+		{"charge", map[string]string{"charge_full": "4200000", "charge_full_design": "5000000"}, charge.Capacity{Full: 4200000, Design: 5000000, Unit: charge.UnitCharge}},
+		{"energy without its design takes the charge pair", map[string]string{"energy_full": "48670000", "charge_full": "4200000", "charge_full_design": "5000000"}, charge.Capacity{Full: 4200000, Design: 5000000, Unit: charge.UnitCharge}},
+		{"no design hides it", map[string]string{"energy_full": "48670000", "charge_full": "4200000"}, charge.Capacity{}},
+		{"a design of zero hides it", map[string]string{"energy_full": "48670000", "energy_full_design": "0"}, charge.Capacity{}},
+		{"nothing reported", map[string]string{}, charge.Capacity{}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			got, ok, err := batteryWith(t, c.attrs).Capacity()
+			got, err := batteryWith(t, c.attrs).Health()
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got != c.want || ok != c.ok {
-				t.Fatalf("Capacity() = %+v, %v; want %+v, %v", got, ok, c.want, c.ok)
+			if got.Capacity != c.want || got.Capacity.Reported() != (c.want != charge.Capacity{}) {
+				t.Fatalf("Capacity = %+v, reported %v; want %+v", got.Capacity, got.Capacity.Reported(), c.want)
 			}
 		})
 	}
@@ -55,40 +54,6 @@ func TestCapacityPercent(t *testing.T) {
 	t.Parallel()
 	if got := (charge.Capacity{Full: 48670000, Design: 57000000, Unit: charge.UnitEnergy}).Percent(); got < 85.38 || got > 85.39 {
 		t.Fatalf("Percent() = %v, want 85.38..85.39", got)
-	}
-}
-
-func TestCapacityUnparsableIsAnError(t *testing.T) {
-	t.Parallel()
-	_, _, err := batteryWith(t, map[string]string{"energy_full": "lots", "energy_full_design": "57000000"}).Capacity()
-	if err == nil || !strings.Contains(err.Error(), "energy_full") {
-		t.Fatalf("Capacity() error = %v, want one naming energy_full", err)
-	}
-}
-
-func TestCycles(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name  string
-		attrs map[string]string
-		want  uint64
-		ok    bool
-	}{
-		{"reported", map[string]string{"cycle_count": "104"}, 104, true},
-		{"zero is unknown", map[string]string{"cycle_count": "0"}, 0, false},
-		{"missing", map[string]string{}, 0, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			got, ok, err := batteryWith(t, c.attrs).Cycles()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got != c.want || ok != c.ok {
-				t.Fatalf("Cycles() = %d, %v; want %d, %v", got, ok, c.want, c.ok)
-			}
-		})
 	}
 }
 
@@ -102,6 +67,7 @@ func TestHealthIsWhatTheBatteryReports(t *testing.T) {
 		"both":        {map[string]string{"energy_full": "48670000", "energy_full_design": "57000000", "cycle_count": "104"}, charge.Health{Capacity: worn, Cycles: 104}},
 		"no cycles":   {map[string]string{"energy_full": "48670000", "energy_full_design": "57000000"}, charge.Health{Capacity: worn}},
 		"cycles only": {map[string]string{"cycle_count": "104"}, charge.Health{Cycles: 104}},
+		"0 cycles":    {map[string]string{"cycle_count": "0"}, charge.Health{}},
 		"neither":     {nil, charge.Health{}},
 	} {
 		if got, err := batteryWith(t, tc.attrs).Health(); err != nil || got != tc.want {

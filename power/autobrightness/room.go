@@ -19,8 +19,10 @@ const (
 
 var roomNames = [...]string{RoomUnknown: "unknown", RoomDim: "dim", RoomBright: "bright"}
 
+func (r Room) known() bool { return r >= RoomUnknown && r <= RoomBright }
+
 func (r Room) String() string {
-	if r < RoomUnknown || r > RoomBright {
+	if !r.known() {
 		return fmt.Sprintf("Room(%d)", uint8(r))
 	}
 	return roomNames[r]
@@ -38,8 +40,8 @@ func ParseRoom(wire string) (Room, error) {
 
 // PublishRoom announces how lit the room is now.
 func (s *Server) PublishRoom(room Room) error {
-	if _, err := ParseRoom(room.String()); err != nil {
-		return fmt.Errorf("publish %s: %w", RoomProperty, err)
+	if !room.known() {
+		return fmt.Errorf("publish %s: there is no %s", RoomProperty, room)
 	}
 	s.room.Set(room)
 	return nil

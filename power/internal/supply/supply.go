@@ -109,49 +109,38 @@ var capacityAttrs = [...]struct {
 	{"charge_full", "charge_full_design", charge.UnitCharge},
 }
 
-// Capacity reads the battery's full and design capacity, from the
-// energy_* pair or else the charge_* pair, never one of each. It is
-// false when neither pair is complete or the design reads 0, so health
+// capacity reads the battery's full and design capacity, from the
+// energy_* pair or else the charge_* pair, never one of each. None is
+// reported when neither pair is complete or the design reads 0, so health
 // is hidden instead of computed from a wrong number.
-func (b Battery) Capacity() (charge.Capacity, bool, error) {
+func (b Battery) capacity() (charge.Capacity, error) {
 	for _, attrs := range capacityAttrs {
 		full, ok, err := sysfs.Optional(b.counter(attrs.full))
 		if err != nil {
-			return charge.Capacity{}, false, err
+			return charge.Capacity{}, err
 		}
 		if !ok {
 			continue
 		}
 		design, ok, err := sysfs.Optional(b.counter(attrs.design))
 		if err != nil {
-			return charge.Capacity{}, false, err
+			return charge.Capacity{}, err
 		}
 		if !ok || design == 0 {
 			continue
 		}
-		return charge.Capacity{Full: full, Design: design, Unit: attrs.unit}, true, nil
+		return charge.Capacity{Full: full, Design: design, Unit: attrs.unit}, nil
 	}
-	return charge.Capacity{}, false, nil
-}
-
-// Cycles reads the battery's charge cycle count. It is false when the
-// battery reports none, or 0, which drivers report when they do not
-// know.
-func (b Battery) Cycles() (uint64, bool, error) {
-	cycles, ok, err := sysfs.Optional(b.counter("cycle_count"))
-	if err != nil || !ok {
-		return 0, false, err
-	}
-	return cycles, cycles > 0, nil
+	return charge.Capacity{}, nil
 }
 
 // Health reads how worn the battery is, by what it reports.
 func (b Battery) Health() (charge.Health, error) {
-	capacity, _, err := b.Capacity()
+	capacity, err := b.capacity()
 	if err != nil {
 		return charge.Health{}, err
 	}
-	cycles, _, err := b.Cycles()
+	cycles, _, err := sysfs.Optional(b.counter("cycle_count"))
 	if err != nil {
 		return charge.Health{}, err
 	}

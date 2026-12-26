@@ -24,8 +24,8 @@ type Server struct {
 }
 
 func Serve(conn *dbus.Conn, initial State, resume func(context.Context) error) (*Server, func(), error) {
-	if _, err := ParseState(initial.String()); err != nil {
-		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
+	if !initial.known() {
+		return nil, nil, fmt.Errorf("serve %s: there is no %s", ServiceName, initial)
 	}
 	s := newServer(initial, resume)
 	release, err := dbusx.Serve(conn, s.service())
@@ -50,8 +50,8 @@ func (s *Server) service() dbusx.Service {
 }
 
 func (s *Server) Publish(state State) error {
-	if _, err := ParseState(state.String()); err != nil {
-		return fmt.Errorf("publish %s: %w", Property, err)
+	if !state.known() {
+		return fmt.Errorf("publish %s: there is no %s", Property, state)
 	}
 	s.state.Set(state)
 	return nil

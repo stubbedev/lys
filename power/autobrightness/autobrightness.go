@@ -27,8 +27,10 @@ const (
 
 var stateNames = [...]string{Following: "following", Paused: "paused"}
 
+func (s State) known() bool { return s >= Following && s <= Paused }
+
 func (s State) String() string {
-	if s < Following || s > Paused {
+	if !s.known() {
 		return fmt.Sprintf("State(%d)", uint8(s))
 	}
 	return stateNames[s]
