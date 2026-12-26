@@ -8,10 +8,12 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"golang.org/x/sys/unix"
 
@@ -115,13 +117,23 @@ func (d device) SetTermios(t unix.Termios) error {
 // VT is the active virtual terminal, taken over: graphics mode keeps the
 // kernel's text off the splash, and its keyboard reads characters one at a
 // time without echo.
+//
+// The kernel hangs the terminal up when a session on it ends, as the
+// greeter's does at a reboot, and every descriptor open then is dead from
+// then on. What finds the VT hung up opens it again and goes on there.
 type VT struct {
+	name    string
+	open    func() (terminal, error)
+	mode    vtconsole.Mode
+	kbMode  int
+	termios unix.Termios
+	raw     unix.Termios
+
+	mu       sync.Mutex
 	t        terminal
-	mode     vtconsole.Mode
-	kbMode   int
-	termios  unix.Termios
-	raw      unix.Termios
-	restored bool
+	shown    vtconsole.Mode
+	released bool
+	closed   bool
 }
 
 // OpenActive opens the active VT and takes it over. On a kernel without
@@ -139,38 +151,111 @@ func OpenActive(p Paths) (*VT, error) {
 		return nil, fmt.Errorf("console: the active VT is %q, not a ttyN", name)
 	}
 	path := filepath.Join(p.Dev, name)
-	fd, err := unix.Open(path, unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, fmt.Errorf("console: open %s: %w", path, err)
-	}
-	f := os.NewFile(uintptr(fd), path)
-	v, err := takeOver(device{vtconsole.Terminal{File: f}})
-	if err != nil {
-		return nil, errors.Join(err, f.Close())
-	}
-	return v, nil
+	return takeOver(func() (terminal, error) {
+		fd, err := unix.Open(path, unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+		if err != nil {
+			return nil, fmt.Errorf("console: open %s: %w", path, err)
+		}
+		return device{vtconsole.Terminal{File: os.NewFile(uintptr(fd), path)}}, nil
+	})
 }
 
-func takeOver(t terminal) (*VT, error) {
-	v := &VT{t: t}
-	var err error
-	if v.mode, err = t.Mode(); err != nil {
-		return nil, v.fail("read the display mode", err)
+func takeOver(open func() (terminal, error)) (*VT, error) {
+	t, err := open()
+	if err != nil {
+		return nil, err
 	}
-	if v.kbMode, err = t.KeyboardMode(); err != nil {
-		return nil, v.fail("read the keyboard mode", err)
+	v := &VT{name: t.Name(), open: open, t: t}
+	if err := v.readSettings(); err != nil {
+		return nil, errors.Join(err, t.Close())
 	}
-	if v.termios, err = t.Termios(); err != nil {
-		return nil, v.fail("read the terminal settings", err)
-	}
-	v.raw = v.termios
-	v.raw.Lflag &^= unix.ICANON | unix.ECHO | unix.ECHONL | unix.ISIG | unix.IEXTEN
-	v.raw.Iflag &^= unix.IXON | unix.ISTRIP | unix.INLCR | unix.IGNCR
-	v.raw.Cc[unix.VMIN], v.raw.Cc[unix.VTIME] = 1, 0
 	if err := v.Reclaim(); err != nil {
 		return nil, errors.Join(err, v.Restore())
 	}
 	return v, nil
+}
+
+// readSettings notes how the VT was found, for Restore.
+func (v *VT) readSettings() (err error) {
+	if v.mode, err = v.t.Mode(); err != nil {
+		return v.fail("read the display mode", err)
+	}
+	if v.kbMode, err = v.t.KeyboardMode(); err != nil {
+		return v.fail("read the keyboard mode", err)
+	}
+	if v.termios, err = v.t.Termios(); err != nil {
+		return v.fail("read the terminal settings", err)
+	}
+	v.shown = v.mode
+	v.raw = v.termios
+	v.raw.Lflag &^= unix.ICANON | unix.ECHO | unix.ECHONL | unix.ISIG | unix.IEXTEN
+	v.raw.Iflag &^= unix.IXON | unix.ISTRIP | unix.INLCR | unix.IGNCR
+	v.raw.Cc[unix.VMIN], v.raw.Cc[unix.VTIME] = 1, 0
+	return nil
+}
+
+// hungUp reports whether err is what a terminal the kernel hung up answers:
+// the end of the input to a read, and EIO to everything else. A raw terminal
+// has no other end.
+func hungUp(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, unix.EIO)
+}
+
+func (v *VT) terminal() terminal {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.t
+}
+
+// use runs op on the VT, and again on the VT opened anew where op found it
+// hung up.
+func (v *VT) use(op func(terminal) error) error {
+	t := v.terminal()
+	err := op(t)
+	if err == nil {
+		return nil
+	}
+	if err := v.renew(t, err); err != nil {
+		return err
+	}
+	return op(v.terminal())
+}
+
+// renew replaces t, on which failed happened, with the VT opened anew and set
+// as t was. It gives failed back when t was not hung up, or the VT was given
+// back; another caller may have replaced t already.
+func (v *VT) renew(t terminal, failed error) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.t != t {
+		return nil
+	}
+	if v.closed || !hungUp(failed) {
+		return failed
+	}
+	fresh, err := v.open()
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	if err := errors.Join(v.claim(fresh), fresh.SetMode(v.shown)); err != nil {
+		return errors.Join(failed, fmt.Errorf("set it up again: %w", err), fresh.Close())
+	}
+	v.t = fresh
+	if err := t.Close(); err != nil {
+		return fmt.Errorf("close it hung up: %w", err)
+	}
+	return nil
+}
+
+// claim makes t raw and its keyboard unicode.
+func (v *VT) claim(t terminal) error {
+	if err := t.SetTermios(v.raw); err != nil {
+		return v.fail("make the terminal raw", err)
+	}
+	if err := t.SetKeyboardMode(kUnicode); err != nil {
+		return v.fail("set the keyboard to unicode", err)
+	}
+	return nil
 }
 
 // Reclaim makes the terminal raw and the keyboard unicode again, for when
@@ -178,46 +263,44 @@ func takeOver(t terminal) (*VT, error) {
 // console's terminal when it starts in the real root, which with the
 // console on a VT leaves the splash reading whole lines.
 func (v *VT) Reclaim() error {
-	if err := v.t.SetTermios(v.raw); err != nil {
-		return v.fail("make the terminal raw", err)
-	}
-	if err := v.t.SetKeyboardMode(kUnicode); err != nil {
-		return v.fail("set the keyboard to unicode", err)
-	}
-	return nil
+	return v.use(v.claim)
 }
 
 func (v *VT) fail(what string, err error) error {
-	return fmt.Errorf("console: %s of %s: %w", what, v.t.Name(), err)
+	return fmt.Errorf("console: %s of %s: %w", what, v.name, err)
 }
 
 // Name is the VT's device path.
 func (v *VT) Name() string {
-	return v.t.Name()
+	return v.name
 }
 
 // Graphics switches the VT to graphics mode, so the kernel draws no text
 // over the splash.
 func (v *VT) Graphics() error {
-	if err := v.t.SetMode(vtconsole.GraphicsMode); err != nil {
-		return v.fail("switch to graphics mode", err)
-	}
-	return nil
+	return v.show(vtconsole.GraphicsMode, "switch to graphics mode")
 }
 
 // Text switches the VT back to text mode, for boot messages or the text
 // splash, keeping the keyboard the splash's.
 func (v *VT) Text() error {
-	if err := v.t.SetMode(vtconsole.TextMode); err != nil {
-		return v.fail("switch to text mode", err)
+	return v.show(vtconsole.TextMode, "switch to text mode")
+}
+
+func (v *VT) show(mode vtconsole.Mode, what string) error {
+	if err := v.use(func(t terminal) error { return t.SetMode(mode) }); err != nil {
+		return v.fail(what, err)
 	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.shown = mode
 	return nil
 }
 
 // TakeOverConsole has a framebuffer console whose takeover the kernel deferred
 // take over the VTs, which the VT has to be on screen for.
 func (v *VT) TakeOverConsole() error {
-	if err := vtconsole.TakeOver(v.t); err != nil {
+	if err := v.use(func(t terminal) error { return vtconsole.TakeOver(t) }); err != nil {
 		return v.fail("have the framebuffer console take over", err)
 	}
 	return nil
@@ -225,16 +308,22 @@ func (v *VT) TakeOverConsole() error {
 
 // Rows is how many lines of text the VT shows.
 func (v *VT) Rows() (int, error) {
-	w, err := v.t.Winsize()
-	if err != nil {
+	var w unix.Winsize
+	if err := v.use(func(t terminal) (err error) {
+		w, err = t.Winsize()
+		return err
+	}); err != nil {
 		return 0, v.fail("read the size", err)
 	}
 	return int(w.Row), nil
 }
 
 func (v *VT) CapsLock() (bool, error) {
-	flags, err := v.t.LockFlags()
-	if err != nil {
+	var flags byte
+	if err := v.use(func(t terminal) (err error) {
+		flags, err = t.LockFlags()
+		return err
+	}); err != nil {
 		return false, v.fail("read the keyboard's lock flags", err)
 	}
 	return flags&kCapsLock != 0, nil
@@ -242,18 +331,26 @@ func (v *VT) CapsLock() (bool, error) {
 
 // Read reads keyboard input, blocking until there is some.
 func (v *VT) Read(b []byte) (int, error) {
-	n, err := v.t.Read(b)
-	if err != nil {
-		return n, fmt.Errorf("console: read %s: %w", v.t.Name(), err)
+	for {
+		t := v.terminal()
+		n, err := t.Read(b)
+		if err == nil {
+			return n, nil
+		}
+		if err := v.renew(t, err); err != nil {
+			return n, fmt.Errorf("console: read %s: %w", v.name, err)
+		}
 	}
-	return n, nil
 }
 
 // Write writes text to the VT.
-func (v *VT) Write(b []byte) (int, error) {
-	n, err := v.t.Write(b)
-	if err != nil {
-		return n, fmt.Errorf("console: write %s: %w", v.t.Name(), err)
+func (v *VT) Write(b []byte) (n int, err error) {
+	if err := v.use(func(t terminal) error {
+		wrote, err := t.Write(b[n:])
+		n += wrote
+		return err
+	}); err != nil {
+		return n, fmt.Errorf("console: write %s: %w", v.name, err)
 	}
 	return n, nil
 }
@@ -274,27 +371,33 @@ func (v *VT) Leave() error {
 }
 
 func (v *VT) restoreDisplayMode() error {
-	if err := v.t.SetMode(v.mode); err != nil {
+	if err := v.use(func(t terminal) error { return t.SetMode(v.mode) }); err != nil {
 		return v.fail(fmt.Sprintf("restore display mode %d", v.mode), err)
 	}
 	return nil
 }
 
 func (v *VT) release(displayMode func() error) error {
-	if v.restored {
+	v.mu.Lock()
+	released := v.released
+	v.released = true
+	v.mu.Unlock()
+	if released {
 		return nil
 	}
-	v.restored = true
 	var errs []error
-	if err := v.t.SetTermios(v.termios); err != nil {
+	if err := v.use(func(t terminal) error { return t.SetTermios(v.termios) }); err != nil {
 		errs = append(errs, v.fail("restore the terminal settings", err))
 	}
-	if err := v.t.SetKeyboardMode(v.kbMode); err != nil {
+	if err := v.use(func(t terminal) error { return t.SetKeyboardMode(v.kbMode) }); err != nil {
 		errs = append(errs, v.fail(fmt.Sprintf("restore keyboard mode %d", v.kbMode), err))
 	}
 	if err := displayMode(); err != nil {
 		errs = append(errs, err)
 	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.closed = true
 	if err := v.t.Close(); err != nil {
 		errs = append(errs, v.fail("close", err))
 	}

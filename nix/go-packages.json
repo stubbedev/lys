@@ -21997,6 +21997,7 @@
       "path/filepath",
       "strconv",
       "strings",
+      "sync",
       "unicode/utf8"
     ],
     "testExternal": [

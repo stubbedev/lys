@@ -77,6 +77,7 @@ with logs_on_failure(machine, explained):
     machine.wait_until_fails("systemctl is-active ask-hints", timeout=seconds(10))
     assert machine.succeed("cat /tmp/answer") == "x", "the hinted prompt's answer did not arrive"
 
+    machine.succeed("systemd-run --wait -p TTYPath=/dev/tty1 -p TTYVHangup=yes true")
     answer = ask(machine, "Disk password", "yz-\n")
     assert answer == "zyß", f"the German layout's password arrived as {answer!r}, want 'zyß'"
 

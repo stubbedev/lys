@@ -3,6 +3,8 @@ package console
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,6 +25,30 @@ type fakeTTY struct {
 	failSet map[string]error
 	calls   []string
 	out     bytes.Buffer
+	in      []byte
+	hungUp  bool
+}
+
+// opens opens each of ttys in turn, and fails past the last.
+func opens(ttys ...*fakeTTY) func() (terminal, error) {
+	return func() (terminal, error) {
+		if len(ttys) == 0 {
+			return nil, errGone
+		}
+		t := ttys[0]
+		ttys = ttys[1:]
+		return t, nil
+	}
+}
+
+var errGone = errors.New("the VT is gone")
+
+// answer is what a call that would do err answers, on a hung up terminal EIO.
+func (f *fakeTTY) answer(err error) error {
+	if f.hungUp {
+		return unix.EIO
+	}
+	return err
 }
 
 func newFakeTTY() *fakeTTY {
@@ -32,22 +58,40 @@ func newFakeTTY() *fakeTTY {
 	return t
 }
 
-func (f *fakeTTY) Name() string                  { return "/dev/tty1" }
-func (f *fakeTTY) Read([]byte) (int, error)      { return 0, os.ErrClosed }
-func (f *fakeTTY) Write(b []byte) (int, error)   { return f.out.Write(b) }
-func (f *fakeTTY) Mode() (vtconsole.Mode, error) { return f.mode, nil }
-func (f *fakeTTY) KeyboardMode() (int, error)    { return f.kbMode, nil }
+func (f *fakeTTY) Name() string { return "/dev/tty1" }
+
+func (f *fakeTTY) Read(b []byte) (int, error) {
+	if f.hungUp {
+		return 0, io.EOF
+	}
+	if len(f.in) == 0 {
+		return 0, os.ErrClosed
+	}
+	n := copy(b, f.in)
+	f.in = f.in[n:]
+	return n, nil
+}
+
+func (f *fakeTTY) Write(b []byte) (int, error) {
+	if f.hungUp {
+		return 0, unix.EIO
+	}
+	return f.out.Write(b)
+}
+
+func (f *fakeTTY) Mode() (vtconsole.Mode, error) { return f.mode, f.answer(nil) }
+func (f *fakeTTY) KeyboardMode() (int, error)    { return f.kbMode, f.answer(nil) }
 func (f *fakeTTY) LockFlags() (byte, error) {
 	f.calls = append(f.calls, "lockflags")
-	return f.locks, nil
+	return f.locks, f.answer(nil)
 }
 
 func (f *fakeTTY) Winsize() (unix.Winsize, error) {
-	return unix.Winsize{Row: 25, Col: 80}, nil
+	return unix.Winsize{Row: 25, Col: 80}, f.answer(nil)
 }
 
 func (f *fakeTTY) Termios() (unix.Termios, error) {
-	return f.termios, nil
+	return f.termios, f.answer(nil)
 }
 
 func (f *fakeTTY) Close() error {
@@ -58,7 +102,7 @@ func (f *fakeTTY) Close() error {
 
 func (f *fakeTTY) set(name string) error {
 	f.calls = append(f.calls, name)
-	return f.failSet[name]
+	return f.answer(f.failSet[name])
 }
 
 func (f *fakeTTY) SetMode(m vtconsole.Mode) error {
@@ -89,7 +133,7 @@ func TestTakeOverAndRestore(t *testing.T) {
 	t.Parallel()
 	f := newFakeTTY()
 	before := f.termios
-	v, err := takeOver(f)
+	v, err := takeOver(opens(f))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +158,7 @@ func TestTakeOverAndRestore(t *testing.T) {
 func TestReclaimAfterAReset(t *testing.T) {
 	t.Parallel()
 	f := newFakeTTY()
-	v, err := takeOver(f)
+	v, err := takeOver(opens(f))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +180,7 @@ func TestReclaimAfterAReset(t *testing.T) {
 func TestLeaveKeepsGraphics(t *testing.T) {
 	t.Parallel()
 	f := newFakeTTY()
-	v, err := takeOver(f)
+	v, err := takeOver(opens(f))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +201,7 @@ func TestLeaveKeepsGraphics(t *testing.T) {
 func TestFailedRestoreNamesTheVT(t *testing.T) {
 	t.Parallel()
 	f := newFakeTTY()
-	v, err := takeOver(f)
+	v, err := takeOver(opens(f))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,11 +221,117 @@ func TestTakeOverUndoesWhenTheKeyboardRefuses(t *testing.T) {
 	f := newFakeTTY()
 	before := f.termios
 	f.failSet["kbmode"] = unix.EPERM
-	if _, err := takeOver(f); !errors.Is(err, unix.EPERM) {
+	if _, err := takeOver(opens(f)); !errors.Is(err, unix.EPERM) {
 		t.Fatalf("takeOver = %v, want EPERM", err)
 	}
 	if f.termios != before || !f.closed {
 		t.Errorf("a failed takeOver left the terminal raw (%v) or open (%v)", f.termios != before, !f.closed)
+	}
+}
+
+// usesOfAVT is everything the daemon does to a VT it has.
+var usesOfAVT = map[string]func(*VT) error{
+	"read": func(v *VT) error {
+		b := make([]byte, 8)
+		n, err := v.Read(b)
+		if err == nil && string(b[:n]) != "key" {
+			return fmt.Errorf("read %q", b[:n])
+		}
+		return err
+	},
+	"write": func(v *VT) error {
+		n, err := v.Write([]byte("text"))
+		if err == nil && n != len("text") {
+			return fmt.Errorf("wrote %d bytes", n)
+		}
+		return err
+	},
+	"take over": (*VT).TakeOverConsole,
+	"graphics":  (*VT).Graphics,
+	"reclaim":   (*VT).Reclaim,
+	"rows": func(v *VT) error {
+		_, err := v.Rows()
+		return err
+	},
+	"caps lock": func(v *VT) error {
+		_, err := v.CapsLock()
+		return err
+	},
+}
+
+func graphicsVT(t *testing.T, ttys ...*fakeTTY) *VT {
+	t.Helper()
+	v, err := takeOver(opens(ttys...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Graphics(); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestAVTHungUpIsOpenedAgainAsItWas(t *testing.T) {
+	t.Parallel()
+	for name, use := range usesOfAVT {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			first, second := newFakeTTY(), newFakeTTY()
+			second.in = []byte("key")
+			before := first.termios
+			v := graphicsVT(t, first, second)
+			raw := first.termios
+			first.hungUp = true
+			if err := use(v); err != nil {
+				t.Fatalf("on a VT that was hung up: %v", err)
+			}
+			if !first.closed || second.closed {
+				t.Errorf("the hung up terminal is closed %v, the new one %v", first.closed, second.closed)
+			}
+			if second.termios != raw || second.kbMode != kUnicode || second.mode != vtconsole.GraphicsMode {
+				t.Errorf("opened again: lflag %#x, kbmode %d, mode %d; want it raw, in unicode and graphics mode", second.termios.Lflag, second.kbMode, second.mode)
+			}
+			if err := v.Restore(); err != nil {
+				t.Fatal(err)
+			}
+			if second.termios != before || second.kbMode != 0x01 || second.mode != vtconsole.TextMode || !second.closed {
+				t.Errorf("after Restore: lflag %#x, kbmode %d, mode %d, closed %v; want it as the splash found it", second.termios.Lflag, second.kbMode, second.mode, second.closed)
+			}
+		})
+	}
+}
+
+func TestAVTThatCannotBeOpenedAgainFailsWithBothErrors(t *testing.T) {
+	t.Parallel()
+	for name, use := range usesOfAVT {
+		f := newFakeTTY()
+		v := graphicsVT(t, f)
+		f.hungUp = true
+		if err := use(v); !hungUp(err) || !errors.Is(err, errGone) || !strings.Contains(err.Error(), "/dev/tty1") {
+			t.Errorf("%s = %v, want the hangup and why /dev/tty1 did not open", name, err)
+		}
+	}
+}
+
+func TestOnlyAVTInUseThatWasHungUpIsOpenedAgain(t *testing.T) {
+	t.Parallel()
+	refused, unused := newFakeTTY(), newFakeTTY()
+	v := graphicsVT(t, refused, unused)
+	refused.failSet["mode"] = unix.EPERM
+	if err := v.Text(); !errors.Is(err, unix.EPERM) || refused.closed {
+		t.Errorf("a refused mode = %v, closed %v; want EPERM on the same terminal", err, refused.closed)
+	}
+	released := newFakeTTY()
+	v = graphicsVT(t, released, unused)
+	if err := v.Restore(); err != nil {
+		t.Fatal(err)
+	}
+	released.hungUp = true
+	if _, err := v.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Errorf("reading a VT given back = %v, want the end of its input", err)
+	}
+	if len(unused.calls) != 0 {
+		t.Errorf("a VT that needed no other terminal used one: %v", unused.calls)
 	}
 }
 
@@ -245,7 +395,7 @@ func TestTextView(t *testing.T) {
 func TestCapsLockReadsTheLockFlag(t *testing.T) {
 	t.Parallel()
 	f := newFakeTTY()
-	v, err := takeOver(f)
+	v, err := takeOver(opens(f))
 	if err != nil {
 		t.Fatal(err)
 	}
