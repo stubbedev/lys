@@ -65,6 +65,8 @@ type session struct {
 	// the view shows of it (or of found), in order.
 	ordered []Entry
 	entries []Entry
+	// moved counts the entries changes shifted in all and ordered.
+	moved int
 
 	back, forward []string
 }
@@ -239,19 +241,13 @@ func (s *session) compare(a, b Entry) int {
 	return compareEntries(a, b, s.view.order, s.cols)
 }
 
-// place puts e where the view's order has it.
-func (s *session) place(e Entry) {
-	i, _ := slices.BinarySearchFunc(s.ordered, e, s.compare)
-	s.ordered = slices.Insert(s.ordered, i, e)
-}
-
-// unplace takes e, which place put, out of the view's order.
-func (s *session) unplace(e Entry) {
+// placeOf is where the view's order has e, which is in it.
+func (s *session) placeOf(e Entry) int {
 	i, found := slices.BinarySearchFunc(s.ordered, e, s.compare)
 	if !found {
 		panic(fmt.Sprintf("filebrowser: %s is listed but not in the view's order", e.Path))
 	}
-	s.ordered = slices.Delete(s.ordered, i, i+1)
+	return i
 }
 
 // dirChange is one name in a listed folder as stated after it changed:
@@ -304,30 +300,44 @@ func (s *session) applyChanges(dir string, changes []dirChange) bool {
 }
 
 // patch applies changes to the listing, kept sorted by path, and to its
-// view order.
+// view order, moving each entry of either at most twice however many
+// changes there are. The last of a name's changes is the one it is left
+// with.
 func (s *session) patch(changes []dirChange) {
-	prefix := dirPrefix(s.listed)
-	for _, c := range changes {
+	last := make(map[string]int, len(changes))
+	for i, c := range changes {
 		if c.hidden != nil || c.name == ".hidden" {
 			s.hiddenNames = c.hidden
 		}
-		path := prefix + c.name
-		i, found := slices.BinarySearchFunc(s.all, path, func(e Entry, p string) int { return strings.Compare(e.Path, p) })
-		if found {
-			s.unplace(s.all[i])
+		last[c.name] = i
+	}
+	prefix := dirPrefix(s.listed)
+	var listed, placed []int
+	var fresh []Entry
+	for i, c := range changes {
+		if last[c.name] != i {
+			continue
+		}
+		if at, found := slices.BinarySearchFunc(s.all, Entry{Path: prefix + c.name}, comparePaths); found {
+			listed, placed = append(listed, at), append(placed, s.placeOf(s.all[at]))
 		}
 		if c.present {
-			s.place(c.entry)
-		}
-		switch {
-		case c.present && found:
-			s.all[i] = c.entry
-		case c.present:
-			s.all = slices.Insert(s.all, i, c.entry)
-		case found:
-			s.all = slices.Delete(s.all, i, i+1)
+			fresh = append(fresh, c.entry)
 		}
 	}
+	s.all = s.replaced(s.all, listed, fresh, comparePaths)
+	s.ordered = s.replaced(s.ordered, placed, fresh, s.compare)
+}
+
+// replaced is list, sorted by compare, without its entries at gone and
+// with fresh.
+func (s *session) replaced(list []Entry, gone []int, fresh []Entry, compare func(a, b Entry) int) []Entry {
+	slices.Sort(gone)
+	slices.SortFunc(fresh, compare)
+	kept, dropped := withoutAt(list, gone)
+	out, merged := mergeSorted(kept, fresh, compare)
+	s.moved += dropped + merged
+	return out
 }
 
 // partition filters the listing in the view's order, or the matches,
@@ -383,7 +393,7 @@ func (s *session) addFound(query string, batch []match) bool {
 	if query != s.search || !s.recursive {
 		return false
 	}
-	s.found = mergeMatches(s.found, batch)
+	s.found, _ = mergeSorted(s.found, batch, compareMatches)
 	s.refresh()
 	return true
 }

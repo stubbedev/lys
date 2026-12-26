@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -26,7 +25,7 @@ func listedSession(t *testing.T, entries []Entry) (*session, string) {
 	for i := range entries {
 		entries[i].Path = dirPrefix(root) + entries[i].Path
 	}
-	slices.SortFunc(entries, func(a, b Entry) int { return strings.Compare(a.Path, b.Path) })
+	slices.SortFunc(entries, comparePaths)
 	if !s.setListing(root, listing{entries: entries}) {
 		t.Fatal("the listing did not land")
 	}
@@ -92,7 +91,11 @@ func TestChangesKeepTheViewOrderAWholeSortMakes(t *testing.T) {
 			requireViewOrder(t, s, fmt.Sprintf("sorted by %s direction %d", sortNames[col], direction))
 			for step := range 200 {
 				var changes []dirChange
-				for range 1 + r.IntN(3) {
+				batch := 1 + r.IntN(3)
+				if step%20 == 0 {
+					batch = 80
+				}
+				for range batch {
 					e := randomEntry(r)
 					name := e.Path
 					e.Path = dirPrefix(root) + name
@@ -111,6 +114,42 @@ func TestChangesKeepTheViewOrderAWholeSortMakes(t *testing.T) {
 			requireViewOrder(t, s, "filtered")
 			s.setSort(sortOrder{column: (col + 1) % 4, direction: direction.reversed()})
 			requireViewOrder(t, s, "sorted by another column")
+		}
+	}
+}
+
+// A batch of changes moves each entry a bounded number of times, however
+// many files it adds or takes away.
+func TestABatchOfChangesMovesEachEntryOnce(t *testing.T) {
+	const perEntry = 2
+	for _, n := range []int{200, 800} {
+		s, root := listedSession(t, nil)
+		added, gone := make([]dirChange, n), make([]dirChange, n)
+		for i := range n {
+			name := fmt.Sprintf("file-%05d", n-i)
+			added[i] = dirChange{name: name, entry: Entry{Path: dirPrefix(root) + name, Size: int64(i)}, present: true}
+			gone[n-1-i] = dirChange{name: name}
+		}
+		half := n / 2
+		for _, step := range []struct {
+			what    string
+			changes []dirChange
+			left    int
+		}{
+			{"adding half", added[half:], n - half},
+			{"adding the rest", added[:half], n},
+			{"changing them all", added, n},
+			{"taking them away", gone, 0},
+		} {
+			s.moved = 0
+			s.applyChanges(root, step.changes)
+			if len(s.all) != step.left {
+				t.Errorf("%s: %d entries listed, want %d", step.what, len(s.all), step.left)
+			}
+			requireViewOrder(t, s, step.what)
+			if s.moved > 2*perEntry*n {
+				t.Errorf("%s of %d files moved %d entries of the two orders, want at most %d", step.what, n, s.moved, 2*perEntry*n)
+			}
 		}
 	}
 }

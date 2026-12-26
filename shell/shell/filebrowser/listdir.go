@@ -41,7 +41,7 @@ func listDir(mounts *vfs.Mounts, loc string, kinds Kinds) ([]Entry, error) {
 		}
 		entries = append(entries, Entry{Path: paths.join(info.Name), IsDir: info.IsDir, Size: info.Size, Modified: info.Modified})
 	}
-	slices.SortFunc(entries, func(a, b Entry) int { return strings.Compare(a.Path, b.Path) })
+	slices.SortFunc(entries, comparePaths)
 	return entries, nil
 }
 

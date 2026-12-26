@@ -278,6 +278,9 @@ type sortOrder struct {
 	direction sortDirection
 }
 
+// comparePaths is a listing's order.
+func comparePaths(a, b Entry) int { return strings.Compare(a.Path, b.Path) }
+
 // SortByName orders directories first, then each by name.
 func SortByName(entries []Entry) {
 	sortEntries(entries, sortOrder{column: SortName, direction: ascending}, columns{})
@@ -314,7 +317,7 @@ func compareEntries(a, b Entry, order sortOrder, cols columns) int {
 	default:
 		c = byName()
 	}
-	return cmp.Or(c*int(order.direction), strings.Compare(a.Path, b.Path))
+	return cmp.Or(c*int(order.direction), comparePaths(a, b))
 }
 
 // searchRank scores a recursive hit, lower first: an exact name before
@@ -350,7 +353,7 @@ type match struct {
 // compareMatches orders hits by relevance, then by path so the order is
 // total.
 func compareMatches(a, b match) int {
-	return cmp.Or(cmp.Compare(a.rank[0], b.rank[0]), cmp.Compare(a.rank[1], b.rank[1]), cmp.Compare(a.rank[2], b.rank[2]), strings.Compare(a.entry.Path, b.entry.Path))
+	return cmp.Or(cmp.Compare(a.rank[0], b.rank[0]), cmp.Compare(a.rank[1], b.rank[1]), cmp.Compare(a.rank[2], b.rank[2]), comparePaths(a.entry, b.entry))
 }
 
 // rankMatches ranks recursive hits for query under root, each once, and
@@ -363,23 +366,6 @@ func rankMatches(entries []Entry, root, query string) []match {
 	}
 	slices.SortFunc(ranked, compareMatches)
 	return ranked
-}
-
-// mergeMatches merges batch, sorted, into found, sorted, in place from
-// the back.
-func mergeMatches(found, batch []match) []match {
-	i, j := len(found)-1, len(batch)-1
-	found = slices.Grow(found, len(batch))[:len(found)+len(batch)]
-	for k := len(found) - 1; j >= 0; k-- {
-		if i >= 0 && compareMatches(found[i], batch[j]) > 0 {
-			found[k] = found[i]
-			i--
-			continue
-		}
-		found[k] = batch[j]
-		j--
-	}
-	return found
 }
 
 // textFilter is the search box's predicate over a basename: a
