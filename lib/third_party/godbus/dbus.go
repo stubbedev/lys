@@ -164,7 +164,7 @@ func storeMapIntoMap(dest, src reflect.Value) error {
 	for _, key := range keys {
 		dkey := key.Convert(dest.Type().Key())
 		dval := reflect.New(dest.Type().Elem()).Elem()
-		err := store(dval, getVariantValue(src.MapIndex(key)))
+		err := storeElement(dval, src.MapIndex(key))
 		if err != nil {
 			return err
 		}
@@ -249,12 +249,24 @@ func storeSliceIntoSlice(dest, src reflect.Value) error {
 		dest.Set(dest.Slice(0, src.Len()))
 	}
 	for i := 0; i < src.Len(); i++ {
-		err := store(dest.Index(i), getVariantValue(src.Index(i)))
+		err := storeElement(dest.Index(i), src.Index(i))
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// storeElement stores an element of a map or a slice. A variant stored as a
+// variant keeps the signature the wire gave it, which its value alone does
+// not tell: a struct decodes to a []any.
+func storeElement(dest, src reflect.Value) error {
+	value := getVariantValue(src)
+	if isVariant(src.Type()) && isVariant(dest.Type()) && !isVariant(value.Type()) {
+		dest.Set(src)
+		return nil
+	}
+	return store(dest, value)
 }
 
 func getVariantValue(in reflect.Value) reflect.Value {

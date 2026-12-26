@@ -178,6 +178,17 @@ Drop the copy once upstream carries every fix below.
 - `sig.go`, `wireFields`: the fields of a struct that go on the wire are
   found once for each type, for its signature, its encoding and `Store`
   alike.
+- `dbus.go`, `storeElement`: a Variant stored as a Variant out of a dict or
+  an array keeps its signature. Upstream took its value out and made a new
+  Variant of the value's Go type, which for a struct is `[]any`: an `(sv)` or
+  `a(ssa(ss)s)` within the `a{sv}` of an exported method's arguments, of a
+  reply or of a signal became an `av` or `aav`, at any depth, so a reader
+  that checks the signature refused what the peer had sent right, and
+  sending the value on sent another type. A Variant that holds a Variant is
+  still stored as the one within. Pinned by
+  `TestAVariantStoredAsAVariantKeepsItsSignature`,
+  `TestVariantsStoredAsAnyAreUnwrapped` and
+  `TestVariantsAreNotStoredAsAnotherType`.
 - `lys_file_reply.go` (with `sig.go`, `encoder.go`, `dbus.go`,
   `export.go`): `*os.File` marshals as `h`, and the files an exported
   method replies are closed once the reply is sent. A method returning a

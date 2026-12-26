@@ -56,8 +56,8 @@ func getAll(ctx context.Context, obj dbus.BusObject, flags dbus.Flags, iface str
 }
 
 // wireValues are the property values a message carries first in body,
-// as the wire typed them: storing them rebuilds each variant and loses
-// the signature of a struct in it.
+// uncopied. A dict of another type is an error, where storing it would
+// make variants of its values.
 func wireValues(body []any) (map[string]dbus.Variant, error) {
 	if len(body) > 0 {
 		if values, ok := body[0].(map[string]dbus.Variant); ok {
