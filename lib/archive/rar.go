@@ -628,8 +628,9 @@ func (f *rarFile) extra(extra []byte, keys *rarKeys) error {
 				f.entry.Modified = time.Unix(int64(ft/1e7)-filetimeEpoch, int64(ft%1e7)*100).UTC() //nolint:gosec // ft/1e7 fits an int64
 			}
 		case rarExtraRedirect:
-			typ, _, n := rec.vint(), rec.vint(), rec.vint()
-			target := string(rec.bytes(n))
+			typ := rec.vint()
+			rec.skipVint()
+			target := string(rec.bytes(rec.vint()))
 			switch typ {
 			case rarRedirUnixLink:
 				f.entry.Kind, f.entry.Link, f.entry.Size = Symlink, target, 0
@@ -661,6 +662,9 @@ func (p *rarParser) fail(what string) {
 		p.err = fmt.Errorf("%w: a RAR header cut short at %s", ErrCorrupt, what)
 	}
 }
+
+// skipVint passes over a variable-length integer.
+func (p *rarParser) skipVint() { p.vint() }
 
 // vint reads a variable-length integer: seven bits a byte, low first,
 // the high bit saying another follows.

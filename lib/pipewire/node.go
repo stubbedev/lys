@@ -385,7 +385,9 @@ func (n *node) event(m *message) error {
 	case nodeEventTransport:
 		err = n.transport(m, &f)
 	case nodeEventSetParam:
-		id, _, _ := f.id(), f.int(), f.object()
+		id := f.id()
+		f.skip(typeInt)
+		f.object()
 		if f.err == nil && id != paramProps && id != paramProcessLatency {
 			err = n.k.reportError(n.id, m.seq, unix.ENOTSUP, fmt.Sprintf("set_param %d: the node has no such param", id))
 		}
@@ -404,7 +406,9 @@ func (n *node) event(m *message) error {
 	case nodeEventAddPort, nodeEventRemovePort:
 		err = n.k.reportError(n.id, m.seq, unix.ENOTSUP, "the node's ports are fixed")
 	case nodeEventPortSetParam:
-		dir, port, id, _, param := f.uint(), f.uint(), f.id(), f.int(), f.object()
+		dir, port, id := f.uint(), f.uint(), f.id()
+		f.skip(typeInt)
+		param := f.object()
 		if f.err == nil {
 			err = n.portSetParam(m.seq, dir, port, id, param)
 		}

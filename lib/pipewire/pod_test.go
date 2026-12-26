@@ -49,6 +49,7 @@ func TestStructFieldsRefuseMalformed(t *testing.T) {
 	}{
 		"wrong type": {podStruct(podInt(1), podString("x")).bytes(), func(f *podIter) { f.int(); f.int() }, "field 2: String pod where Int was expected"},
 		"cut short":  {podStruct(podInt(1)).bytes(), func(f *podIter) { f.int(); f.id() }, "field 2: struct ends where Id was expected"},
+		"skipped":    {podStruct(podString("x")).bytes(), func(f *podIter) { f.skip(typeInt) }, "field 1: String pod where Int was expected"},
 		"no NUL":     {podStruct(pod{typeString, []byte("abc")}).bytes(), func(f *podIter) { f.string() }, "String without its NUL"},
 		"huge dict":  {podStruct(podStruct(podInt(1000))).bytes(), func(f *podIter) { f.dict() }, "dict of 1000 items"},
 		"no struct":  {podInt(1).bytes(), func(f *podIter) { f.int() }, "Int pod where Struct was expected"},

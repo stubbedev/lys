@@ -450,6 +450,9 @@ func (it *podIter) fixed(want uint32, size int) []byte {
 	return body
 }
 
+// skip passes over a field of type want.
+func (it *podIter) skip(want uint32) { it.next(want) }
+
 func (it *podIter) int() int32 {
 	if b := it.fixed(typeInt, 4); b != nil {
 		return signed32(b)

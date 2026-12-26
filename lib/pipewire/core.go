@@ -364,7 +364,9 @@ func (k *core) coreEvent(m *message) error {
 			err = k.c.send(coreID, coreMethodPong, podStruct(podInt(id), podInt(seq)).bytes(), nil)
 		}
 	case coreEventError:
-		id, _, res, msg := f.uint(), f.int(), f.int(), f.string()
+		id := f.uint()
+		f.skip(typeInt)
+		res, msg := f.int(), f.string()
 		if f.err == nil {
 			errno, cerr := intconv.Exact[unix.Errno](-int64(res))
 			if cerr != nil {
@@ -390,7 +392,9 @@ func (k *core) coreEvent(m *message) error {
 			err = k.bound(id, global, props)
 		}
 	case coreEventAddMem:
-		id, _, index, flags := f.uint(), f.id(), f.fd(), f.uint()
+		id := f.uint()
+		f.skip(typeID)
+		index, flags := f.fd(), f.uint()
 		if f.err == nil {
 			var fd int
 			if fd, err = m.takeFd(index); err == nil {
