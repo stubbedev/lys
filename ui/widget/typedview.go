@@ -108,6 +108,9 @@ type viewModel[T any] struct {
 	sortFn  func(a, b T) int
 	filters []*ViewFilter[T]
 	order   []int
+	// shownAt is order's inverse: each source index's visible one, -1 for
+	// an item filtered out.
+	shownAt []int
 }
 
 // setModel replaces the data source.
@@ -165,7 +168,10 @@ func (v *viewModel[T]) source(i int) int {
 // visible maps a source index to its visible index, -1 when the item
 // is filtered out or gone.
 func (v *viewModel[T]) visible(src int) int {
-	return slices.Index(v.order, src)
+	if src < 0 || src >= len(v.shownAt) {
+		return -1
+	}
+	return v.shownAt[src]
 }
 
 // keeps reports whether the source's item i passes every enabled
@@ -183,7 +189,7 @@ func (v *viewModel[T]) keeps(i int) bool {
 // rebuild recomputes the visible order: filters narrow, the sort
 // orders what is left, stably.
 func (v *viewModel[T]) rebuild() {
-	v.order = v.order[:0]
+	v.order, v.shownAt = v.order[:0], v.shownAt[:0]
 	if v.src == nil {
 		return
 	}
@@ -198,6 +204,10 @@ func (v *viewModel[T]) rebuild() {
 		slices.SortStableFunc(v.order, func(i, j int) int {
 			return v.sortFn(v.src.Row(i), v.src.Row(j))
 		})
+	}
+	v.shownAt = append(v.shownAt, slices.Repeat([]int{-1}, n)...)
+	for i, src := range v.order {
+		v.shownAt[src] = i
 	}
 }
 

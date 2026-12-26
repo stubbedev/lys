@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -174,43 +175,59 @@ func TestColumnViewVirtualizationBounds(t *testing.T) {
 // and stability, sorting, one filter, and a toggleable stack of them.
 func TestViewModel(t *testing.T) {
 	var vm viewModel[tableRow]
+	rebuild := func() {
+		t.Helper()
+		vm.rebuild()
+		for src := -1; src <= vm.src.Len(); src++ {
+			if got, want := vm.visible(src), slices.Index(vm.order, src); got != want {
+				t.Fatalf("item %d of order %v is at %d, want %d", src, vm.order, got, want)
+			}
+		}
+	}
 	vm.setModel(SliceModel[tableRow]{{"b", 2}, {"a", 1}, {"c", 1}})
-	vm.rebuild()
+	rebuild()
 	if vm.len() != 3 || vm.source(2) != 2 {
 		t.Fatalf("identity order = %v", vm.order)
 	}
 	vm.setSort(func(a, b tableRow) int { return a.Count - b.Count })
-	vm.rebuild()
+	rebuild()
 	if vm.source(0) != 1 || vm.source(1) != 2 { // a before c: stable
 		t.Fatalf("sorted order = %v", vm.order)
 	}
 	odd := vm.addFilter(func(r tableRow) bool { return r.Count%2 == 1 })
-	vm.rebuild()
+	rebuild()
 	if vm.len() != 2 || vm.visible(0) != -1 {
 		t.Fatalf("filtered order = %v", vm.order)
 	}
 	vm.setFilterStatus(odd, false)
 	big := vm.addFilter(func(r tableRow) bool { return r.Count > 1 })
-	vm.rebuild()
+	rebuild()
 	if vm.len() != 1 { // odd off: only big narrows
 		t.Fatalf("toggled-off filter still narrowed: %v", vm.order)
 	}
 	vm.setFilterStatus(big, true)
 	vm.setFilterStatus(odd, true)
-	vm.rebuild()
+	rebuild()
 	if vm.len() != 0 {
 		t.Fatalf("composed filters kept %d rows", vm.len())
 	}
 	vm.popFilter()
-	vm.rebuild()
+	rebuild()
 	if vm.len() != 2 || vm.at(0).Name != "a" {
 		t.Fatalf("after pop order = %v", vm.order)
 	}
 	vm.clearFilters()
 	vm.setSort(nil)
-	vm.rebuild()
+	rebuild()
 	if vm.len() != 3 || vm.at(0).Name != "b" {
 		t.Fatalf("source order not restored: %v", vm.order)
+	}
+	vm.setModel(SliceModel[tableRow]{{"d", 4}})
+	rebuild()
+	vm.setModel(nil)
+	vm.rebuild()
+	if got := vm.visible(0); got != -1 {
+		t.Fatalf("an item of a model taken away is at %d", got)
 	}
 }
 
