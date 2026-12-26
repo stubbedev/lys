@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -111,5 +112,53 @@ func TestAFlushWaitsForTheRecordsQueuedBeforeIt(t *testing.T) {
 	waittest.For(t, flushed, "the flush to return")
 	if out := written(); !strings.Contains(out, "quitting") {
 		t.Errorf("the flush returned before its record was written: %q", out)
+	}
+}
+
+type refusing struct {
+	slog.Handler
+	refusals int
+}
+
+func (r *refusing) Handle(ctx context.Context, record slog.Record) error {
+	if r.refusals > 0 {
+		r.refusals--
+		return syscall.EINVAL
+	}
+	return r.Handler.Handle(ctx, record)
+}
+
+func TestARecordTheLogRefusesIsCountedInTheNextOneWritten(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		refusals int
+		want     string
+	}{
+		{"none", 0, ""},
+		{"one record", 1, "records=1"},
+		{"a record and the count of it", 2, "records=1"},
+		{"a record, the count of it and the next record", 3, "records=2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			h := New(&refusing{Handler: slog.NewTextHandler(&out, nil), refusals: tc.refusals})
+			log := slog.New(h)
+			for _, m := range []string{"one", "two", "three"} {
+				log.Info(m)
+			}
+			h.Flush(time.Minute)
+			if tc.want == "" {
+				if strings.Contains(out.String(), "dropped") {
+					t.Errorf("a loss reported without one: %s", out.String())
+				}
+				return
+			}
+			if !strings.Contains(out.String(), tc.want) || !strings.Contains(out.String(), syscall.EINVAL.Error()) {
+				t.Errorf("want %s and %q in: %s", tc.want, syscall.EINVAL, out.String())
+			}
+			if strings.Count(out.String(), "dropped records") != 1 {
+				t.Errorf("want the loss reported once: %s", out.String())
+			}
+		})
 	}
 }

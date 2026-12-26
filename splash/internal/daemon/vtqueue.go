@@ -52,14 +52,20 @@ func (q *vtQueue) do(op func(Terminal) error) {
 	q.poke()
 }
 
-// Write queues a copy of b; it never waits and never fails.
+// Write is text for an io.Writer's user; it never fails.
 func (q *vtQueue) Write(b []byte) (int, error) {
+	q.text(b)
+	return len(b), nil
+}
+
+// text queues a copy of b to write; it never waits.
+func (q *vtQueue) text(b []byte) {
 	n := len(b)
 	q.mu.Lock()
 	if q.closed || q.bytes+n > maxPendingVTBytes || len(q.ops) >= maxPendingVTOps {
 		q.dropped++
 		q.mu.Unlock()
-		return n, nil
+		return
 	}
 	own := append([]byte(nil), b...)
 	q.bytes += n
@@ -72,7 +78,6 @@ func (q *vtQueue) Write(b []byte) (int, error) {
 	})
 	q.mu.Unlock()
 	q.poke()
-	return n, nil
 }
 
 func (q *vtQueue) poke() {

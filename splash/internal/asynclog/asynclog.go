@@ -1,7 +1,8 @@
 // Package asynclog gives a slog.Handler to code that must not wait for where
 // the log goes: /dev/kmsg blocks while the kernel console flushes, and a pipe
 // while its reader sleeps. Records go through a bounded queue to one goroutine;
-// a full queue drops records and the next one written says how many.
+// a full queue drops records, a record the log refuses is dropped too, and the
+// next one written says how many.
 package asynclog
 
 import (
@@ -23,6 +24,7 @@ type queue struct {
 	jobs    chan job
 	dropped atomic.Uint64
 	base    slog.Handler
+	refused error
 }
 
 // Handler hands records to the handler it wraps, on another goroutine.
@@ -41,17 +43,42 @@ func New(inner slog.Handler) *Handler {
 func (q *queue) run() {
 	ctx := context.Background()
 	for j := range q.jobs {
-		if n := q.dropped.Swap(0); n > 0 {
-			lost := slog.NewRecord(time.Now(), slog.LevelWarn, "the log fell behind and dropped records", 0)
-			lost.AddAttrs(slog.Uint64("records", n))
-			_ = q.base.Handle(ctx, lost)
-		}
+		q.reportDropped(ctx)
 		if j.flushed != nil {
 			close(j.flushed)
 			continue
 		}
-		_ = j.handler.Handle(ctx, j.record)
+		if err := j.handler.Handle(ctx, j.record); err != nil {
+			q.drop(1, err)
+		}
 	}
+}
+
+func (q *queue) drop(records uint64, refused error) {
+	q.dropped.Add(records)
+	q.refused = refused
+}
+
+// reportDropped writes how many records were dropped since it last did, and
+// counts them again when the log refuses that too.
+func (q *queue) reportDropped(ctx context.Context) {
+	n := q.dropped.Swap(0)
+	if n == 0 {
+		return
+	}
+	message := "the log fell behind and dropped records"
+	attrs := []slog.Attr{slog.Uint64("records", n)}
+	if q.refused != nil {
+		message = "the log failed and dropped records"
+		attrs = append(attrs, slog.Any("err", q.refused))
+	}
+	lost := slog.NewRecord(time.Now(), slog.LevelWarn, message, 0)
+	lost.AddAttrs(attrs...)
+	if err := q.base.Handle(ctx, lost); err != nil {
+		q.drop(n, err)
+		return
+	}
+	q.refused = nil
 }
 
 // Enabled asks the wrapped handler.

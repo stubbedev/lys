@@ -487,7 +487,7 @@ func (d *daemon) loop(ctx context.Context) error {
 			case e.hangup != nil:
 				d.asker.HangUp(e.hangup)
 			case e.output != nil:
-				err = d.term.output(e.output, d.details)
+				d.term.output(e.output, d.details)
 			case e.previous != nil:
 				d.previousLoaded(e.previous)
 			case e.theme != nil:
@@ -633,7 +633,8 @@ func (d *daemon) toggleDetails() error {
 		if d.details {
 			return nil
 		}
-		return d.term.clearScreen()
+		d.term.clearScreen()
+		return nil
 	}
 	if d.details {
 		d.cfg.Log.Info("showing the boot messages")

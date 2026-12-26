@@ -34,9 +34,7 @@ func TestScrollbackLines(t *testing.T) {
 	for _, tc := range tests {
 		var s Scrollback
 		for _, w := range tc.writes {
-			if n, err := s.Write([]byte(w)); n != len(w) || err != nil {
-				t.Fatalf("%s: Write = %d, %v", tc.name, n, err)
-			}
+			s.Take([]byte(w))
 		}
 		if got := s.Lines(); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: Lines = %q, want %q", tc.name, got, tc.want)
@@ -48,7 +46,7 @@ func TestScrollbackBound(t *testing.T) {
 	t.Parallel()
 	var s Scrollback
 	for i := range MaxLines + 250 {
-		fmt.Fprintf(&s, "line %d\n", i)
+		s.Take(fmt.Appendf(nil, "line %d\n", i))
 	}
 	got := s.Lines()
 	if len(got) != MaxLines {
@@ -59,7 +57,7 @@ func TestScrollbackBound(t *testing.T) {
 			t.Fatalf("line %d is %q, want %q", i, l, want)
 		}
 	}
-	fmt.Fprint(&s, strings.Repeat("x", 3*MaxLineWidth), "\n")
+	s.Take([]byte(strings.Repeat("x", 3*MaxLineWidth) + "\n"))
 	if last := s.Lines()[MaxLines-1]; len(last) != MaxLineWidth {
 		t.Errorf("a long line kept %d characters, want %d", len(last), MaxLineWidth)
 	}
@@ -68,7 +66,7 @@ func TestScrollbackBound(t *testing.T) {
 func TestScrollbackScreen(t *testing.T) {
 	t.Parallel()
 	var s Scrollback
-	fmt.Fprint(&s, "a\nb\nc\nd")
+	s.Take([]byte("a\nb\nc\nd"))
 	tests := []struct {
 		rows int
 		want string

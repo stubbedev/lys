@@ -24,15 +24,11 @@ type terminal struct {
 
 // output keeps the console's output b as boot messages, and writes it to the
 // VT while they show.
-func (t *terminal) output(b []byte, details bool) error {
-	if _, err := t.messages.Write(b); err != nil {
-		return err
+func (t *terminal) output(b []byte, details bool) {
+	t.messages.Take(b)
+	if details && t.vt != nil {
+		t.vtq.text(b)
 	}
-	if !details || t.vt == nil {
-		return nil
-	}
-	_, err := t.vtq.Write(b)
-	return err
 }
 
 // forget has the next text view show everything.
@@ -41,9 +37,8 @@ func (t *terminal) forget() {
 }
 
 // clearScreen blanks the VT, as the boot messages give way to the text view.
-func (t *terminal) clearScreen() error {
-	_, err := t.vtq.Write([]byte(console.ClearScreen))
-	return err
+func (t *terminal) clearScreen() {
+	t.vtq.text([]byte(console.ClearScreen))
 }
 
 // toGraphics puts the VT in graphics mode for the screens.

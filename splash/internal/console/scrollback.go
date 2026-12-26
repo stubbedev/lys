@@ -46,9 +46,8 @@ const (
 	csiFinalLast  = 0x7e
 )
 
-// Write takes the next of the console's output; it never fails.
-func (s *Scrollback) Write(b []byte) (int, error) {
-	n := len(b)
+// Take keeps b, the next of the console's output.
+func (s *Scrollback) Take(b []byte) {
 	if len(s.partial) > 0 {
 		b = append(s.partial, b...)
 		s.partial = nil
@@ -68,7 +67,6 @@ func (s *Scrollback) Write(b []byte) (int, error) {
 		s.put(r)
 		b = b[size:]
 	}
-	return n, nil
 }
 
 func (s *Scrollback) byte(c byte) {
