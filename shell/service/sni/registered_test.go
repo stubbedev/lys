@@ -9,6 +9,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/statusnotifier"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 func registeredIDs(items []Item) []string {
@@ -52,6 +54,34 @@ func TestRegisteredNamesAnItemThatDoesNotAnswerAndKeepsTheRest(t *testing.T) {
 	}
 	if got := registeredIDs(items); !slices.Equal(got, []string{"alpha"}) {
 		t.Errorf("beside the gone item read %v, want alpha", got)
+	}
+}
+
+func TestAnItemYetToAnswerHoldsUpNoOther(t *testing.T) {
+	bus := dbustest.Start(t)
+	a, b := startItem(t, bus, "alpha"), startItem(t, bus, "beta")
+	startExternalWatcher(t, bus, a.conn.Names()[0], b.conn.Names()[0])
+	first := freeze(t, a.conn, map[string]dbus.Variant{"Id": dbus.MakeVariant("alpha")})
+	second := freeze(t, b.conn, map[string]dbus.Variant{"Id": dbus.MakeVariant("beta")})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*liveness)
+	defer cancel()
+	var items []Item
+	var err error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		items, err = Registered(ctx, bus.Conn(t))
+	}()
+	waittest.For(t, first.asked, "read of the first item")
+	waittest.For(t, second.asked, "read of the second item while the first has not answered")
+	second.thaw()
+	first.thaw()
+	waittest.For(t, done, "read of both items")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 || items[0].ID != "alpha" || items[1].ID != "beta" {
+		t.Errorf("read %v, want alpha and beta in the order they registered", registeredIDs(items))
 	}
 }
 
