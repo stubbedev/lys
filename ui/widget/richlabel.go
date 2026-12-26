@@ -3,6 +3,7 @@ package widget
 import (
 	"math"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -65,7 +66,9 @@ type RichLabel struct {
 	lineAsc, lineDesc, advance float64
 	runes                      int
 	text                       string
-	natural                    Size
+	// rtl is text's base direction under dir.
+	rtl     bool
+	natural Size
 	// content is the arranged content box the text lays out in: the
 	// border box less the CSS border and padding.
 	content render.Rect
@@ -284,6 +287,10 @@ func (l *RichLabel) styleRestyled(old, new style.Values) {
 	}
 }
 
+// directionReads counts the texts read for their base direction; tests
+// use it to pin that a label reads its text once, not once a line.
+var directionReads atomic.Uint64
+
 // retext re-parses the markup, resolves the line's directional runs
 // over the whole text, and reshapes every styled span the runs touch.
 // The line resolves once — a bold Hebrew word and its plain Latin
@@ -305,6 +312,8 @@ func (l *RichLabel) retext() {
 	l.shapedPx = l.px()
 	line, runes := spansText(spans)
 	l.text = line
+	l.rtl = text.RTL(line, l.dir)
+	directionReads.Add(1)
 	l.runes = runes
 	l.shapeSpans(spans)
 	l.natural = Size{W: int(math.Ceil(l.advance)), H: int(math.Ceil(l.lineAsc + l.lineDesc))}
@@ -833,6 +842,18 @@ func (l *RichLabel) CharsWithin(px int) int {
 	return int(float64(px) / approxCharPx(TextFace{Font: l.faceFor(TextStyle{}), Px: l.shapedPx}))
 }
 
+// sideAlign is the alignment with start at the left and end at the right:
+// a right-to-left text starts at the right.
+func (l *RichLabel) sideAlign() render.Alignment {
+	switch {
+	case l.rtl && l.align == render.AlignStart:
+		return render.AlignEnd
+	case l.rtl && l.align == render.AlignEnd:
+		return render.AlignStart
+	}
+	return l.align
+}
+
 // lineGeom resolves the aligned line origin and the runs' shared
 // baseline, mirroring start and end for a right-to-left line. ok is
 // false when the arranged box cannot hold one line, the same guard a
@@ -842,16 +863,7 @@ func (l *RichLabel) lineGeom() (lineX float64, baseline int, ok bool) {
 	if l.content.H < lineH {
 		return 0, 0, false
 	}
-	align := l.align
-	if text.RTL(l.text, l.dir) {
-		switch align {
-		case render.AlignStart:
-			align = render.AlignEnd
-		case render.AlignEnd:
-			align = render.AlignStart
-		}
-	}
-	switch align {
+	switch l.sideAlign() {
 	case render.AlignCenter:
 		lineX = float64(l.content.X) + float64((float64(l.content.W)-l.advance)/2)
 	case render.AlignEnd:
@@ -867,17 +879,8 @@ func (l *RichLabel) lineGeom() (lineX float64, baseline int, ok bool) {
 // align individually, the block centers in the bounds.
 func (l *RichLabel) rowGeom(i int) (float64, int) {
 	line := l.lines[i]
-	align := l.align
-	if text.RTL(l.text, l.dir) {
-		switch align {
-		case render.AlignStart:
-			align = render.AlignEnd
-		case render.AlignEnd:
-			align = render.AlignStart
-		}
-	}
 	var x float64
-	switch align {
+	switch l.sideAlign() {
 	case render.AlignCenter:
 		x = float64(l.content.X) + float64((float64(l.content.W)-line.advance)/2)
 	case render.AlignEnd:

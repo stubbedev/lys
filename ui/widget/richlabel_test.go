@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/image/font/gofont/gobold"
@@ -617,5 +618,41 @@ func TestRichLabelCSSBox(t *testing.T) {
 	plain := NewRichLabel(TextFace{Font: face, Px: 14}, "Hello <b>x</b>", 0)
 	if got, want := naturalSize(rl).W, naturalSize(plain).W+80; got != want {
 		t.Errorf("padded rich label measures %d wide, want %d", got, want)
+	}
+}
+
+// A label reads its text for its base direction once a text, however many
+// lines it wraps to, and each line stands at the side it starts from.
+func TestAWrappedRichLabelReadsItsDirectionOnce(t *testing.T) {
+	face := testFace(t)
+	for _, c := range []struct {
+		name, word string
+		dir        Direction
+		right      bool
+	}{
+		{"left to right", "word ", DirectionAuto, false},
+		{"right to left", "\u05e9\u05dc\u05d5\u05dd ", DirectionAuto, true},
+		{"set right to left", "word ", DirectionRTL, true},
+	} {
+		for _, words := range []int{50, 400} {
+			before := directionReads.Load()
+			l := NewRichLabel(TextFace{Font: face, Px: richPx}, strings.Repeat(c.word, words), render.RGB(255, 255, 255))
+			l.SetWrap(true)
+			l.SetDirection(c.dir)
+			SizeWithin(l, Size{W: 150, H: 1 << 20})
+			l.Arrange(render.Rect{W: 150, H: 1 << 20})
+			if len(l.lines) < words/10 {
+				t.Fatalf("%s: %d words wrapped to %d lines", c.name, words, len(l.lines))
+			}
+			for i := range l.lines {
+				x, _ := l.rowGeom(i)
+				if right := x > 0 && x+l.lines[i].advance == 150; right != c.right {
+					t.Errorf("%s: line %d of %d starts at %v, %v wide", c.name, i, len(l.lines), x, l.lines[i].advance)
+				}
+			}
+			if got := directionReads.Load() - before; got > 3 {
+				t.Errorf("%s: %d words read for their direction %d times, want at most 3", c.name, words, got)
+			}
+		}
 	}
 }
