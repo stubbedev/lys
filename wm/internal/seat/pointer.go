@@ -55,6 +55,7 @@ type clientCursor struct {
 }
 
 type heldButton struct {
+	window       *surface.Surface
 	code, serial uint32
 }
 
@@ -64,6 +65,7 @@ type pointerState struct {
 	enterSerial uint32
 	local       fixedPoint
 	buttons     []heldButton
+	lost        []heldButton
 	cursor      clientCursor
 	framed      []*server.Client
 }
@@ -126,7 +128,8 @@ func (s *Seat) SetPointerFocus(target *surface.Surface, x, y float64) error {
 			p.framed = append(p.framed, c)
 		}
 	}
-	p.focus, p.buttons, p.local = target, p.buttons[:0], fixedAt(x, y)
+	p.loseButtons()
+	p.focus, p.local = target, fixedAt(x, y)
 	if c, pointers := s.focusPointers(); c != nil {
 		p.enterSerial = s.display.NextSerial()
 		for _, ptr := range pointers {
@@ -134,6 +137,25 @@ func (s *Seat) SetPointerFocus(target *surface.Surface, x, y float64) error {
 		}
 	}
 	return errors.Join(errs, s.listener.PointerFocusChanged(target))
+}
+
+func (p *pointerState) loseButtons() {
+	for _, b := range p.buttons {
+		if b.window != nil {
+			p.lost = append(p.lost, b)
+		}
+	}
+	p.buttons = p.buttons[:0]
+}
+
+func (p *pointerState) takeLost(code uint32) *surface.Surface {
+	i := slices.IndexFunc(p.lost, func(b heldButton) bool { return b.code == code })
+	if i < 0 {
+		return nil
+	}
+	window := p.lost[i].window
+	p.lost = slices.Delete(p.lost, i, i+1)
+	return window
 }
 
 func (p *pointerState) enter(ptr *sw.WlPointer) error {
@@ -160,8 +182,9 @@ func (s *Seat) RebasePointer(at time.Duration, x, y float64) error {
 func (s *Seat) PointerButton(at time.Duration, button uint32, pressed bool) error {
 	p := &s.pointer
 	i := slices.IndexFunc(p.buttons, func(b heldButton) bool { return b.code == button })
+	pressedOn := p.takeLost(button)
 	switch {
-	case pressed && i >= 0, !pressed && i < 0 && p.focus == nil:
+	case pressed && i >= 0, !pressed && i < 0 && (p.focus == nil || pressedOn != p.focus.Root()):
 		return nil
 	case i >= 0:
 		p.buttons = slices.Delete(p.buttons, i, i+1)
@@ -176,7 +199,7 @@ func (s *Seat) PointerButton(at time.Duration, button uint32, pressed bool) erro
 	serial := s.eventSerial(c, pressed)
 	state := sw.WlPointerButtonStateReleased
 	if pressed {
-		p.buttons = append(p.buttons, heldButton{code: button, serial: serial})
+		p.buttons = append(p.buttons, heldButton{window: p.focus.Root(), code: button, serial: serial})
 		state = sw.WlPointerButtonStatePressed
 	}
 	var errs error

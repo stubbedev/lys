@@ -165,8 +165,8 @@ func TestPointerButtonsAndAxesAllocateNothing(t *testing.T) {
 		)
 	})
 
-	const crossing = 4
-	e.sendsWithoutAllocating(c, got.count, 2*crossing, "the pointer crossing to another surface with a button going down and up", func() error {
+	const crossing, press = 3, 1
+	e.sendsWithoutAllocating(c, got.count, 2*crossing+press, "the pointer crossing to another surface with a button that went down on the first", func() error {
 		return errors.Join(
 			e.seat.SetPointerFocus(e.surf.list[1], 1, 1), e.seat.PointerButton(time.Second, evdev.BTNLeft, true), e.seat.PointerFrame(),
 			e.seat.SetPointerFocus(e.surf.list[0], 1, 1), e.seat.PointerButton(time.Second, evdev.BTNLeft, false), e.seat.PointerFrame(),

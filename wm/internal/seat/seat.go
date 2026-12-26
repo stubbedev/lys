@@ -236,9 +236,11 @@ func (s *Seat) SurfaceDestroyed(target *surface.Surface) error {
 		err = s.listener.KeyboardFocusChanged(nil)
 	}
 	if s.pointer.focus == target {
-		s.pointer.focus, s.pointer.buttons = nil, s.pointer.buttons[:0]
+		s.pointer.loseButtons()
+		s.pointer.focus = nil
 		err = errors.Join(err, s.listener.PointerFocusChanged(nil))
 	}
+	s.pointer.lost = slices.DeleteFunc(s.pointer.lost, func(b heldButton) bool { return b.window == target })
 	if tap := s.pointer.tap; tap != nil && tap.target == target {
 		tap.target = nil
 		err = errors.Join(err, s.EndPointerTap())

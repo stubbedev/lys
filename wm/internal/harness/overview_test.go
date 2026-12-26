@@ -2078,3 +2078,51 @@ func (h *Harness) withAlt(keys ...uint32) {
 	h.tap(keys...)
 	h.key(evdev.KeyLeftAlt, false)
 }
+
+func TestAButtonHeldIntoTheOverviewIsReleasedOnlyWhereItWentDown(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		to   float64
+		want []string
+	}{
+		"back over the window that saw the press": {0.25, []string{"leave red", "enter red", "button 272 0"}},
+		"over another window":                     {0.75, []string{"leave red", "enter blue"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := Start(t, overviewMode)
+			c, red, blue := colouredPair(t, h)
+			_, in := c.Seat()
+			in.Name(red.Surface, "red")
+			in.Name(blue.Surface, "blue")
+			moveTo := func(x float64) {
+				h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+					return errors.Join(b.Pointer().MoveTo(b.Outputs()[0], x, 0.5), b.Pointer().Frame())
+				})
+			}
+			moveTo(0.25)
+			h.button(true)
+			c.DispatchUntil("the press", func() bool { return slices.Contains(in.Log, "button 272 1") })
+			pressed := len(in.Log)
+			h.dispatch("overview show")
+			moveTo(tc.to)
+			h.dispatch("overview hide")
+			h.expectOverview(false)
+			moveTo(tc.to)
+			h.button(false)
+			c.Sync()
+			var got []string
+			for _, e := range in.Log[pressed:] {
+				switch f := strings.Fields(e); f[0] {
+				case "enter":
+					got = append(got, "enter "+f[1])
+				case "leave", "button":
+					got = append(got, e)
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("after the press the client saw %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
