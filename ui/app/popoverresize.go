@@ -7,7 +7,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
 	"github.com/stubbedev/lys/ui/internal/popup"
-	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -120,14 +119,15 @@ type popoverGrip struct {
 	widget.Base
 	op     *openPopover
 	resize PopoverResize
-	// outputs is the session's outputs, which bound the size.
-	outputs func() []*wlsession.Output
 	// hover is the edges under the pointer at the last hit test.
 	hover uint32
 	drag  *gripDrag
-	// endX and endY place the content at the end of a surface larger
-	// than it on that axis, against the edges a drag holds: the right
-	// one, the bottom one.
+	// held is the edges across from a drag staying in place, through the
+	// drag and past it while the content keeps released, the size the drag
+	// ended at. endX and endY are the held ones: the right one, the bottom
+	// one.
+	held       bool
+	released   widget.Size
 	endX, endY bool
 }
 
@@ -149,6 +149,22 @@ func (g *popoverGrip) dragging() uint32 {
 	return g.drag.edges
 }
 
+// holds reports whether the content stands against the edges a drag
+// held rather than by its anchor.
+func (g *popoverGrip) holds() bool { return g != nil && g.held }
+
+// letGo gives the content back to its anchor once the hold a finished
+// drag left no longer fits: the content takes another size, or the anchor
+// moved. It reports whether it did.
+func (g *popoverGrip) letGo(size widget.Size, moved bool) bool {
+	if !g.holds() || g.drag != nil || size == g.released && !moved {
+		return false
+	}
+	g.held = false
+	g.op.pop.Hold(popup.HoldNone)
+	return true
+}
+
 // align places content, size large, inside rect against the edges the
 // last drag held.
 func (g *popoverGrip) align(rect render.Rect, size widget.Size) render.Rect {
@@ -162,8 +178,8 @@ func (g *popoverGrip) align(rect render.Rect, size widget.Size) render.Rect {
 	return out
 }
 
-func newPopoverGrip(op *openPopover, resize PopoverResize, outputs func() []*wlsession.Output) *popoverGrip {
-	g := &popoverGrip{op: op, resize: resize, outputs: outputs}
+func newPopoverGrip(op *openPopover, resize PopoverResize) *popoverGrip {
+	g := &popoverGrip{op: op, resize: resize}
 	g.SetFocusOnClick(false)
 	widget.SetParents(op.keyRoot, g)
 	return g
@@ -204,7 +220,7 @@ func (g *popoverGrip) inParent(p widget.Point) widget.Point {
 // limit is the largest size a drag reaches: Max, within the largest
 // output.
 func (g *popoverGrip) limit() widget.Size {
-	bound := popoverCeiling(g.outputs(), 0, 0)
+	bound := popoverCeiling(g.op.keyRoot.outputs(), 0, 0)
 	return widget.Size{W: min(g.resize.Max.W, bound.W), H: min(g.resize.Max.H, bound.H)}
 }
 
@@ -241,6 +257,7 @@ func (g *popoverGrip) PressAt(p widget.Point) {
 	side := g.op.pop.Side()
 	hold := holdFor(side, edges)
 	g.op.pop.Hold(hold)
+	g.held = true
 	switch side {
 	case GravityTop, GravityBottom:
 		g.endX, g.endY = hold == popup.HoldEnd, side == GravityTop
@@ -261,7 +278,7 @@ func (g *popoverGrip) DragMove(p widget.Point) {
 	if l, ok := g.op.keyRoot.content.(interface{ InvalidateLayout() }); ok {
 		l.InvalidateLayout()
 	}
-	g.op.fitContent(g.outputs(), widget.SizeTransitioning(g.op.keyRoot.content))
+	g.op.fitContent(widget.SizeTransitioning(g.op.keyRoot.content))
 	g.op.pop.MarkFrame()
 }
 
@@ -277,9 +294,10 @@ func (g *popoverGrip) PressEnd() {
 	}
 	g.op.popover.Root().resizing = false
 	g.op.pop.CatchAll(false)
-	g.op.fitContent(g.outputs(), widget.SizeTransitioning(g.op.keyRoot.content))
+	g.released = g.op.keyRoot.contentSize()
+	g.op.fitContent(widget.SizeTransitioning(g.op.keyRoot.content))
 	g.op.pop.MarkFrame()
 	if g.resize.Resized != nil {
-		g.resize.Resized(g.op.contentSize(g.outputs()))
+		g.resize.Resized(g.released)
 	}
 }

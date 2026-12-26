@@ -23,13 +23,16 @@ import (
 type fakePopSurface struct {
 	destroyed, dismissed bool
 	frames               int
-	// w, h is the requested size; resizes records each Resize.
+	// w, h is the requested size; resizes records each Refit, and anchor
+	// is what the last one placed it by.
 	w, h    int
 	resizes [][2]int
+	anchor  render.Rect
 	// x, y is the placed position, side the side placed on, and holds
 	// each Hold.
 	x, y     int
 	side     Gravity
+	align    PopoverAlign
 	holds    []popup.Hold
 	catchAll bool
 	surf     wl.Surface
@@ -41,6 +44,9 @@ func (f *fakePopSurface) HostSurface() *wl.Surface { return &f.surf }
 func (f *fakePopSurface) Hold(h popup.Hold) { f.holds = append(f.holds, h) }
 func (f *fakePopSurface) Side() Gravity     { return f.side }
 func (f *fakePopSurface) CatchAll(on bool)  { f.catchAll = on }
+func (f *fakePopSurface) Placement() popup.Placement {
+	return popup.Placement{Anchor: f.anchor.Shifted(-f.x, -f.y), Side: f.side, Align: f.align}
+}
 
 func (f *fakePopSurface) Destroyed() bool            { return f.destroyed }
 func (f *fakePopSurface) EnsureUsable() error        { return nil }
@@ -49,10 +55,19 @@ func (f *fakePopSurface) MarkFrame()                 { f.frames++ }
 func (f *fakePopSurface) RequestedSize() (int, int)  { return f.w, f.h }
 func (f *fakePopSurface) Gutter() int                { return 2 }
 func (f *fakePopSurface) Position() (int, int, bool) { return f.x, f.y, true }
-func (f *fakePopSurface) Resize(w, h int) bool {
+func (f *fakePopSurface) Refit(anchor render.Rect, w, h int) bool {
 	f.resizes = append(f.resizes, [2]int{w, h})
 	f.w, f.h = w, h
+	f.stand(anchor)
 	return true
+}
+
+// stand places the surface under anchor's middle, if it has one.
+func (f *fakePopSurface) stand(anchor render.Rect) {
+	f.anchor = anchor
+	if !anchor.Empty() {
+		f.x = anchor.X + anchor.W/2 - f.w/2
+	}
 }
 
 // fakePopPainter records passes and drains its content's damage as the
@@ -60,6 +75,7 @@ func (f *fakePopSurface) Resize(w, h int) bool {
 type fakePopPainter struct {
 	root           widget.Widget
 	passes, closes int
+	shown          bool
 	err            error
 	// canFade is whether the compositor takes a content fade, and fades
 	// what it was handed.
@@ -93,7 +109,7 @@ func (f *fakePopPainter) Pass(time.Time) error            { f.passes++; return f
 func (f *fakePopPainter) Deadline() (time.Time, bool)     { return time.Time{}, false }
 func (f *fakePopPainter) TakeFrame() (uint32, bool, bool) { return 0, false, false }
 func (f *fakePopPainter) Close()                          { f.closes++ }
-func (f *fakePopPainter) Shown() bool                     { return false }
+func (f *fakePopPainter) Shown() bool                     { return f.shown }
 func (f *fakePopPainter) SetContentFade(alpha float64) bool {
 	if f.canFade {
 		f.fades = append(f.fades, alpha)
@@ -101,9 +117,12 @@ func (f *fakePopPainter) SetContentFade(alpha float64) bool {
 	return f.canFade
 }
 
+// noOutputs is the outputs of an application without a session.
+func noOutputs() []*wlsession.Output { return nil }
+
 func newLoopPopover(content widget.Widget) (*openPopover, *fakePopSurface, *fakePopPainter, *int) {
 	surf := &fakePopSurface{}
-	root := &popoverKeyRoot{onDismiss: func() {}, content: content}
+	root := &popoverKeyRoot{onDismiss: func() {}, content: content, outputs: noOutputs}
 	painter := &fakePopPainter{root: root}
 	closed := 0
 	op := &openPopover{
@@ -689,6 +708,8 @@ func TestAPopoverFollowsASizeTransitionInSteps(t *testing.T) {
 	op, surf, painter, _ := newLoopPopover(card)
 	t.Cleanup(widget.Host(card, clock))
 	surf.w, surf.h = 204, 84
+	op.at = render.Rect{X: 482, W: 40, H: 40}
+	surf.stand(op.at)
 	a := &Application{anim: anim.NewClock(time.Now), openPopovers: []*openPopover{op}}
 	a.popovers.openOrReplace(op.host, op.popover)
 	buf := make([]byte, render.Stride(600)*600)
@@ -727,9 +748,8 @@ func TestAPopoverFollowsASizeTransitionInSteps(t *testing.T) {
 			if shown != laid {
 				t.Fatalf("%s, frame %d: the card shows at %v, laid out at %v", sw.page, frames, shown, laid)
 			}
-			area := render.Rect{X: 2, Y: 2, W: surf.w - 4, H: surf.h - 4}
-			if want := anchorIn(area, widget.Size{W: laid.W, H: laid.H}, GravityBottom, PopoverCentered); laid != want {
-				t.Fatalf("%s, frame %d: the card lies at %v in a %v surface, want %v", sw.page, frames, laid, area, want)
+			if at, want := laid.X+surf.x, 502-laid.W/2; at != want || laid.Y != 2 {
+				t.Fatalf("%s, frame %d: the card lies at %v, at %d on its parent, want %d", sw.page, frames, laid, at, want)
 			}
 		}
 		if len(surf.resizes) > sw.resizes || len(surf.resizes) == 0 {
@@ -742,29 +762,5 @@ func TestAPopoverFollowsASizeTransitionInSteps(t *testing.T) {
 			t.Errorf("to %s the painter heard of a streaming size on %d of %d frames, streaming %v at rest; want it through the transition, and not at rest", sw.page, painter.streamed, frames, painter.streaming)
 		}
 		painter.streamed = 0
-	}
-}
-
-func TestAnchorInPlacesContentWhereItsOwnSizeWould(t *testing.T) {
-	area := render.Rect{X: 2, Y: 2, W: 100, H: 60}
-	size := widget.Size{W: 40, H: 20}
-	for _, c := range []struct {
-		side  Gravity
-		align PopoverAlign
-		want  render.Rect
-	}{
-		{GravityBottom, PopoverCentered, render.Rect{X: 32, Y: 2, W: 40, H: 20}},
-		{GravityBottom, PopoverStart, render.Rect{X: 2, Y: 2, W: 40, H: 20}},
-		{GravityBottom, PopoverEnd, render.Rect{X: 62, Y: 2, W: 40, H: 20}},
-		{GravityTop, PopoverCentered, render.Rect{X: 32, Y: 42, W: 40, H: 20}},
-		{GravityRight, PopoverCentered, render.Rect{X: 2, Y: 22, W: 40, H: 20}},
-		{GravityLeft, PopoverEnd, render.Rect{X: 62, Y: 42, W: 40, H: 20}},
-	} {
-		if got := anchorIn(area, size, c.side, c.align); got != c.want {
-			t.Errorf("side %d align %d: %v, want %v", c.side, c.align, got, c.want)
-		}
-	}
-	if got := anchorIn(area, widget.Size{W: 100, H: 60}, GravityTop, PopoverEnd); got != area {
-		t.Errorf("content filling the surface lies at %v, want %v", got, area)
 	}
 }

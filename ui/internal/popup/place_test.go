@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // A point anchors as a 1x1 rect the popup grows down-right of, free to
@@ -354,5 +355,51 @@ func TestAnEndAlignedPopupLinesItsContentEndUpWithTheAnchor(t *testing.T) {
 		if end := x + tc.w - 2*g; end != tc.wantEnd || y != tc.wantY {
 			t.Errorf("gravity %d, %dx%d: content ends at x=%d, top y=%d, want %d, %d", tc.gravity, tc.w, tc.h, end, y, tc.wantEnd, tc.wantY)
 		}
+	}
+}
+
+// Content stands in a larger surface where the compositor would place a
+// surface of its own size: against the anchor on the side the popup
+// opened, along it as aligned, and stopped by the room's ends, where the
+// output's edge slid the surface off its anchor.
+func TestContentStandsWhereASurfaceOfItsSizeWould(t *testing.T) {
+	room := render.Rect{X: 2, Y: 2, W: 100, H: 60}
+	size := widget.Size{W: 40, H: 20}
+	middle := render.Rect{X: 42, Y: 22, W: 20, H: 20}
+	for _, c := range []struct {
+		name string
+		at   Placement
+		want render.Rect
+	}{
+		{"below", Placement{middle, GravityBottom, AlignCenter}, render.Rect{X: 32, Y: 2, W: 40, H: 20}},
+		{"above", Placement{middle, GravityTop, AlignCenter}, render.Rect{X: 32, Y: 42, W: 40, H: 20}},
+		{"to the right", Placement{middle, GravityRight, AlignCenter}, render.Rect{X: 2, Y: 22, W: 40, H: 20}},
+		{"to the left", Placement{middle, GravityLeft, AlignCenter}, render.Rect{X: 62, Y: 22, W: 40, H: 20}},
+		{"start aligned", Placement{middle, GravityBottom, AlignStart}, render.Rect{X: 42, Y: 2, W: 40, H: 20}},
+		{"end aligned", Placement{middle, GravityBottom, AlignEnd}, render.Rect{X: 22, Y: 2, W: 40, H: 20}},
+		{"end aligned beside", Placement{middle, GravityLeft, AlignEnd}, render.Rect{X: 62, Y: 22, W: 40, H: 20}},
+		{"slid off the output's end", Placement{render.Rect{X: 85, W: 20, H: 1}, GravityBottom, AlignCenter}, render.Rect{X: 62, Y: 2, W: 40, H: 20}},
+		{"slid, with room for less", Placement{render.Rect{X: 66, W: 20, H: 1}, GravityBottom, AlignCenter}, render.Rect{X: 56, Y: 2, W: 40, H: 20}},
+		{"slid off the output's start", Placement{render.Rect{X: -20, W: 20, H: 1}, GravityTop, AlignCenter}, render.Rect{X: 2, Y: 42, W: 40, H: 20}},
+		{"slid down a side", Placement{render.Rect{Y: 70, W: 1, H: 20}, GravityRight, AlignCenter}, render.Rect{X: 2, Y: 42, W: 40, H: 20}},
+	} {
+		if got := c.at.Within(room, size); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+		if got := c.at.Within(room, widget.Size{W: room.W, H: room.H}); got != room {
+			t.Errorf("%s: content filling the surface stands at %v, want %v", c.name, got, room)
+		}
+	}
+}
+
+// A placement counts from the surface's own corner, on the side the
+// compositor chose; a point's popup grows down and right of it.
+func TestAPlacementIsInTheSurfacesCoordinates(t *testing.T) {
+	cfg := Config{AnchorRect: render.Rect{X: 300, Y: 700, W: 30, H: 30}, Gravity: GravityBottom, Align: AlignEnd}
+	if got, want := placementOf(cfg, GravityTop, 250, 600), (Placement{render.Rect{X: 50, Y: 100, W: 30, H: 30}, GravityTop, AlignEnd}); got != want {
+		t.Errorf("a rect's popup stands %+v, want %+v", got, want)
+	}
+	if got, want := placementOf(Config{X: 40, Y: 60}, GravityBottom, 38, 58), (Placement{render.Rect{X: 2, Y: 2, W: 1, H: 1}, GravityBottom, AlignStart}); got != want {
+		t.Errorf("a point's popup stands %+v, want %+v", got, want)
 	}
 }

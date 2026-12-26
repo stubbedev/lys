@@ -1400,6 +1400,21 @@ func (w *hostWindow) arrange(layout render.Rect) {
 	}
 }
 
+// settleLayout lays the tree out at the window's last drawn size, for a
+// caller about to read where a widget stands between two draws: what the
+// tree owes since the last one has moved nothing yet. The next draw
+// repaints what this moves.
+func (w *hostWindow) settleLayout() {
+	if !w.shown {
+		return
+	}
+	layout := render.Rect{W: w.lastW, H: w.lastH}
+	if w.layer != nil {
+		layout = w.layer.layoutRect(layout)
+	}
+	w.arrange(layout)
+}
+
 // moveGutter moves the content of a layer surface by move on both axes
 // into the paint gutter refit moved, the tree laid out where the content
 // stood at its new size: the region drains what that layout changed,

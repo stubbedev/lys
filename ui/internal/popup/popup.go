@@ -315,16 +315,16 @@ func (p *Popup) setGeometry(w, h int) error {
 	return p.XdgSurface.SetWindowGeometry(intconv.Clamp[int32](g), intconv.Clamp[int32](g), intconv.Clamp[int32](content.Width), intconv.Clamp[int32](content.Height))
 }
 
-// Resize re-places the popup at a new size against its original
-// anchor (xdg_popup.reposition, xdg_wm_base 3 and later): the
+// Refit re-places the popup against anchor at a new size
+// (xdg_popup.reposition, xdg_wm_base 3 and later): the
 // compositor answers with a configure carrying the new geometry, which
 // the next frame paints at. It reports false when the compositor
-// cannot reposition popups; the popup then keeps its size.
-func (p *Popup) Resize(w, h int) bool {
+// cannot reposition popups; the popup then keeps its place and size.
+func (p *Popup) Refit(anchor render.Rect, w, h int) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	cfg := p.cfg
-	cfg.Width, cfg.Height = w, h
+	cfg.AnchorRect, cfg.Width, cfg.Height = anchor, w, h
 	return p.reposition(cfg)
 }
 
@@ -377,6 +377,15 @@ func (p *Popup) Side() Gravity {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return sideOf(p.cfg, int(p.x), int(p.y), int(p.w), int(p.h))
+}
+
+// Placement is where the surface stands by its anchor.
+func (p *Popup) Placement() Placement {
+	side := p.Side()
+	x, y, _ := p.Position()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return placementOf(p.cfg, side, x, y)
 }
 
 // opposite is the vertical gravity across the anchor from g, and
@@ -435,7 +444,7 @@ func sideStep(side sideCheck, cfg Config, h, sideH int32) (sideCheck, bool) {
 	return sideChecked, false
 }
 
-// RequestedSize is the size last asked for: at open, or by Resize.
+// RequestedSize is the size last asked for: at open, or by Refit.
 func (p *Popup) RequestedSize() (int, int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -455,13 +464,17 @@ func (p *Popup) Gutter() int { return p.gutter }
 
 // HandleSurfaceConfigure completes the configure round. The first one
 // ends the pending state; the enter starts with the first frame
-// (enterIfDue).
+// (enterIfDue). The place it carries shows from the next commit on, so one
+// is owed though nothing repaints.
 func (p *Popup) HandleSurfaceConfigure(ev xdg.SurfaceConfigureEvent) {
 	p.configured = true
 	if p.XdgSurface != nil {
 		_ = p.XdgSurface.AckConfigure(ev.Serial)
 	}
 	p.dirty.Store(true)
+	if p.painter != nil {
+		p.painter.stateOwed = true
+	}
 }
 
 // enterIfDue starts the enter tween as the first frame paints, as a

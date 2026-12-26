@@ -366,6 +366,9 @@ type nodeRare struct {
 	// and motion the running one.
 	layoutMotion LayoutMotion
 	motion       *layoutMotionState
+	// layoutPlacer places the widget through its layout motion
+	// (SetLayoutPlacer).
+	layoutPlacer LayoutPlacer
 	// departingFrom is the box the widget is painting its way out of
 	// after a removal (departure.go), nil otherwise.
 	departingFrom *Box
@@ -467,6 +470,13 @@ func (n *node) motion() *layoutMotionState {
 		return nil
 	}
 	return n.rare.motion
+}
+
+func (n *node) layoutPlacer() LayoutPlacer {
+	if n.rare == nil {
+		return nil
+	}
+	return n.rare.layoutPlacer
 }
 
 func (n *node) setMotion(s *layoutMotionState) { n.rareState().motion = s }

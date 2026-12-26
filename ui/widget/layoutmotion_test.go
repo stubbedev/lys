@@ -335,3 +335,64 @@ func TestLayoutMotionRidesAnAncestorsMove(t *testing.T) {
 		}
 	})
 }
+
+// centredIn keeps a widget in the middle of a slot at every size.
+type centredIn struct{ slot render.Rect }
+
+func (c *centredIn) PlaceShown(size Size) render.Rect {
+	return render.Rect{X: c.slot.X + (c.slot.W-size.W)/2, Y: c.slot.Y, W: size.W, H: size.H}
+}
+
+// A placed widget springs its size alone: every frame it stands where its
+// placer puts that size, also as the slot moves under the motion, which
+// moves nothing at rest.
+func TestAPlacedWidgetSpringsItsSizeAlone(t *testing.T) {
+	s := newMotionScene(t)
+	w := swatch("moving")
+	placer := &centredIn{slot: render.Rect{W: 100, H: 100}}
+	SetLayoutPlacer(w, placer)
+	s.root.Append(w, false)
+	show := func(width int) {
+		s.root.Arrange(render.Rect{W: 100, H: 120})
+		w.Arrange(placer.PlaceShown(Size{W: width, H: 40}))
+		AttachAnimations(s.clock)
+		CollectDamage(s.root)
+		w.moving(w)
+	}
+	show(90)
+	if springing(w) || ShownRect(w) != w.Bounds() {
+		t.Fatalf("its first frame shows it at %v of %v, springing %v", ShownRect(w), w.Bounds(), springing(w))
+	}
+	placer.slot.X += 6
+	show(90)
+	if springing(w) || ShownRect(w) != w.Bounds() {
+		t.Errorf("moved at rest it shows at %v of %v, springing %v; want it carried", ShownRect(w), w.Bounds(), springing(w))
+	}
+	between := 0
+	show(30)
+	for range 60 {
+		s.step()
+		placer.slot.X ^= 1
+		show(30)
+		got := ShownRect(w)
+		if want := placer.PlaceShown(Size{W: got.W, H: got.H}); got != want {
+			t.Fatalf("mid-motion it shows at %v, want %v", got, want)
+		}
+		if got.W > 30 && got.W < 90 {
+			between++
+		}
+	}
+	if between == 0 || ShownRect(w) != w.Bounds() {
+		t.Errorf("%d frames between the sizes, resting at %v of %v", between, ShownRect(w), w.Bounds())
+	}
+	UnsetLayoutPlacer(w, &centredIn{})
+	if layoutPlacerOf(w) == nil {
+		t.Error("another placer ended this one's placing")
+	}
+	UnsetLayoutPlacer(w, placer)
+	if layoutPlacerOf(w) != nil {
+		t.Error("the placer still places after it ended")
+	}
+}
+
+func layoutPlacerOf(w Widget) LayoutPlacer { return nodeOf(w).layoutPlacer() }

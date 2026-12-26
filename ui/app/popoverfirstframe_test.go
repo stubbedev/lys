@@ -73,7 +73,7 @@ func newPopoverFrameRig(t *testing.T, content widget.Widget) *popoverFrameRig {
 	t.Helper()
 	r := &popoverFrameRig{t: t, now: time.Unix(1000, 0)}
 	r.surf = &configuredLater{}
-	root := &popoverKeyRoot{onDismiss: func() {}, content: content}
+	root := &popoverKeyRoot{onDismiss: func() {}, content: content, outputs: noOutputs}
 	r.painter = &framePainter{root: root, surf: r.surf}
 	r.op = &openPopover{
 		host: &fakeHost{w: 100, h: 100}, pop: r.surf, painter: r.painter,

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/repaint"
 	"github.com/stubbedev/lys/ui/internal/scale"
@@ -233,5 +234,19 @@ func TestAWatchedPopupReportsItsPasses(t *testing.T) {
 	pc.OweState()
 	if !pc.stateOwed || !pc.Owes() {
 		t.Error("state owed does not owe a pass")
+	}
+}
+
+// A configure that only moves the popup owes a commit though nothing
+// repaints: the compositor moves it with the commit that follows the
+// acknowledgement.
+func TestAPlaceAloneOwesACommit(t *testing.T) {
+	p, _ := wireFreePopup(t, surfx.KindMenu)
+	pc := p.NewPainter(wlsession.Unconnected(), nil, 0, widget.NewSpacer(40, 20), render.RGB(0, 0, 0))
+	pc.stateOwed = false
+	p.HandlePopupConfigure(xdg.PopupConfigureEvent{X: 5, Y: 6})
+	p.HandleSurfaceConfigure(xdg.SurfaceConfigureEvent{Serial: 1})
+	if !pc.stateOwed || !pc.Owes() {
+		t.Error("the popup's new place waits for its next repaint")
 	}
 }

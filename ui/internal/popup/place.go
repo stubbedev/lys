@@ -4,6 +4,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // placement is one xdg_positioner setup: the anchor rect, which point
@@ -177,6 +178,49 @@ func crossStart(align Align, at, span, extent int) int {
 		return at + span - extent
 	}
 	return at + span/2 - extent/2
+}
+
+// Placement is where a popup's surface stands by what it opened from, in
+// the surface's own coordinates.
+type Placement struct {
+	Anchor render.Rect
+	Side   Gravity
+	Align  Align
+}
+
+// placementOf is the placement of a popup placed by cfg whose surface
+// the compositor put at x, y of its parent's, on side of its anchor. A
+// point grows its popup down and right of it.
+func placementOf(cfg Config, side Gravity, x, y int) Placement {
+	if cfg.AnchorRect.Empty() {
+		return Placement{Anchor: render.Rect{X: cfg.X - x, Y: cfg.Y - y, W: 1, H: 1}, Side: GravityBottom, Align: AlignStart}
+	}
+	return Placement{Anchor: cfg.AnchorRect.Shifted(-x, -y), Side: side, Align: cfg.Align}
+}
+
+// Within is where content of size stands in room, the surface's content
+// area: where the compositor would place a surface of the content's own
+// size. It is against the anchor on the side the popup opened, along it as
+// Align says, and off that only by as much as the room ends there, which
+// for a surface the output's edge slid is the edge itself.
+func (p Placement) Within(room render.Rect, size widget.Size) render.Rect {
+	along := func(at, span, extent, start, room int) int {
+		return max(start, min(crossStart(p.Align, at, span, extent), start+room-extent))
+	}
+	out := render.Rect{X: room.X, Y: room.Y, W: size.W, H: size.H}
+	switch p.Side {
+	case GravityTop, GravityBottom:
+		out.X = along(p.Anchor.X, p.Anchor.W, size.W, room.X, room.W)
+	default:
+		out.Y = along(p.Anchor.Y, p.Anchor.H, size.H, room.Y, room.H)
+	}
+	switch p.Side {
+	case GravityTop:
+		out.Y += room.H - size.H
+	case GravityLeft:
+		out.X += room.W - size.W
+	}
+	return out
 }
 
 // Hold is the edge across a rect-anchored popup's opening axis that a

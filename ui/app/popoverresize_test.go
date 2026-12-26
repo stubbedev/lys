@@ -57,7 +57,7 @@ func newResizable(t *testing.T, side Gravity, lo, hi widget.Size) *resizable {
 	if err := resize.validate(); err != nil {
 		t.Fatal(err)
 	}
-	op.keyRoot.grip = newPopoverGrip(op, resize, func() []*wlsession.Output { return nil })
+	op.keyRoot.grip = newPopoverGrip(op, resize)
 	op.keyRoot.Arrange(render.Rect{W: 200, H: 100})
 	return r
 }

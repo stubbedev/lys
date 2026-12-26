@@ -67,6 +67,29 @@ type childMotionOrigin interface {
 	childMotionOrigin() (x, y int)
 }
 
+// LayoutPlacer places a widget whose layout motion springs its size
+// alone: a popover's card, which stands by its anchor at every size.
+type LayoutPlacer interface {
+	// PlaceShown is where the widget shows, in its tree's coordinates,
+	// while its motion shows it at size.
+	PlaceShown(size Size) render.Rect
+}
+
+// SetLayoutPlacer has p place w through its layout motion.
+func SetLayoutPlacer(w Widget, p LayoutPlacer) {
+	if n := nodeOf(w); n != nil {
+		n.rareState().layoutPlacer = p
+	}
+}
+
+// UnsetLayoutPlacer ends p's placing of w, unless another placer took
+// over.
+func UnsetLayoutPlacer(w Widget, p LayoutPlacer) {
+	if n := nodeOf(w); n != nil && n.layoutPlacer() == p {
+		n.rare.layoutPlacer = nil
+	}
+}
+
 // motionOrigin is the point n's parent lays it out from: the parent's
 // origin, or the one it names (childMotionOrigin).
 func (n *node) motionOrigin() (x, y int) {
@@ -80,14 +103,21 @@ func (n *node) motionOrigin() (x, y int) {
 	return pn.bounds.X, pn.bounds.Y
 }
 
-// fromOrigin is r in the coordinates n's parent lays it out in, and
-// toOrigin r back in the tree's.
+// fromOrigin is r in the coordinates n's layout motion runs in, those its
+// parent lays it out in, and toOrigin r back in the tree's. A placed
+// widget's motion runs over its size alone.
 func (n *node) fromOrigin(r render.Rect) render.Rect {
+	if n.layoutPlacer() != nil {
+		return render.Rect{W: r.W, H: r.H}
+	}
 	x, y := n.motionOrigin()
 	return r.Shifted(-x, -y)
 }
 
 func (n *node) toOrigin(r render.Rect) render.Rect {
+	if p := n.layoutPlacer(); p != nil {
+		return p.PlaceShown(Size{W: r.W, H: r.H})
+	}
 	x, y := n.motionOrigin()
 	return r.Shifted(x, y)
 }
@@ -144,7 +174,7 @@ func (n *node) moving(w Widget) bool {
 		comps := rectComps(start)
 		mo.spring = anim.NewSpring(n, motionSpring(m), comps[:], func(pos []float64) {
 			next := compsRect(pos)
-			n.InvalidateRect(n.toOrigin(mo.cur.Union(next)))
+			n.InvalidateRect(n.toOrigin(mo.cur).Union(n.toOrigin(next)))
 			shapeGen.Add(1)
 			mo.cur = next
 		})
