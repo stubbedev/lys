@@ -250,3 +250,37 @@ func TestAPixmapSizeWantedDuringAnItemsFirstReadReachesIt(t *testing.T) {
 		})
 	}
 }
+
+// A connection the orphan scan finds serving no item stays no item when a
+// pixmap size is wanted while the scan reads it: the scan's read ends, and
+// nothing reads the connection again as an item, reports it, or stores it.
+func TestAPixmapSizeWantedDuringTheScanReadsNoNonItemAgain(t *testing.T) {
+	bus := dbustest.Start(t)
+	other := bus.Conn(t)
+	frozen := freeze(t, other, map[string]dbus.Variant{})
+	store := NewStore()
+	failures := make(chan error, 4)
+	host, err := newHost(bus.Conn(t), store, liveness, func(err error) { failures <- err })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = host.Close() }()
+	waittest.For(t, frozen.asked, "the scan's read of the connection")
+	defer host.WantPixmapSize(22)()
+	waittest.Until(t, func() bool { return len(host.retrack) == 0 }, "the signal loop to take the new size")
+	loopDone := make(chan struct{})
+	host.onLoop(func() { close(loopDone) })
+	waittest.For(t, loopDone, "the signal loop to finish handling the new size")
+	frozen.thaw()
+	waittest.For(t, host.Synced(), "the scan to end")
+	select {
+	case <-frozen.asked:
+		t.Error("the connection was read again after the scan found no item on it")
+	case err := <-failures:
+		t.Errorf("reported %v", err)
+	case <-time.After(quietWindow):
+	}
+	if items := store.Items(); len(items) != 0 {
+		t.Errorf("the store holds %v, want no item", items)
+	}
+}

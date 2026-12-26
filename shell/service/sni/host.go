@@ -747,7 +747,9 @@ func (h *Host) read(r *read, base Item, reader itemReader) reading {
 // name or its owner left the bus after it answered: that loss is
 // handled, and nothing would forget the item again. A read that failed
 // is reported and leaves the item as it was, save for the orphan
-// scan's, which no name has to answer. An item the scan found joins the
+// scan's, which no name has to answer: a name that answered it with no
+// item is no item, and is not read again for what was asked of the
+// items meanwhile. An item the scan found joins the
 // watcher's list. An item left untracked, and not to be read again, is
 // no longer followed.
 func (h *Host) finish(res reading) {
@@ -773,7 +775,7 @@ func (h *Host) finish(res reading) {
 			h.watcher.found(res.of.reg)
 		}
 	}
-	if res.of.again != 0 {
+	if res.of.again != 0 && !(res.of.discovery && res.err != nil) {
 		h.track(key, res.of.again)
 	}
 	if _, tracked := h.owners[key]; !tracked {
