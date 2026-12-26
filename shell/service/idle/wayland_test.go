@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,8 +16,12 @@ import (
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wlr"
 )
 
 type recordingActions struct {
@@ -110,6 +117,35 @@ func secondsPolicy(t *testing.T, stages ...idlepolicy.Stage) idlepolicy.Policy {
 		p.Timeouts[stage] = idlepolicy.Timeouts{AC: timeout(t, time.Duration(i+1)*time.Second), Battery: timeout(t, time.Duration(i+1)*time.Second)}
 	}
 	return p
+}
+
+func TestClosingWithOutputsThatDoNotComeBackOnSaysSo(t *testing.T) {
+	for _, off := range []bool{true, false} {
+		t.Run(fmt.Sprintf("off %t", off), func(t *testing.T) {
+			socket := filepath.Join(sockdir.Dir(t), "wayland")
+			listener, err := net.Listen("unix", socket)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = listener.Close() })
+			display, err := wl.Connect(socket)
+			if err != nil {
+				t.Fatal(err)
+			}
+			gone := display.Context()
+			if err := gone.Close(); err != nil {
+				t.Fatal(err)
+			}
+			ended := make(chan struct{})
+			close(ended)
+			c := &Compositor{ctx: gone, display: display, ended: ended, off: off, outputs: map[uint32]*powerOutput{7: {power: wlr.NewZwlrOutputPowerV1(gone)}}}
+			logged := logtest.Capture(t)
+			c.Close()
+			if said := strings.Contains(logged.String(), "idle: closing with outputs off: idle: set output 7 power mode"); said != off {
+				t.Errorf("logged %q with the outputs off %t", logged.String(), off)
+			}
+		})
+	}
 }
 
 func TestAnIdleSessionWalksEveryStageOnTheCompositor(t *testing.T) {

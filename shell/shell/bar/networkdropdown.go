@@ -260,12 +260,16 @@ func (v *networkView) wifi() wifiControl { return v.wifiCtl }
 func (v *networkView) read(ctx context.Context) netState {
 	var s netState
 	if v.ctx.Network != nil {
-		if snap, err := v.ctx.Network.Read(ctx); err == nil {
-			s.snap = snap
+		var err error
+		if s.snap, err = v.ctx.Network.Read(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("network dropdown: %v", err)
 		}
 	}
 	if w := v.wifi(); w != nil {
-		s.aps, _ = w.AccessPoints(ctx)
+		var err error
+		if s.aps, err = w.AccessPoints(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("network dropdown: %v", err)
+		}
 		s.known = w.KnownSSIDs()
 	}
 	if v.agent != nil {

@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -49,6 +50,7 @@ func clickAt(t *testing.T, loop eventLoop, root, target widget.Widget) {
 type fakeWifiCtl struct {
 	mu        sync.Mutex
 	aps       []network.AccessPoint
+	apsErr    error
 	known     map[string]bool
 	scans     int
 	scanGate  chan struct{}
@@ -73,7 +75,7 @@ type fakeConnect struct {
 func (f *fakeWifiCtl) AccessPoints(context.Context) ([]network.AccessPoint, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return slices.Clone(f.aps), nil
+	return slices.Clone(f.aps), f.apsErr
 }
 
 func (f *fakeWifiCtl) KnownSSIDs() map[string]bool {
@@ -314,6 +316,40 @@ func TestNetworkDropdownWithoutWifi(t *testing.T) {
 	}
 	if v.active.wifiRow.Visible() || v.active.label.Text() != shelllocale.T("dropdown-network-active-connection") {
 		t.Error("wifi card shows without wifi, or the label is plural")
+	}
+}
+
+func TestTheNetworkDropdownSaysWhatItCannotRead(t *testing.T) {
+	refused := errors.New("the network manager went away")
+	ended, end := context.WithCancel(t.Context())
+	end()
+	for _, c := range []struct {
+		name            string
+		ctx             context.Context
+		snapErr, apsErr error
+		lines           int
+	}{
+		{"both read", t.Context(), nil, nil, 0},
+		{"the status cannot be read", t.Context(), refused, nil, 1},
+		{"the networks cannot be listed", t.Context(), nil, refused, 1},
+		{"neither", t.Context(), refused, refused, 2},
+		{"the dropdown closed meanwhile", ended, refused, refused, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := newTestContext(t, config.Defaults())
+			ctx.Network = &fakeNetworkSource{err: c.snapErr}
+			v := onLoopOf(ctx, func() *networkView {
+				return newNetworkView(ctx, netDeps{wifiCtl: &fakeWifiCtl{apsErr: c.apsErr, known: map[string]bool{"home": true}}})
+			})
+			logged := logtest.Capture(t)
+			s := v.read(c.ctx)
+			if got := logged.String(); strings.Count(got, "network dropdown: "+refused.Error()) != c.lines {
+				t.Errorf("logged %q, want %d lines", got, c.lines)
+			}
+			if !s.known["home"] {
+				t.Error("the saved networks were lost with what could not be read")
+			}
+		})
 	}
 }
 

@@ -17261,6 +17261,7 @@
   },
   "shell/internal/portal": {
     "imports": [
+      "lib/dbusx",
       "lib/fileuri",
       "lib/portalrequest",
       "lib/third_party/godbus"
@@ -18389,6 +18390,8 @@
       "desktop/swaytest",
       "lib/dbusx",
       "lib/logind/logindtest",
+      "lib/logtest",
+      "lib/sockdir",
       "lib/testhome",
       "lib/third_party/godbus",
       "lib/vinput",
@@ -18398,6 +18401,8 @@
       "bytes",
       "encoding/json",
       "maps",
+      "net",
+      "path/filepath",
       "runtime",
       "strconv",
       "strings",

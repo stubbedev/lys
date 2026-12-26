@@ -19,13 +19,14 @@ import (
 type fakeNetworkSource struct {
 	mu    sync.Mutex
 	snap  network.Snapshot
+	err   error
 	ticks chan struct{}
 }
 
 func (f *fakeNetworkSource) Read(context.Context) (network.Snapshot, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.snap, nil
+	return f.snap, f.err
 }
 
 func (f *fakeNetworkSource) setSnap(s network.Snapshot) {

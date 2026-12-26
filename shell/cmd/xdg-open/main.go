@@ -114,7 +114,10 @@ func configuredTerminal() (string, error) {
 // run is xdg-open with args, having said on stderr what went wrong.
 func run(args []string, stdout, stderr io.Writer, s session) status {
 	if text, ok := common(args); ok {
-		_, _ = io.WriteString(stdout, text)
+		if _, err := io.WriteString(stdout, text); err != nil {
+			_, _ = fmt.Fprintf(stderr, "xdg-open: %v\n", err)
+			return statusFailed
+		}
 		return statusOK
 	}
 	f := open(args, s)

@@ -4,9 +4,11 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -125,6 +127,24 @@ func TestAModuleThatIsNoButtonAndOwnsNoChromeIsRefused(t *testing.T) {
 	}
 	if len(row.Children()) != 0 {
 		t.Errorf("the refused module left %d widgets in the row", len(row.Children()))
+	}
+}
+
+func TestAClickOnADropdownThatDoesNotOpenIsLogged(t *testing.T) {
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Dropdowns = newDropdownRegistry(nil, ctx, ctx.Style)
+	btn := newBarButtonAround(ctx, widget.NewBox(widget.Row, 0, 0))
+	if err := mountModule(widget.NewBox(widget.Row, 0, 0), config.BarItem{Module: "clicked"}, buttonModule{btn: btn}, ctx); err != nil {
+		t.Fatal(err)
+	}
+	logged := logtest.Capture(t)
+	btn.run(config.ClickAction{}, inputPress)
+	if got := logged.String(); got != "" {
+		t.Errorf("a click bound to nothing logged %q", got)
+	}
+	btn.run(config.OpenDropdown(config.DropdownBattery), inputPress)
+	if got := logged.String(); !strings.Contains(got, `bar: clicked: dropdown "battery": `) {
+		t.Errorf("logged %q, want the module and the dropdown that did not open", got)
 	}
 }
 

@@ -63,6 +63,17 @@ func runCaptured(args []string, s session) (stdout, stderr string, code status) 
 	return out.String(), errOut.String(), code
 }
 
+type closedPipe struct{}
+
+func (closedPipe) Write([]byte) (int, error) { return 0, fs.ErrClosed }
+
+func TestACommonOptionThatCannotPrintFails(t *testing.T) {
+	var stderr bytes.Buffer
+	if code := run([]string{"--version"}, closedPipe{}, &stderr, untouched(t)); code != statusFailed || !strings.Contains(stderr.String(), fs.ErrClosed.Error()) {
+		t.Errorf("--version onto a closed output = %d, stderr %q", code, stderr.String())
+	}
+}
+
 func TestTheCommonOptionsPrintAndSucceedBeforeAnythingElse(t *testing.T) {
 	for _, c := range []struct {
 		args []string

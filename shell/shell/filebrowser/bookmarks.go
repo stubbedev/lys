@@ -50,15 +50,15 @@ func bookmarked(line, dir string) bool {
 }
 
 // addBookmark appends dir to the bookmarks file unless a line names it
-// already, which reports false. Every other line stays byte for byte.
-func addBookmark(file, dir string) (bool, error) {
+// already. Every other line stays byte for byte.
+func addBookmark(file, dir string) error {
 	lines, mode, err := bookmarkLines(file)
 	if err != nil {
-		return false, fmt.Errorf("bookmarking %s: %w", dir, err)
+		return fmt.Errorf("bookmarking %s: %w", dir, err)
 	}
 	for _, l := range lines {
 		if bookmarked(l, dir) {
-			return false, nil
+			return nil
 		}
 	}
 	if n := len(lines); n > 0 && lines[n-1] != "" && !strings.HasSuffix(lines[n-1], "\n") {
@@ -66,9 +66,9 @@ func addBookmark(file, dir string) (bool, error) {
 	}
 	lines = append(lines, fileuri.FromPath(dir)+"\n")
 	if err := writeBookmarks(file, lines, mode); err != nil {
-		return false, fmt.Errorf("bookmarking %s: %w", dir, err)
+		return fmt.Errorf("bookmarking %s: %w", dir, err)
 	}
-	return true, nil
+	return nil
 }
 
 // removeBookmark drops the lines naming dir from the bookmarks file;
@@ -104,10 +104,7 @@ func (c *Browser) bookmark(dir string) {
 	if file == "" || VirtualLocation(dir) {
 		return
 	}
-	OffLoop(c, func() error {
-		_, err := addBookmark(file, dir)
-		return err
-	}, c.bookmarksChanged)
+	OffLoop(c, func() error { return addBookmark(file, dir) }, c.bookmarksChanged)
 }
 
 // unbookmark removes dir from the GTK bookmarks off the loop.

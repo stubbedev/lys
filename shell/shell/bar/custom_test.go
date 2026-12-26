@@ -28,6 +28,14 @@ func TestParseCustomOutputPlain(t *testing.T) {
 	}
 }
 
+func TestANumberNoFloatHoldsStaysAsWritten(t *testing.T) {
+	for written, want := range map[string]any{"3": int64(3), "0.5": 0.5, "1e2": 100.0, "1e999": "1e999"} {
+		if got := parseCustomOutput(`{"n":` + written + `}`).templateContext()["n"]; got != want {
+			t.Errorf("%s = %T(%v), want %T(%v)", written, got, got, want, want)
+		}
+	}
+}
+
 func TestParseCustomOutputJSON(t *testing.T) {
 	parsed := parseCustomOutput(`{"text":"Hello","alt":"muted","percentage":150,"tooltip":"tip","class":"warn","state":"on","n":3,"output":"ignored"}`)
 	if *parsed.text != "Hello" || *parsed.alt != "muted" || *parsed.tooltip != "tip" || !slices.Equal(parsed.class, []string{"warn"}) {

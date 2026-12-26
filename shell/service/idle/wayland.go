@@ -3,6 +3,7 @@ package idle
 import (
 	"errors"
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
@@ -164,7 +165,9 @@ func (c *Compositor) Err() error {
 func (c *Compositor) Close() {
 	c.mu.Lock()
 	if c.off {
-		_ = c.setModeLocked(wlr.ZwlrOutputPowerV1ModeOn)
+		if err := c.setModeLocked(wlr.ZwlrOutputPowerV1ModeOn); err != nil {
+			log.Printf("idle: closing with outputs off: %v", err)
+		}
 		c.off = false
 	}
 	c.closing = true

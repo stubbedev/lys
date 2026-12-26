@@ -551,7 +551,9 @@ func mountModule(row *widget.Box, item config.BarItem, module Module, ctx Module
 		case action.Kind == config.ClickDropdown && ctx.Dropdowns != nil:
 			// Dropdown bindings anchor to this module's own button; the
 			// registry toggles the popover on the connector's host.
-			_ = ctx.Dropdowns.open(ctx.Connector, action.Dropdown, btn, openedByAnchor)
+			if err := ctx.Dropdowns.open(ctx.Connector, action.Dropdown, btn, openedByAnchor); err != nil {
+				log.Printf("bar: %s: dropdown %q: %v", item.Module, action.Dropdown, err)
+			}
 		case handler != nil:
 			handler.RunAction(action)
 		default:

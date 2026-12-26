@@ -119,15 +119,18 @@ func applyReserved(p *parsedOutput, m map[string]any) {
 }
 
 // jsonValue maps decoded JSON onto template values: numbers become
-// integers when they have no fraction or exponent and are in range.
+// integers when they have no fraction or exponent and are in range, else
+// floats; one no float holds stays as written.
 func jsonValue(v any) any {
 	switch x := v.(type) {
 	case json.Number:
 		if i, err := x.Int64(); err == nil {
 			return i
 		}
-		f, _ := x.Float64()
-		return f
+		if f, err := x.Float64(); err == nil {
+			return f
+		}
+		return x.String()
 	case map[string]any:
 		for k, item := range x {
 			x[k] = jsonValue(item)

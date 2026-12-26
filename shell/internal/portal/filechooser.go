@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -64,7 +65,10 @@ func OpenFile(ctx context.Context, conn *dbus.Conn, title string, filters ...Fil
 	if err := resp.Err(); err != nil {
 		return "", fmt.Errorf("portal %s: %w", method, err)
 	}
-	uris, _ := resp.Results["uris"].Value().([]string)
+	uris, _, err := dbusx.Entry[[]string](resp.Results, "uris")
+	if err != nil {
+		return "", fmt.Errorf("portal %s: %w", method, err)
+	}
 	if len(uris) == 0 {
 		return "", errors.New("portal: OpenFile returned no file")
 	}
