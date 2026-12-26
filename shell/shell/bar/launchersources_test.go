@@ -76,6 +76,7 @@ type fakeWifiDevice struct {
 func (f *fakeWifiDevice) AccessPoints(context.Context) ([]network.AccessPoint, error) {
 	return f.aps, nil
 }
+
 func (f *fakeWifiDevice) ActiveSSID(context.Context) (string, error) { return f.active, f.activeErr }
 func (f *fakeWifiDevice) KnownSSIDs() map[string]bool                { return f.known }
 func (f *fakeWifiDevice) ConnectAndWait(_ context.Context, ap dbus.ObjectPath, password string, _ func(network.DeviceState)) error {
