@@ -1,9 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -226,15 +229,23 @@ func TestAWatchOfAnUnreadableDirectoryFails(t *testing.T) {
 	}
 }
 
-// Events dropped may have been anything: a change. Any other error is none.
+// Events dropped may have been anything: a change. Any other error is none,
+// and is logged.
 func TestLostEventsAreAChange(t *testing.T) {
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	for err, want := range map[error]bool{
 		fsd.ErrOverflow:                            true,
 		&fsd.DroppedErrorsError{Count: 2}:          false,
 		errors.Join(errors.New("x"), os.ErrClosed): false,
 	} {
+		logged.Reset()
 		if got := lost(err); got != want {
 			t.Errorf("lost(%v) = %t, want %t", err, got, want)
+		}
+		if said := strings.Contains(logged.String(), err.Error()); said == want {
+			t.Errorf("lost(%v) logged %q", err, logged.String())
 		}
 	}
 }
