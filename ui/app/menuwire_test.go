@@ -369,6 +369,48 @@ func TestAnOpenPopoverFollowsItsAnchorInTheWindow(t *testing.T) {
 	}
 }
 
+// An open popover takes a new cap on its size at once, wider and
+// narrower, and grows no further than its content asks for; the cap it has
+// asks the compositor for nothing.
+func TestAnOpenPopoverTakesANewMaxSize(t *testing.T) {
+	root, content := widget.NewSpacer(400, 40), widget.NewLabel(widget.TextFace{Font: goFace(t), Px: 14}, "text that wraps where it is capped, and takes one line where it is not", 0)
+	content.SetWrap(true)
+	s := newPopupScreen(t, popupScreenConfig{width: 900, window: image.Pt(200, 100), content: root, size: widget.Size{W: 400, H: 40}})
+	var pop *app.Popover
+	var err error
+	s.on(func() {
+		pop, err = s.a.OpenPopover(s.win, app.PopoverConfig{Anchor: root, Content: content, Dismissal: app.PopoverSticky, MaxWidth: 120})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	width := func() int { return s.open()[0].geometry.Dx() }
+	var asked int
+	s.on(func() { asked = widget.MeasureAsChild(content, widget.Row, widget.Unknown).Nat })
+	if asked <= 200 {
+		t.Fatalf("the text asks for %d, too little to be capped", asked)
+	}
+	s.until(t, "the popover to open", func() bool { return s.shown(1) })
+	if got := width(); got != 120 {
+		t.Fatalf("it opened %d wide, want its MaxWidth", got)
+	}
+	for _, step := range []struct{ cap, want int }{{200, 200}, {80, 80}, {asked + 100, asked}} {
+		s.on(func() { pop.SetMaxSize(widget.Size{W: step.cap}) })
+		s.until(t, fmt.Sprintf("the popover to be %d wide", step.want), func() bool { return width() == step.want })
+	}
+	s.on(func() {
+		pop.SetMaxSize(widget.Size{W: asked + 100})
+		if widget.LayoutPending(content) {
+			t.Error("the cap it has lays the popover out again")
+		}
+		pop.Close()
+		pop.SetMaxSize(widget.Size{W: 50})
+		if widget.LayoutPending(content) {
+			t.Error("a closed popover takes a new cap")
+		}
+	})
+}
+
 const (
 	menuMargin = 7
 	menuSheet  = "popover { margin: 7px 3px 9px 11px; border: 2px solid red; padding: 5px; box-shadow: 0 4px 24px black; }"

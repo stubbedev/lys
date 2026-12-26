@@ -394,11 +394,18 @@ func (r *dropdownRegistry) reconfigure(ctx ModuleContext) {
 			panels[name] = inst.panel
 		}
 	}
+	open := make(map[*app.Popover]widget.Size, len(r.openPop))
+	for connector, pop := range r.openPop {
+		open[pop] = dropdownCeiling(dropdownRoom(r.openName[connector], ctx.Config, r.mon[connector]))
+	}
 	r.mu.Unlock()
 	if !stale {
 		for name, panel := range panels {
 			w, h, _ := dropdownDims(name, ctx.Config)
 			panel.setSize(w, h)
+		}
+		for pop, ceiling := range open {
+			pop.SetMaxSize(ceiling)
 		}
 		return
 	}
@@ -628,8 +635,7 @@ func (r *dropdownRegistry) popup(connector string, name config.Dropdown, anchor 
 	if panel != nil && mon.H > 0 {
 		panel.clamp(mon.H)
 	}
-	w, _, _ := dropdownDims(name, r.cfg)
-	cfg := dropdownPopover(r.cfg, bound, content, widget.Size{W: w, H: mon.H})
+	cfg := dropdownPopover(r.cfg, bound, content, dropdownRoom(name, r.cfg, mon))
 	hold := barview.LabelFollows
 	if r.cfg.Bar.DropdownFreezeLabel {
 		hold = barview.LabelFrozen
@@ -768,7 +774,7 @@ func dropdownFocus(content widget.Widget, fromKeyboard bool) widget.Widget {
 
 // dropdownPopover declares a dropdown's popover, its card playing its own motion (animations.dropdown)
 // rather than the menus': opening away from the bar's edge, clamped to the
-// monitor less 100 (room.H, the monitor's height), as wide as its
+// monitor less its margin (room.H, the monitor's height), as wide as its
 // configured width at most (room.W, when set),
 // closing on a click elsewhere without taking the keyboard from the
 // focused window, or with dropdown-autohide off staying open. The width
@@ -791,13 +797,22 @@ func dropdownPopover(cfg *config.Config, anchor widget.Boundser, content widget.
 	if cfg.Bar.DropdownAutohide {
 		pc.Dismissal = app.PopoverClickAway
 	}
-	if room.H > 0 {
-		pc.MaxHeight = room.H - 100
-	}
-	if room.W > 0 {
-		pc.MaxWidth = room.W
-	}
+	ceiling := dropdownCeiling(room)
+	pc.MaxWidth, pc.MaxHeight = ceiling.W, ceiling.H
 	return pc
+}
+
+// dropdownRoom is the room name's dropdown has on a monitor mon large:
+// its configured width, when it has one, and the monitor's height.
+func dropdownRoom(name config.Dropdown, cfg *config.Config, mon widget.Size) widget.Size {
+	w, _, _ := dropdownDims(name, cfg)
+	return widget.Size{W: w, H: mon.H}
+}
+
+// dropdownCeiling is the largest a dropdown's popover grows in room, zero
+// where nothing caps it: the monitor's height keeps a margin.
+func dropdownCeiling(room widget.Size) widget.Size {
+	return widget.Size{W: room.W, H: max(0, room.H-panelMonitorMargin)}
 }
 
 // dropdownExit runs whatever closes the popover: the card plays its

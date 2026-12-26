@@ -247,6 +247,42 @@ func TestHeadlessADropdownStopsAtTheOutputsEdge(t *testing.T) {
 	}
 }
 
+// A size set in the config reaches the dropdown that is open: its card takes
+// the new width and height where it stands, wider and narrower, centred
+// under its icon.
+func TestHeadlessAnOpenDropdownTakesItsNewSize(t *testing.T) {
+	clock := config.BarItem{Module: config.ModuleClock}
+	cfg := config.Defaults()
+	s := newCardScreen(t, cfg, config.BarLayout{Monitor: "*", Center: []config.BarItem{clock}})
+	btn := s.h.buttons(1)[0]
+	reg := s.h.rt.ctx.Dropdowns
+	var pop *app.Popover
+	var err error
+	doOn(s.h.app, func() { pop, err = reg.popup(s.h.output.Name, config.DropdownCalendar, btn, openedByAnchor) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	gap := widget.PopoverGap()
+	opened := s.settled("the calendar opened", btn, gap)
+	for _, by := range []int{160, 40, 90} {
+		want := opened.W + by
+		width := config.Px(float32(want))
+		resized := *s.h.rt.ctx.Config
+		resized.Dropdowns.Calendar.Width = &width
+		doOn(s.h.app, func() { reg.setConfig(&resized) })
+		wltest.Eventually(t, fmt.Sprintf("the card growing to %d", want), func() error {
+			if card := cardInk(s.shot()); card.W != want {
+				return fmt.Errorf("the card is %d wide", card.W)
+			}
+			return nil
+		})
+		s.settled(fmt.Sprintf("the calendar %d wide", want), btn, gap)
+	}
+	if pop.Closed() {
+		t.Error("the new size closed the dropdown")
+	}
+}
+
 // All mail read with the mail dropdown open: it narrows, its neighbours
 // may move, and the icon, which hide-when-zero hides, stays until the
 // dropdown closes, which rests centred under it.

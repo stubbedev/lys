@@ -227,6 +227,8 @@ type Popover struct {
 	closeFn func()
 	// focus moves the open popover's keyboard focus (loop only).
 	focus func(w widget.Widget) error
+	// keyRoot holds the content and its ceilings (loop only).
+	keyRoot *popoverKeyRoot
 
 	// host is the window the popover (or its root) opened over, pop its
 	// surface, teardown its no-tween close; parent and children link a
@@ -337,6 +339,17 @@ func (p *Popover) SetFocus(w widget.Widget) error {
 		p.settleKeys(w)
 	}
 	return nil
+}
+
+// SetMaxSize caps the open popover's content at size in the stead of its
+// MaxWidth and MaxHeight, zero as in those, and fits the popover to what
+// the content takes within it. It does nothing to a closed one. Loop
+// goroutine only.
+func (p *Popover) SetMaxSize(size widget.Size) {
+	if p == nil || p.keyRoot == nil || p.Closed() || size == (widget.Size{W: p.keyRoot.maxW, H: p.keyRoot.maxH}) {
+		return
+	}
+	p.keyRoot.setCeiling(size)
 }
 
 // Dismiss closes the popover programmatically, through its Exit if it
@@ -472,7 +485,7 @@ type popoverKeyRoot struct {
 	content   widget.Widget
 	// maxW and maxH cap the content at (re)fit: the open's ceilings
 	// (popoverCeiling; zero is the default), then the size a resize
-	// drag asked for.
+	// drag asked for, or what SetMaxSize gives.
 	maxW, maxH int
 	// fireAccel fires the application's accelerators for one raw key,
 	// reporting whether one fired.
@@ -505,6 +518,14 @@ func (r *popoverKeyRoot) Measure(axis widget.Axis, forSize int) widget.Sizes {
 // ceiling is the largest size the content takes.
 func (r *popoverKeyRoot) ceiling() widget.Size {
 	return popoverCeiling(r.outputs(), r.maxW, r.maxH)
+}
+
+// setCeiling caps the content at size and has it laid out within it.
+func (r *popoverKeyRoot) setCeiling(size widget.Size) {
+	r.maxW, r.maxH = size.W, size.H
+	if l, ok := r.content.(interface{ InvalidateLayout() }); ok {
+		l.InvalidateLayout()
+	}
 }
 
 // contentSize is the size the popover's content takes within its ceiling:
@@ -795,6 +816,7 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 			return a.accels.fire(nil, sym, mods)
 		},
 	}
+	p.keyRoot = keyRoot
 
 	pcfg := popup.Config{
 		AnchorRect: anchor,

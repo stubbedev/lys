@@ -273,11 +273,8 @@ func (g *popoverGrip) DragMove(p widget.Point) {
 		return
 	}
 	size := dragSize(g.drag.edges, g.drag.from, g.inParent(p), g.drag.start, g.resize.Min, g.limit())
-	g.op.keyRoot.maxW, g.op.keyRoot.maxH = size.W, size.H
+	g.op.keyRoot.setCeiling(size)
 	g.resize.Resizing(size)
-	if l, ok := g.op.keyRoot.content.(interface{ InvalidateLayout() }); ok {
-		l.InvalidateLayout()
-	}
 	g.op.fitContent(widget.SizeTransitioning(g.op.keyRoot.content))
 	g.op.pop.MarkFrame()
 }
