@@ -364,7 +364,11 @@ func (s State) MoveDirection(on Target, d Direction, policy CollapsePolicy, step
 	if err != nil || w == nil {
 		return s, err
 	}
-	if id, ok, _ := s.windowOf(on); ok && w.floatingIndex(id) >= 0 {
+	id, ok, err := s.windowOf(on)
+	if err != nil {
+		return s, err
+	}
+	if ok && w.floatingIndex(id) >= 0 {
 		return s.stepFloating(on, w, id, d, step)
 	}
 	if w, err = s.treeOf(on); err != nil || w == nil {
