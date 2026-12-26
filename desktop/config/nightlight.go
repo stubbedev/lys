@@ -259,7 +259,5 @@ func (h NightlightHours) MarshalConfig() any {
 }
 
 func (NightlightHours) configSchema(g *schemaGen) Schema {
-	s := g.structSchema(typeOf[nightlightHoursFields]())
-	s["description"] = typeDoc(typeOf[NightlightHours]())
-	return s
+	return g.structSchema(typeOf[nightlightHoursFields]()).described(typeDoc(typeOf[NightlightHours]()))
 }

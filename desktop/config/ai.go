@@ -142,7 +142,7 @@ func (l AIProviderList) MarshalConfig() any {
 
 // configSchema documents the registry as an object keyed by provider id.
 func (AIProviderList) configSchema(g *schemaGen) Schema {
-	return Schema{"type": "object", "additionalProperties": g.subschema(reflect.TypeFor[LauncherAIProvider]())}
+	return Schema{Type: SchemaObject, AdditionalProperties: new(g.subschema(reflect.TypeFor[LauncherAIProvider]()))}
 }
 
 // aiProviderDecode is LauncherAIProvider without its methods, for decoding

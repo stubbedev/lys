@@ -253,9 +253,9 @@ func (t IdleTimeout) MarshalConfig() any {
 
 func (IdleTimeout) configSchema(*schemaGen) Schema {
 	return Schema{
-		"description": typeDoc(typeOf[IdleTimeout]()),
-		"type":        "string",
-		"pattern":     `^(never|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`,
+		Description: typeDoc(typeOf[IdleTimeout]()),
+		Type:        SchemaString,
+		Pattern:     `^(never|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`,
 	}
 }
 

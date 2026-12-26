@@ -200,10 +200,10 @@ func placeholdersOf(holder reflect.Type, f fieldInfo) []Placeholder {
 // a placeholder in the schema.
 type Describe func(key string) string
 
-func placeholderSchema(ps []Placeholder, describe Describe) []any {
-	out := make([]any, len(ps))
+func placeholderSchema(ps []Placeholder, describe Describe) []SchemaPlaceholder {
+	out := make([]SchemaPlaceholder, len(ps))
 	for i, p := range ps {
-		out[i] = Schema{"name": p.Name, "token": p.Token, "sample": p.Sample, "description": describe(p.Key)}
+		out[i] = SchemaPlaceholder{Name: p.Name, Token: p.Token, Sample: p.Sample, Description: describe(p.Key)}
 	}
 	return out
 }

@@ -194,10 +194,10 @@ func schemaRange(t reflect.Type, lo, hi float64) (float64, float64) {
 		return lo, hi
 	}
 	s := newSchemaGen().plainSchema(t)
-	if v, ok := asFloat(s["minimum"]); ok {
+	if v, ok := asFloat(s.Minimum); ok {
 		lo = max(lo, v)
 	}
-	if v, ok := asFloat(s["maximum"]); ok {
+	if v, ok := asFloat(s.Maximum); ok {
 		hi = min(hi, v)
 	}
 	return lo, hi
@@ -206,19 +206,19 @@ func schemaRange(t reflect.Type, lo, hi float64) (float64, float64) {
 // encodesAsBool reports whether t's schema is a boolean: its value is a
 // switch.
 func encodesAsBool(t reflect.Type) bool {
-	return newSchemaGen().plainSchema(t)["type"] == "boolean"
+	return newSchemaGen().plainSchema(t).isOnly(SchemaBoolean)
 }
 
 // encodesAsInteger reports whether t's schema is an integer: a
 // validated struct leaf that serializes as a whole number.
 func encodesAsInteger(t reflect.Type) bool {
-	return newSchemaGen().plainSchema(t)["type"] == "integer"
+	return newSchemaGen().plainSchema(t).isOnly(SchemaInteger)
 }
 
 // encodesAsString reports whether t's schema is a plain string: every
 // value serializes as one.
 func encodesAsString(t reflect.Type) bool {
-	return newSchemaGen().plainSchema(t)["type"] == "string"
+	return newSchemaGen().plainSchema(t).isOnly(SchemaString)
 }
 
 // EnumLabelKey is the Fluent key labeling one enum value:

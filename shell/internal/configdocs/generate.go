@@ -83,6 +83,5 @@ func indexPage(sections []config.DocSection) string {
 
 // hook is the description's first paragraph.
 func hook(sec config.DocSection) string {
-	desc, _ := sec.Schema["description"].(string)
-	return summaryLine(desc)
+	return summaryLine(sec.Schema.Description)
 }

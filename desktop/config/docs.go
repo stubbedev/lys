@@ -73,7 +73,7 @@ type DocSection struct {
 	ArrayEntry bool
 	Groups     []DocGroup
 	// Schema is schema_for! of the section's type: description,
-	// properties (see PropertyOrder), and its own $defs.
+	// properties, and its own $defs.
 	Schema Schema
 	// Required are the fields without a default, in declaration order.
 	Required []string
@@ -208,10 +208,8 @@ func DocSections(describe Describe) []DocSection {
 		}
 		schema := sectionSchema(v, defaults, describe)
 		sec := DocSection{Name: sp.name, LayoutID: sp.layout, ArrayEntry: sp.array, Groups: sp.groups, Schema: schema}
-		props, _ := schema["properties"].(Schema)
-		for _, f := range fieldsOf(v.Type()) {
-			prop, _ := props[f.key].(Schema)
-			if _, has := prop["default"]; !has {
+		for i, f := range fieldsOf(v.Type()) {
+			if schema.Properties[i].Default == nil {
 				sec.Required = append(sec.Required, f.key)
 				continue
 			}
@@ -236,17 +234,7 @@ func sectionSchema(v reflect.Value, defaults map[reflect.Type]reflect.Value, des
 		describe: describe,
 		defaults: defaults,
 	}
-	schema := g.structSchema(v.Type())
-	schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
-	schema["title"] = schemaName(v.Type())
-	if len(g.defs) > 0 {
-		defs := Schema{}
-		for k, d := range g.defs {
-			defs[k] = d
-		}
-		schema["$defs"] = defs
-	}
-	return schema
+	return g.document(v.Type())
 }
 
 // DefaultsYAML is the page's defaults block: each default as the

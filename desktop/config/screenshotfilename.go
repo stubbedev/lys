@@ -117,5 +117,5 @@ func (f *ScreenshotFilename) UnmarshalConfig(v any) error {
 func (f ScreenshotFilename) MarshalConfig() any { return f.src }
 
 func (ScreenshotFilename) configSchema(*schemaGen) Schema {
-	return Schema{"type": "string", "format": "screenshot-filename", "description": "A strftime pattern (`Screenshot_%Y-%m-%d.png`) that may hold `" + ScreenshotCounter + "` once, which numbers the files 1, 2, 3 and on."}
+	return Schema{Type: SchemaString, Format: "screenshot-filename", Description: "A strftime pattern (`Screenshot_%Y-%m-%d.png`) that may hold `" + ScreenshotCounter + "` once, which numbers the files 1, 2, 3 and on."}
 }

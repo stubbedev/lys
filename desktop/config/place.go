@@ -97,16 +97,15 @@ func (p *Place) UnmarshalConfig(v any) error {
 func (p Place) MarshalConfig() any { return placeValue(p.place) }
 
 func (Place) configSchema(g *schemaGen) Schema {
-	s := copySchema(g.structSchema(typeOf[placeFields]()))
-	props, _ := s["properties"].(map[string]any)
-	for key, bound := range map[string]float64{"latitude": 90, "longitude": 180} {
-		prop, _ := props[key].(Schema)
-		prop = copySchema(prop)
-		prop["minimum"], prop["maximum"] = -bound, bound
-		props[key] = prop
+	s := g.structSchema(typeOf[placeFields]())
+	bounds := map[string]float64{"latitude": 90, "longitude": 180}
+	for i := range s.Properties {
+		p := &s.Properties[i]
+		if bound, ok := bounds[p.Name]; ok {
+			p.Minimum, p.Maximum = -bound, bound
+		}
 	}
-	s["description"] = typeDoc(typeOf[Place]())
-	return s
+	return s.described(typeDoc(typeOf[Place]()))
 }
 
 // AutoPlace is the system time zone's place, or a pinned Place.
@@ -148,9 +147,9 @@ func (a AutoPlace) MarshalConfig() any {
 
 func (AutoPlace) configSchema(g *schemaGen) Schema {
 	return Schema{
-		"description": typeDoc(typeOf[AutoPlace]()),
-		"oneOf": []any{
-			Schema{"const": Automatic, "type": "string", "description": "Follow the place of the system time zone."},
+		Description: typeDoc(typeOf[AutoPlace]()),
+		OneOf: []Schema{
+			{Const: Automatic, Type: SchemaString, Description: "Follow the place of the system time zone."},
 			g.subschema(typeOf[Place]()),
 		},
 	}

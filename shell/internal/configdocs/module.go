@@ -1,6 +1,7 @@
 package configdocs
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"strconv"
@@ -31,10 +32,7 @@ func modulePage(sec config.DocSection, known map[string]bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "---\ntitle: %s\noutline: [2, 3]\n---\n\n# %s\n\n", sec.Name, sec.Name)
 	b.WriteString("<div v-pre>\n\n")
-	description := sec.Name
-	if d, ok := sec.Schema["description"].(string); ok {
-		description = d
-	}
+	description := cmp.Or(sec.Schema.Description, sec.Name)
 	b.WriteString(rehostHeadings(strings.TrimSpace(description), pageH1Depth))
 	b.WriteByte('\n')
 	if id := sec.LayoutID; id != "" {
@@ -51,51 +49,25 @@ func modulePage(sec config.DocSection, known map[string]bool) string {
 }
 
 func collectFields(schema config.Schema, known map[string]bool) []field {
-	props, _ := schema["properties"].(config.Schema)
-	var out []field
-	for _, name := range config.PropertyOrder(props) {
-		prop, _ := props[name].(config.Schema)
-		desc, _ := prop["description"].(string)
-		def, has := prop["default"]
-		out = append(out, field{
-			name:        name,
-			description: desc,
-			defaultCell: defaultCell(def, has),
-			typeCell:    typeCell(prop, known),
-			refType:     refTypeName(prop),
-		})
+	out := make([]field, len(schema.Properties))
+	for i, prop := range schema.Properties {
+		out[i] = field{
+			name:        prop.Name,
+			description: prop.Description,
+			defaultCell: defaultCell(prop.Default),
+			typeCell:    typeCell(prop.Schema, known),
+			refType:     prop.RefName(),
+		}
 	}
 	return out
 }
 
-// refTypeName is the referenced type: $ref, else allOf[0].$ref.
-func refTypeName(prop config.Schema) string {
-	if ref, ok := prop["$ref"].(string); ok {
-		return refTail(ref)
-	}
-	if all, ok := prop["allOf"].([]any); ok && len(all) > 0 {
-		if first, ok := all[0].(config.Schema); ok {
-			if ref, ok := first["$ref"].(string); ok {
-				return refTail(ref)
-			}
-		}
-	}
-	return ""
-}
-
-func refTail(ref string) string {
-	if _, tail, ok := strings.CutLast(ref, "/"); ok {
-		return tail
-	}
-	return ref
-}
-
 // defaultCell is a field's Default column.
-func defaultCell(v any, has bool) string {
-	if !has {
+func defaultCell(def *config.SchemaDefault) string {
+	if def == nil {
 		return "required"
 	}
-	switch t := v.(type) {
+	switch t := def.Value.(type) {
 	case string:
 		return "`\"" + t + "\"`"
 	case bool:
@@ -113,21 +85,15 @@ func defaultCell(v any, has bool) string {
 			return "`[]`"
 		}
 		return "`[...]`"
-	case config.Schema:
-		n := 0
-		for k := range t {
-			if !strings.HasPrefix(k, "\x00") {
-				n++
-			}
-		}
-		if n == 0 {
+	case map[string]any:
+		if len(t) == 0 {
 			return "`{}`"
 		}
 		return "`{...}`"
 	case nil:
 		return "`null`"
 	}
-	return "`" + config.JSONText(v) + "`"
+	return "`" + config.JSONText(def.Value) + "`"
 }
 
 // formatNumber prints a float without exponent or ".0": a value that
@@ -143,19 +109,17 @@ func formatNumber(f float64) string {
 
 // typeCell is a field's Type column.
 func typeCell(prop config.Schema, known map[string]bool) string {
-	if name := refTypeName(prop); name != "" {
+	if name := prop.RefName(); name != "" {
 		return typeLink(name, known)
 	}
-	schemaType, ok := prop["type"].(string)
-	if !ok {
-		schemaType = "unknown"
+	name := primitiveName(prop.Type, prop.Format)
+	if prop.Nullable {
+		return orNull(name)
 	}
-	format, _ := prop["format"].(string)
-	if p, ok := primitiveName(schemaType, format); ok {
-		return p
-	}
-	return schemaType
+	return name
 }
+
+func orNull(name string) string { return name + " or null" }
 
 // typeLink is a type name, linked to the types page when it is known.
 func typeLink(name string, known map[string]bool) string {
@@ -166,7 +130,7 @@ func typeLink(name string, known map[string]bool) string {
 		return "array of " + typeLink(inner, known)
 	}
 	if inner, ok := strings.CutPrefix(name, "Nullable_"); ok {
-		return typeLink(inner, known) + " or null"
+		return orNull(typeLink(inner, known))
 	}
 	if inner, ok := strings.CutPrefix(name, "Map_of_"); ok {
 		return "map of " + typeLink(inner, known)
@@ -178,42 +142,34 @@ func typeLink(name string, known map[string]bool) string {
 }
 
 // primitiveName is the display name of a JSON Schema type and format.
-func primitiveName(schemaType, format string) (string, bool) {
+func primitiveName(schemaType config.SchemaType, format string) string {
 	switch schemaType {
-	case "boolean":
-		return "bool", true
-	case "string":
-		return "string", true
-	case "integer":
+	case config.SchemaBoolean:
+		return "bool"
+	case config.SchemaInteger:
 		switch format {
 		case "uint32":
-			return "u32", true
+			return "u32"
 		case "int32":
-			return "i32", true
+			return "i32"
 		case "uint64":
-			return "u64", true
+			return "u64"
 		case "int64":
-			return "i64", true
+			return "i64"
 		case "uint":
-			return "usize", true
+			return "usize"
 		case "int":
-			return "isize", true
+			return "isize"
 		}
-		return "integer", true
-	case "number":
+	case config.SchemaNumber:
 		switch format {
 		case "float":
-			return "f32", true
+			return "f32"
 		case "double":
-			return "f64", true
+			return "f64"
 		}
-		return "number", true
-	case "array":
-		return "array", true
-	case "object":
-		return "object", true
 	}
-	return "", false
+	return string(schemaType)
 }
 
 // primitiveAlias is the display name of a primitive $defs name.
@@ -287,8 +243,7 @@ func renderGroup(b *strings.Builder, g config.DocGroup, fields []field) {
 
 // renderDefaults is the page's default configuration block.
 func renderDefaults(b *strings.Builder, sec config.DocSection) {
-	props, _ := sec.Schema["properties"].(config.Schema)
-	if len(config.PropertyOrder(props)) == 0 {
+	if len(sec.Schema.Properties) == 0 {
 		return
 	}
 	defaults := sec.DefaultsYAML()

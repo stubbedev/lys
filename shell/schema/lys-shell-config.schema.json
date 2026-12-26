@@ -1657,7 +1657,7 @@
       "type": "object"
     },
     "BitwardenServer": {
-      "description": "",
+      "description": "A Bitwarden server: `bitwarden.com`, `bitwarden.eu`, or a self-hosted\nserver's (or Vaultwarden's) base URL, e.g. `https://vault.example.com`.",
       "type": "string"
     },
     "BluetoothConfig": {

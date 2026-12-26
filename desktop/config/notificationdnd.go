@@ -163,7 +163,5 @@ func (w DndWindow) MarshalConfig() any {
 }
 
 func (DndWindow) configSchema(g *schemaGen) Schema {
-	s := g.structSchema(typeOf[dndWindowFields]())
-	s["description"] = typeDoc(typeOf[DndWindow]())
-	return s
+	return g.structSchema(typeOf[dndWindowFields]()).described(typeDoc(typeOf[DndWindow]()))
 }

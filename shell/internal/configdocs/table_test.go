@@ -28,10 +28,10 @@ func requireTable(t *testing.T, rendered string, columns int, wantRows ...string
 }
 
 func TestEnumValueRowsAreSingleLines(t *testing.T) {
-	got, ok := oneOfVariants(config.Schema{"oneOf": []any{
-		config.Schema{"const": "genie", "description": "Suck in toward the edge (macOS \"genie\"\nminimize, approximated).   Auto-orients to\n\tthe edge."},
-		config.Schema{"const": "fade", "description": "Cross-fade opacity in and out."},
-		config.Schema{"const": "pipe", "description": "Either a | b."},
+	got, ok := oneOfVariants(config.Schema{OneOf: []config.Schema{
+		{Const: "genie", Description: "Suck in toward the edge (macOS \"genie\"\nminimize, approximated).   Auto-orients to\n\tthe edge."},
+		{Const: "fade", Description: "Cross-fade opacity in and out."},
+		{Const: "pipe", Description: "Either a | b."},
 	}})
 	if !ok {
 		t.Fatal("no table for a oneOf of consts")
@@ -44,18 +44,18 @@ func TestEnumValueRowsAreSingleLines(t *testing.T) {
 }
 
 func TestObjectFieldRowsAreSingleLines(t *testing.T) {
-	got, ok := objectShape(config.Schema{"type": "object", "properties": config.Schema{
-		"wrapped": config.Schema{"description": "First line\nwraps here.\n\nSecond paragraph."},
-		"plain":   config.Schema{"description": "One line."},
-		"piped":   config.Schema{"description": "Either a | b."},
+	got, ok := objectShape(config.Schema{Type: config.SchemaObject, Properties: []config.SchemaProperty{
+		{Name: "wrapped", Description: "First line\nwraps here.\n\nSecond paragraph."},
+		{Name: "plain", Description: "One line."},
+		{Name: "piped", Description: "Either a | b."},
 	}})
 	if !ok {
 		t.Fatal("no table for an object with properties")
 	}
 	requireTable(t, got, 2,
-		"| `piped` | Either a \\| b. |",
-		"| `plain` | One line. |",
 		"| `wrapped` | First line wraps here. |",
+		"| `plain` | One line. |",
+		"| `piped` | Either a \\| b. |",
 	)
 }
 
@@ -76,9 +76,9 @@ func TestFieldRowsAreSingleLines(t *testing.T) {
 
 func TestIndexRowsAreSingleLines(t *testing.T) {
 	page := indexPage([]config.DocSection{
-		{Name: "wrapped", Schema: config.Schema{"description": "First line\nwraps here.\n\nSecond paragraph."}},
-		{Name: "piped", Schema: config.Schema{"description": "Either a | b."}},
-		{Name: "headed", Schema: config.Schema{"description": "Summary\n## Examples\n\n```yaml\nx: 1\n```"}},
+		{Name: "wrapped", Schema: config.Schema{Description: "First line\nwraps here.\n\nSecond paragraph."}},
+		{Name: "piped", Schema: config.Schema{Description: "Either a | b."}},
+		{Name: "headed", Schema: config.Schema{Description: "Summary\n## Examples\n\n```yaml\nx: 1\n```"}},
 	})
 	for _, want := range []string{
 		"| [`wrapped`](/shell/config/wrapped) | First line wraps here. |\n",

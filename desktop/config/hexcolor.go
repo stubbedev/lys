@@ -66,8 +66,8 @@ func (c HexColor) MarshalConfig() any { return c.s }
 
 func (HexColor) configSchema(*schemaGen) Schema {
 	return Schema{
-		"description": "GTK4 CSS hex color (#rgb, #rgba, #rrggbb, or #rrggbbaa)",
-		"type":        "string",
-		"pattern":     "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+		Description: "GTK4 CSS hex color (#rgb, #rgba, #rrggbb, or #rrggbbaa)",
+		Type:        SchemaString,
+		Pattern:     "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
 	}
 }

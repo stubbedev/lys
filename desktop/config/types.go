@@ -217,10 +217,10 @@ func (s Size) MarshalConfig() any {
 
 func (Size) configSchema(*schemaGen) Schema {
 	return Schema{
-		"description": "Size as a scale multiplier (number) or absolute pixels (e.g. \"24px\")",
-		"anyOf": []any{
-			Schema{"type": "number", "minimum": 0.0},
-			Schema{"type": "string", "pattern": sizePxPattern},
+		Description: "Size as a scale multiplier (number) or absolute pixels (e.g. \"24px\")",
+		AnyOf: []Schema{
+			{Type: SchemaNumber, Minimum: 0.0},
+			{Type: SchemaString, Pattern: sizePxPattern},
 		},
 	}
 }
@@ -259,9 +259,9 @@ func (p PixelLength) MarshalConfig() any { return Px(float32(p)).String() }
 
 func (PixelLength) configSchema(*schemaGen) Schema {
 	return Schema{
-		"description": typeDoc(typeOf[PixelLength]()),
-		"type":        "string",
-		"pattern":     sizePxPattern,
+		Description: typeDoc(typeOf[PixelLength]()),
+		Type:        SchemaString,
+		Pattern:     sizePxPattern,
 	}
 }
 

@@ -42,20 +42,11 @@ func decodeClamped[N number](v any, lo, hi N, what string) (N, error) {
 // rangedSchema is a transparent newtype's schema: the primitive's
 // schema, its bounds, and the type's doc.
 func rangedSchema(t reflect.Type, lo, hi any) Schema {
-	s := Schema{"type": "integer", "format": primitiveFormat(t.Kind())}
+	kind := SchemaInteger
 	if k := t.Kind(); k == reflect.Float32 || k == reflect.Float64 {
-		s["type"] = "number"
+		kind = SchemaNumber
 	}
-	if lo != nil {
-		s["minimum"] = lo
-	}
-	if hi != nil {
-		s["maximum"] = hi
-	}
-	if doc := typeDoc(t); doc != "" {
-		s["description"] = doc
-	}
-	return s
+	return Schema{Type: kind, Format: primitiveFormat(t.Kind()), Minimum: lo, Maximum: hi, Description: typeDoc(t)}
 }
 
 // Percentage is a 0-100 value.

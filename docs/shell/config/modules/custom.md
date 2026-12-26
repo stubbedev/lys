@@ -29,13 +29,13 @@ bar:
 | `mode` | [`ExecutionMode`](/shell/config/types#execution-mode) | `"poll"` | Execution mode for the command. |
 | `interval-ms` | u64 | `5000` | Polling interval in milliseconds. |
 | `format` | string | `"{{ output }}"` | Format string for the label using Jinja2 template syntax. |
-| `tooltip-format` | unknown | `null` | Format string for the tooltip (hover text). |
+| `tooltip-format` | string or null | `null` | Format string for the tooltip (hover text). |
 | `hide-if-empty` | bool | `false` | Hide module when output is empty, "0", or "false". |
-| `class-format` | unknown | `null` | Format string for dynamic CSS classes. |
+| `class-format` | string or null | `null` | Format string for dynamic CSS classes. |
 | `label-show` | bool | `true` | Display text label. |
 | `label-max-length` | u32 | `0` | Maximum label length in characters before truncation. |
 | `border-show` | bool | `false` | Display border around button. |
-| `color-map` | unknown | `null` | Map of per-state color overrides keyed by the `alt` field value. |
+| `color-map` | object or null | `null` | Map of per-state color overrides keyed by the `alt` field value. |
 | `on-action` | [`Command`](/shell/config/types#command) or null | `null` | Shell command to run after any click or scroll action. |
 
 ::: details More about `id`
@@ -280,8 +280,8 @@ scrolls.
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `icon-name` | string | `""` | Static symbolic icon name. |
-| `icon-names` | unknown | `null` | Array of icon names indexed by percentage (0-100). |
-| `icon-map` | unknown | `null` | Map of icon names keyed by the `alt` field value. |
+| `icon-names` | array or null | `null` | Array of icon names indexed by percentage (0-100). |
+| `icon-map` | object or null | `null` | Map of icon names keyed by the `alt` field value. |
 | `icon-show` | bool | `true` | Display module icon. |
 
 ::: details More about `icon-name`

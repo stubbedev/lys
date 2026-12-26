@@ -4,16 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"math"
 	"reflect"
 	"sort"
 	"strconv"
 	"strings"
 )
-
-// Schema is one JSON Schema object.
-type Schema = map[string]any
 
 // schemaProvider is implemented by leaf types with a hand-written
 // schema. Such types are defined under their name, deduplicated by
@@ -134,14 +130,14 @@ type schemaGen struct {
 // shell/schema/lys-shell-config.schema.json, which lys-shell embeds).
 func GenerateSchema(describe Describe) string {
 	var b bytes.Buffer
-	if err := json.Indent(&b, []byte(marshalJSON(generateSchemaTree(describe))), "", "  "); err != nil {
+	if err := json.Indent(&b, []byte(marshalJSON(generateSchema(describe).tree())), "", "  "); err != nil {
 		panic(fmt.Sprintf("config: the generated schema is not JSON: %v", err))
 	}
 	b.WriteByte('\n')
 	return b.String()
 }
 
-func generateSchemaTree(describe Describe) Schema {
+func generateSchema(describe Describe) Schema {
 	g := &schemaGen{
 		defs:     map[string]Schema{},
 		ids:      map[string]string{},
@@ -151,17 +147,18 @@ func generateSchemaTree(describe Describe) Schema {
 	}
 	root := reflect.ValueOf(Defaults()).Elem()
 	collectContainerDefaults(root, g.defaults)
-	schema := g.structSchema(root.Type())
-	schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
-	schema["title"] = schemaName(root.Type())
-	schema["$id"] = "lys-shell-config"
-	if len(g.defs) > 0 {
-		defs := Schema{}
-		for k, v := range g.defs {
-			defs[k] = v
-		}
-		schema["$defs"] = defs
-	}
+	schema := g.document(root.Type())
+	schema.ID = "lys-shell-config"
+	return schema
+}
+
+// document is the schema of t as a document of its own, with every def
+// it refers to.
+func (g *schemaGen) document(t reflect.Type) Schema {
+	schema := g.structSchema(t)
+	schema.Dialect = "https://json-schema.org/draft/2020-12/schema"
+	schema.Title = schemaName(t)
+	schema.Defs = g.defs
 	return schema
 }
 
@@ -186,7 +183,7 @@ func collectContainerDefaults(v reflect.Value, out map[reflect.Type]reflect.Valu
 // numeric suffix in first-come order.
 func (g *schemaGen) define(id, name string, build func() Schema) Schema {
 	if existing, ok := g.ids[id]; ok {
-		return Schema{"$ref": "#/$defs/" + existing}
+		return refTo(existing)
 	}
 	final := name
 	for n := 2; g.names[final]; n++ {
@@ -196,7 +193,7 @@ func (g *schemaGen) define(id, name string, build func() Schema) Schema {
 	g.names[final] = true
 	g.defs[final] = Schema{}
 	g.defs[final] = build()
-	return Schema{"$ref": "#/$defs/" + final}
+	return refTo(final)
 }
 
 // propertyRef is the schema of a property field of type t: always a
@@ -230,64 +227,37 @@ func (g *schemaGen) plainSchema(t reflect.Type) Schema {
 	}
 	switch t.Kind() {
 	case reflect.Bool:
-		return Schema{"type": "boolean"}
+		return Schema{Type: SchemaBoolean}
 	case reflect.String:
-		return Schema{"type": "string"}
+		return Schema{Type: SchemaString}
 	case reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Int:
-		return Schema{"type": "integer", "format": primitiveFormat(t.Kind())}
+		return Schema{Type: SchemaInteger, Format: primitiveFormat(t.Kind())}
 	case reflect.Uint8:
-		return Schema{"type": "integer", "format": "uint8", "minimum": int64(0), "maximum": int64(math.MaxUint8)}
+		return Schema{Type: SchemaInteger, Format: "uint8", Minimum: int64(0), Maximum: int64(math.MaxUint8)}
 	case reflect.Uint16:
-		return Schema{"type": "integer", "format": "uint16", "minimum": int64(0), "maximum": int64(math.MaxUint16)}
+		return Schema{Type: SchemaInteger, Format: "uint16", Minimum: int64(0), Maximum: int64(math.MaxUint16)}
 	case reflect.Uint32, reflect.Uint64, reflect.Uint:
-		return Schema{"type": "integer", "format": primitiveFormat(t.Kind()), "minimum": int64(0)}
+		return Schema{Type: SchemaInteger, Format: primitiveFormat(t.Kind()), Minimum: int64(0)}
 	case reflect.Float32, reflect.Float64:
-		return Schema{"type": "number", "format": primitiveFormat(t.Kind())}
+		return Schema{Type: SchemaNumber, Format: primitiveFormat(t.Kind())}
 	case reflect.Pointer:
-		return nullable(g.subschema(t.Elem()))
+		return g.subschema(t.Elem()).nullable()
 	case reflect.Slice:
-		return Schema{"type": "array", "items": g.subschema(t.Elem())}
+		return Schema{Type: SchemaArray, Items: new(g.subschema(t.Elem()))}
 	case reflect.Map:
-		return Schema{"type": "object", "additionalProperties": g.subschema(t.Elem())}
+		return Schema{Type: SchemaObject, AdditionalProperties: new(g.subschema(t.Elem()))}
 	case reflect.Struct:
 		return g.structSchema(t)
 	}
 	panic(fmt.Sprintf("config: no schema for %s", t))
 }
 
-// nullable makes s accept null: a $ref becomes anyOf [ref, null],
-// an inline type gains "null".
-func nullable(s Schema) Schema {
-	if _, isRef := s["$ref"]; isRef {
-		return Schema{"anyOf": []any{s, Schema{"type": "null"}}}
-	}
-	out := Schema{}
-	maps.Copy(out, s)
-	switch typ := s["type"].(type) {
-	case string:
-		out["type"] = []any{typ, "null"}
-	case []any:
-		out["type"] = append(append([]any(nil), typ...), "null")
-	default:
-		return Schema{"anyOf": []any{s, Schema{"type": "null"}}}
-	}
-	return out
-}
-
 func (g *schemaGen) enumSchema(t reflect.Type, variants []string) Schema {
-	oneOf := make([]any, len(variants))
+	oneOf := make([]Schema, len(variants))
 	for i, v := range variants {
-		entry := Schema{"const": v, "type": "string"}
-		if doc := schemaDoc(t.Name() + "=" + v); doc != "" {
-			entry["description"] = doc
-		}
-		oneOf[i] = entry
+		oneOf[i] = Schema{Const: v, Type: SchemaString, Description: schemaDoc(t.Name() + "=" + v)}
 	}
-	s := Schema{"oneOf": oneOf}
-	if doc := schemaDoc(t.Name()); doc != "" {
-		s["description"] = doc
-	}
-	return s
+	return Schema{OneOf: oneOf, Description: schemaDoc(t.Name())}
 }
 
 func (g *schemaGen) structSchema(t reflect.Type) Schema {
@@ -305,45 +275,31 @@ func (g *schemaGen) structSchema(t reflect.Type) Schema {
 			d.setDefaults()
 		}
 	}
-	props := Schema{}
-	var required []any
-	order := make([]string, 0, len(fieldsOf(t)))
+	s := Schema{Type: SchemaObject, Description: typeDoc(t), Properties: make([]SchemaProperty, 0, len(fieldsOf(t)))}
 	for _, f := range fieldsOf(t) {
-		order = append(order, f.key)
 		var prop Schema
 		switch {
 		case f.semantic != "":
-			prop = copySchema(g.semanticRef(f.typ, f.semantic))
-		case f.nolayer || !container:
-			prop = copySchema(g.subschema(f.typ))
-		case isContainer(f.typ):
-			prop = copySchema(g.subschema(f.typ))
+			prop = g.semanticRef(f.typ, f.semantic)
+		case f.nolayer || !container || isContainer(f.typ):
+			prop = g.subschema(f.typ)
 		default:
-			prop = copySchema(g.propertyRef(f.typ))
+			prop = g.propertyRef(f.typ)
 		}
-		hasDefault := structDefault || f.hasDefault
-		if hasDefault {
-			prop["default"] = jsonValue(def.FieldByIndex(f.index))
+		if structDefault || f.hasDefault {
+			prop.Default = &SchemaDefault{jsonValue(def.FieldByIndex(f.index))}
 		}
 		if doc := schemaDoc(f.owner.Name() + "." + f.goName); doc != "" {
-			prop["description"] = doc
+			prop.Description = doc
 		}
 		if ps := placeholdersOf(t, f); ps != nil {
-			doc, _ := prop["description"].(string)
-			prop["description"] = withPlaceholderDocs(doc, ps, g.describe)
-			prop["x-placeholders"] = placeholderSchema(ps, g.describe)
+			prop.Description = withPlaceholderDocs(prop.Description, ps, g.describe)
+			prop.Placeholders = placeholderSchema(ps, g.describe)
 		}
 		if !container && !structDefault && f.required {
-			required = append(required, f.key)
+			s.Required = append(s.Required, f.key)
 		}
-		props[f.key] = prop
-	}
-	s := Schema{"type": "object", "properties": withOrder(props, order...)}
-	if len(required) > 0 {
-		s["required"] = required
-	}
-	if doc := typeDoc(t); doc != "" {
-		s["description"] = doc
+		s.Properties = append(s.Properties, SchemaProperty{f.key, prop})
 	}
 	return s
 }
@@ -363,12 +319,6 @@ func typeDoc(t reflect.Type) string {
 		return d.configDescription()
 	}
 	return schemaDoc(t.Name())
-}
-
-func copySchema(s Schema) Schema {
-	out := make(Schema, len(s)+2)
-	maps.Copy(out, s)
-	return out
 }
 
 // jsonValue serializes a typed value as a schema default: a nil
@@ -435,9 +385,7 @@ func writeJSON(b *strings.Builder, v any) {
 	case map[string]any:
 		keys := make([]string, 0, len(t))
 		for k := range t {
-			if k != propsOrderKey {
-				keys = append(keys, k)
-			}
+			keys = append(keys, k)
 		}
 		sort.Strings(keys)
 		b.WriteByte('{')
@@ -509,40 +457,14 @@ func writeJSONString(b *strings.Builder, s string) {
 	b.WriteByte('"')
 }
 
-// propsOrderKey records a properties map's declaration order inside the
-// map, which the docs pages follow. The JSON writer never emits it.
-const propsOrderKey = "\x00order"
-
-// withOrder records keys as props' declaration order.
-func withOrder(props Schema, keys ...string) Schema {
-	props[propsOrderKey] = keys
-	return props
-}
-
-// PropertyOrder is a properties map's keys in declaration order; the
-// keys sorted for a map built without one.
-func PropertyOrder(props Schema) []string {
-	if keys, ok := props[propsOrderKey].([]string); ok {
-		return keys
-	}
-	keys := make([]string, 0, len(props))
-	for k := range props {
-		if k != propsOrderKey {
-			keys = append(keys, k)
-		}
-	}
-	sort.Strings(keys)
-	return keys
-}
-
 // uint32RangeSchema is the schema of t, a whole number in [lo, hi]
 // serialised as a uint32.
 func uint32RangeSchema(t reflect.Type, lo, hi int64) Schema {
 	return Schema{
-		"description": typeDoc(t),
-		"type":        "integer",
-		"format":      "uint32",
-		"minimum":     lo,
-		"maximum":     hi,
+		Description: typeDoc(t),
+		Type:        SchemaInteger,
+		Format:      "uint32",
+		Minimum:     lo,
+		Maximum:     hi,
 	}
 }

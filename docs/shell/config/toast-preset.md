@@ -28,8 +28,8 @@ osd: {presets: [{id: saved, label: Saved, icon: ld-check-symbolic}]}
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `id` | string | required | Unique identifier. Trigger with `lysctl widget toast --preset <id>`. |
-| `label` | unknown | `null` | Toast text. An explicit label on the command line overrides this. |
-| `icon` | unknown | `null` | Symbolic icon name shown beside the text. |
+| `label` | string or null | `null` | Toast text. An explicit label on the command line overrides this. |
+| `icon` | string or null | `null` | Symbolic icon name shown beside the text. |
 
 ## Default configuration
 

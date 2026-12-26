@@ -65,10 +65,10 @@ func (m ClipboardMiB) MarshalConfig() any { return m.budget.MiB() }
 
 func (ClipboardMiB) configSchema(*schemaGen) Schema {
 	return Schema{
-		"description": typeDoc(typeOf[ClipboardMiB]()),
-		"type":        "integer",
-		"format":      "uint32",
-		"minimum":     int64(historybudget.MinBudgetMiB),
-		"maximum":     int64(historybudget.MaxBudgetMiB),
+		Description: typeDoc(typeOf[ClipboardMiB]()),
+		Type:        SchemaInteger,
+		Format:      "uint32",
+		Minimum:     int64(historybudget.MinBudgetMiB),
+		Maximum:     int64(historybudget.MaxBudgetMiB),
 	}
 }

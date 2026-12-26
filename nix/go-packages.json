@@ -17059,6 +17059,7 @@
       "desktop/i18n/settingslocale"
     ],
     "external": [
+      "cmp",
       "fmt",
       "math",
       "os",

@@ -68,15 +68,11 @@ func describeField(f fieldInfo) FieldMeta {
 
 func (g *schemaGen) semanticRef(t reflect.Type, name string) Schema {
 	if t.Kind() == reflect.Pointer {
-		return g.define("prop:Nullable_"+name, "Nullable_"+name, func() Schema { return nullable(g.semanticRef(t.Elem(), name)) })
+		return g.define("prop:Nullable_"+name, "Nullable_"+name, func() Schema { return g.semanticRef(t.Elem(), name).nullable() })
 	}
 	return g.define("prop:"+name, name, func() Schema {
 		s := semanticStrings.Get()[name]
-		out := Schema{"type": "string", "description": s.doc}
-		if len(s.variants) > 0 {
-			out["x-variants"] = anySlice(s.variants)
-		}
-		return out
+		return Schema{Type: SchemaString, Description: s.doc, Variants: s.variants}
 	})
 }
 

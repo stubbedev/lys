@@ -26,7 +26,7 @@ modules: {mail: {accounts: [{id: work, folders: [INBOX, Lists], provider: gmail}
 | `id` | string | required | The account's id in lys-mail's accounts file. |
 | `folders` | array | `[...]` | Folders whose unread messages are counted. |
 | `provider` | [`MailProvider`](/shell/config/types#mail-provider) | `"generic"` | Provider, selecting the default brand icon. |
-| `icon` | unknown | `null` | Optional icon override. Empty uses the provider's default icon. |
+| `icon` | string or null | `null` | Optional icon override. Empty uses the provider's default icon. |
 
 ## Default configuration
 

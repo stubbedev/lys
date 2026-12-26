@@ -112,4 +112,4 @@ func (c *PowerCommand) UnmarshalConfig(v any) error {
 // MarshalConfig implements Marshaler.
 func (c PowerCommand) MarshalConfig() any { return c.String() }
 
-func (PowerCommand) configSchema(*schemaGen) Schema { return Schema{"type": "string"} }
+func (PowerCommand) configSchema(*schemaGen) Schema { return Schema{Type: SchemaString} }

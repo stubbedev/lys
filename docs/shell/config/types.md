@@ -332,6 +332,9 @@ modules: {bitwarden: {generator-passwords: [{name: PIN-safe, length: 12, charset
 
 ## BitwardenServer {#bitwarden-server}
 
+A Bitwarden server: `bitwarden.com`, `bitwarden.eu`, or a self-hosted
+server's (or Vaultwarden's) base URL, e.g. `https://vault.example.com`.
+
 String.
 
 ## BorderLocation {#border-location}

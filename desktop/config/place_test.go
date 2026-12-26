@@ -158,21 +158,20 @@ func TestWeatherLocationRefusesWhatIsNoPlace(t *testing.T) {
 }
 
 func TestTheLocationSchemasDescribeTheirForms(t *testing.T) {
-	defs, _ := generateSchemaTree(settingslocale.English)["$defs"].(Schema)
-	place, ok := defs["Place"].(Schema)
+	defs := generateSchema(settingslocale.English).Defs
+	place, ok := defs["Place"]
 	if !ok {
 		t.Fatalf("no Place schema among %v", slices.Sorted(maps.Keys(defs)))
 	}
-	autoPlace, _ := defs["AutoPlace"].(Schema)
-	props, _ := place["properties"].(map[string]any)
-	lat, _ := props["latitude"].(Schema)
-	lon, _ := props["longitude"].(Schema)
-	if lat["minimum"] != -90.0 || lat["maximum"] != 90.0 || lon["minimum"] != -180.0 || lon["maximum"] != 180.0 {
-		t.Errorf("latitude %v, longitude %v: want their globe bounds", lat, lon)
+	bounds := map[string][2]any{}
+	for _, p := range place.Properties {
+		bounds[p.Name] = [2]any{p.Minimum, p.Maximum}
 	}
-	auto, _ := autoPlace["oneOf"].([]any)
-	if len(auto) != 2 || auto[0].(Schema)["const"] != "auto" {
-		t.Errorf("AutoPlace is %v, want auto or a place", autoPlace)
+	if want := map[string][2]any{"name": {}, "latitude": {-90.0, 90.0}, "longitude": {-180.0, 180.0}}; !maps.Equal(bounds, want) {
+		t.Errorf("the bounds are %v, want the globe's %v", bounds, want)
+	}
+	if auto := defs["AutoPlace"]; len(auto.OneOf) != 2 || auto.OneOf[0].Const != "auto" || auto.OneOf[1].RefName() != "Place" {
+		t.Errorf("AutoPlace is %+v, want auto or a place", auto)
 	}
 	m, ok := Field("modules.nightlight.location")
 	if !ok || m.Kind != FieldOther {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,20 +28,39 @@ func TestSchemaDocsAreCurrent(t *testing.T) {
 	}
 }
 
-// TestPropertyOrder pins the declaration order the docs read: kept for
-// a struct's properties, absent from the JSON, and a map built without
-// one falls back to its sorted keys without the hidden entry.
-func TestPropertyOrder(t *testing.T) {
-	props := withOrder(Schema{"b": Schema{}, "a": Schema{}}, "b", "a")
-	if got := PropertyOrder(props); len(got) != 2 || got[0] != "b" || got[1] != "a" {
-		t.Errorf("order = %v", got)
+// A struct's properties are in the order they are declared, which the
+// docs follow.
+func TestPropertiesAreInDeclarationOrder(t *testing.T) {
+	var got []string
+	for _, p := range newSchemaGen().structSchema(typeOf[placeFields]()).Properties {
+		got = append(got, p.Name)
 	}
-	if strings.Contains(marshalJSON(props), "order") {
-		t.Error("the order reached the JSON")
+	if want := []string{"name", "latitude", "longitude"}; !slices.Equal(got, want) {
+		t.Errorf("the properties are %q, want %q", got, want)
 	}
-	plain := Schema{"z": 1, "y": 2, propsOrderKey: 3}
-	if got := PropertyOrder(plain); len(got) != 2 || got[0] != "y" || got[1] != "z" {
-		t.Errorf("fallback = %v", got)
+}
+
+// A schema's JSON holds the keywords it has and no other: a default of
+// null is one, a bound of 0 too.
+func TestASchemasJSONHoldsWhatItHas(t *testing.T) {
+	for want, s := range map[string]Schema{
+		`{}`:                {},
+		`{"type":"string"}`: {Type: SchemaString},
+		`{"default":null,"type":["string","null"]}`:            Schema{Type: SchemaString, Default: &SchemaDefault{}}.nullable(),
+		`{"minimum":0,"type":"integer"}`:                       {Type: SchemaInteger, Minimum: int64(0)},
+		`{"properties":{},"type":"object"}`:                    {Type: SchemaObject, Properties: []SchemaProperty{}},
+		`{"anyOf":[{"$ref":"#/$defs/Place"},{"type":"null"}]}`: refTo("Place").nullable(),
+		`{"items":{"const":"a","type":"string"},"minItems":1}`: {Items: &Schema{Type: SchemaString, Const: "a"}, MinItems: 1},
+	} {
+		if got := marshalJSON(s.tree()); got != want {
+			t.Errorf("%+v is written %s, want %s", s, got, want)
+		}
+	}
+	if got := refTo("Place").RefName(); got != "Place" {
+		t.Errorf("a reference to Place names %q", got)
+	}
+	if got := (Schema{Type: SchemaString}).RefName(); got != "" {
+		t.Errorf("a string refers to %q", got)
 	}
 }
 

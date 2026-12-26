@@ -61,5 +61,5 @@ func (f *StrftimeFormat) UnmarshalConfig(v any) error {
 func (f StrftimeFormat) MarshalConfig() any { return f.src }
 
 func (StrftimeFormat) configSchema(*schemaGen) Schema {
-	return Schema{"type": "string", "format": "strftime", "description": "A strftime pattern (`%H:%M`)."}
+	return Schema{Type: SchemaString, Format: "strftime", Description: "A strftime pattern (`%H:%M`)."}
 }

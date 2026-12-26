@@ -126,47 +126,41 @@ func (BarItem) configSchema(g *schemaGen) Schema {
 	moduleRef := g.define("derived:ModuleRef", "ModuleRef", func() Schema {
 		classed := g.define("derived:ClassedModule", "ClassedModule", func() Schema {
 			return Schema{
-				"description": "A module with an associated CSS class for custom styling.",
-				"type":        "object",
-				"properties": withOrder(Schema{
-					"module": withDescription(g.subschema(typeOf[BarModule]()), "The module type."),
-					"class":  Schema{"type": "string", "description": "CSS class added to the module's GTK widget."},
-				}, "module", "class"),
-				"required": []any{"module", "class"},
+				Description: "A module with an associated CSS class for custom styling.",
+				Type:        SchemaObject,
+				Properties: []SchemaProperty{
+					{"module", g.subschema(typeOf[BarModule]()).described("The module type.")},
+					{"class", Schema{Type: SchemaString, Description: "CSS class added to the module's GTK widget."}},
+				},
+				Required: []string{"module", "class"},
 			}
 		})
 		return Schema{
-			"description": moduleRefDoc,
-			"anyOf": []any{
-				withDescription(classed, "Module with a custom CSS class."),
-				withDescription(g.subschema(typeOf[BarModule]()), "Plain module reference."),
+			Description: moduleRefDoc,
+			AnyOf: []Schema{
+				classed.described("Module with a custom CSS class."),
+				g.subschema(typeOf[BarModule]()).described("Plain module reference."),
 			},
 		}
 	})
 	group := g.define("derived:BarGroup", "BarGroup", func() Schema {
 		return Schema{
-			"description": "Named group of modules. The name becomes a CSS ID selector.",
-			"type":        "object",
-			"properties": withOrder(Schema{
-				"name":    Schema{"type": "string", "description": "Unique name for CSS targeting (becomes `#name` selector)."},
-				"modules": Schema{"type": "array", "items": moduleRef, "description": "Modules contained in this group."},
-			}, "name", "modules"),
-			"required": []any{"name", "modules"},
+			Description: "Named group of modules. The name becomes a CSS ID selector.",
+			Type:        SchemaObject,
+			Properties: []SchemaProperty{
+				{"name", Schema{Type: SchemaString, Description: "Unique name for CSS targeting (becomes `#name` selector)."}},
+				{"modules", Schema{Type: SchemaArray, Items: &moduleRef, Description: "Modules contained in this group."}},
+			},
+			Required: []string{"name", "modules"},
 		}
 	})
 	return Schema{
-		"description": barItemDoc,
-		"anyOf": []any{
-			withDescription(moduleRef, "A single module (plain or with custom CSS class)."),
-			withDescription(group, "A named group of modules with shared visual container."),
+		Description: barItemDoc,
+		AnyOf: []Schema{
+			moduleRef.described("A single module (plain or with custom CSS class)."),
+			group.described("A named group of modules with shared visual container."),
 		},
 	}
-}
-
-func withDescription(s Schema, desc string) Schema {
-	out := copySchema(s)
-	out["description"] = desc
-	return out
 }
 
 // BarModule names a bar module: a built-in, or `custom-<id>` for a
@@ -317,18 +311,14 @@ func (m *BarModule) UnmarshalConfig(v any) error {
 }
 
 func (BarModule) configSchema(*schemaGen) Schema {
-	names := make([]any, len(BuiltinModules))
-	for i, b := range BuiltinModules {
-		names[i] = string(b)
-	}
 	return Schema{
-		"description": "Bar module name. Built-in modules or custom modules with a `custom-<id>` pattern.",
-		"anyOf": []any{
-			Schema{"enum": names},
-			Schema{
-				"type":        "string",
-				"pattern":     "^custom-[a-z0-9-]+$",
-				"description": "Custom module ID (e.g., 'custom-gpu-temp')",
+		Description: "Bar module name. Built-in modules or custom modules with a `custom-<id>` pattern.",
+		AnyOf: []Schema{
+			{Enum: names(BuiltinModules...)},
+			{
+				Type:        SchemaString,
+				Pattern:     "^custom-[a-z0-9-]+$",
+				Description: "Custom module ID (e.g., 'custom-gpu-temp')",
 			},
 		},
 	}

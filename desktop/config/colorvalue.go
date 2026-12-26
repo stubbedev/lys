@@ -183,20 +183,16 @@ var cssTokenType = typeOf[CssToken]()
 
 func (ColorValue) configSchema(*schemaGen) Schema {
 	variants := enumVariants(cssTokenType)
-	tokens := make([]any, len(variants))
+	tokens := make([]Schema, len(variants))
 	for i, v := range variants {
-		entry := Schema{"const": v, "type": "string"}
-		if doc := schemaDoc("CssToken=" + v); doc != "" {
-			entry["description"] = doc
-		}
-		tokens[i] = entry
+		tokens[i] = Schema{Const: v, Type: SchemaString, Description: schemaDoc("CssToken=" + v)}
 	}
 	return Schema{
-		"description": "CSS token, hex color (#rgb, #rgba, #rrggbb, or #rrggbbaa), 'transparent', or 'auto'",
-		"anyOf": []any{
-			Schema{"oneOf": tokens},
-			Schema{"enum": []any{ColorTransparentName, ColorAutoName}},
-			Schema{"type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"},
+		Description: "CSS token, hex color (#rgb, #rgba, #rrggbb, or #rrggbbaa), 'transparent', or 'auto'",
+		AnyOf: []Schema{
+			{OneOf: tokens},
+			{Enum: []string{ColorTransparentName, ColorAutoName}},
+			{Type: SchemaString, Pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"},
 		},
 	}
 }

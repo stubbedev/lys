@@ -126,10 +126,10 @@ func (m StorageMountPoint) MarshalConfig() any {
 
 func (StorageMountPoint) configSchema(*schemaGen) Schema {
 	return Schema{
-		"description": typeDoc(typeOf[StorageMountPoint]()),
-		"anyOf": []any{
-			Schema{"type": "string", "description": "Monitor a single mount path."},
-			Schema{"type": "array", "items": Schema{"type": "string"}, "description": "Monitor multiple mount paths."},
+		Description: typeDoc(typeOf[StorageMountPoint]()),
+		AnyOf: []Schema{
+			{Type: SchemaString, Description: "Monitor a single mount path."},
+			{Type: SchemaArray, Items: &Schema{Type: SchemaString}, Description: "Monitor multiple mount paths."},
 		},
 	}
 }

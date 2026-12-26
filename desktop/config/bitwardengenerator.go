@@ -98,10 +98,10 @@ func (c PasswordCharsets) MarshalConfig() any {
 
 func (PasswordCharsets) configSchema(g *schemaGen) Schema {
 	return Schema{
-		"description": typeDoc(typeOf[PasswordCharsets]()),
-		"type":        "array",
-		"items":       g.subschema(typeOf[PasswordCharset]()),
-		"minItems":    1,
+		Description: typeDoc(typeOf[PasswordCharsets]()),
+		Type:        SchemaArray,
+		Items:       new(g.subschema(typeOf[PasswordCharset]())),
+		MinItems:    1,
 	}
 }
 

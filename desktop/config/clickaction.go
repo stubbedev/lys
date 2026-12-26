@@ -177,7 +177,7 @@ func (a *ClickAction) UnmarshalConfig(v any) error {
 // MarshalConfig implements Marshaler.
 func (a ClickAction) MarshalConfig() any { return a.String() }
 
-func (ClickAction) configSchema(*schemaGen) Schema { return Schema{"type": "string"} }
+func (ClickAction) configSchema(*schemaGen) Schema { return Schema{Type: SchemaString} }
 
 // ClickConfig is a module's five input bindings as one value, the view
 // the bar's input routing takes; each module config declares the five

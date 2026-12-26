@@ -6,9 +6,10 @@ import (
 )
 
 // BitwardenServer is where the account lives, resolved at load so a
-// mistyped URL is a diagnostic for its field: `bitwarden.com`,
-// `bitwarden.eu`, or a self-hosted server's (or Vaultwarden's) base
-// URL, e.g. `https://vault.example.com`.
+// mistyped URL is a diagnostic for its field.
+//
+// A Bitwarden server: `bitwarden.com`, `bitwarden.eu`, or a self-hosted
+// server's (or Vaultwarden's) base URL, e.g. `https://vault.example.com`.
 type BitwardenServer struct {
 	src    string
 	server vaultserver.Server
@@ -57,7 +58,7 @@ func (b *BitwardenServer) UnmarshalConfig(v any) error {
 func (b BitwardenServer) MarshalConfig() any { return b.src }
 
 func (BitwardenServer) configSchema(*schemaGen) Schema {
-	return Schema{"type": "string", "description": typeDoc(typeOf[BitwardenServer]())}
+	return Schema{Type: SchemaString, Description: typeDoc(typeOf[BitwardenServer]())}
 }
 
 // BitwardenConfig is the `modules.bitwarden` section.
