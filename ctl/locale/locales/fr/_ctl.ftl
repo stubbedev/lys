@@ -100,6 +100,7 @@ ctl-error-write-completions = écrire les complétions de { $shell }
 ctl-error-write-manual = écrire la page de manuel
 ctl-error-read-terminal = lire les réglages du terminal
 ctl-error-hide-typing = empêcher le terminal d’afficher ce qui est tapé
+ctl-error-show-typing = faire à nouveau afficher au terminal ce qui est tapé
 ctl-error-not-connected = ce programme n’est pas connecté au bus
 ctl-error-close-bus = fermer la connexion au bus
 

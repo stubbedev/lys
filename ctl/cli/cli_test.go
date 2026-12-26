@@ -336,6 +336,7 @@ func TestASecretComesFromAPersonOrAPipeAndIsShownNowhere(t *testing.T) {
 		{"piped with lines", clitest.Console{Words: fruitWords(), Input: "a\nb\r\n"}, "--passphrase=-", clitest.Outcome{Out: "sealed\n"}, "a\nb\r\n"},
 		{"piped from Windows", clitest.Console{Words: fruitWords(), Input: "a b\r\n"}, "--passphrase -", clitest.Outcome{Out: "sealed\n"}, "a b"},
 		{"typed", person("a b\nleft\n"), "--passphrase -", clitest.Outcome{Out: "sealed\n", Err: asked}, "a b"},
+		{"typed on a terminal that stays hidden", clitest.Console{Words: fruitWords(), Input: "a b\n", Interactive: true, StaysHidden: errRotten, Width: 80}, "--passphrase -", clitest.Outcome{Status: 2, Err: asked + "lysctl fruit seal: --passphrase: the fruit is rotten\nRun 'lysctl fruit seal --help' for how to use it.\n"}, ""},
 		{"as JSON", clitest.Console{Words: fruitWords(), Input: "a b\n"}, "--passphrase - --json", clitest.Outcome{Out: "\"\"\n"}, "a b"},
 		{"an answer after none", person("y\n"), "", clitest.Outcome{Out: "sealed\n", Err: "Seal it without a passphrase? [y/N] "}, ""},
 		{"on the command line", script(), "--passphrase hunter2", clitest.Outcome{Status: 2, Err: place}, ""},

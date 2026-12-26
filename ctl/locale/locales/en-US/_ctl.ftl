@@ -100,6 +100,7 @@ ctl-error-write-completions = write the { $shell } completions
 ctl-error-write-manual = write the manual page
 ctl-error-read-terminal = read the settings of the terminal
 ctl-error-hide-typing = keep the terminal from showing what is typed
+ctl-error-show-typing = let the terminal show what is typed again
 ctl-error-not-connected = this program is not connected to the bus
 ctl-error-close-bus = close the connection to the bus
 

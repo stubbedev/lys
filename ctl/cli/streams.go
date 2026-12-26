@@ -34,7 +34,7 @@ type Streams struct {
 	Interactive bool
 	// HideTyping keeps the terminal behind In from showing what is typed
 	// until show is called; nil when In is no terminal.
-	HideTyping func() (show func(), err error)
+	HideTyping func() (show func() error, err error)
 	Out        Screen
 	Err        Screen
 }
@@ -47,7 +47,7 @@ func Standard(in, out, err *os.File, getenv func(string) string) Streams {
 	streams := Streams{In: in, Out: screenOn(out, getenv), Err: errors}
 	if _, typed := terminalWidth(in); typed {
 		streams.Interactive = errors.Terminal
-		streams.HideTyping = func() (func(), error) { return hideTyping(int(in.Fd())) }
+		streams.HideTyping = func() (func() error, error) { return hideTyping(int(in.Fd())) }
 	}
 	return streams
 }
@@ -55,7 +55,7 @@ func Standard(in, out, err *os.File, getenv func(string) string) Streams {
 // hideTyping turns the echo of the terminal off. A signal that ends the
 // process while it is off turns it on again first, since the terminal
 // outlives the process.
-func hideTyping(terminal int) (show func(), err error) {
+func hideTyping(terminal int) (show func() error, err error) {
 	shown, err := unix.IoctlGetTermios(terminal, unix.TCGETS)
 	if err != nil {
 		return nil, locale.Wrap(err, "ctl-error-read-terminal")
@@ -68,11 +68,9 @@ func hideTyping(terminal int) (show func(), err error) {
 		signal.Stop(signals)
 		return nil, locale.Wrap(err, "ctl-error-hide-typing")
 	}
-	restore := func() { _ = unix.IoctlSetTermios(terminal, unix.TCSETS, shown) }
 	over := make(chan struct{})
-	ended := make(chan struct{})
+	ended := make(chan error, 1)
 	go func() {
-		defer close(ended)
 		var caught os.Signal
 		select {
 		case caught = <-signals:
@@ -82,16 +80,20 @@ func hideTyping(terminal int) (show func(), err error) {
 			default:
 			}
 		}
-		restore()
+		restored := unix.IoctlSetTermios(terminal, unix.TCSETS, shown)
 		if number, ok := caught.(syscall.Signal); ok {
 			signal.Reset(number)
 			_ = syscall.Kill(os.Getpid(), number)
 		}
+		ended <- restored
 	}()
-	return func() {
+	return func() error {
 		signal.Stop(signals)
 		close(over)
-		<-ended
+		if err := <-ended; err != nil {
+			return locale.Wrap(err, "ctl-error-show-typing")
+		}
+		return nil
 	}, nil
 }
 

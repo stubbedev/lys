@@ -229,25 +229,29 @@ func (s *session) set(p *op.Param, text string) error {
 // type, and takes a script's from standard input. The end of a single
 // line is not part of it; that of several is, as a key needs.
 func (s *session) setSecret(p *op.Param) error {
-	read := io.ReadAll
 	if s.HideTyping != nil {
-		show, err := s.HideTyping()
-		if err != nil {
-			return &locale.Error{Text: locale.Verbatim(p.Label()), Err: err}
-		}
-		defer show()
-		fmt.Fprint(s.Err, s.Err.paint(heading, s.say("ctl-enter-secret", locale.Said("what", p.Help)))+" ")
-		read = func(io.Reader) ([]byte, error) {
-			line, err := s.input().ReadBytes('\n')
-			if errors.Is(err, io.EOF) {
-				err = nil
-			}
-			return line, err
-		}
+		return s.setTypedSecret(p)
 	}
-	secret, err := read(s.input())
+	secret, err := io.ReadAll(s.input())
 	if err != nil {
 		return locale.Wrap(err, "ctl-error-read-stdin", locale.Str("name", p.Label()))
+	}
+	return p.Set(string(withoutLineEnd(secret)))
+}
+
+func (s *session) setTypedSecret(p *op.Param) error {
+	show, err := s.HideTyping()
+	if err != nil {
+		return &locale.Error{Text: locale.Verbatim(p.Label()), Err: err}
+	}
+	fmt.Fprint(s.Err, s.Err.paint(heading, s.say("ctl-enter-secret", locale.Said("what", p.Help)))+" ")
+	secret, err := s.input().ReadBytes('\n')
+	hidden := show()
+	switch {
+	case err != nil && !errors.Is(err, io.EOF):
+		return locale.Wrap(errors.Join(err, hidden), "ctl-error-read-stdin", locale.Str("name", p.Label()))
+	case hidden != nil:
+		return &locale.Error{Text: locale.Verbatim(p.Label()), Err: hidden}
 	}
 	return p.Set(string(withoutLineEnd(secret)))
 }

@@ -66,7 +66,9 @@ func TestTypingIsHiddenUntilItIsShownAgain(t *testing.T) {
 	if echoes(t, program) {
 		t.Error("the terminal shows what is typed")
 	}
-	show()
+	if err := show(); err != nil {
+		t.Fatal(err)
+	}
 	if !echoes(t, program) {
 		t.Error("the terminal still hides what is typed")
 	}
@@ -77,6 +79,20 @@ func TestTypingIsHiddenUntilItIsShownAgain(t *testing.T) {
 	t.Cleanup(func() { _ = file.Close() })
 	if cli.Standard(file, program, program, noEnv).HideTyping != nil {
 		t.Error("typing can be hidden where nobody types")
+	}
+}
+
+func TestATerminalThatStaysHiddenIsReported(t *testing.T) {
+	person, program := terminal(t, unix.Winsize{Col: 80, Row: 24})
+	show, err := cli.Standard(program, program, program, noEnv).HideTyping()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := person.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := show(); !errors.Is(err, unix.EIO) {
+		t.Errorf("show on a terminal that is gone = %v, want %v", err, unix.EIO)
 	}
 }
 

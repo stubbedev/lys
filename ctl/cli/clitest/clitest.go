@@ -32,6 +32,9 @@ type Console struct {
 	Input string
 	// Interactive says a person typed Input.
 	Interactive bool
+	// StaysHidden is why the terminal cannot show what is typed again after a
+	// secret, nil when it can.
+	StaysHidden error
 	// Width is that of the terminal the output goes to, 0 for no terminal.
 	Width int
 	Color bool
@@ -61,7 +64,7 @@ func (c Console) RunAs(noun op.Noun, argv ...string) Outcome {
 	streams := cli.Streams{In: strings.NewReader(c.Input), Interactive: c.Interactive, Out: screen, Err: screen}
 	streams.Out.Writer, streams.Err.Writer = &out, &errs
 	if c.Interactive {
-		streams.HideTyping = func() (func(), error) { return func() {}, nil }
+		streams.HideTyping = func() (func() error, error) { return func() error { return c.StaysHidden }, nil }
 	}
 	words := c.Words
 	if words == nil {
