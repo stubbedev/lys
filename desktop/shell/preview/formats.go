@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/imagedecode"
@@ -102,29 +103,49 @@ func svgSize(data []byte) (w, h int, err error) {
 		if start.Name.Local != "svg" {
 			return 0, 0, fmt.Errorf("preview: an SVG drawing starting with %q", start.Name.Local)
 		}
-		var vw, vh float64
+		var viewBox, width, height string
 		for _, a := range start.Attr {
 			switch a.Name.Local {
 			case "viewBox":
-				if f := strings.FieldsFunc(a.Value, func(r rune) bool { return r == ' ' || r == ',' }); len(f) == 4 {
-					vw, _ = strconv.ParseFloat(f[2], 64)
-					vh, _ = strconv.ParseFloat(f[3], 64)
-				}
+				viewBox = a.Value
 			case "width":
-				if vw == 0 {
-					vw, _ = strconv.ParseFloat(strings.TrimSuffix(a.Value, "px"), 64)
-				}
+				width = a.Value
 			case "height":
-				if vh == 0 {
-					vh, _ = strconv.ParseFloat(strings.TrimSuffix(a.Value, "px"), 64)
-				}
+				height = a.Value
 			}
 		}
-		if vw <= 0 || vh <= 0 || vw > math.MaxInt32 || vh > math.MaxInt32 {
-			return 0, 0, fmt.Errorf("preview: an SVG drawing of %vx%v", vw, vh)
+		box := strings.FieldsFunc(viewBox, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+		if len(box) == 4 {
+			if w, h, err := svgSides(box[2], box[3]); err == nil {
+				return w, h, nil
+			}
 		}
-		return int(math.Ceil(vw)), int(math.Ceil(vh)), nil
+		if w, h, err = svgSides(width, height); err != nil {
+			return 0, 0, fmt.Errorf("preview: an SVG drawing of viewBox %q, width %q and height %q: %w", viewBox, width, height, err)
+		}
+		return w, h, nil
 	}
+}
+
+func svgSides(width, height string) (w, h int, err error) {
+	if w, err = svgSide(width); err != nil {
+		return 0, 0, err
+	}
+	if h, err = svgSide(height); err != nil {
+		return 0, 0, err
+	}
+	return w, h, nil
+}
+
+func svgSide(length string) (int, error) {
+	v, err := strconv.ParseFloat(strings.TrimSuffix(length, "px"), 64)
+	if err != nil {
+		return 0, err
+	}
+	if !(v > 0 && v <= math.MaxInt32) {
+		return 0, fmt.Errorf("a side of %v", v)
+	}
+	return int(math.Ceil(v)), nil
 }
 
 // readText reads the first TextBytes of path as text: false when they

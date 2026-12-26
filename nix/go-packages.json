@@ -5247,6 +5247,7 @@
       "sync",
       "sync/atomic",
       "time",
+      "unicode",
       "unicode/utf8"
     ],
     "testImports": [

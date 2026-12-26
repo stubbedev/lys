@@ -801,3 +801,25 @@ func TestALiveDatabaseIsNotReadAsText(t *testing.T) {
 		t.Errorf("read %q, %v once the database closed", head, err)
 	}
 }
+
+func TestAnSVGDrawingsSizeIsItsViewBoxElseItsSides(t *testing.T) {
+	for attrs, want := range map[string]image.Point{
+		`viewBox="0 0 24 12"`:                            image.Pt(24, 12),
+		`viewBox="0,0,24,12" width="100" height="100"`:   image.Pt(24, 12),
+		"viewBox=\"0\t0\n23.2 12\"":                      image.Pt(24, 12),
+		`width="48px" height="32"`:                       image.Pt(48, 32),
+		`width="48" height="32" viewBox="0 0 wide tall"`: image.Pt(48, 32),
+		`viewBox="0 0 0 0" width="48" height="32"`:       image.Pt(48, 32),
+	} {
+		if w, h, err := svgSize([]byte("<svg " + attrs + "/>")); err != nil || image.Pt(w, h) != want {
+			t.Errorf("%s is %dx%d, %v; want %v", attrs, w, h, err, want)
+		}
+	}
+	for attrs, cause := range map[string]string{
+		"": `width ""`, `width="100%" height="10"`: "100%", `viewBox="0 0 wide tall"`: "wide", `width="-4" height="4"`: "-4", `width="NaN" height="4"`: "NaN",
+	} {
+		if w, h, err := svgSize([]byte("<svg " + attrs + "/>")); err == nil || !strings.Contains(err.Error(), cause) {
+			t.Errorf("%q is %dx%d, %v; want an error naming %s", attrs, w, h, err, cause)
+		}
+	}
+}
