@@ -264,12 +264,17 @@ func (c *compositor) exit() error {
 	if c.socket == "" {
 		return c.terminate()
 	}
-	_ = wmclient.New(c.socket).Dispatch(context.Background(), "exit")
+	if err := wmclient.New(c.socket).Dispatch(context.Background(), "exit"); err != nil {
+		return errors.Join(fmt.Errorf("ask lys-wm to exit: %w", err), c.terminate())
+	}
 	return c.awaitExit()
 }
 
 func (c *compositor) terminate() error {
-	_ = c.cmd.Process.Signal(syscall.SIGTERM)
+	err := c.cmd.Process.Signal(syscall.SIGTERM)
+	if err != nil && !errors.Is(err, os.ErrProcessDone) {
+		return errors.Join(fmt.Errorf("stop lys-wm: %w", err), c.awaitExit())
+	}
 	return c.awaitExit()
 }
 
@@ -439,7 +444,9 @@ func measure(o options, stdout io.Writer, getenv func(string) string) error {
 		return err
 	}
 	r := buildReport(h, o.rounds, m, frames)
-	r.write(stdout)
+	if err := r.write(stdout); err != nil {
+		return err
+	}
 	if o.jsonPath != "" {
 		if err := r.save(o.jsonPath); err != nil {
 			return err

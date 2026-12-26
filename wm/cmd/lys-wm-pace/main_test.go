@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -349,7 +351,9 @@ func TestTheReportShowsSchedulerLatencyGCPausesAndTheNewCounts(t *testing.T) {
 	}
 	r := buildReport(frametrace.Header{Device: "x"}, 1, measured{marks: []mark{{step: "a", from: 0, to: 100}}}, []frametrace.Frame{f})
 	var out strings.Builder
-	r.write(&out)
+	if err := r.write(&out); err != nil {
+		t.Fatal(err)
+	}
 	text := out.String()
 	for _, want := range []string{"sched", "gc", "3.00 / 3.00 / 3.00 / 3.00", "7.00 / 7.00 / 7.00 / 7.00", "submits", "copied bytes"} {
 		if !strings.Contains(text, want) {
@@ -358,6 +362,54 @@ func TestTheReportShowsSchedulerLatencyGCPausesAndTheNewCounts(t *testing.T) {
 	}
 	if !regexp.MustCompile(`a( +\d+){10} +11 +12 +13 +14 +15\n`).MatchString(text) {
 		t.Errorf("the report lacks the new counts:\n%s", text)
+	}
+}
+
+type fullDisk struct{}
+
+func (fullDisk) Write([]byte) (int, error) { return 0, syscall.ENOSPC }
+
+func TestAReportThatCannotBePrintedFails(t *testing.T) {
+	for _, steps := range []int{1, 1000} {
+		r := buildReport(frametrace.Header{Device: "x"}, 1, measured{}, nil)
+		r.Steps = slices.Repeat([]stepReport{{Name: "a"}}, steps)
+		if err := r.write(fullDisk{}); !errors.Is(err, syscall.ENOSPC) {
+			t.Errorf("a report of %d steps on a full disk = %v, want ENOSPC", steps, err)
+		}
+	}
+}
+
+func startedCompositor(t *testing.T, args ...string) *compositor {
+	t.Helper()
+	c := &compositor{cmd: exec.Command(args[0], args[1:]...), exited: make(chan error, 1), logPath: filepath.Join(t.TempDir(), "log")}
+	if err := os.WriteFile(c.logPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	go func() { c.exited <- c.cmd.Wait() }()
+	return c
+}
+
+func TestACompositorThatTakesNoExitRequestIsTerminatedAndTheRefusalNamed(t *testing.T) {
+	c := startedCompositor(t, "sleep", "1000")
+	c.socket = filepath.Join(testenv.SocketDir(t), "gone.sock")
+	err := c.exit()
+	if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "ask lys-wm to exit") {
+		t.Errorf("exit = %v, want why lys-wm took no exit request", err)
+	}
+	var ended *exec.ExitError
+	if !errors.As(err, &ended) || ended.Sys().(syscall.WaitStatus).Signal() != syscall.SIGTERM {
+		t.Errorf("exit = %v, want lys-wm ended by SIGTERM", err)
+	}
+}
+
+func TestTerminatingACompositorThatHasExitedIsNoFailure(t *testing.T) {
+	c := startedCompositor(t, "true")
+	c.exited <- <-c.exited
+	if err := c.terminate(); err != nil {
+		t.Errorf("terminate = %v, want nothing to report", err)
 	}
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -80,7 +81,20 @@ func spread(s frametrace.Stat) string {
 	return strings.Join([]string{millis(s.P50), millis(s.P95), millis(s.P99), millis(s.Worst)}, " / ")
 }
 
-func (r *report) write(out io.Writer) {
+func (r *report) write(to io.Writer) error {
+	out := bufio.NewWriter(to)
+	for _, section := range []func(io.Writer) error{r.writeTimes, r.writeCost, r.writeMotion} {
+		if err := section(out); err != nil {
+			return fmt.Errorf("print the report: %w", err)
+		}
+	}
+	if err := out.Flush(); err != nil {
+		return fmt.Errorf("print the report: %w", err)
+	}
+	return nil
+}
+
+func (r *report) writeTimes(out io.Writer) error {
 	clock := "simulated vsync: present times come from a timer, not a display"
 	if r.Header.Vsync {
 		clock = "real vsync: present times come from page flips"
@@ -97,24 +111,24 @@ func (r *report) write(out io.Writer) {
 		s := &st.Summary
 		fmt.Fprintf(w, "%s\t%d\t%d\t%d\t%d (%.1f%%)\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", st.Name, s.Frames, s.Empty, s.Dropped, s.Late, s.LatePercent, s.SkippedVblank, spread(s.Interval), spread(s.CPU), spread(s.GPU), spread(s.Latency), spread(s.Sched), spread(s.GCPause))
 	}
-	_ = w.Flush()
-	fmt.Fprintln(out)
-	r.writeCost(out)
-	fmt.Fprintln(out)
-	r.writeMotion(out)
+	return w.Flush()
 }
 
-func (r *report) writeCost(out io.Writer) {
+func (r *report) writeCost(out io.Writer) error {
+	fmt.Fprintln(out)
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "step\tdraws\tpasses\tfilters\tuploads\tgpu waits\tdamage rects\tthumbs/run\tfilters/run\tallocs\tfile io\tsubmits\ttargets\tfilter px\trepaint px\tcopied bytes")
 	for i := range r.Steps {
 		c := &r.Steps[i].Summary.Cost
 		fmt.Fprintf(w, "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", r.Steps[i].Name, c.Draws.Worst, c.Passes.Worst, c.Filters.Worst, c.Uploads.Worst, c.GPUWaits.Worst, c.DamageRects.Worst, c.Thumbs.RunWorst, c.Filters.RunWorst, c.Allocs.Repeated, c.FileIO.P50, c.Submits.Worst, c.Targets.Worst, c.FilterPx.Worst, c.RepaintPx.Worst, c.Copied.Worst)
 	}
-	_ = w.Flush()
+	if err := w.Flush(); err != nil {
+		return err
+	}
 	for _, g := range r.Growth {
 		fmt.Fprintf(out, "rss growth in every round of %s: %d KiB\n", g.Scenario, g.KiB)
 	}
+	return nil
 }
 
 func (r *report) save(path string) error {
@@ -192,7 +206,8 @@ func motionOf(runs [][]frametrace.Frame, acted []time.Duration) *overviewMotion 
 	return &overviewMotion{Nearly: frametrace.NewStat(nearly), Settled: frametrace.NewStat(settled)}
 }
 
-func (r *report) writeMotion(out io.Writer) {
+func (r *report) writeMotion(out io.Writer) error {
+	fmt.Fprintln(out)
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "overview step\twithin 5%\tsettled")
 	for i := range r.Steps {
@@ -200,5 +215,5 @@ func (r *report) writeMotion(out io.Writer) {
 			fmt.Fprintf(w, "%s\t%s\t%s\n", r.Steps[i].Name, spread(m.Nearly), spread(m.Settled))
 		}
 	}
-	_ = w.Flush()
+	return w.Flush()
 }

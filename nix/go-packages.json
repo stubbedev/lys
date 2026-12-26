@@ -24227,6 +24227,7 @@
       "wm/internal/testclient"
     ],
     "external": [
+      "bufio",
       "context",
       "embed",
       "encoding/json",
@@ -24258,6 +24259,7 @@
       "wm/internal/testenv"
     ],
     "testExternal": [
+      "io/fs",
       "maps",
       "regexp"
     ]
