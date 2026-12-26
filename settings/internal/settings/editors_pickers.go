@@ -304,16 +304,17 @@ func pickerRow(content widget.Widget) *widget.Box {
 func (p *searchPicker) filter(query string) {
 	match := matcher(query)
 	shown := 0
-	for i, name := range p.all {
+	widget.SetChildrenVisible(p.rows, func(i int) bool {
+		name := p.all[i]
 		if p.text != nil {
 			name = p.text(name)
 		}
 		ok := match(name)
-		p.rows.ChildAt(i).SetVisible(ok)
 		if ok {
 			shown++
 		}
-	}
+		return ok
+	})
 	t := locale.T()
 	switch {
 	case len(p.all) == 0:

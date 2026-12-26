@@ -739,8 +739,58 @@ func (n *node) Enabled() bool { return !n.disabled }
 // so the parent relayouts.
 func (n *node) SetVisible(visible bool) {
 	checkLoop("SetVisible")
-	if n.hidden == !visible {
+	if !n.show(visible) || n.parent == nil || !cascadeOf().sens.readsSiblings() {
 		return
+	}
+	at := -1
+	eachChild(n.parent, func(i int, k Widget) {
+		if nodeOf(k) == n {
+			at = i
+		}
+	})
+	if at < 0 {
+		restyleChildren(n.parent)
+		return
+	}
+	restyleShown(n.parent, childAt(at))
+}
+
+// SetChildrenVisible is SetVisible of every child of parent, the one at
+// index i among its Children shown when visible(i): a filter's rows, whose
+// siblings restyle once for them all.
+func SetChildrenVisible(parent Widget, visible func(i int) bool) {
+	checkLoop("SetChildrenVisible")
+	first, last := -1, -1
+	eachChild(parent, func(i int, k Widget) {
+		if n := nodeOf(k); n == nil || !n.show(visible(i)) {
+			return
+		}
+		if first < 0 {
+			first = i
+		}
+		last = i
+	})
+	if first >= 0 {
+		restyleShown(parent, childrenBetween(first, last))
+	}
+}
+
+// eachChild visits the Children of w with their indexes.
+func eachChild(w Widget, visit func(i int, k Widget)) {
+	withKidStack(func(s *kidStack) {
+		i := 0
+		s.each(func(kids []Widget) []Widget { return appendKids(w, kids) }, func(k Widget) {
+			visit(i, k)
+			i++
+		})
+	})
+}
+
+// show flips the hidden flag, and what it holds with it, reporting whether
+// it did: the siblings are the caller's to restyle.
+func (n *node) show(visible bool) bool {
+	if n.hidden == !visible {
+		return false
 	}
 	n.hidden = !visible
 	if visible && (!n.inkClosed || n.inkBox.Empty()) {
@@ -748,13 +798,11 @@ func (n *node) SetVisible(visible bool) {
 		n.bubbleInk()
 	}
 	n.placeChanged()
-	if n.parent != nil {
-		restyleChildren(n.parent)
-	}
 	if visible && n.styleOwed {
 		n.styleOwed = false
 		restyleSubtree(n.self)
 	}
+	return true
 }
 
 // Visible reports the widget's own visibility flag, not the effective

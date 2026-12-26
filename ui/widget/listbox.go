@@ -119,7 +119,7 @@ func (l *ListBox) Insert(i int, w Widget) *ListBoxRow {
 	setParents(l, r)
 	setParents(r, w)
 	l.recompute()
-	restyleChildren(l)
+	restyleChange(l, childAt(i))
 	return r
 }
 
@@ -142,7 +142,7 @@ func (l *ListBox) RemoveAt(i int) {
 	clearParents(r, r.child)
 	r.box = nil
 	l.recompute()
-	restyleChildren(l)
+	restyleChange(l, childAt(i))
 }
 
 // Move relocates the row at from to position to (both clamped to the
@@ -161,7 +161,7 @@ func (l *ListBox) Move(from, to int) {
 	l.hidden = slices.Insert(slices.Delete(l.hidden, from, from+1), to, h)
 	l.moved(from, to)
 	l.recompute()
-	restyleChildren(l)
+	restyleChange(l, childMoved(from, to))
 }
 
 // Len returns the number of rows.

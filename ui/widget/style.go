@@ -1793,6 +1793,13 @@ type modelPositioner interface {
 	modelPosition() (index, count int)
 }
 
+// takesPlace reports whether the child k takes a place among its siblings, as
+// the structural selectors count them.
+func takesPlace(k Widget) bool {
+	n := nodeOf(k)
+	return k != nil && (n == nil || !n.hidden)
+}
+
 // siblingSteps counts the siblings looked at to place one among them;
 // tests use it to pin that a restyle looks at each a few times.
 var siblingSteps atomic.Uint64
@@ -1834,18 +1841,18 @@ func visibleSiblings(n *node, w Widget) ([]Widget, int) {
 		}
 		filtered := out[:0]
 		for _, k := range out {
-			if k == nil {
+			if !takesPlace(k) {
 				continue
 			}
 			if kn := nodeOf(k); kn != nil {
-				if kn.hidden {
-					continue
-				}
 				kn.sibAt = int32(len(filtered)) //nolint:gosec // far fewer children than 2^31
 			}
 			filtered = append(filtered, k)
 		}
 		pn.sibs, pn.sibsGen = filtered, gen
+	}
+	if n.hidden {
+		return pn.sibs, -1
 	}
 	if at := int(n.sibAt); at < len(pn.sibs) && pn.sibs[at] == w {
 		return pn.sibs, at
@@ -2730,38 +2737,66 @@ func appendStyleKids(w Widget, buf []Widget) []Widget {
 	return buf
 }
 
-// childChange is where a container's style kids changed: a child
-// added or removed at an index shifts every kid after it, a moved one
-// only the kids from its old index to its new one.
+// childChange is where a container's kids changed, by their indexes among
+// all of them: kids added, removed, hidden or shown shift every one after
+// the first, a moved one only those from its old index to its new one.
 type childChange struct {
 	lo, hi int
 	shifts bool
 }
 
-// childAt is a child added at or removed from index i.
-func childAt(i int) childChange { return childChange{lo: i, hi: i, shifts: true} }
+// childAt is a child added at or removed from index i, or hidden or shown
+// there.
+func childAt(i int) childChange { return childrenBetween(i, i) }
+
+// childrenBetween is children hidden or shown from index first to last.
+func childrenBetween(first, last int) childChange {
+	return childChange{lo: first, hi: last, shifts: true}
+}
 
 // childMoved is the child at index from moved to index to.
 func childMoved(from, to int) childChange { return childChange{lo: min(from, to), hi: max(from, to)} }
 
+// readsSiblings reports whether a widget's style may follow a change among
+// its siblings: by a structural selector, a :has() or a counter.
+func (sens *sensitivity) readsSiblings() bool {
+	return sens.structural || sens.has || sens.counters
+}
+
 // restyleChildren marks stale every child of w and their subtrees, a
-// loaded structural selector may now match differently after a change
-// anywhere among them (hidden or shown). Without a structural selector
-// it is free.
+// loaded selector may now match differently after a change anywhere
+// among them. Without one that reads siblings it is free.
 func restyleChildren(w Widget) {
-	if cascadeOf().sens.structural {
+	if cascadeOf().sens.readsSiblings() {
 		restyleSubtree(w)
 	}
+}
+
+// restyleShown is restyleChange for children of w hidden or shown. One
+// that styles other widgets than its Children restyles them all: their
+// indexes are not its Children's.
+func restyleShown(w Widget, c childChange) {
+	if _, apart := w.(interface{ appendStyleKids([]Widget) []Widget }); apart {
+		restyleChildren(w)
+		return
+	}
+	restyleChange(w, c)
 }
 
 // restyleChange marks stale the children of w a loaded structural
 // selector may now match differently after c. Only the siblings the
 // loaded selectors read move (movedSiblings), and below each the
 // subjects of the rules reading a position above them, and w itself
-// for :empty. Without a structural selector it is free; a box appended
-// to row by row marks a constant few each time.
+// for :empty. A :has() or a counter reads further than a position, so
+// under one every child restyles. Without a selector that reads siblings
+// it is free; a box appended to row by row marks a constant few each time.
 func restyleChange(w Widget, c childChange) {
 	sens := &cascadeOf().sens
+	if sens.has || sens.counters {
+		hasRelink(w)
+		restyleSubtree(w)
+		return
+	}
 	if !sens.structural {
 		return
 	}
@@ -2801,19 +2836,18 @@ func settledVisible(w Widget) bool {
 	return n == nil || !n.inkHidden()
 }
 
-// movedSiblings keeps, in place, the shown kids whose structural match
-// c may move, by their positions among the shown kids, as structural
-// selectors count them. A shift moves the first and last two for
-// :first-child and kin, those around it for +, from it on for
-// :nth-child and ~, up to it for :nth-last-child; a move only the kids
-// from its old index to its new one, and the one after them for +. It
-// reads a kid's shown state as it last settled (settledVisible):
-// computing a style here would run the restyle a change owes once a
-// change instead of once a frame.
+// movedSiblings keeps, in place, the kids whose structural match c may
+// move, by their positions among the kids that take one. A shift moves the kids
+// it added, hid or showed, the first and last two for :first-child and
+// kin, those around it for +, from it on for :nth-child and ~, up to it
+// for :nth-last-child; a move only the kids from its old index to its new
+// one, and those after them for + and ~. Several kids hidden or shown at
+// once may have taken the first or last place from any kid beside them.
 func movedSiblings(kids []Widget, c childChange, sens *sensitivity) []Widget {
-	shown, lo, hi := 0, 0, 0
+	siblingSteps.Add(uint64(len(kids)))
+	count, lo, hi := 0, 0, 0
 	for i, k := range kids {
-		if !settledVisible(k) {
+		if !takesPlace(k) {
 			continue
 		}
 		if i < c.lo {
@@ -2822,24 +2856,30 @@ func movedSiblings(kids []Widget, c childChange, sens *sensitivity) []Widget {
 		if i < c.hi {
 			hi++
 		}
-		shown++
+		count++
 	}
-	edge := func(q int) bool { return q <= 1 || q >= shown-2 }
 	moved := func(q int) bool {
+		inside := q >= lo && q <= hi
+		beside := q >= lo-1 && q <= hi+1
+		edge := q <= 1 || q >= count-2
 		if !c.shifts {
-			inside := q >= lo && q <= hi
-			return inside && sens.structEdges && (edge(q) || q == lo || q == hi) ||
-				inside && (sens.structNth || sens.structNthLast || sens.structLater || sens.structNext) ||
-				sens.structNext && q == hi+1
+			return inside && sens.structEdges && (edge || q == lo || q == hi) ||
+				inside && (sens.structNth || sens.structNthLast) ||
+				sens.structNext && q >= lo && q <= hi+1 ||
+				sens.structLater && q >= lo
 		}
-		return sens.structEdges && edge(q) ||
-			sens.structNext && q >= lo-1 && q <= lo+1 ||
+		return inside ||
+			sens.structEdges && (edge || beside && c.lo < c.hi) ||
+			sens.structNext && beside ||
 			(sens.structNth || sens.structLater) && q >= lo ||
-			sens.structNthLast && q <= lo
+			sens.structNthLast && q <= hi
 	}
 	out, q := kids[:0], 0
-	for _, k := range kids {
-		if !settledVisible(k) {
+	for i, k := range kids {
+		if !takesPlace(k) {
+			if k != nil && c.shifts && i >= c.lo && i <= c.hi {
+				out = append(out, k)
+			}
 			continue
 		}
 		if moved(q) {

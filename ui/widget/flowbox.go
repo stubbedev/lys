@@ -235,7 +235,7 @@ func (f *FlowBox) Insert(i int, w Widget) *FlowBoxChild {
 	setParents(f, c)
 	setParents(c, w)
 	f.InvalidateLayout()
-	restyleChildren(f)
+	restyleChange(f, childAt(i))
 	return c
 }
 
@@ -252,7 +252,7 @@ func (f *FlowBox) RemoveAt(i int) {
 	notifyRemoved(c.child)
 	clearParents(c, c.child)
 	f.InvalidateLayout()
-	restyleChildren(f)
+	restyleChange(f, childAt(i))
 }
 
 // Move moves the child at index from to index to (both clamped), in
@@ -269,7 +269,7 @@ func (f *FlowBox) Move(from, to int) {
 	f.kids = slices.Insert(slices.Delete(f.kids, from, from+1), to, c)
 	f.selection.moved(from, to)
 	f.InvalidateLayout()
-	restyleChildren(f)
+	restyleChange(f, childMoved(from, to))
 }
 
 // Clear detaches every child.

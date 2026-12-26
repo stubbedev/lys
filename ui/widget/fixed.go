@@ -49,7 +49,7 @@ func (f *Fixed) Put(w Widget, x, y int) *Fixed {
 	}
 	f.child = append(f.child, &fixedChild{w: w, x: x, y: y})
 	f.InvalidateLayout()
-	restyleChildren(f)
+	restyleChange(f, childAt(len(f.child)-1))
 	return f
 }
 
@@ -92,7 +92,7 @@ func (f *Fixed) Remove(w Widget) bool {
 			f.child = slices.Delete(f.child, i, i+1)
 			clearParents(w)
 			f.InvalidateLayout()
-			restyleChildren(f)
+			restyleChange(f, childAt(i))
 			return true
 		}
 	}

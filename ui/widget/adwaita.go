@@ -175,6 +175,10 @@ const glassSurface = "background-color: alpha(@card_bg_color, 0.55); border: 1px
 
 const smallText = "font-size: 12px; line-height: 1.333333;"
 
+// anyAsClass matches every element with a class's specificity: :is()
+// takes that of its most specific argument.
+const anyAsClass = "*:is(*, .any)"
+
 // classRules styles the css package's classes in terms of the named
 // colors; Activatable and Numeric are behavior and face hints with no
 // paint of their own.
@@ -392,7 +396,7 @@ func controlRules() [][2]string {
 		{"item .media", "background-color: @muted_bg_color; border-radius: {r-4};"},
 		{"button." + css.Activatable, "padding: 0px; border-radius: {r}; background-color: transparent;"},
 		{"item." + css.Activatable + ":hover, button." + css.Activatable + ":hover", "background-color: alpha(@muted_bg_color, 0.5);"},
-		{"buttongroup > box > *:nth-child(n)", "border-radius: 0px;"},
+		{"buttongroup > box > " + anyAsClass, "border-radius: 0px;"},
 		{"buttongroup > box > *:first-child", "border-top-left-radius: {r}; border-bottom-left-radius: {r};"},
 		{"buttongroup > box > *:last-child", "border-top-right-radius: {r}; border-bottom-right-radius: {r};"},
 		{"buttongroup > box > *:not(:first-child)", "border-left-width: 0px;"},

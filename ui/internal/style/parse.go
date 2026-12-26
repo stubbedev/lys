@@ -220,16 +220,17 @@ type Sensitivity struct {
 	// visibility can then restyle its neighbors. The Struct* facts say
 	// which neighbors.
 	Structural bool
-	// StructEdges reports :first-child, :last-child, :only-child or
-	// their -of-type forms: a change moves the first and last siblings.
+	// StructEdges reports :first-child, :last-child or :only-child: a
+	// change moves the first and last siblings.
 	StructEdges bool
-	// StructNth and StructNthLast report :nth-child or :nth-of-type,
-	// and :nth-last-child or :nth-last-of-type: a change at a position
-	// moves every sibling after it, or before it.
+	// StructNth and StructNthLast report a selector counting the siblings
+	// before a widget, :nth-child and the -of-type forms with
+	// :first-of-type, and one counting those after it: a change at a
+	// position moves every sibling after it, or before it.
 	StructNth, StructNthLast bool
-	// StructNext and StructLater report a + and a ~ combinator: a change
-	// at a position restyles the sibling right after it, or every one
-	// after it.
+	// StructNext and StructLater report a + combinator, and a ~ or a +
+	// after another or after a position: a change at a position restyles
+	// the sibling right after it, or every one after it.
 	StructNext, StructLater bool
 	// StructEmpty reports :empty: a change of a widget's children
 	// restyles the widget itself.
@@ -1835,17 +1836,17 @@ func (s *Sheet) noteSelector(sel *selector, right factRead, subject bucketKey, b
 	s.noteCompound(&sel.parts[last], right, subject, below, holder)
 	for i := last - 1; i >= 0; i-- {
 		comb := sel.combs[i]
-		below = below || combRead(comb) == readAncestor
-		switch comb {
-		case '+':
+		left := combRead(comb)
+		below = below || left == readAncestor
+		if left == readSibling {
 			s.sens.Structural, s.sens.StructNext = true, true
-		case '~':
-			s.sens.Structural, s.sens.StructLater = true, true
+			s.sens.StructLater = s.sens.StructLater || comb == '~' || right == readSibling
 		}
-		if below && (comb == '+' || comb == '~') {
+		if below && left == readSibling {
 			s.sens.StructBelow.add(subject)
 		}
-		s.noteCompound(&sel.parts[i], combRead(comb), subject, below, bucketKey{})
+		s.noteCompound(&sel.parts[i], left, subject, below, bucketKey{})
+		right = left
 	}
 }
 
@@ -1875,9 +1876,16 @@ func (s *Sheet) noteCompound(c *compound, read factRead, subject bucketKey, belo
 		if below {
 			s.sens.StructBelow.add(subject)
 		}
+		s.sens.StructLater = s.sens.StructLater || read == readSibling
 	}
-	if c.structs&(structFirst|structLast|structOnly|structFirstOf|structLastOf|structOnlyOf) != 0 {
+	if c.structs&(structFirst|structLast|structOnly) != 0 {
 		s.sens.StructEdges = true
+	}
+	if c.structs&(structFirstOf|structOnlyOf) != 0 {
+		s.sens.StructNth = true
+	}
+	if c.structs&(structLastOf|structOnlyOf) != 0 {
+		s.sens.StructNthLast = true
 	}
 	if c.structs&structEmpty != 0 {
 		s.sens.StructEmpty = true

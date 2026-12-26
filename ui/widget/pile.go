@@ -74,7 +74,8 @@ func (p *Pile) Insert(i int, w Widget) {
 		n.SetLayoutMotion(LayoutMotionSmooth)
 	}
 	setParents(p, w)
-	p.restack()
+	p.InvalidateLayout()
+	restyleChange(p, childAt(i))
 }
 
 // Remove detaches w; a widget not in the pile is left alone.
@@ -86,7 +87,8 @@ func (p *Pile) Remove(w Widget) {
 	p.kids = slices.Delete(p.kids, i, i+1)
 	notifyRemoved(w)
 	clearParents(w)
-	p.restack()
+	p.InvalidateLayout()
+	restyleChange(p, childAt(i))
 }
 
 // Children returns the cards, front first.
@@ -108,7 +110,7 @@ func (p *Pile) SetExpanded(on bool) {
 		return
 	}
 	p.expanded = on
-	p.restack()
+	p.InvalidateLayout()
 }
 
 // Expanded reports whether the cards lay out as a column.
@@ -119,7 +121,7 @@ func (p *Pile) Expanded() bool { return p.expanded }
 func (p *Pile) SetPeek(n int) {
 	if n = max(n, 0); n != p.peek {
 		p.peek = n
-		p.restack()
+		p.InvalidateLayout()
 	}
 }
 
@@ -203,12 +205,6 @@ func (p *Pile) visible() []Widget {
 		}
 	}
 	return p.shown
-}
-
-// restack owes the cards a relayout in their new order or state.
-func (p *Pile) restack() {
-	p.InvalidateLayout()
-	restyleChildren(p)
 }
 
 // syncClasses moves the state classes onto the pile and its cards: a
