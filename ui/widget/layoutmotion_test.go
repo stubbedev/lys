@@ -355,6 +355,7 @@ func TestAPlacedWidgetSpringsItsSizeAlone(t *testing.T) {
 	show := func(width int) {
 		s.root.Arrange(render.Rect{W: 100, H: 120})
 		w.Arrange(placer.PlaceShown(Size{W: width, H: 40}))
+		Rearrange(w)
 		AttachAnimations(s.clock)
 		CollectDamage(s.root)
 		w.moving(w)
