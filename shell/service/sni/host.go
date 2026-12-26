@@ -775,7 +775,7 @@ func (h *Host) finish(res reading) {
 			h.watcher.found(res.of.reg)
 		}
 	}
-	if res.of.again != 0 && !(res.of.discovery && res.err != nil) {
+	if res.of.again != 0 && (!res.of.discovery || res.err == nil) {
 		h.track(key, res.of.again)
 	}
 	if _, tracked := h.owners[key]; !tracked {
