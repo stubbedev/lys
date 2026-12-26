@@ -809,6 +809,22 @@ func TestFoldersKeepTheirIDsAndWhatTheyWereLastListedWith(t *testing.T) {
 	}
 }
 
+func TestAListingThatCannotBeStoredLeavesTheFoldersAsTheyWere(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	inbox := folderOf(t, s, "work", "INBOX")
+	if _, err := s.write.ExecContext(ctx, `CREATE TRIGGER refuse BEFORE INSERT ON folders WHEN new.name = 'Refused' BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	listed := []Mailbox{{Name: inbox.Name, Role: inbox.Role, Delim: "/"}, {Name: "Lists", Delim: "/"}, {Name: "Refused", Delim: "/"}}
+	if err := s.UpsertFolders(ctx, inbox.Account, listed); err == nil {
+		t.Fatal("a folder that cannot be stored was no error")
+	}
+	if folders, err := s.Folders(ctx, inbox.Account); err != nil || !slices.Equal(folders, []Folder{inbox}) {
+		t.Errorf("after the refused listing the folders are %+v (%v), want %+v alone", folders, err, inbox)
+	}
+}
+
 func folderWithRole(t *testing.T, s *Store, account, name string, role mailapi.Role) Folder {
 	t.Helper()
 	ctx := context.Background()
