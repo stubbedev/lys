@@ -1,9 +1,11 @@
 package widget
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestGridMeasure(t *testing.T) {
@@ -368,4 +370,30 @@ func TestGridHitTest(t *testing.T) {
 			t.Errorf("hit = %v, want nil", got)
 		}
 	})
+}
+
+// A grid filled cell by cell allocates a fixed amount for each: its
+// children are put in reading order when they are next read, not at every
+// attach.
+func TestFillingAGridCostsEachCellTheSame(t *testing.T) {
+	const cols, perCell = 5, 1024
+	for _, n := range []int{100, 400} {
+		cells := make([]Widget, n)
+		for i := range cells {
+			cells[i] = NewSpacer(10, 10)
+		}
+		g := NewGrid(0, 0)
+		got := testbuild.Allocated(func() {
+			for i := range cells {
+				last := n - 1 - i
+				g.Attach(cells[last], last%cols, last/cols, 1, 1)
+			}
+		})
+		if got.Bytes > uint64(perCell*n) {
+			t.Errorf("filling a grid of %d cells allocates %d bytes, want at most %d", n, got.Bytes, perCell*n)
+		}
+		if !slices.Equal(g.Children(), cells) {
+			t.Errorf("%d cells attached last to first do not read first to last", n)
+		}
+	}
 }

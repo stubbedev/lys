@@ -78,7 +78,8 @@ type Grid struct {
 	colHomog   bool
 	rowHomog   bool
 	child      []*gridChild
-	// reading is child in row-major order, as the tree walks visit it.
+	// reading is child in row-major order, as the tree walks visit it,
+	// nil until one asks after a change (readingOrder).
 	reading []*gridChild
 
 	// colW/rowH are the per-track extents the last sizing computed;
@@ -184,7 +185,7 @@ func (g *Grid) Attach(w Widget, col, row, colSpan, rowSpan int) *Grid {
 	g.child = slices.DeleteFunc(g.child, func(c *gridChild) bool {
 		return c.w != w && c.col == col && c.row == row
 	})
-	g.sortReading()
+	g.reading = nil
 	clearParents(displaced...)
 	g.InvalidateLayout()
 	return g
@@ -199,7 +200,7 @@ func (g *Grid) Place(w Widget, col, row, colSpan, rowSpan int) *Grid {
 		if c.w == w {
 			c.col, c.row = max(0, col), max(0, row)
 			c.colSpan, c.rowSpan = max(1, colSpan), max(1, rowSpan)
-			g.sortReading()
+			g.reading = nil
 			g.InvalidateLayout()
 			return g
 		}
@@ -229,7 +230,7 @@ func (g *Grid) Remove(w Widget) bool {
 		if c.w == w {
 			notifyRemoved(w)
 			g.child = slices.Delete(g.child, i, i+1)
-			g.sortReading()
+			g.reading = nil
 			clearParents(w)
 			g.InvalidateLayout()
 			return true
@@ -249,17 +250,22 @@ func (g *Grid) Children() []Widget {
 // AppendChildren appends the children in the same row-major order
 // Children builds.
 func (g *Grid) AppendChildren(buf []Widget) []Widget {
-	for _, c := range g.reading {
+	for _, c := range g.readingOrder() {
 		buf = append(buf, c.w)
 	}
 	return buf
 }
 
-// sortReading takes the reading order anew from where the children sit.
-func (g *Grid) sortReading() {
+// readingOrder is the children in the order they read, sorted once for
+// the changes since it was last asked for.
+func (g *Grid) readingOrder() []*gridChild {
+	if g.reading != nil {
+		return g.reading
+	}
 	g.reading = slices.SortedStableFunc(slices.Values(g.child), func(a, b *gridChild) int {
 		return cmp.Or(cmp.Compare(a.row, b.row), cmp.Compare(a.col, b.col))
 	})
+	return g.reading
 }
 
 // extents reports the track counts: one past the farthest occupied
