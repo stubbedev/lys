@@ -1,12 +1,14 @@
 package control
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
 	"net"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -144,6 +146,24 @@ func TestUnlockWithoutAServer(t *testing.T) {
 	}
 	if _, err := Unlock(path, nil); err == nil || errors.Is(err, ErrNotRunning) {
 		t.Errorf("empty password = %v, want a refusal before dialing", err)
+	}
+}
+
+func TestARefusedPasswordsLengthIsNotTold(t *testing.T) {
+	path := filepath.Join(sockdir.Dir(t), "absent")
+	long := make([]byte, maxPassword+123)
+	length := strconv.Itoa(len(long))
+	_, unlock := Unlock(path, long)
+	_, served := readPassword(bytes.NewReader(binary.BigEndian.AppendUint32(nil, uint32(len(long)))))
+	for name, err := range map[string]error{
+		"unlock":           unlock,
+		"re-key, previous": Rekey(path, long, []byte("x")),
+		"re-key, next":     Rekey(path, []byte("x"), long),
+		"served":           served,
+	} {
+		if !errors.Is(err, errPasswordLength) || strings.Contains(err.Error(), length) {
+			t.Errorf("%s: a password of %s bytes = %v, want a refusal that leaves the length out", name, length, err)
+		}
 	}
 }
 

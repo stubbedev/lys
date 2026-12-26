@@ -75,6 +75,9 @@ func (u Unlocked) String() string {
 // maxPassword bounds what a client may send.
 const maxPassword = 4096
 
+// errPasswordLength leaves out how long the password was, as it is logged.
+var errPasswordLength = fmt.Errorf("a password is not 1 to %d bytes long", maxPassword)
+
 const timeout = 10 * time.Second
 
 // Errors a client tells apart. ErrWrongPassword is also what a [Login]
@@ -189,7 +192,7 @@ func readPassword(r io.Reader) ([]byte, error) {
 		return nil, fmt.Errorf("read the password length: %w", err)
 	}
 	if n == 0 || n > maxPassword {
-		return nil, fmt.Errorf("a password of %d bytes is outside 1-%d", n, maxPassword)
+		return nil, errPasswordLength
 	}
 	password := make([]byte, n)
 	if _, err := io.ReadFull(r, password); err != nil {
@@ -257,7 +260,7 @@ func send(path string, req request, passwords ...[]byte) (byte, error) {
 	size := 1
 	for _, p := range passwords {
 		if len(p) == 0 || len(p) > maxPassword {
-			return 0, fmt.Errorf("control: a password of %d bytes is outside 1-%d", len(p), maxPassword)
+			return 0, fmt.Errorf("control: %w", errPasswordLength)
 		}
 		size += 4 + len(p)
 	}
