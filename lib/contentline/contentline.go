@@ -11,8 +11,12 @@ import (
 	"strings"
 )
 
-// ErrTooLarge is a file past the bounds on its components.
-var ErrTooLarge = errors.New("too large a file of content lines")
+var (
+	// ErrTooLarge is a file past the bounds on its components.
+	ErrTooLarge = errors.New("too large a file of content lines")
+	// ErrMalformed is a line that is no content line.
+	ErrMalformed = errors.New("malformed content line")
+)
 
 // MaxDepth bounds how deep a file's components nest, and maxComponents how many
 // it holds.
@@ -82,9 +86,9 @@ func Parse(b []byte) (*Component, error) {
 	root := &Component{}
 	stack := []*Component{root}
 	count := 0
-	for _, raw := range unfolded(b) {
-		l, ok := parseLine(raw)
-		if !ok {
+	for _, raw := range UnfoldQuoted(string(b)) {
+		l, err := ParseLine(raw)
+		if err != nil {
 			continue
 		}
 		top := stack[len(stack)-1]
@@ -109,7 +113,9 @@ func Parse(b []byte) (*Component, error) {
 	return root, nil
 }
 
-const quotedPrintable = "QUOTED-PRINTABLE"
+// QuotedPrintable is the encoding vCard 2.1 gives a value whose lines it
+// breaks softly.
+const QuotedPrintable = "QUOTED-PRINTABLE"
 
 // logicalLine is a line gathered from its folds: whether the colon that
 // ends its head has come, and whether the head says it is
@@ -120,37 +126,66 @@ type logicalLine struct {
 }
 
 func (l *logicalLine) add(fold string) {
-	unread := max(0, len(l.text)-2*len(quotedPrintable))
+	unread := max(0, len(l.text)-2*len(QuotedPrintable))
 	l.text = append(l.text, fold...)
 	if l.headed {
 		return
 	}
 	var head []byte
 	head, _, l.headed = bytes.Cut(l.text[unread:], []byte{':'})
-	l.quoted = l.quoted || bytes.Contains(bytes.ToUpper(head), []byte(quotedPrintable))
+	l.quoted = l.quoted || bytes.Contains(bytes.ToUpper(head), []byte(QuotedPrintable))
 }
 
-// soft reports a quoted-printable line that ends in a soft line break.
-func (l *logicalLine) soft() bool { return l.quoted && bytes.HasSuffix(l.text, []byte{'='}) }
+// addFold adds raw if it begins with a space or a tab, which folds it onto
+// the line, and reports whether it did.
+func (l *logicalLine) addFold(raw string) bool {
+	folded := raw != "" && (raw[0] == ' ' || raw[0] == '\t')
+	if folded {
+		l.add(raw[1:])
+	}
+	return folded
+}
 
-// unfolded are a file's logical lines: a line beginning with a space
-// or a tab continues the one before it, and so does any line after a
-// quoted-printable one (vCard 2.1) that ends in a soft line break, "=".
-func unfolded(b []byte) []string {
+// addBroken adds raw if a quoted-printable line ended in a soft line break,
+// "=", which raw takes the place of, and reports whether it did.
+func (l *logicalLine) addBroken(raw string) bool {
+	broken := l.quoted && bytes.HasSuffix(l.text, []byte{'='})
+	if broken {
+		l.text = l.text[:len(l.text)-1]
+		l.add(raw)
+	}
+	return broken
+}
+
+// Unfold is data's logical lines: a line beginning with a space or a tab
+// continues the one before it; empty lines are dropped.
+func Unfold(data string) []string {
+	return gather(strings.TrimLeft(data, "\r\n"), func(line *logicalLine, raw string) bool {
+		return raw == "" || line.addFold(raw)
+	})
+}
+
+// UnfoldQuoted is data's logical lines, as Unfold gives them but for the
+// empty ones, which it keeps, and for a quoted-printable line (vCard 2.1)
+// that ends in a soft line break, "=", which any line after it continues.
+func UnfoldQuoted(data string) []string {
+	return gather(data, func(line *logicalLine, raw string) bool {
+		return line.addBroken(raw) || line.addFold(raw)
+	})
+}
+
+// gather is data's logical lines, each begun by a line that takes,
+// given the logical line before it, does not add to that one.
+func gather(data string, takes func(line *logicalLine, raw string) bool) []string {
 	var lines []string
 	var cur logicalLine
 	open := false
-	for raw := range strings.Lines(string(b)) {
+	for raw := range strings.Lines(data) {
 		raw = strings.TrimRight(raw, "\r\n")
-		switch {
-		case open && cur.soft():
-			cur.text = cur.text[:len(cur.text)-1]
-			cur.add(raw)
-			continue
-		case open && raw != "" && (raw[0] == ' ' || raw[0] == '\t'):
-			cur.add(raw[1:])
-			continue
-		case open:
+		if open {
+			if takes(&cur, raw) {
+				continue
+			}
 			lines = append(lines, string(cur.text))
 		}
 		cur, open = logicalLine{text: cur.text[:0]}, true
@@ -162,49 +197,56 @@ func unfolded(b []byte) []string {
 	return lines
 }
 
-// parseLine reads a content line, name;param=value;...:value, a
-// parameter's value quoted where it holds a colon, semicolon or comma,
-// and a parameter of no name (vCard 2.1's TEL;WORK) a TYPE; false for a
-// line that is none.
-func parseLine(s string) (Line, bool) {
-	end := strings.IndexAny(s, ";:")
+// ParseLine reads a logical line, name;param=value;...:value, a name's
+// group (vCard's item1.EMAIL) left out, a parameter's value quoted where
+// it holds a colon, semicolon or comma, and a parameter of no name (vCard
+// 2.1's TEL;WORK) a TYPE.
+func ParseLine(line string) (Line, error) {
+	malformed := func(why string) (Line, error) {
+		return Line{}, fmt.Errorf("%w: %s in %q", ErrMalformed, why, line)
+	}
+	end := strings.IndexAny(line, ";:")
 	if end <= 0 {
-		return Line{}, false
+		return malformed("no property name")
 	}
-	l := Line{Name: strings.ToUpper(s[:end]), Params: map[string]string{}}
-	if i := strings.LastIndexByte(l.Name, '.'); i >= 0 {
-		l.Name = l.Name[i+1:]
-	}
-	for s = s[end:]; s != "" && s[0] == ';'; {
-		s = s[1:]
+	l := Line{Name: strings.ToUpper(line[:end])}
+	l.Name = l.Name[strings.LastIndexByte(l.Name, '.')+1:]
+	rest := line[end:]
+	for strings.HasPrefix(rest, ";") {
+		rest = rest[1:]
 		key := "TYPE"
-		if eq := strings.IndexAny(s, "=;:"); eq > 0 && s[eq] == '=' {
-			key, s = strings.ToUpper(s[:eq]), s[eq+1:]
+		if eq := strings.IndexAny(rest, "=;:"); eq >= 0 && rest[eq] == '=' {
+			if eq == 0 {
+				return malformed("a parameter without a name")
+			}
+			key, rest = strings.ToUpper(rest[:eq]), rest[eq+1:]
 		}
-		var val string
-		if s != "" && s[0] == '"' {
-			q := strings.IndexByte(s[1:], '"')
-			if q < 0 {
-				return Line{}, false
+		var value string
+		if quoted, ok := strings.CutPrefix(rest, `"`); ok {
+			if value, rest, ok = strings.Cut(quoted, `"`); !ok {
+				return malformed("an unterminated quote")
 			}
-			val, s = s[1:q+1], s[q+2:]
 		} else {
-			stop := strings.IndexAny(s, ";:")
+			stop := strings.IndexAny(rest, ";:")
 			if stop < 0 {
-				return Line{}, false
+				return malformed("no value")
 			}
-			val, s = s[:stop], s[stop:]
+			value, rest = rest[:stop], rest[stop:]
 		}
 		if had, ok := l.Params[key]; ok {
-			val = had + "," + val
+			value = had + "," + value
 		}
-		l.Params[key] = val
+		if l.Params == nil {
+			l.Params = map[string]string{}
+		}
+		l.Params[key] = value
 	}
-	if s == "" || s[0] != ':' {
-		return Line{}, false
+	value, ok := strings.CutPrefix(rest, ":")
+	if !ok {
+		return malformed("no value")
 	}
-	l.Value = s[1:]
-	return l, true
+	l.Value = value
+	return l, nil
 }
 
 // Text is a text value with its escapes (\n, \N, \, \; \\) undone.

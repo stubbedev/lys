@@ -173,7 +173,7 @@ func cardValue(c *contentline.Component, name string) string {
 // QUOTED-PRINTABLE) and decoded from its CHARSET, its escapes kept.
 func contactRaw(l contentline.Line) string {
 	v := []byte(l.Value)
-	if strings.EqualFold(l.Params["ENCODING"], "QUOTED-PRINTABLE") {
+	if strings.EqualFold(l.Params["ENCODING"], contentline.QuotedPrintable) {
 		v = transferDecoded("quoted-printable", v)
 	}
 	return string(decodeText(v, l.Params["CHARSET"]))

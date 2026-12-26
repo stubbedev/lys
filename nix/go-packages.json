@@ -6689,6 +6689,8 @@
       "lib/testbuild"
     ],
     "testExternal": [
+      "maps",
+      "strconv",
       "testing"
     ]
   },
@@ -17083,20 +17085,6 @@
       "testing"
     ]
   },
-  "shell/internal/contentline": {
-    "external": [
-      "errors",
-      "fmt",
-      "strings"
-    ],
-    "testImports": [
-      "lib/testbuild"
-    ],
-    "testExternal": [
-      "slices",
-      "testing"
-    ]
-  },
   "shell/internal/gpuhost": {
     "imports": [
       "lib/drm",
@@ -17942,10 +17930,10 @@
       "desktop/i18n",
       "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
+      "lib/contentline",
       "lib/third_party/godbus",
       "lib/urischeme",
       "shell/internal/clock",
-      "shell/internal/contentline",
       "shell/service/calendaripc"
     ],
     "external": [
@@ -18058,9 +18046,9 @@
   },
   "shell/service/contacts": {
     "imports": [
+      "lib/contentline",
       "lib/urischeme",
       "secrets/client",
-      "shell/internal/contentline",
       "shell/service/endpoint"
     ],
     "external": [
@@ -18081,7 +18069,6 @@
     ],
     "testImports": [
       "lib/dbustest",
-      "lib/testbuild",
       "lib/testhome",
       "secrets/secretstest"
     ],

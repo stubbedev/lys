@@ -6,8 +6,8 @@ import (
 	"mime/quotedprintable"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/contentline"
 	"github.com/stubbedev/lys/lib/urischeme"
-	"github.com/stubbedev/lys/shell/internal/contentline"
 )
 
 // maxCards bounds what one vCard file or address book yields.
@@ -22,13 +22,12 @@ func ParseVCards(data string) []Contact {
 	var out []Contact
 	var card *Contact
 	var given, family string
-	for _, line := range unfoldQuoted(data) {
-		p, err := contentline.Parse(line)
+	for _, line := range contentline.UnfoldQuoted(data) {
+		p, err := contentline.ParseLine(line)
 		if err != nil {
 			continue
 		}
-		name := p.Name[strings.LastIndexByte(p.Name, '.')+1:]
-		value := propertyValue(p)
+		name, value := p.Name, propertyValue(p)
 		switch {
 		case name == "BEGIN" && strings.EqualFold(value, "VCARD"):
 			card, given, family = &Contact{}, "", ""
@@ -101,8 +100,8 @@ func part(parts []string, i int) string {
 
 // propertyValue is p's value, quoted-printable undone where vCard 2.1
 // says it is.
-func propertyValue(p contentline.Property) string {
-	if !strings.EqualFold(p.Param("ENCODING"), "QUOTED-PRINTABLE") {
+func propertyValue(p contentline.Line) string {
+	if !strings.EqualFold(p.Params["ENCODING"], contentline.QuotedPrintable) {
 		return p.Value
 	}
 	b, err := io.ReadAll(quotedprintable.NewReader(strings.NewReader(p.Value)))
@@ -110,26 +109,6 @@ func propertyValue(p contentline.Property) string {
 		return p.Value
 	}
 	return string(b)
-}
-
-// unfoldQuoted is data's logical lines, a quoted-printable line ending
-// in a soft line break (vCard 2.1) joined to the next.
-func unfoldQuoted(data string) []string {
-	lines := contentline.Unfold(data)
-	out := lines[:0]
-	var parts []string
-	for i := 0; i < len(lines); i++ {
-		parts = append(parts[:0], lines[i])
-		if strings.Contains(strings.ToUpper(lines[i]), "QUOTED-PRINTABLE") {
-			for strings.HasSuffix(lines[i], "=") && i+1 < len(lines) {
-				parts[len(parts)-1] = strings.TrimSuffix(lines[i], "=")
-				i++
-				parts = append(parts, lines[i])
-			}
-		}
-		out = append(out, strings.Join(parts, ""))
-	}
-	return out
 }
 
 // errTooLarge is a file or a response past what is read of it.

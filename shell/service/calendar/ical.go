@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/contentline"
 	"github.com/stubbedev/lys/lib/urischeme"
-	"github.com/stubbedev/lys/shell/internal/contentline"
 )
 
 // Event is one VEVENT: a single event, or the series an RRULE expands.
@@ -76,12 +76,12 @@ func Parse(data string, local *time.Location) ([]Event, []Skip, error) {
 		events []Event
 		skips  []Skip
 		stack  []string
-		props  []contentline.Property
-		alarm  []contentline.Property
-		alarms [][]contentline.Property
+		props  []contentline.Line
+		alarm  []contentline.Line
+		alarms [][]contentline.Line
 	)
 	for _, line := range contentline.Unfold(data) {
-		p, err := contentline.Parse(line)
+		p, err := contentline.ParseLine(line)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -152,7 +152,7 @@ func applyOverrides(events []Event) []Event {
 	return events
 }
 
-func propValue(props []contentline.Property, name string) string {
+func propValue(props []contentline.Line, name string) string {
 	for _, p := range props {
 		if p.Name == name {
 			return p.Value
@@ -161,7 +161,7 @@ func propValue(props []contentline.Property, name string) string {
 	return ""
 }
 
-func buildEvent(props []contentline.Property, alarms [][]contentline.Property, local *time.Location) (Event, error) {
+func buildEvent(props []contentline.Line, alarms [][]contentline.Line, local *time.Location) (Event, error) {
 	var (
 		ev       Event
 		hasStart bool
@@ -255,19 +255,19 @@ func buildEvent(props []contentline.Property, alarms [][]contentline.Property, l
 
 // attendeeOf reads an ATTENDEE whose address is a mailto: URI; any
 // other is no attendee a message reaches.
-func attendeeOf(p contentline.Property) (Attendee, bool) {
+func attendeeOf(p contentline.Line) (Attendee, bool) {
 	if len(p.Value) <= len(urischeme.Mailto) || !strings.EqualFold(p.Value[:len(urischeme.Mailto)], urischeme.Mailto) {
 		return Attendee{}, false
 	}
-	return Attendee{Name: p.Param("CN"), Addr: p.Value[len(urischeme.Mailto):]}, true
+	return Attendee{Name: p.Params["CN"], Addr: p.Value[len(urischeme.Mailto):]}, true
 }
 
-func parseAlarm(props []contentline.Property, local *time.Location) (Alarm, error) {
+func parseAlarm(props []contentline.Line, local *time.Location) (Alarm, error) {
 	for _, p := range props {
 		if p.Name != "TRIGGER" {
 			continue
 		}
-		if strings.EqualFold(p.Param("VALUE"), "DATE-TIME") {
+		if strings.EqualFold(p.Params["VALUE"], "DATE-TIME") {
 			t, _, err := parseTime(p, local)
 			if err != nil {
 				return Alarm{}, err
@@ -278,14 +278,14 @@ func parseAlarm(props []contentline.Property, local *time.Location) (Alarm, erro
 		if err != nil {
 			return Alarm{}, err
 		}
-		return Alarm{Offset: d.approx(), FromEnd: strings.EqualFold(p.Param("RELATED"), "END")}, nil
+		return Alarm{Offset: d.approx(), FromEnd: strings.EqualFold(p.Params["RELATED"], "END")}, nil
 	}
 	return Alarm{}, errors.New("no TRIGGER")
 }
 
-func parseTime(p contentline.Property, local *time.Location) (time.Time, bool, error) {
+func parseTime(p contentline.Line, local *time.Location) (time.Time, bool, error) {
 	value := p.Value
-	if strings.EqualFold(p.Param("VALUE"), "DATE") || len(value) == 8 {
+	if strings.EqualFold(p.Params["VALUE"], "DATE") || len(value) == 8 {
 		t, err := time.ParseInLocation("20060102", value, local)
 		if err != nil {
 			return time.Time{}, false, fmt.Errorf("date %q: %w", value, err)
@@ -295,7 +295,7 @@ func parseTime(p contentline.Property, local *time.Location) (time.Time, bool, e
 	loc := local
 	if utc, ok := strings.CutSuffix(value, "Z"); ok {
 		value, loc = utc, time.UTC
-	} else if tzid := p.Param("TZID"); tzid != "" {
+	} else if tzid := p.Params["TZID"]; tzid != "" {
 		l, err := time.LoadLocation(strings.TrimPrefix(tzid, "/"))
 		if err != nil {
 			return time.Time{}, false, fmt.Errorf("unknown TZID %q", tzid)

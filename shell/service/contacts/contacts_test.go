@@ -23,11 +23,13 @@ const ada = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada Lovelace\r\nORG:Analytical Eng
 
 func TestAVCardGivesNameOrgAddressesAndPhones(t *testing.T) {
 	got := ParseVCards(ada + "BEGIN:VCARD\nN:Hopper;Grace;;;\nTEL;VALUE=uri:tel:+1-555\nEND:VCARD\n" +
-		"BEGIN:VCARD\nVERSION:2.1\nFN;ENCODING=QUOTED-PRINTABLE:Ren=C3=A9=\ne\nEMAIL;INTERNET:rene@x\nEND:VCARD\n")
+		"BEGIN:VCARD\nVERSION:2.1\nFN;ENCODING=QUOTED-PRINTABLE:Ren=C3=A9=\ne\nEMAIL;INTERNET:rene@x\nEND:VCARD\n" +
+		"BEGIN:VCARD\nVERSION:2.1\nORG;QUOTED-PRINTABLE:Acme=\n\nFN;ENCODING=QUOTED-PRINTABLE:Zo=C3=AB=\n Ann=\n Lee\nTEL:1\nEND:VCARD\n")
 	want := []Contact{
 		{Name: "Ada Lovelace", Org: "Analytical Engines", Emails: []string{"ada@example.org", "ada@home.example"}, Phones: []string{"+44 207946 0000"}},
 		{Name: "Grace Hopper", Phones: []string{"+1-555"}},
 		{Name: "Renée", Emails: []string{"rene@x"}},
+		{Name: "Zoë Ann Lee", Org: "Acme", Phones: []string{"1"}},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("%+v", got)
