@@ -122,9 +122,10 @@ func (w *pollWatch) note(names []string) {
 		if !slices.Contains(w.pending, n) {
 			w.pending = append(w.pending, n)
 		}
-	}
-	if len(w.pending) > pollMaxNames {
-		w.pending, w.rescan = nil, true
+		if len(w.pending) > pollMaxNames {
+			w.pending, w.rescan = nil, true
+			break
+		}
 	}
 	w.mu.Unlock()
 	select {
