@@ -149,6 +149,7 @@
     ],
     "testExternal": [
       "maps",
+      "path/filepath",
       "reflect",
       "testing",
       "testing/fstest"

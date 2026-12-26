@@ -36,11 +36,11 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	tracked, err := trackedFiles(root)
+	files, err := repositoryFiles(root)
 	if err != nil {
 		return err
 	}
-	packages, err := scan(os.DirFS(root), module, tracked)
+	packages, err := scan(os.DirFS(root), module, files)
 	if err != nil {
 		return err
 	}
@@ -61,8 +61,11 @@ func run(args []string) error {
 	return nil
 }
 
-func trackedFiles(root string) ([]string, error) {
-	cmd := exec.Command("git", "ls-files", "-z")
+// repositoryFiles are the files git tracks under root, and those it would
+// once added: a new file's imports are missed before its commit rather than
+// by CI after it.
+func repositoryFiles(root string) ([]string, error) {
+	cmd := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {
