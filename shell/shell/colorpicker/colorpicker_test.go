@@ -3,6 +3,7 @@ package colorpicker
 import (
 	"image"
 	"image/color"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,22 +54,70 @@ func TestPushHistory(t *testing.T) {
 	}
 }
 
+func requireHistory(t *testing.T, path string) []colorformat.RGB {
+	t.Helper()
+	h, err := loadHistory(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
 func TestHistoryPersistence(t *testing.T) {
 	path := filepath.Join(t.TempDir(), identity.Name, "color-history")
-	saveHistory(path, []colorformat.RGB{{R: 1, G: 2, B: 3}, {R: 255, G: 255, B: 255}})
-	if got := loadHistory(path); len(got) != 2 || got[0] != (colorformat.RGB{R: 1, G: 2, B: 3}) {
+	if err := saveHistory(path, []colorformat.RGB{{R: 1, G: 2, B: 3}, {R: 255, G: 255, B: 255}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := requireHistory(t, path); len(got) != 2 || got[0] != (colorformat.RGB{R: 1, G: 2, B: 3}) {
 		t.Fatalf("round trip = %v", got)
 	}
 	if err := os.WriteFile(path, []byte("#010203\ngarbage\n#FFFFFF\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := loadHistory(path); len(got) != 2 {
+	if got := requireHistory(t, path); len(got) != 2 {
 		t.Fatalf("garbage lines survived: %v", got)
 	}
-	if got := loadHistory(filepath.Join(t.TempDir(), "missing")); got != nil {
+	if got := requireHistory(t, filepath.Join(t.TempDir(), "missing")); got != nil {
 		t.Fatalf("missing file = %v", got)
 	}
-	saveHistory("", []colorformat.RGB{{R: 1, G: 1, B: 1}}) // no path: a no-op, not a crash
+	if err := saveHistory("", []colorformat.RGB{{R: 1, G: 1, B: 1}}); err != nil {
+		t.Errorf("no path keeps no history, which is no failure: %v", err)
+	}
+}
+
+func TestAHistoryThatCannotBeKeptIsAnError(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	swatches := []colorformat.RGB{{R: 1, G: 2, B: 3}}
+	for what, path := range map[string]string{"a path under a file": filepath.Join(file, "color-history"), "a directory": dir} {
+		if err := saveHistory(path, swatches); err == nil {
+			t.Errorf("saving to %s succeeds", what)
+		}
+		if got, err := loadHistory(path); err == nil {
+			t.Errorf("loading %s = %v, want an error", what, got)
+		}
+	}
+}
+
+func TestSavingTheHistoryReplacesTheFileWhole(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "color-history")
+	if err := saveHistory(path, []colorformat.RGB{{R: 1, G: 2, B: 3}}); err != nil {
+		t.Fatal(err)
+	}
+	old, err := os.Open(path) //nolint:gosec // the test's own file
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = old.Close() }()
+	if err := saveHistory(path, []colorformat.RGB{{R: 4, G: 5, B: 6}}); err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := io.ReadAll(old); err != nil || string(kept) != "#010203\n" {
+		t.Errorf("a reader of the old history got %q, %v, want it whole", kept, err)
+	}
 }
 
 func TestHistoryPath(t *testing.T) {
@@ -115,7 +164,7 @@ func TestClickPicksAndRemembers(t *testing.T) {
 	if len(p.history) != 1 || p.history[0] != r.pick.Color {
 		t.Fatalf("history = %v", p.history)
 	}
-	if got := loadHistory(p.historyPath); len(got) != 1 {
+	if got := requireHistory(t, p.historyPath); len(got) != 1 {
 		t.Fatalf("the pick was not persisted: %v", got)
 	}
 	red, green, blue := r.pick.Color.Float()

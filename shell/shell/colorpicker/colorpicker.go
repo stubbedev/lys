@@ -12,8 +12,10 @@ package colorpicker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
+	"io/fs"
 	"log"
 	"maps"
 	"os"
@@ -25,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/shell/layers"
+	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -123,7 +126,11 @@ type Deps struct {
 
 // New builds the picker on d, its history loaded.
 func New(d Deps) *Picker {
-	return &Picker{app: d.App, gate: d.Gate, outputs: d.Outputs, font: d.Font, historyPath: d.HistoryPath, configured: d.Configured, history: loadHistory(d.HistoryPath)}
+	history, err := loadHistory(d.HistoryPath)
+	if err != nil {
+		log.Printf("color picker: %v", err)
+	}
+	return &Picker{app: d.App, gate: d.Gate, outputs: d.Outputs, font: d.Font, historyPath: d.HistoryPath, configured: d.Configured, history: history}
 }
 
 // HistoryPath is the persisted swatch file:
@@ -226,7 +233,9 @@ func (p *Picker) cancel() { p.answer(result{}) }
 // and its format for the next pick, and tears the surfaces down.
 func (p *Picker) finish(c colorformat.RGB) {
 	p.history = pushHistory(p.history, c)
-	saveHistory(p.historyPath, p.history)
+	if err := saveHistory(p.historyPath, p.history); err != nil {
+		log.Printf("color picker: %v", err)
+	}
 	p.used = p.format
 	p.answer(result{pick: Pick{Color: c, Format: p.format}, ok: true})
 }
@@ -257,15 +266,18 @@ func pushHistory(h []colorformat.RGB, c colorformat.RGB) []colorformat.RGB {
 	return out
 }
 
-// loadHistory reads the swatches, newest first; an unreadable file is
+// loadHistory reads the swatches, newest first; a file never written is
 // an empty history.
-func loadHistory(path string) []colorformat.RGB {
+func loadHistory(path string) ([]colorformat.RGB, error) {
 	if path == "" {
-		return nil
+		return nil, nil
 	}
 	data, err := os.ReadFile(path) //nolint:gosec // the path is HistoryPath's fixed data-dir file
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("read the color history: %w", err)
 	}
 	var out []colorformat.RGB
 	for line := range strings.SplitSeq(string(data), "\n") {
@@ -273,22 +285,27 @@ func loadHistory(path string) []colorformat.RGB {
 			out = append(out, c)
 		}
 	}
-	return out
+	return out, nil
 }
 
-// saveHistory persists the swatches, one #RRGGBB per line, best
-// effort.
-func saveHistory(path string, h []colorformat.RGB) {
+// saveHistory persists the swatches, one #RRGGBB per line; an empty path
+// keeps none.
+func saveHistory(path string, h []colorformat.RGB) error {
 	if path == "" {
-		return
+		return nil
 	}
-	_ = os.MkdirAll(filepath.Dir(path), 0o755) //nolint:gosec // a plain data directory
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // a plain data directory
+		return fmt.Errorf("save the color history: %w", err)
+	}
 	var b strings.Builder
 	for _, c := range h {
 		b.WriteString(c.Hex())
 		b.WriteByte('\n')
 	}
-	_ = os.WriteFile(path, []byte(b.String()), 0o644) //nolint:gosec // the history is not secret
+	if err := atomicfile.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+		return fmt.Errorf("save the color history: %w", err)
+	}
+	return nil
 }
 
 // parseHex reads one "#RRGGBB" line.

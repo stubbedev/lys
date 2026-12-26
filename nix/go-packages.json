@@ -20584,6 +20584,7 @@
       "desktop/config",
       "desktop/identity",
       "desktop/shell/layers",
+      "lib/atomicfile",
       "lib/render",
       "lib/xcursor",
       "lib/xdg",
@@ -20596,8 +20597,10 @@
     ],
     "external": [
       "context",
+      "errors",
       "fmt",
       "image",
+      "io/fs",
       "log",
       "maps",
       "os",
@@ -20611,8 +20614,8 @@
       "shell/internal/keytest"
     ],
     "testExternal": [
-      "errors",
       "image/color",
+      "io",
       "testing"
     ]
   },
