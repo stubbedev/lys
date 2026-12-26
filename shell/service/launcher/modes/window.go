@@ -369,7 +369,10 @@ func parseHyprlandClients(raw []byte, active *int64) ([]WindowInfo, error) {
 		if c.FocusHistoryID != nil {
 			order = *c.FocusHistoryID
 		}
-		address, _ := strconv.ParseUint(strings.TrimPrefix(c.Address, "0x"), 16, 64)
+		address, err := strconv.ParseUint(strings.TrimPrefix(c.Address, "0x"), 16, 64)
+		if err != nil {
+			return nil, fmt.Errorf("the address of the Hyprland window %q: %w", c.Title, err)
+		}
 		out = append(out, WindowInfo{
 			ID: c.Address, Title: c.Title, Class: c.Class, Workspace: c.Workspace.Name, HyprlandAddress: address,
 			Focused:            c.FocusHistoryID != nil && *c.FocusHistoryID == 0,
@@ -506,14 +509,19 @@ func (swayBackend) List(context.Context) ([]WindowInfo, error) {
 // swayNode is the part of a GET_TREE node the walk reads; raw fields
 // keep "present and a string" distinct from absent or null.
 type swayNode struct {
-	Type             string            `json:"type"`
-	ID               int64             `json:"id"`
-	Name             json.RawMessage   `json:"name"`
-	AppID            json.RawMessage   `json:"app_id"`
-	WindowProperties json.RawMessage   `json:"window_properties"`
-	Focused          bool              `json:"focused"`
-	Nodes            []json.RawMessage `json:"nodes"`
-	FloatingNodes    []json.RawMessage `json:"floating_nodes"`
+	Type             string                `json:"type"`
+	ID               int64                 `json:"id"`
+	Name             json.RawMessage       `json:"name"`
+	AppID            json.RawMessage       `json:"app_id"`
+	WindowProperties *swayWindowProperties `json:"window_properties"`
+	Focused          bool                  `json:"focused"`
+	Nodes            []json.RawMessage     `json:"nodes"`
+	FloatingNodes    []json.RawMessage     `json:"floating_nodes"`
+}
+
+// swayWindowProperties is what the tree says of an XWayland window.
+type swayWindowProperties struct {
+	Class string `json:"class"`
 }
 
 func jsonString(raw json.RawMessage) (string, bool) {
@@ -548,22 +556,17 @@ func parseSwayTree(raw []byte) ([]WindowInfo, error) {
 func walkSway(raw json.RawMessage, workspace string, out *[]WindowInfo) error {
 	var n swayNode
 	if err := json.Unmarshal(raw, &n); err != nil {
-		return err
+		return fmt.Errorf("decode a node of the sway tree: %w", err)
 	}
 	if n.Type == "workspace" {
 		workspace, _ = jsonString(n.Name)
 	}
 	appID, hasAppID := jsonString(n.AppID)
-	props := len(n.WindowProperties) > 0 && n.WindowProperties[0] == '{'
 	name, hasName := jsonString(n.Name)
-	if (n.Type == "con" || n.Type == "floating_con") && (hasAppID || props) && hasName && len(n.Nodes) == 0 {
+	if (n.Type == "con" || n.Type == "floating_con") && (hasAppID || n.WindowProperties != nil) && hasName && len(n.Nodes) == 0 {
 		class := appID
-		if !hasAppID && props {
-			var wp struct {
-				Class *string `json:"class"`
-			}
-			_ = json.Unmarshal(n.WindowProperties, &wp)
-			class = deref(wp.Class)
+		if !hasAppID {
+			class = n.WindowProperties.Class
 		}
 		*out = append(*out, WindowInfo{
 			ID: strconv.FormatInt(n.ID, 10), Title: name, Class: class, Workspace: workspace,

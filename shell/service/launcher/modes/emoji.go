@@ -5,6 +5,8 @@ import (
 	"compress/gzip"
 	"context"
 	"embed"
+	"errors"
+	"fmt"
 	"io"
 	"log"
 	"slices"
@@ -205,19 +207,19 @@ func parseEmojiTable(data []byte) ([]Emoji, error) {
 		return nil, err
 	}
 	out := make([]Emoji, 0, len(rows))
-	for _, row := range rows {
+	for i, row := range rows {
 		f, err := row.Fields()
 		if err != nil {
 			return nil, err
 		}
-		codes, err := f[0].Uint32s()
-		if err != nil {
-			continue
+		codes, errCodes := f[0].Uint32s()
+		nameEn, errNameEn := f[1].Str()
+		name, errName := f[2].Str()
+		keywordsEn, errKeywordsEn := f[3].Strs()
+		keywords, errKeywords := f[4].Strs()
+		if err := errors.Join(errCodes, errNameEn, errName, errKeywordsEn, errKeywords); err != nil {
+			return nil, fmt.Errorf("row %d: %w", i, err)
 		}
-		nameEn, _ := f[1].Str()
-		name, _ := f[2].Str()
-		keywordsEn, _ := f[3].Strs()
-		keywords, _ := f[4].Strs()
 		if e, ok := rowToEmoji(emojiRow{codes: codes, nameEn: nameEn, name: name, keywordsEn: keywordsEn, keywords: keywords}); ok {
 			out = append(out, e)
 		}

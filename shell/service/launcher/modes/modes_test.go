@@ -1,6 +1,7 @@
 package modes
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/shell/internal/gvariant"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/launchertest"
@@ -222,6 +224,44 @@ func TestRunLoadForAnEndedSessionScansAndAsksNothing(t *testing.T) {
 	}
 }
 
+func TestAnUnreadableHistoryIsLoggedAndTheRowsListed(t *testing.T) {
+	logged := logtest.Capture(t)
+	h := launcher.DeferHistory(func() (*launcher.History, error) { return nil, errors.New("the disk is gone") }, time.Now)
+	defer func() { _ = h.Close() }()
+	dir := t.TempDir()
+	fdtest.WriteExecutable(t, filepath.Join(dir, "mytool"), []byte("#!/bin/sh\n"))
+	cfg := testRunConfig(t)
+	cfg.Path = dir
+	if got := NewRun(cfg, h).Load(bg); len(got.Items) != 1 {
+		t.Errorf("run lists %d commands, want the one there is", len(got.Items))
+	}
+	NewDrun(DefaultDrunConfig(testSpawner(t), testTerminal()), h, systemResolver).Load(bg)
+	for _, mode := range []string{config.LauncherModeRun, config.LauncherModeDrun} {
+		if got := logged.String(); !strings.Contains(got, "launcher: "+mode+" history read failed: ") {
+			t.Errorf("the log %q does not say the %s history failed", got, mode)
+		}
+	}
+	logged.Reset()
+	if recent := recentIn(nil, config.LauncherModeSSH); recent != nil || logged.String() != "" {
+		t.Errorf("no history = %q, logged %q", recent, logged)
+	}
+}
+
+func TestAMalformedEmojiTableIsRefused(t *testing.T) {
+	row := gvariant.Tuple{[]any{uint32(0x1f600)}, "grinning", "grinning", []any{"face"}, []any{"face"}, uint32(0)}
+	good, err := gvariant.Encode(emojiDataType, []any{row})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if table, err := parseEmojiTable(good); err != nil || len(table) != 1 {
+		t.Errorf("a whole table = %+v, %v", table, err)
+	}
+	unterminated := bytes.Replace(good, []byte("grinning\x00"), []byte("grinning!"), 1)
+	if table, err := parseEmojiTable(unterminated); err == nil {
+		t.Errorf("a table whose name has no end = %+v, want an error", table)
+	}
+}
+
 func TestRecentCommandsOrderFirst(t *testing.T) {
 	got := orderByRecent(map[string]bool{"alpha": true, "mytool": true, "zeta": true}, []string{"mytool", "gone"})
 	if !reflect.DeepEqual(got, []string{"mytool", "alpha", "zeta"}) {
@@ -336,6 +376,25 @@ func TestASwayViewOutsideANamedWorkspaceHasNoWorkspace(t *testing.T) {
 	}
 }
 
+func TestASwayTreeWithAMistypedClassIsRefused(t *testing.T) {
+	const view = `{"type":"con","id":1,"name":"calc","window_properties":%s,"nodes":[]}`
+	for props, class := range map[string]string{
+		`{"class":"Galculator"}`: "Galculator",
+		`{"class":null}`:         "",
+		`{}`:                     "",
+	} {
+		windows, err := parseSwayTree(fmt.Appendf(nil, view, props))
+		if err != nil || len(windows) != 1 || windows[0].Class != class {
+			t.Errorf("window_properties %s: %+v, %v, want one window of class %q", props, windows, err, class)
+		}
+	}
+	for _, props := range []string{`{"class":7}`, `"Galculator"`} {
+		if windows, err := parseSwayTree(fmt.Appendf(nil, view, props)); err == nil {
+			t.Errorf("window_properties %s: %+v, want an error", props, windows)
+		}
+	}
+}
+
 type listedWindows []WindowInfo
 
 func (l listedWindows) List(context.Context) ([]WindowInfo, error) { return l, nil }
@@ -380,6 +439,14 @@ func TestHyprlandClientsParse(t *testing.T) {
 	}
 	if len(windows) != 2 || !windows[0].Focused || !windows[0].OnCurrentWorkspace || windows[1].OnCurrentWorkspace || windows[1].Workspace != "web" {
 		t.Errorf("windows = %+v (an unmapped client is left out)", windows)
+	}
+}
+
+func TestAHyprlandClientWithoutAReadableAddressFailsTheList(t *testing.T) {
+	for _, address := range []string{"", "0x", "0xzz", "0x1ffffffffffffffff"} {
+		if windows, err := parseHyprlandClients(fmt.Appendf(nil, `[{"address":%q,"title":"a"}]`, address), nil); err == nil {
+			t.Errorf("address %q: %+v, want an error", address, windows)
+		}
 	}
 }
 

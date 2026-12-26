@@ -85,11 +85,7 @@ func (s *SSH) Load(context.Context) launcher.ModeState {
 	if s.cfg.ParseHosts {
 		parseEtcHosts("/etc/hosts", hosts)
 	}
-	var recent []string
-	if s.history != nil {
-		recent, _ = s.history.Recent(config.LauncherModeSSH)
-	}
-	s.hosts = orderByRecent(hosts, recent)
+	s.hosts = orderByRecent(hosts, recentIn(s.history, config.LauncherModeSSH))
 	items := make([]launcher.Item, len(s.hosts))
 	for i, h := range s.hosts {
 		items[i] = launcher.NewItem(h)

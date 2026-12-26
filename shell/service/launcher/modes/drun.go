@@ -146,7 +146,10 @@ func (d *Drun) launch(e drunEntry) error {
 func (d *Drun) Load(context.Context) launcher.ModeState {
 	var frecency map[string]float64
 	if d.history != nil {
-		frecency, _ = d.history.Frecency(config.LauncherModeDrun)
+		var err error
+		if frecency, err = d.history.Frecency(config.LauncherModeDrun); err != nil {
+			log.Printf("launcher: drun history read failed: %v", err)
+		}
 	}
 	installed := desktopentry.Installed(d.dirs, d.cfg.Locales)
 	rows := append(d.appRows(installed.Apps), d.linkRows(installed.Links)...)

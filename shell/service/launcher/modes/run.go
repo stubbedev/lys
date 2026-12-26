@@ -132,11 +132,7 @@ func (r *Run) Load(ctx context.Context) launcher.ModeState {
 			names[n] = true
 		}
 	}
-	var recent []string
-	if r.history != nil {
-		recent, _ = r.history.Recent(config.LauncherModeRun)
-	}
-	r.commands = orderByRecent(names, recent)
+	r.commands = orderByRecent(names, recentIn(r.history, config.LauncherModeRun))
 	items := make([]launcher.Item, len(r.commands))
 	for i, c := range r.commands {
 		items[i] = launcher.NewItem(c)
@@ -198,6 +194,19 @@ func withForget(history *launcher.History, actions ...launcher.RowAction) []laun
 		return actions
 	}
 	return append(actions, launcher.RowAction{Label: shelllocale.T("launcher-action-forget"), Verb: launcher.DeleteRow{}})
+}
+
+// recentIn is what mode launched, the last first; nothing without a history
+// or, logged, from one that cannot be read.
+func recentIn(history *launcher.History, mode string) []string {
+	if history == nil {
+		return nil
+	}
+	recent, err := history.Recent(mode)
+	if err != nil {
+		log.Printf("launcher: %s history read failed: %v", mode, err)
+	}
+	return recent
 }
 
 // orderByRecent is recently used first (rofi's run order), then the
