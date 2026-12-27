@@ -71,7 +71,6 @@ const (
 const (
 	opusRate     = 48000
 	opusPreRoll  = 80 * time.Millisecond
-	nalLenSize   = 4
 	segmentSpan  = time.Second
 	videoTicksHz = 90000
 )
@@ -115,13 +114,13 @@ func (h H264) describe() (track, error) {
 	if len(h.PPS) == 0 || nal.H264Type(h.PPS) != nal.H264NALPPS {
 		return track{}, errors.New("mux: H.264 PPS is not a PPS NAL unit")
 	}
-	width, height, err := frameSize(sps.width, sps.height)
+	width, height, err := frameSize(sps.CropRect())
 	if err != nil {
 		return track{}, fmt.Errorf("mux: H.264 %w", err)
 	}
-	config, err := avcC(sps, h.SPS, h.PPS)
+	config, err := nal.AVCRecord(sps, [][]byte{h.SPS}, [][]byte{h.PPS})
 	if err != nil {
-		return track{}, err
+		return track{}, fmt.Errorf("mux: %w", err)
 	}
 	return track{
 		codec: codecH264, width: width, height: height,
@@ -140,13 +139,13 @@ func (h H265) describe() (track, error) {
 	if len(h.PPS) < 2 || nal.HEVCType(h.PPS) != nal.HEVCNALPPS {
 		return track{}, errors.New("mux: H.265 PPS is not a PPS NAL unit")
 	}
-	width, height, err := frameSize(sps.width, sps.height)
+	width, height, err := frameSize(sps.CropRect())
 	if err != nil {
 		return track{}, fmt.Errorf("mux: H.265 %w", err)
 	}
-	config, err := hvcC(sps, h.VPS, h.SPS, h.PPS)
+	config, err := nal.HEVCRecord(sps, h.SPS, [][]byte{h.VPS}, [][]byte{h.SPS}, [][]byte{h.PPS})
 	if err != nil {
-		return track{}, err
+		return track{}, fmt.Errorf("mux: %w", err)
 	}
 	return track{
 		codec: codecH265, width: width, height: height,
@@ -154,7 +153,8 @@ func (h H265) describe() (track, error) {
 	}, nil
 }
 
-func frameSize(w, h int) (width, height uint16, err error) {
+func frameSize(x0, y0, x1, y1 int) (width, height uint16, err error) {
+	w, h := x1-x0, y1-y0
 	width, errW := intconv.Exact[uint16](w)
 	height, errH := intconv.Exact[uint16](h)
 	if err := errors.Join(errW, errH); err != nil {

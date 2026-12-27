@@ -12,8 +12,6 @@ import (
 
 const (
 	startCodeSize = 3
-	// nalLengthSize is the length before each NAL unit of a packet.
-	nalLengthSize = 4
 	// sliceHeaderBytes is how much of a slice is read for its header.
 	sliceHeaderBytes = 256
 )
@@ -260,17 +258,7 @@ func appendNALs(dst, unit []byte, skip func(unit []byte) bool) []byte {
 	return dst
 }
 
-// appendParameterSet appends a parameter set with its 16-bit length, as
-// avcC and hvcC hold them.
-func appendParameterSet(dst, unit []byte) []byte {
-	dst = binary.BigEndian.AppendUint16(dst, uint16(len(unit))) //nolint:gosec // maxParameterSet bounds it
-	return append(dst, unit...)
-}
-
 const (
-	// maxParameterSet is the longest an avcC or hvcC record can hold.
-	maxParameterSet = 1<<16 - 1
-
 	h264NALPartitionA  = 2
 	h264NALSEI         = 6
 	h264NALEndOfSeq    = 10
@@ -278,8 +266,6 @@ const (
 	h264NALFiller      = 12
 	h264NALPrefix      = 14
 	h264NALReserved    = 18
-	h264MaxSPS         = 31
-	h264MaxPPS         = 255
 
 	seiRecoveryPoint = 6
 )
@@ -330,7 +316,7 @@ func (h *h264Syntax) role(unit []byte) unitRole {
 
 // parameters keeps an SPS or PPS that reads.
 func (h *h264Syntax) parameters(unit []byte) {
-	if len(unit) > maxParameterSet {
+	if len(unit) > nal.MaxParameterSet {
 		return
 	}
 	if nal.H264Type(unit) == nal.H264NALSPS {
@@ -466,33 +452,9 @@ func (h *h264Syntax) describe(t *Track) bool {
 		t.ColorPrimaries, t.TransferCharacteristics, t.MatrixCoefficients = uint16(v.ColourPrimaries), uint16(v.TransferCharacteristics), uint16(v.MatrixCoefficients)
 		t.FullRange = v.FullRange
 	}
-	t.Config = h.avcC()
-	return true
-}
-
-// avcC is the AVCDecoderConfigurationRecord (ISO/IEC 14496-15, 5.3.3.1)
-// of the parameter sets that came.
-func (h *h264Syntax) avcC() []byte {
-	s := h.active
-	b := []byte{1, s.ProfileIdc, s.Constraints, s.LevelIdc, 0xfc | (nalLengthSize - 1), 0xe0}
-	for _, raw := range h.spsRaw {
-		if raw != nil && b[5]&0x1f < h264MaxSPS {
-			b[5]++
-			b = appendParameterSet(b, raw)
-		}
-	}
-	count := len(b)
-	b = append(b, 0)
-	for _, raw := range h.ppsRaw {
-		if raw != nil && b[count] < h264MaxPPS {
-			b[count]++
-			b = appendParameterSet(b, raw)
-		}
-	}
-	if nal.H264HighProfile(s.ProfileIdc) {
-		b = append(b, 0xfc|s.ChromaFormatIdc, 0xf8|s.BitDepthLumaMinus8, 0xf8|s.BitDepthChromaMinus8, 0)
-	}
-	return b
+	config, err := nal.AVCRecord(s, h.spsRaw[:], h.ppsRaw[:])
+	t.Config = config
+	return err == nil
 }
 
 // render leaves out the delimiters and filler MP4 files have none of.
@@ -565,7 +527,7 @@ func (h *hevcSyntax) role(unit []byte) unitRole {
 
 // parameters keeps a parameter set that reads.
 func (h *hevcSyntax) parameters(unit []byte) {
-	if len(unit) > maxParameterSet {
+	if len(unit) > nal.MaxParameterSet {
 		return
 	}
 	h.rbsp = nal.Unescape(h.rbsp[:0], unit[hevcHeaderSize:])
@@ -647,35 +609,9 @@ func (h *hevcSyntax) describe(t *Track) bool {
 		t.ColorPrimaries, t.TransferCharacteristics, t.MatrixCoefficients = uint16(v.ColourPrimaries), uint16(v.TransferCharacteristics), uint16(v.MatrixCoeffs)
 		t.FullRange = v.FullRange
 	}
-	t.Config = h.hvcC()
-	return true
-}
-
-// hvcC is the HEVCDecoderConfigurationRecord (ISO/IEC 14496-15,
-// 8.3.3.1) of the parameter sets that came.
-func (h *hevcSyntax) hvcC() []byte {
-	s := h.active
-	h.rbsp = nal.Unescape(h.rbsp[:0], h.spsRaw[s.ID][hevcHeaderSize:])
-	b := append([]byte{1}, h.rbsp[1:1+hevcPTLSize]...)
-	nested := byte(0)
-	if s.TemporalIDNesting {
-		nested = 1
-	}
-	b = append(b, 0xf0, 0, 0xfc, 0xfc|s.ChromaFormatIdc, 0xf8|s.BitDepthLumaMinus8, 0xf8|s.BitDepthChromaMinus8, 0, 0,
-		(s.MaxSubLayersMinus1+1)<<3|nested<<2|(nalLengthSize-1), 0)
-	arrays := len(b) - 1
-	for i, sets := range [3][][]byte{h.vpsRaw[:], h.spsRaw[:], h.ppsRaw[:]} {
-		count := len(b) + 2
-		b = append(b, 0x80|(nal.HEVCNALVPS+byte(i)), 0, 0)
-		for _, raw := range sets {
-			if raw != nil {
-				b[count]++
-				b = appendParameterSet(b, raw)
-			}
-		}
-		b[arrays]++
-	}
-	return b
+	config, err := nal.HEVCRecord(s, h.spsRaw[s.ID], h.vpsRaw[:], h.spsRaw[:], h.ppsRaw[:])
+	t.Config = config
+	return err == nil
 }
 
 func (h *hevcSyntax) render(dst, unit []byte) []byte {

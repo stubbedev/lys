@@ -44,18 +44,14 @@ func TestAVCConfigMatchesFFmpeg(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			sps, pps := unhex(t, c.sps), unhex(t, c.pps)
-			s, err := parseAVCSPS(sps)
+			track, err := H264{SPS: sps, PPS: pps}.describe()
 			if err != nil {
 				t.Fatal(err)
 			}
-			if s.width != c.w || s.height != c.h {
-				t.Errorf("size %dx%d, want %dx%d", s.width, s.height, c.w, c.h)
+			if int(track.width) != c.w || int(track.height) != c.h {
+				t.Errorf("size %dx%d, want %dx%d", track.width, track.height, c.w, c.h)
 			}
-			config, err := avcC(s, sps, pps)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := hex.EncodeToString(config); got != c.avcC {
+			if got := hex.EncodeToString(track.config); got != c.avcC {
 				t.Errorf("avcC\n got %s\nwant %s", got, c.avcC)
 			}
 		})
@@ -66,19 +62,15 @@ func TestHEVCConfigMatchesFFmpeg(t *testing.T) {
 	vps := unhex(t, "40010c01ffff01600000030090000003000003003f959809")
 	sps := unhex(t, "42010101600000030090000003000003003fa00a080f1d565959a4932bc05a020000030002000003007810")
 	pps := unhex(t, "4401c172b46240")
-	s, err := parseHEVCSPS(sps)
+	track, err := H265{VPS: vps, SPS: sps, PPS: pps}.describe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.width != 318 || s.height != 238 {
-		t.Errorf("size %dx%d, want 318x238", s.width, s.height)
+	if track.width != 318 || track.height != 238 {
+		t.Errorf("size %dx%d, want 318x238", track.width, track.height)
 	}
 	want := "0101600000009000000000003ff000fcfdf8f800000f03a00001001840010c01ffff01600000030090000003000003003f959809a10001002b42010101600000030090000003000003003fa00a080f1d565959a4932bc05a020000030002000003007810a2000100074401c172b46240"
-	config, err := hvcC(s, vps, sps, pps)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := hex.EncodeToString(config); got != want {
+	if got := hex.EncodeToString(track.config); got != want {
 		t.Errorf("hvcC\n got %s\nwant %s", got, want)
 	}
 }

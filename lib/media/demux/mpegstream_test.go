@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/internal/nal"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -397,12 +398,12 @@ func remuxed(t *testing.T, path string) *File {
 func withoutDelimiters(t *testing.T, c Codec, b []byte) []byte {
 	t.Helper()
 	var out []byte
-	for len(b) >= nalLengthSize {
-		n := nalLengthSize + (int(b[0])<<24 | int(b[1])<<16 | int(b[2])<<8 | int(b[3]))
-		if n > len(b) || n == nalLengthSize {
-			t.Fatalf("a NAL unit of %d bytes in %d", n-nalLengthSize, len(b))
+	for len(b) >= nal.LengthSize {
+		n := nal.LengthSize + (int(b[0])<<24 | int(b[1])<<16 | int(b[2])<<8 | int(b[3]))
+		if n > len(b) || n == nal.LengthSize {
+			t.Fatalf("a NAL unit of %d bytes in %d", n-nal.LengthSize, len(b))
 		}
-		header := b[nalLengthSize]
+		header := b[nal.LengthSize]
 		if kind := header >> 1 & 0x3f; c == H265 && (kind < 32 || kind > 35) {
 			out = append(out, b[:n]...)
 		}
