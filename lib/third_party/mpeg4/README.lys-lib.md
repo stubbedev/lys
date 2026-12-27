@@ -16,3 +16,4 @@ H.263 variant of Flash Video, from the SWF File Format Specification version
 inter pictures and four motion vectors a macroblock. A packet is one picture,
 starting with the 17-bit start code and 5-bit version, bytes 00 00 80-83 or
 00 00 84-87. `SparkSize` is the picture size a packet names.
+`Packed` tells a caller that times pictures of a packed bitstream.

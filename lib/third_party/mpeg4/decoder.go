@@ -86,6 +86,11 @@ func (d *Decoder) Stats() (coded, notCoded, dropped int) {
 	return d.coded, d.notCoded, d.dropped
 }
 
+// Packed reports whether the stream is a packed bitstream, DivX's way to
+// store two pictures in one packet, where a packet of a non-coded VOP stands
+// for the second.
+func (d *Decoder) Packed() bool { return d.hs.quirks.divxPacked }
+
 func (d *Decoder) decodeShort(data []byte) ([]*Picture, error) {
 	var pics []*Picture
 	for _, b := range splitPictures(data) {

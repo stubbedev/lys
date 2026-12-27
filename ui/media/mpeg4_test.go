@@ -7,10 +7,12 @@ import (
 	"image"
 	"io"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
+	"github.com/stubbedev/lys/lib/media/yuv"
 )
 
 // mpeg4SampleEntry is a QuickTime visual sample entry of w x h with an
@@ -188,5 +190,68 @@ func TestMalformedMPEG4AndH263Fail(t *testing.T) {
 			_ = src.Close()
 		}
 		t.Errorf("a 9000x8 MPEG-4 track: %v, want ErrUnsupported", err)
+	}
+}
+
+// DivX packs a B picture into the chunk of the P picture before it in a
+// packed bitstream, and keeps the count with a chunk of a picture not coded:
+// each picture still takes a chunk's time.
+func TestAPackedBitstreamKeepsItsTimes(t *testing.T) {
+	f, track, _ := openPictures(t, "mpeg4-mp3.avi")
+	var chunks [][]byte
+	for {
+		p, err := f.ReadPacket()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		chunks = append(chunks, bytes.Clone(p.Data))
+	}
+	vop := func(b []byte) int { return bytes.Index(b, []byte{0, 0, 1, 0xb6}) }
+	predicted := func(b []byte) byte { return b[vop(b)+4] >> 6 }
+	const p, b = 1, 2
+	packed := [][]byte{slices.Concat(chunks[0][:vop(chunks[0])], []byte("\x00\x00\x01\xb2DivX503b1393p"), chunks[0][vop(chunks[0]):])}
+	for i := 1; i < len(chunks); i++ {
+		if predicted(chunks[i]) != p || i+1 == len(chunks) || predicted(chunks[i+1]) != b {
+			packed = append(packed, chunks[i])
+			continue
+		}
+		packed = append(packed, slices.Concat(chunks[i], chunks[i+1]))
+		for i++; i+1 < len(chunks) && predicted(chunks[i+1]) == b; i++ {
+			packed = append(packed, chunks[i+1])
+		}
+		packed = append(packed, []byte{0, 0, 1, 0xb6, 0x50, 0x5f})
+	}
+	if len(packed) != len(chunks) {
+		t.Fatalf("%d chunks packed into %d", len(chunks), len(packed))
+	}
+	track.Config = nil
+	dec, err := newMPEG4Decoder(track)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var times []time.Duration
+	take := func(pictures []*yuv.Picture) {
+		for _, picture := range pictures {
+			times = append(times, picture.PTS)
+		}
+	}
+	for i, chunk := range packed {
+		pictures, err := dec.Decode(chunk, time.Duration(i)*40*time.Millisecond)
+		if err != nil {
+			t.Fatalf("chunk %d: %v", i, err)
+		}
+		take(pictures)
+	}
+	take(dec.Flush())
+	if len(times) != len(chunks) {
+		t.Fatalf("%d pictures of %d", len(times), len(chunks))
+	}
+	for i, at := range times {
+		if want := time.Duration(i) * 40 * time.Millisecond; at != want {
+			t.Errorf("picture %d at %v, want %v", i, at, want)
+		}
 	}
 }

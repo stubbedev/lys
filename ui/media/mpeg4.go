@@ -87,10 +87,10 @@ func (d *mpeg4Decoder) Decode(packet []byte, pts time.Duration) ([]*yuv.Picture,
 	if !hasMPEG4StartCode(packet) {
 		return nil, errors.New("no start code")
 	}
-	codedBefore, _, droppedBefore := d.dec.Stats()
+	codedBefore, notCodedBefore, droppedBefore := d.dec.Stats()
 	pics, err := d.dec.Decode(packet)
-	coded, _, dropped := d.dec.Stats()
-	if coded > codedBefore {
+	coded, notCoded, dropped := d.dec.Stats()
+	if coded > codedBefore || notCoded > notCodedBefore && d.dec.Packed() {
 		heap.Push(&d.times, pts)
 	}
 	for range dropped - droppedBefore {

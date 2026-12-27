@@ -37,6 +37,8 @@ func aviCodec(fourcc string) (Codec, bool) {
 		return MJPEG, true
 	case "dvsd", "DVSD", "dv25", "DV25", "dv50", "DV50", "CDVC", "cdvc", "dvh1", "DVH1":
 		return DV, true
+	case "DIVX", "divx", "DX50", "dx50", "XVID", "xvid", "FMP4", "fmp4", "MP4V", "mp4v":
+		return MPEG4, true
 	case "mpg1", "MPG1", "mpg2", "MPG2", "mpeg", "MPEG":
 		return MPEG2, true
 	}
@@ -68,6 +70,8 @@ type aviPacket struct {
 	pts    time.Duration
 	dur    time.Duration
 	key    bool
+	// unlisted is a video chunk no index says is a keyframe or not.
+	unlisted bool
 	// spans are the runs of chunks an MPEG audio frame lies in when it
 	// crosses chunks, nil when it lies in one at off.
 	spans []aviSpan
@@ -76,8 +80,9 @@ type aviPacket struct {
 // aviFile is an AVI file, OpenDML's extensions included: its streams
 // from the hdrl list, and every chunk of their data in file order,
 // indexed when it opens by one walk of the movi lists' chunk headers.
-// The keyframes are those the idx1 index flags, every chunk where the
-// file has none, and the chunks past the ones it lists.
+// The keyframes are those the idx1 index flags; a chunk past the ones it
+// lists, or of a file without one, is one unless its picture predicts from
+// others.
 type aviFile struct {
 	src *source
 	// movi is where the first movi list's type lies, which idx1
@@ -354,7 +359,7 @@ func (f *aviFile) next(selected []bool, buf []byte) (Packet, error) {
 			return Packet{}, err
 		}
 		f.pos++
-		return Packet{Track: p.stream, PTS: p.pts, Duration: p.dur, Key: p.key, Data: data}, nil
+		return Packet{Track: p.stream, PTS: p.pts, Duration: p.dur, Key: f.keyframe(&p), Data: data}, nil
 	}
 	return Packet{}, io.EOF
 }
@@ -395,7 +400,7 @@ func (f *aviFile) seek(track int, t time.Duration, _ []bool) error {
 		return fmt.Errorf("no chunks of stream %d: %w", track, io.EOF)
 	}
 	i := max(sort.Search(len(s.packets), func(i int) bool { return f.packets[s.packets[i]].pts > t })-1, 0)
-	for i > 0 && !f.packets[s.packets[i]].key {
+	for i > 0 && !f.keyframe(&f.packets[s.packets[i]]) {
 		i--
 	}
 	f.pos = s.packets[i]
@@ -409,6 +414,9 @@ func (f *aviFile) seek(track int, t time.Duration, _ []bool) error {
 // from the file's start: the first entry tells which.
 func (f *aviFile) flagKeyframes() error {
 	if f.idx1 == nil {
+		for i, p := range f.packets {
+			f.packets[i].unlisted = f.streams[p.stream].track.Kind == Video
+		}
 		return nil
 	}
 	if len(f.idx1)%aviIndexEntry != 0 {
@@ -439,9 +447,44 @@ func (f *aviFile) flagKeyframes() error {
 		}
 		if listed[i] || p.off < f.moviEnd {
 			f.packets[i].key = keys[i]
+			continue
 		}
+		f.packets[i].unlisted = true
 	}
 	return nil
+}
+
+// aviPictureHead is how much of a chunk is searched for its picture's
+// header, past the headers of the sequence.
+const aviPictureHead = 4096
+
+// keyframe reports whether a decoder can start at p, from the type of its
+// picture where no index lists it.
+func (f *aviFile) keyframe(p *aviPacket) bool {
+	if !p.unlisted {
+		return p.key
+	}
+	codec := f.streams[p.stream].track.Codec
+	if codec != MPEG2 && codec != MPEG4 {
+		return true
+	}
+	head, err := f.src.upTo(p.off, int(min(p.size, aviPictureHead)))
+	if err != nil {
+		return false
+	}
+	intra := false
+	startUnits(head, func(_ int, unit []byte) bool {
+		switch {
+		case codec == MPEG4 && len(unit) > 1 && unit[0] == mpeg4VOP:
+			intra = unit[1]>>6 == 0
+		case codec == MPEG2 && len(unit) > 2 && unit[0] == mpeg2Picture:
+			intra = unit[2]>>3&7 == mpeg2IntraPicture
+		default:
+			return true
+		}
+		return false
+	})
+	return intra
 }
 
 func (f *aviFile) metadata() *metadata { return &f.meta }

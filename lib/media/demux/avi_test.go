@@ -75,8 +75,8 @@ func TestReadsAVI(t *testing.T) {
 // keeps its time but holds no packet.
 func TestAVIUnknownCodecsAndDroppedFrames(t *testing.T) {
 	frames := aviFrames(3)
-	f := open(t, demuxtest.AVI(demuxtest.Video{Codec: "DIVX", Width: 32, Height: 16, Frames: frames, Duration: 1, Timescale: 10}, demuxtest.AVIOptions{}), "divx")
-	if tr := f.Tracks()[0]; tr.Codec != demux.Unknown || tr.CodecName != `AVI "DIVX"` {
+	f := open(t, demuxtest.AVI(demuxtest.Video{Codec: "IV50", Width: 32, Height: 16, Frames: frames, Duration: 1, Timescale: 10}, demuxtest.AVIOptions{}), "indeo")
+	if tr := f.Tracks()[0]; tr.Codec != demux.Unknown || tr.CodecName != `AVI "IV50"` {
 		t.Errorf("track %+v", tr)
 	}
 	frames[1] = nil
@@ -195,6 +195,7 @@ func TestAVIKeyframesFromItsIndex(t *testing.T) {
 			}
 		}
 	}
+	v.Codec = "MJPG"
 	for _, p := range packets(t, open(t, demuxtest.AVI(v, demuxtest.AVIOptions{}), "unindexed")) {
 		if !p.Key {
 			t.Errorf("an unindexed chunk at %v is no keyframe", p.PTS)
@@ -267,6 +268,31 @@ func TestReadsMP3InAVI(t *testing.T) {
 	for i, p := range got {
 		if !bytes.Equal(p.Data, frames[i].Data) || p.PTS != time.Duration(i)*72*time.Millisecond || !p.Key {
 			t.Errorf("packet %d: %d bytes at %v, want frame %d of %d bytes at %v", i, len(p.Data), p.PTS, i, len(frames[i].Data), time.Duration(i)*72*time.Millisecond)
+		}
+	}
+}
+
+// A chunk no index lists is a keyframe where its picture is intra coded.
+func TestAVIWithoutAnIndexSeeksToIntraPictures(t *testing.T) {
+	vop := func(kind byte) []byte { return []byte{0, 0, 1, 0xb6, kind << 6, 0} }
+	picture := func(kind byte) []byte { return []byte{0, 0, 1, 0, 0, kind << 3, 0} }
+	for codec, frames := range map[string][][]byte{
+		"XVID": {vop(0), vop(1), vop(2), vop(0), vop(1), vop(1)},
+		"mpg2": {picture(1), picture(2), picture(3), picture(1), picture(2), picture(2)},
+	} {
+		b := demuxtest.AVI(demuxtest.Video{Codec: codec, Width: 16, Height: 16, Frames: frames, Duration: 1, Timescale: 25}, demuxtest.AVIOptions{})
+		f, err := demux.Open(bytes.NewReader(b), int64(len(b)), codec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Seek(200 * time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+		if p, err := f.ReadPacket(); err != nil || p.PTS != 120*time.Millisecond || !p.Key {
+			t.Errorf("%s: a seek to the last frame lands at %v, key %v: %v, want the intra picture at 120ms", codec, p.PTS, p.Key, err)
+		}
+		if p, err := f.ReadPacket(); err != nil || p.Key {
+			t.Errorf("%s: the predicted picture at %v is a keyframe: %v", codec, p.PTS, err)
 		}
 	}
 }

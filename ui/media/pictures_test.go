@@ -44,6 +44,8 @@ var pictureClips = []struct {
 	{"mpeg2-mp2.ts", demux.MPEG2, 30, "", 10911 * time.Microsecond},
 	// -c:v mpeg2video -q:v 24 -bf 2 -g 15 -c:a ac3 -b:a 64k -ac 1
 	{"mpeg2-ac3.vob", demux.MPEG2, 30, "", 5800 * time.Microsecond},
+	// -c:v mpeg4 -vtag DIVX -q:v 24 -bf 2 -g 15 -c:a libmp3lame -b:a 32k -ac 1
+	{"mpeg4-mp3.avi", demux.MPEG4, 30, "", 0},
 	// -c:v flv -q:v 24 -g 15 -c:a libmp3lame -ar 44100 -b:a 32k -ac 1
 	{"spark-mp3.flv", demux.H263, 30, "", 25 * time.Millisecond},
 	// -c:v libtheora -q:v 3 -g 15 -c:a libvorbis -q:a 0 -ac 1
