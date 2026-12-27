@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stubbedev/lys/lib/media/yuv"
 )
 
 const maxY4MLine = 4096
@@ -341,27 +343,40 @@ func yuvToRGBA(dst *image.RGBA, luma, u, v []byte, h planeLayout) {
 	if h.full {
 		m = bt601Full
 	}
-	w := h.width
 	cw, _ := h.chromaSize()
-	for y := range h.height {
+	p := yuv.Picture{Width: h.width, Height: h.height, Y: luma, StrideY: h.width}
+	if !h.mono {
+		p.Cb, p.Cr, p.StrideC, p.ChromaX, p.ChromaY = u, v, cw, int(h.xs), int(h.ys)
+	}
+	pictureToRGBA(dst, &p, m)
+}
+
+// pictureToRGBA draws p, a picture without chroma planes as grey, at the top
+// left of dst.
+func pictureToRGBA(dst *image.RGBA, p *yuv.Picture, m yuvMatrix) {
+	w := p.Width
+	cw := (w + 1<<p.ChromaX - 1) >> p.ChromaX
+	for y := range p.Height {
 		row := dst.Pix[y*dst.Stride : y*dst.Stride+4*w]
-		yr := luma[y*w : (y+1)*w]
-		var ur, vr []byte
-		if !h.mono {
-			off := (y >> h.ys) * cw
-			ur, vr = u[off:off+cw], v[off:off+cw]
+		yr := p.Y[y*p.StrideY : y*p.StrideY+w]
+		if p.Cb == nil {
+			for x, luma := range yr {
+				r, g, b := yuvPixel(int32(luma), 0, 0, m)
+				setRGB(row, x, r, g, b, 255)
+			}
+			continue
 		}
+		off := (y >> p.ChromaY) * p.StrideC
+		ur, vr := p.Cb[off:off+cw], p.Cr[off:off+cw]
+		xs := uint(p.ChromaX)
 		for x := range w {
 			yy := (int32(yr[x])-m.yoff)*m.ky + 1<<15
-			var cb, cr int32
-			if !h.mono {
-				cb, cr = int32(ur[x>>h.xs])-128, int32(vr[x>>h.xs])-128
-			}
-			p := row[4*x : 4*x+4]
-			p[0] = clamp8((yy + m.rv*cr) >> 16)
-			p[1] = clamp8((yy - m.gu*cb - m.gv*cr) >> 16)
-			p[2] = clamp8((yy + m.bu*cb) >> 16)
-			p[3] = 255
+			cb, cr := int32(ur[x>>xs])-128, int32(vr[x>>xs])-128
+			px := row[4*x : 4*x+4]
+			px[0] = clamp8((yy + m.rv*cr) >> 16)
+			px[1] = clamp8((yy - m.gu*cb - m.gv*cr) >> 16)
+			px[2] = clamp8((yy + m.bu*cb) >> 16)
+			px[3] = 255
 		}
 	}
 }

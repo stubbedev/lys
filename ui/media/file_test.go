@@ -244,7 +244,7 @@ func TestWithoutAudioKeepsTheFileOnTheGPU(t *testing.T) {
 func TestOpenFileOpensAYUV4MPEG2File(t *testing.T) {
 	dir := t.TempDir()
 	clip := filepath.Join(dir, "clip.bin")
-	raw := y4mBytes("YUV4MPEG2 W2 H2 F10:1 XCOLORRANGE=FULL", 2, 2, 1, 1, false, yuv{255, 128, 128}, yuv{0, 128, 128}, yuv{255, 128, 128})
+	raw := y4mBytes("YUV4MPEG2 W2 H2 F10:1 XCOLORRANGE=FULL", 2, 2, 1, 1, false, yuvSample{255, 128, 128}, yuvSample{0, 128, 128}, yuvSample{255, 128, 128})
 	if err := os.WriteFile(clip, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}

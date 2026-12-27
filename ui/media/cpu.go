@@ -94,16 +94,23 @@ func newCPUFile(path string, f *demux.File, video demux.Track, info Info, codec 
 	if err != nil {
 		return nil, fmt.Errorf("media: %s: %w", path, err)
 	}
-	if info.Width != video.Width || info.Height != video.Height || ((video.Rotation%360)+360)%360 != 0 {
-		if dec, err = newTransformDecoder(dec, video.Width, video.Height, info.Width, info.Height, video.Rotation, video.AspectX, video.AspectY); err != nil {
-			return nil, fmt.Errorf("media: %s: %w", path, err)
-		}
+	if dec, err = orientedDecoder(dec, video, info); err != nil {
+		return nil, fmt.Errorf("media: %s: %w", path, err)
 	}
 	appendFrames := codec.appendFrames
 	if appendFrames == nil {
 		appendFrames = appendPacket
 	}
 	return &cpuFile{path: path, demux: f, video: video, info: info, dec: dec, appendFrames: appendFrames}, nil
+}
+
+// orientedDecoder is dec, its frames turned to the display size and
+// orientation of video where they are not those it is coded at.
+func orientedDecoder(dec packetDecoder, video demux.Track, info Info) (packetDecoder, error) {
+	if info.Width == video.Width && info.Height == video.Height && video.Rotation%360 == 0 {
+		return dec, nil
+	}
+	return newTransformDecoder(dec, video.Width, video.Height, info.Width, info.Height, video.Rotation, video.AspectX, video.AspectY)
 }
 
 func appendPacket(frames [][]byte, packet []byte) ([][]byte, error) {

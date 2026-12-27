@@ -95,7 +95,7 @@ func TestY4MDecodesTheSamePixelsThroughEitherPath(t *testing.T) {
 
 func TestY4MWithoutA420LayoutDecodesNoYUV(t *testing.T) {
 	for _, cs := range []string{"422", "444", "mono"} {
-		src, err := NewY4M(bytes.NewReader(y4mBytes("YUV4MPEG2 W4 H2 F25:1 C"+cs, 4, 2, 1, 0, cs == "mono", yuv{1, 2, 3})))
+		src, err := NewY4M(bytes.NewReader(y4mBytes("YUV4MPEG2 W4 H2 F25:1 C"+cs, 4, 2, 1, 0, cs == "mono", yuvSample{1, 2, 3})))
 		if err != nil {
 			t.Fatal(err)
 		}

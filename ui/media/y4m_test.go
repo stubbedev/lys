@@ -12,9 +12,9 @@ import (
 	"time"
 )
 
-type yuv struct{ y, u, v byte }
+type yuvSample struct{ y, u, v byte }
 
-func y4mBytes(header string, w, h int, xs, ys uint, mono bool, frames ...yuv) []byte {
+func y4mBytes(header string, w, h int, xs, ys uint, mono bool, frames ...yuvSample) []byte {
 	var b bytes.Buffer
 	b.WriteString(header + "\n")
 	cw, ch := (w+1<<xs-1)>>xs, (h+1<<ys-1)>>ys
@@ -48,16 +48,16 @@ func TestY4MColorsFollowBT601InBothRanges(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		header string
-		in     yuv
+		in     yuvSample
 		want   [3]uint8
 	}{
-		{"full white", "YUV4MPEG2 W4 H2 F25:1 C420jpeg XCOLORRANGE=FULL", yuv{255, 128, 128}, [3]uint8{255, 255, 255}},
-		{"full black", "YUV4MPEG2 W4 H2 F25:1 C420jpeg XCOLORRANGE=FULL", yuv{0, 128, 128}, [3]uint8{0, 0, 0}},
-		{"full red", "YUV4MPEG2 W4 H2 F25:1 C420jpeg XCOLORRANGE=FULL", yuv{76, 85, 255}, [3]uint8{255, 0, 0}},
-		{"full blue", "YUV4MPEG2 W4 H2 F25:1 C420jpeg XCOLORRANGE=FULL", yuv{29, 255, 107}, [3]uint8{0, 0, 255}},
-		{"limited white", "YUV4MPEG2 W4 H2 F25:1", yuv{235, 128, 128}, [3]uint8{255, 255, 255}},
-		{"limited black", "YUV4MPEG2 W4 H2 F25:1 XCOLORRANGE=LIMITED", yuv{16, 128, 128}, [3]uint8{0, 0, 0}},
-		{"limited green", "YUV4MPEG2 W4 H2 F25:1", yuv{145, 54, 34}, [3]uint8{0, 255, 0}},
+		{"full white", "YUV4MPEG2 W4 H2 F25:1 C420jpeg XCOLORRANGE=FULL", yuvSample{255, 128, 128}, [3]uint8{255, 255, 255}},
+		{"full black", "YUV4MPEG2 W4 H2 F25:1 C420jpeg XCOLORRANGE=FULL", yuvSample{0, 128, 128}, [3]uint8{0, 0, 0}},
+		{"full red", "YUV4MPEG2 W4 H2 F25:1 C420jpeg XCOLORRANGE=FULL", yuvSample{76, 85, 255}, [3]uint8{255, 0, 0}},
+		{"full blue", "YUV4MPEG2 W4 H2 F25:1 C420jpeg XCOLORRANGE=FULL", yuvSample{29, 255, 107}, [3]uint8{0, 0, 255}},
+		{"limited white", "YUV4MPEG2 W4 H2 F25:1", yuvSample{235, 128, 128}, [3]uint8{255, 255, 255}},
+		{"limited black", "YUV4MPEG2 W4 H2 F25:1 XCOLORRANGE=LIMITED", yuvSample{16, 128, 128}, [3]uint8{0, 0, 0}},
+		{"limited green", "YUV4MPEG2 W4 H2 F25:1", yuvSample{145, 54, 34}, [3]uint8{0, 255, 0}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src, err := NewY4M(bytes.NewReader(y4mBytes(c.header, 4, 2, 1, 1, false, c.in)))
@@ -80,7 +80,7 @@ func TestY4MChromaLayouts(t *testing.T) {
 		mono   bool
 	}{{"420", 1, 1, false}, {"420mpeg2", 1, 1, false}, {"422", 1, 0, false}, {"444", 0, 0, false}, {"mono", 0, 0, true}} {
 		t.Run(c.cs, func(t *testing.T) {
-			raw := y4mBytes("YUV4MPEG2 W3 H3 F25:1 XCOLORRANGE=FULL C"+c.cs, 3, 3, c.xs, c.ys, c.mono, yuv{255, 128, 128}, yuv{0, 128, 128})
+			raw := y4mBytes("YUV4MPEG2 W3 H3 F25:1 XCOLORRANGE=FULL C"+c.cs, 3, 3, c.xs, c.ys, c.mono, yuvSample{255, 128, 128}, yuvSample{0, 128, 128})
 			src, err := NewY4M(bytes.NewReader(raw))
 			if err != nil {
 				t.Fatal(err)
@@ -115,9 +115,9 @@ func TestY4MTimestampsAreExactRationals(t *testing.T) {
 }
 
 func TestY4MFilesSeekAndKnowTheirDuration(t *testing.T) {
-	frames := make([]yuv, 10)
+	frames := make([]yuvSample, 10)
 	for i := range frames {
-		frames[i] = yuv{byte(i * 20), 128, 128}
+		frames[i] = yuvSample{byte(i * 20), 128, 128}
 	}
 	prefix := []byte("junk before the stream")
 	r := bytes.NewReader(append(prefix, y4mBytes("YUV4MPEG2 W2 H2 F10:1 XCOLORRANGE=FULL", 2, 2, 1, 1, false, frames...)...))

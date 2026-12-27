@@ -143,11 +143,8 @@ func newFile(path string, f *demux.File) (Source, error) {
 		ColorPrimaries: video.ColorPrimaries, TransferCharacteristics: video.TransferCharacteristics,
 		MatrixCoefficients: video.MatrixCoefficients, FullRange: video.FullRange,
 	}
-	mpeg4 := video.Codec == demux.MPEG4 || video.Codec == demux.H263
-	if mpeg4 {
-		codec, cpu = mpeg4Codec, true
-	}
-	if cpu {
+	pictures, predicted := pictureCodecOf(video.Codec)
+	if cpu || predicted {
 		w, h, err := displaySize(video.Width, video.Height, video.Rotation, video.AspectX, video.AspectY)
 		if err != nil {
 			return nil, fmt.Errorf("media: %s: %w", path, err)
@@ -169,8 +166,8 @@ func newFile(path string, f *demux.File) (Source, error) {
 		}
 	}
 	info.SoundError = soundErr
-	if mpeg4 {
-		src, err := newMPEG4File(path, f, video, info)
+	if predicted {
+		src, err := newPicturesFile(path, f, video, info, pictures)
 		switch {
 		case err != nil && snd != nil:
 			return nil, errors.Join(err, snd.close())
@@ -179,7 +176,7 @@ func newFile(path string, f *demux.File) (Source, error) {
 		case snd == nil:
 			return Frames(src), nil
 		}
-		return Frames(&audibleMPEG4{mpeg4File: src, sound: snd}), nil
+		return Frames(&audiblePictures{picturesFile: src, sound: snd}), nil
 	}
 	if cpu {
 		src, err := newCPUFile(path, f, video, info, codec)

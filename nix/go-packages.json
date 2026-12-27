@@ -8711,6 +8711,11 @@
       "time"
     ]
   },
+  "lib/media/yuv": {
+    "external": [
+      "time"
+    ]
+  },
   "lib/mediatype": {},
   "lib/memfd": {
     "external": [
@@ -23858,6 +23863,7 @@
       "lib/media/opus",
       "lib/media/prores",
       "lib/media/vorbis",
+      "lib/media/yuv",
       "lib/pulse/native",
       "lib/render",
       "lib/third_party/ac3",
