@@ -316,3 +316,17 @@ func TestMP3LengthAndDelay(t *testing.T) {
 		t.Errorf("an ID3v2 tag and no frame: %v, want ErrUnknownFormat", err)
 	}
 }
+
+func TestAnMP2FileIsLayerIIOfItsName(t *testing.T) {
+	b, err := os.ReadFile("../mp3/testdata/layer2-stereo.mp2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := Open(bytes.NewReader(b), int64(len(b)), "tone.mp2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr := f.Tracks()[0]; f.Format() != MPEGAudio || tr.Codec != MP2 || tr.Channels != 2 {
+		t.Errorf("%v holding %+v", f.Format(), tr)
+	}
+}

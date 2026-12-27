@@ -378,7 +378,7 @@ func decodeInterBlock(br *bitReader, qp int32, altScan bool, mode int, quantMPEG
 	return dc, nil
 }
 
-func decodeShortIntraBlock(br *bitReader, coded bool, qp int32, out *[64]int32) (bool, error) {
+func decodeShortIntraBlock(br *bitReader, mode int, coded bool, qp int32, out *[64]int32) (bool, error) {
 	var qf [64]int32
 	dc := int32(br.read(8))
 	switch dc {
@@ -388,7 +388,7 @@ func decodeShortIntraBlock(br *bitReader, coded bool, qp int32, out *[64]int32) 
 		dc = 128
 	}
 	if coded {
-		if err := readCoefs(br, coefShort, 1, &inverseScans[scanZZ], &qf); err != nil {
+		if err := readCoefs(br, mode, 1, &inverseScans[scanZZ], &qf); err != nil {
 			return false, err
 		}
 	}

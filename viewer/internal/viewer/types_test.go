@@ -38,7 +38,7 @@ func TestTheViewerClaimsEveryPictureContainerAndDocumentTypeLysReads(t *testing.
 		}
 	}
 	for _, mimeType := range types {
-		if !strings.HasPrefix(mimeType, "image/") && !strings.HasPrefix(mimeType, "video/") && !strings.HasPrefix(mimeType, "audio/") && !slices.Contains(dochelper.Types(), mimeType) {
+		if !strings.HasPrefix(mimeType, "image/") && !mediatype.IsVideo(mimeType) && !strings.HasPrefix(mimeType, "audio/") && !slices.Contains(dochelper.Types(), mimeType) {
 			t.Errorf("the viewer claims %s, neither a picture, a video, a sound nor a document", mimeType)
 		}
 	}

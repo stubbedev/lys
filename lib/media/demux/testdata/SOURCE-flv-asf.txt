@@ -1,0 +1,17 @@
+Made with FFmpeg 9.0.2 (libx264, libmp3lame 3.100) from
+
+  -f lavfi -i testsrc2=size=64x48:rate=10:duration=1
+  -f lavfi -i sine=frequency=440:sample_rate=22050:duration=1
+
+with -flags +bitexact -fflags +bitexact and, for each:
+
+flv-spark-mp3.flv: -c:v flv -qscale:v 20 -g 4 -c:a libmp3lame -b:a 16k -metadata title=Clip \
+                   -metadata artist=Someone -flvflags add_keyframe_index
+flv-h264-aac.flv:  -c:v libx264 -preset veryslow -crf 40 -bf 2 -g 5 -c:a aac -b:a 16k
+asf-wmv2-wma2.wmv: -c:v wmv2 -qscale:v 20 -g 4 -c:a wmav2 -b:a 24k -metadata title=Clip \
+                   -metadata author=Someone -packet_size 1000
+asf-h264-mp3.asf:  -c:v libx264 -preset veryslow -crf 40 -bf 2 -g 5 -c:a libmp3lame -b:a 16k -packet_size 1000
+
+The sums TestReadsTheFLVAndASFFixtures holds are of the packets ffprobe reads
+from them (-show_data_hash CRC32), but for the H.264 of asf-h264-mp3.asf: its
+start codes turned into lengths, it is the packets of flv-h264-aac.flv.

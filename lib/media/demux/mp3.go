@@ -72,27 +72,12 @@ func isMP3(src *source) bool {
 }
 
 func openMP3(src *source) (*mp3File, error) {
-	m := &mp3File{src: src, end: src.size}
-	off := int64(0)
-	for {
-		b, err := src.upTo(off, id3HeaderSize)
-		if err != nil {
-			return nil, fmt.Errorf("no MPEG audio frame after the ID3v2 tags: %w", ErrUnknownFormat)
-		}
-		n, ok := id3Size(b)
-		if !ok {
-			break
-		}
-		tag, err := src.load(off, n, fmt.Sprintf("ID3v2 tag at offset %d", off))
-		if err != nil {
-			return nil, err
-		}
-		if err := m.meta.offerID3(tag); err != nil {
-			return nil, fmt.Errorf("offset %d: %w", off, err)
-		}
-		off += n
+	m := &mp3File{src: src}
+	off, err := m.meta.offerLeadingID3(src)
+	if err != nil {
+		return nil, err
 	}
-	if err := m.trimEnd(); err != nil {
+	if m.end, err = m.meta.offerTrailingTags(src); err != nil {
 		return nil, err
 	}
 	first, h, err := m.sync(off)
@@ -112,7 +97,7 @@ func openMP3(src *source) (*mp3File, error) {
 	}
 	m.pos = m.first
 	total := max(frames*int64(h.Samples())-m.delay-padding, 0)
-	codec := Unknown
+	codec := MP2
 	if h.Layer == 3 {
 		codec = MP3
 	}
@@ -127,28 +112,6 @@ func openMP3(src *source) (*mp3File, error) {
 
 func (m *mp3File) time(samples int64) time.Duration {
 	return ticksToTime(samples, uint64(m.header.SampleRate)) //nolint:gosec // a header's rate is positive
-}
-
-// trimEnd ends the stream before an ID3v1 tag, whose tags it takes,
-// and an APEv2 tag.
-func (m *mp3File) trimEnd() error {
-	if tail, err := m.src.view(m.end-id3v1Size, id3v1Size); err == nil && string(tail[:3]) == "TAG" {
-		m.end -= id3v1Size
-		m.meta.offerID3v1(tail)
-	}
-	footer, err := m.src.view(m.end-apeFooterSize, apeFooterSize)
-	if err != nil || string(footer[:8]) != "APETAGEX" {
-		return nil
-	}
-	size := int64(binary.LittleEndian.Uint32(footer[12:]))
-	if binary.LittleEndian.Uint32(footer[20:])&apeHasHeader != 0 {
-		size += apeFooterSize
-	}
-	if size > m.end {
-		return fmt.Errorf("APEv2 tag of %d bytes in %d: %w", size, m.end, ErrMalformed)
-	}
-	m.end -= size
-	return nil
 }
 
 // header parses the frame header at off.

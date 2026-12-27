@@ -21,10 +21,10 @@ const y4mMagic = "YUV4MPEG2 "
 // OpenFile opens a media file: a YUV4MPEG2 stream, known by its magic,
 // read seekable as NewY4M reads one, else a file demuxed in process:
 // MP4, Matroska/WebM, Ogg, native FLAC, MPEG audio (MP3), WAV, AIFF,
-// CAF, AVI or raw DV. Its first video track decodes on the GPU of the
-// Video showing it (a TextureSource), but for the codecs no GPU decodes,
-// Apple ProRes, Motion JPEG, DV, VP8, Theora, MPEG-1, MPEG-2, MPEG-4
-// Part 2, H.263 and
+// CAF, AVI, MPEG-TS, MPEG-PS, ADTS, FLV, ASF or raw DV. Its first video
+// track decodes on the GPU of the Video showing it (a TextureSource),
+// but for the codecs no GPU decodes, Apple ProRes, Motion JPEG, DV, VP8,
+// Theora, MPEG-1, MPEG-2, MPEG-4 Part 2, H.263, Sorenson Spark and
 // QuickTime's PNG, Animation and uncompressed video, which decode in Go
 // to RGBA (a FrameSource and Seeker), and its first sound track in
 // AAC-LC, Opus, Vorbis, FLAC, MP3, MP2, AC-3,

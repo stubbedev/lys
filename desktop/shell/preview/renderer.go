@@ -100,7 +100,7 @@ func RendererFor(db *mime.Database, mimeType string) Renderer {
 		return Folder
 	case isPicture(db, mimeType), db.IsA(mimeType, mediatype.SVG), dochelper.IsModel(db, mimeType):
 		return Image
-	case strings.HasPrefix(mimeType, "video/"), strings.HasPrefix(mimeType, "audio/"):
+	case mediatype.IsVideo(mimeType), strings.HasPrefix(mimeType, "audio/"):
 		return Video
 	case db.IsA(mimeType, mediatype.Markdown):
 		return Markdown

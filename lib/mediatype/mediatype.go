@@ -65,6 +65,9 @@ const (
 	XFLAC     = "audio/x-flac"
 	XWAV      = "audio/x-wav"
 
+	// ASF is Windows Media, whose type shared-mime-info files under
+	// application.
+	ASF       = "application/vnd.ms-asf"
 	AVI       = "video/x-msvideo"
 	Matroska  = "video/x-matroska"
 	MP4       = "video/mp4"

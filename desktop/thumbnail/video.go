@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"strings"
 	"sync"
 	"time"
 
@@ -21,9 +20,6 @@ const frameShare = 10
 // gpuIdle is how long the device thumbnails decode on stays open with
 // no video to decode.
 const gpuIdle = 10 * time.Second
-
-// isVideo reports a type whose thumbnail is one of its frames.
-func isVideo(mimeType string) bool { return strings.HasPrefix(mimeType, "video/") }
 
 // videoFrame is one frame of the video at path, a tenth into it where
 // it can seek, fitted into a box side square within the budget: the

@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -384,7 +385,7 @@ type made struct {
 // decodes (imagedecode.ConfinedTypes) or a 3D model it draws
 // (dochelper.ModelFile), a video.
 func (th *Thumbnailer) Makes(path, mimeType string) bool {
-	return isRaster(path) || th.core.byHelper(path, mimeType) || isVideo(mimeType)
+	return isRaster(path) || th.core.byHelper(path, mimeType) || mediatype.IsVideo(mimeType)
 }
 
 // byHelper reports whether lys-docthumb makes the thumbnail of the file
@@ -432,7 +433,7 @@ func (c *core) make(ctx context.Context, path string, info os.FileInfo, mimeType
 			return made{}, err
 		}
 		return h.thumbnail(ctx, c, path, size)
-	case isVideo(mimeType):
+	case mediatype.IsVideo(mimeType):
 		return c.videoFrame(ctx, path, size)
 	}
 	return made{}, ErrNoDecoder

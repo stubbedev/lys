@@ -2,7 +2,8 @@
 // Matroska/WebM and Ogg files, native FLAC streams, MPEG audio (MP3)
 // files, the WAV (RIFF, RF64 and BW64), AIFF/AIFF-C and CAF files of
 // uncompressed sound, the CAF files of Apple Lossless, AVI files
-// (OpenDML's included) and raw DV streams, in pure Go.
+// (OpenDML's included), MPEG transport and program streams, bare MPEG
+// video, ADTS, FLV, ASF and raw DV streams, in pure Go.
 //
 // Open sniffs the container, enumerates its tracks (codec, frame size
 // or sample rate and channels, the codec's configuration record) and
@@ -57,6 +58,18 @@ const (
 	AVI
 	// RawDV is a DV camera's stream, DIF frames back to back.
 	RawDV
+	// MPEGTS is an MPEG-2 transport stream, Blu-ray's and camcorders'
+	// M2TS included.
+	MPEGTS
+	// MPEGPS is an MPEG program or system stream, a DVD's VOB included,
+	// or a bare MPEG video stream.
+	MPEGPS
+	// ADTS is a stream of AAC frames.
+	ADTS
+	// FLV is Flash Video.
+	FLV
+	// ASF is Advanced Systems Format, that of WMV and WMA files.
+	ASF
 )
 
 func (f Format) String() string {
@@ -83,6 +96,16 @@ func (f Format) String() string {
 		return "AVI"
 	case RawDV:
 		return "raw DV"
+	case MPEGTS:
+		return "MPEG-TS"
+	case MPEGPS:
+		return "MPEG-PS"
+	case ADTS:
+		return "ADTS"
+	case FLV:
+		return "FLV"
+	case ASF:
+		return "ASF"
 	}
 	return fmt.Sprintf("Format(%d)", uint8(f))
 }
@@ -319,7 +342,7 @@ func (e *UnsupportedCodecError) Error() string {
 var ErrMalformed = errors.New("malformed file")
 
 // ErrUnknownFormat is a file in none of the formats Open reads.
-var ErrUnknownFormat = errors.New("not an MP4, Matroska, Ogg, FLAC, MP3, WAV, AIFF, CAF or AVI file")
+var ErrUnknownFormat = errors.New("in no container lys reads")
 
 // container is what a format implements: its tracks, packets in file
 // order, positioning before a keyframe, and what it says of its sound.
@@ -361,13 +384,17 @@ func OpenFile(path string) (*File, error) {
 	return f, nil
 }
 
-// fileHead is a file's first bytes, which name most containers.
-type fileHead [12]byte
+// minFileBytes is less than any file of a container Open reads has.
+const minFileBytes = 12
+
+// fileHead is a file's first bytes, which name most containers, zero past
+// the end of a shorter one.
+type fileHead [16]byte
 
 func (h fileHead) magic() string { return string(h[:4]) }
 
 // form is the type a RIFF or IFF file names after its size.
-func (h fileHead) form() string { return string(h[8:]) }
+func (h fileHead) form() string { return string(h[8:12]) }
 
 // containerFormat is how a container is recognised and opened.
 type containerFormat struct {
@@ -428,11 +455,31 @@ var containers = [...]containerFormat{
 		func(src *source, _ fileHead) (container, Format, error) { c, err := openCAF(src); return c, CAF, err },
 	},
 	{
+		func(_ *source, h fileHead) bool { return isFLV(h[:]) },
+		func(src *source, _ fileHead) (container, Format, error) { c, err := openFLV(src); return c, FLV, err },
+	},
+	{
+		func(_ *source, h fileHead) bool { return isASF(h[:]) },
+		func(src *source, _ fileHead) (container, Format, error) { c, err := openASF(src); return c, ASF, err },
+	},
+	{
 		func(src *source, _ fileHead) bool { return isRawDV(src) },
 		func(src *source, _ fileHead) (container, Format, error) {
 			c, err := openRawDV(src)
 			return c, RawDV, err
 		},
+	},
+	{
+		func(src *source, _ fileHead) bool { return isTS(src) },
+		func(src *source, _ fileHead) (container, Format, error) { c, err := openTS(src); return c, MPEGTS, err },
+	},
+	{
+		func(src *source, _ fileHead) bool { return isPS(src) },
+		func(src *source, _ fileHead) (container, Format, error) { c, err := openPS(src); return c, MPEGPS, err },
+	},
+	{
+		func(src *source, _ fileHead) bool { return isADTS(src) },
+		func(src *source, _ fileHead) (container, Format, error) { c, err := openADTS(src); return c, ADTS, err },
 	},
 	{
 		func(src *source, _ fileHead) bool { return isMP3(src) },
@@ -451,7 +498,7 @@ const ebmlMagic = "\x1a\x45\xdf\xa3"
 func Open(r io.ReaderAt, size int64, name string) (*File, error) {
 	var head fileHead
 	n, err := r.ReadAt(head[:], 0)
-	if n < len(head) {
+	if n < minFileBytes {
 		if err == nil || errors.Is(err, io.EOF) {
 			err = ErrUnknownFormat
 		}

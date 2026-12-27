@@ -5747,6 +5747,7 @@
       "lib/filemagic",
       "lib/fileuri",
       "lib/gpu",
+      "lib/mediatype",
       "lib/render",
       "lib/xdg",
       "ui/media"
@@ -5782,7 +5783,6 @@
       "lib/media/demux/demuxtest",
       "lib/media/prores",
       "lib/media/prores/prorestest",
-      "lib/mediatype",
       "lib/posixsh",
       "lib/testbuild",
       "lib/testhome",
@@ -8257,20 +8257,25 @@
     "imports": [
       "lib/filemagic",
       "lib/intconv",
+      "lib/internal/av1",
       "lib/internal/isobmff",
       "lib/internal/matroska",
+      "lib/internal/nal",
+      "lib/internal/vp9",
       "lib/media/dv",
       "lib/media/internal/alacconfig",
       "lib/media/internal/flacstream",
       "lib/media/internal/mp4audio",
       "lib/media/internal/mpa",
+      "lib/media/internal/msb",
       "lib/media/internal/ogg",
       "lib/media/internal/opustoc",
       "lib/media/internal/proresframe",
       "lib/media/internal/riffwave",
       "lib/media/internal/theorahead",
       "lib/media/lpcm",
-      "lib/third_party/gomath"
+      "lib/third_party/gomath",
+      "lib/third_party/mpeg4"
     ],
     "external": [
       "bytes",
@@ -8299,6 +8304,7 @@
       "lib/media/mux",
       "lib/media/prores",
       "lib/media/prores/prorestest",
+      "lib/mediatype",
       "lib/testbuild"
     ],
     "testExternal": [
@@ -8306,6 +8312,7 @@
       "encoding/json",
       "hash/crc32",
       "image",
+      "math/rand/v2",
       "os/exec",
       "path/filepath",
       "testing"
@@ -8324,13 +8331,17 @@
     ],
     "external": [
       "bytes",
+      "cmp",
       "embed",
       "encoding/binary",
+      "encoding/hex",
       "fmt",
       "math",
       "math/bits",
       "slices",
-      "time"
+      "strings",
+      "time",
+      "unicode/utf16"
     ],
     "embeds": [
       "lib/media/demux/demuxtest/testdata/tone-ac3.pkts",
@@ -8799,7 +8810,14 @@
       "time"
     ]
   },
-  "lib/mediatype": {},
+  "lib/mediatype": {
+    "external": [
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/memfd": {
     "external": [
       "errors",
@@ -10773,6 +10791,7 @@
       "container/heap",
       "encoding/binary",
       "errors",
+      "fmt",
       "io",
       "math/bits",
       "strconv",
@@ -10781,9 +10800,14 @@
       "time"
     ],
     "testImports": [
+      "lib/media/demux",
       "lib/testbuild"
     ],
     "testExternal": [
+      "hash/crc32",
+      "os",
+      "os/exec",
+      "path/filepath",
       "testing"
     ]
   },

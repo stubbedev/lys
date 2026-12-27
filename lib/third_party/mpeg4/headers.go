@@ -94,6 +94,7 @@ type vol struct {
 	reducedRes     bool
 	quantPrecision int
 	shortHeader    bool
+	spark          bool
 }
 
 type visualObject struct {
@@ -347,6 +348,8 @@ type vop struct {
 	quant         int
 	fcodeFwd      int
 	fcodeBwd      int
+	coef          int
+	disposable    bool
 }
 
 func readWarpingMV(br *bitReader) (int32, error) {
@@ -459,7 +462,7 @@ func parseShortHeader(br *bitReader) (*vop, int, error) {
 	if br.read(22) != 0x20 {
 		return nil, 0, ErrInvalid
 	}
-	p := &vop{timeInc: int(br.read(8)), coded: true, fcodeFwd: 1}
+	p := &vop{timeInc: int(br.read(8)), coded: true, fcodeFwd: 1, coef: coefShort}
 	if !br.marker() || br.bit() {
 		return nil, 0, ErrInvalid
 	}

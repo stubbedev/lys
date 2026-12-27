@@ -25,12 +25,17 @@ var containerTypes = map[demux.Format][]string{
 		mediatype.OggVideo, "video/x-theora+ogg", mediatype.Ogg, mediatype.Opus, "audio/x-flac+ogg", "audio/x-opus+ogg", "audio/x-vorbis+ogg",
 	},
 	demux.NativeFLAC: {mediatype.FLAC, mediatype.XFLAC},
-	demux.MPEGAudio:  {mediatype.MP3, mediatype.XMP3},
+	demux.MPEGAudio:  {mediatype.MP3, mediatype.XMP3, "audio/mp2"},
 	demux.WAV:        {"audio/vnd.wave", mediatype.WAV, mediatype.XWAV},
 	demux.AIFF:       {"audio/x-aifc", "audio/x-aiff"},
 	demux.CAF:        {"audio/x-caf"},
 	demux.AVI:        {"video/vnd.avi", mediatype.AVI},
 	demux.RawDV:      {"video/dv"},
+	demux.MPEGTS:     {mediatype.MPEGTS},
+	demux.MPEGPS:     {mediatype.MPEGVideo},
+	demux.ADTS:       {mediatype.AAC},
+	demux.FLV:        {"video/x-flv"},
+	demux.ASF:        {mediatype.ASF, "video/x-ms-wmv", "video/x-ms-asf"},
 }
 
 func MimeTypes() []string {

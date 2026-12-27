@@ -229,6 +229,7 @@ const (
 	coefMPEG4 = iota
 	coefShort
 	coefRVLC
+	coefSpark
 )
 
 func readCoefEvent(br *bitReader, mode, table int) (last bool, run, level int, err error) {
@@ -237,6 +238,8 @@ func readCoefEvent(br *bitReader, mode, table int) (last bool, run, level int, e
 		return readShortACEvent(br)
 	case coefRVLC:
 		return readRVLCEvent(br, table)
+	case coefSpark:
+		return readSparkACEvent(br)
 	}
 	if w := br.peek(tcoefLUTBits + 1); w>>(tcoefLUTBits-6) != 0b0000011 {
 		last, run, level, ok := decodeTcoef(br, table, w)

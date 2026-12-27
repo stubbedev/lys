@@ -16,8 +16,8 @@ import (
 
 // pictureClips are files of 186x138 test pattern at 25 fps under a tone, in
 // each codec a pictureDecoder decodes, md5 the hash of the frames ffmpeg
-// decodes them to, empty for MPEG-1 and MPEG-2, whose standard leaves the
-// last bit to the decoder and whose tests are in lib/media/mpeg2:
+// decodes them to, empty for the MPEG and H.263 codecs, whose standards leave
+// the rounding of the transform to the decoder:
 //
 //	ffmpeg -i clip -map 0:v -pix_fmt yuv420p -f rawvideo - | md5sum
 //
@@ -31,19 +31,27 @@ var pictureClips = []struct {
 	codec  demux.Codec
 	frames int
 	md5    string
+	// start is when the first picture presents, after the sound's in the
+	// containers that keep its encoder's priming.
+	start time.Duration
 }{
 	// -c:v mpeg1video -q:v 24 -bf 2 -g 15 -c:a mp2 -b:a 48k -ac 1
-	{"mpeg1-mp2.mkv", demux.MPEG2, 30, ""},
+	{"mpeg1-mp2.mkv", demux.MPEG2, 30, "", 0},
 	// -c:v mpeg2video -q:v 24 -bf 2 -g 15 -c:a mp2 -b:a 48k -ac 1
-	{"mpeg2-mp2.avi", demux.MPEG2, 30, ""},
-	{"mpeg2-mp2.mkv", demux.MPEG2, 30, ""},
-	{"mpeg2-mp2.mp4", demux.MPEG2, 30, ""},
+	{"mpeg2-mp2.avi", demux.MPEG2, 30, "", 0},
+	{"mpeg2-mp2.mkv", demux.MPEG2, 30, "", 0},
+	{"mpeg2-mp2.mp4", demux.MPEG2, 30, "", 0},
+	{"mpeg2-mp2.ts", demux.MPEG2, 30, "", 10911 * time.Microsecond},
+	// -c:v mpeg2video -q:v 24 -bf 2 -g 15 -c:a ac3 -b:a 64k -ac 1
+	{"mpeg2-ac3.vob", demux.MPEG2, 30, "", 5800 * time.Microsecond},
+	// -c:v flv -q:v 24 -g 15 -c:a libmp3lame -ar 44100 -b:a 32k -ac 1
+	{"spark-mp3.flv", demux.H263, 30, "", 25 * time.Millisecond},
 	// -c:v libtheora -q:v 3 -g 15 -c:a libvorbis -q:a 0 -ac 1
-	{"theora-vorbis.ogv", demux.Theora, 30, "93c3479188a6872a28dc13e8c5276e8d"},
+	{"theora-vorbis.ogv", demux.Theora, 30, "93c3479188a6872a28dc13e8c5276e8d", 0},
 	// theora-vorbis.ogv, -c copy -avoid_negative_ts disabled
-	{"theora-vorbis.mkv", demux.Theora, 30, "93c3479188a6872a28dc13e8c5276e8d"},
+	{"theora-vorbis.mkv", demux.Theora, 30, "93c3479188a6872a28dc13e8c5276e8d", 0},
 	// -c:v libvpx -b:v 120k -auto-alt-ref 1 -lag-in-frames 12 -g 15 -c:a libvorbis -q:a 0 -ac 1
-	{"vp8-vorbis.webm", demux.VP8, 30, "86195778cd5c02f4264fba1e37c0e2e6"},
+	{"vp8-vorbis.webm", demux.VP8, 30, "86195778cd5c02f4264fba1e37c0e2e6", 0},
 }
 
 func openPictures(t *testing.T, name string) (*demux.File, demux.Track, pictureDecoder) {
@@ -87,7 +95,7 @@ func TestPicturesDecodeAsFFmpegDecodesThem(t *testing.T) {
 			frames := 0
 			count := func(pics []*yuv.Picture) {
 				for _, p := range pics {
-					if want := time.Duration(frames) * 40 * time.Millisecond; !within(p.PTS, want, time.Millisecond) {
+					if want := c.start + time.Duration(frames)*40*time.Millisecond; !within(p.PTS, want, time.Millisecond) {
 						t.Errorf("picture %d at %v, want %v", frames, p.PTS, want)
 					}
 					frames++

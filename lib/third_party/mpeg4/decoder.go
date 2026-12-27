@@ -18,6 +18,8 @@ type Decoder struct {
 	lastBase int64
 	shortTR  int
 	short    int64
+	spark    sparkState
+	blk      [64]int32
 	idct     func(*[64]int32, bool)
 }
 
@@ -30,6 +32,9 @@ func NewDecoder(fourcc string) *Decoder {
 
 // Decode decodes the headers and VOPs in data and returns the pictures it completes.
 func (d *Decoder) Decode(data []byte) ([]*Picture, error) {
+	if d.hs.fourcc == SparkFourCC {
+		return d.decodeSpark(data)
+	}
 	if isShortHeader(data) {
 		return d.decodeShort(data)
 	}
@@ -91,17 +96,23 @@ func (d *Decoder) decodeShort(data []byte) ([]*Picture, error) {
 			return pics, err
 		}
 		d.hs.vol = shortVOL(format)
-		if d.coded > 0 {
-			d.short += int64((p.timeInc - d.shortTR) & 255)
-		}
-		d.shortTR = p.timeInc
-		d.coded++
+		d.advanceShort(p.timeInc)
 		if pics, err = d.decodeVOP(p, &br, d.short*1001, pics); err != nil {
 			return pics, err
 		}
 	}
 
 	return pics, nil
+}
+
+// advanceShort takes a picture of temporal reference tr as decoded, the
+// clock moved on by the pictures between it and the one before.
+func (d *Decoder) advanceShort(tr int) {
+	if d.coded > 0 {
+		d.short += int64((tr - d.shortTR) & 255)
+	}
+	d.shortTR = tr
+	d.coded++
 }
 
 func (d *Decoder) selectIDCT() func(*[64]int32, bool) {
@@ -153,10 +164,14 @@ func (d *Decoder) decodeVOP(p *vop, br *bitReader, t int64, pics []*Picture) ([]
 
 		return append(pics, cur.picture()), nil
 	}
-	if d.spare == nil {
-		d.spare = newFrame(mbw, mbh)
+	target := &d.spare
+	if p.disposable {
+		target = &d.bframe
 	}
-	cur := d.spare
+	if *target == nil {
+		*target = newFrame(mbw, mbh)
+	}
+	cur := *target
 	cur.width, cur.height, cur.time, cur.res = v.width, v.height, t, v.timeRes
 	cur.parW, cur.parH = v.parW, v.parH
 	var err error
@@ -176,6 +191,9 @@ func (d *Decoder) decodeVOP(p *vop, br *bitReader, t int64, pics []*Picture) ([]
 	}
 	if err != nil {
 		return pics, err
+	}
+	if p.disposable {
+		return append(pics, cur.picture()), nil
 	}
 	d.spare, d.past, d.future = d.past, d.future, cur
 	if v.shortHeader {
@@ -492,9 +510,9 @@ func (d *Decoder) decodeShortVOP(p *vop, br *bitReader, f, ref *frame) error {
 	}
 	gobRows := max(1, f.mbh/18)
 	qp := int32(p.quant)
-	var blk [64]int32
+	blk := &d.blk
 	for mby := range f.mbh {
-		if gob := mby / gobRows; mby > 0 && mby%gobRows == 0 && gobFollows(br) {
+		if gob := mby / gobRows; !v.spark && mby > 0 && mby%gobRows == 0 && gobFollows(br) {
 			br.skip(17)
 			if int(br.read(5)) != gob {
 				return ErrInvalid
@@ -522,7 +540,7 @@ func (d *Decoder) decodeShortVOP(p *vop, br *bitReader, f, ref *frame) error {
 				return err
 			}
 			mbType := mcbpc >> 2
-			if mbType == mbInter4V {
+			if mbType == mbInter4V && !v.spark {
 				return ErrInvalid
 			}
 			intra := mbType == mbIntra || mbType == mbIntraQ
@@ -540,34 +558,44 @@ func (d *Decoder) decodeShortVOP(p *vop, br *bitReader, f, ref *frame) error {
 			if intra {
 				d.mvs.setMB(mbx, mby, mv{})
 				for i := range 6 {
-					dc, err := decodeShortIntraBlock(br, cbp>>(5-i)&1 != 0, qp, &blk)
+					dc, err := decodeShortIntraBlock(br, p.coef, cbp>>(5-i)&1 != 0, qp, blk)
 					if err != nil {
 						return err
 					}
-					idct(&blk, dc)
-					f.putIntraBlock(i, mbx, mby, false, &blk)
+					idct(blk, dc)
+					f.putIntraBlock(i, mbx, mby, false, blk)
 				}
 				if br.overrun() {
 					return ErrInvalid
 				}
 				continue
 			}
-			m, err := readMV(br, 1, d.mvs.predict(mbx, mby, 0))
-			if err != nil {
-				return err
+			var mvs [4]mv
+			n := 1
+			if mbType == mbInter4V {
+				n = 4
 			}
-			d.mvs.setMB(mbx, mby, m)
-			f.predictMB(&refs, mbx, mby, []mv{m}, 0, false, f.dst(mbx, mby))
+			for i := range n {
+				if mvs[i], err = readMV(br, 1, d.mvs.predict(mbx, mby, i)); err != nil {
+					return err
+				}
+				if n == 1 {
+					d.mvs.setMB(mbx, mby, mvs[i])
+				} else {
+					d.mvs.set(mbx, mby, i, mvs[i])
+				}
+			}
+			f.predictMB(&refs, mbx, mby, mvs[:n], 0, false, f.dst(mbx, mby))
 			for i := range 6 {
 				if cbp>>(5-i)&1 == 0 {
 					continue
 				}
-				dc, err := decodeInterBlock(br, qp, false, coefShort, false, nil, &blk)
+				dc, err := decodeInterBlock(br, qp, false, p.coef, false, nil, blk)
 				if err != nil {
 					return err
 				}
-				idct(&blk, dc)
-				f.addBlock(i, mbx, mby, false, &blk)
+				idct(blk, dc)
+				f.addBlock(i, mbx, mby, false, blk)
 			}
 			if br.overrun() {
 				return ErrInvalid

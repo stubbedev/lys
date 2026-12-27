@@ -127,13 +127,14 @@ func (d *mpeg4Decoder) timed(pics []*mpeg4.Picture) []*yuv.Picture {
 
 // hasMPEG4StartCode reports whether data starts a unit of an MPEG-4
 // Part 2 or H.263 elementary stream: an MPEG-4 start code (00 00 01)
-// or an H.263 picture start code (00 00 80 with its top six bits).
+// or an H.263 picture start code (00 00 80 with its top six bits), whose
+// Sorenson Spark takes one more of them for its version.
 func hasMPEG4StartCode(data []byte) bool {
 	for i := 0; i+2 < len(data); i++ {
 		if data[i] != 0 || data[i+1] != 0 {
 			continue
 		}
-		if data[i+2] == 1 || data[i+2]&0xfc == 0x80 {
+		if data[i+2] == 1 || data[i+2]&0xf8 == 0x80 {
 			return true
 		}
 	}

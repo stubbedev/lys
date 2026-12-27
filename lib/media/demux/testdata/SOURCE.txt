@@ -27,3 +27,17 @@ last remaining metadata block flagged last.
 theora-opus.ogv: ffmpeg -f lavfi -i testsrc2=size=64x48:rate=25:duration=0.4 -f lavfi -i sine=440:r=48000:d=0.8 \
                    -vf tpad=stop_mode=clone:stop_duration=0.4,setsar=4/3 -c:v libtheora -q:v 2 -g 5 \
                    -c:a libopus -b:a 12k -metadata title=Clip -page_duration 100000 theora-opus.ogv
+
+The MPEG streams, from libx264, libx265 and FFmpeg's own encoders:
+
+  M='-f lavfi -i testsrc2=size=64x48:rate=10:duration=1 -f lavfi -i sine=frequency=440:sample_rate=48000:duration=1
+     -fflags +bitexact -flags:v +bitexact -flags:a +bitexact -map_metadata -1'
+
+h264-aac.ts:    ffmpeg $M -c:v libx264 -pix_fmt yuv420p -crf 40 -bf 2 -g 5 -c:a aac -b:a 16k h264-aac.ts
+hevc-ac3.ts:    ffmpeg $M -c:v libx265 -pix_fmt yuv420p -crf 40 -x265-params keyint=5:info=0 -c:a ac3 -b:a 64k hevc-ac3.ts
+open-gop.m2ts:  ffmpeg $M -c:v libx264 -pix_fmt yuv420p -crf 40 -x264-params open-gop=1:keyint=5:bframes=2 -map 0:v -mpegts_m2ts_mode 1 open-gop.m2ts
+mpeg4-eac3.ts:  ffmpeg $M -c:v mpeg4 -r 25 -b:v 60k -bf 2 -g 8 -c:a eac3 -b:a 64k mpeg4-eac3.ts
+mpeg2-ac3.vob:  ffmpeg $M -c:v mpeg2video -r 25 -b:v 60k -bf 2 -g 8 -c:a ac3 -b:a 64k mpeg2-ac3.vob
+mpeg1-mp2.mpg:  ffmpeg $M -c:v mpeg1video -r 25 -b:v 60k -bf 2 -g 8 -c:a mp2 -b:a 48k -ac 1 mpeg1-mp2.mpg
+mpeg2.m2v:      ffmpeg $M -c:v mpeg2video -r 25 -b:v 60k -bf 2 -g 8 -aspect 16:9 -colorspace smpte170m -map 0:v mpeg2.m2v
+tone.aac:       ffmpeg $M -map 1:a -c:a aac -b:a 24k tone.aac

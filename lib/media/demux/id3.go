@@ -245,3 +245,62 @@ func (m *metadata) offerID3Picture(version byte, b []byte) error {
 	}
 	return nil
 }
+
+// skipID3 is where the ID3v2 tags at a file's start end; it calls tag,
+// if not nil, with each.
+func skipID3(src *source, tag func(off, size int64) error) (int64, error) {
+	off := int64(0)
+	for {
+		b, err := src.upTo(off, id3HeaderSize)
+		if err != nil {
+			return 0, err
+		}
+		n, ok := id3Size(b)
+		if !ok {
+			return off, nil
+		}
+		if tag != nil {
+			if err := tag(off, n); err != nil {
+				return 0, err
+			}
+		}
+		off += n
+	}
+}
+
+// offerLeadingID3 takes the ID3v2 tags at a file's start, and returns where
+// they end.
+func (m *metadata) offerLeadingID3(src *source) (int64, error) {
+	return skipID3(src, func(off, size int64) error {
+		tag, err := src.load(off, size, fmt.Sprintf("ID3v2 tag at offset %d", off))
+		if err != nil {
+			return err
+		}
+		if err := m.offerID3(tag); err != nil {
+			return fmt.Errorf("offset %d: %w", off, err)
+		}
+		return nil
+	})
+}
+
+// offerTrailingTags takes an ID3v1 tag at a file's end, and returns where
+// the stream before it, and before an APEv2 tag, ends.
+func (m *metadata) offerTrailingTags(src *source) (int64, error) {
+	end := src.size
+	if tail, err := src.view(end-id3v1Size, id3v1Size); err == nil && string(tail[:3]) == "TAG" {
+		end -= id3v1Size
+		m.offerID3v1(tail)
+	}
+	footer, err := src.view(end-apeFooterSize, apeFooterSize)
+	if err != nil || string(footer[:8]) != "APETAGEX" {
+		return end, nil
+	}
+	size := int64(binary.LittleEndian.Uint32(footer[12:]))
+	if binary.LittleEndian.Uint32(footer[20:])&apeHasHeader != 0 {
+		size += apeFooterSize
+	}
+	if size > end {
+		return 0, fmt.Errorf("APEv2 tag of %d bytes in %d: %w", size, end, ErrMalformed)
+	}
+	return end - size, nil
+}

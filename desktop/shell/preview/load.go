@@ -11,7 +11,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -422,7 +421,7 @@ func loadVideo(path string, info Info) (Content, bool) {
 	switch {
 	case err == nil:
 		return Content{info: info, renderer: Video, video: src}, true
-	case strings.HasPrefix(info.Type, "video/"):
+	case mediatype.IsVideo(info.Type):
 		return failed(info, Unsupported, err), true
 	case errors.Is(err, demux.ErrUnknownFormat):
 		return Content{}, false
