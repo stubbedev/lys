@@ -22,7 +22,8 @@ func TestABitmapFormatDescribesItsTrack(t *testing.T) {
 		{"wvc1", "\x01" + headers, VC1, fourcc.WVC1, headers},
 		{"WMV3", "\x4e\xf9\x0a\x01", VC1, fourcc.WMV3, "\x4e\xf9\x0a\x01"},
 		{"MJPG", "junk", MJPEG, "MJPG", ""},
-		{"DIV3", "", Unknown, "MPEG-4 version 3", ""},
+		{"div3", "", MSMPEG4, "DIV3", ""},
+		{"MSS2", "", Unknown, "Windows Media Screen", ""},
 		{"IV50", "", Unknown, `AVI "IV50"`, ""},
 	} {
 		b := make([]byte, bitmapHeader)

@@ -196,37 +196,53 @@ const (
 	VC1
 	// MP2 is MPEG audio Layer I and II.
 	MP2
+	// MSMPEG4 is Microsoft's MPEG-4 versions 1 to 3 and Windows Media
+	// Video 7 and 8, CodecName its FourCC.
+	MSMPEG4
+	// WMA1 to WMAVoice are the Windows Media Audio codecs, which the
+	// track's Wave configures beside its Config.
+	WMA1
+	WMA2
+	WMAPro
+	WMALossless
+	WMAVoice
 )
 
 var codecNames = [...]string{
-	Unknown: "unknown",
-	H264:    "H.264",
-	H265:    "H.265",
-	AV1:     "AV1",
-	VP8:     "VP8",
-	VP9:     "VP9",
-	Opus:    "Opus",
-	Vorbis:  "Vorbis",
-	AAC:     "AAC",
-	FLAC:    "FLAC",
-	MP3:     "MP3",
-	PCM:     "PCM",
-	ALAC:    "ALAC",
-	ProRes:  "ProRes",
-	MJPEG:   "Motion JPEG",
-	PNG:     "PNG",
-	RLE:     "QuickTime Animation",
-	Raw:     "uncompressed video",
-	AC3:     "AC-3",
-	EAC3:    "E-AC-3",
-	AMR:     "AMR-NB",
-	MPEG4:   "MPEG-4 Part 2",
-	H263:    "H.263",
-	DV:      "DV",
-	MPEG2:   "MPEG-2",
-	Theora:  "Theora",
-	VC1:     "VC-1",
-	MP2:     "MPEG audio Layer II",
+	Unknown:     "unknown",
+	H264:        "H.264",
+	H265:        "H.265",
+	AV1:         "AV1",
+	VP8:         "VP8",
+	VP9:         "VP9",
+	Opus:        "Opus",
+	Vorbis:      "Vorbis",
+	AAC:         "AAC",
+	FLAC:        "FLAC",
+	MP3:         "MP3",
+	PCM:         "PCM",
+	ALAC:        "ALAC",
+	ProRes:      "ProRes",
+	MJPEG:       "Motion JPEG",
+	PNG:         "PNG",
+	RLE:         "QuickTime Animation",
+	Raw:         "uncompressed video",
+	AC3:         "AC-3",
+	EAC3:        "E-AC-3",
+	AMR:         "AMR-NB",
+	MPEG4:       "MPEG-4 Part 2",
+	H263:        "H.263",
+	DV:          "DV",
+	MPEG2:       "MPEG-2",
+	Theora:      "Theora",
+	VC1:         "VC-1",
+	MP2:         "MPEG audio Layer II",
+	MSMPEG4:     "MS-MPEG-4",
+	WMA1:        "Windows Media Audio 1",
+	WMA2:        "Windows Media Audio 2",
+	WMAPro:      "Windows Media Audio Pro",
+	WMALossless: "Windows Media Audio Lossless",
+	WMAVoice:    "Windows Media Audio Voice",
 }
 
 func (c Codec) String() string {
@@ -281,6 +297,9 @@ type Track struct {
 	// Sample is how a PCM track codes its samples, interleaved a
 	// frame at a time; zero for any other codec.
 	Sample lpcm.Format
+	// Wave is the framing a Windows Media Audio track's WAVEFORMATEX
+	// states; zero for any other codec.
+	Wave WaveFraming
 	// Speakers places the channels of a WAV track whose
 	// WAVE_FORMAT_EXTENSIBLE header names their positions, or of a FLAC
 	// track whose WAVEFORMATEXTENSIBLE_CHANNEL_MASK comment does; zero
@@ -299,6 +318,13 @@ type Track struct {
 	// SeekPreRoll is how long before a seek target the decoder has
 	// to start to converge (80 ms for Opus).
 	SeekPreRoll time.Duration
+}
+
+// WaveFraming is what a WAVEFORMATEX says of a compressed stream: the
+// average bytes a second, the bytes of a block and the bits of a decoded
+// sample.
+type WaveFraming struct {
+	ByteRate, BlockAlign, BitsPerSample int
 }
 
 // Speakers is a WAVE channel mask (dwChannelMask): bit i set places a

@@ -1139,3 +1139,6 @@ Licences decide how they may be used:
 - hy3 is GPL-3.0. Read it to pin down behaviour; never port its code.
 - KDE's `server-decoration` XML is LGPL-2.1-or-later, vendored unchanged with
   its licence header; no KDE code is ported.
+- FFmpeg's decoders are LGPL-2.1-or-later. Those of the Windows Media codecs,
+  which have no public specification, are ported in
+  `lib/media/third_party/ffmpeg` and stay under that licence.

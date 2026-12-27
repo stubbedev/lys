@@ -35,7 +35,7 @@ var containerTypes = map[demux.Format][]string{
 	demux.MPEGPS:     {mediatype.MPEGVideo},
 	demux.ADTS:       {mediatype.AAC},
 	demux.FLV:        {"video/x-flv"},
-	demux.ASF:        {mediatype.ASF, "video/x-ms-wmv", "video/x-ms-asf"},
+	demux.ASF:        {mediatype.ASF, "video/x-ms-wmv", "video/x-ms-asf", "audio/x-ms-wma"},
 }
 
 func MimeTypes() []string {

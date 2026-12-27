@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/media/lpcm"
 	"github.com/stubbedev/lys/lib/media/mp3"
 	"github.com/stubbedev/lys/lib/media/opus"
+	"github.com/stubbedev/lys/lib/media/third_party/ffmpeg/wma"
 	"github.com/stubbedev/lys/lib/media/vorbis"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/third_party/ac3"
@@ -40,6 +41,23 @@ type audioCodec interface {
 	Reset()
 }
 
+// lateCodec is an audioCodec whose output does not start at its packet's
+// time: begins is the time output of length starts at. It is asked once for
+// each packet decoded.
+type lateCodec interface {
+	begins(pts, length time.Duration) time.Duration
+}
+
+// heldCodec is an audioCodec that holds sound back, which Flush gives at the
+// stream's end.
+type heldCodec interface {
+	Flush(dst []int16) []int16
+}
+
+// maxDamagedPackets is how many packets on end a resilient codec may fail
+// on before the sound does.
+const maxDamagedPackets = 64
+
 // soundCodec is how a track's codec decodes and the PCM it decodes to.
 type soundCodec struct {
 	codec  audioCodec
@@ -50,6 +68,9 @@ type soundCodec struct {
 	// preRoll is how far before a seek target decoding starts to
 	// converge, beyond what the container says.
 	preRoll time.Duration
+	// resilient is set for a codec that decodes on after a packet it fails
+	// on, whose sound is silence.
+	resilient bool
 	// fallback says why a codec with no decoder plays silence.
 	fallback error
 }
@@ -57,7 +78,8 @@ type soundCodec struct {
 var errNoSoundDecoder = errors.New("no decoder for the codec")
 
 // openSoundCodec opens the decoder of track, an AAC, Opus, Vorbis,
-// FLAC, MP3, MP2, AC-3, E-AC-3, ALAC, PCM or AMR-NB track.
+// FLAC, MP3, MP2, AC-3, E-AC-3, ALAC, PCM, AMR-NB or Windows Media Audio
+// track.
 func openSoundCodec(track demux.Track) (soundCodec, error) {
 	switch track.Codec {
 	case demux.AAC:
@@ -151,6 +173,16 @@ func openSoundCodec(track demux.Track) (soundCodec, error) {
 			rate = 48000
 		}
 		return soundCodec{codec: d, format: AudioFormat{Rate: rate, Layout: layout}}, nil
+	case demux.WMA1:
+		return openWMA(wma.V1, track)
+	case demux.WMA2:
+		return openWMA(wma.V2, track)
+	case demux.WMAPro:
+		return openWMA(wma.Pro, track)
+	case demux.WMALossless:
+		return openWMALossless(track)
+	case demux.WMAVoice:
+		return openWMAVoice(track)
 	}
 	return soundCodec{}, errNoSoundDecoder
 }
@@ -333,7 +365,7 @@ func (s *sound) OpenAudio(t time.Duration) (io.ReadCloser, error) {
 		return nil, fmt.Errorf("media: sound of %s from %v: %w", s.path, t, err)
 	}
 	s.codec.codec.Reset()
-	s.reader = &pcmReader{s: s, start: t}
+	s.reader = &pcmReader{s: s, start: t, end: t}
 	return s.reader, nil
 }
 
@@ -353,6 +385,19 @@ type pcmReader struct {
 	start   time.Duration
 	pending []int16
 	closed  bool
+	// end is the time the sound decoded so far ends at, start before any
+	// is, which played tells.
+	end    time.Duration
+	played bool
+	// damaged counts the packets on end that failed, failed is the last
+	// one's error, and broken is set until sound follows it, which silent
+	// samples of silence are read before.
+	damaged int
+	failed  error
+	broken  bool
+	silent  int64
+	// flushed is set once the codec has given what it held back.
+	flushed bool
 }
 
 // Read fills b with whole samples, decoding packets as it needs them;
@@ -368,10 +413,16 @@ func (r *pcmReader) Read(b []byte) (int, error) {
 	if len(b) < 2 {
 		return 0, io.ErrShortBuffer
 	}
-	for len(r.pending) == 0 {
+	for len(r.pending) == 0 && r.silent == 0 {
 		if err := r.decode(); err != nil {
 			return 0, err
 		}
+	}
+	if r.silent > 0 {
+		n := int(min(r.silent, int64(len(b)/2)))
+		clear(b[:2*n])
+		r.silent -= int64(n)
+		return 2 * n, nil
 	}
 	n := min(len(r.pending), len(b)/2)
 	for i, v := range r.pending[:n] {
@@ -385,24 +436,71 @@ func (r *pcmReader) decode() error {
 	s := r.s
 	p, err := s.file.ReadPacket()
 	if errors.Is(err, io.EOF) {
-		return io.EOF
+		return r.flush()
 	}
 	if err != nil {
 		return fmt.Errorf("media: sound of %s: %w", s.path, err)
 	}
-	s.samples, err = s.codec.codec.Decode(s.samples[:0], p.Data)
-	if err != nil {
-		return fmt.Errorf("media: sound of %s: %s packet at %v: %w", s.path, s.track.Codec, p.PTS, err)
+	var failed error
+	s.samples, failed = s.codec.codec.Decode(s.samples[:0], p.Data)
+	if failed == nil {
+		r.damaged = 0
+	} else {
+		failed = fmt.Errorf("media: sound of %s: %s packet at %v: %w", s.path, s.track.Codec, p.PTS, failed)
+		if r.damaged++; !s.codec.resilient || r.damaged > maxDamagedPackets {
+			return failed
+		}
+		r.failed = failed
 	}
-	channels := len(s.codec.format.Layout)
-	frames := len(s.samples) / channels
-	late := r.start - (p.PTS - max(s.codec.priming, 0))
-	drop := 0
-	if late > 0 {
-		drop = int(min(mulDivCeil(int64(late), int64(s.codec.format.Rate), int64(time.Second)), int64(frames)))
+	begins := p.PTS - max(s.codec.priming, 0)
+	if late, ok := s.codec.codec.(lateCodec); ok {
+		begins = late.begins(p.PTS, samplesAt(r.frames(), s.codec.format.Rate))
 	}
-	r.pending = s.samples[drop*channels : frames*channels]
+	if r.broken && r.frames() > 0 {
+		r.silent = r.samplesIn(begins-r.end) * int64(len(s.codec.format.Layout))
+		r.broken = false
+	}
+	r.play(begins)
+	r.broken = r.broken || failed != nil
 	return nil
+}
+
+// flush plays what the codec held back, once.
+func (r *pcmReader) flush() error {
+	held, ok := r.s.codec.codec.(heldCodec)
+	if !ok || r.flushed {
+		return io.EOF
+	}
+	r.flushed = true
+	if r.failed != nil && !r.played {
+		return r.failed
+	}
+	r.s.samples = held.Flush(r.s.samples[:0])
+	r.play(r.end)
+	return nil
+}
+
+// frames is how many samples a channel the last Decode gave.
+func (r *pcmReader) frames() int { return len(r.s.samples) / len(r.s.codec.format.Layout) }
+
+// samplesIn is the samples a channel has in d, none for one below zero.
+func (r *pcmReader) samplesIn(d time.Duration) int64 {
+	if d <= 0 {
+		return 0
+	}
+	return mulDivCeil(int64(d), int64(r.s.codec.format.Rate), int64(time.Second))
+}
+
+// play makes the samples decoded, which start at begins, the pending ones,
+// but for those before start.
+func (r *pcmReader) play(begins time.Duration) {
+	frames, channels := r.frames(), len(r.s.codec.format.Layout)
+	drop := int(min(r.samplesIn(r.start-begins), int64(frames)))
+	r.pending = r.s.samples[drop*channels : frames*channels]
+	if frames > 0 {
+		r.played = true
+		r.end = max(r.start, begins+samplesAt(frames, r.s.codec.format.Rate))
+	}
 }
 
 func (r *pcmReader) Close() error {

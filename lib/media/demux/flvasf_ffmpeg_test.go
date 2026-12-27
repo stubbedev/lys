@@ -27,14 +27,14 @@ var flvASFCases = []struct {
 	{"FLV of AV1 and AC-3", "g.flv", false, []string{"-c:v", "libsvtav1", "-preset", "10", "-g", "12", "-c:a", "ac3"}, [2]Codec{AV1, AC3}, [2]string{"av01", "ac-3"}},
 	{"FLV of PCM", "h.flv", false, []string{"-c:v", "flv", "-g", "12", "-c:a", "pcm_s16le"}, [2]Codec{H263, PCM}, [2]string{"FLV1", "PCM"}},
 	{"FLV of screen video and Speex", "i.flv", false, []string{"-c:v", "flashsv", "-g", "12", "-c:a", "libspeex", "-ar", "16000"}, [2]Codec{}, [2]string{"Flash Screen Video", "Speex"}},
-	{"ASF of WMV 8 and WMA 2", "a.wmv", false, []string{"-c:v", "wmv2", "-g", "12", "-c:a", "wmav2"}, [2]Codec{}, [2]string{"Windows Media Video 8", "Windows Media Audio 2"}},
-	{"ASF of WMV 7 and WMA 1", "b.wmv", false, []string{"-c:v", "wmv1", "-g", "12", "-c:a", "wmav1"}, [2]Codec{}, [2]string{"Windows Media Video 7", "Windows Media Audio 1"}},
-	{"ASF through a pipe", "c.wmv", true, []string{"-c:v", "wmv2", "-g", "12", "-c:a", "wmav2", "-f", "asf"}, [2]Codec{}, [2]string{"Windows Media Video 8", "Windows Media Audio 2"}},
-	{"ASF of MPEG-4 version 3 and MP2", "d.asf", false, []string{"-c:v", "msmpeg4", "-g", "12", "-c:a", "mp2"}, [2]Codec{Unknown, MP2}, [2]string{"MPEG-4 version 3", "WAVE format 0x0050"}},
+	{"ASF of WMV 8 and WMA 2", "a.wmv", false, []string{"-c:v", "wmv2", "-g", "12", "-c:a", "wmav2"}, [2]Codec{MSMPEG4, WMA2}, [2]string{"WMV2", "Windows Media Audio 2"}},
+	{"ASF of WMV 7 and WMA 1", "b.wmv", false, []string{"-c:v", "wmv1", "-g", "12", "-c:a", "wmav1"}, [2]Codec{MSMPEG4, WMA1}, [2]string{"WMV1", "Windows Media Audio 1"}},
+	{"ASF through a pipe", "c.wmv", true, []string{"-c:v", "wmv2", "-g", "12", "-c:a", "wmav2", "-f", "asf"}, [2]Codec{MSMPEG4, WMA2}, [2]string{"WMV2", "Windows Media Audio 2"}},
+	{"ASF of MPEG-4 version 3 and MP2", "d.asf", false, []string{"-c:v", "msmpeg4", "-g", "12", "-c:a", "mp2"}, [2]Codec{MSMPEG4, MP2}, [2]string{"MP43", "WAVE format 0x0050"}},
 	{"ASF of MPEG-4 and MP3", "e.asf", false, []string{"-c:v", "mpeg4", "-g", "12", "-c:a", "libmp3lame"}, [2]Codec{MPEG4, MP3}, [2]string{"M4S2", "WAVE format 0x0055"}},
 	{"ASF of Motion JPEG and PCM", "f.asf", false, []string{"-c:v", "mjpeg", "-c:a", "pcm_s16le"}, [2]Codec{MJPEG, PCM}, [2]string{"MJPG", "WAVE format 0x0001"}},
-	{"ASF of AC-3", "g.asf", false, []string{"-c:v", "wmv1", "-g", "12", "-c:a", "ac3"}, [2]Codec{Unknown, AC3}, [2]string{"Windows Media Video 7", "WAVE format 0x2000"}},
-	{"ASF of AAC", "h.asf", false, []string{"-c:v", "wmv1", "-g", "12", "-c:a", "aac"}, [2]Codec{Unknown, AAC}, [2]string{"Windows Media Video 7", "WAVE format 0x00ff"}},
+	{"ASF of AC-3", "g.asf", false, []string{"-c:v", "wmv1", "-g", "12", "-c:a", "ac3"}, [2]Codec{MSMPEG4, AC3}, [2]string{"WMV1", "WAVE format 0x2000"}},
+	{"ASF of AAC", "h.asf", false, []string{"-c:v", "wmv1", "-g", "12", "-c:a", "aac"}, [2]Codec{MSMPEG4, AAC}, [2]string{"WMV1", "WAVE format 0x00ff"}},
 }
 
 func openFLVASFFile(t *testing.T, path string) *File {

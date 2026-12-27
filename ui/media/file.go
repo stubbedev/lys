@@ -13,7 +13,7 @@ import (
 )
 
 // soundCodecs are the audio codecs OpenFile decodes.
-var soundCodecs = []demux.Codec{demux.AAC, demux.Opus, demux.Vorbis, demux.FLAC, demux.MP3, demux.MP2, demux.ALAC, demux.PCM, demux.AMR, demux.AC3, demux.EAC3}
+var soundCodecs = []demux.Codec{demux.AAC, demux.Opus, demux.Vorbis, demux.FLAC, demux.MP3, demux.MP2, demux.ALAC, demux.PCM, demux.AMR, demux.AC3, demux.EAC3, demux.WMA1, demux.WMA2, demux.WMAPro, demux.WMALossless, demux.WMAVoice}
 
 // y4mMagic opens a YUV4MPEG2 stream.
 const y4mMagic = "YUV4MPEG2 "
@@ -24,12 +24,12 @@ const y4mMagic = "YUV4MPEG2 "
 // CAF, AVI, MPEG-TS, MPEG-PS, ADTS, FLV, ASF or raw DV. Its first video
 // track decodes on the GPU of the Video showing it (a TextureSource),
 // but for the codecs no GPU decodes, Apple ProRes, Motion JPEG, DV, VP8,
-// Theora, MPEG-1, MPEG-2, VC-1, MPEG-4 Part 2, H.263, Sorenson Spark and
-// QuickTime's PNG, Animation and uncompressed video, which decode in Go
+// Theora, MPEG-1, MPEG-2, VC-1, WMV 7 and 8, MS-MPEG-4, MPEG-4 Part 2,
+// H.263, Sorenson Spark and QuickTime's PNG, Animation and uncompressed video, which decode in Go
 // to RGBA (a FrameSource and Seeker), and its first sound track in
-// AAC-LC, Opus, Vorbis, FLAC, MP3, MP2, AC-3,
-// E-AC-3, Apple Lossless or uncompressed PCM, μ-law or A-law decodes
-// in Go, so the source is Audible when the file's sound plays. A file
+// AAC-LC, Opus, Vorbis, FLAC, MP3, MP2, AC-3, E-AC-3, Apple Lossless,
+// Windows Media Audio or uncompressed PCM, μ-law or A-law decodes in
+// Go, so the source is Audible when the file's sound plays. A file
 // of sound alone plays with its cover art for a picture, a neutral
 // placeholder when it embeds none, its Info carrying the tags it names;
 // one whose sound is all in other codecs is a demux.UnsupportedCodecError.

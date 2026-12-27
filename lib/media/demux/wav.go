@@ -53,7 +53,9 @@ type waveFormat struct {
 	tag        uint16
 	channels   int
 	rate       int
+	byteRate   int
 	blockAlign int
+	bits       int
 	speakers   Speakers
 }
 
@@ -94,7 +96,9 @@ func parseWaveFormat(b []byte) (waveFormat, error) {
 		tag:        binary.LittleEndian.Uint16(b),
 		channels:   int(binary.LittleEndian.Uint16(b[2:])),
 		rate:       int(binary.LittleEndian.Uint32(b[4:])),
+		byteRate:   int(binary.LittleEndian.Uint32(b[8:])),
 		blockAlign: int(binary.LittleEndian.Uint16(b[12:])),
+		bits:       int(binary.LittleEndian.Uint16(b[14:])),
 	}
 	if w.tag != riffwave.Extensible || len(b) < waveExtFmtSize {
 		return w, nil

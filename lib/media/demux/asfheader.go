@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-
-	"github.com/stubbedev/lys/lib/media/internal/riffwave"
 )
 
 // The GUIDs of what an ASF file is read for, as a file stores them
@@ -40,9 +38,6 @@ const (
 	asfBroadcast  = 1
 	asfNumberMask = 0x7f
 	asfEncrypted  = 0x8000
-	// waveExtraAt is where the size of the codec's own bytes in a
-	// WAVEFORMATEX lies, the bytes after it.
-	waveExtraAt = 16
 
 	// The value types of an attribute.
 	asfText      = 0
@@ -350,74 +345,9 @@ func (s *asfStream) video(f *littleFields) error {
 
 const avcCVersion = 1
 
-// The WAVE format tags of sound in ASF files.
-const (
-	waveFormatVoice9    = 0x000a
-	waveFormatVoice10   = 0x000b
-	waveFormatMP2       = 0x0050
-	waveFormatWMA1      = 0x0160
-	waveFormatWMA2      = 0x0161
-	waveFormatWMAPro    = 0x0162
-	waveFormatLossless  = 0x0163
-	waveFormatRawAAC    = 0x00ff
-	waveFormatMPEGHEAAC = 0x1610
-	waveFormatAC3       = 0x2000
-)
-
 // audio reads a WAVEFORMATEX.
 func (s *asfStream) audio(b []byte) error {
-	w, err := parseWaveFormat(b)
-	if err != nil {
-		return err
-	}
-	if err := checkPCMLayout(w.rate, w.channels); err != nil {
-		return err
-	}
-	extra := littleFields{fields{b: b[waveExtraAt:]}}
-	var config []byte
-	if len(extra.b) > 0 {
-		if config = extra.take(int(extra.u16())); extra.short {
-			return fmt.Errorf("a WAVEFORMATEX of %d bytes, cut short: %w", len(b), ErrMalformed)
-		}
-	}
-	s.track = Track{Kind: Audio, SampleRate: w.rate, Channels: w.channels, Speakers: w.speakers, Config: config, CodecName: fmt.Sprintf("WAVE format 0x%04x", w.tag)}
-	if sample := w.sample(); sample.Valid() {
-		s.track.Codec, s.track.Sample, s.track.Config = PCM, sample, nil
-		return nil
-	}
-	name := &s.track.CodecName
-	switch w.tag {
-	case waveFormatMP2:
-		s.track.Codec = MP2
-	case aviMP3:
-		s.track.Codec = MP3
-	case waveFormatAC3:
-		s.track.Codec = AC3
-	case waveFormatRawAAC:
-		s.track.Codec = AAC
-		return s.track.configureAAC(config)
-	case waveFormatMPEGHEAAC:
-		// HEAACWAVEINFO: the payload's type and the rest of its 12
-		// bytes, then the AudioSpecificConfig.
-		const raw, info = 0, 12
-		if len(config) <= info || binary.LittleEndian.Uint16(config) != raw {
-			*name = "AAC in a stream of its own framing"
-			return nil
-		}
-		s.track.Codec, s.track.Config = AAC, config[info:]
-		return s.track.configureAAC(s.track.Config)
-	case waveFormatWMA1:
-		*name = "Windows Media Audio 1"
-	case waveFormatWMA2:
-		*name = "Windows Media Audio 2"
-	case waveFormatWMAPro:
-		*name = "Windows Media Audio Pro"
-	case waveFormatLossless:
-		*name = "Windows Media Audio Lossless"
-	case waveFormatVoice9, waveFormatVoice10:
-		*name = "Windows Media Audio Voice"
-	case riffwave.Extensible:
-		*name = "WAVE format of a GUID"
-	}
-	return nil
+	var err error
+	s.track, err = waveTrack(b)
+	return err
 }

@@ -627,6 +627,14 @@ func (m *mkvFile) parseTrackEntry(b []byte) (*mkvTrack, error) {
 			return nil, err
 		}
 	}
+	if t.info.CodecName == matroska.CodecACM {
+		sound, err := waveTrack(t.info.Config)
+		if err != nil {
+			return nil, fmt.Errorf("ACM CodecPrivate: %w", err)
+		}
+		sound.CodecDelay, sound.SeekPreRoll = t.info.CodecDelay, t.info.SeekPreRoll
+		t.info = sound
+	}
 	if t.info.CodecName == matroska.CodecVFW {
 		format, ok := parseBitmapFormat(t.info.Config)
 		if !ok {

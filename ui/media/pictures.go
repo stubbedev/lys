@@ -63,6 +63,8 @@ func pictureCodecOf(c demux.Codec) (pictureCodec, bool) {
 		return mpeg2Codec, true
 	case demux.VC1:
 		return vc1Codec, true
+	case demux.MSMPEG4:
+		return msmpeg4Codec, true
 	}
 	return pictureCodec{}, false
 }

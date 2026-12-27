@@ -1,0 +1,25 @@
+Streams of Windows Media Audio in WAV files, and what FFmpeg decodes them to.
+
+encoded-*.wav are a swept tone that FFmpeg 9.0.2 made and encoded:
+
+S='aevalsrc=0.4*sin(900*t*(1+3*t))+0.1*sin(9000*t*t)*gt(mod(t\,0.3)\,0.2):d=0.5'
+encode() { ffmpeg -f lavfi -i "$S:s=$2" -ac "$3" -c:a "$1" -b:a "$4" -bitexact "encoded-$5.wav"; }
+encode wmav1 16000 1 24000 v1-16000
+encode wmav1 44100 2 64000 v1-44100
+encode wmav2 44100 2 24000 v2-noise
+encode wmav2 48000 2 64000 v2-48000
+
+The others are random streams that the writers in standardstream_test.go and
+prostream_test.go make, from the seeds in fixtures_test.go. They use what
+FFmpeg's encoder does not, and all of Pro, which it does not encode.
+
+*.s16 are every 97th frame, as interleaved little-endian 16 bit samples, of
+
+ffmpeg -flags2 +skip_manual -flags bitexact -i NAME.wav -f s16le -
+
+The encoded streams in place, this writes the rest:
+
+LYS_WMA_FFMPEG=$(command -v ffmpeg) LYS_WMA_MAKE_FIXTURES=1 go test -run TestMakeFixtures .
+
+With LYS_WMA_FFMPEG alone the tests also compare new random and encoded streams
+with that FFmpeg.

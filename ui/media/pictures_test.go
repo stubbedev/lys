@@ -47,6 +47,15 @@ var pictureClips = []struct {
 	// -c:v mpeg4 -vtag DIVX -q:v 24 -bf 2 -g 15 -c:a libmp3lame -b:a 32k -ac 1
 	{"mpeg4-mp3.avi", demux.MPEG4, 30, "", 0},
 	{"mpeg4-mp3.mkv", demux.MPEG4, 30, "", 0},
+	// -c:v msmpeg4 -vtag DIV3 -q:v 24 -g 15 -c:a wmav1 -b:a 32k -ac 1
+	// -bsf:a setts=ts=TS+2048
+	{"div3-wma1.avi", demux.MSMPEG4, 30, "e91d36167867eeb33f79afc08e65c36e", 0},
+	// -c:v msmpeg4v2 -q:v 24 -g 15 -c:a wmav2 -b:a 32k -ac 1
+	{"mp42-wma2.mkv", demux.MSMPEG4, 30, "95ffb7e424be306571281d403a17f0e5", 0},
+	// -c:v wmv1 -q:v 24 -g 15 -c:a wmav1 -b:a 32k -ac 1
+	{"wmv1-wma1.wmv", demux.MSMPEG4, 30, "5cc3a6754942a4fc1fbaa69e10d8d615", 46 * time.Millisecond},
+	// -c:v wmv2 -q:v 24 -g 15 -c:a wmav2 -b:a 32k -ac 1
+	{"wmv2-wma2.wmv", demux.MSMPEG4, 30, "261f3f9fe2b16769b00afa9c3da17096", 46 * time.Millisecond},
 	// -c:v flv -q:v 24 -g 15 -c:a libmp3lame -ar 44100 -b:a 32k -ac 1
 	{"spark-mp3.flv", demux.H263, 30, "", 25 * time.Millisecond},
 	// -c:v libtheora -q:v 3 -g 15 -c:a libvorbis -q:a 0 -ac 1

@@ -20,8 +20,8 @@ show are passed over.
 | Kind | Types |
 | --- | --- |
 | Pictures | PNG, JPEG, GIF, WebP, AVIF, HEIF, JPEG XL, JPEG 2000, TIFF, BMP, ICO and ICNS, TGA, QOI, PCX, SGI, the Netpbm formats, farbfeld, Radiance HDR, OpenEXR, DDS, KTX, ASTC, Photoshop, EPS, WMF and EMF, X bitmaps and pixmaps, and the raw files of Canon, Nikon, Sony, Fujifilm, Olympus, Panasonic, Pentax, Samsung, Sigma, Hasselblad, Phase One and DNG |
-| Videos | MP4 and M4V, QuickTime, 3GP, Matroska, WebM, Ogg (Theora), AVI, MPEG (MPG, VOB, TS, M2TS), Flash Video, Windows Media (VC-1) and raw DV |
-| Music | MP3, MP2, AAC (also in MP4, as M4A and M4B, with Apple Lossless), FLAC, Ogg (Vorbis, Opus, FLAC), Matroska, WebM, WAV, AIFF and CAF, each with its cover, title and artist |
+| Videos | MP4 and M4V, QuickTime, 3GP, Matroska, WebM, Ogg (Theora), AVI, MPEG (MPG, VOB, TS, M2TS), Flash Video, Windows Media (WMV 7 to 9, VC-1) and raw DV |
+| Music | MP3, MP2, AAC (also in MP4, as M4A and M4B, with Apple Lossless), FLAC, Ogg (Vorbis, Opus, FLAC), Matroska, WebM, WAV, AIFF, CAF and Windows Media Audio, each with its cover, title and artist |
 | Documents | PDF, EPUB, Kindle (MOBI, AZW3), FictionBook, CHM, RTF, Word, Excel and PowerPoint, OpenDocument text, spreadsheets, presentations and drawings, and Pages, Numbers and Keynote |
 
 Pictures, videos and music show in the desktop's shared preview, the one lys-shell's

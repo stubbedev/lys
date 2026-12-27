@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/media/internal/fourcc"
+	"github.com/stubbedev/lys/lib/media/internal/msmpeg4head"
 )
 
 const (
@@ -55,7 +56,7 @@ func (f bitmapFormat) describe(t *Track, container string) {
 		} else if at := nextStartCode(f.config, 0); at >= 0 {
 			t.Config = f.config[at:]
 		}
-	case H264, Unknown:
+	case H264, MSMPEG4, Unknown:
 		t.Config = f.config
 	}
 }
@@ -72,7 +73,11 @@ func refuseH264(t *Track, container string) {
 // codec no decoder reads the name people know it by, and empty for one of
 // neither.
 func videoFourCC(tag string) (Codec, string) {
-	switch upper := strings.ToUpper(tag); upper {
+	upper := strings.ToUpper(tag)
+	if _, ok := msmpeg4head.Of(tag); ok {
+		return MSMPEG4, upper
+	}
+	switch upper {
 	case "MJPG", "AVRN", "AVDJ", "DMB1":
 		return MJPEG, tag
 	case "DVSD", "DV25", "DV50", "CDVC", "DVH1":
@@ -85,22 +90,12 @@ func videoFourCC(tag string) (Codec, string) {
 		return VC1, upper
 	case "H264", "X264", "AVC1":
 		return H264, tag
-	case "WMV1":
-		return Unknown, "Windows Media Video 7"
-	case "WMV2":
-		return Unknown, "Windows Media Video 8"
 	case "WMVA":
 		return Unknown, "Windows Media Video 9 Advanced Profile, beta"
 	case "WMVP", "WVP2":
 		return Unknown, "Windows Media Video Image"
 	case "MSS1", "MSS2":
 		return Unknown, "Windows Media Screen"
-	case "MPG4", "MP41":
-		return Unknown, "MPEG-4 version 1"
-	case "MP42":
-		return Unknown, "MPEG-4 version 2"
-	case "MP43", "DIV3":
-		return Unknown, "MPEG-4 version 3"
 	}
 	return Unknown, ""
 }

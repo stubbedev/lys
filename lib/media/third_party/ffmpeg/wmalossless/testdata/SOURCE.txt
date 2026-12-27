@@ -1,0 +1,14 @@
+FFmpeg has no Windows Media Audio Lossless encoder, so the streams are made by
+TestMakeFixtures of this package (streams_test.go): frames of random syntax
+in ASF, their tilings, filters, residues and raw tiles drawn from fixed seeds.
+From lib/media/third_party/ffmpeg/wmalossless:
+
+  LYS_WMALOSSLESS_MAKE_FIXTURES=$PWD/testdata go test -run TestMakeFixtures .
+
+The sums of the fixtures table are of what FFmpeg 9.0.2 decodes them to:
+
+  ffmpeg -v error -i NAME.asf -f s16le -c:a pcm_s16le - | sha256sum
+
+FFmpeg reports errors for the padding behind some streams' last frame, which
+is no frame. It gives those of 24 bits at 32, of which pcm_s16le keeps the
+high 16.

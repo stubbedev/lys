@@ -8270,6 +8270,7 @@
       "lib/media/internal/mp4audio",
       "lib/media/internal/mpa",
       "lib/media/internal/msb",
+      "lib/media/internal/msmpeg4head",
       "lib/media/internal/ogg",
       "lib/media/internal/opustoc",
       "lib/media/internal/proresframe",
@@ -8478,6 +8479,14 @@
     ],
     "testExternal": [
       "math/rand/v2",
+      "testing"
+    ]
+  },
+  "lib/media/internal/msmpeg4head": {
+    "external": [
+      "strings"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -8774,6 +8783,134 @@
       "io",
       "os",
       "os/exec",
+      "path/filepath",
+      "testing"
+    ]
+  },
+  "lib/media/third_party/ffmpeg": {},
+  "lib/media/third_party/ffmpeg/msmpeg4": {
+    "imports": [
+      "lib/media/internal/msb",
+      "lib/media/internal/msmpeg4head",
+      "lib/media/yuv"
+    ],
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "math/bits",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
+      "crypto/md5",
+      "encoding/hex",
+      "math/rand/v2",
+      "os",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings",
+      "testing"
+    ]
+  },
+  "lib/media/third_party/ffmpeg/streamtest": {
+    "imports": [
+      "lib/media/demux",
+      "lib/media/demux/demuxtest",
+      "lib/media/third_party/ffmpeg"
+    ],
+    "external": [
+      "bytes",
+      "errors",
+      "fmt",
+      "io",
+      "time"
+    ]
+  },
+  "lib/media/third_party/ffmpeg/wma": {
+    "imports": [
+      "lib/media/internal/msb",
+      "lib/media/internal/pcm",
+      "lib/media/third_party/ffmpeg",
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "math",
+      "math/bits",
+      "slices",
+      "sync"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
+      "math/rand/v2",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "strconv",
+      "testing"
+    ]
+  },
+  "lib/media/third_party/ffmpeg/wmalossless": {
+    "imports": [
+      "lib/media/internal/msb",
+      "lib/media/third_party/ffmpeg"
+    ],
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "math/bits",
+      "slices"
+    ],
+    "testImports": [
+      "lib/media/third_party/ffmpeg/streamtest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
+      "crypto/sha256",
+      "encoding/hex",
+      "math/rand/v2",
+      "os",
+      "path/filepath",
+      "testing"
+    ]
+  },
+  "lib/media/third_party/ffmpeg/wmavoice": {
+    "imports": [
+      "lib/media/internal/msb",
+      "lib/media/internal/pcm",
+      "lib/media/third_party/ffmpeg",
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "math",
+      "math/bits",
+      "slices",
+      "sync"
+    ],
+    "testImports": [
+      "lib/media/third_party/ffmpeg/streamtest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
+      "math/rand/v2",
+      "os",
       "path/filepath",
       "testing"
     ]
@@ -24007,6 +24144,11 @@
       "lib/media/opus",
       "lib/media/prores",
       "lib/media/theora",
+      "lib/media/third_party/ffmpeg",
+      "lib/media/third_party/ffmpeg/msmpeg4",
+      "lib/media/third_party/ffmpeg/wma",
+      "lib/media/third_party/ffmpeg/wmalossless",
+      "lib/media/third_party/ffmpeg/wmavoice",
       "lib/media/vc1",
       "lib/media/vorbis",
       "lib/media/yuv",

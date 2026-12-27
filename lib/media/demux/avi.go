@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/filemagic"
+	"github.com/stubbedev/lys/lib/media/internal/msmpeg4head"
 )
 
 const (
@@ -257,6 +258,11 @@ func (f *aviFile) readStream(strl riffChunk) (*aviStream, error) {
 		case aviMP2:
 			s.track.Codec, s.mpeg = MP2, &mpegStream{}
 		}
+		if w.describeWMA(&s.track) {
+			if s.track.Config, err = waveExtra(strf); err != nil {
+				return nil, err
+			}
+		}
 		if sample := w.sample(); sample.Valid() {
 			if err := checkPCMLayout(w.rate, w.channels); err != nil {
 				return nil, err
@@ -446,13 +452,17 @@ func (f *aviFile) keyframe(p *aviPacket) bool {
 	if !p.unlisted {
 		return p.key
 	}
-	codec := f.streams[p.stream].track.Codec
-	if codec != MPEG2 && codec != MPEG4 {
+	track := &f.streams[p.stream].track
+	codec := track.Codec
+	if codec != MPEG2 && codec != MPEG4 && codec != MSMPEG4 {
 		return true
 	}
 	head, err := f.src.upTo(p.off, int(min(p.size, aviPictureHead)))
 	if err != nil {
 		return false
+	}
+	if version, ok := msmpeg4head.Of(track.CodecName); ok {
+		return version.Keyframe(head)
 	}
 	intra := false
 	startUnits(head, func(_ int, unit []byte) bool {

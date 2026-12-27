@@ -112,6 +112,7 @@ const (
 	CodecProRes = "V_PRORES"
 	CodecMJPEG  = "V_MJPEG"
 	CodecTheora = "V_THEORA"
+	CodecACM    = "A_MS/ACM"
 	CodecVFW    = "V_MS/VFW/FOURCC"
 	// CodecMPEG4 is the prefix of MPEG-4 Part 2's profiles, H.264
 	// aside: SP, ASP and AP.

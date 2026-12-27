@@ -77,4 +77,5 @@ component, published to <https://stubbedev.github.io/lys/>.
 ## License
 
 MIT. Each component directory has its `LICENSE` and the notices of what it
-embeds.
+embeds. The Windows Media decoders in `lib/media/third_party/ffmpeg` are ported
+from FFmpeg and stay LGPL-2.1-or-later.

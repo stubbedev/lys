@@ -49,6 +49,7 @@ type ASFStream struct {
 	Width, Height  int
 	Wave           uint16
 	Rate, Channels int
+	ByteRate       int
 	BlockAlign     int
 	Extra          []byte
 	// Spread, when set, scrambles the stream's objects over that many
@@ -165,7 +166,7 @@ func (s ASFStream) properties() []byte {
 		kind, correction = asfAudio, asfAudioSpread
 		specific = le.AppendUint16(le.AppendUint16(nil, s.Wave), intconv.Must[uint16](s.Channels))
 		specific = le.AppendUint32(specific, intconv.Must[uint32](s.Rate))
-		specific = le.AppendUint32(specific, 0)
+		specific = le.AppendUint32(specific, intconv.Must[uint32](s.ByteRate))
 		specific = le.AppendUint16(specific, intconv.Must[uint16](s.BlockAlign))
 		specific = le.AppendUint16(specific, 8*intconv.Must[uint16](s.BlockAlign/s.Channels))
 		specific = append(le.AppendUint16(specific, intconv.Must[uint16](len(s.Extra))), s.Extra...)

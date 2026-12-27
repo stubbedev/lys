@@ -215,11 +215,11 @@ func TestASFCodecs(t *testing.T) {
 		{video("WVC1", "\x29\x00\x00\x01\x0f\xc0\x00\x00\x01\x0e\x12"), demux.VC1, "WVC1", "\x00\x00\x01\x0f\xc0\x00\x00\x01\x0e\x12"},
 		{video("wmv3", "conf"), demux.VC1, "WMV3", "conf"},
 		{video("WMVA", ""), demux.Unknown, "Windows Media Video 9 Advanced Profile, beta", ""},
-		{video("WMV1", ""), demux.Unknown, "Windows Media Video 7", ""},
-		{video("WMV2", "conf"), demux.Unknown, "Windows Media Video 8", "conf"},
-		{video("MP43", ""), demux.Unknown, "MPEG-4 version 3", ""},
-		{video("MP42", ""), demux.Unknown, "MPEG-4 version 2", ""},
-		{video("MPG4", ""), demux.Unknown, "MPEG-4 version 1", ""},
+		{video("WMV1", ""), demux.MSMPEG4, "WMV1", ""},
+		{video("WMV2", "conf"), demux.MSMPEG4, "WMV2", "conf"},
+		{video("MP43", ""), demux.MSMPEG4, "MP43", ""},
+		{video("MP42", ""), demux.MSMPEG4, "MP42", ""},
+		{video("MPG4", ""), demux.MSMPEG4, "MPG4", ""},
 		{video("WVP2", ""), demux.Unknown, "Windows Media Video Image", ""},
 		{video("MSS2", ""), demux.Unknown, "Windows Media Screen", ""},
 		{video("MP4S", "\x00\x00\x01conf"), demux.MPEG4, "MP4S", "\x00\x00\x01conf"},
@@ -237,10 +237,10 @@ func TestASFCodecs(t *testing.T) {
 		{sound(0x00ff, 4, "\x11\x90"), demux.AAC, "WAVE format 0x00ff", "\x11\x90"},
 		{sound(0x1610, 4, heaac+"\x11\x90"), demux.AAC, "WAVE format 0x1610", "\x11\x90"},
 		{sound(0x1610, 4, "\x01"+heaac[1:]+"\x11\x90"), demux.Unknown, "AAC in a stream of its own framing", "\x01" + heaac[1:] + "\x11\x90"},
-		{sound(0x0160, 4, ""), demux.Unknown, "Windows Media Audio 1", ""},
-		{sound(0x0162, 4, ""), demux.Unknown, "Windows Media Audio Pro", ""},
-		{sound(0x0163, 4, ""), demux.Unknown, "Windows Media Audio Lossless", ""},
-		{sound(0x000a, 4, ""), demux.Unknown, "Windows Media Audio Voice", ""},
+		{sound(0x0160, 4, "conf"), demux.WMA1, "Windows Media Audio 1", "conf"},
+		{sound(0x0162, 4, ""), demux.WMAPro, "Windows Media Audio Pro", ""},
+		{sound(0x0163, 4, ""), demux.WMALossless, "Windows Media Audio Lossless", ""},
+		{sound(0x000a, 4, ""), demux.WMAVoice, "Windows Media Audio Voice", ""},
 		{sound(0x0042, 4, ""), demux.Unknown, "WAVE format 0x0042", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -251,6 +251,9 @@ func TestASFCodecs(t *testing.T) {
 			}
 			if tr.Kind == demux.Video && (tr.Width != 32 || tr.Height != 16) || tr.Kind == demux.Audio && (tr.SampleRate != 48000 || tr.Channels != 2) {
 				t.Errorf("track %+v", tr)
+			}
+			if wma := tr.Codec >= demux.WMA1 && tr.Codec <= demux.WMAVoice; wma != (tr.Wave.BlockAlign == c.s.BlockAlign && wma) {
+				t.Errorf("framing %+v", tr.Wave)
 			}
 			if (tr.Sample == lpcm.S16LE) != (tr.Codec == demux.PCM) {
 				t.Errorf("samples %v", tr.Sample)

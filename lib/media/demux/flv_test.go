@@ -68,8 +68,8 @@ func TestReadsTheFLVAndASFFixtures(t *testing.T) {
 		},
 		{
 			"asf-wmv2-wma2.wmv",
-			demux.Track{CodecName: "Windows Media Video 8"},
-			demux.Track{CodecName: "Windows Media Audio 2"},
+			demux.Track{Codec: demux.MSMPEG4, CodecName: "WMV2"},
+			demux.Track{Codec: demux.WMA2, CodecName: "Windows Media Audio 2"},
 			demux.Tags{Title: "Clip", Artist: "Someone"},
 			[2]int{10, 22},
 			[2]uint32{0x4f46ce33, 0x404fbd83},
