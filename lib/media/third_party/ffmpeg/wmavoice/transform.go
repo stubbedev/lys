@@ -115,7 +115,7 @@ func (t *realTransform) forward(out *spectrum, in *[transformSize]float32) {
 	out[fftSize/2] = bin{x[fftSize/2].re, -x[fftSize/2].im}
 	for i := 1; i < fftSize/2; i++ {
 		a, b := x[i], x[fftSize-i]
-		even := bin{0.5 * (a.re + b.re), 0.5 * (a.im - b.im)}
+		even := bin{float32(0.5 * (a.re + b.re)), float32(0.5 * (a.im - b.im))}
 		odd := bin{0.5 * (a.im + b.im), -0.5 * (a.re - b.re)}.times(t.roots[i])
 		out[i] = even.plus(odd)
 		out[fftSize-i] = bin{even.re - odd.re, odd.im - even.im}
@@ -233,7 +233,7 @@ func cosineTransform(in []float64) []float64 {
 	pair := func(i int) (sum, turned float64) {
 		a, b := x[2*i:], x[2*(half-i):]
 		sin, cos := gomath.Sincos(2 * math.Pi * float64(i) / float64(len(x)))
-		return scale / 2 * (a[0] + b[0]), scale / 2 * (float64((a[1]+b[1])*cos) - float64((a[0]-b[0])*sin))
+		return float64(scale / 2 * (a[0] + b[0])), float64(scale / 2 * (float64((a[1]+b[1])*cos) - float64((a[0]-b[0])*sin)))
 	}
 	out := make([]float64, half+1)
 	for i := 1; i <= quarter; i++ {
