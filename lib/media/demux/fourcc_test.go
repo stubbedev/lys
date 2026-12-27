@@ -2,7 +2,6 @@ package demux
 
 import (
 	"encoding/binary"
-	"errors"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/media/internal/fourcc"
@@ -41,15 +40,5 @@ func TestABitmapFormatDescribesItsTrack(t *testing.T) {
 	}
 	if _, ok := parseBitmapFormat(make([]byte, bitmapFourCCEnd-1)); ok {
 		t.Error("a format cut before its FourCC reads")
-	}
-}
-
-func TestH264OfAnUnreadContainerIsNamed(t *testing.T) {
-	tr := Track{Codec: H264, CodecName: "H264", Config: []byte{1}}
-	refuseH264(&tr, "AVI")
-	f := &File{name: "a.avi", c: &aviFile{info: []Track{tr}}}
-	var unsupported *UnsupportedCodecError
-	if err := f.Unsupported(0); !errors.As(err, &unsupported) || tr.CodecName != "H.264 in AVI" || tr.Config != nil {
-		t.Errorf("%+v: %v", tr, err)
 	}
 }

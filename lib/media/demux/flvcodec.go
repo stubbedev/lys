@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"iter"
 
 	"github.com/stubbedev/lys/lib/internal/av1"
 	"github.com/stubbedev/lys/lib/internal/nal"
@@ -231,10 +232,11 @@ func (t *Track) configure(b []byte) error {
 	//exhaustive:ignore
 	switch t.Codec {
 	case H264:
-		if units := avcSets(b, nal.H264NALSPS); len(units) > 0 {
+		for unit := range avcSets(b) {
 			var sps nal.H264SPS
-			if sps.Parse(nal.Unescape(nil, units[1:])) == nil {
+			if nal.H264Type(unit) == nal.H264NALSPS && sps.Parse(nal.Unescape(nil, unit[1:])) == nil {
 				t.crop(sps.CropRect())
+				break
 			}
 		}
 	case H265:
@@ -379,17 +381,24 @@ func (f *flvFile) describe() {
 	}
 }
 
-// avcSets is the first parameter set of type typ, SPS, of an avcC record
-// (ISO/IEC 14496-15 5.3.3.1), nil for none.
-func avcSets(b []byte, typ uint8) []byte {
-	f := fields{b: b}
-	f.skip(5)
-	for range f.u8() & 0x1f {
-		if unit := f.take(int(f.u16())); len(unit) > 1 && nal.H264Type(unit) == typ {
-			return unit
+// avcLengthAt is where an avcC record gives the size of the lengths before
+// its units, less one.
+const avcLengthAt = 4
+
+// avcSets are the parameter sets of an avcC record (ISO/IEC 14496-15
+// 5.3.3.1), the SPSs before the PPSs.
+func avcSets(b []byte) iter.Seq[[]byte] {
+	return func(yield func([]byte) bool) {
+		f := fields{b: b}
+		f.skip(avcLengthAt + 1)
+		for _, mask := range [...]uint8{0x1f, 0xff} {
+			for range f.u8() & mask {
+				if unit := f.take(int(f.u16())); len(unit) > 1 && !yield(unit) {
+					return
+				}
+			}
 		}
 	}
-	return nil
 }
 
 // hevcSets is the first parameter set of type typ of an hvcC record

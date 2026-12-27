@@ -161,6 +161,7 @@ type mkvTrack struct {
 	defaultDur time.Duration
 	strip      []byte
 	inflate    bool
+	vfw        bool
 	cues       []mkvCue
 	scanned    bool
 }
@@ -265,8 +266,15 @@ func openMKV(src *source) (*mkvFile, bool, error) {
 	if err := m.readMetadata(); err != nil {
 		return nil, false, err
 	}
-	m.cur = mkvCursor{reading: blockFrames, pos: m.firstCluster}
+	m.rewind()
 	return m, docType == "webm", nil
+}
+
+func (m *mkvFile) vfw(track int) bool { return m.trs[track].vfw }
+
+func (m *mkvFile) rewind() {
+	m.cur = mkvCursor{reading: blockFrames, pos: m.firstCluster}
+	m.blk.frames, m.frame, m.seekTrack = m.blk.frames[:0], 0, nil
 }
 
 func (m *mkvFile) readMetadata() error {
@@ -640,9 +648,8 @@ func (m *mkvFile) parseTrackEntry(b []byte) (*mkvTrack, error) {
 		if !ok {
 			return nil, fmt.Errorf("VFW CodecPrivate of %d bytes: %w", len(t.info.Config), ErrMalformed)
 		}
-		t.info.Config = nil
+		t.info.Config, t.vfw = nil, true
 		format.describe(&t.info, Matroska.String())
-		refuseH264(&t.info, Matroska.String())
 	}
 	if t.info.Codec == FLAC {
 		blocks, ok := bytes.CutPrefix(t.info.Config, []byte(flacMagic))

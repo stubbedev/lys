@@ -61,14 +61,6 @@ func (f bitmapFormat) describe(t *Track, container string) {
 	}
 }
 
-// refuseH264 names the H.264 of a container whose packets are not
-// rewritten from the byte stream format, as those of ASF are.
-func refuseH264(t *Track, container string) {
-	if t.Codec == H264 {
-		t.Codec, t.CodecName, t.Config = Unknown, "H.264 in "+container, nil
-	}
-}
-
 // videoFourCC is the codec a FourCC names, and its name: the FourCC, for a
 // codec no decoder reads the name people know it by, and empty for one of
 // neither.

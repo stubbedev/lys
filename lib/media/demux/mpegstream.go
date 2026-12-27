@@ -237,6 +237,21 @@ type pictureOrder struct {
 	disposable bool
 }
 
+// near is the position closest to base that wraps to o's.
+func (o pictureOrder) near(base int) int {
+	if o.modulo == 0 {
+		return o.position
+	}
+	d := (o.position - base) % o.modulo
+	if d < 0 {
+		d += o.modulo
+	}
+	if d > o.modulo/2 {
+		d -= o.modulo
+	}
+	return base + d
+}
+
 // framer finds an elementary stream's access units.
 type framer interface {
 	// frame is the first access unit of b, which starts where the last
@@ -331,17 +346,7 @@ func (c *unitClock) time(u *accessUnit, stamp time.Duration, stamped bool) (t ti
 			c.at = c.at + time.Duration(c.top-c.position)*period
 			c.position, c.base, c.top = 0, 0, 0
 		}
-		position := o.position
-		if o.modulo > 0 {
-			d := (o.position - c.base) % o.modulo
-			if d < 0 {
-				d += o.modulo
-			}
-			if d > o.modulo/2 {
-				d -= o.modulo
-			}
-			position = c.base + d
-		}
+		position := o.near(c.base)
 		if !stamped {
 			t = c.at + time.Duration(position-c.position)*period
 		}

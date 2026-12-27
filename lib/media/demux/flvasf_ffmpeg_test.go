@@ -1,12 +1,15 @@
 package demux
 
 import (
+	"bytes"
 	"errors"
 	"hash/crc32"
 	"io"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/internal/nal"
 )
 
 var flvASFCases = []struct {
@@ -158,33 +161,75 @@ func checkTrackSeeks(t *testing.T, f *File, all map[int][]probed) {
 	}
 }
 
-// H.264 in ASF has start codes: its track is the one of an MP4 file, and
-// its packets the same slices with their lengths.
-func TestH264InASFMatchesMP4(t *testing.T) {
+// slicesOf are the slices of an H.264 packet: a file with start codes
+// repeats the parameter sets, and x264 notes its settings, which differ, in
+// an SEI message.
+func slicesOf(packet []byte) (out []byte) {
+	s := vfwTrack{lengthSize: 4}
+	s.units(packet, func(unit []byte) {
+		if nal.H264Type(unit) <= nal.H264NALIDR {
+			out = append(out, unit...)
+		}
+	})
+	return out
+}
+
+// H.264 in ASF and AVI has start codes: its track is the one of an MP4
+// file, and its packets the same slices with their lengths, at the same
+// times.
+func TestH264InASFAndAVIMatchesMP4(t *testing.T) {
 	requireFFmpeg(t)
 	dir := t.TempDir()
-	args := []string{"-c:v", "libx264", "-bf", "2", "-g", "12", "-an"}
-	asf := openFLVASFFile(t, ffmpegFile(t, dir, "a.asf", false, args...))
-	mp4, err := OpenFile(ffmpegFile(t, dir, "a.mp4", false, args...))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer mp4.Close()
-	got, want := asf.Tracks()[0], mp4.Tracks()[0]
-	if got.Codec != H264 || got.Width != want.Width || got.Height != want.Height || string(got.Config) != string(want.Config) {
-		t.Errorf("track %+v, in MP4 %+v", got, want)
-	}
-	for i := 0; ; i++ {
-		a, errA := asf.ReadPacket()
-		m, errM := mp4.ReadPacket()
-		if errors.Is(errA, io.EOF) && errors.Is(errM, io.EOF) {
-			break
-		}
-		if errA != nil || errM != nil {
-			t.Fatalf("packet %d: %v and %v", i, errA, errM)
-		}
-		if a.Key != m.Key || len(a.Data) < len(m.Data) || string(a.Data[len(a.Data)-len(m.Data):]) != string(m.Data) {
-			t.Errorf("packet %d of %d bytes, in MP4 %d", i, len(a.Data), len(m.Data))
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"B-frames", []string{"-bf", "2", "-g", "12"}},
+		{"no B-frames", []string{"-bf", "0", "-g", "12"}},
+		{"a pyramid", []string{"-bf", "3", "-g", "25", "-x264-params", "b-pyramid=normal"}},
+		{"open GOPs", []string{"-bf", "3", "-g", "12", "-x264-params", "open-gop=1:b-pyramid=normal"}},
+		{"one GOP", []string{"-bf", "2", "-g", "1000", "-x264-params", "ref=8"}},
+		{"interlaced", []string{"-bf", "2", "-g", "12", "-flags", "+ildct+ilme", "-x264-params", "tff=1"}},
+	} {
+		args := append([]string{"-c:v", "libx264", "-an"}, c.args...)
+		for _, ext := range []string{".asf", ".avi"} {
+			t.Run(c.name+ext, func(t *testing.T) {
+				got := openFLVASFFile(t, ffmpegFile(t, dir, "a"+ext, false, args...))
+				want, err := OpenFile(ffmpegFile(t, dir, "a.mp4", false, args...))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer want.Close()
+				a, b := got.Tracks()[0], want.Tracks()[0]
+				if a.Codec != H264 || a.Width != b.Width || a.Height != b.Height || string(a.Config) != string(b.Config) {
+					t.Errorf("track %+v, in MP4 %+v", a, b)
+				}
+				compare := func(what string) {
+					t.Helper()
+					for i := 0; ; i++ {
+						g, errG := got.ReadPacket()
+						w, errW := want.ReadPacket()
+						if errors.Is(errG, io.EOF) && errors.Is(errW, io.EOF) {
+							return
+						}
+						if errG != nil || errW != nil {
+							t.Fatalf("%s: packet %d: %v and %v", what, i, errG, errW)
+						}
+						if d := g.PTS - w.PTS; ext == ".avi" && d.Abs() > time.Millisecond || g.Key != w.Key || !bytes.Equal(slicesOf(g.Data), slicesOf(w.Data)) {
+							t.Errorf("%s: packet %d of %d bytes at %v, key %v; in MP4 %d at %v, %v", what, i, len(g.Data), g.PTS, g.Key, len(w.Data), w.PTS, w.Key)
+						}
+					}
+				}
+				compare("from the start")
+				for _, at := range []time.Duration{0, 450 * time.Millisecond, 1130 * time.Millisecond, 1900 * time.Millisecond} {
+					if err := errors.Join(got.Seek(at), want.Seek(at)); err != nil {
+						t.Fatal(err)
+					}
+					if ext == ".avi" {
+						compare("after a seek to " + at.String())
+					}
+				}
+			})
 		}
 	}
 }

@@ -35,6 +35,20 @@ type MP3Sound struct {
 	Rate, Channels int
 }
 
+// bitmapInfo is the BITMAPINFOHEADER of v, its Codec a FourCC, with v's
+// Extensions behind it.
+func bitmapInfo(v Video) []byte {
+	le := binary.LittleEndian
+	b := le.AppendUint32(nil, 40)
+	b = le.AppendUint32(b, intconv.Must[uint32](v.Width))
+	b = le.AppendUint32(b, intconv.Must[uint32](v.Height))
+	b = le.AppendUint16(b, 1)
+	b = le.AppendUint16(b, 24)
+	b = append(b, v.Codec...)
+	b = append(b, make([]byte, 20)...)
+	return append(b, v.Extensions...)
+}
+
 // AVI is an AVI file of v, its video stream's compression v's Codec, a
 // FourCC, its frames chunks of stream 00 of a movi list, and of o's
 // sound if any.
@@ -64,15 +78,8 @@ func AVI(v Video, o AVIOptions) []byte {
 		h = le.AppendUint32(h, sampleSize)
 		return append(h, make([]byte, 8)...)
 	}
-	bih := le.AppendUint32(nil, 40)
-	bih = le.AppendUint32(bih, intconv.Must[uint32](v.Width))
-	bih = le.AppendUint32(bih, intconv.Must[uint32](v.Height))
-	bih = le.AppendUint16(bih, 1)
-	bih = le.AppendUint16(bih, 24)
-	bih = append(bih, v.Codec...)
-	bih = append(bih, make([]byte, 20)...)
 	hdrl := append([]byte("hdrl"), chunk(le, "avih", avih)...)
-	hdrl = append(hdrl, chunk(le, "LIST", bytes.Join([][]byte{[]byte("strl"), chunk(le, "strh", strh("vids", v.Codec, v.Duration, v.Timescale, intconv.Must[uint32](len(v.Frames)), 0)), chunk(le, "strf", bih)}, nil))...)
+	hdrl = append(hdrl, chunk(le, "LIST", bytes.Join([][]byte{[]byte("strl"), chunk(le, "strh", strh("vids", v.Codec, v.Duration, v.Timescale, intconv.Must[uint32](len(v.Frames)), 0)), chunk(le, "strf", bitmapInfo(v))}, nil))...)
 	var sound [][]byte
 	if s := o.Sound; s != nil {
 		size := s.Coding.Size()

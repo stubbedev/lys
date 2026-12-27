@@ -27,17 +27,24 @@ func ProResMKV(v Video, keepHeader bool) []byte {
 		}
 		v.Frames = frames
 	}
-	return mkv(v, matroska.CodecProRes, []byte(v.Codec))
+	return mkv(v, matroska.CodecProRes, []byte(v.Codec), nil)
 }
 
 // MotionJPEGMKV is a Matroska file of v, Motion JPEG frames: one
 // V_MJPEG track.
-func MotionJPEGMKV(v Video) []byte { return mkv(v, matroska.CodecMJPEG, nil) }
+func MotionJPEGMKV(v Video) []byte { return mkv(v, matroska.CodecMJPEG, nil, nil) }
+
+// VFWMKV is a Matroska file of v as Video for Windows stores it, its Codec
+// a FourCC: one V_MS/VFW/FOURCC track, each frame at its place in decoding
+// order, the keyframes those keyframes says.
+func VFWMKV(v Video, keyframes []bool) []byte {
+	return mkv(v, matroska.CodecVFW, bitmapInfo(v), keyframes)
+}
 
 // mkv is a Matroska file of v: one video track of codecID and private
-// for its CodecPrivate, v's frames one keyframe SimpleBlock each in one
-// cluster.
-func mkv(v Video, codecID string, private []byte) []byte {
+// for its CodecPrivate, v's frames one SimpleBlock each in one cluster,
+// keyframes but where keyframes, if any, says not.
+func mkv(v Video, codecID string, private []byte, keyframes []bool) []byte {
 	frameNs := uint64(v.Duration) * uint64(time1s) / uint64(v.Timescale)
 	entry := bytes.Join([][]byte{
 		ebml(matroska.TrackNumber, uintBytes(1)),
@@ -54,7 +61,11 @@ func mkv(v Video, codecID string, private []byte) []byte {
 	for i, f := range v.Frames {
 		block := []byte{0x81}
 		block = binary.BigEndian.AppendUint16(block, intconv.Must[uint16](uint64(i)*frameNs/mkvTimestampScale))
-		block = append(block, matroska.FlagKeyframe)
+		var flags byte
+		if keyframes == nil || keyframes[i] {
+			flags = matroska.FlagKeyframe
+		}
+		block = append(block, flags)
 		cluster = append(cluster, ebml(matroska.SimpleBlock, append(block, f...))...)
 	}
 	segment := bytes.Join([][]byte{

@@ -435,10 +435,14 @@ var containers = [...]containerFormat{
 		func(_ *source, h fileHead) bool { return h.magic() == ebmlMagic },
 		func(src *source, _ fileHead) (container, Format, error) {
 			m, webm, err := openMKV(src)
-			if webm {
-				return m, WebM, err
+			if err != nil {
+				return nil, Matroska, err
 			}
-			return m, Matroska, err
+			if webm {
+				return m, WebM, nil
+			}
+			c, err := withH264(m)
+			return c, Matroska, err
 		},
 	},
 	{
@@ -458,7 +462,14 @@ var containers = [...]containerFormat{
 	},
 	{
 		func(_ *source, h fileHead) bool { return h.magic() == filemagic.RIFF && h.form() == aviForm },
-		func(src *source, _ fileHead) (container, Format, error) { c, err := openAVI(src); return c, AVI, err },
+		func(src *source, _ fileHead) (container, Format, error) {
+			f, err := openAVI(src)
+			if err != nil {
+				return nil, AVI, err
+			}
+			c, err := withH264(f)
+			return c, AVI, err
+		},
 	},
 	{
 		func(_ *source, h fileHead) bool { return isWAV(h[:]) },

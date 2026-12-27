@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/filemagic"
+	"github.com/stubbedev/lys/lib/internal/nal"
 	"github.com/stubbedev/lys/lib/media/internal/msmpeg4head"
 )
 
@@ -245,7 +246,6 @@ func (f *aviFile) readStream(strl riffChunk) (*aviStream, error) {
 		}
 		s.track = Track{Kind: Video, Width: format.width, Height: format.height}
 		format.describe(&s.track, aviContainer)
-		refuseH264(&s.track, aviContainer)
 	case aviAudioStream:
 		w, err := parseWaveFormat(strf)
 		if err != nil {
@@ -335,6 +335,10 @@ func (s *aviStream) time(units int64) time.Duration {
 func (f *aviFile) tracks() []Track { return f.info }
 
 func (f *aviFile) duration() time.Duration { return f.dur }
+
+func (f *aviFile) vfw(int) bool { return true }
+
+func (f *aviFile) rewind() { f.pos = 0 }
 
 func (f *aviFile) next(selected []bool, buf []byte) (Packet, error) {
 	for ; f.pos < len(f.packets); f.pos++ {
@@ -454,7 +458,7 @@ func (f *aviFile) keyframe(p *aviPacket) bool {
 	}
 	track := &f.streams[p.stream].track
 	codec := track.Codec
-	if codec != MPEG2 && codec != MPEG4 && codec != MSMPEG4 {
+	if codec != MPEG2 && codec != MPEG4 && codec != MSMPEG4 && codec != H264 {
 		return true
 	}
 	head, err := f.src.upTo(p.off, int(min(p.size, aviPictureHead)))
@@ -471,6 +475,8 @@ func (f *aviFile) keyframe(p *aviPacket) bool {
 			intra = unit[1]>>6 == 0
 		case codec == MPEG2 && len(unit) > 2 && unit[0] == mpeg2Picture:
 			intra = unit[2]>>3&7 == mpeg2IntraPicture
+		case codec == H264 && len(unit) > 0 && nal.H264Type(unit) == nal.H264NALIDR:
+			intra = true
 		default:
 			return true
 		}
