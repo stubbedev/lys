@@ -509,6 +509,8 @@ func mkvCodec(id string) Codec {
 		return ProRes
 	case matroska.CodecMJPEG:
 		return MJPEG
+	case matroska.CodecTheora:
+		return Theora
 	}
 	if strings.HasPrefix(id, matroska.CodecAAC) {
 		return AAC

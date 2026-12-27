@@ -23,3 +23,7 @@ notes.txt is the 12 bytes "liner notes\n".
 $P is the base64 of a FLAC PICTURE block (front cover, image/png, 16x16x24)
 holding cover.png. tone.flac had FFmpeg's 8 KiB PADDING block removed and the
 last remaining metadata block flagged last.
+
+theora-opus.ogv: ffmpeg -f lavfi -i testsrc2=size=64x48:rate=25:duration=0.4 -f lavfi -i sine=440:r=48000:d=0.8 \
+                   -vf tpad=stop_mode=clone:stop_duration=0.4,setsar=4/3 -c:v libtheora -q:v 2 -g 5 \
+                   -c:a libopus -b:a 12k -metadata title=Clip -page_duration 100000 theora-opus.ogv

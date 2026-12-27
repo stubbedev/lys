@@ -1,8 +1,8 @@
 // Package demux reads the tracks and packets of MP4 (ISO BMFF),
 // Matroska/WebM and Ogg files, native FLAC streams, MPEG audio (MP3)
 // files, the WAV (RIFF, RF64 and BW64), AIFF/AIFF-C and CAF files of
-// uncompressed sound, the CAF files of Apple Lossless and AVI files
-// (OpenDML's included), in pure Go.
+// uncompressed sound, the CAF files of Apple Lossless, AVI files
+// (OpenDML's included) and raw DV streams, in pure Go.
 //
 // Open sniffs the container, enumerates its tracks (codec, frame size
 // or sample rate and channels, the codec's configuration record) and
@@ -29,11 +29,11 @@
 package demux
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/lib/filemagic"
@@ -55,6 +55,8 @@ const (
 	AIFF
 	CAF
 	AVI
+	// RawDV is a DV camera's stream, DIF frames back to back.
+	RawDV
 )
 
 func (f Format) String() string {
@@ -79,6 +81,8 @@ func (f Format) String() string {
 		return "CAF"
 	case AVI:
 		return "AVI"
+	case RawDV:
+		return "raw DV"
 	}
 	return fmt.Sprintf("Format(%d)", uint8(f))
 }
@@ -155,6 +159,20 @@ const (
 	// DV is DV25, DVCPRO, DVCPRO50 and DVCPRO HD video, each packet
 	// one DIF frame: a 720-line one may carry two video frames.
 	DV
+	// MPEG2 is MPEG-1 and MPEG-2 video (ISO/IEC 11172-2 and 13818-2),
+	// each packet a coded picture, or both fields of one, with the
+	// headers before it.
+	MPEG2
+	// Theora is Xiph.Org's Theora, its Config the three headers laced
+	// as Vorbis's are.
+	Theora
+	// VC1 is SMPTE 421M video, CodecName its FourCC: "WMV3" for the
+	// Simple and Main profiles, whose Config is the sequence header, and
+	// "WVC1" for the Advanced one, whose Config is the sequence and entry
+	// point headers with their start codes.
+	VC1
+	// MP2 is MPEG audio Layer I and II.
+	MP2
 )
 
 var codecNames = [...]string{
@@ -182,6 +200,10 @@ var codecNames = [...]string{
 	MPEG4:   "MPEG-4 Part 2",
 	H263:    "H.263",
 	DV:      "DV",
+	MPEG2:   "MPEG-2",
+	Theora:  "Theora",
+	VC1:     "VC-1",
+	MP2:     "MPEG audio Layer II",
 }
 
 func (c Codec) String() string {
@@ -339,10 +361,95 @@ func OpenFile(path string) (*File, error) {
 	return f, nil
 }
 
+// fileHead is a file's first bytes, which name most containers.
+type fileHead [12]byte
+
+func (h fileHead) magic() string { return string(h[:4]) }
+
+// form is the type a RIFF or IFF file names after its size.
+func (h fileHead) form() string { return string(h[8:]) }
+
+// containerFormat is how a container is recognised and opened.
+type containerFormat struct {
+	is   func(*source, fileHead) bool
+	open func(*source, fileHead) (container, Format, error)
+}
+
+// containers are tried in order: those a magic number names before those
+// only their first frames tell.
+var containers = [...]containerFormat{
+	{
+		func(_ *source, h fileHead) bool { return h.magic() == ebmlMagic },
+		func(src *source, _ fileHead) (container, Format, error) {
+			m, webm, err := openMKV(src)
+			if webm {
+				return m, WebM, err
+			}
+			return m, Matroska, err
+		},
+	},
+	{
+		func(_ *source, h fileHead) bool { return isMP4Box(h[4:8]) },
+		func(src *source, _ fileHead) (container, Format, error) { c, err := openMP4(src); return c, MP4, err },
+	},
+	{
+		func(_ *source, h fileHead) bool { return h.magic() == oggMagic },
+		func(src *source, _ fileHead) (container, Format, error) { c, err := openOgg(src); return c, Ogg, err },
+	},
+	{
+		func(_ *source, h fileHead) bool { return h.magic() == flacMagic },
+		func(src *source, _ fileHead) (container, Format, error) {
+			c, err := openFLAC(src)
+			return c, NativeFLAC, err
+		},
+	},
+	{
+		func(_ *source, h fileHead) bool { return h.magic() == filemagic.RIFF && h.form() == aviForm },
+		func(src *source, _ fileHead) (container, Format, error) { c, err := openAVI(src); return c, AVI, err },
+	},
+	{
+		func(_ *source, h fileHead) bool { return isWAV(h[:]) },
+		func(src *source, h fileHead) (container, Format, error) {
+			c, err := openWAV(src, h.magic() != filemagic.RIFF)
+			return c, WAV, err
+		},
+	},
+	{
+		func(_ *source, h fileHead) bool {
+			return h.magic() == formMagic && (h.form() == aiffMagic || h.form() == aifcMagic)
+		},
+		func(src *source, h fileHead) (container, Format, error) {
+			c, err := openAIFF(src, h.form() == aifcMagic)
+			return c, AIFF, err
+		},
+	},
+	{
+		func(_ *source, h fileHead) bool { return h.magic() == cafMagic },
+		func(src *source, _ fileHead) (container, Format, error) { c, err := openCAF(src); return c, CAF, err },
+	},
+	{
+		func(src *source, _ fileHead) bool { return isRawDV(src) },
+		func(src *source, _ fileHead) (container, Format, error) {
+			c, err := openRawDV(src)
+			return c, RawDV, err
+		},
+	},
+	{
+		func(src *source, _ fileHead) bool { return isMP3(src) },
+		func(src *source, _ fileHead) (container, Format, error) {
+			c, err := openMP3(src)
+			return c, MPEGAudio, err
+		},
+	},
+}
+
+// ebmlMagic is the ID of the EBML header a Matroska file starts with.
+const ebmlMagic = "\x1a\x45\xdf\xa3"
+
 // Open demuxes the size bytes of r. name is how errors refer to the
 // file.
 func Open(r io.ReaderAt, size int64, name string) (*File, error) {
-	var head [12]byte
+	var head fileHead
 	n, err := r.ReadAt(head[:], 0)
 	if n < len(head) {
 		if err == nil || errors.Is(err, io.EOF) {
@@ -352,66 +459,12 @@ func Open(r io.ReaderAt, size int64, name string) (*File, error) {
 	}
 	src := &source{r: r, size: size}
 	f := &File{name: name}
-	switch {
-	case bytes.Equal(head[:4], []byte{0x1a, 0x45, 0xdf, 0xa3}):
-		m, webm, err := openMKV(src)
-		if err != nil {
-			return nil, fmt.Errorf("demux: %s: %w", name, err)
-		}
-		f.c, f.format = m, Matroska
-		if webm {
-			f.format = WebM
-		}
-	case isMP4Box(head[4:8]):
-		m, err := openMP4(src)
-		if err != nil {
-			return nil, fmt.Errorf("demux: %s: %w", name, err)
-		}
-		f.c, f.format = m, MP4
-	case string(head[:4]) == oggMagic:
-		o, err := openOgg(src)
-		if err != nil {
-			return nil, fmt.Errorf("demux: %s: %w", name, err)
-		}
-		f.c, f.format = o, Ogg
-	case string(head[:4]) == flacMagic:
-		c, err := openFLAC(src)
-		if err != nil {
-			return nil, fmt.Errorf("demux: %s: %w", name, err)
-		}
-		f.c, f.format = c, NativeFLAC
-	case string(head[:4]) == filemagic.RIFF && string(head[8:12]) == aviForm:
-		c, err := openAVI(src)
-		if err != nil {
-			return nil, fmt.Errorf("demux: %s: %w", name, err)
-		}
-		f.c, f.format = c, AVI
-	case isWAV(head[:]):
-		c, err := openWAV(src, string(head[:4]) != filemagic.RIFF)
-		if err != nil {
-			return nil, fmt.Errorf("demux: %s: %w", name, err)
-		}
-		f.c, f.format = c, WAV
-	case string(head[:4]) == formMagic && (string(head[8:12]) == aiffMagic || string(head[8:12]) == aifcMagic):
-		c, err := openAIFF(src, string(head[8:12]) == aifcMagic)
-		if err != nil {
-			return nil, fmt.Errorf("demux: %s: %w", name, err)
-		}
-		f.c, f.format = c, AIFF
-	case string(head[:4]) == cafMagic:
-		c, err := openCAF(src)
-		if err != nil {
-			return nil, fmt.Errorf("demux: %s: %w", name, err)
-		}
-		f.c, f.format = c, CAF
-	case isMP3(src):
-		c, err := openMP3(src)
-		if err != nil {
-			return nil, fmt.Errorf("demux: %s: %w", name, err)
-		}
-		f.c, f.format = c, MPEGAudio
-	default:
+	i := slices.IndexFunc(containers[:], func(c containerFormat) bool { return c.is(src, head) })
+	if i < 0 {
 		return nil, fmt.Errorf("demux: %s: %w", name, ErrUnknownFormat)
+	}
+	if f.c, f.format, err = containers[i].open(src, head); err != nil {
+		return nil, fmt.Errorf("demux: %s: %w", name, err)
 	}
 	f.selected = make([]bool, len(f.c.tracks()))
 	for i := range f.selected {

@@ -8259,6 +8259,7 @@
       "lib/intconv",
       "lib/internal/isobmff",
       "lib/internal/matroska",
+      "lib/media/dv",
       "lib/media/internal/alacconfig",
       "lib/media/internal/flacstream",
       "lib/media/internal/mp4audio",
@@ -8267,6 +8268,7 @@
       "lib/media/internal/opustoc",
       "lib/media/internal/proresframe",
       "lib/media/internal/riffwave",
+      "lib/media/internal/theorahead",
       "lib/media/lpcm",
       "lib/third_party/gomath"
     ],
@@ -8293,6 +8295,7 @@
     "testImports": [
       "lib/media/alac/alactest",
       "lib/media/demux/demuxtest",
+      "lib/media/dv/dvtest",
       "lib/media/mux",
       "lib/media/prores",
       "lib/media/prores/prorestest",
@@ -8302,6 +8305,7 @@
       "encoding/hex",
       "encoding/json",
       "hash/crc32",
+      "image",
       "os/exec",
       "path/filepath",
       "testing"
@@ -8338,6 +8342,7 @@
       "lib/media/internal/dct"
     ],
     "external": [
+      "encoding/binary",
       "errors",
       "fmt",
       "image",
@@ -8346,14 +8351,17 @@
       "sync/atomic"
     ],
     "testImports": [
-      "lib/media/dv/dvtest"
+      "lib/media/dv/dvtest",
+      "lib/testbuild"
     ],
     "testExternal": [
       "bytes",
+      "math",
       "os",
       "os/exec",
       "path/filepath",
       "slices",
+      "strconv",
       "strings",
       "testing"
     ]
@@ -8364,6 +8372,7 @@
       "lib/third_party/gomath"
     ],
     "external": [
+      "encoding/binary",
       "fmt",
       "image",
       "math"
@@ -8485,6 +8494,21 @@
   },
   "lib/media/internal/proresframe": {},
   "lib/media/internal/riffwave": {},
+  "lib/media/internal/theorahead": {
+    "imports": [
+      "lib/media/internal/msb"
+    ],
+    "external": [
+      "errors",
+      "fmt"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/media/lpcm": {
     "imports": [
       "lib/media/internal/ima",
@@ -8679,6 +8703,34 @@
       "fmt",
       "math",
       "math/bits"
+    ]
+  },
+  "lib/media/theora": {
+    "imports": [
+      "lib/media/internal/msb",
+      "lib/media/internal/theorahead",
+      "lib/media/yuv"
+    ],
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "math/bits",
+      "time"
+    ],
+    "testImports": [
+      "lib/media/demux",
+      "lib/media/internal/ogg",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
+      "crypto/sha256",
+      "io",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "testing"
     ]
   },
   "lib/media/vorbis": {
@@ -23862,6 +23914,7 @@
       "lib/media/mp3",
       "lib/media/opus",
       "lib/media/prores",
+      "lib/media/theora",
       "lib/media/vorbis",
       "lib/media/yuv",
       "lib/pulse/native",

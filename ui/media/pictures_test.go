@@ -31,6 +31,10 @@ var pictureClips = []struct {
 	frames int
 	md5    string
 }{
+	// -c:v libtheora -q:v 3 -g 15 -c:a libvorbis -q:a 0 -ac 1
+	{"theora-vorbis.ogv", demux.Theora, 30, "93c3479188a6872a28dc13e8c5276e8d"},
+	// theora-vorbis.ogv, -c copy -avoid_negative_ts disabled
+	{"theora-vorbis.mkv", demux.Theora, 30, "93c3479188a6872a28dc13e8c5276e8d"},
 	// -c:v libvpx -b:v 120k -auto-alt-ref 1 -lag-in-frames 12 -g 15 -c:a libvorbis -q:a 0 -ac 1
 	{"vp8-vorbis.webm", demux.VP8, 30, "86195778cd5c02f4264fba1e37c0e2e6"},
 }
@@ -166,7 +170,7 @@ func TestADamagedPacketIsAnErrorAndNoPanic(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, damaged := range [][]byte{nil, p.Data[:1], make([]byte, 64)} {
+			for _, damaged := range [][]byte{p.Data[:1], make([]byte, 64)} {
 				dec.Reset()
 				if pics, err := dec.Decode(damaged, 0); err == nil {
 					t.Errorf("a packet of %d damaged bytes decodes to %d pictures", len(damaged), len(pics))

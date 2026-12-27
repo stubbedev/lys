@@ -6,6 +6,7 @@ import (
 	"image"
 	"io"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -182,6 +183,47 @@ func TestA720LineDIFFramePlaysBothItsVideoFrames(t *testing.T) {
 		if pts, err := fs.ReadFrame(dst); err != nil || pts != want {
 			t.Errorf("after a seek to 45ms the frame at %v: %v, want %v", pts, err, want)
 		}
+	}
+}
+
+// A camera's stream has no container: its frames are the file, their sound
+// within them.
+func TestARawDVStreamPlaysWithItsSound(t *testing.T) {
+	const samples = 1920
+	frames, pictures := dvClip(t, 720, 576, image.YCbCrSubsampleRatio420, dvtest.Options{Display: dvtest.Display16x9})
+	codes := make([]int16, 2*samples)
+	for i := range codes {
+		codes[i] = int16(1000 + i%2*500)
+	}
+	for _, f := range frames {
+		dvtest.AddSound(f, 12, dvtest.Sound{Rate: 48000, Least: 1896, Codes: codes})
+	}
+	src := openSoundAt(t, writeSound(t, "clip.dv", slices.Concat(frames...), nil))
+	if info := src.Info(); info.Width != 1024 || info.Height != 576 || info.Duration != 120*time.Millisecond {
+		t.Fatalf("info %+v", info)
+	}
+	a, ok := decoding(src).(Audible)
+	if !ok {
+		t.Fatalf("the stream is silent: %v", src.Info().SoundError)
+	}
+	if pcm, want := readPCM(t, a, 0), slices.Repeat(codes, len(frames)); a.AudioFormat().Rate != 48000 || !slices.Equal(pcm, want) {
+		t.Errorf("%d samples at %d Hz, want the %d recorded", len(pcm), a.AudioFormat().Rate, len(want))
+	}
+	fs, dst := framesOf(t, src), image.NewRGBA(image.Rect(0, 0, 1024, 576))
+	for i, p := range pictures {
+		pts, err := fs.ReadFrame(dst)
+		if err != nil || pts != time.Duration(i)*40*time.Millisecond {
+			t.Fatalf("frame %d at %v: %v", i, pts, err)
+		}
+		if worst := offSource(p, dst); worst > 8 {
+			t.Errorf("frame %d off its source by up to %.1f", i, worst)
+		}
+	}
+	if err := decoding(src).(Seeker).Seek(85 * time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if pts, err := fs.ReadFrame(dst); err != nil || pts != 80*time.Millisecond {
+		t.Errorf("after a seek to 85ms the frame at %v: %v", pts, err)
 	}
 }
 

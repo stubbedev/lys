@@ -1,0 +1,13 @@
+Made with FFmpeg 9.0.2 (libtheora), ten frames of 70x42 with a
+keyframe every six, the last two of 420.ogv empty packets:
+
+  Z='mandelbrot=size=70x42:rate=25:end_pts=40'
+
+420.ogv: ffmpeg -f lavfi -i "$Z:start_scale=1" -vf 'trim=end_frame=8,tpad=stop_mode=clone:stop=2' \
+                -c:v libtheora -pix_fmt yuv420p -q:v 5 -g 6 420.ogv
+422.ogv: ffmpeg -f lavfi -i "$Z" -frames:v 10 -c:v libtheora -pix_fmt yuv422p -q:v 4 -g 6 422.ogv
+444.ogv: ffmpeg -f lavfi -i "$Z" -frames:v 10 -c:v libtheora -pix_fmt yuv444p -q:v 3 -g 6 444.ogv
+
+The digests in the test are of what FFmpeg decodes them to:
+
+  ffmpeg -i 420.ogv -fps_mode passthrough -f rawvideo - | sha256sum

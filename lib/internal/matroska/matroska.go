@@ -111,4 +111,5 @@ const (
 	CodecAAC    = "A_AAC"
 	CodecProRes = "V_PRORES"
 	CodecMJPEG  = "V_MJPEG"
+	CodecTheora = "V_THEORA"
 )

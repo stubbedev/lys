@@ -16,6 +16,10 @@
 // A 720-line DIF frame carries two video frames; AppendVideoFrames
 // splits it into the two, which Decode decodes one at a time.
 //
+// AppendSounds finds the stereo pairs of sound a DIF frame carries, whose
+// samples Sound.AppendPCM puts back in order; Describe tells the frames
+// of a raw stream apart.
+//
 //	var d dv.Decoder
 //	f, err := d.Decode(packet.Data)
 //	picture := f.Picture

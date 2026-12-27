@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"sort"
 	"time"
 
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/media/internal/flacstream"
 	"github.com/stubbedev/lys/lib/media/internal/ogg"
 	"github.com/stubbedev/lys/lib/media/internal/opustoc"
+	"github.com/stubbedev/lys/lib/media/internal/theorahead"
 )
 
 const (
@@ -32,15 +35,21 @@ const (
 	oggVorbis
 	oggOpus
 	oggFLAC
+	oggTheora
 )
 
 // oggStream is one logical stream of an Ogg file.
 type oggStream struct {
 	serial uint32
 	codec  oggCodec
-	info   Track
-	rate   uint64
-	// offset is the granule position of time zero: Opus's pre-skip.
+	// identified is set once the first packet has named the codec.
+	identified bool
+	info       Track
+	// A position in the stream counts samples, or frames of Theora, rate
+	// of them in scale seconds.
+	rate, scale uint64
+	theora      theorahead.Info
+	// offset is the position of time zero: Opus's pre-skip.
 	offset int64
 	// headerPackets is how many packets lead the stream before its
 	// data, skip how many of them are still to come.
@@ -50,9 +59,9 @@ type oggStream struct {
 	// prevBlock is the Vorbis block size of the packet before, zero
 	// when unknown.
 	prevBlock int
-	// granule is the position at the end of the packet the previous
-	// page completed, oggNoGranule when unknown.
-	granule int64
+	// last is the position at the end of the packet the previous page
+	// completed, oggNoGranule when unknown.
+	last    int64
 	pending []byte
 	// resync drops the packet a page continues from one this stream
 	// did not read (the stream was not selected, or a seek skipped
@@ -61,6 +70,32 @@ type oggStream struct {
 	// skipThrough is the offset of the last page whose packets a seek
 	// drops; pages from there on play.
 	skipThrough int64
+	// resume is the position a seek drops the packets before.
+	resume int64
+	// keyframes are a Theora stream's, once the file is indexed.
+	keyframes []oggKeyframe
+}
+
+// position is the position a page's granule position gives.
+func (s *oggStream) position(granule int64) int64 {
+	if granule == oggNoGranule || s.codec != oggTheora {
+		return granule
+	}
+	return s.theora.Frames(granule)
+}
+
+// time is when the stream's position p presents.
+func (s *oggStream) time(p int64) time.Duration {
+	scale := int64(s.scale) //nolint:gosec // scale has 32 bits
+	limit := math.MaxInt64 / scale
+	return ticksToTime(max(-limit, min(p-s.offset, limit))*scale, s.rate)
+}
+
+// oggKeyframe is where a Theora keyframe starts: its position and its
+// page.
+type oggKeyframe struct {
+	position int64
+	off      int64
 }
 
 // oggPacket is a packet of the page read last, its data in the file's
@@ -69,13 +104,14 @@ type oggPacket struct {
 	track      int
 	start, end int
 	from, to   int64
+	key        bool
 }
 
 // oggPage is a page of the index a seek searches.
 type oggPage struct {
-	off     int64
-	serial  uint32
-	granule int64
+	off      int64
+	serial   uint32
+	position int64
 }
 
 type oggFile struct {
@@ -110,8 +146,8 @@ func openOgg(src *source) (*oggFile, error) {
 		if err != nil {
 			return nil, err
 		}
-		if s.rate > 0 && last > s.offset {
-			s.info.Duration = ticksToTime(last-s.offset, s.rate)
+		if s.rate > 0 && last > 0 {
+			s.info.Duration = max(s.time(s.position(last)), 0)
 		}
 		o.dur = max(o.dur, s.info.Duration)
 		o.infos[i] = s.info
@@ -228,7 +264,7 @@ func (o *oggFile) readHeaders() error {
 		case bos && s == nil && !beginning:
 			return fmt.Errorf("the Ogg stream %08x begins at offset %d after the others' data: %w", o.serial, off, errChained)
 		case bos && s == nil:
-			s = &oggStream{serial: o.serial, granule: oggNoGranule}
+			s = &oggStream{serial: o.serial, last: oggNoGranule}
 			s.info.Index = len(o.streams)
 			o.streams = append(o.streams, s)
 		case s == nil:
@@ -258,10 +294,11 @@ func (o *oggFile) headersDone() bool {
 // header takes packet p of stream s while its headers are still to
 // come.
 func (o *oggFile) header(s *oggStream, p []byte) error {
-	if len(s.headers) == 0 {
+	if !s.identified {
 		if err := o.identify(s, p); err != nil {
 			return fmt.Errorf("the Ogg stream %08x: %w", s.serial, err)
 		}
+		s.identified = true
 	}
 	if s.codec == oggOther || len(s.headers) >= s.headerPackets && len(s.headers) > 0 {
 		return nil
@@ -277,6 +314,13 @@ func (o *oggFile) header(s *oggStream, p []byte) error {
 		err = o.meta.offerComments(trimPrefix(p, "\x03vorbis"))
 	case s.codec == oggOpus && len(s.headers) == 2:
 		err = o.meta.offerComments(trimPrefix(p, "OpusTags"))
+	case s.codec == oggTheora && len(s.headers) == 2:
+		var comments []byte
+		if comments, err = theorahead.Body(p, theorahead.Comment); err != nil {
+			err = fmt.Errorf("%w: %w", ErrMalformed, err)
+			break
+		}
+		err = o.meta.offerComments(comments)
 	case s.codec == oggFLAC && len(s.headers) > 1:
 		err = flacstream.EachBlock(p, func(typ int, body []byte) error {
 			switch typ {
@@ -296,8 +340,17 @@ func (o *oggFile) header(s *oggStream, p []byte) error {
 	if err != nil {
 		return fmt.Errorf("the Ogg stream %08x header %d: %w", s.serial, len(s.headers)-1, err)
 	}
-	if s.codec == oggVorbis && len(s.headers) == 3 {
-		return o.vorbisSetup(s)
+	if len(s.headers) < xiphHeaders {
+		return nil
+	}
+	switch s.codec {
+	case oggVorbis:
+		if err := s.modes.parse(s.headers[2]); err != nil {
+			return fmt.Errorf("the Ogg stream %08x: %w", s.serial, err)
+		}
+		s.info.Config = laceXiphHeaders([xiphHeaders][]byte(s.headers))
+	case oggTheora:
+		s.info.Config = laceXiphHeaders([xiphHeaders][]byte(s.headers))
 	}
 	return nil
 }
@@ -309,13 +362,13 @@ func trimPrefix(p []byte, prefix string) []byte {
 
 // identify reads the codec of stream s from its first packet p.
 func (o *oggFile) identify(s *oggStream, p []byte) error {
-	s.info.Kind, s.info.Codec = Other, Unknown
+	s.info.Kind, s.info.Codec, s.scale = Other, Unknown, 1
 	switch {
 	case bytes.HasPrefix(p, []byte("\x01vorbis")):
 		if len(p) < vorbisIDSize {
 			return fmt.Errorf("the Vorbis identification header of %d bytes: %w", len(p), ErrMalformed)
 		}
-		s.codec, s.headerPackets = oggVorbis, 3
+		s.codec, s.headerPackets = oggVorbis, xiphHeaders
 		s.info.Kind, s.info.Codec, s.info.CodecName = Audio, Vorbis, "Vorbis"
 		s.info.Channels = int(p[11])
 		s.info.SampleRate = int(binary.LittleEndian.Uint32(p[12:]))
@@ -355,8 +408,15 @@ func (o *oggFile) identify(s *oggStream, p []byte) error {
 		s.info.Kind, s.info.Codec, s.info.CodecName = Audio, FLAC, "FLAC"
 		s.info.Config = streamInfo
 		s.info.Channels, s.info.SampleRate = info.Channels, info.SampleRate
-	case bytes.HasPrefix(p, []byte("\x80theora")):
-		s.info.Kind, s.info.CodecName = Video, "Theora"
+	case bytes.HasPrefix(p, []byte(theorahead.Magic)):
+		info, err := theorahead.Parse(p)
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrMalformed, err)
+		}
+		s.codec, s.headerPackets, s.theora = oggTheora, xiphHeaders, info
+		s.rate, s.scale = uint64(info.RateNum), uint64(info.RateDen)
+		s.info = theoraTrack(s.info.Index, info)
+		return nil
 	case bytes.HasPrefix(p, []byte("OVP80")):
 		s.info.Kind, s.info.CodecName = Video, "VP8 in Ogg"
 	case bytes.HasPrefix(p, []byte("Speex   ")):
@@ -373,25 +433,6 @@ func (o *oggFile) identify(s *oggStream, p []byte) error {
 // maxOggFLACHeaders stands for an unknown count of FLAC header
 // packets: they run until the first frame.
 const maxOggFLACHeaders = 1 << 16
-
-func (o *oggFile) vorbisSetup(s *oggStream) error {
-	if err := s.modes.parse(s.headers[2]); err != nil {
-		return fmt.Errorf("the Ogg stream %08x: %w", s.serial, err)
-	}
-	id, comment, setup := s.headers[0], s.headers[1], s.headers[2]
-	cfg := []byte{2}
-	for _, h := range [][]byte{id, comment} {
-		n := len(h)
-		for ; n >= 0xff; n -= 0xff {
-			cfg = append(cfg, 0xff)
-		}
-		cfg = append(cfg, intconv.Must[byte](n))
-	}
-	cfg = append(cfg, id...)
-	cfg = append(cfg, comment...)
-	s.info.Config = append(cfg, setup...)
-	return nil
-}
 
 // lastGranule is the granule position of serial's last page.
 func (o *oggFile) lastGranule(serial uint32) (int64, error) {
@@ -422,8 +463,8 @@ func (o *oggFile) lastGranule(serial uint32) (int64, error) {
 func (o *oggFile) restart() {
 	o.pos, o.queue = 0, o.queue[:0]
 	for _, s := range o.streams {
-		s.skip, s.prevBlock, s.granule = len(s.headers), 0, oggNoGranule
-		s.pending, s.resync, s.skipThrough = s.pending[:0], false, -1
+		s.skip, s.prevBlock, s.last = len(s.headers), 0, oggNoGranule
+		s.pending, s.resync, s.skipThrough, s.resume = s.pending[:0], false, -1, math.MinInt64
 	}
 }
 
@@ -448,10 +489,10 @@ func (o *oggFile) next(selected []bool, _ []byte) (Packet, error) {
 	q := o.queue[0]
 	o.queue = o.queue[1:]
 	s := o.streams[q.track]
-	pts := ticksToTime(q.from-s.offset, s.rate)
+	pts := s.time(q.from)
 	return Packet{
-		Track: q.track, PTS: pts, Duration: ticksToTime(q.to-s.offset, s.rate) - pts,
-		Key: true, Data: o.arena[q.start:q.end],
+		Track: q.track, PTS: pts, Duration: s.time(q.to) - pts,
+		Key: q.key, Data: o.arena[q.start:q.end],
 	}, nil
 }
 
@@ -480,7 +521,7 @@ func (o *oggFile) readData(selected []bool) error {
 			s.skip--
 			return nil
 		}
-		if skipping {
+		if skipping || s.codec == oggTheora && theorahead.IsHeader(p) {
 			return nil
 		}
 		dur, err := s.packetSamples(p)
@@ -489,43 +530,46 @@ func (o *oggFile) readData(selected []bool) error {
 		}
 		start := len(o.arena)
 		o.arena = append(o.arena, p...)
-		o.queue = append(o.queue, oggPacket{track: i, start: start, end: len(o.arena), to: dur})
+		o.queue = append(o.queue, oggPacket{track: i, start: start, end: len(o.arena), to: dur, key: s.codec != oggTheora || theorahead.IsKeyframe(p)})
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	if o.granule == oggNoGranule {
+	position := s.position(o.granule)
+	if position == oggNoGranule {
 		return nil
 	}
 	if skipping {
-		s.granule, s.prevBlock = o.granule, 0
+		s.last, s.prevBlock = position, 0
 		return nil
 	}
-	s.time(o.queue, o.granule, o.flags&ogg.EOS != 0)
-	s.granule = o.granule
+	s.place(o.queue, position, o.flags&ogg.EOS != 0)
+	s.last = position
+	for len(o.queue) > 0 && o.queue[0].from < s.resume {
+		o.queue = o.queue[1:]
+	}
 	return nil
 }
 
-// time turns the durations queued in to into the packets' positions:
-// back from the page's granule position, where the last packet ends,
-// or, on the last page, which may end the stream early, on from the
-// page before's.
-func (s *oggStream) time(queue []oggPacket, granule int64, last bool) {
+// place turns the durations queued in to into the packets' positions:
+// back from the page's, where the last packet ends, or, on the last
+// page, which may end the stream early, on from the page before's.
+func (s *oggStream) place(queue []oggPacket, end int64, last bool) {
 	if len(queue) == 0 {
 		return
 	}
-	if last && s.granule != oggNoGranule {
-		at := s.granule
+	if last && s.last != oggNoGranule {
+		at := s.last
 		for i := range queue {
 			q := &queue[i]
 			q.from = at
 			at += q.to
-			q.to = max(min(at, granule), q.from)
+			q.to = max(min(at, end), q.from)
 		}
 		return
 	}
-	at := granule
+	at := end
 	for i := len(queue) - 1; i >= 0; i-- {
 		q := &queue[i]
 		q.from, q.to = at-q.to, at
@@ -559,12 +603,17 @@ func (s *oggStream) packetSamples(p []byte) (int64, error) {
 		}
 		s.prevBlock = block
 		return int64(n), nil
+	case oggTheora:
+		return 1, nil
 	}
 	return 0, nil
 }
 
-// buildIndex lists every page's offset, stream and granule position.
+// buildIndex lists every page's offset, stream and position, and the
+// Theora streams' keyframes.
 func (o *oggFile) buildIndex() error {
+	scans := make([]theoraScan, len(o.streams))
+	var lacing [oggMaxSegments]byte
 	for off := int64(0); off < o.src.size; {
 		h, err := o.src.view(off, ogg.HeaderSize)
 		if err != nil {
@@ -574,7 +623,8 @@ func (o *oggFile) buildIndex() error {
 			return fmt.Errorf("no Ogg page at offset %d: %w", off, ErrMalformed)
 		}
 		nseg := int(h[26])
-		page := oggPage{off: off, serial: binary.LittleEndian.Uint32(h[14:]), granule: intconv.Int64Bits(binary.LittleEndian.Uint64(h[6:]))}
+		granule := intconv.Int64Bits(binary.LittleEndian.Uint64(h[6:]))
+		page := oggPage{off: off, serial: binary.LittleEndian.Uint32(h[14:]), position: granule}
 		seg, err := o.src.view(off+ogg.HeaderSize, nseg)
 		if err != nil {
 			return fmt.Errorf("the Ogg page at offset %d: %w", off, err)
@@ -583,15 +633,75 @@ func (o *oggFile) buildIndex() error {
 		for _, l := range seg {
 			size += int64(l)
 		}
+		if i, s := o.stream(page.serial); s != nil {
+			page.position = s.position(granule)
+			if s.codec == oggTheora {
+				if err := scans[i].page(o.src, s, page, lacing[:copy(lacing[:], seg)]); err != nil {
+					return err
+				}
+			}
+		}
 		o.index = append(o.index, page)
 		off += size
 	}
 	return nil
 }
 
+// theoraScan finds a Theora stream's keyframes page by page, from the
+// first byte of each packet.
+type theoraScan struct {
+	// open is set while a packet goes on from the page before; frame and
+	// key say whether it is a frame and a keyframe, off the page it
+	// starts on.
+	open, frame, key bool
+	off              int64
+	// found are the keyframes the page completes, by the frame of the
+	// page they are.
+	found []oggKeyframe
+}
+
+func (t *theoraScan) page(src *source, s *oggStream, page oggPage, lacing []byte) error {
+	at := page.off + ogg.HeaderSize + int64(len(lacing))
+	t.found = t.found[:0]
+	frames := int64(0)
+	for i := 0; i < len(lacing); {
+		start := at
+		ends := false
+		for !ends && i < len(lacing) {
+			at += int64(lacing[i])
+			ends = lacing[i] < oggMaxSegments
+			i++
+		}
+		if !t.open {
+			first, err := src.view(start, int(min(at-start, 1)))
+			if err != nil {
+				return fmt.Errorf("the Ogg page at offset %d: %w", page.off, err)
+			}
+			t.frame, t.key, t.off = !theorahead.IsHeader(first), theorahead.IsKeyframe(first), page.off
+		}
+		t.open = !ends
+		if !ends || !t.frame {
+			continue
+		}
+		if t.key {
+			t.found = append(t.found, oggKeyframe{position: frames, off: t.off})
+		}
+		frames++
+	}
+	if page.position == oggNoGranule {
+		return nil
+	}
+	for _, k := range t.found {
+		k.position += page.position - frames
+		s.keyframes = append(s.keyframes, k)
+	}
+	return nil
+}
+
 // seek starts each selected stream after its last page that ends at
 // or before the time it is to resume from, the packets on that page
-// and the pages before dropped.
+// and the pages before dropped, and a Theora one at its last keyframe
+// presented by then.
 func (o *oggFile) seek(track int, at time.Duration, selected []bool) error {
 	if o.index == nil {
 		if err := o.buildIndex(); err != nil {
@@ -599,49 +709,63 @@ func (o *oggFile) seek(track int, at time.Duration, selected []bool) error {
 		}
 	}
 	o.restart()
-	start := int64(-1)
-	seekTo := func(s *oggStream, t time.Duration) (time.Duration, bool) {
-		target := intconv.Clamp[int64](timeToTicks(t, s.rate)) + s.offset
-		found, last := -1, -1
-		for i, p := range o.index {
-			if p.serial != s.serial || p.granule == oggNoGranule || p.granule <= s.offset {
-				continue
-			}
-			if p.granule <= target {
-				found = i
-			}
-			last = i
-		}
-		if found == last {
-			found = o.previousPage(s, last)
-		}
-		if found < 0 {
-			return 0, false
-		}
-		p := o.index[found]
-		s.skip, s.skipThrough = 0, p.off
-		if start < 0 || p.off < start {
-			start = p.off
-		}
-		return ticksToTime(p.granule-s.offset, s.rate), true
-	}
 	main := o.streams[track]
-	landed, ok := seekTo(main, at)
+	start, landed, ok := o.seekStream(main, at)
 	if !ok {
 		o.restart()
 		return nil
 	}
 	for i, s := range o.streams {
-		if i == track || !selected[i] {
+		if i == track || !selected[i] || s.codec == oggOther {
 			continue
 		}
-		if _, ok := seekTo(s, landed-s.info.SeekPreRoll); !ok {
-			o.restart()
-			return nil
+		off, _, ok := o.seekStream(s, landed-s.info.SeekPreRoll)
+		if !ok {
+			if main.codec != oggTheora {
+				o.restart()
+				return nil
+			}
+			off = 0
 		}
+		start = min(start, off)
 	}
 	o.pos = start
 	return nil
+}
+
+// seekStream readies s to resume at t, and returns the offset to read it
+// from and the time it resumes at; ok is false for a stream to be read
+// from its start.
+func (o *oggFile) seekStream(s *oggStream, t time.Duration) (off int64, landed time.Duration, ok bool) {
+	if s.codec == oggTheora {
+		i := sort.Search(len(s.keyframes), func(i int) bool { return s.time(s.keyframes[i].position) > t }) - 1
+		if i < 0 {
+			return 0, 0, false
+		}
+		k := s.keyframes[i]
+		s.skip, s.skipThrough, s.resume = 0, k.off-1, k.position
+		return k.off, s.time(k.position), true
+	}
+	target := intconv.Clamp[int64](timeToTicks(t, s.rate)) + s.offset
+	found, last := -1, -1
+	for i, p := range o.index {
+		if p.serial != s.serial || p.position == oggNoGranule || p.position <= s.offset {
+			continue
+		}
+		if p.position <= target {
+			found = i
+		}
+		last = i
+	}
+	if found == last {
+		found = o.previousPage(s, last)
+	}
+	if found < 0 {
+		return 0, 0, false
+	}
+	p := o.index[found]
+	s.skip, s.skipThrough = 0, p.off
+	return p.off, s.time(p.position), true
 }
 
 // previousPage is the index of the page of stream s before the one at
@@ -649,7 +773,7 @@ func (o *oggFile) seek(track int, at time.Duration, selected []bool) error {
 // none.
 func (o *oggFile) previousPage(s *oggStream, i int) int {
 	for i--; i >= 0; i-- {
-		if p := o.index[i]; p.serial == s.serial && p.granule != oggNoGranule && p.granule > s.offset {
+		if p := o.index[i]; p.serial == s.serial && p.position != oggNoGranule && p.position > s.offset {
 			return i
 		}
 	}
@@ -657,3 +781,23 @@ func (o *oggFile) previousPage(s *oggStream, i int) int {
 }
 
 func (o *oggFile) metadata() *metadata { return &o.meta }
+
+// theoraTrack is the track of a Theora stream.
+func theoraTrack(index int, info theorahead.Info) Track {
+	t := Track{Index: index, Kind: Video, Codec: Theora, CodecName: "theora", Width: info.Width, Height: info.Height}
+	if info.AspectNum > 0 && info.AspectDen > 0 {
+		x, y := uint64(info.Width)*uint64(info.AspectNum), uint64(info.Height)*uint64(info.AspectDen) //nolint:gosec // a picture's size is positive
+		g := gcd(x, y)
+		t.AspectX, t.AspectY = int(x/g), int(y/g) //nolint:gosec // at most 48 bits
+	}
+	// The codes of ISO/IEC 23091-2 for the colour spaces of the Theora I
+	// specification's section 4.3: both take BT.709's transfer function
+	// and BT.601's matrix.
+	switch info.ColorSpace {
+	case theorahead.Color470M:
+		t.ColorPrimaries, t.TransferCharacteristics, t.MatrixCoefficients = 4, 1, 6
+	case theorahead.Color470BG:
+		t.ColorPrimaries, t.TransferCharacteristics, t.MatrixCoefficients = 5, 1, 5
+	}
+	return t
+}

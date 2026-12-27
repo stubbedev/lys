@@ -1,16 +1,39 @@
 package demux
 
-import "fmt"
+import (
+	"fmt"
 
-// XiphHeaders splits a Vorbis track's Config, Xiph-laced as Matroska
-// stores CodecPrivate, into its identification, comment and setup
-// headers.
+	"github.com/stubbedev/lys/lib/intconv"
+)
+
+// xiphHeaders is how many header packets lead a Vorbis or Theora stream.
+const xiphHeaders = 3
+
+// laceXiphHeaders joins the headers into the Config XiphHeaders splits.
+func laceXiphHeaders(headers [xiphHeaders][]byte) []byte {
+	cfg := []byte{xiphHeaders - 1}
+	for _, h := range headers[:xiphHeaders-1] {
+		n := len(h)
+		for ; n >= 0xff; n -= 0xff {
+			cfg = append(cfg, 0xff)
+		}
+		cfg = append(cfg, intconv.Must[byte](n))
+	}
+	for _, h := range headers {
+		cfg = append(cfg, h...)
+	}
+	return cfg
+}
+
+// XiphHeaders splits a Vorbis or Theora track's Config, Xiph-laced as
+// Matroska stores CodecPrivate, into its identification, comment and
+// setup headers.
 func XiphHeaders(config []byte) (id, comment, setup []byte, err error) {
-	if len(config) == 0 || config[0] != 2 {
+	if len(config) == 0 || config[0] != xiphHeaders-1 {
 		return nil, nil, nil, fmt.Errorf("demux: Xiph-laced headers: count byte of %d bytes, want 2 (three headers): %w", len(config), ErrMalformed)
 	}
 	p := 1
-	var sizes [2]int
+	var sizes [xiphHeaders - 1]int
 	for i := range sizes {
 		for {
 			if p >= len(config) {
