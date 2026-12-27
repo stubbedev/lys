@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -257,6 +258,37 @@ func TestActivationsWaitForTheAnnouncementNotTheProperty(t *testing.T) {
 	fake.AnnounceProperty(t, own, "Active", true)
 	if err := waittest.For(t, done, "Wait to see the session announced active"); err != nil {
 		t.Fatalf("Wait = %v", err)
+	}
+}
+
+// systemd-logind 257 and earlier, Debian 13's among them, grant a session in
+// the foreground the seat's devices before it starts, and never announce it
+// active; one in the background they announce as it comes forward.
+func TestActivationsTakeTheWordOfALogindThatAnnouncesNoStart(t *testing.T) {
+	t.Parallel()
+	fake, m := manager(t, logindtest.Config{Own: own, Before258: true})
+	a := activations(t, m)
+	if err := a.Wait(t.Context(), own); err != nil {
+		t.Fatalf("Wait for a session active from its start = %v", err)
+	}
+	fake.SetActive(t, own, false)
+	done := make(chan error, 1)
+	go func() { done <- a.Wait(t.Context(), own) }()
+	fake.SetActive(t, own, true)
+	if err := waittest.For(t, done, "Wait to see the session come forward"); err != nil {
+		t.Fatalf("Wait = %v", err)
+	}
+}
+
+func TestActivationsWaitOutABackgroundSessionOfALogindThatAnnouncesNoStart(t *testing.T) {
+	t.Parallel()
+	fake, m := manager(t, logindtest.Config{Own: own, Before258: true})
+	a := activations(t, m)
+	fake.SetActive(t, own, false)
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if err := a.Wait(ctx, own); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Wait for a session in the background = %v, want its context's end", err)
 	}
 }
 

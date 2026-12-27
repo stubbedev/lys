@@ -354,11 +354,14 @@ func (s Session) WaitLocked(ctx context.Context) error {
 // Activations follows logind announcing sessions active, from before
 // the session it is asked about exists. Reading a session's Active
 // answers true as soon as logind has made it the seat's foreground
-// session, before udev has granted it the seat's devices; logind
-// announces Active turning true only once udev has. A session that is
+// session, which from systemd 258 on is before udev has granted it the
+// seat's devices; logind announces Active turning true only once udev has.
+// An older logind grants them before the session starts, and announces
+// Active only of one that comes to the foreground later. A session that is
 // about to be opened is waited on by watching its activations first:
 // logind may announce it before the session's opener hears of it.
 type Activations struct {
+	m      Manager
 	watch  *Watch
 	mu     sync.Mutex
 	active map[dbus.ObjectPath]bool
@@ -373,7 +376,7 @@ func (m Manager) WatchActivations(ctx context.Context) (*Activations, error) {
 	if m.obj.conn == nil {
 		return nil, fmt.Errorf("logind: watch session activations: %w", errZeroHandle)
 	}
-	a := &Activations{active: map[dbus.ObjectPath]bool{}, moved: make(chan struct{}, 1), unread: make(chan error, 1)}
+	a := &Activations{m: m, active: map[dbus.ObjectPath]bool{}, moved: make(chan struct{}, 1), unread: make(chan error, 1)}
 	signals, err := dbusx.WatchSignals(ctx, m.obj.conn, dbusx.FromOwner(BusName),
 		func(err error) { a.report(fmt.Errorf("logind: %w", err)) },
 		dbusx.OnUnder(dbusx.PropertiesChanged, sessionNamespace, func(path dbus.ObjectPath, c dbusx.ChangedProperties, _ dbus.Sequence) error {
@@ -419,12 +422,26 @@ func (a *Activations) announcedActive(path dbus.ObjectPath) bool {
 }
 
 // Wait returns once the last Active logind announced for session id,
-// since the watch began, is true: the session is in the foreground of
+// since the watch began, is true, or the session is active and logind is one
+// that does not announce it: the session is in the foreground of
 // its seat and holds the seat's devices. It returns with ctx's error
 // when ctx ends first, and with the failure to read an announcement
 // that may have been the session's.
 func (a *Activations) Wait(ctx context.Context, id SessionID) error {
 	path := SessionPath(id)
+	if a.announcedActive(path) {
+		return nil
+	}
+	s := a.m.session(path)
+	announced, err := s.announcesFirstActive(ctx)
+	if err != nil {
+		return err
+	}
+	if !announced {
+		if active, err := s.Active(ctx); err != nil || active {
+			return err
+		}
+	}
 	for !a.announcedActive(path) {
 		select {
 		case <-a.moved:

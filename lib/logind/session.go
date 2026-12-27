@@ -35,6 +35,20 @@ func (s Session) Active(ctx context.Context) (bool, error) {
 	return active, err
 }
 
+// announcesFirstActive reports whether logind announces a session active
+// that is in the foreground of its seat as it starts. From systemd 258 on it
+// does, once udev has granted the session the seat's devices. Before, it
+// grants them itself ahead of the session's start and announces nothing.
+// LeaderPIDFDId, which came with 258 too, tells the running logind apart.
+func (s Session) announcesFirstActive(ctx context.Context) (bool, error) {
+	var id uint64
+	err := s.obj.property(ctx, SessionInterface, "LeaderPIDFDId", &id)
+	if refused, ok := errors.AsType[dbus.Error](err); ok && refused.Name == dbusx.NameUnknownProperty {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // SessionState is a session's State: online in the background of its
 // seat, active in the foreground, closing once it is ending.
 type SessionState string

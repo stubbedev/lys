@@ -50,6 +50,9 @@ type Config struct {
 	Own     logind.SessionID
 	Display logind.SessionID
 	Can     map[string]string
+	// Before258 has the fake lack what systemd 258 added to a session,
+	// as the logind of Debian 13 does.
+	Before258 bool
 }
 
 // Event is one entry of the fake's timeline.
@@ -111,6 +114,8 @@ type Logind struct {
 	can   map[string]string
 	conn  *dbus.Conn
 	reads *dbus.Lane
+
+	before258 bool
 
 	mu         sync.Mutex
 	own        logind.SessionID
@@ -202,7 +207,7 @@ func StartUnit(t testing.TB, cfg Config) *Logind {
 func Serve(t testing.TB, bus *dbustest.Bus, cfg Config) *Logind {
 	t.Helper()
 	conn := bus.Conn(t)
-	l := &Logind{Bus: bus, can: cfg.Can, own: cfg.Own, displayed: cfg.Display, conn: conn, sessions: map[logind.SessionID]*session{}, refusals: map[string]*dbus.Error{}, challenges: map[string]chan Prompt{}, ended: make(chan struct{})}
+	l := &Logind{Bus: bus, can: cfg.Can, before258: cfg.Before258, own: cfg.Own, displayed: cfg.Display, conn: conn, sessions: map[logind.SessionID]*session{}, refusals: map[string]*dbus.Error{}, challenges: map[string]chan Prompt{}, ended: make(chan struct{})}
 	l.reads = dbusx.PropertyReads(conn)
 	t.Cleanup(l.hooks.wait)
 	t.Cleanup(func() { close(l.ended) })
@@ -240,18 +245,22 @@ func Serve(t testing.TB, bus *dbustest.Bus, cfg Config) *Logind {
 }
 
 func (l *Logind) export(path dbus.ObjectPath, s *session) error {
+	properties := dbusx.Getters{
+		"Id":         func() any { return string(s.id) },
+		"Active":     func() any { return l.state(func() bool { return s.active }) },
+		"State":      func() any { return string(l.sessionState(s)) },
+		"LockedHint": func() any { return l.state(func() bool { return s.locked }) },
+		"IdleHint":   func() any { return l.state(func() bool { return s.idle }) },
+		"Seat":       func() any { return objectRef{ID: string(Seat), Path: SeatPath} },
+	}
+	if !l.before258 {
+		properties["LeaderPIDFDId"] = func() any { return uint64(1) }
+	}
 	unexport, err := dbusx.Export(l.conn, path, dbusx.Interface{
-		Name:    logind.SessionInterface,
-		Methods: sessionObject{l, s},
-		Properties: dbusx.Getters{
-			"Id":         func() any { return string(s.id) },
-			"Active":     func() any { return l.state(func() bool { return s.active }) },
-			"State":      func() any { return string(l.sessionState(s)) },
-			"LockedHint": func() any { return l.state(func() bool { return s.locked }) },
-			"IdleHint":   func() any { return l.state(func() bool { return s.idle }) },
-			"Seat":       func() any { return objectRef{ID: string(Seat), Path: SeatPath} },
-		},
-		Signals: []dbusx.SignalDecl{logind.Lock, logind.Unlock, logind.PauseDevice, logind.ResumeDevice},
+		Name:       logind.SessionInterface,
+		Methods:    sessionObject{l, s},
+		Properties: properties,
+		Signals:    []dbusx.SignalDecl{logind.Lock, logind.Unlock, logind.PauseDevice, logind.ResumeDevice},
 	})
 	if err != nil {
 		return fmt.Errorf("export %s: %w", path, err)
