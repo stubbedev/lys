@@ -598,6 +598,8 @@ func mp4Codec(kind Kind, sampleEntry string) Codec {
 			return FLAC
 		case ".mp3":
 			return MP3
+		case ".mp1", ".mp2":
+			return MP2
 		case "alac":
 			return ALAC
 		case "ac-3":
@@ -642,9 +644,19 @@ func mp4VideoCodec(sampleEntry string) Codec {
 		return H263
 	case "dvc ", "dvcp", "dvpn", "dvpp", "dv5n", "dv5p", "dvh2", "dvh3", "dvh5", "dvh6", "dvhp", "dvhq":
 		return DV
+	case "m1v ", "mpg1", "m2v1", "mp2v", "mpg2":
+		return MPEG2
+	}
+	if len(sampleEntry) == 4 && slices.Contains(mpeg2Families, sampleEntry[:3]) {
+		return MPEG2
 	}
 	return Unknown
 }
+
+// mpeg2Families are the QuickTime sample entries of camcorders' MPEG-2 but
+// for the last letter, which names the size and rate: HDV, XDCAM HD,
+// XDCAM HD422 and IMX.
+var mpeg2Families = []string{"hdv", "xdv", "xd5", "mx3", "mx4", "mx5"}
 
 const (
 	visualEntryBytes = 78
@@ -1144,6 +1156,20 @@ func mp4ObjectTypeCodec(oti uint8) Codec {
 	return Unknown
 }
 
+// mp4VisualObjectCodec is the codec of an mp4v sample entry, by its object
+// type.
+func mp4VisualObjectCodec(oti uint8) Codec {
+	switch oti {
+	case 0x20:
+		return MPEG4
+	case 0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x6a:
+		return MPEG2
+	case 0x6c:
+		return MJPEG
+	}
+	return Unknown
+}
+
 func (t *mp4Track) parseESDS(b []byte) error {
 	f := fields{b: b}
 	f.skip(4)
@@ -1174,6 +1200,9 @@ func (t *mp4Track) parseESDS(b []byte) error {
 		return fmt.Errorf("esds: decoder config of %d bytes: %w", len(dc), ErrMalformed)
 	}
 	if t.info.Codec == MPEG4 {
+		if codec := mp4VisualObjectCodec(oti); codec != MPEG4 {
+			t.info.Codec, t.info.CodecName = codec, fmt.Sprintf("mp4v.%02x", oti)
+		}
 		if len(d.b) > 0 {
 			if tag, info := descriptor(&d); !d.short && tag == tagDecoderInfo {
 				t.info.Config = info

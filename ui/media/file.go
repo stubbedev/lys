@@ -13,7 +13,7 @@ import (
 )
 
 // soundCodecs are the audio codecs OpenFile decodes.
-var soundCodecs = []demux.Codec{demux.AAC, demux.Opus, demux.Vorbis, demux.FLAC, demux.MP3, demux.ALAC, demux.PCM, demux.AMR, demux.AC3, demux.EAC3}
+var soundCodecs = []demux.Codec{demux.AAC, demux.Opus, demux.Vorbis, demux.FLAC, demux.MP3, demux.MP2, demux.ALAC, demux.PCM, demux.AMR, demux.AC3, demux.EAC3}
 
 // y4mMagic opens a YUV4MPEG2 stream.
 const y4mMagic = "YUV4MPEG2 "
@@ -23,10 +23,11 @@ const y4mMagic = "YUV4MPEG2 "
 // MP4, Matroska/WebM, Ogg, native FLAC, MPEG audio (MP3), WAV, AIFF,
 // CAF, AVI or raw DV. Its first video track decodes on the GPU of the
 // Video showing it (a TextureSource), but for the codecs no GPU decodes,
-// Apple ProRes, Motion JPEG, DV, VP8, Theora, MPEG-4 Part 2, H.263 and
+// Apple ProRes, Motion JPEG, DV, VP8, Theora, MPEG-1, MPEG-2, MPEG-4
+// Part 2, H.263 and
 // QuickTime's PNG, Animation and uncompressed video, which decode in Go
 // to RGBA (a FrameSource and Seeker), and its first sound track in
-// AAC-LC, Opus, Vorbis, FLAC, MP3, AC-3,
+// AAC-LC, Opus, Vorbis, FLAC, MP3, MP2, AC-3,
 // E-AC-3, Apple Lossless or uncompressed PCM, μ-law or A-law decodes
 // in Go, so the source is Audible when the file's sound plays. A file
 // of sound alone plays with its cover art for a picture, a neutral

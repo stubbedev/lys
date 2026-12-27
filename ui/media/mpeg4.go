@@ -36,6 +36,15 @@ func (h *timeHeap) Pop() any {
 	return x
 }
 
+// next takes the earliest time, zero when none is left.
+func (h *timeHeap) next() time.Duration {
+	if len(*h) == 0 {
+		return 0
+	}
+	t, _ := heap.Pop(h).(time.Duration)
+	return t
+}
+
 // mpeg4Decoder is an MPEG-4 Part 2 or H.263 decoder whose pictures take the
 // times of the packets, which the decoder itself does not see.
 type mpeg4Decoder struct {
@@ -85,9 +94,7 @@ func (d *mpeg4Decoder) Decode(packet []byte, pts time.Duration) ([]*yuv.Picture,
 		heap.Push(&d.times, pts)
 	}
 	for range dropped - droppedBefore {
-		if len(d.times) > 0 {
-			heap.Pop(&d.times)
-		}
+		d.times.next()
 	}
 	if err != nil {
 		return nil, err
@@ -107,13 +114,9 @@ func (d *mpeg4Decoder) Reset() {
 func (d *mpeg4Decoder) timed(pics []*mpeg4.Picture) []*yuv.Picture {
 	d.pictures, d.out = d.pictures[:0], d.out[:0]
 	for _, p := range pics {
-		var pts time.Duration
-		if len(d.times) > 0 {
-			pts, _ = heap.Pop(&d.times).(time.Duration)
-		}
 		d.pictures = append(d.pictures, yuv.Picture{
 			Width: p.Width, Height: p.Height, Y: p.Y, Cb: p.Cb, Cr: p.Cr,
-			StrideY: p.StrideY, StrideC: p.StrideC, ChromaX: 1, ChromaY: 1, PTS: pts,
+			StrideY: p.StrideY, StrideC: p.StrideC, ChromaX: 1, ChromaY: 1, PTS: d.times.next(),
 		})
 	}
 	for i := range d.pictures {

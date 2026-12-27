@@ -24,13 +24,16 @@ const (
 // long block windows by block type (2, short, unused) and the short
 // window, and the bands of mixed blocks: minimp3's, but at 8 kHz six
 // long bands of 72 values, as the transform splits it, and the short
-// bands above them.
+// bands above them; and the scale factors of Layers I and II, 11172-3
+// Table 3-B.1.
 type tables struct {
 	mixed   [len(scfMixed)][len(scfMixed[0])]uint8
 	pow43   [maxQuant + 1]float32
 	quarter [maxQuarterStep - minQuarterStep + 1]float32
 	windows [4][36]float32
 	short   [12]float32
+	// scaleFactors is 2^(1-i/3) for scale factor i.
+	scaleFactors [1 << scaleFactorBits]float32
 }
 
 var shared struct {
@@ -57,6 +60,9 @@ func newTables() *tables {
 	}
 	for i := range t.quarter {
 		t.quarter[i] = float32(gomath.Exp2(0.25 * float64(i+minQuarterStep)))
+	}
+	for i := range t.scaleFactors {
+		t.scaleFactors[i] = float32(gomath.Exp2(1 - float64(i)/3))
 	}
 	for i := range 36 {
 		t.windows[0][i] = sine(i, 36)

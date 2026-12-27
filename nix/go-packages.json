@@ -8559,6 +8559,7 @@
       "errors",
       "fmt",
       "math",
+      "math/bits",
       "slices",
       "sync"
     ],
@@ -8572,6 +8573,7 @@
       "io",
       "math/rand/v2",
       "os",
+      "os/exec",
       "path/filepath",
       "testing",
       "time"
@@ -8594,6 +8596,35 @@
       "strings"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/media/mpeg2": {
+    "imports": [
+      "lib/media/internal/msb",
+      "lib/media/yuv"
+    ],
+    "external": [
+      "bytes",
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "math/bits",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "compress/gzip",
+      "io",
+      "math",
+      "math/rand/v2",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "slices",
       "testing"
     ]
   },
@@ -23912,6 +23943,7 @@
       "lib/media/lpcm",
       "lib/media/mjpeg",
       "lib/media/mp3",
+      "lib/media/mpeg2",
       "lib/media/opus",
       "lib/media/prores",
       "lib/media/theora",

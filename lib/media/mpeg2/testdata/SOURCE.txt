@@ -1,0 +1,36 @@
+Each X.m2v is an MPEG video elementary stream and X.yuv.gz FFmpeg 9.0.2's
+decode of it, planar, by its floating point inverse DCT:
+
+  ffmpeg -idct faani -f mpegvideo -i X.m2v -fps_mode passthrough -f rawvideo - | gzip -9n
+
+Four are FFmpeg 9.0.2's encodes of its synthetic source,
+
+  ffmpeg -f lavfi -i $SRC -bitexact -bf 2 -q:v 3 $OPTS X.m2v
+
+  mpeg1           SRC='testsrc2=s=60x44:r=25'
+                  OPTS='-frames:v 9 -c:v mpeg1video -aspect 4:3 -g 6 -f mpeg1video'
+  progressive     SRC='testsrc2=s=60x44:r=24000/1001'
+                  OPTS='-frames:v 9 -c:v mpeg2video -aspect 4:3 -g 6 -intra_vlc 1
+                  -non_linear_quant 1 -qmax 28 -dc 10 -intra_matrix $INTRA
+                  -inter_matrix $INTER -f mpeg2video'
+                  where weight i of INTRA is 8+i/2 and of INTER 12+i/3,
+                  rounded down
+  interlaced      SRC='testsrc2=s=64x64:r=50,tinterlace=interleave_top,
+                  setfield=tff,setparams=color_primaries=bt709:
+                  color_trc=bt709:colorspace=bt709'
+                  OPTS='-frames:v 5 -c:v mpeg2video -aspect 16:9
+                  -flags +ildct+ilme -alternate_scan 1 -g 12
+                  -seq_disp_ext always -f mpeg2video'
+  interlaced-422  SRC='testsrc2=s=64x64:r=60000/1001,
+                  tinterlace=interleave_bottom,setfield=bff'
+                  OPTS='-frames:v 5 -c:v mpeg2video -pix_fmt yuv422p
+                  -aspect 1:1 -flags +ildct+ilme -g 12 -f mpeg2video'
+
+FFmpeg's encoder writes neither field pictures nor 16x8 and dual prime
+prediction, so fields-tff, fields-bff-422, frames-tff, frames-bff-422 and
+mpeg1-fullpel are written by the streamWriter of writer_test.go, their
+macroblocks chosen at random, which
+TestTheSyntheticFixturesAreWhatTheWriterWrites checks them against;
+LYS_MPEG2_REWRITE=1 rewrites them with their references.
+
+fuzz/FuzzDecode holds the inputs fuzzing found to break the decoder.

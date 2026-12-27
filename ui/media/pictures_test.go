@@ -16,7 +16,8 @@ import (
 
 // pictureClips are files of 186x138 test pattern at 25 fps under a tone, in
 // each codec a pictureDecoder decodes, md5 the hash of the frames ffmpeg
-// decodes them to:
+// decodes them to, empty for MPEG-1 and MPEG-2, whose standard leaves the
+// last bit to the decoder and whose tests are in lib/media/mpeg2:
 //
 //	ffmpeg -i clip -map 0:v -pix_fmt yuv420p -f rawvideo - | md5sum
 //
@@ -31,6 +32,12 @@ var pictureClips = []struct {
 	frames int
 	md5    string
 }{
+	// -c:v mpeg1video -q:v 24 -bf 2 -g 15 -c:a mp2 -b:a 48k -ac 1
+	{"mpeg1-mp2.mkv", demux.MPEG2, 30, ""},
+	// -c:v mpeg2video -q:v 24 -bf 2 -g 15 -c:a mp2 -b:a 48k -ac 1
+	{"mpeg2-mp2.avi", demux.MPEG2, 30, ""},
+	{"mpeg2-mp2.mkv", demux.MPEG2, 30, ""},
+	{"mpeg2-mp2.mp4", demux.MPEG2, 30, ""},
 	// -c:v libtheora -q:v 3 -g 15 -c:a libvorbis -q:a 0 -ac 1
 	{"theora-vorbis.ogv", demux.Theora, 30, "93c3479188a6872a28dc13e8c5276e8d"},
 	// theora-vorbis.ogv, -c copy -avoid_negative_ts disabled
@@ -110,7 +117,7 @@ func TestPicturesDecodeAsFFmpegDecodesThem(t *testing.T) {
 				count(pics)
 			}
 			count(dec.Flush())
-			if got := hex.EncodeToString(hash.Sum(nil)); frames != c.frames || got != c.md5 {
+			if got := hex.EncodeToString(hash.Sum(nil)); frames != c.frames || c.md5 != "" && got != c.md5 {
 				t.Errorf("%d pictures hashing to %s, want %d to %s", frames, got, c.frames, c.md5)
 			}
 		})
@@ -183,5 +190,27 @@ func TestADamagedPacketIsAnErrorAndNoPanic(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAnUnnamedMatrixIsBT709InHighDefinitionMPEG2Alone(t *testing.T) {
+	for _, c := range []struct {
+		codec         demux.Codec
+		width, height int
+		named, want   uint16
+	}{
+		{demux.MPEG2, 720, 576, 0, 0},
+		{demux.MPEG2, 1280, 720, 0, matrixBT709},
+		{demux.MPEG2, 1920, 1080, matrixUnspecified, matrixBT709},
+		{demux.MPEG2, 1920, 1080, 6, 6},
+		{demux.VP8, 1920, 1080, 0, 0},
+	} {
+		codec, ok := pictureCodecOf(c.codec)
+		if !ok {
+			t.Fatalf("no decoder for %v", c.codec)
+		}
+		if got := codec.matrixOf(demux.Track{Width: c.width, Height: c.height, MatrixCoefficients: c.named}); got != c.want {
+			t.Errorf("%v at %dx%d naming matrix %d converts by %d, want %d", c.codec, c.width, c.height, c.named, got, c.want)
+		}
 	}
 }

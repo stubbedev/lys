@@ -1,12 +1,13 @@
-// Package mp3 decodes MPEG-1, MPEG-2 and MPEG-2.5 Layer III (MP3)
-// frames to interleaved signed 16-bit PCM, in pure Go, for a container
-// that carries the frames: an MPEG audio file, Matroska or MP4. Mono,
-// stereo, dual channel and joint stereo (mid/side and intensity) decode,
-// with long, short and mixed blocks and the bit reservoir that lets a
-// frame's data begin in the frames before it. The output is within an
-// LSB or two of FFmpeg's decoder, which is what conformance asks of an
-// MP3 decoder; it carries the 529 samples of delay the standard's
-// synthesis adds, as a container's timestamps expect.
+// Package mp3 decodes MPEG-1, MPEG-2 and MPEG-2.5 audio frames of Layer
+// III (MP3) and of Layers I and II (MP2) to interleaved signed 16-bit
+// PCM, in pure Go, for a container that carries the frames: an MPEG audio
+// file, Matroska, MP4 or an MPEG stream. Mono, stereo, dual channel and
+// joint stereo (mid/side and intensity) decode, and in Layer III long,
+// short and mixed blocks and the bit reservoir that lets a frame's data
+// begin in the frames before it. The output is within an LSB or two of
+// FFmpeg's decoder, which is what conformance asks of a decoder; it
+// carries the delay the standard's synthesis adds, in Layer III 529
+// samples, as a container's timestamps expect.
 //
 //	d, err := mp3.NewDecoder(track.SampleRate, track.Channels)
 //	pcm, err = d.Decode(pcm[:0], packet.Data)
@@ -23,17 +24,15 @@ import (
 
 //go:generate go run ./internal/genminimp3 -in minimp3.h -out tables_gen.go
 
-var (
-	// ErrInvalidFrame is a frame that breaks the format or the
-	// stream's parameters; Decode's errors wrap it with what was wrong.
-	ErrInvalidFrame = errors.New("invalid MP3 frame")
-	// ErrUnsupported is MPEG audio that is not Layer III.
-	ErrUnsupported = errors.New("unsupported MPEG audio")
-)
+// ErrInvalidFrame is a frame that breaks the format or the stream's
+// parameters; Decode's errors wrap it with what was wrong.
+var ErrInvalidFrame = errors.New("invalid MPEG audio frame")
 
 const (
 	granuleSize = 576
 	subbands    = 32
+	// maxSlots is the time slots of subband samples a granule has.
+	maxSlots    = granuleSize / subbands
 	maxChannels = 2
 	// maxReservoir is how far back main_data_begin can point.
 	maxReservoir = 511
@@ -46,8 +45,8 @@ const (
 	crcSize  = 2
 )
 
-// Decoder decodes one stream's frames in order: a frame's data may
-// begin in the frames before it, and its output overlaps theirs. It
+// Decoder decodes one stream's frames in order: a Layer III frame's data
+// may begin in the frames before it, and its output overlaps theirs. It
 // belongs to one goroutine.
 type Decoder struct {
 	rate, channels int
@@ -70,7 +69,8 @@ type Decoder struct {
 	// which the next granule's first half adds to.
 	overlap [maxChannels][18 * subbands]float32
 	qmf     [15 * 2 * subbands]float32
-	syn     [(18 + 15) * 2 * subbands]float32
+	syn     [(maxSlots + 15) * 2 * subbands]float32
+	frame12 layer12Frame
 }
 
 // NewDecoder makes a decoder of a stream at one of the nine rates of
@@ -94,7 +94,7 @@ func (d *Decoder) Channels() int { return d.channels }
 
 // Reset forgets the frames decoded so far, for decoding from a frame
 // that does not follow the last one: their reservoir, overlap and
-// synthesis history. A frame whose main data begins in frames before
+// synthesis history. A Layer III frame whose main data begins in frames before
 // the reset decodes as silence.
 func (d *Decoder) Reset() {
 	d.reserved = 0
@@ -103,8 +103,8 @@ func (d *Decoder) Reset() {
 }
 
 // Decode decodes the whole frames of packet and appends their
-// interleaved signed 16-bit samples to dst: 1152 per channel a frame in
-// MPEG-1, 576 in MPEG-2 and 2.5. After an error dst is as passed.
+// interleaved signed 16-bit samples to dst: 1152 per channel a frame, but
+// 576 in Layer III of MPEG-2 and 2.5 and 384 in Layer I. After an error dst is as passed.
 func (d *Decoder) Decode(dst []int16, packet []byte) ([]int16, error) {
 	at := len(dst)
 	if len(packet) == 0 {
@@ -132,7 +132,7 @@ func invalid(why string, args ...any) error {
 	return fmt.Errorf("%s: %w", fmt.Sprintf(why, args...), ErrInvalidFrame)
 }
 
-// frameMode is what a frame's header says of how its channels code.
+// frameMode is what a Layer III frame's header says of how its channels code.
 type frameMode struct {
 	mpeg1, midSide, intensity bool
 	channels                  int
@@ -140,22 +140,27 @@ type frameMode struct {
 
 func (d *Decoder) decodeFrame(dst []int16, h mpa.Header, frame []byte) ([]int16, error) {
 	switch {
-	case h.Layer != 3:
-		return dst, fmt.Errorf("%s: %w", h.Name(), ErrUnsupported)
 	case h.SampleRate != d.rate:
 		return dst, invalid("%d Hz in a %d Hz stream", h.SampleRate, d.rate)
 	case h.Channels() != d.channels:
 		return dst, invalid("%d channels in a %d-channel stream", h.Channels(), d.channels)
 	}
+	body := frame[mpa.HeaderSize:]
+	if h.Protected {
+		body = body[crcSize:]
+	}
+	if h.Layer != 3 {
+		return d.decodeLayer12(dst, h, body)
+	}
+	return d.decodeLayer3(dst, h, body)
+}
+
+func (d *Decoder) decodeLayer3(dst []int16, h mpa.Header, body []byte) ([]int16, error) {
 	m := frameMode{
 		mpeg1:     h.Version == mpa.MPEG1,
 		midSide:   h.Mode == mpa.JointStereo && h.ModeExt&2 != 0,
 		intensity: h.Mode == mpa.JointStereo && h.ModeExt&1 != 0,
 		channels:  d.channels,
-	}
-	body := frame[mpa.HeaderSize:]
-	if h.Protected {
-		body = body[crcSize:]
 	}
 	side := h.SideInfoSize()
 	if len(body) < side {
@@ -190,7 +195,7 @@ func (d *Decoder) decodeFrame(dst []int16, h mpa.Header, frame []byte) ([]int16,
 		for ch := range d.channels {
 			d.hybrid(ch, &gr[ch])
 		}
-		d.synthesize(dst[at+g*granuleSize*d.channels:])
+		d.synthesize(dst[at+g*granuleSize*d.channels:], maxSlots)
 	}
 	d.keepReservoir(main, (pos+7)/8)
 	return dst, nil

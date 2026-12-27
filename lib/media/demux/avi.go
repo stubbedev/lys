@@ -37,6 +37,8 @@ func aviCodec(fourcc string) (Codec, bool) {
 		return MJPEG, true
 	case "dvsd", "DVSD", "dv25", "DV25", "dv50", "DV50", "CDVC", "cdvc", "dvh1", "DVH1":
 		return DV, true
+	case "mpg1", "MPG1", "mpg2", "MPG2", "mpeg", "MPEG":
+		return MPEG2, true
 	}
 	return Unknown, false
 }
@@ -262,8 +264,11 @@ func (f *aviFile) readStream(strl riffChunk) (*aviStream, error) {
 			return nil, err
 		}
 		s.track = Track{Kind: Audio, Codec: Unknown, CodecName: fmt.Sprintf("WAVE format 0x%04x", w.tag), SampleRate: w.rate, Channels: w.channels, Speakers: w.speakers}
-		if w.tag == aviMP3 {
+		switch w.tag {
+		case aviMP3:
 			s.track.Codec, s.mpeg = MP3, &mpegStream{}
+		case aviMP2:
+			s.track.Codec, s.mpeg = MP2, &mpegStream{}
 		}
 		if sample := w.sample(); sample.Valid() {
 			if err := checkPCMLayout(w.rate, w.channels); err != nil {

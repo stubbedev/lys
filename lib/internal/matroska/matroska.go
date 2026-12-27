@@ -112,4 +112,8 @@ const (
 	CodecProRes = "V_PRORES"
 	CodecMJPEG  = "V_MJPEG"
 	CodecTheora = "V_THEORA"
+	CodecMPEG1  = "V_MPEG1"
+	CodecMPEG2  = "V_MPEG2"
+	CodecMP2    = "A_MPEG/L2"
+	CodecMP1    = "A_MPEG/L1"
 )

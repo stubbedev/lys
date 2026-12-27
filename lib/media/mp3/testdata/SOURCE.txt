@@ -35,4 +35,24 @@ synthStream in writer_test.go, which TestTheSyntheticFixturesAreWhatTheWriterWri
 checks them against; LYS_MP3_REWRITE=1 rewrites them, and their .pcm is then
 FFmpeg's decode again as above.
 
+The layer*.mp2 files are frames of Layers I and II. FFmpeg 9.0.2 encoded
+
+  ST="aevalsrc=exprs=0.3*sin(2*PI*440*t)+0.1*sin(2*PI*2500*t)|0.27*sin(2*PI*440*t)+0.12*sin(2*PI*3300*t):d=1"
+  MO="aevalsrc=exprs=0.3*sin(2*PI*523*t)+0.2*(random(0)*2-1)*sin(2*PI*3*t):d=1"
+
+  ffmpeg -f lavfi -i "$SIG:s=$RATE" -frames:a 4 -c:a mp2 -b:a $BITRATE -f mp2 X.mp2
+
+  X              SIG  RATE   BITRATE
+  layer2-stereo  ST   48000  192k
+  layer2-mono    MO   32000  64k
+  layer2-lsf     ST   22050  64k
+
+and, as it encodes neither Layer I nor joint stereo, the frameWriter of
+layer12_test.go wrote the others at random, which
+TestTheWrittenLayer12FixturesAreWhatTheWriterWrites checks them against;
+LYS_MP3_REWRITE=1 rewrites them. Beside each is FFmpeg's decode, whose decoder
+is mp1float for Layer I and mp2float for Layer II:
+
+  ffmpeg -f mp3 -c:a $DECODER -i X.mp2 -f s16le X.pcm
+
 fuzz/FuzzDecode holds the inputs fuzzing found to break the decoder.

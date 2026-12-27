@@ -8,7 +8,7 @@ import "github.com/stubbedev/lys/lib/media/internal/pcm"
 const qmfHistory = 15 * 2 * subbands
 
 // dctII is the 32-point DCT-II, as the polyphase synthesis wants it,
-// of the first n of the 18 time slots in a channel's subband samples,
+// of the first n of the maxSlots time slots in a channel's subband samples,
 // in place.
 func dctII(spec []float32, n int) {
 	for k := range n {
@@ -72,21 +72,22 @@ func dctII(spec []float32, n int) {
 	}
 }
 
-// synthesize runs the granule's subband samples through the polyphase
-// synthesis filterbank into out, 576 interleaved samples per channel.
-func (d *Decoder) synthesize(out []int16) {
+// synthesize runs an even number of time slots of subband samples through
+// the polyphase synthesis filterbank into out, 32 interleaved samples per
+// channel a slot.
+func (d *Decoder) synthesize(out []int16, slots int) {
 	nch := d.channels
 	for ch := range nch {
-		dctII(d.spec[ch*granuleSize:], 18)
+		dctII(d.spec[ch*granuleSize:], slots)
 	}
 	lins := d.syn[:]
 	copy(lins, d.qmf[:])
-	clear(lins[qmfHistory:])
+	clear(lins[qmfHistory:][:slots*2*subbands])
 	right := granuleSize * (nch - 1)
-	for i := 0; i < 18; i += 2 {
+	for i := 0; i < slots; i += 2 {
 		synth(d.spec[i:], d.spec[right+i:], out[32*nch*i:], nch, lins[i*2*subbands:])
 	}
-	copy(d.qmf[:], lins[18*2*subbands:])
+	copy(d.qmf[:], lins[slots*2*subbands:])
 }
 
 // synthPair windows the two outputs of a time slot pair that take no

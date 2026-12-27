@@ -27,6 +27,26 @@ type pictureDecoder interface {
 type pictureCodec struct {
 	open                           func(demux.Track) (pictureDecoder, error)
 	maxWidth, maxHeight, maxPixels int
+	// hdBT709 is set where a high definition video that names no matrix is
+	// BT.709, as broadcasts and discs are.
+	hdBT709 bool
+}
+
+// The matrix_coefficients codes (ISO/IEC 23091-2) of BT.709 and of a
+// video that names none, and the size past which video is high definition.
+const (
+	matrixBT709       = 1
+	matrixUnspecified = 2
+	sdMaxWidth        = 1024
+	sdMaxHeight       = 576
+)
+
+func (c pictureCodec) matrixOf(t demux.Track) uint16 {
+	named := t.MatrixCoefficients != 0 && t.MatrixCoefficients != matrixUnspecified
+	if !named && c.hdBT709 && (t.Width > sdMaxWidth || t.Height > sdMaxHeight) {
+		return matrixBT709
+	}
+	return t.MatrixCoefficients
 }
 
 // pictureCodecOf is the codec a pictureDecoder decodes c by, false for any
@@ -39,6 +59,8 @@ func pictureCodecOf(c demux.Codec) (pictureCodec, bool) {
 		return vp8Codec, true
 	case demux.Theora:
 		return theoraCodec, true
+	case demux.MPEG2:
+		return mpeg2Codec, true
 	}
 	return pictureCodec{}, false
 }
@@ -83,7 +105,7 @@ func newPicturesFile(path string, f *demux.File, video demux.Track, info Info, c
 	if err != nil {
 		return nil, fmt.Errorf("media: %s: %w", path, err)
 	}
-	frame := &pictureFrame{matrix: uncompressedMatrix8(video.MatrixCoefficients, video.FullRange)}
+	frame := &pictureFrame{matrix: uncompressedMatrix8(codec.matrixOf(video), video.FullRange)}
 	out, err := orientedDecoder(frame, video, info)
 	if err != nil {
 		return nil, fmt.Errorf("media: %s: %w", path, err)

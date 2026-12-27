@@ -109,6 +109,10 @@ func readPCM(t testing.TB, path string) []int16 {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return pcmOf(b)
+}
+
+func pcmOf(b []byte) []int16 {
 	s := make([]int16, len(b)/2)
 	for i := range s {
 		s[i] = int16(binary.LittleEndian.Uint16(b[2*i:]))
@@ -321,7 +325,8 @@ func TestDecodeRejectsWhatItCannotDecode(t *testing.T) {
 		{"no frame header", []byte("not an MPEG audio frame"), ErrInvalidFrame},
 		{"a frame cut short", frame[:len(frame)-1], ErrInvalidFrame},
 		{"a frame and a cut one", slices.Concat(frame, frame[:10]), ErrInvalidFrame},
-		{"a Layer II frame", layer2Frame(t), ErrUnsupported},
+		{"a Layer II frame of another rate", layer2Frame(t, 0x94), ErrInvalidFrame},
+		{"a Layer I frame with a reserved allocation", reservedAllocation(t), ErrInvalidFrame},
 		{"a 48 kHz frame in a 44.1 kHz stream", withHeader(frame, frame[2]&^0x0c|0x04, frame[3]), ErrInvalidFrame},
 		{"a mono frame in a stereo stream", withHeader(frame, frame[2], frame[3]|0xc0), ErrInvalidFrame},
 		{"more big values than a granule holds", withBigValues(frame, 289), ErrInvalidFrame},
@@ -339,11 +344,25 @@ func TestDecodeRejectsWhatItCannotDecode(t *testing.T) {
 	}
 }
 
-// layer2Frame is a frame of silence in MPEG-1 Layer II at 160 kbit/s
-// and 44.1 kHz, stereo.
-func layer2Frame(t testing.TB) []byte {
+// layer2Frame is a frame of silence in MPEG-1 Layer II, stereo, of the
+// bitrate and sample rate codes in b2: 0x90 is 160 kbit/s at 44.1 kHz.
+func layer2Frame(t testing.TB, b2 byte) []byte {
 	t.Helper()
-	header := []byte{0xff, 0xfd, 0x90, 0x00}
+	return silentFrame(t, 0xfd, b2)
+}
+
+// reservedAllocation is a Layer I frame whose first subband has the
+// allocation that names no quantiser.
+func reservedAllocation(t testing.TB) []byte {
+	t.Helper()
+	f := silentFrame(t, 0xff, 0x90)
+	f[mpa.HeaderSize] = 0xf0
+	return f
+}
+
+func silentFrame(t testing.TB, b1, b2 byte) []byte {
+	t.Helper()
+	header := []byte{0xff, b1, b2, 0x00}
 	h, err := mpa.Parse(header)
 	if err != nil {
 		t.Fatal(err)

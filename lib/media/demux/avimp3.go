@@ -7,8 +7,12 @@ import (
 	"github.com/stubbedev/lys/lib/media/internal/mpa"
 )
 
-// aviMP3 is the WAVE format tag of MPEG audio Layer III.
-const aviMP3 = 0x0055
+// The WAVE format tags of MPEG audio: aviMP2 is Layer I and II, aviMP3
+// Layer III.
+const (
+	aviMP2 = 0x0050
+	aviMP3 = 0x0055
+)
 
 // aviSpan is a run of a chunk's bytes.
 type aviSpan struct {
@@ -91,8 +95,8 @@ func (m *mpegStream) nextSync(src *source, at int64) (int64, error) {
 	return m.size, nil
 }
 
-// repacketise splits stream n's MPEG audio into its Layer III frames,
-// each a packet of the spans that hold it, timed by the frames before
+// repacketise splits stream n's MPEG audio into its frames of the
+// layer its format tag names, each a packet of the spans that hold it, timed by the frames before
 // it: bytes between frames are skipped as a decoder resyncs, every frame
 // must follow the first's version, rate and channels, and a frame cut
 // short at the end is left out. The track takes the first frame's rate
@@ -108,7 +112,7 @@ func (f *aviFile) repacketise(n int) error {
 			return err
 		}
 		h, err := mpa.Parse(b)
-		if err != nil || h.Layer != 3 || frames > 0 && !h.Compatible(first) {
+		if err != nil || (h.Layer == 3) != (s.track.Codec == MP3) || frames > 0 && !h.Compatible(first) {
 			if at, err = m.nextSync(f.src, at+1); err != nil {
 				return err
 			}

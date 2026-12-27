@@ -57,7 +57,7 @@ type soundCodec struct {
 var errNoSoundDecoder = errors.New("no decoder for the codec")
 
 // openSoundCodec opens the decoder of track, an AAC, Opus, Vorbis,
-// FLAC, MP3, AC-3, E-AC-3, ALAC, PCM or AMR-NB track.
+// FLAC, MP3, MP2, AC-3, E-AC-3, ALAC, PCM or AMR-NB track.
 func openSoundCodec(track demux.Track) (soundCodec, error) {
 	switch track.Codec {
 	case demux.AAC:
@@ -108,7 +108,7 @@ func openSoundCodec(track demux.Track) (soundCodec, error) {
 		}
 		layout, err := speakerLayout(track.Speakers, d.Channels())
 		return soundCodec{codec: d, format: AudioFormat{Rate: d.SampleRate(), Layout: layout}}, err
-	case demux.MP3:
+	case demux.MP3, demux.MP2:
 		d, err := mp3.NewDecoder(track.SampleRate, track.Channels)
 		if err != nil {
 			return soundCodec{}, err
