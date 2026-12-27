@@ -71,7 +71,7 @@ archive version arch=arch() dist="dist":
     staging="lys-files-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}/icons"
-    cp "{{ dist }}/lys-files" "{{ dist }}/lys-mtp-probe" "{{ dist }}/lys-docthumb" LICENSE \
+    cp "{{ dist }}/lys-files" "{{ dist }}/lys-mtp-probe" "{{ dist }}/lys-docthumb" LICENSE packaging/debian/copyright \
         ../desktop/cmd/lys-mtp-probe/69-lys-mtp.rules \
         resources/dev.stubbe.lys.files.desktop \
         resources/org.freedesktop.FileManager1.service \

@@ -71,7 +71,7 @@ install -d %{buildroot}%{_datadir}/icons/hicolor/scalable/actions
 install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/actions/
 
 %files
-%license LICENSE eff_large_wordlist.NOTICE
+%license LICENSE copyright
 %{_bindir}/lys-shell
 %{_bindir}/lys-lock
 %dir %{_libexecdir}/lys-shell

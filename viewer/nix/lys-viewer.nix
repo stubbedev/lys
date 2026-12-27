@@ -61,10 +61,14 @@ in
 
     passthru = {inherit libs;};
 
+    licenses = {
+      spdx = ../packaging/licenses.spdx;
+      copyright = ../packaging/debian/copyright;
+    };
+
     meta = {
       description = "The lys desktop's viewer for pictures, videos, music and documents";
       homepage = "https://github.com/stubbedev/lys/tree/main/viewer";
-      license = import ../../packaging/licenses.nix lib ../packaging/licenses.spdx;
       mainProgram = "lys-viewer";
       platforms = lib.platforms.linux;
     };

@@ -1,17 +1,14 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: lys-wm
 Source: https://github.com/stubbedev/lys/tree/main/wm
-Comment: The protocol XML the bindings derive from, the PNP ID table
- generated from hwdata, the embedded Inter font, the code ported from
- Hyprland and the licences of each are listed in
- /usr/share/doc/lys-wm/THIRD_PARTY.md; Inter's is in
- /usr/share/doc/lys-wm/Inter.LICENSE.
 
 Files: *
-Copyright: 2026 Alexander Bugge Stage
+Copyright: Copyright (c) 2026 Alexander Bugge Stage
 License: MIT
-
-License: MIT
+ MIT License
+ .
+ Copyright (c) 2026 Alexander Bugge Stage
+ .
  Permission is hereby granted, free of charge, to any person obtaining a copy
  of this software and associated documentation files (the "Software"), to deal
  in the Software without restriction, including without limitation the rights

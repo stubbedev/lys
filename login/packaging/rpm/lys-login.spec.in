@@ -79,7 +79,7 @@ if [ "$1" -eq 0 ] && selinuxenabled; then
 fi
 
 %files
-%license LICENSE eff_large_wordlist.NOTICE
+%license LICENSE copyright
 %{_bindir}/lys-login
 %{_bindir}/lys-login-daemon
 %{_unitdir}/lys-login.service

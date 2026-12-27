@@ -57,7 +57,7 @@ install -D -m 0644 dev.stubbe.lys.power.policy %{buildroot}%{_datadir}/polkit-1/
 %systemd_postun lys-power.service
 
 %files
-%license LICENSE
+%license LICENSE copyright
 %{_bindir}/lys-power
 %{_systemd_util_dir}/system-sleep/lys-power
 %{_unitdir}/lys-power.service

@@ -103,7 +103,7 @@ archive version arch=arch() dist="dist":
     staging="lys-settings-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}/icons"
-    cp "{{ dist }}/lys-settings" "{{ dist }}/lys-users" LICENSE \
+    cp "{{ dist }}/lys-settings" "{{ dist }}/lys-users" LICENSE packaging/debian/copyright \
         resources/dev.stubbe.lys.settings.desktop \
         resources/lys-settings.svg \
         resources/dev.stubbe.lys.settings.users.policy \

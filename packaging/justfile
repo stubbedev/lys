@@ -141,8 +141,8 @@ store-check-test:
     echo "store-check-test: the store check passes clean archives and fails the others"
 
 # Build component's .deb, .rpm or both from its release archive. The RPM's
-# licence is packaging/licenses.spdx and the Debian copyright
-# packaging/debian/copyright, both written by `go run ./ci/licenses` from
+# licence is packaging/licenses.spdx and the copyright file of both
+# packaging/debian/copyright, written by `go run ./ci/licenses` from
 # packaging/licenses.json and what the component's binaries link.
 [script("bash")]
 build component archive version $format="":

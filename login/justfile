@@ -36,11 +36,9 @@ build:
 
 # Build the release binaries into dist/, as the archive and the Debian and
 # RPM packages ship it (libpam and the drawing libraries load at runtime
-# through purego); beside it the notice of the wordlist lys-desktop's config
-# links in.
+# through purego).
 dist:
     just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-login ./cmd/lys-login-daemon
-    install -m 0644 "../desktop/service/bitwarden/generator/eff_large_wordlist.NOTICE" dist/
 
 # Round every float product that reaches an addition or subtraction, as
 # no-fused requires (ci/fusefix), then format every Go source in place
@@ -105,7 +103,7 @@ archive version arch=arch() dist="dist":
     staging="lys-login-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}"
-    cp "{{ dist }}/lys-login" "{{ dist }}/lys-login-daemon" "{{ dist }}/eff_large_wordlist.NOTICE" LICENSE \
+    cp "{{ dist }}/lys-login" "{{ dist }}/lys-login-daemon" LICENSE packaging/debian/copyright \
         resources/lys-login.service \
         resources/lys-login.sysusers \
         resources/lys-login.tmpfiles \

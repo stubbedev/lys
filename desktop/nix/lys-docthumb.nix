@@ -29,10 +29,14 @@ in
       runHook postInstallCheck
     '';
 
+    licenses = {
+      spdx = ./lys-docthumb.spdx;
+      copyright = ./lys-docthumb.copyright;
+    };
+
     meta = {
       description = "The lys desktop's document helper, which renders documents in a process of its own";
       homepage = "https://github.com/stubbedev/lys/tree/main/desktop";
-      license = import ../../packaging/licenses.nix lib ./lys-docthumb.spdx;
       mainProgram = "lys-docthumb";
       platforms = lib.platforms.linux;
     };

@@ -53,7 +53,7 @@ statement is kept verbatim in lys-lib's `edid/LICENSE.hwdata`.
 lys-wm draws tab titles in Inter Regular (https://github.com/rsms/inter),
 embedded through lys-lib's `inter` package unless `tabs.font` names another
 font. It is under the SIL Open Font License 1.1, kept verbatim in lys-lib's
-`inter/LICENSE-Inter.txt` and shipped as `Inter.LICENSE`.
+`inter/LICENSE-Inter.txt`.
 
 ## Ported code
 

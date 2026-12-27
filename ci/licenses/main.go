@@ -1,9 +1,10 @@
 // Command licenses writes, from packaging/licenses.json, the licences
 // each package carries: for every component with an RPM spec, the SPDX
 // expression its spec and Nix package take (packaging/licenses.spdx) and
-// its Debian copyright (packaging/debian/copyright, its copyright.in and
-// a paragraph for each third party its binaries link), and the
-// licences of the Nix packages the registry names. A component's
+// the copyright file each of its packages installs, in Debian's format
+// (packaging/debian/copyright: the component's own LICENSE and a
+// paragraph for each third party its binaries link), and the same two
+// files for the Nix packages the registry names. A component's
 // binaries are the Go packages its dist recipe builds through
 // packaging/justfile's go-build (ci/internal/justfile).
 // With -check it fails where a written file is stale, where a linked
@@ -93,7 +94,8 @@ type entry struct {
 // registry is packaging/licenses.json: entries by Go import path
 // prefix, "std" Go's own; the Nix packages of no component's RPM, whose
 // licences are written beside them (lys-docthumb.nix's to
-// lys-docthumb.spdx) from the Go packages they build; and the Wayland
+// lys-docthumb.spdx and lys-docthumb.copyright) from the Go packages
+// they build; and the Wayland
 // protocols bindings are generated from.
 type registry struct {
 	Licenses  map[string]entry `json:"licenses"`
@@ -157,16 +159,11 @@ func (r repository) plan() (map[string][]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", component, err)
 		}
-		out[path.Join(component, "packaging", "licenses.spdx")] = []byte(expression(reg, used) + "\n")
-		head, err := fs.ReadFile(r.tree, path.Join(component, "packaging", "debian", "copyright.in"))
-		if err != nil {
-			return nil, err
-		}
-		copyright, err := debianCopyright(head, reg, used)
-		if err != nil {
+		packaging := path.Join(component, "packaging")
+		out[path.Join(packaging, "licenses.spdx")] = []byte(expression(reg, used) + "\n")
+		if out[path.Join(packaging, "debian", "copyright")], err = r.debianCopyright(component, reg, used); err != nil {
 			return nil, fmt.Errorf("%s: %w", component, err)
 		}
-		out[path.Join(component, "packaging", "debian", "copyright")] = copyright
 	}
 	for _, file := range reg.Nix {
 		mains, err := r.nixSubPackages(file)
@@ -177,7 +174,12 @@ func (r repository) plan() (map[string][]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
-		out[strings.TrimSuffix(file, ".nix")+".spdx"] = []byte(expression(reg, used) + "\n")
+		component, _, _ := strings.Cut(file, "/")
+		name := strings.TrimSuffix(file, ".nix")
+		out[name+".spdx"] = []byte(expression(reg, used) + "\n")
+		if out[name+".copyright"], err = r.debianCopyright(component, reg, used); err != nil {
+			return nil, fmt.Errorf("%s: %w", file, err)
+		}
 	}
 	return out, nil
 }
@@ -396,16 +398,69 @@ type paragraph struct {
 	body    string
 }
 
-// debianCopyright is head, then a paragraph for the entries used, those
-// of one licence and one text in one paragraph: the files they cover,
-// their copyright (as their texts state it, else the registry's), their
-// licence, and the text in full.
-func debianCopyright(head []byte, reg registry, used map[string]use) ([]byte, error) {
+// debianCopyright is the copyright file of a package of component: a
+// paragraph for the component's own code, from its LICENSE, then one for
+// the entries used, those of one licence and one text in one paragraph:
+// the files they cover, their copyright (as their texts state it, else
+// the registry's), their licence, and the text in full.
+func (r repository) debianCopyright(component string, reg registry, used map[string]use) ([]byte, error) {
+	license := path.Join(component, "LICENSE")
+	data, err := fs.ReadFile(r.tree, license)
+	if err != nil {
+		return nil, err
+	}
+	body, holders := licenceText(data)
+	if len(holders) == 0 {
+		return nil, fmt.Errorf("%s states no copyright", license)
+	}
 	paragraphs, err := licenceParagraphs(reg, used)
 	if err != nil {
 		return nil, err
 	}
-	return renderCopyright(head, reg, paragraphs), nil
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\nUpstream-Name: lys-%s\nSource: https://%s/tree/main/%s\n",
+		component, r.module, component)
+	writeParagraph(&b, []string{"*"}, "", paragraph{holders: holders, spdx: ownLicense, body: body})
+	for _, p := range paragraphs {
+		files := make([]string, len(p.keys))
+		for i, k := range p.keys {
+			files[i] = k + "/*"
+			if e := reg.Licenses[k]; e.xml != "" {
+				files[i] = e.xml
+			}
+		}
+		comment := ""
+		if slices.Contains(p.keys, "std") {
+			comment = "std is Go's standard library, compiled into every binary."
+		}
+		writeParagraph(&b, files, comment, *p)
+	}
+	return b.Bytes(), nil
+}
+
+func writeParagraph(b *bytes.Buffer, files []string, comment string, p paragraph) {
+	fmt.Fprintf(b, "\nFiles: %s\nCopyright: %s\n", strings.Join(files, "\n "), strings.Join(p.holders, "\n "))
+	if comment != "" {
+		fmt.Fprintf(b, "Comment: %s\n", comment)
+	}
+	fmt.Fprintf(b, "License: %s\n%s", debianExpression(p.spdx), p.body)
+}
+
+// licenceText is a licence's text as the body of a Debian copyright
+// paragraph's License field, and the lines of it that state a copyright.
+func licenceText(data []byte) (body string, holders []string) {
+	var b strings.Builder
+	for line := range strings.SplitSeq(strings.TrimRight(string(data), "\n"), "\n") {
+		line = strings.TrimRight(line, " \t\r")
+		if copyrightLine.MatchString(line) && !slices.Contains(holders, strings.TrimSpace(line)) {
+			holders = append(holders, strings.TrimSpace(line))
+		}
+		if line == "" {
+			line = "."
+		}
+		b.WriteString(" " + line + "\n")
+	}
+	return b.String(), holders
 }
 
 func licenceParagraphs(reg registry, used map[string]use) ([]*paragraph, error) {
@@ -435,16 +490,12 @@ func licenceParagraphs(reg registry, used map[string]use) ([]*paragraph, error) 
 			if i > 0 {
 				body.WriteString(" .\n")
 			}
-			for line := range strings.SplitSeq(strings.TrimRight(string(data), "\n"), "\n") {
-				line = strings.TrimRight(line, " \t\r")
-				if copyrightLine.MatchString(line) && !slices.Contains(holders, strings.TrimSpace(line)) {
-					holders = append(holders, strings.TrimSpace(line))
+			text, stated := licenceText(data)
+			body.WriteString(text)
+			for _, h := range stated {
+				if !slices.Contains(holders, h) {
+					holders = append(holders, h)
 				}
-				if line == "" {
-					body.WriteString(" .\n")
-					continue
-				}
-				body.WriteString(" " + line + "\n")
 			}
 		}
 		if len(holders) == 0 {
@@ -468,27 +519,6 @@ func licenceParagraphs(reg registry, used map[string]use) ([]*paragraph, error) 
 		}
 	}
 	return paragraphs, nil
-}
-
-func renderCopyright(head []byte, reg registry, paragraphs []*paragraph) []byte {
-	var b bytes.Buffer
-	b.Write(bytes.TrimRight(head, "\n"))
-	b.WriteString("\n")
-	for _, p := range paragraphs {
-		files := make([]string, len(p.keys))
-		for i, k := range p.keys {
-			files[i] = k + "/*"
-			if e := reg.Licenses[k]; e.xml != "" {
-				files[i] = e.xml
-			}
-		}
-		fmt.Fprintf(&b, "\nFiles: %s\nCopyright: %s\n", strings.Join(files, "\n "), strings.Join(p.holders, "\n "))
-		if slices.Contains(p.keys, "std") {
-			b.WriteString("Comment: std is Go's standard library, compiled into every binary.\n")
-		}
-		fmt.Fprintf(&b, "License: %s\n%s", debianExpression(p.spdx), p.body)
-	}
-	return b.Bytes()
 }
 
 // xmlCopyright is a Wayland protocol's <copyright> element's text, its

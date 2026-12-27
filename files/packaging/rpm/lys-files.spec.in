@@ -40,7 +40,7 @@ install -d %{buildroot}%{_datadir}/lys-files/icons/hicolor/scalable/actions
 install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/lys-files/icons/hicolor/scalable/actions/
 
 %files
-%license LICENSE
+%license LICENSE copyright
 %{_bindir}/lys-files
 %dir %{_libexecdir}/lys-files
 %{_libexecdir}/lys-files/lys-docthumb

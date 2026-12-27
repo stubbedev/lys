@@ -81,10 +81,14 @@
 
       passthru = {inherit libs;};
 
+      licenses = {
+        spdx = ../packaging/licenses.spdx;
+        copyright = ../packaging/debian/copyright;
+      };
+
       meta = {
         description = "the lys desktop's mail service and mail client";
         homepage = "https://github.com/stubbedev/lys/tree/main/mail";
-        license = import ../../packaging/licenses.nix lib ../packaging/licenses.spdx;
         mainProgram = "lys-mail-client";
         platforms = lib.platforms.linux;
       };

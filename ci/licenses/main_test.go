@@ -36,7 +36,7 @@ func tree(registry string) fstest.MapFS {
 		"app/justfile":                      "dist:\n    just --justfile ../packaging/justfile --working-directory . go-build dist ./cmd/app\n",
 		"app/cmd/app/main.go":               "package main\n\nimport _ \"example.com/m/lib/third_party/fork\"\n\nfunc main() {}\n",
 		"app/packaging/rpm/lys-app.spec.in": "License: @LICENSE@\n",
-		"app/packaging/debian/copyright.in": "Format: x\n\nFiles: *\nCopyright: 2026 Me\nLicense: MIT\n",
+		"app/LICENSE":                       "MIT License\n\nCopyright (c) 2026 Me\n\nPermission is granted.\n",
 		"lib/third_party/fork/fork.go":      "package fork\n",
 		"lib/third_party/fork/LICENSE":      "Copyright 2020 The Fork Authors\n\nPermission to use.\n",
 		"packaging/licenses.json":           registry,
@@ -161,6 +161,16 @@ func TestProtocolsAndNixPackagesCarryTheirLicences(t *testing.T) {
 	}
 	if got := string(planned["app/nix/app.spdx"]); got != "MIT AND LGPL-2.1-or-later\n" {
 		t.Errorf("the Nix package's licences are %q", got)
+	}
+	const head = "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\nUpstream-Name: lys-app\nSource: https://example.com/m/tree/main/app\n\n" +
+		"Files: *\nCopyright: Copyright (c) 2026 Me\nLicense: MIT\n MIT License\n .\n Copyright (c) 2026 Me\n .\n Permission is granted.\n\nFiles: "
+	for _, name := range []string{"app/packaging/debian/copyright", "app/nix/app.copyright"} {
+		if got := string(planned[name]); !strings.HasPrefix(got, head) || !strings.Contains(got, "This library is free software.") {
+			t.Errorf("%s is not the component's own licence, then the protocol's:\n%s", name, got)
+		}
+	}
+	if got := string(planned["app/nix/app.copyright"]); strings.Contains(got, "The Fork Authors") {
+		t.Errorf("the Nix package's copyright names a fork it does not link:\n%s", got)
 	}
 	delete(fsys, "lib/protocols/deco.xml")
 	if _, err := repo(fsys, deps).plan(); err == nil || !strings.Contains(err.Error(), "deco.xml") {

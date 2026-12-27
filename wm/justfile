@@ -353,15 +353,13 @@ archive version arch=arch() dist="dist":
     staging="lys-wm-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}"
-    cp "{{ dist }}/lys-wm" "{{ dist }}/xdg-open" LICENSE THIRD_PARTY.md \
+    cp "{{ dist }}/lys-wm" "{{ dist }}/xdg-open" LICENSE packaging/debian/copyright THIRD_PARTY.md \
         packaging/session/lys-session \
         packaging/systemd/lys-wm-session.target \
         packaging/xdg-desktop-portal/lys-wm-portals.conf \
         packaging/wayland-sessions/lys-wm.desktop \
         packaging/limits.d/90-lys-wm.conf \
         "${staging}/"
-    cp third_party/xgb/LICENSE "${staging}/xgb.LICENSE"
-    cp ../lib/inter/LICENSE-Inter.txt "${staging}/Inter.LICENSE"
     tar czf "${staging}.tar.gz" "${staging}"
     rm -rf "${staging}"
 

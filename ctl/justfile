@@ -54,7 +54,7 @@ dist:
 # Pack the dist/ build into lys-ctl-<version>-<arch>-linux.tar.gz, the release
 # archive the packages are built from.
 archive version arch=arch() dist="dist":
-    tar czf "lys-ctl-{{ version }}-{{ arch }}-linux.tar.gz" --transform "s,^,lys-ctl-{{ version }}-{{ arch }}-linux/," LICENSE -C "{{ dist }}" lysctl share
+    tar czf "lys-ctl-{{ version }}-{{ arch }}-linux.tar.gz" --transform "s,^,lys-ctl-{{ version }}-{{ arch }}-linux/," LICENSE -C packaging/debian copyright -C "{{ justfile_directory() }}/{{ dist }}" lysctl share
 
 # Build the archive and the .deb and .rpm from dist/: `just ctl::package 0.5.0 deb`.
 package version format="": (archive version)

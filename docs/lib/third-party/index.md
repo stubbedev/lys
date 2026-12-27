@@ -45,10 +45,12 @@ face of the other.
   the packages link. `go run ./ci/licenses` writes from it each
   package's licence list (`packaging/licenses.spdx`: the RPM's
   `License:`, and the Nix package's `meta.license` through
-  `packaging/licenses.nix`), its Debian `copyright` (from `copyright.in`
-  and a paragraph for each third party its binaries link, the Wayland
-  protocol XML their bindings come from included) and the licences of
-  the Nix packages no RPM ships (`<package>.spdx` beside them). The
+  `packaging/licenses.nix`), the `copyright` file its `.deb`, `.rpm`,
+  release archive and Nix package install (from its `LICENSE` and a
+  paragraph for each third party its binaries link, the Wayland
+  protocol XML their bindings come from included) and the same two for
+  the Nix packages no RPM ships (`<package>.spdx` and
+  `<package>.copyright` beside them). The
   `packaging / licences` CI job, a test of `ci/licenses` and one of
   `lib/third_party` fail where a copy, a licence file, a protocol or a
   linked module is missing from the registry, or a written file is

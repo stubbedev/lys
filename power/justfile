@@ -57,7 +57,7 @@ archive version arch=arch() dist="dist":
     staging="lys-power-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}"
-    cp "{{ dist }}/lys-power" "{{ dist }}/lys-power-sleep-hook" LICENSE \
+    cp "{{ dist }}/lys-power" "{{ dist }}/lys-power-sleep-hook" LICENSE packaging/debian/copyright \
         dist/lys-power.service \
         dist/lys-power-brightness.service \
         dist/lys-power-attention.service \

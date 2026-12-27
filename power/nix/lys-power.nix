@@ -51,10 +51,14 @@ lysGo.build {
     runHook postInstallCheck
   '';
 
+  licenses = {
+    spdx = ../packaging/licenses.spdx;
+    copyright = ../packaging/debian/copyright;
+  };
+
   meta = {
     description = "The lys desktop's adaptive battery charging and power profile policy";
     homepage = "https://github.com/stubbedev/lys/tree/main/power";
-    license = import ../../packaging/licenses.nix lib ../packaging/licenses.spdx;
     mainProgram = "lys-power";
     platforms = lib.platforms.linux;
   };

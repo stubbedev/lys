@@ -52,4 +52,4 @@ The configuration format and much of the design come from [wayle-rs/wayle](https
 
 [MIT](LICENSE)
 
-The passphrase generator embeds the words of the EFF large wordlist by the Electronic Frontier Foundation, under the Creative Commons Attribution 3.0 United States License; see [eff_large_wordlist.NOTICE](service/bitwarden/generator/eff_large_wordlist.NOTICE).
+The passphrase generator embeds the words of the EFF large wordlist by the Electronic Frontier Foundation, under the Creative Commons Attribution 3.0 United States License; see [eff_large_wordlist.NOTICE](../desktop/service/bitwarden/generator/eff_large_wordlist.NOTICE).

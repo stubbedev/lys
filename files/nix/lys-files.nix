@@ -87,10 +87,14 @@ in
 
     passthru = {inherit libs;};
 
+    licenses = {
+      spdx = ../packaging/licenses.spdx;
+      copyright = ../packaging/debian/copyright;
+    };
+
     meta = {
       description = "The lys desktop's file manager";
       homepage = "https://github.com/stubbedev/lys/tree/main/files";
-      license = import ../../packaging/licenses.nix lib ../packaging/licenses.spdx;
       mainProgram = "lys-files";
       platforms = lib.platforms.linux;
     };

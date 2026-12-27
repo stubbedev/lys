@@ -70,7 +70,7 @@ archive version arch=arch() dist="dist":
     staging="lys-viewer-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}/icons"
-    cp "{{ dist }}/lys-viewer" "{{ dist }}/lys-docthumb" LICENSE \
+    cp "{{ dist }}/lys-viewer" "{{ dist }}/lys-docthumb" LICENSE packaging/debian/copyright \
         resources/dev.stubbe.lys.viewer.desktop \
         resources/lys-viewer.svg \
         "${staging}/"

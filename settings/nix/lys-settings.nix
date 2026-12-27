@@ -72,10 +72,14 @@ in
 
     passthru = {inherit libs;};
 
+    licenses = {
+      spdx = ../packaging/licenses.spdx;
+      copyright = ../packaging/debian/copyright;
+    };
+
     meta = {
       description = "The lys desktop's settings app, for lys-shell and lys-wm";
       homepage = "https://github.com/stubbedev/lys/tree/main/settings";
-      license = import ../../packaging/licenses.nix lib ../packaging/licenses.spdx;
       mainProgram = "lys-settings";
       platforms = lib.platforms.linux;
     };

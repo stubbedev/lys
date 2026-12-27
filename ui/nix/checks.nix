@@ -19,10 +19,14 @@
         done
       '';
 
+      licenses = {
+        spdx = ./checks.spdx;
+        copyright = ./checks.copyright;
+      };
+
       meta = {
         description = "lys-ui's demos and the headless suite's clients, for development";
         homepage = "https://github.com/stubbedev/lys/tree/main/ui";
-        license = import ../../packaging/licenses.nix lib ./checks.spdx;
         platforms = lib.platforms.linux;
       };
     };

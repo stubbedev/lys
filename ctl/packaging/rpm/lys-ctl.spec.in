@@ -29,7 +29,7 @@ install -D -m 0644 share/lysctl.fish %{buildroot}%{_datadir}/fish/vendor_complet
 install -D -m 0644 share/lysctl.1 %{buildroot}%{_mandir}/man1/lysctl.1
 
 %files
-%license LICENSE
+%license LICENSE copyright
 %{_bindir}/lysctl
 %{_datadir}/bash-completion/completions/lysctl
 %{_datadir}/zsh/site-functions/_lysctl

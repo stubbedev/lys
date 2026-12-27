@@ -76,7 +76,7 @@ archive version arch=arch() dist="dist":
     staging="lys-mail-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}/icons"
-    cp "{{ dist }}/lys-mail" "{{ dist }}/lys-mail-body" "{{ dist }}/lys-mail-client" "{{ dist }}/lys-docthumb" LICENSE \
+    cp "{{ dist }}/lys-mail" "{{ dist }}/lys-mail-body" "{{ dist }}/lys-mail-client" "{{ dist }}/lys-docthumb" LICENSE packaging/debian/copyright \
         resources/lys-mail.service \
         resources/dev.stubbe.lys.Mail1.service \
         resources/lys-mail-client.service \

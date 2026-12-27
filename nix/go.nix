@@ -46,10 +46,11 @@
     .paths;
 
   base = import ./go-base-modules.nix;
-  baseRequirements = map (path: let
-    requirement = lib.findFirst (required: required != null) (throw "lysGo: nix/go-base-modules.nix names ${path}, which go.mod does not require") (map (builtins.match "(require )?[[:space:]]*${lib.escapeRegex path} (v[^ ]+)( // indirect)?") goMod);
-  in "require ${path} ${lib.elemAt requirement 1}")
-  base.modules;
+  baseRequirements =
+    map (path: let
+      requirement = lib.findFirst (required: required != null) (throw "lysGo: nix/go-base-modules.nix names ${path}, which go.mod does not require") (map (builtins.match "(require )?[[:space:]]*${lib.escapeRegex path} (v[^ ]+)( // indirect)?") goMod);
+    in "require ${path} ${lib.elemAt requirement 1}")
+    base.modules;
   baseGoMod = lib.concatLines (lib.filter (line: builtins.match "(module|go|toolchain) .*" line != null) goMod ++ baseRequirements);
   baseGoSum = lib.concatLines (lib.filter (line: lib.any (path: lib.hasPrefix "${path} " line) base.modules) (lib.splitString "\n" (builtins.readFile ../go.sum)));
   isExternal = import': lib.hasInfix "." (lib.head (lib.splitString "/" import'));
@@ -148,6 +149,8 @@
     present = lib.genAttrs dirs (_: true);
   in
     lib.filter (dir: isLibrary dir && (let parent = layerParent dir; in parent == null || !(present ? ${parent}))) dirs;
+
+  licensesOf = import ../packaging/licenses.nix lib;
 
   componentsImporting = target:
     lib.unique (map (dir: lib.head (lib.splitString "/" dir)) (lib.filter (
@@ -380,6 +383,11 @@ in {
       inherit layered configure seeded requireImported lysPackage;
     };
     sharedCaches = buildCaches goEnv.env;
+    installCopyright = pname: copyright: ''
+      for output in $(getAllOutputNames); do
+        install -Dm0644 ${copyright} "''${!output}/share/licenses/${pname}/copyright"
+      done
+    '';
     installCompletions = lib.concatMapAttrsStringSep "" (bin: command: ''
       completions="$(mktemp -d)"
       for shell in bash zsh fish; do
@@ -474,10 +482,18 @@ in {
                 goTests = [];
                 resources = [];
               }
-              // lib.removeAttrs args ["completions"]
+              // lib.removeAttrs args ["completions" "licenses"]
               // lib.optionalAttrs (completions != {}) {
                 nativeBuildInputs = (args.nativeBuildInputs or []) ++ [pkgs.installShellFiles];
-                postInstall = (args.postInstall or "") + installCompletions completions;
+              }
+              // {
+                postInstall =
+                  (args.postInstall or "")
+                  + installCompletions completions
+                  + lib.optionalString (args ? licenses) (installCopyright args.pname args.licenses.copyright);
+              }
+              // lib.optionalAttrs (args ? licenses) {
+                meta = args.meta // {license = licensesOf args.licenses.spdx;};
               }
               // {
                 src = source {

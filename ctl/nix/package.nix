@@ -31,10 +31,14 @@
         runHook postInstallCheck
       '';
 
+      licenses = {
+        spdx = ../packaging/licenses.spdx;
+        copyright = ../packaging/debian/copyright;
+      };
+
       meta = {
         description = "the lys desktop's command line";
         homepage = "https://github.com/stubbedev/lys/tree/main/ctl";
-        license = import ../../packaging/licenses.nix lib ../packaging/licenses.spdx;
         mainProgram = "lysctl";
         platforms = lib.platforms.linux;
       };

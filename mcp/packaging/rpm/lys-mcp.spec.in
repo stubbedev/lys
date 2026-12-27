@@ -27,7 +27,7 @@ install -d %{buildroot}%{_bindir}
 install -m 0755 lys-mcp %{buildroot}%{_bindir}/
 
 %files
-%license LICENSE
+%license LICENSE copyright
 %{_bindir}/lys-mcp
 
 %changelog

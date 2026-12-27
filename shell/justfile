@@ -20,7 +20,6 @@ default:
 dist:
     just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build {{ dist }} ./cmd/lys-shell ./cmd/lys-lock
     just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build-in ../desktop/dochelper/goenv.json {{ dist }} ../desktop/cmd/lys-docthumb
-    install -m 0644 "../desktop/service/bitwarden/generator/eff_large_wordlist.NOTICE" {{ dist }}/
     {{ go }} tool install-icons {{ dist }}/icons/hicolor/scalable/actions
     {{ go }} run ./internal/tools/distcheck {{ dist }}/lys-shell {{ dist }}/lys-lock {{ dist }}/lys-docthumb
 
@@ -180,7 +179,7 @@ archive version arch=arch() dist="dist":
     staging="lys-shell-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}/icons"
-    cp "{{ dist }}/lys-shell" "{{ dist }}/lys-lock" "{{ dist }}/lys-docthumb" LICENSE "{{ dist }}/eff_large_wordlist.NOTICE" "${staging}/"
+    cp "{{ dist }}/lys-shell" "{{ dist }}/lys-lock" "{{ dist }}/lys-docthumb" LICENSE packaging/debian/copyright "${staging}/"
     cp -R "{{ dist }}/icons/hicolor" "${staging}/icons/"
     cp resources/lys-shell.service \
         resources/dev.stubbe.lys.vpn-sso-callback.desktop \

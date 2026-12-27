@@ -39,10 +39,14 @@
 
         passthru.providedSessions = ["lys-wm"];
 
+        licenses = {
+          spdx = ../packaging/licenses.spdx;
+          copyright = ../packaging/debian/copyright;
+        };
+
         meta = {
           description = "A pure-Go tiling Wayland compositor";
           homepage = "https://github.com/stubbedev/lys/tree/main/wm";
-          license = import ../../packaging/licenses.nix lib ../packaging/licenses.spdx;
           mainProgram = "lys-wm";
           platforms = lib.platforms.unix;
         };

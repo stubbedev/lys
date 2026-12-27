@@ -42,7 +42,7 @@ install -d %{buildroot}%{_datadir}/lys-mail-client/icons/hicolor/scalable/action
 install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/lys-mail-client/icons/hicolor/scalable/actions/
 
 %files
-%license LICENSE
+%license LICENSE copyright
 %{_bindir}/lys-mail
 %dir %{_libexecdir}/lys-mail
 %{_libexecdir}/lys-mail/lys-mail-body

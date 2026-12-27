@@ -47,7 +47,7 @@ grep -qx 'Exec=%{_libexecdir}/lys/lys-session lys-wm --systemd --holder' %{build
 install -D -m 0644 90-lys-wm.conf %{buildroot}%{_sysconfdir}/security/limits.d/90-lys-wm.conf
 
 %files
-%license LICENSE xgb.LICENSE Inter.LICENSE
+%license LICENSE copyright
 %doc THIRD_PARTY.md
 %{_bindir}/lys-wm
 %dir %{_libexecdir}/lys

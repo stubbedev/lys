@@ -95,10 +95,14 @@ in
     # The dev shell puts the same libraries on its loader path.
     passthru = {inherit libs wrapped;};
 
+    licenses = {
+      spdx = ../packaging/licenses.spdx;
+      copyright = ../packaging/debian/copyright;
+    };
+
     meta = {
       description = "Wayland desktop shell";
       homepage = "https://github.com/stubbedev/lys/tree/main/shell";
-      license = import ../../packaging/licenses.nix lib ../packaging/licenses.spdx;
       mainProgram = "lys-shell";
       platforms = lib.platforms.linux;
     };

@@ -47,7 +47,7 @@ archive version arch=arch() dist="dist":
     staging="lys-mcp-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}"
-    cp "{{ dist }}/lys-mcp" LICENSE "${staging}/"
+    cp "{{ dist }}/lys-mcp" LICENSE packaging/debian/copyright "${staging}/"
     tar czf "${staging}.tar.gz" "${staging}"
     rm -rf "${staging}"
 

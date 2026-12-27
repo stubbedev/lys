@@ -59,10 +59,14 @@
 
       passthru = {inherit shutdownHook;};
 
+      licenses = {
+        spdx = ./package.spdx;
+        copyright = ./package.copyright;
+      };
+
       meta = {
         description = "The lys desktop's boot splash";
         homepage = "https://github.com/stubbedev/lys/tree/main/splash";
-        license = import ../../packaging/licenses.nix lib ./package.spdx;
         mainProgram = "lys-splash";
         platforms = lib.platforms.unix;
       };

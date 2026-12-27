@@ -28,10 +28,14 @@ lysGo.build {
     runHook postInstallCheck
   '';
 
+  licenses = {
+    spdx = ./lys-polkit.spdx;
+    copyright = ./lys-polkit.copyright;
+  };
+
   meta = {
     description = "The lys desktop's polkit authentication agent";
     homepage = "https://github.com/stubbedev/lys/tree/main/polkit";
-    license = import ../../packaging/licenses.nix lib ./lys-polkit.spdx;
     mainProgram = "lys-polkit";
     platforms = lib.platforms.linux;
   };
