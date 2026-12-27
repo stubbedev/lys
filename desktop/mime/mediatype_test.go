@@ -22,8 +22,10 @@ func TestTheMediaTypesAreThoseOfTheDatabase(t *testing.T) {
 	nameless := []string{
 		mediatype.Directory, mediatype.Fifo, mediatype.Socket, mediatype.CharDevice, mediatype.BlockDevice,
 		mediatype.UTF8Text, mediatype.X11UTF8Text, mediatype.URIList, mediatype.AnyImage, mediatype.Bytes, mediatype.Form, mediatype.IPP, mediatype.Alternative, mediatype.Related, mediatype.MailtoLink,
+		mediatype.Opus, mediatype.WebMAudio,
 		// The names these had before, which are aliases there.
 		mediatype.TextXML, mediatype.AVI, mediatype.Matroska, mediatype.SMIMESignatureX, mediatype.SMIMEMessageX,
+		mediatype.XMP3, mediatype.WAV, mediatype.XFLAC, mediatype.XWAV,
 	}
 	globs, err := os.ReadFile(filepath.Join(mimetest.Dir(t, nil), "mime", "globs2"))
 	if err != nil {
