@@ -46,6 +46,7 @@ var pictureClips = []struct {
 	{"mpeg2-ac3.vob", demux.MPEG2, 30, "", 5800 * time.Microsecond},
 	// -c:v mpeg4 -vtag DIVX -q:v 24 -bf 2 -g 15 -c:a libmp3lame -b:a 32k -ac 1
 	{"mpeg4-mp3.avi", demux.MPEG4, 30, "", 0},
+	{"mpeg4-mp3.mkv", demux.MPEG4, 30, "", 0},
 	// -c:v flv -q:v 24 -g 15 -c:a libmp3lame -ar 44100 -b:a 32k -ac 1
 	{"spark-mp3.flv", demux.H263, 30, "", 25 * time.Millisecond},
 	// -c:v libtheora -q:v 3 -g 15 -c:a libvorbis -q:a 0 -ac 1
@@ -54,7 +55,11 @@ var pictureClips = []struct {
 	{"theora-vorbis.mkv", demux.Theora, 30, "93c3479188a6872a28dc13e8c5276e8d", 0},
 	// lib/media/vc1/testdata/advanced.vc1 at 25 fps, -c:v copy -c:a libmp3lame
 	// -b:a 32k -ac 1 with 0.48 s of the tone at 44100 Hz
+	{"vc1-mp3.mkv", demux.VC1, 12, "43ac800f6c039972711fbaf63d81b8e8", 0},
 	{"vc1-mp3.wmv", demux.VC1, 12, "43ac800f6c039972711fbaf63d81b8e8", 25 * time.Millisecond},
+	// vc1-mp3.mkv, -c:v copy -bsf:v setts=pts=N*40:dts=N*40 -c:a pcm_s16le with
+	// the tone at 8000 Hz
+	{"vc1-pcm.avi", demux.VC1, 12, "43ac800f6c039972711fbaf63d81b8e8", 0},
 	// -c:v libvpx -b:v 120k -auto-alt-ref 1 -lag-in-frames 12 -g 15 -c:a libvorbis -q:a 0 -ac 1
 	{"vp8-vorbis.webm", demux.VP8, 30, "86195778cd5c02f4264fba1e37c0e2e6", 0},
 }

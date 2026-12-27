@@ -112,8 +112,12 @@ const (
 	CodecProRes = "V_PRORES"
 	CodecMJPEG  = "V_MJPEG"
 	CodecTheora = "V_THEORA"
-	CodecMPEG1  = "V_MPEG1"
-	CodecMPEG2  = "V_MPEG2"
-	CodecMP2    = "A_MPEG/L2"
-	CodecMP1    = "A_MPEG/L1"
+	CodecVFW    = "V_MS/VFW/FOURCC"
+	// CodecMPEG4 is the prefix of MPEG-4 Part 2's profiles, H.264
+	// aside: SP, ASP and AP.
+	CodecMPEG4 = "V_MPEG4/ISO/"
+	CodecMPEG1 = "V_MPEG1"
+	CodecMPEG2 = "V_MPEG2"
+	CodecMP2   = "A_MPEG/L2"
+	CodecMP1   = "A_MPEG/L1"
 )

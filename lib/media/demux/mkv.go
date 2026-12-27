@@ -519,6 +519,9 @@ func mkvCodec(id string) Codec {
 	if strings.HasPrefix(id, matroska.CodecAAC) {
 		return AAC
 	}
+	if strings.HasPrefix(id, matroska.CodecMPEG4) {
+		return MPEG4
+	}
 	return Unknown
 }
 
@@ -623,6 +626,15 @@ func (m *mkvFile) parseTrackEntry(b []byte) (*mkvTrack, error) {
 		if err := t.parseEncodings(encodings); err != nil {
 			return nil, err
 		}
+	}
+	if t.info.CodecName == matroska.CodecVFW {
+		format, ok := parseBitmapFormat(t.info.Config)
+		if !ok {
+			return nil, fmt.Errorf("VFW CodecPrivate of %d bytes: %w", len(t.info.Config), ErrMalformed)
+		}
+		t.info.Config = nil
+		format.describe(&t.info, Matroska.String())
+		refuseH264(&t.info, Matroska.String())
 	}
 	if t.info.Codec == FLAC {
 		blocks, ok := bytes.CutPrefix(t.info.Config, []byte(flacMagic))

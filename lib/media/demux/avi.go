@@ -15,7 +15,7 @@ const (
 	aviExtension   = "AVIX"
 	aviListHeader  = 4
 	aviStrhSize    = 48
-	aviBitmapSize  = 20
+	aviContainer   = "AVI"
 	aviMaxStreams  = 100
 	aviMaxPackets  = 1 << 22
 	aviVideoStream = "vids"
@@ -28,22 +28,6 @@ const (
 	aviIndexEntry = 16
 	aviKeyframe   = 0x10
 )
-
-// aviCodec is the codec an AVI video stream's FourCC names, false for
-// one no decoder reads.
-func aviCodec(fourcc string) (Codec, bool) {
-	switch fourcc {
-	case "MJPG", "mjpg", "AVRn", "AVDJ", "dmb1":
-		return MJPEG, true
-	case "dvsd", "DVSD", "dv25", "DV25", "dv50", "DV50", "CDVC", "cdvc", "dvh1", "DVH1":
-		return DV, true
-	case "DIVX", "divx", "DX50", "dx50", "XVID", "xvid", "FMP4", "fmp4", "MP4V", "mp4v":
-		return MPEG4, true
-	case "mpg1", "MPG1", "mpg2", "MPG2", "mpeg", "MPEG":
-		return MPEG2, true
-	}
-	return Unknown, false
-}
 
 // aviStream is one stream of an AVI file: its track, its clock (the
 // strh's rate and scale), and what times its chunks: the sample size
@@ -249,20 +233,18 @@ func (f *aviFile) readStream(strl riffChunk) (*aviStream, error) {
 	}
 	switch kind, handler := string(strh[:4]), string(strh[4:8]); kind {
 	case aviVideoStream:
-		if len(strf) < aviBitmapSize {
+		format, ok := parseBitmapFormat(strf)
+		if !ok {
 			return nil, fmt.Errorf("a video format of %d bytes: %w", len(strf), ErrMalformed)
 		}
-		fourcc := string(strf[16:20])
-		height := int64(int32(binary.LittleEndian.Uint32(strf[8:]))) //nolint:gosec // a signed height
-		s.track = Track{Kind: Video, Width: int(binary.LittleEndian.Uint32(strf[4:]) & 0x7fffffff), Height: int(min(max(height, -height), 1<<31-1))}
-		codec, ok := aviCodec(fourcc)
-		if !ok {
-			codec, ok = aviCodec(handler)
+		if codec, name := videoFourCC(format.tag); codec == Unknown && name == "" {
+			if codec, _ := videoFourCC(handler); codec != Unknown {
+				format.tag = handler
+			}
 		}
-		s.track.Codec, s.track.CodecName = codec, fourcc
-		if !ok {
-			s.track.CodecName = fmt.Sprintf("AVI %q", fourcc)
-		}
+		s.track = Track{Kind: Video, Width: format.width, Height: format.height}
+		format.describe(&s.track, aviContainer)
+		refuseH264(&s.track, aviContainer)
 	case aviAudioStream:
 		w, err := parseWaveFormat(strf)
 		if err != nil {

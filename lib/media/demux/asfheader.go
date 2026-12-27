@@ -1,13 +1,11 @@
 package demux
 
 import (
-	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"strings"
 
-	"github.com/stubbedev/lys/lib/media/internal/fourcc"
 	"github.com/stubbedev/lys/lib/media/internal/riffwave"
 )
 
@@ -39,10 +37,9 @@ const (
 	// asfHeaderFixed is the header object before the objects in it.
 	asfHeaderFixed = asfObjectHeader + 6
 
-	asfBroadcast    = 1
-	asfNumberMask   = 0x7f
-	asfEncrypted    = 0x8000
-	asfBitmapHeader = 40
+	asfBroadcast  = 1
+	asfNumberMask = 0x7f
+	asfEncrypted  = 0x8000
 	// waveExtraAt is where the size of the codec's own bytes in a
 	// WAVEFORMATEX lies, the bytes after it.
 	waveExtraAt = 16
@@ -333,70 +330,25 @@ func (h *asfHeader) stream(f *littleFields) error {
 // video reads a video stream's properties (section 9.2).
 func (s *asfStream) video(f *littleFields) error {
 	width, height := f.u32(), f.u32()
-	const flags, beforeFourCC, afterFourCC = 1, 16, asfBitmapHeader - 20
+	const flags = 1
 	f.skip(flags)
-	format := littleFields{fields{b: f.take(int(f.u16()))}}
-	format.skip(beforeFourCC)
-	tag := format.take(4)
-	format.skip(afterFourCC)
-	if f.short || format.short {
+	format, ok := parseBitmapFormat(f.take(int(f.u16())))
+	if f.short || !ok {
 		return fmt.Errorf("video properties cut short: %w", ErrMalformed)
 	}
 	const maxSide = 1 << 16
 	if width == 0 || height == 0 || width > maxSide || height > maxSide {
 		return fmt.Errorf("a frame of %dx%d: %w", width, height, ErrMalformed)
 	}
-	s.track = Track{Kind: Video, Width: int(width), Height: int(height), Config: format.b}
-	s.track.Codec, s.track.CodecName = asfVideoCodec(string(tag))
-	switch {
-	case s.track.CodecName == fourcc.WVC1:
-		// A byte of ASF's own comes before the sequence header.
-		if i := bytes.Index(s.track.Config, []byte{0, 0, 1}); i >= 0 {
-			s.track.Config = s.track.Config[i:]
-		}
-	case s.track.Codec == H264 && (len(s.track.Config) == 0 || s.track.Config[0] != avcCVersion):
+	s.track = Track{Kind: Video, Width: int(width), Height: int(height)}
+	format.describe(&s.track, "ASF")
+	if s.track.Codec == H264 && (len(s.track.Config) == 0 || s.track.Config[0] != avcCVersion) {
 		s.annexB = newStartCodes(&h264Syntax{})
 	}
 	return nil
 }
 
-const (
-	avcCVersion = 1
-)
-
-// asfVideoCodec is the codec a FourCC names, and its name: the FourCC, or
-// for a codec no decoder reads the name people know it by.
-func asfVideoCodec(tag string) (Codec, string) {
-	if codec, ok := aviCodec(tag); ok {
-		return codec, tag
-	}
-	upper := strings.ToUpper(tag)
-	switch upper {
-	case fourcc.WMV3, fourcc.WVC1:
-		return VC1, upper
-	case "MP4S", "M4S2", "MP4V", "XVID", "DIVX", "DX50", "FMP4":
-		return MPEG4, tag
-	case "H264", "X264", "AVC1":
-		return H264, tag
-	case "WMV1":
-		return Unknown, "Windows Media Video 7"
-	case "WMV2":
-		return Unknown, "Windows Media Video 8"
-	case "WMVA":
-		return Unknown, "Windows Media Video 9 Advanced Profile, beta"
-	case "WMVP", "WVP2":
-		return Unknown, "Windows Media Video Image"
-	case "MSS1", "MSS2":
-		return Unknown, "Windows Media Screen"
-	case "MPG4", "MP41":
-		return Unknown, "MPEG-4 version 1"
-	case "MP42":
-		return Unknown, "MPEG-4 version 2"
-	case "MP43", "DIV3":
-		return Unknown, "MPEG-4 version 3"
-	}
-	return Unknown, fmt.Sprintf("ASF %q", tag)
-}
+const avcCVersion = 1
 
 // The WAVE format tags of sound in ASF files.
 const (
