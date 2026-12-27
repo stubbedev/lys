@@ -72,14 +72,22 @@ func isMP3(src *source) bool {
 }
 
 func openMP3(src *source) (*mp3File, error) {
-	m := &mp3File{src: src}
-	off, err := m.meta.offerLeadingID3(src)
+	var meta metadata
+	off, err := meta.offerLeadingID3(src)
 	if err != nil {
 		return nil, err
 	}
-	if m.end, err = m.meta.offerTrailingTags(src); err != nil {
+	end, err := meta.offerTrailingTags(src)
+	if err != nil {
 		return nil, err
 	}
+	return newMP3File(src, off, end, meta)
+}
+
+// newMP3File makes the file of the MPEG audio stream from off to end, and
+// meta.
+func newMP3File(src *source, off, end int64, meta metadata) (*mp3File, error) {
+	m := &mp3File{src: src, end: end, meta: meta}
 	first, h, err := m.sync(off)
 	if err != nil {
 		return nil, err

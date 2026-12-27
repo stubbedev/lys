@@ -226,9 +226,10 @@ func streamedSize(id string, raw uint32) (int64, bool) {
 // its data chunk, and the tags of a LIST INFO chunk and an ID3 chunk,
 // wherever they lie. A RIFF data chunk of the unknown size a stream's
 // writer leaves runs to the file's end.
-func openWAV(src *source, rf64 bool) (*pcmFile, error) {
+func openWAV(src *source, rf64 bool) (container, error) {
 	var meta metadata
 	var format *waveFormat
+	var fmtChunk []byte
 	var data *riffChunk
 	off, sizeOf := int64(riffHeaderSize), chunkSizer(streamedSize)
 	if rf64 {
@@ -261,7 +262,7 @@ func openWAV(src *source, rf64 bool) (*pcmFile, error) {
 			if err != nil {
 				return false, err
 			}
-			format = &w
+			format, fmtChunk = &w, b
 		case "data":
 			if format == nil {
 				return false, fmt.Errorf("data chunk at offset %d before the fmt chunk: %w", c.data-chunkHeaderSize, ErrMalformed)
@@ -287,6 +288,16 @@ func openWAV(src *source, rf64 bool) (*pcmFile, error) {
 	}
 	if format == nil || data == nil {
 		return nil, fmt.Errorf("a WAVE file without its fmt and data chunks: %w", ErrMalformed)
+	}
+	switch format.tag {
+	case aviMP2, aviMP3:
+		return newMP3File(src, data.data, data.data+data.size, meta)
+	case waveFormatWMA1, waveFormatWMA2, waveFormatWMAPro, waveFormatLossless, waveFormatVoice9, waveFormatVoice10:
+		track, err := waveTrack(fmtChunk)
+		if err != nil {
+			return nil, err
+		}
+		return newBlockFile(src, track, *data, meta)
 	}
 	return newPCMFile(src, pcmStream{
 		codecName: fmt.Sprintf("WAVE format 0x%04x", format.tag),

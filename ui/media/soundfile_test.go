@@ -185,21 +185,33 @@ func TestOpenFilePlaysVideoWithFLACSound(t *testing.T) {
 	}
 }
 
-// MP3 in Matroska plays, every frame of it: Matroska names no encoder
-// delay, so the sound runs late by the 576 samples LAME delays it and
-// the 529 the synthesis does.
-func TestMP3InMatroskaPlaysUntrimmed(t *testing.T) {
-	a := decoding(openFixture(t, "tone-mp3.mka")).(Audible)
-	if f := a.AudioFormat(); f.Rate != 8000 || len(f.Layout) != 1 {
-		t.Fatalf("audio format %+v, want 8 kHz mono", f)
-	}
-	const delay = (576 + 529) * time.Second / 8000
-	pcm := readPCM(t, a, 0)
-	if got := onset(pcm, a.AudioFormat()); !within(got, fixtureOnset+delay, 3*time.Millisecond) {
-		t.Errorf("the tone sounds %v in, want %v", got, fixtureOnset+delay)
-	}
-	if got := samplesAt(len(pcm), 8000); got < fixtureDuration+delay {
-		t.Errorf("%v of sound, want the second after the delay", got)
+// MP3 in Matroska, and MP3 and Windows Media Audio in WAV, play every frame
+// of them: neither file names an encoder delay, so the sound runs late by it,
+// the 576 samples of LAME and the 529 the synthesis adds, and the frame of
+// 512 of FFmpeg's encoder of WMA.
+func TestSoundWithoutItsDelayPlaysUntrimmed(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		rate, delay int
+	}{
+		{"tone-mp3.mka", 8000, 576 + 529},
+		{"tone-mp3.wav", 8000, 576 + 529},
+		{"tone-wma2.wav", 16000, 512},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := decoding(openFixture(t, c.name)).(Audible)
+			if f := a.AudioFormat(); f.Rate != c.rate || len(f.Layout) != 1 {
+				t.Fatalf("audio format %+v, want %d Hz mono", f, c.rate)
+			}
+			delay := samplesAt(c.delay, c.rate)
+			pcm := readPCM(t, a, 0)
+			if got := onset(pcm, a.AudioFormat()); !within(got, fixtureOnset+delay, 3*time.Millisecond) {
+				t.Errorf("the tone sounds %v in, want %v", got, fixtureOnset+delay)
+			}
+			if got := samplesAt(len(pcm), c.rate); got < fixtureDuration+delay {
+				t.Errorf("%v of sound, want the second after the delay", got)
+			}
+		})
 	}
 }
 

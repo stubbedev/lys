@@ -15,7 +15,6 @@ const waveExtraAt = 16
 const (
 	waveFormatVoice9    = 0x000a
 	waveFormatVoice10   = 0x000b
-	waveFormatMP2       = 0x0050
 	waveFormatWMA1      = 0x0160
 	waveFormatWMA2      = 0x0161
 	waveFormatWMAPro    = 0x0162
@@ -49,7 +48,7 @@ func waveTrack(b []byte) (Track, error) {
 	}
 	name := &t.CodecName
 	switch w.tag {
-	case waveFormatMP2:
+	case aviMP2:
 		t.Codec = MP2
 	case aviMP3:
 		t.Codec = MP3

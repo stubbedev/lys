@@ -47,6 +47,11 @@ import (
 //
 //	ffmpeg -f lavfi -i 'aevalsrc=…:s=16000:c=mono:d=1.015' -c:a libspeex tone.spx
 //
+// tone-mp3.wav and tone-wma2.wav are the tone in WAV files:
+//
+//	ffmpeg -i tone.flac -c:a libmp3lame -b:a 32k tone-mp3.wav
+//	ffmpeg -i tone.flac -ar 16000 -c:a wmav2 -b:a 32k tone-wma2.wav
+//
 // ac3.mka is 200 ms of AC-3 and subtitles.mkv a subtitle track alone.
 const (
 	fixtureDuration = time.Second
