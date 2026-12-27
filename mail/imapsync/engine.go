@@ -480,8 +480,29 @@ func (e *Engine) session(ctx context.Context) (healthy bool, err error) {
 		wg.Wait()
 	}()
 	e.setStatus(Status{State: mailapi.StateOnline})
-	return true, main.serve(ctx, inbox.ID, polled, errs)
+	return true, main.serve(ctx, inbox.ID, folders, watched, errs)
 }
+
+func (c *conn) poll(ctx context.Context, before, watched []store.Folder) ([]store.Folder, error) {
+	folders, err := c.syncFolders(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range folders {
+		if f.Name == account.Inbox || slices.ContainsFunc(watched, func(w store.Folder) bool { return w.ID == f.ID }) {
+			continue
+		}
+		if err := c.sync(ctx, f.ID); err != nil {
+			return nil, err
+		}
+	}
+	if !slices.EqualFunc(before, folders, sameFolder) {
+		c.e.setStatus(Status{State: mailapi.StateOnline})
+	}
+	return folders, nil
+}
+
+func sameFolder(a, b store.Folder) bool { return a.ID == b.ID && a.Role == b.Role }
 
 func (e *Engine) watch(ctx context.Context, folder store.FolderID) error {
 	c, err := e.connect(ctx)
@@ -499,10 +520,10 @@ func (e *Engine) watch(ctx context.Context, folder store.FolderID) error {
 	}
 }
 
-func (c *conn) serve(ctx context.Context, inbox store.FolderID, polled []store.Folder, watchers <-chan error) error {
+func (c *conn) serve(ctx context.Context, inbox store.FolderID, folders, watched []store.Folder, watchers <-chan error) error {
 	e := c.e
-	poll := time.NewTicker(e.cfg.Account.Poll)
-	defer poll.Stop()
+	ticks := time.NewTicker(e.cfg.Account.Poll)
+	defer ticks.Stop()
 	for {
 		if err := c.sync(ctx, inbox); err != nil {
 			return err
@@ -510,7 +531,7 @@ func (c *conn) serve(ctx context.Context, inbox store.FolderID, polled []store.F
 		if err := c.prefetch(ctx, inbox); err != nil {
 			return err
 		}
-		req, polling, err := c.idle(ctx, inbox, poll.C, watchers)
+		req, polling, err := c.idle(ctx, inbox, ticks.C, watchers)
 		if err != nil {
 			return err
 		}
@@ -521,10 +542,8 @@ func (c *conn) serve(ctx context.Context, inbox store.FolderID, polled []store.F
 			req.done <- req.do(ctx, c)
 		}
 		if polling {
-			for _, f := range polled {
-				if err := c.sync(ctx, f.ID); err != nil {
-					return err
-				}
+			if folders, err = c.poll(ctx, folders, watched); err != nil {
+				return err
 			}
 		}
 	}

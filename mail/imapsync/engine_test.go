@@ -287,6 +287,38 @@ func TestIdleDeliversNewMailInWatchedFoldersOnly(t *testing.T) {
 	}
 }
 
+func TestAPollFindsTheFoldersMadeAndDeletedElsewhere(t *testing.T) {
+	srv := imaptest.Start(t, "Old", "Lists")
+	a := testAccount()
+	a.Watch = []string{account.Inbox, "Lists"}
+	f := newFixture(t, srv, a, password(mailtest.Password), fastBackoff)
+	f.start(t)
+	f.events.online(t)
+	srv.WaitIdling(t, 2)
+	admin := srv.Admin()
+	if err := errors.Join(admin.Create("Trash", nil).Wait(), admin.Delete("Old").Wait()); err != nil {
+		t.Fatal(err)
+	}
+	imaptest.Append(t, admin, "Trash", imaptest.RFC822("thrown", "t@x", "", "away"))
+	f.engine.Kick()
+	f.events.online(t)
+	folders, err := f.store.Folders(t.Context(), f.engine.AccountID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, folder := range folders {
+		names = append(names, folder.Name)
+	}
+	slices.Sort(names)
+	if want := []string{account.Inbox, "Lists", "Trash"}; !slices.Equal(names, want) {
+		t.Errorf("after a poll the folders are %q, want %q", names, want)
+	}
+	if got := f.subjects(t, "Trash"); !slices.Equal(got, []string{"thrown"}) {
+		t.Errorf("the new folder holds %q", got)
+	}
+}
+
 func TestAHiddenFolderIsSyncedWhenWatchedYetNeverAnnounced(t *testing.T) {
 	srv := imaptest.Start(t, "Lists", "Archive")
 	a := testAccount()

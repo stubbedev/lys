@@ -463,7 +463,9 @@ quote, rules, addresses in brackets and their signature.
 
 `INBOX` and the `watch` folders each keep a connection in IDLE, so new mail,
 flag changes and expunges arrive as they happen. The other folders are synced
-every `poll` and on `Sync`. A reconnect syncs incrementally: new UIDs since the
+every `poll` and on `Sync`, which also list the folders again: one made, renamed
+or deleted elsewhere shows then. A new folder that `watch` names is synced so
+until the next connection, which keeps it in IDLE. A reconnect syncs incrementally: new UIDs since the
 last sync, flags changed since then (with CONDSTORE's `CHANGEDSINCE` when the
 server offers it, else the flags of every stored message), and the messages
 the server expunged. On a CONDSTORE server a folder whose `HIGHESTMODSEQ` has
