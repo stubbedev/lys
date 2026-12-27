@@ -1,0 +1,183 @@
+package media
+
+import (
+	"crypto/md5"
+	"encoding/hex"
+	"errors"
+	"image"
+	"io"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/lib/media/demux"
+	"github.com/stubbedev/lys/lib/media/yuv"
+)
+
+// pictureClips are files of 186x138 test pattern at 25 fps under a tone, in
+// each codec a pictureDecoder decodes, md5 the hash of the frames ffmpeg
+// decodes them to:
+//
+//	ffmpeg -i clip -map 0:v -pix_fmt yuv420p -f rawvideo - | md5sum
+//
+// All are made of
+//
+//	ffmpeg -f lavfi -i testsrc2=size=186x138:rate=25:duration=1.2 -f lavfi -i sine=frequency=440:duration=1.2
+//
+// and the arguments beside each.
+var pictureClips = []struct {
+	name   string
+	codec  demux.Codec
+	frames int
+	md5    string
+}{
+	// -c:v libvpx -b:v 120k -auto-alt-ref 1 -lag-in-frames 12 -g 15 -c:a libvorbis -q:a 0 -ac 1
+	{"vp8-vorbis.webm", demux.VP8, 30, "86195778cd5c02f4264fba1e37c0e2e6"},
+}
+
+func openPictures(t *testing.T, name string) (*demux.File, demux.Track, pictureDecoder) {
+	t.Helper()
+	f, err := demux.OpenFile(fixture(t, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := f.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	vi := slices.IndexFunc(f.Tracks(), func(t demux.Track) bool { return t.Kind == demux.Video })
+	if vi < 0 {
+		t.Fatalf("%s has no video", name)
+	}
+	if err := f.Select(vi); err != nil {
+		t.Fatal(err)
+	}
+	track := f.Tracks()[vi]
+	codec, ok := pictureCodecOf(track.Codec)
+	if !ok {
+		t.Fatalf("no decoder for %v", track.Codec)
+	}
+	dec, err := codec.open(track)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f, track, dec
+}
+
+func TestPicturesDecodeAsFFmpegDecodesThem(t *testing.T) {
+	for _, c := range pictureClips {
+		t.Run(c.name, func(t *testing.T) {
+			f, track, dec := openPictures(t, c.name)
+			if track.Codec != c.codec {
+				t.Fatalf("the video is %v, want %v", track.Codec, c.codec)
+			}
+			hash := md5.New()
+			frames := 0
+			count := func(pics []*yuv.Picture) {
+				for _, p := range pics {
+					if want := time.Duration(frames) * 40 * time.Millisecond; !within(p.PTS, want, time.Millisecond) {
+						t.Errorf("picture %d at %v, want %v", frames, p.PTS, want)
+					}
+					frames++
+					for y := range p.Height {
+						hash.Write(p.Y[y*p.StrideY : y*p.StrideY+p.Width])
+					}
+					cw, ch := (p.Width+1<<p.ChromaX-1)>>p.ChromaX, (p.Height+1<<p.ChromaY-1)>>p.ChromaY
+					for _, plane := range [][]byte{p.Cb, p.Cr} {
+						for y := range ch {
+							hash.Write(plane[y*p.StrideC : y*p.StrideC+cw])
+						}
+					}
+				}
+			}
+			for {
+				p, err := f.ReadPacket()
+				if errors.Is(err, io.EOF) {
+					break
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				pics, err := dec.Decode(p.Data, p.PTS)
+				if err != nil {
+					t.Fatalf("the packet at %v: %v", p.PTS, err)
+				}
+				count(pics)
+			}
+			count(dec.Flush())
+			if got := hex.EncodeToString(hash.Sum(nil)); frames != c.frames || got != c.md5 {
+				t.Errorf("%d pictures hashing to %s, want %d to %s", frames, got, c.frames, c.md5)
+			}
+		})
+	}
+}
+
+func TestADecodedClipPlaysSeeksAndEndsWithItsSound(t *testing.T) {
+	for _, c := range pictureClips {
+		t.Run(c.name, func(t *testing.T) {
+			src := openFixture(t, c.name)
+			if _, ok := decoding(src).(TextureSource); ok {
+				t.Fatal("the video decodes on the GPU")
+			}
+			if a, ok := decoding(src).(Audible); !ok || !slices.ContainsFunc(readPCM(t, a, 0), func(v int16) bool { return v > 1000 }) {
+				t.Errorf("the clip is silent, its sound failing with %v", src.Info().SoundError)
+			}
+			info := src.Info()
+			dst := image.NewRGBA(image.Rect(0, 0, info.Width, info.Height))
+			frames := framesOf(t, src)
+			play := func(from time.Duration) int {
+				n := 0
+				for last := from - 1; ; n++ {
+					pts, err := frames.ReadFrame(dst)
+					if errors.Is(err, io.EOF) {
+						return n
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					if pts <= last {
+						t.Fatalf("a frame at %v after one at %v", pts, last)
+					}
+					last = pts
+				}
+			}
+			if n := play(0); n != c.frames {
+				t.Errorf("%d frames play, want %d", n, c.frames)
+			}
+			target := 1100 * time.Millisecond
+			if err := decoding(src).(Seeker).Seek(target); err != nil {
+				t.Fatal(err)
+			}
+			pts, err := frames.ReadFrame(dst)
+			if err != nil || pts == 0 || pts > target {
+				t.Errorf("seeking to %v lands at %v: %v, want a keyframe past the first", target, pts, err)
+			}
+			play(pts)
+		})
+	}
+}
+
+func TestADamagedPacketIsAnErrorAndNoPanic(t *testing.T) {
+	for _, c := range pictureClips {
+		t.Run(c.name, func(t *testing.T) {
+			f, _, dec := openPictures(t, c.name)
+			p, err := f.ReadPacket()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, damaged := range [][]byte{nil, p.Data[:1], make([]byte, 64)} {
+				dec.Reset()
+				if pics, err := dec.Decode(damaged, 0); err == nil {
+					t.Errorf("a packet of %d damaged bytes decodes to %d pictures", len(damaged), len(pics))
+				}
+			}
+			for cut := range len(p.Data) {
+				if cut%97 == 0 {
+					dec.Reset()
+					_, _ = dec.Decode(p.Data[:cut], 0)
+				}
+			}
+		})
+	}
+}

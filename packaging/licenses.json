@@ -24,6 +24,7 @@
     "github.com/emersion/go-sasl": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/emersion/go-smtp": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/gen2brain/h265": {"spdx": "MIT", "texts": ["LICENSE"]},
+    "github.com/gen2brain/vpx": {"spdx": "BSD-3-Clause", "texts": ["COPYING", "COPYING.libvpx", "PATENTS"]},
     "github.com/geoffgarside/ber": {"spdx": "BSD-3-Clause", "texts": ["LICENSE"]},
     "github.com/google/uuid": {"spdx": "BSD-3-Clause", "texts": ["LICENSE"]},
     "github.com/jlaffaye/ftp": {"spdx": "ISC", "texts": ["LICENSE"]},

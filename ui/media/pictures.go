@@ -35,6 +35,8 @@ func pictureCodecOf(c demux.Codec) (pictureCodec, bool) {
 	switch c {
 	case demux.MPEG4, demux.H263:
 		return mpeg4Codec, true
+	case demux.VP8:
+		return vp8Codec, true
 	}
 	return pictureCodec{}, false
 }
