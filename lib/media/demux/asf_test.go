@@ -63,6 +63,25 @@ func asfPackets(objects []demuxtest.ASFObject, sound int) []wantPacket {
 	return want
 }
 
+// A recording of a stream offered at several bitrates lists them all: the
+// ones that were sent come first, and the rest stay listed.
+func TestASFStreamsThatWereSentComeFirst(t *testing.T) {
+	other := asfWMV3
+	other.Number, other.Width, other.Height = 3, 160, 120
+	f := openFLVOrASF(t, demuxtest.ASF([]demuxtest.ASFStream{other, asfWMV3, asfWMA2}, asfFilm(), demuxtest.ASFOptions{PacketSize: 700}))
+	var widths []int
+	for i, tr := range f.Tracks() {
+		if tr.Index != i {
+			t.Errorf("track %d has index %d", i, tr.Index)
+		}
+		widths = append(widths, tr.Width)
+	}
+	if !slices.Equal(widths, []int{320, 0, 160}) {
+		t.Errorf("tracks of widths %v", widths)
+	}
+	checkPackets(t, f, asfPackets(asfFilm(), 1))
+}
+
 // Objects in several payloads and packets, several in one packet or many in
 // one payload come back whole at their times, less the preroll or from a
 // broadcast's start, and a seek lands on the last key object before its

@@ -174,6 +174,9 @@ func openASF(src *source) (*asfFile, error) {
 	if err := a.setClock(h); err != nil {
 		return nil, err
 	}
+	if err := a.sentFirst(); err != nil {
+		return nil, err
+	}
 	a.info = make([]Track, len(a.streams))
 	for i, s := range a.streams {
 		if s.annexB != nil {
@@ -186,6 +189,39 @@ func openASF(src *source) (*asfFile, error) {
 	}
 	a.restart(0)
 	return a, nil
+}
+
+// sentFirst puts the streams with an object in the first packets before
+// those without: a recording of a stream offered at several bitrates lists
+// them all and holds the one that was sent.
+func (a *asfFile) sentFirst() error {
+	sent := make([]bool, len(a.streams))
+	missing := len(a.streams)
+	for n := range min(a.packets, asfProbe) {
+		if missing == 0 {
+			return nil
+		}
+		if err := a.load(n); err != nil {
+			return err
+		}
+		for i := range a.payloads {
+			if at := a.payloads[i].stream; at >= 0 && !sent[at] {
+				sent[at] = true
+				missing--
+			}
+		}
+	}
+	streams := make([]*asfStream, 0, len(a.streams))
+	for _, want := range []bool{true, false} {
+		for i, s := range a.streams {
+			if sent[i] == want {
+				streams = append(streams, s)
+			}
+		}
+	}
+	// The payloads loaded name their streams by the order before.
+	a.streams, a.loaded = streams, -1
+	return nil
 }
 
 // locate finds the packets of the data object at off, and the simple
