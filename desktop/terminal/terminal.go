@@ -10,10 +10,14 @@ import (
 	"strings"
 )
 
+// Default is the terminal that lys installs and starts when nothing else is
+// set up.
+const Default = "ghostty"
+
 // Fallbacks are the terminals looked for on $PATH, in order, when
 // neither the setting nor $TERMINAL names one.
 var Fallbacks = []string{
-	"foot", "kitty", "alacritty", "wezterm", "ghostty", "gnome-terminal", "konsole", "xterm",
+	Default, "foot", "kitty", "alacritty", "wezterm", "gnome-terminal", "konsole", "xterm",
 }
 
 // NotFoundError is no terminal emulator to run a command in: the

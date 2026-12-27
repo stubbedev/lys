@@ -540,7 +540,7 @@ gestures:
   distance: 400
   swipe:
     - {fingers: 3, direction: horizontal, drive: workspaces}
-    - {fingers: 4, direction: up, action: exec foot}
+    - {fingers: 4, direction: up, action: exec ghostty}
   pinch:
     - {fingers: 3, direction: in, action: kill}
     - {fingers: 2, modifiers: SUPER, direction: both, drive: zoom}
@@ -892,7 +892,7 @@ in order, and take only the look keys.
 
 ```yaml
 swallow:
-  terminals: ^(foot|kitty|Alacritty|org\.wezfurlong\.wezterm)$
+  terminals: ^(com\.mitchellh\.ghostty|foot|kitty|Alacritty|org\.wezfurlong\.wezterm)$
   except_title: wev|lazygit
 ```
 
@@ -910,7 +910,7 @@ floating terminals never swallow. `swallow off|on` toggles it.
 
 ```yaml
 scratchpads:
-  term: {exec: foot --app-id dropterm, size: 60%x50%}
+  term: {exec: ghostty --class=dev.stubbe.dropterm, size: 60%x50%}
   music: {exec: spotify, hide_on_workspace_switch: false}
 ```
 

@@ -1,7 +1,7 @@
 # Getting started
 
 [Install](./install) lys-wm first. The built-in config binds `SUPER + Return`
-to `foot`; install it or [change the bind](#configure).
+to `ghostty`; install it or [change the bind](#configure).
 
 ## Start it
 
@@ -47,7 +47,7 @@ From the built-in config (`lys-wm --default-config` prints it in full):
 
 | Chord | Action |
 | --- | --- |
-| `SUPER + Return` | Run `foot` |
+| `SUPER + Return` | Run `ghostty` |
 | `SUPER + Space` | lys-shell's launcher (global shortcut) |
 | `SUPER + A` | lys-shell's dashboard (global shortcut) |
 | `SUPER + Q` | Close the focused window |

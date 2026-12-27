@@ -20,7 +20,7 @@ Recommends:     xorg-x11-server-Xwayland
 Recommends:     xdg-desktop-portal
 Recommends:     lys-shell
 Recommends:     lys-ctl
-Recommends:     foot
+Recommends:     (ghostty or foot)
 Recommends:     mesa-vulkan-drivers
 
 %description

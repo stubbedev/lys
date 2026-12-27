@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/lazy"
 )
 
@@ -131,8 +132,8 @@ var formatFields = lazy.Value[map[string]formatField]{Make: func() map[string]fo
 		),
 		"LauncherCombiConfig.DisplayFormat":    pangoMarkup(braceFormat(ph("mode", "drun"), ph("text", "Firefox"))),
 		"LauncherRunConfig.RunCommand":         braceFormat(ph("cmd", "htop")),
-		"LauncherRunConfig.ShellCommand":       braceFormat(ph("terminal", "foot"), ph("cmd", "htop")),
-		"LauncherSSHConfig.Command":            braceFormat(ph("terminal", "foot"), ph("ssh-client", "ssh"), ph("host", "example.org")),
+		"LauncherRunConfig.ShellCommand":       braceFormat(ph("terminal", terminal.Default), ph("cmd", "htop")),
+		"LauncherSSHConfig.Command":            braceFormat(ph("terminal", terminal.Default), ph("ssh-client", "ssh"), ph("host", "example.org")),
 		"LauncherQuicklink.URL":                braceFormat(ph("query", "rust")),
 		"CustomModuleDefinition.Format":        jinjaFormat(ph("output", "72")),
 		"CustomModuleDefinition.TooltipFormat": jinjaFormat(ph("output", "72")),

@@ -25,6 +25,7 @@ in {
   programs.lys-wm = {
     enable = true;
     package = wmPackage;
+    terminalPackage = null;
   };
   programs.lys-login.greeter = {
     enable = true;

@@ -94,7 +94,7 @@ plugged in.
 The terminals whose windows a window they start replaces are picked from the
 installed terminals on **Windows**, and written as
 [`swallow.terminals`](/wm/config#swallow) matching exactly their app ids:
-`^(foot|org\.wezfurlong\.wezterm)$`. A pattern written by hand that no list
+`^(com\.mitchellh\.ghostty|org\.wezfurlong\.wezterm)$`. A pattern written by hand that no list
 of apps expresses is shown as written and kept until **Replace with a list**
 clears it. The titles that never swallow are a pattern on the new window's
 title, editable while some terminal swallows.

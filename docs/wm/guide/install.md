@@ -23,8 +23,9 @@ set `programs.lys-wm.enable = true`.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `programs.lys-wm.enable` | `false` | Install lys-wm, register the session, the user unit and portal config, set the login limits, enable `foot` and the NixOS Wayland session defaults (polkit, portals) |
+| `programs.lys-wm.enable` | `false` | Install lys-wm, register the session, the user unit and portal config, set the login limits and enable the NixOS Wayland session defaults (polkit, portals) |
 | `programs.lys-wm.package` | the flake's build | The lys-wm package |
+| `programs.lys-wm.terminalPackage` | `pkgs.ghostty` | The terminal installed with the session, which `SUPER + Return` runs; `null` for none |
 | `programs.lys-wm.clients` | `{}` | User units of the session's clients and the packages they run, restarted onto a new build only once the session runs the new lys-wm; lys-shell's modules fill it in |
 
 The user unit `lys-wm-upgrade.service` runs with the session. A switch to a
@@ -43,7 +44,7 @@ for good, even where no X11 program ever runs. Set
 `services.pipewire.extraConfig.pipewire."90-lys-no-x11-bell" = { };` to keep
 the bell; Xwayland then moves with the session on every upgrade.
 
-Set `programs.foot.enable = false` to leave out `foot`. lys-shell, which the
+Set `programs.lys-wm.terminalPackage = null` to leave out `ghostty`. lys-shell, which the
 portal config prefers, is not included. GPU drivers come from
 `/run/opengl-driver`.
 
@@ -51,7 +52,7 @@ portal config prefers, is not included. GPU drivers come from
 
 Import `lys.homeModules.lys-wm` and set
 `programs.lys-wm.enable = true` (same `package` option). It installs lys-wm
-and `foot`, links `lys-wm-session.target` into `~/.config/systemd/user`, and
+and `ghostty` (`programs.ghostty.enable = false` leaves it out), links `lys-wm-session.target` into `~/.config/systemd/user`, and
 adds `lys-wm-upgrade.service`, which moves a running session to the lys-wm
 of each new generation as on NixOS. It turns off PipeWire's X11 bell for the
 same reason as on NixOS, with
@@ -85,7 +86,7 @@ its socket: it takes the config when it upgrades or at the next login.
 programs.lys-wm.settings = {
   gaps.inner = 6;
   binds = [
-    { chord = "SUPER + Return"; action = "exec foot"; }
+    { chord = "SUPER + Return"; action = "exec ghostty"; }
   ];
 };
 ```
@@ -101,8 +102,8 @@ sudo apt install ./lys-wm_<version>_amd64.deb    # _arm64.deb on aarch64
 
 - Depends: `libgbm1`, `libinput10`, `libvulkan1`, `shared-mime-info`,
   `xkb-data`.
-- Recommends: `xwayland`, `xdg-desktop-portal`, `lys-shell`, `foot`,
-  `mesa-vulkan-drivers`.
+- Recommends: `xwayland`, `xdg-desktop-portal`, `lys-shell`, `ghostty` or
+  `foot`, `mesa-vulkan-drivers`.
 
 `lys-shell` is not in the distribution archive; it is in the same
 [release](https://github.com/stubbedev/lys/releases/latest). It is the
@@ -117,7 +118,7 @@ sudo dnf install ./lys-wm-<version>-1.fc<release>.x86_64.rpm    # .aarch64.rpm o
 - Requires: `mesa-libgbm`, `libinput`, `vulkan-loader`, `shared-mime-info`,
   `xkeyboard-config`.
 - Recommends: `xorg-x11-server-Xwayland`, `xdg-desktop-portal`, `lys-shell`,
-  `foot`, `mesa-vulkan-drivers`.
+  `ghostty` or `foot`, `mesa-vulkan-drivers`.
 
 The lys-shell and portal notes above apply.
 

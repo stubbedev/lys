@@ -37,7 +37,10 @@
     virtualisation.useEFIBoot = true;
     boot.consoleLogLevel = lib.mkForce 0;
     virtualisation.qemu.consoles = ["ttyS0,115200n8"];
-    programs.lys-wm.enable = true;
+    programs.lys-wm = {
+      enable = true;
+      terminalPackage = null;
+    };
     services.lys-secrets.enable = true;
     programs.lys-login = {
       lock.enable = true;

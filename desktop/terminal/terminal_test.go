@@ -30,6 +30,9 @@ func TestDetectTakesTheConfiguredOneThenTheEnvironmentThenThePath(t *testing.T) 
 	if got, err := Detect("", env(map[string]string{"PATH": bin})); err != nil || got != "kitty" {
 		t.Errorf("on the path = %q, %v; want kitty, the first of the known terminals installed", got, err)
 	}
+	if got, err := Detect("", env(map[string]string{"PATH": onlyOnPath(t, "foot", "kitty", Default)})); err != nil || got != Default {
+		t.Errorf("with every terminal installed = %q, %v; want %s", got, err, Default)
+	}
 	withTerminal := env(map[string]string{"PATH": bin, "TERMINAL": " myterm "})
 	if got, err := Detect("", withTerminal); err != nil || got != "myterm" {
 		t.Errorf("with $TERMINAL = %q, %v; want myterm", got, err)
@@ -49,16 +52,16 @@ func TestNoTerminalIsAnErrorNamingWhatWasLookedFor(t *testing.T) {
 	if !slices.Equal(none.Candidates, Fallbacks) {
 		t.Errorf("candidates = %q, want the terminals looked for", none.Candidates)
 	}
-	for _, want := range []string{"launcher.terminal", "$TERMINAL", "foot", "xterm", "$PATH"} {
+	for _, want := range []string{"launcher.terminal", "$TERMINAL", Default, "xterm", "$PATH"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("message %q does not name %s", err, want)
 		}
 	}
 	bin := onlyOnPath(t, "xterm")
-	if err := os.Mkdir(filepath.Join(bin, "foot"), 0o750); err != nil {
+	if err := os.Mkdir(filepath.Join(bin, Default), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := Detect("", env(map[string]string{"PATH": bin})); err != nil || got != "xterm" {
-		t.Errorf("with xterm installed = %q, %v; want xterm, the directory named foot passed over", got, err)
+		t.Errorf("with xterm installed = %q, %v; want xterm, the directory named %s passed over", got, err, Default)
 	}
 }

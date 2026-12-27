@@ -5272,7 +5272,7 @@
             {
               "description": "The terminal",
               "name": "terminal",
-              "sample": "foot",
+              "sample": "ghostty",
               "token": "{terminal}"
             },
             {
@@ -5959,7 +5959,7 @@
             {
               "description": "The terminal",
               "name": "terminal",
-              "sample": "foot",
+              "sample": "ghostty",
               "token": "{terminal}"
             },
             {

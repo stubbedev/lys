@@ -74,16 +74,22 @@
   in {
     imports = [self.nixosModules.lys-ctl];
 
-    options.programs.lys-wm = options {
-      inherit lib pkgs;
-      description = "lys-wm, a tiling Wayland compositor, as a display manager session";
-    };
+    options.programs.lys-wm =
+      options {
+        inherit lib pkgs;
+        description = "lys-wm, a tiling Wayland compositor, as a display manager session";
+      }
+      // {
+        terminalPackage = lib.mkPackageOption pkgs "ghostty" {
+          nullable = true;
+          extraDescription = "The terminal installed with the session, null for none. The built-in config's SUPER + Return runs ghostty.";
+        };
+      };
 
     config = lib.mkIf cfg.enable (lib.mkMerge [
       {
-        environment.systemPackages = [cfg.package];
+        environment.systemPackages = [cfg.package] ++ lib.optional (cfg.terminalPackage != null) cfg.terminalPackage;
         programs.lys-ctl.enable = lib.mkDefault true;
-        programs.foot.enable = lib.mkDefault true;
         systemd.packages = [cfg.package];
         security.pam.loginLimits = [
           {
@@ -196,7 +202,7 @@
             {
               gaps.inner = 6;
               binds = [
-                { chord = "SUPER + Return"; action = "exec foot"; }
+                { chord = "SUPER + Return"; action = "exec ghostty"; }
               ];
             }
           '';
@@ -226,7 +232,7 @@
           run ${reload} "''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/lys-wm"
         fi
       '');
-      programs.foot.enable = lib.mkDefault true;
+      programs.ghostty.enable = lib.mkDefault true;
       services.pipewire.configs = lib.mkIf config.services.pipewire.enable {
         ${noX11Bell.name} = lib.mkDefault noX11Bell.config;
       };

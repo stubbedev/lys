@@ -218,6 +218,8 @@
         assert (homeWith {wayland.systemd.target = "other-session.target";} {}).wayland.systemd.target == "other-session.target";
         assert disabled.wayland.systemd.target == "graphical-session.target";
         assert !(disabled.home.file ? ".profile");
+        assert unmanaged.programs.ghostty.enable && !unmanaged.programs.foot.enable;
+        assert !(homeWith {programs.ghostty.enable = false;} {}).programs.ghostty.enable;
           pkgs.runCommand "lys-wm-hm-module" {nativeBuildInputs = [pkgs.python3];} ''
             grep -qx 1 ${refused}/testBuildFailure.exit
             grep -qxF '. "${sessionVars}"' ${unmanaged.home-files}/.profile
@@ -354,7 +356,9 @@
         sessions = machine.config.services.displayManager.sessionData.desktops;
       in
         assert builtins.elem self'.packages.lys-wm machine.config.xdg.portal.configPackages;
-        assert machine.config.programs.foot.enable;
+        assert builtins.elem pkgs.ghostty.outPath (map toString machine.config.environment.systemPackages);
+        assert !builtins.elem pkgs.ghostty.outPath (map toString (system' [{programs.lys-wm.terminalPackage = null;}]).config.environment.systemPackages);
+        assert !machine.config.programs.foot.enable;
         assert builtins.all (a: a.assertion) machine.config.assertions;
         assert !machine.config.xdg.portal.enable;
         assert !machine.config.xdg.portal.wlr.enable;

@@ -8,7 +8,7 @@ env:
   _JAVA_AWT_WM_NONREPARENTING: "1"
 
 binds:
-  - {chord: SUPER + Return, action: exec foot}
+  - {chord: SUPER + Return, action: exec ghostty}
   - {chord: SUPER + Space, action: global dev.stubbe.lys.shell:launcher}
   - {chord: SUPER + A, action: global dev.stubbe.lys.shell:dashboard}
   - {chord: SUPER + Q, action: kill}

@@ -24,7 +24,7 @@ Recommends:
  xdg-desktop-portal,
  lys-shell,
  lys-ctl,
- foot,
+ ghostty | foot,
  mesa-vulkan-drivers
 Description: pure-Go tiling Wayland compositor for the lys desktop
  lys-wm is the lys desktop's compositor: a tiling Wayland compositor on

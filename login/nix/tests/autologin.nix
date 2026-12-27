@@ -36,7 +36,10 @@ in
       virtualisation.emptyDiskImages = [1024];
       boot.tmp.cleanOnBoot = true;
       environment.systemPackages = [pkgs.cryptsetup pkgs.keyutils pkgs.libsecret];
-      programs.lys-wm.enable = true;
+      programs.lys-wm = {
+        enable = true;
+        terminalPackage = null;
+      };
       services.lys-secrets.enable = true;
       programs.lys-login = {
         lock.enable = true;

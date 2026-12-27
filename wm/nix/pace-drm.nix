@@ -37,6 +37,7 @@ in
       programs.lys-wm = {
         enable = true;
         package = pace;
+        terminalPackage = null;
       };
       users.users.${user}.isNormalUser = true;
       services.greetd = {

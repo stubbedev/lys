@@ -2278,6 +2278,7 @@
       "desktop/service/sounds/soundpolicy",
       "desktop/service/wallpaper/wallpapermode",
       "desktop/strftime",
+      "desktop/terminal",
       "desktop/tokens",
       "lib/atomicfile",
       "lib/compositor",

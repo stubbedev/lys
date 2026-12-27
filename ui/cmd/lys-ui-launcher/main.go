@@ -30,7 +30,7 @@ type appEntry struct {
 
 var apps = []appEntry{
 	{name: "Files", icon: "system-file-manager", exec: "nautilus"},
-	{name: "Terminal", icon: "utilities-terminal", exec: "foot"},
+	{name: "Terminal", icon: "utilities-terminal", exec: "ghostty"},
 	{name: "Browser", icon: "applications-internet", exec: "firefox"},
 	{name: "Text Editor", icon: "accessories-text-editor", exec: "gedit"},
 	{name: "Image Viewer", icon: "applications-graphics", exec: "eog"},

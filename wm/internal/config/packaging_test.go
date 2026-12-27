@@ -47,7 +47,8 @@ func debianRecommends(t *testing.T) []string {
 		if !strings.HasPrefix(line, " ") {
 			break
 		}
-		names = append(names, strings.TrimSuffix(strings.TrimSpace(line), ","))
+		preferred, _, _ := strings.Cut(strings.TrimSuffix(strings.TrimSpace(line), ","), " | ")
+		names = append(names, preferred)
 	}
 	return names
 }
@@ -57,7 +58,8 @@ func rpmRecommends(t *testing.T) []string {
 	var names []string
 	for _, line := range readPackaging(t, "rpm/lys-wm.spec.in") {
 		if rest, ok := strings.CutPrefix(line, "Recommends:"); ok {
-			names = append(names, strings.TrimSpace(rest))
+			preferred, _, _ := strings.Cut(strings.Trim(strings.TrimSpace(rest), "()"), " or ")
+			names = append(names, preferred)
 		}
 	}
 	return names

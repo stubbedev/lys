@@ -71,7 +71,10 @@ in
 
         hardware.graphics.enable = true;
         hardware.wirelessRegulatoryDatabase = true;
-        programs.lys-wm.enable = true;
+        programs.lys-wm = {
+          enable = true;
+          terminalPackage = null;
+        };
         users.users.${user} = {
           isNormalUser = true;
           inherit uid password;
