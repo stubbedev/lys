@@ -94,7 +94,9 @@ The greeter draws on the CPU when Vulkan is unavailable; `LYS_UI_RENDERER=cpu`
 forces it. The greeter's lys-wm renders with Vulkan and stops on a card
 without a Vulkan driver, such as a VM's virtio-gpu; `LYS_WM_RENDERER=lavapipe`
 makes it render with Vulkan on lavapipe, Mesa's CPU driver, which needs
-`/dev/udmabuf` (systemd grants it to the seat's sessions). The greeter's
+`/dev/udmabuf` (systemd grants it to the seat's sessions). Mesa 25.0, Debian
+13's, has a lavapipe that cannot draw into virtio-gpu's buffers; the Mesa in
+`trixie-backports` can. The greeter's
 lys-wm gets its environment from PAM, not from the unit, so put the line in
 `/etc/environment` (read by `pam_env`), where lys-wm sessions find it too.
 Under greetd it can go in the greetd command instead
