@@ -720,8 +720,10 @@ type prompt struct {
 
 	mu      sync.Mutex
 	started bool
-	cancel  context.CancelFunc
-	off     func()
+	// asker is the client that had the prompt shown.
+	asker  string
+	cancel context.CancelFunc
+	off    func()
 }
 
 func (s *Service) newPrompt(run func(ctx context.Context) secretbus.Completion) (dbus.ObjectPath, *dbus.Error) {
@@ -733,14 +735,14 @@ func (s *Service) newPrompt(run func(ctx context.Context) secretbus.Completion) 
 		return "", dbusx.Failed(err.Error())
 	}
 	p.off = off
-	s.prompts[p.path] = off
+	s.prompts[p.path] = p
 	return p.path, nil
 }
 
 type promptMethods struct{ p *prompt }
 
 // Prompt shows the prompt; the answer arrives as Completed.
-func (m promptMethods) Prompt(string) *dbus.Error {
+func (m promptMethods) Prompt(sender dbus.Sender, _ string) *dbus.Error {
 	p := m.p
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -749,7 +751,7 @@ func (m promptMethods) Prompt(string) *dbus.Error {
 	}
 	p.started = true
 	ctx, cancel := context.WithCancel(context.Background())
-	p.cancel = cancel
+	p.asker, p.cancel = string(sender), cancel
 	go func() {
 		c := p.run(ctx)
 		if ctx.Err() != nil {
@@ -773,6 +775,15 @@ func (m promptMethods) Dismiss() *dbus.Error {
 	}
 	p.complete(dismissed(""))
 	return nil
+}
+
+// dismissIfAskedBy withdraws a prompt that client had shown.
+func (p *prompt) dismissIfAskedBy(client string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.started && p.asker == client {
+		p.cancel()
+	}
 }
 
 // dismissed is the completion of a prompt the user or the client

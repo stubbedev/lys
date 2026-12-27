@@ -146,7 +146,7 @@ type Service struct {
 	aliases  map[string]string
 	aliasOff map[string]func()
 	sessions map[dbus.ObjectPath]*session
-	prompts  map[dbus.ObjectPath]func()
+	prompts  map[dbus.ObjectPath]*prompt
 	// clients names the program behind each bus connection.
 	peers *peers
 	// grants are the items each connection was allowed to read once, by
@@ -235,7 +235,7 @@ func Start(conn *dbus.Conn, cfg Config) (*Service, error) {
 	s := &Service{
 		conn: conn, cfg: cfg, disk: disk{dir: cfg.Dir, write: atomicfile.WriteFileDurable},
 		colls: map[string]*collection{}, reserved: map[string]struct{}{}, aliasOff: map[string]func(){},
-		sessions: map[dbus.ObjectPath]*session{}, prompts: map[dbus.ObjectPath]func(){},
+		sessions: map[dbus.ObjectPath]*session{}, prompts: map[dbus.ObjectPath]*prompt{},
 		peers: newPeers(conn, cfg.Proc, cfg.Logf), grants: map[string]map[itemRef]struct{}{},
 		signals: newSignalQueue(cfg.Logf),
 	}
@@ -345,8 +345,8 @@ func (s *Service) withdrawLocked() {
 	for path := range s.sessions {
 		s.closeSessionLocked(path)
 	}
-	for path, off := range s.prompts {
-		off()
+	for path, p := range s.prompts {
+		p.off()
 		delete(s.prompts, path)
 	}
 }
@@ -926,7 +926,7 @@ func (s *Service) lockCollectionLocked(c *collection) {
 	emit(s, secretbus.CollectionChanged, secretbus.ServicePath, secretbus.CollectionEvent{Collection: collectionPath(c.id)})
 }
 
-// watchLeavers closes a client's sessions when it leaves the bus. The
+// watchLeavers drops what a client holds when it leaves the bus. The
 // stop it adds to s.stops only cancels the watch, since its handler
 // takes s.mu, which the stops run under; stopWatchingLeavers, called
 // without s.mu, waits for it to end.
@@ -934,7 +934,7 @@ func (s *Service) watchLeavers() error {
 	watching, cancel := context.WithCancel(context.Background())
 	w, err := dbusx.WatchSignals(watching, s.conn, dbusx.FromBus(),
 		logutil.Logged("secrets: watch bus clients"),
-		dbusx.OnNameLost(s.closeSessionsOfLeaver))
+		dbusx.OnNameLost(s.dropLeaver))
 	if err != nil {
 		cancel()
 		return fmt.Errorf("watch bus clients: %w", err)
@@ -956,9 +956,10 @@ func (s *Service) stopWatchingLeavers() error {
 	return nil
 }
 
-// closeSessionsOfLeaver closes the sessions of a connection that left
-// the bus, and forgets what it was allowed and who it was.
-func (s *Service) closeSessionsOfLeaver(name string, _ dbus.Sequence) error {
+// dropLeaver closes the sessions of a connection that left the bus,
+// withdraws the prompts it had shown, whose answers nobody waits for, and
+// forgets what it was allowed and who it was.
+func (s *Service) dropLeaver(name string, _ dbus.Sequence) error {
 	if !strings.HasPrefix(name, ":") {
 		return nil
 	}
@@ -969,6 +970,9 @@ func (s *Service) closeSessionsOfLeaver(name string, _ dbus.Sequence) error {
 		if sess.owner == name {
 			s.closeSessionLocked(path)
 		}
+	}
+	for _, p := range s.prompts {
+		p.dismissIfAskedBy(name)
 	}
 	delete(s.grants, name)
 	return nil

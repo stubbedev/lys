@@ -36,6 +36,44 @@ func TestTheDescriptorsOfSignalsTheLeaverWatchDropsAreClosed(t *testing.T) {
 	pipe.RequireEveryCopyClosed(t)
 }
 
+// A prompt goes with the client that had it shown, whose answer nobody would
+// get; another client's stays.
+func TestAPromptGoesWithItsClient(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Lock()
+	dialogs := f.prompter.holdDialogs()
+	show := func(conn *dbus.Conn) openDialog {
+		t.Helper()
+		var unlocked []dbus.ObjectPath
+		var prompt dbus.ObjectPath
+		if err := conn.Object(secretbus.BusName, secretbus.ServicePath).Call(secretbus.ServiceInterface+".Unlock", 0, []dbus.ObjectPath{collectionPath(LoginID)}).Store(&unlocked, &prompt); err != nil {
+			t.Fatal(err)
+		}
+		if err := conn.Object(secretbus.BusName, prompt).Call(secretbus.PromptInterface+".Prompt", 0, "").Err; err != nil {
+			t.Fatal(err)
+		}
+		return waittest.For(t, dialogs, "the dialog")
+	}
+	leaver, stayer := f.bus.Conn(t), f.bus.Conn(t)
+	left, kept := show(leaver), show(stayer)
+	if err := leaver.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waittest.For(t, left.ctx.Done(), "the dialog of the client that left to go")
+	if err := kept.ctx.Err(); err != nil {
+		t.Errorf("the other client's dialog: %v", err)
+	}
+	kept.answer <- "pw"
+	waittest.Until(t, func() bool {
+		f.svc.mu.Lock()
+		defer f.svc.mu.Unlock()
+		return !f.svc.colls[LoginID].kr.Locked()
+	}, "the answer to the other dialog to unlock the collection")
+}
+
 // Close and a failed Start leave the connection's match rules as they
 // were.
 func TestTheLeaverWatchLeavesNoMatchRule(t *testing.T) {
