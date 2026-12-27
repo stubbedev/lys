@@ -21,6 +21,7 @@ import (
 //	ffmpeg -f lavfi -i 'color=c=red:s=192x144:r=25:d=1,drawbox=enable=gte(t\,0.5):c=green:t=fill' \
 //	       -f lavfi -i 'aevalsrc=if(gte(t\,0.5)\,0.5*sin(2*PI*440*t)\,0):s=44100:c=stereo:d=1' \
 //	       -c:v libx264 -g 10 -bf 2 -c:a aac h264-aac.mp4
+//	ffmpeg -i h264-aac.mp4 -map 0:v -c copy h264.avi
 //
 // h265-opus.mkv is the same in H.265 (keyint 10, two B-frames) and Opus
 // at 48 kHz, h264-flac.mkv has a second of 8 kHz FLAC silence, vp9.webm

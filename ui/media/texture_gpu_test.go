@@ -134,6 +134,7 @@ var gpuFixtures = []struct {
 	codec demux.Codec
 }{
 	{"h264-aac.mp4", demux.H264},
+	{"h264.avi", demux.H264},
 	{"h265-opus.mkv", demux.H265},
 }
 
