@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/internal/nal"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
 	"github.com/stubbedev/lys/lib/media/lpcm"
@@ -130,6 +131,14 @@ func TestBrokenAVIFails(t *testing.T) {
 }
 
 func FuzzOpenAVI(f *testing.F) {
+	sps, pps := interlacedH264()
+	h264 := demuxtest.Video{Codec: "H264", Width: 64, Height: 64, Duration: 1, Timescale: 25, Frames: [][]byte{
+		nal.AnnexB(sps, pps, h264Field(0x65, 0, 0, false), h264Field(0x61, 0, 1, true)),
+		nal.AnnexB(h264Field(0x61, 1, 4, false), h264Field(0x61, 1, 5, true)),
+		nal.AnnexB(h264Field(0x01, 2, 2, false), h264Field(0x01, 2, 3, true)),
+	}}
+	f.Add(demuxtest.AVI(h264, demuxtest.AVIOptions{}))
+	f.Add(demuxtest.VFWMKV(h264, []bool{true, false, false}))
 	sound := &demuxtest.Sound{Coding: lpcm.S16LE, Rate: 8000, Channels: 1, Samples: demuxtest.Tone()[:800]}
 	v := demuxtest.Video{Codec: "MJPG", Width: 32, Height: 16, Frames: aviFrames(4), Duration: 1, Timescale: 10}
 	var stream []byte

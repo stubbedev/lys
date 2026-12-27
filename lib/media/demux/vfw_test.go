@@ -158,6 +158,35 @@ func TestH264StoredInDecodingOrderPresentsInOrder(t *testing.T) {
 	}
 }
 
+// A picture is shown on through the empty chunks after it, those stored
+// after another in decoding order too.
+func TestAPictureLastsThroughTheEmptyChunksAfterIt(t *testing.T) {
+	const tick = 10 * time.Millisecond
+	c := readH264Clip(t, "flv-h264-aac.flv")
+	h264, keys := c.video(false)
+	mjpeg := demuxtest.Video{Codec: "MJPG", Width: 32, Height: 16, Frames: aviFrames(len(keys))}
+	for _, v := range []demuxtest.Video{h264, mjpeg} {
+		var frames [][]byte
+		for _, f := range v.Frames {
+			frames = append(frames, f, nil, nil, nil)
+		}
+		v.Frames, v.Duration, v.Timescale = frames, 1, uint32(time.Second/tick)
+		got := packets(t, open(t, demuxtest.AVI(v, demuxtest.AVIOptions{}), v.Codec))
+		if len(got) != len(keys) {
+			t.Fatalf("%s: %d packets, want %d", v.Codec, len(got), len(keys))
+		}
+		for i, p := range got {
+			at := time.Duration(i) * 4 * tick
+			if v.Codec == h264.Codec {
+				at = time.Duration(c.shown[i]) * 4 * tick
+			}
+			if p.PTS != at || p.Duration != 4*tick {
+				t.Errorf("%s: packet %d at %v for %v, want %v for %v", v.Codec, i, p.PTS, p.Duration, at, 4*tick)
+			}
+		}
+	}
+}
+
 // Leading pictures follow their keyframe in the file and present before
 // it, so a seek to a time among them starts at the keyframe before.
 func TestASeekAmongLeadingPicturesStartsAKeyframeEarlier(t *testing.T) {

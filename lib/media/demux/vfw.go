@@ -36,11 +36,14 @@ type vfwPacket struct {
 	vfwOrder
 }
 
+// vfwSlot is a time stored with a packet, and how long it lasts.
+type vfwSlot struct{ at, length time.Duration }
+
 // vfwOrder is a picture's place in display order: its position among
-// those of its sequence, which an IDR picture starts, and the time stored
+// those of its sequence, which an IDR picture starts, and the slot stored
 // with it.
 type vfwOrder struct {
-	stored             time.Duration
+	stored             vfwSlot
 	sequence, position int
 	// ordered is false for a picture that presents as it decodes.
 	ordered bool
@@ -61,17 +64,17 @@ type vfwTrack struct {
 	// is the position the next counts from, in sequence.
 	running        bool
 	base, sequence int
-	// shown are the pictures handed out last, after the times stored with
-	// those that follow the one being timed.
+	// shown are the pictures handed out last, after the slots of those
+	// that follow the one being timed.
 	shown []vfwOrder
-	after []time.Duration
+	after []vfwSlot
 }
 
 // vfwFile hands out the H.264 packets of a vfwContainer as MP4 has them:
 // length-prefixed, with the times they present at.
 //
-// The pictures present at the stored times, in display order. So a
-// picture's time is the one stored as many pictures later as follow it and
+// The pictures present in the stored slots, in display order. So a
+// picture's slot is the one stored as many pictures later as follow it and
 // present before it, less as many as precede it and present after it.
 type vfwFile struct {
 	vfwContainer
@@ -168,9 +171,9 @@ func (s *vfwTrack) read(packet []byte) (u accessUnit) {
 	return u
 }
 
-// place is where the picture stored at a time, of an access unit, is in
+// place is where the picture of an access unit, stored in a slot, is in
 // display order.
-func (s *vfwTrack) place(u *accessUnit, stored time.Duration) vfwOrder {
+func (s *vfwTrack) place(u *accessUnit, stored vfwSlot) vfwOrder {
 	o := vfwOrder{stored: stored, ordered: u.order.span > 0}
 	if o.ordered {
 		if u.order.restart || !s.running {
@@ -213,7 +216,7 @@ func (f *vfwFile) read(selected []bool) {
 	}
 	if s := f.h264[p.Track]; s != nil {
 		u := s.read(p.Data)
-		p.vfwOrder = s.place(&u, p.PTS)
+		p.vfwOrder = s.place(&u, vfwSlot{p.PTS, p.Duration})
 		if s.lengthSize == 0 {
 			data := s.syntax.render(f.buffer(), p.Data)
 			f.free = append(f.free, p.Data)
@@ -248,11 +251,12 @@ func (f *vfwFile) buffer() []byte {
 // certain, and sets it.
 func (f *vfwFile) settle(i int, selected []bool) {
 	if s := f.h264[f.queue[i].Track]; s != nil && f.queue[i].ordered {
-		f.queue[i].PTS = f.presents(i, s, selected)
+		slot := f.presents(i, s, selected)
+		f.queue[i].PTS, f.queue[i].Duration = slot.at, slot.length
 	}
 }
 
-func (f *vfwFile) presents(i int, s *vfwTrack, selected []bool) time.Duration {
+func (f *vfwFile) presents(i int, s *vfwTrack, selected []bool) vfwSlot {
 	at := f.queue[i]
 	earlier := 0
 	for _, o := range s.shown {
@@ -340,9 +344,9 @@ func (f *vfwFile) seek(track int, t time.Duration, selected []bool) error {
 		}
 		f.settle(i, selected)
 		p := &f.queue[i]
-		if p.PTS <= t || p.stored <= 0 || p.stored == landed {
+		if p.PTS <= t || p.stored.at <= 0 || p.stored.at == landed {
 			return nil
 		}
-		landed = p.stored
+		landed = p.stored.at
 	}
 }

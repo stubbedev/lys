@@ -307,6 +307,11 @@ func (f *aviFile) readMovi(movi riffChunk) error {
 		start := s.before
 		s.before += units
 		if c.size == 0 {
+			// The picture before goes on.
+			if len(s.packets) > 0 {
+				last := &f.packets[s.packets[len(s.packets)-1]]
+				last.dur = s.time(s.before) - last.pts
+			}
 			return nil
 		}
 		s.packets = append(s.packets, len(f.packets))
