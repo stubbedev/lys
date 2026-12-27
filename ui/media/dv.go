@@ -19,8 +19,8 @@ var dvCodec = cpuCodec{
 
 type dvDecoder struct{ dv.Decoder }
 
-func (d *dvDecoder) decode(dst *image.RGBA, packet []byte) error {
-	f, err := d.Decode(packet)
+func (d *dvDecoder) decode(dst *image.RGBA, frame codedFrame) error {
+	f, err := d.Decode(frame.data)
 	if err != nil {
 		return err
 	}

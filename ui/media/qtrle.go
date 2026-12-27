@@ -45,11 +45,11 @@ func newRLEDecoder(t demux.Track) (packetDecoder, error) {
 // decode updates the persistent frame and copies it to dst: a chunk
 // shorter than eight bytes is a NOP that repeats the previous picture,
 // and a chunk with the start-line header updates only its lines.
-func (d *rleVideoDecoder) decode(dst *image.RGBA, packet []byte) error {
+func (d *rleVideoDecoder) decode(dst *image.RGBA, frame codedFrame) error {
 	if err := checkFrameBuffer(dst, d.width, d.height); err != nil {
 		return err
 	}
-	if err := d.apply(packet); err != nil {
+	if err := d.apply(frame.data); err != nil {
 		return err
 	}
 	for y := range d.height {

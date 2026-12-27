@@ -18,4 +18,6 @@ var mjpegCodec = cpuCodec{
 // mjpegDecoder decodes Motion JPEG frames, every one a keyframe.
 type mjpegDecoder struct{ mjpeg.Decoder }
 
-func (d *mjpegDecoder) decode(dst *image.RGBA, packet []byte) error { return d.Decode(dst, packet) }
+func (d *mjpegDecoder) decode(dst *image.RGBA, frame codedFrame) error {
+	return d.Decode(dst, frame.data)
+}

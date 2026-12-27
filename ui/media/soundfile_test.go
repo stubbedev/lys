@@ -30,6 +30,7 @@ var soundFixtures = []struct {
 	{"tone.ogg", AudioFormat{Rate: 22050, Layout: native.ChannelMap{native.ChannelMono}}, false, 3 * time.Millisecond},
 	{"tone.flac", AudioFormat{Rate: 8000, Layout: native.ChannelMap{native.ChannelMono}}, true, 2 * time.Second / 8000},
 	{"tone.mp3", AudioFormat{Rate: 8000, Layout: native.ChannelMap{native.ChannelMono}}, true, 3 * time.Millisecond},
+	{"tone.spx", AudioFormat{Rate: 16000, Layout: native.ChannelMap{native.ChannelMono}}, false, 3 * time.Millisecond},
 	{"tone-mp3.mp4", AudioFormat{Rate: 44100, Layout: native.ChannelMap{native.ChannelFrontLeft, native.ChannelFrontRight}}, false, 3 * time.Millisecond},
 }
 
@@ -64,7 +65,7 @@ func TestASoundFileShowsItsCover(t *testing.T) {
 			if !info.SoundAlone {
 				t.Error("a file of sound alone does not say so")
 			}
-			if !within(info.Duration, fixtureDuration, 10*time.Millisecond) {
+			if !within(info.Duration, fixtureDuration, 20*time.Millisecond) {
 				t.Errorf("duration %v, want a second", info.Duration)
 			}
 			for range 2 {

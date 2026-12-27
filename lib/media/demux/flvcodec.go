@@ -14,6 +14,9 @@ import (
 	"github.com/stubbedev/lys/lib/media/internal/mpa"
 	"github.com/stubbedev/lys/lib/media/internal/msb"
 	"github.com/stubbedev/lys/lib/media/lpcm"
+	"github.com/stubbedev/lys/lib/media/screenvideo/screenhead"
+	"github.com/stubbedev/lys/lib/media/third_party/speex/speexhead"
+	"github.com/stubbedev/lys/lib/media/vp6/vp6head"
 	"github.com/stubbedev/lys/lib/third_party/mpeg4"
 )
 
@@ -85,7 +88,7 @@ func (c flvCodec) name() string {
 	case flvMP3, flvMP3At8k:
 		return flvFourMP3.name()
 	case flvNellymoser16, flvNellymoser8, flvNellymoser:
-		return "Nellymoser Asao"
+		return Nellymoser.String()
 	case flvALaw:
 		return "G.711 A-law"
 	case flvULaw:
@@ -93,19 +96,19 @@ func (c flvCodec) name() string {
 	case flvAAC:
 		return flvFourAAC.name()
 	case flvSpeex:
-		return "Speex"
+		return Speex.String()
 	case flvDevice:
 		return "Flash device-specific sound"
 	case flvSpark:
 		return mpeg4.SparkFourCC
 	case flvScreen:
-		return "Flash Screen Video"
+		return ScreenVideo.String()
 	case flvVP6:
-		return "On2 VP6"
+		return vp6head.Flash.FourCC()
 	case flvVP6A:
-		return "On2 VP6 with alpha"
+		return vp6head.FlashAlpha.FourCC()
 	case flvScreen2:
-		return "Flash Screen Video 2"
+		return ScreenVideo2.String()
 	case flvAVC:
 		return flvFourAVC.name()
 	case flvHEVC:
@@ -137,8 +140,18 @@ func (c flvCodec) known() Codec {
 		return Opus
 	case flvFourFLAC:
 		return FLAC
+	case flvNellymoser16, flvNellymoser8, flvNellymoser:
+		return Nellymoser
+	case flvSpeex:
+		return Speex
 	case flvSpark:
 		return H263
+	case flvScreen:
+		return ScreenVideo
+	case flvScreen2:
+		return ScreenVideo2
+	case flvVP6, flvVP6A:
+		return VP6
 	case flvAVC, flvFourAVC:
 		return H264
 	case flvHEVC, flvFourHEVC:
@@ -182,8 +195,12 @@ func (s *flvStream) learnSound(b uint8) {
 	s.track.SampleRate = [4]int{5512, 11025, 22050, 44100}[b>>2&3]
 	s.track.Channels = int(b&1) + 1
 	switch s.codec {
-	case flvNellymoser16, flvSpeex:
+	case flvNellymoser:
+		s.track.Channels = 1
+	case flvNellymoser16:
 		s.track.SampleRate, s.track.Channels = 16000, 1
+	case flvSpeex:
+		s.track.SampleRate, s.track.Channels = speexhead.FlashSampleRate, speexhead.FlashChannels
 	case flvNellymoser8:
 		s.track.SampleRate, s.track.Channels = 8000, 1
 	case flvMP3At8k:
@@ -222,6 +239,10 @@ func (f *flvFile) learn(s *flvStream, p *flvPart) error {
 		return err
 	}
 	s.track.sniff(head)
+	if s.track.Codec == VP6 {
+		s.track.Width = max(s.track.Width-int(p.crop>>4), 0)
+		s.track.Height = max(s.track.Height-int(p.crop&0xf), 0)
+	}
 	return nil
 }
 
@@ -330,6 +351,16 @@ func (t *Track) sniff(b []byte) {
 	case H263:
 		if w, h, err := mpeg4.SparkSize(b); err == nil {
 			t.Width, t.Height = w, h
+		}
+	case ScreenVideo, ScreenVideo2:
+		if h, err := screenhead.Parse(b); err == nil {
+			t.Width, t.Height = h.Width, h.Height
+		}
+	case VP6:
+		if flavour, ok := vp6head.FlavourOf(t.CodecName); ok {
+			if key, err := flavour.KeyframeStart(b); err == nil {
+				t.Width, t.Height = key.Width, key.Height
+			}
 		}
 	case VP8:
 		// The key frame header (RFC 6386 9.1).

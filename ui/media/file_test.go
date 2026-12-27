@@ -43,6 +43,10 @@ import (
 //	ffmpeg -i tone.mp3 -map 0:a -c:a copy tone-mp3.mka
 //	ffmpeg -f lavfi -i 'aevalsrc=…:s=44100:c=stereo:d=1' -c:a libmp3lame -b:a 64k tone-mp3.mp4
 //
+// and tone.spx the tone in 16 kHz mono Speex, of one Ogg page:
+//
+//	ffmpeg -f lavfi -i 'aevalsrc=…:s=16000:c=mono:d=1.015' -c:a libspeex tone.spx
+//
 // ac3.mka is 200 ms of AC-3 and subtitles.mkv a subtitle track alone.
 const (
 	fixtureDuration = time.Second

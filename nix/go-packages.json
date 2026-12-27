@@ -8277,6 +8277,9 @@
       "lib/media/internal/riffwave",
       "lib/media/internal/theorahead",
       "lib/media/lpcm",
+      "lib/media/screenvideo/screenhead",
+      "lib/media/third_party/speex/speexhead",
+      "lib/media/vp6/vp6head",
       "lib/third_party/gomath",
       "lib/third_party/mpeg4"
     ],
@@ -9095,6 +9098,47 @@
       "strconv",
       "testing",
       "time"
+    ]
+  },
+  "lib/media/vp6": {
+    "imports": [
+      "lib/media/internal/msb",
+      "lib/media/vp6/vp6head",
+      "lib/media/yuv"
+    ],
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "math/bits",
+      "time"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
+      "crypto/sha256",
+      "math/rand/v2",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "slices",
+      "testing"
+    ]
+  },
+  "lib/media/vp6/vp6head": {
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
+      "testing"
     ]
   },
   "lib/media/yuv": {
@@ -24262,14 +24306,20 @@
       "lib/media/mpeg2",
       "lib/media/opus",
       "lib/media/prores",
+      "lib/media/screenvideo",
+      "lib/media/screenvideo/screenhead",
       "lib/media/theora",
       "lib/media/third_party/ffmpeg",
       "lib/media/third_party/ffmpeg/msmpeg4",
       "lib/media/third_party/ffmpeg/wma",
       "lib/media/third_party/ffmpeg/wmalossless",
       "lib/media/third_party/ffmpeg/wmavoice",
+      "lib/media/third_party/nellymoser",
+      "lib/media/third_party/speex",
       "lib/media/vc1",
       "lib/media/vorbis",
+      "lib/media/vp6",
+      "lib/media/vp6/vp6head",
       "lib/media/yuv",
       "lib/pulse/native",
       "lib/render",

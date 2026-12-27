@@ -22,6 +22,9 @@ func TestABitmapFormatDescribesItsTrack(t *testing.T) {
 		{"WMV3", "\x4e\xf9\x0a\x01", VC1, fourcc.WMV3, "\x4e\xf9\x0a\x01"},
 		{"MJPG", "junk", MJPEG, "MJPG", ""},
 		{"div3", "", MSMPEG4, "DIV3", ""},
+		{"vp60", "", VP6, "VP60", ""},
+		{"VP62", "", VP6, "VP62", ""},
+		{"FLV4", "", VP6, "FLV4", ""},
 		{"MSS2", "", Unknown, "Windows Media Screen", ""},
 		{"IV50", "", Unknown, `AVI "IV50"`, ""},
 	} {

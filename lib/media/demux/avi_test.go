@@ -285,7 +285,9 @@ func TestReadsMP3InAVI(t *testing.T) {
 func TestAVIWithoutAnIndexSeeksToIntraPictures(t *testing.T) {
 	vop := func(kind byte) []byte { return []byte{0, 0, 1, 0xb6, kind << 6, 0} }
 	picture := func(kind byte) []byte { return []byte{0, 0, 1, 0, 0, kind << 3, 0} }
+	vp6 := func(inter byte) []byte { return []byte{inter << 7, 0x46, 9, 11, 9, 11, 0} }
 	for codec, frames := range map[string][][]byte{
+		"VP62": {vp6(0), vp6(1), vp6(1), vp6(0), vp6(1), vp6(1)},
 		"XVID": {vop(0), vop(1), vop(2), vop(0), vop(1), vop(1)},
 		"mpg2": {picture(1), picture(2), picture(3), picture(1), picture(2), picture(2)},
 	} {

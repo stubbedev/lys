@@ -75,116 +75,156 @@ type soundCodec struct {
 	fallback error
 }
 
-var errNoSoundDecoder = errors.New("no decoder for the codec")
+// soundOpener opens the decoder of a sound track.
+type soundOpener func(demux.Track) (soundCodec, error)
 
-// openSoundCodec opens the decoder of track, an AAC, Opus, Vorbis,
-// FLAC, MP3, MP2, AC-3, E-AC-3, ALAC, PCM, AMR-NB or Windows Media Audio
-// track.
-func openSoundCodec(track demux.Track) (soundCodec, error) {
-	switch track.Codec {
+// soundOpenerOf is how the decoder of c opens, nil for a codec no decoder
+// decodes.
+func soundOpenerOf(c demux.Codec) soundOpener {
+	switch c {
 	case demux.AAC:
-		d, err := aac.NewDecoder(track.Config)
-		if err != nil {
-			return soundCodec{}, err
-		}
-		cfg := d.Config()
-		layout, err := aacLayout(cfg.Channels)
-		return soundCodec{
-			codec:   d,
-			format:  AudioFormat{Rate: cfg.SampleRate, Layout: layout},
-			preRoll: samplesAt(aacSeekPreRoll, cfg.SampleRate) - track.SeekPreRoll,
-		}, err
+		return openAAC
 	case demux.Opus:
-		d, err := opus.NewDecoder(track.Config)
-		if err != nil {
-			return soundCodec{}, err
-		}
-		layout := vorbisLayout(d.Channels())
-		if track.Config[opusFamilyOffset] == opusFamilyAmbisonic {
-			layout = auxLayout(d.Channels())
-		}
-		return soundCodec{
-			codec:   d,
-			format:  AudioFormat{Rate: opus.SampleRate, Layout: layout},
-			priming: samplesAt(d.PreSkip(), opus.SampleRate) - track.CodecDelay,
-			preRoll: opusSeekPreRoll - track.SeekPreRoll,
-		}, nil
+		return openOpus
 	case demux.Vorbis:
-		id, comment, setup, err := demux.XiphHeaders(track.Config)
-		if err != nil {
-			return soundCodec{}, err
-		}
-		d, err := vorbis.NewDecoder(id, comment, setup)
-		if err != nil {
-			return soundCodec{}, err
-		}
-		return soundCodec{
-			codec:   d,
-			format:  AudioFormat{Rate: d.SampleRate(), Layout: vorbisLayout(d.Channels())},
-			preRoll: samplesAt(vorbisSeekPreRoll, d.SampleRate()) - track.SeekPreRoll,
-		}, nil
+		return openVorbis
 	case demux.FLAC:
-		d, err := flac.NewDecoder(track.Config)
-		if err != nil {
-			return soundCodec{}, err
-		}
-		layout, err := speakerLayout(track.Speakers, d.Channels())
-		return soundCodec{codec: d, format: AudioFormat{Rate: d.SampleRate(), Layout: layout}}, err
+		return openFLAC
 	case demux.MP3, demux.MP2:
-		d, err := mp3.NewDecoder(track.SampleRate, track.Channels)
-		if err != nil {
-			return soundCodec{}, err
-		}
-		layout, err := waveLayout(d.Channels())
-		return soundCodec{
-			codec:   d,
-			format:  AudioFormat{Rate: d.SampleRate(), Layout: layout},
-			preRoll: samplesAt(mp3SeekPreRoll, d.SampleRate()) - track.SeekPreRoll,
-		}, err
+		return openMP3
 	case demux.ALAC:
-		d, err := alac.NewDecoder(track.Config)
-		if err != nil {
-			return soundCodec{}, err
-		}
-		layout, err := alacLayout(d.Channels())
-		return soundCodec{codec: d, format: AudioFormat{Rate: d.SampleRate(), Layout: layout}}, err
+		return openALAC
 	case demux.PCM:
-		d, err := lpcm.NewDecoder(track.Sample, track.Channels)
-		if err != nil {
-			return soundCodec{}, err
-		}
-		layout, err := speakerLayout(track.Speakers, d.Channels())
-		return soundCodec{codec: d, format: AudioFormat{Rate: track.SampleRate, Layout: layout}}, err
+		return openPCM
 	case demux.AMR:
-		d := newAMRDecoder()
-		return soundCodec{codec: d, format: AudioFormat{Rate: amrnb.SampleRate, Layout: waveLayouts[1]}}, nil
+		return openAMR
 	case demux.AC3, demux.EAC3:
-		d, err := ac3.NewDecoder()
-		if err != nil {
-			return soundCodec{}, err
-		}
-		channels := max(track.Channels, 1)
-		layout, err := waveLayout(channels)
-		if err != nil {
-			return soundCodec{}, err
-		}
-		rate := track.SampleRate
-		if rate <= 0 {
-			rate = 48000
-		}
-		return soundCodec{codec: d, format: AudioFormat{Rate: rate, Layout: layout}}, nil
+		return openAC3
 	case demux.WMA1:
-		return openWMA(wma.V1, track)
+		return wmaOpener(wma.V1)
 	case demux.WMA2:
-		return openWMA(wma.V2, track)
+		return wmaOpener(wma.V2)
 	case demux.WMAPro:
-		return openWMA(wma.Pro, track)
+		return wmaOpener(wma.Pro)
 	case demux.WMALossless:
-		return openWMALossless(track)
+		return openWMALossless
 	case demux.WMAVoice:
-		return openWMAVoice(track)
+		return openWMAVoice
+	case demux.Nellymoser:
+		return openNellymoser
+	case demux.Speex:
+		return openSpeex
 	}
-	return soundCodec{}, errNoSoundDecoder
+	return nil
+}
+
+func openAAC(track demux.Track) (soundCodec, error) {
+	d, err := aac.NewDecoder(track.Config)
+	if err != nil {
+		return soundCodec{}, err
+	}
+	cfg := d.Config()
+	layout, err := aacLayout(cfg.Channels)
+	return soundCodec{
+		codec:   d,
+		format:  AudioFormat{Rate: cfg.SampleRate, Layout: layout},
+		preRoll: samplesAt(aacSeekPreRoll, cfg.SampleRate) - track.SeekPreRoll,
+	}, err
+}
+
+func openOpus(track demux.Track) (soundCodec, error) {
+	d, err := opus.NewDecoder(track.Config)
+	if err != nil {
+		return soundCodec{}, err
+	}
+	layout := vorbisLayout(d.Channels())
+	if track.Config[opusFamilyOffset] == opusFamilyAmbisonic {
+		layout = auxLayout(d.Channels())
+	}
+	return soundCodec{
+		codec:   d,
+		format:  AudioFormat{Rate: opus.SampleRate, Layout: layout},
+		priming: samplesAt(d.PreSkip(), opus.SampleRate) - track.CodecDelay,
+		preRoll: opusSeekPreRoll - track.SeekPreRoll,
+	}, nil
+}
+
+func openVorbis(track demux.Track) (soundCodec, error) {
+	id, comment, setup, err := demux.XiphHeaders(track.Config)
+	if err != nil {
+		return soundCodec{}, err
+	}
+	d, err := vorbis.NewDecoder(id, comment, setup)
+	if err != nil {
+		return soundCodec{}, err
+	}
+	return soundCodec{
+		codec:   d,
+		format:  AudioFormat{Rate: d.SampleRate(), Layout: vorbisLayout(d.Channels())},
+		preRoll: samplesAt(vorbisSeekPreRoll, d.SampleRate()) - track.SeekPreRoll,
+	}, nil
+}
+
+func openFLAC(track demux.Track) (soundCodec, error) {
+	d, err := flac.NewDecoder(track.Config)
+	if err != nil {
+		return soundCodec{}, err
+	}
+	layout, err := speakerLayout(track.Speakers, d.Channels())
+	return soundCodec{codec: d, format: AudioFormat{Rate: d.SampleRate(), Layout: layout}}, err
+}
+
+func openMP3(track demux.Track) (soundCodec, error) {
+	d, err := mp3.NewDecoder(track.SampleRate, track.Channels)
+	if err != nil {
+		return soundCodec{}, err
+	}
+	layout, err := waveLayout(d.Channels())
+	return soundCodec{
+		codec:   d,
+		format:  AudioFormat{Rate: d.SampleRate(), Layout: layout},
+		preRoll: samplesAt(mp3SeekPreRoll, d.SampleRate()) - track.SeekPreRoll,
+	}, err
+}
+
+func openALAC(track demux.Track) (soundCodec, error) {
+	d, err := alac.NewDecoder(track.Config)
+	if err != nil {
+		return soundCodec{}, err
+	}
+	layout, err := alacLayout(d.Channels())
+	return soundCodec{codec: d, format: AudioFormat{Rate: d.SampleRate(), Layout: layout}}, err
+}
+
+func openPCM(track demux.Track) (soundCodec, error) {
+	d, err := lpcm.NewDecoder(track.Sample, track.Channels)
+	if err != nil {
+		return soundCodec{}, err
+	}
+	layout, err := speakerLayout(track.Speakers, d.Channels())
+	return soundCodec{codec: d, format: AudioFormat{Rate: track.SampleRate, Layout: layout}}, err
+}
+
+func openAMR(_ demux.Track) (soundCodec, error) {
+	d := newAMRDecoder()
+	return soundCodec{codec: d, format: AudioFormat{Rate: amrnb.SampleRate, Layout: waveLayouts[1]}}, nil
+}
+
+func openAC3(track demux.Track) (soundCodec, error) {
+	d, err := ac3.NewDecoder()
+	if err != nil {
+		return soundCodec{}, err
+	}
+	channels := max(track.Channels, 1)
+	layout, err := waveLayout(channels)
+	if err != nil {
+		return soundCodec{}, err
+	}
+	rate := track.SampleRate
+	if rate <= 0 {
+		rate = 48000
+	}
+	return soundCodec{codec: d, format: AudioFormat{Rate: rate, Layout: layout}}, nil
 }
 
 func samplesAt(n, rate int) time.Duration {
@@ -334,10 +374,10 @@ type sound struct {
 	closed   bool
 }
 
-// openSound decodes track of the file at path, read through file,
-// which the sound owns once it is open.
+// openSound decodes track of the file at path, which soundTrack chose, read
+// through file, which the sound owns once it is open.
 func openSound(path string, file *demux.File, track demux.Track) (*sound, error) {
-	codec, err := openSoundCodec(track)
+	codec, err := soundOpenerOf(track.Codec)(track)
 	if err != nil {
 		return nil, fmt.Errorf("media: %s: %s track %d: %w", path, track.Codec, track.Index, err)
 	}

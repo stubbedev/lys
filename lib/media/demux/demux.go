@@ -206,43 +206,60 @@ const (
 	WMAPro
 	WMALossless
 	WMAVoice
+	// ScreenVideo and ScreenVideo2 are the screen captures of Flash, whose
+	// decoder has to be told a packet's Key.
+	ScreenVideo
+	ScreenVideo2
+	// VP6 is On2's VP6, CodecName the FourCC of how the container stores
+	// it.
+	VP6
+	// Nellymoser is Nellymoser Asao, the mono speech of Flash.
+	Nellymoser
+	// Speex is Xiph.Org's Speex, its Config the header of an Ogg stream,
+	// nil in Flash Video, which has none.
+	Speex
 )
 
 var codecNames = [...]string{
-	Unknown:     "unknown",
-	H264:        "H.264",
-	H265:        "H.265",
-	AV1:         "AV1",
-	VP8:         "VP8",
-	VP9:         "VP9",
-	Opus:        "Opus",
-	Vorbis:      "Vorbis",
-	AAC:         "AAC",
-	FLAC:        "FLAC",
-	MP3:         "MP3",
-	PCM:         "PCM",
-	ALAC:        "ALAC",
-	ProRes:      "ProRes",
-	MJPEG:       "Motion JPEG",
-	PNG:         "PNG",
-	RLE:         "QuickTime Animation",
-	Raw:         "uncompressed video",
-	AC3:         "AC-3",
-	EAC3:        "E-AC-3",
-	AMR:         "AMR-NB",
-	MPEG4:       "MPEG-4 Part 2",
-	H263:        "H.263",
-	DV:          "DV",
-	MPEG2:       "MPEG-2",
-	Theora:      "Theora",
-	VC1:         "VC-1",
-	MP2:         "MPEG audio Layer II",
-	MSMPEG4:     "MS-MPEG-4",
-	WMA1:        "Windows Media Audio 1",
-	WMA2:        "Windows Media Audio 2",
-	WMAPro:      "Windows Media Audio Pro",
-	WMALossless: "Windows Media Audio Lossless",
-	WMAVoice:    "Windows Media Audio Voice",
+	Unknown:      "unknown",
+	H264:         "H.264",
+	H265:         "H.265",
+	AV1:          "AV1",
+	VP8:          "VP8",
+	VP9:          "VP9",
+	Opus:         "Opus",
+	Vorbis:       "Vorbis",
+	AAC:          "AAC",
+	FLAC:         "FLAC",
+	MP3:          "MP3",
+	PCM:          "PCM",
+	ALAC:         "ALAC",
+	ProRes:       "ProRes",
+	MJPEG:        "Motion JPEG",
+	PNG:          "PNG",
+	RLE:          "QuickTime Animation",
+	Raw:          "uncompressed video",
+	AC3:          "AC-3",
+	EAC3:         "E-AC-3",
+	AMR:          "AMR-NB",
+	MPEG4:        "MPEG-4 Part 2",
+	H263:         "H.263",
+	DV:           "DV",
+	MPEG2:        "MPEG-2",
+	Theora:       "Theora",
+	VC1:          "VC-1",
+	MP2:          "MPEG audio Layer II",
+	MSMPEG4:      "MS-MPEG-4",
+	WMA1:         "Windows Media Audio 1",
+	WMA2:         "Windows Media Audio 2",
+	WMAPro:       "Windows Media Audio Pro",
+	WMALossless:  "Windows Media Audio Lossless",
+	WMAVoice:     "Windows Media Audio Voice",
+	ScreenVideo:  "Flash Screen Video",
+	ScreenVideo2: "Flash Screen Video 2",
+	VP6:          "On2 VP6",
+	Nellymoser:   "Nellymoser Asao",
+	Speex:        "Speex",
 }
 
 func (c Codec) String() string {

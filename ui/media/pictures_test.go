@@ -71,6 +71,11 @@ var pictureClips = []struct {
 	{"vc1-pcm.avi", demux.VC1, 12, "43ac800f6c039972711fbaf63d81b8e8", 0},
 	// -c:v libvpx -b:v 120k -auto-alt-ref 1 -lag-in-frames 12 -g 15 -c:a libvorbis -q:a 0 -ac 1
 	{"vp8-vorbis.webm", demux.VP8, 30, "86195778cd5c02f4264fba1e37c0e2e6", 0},
+	// A stream made up as lib/media/vp6's tests make theirs, of 192x144
+	// cropped to 186x138: in AVI the last row first, with the tone in PCM,
+	// and in Flash Video, -c:v copy -c:a nellymoser -ar 22050 -ac 1
+	{"vp62-pcm.avi", demux.VP6, 30, "70b9a70113ecc5ea50ff7ee93e0cf289", 0},
+	{"vp6f-nellymoser.flv", demux.VP6, 30, "948551decb9a27ee4331e14ca0d30fdb", 6 * time.Millisecond},
 }
 
 func openPictures(t *testing.T, name string) (*demux.File, demux.Track, pictureDecoder) {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/media/internal/fourcc"
 	"github.com/stubbedev/lys/lib/media/internal/msmpeg4head"
+	"github.com/stubbedev/lys/lib/media/vp6/vp6head"
 )
 
 const (
@@ -68,6 +69,9 @@ func videoFourCC(tag string) (Codec, string) {
 	upper := strings.ToUpper(tag)
 	if _, ok := msmpeg4head.Of(tag); ok {
 		return MSMPEG4, upper
+	}
+	if _, ok := vp6head.FlavourOf(upper); ok {
+		return VP6, upper
 	}
 	switch upper {
 	case "MJPG", "AVRN", "AVDJ", "DMB1":

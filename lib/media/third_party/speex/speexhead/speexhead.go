@@ -52,6 +52,10 @@ func (m Mode) FrameSamples() int { return 160 << m }
 // beyond the encoder's own delay, which the time stamps of Ogg account for.
 func (m Mode) Delay() int { return 40 << m }
 
+// EncoderDelay is how many samples of a channel libspeex's encoder is late
+// by, which is how long before zero an Ogg stream begins.
+func (m Mode) EncoderDelay() int { return [modes]int{40, 143, 349}[m] }
+
 // Header is what a decoder and a demuxer have to know of a stream.
 type Header struct {
 	Mode Mode

@@ -155,6 +155,10 @@ func checkPackets(t *testing.T, f *demux.File, want []wantPacket) {
 // aSpark is a Spark picture header of version 1 and 320x240.
 const aSpark = "\x00\x00\x84\x02\x80\x00\x00"
 
+// aVP6 is the head of a VP62 keyframe of the advanced profile and 320x240,
+// with some of its partition.
+const aVP6 = "\x00\x46\x0f\x14\x0f\x14data"
+
 // Each codec a tag names, by number or by an Enhanced RTMP FourCC, is a
 // track of it, its sequence header the configuration and no packet.
 func TestFLVCodecs(t *testing.T) {
@@ -170,10 +174,12 @@ func TestFLVCodecs(t *testing.T) {
 		data string
 	}{
 		{"Spark", video, []string{"\x12" + aSpark}, demux.Track{Codec: demux.H263, CodecName: "FLV1", Width: 320, Height: 240}, aSpark},
-		{"screen video", video, []string{"\x13s"}, demux.Track{CodecName: "Flash Screen Video"}, "s"},
-		{"screen video 2", video, []string{"\x16s"}, demux.Track{CodecName: "Flash Screen Video 2"}, "s"},
-		{"VP6", video, []string{"\x14s"}, demux.Track{CodecName: "On2 VP6"}, "s"},
-		{"VP6 with alpha", video, []string{"\x15s"}, demux.Track{CodecName: "On2 VP6 with alpha"}, "s"},
+		{"screen video", video, []string{"\x13\x31\x40\x30\xf0s"}, demux.Track{Codec: demux.ScreenVideo, CodecName: "Flash Screen Video", Width: 320, Height: 240}, "\x31\x40\x30\xf0s"},
+		{"screen video 2", video, []string{"\x16\x31\x40\x30\xf0s"}, demux.Track{Codec: demux.ScreenVideo2, CodecName: "Flash Screen Video 2", Width: 320, Height: 240}, "\x31\x40\x30\xf0s"},
+		{"screen video of a damaged head", video, []string{"\x13s"}, demux.Track{Codec: demux.ScreenVideo, CodecName: "Flash Screen Video"}, "s"},
+		{"VP6 cropped", video, []string{"\x14\x3a" + aVP6}, demux.Track{Codec: demux.VP6, CodecName: "VP6F", Width: 317, Height: 230}, aVP6},
+		{"VP6 with alpha", video, []string{"\x15\x00\x00\x00\x0a" + aVP6 + "alpha"}, demux.Track{Codec: demux.VP6, CodecName: "VP6A", Width: 320, Height: 240}, "\x00\x00\x0a" + aVP6 + "alpha"},
+		{"VP6 of a damaged head", video, []string{"\x14\xffs"}, demux.Track{Codec: demux.VP6, CodecName: "VP6F"}, "s"},
 		{"HEVC by the number of common use", video, []string{"\x1c\x00\x00\x00\x00conf", "\x1c\x01\x00\x00\x00s"}, demux.Track{Codec: demux.H265, CodecName: "hvc1", Config: []byte("conf")}, "s"},
 		{"VP8", video, []string{"\x91vp08\x10\x00\x00\x9d\x01\x2a\x40\x01\xf0\x00"}, demux.Track{Codec: demux.VP8, CodecName: "vp08", Width: 320, Height: 240}, "\x10\x00\x00\x9d\x01\x2a\x40\x01\xf0\x00"},
 		{"VVC", video, []string{"\x90vvc1conf", "\x93vvc1s"}, demux.Track{CodecName: "vvc1", Config: []byte("conf")}, "s"},
@@ -183,10 +189,10 @@ func TestFLVCodecs(t *testing.T) {
 		{"ADPCM", sound, []string{"\x1as"}, demux.Track{CodecName: "Flash ADPCM", SampleRate: 22050, Channels: 1}, "s"},
 		{"A-law", sound, []string{"\x72s"}, demux.Track{Codec: demux.PCM, CodecName: "G.711 A-law", SampleRate: 8000, Channels: 1, Sample: lpcm.ALaw}, "s"},
 		{"mu-law", sound, []string{"\x83s"}, demux.Track{Codec: demux.PCM, CodecName: "G.711 mu-law", SampleRate: 8000, Channels: 2, Sample: lpcm.ULaw}, "s"},
-		{"Nellymoser", sound, []string{"\x6es"}, demux.Track{CodecName: "Nellymoser Asao", SampleRate: 44100, Channels: 1}, "s"},
-		{"Nellymoser at 8 kHz", sound, []string{"\x52s"}, demux.Track{CodecName: "Nellymoser Asao", SampleRate: 8000, Channels: 1}, "s"},
-		{"Nellymoser at 16 kHz", sound, []string{"\x42s"}, demux.Track{CodecName: "Nellymoser Asao", SampleRate: 16000, Channels: 1}, "s"},
-		{"Speex", sound, []string{"\xb2s"}, demux.Track{CodecName: "Speex", SampleRate: 16000, Channels: 1}, "s"},
+		{"Nellymoser", sound, []string{"\x6es"}, demux.Track{Codec: demux.Nellymoser, CodecName: "Nellymoser Asao", SampleRate: 44100, Channels: 1}, "s"},
+		{"Nellymoser at 8 kHz", sound, []string{"\x52s"}, demux.Track{Codec: demux.Nellymoser, CodecName: "Nellymoser Asao", SampleRate: 8000, Channels: 1}, "s"},
+		{"Nellymoser at 16 kHz", sound, []string{"\x42s"}, demux.Track{Codec: demux.Nellymoser, CodecName: "Nellymoser Asao", SampleRate: 16000, Channels: 1}, "s"},
+		{"Speex", sound, []string{"\xb2s"}, demux.Track{Codec: demux.Speex, CodecName: "Speex", SampleRate: 16000, Channels: 1}, "s"},
 		{"MP3 at 8 kHz", sound, []string{"\xe2s"}, demux.Track{Codec: demux.MP3, CodecName: ".mp3", SampleRate: 8000, Channels: 1}, "s"},
 		{"AAC", sound, []string{"\xaf\x00\x12\x10", "\xaf\x01s"}, demux.Track{Codec: demux.AAC, CodecName: "mp4a", SampleRate: 44100, Channels: 2, Config: []byte("\x12\x10")}, "s"},
 		{"AAC of a rate of its own", sound, []string{"\xaf\x00\x17\x80\x07\xd0\x08", "\xaf\x01s"}, demux.Track{Codec: demux.AAC, CodecName: "mp4a", SampleRate: 4000, Channels: 1, Config: []byte("\x17\x80\x07\xd0\x08")}, "s"},
@@ -452,7 +458,8 @@ func TestFLVRefuses(t *testing.T) {
 		{"a short Opus header", []demuxtest.FLVTag{tag(demuxtest.FLVAudio, "\x90OpusOpusHead")}, demux.ErrMalformed},
 		{"script data without an end to its nesting", []demuxtest.FLVTag{tag(demuxtest.FLVScript, "\x02\x00\x0aonMetaData"+string(deep)), first}, demux.ErrMalformed},
 		{"script data of a huge array", []demuxtest.FLVTag{tag(demuxtest.FLVScript, "\x02\x00\x0aonMetaData\x0a\xff\xff\xff\xff\x05"), first}, demux.ErrMalformed},
-		{"a video that turns to another codec", []demuxtest.FLVTag{first, tag(demuxtest.FLVVideo, "\x14b")}, errors.ErrUnsupported},
+		{"a video that turns to another codec", []demuxtest.FLVTag{first, tag(demuxtest.FLVVideo, "\x14\x00b")}, errors.ErrUnsupported},
+		{"a VP6 tag without its crop", []demuxtest.FLVTag{tag(demuxtest.FLVVideo, "\x14")}, demux.ErrMalformed},
 		{"a configuration that changes", []demuxtest.FLVTag{tag(demuxtest.FLVAudio, "\xaf\x00\x12\x10"), tag(demuxtest.FLVAudio, "\xaf\x01a"), tag(demuxtest.FLVAudio, "\xaf\x00\x12\x08")}, errors.ErrUnsupported},
 	} {
 		t.Run(c.name, func(t *testing.T) {

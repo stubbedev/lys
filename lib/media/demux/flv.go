@@ -94,9 +94,12 @@ type flvPart struct {
 	// sound is the first byte of an audio tag that is not enhanced, whose
 	// low bits are the rate, size and channels of its samples.
 	sound uint8
-	off   int64
-	size  int64
-	pts   time.Duration
+	// crop is what the VP6 tags give of the coded size that is not shown:
+	// columns in its high bits, rows in its low ones.
+	crop uint8
+	off  int64
+	size int64
+	pts  time.Duration
 }
 
 // flvKey is where a tag a decoder can start at lies, and when it presents.
@@ -375,6 +378,9 @@ func (f *flvFile) parseVideo(c *flvCursor) {
 			return
 		}
 		p.config = typ == flvSequenceStart
+	}
+	if p.codec == flvVP6 || p.codec == flvVP6A {
+		p.crop = c.u8()
 	}
 	f.add(c, p)
 }

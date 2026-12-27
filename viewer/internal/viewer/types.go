@@ -22,7 +22,7 @@ var containerTypes = map[demux.Format][]string{
 	demux.Matroska: {"video/matroska", mediatype.Matroska, "audio/matroska", "audio/x-matroska"},
 	demux.WebM:     {mediatype.WebM, mediatype.WebMAudio},
 	demux.Ogg: {
-		mediatype.OggVideo, "video/x-theora+ogg", mediatype.Ogg, mediatype.Opus, "audio/x-flac+ogg", "audio/x-opus+ogg", "audio/x-vorbis+ogg",
+		mediatype.OggVideo, "video/x-theora+ogg", mediatype.Ogg, mediatype.Opus, "audio/x-flac+ogg", "audio/x-opus+ogg", "audio/x-speex+ogg", "audio/x-vorbis+ogg",
 	},
 	demux.NativeFLAC: {mediatype.FLAC, mediatype.XFLAC},
 	demux.MPEGAudio:  {mediatype.MP3, mediatype.XMP3, "audio/mp2"},

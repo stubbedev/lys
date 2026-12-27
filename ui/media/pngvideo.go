@@ -21,8 +21,8 @@ var pngVideoCodec = cpuCodec{
 
 type pngVideoDecoder struct{}
 
-func (d *pngVideoDecoder) decode(dst *image.RGBA, packet []byte) error {
-	cfg, err := stdpng.DecodeConfig(bytes.NewReader(packet))
+func (d *pngVideoDecoder) decode(dst *image.RGBA, frame codedFrame) error {
+	cfg, err := stdpng.DecodeConfig(bytes.NewReader(frame.data))
 	if err != nil {
 		return fmt.Errorf("%w: PNG: %w", ErrInvalidFrame, err)
 	}
@@ -33,7 +33,7 @@ func (d *pngVideoDecoder) decode(dst *image.RGBA, packet []byte) error {
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > qtMaxWidth || cfg.Height > qtMaxHeight || cfg.Width*cfg.Height > qtMaxPixels {
 		return fmt.Errorf("%w: a %dx%d PNG past the decoder's bound", ErrInvalidFrame, cfg.Width, cfg.Height)
 	}
-	pic, err := stdpng.Decode(bytes.NewReader(packet))
+	pic, err := stdpng.Decode(bytes.NewReader(frame.data))
 	if err != nil {
 		return fmt.Errorf("%w: PNG: %w", ErrInvalidFrame, err)
 	}

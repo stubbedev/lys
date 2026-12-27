@@ -50,8 +50,8 @@ type proresDecoder struct {
 	matrix uint16
 }
 
-func (d proresDecoder) decode(dst *image.RGBA, packet []byte) error {
-	fr, err := d.Decode(packet)
+func (d proresDecoder) decode(dst *image.RGBA, frame codedFrame) error {
+	fr, err := d.Decode(frame.data)
 	if err != nil {
 		return err
 	}

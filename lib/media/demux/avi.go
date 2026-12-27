@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/internal/nal"
 	"github.com/stubbedev/lys/lib/media/internal/msmpeg4head"
+	"github.com/stubbedev/lys/lib/media/vp6/vp6head"
 )
 
 const (
@@ -463,7 +464,7 @@ func (f *aviFile) keyframe(p *aviPacket) bool {
 	}
 	track := &f.streams[p.stream].track
 	codec := track.Codec
-	if codec != MPEG2 && codec != MPEG4 && codec != MSMPEG4 && codec != H264 {
+	if codec != MPEG2 && codec != MPEG4 && codec != MSMPEG4 && codec != H264 && codec != VP6 {
 		return true
 	}
 	head, err := f.src.upTo(p.off, int(min(p.size, aviPictureHead)))
@@ -472,6 +473,9 @@ func (f *aviFile) keyframe(p *aviPacket) bool {
 	}
 	if version, ok := msmpeg4head.Of(track.CodecName); ok {
 		return version.Keyframe(head)
+	}
+	if flavour, ok := vp6head.FlavourOf(track.CodecName); ok {
+		return flavour.IsKeyframeStart(head)
 	}
 	intra := false
 	startUnits(head, func(_ int, unit []byte) bool {

@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/media/internal/ogg"
 	"github.com/stubbedev/lys/lib/media/internal/opustoc"
 	"github.com/stubbedev/lys/lib/media/internal/theorahead"
+	"github.com/stubbedev/lys/lib/media/third_party/speex/speexhead"
 )
 
 const (
@@ -36,6 +37,7 @@ const (
 	oggOpus
 	oggFLAC
 	oggTheora
+	oggSpeex
 )
 
 // oggStream is one logical stream of an Ogg file.
@@ -49,8 +51,10 @@ type oggStream struct {
 	// of them in scale seconds.
 	rate, scale uint64
 	theora      theorahead.Info
-	// offset is the position of time zero: Opus's pre-skip.
-	offset int64
+	speex       speexhead.Header
+	// offset is the position of time zero: Opus's pre-skip. begins is the
+	// first packet's: before zero where the encoder is late.
+	offset, begins int64
 	// headerPackets is how many packets lead the stream before its
 	// data, skip how many of them are still to come.
 	headerPackets, skip int
@@ -314,6 +318,8 @@ func (o *oggFile) header(s *oggStream, p []byte) error {
 		err = o.meta.offerComments(trimPrefix(p, "\x03vorbis"))
 	case s.codec == oggOpus && len(s.headers) == 2:
 		err = o.meta.offerComments(trimPrefix(p, "OpusTags"))
+	case s.codec == oggSpeex && len(s.headers) == 2:
+		err = o.meta.offerComments(p)
 	case s.codec == oggTheora && len(s.headers) == 2:
 		var comments []byte
 		if comments, err = theorahead.Body(p, theorahead.Comment); err != nil {
@@ -377,7 +383,7 @@ func (o *oggFile) identify(s *oggStream, p []byte) error {
 		if len(p) < opusHeadSize {
 			return fmt.Errorf("OpusHead of %d bytes: %w", len(p), ErrMalformed)
 		}
-		s.codec, s.headerPackets = oggOpus, 2
+		s.codec, s.headerPackets = oggOpus, commentHeaders
 		s.info.Kind, s.info.Codec, s.info.CodecName = Audio, Opus, "Opus"
 		s.info.Config = bytes.Clone(p)
 		s.info.Channels, s.info.SampleRate = int(p[9]), opusRate
@@ -419,8 +425,22 @@ func (o *oggFile) identify(s *oggStream, p []byte) error {
 		return nil
 	case bytes.HasPrefix(p, []byte("OVP80")):
 		s.info.Kind, s.info.CodecName = Video, "VP8 in Ogg"
-	case bytes.HasPrefix(p, []byte("Speex   ")):
-		s.info.Kind, s.info.CodecName = Audio, "Speex"
+	case bytes.HasPrefix(p, []byte(speexhead.Magic)):
+		s.info.Kind, s.info.CodecName = Audio, Speex.String()
+		h, err := speexhead.ParseHeader(p)
+		if errors.Is(err, errors.ErrUnsupported) {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrMalformed, err)
+		}
+		if h.ExtraHeaders > maxSpeexHeaders {
+			return fmt.Errorf("%d Speex headers: %w", h.ExtraHeaders, ErrMalformed)
+		}
+		s.codec, s.speex, s.headerPackets = oggSpeex, h, commentHeaders+h.ExtraHeaders
+		s.begins = -int64(h.Mode.EncoderDelay())
+		s.info.Codec, s.info.Config = Speex, bytes.Clone(p)
+		s.info.Channels, s.info.SampleRate = h.Channels, h.SampleRate
 	case bytes.HasPrefix(p, []byte("fishead\x00")):
 		s.info.CodecName = "Ogg Skeleton"
 	default:
@@ -429,6 +449,15 @@ func (o *oggFile) identify(s *oggStream, p []byte) error {
 	s.rate = uint64(max(s.info.SampleRate, 0))
 	return nil
 }
+
+const (
+	// commentHeaders is the header packets of a stream that has the one
+	// that names the codec and the comments.
+	commentHeaders = 2
+	// maxSpeexHeaders bounds the packets a Speex stream puts before its
+	// sound.
+	maxSpeexHeaders = 64
+)
 
 // maxOggFLACHeaders stands for an unknown count of FLAC header
 // packets: they run until the first frame.
@@ -544,6 +573,9 @@ func (o *oggFile) readData(selected []bool) error {
 		s.last, s.prevBlock = position, 0
 		return nil
 	}
+	if len(o.queue) == 0 {
+		return nil
+	}
 	s.place(o.queue, position, o.flags&ogg.EOS != 0)
 	s.last = position
 	for len(o.queue) > 0 && o.queue[0].from < s.resume {
@@ -554,13 +586,19 @@ func (o *oggFile) readData(selected []bool) error {
 
 // place turns the durations queued in to into the packets' positions:
 // back from the page's, where the last packet ends, or, on the last
-// page, which may end the stream early, on from the page before's.
+// page, which may end the stream early, on from the page before's, or
+// from where the stream begins.
 func (s *oggStream) place(queue []oggPacket, end int64, last bool) {
-	if len(queue) == 0 {
-		return
+	at := s.last
+	if at == oggNoGranule {
+		at = s.begins
+		var length int64
+		for _, q := range queue {
+			length += q.to
+		}
+		last = last && end-length < at
 	}
-	if last && s.last != oggNoGranule {
-		at := s.last
+	if last {
 		for i := range queue {
 			q := &queue[i]
 			q.from = at
@@ -569,7 +607,7 @@ func (s *oggStream) place(queue []oggPacket, end int64, last bool) {
 		}
 		return
 	}
-	at := end
+	at = end
 	for i := len(queue) - 1; i >= 0; i-- {
 		q := &queue[i]
 		q.from, q.to = at-q.to, at
@@ -605,6 +643,8 @@ func (s *oggStream) packetSamples(p []byte) (int64, error) {
 		return int64(n), nil
 	case oggTheora:
 		return 1, nil
+	case oggSpeex:
+		return int64(s.speex.PacketSamples(p)), nil
 	}
 	return 0, nil
 }

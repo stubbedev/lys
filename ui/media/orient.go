@@ -98,11 +98,11 @@ func newTransformDecoder(dec packetDecoder, codedW, codedH, outW, outH, rotation
 	}, nil
 }
 
-func (d *transformDecoder) decode(dst *image.RGBA, packet []byte) error {
+func (d *transformDecoder) decode(dst *image.RGBA, frame codedFrame) error {
 	if err := checkFrameBuffer(dst, d.outW, d.outH); err != nil {
 		return err
 	}
-	if err := d.dec.decode(d.tmp, packet); err != nil {
+	if err := d.dec.decode(d.tmp, frame); err != nil {
 		return err
 	}
 	srcStride := d.tmp.Stride

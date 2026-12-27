@@ -65,6 +65,8 @@ func pictureCodecOf(c demux.Codec) (pictureCodec, bool) {
 		return vc1Codec, true
 	case demux.MSMPEG4:
 		return msmpeg4Codec, true
+	case demux.VP6:
+		return vp6Codec, true
 	}
 	return pictureCodec{}, false
 }
@@ -76,7 +78,7 @@ type pictureFrame struct {
 	matrix  yuvMatrix
 }
 
-func (f *pictureFrame) decode(dst *image.RGBA, _ []byte) error {
+func (f *pictureFrame) decode(dst *image.RGBA, _ codedFrame) error {
 	p := f.picture
 	if p.Width != dst.Rect.Dx() || p.Height != dst.Rect.Dy() {
 		return fmt.Errorf("%w: a %dx%d picture in a %dx%d track", ErrInvalidFrame, p.Width, p.Height, dst.Rect.Dx(), dst.Rect.Dy())
@@ -132,7 +134,7 @@ func (f *picturesFile) ReadFrame(dst *image.RGBA) (time.Duration, error) {
 	p := f.queue[0]
 	f.queue = f.queue[1:]
 	f.frame.picture = p
-	if err := f.out.decode(dst, nil); err != nil {
+	if err := f.out.decode(dst, codedFrame{}); err != nil {
 		return 0, fmt.Errorf("media: %s: the %s frame at %v: %w", f.path, f.video.Codec, p.PTS, err)
 	}
 	return p.PTS, nil

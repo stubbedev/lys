@@ -12,9 +12,6 @@ import (
 	"github.com/stubbedev/lys/lib/media/demux"
 )
 
-// soundCodecs are the audio codecs OpenFile decodes.
-var soundCodecs = []demux.Codec{demux.AAC, demux.Opus, demux.Vorbis, demux.FLAC, demux.MP3, demux.MP2, demux.ALAC, demux.PCM, demux.AMR, demux.AC3, demux.EAC3, demux.WMA1, demux.WMA2, demux.WMAPro, demux.WMALossless, demux.WMAVoice}
-
 // y4mMagic opens a YUV4MPEG2 stream.
 const y4mMagic = "YUV4MPEG2 "
 
@@ -86,7 +83,7 @@ func startsY4M(f *os.File) (bool, error) {
 // codecs, which the error names.
 func soundTrack(f *demux.File) (int, error) {
 	tracks := f.Tracks()
-	if ai := slices.IndexFunc(tracks, func(t demux.Track) bool { return t.Kind == demux.Audio && slices.Contains(soundCodecs, t.Codec) }); ai >= 0 {
+	if ai := slices.IndexFunc(tracks, func(t demux.Track) bool { return t.Kind == demux.Audio && soundOpenerOf(t.Codec) != nil }); ai >= 0 {
 		return ai, nil
 	}
 	if other := slices.IndexFunc(tracks, func(t demux.Track) bool { return t.Kind == demux.Audio }); other >= 0 {

@@ -139,16 +139,16 @@ func newUncompressedDecoder(t demux.Track) (packetDecoder, error) {
 	return d, nil
 }
 
-func (d *uncompressedDecoder) decode(dst *image.RGBA, packet []byte) error {
+func (d *uncompressedDecoder) decode(dst *image.RGBA, frame codedFrame) error {
 	if err := checkFrameBuffer(dst, d.width, d.height); err != nil {
 		return err
 	}
-	if len(packet) < d.expected {
-		return fmt.Errorf("%w: %s frame of %d bytes, want %d", ErrInvalidFrame, d.kind, len(packet), d.expected)
+	if len(frame.data) < d.expected {
+		return fmt.Errorf("%w: %s frame of %d bytes, want %d", ErrInvalidFrame, d.kind, len(frame.data), d.expected)
 	}
 	for y := range d.height {
 		row := dst.Pix[dst.PixOffset(dst.Rect.Min.X, dst.Rect.Min.Y+y):]
-		src := packet[y*d.rowBytes:]
+		src := frame.data[y*d.rowBytes:]
 		switch d.kind {
 		case rawRGB:
 			d.decodeRGB(row, src)

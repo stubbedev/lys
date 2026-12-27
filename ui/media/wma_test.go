@@ -122,7 +122,7 @@ func TestLateWMASeeksToItsTime(t *testing.T) {
 	} {
 		t.Run(c.file, func(t *testing.T) {
 			track, packets, _ := soundPackets(t, ffmpegPorts+c.file)
-			codec, err := openSoundCodec(track)
+			codec, err := soundOpenerOf(track.Codec)(track)
 			if err != nil {
 				t.Fatal(err)
 			}

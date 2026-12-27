@@ -96,7 +96,7 @@ func TestALACChannelsPlayToTheirSpeakers(t *testing.T) {
 		{8, aacLayouts[8]},
 	} {
 		cookie := alactest.Cookie(alactest.Stream{FrameLength: 4096, BitDepth: 16, Channels: c.channels, SampleRate: 48000})
-		codec, err := openSoundCodec(demux.Track{Codec: demux.ALAC, Config: cookie})
+		codec, err := openALAC(demux.Track{Codec: demux.ALAC, Config: cookie})
 		if err != nil {
 			t.Fatal(err)
 		}

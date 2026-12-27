@@ -10,10 +10,18 @@ import (
 	"github.com/stubbedev/lys/lib/media/demux"
 )
 
-// packetDecoder decodes the packets of a video track that are each a
-// whole frame, every one a keyframe, into RGBA of the track's size.
+// codedFrame is a frame as a packet carries it, and whether it is a
+// keyframe.
+type codedFrame struct {
+	data []byte
+	key  bool
+}
+
+// packetDecoder decodes the packets of a video track that each show a
+// whole frame, drawn anew or over the one before, into RGBA of the
+// track's size.
 type packetDecoder interface {
-	decode(dst *image.RGBA, packet []byte) error
+	decode(dst *image.RGBA, frame codedFrame) error
 }
 
 // cpuCodec is a video codec decoded in Go: how its decoder opens for a
@@ -46,6 +54,10 @@ func cpuCodecOf(c demux.Codec) (cpuCodec, bool) {
 		return rawVideoCodec, true
 	case demux.DV:
 		return dvCodec, true
+	case demux.ScreenVideo:
+		return screenVideoCodec, true
+	case demux.ScreenVideo2:
+		return screenVideo2Codec, true
 	}
 	return cpuCodec{}, false
 }
@@ -131,7 +143,7 @@ func (f *cpuFile) ReadFrame(dst *image.RGBA) (time.Duration, error) {
 	i := f.next
 	f.next++
 	pts := f.packet.PTS + f.packet.Duration*time.Duration(i)/time.Duration(len(f.frames))
-	if err := f.dec.decode(dst, f.frames[i]); err != nil {
+	if err := f.dec.decode(dst, codedFrame{data: f.frames[i], key: f.packet.Key}); err != nil {
 		return 0, fmt.Errorf("media: %s: the %s frame at %v: %w", f.path, f.video.Codec, pts, err)
 	}
 	return pts, nil

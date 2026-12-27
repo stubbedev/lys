@@ -29,7 +29,7 @@ var flvASFCases = []struct {
 	{"FLV of VP9 and FLAC", "f.flv", false, []string{"-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-g", "12", "-c:a", "flac"}, [2]Codec{VP9, FLAC}, [2]string{"vp09", "fLaC"}},
 	{"FLV of AV1 and AC-3", "g.flv", false, []string{"-c:v", "libsvtav1", "-preset", "10", "-g", "12", "-c:a", "ac3"}, [2]Codec{AV1, AC3}, [2]string{"av01", "ac-3"}},
 	{"FLV of PCM", "h.flv", false, []string{"-c:v", "flv", "-g", "12", "-c:a", "pcm_s16le"}, [2]Codec{H263, PCM}, [2]string{"FLV1", "PCM"}},
-	{"FLV of screen video and Speex", "i.flv", false, []string{"-c:v", "flashsv", "-g", "12", "-c:a", "libspeex", "-ar", "16000"}, [2]Codec{}, [2]string{"Flash Screen Video", "Speex"}},
+	{"FLV of screen video and Speex", "i.flv", false, []string{"-c:v", "flashsv", "-g", "12", "-c:a", "libspeex", "-ar", "16000"}, [2]Codec{ScreenVideo, Speex}, [2]string{"Flash Screen Video", "Speex"}},
 	{"ASF of WMV 8 and WMA 2", "a.wmv", false, []string{"-c:v", "wmv2", "-g", "12", "-c:a", "wmav2"}, [2]Codec{MSMPEG4, WMA2}, [2]string{"WMV2", "Windows Media Audio 2"}},
 	{"ASF of WMV 7 and WMA 1", "b.wmv", false, []string{"-c:v", "wmv1", "-g", "12", "-c:a", "wmav1"}, [2]Codec{MSMPEG4, WMA1}, [2]string{"WMV1", "Windows Media Audio 1"}},
 	{"ASF through a pipe", "c.wmv", true, []string{"-c:v", "wmv2", "-g", "12", "-c:a", "wmav2", "-f", "asf"}, [2]Codec{MSMPEG4, WMA2}, [2]string{"WMV2", "Windows Media Audio 2"}},

@@ -27,12 +27,14 @@ func wmaSound(t demux.Track) ffmpeg.Sound {
 	}
 }
 
-func openWMA(version wma.Version, t demux.Track) (soundCodec, error) {
-	d, err := wma.NewDecoder(version, wmaSound(t))
-	if err != nil {
-		return soundCodec{}, err
+func wmaOpener(version wma.Version) soundOpener {
+	return func(t demux.Track) (soundCodec, error) {
+		d, err := wma.NewDecoder(version, wmaSound(t))
+		if err != nil {
+			return soundCodec{}, err
+		}
+		return wmaCodec(d, demux.Speakers(d.Speakers()), d.Channels(), d.SampleRate())
 	}
-	return wmaCodec(d, demux.Speakers(d.Speakers()), d.Channels(), d.SampleRate())
 }
 
 func openWMALossless(t demux.Track) (soundCodec, error) {
