@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/media/internal/fourcc"
 	"github.com/stubbedev/lys/lib/media/internal/riffwave"
 )
 
@@ -336,7 +337,7 @@ func (s *asfStream) video(f *littleFields) error {
 	f.skip(flags)
 	format := littleFields{fields{b: f.take(int(f.u16()))}}
 	format.skip(beforeFourCC)
-	fourcc := format.take(4)
+	tag := format.take(4)
 	format.skip(afterFourCC)
 	if f.short || format.short {
 		return fmt.Errorf("video properties cut short: %w", ErrMalformed)
@@ -346,9 +347,9 @@ func (s *asfStream) video(f *littleFields) error {
 		return fmt.Errorf("a frame of %dx%d: %w", width, height, ErrMalformed)
 	}
 	s.track = Track{Kind: Video, Width: int(width), Height: int(height), Config: format.b}
-	s.track.Codec, s.track.CodecName = asfVideoCodec(string(fourcc))
+	s.track.Codec, s.track.CodecName = asfVideoCodec(string(tag))
 	switch {
-	case s.track.CodecName == fourCCWVC1:
+	case s.track.CodecName == fourcc.WVC1:
 		// A byte of ASF's own comes before the sequence header.
 		if i := bytes.Index(s.track.Config, []byte{0, 0, 1}); i >= 0 {
 			s.track.Config = s.track.Config[i:]
@@ -360,24 +361,23 @@ func (s *asfStream) video(f *littleFields) error {
 }
 
 const (
-	fourCCWVC1  = "WVC1"
 	avcCVersion = 1
 )
 
 // asfVideoCodec is the codec a FourCC names, and its name: the FourCC, or
 // for a codec no decoder reads the name people know it by.
-func asfVideoCodec(fourcc string) (Codec, string) {
-	if codec, ok := aviCodec(fourcc); ok {
-		return codec, fourcc
+func asfVideoCodec(tag string) (Codec, string) {
+	if codec, ok := aviCodec(tag); ok {
+		return codec, tag
 	}
-	upper := strings.ToUpper(fourcc)
+	upper := strings.ToUpper(tag)
 	switch upper {
-	case "WMV3", fourCCWVC1:
+	case fourcc.WMV3, fourcc.WVC1:
 		return VC1, upper
 	case "MP4S", "M4S2", "MP4V", "XVID", "DIVX", "DX50", "FMP4":
-		return MPEG4, fourcc
+		return MPEG4, tag
 	case "H264", "X264", "AVC1":
-		return H264, fourcc
+		return H264, tag
 	case "WMV1":
 		return Unknown, "Windows Media Video 7"
 	case "WMV2":
@@ -395,7 +395,7 @@ func asfVideoCodec(fourcc string) (Codec, string) {
 	case "MP43", "DIV3":
 		return Unknown, "MPEG-4 version 3"
 	}
-	return Unknown, fmt.Sprintf("ASF %q", fourcc)
+	return Unknown, fmt.Sprintf("ASF %q", tag)
 }
 
 // The WAVE format tags of sound in ASF files.

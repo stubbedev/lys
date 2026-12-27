@@ -61,6 +61,8 @@ func pictureCodecOf(c demux.Codec) (pictureCodec, bool) {
 		return theoraCodec, true
 	case demux.MPEG2:
 		return mpeg2Codec, true
+	case demux.VC1:
+		return vc1Codec, true
 	}
 	return pictureCodec{}, false
 }

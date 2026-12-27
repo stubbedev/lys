@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/internal/nal"
+	"github.com/stubbedev/lys/lib/media/internal/fourcc"
 	"github.com/stubbedev/lys/lib/media/internal/msb"
 )
 
@@ -956,7 +957,6 @@ const (
 	vc1Sequence = 0x0f
 	// vc1Advanced is the profile code of the only one with start codes.
 	vc1Advanced = 3
-	vc1Name     = "WVC1"
 )
 
 // vc1Syntax is VC-1 of the advanced profile.
@@ -1063,7 +1063,7 @@ func (v *vc1Syntax) describe(t *Track) bool {
 	if !v.ready {
 		return false
 	}
-	t.Kind, t.Codec, t.CodecName = Video, VC1, vc1Name
+	t.Kind, t.Codec, t.CodecName = Video, VC1, fourcc.WVC1
 	t.Config = append(bytes.Clone(v.sequence), v.entry...)
 	t.Width, t.Height = v.width, v.height
 	t.setPixelAspect(v.sarIdc, v.sarW, v.sarH)

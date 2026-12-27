@@ -1,0 +1,20 @@
+FFmpeg has no VC-1 encoder, so the streams are made by TestMakeFixtures of
+this package (fixtures_test.go): each picture is random bits, its header drawn
+again until it has the type the stream needs, and each macroblock until it
+parses and keeps to the ranges of a conforming encoder. The seeds are fixed.
+
+  LYS_VC1_MAKE_FIXTURES=$PWD/testdata go test -run TestMakeFixtures .
+
+The .framemd5 files are what FFmpeg 9.0.2 decodes them to:
+
+  ffmpeg -cpuflags 0 -flags +bitexact -i NAME.rcv -an -fps_mode passthrough -pix_fmt yuv420p -f framemd5 NAME.framemd5
+
+with "-f vc1" before "-i" for the .vc1 streams.
+
+FFmpeg departs from SMPTE 421M in places, and the streams keep out of them:
+DQUANT 2, FASTUVMC with B pictures, range reduction of P and B pictures or
+together with overlap smoothing or the loop filter, range mapping, and
+extended vector differences (EXTENDED_DMV) in progressive pictures of an
+interlaced sequence. The decoder's FollowFFmpeg, for tests only, covers
+where the Main profile scales direct vectors (figure 68) and picks the edges
+to deblock (8.6.4.1).

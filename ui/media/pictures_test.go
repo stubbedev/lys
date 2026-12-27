@@ -14,14 +14,14 @@ import (
 	"github.com/stubbedev/lys/lib/media/yuv"
 )
 
-// pictureClips are files of 186x138 test pattern at 25 fps under a tone, in
-// each codec a pictureDecoder decodes, md5 the hash of the frames ffmpeg
+// pictureClips are files of pictures at 25 fps under a tone, in each codec a
+// pictureDecoder decodes, md5 the hash of the frames ffmpeg
 // decodes them to, empty for the MPEG and H.263 codecs, whose standards leave
 // the rounding of the transform to the decoder:
 //
 //	ffmpeg -i clip -map 0:v -pix_fmt yuv420p -f rawvideo - | md5sum
 //
-// All are made of
+// All but the VC-1 one are made of
 //
 //	ffmpeg -f lavfi -i testsrc2=size=186x138:rate=25:duration=1.2 -f lavfi -i sine=frequency=440:duration=1.2
 //
@@ -52,6 +52,9 @@ var pictureClips = []struct {
 	{"theora-vorbis.ogv", demux.Theora, 30, "93c3479188a6872a28dc13e8c5276e8d", 0},
 	// theora-vorbis.ogv, -c copy -avoid_negative_ts disabled
 	{"theora-vorbis.mkv", demux.Theora, 30, "93c3479188a6872a28dc13e8c5276e8d", 0},
+	// lib/media/vc1/testdata/advanced.vc1 at 25 fps, -c:v copy -c:a libmp3lame
+	// -b:a 32k -ac 1 with 0.48 s of the tone at 44100 Hz
+	{"vc1-mp3.wmv", demux.VC1, 12, "43ac800f6c039972711fbaf63d81b8e8", 25 * time.Millisecond},
 	// -c:v libvpx -b:v 120k -auto-alt-ref 1 -lag-in-frames 12 -g 15 -c:a libvorbis -q:a 0 -ac 1
 	{"vp8-vorbis.webm", demux.VP8, 30, "86195778cd5c02f4264fba1e37c0e2e6", 0},
 }

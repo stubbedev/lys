@@ -8266,6 +8266,7 @@
       "lib/media/dv",
       "lib/media/internal/alacconfig",
       "lib/media/internal/flacstream",
+      "lib/media/internal/fourcc",
       "lib/media/internal/mp4audio",
       "lib/media/internal/mpa",
       "lib/media/internal/msb",
@@ -8442,6 +8443,7 @@
       "testing"
     ]
   },
+  "lib/media/internal/fourcc": {},
   "lib/media/internal/ima": {},
   "lib/media/internal/mp4audio": {
     "external": [
@@ -8773,6 +8775,39 @@
       "os",
       "os/exec",
       "path/filepath",
+      "testing"
+    ]
+  },
+  "lib/media/vc1": {
+    "imports": [
+      "lib/media/internal/fourcc",
+      "lib/media/internal/msb",
+      "lib/media/yuv"
+    ],
+    "external": [
+      "bytes",
+      "errors",
+      "fmt",
+      "math",
+      "math/bits",
+      "runtime",
+      "slices",
+      "sync",
+      "sync/atomic",
+      "time"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bufio",
+      "crypto/md5",
+      "encoding/binary",
+      "encoding/hex",
+      "math/rand/v2",
+      "os",
+      "path/filepath",
+      "strings",
       "testing"
     ]
   },
@@ -23972,6 +24007,7 @@
       "lib/media/opus",
       "lib/media/prores",
       "lib/media/theora",
+      "lib/media/vc1",
       "lib/media/vorbis",
       "lib/media/yuv",
       "lib/pulse/native",
