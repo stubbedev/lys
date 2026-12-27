@@ -25,19 +25,45 @@ import (
 const framedCards = `
 popover.background { border: 2px solid #2050a0; border-radius: 0; box-shadow: none; }`
 
-// cardInk is where menuInk lies in img.
-func cardInk(img *image.RGBA) render.Rect {
-	ink := []byte{menuInk.R(), menuInk.G(), menuInk.B(), 0xff}
-	b := img.Bounds()
-	from, to := b.Max, b.Min
-	for y := b.Min.Y; y < b.Max.Y; y++ {
-		row := img.Pix[img.PixOffset(b.Min.X, y):img.PixOffset(b.Max.X, y)]
-		first := bytes.Index(row, ink)
+// cardInk is where menuInk lies in f. It searches the bytes captured:
+// converting every frame to an image took the race detector most of these
+// tests' time.
+func cardInk(t *testing.T, f *capture.Frame) render.Rect {
+	t.Helper()
+	var ink []byte
+	switch f.Format {
+	case capture.FormatXRGB8888, capture.FormatARGB8888:
+		ink = []byte{menuInk.B(), menuInk.G(), menuInk.R()}
+	case capture.FormatXBGR8888, capture.FormatABGR8888:
+		ink = []byte{menuInk.R(), menuInk.G(), menuInk.B()}
+	default:
+		t.Fatalf("the compositor's captures are %v", f.Format)
+	}
+	const pixel = 4
+	from, to := image.Pt(f.Width, f.Height), image.Point{}
+	for i := range f.Height {
+		row := f.Data[i*f.Stride:][:f.Width*pixel]
+		first, last := bytes.Index(row, ink), bytes.LastIndex(row, ink)
+		for first >= 0 && first%pixel != 0 {
+			next := bytes.Index(row[first+1:], ink)
+			if next < 0 {
+				first = -1
+				break
+			}
+			first += 1 + next
+		}
 		if first < 0 {
 			continue
 		}
-		from.X, from.Y = min(from.X, b.Min.X+first/len(ink)), min(from.Y, y)
-		to.X, to.Y = max(to.X, b.Min.X+bytes.LastIndex(row, ink)/len(ink)+1), y+1
+		for last%pixel != 0 {
+			last = bytes.LastIndex(row[:last+len(ink)-1], ink)
+		}
+		y := i
+		if f.YInvert {
+			y = f.Height - 1 - i
+		}
+		from.X, from.Y = min(from.X, first/pixel), min(from.Y, y)
+		to.X, to.Y = max(to.X, last/pixel+1), max(to.Y, y+1)
 	}
 	if to.X <= from.X {
 		return render.Rect{}
@@ -67,21 +93,24 @@ func newCardScreen(t *testing.T, cfg *config.Config, layout config.BarLayout, fi
 	}
 	t.Cleanup(func() { _ = client.Close() })
 	s.client = client
-	s.size = s.shot().Bounds().Size()
+	f := s.shot()
+	s.size = image.Pt(f.Width, f.Height)
 	return s
 }
 
-func (s *cardScreen) shot() *image.RGBA {
+func (s *cardScreen) shot() *capture.Frame {
 	s.t.Helper()
 	f, err := s.client.CaptureOutput(s.client.Outputs()[0], capture.Options{})
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	img, err := f.Image()
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	return img
+	return f
+}
+
+// card is where the open dropdown's card shows.
+func (s *cardScreen) card() render.Rect {
+	s.t.Helper()
+	return cardInk(s.t, s.shot())
 }
 
 // icon is where btn shows on the screen.
@@ -128,7 +157,7 @@ func (s *cardScreen) settled(what string, btn *barButton, gap int) render.Rect {
 	wltest.Eventually(s.t, what, func() error {
 		icon := s.icon(btn)
 		before := card
-		card = cardInk(s.shot())
+		card = s.card()
 		if card.Empty() || card != before {
 			return fmt.Errorf("the card moves: %v after %v", card, before)
 		}
@@ -146,7 +175,7 @@ func (s *cardScreen) settled(what string, btn *barButton, gap int) render.Rect {
 func (s *cardScreen) throughFrames(what string, btn *barButton, gap int, act func()) {
 	s.t.Helper()
 	icon := s.icon(btn)
-	start := cardInk(s.shot())
+	start := s.card()
 	doOn(s.h.app, act)
 	last, same := start, 0
 	for deadline := time.Now().Add(5 * time.Second); same < 4; {
@@ -154,7 +183,7 @@ func (s *cardScreen) throughFrames(what string, btn *barButton, gap int, act fun
 			s.t.Errorf("%s: the card still shows at %v", what, last)
 			return
 		}
-		card := cardInk(s.shot())
+		card := s.card()
 		if off, g := s.offCentre(card, icon); max(off, -off) > 1 || g != gap {
 			s.t.Errorf("%s: a frame shows the card at %v, %+d/2 px off the icon at %v and %d px away, want it centred and %d away", what, card, off, icon, g, gap)
 			return
@@ -271,7 +300,7 @@ func TestHeadlessAnOpenDropdownTakesItsNewSize(t *testing.T) {
 		resized.Dropdowns.Calendar.Width = &width
 		doOn(s.h.app, func() { reg.setConfig(&resized) })
 		wltest.Eventually(t, fmt.Sprintf("the card growing to %d", want), func() error {
-			if card := cardInk(s.shot()); card.W != want {
+			if card := s.card(); card.W != want {
 				return fmt.Errorf("the card is %d wide", card.W)
 			}
 			return nil
@@ -327,7 +356,7 @@ func TestHeadlessTheMailDropdownStaysCentredAsTheMailIsRead(t *testing.T) {
 			backend.set(func(st *staticMail) { st.newest["work/INBOX"], st.unread = nil, 0 })
 			backend.send(mail.CountsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 0})
 			wltest.Eventually(t, "the messages going", func() error {
-				if card := cardInk(s.shot()); card == unread {
+				if card := s.card(); card == unread {
 					return fmt.Errorf("the card still shows at %v", card)
 				}
 				return nil
