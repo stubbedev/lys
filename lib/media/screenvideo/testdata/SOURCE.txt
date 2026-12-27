@@ -1,0 +1,10 @@
+Made with FFmpeg 9.1, eight frames of 150x86 with a keyframe every five:
+
+  S='-f lavfi -i testsrc=size=150x86:rate=5 -frames:v 8 -g 5'
+
+v1.flv: ffmpeg $S -c:v flashsv v1.flv
+v2.flv: ffmpeg $S -c:v flashsv2 v2.flv
+
+The digests in the test are of what FFmpeg decodes them to:
+
+  ffmpeg -i v1.flv -fps_mode passthrough -f rawvideo -pix_fmt rgba - | sha256sum

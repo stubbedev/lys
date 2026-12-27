@@ -1,0 +1,18 @@
+The .spx files are what speexenc of libspeex 1.2.1 makes of a synthetic sweep
+with bursts of noise and pauses. The .s16 files are every 13th sample, 16-bit
+little-endian, of what libspeex decodes them to, and, for random-*, the random
+frames speex_test.go makes with fixed seeds. libspeex is nixpkgs' for x86-64,
+which sums with SSE.
+
+reference.c is the decoder, which nixpkgs' speex is enough for:
+
+  cc -o reference reference.c -lspeex
+
+speexenc and speexdec are built from the same sources with libogg. From
+lib/media/third_party/speex, with both in PATH:
+
+  LYS_SPEEX_REFERENCE=$PWD/reference LYS_SPEEX_MAKE_FIXTURES=$PWD/testdata \
+    go test -run TestMakeFixtures .
+
+With LYS_SPEEX_REFERENCE alone the tests compare more with it, and with
+speexenc and speexdec in PATH those of every mode and quality with speexdec.

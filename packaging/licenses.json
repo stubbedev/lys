@@ -56,6 +56,8 @@
     "recursiveai.org/go/onefont": {"spdx": "(MIT OR Apache-2.0) AND Unicode-3.0 AND BSD-2-Clause", "texts": ["LICENSE-MIT", "LICENSE-APACHE", "LICENSE-UNICODE", "THIRD-PARTY-NOTICES.md"]},
     "recursiveai.org/go/oneimage": {"spdx": "MIT OR Apache-2.0", "texts": ["LICENSE-MIT", "LICENSE-APACHE"]},
 
+    "github.com/stubbedev/lys/lib/media/third_party/nellymoser": {"spdx": "MIT", "texts": ["lib/media/third_party/nellymoser/LICENSE"], "copyright": "2007 Loic Minier, Benjamin Larsson and the authors its LICENSE names by hash"},
+    "github.com/stubbedev/lys/lib/media/third_party/speex": {"spdx": "BSD-3-Clause", "texts": ["lib/media/third_party/speex/LICENSE"]},
     "github.com/stubbedev/lys/lib/media/third_party/ffmpeg": {"spdx": "LGPL-2.1-or-later", "texts": ["lib/media/third_party/ffmpeg/LICENSE"], "copyright": "2000-2026 The FFmpeg developers, named in each file"},
     "github.com/stubbedev/lys/lib/third_party/ac3": {"spdx": "MIT", "texts": ["lib/third_party/ac3/NOTICE"], "copyright": "The AC-3 tables are from ATSC A/52:2018; structure guided by oxideav-ac3 (MIT)"},
     "github.com/stubbedev/lys/lib/third_party/amrnb": {"spdx": "Apache-2.0", "texts": ["lib/third_party/amrnb/LICENSE", "lib/third_party/amrnb/NOTICE"], "copyright": "2026 The goamr-nb authors"},

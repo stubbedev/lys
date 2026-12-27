@@ -8289,6 +8289,7 @@
       "errors",
       "fmt",
       "io",
+      "iter",
       "math",
       "math/bits",
       "os",
@@ -8759,6 +8760,51 @@
       "math/bits"
     ]
   },
+  "lib/media/screenvideo": {
+    "imports": [
+      "lib/media/screenvideo/screenhead"
+    ],
+    "external": [
+      "bytes",
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "github.com/klauspost/compress/flate",
+      "hash/adler32",
+      "image",
+      "io"
+    ],
+    "testImports": [
+      "lib/media/demux",
+      "lib/media/demux/demuxtest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "compress/flate",
+      "compress/zlib",
+      "crypto/sha256",
+      "math/rand/v2",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "strings",
+      "testing",
+      "time"
+    ]
+  },
+  "lib/media/screenvideo/screenhead": {
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/media/theora": {
     "imports": [
       "lib/media/internal/msb",
@@ -8912,6 +8958,79 @@
       "math/rand/v2",
       "os",
       "path/filepath",
+      "testing"
+    ]
+  },
+  "lib/media/third_party/nellymoser": {
+    "imports": [
+      "lib/media/internal/pcm",
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "math",
+      "math/bits",
+      "sync"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
+      "encoding/binary",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "slices",
+      "testing"
+    ]
+  },
+  "lib/media/third_party/speex": {
+    "imports": [
+      "lib/media/internal/msb",
+      "lib/media/internal/pcm",
+      "lib/media/third_party/speex/speexhead",
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "io",
+      "math",
+      "slices"
+    ],
+    "testImports": [
+      "lib/media/internal/ogg",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
+      "encoding/binary",
+      "encoding/hex",
+      "math/rand/v2",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "strconv",
+      "strings",
+      "testing"
+    ]
+  },
+  "lib/media/third_party/speex/speexhead": {
+    "imports": [
+      "lib/media/internal/msb"
+    ],
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "io"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
       "testing"
     ]
   },

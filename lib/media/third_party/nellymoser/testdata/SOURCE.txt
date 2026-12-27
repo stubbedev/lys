@@ -1,0 +1,12 @@
+Made with FFmpeg 9.1, at 8000 Hz:
+
+  T='aevalsrc=0.5*sin(2*PI*440*t)+0.3*sin(2*PI*1870*t)*sin(9*t)+0.05*sin(2*PI*3300*t):s=8000'
+  B='aevalsrc=0.8*sin(2*PI*1000*t)*between(n\,1024\,1535):s=8000'
+
+  ffmpeg -f lavfi -i "$T" -t 0.35 -c:a nellymoser tones.flv
+  ffmpeg -f lavfi -i "$B" -t 0.32 -c:a nellymoser burst.flv
+  ffmpeg -i tones.flv -map 0:a -c copy -f data tones.asao -f f32le tones.f32
+  ffmpeg -i burst.flv -map 0:a -c copy -f data burst.asao
+
+The .asao files are the blocks alone, tones.f32 is what FFmpeg decodes
+tones.asao to.
