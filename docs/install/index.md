@@ -10,7 +10,7 @@ whole desktop, or only the ones you want next to another desktop.
 | [lys-ctl](/ctl/) | `lysctl`, the command line of the desktop, which lys-shell's bar runs on a click | |
 | [lys-login](/login/) | Display manager, greeter and lock screen | lys-wm; lys-shell locks through it |
 | [lys-settings](/settings/) | The settings window | lys-shell or lys-wm |
-| [lys-viewer](/viewer/) | Viewer for pictures, videos and documents, the default app for them | |
+| [lys-viewer](/viewer/) | Viewer for pictures, videos, music and documents, the default app for them | |
 | [lys-files](/files/) | File manager, the default app for folders | |
 | [lys-polkit](/polkit/) | Polkit authentication agent | lys-shell's dialogs |
 | [lys-power](/power/) | Adaptive battery charging and power profile switching | none; not beside power-profiles-daemon or tuned-ppd |

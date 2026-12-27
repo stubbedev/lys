@@ -3,7 +3,7 @@
     lys-viewer = import ../../nix/default-application-hm-module.nix {
       inherit self;
       name = "lys-viewer";
-      description = "the lys desktop's viewer for pictures, videos and documents";
+      description = "the lys desktop's viewer for pictures, videos, music and documents";
     };
   };
 }

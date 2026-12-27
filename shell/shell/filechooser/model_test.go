@@ -95,7 +95,7 @@ func TestMimeExtCoversCommonTypes(t *testing.T) {
 		mediatype.PDF: "pdf", mediatype.Zip: "zip", mediatype.JSON: "json",
 		mediatype.Text: "txt", mediatype.CSV: "csv", mediatype.HTML: "html",
 		mediatype.DOCX: "docx",
-		mediatype.MP3:  "mp3", mediatype.FLAC: "flac", "audio/aac": "aac", "video/quicktime": "mov",
+		mediatype.MP3:  "mp3", mediatype.FLAC: "flac", mediatype.AAC: "aac", mediatype.QuickTime: "mov",
 	} {
 		if got := mimeExt(mimeType); got != want {
 			t.Errorf("mimeExt(%s) = %q, want %q", mimeType, got, want)

@@ -59,13 +59,46 @@ func TestAnAnimatedPictureShowsAsAPicture(t *testing.T) {
 	}
 }
 
-func h264Clip(t *testing.T) string {
+func mediaSample(t *testing.T, name string) []byte {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "ui", "media", "testdata", "h264-aac.mp4"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "ui", "media", "testdata", name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return writeFile(t, filepath.Join(t.TempDir(), "clip.mp4"), data)
+	return data
+}
+
+func h264Clip(t *testing.T) string {
+	t.Helper()
+	return writeFile(t, filepath.Join(t.TempDir(), "clip.mp4"), mediaSample(t, "h264-aac.mp4"))
+}
+
+func TestMusicPlaysWithItsControlsAndStepsToTheNextOfItsFolder(t *testing.T) {
+	h := newHarness(t)
+	dir := t.TempDir()
+	names := []string{"tone.flac", "tone.m4a", "tone.mka", "tone.mp3", "tone.ogg"}
+	for _, name := range names {
+		writeFile(t, filepath.Join(dir, name), mediaSample(t, name))
+	}
+	writeFile(t, filepath.Join(dir, "tone.unknownext"), []byte("not music"))
+	v := h.viewer()
+	h.open(v, filepath.Join(dir, names[0]))
+	for i, name := range names {
+		if i > 0 {
+			h.press(v, "Right")
+		}
+		if current(t, v) != name {
+			t.Fatalf("%s shows, want %s", current(t, v), name)
+		}
+		layOut(v)
+		stream := v.View().Stream()
+		if v.View().Renderer() != preview.Video || stream == nil || stream.Err() != nil || !stream.HasAudio() {
+			t.Fatalf("%s shows as %v, its stream %v", name, v.View().Renderer(), stream)
+		}
+		if !v.loop.Visible() || v.copy.Enabled() {
+			t.Errorf("%s: loop shown %v, copy enabled %v", name, v.loop.Visible(), v.copy.Enabled())
+		}
+	}
 }
 
 func TestAnH264MP4PlaysInTheVideoWithItsControls(t *testing.T) {

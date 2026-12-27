@@ -15,7 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/mediatype"
 )
 
-func TestTheViewerClaimsEveryPictureTypeTheVideoOfEveryContainerAndEveryDocument(t *testing.T) {
+func TestTheViewerClaimsEveryPictureContainerAndDocumentTypeLysReads(t *testing.T) {
 	types := MimeTypes()
 	for _, picture := range preview.PictureTypes() {
 		if !slices.Contains(types, picture) {
@@ -28,8 +28,8 @@ func TestTheViewerClaimsEveryPictureTypeTheVideoOfEveryContainerAndEveryDocument
 		}
 	}
 	for f := demux.Format(1); !strings.HasPrefix(f.String(), "Format("); f++ {
-		if _, ok := containerTypes[f]; !ok {
-			t.Errorf("demux reads %v, of which the viewer claims neither video types nor none", f)
+		if len(containerTypes[f]) == 0 {
+			t.Errorf("demux reads %v, of which the viewer claims no type", f)
 		}
 	}
 	for _, document := range dochelper.Types() {
@@ -38,11 +38,11 @@ func TestTheViewerClaimsEveryPictureTypeTheVideoOfEveryContainerAndEveryDocument
 		}
 	}
 	for _, mimeType := range types {
-		if !strings.HasPrefix(mimeType, "image/") && !strings.HasPrefix(mimeType, "video/") && !slices.Contains(dochelper.Types(), mimeType) {
-			t.Errorf("the viewer claims %s, neither a picture, a video nor a document", mimeType)
+		if !strings.HasPrefix(mimeType, "image/") && !strings.HasPrefix(mimeType, "video/") && !strings.HasPrefix(mimeType, "audio/") && !slices.Contains(dochelper.Types(), mimeType) {
+			t.Errorf("the viewer claims %s, neither a picture, a video, a sound nor a document", mimeType)
 		}
 	}
-	for _, unclaimed := range []string{mediatype.Ogg, mediatype.FLAC, mediatype.MP3, mediatype.Zip, mediatype.SVG, mediatype.Text, mediatype.HTML} {
+	for _, unclaimed := range []string{mediatype.Zip, mediatype.SVG, mediatype.Text, mediatype.HTML} {
 		if slices.Contains(types, unclaimed) {
 			t.Errorf("the viewer claims %s", unclaimed)
 		}

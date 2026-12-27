@@ -17,7 +17,7 @@ Recommends:     vulkan-loader
 Recommends:     mesa-vulkan-drivers
 
 %description
-lys-viewer shows pictures, videos and documents one at a time, stepping through the others of their folder, and moves them to the trash, copies a picture or opens a file in another app.
+lys-viewer shows pictures, videos, music and documents one at a time, stepping through the others of their folder, and moves them to the trash, copies a picture or opens a file in another app.
 
 %prep
 %setup -q -n lys-viewer-%{version}-%{_arch}-linux

@@ -1,8 +1,8 @@
 # lys-viewer
 
-lys-viewer is the lys desktop's default app for pictures, videos and
-documents. It shows one file at a time, filling the window, and steps through
-the others of its folder by name. It moves the file
+lys-viewer is the lys desktop's default app for pictures, videos,
+music and documents. It shows one file at a time, filling the window, and steps
+through the others of its folder by name. It moves the file
 shown to the trash with undo, copies a picture, opens the file in another app
 and goes full screen.
 
@@ -20,10 +20,11 @@ show are passed over.
 | Kind | Types |
 | --- | --- |
 | Pictures | PNG, JPEG, GIF, WebP, AVIF, HEIF, JPEG XL, JPEG 2000, TIFF, BMP, ICO and ICNS, TGA, QOI, PCX, SGI, the Netpbm formats, farbfeld, Radiance HDR, OpenEXR, DDS, KTX, ASTC, Photoshop, EPS, WMF and EMF, X bitmaps and pixmaps, and the raw files of Canon, Nikon, Sony, Fujifilm, Olympus, Panasonic, Pentax, Samsung, Sigma, Hasselblad, Phase One and DNG |
-| Videos | MP4, Matroska, WebM and AVI |
+| Videos | MP4 and M4V, QuickTime, 3GP, Matroska, WebM and AVI |
+| Music | MP3, AAC and Apple Lossless in MP4 (M4A, M4B), FLAC, Ogg (Vorbis, Opus, FLAC), Matroska, WebM, WAV, AIFF and CAF, each with its cover, title and artist |
 | Documents | PDF, EPUB, Kindle (MOBI, AZW3), FictionBook, CHM, RTF, Word, Excel and PowerPoint, OpenDocument text, spreadsheets, presentations and drawings, and Pages, Numbers and Keynote |
 
-Pictures and videos show in the desktop's shared preview, the one lys-shell's
+Pictures, videos and music show in the desktop's shared preview, the one lys-shell's
 Quick Look shows them in. A
 document is read page by page by `lys-docthumb`, a helper process the viewer
 starts; the viewer itself links no document renderer. A document that cannot

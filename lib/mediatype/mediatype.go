@@ -47,16 +47,26 @@ const (
 	WebP = "image/webp"
 )
 
-// The types of sound and film.
+// The types of sound and film. XMP3, XFLAC and XWAV are the older names some
+// programs still send.
 const (
-	FLAC = "audio/flac"
-	MP3  = "audio/mpeg"
-	Ogg  = "audio/ogg"
+	AAC       = "audio/aac"
+	FLAC      = "audio/flac"
+	MP3       = "audio/mpeg"
+	XMP3      = "audio/mp3"
+	MP4Audio  = "audio/mp4"
+	Ogg       = "audio/ogg"
+	Opus      = "audio/opus"
+	WAV       = "audio/wav"
+	WebMAudio = "audio/webm"
+	XFLAC     = "audio/x-flac"
+	XWAV      = "audio/x-wav"
 
-	AVI      = "video/x-msvideo"
-	Matroska = "video/x-matroska"
-	MP4      = "video/mp4"
-	WebM     = "video/webm"
+	AVI       = "video/x-msvideo"
+	Matroska  = "video/x-matroska"
+	MP4       = "video/mp4"
+	QuickTime = "video/quicktime"
+	WebM      = "video/webm"
 )
 
 // The types of fonts. FontCollection is a file holding several: a TrueType or

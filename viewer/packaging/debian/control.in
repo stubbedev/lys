@@ -21,6 +21,6 @@ Recommends:
  libvulkan1,
  mesa-vulkan-drivers
 Description: picture and video viewer for the lys desktop
- lys-viewer shows pictures, videos and documents one at a time, stepping
+ lys-viewer shows pictures, videos, music and documents one at a time, stepping
  through the others of their folder, and moves them to the trash, copies a
  picture or opens a file in another app.

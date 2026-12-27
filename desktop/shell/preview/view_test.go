@@ -42,7 +42,7 @@ func TestTheRendererFollowsTheMIMEType(t *testing.T) {
 	db := testDB(t)
 	for mimeType, want := range map[string]Renderer{
 		mediatype.PNG: Image, mediatype.JPEG: Image, mediatype.GIF: Image, mediatype.WebP: Image,
-		mediatype.MP4: Video, "video/quicktime": Video, "video/x-y4m": Video, "audio/x-matroska": Video,
+		mediatype.MP4: Video, mediatype.QuickTime: Video, "video/x-y4m": Video, "audio/x-matroska": Video,
 		mediatype.Text: Text, "text/x-go": Text,
 		mediatype.Directory: Folder,
 		mediatype.PDF:       Thumbnail, mediatype.SVG: Image, mime.Unknown: Thumbnail, "application/x-thing": Thumbnail,

@@ -21,7 +21,7 @@
 | [`wm/`](wm) | Tiling Wayland compositor | `lys-wm` |
 | [`login/`](login) | Display manager, greeter and lock screen | `lys-login` |
 | [`settings/`](settings) | Settings app for lys-shell and lys-wm | `lys-settings` |
-| [`viewer/`](viewer) | Viewer for pictures, videos and documents, the default app for them | `lys-viewer` |
+| [`viewer/`](viewer) | Viewer for pictures, videos, music and documents, the default app for them | `lys-viewer` |
 | [`files/`](files) | File manager, the default app for folders, serving FileManager1 | `lys-files` |
 | [`ctl/`](ctl) | Command line of the desktop, for terminals and scripts | `lysctl` |
 | [`mail/`](mail) | Mail service (accounts, IMAP sync, local store and search, serving Mail1) and mail client | `lys-mail`, `lys-mail-client` |

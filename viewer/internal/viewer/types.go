@@ -15,15 +15,20 @@ var pictureSubtypes = map[string][]string{
 }
 
 var containerTypes = map[demux.Format][]string{
-	demux.MP4:        {mediatype.MP4},
-	demux.Matroska:   {"video/matroska", mediatype.Matroska},
-	demux.WebM:       {mediatype.WebM},
-	demux.Ogg:        nil,
-	demux.NativeFLAC: nil,
-	demux.MPEGAudio:  nil,
-	demux.WAV:        nil,
-	demux.AIFF:       nil,
-	demux.CAF:        nil,
+	demux.MP4: {
+		mediatype.MP4, mediatype.QuickTime, "video/3gpp", "video/3gpp2", "video/x-m4v",
+		mediatype.MP4Audio, "audio/3gpp", "audio/3gpp2", "audio/x-m4a", "audio/x-m4b",
+	},
+	demux.Matroska: {"video/matroska", mediatype.Matroska, "audio/matroska", "audio/x-matroska"},
+	demux.WebM:     {mediatype.WebM, mediatype.WebMAudio},
+	demux.Ogg: {
+		mediatype.Ogg, mediatype.Opus, "audio/x-flac+ogg", "audio/x-opus+ogg", "audio/x-vorbis+ogg",
+	},
+	demux.NativeFLAC: {mediatype.FLAC, mediatype.XFLAC},
+	demux.MPEGAudio:  {mediatype.MP3, mediatype.XMP3},
+	demux.WAV:        {"audio/vnd.wave", mediatype.WAV, mediatype.XWAV},
+	demux.AIFF:       {"audio/x-aifc", "audio/x-aiff"},
+	demux.CAF:        {"audio/x-caf"},
 	demux.AVI:        {"video/vnd.avi", mediatype.AVI},
 }
 

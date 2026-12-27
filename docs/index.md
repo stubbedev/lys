@@ -43,7 +43,7 @@ features:
     icon:
       src: /lys-settings.svg
   - title: lys-viewer
-    details: The viewer for pictures, videos and documents, and the default app for them. Steps through the files of a folder and reads documents page by page.
+    details: The viewer for pictures, videos, music and documents, and the default app for them. Steps through the files of a folder and reads documents page by page.
     link: /viewer/
     icon:
       src: /lys-viewer.svg
@@ -86,7 +86,7 @@ with the others under one version.
 | [lysctl](/ctl/) | Command line of the whole desktop | `lysctl` |
 | [lys-login](/login/) | Display manager, greeter and lock screen | `lys-login` |
 | [lys-settings](/settings/) | Settings app for lys-shell and lys-wm | `lys-settings` |
-| [lys-viewer](/viewer/) | Viewer for pictures, videos and documents, the default app for them | `lys-viewer` |
+| [lys-viewer](/viewer/) | Viewer for pictures, videos, music and documents, the default app for them | `lys-viewer` |
 | [lys-files](/files/) | File manager, the default app for folders, serving FileManager1 | `lys-files` |
 | [lys-mail](/mail/) | Mail service (accounts, IMAP sync, local store and search) and mail client | `lys-mail`, `lys-mail-client` |
 | [lys-polkit](/polkit/) | Polkit authentication agent | `lys-polkit` |

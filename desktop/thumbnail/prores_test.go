@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
 	"github.com/stubbedev/lys/lib/media/prores"
 	"github.com/stubbedev/lys/lib/media/prores/prorestest"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // proresClip is a MOV of ten ProRes frames of 64x32 at 25 fps, the
@@ -52,7 +53,7 @@ func TestAProResVideoIsThumbnailedOnTheCPU(t *testing.T) {
 	th := New(configIn(t.TempDir()))
 	gpu := failingFrames(errors.New("the GPU is not for ProRes"))
 	th.core.frames = gpu
-	img, err := th.Image(context.Background(), proresClip(t), "video/quicktime", NormalPx)
+	img, err := th.Image(context.Background(), proresClip(t), mediatype.QuickTime, NormalPx)
 	if err != nil {
 		t.Fatal(err)
 	}

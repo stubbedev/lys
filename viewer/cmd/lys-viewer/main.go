@@ -12,7 +12,7 @@ import (
 	"github.com/stubbedev/lys/viewer/internal/viewer"
 )
 
-const usage = `Show pictures, videos and documents
+const usage = `Show pictures, videos, music and documents
 
 Usage: lys-viewer [OPTIONS] <FILE>...
 

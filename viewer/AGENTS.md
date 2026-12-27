@@ -1,8 +1,8 @@
 # AGENTS.md
 
-lys-viewer is the lys desktop's default app for pictures, videos and documents
+lys-viewer is the lys desktop's default app for pictures, videos, music and documents
 (`resources/dev.stubbe.lys.viewer.desktop`): it shows one file at a time, a
-picture or a video in the shared preview (`desktop/shell/preview`, filling the
+picture, a video or a sound file in the shared preview (`desktop/shell/preview`, filling the
 window) and a document in its own document view, steps through the others of its
 folder in the order the file browser sorts them, and moves files to the trash
 with undo, copies a picture, opens a file in another app and goes full screen.
