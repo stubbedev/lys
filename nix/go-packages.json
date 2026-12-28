@@ -6848,6 +6848,7 @@
     ],
     "testExternal": [
       "strconv",
+      "sync/atomic",
       "testing",
       "time"
     ]
@@ -23331,6 +23332,7 @@
     "imports": [
       "lib/atomicfile",
       "lib/capture",
+      "lib/diff",
       "lib/evdev",
       "lib/render",
       "lib/urischeme",
@@ -23338,6 +23340,7 @@
       "lib/wmipc",
       "ui/app",
       "ui/component",
+      "ui/document",
       "ui/identity",
       "ui/ui",
       "ui/widget",
@@ -23723,6 +23726,7 @@
   "ui/document": {
     "imports": [
       "lib/render",
+      "ui/anim",
       "ui/highlight",
       "ui/widget",
       "ui/widget/css"
@@ -23734,9 +23738,13 @@
       "slices",
       "strconv",
       "strings",
+      "time",
       "unicode/utf8"
     ],
     "testImports": [
+      "lib/evdev",
+      "lib/golden",
+      "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
@@ -24777,6 +24785,7 @@
     "imports": [
       "lib/exif",
       "lib/render",
+      "lib/vt",
       "ui/anim",
       "ui/component",
       "ui/internal/surfx",
@@ -24788,6 +24797,7 @@
       "cmp",
       "fmt",
       "image",
+      "io",
       "iter",
       "slices",
       "strconv",
@@ -24808,6 +24818,7 @@
     "imports": [
       "lib/assetfile",
       "lib/debug",
+      "lib/diff",
       "lib/dmabuf",
       "lib/doubleclick",
       "lib/evdev",
@@ -24824,6 +24835,7 @@
       "lib/text",
       "lib/third_party/gomath",
       "lib/urischeme",
+      "lib/vt",
       "lib/xcursor",
       "lib/xdg",
       "lib/xkb",
@@ -24855,6 +24867,7 @@
       "maps",
       "math",
       "net/http",
+      "net/url",
       "os",
       "path/filepath",
       "reflect",
