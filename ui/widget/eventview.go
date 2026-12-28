@@ -46,6 +46,11 @@ type eventLine struct {
 	detail bool
 }
 
+// box is where the line's text stands, from its piece's corner.
+func (l eventLine) box() render.Rect {
+	return render.Rect{X: l.x, Y: l.y, W: int(l.shaped.Advance() + 0.999), H: l.shaped.LineHeight()}
+}
+
 // eventPiece names one of the pieces an event shows as: its days in the
 // lane or a month's week, or its part of one day.
 type eventPiece struct {
@@ -76,6 +81,9 @@ type eventView struct {
 	fit   eventFit
 	// check is the circle a task is checked off by, from its box's corner.
 	check render.Rect
+	// under paints what crosses the piece over its box and under its
+	// text, nil for nothing.
+	under func(cv *render.Canvas, v *eventView)
 }
 
 // eventFit is what the lines of an eventView were laid out for.
@@ -443,6 +451,9 @@ func (v *eventView) Paint(cv *render.Canvas) {
 	} else {
 		v.paintMark(cv, ink)
 	}
+	if v.under != nil {
+		v.under(cv, v)
+	}
 	v.paintCheck(cv, ink)
 	struck := render.Decoration{}
 	if v.event.State == EventDeclined || v.event.Todo == TodoDone {
@@ -464,6 +475,25 @@ func (v *eventView) Paint(cv *render.Canvas) {
 	}
 	paintOutline(cv, css, v.bounds, radii)
 	fx.pop()
+}
+
+// paintAroundText fills line, which crosses the piece, with col, clear of
+// its text and its check circle.
+func (v *eventView) paintAroundText(cv *render.Canvas, line render.Rect, col render.Color) {
+	pad, from, end := atScale(eventBarW), line.X, line.X+line.W
+	stop := func(at render.Rect) {
+		at = at.Shifted(v.bounds.X, v.bounds.Y)
+		if at.Empty() || at.Y >= line.Y+line.H || line.Y >= at.Y+at.H {
+			return
+		}
+		cv.FillRect(render.Rect{X: from, Y: line.Y, W: max(0, at.X-pad-from), H: line.H}, col)
+		from = max(from, at.X+at.W+pad)
+	}
+	stop(v.check)
+	for _, l := range v.lines {
+		stop(l.box())
+	}
+	cv.FillRect(render.Rect{X: from, Y: line.Y, W: max(0, end-from), H: line.H}, col)
 }
 
 // bareInk is the colours of a piece without a box of its own: the text

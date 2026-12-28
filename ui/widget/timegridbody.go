@@ -47,6 +47,7 @@ func (b *timeBody) loadDay(day int, view func(Event, Date, eventForm) *eventView
 			continue
 		}
 		v := view(e, date, eventBlock)
+		v.under = b.paintNowIn
 		days := eventDays(w, b.grid.zone)
 		v.before, v.after = days.first.Before(date), date.Before(days.last)
 		b.placed = append(b.placed, placedEvent{view: v, day: day, span: seenSpan(span)})
@@ -213,12 +214,12 @@ func (b *timeBody) Paint(cv *render.Canvas) {
 		cv.FillRect(render.Rect{X: c.x, Y: b.bounds.Y, W: hair, H: b.bounds.H}, th.Border)
 	}
 	b.paintHours(cv)
-	b.paintNowAcross(cv)
+	b.paintNowLine(cv)
 	for _, p := range b.placed {
 		PaintChild(cv, p.view)
 	}
 	b.paintCursor(cv)
-	b.paintNow(cv)
+	b.paintNowMark(cv)
 	for _, gh := range g.ghosts {
 		if gh.view.form == eventBlock {
 			PaintChild(cv, gh.view)
@@ -268,27 +269,44 @@ func (b *timeBody) nowInk() render.Color {
 	return b.grid.parts.now.foreground(Current().DestructiveColor())
 }
 
-// paintNowAcross draws the line of now over every day, under the events.
-func (b *timeBody) paintNowAcross(cv *render.Canvas) {
-	if _, y, ok := b.nowAt(); ok {
-		g := b.grid
-		cv.FillRect(render.Rect{X: b.bounds.X + g.gutter, Y: y, W: b.bounds.W - g.gutter, H: max(1, atScale(1))}, scaleAlpha(b.nowInk(), 0.4))
-	}
+// nowLine is the line of now over today.
+func (b *timeBody) nowLine() (render.Rect, bool) {
+	day, y, ok := b.nowAt()
+	c, hair := b.grid.column(day), max(1, atScale(1))
+	return render.Rect{X: c.x, Y: y - hair/2, W: c.w, H: 2 * hair}, ok
 }
 
-// paintNow draws the line of now over today and its events, from a dot
-// beside the time.
-func (b *timeBody) paintNow(cv *render.Canvas) {
-	day, y, ok := b.nowAt()
+// paintNowLine draws the line of now over today, and thinner over the
+// other days. The events lie over it, and today's draw it on.
+func (b *timeBody) paintNowLine(cv *render.Canvas) {
+	line, ok := b.nowLine()
 	if !ok {
 		return
 	}
 	g, col := b.grid, b.nowInk()
-	c, hair := g.column(day), max(1, atScale(1))
-	cv.FillRect(render.Rect{X: c.x, Y: y - hair/2, W: c.w, H: 2 * hair}, col)
-	dot := atScale(eventDotSize)
-	cv.RoundedRect(render.Rect{X: c.x - dot/2, Y: y + hair/2 - dot/2, W: dot, H: dot}, dot/2, col)
-	b.paintLabel(cv, b.now, len(b.labels)-1, y, col)
+	cv.FillRect(render.Rect{X: b.bounds.X + g.gutter, Y: line.Y + line.H/4, W: b.bounds.W - g.gutter, H: line.H / 2}, scaleAlpha(col, 0.4))
+	cv.FillRect(line, col)
+}
+
+// paintNowIn draws the line of now on over the event v shows, around its
+// text.
+func (b *timeBody) paintNowIn(cv *render.Canvas, v *eventView) {
+	line, ok := b.nowLine()
+	if line = line.Intersect(v.bounds); !ok || line.Empty() {
+		return
+	}
+	v.paintAroundText(cv, line, b.nowInk())
+}
+
+// paintNowMark draws the dot the line of now starts from, and the time.
+func (b *timeBody) paintNowMark(cv *render.Canvas) {
+	line, ok := b.nowLine()
+	if !ok {
+		return
+	}
+	dot, mid, col := atScale(eventDotSize), line.Y+line.H/2, b.nowInk()
+	cv.RoundedRect(render.Rect{X: line.X - dot/2, Y: mid - dot/2, W: dot, H: dot}, dot/2, col)
+	b.paintLabel(cv, b.now, len(b.labels)-1, mid, col)
 }
 
 // paintCursor rings the time the keyboard is at while it acts on no event

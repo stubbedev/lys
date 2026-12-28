@@ -593,3 +593,39 @@ func requireNoAllocs(t *testing.T, root Widget, r render.Rect, change func()) {
 		t.Errorf("a step allocates %v, want none", allocs)
 	}
 }
+
+func TestTheLineOfNowGoesAroundTheTextOfEvents(t *testing.T) {
+	g := newDiaryGrid(t, weekDiary(t), 1)
+	g.SetHourHeight(84)
+	size := render.Rect{W: 520, H: 560}
+	SizeWithin(g, Size{W: size.W, H: size.H})
+	g.Arrange(size)
+	stride := render.Stride(size.W)
+	data := make([]byte, stride*size.H)
+	PaintRoot(render.New(data, stride, size.W, size.H), g)
+	line, ok := g.body.nowLine()
+	review := g.views[eventPiece{"review", october(21), eventBlock}]
+	if !ok || line.Intersect(review.Bounds()).Empty() {
+		t.Fatalf("the line of now at %v does not cross the review at %v", line, review.Bounds())
+	}
+	drawn := func(x int) bool { return pixel(data, stride, x, line.Y) == g.body.nowInk() }
+	crossed := 0
+	for _, l := range review.lines {
+		box := l.box().Shifted(review.Bounds().X, review.Bounds().Y)
+		if box.Intersect(line).Empty() {
+			continue
+		}
+		crossed++
+		for x := box.X; x < box.X+box.W; x++ {
+			if drawn(x) {
+				t.Fatalf("the line crosses the text at %d", x)
+			}
+		}
+		if !drawn(box.X + box.W + atScale(eventPadX)) {
+			t.Error("the line stops after the text")
+		}
+	}
+	if crossed == 0 {
+		t.Fatal("no text lies where the line of now is")
+	}
+}
