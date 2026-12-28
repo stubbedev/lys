@@ -37,6 +37,24 @@
       "testing/fstest"
     ]
   },
+  "ci/appicons": {
+    "external": [
+      "errors",
+      "flag",
+      "fmt",
+      "os",
+      "path/filepath",
+      "strings"
+    ],
+    "testImports": [
+      "lib/render"
+    ],
+    "testExternal": [
+      "encoding/xml",
+      "io",
+      "testing"
+    ]
+  },
   "ci/docshots": {
     "imports": [
       "lib/evdev",

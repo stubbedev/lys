@@ -25,6 +25,10 @@ mod packaging
 default:
     @just --list --list-submodules
 
+# Write the icons of the desktop's parts, to the manual and the packages.
+app-icons:
+    go run ./ci/appicons
+
 # Take the manual's pictures again, all of them or the named scenes, in a
 # sandbox with a made-up home: `just docshots`, `just docshots launcher`.
 [positional-arguments]
