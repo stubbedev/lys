@@ -165,8 +165,8 @@ func newHarness(t *testing.T, viewFile string, browse ...func(*filebrowser.Deps)
 		Locations: func() []filebrowser.Place {
 			return []filebrowser.Place{{Label: "Computer", Path: "/", Icon: "drive-harddisk-symbolic"}}
 		},
-		ViewFile: viewFile,
-		Mounts:   vfs.NewMounts(),
+		Look:   filebrowser.LoadLook(viewFile),
+		Mounts: vfs.NewMounts(),
 		ForgetImage: func(id render.ImageID) {
 			hs.forgotten = append(hs.forgotten, id)
 		},

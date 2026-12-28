@@ -76,7 +76,7 @@ func TestTheViewMenuSetsTheView(t *testing.T) {
 	hs.clickItem(t, hs.viewMenu(t, host), hidden)
 	var v view
 	var shownHidden bool
-	hs.run(func() { v, shownHidden = hs.c.s.view, hs.c.hidden })
+	hs.run(func() { v, shownHidden = hs.c.s.view, hs.c.look.hidden })
 	if !v.grid || v.order != (sortOrder{column: SortSize, direction: descending}) || !shownHidden {
 		t.Errorf("after Grid, Descending, Size and Show Hidden the view is %+v with hidden %v, want a grid by size descending showing hidden files", v, shownHidden)
 	}

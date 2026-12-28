@@ -40,6 +40,9 @@ type clip struct {
 }
 
 func (c *clip) Write(content transfer.Content) error {
+	if c.content.Replaced != nil {
+		c.content.Replaced()
+	}
 	c.content = content
 	return c.err
 }

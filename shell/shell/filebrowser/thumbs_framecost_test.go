@@ -165,7 +165,7 @@ func (s *thumbScene) landed() bool {
 
 func (s *thumbScene) px() int {
 	if s.hs.c.s.view.grid {
-		return gridIconPx
+		return defaultGridIcon
 	}
 	return rowIconPx
 }

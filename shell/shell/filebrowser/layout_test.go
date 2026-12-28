@@ -32,8 +32,8 @@ func TestSidebarKeepsItsWidth(t *testing.T) {
 			hs.run(func() {
 				lay(hs.cfg.Root, outW, outH)
 				scroll := classed(t, hs.cfg.Root, "file-chooser-sidebar-scroll").Bounds()
-				if scroll.W != sidebarW {
-					t.Errorf("sidebar is %dpx wide, want %d", scroll.W, sidebarW)
+				if scroll.W != defaultSidebarW {
+					t.Errorf("sidebar is %dpx wide, want %d", scroll.W, defaultSidebarW)
 				}
 				place := treetest.Button(t, hs.cfg.Root, label)
 				b := place.Bounds()
@@ -41,7 +41,7 @@ func TestSidebarKeepsItsWidth(t *testing.T) {
 					t.Errorf("place %v runs out of the sidebar %v", b, scroll)
 				}
 				natural := widget.SizeWithin(place, widget.Size{W: 1 << 20, H: 1 << 20}).W
-				if cut := b.W < natural; cut != (natural > sidebarW) {
+				if cut := b.W < natural; cut != (natural > defaultSidebarW) {
 					t.Errorf("%q is %dpx of its natural %d: cut %v", label, b.W, natural, cut)
 				}
 			})
@@ -113,7 +113,8 @@ func TestGridCellsAreGappedAndInset(t *testing.T) {
 		sidebar := classed(t, hs.cfg.Root, "file-chooser-sidebar-scroll").Bounds()
 		body := classed(t, hs.cfg.Root, "file-chooser-body").Bounds()
 		g := grid.Bounds()
-		if first.X-(sidebar.X+sidebar.W) != pad || first.Y-body.Y != pad {
+		const separator = 1
+		if first.X-(sidebar.X+sidebar.W+separator) != pad || first.Y-body.Y != pad {
 			t.Errorf("first cell %v beside the sidebar %v under the body's top %d, want it inset %d", first, sidebar, body.Y, pad)
 		}
 		if g.X+g.W != body.X+body.W-pad || g.Y+g.H != body.Y+body.H-pad {
@@ -180,7 +181,7 @@ func TestGridNamesStayInTheirCells(t *testing.T) {
 		ns := names(hs.c.s.entries)
 		long, short = cells[slices.Index(ns, longName)], cells[slices.Index(ns, "b.txt")]
 		th := widget.Current()
-		gap, nameTop = th.Spacing, th.Padding/2+gridIconPx
+		gap, nameTop = th.Spacing, th.Padding/2+defaultGridIcon
 	})
 	spill := 0
 	for y := long.Y; y < long.Y+long.H+gap; y++ {

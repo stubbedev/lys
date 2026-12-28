@@ -30,6 +30,7 @@ const (
 	trashing
 	emptying
 	undoing
+	redoing
 	extracting
 	compressing
 	browsing
@@ -50,6 +51,7 @@ var kinds = [...]messages{
 	trashing:    {progress: "files-progress-trash", failed: always("files-trash-failed")},
 	emptying:    {progress: "files-progress-empty", failed: always("files-empty-failed")},
 	undoing:     {progress: "files-progress-undo", failed: always("files-undo-failed")},
+	redoing:     {progress: "files-progress-redo", failed: always("files-redo-failed")},
 	extracting:  {progress: "files-progress-extract", failed: extractFailure, archive: true},
 	compressing: {progress: "files-progress-compress", failed: always("files-compress-failed"), archive: true},
 	browsing:    {progress: "files-progress-browse", failed: extractFailure, archive: true},
@@ -306,10 +308,11 @@ func (jb *job) closeDialog() {
 	}
 }
 
-// pushUndo keeps u as the last thing to undo.
+// pushUndo keeps u, of an operation just done, as the last thing to undo;
+// what was undone before it can no longer be done again.
 func (f *Files) pushUndo(u *fileops.Undo) {
 	if u != nil {
-		f.undos = append(f.undos, u)
+		f.undos, f.redos = append(f.undos, u), nil
 	}
 }
 
@@ -330,5 +333,26 @@ func (f *Files) runUndo(u *fileops.Undo) {
 		return
 	}
 	f.undos = slices.Delete(f.undos, i, i+1)
-	f.jobs.start(undoing, u, nil)
+	f.jobs.start(undoing, u, func(again *fileops.Undo) {
+		if again != nil {
+			f.redos = append(f.redos, again)
+		}
+	})
+}
+
+// redo does what was undone last again (Ctrl+Shift+Z, Ctrl+Y); with
+// nothing undone it says so.
+func (f *Files) redo() {
+	if len(f.redos) == 0 {
+		f.cfg.Host.Toast(locale.T().Get("files-nothing-to-redo"), nil)
+		return
+	}
+	last := len(f.redos) - 1
+	again := f.redos[last]
+	f.redos = f.redos[:last]
+	f.jobs.start(redoing, again, func(u *fileops.Undo) {
+		if u != nil {
+			f.undos = append(f.undos, u)
+		}
+	})
 }

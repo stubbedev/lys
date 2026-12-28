@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/shell/internal/statefile"
+	"github.com/stubbedev/lys/shell/shell/filebrowser"
 )
 
 // maxAppFolders is how many apps' last folders are kept.
@@ -86,13 +87,13 @@ func (m *folderMemory) remember(app, dir string) {
 	m.file.Write([]byte(b.String()))
 }
 
-// foldersFile is where the folder memory is kept beside the view
+// foldersFile is where the folder memory is kept beside the look's
 // file, "" for none.
-func foldersFile(viewFile string) string {
-	if viewFile == "" {
+func foldersFile(look *filebrowser.Look) string {
+	if look == nil || look.Path() == "" {
 		return ""
 	}
-	return filepath.Join(filepath.Dir(viewFile), "file-chooser-folders")
+	return filepath.Join(filepath.Dir(look.Path()), "file-chooser-folders")
 }
 
 // rememberFolder keeps where the app showing picked uri for its next

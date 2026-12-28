@@ -161,7 +161,7 @@ func Run(paths []string, mode Mode) error {
 				}
 				return udisks.New(system, volumename.Localized)
 			},
-			ViewFile:      stateFile("view"),
+			Look:          filebrowser.LoadLook(stateFile("view")),
 			BookmarksFile: filebrowser.BookmarksFile(xdg.OS),
 			RecentFile:    filebrowser.RecentFile(),
 			TrashDirs:     func() []string { return fileops.SystemDirs(home, mounttable.CurrentUser()) },

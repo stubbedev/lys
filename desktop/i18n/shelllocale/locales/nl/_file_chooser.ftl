@@ -13,6 +13,8 @@ file-chooser-nav-menu = Weergaveopties
 ## Weergavemenu
 file-chooser-menu-list = Lijst
 file-chooser-menu-grid = Raster
+file-chooser-menu-larger = Grotere pictogrammen
+file-chooser-menu-smaller = Kleinere pictogrammen
 file-chooser-menu-ascending = Oplopend
 file-chooser-menu-descending = Aflopend
 file-chooser-menu-hidden = Verborgen bestanden tonen

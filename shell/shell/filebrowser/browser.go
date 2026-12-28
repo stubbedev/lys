@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"iter"
 	"log"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -39,7 +38,6 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/internal/handoff"
-	"github.com/stubbedev/lys/shell/internal/statefile"
 	"github.com/stubbedev/lys/shell/internal/thumbset"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
@@ -55,13 +53,8 @@ const ListRowH = 34
 // The browser's geometry (shell/file_chooser: column widths, icon
 // sizes).
 const (
-	sidebarW      = 180
 	searchW       = 150
-	previewW      = 220
-	gridCellW     = 112
-	gridCellH     = 104
 	rowIconPx     = 24
-	gridIconPx    = 48
 	previewIconPx = 96
 	navIconPx     = 16
 	emptyIconPx   = 64
@@ -129,8 +122,9 @@ type Deps struct {
 	// mounted or not, through; nil, or a nil client while the system
 	// bus is not up, lists the mounts alone.
 	Drives func() *udisks.Client
-	// ViewFile persists the sort and layout; "" keeps them in memory.
-	ViewFile string
+	// Look is how the browser shows files, which every browser given it
+	// shares; nil is one of its own, kept in memory.
+	Look *Look
 	// BookmarksFile is the GTK bookmarks file Ctrl+D and a folder
 	// dropped on the sidebar add to, and a bookmark's menu removes
 	// from (BookmarksFile); "" offers no editing.
@@ -249,8 +243,8 @@ type Options struct {
 
 // Browser is the file browser: one browse at a time, Begin to End, on
 // whatever surface its host maps Header and Main on. What the user
-// chose of the view (the sort, the layout, hidden files, the subfolder
-// toggle, the column widths) sticks across browses. It runs on the
+// chose of the view (its Look and the subfolder toggle) sticks across
+// browses. It runs on the
 // loop.
 type Browser struct {
 	// checking counts the disk checks out off the loop.
@@ -264,11 +258,11 @@ type Browser struct {
 	s      *session
 	ui     *ui
 
-	// view, hidden and recursive stick across browses.
-	view              view
-	hidden, recursive bool
-	// columns are the size, modified and kind widths.
-	columns [3]int
+	// look and recursive stick across browses.
+	look      *Look
+	recursive bool
+	// cut are the files shown as cut (SetCut).
+	cut map[string]struct{}
 
 	stopWalk context.CancelFunc
 	// watcher follows the folder shown on disk, stopMounts the
@@ -294,8 +288,6 @@ type Browser struct {
 	// the location entry.
 	mounts *vfs.Mounts
 	pc     pathCompletion
-	// viewFile keeps the view.
-	viewFile statefile.File
 	// previewLoader is what the previews load a file with off the loop,
 	// and pictures holds the pictures they decode.
 	previewLoader func(context.Context, preview.Request) preview.Content
@@ -333,19 +325,18 @@ func New(d Deps, setFocus func(widget.Widget) error) *Browser {
 	if d.Mounts == nil {
 		panic("filebrowser: Deps.Mounts is nil: the host passes the mounts it browses")
 	}
+	look := d.Look
+	if look == nil {
+		look = LoadLook("")
+	}
 	c := &Browser{
-		d: d, setFocus: setFocus, view: defaultView, columns: defaultColumns, thumbnailer: thumbnail.New(thumbnail.Defaults(xdg.OS, d.MIME)), thumbBudget: defaultThumbBudget,
-		mounts: d.Mounts, viewFile: statefile.File{Path: d.ViewFile}, pictures: preview.NewPictures(preview.PictureBudget),
+		d: d, setFocus: setFocus, look: look, thumbnailer: thumbnail.New(thumbnail.Defaults(xdg.OS, d.MIME)), thumbBudget: defaultThumbBudget,
+		mounts: d.Mounts, pictures: preview.NewPictures(preview.PictureBudget),
 		kinds: newKindNamer(d.MIME), items: newItemSet(), countSlots: make(chan struct{}, countWorkers),
 	}
 	c.previewLoader = c.loadPreview
 	c.spawnThumb = c.offLoop.Go
 	c.thumbs = c.newThumbs("")
-	if d.ViewFile != "" {
-		if b, err := os.ReadFile(d.ViewFile); err == nil {
-			c.view = parseView(string(b))
-		}
-	}
 	return c
 }
 
@@ -381,9 +372,9 @@ func (c *Browser) Begin(o Options) {
 	c.o, c.active = o, true
 	c.items = newItemSet()
 	c.s = newSession(c.mounts, browse{
-		kinds: o.Kinds, folder: o.Folder, home: c.d.Home, files: o.Files, view: c.view,
+		kinds: o.Kinds, folder: o.Folder, home: c.d.Home, files: o.Files, view: c.look.view,
 		cols:   columns{kind: c.kinds.kind, items: c.itemCount},
-		hidden: c.hidden, recursive: c.recursive, recentFile: c.d.RecentFile, trashDirs: c.d.TrashDirs,
+		hidden: c.look.hidden, recursive: c.recursive, recentFile: c.d.RecentFile, trashDirs: c.d.TrashDirs,
 		request: c.requestListing,
 	})
 	c.thumbs = c.newThumbs(c.s.dir)
@@ -428,7 +419,7 @@ func (c *Browser) Close() {
 	c.Release()
 	c.thumbWork.Close()
 	c.awaitOffLoop()
-	c.viewFile.Wait()
+	c.look.Wait()
 }
 
 // Header is the browse's header bar: the title, when the browse has
@@ -621,8 +612,8 @@ func (c *Browser) build() {
 	u.search.SetSizeRequest(searchW, 0)
 	nav.AppendAligned(u.search, false, widget.AlignCenter)
 	toggles := widget.NewBox(widget.Row, th.Spacing/4, 0)
-	u.viewToggle, u.viewIcon = c.swappableIconButton(viewIcon(c.view.grid), shelllocale.T("file-chooser-nav-grid"), c.toggleView)
-	u.previewToggle = c.iconToggle(symbolic.PanelRight, shelllocale.T("file-chooser-nav-preview"), false, c.togglePreview)
+	u.viewToggle, u.viewIcon = c.swappableIconButton(viewIcon(c.look.view.grid), shelllocale.T("file-chooser-nav-grid"), c.toggleView)
+	u.previewToggle = c.iconToggle(symbolic.PanelRight, shelllocale.T("file-chooser-nav-preview"), c.look.preview, c.togglePreview)
 	u.recursiveToggle = c.iconToggle(symbolic.FolderSearch, shelllocale.T("file-chooser-nav-recursive"), c.recursive, c.toggleRecursive)
 	toggles.Append(u.viewToggle, false)
 	for _, b := range []*widget.ToggleButton{u.previewToggle, u.recursiveToggle} {
@@ -633,18 +624,21 @@ func (c *Browser) build() {
 	nav.AppendAligned(toggles, false, widget.AlignCenter)
 	header.Append(nav, false)
 
-	// Body: sidebar, the file views, the preview pane.
-	body := widget.NewBox(widget.Row, 0, 0)
-	body.AddClass("file-chooser-body")
-	body.Append(c.sidebar(u), false)
-	body.Append(c.views(u), true)
-	u.pv = c.newPreviewPane(previewW - 4*th.Padding)
-	// The pane, not just its card, hides: a hidden card would still
-	// hold its width in the row.
+	// Body: sidebar, the file views, the preview pane, each side's width
+	// the user's.
+	u.pv = c.newPreviewPane()
 	u.preview = u.pv.Root()
-	u.preview.SetSizeRequest(previewW, 0)
-	u.preview.SetVisible(false)
-	body.Append(u.preview, false)
+	u.preview.SetSizeRequest(minPreviewW, 0)
+	u.preview.SetVisible(c.look.preview)
+	u.panes = widget.NewPaned(widget.Row, c.views(u), u.preview)
+	u.panes.AddClass("file-chooser-panes")
+	u.panes.SetEndSize(c.look.previewW)
+	u.panes.OnPositionChanged = func(int) { u.pv.Fit(previewBoxes(u.panes.EndSize())) }
+	u.panes.OnMoved = func() { c.look.previewW = u.panes.EndSize(); c.look.save() }
+	u.body = widget.NewPaned(widget.Row, c.sidebar(u), u.panes)
+	u.body.AddClass("file-chooser-body")
+	u.body.SetPosition(c.look.sidebarW)
+	u.body.OnMoved = func() { c.look.sidebarW = u.body.Position(); c.look.save() }
 
 	// The notice: a warning, or a question with the host's action.
 	u.notice = Section(widget.Row, "file-chooser-notice")
@@ -680,7 +674,7 @@ func (c *Browser) build() {
 	if u.connect != nil {
 		main.Append(u.connect.box, false)
 	}
-	main.Append(body, true)
+	main.Append(u.body, true)
 	main.Append(widget.NewSeparator(widget.Horizontal), false)
 	for _, row := range o.Above {
 		main.Append(row, false)
@@ -1007,7 +1001,12 @@ type ui struct {
 	sortButtons        [4]*widget.Button
 	sortLabels         [4]*widget.Label
 	columns            [3]widget.Widget
-	empty              *emptyState
+	// body splits the sidebar from panes, which splits the file views
+	// from the preview; iconPx is the icons' side the grid is laid out
+	// for.
+	body, panes *widget.Paned
+	iconPx      int
+	empty       *emptyState
 	// ql is Quick Look, preview the preview pane and pv what shows in
 	// it.
 	preview         *widget.Box
@@ -1125,7 +1124,7 @@ func (c *Browser) sidebar(u *ui) widget.Widget {
 	scroll.FillX, scroll.FillY = true, true
 	scroll.VerticalOnly = true
 	scroll.AddClass("file-chooser-sidebar-scroll")
-	scroll.SetSizeRequest(sidebarW, 0)
+	scroll.SetSizeRequest(minSidebarW, 0)
 	return scroll
 }
 
@@ -1227,7 +1226,7 @@ func (c *Browser) views(u *ui) widget.Widget {
 		grips[i], cols[i] = c.columnGrip(i), c.sortButton(u, intconv.Clamp[SortColumn](i+1))
 	}
 	u.columns = cols
-	u.colHeader = newColumnRow("file-chooser-colheader", rowShape{pad: viewsInset() + th.Padding, spacing: columnGap()}, rowCells{lead: lead, cols: cols, gaps: grips}, c.columns)
+	u.colHeader = newColumnRow("file-chooser-colheader", rowShape{pad: viewsInset() + th.Padding, spacing: columnGap(), overhang: headerPad()}, rowCells{lead: lead, cols: cols, gaps: grips}, c.look.columns)
 
 	u.list = widget.NewList[widget.Widget](rows{c, false}, ListRowH)
 	u.list.AddClass("file-chooser-list")
@@ -1246,6 +1245,7 @@ func (c *Browser) views(u *ui) widget.Widget {
 		}
 		l.OnPointer = c.rowPress(l)
 	}
+	u.grid.OnScroll = c.zoomScroll
 
 	u.empty = c.newEmptyState()
 	u.ql = c.newQuicklook()
@@ -1316,12 +1316,21 @@ func columnGap() int { return 2 * widget.Current().Spacing }
 // separators and the panel's edge: half the theme's padding.
 func viewsInset() int { return widget.Current().Padding / 2 }
 
-// sortButton is col's header: its title, sorting by it on a click.
+// headerPad is how far a column's header reaches past its title on either
+// side: half the gap between the columns, so the headers meet.
+func headerPad() int { return columnGap() / 2 }
+
+// sortButton is col's header: its title, over the column's values, in a
+// button headerPad wider on both sides, sorting by the column on a click.
 func (c *Browser) sortButton(u *ui, col SortColumn) *widget.Button {
-	b, l := c.TextButton("", "file-chooser-col", css.Ghost, func() { c.sortBy(col) })
-	b.AddClass(css.Small)
-	l.AddClass(css.Caption, css.DimLabel)
+	l := c.Label("", "file-chooser-col-label", css.Caption, css.DimLabel)
 	l.SetAlignment(cellAlignment(col))
+	cell := widget.NewBox(widget.Row, 0, 0)
+	cell.SetPadding(render.Insets{Left: headerPad(), Right: headerPad()})
+	cell.AppendAligned(l, true, widget.AlignCenter)
+	b := widget.NewButton(cell, 0, 0)
+	b.AddClass("file-chooser-col", css.Ghost, css.Small)
+	b.OnClick = func() { c.sortBy(col) }
 	u.sortButtons[col], u.sortLabels[col] = b, l
 	return b
 }
@@ -1340,7 +1349,8 @@ func cellAlignment(col SortColumn) render.Alignment {
 // apart and as many columns as the width fits.
 func (c *Browser) newGrid() *widget.GridView {
 	gap := widget.Current().Spacing
-	g := widget.NewGridView[widget.Widget](rows{c, true}, gridCellW, gridCellH)
+	w, h := gridCell(c.look.icon)
+	g := widget.NewGridView[widget.Widget](rows{c, true}, w, h)
 	g.AddClass("file-chooser-grid")
 	g.DragContent = c.dragOut
 	g.SetColumnSpacing(gap)
@@ -1355,12 +1365,12 @@ func (c *Browser) columnGrip(i int) widget.Widget {
 	var base int
 	g := newColumnGrip()
 	g.AddClass("file-chooser-col-grip")
-	g.onStart = func() { base = c.columns[i] }
+	g.onStart = func() { base = c.look.columns[i] }
 	g.onDrag = func(dx int) {
-		c.columns[i] = max(min(base-dx, maxColumnW, c.ui.colHeader.room(i)), minColumnW)
-		c.ui.colHeader.setWidths(c.columns)
+		c.look.columns[i] = max(min(base-dx, maxColumnW, c.ui.colHeader.room(i)), minColumnW)
+		c.ui.colHeader.setWidths(c.look.columns)
 	}
-	g.onEnd = func() { c.ui.list.Refresh() }
+	g.onEnd = func() { c.look.save(); c.ui.list.Refresh() }
 	return g
 }
 
@@ -1418,7 +1428,8 @@ func (c *Browser) fileRow(e Entry) widget.Widget {
 	shape := rowShape{pad: th.Padding, spacing: columnGap(), iconPx: rowIconPx, iconGap: th.Spacing}
 	var row *columnRow
 	icon := c.entryIcon(e, rowIconPx, func(w widget.Widget) { row.setIcon(w) })
-	row = newColumnRow("file-chooser-row", shape, rowCells{icon: icon, lead: lead, cols: cells}, c.columns)
+	row = newColumnRow("file-chooser-row", shape, rowCells{icon: icon, lead: lead, cols: cells}, c.look.columns)
+	c.markCut(row, e)
 	return row
 }
 
@@ -1426,9 +1437,11 @@ func (c *Browser) fileRow(e Entry) widget.Widget {
 // broken inside a word too long for the cell.
 func (c *Browser) gridCell(e Entry) widget.Widget {
 	th := widget.Current()
-	cell := widget.NewBox(widget.Column, th.Spacing/2, th.Padding/2)
+	px := c.look.icon
+	cell := &gridItem{Box: widget.NewBox(widget.Column, th.Spacing/2, th.Padding/2), iconPx: px}
 	cell.AddClass("file-chooser-grid-cell")
-	cell.Append(widgets.Center(c.entryIcon(e, gridIconPx, func(w widget.Widget) {
+	c.markCut(cell, e)
+	cell.Append(widgets.Center(c.entryIcon(e, px, func(w widget.Widget) {
 		cell.RemoveAt(0)
 		cell.InsertAt(0, widgets.Center(w), false)
 	})), false)
@@ -1441,6 +1454,7 @@ func (c *Browser) gridCell(e Entry) widget.Widget {
 	name.SetWrap(true)
 	name.SetMaxLines(2)
 	name.SetEllipsize(widget.EllipsizeEnd)
+	cell.name = name
 	cell.Append(name, false)
 	return cell
 }
@@ -1940,8 +1954,14 @@ func (c *Browser) restartSearch() { c.setSearch(c.s.search) }
 // flipHidden shows hidden files, or stops: Ctrl+H, or the view menu's
 // item.
 func (c *Browser) flipHidden() {
-	c.hidden = !c.hidden
-	c.s.hidden = c.hidden
+	c.look.hidden = !c.look.hidden
+	c.look.save()
+	c.applyHidden()
+}
+
+// applyHidden lists the folder with hidden files as the look has them.
+func (c *Browser) applyHidden() {
+	c.s.hidden = c.look.hidden
 	if c.s.searching() {
 		c.restartSearch()
 		return
@@ -1965,6 +1985,10 @@ func (c *Browser) toggleView() {
 }
 
 func (c *Browser) togglePreview(on bool) {
+	if c.look.preview != on {
+		c.look.preview = on
+		c.look.save()
+	}
 	c.ui.preview.SetVisible(on)
 	if !on {
 		c.ui.pv.Close()
@@ -1992,11 +2016,10 @@ func (c *Browser) sorted() {
 	c.relist()
 }
 
-// saveView keeps the sort and layout for the next browse and, with a
-// file, across restarts (best effort).
+// saveView keeps the sort and layout in the look, for the next browse.
 func (c *Browser) saveView() {
-	c.view = c.s.view
-	c.viewFile.Write([]byte(c.view.String()))
+	c.look.view = c.s.view
+	c.look.save()
 }
 
 // columnTitles are the messages titling the columns, in SortColumn

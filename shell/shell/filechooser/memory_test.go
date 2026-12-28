@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/shell/service/filechooseripc"
+	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 )
 
@@ -64,7 +65,7 @@ func TestFolderIsKeptPerApp(t *testing.T) {
 		answer(t, got)
 	}
 	hs.c.folders.file.Wait()
-	if dir := loadFolderMemory(foldersFile(viewFile)).folder(app.AppID); dir != docs {
+	if dir := loadFolderMemory(foldersFile(filebrowser.LoadLook(viewFile))).folder(app.AppID); dir != docs {
 		t.Errorf("after a restart org.app's folder is %q, want %s", dir, docs)
 	}
 	if err := os.RemoveAll(docs); err != nil {

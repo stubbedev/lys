@@ -115,7 +115,11 @@ type Files struct {
 	cmd     tabCommands
 	fileCmd fileCommands
 	jobs    *jobs
-	undos   []*fileops.Undo
+	// undos are the operations that can be undone and redos those undone
+	// that can be done again, the last one last.
+	undos, redos []*fileops.Undo
+	// cut are the files cut and not yet pasted.
+	cut []string
 	// browsed are the private folders of the archives browsed, removed
 	// at Close.
 	browsed []browseFolder
@@ -267,13 +271,15 @@ func offLoop[T any](f *Files, fn func() T, then func(T)) {
 	})
 }
 
-// selected focuses the tab shown and titles the window by it.
+// selected focuses the tab shown, titles the window by it and gives it the
+// look the other tabs left.
 func (f *Files) selected() {
 	t := f.active()
 	if t == nil {
 		return
 	}
 	f.cfg.Host.SetTitle(t.title())
+	t.b.SyncLook()
 	f.claimSelection(t.b.Selected())
 	if err := f.cfg.Host.Focus(t.b.FileView()); err != nil && !errors.Is(err, widget.ErrNotInTree) {
 		log.Printf("files: focus the tab on %s: %v", t.b.Dir(), err)
@@ -433,6 +439,8 @@ func (f *Files) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 		f.cmd.reopen.Activate()
 	case ctrl && sym == 'z':
 		f.undo()
+	case ctrlShift && sym == 'z', ctrl && sym == 'y':
+		f.redo()
 	default:
 		if a := f.fileKey(held, sym); a != nil {
 			f.syncFileCommands(t)

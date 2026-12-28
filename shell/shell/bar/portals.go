@@ -130,7 +130,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 				}
 				return nil
 			},
-			ViewFile:      viewFile,
+			Look:          filebrowser.LoadLook(viewFile),
 			BookmarksFile: filebrowser.BookmarksFile(xdg.OS),
 			RecentFile:    filebrowser.RecentFile(),
 			TrashDirs:     func() []string { return fileops.SystemDirs(home, user) },

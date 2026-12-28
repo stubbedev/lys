@@ -64,8 +64,8 @@ type Deps struct {
 	// Target is the output a dialog maps on (the focused one, else the
 	// first); nil while none is known, when the compositor picks one.
 	Target func() *app.Output
-	// Browser is what the dialog browses with. Its ViewFile keeps,
-	// beside the view, the folder each app last picked in.
+	// Browser is what the dialog browses with. Beside the
+	// file of its Look is kept the folder each app last picked in.
 	Browser filebrowser.Deps
 	// Copies is the folder a file on a network location is fetched
 	// into for the app to open, or saved in first and followed, so each
@@ -128,7 +128,7 @@ type Chooser struct {
 
 // New builds the host; nothing maps until a request.
 func New(d Deps) *Chooser {
-	c := &Chooser{d: d, size: panelSize, folders: loadFolderMemory(foldersFile(d.Browser.ViewFile))}
+	c := &Chooser{d: d, size: panelSize, folders: loadFolderMemory(foldersFile(d.Browser.Look))}
 	c.b = filebrowser.New(d.Browser, c.setFocus)
 	return c
 }

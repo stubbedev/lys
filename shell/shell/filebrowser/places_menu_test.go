@@ -24,7 +24,7 @@ func TestASidebarPlaceOpensFromItsContextMenu(t *testing.T) {
 	var items []widget.MenuItem
 	hs.do(func() {
 		row := treetest.WithClass(hs.c.ui.favorites, "file-chooser-place")[0].(widget.Boundser)
-		items = menutest.RightClick(t, hs.c.ui.favorites, row, widget.Size{W: sidebarW, H: 200})
+		items = menutest.RightClick(t, hs.c.ui.favorites, row, widget.Size{W: defaultSidebarW, H: 200})
 	})
 	open := shelllocale.T("file-chooser-button-open")
 	if got := menutest.Labels(items); !slices.Equal(got, []string{open}) {
@@ -47,7 +47,7 @@ func TestAMountedDriveEjectsFromItsContextMenu(t *testing.T) {
 	hs.waitButton(t, eject, true)
 	var items []widget.MenuItem
 	hs.do(func() {
-		items = menutest.RightClick(t, hs.c.ui.locations, treetest.Button(t, hs.c.ui.locations, "STICK"), widget.Size{W: sidebarW, H: 400})
+		items = menutest.RightClick(t, hs.c.ui.locations, treetest.Button(t, hs.c.ui.locations, "STICK"), widget.Size{W: defaultSidebarW, H: 400})
 	})
 	if got, want := menutest.Labels(items), []string{shelllocale.T("file-chooser-button-open"), eject}; !slices.Equal(got, want) {
 		t.Fatalf("the drive's menu = %q, want %q", got, want)

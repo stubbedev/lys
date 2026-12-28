@@ -161,11 +161,11 @@ func TestARemoteFolderShowsThumbnailsCountsAndPreviews(t *testing.T) {
 	hs := newHarnessWith(t, "", withCopies(t))
 	remotePics(t, hs)
 	hs.showGrid()
-	hs.waitThumb(t, "sftp://bob@nas/pics/a.png", gridIconPx)
+	hs.waitThumb(t, "sftp://bob@nas/pics/a.png", defaultGridIcon)
 	var thumb, textThumb bool
 	hs.run(func() {
-		thumb = foundThumb(hs.c.thumbs, tk("sftp://bob@nas/pics/a.png", gridIconPx)) != nil
-		_, textThumb = hs.c.thumbs.Found(tk("sftp://bob@nas/pics/notes.txt", gridIconPx))
+		thumb = foundThumb(hs.c.thumbs, tk("sftp://bob@nas/pics/a.png", defaultGridIcon)) != nil
+		_, textThumb = hs.c.thumbs.Found(tk("sftp://bob@nas/pics/notes.txt", defaultGridIcon))
 	})
 	if !thumb || textThumb {
 		t.Errorf("the picture's thumbnail found %v, the text file's looked up %v; want the picture's alone", thumb, textThumb)
@@ -207,7 +207,7 @@ func TestWithoutCopiesRemoteFilesAreNotFetched(t *testing.T) {
 	hs.showGrid()
 	hs.settle()
 	var looked bool
-	hs.run(func() { _, looked = hs.c.thumbs.Found(tk("sftp://bob@nas/pics/a.png", gridIconPx)) })
+	hs.run(func() { _, looked = hs.c.thumbs.Found(tk("sftp://bob@nas/pics/a.png", defaultGridIcon)) })
 	if looked {
 		t.Error("a remote picture was thumbnailed with no cache for copies")
 	}

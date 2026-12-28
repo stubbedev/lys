@@ -21,6 +21,12 @@ func (c *Browser) viewMenuKey(sym xkb.Keysym, held app.Mods) bool {
 		c.SetGrid(false)
 	case ctrl && sym == '2':
 		c.SetGrid(true)
+	case c.s.view.grid && (ctrl || ctrlShift) && (sym == '+' || sym == '=' || sym == xkb.KeyKPAdd):
+		c.Zoom(1)
+	case c.s.view.grid && ctrl && (sym == '-' || sym == xkb.KeyKPSubtract):
+		c.Zoom(-1)
+	case c.s.view.grid && ctrl && sym == '0':
+		c.ResetZoom()
 	case held == 0 && sym == xkb.KeyF5, ctrl && sym == 'r':
 		c.Reload()
 	case multiple && ctrl && sym == 'a':
@@ -31,6 +37,21 @@ func (c *Browser) viewMenuKey(sym xkb.Keysym, held app.Mods) bool {
 		c.InvertSelection()
 	default:
 		return false
+	}
+	return true
+}
+
+// zoomScroll steps the grid's icons by the wheel turned with Ctrl held, and
+// leaves any other turn to scroll.
+func (c *Browser) zoomScroll(_ int, e widget.ScrollEvent) bool {
+	if e.Mods&widget.ModCtrl == 0 || !c.active {
+		return false
+	}
+	switch {
+	case e.DY < 0:
+		c.Zoom(1)
+	case e.DY > 0:
+		c.Zoom(-1)
 	}
 	return true
 }
@@ -58,9 +79,16 @@ func (c *Browser) viewMenu() []widget.MenuItem {
 		{Label: shelllocale.T("file-chooser-menu-grid"), Kind: widget.ItemRadio, Group: "layout", Checked: grid, Accel: "Ctrl+2", OnClick: func() { c.SetGrid(true) }},
 		widget.MenuSeparator(),
 	}
+	if grid {
+		items = append(items,
+			widget.MenuItem{Label: shelllocale.T("file-chooser-menu-larger"), Accel: "Ctrl++", OnClick: func() { c.Zoom(1) }, Disabled: c.look.icon == gridIcons[len(gridIcons)-1]},
+			widget.MenuItem{Label: shelllocale.T("file-chooser-menu-smaller"), Accel: "Ctrl+-", OnClick: func() { c.Zoom(-1) }, Disabled: c.look.icon == gridIcons[0]},
+			widget.MenuSeparator(),
+		)
+	}
 	items = append(append(items, c.sortItems()...),
 		widget.MenuSeparator(),
-		widget.MenuItem{Label: shelllocale.T("file-chooser-menu-hidden"), Kind: widget.ItemCheck, Checked: c.hidden, Accel: "Ctrl+H", OnClick: c.flipHidden},
+		widget.MenuItem{Label: shelllocale.T("file-chooser-menu-hidden"), Kind: widget.ItemCheck, Checked: c.look.hidden, Accel: "Ctrl+H", OnClick: c.flipHidden},
 		widget.MenuItem{Label: shelllocale.T("file-chooser-menu-reload"), Accel: "F5", OnClick: c.Reload, Disabled: c.s.loading},
 	)
 	if c.o.Selection != widget.SelectionMultiple {

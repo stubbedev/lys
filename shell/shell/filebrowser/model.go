@@ -712,7 +712,7 @@ func (v view) String() string {
 	if v.grid {
 		layout = "grid"
 	}
-	return sortNames[v.order.column] + " " + dir + " " + layout + "\n"
+	return sortNames[v.order.column] + " " + dir + " " + layout
 }
 
 // countItemsOn counts the items of the folder at loc: a local one as

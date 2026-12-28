@@ -1,0 +1,24 @@
+package filebrowser
+
+// cutClass marks a file cut and not yet pasted.
+const cutClass = "cut"
+
+// SetCut shows the files at paths as cut, and no others.
+func (c *Browser) SetCut(paths []string) {
+	if len(paths) == 0 && len(c.cut) == 0 {
+		return
+	}
+	c.cut = make(map[string]struct{}, len(paths))
+	for _, p := range paths {
+		c.cut[p] = struct{}{}
+	}
+	if c.active {
+		c.activeView().Refresh()
+	}
+}
+
+func (c *Browser) markCut(row interface{ AddClass(...string) }, e Entry) {
+	if _, cut := c.cut[e.Path]; cut {
+		row.AddClass(cutClass)
+	}
+}

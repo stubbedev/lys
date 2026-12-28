@@ -420,24 +420,24 @@ func TestColumnGripResizesAndRelaysRows(t *testing.T) {
 		t.Fatalf("the pointer rests on %T, want the kind column's grip", got)
 	}
 	hs.do(func() { r.Move(widget.Point{X: at.X - 30, Y: at.Y}) })
-	if hs.c.columns[2] != defaultColumns[2] {
-		t.Errorf("kind column = %d after hovering across its grip, want the %d it had", hs.c.columns[2], defaultColumns[2])
+	if hs.c.look.columns[2] != defaultColumns[2] {
+		t.Errorf("kind column = %d after hovering across its grip, want the %d it had", hs.c.look.columns[2], defaultColumns[2])
 	}
 	hs.do(func() {
 		r.Move(at)
 		r.Press(evdev.BTNLeft, at, 0, widget.NoInputTime)
 		r.Move(widget.Point{X: at.X - 30, Y: at.Y + 9})
 	})
-	if hs.c.columns[2] != defaultColumns[2]+30 {
-		t.Errorf("kind column = %d after dragging its edge 30px left, want %d", hs.c.columns[2], defaultColumns[2]+30)
+	if hs.c.look.columns[2] != defaultColumns[2]+30 {
+		t.Errorf("kind column = %d after dragging its edge 30px left, want %d", hs.c.look.columns[2], defaultColumns[2]+30)
 	}
 	paint()
-	if w := hs.c.ui.columns[2].(widget.Boundser).Bounds().W; w != defaultColumns[2]+30 {
-		t.Errorf("kind header = %dpx wide mid-drag, want the column's %d", w, defaultColumns[2]+30)
+	if w := hs.c.ui.columns[2].(widget.Boundser).Bounds().W; w != defaultColumns[2]+30+2*headerPad() {
+		t.Errorf("kind header = %dpx wide mid-drag, want the column's %d and its padding", w, defaultColumns[2]+30)
 	}
 	hs.do(func() { r.Move(widget.Point{X: at.X - 5000, Y: at.Y}) })
-	if hs.c.columns[2] != maxColumnW {
-		t.Errorf("kind column = %d, want clamped to %d", hs.c.columns[2], maxColumnW)
+	if hs.c.look.columns[2] != maxColumnW {
+		t.Errorf("kind column = %d, want clamped to %d", hs.c.look.columns[2], maxColumnW)
 	}
 	if !slices.Equal(paint(), before) {
 		t.Error("the rows re-laid mid-drag")
@@ -448,8 +448,8 @@ func TestColumnGripResizesAndRelaysRows(t *testing.T) {
 	}
 	hs.run(func() { r, at = treetest.Pointer(hs.cfg.Root, col, W, H) })
 	hs.do(func() { drag(r, at, widget.Point{X: at.X + 5000, Y: at.Y}) })
-	if hs.c.columns[2] != minColumnW {
-		t.Errorf("kind column = %d, want clamped to %d", hs.c.columns[2], minColumnW)
+	if hs.c.look.columns[2] != minColumnW {
+		t.Errorf("kind column = %d, want clamped to %d", hs.c.look.columns[2], minColumnW)
 	}
 }
 
@@ -466,8 +466,8 @@ func TestColumnGripKeepsTheNameFloor(t *testing.T) {
 	hs.do(func() { lay(hs.cfg.Root, W, H) })
 	hs.run(func() { r, at = treetest.Pointer(hs.cfg.Root, grips[2], W, H) })
 	hs.do(func() { drag(r, at, widget.Point{X: at.X - 300, Y: at.Y}) })
-	if hs.c.columns[2] >= maxColumnW {
-		t.Fatalf("kind column = %d, want held under %d by the name's floor", hs.c.columns[2], maxColumnW)
+	if hs.c.look.columns[2] >= maxColumnW {
+		t.Fatalf("kind column = %d, want held under %d by the name's floor", hs.c.look.columns[2], maxColumnW)
 	}
 	var name, kind render.Rect
 	hs.do(func() {
@@ -475,11 +475,11 @@ func TestColumnGripKeepsTheNameFloor(t *testing.T) {
 		name = hs.c.ui.sortButtons[SortName].Bounds()
 		kind = hs.c.ui.sortButtons[SortKind].Bounds()
 	})
-	if !hs.c.ui.sortButtons[SortKind].Visible() || kind.W != hs.c.columns[2] {
-		t.Errorf("kind header shown=%v %dpx wide, want shown at the column's %d", hs.c.ui.sortButtons[SortKind].Visible(), kind.W, hs.c.columns[2])
+	if !hs.c.ui.sortButtons[SortKind].Visible() || kind.W != hs.c.look.columns[2]+2*headerPad() {
+		t.Errorf("kind header shown=%v %dpx wide, want shown at the column's %d", hs.c.ui.sortButtons[SortKind].Visible(), kind.W, hs.c.look.columns[2])
 	}
-	if name.W != nameMinW {
-		t.Errorf("name header = %dpx wide, want held at its floor %d", name.W, nameMinW)
+	if name.W != nameMinW+2*headerPad() {
+		t.Errorf("name header = %dpx wide, want held at its floor %d and its padding", name.W, nameMinW)
 	}
 }
 
@@ -1240,18 +1240,18 @@ func TestHiddenAndSort(t *testing.T) {
 	if got := hs.shown(); !slices.Equal(got[:2], []string{"pics", "docs"}) {
 		t.Errorf("name descending = %v", got)
 	}
-	hs.c.viewFile.Wait()
-	if b, _ := os.ReadFile(viewFile); string(b) != "name desc list\n" {
+	hs.c.look.Wait()
+	if b, _ := os.ReadFile(viewFile); string(b) != "name desc list hidden\n" {
 		t.Errorf("persisted view = %q", b)
 	}
 	hs.click(t, "Toggle grid view")
 	if !widget.IsVisible(hs.c.ui.grid) || widget.IsVisible(hs.c.ui.list) || widget.IsVisible(hs.c.ui.colHeader) {
 		t.Error("grid view did not swap the views")
 	}
-	hs.c.viewFile.Wait()
+	hs.c.look.Wait()
 	again := newHarness(t, viewFile)
-	if again.c.view != (view{sortOrder{column: SortName, direction: descending}, true}) {
-		t.Errorf("reloaded view = %+v", again.c.view)
+	if again.c.look.view != (view{sortOrder{column: SortName, direction: descending}, true}) {
+		t.Errorf("reloaded view = %+v", again.c.look.view)
 	}
 	hs.hide()
 	hs.open(t, openFile)

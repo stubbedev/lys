@@ -38,7 +38,7 @@ func (c *Browser) showThumbsOf(dir string) {
 func (c *Browser) shownThumbs() []thumbset.Key {
 	px := rowIconPx
 	if c.s.view.grid {
-		px = gridIconPx
+		px = c.look.icon
 	}
 	return thumbset.InView(c.activeView(), func(i int) (thumbset.Key, bool) {
 		if i < 0 || i >= len(c.s.entries) {

@@ -73,7 +73,12 @@ func newColumnGrip() *columnGrip {
 
 func (g *columnGrip) Measure(widget.Axis, int) widget.Sizes { return widget.Sizes{} }
 
-func (g *columnGrip) Paint(*render.Canvas) {}
+// Paint draws the line between the two headers the grip lies between, in
+// its CSS color.
+func (g *columnGrip) Paint(cv *render.Canvas) {
+	b := g.Bounds()
+	cv.FillRect(render.Rect{X: b.X + b.W/2, Y: b.Y + b.H/4, W: 1, H: b.H - b.H/2}, widget.CascadeColor(g))
+}
 
 func (g *columnGrip) HitTest(p widget.Point) widget.Widget { return g.HitLeaf(g, p) }
 
@@ -142,10 +147,11 @@ type rowCells struct {
 }
 
 // rowShape is a columnRow's fixed geometry: its inset on both sides,
-// the gap between its columns, and its icon's size and the gap after
-// it.
+// the gap between its columns, how far its lead and columns reach into the
+// gaps around them, and its icon's size and the gap after it.
 type rowShape struct {
 	pad, spacing    int
+	overhang        int
 	iconPx, iconGap int
 }
 
@@ -156,18 +162,18 @@ func newColumnRow(class string, shape rowShape, cells rowCells, widths [3]int) *
 	return r
 }
 
-// relink rebuilds the children from the cells.
+// relink rebuilds the children from the cells, the gaps over the columns
+// reaching into them.
 func (r *columnRow) relink() {
 	r.kids = r.kids[:0]
 	if r.icon != nil {
 		r.kids = append(r.kids, r.icon)
 	}
-	r.kids = append(r.kids, r.lead)
-	for i, col := range r.cols {
-		if r.gaps[i] != nil {
-			r.kids = append(r.kids, r.gaps[i])
+	r.kids = append(append(r.kids, r.lead), r.cols[:]...)
+	for _, gap := range r.gaps {
+		if gap != nil {
+			r.kids = append(r.kids, gap)
 		}
-		r.kids = append(r.kids, col)
 	}
 	widget.SetParents(r, r.kids...)
 }
@@ -270,13 +276,13 @@ func (r *columnRow) Arrange(rect render.Rect) {
 			continue
 		}
 		right -= r.widths[i]
-		widget.ArrangeOwn(r.cols[i], render.Rect{X: right, Y: in.Y, W: r.widths[i], H: in.H})
+		widget.ArrangeOwn(r.cols[i], render.Rect{X: right - r.shape.overhang, Y: in.Y, W: r.widths[i] + 2*r.shape.overhang, H: in.H})
 		right -= r.shape.spacing
 		if r.gaps[i] != nil {
 			widget.ArrangeOwn(r.gaps[i], render.Rect{X: right, Y: in.Y, W: r.shape.spacing, H: in.H})
 		}
 	}
-	lead := render.Rect{X: x, Y: in.Y, W: right - x, H: in.H}
+	lead := render.Rect{X: x - r.shape.overhang, Y: in.Y, W: right - x + 2*r.shape.overhang, H: in.H}
 	if a, ok := r.lead.(interface{ VAlign() widget.Align }); ok && a.VAlign() == widget.AlignCenter {
 		h := min(r.lead.Measure(widget.Column, lead.W).Nat, in.H)
 		lead.Y, lead.H = in.Y+(in.H-h)/2, h
@@ -299,12 +305,53 @@ func (r *columnRow) Paint(cv *render.Canvas) {
 }
 
 func (r *columnRow) HitTest(p widget.Point) widget.Widget {
-	for _, k := range r.kids {
+	for _, k := range slices.Backward(r.kids) {
 		if hit := widget.HitChild(k, p); hit != nil {
 			return hit
 		}
 	}
 	return nil
+}
+
+// DragsAt implements widget.DragHandler: a row is dragged by its icon and
+// its name, and swept over anywhere else.
+func (r *columnRow) DragsAt(p widget.Point) bool {
+	icon, ok := r.icon.(widget.Boundser)
+	return ok && icon.Bounds().Contains(p.X, p.Y) || textAt(r.lead, render.AlignStart, p)
+}
+
+// textAt reports whether p is on the text of the label w, aligned as align.
+func textAt(w widget.Widget, align render.Alignment, p widget.Point) bool {
+	l, ok := w.(*widget.Label)
+	if !ok {
+		return false
+	}
+	return alignedIn(l.Bounds(), l.Measure(widget.Row, widget.Unknown).Nat, align).Contains(p.X, p.Y)
+}
+
+// alignedIn is the part w wide of b that what align puts in it takes.
+func alignedIn(b render.Rect, w int, align render.Alignment) render.Rect {
+	w = min(w, b.W)
+	if align == render.AlignCenter {
+		b.X += (b.W - w) / 2
+	}
+	b.W = w
+	return b
+}
+
+// gridItem is a cell of the grid, dragged as a row is.
+type gridItem struct {
+	*widget.Box
+	iconPx int
+	// name is nil while the item is renamed.
+	name *widget.Label
+}
+
+// DragsAt implements widget.DragHandler.
+func (g *gridItem) DragsAt(p widget.Point) bool {
+	icon, ok := g.Children()[0].(widget.Boundser)
+	return ok && alignedIn(icon.Bounds(), g.iconPx, render.AlignCenter).Contains(p.X, p.Y) ||
+		g.name != nil && textAt(g.name, render.AlignCenter, p)
 }
 
 // Children exposes the cells to the tree walks and the cascade.

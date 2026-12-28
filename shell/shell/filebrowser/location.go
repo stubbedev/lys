@@ -84,7 +84,7 @@ func (c *Browser) completeLocation(text string) {
 		})
 		return
 	}
-	showHidden := c.hidden || strings.HasPrefix(segment, ".")
+	showHidden := c.look.hidden || strings.HasPrefix(segment, ".")
 	pc.items = pc.items[:0]
 	for _, e := range pc.entries {
 		name := e.Name()

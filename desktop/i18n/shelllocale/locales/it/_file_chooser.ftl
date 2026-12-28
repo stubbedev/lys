@@ -13,6 +13,8 @@ file-chooser-nav-menu = Opzioni di visualizzazione
 ## Menu di visualizzazione
 file-chooser-menu-list = Elenco
 file-chooser-menu-grid = Griglia
+file-chooser-menu-larger = Icone più grandi
+file-chooser-menu-smaller = Icone più piccole
 file-chooser-menu-ascending = Crescente
 file-chooser-menu-descending = Decrescente
 file-chooser-menu-hidden = Mostra file nascosti

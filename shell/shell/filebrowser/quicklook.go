@@ -20,6 +20,13 @@ import (
 // gives.
 const paneImageH, paneTextH = 180, 260
 
+// previewBoxes are the boxes a preview pane w wide shows pictures and text
+// in: a wider pane shows a picture larger, up to a square.
+func previewBoxes(w int) (img, text image.Point) {
+	w = max(w-4*widget.Current().Padding, 1)
+	return image.Pt(w, max(paneImageH, w)), image.Pt(w, paneTextH)
+}
+
 // newQuicklook is Quick Look over the browser's views: a preview of the
 // selection in a window of its own, a document's pages scrolling,
 // closed by Space and Escape, stepped through the view by the arrows
@@ -97,10 +104,11 @@ var errNoCopies = errors.New("no cache keeps copies of files on network location
 
 // newPreviewPane is the preview pane beside the file views, w wide,
 // saying so while nothing is selected.
-func (c *Browser) newPreviewPane(w int) *preview.View {
+func (c *Browser) newPreviewPane() *preview.View {
+	img, text := previewBoxes(c.look.previewW)
 	v, err := preview.New(c.previewConfig(preview.Config{
 		Class: "file-chooser-preview", NameChars: 22, Placeholder: shelllocale.T("file-chooser-no-selection"),
-		Image: image.Pt(w, paneImageH), Text: image.Pt(w, paneTextH),
+		Image: img, Text: text,
 	}))
 	if err != nil {
 		panic(err)

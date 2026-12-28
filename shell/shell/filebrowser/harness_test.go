@@ -131,7 +131,7 @@ func newHarnessWith(t *testing.T, viewFile string, tweak func(*Deps)) *harness {
 		Home:      hs.root,
 		Places:    func() []Place { return []Place{{Label: "Home", Path: hs.root, Icon: stock.UserHome}} },
 		Locations: func() []Place { return []Place{{Label: "Computer", Path: "/", Icon: "drive-harddisk-symbolic"}} },
-		ViewFile:  viewFile,
+		Look:      LoadLook(viewFile),
 		Mounts:    hs.mounts,
 		QuickLook: &quicklook.Windows{
 			Open: func(cfg app.WindowConfig) (quicklook.Window, error) {
@@ -415,4 +415,4 @@ func classed(t *testing.T, root widget.Widget, class string) widget.Boundser {
 
 // defaultW and defaultH are the size the file chooser's panel opens
 // at, the browser's room in the tests that measure it there.
-const defaultW, defaultH = 760, 520
+const defaultW, defaultH = 800, 520

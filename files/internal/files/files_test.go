@@ -221,6 +221,83 @@ func TestCtrlZUndoesACopy(t *testing.T) {
 	}
 }
 
+// Ctrl+Shift+Z does what Ctrl+Z undid again, whatever it was, until
+// something else is done.
+func TestRedoDoesWhatWasUndoneAgain(t *testing.T) {
+	const again = app.ModCtrl | app.ModShift
+	for _, c := range []struct {
+		name       string
+		do         func(hs *harness)
+		done, gone string
+	}{
+		{"a rename", func(hs *harness) {
+			hs.pick(t, "b.txt")
+			hs.key(xkb.KeyF2, 0, nil)
+			entry := hs.focus.(*widget.Entry)
+			hs.do(func() { entry.OnActivate("c.txt") })
+		}, "c.txt", "b.txt"},
+		{"a copy", func(hs *harness) {
+			hs.do(func() { hs.f.transfer([]string{hs.path("b.txt")}, hs.path("docs"), transfer.ActionCopy) })
+		}, "docs/b.txt", ""},
+		{"a move", func(hs *harness) {
+			hs.do(func() { hs.f.transfer([]string{hs.path("b.txt")}, hs.path("docs"), transfer.ActionMove) })
+		}, "docs/b.txt", "b.txt"},
+		{"a trash", func(hs *harness) { hs.pick(t, "b.txt"); hs.key(xkb.KeyDelete, 0, nil) }, "", "b.txt"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			hs := newHarness(t)
+			hs.open(hs.root)
+			stands := func(when string, want bool) {
+				t.Helper()
+				if c.done != "" && hs.exists(c.done) != want || c.gone != "" && hs.exists(c.gone) == want {
+					t.Errorf("%s, it is done: %v", when, !want)
+				}
+			}
+			c.do(hs)
+			stands("done", true)
+			for range 2 {
+				hs.key('z', app.ModCtrl, nil)
+				stands("undone", false)
+				hs.key('z', again, nil)
+				stands("redone", true)
+			}
+			hs.key('y', app.ModCtrl, nil)
+			if hs.toasts[len(hs.toasts)-1] != msg("files-nothing-to-redo") {
+				t.Errorf("with nothing undone Ctrl+Y said %v", hs.toasts)
+			}
+			hs.key('z', app.ModCtrl, nil)
+			hs.do(func() { hs.f.transfer([]string{hs.path("a.png")}, hs.path("docs"), transfer.ActionCopy) })
+			hs.key('y', app.ModCtrl, nil)
+			stands("undone, then something else done", false)
+		})
+	}
+}
+
+// What Ctrl+X cut stays marked until it is pasted or the clipboard holds
+// something else.
+func TestCutFilesAreMarkedUntilPastedOrReplaced(t *testing.T) {
+	hs := newHarness(t)
+	hs.open(hs.root)
+	cut := func() {
+		hs.pick(t, "b.txt")
+		hs.key('x', app.ModCtrl, nil)
+		if !slices.Equal(hs.f.cut, []string{hs.path("b.txt")}) {
+			t.Fatalf("Ctrl+X marks %v", hs.f.cut)
+		}
+	}
+	cut()
+	hs.do(func() { _ = hs.clip.Write(transfer.Text("other")) })
+	if hs.f.cut != nil {
+		t.Errorf("with something else on the clipboard %v is still marked", hs.f.cut)
+	}
+	cut()
+	hs.open(hs.path("docs"))
+	hs.key('v', app.ModCtrl, nil)
+	if hs.f.cut != nil || !hs.exists("docs/b.txt") {
+		t.Errorf("pasted %v, %v is still marked", hs.exists("docs/b.txt"), hs.f.cut)
+	}
+}
+
 // A drop of the file manager's own rows moves with Shift and copies
 // with Ctrl; with neither it moves within a filesystem and copies
 // across.

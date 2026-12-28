@@ -59,6 +59,7 @@ func (f *Files) insertTab(at int, dir string) *tab {
 		}
 		return f.cfg.Host.Focus(w)
 	})
+	t.b.SetCut(f.cut)
 	t.prompt = newPrompt(f, t)
 	t.status = widget.NewLabel(widget.TextFace{Font: f.cfg.Browser.Font, Px: widgets.TextPx(styling.Caption, 1)}, "", 0)
 	t.status.AddClass("files-status-label", css.Caption, css.DimLabel)

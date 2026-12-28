@@ -22,7 +22,7 @@ Right-click files for everything you can do with them, or use the keys:
 | Copy, cut, paste | **Ctrl+C**, **Ctrl+X**, **Ctrl+V** |
 | Rename the file selected | **F2** |
 | Make a folder | **Ctrl+Shift+N** |
-| Undo the last copy, move, rename or trash | **Ctrl+Z** |
+| Undo the last copy, move, rename or trash | **Ctrl+Z**; **Ctrl+Shift+Z** does it again |
 
 Dragging files onto a folder moves them on the same drive and copies them to
 another. Hold **Shift** to move or **Ctrl** to copy.
@@ -49,6 +49,12 @@ its name in [the launcher](/shell/guide/launcher-files).
 
 Press **Space**: the file shows large in Quick Look, and the arrows step through
 the others. The preview button of the toolbar keeps a preview beside the files.
+
+## Make it yours
+
+Drag the line beside the sidebar or the preview to resize it, and the line between two
+column headers to resize a column. Files remembers these, the preview, hidden files,
+the sort and the size of the icons.
 
 ## Keep a folder at hand
 
@@ -143,12 +149,14 @@ apps' "show in folder" opens Files too.
 | Ctrl+F | filter this folder |
 | Ctrl+H | show or hide hidden files |
 | Ctrl+1, Ctrl+2 | list, icons |
+| Ctrl++, Ctrl+-, Ctrl+0 | larger, smaller, usual icons (Ctrl and the wheel too) |
 | F5, Ctrl+R | reload |
 | Ctrl+D | bookmark the folder |
 | Ctrl+A, Ctrl+Shift+A | select all, select none |
 | Ctrl+Shift+I | invert the selection |
 | Ctrl+C, Ctrl+X, Ctrl+V | copy, cut, paste |
 | Ctrl+Z | undo |
+| Ctrl+Shift+Z, Ctrl+Y | redo |
 | F2 | rename |
 | Ctrl+Shift+N | new folder |
 | Alt+Enter | properties |

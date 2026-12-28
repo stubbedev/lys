@@ -226,17 +226,38 @@ func (f *Files) sharedType(sel []filebrowser.Entry) string {
 // clip puts the files selected in t on the clipboard, cut to move where
 // they are pasted, or copied.
 func (f *Files) clip(t *tab, action transfer.Action) {
-	f.write(filebrowser.FilesContent(t.paths(), action))
+	paths := t.paths()
+	content := filebrowser.FilesContent(paths, action)
+	if action != transfer.ActionMove {
+		f.write(content)
+		return
+	}
+	content.Replaced = func() { f.showCut(nil) }
+	if f.write(content) {
+		f.showCut(paths)
+	}
+}
+
+// showCut shows the files at paths as cut in every tab, and no others.
+func (f *Files) showCut(paths []string) {
+	f.cut = paths
+	for _, t := range f.tabs {
+		t.b.SetCut(paths)
+	}
 }
 
 // copyPaths puts paths on the clipboard as text, a line each.
 func (f *Files) copyPaths(paths []string) { f.write(transfer.Text(strings.Join(paths, "\n"))) }
 
-func (f *Files) write(content transfer.Content) {
+// write puts content on the clipboard and reports whether it is there,
+// saying so when it is not.
+func (f *Files) write(content transfer.Content) bool {
 	if err := f.cfg.Host.Clipboard().Write(content); err != nil {
 		log.Printf("files: write the clipboard: %v", err)
 		f.cfg.Host.Toast(locale.T().Get("files-clipboard-failed"), nil)
+		return false
 	}
+	return true
 }
 
 // pasteMimes are the clipboard types a paste reads, best first: GNOME's
@@ -290,6 +311,9 @@ func (f *Files) paste(t *tab) {
 			if err == nil {
 				var got clipped
 				if got, err = parseClipped(mime, data); err == nil {
+					if got.action == transfer.ActionMove {
+						f.showCut(nil)
+					}
 					f.transfer(got.paths, dir, got.action)
 					return
 				}

@@ -15,7 +15,18 @@
 
 .file-chooser-sidebar-scroll {
   background: var(--bg-elevated);
-  border-right: 1px solid var(--border-subtle);
+}
+
+.file-chooser-body > separator,
+.file-chooser-panes > separator {
+  background: var(--border-subtle);
+}
+
+.file-chooser-body > separator:hover,
+.file-chooser-panes > separator:hover,
+.file-chooser-body > separator:active,
+.file-chooser-panes > separator:active {
+  background: var(--accent);
 }
 
 .file-chooser-place-icon {
@@ -62,7 +73,6 @@
 
 .file-chooser-preview {
   background: var(--bg-base);
-  border-left: 1px solid var(--border-subtle);
 }
 
 .file-chooser-colheader {
@@ -72,14 +82,20 @@
 .file-chooser-colheader button.file-chooser-col {
   padding-left: 0;
   padding-right: 0;
+  border-radius: 0;
 }
 
 .file-chooser-col-grip {
-  background: transparent;
+  color: var(--border-subtle);
 }
 
 .file-chooser-col-grip:hover {
-  background: var(--border-default);
+  color: var(--accent);
+}
+
+.file-chooser-row.cut,
+.file-chooser-grid-cell.cut {
+  opacity: 0.5;
 }
 
 .file-chooser-grid-name {

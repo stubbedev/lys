@@ -13,6 +13,8 @@ file-chooser-nav-menu = Ansichtsoptionen
 ## Ansichtsmenü
 file-chooser-menu-list = Liste
 file-chooser-menu-grid = Raster
+file-chooser-menu-larger = Größere Symbole
+file-chooser-menu-smaller = Kleinere Symbole
 file-chooser-menu-ascending = Aufsteigend
 file-chooser-menu-descending = Absteigend
 file-chooser-menu-hidden = Versteckte Dateien anzeigen
