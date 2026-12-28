@@ -1,0 +1,38 @@
+%global debug_package %{nil}
+%global _build_id_links none
+
+Name:           lys-accounts
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Accounts of the lys desktop
+License:        @LICENSE@
+URL:            https://github.com/stubbedev/lys/tree/main/accounts
+Source0:        https://github.com/stubbedev/lys/releases/download/v%{version}/lys-accounts-%{version}-%{_arch}-linux.tar.gz
+ExclusiveArch:  x86_64 aarch64
+
+BuildRequires:  systemd-rpm-macros
+Recommends:     ca-certificates
+Recommends:     lys-secrets
+
+%description
+lys-accounts keeps the accounts that Mail, the calendars, the contacts and the todos of a lys session use, and serves them on the session bus as dev.stubbe.lys.Accounts1: their file, their passwords in the Secret Service, and the sign-ins to Google and Microsoft 365, whose tokens it alone refreshes. It finds the servers of an account from its address.
+
+%prep
+%setup -q -n lys-accounts-%{version}-%{_arch}-linux
+
+%build
+
+%install
+install -D -m 0755 lys-accounts %{buildroot}%{_bindir}/lys-accounts
+install -D -m 0644 lys-accounts.service %{buildroot}%{_userunitdir}/lys-accounts.service
+install -D -m 0644 dev.stubbe.lys.Accounts1.service %{buildroot}%{_datadir}/dbus-1/services/dev.stubbe.lys.Accounts1.service
+
+%files
+%license LICENSE copyright
+%{_bindir}/lys-accounts
+%{_userunitdir}/lys-accounts.service
+%{_datadir}/dbus-1/services/dev.stubbe.lys.Accounts1.service
+
+%changelog
+* @DATE@ @MAINTAINER@ - @VERSION@-1
+- Packaged upstream binary release

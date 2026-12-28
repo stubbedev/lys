@@ -19,6 +19,7 @@ in {
         lys-files
         lys-power
         lys-secrets
+        lys-accounts
         lys-mail
         lys-splash
         lys-ctl
@@ -39,6 +40,7 @@ in {
         programs.lys-files.enable = lib.mkDefault true;
         services.lys-power.enable = lib.mkDefault true;
         services.lys-secrets.enable = lib.mkDefault true;
+        services.lys-accounts.enable = lib.mkDefault true;
         services.lys-mail.enable = lib.mkDefault true;
         boot.lys-splash.enable = lib.mkDefault true;
         programs.lys-ctl.enable = lib.mkDefault true;
@@ -58,6 +60,7 @@ in {
         lys-polkit
         lys-files
         lys-viewer
+        lys-accounts
         lys-mail
         lys-ctl
       ];
@@ -68,6 +71,7 @@ in {
         programs.lys-wm.enable = lib.mkDefault true;
         programs.lys-shell.enable = lib.mkDefault true;
         services.lys-polkit.enable = lib.mkDefault true;
+        services.lys-accounts.enable = lib.mkDefault true;
         services.lys-mail.enable = lib.mkDefault true;
         programs.lys-ctl.enable = lib.mkDefault true;
         programs.lys-files = {

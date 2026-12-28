@@ -23,7 +23,7 @@ nix build --out-link "$work/tools" --impure --expr \
     "import $src/tools.nix { pkgs = (builtins.getFlake \"$root\").inputs.nixpkgs.legacyPackages.\${builtins.currentSystem}; }" &
 tools=$!
 CGO_ENABLED=0 go build -o "$lys/bin/" ./ci/docshots ./ctl/cmd/lysctl ./desktop/cmd/lys-docthumb \
-    ./files/cmd/lys-files ./login/cmd/lys-login ./mail/cmd/... ./secrets/cmd/lys-secrets \
+    ./files/cmd/lys-files ./login/cmd/lys-login ./mail/cmd/... ./accounts/cmd/lys-accounts ./secrets/cmd/lys-secrets \
     ./settings/cmd/lys-settings ./shell/cmd/lys-shell ./viewer/cmd/lys-viewer ./wm/cmd/lys-wm
 wait "$tools"
 cp {files,mail,settings,viewer}/resources/dev.stubbe.lys.*.desktop "$lys/share/applications/"

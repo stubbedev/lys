@@ -101,6 +101,7 @@ body:
               - "Settings app (lys-settings)"
               - "Picture, video and document viewer (lys-viewer)"
               - "File manager (lys-files)"
+              - "Accounts and sign-ins (lys-accounts)"
               - "Mail service and mail client (lys-mail)"
               - "Command line (lysctl)"
               - "MCP server (lys-mcp)"

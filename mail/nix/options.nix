@@ -5,9 +5,9 @@ self: {
 }: {
   enable = lib.mkEnableOption ''
     lys-mail, the session's mail service (`dev.stubbe.lys.Mail1`): it syncs
-    the accounts of `$XDG_CONFIG_HOME/lys-mail/accounts.yaml` over IMAP into
-    a local store, with each password in the Secret Service, and is started
-    with the graphical session or by D-Bus activation; and lys-mail-client,
+    the accounts of `services.lys-accounts`, which it enables, over IMAP into
+    a local store, and is started with the graphical session or by D-Bus
+    activation; and lys-mail-client,
     the mail client, with its desktop entry and its own D-Bus activation
     (`dev.stubbe.lys.MailClient1`)'';
 

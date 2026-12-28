@@ -76,9 +76,9 @@ lys-secrets -unlock-fd 3 >/out/logs/secrets.log 2>&1 &
 lys-shell shell >/out/logs/shell.log 2>&1 &
 until_ok eval "lysctl bar list | grep -q ."
 until_ok grep -q "login collection was" /out/logs/secrets.log
-for protocol in imap smtp; do
-    printf sesame | lysctl secret set "Mail" - -a xdg:schema=dev.stubbe.lys.Mail.Password -a account=home -a "protocol=$protocol"
-done
+lys-accounts >/out/logs/accounts.log 2>&1 &
+until_ok eval "lysctl account list | grep -q ."
+printf sesame | lysctl account password home -
 lys-mail -body-parser /lys/bin/lys-mail-body >/out/logs/mail.log 2>&1 &
 until_ok eval "lysctl mail list | grep -q Birch"
 park

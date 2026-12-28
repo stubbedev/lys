@@ -44,6 +44,7 @@ jobs:
                       if (!area || area === "Not sure") return;
 
                       const map = {
+                          "Accounts and sign-ins (lys-accounts)": "component:accounts",
                           "Battery and power profiles (lys-power)": "component:power",
                           "Boot splash (lys-splash)": "component:splash",
                           "Command line (lysctl)": "component:ctl",

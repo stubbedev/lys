@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=dev.stubbe.lys.Accounts1
+Exec=/usr/bin/lys-accounts
+SystemdService=lys-accounts.service

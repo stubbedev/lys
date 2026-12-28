@@ -16,6 +16,7 @@ mod files
 mod polkit
 mod power
 mod secrets
+mod accounts
 mod mail
 mod splash
 mod ctl

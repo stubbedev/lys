@@ -81,6 +81,10 @@
         ./secrets/nix/shell.nix
         ./secrets/nix/modules.nix
         (checks "secrets" ./secrets/nix/checks.nix)
+        ./accounts/nix/package.nix
+        ./accounts/nix/shell.nix
+        ./accounts/nix/modules.nix
+        (checks "accounts" ./accounts/nix/checks.nix)
         ./mail/nix/package.nix
         ./mail/nix/shell.nix
         ./mail/nix/modules.nix

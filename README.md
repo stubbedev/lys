@@ -28,7 +28,8 @@
 | [`viewer/`](viewer) | Viewer for pictures, videos, music and documents, the default app for them | `lys-viewer` |
 | [`files/`](files) | File manager, the default app for folders, serving FileManager1 | `lys-files` |
 | [`ctl/`](ctl) | Command line of the desktop, for terminals and scripts | `lysctl` |
-| [`mail/`](mail) | Mail service (accounts, IMAP sync, local store and search, serving Mail1) and mail client | `lys-mail`, `lys-mail-client` |
+| [`accounts/`](accounts) | The accounts of Mail, the calendars, the contacts and the todos: their file, passwords, sign-ins and server discovery, serving Accounts1 | `lys-accounts` |
+| [`mail/`](mail) | Mail service (IMAP sync, local store and search, serving Mail1) and mail client | `lys-mail`, `lys-mail-client` |
 | [`polkit/`](polkit) | Polkit authentication agent | `lys-polkit` |
 | [`power/`](power) | Adaptive battery charging and power profile switching | `lys-power` |
 | [`secrets/`](secrets) | Secret Service and Bitwarden vault | `lys-secrets` |

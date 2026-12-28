@@ -1,4 +1,355 @@
 {
+  "accounts/accountsapi": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "net",
+      "reflect",
+      "regexp",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "accounts/accountsbus": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/accountsfile",
+      "accounts/credential",
+      "accounts/discover",
+      "accounts/oauth",
+      "accounts/provider",
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "errors",
+      "fmt",
+      "log",
+      "maps",
+      "reflect",
+      "slices",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "accounts/accountstest",
+      "accounts/credential/credentialtest",
+      "accounts/oauth/oauthtest",
+      "lib/dbustest",
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "net/http",
+      "net/url",
+      "os",
+      "path/filepath",
+      "testing"
+    ]
+  },
+  "accounts/accountsfile": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/provider",
+      "lib/atomicfile",
+      "lib/intconv",
+      "lib/xdg",
+      "mail/mailapi"
+    ],
+    "external": [
+      "bytes",
+      "errors",
+      "fmt",
+      "github.com/stubbedev/fsd",
+      "go.yaml.in/yaml/v3",
+      "io",
+      "io/fs",
+      "maps",
+      "net/mail",
+      "net/netip",
+      "net/url",
+      "os",
+      "path/filepath",
+      "slices",
+      "strings",
+      "time",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "accounts/accountstest": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/accountsbus",
+      "accounts/accountsfile",
+      "accounts/credential",
+      "accounts/credential/credentialtest",
+      "accounts/discover/discovertest",
+      "accounts/oauth",
+      "accounts/provider",
+      "lib/dbustest",
+      "mail/mailapi"
+    ],
+    "external": [
+      "context",
+      "crypto/rand",
+      "log",
+      "net/http",
+      "os",
+      "path/filepath",
+      "strings",
+      "sync",
+      "testing",
+      "time"
+    ]
+  },
+  "accounts/cmd/lys-accounts": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/accountsbus",
+      "accounts/accountsfile",
+      "accounts/discover",
+      "accounts/internal/announce",
+      "accounts/internal/locale",
+      "accounts/oauth",
+      "accounts/provider",
+      "desktop/mime",
+      "desktop/opener",
+      "desktop/spawn",
+      "lib/buildinfo",
+      "lib/dbusx",
+      "lib/desktopnotify",
+      "lib/xdg",
+      "secrets/client"
+    ],
+    "external": [
+      "context",
+      "crypto/rand",
+      "errors",
+      "flag",
+      "fmt",
+      "io",
+      "log",
+      "net",
+      "net/http",
+      "os",
+      "os/exec",
+      "os/signal",
+      "syscall",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "accounts/credential": {
+    "imports": [
+      "accounts/accountsapi",
+      "secrets/client"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "maps"
+    ],
+    "testImports": [
+      "accounts/credential/credentialtest"
+    ],
+    "testExternal": [
+      "errors",
+      "strings",
+      "testing"
+    ]
+  },
+  "accounts/credential/credentialtest": {
+    "external": [
+      "context",
+      "maps",
+      "slices",
+      "sync"
+    ]
+  },
+  "accounts/discover": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/provider",
+      "lib/mediatype",
+      "lib/urischeme"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "encoding/xml",
+      "errors",
+      "fmt",
+      "golang.org/x/net/idna",
+      "io",
+      "net",
+      "net/http",
+      "net/mail",
+      "net/url",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "accounts/discover/discovertest"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "accounts/discover/discovertest": {
+    "imports": [
+      "accounts/discover",
+      "accounts/provider"
+    ],
+    "external": [
+      "context",
+      "io",
+      "net",
+      "net/http",
+      "strings"
+    ]
+  },
+  "accounts/internal/announce": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/internal/locale",
+      "accounts/provider",
+      "desktop/i18n",
+      "desktop/settingspage",
+      "lib/desktopnotify"
+    ],
+    "external": [
+      "context",
+      "fmt"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
+  "accounts/internal/locale": {
+    "imports": [
+      "desktop/i18n"
+    ],
+    "external": [
+      "embed",
+      "io/fs"
+    ],
+    "embeds": [
+      "accounts/internal/locale/locales"
+    ],
+    "testImports": [
+      "desktop/i18n/i18ntest"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "accounts/oauth": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/credential",
+      "accounts/provider",
+      "lib/mediatype",
+      "lib/urischeme"
+    ],
+    "external": [
+      "context",
+      "crypto/sha256",
+      "crypto/subtle",
+      "encoding/base32",
+      "encoding/base64",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "maps",
+      "net",
+      "net/http",
+      "net/url",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "accounts/credential/credentialtest",
+      "accounts/oauth/oauthtest",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "crypto/rand",
+      "testing",
+      "testing/iotest"
+    ]
+  },
+  "accounts/oauth/oauthtest": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/oauth",
+      "accounts/provider",
+      "lib/mediatype"
+    ],
+    "external": [
+      "crypto/sha256",
+      "encoding/base64",
+      "encoding/json",
+      "fmt",
+      "net/http",
+      "net/http/httptest",
+      "net/url",
+      "slices",
+      "strings",
+      "sync",
+      "testing",
+      "time"
+    ]
+  },
+  "accounts/provider": {
+    "imports": [
+      "accounts/accountsapi"
+    ],
+    "external": [
+      "slices",
+      "strings"
+    ],
+    "testExternal": [
+      "net/url",
+      "testing"
+    ]
+  },
   "ci/affected": {
     "imports": [
       "ci/internal/gograph",
@@ -591,6 +942,7 @@
     "imports": [
       "ctl/dial",
       "ctl/op",
+      "ctl/ops/account",
       "ctl/ops/app",
       "ctl/ops/audio",
       "ctl/ops/auth",
@@ -656,6 +1008,35 @@
       "slices",
       "strconv",
       "strings",
+      "testing"
+    ]
+  },
+  "ctl/ops/account": {
+    "imports": [
+      "accounts/accountsapi",
+      "ctl/dial",
+      "ctl/locale",
+      "ctl/op",
+      "ctl/ops/internal/named",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "net",
+      "slices",
+      "strconv",
+      "strings"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "fmt",
       "testing"
     ]
   },
@@ -13875,46 +14256,6 @@
       "testing"
     ]
   },
-  "mail/account": {
-    "imports": [
-      "lib/atomicfile",
-      "lib/intconv",
-      "lib/xdg",
-      "mail/mailapi",
-      "mail/oauth",
-      "mail/security",
-      "secrets/client"
-    ],
-    "external": [
-      "bytes",
-      "context",
-      "errors",
-      "fmt",
-      "github.com/stubbedev/fsd",
-      "go.yaml.in/yaml/v3",
-      "io",
-      "io/fs",
-      "maps",
-      "net",
-      "net/mail",
-      "os",
-      "path/filepath",
-      "reflect",
-      "regexp",
-      "slices",
-      "strconv",
-      "strings",
-      "time",
-      "unicode",
-      "unicode/utf8"
-    ],
-    "testImports": [
-      "lib/waittest"
-    ],
-    "testExternal": [
-      "testing"
-    ]
-  },
   "mail/answer": {
     "imports": [
       "mail/mailapi",
@@ -13929,6 +14270,41 @@
     ],
     "testExternal": [
       "testing"
+    ]
+  },
+  "mail/bearer": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/provider"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "github.com/emersion/go-sasl",
+      "strings"
+    ],
+    "testExternal": [
+      "errors",
+      "slices",
+      "testing"
+    ]
+  },
+  "mail/bearer/bearertest": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/credential/credentialtest",
+      "accounts/oauth",
+      "accounts/oauth/oauthtest",
+      "accounts/provider",
+      "mail/bearer"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "github.com/emersion/go-sasl",
+      "strings",
+      "testing",
+      "time"
     ]
   },
   "mail/body": {
@@ -14079,20 +14455,19 @@
   },
   "mail/cmd/lys-mail": {
     "imports": [
+      "accounts/accountsapi",
+      "accounts/provider",
       "lib/dbusx",
       "lib/third_party/godbus",
       "lib/xdg",
-      "mail/account",
       "mail/body",
       "mail/imapsync",
       "mail/mailapi",
       "mail/mailbus",
-      "mail/oauth",
       "mail/rawcache",
       "mail/remote",
       "mail/store",
-      "mail/submit",
-      "secrets/client"
+      "mail/submit"
     ],
     "external": [
       "context",
@@ -14102,7 +14477,6 @@
       "fmt",
       "io",
       "log",
-      "net/http",
       "os",
       "os/signal",
       "path/filepath",
@@ -14112,8 +14486,7 @@
     "testImports": [
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
-      "lib/testhome",
-      "secrets/secretstest"
+      "lib/testhome"
     ],
     "testExternal": [
       "strings",
@@ -14227,22 +14600,20 @@
   },
   "mail/imapsync": {
     "imports": [
+      "accounts/accountsapi",
       "lib/backoff",
-      "lib/intconv",
       "lib/mediatype",
-      "mail/account",
+      "mail/bearer",
       "mail/body",
       "mail/envelope",
       "mail/header",
       "mail/imapsync/greeting",
       "mail/internal/tlsdial",
       "mail/mailapi",
-      "mail/oauth",
       "mail/rawcache",
       "mail/store",
       "mail/third_party/goimap",
-      "mail/third_party/goimap/imapclient",
-      "secrets/client"
+      "mail/third_party/goimap/imapclient"
     ],
     "external": [
       "bytes",
@@ -14260,13 +14631,14 @@
       "time"
     ],
     "testImports": [
+      "accounts/oauth",
+      "accounts/provider",
       "lib/sqlitedb",
       "lib/testbuild",
       "lib/waittest",
+      "mail/bearer/bearertest",
       "mail/imapsync/imaptest",
       "mail/mailtest",
-      "mail/oauth/oauthtest",
-      "mail/security",
       "mail/store/sqlcount"
     ],
     "testExternal": [
@@ -14295,10 +14667,10 @@
     "imports": [
       "lib/intconv",
       "lib/waittest",
+      "mail/bearer/bearertest",
       "mail/imapsync/greeting",
       "mail/mailapi",
       "mail/mailtest",
-      "mail/oauth/oauthtest",
       "mail/third_party/goimap",
       "mail/third_party/goimap/imapclient",
       "mail/third_party/goimap/imapserver",
@@ -14468,8 +14840,7 @@
   },
   "mail/internal/tlsdial": {
     "imports": [
-      "mail/account",
-      "mail/security"
+      "accounts/accountsapi"
     ],
     "external": [
       "context",
@@ -14487,6 +14858,7 @@
   },
   "mail/mailapi": {
     "imports": [
+      "accounts/accountsapi",
       "lib/dbusx",
       "lib/intconv",
       "lib/third_party/godbus"
@@ -14510,17 +14882,18 @@
   },
   "mail/mailbus": {
     "imports": [
+      "accounts/accountsapi",
+      "accounts/provider",
       "lib/dbusx",
       "lib/memfd",
       "lib/third_party/godbus",
-      "mail/account",
+      "mail/bearer",
       "mail/body",
       "mail/compose",
       "mail/envelope",
       "mail/header",
       "mail/imapsync",
       "mail/mailapi",
-      "mail/oauth",
       "mail/rawcache",
       "mail/store",
       "mail/submit"
@@ -14540,6 +14913,11 @@
       "time"
     ],
     "testImports": [
+      "accounts/accountsfile",
+      "accounts/accountstest",
+      "accounts/credential",
+      "accounts/oauth",
+      "accounts/oauth/oauthtest",
       "lib/atomicfile",
       "lib/buildtest",
       "lib/dbustest",
@@ -14552,14 +14930,14 @@
       "mail/body/bodytest",
       "mail/imapsync/imaptest",
       "mail/mailtest",
-      "mail/oauth/oauthtest",
       "mail/submit/smtptest",
       "mail/third_party/goimap",
-      "mail/third_party/goimap/imapclient"
+      "mail/third_party/goimap/imapclient",
+      "secrets/client",
+      "secrets/secretstest"
     ],
     "testExternal": [
       "bytes",
-      "crypto/rand",
       "encoding/xml",
       "io/fs",
       "net/http",
@@ -14589,69 +14967,9 @@
       "testing"
     ]
   },
-  "mail/oauth": {
-    "imports": [
-      "lib/mediatype",
-      "lib/urischeme",
-      "mail/security"
-    ],
-    "external": [
-      "context",
-      "crypto/sha256",
-      "crypto/subtle",
-      "encoding/base32",
-      "encoding/base64",
-      "encoding/json",
-      "errors",
-      "fmt",
-      "github.com/emersion/go-sasl",
-      "io",
-      "net",
-      "net/http",
-      "net/url",
-      "slices",
-      "strconv",
-      "strings",
-      "sync",
-      "time"
-    ],
-    "testImports": [
-      "lib/waittest",
-      "mail/oauth/oauthtest"
-    ],
-    "testExternal": [
-      "crypto/rand",
-      "testing",
-      "testing/iotest"
-    ]
-  },
-  "mail/oauth/oauthtest": {
-    "imports": [
-      "lib/mediatype",
-      "mail/oauth"
-    ],
-    "external": [
-      "bytes",
-      "context",
-      "crypto/sha256",
-      "encoding/base64",
-      "encoding/json",
-      "fmt",
-      "github.com/emersion/go-sasl",
-      "maps",
-      "net/http",
-      "net/http/httptest",
-      "net/url",
-      "slices",
-      "strings",
-      "sync",
-      "testing",
-      "time"
-    ]
-  },
   "mail/rawcache": {
     "imports": [
-      "mail/account",
+      "accounts/accountsapi",
       "mail/store"
     ],
     "external": [
@@ -14703,14 +15021,6 @@
       "bytes",
       "net/http/httptest",
       "strings",
-      "testing"
-    ]
-  },
-  "mail/security": {
-    "external": [
-      "strings"
-    ],
-    "testExternal": [
       "testing"
     ]
   },
@@ -14777,9 +15087,9 @@
   },
   "mail/submit": {
     "imports": [
-      "mail/account",
-      "mail/internal/tlsdial",
-      "mail/oauth"
+      "accounts/accountsapi",
+      "mail/bearer",
+      "mail/internal/tlsdial"
     ],
     "external": [
       "context",
@@ -14792,10 +15102,10 @@
       "time"
     ],
     "testImports": [
+      "accounts/provider",
       "lib/intconv",
+      "mail/bearer/bearertest",
       "mail/mailtest",
-      "mail/oauth/oauthtest",
-      "mail/security",
       "mail/submit/smtptest",
       "secrets/client"
     ],
@@ -14808,8 +15118,8 @@
   },
   "mail/submit/smtptest": {
     "imports": [
-      "mail/mailtest",
-      "mail/oauth/oauthtest"
+      "mail/bearer/bearertest",
+      "mail/mailtest"
     ],
     "external": [
       "context",
@@ -17216,6 +17526,8 @@
   },
   "settings/internal/settings": {
     "imports": [
+      "accounts/accountsapi",
+      "accounts/provider",
       "desktop/boundcommand",
       "desktop/config",
       "desktop/daytime",
@@ -17306,10 +17618,7 @@
       "login/fprintd",
       "login/greeterconfig",
       "login/program",
-      "mail/account",
       "mail/mailapi",
-      "mail/oauth",
-      "mail/security",
       "mcp/toollist",
       "power/charge",
       "power/pause",

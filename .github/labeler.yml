@@ -34,6 +34,10 @@
     - changed-files:
           - any-glob-to-any-file: "files/**"
 
+"component:accounts":
+    - changed-files:
+          - any-glob-to-any-file: "accounts/**"
+
 "component:mail":
     - changed-files:
           - any-glob-to-any-file: "mail/**"

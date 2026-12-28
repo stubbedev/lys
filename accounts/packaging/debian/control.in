@@ -1,0 +1,26 @@
+Source: lys-accounts
+Section: utils
+Priority: optional
+Maintainer: @MAINTAINER@
+Build-Depends:
+ debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/stubbedev/lys/tree/main/accounts
+Vcs-Git: https://github.com/stubbedev/lys.git
+Vcs-Browser: https://github.com/stubbedev/lys/tree/main/accounts
+
+Package: lys-accounts
+Architecture: amd64 arm64
+Depends:
+ ${misc:Depends}
+Recommends:
+ ca-certificates,
+ dbus-user-session,
+ lys-secrets
+Description: accounts of the lys desktop
+ lys-accounts keeps the accounts that Mail, the calendars, the contacts and
+ the todos of a lys session use, and serves them on the session bus as
+ dev.stubbe.lys.Accounts1: their file, their passwords in the Secret
+ Service, and the sign-ins to Google and Microsoft 365, whose tokens it
+ alone refreshes. It finds the servers of an account from its address.
