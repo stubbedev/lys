@@ -5963,25 +5963,23 @@
   "desktop/vfs/davfs": {
     "imports": [
       "desktop/vfs",
-      "lib/fileuri",
+      "lib/dav",
       "lib/intconv"
     ],
     "external": [
+      "cmp",
       "context",
-      "encoding/xml",
+      "crypto/rand",
       "errors",
       "fmt",
       "io",
       "io/fs",
       "log",
-      "maps",
       "net",
       "net/http",
       "net/url",
       "path",
-      "slices",
       "strconv",
-      "strings",
       "time"
     ],
     "testImports": [
@@ -5990,6 +5988,7 @@
     "testExternal": [
       "crypto/x509",
       "golang.org/x/net/webdav",
+      "maps",
       "net/http/httptest",
       "testing"
     ]
@@ -6779,6 +6778,71 @@
     "testExternal": [
       "maps",
       "strconv",
+      "testing"
+    ]
+  },
+  "lib/dav": {
+    "imports": [
+      "lib/endpoint",
+      "lib/fileuri",
+      "lib/hexcolor",
+      "lib/mediatype",
+      "lib/urischeme"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "crypto/md5",
+      "crypto/sha256",
+      "encoding/hex",
+      "encoding/xml",
+      "errors",
+      "fmt",
+      "golang.org/x/net/idna",
+      "golang.org/x/net/publicsuffix",
+      "hash",
+      "io",
+      "iter",
+      "maps",
+      "net",
+      "net/http",
+      "net/url",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/dav/davtest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "crypto/rand",
+      "encoding/base64",
+      "net/http/httptest",
+      "reflect",
+      "testing"
+    ]
+  },
+  "lib/dav/davtest": {
+    "imports": [
+      "lib/dav"
+    ],
+    "external": [
+      "bytes",
+      "crypto/subtle",
+      "encoding/xml",
+      "fmt",
+      "io",
+      "maps",
+      "net/http",
+      "net/http/httptest",
+      "net/url",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
       "testing"
     ]
   },
@@ -13824,7 +13888,6 @@
   },
   "mail/cmd/lys-mail": {
     "imports": [
-      "lib/backoff",
       "lib/dbusx",
       "lib/third_party/godbus",
       "lib/xdg",
@@ -14286,7 +14349,6 @@
     ],
     "testImports": [
       "lib/atomicfile",
-      "lib/backoff",
       "lib/buildtest",
       "lib/dbustest",
       "lib/filemagic",
@@ -18648,14 +18710,16 @@
   "shell/service/contacts": {
     "imports": [
       "lib/contentline",
+      "lib/dav",
       "lib/endpoint",
       "lib/urischeme",
       "secrets/client"
     ],
     "external": [
+      "bytes",
       "cmp",
       "context",
-      "encoding/xml",
+      "crypto/rand",
       "errors",
       "fmt",
       "io",

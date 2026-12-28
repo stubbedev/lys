@@ -82,6 +82,7 @@ Importable by the tests of every lys component.
 | `logind/logindtest` | A fake systemd-logind on a `dbustest` bus that records every call and emits logind's signals; its helpers report with `t.Errorf`, so hooks on other goroutines may call them |
 | `fdnotify/fdnotifytest` | A fake notification daemon on a `dbustest` bus: it plays the signals a user's presses would cause, also ones about another notification, from another peer or malformed, and records what it was asked |
 | `polkit/polkittest` | A fake polkitd Authority on a `dbustest` bus: scripted or held authorization checks, agent registrations, actions and temporary authorizations, every check and cancel recorded |
+| `dav/davtest` | A CalDAV and CardDAV server in memory, which loses answers, forgets its sync tokens, rewrites or refuses what it is sent, and changes items under its client |
 | `peercred/peercredtest` | A socket peer that is another process, with its own pid and lifetime: the test binary run again through `Run` in the package's `TestMain`, or `Main` inside `testhome.Main` |
 | `timerfd/timerfdtest` | `Sleep` takes the kernel through a suspend and resume of its core, for a test of a clock in a VM |
 | `wallclock/wallclocktest` | `SetZone` replaces a zone file the way timedated does, with a fixed zone of a given name and offset, for a `wallclock.SystemClock` watching it |

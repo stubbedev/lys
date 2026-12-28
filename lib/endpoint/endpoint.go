@@ -16,13 +16,19 @@ func Parse(raw string) (*url.URL, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%q: %w", raw, err)
 	}
-	switch {
-	case u.Scheme == "https" && u.Host != "":
-		return u, nil
-	case u.Scheme == "http" && loopback(u.Hostname()):
-		return u, nil
+	if err := Check(u); err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("%q: want an https:// URL (http:// only for this machine)", raw)
+	return u, nil
+}
+
+// Check refuses an address that private data would cross the network in
+// the clear to reach, as Parse does.
+func Check(u *url.URL) error {
+	if u.Scheme == "https" && u.Host != "" || u.Scheme == "http" && loopback(u.Hostname()) {
+		return nil
+	}
+	return fmt.Errorf("%q: want an https:// URL (http:// only for this machine)", u.Redacted())
 }
 
 // loopback reports a host name that is this machine.

@@ -46,6 +46,10 @@ func Encode(s, keep string) string {
 	return b.String()
 }
 
+// EncodePath is Encode for a path, keeping the bytes that need no escape
+// in one: the slashes and glib's path-safe sub-delimiters.
+func EncodePath(p string) string { return Encode(p, "!$&'()*+,/:=@") }
+
 // Path decodes a local file URI's path: file:/p, file:///p or
 // file://localhost/p, its query and fragment dropped. A remote host
 // (file://host/p), another scheme, a path that is not absolute and one
@@ -88,9 +92,8 @@ func PathOf(s string) (string, bool) {
 }
 
 // FromPath is the file:// URI of an absolute path, as
-// g_filename_to_uri (and so gio and the thumbnail spec) writes it:
-// glib's path-safe sub-delimiters stay literal.
-func FromPath(path string) string { return urischeme.File + Encode(path, "!$&'()*+,/:=@") }
+// g_filename_to_uri (and so gio and the thumbnail spec) writes it.
+func FromPath(path string) string { return urischeme.File + EncodePath(path) }
 
 func isHex(c byte) bool {
 	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'

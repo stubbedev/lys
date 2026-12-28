@@ -95,6 +95,12 @@ Test helpers load `libpipewire-0.3.so.0` (`pipewire/pwtest`) and `libei.so.1`
 | `vaultserver` | A validated Bitwarden server address |
 | [`backoff`, `clib`, `endpoint`, `intconv`, `atomicfile`, `assetfile`, `fileuri`, `hexcolor`, `filemagic`, `posixsh`, `livedb`, `xdg`, `peercred`, `peergone`, `parallel`, `lru`, `procstat`, `procwait`, `kernfile`, `debug`, `logutil`, `testbuild`, `timerfd`, `wallclock`](/lib/system#small-helpers) | Shared helpers |
 
+### Calendars and address books
+
+| Package | Purpose |
+| --- | --- |
+| [`dav`](/lib/dav#dav) | WebDAV, CalDAV and CardDAV client: discovery, collections, what changed since a sync token, conditional writes, scheduling |
+
 ### Archives
 
 | Package | Purpose |
@@ -105,7 +111,7 @@ Test helpers load `libpipewire-0.3.so.0` (`pipewire/pwtest`) and `libei.so.1`
 
 ### Test support
 
-[`golden`, `gputest`, `wltest`, `pipewire/pwtest`, `eis/eistest`, `dbustest`, `pulse/pulsetest`, `logind/logindtest`, `fdnotify/fdnotifytest`, `polkit/polkittest`, `peercred/peercredtest`, `timerfd/timerfdtest`, `wallclock/wallclocktest`, `sockdir`](/lib/development#test-support)
+[`golden`, `gputest`, `wltest`, `pipewire/pwtest`, `eis/eistest`, `dbustest`, `pulse/pulsetest`, `logind/logindtest`, `fdnotify/fdnotifytest`, `polkit/polkittest`, `peercred/peercredtest`, `timerfd/timerfdtest`, `wallclock/wallclocktest`, `sockdir`, `dav/davtest`](/lib/development#test-support)
 can be imported from any test.
 
 ### Third party

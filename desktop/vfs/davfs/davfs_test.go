@@ -132,6 +132,22 @@ func stated(href, props string) string {
 
 const folderProps = `<d:resourcetype><d:collection/></d:resourcetype>`
 
+// An answer that is no listing is the location's error, not a server out
+// of reach.
+func TestAnAnswerThatIsNoListingIsAPathError(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusMultiStatus)
+		_, _ = io.WriteString(w, `<d:multistatus xmlns:d="DAV:"><d:resp`)
+	}))
+	t.Cleanup(s.Close)
+	addr := s.Listener.Addr().(*net.TCPAddr)
+	_, err := davfs.Dial(t.Context(), vfs.Server{Scheme: vfs.DAV, Host: addr.IP.String(), Port: uint16(addr.Port)}, vfs.Access{Trust: &vfs.Trust{}}, "/")
+	var pe *fs.PathError
+	if !errors.As(err, &pe) || pe.Path != "/" || errors.Is(err, vfs.ErrUnreachable) {
+		t.Errorf("a cut listing: %v, want an error of the path", err)
+	}
+}
+
 // A length the server gives that is no size leaves its entry out of the
 // listing instead of showing it empty; a folder has none to give.
 func TestALengthThatIsNoSizeIsNotAnEmptyFile(t *testing.T) {

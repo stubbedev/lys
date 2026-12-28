@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dav"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/secretstest"
@@ -225,8 +226,8 @@ END:VCARD
 func TestACardDAVAddressBookIsReadWithOneReportSignedInWithTheStoredPassword(t *testing.T) {
 	srv, _ := davServer(t, http.StatusMultiStatus, multistatusBody)
 	url := srv.URL + "/book/"
-	dav := &CardDAV{URL: url, Username: "ada", Keyring: secretService(t, url, "secret"), Client: srv.Client()}
-	list, err := dav.Contacts(context.Background())
+	server := &CardDAV{URL: url, Username: "ada", Keyring: secretService(t, url, "secret"), Client: srv.Client()}
+	list, err := server.Contacts(context.Background())
 	if err != nil || len(list) != 1 || list[0].Name != "Grace" || list[0].File != "" {
 		t.Fatalf("%+v %v", list, err)
 	}
@@ -249,7 +250,7 @@ func TestAMissingCardDAVPasswordFailsOnceAndPrecisely(t *testing.T) {
 	})
 	_, err := book.Contacts(context.Background())
 	want := "address book " + url + ": the password of ada: no password in the Secret Service (store one under url=" + url + " username=ada xdg:schema=" + Schema + ")"
-	if !errors.Is(err, client.ErrNoPassword) || errors.Is(err, ErrUnauthorized) || !strings.Contains(err.Error(), want) {
+	if !errors.Is(err, client.ErrNoPassword) || errors.Is(err, dav.ErrUnauthorized) || !strings.Contains(err.Error(), want) {
 		t.Fatalf("a missing password: %v, want %q", err, want)
 	}
 	for range 3 {
@@ -266,13 +267,13 @@ func TestAMissingCardDAVPasswordFailsOnceAndPrecisely(t *testing.T) {
 	}
 }
 
-// A password the server refuses is ErrUnauthorized, not a missing one.
+// A password the server refuses is dav.ErrUnauthorized, not a missing one.
 func TestAWrongCardDAVPasswordFailsAsRefused(t *testing.T) {
 	srv, asked := davServer(t, http.StatusMultiStatus, multistatusBody)
 	url := srv.URL + "/book/"
-	dav := &CardDAV{URL: url, Username: "ada", Keyring: secretService(t, url, "wrong"), Client: srv.Client()}
-	_, err := dav.Contacts(context.Background())
-	if !errors.Is(err, ErrUnauthorized) || errors.Is(err, client.ErrNoPassword) || !strings.Contains(err.Error(), "address book "+url) || strings.Contains(err.Error(), "wrong") {
+	server := &CardDAV{URL: url, Username: "ada", Keyring: secretService(t, url, "wrong"), Client: srv.Client()}
+	_, err := server.Contacts(context.Background())
+	if !errors.Is(err, dav.ErrUnauthorized) || errors.Is(err, client.ErrNoPassword) || !strings.Contains(err.Error(), "address book "+url) || strings.Contains(err.Error(), "wrong") {
 		t.Fatalf("a refused password: %v", err)
 	}
 	if n := asked.Load(); n != 1 {

@@ -5,25 +5,23 @@
 package davfs
 
 import (
+	"cmp"
 	"context"
-	"encoding/xml"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"log"
-	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"path"
-	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/vfs"
-	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/dav"
 	"github.com/stubbedev/lys/lib/intconv"
 )
 
@@ -47,10 +45,20 @@ func Dial(ctx context.Context, srv vfs.Server, a vfs.Access, probe string) (vfs.
 		transport.TLSClientConfig = trust.TLSConfig(srv.Host)
 	}
 	c := &conn{
-		base:   url.URL{Scheme: scheme, Host: srv.Address()},
-		client: &http.Client{Transport: transport},
-		user:   cmpOr(cred.User, srv.User), password: cred.Password,
-		srv: srv,
+		base: url.URL{Scheme: scheme, Host: srv.Address()},
+		srv:  srv,
+	}
+	var auth dav.Authorizer
+	if user := cmp.Or(cred.User, srv.User); user != "" || cred.Password != "" {
+		auth = dav.NewPassword(user, func(context.Context) ([]byte, error) { return []byte(cred.Password), nil }, rand.Reader)
+	}
+	var err error
+	c.client, err = dav.NewCleartext(dav.Config{
+		URL: &c.base, HTTP: &http.Client{Transport: transport}, Auth: auth,
+		Limits: dav.Limits{Bytes: maxListing, Time: listTimeout},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("connect to %s: %w", srv, err)
 	}
 	if _, err := c.Stat(ctx, probe); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		transport.CloseIdleConnections()
@@ -59,65 +67,49 @@ func Dial(ctx context.Context, srv vfs.Server, a vfs.Access, probe string) (vfs.
 	return c, nil
 }
 
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
-}
-
 // conn is a WebDAV server.
 type conn struct {
-	base           url.URL
-	client         *http.Client
-	user, password string
-	srv            vfs.Server
+	base   url.URL
+	client *dav.Client
+	srv    vfs.Server
 }
 
 // Close drops the idle connections.
 func (c *conn) Close() error {
-	c.client.CloseIdleConnections()
+	c.client.Close()
 	return nil
 }
 
 // href is p's URL on the server, percent-encoded.
-func (c *conn) href(p string) string {
-	u := c.base
-	u.RawPath = fileuri.Encode(p, "!$&'()*+,/:=@")
-	u.Path = p
-	return u.String()
-}
+func (c *conn) href(p string) *url.URL { return dav.At(&c.base, p) }
 
 // do sends a request for p and returns its response; a status the
 // request may not answer with is an error, typed as io/fs and vfs
 // type them.
 func (c *conn) do(ctx context.Context, op, method, p string, body io.Reader, header http.Header, ok ...int) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, method, c.href(p), body)
+	resp, err := c.client.Do(ctx, dav.Request{Method: method, URL: c.href(p), Header: header, Body: body, Accept: ok})
 	if err != nil {
-		return nil, &fs.PathError{Op: op, Path: p, Err: err}
+		return nil, c.failure(op, p, err)
 	}
-	maps.Copy(req.Header, header)
-	if c.user != "" || c.password != "" {
-		req.SetBasicAuth(c.user, c.password)
+	return resp, nil
+}
+
+// failure is what err, of a request for p, means for op.
+func (c *conn) failure(op, p string, err error) error {
+	if refused, ok := errors.AsType[*dav.StatusError](err); ok {
+		return statusError(op, p, c.srv, refused.Code)
 	}
-	resp, err := c.client.Do(req)
-	if err != nil {
-		if ue, ok := errors.AsType[*url.Error](err); ok {
-			err = ue.Err
-		}
-		var ce *vfs.CertificateError
-		var unreachable *vfs.UnreachableError
-		if errors.As(err, &ce) || errors.As(err, &unreachable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return nil, err
-		}
-		return nil, &vfs.UnreachableError{Host: c.srv.Address(), Err: err}
+	sending, ok := errors.AsType[*url.Error](err)
+	if !ok {
+		return &fs.PathError{Op: op, Path: p, Err: err}
 	}
-	if slices.Contains(ok, resp.StatusCode) {
-		return resp, nil
+	err = sending.Err
+	var ce *vfs.CertificateError
+	var unreachable *vfs.UnreachableError
+	if errors.As(err, &ce) || errors.As(err, &unreachable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-	_ = resp.Body.Close()
-	return nil, statusError(op, p, c.srv, resp.StatusCode)
+	return &vfs.UnreachableError{Host: c.srv.Address(), Err: err}
 }
 
 // statusError is what an HTTP status means for op on p.
@@ -140,30 +132,6 @@ func statusError(op, p string, srv vfs.Server, code int) error {
 	return &fs.PathError{Op: op, Path: p, Err: err}
 }
 
-// propfindBody asks for what a listing needs.
-const propfindBody = `<?xml version="1.0" encoding="utf-8"?>
-<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>`
-
-type multistatus struct {
-	Responses []response `xml:"DAV: response"`
-}
-
-type response struct {
-	Href     string     `xml:"DAV: href"`
-	Propstat []propstat `xml:"DAV: propstat"`
-}
-
-type propstat struct {
-	Status string `xml:"DAV: status"`
-	Prop   struct {
-		ResourceType struct {
-			Collection *struct{} `xml:"DAV: collection"`
-		} `xml:"DAV: resourcetype"`
-		Length   string `xml:"DAV: getcontentlength"`
-		Modified string `xml:"DAV: getlastmodified"`
-	} `xml:"DAV: prop"`
-}
-
 // stated is one entry of an answer: what the server states of it, or why
 // that cannot be understood.
 type stated struct {
@@ -171,29 +139,28 @@ type stated struct {
 	err  error
 }
 
-// maxListing bounds a PROPFIND answer read.
-const maxListing = 64 << 20
+// maxListing and listTimeout bound a listing read.
+const (
+	maxListing  = 64 << 20
+	listTimeout = 5 * time.Minute
+)
 
 // propfind states p, and with depth 1 what the folder p holds, each by
 // its path.
 func (c *conn) propfind(ctx context.Context, op, p string, depth int) (map[string]stated, error) {
-	h := http.Header{"Depth": {strconv.Itoa(depth)}, "Content-Type": {"application/xml; charset=utf-8"}}
-	resp, err := c.do(ctx, op, "PROPFIND", p, strings.NewReader(propfindBody), h, http.StatusMultiStatus)
+	ms, err := c.client.Propfind(ctx, c.href(p), depth, dav.PropResourceType, dav.PropLength, dav.PropModified)
 	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	var ms multistatus
-	if err := xml.NewDecoder(io.LimitReader(resp.Body, maxListing)).Decode(&ms); err != nil {
-		return nil, &fs.PathError{Op: op, Path: p, Err: fmt.Errorf("the server's listing: %w", err)}
+		return nil, c.failure(op, p, err)
 	}
 	entries := make(map[string]stated, len(ms.Responses))
 	for _, r := range ms.Responses {
-		rp, ok := c.hrefPath(r.Href)
-		if !ok {
+		at, err := r.URL()
+		if err != nil {
+			log.Printf("webdav: leave out an entry of %s: %v", p, err)
 			continue
 		}
-		info, err := r.info(path.Base(rp))
+		rp := path.Clean(at.Path)
+		info, err := infoOf(r, path.Base(rp))
 		if err != nil {
 			err = &fs.PathError{Op: op, Path: rp, Err: err}
 		}
@@ -202,36 +169,24 @@ func (c *conn) propfind(ctx context.Context, op, p string, depth int) (map[strin
 	return entries, nil
 }
 
-// info is what the response states of the entry called name.
-func (r response) info(name string) (vfs.Info, error) {
+// infoOf is what r states of the entry called name.
+func infoOf(r dav.Response, name string) (vfs.Info, error) {
 	info := vfs.Info{Name: name}
-	for _, ps := range r.Propstat {
-		if !strings.Contains(ps.Status, " 200") {
-			continue
+	types, _ := r.Prop(dav.PropResourceType)
+	info.IsDir = types.Has(dav.ElemCollection)
+	length, _ := r.Prop(dav.PropLength)
+	if text := length.Trimmed(); text != "" && !info.IsDir {
+		size, err := strconv.ParseUint(text, 10, 63)
+		if err != nil {
+			return vfs.Info{}, fmt.Errorf("the server's getcontentlength: %w", err)
 		}
-		info.IsDir = ps.Prop.ResourceType.Collection != nil
-		if length := strings.TrimSpace(ps.Prop.Length); length != "" && !info.IsDir {
-			size, err := strconv.ParseUint(length, 10, 63)
-			if err != nil {
-				return vfs.Info{}, fmt.Errorf("the server's getcontentlength: %w", err)
-			}
-			info.Size = intconv.Must[int64](size)
-		}
-		if t, err := http.ParseTime(strings.TrimSpace(ps.Prop.Modified)); err == nil {
-			info.Modified = t
-		}
+		info.Size = intconv.Must[int64](size)
+	}
+	modified, _ := r.Prop(dav.PropModified)
+	if t, err := http.ParseTime(modified.Trimmed()); err == nil {
+		info.Modified = t
 	}
 	return info, nil
-}
-
-// hrefPath is the path a response's href names, a path or a URL,
-// percent-decoded and cleaned.
-func (c *conn) hrefPath(href string) (string, bool) {
-	u, err := url.Parse(href)
-	if err != nil || u.Path == "" {
-		return "", false
-	}
-	return path.Clean(u.Path), true
 }
 
 // ReadDir implements vfs.FS. An entry the server states in a way that
@@ -333,7 +288,7 @@ func (c *conn) Create(ctx context.Context, p string) (io.WriteCloser, error) {
 	pr, pw := io.Pipe()
 	w := &upload{pw: pw, done: make(chan error, 1)}
 	go func() {
-		resp, err := c.do(ctx, "create", http.MethodPut, p, pr, http.Header{"If-None-Match": {"*"}}, http.StatusCreated, http.StatusNoContent, http.StatusOK)
+		resp, err := c.do(ctx, "create", http.MethodPut, p, pr, http.Header{dav.HeaderIfNoneMatch: {"*"}}, http.StatusCreated, http.StatusNoContent, http.StatusOK)
 		if err == nil {
 			_ = resp.Body.Close()
 		}
@@ -358,7 +313,7 @@ func (u *upload) Close() error {
 
 // Mkdir implements vfs.FS.
 func (c *conn) Mkdir(ctx context.Context, p string) error {
-	resp, err := c.do(ctx, "mkdir", "MKCOL", p, nil, nil, http.StatusCreated)
+	resp, err := c.do(ctx, "mkdir", dav.MethodMkcol, p, nil, nil, http.StatusCreated)
 	if err != nil {
 		return err
 	}
@@ -367,8 +322,8 @@ func (c *conn) Mkdir(ctx context.Context, p string) error {
 
 // Rename implements vfs.FS: a MOVE that does not overwrite.
 func (c *conn) Rename(ctx context.Context, from, to string) error {
-	h := http.Header{"Destination": {c.href(to)}, "Overwrite": {"F"}}
-	resp, err := c.do(ctx, "rename", "MOVE", from, nil, h, http.StatusCreated, http.StatusNoContent)
+	h := http.Header{dav.HeaderDestination: {c.href(to).String()}, dav.HeaderOverwrite: {"F"}}
+	resp, err := c.do(ctx, "rename", dav.MethodMove, from, nil, h, http.StatusCreated, http.StatusNoContent)
 	if err != nil {
 		return err
 	}

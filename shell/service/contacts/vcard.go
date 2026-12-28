@@ -111,7 +111,7 @@ func propertyValue(p contentline.Line) string {
 	return string(b)
 }
 
-// errTooLarge is a file or a response past what is read of it.
+// errTooLarge is a file past what is read of it.
 var errTooLarge = fmt.Errorf("past %d bytes", maxBytes)
 
 // maxBytes bounds a vCard file and an address book's response.

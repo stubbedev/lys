@@ -285,7 +285,7 @@ func URI(loc string) string {
 	if root == "" {
 		return fileuri.FromPath(p)
 	}
-	return root + fileuri.Encode(p, "!$&'()*+,/:=@")
+	return root + fileuri.EncodePath(p)
 }
 
 // FromURI is the location a URI names, its path percent-decoded: a

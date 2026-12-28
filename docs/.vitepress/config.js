@@ -390,6 +390,7 @@ const sections = [
           { text: 'Media', link: '/media' },
           { text: 'System services', link: '/system' },
           { text: 'Archives', link: '/archives' },
+          { text: 'Calendars and address books', link: '/dav' },
           { text: 'xkb', link: '/xkb' },
         ],
       },
