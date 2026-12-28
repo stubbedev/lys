@@ -68,15 +68,9 @@ var icons = []icon{
   <path d="M 182 104 L 194 92" {line}/>
   <path d="M 62 186 H 194" {line}/>`},
 	{part: "shell", glyph: `
-  <rect x="58" y="58" width="36" height="36" rx="11" {fill}/>
-  <rect x="110" y="58" width="36" height="36" rx="11" {fill}/>
-  <rect x="162" y="58" width="36" height="36" rx="11" {fill}/>
-  <rect x="58" y="110" width="36" height="36" rx="11" {fill}/>
-  <rect x="110" y="110" width="36" height="36" rx="11" {fill}/>
-  <rect x="162" y="110" width="36" height="36" rx="11" {fill}/>
-  <rect x="58" y="162" width="36" height="36" rx="11" {fill}/>
-  <rect x="110" y="162" width="36" height="36" rx="11" {fill}/>
-  <rect x="162" y="162" width="36" height="36" rx="11" {fill}/>`},
+  <rect x="48" y="52" width="160" height="116" rx="18" {fill}/>
+  <rect x="64" y="68" width="128" height="22" rx="11" {cut}/>
+  <rect x="88" y="184" width="80" height="22" rx="11" {fill}/>`},
 	{part: "wm", glyph: `
   <rect x="60" y="64" width="60" height="128" rx="14" {fill}/>
   <rect x="136" y="64" width="60" height="56" rx="14" {fill}/>
@@ -113,8 +107,12 @@ var icons = []icon{
   <path d="M 118 138 L 186 70" {line}/>
   <path d="M 158 98 L 186 126" {line}/>`},
 	{part: "splash", glyph: `
-  <path d="M 92 86 A 60 60 0 1 0 164 86" {line}/>
-  <path d="M 128 58 V 122" {line}/>`},
+  <rect x="44" y="46" width="168" height="124" rx="18" {fill}/>
+  <path d="M 94 150 A 34 34 0 0 1 162 150 Z" {cut}/>
+  <rect x="119" y="64" width="18" height="36" rx="9" {cut}/>
+  <rect x="119" y="64" width="18" height="36" rx="9" transform="rotate(-58 128 150)" {cut}/>
+  <rect x="119" y="64" width="18" height="36" rx="9" transform="rotate(58 128 150)" {cut}/>
+  <rect x="88" y="186" width="80" height="22" rx="11" {fill}/>`},
 	{part: "mcp", glyph: `
   <path d="M 128 48 C 136 100 156 120 208 128 C 156 136 136 156 128 208 C 120 156 100 136 48 128 C 100 120 120 100 128 48 Z" {fill} {round}/>`},
 	{part: "lib", glyph: `
