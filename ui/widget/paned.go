@@ -47,10 +47,14 @@ type Paned struct {
 	// a drag, or a keyboard nudge. Until one arrives, the arrangement
 	// opens at the start pane's natural size (GTK's default split).
 	positionSet bool
+	// fromEnd makes position the end pane's size (SetEndSize).
+	fromEnd     bool
 	arranged    int
 	arrangedSet bool
 	hovered     bool
 	pressed     bool
+	// moved is whether the drag under way moved the divider.
+	moved bool
 	// maxPos caps the position (SetMaxPosition); zero is no cap.
 	maxPos int
 	// sep is the divider's `separator` node (`paned > separator`): its
@@ -62,6 +66,9 @@ type Paned struct {
 	// drag, keyboard, SetPosition, or a resize that clamped or freed
 	// the divider — with the arranged position.
 	OnPositionChanged func(position int)
+	// OnMoved fires once the user moved the divider: as the drag that
+	// did ends, or after a key. It is when to remember where it stands.
+	OnMoved func()
 }
 
 // NewPaned returns a paned along axis with the two children; either
@@ -128,9 +135,20 @@ func (p *Paned) Position() int { return p.arranged }
 // and under SetMaxPosition, and fires
 // OnPositionChanged when the arranged position moved.
 func (p *Paned) SetPosition(pos int) {
-	p.position, p.positionSet = pos, true
+	p.position, p.positionSet, p.fromEnd = pos, true, false
 	p.rearrange()
 }
+
+// SetEndSize asks for an end pane px pixels along the axis, which it
+// keeps as the paned resizes, the start pane taking the rest: a side pane
+// at the end edge. The arrangement clamps it as it does a position.
+func (p *Paned) SetEndSize(px int) {
+	p.position, p.positionSet, p.fromEnd = px, true, true
+	p.rearrange()
+}
+
+// EndSize is the end pane's arranged size along the axis.
+func (p *Paned) EndSize() int { return p.availMain(p.bounds) - p.arranged }
 
 // SetMaxPosition caps the divider at pos pixels from the start edge
 // (the start pane's largest extent), above the start pane's floor;
@@ -174,8 +192,26 @@ func (p *Paned) move(pos int, r render.Rect) {
 	if !p.divided() {
 		return
 	}
-	p.position, p.positionSet = p.clampPos(pos, r), true
-	p.applyPos(p.position, r)
+	pos = p.clampPos(pos, r)
+	if pos == p.arranged {
+		return
+	}
+	p.position, p.positionSet, p.moved = pos, true, true
+	if p.fromEnd {
+		p.position = p.availMain(r) - pos
+	}
+	p.applyPos(pos, r)
+}
+
+// settleMove reports a move of the divider the user finished.
+func (p *Paned) settleMove() {
+	if !p.moved {
+		return
+	}
+	p.moved = false
+	if p.OnMoved != nil {
+		p.OnMoved()
+	}
 }
 
 // divided reports whether both panes show, so there is a divider.
@@ -242,6 +278,9 @@ func (p *Paned) Arrange(r render.Rect) {
 	defer p.last.begin(&p.node, r).end()
 	p.node.Arrange(r)
 	req := p.position
+	if p.fromEnd {
+		req = p.availMain(r) - p.position
+	}
 	if start, _ := p.shown(); !p.positionSet && start != nil {
 		// No request yet: open at the start pane's natural size, GTK's
 		// default split.
@@ -414,6 +453,9 @@ func (p *Paned) SetPressed(on bool) {
 	p.invalidateStyle()
 }
 
+// PressEnd implements PressEnder: the drag moving the divider is over.
+func (p *Paned) PressEnd() { p.settleMove() }
+
 // DragMove drags the divider to the pointer: the position is where the
 // pointer sits minus half the handle, clamped by the arrangement.
 // Disabled panes do not drag.
@@ -455,6 +497,7 @@ func (p *Paned) KeyAction(a KeyAction, mods Mods) {
 	case end:
 		p.move(p.availMain(p.bounds), p.bounds)
 	}
+	p.settleMove()
 }
 
 // CursorName returns the resize cursor for the axis while the handle

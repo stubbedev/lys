@@ -76,9 +76,9 @@ func (hs *harness) resize(w, h int) layout {
 }
 
 // dividers are the split panes of the layout showing, outermost first.
-func (hs *harness) dividers() []*divider {
-	var out []*divider
-	hs.run(func() { out = treetest.All[*divider](hs.c.panes.adaptive) })
+func (hs *harness) dividers() []*widget.Paned {
+	var out []*widget.Paned
+	hs.run(func() { out = treetest.All[*widget.Paned](hs.c.panes.adaptive) })
 	return out
 }
 
@@ -149,7 +149,7 @@ func TestTheWindowStacksTheReaderUnderTheListWhenNarrowAndSwitchesBackKeepingEac
 	for _, step := range []struct {
 		w     int
 		want  layout
-		split *divider
+		split *widget.Paned
 		at    int
 	}{
 		{1440, wideLayout, wideList, hs.c.cfg.px(listW) + 60},

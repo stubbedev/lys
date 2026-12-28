@@ -3,6 +3,7 @@ package widget
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xcursor"
 )
@@ -403,5 +404,62 @@ func TestPanedDragReplacesTheRequest(t *testing.T) {
 	p.Arrange(render.Rect{W: 400, H: 60})
 	if got := p.Position(); got != 60 {
 		t.Fatalf("position regrown after a drag to 60 = %d, want 60", got)
+	}
+}
+
+// OnMoved tells of a divider the user moved once per drag or key, and of
+// nothing a resize or SetPosition did.
+func TestPanedTellsWhenTheUserMovedIt(t *testing.T) {
+	p := NewPaned(Row, newStub(40, 20), newStub(40, 20))
+	moved := 0
+	p.OnMoved = func() { moved++ }
+	panedFrame(p, 300, 60)
+	p.SetPosition(100)
+	panedFrame(p, 280, 60)
+	if moved != 0 {
+		t.Fatalf("OnMoved fired %d times before the user touched the divider", moved)
+	}
+	r := &Router{Root: p}
+	at := Point{X: 100, Y: 30}
+	r.Press(evdev.BTNLeft, at, 0, NoInputTime)
+	r.Release(evdev.BTNLeft, at, NoInputTime)
+	if moved != 0 {
+		t.Error("a press that moved nothing fired OnMoved")
+	}
+	r.Press(evdev.BTNLeft, at, 0, NoInputTime)
+	r.Move(Point{X: 120, Y: 30})
+	r.Move(Point{X: 140, Y: 30})
+	if moved != 0 {
+		t.Error("OnMoved fired while the drag went on")
+	}
+	r.Release(evdev.BTNLeft, Point{X: 140, Y: 30}, NoInputTime)
+	if moved != 1 || p.Position() != 140 {
+		t.Errorf("after the drag OnMoved fired %d times at %d, want once at 140", moved, p.Position())
+	}
+	p.KeyAction(KeyLeft, 0)
+	if moved != 2 {
+		t.Errorf("a key left OnMoved at %d, want 2", moved)
+	}
+}
+
+// An end pane given a size keeps it as the paned resizes, and after a drag
+// keeps the size the drag gave it.
+func TestPanedKeepsItsEndSize(t *testing.T) {
+	end := newStub(40, 20)
+	p := NewPaned(Row, newStub(40, 20), end)
+	p.SetEndSize(80)
+	for _, w := range []int{300, 500, 200} {
+		panedFrame(p, w, 60)
+		if end.Bounds().W != 80 || p.EndSize() != 80 {
+			t.Errorf("%d wide, the end pane is %d (EndSize %d), want 80", w, end.Bounds().W, p.EndSize())
+		}
+	}
+	p.DragMove(Point{X: 150, Y: 30})
+	want := 200 - 150 - panedHandleW
+	for _, w := range []int{200, 400} {
+		panedFrame(p, w, 60)
+		if end.Bounds().W != want {
+			t.Errorf("dragged and %d wide, the end pane is %d, want %d", w, end.Bounds().W, want)
+		}
 	}
 }

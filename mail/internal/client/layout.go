@@ -93,34 +93,12 @@ func (s *scrim) HitTest(at widget.Point) widget.Widget {
 
 func (s *scrim) ClickAt(widget.Point) { s.click() }
 
-type divider struct {
-	*widget.Paned
-	moved func(at int)
-}
-
-func (p *panes) divider(axis widget.Axis, start, end widget.Widget, size func(*Panes) *int, initial int) *divider {
+func (p *panes) divider(axis widget.Axis, start, end widget.Widget, size func(*Panes) *int, initial int) *widget.Paned {
 	cfg := p.c.cfg
-	d := &divider{Paned: widget.NewPaned(axis, start, end)}
+	d := widget.NewPaned(axis, start, end)
 	d.SetPosition(cfg.px(cmp.Or(*size(&p.c.remembered.Panes), initial)))
-	d.moved = func(at int) { p.c.keep(func(r *Remembered) { *size(&r.Panes) = cfg.unscaled(at) }) }
+	d.OnMoved = func() { p.c.keep(func(r *Remembered) { *size(&r.Panes) = cfg.unscaled(d.Position()) }) }
 	return d
-}
-
-func (d *divider) HitTest(at widget.Point) widget.Widget {
-	if hit := d.Paned.HitTest(at); hit != widget.Widget(d.Paned) {
-		return hit
-	}
-	return d
-}
-
-func (d *divider) DragMove(at widget.Point) {
-	d.Paned.DragMove(at)
-	d.moved(d.Position())
-}
-
-func (d *divider) KeyAction(a widget.KeyAction, mods widget.Mods) {
-	d.Paned.KeyAction(a, mods)
-	d.moved(d.Position())
 }
 
 func newPanes(c *Client, sidebar Sidebar) *panes {
