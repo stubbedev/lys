@@ -2,22 +2,20 @@ package notifications
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"path/filepath"
 	"strconv"
 	"time"
 
-	_ "modernc.org/sqlite" // the pure-Go sqlite driver
-
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/intconv"
-	"github.com/stubbedev/lys/lib/livedb"
+	"github.com/stubbedev/lys/lib/sqlitedb"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/vardict"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -28,10 +26,10 @@ import (
 // so a large sweep never holds the write lock for long.
 const deleteBatch = 500
 
-// schema is the notifications table, plus the indexes the history
-// pages and sweeps by. Each CREATE is idempotent, so opening a file in the old
-// schema migrates it in place.
-const schema = `CREATE TABLE IF NOT EXISTS notifications (
+// migrations are the steps of the schema: the notifications table, plus the
+// indexes the history pages and sweeps by. The first is also run on the
+// files of before it had versions.
+var migrations = []sqlitedb.Migration{{Schema: `CREATE TABLE IF NOT EXISTS notifications (
 		id INTEGER PRIMARY KEY,
 		app_name TEXT,
 		replaces_id INTEGER,
@@ -45,7 +43,7 @@ const schema = `CREATE TABLE IF NOT EXISTS notifications (
 		image_path TEXT
 	);
 	CREATE INDEX IF NOT EXISTS notifications_newest ON notifications (timestamp, id);
-	CREATE INDEX IF NOT EXISTS notifications_expiry ON notifications (timestamp + expire_timeout) WHERE expire_timeout > 0;`
+	CREATE INDEX IF NOT EXISTS notifications_expiry ON notifications (timestamp + expire_timeout) WHERE expire_timeout > 0;`}}
 
 const columns = `id, app_name, replaces_id, app_icon, summary, body,
 	actions, hints, expire_timeout, timestamp, image_path`
@@ -69,10 +67,10 @@ const (
 // Store is the notification history on disk, a sqlite file, so the
 // history survives a restart.
 type Store struct {
-	db            *sql.DB
+	// db is read through its writer too: a :memory: database is per
+	// connection.
+	db            *sqlitedb.DB
 	insert, prune *sql.Stmt
-	// release lets the database's files be opened again (livedb).
-	release func()
 }
 
 // StorePath is notifications.db in lys-shell's data directory,
@@ -89,48 +87,28 @@ func StorePath() (string, error) {
 // OpenStore opens (creating or migrating if needed) the history at
 // path; tests pass a temporary file.
 func OpenStore(path string) (*Store, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // the shared data dir
-		return nil, fmt.Errorf("notification store %s: %w", path, err)
-	}
-	release := livedb.Hold(path)
-	st, err := openDB(path)
+	db, err := sqlitedb.Open(context.Background(), sqlitedb.Config{Path: path, Migrations: migrations})
 	if err != nil {
-		release()
-		return nil, fmt.Errorf("notification store %s: %w", path, err)
+		return nil, fmt.Errorf("notification store: %w", err)
 	}
-	st.release = release
-	return st, nil
-}
-
-func openDB(path string) (*Store, error) {
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
 	st := &Store{db: db}
 	if err := st.prepare(); err != nil {
-		_ = db.Close()
-		return nil, err
+		return nil, errors.Join(fmt.Errorf("notification store %s: %w", path, err), db.Close())
 	}
 	return st, nil
 }
 
-// prepare brings the schema up to date and prepares the statements.
+// prepare prepares the statements.
 func (st *Store) prepare() (err error) {
-	if _, err = st.db.Exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;` + schema); err != nil {
+	if st.insert, err = st.db.Write.Prepare(insertSQL); err != nil {
 		return err
 	}
-	if st.insert, err = st.db.Prepare(insertSQL); err != nil {
-		return err
-	}
-	st.prune, err = st.db.Prepare(pruneSQL)
+	st.prune, err = st.db.Write.Prepare(pruneSQL)
 	return err
 }
 
 // Close releases the statements and the database.
 func (st *Store) Close() error {
-	defer st.release()
 	return errors.Join(st.insert.Close(), st.prune.Close(), st.db.Close())
 }
 
@@ -150,7 +128,7 @@ func (st *Store) Add(n *Notification, prune int) error {
 	if err != nil {
 		return fmt.Errorf("storing notification %d: %w", n.ID, err)
 	}
-	tx, err := st.db.Begin()
+	tx, err := st.db.Write.Begin()
 	if err != nil {
 		return fmt.Errorf("storing notification %d: %w", n.ID, err)
 	}
@@ -180,7 +158,7 @@ func (st *Store) Remove(ids []uint32) ([]uint32, error) {
 	if err != nil {
 		return nil, fmt.Errorf("removing %d notifications: %w", len(ids), err)
 	}
-	rows, err := st.db.Query(removeSQL, string(list))
+	rows, err := st.db.Write.Query(removeSQL, string(list))
 	if err != nil {
 		return nil, fmt.Errorf("removing %d notifications: %w", len(ids), err)
 	}
@@ -201,7 +179,7 @@ func (st *Store) Remove(ids []uint32) ([]uint32, error) {
 
 // RemoveAll empties the history.
 func (st *Store) RemoveAll() error {
-	if _, err := st.db.Exec(removeAllSQL); err != nil {
+	if _, err := st.db.Write.Exec(removeAllSQL); err != nil {
 		return fmt.Errorf("removing every notification: %w", err)
 	}
 	return nil
@@ -219,7 +197,7 @@ func (st *Store) Prune(n int) (int, error) {
 // timeout ran out by now.
 func (st *Store) SweepExpired(now time.Time) error {
 	_, err := st.deleteBatched("sweeping expired notifications", -1, func(limit int) (sql.Result, error) {
-		return st.db.Exec(sweepSQL, now.UnixMilli(), limit)
+		return st.db.Write.Exec(sweepSQL, now.UnixMilli(), limit)
 	})
 	return err
 }
@@ -257,9 +235,9 @@ func (st *Store) Page(before *notificationsipc.Key, limit int) ([]*Notification,
 		err  error
 	)
 	if before == nil {
-		rows, err = st.db.Query(newestSQL, limit)
+		rows, err = st.db.Write.Query(newestSQL, limit)
 	} else {
-		rows, err = st.db.Query(olderSQL, before.Stamp, before.ID, limit)
+		rows, err = st.db.Write.Query(olderSQL, before.Stamp, before.ID, limit)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading %d notifications before %v: %w", limit, before, err)
@@ -281,7 +259,7 @@ func (st *Store) Page(before *notificationsipc.Key, limit int) ([]*Notification,
 
 // Find reads one notification by id.
 func (st *Store) Find(id uint32) (*Notification, error) {
-	n, err := scanNotification(st.db.QueryRow(findSQL, id))
+	n, err := scanNotification(st.db.Write.QueryRow(findSQL, id))
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, nil
@@ -295,7 +273,7 @@ func (st *Store) Find(id uint32) (*Notification, error) {
 // service attaches.
 func (st *Store) Count() (int, error) {
 	var n int
-	if err := st.db.QueryRow(countSQL).Scan(&n); err != nil {
+	if err := st.db.Write.QueryRow(countSQL).Scan(&n); err != nil {
 		return 0, fmt.Errorf("counting notifications: %w", err)
 	}
 	return n, nil
@@ -304,7 +282,7 @@ func (st *Store) Count() (int, error) {
 // MaxID is the highest stored id, 0 for an empty store.
 func (st *Store) MaxID() (uint32, error) {
 	var id sql.NullInt64
-	if err := st.db.QueryRow(maxIDSQL).Scan(&id); err != nil {
+	if err := st.db.Write.QueryRow(maxIDSQL).Scan(&id); err != nil {
 		return 0, fmt.Errorf("reading the highest notification id: %w", err)
 	}
 	return storedInt(0, "id", id, uint32(0)), nil
@@ -319,7 +297,7 @@ type expiry struct {
 // pendingExpiries are the stored notifications whose positive timeout
 // runs out after now.
 func (st *Store) pendingExpiries(now time.Time) ([]expiry, error) {
-	rows, err := st.db.Query(expiriesSQL, now.UnixMilli())
+	rows, err := st.db.Write.Query(expiriesSQL, now.UnixMilli())
 	if err != nil {
 		return nil, fmt.Errorf("reading pending expiries: %w", err)
 	}

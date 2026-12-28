@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -473,7 +474,7 @@ func TestReopeningKeepsTheDataAndANewerSchemaIsRefused(t *testing.T) {
 	if err != nil || again != a {
 		t.Fatalf("reopened account %d (%v), want %d", again, err, a)
 	}
-	if _, err := s.write.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, len(migrations)+1)); err != nil {
+	if _, err := s.db.Write.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, len(migrations)+1)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
@@ -489,31 +490,31 @@ const planMessages = 120_000
 
 func seed(t *testing.T, s *Store, f Folder) {
 	t.Helper()
-	if _, err := s.write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4)
+	if _, err := s.db.Write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4)
 		INSERT INTO accounts (name) SELECT 'other ' || i FROM n`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 25000)
+	if _, err := s.db.Write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 25000)
 		INSERT INTO threads (id, account) SELECT i, CASE WHEN i <= 5000 THEN ? ELSE 1 + i % 5 END FROM n`, f.Account); err != nil {
 		t.Fatal(err)
 	}
 	const tid = 1
-	if _, err := s.write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
+	if _, err := s.db.Write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
 		INSERT INTO folders (account, name, role) SELECT ?, 'folder ' || i, '' FROM n`, f.Account); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+	if _, err := s.db.Write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
 		INSERT INTO messages (folder, uid, thread, message_id, in_reply_to, date, sender_name, sender_addr, subject,
 			recipients, snippet, size, flags)
 		SELECT ?, i, ? + (i % 5000), 'id' || i, '', 1700000000 + i * 60, 'Sender ' || (i % 977), 's' || (i % 977) || '@x',
 			'Subject ' || i, '{}', '', 1000, CASE WHEN i % 20 = 0 THEN 0 ELSE 1 END FROM n`, planMessages, f.ID, tid); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.write.Exec(`INSERT INTO message_text (rowid, sender, subject, body)
+	if _, err := s.db.Write.Exec(`INSERT INTO message_text (rowid, sender, subject, body)
 		SELECT id, sender_name, subject, 'body of ' || uid FROM messages`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+	if _, err := s.db.Write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
 		INSERT INTO thread_refs (account, message_id, thread) SELECT ?, 'id' || i, ? FROM n`, planMessages, f.Account, tid); err != nil {
 		t.Fatal(err)
 	}
@@ -524,7 +525,7 @@ func seed(t *testing.T, s *Store, f Folder) {
 			INSERT INTO address_keys (address, word, prefix, sent, received) SELECT a.id, a.addr, substr(a.addr, 1, n.i), a.sent, a.received FROM addresses a, n`,
 		`INSERT INTO address_uses (address, message, account, use) SELECT a.id, 'id' || a.id, 1, 1 FROM addresses a`,
 	} {
-		if _, err := s.write.Exec(q); err != nil {
+		if _, err := s.db.Write.Exec(q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -577,7 +578,7 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	var count int
-	if err := s.read.QueryRow(`SELECT count(*) FROM messages`).Scan(&count); err != nil || count != planMessages {
+	if err := s.db.Read.QueryRow(`SELECT count(*) FROM messages`).Scan(&count); err != nil || count != planMessages {
 		t.Fatalf("seeded %d messages (%v)", count, err)
 	}
 	refs := `["id1","id2"]`
@@ -659,7 +660,7 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		cases = append(cases, planCase{"from flagged", q, args, []string{"SEARCH m USING INDEX messages_by_sender (sender_addr=?", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}})
 	}
 	for _, tc := range cases {
-		plan := queryPlan(t, s.write, tc.query, tc.args...)
+		plan := queryPlan(t, s.db.Write, tc.query, tc.args...)
 		t.Logf("%s:\n%s", tc.name, plan)
 		for _, want := range tc.want {
 			if !strings.Contains(plan, want) {
@@ -813,7 +814,7 @@ func TestAListingThatCannotBeStoredLeavesTheFoldersAsTheyWere(t *testing.T) {
 	s := openStore(t)
 	ctx := context.Background()
 	inbox := folderOf(t, s, "work", "INBOX")
-	if _, err := s.write.ExecContext(ctx, `CREATE TRIGGER refuse BEFORE INSERT ON folders WHEN new.name = 'Refused' BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+	if _, err := s.db.Write.ExecContext(ctx, `CREATE TRIGGER refuse BEFORE INSERT ON folders WHEN new.name = 'Refused' BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
 		t.Fatal(err)
 	}
 	listed := []Mailbox{{Name: inbox.Name, Role: inbox.Role, Delim: "/"}, {Name: "Lists", Delim: "/"}, {Name: "Refused", Delim: "/"}}
@@ -927,7 +928,7 @@ func TestAMessageSeenTwiceCountsOnce(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 	var received int
-	if err := s.read.QueryRow(`SELECT received FROM addresses WHERE addr = 'ada@example.org'`).Scan(&received); err != nil || received != 2 {
+	if err := s.db.Read.QueryRow(`SELECT received FROM addresses WHERE addr = 'ada@example.org'`).Scan(&received); err != nil || received != 2 {
 		t.Fatalf("ada received %d (%v), want 2: a moved copy counted again", received, err)
 	}
 }
@@ -958,9 +959,9 @@ func TestOpeningAnOlderStoreRecordsItsAddresses(t *testing.T) {
 	}
 	sent := folderWithRole(t, s, "work", "Sent", mailapi.RoleSent)
 	add(t, s, sent, written(1, "a", envelope.Address{Addr: "me@example.org"}, envelope.Address{Name: "Ada Lovelace", Addr: "ada@example.org"}))
-	addresses := slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.schema, "CREATE TABLE addresses") })
+	addresses := slices.IndexFunc(migrations, func(m sqlitedb.Migration) bool { return strings.Contains(m.Schema, "CREATE TABLE addresses") })
 	for _, q := range []string{`DROP INDEX messages_flagged`, `DROP INDEX messages_attached`, `ALTER TABLE messages DROP COLUMN flagged`, `DROP TABLE address_keys`, `DROP TABLE address_uses`, `DROP TABLE addresses`, `ALTER TABLE messages DROP COLUMN attachments`, `DROP INDEX messages_by_sender`, `DROP INDEX messages_pending`, `ALTER TABLE messages DROP COLUMN pending`, fmt.Sprintf(`PRAGMA user_version = %d`, addresses)} {
-		if _, err := s.write.Exec(q); err != nil {
+		if _, err := s.db.Write.Exec(q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -993,7 +994,7 @@ func TestAnOlderStoresSnippetsLoseWhatNobodySees(t *testing.T) {
 	last := message(fillPage+2, 0, "")
 	last.Snippet = "\u200bHello"
 	add(t, s, f, append(msgs, last)...)
-	if _, err := s.write.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, slices.IndexFunc(migrations, func(m migration) bool { return m.schema == "" }))); err != nil {
+	if _, err := s.db.Write.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, slices.IndexFunc(migrations, func(m sqlitedb.Migration) bool { return m.Schema == "" }))); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
@@ -1004,7 +1005,7 @@ func TestAnOlderStoresSnippetsLoseWhatNobodySees(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	got := map[string]int{}
-	rows, err := s.read.Query(`SELECT snippet, count(*) FROM messages GROUP BY snippet`)
+	rows, err := s.db.Read.Query(`SELECT snippet, count(*) FROM messages GROUP BY snippet`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1043,7 +1044,7 @@ func TestAnOlderStoreForgetsItsModSeqsOnceAndNothingElse(t *testing.T) {
 		if err := s.SetFolderState(ctx, f.ID, known); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.write.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, tc.version)); err != nil {
+		if _, err := s.db.Write.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, tc.version)); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Close(); err != nil {

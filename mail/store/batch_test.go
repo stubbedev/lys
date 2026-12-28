@@ -128,10 +128,10 @@ func TestABatchNamesAnAddressByItsFirstNameAndCountsAMessageOnce(t *testing.T) {
 		t.Fatalf("by a later name: %+v", got)
 	}
 	var received, keyed int
-	if err := s.read.QueryRow(`SELECT received FROM addresses WHERE addr = 'ada@example.org'`).Scan(&received); err != nil || received != 3 {
+	if err := s.db.Read.QueryRow(`SELECT received FROM addresses WHERE addr = 'ada@example.org'`).Scan(&received); err != nil || received != 3 {
 		t.Fatalf("ada wrote %d messages (%v), want 3", received, err)
 	}
-	if err := s.read.QueryRow(`SELECT count(*) FROM address_keys WHERE received != 3`).Scan(&keyed); err != nil || keyed != 0 {
+	if err := s.db.Read.QueryRow(`SELECT count(*) FROM address_keys WHERE received != 3`).Scan(&keyed); err != nil || keyed != 0 {
 		t.Fatalf("%d of her keys rank by another count (%v)", keyed, err)
 	}
 	add(t, s, inbox, written(5, "e", countess), written(6, "f", envelope.Address{Addr: "bob@example.org"}))
@@ -162,7 +162,7 @@ func TestABatchHoldingAUIDTwiceStoresItOnceWithTheLastFlags(t *testing.T) {
 func TestABatchThatFailsStoresNothing(t *testing.T) {
 	s := openStore(t)
 	f := folderOf(t, s, "work", "INBOX")
-	if _, err := s.write.Exec(`CREATE TRIGGER refuse BEFORE INSERT ON address_uses BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+	if _, err := s.db.Write.Exec(`CREATE TRIGGER refuse BEFORE INSERT ON address_uses BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.AddMessages(context.Background(), f.ID, correspondence(1, 3, 2, 2)); err == nil || !strings.Contains(err.Error(), "refused") {
@@ -170,7 +170,7 @@ func TestABatchThatFailsStoresNothing(t *testing.T) {
 	}
 	for _, table := range []string{"messages", "message_text", "threads", "thread_refs", "addresses", "address_keys"} {
 		var n int
-		if err := s.read.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil || n != 0 {
+		if err := s.db.Read.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil || n != 0 {
 			t.Errorf("%d rows of %s are left of it (%v)", n, table, err)
 		}
 	}

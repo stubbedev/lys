@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
@@ -334,7 +335,7 @@ func (p *puller) restartedFrom(version int) *puller {
 	if err := p.store.Close(); err != nil {
 		p.t.Fatal(err)
 	}
-	db, err := sql.Open(store.Driver, p.path)
+	db, err := sql.Open(sqlitedb.Driver, p.path)
 	if err != nil {
 		p.t.Fatal(err)
 	}

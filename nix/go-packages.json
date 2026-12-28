@@ -8133,23 +8133,22 @@
   },
   "lib/itemsync/sqlstore": {
     "imports": [
-      "lib/itemsync"
+      "lib/itemsync",
+      "lib/sqlitedb"
     ],
     "external": [
       "context",
       "database/sql",
       "encoding/json",
-      "errors",
       "fmt",
       "time"
     ],
     "testImports": [
       "lib/itemsync/itemsynctest",
-      "lib/testbuild",
-      "lib/urischeme"
+      "lib/testbuild"
     ],
     "testExternal": [
-      "modernc.org/sqlite",
+      "errors",
       "path/filepath",
       "strconv",
       "strings",
@@ -10345,6 +10344,30 @@
     "testExternal": [
       "net",
       "strconv"
+    ]
+  },
+  "lib/sqlitedb": {
+    "imports": [
+      "lib/fileuri",
+      "lib/livedb",
+      "lib/urischeme"
+    ],
+    "external": [
+      "context",
+      "database/sql",
+      "errors",
+      "fmt",
+      "modernc.org/sqlite",
+      "net/url",
+      "os",
+      "path/filepath"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "strings",
+      "testing"
     ]
   },
   "lib/srcroot": {
@@ -14202,6 +14225,7 @@
       "time"
     ],
     "testImports": [
+      "lib/sqlitedb",
       "lib/testbuild",
       "lib/waittest",
       "mail/imapsync/imaptest",
@@ -14675,7 +14699,7 @@
   },
   "mail/store": {
     "imports": [
-      "lib/urischeme",
+      "lib/sqlitedb",
       "mail/envelope",
       "mail/mailapi"
     ],
@@ -14686,10 +14710,6 @@
       "encoding/json",
       "errors",
       "fmt",
-      "modernc.org/sqlite",
-      "net/url",
-      "os",
-      "path/filepath",
       "slices",
       "strconv",
       "strings",
@@ -14703,6 +14723,7 @@
     ],
     "testExternal": [
       "maps",
+      "path/filepath",
       "testing"
     ]
   },
@@ -18883,7 +18904,7 @@
       "lib/idleprio",
       "lib/livedb",
       "lib/mediatype",
-      "lib/urischeme",
+      "lib/sqlitedb",
       "lib/xdg",
       "shell/service/fileindex",
       "shell/service/launcher"
@@ -18900,8 +18921,6 @@
       "io/fs",
       "log",
       "maps",
-      "modernc.org/sqlite",
-      "net/url",
       "os",
       "path/filepath",
       "runtime",
@@ -19307,7 +19326,7 @@
       "desktop/terminal",
       "desktop/thumbnail",
       "lib/dbusx",
-      "lib/livedb",
+      "lib/sqlitedb",
       "lib/xdg",
       "shell/service/launcher/conversation"
     ],
@@ -19319,7 +19338,6 @@
       "fmt",
       "image",
       "log",
-      "modernc.org/sqlite",
       "os",
       "os/exec",
       "path/filepath",
@@ -19621,6 +19639,7 @@
       "lib/mediatype",
       "lib/peercred",
       "lib/recentfiles",
+      "lib/sqlitedb",
       "lib/third_party/gomath",
       "lib/urischeme",
       "lib/wallclock",
@@ -20121,7 +20140,7 @@
       "lib/fdnotify",
       "lib/fileuri",
       "lib/intconv",
-      "lib/livedb",
+      "lib/sqlitedb",
       "lib/third_party/godbus",
       "lib/vardict",
       "lib/xdg",
@@ -20140,7 +20159,6 @@
       "image",
       "image/png",
       "log",
-      "modernc.org/sqlite",
       "os",
       "path/filepath",
       "slices",
@@ -20154,6 +20172,7 @@
       "desktop/fakeclock",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
+      "lib/livedb",
       "lib/logtest",
       "lib/shellbus/shellbustest",
       "lib/testhome",

@@ -23,6 +23,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -413,7 +414,7 @@ func withDatabaseCopy(ctx context.Context, path string, read func(*sql.DB) error
 			return err
 		}
 	}
-	db, err := sql.Open("sqlite", copied)
+	db, err := sql.Open(sqlitedb.Driver, copied)
 	if err != nil {
 		return err
 	}

@@ -293,9 +293,9 @@ func (s *Store) Addresses(ctx context.Context, terms string, limit int) ([]envel
 	var rows *sql.Rows
 	var err error
 	if term == "" {
-		rows, err = s.read.QueryContext(ctx, addressTopSQL, limit)
+		rows, err = s.db.Read.QueryContext(ctx, addressTopSQL, limit)
 	} else {
-		rows, err = s.read.QueryContext(ctx, addressFindSQL, runePrefix(term, prefixRunes), term, term+string(utf8.MaxRune), limit*maxAddressWords)
+		rows, err = s.db.Read.QueryContext(ctx, addressFindSQL, runePrefix(term, prefixRunes), term, term+string(utf8.MaxRune), limit*maxAddressWords)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)

@@ -27,10 +27,10 @@ func TestAStoreOpensAtTheLatestSchemaAndRefusesALaterOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	var version int
-	if err := s.write.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != len(migrations) {
+	if err := s.db.Write.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != len(migrations) {
 		t.Fatalf("schema version %d (%v), want %d", version, err, len(migrations))
 	}
-	if _, err := s.write.Exec(`PRAGMA user_version = 99`); err != nil {
+	if _, err := s.db.Write.Exec(`PRAGMA user_version = 99`); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
@@ -118,7 +118,7 @@ func TestASweepPagesThroughEveryDocumentOnce(t *testing.T) {
 	ctx := context.Background()
 	s := openStore(t)
 	const n = pageRows*2 + 7
-	if _, err := s.write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+	if _, err := s.db.Write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
 		INSERT INTO documents (kind, folder, name, mtime, size, bytes) SELECT ?, '/f' || (i % 13), 'n' || i, 0, 0, 0 FROM n`, n, Files); err != nil {
 		t.Fatal(err)
 	}
@@ -176,14 +176,14 @@ func TestEveryQueryUsesItsIndexAtAHomesSize(t *testing.T) {
 		t.Skip("seeding the index runs SQLite under the race detector for minutes, and the plans share no memory between goroutines; the test gate checks them")
 	}
 	s := openStore(t)
-	if _, err := s.write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+	if _, err := s.db.Write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
 		INSERT INTO documents (kind, folder, name, mtime, size, bytes) SELECT 1 + (i % 50 = 0), '/home/u/d' || (i % 997), 'f' || i || '.md', i, i, 20 FROM n`, planDocuments); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.write.Exec(`INSERT INTO document_text (rowid, body) SELECT id, 'invoice number ' || id || ' due' FROM documents`); err != nil {
+	if _, err := s.db.Write.Exec(`INSERT INTO document_text (rowid, body) SELECT id, 'invoice number ' || id || ' due' FROM documents`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.write.Exec(`ANALYZE`); err != nil {
+	if _, err := s.db.Write.Exec(`ANALYZE`); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -206,7 +206,7 @@ func TestEveryQueryUsesItsIndexAtAHomesSize(t *testing.T) {
 		{"search", searchSQL, []any{ParseQuery("invoice 12").match(), Files, 20}, []string{"SCAN document_text VIRTUAL TABLE INDEX", "SEARCH d USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"total trigger", `UPDATE totals SET bytes = bytes + 1 WHERE id = 1`, nil, []string{"SEARCH totals USING INTEGER PRIMARY KEY (rowid=?)"}},
 	} {
-		plan := queryPlan(t, s.write, tc.query, tc.args...)
+		plan := queryPlan(t, s.db.Write, tc.query, tc.args...)
 		t.Logf("%s:\n%s", tc.name, plan)
 		for _, want := range tc.want {
 			if !strings.Contains(plan, want) {

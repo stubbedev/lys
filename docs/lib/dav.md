@@ -72,7 +72,7 @@ id, err := engine.Create(ctx, content)
 | The application gives | For |
 | --- | --- |
 | `Remote` | The collection on the server: what changed since a token, fetch, find, create, replace, delete. `davsync` is the one for CalDAV and CardDAV |
-| `Store` | The records, in transactions. `itemsync/sqlstore` keeps them in the application's own SQLite database: `Schema` is a step of its migrations, and its `Index` is written in the same transaction as the items |
+| `Store` | The records, in transactions. `itemsync/sqlstore` keeps them in the application's own `sqlitedb`: `Schema` is a step of its migrations, and its `Index` is written in the same transaction as the items |
 | `Rules` | What items mean: whether two say the same, how two changes merge, and how a copy gets an identity of its own |
 
 - `Edit` takes what the user saw besides what they made of it. What the server

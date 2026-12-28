@@ -1,6 +1,7 @@
 package launcher
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -9,10 +10,8 @@ import (
 	"sync"
 	"time"
 
-	_ "modernc.org/sqlite" // the pure-Go sqlite driver
-
 	"github.com/stubbedev/lys/desktop/identity"
-	"github.com/stubbedev/lys/lib/livedb"
+	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -22,9 +21,9 @@ const day = 86_400
 // last use, in a sqlite file ($XDG_DATA_HOME/lys-shell/launcher.db)
 // whose schema an upgrade keeps.
 type History struct {
-	db *sql.DB
-	// release lets the database's files be opened again (livedb).
-	release  func()
+	// db is read through its writer too: a :memory: database is per
+	// connection, and writes are rare.
+	db       *sqlitedb.DB
 	deferred func() (*History, error)
 	// now stamps the launches Record counts and the moment Frecency
 	// weighs them at.
@@ -62,37 +61,22 @@ func OpenHistory(now func() time.Time) (*History, error) {
 // OpenHistoryAt opens a history database at an explicit path, its
 // launches stamped by now; tests use ":memory:".
 func OpenHistoryAt(path string, now func() time.Time) (*History, error) {
-	release := livedb.Hold(path)
-	db, err := openHistoryDB(path)
+	db, err := sqlitedb.Open(context.Background(), sqlitedb.Config{Path: path, Migrations: migrations})
 	if err != nil {
-		release()
-		return nil, fmt.Errorf("history database: %w", err)
+		return nil, fmt.Errorf("history: %w", err)
 	}
-	return &History{db: db, release: release, now: now}, nil
+	return &History{db: db, now: now}, nil
 }
 
-func openHistoryDB(path string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		return nil, err
-	}
-	// One connection: a :memory: database is per connection, and the
-	// launcher's writes are rare enough that serializing them is free.
-	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(`PRAGMA journal_mode = WAL;
-		PRAGMA synchronous = NORMAL;
-		CREATE TABLE IF NOT EXISTS history (
-			mode      TEXT NOT NULL,
-			entry     TEXT NOT NULL,
-			uses      INTEGER NOT NULL DEFAULT 1,
-			last_used INTEGER NOT NULL,
-			PRIMARY KEY (mode, entry)
-		);`); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
-	return db, nil
-}
+// migrations are the steps of the schema. The first is also run on the
+// files of before it had versions.
+var migrations = []sqlitedb.Migration{{Schema: `CREATE TABLE IF NOT EXISTS history (
+		mode      TEXT NOT NULL,
+		entry     TEXT NOT NULL,
+		uses      INTEGER NOT NULL DEFAULT 1,
+		last_used INTEGER NOT NULL,
+		PRIMARY KEY (mode, entry)
+	);`}}
 
 // DeferHistory is a history that opens through open on its first use, on the
 // goroutine that uses it, so whoever only holds it never touches the disk. A
@@ -104,7 +88,7 @@ func DeferHistory(open func() (*History, error), now func() time.Time) *History 
 // conn is the database, opened now when the history was deferred.
 func (h *History) conn() (*sql.DB, error) {
 	if h.deferred == nil {
-		return h.db, nil
+		return h.db.Write, nil
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -116,13 +100,12 @@ func (h *History) conn() (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("history database: %w", err)
 	}
-	return opened.db, nil
+	return opened.db.Write, nil
 }
 
 // Close releases the database; a deferred history no one used stays unopened.
 func (h *History) Close() error {
 	if h.deferred == nil {
-		defer h.release()
 		return h.db.Close()
 	}
 	h.mu.Lock()

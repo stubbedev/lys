@@ -9,12 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	_ "modernc.org/sqlite"
-
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/itemsync/itemsynctest"
+	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/lib/testbuild"
-	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // shown is an Index of what each item shows.
@@ -44,23 +42,19 @@ func (shown) Dropped(ctx context.Context, tx *sql.Tx, ids []itemsync.ID) error {
 	return nil
 }
 
-func database(t testing.TB) *sql.DB {
+func database(t testing.TB) *sqlitedb.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite", urischeme.AnyFile+filepath.Join(t.TempDir(), "sync.db")+"?_foreign_keys=1&_journal_mode=WAL&_synchronous=OFF&_txlock=immediate")
+	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{
+		Path: filepath.Join(t.TempDir(), "sync.db"), Migrations: []sqlitedb.Migration{{Schema: Schema}, {Schema: shownSchema}},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = db.Close() })
-	for _, q := range []string{Schema, shownSchema} {
-		if _, err := db.ExecContext(t.Context(), q); err != nil {
-			t.Fatal(err)
-		}
-	}
 	return db
 }
 
-func open(t testing.TB, db *sql.DB, name string, index Index) *Store {
+func open(t testing.TB, db *sqlitedb.DB, name string, index Index) *Store {
 	t.Helper()
 	s, err := Open(t.Context(), db, name, index)
 	if err != nil {
@@ -86,7 +80,7 @@ func TestTheStoreConforms(t *testing.T) {
 	}
 	for table, want := range map[string]int{"sync_collections": 1, "sync_items": 1, "sync_edits": 0} {
 		var n int
-		if err := db.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil || n != want {
+		if err := db.Read.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil || n != want {
 			t.Errorf("%s has %d rows once a collection is forgotten, %v; want %d", table, n, err, want)
 		}
 	}
@@ -103,7 +97,7 @@ func TestAnIndexChangesWithTheItemsOrNotAtAll(t *testing.T) {
 	made := []itemsync.Record{{ID: "a", Name: "a", Edit: &itemsync.Edit{Content: &c}}}
 	count := func() (n int) {
 		t.Helper()
-		if err := db.QueryRow(`SELECT (SELECT count(*) FROM shown) * 10 + (SELECT count(*) FROM sync_items)`).Scan(&n); err != nil {
+		if err := db.Read.QueryRow(`SELECT (SELECT count(*) FROM shown) * 10 + (SELECT count(*) FROM sync_items)`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -134,9 +128,9 @@ func TestNoOrderOfTwoChangesLosesOneInADatabase(t *testing.T) {
 	})
 }
 
-func plan(t *testing.T, db *sql.DB, query string, args ...any) string {
+func plan(t *testing.T, db *sqlitedb.DB, query string, args ...any) string {
 	t.Helper()
-	rows, err := db.QueryContext(t.Context(), `EXPLAIN QUERY PLAN `+query, args...)
+	rows, err := db.Read.QueryContext(t.Context(), `EXPLAIN QUERY PLAN `+query, args...)
 	if err != nil {
 		t.Fatalf("explain %s: %v", query, err)
 	}
@@ -171,7 +165,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 	if err := s.Update(t.Context(), func(tx itemsync.Tx) error { return tx.Write(t.Context(), records) }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(t.Context(), `ANALYZE`); err != nil {
+	if _, err := db.Write.ExecContext(t.Context(), `ANALYZE`); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {

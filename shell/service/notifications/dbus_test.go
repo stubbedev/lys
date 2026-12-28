@@ -90,7 +90,7 @@ func TestDismissTakesOneNotificationAndClearAll(t *testing.T) {
 
 func TestDismissReachesWhatIsOnlyOnDisk(t *testing.T) {
 	st, _ := openTestStore(t)
-	seedRows(t, st.db, notifypolicy.DefaultHistoryMemory+50, 1, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	seedRows(t, st.db.Write, notifypolicy.DefaultHistoryMemory+50, 1, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	svc := newStoredService(t, st)
 	client := serveToClient(t, dbustest.Start(t), svc)
 	oldest := pageAll(t, svc, notificationsipc.MaxPage)[svc.Count()-1].ID

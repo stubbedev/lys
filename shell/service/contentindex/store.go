@@ -6,29 +6,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
-	"os"
 	"path/filepath"
 
-	_ "modernc.org/sqlite" // the pure-Go sqlite driver, with FTS5
-
-	"github.com/stubbedev/lys/lib/livedb"
-	"github.com/stubbedev/lys/lib/urischeme"
+	"github.com/stubbedev/lys/lib/sqlitedb"
 )
 
 // The store's batches: the most rows one DELETE removes, so a large
 // sweep never holds the write lock for long, and the most a page of a
 // sweep reads.
 const (
-	dropBatch  = 500
-	pageRows   = 500
-	maxReaders = 4
+	dropBatch = 500
+	pageRows  = 500
 )
 
-// migrations are the schema's versions in order; a database is at the
-// version PRAGMA user_version names, and is brought up to the last.
-var migrations = []string{
-	`CREATE TABLE documents (
+// migrations are the steps of the schema.
+var migrations = []sqlitedb.Migration{
+	{Schema: `CREATE TABLE documents (
 		id INTEGER PRIMARY KEY,
 		kind INTEGER NOT NULL CHECK (kind IN (` + Files.literal() + `, ` + Shots.literal() + `)),
 		folder TEXT NOT NULL,
@@ -63,7 +56,7 @@ var migrations = []string{
 	BEGIN
 		UPDATE totals SET bytes = bytes - OLD.bytes WHERE id = 1;
 		DELETE FROM document_text WHERE rowid = OLD.id;
-	END;`,
+	END;`},
 }
 
 const (
@@ -95,92 +88,20 @@ const (
 // its text was read at and how many bytes of text it holds, and that
 // text in an FTS5 table. It writes through one connection and reads
 // through a few.
-type Store struct {
-	write, read *sql.DB
-	// release lets the database's files be opened again (livedb).
-	release func()
-}
-
-func dsn(path, key, value string) string {
-	q := url.Values{}
-	q.Set("_busy_timeout", "5000")
-	q.Set("_journal_mode", "WAL")
-	q.Set("_synchronous", "NORMAL")
-	q.Set(key, value)
-	return urischeme.AnyFile + path + "?" + q.Encode()
-}
+type Store struct{ db *sqlitedb.DB }
 
 // OpenStore opens the index at path, creating it or bringing its schema
 // up to date.
 func OpenStore(path string) (*Store, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("content index %s: create its directory: %w", path, err)
-	}
-	release := livedb.Hold(path)
-	s, err := openDB(path)
+	db, err := sqlitedb.Open(context.Background(), sqlitedb.Config{Path: path, Migrations: migrations})
 	if err != nil {
-		release()
-		return nil, fmt.Errorf("content index %s: %w", path, err)
+		return nil, fmt.Errorf("content index: %w", err)
 	}
-	s.release = release
-	return s, nil
+	return &Store{db: db}, nil
 }
 
-func openDB(path string) (*Store, error) {
-	write, err := sql.Open("sqlite", dsn(path, "_txlock", "immediate"))
-	if err != nil {
-		return nil, fmt.Errorf("open: %w", err)
-	}
-	write.SetMaxOpenConns(1)
-	if err := migrate(write); err != nil {
-		_ = write.Close()
-		return nil, err
-	}
-	read, err := sql.Open("sqlite", dsn(path, "_query_only", "1"))
-	if err != nil {
-		_ = write.Close()
-		return nil, fmt.Errorf("open for reading: %w", err)
-	}
-	read.SetMaxOpenConns(maxReaders)
-	return &Store{write: write, read: read}, nil
-}
-
-// Close closes both connections.
-func (s *Store) Close() error {
-	defer s.release()
-	return errors.Join(s.read.Close(), s.write.Close())
-}
-
-func migrate(db *sql.DB) error {
-	var version int
-	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
-		return fmt.Errorf("read the schema version: %w", err)
-	}
-	if version > len(migrations) {
-		return fmt.Errorf("the schema is at version %d, past the %d this lys-shell knows", version, len(migrations))
-	}
-	for v := version; v < len(migrations); v++ {
-		if err := migrateTo(db, v); err != nil {
-			return fmt.Errorf("migrate to schema version %d: %w", v+1, err)
-		}
-	}
-	return nil
-}
-
-func migrateTo(db *sql.DB, v int) error {
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(migrations[v]); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, v+1)); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
+// Close closes the index.
+func (s *Store) Close() error { return s.db.Close() }
 
 // Doc is a document the index holds: where it is, and the
 // modification time and size its text was read at.
@@ -205,7 +126,7 @@ type Stamp struct {
 // text: what it held before is replaced. Empty text keeps it as read,
 // so it is not read again until it changes.
 func (s *Store) Put(ctx context.Context, kind Kind, folder, name string, stamp Stamp, text string) error {
-	return s.inTx(ctx, "keep "+filepath.Join(folder, name), func(tx *sql.Tx) error {
+	return s.db.InTx(ctx, "keep "+filepath.Join(folder, name), func(tx *sql.Tx) error {
 		var id int64
 		if err := tx.QueryRowContext(ctx, putSQL, kind, folder, name, stamp.Mtime, stamp.Size, len(text)).Scan(&id); err != nil {
 			return err
@@ -221,25 +142,10 @@ func (s *Store) Put(ctx context.Context, kind Kind, folder, name string, stamp S
 	})
 }
 
-func (s *Store) inTx(ctx context.Context, what string, do func(*sql.Tx) error) error {
-	tx, err := s.write.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("%s: %w", what, err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := do(tx); err != nil {
-		return fmt.Errorf("%s: %w", what, err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("%s: %w", what, err)
-	}
-	return nil
-}
-
 // Total is how many bytes of text the index holds.
 func (s *Store) Total(ctx context.Context) (int64, error) {
 	var total int64
-	if err := s.read.QueryRowContext(ctx, totalSQL).Scan(&total); err != nil {
+	if err := s.db.Read.QueryRowContext(ctx, totalSQL).Scan(&total); err != nil {
 		return 0, fmt.Errorf("the content index's size: %w", err)
 	}
 	return total, nil
@@ -275,7 +181,7 @@ func (s *Store) HasTree(ctx context.Context, kind Kind, dir string) (bool, error
 		args []any
 	}{{inFolderSQL, []any{kind, filepath.Clean(dir)}}, {underSQL, []any{kind, lo, hi}}} {
 		var one int
-		switch err := s.read.QueryRowContext(ctx, q.sql, q.args...).Scan(&one); {
+		switch err := s.db.Read.QueryRowContext(ctx, q.sql, q.args...).Scan(&one); {
 		case err == nil:
 			return true, nil
 		case !errors.Is(err, sql.ErrNoRows):
@@ -306,7 +212,7 @@ func (s *Store) Page(ctx context.Context, kind Kind, folder, name string) ([]Doc
 }
 
 func (s *Store) docs(ctx context.Context, query string, args ...any) ([]Doc, error) {
-	rows, err := s.read.QueryContext(ctx, query, args...)
+	rows, err := s.db.Read.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +237,7 @@ func (s *Store) Drop(ctx context.Context, ids []int64) error {
 		if err != nil {
 			return fmt.Errorf("forget %d documents: %w", len(batch), err)
 		}
-		if _, err := s.write.ExecContext(ctx, dropSQL, string(list)); err != nil {
+		if _, err := s.db.Write.ExecContext(ctx, dropSQL, string(list)); err != nil {
 			return fmt.Errorf("forget %d documents: %w", len(batch), err)
 		}
 	}
@@ -353,7 +259,7 @@ func (s *Store) DropTree(ctx context.Context, kind Kind, dir string) error {
 // dropAll runs a batched DELETE until it removes nothing.
 func (s *Store) dropAll(ctx context.Context, query string, args ...any) error {
 	for {
-		res, err := s.write.ExecContext(ctx, query, append(args, dropBatch)...)
+		res, err := s.db.Write.ExecContext(ctx, query, append(args, dropBatch)...)
 		if err != nil {
 			return err
 		}
@@ -375,7 +281,7 @@ func (s *Store) Search(ctx context.Context, kind Kind, q Query, limit int) ([]Hi
 	if q.Empty() {
 		return nil, nil
 	}
-	rows, err := s.read.QueryContext(ctx, searchSQL, q.match(), kind, limit)
+	rows, err := s.db.Read.QueryContext(ctx, searchSQL, q.match(), kind, limit)
 	if err != nil {
 		return nil, fmt.Errorf("search the content index for %q: %w", q.match(), err)
 	}
@@ -398,7 +304,7 @@ func (s *Store) Search(ctx context.Context, kind Kind, q Query, limit int) ([]Hi
 // Text is the text the index holds of the document id, "" for none.
 func (s *Store) Text(ctx context.Context, id int64) (string, error) {
 	var text string
-	switch err := s.read.QueryRowContext(ctx, textSQL, id).Scan(&text); {
+	switch err := s.db.Read.QueryRowContext(ctx, textSQL, id).Scan(&text); {
 	case errors.Is(err, sql.ErrNoRows):
 		return "", nil
 	case err != nil:

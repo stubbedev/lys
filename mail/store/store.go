@@ -7,16 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
-
-	"github.com/stubbedev/lys/lib/urischeme"
+	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -24,7 +19,6 @@ import (
 const (
 	writeBatch = 1000
 	maxRefs    = 64
-	maxReaders = 4
 )
 
 var (
@@ -100,104 +94,26 @@ const (
 		WHERE m.message_id = ? AND f.account = ? ORDER BY m.id LIMIT ?`
 )
 
-const Driver = "sqlite"
+type Store struct{ db *sqlitedb.DB }
 
-type Store struct {
-	write, read *sql.DB
-	path        string
-}
-
-func dsn(path, key, value string) string {
-	q := url.Values{}
-	q.Set("_busy_timeout", "5000")
-	q.Set("_foreign_keys", "1")
-	q.Set("_journal_mode", "WAL")
-	q.Set("_synchronous", "NORMAL")
-	q.Set(key, value)
-	return urischeme.AnyFile + path + "?" + q.Encode()
-}
-
-func writerDSN(path string) string { return dsn(path, "_txlock", "immediate") }
-
-func readerDSN(path string) string { return dsn(path, "_query_only", "1") }
-
-func Open(path string) (*Store, error) { return OpenDriver(Driver, path) }
+func Open(path string) (*Store, error) { return OpenDriver(sqlitedb.Driver, path) }
 
 func OpenDriver(driver, path string) (*Store, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("mail store %s: create its directory: %w", path, err)
-	}
-	write, err := sql.Open(driver, writerDSN(path))
+	db, err := sqlitedb.Open(context.Background(), sqlitedb.Config{Path: path, Migrations: migrations, Driver: driver})
 	if err != nil {
-		return nil, fmt.Errorf("mail store %s: open: %w", path, err)
+		return nil, fmt.Errorf("mail store: %w", err)
 	}
-	write.SetMaxOpenConns(1)
-	if err := migrate(write); err != nil {
-		_ = write.Close()
-		return nil, fmt.Errorf("mail store %s: %w", path, err)
-	}
-	read, err := sql.Open(driver, readerDSN(path))
-	if err != nil {
-		_ = write.Close()
-		return nil, fmt.Errorf("mail store %s: open for reading: %w", path, err)
-	}
-	read.SetMaxOpenConns(maxReaders)
-	return &Store{write: write, read: read, path: path}, nil
+	return &Store{db: db}, nil
 }
 
-func (s *Store) Close() error {
-	return errors.Join(s.read.Close(), s.write.Close())
-}
-
-func migrate(db *sql.DB) error {
-	var version int
-	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
-		return fmt.Errorf("read the schema version: %w", err)
-	}
-	if version > len(migrations) {
-		return fmt.Errorf("the schema is at version %d, past the %d this lys-mail knows", version, len(migrations))
-	}
-	for v := version; v < len(migrations); v++ {
-		tx, err := db.Begin()
-		if err != nil {
-			return fmt.Errorf("migrate to schema version %d: %w", v+1, err)
-		}
-		if err := migrations[v].apply(tx); err != nil {
-			_ = tx.Rollback()
-			return fmt.Errorf("migrate to schema version %d: %w", v+1, err)
-		}
-		if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, v+1)); err != nil {
-			_ = tx.Rollback()
-			return fmt.Errorf("migrate to schema version %d: %w", v+1, err)
-		}
-		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("migrate to schema version %d: %w", v+1, err)
-		}
-	}
-	return nil
-}
-
-func (s *Store) inTx(ctx context.Context, what string, do func(*sql.Tx) error) error {
-	tx, err := s.write.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("%s: %w", what, err)
-	}
-	if err := do(tx); err != nil {
-		_ = tx.Rollback()
-		return fmt.Errorf("%s: %w", what, err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("%s: %w", what, err)
-	}
-	return nil
-}
+func (s *Store) Close() error { return s.db.Close() }
 
 func (s *Store) EnsureAccount(ctx context.Context, name string) (AccountID, error) {
-	if _, err := s.write.ExecContext(ctx, accountAddSQL, name); err != nil {
+	if _, err := s.db.Write.ExecContext(ctx, accountAddSQL, name); err != nil {
 		return 0, fmt.Errorf("store account %q: %w", name, err)
 	}
 	var id AccountID
-	if err := s.write.QueryRowContext(ctx, accountByNameSQL, name).Scan(&id); err != nil {
+	if err := s.db.Write.QueryRowContext(ctx, accountByNameSQL, name).Scan(&id); err != nil {
 		return 0, fmt.Errorf("store account %q: %w", name, err)
 	}
 	return id, nil
@@ -209,7 +125,7 @@ type Account struct {
 }
 
 func (s *Store) Accounts(ctx context.Context) ([]Account, error) {
-	rows, err := s.read.QueryContext(ctx, accountsSQL)
+	rows, err := s.db.Read.QueryContext(ctx, accountsSQL)
 	if err != nil {
 		return nil, fmt.Errorf("list accounts: %w", err)
 	}
@@ -230,7 +146,7 @@ func (s *Store) Accounts(ctx context.Context) ([]Account, error) {
 
 func (s *Store) DropAccount(ctx context.Context, name string) error {
 	var id AccountID
-	switch err := s.read.QueryRowContext(ctx, accountByNameSQL, name).Scan(&id); {
+	switch err := s.db.Read.QueryRowContext(ctx, accountByNameSQL, name).Scan(&id); {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil
 	case err != nil:
@@ -245,7 +161,7 @@ func (s *Store) DropAccount(ctx context.Context, name string) error {
 			return fmt.Errorf("drop account %q: %w", name, err)
 		}
 	}
-	return s.inTx(ctx, fmt.Sprintf("drop account %q", name), func(tx *sql.Tx) error {
+	return s.db.InTx(ctx, fmt.Sprintf("drop account %q", name), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, accountDropSQL, id)
 		return err
 	})
@@ -257,7 +173,7 @@ func (s *Store) UpsertFolders(ctx context.Context, account AccountID, boxes []Ma
 	if err != nil {
 		return fmt.Errorf("%s: %w", what, err)
 	}
-	if _, err := s.write.ExecContext(ctx, foldersUpsertSQL, account, list); err != nil {
+	if _, err := s.db.Write.ExecContext(ctx, foldersUpsertSQL, account, list); err != nil {
 		return fmt.Errorf("%s: %w", what, err)
 	}
 	return nil
@@ -279,7 +195,7 @@ func scanFolder(row interface{ Scan(...any) error }) (Folder, error) {
 }
 
 func (s *Store) Folders(ctx context.Context, account AccountID) ([]Folder, error) {
-	rows, err := s.read.QueryContext(ctx, foldersSQL, account)
+	rows, err := s.db.Read.QueryContext(ctx, foldersSQL, account)
 	if err != nil {
 		return nil, fmt.Errorf("list folders of account %d: %w", account, err)
 	}
@@ -299,7 +215,7 @@ func (s *Store) Folders(ctx context.Context, account AccountID) ([]Folder, error
 }
 
 func (s *Store) FolderByName(ctx context.Context, account AccountID, name string) (Folder, error) {
-	f, err := scanFolder(s.read.QueryRowContext(ctx, folderByNameSQL, account, name))
+	f, err := scanFolder(s.db.Read.QueryRowContext(ctx, folderByNameSQL, account, name))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Folder{}, fmt.Errorf("folder %q of account %d: %w", name, account, ErrNotFound)
 	}
@@ -311,7 +227,7 @@ func (s *Store) FolderByName(ctx context.Context, account AccountID, name string
 
 func (s *Store) FoldersListed(ctx context.Context, account AccountID) (bool, error) {
 	var one int
-	err := s.read.QueryRowContext(ctx, foldersListedSQL, account).Scan(&one)
+	err := s.db.Read.QueryRowContext(ctx, foldersListedSQL, account).Scan(&one)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return false, nil
@@ -323,7 +239,7 @@ func (s *Store) FoldersListed(ctx context.Context, account AccountID) (bool, err
 }
 
 func (s *Store) Folder(ctx context.Context, id FolderID) (Folder, error) {
-	f, err := scanFolder(s.read.QueryRowContext(ctx, folderByIDSQL, id))
+	f, err := scanFolder(s.db.Read.QueryRowContext(ctx, folderByIDSQL, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Folder{}, fmt.Errorf("folder %d: %w", id, ErrNotFound)
 	}
@@ -334,7 +250,7 @@ func (s *Store) Folder(ctx context.Context, id FolderID) (Folder, error) {
 }
 
 func (s *Store) SetFolderState(ctx context.Context, id FolderID, st FolderState) error {
-	if _, err := s.write.ExecContext(ctx, folderStateSQL, st.UIDValidity, uint32(st.UIDNext), st.HighestModSeq, id); err != nil {
+	if _, err := s.db.Write.ExecContext(ctx, folderStateSQL, st.UIDValidity, uint32(st.UIDNext), st.HighestModSeq, id); err != nil {
 		return fmt.Errorf("store the state of folder %d: %w", id, err)
 	}
 	return nil
@@ -343,7 +259,7 @@ func (s *Store) SetFolderState(ctx context.Context, id FolderID, st FolderState)
 func (s *Store) clearFolder(ctx context.Context, id FolderID) error {
 	for {
 		var n int64
-		err := s.inTx(ctx, fmt.Sprintf("clear folder %d", id), func(tx *sql.Tx) error {
+		err := s.db.InTx(ctx, fmt.Sprintf("clear folder %d", id), func(tx *sql.Tx) error {
 			res, err := tx.ExecContext(ctx, folderMessagesSQL, id, writeBatch)
 			if err != nil {
 				return err
@@ -371,7 +287,7 @@ func (s *Store) DropFolder(ctx context.Context, id FolderID) error {
 	if err := s.clearFolder(ctx, id); err != nil {
 		return err
 	}
-	return s.inTx(ctx, fmt.Sprintf("drop folder %d", id), func(tx *sql.Tx) error {
+	return s.db.InTx(ctx, fmt.Sprintf("drop folder %d", id), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, folderDropSQL, id)
 		return err
 	})
@@ -464,7 +380,7 @@ func (s *Store) AddMessages(ctx context.Context, folder FolderID, msgs []NewMess
 		uids[i] = m.UID
 	}
 	ids := make([]MessageID, len(msgs))
-	err = s.inTx(ctx, fmt.Sprintf("store %d messages in folder %q", len(msgs), f.Name), func(sqlTx *sql.Tx) error {
+	err = s.db.InTx(ctx, fmt.Sprintf("store %d messages in folder %q", len(msgs), f.Name), func(sqlTx *sql.Tx) error {
 		tx := newStatements(sqlTx)
 		stored, err := idsByUID(ctx, tx, folder, uids)
 		if err != nil {
@@ -533,7 +449,7 @@ func latestFlags(updates []FlagUpdate) []FlagUpdate {
 }
 
 func (s *Store) SetFlags(ctx context.Context, folder FolderID, updates []FlagUpdate) error {
-	return setFlags(ctx, s.write, folder, updates)
+	return setFlags(ctx, s.db.Write, folder, updates)
 }
 
 func setFlags(ctx context.Context, db execer, folder FolderID, updates []FlagUpdate) error {
@@ -555,7 +471,7 @@ func (s *Store) ChangeFlags(ctx context.Context, ids []MessageID, flag Flags, se
 	if err != nil {
 		return fmt.Errorf("change flags %b of messages %v: %w", flag, ids, err)
 	}
-	if _, err := s.write.ExecContext(ctx, flagsChangeSQL, uint8(flag&flagsMask), uint8(Flags(0).With(flag, set)&flagsMask), list); err != nil {
+	if _, err := s.db.Write.ExecContext(ctx, flagsChangeSQL, uint8(flag&flagsMask), uint8(Flags(0).With(flag, set)&flagsMask), list); err != nil {
 		return fmt.Errorf("change flags %b of messages %v: %w", flag, ids, err)
 	}
 	return nil
@@ -563,7 +479,7 @@ func (s *Store) ChangeFlags(ctx context.Context, ids []MessageID, flag Flags, se
 
 func (s *Store) Pending(ctx context.Context, account AccountID) ([]Pending, error) {
 	what := fmt.Sprintf("the flag changes of account %d the server has yet to hear", account)
-	rows, err := s.read.QueryContext(ctx, pendingSQL, account)
+	rows, err := s.db.Read.QueryContext(ctx, pendingSQL, account)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
@@ -591,7 +507,7 @@ func (s *Store) Pushed(ctx context.Context, done []Pending) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", what, err)
 	}
-	if _, err := s.write.ExecContext(ctx, flagsPushedSQL, list); err != nil {
+	if _, err := s.db.Write.ExecContext(ctx, flagsPushedSQL, list); err != nil {
 		return fmt.Errorf("%s: %w", what, err)
 	}
 	return nil
@@ -604,7 +520,7 @@ func (s *Store) RemoveUIDs(ctx context.Context, folder FolderID, uids []UID) err
 		if err != nil {
 			return fmt.Errorf("%s: %w", what, err)
 		}
-		if _, err := s.write.ExecContext(ctx, messagesDropSQL, folder, list); err != nil {
+		if _, err := s.db.Write.ExecContext(ctx, messagesDropSQL, folder, list); err != nil {
 			return fmt.Errorf("%s: %w", what, err)
 		}
 	}
@@ -620,7 +536,7 @@ func (s *Store) UIDsWithin(ctx context.Context, folder FolderID, spans []UIDSpan
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
-	rows, err := s.read.QueryContext(ctx, uidsWithinSQL, folder, list)
+	rows, err := s.db.Read.QueryContext(ctx, uidsWithinSQL, folder, list)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
@@ -641,13 +557,13 @@ func (s *Store) UIDsWithin(ctx context.Context, folder FolderID, spans []UIDSpan
 
 func (s *Store) UIDBounds(ctx context.Context, folder FolderID) (UIDSpan, bool, error) {
 	var lo, hi uint32
-	switch err := s.read.QueryRowContext(ctx, uidMinSQL, folder).Scan(&lo); {
+	switch err := s.db.Read.QueryRowContext(ctx, uidMinSQL, folder).Scan(&lo); {
 	case errors.Is(err, sql.ErrNoRows):
 		return UIDSpan{}, false, nil
 	case err != nil:
 		return UIDSpan{}, false, fmt.Errorf("the lowest uid of folder %d: %w", folder, err)
 	}
-	if err := s.read.QueryRowContext(ctx, uidMaxSQL, folder).Scan(&hi); err != nil {
+	if err := s.db.Read.QueryRowContext(ctx, uidMaxSQL, folder).Scan(&hi); err != nil {
 		return UIDSpan{}, false, fmt.Errorf("the highest uid of folder %d: %w", folder, err)
 	}
 	return UIDSpan{Low: UID(lo), High: UID(hi)}, true, nil
@@ -670,7 +586,7 @@ func scanSummaries(rows *sql.Rows) ([]Summary, error) {
 }
 
 func (s *Store) summaries(ctx context.Context, what, query string, args ...any) ([]Summary, error) {
-	rows, err := s.read.QueryContext(ctx, query, args...)
+	rows, err := s.db.Read.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
@@ -782,7 +698,7 @@ func (s *Store) Message(ctx context.Context, id MessageID) (Message, error) {
 	var flags uint8
 	var uid uint32
 	var recipients string
-	err := s.read.QueryRowContext(ctx, messageSQL, id).Scan(&m.ID, &m.Thread, &date, &m.AccountName, &m.FolderName, &m.From.Name, &m.From.Addr,
+	err := s.db.Read.QueryRowContext(ctx, messageSQL, id).Scan(&m.ID, &m.Thread, &date, &m.AccountName, &m.FolderName, &m.From.Name, &m.From.Addr,
 		&m.Subject, &m.Snippet, &flags, &m.Attachments, &m.Account, &m.Folder, &uid, &m.MessageID, &m.InReplyTo,
 		&m.Size, &recipients)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -800,7 +716,7 @@ func (s *Store) Message(ctx context.Context, id MessageID) (Message, error) {
 
 func (s *Store) ByMessageID(ctx context.Context, messageID string) (MessageID, error) {
 	var id MessageID
-	err := s.read.QueryRowContext(ctx, byMessageIDSQL, messageID).Scan(&id)
+	err := s.db.Read.QueryRowContext(ctx, byMessageIDSQL, messageID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("message <%s>: %w", messageID, ErrNotFound)
 	}
@@ -811,7 +727,7 @@ func (s *Store) ByMessageID(ctx context.Context, messageID string) (MessageID, e
 }
 
 func (s *Store) locations(ctx context.Context, what string, capacity int, query string, args ...any) ([]Location, error) {
-	rows, err := s.read.QueryContext(ctx, query, args...)
+	rows, err := s.db.Read.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
@@ -889,7 +805,7 @@ func (s *Store) Merged(ctx context.Context, folders []FolderID, f Filter, after 
 }
 
 func (s *Store) IDsByUID(ctx context.Context, folder FolderID, uids []UID) (map[UID]MessageID, error) {
-	return idsByUID(ctx, s.read, folder, uids)
+	return idsByUID(ctx, s.db.Read, folder, uids)
 }
 
 func idsByUID(ctx context.Context, db queryer, folder FolderID, uids []UID) (map[UID]MessageID, error) {

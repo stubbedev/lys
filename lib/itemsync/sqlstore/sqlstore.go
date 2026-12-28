@@ -7,11 +7,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/stubbedev/lys/lib/itemsync"
+	"github.com/stubbedev/lys/lib/sqlitedb"
 )
 
 // Schema makes the tables, all of which begin with sync_. It is one step
@@ -91,22 +91,22 @@ type Index interface {
 
 // Store is an itemsync.Store in a database.
 type Store struct {
-	db         *sql.DB
+	db         *sqlitedb.DB
 	collection int64
 	name       string
 	index      Index
 }
 
 // Open is the store of the collection called name, which it adds when
-// there is none. db has the Schema, enforces foreign keys, and allows one
-// writer. For a change to survive a power cut as well as a crash it
-// commits with synchronous=FULL.
-func Open(ctx context.Context, db *sql.DB, name string, index Index) (*Store, error) {
-	if _, err := db.ExecContext(ctx, collectionAddSQL, name); err != nil {
+// there is none. db has the Schema. For a change made offline to survive
+// what the program and the machine may do it is opened to survive
+// sqlitedb.PowerCut.
+func Open(ctx context.Context, db *sqlitedb.DB, name string, index Index) (*Store, error) {
+	if _, err := db.Write.ExecContext(ctx, collectionAddSQL, name); err != nil {
 		return nil, fmt.Errorf("add the collection %q: %w", name, err)
 	}
 	s := &Store{db: db, name: name, index: index}
-	if err := db.QueryRowContext(ctx, collectionByNameSQL, name).Scan(&s.collection); err != nil {
+	if err := db.Write.QueryRowContext(ctx, collectionByNameSQL, name).Scan(&s.collection); err != nil {
 		return nil, fmt.Errorf("open the collection %q: %w", name, err)
 	}
 	return s, nil
@@ -114,8 +114,8 @@ func Open(ctx context.Context, db *sql.DB, name string, index Index) (*Store, er
 
 // Forget removes the collection called name with its records from db. The
 // owner of an Index clears that.
-func Forget(ctx context.Context, db *sql.DB, name string) error {
-	if _, err := db.ExecContext(ctx, collectionDropSQL, name); err != nil {
+func Forget(ctx context.Context, db *sqlitedb.DB, name string) error {
+	if _, err := db.Write.ExecContext(ctx, collectionDropSQL, name); err != nil {
 		return fmt.Errorf("forget the collection %q: %w", name, err)
 	}
 	return nil
@@ -123,17 +123,7 @@ func Forget(ctx context.Context, db *sql.DB, name string) error {
 
 // Update implements itemsync.Store.
 func (s *Store) Update(ctx context.Context, do func(itemsync.Tx) error) error {
-	inner, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("the collection %q: %w", s.name, err)
-	}
-	if err := do(&tx{Tx: inner, s: s}); err != nil {
-		return errors.Join(err, inner.Rollback())
-	}
-	if err := inner.Commit(); err != nil {
-		return fmt.Errorf("the collection %q: %w", s.name, err)
-	}
-	return nil
+	return s.db.InTx(ctx, fmt.Sprintf("the collection %q", s.name), func(inner *sql.Tx) error { return do(&tx{Tx: inner, s: s}) })
 }
 
 // tx implements itemsync.Tx.

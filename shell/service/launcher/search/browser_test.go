@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -32,7 +33,7 @@ INSERT INTO moz_bookmarks (id, type, parent, guid) VALUES (1, 2, 0, 'root_______
 
 func openFixture(t *testing.T, path, schema string) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite", path)
+	db, err := sql.Open(sqlitedb.Driver, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +126,7 @@ func TestReadsADatabaseARunningBrowserHoldsLocked(t *testing.T) {
 	addPlace(t, db, 1, "https://in-the-wal.example/", "In the WAL", 5)
 	addBookmark(t, db, 1, "In the WAL")
 
-	live, err := sql.Open("sqlite", urischeme.AnyFile+filepath.Join(root, "locked.default", "places.sqlite")+"?mode=ro")
+	live, err := sql.Open(sqlitedb.Driver, urischeme.AnyFile+filepath.Join(root, "locked.default", "places.sqlite")+"?mode=ro")
 	if err != nil {
 		t.Fatal(err)
 	}

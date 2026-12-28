@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/livedb"
+	"github.com/stubbedev/lys/lib/sqlitedb"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -86,7 +87,7 @@ func TestStoreRoundTrip(t *testing.T) {
 	// The hints column holds the typed hints only: no inline pixels, no
 	// hint nothing reads.
 	var column string
-	if err := st.db.QueryRow(`SELECT hints FROM notifications WHERE id = ?`, id).Scan(&column); err != nil {
+	if err := st.db.Write.QueryRow(`SELECT hints FROM notifications WHERE id = ?`, id).Scan(&column); err != nil {
 		t.Fatal(err)
 	}
 	if want := `{"desktop-entry":{"signature":"s","value":"org.mail"},"resident":{"signature":"b","value":true},"urgency":{"signature":"y","value":2}}`; column != want {
@@ -117,7 +118,7 @@ func TestStoreFollowsAnExpiryRacingTheArrival(t *testing.T) {
 	st, _ := openTestStore(t)
 	svc := newStoredService(t, st)
 	for range 20 {
-		conn, err := st.db.Conn(t.Context())
+		conn, err := st.db.Write.Conn(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,7 +144,7 @@ func TestStoreFollowsAnExpiryRacingTheArrival(t *testing.T) {
 
 func TestStoreReadsSignedHintsNullColumnsAndTheImagePath(t *testing.T) {
 	st, _ := openTestStore(t)
-	_, err := st.db.Exec(`INSERT INTO notifications
+	_, err := st.db.Write.Exec(`INSERT INTO notifications
 		(id, app_name, replaces_id, app_icon, summary, body, actions, hints, expire_timeout, timestamp, image_path)
 		VALUES (572, 'Gmail', NULL, NULL, 'New mail', NULL, '["default","Open"]',
 		'{"urgency":{"signature":"y","value":2},"desktop-entry":{"signature":"s","value":"gmail"},"sender-pid":{"signature":"x","value":1234},"suppress-sound":{"signature":"b","value":false}}',
@@ -170,7 +171,7 @@ func TestStoreReadsSignedHintsNullColumnsAndTheImagePath(t *testing.T) {
 	}
 
 	// A broken hints column keeps the row, without hints.
-	if _, err := st.db.Exec(`UPDATE notifications SET hints = 'not json' WHERE id = 572`); err != nil {
+	if _, err := st.db.Write.Exec(`UPDATE notifications SET hints = 'not json' WHERE id = 572`); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := st.Page(nil, notificationsipc.MaxPage); err != nil || len(got) != 1 || got[0].Urgency != fdnotify.UrgencyNormal {
@@ -369,7 +370,7 @@ func TestMemoryOnlyHistoryIsBounded(t *testing.T) {
 func TestPagesStoredEntriesWithTiesAcrossTheBoundary(t *testing.T) {
 	st, _ := openTestStore(t)
 	const rows = 1200
-	seedRows(t, st.db, rows, 7, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	seedRows(t, st.db.Write, rows, 7, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	svc := newStoredService(t, st)
 	if svc.Count() != rows {
 		t.Fatalf("count = %d", svc.Count())
@@ -397,8 +398,8 @@ func TestPageRefusesABadSize(t *testing.T) {
 // index. A regression to a table scan or a temp sort fails here.
 func TestHotQueriesUseTheirIndexes(t *testing.T) {
 	st, _ := openTestStore(t)
-	seedRows(t, st.db, 2000, 1, time.Now())
-	if _, err := st.db.Exec(`ANALYZE`); err != nil {
+	seedRows(t, st.db.Write, 2000, 1, time.Now())
+	if _, err := st.db.Write.Exec(`ANALYZE`); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -414,7 +415,7 @@ func TestHotQueriesUseTheirIndexes(t *testing.T) {
 		{"find", findSQL, []any{1}, []string{"SEARCH notifications USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"remove", removeSQL, []any{"[1, 2]"}, []string{"SEARCH notifications USING INTEGER PRIMARY KEY (rowid=?)"}},
 	} {
-		plan := queryPlan(t, st.db, tc.query, tc.args...)
+		plan := queryPlan(t, st.db.Write, tc.query, tc.args...)
 		t.Logf("%s:\n%s", tc.name, plan)
 		for _, want := range tc.want {
 			if !strings.Contains(plan, want) {
@@ -473,7 +474,7 @@ const oldSchema = `CREATE TABLE notifications (
 
 func TestOpenMigratesTheOldSchema(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notifications.db")
-	db, err := sql.Open("sqlite", path)
+	db, err := sql.Open(sqlitedb.Driver, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -492,7 +493,7 @@ func TestOpenMigratesTheOldSchema(t *testing.T) {
 			t.Fatalf("opening the old schema: %v", err)
 		}
 		var names []string
-		rows, err := st.db.Query(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'notifications' ORDER BY name`)
+		rows, err := st.db.Write.Query(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'notifications' ORDER BY name`)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -507,7 +508,7 @@ func TestOpenMigratesTheOldSchema(t *testing.T) {
 		if !slices.Equal(names, []string{"notifications_expiry", "notifications_newest"}) {
 			t.Errorf("indexes = %v", names)
 		}
-		if plan := queryPlan(t, st.db, olderSQL, int64(1), uint32(1), 50); !strings.Contains(plan, "notifications_newest") {
+		if plan := queryPlan(t, st.db.Write, olderSQL, int64(1), uint32(1), 50); !strings.Contains(plan, "notifications_newest") {
 			t.Errorf("the migrated file does not page by the index:\n%s", plan)
 		}
 		got := stored(t, st)
@@ -551,7 +552,7 @@ func (r fakeResult) RowsAffected() (int64, error) { return int64(r), nil }
 func TestRetentionDropsTheOldest(t *testing.T) {
 	st, _ := openTestStore(t)
 	const rows = notifypolicy.MinHistoryStored + 1234
-	seedRows(t, st.db, rows, 2, fakeclock.New().Now().Add(-time.Hour))
+	seedRows(t, st.db.Write, rows, 2, fakeclock.New().Now().Add(-time.Hour))
 	svc := newStoredService(t, st)
 	if svc.Count() != notifypolicy.DefaultHistoryStored && svc.Count() != rows {
 		t.Fatalf("count = %d", svc.Count())
@@ -886,7 +887,7 @@ func TestStorePathFollowsTheDataDirectory(t *testing.T) {
 // statement, reports each stored one once, and touches nothing else.
 func TestStoreRemoveReportsWhatWasStored(t *testing.T) {
 	st, _ := openTestStore(t)
-	seedRows(t, st.db, 60, 1, time.Now())
+	seedRows(t, st.db.Write, 60, 1, time.Now())
 
 	const sqliteVariableLimit = 32766
 	ids := []uint32{5, 5}

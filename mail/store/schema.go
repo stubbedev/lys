@@ -1,17 +1,9 @@
 package store
 
-import (
-	"context"
-	"database/sql"
-)
+import "github.com/stubbedev/lys/lib/sqlitedb"
 
-type migration struct {
-	schema string
-	fill   func(ctx context.Context, tx *sql.Tx) error
-}
-
-var migrations = []migration{
-	{schema: `CREATE TABLE accounts (
+var migrations = []sqlitedb.Migration{
+	{Schema: `CREATE TABLE accounts (
 		id INTEGER PRIMARY KEY,
 		name TEXT NOT NULL
 	) STRICT;
@@ -90,9 +82,9 @@ var migrations = []migration{
 	BEGIN
 		DELETE FROM message_text WHERE rowid = OLD.id;
 	END;`},
-	{schema: `CREATE INDEX messages_by_message_id ON messages (message_id);`},
-	{schema: `ALTER TABLE folders ADD COLUMN delim TEXT NOT NULL DEFAULT '';`},
-	{schema: `CREATE TABLE addresses (
+	{Schema: `CREATE INDEX messages_by_message_id ON messages (message_id);`},
+	{Schema: `ALTER TABLE folders ADD COLUMN delim TEXT NOT NULL DEFAULT '';`},
+	{Schema: `CREATE TABLE addresses (
 		id INTEGER PRIMARY KEY,
 		addr TEXT NOT NULL,
 		name TEXT NOT NULL,
@@ -136,28 +128,18 @@ var migrations = []migration{
 	CREATE TRIGGER addresses_rank AFTER UPDATE OF sent, received ON addresses
 	BEGIN
 		UPDATE address_keys SET sent = NEW.sent, received = NEW.received WHERE address = NEW.id;
-	END;`, fill: fillAddresses},
-	{schema: `ALTER TABLE messages ADD COLUMN attachments INTEGER NOT NULL DEFAULT 0 CHECK (attachments IN (0, 1));`},
-	{schema: `CREATE INDEX messages_by_sender ON messages (sender_addr COLLATE NOCASE, date, id);`},
-	{schema: `ALTER TABLE messages ADD COLUMN pending INTEGER NOT NULL DEFAULT 0;
+	END;`, Fill: fillAddresses},
+	{Schema: `ALTER TABLE messages ADD COLUMN attachments INTEGER NOT NULL DEFAULT 0 CHECK (attachments IN (0, 1));`},
+	{Schema: `CREATE INDEX messages_by_sender ON messages (sender_addr COLLATE NOCASE, date, id);`},
+	{Schema: `ALTER TABLE messages ADD COLUMN pending INTEGER NOT NULL DEFAULT 0;
 	CREATE INDEX messages_pending ON messages (folder, uid) WHERE pending != 0;`},
-	{schema: `ALTER TABLE messages ADD COLUMN flagged INTEGER NOT NULL GENERATED ALWAYS AS ((flags & ` + FlagFlagged.literal() + `) != 0) VIRTUAL;
+	{Schema: `ALTER TABLE messages ADD COLUMN flagged INTEGER NOT NULL GENERATED ALWAYS AS ((flags & ` + FlagFlagged.literal() + `) != 0) VIRTUAL;
 	CREATE INDEX messages_flagged ON messages (folder, date, id) WHERE flagged = 1;
 	CREATE INDEX messages_attached ON messages (folder, date, id) WHERE attachments = 1;`},
 	// A first fetch used to keep what an interrupted one before it had left,
 	// and a server asked for the changes since a modseq names neither what was
 	// expunged nor what was read before it. A folder that knows no modseq is
 	// compared with the server in full, once.
-	{schema: `UPDATE folders SET highestmodseq = 0;`},
-	{fill: clearSnippets},
-}
-
-func (m migration) apply(tx *sql.Tx) error {
-	if _, err := tx.Exec(m.schema); err != nil {
-		return err
-	}
-	if m.fill == nil {
-		return nil
-	}
-	return m.fill(context.Background(), tx)
+	{Schema: `UPDATE folders SET highestmodseq = 0;`},
+	{Fill: clearSnippets},
 }

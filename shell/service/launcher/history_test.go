@@ -135,8 +135,8 @@ func TestDataDirIgnoresARelativeXDGDataHome(t *testing.T) {
 }
 
 func TestAnUnopenableHistoryIsAnError(t *testing.T) {
-	if _, err := OpenHistoryAt(filepath.Join(t.TempDir(), "missing-dir", "x.db"), time.Now); err == nil {
-		t.Error("a database in a missing directory must fail to open")
+	if _, err := OpenHistoryAt(t.TempDir(), time.Now); err == nil {
+		t.Error("a directory opened as a database")
 	}
 }
 
