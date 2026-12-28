@@ -127,6 +127,8 @@ type Service struct {
 	Published []PublishedProperty
 	// Signals are the signals the interface emits.
 	Signals []SignalDecl
+	// Ordered is Interface.Ordered.
+	Ordered []string
 }
 
 // DragPace is the Pace of an interface whose values a drag or a fade
@@ -251,7 +253,7 @@ func unexportAll(conn *dbus.Conn, path dbus.ObjectPath, objects []exported) {
 // Export puts s on conn without taking its name, for a name several
 // objects are served under: Own takes it once all of them are exported.
 func (s Service) Export(conn *dbus.Conn) (unexport func(), err error) {
-	return Export(conn, s.Path, Interface{Name: s.Interface, Methods: s.Methods, Properties: s.Properties, Published: s.Published, Signals: s.Signals})
+	return Export(conn, s.Path, Interface{Name: s.Interface, Methods: s.Methods, Properties: s.Properties, Published: s.Published, Signals: s.Signals, Ordered: s.Ordered})
 }
 
 // Serve exports s on conn and takes its well-known name; the returned
