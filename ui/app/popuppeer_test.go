@@ -265,7 +265,11 @@ func (s *popupScreen) popup(xdgSurface, id, parent uint32, at wirePositioner) {
 	p := &wirePopup{id: id, surface: s.surfaces[xdgSurface], origin: origin}
 	s.byXdg[xdgSurface], s.order = p, append(s.order, p)
 	s.f.objects[id] = "xdg_popup"
-	s.f.roles[p.surface] = func() { s.configure(xdgSurface, p, at) }
+	s.f.roles[p.surface] = func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.configure(xdgSurface, p, at)
+	}
 }
 
 // configure places p by at.
