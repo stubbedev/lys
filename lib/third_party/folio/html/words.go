@@ -1,9 +1,11 @@
 package html
 
 import (
+	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/lib/ical"
+	"github.com/stubbedev/lys/lib/vcard"
 )
 
 // Options are how a document says what it composes rather than reads,
@@ -108,8 +110,8 @@ var bareLabels = map[Label]bool{
 	LabelValid: true, LabelExpired: true, LabelNotYetValid: true,
 }
 
-// placeNames are each place by the TYPE a vCard gives it.
-var placeNames = [...]string{PlaceHome: "HOME", PlaceWork: "WORK"}
+// placeTypes are each place by the TYPE a vCard gives it.
+var placeTypes = [...]string{PlaceHome: vcard.Home, PlaceWork: vcard.Work}
 
 // Plain are the options of a reader of no language: times in UTC, a
 // line labelled by the name the file gives it, a moment as RFC 3339 has
@@ -134,7 +136,7 @@ func (plainWords) Time(t time.Time) string { return t.Format("15:04") }
 
 func (plainWords) Day(t time.Time) string { return t.Format("2006-01-02") }
 
-func (plainWords) Place(p Place) string { return placeNames[p] }
+func (plainWords) Place(p Place) string { return strings.ToUpper(placeTypes[p]) }
 
 func (plainWords) Localized(key string, entries map[string]string) string { return entries[key] }
 

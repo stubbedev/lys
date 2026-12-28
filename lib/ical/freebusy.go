@@ -79,7 +79,7 @@ func (c *Calendar) FreeBusy() ([]FreeBusy, error) {
 // that answers.
 func NewFreeBusy(product string, method Method, f FreeBusy) *Calendar {
 	k := &contentline.Component{Name: compFreeBusy}
-	writeText(k, propUID, f.UID)
+	k.SetText(propUID, f.UID)
 	writeStamp(k, propStamp, f.Stamp)
 	writeStamp(k, propStart, f.Start)
 	writeStamp(k, propEnd, f.End)

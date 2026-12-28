@@ -31,7 +31,7 @@ func TestUnfoldingJoinsFoldsAndSoftBreaks(t *testing.T) {
 		{"an encoding folded in two", "N;QUOTED-PRIN\n TABLE:a=\nb", []string{"N;QUOTED-PRINTABLE:ab"}},
 		{"an encoding named past the head", "N:QUOTED-PRINTABLE=\nB:2", []string{"N:QUOTED-PRINTABLE=", "B:2"}},
 	} {
-		if got := Unfold(c.data); !slices.Equal(got, c.want) {
+		if got := unfold(c.data); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -46,7 +46,7 @@ func TestUnfoldingCopiesALongLineAFixedNumberOfTimes(t *testing.T) {
 		for _, pieces := range []int{500, 2000} {
 			data := c.head + strings.Repeat(strings.Repeat("A", 74)+c.sep, pieces)
 			var lines []string
-			got := testbuild.Allocated(func() { lines = Unfold(data) }).Bytes
+			got := testbuild.Allocated(func() { lines = unfold(data) }).Bytes
 			if len(lines) != 1 || got > uint64(copies*len(data)) {
 				t.Errorf("%s: %d pieces of %d bytes are %d lines and took %d bytes", c.name, pieces, len(data), len(lines), got)
 			}
@@ -191,6 +191,25 @@ func TestSetReplacesInPlaceAndSharesNothingWithAClone(t *testing.T) {
 	}
 	if got := string(c.Encode()); got != "BEGIN:X\r\nA:1\r\nB:1\r\nA:2\r\nBEGIN:K\r\nEND:K\r\nEND:X\r\n" {
 		t.Errorf("what it was cloned from is %q", got)
+	}
+}
+
+func TestSetTextChangesTheFirstLineAndKeepsItsParameters(t *testing.T) {
+	c := &Component{Name: "X", Lines: []Line{{Name: "A", Value: `a\, b`, Params: []Param{{"P", []string{"1"}}}}, {Name: "A", Value: "2"}}}
+	d := c.Clone()
+	d.SetText("A", "a, b")
+	d.SetText("B", "b;")
+	if got := string(d.Encode()); got != "BEGIN:X\r\nA;P=1:a\\, b\r\nA:2\r\nB:b\\;\r\nEND:X\r\n" {
+		t.Errorf("%q", got)
+	}
+	d.SetText("A", "c\nd")
+	d.SetText("B", "")
+	if got := string(d.Encode()); got != "BEGIN:X\r\nA;P=1:c\\nd\r\nA:2\r\nEND:X\r\n" {
+		t.Errorf("%q", got)
+	}
+	d.SetText("A", "")
+	if len(d.Lines) != 0 || c.Lines[0].Value != `a\, b` {
+		t.Errorf("%+v, of %+v", d, c)
 	}
 }
 

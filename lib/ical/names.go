@@ -11,7 +11,6 @@ const (
 	compStandard = "STANDARD"
 	compDaylight = "DAYLIGHT"
 
-	propVersion      = "VERSION"
 	propProduct      = "PRODID"
 	propMethod       = "METHOD"
 	propCalendarName = "X-WR-CALNAME"
@@ -22,7 +21,6 @@ const (
 	propLocation     = "LOCATION"
 	propURL          = "URL"
 	propColor        = "COLOR"
-	propCategories   = "CATEGORIES"
 	propComment      = "COMMENT"
 	propStart        = "DTSTART"
 	propEnd          = "DTEND"
@@ -53,7 +51,6 @@ const (
 	propOffsetFrom   = "TZOFFSETFROM"
 	propOffsetTo     = "TZOFFSETTO"
 
-	paramValue    = "VALUE"
 	paramZoneID   = "TZID"
 	paramRange    = "RANGE"
 	paramRelated  = "RELATED"

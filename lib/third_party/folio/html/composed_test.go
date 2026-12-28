@@ -40,7 +40,7 @@ func (shoutingWords) Time(t time.Time) string { return t.Format("15.04") }
 
 func (shoutingWords) Day(t time.Time) string { return strings.ToUpper(t.Format("Jan 2 2006")) }
 
-func (shoutingWords) Place(p Place) string { return strings.ToLower(placeNames[p]) }
+func (shoutingWords) Place(p Place) string { return placeTypes[p] }
 
 func (shoutingWords) Localized(key string, entries map[string]string) string {
 	return cmp.Or(entries[key+"[en]"], entries[key])

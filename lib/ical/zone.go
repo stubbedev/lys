@@ -350,7 +350,7 @@ func defineObservances(changes []clockChange, until time.Time) []*contentline.Co
 		from := len(changes) - 1
 		for ; from > 0; from-- {
 			t := at(from - 1)
-			if t.Year() != at(from).Year()-1 || t.Month() != last.Month() || t.Weekday() != last.Weekday() || nth(t) != nth(last) || t.Format(timeLayout)[len(dayLayout):] != last.Format(timeLayout)[len(dayLayout):] {
+			if t.Year() != at(from).Year()-1 || t.Month() != last.Month() || t.Weekday() != last.Weekday() || nth(t) != nth(last) || t.Format(contentline.DateTimeLayout)[len(dayLayout):] != last.Format(contentline.DateTimeLayout)[len(dayLayout):] {
 				break
 			}
 		}

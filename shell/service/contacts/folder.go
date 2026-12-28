@@ -63,7 +63,10 @@ func (f *Folder) read(p string) ([]Contact, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", p, err)
 	}
-	cards := ParseVCards(string(data))
+	cards, err := ParseVCards(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", p, err)
+	}
 	path := filepath.Join(f.Dir, filepath.FromSlash(p))
 	for i := range cards {
 		cards[i].File = path

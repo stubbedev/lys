@@ -1,6 +1,8 @@
 // Package urischeme is what URIs of the schemes lys knows begin with.
 package urischeme
 
+import "strings"
+
 // The beginnings. CID names a part of the message that holds the link, and
 // Data holds the contents in the URI itself. File is a file by its path as lys
 // writes it, AnyFile also one without the slashes, as others do. MTP is a
@@ -20,3 +22,12 @@ const (
 	Tel     = "tel:"
 	Webcal  = "webcal://"
 )
+
+// Cut is uri after scheme, one of the beginnings, which it may write in any
+// case; false, and uri itself, where it is of another.
+func Cut(uri, scheme string) (rest string, ok bool) {
+	if len(uri) < len(scheme) || !strings.EqualFold(uri[:len(scheme)], scheme) {
+		return uri, false
+	}
+	return uri[len(scheme):], true
+}

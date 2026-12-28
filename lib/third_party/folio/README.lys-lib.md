@@ -818,9 +818,8 @@ body undone from its transfer encoding.
 
 ### Contacts
 
-`html/vcf.go`: a vCard file (`.vcf`; vCard 2.1, 3.0
-and 4.0, which share the iCalendar syntax read by `lib/contentline`, with
-vCard 2.1's bare parameters and quoted-printable soft line breaks) is
+`html/vcf.go`, over `lib/vcard`, which reads the file: a vCard file
+(`.vcf`; vCard 2.1, 3.0 and 4.0) is
 `KindContacts`: one page of its cards in order, each its photo carried in
 the line or a `data:` URI (PNG, JPEG or GIF; one named on the network is
 not fetched), its name (FN, or its N's parts), title and organisation,

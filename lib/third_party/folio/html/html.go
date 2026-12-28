@@ -38,6 +38,7 @@ import (
 	"github.com/stubbedev/lys/lib/plist"
 	"github.com/stubbedev/lys/lib/third_party/folio/font"
 	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
+	"github.com/stubbedev/lys/lib/vcard"
 )
 
 // Errors returned by this package.
@@ -297,7 +298,7 @@ func NewReaderWith(r io.ReaderAt, size int64, o Options) (*Document, error) {
 		return openCertificates(r, size, o)
 	case ical.Is(head[:n]):
 		return openCalendar(r, size, o)
-	case isContact(head[:n]):
+	case vcard.Is(head[:n]):
 		return openContacts(r, size, o)
 	case isRTF(head[:n]):
 		return openRTF(r, size)

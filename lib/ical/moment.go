@@ -123,9 +123,8 @@ func floorDiv(a, b int64) int64 {
 }
 
 const (
-	dayLayout  = "20060102"
-	timeLayout = "20060102T150405"
-	utcSuffix  = "Z"
+	dayLayout = "20060102"
+	utcSuffix = "Z"
 )
 
 var (
@@ -195,7 +194,7 @@ func (z *zones) moment(l contentline.Line) (Moment, error) {
 		return Moment{Time: t, Kind: Day}, nil
 	}
 	text, utc := strings.CutSuffix(l.Value, utcSuffix)
-	t, err := time.Parse(timeLayout, text)
+	t, err := time.Parse(contentline.DateTimeLayout, text)
 	if err != nil {
 		return Moment{}, fmt.Errorf("%s: time %q: %w", l.Name, l.Value, errValue)
 	}
@@ -221,7 +220,7 @@ func (m Moment) text() string {
 	case m.Kind == Instant && m.Time.Location() == time.UTC:
 		return stamp(m.Time)
 	}
-	return m.Time.Format(timeLayout)
+	return m.Time.Format(contentline.DateTimeLayout)
 }
 
 // line is the moment as a line named name.
@@ -229,7 +228,7 @@ func (m Moment) line(name string) contentline.Line {
 	l := contentline.Line{Name: name, Value: m.text()}
 	switch {
 	case m.Kind == Day:
-		return l.WithParam(paramValue, valueDate)
+		return l.WithParam(contentline.ParamValue, valueDate)
 	case m.Kind == Instant && m.Time.Location() != time.UTC:
 		return l.WithParam(paramZoneID, m.Time.Location().String())
 	}
@@ -237,7 +236,7 @@ func (m Moment) line(name string) contentline.Line {
 }
 
 // stamp is an instant in UTC, as a value has it.
-func stamp(t time.Time) string { return t.UTC().Format(timeLayout + utcSuffix) }
+func stamp(t time.Time) string { return t.UTC().Format(contentline.StampLayout) }
 
 // Span is a length of time as calendars have it (RFC 5545 section 3.3.6): days,
 // which a change of the clock makes longer or shorter, and time by the clock.

@@ -10921,7 +10921,8 @@
       "lib/third_party/folio/raster",
       "lib/third_party/folio/svg",
       "lib/third_party/gomath",
-      "lib/urischeme"
+      "lib/urischeme",
+      "lib/vcard"
     ],
     "external": [
       "archive/zip",
@@ -12439,7 +12440,14 @@
       "reflect"
     ]
   },
-  "lib/urischeme": {},
+  "lib/urischeme": {
+    "external": [
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/userdb": {
     "external": [
       "bufio",
@@ -12540,6 +12548,33 @@
       "strings"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/vcard": {
+    "imports": [
+      "lib/contentline",
+      "lib/urischeme"
+    ],
+    "external": [
+      "encoding/base64",
+      "errors",
+      "fmt",
+      "golang.org/x/text/encoding/htmlindex",
+      "io",
+      "mime/quotedprintable",
+      "reflect",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/mediatype",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
       "testing"
     ]
   },
@@ -18804,10 +18839,9 @@
   },
   "shell/service/contacts": {
     "imports": [
-      "lib/contentline",
       "lib/dav",
       "lib/endpoint",
-      "lib/urischeme",
+      "lib/vcard",
       "secrets/client"
     ],
     "external": [
@@ -18819,7 +18853,6 @@
       "fmt",
       "io",
       "io/fs",
-      "mime/quotedprintable",
       "net/http",
       "path/filepath",
       "slices",
@@ -18828,6 +18861,7 @@
       "time"
     ],
     "testImports": [
+      "lib/contentline",
       "lib/dbustest",
       "lib/testhome",
       "secrets/secretstest"

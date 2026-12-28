@@ -71,7 +71,7 @@ func calendarOf(tree *contentline.Component, reader *time.Location) *Calendar {
 // blank is a calendar of nothing yet, made by product.
 func blank(product string) *contentline.Component {
 	return &contentline.Component{Name: compCalendar, Lines: []contentline.Line{
-		{Name: propVersion, Value: version2}, {Name: propProduct, Value: contentline.Escape(product)},
+		{Name: contentline.PropVersion, Value: version2}, {Name: propProduct, Value: contentline.Escape(product)},
 	}}
 }
 

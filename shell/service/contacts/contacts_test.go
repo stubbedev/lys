@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/stubbedev/lys/lib/contentline"
 	"github.com/stubbedev/lys/lib/dav"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/secrets/client"
@@ -23,17 +24,17 @@ const ada = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada Lovelace\r\nORG:Analytical Eng
 	"item1.EMAIL;TYPE=work:ada@example.org\r\nEMAIL:ada@home.example\r\nTEL;TYPE=cell:+44 20\r\n 7946 0000\r\nEND:VCARD\r\n"
 
 func TestAVCardGivesNameOrgAddressesAndPhones(t *testing.T) {
-	got := ParseVCards(ada + "BEGIN:VCARD\nN:Hopper;Grace;;;\nTEL;VALUE=uri:tel:+1-555\nEND:VCARD\n" +
+	got, err := ParseVCards([]byte(ada + "BEGIN:VCARD\nN:Hopper;Grace;;;\nTEL;VALUE=uri:tel:+1-555\nEND:VCARD\n" +
 		"BEGIN:VCARD\nVERSION:2.1\nFN;ENCODING=QUOTED-PRINTABLE:Ren=C3=A9=\ne\nEMAIL;INTERNET:rene@x\nEND:VCARD\n" +
-		"BEGIN:VCARD\nVERSION:2.1\nORG;QUOTED-PRINTABLE:Acme=\n\nFN;ENCODING=QUOTED-PRINTABLE:Zo=C3=AB=\n Ann=\n Lee\nTEL:1\nEND:VCARD\n")
+		"BEGIN:VCARD\nVERSION:2.1\nORG;QUOTED-PRINTABLE:Acme=\n\nFN;ENCODING=QUOTED-PRINTABLE:Zo=C3=AB=\n Ann=\n Lee\nTEL:1\nEND:VCARD\n"))
 	want := []Contact{
 		{Name: "Ada Lovelace", Org: "Analytical Engines", Emails: []string{"ada@example.org", "ada@home.example"}, Phones: []string{"+44 207946 0000"}},
 		{Name: "Grace Hopper", Phones: []string{"+1-555"}},
 		{Name: "Renée", Emails: []string{"rene@x"}},
 		{Name: "Zoë Ann Lee", Org: "Acme", Phones: []string{"1"}},
 	}
-	if len(got) != len(want) {
-		t.Fatalf("%+v", got)
+	if err != nil || len(got) != len(want) {
+		t.Fatalf("%+v %v", got, err)
 	}
 	for i := range want {
 		if got[i].Name != want[i].Name || got[i].Org != want[i].Org || !slices.Equal(got[i].Emails, want[i].Emails) || !slices.Equal(got[i].Phones, want[i].Phones) {
@@ -47,12 +48,15 @@ func TestWhatIsNoCardIsLeftOut(t *testing.T) {
 		"", "FN:Outside\r\n", "BEGIN:VCARD\r\nNOTE:nameless\r\nEND:VCARD\r\n", "BEGIN:VCARD\r\nFN:Never ends\r\n",
 		"BEGIN:VCALENDAR\r\nFN:x\r\nEND:VCALENDAR\r\n",
 	} {
-		if got := ParseVCards(data); len(got) != 0 {
+		if got, err := ParseVCards([]byte(data)); err != nil || len(got) != 0 {
 			t.Errorf("%q gave %+v", data, got)
 		}
 	}
-	if got := ParseVCards("BEGIN:VCARD\r\n:broken\r\nFN:Kept\r\nEND:VCARD\r\n"); len(got) != 1 || got[0].Name != "Kept" {
+	if got, err := ParseVCards([]byte("BEGIN:VCARD\r\n:broken\r\nFN:Kept\r\nEND:VCARD\r\n")); err != nil || len(got) != 1 || got[0].Name != "Kept" {
 		t.Errorf("a broken line lost its card: %+v", got)
+	}
+	if _, err := ParseVCards([]byte("BEGIN:VCARD\r\n" + strings.Repeat("BEGIN:X\r\n", contentline.MaxDepth))); !errors.Is(err, contentline.ErrTooLarge) {
+		t.Errorf("a card nested past the bound: %v", err)
 	}
 }
 

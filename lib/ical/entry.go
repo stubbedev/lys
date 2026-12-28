@@ -176,7 +176,7 @@ func (z *zones) entry(c *contentline.Component) Entry {
 	}
 	url, _ := c.Prop(propURL)
 	e.URL = url.Value
-	for _, l := range c.All(propCategories) {
+	for _, l := range c.All(contentline.PropCategories) {
 		e.Categories = append(e.Categories, contentline.Split(l.Value, ',')...)
 	}
 	if l, ok := c.Prop(propOrganizer); ok {
@@ -320,34 +320,12 @@ func (e *Entry) check() error {
 	return nil
 }
 
-func writeText(c *contentline.Component, name, text string) {
-	if c.Text(name) == text {
-		return
-	}
-	writeRaw(c, name, contentline.Escape(text))
-}
-
-// writeRaw makes value the value of c's line named name, its parameters kept;
-// "" takes the line away.
-func writeRaw(c *contentline.Component, name, value string) {
-	l, _ := c.Prop(name)
-	if l.Value == value && l.Name != "" {
-		return
-	}
-	if value == "" {
-		c.Set(name)
-		return
-	}
-	l.Name, l.Value = name, value
-	c.Set(name, l)
-}
-
 func writeNumber(c *contentline.Component, name string, n int) {
 	value := ""
 	if n != 0 {
 		value = strconv.Itoa(n)
 	}
-	writeRaw(c, name, value)
+	c.SetValue(name, value)
 }
 
 func writeStamp(c *contentline.Component, name string, t time.Time) {
@@ -355,7 +333,7 @@ func writeStamp(c *contentline.Component, name string, t time.Time) {
 	if !t.IsZero() {
 		value = stamp(t)
 	}
-	writeRaw(c, name, value)
+	c.SetValue(name, value)
 }
 
 func writeMoment(c *contentline.Component, name string, m Moment) {
@@ -374,7 +352,7 @@ func (e *Entry) written() *contentline.Component {
 	if e.from.comp != nil {
 		was, c = e.from.read(), e.from.comp.Clone()
 	}
-	writeText(c, propUID, e.UID)
+	c.SetText(propUID, e.UID)
 	if !e.Start.same(was.Start) || !e.End.same(was.End) {
 		writeMoment(c, propStart, e.Start)
 		c.Set(propDuration)
@@ -390,12 +368,12 @@ func (e *Entry) written() *contentline.Component {
 	for _, p := range [...]struct{ name, text string }{
 		{propSummary, e.Summary}, {propDescription, e.Description}, {propLocation, e.Location}, {propColor, e.Color}, {propComment, e.Comment},
 	} {
-		writeText(c, p.name, p.text)
+		c.SetText(p.name, p.text)
 	}
-	writeRaw(c, propURL, e.URL)
+	c.SetValue(propURL, e.URL)
 	if !slices.Equal(e.Categories, was.Categories) {
-		c.Set(propCategories)
-		writeRaw(c, propCategories, contentline.Join(e.Categories, ','))
+		c.Set(contentline.PropCategories)
+		c.SetValue(contentline.PropCategories, contentline.Join(e.Categories, ','))
 	}
 	switch {
 	case e.Organizer == nil:
@@ -408,17 +386,17 @@ func (e *Entry) written() *contentline.Component {
 		writeAttendees(c, e.Attendees)
 	}
 	if e.Status != was.Status {
-		writeRaw(c, propStatus, string(e.Status))
+		c.SetValue(propStatus, string(e.Status))
 	}
 	if e.Privacy != was.Privacy {
-		writeRaw(c, propClass, string(e.Privacy))
+		c.SetValue(propClass, string(e.Privacy))
 	}
 	if e.Free != was.Free {
 		transparent := valueOpaque
 		if e.Free {
 			transparent = valueTransparent
 		}
-		writeRaw(c, propTransparent, transparent)
+		c.SetValue(propTransparent, transparent)
 	}
 	writeNumbers(c, e, was)
 	if !slices.EqualFunc(e.Alarms, was.Alarms, Alarm.equal) {
@@ -459,7 +437,7 @@ func (e *Entry) writeRepeats(c *contentline.Component, was Entry) {
 			lines[i] = p.Start.line(propDates)
 			if !p.End.IsZero() {
 				lines[i].Value += "/" + p.End.text()
-				lines[i] = lines[i].WithParam(paramValue, valuePeriod)
+				lines[i] = lines[i].WithParam(contentline.ParamValue, valuePeriod)
 			}
 		}
 		c.Set(propDates, lines...)

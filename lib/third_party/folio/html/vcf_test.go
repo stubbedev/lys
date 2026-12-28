@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/contentline"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/vcftest"
+	"github.com/stubbedev/lys/lib/vcard"
 )
 
 // A vCard file reads as its cards, in order: each its name (or, of none,
@@ -90,7 +91,7 @@ func TestABrokenVCardFileDoesNotRead(t *testing.T) {
 	if _, err := Load([]byte(deep)); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("a card nested past the bound = %v, want ErrUnsupported", err)
 	}
-	if isContact([]byte("See BEGIN:VCARD")) || !isContact([]byte("\r\nbegin:vcard\r\n")) {
+	if vcard.Is([]byte("See BEGIN:VCARD")) || !vcard.Is([]byte("\r\nbegin:vcard\r\n")) {
 		t.Error("the head of a vCard file is not told from text")
 	}
 }
@@ -99,20 +100,23 @@ func TestABrokenVCardFileDoesNotRead(t *testing.T) {
 // line's base64 or a data: URI; one named elsewhere, or of other bytes,
 // is none.
 func TestAPhotoIsAPictureItHolds(t *testing.T) {
-	for _, c := range []struct {
-		l    contentline.Line
-		mime string
-	}{
-		{contentline.Line{Params: []contentline.Param{{Name: "ENCODING", Values: []string{"b"}}}, Value: "iVBORw0K"}, "image/png"},
-		{contentline.Line{Params: []contentline.Param{{Name: "ENCODING", Values: []string{"BASE64"}}}, Value: "/9j/4A=="}, "image/jpeg"},
-		{contentline.Line{Value: "data:image/gif;base64,R0lGODlh"}, "image/gif"},
-		{contentline.Line{Value: "data:image/png,raw"}, ""},
-		{contentline.Line{Params: []contentline.Param{{Name: "ENCODING", Values: []string{"b"}}}, Value: "aGVsbG8="}, ""},
-		{contentline.Line{Params: []contentline.Param{{Name: "VALUE", Values: []string{"uri"}}}, Value: "https://example.com/a.png"}, ""},
+	for line, mime := range map[string]string{
+		"PHOTO;ENCODING=b:iVBORw0K":                 "image/png",
+		"PHOTO;ENCODING=BASE64:/9j/4A==":            "image/jpeg",
+		"PHOTO:data:image/gif;base64,R0lGODlh":      "image/gif",
+		"PHOTO:data:image/png,raw":                  "",
+		"PHOTO;ENCODING=b:aGVsbG8=":                 "",
+		"PHOTO;ENCODING=b:iVBORw0K!":                "",
+		"PHOTO;VALUE=uri:https://example.com/a.png": "",
+		"NOTE:none": "",
 	} {
-		ph, ok := photoData(c.l)
-		if ok != (c.mime != "") || ph.mime != c.mime {
-			t.Errorf("%+v is a photo %v of %q, want %q", c.l, ok, ph.mime, c.mime)
+		cards, err := vcard.Read([]byte("BEGIN:VCARD\r\n" + line + "\r\nEND:VCARD\r\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ph, ok := photoOf(cards[0].Photo)
+		if ok != (mime != "") || ph.mime != mime {
+			t.Errorf("%s is a photo %v of %q, want %q", line, ok, ph.mime, mime)
 		}
 	}
 }

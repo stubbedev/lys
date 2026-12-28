@@ -15,10 +15,8 @@ import (
 type Person struct{ Name, Address, URI string }
 
 func personOf(l contentline.Line) Person {
-	const scheme = urischeme.Mailto
 	uri := strings.TrimSpace(l.Value)
-	if len(uri) >= len(scheme) && strings.EqualFold(uri[:len(scheme)], scheme) {
-		address := uri[len(scheme):]
+	if address, ok := urischeme.Cut(uri, urischeme.Mailto); ok {
 		return Person{Name: cmp.Or(strings.TrimSpace(l.Param(paramName)), address), Address: address}
 	}
 	return Person{Name: cmp.Or(strings.TrimSpace(l.Param(paramName)), uri), URI: uri}
@@ -101,7 +99,7 @@ func (a Attendee) equal(b Attendee) bool {
 }
 
 func attendeeOf(l contentline.Line) Attendee {
-	answered, _ := time.Parse(timeLayout+utcSuffix, l.Param(paramAnswered))
+	answered, _ := time.Parse(contentline.StampLayout, l.Param(paramAnswered))
 	param := func(name, otherwise string) string { return cmp.Or(strings.ToUpper(l.Param(name)), otherwise) }
 	return Attendee{
 		Person: personOf(l),

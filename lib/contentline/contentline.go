@@ -157,6 +157,29 @@ func (c *Component) Set(name string, lines ...Line) {
 	c.Lines = slices.Insert(c.Lines, at, lines...)
 }
 
+// SetText makes text the text value of the component's first line named name,
+// as SetValue does.
+func (c *Component) SetText(name, text string) {
+	if c.Text(name) != text {
+		c.SetValue(name, Escape(text))
+	}
+}
+
+// SetValue makes value that of the component's first line named name, its
+// parameters kept, or of a new one; "" takes away every line of that name.
+func (c *Component) SetValue(name, value string) {
+	if value == "" {
+		c.Set(name)
+		return
+	}
+	at := slices.IndexFunc(c.Lines, func(l Line) bool { return l.Name == name })
+	if at < 0 {
+		c.Lines = append(c.Lines, Line{Name: name, Value: value})
+		return
+	}
+	c.Lines[at].Value = value
+}
+
 // Clone is a copy that shares nothing Set or a change of Kids writes to.
 func (c *Component) Clone() *Component {
 	out := &Component{Name: c.Name, Lines: slices.Clone(c.Lines)}
@@ -190,7 +213,7 @@ func Parse(b []byte) (*Component, []Fault, error) {
 		}
 	}
 	count := 0
-	for _, raw := range Unfold(string(b)) {
+	for _, raw := range unfold(string(b)) {
 		raw = strings.TrimLeft(raw, " \t\r"+byteOrderMark)
 		if quotedHead(raw) {
 			raw = strings.TrimRight(raw, "=\r")
@@ -246,21 +269,32 @@ func Parse(b []byte) (*Component, []Fault, error) {
 // breaks softly.
 const quotedPrintable = "QUOTED-PRINTABLE"
 
-// encodingParam is the parameter that names a value's encoding, and typeParam
-// what a parameter without a name is a value of.
+// The properties and parameters that calendars and contacts both have:
+// ParamEncoding names a value's encoding, ParamType is what a parameter without
+// a name is, and ParamValue names the type of a value.
 const (
-	encodingParam = "ENCODING"
-	typeParam     = "TYPE"
+	PropVersion    = "VERSION"
+	PropCategories = "CATEGORIES"
+	ParamEncoding  = "ENCODING"
+	ParamType      = "TYPE"
+	ParamValue     = "VALUE"
+)
+
+// DateTimeLayout is how both write a day and its time, and StampLayout a moment,
+// which is in UTC.
+const (
+	DateTimeLayout = "20060102T150405"
+	StampLayout    = DateTimeLayout + "Z"
 )
 
 // QuotedPrintable reports a value encoded as quoted-printable.
 func (l Line) QuotedPrintable() bool {
-	return strings.EqualFold(l.Param(encodingParam), quotedPrintable)
+	return strings.EqualFold(l.Param(ParamEncoding), quotedPrintable)
 }
 
 // Base64 reports a value encoded in base64, as vCard 2.1 or 3.0 name it.
 func (l Line) Base64() bool {
-	encoding := l.Param(encodingParam)
+	encoding := l.Param(ParamEncoding)
 	return strings.EqualFold(encoding, "B") || strings.EqualFold(encoding, "BASE64")
 }
 
@@ -308,8 +342,8 @@ func (l *logicalLine) takes(raw string) bool {
 	return true
 }
 
-// Unfold is data's logical lines, its empty ones left out.
-func Unfold(data string) []string {
+// unfold is data's logical lines, its empty ones left out.
+func unfold(data string) []string {
 	var lines []string
 	var cur logicalLine
 	open := false
@@ -390,9 +424,9 @@ func ParseLine(line string) (Line, error) {
 			rest = more
 		}
 		if p.Name == "" {
-			p.Name = typeParam
+			p.Name = ParamType
 			if encodes(p.Values[0]) {
-				p.Name = encodingParam
+				p.Name = ParamEncoding
 			}
 		}
 		l.Params = append(l.Params, p)

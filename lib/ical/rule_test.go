@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/contentline"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -28,7 +29,7 @@ func told(t *testing.T, rule, start string, zone *time.Location, n int) []string
 	if err != nil {
 		t.Fatalf("%s: %v", rule, err)
 	}
-	at, err := time.ParseInLocation(timeLayout, start, zone)
+	at, err := time.ParseInLocation(contentline.DateTimeLayout, start, zone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +43,7 @@ func told(t *testing.T, rule, start string, zone *time.Location, n int) []string
 		if !ok {
 			break
 		}
-		out = append(out, o.Start.Time.Format(timeLayout))
+		out = append(out, o.Start.Time.Format(contentline.DateTimeLayout))
 	}
 	return out
 }

@@ -93,9 +93,15 @@ func (c *CardDAV) read(ctx context.Context) ([]Contact, error) {
 	}
 	var out []Contact
 	for _, r := range ms.Responses {
-		if card, ok := r.Prop(dav.PropAddressData); ok {
-			out = append(out, ParseVCards(card.Text)...)
+		card, ok := r.Prop(dav.PropAddressData)
+		if !ok {
+			continue
 		}
+		cards, err := ParseVCards([]byte(card.Text))
+		if err != nil {
+			return nil, fmt.Errorf("address book %s: %w", c.URL, err)
+		}
+		out = append(out, cards...)
 	}
 	return out[:min(len(out), maxCards)], nil
 }

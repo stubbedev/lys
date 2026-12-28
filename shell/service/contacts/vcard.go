@@ -3,104 +3,40 @@ package contacts
 import (
 	"fmt"
 	"io"
-	"mime/quotedprintable"
-	"strings"
 
-	"github.com/stubbedev/lys/lib/contentline"
-	"github.com/stubbedev/lys/lib/urischeme"
+	"github.com/stubbedev/lys/lib/vcard"
 )
 
 // maxCards bounds what one vCard file or address book yields.
 const maxCards = 20000
 
-// ParseVCards reads the cards of a vCard file (RFC 6350, vCard 2.1 and
-// 3.0): each its formatted name (or its structured name, or its first
-// address), organisation, email addresses and phone numbers. A line that
-// is no content line is skipped; a card with no name and no address is
-// left out.
-func ParseVCards(data string) []Contact {
+// ParseVCards reads the cards of a vCard file: each its formatted name (or its
+// structured name, or its first address), organisation, email addresses and
+// phone numbers. A card with no name and no address, and one the file ends
+// within, is left out.
+func ParseVCards(data []byte) ([]Contact, error) {
+	cards, err := vcard.Read(data)
+	if err != nil {
+		return nil, err
+	}
 	var out []Contact
-	var card *Contact
-	var given, family string
-	for _, line := range contentline.Unfold(data) {
-		p, err := contentline.ParseLine(line)
-		if err != nil {
-			continue
+	for _, c := range cards {
+		if name := c.DisplayName(); name != "" && c.Err == nil && len(out) < maxCards {
+			out = append(out, Contact{Name: name, Org: c.Organization, Emails: values(c.Emails), Phones: values(c.Phones)})
 		}
-		name, value := p.Name, propertyValue(p)
-		switch {
-		case name == "BEGIN" && strings.EqualFold(value, "VCARD"):
-			card, given, family = &Contact{}, "", ""
-		case card == nil:
-		case name == "END" && strings.EqualFold(value, "VCARD"):
-			if c, ok := finish(*card, given, family); ok && len(out) < maxCards {
-				out = append(out, c)
-			}
-			card = nil
-		case name == "FN":
-			card.Name = contentline.Text(value)
-		case name == "N":
-			parts := components(value)
-			family, given = part(parts, 0), part(parts, 1)
-		case name == "ORG":
-			card.Org = part(components(value), 0)
-		case name == "EMAIL":
-			if v := strings.TrimSpace(strings.TrimPrefix(contentline.Text(value), urischeme.Mailto)); v != "" {
-				card.Emails = append(card.Emails, v)
-			}
-		case name == "TEL":
-			if v := strings.TrimSpace(strings.TrimPrefix(contentline.Text(value), urischeme.Tel)); v != "" {
-				card.Phones = append(card.Phones, v)
-			}
-		}
+	}
+	return out, nil
+}
+
+func values(fields []vcard.Field) []string {
+	var out []string
+	for _, f := range fields {
+		out = append(out, f.Value)
 	}
 	return out
 }
 
-func finish(c Contact, given, family string) (Contact, bool) {
-	c.Name = strings.TrimSpace(c.Name)
-	if c.Name == "" {
-		c.Name = strings.TrimSpace(given + " " + family)
-	}
-	if c.Name == "" && len(c.Emails) > 0 {
-		c.Name = c.Emails[0]
-	}
-	if c.Name == "" {
-		c.Name = c.Org
-	}
-	return c, c.Name != ""
-}
-
-// components are a structured value's parts.
-func components(v string) []string {
-	parts := contentline.Split(v, ';')
-	for i, p := range parts {
-		parts[i] = strings.TrimSpace(p)
-	}
-	return parts
-}
-
-func part(parts []string, i int) string {
-	if i < len(parts) {
-		return parts[i]
-	}
-	return ""
-}
-
-// propertyValue is p's value, quoted-printable undone where vCard 2.1
-// says it is.
-func propertyValue(p contentline.Line) string {
-	if !p.QuotedPrintable() {
-		return p.Value
-	}
-	b, err := io.ReadAll(quotedprintable.NewReader(strings.NewReader(p.Value)))
-	if err != nil {
-		return p.Value
-	}
-	return string(b)
-}
-
-// errTooLarge is a file past what is read of it.
+// errTooLarge is a file or a response past what is read of it.
 var errTooLarge = fmt.Errorf("past %d bytes", maxBytes)
 
 // maxBytes bounds a vCard file and an address book's response.

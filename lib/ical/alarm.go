@@ -74,7 +74,7 @@ func readAlarm(c *contentline.Component) (Alarm, error) {
 	if !ok {
 		return Alarm{}, fmt.Errorf("%w: no %s", errAlarm, propTrigger)
 	}
-	if strings.EqualFold(trigger.Param(paramValue), valueDateTime) {
+	if strings.EqualFold(trigger.Param(contentline.ParamValue), valueDateTime) {
 		m, err := (&zones{reader: time.UTC}).moment(contentline.Line{Name: propTrigger, Value: trigger.Value})
 		if err != nil {
 			return Alarm{}, fmt.Errorf("%w: %w", errAlarm, err)
@@ -125,7 +125,7 @@ func (a Alarm) writeTo(c *contentline.Component, summary string) {
 	trigger := contentline.Line{Name: propTrigger, Value: a.Offset.text()}
 	switch {
 	case !a.At.IsZero():
-		trigger = contentline.Line{Name: propTrigger, Value: stamp(a.At)}.WithParam(paramValue, valueDateTime)
+		trigger = contentline.Line{Name: propTrigger, Value: stamp(a.At)}.WithParam(contentline.ParamValue, valueDateTime)
 	case a.FromEnd:
 		trigger = trigger.WithParam(paramRelated, valueRelatedEnd)
 	}
@@ -142,8 +142,8 @@ func (a Alarm) writeTo(c *contentline.Component, summary string) {
 	if a.Action != Audio && a.Description == "" {
 		a.Description = summary
 	}
-	writeText(c, propSummary, a.Summary)
-	writeText(c, propDescription, a.Description)
+	c.SetText(propSummary, a.Summary)
+	c.SetText(propDescription, a.Description)
 	writeAttendees(c, a.Attendees)
 }
 
