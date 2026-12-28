@@ -182,3 +182,30 @@ func nearPremultiplied(rgb widget.Color, alpha byte, c widget.Color, a byte) boo
 	return near(int(alpha), int(a)) &&
 		near(int(rgb.R()), scale(c.R())) && near(int(rgb.G()), scale(c.G())) && near(int(rgb.B()), scale(c.B()))
 }
+
+// Code and a tool's output stand in columns under the shell sheet, whose
+// windows are in a proportional face.
+func TestShellSheetSetsCodeInTheMonoFace(t *testing.T) {
+	widget.SetFaceResolver(FontResolver)
+	t.Cleanup(func() {
+		widget.SetTheme(nil)
+		widget.SetFaceResolver(nil)
+	})
+	theme := New(config.Defaults())
+	sans, ok := FontResolver("sans-serif", 0)
+	if !ok {
+		t.Fatal("no face to set text in")
+	}
+	code := widget.NewCodeLines(widget.TextFace{Font: sans, Px: 14}, widget.NewCodeText("iiiiiiiiii\nWWWWWWWWWW", nil))
+	root := widget.NewBox(widget.Column, 0, 0)
+	root.Append(code, false)
+	theme.Attach(root)
+	widget.SizeWithin(root, widget.Size{W: 400, H: 300})
+	root.Arrange(render.Rect{W: 400, H: 300})
+	at := code.Bounds()
+	narrow := code.RuneAt(widget.Point{X: at.X + 40, Y: at.Y + 1})
+	wide := code.RuneAt(widget.Point{X: at.X + 40, Y: at.Y + at.H - 1}) - len("iiiiiiiiii\n")
+	if narrow != wide || narrow == 0 {
+		t.Errorf("40px into the lines stand %d narrow letters and %d wide ones, want as many", narrow, wide)
+	}
+}

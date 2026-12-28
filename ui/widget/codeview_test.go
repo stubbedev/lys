@@ -526,3 +526,14 @@ func TestTextAreaOnChanged(t *testing.T) {
 		t.Errorf("motion, selection and a read-only edit fired OnChanged %d times", n-before)
 	}
 }
+
+func TestCodeKeepsItsColumnsAfterALigature(t *testing.T) {
+	c := NewCodeLines(TextFace{Font: monoTestFace(t), Px: 20}, NewCodeText("args ...string -> x\nargs xxxstring xx x", nil))
+	arrangeStill(t, c, 400, 100)
+	for x := 0; x < 230; x += 5 {
+		first, second := c.RuneAt(Point{X: x, Y: 1}), c.RuneAt(Point{X: x, Y: c.lineHeight() + 1})-len("args ...string -> x\n")
+		if first != second {
+			t.Fatalf("%dpx along stands character %d of the line with ligatures and %d of the one without", x, first, second)
+		}
+	}
+}

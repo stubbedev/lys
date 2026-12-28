@@ -37,6 +37,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/internal/style"
 	"github.com/stubbedev/lys/ui/internal/sysfont"
+	"github.com/stubbedev/lys/ui/internal/uifont"
 )
 
 // Style priorities, GTK's provider priorities: a higher priority wins
@@ -1086,11 +1087,21 @@ func resolveFace(family string, weight int, base render.Font) (render.Font, bool
 	if f := fontFaceOf(family, weight); f != nil {
 		return f, true
 	}
-	if f := faceResolver.Load(); f != nil {
-		return (*f)(family, weight)
+	resolve := faceResolver.Load()
+	if resolve == nil {
+		return nil, false
 	}
-	return nil, false
+	f, ok := (*resolve)(family, weight)
+	if ok && f.Family() == uifont.MonoFamily {
+		f = render.WithFeatureSpec(f, embeddedMonoFeatures)
+	}
+	return f, ok
 }
+
+// embeddedMonoFeatures turn the ligatures of Geist Mono off: they are one
+// cell wide for two characters and three, so what follows leaves its
+// column.
+const embeddedMonoFeatures = "liga=0"
 
 // fontFaceEntry is one loaded @font-face: the family it serves, its
 // weight range, and the loaded face. The style half of the

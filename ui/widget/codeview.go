@@ -623,6 +623,8 @@ func NewCodeLines(tf TextFace, text *CodeText) *CodeLines {
 	return c
 }
 
+func (c *CodeLines) elementName() (Widget, string) { return c, "codelines" }
+
 // SetText shows text, nil for one empty line, panned back to its start.
 func (c *CodeLines) SetText(text *CodeText) {
 	if text == nil {
