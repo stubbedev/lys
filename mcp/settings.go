@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/xdg"
+	own "github.com/stubbedev/lys/mcp/identity"
 )
 
 type DenySettings struct {
@@ -63,11 +64,7 @@ func (s Settings) ConfirmPatterns() []string {
 }
 
 const (
-	// Program is the server's executable, and the directory of its own
-	// config.
-	Program = "lys-mcp"
-
-	ownDir   = Program
+	ownDir   = own.Name
 	shellDir = identity.Name
 
 	explicitFile = "LYS_MCP_CONFIG"

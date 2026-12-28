@@ -4,6 +4,7 @@ import (
 	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/ctl/internal/markdown"
 	"github.com/stubbedev/lys/mcp"
+	mcpidentity "github.com/stubbedev/lys/mcp/identity"
 	"github.com/stubbedev/lys/mcp/toollist"
 )
 
@@ -11,7 +12,7 @@ import (
 // group.
 func toolPage(groups []mcp.Group) []byte {
 	page := markdown.New("Tools", "Tools")
-	page.Paragraph("Every tool of " + markdown.Code(mcp.Program) + " as a client is told of it. A " +
+	page.Paragraph("Every tool of " + markdown.Code(mcpidentity.Name) + " as a client is told of it. A " +
 		markdown.Code("read") + " tool changes nothing, what a " + markdown.Code("write") + " tool changes can be changed back, and a " +
 		markdown.Code("destructive") + " one asks before it runs, whatever the rules say. Each is the operation of " +
 		markdown.Code(identity.Name) + " that its heading links to.")

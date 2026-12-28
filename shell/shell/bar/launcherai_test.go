@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mcp"
+	mcpidentity "github.com/stubbedev/lys/mcp/identity"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
@@ -27,7 +28,7 @@ import (
 // saveRules saves document as lys-mcp's own config.
 func saveRules(t *testing.T, document string) {
 	t.Helper()
-	dir := filepath.Join(filepath.Dir(isolateConfigDir(t)), mcp.Program)
+	dir := filepath.Join(filepath.Dir(isolateConfigDir(t)), mcpidentity.Name)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

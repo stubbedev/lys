@@ -12,7 +12,7 @@ import (
 	"github.com/stubbedev/lys/login/program"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/mailapi"
-	"github.com/stubbedev/lys/mcp"
+	mcpidentity "github.com/stubbedev/lys/mcp/identity"
 	"github.com/stubbedev/lys/polkit/retained"
 	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/secrets/secretbus"
@@ -20,7 +20,7 @@ import (
 
 func TestEveryProgramNameIsACommandOfTheRepository(t *testing.T) {
 	for _, name := range []string{
-		ctlidentity.Name, shellidentity.Name, wmipc.Program, settingspage.Program, dochelper.Program, mcp.Program,
+		ctlidentity.Name, shellidentity.Name, wmipc.Program, settingspage.Program, dochelper.Program, mcpidentity.Name,
 		program.Login, program.Daemon, mailapi.Program, mailapi.ClientProgram, body.Program, retained.Program, powerbus.Program, secretbus.Program,
 	} {
 		if found, err := filepath.Glob(filepath.Join("..", "..", "*", "cmd", name, "main.go")); err != nil || len(found) != 1 {

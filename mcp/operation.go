@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/jsontype"
+	own "github.com/stubbedev/lys/mcp/identity"
 )
 
 // NounGroups is the operations of the nouns as tools, a group for each noun
@@ -175,7 +176,7 @@ func (c *operationCall) within(ctx context.Context, policy Policy) context.Conte
 
 func (c *operationCall) run(ctx context.Context) (Result, error) {
 	policy := PolicyOf(ctx)
-	ctx = op.ForClient(ctx, cmp.Or(policy.Client, Program))
+	ctx = op.ForClient(ctx, cmp.Or(policy.Client, own.Name))
 	result, err := c.Run(c.within(ctx, policy))
 	if err != nil {
 		return Result{}, err

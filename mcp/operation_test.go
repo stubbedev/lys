@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	bluetoothservice "github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/bluetooth/bluetoothtest"
+	own "github.com/stubbedev/lys/mcp/identity"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
@@ -715,7 +716,7 @@ func (s slide) Picture() ([]byte, any, error) {
 }
 
 func TestAnOperationKnowsTheClientItRunsFor(t *testing.T) {
-	for given, want := range map[string]string{"Codex": "Codex", "": Program} {
+	for given, want := range map[string]string{"Codex": "Codex", "": own.Name} {
 		var client string
 		noun := op.Noun{Name: "demo", Declare: func() []op.Operation {
 			return []op.Operation{op.New(aVault, op.Spec[struct{}, op.None, op.None]{
