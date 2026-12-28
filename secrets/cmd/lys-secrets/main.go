@@ -56,6 +56,7 @@ import (
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/timerfd"
+	"github.com/stubbedev/lys/lib/usersock"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/control"
@@ -65,7 +66,6 @@ import (
 	"github.com/stubbedev/lys/secrets/internal/prompt"
 	"github.com/stubbedev/lys/secrets/internal/service"
 	"github.com/stubbedev/lys/secrets/internal/sshagent"
-	"github.com/stubbedev/lys/secrets/internal/usersock"
 	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/vault"
 )
@@ -277,7 +277,7 @@ func serveAgent(ctx context.Context, conn *dbus.Conn, svc *service.Service, cfg 
 	if err != nil {
 		return nil, fmt.Errorf("the SSH agent: find ~/.ssh: %w", err)
 	}
-	path, err := usersock.Path(xdg.OS, "ssh")
+	path, err := usersock.Path(xdg.OS, secretbus.Program, "ssh")
 	if err != nil {
 		return nil, fmt.Errorf("the SSH agent: %w", err)
 	}

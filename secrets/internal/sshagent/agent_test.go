@@ -26,12 +26,12 @@ import (
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/sshagent"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/usersock"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 	"github.com/stubbedev/lys/secrets/internal/service"
-	"github.com/stubbedev/lys/secrets/internal/usersock"
 )
 
 // fakePrompter answers passphrase dialogs with passphrase, remembering it

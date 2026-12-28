@@ -13437,6 +13437,33 @@
       "testing"
     ]
   },
+  "lib/usersock": {
+    "imports": [
+      "lib/peercred",
+      "lib/xdg"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "io/fs",
+      "net",
+      "os",
+      "path/filepath",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/sockdir",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "io",
+      "slices",
+      "sync/atomic",
+      "testing"
+    ]
+  },
   "lib/v4l2": {
     "imports": [
       "lib/intconv",
@@ -17270,6 +17297,7 @@
       "lib/systemd1",
       "lib/third_party/godbus",
       "lib/timerfd",
+      "lib/usersock",
       "lib/xdg",
       "secrets/client",
       "secrets/control",
@@ -17280,7 +17308,6 @@
       "secrets/internal/prompt",
       "secrets/internal/service",
       "secrets/internal/sshagent",
-      "secrets/internal/usersock",
       "secrets/secretbus",
       "secrets/vault"
     ],
@@ -17324,8 +17351,9 @@
   },
   "secrets/control": {
     "imports": [
+      "lib/usersock",
       "lib/xdg",
-      "secrets/internal/usersock"
+      "secrets/secretbus"
     ],
     "external": [
       "context",
@@ -17340,8 +17368,7 @@
     ],
     "testImports": [
       "lib/sockdir",
-      "lib/testhome",
-      "secrets/secretbus"
+      "lib/testhome"
     ],
     "testExternal": [
       "bytes",
@@ -17655,9 +17682,9 @@
   },
   "secrets/internal/sshagent": {
     "imports": [
+      "lib/usersock",
       "secrets/internal/attempt",
-      "secrets/internal/lockedmem",
-      "secrets/internal/usersock"
+      "secrets/internal/lockedmem"
     ],
     "external": [
       "bytes",
@@ -17700,34 +17727,6 @@
       "crypto/rand",
       "encoding/pem",
       "os/exec",
-      "sync/atomic",
-      "testing"
-    ]
-  },
-  "secrets/internal/usersock": {
-    "imports": [
-      "lib/peercred",
-      "lib/xdg",
-      "secrets/secretbus"
-    ],
-    "external": [
-      "context",
-      "errors",
-      "fmt",
-      "io/fs",
-      "net",
-      "os",
-      "path/filepath",
-      "sync",
-      "time"
-    ],
-    "testImports": [
-      "lib/sockdir",
-      "lib/testhome"
-    ],
-    "testExternal": [
-      "io",
-      "slices",
       "sync/atomic",
       "testing"
     ]

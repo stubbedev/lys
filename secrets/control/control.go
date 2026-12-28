@@ -23,8 +23,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stubbedev/lys/lib/usersock"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/secrets/internal/usersock"
+	"github.com/stubbedev/lys/secrets/secretbus"
 )
 
 type request byte
@@ -93,7 +94,7 @@ var (
 // an error when XDG_RUNTIME_DIR holds no absolute path, since there is
 // no other place the user's session agrees on.
 func SocketPath(env xdg.Env) (string, error) {
-	return usersock.Path(env, "control")
+	return usersock.Path(env, secretbus.Program, "control")
 }
 
 // Login is the login collection as the socket serves it; a password that

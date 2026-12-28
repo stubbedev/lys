@@ -16,15 +16,14 @@ import (
 
 	"github.com/stubbedev/lys/lib/peercred"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/secrets/secretbus"
 )
 
-// Path is $XDG_RUNTIME_DIR/lys-secrets/name as env resolves it, so a
+// Path is $XDG_RUNTIME_DIR/program/name as env resolves it, so a
 // process may find a socket of a session other than its own; an error when
 // XDG_RUNTIME_DIR holds no absolute path, since there is no other place the
 // user's session agrees on.
-func Path(env xdg.Env, name string) (string, error) {
-	dir, ok := env.RuntimeDir(secretbus.Program)
+func Path(env xdg.Env, program, name string) (string, error) {
+	dir, ok := env.RuntimeDir(program)
 	if !ok {
 		return "", errors.New("XDG_RUNTIME_DIR is not set to an absolute path")
 	}
