@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/internal/presentpace"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -37,6 +38,8 @@ func newRecordFixture(t *testing.T) *recordFixture {
 		t.Fatal(err)
 	}
 	w := f.app.windows[0]
+	w.surf = &fakeSurface{}
+	w.pacing = presentpace.NewSurface(w.anim.Now)
 	w.router.Root = f.rec
 	w.cfg.keyCapture = func(Accel) bool { f.captured++; return false }
 	w.cfg.onKey = func(*widget.Router, uint32, wlsession.Mods) { f.key++ }
