@@ -196,3 +196,18 @@ func TestTabTrap(t *testing.T) {
 		}
 	})
 }
+
+func TestOnFirstRowCountsTheRowsALineWrapsInto(t *testing.T) {
+	ta := newTextArea(t, strings.Repeat("word ", 40)+"\nsecond")
+	ta.SetWrap(true)
+	ta.Arrange(render.Rect{W: 200, H: 400})
+	for _, c := range []struct {
+		line, col int
+		want      bool
+	}{{0, 0, true}, {0, 3, true}, {0, 190, false}, {1, 0, false}} {
+		ta.SetCursor(c.line, c.col)
+		if got := ta.OnFirstRow(); got != c.want {
+			t.Errorf("the caret at %d:%d is on the first row: %t, want %t", c.line, c.col, got, c.want)
+		}
+	}
+}

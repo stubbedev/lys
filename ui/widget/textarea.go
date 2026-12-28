@@ -1022,6 +1022,13 @@ func (t *TextArea) wrapWidth() int {
 	return t.textRect().W
 }
 
+// OnFirstRow reports whether the caret stands on the first row shown, a
+// wrapped line's rows counted each, so that Up has nowhere to take it.
+func (t *TextArea) OnFirstRow() bool {
+	t.ensureRows(t.wrapWidth())
+	return t.rowOf(t.clamp(t.cursor)) == 0
+}
+
 // linePan returns line l's horizontal pan, clamped to the line's
 // overflow against the current width: shorter text or a wider viewport
 // pulls a stale pan back without waiting for the caret to visit.
