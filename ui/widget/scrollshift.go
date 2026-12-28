@@ -576,6 +576,12 @@ func (r *Revealer) clearOver(*DamageCollector, Widget, render.Rect) bool {
 	return r.shows() && (r.shownTransition() == RevealNone || r.progress >= 1) && r.layer == nil
 }
 
+// clearOver lets a paned pass a move from either pane: its divider lies
+// beside both.
+func (p *Paned) clearOver(c *DamageCollector, self Widget, area render.Rect) bool {
+	return coverSiblings(c, p.Children(), self, area)
+}
+
 func (*Sidebar) clearOver(*DamageCollector, Widget, render.Rect) bool { return true }
 
 // clearOver lets a closed sheet pass a move from its content: an open one
