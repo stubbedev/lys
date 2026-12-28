@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // chipStrength is how much of the text's color, of 255, tints the ground
@@ -35,7 +36,7 @@ func (p *page) onChips(runs []widget.MarkupRun) []widget.MarkupRun {
 	return out
 }
 
-func isCodeSpan(r widget.MarkupRun) bool { return r.Style.Family == codeFamily }
+func isCodeSpan(r widget.MarkupRun) bool { return r.Style.Family == css.Monospace }
 
 // CodeBar is the strip over each block of code: its language, and a
 // button showing Icon, named Name, that hands Run the code.

@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/highlight"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // Document is blocks made ready to show, off the loop: laid flat into
@@ -335,7 +336,7 @@ func markupRuns(in Inline, base widget.TextStyle) []widget.MarkupRun {
 			st.Strikethrough = true
 		}
 		if r.Style.Has(CodeSpan) {
-			st.Family = codeFamily
+			st.Family = css.Monospace
 		}
 		switch t := r.Target.(type) {
 		case Link:
@@ -373,9 +374,6 @@ func joined[R any](runs []R, alike func(a, b R) bool, text func(*R) *string) []R
 	}
 	return out
 }
-
-// codeFamily is the family a code span sets in.
-const codeFamily = "monospace"
 
 // boldWeight is the weight a strong run sets at.
 const boldWeight = 700
