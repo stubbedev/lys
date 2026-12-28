@@ -230,9 +230,7 @@ func TestAnAnswerGoesOnUnderTheActionsPanel(t *testing.T) {
 	s := &sink{}
 	e := startLevel(t, s, level, nil)
 	waittest.For(t, started, "the answer's start")
-	if f := s.last(); f.Chat != level.Chat || len(f.Rows) != 0 {
-		t.Errorf("the level shows %d rows and the chat %v", len(f.Rows), f.Chat != nil)
-	}
+	waittest.Until(t, func() bool { f := s.last(); return f.Chat == level.Chat && len(f.Rows) == 0 }, "the level to show the chat and no rows")
 	e.SetQuery("a draft", 1)
 	e.ShowChatActions(conversation.Target{})
 	waittest.Until(t, func() bool { return s.last().Depth == 1 }, "the actions panel")
