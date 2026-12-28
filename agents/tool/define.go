@@ -9,6 +9,8 @@ import (
 	"io"
 	"reflect"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/jsontype"
 )
 
 // Typed is a tool whose arguments are an Args.
@@ -42,21 +44,16 @@ func (t Typed[Args]) Plan(ctx context.Context, data json.RawMessage) (Plan, erro
 	return t.plan(ctx, args)
 }
 
-const (
-	typeObject = "object"
-	typeArray  = "array"
-)
-
 func schemaOf(t reflect.Type) map[string]any {
 	switch t.Kind() {
 	case reflect.String:
-		return map[string]any{"type": "string"}
+		return map[string]any{"type": jsontype.String}
 	case reflect.Bool:
-		return map[string]any{"type": "boolean"}
+		return map[string]any{"type": jsontype.Boolean}
 	case reflect.Int:
-		return map[string]any{"type": "integer"}
+		return map[string]any{"type": jsontype.Integer}
 	case reflect.Slice:
-		return map[string]any{"type": typeArray, "items": schemaOf(t.Elem())}
+		return map[string]any{"type": jsontype.Array, "items": schemaOf(t.Elem())}
 	case reflect.Struct:
 		schema, _ := objectOf(t)
 		return schema
@@ -81,7 +78,7 @@ func objectOf(t reflect.Type) (schema map[string]any, required []string) {
 			required = append(required, name)
 		}
 	}
-	return map[string]any{"type": typeObject, "properties": properties, "required": required, "additionalProperties": false}, required
+	return map[string]any{"type": jsontype.Object, "properties": properties, "required": required, "additionalProperties": false}, required
 }
 
 func read[Args any](data json.RawMessage, required []string) (Args, error) {

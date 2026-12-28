@@ -193,6 +193,7 @@ func TestWhatACallClaims(t *testing.T) {
 	}{
 		"a read":                 {"read", args{"file_path": "a.txt"}, op.Read, w.root + "/a.txt"},
 		"a read through a link":  {"read", args{"file_path": "out/x"}, op.Read, outside + "/x"},
+		"a read of a process":    {"read", args{"file_path": "/proc/1/environ"}, op.Destructive, "/proc/1/environ"},
 		"a search":               {"search", args{"pattern": "x"}, op.Read, w.root},
 		"a write":                {"write", args{"file_path": "new/x", "content": ""}, op.Write, w.root + "/new/x"},
 		"a write outside":        {"write", args{"file_path": "../x", "content": ""}, op.Destructive, outside + "/x"},

@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 // The rules that the tools claim, which other tools that touch files claim
@@ -118,9 +119,24 @@ func (f files) resolve(name string) (string, error) { return Resolve(f.place.Roo
 
 func (f files) shown(path string) string { return Shown(f.place.Root, path) }
 
+// processes is where the kernel shows the environment and the memory of every
+// program of the user, secrets among them.
+const processes = kernfs.Proc
+
+// ReadEffect is what reading paths, with what is below them, is taken for: it
+// is asked about where the secrets of other programs are.
+func ReadEffect(paths ...string) op.Effect {
+	for _, path := range paths {
+		if Within(processes, path) || Within(path, processes) {
+			return op.Destructive
+		}
+	}
+	return op.Read
+}
+
 // ReadClaim is that the paths are read.
 func ReadClaim(paths ...string) tool.Claim {
-	return tool.Claim{Rule: RuleRead, Effect: op.Read, Files: op.Files{Reads: paths}}
+	return tool.Claim{Rule: RuleRead, Effect: ReadEffect(paths...), Files: op.Files{Reads: paths}}
 }
 
 // WriteClaim is that a file is written, which outside the workspace is
