@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/buspeer"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -38,16 +40,28 @@ func otherProgram(t *testing.T) uint32 {
 	return uint32(cmd.Process.Pid)
 }
 
-// passAs makes the service see conn as process pid.
-func (f *fixture) passAs(conn *dbus.Conn, pid uint32) {
-	real := f.svc.peers.credentials
-	name := conn.Names()[0]
-	f.svc.peers.credentials = func(ctx context.Context, sender string) (map[string]dbus.Variant, error) {
-		if sender == name {
-			return map[string]dbus.Variant{"ProcessID": dbus.MakeVariant(pid)}, nil
-		}
-		return real(ctx, sender)
+// identifyBy has the service ask what wrap makes of the bus who a peer is.
+func (f *fixture) identifyBy(t *testing.T, wrap func(ask buspeer.Credentials) buspeer.Credentials) {
+	t.Helper()
+	if f.credentials == nil {
+		f.credentials = buspeer.FromBus(f.bus.Conn(t))
 	}
+	f.credentials = wrap(f.credentials)
+	f.svc.peers = buspeer.New(f.credentials, kernfs.Proc, func(err error) { t.Log(err) })
+}
+
+// passAs makes the service see conn as process pid.
+func (f *fixture) passAs(t *testing.T, conn *dbus.Conn, pid uint32) {
+	t.Helper()
+	name := conn.Names()[0]
+	f.identifyBy(t, func(ask buspeer.Credentials) buspeer.Credentials {
+		return func(ctx context.Context, sender string) (map[string]dbus.Variant, error) {
+			if sender == name {
+				return map[string]dbus.Variant{dbusx.CredentialPID: dbus.MakeVariant(pid)}, nil
+			}
+			return ask(ctx, sender)
+		}
+	})
 }
 
 func store(t *testing.T, conn *dbus.Conn, label, value string, attrs map[string]string) {
@@ -128,7 +142,7 @@ func TestAForeignReadAsksAndTheAnswerHolds(t *testing.T) {
 func TestADeniedReadDismissesThePromptAndReturnsNoSecret(t *testing.T) {
 	f := confirmingFixture(t)
 	foreign := f.bus.Conn(t)
-	f.passAs(foreign, otherProgram(t))
+	f.passAs(t, foreign, otherProgram(t))
 	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +202,7 @@ func TestADeniedReadDismissesThePromptAndReturnsNoSecret(t *testing.T) {
 func TestAnItemWithNoOwnerBelongsToItsFirstReader(t *testing.T) {
 	f := confirmingFixture(t)
 	first, second := f.bus.Conn(t), f.bus.Conn(t)
-	f.passAs(second, otherProgram(t))
+	f.passAs(t, second, otherProgram(t))
 	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
@@ -230,14 +244,7 @@ func TestAnItemWithNoOwnerBelongsToItsFirstReader(t *testing.T) {
 func TestAnUnidentifiedProgramIsOnlyEverAllowedOnce(t *testing.T) {
 	f := confirmingFixture(t)
 	unknown := f.bus.Conn(t)
-	real := f.svc.peers.credentials
-	name := unknown.Names()[0]
-	f.svc.peers.credentials = func(ctx context.Context, sender string) (map[string]dbus.Variant, error) {
-		if sender == name {
-			return map[string]dbus.Variant{"ProcessID": dbus.MakeVariant(uint32(1 << 30))}, nil
-		}
-		return real(ctx, sender)
-	}
+	f.passAs(t, unknown, 1<<30)
 	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
@@ -262,11 +269,12 @@ func TestAnUnidentifiedProgramIsOnlyEverAllowedOnce(t *testing.T) {
 func TestWithoutConfirmationAReadAsksTheBusNothing(t *testing.T) {
 	f := newFixture(t)
 	var calls atomic.Int32
-	real := f.svc.peers.credentials
-	f.svc.peers.credentials = func(ctx context.Context, sender string) (map[string]dbus.Variant, error) {
-		calls.Add(1)
-		return real(ctx, sender)
-	}
+	f.identifyBy(t, func(ask buspeer.Credentials) buspeer.Credentials {
+		return func(ctx context.Context, sender string) (map[string]dbus.Variant, error) {
+			calls.Add(1)
+			return ask(ctx, sender)
+		}
+	})
 	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
@@ -296,27 +304,12 @@ func TestWithoutConfirmationAReadAsksTheBusNothing(t *testing.T) {
 	}
 }
 
-func TestAFlatpakAppIsItsAppID(t *testing.T) {
-	info := "[Instance]\nname=org.not.This\n\n[Application]\nname=org.gnome.Fractal\nruntime=runtime/org.gnome.Platform\n"
-	if app, err := flatpakApp([]byte(info)); err != nil || app != "org.gnome.Fractal" {
-		t.Errorf("flatpakApp = %q, %v", app, err)
-	}
-	if app, err := flatpakApp([]byte("[Instance]\nname=org.not.This\n")); err == nil {
-		t.Errorf("an info naming no application = %q", app)
-	}
-	self, err := programOf(kernfs.Proc, uint32(os.Getpid()))
-	exe, _ := os.Executable()
-	if err != nil || string(self) != exe {
-		t.Errorf("programOf(the test) = %q, %v, want %q", self, err, exe)
-	}
-}
-
 func TestNobodyIsAskedAboutAnItemThatIsGone(t *testing.T) {
 	f := confirmingFixture(t)
 	if _, err := f.svc.UnlockLogin([]byte("pw")); err != nil {
 		t.Fatal(err)
 	}
-	foreign := confirmedReader{sender: ":1.99", peer: peer{program: "/usr/bin/other", pid: 1}}
+	foreign := confirmedReader{sender: ":1.99", peer: buspeer.Peer{Program: "/usr/bin/other", PID: 1}}
 	if foreign.confirmRead(t.Context(), f.svc, itemRef{LoginID, 99}) {
 		t.Error("an item that is gone may be read")
 	}

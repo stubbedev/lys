@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/buspeer"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -148,7 +149,7 @@ type Service struct {
 	sessions map[dbus.ObjectPath]*session
 	prompts  map[dbus.ObjectPath]*prompt
 	// clients names the program behind each bus connection.
-	peers *peers
+	peers *buspeer.Peers
 	// grants are the items each connection was allowed to read once, by
 	// unique name, kept until it leaves or the collection locks.
 	grants map[string]map[itemRef]struct{}
@@ -236,7 +237,7 @@ func Start(conn *dbus.Conn, cfg Config) (*Service, error) {
 		conn: conn, cfg: cfg, disk: disk{dir: cfg.Dir, write: atomicfile.WriteFileDurable},
 		colls: map[string]*collection{}, reserved: map[string]struct{}{}, aliasOff: map[string]func(){},
 		sessions: map[dbus.ObjectPath]*session{}, prompts: map[dbus.ObjectPath]*prompt{},
-		peers: newPeers(conn, cfg.Proc, cfg.Logf), grants: map[string]map[itemRef]struct{}{},
+		peers: buspeer.New(buspeer.FromBus(conn), cfg.Proc, func(err error) { cfg.Logf("secrets: %v", err) }), grants: map[string]map[itemRef]struct{}{},
 		signals: newSignalQueue(cfg.Logf),
 	}
 	if cfg.LockIdle != nil {
@@ -963,7 +964,7 @@ func (s *Service) dropLeaver(name string, _ dbus.Sequence) error {
 	if !strings.HasPrefix(name, ":") {
 		return nil
 	}
-	s.peers.forget(name)
+	s.peers.Forget(name)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for path, sess := range s.sessions {

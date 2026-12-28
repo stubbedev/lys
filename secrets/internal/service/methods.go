@@ -504,7 +504,7 @@ func (m collectionMethods) SearchItems(attrs map[string]string) ([]dbus.ObjectPa
 // prompt first, whose result is the item.
 func (m collectionMethods) CreateItem(sender dbus.Sender, props map[string]dbus.Variant, secret Secret, replace bool) (dbus.ObjectPath, dbus.ObjectPath, *dbus.Error) {
 	s := m.s
-	owner := s.peers.identify(string(sender)).program
+	owner := keyring.Owner(s.peers.Identify(string(sender)).Program)
 	label, attrs := "", map[string]string{}
 	if v, ok := props[secretbus.ItemLabel]; ok {
 		if label, ok = v.Value().(string); !ok {
@@ -663,7 +663,7 @@ func (m itemMethods) GetSecret(sender dbus.Sender, sessPath dbus.ObjectPath) (Se
 // SetSecret replaces the secret.
 func (m itemMethods) SetSecret(sender dbus.Sender, secret Secret) *dbus.Error {
 	s := m.s
-	owner := s.peers.identify(string(sender)).program
+	owner := keyring.Owner(s.peers.Identify(string(sender)).Program)
 	s.mu.Lock()
 	sess, derr := s.sessionLocked(secret.Session, sender)
 	if derr != nil {

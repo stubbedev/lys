@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/buspeer"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/kernfs"
@@ -143,11 +144,12 @@ func (f *fakePrompter) log() []string {
 }
 
 type fixture struct {
-	bus      *dbustest.Bus
-	dir      string
-	prompter *fakePrompter
-	svc      *Service
-	confirm  bool
+	bus         *dbustest.Bus
+	dir         string
+	prompter    *fakePrompter
+	svc         *Service
+	confirm     bool
+	credentials buspeer.Credentials
 }
 
 func newFixture(t *testing.T) *fixture {

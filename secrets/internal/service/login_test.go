@@ -1,8 +1,6 @@
 package service
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -53,31 +51,5 @@ func TestALoginSecretIsOwnedByLysSecretsItself(t *testing.T) {
 	}
 	if secret, found, err := f.svc.LoginSecret(attrs); err != nil || !found || string(secret) != "s3cret" {
 		t.Errorf("LoginSecret = %q, %v, %v", secret, found, err)
-	}
-}
-
-func TestProgramOfReadsTheProcessDirectoryItIsGiven(t *testing.T) {
-	t.Parallel()
-	proc := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(proc, "42"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink("/usr/bin/git", filepath.Join(proc, "42", "exe")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(proc, "43", "root"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(proc, "43", "root", ".flatpak-info"), []byte("[Application]\nname=org.gnome.Fractal\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := programOf(proc, 42); err != nil || got != "/usr/bin/git" {
-		t.Errorf("programOf(42) = %q, %v; want /usr/bin/git", got, err)
-	}
-	if got, err := programOf(proc, 43); err != nil || got != "flatpak:org.gnome.Fractal" {
-		t.Errorf("programOf(43) = %q, %v; want the Flatpak app", got, err)
-	}
-	if got, err := programOf(proc, 44); err == nil {
-		t.Errorf("programOf(44), a process not in the directory, = %q", got)
 	}
 }
