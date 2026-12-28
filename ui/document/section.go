@@ -111,8 +111,8 @@ func (p *page) laidColumn(r row) (x, width int) {
 	return x + spare, max(1, width-spare)
 }
 
-// hugWidth is how wide s's content is: its longest line, held to what
-// column gives it, which code and pictures take whole.
+// hugWidth is how wide s's content is: its longest line or widest
+// picture, held to what column gives it, which code takes whole.
 func (p *page) hugWidth(s *Section) int {
 	if w, ok := p.hugs[s]; ok {
 		return w
@@ -121,8 +121,15 @@ func (p *page) hugWidth(s *Section) int {
 	for _, r := range s.rows {
 		_, most := p.column(r, p.width)
 		w := most
-		if t, ok := r.content.(textRow); ok {
-			w = min(most, p.label(t.runs, t.kind, r).Measure(widget.Row, widget.Unknown).Nat)
+		switch c := r.content.(type) {
+		case textRow:
+			w = min(most, p.label(c.runs, c.kind, r).Measure(widget.Row, widget.Unknown).Nat)
+		case pictureRow:
+			if c.image == nil {
+				w = min(most, p.label(c.text, pictureText{}, row{section: s}).Measure(widget.Row, widget.Unknown).Nat)
+			} else {
+				w, _ = p.pictureSize(c.size, most)
+			}
 		}
 		widest = max(widest, w+p.m.left(r))
 	}

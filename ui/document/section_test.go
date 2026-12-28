@@ -227,6 +227,23 @@ func TestAHuggingSectionStandsAtTheEndAsWideAsItsText(t *testing.T) {
 	}
 }
 
+func TestAHuggingSectionIsAsWideAsItsPicture(t *testing.T) {
+	size := image.Pt(120, 60)
+	bare := NewSection(SectionSpec{Name: "bare", Kind: "asked", Hug: true, Blocks: []Block{para("Hi")}})
+	v := New(widget.TextFace{Font: testFace(t), Px: textPx}, "doc")
+	v.SetPictureLimit(100)
+	v.SetDocument(Compose([]*Section{
+		NewSection(SectionSpec{Name: "shown", Kind: "asked", Hug: true, Blocks: []Block{Picture{Destination: "a.png", Image: image.NewRGBA(image.Rectangle{Max: size}), Size: size}, para("Hi")}}),
+		bare,
+	}))
+	s := &shown{t: t, v: v, p: v.page}
+	s.settle()
+	in := s.p.plates["bare"].Bounds().W - s.p.hugWidth(bare)
+	if got := s.p.plates["shown"].Bounds().W; got != size.X+in {
+		t.Errorf("the plate of a %d wide picture is %d wide, with %d around it", size.X, got, in)
+	}
+}
+
 func TestAClickSaysTheSectionAndTheCodeUnderIt(t *testing.T) {
 	s := showSections(t, []*Section{said("text", "hello"), NewSection(SectionSpec{Name: "code", Kind: "said", Blocks: []Block{para("before"), Code{Text: "one"}}})})
 	var got []Mark
