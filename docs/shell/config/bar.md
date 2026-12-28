@@ -42,10 +42,10 @@ bar:
     - monitor: "*"
       left: [dashboard]
       center: [clock]
-      right: [battery, network, volume, systray]
+      right: [battery, network, audio, systray]
     - monitor: HDMI-1
       extends: "*"
-      right: [volume, systray]
+      right: [audio, systray]
 ```
 
 :::

@@ -11,8 +11,8 @@
 A battery kept plugged in at 100% wears out fast. While the laptop is on AC,
 lys-power holds the charge at a limit you choose (80% unless you pick 85, 90,
 95 or 100%), learns when the charger usually comes out, and charges to 100% in
-the two hours before that moment, before a calendar event away from the desk,
-or on a bare charger away from a dock. It also
+the two hours before that moment or before a calendar event away from the desk.
+It also
 sets the power profile itself, the ACPI platform profile and the CPUs' energy
 preference, on every AC edge: `performance` on AC, `power-saver` on battery,
 and refuses to run beside power-profiles-daemon or `tuned-ppd`.

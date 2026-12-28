@@ -145,10 +145,6 @@ func docSpecs() []docSpec {
 		{name: "custom", layout: "custom-<id>", array: true, groups: []DocGroup{
 			docGeneral(), docColors(), docClick(), docPrefix("Icons", "icon-"), docPrefix("Restart", "restart-"),
 		}, value: standalone[CustomModuleDefinition]()},
-		{
-			name: "dropdown-dashboard-user-session", layout: "user-session", groups: docBarButton(),
-			value: field(func(c *Config) any { return &c.Dashboard.UserSession }),
-		},
 		m("audio", func() []DocGroup {
 			return []DocGroup{
 				docGeneral(), docPrefix("Speaker", "speaker-"), docColors(), docClick(), docPrefix("Dropdown", "dropdown-"),

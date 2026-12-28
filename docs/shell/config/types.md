@@ -186,7 +186,7 @@ Three shapes are accepted, all interchangeable in the same list:
 - A module with a CSS class for per-instance styling: `{module: clock, class: primary}`
 - A named group that wraps several modules in a shared container, addressable by CSS ID
 
-Only a group shares one box, one background and the module spacing between its members; every module a section lists on its own keeps its own box, spaced from its neighbours by the group spacing, whatever kind it is. The default layout holds the status modules — `brightness`, `battery`, `audio`, `microphone`, `bluetooth`, `network` and `notifications` — in a group named `status`.
+Only a group shares one box, one background and the module spacing between its members; every module a section lists on its own keeps its own box, spaced from its neighbours by the group spacing, whatever kind it is. The default layout holds the status modules — `battery`, `audio`, `microphone`, `bluetooth`, `network` and `notifications` — in a group named `status`.
 
 ### Examples
 
@@ -2031,7 +2031,7 @@ Where the urgent pulse animation is applied.
 
 ## UserSessionConfig {#user-session-config}
 
-Settings for user session the in dashboard
+Settings for the user session in the dashboard
 ### Examples
 
 ```yaml

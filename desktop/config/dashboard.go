@@ -74,7 +74,7 @@ func (c DashboardConfig) Clicks() ClickConfig {
 
 // UserSessionConfig is part of the dashboard module's configuration.
 //
-// Settings for user session the in dashboard
+// Settings for the user session in the dashboard
 // ## Examples
 //
 // ```yaml

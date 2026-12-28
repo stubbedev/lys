@@ -16,10 +16,10 @@ type BarConfig struct {
 	//     - monitor: "*"
 	//       left: [dashboard]
 	//       center: [clock]
-	//       right: [battery, network, volume, systray]
+	//       right: [battery, network, audio, systray]
 	//     - monitor: HDMI-1
 	//       extends: "*"
-	//       right: [volume, systray]
+	//       right: [audio, systray]
 	// ```
 	Layout []BarLayout `cfg:"layout"`
 	// Bar-specific scale multiplier for spacing, radius, and other bar elements.
