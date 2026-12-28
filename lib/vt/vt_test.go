@@ -593,3 +593,20 @@ func BenchmarkWrite(b *testing.B) {
 		}
 	}
 }
+
+func TestRune(t *testing.T) {
+	term := New(Config{Size: Size{Columns: 4, Rows: 1}})
+	if _, err := term.Write([]byte("ae\u0301")); err != nil {
+		t.Fatal(err)
+	}
+	cells := term.Line(term.Top()).Cells
+	if r, single := term.Rune(cells[0]); r != 'a' || !single {
+		t.Errorf("a plain cell is %q, single %v", r, single)
+	}
+	if r, single := term.Rune(cells[1]); single {
+		t.Errorf("a character with a mark is the one rune %q", r)
+	}
+	if r, single := term.Rune(Cell{}); r != ' ' || !single {
+		t.Errorf("a blank is %q, single %v", r, single)
+	}
+}

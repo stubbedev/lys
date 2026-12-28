@@ -410,10 +410,16 @@ func flatBehind(n *node, w Widget, area render.Rect) bool {
 	if pickc(0, v, style.PropBackgroundColor, 0) == 0 && borderOf(v).Zero() {
 		return true
 	}
-	if area.Intersect(borderOf(v).Shrink(n.bounds)) != area {
+	return insideBox(v, n.bounds, area)
+}
+
+// insideBox reports whether area lies inside the border of the box b
+// under v, clear of its rounded corners.
+func insideBox(v *style.Values, b, area render.Rect) bool {
+	if area.Intersect(borderOf(v).Shrink(b)) != area {
 		return false
 	}
-	b, c := n.bounds, radiusOr(v, 0)
+	c := radiusOr(v, 0)
 	for _, corner := range [4]render.Rect{
 		{X: b.X, Y: b.Y, W: c.TopLeft + 1, H: c.TopLeft + 1},
 		{X: b.X + b.W - c.TopRight - 1, Y: b.Y, W: c.TopRight + 1, H: c.TopRight + 1},
@@ -580,6 +586,13 @@ func (r *Revealer) clearOver(*DamageCollector, Widget, render.Rect) bool {
 // beside both.
 func (p *Paned) clearOver(c *DamageCollector, self Widget, area render.Rect) bool {
 	return coverSiblings(c, p.Children(), self, area)
+}
+
+// clearOver lets a terminal pass a move from its cells where the ground
+// it paints behind them is flat.
+func (t *TerminalView) clearOver(_ *DamageCollector, _ Widget, area render.Rect) bool {
+	v := t.style(t)
+	return insideBox(v, t.insets().margin.Shrink(t.bounds), area)
 }
 
 func (*Sidebar) clearOver(*DamageCollector, Widget, render.Rect) bool { return true }

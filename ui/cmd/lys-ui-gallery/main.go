@@ -718,6 +718,7 @@ func (g *gallery) demos(send func(galleryMsg)) []demo {
 				ui.Field("Name", ui.Entry().Text("Ada Lovelace")), ui.Field("Username", ui.Entry().Text("@ada")))).
 			AppendTab("Password", tabPage("Password", "Change your password here.", "Save password",
 				ui.Field("Current password", ui.Entry()), ui.Field("New password", ui.Entry()))), widget.AlignStart)),
+		section("Terminal", ui.TerminalView(widget.TerminalConfig{}).With(showTerminal).SizeRequest(0, 170).Classes(css.Card)),
 		section("Textarea", ui.Aligned(ui.TextArea().Placeholder("Type your message here.").SizeRequest(400, 80), widget.AlignStart)),
 		section("Toggle", ui.Row(
 			ui.ToggleButton(ui.Label("Bold"), 0, 0).Classes(css.Outline),

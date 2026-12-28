@@ -291,6 +291,7 @@ func controlRules() [][2]string {
 		{"scale slider", "min-width: 18px; min-height: 18px; background-color: white; box-shadow: 0px 0px 0px 1px alpha(black, 0.35), 0px 1px 4px alpha(black, 0.5);"},
 		{"entry, spinbutton, textview", "box-shadow: inset 0px 0px 0px 1px @input_border_color; border-radius: {r}; background-color: transparent;"},
 		{"textview", "min-height: 64px;"},
+		{"terminal", "padding: 8px;"},
 		{"entry:focus, spinbutton:focus, textview:focus", "box-shadow: inset 0px 0px 0px 1px @ring_color;"},
 		{"badge", "padding: 2px 8px; border: 1px solid transparent; border-radius: 9999px; " + smallText + " font-weight: 500; background-color: @accent_bg_color; color: @accent_fg_color;"},
 		{"badge." + css.Secondary, "background-color: @secondary_bg_color; color: @window_fg_color;"},

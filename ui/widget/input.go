@@ -575,6 +575,15 @@ type RawKeyHandler interface {
 	RawKey(code uint32, mods Mods, sym xkb.Keysym) bool
 }
 
+// KeyTaker is a focused widget that reads the keyboard itself, as a
+// terminal does: each press reaches it before the built-in edits, Tab's
+// focus movement and the accelerators. TakeKey reports whether it took
+// the press; one it leaves goes its usual way, text and dead keys
+// included.
+type KeyTaker interface {
+	TakeKey(sym xkb.Keysym, mods Mods) bool
+}
+
 // MnemonicActivator is implemented by widgets whose rows carry
 // Alt-letter mnemonics (Menu): ActivateMnemonic fires the row bound
 // to sym, case-insensitively, and reports whether one fired.

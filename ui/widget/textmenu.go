@@ -48,17 +48,26 @@ type textEditor interface {
 // each row enabled exactly when its command applies, then the rows of more
 // under a rule.
 func OpenTextMenu(t TextMenuTarget, face render.Font, at Point, more ...MenuItem) {
-	var clip TextClipboard
-	if h, ok := hostOf(t, "widget.OpenTextMenu").(ClipboardHost); ok {
-		if c, ok := h.Clipboard(); ok {
-			clip = c
-		}
-	}
+	clip, _ := clipboardOf(t, "widget.OpenTextMenu")
 	items := textMenuItems(t, clip)
 	if len(more) > 0 {
 		items = append(append(items, MenuSeparator()), more...)
 	}
 	OpenContextMenuAt(t, face, at, items)
+}
+
+// clipboardOf is the clipboard the host of w's tree reaches, false for
+// none.
+func clipboardOf(w Widget, what string) (TextClipboard, bool) {
+	h, ok := hostOf(w, what).(ClipboardHost)
+	if !ok {
+		return nil, false
+	}
+	clip, ok := h.Clipboard()
+	if !ok {
+		return nil, false
+	}
+	return clip, true
 }
 
 func textMenuItems(t TextMenuTarget, clip TextClipboard) []MenuItem {

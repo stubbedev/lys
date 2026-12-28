@@ -610,10 +610,16 @@ type keyBindings struct {
 //     committed string lands when the sequence completes (X11 style,
 //     no preedit), and backspace unwinds a level instead of deleting;
 //  4. extra (OnKey), which observes every press either way.
+//
+// A focused widget that reads the keyboard itself (widget.KeyTaker) is
+// asked before all of it, and what it takes goes nowhere else.
 func routeKey(sess keyTranslator, router *widget.Router, key keyPress, to keyBindings) {
 	keycode, mods := key.code, key.mods
 	clip, accels, extra := to.clip, to.accels, to.extra
 	sym := sess.KeySym(keycode)
+	if takeKey(sess, router, sym, mods) {
+		return
+	}
 	isCtrl := ctrl(mods)
 	noShift := mods&wlsession.ModShift == 0
 	handled := false
@@ -668,6 +674,19 @@ func routeKey(sess keyTranslator, router *widget.Router, key keyPress, to keyBin
 	if extra != nil {
 		extra(router, keycode, mods)
 	}
+}
+
+// takeKey offers a press to a focused widget that reads the keyboard
+// itself, but for the Backspace that unwinds a dead-key sequence.
+func takeKey(sess keyTranslator, router *widget.Router, sym xkb.Keysym, mods wlsession.Mods) bool {
+	taker, ok := router.Focused().(widget.KeyTaker)
+	if !ok {
+		return false
+	}
+	if cf, ok := sess.(composeFeeder); ok && sym == xkb.KeyBackSpace && cf.ComposePending() {
+		return false
+	}
+	return taker.TakeKey(sym, widget.Mods(mods))
 }
 
 // tabDirection is the way a Tab press moves the focus: backward with

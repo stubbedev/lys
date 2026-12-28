@@ -4,10 +4,12 @@ package ui
 
 import (
 	"image"
+	"io"
 	"time"
 
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/vt"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/media"
@@ -9556,6 +9558,52 @@ func (b *TabViewBuilder) OnPageDetached(fn func(p *widget.TabPage)) *TabViewBuil
 // TabMenu sets the widget's TabMenu field.
 func (b *TabViewBuilder) TabMenu(fn func(p *widget.TabPage) []widget.MenuItem) *TabViewBuilder {
 	b.do(func(_ *Scope, w *widget.TabView) { w.TabMenu = fn })
+	return b
+}
+
+// TerminalViewBuilder builds a widget.TerminalView.
+type TerminalViewBuilder struct {
+	base[*widget.TerminalView, *TerminalViewBuilder]
+	face render.Font
+	size float64
+}
+
+// TerminalView builds a widget.TerminalView with widget.NewTerminalView.
+func TerminalView(c widget.TerminalConfig) *TerminalViewBuilder {
+	b := &TerminalViewBuilder{}
+	b.init(b, func(s *Scope) *widget.TerminalView {
+		return widget.NewTerminalView(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, c)
+	})
+	return b
+}
+
+// Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
+func (b *TerminalViewBuilder) Font(tf widget.TextFace) *TerminalViewBuilder {
+	b.face, b.size = tf.Font, tf.Px
+	return b
+}
+
+// Attach calls (*widget.TerminalView).Attach.
+func (b *TerminalViewBuilder) Attach(stream io.ReadWriter, invoke func(func()), ended func(error)) *TerminalViewBuilder {
+	b.do(func(s *Scope, w *widget.TerminalView) { w.Attach(stream, invoke, ended) })
+	return b
+}
+
+// AxisOffset calls (*widget.TerminalView).SetAxisOffset.
+func (b *TerminalViewBuilder) AxisOffset(axis widget.Axis, offset int) *TerminalViewBuilder {
+	b.do(func(s *Scope, w *widget.TerminalView) { w.SetAxisOffset(axis, offset) })
+	return b
+}
+
+// Palette calls (*widget.TerminalView).SetPalette.
+func (b *TerminalViewBuilder) Palette(p vt.Palette) *TerminalViewBuilder {
+	b.do(func(s *Scope, w *widget.TerminalView) { w.SetPalette(p) })
+	return b
+}
+
+// WatchPalette re-applies SetPalette with get's value after every update.
+func (b *TerminalViewBuilder) WatchPalette(get func() vt.Palette) *TerminalViewBuilder {
+	b.watch(func(w *widget.TerminalView) { w.SetPalette(get()) })
 	return b
 }
 

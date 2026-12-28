@@ -60,6 +60,7 @@ const (
 	roleListItem     uint32 = 32
 	roleParagraph    uint32 = 73
 	rolePasswordText uint32 = 40
+	roleTerminal     uint32 = 60
 	roleHeading      uint32 = 83
 	roleDocumentText uint32 = 94
 	roleMenu         uint32 = 33
@@ -144,6 +145,7 @@ var atspiRoles = [...]atspiRoleInfo{
 	widget.RoleRadioMenuItem: {roleRadioItem, "radio menu item"},
 	widget.RoleSeparator:     {roleSeparator, "separator"},
 	widget.RolePasswordText:  {rolePasswordText, "password text"},
+	widget.RoleTerminal:      {roleTerminal, "terminal"},
 }
 
 // atspiRoleOf is r's AT-SPI role: its table entry, FILLER for RoleNone.

@@ -78,6 +78,9 @@ const (
 	// it: a password field whose text is the mask. The entry's own Role
 	// stays RoleEntry; only its accessible state carries this one.
 	RolePasswordText
+	// RoleTerminal is a terminal: the text on its screen, and the
+	// cursor in it.
+	RoleTerminal
 )
 
 // String returns the lowercase role name.
@@ -147,6 +150,8 @@ func (r Role) String() string {
 		return "radio-menu-item"
 	case RoleSeparator:
 		return "separator"
+	case RoleTerminal:
+		return "terminal"
 	case RolePasswordText:
 		return "password-text"
 	default:

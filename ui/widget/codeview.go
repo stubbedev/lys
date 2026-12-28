@@ -556,24 +556,27 @@ func (c *CodeLines) Pan() int { return c.panX }
 
 func (c *CodeLines) px() float64 { return fontPx(c.style(c), c.sizePx) }
 
-// family is the family the lines set in: the one the stylesheet
-// declares for the block itself, else monospace, whatever family the
-// text around it inherits.
-func (c *CodeLines) family() string {
-	if v := c.style(c); v.Declares(style.PropFontFamily) {
+// monoFamily is the family code and terminals set in under v: the one
+// the stylesheet declares for the widget itself, else monospace.
+func monoFamily(v *style.Values) string {
+	if v.Declares(style.PropFontFamily) {
 		return v.FontFamily
 	}
 	return "monospace"
 }
 
-// faceAt is the family's face at weight, styled by the cascade; the
-// constructor's face when the family resolves to none.
-func (c *CodeLines) faceAt(weight int) render.Font {
-	f := c.face
-	if rf, ok := resolveFace(c.family(), weight, c.face); ok {
-		f = rf
+// monoFace is monoFamily's face at weight and px, styled by the cascade;
+// base when the family resolves to none.
+func monoFace(base render.Font, v *style.Values, weight int, px float64) render.Font {
+	if f, ok := resolveFace(monoFamily(v), weight, base); ok {
+		base = f
 	}
-	return styledFaceOf(f, c.style(c), weight, int(c.px()))
+	return styledFaceOf(base, v, weight, int(px))
+}
+
+// faceAt is the family's face at weight.
+func (c *CodeLines) faceAt(weight int) render.Font {
+	return monoFace(c.face, c.style(c), weight, c.px())
 }
 
 // schemeFace is the face a scheme style sets in: the family's bold for

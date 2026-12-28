@@ -232,6 +232,18 @@ func (t *Terminal) Line(n int) Line {
 // Text is what c shows, a space for a blank.
 func (t *Terminal) Text(c Cell) string { return t.clusters.text(c.char) }
 
+// Rune is the one rune c shows, a space for a blank; false for a
+// character of more, which Text gives.
+func (t *Terminal) Rune(c Cell) (r rune, single bool) {
+	switch {
+	case c.char == 0:
+		return ' ', true
+	case c.char < clusterBase:
+		return c.char, true
+	}
+	return 0, false
+}
+
 // Changed calls f with the number of each line that changed since the
 // last call, in order; all reports that every line may have, and f is
 // not called.

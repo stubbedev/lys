@@ -47,6 +47,8 @@ type goldenShot struct {
 	// for state that needs final geometry (hover coordinates, scroll
 	// offsets, pans).
 	afterArrange func()
+	// scale is the device scale the shot paints at; zero is 1.
+	scale render.DeviceScale
 }
 
 // paletteShot is one palette's shot of a golden: its name and theme.
@@ -76,6 +78,31 @@ func goldenFrame(w, h int) goldenOption {
 // goldenFocus draws the keyboard focus ring around w.
 func goldenFocus(w Widget) goldenOption { return func(s *goldenShot) { s.focus = w } }
 
+// goldenScale paints the shot on a screen of scale.
+func goldenScale(scale render.DeviceScale) goldenOption {
+	return func(s *goldenShot) { s.scale = scale }
+}
+
+// goldenEverywhere is the shots a widget is reviewed by: both palettes,
+// and each at twice the scale too. fresh returns the widget anew, for the
+// theme in force when it is called.
+func goldenEverywhere(t *testing.T, name string, w, h int, fresh func() (Widget, []goldenOption)) {
+	t.Helper()
+	was := Current()
+	t.Cleanup(func() { SetTheme(was) })
+	for _, shot := range bothPalettes(name) {
+		for _, scale := range []struct {
+			suffix string
+			of     render.DeviceScale
+		}{{"", render.DeviceScale{Num: 1, Denom: 1}}, {"-2x", render.DeviceScale{Num: 2, Denom: 1}}} {
+			SetTheme(shot.th)
+			root, opts := fresh()
+			NewGolden(t, root, shot.name+scale.suffix,
+				append(opts, goldenTheme(shot.th), goldenFrame(w, h), goldenScale(scale.of))...)
+		}
+	}
+}
+
 // goldenAfterArrange registers a hook that runs after Arrange, before
 // the first paint.
 func goldenAfterArrange(f func()) goldenOption { return func(s *goldenShot) { s.afterArrange = f } }
@@ -86,7 +113,7 @@ func goldenAfterArrange(f func()) goldenOption { return func(s *goldenShot) { s.
 // different pixels, or when Paint mutated any widget state.
 func NewGolden(t *testing.T, w Widget, name string, opts ...goldenOption) {
 	t.Helper()
-	cfg := goldenShot{}
+	cfg := goldenShot{scale: render.DeviceScale{Num: 1, Denom: 1}}
 	for _, o := range opts {
 		o(&cfg)
 	}
@@ -99,6 +126,7 @@ func NewGolden(t *testing.T, w Widget, name string, opts ...goldenOption) {
 	SetTheme(cfg.theme) // nil restores DarkTheme
 	defer SetTheme(prevTheme)
 	theme := Current()
+	SetDeviceScale(w, cfg.scale)
 
 	frame := cfg.frame
 	if frame == (Size{}) {
@@ -112,7 +140,8 @@ func NewGolden(t *testing.T, w Widget, name string, opts ...goldenOption) {
 	}
 
 	bg := theme.Bg
-	bw, bh := frame.W+2*goldenPad, frame.H+2*goldenPad
+	bw := (frame.W + 2*goldenPad) * cfg.scale.Num / cfg.scale.Denom
+	bh := (frame.H + 2*goldenPad) * cfg.scale.Num / cfg.scale.Denom
 	stride := render.Stride(bw)
 	if cfg.focus != nil {
 		if _, ok := cfg.focus.(Boundser); !ok {
@@ -129,15 +158,15 @@ func NewGolden(t *testing.T, w Widget, name string, opts ...goldenOption) {
 	}
 	paint := func() []byte {
 		buf := make([]byte, stride*bh)
-		draw(render.New(buf, stride, bw, bh))
+		draw(render.NewScaled(buf, stride, bw, bh, cfg.scale))
 		return buf
 	}
 	replay := func() []byte {
-		rec := render.NewRecorder(bw, bh, render.DeviceScale{Num: 1, Denom: 1})
+		rec := render.NewRecorder(bw, bh, cfg.scale)
 		defer rec.Recording().End()
 		draw(rec)
 		buf := make([]byte, stride*bh)
-		rec.Recording().Raster(render.New(buf, stride, bw, bh))
+		rec.Recording().Raster(render.NewScaled(buf, stride, bw, bh, cfg.scale))
 		if gputest.Enabled() {
 			checkGoldenGPU(t, name, rec.Recording(), buf, bw, bh)
 		}

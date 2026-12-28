@@ -262,3 +262,47 @@ func TestShiftTabWithoutATrapperMovesTheFocusBack(t *testing.T) {
 		t.Error("Shift+Tab moved the focus and also fired a <Shift>Tab accelerator")
 	}
 }
+
+func TestAKeyTakerReadsAheadOfTheWindow(t *testing.T) {
+	face, err := render.LoadFont(goregular.TTF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name      string
+		key       keyPress
+		sym       xkb.Keysym
+		sent      string
+		fired     bool
+		observers int
+	}{
+		{"a chord the window binds is the program's", keyPress{code: 1, mods: wlsession.ModCtrl}, 'w', "\x17", false, 0},
+		{"Tab is the program's", keyPress{code: 1}, xkb.KeyTab, "\t", false, 0},
+		{"a chord it leaves is the window's", keyPress{code: 1, mods: wlsession.ModCtrl | wlsession.ModShift}, 'W', "", true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var sent string
+			term := widget.NewTerminalView(widget.TextFace{Font: face, Px: 13}, widget.TerminalConfig{
+				Input: func(b []byte) { sent += string(b) },
+			})
+			term.Arrange(render.Rect{W: 200, H: 60})
+			r := &widget.Router{Root: term}
+			if err := r.SetFocus(term.FocusTarget()); err != nil {
+				t.Fatal(err)
+			}
+			fired, observed := false, 0
+			app := accelApp()
+			for _, accel := range []string{"<Ctrl>w", "<Ctrl><Shift>w"} {
+				if err := app.accels.bind(nil, accel, testAction(func() { fired = true })); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tr := &fakeTranslator{syms: map[uint32]xkb.Keysym{1: tc.sym}}
+			routeKey(tr, r, tc.key, keyBindings{accels: app.accels, extra: func(*widget.Router, uint32, wlsession.Mods) { observed++ }})
+			if sent != tc.sent || fired != tc.fired || observed != tc.observers || r.Focused() != term.FocusTarget() {
+				t.Errorf("sent %q, accelerator %v, observers %d, focus on %T; want %q, %v, %d and the focus kept",
+					sent, fired, observed, r.Focused(), tc.sent, tc.fired, tc.observers)
+			}
+		})
+	}
+}

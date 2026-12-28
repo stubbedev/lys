@@ -64,6 +64,9 @@ the window holding keyboard focus.
   the direction, and keeps the focus when it takes the press: a
   `TextArea` indents on Tab and lets shift+Tab move focus, and a
   message body steps through its links both ways.
+- A focused `widget.KeyTaker`, as a `TerminalView` is, reads each press
+  before the edits, Tab and the accelerators. What it takes goes no
+  further.
 - shift+click and shift+arrows extend a selection in `Entry` and
   `TextArea`.
 
