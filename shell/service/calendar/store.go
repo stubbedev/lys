@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/fsd"
 
+	"github.com/stubbedev/lys/calendar/source"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/shell/internal/clock"
@@ -64,13 +65,10 @@ type Reminder struct {
 // Clock is the time source reminders are scheduled on.
 type Clock = clock.Clock
 
-// displayNameFile is the vdir metadata file naming a collection.
-const displayNameFile = "displayname"
-
 // sourceName is what dir's calendar is called: its vdir displayname,
 // else the directory's own name.
 func sourceName(dir string) string {
-	data, err := os.ReadFile(filepath.Join(dir, displayNameFile)) //nolint:gosec // a configured calendar directory
+	data, err := os.ReadFile(filepath.Join(dir, source.NameFile)) //nolint:gosec // a configured calendar directory
 	if err == nil {
 		if name := strings.TrimSpace(string(data)); name != "" {
 			return name

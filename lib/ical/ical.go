@@ -5,6 +5,8 @@
 package ical
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -184,4 +186,66 @@ func (c *Calendar) sorted(of Type) []Entry {
 	reader := c.zones.reader
 	slices.SortStableFunc(out, func(a, b Entry) int { return a.anchor().In(reader).Compare(b.anchor().In(reader)) })
 	return out
+}
+
+// Apart are the calendar's events and todos each in a calendar of its own, the
+// entries of one UID together, with no more than the zones they are in. An
+// entry that has no UID gets one, the same each time it is read.
+func (c *Calendar) Apart() []*Calendar {
+	var uids []string
+	comps := map[string][]*contentline.Component{}
+	for _, e := range c.entries {
+		comp := e.from.comp
+		if e.UID == "" {
+			sum := sha256.Sum256(comp.Encode())
+			e.UID = hex.EncodeToString(sum[:])
+			comp = comp.Clone()
+			comp.SetText(propUID, e.UID)
+		}
+		if _, ok := comps[e.UID]; !ok {
+			uids = append(uids, e.UID)
+		}
+		comps[e.UID] = append(comps[e.UID], comp)
+	}
+	out := make([]*Calendar, len(uids))
+	for i, uid := range uids {
+		tree := &contentline.Component{Name: c.tree.Name, Lines: c.tree.Lines}
+		for _, k := range c.tree.Kids {
+			if k.Name == compZone && slices.ContainsFunc(comps[uid], func(e *contentline.Component) bool { return namesZone(e, k.Text(propZoneID)) }) {
+				tree.Kids = append(tree.Kids, k)
+			}
+		}
+		tree.Kids = append(tree.Kids, comps[uid]...)
+		out[i] = calendarOf(tree, c.zones.reader)
+	}
+	return out
+}
+
+// namesZone reports a component with a time in a zone.
+func namesZone(c *contentline.Component, id string) bool {
+	return slices.ContainsFunc(c.Lines, func(l contentline.Line) bool { return l.Param(paramZoneID) == id }) ||
+		slices.ContainsFunc(c.Kids, func(k *contentline.Component) bool { return namesZone(k, id) })
+}
+
+// Together is a calendar of all that calendars have, made by product and called
+// name.
+func Together(product, name string, reader *time.Location, calendars ...*Calendar) *Calendar {
+	tree := blank(product)
+	tree.SetText(propCalendarName, name)
+	zones := map[string]bool{}
+	var entries []*contentline.Component
+	for _, c := range calendars {
+		for _, k := range c.tree.Kids {
+			if k.Name != compZone {
+				entries = append(entries, k)
+				continue
+			}
+			if id := k.Text(propZoneID); !zones[id] {
+				zones[id] = true
+				tree.Kids = append(tree.Kids, k)
+			}
+		}
+	}
+	tree.Kids = append(tree.Kids, entries...)
+	return calendarOf(tree, reader)
 }

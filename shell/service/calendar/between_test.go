@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/source"
 	"github.com/stubbedev/lys/desktop/fakeclock"
 )
 
@@ -70,8 +71,8 @@ func TestAnOccurrenceCarriesItsDescriptionLinkAttendeesCalendarAndFile(t *testin
 }
 
 func TestACalendarIsNamedByItsVdirDisplayname(t *testing.T) {
-	dir := writeFixture(t, map[string]string{"single.ics": fixture["single.ics"], displayNameFile: "  Work\n"})
-	empty := writeFixture(t, map[string]string{"allday.ics": fixture["allday.ics"], displayNameFile: "\n"})
+	dir := writeFixture(t, map[string]string{"single.ics": fixture["single.ics"], source.NameFile: "  Work\n"})
+	empty := writeFixture(t, map[string]string{"allday.ics": fixture["allday.ics"], source.NameFile: "\n"})
 	s := NewStore(fakeclock.New(), time.UTC)
 	t.Cleanup(s.Close)
 	if err := s.Configure([]Source{{Dir: dir}, {Dir: empty}}); err != nil {
@@ -89,7 +90,7 @@ func TestACalendarIsNamedByItsVdirDisplayname(t *testing.T) {
 
 func TestADisplaynameThatCannotBeReadFallsBackToTheDirectory(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, displayNameFile), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, source.NameFile), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if got := sourceName(dir); got != filepath.Base(dir) {
