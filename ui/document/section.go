@@ -148,7 +148,7 @@ const probeSize = 1 << 12
 // again.
 func (p *page) probeInsets() {
 	for kind, probe := range p.insetProbes {
-		probe.plate.Arrange(render.Rect{W: probeSize, H: probeSize})
+		widget.ArrangeOwn(probe.plate, render.Rect{W: probeSize, H: probeSize})
 		in := probe.inner.Bounds()
 		now := render.Insets{Top: in.Y, Left: in.X, Right: probeSize - in.X - in.W, Bottom: probeSize - in.Y - in.H}
 		if p.insets[kind] != now {
