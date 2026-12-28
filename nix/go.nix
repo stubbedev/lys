@@ -46,11 +46,10 @@
     .paths;
 
   base = import ./go-base-modules.nix;
-  baseRequirements =
-    map (path: let
-      requirement = lib.findFirst (required: required != null) (throw "lysGo: nix/go-base-modules.nix names ${path}, which go.mod does not require") (map (builtins.match "(require )?[[:space:]]*${lib.escapeRegex path} (v[^ ]+)( // indirect)?") goMod);
-    in "require ${path} ${lib.elemAt requirement 1}")
-    base.modules;
+  baseRequirements = map (path: let
+    requirement = lib.findFirst (required: required != null) (throw "lysGo: nix/go-base-modules.nix names ${path}, which go.mod does not require") (map (builtins.match "(require )?[[:space:]]*${lib.escapeRegex path} (v[^ ]+)( // indirect)?") goMod);
+  in "require ${path} ${lib.elemAt requirement 1}")
+  base.modules;
   baseGoMod = lib.concatLines (lib.filter (line: builtins.match "(module|go|toolchain) .*" line != null) goMod ++ baseRequirements);
   baseGoSum = lib.concatLines (lib.filter (line: lib.any (path: lib.hasPrefix "${path} " line) base.modules) (lib.splitString "\n" (builtins.readFile ../go.sum)));
   isExternal = import': lib.hasInfix "." (lib.head (lib.splitString "/" import'));
