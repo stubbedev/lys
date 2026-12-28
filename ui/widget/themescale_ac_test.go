@@ -50,6 +50,16 @@ func TestTheToolkitsLengthsFollowTheThemeScale(t *testing.T) {
 			arrangeTree(t, c, 1000*scale, 800*scale)
 			return scaleLengths{"width": c.Measure(Row, Unknown).Nat, "grid height": c.gridHeight(), "row stride": c.rowStride()}
 		},
+		"time grid": func(t *testing.T, scale int) scaleLengths {
+			g := newDiaryGrid(t, &diary{}, weekDays)
+			arrangeTree(t, g, 1000*scale, 800*scale)
+			return scaleLengths{"head": g.headH, "day": g.dayH(), "scroll": g.scroll.offY}
+		},
+		"month grid": func(t *testing.T, scale int) scaleLengths {
+			g := NewMonthGrid(diaryText(t), diarySource(t, &diary{}), october(21))
+			arrangeTree(t, g, 1000*scale, 812*scale)
+			return scaleLengths{"head": g.headH(), "week": g.list.even.rowH}
+		},
 		"chart": func(t *testing.T, scale int) scaleLengths {
 			c := NewChart(goldenFace(t), ChartBar, []string{"a"}, ChartSeries{Name: "s", Values: []float64{1}})
 			return scaleLengths{"width": c.Measure(Row, Unknown).Nat, "height": c.Measure(Column, Unknown).Nat}

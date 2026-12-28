@@ -81,13 +81,6 @@ type EventModel interface {
 // change nothing themselves: the owner applies an intent to its model and
 // calls Refresh. A nil callback leaves that intent out.
 type EventIntents struct {
-	// OnCreate asks for a new event over the range drawn.
-	OnCreate func(when EventWhen)
-	// OnMove asks for the event to be at when, OnResize for it to span
-	// when and OnCopy for a copy of it there.
-	OnMove   func(id EventID, when EventWhen)
-	OnResize func(id EventID, when EventWhen)
-	OnCopy   func(id EventID, when EventWhen)
 	// OnSelect hears the event selected, empty for none.
 	OnSelect func(id EventID)
 	OnOpen   func(id EventID)
@@ -96,6 +89,18 @@ type EventIntents struct {
 	OnToggle func(id EventID)
 	// OnOpenDay asks for the day whose events do not all fit.
 	OnOpenDay func(day Date)
+}
+
+// EventEdits are what the user asks of when a view's events are, applied
+// as EventIntents are.
+type EventEdits struct {
+	// OnCreate asks for a new event over the range drawn.
+	OnCreate func(when EventWhen)
+	// OnMove asks for the event to be at when, OnResize for it to span
+	// when and OnCopy for a copy of it there.
+	OnMove   func(id EventID, when EventWhen)
+	OnResize func(id EventID, when EventWhen)
+	OnCopy   func(id EventID, when EventWhen)
 }
 
 // EventNames supplies the localized pieces of the event views: a
@@ -139,4 +144,13 @@ func (n EventCatalog) FormatTime(hour, minute int) string {
 		half = TrCtx("time", "PM")
 	}
 	return string(b) + " " + half
+}
+
+func sameTime(a, b EventWhen) bool {
+	ta, aTimed := a.(EventTimes)
+	tb, bTimed := b.(EventTimes)
+	if aTimed && bTimed {
+		return ta.Start.Equal(tb.Start) && ta.End.Equal(tb.End)
+	}
+	return a == b
 }

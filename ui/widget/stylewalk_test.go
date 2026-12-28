@@ -81,6 +81,9 @@ func TestStyleWalkReachesComposites(t *testing.T) {
 	root := NewBox(Column, 0, 0)
 	root.Append(NewCalendar(TextFace{Font: face, Px: 12}, Date{}, Date{2026, 10, 2}), false)
 	root.Append(NewColorChooser(TextFace{Font: face, Px: 12}, render.RGB(1, 2, 3)), false)
+	for _, v := range diaryViews(t) {
+		root.Append(v, false)
+	}
 	for range 2 {
 		SizeWithin(root, Size{W: 400, H: 1200})
 		root.Arrange(render.Rect{W: 400, H: 1200})

@@ -44,7 +44,7 @@ func (p *eventParts) paintDay(cv *render.Canvas, today bool, disc render.Rect, n
 		cv.RoundedRect(disc, disc.W/2, p.today.background(Current().Accent))
 		ink = p.today.foreground(Current().OnAccent)
 	}
-	x := disc.X + int(float64(float64(disc.W)-number.Advance())/2+0.5)
+	x := disc.X + int(float64((float64(disc.W)-number.Advance())/2)+0.5)
 	number.Draw(cv, x, disc.Y+(disc.H-number.LineHeight())/2+int(number.Ascent()+0.5), ink)
 }
 

@@ -450,7 +450,7 @@ func (g *TimeGrid) Arrange(r render.Rect) {
 	row := g.laneRow()
 	folded := min(max(1, g.rows), timeGridLane)
 	open := min(max(1, g.rows), g.laneRoom(r.H))
-	g.laneH = folded*row + int(float64((open-folded)*row)*g.opened+0.5) + 2*atScale(timeGridGap)
+	g.laneH = folded*row + int(float64(float64((open-folded)*row)*g.opened)+0.5) + 2*atScale(timeGridGap)
 	top := r.Y + g.headH + g.laneH
 	setParents(g, g.scroll, g.fold)
 	g.arrangeLane(open)
@@ -531,13 +531,7 @@ func (g *TimeGrid) AccessibleFocus() Widget { return g.accessibleFocus() }
 // Role implements Roleer.
 func (*TimeGrid) Role() Role { return RoleCalendar }
 
-func (g *TimeGrid) a11yName() string {
-	span := g.span()
-	if g.days == 1 {
-		return g.longDate(span.first)
-	}
-	return g.names.FormatDate(span.first) + " – " + g.names.FormatDate(span.last)
-}
+func (g *TimeGrid) a11yName() string { return g.spokenDays(g.span()) }
 
 func (g *TimeGrid) a11yDescription() string { return g.spokenSlot() }
 
@@ -548,6 +542,8 @@ func (g *TimeGrid) spokenSlot() string {
 func (g *TimeGrid) elementName() (Widget, string) { return g, "timegrid" }
 
 func (g *TimeGrid) ownInk() (Widget, render.Insets, bool) { return g, render.Insets{}, true }
+
+func (g *TimeGrid) damageClip() (render.Rect, bool, bool) { return g.bounds, true, false }
 
 // clearOver lets the hours move their pixels: the lane stands beside
 // them, and nothing covers them.

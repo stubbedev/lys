@@ -117,3 +117,13 @@ func monthDiary(tb testing.TB) *diary {
 	)
 	return d
 }
+
+// diaryViews is the week of weekDiary in each view of events.
+func diaryViews(tb testing.TB) []Widget {
+	d := weekDiary(tb)
+	return []Widget{
+		newDiaryGrid(tb, d, weekDays),
+		NewMonthGrid(diaryText(tb), diarySource(tb, d), october(21)),
+		NewAgendaList(diaryText(tb), diarySource(tb, d), october(19), weekDays),
+	}
+}

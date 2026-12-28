@@ -13,7 +13,7 @@ import (
 func newMonthStage(t *testing.T, d *diary) (*stage, *MonthGrid, *[]intent) {
 	t.Helper()
 	g := NewMonthGrid(diaryText(t), diarySource(t, d), october(21))
-	heard := hearIntents(&g.EventIntents)
+	heard := hearEdits(&g.dragDeck)
 	return newStage(t, stillClock(), g, 980, 900), g, heard
 }
 

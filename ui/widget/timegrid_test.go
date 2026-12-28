@@ -21,17 +21,23 @@ type intent struct {
 // hearIntents records what the view asks for.
 func hearIntents(in *EventIntents) *[]intent {
 	var heard []intent
-	placed := func(what string) func(EventID, EventWhen) {
-		return func(id EventID, when EventWhen) { heard = append(heard, intent{what, id, when}) }
-	}
 	named := func(what string) func(EventID) {
 		return func(id EventID) { heard = append(heard, intent{what: what, id: id}) }
 	}
-	in.OnCreate = func(when EventWhen) { heard = append(heard, intent{what: "create", when: when}) }
-	in.OnMove, in.OnResize, in.OnCopy = placed("move"), placed("resize"), placed("copy")
 	in.OnOpen, in.OnDelete, in.OnToggle = named("open"), named("delete"), named("toggle")
 	in.OnOpenDay = func(day Date) { heard = append(heard, intent{what: "day", when: EventDays{day, day}}) }
 	return &heard
+}
+
+// hearEdits records what the view asks for, of its events' times too.
+func hearEdits(d *dragDeck) *[]intent {
+	heard := hearIntents(&d.EventIntents)
+	placed := func(what string) func(EventID, EventWhen) {
+		return func(id EventID, when EventWhen) { *heard = append(*heard, intent{what, id, when}) }
+	}
+	d.OnCreate = func(when EventWhen) { *heard = append(*heard, intent{what: "create", when: when}) }
+	d.OnMove, d.OnResize, d.OnCopy = placed("move"), placed("resize"), placed("copy")
+	return heard
 }
 
 func requireIntents(t *testing.T, got *[]intent, want ...intent) {
@@ -106,15 +112,17 @@ func (s *stage) key(a KeyAction, mods Mods) {
 func newGridStage(t *testing.T, d *diary, days int) (*stage, *TimeGrid, *[]intent) {
 	t.Helper()
 	g := newDiaryGrid(t, d, days)
-	heard := hearIntents(&g.EventIntents)
+	heard := hearEdits(&g.dragDeck)
 	return newStage(t, stillClock(), g, 1000, 640), g, heard
 }
 
 func middle(r render.Rect) Point { return Point{X: r.X + r.W/2, Y: r.Y + r.H/2} }
 
-func eventCenter(t *testing.T, d interface {
-	EventBounds(EventID) (render.Rect, bool)
-}, id EventID) Point {
+type eventPlacer interface {
+	EventBounds(id EventID) (render.Rect, bool)
+}
+
+func eventCenter(t *testing.T, d eventPlacer, id EventID) Point {
 	t.Helper()
 	r, ok := d.EventBounds(id)
 	if !ok {
@@ -250,7 +258,7 @@ func TestEscapePutsADraggedEventBack(t *testing.T) {
 			c := pinAnimClock(t)
 			c.clock.SetMotion(motion)
 			g := newDiaryGrid(t, weekDiary(t), 7)
-			heard := hearIntents(&g.EventIntents)
+			heard := hearEdits(&g.dragDeck)
 			s := newStage(t, c.clock, g, 1000, 640)
 			from := eventCenter(t, g, "gym")
 			to := Point{X: from.X - 200, Y: from.Y + 90}

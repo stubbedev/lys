@@ -70,13 +70,19 @@ func TestChildWalkMatchesChildren(t *testing.T) {
 		listBox.Append(label("lb1"))
 		listBox.Append(label("lb2"))
 
-		return []Widget{
+		views := diaryViews(t)
+		for _, v := range views {
+			SizeWithin(v, Size{W: 700, H: 500})
+			v.Arrange(render.Rect{W: 700, H: 500})
+		}
+
+		return append([]Widget{
 			box, stack, overlay, grid, notebook, paned,
 			expanded, closed, scrolled, empty,
 			cal, chooser, elevation, list, list.Children()[0],
 			NewCenterBox(label("c1"), nil, label("c3")), NewProgressRing(0.5),
 			NewSwipeDismiss(label("s")), listBox, listBox.Children()[0],
-		}
+		}, views...)
 	}
 
 	check := func(stage string, ws []Widget) {

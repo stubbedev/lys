@@ -363,7 +363,7 @@ func controlRules() [][2]string {
 		{"timegrid .heading, timegrid .hours, monthgrid .heading, agendalist .heading", "color: @muted_fg_color;"},
 		{"timegrid .weekend, monthgrid .weekend", "background-color: alpha(@muted_bg_color, 0.35);"},
 		{"timegrid .today, monthgrid .today", "background-color: @accent_bg_color; color: @accent_fg_color;"},
-		{"monthgrid .title", "font-weight: 600;"},
+		{"monthgrid .title, agendalist .title", "font-weight: 600;"},
 		{"timegrid .now", "color: @destructive_color;"},
 		{"monthgrid listview, agendalist listview", "background-color: transparent; border: none; padding: 0; border-radius: 0;"},
 		{"monthgrid row, agendalist row", "background-color: transparent; border-radius: 0; padding: 0; margin: 0;"},

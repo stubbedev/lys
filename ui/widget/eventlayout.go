@@ -78,8 +78,6 @@ func (s dateSpan) within(o dateSpan) dateSpan {
 	return dateSpan{maxDate(s.first, o.first), minDate(s.last, o.last)}
 }
 
-func (s dateSpan) days() int { return daysBetween(s.first, s.last) + 1 }
-
 // eventDays is the days when covers in zone. A span ending at midnight
 // does not reach the day beginning there.
 func eventDays(when EventWhen, zone *time.Location) dateSpan {

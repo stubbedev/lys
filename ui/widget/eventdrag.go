@@ -41,9 +41,8 @@ type eventDrag struct {
 	lane bool
 	from Point
 	at   Point
-	// slot is the time pressed, row the row of the piece pressed.
+	// slot is the time pressed.
 	slot slotTime
-	row  int
 	mods Mods
 	// moved is whether the pointer left where it pressed, and spent that
 	// the drag was called off with the button still held.
@@ -95,6 +94,7 @@ func (g *glide) over(r render.Rect, origin Point) render.Rect {
 // copies and resizes. A view embeds it.
 type dragDeck struct {
 	eventDeck
+	EventEdits
 	site dragSite
 
 	// cursor is the time the keyboard is at, anchor where the range it
@@ -177,7 +177,7 @@ func (d *dragDeck) DragMove(p Point) {
 			return
 		}
 		g.moved = true
-		d.hover(nil)
+		hoverOn(&d.hovered, nil)
 		d.Select(g.event.ID)
 	}
 	d.followDrag()
@@ -359,27 +359,14 @@ func (d *dragDeck) lift(id EventID, on bool) {
 func (d *dragDeck) HoverMove(p Point) {
 	d.pointer = p
 	if !d.drag.moved {
-		d.hover(d.site.pieceAt(p))
+		hoverOn(&d.hovered, d.site.pieceAt(p))
 	}
 }
 
 // SetHovered implements HoverSetter.
 func (d *dragDeck) SetHovered(on bool) {
 	if !on {
-		d.hover(nil)
-	}
-}
-
-func (d *dragDeck) hover(v *eventView) {
-	if v == d.hovered {
-		return
-	}
-	if d.hovered != nil {
-		d.hovered.setHovered(false)
-	}
-	d.hovered = v
-	if v != nil {
-		v.setHovered(true)
+		hoverOn(&d.hovered, nil)
 	}
 }
 
@@ -434,4 +421,27 @@ func (d *dragDeck) dragCursor() string {
 		return xcursor.ShapePointer
 	}
 	return ""
+}
+
+func (d *dragDeck) create(when EventWhen) {
+	if d.OnCreate != nil {
+		d.OnCreate(when)
+	}
+}
+
+// moveEvent applies a move, or a copy, that changes when e is.
+func (d *dragDeck) moveEvent(e Event, when EventWhen, copies bool) {
+	apply := d.OnMove
+	if copies {
+		apply = d.OnCopy
+	}
+	if apply != nil && !sameTime(e.When, when) {
+		apply(e.ID, when)
+	}
+}
+
+func (d *dragDeck) resizeEvent(e Event, when EventWhen) {
+	if d.OnResize != nil && !sameTime(e.When, when) {
+		d.OnResize(e.ID, when)
+	}
 }

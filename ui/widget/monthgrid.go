@@ -399,6 +399,8 @@ func (g *MonthGrid) elementName() (Widget, string) { return g, "monthgrid" }
 
 func (g *MonthGrid) ownInk() (Widget, render.Insets, bool) { return g, render.Insets{}, true }
 
+func (g *MonthGrid) damageClip() (render.Rect, bool, bool) { return g.list.view, true, false }
+
 // clearOver lets the weeks move their pixels: only what a drag draws
 // covers them.
 func (g *MonthGrid) clearOver(*DamageCollector, Widget, render.Rect) bool { return len(g.ghosts) == 0 }
@@ -591,8 +593,8 @@ func (g *MonthGrid) DoubleClickAt(p Point) {
 		v.doubleClick(p)
 		return
 	}
-	if day, opens := g.opensDayAt(p); !opens {
-		day = g.dayAt(p)
+	if _, opens := g.opensDayAt(p); !opens {
+		day := g.dayAt(p)
 		g.ask(EventDays{day, day})
 	}
 }
