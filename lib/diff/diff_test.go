@@ -120,6 +120,9 @@ func FuzzLines(f *testing.F) {
 		d := Lines(before, after)
 		checkDiff(t, d)
 		if hunks := d.Hunks(2); len(hunks) > 0 {
+			for _, h := range hunks {
+				d.Enclosing(h)
+			}
 			whole := after
 			for _, h := range slices.Backward(hunks) {
 				whole = (&Diff{Old: d.Old, New: splitLines(whole)}).Without(h)
