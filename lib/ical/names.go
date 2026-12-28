@@ -11,7 +11,6 @@ const (
 	compStandard = "STANDARD"
 	compDaylight = "DAYLIGHT"
 
-	propProduct      = "PRODID"
 	propMethod       = "METHOD"
 	propCalendarName = "X-WR-CALNAME"
 

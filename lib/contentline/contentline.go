@@ -274,6 +274,7 @@ const quotedPrintable = "QUOTED-PRINTABLE"
 // a name is, and ParamValue names the type of a value.
 const (
 	PropVersion    = "VERSION"
+	PropProduct    = "PRODID"
 	PropCategories = "CATEGORIES"
 	ParamEncoding  = "ENCODING"
 	ParamType      = "TYPE"

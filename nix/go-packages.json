@@ -7218,9 +7218,12 @@
   "lib/contentline": {
     "external": [
       "bytes",
+      "cmp",
       "errors",
       "fmt",
+      "maps",
       "slices",
+      "strconv",
       "strings",
       "unicode/utf8"
     ],
@@ -7229,7 +7232,6 @@
     ],
     "testExternal": [
       "reflect",
-      "strconv",
       "testing"
     ]
   },
@@ -8143,6 +8145,7 @@
   "lib/ical": {
     "imports": [
       "lib/contentline",
+      "lib/itemsync",
       "lib/urischeme"
     ],
     "external": [
@@ -8160,6 +8163,7 @@
     ],
     "testImports": [
       "lib/ical/icaltest",
+      "lib/mediatype",
       "lib/testbuild"
     ],
     "testExternal": [
@@ -13047,6 +13051,7 @@
   "lib/vcard": {
     "imports": [
       "lib/contentline",
+      "lib/itemsync",
       "lib/urischeme"
     ],
     "external": [

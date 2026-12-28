@@ -58,7 +58,7 @@ reached.
 
 ```go
 engine, err := itemsync.New(itemsync.Config{
-	Remote: davsync.New(client, dav.Calendars, calendar), Store: store, Rules: rules, Events: events,
+	Remote: davsync.New(client, dav.Calendars, calendar), Store: store, Rules: ical.Rules{}, Events: events,
 	NewID: rand.Text, Now: time.Now, After: time.After,
 	Retry: backoff.Exponential{Initial: 5 * time.Second, Max: 15 * time.Minute},
 })
@@ -73,7 +73,7 @@ id, err := engine.Create(ctx, content)
 | --- | --- |
 | `Remote` | The collection on the server: what changed since a token, fetch, find, create, replace, delete. `davsync` is the one for CalDAV and CardDAV |
 | `Store` | The records, in transactions. `itemsync/sqlstore` keeps them in the application's own `sqlitedb`: `Schema` is a step of its migrations, and its `Index` is written in the same transaction as the items |
-| `Rules` | What items mean: whether two say the same, how two changes merge, and how a copy gets an identity of its own |
+| `Rules` | What items mean: whether two say the same, how two changes merge, and how a copy gets an identity of its own. `ical.Rules` and `vcard.Rules` merge by property, and by person, address, category or alarm where there are several |
 
 - `Edit` takes what the user saw besides what they made of it. What the server
   changed meanwhile is merged with it. When both changed the same thing the
