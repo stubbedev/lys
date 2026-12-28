@@ -75,7 +75,7 @@ const (
 // "columns" with their pixels. What is missing or unreadable is the default.
 func parseLook(text string) *Look {
 	l := &Look{view: parseView(text), icon: defaultGridIcon, sidebarW: defaultSidebarW, previewW: defaultPreviewW, columns: defaultColumns}
-	for _, token := range strings.Fields(text) {
+	for token := range strings.FieldsSeq(text) {
 		name, value, _ := strings.Cut(token, "=")
 		switch name {
 		case lookHidden:
