@@ -346,6 +346,9 @@ type spanRow struct {
 // ownColor is the fade of text drawn in the colors of its scheme.
 func ownColor(c render.Color) render.Color { return c }
 
+// disabledColor is the fade of text in a disabled widget.
+func disabledColor(c render.Color) render.Color { return scaleAlpha(c, disabledFade) }
+
 func (r spanRow) draw(cv *render.Canvas) {
 	at := r.from
 	segment := func(to int, st SchemeStyle) {

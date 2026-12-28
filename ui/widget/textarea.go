@@ -1251,11 +1251,9 @@ func (t *TextArea) Paint(cv *render.Canvas) {
 	if st, ok := t.scheme["cursor"]; ok && st.Color != 0 {
 		caretCol = st.Color
 	}
-	fade := func(c render.Color) render.Color {
-		if !enabled {
-			return scaleAlpha(c, disabledFade)
-		}
-		return c
+	fade := ownColor
+	if !enabled {
+		fade = disabledColor
 	}
 	textCol = fade(textCol)
 	if !enabled || t.readOnly {
