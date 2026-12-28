@@ -18,7 +18,7 @@
       postInstall = ''
         install -d $out/lib/systemd/user $out/share/dbus-1/services
         substitute accounts/resources/lys-accounts.service $out/lib/systemd/user/lys-accounts.service \
-          --replace-fail /usr/bin/lys-accounts "$out/bin/lys-accounts"
+          --replace-fail /usr/bin/lys-accounts "$out/bin/lys-accounts${lib.concatMapStrings (dir: " --programs ${dir}") (import ./programs.nix)}"
         substitute accounts/resources/dev.stubbe.lys.Accounts1.service $out/share/dbus-1/services/dev.stubbe.lys.Accounts1.service \
           --replace-fail /usr/bin/lys-accounts "$out/bin/lys-accounts"
       '';

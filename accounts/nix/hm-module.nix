@@ -7,6 +7,7 @@ self: {
   cfg = config.services.lys-accounts;
   activation = "dbus-1/services/dev.stubbe.lys.Accounts1.service";
   yaml = pkgs.formats.yaml {};
+  programs = lib.unique (import ./programs.nix ++ [(lib.replaceStrings ["/etc/profiles/per-user/${config.home.username}/"] ["/etc/profiles/per-user/%u/"] "${config.home.profileDirectory}/bin")]);
 in {
   options.services.lys-accounts =
     import ./options.nix self {inherit lib pkgs;}
@@ -52,7 +53,14 @@ in {
   config = lib.mkIf cfg.enable {
     xdg.dataFile.${activation}.source = "${cfg.package}/share/${activation}";
     xdg.configFile =
-      {"systemd/user/lys-accounts.service".source = "${cfg.package}/lib/systemd/user/lys-accounts.service";}
+      {
+        "systemd/user/lys-accounts.service".source = "${cfg.package}/lib/systemd/user/lys-accounts.service";
+        "systemd/user/lys-accounts.service.d/programs.conf".text = ''
+          [Service]
+          ExecStart=
+          ExecStart=${cfg.package}/bin/lys-accounts ${toString (map (dir: "--programs ${dir}") programs)}
+        '';
+      }
       // lib.optionalAttrs (cfg.accounts != []) {
         "lys/accounts.yaml".source = yaml.generate "lys-accounts.yaml" (
           {inherit (cfg) accounts;} // lib.optionalAttrs (cfg.oauthClients != {}) {oauth-clients = cfg.oauthClients;}

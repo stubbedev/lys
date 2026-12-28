@@ -58,15 +58,24 @@ func (l *Logs) String() string {
 	return l.text.String()
 }
 
+// everyone lets the programs of a test, which are the test itself, do all.
+type everyone struct{}
+
+func (everyone) Runs(string, accountsapi.Service) error { return nil }
+func (everyone) Manages(string) error                   { return nil }
+func (everyone) Left(string)                            {}
+
 // Service is a lys-accounts that Serve starts. What it works with may be
 // changed until then.
 type Service struct {
-	Bus       *dbustest.Bus
-	Store     accountsfile.Store
-	Keyring   credential.Keyring
-	HTTP      *http.Client
-	World     discovertest.World
-	Now       func() time.Time
+	Bus     *dbustest.Bus
+	Store   accountsfile.Store
+	Keyring credential.Keyring
+	HTTP    *http.Client
+	World   discovertest.World
+	Now     func() time.Time
+	// Gate lets everyone do all unless the test replaces it.
+	Gate      accountsbus.Gate
 	Announced chan Announced
 	Logs      *Logs
 
@@ -78,7 +87,7 @@ func New(t testing.TB, bus *dbustest.Bus, table provider.Table) *Service {
 	t.Helper()
 	dir := t.TempDir()
 	return &Service{
-		Bus: bus, Keyring: credentialtest.New(), HTTP: &http.Client{Timeout: time.Second}, Now: time.Now,
+		Bus: bus, Keyring: credentialtest.New(), HTTP: &http.Client{Timeout: time.Second}, Now: time.Now, Gate: everyone{},
 		Store:     accountsfile.Store{Table: table, File: filepath.Join(dir, "lys", accountsfile.FileName), Former: filepath.Join(dir, mailapi.Program, accountsfile.FileName)},
 		Announced: make(chan Announced, 8), Logs: &Logs{},
 	}
@@ -92,6 +101,7 @@ func (s *Service) Serve(t testing.TB) {
 		Effects:  oauth.Effects{Keyring: s.Keyring, HTTP: s.HTTP, Now: s.Now, Random: rand.Reader},
 		Finder:   s.World.Finder(provider.Known),
 		Announce: announcer(s.Announced),
+		Gate:     s.Gate,
 		Log:      log.New(s.Logs, "", 0),
 	})
 	release, err := s.running.Serve()

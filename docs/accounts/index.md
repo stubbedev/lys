@@ -113,6 +113,12 @@ lys asks only for what the account is used for. When the provider ends the
 sign-in (you revoked it, it expired, or the password changed), the account says
 that it needs signing in and stays offline until you do.
 
+## Which programs get them
+
+Passwords and sign-ins are given to the programs of lys that use the account, and
+to no other. [Who may ask](/accounts/how-it-works#who-may-ask) says what that
+stops and what it does not.
+
 ## Running it
 
 lys-accounts comes with [the whole desktop](/install/) and with Mail. The session

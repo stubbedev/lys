@@ -127,6 +127,10 @@ Limits:
 
 - An interpreter is one program: allowing `python3` allows every Python script.
 - A program running as you can attach to or replace an allowed program.
+- A program that is allowed can pass a secret on. `lys-accounts` reads the
+  passwords and sign-ins of your accounts for Mail and gives them to
+  [the programs of lys that use them](/accounts/how-it-works#who-may-ask) alone.
+  It does not stop a program running as you from driving one of those.
 - Labels and attributes remain readable by any client.
 - The `bitwarden` collection is not covered.
 - With the flag off, reads are not checked, but stores still record owners.

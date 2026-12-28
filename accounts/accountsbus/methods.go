@@ -40,17 +40,26 @@ func (m methods) Discover(address string) (accountsapi.Found, *dbus.Error) {
 	return found, dbusx.Refuse(err)
 }
 
-func (m methods) Save(a accountsapi.Account, password []byte) *dbus.Error {
+func (m methods) Save(a accountsapi.Account, password []byte, from dbus.Sender) *dbus.Error {
 	defer clear(password)
+	if err := m.s.Gate.Manages(string(from)); err != nil {
+		return dbusx.Refuse(err)
+	}
 	return dbusx.Refuse(m.s.save(a, password))
 }
 
-func (m methods) Remove(id string) *dbus.Error {
+func (m methods) Remove(id string, from dbus.Sender) *dbus.Error {
+	if err := m.s.Gate.Manages(string(from)); err != nil {
+		return dbusx.Refuse(err)
+	}
 	return dbusx.Refuse(m.s.remove(accountsapi.ID(id)))
 }
 
-func (m methods) SetPassword(id, own string, password []byte) *dbus.Error {
+func (m methods) SetPassword(id, own string, password []byte, from dbus.Sender) *dbus.Error {
 	defer clear(password)
+	if err := m.s.Gate.Manages(string(from)); err != nil {
+		return dbusx.Refuse(err)
+	}
 	var service accountsapi.Service
 	if own != "" {
 		var derr *dbus.Error
@@ -68,28 +77,37 @@ func (m methods) SetPassword(id, own string, password []byte) *dbus.Error {
 	return dbusx.Refuse(m.s.setPassword(a.ID, service, password))
 }
 
-func (m methods) Password(id, protocol string) ([]byte, *dbus.Error) {
+func (m methods) Password(id, protocol string, from dbus.Sender) ([]byte, *dbus.Error) {
 	p, derr := parsed(accountsapi.ParseProtocol, protocol)
 	if derr != nil {
 		return nil, derr
+	}
+	if err := m.s.Gate.Runs(string(from), p.Service()); err != nil {
+		return nil, dbusx.Refuse(err)
 	}
 	value, err := m.s.password(accountsapi.ID(id), p)
 	return value, dbusx.Refuse(err)
 }
 
-func (m methods) SignIn(id string) (string, *dbus.Error) {
+func (m methods) SignIn(id string, from dbus.Sender) (string, *dbus.Error) {
+	if err := m.s.Gate.Manages(string(from)); err != nil {
+		return "", dbusx.Refuse(err)
+	}
 	page, err := m.s.beginSignIn(accountsapi.ID(id))
 	return page, dbusx.Refuse(err)
 }
 
-func (m methods) Token(id, service string) (accountsapi.Token, *dbus.Error) {
-	return m.RefreshToken(id, service, "")
+func (m methods) Token(id, service string, from dbus.Sender) (accountsapi.Token, *dbus.Error) {
+	return m.RefreshToken(id, service, "", from)
 }
 
-func (m methods) RefreshToken(id, service, refused string) (accountsapi.Token, *dbus.Error) {
+func (m methods) RefreshToken(id, service, refused string, from dbus.Sender) (accountsapi.Token, *dbus.Error) {
 	of, derr := parsed(accountsapi.ParseService, service)
 	if derr != nil {
 		return accountsapi.Token{}, derr
+	}
+	if err := m.s.Gate.Runs(string(from), of); err != nil {
+		return accountsapi.Token{}, dbusx.Refuse(err)
 	}
 	token, err := m.s.token(accountsapi.ID(id), of, refused)
 	return token, dbusx.Refuse(err)
@@ -97,7 +115,10 @@ func (m methods) RefreshToken(id, service, refused string) (accountsapi.Token, *
 
 func (m methods) OAuthClients() ([]accountsapi.OAuthClient, *dbus.Error) { return m.s.clients(), nil }
 
-func (m methods) SetOAuthClient(name, id, secret string) *dbus.Error {
+func (m methods) SetOAuthClient(name, id, secret string, from dbus.Sender) *dbus.Error {
+	if err := m.s.Gate.Manages(string(from)); err != nil {
+		return dbusx.Refuse(err)
+	}
 	signingIn := m.s.Store.Table.SigningIn()
 	if _, ok := signingIn.Lookup(name); !ok {
 		return dbusx.InvalidArgs("provider " + name + ": want " + signingIn.Names())
@@ -115,6 +136,9 @@ func (m methods) Report(st accountsapi.Status, from dbus.Sender) *dbus.Error {
 	}
 	if _, derr := parsed(accountsapi.ParseService, string(st.Service)); derr != nil {
 		return derr
+	}
+	if err := m.s.Gate.Runs(string(from), st.Service); err != nil {
+		return dbusx.Refuse(err)
 	}
 	return dbusx.Refuse(m.s.report(string(from), st))
 }

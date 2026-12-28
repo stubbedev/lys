@@ -317,6 +317,7 @@ var (
 	ErrNoClient      = dbusx.NewNamedError(errorPrefix+"NoClient", "no OAuth client id; lys has none registered")
 	ErrNoPassword    = dbusx.NewNamedError(errorPrefix+"NoPassword", "no password in the Secret Service")
 	ErrSignIn        = dbusx.NewNamedError(errorPrefix+"SignIn", "the account needs to sign in")
+	ErrRefused       = dbusx.NewNamedError(errorPrefix+"Refused", "the accounts are not for this program")
 	ErrNotAllowed    = dbusx.NewNamedError(errorPrefix+"NotAllowed", "the sign-in does not allow this service")
 )
 

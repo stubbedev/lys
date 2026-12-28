@@ -88,8 +88,33 @@ becomes `sign-in`, and one notification offers to sign in again.
 
 `AccountsChanged()`, `StatusChanged(a(ssss))` and `CredentialsChanged(s account)`
 are its signals. Its errors are `NoSuchAccount`, `BadAddress`, `Linked`,
-`BadFile`, `NoClient`, `NoPassword`, `SignIn` and `NotAllowed`, under
+`BadFile`, `Refused`, `NoClient`, `NoPassword`, `SignIn` and `NotAllowed`, under
 `dev.stubbe.lys.Accounts1.Error`.
 
-Any program of your session can ask for a password or a token, as it can ask the
-Secret Service. `lysctl` and the MCP server never show either.
+## Who may ask
+
+Any program of your session can list the accounts and see how they do. For the
+rest, `lys-accounts` looks at the executable behind the connection:
+
+| Program | May |
+| --- | --- |
+| `lys-mail` | `Password`, `Token` and `RefreshToken` for mail, and `Report` on it |
+| `lys-settings`, `lysctl`, `lys-mcp` | `Save`, `Remove`, `SetPassword`, `SignIn` and `SetOAuthClient` |
+| any other | none of these: it gets `Refused`, which names it, and the log says so once |
+
+The path has to be exactly that of the program beside `lys-accounts`, or in a
+directory given with `--programs`; a program of the same name elsewhere is
+refused, and so are a Flatpak and one that cannot be identified. The Nix package
+names `/run/current-system/sw/bin` and `/etc/profiles/per-user/<you>/bin`, and
+home-manager's module adds your profile. A program from before an update goes on
+working until `lys-accounts` itself restarts; then start it again.
+
+This stops a program from getting your passwords by asking `lys-accounts`, also
+when you let `lys-accounts` read them under
+[Confirming reads](/secrets/guide/security#confirming-reads).
+
+It does not stop a program that runs as you and is out to get them. That one can
+start `lys-mail` with code of its own in it, attach to it, or change the files
+that say what is started. It can also run `lysctl`, and so remove an account or
+point it at another server, where `lys-mail` then logs in. `lysctl` and the MCP
+server have no command that shows a password or a token.

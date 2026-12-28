@@ -29,12 +29,26 @@ type Announcer interface {
 	SignInEnded(ctx context.Context, a accountsapi.Account) error
 }
 
+// Gate refuses, with accountsapi.ErrRefused, the programs that have no use for
+// what they ask.
+type Gate interface {
+	// Runs is asked before sender gets a password or a token for service, or
+	// says how it does.
+	Runs(sender string, service accountsapi.Service) error
+	// Manages is asked before sender changes an account, a secret or an OAuth
+	// client.
+	Manages(sender string) error
+	// Left is told that sender left the bus.
+	Left(sender string)
+}
+
 // Config is what a Service works with.
 type Config struct {
 	Store    accountsfile.Store
 	Effects  oauth.Effects
 	Finder   discover.Finder
 	Announce Announcer
+	Gate     Gate
 	Log      *log.Logger
 }
 
@@ -109,6 +123,7 @@ func (s *Service) log(err error) {
 // Serve answers on the bus until release.
 func (s *Service) Serve() (release func(), err error) {
 	watch, err := dbusx.WatchSignals(s.life, s.conn, dbusx.FromBus(), s.log, dbusx.OnNameLost(func(name string, _ dbus.Sequence) error {
+		s.Gate.Left(name)
 		s.left(name)
 		return nil
 	}))

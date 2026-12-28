@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/accounts/accountsbus"
 	"github.com/stubbedev/lys/accounts/accountsfile"
 	"github.com/stubbedev/lys/accounts/discover"
+	"github.com/stubbedev/lys/accounts/internal/access"
 	"github.com/stubbedev/lys/accounts/internal/announce"
 	"github.com/stubbedev/lys/accounts/internal/locale"
 	"github.com/stubbedev/lys/accounts/oauth"
@@ -30,15 +32,20 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/buildinfo"
+	"github.com/stubbedev/lys/lib/buspeer"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/desktopnotify"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
 )
 
-const busTimeout = 5 * time.Second
+const (
+	busTimeout   = 5 * time.Second
+	programsFlag = "programs"
+)
 
-const usage = `Usage: lys-accounts [--version | --help]
+const usage = `Usage: lys-accounts [--programs DIR]... | --version | --help
 
 lys-accounts keeps the accounts of the session: the file
 ~/.config/lys/accounts.yaml, their passwords and their sign-ins, for Mail and
@@ -46,7 +53,13 @@ everything else that uses an account. The session bus starts it as
 dev.stubbe.lys.Accounts1 when it is first asked for something. lysctl account
 and Settings are what talks to it.
 
+Passwords, sign-ins and changes are for the programs of lys alone: those beside
+lys-accounts, and those in the directories of --programs.
+
 Options:
+  --programs DIR
+             a directory that programs of lys are in, as for the ones beside
+             lys-accounts; may be given more than once
   --version  print the version and exit
   --help     print this help and exit
 `
@@ -59,27 +72,28 @@ const (
 	printHelp
 )
 
-func parseArgs(args []string) (command, error) {
+func parseArgs(args []string) (cmd command, programs []string, err error) {
 	fs := flag.NewFlagSet(accountsapi.Program, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	version := fs.Bool("version", false, "")
+	fs.Func(programsFlag, "", func(dir string) error { programs = append(programs, dir); return nil })
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return printHelp, nil
+			return printHelp, nil, nil
 		}
-		return serve, err
+		return serve, nil, err
 	}
 	if fs.NArg() > 0 {
-		return serve, fmt.Errorf("unexpected argument %q", fs.Arg(0))
+		return serve, nil, fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	if *version {
-		return printVersion, nil
+		return printVersion, nil, nil
 	}
-	return serve, nil
+	return serve, programs, nil
 }
 
 func main() {
-	cmd, err := parseArgs(os.Args[1:])
+	cmd, programs, err := parseArgs(os.Args[1:])
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n\n%s", accountsapi.Program, err, usage)
 		os.Exit(2)
@@ -90,14 +104,14 @@ func main() {
 	case printHelp:
 		fmt.Print(usage)
 	case serve:
-		if err := run(); err != nil {
+		if err := run(programs); err != nil {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", accountsapi.Program, err)
 			os.Exit(1)
 		}
 	}
 }
 
-func run() error {
+func run(programs []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	logger := log.New(os.Stderr, "", 0)
@@ -106,11 +120,19 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	own, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("find the programs beside this one: %w", err)
+	}
 	conn, err := dbusx.DialSession(ctx, busTimeout)
 	if err != nil {
 		return fmt.Errorf("connect to the session bus: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
+	gate, err := access.New(buspeer.New(buspeer.FromBus(conn), kernfs.Proc, report), append(programs, filepath.Dir(own)), report)
+	if err != nil {
+		return err
+	}
 	t := locale.T()
 	svc := accountsbus.New(conn, accountsbus.Config{
 		Store: store,
@@ -122,7 +144,8 @@ func run() error {
 		Announce: announce.Announcer{
 			Table: provider.Known, Ask: desktopnotify.NewSender(conn), Begin: accountsapi.NewClient(conn).SignIn, Open: open, Run: start,
 		},
-		Log: logger,
+		Gate: gate,
+		Log:  logger,
 	})
 	defer svc.Close()
 	watcher, err := store.Watch(accountsfile.DefaultQuiet, report)

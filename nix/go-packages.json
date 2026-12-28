@@ -46,15 +46,21 @@
     "testImports": [
       "accounts/accountstest",
       "accounts/credential/credentialtest",
+      "accounts/internal/access",
       "accounts/oauth/oauthtest",
+      "lib/buspeer",
       "lib/dbustest",
+      "lib/kernfs",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "mail/mailapi"
     ],
     "testExternal": [
+      "io",
       "net/http",
       "net/url",
       "os",
+      "os/exec",
       "path/filepath",
       "testing"
     ]
@@ -127,6 +133,7 @@
       "accounts/accountsbus",
       "accounts/accountsfile",
       "accounts/discover",
+      "accounts/internal/access",
       "accounts/internal/announce",
       "accounts/internal/locale",
       "accounts/oauth",
@@ -135,8 +142,10 @@
       "desktop/opener",
       "desktop/spawn",
       "lib/buildinfo",
+      "lib/buspeer",
       "lib/dbusx",
       "lib/desktopnotify",
+      "lib/kernfs",
       "lib/xdg",
       "secrets/client"
     ],
@@ -153,6 +162,7 @@
       "os",
       "os/exec",
       "os/signal",
+      "path/filepath",
       "syscall",
       "time"
     ],
@@ -160,6 +170,7 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -194,6 +205,7 @@
     "imports": [
       "accounts/accountsapi",
       "accounts/provider",
+      "lib/dav",
       "lib/mediatype",
       "lib/urischeme"
     ],
@@ -209,8 +221,6 @@
       "net/http",
       "net/mail",
       "net/url",
-      "slices",
-      "strconv",
       "strings",
       "sync",
       "time"
@@ -219,6 +229,7 @@
       "accounts/discover/discovertest"
     ],
     "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -233,6 +244,33 @@
       "net",
       "net/http",
       "strings"
+    ]
+  },
+  "accounts/internal/access": {
+    "imports": [
+      "accounts/accountsapi",
+      "ctl/identity",
+      "desktop/settingspage",
+      "lib/buspeer",
+      "mail/mailapi",
+      "mcp/identity"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "io/fs",
+      "path/filepath",
+      "slices",
+      "strings",
+      "sync"
+    ],
+    "testImports": [
+      "desktop/identity",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "os",
+      "testing"
     ]
   },
   "accounts/internal/announce": {
@@ -992,7 +1030,7 @@
       "login/program",
       "mail/body",
       "mail/mailapi",
-      "mcp",
+      "mcp/identity",
       "polkit/retained",
       "power/powerbus",
       "secrets/secretbus"
@@ -2508,6 +2546,7 @@
       "lib/atomicfile",
       "lib/srcroot",
       "mcp",
+      "mcp/identity",
       "mcp/toollist"
     ],
     "external": [
@@ -7045,6 +7084,36 @@
       "golang.org/x/sys/unix",
       "os",
       "strings",
+      "testing"
+    ]
+  },
+  "lib/buspeer": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "bufio",
+      "bytes",
+      "context",
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "strconv",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/kernfs",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "os/exec",
       "testing"
     ]
   },
@@ -15305,6 +15374,7 @@
       "lib/render",
       "lib/third_party/godbus",
       "lib/xdg",
+      "mcp/identity",
       "shell/service/dialogqueueipc",
       "shell/service/launcher/rowid"
     ],
@@ -15390,6 +15460,7 @@
       "testing"
     ]
   },
+  "mcp/identity": {},
   "mcp/toollist": {
     "imports": [
       "desktop/config"
@@ -17064,6 +17135,7 @@
   "secrets/internal/service": {
     "imports": [
       "lib/atomicfile",
+      "lib/buspeer",
       "lib/dbusx",
       "lib/logutil",
       "lib/mediatype",
@@ -17079,15 +17151,12 @@
       "secrets/vault"
     ],
     "external": [
-      "bufio",
-      "bytes",
       "context",
       "crypto/rand",
       "encoding/hex",
       "encoding/json",
       "errors",
       "fmt",
-      "golang.org/x/sys/unix",
       "io",
       "io/fs",
       "maps",
@@ -17109,6 +17178,7 @@
       "secrets/internal/deadline/deadlinetest"
     ],
     "testExternal": [
+      "bytes",
       "crypto/aes",
       "crypto/cipher",
       "crypto/hkdf",
@@ -21736,6 +21806,7 @@
       "lib/waittest",
       "lib/wallclock/wallclocktest",
       "lib/wltest",
+      "mcp/identity",
       "secrets/secretstest",
       "shell/internal/apptest",
       "shell/internal/clock/clocktest",
