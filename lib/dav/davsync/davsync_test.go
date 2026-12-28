@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -93,10 +94,9 @@ func TestAnAnswerThatIsLostSendsNothingTwice(t *testing.T) {
 			r, held := remote(t, s)
 			store := itemsynctest.NewStore()
 			e := engine(t, r, store)
-			cut := ""
+			var cut atomic.Pointer[string]
 			s.Decide(func(req *http.Request) davtest.Fate {
-				if req.Method == cut {
-					cut = ""
+				if method := cut.Load(); method != nil && req.Method == *method && cut.CompareAndSwap(method, nil) {
 					return fate
 				}
 				return davtest.Fate{}
@@ -129,7 +129,7 @@ func TestAnAnswerThatIsLostSendsNothingTwice(t *testing.T) {
 				if id, err = step.do(id, now); err != nil {
 					t.Fatal(err)
 				}
-				cut = step.method
+				cut.Store(&step.method)
 				if err := e.Sync(t.Context()); err == nil {
 					t.Fatal("a sync whose connection broke succeeded")
 				}
